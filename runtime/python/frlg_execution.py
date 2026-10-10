@@ -14,6 +14,7 @@ from automation.easycon118 import (
 )
 from automation.precalibration import update_from_manifest
 from automation.frlg_candidate_refinement import DEFAULTS as REFINEMENT_OPTIONS, refinement_options, configure_refinement
+from frlg_shiny_policy import configure_shiny_policy
 
 
 def execution_options(payload, plan):
@@ -105,6 +106,7 @@ def prepare(plan, payload):
         text = add_pokedex_confirmation(main.read_text(encoding='utf-8'), plan.species_id,
                                         japanese_starter=options.japanese_starter)
         main.write_text(text, encoding='utf-8')
+    configure_shiny_policy(main, plan)
     # Keep optional resources beside generated imports (never a source checkout).
     if (source / 'Tessdata').is_dir():
         shutil.copytree(source / 'Tessdata', output / 'Tessdata')
