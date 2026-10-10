@@ -32,6 +32,65 @@ function chooseGolbat() {
 afterEach(() => { cleanup(); delete window.desktop; localStorage.clear(); });
 
 describe('real FRLG planner result contract', () => {
+  it('disables unsupported received-target options and sends only effective options without losing saved preferences', async () => {
+    mockApi(starterPlan);
+    const saved = { paralysis: true, false_swipe: true, continue_capture_after_shiny: true,
+      home_buffer_adaptive_threshold: true, seed_startup_scheme: 1 };
+    localStorage.setItem('auto-poke-frlg-run:' + profile.id, JSON.stringify(saved));
+    const start = vi.fn(async () => ({ status: 'running' as const, runId: 'test', profileId: profile.id, message: '执行中', logs: [] }));
+    window.desktop!.frlgAutomation = { getState: vi.fn(async () => ({ status: 'idle' as const, runId: null, profileId: null, message: '待命', logs: [] })), onState: vi.fn(() => () => {}), start, stop: vi.fn() };
+    render(<FrlgAutomationWorkspace profile={profile} />);
+    fireEvent.click(document.querySelector('.frlg-run-settings-fold > summary')!);
+    for (const label of ['使用麻痹', '使用点到为止', '出闪后继续抓捕', 'HOME 画面自适应阈值']) {
+      const toggle = screen.getByRole('switch', { name: label }) as HTMLInputElement;
+      expect(toggle.disabled).toBe(true);
+      expect(toggle.checked).toBe(false);
+    }
+    expect(screen.getByText('固定用户选择方案不使用 HOME_BUFFER，切回后可用')).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem('auto-poke-frlg-run:' + profile.id)!)).toEqual(saved);
+    fireEvent.click(searchButton());
+    await screen.findByRole('region', { name: '火叶推荐方案' });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '开始运行' })));
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({
+      paralysis: false, false_swipe: false, continue_capture_after_shiny: false, home_buffer_adaptive_threshold: false }) }));
+    expect(JSON.parse(localStorage.getItem('auto-poke-frlg-run:' + profile.id)!)).toEqual(saved);
+  });
+
+  it('shows enforced Safari capture and enables battle skills only for eligible continued encounters', () => {
+    mockApi();
+    localStorage.setItem('auto-poke-frlg-run:' + profile.id, JSON.stringify({ paralysis: true, false_swipe: true, home_buffer_adaptive_threshold: true }));
+    render(<FrlgAutomationWorkspace profile={profile} />);
+    fireEvent.click(document.querySelector('.frlg-run-settings-fold > summary')!);
+    chooseGolbat();
+    const toggle = (name: string) => screen.getByRole('switch', { name }) as HTMLInputElement;
+    expect(toggle('使用麻痹').disabled).toBe(true);
+    fireEvent.click(toggle('遇到非目标闪光时停止'));
+    expect(toggle('使用麻痹').disabled).toBe(false);
+    expect(toggle('使用麻痹').checked).toBe(true);
+    fireEvent.click(toggle('遇到非目标闪光时停止'));
+    expect(toggle('使用麻痹').disabled).toBe(true);
+    fireEvent.click(toggle('出闪后继续抓捕'));
+    expect(toggle('使用点到为止').disabled).toBe(false);
+    change('野生遭遇地点', 'Safari Zone Center');
+    expect(toggle('出闪后继续抓捕').disabled).toBe(true);
+    expect(toggle('出闪后继续抓捕').checked).toBe(true);
+    expect(toggle('使用麻痹').disabled).toBe(true);
+    expect(toggle('使用点到为止').checked).toBe(false);
+    expect(screen.getByText('狩猎区固定继续投球，目标闪光抓获成功后停止')).toBeTruthy();
+    change('野生遭遇地点', 'Cerulean Cave 1F');
+    fireEvent.click(toggle('出闪后继续抓捕'));
+    fireEvent.click(toggle('野生携带道具模式'));
+    expect(toggle('出闪后继续抓捕').disabled).toBe(true);
+    expect(toggle('出闪后继续抓捕').checked).toBe(true);
+    expect(toggle('使用麻痹').disabled).toBe(false);
+    change('Seed 启动方案', '1');
+    expect(toggle('HOME 画面自适应阈值').disabled).toBe(true);
+    expect(toggle('HOME 画面自适应阈值').checked).toBe(false);
+    change('Seed 启动方案', '0');
+    expect(toggle('HOME 画面自适应阈值').disabled).toBe(false);
+    expect(toggle('HOME 画面自适应阈值').checked).toBe(true);
+  });
+
   it('persists the pokedex switch per save and sends it with the searched run', async () => {
     mockApi();
     const start = vi.fn(async () => ({ status: 'running' as const, runId: 'frlg-1', profileId: profile.id, message: '执行中', logs: [] }));

@@ -17,6 +17,7 @@ export function BdspProfileCard({ profile, onChange }: ProfileProps) {
     <label className="static-check"><input type="checkbox" checked={profile.dex} onChange={event => set({ dex: event.target.checked })} />全国图鉴</label>
     <label className="static-check"><input type="checkbox" checked={profile.charm} onChange={event => set({ charm: event.target.checked })} />闪耀护符</label>
     <label className="static-check"><input type="checkbox" checked={profile.oval} onChange={event => set({ oval: event.target.checked })} />圆形护符</label>
+    <p className="bdsp-profile-note">全国图鉴与护符标记仅记录存档资料，不影响当前定点计算。</p>
     {managing && <BdspProfileDialog profile={profile} apply={onChange} close={() => setManaging(false)} />}
   </section>;
 }

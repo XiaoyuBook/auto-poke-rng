@@ -22,7 +22,7 @@ import { FrlgPlanSummary, FrlgPlanDetails } from './FrlgPlanResult';
 import { FrlgSprite } from './FrlgSprite';
 import { abilityLabels, categoryLabels, gameLabels, methodLabels, natureLabels, shinyLabels, statLabels, typeLabels } from '../frlgLabels';
 import { defaultFrlgSaveProfile, type FrlgSaveProfile } from '../frlgProfile';
-import { frlgRunBusy, loadFrlgRunOptions, type FrlgRunOptions, type FrlgRunState } from '../frlgExecution';
+import { frlgEffectiveRunOptions, frlgRunBusy, loadFrlgRunOptions, type FrlgRunOptions, type FrlgRunState } from '../frlgExecution';
 import { FrlgRunSettings } from './FrlgRunSettings';
 import { FrlgBingoBoard } from './FrlgBingoBoard';
 
@@ -108,7 +108,7 @@ export function FrlgAutomationWorkspace({ profile = defaultFrlgSaveProfile, onOp
     try {
       const api = window.desktop?.frlgAutomation;
       if (!api) throw Error('请在桌面应用中运行火叶流程');
-      setRun(await api.start({ request: result.request, profileId, options: { ...options, item_rng_mode: wildMethod(request.method) && !!options.item_rng_mode } }));
+      setRun(await api.start({ request: result.request, profileId, options: frlgEffectiveRunOptions(result.request, options) }));
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
   };
   const stopRun = async () => {
@@ -260,7 +260,7 @@ export function FrlgAutomationWorkspace({ profile = defaultFrlgSaveProfile, onOp
       <div className="frlg-target-slot">{result ? <FrlgPlanSummary plan={result} compact locked={locked} onSettings={() => setTargetSettingsOpen(true)} onDetails={() => setResultDetailOpen(true)} /> : <><FrlgTargetCard request={request} target={target} locked={locked} onSettings={() => setTargetSettingsOpen(true)} /><p className="frlg-target-search-status" role="status">{busy ? '正在搜索并生成方案…' : '点击目标卡片，设置条件并生成方案'}</p></>}</div>
       <div className="frlg-bingo-card"><FrlgBingoBoard key={`${profileId}:${bingoRun?.runId || 'idle'}`} state={bingoRun?.bingo} compact /></div>
     </div>
-    <details className="frlg-run-settings-fold" key={profileId}><summary><strong>运行与反查校准</strong><span>{options.entry === 'timeline' ? '时间轴入口' : '正式入口'} · 设置随存档保存</span></summary><FrlgRunSettings options={options} onChange={saveOptions} locked={locked} wild={wildMethod(request.method)} /></details>
+    <details className="frlg-run-settings-fold" key={profileId}><summary><strong>运行与反查校准</strong><span>{options.entry === 'timeline' ? '时间轴入口' : '正式入口'} · 设置随存档保存</span></summary><FrlgRunSettings options={options} onChange={saveOptions} locked={locked} request={request} /></details>
     {targetSettingsOpen && !running && <FrlgTargetSettingsDialog request={request} profile={profile} target={target} targets={targets} locations={locations} abilities={abilityOptions} busy={busy} diagnostics={diagnostics} error={error} notice={notice}
       onChange={update} onMethod={changeMethod} onCategory={changeCategory} onLocation={changeLocation} onIv={setIv}
       onIvPreset={preset => { invalidate(); setRequest(current => ({ ...current, ivMin: [...preset.min], ivMax: [...preset.max] })); }}

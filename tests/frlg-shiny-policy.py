@@ -180,12 +180,14 @@ EXTERN FUNC 狩猎区抓捕($dex: INT, $继续: INT, $闪光: INT): INT FROM "py
                     text = '\n'.join([
                         'EXTERN FUNC 重置候选数字标签次数(): INT FROM "python:test"',
                         'EXTERN FUNC 读取并输出日版御三家识图结果(): INT FROM "python:test"',
+                        'EXTERN FUNC 处理能力页出闪(): INT FROM "python:test"',
                         '$Seed模式 = 0', '$道具乱数模式 = 0', '$识图阈值 = 95',
                         f'$非目标闪光停止 = {int(stop)}', f'$本轮物种命中 = {hit}', f'$遭遇类型 = {encounter}',
                         prefix + '    RETURN 1\nENDFUNC',
                         '$result = 读取并输出识图结果()', 'PRINT "RESULT=" & $result',
                     ])
-                    logs, _ = self.run_probe(text, externs={'重置候选数字标签次数': lambda: 0}, scores={'出闪': 100})
+                    logs, _ = self.run_probe(text, externs={'重置候选数字标签次数': lambda: 0,
+                        '处理能力页出闪': lambda: 0}, scores={'出闪': 100})
                     self.assertIn(f'RESULT={int(not stop and not hit and encounter == 2)}', logs)
 
     def test_recording_remains_independent_of_non_target_stopping(self):

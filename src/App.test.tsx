@@ -164,6 +164,19 @@ function changeGame(label: string) {
 }
 
 describe('workspace interactions', () => {
+  it('shows a dedicated unsupported Sword/Shield home and opens its generic script editor', async () => {
+    await openApp();
+    fireEvent.click(screen.getByRole('button', { name: '首页' }));
+    changeGame('剑');
+    const home = screen.getByRole('region', { name: '剑盾首页' });
+    expect(within(home).getByText('剑盾专属乱数与自动流程暂未接入。')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '乱数图鉴' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '自动流程' })).toBeNull();
+    fireEvent.click(within(home).getByRole('button', { name: '打开脚本编辑' }));
+    expect(screen.getByRole('textbox', { name: '脚本内容' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '剑盾首页' })).toBeNull();
+  });
+
   it('keeps the original navigation and lets the sidebar be reopened', async () => {
     await openApp();
     const nav = screen.getByRole('navigation', { name: '工作区' });

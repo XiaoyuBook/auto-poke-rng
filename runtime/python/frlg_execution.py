@@ -50,7 +50,7 @@ def execution_options(payload, plan):
     return EasyCon118Options(**values)
 
 
-def add_pokedex_confirmation(text, species_id, *, japanese_starter=False):
+def add_pokedex_confirmation(text, species_id):
     """Observe the current attempt independently of optional calibration storage."""
     attempt = '        $本轮流程结果 = 执行RNG启动与目标获取()'
     if text.count(attempt) != 1:
@@ -59,22 +59,40 @@ def add_pokedex_confirmation(text, species_id, *, japanese_starter=False):
     if reset + attempt not in text:
         text = text.replace(attempt, reset + attempt, 1)
     text = text.replace(attempt, attempt + '\n        CALL 记录图鉴目标出闪', 1)
-    if japanese_starter:
-        # This fixed starter route detects shininess on its own summary page.
-        # Feed that positive branch into the same per-attempt detector record.
-        start = text.index('FUNC 读取并输出日版御三家识图结果(): INT\n')
-        end = text.index('\nENDFUNC', start)
-        block = text[start:end]
-        shiny = '        PRINT 已识别到出闪，脚本停止'
-        if block.count(shiny) != 1:
-            raise ValueError('日版御三家缺少唯一出闪分支，无法记录图鉴完成证据')
-        block = block.replace(shiny, f'        $图鉴出闪记录 = 记录最近出闪检测({species_id})\n' + shiny, 1)
-        text = text[:start] + block + text[end:]
     return text + (
         '\n\nFUNC 记录图鉴目标出闪\n'
         f'    IF $循环计数 > 0 and 读取最近出闪检测结果() == 1 and 读取最近出闪检测图鉴编号() == {species_id}\n'
         f'        PRINT "FRLG_TARGET_CONFIRMED|V=1|DEX={species_id}|KIND=TARGET_SHINY"\n'
         '    ENDIF\nENDFUNC\n'
+    )
+
+
+def add_summary_shiny_actions(text):
+    """Run success actions when a received/caught target first shines on summary.
+
+    The main target dex follows the observed Pokémon during wild verification.
+    The success helpers independently compare it with the frozen plan species.
+    A battle sighting already ran these actions, so do not record it twice.
+    """
+    attempt = '        $本轮流程结果 = 执行RNG启动与目标获取()'
+    reset = '        CALL 清空最近出闪检测\n'
+    if text.count(attempt) != 1:
+        raise ValueError('火叶模板缺少唯一目标获取入口，无法重置能力页出闪证据')
+    if reset + attempt not in text:
+        text = text.replace(attempt, reset + attempt, 1)
+    shiny = '    IF $道具乱数模式 == 0 and @出闪 >= $识图阈值\n'
+    if text.count(shiny) != 2:
+        raise ValueError('火叶模板缺少已审计的普通／日版能力页出闪入口')
+    text = text.replace(shiny, shiny + '        CALL 处理能力页出闪\n')
+    actions = ''.join('        CALL ' + name + '\n' for name in
+                      ('记录图鉴目标出闪', '保存目标出闪预校准')
+                      if '\nFUNC ' + name + '\n' in text)
+    return text + (
+        '\n\nFUNC 处理能力页出闪\n'
+        '    IF 读取最近出闪检测结果() != 1 or 读取最近出闪检测图鉴编号() != $目标全国图鉴编号\n'
+        '        $能力页出闪记录 = 记录最近出闪检测($目标全国图鉴编号)\n'
+        '        $能力页闪光策略 = 应用普通闪光策略($目标全国图鉴编号)\n'
+        + actions + '    ENDIF\nENDFUNC\n'
     )
 
 
@@ -102,10 +120,10 @@ def prepare(plan, payload):
                                     precalibration_store_path=store)
     validate_generated_project_consistency(main, plan, options, template_name=template)
     configure_refinement(main, payload.get('options', {}))
+    text = main.read_text(encoding='utf-8')
     if payload.get('options', {}).get('auto_complete_pokedex') is True:
-        text = add_pokedex_confirmation(main.read_text(encoding='utf-8'), plan.species_id,
-                                        japanese_starter=options.japanese_starter)
-        main.write_text(text, encoding='utf-8')
+        text = add_pokedex_confirmation(text, plan.species_id)
+    main.write_text(add_summary_shiny_actions(text), encoding='utf-8', newline='\n')
     configure_shiny_policy(main, plan)
     # Keep optional resources beside generated imports (never a source checkout).
     if (source / 'Tessdata').is_dir():

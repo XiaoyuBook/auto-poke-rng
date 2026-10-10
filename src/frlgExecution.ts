@@ -46,6 +46,26 @@ export type FrlgRunState = {
 export type FrlgRunInput = { request: FrlgPlannerRequest; profileId: string; options: FrlgRunOptions };
 export const frlgRunBusy = (state: FrlgRunState | null) => !!state && ['preparing', 'running', 'stopping'].includes(state.status);
 
+type RunRoute = Pick<FrlgPlannerRequest, 'method' | 'category' | 'location'>;
+export function frlgRunCapabilities(request: RunRoute, options: FrlgRunOptions) {
+  const wild = request.method.toLowerCase().includes('wild');
+  const safari = wild && request.location.startsWith('Safari Zone');
+  const battle = !safari && (wild || ['Stationary', 'Legend', 'Event', 'Roaming'].includes(request.category));
+  const forcedCapture = safari || (wild && !!options.item_rng_mode);
+  const continues = forcedCapture || !!options.continue_capture_after_shiny;
+  const battleSkills = battle && (continues || (wild && options.stop_on_non_target_shiny === false));
+  return { wild, safari, battle, forcedCapture, battleSkills, homeAdaptive: options.seed_startup_scheme !== 1 };
+}
+
+export function frlgEffectiveRunOptions(request: RunRoute, options: FrlgRunOptions): FrlgRunOptions {
+  const capability = frlgRunCapabilities(request, options);
+  return { ...options, item_rng_mode: capability.wild && !!options.item_rng_mode,
+    paralysis: capability.battleSkills && !!options.paralysis,
+    false_swipe: capability.battleSkills && !!options.false_swipe,
+    continue_capture_after_shiny: capability.forcedCapture || (capability.battle && !!options.continue_capture_after_shiny),
+    home_buffer_adaptive_threshold: capability.homeAdaptive && !!options.home_buffer_adaptive_threshold };
+}
+
 export const isFrlgDiagnosticLog = (message: string, detailOnly = false) => {
   const text = String(message).trim();
   return detailOnly

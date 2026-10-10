@@ -66,12 +66,21 @@ class PrecalibrationTests(unittest.TestCase):
         prefix = helper[:helper.index('        RETURN 0')] + '        RETURN 0\n    ENDIF\n    RETURN 1\nENDFUNC'
         base = '\n'.join([
             '$道具乱数模式 = 0', '$识图阈值 = 95',
+            '$目标全国图鉴编号 = 1', '$循环计数 = 1',
             'EXTERN FUNC 重置候选数字标签次数(): INT FROM "python:test"',
-            'EXTERN FUNC 记录最近出闪检测($dex: INT): INT FROM "python:test"', prefix,
+            'EXTERN FUNC 记录最近出闪检测($dex: INT): INT FROM "python:test"',
+            'EXTERN FUNC 读取最近出闪检测结果(): INT FROM "python:test"',
+            'EXTERN FUNC 读取最近出闪检测图鉴编号(): INT FROM "python:test"',
+            'EXTERN FUNC 应用普通闪光策略($dex: INT): INT FROM "python:test"',
+            re.search(r'(?ms)^FUNC 处理能力页出闪\n.*?^ENDFUNC', text)[0],
+            re.search(r'(?ms)^FUNC 记录图鉴目标出闪\n.*?^ENDFUNC', text)[0], prefix,
             '$result = 读取并输出日版御三家识图结果()'])
         observed = []
         EasyConScriptEngine().compile(base).run(external_getters={'出闪': lambda: 100}, extern_functions={
-            '重置候选数字标签次数': lambda: 0, '记录最近出闪检测': lambda dex: observed.append(dex) or 1})
+            '重置候选数字标签次数': lambda: 0, '记录最近出闪检测': lambda dex: observed.append(dex) or 1,
+            '读取最近出闪检测结果': lambda: int(bool(observed)),
+            '读取最近出闪检测图鉴编号': lambda: observed[-1] if observed else 0,
+            '应用普通闪光策略': lambda dex: 1})
         self.assertEqual(observed, [1])
 
     def setUp(self):

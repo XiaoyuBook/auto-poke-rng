@@ -68,8 +68,10 @@ ENDFUNC
     # page's generic shiny stop. The original target hit flag survives dex sync.
     summary = _replace(summary,
         '    IF $道具乱数模式 == 0 and @出闪 >= $识图阈值\n'
+        '        CALL 处理能力页出闪\n'
         '        PRINT ""\n        PRINT 已识别到出闪，脚本停止\n        RETURN 0\n    ENDIF',
         '    IF $道具乱数模式 == 0 and @出闪 >= $识图阈值\n'
+        '        CALL 处理能力页出闪\n'
         '        IF $遭遇类型 == 2 and $本轮物种命中 == 0 and $非目标闪光停止 == 0\n'
         '            PRINT 非目标闪光能力页，按配置继续反查校准\n'
         '        ELSE\n            PRINT ""\n            PRINT 已识别到出闪，脚本停止\n'

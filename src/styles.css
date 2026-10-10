@@ -462,6 +462,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; paddin
 .frlg-run-toggle input:checked { border-color: #a9d3ba; background: #a9d3ba; }
 .frlg-run-toggle input:checked::before { transform: translateX(13px); background: #f3faf5; }
 .frlg-run-toggle input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.frlg-run-toggle:has(input:disabled), .frlg-run-toggle input:disabled { cursor: not-allowed; }
+.frlg-run-toggle input:disabled { opacity: .5; }
 .frlg-run-settings input:disabled, .frlg-run-settings select:disabled { opacity: .45; cursor: not-allowed; }
 .frlg-run-dependent > span { padding-left: 12px; border-left: 2px solid #a9d3ba55; }
 .frlg-run-settings .frlg-run-lock-note { margin: 16px 0 0; color: var(--muted); font-size: 10px; line-height: 1.6; }
@@ -1689,6 +1691,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; paddin
 .bdsp-tool-body input:not([type="checkbox"]), .bdsp-tool-body select, .bdsp-profile-fields output { width: 100%; min-width: 0; height: 32px; padding: 5px 8px; border: 1px solid #414949; border-radius: 5px; background: #191d1d; color: var(--secondary); font-size: 12px; }
 .bdsp-profile-fields output { background: transparent; font-family: var(--mono); }
 .bdsp-profile-flags { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 18px; }
+.bdsp-profile-note { flex-basis: 100%; margin-top: 8px; color: var(--muted); font-size: 11px; line-height: 1.6; }
 .static-column-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 12px; margin-top: 22px; }
 .static-column-options label:has(input:disabled) { opacity: .6; }
 .iv-calculator-dialog { width: min(880px, calc(100vw - 40px)); max-height: calc(100dvh - 40px); }

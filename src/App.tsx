@@ -30,6 +30,7 @@ import { AutomationVideoOverlay } from './components/AutomationVideoOverlay';
 import { useBlink } from './blink';
 import { BdspHomeWorkspace } from './components/BdspProfileCard';
 import { FrlgHomeWorkspace } from './components/FrlgHomeWorkspace';
+import { SwshHomeWorkspace } from './components/SwshHomeWorkspace';
 import { useBdspProfile } from './bdspProfile';
 import { useFrlgSaves } from './frlgProfile';
 import type { FrlgTargetIntent } from './frlgDex';
@@ -635,7 +636,7 @@ export default function App({ connections = initialConnections }: { connections?
               {visitedPages.has('闪光反查区域') && <div hidden={page !== '闪光反查区域'}><OcrWorkspace overlayTarget={page === '闪光反查区域' ? ocrOverlayHost : null} previewTarget={page === '闪光反查区域' ? ocrPreviewHost : null} /></div>}
               {page === '定点数据' && <StaticDataWorkspace profile={bdspProfile} onLog={message => addLog(message, '系统', 'success')} />}
               {page === '眨眼捕获' && <BlinkWorkspace blink={blink} video={devices.video} />}
-              {page === '首页' && (game === 'bdsp' ? <BdspHomeWorkspace profile={bdspProfile} onChange={setBdspProfile} onOpenScript={() => navigateToPage('脚本编辑')} /> : <FrlgHomeWorkspace saves={frlgSaves} onOpenAutomation={route => { setFrlgTargetIntent(route ? { profileId: frlgSaves.activeId, route } : null); navigateToPage('自动流程'); }} />)}
+              {page === '首页' && (game === 'bdsp' ? <BdspHomeWorkspace profile={bdspProfile} onChange={setBdspProfile} onOpenScript={() => navigateToPage('脚本编辑')} /> : game === 'frlg' ? <FrlgHomeWorkspace saves={frlgSaves} onOpenAutomation={route => { setFrlgTargetIntent(route ? { profileId: frlgSaves.activeId, route } : null); navigateToPage('自动流程'); }} /> : <SwshHomeWorkspace onOpenScript={() => navigateToPage('脚本编辑')} />)}
             </div>
             <section className="workspace-labels" aria-label="标签工作区" hidden={!inlineLabelsOpen}>
               <VideoPreview labelsOnly labelsOpen={inlineLabelsOpen} labelFolder={labelFolder} referenceTarget={labelReferenceHost} onCloseLabels={() => setVideoLabelsOpen(false)} />

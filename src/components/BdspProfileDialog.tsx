@@ -26,6 +26,7 @@ export function BdspProfileDialog({ profile, apply, close }: { profile: BdspProf
         <label className="static-check"><input type="checkbox" checked={draft.charm} onChange={event => set({ charm: event.target.checked })} />闪耀护符</label>
         <label className="static-check"><input type="checkbox" checked={draft.oval} onChange={event => set({ oval: event.target.checked })} />圆形护符</label>
       </div>
+      <p className="bdsp-profile-note">全国图鉴与护符标记仅记录存档资料，不影响当前定点计算。</p>
       {error && <p className="bdsp-tool-error" role="alert">{error}</p>}
       <footer className="bdsp-tool-actions"><button className="button" type="button" onClick={close}>取消</button><button className="button primary" type="submit">保存并应用</button></footer>
     </form>

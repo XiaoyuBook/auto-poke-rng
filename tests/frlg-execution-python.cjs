@@ -33,6 +33,15 @@ test('application-authored refinement handles low levels, budgets and single enc
   assert.equal(result.status, 0, result.stdout + result.stderr + (result.error?.message || ''));
 });
 
+test('FRLG summary shiny detections honor recording, pokedex and calibration switches', {
+  skip: existsSync(corpus) ? false : 'Set FRLG_SCRIPT_CORPUS to the audited script bundle',
+}, () => {
+  const result = spawnSync(pythonPath(), ['-X', 'utf8', path.join(__dirname, 'frlg-summary-shiny.py')], {
+    env: { ...process.env, FRLG_SCRIPT_CORPUS: corpus }, encoding: 'utf8', windowsHide: true, timeout: 120000,
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr + (result.error?.message || ''));
+});
+
 test('FRLG target shiny persists execution corrections without requiring capture or reverse', () => {
   const result = spawnSync(pythonPath(), ['-X', 'utf8', path.join(__dirname, 'frlg-precalibration.py')], {
     env: { ...process.env, FRLG_SCRIPT_CORPUS: corpus }, encoding: 'utf8', windowsHide: true, timeout: 30000,
