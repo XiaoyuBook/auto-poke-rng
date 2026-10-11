@@ -4,20 +4,14 @@ from __future__ import annotations
 
 import sys
 import unittest
-import importlib.util
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "runtime/python"))
+sys.path[:0] = [str(ROOT / "runtime/python"), str(ROOT / "runtime/python/frlg_planner")]
 
 import script_host  # noqa: E402
 
-_BINGO_PATH = ROOT / "runtime/python/frlg_planner/automation/frlg_bingo_runtime.py"
-_BINGO_SPEC = importlib.util.spec_from_file_location("frlg_bingo_runtime_test", _BINGO_PATH)
-assert _BINGO_SPEC and _BINGO_SPEC.loader
-_BINGO_MODULE = importlib.util.module_from_spec(_BINGO_SPEC)
-sys.modules[_BINGO_SPEC.name] = _BINGO_MODULE
-_BINGO_SPEC.loader.exec_module(_BINGO_MODULE)
+from frlg_planner.automation import frlg_bingo_runtime as _BINGO_MODULE  # noqa: E402
 
 
 class FrlgLogPolicy(unittest.TestCase):

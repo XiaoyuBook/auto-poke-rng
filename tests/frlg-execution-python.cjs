@@ -15,6 +15,15 @@ test('shared native interpreter supports the FRLG OCR and calibration contracts'
 
 const corpus = process.env.FRLG_SCRIPT_CORPUS || path.resolve(__dirname, '../../auto-poke-rng-scripts/bundles/frlg-automation/files');
 
+test('BINGO observations preserve calibration gates and agree on TV cycles', {
+  skip: existsSync(corpus) ? false : 'Set FRLG_SCRIPT_CORPUS to generate the audited ECS probes',
+}, () => {
+  const result = spawnSync(pythonPath(), ['-X', 'utf8', path.join(__dirname, 'frlg-bingo-policy.py')], {
+    env: { ...process.env, FRLG_SCRIPT_CORPUS: corpus }, encoding: 'utf8', windowsHide: true, timeout: 120000,
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr + (result.error?.message || ''));
+});
+
 test('FRLG generated wild shiny stops obey the target and non-target switches throughout capture', {
   skip: existsSync(corpus) ? false : 'Set FRLG_SCRIPT_CORPUS to the audited script bundle',
 }, () => {

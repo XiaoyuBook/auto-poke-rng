@@ -371,6 +371,45 @@ test('BINGO renders an interactive distribution and explicitly shows out-of-char
   expect(screen.queryByText('本次运行已开始 19 轮（含当前轮）')).toBeNull();
 });
 
+test('BINGO separates confirmed observations from frozen calibration and hides stale unresolved points',()=>{
+  const axis=[-4,-3,-2,-1,0,1,2,3,4];
+  const state={version:2,observed:true,axis,seedText:[],reverseCount:2,confirmedCount:2,unconfirmedCount:0,outsideCount:0,calibrationCount:0,
+    grid:axis.map(seed=>axis.map(frame=>({seed,frame,count:seed===1&&frame===1?2:0,marker:''}))),
+    prediction:{seed:0,seedRadius:-1,frame:0,frameRadius:-1},
+    current:{seed:1,frame:1,hitSeed:1,hitFrame:315,inRange:true,inDeadZone:false,confirmed:true,hasPoint:true},
+    context:{enterTv:true,tvFrameCost:314},stable:{type:0,count:0,threshold:5,result:false},
+    calibration:{inRange:false,tvInRange:true,frameFrozen:true,reason:'非目标 Seed 的小幅剩余帧被冻结'},
+    tv:{enabled:true,current:1,prediction:0,radius:-1,calibrationCount:2,cells:axis.map(frame=>({frame,count:frame===1?2:0,marker:''}))}};
+  const {container,rerender}=render(<FrlgBingoBoard state={state} compact/>);
+  expect(screen.getByText('图内落点 2 次')).toBeTruthy();
+  expect(screen.getByText('本轮已计入二维图')).toBeTruthy();
+  expect(screen.getByText(/校准图内样本 0 次 · 本轮非目标 Seed/)).toBeTruthy();
+  expect(screen.getByText('落点样本 2 次 · 校准图内样本 2 次')).toBeTruthy();
+  expect(container.querySelector('.bingo-prediction')).toBeNull();
+  const point=screen.getByRole('button',{name:'Seed 偏差 +1，剩余帧偏差 +1，累计命中 2 次，本轮落点'});
+  fireEvent.click(point);
+  expect(screen.getByText('选中落点 · Seed +1 / 剩余帧 +1 · 累计 2 次')).toBeTruthy();
+  rerender(<FrlgBingoBoard state={{...state,reverseCount:3,unconfirmedCount:1,current:{...state.current,confirmed:false,hasPoint:false,inRange:false,reason:'候选尚未消歧'},calibration:{...state.calibration,reason:'候选尚未消歧，本轮未校准'}}} compact/>);
+  expect(screen.getByText('候选待消歧')).toBeTruthy();
+  expect(screen.getByText('候选尚未消歧，未计入落点分布。')).toBeTruthy();
+  expect(screen.queryByText(/本轮落点在图外/)).toBeNull();
+  expect(container.querySelector('.bingo-current')).toBeNull();
+  expect(container.querySelector('.frlg-tv-track .is-current')).toBeNull();
+  expect(container.querySelectorAll('.frlg-bingo-metrics dd')[0].textContent).toContain('—');
+});
+
+test('BINGO renders a multi-cycle TV hit at its remainder coordinate',()=>{
+  const axis=[-4,-3,-2,-1,0,1,2,3,4];
+  const state={version:2,observed:true,axis,seedText:[],grid:axis.map(seed=>axis.map(frame=>({seed,frame,count:seed===0&&frame===0?1:0,marker:''}))),
+    current:{seed:0,frame:0,hitSeed:0,hitFrame:628,inRange:true,inDeadZone:false,confirmed:true,hasPoint:true},
+    context:{enterTv:true,tvFrameCost:314},stable:{type:0,count:0,threshold:5,result:false},
+    tv:{enabled:true,current:2,prediction:2,radius:1,cells:axis.map(frame=>({frame,count:frame===2?1:0,marker:''}))}};
+  render(<FrlgBingoBoard state={state}/>);
+  expect(screen.getByText(/本轮帧偏差拆分：\+628 帧 = \+2 周期 × 314 帧 \+ \(0 帧\)/)).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Seed 偏差 0，剩余帧偏差 0，累计命中 1 次，本轮落点'})).toBeTruthy();
+  expect(screen.queryByText(/本轮落点在图外/)).toBeNull();
+});
+
 test('O01/O10: warmup calls the real service and exposes failures without claiming readiness',async()=>{
   const {api}=fixture();api.ocr=vi.fn(async()=>{throw Error('模型加载失败');});
   render(<OcrWorkspace />);

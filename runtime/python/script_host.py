@@ -345,7 +345,8 @@ def run(config, program):
                      runtime_root / 'easycon/native/runtime.py',
                      runtime_root / 'easycon/native/ocr.py', *sorted((runtime_root / 'frlg_planner/automation').glob('*runtime.py')),
                      runtime_root / 'frlg_planner/automation/frlg_ocr_names.py',
-                     runtime_root / 'frlg_planner/automation/frlg_candidate_refinement.py']
+                     runtime_root / 'frlg_planner/automation/frlg_candidate_refinement.py',
+                     runtime_root / 'frlg_planner/automation/frlg_bingo_policy.py']
     diagnostic_sink(kind='script.preflight', name=config['name'],
         sources=[{'source': source_name(source, config), 'sha256': hashlib.sha256('\n'.join(lines).encode()).hexdigest()}
                  for source, lines in sources.items()],

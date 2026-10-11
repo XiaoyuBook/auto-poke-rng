@@ -13,6 +13,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable
 
+from .frlg_compute_runtime import normalize_mod_period, signed_round_division
+
 
 _AXIS = tuple(range(-4, 5))
 _DIGITS = ("０", "１", "２", "３", "４", "５", "６", "７", "８", "９")
@@ -25,8 +27,22 @@ class BingoSession:
 
     emit: Callable[[str], None] | None = None
     update: Callable[[dict[str, object]], None] | None = None
+    # Keep the trusted arrays as inputs to the original stability helpers.
     counts: list[list[int]] = field(default_factory=lambda: [[0] * 9 for _ in range(9)])
     tv_counts: list[int] = field(default_factory=lambda: [0] * 9)
+    # Resolved observations are visible even when parameter calibration freezes.
+    observation_counts: list[list[int]] = field(default_factory=lambda: [[0] * 9 for _ in range(9)])
+    observation_tv_counts: list[int] = field(default_factory=lambda: [0] * 9)
+    observation_enabled: bool = False
+    confirmed_count: int = 0
+    unconfirmed_count: int = 0
+    observation_in_range: int = 0
+    observation_tv_in_range: int = 0
+    observation_confirmed: bool = False
+    observation_has_point: bool = True
+    observation_reason: str = ""
+    calibration: dict[str, object] = field(default_factory=dict)
+    last_observation_round: int | None = None
     seed_difference: int = 0
     frame_difference: int = 0
     count: int = 0
@@ -74,11 +90,17 @@ class BingoSession:
 
     def _grid_marker(self, seed: int, frame: int) -> str:
         """Return the marker used by the former text renderer for one cell."""
-        count = self.counts[seed + 4][frame + 4]
+        counts = self.observation_counts if self.observation_enabled else self.counts
+        count = counts[seed + 4][frame + 4]
         if seed == 0 and frame == 0:
+            if self.observation_enabled:
+                if self.observation_has_point and self.hit_seed_offset == 0 and self.normalize_frame(self.hit_frame_error) == 0:
+                    return "＠" if self.observation_in_range else "ｘ"
+                return "＋"
             return "＠" if self.hit_seed_offset == 0 and self.hit_frame_error == 0 else "＋"
-        if seed == self.hit_seed_offset and frame == self.normalize_frame(self.hit_frame_error):
-            return _CIRCLED[min(max(count, 1), 9) - 1] if self.current_in_range else "ｘ"
+        if (not self.observation_enabled or self.observation_has_point) and seed == self.hit_seed_offset and frame == self.normalize_frame(self.hit_frame_error):
+            included = self.observation_in_range if self.observation_enabled else self.current_in_range
+            return _CIRCLED[min(max(count, 1), 9) - 1] if included else "ｘ"
         if count > 0:
             return _DIGITS[min(max(count, 0), 9)]
         inside = (self.cluster_seed_center - self.cluster_seed_radius <= seed <= self.cluster_seed_center + self.cluster_seed_radius and
@@ -86,19 +108,24 @@ class BingoSession:
         return "ｏ" if inside else "．"
 
     def _tv_marker(self, frame: int) -> str:
-        count = self.tv_counts[frame + 4]
+        counts = self.observation_tv_counts if self.observation_enabled else self.tv_counts
+        count = counts[frame + 4]
         marker = "＋" if frame == 0 else "．"
         if self.tv_prediction - self.tv_prediction_radius <= frame <= self.tv_prediction + self.tv_prediction_radius:
             marker = "ｏ"
         if count > 0:
             marker = _DIGITS[min(max(count, 0), 9)]
-        if frame == self.tv_current:
-            marker = _CIRCLED[min(max(count, 1), 9) - 1] if self.tv_current_in_range else "ｘ"
+        if (not self.observation_enabled or self.observation_has_point) and frame == self.tv_current:
+            included = self.observation_tv_in_range if self.observation_enabled else self.tv_current_in_range
+            marker = _CIRCLED[min(max(count, 1), 9) - 1] if included else "ｘ"
         return marker
 
     def _snapshot(self) -> dict[str, object]:
-        return {
-            "version": 1,
+        counts = self.observation_counts if self.observation_enabled else self.counts
+        tv_counts = self.observation_tv_counts if self.observation_enabled else self.tv_counts
+        frame = self.normalize_frame(self.hit_frame_error)
+        snapshot = {
+            "version": 2 if self.observation_enabled else 1,
             "observed": self.observed,
             # Display-only counters; never widen the original +/-4 grid or
             # contribute out-of-range observations to stability/calibration.
@@ -111,20 +138,20 @@ class BingoSession:
             "axis": list(_AXIS),
             "seedText": list(self.seed_text),
             "grid": [[{
-                "seed": seed, "frame": frame, "count": self.counts[seed + 4][frame + 4],
+                "seed": seed, "frame": frame, "count": counts[seed + 4][frame + 4],
                 "marker": self._grid_marker(seed, frame),
             } for frame in _AXIS] for seed in _AXIS],
             "tv": {
                 "enabled": bool(self.tv_enabled), "current": self.tv_current,
-                "inRange": bool(self.tv_current_in_range),
+                "inRange": bool(self.observation_tv_in_range if self.observation_enabled else self.tv_current_in_range),
                 "prediction": self.tv_prediction, "radius": self.tv_prediction_radius,
-                "counts": list(self.tv_counts),
-                "cells": [{"frame": frame, "count": self.tv_counts[frame + 4], "marker": self._tv_marker(frame)} for frame in _AXIS],
+                "counts": list(tv_counts),
+                "cells": [{"frame": frame, "count": tv_counts[frame + 4], "marker": self._tv_marker(frame)} for frame in _AXIS],
             },
             "current": {
-                "seed": self.hit_seed_offset, "frame": self.normalize_frame(self.hit_frame_error),
+                "seed": self.hit_seed_offset, "frame": frame,
                 "hitSeed": self.hit_seed_offset, "hitFrame": self.hit_frame_error,
-                "inRange": bool(self.current_in_range), "inDeadZone": bool(self.stable_result),
+                "inRange": bool(self.observation_in_range if self.observation_enabled else self.current_in_range), "inDeadZone": bool(self.stable_result),
             },
             "context": {
                 "seedTolerance": self.seed_tolerance, "targetIndex": self.target_index,
@@ -136,8 +163,15 @@ class BingoSession:
                 "threshold": self.stable_threshold, "seed": self.stable_seed_difference,
                 "frame": self.stable_frame_difference, "result": bool(self.stable_result),
             },
-            "count": self._cell_count(self.hit_seed_offset, self.normalize_frame(self.hit_frame_error)),
+            "count": counts[self.hit_seed_offset + 4][frame + 4] if (not self.observation_enabled or self.observation_has_point) and self._in_axis(self.hit_seed_offset) and self._in_axis(frame) else 0,
         }
+        if self.observation_enabled:
+            snapshot.update(confirmedCount=self.confirmed_count, unconfirmedCount=self.unconfirmed_count,
+                            calibrationCount=sum(map(sum, self.counts)), calibration=dict(self.calibration))
+            snapshot["current"].update(confirmed=self.observation_confirmed, hasPoint=self.observation_has_point,
+                                       reason=self.observation_reason)
+            snapshot["tv"]["calibrationCount"] = sum(self.tv_counts)
+        return snapshot
 
     def _publish(self) -> None:
         if self.update is not None:
@@ -174,6 +208,8 @@ class BingoSession:
         self.tv_negative_rounds = int(tv_negative)
         self.current_in_range = 0
         self.tv_current_in_range = 0
+        self.observation_in_range = 0
+        self.observation_tv_in_range = 0
         self._publish()
         return 1
 
@@ -210,15 +246,7 @@ class BingoSession:
         return 1
 
     def normalize_frame(self, raw: int) -> int:
-        raw = int(raw)
-        if self.enter_tv == 1:
-            for k in range(-1 - self.tv_negative_rounds, 2 + self.tv_positive_rounds):
-                if k == 0:
-                    continue
-                centre = k * self.tv_frame_cost
-                if centre - 4 <= raw <= centre + 4:
-                    return raw - centre
-        return raw
+        return normalize_mod_period(int(raw), self.tv_frame_cost if self.enter_tv == 1 else 0)
 
     def _in_axis(self, value: int) -> bool:
         return -4 <= int(value) <= 4
@@ -241,8 +269,9 @@ class BingoSession:
         return self.count
 
     def record_hit(self) -> int:
-        self.reverse_count += 1
-        if not self._in_axis(self.hit_seed_offset) or not self._in_axis(self.normalize_frame(self.hit_frame_error)):
+        if not self.observation_enabled:
+            self.reverse_count += 1
+        if not self.observation_enabled and (not self._in_axis(self.hit_seed_offset) or not self._in_axis(self.normalize_frame(self.hit_frame_error))):
             self.outside_count += 1
             self._publish()
         if not self._in_axis(self.hit_seed_offset):
@@ -260,6 +289,82 @@ class BingoSession:
         self.current_in_range = 1
         self._publish()
         return 1
+
+    def _start_observation(self, round_number: int) -> bool:
+        if not self.observation_enabled:
+            # The original trusted callbacks run before this callback on the first
+            # round. Their old display totals must not double-count that round.
+            self.observation_enabled = True
+            self.reverse_count = self.outside_count = 0
+        if self.last_observation_round == int(round_number):
+            return False
+        self.last_observation_round = int(round_number)
+        self.reverse_count += 1
+        return True
+
+    def record_observation(self, round_number: int, seed: int, frame: int, enter_tv: int,
+                           period: int, confirmed: int, seed_trusted: int, frame_trusted: int,
+                           tv_trusted: int, frame_frozen: int, skipped: int) -> int:
+        """Count resolved observations separately from the original trusted grid."""
+        if not self._start_observation(round_number):
+            return self.observation_in_range
+        self.observed = True
+        self.hit_seed_offset, self.hit_frame_error = int(seed), int(frame)
+        self.enter_tv, self.tv_frame_cost = int(enter_tv), int(period)
+        self.tv_enabled = int(bool(enter_tv))
+        self.tv_current = signed_round_division(int(frame), int(period)) if enter_tv else 0
+        self.observation_confirmed = bool(confirmed)
+        self.observation_has_point = True
+        normalized = self.normalize_frame(frame)
+        inside = self._in_axis(seed) and self._in_axis(normalized)
+        self.observation_in_range = int(bool(confirmed) and inside)
+        self.observation_tv_in_range = int(bool(confirmed) and bool(enter_tv) and self._in_axis(self.tv_current))
+        if confirmed:
+            self.confirmed_count += 1
+            if inside:
+                self.observation_counts[int(seed) + 4][normalized + 4] += 1
+            else:
+                self.outside_count += 1
+            if self.observation_tv_in_range:
+                self.observation_tv_counts[self.tv_current + 4] += 1
+        else:
+            self.unconfirmed_count += 1
+        self.observation_reason = "" if self.observation_in_range else ("落点尚未确认" if not confirmed else "落点超出 ±4 图表范围")
+        if skipped:
+            self.current_in_range = self.tv_current_in_range = 0
+            self.cluster_seed_radius = self.cluster_frame_radius = self.tv_prediction_radius = -1
+        reason = ""
+        if skipped:
+            reason = "路径离群，本轮跳过校准"
+        elif frame_frozen:
+            reason = "非目标 Seed 的小幅剩余帧被冻结"
+        elif not seed_trusted and not frame_trusted:
+            reason = "Seed 与帧偏差未通过路径可信判断"
+        elif not seed_trusted:
+            reason = "Seed 偏差未通过路径可信判断"
+        elif not frame_trusted:
+            reason = "帧偏差未通过路径可信判断"
+        self.calibration = {"seedTrusted": bool(seed_trusted), "frameTrusted": bool(frame_trusted),
+                            "tvTrusted": bool(tv_trusted), "frameFrozen": bool(frame_frozen),
+                            "skipped": bool(skipped), "inRange": bool(self.current_in_range),
+                            "tvInRange": bool(self.tv_current_in_range), "reason": reason}
+        self._publish()
+        return self.observation_in_range
+
+    def record_unresolved(self, round_number: int) -> int:
+        if not self._start_observation(round_number):
+            return 0
+        self.observed = True
+        self.unconfirmed_count += 1
+        self.observation_confirmed = self.observation_has_point = False
+        self.observation_in_range = self.observation_tv_in_range = 0
+        self.current_in_range = self.tv_current_in_range = 0
+        self.cluster_seed_radius = self.cluster_frame_radius = self.tv_prediction_radius = -1
+        self.observation_reason = "候选尚未消歧"
+        self.calibration = {"inRange": False, "tvInRange": False, "skipped": True,
+                            "reason": "候选尚未消歧，本轮未校准"}
+        self._publish()
+        return 0
 
     def record_tv_hit(self) -> int:
         if self.tv_enabled == 0 or not self._in_axis(self.tv_current):
@@ -486,6 +591,15 @@ class BingoSession:
         self.outside_count = 0
         self.counts = [[0] * 9 for _ in range(9)]
         self.tv_counts = [0] * 9
+        self.observation_counts = [[0] * 9 for _ in range(9)]
+        self.observation_tv_counts = [0] * 9
+        self.confirmed_count = self.unconfirmed_count = 0
+        self.observation_in_range = self.observation_tv_in_range = 0
+        self.observation_confirmed = False
+        self.observation_has_point = True
+        self.observation_reason = ""
+        self.calibration = {}
+        self.last_observation_round = None
         self.current_in_range = 0
         self.tv_current_in_range = 0
         self.stable_type = 0
@@ -496,6 +610,9 @@ class BingoSession:
 
     def extern_functions(self) -> dict[str, Callable[..., object]]:
         return {
+            "PythonBINGO记录观察": self.record_observation,
+            "PythonBINGO记录未消歧": self.record_unresolved,
+            "PythonBINGOTV观察计入": lambda: self.observation_tv_in_range,
             "设置BINGO上下文": self.set_context,
             "设置BINGO簇": self.set_cluster,
             "设置BINGOTV帧轴": self.set_tv_axis,

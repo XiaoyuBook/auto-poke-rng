@@ -29,9 +29,11 @@ export type FrlgBingoState = {
   version: number; axis: number[]; seedText: string[]; grid: FrlgBingoCell[][];
   observed?: boolean;
   reverseCount?: number; outsideCount?: number;
+  confirmedCount?: number; unconfirmedCount?: number; calibrationCount?: number;
+  calibration?: { seedTrusted?: boolean; frameTrusted?: boolean; tvTrusted?: boolean; frameFrozen?: boolean; skipped?: boolean; inRange: boolean; tvInRange: boolean; reason: string };
   prediction?: { seed: number; seedRadius: number; frame: number; frameRadius: number };
-  tv: { enabled: boolean; current: number; inRange?: boolean; prediction: number; radius: number; counts: number[]; cells: FrlgBingoCell[] };
-  current: { seed: number; frame: number; hitSeed: number; hitFrame: number; inRange: boolean; inDeadZone: boolean };
+  tv: { enabled: boolean; current: number; inRange?: boolean; prediction: number; radius: number; counts: number[]; cells: FrlgBingoCell[]; calibrationCount?: number };
+  current: { seed: number; frame: number; hitSeed: number; hitFrame: number; inRange: boolean; inDeadZone: boolean; confirmed?: boolean; hasPoint?: boolean; reason?: string };
   context: { seedTolerance: number; targetIndex: number; seedMaxIndex: number; game: number; seedMode: number; enterTv: boolean; tvFrameCost: number };
   stable: { type: number; count: number; threshold: number; seed: number; frame: number; result: boolean };
   count: number;
