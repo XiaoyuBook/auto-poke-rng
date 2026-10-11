@@ -4,7 +4,7 @@ import json
 import re
 
 
-POLICY = 'GUI_NON_TARGET_SHINY_POLICY_V1'
+POLICY = 'GUI_NON_TARGET_SHINY_POLICY_V2'
 
 
 def _replace(text, old, new, count, description):
@@ -30,6 +30,16 @@ FUNC 普通闪光继续抓捕($dex: INT, $原继续抓捕: INT): INT
         RETURN 1
     ENDIF
     RETURN $原继续抓捕
+ENDFUNC
+
+FUNC 普通闪光抓捕球种($dex: INT, $时差出闪: INT, $精灵出闪: INT): INT
+    IF $普通闪光目标图鉴编号 > 0 and $dex != $普通闪光目标图鉴编号 and $普通非目标闪光停止 == 0
+        RETURN 0
+    ENDIF
+    IF $时差出闪 == 1 or $精灵出闪 == 1
+        RETURN 1
+    ENDIF
+    RETURN 0
 ENDFUNC
 '''
     encounter = '    $出闪检测结果 = CheckCaptureShiny($当前全国图鉴编号, $识图阈值)\n'
@@ -64,6 +74,18 @@ ENDFUNC
     if not re.search(r'(?m)^\$对面状态\s*=', capture):
         capture = '$对面状态 = 1\n' + capture
 
+    # Ball pocket slot 0 is Master Ball; slot 1 is the configured target-shiny
+    # ball. An ignored non-target shiny remains a calibration capture. Compute
+    # one desired slot for both sprite and timing evidence: the old two tests
+    # moved DOWN and immediately UP when only timing detected the shiny.
+    capture = _replace(capture,
+        '                IF $移动到抓捕球种 == 0 and ($时差出闪 == 1 or $出闪检测结果 == 1)',
+        '                $本次抓捕球种 = 普通闪光抓捕球种($目标全国图鉴编号, $时差出闪, $出闪检测结果)\n'
+        '                IF $移动到抓捕球种 == 0 and $本次抓捕球种 == 1', 1, '抓捕选球入口')
+    capture = _replace(capture,
+        '                IF $移动到抓捕球种 == 1 and $出闪检测结果 == 0',
+        '                IF $移动到抓捕球种 == 1 and $本次抓捕球种 == 0', 1, '抓捕选球恢复入口')
+
     # A non-target shiny captured for calibration must also pass the summary
     # page's generic shiny stop. The original target hit flag survives dex sync.
     summary = _replace(summary,
@@ -76,6 +98,53 @@ ENDFUNC
         '            PRINT 非目标闪光能力页，按配置继续反查校准\n'
         '        ELSE\n            PRINT ""\n            PRINT 已识别到出闪，脚本停止\n'
         '            RETURN 0\n        ENDIF\n    ENDIF', 1, '能力页出闪分支')
+
+    # Bad observations previously returned -1 and stopped even after correctly
+    # bypassing the non-target shiny stop. Re-read the same caught Pokémon at
+    # most twice, before intersecting IVs or scanning/calibrating. If still
+    # invalid, use a distinct round exit and retain the existing wait values.
+    summary = _replace(summary,
+        '        $反查准备成功 = 准备反查参数与输出()\n'
+        '        IF $反查准备成功 == 0\n            RETURN -1\n        ENDIF',
+        '        $反查准备成功 = 准备反查并重读非目标闪光()\n'
+        '        IF $反查准备成功 == 4\n            RETURN 4\n        ENDIF\n'
+        '        IF $反查准备成功 == 0\n            RETURN -1\n        ENDIF', 1, '非目标闪光反查准备入口')
+    summary = _replace(summary, '        IF $反查细分成功 == -1\n',
+        '        IF $反查细分成功 == 4\n'
+        '            PRINT 非目标闪光能力值仍不合法，本轮不校准，继续下一轮\n'
+        '            $循环计数 += 1\n            BREAK\n        ENDIF\n'
+        '        IF $反查细分成功 == -1\n', 1, '非目标闪光异常轮次出口')
+    summary += '''
+
+FUNC 非目标闪光允许重读(): INT
+    IF $遭遇类型 == 2 and $本轮物种命中 == 0 and $非目标闪光停止 == 0 and 读取最近出闪检测结果() == 1 and 读取最近出闪检测图鉴编号() == $目标全国图鉴编号
+        RETURN 1
+    ENDIF
+    RETURN 0
+ENDFUNC
+
+FUNC 准备反查并重读非目标闪光(): INT
+    $重读准备结果 = 准备反查参数与输出()
+    IF $重读准备结果 != 0 or $范围有效 != 0 or 非目标闪光允许重读() == 0
+        RETURN $重读准备结果
+    ENDIF
+    $重读前等级 = $等级
+    FOR $能力重读次数 = 1 TO 2
+        PRINT 非目标闪光能力值不合法，重新读取第 & $能力重读次数 & " 次"
+        LEFT
+        1000
+        $能力重读结果 = 读取并输出识图结果()
+        IF $能力重读结果 == 0 or $等级 != $重读前等级
+            RETURN 4
+        ENDIF
+        $重读准备结果 = 准备反查参数与输出()
+        IF $重读准备结果 != 0
+            RETURN $重读准备结果
+        ENDIF
+    NEXT
+    RETURN 4
+ENDFUNC
+'''
 
     updated = (summary, wild, capture, detector)
     manifest = main.with_name('plan.json')

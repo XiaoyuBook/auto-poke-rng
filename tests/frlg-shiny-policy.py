@@ -1,4 +1,5 @@
 """Execute generated shiny policy branches with simulated encounters and input."""
+from dataclasses import replace
 import hashlib
 import json
 import os
@@ -12,6 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'runtime/python'), str(ROOT / 'runtime/python/frlg_planner')]
 from automation.planner import AutoSearchRequest, search_best_plan
 from easycon.native.engine import EasyConScriptEngine
+from easycon.native.ast import Assignment, ExternDeclaration, FunctionDeclaration, ImportStatement
+from easycon.native.parser import parse_text
+from automation.frlg_data_runtime import DataRuntime
+from automation.frlg_compute_runtime import extern_functions as compute_functions
 from frlg_execution import prepare
 
 CORPUS = Path(os.environ.get('FRLG_SCRIPT_CORPUS', ROOT.parent / 'auto-poke-rng-scripts/bundles/frlg-automation/files'))
@@ -71,7 +76,8 @@ class ShinyPolicy(unittest.TestCase):
             '$识别未知图腾形态编号 = 0', '$未知图腾闪光形态最高匹配度 = 100',
             '$未知图腾普通形态最高匹配度 = 95',
             *(function(text, name) for name in ('记录最近出闪检测', '设置普通闪光策略',
-                '应用普通闪光策略', '普通闪光继续抓捕', '读取最近出闪检测图鉴编号', 'CheckCaptureShiny')),
+                '应用普通闪光策略', '普通闪光继续抓捕', '普通闪光抓捕球种',
+                '读取最近出闪检测结果', '读取最近出闪检测图鉴编号', 'CheckCaptureShiny')),
             'EXTERN FUNC SetCaptureShinyScores($dex: INT): INT FROM "python:test"',
             'EXTERN FUNC 识别未知图腾形态($阈值: INT): INT FROM "python:test"',
             f'$configured = 设置普通闪光策略(42, {int(stop)}, {record}, 1000)',
@@ -84,9 +90,13 @@ class ShinyPolicy(unittest.TestCase):
         program.run(output=logs.append, gamepad=pad, waiter=lambda *_: None,
             extern_functions={'SetCaptureShinyScores': lambda _: 1, '识别未知图腾形态': lambda _: 0,
                               **(externs or {})},
-            external_getters={name: (lambda name=name: (scores or {}).get(name, 0))
+            external_getters={name: (lambda name=name: self.score((scores or {}).get(name, 0)))
                               for name in program.external_labels})
         return ''.join(logs).splitlines(), pad.keys
+
+    @staticmethod
+    def score(value):
+        return value() if callable(value) else value
 
     def test_wild_routes_obey_both_stop_and_target_capture_options(self):
         calls = {
@@ -170,6 +180,12 @@ EXTERN FUNC 狩猎区抓捕($dex: INT, $继续: INT, $闪光: INT): INT FROM "py
                         self.assertIn(f'RESULT={-1 if halted else 1}', ''.join(logs).splitlines())
                         self.assertIn(f'DEX={observed}', ''.join(logs).splitlines())
                         self.assertEqual(bool(pad.keys), not halted)
+                        if not halted:
+                            bag = pad.keys.index('RIGHT')
+                            expected = ['RIGHT', 'UP', 'A', 'RIGHT', 'RIGHT']
+                            expected += ['DOWN'] if observed == 42 else []
+                            expected += ['A', 'A']
+                            self.assertEqual(pad.keys[bag:bag + len(expected)], expected)
 
     def test_summary_page_continues_only_for_disabled_non_target_stop(self):
         for (entry, stop), main in self.projects.items():
@@ -189,6 +205,114 @@ EXTERN FUNC 狩猎区抓捕($dex: INT, $继续: INT, $闪光: INT): INT FROM "py
                     logs, _ = self.run_probe(text, externs={'重置候选数字标签次数': lambda: 0,
                         '处理能力页出闪': lambda: 0}, scores={'出闪': 100})
                     self.assertIn(f'RESULT={int(not stop and not hit and encounter == 2)}', logs)
+
+    def test_sprite_ball_selection_and_retry_cursor(self):
+        for entry in ('formal', 'timeline'):
+            main = self.projects[entry, False]
+            capture = (main.parent / 'lib/18_获取_抓捕流程.ecs').read_text(encoding='utf-8')
+            for observed, shiny in ((19, 0), (19, 1), (42, 0), (42, 1), (201, 1)):
+                with self.subTest(entry=entry, observed=observed, shiny=shiny):
+                    text = self.detector(entry, False, observed=observed) + '\n' + '\n'.join([
+                        capture[:capture.index('FUNC ')], function(capture, '扔球抓捕'),
+                        'EXTERN FUNC 麻痹(): INT FROM "python:test"',
+                        'EXTERN FUNC 点到为止(): INT FROM "python:test"',
+                        'EXTERN FUNC 补血(): INT FROM "python:test"',
+                        f'$result = 扔球抓捕({observed}, 1, {shiny})', 'PRINT "RESULT=" & $result',
+                    ])
+                    shakes = iter((100, 0))  # One failed throw, then success.
+                    logs, keys = self.run_probe(text, scores={
+                        '抓捕就绪': 100, '我方HP': 100, '抓获成功': 100,
+                        '晃0下': lambda: next(shakes)})
+                    self.assertIn('RESULT=1', logs)
+                    self.assertEqual(keys.count('DOWN'), int(observed == 42 and shiny == 1))
+                    self.assertEqual(keys.count('UP'), 2)  # Battle menu only.
+                    bag = ['RIGHT', 'UP', 'A', 'RIGHT', 'RIGHT']
+                    first = bag + (['DOWN'] if observed == 42 and shiny else []) + ['A', 'A']
+                    self.assertEqual(keys[:len(first)], first)
+                    self.assertEqual(keys[len(first):len(first) + 7], bag + ['A', 'A'])
+
+    def test_invalid_non_target_shiny_retries_real_iv_validation_without_calibration(self):
+        # Keep actual main/library scopes and real generated stat/IV functions.
+        # These observations reproduce the user's GEODUDE run: the six numbers
+        # cannot all belong to that species, even though DEF=20 itself is legal.
+        bad = (23, 11, 20, 11, 12, 14)
+        good = (23, 17, 20, 10, 10, 8)
+        cases = [
+            # hit, encounter, evidence dex, observations after first read, read result, LV, result, retries
+            (0, 2, 74, [good], 1, 7, 1, 1),
+            (0, 2, 74, [bad, good], 1, 7, 1, 2),
+            (0, 2, 74, [bad, bad], 1, 7, 4, 2),
+            (0, 2, 74, [bad], 0, 7, 4, 1),
+            (0, 2, 74, [good], 1, 8, 4, 1),
+            (1, 2, 74, [good], 1, 7, 0, 0),
+            (0, 1, 74, [good], 1, 7, 0, 0),
+            (0, 2, 0, [good], 1, 7, 0, 0),
+            (0, 2, 19, [good], 1, 7, 0, 0),
+        ]
+        for (entry, stop), main in self.projects.items():
+            source = main.read_text(encoding='utf-8')
+            generated = EasyConScriptEngine().load_file(main)
+            data = DataRuntime.from_project(main.parent)
+            declaration_types = (Assignment, FunctionDeclaration, ExternDeclaration, ImportStatement)
+            first_flow = next(s.location.line for s in generated.ast.main.statements
+                              if not isinstance(s, declaration_types))
+            declarations = tuple(s for s in generated.ast.main.statements
+                if (isinstance(s, (FunctionDeclaration, ExternDeclaration)) or s.location.line < first_flow)
+                and not (isinstance(s, FunctionDeclaration) and s.name == '读取并输出识图结果'))
+            for hit, encounter, evidence, observations, read_result, level, result, retries in cases:
+                with self.subTest(entry=entry, stop=stop, hit=hit, encounter=encounter,
+                                  evidence=evidence, observations=observations, read_result=read_result, level=level):
+                    full_exit = result == 4 and read_result == 1 and level == 7 and not stop
+                    setup = '\n'.join([
+                        '$读数次数 = 0', '$等级 = 7', '$识图性格 = 6', '$循环计数 = 1',
+                        '$Seed累计修正索引 = 7', '$消耗帧实际执行修正量 = 19', '$野生槽验证启用 = 0',
+                        '$游戏版本 = 1', '$目标全国图鉴编号 = 74', '$目标最低等级 = 5', '$目标最高等级 = 10',
+                        f'$本轮物种命中 = {hit}', f'$遭遇类型 = {encounter}', '$调试日志输出 = 0',
+                        *(f'$实{stat} = {value}' for stat, value in zip(('HP', 'ATK', 'DEF', 'SPA', 'SPD', 'SPE'), bad)),
+                        '$记录结果 = 记录最近出闪检测(' + str(evidence) + ')' if evidence else 'CALL 清空最近出闪检测',
+                        'FUNC 读取并输出识图结果(): INT',
+                        '    $读数次数 += 1', '    RIGHT', f'    $等级 = {level}',
+                        *(f'    $实{stat} = 重读能力值({i}, $读数次数)' for i, stat in enumerate(('HP', 'ATK', 'DEF', 'SPA', 'SPD', 'SPE'))),
+                        f'    RETURN {read_result}', 'ENDFUNC',
+                        'EXTERN FUNC 重读能力值($能力项: INT, $次数: INT): INT FROM "python:test"',
+                        '$result = 准备反查并重读非目标闪光()',
+                    ])
+                    probe_declarations = declarations
+                    if full_exit:
+                        # Execute the actual reverse entry through its preparation
+                        # gate and the actual outer loop's failure/calibration exits.
+                        reverse = function(source, '执行识图反查直到候选唯一')
+                        reverse = reverse[:reverse.index('        $候选细分合并成功 =')] + '        RETURN 1\n    NEXT\nENDFUNC'
+                        probe_declarations = tuple(s for s in declarations
+                            if not (isinstance(s, FunctionDeclaration) and s.name == '执行识图反查直到候选唯一'))
+                        outer = source[source.index('        IF $反查细分成功 == 3\n'):source.index('    NEXT\nNEXT\n\nFUNC 执行识图反查直到候选唯一')]
+                        setup = setup.replace('$result = 准备反查并重读非目标闪光()',
+                            reverse + '\n$result = 执行识图反查直到候选唯一()\n'
+                            'FOR 1\n    $反查细分成功 = $result\n' + outer + 'NEXT\nPRINT "ROUND=" & $循环计数')
+                    setup += ('\nPRINT "RESULT=" & $result\nPRINT "READS=" & $读数次数\n'
+                              'PRINT "SEED_CORRECTION=" & $Seed累计修正索引\n'
+                              'PRINT "FRAME_CORRECTION=" & $消耗帧实际执行修正量')
+                    ast = replace(generated.ast, main=replace(generated.ast.main,
+                        statements=probe_declarations + parse_text(setup, '<shiny-reread-probe>').statements))
+                    probe = replace(generated, ast=ast)
+                    logs, pad = [], Pad()
+                    # Unrelated startup-only defaults (e.g. seed dead zone)
+                    # need no host sessions for this isolated IV-read probe.
+                    externs = {s.name: (lambda *_: 0) for unit in (*ast.libraries, ast.main)
+                               for s in unit.statements if isinstance(s, ExternDeclaration)}
+                    externs.update({**data.extern_functions(), **compute_functions(),
+                        '重读能力值': lambda stat, n: observations[min(n - 1, len(observations) - 1)][stat]})
+                    probe.run(output=logs.append, gamepad=pad, waiter=lambda *_: None,
+                        extern_functions=externs)
+                    lines = ''.join(logs).splitlines()
+                    self.assertIn(f'RESULT={0 if stop else result}', lines)
+                    self.assertIn(f'READS={0 if stop else retries + int(full_exit)}', lines)
+                    self.assertIn('SEED_CORRECTION=7', lines)
+                    self.assertIn('FRAME_CORRECTION=19', lines)
+                    self.assertEqual(pad.keys, ['RIGHT'] * int(full_exit) + ['LEFT', 'RIGHT'] * (0 if stop else retries))
+                    if full_exit:
+                        self.assertIn('ROUND=2', lines)
+                        self.assertIn('非目标闪光能力值仍不合法，本轮不校准，继续下一轮', lines)
 
     def test_recording_remains_independent_of_non_target_stopping(self):
         for entry, stop in self.projects:
