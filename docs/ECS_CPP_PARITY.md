@@ -1,6 +1,6 @@
 # ECS 原生迁移
 
-编译器和正式编辑器的语法检查已使用 `poke-runtime --role script`，JSONL v1 `script.validate` 返回原有业务结构。执行器、`script_host.py`、FRLG EXTERN、图像/OCR 资源加载及流程尚未完成迁移；完整 Goal 仍未完成。
+编译器和正式编辑器的语法检查已使用 `poke-runtime --role script`，JSONL v1 `script.validate` 返回原有业务结构。执行器内核已完成并通过冻结回放；`script_host.py`、FRLG EXTERN、图像/OCR 资源加载及流程尚未完成迁移，正式脚本执行入口仍为 Python；完整 Goal 仍未完成。
 
 ## 复用决策与部署
 
@@ -40,3 +40,15 @@ i7-11800H，Python 3.12.10 冻结宿主与 C++ Release 交替新建进程，每�
 | 类型错误 | 203.851 / 221.695 / 219.498 | 47.995 / 43.902 / 45.941 |
 
 `npm run benchmark:ecs:compiler:cpp` 重现；原始报告 `node_modules/.tmp/cpp-migration/ecs-compiler-performance.json` 含完整输入、响应、完整退出时间。当前 EXE **1,569,792 bytes**、OpenCV **64,217,088 bytes**，编译器可运行子集 **65,786,880 bytes**；Boost 无运行文件。不是最终 Electron 全包体积。
+
+## 执行器内核验证
+
+新增 `ecs_runtime` 的公共回调接口，以及独立数值/作用域/控制流实现。数组使用 nlohmann JSON 的值复制；整数经 Boost 运算后显式回绕，负数除法向零、圆整除法半数离零、余数沿用旧公式、位移计数 mask31。全局/库作用域分离、全局未赋值默认零、函数参数 STRING 转换、普通赋值严格类型、FOR 复用可见计数器等旧规则全部保留。
+
+冻结语料扩展到 **494 项（136 诊断），其中 321 完整执行项**，包含 100 固定随机算式、旧 Random MT 状态、TIME 回绕、Unicode 索引、不可变数组、嵌套函数轨迹、EXTERN 错误/取消、摇杆角度，以及 10 项原项目菜单脚本完整回放。菜单 getter 样本来自冻结 `StartMenu` 模型，返回轨迹对应 OPTIONS 或 BAG→OPTIONS，不能冒充实际设备/识别结果。
+
+`npm run test:ecs:runtime:cpp` 全精确通过；`npm run test:ecs:compiler:cpp` 扩展为 497/497 Node + 4/4 Vitest；原 Python `tests/frlg-native-compat.py` 9/9 通过；Release 与 7/7 CTest 通过。额外两个真实等待检查覆盖普通及 int64 最大等待值取消，验证 50ms 观察期仍在等待、停止后 1s 内返回、不会执行后续按键。该界限只检查存活/取消，不声称实时时序精度。超长等待使用经过时间比较，避免给纳秒 time_point 加法导致溢出。
+
+新增浮点回调用例先暴露 3 处 `str(float)` 差异，现用标准 `to_chars` 的最短舍入转换并适配 Python 的固定/指数格式边界；没有放宽字符串断言。编译错误中的浮点 repr 和 OCR 语言元数据也共用此转换。
+
+仍待：生产宿主接入、图像/OCR 文件资源、全套 FRLG 回调和辅助服务、最终无 Python 执行/隔离/性能。旧 PauseControl/LiveProgram 仅为 Python engine 的可选开发 API，仓库生产入口从不传 control；未新增暂停/热编辑界面。内核测试程序 `runtime/build/Release/ecs-runtime-tests.exe` 不进入生产包。

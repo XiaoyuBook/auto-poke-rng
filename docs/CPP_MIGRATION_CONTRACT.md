@@ -39,6 +39,7 @@
 | B01 ECS 基础 | 整数/数组/函数/中文/IN/EXTERN | 回绕、负运算/位移、局部/全局、类型错误/源码位置 | `python tests/frlg-native-compat.py`，新增冻结语义语料 | 待执行/补充 |
 | B02 ECS 真实工程 | 审计脚本包 `FRLG_SCRIPT_CORPUS`，两入口 | 生成/编译/执行、取消、错误、进度、按键释放 | `node --test tests/frlg-execution-python.cjs`；`python tests/frlg-generated-runtime.py <files>` | 待执行 |
 | B04 ECS 编译 | 409 冻结用例、121 诊断、22 真实资源、Unicode/库/编码/整数/作用域 | AST、元数据、错误类别/消息/位置全精确；run 用例暂只编译，执行期望保留 | `npm run test:ecs:compiler:cpp` | 412 Node + 4 Vitest 通过 |
+| B05 ECS 执行内核 | 扩展后 494 黄金项中的 321 执行项；10 菜单记录回放、两个真实等待取消 | 返回值、输出、设备调用、完整 trace/错误及部分失败轨迹精确；原随机状态、受控 TIME、无后续按键 | `npm run test:ecs:runtime:cpp`；CTest runtime-ecs | 全通过；编译扩展为 497 Node + 4 Vitest；正式执行宿主/FRLG EXTERN 待接入 |
 | E07 ECS 编辑器 | 实际页面、中文库、Unicode、错误导航；Python 路径无效 | 正式 IPC 到 C++ validate；诊断/行号/库路径精确 | `npm run test:ecs:compiler:electron` | 通过；完整 script-editor 的 compact-height 断言在新/冻结启动器均失败，单列跟踪 |
 | G05 ECS 编译隔离/性能 | EXE/OpenCV-only、中文目录、所有真实 ECS；新进程同校验请求各3次 | 模块无 Python/ORT/开发目录；先比较结果再记录时间 | `npm run test:ecs:compiler:cpp`；`npm run benchmark:ecs:compiler:cpp` | 通过；仅编译器，不含尚未迁移的执行器 |
 | C01 OCR | 冻结旧提交的 64 张合成图片、153 项模型响应 + 202 项业务/裁剪轨迹 | 文字/框/五位小数置信度/业务结论精确；真实画面准确率未验证 | `npm run test:ocr:cpp`、`test:ocr:electron`、`benchmark:ocr:cpp`；原生 CTest | 原生 164 Node + 202 业务、Electron、隔离运行通过；详见 OCR_CPP_PARITY.md |

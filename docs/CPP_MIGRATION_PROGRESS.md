@@ -18,7 +18,7 @@
 | 0 盘点、复用、契约、旧基线 | 进行中 | 全部测试入口运行并记录已有失败/缺样本，冻结输入及期望 |
 | 1 FRLG 原生批量计算/搜索/反查 | planner 子阶段已完成；执行反查仍待迁移 | 原生上游复用、固定随机差分、467 项、完整规划已接入；脚本 EXTERN/捕获后反查归后续实现 |
 | 2 OCR/图像/眨眼 | OCR/图像标签/手动眨眼服务已完成；脚本及自动流程内部入口仍待接入 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
-| 3 ECS/EasyCon | 编译器/编辑器校验完成；执行器和宿主待迁移 | 上游调研、完整语义及诊断/轨迹/取消/EXTERN/代表脚本差分 |
+| 3 ECS/EasyCon | 编译器/编辑器校验及执行器内核完成；生产宿主/资源/EXTERN 待迁移 | 上游调研、完整语义及诊断/轨迹/取消/EXTERN/代表脚本差分 |
 | 4 流程与项目生成/辅助服务 | 待实施 | FRLG/BDSP 模拟和回放、生成快照、历史数据/中文路径、键盘原生化 |
 | 5 Electron 与生产依赖清理 | 待实施 | 每个生产入口进入 C++，移除 Python 启动/回退与生产资源 |
 | 6 Release/无 Python/性能体积 | 待实施 | 隔离产物运行主要功能、DLL/子进程审计、实测报告和文档 |
@@ -90,7 +90,7 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 
 键盘宿主已使用 Windows 官方 API 原生化，正式输入管理器改为 JSONL v1 keyboard 角色，无 Python 回退。冻结 1,047 次转换逐项精确通过，2 Node + 11 Vitest、13 控制器/设备回归、6 CTest 与 Release 构建通过。隔离中文空格目录仅 EXE/OpenCV，模块无 Python/ORT。完整前台按键 Electron 测试**未验证**：当前前台句柄为 0，原生及旧 Python/Tk 测试窗口均无法获得前台，存在 LogonUI；没有放宽测试。解锁可交互桌面后重新运行 `node tests/run-electron.cjs controller-keyboard-electron.cjs`。实测与详细边界见 [KEYBOARD_CPP_PARITY.md](KEYBOARD_CPP_PARITY.md)。
 
-下一步：ECS 执行器、完整宿主与 EXTERN/捕获后反查。`.IL` 文件集合加载、ECS 内部 OCR/搜图、BDSP 自动流程内眨眼调用都仍属于剩余边界。现有原生 OCR/图像标签/BlinkTracking 可供宿主/自动流程共用。基线 reference harness 的 3 个旧上游字段失败仍待正确路由，不能跳过或改上游语义。
+下一步：完整 ECS 宿主与 EXTERN/捕获后反查。`.IL` 文件集合加载、ECS 内部 OCR/搜图、BDSP 自动流程内眨眼调用都仍属于剩余边界。现有原生 OCR/图像标签/BlinkTracking 可供宿主/自动流程共用。基线 reference harness 的 3 个旧上游字段失败仍待正确路由，不能跳过或改上游语义。
 
 ## 已完成的 ECS 编译器子阶段
 
@@ -101,6 +101,18 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - 实际 Electron 在无效 Python 路径下通过导入/Unicode/诊断/定位/库错误：`node tests/run-electron.cjs script-editor-compiler.cjs`，截图 `node_modules/.tmp/ecs-compiler-review/native-diagnostic.png`。完整 `script-editor.cjs` 在 compact editor 高度断言失败；`script-editor-reference.cjs` 换回冻结启动器同样失败，记录为已有 UI/环境问题，不放宽断言、不声称整套通过。
 - 隔离中文空格目录只有 EXE/OpenCV，System32-only PATH，下所有真实 ECS 资源解析及中文 IMPORT 通过；加载模块无 Python/ORT/Boost DLL/开发目录。原始清单 `node_modules/.tmp/cpp-migration/ecs-compiler-isolation.json`。
 - 同机实际生产校验请求从 Python 199–323ms 到 C++ 44–75ms；当前 EXE 1,569,792 bytes + OpenCV 64,217,088 bytes。具体三轮数值、部署和剩余项见 [ECS_CPP_PARITY.md](ECS_CPP_PARITY.md)。这不代表脚本执行性能或最终发布包体积。
+
+编译器子阶段提交：`279b163`。
+
+## 已完成的 ECS 执行器内核（生产宿主仍待接入）
+
+- `ecs_runtime.hpp` 提供纯执行接口及设备/输出/外部函数/时钟/随机/轨迹回调；`ecs_value.cpp` 提供显式数值/类型/数组值语义，`ecs_runtime.cpp` 提供作用域、控制流、函数及取消。继承 `ecs_core` 分层，不依赖游戏状态、视频或控制器所有权。
+- Boost.Multiprecision 负责中间整数，所有 ECS 运算显式 mask32，不使用有符号溢出；std::mt19937 复用标准随机引擎，从冻结 Python Random 的 624 字状态注入后连拒绝采样结果也精确；标准 `to_chars`/`format` 负责数值转换，只适配已核实的 Python 格式选择。
+- 黄金文件现有 **494 项、136 诊断结果，其中 321 完整执行项**；保留原 409 用例不变，新增随机/TIME/浮点格式/整数/取消/摇杆角度/EXTERN/10 项真实菜单回放。菜单输入取自冻结源码及 `tests/frlg_menu_model.py` 的确定性模型，C++ 消费其记录 getter 回放，并比较所有按键/输出/轨迹，非实机验证。
+- `npm run test:ecs:runtime:cpp` 的 321 执行项与两个真实等待取消/无后续按键检查通过；`npm run test:ecs:compiler:cpp` 497/497 Node + 4 Vitest 通过；`tests/frlg-native-compat.py` 9/9 通过；Release 构建与 7/7 CTest 通过。
+- 新用例先发现 `str(float)` 的 1e15 固定格式及 1e23 最短输出差异，修复后精确一致；EXTERN STRING 测试的旧记录回调会提前计算 dict.get 的默认 sum 并报错，原样保留该黄金值并修正 C++ 记录回调，新补无参数 STRING 返回用例验证转换，未篡改期望。
+- 全仓搜索确认 `PauseControl/LiveProgram` 只由旧 Python engine/runtime 内部可选参数引用，Electron/src/生产 script_host 没有请求/调用入口；它们保留在开发参考中，不凭空新增暂停/热编辑产品行为。
+- **尚未切换 `ScriptRunner.start`**：需要完整原生宿主、`.IL` 集合、脚本 OCR、全部 FRLG EXTERN/诊断/音频辅助先就绪，不能用仅执行器内核通过宣称完整 ECS 或 Goal 完成。内核性能尚未测量；先完成实际调用链再做生产端到端比较。
 
 未验证：真实 Switch/采集卡/串口、真实 OCR 识别率和长时间硬件时序。模拟结果必须单独标记。最终仍需枚举模型、DLL、前端和数据资源的实际字节数，以及在隔离目录不带 Python 的运行证据。
 

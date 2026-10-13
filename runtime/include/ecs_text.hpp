@@ -17,6 +17,7 @@ std::u32string lower(std::u32string_view text);
 std::u32string casefold(std::u32string_view text);
 std::string repr(std::u32string_view text);
 std::string repr(const Json& value);
+std::string python_float(double value);
 Integer parse_integer(std::u32string_view text, int base = 10);
 Json integer_literal(const Integer& value);
 }

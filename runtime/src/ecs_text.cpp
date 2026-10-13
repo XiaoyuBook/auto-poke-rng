@@ -2,6 +2,8 @@
 #include "ecs_unicode_data.hpp"
 #include "ocr_text_data.hpp"
 #include <algorithm>
+#include <charconv>
+#include <cmath>
 #include <iomanip>
 #include <sstream>
 #include <boost/version.hpp>
@@ -77,7 +79,29 @@ std::string repr(const Json& value) {
     if (value.is_string()) return repr(std::u32string_view(codepoints(value.get<std::string>())));
     if (value.is_boolean()) return value.get<bool>() ? "True" : "False";
     if (value.is_object() && value.contains("integer")) return value["integer"].get<std::string>();
+    if (value.is_number_float()) return python_float(value.get<double>());
     return value.dump();
+}
+std::string python_float(double value) {
+    if (!std::isfinite(value)) return std::isnan(value) ? "nan" : value < 0 ? "-inf" : "inf";
+    // The standard library supplies the correctly rounded shortest conversion.
+    // Only Python's fixed/scientific selection and integral .0 need adapting.
+    char buffer[64];
+    const auto converted = std::to_chars(std::begin(buffer), std::end(buffer), value, std::chars_format::scientific);
+    if (converted.ec != std::errc()) throw std::runtime_error("Floating point formatting failed");
+    const std::string scientific(buffer, converted.ptr);
+    const auto marker = scientific.find('e');
+    const int exponent = std::stoi(scientific.substr(marker + 1));
+    if (exponent < -4 || exponent >= 16) return scientific;
+    auto digits = scientific.substr(0, marker); const bool negative = digits.starts_with('-');
+    if (negative) digits.erase(0, 1);
+    digits.erase(std::remove(digits.begin(), digits.end(), '.'), digits.end());
+    std::string result;
+    const int decimal_point = exponent + 1;
+    if (decimal_point <= 0) result = "0." + std::string(size_t(-decimal_point), '0') + digits;
+    else if (decimal_point >= int(digits.size())) result = digits + std::string(size_t(decimal_point) - digits.size(), '0') + ".0";
+    else result = digits.substr(0, decimal_point) + "." + digits.substr(decimal_point);
+    return (negative ? "-" : "") + result;
 }
 Integer parse_integer(std::u32string_view input, int base) {
     const auto text = trim(input);
