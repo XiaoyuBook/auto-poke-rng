@@ -114,6 +114,17 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - 全仓搜索确认 `PauseControl/LiveProgram` 只由旧 Python engine/runtime 内部可选参数引用，Electron/src/生产 script_host 没有请求/调用入口；它们保留在开发参考中，不凭空新增暂停/热编辑产品行为。
 - **尚未切换 `ScriptRunner.start`**：需要完整原生宿主、`.IL` 集合、脚本 OCR、全部 FRLG EXTERN/诊断/音频辅助先就绪，不能用仅执行器内核通过宣称完整 ECS 或 Goal 完成。内核性能尚未测量；先完成实际调用链再做生产端到端比较。
 
+执行器内核提交：`fd7e41f`。
+
+## 已完成的脚本图像资源加载（宿主接入仍待完成）
+
+- `image_label_assets.cpp` 提供根优先级、Unicode casefold 稳定排序、非递归扩展名匹配、同名首项与失败文件统计，以及保留任意精度坐标的预检；共用已验证 OpenCV ImageLabel，不重写图像算子。
+- 官方 Boost.JSON 1.90.0 SAX 解析器支持旧 JSON 的 Infinity/NaN/大整数（`allow_infinity_and_nan`、`number_precision::none`），用原 token 保留精度；nlohmann 仍为协议/DOM。Boost.JSON 单翻译单元静态编译，关闭 MSVC JSON/Container 自动链接，无新增下载或 DLL，沿用已附 BSL 许可。
+- `tools/freeze-image-label-collection.py` 从冻结 Git 对象导出 **101 项**，包含6项真实 `.IL` 资源；临时目录前缀是唯一字符串归一化，大整数仍显式编码。`npm run test:image-labels:collection:cpp` **102/102 Node**（含父测试）通过，既有 `test:image-labels:cpp` **305/305**、Release 构建、**7/7 CTest** 通过。
+- 新测试先因没有 `image.load_labels` 失败，再发现引号文件名诊断差异；共用已有 ECS Unicode `repr` 后精确一致，未改黄金值。`image.load_labels` 为共用资源检查入口；正式脚本执行仍待完整宿主，不能声称全应用已无 Python。
+
+下一步继续 FRLG 计算 EXTERN 的冻结差分、原生适配及宿主绑定。
+
 未验证：真实 Switch/采集卡/串口、真实 OCR 识别率和长时间硬件时序。模拟结果必须单独标记。最终仍需枚举模型、DLL、前端和数据资源的实际字节数，以及在隔离目录不带 Python 的运行证据。
 
 模块复用和测试矩阵见 [CPP_MIGRATION_CONTRACT.md](CPP_MIGRATION_CONTRACT.md)。每次阶段提交前更新本文件的结果、命令、剩余项和实际产物位置。

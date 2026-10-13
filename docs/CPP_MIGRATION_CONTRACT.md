@@ -10,7 +10,7 @@
 | `tenlines_utils.py`、`planner.py`：IV 档位、Seed 路线、选优/统计 | 同一 PokeFinder 原语；[FRLG 上游](https://github.com/XiaoyuBook/frlg-auto-rng) 的冻结算法和资源，来源清单 `frlg-planner-manifest.json` | 既有 GPL 资源/许可不变；不改 Seed 文件格式、动态覆盖与缓存刷新语义 | 项目特有的档位完整搜索、平手排序、路线/模式和错误信息必须移植 |
 | `StaticGenerator8`、`IVChecker`：已原生 BDSP | 已有 PokeFinder 4.3.2 及上游测试/EncounterTableGenerator `7769c1d` | 保留 C++23 子目标，现有设备保持 C++20；无新增运行依赖 | 保留已有正确实现，扩展回归而非重写 |
 | `ocr_service.py`、`easycon/native/ocr.py`、`automation_ocr.py`：PP-OCR 推理 | [ONNX Runtime 官方 C++ API](https://onnxruntime.ai/docs/api/c/) CPU 1.30.0；[RapidOCR 3.9.2](https://github.com/RapidAI/RapidOCR) 的 wheel 源码按 RECORD 核验；现有 PP-OCRv6 small 模型；Clipper 6.4.2 原文件 | ORT MIT、RapidOCR Apache-2.0、Clipper Boost-1.0；官方 SDK/模型/DLL 固定 SHA，分发许可和 notices，无 Python 构建步骤 | 已复用 ORT/OpenCV/Clipper并移植兼容处理；153 模型 + 202 业务黄金样本通过，正式服务已接入；ECS 内部入口待迁移 |
-| `.IL`、帧裁剪/匹配 | [OpenCV 4.12.0](https://github.com/opencv/opencv/tree/4.12.0)、EasyCon C#/OpenCvSharp 和冻结 Python 语义 | OpenCV Apache-2.0、EasyCon GPL-3.0；已有 DLL，无额外部署库 | 300 项精确差分、正式预览已接入；集合加载及脚本入口待迁移，详见 IMAGE_LABEL_CPP_PARITY.md |
+| `.IL`、帧裁剪/匹配 | [OpenCV 4.12.0](https://github.com/opencv/opencv/tree/4.12.0)、EasyCon C#/OpenCvSharp 和冻结 Python 语义；[Boost.JSON 1.90.0](https://www.boost.org/doc/libs/1_90_0/libs/json/doc/html/index.html) 官方 SAX | OpenCV Apache-2.0、EasyCon GPL-3.0、Boost BSL-1.0；已有 DLL，JSON静态编译、复用已固定SHA的Boost，无新增DLL | 300 图像 + 101 集合差分通过，预览已接入；根优先级/Unicode/诊断为项目适配，正式脚本入口待完整宿主，详见 IMAGE_LABEL_CPP_PARITY.md |
 | 眨眼恢复/反查/时间线 | PokeFinder 4.3.2 Xorshift/跳步；[Project_Xs 5439cec](https://github.com/Lincoln-LM/Project_Xs/tree/5439cec701e96280981a1fa6664cd8d0e885d514) 原固定恢复/搜索规则；OpenCV、std::bitset/search/priority_queue | Project_Xs MIT、PokeFinder GPL-3.0-or-later；无新增 DLL；上游完整源树无 C++ 恢复模块，已审计参考源码 | 必要的固定 128 位观测/消元与时钟规则适配；90 项含 19,019 帧/2,955 事件精确一致；手动服务原生化，自动流程入口待接入 |
 | `easycon/native`、`script_host.py`：解析/校验/执行、EXTERN、资源、轨迹 | [EasyCon 已核实源码](https://github.com/XiaoyuBook/auto-bdsp-rng/tree/76431843eb6ba3c3a021630cfafd7f5931a4bac2/third_party/EasyCon/src/EasyCon.Script)；项目冻结解释器；[Boost.Multiprecision 1.90.0](https://www.boost.org/doc/libs/1_90_0/libs/multiprecision/doc/html/index.html) | EasyCon GPL-3.0、Boost BSL-1.0；上游桌面解释器为 C#，设备 Assembly 不能代替扩展语言；Boost 固定官方 SHA，仅头文件、附许可，无新增 DLL | 编译器与正式编辑器校验已原生化，409 冻结语料、隔离/页面通过；仅项目语法/类型/诊断自行适配。运行/EXTERN/资源仍待迁移，详见 ECS_CPP_PARITY.md |
 | `frlg_execution.py`、生成器、计算 EXTERN、投票/孵蛋/反查、记录/诊断 | 已冻结的 FRLG 脚本、生成模板、JSON 资源、已有逐函数差分 | 保留 GPL 来源、补丁 SHA 和旧工程 `python_*.json` 文件读取；文件名中的 python 是历史格式，不意味着可执行回退 | 必须移植全部会话状态/模板变换/持久化，保留本地自适应细分/Blackout R 修复 |
@@ -21,7 +21,7 @@
 
 ## 比较规则
 
-图像标签复用方案已落实为现有 OpenCV/Windows API + EasyCon/冻结 Python 语义适配，300 项完整输出和脚本接口精确验证，正式客户端已接入。来源、许可证、测试 C04-IL/C05-IL/E04-IL/G03-IL 和实测见 [IMAGE_LABEL_CPP_PARITY.md](IMAGE_LABEL_CPP_PARITY.md)；ECS 集合加载仍待宿主阶段。
+图像标签复用方案已落实为 OpenCV/Windows API + EasyCon/冻结 Python 语义适配，300 项完整图像输出、101 项资源集合精确验证，正式预览客户端已接入。来源、许可证、测试 C04-IL/C05-IL/C06-IL/E04-IL/G03-IL 和实测见 [IMAGE_LABEL_CPP_PARITY.md](IMAGE_LABEL_CPP_PARITY.md)；ECS 资源能力已经可用，仍待完整执行宿主接入。
 
 确定性输出按结构逐字段精确比较；数组顺序、重复项、去重首项、候选/排序、首个命中和错误类型/关键消息均属于契约。哈希语料使用既有 Python canonical JSON（键排序、紧凑分隔、保留数组顺序）。32 位回绕使用无符号运算再显式解释符号；ECS 除法向零截断、余数和位移先以旧测试实测确认，不能依赖 C++ 有符号溢出。
 
@@ -44,6 +44,7 @@
 | G05 ECS 编译隔离/性能 | EXE/OpenCV-only、中文目录、所有真实 ECS；新进程同校验请求各3次 | 模块无 Python/ORT/开发目录；先比较结果再记录时间 | `npm run test:ecs:compiler:cpp`；`npm run benchmark:ecs:compiler:cpp` | 通过；仅编译器，不含尚未迁移的执行器 |
 | C01 OCR | 冻结旧提交的 64 张合成图片、153 项模型响应 + 202 项业务/裁剪轨迹 | 文字/框/五位小数置信度/业务结论精确；真实画面准确率未验证 | `npm run test:ocr:cpp`、`test:ocr:electron`、`benchmark:ocr:cpp`；原生 CTest | 原生 164 Node + 202 业务、Electron、隔离运行通过；详见 OCR_CPP_PARITY.md |
 | C02 .IL | 34 PNG、300 项模板/ROI/文本标签、9 Unicode 字符串 | 原始分数/坐标/阈值/命中/脚本预检全精确 | `npm run test:image-labels:cpp`、`test:image-labels:electron` | 305 Node 通过，正式页面与隔离通过；集合加载仍待 ECS |
+| C06-IL 集合 | 101项冻结文件含6个真实资源；BOM/编码/类型/大整数/NaN/Infinity/顺序/重复根 | 集合顺序、优先级、失败项、精确坐标及预检诊断逐字段比较 | `npm run test:image-labels:collection:cpp` | 102/102 Node通过；既有305图像/7 CTest通过；正式脚本入口待宿主 |
 | C03 眨眼 | Project_Xs 90 项固定 Seed/帧/时间/诊断，19,019 帧/2,955 事件 | Seed/Advance/时间线/所有事件精确；错误/取消/过时消息/断开 | `npm run test:blink:cpp`、`npm run test:blink`、`test:blink:electron` | 原生 4 入口全通过、旧 8/8、实际 Electron、无 Python 隔离通过；自动流程内入口待迁移 |
 | D01 FRLG 流程 | 原版脚本、模拟控制器、候选记录 | 正常/取消/设备断开/提前事件/资源释放/失败不写校准 | `npm run test:frlg:execution`；`tests/frlg-precalibration.py` | 待执行 |
 | D02 BDSP 流程 | 锁定上游测试、mock 服务 | 状态/事件/timeout/失败/停止后无指令 | `npm run test:automation:reference`；`npm run test:automation`；`npm run test:automation:adapters` | 待执行；文档提及一处旧断言失败需复核 |

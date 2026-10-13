@@ -1,6 +1,8 @@
 // Compatibility adapter for the frozen EasyCon .IL format. Image operators are
 // OpenCV 4.12; the nonstandard score mappings and legacy enum behavior are kept.
 #include "image_labels.hpp"
+#include "image_label_assets.hpp"
+#include "ecs_text.hpp"
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 #include <wincrypt.h>
@@ -41,14 +43,15 @@ Template decode_template(const std::string& encoded,const std::string& name) {
     std::lock_guard lock(mutex);
     const auto found=std::find_if(cache.begin(),cache.end(),[&](const Entry& entry){return entry.encoded==encoded&&entry.name==name;});
     if(found!=cache.end()){cache.splice(cache.begin(),cache,found);return cache.front().value;}
-    auto bytes=decode_base64(encoded,"Image label '"+name+"' has invalid base64 data");
+    const auto quoted_name=ecs::repr(Json(name));
+    auto bytes=decode_base64(encoded,"Image label "+quoted_name+" has invalid base64 data");
     cv::Mat image;if(!bytes.empty())image=cv::imdecode(bytes,cv::IMREAD_UNCHANGED);
-    if(image.empty())invalid("Image label '"+name+"' contains an invalid image");
+    if(image.empty())invalid("Image label "+quoted_name+" contains an invalid image");
     Template value;
     if(image.channels()==1)cv::cvtColor(image,value.image,cv::COLOR_GRAY2BGR);
     else if(image.channels()==3)value.image=image;
     else if(image.channels()==4){cv::cvtColor(image,value.image,cv::COLOR_BGRA2BGR);cv::extractChannel(image,value.alpha,3);}
-    else invalid("Image label '"+name+"' has unsupported channels");
+    else invalid("Image label "+quoted_name+" has unsupported channels");
     cache.push_front({encoded,name,value});if(cache.size()>128)cache.pop_back();return value;
 }
 cv::Mat edge_detect(const cv::Mat& image,int method) {
@@ -134,6 +137,7 @@ Json preview_image_label(const Json& params) {
             {"unit",label.method==0||label.method==2||label.method==4?"score":"percent"},{"x",r[0]},{"y",r[1]},{"width",r[2]},{"height",r[3]}};
 }
 Json image_label_command(const std::string& method,const Json& params) {
+    if(method=="image.load_labels")return inspect_image_label_collection(params,preview_frame(params));
     if(method=="image.preview")return preview_image_label(params);
     if(method=="image.preflight"){auto frame=preview_frame(params);auto label=preview_label(params.at("label"));label.preflight(frame);return Json::object();}
     throw Error("UNKNOWN_METHOD","Unknown image method: "+method);

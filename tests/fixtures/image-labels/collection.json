@@ -1,0 +1,3101 @@
+{
+  "reference_revision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "frame": "black.png",
+  "normalization": "temporary root -> <root>; integer beyond int64 -> {integer:decimal}",
+  "cases": [
+    {
+      "id": "valid/basic",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "valid/bom-crlf",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "﻿{\r\n  \"searchMethod\": 5,\r\n  \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\",\r\n  \"RangeX\": 0,\r\n  \"RangeY\": 0,\r\n  \"RangeWidth\": 14,\r\n  \"RangeHeight\": 12,\r\n  \"TargetX\": 0,\r\n  \"TargetY\": 0,\r\n  \"TargetWidth\": 4,\r\n  \"TargetHeight\": 3\r\n}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/-1",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": -1, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "method/0",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 0, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 0,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/1",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 1, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 1,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/2",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 2, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 2,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/3",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 3, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 3,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/4",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 4, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 4,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/5",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/6",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 6, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 6,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/7",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 7, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 7,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/8",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 8, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 8,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/9",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 9, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 9,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/10",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 10, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "method/11",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 11, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 11,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/12",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 12, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 12,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/13",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 13, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 13,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/14",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 14, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 14,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "EasyCon method 14 requires an alpha mask: 标签 😀"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/15",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 15, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "method/107",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 107, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 107,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/'５'",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": \"５\", \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/5.9",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5.9, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/True",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": true, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 1,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "method/None",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": null, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "method/[]",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": [], \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "method/{}",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": {}, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "method/inf",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": Infinity, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "error": {
+        "type": "OverflowError",
+        "message": "cannot convert float infinity to integer"
+      }
+    },
+    {
+      "id": "method/nan",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": NaN, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "template/None",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": null, \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "template/False",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": false, \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "template/0",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": 0, \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "template/[]",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": [], \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "template/{}",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": {}, \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "template/''",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "template/'不是base64'",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"不是base64\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "不是base64",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "Image label '标签 😀' has invalid base64 data"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "ocr/empty-text",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 107, \"ImgBase64\": \"\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 107,
+            "image_base64": "",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "ocr/unicode",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 107, \"ImgBase64\": \"固执😀\\n\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 107,
+            "image_base64": "固执😀\n",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "missing/searchMethod",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "missing/ImgBase64",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "missing/RangeX",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "missing/RangeY",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "missing/RangeWidth",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "missing/RangeHeight",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "missing/TargetX",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "missing/TargetY",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "missing/TargetWidth",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "missing/TargetHeight",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "coordinate/None",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": null, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "coordinate/True",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": true, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              1,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "Range (1, 0, 14, 12) is outside frame 14x12"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "coordinate/False",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": false, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "coordinate/1.9",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 1.9, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              1,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "Range (1, 0, 14, 12) is outside frame 14x12"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "coordinate/-0.9",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": -0.9, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "coordinate/'  +１２ '",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": \"  +１２ \", \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              12,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "Range (12, 0, 14, 12) is outside frame 14x12"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "coordinate/'0_7'",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": \"0_7\", \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              7,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "Range (7, 0, 14, 12) is outside frame 14x12"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "coordinate/'1.2'",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": \"1.2\", \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "coordinate/'0x1'",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": \"0x1\", \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "coordinate/'--1'",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": \"--1\", \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "coordinate/'²'",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": \"²\", \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "coordinate/[]",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": [], \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "coordinate/{}",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": {}, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "coordinate/{'integer': '3'}",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": {\"integer\": \"3\"}, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "coordinate/-2147483648",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": -2147483648, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              -2147483648,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "Range (-2147483648, 0, 14, 12) is outside frame 14x12"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "coordinate/2147483648",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 2147483648, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              2147483648,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "Range (2147483648, 0, 14, 12) is outside frame 14x12"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "coordinate/-9223372036854775808",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": -9223372036854775808, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              -9223372036854775808,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "Range (-9223372036854775808, 0, 14, 12) is outside frame 14x12"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "coordinate/9223372036854775807",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 9223372036854775807, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              9223372036854775807,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "Range (9223372036854775807, 0, 14, 12) is outside frame 14x12"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "coordinate/9223372036854775808",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 9223372036854775808, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              {
+                "integer": "9223372036854775808"
+              },
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "Range (9223372036854775808, 0, 14, 12) is outside frame 14x12"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "coordinate/1267650600228229401496703205376",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 1267650600228229401496703205376, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              {
+                "integer": "1267650600228229401496703205376"
+              },
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "Range (1267650600228229401496703205376, 0, 14, 12) is outside frame 14x12"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "coordinate/nan",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": NaN, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "coordinate/inf",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": Infinity, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "error": {
+        "type": "OverflowError",
+        "message": "cannot convert float infinity to integer"
+      }
+    },
+    {
+      "id": "coordinate/-inf",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": -Infinity, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "error": {
+        "type": "OverflowError",
+        "message": "cannot convert float infinity to integer"
+      }
+    },
+    {
+      "id": "coordinate/huge-width",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 1267650600228229401496703205376, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              {
+                "integer": "1267650600228229401496703205376"
+              },
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "Range (0, 0, 1267650600228229401496703205376, 12) is outside frame 14x12"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "coordinate/float-truncate",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14.9, \"RangeHeight\": \"12\", \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4.9, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "coordinate/negative-size",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": -1, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              -1,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "Range width and height must be positive"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "json/duplicate-last-wins",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3,\"RangeX\":1}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              1,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "Range (1, 0, 14, 12) is outside frame 14x12"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "json/invalid/0",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "json/invalid/1",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "[]"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "json/invalid/2",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "null"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "json/invalid/3",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "\"text\""
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "json/invalid/4",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "json/invalid/5",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"x\":1,}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "json/invalid/6",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "/* comment */{}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "json/invalid/7",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "true"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "json/invalid/8",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{} {}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "json/invalid/9",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": ""
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\标签 😀.IL"
+        ]
+      }
+    },
+    {
+      "id": "encoding/invalid-utf8",
+      "files": {
+        "first/ImgLabel/坏.IL": {
+          "hex": "efbbbf7b22ff227d"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\坏.IL"
+        ]
+      }
+    },
+    {
+      "id": "files/empty",
+      "files": {},
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 0,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "files/root-is-file",
+      "files": {
+        "first": {
+          "text": "not a directory"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 0,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "files/directory-is-label",
+      "files": {
+        "first/ImgLabel/directory.IL": {
+          "directory": true
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\directory.IL"
+        ]
+      }
+    },
+    {
+      "id": "files/extensions-and-order",
+      "files": {
+        "first/ImgLabel/z.il": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        },
+        "first/ImgLabel/A.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        },
+        "first/ImgLabel/ß.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        },
+        "first/ImgLabel/ss.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        },
+        "first/ImgLabel/汉.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        },
+        "first/ImgLabel/😀.iL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        },
+        "first/ImgLabel/.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        },
+        "first/ImgLabel/ignore.txt": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        },
+        "first/ImgLabel/nested/hidden.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": ".IL",
+            "path": "<root>\\first\\ImgLabel\\.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          },
+          {
+            "name": "A",
+            "path": "<root>\\first\\ImgLabel\\A.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          },
+          {
+            "name": "ss",
+            "path": "<root>\\first\\ImgLabel\\ss.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          },
+          {
+            "name": "ß",
+            "path": "<root>\\first\\ImgLabel\\ß.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          },
+          {
+            "name": "z",
+            "path": "<root>\\first\\ImgLabel\\z.il",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          },
+          {
+            "name": "汉",
+            "path": "<root>\\first\\ImgLabel\\汉.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          },
+          {
+            "name": "😀",
+            "path": "<root>\\first\\ImgLabel\\😀.iL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 7,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "files/first-root-priority",
+      "files": {
+        "first/ImgLabel/重复.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        },
+        "second/ImgLabel/重复.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 1, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first",
+        "second"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "重复",
+            "path": "<root>\\first\\ImgLabel\\重复.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 2,
+        "duplicate_names": 1,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "files/failed-first-root",
+      "files": {
+        "first/ImgLabel/重复.IL": {
+          "text": "{}"
+        },
+        "second/ImgLabel/重复.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first",
+        "second"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "重复",
+            "path": "<root>\\second\\ImgLabel\\重复.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 2,
+        "duplicate_names": 0,
+        "failed_files": [
+          "<root>\\first\\ImgLabel\\重复.IL"
+        ]
+      }
+    },
+    {
+      "id": "files/repeated-root",
+      "files": {
+        "first/ImgLabel/重复.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first",
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "重复",
+            "path": "<root>\\first\\ImgLabel\\重复.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 2,
+        "duplicate_names": 1,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "files/quoted-name",
+      "files": {
+        "first/ImgLabel/a'b.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"?\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "a'b",
+            "path": "<root>\\first\\ImgLabel\\a'b.IL",
+            "search_method": 5,
+            "image_base64": "?",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "error": "Image label \"a'b\" has invalid base64 data"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "json/overflowing-float",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3,\"RangeX\":1e400}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "error": {
+        "type": "OverflowError",
+        "message": "cannot convert float infinity to integer"
+      }
+    },
+    {
+      "id": "json/nested-extra-field",
+      "files": {
+        "first/ImgLabel/标签 😀.IL": {
+          "text": "{\"searchMethod\": 5, \"ImgBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==\", \"RangeX\": 0, \"RangeY\": 0, \"RangeWidth\": 14, \"RangeHeight\": 12, \"TargetX\": 0, \"TargetY\": 0, \"TargetWidth\": 4, \"TargetHeight\": 3, \"unused\": {\"values\": [1, true, null, {\"integer\": \"hello\"}], \"quote\": \"a\\\"b\\\\c\"}}"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "result": {
+        "labels": [
+          {
+            "name": "标签 😀",
+            "path": "<root>\\first\\ImgLabel\\标签 😀.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVQIHTXBsQEAAAABIP4/OpMqckWuyA3XnQj7ZyQoTwAAAABJRU5ErkJggg==",
+            "range_rect": [
+              0,
+              0,
+              14,
+              12
+            ],
+            "target_rect": [
+              0,
+              0,
+              4,
+              3
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "resource/冲浪.IL",
+      "files": {
+        "first/ImgLabel/冲浪.IL": {
+          "text": "{\"searchMethod\":5,\"ImgBase64\":\"iVBORw0KGgoAAAANSUhEUgAAACUAAAAQCAIAAAAeSyFKAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAABnSURBVDhPY7C0rqAnGrWPuoju9mlqxaAJ0RKVjtpHVTT87WtqWdLRtRqKOtfNmnVYUysWQx15qFRDK2HmrGMI87tWMWzeegkJXT13/rOcQgCGTvJQiZxC8Nnz35GtGLWPAoRh39ZLAAiEYoGEwu4BAAAAAElFTkSuQmCC\",\"RangeX\":921,\"RangeY\":545,\"RangeWidth\":73,\"RangeHeight\":62,\"TargetX\":941,\"TargetY\":572,\"TargetWidth\":37,\"TargetHeight\":16}\n"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "frame": "collection-1280x720.png",
+      "source_sha256": "f4c411e197390de4981423166e856f0da8bb4e59591e9900fab1959edbe990c6",
+      "result": {
+        "labels": [
+          {
+            "name": "冲浪",
+            "path": "<root>\\first\\ImgLabel\\冲浪.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAACUAAAAQCAIAAAAeSyFKAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAABnSURBVDhPY7C0rqAnGrWPuoju9mlqxaAJ0RKVjtpHVTT87WtqWdLRtRqKOtfNmnVYUysWQx15qFRDK2HmrGMI87tWMWzeegkJXT13/rOcQgCGTvJQiZxC8Nnz35GtGLWPAoRh39ZLAAiEYoGEwu4BAAAAAElFTkSuQmCC",
+            "range_rect": [
+              921,
+              545,
+              73,
+              62
+            ],
+            "target_rect": [
+              941,
+              572,
+              37,
+              16
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "resource/快捷第一位.IL",
+      "files": {
+        "first/ImgLabel/快捷第一位.IL": {
+          "text": "{\"searchMethod\":5,\"ImgBase64\":\"iVBORw0KGgoAAAANSUhEUgAAAE0AAAAmCAIAAAAOWIF\\u002BAAAAA3NCSVQICAjb4U/gAAAAAXNSR0IArs4c6QAAATlJREFUaIHtmrFOwzAQhu\\u002BScGLpEpUgFCYmmBiYEM8AL9NHaZ8pM1U7okZUTBEDDKRJ49hsVELFrStIxPm\\u002BKUP8577Ess5W8G08Bg8I\\u002Bi6gI3zxjL6uyrI8e7iH1aqOIuuQ7xBiURRqNiMianU3aWEYNsuXPM/TVu0Tuymiqiq4vIK6JiKnyhCxWSzqx2mAAYHuJg0RQZvX5XPa7hXry7wVT16IJy9siz4iqvk8y7Lr9dqeMgAYEIGyLfG/m\\u002BaKL99TPHkhnrzY0WTr05OLu9tjbSz3bO28O0hzwuZpjDkaJukwsUds7bz/Os0VX\\u002BatePJCPHmxWW/jOH6fTHYOePoob0YjEzq/IOnju0A8eSGevHA\\u002Bjz9vFAR42MN63BU4n8cnALbgn\\u002Bl5V3BQzf8P8eSFePIC5f8EVnwC\\u002BKvTqTgC6yQAAAAASUVORK5CYII=\",\"RangeX\":1461,\"RangeY\":52,\"RangeWidth\":181,\"RangeHeight\":109,\"TargetX\":1502,\"TargetY\":307,\"TargetWidth\":77,\"TargetHeight\":38,\"UseGrayscale\":false,\"UseBinary\":false,\"UseGaussianBlur\":false,\"UseOther\":false}\n"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "frame": "collection-1280x720.png",
+      "source_sha256": "701c3c8e386f9c6e546a73f3ff9b81dc05d3f8fff807f845e7a39c3c634b3ecb",
+      "result": {
+        "labels": [
+          {
+            "name": "快捷第一位",
+            "path": "<root>\\first\\ImgLabel\\快捷第一位.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAE0AAAAmCAIAAAAOWIF+AAAAA3NCSVQICAjb4U/gAAAAAXNSR0IArs4c6QAAATlJREFUaIHtmrFOwzAQhu+ScGLpEpUgFCYmmBiYEM8AL9NHaZ8pM1U7okZUTBEDDKRJ49hsVELFrStIxPm+KUP8577Ess5W8G08Bg8I+i6gI3zxjL6uyrI8e7iH1aqOIuuQ7xBiURRqNiMianU3aWEYNsuXPM/TVu0Tuymiqiq4vIK6JiKnyhCxWSzqx2mAAYHuJg0RQZvX5XPa7hXry7wVT16IJy9siz4iqvk8y7Lr9dqeMgAYEIGyLfG/m+aKL99TPHkhnrzY0WTr05OLu9tjbSz3bO28O0hzwuZpjDkaJukwsUds7bz/Os0VX+atePJCPHmxWW/jOH6fTHYOePoob0YjEzq/IOnju0A8eSGevHA+jz9vFAR42MN63BU4n8cnALbgn+l5V3BQzf8P8eSFePIC5f8EVnwC+KvTqTgC6yQAAAAASUVORK5CYII=",
+            "range_rect": [
+              1461,
+              52,
+              181,
+              109
+            ],
+            "target_rect": [
+              1502,
+              307,
+              77,
+              38
+            ],
+            "preflight": {
+              "error": "Range (1461, 52, 181, 109) is outside frame 1280x720"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "resource/快捷第三位.IL",
+      "files": {
+        "first/ImgLabel/快捷第三位.IL": {
+          "text": "{\"searchMethod\":5,\"ImgBase64\":\"iVBORw0KGgoAAAANSUhEUgAAAE0AAAAmCAIAAAAOWIF\\u002BAAAAA3NCSVQICAjb4U/gAAAAAXNSR0IArs4c6QAAATlJREFUaIHtmrFOwzAQhu\\u002BScGLpEpUgFCYmmBiYEM8AL9NHaZ8pM1U7okZUTBEDDKRJ49hsVELFrStIxPm\\u002BKUP8577Ess5W8G08Bg8I\\u002Bi6gI3zxjL6uyrI8e7iH1aqOIuuQ7xBiURRqNiMianU3aWEYNsuXPM/TVu0Tuymiqiq4vIK6JiKnyhCxWSzqx2mAAYHuJg0RQZvX5XPa7hXry7wVT16IJy9siz4iqvk8y7Lr9dqeMgAYEIGyLfG/m\\u002BaKL99TPHkhnrzY0WTr05OLu9tjbSz3bO28O0hzwuZpjDkaJukwsUds7bz/Os0VX\\u002BatePJCPHmxWW/jOH6fTHYOePoob0YjEzq/IOnju0A8eSGevHA\\u002Bjz9vFAR42MN63BU4n8cnALbgn\\u002Bl5V3BQzf8P8eSFePIC5f8EVnwC\\u002BKvTqTgC6yQAAAAASUVORK5CYII=\",\"RangeX\":1471,\"RangeY\":263,\"RangeWidth\":168,\"RangeHeight\":118,\"TargetX\":1502,\"TargetY\":307,\"TargetWidth\":77,\"TargetHeight\":38,\"UseGrayscale\":false,\"UseBinary\":false,\"UseGaussianBlur\":false,\"UseOther\":false}\n"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "frame": "collection-1280x720.png",
+      "source_sha256": "30acb1df072d6a6590b620627c66ecb2004bcf70c2d49cc9de53570f11cabf60",
+      "result": {
+        "labels": [
+          {
+            "name": "快捷第三位",
+            "path": "<root>\\first\\ImgLabel\\快捷第三位.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAE0AAAAmCAIAAAAOWIF+AAAAA3NCSVQICAjb4U/gAAAAAXNSR0IArs4c6QAAATlJREFUaIHtmrFOwzAQhu+ScGLpEpUgFCYmmBiYEM8AL9NHaZ8pM1U7okZUTBEDDKRJ49hsVELFrStIxPm+KUP8577Ess5W8G08Bg8I+i6gI3zxjL6uyrI8e7iH1aqOIuuQ7xBiURRqNiMianU3aWEYNsuXPM/TVu0Tuymiqiq4vIK6JiKnyhCxWSzqx2mAAYHuJg0RQZvX5XPa7hXry7wVT16IJy9siz4iqvk8y7Lr9dqeMgAYEIGyLfG/m+aKL99TPHkhnrzY0WTr05OLu9tjbSz3bO28O0hzwuZpjDkaJukwsUds7bz/Os0VX+atePJCPHmxWW/jOH6fTHYOePoob0YjEzq/IOnju0A8eSGevHA+jz9vFAR42MN63BU4n8cnALbgn+l5V3BQzf8P8eSFePIC5f8EVnwC+KvTqTgC6yQAAAAASUVORK5CYII=",
+            "range_rect": [
+              1471,
+              263,
+              168,
+              118
+            ],
+            "target_rect": [
+              1502,
+              307,
+              77,
+              38
+            ],
+            "preflight": {
+              "error": "Range (1471, 263, 168, 118) is outside frame 1280x720"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "resource/快捷第二位.IL",
+      "files": {
+        "first/ImgLabel/快捷第二位.IL": {
+          "text": "{\"searchMethod\":5,\"ImgBase64\":\"iVBORw0KGgoAAAANSUhEUgAAAE0AAAAmCAIAAAAOWIF\\u002BAAAAA3NCSVQICAjb4U/gAAAAAXNSR0IArs4c6QAAATlJREFUaIHtmrFOwzAQhu\\u002BScGLpEpUgFCYmmBiYEM8AL9NHaZ8pM1U7okZUTBEDDKRJ49hsVELFrStIxPm\\u002BKUP8577Ess5W8G08Bg8I\\u002Bi6gI3zxjL6uyrI8e7iH1aqOIuuQ7xBiURRqNiMianU3aWEYNsuXPM/TVu0Tuymiqiq4vIK6JiKnyhCxWSzqx2mAAYHuJg0RQZvX5XPa7hXry7wVT16IJy9siz4iqvk8y7Lr9dqeMgAYEIGyLfG/m\\u002BaKL99TPHkhnrzY0WTr05OLu9tjbSz3bO28O0hzwuZpjDkaJukwsUds7bz/Os0VX\\u002BatePJCPHmxWW/jOH6fTHYOePoob0YjEzq/IOnju0A8eSGevHA\\u002Bjz9vFAR42MN63BU4n8cnALbgn\\u002Bl5V3BQzf8P8eSFePIC5f8EVnwC\\u002BKvTqTgC6yQAAAAASUVORK5CYII=\",\"RangeX\":1469,\"RangeY\":155,\"RangeWidth\":173,\"RangeHeight\":109,\"TargetX\":1502,\"TargetY\":307,\"TargetWidth\":77,\"TargetHeight\":38,\"UseGrayscale\":false,\"UseBinary\":false,\"UseGaussianBlur\":false,\"UseOther\":false}\n"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "frame": "collection-1280x720.png",
+      "source_sha256": "10dd32c0e15ee26311c12ef29935a096bfade6be6d20b77036533eb70e66e58e",
+      "result": {
+        "labels": [
+          {
+            "name": "快捷第二位",
+            "path": "<root>\\first\\ImgLabel\\快捷第二位.IL",
+            "search_method": 5,
+            "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAE0AAAAmCAIAAAAOWIF+AAAAA3NCSVQICAjb4U/gAAAAAXNSR0IArs4c6QAAATlJREFUaIHtmrFOwzAQhu+ScGLpEpUgFCYmmBiYEM8AL9NHaZ8pM1U7okZUTBEDDKRJ49hsVELFrStIxPm+KUP8577Ess5W8G08Bg8I+i6gI3zxjL6uyrI8e7iH1aqOIuuQ7xBiURRqNiMianU3aWEYNsuXPM/TVu0Tuymiqiq4vIK6JiKnyhCxWSzqx2mAAYHuJg0RQZvX5XPa7hXry7wVT16IJy9siz4iqvk8y7Lr9dqeMgAYEIGyLfG/m+aKL99TPHkhnrzY0WTr05OLu9tjbSz3bO28O0hzwuZpjDkaJukwsUds7bz/Os0VX+atePJCPHmxWW/jOH6fTHYOePoob0YjEzq/IOnju0A8eSGevHA+jz9vFAR42MN63BU4n8cnALbgn+l5V3BQzf8P8eSFePIC5f8EVnwC+KvTqTgC6yQAAAAASUVORK5CYII=",
+            "range_rect": [
+              1469,
+              155,
+              173,
+              109
+            ],
+            "target_rect": [
+              1502,
+              307,
+              77,
+              38
+            ],
+            "preflight": {
+              "error": "Range (1469, 155, 173, 109) is outside frame 1280x720"
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "resource/正在关闭_暗.IL",
+      "files": {
+        "first/ImgLabel/正在关闭_暗.IL": {
+          "text": "{\"searchMethod\":5,\"ImgBase64\":\"iVBORw0KGgoAAAANSUhEUgAAAJgAAAAoCAIAAACNaqQDAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAA2zSURBVHhe7duJb1V1Fgfw\\u002BVvERIw6omREcdyjiBGlUaxRUEFQkFZQGGUZV2RRFjGKNC0UUSSsgaqjgQqII4sjRQwoRAQDY43KTEaqo6CC87Hn\\u002BnJ5Wx\\u002B0VWD6zctLe3\\u002B/e\\u002B7vnO9Zb\\u002BEPV3XgpEAHkScJjncir7zyyiuuuOK\\u002B\\u002B\\u002B579NFHH3nkkfLy8h49eriYLLcO5Fx99dVkku/bz8UlO0mvXr1uv/12\\u002BysqKtzSs2dPF5PlHMThb7zxRrcMG3bv9ddff/nllydrbY2CRDoEk7UHSqchdrLF5s2bf27G448/ztxtYo6wcu/evbnIhx9\\u002BOHbsWBa/7LLLkuV8uOSSS2677bba2tqGhoZ169a5sfgtHmF15MiRc\\u002BbMeffddwcOHEhCWn0/J0Y5SqSFBLKJDPX69OkzceLEDz74wHHbFps2bVq4cCGVrrvuuhb5sIEX33XXXTt37sRiU1PT/ffff\\u002Bmll\\u002BaqcQwghCiBsnTp0h9//PH9999/7rnnLrroz3nNFOjevbv9u3btcpKtW7c\\u002B\\u002BOCDxYlkyQsvvLCqqmrLli3ffvvta6\\u002B9NmbMmAsuuIBe1GcES8uWLVt0lHjllVcmTZp0/vnnJ49pRh4inYzfvfjii2x3sCgOHDjg\\u002B9Chn\\u002Bw8fPgwc8SVIrCTVsOHD7/hhhuKuz8w9C233DJlypTGxsYffvhB3AwefDfTJMutQ2hK4IIFC6jw/fffr127dsCAAYUSYFzk31SA9977BysVd0eP4BmTJz8lHN1Ci\\u002BXLl996660SskwwYsQI17/66qt/HiW\\u002B/vpr9Hfp0iV5TDPyEOlk/fr1q6mp8ex/F8W/msHEdiKSn\\u002B7bty9ZKwD2cvqhQ4eWQiQrCMcVK1Z88803JM\\u002BbN4/tZKdkuS0gyBQ8QcYF6cLZ\\u002B/e/4\\u002BKLL06Wf0WYZdCgQQKCsjwSJWef/cdkuQDcBX7I0I82j\\u002Bjbt\\u002B\\u002B1114roHfv3h3XjxZvv/32GWecEU8J5KmREkKUdM2FVFAEo0aNYoXMaRQPv44ePTpZzoeHHvprZWVlWVmZUieJ0Wf27NmrVr35\\u002But/y/3U1dU5MUdmOFx\\u002B9NFHa9asYYisbUU\\u002Bb7zxRn19vbBjUHolGqbAmdQR1Q6XMspnn31GBRezNvuVV1VXV0eSdyq3ZCW3vIjnMibjfP755x7hmxGEMldWPh977DF2zuDhhx8m2XfyewoPPPAXtTaymiLVMpGlg5PK\\u002BEppM48/czHahg\\u002B2COrhUh6ToxzuP/kgRJQWES/cfeNSVhHWyXIJsJ9wDlSISNf5k2Ng/eOPP96wYYNsYWd6s5/jqG\\u002B99ZbzIGPGjBkyZPHcEJJ5aiRSXK5evZq7aNwEgOtZOTlOKB/oAwRDbobnN7iU0o5HIoWmyhe3tx\\u002B4cyEiwRJFIlvcdNNNuROFUu26QFGfuBQy7rnnnhZLNSHYwh/KEYl18sePH68MC8fcw7jCemJu27ZtMvCQIUOyHnGcEmkbh2U1DmioiOyRAZ15pWoqCkmWygQBR06Wm1OQu6ZOnaqVmDBhgv3JQg7kLgNfPNHxFN3169eLLd\\u002B/tNHr1r3zzt99dKFS98aNG133aywFPN1JONx33/0XkY6kxdUZJcvNcGXWrFnnnfenjPrR4qo7ZOqHu3bt6hh6Nyzy4FwrIRJzWmgsUtm9bJusNaNVRIZbiXddhlqSFeytIbIIPJSqgoCxpDK2YwhWEBnJjuYo4enYnT59uvavxFaWLRySLaRcrBCeF6jyLYV6NL3sjytFYJvMqf3JqI9UQey6oqCut9gZBZFGlPBdpbotiZQQdLB8bebMmQIiy17tRGRMHUJN60Hsnj17cvMMM4m2eG5uC1cITisByJDSo\\u002B\\u002B9BeCJIinij/wvv/zy008/TdYKQD3Wx55zzjnHKZFk6az2799PmcWLFztostCM9iDS7Yh04h07djABCxp\\u002Bs8IRjo1I7agRnnBK\\u002BS70EeIVFRUZvcS9DihrT9ZHIZC00\\u002B3P8UVkcXu1OZHuZWsNgppPoAS4cuVKpr/mmmvomWxqxrERWSI8S4UjNuTn2rQUZBHphOTkdgMZRFugh5cJ3GUqQ1uy9mulJzBoPt6JDK\\u002BcO/cFgUigYWDcE\\u002BO6deuWLKdwYhEp63bq1CljqGNDVVWVAmf68nP7EsnuXE9ySI/kmY/ZXHiRdvPNN2flyYCLGhw\\u002Bq4EUiwbniRMnFnqZ\\u002BRsQqX0N\\u002BcOHD289kaeeemp9fb3JOCmqR4LjKl6HDv1ks1vU5nRhVs5ZA4vCtN2JjL7cQWMSz0U0ijU1NQaprHdggpjtDFuGCkckRws\\u002Bf/78vn37al/t16GY82SeDCorK1966aU4GOLVp2QhBcnKwKfrztvuFwG9JIZ4QQqtJ7Kurq5z59OeeeYZjC7MAU2XLFkiqdqsVW5\\u002B5s9Yp2CyY\\u002BFCDYqEp3tnRqvtG5GlYN68eYwuAycimsHKwhFVq1a9GdvMXsiOeinTmuF4IifNgIdyjtjMPxobG5OFFDiEeVECKPQePC/Cq7QtodfBgwdzR7pSkCaySLPjcc7mkLW1tTZHnwy/Z7OjQzGi5H1PGFCxc/\\u002B8gELDhiwqlUXeACP5ueeei0v7OWO8UjmQAn3irSPwYr8mCylY2rRpk3HTDM4noLq6utB73fTn1VdfZXrZhQQ0OIyQytqT\\u002B4n3ujwv8k0pRGKxR48eEobg46xffPGFicuM4K4TpmuNbXSg\\u002BZQpU7C4b98\\u002BQsIl2c6zcIyGadOmMZMYdfoMhFrm3Z4b0ZMspNDQ0PDyyy/36dMnXmwKMlWcWSPVF0G8zuUfipZPU1NTXCkOBPAtOT8IaJHIiEVtgRJAF84qhW7ZsiXscMIQKX1hsaysTMBJjG6XISOMIIhMtuZD8YNlwZFARMZR\\u002BUpxxF9Y03AlWSuM2JkhoEUiWYCnquUCkdMoyT179hTTJ1hEUkOgqA1CLSo8RkVeiGpbIsGpPJF1ikxyoC7QQqLDXERkTHXbt2\\u002B36t4ihQNsyPydtQiRDiOjGo4lG\\u002Brbs3bt2vHjx2uV5ecT7IUAs3JA08Xq1av37NmjmGlNKRai2pzIUuDkNFJQtZfEypZaKrkOo9u2bdPyyB9BUikoRGQorqDoGEShpsyYMXXqVI2CW07INzt2qluTJk16\\u002Bumn\\u002B/e/w8\\u002BqRYj6vYh0BjEnPoj95JNPdD2CTOpjPka/8847KZjsbgl5ifQIRKqLBol41b57926xWF5erkU6UV/RhVY80bwoDohixBD12xPpJL169erXr9/KlSvFIrESrM5Fj62T0uzIsa4MGTKkRC6ziDzrrLM8Qu/GceVP/Al0J9foycbSrFg/Sd61pp/1GxPJxIqWAbeqqsoAoOfauXPn2LFj5UDGnTz5qZjWJdhZs2ZFG\\u002ByW5OYCSBMpss8880xO8Oyzz1JNX2q2UU2efPJJ1Gp57Cewg8hWERmJAT3PP/98CBQu4iZeJYY6sl90ZIYE22QRSThuL4QMkWYSRHbp0mXNmjXRliPDz5GH2DD2dxDZKiIlNJmNgZYvXx5v6o10tbW1vXv3jj\\u002B5UAcYXQ7csWMHK\\u002B/du3fZsmVjxoxxrzgupG\\u002BGyEitp59\\u002BujFRTAtucTl06FDy0\\u002B8OW0MkIf\\u002BnRDqktKn\\u002B6V8mTJjA0Doa3Qcu5859oaKiIl0ImZjF8Y1gNAtNbTaLM\\u002BvAgQMLvf9LE1lXV4fIcU\\u002BMq6mp0RJLpw4AbtT4UGTUqFGkIW/Dhg1BVe4L3mMh0gJfg27duumSf7FW880SfVwP2JZFZLydSpYLw43xoDTyEpk5SRaKHyyNvM9iQQQICyaWLUOOuhhjQBStNAhBJ\\u002B6RYWBgTXTqgIq0P2ki0\\u002BNHBmQyF5VNq\\u002BYcYjmTlipeRxwVkdQ5gsiMzrySKXVr\\u002BqutW7f\\u002BouWv/7jWxcynvr5\\u002BxYoVmRekmzdv9quL6T25H4Mj4YMGDZKa0lbOCrLOnU/jGbNnz1ZOiM2CqpP5DyH0l\\u002BuShSOhBXU7W3sQbTUp\\u002BtLRo0drakI15tu/f7/uQ2pld3Ux94/YARK4hQ2ix\\u002BZdu3YdPnyYExhLFi9ejOABAwaEOvFdCpGokqL5hHSqlAaLSGUi0rL8w2ajdlh7/fr1xSIyzgphI\\u002BQTnX437VcX03AlugBaqeS5G3IRApGkXwidA1lEdurUacaMGTGP0zMLTU1NnhWbWQoZycKRsIdp9J\\u002B4EWfcXKsiK6IQeW5sbGzUPS5dunTkyJHqYt4kmYHTxoFxOX/\\u002B/O3bt4cfcHHuMnPmzBEjRmSEtEgkoGrw4Lu5tdvjX\\u002B/5dhi9VVlZmQ2SMEPJPSwjHOfMmVPSn7GcMohUk5tN1I7giRJL2CWQJtJIfsoppyxatEi0xZXWgFgP6t69u3yQ8UsuxfcFEzc/2tIulzA0txDx8Y4blNj0P3kthcgi4HaSvMlHbxXy08htC/KkVt\\u002BqbvF3kq0E4Yo8zy1EJN\\u002BUWrUS/JE54q5jA3cuLy/3IAnA3CbfclOlcfr06SiU4XUxxQMxF6RF\\u002B2P01CtpR0WnNCZjx9BiT0YdWSH3/9y0iPCVYcPu1SoTwhuAFwLXWbBgQdY/hMvf7Pwu4MiVlZVap4aGBnN3165dk4W2ANNji2dwi\\u002Brqaok0M4m3BmQyt2PHvxiVJzOjYUYdaWDatGl4jVtKhFqgWnNBnG3cuFGKAhkY5F5aZLVCxxGRHWgNOog8SdBB5EmCDiJPClx11f8AFp67BpeDUeAAAAAASUVORK5CYII=\",\"RangeX\":842,\"RangeY\":458,\"RangeWidth\":158,\"RangeHeight\":50,\"TargetX\":846,\"TargetY\":462,\"TargetWidth\":152,\"TargetHeight\":40}\n"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "frame": "collection-1280x720.png",
+      "source_sha256": "d51b29cebc73ba082efcec53e352a5c0e88e3d2ea5d076497e0be12d69a1c104",
+      "result": {
+        "labels": [
+          {
+            "name": "正在关闭_暗",
+            "path": "<root>\\first\\ImgLabel\\正在关闭_暗.IL",
+            "search_method": 5,
+            "image_base64": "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",
+            "range_rect": [
+              842,
+              458,
+              158,
+              50
+            ],
+            "target_rect": [
+              846,
+              462,
+              152,
+              40
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    },
+    {
+      "id": "resource/闪公图标.IL",
+      "files": {
+        "first/ImgLabel/闪公图标.IL": {
+          "text": "{\"searchMethod\":5,\"ImgBase64\":\"iVBORw0KGgoAAAANSUhEUgAAACcAAABLCAIAAAB89wlDAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAAEnQAABJ0Ad5mH3gAAApESURBVGhD7dh5VJT1HsfxX6YUiOy7EpWJCzfr3sxcu0iArCmbWllkKiKYSgSamEDsuyC7yKpsuZRbyo4Ig\\u002BDMMAzDDPsiMCghi2x67z3czzT5CAMht\\u002Bs5tJ3z\\u002BgMO8Hufh/N7nvk\\u002BP6IwzJwGFqgNVlE0HlSp97M1\\u002BqtFKA\\u002ByKBMWeeK3WpUfYsgPVUj335a/TwflB5WwoFeAsC7DnJocoec412Xul4HKUOWzqYJiLxNUB9iAC10z2kuMlwsc\\u002B4x8vUPA5M1ZzTmgOsJ\\u002BBlXV/kqwLWbDvltc8MqpSa4ZImLWoLE6TH1VqLh2ApHev4RWC9qN/evre\\u002BRGWCCymtB0qyp9rL00DnxexhNWk7iDwqqWfsIyvXgl07NkxYn/tyo3QheSHb6tNFCh\\u002BIC56xYHbOm8PeVcz5yaBB6qH4OW/qllenHKJmfJWycWl/Lg3aaedQ3dsg\\u002BZIqjFf0tVxZEKxX8xheQfMbAnZXvKd5aygaom1w2TOdtB7e0A1RX\\u002BYmtiybzPtegNoNs\\u002B\\u002BF7bgMpoNSj\\u002BpwqkRxhTVWUH6SDZQ6OuFYT3H3oUr7xa9yzuyaujEHtFwCdn9ARtlCR\\u002BL7DGiJjvJPt1ibMpOe8JGqMNT6mq32crd9IPFdVQfLIFvPIQe8I9ixNAawb/kiYILG6KYnWZHMoHIrONLHUgmhFk\\u002BSlVV4EveIO7yviqg0xAZfKqyl3G4Zu1FN8cAZEqeOQ/gW9DSu9YHCuB\\u002BfrBr5iEqxpem2\\u002BctSggHQ5yByapyo38TGaIPr\\u002BHpdR125HGo4wtTQFVY48CkDf2VTULljRPl7LKfCnkNNjV9X7MuKM8RAdUZq6KHSv/8Geywww8YFW7GYfK6im\\u002BhfU\\u002BBaL/Yc9crl9RA\\u002BCnQuF0voF7LkjouMoZ\\u002BcwxTnpx0\\u002BkFQclwoGlwB4uv9rAClP5dSWQGyuf1llJVtVGu5qM6Upy2NiQR1gQnvOMfZ\\u002BAeZx1zCfsFqGoEo3PFfl8w8UoQ2ugW\\u002B2k0B/YmNe5JqP8wceiDhEGdS6WwMDxDM\\u002BosyY8UuBFDXr3HeqmDQd0SB6qaXMtbjKPO6X9TDHruRTrHCt47euOj8JrAIj545TQL5NVGMO6t25kJlkcKYaNruc4R2u4oJuxP5NnHV9sl0fYmllinMEDb88J7Phc1Q8tBNvkaWdjFfqWzgqoe5DS73W59xyNGySwc5DeFShr4S20MNHCnHS/9ETyzmwTwHMbTX9ICFhqGvmoQomgaQ95yc0prgoDcQZ\\u002Bsfu/cO99kNbsX9wLRPSBl/jXZHkGsY8jhYLK0k72kg3X0Zg24FPE8ypuP32wzcImTtUoEaYt4cdNocZPYDZ6VIbQuwIUKq4In4gvWsGxjAsyzTCPrj3\\u002BR0QA\\u002Bef0eWfc98mrdsrl\\u002B\\u002Bd0gree4wNxNwiJ9nlUmcYz5U1WRVOMV7bt8C\\u002BwvljpmV7hdqtJ2DP\\u002Bfqkv14yUtUolO5GexDHA\\u002B3\\u002BqY2eh4vuzg2dKvLjSAvKHzuOriDp4qr2zvd\\u002B1ge6Ht4A8/Ol8cWPnFZSkr3OPpWEvMNHE6VXHLdKIb/VFsG\\u002Bw/N2KfObDv23t2GZ0O5wdhrkGwglk0fmfulsdVEvC1pIUvSJj7iG/2ljEJxu5FT2j6VQmrDOn3o0HKNAqk3w8SMD0BihYx46qLOhpJsPecD1Jg9rZkeMEyc6znNp2eTlXkryZnlS6\\u002B9U9X1eQ3kZMnlO0ug\\u002BLeS6Bqkz2Wwo4fFlif2\\u002BjPCy65B1NUxSwy5D\\u002B9Cmp7ckUWeey62p6s2W6pZP59DknxI35hAr6hAj4R43gcJ67BCpnX3entcPhm/aEbdROruCvEzdPIlwkCLqnkyBnRdYR8I0nkcaLex1XpYr3NbX6ium2sFZw76ypb1rNbnQtrYYoqeffEyistYFI\\u002BbHhrQGQdyrJGnugEMxE1hdvSOGBfzrMrezyZjqlKmaeS1UGvlVXD2pbuVU1dz2b2/4NWMdNQXwurSj0MmxI2UFXB5\\u002BtP1dc2xIC4aRJ53X1RORfWt/UirPiILYCBfsxqQpNUMXBj2F/XyhJa21KhW1\\u002B5oYZxsJANTiW8L4sfV6UMQcPAAxRMAoiW3YZcLnzI6d3G7n6LfweW36uG1\\u002B9yQHGICUiIVnFleKuR76frdHJBm18NRq08w5Zq9CiYYPyLmr9KaoCjZ5rBIaPzq\\u002B97tVILQTYwVS4onSTHk5SEWXmZsOpB01RVagof35iO2pDS9rGTqbhl6tyt6WMn06fP/n/cKrXThFXVLqYzrYbinT8ddaFlfKNv8kHW0EtpU4CY\\u002BWmE1YNTwL6\\u002B7xNmm9pQBSCEKm4p1sv9laDRx1LvYS5vZ2u1Ml2KWijeudNxJ/RWj6l7LigYeKiZ\\u002Bsm9j0/yOPWgNLCvG/yE0bmwtxrmD1QR2QGmVF85esLkomHuyu46FWbOjsxSsE4rBrvkaUiiHUyjb/EvAaNjWSau2bpu5Xru9EURF8DwOlvvClOiOgdm1WURLT57aVvFsUKekPet5rCiNj3nKCmTGJhrFAXPG5\\u002BZ2hzT1LlGyWSxq3N6MwTlD/vnDPjcaMSYGHqjH8gbn8jpOs7WSRLTTSG2YTNXXdbBcr1RA1TV0CVO0SIR5MziQcL87NQkLc/JmWWQNWHCNw4kva/1CufhoLxuQFJjs5vspvPyZt8Rh5MzVP3l2T8epC3iQNziLCgZXaMoG46jYnxd3fCK2D/iD59pgaCsIb\\u002Br/VPN/k\\u002BtyliekrA895zxafJysMDiiEksiSSaYUTC2SmpAYKzh3919ckbB7GKXHG8YskoH1552Awqo1UTCI6W9Ot\\u002BZtBQ/butvhlIF/bU\\u002BmtA9iF9AqbUMF2Y3FjP\\u002BR1Xo98MZC4caYUFfXUg/MwYj4WHq2FNFRjVcozr/6r\\u002BVf2r\\u002BsyrImcwB652uXzH3xpYpHv4tJC2U\\u002BK6Q/HWsYVOvFZwYDccqKy35/BE7Kuq3V9db3O9AT69xN1xmfeUM5iZqY49\\u002BSHaTmJrHAILhr2zOsAv9y54FvA98tptyzlgd7sadjMrx9rFYO2msx1qmt7xPw9k85ezt7pMdfIjqIa4yWwNAuktgbMMXaV1XfzzhzyvtYGw7Z7bBsLepFWwYVShujb4Ijy/5Yj4djcFizABs2jKL543EeOIF/QCPApGPbN44J1bCxPG/ElNnP3TYfIzmJmpip7BuPmRQwGGbL7T5XY4dJUPRy91TYdP7pCOWylIGYcrmMWi8eKWDLIrEqQcz0g6pBDvCOLz0xnMzFTHnvys5LWsa\\u002BSbVN\\u002BVCE9fahtDWb771HS8YZMwf1sSyG/GjhVU8f982esHsKWPflTQv4rTBoKTH1QBMSHdjh7Lxj7JyAyVLb6gZOkNamb\\u002B04QYRVhd6JsFB6pGP6M9/Gd9F/y9vUn0/XXBKHdFfwPJjJizPR5mfRgH43bE9P1UndZb84xV/zZUR74NIbbuAjauAjt9fyUbf3IyBjZ33dVpqFMeYgIqv42q0iOWZh9Hta10Na2Zsv5m56\\u002B2uqoS9Fsan1SHmf8FG7KaXKNvP0UAAAAASUVORK5CYII=\",\"RangeX\":850,\"RangeY\":122,\"RangeWidth\":75,\"RangeHeight\":89,\"TargetX\":862,\"TargetY\":126,\"TargetWidth\":39,\"TargetHeight\":75}\n"
+        }
+      },
+      "roots": [
+        "first"
+      ],
+      "frame": "collection-1280x720.png",
+      "source_sha256": "fdc4d895f057ad71274e7a074d56154454ab110cfc75536462678b8308f7a047",
+      "result": {
+        "labels": [
+          {
+            "name": "闪公图标",
+            "path": "<root>\\first\\ImgLabel\\闪公图标.IL",
+            "search_method": 5,
+            "image_base64": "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",
+            "range_rect": [
+              850,
+              122,
+              75,
+              89
+            ],
+            "target_rect": [
+              862,
+              126,
+              39,
+              75
+            ],
+            "preflight": {
+              "ok": true
+            }
+          }
+        ],
+        "total_files": 1,
+        "duplicate_names": 0,
+        "failed_files": []
+      }
+    }
+  ]
+}
