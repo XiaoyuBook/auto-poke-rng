@@ -50,6 +50,7 @@ function Get-CMakeExecutable([string]$Requested) {
 }
 
 $cmakeExecutable = Get-CMakeExecutable $CMake
+& "$PSScriptRoot/setup-native-ecs.ps1"
 $ortRoot = Join-Path $depsRoot 'onnxruntime-win-x64-1.30.0'
 if (-not (Test-Path -LiteralPath "$ortRoot/include/onnxruntime_cxx_api.h")) {
     $ortArchive = Join-Path $depsRoot 'onnxruntime-win-x64-1.30.0.zip'

@@ -58,6 +58,15 @@ set_target_properties(pokefinder_bdsp PROPERTIES CXX_STANDARD 23)
 if(MSVC)
   target_compile_options(pokefinder_bdsp PRIVATE /utf-8 /EHsc)
 endif()
+if(NOT EXISTS "${DEPS}/boost_1_90_0/boost/multiprecision/cpp_int.hpp")
+  message(FATAL_ERROR "Boost 1.90.0 headers are missing; run npm run build:runtime to install the verified official archive.")
+endif()
+add_library(ecs_core STATIC src/ecs_text.cpp src/ecs_ast.cpp src/ecs_parser.cpp src/ecs_validation.cpp src/ecs_engine.cpp)
+target_include_directories(ecs_core PUBLIC include "${DEPS}" PRIVATE "${DEPS}/boost_1_90_0" generated)
+target_compile_definitions(ecs_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+if(MSVC)
+  target_compile_options(ecs_core PRIVATE /utf-8 /EHsc /W4)
+endif()
 add_library(runtime_core src/platform.cpp src/frame_hub.cpp src/shared_frames.cpp src/capture.cpp src/audio.cpp src/controller.cpp src/pokefinder_static.cpp src/pokefinder_iv.cpp src/frlg_rng.cpp src/frlg_data.cpp src/frlg_planner.cpp src/ocr.cpp src/ocr_business.cpp src/image_labels.cpp src/blink.cpp src/blink_recovery.cpp src/blink_timing.cpp src/keyboard.cpp)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)
 add_library(pokefinder_blink STATIC src/blink_rng.cpp)
@@ -68,7 +77,7 @@ target_compile_definitions(pokefinder_blink PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN
 if(MSVC)
   target_compile_options(pokefinder_blink PRIVATE /utf-8 /EHsc /W4)
 endif()
-target_link_libraries(runtime_core PUBLIC pokefinder_bdsp pokefinder_blink onnxruntime clipper)
+target_link_libraries(runtime_core PUBLIC pokefinder_bdsp pokefinder_blink onnxruntime clipper ecs_core)
 target_compile_definitions(runtime_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
 target_link_libraries(runtime_core PUBLIC ${OpenCV_LIBS} mfplat mf mfuuid strmiids ole32 oleaut32 advapi32 ws2_32 bcrypt crypt32)
 if(MSVC)
@@ -92,6 +101,7 @@ add_custom_command(TARGET poke-runtime POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/clipper/LICENSE.BSL-1.0.txt" "$<TARGET_FILE_DIR:poke-runtime>/licenses/clipper-LICENSE.BSL-1.0.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/rapidocr-reference/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/rapidocr-LICENSE.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/Project_Xs/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/Project_Xs-LICENSE.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DEPS}/boost_1_90_0/LICENSE_1_0.txt" "$<TARGET_FILE_DIR:poke-runtime>/licenses/Boost-LICENSE_1_0.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:poke-runtime> $<TARGET_FILE_DIR:poke-runtime> COMMAND_EXPAND_LISTS)
 enable_testing()
 add_executable(runtime-tests tests/core_tests.cpp)
