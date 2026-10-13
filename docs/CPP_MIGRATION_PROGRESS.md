@@ -123,7 +123,16 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - `tools/freeze-image-label-collection.py` 从冻结 Git 对象导出 **101 项**，包含6项真实 `.IL` 资源；临时目录前缀是唯一字符串归一化，大整数仍显式编码。`npm run test:image-labels:collection:cpp` **102/102 Node**（含父测试）通过，既有 `test:image-labels:cpp` **305/305**、Release 构建、**7/7 CTest** 通过。
 - 新测试先因没有 `image.load_labels` 失败，再发现引号文件名诊断差异；共用已有 ECS Unicode `repr` 后精确一致，未改黄金值。`image.load_labels` 为共用资源检查入口；正式脚本执行仍待完整宿主，不能声称全应用已无 Python。
 
-下一步继续 FRLG 计算 EXTERN 的冻结差分、原生适配及宿主绑定。
+图像资源集合提交：`b750ee1`。
+
+## 已完成的 FRLG 计算 EXTERN 内核（完整宿主仍待接入）
+
+- `frlg_script_compute.cpp` 保留36个公开函数名/参数/返回值。正常16位RNG字直接调用原有PokeFinder LCRNG/跳步表；负数和越界诊断输入保留旧分字运算，所有中间算术显式mask32，校准/等待/IV范围规则为必要兼容适配。没有另写RNG引擎或新依赖。
+- `tools/freeze-frlg-script-compute.py` 从基线Git对象冻结 **4,584次调用**，随机种子731，覆盖int32端点/空IV范围/除零/所有性格/正常游戏数值/100,000步场景。另有4个冻结ECS程序，包含 **4,582次实际EXTERN执行**、完整PRINT输出和除零源码位置；两个早期bare PRINT语料按旧字面文本行为保留，不把它们计为EXTERN执行。
+- `npm run test:frlg:script-compute:cpp` 逐调用及重复结果、完整ECS执行输出/错误精确通过；原 `tests/frlg-compute-migration.py` **3/3**（无跳过），Release构建、**7/7 CTest** 通过。新接口实现前已失败，调用绑定使用正式 `RuntimeOptions.extern_functions`。
+- `script.compute`/`script.compute_run` 是可重复的检查入口；生产 `ScriptRunner.start` 尚未切换，Seed/数据/目录/文本/野生表、状态会话、宿主生命周期与诊断仍待完成。不把内核用例耗时当作生产性能。
+
+下一步：FRLG生成项目的表快照读取与查找EXTERN，再继续会话和宿主集成。
 
 未验证：真实 Switch/采集卡/串口、真实 OCR 识别率和长时间硬件时序。模拟结果必须单独标记。最终仍需枚举模型、DLL、前端和数据资源的实际字节数，以及在隔离目录不带 Python 的运行证据。
 
