@@ -6,6 +6,7 @@ third_party/PokeFinder/** -text
 third_party/clipper/** -text whitespace=-blank-at-eol,-blank-at-eof
 third_party/rapidocr-reference/** -text
 tests/fixtures/ocr/*.json text eol=lf
+tests/fixtures/image-labels/*.json text eol=lf
 runtime/generated/ocr_text_data.hpp text eol=lf
 # Keep the original Project_Xs files byte-identical to their pinned revision.
 third_party/Project_Xs/** -text

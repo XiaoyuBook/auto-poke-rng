@@ -6,6 +6,7 @@ const {registerDevices}=require('../electron/devices.cjs');
 const {registerPanelWindows}=require('../electron/panel-windows.cjs');
 const {registerScriptFiles}=require('../electron/script-files.cjs');
 const root=path.resolve(__dirname,'..');
+process.env.AUTO_POKE_PYTHON=path.join(root,'node_modules/.tmp/no-image-label-python.exe');
 const output=path.join(root,'node_modules/.tmp/video-label-regressions');
 fs.mkdirSync(output,{recursive:true});
 const fixture=fs.mkdtempSync(path.join(output,'run-'));

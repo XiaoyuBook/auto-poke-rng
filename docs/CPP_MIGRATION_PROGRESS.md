@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | 0 盘点、复用、契约、旧基线 | 进行中 | 全部测试入口运行并记录已有失败/缺样本，冻结输入及期望 |
 | 1 FRLG 原生批量计算/搜索/反查 | planner 子阶段已完成；执行反查仍待迁移 | 原生上游复用、固定随机差分、467 项、完整规划已接入；脚本 EXTERN/捕获后反查归后续实现 |
-| 2 OCR/图像/眨眼 | OCR 服务子阶段已完成；图像标签/眨眼待迁移 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
+| 2 OCR/图像/眨眼 | OCR 与图像标签服务已完成；眨眼待迁移 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
 | 3 ECS/EasyCon | 待实施 | 上游调研、完整语义及诊断/轨迹/取消/EXTERN/代表脚本差分 |
 | 4 流程与项目生成/辅助服务 | 待实施 | FRLG/BDSP 模拟和回放、生成快照、历史数据/中文路径、键盘原生化 |
 | 5 Electron 与生产依赖清理 | 待实施 | 每个生产入口进入 C++，移除 Python 启动/回退与生产资源 |
@@ -66,9 +66,18 @@
 - 独立中文空格目录仅有 EXE、OpenCV/ORT DLL、模型/许可；System32-only PATH，完整识别结果精确；已加载模块无 Python、`.deps` 或源码路径。`node_modules/.tmp/cpp-migration/ocr-isolation.json`。
 - 实测冷启动约从 1.30–1.76s 降至 0.40–0.57s，热推理接近；当前原生子集 114,212,245 bytes（非最终 Electron 包）。同机逐请求结果、体积构成及未验证边界见 `docs/OCR_CPP_PARITY.md`，原始报告 `node_modules/.tmp/cpp-migration/ocr-performance.json`。
 
+OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验通过。
+
+## 已完成的图像标签服务子阶段
+
+- `image_labels.cpp` 复用 OpenCV 4.12.0 与 Windows Base64，保留原方法、分数、alpha/NaN、坐标、ceil 和旧零分方法语义；脚本共用 search/preflight/OCR-label 也已逐字段验证。
+- 从冻结 Git 对象导出 300 项、34 张 PNG 和 9 项 Unicode 字符串样本；新增用例不能改变旧期望。`npm run test:image-labels:cpp` 305/305 通过，包含 C++ 脚本接口、重复解码、生命周期及隔离测试，无浮点容差。
+- `electron/image-label-matcher.cjs` 正式启动 C++ image 角色，无 Python 回退；实际 Electron 标签搜索/保存/切换/独立窗口测试通过。ECS 自动校验仍会尝试旧 Python，明确是宿主阶段剩余项。
+- Windows x64 Release 构建、CTest 4/4、OCR 164/164 回归通过。独立中文空格目录只有 EXE/OpenCV，已加载模块无 Python/ORT/开发目录。640×480 完整工作进程从约 295–349ms 降至 166–181ms。详情、命令、体积及证据见 `docs/IMAGE_LABEL_CPP_PARITY.md`。
+
 ## 后续工作与验收边界
 
-下一步：`.IL` 图像标签和眨眼识别/反查原生化，先冻结旧图像匹配结果与 Project_Xs 帧/时间回放，再迁移 ECS/EXTERN/捕获后反查。图像标签入口 `electron/image-label-matcher.cjs` 仍启动 `image_label_preview.py`；其共享核心 `runtime/python/easycon/native/image_labels.py` 应复用 OpenCV 原生算子。OCR 原生能力可以直接供后续 C++ 脚本宿主复用。
+下一步：眨眼识别/反查原生化，先冻结 Project_Xs 帧/时间回放，再迁移 ECS/EXTERN/捕获后反查。已经审计 Project_Xs `calc.py/rngtool.py` 和 PokeFinder Xorshift；原生 RNG 应复用 PokeFinder，恢复矩阵/搜索规则需核实可复用实现并严格差分。`.IL` 集合加载和 ECS 实际执行仍属于宿主剩余边界，不能遗漏。OCR 与图像标签原生能力供 C++ 脚本宿主共用。
 
 未验证：真实 Switch/采集卡/串口、真实 OCR 识别率和长时间硬件时序。模拟结果必须单独标记。最终仍需枚举模型、DLL、前端和数据资源的实际字节数，以及在隔离目录不带 Python 的运行证据。
 
