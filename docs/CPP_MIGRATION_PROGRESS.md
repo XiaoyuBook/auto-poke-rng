@@ -88,7 +88,9 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 
 ## 后续工作与验收边界
 
-下一步：ECS/EasyCon 解析/校验/运行与 EXTERN/捕获后反查；可先将独立 `keyboard_host.py` 按 Windows 官方键盘钩子迁移，消除另一明确的启动入口。`.IL` 文件集合加载、ECS 内部 OCR/搜图、BDSP 自动流程内眨眼调用都仍属于剩余边界。现有原生 OCR/图像标签/BlinkTracking 可供宿主/自动流程共用。基线 reference harness 的 3 个旧上游字段失败仍待正确路由，不能跳过或改上游语义。
+键盘宿主已使用 Windows 官方 API 原生化，正式输入管理器改为 JSONL v1 keyboard 角色，无 Python 回退。冻结 1,047 次转换逐项精确通过，2 Node + 11 Vitest、13 控制器/设备回归、6 CTest 与 Release 构建通过。隔离中文空格目录仅 EXE/OpenCV，模块无 Python/ORT。完整前台按键 Electron 测试**未验证**：当前前台句柄为 0，原生及旧 Python/Tk 测试窗口均无法获得前台，存在 LogonUI；没有放宽测试。解锁可交互桌面后重新运行 `node tests/run-electron.cjs controller-keyboard-electron.cjs`。实测与详细边界见 [KEYBOARD_CPP_PARITY.md](KEYBOARD_CPP_PARITY.md)。
+
+下一步：ECS/EasyCon 解析/校验/运行与 EXTERN/捕获后反查。已只读查看 EasyCon 上游 C# Script 组件路径、当前 ast/parser/engine，尚未移植 ECS。`.IL` 文件集合加载、ECS 内部 OCR/搜图、BDSP 自动流程内眨眼调用都仍属于剩余边界。现有原生 OCR/图像标签/BlinkTracking 可供宿主/自动流程共用。基线 reference harness 的 3 个旧上游字段失败仍待正确路由，不能跳过或改上游语义。
 
 未验证：真实 Switch/采集卡/串口、真实 OCR 识别率和长时间硬件时序。模拟结果必须单独标记。最终仍需枚举模型、DLL、前端和数据资源的实际字节数，以及在隔离目录不带 Python 的运行证据。
 

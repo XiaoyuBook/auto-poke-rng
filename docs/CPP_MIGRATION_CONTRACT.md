@@ -15,7 +15,7 @@
 | `easycon/native`、`script_host.py`：解析/校验/执行、EXTERN、资源、轨迹 | [EasyCon 上游](https://github.com/EasyConNS/EasyCon)；已内置 FRLG 解释器快照 `4d2b7b5` 及本地修复 | GPL-3.0；上游 C# 与本项目语言扩展的直接兼容性需阶段 3 核实，不能宣称已有可直接替代 C++ VM | 若无兼容原生组件，仅实现项目语言/类型/诊断适配；冻结 Python 作为开发差分，不分发解释器 |
 | `frlg_execution.py`、生成器、计算 EXTERN、投票/孵蛋/反查、记录/诊断 | 已冻结的 FRLG 脚本、生成模板、JSON 资源、已有逐函数差分 | 保留 GPL 来源、补丁 SHA 和旧工程 `python_*.json` 文件读取；文件名中的 python 是历史格式，不意味着可执行回退 | 必须移植全部会话状态/模板变换/持久化，保留本地自适应细分/Blackout R 修复 |
 | `automation_host.py`、`auto_bdsp_rng`：BDSP 流程 | [auto-bdsp-rng](https://github.com/XiaoyuBook/auto-bdsp-rng) `494793e`，现有 reference/test 快照 | GPL-3.0；不引入 Qt；共用原生硬件进程和 RNG | 项目状态机、delay/OCR/控制租约/记录适配，按旧事件序列回放 |
-| `keyboard_host.py`：全局键盘监听 | [Windows SDK LowLevelKeyboardProc](https://learn.microsoft.com/windows/win32/winmsg/lowlevelkeyboardproc)、现有原生进程/父进程观察 | Windows 系统 API，不需新的运行包 | 保留捕获策略、F24 测试、释放及断连行为 |
+| `keyboard_host.py`：全局键盘监听 | [Windows SDK LowLevelKeyboardProc](https://learn.microsoft.com/windows/win32/winmsg/lowlevelkeyboardproc)、现有原生进程/父进程观察 | Windows 系统 API，不需新的运行包；审计 EasyCon C#/PInvoke 后直接使用同一官方 API | 正式 JSONL v1 keyboard 角色；1,047 转换精确；隔离/真实钩子生命周期通过，交互桌面前台验证待恢复会话；详见 KEYBOARD_CPP_PARITY.md |
 | JSON/HTTP/RAII/测试/日志 | 已有 [nlohmann/json 3.12.0](https://github.com/nlohmann/json/tree/v3.12.0)、[cpp-httplib 0.20.1](https://github.com/yhirose/cpp-httplib/tree/v0.20.1)、C++ RAII、CTest、node:test、Vitest | 两库 MIT，固定 SHA；沿用既有测试基础设施，stdout 仅协议、stderr 诊断 | 只写 JSONL/事件与既有 Node 客户端适配，无新通用框架 |
 | 生产启动/配置/发布 | 现有 `runtime-client.cjs`、Electron、CMake/MSVC | 所有原生 DLL/模型/数据显式装入 Release；不带 `.deps/script-python`/Python 源码 | 需创建可复现发布/依赖审计，保留用户配置与脚本，不自动 push |
 
@@ -46,6 +46,7 @@
 | E01 原生协议 | synthetic/mock，JSONL v1 非法输入 | 初始化、并发/取消/退出、stdout 纯 JSON | `npm run test:runtime` | 待执行 |
 | E02 页面实际链 | Electron 隔离用户目录 | RNG/FRLG/blink/自动流程/脚本页面到原生 | `test:{rng,frlg,blink,automation}:electron` 和 `test:script-editor` | 待执行 |
 | E03 设备租约 | 原生 synthetic/audio/mock + Electron 适配 | 独占、重连不重播、子进程退出/释放 | `test:devices:regression`、`test:devices:reconnect`、控制器集成 | 待执行 |
+| E04-K 键盘 | 1,047 次冻结回调，真实 Win32 hook，独立前台测试程序 | 返回值/事件/pressed 精确，断连退出，无 Python 启动 | `npm run test:keyboard:cpp`；`node --test --test-concurrency=1 tests/controller-integration.cjs tests/device-regressions.cjs`；`test:controller-keyboard` | 2 Node + 11 Vitest、13 控制器/设备回归通过；前台集成未验证，旧/新测试窗口在当前桌面均无法获得前台 |
 | F01 项目与历史 | 旧脚本包/配置/生成运行目录/中文空格路径 | 固定快照/语义、有限时间字段归一化 | `test:frlg:execution`、`test:scripts:repository`、`test:scripts:package` | 待执行 |
 | F02 上游指纹 | vendored manifests 和本地补丁 | 不改既有指纹消除差异 | `node tools/vendor-frlg-runtime.mjs --check`，BDSP/Project_Xs check | 待执行；文档已记录三项差异待复核 |
 | G01 Release | Windows x64 MSVC/CMake | CTest、前端构建、DLL 完整/架构正确 | `npm run build:runtime`；`npm run build`；`npm run test:runtime` | 待执行 |
