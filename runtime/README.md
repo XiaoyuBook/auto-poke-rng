@@ -1,6 +1,6 @@
 # 公共设备运行时
 
-2026-10-13 迁移进度：FRLG 搜索/验证已使用 `rng` 原生角色下的 `frlg.search` / `frlg.validate`，并携带独立的 `frlg/` 数据目录。`npm run test:frlg:cpp` 验证冻结计算/规划语料、生产调用链、取消/缓存/中文路径和无 Python 的独立计算运行。项目生成、脚本、OCR 等仍按下文依赖 Python，完整迁移尚未完成，见 [持续进度](../docs/CPP_MIGRATION_PROGRESS.md)。
+2026-10-13 迁移进度：FRLG 搜索/验证使用 `rng` 原生角色，OCR 页面服务使用 `ocr` 角色，图像标签预览使用 `image` 角色，均无 Python 回退。`npm run test:frlg:cpp`、`npm run test:ocr:cpp`、`npm run test:image-labels:cpp` 验证冻结输出、正式客户端与隔离运行。项目生成、脚本宿主及其 OCR/标签入口、眨眼流程等仍依赖 Python；完整迁移尚未完成，见 [持续进度](../docs/CPP_MIGRATION_PROGRESS.md)。
 
 Windows x64 / C++20，供所有游戏模块共享。采集使用 OpenCV 4.12.0 的 Media Foundation / DirectShow 实现，HTTP 使用 cpp-httplib 0.20.1，JSON 使用 nlohmann/json 3.12.0。源码、许可证与复用边界见 [THIRD_PARTY.md](THIRD_PARTY.md)。
 

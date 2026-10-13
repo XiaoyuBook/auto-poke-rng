@@ -9,6 +9,7 @@
 | [RapidOCR](https://pypi.org/project/rapidocr/3.9.2/) | 3.9.2，Apache-2.0；`third_party/rapidocr-reference/manifest.json` 校验 wheel RECORD 中的原始参考文件 | `src/ocr.cpp` 移植生产预处理/后处理兼容语义；旧参考 Python 不进入发布目录 |
 | [Clipper / pyclipper](https://github.com/fonttools/pyclipper/tree/f998920369565dca56d346bb30c5741e273f0b9b) | Clipper 6.4.2、pyclipper 1.4.0；核心 Boost-1.0、包装 MIT | 直接编译旧 Python 所用的同版多边形扩展库；原文件和许可保存在 `third_party/clipper` |
 | [EasyCon](https://github.com/EasyConNS/EasyCon) | 用户提供的 auto-bdsp-rng/third_party/EasyCon 源码快照 | `SwitchReport.cs`、`NintendoSwitchPriv.cs`、`TTLSerialClient.cs` 对应的串口协议与 30ms 发送语义，GPL-3.0 |
+| EasyCon 图像标签 | [auto-bdsp-rng 的 EasyCon 快照](https://github.com/XiaoyuBook/auto-bdsp-rng/tree/76431843eb6ba3c3a021630cfafd7f5931a4bac2/third_party/EasyCon/src/EasyCon.Capture)，GPL-3.0；本项目冻结 `image_labels.py` | `image_labels.cpp` 兼容适配 `CVSearch/MatchFacts` 及 Python 后续规则，直接调用已有 OpenCV；300 项冻结样本精确比较，无新增图像基础设施 |
 | EasyCon VPad resources | 用户提供的 auto-bdsp-rng `ui/vpad_assets` 快照，源自 EasyCon `VPad/Resources` | Joy-Con 状态浮窗素材，GPL-3.0；文件保留原样 |
 | auto-bdsp-rng controller overlay | `ui/controller_overlay.py` 的绘制坐标、图层顺序及 SwitchHat 枚举 | `JoyConGraphic.tsx` 将 100×100 绘制移植为 SVG，并改进控件描边和缩放。`JoyCon-transparent.png` 按原版去白底，并消除外沿抗锯齿像素的白色杂边；生成脚本为 `tools/prepare-vpad-assets.py`，原素材另行保留；GPL-3.0 |
 | auto-bdsp-rng controller background | 用户提供的 auto-bdsp-rng `ui/controller_bg.png` | 图形化按键映射窗口背景，随参考项目 GPL-3.0 条款使用 |
