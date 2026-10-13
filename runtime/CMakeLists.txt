@@ -61,7 +61,7 @@ endif()
 if(NOT EXISTS "${DEPS}/boost_1_90_0/boost/multiprecision/cpp_int.hpp")
   message(FATAL_ERROR "Boost 1.90.0 headers are missing; run npm run build:runtime to install the verified official archive.")
 endif()
-add_library(ecs_core STATIC src/ecs_text.cpp src/ecs_ast.cpp src/ecs_parser.cpp src/ecs_validation.cpp src/ecs_engine.cpp)
+add_library(ecs_core STATIC src/ecs_text.cpp src/ecs_ast.cpp src/ecs_parser.cpp src/ecs_validation.cpp src/ecs_engine.cpp src/ecs_value.cpp src/ecs_runtime.cpp)
 target_include_directories(ecs_core PUBLIC include "${DEPS}" PRIVATE "${DEPS}/boost_1_90_0" generated)
 target_compile_definitions(ecs_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
 if(MSVC)
@@ -104,6 +104,11 @@ add_custom_command(TARGET poke-runtime POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DEPS}/boost_1_90_0/LICENSE_1_0.txt" "$<TARGET_FILE_DIR:poke-runtime>/licenses/Boost-LICENSE_1_0.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:poke-runtime> $<TARGET_FILE_DIR:poke-runtime> COMMAND_EXPAND_LISTS)
 enable_testing()
+add_executable(ecs-runtime-tests tests/ecs_runtime_tests.cpp)
+target_link_libraries(ecs-runtime-tests PRIVATE runtime_core)
+add_custom_command(TARGET ecs-runtime-tests POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:ecs-runtime-tests> $<TARGET_FILE_DIR:ecs-runtime-tests> COMMAND_EXPAND_LISTS)
+add_test(NAME runtime-ecs COMMAND ecs-runtime-tests "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/ecs-reference.json")
 add_executable(runtime-tests tests/core_tests.cpp)
 target_link_libraries(runtime-tests PRIVATE runtime_core)
 add_custom_command(TARGET runtime-tests POST_BUILD

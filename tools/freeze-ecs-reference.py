@@ -5,6 +5,7 @@ import io
 import json
 import math
 from pathlib import Path
+from unittest.mock import patch
 import random
 import re
 import subprocess
@@ -15,7 +16,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = '3f2916c806a031de94b1380cac6dbbd9747fb6c1'
 archive = subprocess.check_output(['git', 'archive', '--format=zip', REVISION, 'runtime/python/easycon',
-                                   'runtime/python/frlg_planner', 'tests/fixtures', 'src/scriptHelpExamples.ts'], cwd=ROOT)
+                                   'runtime/python/frlg_planner', 'tests/fixtures', 'tests/frlg_menu_model.py', 'src/scriptHelpExamples.ts'], cwd=ROOT)
 cases = []
 
 
@@ -59,6 +60,8 @@ with tempfile.TemporaryDirectory(prefix='ecs-frozen-') as extracted:
     from easycon.native.engine import EasyConScriptEngine
     from easycon.native.parser import parse_text, parse_expression
     from easycon.native.errors import ScriptCancelled
+    sys.path[:0] = [str(frozen / 'tests'), str(frozen / 'runtime/python/frlg_planner')]
+    from frlg_menu_model import StartMenu
 
     def record(kind, name, text, *, libraries=None, **options):
         row = {'kind': kind, 'id': name, 'text': text, 'source': '中文 空格/兼容.ecs', **options}
@@ -93,10 +96,17 @@ with tempfile.TemporaryDirectory(prefix='ecs-frozen-') as extracted:
                                 'requires_video': program.requires_video}
                     result = {'ast': encode(program.ast), 'metadata': metadata}
                     if kind == 'run':
+                        menu = StartMenu(**options['menu']) if 'menu' in options else None
+                        if menu is not None:
+                            row['getter_samples'] = []
                         class Pad:
                             def __getattr__(self, name):
                                 arity = {'click_buttons':2, 'click_stick':4}.get(name, 4)
-                                return lambda *args, **kwargs: calls.append([name, *args[:arity]])
+                                def invoke(*args, **kwargs):
+                                    calls.append([name, *args[:arity]])
+                                    if menu is not None:
+                                        return getattr(menu, name)(*args, **kwargs)
+                                return invoke
                         count = [0]
                         def observe(point):
                             trace.append(encode(point))
@@ -105,6 +115,10 @@ with tempfile.TemporaryDirectory(prefix='ecs-frozen-') as extracted:
                             return bool(options.get('cancel_after') and count[0] >= options['cancel_after'])
                         def external(name):
                             calls.append(['getter', name])
+                            if menu is not None:
+                                value = menu.score(name)
+                                row['getter_samples'].append({'name': name, 'value': value})
+                                return value
                             return options.get('getters', {}).get(name, 87)
                         def call(name, *args):
                             calls.append(['extern', name, *args])
@@ -117,12 +131,22 @@ with tempfile.TemporaryDirectory(prefix='ecs-frozen-') as extracted:
                                    for unit in (*program.ast.libraries, program.ast.main) for statement in unit.statements
                                    if type(statement).__name__ == 'ExternDeclaration'}
                         externs['OCR'] = lambda *args: call('OCR', *args)
-                        value = program.run(gamepad=Pad() if options.get('pad', True) else None,
-                            output=output.append, waiter=lambda ms, cancelled: calls.append(['wait', ms]),
-                            external_getters={name: (lambda name=name: external(name)) for name in program.external_labels},
-                            extern_functions=externs, trace=observe, cancel_event=cancel,
-                            random_source=random.Random(731), beep=lambda *args: calls.append(['beep', *args]))
+                        for name in options.get('missing_externs', []):
+                            externs.pop(name, None)
+                        clock = [0]
+                        def fake_clock():
+                            clock[0] += options['clock_step_ms'] * 1_000_000
+                            return clock[0]
+                        with patch('easycon.native.runtime.time.monotonic_ns', fake_clock) if 'clock_step_ms' in options else patch.dict({}, {}):
+                            value = program.run(gamepad=Pad() if options.get('pad', True) else None,
+                                output=output.append, waiter=lambda ms, cancelled: calls.append(['wait', ms]),
+                                external_getters={name: (lambda name=name: external(name)) for name in program.external_labels
+                                                  if name not in options.get('missing_getters', [])},
+                                extern_functions=externs, trace=observe, cancel_event=cancel,
+                                random_source=random.Random(731), beep=lambda *args: calls.append(['beep', *args]))
                         result = {'value': encode(value), 'output': output, 'calls': encode(calls), 'trace': trace, 'metadata': metadata}
+                        if menu is not None:
+                            assert menu.opened == (['BAG', 'OPTION'] if options['menu']['shortcut'] else ['OPTION'])
                 row['result'] = result
             except Exception as error:
                 row['error'] = {'type': type(error).__name__, 'message': str(error),
@@ -130,7 +154,7 @@ with tempfile.TemporaryDirectory(prefix='ecs-frozen-') as extracted:
                 if kind == 'run':
                     row['partial'] = {'output': output, 'calls': encode(calls), 'trace': trace}
             # File paths are the only location normalization. Text and line/column stay unchanged.
-            raw = json.dumps(row, ensure_ascii=False).replace(str(project).replace('\\', '\\\\'), '<root>')
+            raw = json.dumps(encode(row), ensure_ascii=False).replace(str(project).replace('\\', '\\\\'), '<root>')
             cases.append(normalize_oserror_paths(json.loads(raw)))
 
     expressions = ['0', '2147483648', '2147483649', '-2147483648', '0xFFFFFFFF', '0x123456789ABCDEF0123456789',
@@ -202,6 +226,37 @@ with tempfile.TemporaryDirectory(prefix='ecs-frozen-') as extracted:
         record('run', 'program/' + name, text)
     record('run', 'cancel/loop', 'A DOWN\nFOR\nWAIT 0\nNEXT', cancel_after=9)
     record('run', 'no-pad/no-duration-evaluation', 'A -1\nLS UP,-1', pad=False)
+    runtime_edges = {
+        'random-sequence': '$a=[]\nFOR 20\n$a=APPEND($a,RAND())\n$a=APPEND($a,RAND(1))\n$a=APPEND($a,RAND(0x7fffffff))\nNEXT\nRETURN $a',
+        'array-string-coercion': '$a=["a"]\n$a[0]=true\nRETURN $a',
+        'string-assignment-runtime-type': '$x="a"\n$x=1\nRETURN $x',
+        'negative-button': 'A -1', 'negative-stick': 'LS UP,-1',
+        'float-zero-division': 'RETURN 1.5/0.0',
+        'float-format-round': '$a=[1.125,1.375,2.675,0.005,999.999,0.0]\nPRINT $a\nRETURN $a',
+        'beep-low': 'BEEP 36,0', 'beep-high': 'BEEP 32768,0',
+        'nested-call-trace': 'FUNC inner($x:INT):INT\nRETURN $x+1\nENDFUNC\nFUNC outer($x:INT):INT\nRETURN inner($x)\nENDFUNC\nRETURN outer(4)',
+        'no-return-last-value': '$a=1\nA\nLS RESET',
+        'for-wrap-cancel': 'FOR $i=2147483647 TO 2147483647\nPRINT $i\nNEXT',
+        'infinite-float-runtime': '$v=' + '9' * 400 + '.0\nPRINT $v\nRETURN $v',
+    }
+    for name, text in runtime_edges.items():
+        record('run', 'runtime/' + name, text, **({'cancel_after': 10} if name == 'for-wrap-cancel' else {}))
+    record('run', 'runtime/time-wrap', 'RETURN [TIME(),TIME(),TIME()]', clock_step_ms=2147483647)
+    record('run', 'runtime/missing-getter', 'RETURN @画面', missing_getters=['画面'])
+    record('run', 'runtime/bool-getter', 'RETURN @画面', getters={'画面': True})
+    record('run', 'runtime/missing-extern', 'EXTERN FUNC f():INT FROM "python:test"\nRETURN f()', missing_externs=['f'])
+    record('run', 'runtime/missing-ocr', 'RETURN OCR(0,0,1,1,"中英")', missing_externs=['OCR'])
+    record('run', 'runtime/extern-large-int', 'EXTERN FUNC f():INT FROM "python:test"\n$x=f()\nPRINT $x\nRETURN $x+1', extern_result=2**100)
+    record('run', 'runtime/extern-string-coercion', 'EXTERN FUNC f($x:STRING):STRING FROM "python:test"\nRETURN f(true)', extern_result=127)
+    record('run', 'runtime/extern-return-string', 'EXTERN FUNC f():STRING FROM "python:test"\nRETURN f()', extern_result=127)
+    record('run', 'runtime/extern-large-loop-total', 'EXTERN FUNC f():INT FROM "python:test"\nFOR $i=0 TO f()\nBREAK\nNEXT\nFOR f()\nBREAK\nNEXT', extern_result=2**100)
+    for i, value in enumerate([0.0, -0.0, 1.0, 1e15, 1e16, 1e-5, 1e-4, 1.234e15, 1.234e-5, 1e23, 1e308]):
+        record('run', f'runtime/ocr-string/{i}', 'RETURN OCR(0,0,1,1,"中英")', extern_result=value)
+    record('expression', 'float/diagnostic-string', 'f 1000000000000000.0')
+    record('compile', 'float/metadata-string', 'RETURN OCR(0,0,1,1,1000000000000000.0)')
+    for direction in ['RIGHT','UPRIGHT','UP','UPLEFT','LEFT','DOWNLEFT','DOWN','DOWNRIGHT','RESET',
+                      *map(str, range(0,361,13)), '-45', '450', '2147483647']:
+        record('run', 'runtime/stick/' + direction, 'LS ' + direction + '\nRS ' + direction + ',0')
     bindings = ['$x=true+1', '$x=1<1.0', '$x=1 IN "123"', '$x=[1,true]', '$x=1[0]', '$x=1[:]',
         '$x=~1.0', '$x=WAIT()', '$x+=1', '_a=1\n_a=2', '_a+=1', '_a=@label', '$v=1\n_c=$v',
         '$v=1\n$v=true', 'FOR $i=1 TO 2\n$i=3\nNEXT', 'FUNC f():INT\nPRINT x\nENDFUNC',
@@ -223,6 +278,17 @@ with tempfile.TemporaryDirectory(prefix='ecs-frozen-') as extracted:
     ]:
         record('run' if name not in ('missing', 'escape', 'bad-library') else 'compile', 'libraries/' + name, text, libraries=libs)
     record('compile', 'import/no-directory', 'IMPORT "x.ecs"')
+    import automation.easycon118 as frlg
+    menu_original = (frozen / 'tests/fixtures/frlg-settings-menu-original.ecs').read_text(encoding='utf8')
+    menu_helper = frlg.SHORTCUT_REGISTRATION_MAIN_PATH.read_text(encoding='utf8')
+    menu_helper = frlg.SHORTCUT_REGISTRATION_MAIN_MARKER + '\n\n' + menu_helper[menu_helper.index('FUNC 检查并校正快捷登记'):]
+    menu_fixed = frlg._apply_shortcut_registration_main_text(menu_original, menu_helper)
+    for starter in (False, True):
+        for shortcut in range(4):
+            record('run', f'menu/fixed/{int(starter)}/{shortcut}',
+                   f'$starter={int(starter)}\n$shortcut={shortcut}\n' + menu_fixed, menu={'starter':starter,'shortcut':shortcut})
+        record('run', f'menu/original/{int(starter)}', f'$starter={int(starter)}\n$shortcut=0\n' + menu_original,
+               menu={'starter':starter,'shortcut':0})
     record('expression', 'float/infinite-literal', '9' * 400 + '.0')
     record('compile', 'libraries/universal-newlines', 'RETURN f()', libraries={
         'crlf.ecs': '\ufeffFUNC f():INT\r\nRETURN 3\rENDFUNC\r\n'})
@@ -241,7 +307,7 @@ with tempfile.TemporaryDirectory(prefix='ecs-frozen-') as extracted:
     for file in resources:
         record('parse', 'resource/' + file.relative_to(frozen).as_posix(), file.read_text(encoding='utf-8-sig'))
 
-result = {'reference_revision': REVISION, 'random_seed': 731,
+result = {'reference_revision': REVISION, 'random_seed': 731, 'random_state': list(random.Random(731).getstate()[1]),
           'normalization': ['temporary script directory -> <root>', 'ExecutionPoint.started_at omitted; complete relative trace retained',
                             'integer literal/direction encoded as decimal string to preserve arbitrary precision'], 'cases': cases}
 destination = ROOT / 'tests/fixtures/ecs-reference.json'
@@ -249,6 +315,6 @@ if destination.exists():
     previous = json.loads(destination.read_bytes())
     current = {row['id']: row for row in result['cases']}
     for row in previous['cases']:
-        assert current[row['id']] == normalize_oserror_paths(row), 'Refusing changed ECS golden: ' + row['id']
+        assert current[row['id']] == encode(normalize_oserror_paths(row)), 'Refusing changed ECS golden: ' + row['id']
 destination.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf8', newline='\n')
 print(f'Frozen {len(cases)} ECS cases, {sum("error" in row for row in cases)} diagnostic outcomes')

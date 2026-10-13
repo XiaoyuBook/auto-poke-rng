@@ -115,7 +115,7 @@ Json Program::metadata() const {
             // All declared language arguments are strings in valid production
             // scripts. Preserve Python str() for the validator's permissive STRING coercion.
             const auto& value = args[4]->value;
-            languages.insert(value.is_string() ? value.get<std::string>() : value.is_boolean() ? (value.get<bool>() ? "True" : "False") : value.is_object() ? value["integer"].get<std::string>() : value.dump());
+            languages.insert(value.is_string() ? value.get<std::string>() : repr(value));
         } }
         if (normalized == U"AMIIBO") gamepad = true;
     };
