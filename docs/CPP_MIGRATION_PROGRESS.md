@@ -143,3 +143,18 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 未验证：真实 Switch/采集卡/串口、真实 OCR 识别率和长时间硬件时序。模拟结果必须单独标记。最终仍需枚举模型、DLL、前端和数据资源的实际字节数，以及在隔离目录不带 Python 的运行证据。
 
 模块复用和测试矩阵见 [CPP_MIGRATION_CONTRACT.md](CPP_MIGRATION_CONTRACT.md)。每次阶段提交前更新本文件的结果、命令、剩余项和实际产物位置。
+
+## 2026-10-14 当前接线与宿主审计
+
+- `32ea4c9` 已把 `ScriptRunner.start` 接入 C++，绑定计算、查表和状态回调；此前段落描述的是各提交时的历史状态。该提交的状态宿主测试范围有限，**不能作为完整宿主兼容验收**。
+- 继续审计发现仍需补齐旧宿主的回合记录、诊断/日志策略、音频、OCR 名称会话、主反查和时间轴 EXTERN，必须用真实工程及模拟设备/帧回放验证。
+- `automation-worker.cjs` 仍启动 `automation_host.py`。BDSP/TID 自动流程及其取消/超时/设备断开路径尚未迁移。
+- 未提交的 `frlg_execution_native.cpp` 是不完整生成器草稿，已从 CMake 和生产路由撤下。它遗漏正式模板的多项运行时覆盖；两项手写小模板测试不能证明兼容。需先建立正式脚本包的冻结全文件快照，再完成生成器并恢复接入。
+
+## 已完成的预校准持久化子阶段
+
+- `frlg_precalibration.cpp` 复用 Windows CNG SHA256、Windows 文件原子替换/FlushFileBuffers、nlohmann/json 与已有 ECS Unicode/整数工具，保留上下文键、旧 STARTUP 键升级、marker 优先级、目标出闪证据、范围及失败不修改原文件的行为。
+- `tools/freeze-frlg-precalibration.py` 从基线 Git 对象取得 **104 个冻结旧行为样本**，仅规范化 `updated_at`。中文/全角数字、错误 marker、不同机型与入口/流程、旧记录合并逐字段精确通过；坏 JSON/BOM 原字节不变，成功时间戳格式另行校验。
+- 正式 `FrlgRngClient.finalize` 已进入原生 `frlg.finalize`。不存在 Python 时成功，未启动旧生成 worker；测试的 Python 路径选择器已移入 `tests/python-reference.cjs`。`prepare` 暂保留明确的旧生成边界，不是失败回退，最终仍须移除。
+- Windows x64 Release 全量构建通过；`npm run test:frlg:cpp` **113/113**（含 467 项原计算 hash、104 项预校准）、`node --test tests/frlg-execution.cjs` **20/20**、CTest **8/8**，均无跳过。
+- 旧生成器/脚本参考 `node --test --test-concurrency=1 tests/frlg-execution-python.cjs` **6/6**，163.78 秒，包含自适应细分、预校准、OCR 名称与主反查。下一步先冻结真实生成工程、再移植生成器；完整 Goal 未完成。

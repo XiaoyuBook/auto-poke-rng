@@ -16,6 +16,7 @@
 | `frlg_execution.py`、生成器、计算 EXTERN、投票/孵蛋/反查、记录/诊断 | 已冻结的 FRLG 脚本、生成模板、JSON 资源、已有逐函数差分 | 保留 GPL 来源、补丁 SHA 和旧工程 `python_*.json` 文件读取；文件名中的 python 是历史格式，不意味着可执行回退 | 必须移植全部会话状态/模板变换/持久化，保留本地自适应细分/Blackout R 修复 |
 | `frlg_compute_runtime.py`：36个ECS计算接口 | 同一PokeFinder LCRNG/跳步表；原Boost.Multiprecision；冻结Python/ECS规则 | 复用现有GPL/BSL组件，无新增DLL；正常RNG输入用上游原语，非法负数分字语义不能直接等同无符号Seed | 原生回调及ECS绑定通过4,584次调用/4,582次完整执行；校准/IV范围/等待算式适配旧溢出和负除规则；完整生产宿主待接入 |
 | `seed_table_runtime.py`、`frlg_data_runtime.py`、`frlg_catalog_runtime.py`、`frlg_text_runtime.py`、`frlg_wild_data_runtime.py`：生成项目纯查表 | 生成器保留的 ECS sidecar JSON；C++ `nlohmann/json` 读取，ECS Unicode/整数适配复用 `ecs_text`/`ecs_value` | 仅使用已有 nlohmann；历史 `python_*.json` 文件格式和备份文件仍可读，开发期 Python 仅作差分 oracle | 原生表回调通过125,027次调用、68个坏/最小项目变体；正式宿主绑定待完成 |
+| `automation/precalibration.py`：预校准上下文、证据与持久化 | [Windows CNG](https://learn.microsoft.com/windows/win32/seccng/cng-portal)、[MoveFileExW](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-movefileexw)、已有 nlohmann/json/ECS Unicode | Windows 系统 API，无新增分发依赖；旧 SHA256 键/schema/JSON 字段不变 | 项目 marker、证据及旧键升级规则精确移植，104 冻结用例及生产原生 finalize 通过 |
 | `automation_host.py`、`auto_bdsp_rng`：BDSP 流程 | [auto-bdsp-rng](https://github.com/XiaoyuBook/auto-bdsp-rng) `494793e`，现有 reference/test 快照 | GPL-3.0；不引入 Qt；共用原生硬件进程和 RNG | 项目状态机、delay/OCR/控制租约/记录适配，按旧事件序列回放 |
 | `keyboard_host.py`：全局键盘监听 | [Windows SDK LowLevelKeyboardProc](https://learn.microsoft.com/windows/win32/winmsg/lowlevelkeyboardproc)、现有原生进程/父进程观察 | Windows 系统 API，不需新的运行包；审计 EasyCon C#/PInvoke 后直接使用同一官方 API | 正式 JSONL v1 keyboard 角色；1,047 转换精确；隔离/真实钩子生命周期通过，交互桌面前台验证待恢复会话；详见 KEYBOARD_CPP_PARITY.md |
 | JSON/HTTP/RAII/测试/日志 | 已有 [nlohmann/json 3.12.0](https://github.com/nlohmann/json/tree/v3.12.0)、[cpp-httplib 0.20.1](https://github.com/yhirose/cpp-httplib/tree/v0.20.1)、C++ RAII、CTest、node:test、Vitest | 两库 MIT，固定 SHA；沿用既有测试基础设施，stdout 仅协议、stderr 诊断 | 只写 JSONL/事件与既有 Node 客户端适配，无新通用框架 |
@@ -58,7 +59,9 @@
 | E04-K 键盘 | 1,047 次冻结回调，真实 Win32 hook，独立前台测试程序 | 返回值/事件/pressed 精确，断连退出，无 Python 启动 | `npm run test:keyboard:cpp`；`node --test --test-concurrency=1 tests/controller-integration.cjs tests/device-regressions.cjs`；`test:controller-keyboard` | 2 Node + 11 Vitest、13 控制器/设备回归通过；前台集成未验证，旧/新测试窗口在当前桌面均无法获得前台 |
 | F01 项目与历史 | 旧脚本包/配置/生成运行目录/中文空格路径 | 固定快照/语义、有限时间字段归一化 | `test:frlg:execution`、`test:scripts:repository`、`test:scripts:package` | 待执行 |
 | F02 上游指纹 | vendored manifests 和本地补丁 | 不改既有指纹消除差异 | `node tools/vendor-frlg-runtime.mjs --check`，BDSP/Project_Xs check | 待执行；文档已记录三项差异待复核 |
-| G01 Release | Windows x64 MSVC/CMake | CTest、前端构建、DLL 完整/架构正确 | `npm run build:runtime`；`npm run build`；`npm run test:runtime` | 待执行 |
+| F02 预校准存储 | 104 冻结 marker/上下文/旧键/坏记录；中文空格路径、BOM/坏JSON | 精确结果/错误消息及存储语义；仅归一化 updated_at，失败原字节不变 | `npm run test:frlg:precalibration:cpp` | 106/106 原生通过，生产 finalize 无 Python 验证通过 |
+| F03 真实生成器 | 正式0.0.2包、formal/timeline、野生/定点/日版、校准/细分/图鉴选项 | 冻结旧生成工程全部文件；只规范化绝对路径/生成时间戳 | 冻结及原生执行入口待完成 | 未验证；草稿未接入，生产 prepare 仍用旧 worker |
+| G01 Release | Windows x64 MSVC/CMake | CTest、前端构建、DLL 完整/架构正确 | `npm run build:runtime`；`npm run build`；`npm run test:runtime` | 当前原生构建/8 CTest通过；最终发布待验证 |
 | G02 无 Python | 独立发布目录、受控 PATH 和启动审计 | 所有主要功能，不读源码/.deps，不启动 Python，不改用户安装 | 发布/运行审计入口待实现 | 未验证 |
 | G03 性能/体积 | 同机同请求、冷/热、端到端/内核分开 | 全结果先相等，再比较实测耗时/内存/字节数 | 基准/产物清单入口待实现 | 未验证 |
 | H01 实机 | Switch、采集卡、串口、真实录制 | 正常/取消/拔插/时序/OCR 全路线 | 人工复现步骤随阶段补齐 | 未验证，模拟不可替代 |
