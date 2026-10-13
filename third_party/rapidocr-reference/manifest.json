@@ -1,0 +1,23 @@
+{
+  "repository": "https://github.com/RapidAI/RapidOCR",
+  "release": "https://pypi.org/project/rapidocr/3.9.2/",
+  "version": "3.9.2",
+  "license": "Apache-2.0",
+  "referenceOnly": true,
+  "provenance": "Unmodified installed wheel files verified against RECORD; no Git revision is claimed",
+  "nativeUpstreamAudited": {
+    "repository": "https://github.com/RapidAI/RapidOcrOnnx",
+    "revision": "675e73fe4c8b9e1d0be558bb5959a1b37696ed90"
+  },
+  "hashes": {
+    "main.py": "c2ae17098dde838ac3d2933eec5b218d5c4404ded9fe5d32df7c24fd0e54aa39",
+    "config.yaml": "06623941e188461a0bc263fe16175cb5e5f6f6b01f4387e546d3a741569fc021",
+    "utils/process_img.py": "abaf2ed615878f618a372cba6157bc6c41a494e05f6c41bf9f7c5c2ba1ee5772",
+    "ch_ppocr_det/main.py": "a56c0f51fd6a8c03a5abf2f0a5843b382b8f3257d1bfacf8d5ac6305d5e63024",
+    "ch_ppocr_det/utils.py": "01d25a0b1bbdcdd4aba70a23ae96714c5408df93b295c43ca194952e279adb9e",
+    "ch_ppocr_rec/main.py": "84b7a55a8972d14a92800b66facc73976b8d0b06bd8888e551414dbec8d6d326",
+    "ch_ppocr_rec/utils.py": "ee16b3e71c85a8e55e572cd9b2d251f302642447fc4219d174d2092b9f3231f7",
+    "inference_engine/onnxruntime/main.py": "743b23a6c42d29e7aaf276ffcf40f3f5abb60458e6966007dca21306f01cd1ab",
+    "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  }
+}

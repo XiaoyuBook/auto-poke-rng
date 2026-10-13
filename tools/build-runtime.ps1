@@ -50,6 +50,17 @@ function Get-CMakeExecutable([string]$Requested) {
 }
 
 $cmakeExecutable = Get-CMakeExecutable $CMake
+$ortRoot = Join-Path $depsRoot 'onnxruntime-win-x64-1.30.0'
+if (-not (Test-Path -LiteralPath "$ortRoot/include/onnxruntime_cxx_api.h")) {
+    $ortArchive = Join-Path $depsRoot 'onnxruntime-win-x64-1.30.0.zip'
+    if (-not (Test-Path -LiteralPath $ortArchive)) {
+        Invoke-WebRequest 'https://github.com/microsoft/onnxruntime/releases/download/v1.30.0/onnxruntime-win-x64-1.30.0.zip' -OutFile $ortArchive
+    }
+    if ((Get-FileHash -LiteralPath $ortArchive -Algorithm SHA256).Hash -ne 'C6BA983BAF5681AF108599675D2A89C2D145512D02DE28AED0BFF177CD0BA949') {
+        throw 'Official ONNX Runtime 1.30.0 SDK checksum mismatch.'
+    }
+    Expand-Archive -LiteralPath $ortArchive -DestinationPath $depsRoot -Force
+}
 if (-not $OpenCVDir) {
     $OpenCVDir = Join-Path $depsRoot 'opencv/build'
     if (-not (Test-Path "$OpenCVDir/OpenCVConfig.cmake")) {

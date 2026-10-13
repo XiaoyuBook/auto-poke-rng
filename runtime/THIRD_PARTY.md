@@ -5,6 +5,9 @@
 | [OpenCV](https://github.com/opencv/opencv/tree/4.12.0) | 4.12.0，Apache-2.0 | 实际采集、像素转换、JPEG/PNG 编码；未自研视频驱动 |
 | [cpp-httplib](https://github.com/yhirose/cpp-httplib/tree/v0.20.1) | 0.20.1，MIT | loopback HTTP、MJPEG 流与连接管理；未自研 HTTP 协议栈 |
 | [nlohmann/json](https://github.com/nlohmann/json/tree/v3.12.0) | 3.12.0，MIT | JSON 编解码和参数检查 |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime/releases/tag/v1.30.0) | 官方 1.30.0 Windows x64 CPU SDK，MIT，归档/DLL SHA 固定在构建脚本 | C++ OCR 官方推理 API；发布携带 LICENSE 与 ThirdPartyNotices；设备/RNG 角色延迟加载 |
+| [RapidOCR](https://pypi.org/project/rapidocr/3.9.2/) | 3.9.2，Apache-2.0；`third_party/rapidocr-reference/manifest.json` 校验 wheel RECORD 中的原始参考文件 | `src/ocr.cpp` 移植生产预处理/后处理兼容语义；旧参考 Python 不进入发布目录 |
+| [Clipper / pyclipper](https://github.com/fonttools/pyclipper/tree/f998920369565dca56d346bb30c5741e273f0b9b) | Clipper 6.4.2、pyclipper 1.4.0；核心 Boost-1.0、包装 MIT | 直接编译旧 Python 所用的同版多边形扩展库；原文件和许可保存在 `third_party/clipper` |
 | [EasyCon](https://github.com/EasyConNS/EasyCon) | 用户提供的 auto-bdsp-rng/third_party/EasyCon 源码快照 | `SwitchReport.cs`、`NintendoSwitchPriv.cs`、`TTLSerialClient.cs` 对应的串口协议与 30ms 发送语义，GPL-3.0 |
 | EasyCon VPad resources | 用户提供的 auto-bdsp-rng `ui/vpad_assets` 快照，源自 EasyCon `VPad/Resources` | Joy-Con 状态浮窗素材，GPL-3.0；文件保留原样 |
 | auto-bdsp-rng controller overlay | `ui/controller_overlay.py` 的绘制坐标、图层顺序及 SwitchHat 枚举 | `JoyConGraphic.tsx` 将 100×100 绘制移植为 SVG，并改进控件描边和缩放。`JoyCon-transparent.png` 按原版去白底，并消除外沿抗锯齿像素的白色杂边；生成脚本为 `tools/prepare-vpad-assets.py`，原素材另行保留；GPL-3.0 |
