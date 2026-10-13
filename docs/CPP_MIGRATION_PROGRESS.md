@@ -158,3 +158,11 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - 正式 `FrlgRngClient.finalize` 已进入原生 `frlg.finalize`。不存在 Python 时成功，未启动旧生成 worker；测试的 Python 路径选择器已移入 `tests/python-reference.cjs`。`prepare` 暂保留明确的旧生成边界，不是失败回退，最终仍须移除。
 - Windows x64 Release 全量构建通过；`npm run test:frlg:cpp` **113/113**（含 467 项原计算 hash、104 项预校准）、`node --test tests/frlg-execution.cjs` **20/20**、CTest **8/8**，均无跳过。
 - 旧生成器/脚本参考 `node --test --test-concurrency=1 tests/frlg-execution-python.cjs` **6/6**，163.78 秒，包含自适应细分、预校准、OCR 名称与主反查。下一步先冻结真实生成工程、再移植生成器；完整 Goal 未完成。
+
+## 用户要求暂停（2026-10-14）
+
+- 预校准阶段提交：`8347a5e feat: 原生化预校准持久化并验证冻结行为`。相关构建和测试结果见上节；未 push。
+- 用户要求先停止、等待后续安排。完整迁移暂停，不能标记完成；恢复必须由用户安排。
+- 未提交草稿保留：`runtime/include/frlg_execution_native.hpp`、`runtime/src/frlg_execution_native.cpp`、`tests/frlg-native-execution.cjs`，均未接入 CMake/生产 prepare 或通过正式生成器兼容验收。
+- 新增未提交冻结工具草稿 `tools/freeze-frlg-generator.py`，计划使用冻结 Git 旧生成器和正式 0.0.2 ZIP 建立全文件快照。首次运行在创建计划时发现固定 Seed `7422` 对 `lg_nx2` 不可达，已停止；尚未生成 `tests/fixtures/frlg-generator-reference.zip`，不能将计划中的样本数量计为已通过。恢复后先按各游戏冻结 Seed 表选择可达输入，再完成旧基线。
+- 用户原有未跟踪 `artifacts/` 未修改、未提交。恢复后先核查工作区，再继续真实生成器、完整宿主/BDSP 流程、最终生产 Python 清理及 Release 验收。
