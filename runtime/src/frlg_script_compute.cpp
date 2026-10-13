@@ -4,6 +4,10 @@
 #include "frlg_script_compute.hpp"
 #include "ecs_value.hpp"
 #include <Core/RNG/LCRNG.hpp>
+#include <fstream>
+#include <unordered_map>
+#include <limits>
+#include <cstdlib>
 
 namespace poke::frlg {
 namespace {

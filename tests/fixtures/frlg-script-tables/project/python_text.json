@@ -1,0 +1,69 @@
+{
+  "migration_version": 1,
+  "runtime": "runtime/python/frlg_planner/automation/frlg_text_runtime.py",
+  "files": {
+    "23_显示_文本.ecs": {
+      "sha256": "599485f71af89d879de94585fef1ec14e231247c08504461c05fbebcfa276a95",
+      "bytes": 3095,
+      "backup": "lib/python_backup/23_显示_文本.ecs",
+      "functions": [
+        "性别文本",
+        "性格文本",
+        "反查算法文本",
+        "雌性比例文本"
+      ]
+    }
+  },
+  "tables": {
+    "性别文本": {
+      "0": "雄 / Male",
+      "1": "雌 / Female",
+      "2": "无性别 / Genderless"
+    },
+    "性格文本": {
+      "0": "勤奋 / Hardy",
+      "1": "怕寂寞 / Lonely",
+      "2": "勇敢 / Brave",
+      "3": "固执 / Adamant",
+      "4": "顽皮 / Naughty",
+      "5": "大胆 / Bold",
+      "6": "坦率 / Docile",
+      "7": "悠闲 / Relaxed",
+      "8": "淘气 / Impish",
+      "9": "乐天 / Lax",
+      "10": "胆小 / Timid",
+      "11": "急躁 / Hasty",
+      "12": "认真 / Serious",
+      "13": "爽朗 / Jolly",
+      "14": "天真 / Naive",
+      "15": "内敛 / Modest",
+      "16": "慢吞吞 / Mild",
+      "17": "冷静 / Quiet",
+      "18": "害羞 / Bashful",
+      "19": "马虎 / Rash",
+      "20": "温和 / Calm",
+      "21": "温顺 / Gentle",
+      "22": "自大 / Sassy",
+      "23": "慎重 / Careful",
+      "24": "浮躁 / Quirky"
+    },
+    "反查算法文本": {
+      "1": "Static1",
+      "2": "Static2",
+      "4": "Static4",
+      "101": "Wild1",
+      "102": "Wild2",
+      "104": "Wild4",
+      "199": "全部野生方法 / Wild1+Wild2+Wild4"
+    },
+    "雌性比例文本": {
+      "255": "无性别",
+      "254": "100",
+      "191": "75",
+      "127": "50",
+      "63": "25",
+      "31": "12.5",
+      "0": "0"
+    }
+  }
+}
