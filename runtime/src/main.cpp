@@ -8,20 +8,25 @@
 #include "keyboard.hpp"
 #include "ecs.hpp"
 #include "frlg_script_compute.hpp"
+#include "script_host.hpp"
 #include <iostream>
 
 int main(int argc,char** argv) {
     using namespace poke;
     bool test_mode=false; DWORD parent=0; std::string role="video";
+    bool run_script=false;
     for (int i=1;i<argc;++i) {
         if (std::string(argv[i])=="--test-mode") test_mode=true;
         if (std::string(argv[i])=="--parent-pid" && i+1<argc) parent=std::stoul(argv[++i]);
         if (std::string(argv[i])=="--role" && i+1<argc) role=argv[++i];
+        if (std::string(argv[i])=="--run") run_script=true;
     }
     std::mutex output;
     Emit emit=[&](const Json& value) { std::lock_guard lock(output); std::cout<<value.dump()<<std::endl; };
     try {
         if (role!="video" && role!="audio" && role!="controller" && role!="rng" && role!="ocr" && role!="image" && role!="blink" && role!="keyboard" && role!="script") throw Error("INVALID_ARGUMENT","Unknown runtime role");
+        Handle parent_handle(parent ? OpenProcess(SYNCHRONIZE,FALSE,parent) : nullptr);
+        if (parent && !parent_handle.get()) throw Error("PARENT_MISSING","Cannot observe parent process");
         std::unique_ptr<CaptureService> capture;
         std::unique_ptr<AudioService> audio;
         std::unique_ptr<ControllerService> controller;
@@ -36,8 +41,19 @@ int main(int argc,char** argv) {
         else if(role=="ocr") ocr=std::make_unique<OcrService>();
         else if(role=="blink") blink=std::make_unique<BlinkService>(emit);
         else if(role=="keyboard") keyboard=std::make_unique<KeyboardService>(emit);
-        Handle parent_handle(parent ? OpenProcess(SYNCHRONIZE,FALSE,parent) : nullptr);
-        if (parent && !parent_handle.get()) throw Error("PARENT_MISSING","Cannot observe parent process");
+        if (role=="script" && run_script) {
+            std::jthread guard([&](std::stop_token stop) {
+                while (!stop.stop_requested()) {
+                    if (parent_handle.get() && WaitForSingleObject(parent_handle.get(),100)==WAIT_OBJECT_0) ExitProcess(0);
+                    if (!parent_handle.get()) std::this_thread::sleep_for(100ms);
+                }
+            });
+            emit({{"event","runtime.ready"},{"protocol",1},{"role",role}});
+            std::string startup;
+            if (!std::getline(std::cin,startup)) return 0;
+            ScriptHost host(std::cin,emit); host.run(Json::parse(startup));
+            return 0;
+        }
         std::jthread guard([&](std::stop_token stop) {
             while (!stop.stop_requested()) {
                 if (parent_handle.get() && WaitForSingleObject(parent_handle.get(),100)==WAIT_OBJECT_0) {

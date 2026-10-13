@@ -71,7 +71,7 @@ add_library(runtime_core src/platform.cpp src/frame_hub.cpp src/shared_frames.cp
 add_library(boost_json STATIC src/boost_json.cpp)
 target_include_directories(boost_json PUBLIC "${DEPS}/boost_1_90_0")
 target_compile_definitions(boost_json PUBLIC BOOST_JSON_NO_LIB BOOST_CONTAINER_NO_LIB)
-target_sources(runtime_core PRIVATE src/image_label_assets.cpp src/frlg_script_compute.cpp src/frlg_script_tables.cpp)
+target_sources(runtime_core PRIVATE src/image_label_assets.cpp src/frlg_script_compute.cpp src/frlg_script_tables.cpp src/frlg_script_stateful.cpp src/script_host.cpp)
 target_link_libraries(runtime_core PUBLIC boost_json)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)
 add_library(pokefinder_blink STATIC src/blink_rng.cpp)
@@ -139,6 +139,11 @@ target_link_libraries(blink-tests PRIVATE runtime_core)
 add_custom_command(TARGET blink-tests POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:blink-tests> $<TARGET_FILE_DIR:blink-tests> COMMAND_EXPAND_LISTS)
 add_test(NAME runtime-blink COMMAND blink-tests "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/blink/reference.json")
+add_executable(frlg-stateful-tests tests/frlg_stateful_tests.cpp)
+target_link_libraries(frlg-stateful-tests PRIVATE runtime_core)
+add_custom_command(TARGET frlg-stateful-tests POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:frlg-stateful-tests> $<TARGET_FILE_DIR:frlg-stateful-tests> COMMAND_EXPAND_LISTS)
+add_test(NAME runtime-frlg-stateful COMMAND frlg-stateful-tests "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/frlg-script-tables/project")
 add_executable(keyboard-tests tests/keyboard_tests.cpp)
 target_link_libraries(keyboard-tests PRIVATE runtime_core)
 add_custom_command(TARGET keyboard-tests POST_BUILD

@@ -34,10 +34,6 @@ class ScriptRunner {
     }
     return { root, absolute };
   }
-  pythonPath() {
-    const localPython = path.join(__dirname, '..', '.deps', 'script-python', 'Scripts', 'python.exe');
-    return process.env.AUTO_POKE_PYTHON || (require('node:fs').existsSync(localPython) ? localPython : 'python');
-  }
   async validate({ text, path: relative }) {
     if (typeof text !== 'string' || Buffer.byteLength(text, 'utf8') > 1024 * 1024) throw new Error('脚本内容无效。');
     const version = ++this.validationVersion;
@@ -102,8 +98,9 @@ class ScriptRunner {
       const state = await this.controller.call('controller.status');
       checkStopped();
       if (state.status !== 'connected') throw new Error('请先连接伊机控。');
-      child = spawn(this.pythonPath(), ['-u', path.join(__dirname, '..', 'runtime', 'python', 'script_host.py')], {
-        windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1' },
+      const executable = process.env.AUTO_POKE_RUNTIME || path.join(__dirname, '..', 'runtime', 'bin', 'Release', 'poke-runtime.exe');
+      child = spawn(executable, ['--role', 'script', '--run', '--parent-pid', String(process.pid)], {
+        windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, OPENCV_LOG_LEVEL: 'ERROR' },
       });
       run.child = child;
     } catch (error) {
@@ -143,7 +140,7 @@ class ScriptRunner {
     this.controller.on('event', onControllerEvent);
     const startupTimer = setTimeout(() => void finish('failed', '脚本引擎启动或预检超时。'), 15000);
     run.done.then(() => clearTimeout(startupTimer));
-    child.once('error', error => void finish('failed', `无法启动脚本引擎，请安装 Python 3.12 或设置 AUTO_POKE_PYTHON：${error.message}`));
+    child.once('error', error => void finish('failed', `无法启动原生脚本引擎，请先构建 poke-runtime.exe：${error.message}`));
     child.once('exit', code => { if (!run.finished) void finish(run.stopped ? 'cancelled' : 'failed', diagnostic || `脚本进程意外退出 (${code})`); });
     child.stdin.on('error', error => { if (!run.finished) void finish('failed', error.message); });
     child.stderr.on('data', data => { diagnostic = (diagnostic + data.toString('utf8')).slice(-3000); });
