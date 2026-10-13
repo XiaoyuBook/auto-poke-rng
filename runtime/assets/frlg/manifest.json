@@ -1,0 +1,12 @@
+{
+  "source_revision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "source": "runtime/python/frlg_planner",
+  "license": "GPL-3.0-or-later",
+  "files": {
+    "planner-data.json": "640bc67e0cf0973a925e7edebf42dc217e15d297468c5116a67f79aae2d2e337",
+    "fr_eng_nx.bin": "5f7e5230670a018651c72a2e41d5ab37763245eba49ce92c29b33f9742da798e",
+    "lg_eng_nx.bin": "a1e2050147f7f8e0b7b237235879af13d3e6684041e01b591f7e42b10244cfea",
+    "fr_jpn_nx.bin": "d2ba1518112d0fb384e41db01f2b6587c12e19fdea36095d7860a009fc8bc764",
+    "lg_jpn_nx.bin": "8c9e582dc7602891c48af34d4d3e943bd3e6629e83b5c010adaf9511695026bf"
+  }
+}

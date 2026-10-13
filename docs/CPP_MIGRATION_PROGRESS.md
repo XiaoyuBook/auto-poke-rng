@@ -16,7 +16,7 @@
 | 阶段 | 状态 | 完成条件 |
 | --- | --- | --- |
 | 0 盘点、复用、契约、旧基线 | 进行中 | 全部测试入口运行并记录已有失败/缺样本，冻结输入及期望 |
-| 1 FRLG 原生批量计算/搜索/反查 | 进行中 | 原生上游复用、固定随机差分、467 项、规划及执行反查、实际调用链、性能、本地提交 |
+| 1 FRLG 原生批量计算/搜索/反查 | planner 子阶段已完成；执行反查仍待迁移 | 原生上游复用、固定随机差分、467 项、完整规划已接入；脚本 EXTERN/捕获后反查归后续实现 |
 | 2 OCR/图像/眨眼 | 待实施 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
 | 3 ECS/EasyCon | 待实施 | 上游调研、完整语义及诊断/轨迹/取消/EXTERN/代表脚本差分 |
 | 4 流程与项目生成/辅助服务 | 待实施 | FRLG/BDSP 模拟和回放、生成快照、历史数据/中文路径、键盘原生化 |
@@ -39,11 +39,24 @@
 
 旧版性能（同机器，未启用 profiler）：默认大嘴蝠搜索冷 209.184ms，热 17.662/31.850ms；0–10000 慢查询 8545.421/8513.618/8659.896ms。导入分别约 234/231ms，单独计量；原始结果/请求及内核指标均在 performance.json。
 
-首批原生差分测试 `tests/frlg-cpp-parity.py` 已在旧二进制上复现缺少 `frlg.compute` 的失败。已直接导入 PokeFinder 4.3.2 的 LCRNG/LCRNGReverse 原始文件，6,390 次 JSONL 调用的初版检查通过 467 项冻结语料及 103 组跳步/距离；这不表示 planner、流程或完整生产运行时已原生化。
+## 已完成的 FRLG planner 子阶段
+
+- 直接导入 PokeFinder 4.3.2 的 LCRNG/LCRNGReverse 原始文件；现有 49 个文件未改，新增 6 个文件（其中两个 Searcher 源文件用于审计行为），共 55 个文件逐项核验。
+- `frlg_rng.cpp`：批量静态/野生/游走、IV 恢复/枚举/计数、隐藏力量和索引；`frlg_data.cpp`：原有二进制 Seed、重复项/偏移、缓存、更新表 SHA 验证；`frlg_planner.cpp`：验证、档位搜索、路线/模式、排序/去重/完整 JSON。
+- `runtime/assets/frlg` 的 5 项 JSON/二进制数据从基线 Git 对象提取并锁定 SHA；普通 CMake 构建只需 Node 验证，不运行 Python。
+- 实际 `electron/frlg-rng-client.cjs` 的 search/validate 调用 `poke-runtime --role rng`。没有计算回退。prepare/finalize 暂由旧 Python worker 处理，接受主进程保留的原生结果而不重新搜索；此边界必须在后续移除。
+- 测试先失败后修复：旧二进制无原生方法；生产客户端原本启动 Python；长前导零 Seed、Python 接受的符号/下划线 HEX、超过 2^32 的指定 Advance；激活 Seed 表非法标志被误当作空结果。均已沉淀回归，未改旧产品语义。
+- `npm run test:frlg:cpp`：7 项 Node 入口，包含 467 项原版哈希（全部核心/路线/模式/档位计数走 C++）、103 对跳步/距离、103 项完整规划响应、取消/立即重试、无计算回退、中文空格路径/缓存替换/损坏表、独立 Release 目录。
+- 原有 `npm run test:rng` 再次 31/31 通过；`npm run build` 与 Windows x64 Release 构建通过。
+- 实际 Electron：`FRLG_SCRIPT_PACKAGE=D:/project/auto-poke-rng-scripts/packages/frlg-automation/0.0.2.zip` + `node tests/run-electron.cjs frlg-electron.cjs` 通过，页面搜索显示 0.228 秒；真实生成/编译脚本、模拟视频/控制器、停止释放通过。截图 `node_modules/.tmp/frlg-review/`。脚本执行仍为旧 Python，此测试不代表完整运行时无 Python。
+- 独立目录只含 EXE、OpenCV DLL、FRLG 数据，在 System32-only PATH 下运行普通/慢/静态/大整数规划，结果精确相同。实际加载模块中无 Python/开发 `.deps`；OpenCV 从独立目录加载。报告 `node_modules/.tmp/cpp-migration/frlg-isolation.json`，测试后只删除自身临时目录。
+- `npm run benchmark:frlg:cpp` 的同输入完整 JSONL 实测与体积详见 [性能记录](FRLG_SEARCH_PERFORMANCE.md)；原始结果 `node_modules/.tmp/cpp-migration/frlg-performance.json`。
+
+基础文档提交：`2bc6f20`。随后提交原生 planner 的验证改动，继续后续模块，不能将 Goal 标为完成。
 
 ## 后续工作与验收边界
 
-先完成旧基线采集与原生 FRLG 批量计算。研究并校验现有 PokeFinder 4.3.2 的原始文件再导入；通用 RNG 恢复/跳步不能重复实现。现有设备进程角色和 JSONL v1 保留。
+下一步：OCR/图像识别原生化调研与固定帧/图片基线，以及 ECS/EXTERN/捕获后反查迁移。已读现有 `ocr.py`：RapidOCR 3.9.2、ORT CPU 1.30.0、PP-OCRv6 small，检测阈值 0.2/0.45、unclip 1.4、max side 960、2/1 线程、最终文字 0.5；不能只证明模型加载。RapidOcrOnnx 上游 C++ 项目已确认存在，但说明只覆盖 v3/旧 ORT，需要核对与 v6 的处理差异后复用。GitHub releases API 当前公共 IP 限流，可用官方直接资源/源码继续核对，未构成产品阻塞。
 
 未验证：真实 Switch/采集卡/串口、真实 OCR 识别率和长时间硬件时序。模拟结果必须单独标记。最终仍需枚举模型、DLL、前端和数据资源的实际字节数，以及在隔离目录不带 Python 的运行证据。
 

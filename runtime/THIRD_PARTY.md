@@ -13,6 +13,8 @@
 | frlg-auto-rng | `easycon/native` 提交 `4d2b7b50d64e83a3ae35456c29b6bf6f7fd6ee32`；planner 计算快照提交 `5a5383ff226059cbf85f0b531c9de283f7b76c45`；设置菜单行为核对至 `592f9926a91d731889d8155e8a2adb0810891066` | 原有解释器、编译校验、图像标签匹配和 FRLG planner 算法/只读搜索数据按快照内置；设置菜单相关覆盖按最新参考同步；逐文件 SHA-256 见 `python/frlg-runtime-manifest.json` 与 `python/frlg-planner-manifest.json`。运行时不依赖 `frlg-auto-rng` 兄弟目录 |
 | auto-bdsp-rng / frlg-auto-rng Capture Broker | 用户提供的现有实现 | 单采集所有者、共享帧、MSMF transforms workaround、DirectShow 设置顺序、首帧/断流超时的行为参考 |
 | Windows SDK | 系统依赖 | MF/DirectShow 设备枚举、COM、命名共享内存/互斥量、串口、父进程句柄 |
+| [PokeFinder](https://github.com/Admiral-Fish/PokeFinder/tree/2d5c6afed9240f2bdb98634b5b8b1fab352aefa5) | 4.3.2，GPL-3.0-or-later；55 项源文件和资源，逐项 SHA 见 `third_party/PokeFinder/manifest.json` | 直接编译 BDSP 生成器、IVChecker 及 FRLG LCRNG/LCRNGReverse；FRLG 项目层负责旧筛选/枚举/顺序兼容，未修改上游 RNG 原文件 |
+| 冻结 FRLG 原生数据 | 本应用基线 `3f2916c806a031de94b1380cac6dbbd9747fb6c1`，继承既有 FRLG/PokeFinder/Ten Lines 来源和 GPL 许可 | `assets/frlg/manifest.json` 固定 JSON 及四份原始 Seed 二进制；`tools/export-frlg-native-data.py` 仅为开发期导入工具，普通构建/原生运行不使用 Python |
 | [auto-bdsp-rng](https://github.com/XiaoyuBook/auto-bdsp-rng) 自动流程 | `494793ed467cd1a2ef376d5886d0add5924b620f`，GPL-3.0 | 定点/TID 状态机、delay 策略、OCR 规则、脚本与测试；固定快照、LICENSE 和逐文件 SHA-256 见 `third_party/bdsp-automation-reference/`。业务包迁入 `runtime/python/auto_bdsp_rng/`，Electron/React 接口重新适配，OCR 使用现有 PP-OCRv6 服务，未引入 Qt 界面或第二个硬件所有者 |
 
 FRLG 本地执行覆盖另包含 `tools/frlg-runtime-patches/blackout-r-nx2-early-press.patch`：2026-10-03 经模式 8 实机反馈确认，Switch 2 Blackout R 提前 1000ms，并补回保持时间，保留松开和总 Seed 等待时点。此项是本项目维护的时序调整，不应标成上游原样代码；生成器和补丁指纹记录在 `python/frlg-runtime-manifest.json`，适用范围及后续同步要求见 [执行接入文档](../docs/FRLG_EXECUTION_PARITY.md#switch-2-blackout-r-本地时序修复2026-10-03)。
