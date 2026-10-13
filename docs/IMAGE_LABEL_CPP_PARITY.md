@@ -8,7 +8,8 @@
 - 审计了 EasyCon 的 `CVSearch.cs`、`MatchFacts.cs`、`SearchMethod.cs`。可核实来源是 [auto-bdsp-rng 中的 EasyCon 快照](https://github.com/XiaoyuBook/auto-bdsp-rng/tree/76431843eb6ba3c3a021630cfafd7f5931a4bac2/third_party/EasyCon/src/EasyCon.Capture)，这些文件与该提交一致。其实现是 C#/OpenCvSharp，C++ 直接使用同一原生图像库；兼容适配遵循本项目冻结的 `easycon/native/image_labels.py`（GPL-3.0），不重新设计图像算法。
 - 原方法 6–9、13 继续返回零分及相对位置 `(-1,-1)`；方法 11 保留负梯度饱和截断，方法 12 保留先模糊后边缘阈值；14 使用原 alpha mask，并将 NaN/Inf 替为 1 后裁剪。
 - 非归一化分数、`ceil(score)`、阈值判定、稳定首个坐标、模板的灰度/BGRA 转换、128 项解码缓存均保留。OCR 标签的字符串相似度按 Python Unicode 码点计算，不退化为 UTF-16 代码单元。
-- `ImageLabel::search/preflight` 是未来 C++ 脚本宿主共用的能力，已验证原脚本结果、输入帧不被修改和 OCR 回调裁剪。当前 ECS 宿主仍是 Python；`.IL` 文件集合加载/根优先级将在宿主阶段一起接入。此次不是全应用无 Python 的验收。
+- `ImageLabel::search/preflight` 是 C++ 脚本宿主共用的能力，已验证原脚本结果、输入帧不被修改和 OCR 回调裁剪。`image_label_assets.cpp` 已提供集合加载/根优先级/文件诊断；当前 ECS 生产宿主仍是 Python，正式执行入口的接入尚未完成。
+- 集合JSON解析复用 [Boost.JSON 1.90.0](https://www.boost.org/doc/libs/1_90_0/libs/json/doc/html/index.html) 的官方 SAX，保留旧 JSON 接受的 Infinity/NaN 与超int64整数；坐标通过真实帧范围预检后才转换给 OpenCV。Boost来源/SHA/BSL-1.0与ECS相同；单翻译单元静态编译，关闭MSVC自动链接，不增加DLL、下载或解释器依赖。路径优先级、casefold排序与诊断为必要项目适配。
 
 ## 冻结与验证
 
@@ -20,6 +21,9 @@
 | C05-IL | 两任务上限、关闭、缺 EXE、原生错误；禁用 Python | 同上 | 通过；迁移前分别因无 image 角色、Python ENOENT 失败 |
 | E04-IL | React 搜索测试按钮→preload→正式 IPC→C++，标签保存/切换/独立窗口 | `npm run test:image-labels:electron` | 通过；未改前端，直接运行已构建页面完成验证 |
 | G03-IL | 中文空格临时目录、仅 EXE/OpenCV、System32-only PATH、模块审计 | 同上 Node 命令的 isolated 测试 | 通过；没有 Python/ORT/开发目录模块 |
+| C06-IL | 101项集合、6个真实IL；输入类型/编码/Unicode/大小写/大整数/非有限数/重复根/失败项/预检 | `npm run test:image-labels:collection:cpp` | 102/102 Node（含父测试）；输出全精确，资源从冻结Git提取 |
+
+集合基线：`tools/freeze-image-label-collection.py` → `tests/fixtures/image-labels/collection.json`。没有改变旧黄金数据，临时根替换为 `<root>`，超int64以十进制对象编码。新测试先因缺少原生集合入口失败，再暴露含单引号名称的诊断差异；复用ECS已有Unicode repr后通过。集合完成后重新通过305图像测试、7/7 CTest与Windows Release构建。以下早期性能是图像匹配实测，不能作为新增集合加载的性能数据或最新EXE体积。
 
 CTest 4/4、原有 OCR 164/164 回归再次通过。Electron 测试同时显示了尚未迁移的 ECS 自动校验 ENOENT，这不会被误记为脚本功能已经无 Python。实际硬件、游戏实拍和长期识别稳定性未验证；固定图和模拟视频不能代替实机。
 
