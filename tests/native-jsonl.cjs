@@ -28,7 +28,7 @@ class NativeJsonl {
           const pending=this.pending.get(message.id);if(!pending)continue;
           clearTimeout(pending.timer);this.pending.delete(message.id);
           if(message.ok)pending.resolve(message.result);
-          else pending.reject(Object.assign(Error(message.error.message),{code:message.error.code}));
+          else pending.reject(Object.assign(Error(message.error.message),{code:message.error.code,details:message.error}));
         }
       }
     });

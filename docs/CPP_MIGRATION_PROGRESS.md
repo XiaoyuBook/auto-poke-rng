@@ -18,7 +18,7 @@
 | 0 盘点、复用、契约、旧基线 | 进行中 | 全部测试入口运行并记录已有失败/缺样本，冻结输入及期望 |
 | 1 FRLG 原生批量计算/搜索/反查 | planner 子阶段已完成；执行反查仍待迁移 | 原生上游复用、固定随机差分、467 项、完整规划已接入；脚本 EXTERN/捕获后反查归后续实现 |
 | 2 OCR/图像/眨眼 | OCR/图像标签/手动眨眼服务已完成；脚本及自动流程内部入口仍待接入 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
-| 3 ECS/EasyCon | 待实施 | 上游调研、完整语义及诊断/轨迹/取消/EXTERN/代表脚本差分 |
+| 3 ECS/EasyCon | 编译器/编辑器校验完成；执行器和宿主待迁移 | 上游调研、完整语义及诊断/轨迹/取消/EXTERN/代表脚本差分 |
 | 4 流程与项目生成/辅助服务 | 待实施 | FRLG/BDSP 模拟和回放、生成快照、历史数据/中文路径、键盘原生化 |
 | 5 Electron 与生产依赖清理 | 待实施 | 每个生产入口进入 C++，移除 Python 启动/回退与生产资源 |
 | 6 Release/无 Python/性能体积 | 待实施 | 隔离产物运行主要功能、DLL/子进程审计、实测报告和文档 |
@@ -90,7 +90,17 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 
 键盘宿主已使用 Windows 官方 API 原生化，正式输入管理器改为 JSONL v1 keyboard 角色，无 Python 回退。冻结 1,047 次转换逐项精确通过，2 Node + 11 Vitest、13 控制器/设备回归、6 CTest 与 Release 构建通过。隔离中文空格目录仅 EXE/OpenCV，模块无 Python/ORT。完整前台按键 Electron 测试**未验证**：当前前台句柄为 0，原生及旧 Python/Tk 测试窗口均无法获得前台，存在 LogonUI；没有放宽测试。解锁可交互桌面后重新运行 `node tests/run-electron.cjs controller-keyboard-electron.cjs`。实测与详细边界见 [KEYBOARD_CPP_PARITY.md](KEYBOARD_CPP_PARITY.md)。
 
-下一步：ECS/EasyCon 解析/校验/运行与 EXTERN/捕获后反查。已只读查看 EasyCon 上游 C# Script 组件路径、当前 ast/parser/engine，尚未移植 ECS。`.IL` 文件集合加载、ECS 内部 OCR/搜图、BDSP 自动流程内眨眼调用都仍属于剩余边界。现有原生 OCR/图像标签/BlinkTracking 可供宿主/自动流程共用。基线 reference harness 的 3 个旧上游字段失败仍待正确路由，不能跳过或改上游语义。
+下一步：ECS 执行器、完整宿主与 EXTERN/捕获后反查。`.IL` 文件集合加载、ECS 内部 OCR/搜图、BDSP 自动流程内眨眼调用都仍属于剩余边界。现有原生 OCR/图像标签/BlinkTracking 可供宿主/自动流程共用。基线 reference harness 的 3 个旧上游字段失败仍待正确路由，不能跳过或改上游语义。
+
+## 已完成的 ECS 编译器子阶段
+
+- 审计 EasyCon 上游 C# Lexer/Parser/Binder/Evaluator；没有可直接替代本项目语言扩展的原生解释器，Assembly 只面向设备字节码。必要语法/作用域/诊断适配按冻结 Python 实现；任意精度整数使用 Boost.Multiprecision 1.90.0 官方头文件，固定 SHA/版本、附 Boost 许可，无新增 DLL。
+- `ecs_core` 分离文本、AST、parser、validation、engine；保留整数 literal 任意精度、Unicode 码点、库自动加载/独立 globals、IMPORT、内置/EXTERN 签名及源码位置。生产 `ScriptRunner.validate` 已走 JSONL v1 原生 script 角色，没有校验回退；`start` 仍 Python，不能称完整 ECS 已完成。
+- 冻结 **409 用例、121 诊断结果**，包含 22 项真实 ECS 资源、固定种子算式及完整执行期望；本阶段只验证编译 AST/元数据/诊断，执行轨迹仍待 evaluator 验证。开发数据中任意精度整数/非有限浮点用显式对象编码，唯一语义归一化为临时目录与绝对 trace 时钟。
+- `npm run test:ecs:compiler:cpp`：412/412 Node、4/4 Vitest 通过；新增 13 边界用例先暴露 11 处差异（UTF-8 诊断、文件错误、CRLF/CR、非有限浮点序列化），修复后全部精确通过。正式脚本包 0.0.2 的两个入口经原生 validate 通过。
+- 实际 Electron 在无效 Python 路径下通过导入/Unicode/诊断/定位/库错误：`node tests/run-electron.cjs script-editor-compiler.cjs`，截图 `node_modules/.tmp/ecs-compiler-review/native-diagnostic.png`。完整 `script-editor.cjs` 在 compact editor 高度断言失败；`script-editor-reference.cjs` 换回冻结启动器同样失败，记录为已有 UI/环境问题，不放宽断言、不声称整套通过。
+- 隔离中文空格目录只有 EXE/OpenCV，System32-only PATH，下所有真实 ECS 资源解析及中文 IMPORT 通过；加载模块无 Python/ORT/Boost DLL/开发目录。原始清单 `node_modules/.tmp/cpp-migration/ecs-compiler-isolation.json`。
+- 同机实际生产校验请求从 Python 199–323ms 到 C++ 44–75ms；当前 EXE 1,569,792 bytes + OpenCV 64,217,088 bytes。具体三轮数值、部署和剩余项见 [ECS_CPP_PARITY.md](ECS_CPP_PARITY.md)。这不代表脚本执行性能或最终发布包体积。
 
 未验证：真实 Switch/采集卡/串口、真实 OCR 识别率和长时间硬件时序。模拟结果必须单独标记。最终仍需枚举模型、DLL、前端和数据资源的实际字节数，以及在隔离目录不带 Python 的运行证据。
 

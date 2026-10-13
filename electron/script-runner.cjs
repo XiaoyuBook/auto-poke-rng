@@ -44,8 +44,9 @@ class ScriptRunner {
     this.cancelValidation?.();
     const { root, absolute } = await this.resolveScript(relative);
     if (version !== this.validationVersion) return { cancelled: true };
-    const child = spawn(this.pythonPath(), ['-u', path.join(__dirname, '..', 'runtime', 'python', 'script_host.py')], {
-      windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1' },
+    const executable = process.env.AUTO_POKE_RUNTIME || path.join(__dirname, '..', 'runtime', 'bin', 'Release', 'poke-runtime.exe');
+    const child = spawn(executable, ['--role', 'script', '--parent-pid', String(process.pid)], {
+      windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, OPENCV_LOG_LEVEL: 'ERROR' },
     });
     let buffer = '', diagnostic = '', settled = false;
     let timer;
@@ -66,7 +67,8 @@ class ScriptRunner {
           const line = buffer.slice(0, newline); buffer = buffer.slice(newline + 1);
           let message;
           try { message = JSON.parse(line); } catch { child.kill(); finish(reject, new Error('语法检查返回了无效结果。')); return; }
-          if (message.event === 'script.validation') finish(resolve, message);
+          if (message.id === 1 && message.ok && message.result?.event === 'script.validation') finish(resolve, message.result);
+          else if (message.ok === false || message.event === 'runtime.fatal') finish(reject, new Error(message.error?.message || message.message || '语法检查失败。'));
         }
       });
       child.stderr.on('data', data => { diagnostic = (diagnostic + data.toString('utf8')).slice(-3000); });
@@ -76,7 +78,7 @@ class ScriptRunner {
         if (!settled) finish(reject, new Error(diagnostic || `语法检查进程意外退出 (${code})`));
       });
     });
-    child.stdin.end(JSON.stringify({ command: 'validate', text, name: relative, scriptDir: path.dirname(absolute), rootDirectory: root }) + '\n');
+    child.stdin.end(JSON.stringify({ version: 1, id: 1, method: 'script.validate', params: { text, name: relative, scriptDir: path.dirname(absolute), rootDirectory: root } }) + '\n');
     return result;
   }
   async start({ text, path: relative, shouldStop = () => false, audioDiagnostic = false, diagnostics = false }) {
