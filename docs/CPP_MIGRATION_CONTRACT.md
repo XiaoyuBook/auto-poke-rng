@@ -1,0 +1,53 @@
+# C++ 迁移契约与测试矩阵
+
+基线：`3f2916c806a031de94b1380cac6dbbd9747fb6c1`。所有“待验证”均不是通过。保持 Electron/React/TypeScript 及既有设备隔离，生产路径不得嵌入 CPython、调用解释器、携带 Python 包或静默回退。
+
+## 模块复用表
+
+| 旧实现/职责 | 采用来源、版本与地址 | 兼容性、许可证/分发及成本 | 项目专用部分/状态 |
+| --- | --- | --- | --- |
+| `tenlines.py`：LCRNG、IV 恢复、定点/野生/游走搜索 | [PokeFinder 4.3.2](https://github.com/Admiral-Fish/PokeFinder/tree/2d5c6afed9240f2bdb98634b5b8b1fab352aefa5)，沿用当前 pin | GPL-3.0-or-later，随产物附许可/对应源码；纯 C++ 无 Qt。已对照上游 LCRNGReverse 和旧 Python 的常量及枚举 | 直接编译 RNG 原文件；筛选/稳定顺序/游走缺陷和序列化需适配原契约，差分后接入 |
+| `tenlines_utils.py`、`planner.py`：IV 档位、Seed 路线、选优/统计 | 同一 PokeFinder 原语；[FRLG 上游](https://github.com/XiaoyuBook/frlg-auto-rng) 的冻结算法和资源，来源清单 `frlg-planner-manifest.json` | 既有 GPL 资源/许可不变；不改 Seed 文件格式、动态覆盖与缓存刷新语义 | 项目特有的档位完整搜索、平手排序、路线/模式和错误信息必须移植 |
+| `StaticGenerator8`、`IVChecker`：已原生 BDSP | 已有 PokeFinder 4.3.2 及上游测试/EncounterTableGenerator `7769c1d` | 保留 C++23 子目标，现有设备保持 C++20；无新增运行依赖 | 保留已有正确实现，扩展回归而非重写 |
+| `ocr_service.py`、`easycon/native/ocr.py`、`automation_ocr.py`：PP-OCR 推理 | [ONNX Runtime 官方 C++ API](https://onnxruntime.ai/docs/api/c/)，当前旧版 CPU 1.30.0；[RapidOCR 3.9.2](https://github.com/RapidAI/RapidOCR) 作为处理语义参考；现有 PP-OCRv6 small 模型 | ORT MIT、RapidOCR Apache-2.0；固定模型及其许可/哈希。ORT C++ SDK 版本/获取和处理库需阶段 2 进一步核实 | 复用 ORT 和 OpenCV，移植预处理/后处理及语言/坐标适配；不自制推理引擎 |
+| `.IL`、帧裁剪/匹配、眨眼 | [OpenCV 4.12.0](https://github.com/opencv/opencv/tree/4.12.0)，已装 SDK；[Project_Xs](https://github.com/Lincoln-LM/Project_Xs)，版本见现有 manifest | OpenCV Apache-2.0，保留世界 DLL；Project_Xs 许可和来源随现有快照核验 | 模板匹配/轮廓等用 OpenCV；项目阈值、时间模型/Seed 反推依冻结参考迁移，待调研原生复用 |
+| `easycon/native`、`script_host.py`：解析/校验/执行、EXTERN、资源、轨迹 | [EasyCon 上游](https://github.com/EasyConNS/EasyCon)；已内置 FRLG 解释器快照 `4d2b7b5` 及本地修复 | GPL-3.0；上游 C# 与本项目语言扩展的直接兼容性需阶段 3 核实，不能宣称已有可直接替代 C++ VM | 若无兼容原生组件，仅实现项目语言/类型/诊断适配；冻结 Python 作为开发差分，不分发解释器 |
+| `frlg_execution.py`、生成器、计算 EXTERN、投票/孵蛋/反查、记录/诊断 | 已冻结的 FRLG 脚本、生成模板、JSON 资源、已有逐函数差分 | 保留 GPL 来源、补丁 SHA 和旧工程 `python_*.json` 文件读取；文件名中的 python 是历史格式，不意味着可执行回退 | 必须移植全部会话状态/模板变换/持久化，保留本地自适应细分/Blackout R 修复 |
+| `automation_host.py`、`auto_bdsp_rng`：BDSP 流程 | [auto-bdsp-rng](https://github.com/XiaoyuBook/auto-bdsp-rng) `494793e`，现有 reference/test 快照 | GPL-3.0；不引入 Qt；共用原生硬件进程和 RNG | 项目状态机、delay/OCR/控制租约/记录适配，按旧事件序列回放 |
+| `keyboard_host.py`：全局键盘监听 | [Windows SDK LowLevelKeyboardProc](https://learn.microsoft.com/windows/win32/winmsg/lowlevelkeyboardproc)、现有原生进程/父进程观察 | Windows 系统 API，不需新的运行包 | 保留捕获策略、F24 测试、释放及断连行为 |
+| JSON/HTTP/RAII/测试/日志 | 已有 [nlohmann/json 3.12.0](https://github.com/nlohmann/json/tree/v3.12.0)、[cpp-httplib 0.20.1](https://github.com/yhirose/cpp-httplib/tree/v0.20.1)、C++ RAII、CTest、node:test、Vitest | 两库 MIT，固定 SHA；沿用既有测试基础设施，stdout 仅协议、stderr 诊断 | 只写 JSONL/事件与既有 Node 客户端适配，无新通用框架 |
+| 生产启动/配置/发布 | 现有 `runtime-client.cjs`、Electron、CMake/MSVC | 所有原生 DLL/模型/数据显式装入 Release；不带 `.deps/script-python`/Python 源码 | 需创建可复现发布/依赖审计，保留用户配置与脚本，不自动 push |
+
+## 比较规则
+
+确定性输出按结构逐字段精确比较；数组顺序、重复项、去重首项、候选/排序、首个命中和错误类型/关键消息均属于契约。哈希语料使用既有 Python canonical JSON（键排序、紧凑分隔、保留数组顺序）。32 位回绕使用无符号运算再显式解释符号；ECS 除法向零截断、余数和位移先以旧测试实测确认，不能依赖 C++ 有符号溢出。
+
+实时测试只归一化已声明的绝对时间戳、随机会话 ID、临时目录前缀，比较因果顺序、相对截止时间及取消后无动作。浮点/图像容差尚未获证据，不预设宽松容差；识别文本、坐标和业务判断先要求精确一致。推理浮点中间值若需容差，应在对应 fixture 写出来源和依据，不能放宽最终判断。发现已有失败单列，不改黄金样本/跳过核心功能来过关。
+
+## 可重复测试矩阵
+
+| ID/模块 | 输入/固定样本 | 旧行为/期望及比较 | 执行入口 | 状态 |
+| --- | --- | --- | --- | --- |
+| A01 FRLG 批量 | `frlg-compute-reference.json`，随机种子 731、512 IV | 467 项 count/SHA 精确，Static/Wild 1/2/4、筛选/顺序/游走 | `npm run test:rng` | 旧通过 |
+| A02 索引/边界/缓存 | 65536 Seed、IV 档位、替换 Seed 表 | 独立距离、穷举计数、重复/偏移、取消/工作量错误 | `python tests/frlg-compute-regressions.py` | 旧通过（A01 内） |
+| A03 planner | 大嘴蝠/御三家 fixture、0–10000 慢查询 | 完整 JSON、同档完成后选优、冷/热一致 | `node --test tests/frlg-rng-host.cjs`；`tools/profile-frlg-planner.py --timing-only` | 旧 JSON 通过；基准待采 |
+| A04 BDSP | 上游 `static8.json`、`ivchecker.json` | 原生生成器/筛选/反查/分批端点/取消 | `npm run test:rng` | 旧通过 |
+| A05 FRLG EXTERN | 计算/Seed/状态/主扫描差分 probe | 全局状态、候选/日志、静态/野生/孵蛋精确 | `tests/frlg-{compute,seed-table,stateful,main-reverse}-migration.py`（Seed 用 `frlg-seed-table-runtime.py`） | 待执行 |
+| B01 ECS 基础 | 整数/数组/函数/中文/IN/EXTERN | 回绕、负运算/位移、局部/全局、类型错误/源码位置 | `python tests/frlg-native-compat.py`，新增冻结语义语料 | 待执行/补充 |
+| B02 ECS 真实工程 | 审计脚本包 `FRLG_SCRIPT_CORPUS`，两入口 | 生成/编译/执行、取消、错误、进度、按键释放 | `node --test tests/frlg-execution-python.cjs`；`python tests/frlg-generated-runtime.py <files>` | 待执行 |
+| C01 OCR | 现有模型和 OCR 固定样本、边界/空图/尺寸 | 文本/框/处理与业务结论；不能只加载模型 | `python -m unittest runtime/tests/test_ocr.py runtime/tests/test_automation_ocr.py`；补真实图片回放 | 待执行/样本盘点 |
+| C02 .IL | 固定模板、裁剪、文本标签 | 位置/阈值/命中及预检 | `python runtime/tests/test_image_label_preview.py`；帧集成测试 | 待执行 |
+| C03 眨眼 | Project_Xs 固定 Seed/帧/时间序列 | Seed 与时间/错误/取消、过时消息 | `npm run test:blink`；`python -m unittest runtime/tests/test_blink.py runtime/tests/test_blink_timing.py` | 待执行 |
+| D01 FRLG 流程 | 原版脚本、模拟控制器、候选记录 | 正常/取消/设备断开/提前事件/资源释放/失败不写校准 | `npm run test:frlg:execution`；`tests/frlg-precalibration.py` | 待执行 |
+| D02 BDSP 流程 | 锁定上游测试、mock 服务 | 状态/事件/timeout/失败/停止后无指令 | `npm run test:automation:reference`；`npm run test:automation`；`npm run test:automation:adapters` | 待执行；文档提及一处旧断言失败需复核 |
+| E01 原生协议 | synthetic/mock，JSONL v1 非法输入 | 初始化、并发/取消/退出、stdout 纯 JSON | `npm run test:runtime` | 待执行 |
+| E02 页面实际链 | Electron 隔离用户目录 | RNG/FRLG/blink/自动流程/脚本页面到原生 | `test:{rng,frlg,blink,automation}:electron` 和 `test:script-editor` | 待执行 |
+| E03 设备租约 | 原生 synthetic/audio/mock + Electron 适配 | 独占、重连不重播、子进程退出/释放 | `test:devices:regression`、`test:devices:reconnect`、控制器集成 | 待执行 |
+| F01 项目与历史 | 旧脚本包/配置/生成运行目录/中文空格路径 | 固定快照/语义、有限时间字段归一化 | `test:frlg:execution`、`test:scripts:repository`、`test:scripts:package` | 待执行 |
+| F02 上游指纹 | vendored manifests 和本地补丁 | 不改既有指纹消除差异 | `node tools/vendor-frlg-runtime.mjs --check`，BDSP/Project_Xs check | 待执行；文档已记录三项差异待复核 |
+| G01 Release | Windows x64 MSVC/CMake | CTest、前端构建、DLL 完整/架构正确 | `npm run build:runtime`；`npm run build`；`npm run test:runtime` | 待执行 |
+| G02 无 Python | 独立发布目录、受控 PATH 和启动审计 | 所有主要功能，不读源码/.deps，不启动 Python，不改用户安装 | 发布/运行审计入口待实现 | 未验证 |
+| G03 性能/体积 | 同机同请求、冷/热、端到端/内核分开 | 全结果先相等，再比较实测耗时/内存/字节数 | 基准/产物清单入口待实现 | 未验证 |
+| H01 实机 | Switch、采集卡、串口、真实录制 | 正常/取消/拔插/时序/OCR 全路线 | 人工复现步骤随阶段补齐 | 未验证，模拟不可替代 |
+
+`python` 在此仅指开发期基线解释器（本机 `.deps/script-python/Scripts/python.exe -X utf8`）。正式测试命令将随原生模块增加并保留开发差分入口；不能把 Python 测试工具误列为生产依赖，也不能把实际生产调用隐藏为测试工具。
