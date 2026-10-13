@@ -4,6 +4,7 @@
 #include "pokefinder_static.hpp"
 #include "ocr.hpp"
 #include "image_labels.hpp"
+#include "blink.hpp"
 #include <iostream>
 
 int main(int argc,char** argv) {
@@ -17,17 +18,19 @@ int main(int argc,char** argv) {
     std::mutex output;
     Emit emit=[&](const Json& value) { std::lock_guard lock(output); std::cout<<value.dump()<<std::endl; };
     try {
-        if (role!="video" && role!="audio" && role!="controller" && role!="rng" && role!="ocr" && role!="image") throw Error("INVALID_ARGUMENT","Unknown runtime role");
+        if (role!="video" && role!="audio" && role!="controller" && role!="rng" && role!="ocr" && role!="image" && role!="blink") throw Error("INVALID_ARGUMENT","Unknown runtime role");
         std::unique_ptr<CaptureService> capture;
         std::unique_ptr<AudioService> audio;
         std::unique_ptr<ControllerService> controller;
         std::unique_ptr<PokeFinderStaticService> rng;
         std::unique_ptr<OcrService> ocr;
+        std::unique_ptr<BlinkService> blink;
         if (role=="video") capture=std::make_unique<CaptureService>(emit,test_mode);
         else if (role=="audio") audio=std::make_unique<AudioService>(emit,test_mode);
         else if (role=="controller") controller=std::make_unique<ControllerService>(emit,test_mode);
         else if(role=="rng") rng=std::make_unique<PokeFinderStaticService>();
         else if(role=="ocr") ocr=std::make_unique<OcrService>();
+        else if(role=="blink") blink=std::make_unique<BlinkService>(emit);
         Handle parent_handle(parent ? OpenProcess(SYNCHRONIZE,FALSE,parent) : nullptr);
         if (parent && !parent_handle.get()) throw Error("PARENT_MISSING","Cannot observe parent process");
         std::jthread guard([&](std::stop_token stop) {
@@ -51,13 +54,13 @@ int main(int argc,char** argv) {
         while (std::getline(std::cin,line)) {
             Json id=nullptr;
             try {
-                if (line.size()>(role=="image"?33:ocr?17:1)*1024*1024) throw Error("INVALID_ARGUMENT","Request too large");
+                if (line.size()>(role=="image"?33:ocr?17:blink?2:1)*1024*1024) throw Error("INVALID_ARGUMENT","Request too large");
                 auto request=Json::parse(line); id=request.at("id");
                 if (request.value("version",0)!=1) throw Error("PROTOCOL_VERSION","Unsupported protocol version");
                 auto method=ocr?request.value("method",std::string("ocr.inspect")):request.at("method").get<std::string>();
                 if (method=="shutdown") { emit({{"id",id},{"ok",true},{"result",Json::object()}}); break; }
                 auto params=request.value("params",Json::object());
-                auto result=capture ? capture->command(method,params) : audio ? audio->command(method,params) : controller ? controller->command(method,params) : ocr ? ocr->command(method,params) : role=="image" ? image_label_command(method,params) : rng->command(method,params);
+                auto result=capture ? capture->command(method,params) : audio ? audio->command(method,params) : controller ? controller->command(method,params) : ocr ? ocr->command(method,params) : blink ? blink->command(method,params) : role=="image" ? image_label_command(method,params) : rng->command(method,params);
                 emit({{"id",id},{"ok",true},{"result",std::move(result)}});
             } catch (const Error& error) { emit({{"id",id},{"ok",false},{"error",{{"code",error.code},{"message",error.what()}}}}); }
               catch (const std::exception& error) { emit({{"id",id},{"ok",false},{"error",{{"code","INVALID_ARGUMENT"},{"message",error.what()}}}}); }
