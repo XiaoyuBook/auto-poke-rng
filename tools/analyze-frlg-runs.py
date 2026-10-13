@@ -377,7 +377,7 @@ def main():
                 quality['bingo_unmatched_or_missing_current'] += 1
             row['evidence_grade'] = 'resolved' if row.get('refinementStatus')=='resolved' else 'reported_point'
         else:
-            row['evidence_grade'] = 'no_measured_point'
+            row['evidence_grade'] = 'target_shiny_success' if row['result']=='目标出闪' else 'no_measured_point'
         output_rows.append(row)
 
     # Pair only consecutive rounds in the same run, using actual request values.
@@ -424,6 +424,10 @@ def main():
                  transitions=len(transitions), transition_proposal_mismatches=sum(t['proposed_matches_actual'] is False for t in transitions),
                  transition_changes=dict(collections.Counter(','.join(t['changes']) or 'unchanged' for t in transitions)))
     summary['point_evidence']=dict(collections.Counter(r.get('note','legacy_reported_point') for r in output_rows if r['has_hit']))
+    summary['cohort_definitions'] = {
+        'target_shiny': '目标出闪即成功结束；无需反查，不属于反查失败或数据缺口。',
+        'hits': '记录了反查 Seed／ADV 的校准样本；其偏差分布不代表整体成功率。',
+    }
     summary['generated_script_hash_checks']=dict(collections.Counter(str(r.get('script_matches_executed')) for r in frlg_runs))
     dump(out/'analysis.json',analyze(output_rows,transitions,runs))
     dump(out/'source_inventory.json',inventory)

@@ -1,6 +1,6 @@
 {
   "summary": {
-    "generated_at": "2026-10-13T13:35:14+08:00",
+    "generated_at": "2026-10-13T13:40:50+08:00",
     "source_files": 69,
     "run_count": 33,
     "detailed_runs": 25,
@@ -2295,6 +2295,10 @@
       "legacy_reported_point": 64,
       "独立唯一落点": 422,
       "跨轮共同区唯一落点": 71
+    },
+    "cohort_definitions": {
+      "target_shiny": "目标出闪即成功结束；无需反查，不属于反查失败或数据缺口。",
+      "hits": "记录了反查 Seed／ADV 的校准样本；其偏差分布不代表整体成功率。"
     },
     "generated_script_hash_checks": {
       "True": 25,
@@ -5315,7 +5319,7 @@
         "frame": 40
       },
       "observedDex": 82,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_2026-10-06.log:214",
         "run_2026-10-06.log:221",
@@ -7528,7 +7532,7 @@
         "frame": 1938
       },
       "observedDex": 125,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_2026-10-06.log:1830",
         "run_2026-10-06.log:1837",
@@ -7948,7 +7952,7 @@
         "frame": 1316
       },
       "observedDex": 100,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_2026-10-06.log:2169",
         "run_2026-10-06.log:2176",
@@ -11496,7 +11500,7 @@
         "frame": 1569
       },
       "observedDex": 10,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_2026-10-07.log:5081",
         "run_2026-10-07.log:5088",
@@ -12024,7 +12028,7 @@
         "frame": 3
       },
       "observedDex": 11,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_2026-10-07.log:5662",
         "run_2026-10-07.log:5669",
@@ -12217,7 +12221,7 @@
         "frame": 6
       },
       "observedDex": 13,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_2026-10-07.log:5919",
         "run_2026-10-07.log:5926",
@@ -12878,7 +12882,7 @@
         "frame": 3
       },
       "observedDex": 14,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_2026-10-08.log:569",
         "run_2026-10-08.log:576",
@@ -14252,7 +14256,7 @@
         "frame": 19
       },
       "observedDex": 19,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_1791527537841_0b8dc7b5-5b12-4019-8fe8-8f848b2e688c.jsonl:24145",
         "run_1791527537841_0b8dc7b5-5b12-4019-8fe8-8f848b2e688c.jsonl:24309",
@@ -16509,7 +16513,7 @@
         "frame": -6
       },
       "observedDex": 16,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_1791533572465_62510cee-3082-48e7-b5e3-372b880d043c.jsonl:41268",
         "run_1791533572465_62510cee-3082-48e7-b5e3-372b880d043c.jsonl:41435",
@@ -17863,7 +17867,7 @@
         "frame": 5
       },
       "observedDex": 21,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_1791545892138_e5d40744-f296-4c1b-b5e6-3a1b2d77a8cb.jsonl:19959",
         "run_1791545892138_e5d40744-f296-4c1b-b5e6-3a1b2d77a8cb.jsonl:20172",
@@ -21633,7 +21637,7 @@
         "frame": 19
       },
       "observedDex": 29,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_1791597019699_607a3b6a-7eba-4e9c-bad2-d9130ca91119.jsonl:26294",
         "run_1791597019699_607a3b6a-7eba-4e9c-bad2-d9130ca91119.jsonl:26465",
@@ -22161,7 +22165,7 @@
         "frame": 4
       },
       "observedDex": 32,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_1791606388585_43e6dd6d-043f-4a68-a6fb-e21037a62acd.jsonl:7598",
         "run_1791606388585_43e6dd6d-043f-4a68-a6fb-e21037a62acd.jsonl:7817",
@@ -25461,7 +25465,7 @@
         "frame": 29
       },
       "observedDex": 39,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_1791610942080_52563924-81f5-44fe-b219-eab83005a5f3.jsonl:48261",
         "run_1791610942080_52563924-81f5-44fe-b219-eab83005a5f3.jsonl:48435",
@@ -25681,7 +25685,7 @@
         "frame": 22
       },
       "observedDex": 56,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_1791631717125_eab8fb9f-720a-4e5f-a8a7-efcb7790ac8b.jsonl:3558",
         "run_1791631717125_eab8fb9f-720a-4e5f-a8a7-efcb7790ac8b.jsonl:3732",
@@ -28089,7 +28093,7 @@
         "frame": 1319
       },
       "observedDex": 35,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_1791692480865_39a908e6-3b08-4dae-87be-29bc266afe78.jsonl:7197",
         "run_1791692480865_39a908e6-3b08-4dae-87be-29bc266afe78.jsonl:7385",
@@ -30304,7 +30308,7 @@
         "frame": 15
       },
       "observedDex": 46,
-      "evidence_grade": "no_measured_point",
+      "evidence_grade": "target_shiny_success",
       "evidence_refs": [
         "run_1791694718830_a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5.jsonl:31288",
         "run_1791694718830_a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5.jsonl:31455",
