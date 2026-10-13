@@ -15,6 +15,7 @@ if (process.platform !== 'win32') {
   app.setPath('userData', userData);
   Object.defineProperty(app, 'isPackaged', { value: true });
   process.env.AUTO_POKE_TEST_DEVICES = '1';
+  process.env.AUTO_POKE_PYTHON = path.join(userData, 'python-not-present.exe');
   // Load the complete production app: real preload, menu, overlay, keyboard
   // subprocess and C++ runtime. Only the serial device is a mock.
   require('../electron/main.cjs');
@@ -55,10 +56,8 @@ if (process.platform !== 'win32') {
       const overlay = BrowserWindow.getAllWindows().find(window => !window.isFocusable());
       assert.ok(overlay, 'transparent overlay exists and does not require focus');
 
-      const localPython = path.join(root, '.deps/script-python/Scripts/python.exe');
-      const python = process.env.AUTO_POKE_PYTHON || (fs.existsSync(localPython) ? localPython : 'python');
-      probe = spawn(python, ['-u', path.join(__dirname, 'helpers/windows-keyboard-probe.py')], {
-        windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PYTHONUTF8: '1' },
+      probe = spawn(path.join(root, 'runtime/build/Release/windows-keyboard-probe.exe'), [], {
+        windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: process.env,
       });
       let buffer = '';
       probe.on('error', error => errors.push(error.message));
@@ -75,7 +74,7 @@ if (process.platform !== 'win32') {
       });
       await until(() => events.some(event => event.event === 'ready'), 'independent foreground process ready');
       const ready = events.find(event => event.event === 'ready');
-      assert.equal(ready.foreground, true, 'probe owns the real OS foreground');
+      assert.equal(ready.foreground, true, `probe owns the real OS foreground: ${JSON.stringify(ready)}`);
       for (const window of BrowserWindow.getAllWindows()) {
         assert.notEqual(window.getNativeWindowHandle().readBigUInt64LE().toString(), String(ready.hwnd), 'foreground is outside every Electron window');
       }
