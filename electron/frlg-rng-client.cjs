@@ -65,8 +65,8 @@ class FrlgRngClient extends EventEmitter {
     }
   }
   call(method, params = {}, timeout = 120000) {
-    if (method === 'search' || method === 'validate') return this.compute(method, params, timeout);
-    // Temporary migration boundary: only project materialization/finalization
+    if (method === 'search' || method === 'validate' || method === 'finalize') return this.compute(method, params, timeout);
+    // Temporary migration boundary: only project materialization
     // remains in the old worker. Search never falls back to that process.
     if (method === 'prepare') {
       if (!this.lastPlan || !isDeepStrictEqual(params.request, this.lastPlan.request)) return Promise.reject(new Error('方案已失效，请重新搜索'));
@@ -130,4 +130,4 @@ function registerFrlgRng({ ipcMain, getMainWindow, sourceRoot, isBusy = () => fa
   return { client, close: async () => client.close(), isBusy: () => client.isBusy() };
 }
 
-module.exports = { FrlgRngClient, registerFrlgRng, pythonPath };
+module.exports = { FrlgRngClient, registerFrlgRng };

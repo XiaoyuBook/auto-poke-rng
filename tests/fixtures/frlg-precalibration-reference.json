@@ -1,0 +1,4440 @@
+{
+  "reference_revision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "normalization": [
+    "updated_at: <UTC_TIMESTAMP>"
+  ],
+  "cases": [
+    {
+      "id": "none",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "普通日志",
+      "result": {
+        "calibrationUpdated": false,
+        "record": null
+      },
+      "store_after": null
+    },
+    {
+      "id": "full",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": -8,
+          "pickup_pre": null,
+          "seed_ns2": 4,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": -8,
+            "pickup_pre": null,
+            "seed_ns2": 4,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "shiny",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=25|OBSERVED_DEX=25",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": -6,
+          "pickup_pre": null,
+          "seed_ns2": 3,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "target_shiny",
+            "target_species_id": 25
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": -6,
+            "pickup_pre": null,
+            "seed_ns2": 3,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "target_shiny",
+              "target_species_id": 25
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "full-first",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1\nPRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=25|OBSERVED_DEX=25",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": -8,
+          "pickup_pre": null,
+          "seed_ns2": 4,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": -8,
+            "pickup_pre": null,
+            "seed_ns2": 4,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "full-last",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=25|OBSERVED_DEX=25\nPRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": -8,
+          "pickup_pre": null,
+          "seed_ns2": 4,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": -8,
+            "pickup_pre": null,
+            "seed_ns2": 4,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "latest-shiny",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=25|OBSERVED_DEX=25\nPRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=5|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=25|OBSERVED_DEX=25",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": -6,
+          "pickup_pre": null,
+          "seed_ns2": 5,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "target_shiny",
+            "target_species_id": 25
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": -6,
+            "pickup_pre": null,
+            "seed_ns2": 5,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "target_shiny",
+              "target_species_id": 25
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "ansi",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "\u001b[32mPRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=25|OBSERVED_DEX=25\u001b[0m",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": -6,
+          "pickup_pre": null,
+          "seed_ns2": 3,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "target_shiny",
+            "target_species_id": 25
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": -6,
+            "pickup_pre": null,
+            "seed_ns2": 3,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "target_shiny",
+              "target_species_id": 25
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "startup-legacy",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": -8,
+          "pickup_pre": null,
+          "seed_ns2": 4,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": -8,
+            "pickup_pre": null,
+            "seed_ns2": 4,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "mixed-aliases",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=Fire Red|NX=2|MODE=8|STARTUP=0|ENTRY=正式版|KIND=野生|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": -8,
+          "pickup_pre": null,
+          "seed_ns2": 4,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": -8,
+            "pickup_pre": null,
+            "seed_ns2": 4,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "integer-format",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX= +0_4 |FRAME_PRE= -８ |FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": -8,
+          "pickup_pre": null,
+          "seed_ns2": 4,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": -8,
+            "pickup_pre": null,
+            "seed_ns2": 4,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "enabled/False",
+      "manifest": {
+        "precalibration": {
+          "enabled": false,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=25|OBSERVED_DEX=25",
+      "result": {
+        "calibrationUpdated": false,
+        "record": null
+      },
+      "store_after": null
+    },
+    {
+      "id": "enabled/0",
+      "manifest": {
+        "precalibration": {
+          "enabled": 0,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=25|OBSERVED_DEX=25",
+      "result": {
+        "calibrationUpdated": false,
+        "record": null
+      },
+      "store_after": null
+    },
+    {
+      "id": "enabled/1",
+      "manifest": {
+        "precalibration": {
+          "enabled": 1,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=25|OBSERVED_DEX=25",
+      "result": {
+        "calibrationUpdated": false,
+        "record": null
+      },
+      "store_after": null
+    },
+    {
+      "id": "enabled/true",
+      "manifest": {
+        "precalibration": {
+          "enabled": "true",
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=25|OBSERVED_DEX=25",
+      "result": {
+        "calibrationUpdated": false,
+        "record": null
+      },
+      "store_after": null
+    },
+    {
+      "id": "enabled/None",
+      "manifest": {
+        "precalibration": {
+          "enabled": null,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=25|OBSERVED_DEX=25",
+      "result": {
+        "calibrationUpdated": false,
+        "record": null
+      },
+      "store_after": null
+    },
+    {
+      "id": "no-config",
+      "manifest": {},
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": false,
+        "record": null
+      },
+      "store_after": null
+    },
+    {
+      "id": "no-context",
+      "manifest": {
+        "precalibration": {
+          "enabled": true
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准生成清单缺少上下文，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "invalid-manifest",
+      "manifest": [],
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准生成清单格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "invalid-config",
+      "manifest": {
+        "precalibration": []
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": false,
+        "record": null
+      },
+      "store_after": null
+    },
+    {
+      "id": "missing/V",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "missing/GAME",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "missing/NX",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "missing/MODE",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "missing/STARTUP",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": -8,
+          "pickup_pre": null,
+          "seed_ns2": 4,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": -8,
+            "pickup_pre": null,
+            "seed_ns2": 4,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "missing/ENTRY",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "missing/KIND",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "missing/SEED_INDEX",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "missing/FRAME_PRE",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "missing/FRAME_ENABLED",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "malformed",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "trailing-separator",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1|",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "duplicate",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1|NX=2",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "junk-int",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4junk|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "huge-int",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=184467440737095516160000|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记与本次生成上下文不一致，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "non-target",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=25|OBSERVED_DEX=81",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "other-species",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=81|OBSERVED_DEX=81",
+      "error": {
+        "type": "ValueError",
+        "message": "出闪预校准标记不是本次方案目标，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "unknown-evidence",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=UNKNOWN|TARGET_DEX=25|OBSERVED_DEX=25",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "missing-observed",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=25",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "bad-newest",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=25|OBSERVED_DEX=25\nPRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=3|FRAME_PRE=-6|FRAME_ENABLED=1|EVIDENCE=TARGET_SHINY|TARGET_DEX=25|OBSERVED_DEX=81",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/V/0",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=0|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/V/2",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=2|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/NX/0",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=0|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/NX/1",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=1|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记与本次生成上下文不一致，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/NX/3",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=3|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/MODE/-1",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=-1|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/MODE/0",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=0|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记与本次生成上下文不一致，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/MODE/10",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=10|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记与本次生成上下文不一致，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/MODE/11",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=11|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/STARTUP/-1",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=-1|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/STARTUP/1",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=1|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记与本次生成上下文不一致，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/STARTUP/2",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=2|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/FRAME_ENABLED/-1",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=-1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/FRAME_ENABLED/0",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=0",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": null,
+          "pickup_pre": null,
+          "seed_ns2": 4,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": null,
+            "pickup_pre": null,
+            "seed_ns2": 4,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "boundary/FRAME_ENABLED/2",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=2",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/SEED_INDEX/-10001",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=-10001|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记与本次生成上下文不一致，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/SEED_INDEX/-10000",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=-10000|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": -8,
+          "pickup_pre": null,
+          "seed_ns2": -10000,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": -8,
+            "pickup_pre": null,
+            "seed_ns2": -10000,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "boundary/SEED_INDEX/10000",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=10000|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": -8,
+          "pickup_pre": null,
+          "seed_ns2": 10000,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": -8,
+            "pickup_pre": null,
+            "seed_ns2": 10000,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "boundary/SEED_INDEX/10001",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=10001|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记与本次生成上下文不一致，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/FRAME_PRE/-1000001",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-1000001|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记与本次生成上下文不一致，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "boundary/FRAME_PRE/-1000000",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-1000000|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": -1000000,
+          "pickup_pre": null,
+          "seed_ns2": 4,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": -1000000,
+            "pickup_pre": null,
+            "seed_ns2": 4,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "boundary/FRAME_PRE/1000000",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=1000000|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": 1000000,
+          "pickup_pre": null,
+          "seed_ns2": 4,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": 1000000,
+            "pickup_pre": null,
+            "seed_ns2": 4,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "boundary/FRAME_PRE/1000001",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=1000001|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记与本次生成上下文不一致，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "context/fr/1/WILD",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "WILD",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=1|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=WILD|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "WILD",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": null,
+          "frame_ns1": 7,
+          "frame_ns2": null,
+          "pickup_pre": null,
+          "seed_ns2": null,
+          "seed_ns1": -2,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "554ef47776e01f68eeed4786e1dcc6c69b00dae4ca171230deabebc36accb410": {
+            "context": {
+              "game": "fr",
+              "nx_model": 1,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "WILD",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": null,
+            "frame_ns1": 7,
+            "frame_ns2": null,
+            "pickup_pre": null,
+            "seed_ns2": null,
+            "seed_ns1": -2,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "context/fr/1/STATIC",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STATIC",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=1|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=STATIC|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STATIC",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": null,
+          "frame_ns1": 7,
+          "frame_ns2": null,
+          "pickup_pre": null,
+          "seed_ns2": null,
+          "seed_ns1": -2,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "e29fee09d56978a766fe75552ec4089b09bece1dd87a69091bb94ce7d9276618": {
+            "context": {
+              "game": "fr",
+              "nx_model": 1,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "STATIC",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": null,
+            "frame_ns1": 7,
+            "frame_ns2": null,
+            "pickup_pre": null,
+            "seed_ns2": null,
+            "seed_ns1": -2,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "context/fr/1/EGG",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=1|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1|HELD_PRE=-6|PICKUP_PRE=8",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": -6,
+          "frame_ns1": null,
+          "frame_ns2": null,
+          "pickup_pre": 8,
+          "seed_ns2": null,
+          "seed_ns1": -2,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "c35a64676af3f54e0a081778e78aa4636c457c88c10474f8d5bc32f5bb3da0fc": {
+            "context": {
+              "game": "fr",
+              "nx_model": 1,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "EGG",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": -6,
+            "frame_ns1": null,
+            "frame_ns2": null,
+            "pickup_pre": 8,
+            "seed_ns2": null,
+            "seed_ns1": -2,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "egg/no-frame/fr/1",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=1|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_ENABLED=1|HELD_PRE=-6|PICKUP_PRE=8",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": -6,
+          "frame_ns1": null,
+          "frame_ns2": null,
+          "pickup_pre": 8,
+          "seed_ns2": null,
+          "seed_ns1": -2,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "c35a64676af3f54e0a081778e78aa4636c457c88c10474f8d5bc32f5bb3da0fc": {
+            "context": {
+              "game": "fr",
+              "nx_model": 1,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "EGG",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": -6,
+            "frame_ns1": null,
+            "frame_ns2": null,
+            "pickup_pre": 8,
+            "seed_ns2": null,
+            "seed_ns1": -2,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "egg/no-held/fr/1",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=1|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1|PICKUP_PRE=8",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "egg/bounds/fr/1",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=1|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1|HELD_PRE=-6|PICKUP_PRE=1000001",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记与本次生成上下文不一致，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "context/fr/1/STARTER",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STARTER",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=1|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=STARTER|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STARTER",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": null,
+          "frame_ns1": 7,
+          "frame_ns2": null,
+          "pickup_pre": null,
+          "seed_ns2": null,
+          "seed_ns1": -2,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "7a4f89a3153c48513427dd561acc4de163027d619e2a3e9d5651650f31ec621d": {
+            "context": {
+              "game": "fr",
+              "nx_model": 1,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "STARTER",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": null,
+            "frame_ns1": 7,
+            "frame_ns2": null,
+            "pickup_pre": null,
+            "seed_ns2": null,
+            "seed_ns1": -2,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "context/fr/2/WILD",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "WILD",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=WILD|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "WILD",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": 7,
+          "pickup_pre": null,
+          "seed_ns2": -2,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "b3789040a50b3ceba564e3f2a3b8f7e7295a44d849f2908a1995907006ee04ef": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "WILD",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": 7,
+            "pickup_pre": null,
+            "seed_ns2": -2,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "context/fr/2/STATIC",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STATIC",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=STATIC|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STATIC",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": 7,
+          "pickup_pre": null,
+          "seed_ns2": -2,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "ff5f34d55cbd328a73b7afda08417204c3068dee439d3134cb1b62c45f9e2f26": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "STATIC",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": 7,
+            "pickup_pre": null,
+            "seed_ns2": -2,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "context/fr/2/EGG",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1|HELD_PRE=-6|PICKUP_PRE=8",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": -6,
+          "frame_ns1": null,
+          "frame_ns2": null,
+          "pickup_pre": 8,
+          "seed_ns2": -2,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "25f966686d13ac4187bc21d840067c293cdaa75193760524a2201f15e7c00a1f": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "EGG",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": -6,
+            "frame_ns1": null,
+            "frame_ns2": null,
+            "pickup_pre": 8,
+            "seed_ns2": -2,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "egg/no-frame/fr/2",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_ENABLED=1|HELD_PRE=-6|PICKUP_PRE=8",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": -6,
+          "frame_ns1": null,
+          "frame_ns2": null,
+          "pickup_pre": 8,
+          "seed_ns2": -2,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "25f966686d13ac4187bc21d840067c293cdaa75193760524a2201f15e7c00a1f": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "EGG",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": -6,
+            "frame_ns1": null,
+            "frame_ns2": null,
+            "pickup_pre": 8,
+            "seed_ns2": -2,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "egg/no-held/fr/2",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1|PICKUP_PRE=8",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "egg/bounds/fr/2",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1|HELD_PRE=-6|PICKUP_PRE=1000001",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记与本次生成上下文不一致，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "context/fr/2/STARTER",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STARTER",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=STARTER|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STARTER",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": 7,
+          "pickup_pre": null,
+          "seed_ns2": -2,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "05a993959e6225251be3929150c907f2bcb3710e6a2c63ac2750b2360513f334": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "STARTER",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": 7,
+            "pickup_pre": null,
+            "seed_ns2": -2,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "context/lg/1/WILD",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "lg",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "WILD",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=LG|NX=1|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=WILD|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "lg",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "WILD",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": null,
+          "frame_ns1": 7,
+          "frame_ns2": null,
+          "pickup_pre": null,
+          "seed_ns2": null,
+          "seed_ns1": -2,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "4a3b99114d135555df1a89fd5b7ac4bdc722a14f64f0af43aaf3550a99112297": {
+            "context": {
+              "game": "lg",
+              "nx_model": 1,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "WILD",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": null,
+            "frame_ns1": 7,
+            "frame_ns2": null,
+            "pickup_pre": null,
+            "seed_ns2": null,
+            "seed_ns1": -2,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "context/lg/1/STATIC",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "lg",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STATIC",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=LG|NX=1|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=STATIC|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "lg",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STATIC",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": null,
+          "frame_ns1": 7,
+          "frame_ns2": null,
+          "pickup_pre": null,
+          "seed_ns2": null,
+          "seed_ns1": -2,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "54484b972852e95e48db7aacac2cf558d75f2c037b3f1fc146310cda6f942ffc": {
+            "context": {
+              "game": "lg",
+              "nx_model": 1,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "STATIC",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": null,
+            "frame_ns1": 7,
+            "frame_ns2": null,
+            "pickup_pre": null,
+            "seed_ns2": null,
+            "seed_ns1": -2,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "context/lg/1/EGG",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "lg",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=LG|NX=1|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1|HELD_PRE=-6|PICKUP_PRE=8",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "lg",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": -6,
+          "frame_ns1": null,
+          "frame_ns2": null,
+          "pickup_pre": 8,
+          "seed_ns2": null,
+          "seed_ns1": -2,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "2e25a59113b23d023846b52abef7b140905f4516dea2efab18c4a6a1ae5b4348": {
+            "context": {
+              "game": "lg",
+              "nx_model": 1,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "EGG",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": -6,
+            "frame_ns1": null,
+            "frame_ns2": null,
+            "pickup_pre": 8,
+            "seed_ns2": null,
+            "seed_ns1": -2,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "egg/no-frame/lg/1",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "lg",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=LG|NX=1|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_ENABLED=1|HELD_PRE=-6|PICKUP_PRE=8",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "lg",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": -6,
+          "frame_ns1": null,
+          "frame_ns2": null,
+          "pickup_pre": 8,
+          "seed_ns2": null,
+          "seed_ns1": -2,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "2e25a59113b23d023846b52abef7b140905f4516dea2efab18c4a6a1ae5b4348": {
+            "context": {
+              "game": "lg",
+              "nx_model": 1,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "EGG",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": -6,
+            "frame_ns1": null,
+            "frame_ns2": null,
+            "pickup_pre": 8,
+            "seed_ns2": null,
+            "seed_ns1": -2,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "egg/no-held/lg/1",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "lg",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=LG|NX=1|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1|PICKUP_PRE=8",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "egg/bounds/lg/1",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "lg",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=LG|NX=1|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1|HELD_PRE=-6|PICKUP_PRE=1000001",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记与本次生成上下文不一致，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "context/lg/1/STARTER",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "lg",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STARTER",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=LG|NX=1|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=STARTER|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "lg",
+            "nx_model": 1,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STARTER",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": null,
+          "frame_ns1": 7,
+          "frame_ns2": null,
+          "pickup_pre": null,
+          "seed_ns2": null,
+          "seed_ns1": -2,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "905718a7c57d62c69cb239f14caf73520bc2be6da1a76c0b1a1c400fa925ed47": {
+            "context": {
+              "game": "lg",
+              "nx_model": 1,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "STARTER",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": null,
+            "frame_ns1": 7,
+            "frame_ns2": null,
+            "pickup_pre": null,
+            "seed_ns2": null,
+            "seed_ns1": -2,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "context/lg/2/WILD",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "lg",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "WILD",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=LG|NX=2|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=WILD|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "lg",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "WILD",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": 7,
+          "pickup_pre": null,
+          "seed_ns2": -2,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "f882f77bb5c33a3e2dedaa5185a2e2e98eff547c6ffff6b0eb9ac2d24ea356db": {
+            "context": {
+              "game": "lg",
+              "nx_model": 2,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "WILD",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": 7,
+            "pickup_pre": null,
+            "seed_ns2": -2,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "context/lg/2/STATIC",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "lg",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STATIC",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=LG|NX=2|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=STATIC|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "lg",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STATIC",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": 7,
+          "pickup_pre": null,
+          "seed_ns2": -2,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "e52ab2debd8bb1183ac7e518b08fad1247619e38da3f4ef71f38a0ad8d15c09f": {
+            "context": {
+              "game": "lg",
+              "nx_model": 2,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "STATIC",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": 7,
+            "pickup_pre": null,
+            "seed_ns2": -2,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "context/lg/2/EGG",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "lg",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=LG|NX=2|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1|HELD_PRE=-6|PICKUP_PRE=8",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "lg",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": -6,
+          "frame_ns1": null,
+          "frame_ns2": null,
+          "pickup_pre": 8,
+          "seed_ns2": -2,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "a0d04d28017d3cc68938aced0b375bb239da47ee402a124cb23dac9dbec1e983": {
+            "context": {
+              "game": "lg",
+              "nx_model": 2,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "EGG",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": -6,
+            "frame_ns1": null,
+            "frame_ns2": null,
+            "pickup_pre": 8,
+            "seed_ns2": -2,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "egg/no-frame/lg/2",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "lg",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=LG|NX=2|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_ENABLED=1|HELD_PRE=-6|PICKUP_PRE=8",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "lg",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": -6,
+          "frame_ns1": null,
+          "frame_ns2": null,
+          "pickup_pre": 8,
+          "seed_ns2": -2,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "a0d04d28017d3cc68938aced0b375bb239da47ee402a124cb23dac9dbec1e983": {
+            "context": {
+              "game": "lg",
+              "nx_model": 2,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "EGG",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": -6,
+            "frame_ns1": null,
+            "frame_ns2": null,
+            "pickup_pre": 8,
+            "seed_ns2": -2,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "egg/no-held/lg/2",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "lg",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=LG|NX=2|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1|PICKUP_PRE=8",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记不完整或格式无效，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "egg/bounds/lg/2",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "lg",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "EGG",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=LG|NX=2|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=EGG|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1|HELD_PRE=-6|PICKUP_PRE=1000001",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准成功标记与本次生成上下文不一致，未更新记录"
+      },
+      "store_after": null
+    },
+    {
+      "id": "context/lg/2/STARTER",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "lg",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STARTER",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": null,
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=LG|NX=2|MODE=10|STARTUP=1|ENTRY=TIMELINE|KIND=STARTER|SEED_INDEX=-2|FRAME_PRE=7|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "lg",
+            "nx_model": 2,
+            "seed_mode": 10,
+            "entry": "TIMELINE",
+            "kind": "STARTER",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": 7,
+          "pickup_pre": null,
+          "seed_ns2": -2,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "f023ded496394a4b213f847084532957de04453408e48c4b63854c63ca7e2966": {
+            "context": {
+              "game": "lg",
+              "nx_model": 2,
+              "seed_mode": 10,
+              "entry": "TIMELINE",
+              "kind": "STARTER",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": 7,
+            "pickup_pre": null,
+            "seed_ns2": -2,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    },
+    {
+      "id": "invalid-store/90",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": {},
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准记录格式或版本不支持，原文件保留"
+      },
+      "store_after": {}
+    },
+    {
+      "id": "invalid-store/91",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": [],
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准记录格式或版本不支持，原文件保留"
+      },
+      "store_after": []
+    },
+    {
+      "id": "invalid-store/92",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": {
+        "schema": 2,
+        "records": {}
+      },
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准记录格式或版本不支持，原文件保留"
+      },
+      "store_after": {
+        "schema": 2,
+        "records": {}
+      }
+    },
+    {
+      "id": "invalid-store/93",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": {
+        "schema": 1
+      },
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准记录缺少records对象，原文件保留"
+      },
+      "store_after": {
+        "schema": 1
+      }
+    },
+    {
+      "id": "invalid-store/94",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": {
+        "schema": 1,
+        "records": []
+      },
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准记录缺少records对象，原文件保留"
+      },
+      "store_after": {
+        "schema": 1,
+        "records": []
+      }
+    },
+    {
+      "id": "merge-existing",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "seed_ns1": 12,
+            "frame_ns1": 34,
+            "updated_at": "2020-01-01T00:00:00+00:00",
+            "evidence": {
+              "kind": "user_confirmed_target_shiny",
+              "round": 2
+            }
+          }
+        },
+        "extra_ignored": true
+      },
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "seed_ns1": 12,
+          "seed_ns2": 4,
+          "frame_ns1": 34,
+          "frame_ns2": -8,
+          "held_pre": null,
+          "pickup_pre": null,
+          "updated_at": "<UTC_TIMESTAMP>",
+          "evidence": {
+            "kind": "full_target_hit"
+          }
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "seed_ns1": 12,
+            "seed_ns2": 4,
+            "frame_ns1": 34,
+            "frame_ns2": -8,
+            "held_pre": null,
+            "pickup_pre": null,
+            "updated_at": "<UTC_TIMESTAMP>",
+            "evidence": {
+              "kind": "full_target_hit"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "invalid-record/seed_ns1/True",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "seed_ns1": true,
+            "frame_ns1": 34,
+            "updated_at": "2020-01-01T00:00:00+00:00",
+            "evidence": {
+              "kind": "user_confirmed_target_shiny",
+              "round": 2
+            }
+          }
+        },
+        "extra_ignored": true
+      },
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准记录字段seed_ns1必须是整数"
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "seed_ns1": true,
+            "frame_ns1": 34,
+            "updated_at": "<UTC_TIMESTAMP>",
+            "evidence": {
+              "kind": "user_confirmed_target_shiny",
+              "round": 2
+            }
+          }
+        },
+        "extra_ignored": true
+      }
+    },
+    {
+      "id": "invalid-record/seed_ns1/10001",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "seed_ns1": 10001,
+            "frame_ns1": 34,
+            "updated_at": "2020-01-01T00:00:00+00:00",
+            "evidence": {
+              "kind": "user_confirmed_target_shiny",
+              "round": 2
+            }
+          }
+        },
+        "extra_ignored": true
+      },
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准值seed_ns1超出允许范围"
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "seed_ns1": 10001,
+            "frame_ns1": 34,
+            "updated_at": "<UTC_TIMESTAMP>",
+            "evidence": {
+              "kind": "user_confirmed_target_shiny",
+              "round": 2
+            }
+          }
+        },
+        "extra_ignored": true
+      }
+    },
+    {
+      "id": "invalid-record/frame_ns1/-1000001",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "seed_ns1": 12,
+            "frame_ns1": -1000001,
+            "updated_at": "2020-01-01T00:00:00+00:00",
+            "evidence": {
+              "kind": "user_confirmed_target_shiny",
+              "round": 2
+            }
+          }
+        },
+        "extra_ignored": true
+      },
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准值frame_ns1超出允许范围"
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "seed_ns1": 12,
+            "frame_ns1": -1000001,
+            "updated_at": "<UTC_TIMESTAMP>",
+            "evidence": {
+              "kind": "user_confirmed_target_shiny",
+              "round": 2
+            }
+          }
+        },
+        "extra_ignored": true
+      }
+    },
+    {
+      "id": "invalid-record/updated_at/2",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "seed_ns1": 12,
+            "frame_ns1": 34,
+            "updated_at": 2,
+            "evidence": {
+              "kind": "user_confirmed_target_shiny",
+              "round": 2
+            }
+          }
+        },
+        "extra_ignored": true
+      },
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准记录更新时间格式无效"
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "seed_ns1": 12,
+            "frame_ns1": 34,
+            "updated_at": "<UTC_TIMESTAMP>",
+            "evidence": {
+              "kind": "user_confirmed_target_shiny",
+              "round": 2
+            }
+          }
+        },
+        "extra_ignored": true
+      }
+    },
+    {
+      "id": "invalid-record/evidence/{'kind': 'unknown'}",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "seed_ns1": 12,
+            "frame_ns1": 34,
+            "updated_at": "2020-01-01T00:00:00+00:00",
+            "evidence": {
+              "kind": "unknown"
+            }
+          }
+        },
+        "extra_ignored": true
+      },
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准来源记录无效"
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "seed_ns1": 12,
+            "frame_ns1": 34,
+            "updated_at": "<UTC_TIMESTAMP>",
+            "evidence": {
+              "kind": "unknown"
+            }
+          }
+        },
+        "extra_ignored": true
+      }
+    },
+    {
+      "id": "invalid-record/context/{}",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {},
+            "seed_ns1": 12,
+            "frame_ns1": 34,
+            "updated_at": "2020-01-01T00:00:00+00:00",
+            "evidence": {
+              "kind": "user_confirmed_target_shiny",
+              "round": 2
+            }
+          }
+        },
+        "extra_ignored": true
+      },
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "error": {
+        "type": "ValueError",
+        "message": "预校准记录与当前上下文不一致"
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {},
+            "seed_ns1": 12,
+            "frame_ns1": 34,
+            "updated_at": "<UTC_TIMESTAMP>",
+            "evidence": {
+              "kind": "user_confirmed_target_shiny",
+              "round": 2
+            }
+          }
+        },
+        "extra_ignored": true
+      }
+    },
+    {
+      "id": "legacy-upgrade",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": {
+        "schema": 1,
+        "records": {
+          "8f9538aed1cf8907d98bd4fdd83650dbcac5a2b91929f423173684afb8217b7c": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD"
+            },
+            "seed_ns1": 12,
+            "frame_ns1": 34,
+            "updated_at": "2020-01-01T00:00:00+00:00",
+            "evidence": {
+              "kind": "user_confirmed_target_shiny",
+              "round": 2
+            }
+          }
+        }
+      },
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=0|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 0
+          },
+          "seed_ns1": 12,
+          "seed_ns2": 4,
+          "frame_ns1": 34,
+          "frame_ns2": -8,
+          "held_pre": null,
+          "pickup_pre": null,
+          "updated_at": "<UTC_TIMESTAMP>",
+          "evidence": {
+            "kind": "full_target_hit"
+          }
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "15c68e55111d1e4578a1ba9eb042aa10db85bb055d545894433164982befb759": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 0
+            },
+            "seed_ns1": 12,
+            "seed_ns2": 4,
+            "frame_ns1": 34,
+            "frame_ns2": -8,
+            "held_pre": null,
+            "pickup_pre": null,
+            "updated_at": "<UTC_TIMESTAMP>",
+            "evidence": {
+              "kind": "full_target_hit"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "legacy-isolation",
+      "manifest": {
+        "precalibration": {
+          "enabled": true,
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 1
+          },
+          "target_species_id": 25
+        }
+      },
+      "store": {
+        "schema": 1,
+        "records": {
+          "8f9538aed1cf8907d98bd4fdd83650dbcac5a2b91929f423173684afb8217b7c": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD"
+            },
+            "seed_ns1": 12,
+            "frame_ns1": 34,
+            "updated_at": "2020-01-01T00:00:00+00:00",
+            "evidence": {
+              "kind": "user_confirmed_target_shiny",
+              "round": 2
+            }
+          }
+        }
+      },
+      "log": "PRECALIBRATION_UPDATE|V=1|GAME=FR|NX=2|MODE=8|STARTUP=1|ENTRY=FORMAL|KIND=WILD|SEED_INDEX=4|FRAME_PRE=-8|FRAME_ENABLED=1",
+      "result": {
+        "calibrationUpdated": true,
+        "record": {
+          "context": {
+            "game": "fr",
+            "nx_model": 2,
+            "seed_mode": 8,
+            "entry": "FORMAL",
+            "kind": "WILD",
+            "seed_startup_scheme": 1
+          },
+          "held_pre": null,
+          "frame_ns1": null,
+          "frame_ns2": -8,
+          "pickup_pre": null,
+          "seed_ns2": 4,
+          "seed_ns1": null,
+          "evidence": {
+            "kind": "full_target_hit"
+          },
+          "updated_at": "<UTC_TIMESTAMP>"
+        }
+      },
+      "store_after": {
+        "schema": 1,
+        "records": {
+          "8f9538aed1cf8907d98bd4fdd83650dbcac5a2b91929f423173684afb8217b7c": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD"
+            },
+            "seed_ns1": 12,
+            "frame_ns1": 34,
+            "updated_at": "<UTC_TIMESTAMP>",
+            "evidence": {
+              "kind": "user_confirmed_target_shiny",
+              "round": 2
+            }
+          },
+          "93a04f8e3555eac71567ba92b96e20e5e1892cb4a6d17b53c652457527df367c": {
+            "context": {
+              "game": "fr",
+              "nx_model": 2,
+              "seed_mode": 8,
+              "entry": "FORMAL",
+              "kind": "WILD",
+              "seed_startup_scheme": 1
+            },
+            "held_pre": null,
+            "frame_ns1": null,
+            "frame_ns2": -8,
+            "pickup_pre": null,
+            "seed_ns2": 4,
+            "seed_ns1": null,
+            "evidence": {
+              "kind": "full_target_hit"
+            },
+            "updated_at": "<UTC_TIMESTAMP>"
+          }
+        }
+      }
+    }
+  ]
+}
