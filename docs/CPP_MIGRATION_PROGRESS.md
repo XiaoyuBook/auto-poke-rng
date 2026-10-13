@@ -132,7 +132,13 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - `npm run test:frlg:script-compute:cpp` 逐调用及重复结果、完整ECS执行输出/错误精确通过；原 `tests/frlg-compute-migration.py` **3/3**（无跳过），Release构建、**7/7 CTest** 通过。新接口实现前已失败，调用绑定使用正式 `RuntimeOptions.extern_functions`。
 - `script.compute`/`script.compute_run` 是可重复的检查入口；生产 `ScriptRunner.start` 尚未切换，Seed/数据/目录/文本/野生表、状态会话、宿主生命周期与诊断仍待完成。不把内核用例耗时当作生产性能。
 
-下一步：FRLG生成项目的表快照读取与查找EXTERN，再继续会话和宿主集成。
+## 已完成的 FRLG 生成项目表查找内核（完整宿主仍待接入）
+
+- `frlg_script_tables.cpp` 读取生成项目已有的 `seed_tables.json`、`python_data.json`、`python_catalog.json`、`python_text.json`、`python_wild_data.json`，保留历史 EXTERN 名称、参数和无效索引哨兵。Seed/目标组合/野生表的 32 位编码和负数取模均显式实现；不把 `python_*.json` 改成新的格式。
+- 表快照由 `tools/freeze-frlg-script-tables.py` 从冻结 Python 生成器和正式 `0.0.2.zip` 资源包导出，附资源包 SHA；**50 个回调、125,027 次调用**，覆盖全部 Seed 行/11 模式、386 号范围与名称别名、目标组合键、全部文本、630 野生键/槽边界、负数/无效哨兵/Unicode。另冻结 **68 个** BOM/坏 JSON/缺段/最小 sidecar 变体，期望来自旧 Python 运行时。
+- `npm run test:frlg:script-tables:cpp` 通过；实现前入口不存在而失败，随后修复了 UTF-8 BOM、Python 空 sidecar 与 bool→INT 的精确差异。Release `poke-runtime` 构建通过；下一步仍需把这些回调绑定到真正的 C++ 脚本宿主。
+
+原生表检查入口为 `script.tables`，用于冻结差分和资源审计；它不等同于生产脚本运行。表查找通过后继续实现脚本宿主的异步生命周期、控制器请求、视频共享帧、OCR/搜图、取消和 Electron 调用链。
 
 未验证：真实 Switch/采集卡/串口、真实 OCR 识别率和长时间硬件时序。模拟结果必须单独标记。最终仍需枚举模型、DLL、前端和数据资源的实际字节数，以及在隔离目录不带 Python 的运行证据。
 

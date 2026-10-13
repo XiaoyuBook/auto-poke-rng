@@ -11,6 +11,7 @@
     "test:ecs:compiler:electron": "npm run build && node tests/run-electron.cjs script-editor-compiler.cjs",
     "test:ecs:runtime:cpp": "node --test tests/ecs-runtime-cpp.cjs",
     "test:frlg:script-compute:cpp": "node --test tests/frlg-script-compute-cpp.cjs",
+    "test:frlg:script-tables:cpp": "node --test tests/frlg-script-tables-cpp.cjs",
     "test:image-labels:collection:cpp": "node --test tests/image-label-collection-cpp.cjs",
     "test:keyboard:cpp": "node --test --test-concurrency=1 tests/keyboard-cpp.cjs && vitest run tests/controller-input.test.js --maxWorkers=1",
     "test:blink:cpp": "node --test --test-concurrency=1 tests/blink-cpp.cjs tests/blink-native-lifecycle.cjs",
