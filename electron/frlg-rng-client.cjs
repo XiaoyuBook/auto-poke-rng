@@ -2,6 +2,8 @@ const { spawn } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const path = require('node:path');
 const fs = require('node:fs');
+const { isDeepStrictEqual } = require('node:util');
+const { RuntimeClient } = require('./runtime-client.cjs');
 
 function pythonPath() {
   const bundled = path.join(__dirname, '..', '.deps', 'script-python', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
@@ -9,9 +11,14 @@ function pythonPath() {
 }
 
 class FrlgRngClient extends EventEmitter {
-  constructor({ sourceRoot } = {}) {
+  constructor({ sourceRoot, executable } = {}) {
     super();
     this.sourceRoot = sourceRoot;
+    this.executable = executable;
+    this.native = new RuntimeClient({ role: 'rng', executable });
+    this.generation = 0;
+    this.lastPlan = null;
+    this.computeRequests = new Set();
     this.child = null;
     this.pending = new Map();
     this.counter = 0;
@@ -58,6 +65,13 @@ class FrlgRngClient extends EventEmitter {
     }
   }
   call(method, params = {}, timeout = 120000) {
+    if (method === 'search' || method === 'validate') return this.compute(method, params, timeout);
+    // Temporary migration boundary: only project materialization/finalization
+    // remains in the old worker. Search never falls back to that process.
+    if (method === 'prepare') {
+      if (!this.lastPlan || !isDeepStrictEqual(params.request, this.lastPlan.request)) return Promise.reject(new Error('方案已失效，请重新搜索'));
+      params = { ...params, nativePlan: this.lastPlan };
+    }
     this.start();
     if (!this.child || this.child.killed) return Promise.reject(new Error('FRLG RNG 进程不可用。'));
     const id = ++this.counter;
@@ -67,13 +81,42 @@ class FrlgRngClient extends EventEmitter {
       this.child.stdin.write(JSON.stringify({ version: 1, id, method, params }) + '\n');
     });
   }
+  async compute(method, params, timeout) {
+    const generation = this.generation;
+    const token = {};
+    const native = this.native;
+    this.computeRequests.add(token);
+    if (method === 'search') this.lastPlan = null;
+    try {
+      const result = await native.call('frlg.' + method, params, timeout);
+      if (generation !== this.generation) throw new Error('FRLG RNG 搜索已取消。');
+      if (method === 'search') this.lastPlan = result;
+      return result;
+    } catch (error) {
+      if (generation !== this.generation) throw new Error('FRLG RNG 搜索已取消。');
+      throw error;
+    } finally { this.computeRequests.delete(token); }
+  }
+  isBusy() { return this.pending.size > 0 || this.computeRequests.size > 0; }
   close() {
-    if (!this.child) return;
+    ++this.generation;
+    this.lastPlan = null;
+    this.computeRequests.clear();
+    const native = this.native;
+    this.native = new RuntimeClient({ role: 'rng', executable: this.executable });
+    const nativeChild = native.child;
+    native.terminate();
+    const stopped = nativeChild && nativeChild.exitCode === null ? new Promise(resolve => {
+      const timer = setTimeout(resolve, 2000);
+      nativeChild.once('exit', () => { clearTimeout(timer); resolve(); });
+    }) : Promise.resolve();
+    if (!this.child) return stopped;
     const child = this.child;
     this.child = null;
     for (const request of this.pending.values()) { clearTimeout(request.timer); request.reject(new Error('FRLG RNG 搜索已取消。')); }
     this.pending.clear();
     child.kill();
+    return stopped;
   }
 }
 
@@ -84,7 +127,7 @@ function registerFrlgRng({ ipcMain, getMainWindow, sourceRoot, isBusy = () => fa
   ipcMain.handle('frlg-rng:validate', async (event, request) => { requireWindow(event); if (isBusy()) throw new Error('请先停止其他自动流程。'); return client.call('validate', request, 15000); });
   ipcMain.handle('frlg-rng:search', async (event, request) => { requireWindow(event); if (isBusy()) throw new Error('请先停止其他自动流程。'); return client.call('search', request); });
   ipcMain.handle('frlg-rng:cancel', async event => { requireWindow(event); if (isBusy()) throw new Error('请使用自动流程的停止按钮。'); client.close(); });
-  return { client, close: async () => client.close(), isBusy: () => client.pending.size > 0 };
+  return { client, close: async () => client.close(), isBusy: () => client.isBusy() };
 }
 
 module.exports = { FrlgRngClient, registerFrlgRng, pythonPath };

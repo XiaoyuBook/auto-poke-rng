@@ -10,6 +10,7 @@ resources/automation/bdsp-starter/reverse.ecs -text
 runtime/python/auto_bdsp_rng/**/*.py -text
 src/generated/bdsp-data.json text eol=lf
 runtime/generated/bdsp_data.hpp text eol=lf
+runtime/assets/frlg/* -text
 # Keep the pinned FRLG generator and extension hashes stable on Windows.
 runtime/python/frlg_planner/assets/easycon118_extensions/** -text
 runtime/python/frlg_planner/automation/easycon118.py -text

@@ -1,4 +1,6 @@
 #include "pokefinder_static.hpp"
+#include "frlg_rng.hpp"
+#include "frlg_planner.hpp"
 #include "pokefinder_iv.hpp"
 #include <Core/Gen8/Generators/StaticGenerator8.hpp>
 #include <Core/Gen8/States/State8.hpp>
@@ -100,6 +102,8 @@ Json generate(const Json& args) {
 }
 }
 Json PokeFinderStaticService::command(const std::string& method, const Json& args) {
+    if (method == "frlg.compute") return frlg::compute(args);
+    if (method.starts_with("frlg.")) return frlg::planner_command(method,args);
     if (method == "static.generate") return generate(args);
     if (method == "iv.calculate") return calculate_ivs(args);
     throw Error("INVALID_ARGUMENT", "Unknown RNG method: " + method);

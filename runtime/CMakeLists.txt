@@ -21,6 +21,7 @@ download_header(httplib.h https://raw.githubusercontent.com/yhirose/cpp-httplib/
 set(POKEFINDER "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/PokeFinder")
 find_program(NODE_EXECUTABLE node REQUIRED)
 execute_process(COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate-bdsp-data.mjs" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/check-frlg-native-data.mjs" COMMAND_ERROR_IS_FATAL ANY)
 add_library(pokefinder_bdsp STATIC
   "${POKEFINDER}/Core/Gen8/Generators/StaticGenerator8.cpp"
   "${POKEFINDER}/Core/Gen8/Profile8.cpp"
@@ -29,6 +30,8 @@ add_library(pokefinder_bdsp STATIC
   "${POKEFINDER}/Core/Parents/Filters/StateFilter.cpp"
   "${POKEFINDER}/Core/RNG/Xorshift.cpp"
   "${POKEFINDER}/Core/RNG/Xoroshiro.cpp"
+  "${POKEFINDER}/Core/RNG/LCRNG.cpp"
+  "${POKEFINDER}/Core/RNG/LCRNGReverse.cpp"
   "${POKEFINDER}/Core/Util/Nature.cpp"
   "${POKEFINDER}/Core/Util/IVChecker.cpp"
   src/bdsp_personal_loader.cpp)
@@ -37,11 +40,11 @@ set_target_properties(pokefinder_bdsp PROPERTIES CXX_STANDARD 23)
 if(MSVC)
   target_compile_options(pokefinder_bdsp PRIVATE /utf-8 /EHsc)
 endif()
-add_library(runtime_core src/platform.cpp src/frame_hub.cpp src/shared_frames.cpp src/capture.cpp src/audio.cpp src/controller.cpp src/pokefinder_static.cpp src/pokefinder_iv.cpp)
+add_library(runtime_core src/platform.cpp src/frame_hub.cpp src/shared_frames.cpp src/capture.cpp src/audio.cpp src/controller.cpp src/pokefinder_static.cpp src/pokefinder_iv.cpp src/frlg_rng.cpp src/frlg_data.cpp src/frlg_planner.cpp)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)
 target_link_libraries(runtime_core PUBLIC pokefinder_bdsp)
 target_compile_definitions(runtime_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
-target_link_libraries(runtime_core PUBLIC ${OpenCV_LIBS} mfplat mf mfuuid strmiids ole32 oleaut32 advapi32 ws2_32)
+target_link_libraries(runtime_core PUBLIC ${OpenCV_LIBS} mfplat mf mfuuid strmiids ole32 oleaut32 advapi32 ws2_32 bcrypt)
 if(MSVC)
   target_compile_options(runtime_core PUBLIC /utf-8 /EHsc /W4)
 endif()
@@ -50,6 +53,7 @@ target_link_libraries(poke-runtime PRIVATE runtime_core)
 set(POKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin" CACHE PATH "Runtime executable output directory (use a staging directory while the app is running)")
 set_target_properties(poke-runtime PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${POKE_RUNTIME_OUTPUT_DIRECTORY}")
 add_custom_command(TARGET poke-runtime POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/frlg" "$<TARGET_FILE_DIR:poke-runtime>/frlg"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:poke-runtime> $<TARGET_FILE_DIR:poke-runtime> COMMAND_EXPAND_LISTS)
 enable_testing()
 add_executable(runtime-tests tests/core_tests.cpp)
