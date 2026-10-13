@@ -16,7 +16,9 @@ function setup() {
   let video = videoState();
   const children = [];
   const service = registerBlink({ ipcMain: { handle: (name, fn) => { handlers[name] = fn; } }, getMainWindow: () => window, getVideo: () => video,
-    spawnProcess: () => {
+    spawnProcess: (executable, args) => {
+      assert.match(executable, /poke-runtime\.exe$/);
+      assert.deepEqual(args.slice(0, 2), ['--role', 'blink']);
       const child = new EventEmitter();
       child.stdin = new PassThrough(); child.stdout = new PassThrough(); child.stderr = new PassThrough();
       child.kill = () => { child.killed = true; setImmediate(() => child.emit('close')); };
@@ -32,7 +34,7 @@ test('live eye observation reports matches and yields to capture without changin
   try {
     api.call('observe', config());
     assert.equal(api.children.length, 1);
-    assert.equal(JSON.parse(api.children[0].stdin.read().toString()).mode, 'preview');
+    assert.equal(JSON.parse(api.children[0].stdin.read().toString()).params.mode, 'preview');
     api.children[0].reply({ event: 'progress', score: .95, location: { x: 110, y: 115, width: 20, height: 10 } });
     assert.deepEqual(api.messages.at(-1), ['blink:observation', { score: .95, location: { x: 110, y: 115, width: 20, height: 10 } }]);
     assert.equal(api.service.getState().status, 'idle');
@@ -63,13 +65,13 @@ test('all timing values reach the worker, and Timeline commands use the same run
   try {
     await api.call('start', { ...config(), ...timing });
     let input = api.children[0].stdin.read().toString();
-    assert.equal(JSON.parse(input).advanceDelay2, 27);
+    assert.equal(JSON.parse(input).params.advanceDelay2, 27);
     assert.throws(() => api.call('timeline'), /先完成/);
     api.children[0].reply({ event: 'result', result: { pair: ['1234'], words: [] } });
     assert.equal(api.service.getState().status, 'tracking');
     api.call('timeline');
     input = api.children[0].stdin.read().toString();
-    assert.deepEqual(JSON.parse(input), { command: 'timeline' });
+    assert.deepEqual(JSON.parse(input), { version: 1, id: 2, method: 'blink.timeline', params: {} });
     assert.equal(api.children.length, 1);
     api.children[0].reply({ event: 'tracking', tracking: { phase: 'timeline', advances: 53 } });
     assert.equal(api.service.getState().tracking.advances, 53);

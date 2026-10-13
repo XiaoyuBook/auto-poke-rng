@@ -58,9 +58,17 @@ set_target_properties(pokefinder_bdsp PROPERTIES CXX_STANDARD 23)
 if(MSVC)
   target_compile_options(pokefinder_bdsp PRIVATE /utf-8 /EHsc)
 endif()
-add_library(runtime_core src/platform.cpp src/frame_hub.cpp src/shared_frames.cpp src/capture.cpp src/audio.cpp src/controller.cpp src/pokefinder_static.cpp src/pokefinder_iv.cpp src/frlg_rng.cpp src/frlg_data.cpp src/frlg_planner.cpp src/ocr.cpp src/ocr_business.cpp src/image_labels.cpp)
+add_library(runtime_core src/platform.cpp src/frame_hub.cpp src/shared_frames.cpp src/capture.cpp src/audio.cpp src/controller.cpp src/pokefinder_static.cpp src/pokefinder_iv.cpp src/frlg_rng.cpp src/frlg_data.cpp src/frlg_planner.cpp src/ocr.cpp src/ocr_business.cpp src/image_labels.cpp src/blink.cpp src/blink_recovery.cpp src/blink_timing.cpp)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)
-target_link_libraries(runtime_core PUBLIC pokefinder_bdsp onnxruntime clipper)
+add_library(pokefinder_blink STATIC src/blink_rng.cpp)
+target_include_directories(pokefinder_blink PRIVATE include "${DEPS}")
+target_link_libraries(pokefinder_blink PUBLIC pokefinder_bdsp)
+set_target_properties(pokefinder_blink PROPERTIES CXX_STANDARD 23)
+target_compile_definitions(pokefinder_blink PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+if(MSVC)
+  target_compile_options(pokefinder_blink PRIVATE /utf-8 /EHsc /W4)
+endif()
+target_link_libraries(runtime_core PUBLIC pokefinder_bdsp pokefinder_blink onnxruntime clipper)
 target_compile_definitions(runtime_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
 target_link_libraries(runtime_core PUBLIC ${OpenCV_LIBS} mfplat mf mfuuid strmiids ole32 oleaut32 advapi32 ws2_32 bcrypt crypt32)
 if(MSVC)
@@ -83,6 +91,7 @@ add_custom_command(TARGET poke-runtime POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/clipper/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/clipper-LICENSE.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/clipper/LICENSE.BSL-1.0.txt" "$<TARGET_FILE_DIR:poke-runtime>/licenses/clipper-LICENSE.BSL-1.0.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/rapidocr-reference/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/rapidocr-LICENSE.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/Project_Xs/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/Project_Xs-LICENSE.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:poke-runtime> $<TARGET_FILE_DIR:poke-runtime> COMMAND_EXPAND_LISTS)
 enable_testing()
 add_executable(runtime-tests tests/core_tests.cpp)
@@ -105,3 +114,8 @@ target_link_libraries(image-label-tests PRIVATE runtime_core)
 add_custom_command(TARGET image-label-tests POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:image-label-tests> $<TARGET_FILE_DIR:image-label-tests> COMMAND_EXPAND_LISTS)
 add_test(NAME runtime-image-label COMMAND image-label-tests "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/image-labels/reference.json")
+add_executable(blink-tests tests/blink_tests.cpp)
+target_link_libraries(blink-tests PRIVATE runtime_core)
+add_custom_command(TARGET blink-tests POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:blink-tests> $<TARGET_FILE_DIR:blink-tests> COMMAND_EXPAND_LISTS)
+add_test(NAME runtime-blink COMMAND blink-tests "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/blink/reference.json")

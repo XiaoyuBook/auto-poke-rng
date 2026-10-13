@@ -1,6 +1,6 @@
 # 公共设备运行时
 
-2026-10-13 迁移进度：FRLG 搜索/验证使用 `rng` 原生角色，OCR 页面服务使用 `ocr` 角色，图像标签预览使用 `image` 角色，均无 Python 回退。`npm run test:frlg:cpp`、`npm run test:ocr:cpp`、`npm run test:image-labels:cpp` 验证冻结输出、正式客户端与隔离运行。项目生成、脚本宿主及其 OCR/标签入口、眨眼流程等仍依赖 Python；完整迁移尚未完成，见 [持续进度](../docs/CPP_MIGRATION_PROGRESS.md)。
+2026-10-13 迁移进度：FRLG 搜索/验证使用 `rng`，OCR 页面服务使用 `ocr`，图像标签预览使用 `image`，手动眨眼与实时观察使用 `blink` 原生角色，均无 Python 回退。`test:frlg:cpp`、`test:ocr:cpp`、`test:image-labels:cpp`、`test:blink:cpp` 验证冻结输出、正式客户端与隔离运行。项目生成、脚本宿主及其 OCR/标签入口、BDSP 自动流程内部入口等仍依赖 Python；完整迁移尚未完成，见 [持续进度](../docs/CPP_MIGRATION_PROGRESS.md)。
 
 Windows x64 / C++20，供所有游戏模块共享。采集使用 OpenCV 4.12.0 的 Media Foundation / DirectShow 实现，HTTP 使用 cpp-httplib 0.20.1，JSON 使用 nlohmann/json 3.12.0。源码、许可证与复用边界见 [THIRD_PARTY.md](THIRD_PARTY.md)。
 
@@ -65,6 +65,8 @@ HTTP 只监听 `127.0.0.1` 随机端口，要求当前运行时 token。程序�
 | 脚本独占权 | `controller.acquire / release`，后续请求携带 owner |
 | 本地定时动作 | `controller.sequence`，button、stick、wait 数组 |
 | OCR（独立 `ocr` 进程） | `ocr.inspect`：text/field/notes/stats；`ocr.rows`：文字/行框诊断 |
+| 图像匹配（独立 `image` 进程） | `image.preview`、`image.preflight`，复用 OpenCV 与冻结 .IL 语义 |
+| 手动眨眼（独立 `blink` 进程） | `blink.start/stop/timeline/recover`；现有 ready/progress/solving/result/tracking/error 事件；只读取已有视频共享帧 |
 | 进程 | `shutdown` |
 
 以后 FRLG/BDSP 插件只获得控制客户端和 frame descriptor，不再打开串口或采集卡。当前只接入公共设备和脚本功能，没有迁移两个项目的游戏 RNG 流程。

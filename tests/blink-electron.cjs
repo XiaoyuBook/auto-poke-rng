@@ -9,6 +9,7 @@ const { registerScriptFiles } = require('../electron/script-files.cjs');
 const { registerPanelWindows } = require('../electron/panel-windows.cjs');
 const { registerQQNotifications } = require('../electron/qq-notifications.cjs');
 const root = path.resolve(__dirname, '..');
+process.env.AUTO_POKE_PYTHON = path.join(root, 'node_modules/.tmp/no-blink-python.exe');
 const output = path.join(root, 'node_modules/.tmp/blink-review');
 fs.mkdirSync(output, { recursive: true });
 app.setPath('userData', fs.mkdtempSync(path.join(output, 'profile-')));

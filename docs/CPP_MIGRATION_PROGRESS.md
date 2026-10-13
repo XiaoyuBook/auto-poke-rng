@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | 0 盘点、复用、契约、旧基线 | 进行中 | 全部测试入口运行并记录已有失败/缺样本，冻结输入及期望 |
 | 1 FRLG 原生批量计算/搜索/反查 | planner 子阶段已完成；执行反查仍待迁移 | 原生上游复用、固定随机差分、467 项、完整规划已接入；脚本 EXTERN/捕获后反查归后续实现 |
-| 2 OCR/图像/眨眼 | OCR 与图像标签服务已完成；眨眼待迁移 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
+| 2 OCR/图像/眨眼 | OCR/图像标签/手动眨眼服务已完成；脚本及自动流程内部入口仍待接入 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
 | 3 ECS/EasyCon | 待实施 | 上游调研、完整语义及诊断/轨迹/取消/EXTERN/代表脚本差分 |
 | 4 流程与项目生成/辅助服务 | 待实施 | FRLG/BDSP 模拟和回放、生成快照、历史数据/中文路径、键盘原生化 |
 | 5 Electron 与生产依赖清理 | 待实施 | 每个生产入口进入 C++，移除 Python 启动/回退与生产资源 |
@@ -75,9 +75,20 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - `electron/image-label-matcher.cjs` 正式启动 C++ image 角色，无 Python 回退；实际 Electron 标签搜索/保存/切换/独立窗口测试通过。ECS 自动校验仍会尝试旧 Python，明确是宿主阶段剩余项。
 - Windows x64 Release 构建、CTest 4/4、OCR 164/164 回归通过。独立中文空格目录只有 EXE/OpenCV，已加载模块无 Python/ORT/开发目录。640×480 完整工作进程从约 295–349ms 降至 166–181ms。详情、命令、体积及证据见 `docs/IMAGE_LABEL_CPP_PARITY.md`。
 
+图像标签服务提交：`fd5bd00`。
+
+## 已完成的手动眨眼服务子阶段
+
+- 直接复用 PokeFinder Xorshift/跳步、OpenCV 和 Windows 共享帧 API。Project_Xs 固定提交没有 C++ 恢复组件；读取完整参考源码后移植 128 位观测规则、首项搜索/噪声排序与时间线，std::bitset/search/priority_queue 提供通用容器操作。MIT 许可复制到 Release。
+- 冻结 90 组（含 19,019 帧及 2,955 旧宿主事件），RNG/玩家/NPC/噪声/小卡比兽/单双眨眼/同画面等待/时间线/严格解码全精确通过，不放宽浮点断言。
+- `npm run test:blink:cpp` 4/4 入口、旧 `npm run test:blink` 8/8、CTest 5/5、Windows x64 Release 构建通过。真实 Electron 框选/匹配/启动/停止及布局测试在无效 Python 路径下通过。
+- 正式 `electron/blink-client.cjs` 已使用原生 JSONL v1；原有业务事件不变。隔离 EXE/OpenCV 在中文空格目录、System32-only PATH 下完成恢复与真实共享帧模拟预览，停止/重启/断开/发布进程崩溃通过；模块无 Python/ORT/开发目录。
+- 热恢复约从玩家 947–1006ms 到 0.4ms、小卡比兽 158–165ms 到 0.3–0.5ms；100,000 范围噪声反查 1703–1772ms 到 29–31ms。具体冷/热数据、当前字节数与未验证项见 `docs/BLINK_CPP_PARITY.md`。
+- `auto_bdsp_rng/blink_detection/project_xs.py` 的自动流程入口仍为 Python，必须在流程阶段接入共用核心，不能遗漏或将完整 Goal 标为完成。
+
 ## 后续工作与验收边界
 
-下一步：眨眼识别/反查原生化，先冻结 Project_Xs 帧/时间回放，再迁移 ECS/EXTERN/捕获后反查。已经审计 Project_Xs `calc.py/rngtool.py` 和 PokeFinder Xorshift；原生 RNG 应复用 PokeFinder，恢复矩阵/搜索规则需核实可复用实现并严格差分。`.IL` 集合加载和 ECS 实际执行仍属于宿主剩余边界，不能遗漏。OCR 与图像标签原生能力供 C++ 脚本宿主共用。
+下一步：ECS/EasyCon 解析/校验/运行与 EXTERN/捕获后反查；可先将独立 `keyboard_host.py` 按 Windows 官方键盘钩子迁移，消除另一明确的启动入口。`.IL` 文件集合加载、ECS 内部 OCR/搜图、BDSP 自动流程内眨眼调用都仍属于剩余边界。现有原生 OCR/图像标签/BlinkTracking 可供宿主/自动流程共用。基线 reference harness 的 3 个旧上游字段失败仍待正确路由，不能跳过或改上游语义。
 
 未验证：真实 Switch/采集卡/串口、真实 OCR 识别率和长时间硬件时序。模拟结果必须单独标记。最终仍需枚举模型、DLL、前端和数据资源的实际字节数，以及在隔离目录不带 Python 的运行证据。
 

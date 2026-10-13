@@ -26,4 +26,18 @@ public:
     void publish(const Frame& frame);
     Json descriptor() const;
 };
+// Read-only consumer of the existing ABI; each instance owns an independent
+// cursor and returns a pixel copy before releasing the writer's mutex.
+class SharedFrameReader {
+    Handle mapping_,mutex_;
+    const unsigned char* bytes_=nullptr;
+    uint32_t capacity_=0,slots_=0;
+    uint64_t cursor_=0;
+public:
+    explicit SharedFrameReader(const Json& descriptor);
+    ~SharedFrameReader();
+    SharedFrameReader(const SharedFrameReader&)=delete;
+    SharedFrameReader& operator=(const SharedFrameReader&)=delete;
+    FrameRead read(bool next_frame=false,int max_age_ms=1000);
+};
 }
