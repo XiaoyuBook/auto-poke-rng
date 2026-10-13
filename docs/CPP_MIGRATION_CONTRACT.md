@@ -35,7 +35,7 @@
 | A05 FRLG EXTERN | 计算/Seed/状态/主扫描差分 probe | 全局状态、候选/日志、静态/野生/孵蛋精确 | `tests/frlg-{compute,seed-table,stateful,main-reverse}-migration.py`（Seed 用 `frlg-seed-table-runtime.py`） | 待执行 |
 | B01 ECS 基础 | 整数/数组/函数/中文/IN/EXTERN | 回绕、负运算/位移、局部/全局、类型错误/源码位置 | `python tests/frlg-native-compat.py`，新增冻结语义语料 | 待执行/补充 |
 | B02 ECS 真实工程 | 审计脚本包 `FRLG_SCRIPT_CORPUS`，两入口 | 生成/编译/执行、取消、错误、进度、按键释放 | `node --test tests/frlg-execution-python.cjs`；`python tests/frlg-generated-runtime.py <files>` | 待执行 |
-| C01 OCR | 现有模型和 OCR 固定样本、边界/空图/尺寸 | 文本/框/处理与业务结论；不能只加载模型 | `python -m unittest runtime/tests/test_ocr.py runtime/tests/test_automation_ocr.py`；补真实图片回放 | 待执行/样本盘点 |
+| C01 OCR | 冻结旧提交的 64 张合成图片、153 项模型响应 + 202 项业务/裁剪轨迹 | 文字/框/五位小数置信度/业务结论精确；真实画面准确率未验证 | `npm run test:ocr:cpp`、`test:ocr:electron`、`benchmark:ocr:cpp`；原生 CTest | 原生 164 Node + 202 业务、Electron、隔离运行通过；详见 OCR_CPP_PARITY.md |
 | C02 .IL | 固定模板、裁剪、文本标签 | 位置/阈值/命中及预检 | `python runtime/tests/test_image_label_preview.py`；帧集成测试 | 待执行 |
 | C03 眨眼 | Project_Xs 固定 Seed/帧/时间序列 | Seed 与时间/错误/取消、过时消息 | `npm run test:blink`；`python -m unittest runtime/tests/test_blink.py runtime/tests/test_blink_timing.py` | 待执行 |
 | D01 FRLG 流程 | 原版脚本、模拟控制器、候选记录 | 正常/取消/设备断开/提前事件/资源释放/失败不写校准 | `npm run test:frlg:execution`；`tests/frlg-precalibration.py` | 待执行 |

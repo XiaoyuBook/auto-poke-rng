@@ -22,6 +22,24 @@ set(POKEFINDER "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/PokeFinder")
 find_program(NODE_EXECUTABLE node REQUIRED)
 execute_process(COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate-bdsp-data.mjs" COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/check-frlg-native-data.mjs" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/vendor-clipper.mjs" --check WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/.." COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/vendor-rapidocr-reference.mjs" --check WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/.." COMMAND_ERROR_IS_FATAL ANY)
+set(ORT_ROOT "${DEPS}/onnxruntime-win-x64-1.30.0")
+if(NOT EXISTS "${ORT_ROOT}/include/onnxruntime_cxx_api.h")
+  message(FATAL_ERROR "ONNX Runtime 1.30.0 SDK is missing; run npm run build:runtime to install the official verified SDK.")
+endif()
+file(SHA256 "${ORT_ROOT}/lib/onnxruntime.dll" ORT_DLL_HASH)
+if(NOT ORT_DLL_HASH STREQUAL "7e39e2bdbba836d98071ef28620735ba36a47c554cf794585269aecc50fab0da")
+  message(FATAL_ERROR "ONNX Runtime DLL checksum mismatch")
+endif()
+add_library(onnxruntime SHARED IMPORTED)
+set_target_properties(onnxruntime PROPERTIES IMPORTED_IMPLIB "${ORT_ROOT}/lib/onnxruntime.lib" IMPORTED_LOCATION "${ORT_ROOT}/lib/onnxruntime.dll" INTERFACE_INCLUDE_DIRECTORIES "${ORT_ROOT}/include")
+add_library(clipper STATIC "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/clipper/src/clipper.cpp")
+target_include_directories(clipper PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/clipper/src")
+if(MSVC)
+  # Upstream's diagram comments contain original Windows-1252 bytes.
+  target_compile_options(clipper PRIVATE /source-charset:.1252 /execution-charset:utf-8 /EHsc)
+endif()
 add_library(pokefinder_bdsp STATIC
   "${POKEFINDER}/Core/Gen8/Generators/StaticGenerator8.cpp"
   "${POKEFINDER}/Core/Gen8/Profile8.cpp"
@@ -40,13 +58,16 @@ set_target_properties(pokefinder_bdsp PROPERTIES CXX_STANDARD 23)
 if(MSVC)
   target_compile_options(pokefinder_bdsp PRIVATE /utf-8 /EHsc)
 endif()
-add_library(runtime_core src/platform.cpp src/frame_hub.cpp src/shared_frames.cpp src/capture.cpp src/audio.cpp src/controller.cpp src/pokefinder_static.cpp src/pokefinder_iv.cpp src/frlg_rng.cpp src/frlg_data.cpp src/frlg_planner.cpp)
+add_library(runtime_core src/platform.cpp src/frame_hub.cpp src/shared_frames.cpp src/capture.cpp src/audio.cpp src/controller.cpp src/pokefinder_static.cpp src/pokefinder_iv.cpp src/frlg_rng.cpp src/frlg_data.cpp src/frlg_planner.cpp src/ocr.cpp src/ocr_business.cpp)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)
-target_link_libraries(runtime_core PUBLIC pokefinder_bdsp)
+target_link_libraries(runtime_core PUBLIC pokefinder_bdsp onnxruntime clipper)
 target_compile_definitions(runtime_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
-target_link_libraries(runtime_core PUBLIC ${OpenCV_LIBS} mfplat mf mfuuid strmiids ole32 oleaut32 advapi32 ws2_32 bcrypt)
+target_link_libraries(runtime_core PUBLIC ${OpenCV_LIBS} mfplat mf mfuuid strmiids ole32 oleaut32 advapi32 ws2_32 bcrypt crypt32)
 if(MSVC)
   target_compile_options(runtime_core PUBLIC /utf-8 /EHsc /W4)
+  # Device/RNG roles must not load the inference DLL until OCR is constructed.
+  target_link_libraries(runtime_core PUBLIC delayimp)
+  target_link_options(runtime_core PUBLIC /DELAYLOAD:onnxruntime.dll)
 endif()
 add_executable(poke-runtime src/main.cpp)
 target_link_libraries(poke-runtime PRIVATE runtime_core)
@@ -54,6 +75,14 @@ set(POKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin" CACHE PATH "
 set_target_properties(poke-runtime PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${POKE_RUNTIME_OUTPUT_DIRECTORY}")
 add_custom_command(TARGET poke-runtime POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/frlg" "$<TARGET_FILE_DIR:poke-runtime>/frlg"
+  COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/setup-native-ocr.mjs" "$<TARGET_FILE_DIR:poke-runtime>/ocr-models"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ORT_ROOT}/lib/onnxruntime_providers_shared.dll" "$<TARGET_FILE_DIR:poke-runtime>"
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:poke-runtime>/licenses"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ORT_ROOT}/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/onnxruntime-LICENSE.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ORT_ROOT}/ThirdPartyNotices.txt" "$<TARGET_FILE_DIR:poke-runtime>/licenses/onnxruntime-ThirdPartyNotices.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/clipper/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/clipper-LICENSE.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/clipper/LICENSE.BSL-1.0.txt" "$<TARGET_FILE_DIR:poke-runtime>/licenses/clipper-LICENSE.BSL-1.0.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/rapidocr-reference/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/rapidocr-LICENSE.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:poke-runtime> $<TARGET_FILE_DIR:poke-runtime> COMMAND_EXPAND_LISTS)
 enable_testing()
 add_executable(runtime-tests tests/core_tests.cpp)
@@ -66,3 +95,8 @@ target_link_libraries(audio-tests PRIVATE runtime_core)
 add_custom_command(TARGET audio-tests POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:audio-tests> $<TARGET_FILE_DIR:audio-tests> COMMAND_EXPAND_LISTS)
 add_test(NAME runtime-audio COMMAND audio-tests)
+add_executable(ocr-business-tests tests/ocr_business_tests.cpp)
+target_link_libraries(ocr-business-tests PRIVATE runtime_core)
+add_custom_command(TARGET ocr-business-tests POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:ocr-business-tests> $<TARGET_FILE_DIR:ocr-business-tests> COMMAND_EXPAND_LISTS)
+add_test(NAME runtime-ocr-business COMMAND ocr-business-tests "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/ocr/business-reference.json")

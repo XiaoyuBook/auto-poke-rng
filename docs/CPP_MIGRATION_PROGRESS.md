@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | 0 盘点、复用、契约、旧基线 | 进行中 | 全部测试入口运行并记录已有失败/缺样本，冻结输入及期望 |
 | 1 FRLG 原生批量计算/搜索/反查 | planner 子阶段已完成；执行反查仍待迁移 | 原生上游复用、固定随机差分、467 项、完整规划已接入；脚本 EXTERN/捕获后反查归后续实现 |
-| 2 OCR/图像/眨眼 | 待实施 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
+| 2 OCR/图像/眨眼 | OCR 服务子阶段已完成；图像标签/眨眼待迁移 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
 | 3 ECS/EasyCon | 待实施 | 上游调研、完整语义及诊断/轨迹/取消/EXTERN/代表脚本差分 |
 | 4 流程与项目生成/辅助服务 | 待实施 | FRLG/BDSP 模拟和回放、生成快照、历史数据/中文路径、键盘原生化 |
 | 5 Electron 与生产依赖清理 | 待实施 | 每个生产入口进入 C++，移除 Python 启动/回退与生产资源 |
@@ -52,11 +52,23 @@
 - 独立目录只含 EXE、OpenCV DLL、FRLG 数据，在 System32-only PATH 下运行普通/慢/静态/大整数规划，结果精确相同。实际加载模块中无 Python/开发 `.deps`；OpenCV 从独立目录加载。报告 `node_modules/.tmp/cpp-migration/frlg-isolation.json`，测试后只删除自身临时目录。
 - `npm run benchmark:frlg:cpp` 的同输入完整 JSONL 实测与体积详见 [性能记录](FRLG_SEARCH_PERFORMANCE.md)；原始结果 `node_modules/.tmp/cpp-migration/frlg-performance.json`。
 
-基础文档提交：`2bc6f20`。随后提交原生 planner 的验证改动，继续后续模块，不能将 Goal 标为完成。
+基础文档提交：`2bc6f20`。原生 planner 子阶段提交：`06a5937`。继续后续模块，不能将 Goal 标为完成。
+
+## 已完成的 OCR 服务子阶段
+
+- 官方 ONNX Runtime 1.30.0 C++ SDK（固定归档/DLL SHA）+ 已有 OpenCV 4.12.0；直接编译 pyclipper 1.4.0 对应的 Clipper 6.4.2 原文件。RapidOcrOnnx 经审计与当前 v6 流水线不完全兼容，使用其成熟底层组件，并按冻结 RapidOCR 3.9.2 处理语义适配；wheel 参考文件按 RECORD 核验、保存，生产不复制 Python。
+- `ocr.cpp` 提供相同检测、坐标/裁剪、批量识别、CTC 解码、置信度舍入和语言校验；`ocr_business.cpp` 提供 text/field/notes/stats 的区域、数字、Unicode 与个性规则。词汇及 Unicode 15.0.0 字符分类从旧版导出为数据。
+- `electron/ocr-client.cjs` 已启动 `poke-runtime --role ocr`，保留原有 JSONL/生命周期，无 Python 回退。ECS 内部 OCR 仍是脚本宿主阶段的旧生产边界，不能声称全应用无 Python。
+- 旧提交冻结 64 张 PNG、153 项完整识别结果，文字/框/置信度/业务/错误精确比较。202 项业务规则及推理裁剪顺序/首尾像素固定为原生 CTest 资产。
+- 测试先失败后修复：没有 OCR 角色、生产客户端启动 Python；布尔扩展参数、空参数诊断；单精度 ROI 偏移使原版候选 `58` 错选为 `67`，改为保留旧双精度后通过。
+- 最新 `npm run test:ocr:cpp`：164/164 Node（内含 153 项模型用例，另驱动 202 项原生业务）；CTest 3/3；`npm run test:frlg:cpp` 7/7（含 467 hash）通过。Windows x64 Release 与前端构建通过。
+- `node tests/run-electron.cjs ocr-electron.cjs`：真实 React 按钮、正式 IPC、保存 ROI、性格/繁体个性/HP、图像编辑器 OCR 接口通过，Python 路径不可用。输入是固定合成画面回放。截图 `node_modules/.tmp/ocr-review/native-ocr.png`。
+- 独立中文空格目录仅有 EXE、OpenCV/ORT DLL、模型/许可；System32-only PATH，完整识别结果精确；已加载模块无 Python、`.deps` 或源码路径。`node_modules/.tmp/cpp-migration/ocr-isolation.json`。
+- 实测冷启动约从 1.30–1.76s 降至 0.40–0.57s，热推理接近；当前原生子集 114,212,245 bytes（非最终 Electron 包）。同机逐请求结果、体积构成及未验证边界见 `docs/OCR_CPP_PARITY.md`，原始报告 `node_modules/.tmp/cpp-migration/ocr-performance.json`。
 
 ## 后续工作与验收边界
 
-下一步：OCR/图像识别原生化调研与固定帧/图片基线，以及 ECS/EXTERN/捕获后反查迁移。已读现有 `ocr.py`：RapidOCR 3.9.2、ORT CPU 1.30.0、PP-OCRv6 small，检测阈值 0.2/0.45、unclip 1.4、max side 960、2/1 线程、最终文字 0.5；不能只证明模型加载。RapidOcrOnnx 上游 C++ 项目已确认存在，但说明只覆盖 v3/旧 ORT，需要核对与 v6 的处理差异后复用。GitHub releases API 当前公共 IP 限流，可用官方直接资源/源码继续核对，未构成产品阻塞。
+下一步：`.IL` 图像标签和眨眼识别/反查原生化，先冻结旧图像匹配结果与 Project_Xs 帧/时间回放，再迁移 ECS/EXTERN/捕获后反查。图像标签入口 `electron/image-label-matcher.cjs` 仍启动 `image_label_preview.py`；其共享核心 `runtime/python/easycon/native/image_labels.py` 应复用 OpenCV 原生算子。OCR 原生能力可以直接供后续 C++ 脚本宿主复用。
 
 未验证：真实 Switch/采集卡/串口、真实 OCR 识别率和长时间硬件时序。模拟结果必须单独标记。最终仍需枚举模型、DLL、前端和数据资源的实际字节数，以及在隔离目录不带 Python 的运行证据。
 

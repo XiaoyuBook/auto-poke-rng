@@ -64,11 +64,14 @@ HTTP 只监听 `127.0.0.1` 随机端口，要求当前运行时 token。程序�
 | 手柄 | `controller.key / stick / reset / stop` |
 | 脚本独占权 | `controller.acquire / release`，后续请求携带 owner |
 | 本地定时动作 | `controller.sequence`，button、stick、wait 数组 |
+| OCR（独立 `ocr` 进程） | `ocr.inspect`：text/field/notes/stats；`ocr.rows`：文字/行框诊断 |
 | 进程 | `shutdown` |
 
 以后 FRLG/BDSP 插件只获得控制客户端和 frame descriptor，不再打开串口或采集卡。当前只接入公共设备和脚本功能，没有迁移两个项目的游戏 RNG 流程。
 
 ## 脚本复用
+
+迁移进度：Electron 图像编辑器 OCR 和 BDSP OCR 页面/流程的识别服务已调用 C++，采用官方 ORT 1.30.0、OpenCV 和 Clipper；`build:runtime` 通过 Node 安装固定模型，不需要 Python。`test:ocr:cpp`、`test:ocr:electron`、`benchmark:ocr:cpp` 提供重复验证，详见 [OCR 原生兼容记录](../docs/OCR_CPP_PARITY.md)。下面的 Python 脚本宿主仍是迁移中的生产边界，完整目标尚未完成。
 
 `python/easycon/native` 直接保存 FRLG 项目现有解释器和图像标签实现的源码快照，未重写语法；来源提交与逐文件 SHA-256 在 `python/vendor-manifest.json`。`python/frlg_planner` 保存 FRLG planner 的算法和它需要的只读搜索数据，来源提交与逐文件 SHA-256 在 `python/frlg-planner-manifest.json`。`frlg_rng_host.py` 默认只加载这个内置目录，因此部署机器不需要存在 `frlg-auto-rng` 项目；`FRLG_AUTO_RNG_ROOT` 仅用于开发期显式指定另一个经过核对的快照。`python/script_host.py` 是脚本适配层：编译、校验资源后获取控制租约；将按键和等待交给 C++，通过共享内存读取 OCR 和 `.IL` 搜图所需帧。运行脚本不要求视频连接，只有搜图或 OCR 语句需要视频源。
 

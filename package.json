@@ -6,6 +6,9 @@
   "description": "A desktop workspace for Pokémon RNG automation tools.",
   "main": "electron/main.cjs",
   "scripts": {
+    "test:ocr:cpp": "node --test --test-concurrency=1 tests/ocr-cpp.cjs tests/ocr-cpp-client.cjs tests/ocr-cpp-isolated.cjs tests/ocr-client-regressions.cjs",
+    "benchmark:ocr:cpp": "node tools/benchmark-ocr-native.cjs",
+    "test:ocr:electron": "npm run build && node tests/run-electron.cjs ocr-electron.cjs",
     "test:migration:baseline": "node tools/migration-baseline.cjs",
     "test:frlg:cpp": "node --test --test-concurrency=1 tests/frlg-cpp-planner.cjs tests/frlg-cpp-client.cjs tests/frlg-cpp-differential.cjs tests/frlg-cpp-seed-tables.cjs tests/frlg-cpp-isolated.cjs",
     "benchmark:frlg:cpp": "node tools/benchmark-frlg-native.cjs",
