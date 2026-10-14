@@ -74,7 +74,7 @@ target_include_directories(boost_json PUBLIC "${DEPS}/boost_1_90_0")
 target_compile_definitions(boost_json PUBLIC BOOST_JSON_NO_LIB BOOST_CONTAINER_NO_LIB)
 target_sources(runtime_core PRIVATE src/image_label_assets.cpp src/frlg_script_compute.cpp src/frlg_script_tables.cpp src/frlg_script_stateful.cpp src/script_host.cpp src/frlg_precalibration.cpp src/frlg_project.cpp src/frlg_project_libraries.cpp src/frlg_project_overlays.cpp src/frlg_project_template.cpp)
 target_link_libraries(runtime_core PUBLIC boost_json)
-target_sources(runtime_core PRIVATE src/frlg_project_common.cpp src/frlg_project_seeds.cpp src/frlg_project_prepare.cpp src/script_logs.cpp src/script_diagnostics.cpp src/fingerprint.cpp)
+target_sources(runtime_core PRIVATE src/frlg_project_common.cpp src/frlg_project_seeds.cpp src/frlg_project_prepare.cpp src/script_logs.cpp src/script_diagnostics.cpp src/fingerprint.cpp src/script_video.cpp)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)
 add_library(pokefinder_blink STATIC src/blink_rng.cpp)
 target_include_directories(pokefinder_blink PRIVATE include "${DEPS}")
@@ -111,6 +111,10 @@ add_custom_command(TARGET poke-runtime POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DEPS}/boost_1_90_0/LICENSE_1_0.txt" "$<TARGET_FILE_DIR:poke-runtime>/licenses/Boost-LICENSE_1_0.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:poke-runtime> $<TARGET_FILE_DIR:poke-runtime> COMMAND_EXPAND_LISTS)
 enable_testing()
+add_executable(script-frame-source tests/script_frame_source.cpp)
+target_link_libraries(script-frame-source PRIVATE runtime_core)
+add_custom_command(TARGET script-frame-source POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:script-frame-source> $<TARGET_FILE_DIR:script-frame-source> COMMAND_EXPAND_LISTS)
 add_executable(ecs-runtime-tests tests/ecs_runtime_tests.cpp)
 target_link_libraries(ecs-runtime-tests PRIVATE runtime_core)
 add_custom_command(TARGET ecs-runtime-tests POST_BUILD

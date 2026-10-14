@@ -20,11 +20,13 @@ using OcrProvider = std::function<OcrLines(const cv::Mat&)>;
 class OcrReader {
     struct Impl;
     std::unique_ptr<Impl> impl_;
+    std::filesystem::path root_;
 public:
     explicit OcrReader(std::filesystem::path root = {});
     ~OcrReader();
     OcrLines rows(const cv::Mat& image);
     Json read(const cv::Mat& image, const Json& language = nullptr);
+    Json model_files() const;
 };
 Json ocr_rows_json(const OcrLines& rows);
 Json inspect_ocr_image(const cv::Mat& image, const Json& params, OcrReader& reader);

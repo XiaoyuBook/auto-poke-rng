@@ -39,5 +39,8 @@ public:
     SharedFrameReader(const SharedFrameReader&)=delete;
     SharedFrameReader& operator=(const SharedFrameReader&)=delete;
     FrameRead read(bool next_frame=false,int max_age_ms=1000);
+    // Recheck mapping state/freshness and copy the newest frame, even when it
+    // has the same sequence as the previous observation (script label/OCR use).
+    FrameRead latest(int max_age_ms=1000) { cursor_=0; return read(false,max_age_ms); }
 };
 }

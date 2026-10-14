@@ -1,0 +1,5176 @@
+{
+  "reference_revision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "comparison": "Exact business/diagnostic events, model/source SHA, OCR raw confidence and image score; normalize wall/QPC/frame timestamps, elapsedMs, runtime file identity; coalesce progress to final position because real inference speed changes publication count.",
+  "cases": [
+    {
+      "id": "ocr/layout-en-light24",
+      "image": "ocr/layout-en-light24.png",
+      "text": "$text=OCR(0,0,640,220,\"eng\")\nPRINT $text\nA 1",
+      "image_sha256": "f74e8c28c1b7699f65da18e57f0a546439bd30345bc8942f449e896be5516f5d",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "1514e6e251a2f04fdfc6f07418caac2b1d492adb85db4fd30c0d1a14e76e1b68"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 640,
+            "height": 220
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.model",
+          "model": "PP-OCRv6 small",
+          "files": [
+            {
+              "name": "ch_PP-OCRv5_det_mobile.onnx",
+              "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+            },
+            {
+              "name": "ch_PP-OCRv5_rec_mobile.onnx",
+              "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"
+            },
+            {
+              "name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+              "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+            },
+            {
+              "name": "PP-OCRv6_det_small.onnx",
+              "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+            },
+            {
+              "name": "PP-OCRv6_rec_small.onnx",
+              "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+            }
+          ]
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 640,
+            "height": 220
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.begin",
+          "region": [
+            0,
+            0,
+            640,
+            220
+          ],
+          "language": "eng",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 640,
+            "height": 220
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.end",
+          "raw": "Pikachu Lv. 50\nAbility: Static\nSave your progress?",
+          "confidence": 0.99531,
+          "region": [
+            0,
+            0,
+            640,
+            220
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 640,
+            "height": 220
+          },
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "Pikachu Lv. 50\nAbility: Static\nSave your progress?\n"
+        },
+        {
+          "event": "script.log",
+          "message": "Pikachu Lv. 50\nAbility: Static\nSave your progress?\n"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 3,
+          "column": 1,
+          "action": "按住 A 1 毫秒",
+          "text": "A 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "ocr/layout-zh-light24",
+      "image": "ocr/layout-zh-light24.png",
+      "text": "$text=OCR(0,0,640,220,\"chi_sim\")\nPRINT $text\nA 1",
+      "image_sha256": "68a3261aa1eaea120d880f0715d9088f1dce36b3f129fda79f6f6bea5c25d9ab",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "83094435bf1fe9d4b36bfd0d0e6f4d9acb06981c8e5fe7cd2db8f1443a81e230"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 640,
+            "height": 220
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.model",
+          "model": "PP-OCRv6 small",
+          "files": [
+            {
+              "name": "ch_PP-OCRv5_det_mobile.onnx",
+              "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+            },
+            {
+              "name": "ch_PP-OCRv5_rec_mobile.onnx",
+              "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"
+            },
+            {
+              "name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+              "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+            },
+            {
+              "name": "PP-OCRv6_det_small.onnx",
+              "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+            },
+            {
+              "name": "PP-OCRv6_rec_small.onnx",
+              "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+            }
+          ]
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 640,
+            "height": 220
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.begin",
+          "region": [
+            0,
+            0,
+            640,
+            220
+          ],
+          "language": "chi_sim",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 640,
+            "height": 220
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.end",
+          "raw": "皮卡丘的特性是静电\n速度 123 攻击 204\n是否保存当前进度?",
+          "confidence": 0.97278,
+          "region": [
+            0,
+            0,
+            640,
+            220
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 640,
+            "height": 220
+          },
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "皮卡丘的特性是静电\n速度 123 攻击 204\n是否保存当前进度?\n"
+        },
+        {
+          "event": "script.log",
+          "message": "皮卡丘的特性是静电\n速度 123 攻击 204\n是否保存当前进度?\n"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 3,
+          "column": 1,
+          "action": "按住 A 1 毫秒",
+          "text": "A 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "ocr/layout-ja-light24",
+      "image": "ocr/layout-ja-light24.png",
+      "text": "$text=OCR(0,0,640,220,\"jpn\")\nPRINT $text\nA 1",
+      "image_sha256": "23bef36c54076f4f84e9ab13e1d8f07b9a6fd6b32c4f8be7e9e8ceb0c7de1c65",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "9b49f801396e3e3fd4d9679461352d77711108172cdf7a9d5fe5060e9ffd2993"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 640,
+            "height": 220
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.model",
+          "model": "PP-OCRv6 small",
+          "files": [
+            {
+              "name": "ch_PP-OCRv5_det_mobile.onnx",
+              "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+            },
+            {
+              "name": "ch_PP-OCRv5_rec_mobile.onnx",
+              "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"
+            },
+            {
+              "name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+              "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+            },
+            {
+              "name": "PP-OCRv6_det_small.onnx",
+              "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+            },
+            {
+              "name": "PP-OCRv6_rec_small.onnx",
+              "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+            }
+          ]
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 640,
+            "height": 220
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.begin",
+          "region": [
+            0,
+            0,
+            640,
+            220
+          ],
+          "language": "jpn",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 640,
+            "height": 220
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.end",
+          "raw": "ピカチュウのとくせい\nこうげき123 すばやさ204\nぼうけんをきろくしますか？",
+          "confidence": 0.97188,
+          "region": [
+            0,
+            0,
+            640,
+            220
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 640,
+            "height": 220
+          },
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "ピカチュウのとくせい\nこうげき123 すばやさ204\nぼうけんをきろくしますか？\n"
+        },
+        {
+          "event": "script.log",
+          "message": "ピカチュウのとくせい\nこうげき123 すばやさ204\nぼうけんをきろくしますか？\n"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 3,
+          "column": 1,
+          "action": "按住 A 1 毫秒",
+          "text": "A 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "ocr/layout-negative-0",
+      "image": "ocr/layout-negative-0.png",
+      "text": "$text=OCR(0,0,640,220,\"en\")\nPRINT $text\nA 1",
+      "image_sha256": "fac9b7ec5555e621ba1267a4d88e74684d2771decc4dd483c65c80062fe237db",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "fa4152b09662ef79cf307ef85bb30a684dbfac591e45f174db16fb133e390dfd"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 640,
+            "height": 220
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.model",
+          "model": "PP-OCRv6 small",
+          "files": [
+            {
+              "name": "ch_PP-OCRv5_det_mobile.onnx",
+              "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+            },
+            {
+              "name": "ch_PP-OCRv5_rec_mobile.onnx",
+              "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"
+            },
+            {
+              "name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+              "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+            },
+            {
+              "name": "PP-OCRv6_det_small.onnx",
+              "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+            },
+            {
+              "name": "PP-OCRv6_rec_small.onnx",
+              "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+            }
+          ]
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 640,
+            "height": 220
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.begin",
+          "region": [
+            0,
+            0,
+            640,
+            220
+          ],
+          "language": "en",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 640,
+            "height": 220
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.end",
+          "raw": "",
+          "confidence": 0.0,
+          "region": [
+            0,
+            0,
+            640,
+            220
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 640,
+            "height": 220
+          },
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "\n"
+        },
+        {
+          "event": "script.log",
+          "message": "\n"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 3,
+          "column": 1,
+          "action": "按住 A 1 毫秒",
+          "text": "A 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "ocr/shape-1x1",
+      "image": "ocr/shape-1x1.png",
+      "text": "$text=OCR(0,0,1,1,\"en\")\nPRINT $text\nA 1",
+      "image_sha256": "e34d55dcf624e7b76b9dab4f52483a116f51d5201f47cd9b107574b987fbb05b",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "c61bccd06b7e33e3b5192d7508b2bdb4941785df1c5d0bc2448ab859945c7dec"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 1,
+            "height": 1
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.model",
+          "model": "PP-OCRv6 small",
+          "files": [
+            {
+              "name": "ch_PP-OCRv5_det_mobile.onnx",
+              "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+            },
+            {
+              "name": "ch_PP-OCRv5_rec_mobile.onnx",
+              "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"
+            },
+            {
+              "name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+              "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+            },
+            {
+              "name": "PP-OCRv6_det_small.onnx",
+              "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+            },
+            {
+              "name": "PP-OCRv6_rec_small.onnx",
+              "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+            }
+          ]
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 1,
+            "height": 1
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.begin",
+          "region": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "language": "en",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 1,
+            "height": 1
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.end",
+          "raw": "",
+          "confidence": 0.0,
+          "region": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 1,
+            "height": 1
+          },
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "\n"
+        },
+        {
+          "event": "script.log",
+          "message": "\n"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 3,
+          "column": 1,
+          "action": "按住 A 1 毫秒",
+          "text": "A 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "ocr/shape-500x63",
+      "image": "ocr/shape-500x63.png",
+      "text": "$text=OCR(0,0,500,63,\"en\")\nPRINT $text\nA 1",
+      "image_sha256": "aa4c7389b9e2d8633175eff4b04c7a95e077dd7dcc5c27343dc784e996eca293",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "355fa6dc4be0058192e13b680d65aec8ab62dcb13e83bad99954534accbbb967"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 500,
+            "height": 63
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.model",
+          "model": "PP-OCRv6 small",
+          "files": [
+            {
+              "name": "ch_PP-OCRv5_det_mobile.onnx",
+              "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+            },
+            {
+              "name": "ch_PP-OCRv5_rec_mobile.onnx",
+              "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"
+            },
+            {
+              "name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+              "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+            },
+            {
+              "name": "PP-OCRv6_det_small.onnx",
+              "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+            },
+            {
+              "name": "PP-OCRv6_rec_small.onnx",
+              "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+            }
+          ]
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 500,
+            "height": 63
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.begin",
+          "region": [
+            0,
+            0,
+            500,
+            63
+          ],
+          "language": "en",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 500,
+            "height": 63
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.end",
+          "raw": "质卡丘的特性是静电\n速完123 攻击204\n是当你存当前进度？",
+          "confidence": 0.83571,
+          "region": [
+            0,
+            0,
+            500,
+            63
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 500,
+            "height": 63
+          },
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "质卡丘的特性是静电\n速完123 攻击204\n是当你存当前进度？\n"
+        },
+        {
+          "event": "script.log",
+          "message": "质卡丘的特性是静电\n速完123 攻击204\n是当你存当前进度？\n"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 3,
+          "column": 1,
+          "action": "按住 A 1 毫秒",
+          "text": "A 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "ocr/shape-500x64",
+      "image": "ocr/shape-500x64.png",
+      "text": "$text=OCR(0,0,500,64,\"en\")\nPRINT $text\nA 1",
+      "image_sha256": "fd909d66cd19bed3fd936e07625fcab58ba3a8d83ba7b63258a85930e49bd349",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "025078bf82d032bed68ead061473a2ab55ce8019440564fbd3fb84438666cd29"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 500,
+            "height": 64
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.model",
+          "model": "PP-OCRv6 small",
+          "files": [
+            {
+              "name": "ch_PP-OCRv5_det_mobile.onnx",
+              "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+            },
+            {
+              "name": "ch_PP-OCRv5_rec_mobile.onnx",
+              "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"
+            },
+            {
+              "name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+              "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+            },
+            {
+              "name": "PP-OCRv6_det_small.onnx",
+              "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+            },
+            {
+              "name": "PP-OCRv6_rec_small.onnx",
+              "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+            }
+          ]
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 500,
+            "height": 64
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.begin",
+          "region": [
+            0,
+            0,
+            500,
+            64
+          ],
+          "language": "en",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 500,
+            "height": 64
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.end",
+          "raw": "应卡丘的特性是静电\n速度123攻击204\n是否保行当前进度？",
+          "confidence": 0.92432,
+          "region": [
+            0,
+            0,
+            500,
+            64
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 500,
+            "height": 64
+          },
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "应卡丘的特性是静电\n速度123攻击204\n是否保行当前进度？\n"
+        },
+        {
+          "event": "script.log",
+          "message": "应卡丘的特性是静电\n速度123攻击204\n是否保行当前进度？\n"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 3,
+          "column": 1,
+          "action": "按住 A 1 毫秒",
+          "text": "A 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "ocr/negative",
+      "image": "image-labels/random-0.png",
+      "text": "$text=OCR(-1,0,2,2,\"en\")\nPRINT $text\nX 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "c9325c9484c257d8bc6ce9bf627feea1a63c93c93f7c2656d064cf27d87010bc"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.model",
+          "model": "PP-OCRv6 small",
+          "files": [
+            {
+              "name": "ch_PP-OCRv5_det_mobile.onnx",
+              "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+            },
+            {
+              "name": "ch_PP-OCRv5_rec_mobile.onnx",
+              "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"
+            },
+            {
+              "name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+              "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+            },
+            {
+              "name": "PP-OCRv6_det_small.onnx",
+              "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+            },
+            {
+              "name": "PP-OCRv6_rec_small.onnx",
+              "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+            }
+          ]
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1,
+          "action": "设置变量 $text",
+          "text": "$text=OCR(-1,0,2,2,\"en\")",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "入口.ecs:1:1: OCR 调用失败: OCR 区域超出视频帧范围: (-1, 0, 2, 2) / 3x3",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "id": "ocr/zero",
+      "image": "image-labels/random-0.png",
+      "text": "$text=OCR(0,0,0,2,\"en\")\nPRINT $text\nX 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "8492b2dda88c3ece91b91f1bf5547d4a2bd58fe08612d4362221cb89a521c0b0"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.model",
+          "model": "PP-OCRv6 small",
+          "files": [
+            {
+              "name": "ch_PP-OCRv5_det_mobile.onnx",
+              "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+            },
+            {
+              "name": "ch_PP-OCRv5_rec_mobile.onnx",
+              "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"
+            },
+            {
+              "name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+              "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+            },
+            {
+              "name": "PP-OCRv6_det_small.onnx",
+              "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+            },
+            {
+              "name": "PP-OCRv6_rec_small.onnx",
+              "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+            }
+          ]
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1,
+          "action": "设置变量 $text",
+          "text": "$text=OCR(0,0,0,2,\"en\")",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "入口.ecs:1:1: OCR 调用失败: OCR 区域超出视频帧范围: (0, 0, 0, 2) / 3x3",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "id": "ocr/out-of-bounds",
+      "image": "image-labels/random-0.png",
+      "text": "$text=OCR(1,0,2147483647,2,\"en\")\nPRINT $text\nX 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "8575b6f726fcfac0b1d096d3f1d27992515fc1a79c06aeaea9c9fc271a6a6790"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.model",
+          "model": "PP-OCRv6 small",
+          "files": [
+            {
+              "name": "ch_PP-OCRv5_det_mobile.onnx",
+              "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+            },
+            {
+              "name": "ch_PP-OCRv5_rec_mobile.onnx",
+              "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"
+            },
+            {
+              "name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+              "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+            },
+            {
+              "name": "PP-OCRv6_det_small.onnx",
+              "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+            },
+            {
+              "name": "PP-OCRv6_rec_small.onnx",
+              "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+            }
+          ]
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1,
+          "action": "设置变量 $text",
+          "text": "$text=OCR(1,0,2147483647,2,\"en\")",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "入口.ecs:1:1: OCR 调用失败: OCR 区域超出视频帧范围: (1, 0, 2147483647, 2) / 3x3",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "id": "ocr/edge-pixel",
+      "image": "image-labels/random-0.png",
+      "text": "$text=OCR(2,2,1,1,\"en\")\nPRINT $text\nX 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "574795b7a2671af8bf54ba4ec926b2297e24d3c2912e0e0a46da3a2ef1231094"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.model",
+          "model": "PP-OCRv6 small",
+          "files": [
+            {
+              "name": "ch_PP-OCRv5_det_mobile.onnx",
+              "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+            },
+            {
+              "name": "ch_PP-OCRv5_rec_mobile.onnx",
+              "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"
+            },
+            {
+              "name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+              "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+            },
+            {
+              "name": "PP-OCRv6_det_small.onnx",
+              "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+            },
+            {
+              "name": "PP-OCRv6_rec_small.onnx",
+              "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+            }
+          ]
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.begin",
+          "region": [
+            2,
+            2,
+            1,
+            1
+          ],
+          "language": "en",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.end",
+          "raw": "",
+          "confidence": 0.0,
+          "region": [
+            2,
+            2,
+            1,
+            1
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          },
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "\n"
+        },
+        {
+          "event": "script.log",
+          "message": "\n"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "X",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "X",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "X",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "X",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 X 1 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 X 1 毫秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 3,
+          "column": 1,
+          "action": "按住 X 1 毫秒",
+          "text": "X 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "ocr/bad-language",
+      "image": "image-labels/random-0.png",
+      "text": "$text=OCR(0,0,3,3,\"invalid\")\nPRINT $text\nX 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "159b0d9b70846e572f3be77fc3ca8170a19170ae8e79653b180817fba3ba5e47"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.model",
+          "model": "PP-OCRv6 small",
+          "files": [
+            {
+              "name": "ch_PP-OCRv5_det_mobile.onnx",
+              "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+            },
+            {
+              "name": "ch_PP-OCRv5_rec_mobile.onnx",
+              "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"
+            },
+            {
+              "name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+              "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+            },
+            {
+              "name": "PP-OCRv6_det_small.onnx",
+              "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+            },
+            {
+              "name": "PP-OCRv6_rec_small.onnx",
+              "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+            }
+          ]
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.begin",
+          "region": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "language": "invalid",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1,
+          "action": "设置变量 $text",
+          "text": "$text=OCR(0,0,3,3,\"invalid\")",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "入口.ecs:1:1: OCR 调用失败: OCR 不支持语言 'invalid'，可用值：chi_sim, chi_tra, en, eng, frlg_battle, frlg_en_all, ja, jpn, zh, zh-hans, zh-hant",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "id": "ocr/unicode-language",
+      "image": "image-labels/random-0.png",
+      "text": "$text=OCR(0,0,3,3,\"　eng　\")\nPRINT $text\nX 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "d30cd38459b186db8493cefd43d7ac7d30ce6b6f2d30ed1496255cf0c179fe67"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.model",
+          "model": "PP-OCRv6 small",
+          "files": [
+            {
+              "name": "ch_PP-OCRv5_det_mobile.onnx",
+              "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+            },
+            {
+              "name": "ch_PP-OCRv5_rec_mobile.onnx",
+              "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"
+            },
+            {
+              "name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+              "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+            },
+            {
+              "name": "PP-OCRv6_det_small.onnx",
+              "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+            },
+            {
+              "name": "PP-OCRv6_rec_small.onnx",
+              "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+            }
+          ]
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.begin",
+          "region": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "language": "　eng　",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.inference.end",
+          "raw": "",
+          "confidence": 0.0,
+          "region": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          },
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "设置变量 $text"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "\n"
+        },
+        {
+          "event": "script.log",
+          "message": "\n"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "X",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "X",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "X",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "X",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 X 1 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 X 1 毫秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 3,
+          "column": 1,
+          "action": "按住 X 1 毫秒",
+          "text": "X 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "label/method0",
+      "image": "image-labels/random-0.png",
+      "labels": {
+        "标签 中文": {
+          "searchMethod": 0,
+          "ImgBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVQIHWOcO9s+jfMA448eEVn5aAAmLgTYaYvDvAAAAABJRU5ErkJggg==",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 3,
+          "RangeHeight": 3,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 2,
+          "TargetHeight": 2
+        }
+      },
+      "text": "$a=@标签 中文\nPRINT $a\n$b=@标签 中文\nPRINT $b\nA 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.done",
+          "status": "failed",
+          "phase": "compile",
+          "message": "入口.ecs:1:5: 表达式末尾存在多余内容 '中文'",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "label/method2",
+      "image": "image-labels/random-0.png",
+      "labels": {
+        "标签 中文": {
+          "searchMethod": 2,
+          "ImgBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVQIHWOcO9s+jfMA448eEVn5aAAmLgTYaYvDvAAAAABJRU5ErkJggg==",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 3,
+          "RangeHeight": 3,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 2,
+          "TargetHeight": 2
+        }
+      },
+      "text": "$a=@标签 中文\nPRINT $a\n$b=@标签 中文\nPRINT $b\nA 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.done",
+          "status": "failed",
+          "phase": "compile",
+          "message": "入口.ecs:1:5: 表达式末尾存在多余内容 '中文'",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "label/method5",
+      "image": "image-labels/random-0.png",
+      "labels": {
+        "标签 中文": {
+          "searchMethod": 5,
+          "ImgBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVQIHWOcO9s+jfMA448eEVn5aAAmLgTYaYvDvAAAAABJRU5ErkJggg==",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 3,
+          "RangeHeight": 3,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 2,
+          "TargetHeight": 2
+        }
+      },
+      "text": "$a=@标签 中文\nPRINT $a\n$b=@标签 中文\nPRINT $b\nA 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.done",
+          "status": "failed",
+          "phase": "compile",
+          "message": "入口.ecs:1:5: 表达式末尾存在多余内容 '中文'",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "label/method11",
+      "image": "image-labels/random-0.png",
+      "labels": {
+        "标签 中文": {
+          "searchMethod": 11,
+          "ImgBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVQIHWOcO9s+jfMA448eEVn5aAAmLgTYaYvDvAAAAABJRU5ErkJggg==",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 3,
+          "RangeHeight": 3,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 2,
+          "TargetHeight": 2
+        }
+      },
+      "text": "$a=@标签 中文\nPRINT $a\n$b=@标签 中文\nPRINT $b\nA 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.done",
+          "status": "failed",
+          "phase": "compile",
+          "message": "入口.ecs:1:5: 表达式末尾存在多余内容 '中文'",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "label/method14",
+      "image": "image-labels/random-0.png",
+      "labels": {
+        "标签 中文": {
+          "searchMethod": 14,
+          "ImgBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAGklEQVQIHWOcO9teP43zwGzGHz0i0rLy0S0APRMGQdTvcXYAAAAASUVORK5CYII=",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 3,
+          "RangeHeight": 3,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 2,
+          "TargetHeight": 2
+        }
+      },
+      "text": "$a=@标签 中文\nPRINT $a\n$b=@标签 中文\nPRINT $b\nA 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.done",
+          "status": "failed",
+          "phase": "compile",
+          "message": "入口.ecs:1:5: 表达式末尾存在多余内容 '中文'",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "label/missing-many",
+      "image": "image-labels/random-0.png",
+      "text": "$a=@乙\n$b=@甲\nA 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "55e2648109e6b2ce9f3db8e844374d754e34c5ed92e2dfe9cfb2d67e612132a5"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "找不到搜图标签: 乙, 甲"
+        }
+      ]
+    },
+    {
+      "id": "label/invalid",
+      "image": "image-labels/random-0.png",
+      "labels": {
+        "坏图": {
+          "searchMethod": 5,
+          "ImgBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVQIHWOcO9s+jfMA448eEVn5aAAmLgTYaYvDvAAAAABJRU5ErkJggg==",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 2147483647,
+          "RangeHeight": 3,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 2,
+          "TargetHeight": 2
+        }
+      },
+      "text": "$a=@坏图\nA 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "39c7ca90c30e8c116a6b8a1d2d47c4735247dd31ce85e7492612ca51e7482184"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "Range (0, 0, 2147483647, 3) is outside frame 3x3"
+        }
+      ]
+    },
+    {
+      "id": "label/ocr",
+      "image": "ocr/layout-en-light24.png",
+      "labels": {
+        "识别文字": {
+          "searchMethod": 107,
+          "ImgBase64": "Pikachu Lv. 50",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 500,
+          "RangeHeight": 200,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 500,
+          "TargetHeight": 60
+        }
+      },
+      "text": "$a=@识别文字\nPRINT $a\nA 1",
+      "image_sha256": "f74e8c28c1b7699f65da18e57f0a546439bd30345bc8942f449e896be5516f5d",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "f2fb9dc9b035b227a2ba512e4eebffb2c2fe111d39733383181b264ae1f3ba3a"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 640,
+            "height": 220
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ocr.model",
+          "model": "PP-OCRv6 small",
+          "files": [
+            {
+              "name": "ch_PP-OCRv5_det_mobile.onnx",
+              "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+            },
+            {
+              "name": "ch_PP-OCRv5_rec_mobile.onnx",
+              "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"
+            },
+            {
+              "name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+              "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+            },
+            {
+              "name": "PP-OCRv6_det_small.onnx",
+              "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+            },
+            {
+              "name": "PP-OCRv6_rec_small.onnx",
+              "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+            }
+          ]
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 640,
+            "height": 220
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.image-result",
+          "labelName": "识别文字",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "score": 99.152,
+          "scriptValue": 100,
+          "location": [
+            0,
+            0
+          ],
+          "rangeRect": [
+            0,
+            0,
+            500,
+            200
+          ],
+          "matchRect": [
+            0,
+            0,
+            500,
+            60
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 640,
+            "height": 220
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "100\n"
+        },
+        {
+          "event": "script.log",
+          "message": "100\n"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 3,
+          "column": 1,
+          "action": "按住 A 1 毫秒",
+          "text": "A 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "frame/hold",
+      "image": "image-labels/random-0.png",
+      "labels": {
+        "标签": {
+          "searchMethod": 5,
+          "ImgBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVQIHWOcO9s+jfMA448eEVn5aAAmLgTYaYvDvAAAAABJRU5ErkJggg==",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 3,
+          "RangeHeight": 3,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 2,
+          "TargetHeight": 2
+        }
+      },
+      "text": "WAIT 0\n$a=@标签\nPRINT $a\nX 1",
+      "frame_action": "hold",
+      "before_request": 2,
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "fa14f7ee59bd0198d8e9f1034fad87ca11889eecd2466ba23567b748acc6c012"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "wait",
+                "duration_ms": 0
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "wait",
+                "duration_ms": 0
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "等待 0 秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "等待 0 秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 2,
+          "column": 1,
+          "action": "设置变量 $a",
+          "text": "$a=@标签",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "入口.ecs:2:1: 视频帧暂不可用",
+          "source": "入口.ecs",
+          "line": 2,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "id": "frame/stale",
+      "image": "image-labels/random-0.png",
+      "labels": {
+        "标签": {
+          "searchMethod": 5,
+          "ImgBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVQIHWOcO9s+jfMA448eEVn5aAAmLgTYaYvDvAAAAABJRU5ErkJggg==",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 3,
+          "RangeHeight": 3,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 2,
+          "TargetHeight": 2
+        }
+      },
+      "text": "WAIT 0\n$a=@标签\nPRINT $a\nX 1",
+      "frame_action": "stale",
+      "before_request": 2,
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "fa14f7ee59bd0198d8e9f1034fad87ca11889eecd2466ba23567b748acc6c012"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "wait",
+                "duration_ms": 0
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "wait",
+                "duration_ms": 0
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "等待 0 秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "等待 0 秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 2,
+          "column": 1,
+          "action": "设置变量 $a",
+          "text": "$a=@标签",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "入口.ecs:2:1: Video source stopped or frame is stale",
+          "source": "入口.ecs",
+          "line": 2,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "id": "frame/stop",
+      "image": "image-labels/random-0.png",
+      "labels": {
+        "标签": {
+          "searchMethod": 5,
+          "ImgBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVQIHWOcO9s+jfMA448eEVn5aAAmLgTYaYvDvAAAAABJRU5ErkJggg==",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 3,
+          "RangeHeight": 3,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 2,
+          "TargetHeight": 2
+        }
+      },
+      "text": "WAIT 0\n$a=@标签\nPRINT $a\nX 1",
+      "frame_action": "stop",
+      "before_request": 2,
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "fa14f7ee59bd0198d8e9f1034fad87ca11889eecd2466ba23567b748acc6c012"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "wait",
+                "duration_ms": 0
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "wait",
+                "duration_ms": 0
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "等待 0 秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "等待 0 秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 2,
+          "column": 1,
+          "action": "设置变量 $a",
+          "text": "$a=@标签",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "入口.ecs:2:1: Video source stopped or frame is stale",
+          "source": "入口.ecs",
+          "line": 2,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "id": "frame/reuse-latest",
+      "image": "image-labels/random-0.png",
+      "labels": {
+        "标签": {
+          "searchMethod": 5,
+          "ImgBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVQIHWOcO9s+jfMA448eEVn5aAAmLgTYaYvDvAAAAABJRU5ErkJggg==",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 3,
+          "RangeHeight": 3,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 2,
+          "TargetHeight": 2
+        }
+      },
+      "text": "$a=@标签\n$b=@标签\nPRINT $a\nPRINT $b",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "d7c4faac2f9fc49bcb98c2f6e1fc122dd24b5f9f86a97db44cf78b6620a39cd4"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.image-result",
+          "labelName": "标签",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "score": 100.0,
+          "scriptValue": 100,
+          "location": [
+            1,
+            1
+          ],
+          "rangeRect": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "matchRect": [
+            1,
+            1,
+            2,
+            2
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "script.image-result",
+          "labelName": "标签",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "score": 100.0,
+          "scriptValue": 100,
+          "location": [
+            1,
+            1
+          ],
+          "rangeRect": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "matchRect": [
+            1,
+            1,
+            2,
+            2
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "100\n"
+        },
+        {
+          "event": "script.log",
+          "message": "100\n"
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "100\n"
+        },
+        {
+          "event": "script.log",
+          "message": "100\n"
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 4,
+          "column": 1,
+          "action": "调用函数 PRINT",
+          "text": "PRINT $b",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "label/valid-method0",
+      "image": "image-labels/random-0.png",
+      "labels": {
+        "标签中文": {
+          "searchMethod": 0,
+          "ImgBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVQIHWOcO9s+jfMA448eEVn5aAAmLgTYaYvDvAAAAABJRU5ErkJggg==",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 3,
+          "RangeHeight": 3,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 2,
+          "TargetHeight": 2
+        }
+      },
+      "text": "$a=@标签中文\nPRINT $a\n$b=@标签中文\nPRINT $b\nA 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "e4e64466127b0a99652ec0d5c1a923a8fcb69820126208400254111ce689a536"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.image-result",
+          "labelName": "标签中文",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "score": 100.0,
+          "scriptValue": 100,
+          "location": [
+            1,
+            1
+          ],
+          "rangeRect": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "matchRect": [
+            1,
+            1,
+            2,
+            2
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "100\n"
+        },
+        {
+          "event": "script.log",
+          "message": "100\n"
+        },
+        {
+          "event": "script.image-result",
+          "labelName": "标签中文",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "score": 100.0,
+          "scriptValue": 100,
+          "location": [
+            1,
+            1
+          ],
+          "rangeRect": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "matchRect": [
+            1,
+            1,
+            2,
+            2
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "100\n"
+        },
+        {
+          "event": "script.log",
+          "message": "100\n"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 5,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 5,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 5,
+          "column": 1,
+          "action": "按住 A 1 毫秒",
+          "text": "A 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "label/valid-method2",
+      "image": "image-labels/random-0.png",
+      "labels": {
+        "标签中文": {
+          "searchMethod": 2,
+          "ImgBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVQIHWOcO9s+jfMA448eEVn5aAAmLgTYaYvDvAAAAABJRU5ErkJggg==",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 3,
+          "RangeHeight": 3,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 2,
+          "TargetHeight": 2
+        }
+      },
+      "text": "$a=@标签中文\nPRINT $a\n$b=@标签中文\nPRINT $b\nA 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "e4e64466127b0a99652ec0d5c1a923a8fcb69820126208400254111ce689a536"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.image-result",
+          "labelName": "标签中文",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "score": 26808000.0,
+          "scriptValue": 26808000,
+          "location": [
+            1,
+            1
+          ],
+          "rangeRect": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "matchRect": [
+            1,
+            1,
+            2,
+            2
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "26808000\n"
+        },
+        {
+          "event": "script.log",
+          "message": "26808000\n"
+        },
+        {
+          "event": "script.image-result",
+          "labelName": "标签中文",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "score": 26808000.0,
+          "scriptValue": 26808000,
+          "location": [
+            1,
+            1
+          ],
+          "rangeRect": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "matchRect": [
+            1,
+            1,
+            2,
+            2
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "26808000\n"
+        },
+        {
+          "event": "script.log",
+          "message": "26808000\n"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 5,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 5,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 5,
+          "column": 1,
+          "action": "按住 A 1 毫秒",
+          "text": "A 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "label/valid-method5",
+      "image": "image-labels/random-0.png",
+      "labels": {
+        "标签中文": {
+          "searchMethod": 5,
+          "ImgBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVQIHWOcO9s+jfMA448eEVn5aAAmLgTYaYvDvAAAAABJRU5ErkJggg==",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 3,
+          "RangeHeight": 3,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 2,
+          "TargetHeight": 2
+        }
+      },
+      "text": "$a=@标签中文\nPRINT $a\n$b=@标签中文\nPRINT $b\nA 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "e4e64466127b0a99652ec0d5c1a923a8fcb69820126208400254111ce689a536"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.image-result",
+          "labelName": "标签中文",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "score": 100.0,
+          "scriptValue": 100,
+          "location": [
+            1,
+            1
+          ],
+          "rangeRect": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "matchRect": [
+            1,
+            1,
+            2,
+            2
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "100\n"
+        },
+        {
+          "event": "script.log",
+          "message": "100\n"
+        },
+        {
+          "event": "script.image-result",
+          "labelName": "标签中文",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "score": 100.0,
+          "scriptValue": 100,
+          "location": [
+            1,
+            1
+          ],
+          "rangeRect": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "matchRect": [
+            1,
+            1,
+            2,
+            2
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "100\n"
+        },
+        {
+          "event": "script.log",
+          "message": "100\n"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 5,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 5,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 5,
+          "column": 1,
+          "action": "按住 A 1 毫秒",
+          "text": "A 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "label/valid-method11",
+      "image": "image-labels/random-0.png",
+      "labels": {
+        "标签中文": {
+          "searchMethod": 11,
+          "ImgBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVQIHWOcO9s+jfMA448eEVn5aAAmLgTYaYvDvAAAAABJRU5ErkJggg==",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 3,
+          "RangeHeight": 3,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 2,
+          "TargetHeight": 2
+        }
+      },
+      "text": "$a=@标签中文\nPRINT $a\n$b=@标签中文\nPRINT $b\nA 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "e4e64466127b0a99652ec0d5c1a923a8fcb69820126208400254111ce689a536"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.image-result",
+          "labelName": "标签中文",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "score": 100.0,
+          "scriptValue": 100,
+          "location": [
+            0,
+            0
+          ],
+          "rangeRect": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "matchRect": [
+            0,
+            0,
+            2,
+            2
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "100\n"
+        },
+        {
+          "event": "script.log",
+          "message": "100\n"
+        },
+        {
+          "event": "script.image-result",
+          "labelName": "标签中文",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "score": 100.0,
+          "scriptValue": 100,
+          "location": [
+            0,
+            0
+          ],
+          "rangeRect": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "matchRect": [
+            0,
+            0,
+            2,
+            2
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "100\n"
+        },
+        {
+          "event": "script.log",
+          "message": "100\n"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 5,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 5,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 5,
+          "column": 1,
+          "action": "按住 A 1 毫秒",
+          "text": "A 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "label/valid-method14",
+      "image": "image-labels/random-0.png",
+      "labels": {
+        "标签中文": {
+          "searchMethod": 14,
+          "ImgBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAGklEQVQIHWOcO9teP43zwGzGHz0i0rLy0S0APRMGQdTvcXYAAAAASUVORK5CYII=",
+          "RangeX": 0,
+          "RangeY": 0,
+          "RangeWidth": 3,
+          "RangeHeight": 3,
+          "TargetX": 0,
+          "TargetY": 0,
+          "TargetWidth": 2,
+          "TargetHeight": 2
+        }
+      },
+      "text": "$a=@标签中文\nPRINT $a\n$b=@标签中文\nPRINT $b\nA 1",
+      "image_sha256": "a4fd62ef86a22daaef0f4939a79afea906f4e7d6ac69a7a69bd91f371ed62563",
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "e4e64466127b0a99652ec0d5c1a923a8fcb69820126208400254111ce689a536"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "fixed-video",
+            "width": 3,
+            "height": 3
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "video.frame",
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": true,
+          "videoSession": "fixed-video"
+        },
+        {
+          "event": "script.image-result",
+          "labelName": "标签中文",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "score": 100.0,
+          "scriptValue": 100,
+          "location": [
+            1,
+            1
+          ],
+          "rangeRect": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "matchRect": [
+            1,
+            1,
+            2,
+            2
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "100\n"
+        },
+        {
+          "event": "script.log",
+          "message": "100\n"
+        },
+        {
+          "event": "script.image-result",
+          "labelName": "标签中文",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "score": 100.0,
+          "scriptValue": 100,
+          "location": [
+            1,
+            1
+          ],
+          "rangeRect": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "matchRect": [
+            1,
+            1,
+            2,
+            2
+          ],
+          "videoFrame": {
+            "sequence": 1,
+            "timestampNs": "<FRAME_NS>",
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "100\n"
+        },
+        {
+          "event": "script.log",
+          "message": "100\n"
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 1
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 5,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 5,
+            "column": 1,
+            "action": "按住 A 1 毫秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 5,
+          "column": 1,
+          "action": "按住 A 1 毫秒",
+          "text": "A 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    }
+  ]
+}

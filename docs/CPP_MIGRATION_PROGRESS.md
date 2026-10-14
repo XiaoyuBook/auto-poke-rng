@@ -227,3 +227,13 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - 复用已有Unicode/别名/trace、标准十进制舍入和Windows CNG；哈希工具提取为公共`fingerprint`。源码SHA精确，runtimeFiles改记实际EXE/OpenCV/ORT SHA，测试独立验算；实时elapsedMs只验证合法性，固定时钟耗时精确。详见 `ECS_CPP_PARITY.md`。
 - 基线采集曾遗漏`runtime/clients`，已在新OCR缺视频用例接受前补齐并重采，旧17会话和5轨迹不变。文档明确记录为采集环境修正。
 - 下一步：完整脚本图像/OCR共享帧（缓存、坐标错误与诊断）、音频实验、OCR名称/主反查/timeline；状态接口有int32边界与潜在溢出需补冻结差分。随后BDSP/TID和最终无Python发布/实测。完整Goal保持active，实机验收仍未验证。
+
+宿主协议阶段提交：`af0e048`。
+
+## 2026-10-14 脚本内图像/OCR与共享帧兼容
+
+- `script_video.cpp`分离宿主视频适配，复用既有ONNX Runtime/OpenCV/PP-OCRv6及ImageLabel核心；固定图片通过真实PKFRAME1内存由冻结旧宿主回放，30会话精确通过。没有用新实现生成期望，没有新依赖。
+- 修正无帧时静默复用缓存、OCR坐标加法溢出与诊断缺失、多缺失标签、模型/推理/图像事件时钟；所有预检先于控制器租约。每次读取重验时效，同序号新鲜帧允许重复使用。
+- `npm run test:ecs:video:cpp`：31回放+1正式客户端隔离。中文独立目录、System32 PATH、无Python，三种识别执行和三类视频失败后按键/租约释放通过；推理开始时取消只允许中性释放，无后续按键。spawn/DLL审计报告见`node_modules/.tmp/cpp-migration/script-video-isolation.json`。
+- OCR/图像/集合/宿主/日志/控制器相邻回归 **630/630**，冻结重采不变、全量Release和 **8/8 CTest**通过。一次测试发布器文件占用造成链接失败，退出后顺序重建已通过；以后构建与执行同一EXE的测试保持顺序。
+- 仍需OCR名称会话/主反查/timeline、音频实验、状态边界差分、BDSP/TID和无Python最终发布。真实硬件/OCR准确率/长时序未验证，完整Goal未完成。详细比较规则与初采语法样本说明见`ECS_CPP_PARITY.md`。
