@@ -4,6 +4,10 @@ param(
     [switch]$ConfigureOnly
 )
 $ErrorActionPreference = 'Stop'
+# npm can inherit PowerShell 7's module search path while this script runs in
+# Windows PowerShell 5.1. Load the current shell's own hashing/utility module;
+# never bypass SDK checksum verification because an incompatible module shadows it.
+Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $depsRoot = Join-Path $projectRoot '.deps'
 New-Item -ItemType Directory -Force $depsRoot | Out-Null
