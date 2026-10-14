@@ -6,6 +6,8 @@
 
 | 旧实现/职责 | 采用来源、版本与地址 | 兼容性、许可证/分发及成本 | 项目专用部分/状态 |
 | --- | --- | --- | --- |
+| `frlg_vote_runtime.py`：投票、校准和跨轮共同区 | 已验证的计算/Seed回调、Boost.Multiprecision 1.90.0与标准容器/稳定排序；项目冻结源码 `3f2916c` | 沿用既有GPL/BSL，无新增DLL；通用舍入/MSE直接调用现有计算实现 | 项目窗口、首项平手、状态重置及负索引兼容；33连续会话/7,145调用/完整终态、4旧宿主脚本通过。VoteSession供主反查共享，不另建投票历史 |
+| `frlg_main_reverse_runtime.py`与`frlg_candidate_refinement.py`：主扫描/候选选择/细分 | 计划复用上列PokeFinder LCRNG/跳步、已验证VoteSession与36计算回调；原项目没有可直接替代本地细分策略的C++组件 | 无计划新增依赖；保留原GPL代码来源，先冻结旧调用/生成脚本轨迹 | 待实施项目状态桥、扫描顺序、收集/排序及既有细分策略；不能重写RNG或用独立会话代替共享投票 |
 | `frlg_flow_runtime.py`：支持判断与孵蛋Seed等待 | 已验证的生成项目Seed/Catalog/HEX查表；Boost.Multiprecision 1.90.0、既有冻结FRLG源 | 沿用GPL/Boost许可，无新依赖；表已125,027次差分，无需另建数据或搜索算法 | 首项Seed、机型偏移/索引校准/日志为专用算式；5,832调用+9缺表+3宿主脚本精确通过，正式宿主按sidecar接入 |
 | `frlg_ocr_names.py`：编辑距离、候选排名和遇敌范围会话 | [RapidFuzz C++ 3.3.4](https://github.com/rapidfuzz/rapidfuzz-cpp/tree/v3.3.4)、[官方接口](https://rapidfuzz.github.io/rapidfuzz-cpp)；已有生成项目查表/Unicode能力 | MIT、header-only，无新DLL；固定官方ZIP SHA256 `b6bf06f5787af4f20c2d9eee5adfe7dbe8034260dd65f4fd9568e87ca245ede9`，发布附许可 | 标准单位权重Levenshtein；项目分数/剪枝/稳定排序/别名及整表范围为必要适配。25,997冻结调用、29快照与8旧宿主脚本精确通过，正式ScriptRunner已接入 |
 | `tenlines.py`：LCRNG、IV 恢复、定点/野生/游走搜索 | [PokeFinder 4.3.2](https://github.com/Admiral-Fish/PokeFinder/tree/2d5c6afed9240f2bdb98634b5b8b1fab352aefa5)，沿用当前 pin | GPL-3.0-or-later，随产物附许可/对应源码；纯 C++ 无 Qt。已对照上游 LCRNGReverse 和旧 Python 的常量及枚举 | 直接编译 RNG 原文件；筛选/稳定顺序/游走缺陷和序列化需适配原契约，差分后接入 |
@@ -56,6 +58,7 @@
 | C07/E09 ECS内图像/OCR | 30个冻结旧宿主会话；既有PNG、真实PKFRAME1/ORT、五类模板/文字标签/中英日文/边界/锁占用/过时/停止 | 原始识别/分数/坐标/请求/诊断顺序和最终错误精确；仅规范化时钟、实时时长及最终合并进度；同模型目录SHA精确 | `npm run test:ecs:video:cpp`；`tools/freeze-script-host-video.py` | 31回放+1正式客户端隔离通过；推理取消和帧失败后无后续控制、按键与租约释放；模拟不替代实机 |
 | C08/C09/B08/G08 名称会话 | 25,997冻结调用、630遇敌表、29快照、8真实ECS包装/加载脚本；固定种子42、别名/Unicode/清空/范围变更 | 所有候选、完整scores/scoredCount/排序/诊断/错误/源码位置精确，仅归一化时钟；正式ScriptRunner独立中文目录无Python，取消/释放/新运行状态重置 | `npm run test:frlg:ocr-names:cpp`；`npm run benchmark:frlg:ocr-names:cpp` | 48/48通过；旧14/14；图像判定与设备为模拟，详见FRLG_OCR_NAMES_CPP_PARITY.md |
 | A08/B09 流程辅助 | 5,832调用、9缺表、3旧宿主脚本；所有物种/方法、Seed两游戏十模式/索引端点/首匹配、随机731、INT32边界 | 结果、全部日志及错误/源码位置精确；中间任意精度，ECS返回时才回绕；中文独立目录/System32 PATH/模块审计 | `npm run test:frlg:flow:cpp`；`tools/freeze-frlg-script-flow.py` | 5/5通过，旧stateful 8/8、相邻105/105及8/8 CTest；缺sidecar按旧行为失败且不发后续按键 |
+| A09/B10 Vote共同区 | 33连续会话、7,145调用和完整终态；随机731、INT32端点/负周期与窗口/负索引/200容量/无Seed；4真实旧宿主脚本 | 每次调用/错误、状态数组和排序全精确；冷/热进程新会话一致；中文隔离目录/System32 PATH/无效Python、失败后无X且租约和按键释放 | `npm run test:frlg:vote:cpp`；`tools/freeze-frlg-vote.py` | 39/39通过；相邻63/63、Release及8/8 CTest。缺sidecar与扩配置未reset错误按旧行为；模拟不替代实机 |
 | E07 ECS 编辑器 | 实际页面、中文库、Unicode、错误导航；Python 路径无效 | 正式 IPC 到 C++ validate；诊断/行号/库路径精确 | `npm run test:ecs:compiler:electron` | 通过；完整 script-editor 的 compact-height 断言在新/冻结启动器均失败，单列跟踪 |
 | G05 ECS 编译隔离/性能 | EXE/OpenCV-only、中文目录、所有真实 ECS；新进程同校验请求各3次 | 模块无 Python/ORT/开发目录；先比较结果再记录时间 | `npm run test:ecs:compiler:cpp`；`npm run benchmark:ecs:compiler:cpp` | 通过；仅编译器，不含尚未迁移的执行器 |
 | C01 OCR | 冻结旧提交的 64 张合成图片、153 项模型响应 + 202 项业务/裁剪轨迹 | 文字/框/五位小数置信度/业务结论精确；真实画面准确率未验证 | `npm run test:ocr:cpp`、`test:ocr:electron`、`benchmark:ocr:cpp`；原生 CTest | 原生 164 Node + 202 业务、Electron、隔离运行通过；详见 OCR_CPP_PARITY.md |

@@ -81,6 +81,7 @@ target_sources(runtime_core PRIVATE src/image_label_assets.cpp src/frlg_script_c
 target_link_libraries(runtime_core PUBLIC boost_json)
 target_sources(runtime_core PRIVATE src/frlg_ocr_names.cpp)
 target_sources(runtime_core PRIVATE src/frlg_script_flow.cpp)
+target_sources(runtime_core PRIVATE src/frlg_vote.cpp)
 target_link_libraries(runtime_core PRIVATE rapidfuzz::rapidfuzz)
 target_sources(runtime_core PRIVATE src/frlg_project_common.cpp src/frlg_project_seeds.cpp src/frlg_project_prepare.cpp src/script_logs.cpp src/script_diagnostics.cpp src/fingerprint.cpp src/script_video.cpp)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)

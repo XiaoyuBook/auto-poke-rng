@@ -1,4 +1,5 @@
 #include "frlg_script_stateful.hpp"
+#include "frlg_vote.hpp"
 #include "ecs_value.hpp"
 #include <Core/RNG/LCRNG.hpp>
 #include <algorithm>
@@ -34,176 +35,6 @@ void add_callback(ScriptCallbacks& out, const std::string& name, size_t count,
         return fn(input);
     };
 }
-
-int trunc_div(int left, int right) {
-    if (right == 0) throw Error("DIVISION_BY_ZERO", "除数不能为 0");
-    const int quotient = std::abs(left) / std::abs(right);
-    return ((left < 0) != (right < 0)) ? -quotient : quotient;
-}
-int signed_round(int numerator, int denominator) {
-    if (denominator <= 0) return 0;
-    const int half = trunc_div(denominator, 2);
-    return numerator >= 0 ? trunc_div(ecs::int32(ecs::Integer(numerator) + half), denominator)
-                          : -trunc_div(ecs::int32(ecs::Integer(-numerator) + half), denominator);
-}
-int candidate_mse(int seed_distance, int frame_distance, int seed_weight, int frame_weight) {
-    const auto square=[](int weight,int distance) { return ecs::int32(ecs::Integer(weight) * distance * distance); };
-    return ecs::int32(ecs::Integer(square(seed_weight,seed_distance)) + square(frame_weight,frame_distance));
-}
-
-class Vote {
-    using Pair = std::array<int,3>;
-    std::function<int(int,int)> seed_value_;
-    int phase_half_=40, phase_slots_=81, ring_half_=0, ring_slots_=1, period_=0;
-    int frame_window_=2, seed_window_=1, seed_half_=20, seed_slots_=41;
-    int stop_lead_=4, stable_rounds_=3;
-    std::vector<int> phase_, ring_, seed_, joint_keys_, joint_votes_, frame_samples_, seed_samples_, ring_samples_, seed_calibration_;
-    int sample_mean_=0, seed_sample_mean_=0, ring_sample_mean_=0, ring_window_=2;
-    int phase_peak_=0, phase_lead_=0, phase_peak_slot_=-1, true_frame_=0, ring_mode_=0, seed_center_=0, joint_lead_=0;
-    int stable_count_=0, last_best_slot_=-1, stop_flag_=0, stop_reason_=0, truth_streak_=0;
-    int seed_calibration_target_=0, seed_calibration_votes_=0;
-    int common_enabled_=0, common_strict_=0, common_bad_=0, common_submitted_=0, common_usable_=0, common_ambiguous_=0;
-    std::vector<std::vector<Pair>> common_rounds_; std::vector<Pair> common_current_;
-    int common_best_seed_low_=0,common_best_seed_high_=0,common_best_adv_low_=0,common_best_adv_high_=0;
-    int common_best_coverage_=0,common_best_seed_span_=0,common_best_adv_span_=0;
-    int common_index_low_=0,common_index_high_=0,common_envelope_adv_low_=0,common_envelope_adv_high_=0;
-    int common_seed_span_limit_=100, common_adv_span_limit_=30, common_rank_enabled_=1;
-    static int abs_value(int value) { return value < 0 ? -value : value; }
-    int phase_absolute(int raw,int frame_cumulative,int tv) const {
-        int absolute=raw+frame_cumulative;
-        if(tv==1&&period_>0) { int k=signed_round(absolute,period_); int remainder=absolute-k*period_; if(remainder==-phase_half_)remainder=phase_half_; return remainder; }
-        return absolute;
-    }
-    static std::pair<int,int> cluster(const std::vector<int>& samples,int previous,bool frame_axis) {
-        if(samples.size()<2)return {0,2};
-        const int radius=std::max(frame_axis?3:2,previous); int best_count=-1,best_sum=0,best_kernel=0,best_spread=0;
-        for(int kernel:samples) { std::vector<int> values;for(int value:samples)if(abs_value(value-kernel)<=radius)values.push_back(value);int spread=values.empty()?0:*std::max_element(values.begin(),values.end())-*std::min_element(values.begin(),values.end());if(static_cast<int>(values.size())>best_count||(static_cast<int>(values.size())==best_count&&abs_value(kernel)<abs_value(best_kernel))){best_count=static_cast<int>(values.size());best_sum=std::accumulate(values.begin(),values.end(),0);best_kernel=kernel;best_spread=spread;} }
-        const int centre=signed_round(best_sum,best_count); int max_distance=0;for(int value:samples)if(abs_value(value-best_kernel)<=radius)max_distance=std::max(max_distance,abs_value(value-centre));return {centre,std::min(10,std::max(2,max_distance))};
-    }
-    std::tuple<int,int,int> best_slot(const std::vector<int>& values,int half,int window) const {
-        int best=-1,stack=0,distance=INT_MAX;for(size_t slot=0;slot<values.size();++slot){if(values[slot]<=0)continue;int total=0;for(int i=std::max<int>(0,int(slot)-window);i<std::min<int>(values.size(),int(slot)+window+1);++i)total+=values[i];const int d=abs_value(int(slot)-half);if(total>stack||(total==stack&&d<distance)){best=int(slot);stack=total;distance=d;}}return {best,stack,distance};
-    }
-    int common_collect_pair(int ms,int adv,int index) {
-        if(!common_enabled_)return 0;Pair pair{ms,adv,index};if(std::find(common_current_.begin(),common_current_.end(),pair)!=common_current_.end())return 1;if(common_current_.size()>=200){common_bad_=1;return 0;}common_current_.push_back(pair);std::sort(common_current_.begin(),common_current_.end());return 1;
-    }
-    void recompute_common() {
-        if (common_rounds_.empty()) { common_usable_ = 0; return; }
-        struct Point { int seed, adv, index, round; };
-        std::vector<Point> points;
-        for (size_t round = 0; round < common_rounds_.size(); ++round)
-            for (const auto& pair : common_rounds_[round]) points.push_back({pair[0], pair[1], pair[2], static_cast<int>(round)});
-        bool found = false;
-        int best_coverage = 0, best_adv_span = INT_MAX, best_seed_span = INT_MAX, best_seed_low = 0;
-        int best_seed_high = 0, best_adv_low = 0, best_adv_high = 0, best_index_low = 0, best_index_high = 0;
-        std::set<int> seed_starts;
-        for (const auto& point : points) seed_starts.insert(point.seed);
-        for (const int seed_low : seed_starts) {
-            const int seed_high = seed_low + common_seed_span_limit_;
-            std::vector<Point> y_points;
-            for (const auto& point : points)
-                if (seed_low <= point.seed && point.seed <= seed_high) y_points.push_back(point);
-            std::sort(y_points.begin(), y_points.end(), [](const Point& left, const Point& right) {
-                return std::tie(left.adv, left.seed, left.index) < std::tie(right.adv, right.seed, right.index);
-            });
-            std::vector<int> counts(common_rounds_.size(), 0);
-            size_t left = 0;
-            int coverage = 0;
-            for (size_t right = 0; right < y_points.size(); ++right) {
-                const int round = y_points[right].round;
-                if (counts[round]++ == 0) ++coverage;
-                while (left <= right && y_points[right].adv - y_points[left].adv > common_adv_span_limit_
-                       && counts[y_points[left].round] <= 1) {
-                    if (--counts[y_points[left].round] == 0) --coverage;
-                    ++left;
-                }
-                if (coverage == 0) continue;
-                std::vector<Point> x_points(y_points.begin() + static_cast<std::ptrdiff_t>(left), y_points.begin() + static_cast<std::ptrdiff_t>(right + 1));
-                std::sort(x_points.begin(), x_points.end(), [](const Point& a, const Point& b) {
-                    return std::tie(a.seed, a.adv, a.index) < std::tie(b.seed, b.adv, b.index);
-                });
-                std::vector<int> x_counts(common_rounds_.size(), 0);
-                size_t x_left = 0;
-                int x_coverage = 0;
-                for (size_t x_right = 0; x_right < x_points.size(); ++x_right) {
-                    const int x_round = x_points[x_right].round;
-                    if (x_counts[x_round]++ == 0) ++x_coverage;
-                    while (x_left <= x_right && x_coverage == coverage && x_counts[x_points[x_left].round] > 1) {
-                        --x_counts[x_points[x_left].round];
-                        ++x_left;
-                    }
-                    if (x_coverage != coverage) continue;
-                    std::vector<Point> selected(x_points.begin() + static_cast<std::ptrdiff_t>(x_left), x_points.begin() + static_cast<std::ptrdiff_t>(x_right + 1));
-                    std::vector<Point> actual_window;
-                    for (const auto& point : selected)
-                        if (point.seed <= x_points[x_right].seed) actual_window.push_back(point);
-                    if (actual_window.empty()) continue;
-                    int actual_seed_low = INT_MAX, actual_seed_high = INT_MIN;
-                    int actual_adv_low = INT_MAX, actual_adv_high = INT_MIN;
-                    int actual_index_low = INT_MAX, actual_index_high = INT_MIN;
-                    for (const auto& point : actual_window) {
-                        actual_seed_low = std::min(actual_seed_low, point.seed);
-                        actual_seed_high = std::max(actual_seed_high, point.seed);
-                        actual_adv_low = std::min(actual_adv_low, point.adv);
-                        actual_adv_high = std::max(actual_adv_high, point.adv);
-                        actual_index_low = std::min(actual_index_low, point.index);
-                        actual_index_high = std::max(actual_index_high, point.index);
-                    }
-                    if (actual_adv_high - actual_adv_low > common_adv_span_limit_) continue;
-                    const int adv_span = actual_adv_high - actual_adv_low;
-                    const int seed_span = actual_seed_high - actual_seed_low;
-                    const bool better = !found || coverage > best_coverage
-                        || (coverage == best_coverage && (adv_span < best_adv_span
-                        || (adv_span == best_adv_span && (seed_span < best_seed_span
-                        || (seed_span == best_seed_span && actual_seed_low > best_seed_low)))));
-                    if (better) {
-                        found = true; best_coverage = coverage; best_adv_span = adv_span; best_seed_span = seed_span;
-                        best_seed_low = actual_seed_low; best_seed_high = actual_seed_high;
-                        best_adv_low = actual_adv_low; best_adv_high = actual_adv_high;
-                        best_index_low = actual_index_low; best_index_high = actual_index_high;
-                    }
-                }
-            }
-        }
-        if (!found) { common_usable_ = 0; return; }
-        common_best_coverage_ = best_coverage;
-        common_best_seed_low_ = best_seed_low; common_best_seed_high_ = best_seed_high;
-        common_best_adv_low_ = best_adv_low; common_best_adv_high_ = best_adv_high;
-        common_best_seed_span_ = best_seed_span; common_best_adv_span_ = best_adv_span;
-        common_index_low_ = best_index_low; common_index_high_ = best_index_high;
-        common_envelope_adv_low_ = best_adv_low; common_envelope_adv_high_ = best_adv_high;
-        common_usable_ = common_rank_enabled_ && best_coverage >= 3 && best_coverage * 2 > static_cast<int>(common_rounds_.size());
-    }
-public:
-    explicit Vote(std::function<int(int,int)> seed_value):seed_value_(std::move(seed_value)){reset();}
-    int set_config(const Args&a){phase_half_=std::clamp(i32(a[0]),1,157);phase_slots_=phase_half_*2+1;ring_half_=std::clamp(i32(a[2]),0,6);ring_slots_=ring_half_*2+1;period_=i32(a[4]);frame_window_=i32(a[5]);seed_window_=i32(a[6]);seed_half_=std::clamp(i32(a[7]),1,20);seed_slots_=seed_half_*2+1;stop_lead_=i32(a[9]);stable_rounds_=i32(a[10]);return 1;}
-    int reset(){phase_.assign(phase_slots_,0);ring_.assign(ring_slots_,0);seed_.assign(seed_slots_,0);joint_keys_.clear();joint_votes_.clear();frame_samples_.clear();seed_samples_.clear();ring_samples_.clear();stable_count_=0;last_best_slot_=-1;stop_flag_=stop_reason_=truth_streak_=0;phase_peak_=phase_lead_=0;phase_peak_slot_=-1;true_frame_=ring_mode_=seed_center_=joint_lead_=0;common_current_.clear();common_submitted_=0;if(!common_strict_)common_reset();return 1;}
-    int reset_seed_calibration(){seed_calibration_.clear();seed_calibration_target_=seed_calibration_votes_=0;return 1;}
-    int vote_candidate(const Args&a){int sr=i32(a[0]),fr=i32(a[1]),sc=i32(a[2]),fc=i32(a[3]),same=i32(a[4]),tv=i32(a[5]);int phase=phase_absolute(fr,fc,tv),ps=phase+phase_half_;if(ps>=0&&ps<phase_slots_)phase_[ps]++;int absolute=fr+fc,ring=signed_round(absolute,period_),rs=ring+ring_half_;if(tv!=1||period_<=0)rs=ring_half_;if(rs>=0&&rs<ring_slots_)ring_[rs]++;int ss=sr+sc+seed_half_;bool seed_valid=ss>=0&&ss<seed_slots_;if(seed_valid)seed_[ss]++;if(ps>=0&&ps<phase_slots_){int key=same?ps:(seed_valid?ss*phase_slots_+ps:-1);if(key>=0){auto it=std::find(joint_keys_.begin(),joint_keys_.end(),key);if(it==joint_keys_.end()){if(joint_keys_.size()<256){joint_keys_.push_back(key);joint_votes_.push_back(1);}}else joint_votes_[it-joint_keys_.begin()]++;}}return 1;}
-    int decide(const Args&a){int tv=i32(a[0]),fc=i32(a[1]),sc=i32(a[2]);auto [slot,peak,peak_distance]=best_slot(phase_,phase_half_,frame_window_);(void)peak_distance;if(slot<0)return 0;phase_peak_slot_=slot;phase_peak_=peak;phase_lead_=peak;int second=0;for(size_t i=0;i<phase_.size();++i)if(phase_[i]&&abs_value(int(i)-slot)>frame_window_){int total=0;for(int j=std::max<int>(0,int(i)-frame_window_);j<std::min<int>(phase_.size(),int(i)+frame_window_+1);++j)total+=phase_[j];second=std::max(second,total);}phase_lead_=peak-second;auto [ring_slot,ring_stack,ring_distance]=best_slot(ring_,ring_half_,0);(void)ring_stack;(void)ring_distance;ring_mode_=ring_slot>=0?ring_slot-ring_half_:0;if(frame_samples_.size()){auto p=cluster(frame_samples_,frame_window_,true);sample_mean_=p.first;frame_window_=p.second;}if(seed_samples_.size()){auto p=cluster(seed_samples_,seed_window_,false);seed_sample_mean_=p.first;seed_window_=p.second;}if(ring_samples_.size())ring_sample_mean_=cluster(ring_samples_,2,false).first;seed_center_=seed_sample_mean_-sc;true_frame_=(tv&&period_>0&&ring_samples_.size()>=2?ring_sample_mean_:ring_mode_)*period_+slot-phase_half_-fc;if(!(tv&&period_>0))true_frame_=sample_mean_;if(joint_votes_.empty())joint_lead_=0;else{auto sorted=joint_votes_;std::sort(sorted.begin(),sorted.end());joint_lead_=sorted.back()-(sorted.size()>1?sorted[sorted.size()-2]:0);}return 1;}
-    int update_stop(){if(truth_streak_>=2){stop_reason_=stop_flag_=1;return 1;}int rounds=std::clamp(signed_round(frame_window_,2),2,4);int denominator=phase_peak_*2-phase_lead_;int ratio=phase_peak_&&denominator>0?phase_peak_*100/denominator:0;if(phase_peak_slot_==last_best_slot_&&ratio>=70)stable_count_++;else{stable_count_=1;last_best_slot_=phase_peak_slot_;}if(stable_count_>=rounds){stop_reason_=stop_flag_=2;return 1;}stop_flag_=0;return 0;}
-    int remember_truth(const Args&a){int truth=i32(a[0]),distance=i32(a[1]);truth_streak_=truth&&distance<=frame_window_?truth_streak_+1:(truth?1:0);return 1;}
-    int set_frame_window(const Args&a){frame_samples_.push_back(phase_absolute(i32(a[0]),i32(a[1]),i32(a[2])));if(frame_samples_.size()>6)frame_samples_.erase(frame_samples_.begin());if(frame_samples_.size()<2){sample_mean_=0;frame_window_=2;}else{auto p=cluster(frame_samples_,frame_window_,true);sample_mean_=p.first;frame_window_=p.second;}return 1;}
-    int set_seed_window(const Args&a){seed_samples_.push_back(i32(a[0])+i32(a[1]));if(seed_samples_.size()>6)seed_samples_.erase(seed_samples_.begin());if(seed_samples_.size()<2){seed_sample_mean_=0;seed_window_=2;}else{auto p=cluster(seed_samples_,seed_window_,false);seed_sample_mean_=p.first;seed_window_=p.second;}return 1;}
-    int set_seed_calibration(const Args&a){seed_calibration_.push_back(i32(a[0])+i32(a[1]));if(seed_calibration_.size()>12)seed_calibration_.erase(seed_calibration_.begin());std::map<int,int> counts;for(int value:seed_calibration_)counts[value]++;int best=0,best_count=-1;for(const auto&[value,count]:counts)if(count>best_count||(count==best_count&&(abs_value(value-seed_sample_mean_)<abs_value(best-seed_sample_mean_)||(abs_value(value-seed_sample_mean_)==abs_value(best-seed_sample_mean_)&&abs_value(value-seed_calibration_target_)<abs_value(best-seed_calibration_target_))))){best=value;best_count=count;}seed_calibration_target_=best;seed_calibration_votes_=best_count;return 1;}
-    int set_ring_window(const Args&a){int raw=i32(a[0]),cum=i32(a[1]),tv=i32(a[2]);if(tv&&period_>0){ring_samples_.push_back(signed_round(raw+cum,period_));if(ring_samples_.size()>6)ring_samples_.erase(ring_samples_.begin());auto p=cluster(ring_samples_,2,false);ring_sample_mean_=p.first;ring_window_=p.second;}return 1;}
-    int candidate_stack(const Args&a)const{int slot=phase_absolute(i32(a[0]),i32(a[1]),i32(a[2]))+phase_half_;if(slot<0||slot>=phase_slots_)return 0;int total=0;for(int i=std::max(0,slot-frame_window_);i<std::min(phase_slots_,slot+frame_window_+1);++i)total+=phase_[i];return total;}
-    int candidate_outlier(const Args&a)const{return int(frame_samples_.size()>=2&&phase_peak_>1&&abs_value(phase_absolute(i32(a[0]),i32(a[1]),i32(a[2]))-sample_mean_)>frame_window_*3);}
-    int seed_outlier(const Args&a)const{return int(seed_samples_.size()>=2&&abs_value(i32(a[0])+i32(a[1])-seed_sample_mean_)>seed_window_*3);}
-    int tv_outlier(const Args&a)const{return int(i32(a[2])&&period_>0&&ring_samples_.size()>=2&&abs_value(signed_round(i32(a[0])+i32(a[1]),period_)-ring_sample_mean_)>ring_window_*3);}
-    int common_reset(){common_rounds_.clear();common_current_.clear();common_bad_=common_submitted_=common_usable_=common_ambiguous_=common_best_coverage_=0;return 1;}
-    int common_start(){if(common_enabled_){common_current_.clear();common_bad_=common_submitted_=0;}return 1;}
-    int common_set_strict(const Args&a){common_enabled_=i32(a[0])==1;common_strict_=common_enabled_;if(!common_enabled_)common_reset();return 1;}
-    int common_collect_pair_cb(const Args&a){return common_collect_pair(i32(a[0]),i32(a[1]),i32(a[2]));}
-    int common_collect_cb(const Args&a){if(!common_enabled_||!seed_value_)return 0;int game=i32(a[0]),index=i32(a[1])+i32(a[2]),adv=i32(a[3])+i32(a[4]),platform=i32(a[5]);int max=seed_value_(game,-1);if(index<0||index>max){common_bad_=1;return 0;}return common_collect_pair(seed_value_(game,index)+platform,adv,index);}
-    int common_submit(){if(!common_enabled_){common_current_.clear();return 0;}if(common_submitted_)return 0;common_submitted_=1;if(common_bad_||common_current_.empty()){common_usable_=0;return 0;}if(std::find(common_rounds_.begin(),common_rounds_.end(),common_current_)!=common_rounds_.end())return 0;common_rounds_.push_back(common_current_);recompute_common();return 1;}
-    int common_select()const{if(!common_enabled_||common_bad_||common_current_.empty())return -1;if(common_current_.size()==1)return 0;if(!common_usable_)return -1;int match=-1;for(size_t i=0;i<common_current_.size();++i){const auto&p=common_current_[i];if(p[0]>=common_best_seed_low_&&p[0]<=common_best_seed_high_&&p[1]>=common_best_adv_low_&&p[1]<=common_best_adv_high_){if(match>=0)return -1;match=int(i);}}return match;}
-    int common_predict(const Args&a)const{return common_enabled_&&common_usable_&&!common_bad_?trunc_div(common_best_adv_low_+common_best_adv_high_,2)-i32(a[1]):i32(a[0])-i32(a[1]);}
-    int common_index(const Args&a)const{int slot=i32(a[0]);return slot>=0&&slot<static_cast<int>(common_current_.size())?common_current_[slot][2]:-1;}
-    int common_adv(const Args&a)const{int slot=i32(a[0]);return slot>=0&&slot<static_cast<int>(common_current_.size())?common_current_[slot][1]:-1;}
-    int common_distance(const Args&a)const{if(!common_enabled_||!common_usable_||common_bad_)return 0;int index=i32(a[0]),adv=i32(a[1]),dx=std::max({common_index_low_-index,0,index-common_index_high_}),dy=std::max({common_envelope_adv_low_-adv,0,adv-common_envelope_adv_high_});return candidate_mse(dx,dy,i32(a[2]),i32(a[3]));}
-    int getter(const std::string&name)const{if(name=="投票取停糖原因")return stop_reason_;if(name=="投票取帧中心")return sample_mean_;if(name=="投票取剩余帧中心")return period_>0?sample_mean_%period_:sample_mean_;if(name=="投票取动态窗"||name=="投票取剩余帧动态窗")return frame_window_;if(name=="投票取剩余帧样本数")return int(frame_samples_.size());if(name=="投票取Seed动态窗")return seed_window_;if(name=="投票取Seed样本数")return int(seed_samples_.size());if(name=="投票取圈动态窗"||name=="投票取TV帧动态窗")return ring_window_;if(name=="投票取TV帧中心")return ring_sample_mean_;if(name=="投票取TV帧样本数")return int(ring_samples_.size());if(name=="投票取真帧")return true_frame_;if(name=="投票取帧领先")return phase_lead_;if(name=="投票取帧最高堆")return phase_peak_;if(name=="投票取稳定计数")return stable_count_;if(name=="投票取Seed中心")return seed_center_;if(name=="投票取Seed绝对中心")return seed_sample_mean_;if(name=="投票取Seed校准目标")return seed_calibration_target_;if(name=="投票取Seed校准目标票数")return seed_calibration_votes_;if(name=="投票取Seed校准样本数")return int(seed_calibration_.size());if(name=="投票取联合领先")return joint_lead_;return 0;}
-    ScriptCallbacks callbacks(){ScriptCallbacks out;add_callback(out,"投票设置配置",11,[this](const Args&a){return int_json(set_config(a));});add_callback(out,"投票重置",0,[this](const Args&){return int_json(reset());});add_callback(out,"投票重置Seed校准",0,[this](const Args&){return int_json(reset_seed_calibration());});add_callback(out,"投票投候选",7,[this](const Args&a){return int_json(vote_candidate(a));});add_callback(out,"投票决策",3,[this](const Args&a){return int_json(decide(a));});add_callback(out,"投票更新停糖",0,[this](const Args&){return int_json(update_stop());});add_callback(out,"投票记真值解",2,[this](const Args&a){return int_json(remember_truth(a));});add_callback(out,"算相位绝对",3,[this](const Args&a){return int_json(phase_absolute(i32(a[0]),i32(a[1]),i32(a[2])));});add_callback(out,"投票查候选票堆",3,[this](const Args&a){return int_json(candidate_stack(a));});add_callback(out,"投票候选是否离群",3,[this](const Args&a){return int_json(candidate_outlier(a));});add_callback(out,"投票TV帧候选是否离群",3,[this](const Args&a){return int_json(tv_outlier(a));});add_callback(out,"投票设置帧窗",3,[this](const Args&a){return int_json(set_frame_window(a));});add_callback(out,"投票设置Seed窗",2,[this](const Args&a){return int_json(set_seed_window(a));});add_callback(out,"投票设置Seed校准样本",2,[this](const Args&a){return int_json(set_seed_calibration(a));});add_callback(out,"投票Seed候选是否离群",2,[this](const Args&a){return int_json(seed_outlier(a));});add_callback(out,"投票设置圈窗",3,[this](const Args&a){return int_json(set_ring_window(a));});add_callback(out,"投票设置TV帧窗",3,[this](const Args&a){return int_json(set_ring_window(a));});add_callback(out,"投票打印直方图",1,[](const Args&){return int_json(1);});add_callback(out,"共同区重置",0,[this](const Args&){return int_json(common_reset());});add_callback(out,"共同区开始扫描",0,[this](const Args&){return int_json(common_start());});add_callback(out,"共同区设置严格模式",1,[this](const Args&a){return int_json(common_set_strict(a));});add_callback(out,"共同区选择本轮配对",0,[this](const Args&){return int_json(common_select());});add_callback(out,"共同区取本轮索引",1,[this](const Args&a){return int_json(common_index(a));});add_callback(out,"共同区取本轮ADV",1,[this](const Args&a){return int_json(common_adv(a));});add_callback(out,"共同区预测ADV",2,[this](const Args&a){return int_json(common_predict(a));});add_callback(out,"共同区收集",6,[this](const Args&a){return int_json(common_collect_cb(a));});add_callback(out,"共同区收集配对",3,[this](const Args&a){return int_json(common_collect_pair_cb(a));});add_callback(out,"共同区提交",0,[this](const Args&){return int_json(common_submit());});add_callback(out,"共同区重算",0,[this](const Args&){recompute_common();return int_json(1);});add_callback(out,"共同区排序",1,[](const Args&){return int_json(1);});add_callback(out,"共同区记录解释包络",0,[](const Args&){return int_json(1);});add_callback(out,"共同区评价矩形",0,[](const Args&){return int_json(1);});add_callback(out,"共同区记录最优窗口",0,[](const Args&){return int_json(1);});add_callback(out,"共同区候选加权距离",4,[this](const Args&a){return int_json(common_distance(a));});add_callback(out,"共同区打印",0,[](const Args&){return int_json(1);});for(const std::string name:{"投票取停糖原因","投票取帧中心","投票取剩余帧中心","投票取动态窗","投票取剩余帧动态窗","投票取剩余帧样本数","投票取Seed动态窗","投票取Seed样本数","投票取圈动态窗","投票取TV帧中心","投票取TV帧动态窗","投票取TV帧样本数","投票取真帧","投票取帧领先","投票取帧最高堆","投票取稳定计数","投票取Seed中心","投票取Seed绝对中心","投票取Seed校准目标","投票取Seed校准目标票数","投票取Seed校准样本数","投票取联合领先"})add_callback(out,name,0,[this,name](const Args&){return int_json(getter(name));});return out;}
-};
 
 class Bingo {
     std::function<void(const std::string&)> log_;
@@ -421,14 +252,10 @@ ScriptCallbacks stateful_extern_functions(const std::filesystem::path& root,cons
         for (const auto& [name,callback] : values) out[name]=[owner,callback](const Json& input){return callback(input);};
     };
     const auto tables=table_extern_functions(root);
-    auto seed_value=[tables](int game,int index) {
-        try {
-            const auto name=index<0?"取Seed最大索引":"取MS";
-            return i32(tables.at(name)(index<0?Json::array({Json(game)}):Json::array({Json(game),Json(index)})));
-        } catch (...) { return -1; }
-    };
-    auto vote=std::make_shared<Vote>(seed_value);
-    merge_owned(vote,vote->callbacks());
+    if (std::filesystem::is_regular_file(root/L"python_vote.json")) {
+        auto vote=std::make_shared<VoteSession>(tables,std::filesystem::is_regular_file(root/L"seed_tables.json"));
+        merge_owned(vote,vote->callbacks());
+    }
     auto bingo=std::make_shared<Bingo>([emit_log](const std::string& value){if(emit_log)emit_log(value);},[emit_bingo](const Json& state){if(emit_bingo)emit_bingo(state);});
     merge_owned(bingo,bingo->callbacks());
     // Egg reverse uses the same generated gender table as the stateless FRLG
