@@ -2,6 +2,7 @@
 #include "frlg_rng.hpp"
 #include "frlg_planner.hpp"
 #include "frlg_precalibration.hpp"
+#include "frlg_project.hpp"
 #include "pokefinder_iv.hpp"
 #include <Core/Gen8/Generators/StaticGenerator8.hpp>
 #include <Core/Gen8/States/State8.hpp>
@@ -105,6 +106,7 @@ Json generate(const Json& args) {
 Json PokeFinderStaticService::command(const std::string& method, const Json& args) {
     if (method == "frlg.compute") return frlg::compute(args);
     if (method == "frlg.finalize") return frlg::precalibration::finalize(args);
+    if (method == "frlg.materialize_libraries") return frlg::project::materialize_libraries(args);
     if (method.starts_with("frlg.")) return frlg::planner_command(method,args);
     if (method == "static.generate") return generate(args);
     if (method == "iv.calculate") return calculate_ivs(args);

@@ -166,3 +166,15 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - 未提交草稿保留：`runtime/include/frlg_execution_native.hpp`、`runtime/src/frlg_execution_native.cpp`、`tests/frlg-native-execution.cjs`，均未接入 CMake/生产 prepare 或通过正式生成器兼容验收。
 - 新增未提交冻结工具草稿 `tools/freeze-frlg-generator.py`，计划使用冻结 Git 旧生成器和正式 0.0.2 ZIP 建立全文件快照。首次运行在创建计划时发现固定 Seed `7422` 对 `lg_nx2` 不可达，已停止；尚未生成 `tests/fixtures/frlg-generator-reference.zip`，不能将计划中的样本数量计为已通过。恢复后先按各游戏冻结 Seed 表选择可达输入，再完成旧基线。
 - 用户原有未跟踪 `artifacts/` 未修改、未提交。恢复后先核查工作区，再继续真实生成器、完整宿主/BDSP 流程、最终生产 Python 清理及 Release 验收。
+
+## 2026-10-14 恢复推进：真实生成基线与原生库转换
+
+- 收到继续 Goal 的指令，已核实任务状态恢复为 active，工作区沿用暂停断点；用户 `artifacts/` 不变。
+- `tools/freeze-frlg-generator.py` 从冻结 Git 旧实现和固定 SHA 的正式 0.0.2 ZIP 导出 **42 项完整项目基线（21 正常、21 非法参数）**。覆盖正式/时间轴、火红/叶绿、日版御三家、运行选项、校准加载/开关、图鉴确认与用户备注。全量源脚本/库及两份真实 IL 作为生成输入，额外资源复制用中文空格路径验证；不把代表标签计为完整识别准确率验证。
+- 冻结工具修正了样本 Seed 跨游戏不可达及遗漏 `lib/tenlines_nx_seed_state.json` 的采集错误；正常场景不成功时现在直接拒绝保存。首次无效的、尚未作为回归依据的输出已丢弃，其他已有黄金文件未改。最终基线重新执行时逐字节一致，用户数据根目录隔离，避免读取开发机下载表或校准。
+- 42 项样本存储于 `tests/fixtures/frlg-generator-reference.zip`（6,574,922 bytes），包含去重后的214份实际文件。JSON按结构比较，唯一归一化为私有绝对路径；ECS/备份/资源按完整字节比较，保留Windows行尾。此文件固定旧期望，不意味着完整 C++ prepare 已通过。
+- `frlg_project_libraries.cpp` 已迁移 Seed、计算声明、种族/名称、输入目录、显示文本、野生表、状态/BINGO及混合流程库转换。复用原有 nlohmann/json、Windows CNG、ECS Unicode工具与已审计的17份固定声明；自写部分仅为旧ECS文件数据提取和兼容元数据/备份规则。
+- `generator-resources.json` 直接保存冻结上游常量/19份ECS文本资源，来源模块SHA及文件SHA已记录；CMake 用 Node 校验，不执行Python。历史 `python_*.json` 和 EXTERN 名称保留为兼容格式，不包含可执行Python。
+- `npm run test:frlg:generator-libraries:cpp` **34/34**（32场景+2父测试），逐文件/元数据精确通过；包括自定义名称/别名、非法类型/长度、缺失函数、重复转换/备份保留。先因接口不存在失败，后修复整数AST包装误用于JSON值的差异，未改期望。
+- Windows x64 Release 全量构建、**8/8 CTest**、`npm run test:frlg:cpp` **113/113**、`npm run test:frlg:script-tables:cpp`（125,027回调与68变体）通过。新库转换由 `frlg.materialize_libraries` 检查入口执行，等待完整 prepare 调用；未提交的旧生成器草稿继续不接生产。
+- 下一步：主模板选项/校准/时间轴、Seed覆盖/共同区/信任门控、主反查及OCR名称转换，逐项与上述完整项目基线对照后接入 `prepare`。BDSP流程、完整宿主和最终无Python发布验收仍待完成。
