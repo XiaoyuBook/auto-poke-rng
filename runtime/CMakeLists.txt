@@ -63,6 +63,11 @@ if(NOT EXISTS "${DEPS}/boost_1_90_0/boost/multiprecision/cpp_int.hpp")
   message(FATAL_ERROR "Boost 1.90.0 headers are missing; run npm run build:runtime to install the verified official archive.")
 endif()
 add_library(ecs_core STATIC src/ecs_text.cpp src/ecs_ast.cpp src/ecs_parser.cpp src/ecs_validation.cpp src/ecs_engine.cpp src/ecs_value.cpp src/ecs_runtime.cpp)
+set(RAPIDFUZZ_ROOT "${DEPS}/rapidfuzz-cpp-3.3.4")
+if(NOT EXISTS "${RAPIDFUZZ_ROOT}/rapidfuzz/distance/Levenshtein.hpp")
+  message(FATAL_ERROR "RapidFuzz C++ 3.3.4 is missing; run npm run build:runtime to install the verified archive.")
+endif()
+add_subdirectory("${RAPIDFUZZ_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/rapidfuzz" EXCLUDE_FROM_ALL)
 target_include_directories(ecs_core PUBLIC include "${DEPS}" "${DEPS}/boost_1_90_0" PRIVATE generated)
 target_compile_definitions(ecs_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
 if(MSVC)
@@ -74,6 +79,8 @@ target_include_directories(boost_json PUBLIC "${DEPS}/boost_1_90_0")
 target_compile_definitions(boost_json PUBLIC BOOST_JSON_NO_LIB BOOST_CONTAINER_NO_LIB)
 target_sources(runtime_core PRIVATE src/image_label_assets.cpp src/frlg_script_compute.cpp src/frlg_script_tables.cpp src/frlg_script_stateful.cpp src/script_host.cpp src/frlg_precalibration.cpp src/frlg_project.cpp src/frlg_project_libraries.cpp src/frlg_project_overlays.cpp src/frlg_project_template.cpp)
 target_link_libraries(runtime_core PUBLIC boost_json)
+target_sources(runtime_core PRIVATE src/frlg_ocr_names.cpp)
+target_link_libraries(runtime_core PRIVATE rapidfuzz::rapidfuzz)
 target_sources(runtime_core PRIVATE src/frlg_project_common.cpp src/frlg_project_seeds.cpp src/frlg_project_prepare.cpp src/script_logs.cpp src/script_diagnostics.cpp src/fingerprint.cpp src/script_video.cpp)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)
 add_library(pokefinder_blink STATIC src/blink_rng.cpp)
@@ -109,6 +116,7 @@ add_custom_command(TARGET poke-runtime POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/rapidocr-reference/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/rapidocr-LICENSE.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/Project_Xs/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/Project_Xs-LICENSE.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DEPS}/boost_1_90_0/LICENSE_1_0.txt" "$<TARGET_FILE_DIR:poke-runtime>/licenses/Boost-LICENSE_1_0.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${RAPIDFUZZ_ROOT}/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/RapidFuzz-LICENSE.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:poke-runtime> $<TARGET_FILE_DIR:poke-runtime> COMMAND_EXPAND_LISTS)
 enable_testing()
 add_executable(script-frame-source tests/script_frame_source.cpp)
