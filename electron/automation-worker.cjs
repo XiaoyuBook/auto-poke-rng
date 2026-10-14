@@ -6,8 +6,13 @@ function pythonPath() {
   return process.env.AUTO_POKE_PYTHON || (fs.existsSync(bundled) ? bundled : 'python');
 }
 function startWorker(config, { event = () => {}, request = async () => { throw Error('未知自动流程请求'); }, spawnProcess = spawn } = {}) {
-  const child = spawnProcess(pythonPath(), ['-u',path.join(__dirname,'../runtime/python/automation_host.py')], {
-    windowsHide:true, stdio:['pipe','pipe','pipe'], env:{...process.env,PYTHONUTF8:'1',PYTHONDONTWRITEBYTECODE:'1'},
+  // These commands are fully migrated; other automation commands remain on the
+  // explicitly selected legacy host until their state-machine parity is complete.
+  const native = config.command === 'delay-estimate' || config.command === 'tid-preview';
+  const executable = native ? (process.env.AUTO_POKE_RUNTIME || path.join(__dirname,'../runtime/bin/Release/poke-runtime.exe')) : pythonPath();
+  const args = native ? ['--role','automation','--run','--parent-pid',String(process.pid)] : ['-u',path.join(__dirname,'../runtime/python/automation_host.py')];
+  const child = spawnProcess(executable, args, {
+    windowsHide:true, stdio:['pipe','pipe','pipe'], env:native ? {...process.env,OPENCV_LOG_LEVEL:'ERROR'} : {...process.env,PYTHONUTF8:'1',PYTHONDONTWRITEBYTECODE:'1'},
   });
   let buffer='', diagnostic='', completed=false, stopped=false, result, settle;
   const done=new Promise(resolve=>{settle=resolve;});
@@ -27,6 +32,10 @@ function startWorker(config, { event = () => {}, request = async () => { throw E
       const line=buffer.slice(0,end);buffer=buffer.slice(end+1);
       let message;try{message=JSON.parse(line);}catch{finish({status:'failed',message:'自动流程返回无效数据'});child.kill();return;}
       if(completed)continue;
+      if(native && message.event==='runtime.ready'){
+        if(message.protocol!==1||message.role!=='automation'){finish({status:'failed',message:'自动流程运行时协议版本不匹配'});child.kill();}
+        continue;
+      }
       clearTimeout(startup);
       if(message.event==='request'){
         void (async()=>{try{if(stopped)throw Error('自动流程已停止');const value=await request(message.method,message.params);if(!stopped)send({id:message.id,result:value});}

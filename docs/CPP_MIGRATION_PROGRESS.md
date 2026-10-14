@@ -19,7 +19,7 @@
 | 1 FRLG 原生批量计算/搜索/反查 | 已实现并接入生产 | 467 项、规划、全部计算/查表、主反查/细分、Vote、BINGO、孵蛋反查均完成差分 |
 | 2 OCR/图像/眨眼 | 服务及 ECS 内部入口完成；BDSP 自动流程入口待接入 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
 | 3 ECS/EasyCon | 编译器、执行器、完整 FRLG 宿主已原生化 | 资源/EXTERN/阶段与音频诊断、完整生成入口回放通过；实机未验证 |
-| 4 流程与项目生成/辅助服务 | FRLG 生产链完成；BDSP/TID 待迁移 | 生成快照、历史数据/中文路径、键盘原生化；26 完整 FRLG 会话精确回放 |
+| 4 流程与项目生成/辅助服务 | FRLG 生产链与BDSP延迟/TID预览完成；BDSP/TID自动状态机待迁移 | 生成快照、历史数据/中文路径、键盘原生化；26 完整 FRLG 会话精确回放 |
 | 5 Electron 与生产依赖清理 | 多项服务和 FRLG 生成器已切换；BDSP 自动流程仍启动 Python | 每个生产入口进入 C++，移除 Python 启动/回退与生产资源 |
 | 6 Release/无 Python/性能体积 | 阶段构建、服务隔离与部分测量已完成；最终发布验收待完成 | 隔离产物运行主要功能、DLL/子进程审计、实测报告和文档 |
 
@@ -320,3 +320,15 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - 此回放与旧包装器一致声明requiresVideo:false，不能据此声称真实视频预检/租约或实机通过；生产宿主、共享帧、取消后中性输入/租约释放由相邻正式客户端测试另行验证。没有新增性能收益主张，最终应用测量尚未完成。
 - 标准npm构建复现PowerShell7模块路径污染Windows PowerShell5.1，Get-FileHash找不到。固定导入当前PSHOME官方Utility模块，不修改环境或绕过哈希；回归先失败后通过，标准全量构建通过。已独立提交 `bcb50d4`，测试 `node --test tests/runtime-build-environment.cjs`。
 - 下一步冻结BDSP延迟/TID及完整状态机，再切生产automation-worker；同时整理开发参考工具对已删除pythonPath导出的依赖。最终启动/打包/无Python/体积和整体性能仍待验收，Goal active；用户artifacts和三份旧草稿保持原样。
+
+FRLG完整入口阶段提交：`0b54bf1`。
+
+## 2026-10-14 BDSP延迟估算与TID预览
+
+- 从固定PokeFinder 4.3.2原样导入IDGenerator8/IDFilter等9文件，原55份SHA不变、现64份构建验证。TID分批调用成熟生成器；沿用BlinkRng的时间算式。延迟策略使用现有Boost cpp_rational，项目权重/窗口/平手/归一化适配，不重写分数引擎，无新DLL。
+- 冻结530个真实旧Session命令（431延迟、99TID、60精确错误、286,576行ID与到达时间），随机种子731。最大范围0–250000完整比较，所有float时间精确无容差；另直接核对未改动的PokeFinder id8黄金。ZIP7,353,984 bytes；旧delay/ID/TID测试64/64通过。
+- 正式automation-worker的delay-estimate/tid-preview已固定使用原生automation角色；其他BDSP命令暂保留显式旧路径，非回退。独立中文目录/System32 PATH/无效Python、真实spawn和DLL审计、错误/立即取消/重复stop/重启与缺EXE不回退通过。
+- `npm run test:bdsp:utilities:cpp`最终543/543、0跳过；修复前缺角色/仍启动Python及None诊断差异保留在日志中。
+- 原生Release、9/9 CTest、相邻adapters（67 Node+22 automation Python+2图像）及31 RNG通过。真实Electron自动流程页面在无效Python下通过延迟设置和TID预览；整个自动状态机在该页面测试仍为模拟，不能据此声称全应用无Python。
+- 同机新进程完整JSONL最大TID预览中位数从4981.8ms到3450.5ms（约减少30.7%）；小请求约从282–390ms到50–83ms。EXE4,237,824 bytes，工具EXE/OpenCV子集68,454,912 bytes，非最终包；三轮数值、命令/许可证/验证边界见 `BDSP_UTILITIES_CPP_PARITY.md`。
+- 下一步：修正旧BDSP参考测试路由，冻结完整TID/定点状态机、脚本参数转换、计时/判闪/缩放与捕获服务回放，再接原生automation宿主。最终生产Python清理、Release分发、全应用无Python及实机验收仍待完成。用户artifacts和三份旧草稿保持原样，完整Goal active。
