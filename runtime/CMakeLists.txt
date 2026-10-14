@@ -99,6 +99,7 @@ target_sources(runtime_core PRIVATE src/bdsp_reverse.cpp src/bdsp_shiny.cpp)
 target_sources(runtime_core PRIVATE src/bdsp_starter.cpp src/bdsp_observer.cpp)
 target_link_libraries(runtime_core PRIVATE rapidfuzz::rapidfuzz)
 target_sources(runtime_core PRIVATE src/frlg_project_common.cpp src/frlg_project_seeds.cpp src/frlg_project_prepare.cpp src/script_logs.cpp src/script_diagnostics.cpp src/fingerprint.cpp src/script_video.cpp)
+target_sources(runtime_core PRIVATE src/frlg_project_policies.cpp)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)
 add_library(pokefinder_blink STATIC src/blink_rng.cpp src/bdsp_ids.cpp src/bdsp_munchlax.cpp)
 target_include_directories(pokefinder_blink PRIVATE include "${DEPS}")
@@ -137,6 +138,10 @@ add_custom_command(TARGET poke-runtime POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${RAPIDFUZZ_ROOT}/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/RapidFuzz-LICENSE.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:poke-runtime> $<TARGET_FILE_DIR:poke-runtime> COMMAND_EXPAND_LISTS)
 enable_testing()
+add_executable(frlg-local-fixes-replay tests/frlg_local_fixes_replay.cpp)
+target_link_libraries(frlg-local-fixes-replay PRIVATE runtime_core)
+add_custom_command(TARGET frlg-local-fixes-replay POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:frlg-local-fixes-replay> $<TARGET_FILE_DIR:frlg-local-fixes-replay> COMMAND_EXPAND_LISTS)
 add_executable(bdsp-capture-replay tests/bdsp_capture_replay.cpp)
 target_link_libraries(bdsp-capture-replay PRIVATE runtime_core)
 add_custom_command(TARGET bdsp-capture-replay POST_BUILD

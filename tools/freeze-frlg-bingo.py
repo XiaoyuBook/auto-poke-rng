@@ -12,7 +12,12 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = '3f2916c806a031de94b1380cac6dbbd9747fb6c1'
+LOCAL_FIXES = '--local-frlg-fixes' in sys.argv
+if LOCAL_FIXES:
+    REVISION = '7aa8bc6b61213a09cbb5c4264aa6b3082ddf9c70'
 DESTINATION = ROOT / 'tests/fixtures/frlg-bingo-reference.zip'
+if LOCAL_FIXES:
+    DESTINATION = ROOT / 'tests/fixtures/frlg-bingo-local-fixes-reference.zip'
 archive = subprocess.check_output(['git', 'archive', '--format=zip', REVISION, 'runtime/python', 'runtime/clients'], cwd=ROOT)
 sessions, runs = [], []
 
@@ -41,7 +46,8 @@ with tempfile.TemporaryDirectory(prefix='bingo-oracle-') as temporary:
         sessions.append(dict(id=identifier, calls=calls, structured=structured, expected=dict(results=results, logs=logs, updates=updates, state=state)))
 
     zero = [call(name) for name in BingoSession().extern_functions() if name not in
-        ('设置BINGO上下文', '设置BINGO簇', '设置BINGOTV帧轴', '设置BINGOSeed文本', '获取Seed死区', '获取Seed单边死区', 'BINGO归一化帧差')]
+        ('设置BINGO上下文', '设置BINGO簇', '设置BINGOTV帧轴', '设置BINGOSeed文本', '获取Seed死区', '获取Seed单边死区', 'BINGO归一化帧差',
+         'PythonBINGO记录观察', 'PythonBINGO记录未消歧', 'PythonBINGOTV观察计入')]
     normal = [call('设置BINGO上下文', 0, 0, 2, -2, 2, 4, 100, 200, 1, 0, 0, 314, 1, 1),
         call('设置BINGO簇', 0, 1, 0, 1), call('设置BINGOTV帧轴', 1, 0, 1, 1),
         call('设置BINGOSeed文本', '０', '中文', '😀', 'é', '', 'a\nb', '引号"', '\\', '末尾'),
@@ -81,14 +87,45 @@ with tempfile.TemporaryDirectory(prefix='bingo-oracle-') as temporary:
     for values in ([], ['中'], ['😀'] * 10, [1, True, None]):
         freeze('seed-text-' + str(len(values)), [call('设置BINGOSeed文本', *values), call('输出BINGO行')])
 
+    if LOCAL_FIXES:
+        for structured in (True, False):
+            calls = []
+            for round_number, (seed, frame, confirmed, seed_trusted, frame_trusted, frame_frozen, skipped) in enumerate([
+                    (1, 316, 1, 1, 0, 1, 0), (1, 316, 1, 1, 1, 0, 0),
+                    (0, 628, 1, 0, 0, 0, 1), (5, -626, 1, 1, 1, 0, 0),
+                    (0, 157, 1, 1, 1, 0, 0), (0, -157, 0, 0, 1, 0, 0)], 1):
+                observe = call('PythonBINGO记录观察', round_number, seed, frame, 1, 314, confirmed,
+                               seed_trusted, frame_trusted, 1, frame_frozen, skipped)
+                calls += [call('设置BINGO上下文', seed, frame, 4, -4, 4, 4, 100, 200, 1, 0, 1, 314, 0, 0),
+                          call('设置BINGOTV帧轴', 1, 1, 0, 1)]
+                if seed_trusted and frame_trusted:
+                    calls += [call('记录BINGO命中')]
+                calls += [observe, observe, call('PythonBINGOTV观察计入'), call('检查BINGO稳定簇'), call('输出BINGO')]
+            calls += [call('PythonBINGO记录未消歧', 7), call('PythonBINGO记录未消歧', 7),
+                      call('输出BINGO'), call('清空BINGO记录'),
+                      call('PythonBINGO记录观察', 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0), call('输出BINGO')]
+            freeze('local-observations-frozen-trusted-repeat-clear-' + str(structured), calls, structured)
+        for period in (-1, 0, 1, 20, 314, 2147483647):
+            calls = [call('PythonBINGO记录观察', index, 0, frame, 1, period, 1, 0, 0, 0, 0, 0)
+                     for index, frame in enumerate((-2147483648, -632, -157, 0, 157, 628, 2147483647), 1)]
+            freeze('local-observation-period-' + str(period), calls)
+
     with zipfile.ZipFile(ROOT / 'tests/fixtures/frlg-generator-reference.zip') as generated:
         metadata = json.loads(generated.read('reference.json'))
         library = generated.read('blobs/' + metadata['cases'][0]['files']['lib/24_显示_BINGO.ecs']).decode('utf8')
     project = frozen / 'BINGO 中文工程'; (project / 'lib').mkdir(parents=True)
     (project / 'lib/24_显示_BINGO.ecs').write_text(library, encoding='utf8')
-    for identifier, calls, missing in [('generated-gui-quiet', normal, False), ('tv-and-outside', sessions[6]['calls'], False),
-        ('missing-sidecar', [call('记录BINGO命中')], True)]:
+    host_cases = [('generated-gui-quiet', normal, False), ('tv-and-outside', sessions[6]['calls'], False),
+                  ('missing-sidecar', [call('记录BINGO命中')], True)]
+    if LOCAL_FIXES:
+        observations = next(row['calls'] for row in sessions if row['id'] == 'local-observations-frozen-trusted-repeat-clear-True')
+        host_cases.append(('local-observations-host', observations, False))
+    for identifier, calls, missing in host_cases:
         text = '\n'.join('$r=' + row['name'] + '(' + ','.join(json.dumps(value, ensure_ascii=False) for value in row['args']) + ')\nPRINT "RESULT=" & $r' for row in calls) + '\nX 1'
+        if LOCAL_FIXES:
+            text = ('EXTERN FUNC PythonBINGO记录观察($轮次: INT, $Seed差: INT, $帧差: INT, $进入TV: INT, $周期: INT, $已确认: INT, $Seed可信: INT, $帧可信: INT, $TV可信: INT, $帧冻结: INT, $跳过: INT): INT FROM "python:frlg_bingo"\n'
+                    'EXTERN FUNC PythonBINGO记录未消歧($轮次: INT): INT FROM "python:frlg_bingo"\n'
+                    'EXTERN FUNC PythonBINGOTV观察计入(): INT FROM "python:frlg_bingo"\n' + text)
         snapshot = project / 'python_bingo.json'
         if missing:
             snapshot.unlink(missing_ok=True)

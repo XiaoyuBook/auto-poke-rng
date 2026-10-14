@@ -451,12 +451,6 @@ void finalize_project(const Path& main, const Json& plan, const Json& payload) {
     if (text.find(reset + attempt) == std::string::npos) text = replace(std::move(text), attempt, reset + attempt, 1);
     text = replace(std::move(text), attempt, attempt + "\n        CALL 记录图鉴目标出闪", 1);
     const auto dex = std::to_string(species(plan));
-    if (options.at("japanese_starter").get<bool>()) {
-        const auto original = signature_block(text, "FUNC 读取并输出日版御三家识图结果(): INT");
-        const std::string shiny = "        PRINT 已识别到出闪，脚本停止";
-        const auto block = once(original, shiny, "        $图鉴出闪记录 = 记录最近出闪检测(" + dex + ")\n" + shiny, "日版御三家缺少唯一出闪分支，无法记录图鉴完成证据");
-        text = replace(std::move(text), original, block, 1);
-    }
     text += "\n\nFUNC 记录图鉴目标出闪\n    IF $循环计数 > 0 and 读取最近出闪检测结果() == 1 and 读取最近出闪检测图鉴编号() == " + dex +
         "\n        PRINT \"FRLG_TARGET_CONFIRMED|V=1|DEX=" + dex + "|KIND=TARGET_SHINY\"\n    ENDIF\nENDFUNC\n";
     write_text(main, text);

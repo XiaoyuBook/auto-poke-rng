@@ -12,6 +12,9 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = '3f2916c806a031de94b1380cac6dbbd9747fb6c1'
+LOCAL_FIXES = '--local-frlg-fixes' in sys.argv
+if LOCAL_FIXES:
+    REVISION = '7aa8bc6b61213a09cbb5c4264aa6b3082ddf9c70'
 blobs, cases = {}, []
 
 
@@ -111,7 +114,7 @@ with tempfile.TemporaryDirectory(prefix='frlg-generator-edges-') as temporary:
         edits = [dict(path=main_name, old=old, new=new)]
         if identifier == 'missing-two':
             edits.append(dict(path=main_name, old='$NX机型 = ', new='# $NX机型 = '))
-        record('template/'+identifier, edits=edits, error=error)
+        record('template/'+identifier, edits=edits, error=error or (LOCAL_FIXES and identifier == 'no-trust-function'))
     record('seed/legacy-mode3', edits=[dict(path='lib/02_Seed表_火红_NX.ecs', old='3 = stereo_h_start', new='3 = stereo_r_a')])
 
     table = seeds.NxSeedTable(raw_times=(0, 1, 65535), modes={
@@ -153,6 +156,8 @@ with zipfile.ZipFile(packed, 'w', compression=zipfile.ZIP_DEFLATED) as output_zi
         info.compress_type = zipfile.ZIP_DEFLATED
         output_zip.writestr(info, data)
 destination = ROOT / 'tests/fixtures/frlg-generator-edge-reference.zip'
+if LOCAL_FIXES:
+    destination = ROOT / 'tests/fixtures/frlg-generator-edge-local-fixes-reference.zip'
 if destination.exists():
     assert destination.read_bytes() == packed.getvalue(), 'Refusing changed generator edge expectations'
 else:

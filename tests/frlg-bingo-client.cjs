@@ -8,7 +8,7 @@ const {ScriptRunner,addSequenceApi}=require('../electron/script-runner.cjs');
 const {RuntimeClient}=require('../electron/runtime-client.cjs');
 cp.spawn=originalSpawn;
 const {loadFixture}=require('./frlg-generator-fixture.cjs');
-const {reference}=loadFixture('frlg-bingo-reference.zip');
+const {reference}=loadFixture('frlg-bingo-local-fixes-reference.zip');
 const normalize=events=>events.filter(event=>event.event.startsWith('script.')&&event.event!=='script.progress').map(event=>{
   const value=JSON.parse(JSON.stringify(event));delete value.runId;if(value.message==='')delete value.message;return value;
 });
@@ -41,20 +41,20 @@ test('production BINGO keeps GUI-only rendering and sidecar errors in an isolate
         const {owner}=await controller.call('controller.acquire');await controller.call('controller.release',{owner});
       } finally {clearTimeout(timer);await runner.stop();await exited(child);}
     });
-    await t.test('cancel inside an excessive TV range releases input without publishing a partial board',async()=>{
+    await t.test('cancel inside an excessive TV trust window releases input',async()=>{
       fs.writeFileSync(path.join(directory,'python_bingo.json'),'{}');
-      const text='A DOWN\n$r=设置BINGO上下文(0,0,0,0,0,0,0,100,1,0,1,20,2147483647,0)\nX 1';
+      const text='A DOWN\n$r=设置BINGO上下文(0,2000000000,0,0,0,0,0,100,1,0,1,20,2147483647,0)\n$r=记录BINGO命中()\n$r=BINGO当前命中是否在死区()\nX 1';
       fs.writeFileSync(path.join(directory,'BINGO.ecs'),text);const events=[];let complete,reached;
       const done=new Promise(resolve=>complete=resolve),scanning=new Promise(resolve=>reached=resolve);
       runner=new ScriptRunner({controller,rootDirectory:directory,emit:event=>{
         events.push(event);if(event.event==='script.done')complete(event);
-        if(event.event==='script.progress'&&event.text.includes('设置BINGO上下文'))reached();
+        if(event.event==='script.progress'&&event.text.includes('BINGO当前命中是否在死区'))reached();
       }});
       await runner.start({text,path:'BINGO.ecs'});const child=runner.current?.child;children.push(child);
       const timer=setTimeout(()=>reached(),10000);
       try {
         await scanning;assert.ok(!events.some(event=>event.event==='script.done'));
-        assert.ok(events.some(event=>event.event==='script.progress'&&event.text.includes('设置BINGO上下文')));
+        assert.ok(events.some(event=>event.event==='script.progress'&&event.text.includes('BINGO当前命中是否在死区')));
         const probe=cp.spawnSync(path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-Command',
           `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); (Get-Process -Id ${child.pid}).Modules | Select-Object ModuleName,FileName | ConvertTo-Json -Compress`],
           {windowsHide:true,encoding:'utf8',timeout:10000});
@@ -62,7 +62,7 @@ test('production BINGO keeps GUI-only rendering and sidecar errors in an isolate
         for(const module of modules){assert.doesNotMatch(module.ModuleName,/python|onnxruntime/i);assert.doesNotMatch(module.FileName,/\.deps|auto-poke-rng\\runtime/i);}
         const before=(await controller.call('controller.debug')).history.length;
         await runner.stop();assert.equal((await done).status,'cancelled');
-        assert.ok(!events.some(event=>event.event==='script.bingo'));
+        assert.ok(events.some(event=>event.event==='script.bingo'));
         const status=await controller.call('controller.status');assert.equal(status.report.buttons,0);assert.equal(status.report.hat,8);
         for(const packet of(await controller.call('controller.debug')).history.slice(before))assert.deepEqual(packet.bytes,[0,0,1,8,4,2,1,128]);
         const {owner}=await controller.call('controller.acquire');await controller.call('controller.release',{owner});

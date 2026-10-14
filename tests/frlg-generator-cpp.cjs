@@ -6,12 +6,13 @@ const path = require('node:path');
 const { RuntimeClient } = require('../electron/runtime-client.cjs');
 const { loadFixture, copySource, editSource, compareFiles } = require('./frlg-generator-fixture.cjs');
 
-test('native FRLG prepare matches complete original projects', async t => {
-  const fixture = loadFixture('frlg-generator-reference.zip');
+test('native FRLG prepare matches complete projects from preserved local fixes', async t => {
+  const fixture = loadFixture('frlg-generator-local-fixes-reference.zip');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), '完整生成 中文-'));
   const dataRoot = process.env.AUTO_POKE_FRLG_DATA;
   process.env.AUTO_POKE_FRLG_DATA = path.join(directory, 'isolated-user-data');
   const client = new RuntimeClient({ role: 'rng' });
+  const compiler = new RuntimeClient({ role: 'script' });
   try {
     for (const [index, row] of fixture.reference.cases.entries()) await t.test(row.id, async () => {
       const source = path.join(directory, String(index), 'source 中文');
@@ -32,10 +33,15 @@ test('native FRLG prepare matches complete original projects', async t => {
       else {
         assert.deepEqual(normalize(await call()), row.result);
         compareFiles(fixture, output, row.files, normalize);
+        assert.deepEqual(await compiler.call('script.validate', {
+          text: fs.readFileSync(path.join(output, 'main.ecs'), 'utf8'), name: 'main.ecs',
+          scriptDir: output, rootDirectory: directory,
+        }), { event: 'script.validation', valid: true }, 'complete generated project compiles natively');
       }
     });
   } finally {
     await client.close();
+    await compiler.close();
     if (dataRoot === undefined) delete process.env.AUTO_POKE_FRLG_DATA;
     else process.env.AUTO_POKE_FRLG_DATA = dataRoot;
     fs.rmSync(directory, { recursive: true, force: true });

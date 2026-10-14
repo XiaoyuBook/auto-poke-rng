@@ -22,7 +22,7 @@ async function main() {
   const preload = path.join(directory, 'observer.cjs');
   fs.copyFileSync(path.join(__dirname, 'release-audit-preload.cjs'), preload);
   const scripts = path.join(profile, 'scripts'); fs.mkdirSync(scripts);
-  const generator = loadFixture('frlg-generator-reference.zip');
+  const generator = loadFixture('frlg-generator-local-fixes-reference.zip');
   const generatorSource = path.join(directory, '冻结生成输入'); copySource(generator, generatorSource);
   const scriptPackage = process.env.FRLG_SCRIPT_PACKAGE || path.resolve(root, '../auto-poke-rng-scripts/packages/frlg-automation/0.0.2.zip');
   assert.equal(sha256(scriptPackage), generator.reference.package_sha256, 'Frozen real user package, including all 1154 labels');

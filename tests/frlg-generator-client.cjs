@@ -17,8 +17,8 @@ const { FrlgRngClient } = require('../electron/frlg-rng-client.cjs');
 const { ScriptRunner } = require('../electron/script-runner.cjs');
 childProcess.spawn = originalSpawn;
 const root = path.resolve(__dirname, '..');
-const fixture = loadFixture('frlg-generator-reference.zip');
-const clientReference = require('./fixtures/frlg-generator-client-reference.json');
+const fixture = loadFixture('frlg-generator-local-fixes-reference.zip');
+const clientReference = require('./fixtures/frlg-generator-client-local-fixes-reference.json');
 
 function parameters(directory, id = 'wild/formal', name = 'output 中文') {
   const row = fixture.reference.cases.find(item => item.id === id);

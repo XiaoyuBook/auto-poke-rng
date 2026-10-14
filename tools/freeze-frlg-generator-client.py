@@ -11,9 +11,15 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = '3f2916c806a031de94b1380cac6dbbd9747fb6c1'
+LOCAL_FIXES = '--local-frlg-fixes' in sys.argv
+GENERATOR_FIXTURE = 'frlg-generator-local-fixes-reference.zip' if LOCAL_FIXES else 'frlg-generator-reference.zip'
+if LOCAL_FIXES:
+    REVISION = '7aa8bc6b61213a09cbb5c4264aa6b3082ddf9c70'
 DESTINATION = ROOT / 'tests/fixtures/frlg-generator-client-reference.json'
+if LOCAL_FIXES:
+    DESTINATION = ROOT / 'tests/fixtures/frlg-generator-client-local-fixes-reference.json'
 archive = subprocess.check_output(['git', 'archive', '--format=zip', REVISION, 'runtime/python'], cwd=ROOT)
-with zipfile.ZipFile(ROOT / 'tests/fixtures/frlg-generator-reference.zip') as fixture:
+with zipfile.ZipFile(ROOT / 'tests/fixtures' / GENERATOR_FIXTURE) as fixture:
     reference = json.loads(fixture.read('reference.json'))
     cases = []
     with tempfile.TemporaryDirectory(prefix='frlg-generator-client-oracle-') as temporary:
@@ -57,7 +63,7 @@ with zipfile.ZipFile(ROOT / 'tests/fixtures/frlg-generator-reference.zip') as fi
                 else:
                     assert data == expected, name
             cases.append({'id': row['id'], 'search': search})
-payload = {'reference_revision': REVISION, 'generator_fixture_sha256': hashlib.sha256((ROOT / 'tests/fixtures/frlg-generator-reference.zip').read_bytes()).hexdigest(),
+payload = {'reference_revision': REVISION, 'generator_fixture_sha256': hashlib.sha256((ROOT / 'tests/fixtures' / GENERATOR_FIXTURE).read_bytes()).hexdigest(),
            'comparison': 'Full production search response; generated files verified against the existing exact-byte generator fixture', 'cases': cases}
 data = (json.dumps(payload, ensure_ascii=False, indent=2) + '\n').encode()
 if DESTINATION.exists():

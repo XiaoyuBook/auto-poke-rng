@@ -7,7 +7,7 @@ const { RuntimeClient } = require('../electron/runtime-client.cjs');
 const { loadFixture, copySource, editSource, compareFiles } = require('./frlg-generator-fixture.cjs');
 
 test('native generator preserves malformed projects and active Seed cache behavior', async t => {
-  const fixture = loadFixture('frlg-generator-edge-reference.zip');
+  const fixture = loadFixture('frlg-generator-edge-local-fixes-reference.zip');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), '生成边界 中文-'));
   const previous = process.env.AUTO_POKE_FRLG_DATA;
   process.env.AUTO_POKE_FRLG_DATA = path.join(root, 'isolated-data');

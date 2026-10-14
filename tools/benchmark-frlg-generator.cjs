@@ -8,8 +8,8 @@ const os = require('node:os');
 const assert = require('node:assert/strict');
 const { loadFixture, copySource, compareFiles } = require('../tests/frlg-generator-fixture.cjs');
 const root = path.resolve(__dirname, '..');
-const fixture = loadFixture('frlg-generator-reference.zip');
-const reference = require('../tests/fixtures/frlg-generator-client-reference.json');
+const fixture = loadFixture('frlg-generator-local-fixes-reference.zip');
+const reference = require('../tests/fixtures/frlg-generator-client-local-fixes-reference.json');
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), '生成性能 对照-'));
 
 async function measure(row, kind) {

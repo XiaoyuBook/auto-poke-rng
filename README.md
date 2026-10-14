@@ -17,6 +17,7 @@
 ## 开发环境
 
 - Node.js 22.12 或更高版本（当前使用 Node.js 24）
+- 本次 Windows 编译、中文路径隔离验证和打包使用 Node.js 24.19；相关环境问题及本地修复对齐见 [C++ 对齐说明](docs/FRLG_LOCAL_FIXES_CPP_PARITY.md)。
 - Windows x64 桌面环境
 - VS 2022 C++ Build Tools、Windows SDK、CMake 3.24+
 - Python 仅用于可选的开发差分参考，构建和生产运行不需要

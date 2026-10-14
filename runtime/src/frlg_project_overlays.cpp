@@ -1,6 +1,7 @@
 // The ECS fragments remain frozen resources; only their project-specific
 // insertion, state declarations and compatibility metadata are implemented here.
 #include "frlg_project.hpp"
+#include "frlg_project_internal.hpp"
 #include "frlg_data.hpp"
 #include "ecs_text.hpp"
 #include <algorithm>
@@ -145,11 +146,12 @@ Json materialize_main_reverse(const Path& root) {
     source = replace(std::move(source), iv_block, "EXTERN " + iv_block.substr(0, iv_block.find('\n')) + " FROM \"python:frlg_main_reverse\"");
     const auto original_bytes = read_bytes(main); write_bytes(root / L"python_backup/main.ecs", original_bytes);
     source = refinement(std::move(source), writes, types);
+    source = detail::bingo_policy(std::move(source));
     write_text(main, join(prefix, "\n") + '\n' + source);
     Json fingerprints = Json::object();
     for (const auto& [name, block] : blocks) fingerprints[name] = {{"python", functions.value(name, std::string("IV是否在范围"))}, {"sha256", sha256(block)}};
     const Json result = {{"migration_version", 1}, {"runtime", "runtime/python/frlg_planner/automation/frlg_main_reverse_runtime.py"}, {"backup", "python_backup/main.ecs"}, {"sha256", sha256(original_bytes)},
-        {"inputs", types}, {"outputs", writes}, {"application_policy", "GUI_ADAPTIVE_REFINEMENT_V1"}, {"functions", fingerprints}};
+        {"inputs", types}, {"outputs", writes}, {"application_policy", "GUI_ADAPTIVE_REFINEMENT_V1"}, {"bingo_policy", "GUI_BINGO_OBSERVATIONS_V1"}, {"functions", fingerprints}};
     write_json(root / L"python_main_reverse.json", result); return result;
 }
 Json materialize_ocr_names(const Path& root) {

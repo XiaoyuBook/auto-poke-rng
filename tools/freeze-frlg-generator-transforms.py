@@ -16,7 +16,12 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = '3f2916c806a031de94b1380cac6dbbd9747fb6c1'
+LOCAL_FIXES = '--local-frlg-fixes' in sys.argv
+if LOCAL_FIXES:
+    REVISION = '7aa8bc6b61213a09cbb5c4264aa6b3082ddf9c70'
 DESTINATION = ROOT / 'tests/fixtures/frlg-generator-transforms-reference.zip'
+if LOCAL_FIXES:
+    DESTINATION = ROOT / 'tests/fixtures/frlg-generator-transforms-local-fixes-reference.zip'
 archive = subprocess.check_output(['git', 'archive', '--format=zip', REVISION, 'runtime/python'], cwd=ROOT)
 blobs, cases = {}, []
 
@@ -120,11 +125,15 @@ with tempfile.TemporaryDirectory(prefix='generator-transform-reference-') as tem
     pieces['ocr_encounter'] = literal(frlg_ocr_names, '_encounter_context_hook', '    # GUI_OCR_ENCOUNTER_SCOPE_V1：')
     pieces['ocr_name_declarations'] = literal(frlg_ocr_names, 'materialize_ocr_names', '# GUI_OCR_NAMES_PYTHON_V1')
     resources = (json.dumps({'reference_revision': REVISION, 'pieces': pieces}, ensure_ascii=False, indent=2)+'\n').encode()
-    freeze(ROOT / 'runtime/assets/frlg/generator-overlays.json', resources)
-    freeze(ROOT / 'runtime/assets/frlg/generator-overlays-manifest.json', (json.dumps({
-        'reference_revision': REVISION,
-        'files': {'generator-overlays.json': {'sha256': hashlib.sha256(resources).hexdigest(), 'bytes': len(resources)}},
-    }, ensure_ascii=False, indent=2)+'\n').encode())
+    if LOCAL_FIXES:
+        original = json.loads((ROOT / 'runtime/assets/frlg/generator-overlays.json').read_bytes())
+        assert original['pieces'] == pieces, 'Unrelated frozen generator fragments must remain unchanged'
+    else:
+        freeze(ROOT / 'runtime/assets/frlg/generator-overlays.json', resources)
+        freeze(ROOT / 'runtime/assets/frlg/generator-overlays-manifest.json', (json.dumps({
+            'reference_revision': REVISION,
+            'files': {'generator-overlays.json': {'sha256': hashlib.sha256(resources).hexdigest(), 'bytes': len(resources)}},
+        }, ensure_ascii=False, indent=2)+'\n').encode())
 
 payload = {'reference_revision': REVISION, 'cases': cases}
 packed = io.BytesIO()

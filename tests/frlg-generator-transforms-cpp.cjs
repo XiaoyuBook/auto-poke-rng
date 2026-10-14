@@ -6,8 +6,8 @@ const path = require('node:path');
 const { RuntimeClient } = require('../electron/runtime-client.cjs');
 const { loadFixture, copySource, editSource, compareFiles } = require('./frlg-generator-fixture.cjs');
 
-test('native project overlays preserve original reverse/refinement/OCR transformations', async t => {
-  const fixture = loadFixture('frlg-generator-transforms-reference.zip');
+test('native project overlays match preserved FRLG fixes and OCR transformations', async t => {
+  const fixture = loadFixture('frlg-generator-transforms-local-fixes-reference.zip');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), '原生流程 补丁-'));
   const client = new RuntimeClient({ role: 'rng' });
   try {

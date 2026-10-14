@@ -17,8 +17,13 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = '3f2916c806a031de94b1380cac6dbbd9747fb6c1'
+LOCAL_FIXES = '--local-frlg-fixes' in sys.argv
+if LOCAL_FIXES:
+    REVISION = '7aa8bc6b61213a09cbb5c4264aa6b3082ddf9c70'
 PACKAGE = ROOT.parent / 'auto-poke-rng-scripts/packages/frlg-automation/0.0.2.zip'
 DESTINATION = ROOT / 'tests/fixtures/frlg-generator-reference.zip'
+if LOCAL_FIXES:
+    DESTINATION = ROOT / 'tests/fixtures/frlg-generator-local-fixes-reference.zip'
 archive = subprocess.check_output(['git', 'archive', '--format=zip', REVISION, 'runtime/python'], cwd=ROOT)
 blobs, cases, inputs = {}, [], {}
 

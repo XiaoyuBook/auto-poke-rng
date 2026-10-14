@@ -6,6 +6,7 @@
   "description": "A desktop workspace for Pokémon RNG automation tools.",
   "main": "electron/main.cjs",
   "scripts": {
+    "test:frlg:local-fixes:cpp": "node --test --test-concurrency=1 tests/frlg-local-fixes-cpp.cjs tests/frlg-generator-cpp.cjs tests/frlg-generator-transforms-cpp.cjs tests/frlg-generator-edge-cpp.cjs tests/frlg-generator-client.cjs tests/frlg-bingo-cpp.cjs tests/frlg-bingo-client.cjs",
     "test:ecs:compiler:cpp": "node --test --test-concurrency=1 tests/ecs-compiler-cpp.cjs tests/ecs-compiler-client.cjs tests/ecs-compiler-isolated.cjs && vitest run tests/script-validation.test.js --maxWorkers=1",
     "benchmark:ecs:compiler:cpp": "node tools/benchmark-ecs-compiler.cjs",
     "test:ecs:compiler:electron": "npm run build && node tests/run-electron.cjs script-editor-compiler.cjs",

@@ -1,0 +1,9 @@
+{
+  "reference_revision": "7aa8bc6b61213a09cbb5c4264aa6b3082ddf9c70",
+  "files": {
+    "local-policies.json": {
+      "sha256": "e10e6a79d54c16121f2a522c97fc331ffa766508f215637bc6d8fb84fc3aaf24",
+      "bytes": 9616
+    }
+  }
+}

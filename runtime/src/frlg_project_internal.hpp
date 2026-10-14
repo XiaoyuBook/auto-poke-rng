@@ -14,6 +14,9 @@ Json apply_seed_tables(const Path& root, bool japanese);
 std::string mode3_mapping(std::string text);
 Json execution_options(const Json& payload, const Json& plan);
 void finalize_project(const Path& main, const Json& plan, const Json& payload);
+std::string bingo_policy(std::string source);
+void summary_shiny_actions(const Path& main);
+void shiny_policy(const Path& main, const Json& plan);
 inline void require(bool value, const std::string& message) {
     if (!value) throw Error("INVALID_ARGUMENT", message);
 }

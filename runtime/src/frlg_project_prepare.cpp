@@ -155,6 +155,8 @@ Json prepare(const Json& params) {
         {"runtime_overrides", overrides}, {"backend", {{"name", constant("EASYCON_BACKEND_NAME")}, {"expected_cli_version", constant("EXPECTED_EZCON_VERSION")}, {"expected_cli_sha256", constant("EXPECTED_EZCON_SHA256")}}}};
     write_json(output / L"plan.json", manifest);
     finalize_project(main, plan, payload);
+    summary_shiny_actions(main);
+    shiny_policy(main, plan);
     if (std::filesystem::is_directory(source / L"Tessdata")) copy_directory(source / L"Tessdata", output / L"Tessdata");
     return {{"main", utf8(main.wstring())}, {"manifest", utf8((output / L"plan.json").wstring())},
         {"targetSpeciesId", data().species_id(plan.at("request").at("pokemon").get<std::string>())}, {"options", options}};
