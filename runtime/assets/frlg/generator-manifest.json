@@ -1,0 +1,10 @@
+{
+  "reference_revision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "files": {
+    "generator-resources.json": {
+      "sha256": "9052b0678e03fac685f2a8579cb079590963fbed3442c6b3771102c6b87ac2b1",
+      "bytes": 368687
+    }
+  },
+  "purpose": "Audited ECS text/signature resources; no Python code or interpreter"
+}
