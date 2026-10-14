@@ -6,9 +6,7 @@
 #include "ecs_value.hpp"
 #include "frlg_script_compute.hpp"
 #include "frlg_script_stateful.hpp"
-#include "image_label_assets.hpp"
-#include "ocr.hpp"
-#include "shared_frames.hpp"
+#include "script_video.hpp"
 #include <atomic>
 #include <condition_variable>
 #include <fstream>
@@ -95,11 +93,6 @@ Json point_event(const ecs::ExecutionPoint& point,const std::filesystem::path& r
     if(point.caller) result["caller"]={{"source",source_name(point.caller->source,root)},{"line",point.caller->line}}; else result["caller"]=nullptr;
     return result;
 }
-std::shared_ptr<const Frame> latest_frame(SharedFrameReader& reader,std::shared_ptr<const Frame>& previous) {
-    if(auto result=reader.read(false,1000).frame) previous=result;
-    if(!previous) throw Error("FRAME_STOPPED","视频帧暂不可用");
-    return previous;
-}
 }
 void ScriptHost::run(const Json& config) {
     ScriptLogs logs(config, emit_);
@@ -159,24 +152,6 @@ void ScriptHost::run(const Json& config) {
                 {"audio", fields("audio", {"status", "session", "sampleRate", "channels"})}});
         }
         preflight(program.json());
-        std::unique_ptr<SharedFrameReader> frames;
-        std::shared_ptr<const Frame> cached_frame;
-        ImageLabelCollection labels;
-        std::map<std::string,ImageLabel> materialized;
-        std::unique_ptr<OcrReader> ocr;
-        if (metadata.value("requires_video",false)) {
-            const auto video=config.value("video",Json::object());
-            if(!video.contains("sharedMemory")) throw Error("VIDEO_REQUIRED","脚本需要搜图或 OCR，请先连接视频源");
-            frames=std::make_unique<SharedFrameReader>(video.at("sharedMemory"));
-            labels=load_image_labels({script_dir});
-            const auto first=latest_frame(*frames,cached_frame);
-            for(const auto& name_value:metadata.at("external_labels")) {
-                const auto label_name=name_value.get<std::string>(); auto found=labels.labels.find(label_name);
-                if(found==labels.labels.end()) throw Error("IMAGE_LABEL_ERROR","找不到搜图标签: "+label_name);
-                materialized.emplace(label_name,found->second.preflight(first->bgr));
-            }
-            if(metadata.value("has_ocr",false) || std::any_of(materialized.begin(),materialized.end(),[](const auto& item){return item.second.method==107;})) ocr=std::make_unique<OcrReader>();
-        }
         auto externs=frlg::all_script_extern_functions(script_dir,[channel]{return channel->cancelled.load();});
         auto stateful=frlg::stateful_extern_functions(script_dir,
             [&logs](const std::string& message){ logs.consume(message); },
@@ -203,22 +178,10 @@ void ScriptHost::run(const Json& config) {
             if(operation=="click_stick") { channel->call("controller.sequence",{{"actions",Json::array({{{"kind","stick"},{"side",args.at(0)},{"x",args.at(1)},{"y",args.at(2)}},{{"kind","wait"},{"duration_ms",args.at(3)}},{{"kind","stick"},{"side",args.at(0)},{"x",128},{"y",128}}})}}); return; }
             throw std::runtime_error("当前运行时未提供 Amiibo 切换");
         };
-        if(frames) {
-            for(auto& [label_name,label]:materialized) options.external_getters[label_name]=[&,label_name]{
-                const auto frame=latest_frame(*frames,cached_frame); LabelOcrReader reader;
-                if(ocr) reader=[&](const cv::Mat& image){const auto result=ocr->read(image);return std::pair<std::string,double>{result.value("text",std::string()),result.value("confidence",0.0)};};
-                const auto result=materialized.at(label_name).search(frame->bgr,reader); emit_({{"event","script.image-result"},{"labelName",result.label_name},{"score",result.score},{"scriptValue",result.script_value()},{"location",{result.location.x,result.location.y}},{"rangeRect",result.range_rect},{"matchRect",result.match_rect},{"videoFrame",{{"sequence",frame->sequence},{"timestampNs",std::to_string(frame->timestamp_ns)},{"width",frame->bgr.cols},{"height",frame->bgr.rows}}}}); return int64_t(result.script_value());
-            };
-            if(metadata.value("has_ocr",false)) options.extern_functions["OCR"]=[&,frames_ptr=frames.get()](const Json& args){
-                if(!ocr) throw std::runtime_error("OCR reader is unavailable");
-                const auto frame=latest_frame(*frames_ptr,cached_frame);
-                const int x=ecs::int32(ecs::integer(args[0]));
-                const int y=ecs::int32(ecs::integer(args[1]));
-                const int w=ecs::int32(ecs::integer(args[2]));
-                const int h=ecs::int32(ecs::integer(args[3]));
-                if(x<0||y<0||w<=0||h<=0||x+w>frame->bgr.cols||y+h>frame->bgr.rows) throw std::runtime_error("OCR 区域超出视频帧范围");
-                return ocr->read(frame->bgr(cv::Rect(x,y,w,h)).clone(),args[4]).value("text",std::string());
-            };
+        std::unique_ptr<ScriptVideo> video;
+        if (metadata.value("requires_video", false)) {
+            video = std::make_unique<ScriptVideo>(config, metadata, script_dir, emit_, diagnostic);
+            video->bind(options);
         }
         channel->call("script.acquire",Json::object()); acquired=true;
         emit_({{"event","script.started"},{"requiresVideo",metadata.value("requires_video",false)},{"videoSession",metadata.value("requires_video",false)?config.value("video",Json::object()).value("session",Json(nullptr)):Json(nullptr)}});

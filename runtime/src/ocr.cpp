@@ -3,12 +3,15 @@
 // Image operations remain OpenCV; polygon offsetting is unchanged Clipper 6.4.2;
 // inference uses Microsoft's official ONNX Runtime C++ API. See THIRD_PARTY.md.
 #include "ocr.hpp"
+#include "fingerprint.hpp"
+#include "ecs_text.hpp"
 #define ORT_API_MANUAL_INIT
 #include <onnxruntime_cxx_api.h>
 #include <clipper.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <algorithm>
+#include <fstream>
 #include <cmath>
 #include <numeric>
 #include <sstream>
@@ -223,11 +226,31 @@ struct OcrReader::Impl {
 
 OcrReader::OcrReader(std::filesystem::path root) {
     const auto resolved=model_root(std::move(root));
+    root_=resolved;
     static std::once_flag initialized;
     std::call_once(initialized,[]{Ort::InitApi();});
     try {impl_=std::make_unique<Impl>(resolved);}catch(const Error&){throw;}catch(const std::exception& error){throw Error("OCR_RUNTIME",std::string("PP-OCRv6 small 初始化失败: ")+error.what());}
 }
 OcrReader::~OcrReader()=default;
+Json OcrReader::model_files() const {
+    std::vector<std::filesystem::path> paths;
+    for (const auto& entry : std::filesystem::directory_iterator(root_)) {
+        auto extension = entry.path().extension().wstring();
+        std::transform(extension.begin(), extension.end(), extension.begin(), towlower);
+        if (entry.is_regular_file() && extension == L".onnx") paths.push_back(entry.path());
+    }
+    std::sort(paths.begin(), paths.end(), [](const auto& a, const auto& b) {
+        return ecs::lower(ecs::codepoints(utf8(a.wstring()))) < ecs::lower(ecs::codepoints(utf8(b.wstring())));
+    });
+    Json files = Json::array();
+    for (const auto& path : paths) {
+        std::ifstream input(path, std::ios::binary);
+        if (!input) throw Error("OCR_RUNTIME", "Cannot fingerprint OCR model");
+        const std::string bytes((std::istreambuf_iterator<char>(input)), {});
+        files.push_back({{"name", utf8(path.filename().wstring())}, {"sha256", sha256(bytes)}});
+    }
+    return files;
+}
 OcrLines OcrReader::rows(const cv::Mat& image) {
     if(image.type()!=CV_8UC3||image.empty())throw Error("OCR_RUNTIME","OCR 需要 uint8 BGR 图像");
     try {
