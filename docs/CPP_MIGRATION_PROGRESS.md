@@ -268,3 +268,14 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - 正式ScriptRunner在独立中文目录/System32-only PATH/无效Python下执行，模拟原生controller验证失败后中性按键和租约释放。测试等待每个脚本进程实际退出才删自己的临时目录，修正Windows占用导致的EPERM。此为计算/宿主隔离回放，不是实机、最终发布包或完整应用验证。
 - 全量Windows x64 Release、**8/8 CTest**、状态/flow/compute/tables/host/logs/生成客户端相邻 **63/63**通过。结果在`node_modules/.tmp/cpp-migration/vote-{build,after,regressions}.log`；`vote-host-before.log`保留修复前失败证据。
 - 下一步冻结主反查与自适应细分的逐调用、完整候选/投票状态和真实生成入口，再复用PokeFinder/VoteSession实现。BINGO/孵蛋反查状态边界、音频实验、BDSP/TID及最终依赖审计仍剩余；完整Goal保持active。用户artifacts及三份旧草稿未修改、未提交。
+
+投票阶段提交：`e8155ff`。
+
+## 2026-10-14 主反查与自适应细分正式接入
+
+- `frlg_main_reverse.cpp`共用PokeFinder RNG/跳步、已有36计算回调、Seed查表、Boost及同一VoteSession。只实现旧项目的状态桥/候选规则/既有细分策略，没有新依赖或独立投票历史。
+- 冻结 **108连续会话、7旧宿主脚本**，完整比较每个记录操作、候选顺序/终态、全部投票/共同区及细分状态、日志/错误/取消检查点。包含两组已有真实观测的41 Seed×2,001帧×3方法扫描；不虚构后续观测。ZIP 80,691 bytes，重采确认不变。
+- `npm run test:frlg:main-reverse:cpp` **117/117**、旧主反查 **14/14**、相邻 **102/102**、全量Windows x64 Release及 **8/8 CTest**通过。新增缺字段回归先发现错误前状态更新顺序差异，修复原生实现，未改期望。测试/log/性能/隔离命令和边界见 `FRLG_MAIN_REVERSE_CPP_PARITY.md`。
+- 正式ScriptRunner通过独立中文目录、System32-only PATH/无效Python、实际spawn与DLL审计。模拟控制器验证配置/运行错误后无X、长扫描内部取消后仅中性释放、租约释放及新会话状态重置。正式/时间轴计算桥已执行，完整菜单/捕获/时间轴实时时序未据此宣称通过。
+- 同机相同生产宿主输入，大扫描Python7151–7304ms、C++5239–5434ms，约减少26%–27%；小脚本总时长也下降，但started→done含100ms原生进度线程收尾，比旧小脚本慢，单列后续优化。当前EXE 3,978,752 bytes + OpenCV 64,217,088 bytes；非最终Electron包。
+- 下一步冻结并补齐BINGO/孵蛋反查边界及生产sidecar条件，随后音频实验、完整FRLG入口/BDSP/TID编排、最终生产Python清理和发布实测。实机条件与旧前台键盘限制仍未验证，完整Goal保持active；用户artifacts和三份旧草稿不变。
