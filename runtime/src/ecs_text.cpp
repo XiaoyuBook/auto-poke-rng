@@ -10,6 +10,20 @@
 static_assert(BOOST_VERSION == 109000, "ECS compatibility uses the audited Boost 1.90.0 headers");
 
 namespace poke::ecs {
+std::vector<std::string> split_lines(const std::string& text) {
+    const auto points = codepoints(text);
+    std::vector<std::string> result; size_t begin = 0;
+    for (size_t i = 0; i < points.size(); ++i) {
+        const auto c = points[i];
+        if (c == '\n' || c == '\r' || c == '\v' || c == '\f' || (c >= 0x1c && c <= 0x1e) || c == 0x85 || c == 0x2028 || c == 0x2029) {
+            result.push_back(encode_utf8(std::u32string_view(points).substr(begin, i - begin)));
+            if (c == '\r' && i + 1 < points.size() && points[i + 1] == '\n') ++i;
+            begin = i + 1;
+        }
+    }
+    if (begin < points.size()) result.push_back(encode_utf8(std::u32string_view(points).substr(begin)));
+    return result;
+}
 std::u32string codepoints(const std::string& text) {
     const auto value = wide(text);
     std::u32string result;

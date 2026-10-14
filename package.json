@@ -10,6 +10,7 @@
     "benchmark:ecs:compiler:cpp": "node tools/benchmark-ecs-compiler.cjs",
     "test:ecs:compiler:electron": "npm run build && node tests/run-electron.cjs script-editor-compiler.cjs",
     "test:ecs:runtime:cpp": "node --test tests/ecs-runtime-cpp.cjs",
+    "test:ecs:host:cpp": "node --test tests/script-host-protocol-cpp.cjs",
     "test:frlg:script-compute:cpp": "node --test tests/frlg-script-compute-cpp.cjs",
     "test:frlg:script-tables:cpp": "node --test tests/frlg-script-tables-cpp.cjs",
     "test:frlg:stateful:cpp": "node --test tests/frlg-stateful-cpp.cjs",

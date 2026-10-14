@@ -56,6 +56,7 @@ std::string read_text(const std::filesystem::path& path) {
     }
     return normalized;
 }
+}
 std::string preview_aliases(const std::string& text) {
     const auto content = codepoints(text); std::u32string result;
     static const std::regex pattern(R"(([ \t]*)press[ \t]+([a-z_+\-]+)(?:[ \t]+(\d+))?[ \t]*)", std::regex::icase);
@@ -80,7 +81,6 @@ std::string preview_aliases(const std::string& text) {
         result += U'\n'; start = end + 1;
     }
     return encode_utf8(result);
-}
 }
 Program compile(const std::string& text, const std::string& source, std::optional<std::filesystem::path> root) {
     Program result; result.main = parse_text(text, source);

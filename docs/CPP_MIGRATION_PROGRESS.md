@@ -216,3 +216,14 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - 从冻结Git旧host/回合模块及既有测试取得466种输入，组成12日志流，**2,802次消息、4,912个有序事件**；另由旧解释器实际执行plain/compact/full三个ECS脚本，冻结41个事件。仅规范化绝对时钟；Unicode数字、分行符、非法marker、重复字段和超过int32的计数保留原行为。
 - 测试先暴露旧原生宿主缺失round/diagnostic及compact过滤；补齐后 **17/17**，实际ScriptRunner在无效Python路径、原生模拟控制器下精确比较并验证租约释放。冻结工具再运行确认黄金不变。
 - 相邻状态宿主/流程适配/控制器和设备测试合计 **51/51**（包含上述17项），Release全量构建与 **8/8 CTest** 通过。该子阶段不代表完整脚本宿主已完成；阶段、预检、OCR及音频诊断与全部游戏EXTERN继续迁移。
+
+日志阶段提交：`a2acebc`。
+
+## 2026-10-14 宿主协议、预检与阶段诊断
+
+- 从冻结旧提交实际执行29个JSONL宿主会话及5组固定时钟轨迹。新增测试先复现预检多发事件、AMIIBO先按键后报错、错误位置缺失、取消误报失败、Unicode别名和源码进度文本差异，均按旧行为修正，未改黄金期望。
+- 原生宿主保留全AST AMIIBO拦截、取消/EOF终态、原始源码/Unicode换行、预检/控制器请求回复诊断及两个FRLG阶段标记。取消收尾先解reply锁再取channel锁，避免反向锁顺序。全部通过正式script角色，不依赖Python。
+- `npm run test:ecs:host:cpp` **36/36**，重采基线确认不变。日志/状态/设备/流程回归 **51/51**；编译器/执行器内核/隔离校验/完整生成与生成边界回归通过；Windows x64 Release全量构建、**8/8 CTest**、4项编辑器校验Vitest通过。
+- 复用已有Unicode/别名/trace、标准十进制舍入和Windows CNG；哈希工具提取为公共`fingerprint`。源码SHA精确，runtimeFiles改记实际EXE/OpenCV/ORT SHA，测试独立验算；实时elapsedMs只验证合法性，固定时钟耗时精确。详见 `ECS_CPP_PARITY.md`。
+- 基线采集曾遗漏`runtime/clients`，已在新OCR缺视频用例接受前补齐并重采，旧17会话和5轨迹不变。文档明确记录为采集环境修正。
+- 下一步：完整脚本图像/OCR共享帧（缓存、坐标错误与诊断）、音频实验、OCR名称/主反查/timeline；状态接口有int32边界与潜在溢出需补冻结差分。随后BDSP/TID和最终无Python发布/实测。完整Goal保持active，实机验收仍未验证。
