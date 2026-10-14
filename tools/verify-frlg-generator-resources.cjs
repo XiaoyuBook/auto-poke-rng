@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const directory = path.join(__dirname, '../runtime/assets/frlg');
-for (const file of ['generator-manifest.json', 'generator-overlays-manifest.json']) {
+for (const file of ['generator-manifest.json', 'generator-overlays-manifest.json', 'generator-template-manifest.json', 'generator-project-manifest.json']) {
   const manifest = JSON.parse(fs.readFileSync(path.join(directory, file)));
   for (const [name, expected] of Object.entries(manifest.files)) {
     const bytes = fs.readFileSync(path.join(directory, name));

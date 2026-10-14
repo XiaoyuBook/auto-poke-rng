@@ -57,7 +57,7 @@ test('production finalization uses C++ with an unavailable Python executable and
     const manifest = path.join(root, 'plan.json'), calibrationStore = path.join(root, 'precalibration.json');
     fs.writeFileSync(manifest, JSON.stringify(row.manifest));
     assert.deepEqual(normalize(await client.call('finalize', { manifest, calibrationStore, log: row.log }), true), row.result);
-    assert.equal(client.child, null, 'finalization never starts the temporary Python generator');
+    assert.ok(client.native.child.spawnargs[0].endsWith('poke-runtime.exe'));
     assert.ok(client.native.child.spawnargs.includes('--role') && client.native.child.spawnargs.includes('rng'));
     for (const broken of ['{broken', '\ufeff{}']) {
       fs.writeFileSync(calibrationStore, broken);

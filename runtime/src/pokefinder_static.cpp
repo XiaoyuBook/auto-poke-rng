@@ -107,6 +107,8 @@ Json PokeFinderStaticService::command(const std::string& method, const Json& arg
     if (method == "frlg.compute") return frlg::compute(args);
     if (method == "frlg.finalize") return frlg::precalibration::finalize(args);
     if (method == "frlg.materialize_libraries") return frlg::project::materialize_libraries(args);
+    if (method == "frlg.configure_template") return frlg::project::configure_template(args);
+    if (method == "frlg.prepare") return frlg::project::prepare(args);
     if (method.starts_with("frlg.")) return frlg::planner_command(method,args);
     if (method == "static.generate") return generate(args);
     if (method == "iv.calculate") return calculate_ivs(args);
