@@ -32,6 +32,23 @@ from automation.planner import AutoSearchRequest, search_best_plan  # noqa: E402
 _last_plan = None
 
 
+def _native_plan(value):
+    """Temporary project-generator adapter, not a planner fallback.
+
+    Electron supplies the retained C++ result; no search is repeated in Python.
+    Remove this boundary when the project generator is migrated.
+    """
+    from automation.planner import RunPlan
+    from automation.support import RouteSupport, RouteSupportLevel
+    from rng.tenlines_utils import GameSettings, InitialSeedResult, IVs, SearcherResult
+    request = _request(value['request'])
+    request.validate()
+    target = SearcherResult(**{**value['target'], 'ivs': IVs(**value['target']['ivs'])})
+    initial = InitialSeedResult(**{**value['initial_seed'], 'settings': GameSettings(**value['initial_seed']['settings'])})
+    support = RouteSupport(**{**value['route_support'], 'level': RouteSupportLevel(value['route_support']['level'])})
+    return RunPlan(request, target, initial, value['selection']['iv_total'], support, tuple(value['warnings']))
+
+
 def _serialize(value):
     if isinstance(value, Enum):
         return value.value
@@ -54,6 +71,8 @@ def _dispatch(method: str, payload: dict):
     global _last_plan
     if method == 'prepare':
         from frlg_execution import prepare
+        if 'nativePlan' in payload:
+            _last_plan = _native_plan(payload['nativePlan'])
         if _last_plan is None or payload.get('request') != _serialize(_last_plan.to_dict()['request']):
             raise ValueError('方案已失效，请重新搜索')
         return prepare(_last_plan, payload)

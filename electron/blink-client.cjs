@@ -2,6 +2,7 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { runtimeExecutable } = require('./runtime-path.cjs');
 
 const busy = state => ['starting', 'preview', 'capturing', 'solving', 'tracking', 'countdown', 'timeline', 'stopping'].includes(state.status);
 const integer = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
@@ -63,7 +64,11 @@ function validateConfig(input, video) {
     video: { sharedMemory: video.sharedMemory } };
 }
 
-function registerBlink({ ipcMain, getMainWindow, getVideo, spawnProcess = spawn, chooseConfig, isAutomationBusy = () => false }) {
+function registerBlink({ ipcMain, getMainWindow, getVideo, spawnProcess = spawn, chooseConfig, isAutomationBusy = () => false, executable }) {
+  const nativeExecutable = runtimeExecutable(executable);
+  const spawnBlink = () => spawnProcess(nativeExecutable, ['--role', 'blink', '--parent-pid', String(process.pid)], {
+    windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, OPENCV_LOG_LEVEL: 'ERROR' },
+  });
   let state = { revision: 0, status: 'idle', captured: 0, target: 40, message: '在右侧视频中框选睁眼模板与 ROI。' };
   let job = null;
   let observer = null;
@@ -104,12 +109,7 @@ function registerBlink({ ipcMain, getMainWindow, getVideo, spawnProcess = spawn,
     if (!input || (job && !['tracking', 'countdown', 'timeline'].includes(state.status))) return;
     const video = getVideo();
     const config = validateConfig({ ...input, mode: 'preview' }, video);
-    const root = path.join(__dirname, '..');
-    const bundled = path.join(root, '.deps/script-python', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-    const python = process.env.AUTO_POKE_PYTHON || (fs.existsSync(bundled) ? bundled : 'python');
-    const child = spawnProcess(python, ['-u', path.join(root, 'runtime/python/blink_host.py')], {
-      windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1' },
-    });
+    const child = spawnBlink();
     let finish;
     const active = { child, done: new Promise(resolve => { finish = resolve; }) };
     observer = active;
@@ -148,11 +148,11 @@ function registerBlink({ ipcMain, getMainWindow, getVideo, spawnProcess = spawn,
         let value;
         try { value = JSON.parse(line); } catch { send({ error: '实时眼睛识别响应无效。' }); void stopObserver(); return; }
         if (value.event === 'progress') send({ score: value.score, location: value.location });
-        else if (value.event === 'error') { send({ error: value.message || '实时眼睛识别失败。' }); void stopObserver(); return; }
+        else if (value.event === 'error' || value.ok === false) { send({ error: value.message || value.error?.message || '实时眼睛识别失败。' }); void stopObserver(); return; }
       }
     });
     child.stdin.on('error', error => { send({ error: `实时眼睛识别通信失败：${error.message}` }); void stopObserver(); });
-    child.stdin.write(JSON.stringify(config) + '\n');
+    child.stdin.write(JSON.stringify({ version: 1, id: 1, method: 'blink.start', params: config }) + '\n');
   });
   ipcMain.handle('blink:import-config', async event => {
     requireWindow(event);
@@ -164,7 +164,7 @@ function registerBlink({ ipcMain, getMainWindow, getVideo, spawnProcess = spawn,
   ipcMain.handle('blink:timeline', event => {
     requireWindow(event);
     if (!job || job.stopping || state.status !== 'tracking' || state.mode === 'munchlax') throw Error('请先完成玩家捕获或校正，保持推进后再启动 Timeline。');
-    job.child.stdin.write(JSON.stringify({ command: 'timeline' }) + '\n');
+    job.child.stdin.write(JSON.stringify({ version: 1, id: 2, method: 'blink.timeline', params: {} }) + '\n');
     return publish({ status: 'countdown', message: 'Timeline 倒计时已启动' });
   });
   ipcMain.handle('blink:start', async (event, input) => {
@@ -174,12 +174,7 @@ function registerBlink({ ipcMain, getMainWindow, getVideo, spawnProcess = spawn,
     const video = getVideo();
     const config = validateConfig(input, video);
     void stopObserver();
-    const root = path.join(__dirname, '..');
-    const bundled = path.join(root, '.deps/script-python', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-    const python = process.env.AUTO_POKE_PYTHON || (fs.existsSync(bundled) ? bundled : 'python');
-    const child = spawnProcess(python, ['-u', path.join(root, 'runtime/python/blink_host.py')], {
-      windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1' },
-    });
+    const child = spawnBlink();
     let finish;
     const active = { child, stopping: false, done: new Promise(resolve => { finish = resolve; }) };
     job = active;
@@ -191,7 +186,7 @@ function registerBlink({ ipcMain, getMainWindow, getVideo, spawnProcess = spawn,
     const destroyed = () => { void stop(); };
     event.sender.once('destroyed', destroyed);
     event.sender.once('render-process-gone', destroyed);
-    const startup = setTimeout(() => { void stop('眨眼引擎启动超时，请检查 Python 运行环境。', true); }, 20000);
+    const startup = setTimeout(() => { void stop('眨眼引擎启动超时，请检查原生运行时。', true); }, 20000);
     const health = setInterval(() => {
       const current = getVideo();
       if (current.status !== 'connected' || current.session !== video.session) void stop('视频源已断开或切换，本次眨眼任务已停止。', true);
@@ -238,10 +233,10 @@ function registerBlink({ ipcMain, getMainWindow, getVideo, spawnProcess = spawn,
           const message = phase === 'delay' ? 'Timeline 时间延迟中' : phase === 'timeline' ? 'Timeline 推进中' : status === 'countdown' ? 'Timeline 倒计时中' : '正在持续推进';
           publish({ status, tracking: value.tracking, message });
         }
-        else if (value.event === 'error') { fail(value.message || '眨眼识别失败。'); return; }
+        else if (value.event === 'error' || value.ok === false) { fail(value.message || value.error?.message || '眨眼识别失败。'); return; }
       }
     });
-    child.stdin.write(JSON.stringify(config) + '\n');
+    child.stdin.write(JSON.stringify({ version: 1, id: 1, method: 'blink.start', params: config }) + '\n');
     return state;
   });
   return { close: () => Promise.all([stop(), stopObserver()]), getState: () => state };

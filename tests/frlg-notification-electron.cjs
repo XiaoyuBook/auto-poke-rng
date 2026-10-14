@@ -9,7 +9,7 @@ const { spawnSync } = require('node:child_process');
 const { registerFrlgAutomation } = require('../electron/frlg-automation.cjs');
 const { QQNotificationService } = require('../electron/qq-notifications.cjs');
 const { QQClient } = require('../electron/qq-client.cjs');
-const { pythonPath } = require('../electron/frlg-rng-client.cjs');
+const { pythonPath } = require('./python-reference.cjs');
 const { createQQFixture } = require('./helpers/qq-fixture.cjs');
 
 const root = path.resolve(__dirname, '..');

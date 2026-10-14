@@ -12,7 +12,9 @@ function fixture({ autoReady = true } = {}) {
   const controller = new EventEmitter();
   controller.call = vi.fn(async method => method === 'controller.status' ? { status: 'connected' } : {});
   const children = [], states = [], errors = [];
-  const spawnKeyboard = () => {
+  const spawnKeyboard = (executable, args) => {
+    expect(executable).toMatch(/poke-runtime\.exe$/);
+    expect(args).toEqual(['--role', 'keyboard', '--parent-pid', String(process.pid)]);
     const child = new EventEmitter();
     child.stdout = new PassThrough(); child.stderr = new PassThrough();
     child.commands = []; child.enabled = false; child.exited = false;
@@ -21,8 +23,9 @@ function fixture({ autoReady = true } = {}) {
     child.stdin = new Writable({ write(chunk, _encoding, done) {
       for (const line of chunk.toString().trim().split('\n')) {
         const command = JSON.parse(line); child.commands.push(command);
-        if (command.command === 'enabled') child.enabled = command.value;
-        if (command.command === 'stop') queueMicrotask(child.exit);
+        expect(command.version).toBe(1);
+        if (command.method === 'keyboard.enabled') child.enabled = command.params.value;
+        if (command.method === 'keyboard.stop') queueMicrotask(child.exit);
       }
       done();
     } });
@@ -51,7 +54,7 @@ describe('global keyboard capture lifecycle', () => {
     else connection(status);
     expect(input.getState()).toMatchObject({ visible: false, active: false, mode: 'off', inputReport: null });
     expect(child.enabled).toBe(false);
-    expect(child.commands.at(-1)).toEqual({ command: 'stop' });
+    expect(child.commands.at(-1)).toEqual({ version: 1, id: expect.any(Number), method: 'keyboard.stop', params: {} });
     expect(input.child).toBeNull();
     // Data buffered by a stopped hook must not toggle/re-enable the overlay.
     child.message({ event: 'key', vk: 27, down: true });
@@ -70,7 +73,7 @@ describe('global keyboard capture lifecycle', () => {
     connection('failed');
     children[0].message({ event: 'ready' });
     await activation;
-    expect(children[0].commands).not.toContainEqual({ command: 'enabled', value: true });
+    expect(children[0].commands.some(command => command.method === 'keyboard.enabled' && command.params.value)).toBe(false);
     expect(input.getState()).toMatchObject({ active: false, visible: false, mode: 'off' });
     expect(children[0].exited).toBe(true);
     expect(errors).toEqual([]);

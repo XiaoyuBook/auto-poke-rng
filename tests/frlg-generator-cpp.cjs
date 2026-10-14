@@ -1,0 +1,43 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { RuntimeClient } = require('../electron/runtime-client.cjs');
+const { loadFixture, copySource, editSource, compareFiles } = require('./frlg-generator-fixture.cjs');
+
+test('native FRLG prepare matches complete original projects', async t => {
+  const fixture = loadFixture('frlg-generator-reference.zip');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), '完整生成 中文-'));
+  const dataRoot = process.env.AUTO_POKE_FRLG_DATA;
+  process.env.AUTO_POKE_FRLG_DATA = path.join(directory, 'isolated-user-data');
+  const client = new RuntimeClient({ role: 'rng' });
+  try {
+    for (const [index, row] of fixture.reference.cases.entries()) await t.test(row.id, async () => {
+      const source = path.join(directory, String(index), 'source 中文');
+      const output = path.join(directory, String(index), 'output 中文');
+      const calibrationStore = path.join(directory, String(index), 'store.json');
+      copySource(fixture, source);
+      if (row.source_edit) editSource(source, [row.source_edit]);
+      if (row.store !== null) fs.writeFileSync(calibrationStore, JSON.stringify(row.store));
+      const normalize = value => {
+        if (typeof value === 'string') return value.replaceAll(source, '<SOURCE>').replaceAll(output, '<OUTPUT>').replaceAll(calibrationStore, '<STORE>');
+        if (Array.isArray(value)) return value.map(normalize);
+        if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, normalize(item)]));
+        return value;
+      };
+      const call = () => client.call('frlg.prepare', { nativePlan: row.plan, request: row.plan.request,
+        source, output, calibrationStore, options: row.options });
+      if (row.error) await assert.rejects(call, error => normalize(error.message) === row.error.message);
+      else {
+        assert.deepEqual(normalize(await call()), row.result);
+        compareFiles(fixture, output, row.files, normalize);
+      }
+    });
+  } finally {
+    await client.close();
+    if (dataRoot === undefined) delete process.env.AUTO_POKE_FRLG_DATA;
+    else process.env.AUTO_POKE_FRLG_DATA = dataRoot;
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

@@ -1,13 +1,10 @@
 const { spawn } = require('node:child_process');
-const path = require('node:path');
-const fs = require('node:fs');
-function pythonPath() {
-  const bundled = path.join(__dirname, '..', '.deps/script-python', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-  return process.env.AUTO_POKE_PYTHON || (fs.existsSync(bundled) ? bundled : 'python');
-}
+const { runtimeExecutable } = require('./runtime-path.cjs');
 function startWorker(config, { event = () => {}, request = async () => { throw Error('未知自动流程请求'); }, spawnProcess = spawn } = {}) {
-  const child = spawnProcess(pythonPath(), ['-u',path.join(__dirname,'../runtime/python/automation_host.py')], {
-    windowsHide:true, stdio:['pipe','pipe','pipe'], env:{...process.env,PYTHONUTF8:'1',PYTHONDONTWRITEBYTECODE:'1'},
+  const executable = runtimeExecutable();
+  const args = ['--role','automation','--run','--parent-pid',String(process.pid)];
+  const child = spawnProcess(executable, args, {
+    windowsHide:true, stdio:['pipe','pipe','pipe'], env:{...process.env,OPENCV_LOG_LEVEL:'ERROR'},
   });
   let buffer='', diagnostic='', completed=false, stopped=false, result, settle;
   const done=new Promise(resolve=>{settle=resolve;});
@@ -27,6 +24,10 @@ function startWorker(config, { event = () => {}, request = async () => { throw E
       const line=buffer.slice(0,end);buffer=buffer.slice(end+1);
       let message;try{message=JSON.parse(line);}catch{finish({status:'failed',message:'自动流程返回无效数据'});child.kill();return;}
       if(completed)continue;
+      if(message.event==='runtime.ready'){
+        if(message.protocol!==1||message.role!=='automation'){finish({status:'failed',message:'自动流程运行时协议版本不匹配'});child.kill();}
+        continue;
+      }
       clearTimeout(startup);
       if(message.event==='request'){
         void (async()=>{try{if(stopped)throw Error('自动流程已停止');const value=await request(message.method,message.params);if(!stopped)send({id:message.id,result:value});}
@@ -44,4 +45,4 @@ function startWorker(config, { event = () => {}, request = async () => { throw E
     try{return await done;}finally{clearTimeout(timer);}
   }};
 }
-module.exports={startWorker,pythonPath};
+module.exports={startWorker};

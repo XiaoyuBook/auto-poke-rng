@@ -1,18 +1,12 @@
 const { spawn } = require('node:child_process');
-const path = require('node:path');
 const fs = require('node:fs');
+const { runtimeExecutable } = require('./runtime-path.cjs');
 
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 
-function pythonPath() {
-  const bundled = process.platform === 'win32'
-    ? path.join(__dirname, '..', '.deps', 'script-python', 'Scripts', 'python.exe')
-    : path.join(__dirname, '..', '.deps', 'script-python', 'bin', 'python');
-  return process.env.AUTO_POKE_PYTHON || (fs.existsSync(bundled) ? bundled : 'python');
-}
-
 class OcrClient {
-  constructor() {
+  constructor({ executable } = {}) {
+    this.executable = runtimeExecutable(executable);
     this.child = null;
     this.starting = null;
     this.cancelChild = null;
@@ -23,11 +17,12 @@ class OcrClient {
   async start() {
     if (this.starting) return this.starting;
     if (this.child) return this.child;
+    if (!fs.existsSync(this.executable)) throw new Error('OCR 原生运行时尚未构建，请先运行 npm run build:runtime。');
     const starting = new Promise((resolve, reject) => {
-      const child = spawn(pythonPath(), ['-u', path.join(__dirname, '..', 'runtime', 'python', 'ocr_service.py')], {
+      const child = spawn(this.executable, ['--role', 'ocr', '--parent-pid', String(process.pid)], {
         windowsHide: true,
         stdio: ['pipe', 'pipe', 'pipe'],
-        env: { ...process.env, PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1' },
+        env: { ...process.env, OPENCV_LOG_LEVEL: 'ERROR' },
       });
       this.child = child;
       let buffer = '';

@@ -37,8 +37,8 @@ function fakeKeyboard() {
     for (const line of data.toString().trim().split('\n')) {
       const command = JSON.parse(line);
       child.commands.push(command);
-      if (command.command === 'start') queueMicrotask(() => child.message({ event: 'ready' }));
-      if (command.command === 'stop') queueMicrotask(child.exit);
+      if (command.method === 'keyboard.start') queueMicrotask(() => child.message({ event: 'ready' }));
+      if (command.method === 'keyboard.stop') queueMicrotask(child.exit);
     }
     done();
   } });

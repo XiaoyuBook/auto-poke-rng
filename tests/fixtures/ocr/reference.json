@@ -1,0 +1,5263 @@
+{
+  "reference_revision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "packages": {
+    "rapidocr": "3.9.2",
+    "onnxruntime": "1.30.0",
+    "pyclipper": "1.4.0",
+    "opencv-python": "4.12.0",
+    "numpy": "2.2.6"
+  },
+  "comparison": {
+    "texts": "exact including whitespace/order",
+    "boxes": "exact",
+    "scores": "exact after old per-character and mean rounding to 5 decimals",
+    "business": "exact including null/error message",
+    "excluded": [
+      "elapsed inference time"
+    ]
+  },
+  "assets": {
+    "layout-zh-light24": {
+      "file": "layout-zh-light24.png",
+      "sha256": "68a3261aa1eaea120d880f0715d9088f1dce36b3f129fda79f6f6bea5c25d9ab",
+      "source": {
+        "id": "zh-light24",
+        "path": null,
+        "inputPath": null,
+        "language": "zh",
+        "condition": "light24",
+        "expected": "皮卡丘的特性是静电\n速度 123 攻击 204\n是否保存当前进度？",
+        "expectedBoxes": [
+          [
+            30,
+            30,
+            216,
+            23
+          ],
+          [
+            30,
+            85,
+            201,
+            23
+          ],
+          [
+            30,
+            140,
+            216,
+            23
+          ]
+        ],
+        "font": "msyh.ttc",
+        "fontSha256": "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f",
+        "inputSha256": "68a3261aa1eaea120d880f0715d9088f1dce36b3f129fda79f6f6bea5c25d9ab"
+      }
+    },
+    "layout-zh-dark18": {
+      "file": "layout-zh-dark18.png",
+      "sha256": "b82aea417915f1d1481e90040900c689ecf6fc43ba9f169daf2be1e63819ddb0",
+      "source": {
+        "id": "zh-dark18",
+        "path": null,
+        "inputPath": null,
+        "language": "zh",
+        "condition": "dark18",
+        "expected": "皮卡丘的特性是静电\n速度 123 攻击 204\n是否保存当前进度？",
+        "expectedBoxes": [
+          [
+            30,
+            30,
+            162,
+            19
+          ],
+          [
+            30,
+            85,
+            153,
+            18
+          ],
+          [
+            30,
+            140,
+            162,
+            17
+          ]
+        ],
+        "font": "msyh.ttc",
+        "fontSha256": "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f",
+        "inputSha256": "b82aea417915f1d1481e90040900c689ecf6fc43ba9f169daf2be1e63819ddb0"
+      }
+    },
+    "layout-zh-small12": {
+      "file": "layout-zh-small12.png",
+      "sha256": "fefffc3b62573ddc720cbdcd2c3bddb1e7edaef8e2eb152f1d3dad8815284ddb",
+      "source": {
+        "id": "zh-small12",
+        "path": null,
+        "inputPath": null,
+        "language": "zh",
+        "condition": "small12",
+        "expected": "皮卡丘的特性是静电\n速度 123 攻击 204\n是否保存当前进度？",
+        "expectedBoxes": [
+          [
+            30,
+            30,
+            108,
+            12
+          ],
+          [
+            30,
+            85,
+            102,
+            11
+          ],
+          [
+            30,
+            140,
+            108,
+            11
+          ]
+        ],
+        "font": "msyh.ttc",
+        "fontSha256": "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f",
+        "inputSha256": "fefffc3b62573ddc720cbdcd2c3bddb1e7edaef8e2eb152f1d3dad8815284ddb"
+      }
+    },
+    "layout-ja-light24": {
+      "file": "layout-ja-light24.png",
+      "sha256": "23bef36c54076f4f84e9ab13e1d8f07b9a6fd6b32c4f8be7e9e8ceb0c7de1c65",
+      "source": {
+        "id": "ja-light24",
+        "path": null,
+        "inputPath": null,
+        "language": "ja",
+        "condition": "light24",
+        "expected": "ピカチュウのとくせい\nこうげき 123 すばやさ 204\nぼうけんを きろくしますか？",
+        "expectedBoxes": [
+          [
+            30,
+            30,
+            240,
+            22
+          ],
+          [
+            30,
+            85,
+            306,
+            22
+          ],
+          [
+            30,
+            140,
+            320,
+            22
+          ]
+        ],
+        "font": "meiryo.ttc",
+        "fontSha256": "457b306f719a002f1d037b2a3942f2abfa8a55d7bb109bf8950341a3129adb46",
+        "inputSha256": "23bef36c54076f4f84e9ab13e1d8f07b9a6fd6b32c4f8be7e9e8ceb0c7de1c65"
+      }
+    },
+    "layout-ja-dark18": {
+      "file": "layout-ja-dark18.png",
+      "sha256": "0f877b89b00f5a2fae1f5deeaca0df4417cc1f1beaaee51d4b05ad340efdc496",
+      "source": {
+        "id": "ja-dark18",
+        "path": null,
+        "inputPath": null,
+        "language": "ja",
+        "condition": "dark18",
+        "expected": "ピカチュウのとくせい\nこうげき 123 すばやさ 204\nぼうけんを きろくしますか？",
+        "expectedBoxes": [
+          [
+            30,
+            30,
+            180,
+            17
+          ],
+          [
+            30,
+            85,
+            228,
+            16
+          ],
+          [
+            30,
+            140,
+            240,
+            17
+          ]
+        ],
+        "font": "meiryo.ttc",
+        "fontSha256": "457b306f719a002f1d037b2a3942f2abfa8a55d7bb109bf8950341a3129adb46",
+        "inputSha256": "0f877b89b00f5a2fae1f5deeaca0df4417cc1f1beaaee51d4b05ad340efdc496"
+      }
+    },
+    "layout-ja-small12": {
+      "file": "layout-ja-small12.png",
+      "sha256": "0ee9f51d93e77027bd2a9a37e4a301e3c19c77c5851fe2e810f7b9bd0c434fa0",
+      "source": {
+        "id": "ja-small12",
+        "path": null,
+        "inputPath": null,
+        "language": "ja",
+        "condition": "small12",
+        "expected": "ピカチュウのとくせい\nこうげき 123 すばやさ 204\nぼうけんを きろくしますか？",
+        "expectedBoxes": [
+          [
+            30,
+            30,
+            120,
+            12
+          ],
+          [
+            30,
+            85,
+            150,
+            12
+          ],
+          [
+            30,
+            140,
+            160,
+            12
+          ]
+        ],
+        "font": "meiryo.ttc",
+        "fontSha256": "457b306f719a002f1d037b2a3942f2abfa8a55d7bb109bf8950341a3129adb46",
+        "inputSha256": "0ee9f51d93e77027bd2a9a37e4a301e3c19c77c5851fe2e810f7b9bd0c434fa0"
+      }
+    },
+    "layout-en-light24": {
+      "file": "layout-en-light24.png",
+      "sha256": "f74e8c28c1b7699f65da18e57f0a546439bd30345bc8942f449e896be5516f5d",
+      "source": {
+        "id": "en-light24",
+        "path": null,
+        "inputPath": null,
+        "language": "en",
+        "condition": "light24",
+        "expected": "Pikachu Lv. 50\nAbility: Static\nSave your progress?",
+        "expectedBoxes": [
+          [
+            30,
+            30,
+            156,
+            17
+          ],
+          [
+            30,
+            85,
+            138,
+            22
+          ],
+          [
+            30,
+            140,
+            219,
+            22
+          ]
+        ],
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputSha256": "f74e8c28c1b7699f65da18e57f0a546439bd30345bc8942f449e896be5516f5d"
+      }
+    },
+    "layout-en-dark18": {
+      "file": "layout-en-dark18.png",
+      "sha256": "b0a6f487f2b6869f7464f34d07ed5c416d844bfb0c730108e5c9db9de67d1a4a",
+      "source": {
+        "id": "en-dark18",
+        "path": null,
+        "inputPath": null,
+        "language": "en",
+        "condition": "dark18",
+        "expected": "Pikachu Lv. 50\nAbility: Static\nSave your progress?",
+        "expectedBoxes": [
+          [
+            30,
+            30,
+            118,
+            13
+          ],
+          [
+            30,
+            85,
+            104,
+            17
+          ],
+          [
+            30,
+            140,
+            166,
+            17
+          ]
+        ],
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputSha256": "b0a6f487f2b6869f7464f34d07ed5c416d844bfb0c730108e5c9db9de67d1a4a"
+      }
+    },
+    "layout-en-small12": {
+      "file": "layout-en-small12.png",
+      "sha256": "da0519ef19f9a6d7ee5bb868365305511719d57b83bb58c75ecde24d0fb59c63",
+      "source": {
+        "id": "en-small12",
+        "path": null,
+        "inputPath": null,
+        "language": "en",
+        "condition": "small12",
+        "expected": "Pikachu Lv. 50\nAbility: Static\nSave your progress?",
+        "expectedBoxes": [
+          [
+            30,
+            30,
+            80,
+            9
+          ],
+          [
+            30,
+            85,
+            70,
+            12
+          ],
+          [
+            30,
+            140,
+            113,
+            11
+          ]
+        ],
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputSha256": "da0519ef19f9a6d7ee5bb868365305511719d57b83bb58c75ecde24d0fb59c63"
+      }
+    },
+    "layout-digits-light24": {
+      "file": "layout-digits-light24.png",
+      "sha256": "7a841b5df1905ab2886153147244ace6307f47f9e5897e77828e5307a891b4d8",
+      "source": {
+        "id": "digits-light24",
+        "path": null,
+        "inputPath": null,
+        "language": "digits",
+        "condition": "light24",
+        "expected": "0123456789\n123/204\n001234 567890",
+        "expectedBoxes": [
+          [
+            30,
+            30,
+            130,
+            17
+          ],
+          [
+            30,
+            85,
+            85,
+            17
+          ],
+          [
+            30,
+            140,
+            163,
+            17
+          ]
+        ],
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputSha256": "7a841b5df1905ab2886153147244ace6307f47f9e5897e77828e5307a891b4d8"
+      }
+    },
+    "layout-digits-dark18": {
+      "file": "layout-digits-dark18.png",
+      "sha256": "ba86fa0528350563f3a5a81dcbcf61a44f700746c722a96ebf3970b346d0fc53",
+      "source": {
+        "id": "digits-dark18",
+        "path": null,
+        "inputPath": null,
+        "language": "digits",
+        "condition": "dark18",
+        "expected": "0123456789\n123/204\n001234 567890",
+        "expectedBoxes": [
+          [
+            30,
+            30,
+            100,
+            13
+          ],
+          [
+            30,
+            85,
+            65,
+            13
+          ],
+          [
+            30,
+            140,
+            125,
+            13
+          ]
+        ],
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputSha256": "ba86fa0528350563f3a5a81dcbcf61a44f700746c722a96ebf3970b346d0fc53"
+      }
+    },
+    "layout-digits-small12": {
+      "file": "layout-digits-small12.png",
+      "sha256": "d16e4982456a500a20e5cb8c80874a9a4ecf1ccca40049010c42a29da4def901",
+      "source": {
+        "id": "digits-small12",
+        "path": null,
+        "inputPath": null,
+        "language": "digits",
+        "condition": "small12",
+        "expected": "0123456789\n123/204\n001234 567890",
+        "expectedBoxes": [
+          [
+            30,
+            30,
+            70,
+            9
+          ],
+          [
+            30,
+            85,
+            45,
+            9
+          ],
+          [
+            30,
+            140,
+            87,
+            9
+          ]
+        ],
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputSha256": "d16e4982456a500a20e5cb8c80874a9a4ecf1ccca40049010c42a29da4def901"
+      }
+    },
+    "layout-negative-0": {
+      "file": "layout-negative-0.png",
+      "sha256": "fac9b7ec5555e621ba1267a4d88e74684d2771decc4dd483c65c80062fe237db",
+      "source": {
+        "id": "negative-0",
+        "path": null,
+        "inputPath": null,
+        "language": "blank",
+        "condition": "negative",
+        "expected": "",
+        "inputSha256": "fac9b7ec5555e621ba1267a4d88e74684d2771decc4dd483c65c80062fe237db"
+      }
+    },
+    "layout-negative-1": {
+      "file": "layout-negative-1.png",
+      "sha256": "f78ccbf5d67321e7d8d0088944f4e8387a3be226da63fae7769ca17ce4d94536",
+      "source": {
+        "id": "negative-1",
+        "path": null,
+        "inputPath": null,
+        "language": "blank",
+        "condition": "negative",
+        "expected": "",
+        "inputSha256": "f78ccbf5d67321e7d8d0088944f4e8387a3be226da63fae7769ca17ce4d94536"
+      }
+    },
+    "layout-negative-2": {
+      "file": "layout-negative-2.png",
+      "sha256": "1153b13244e69c80f7917646deb7d8dd3a9e672be67f2982b1a0de2fe9e5ed27",
+      "source": {
+        "id": "negative-2",
+        "path": null,
+        "inputPath": null,
+        "language": "blank",
+        "condition": "negative",
+        "expected": "",
+        "inputSha256": "1153b13244e69c80f7917646deb7d8dd3a9e672be67f2982b1a0de2fe9e5ed27"
+      }
+    },
+    "layout-negative-3": {
+      "file": "layout-negative-3.png",
+      "sha256": "f5983fbbbc5080fa7e4ae35c18af82e50497791850aabb63b00e5c2a1c05cf92",
+      "source": {
+        "id": "negative-3",
+        "path": null,
+        "inputPath": null,
+        "language": "blank",
+        "condition": "negative",
+        "expected": "",
+        "inputSha256": "f5983fbbbc5080fa7e4ae35c18af82e50497791850aabb63b00e5c2a1c05cf92"
+      }
+    },
+    "layout-negative-4": {
+      "file": "layout-negative-4.png",
+      "sha256": "376f9cd30110d7b273ca2e930da9a7f09b366f69c5c5c2e5857f76c140240300",
+      "source": {
+        "id": "negative-4",
+        "path": null,
+        "inputPath": null,
+        "language": "blank",
+        "condition": "negative",
+        "expected": "",
+        "inputSha256": "376f9cd30110d7b273ca2e930da9a7f09b366f69c5c5c2e5857f76c140240300"
+      }
+    },
+    "layout-negative-5": {
+      "file": "layout-negative-5.png",
+      "sha256": "c31ef6b60c6f14520fd5ae511f3975978855495b634f667dff877be3859e8b65",
+      "source": {
+        "id": "negative-5",
+        "path": null,
+        "inputPath": null,
+        "language": "blank",
+        "condition": "negative",
+        "expected": "",
+        "inputSha256": "c31ef6b60c6f14520fd5ae511f3975978855495b634f667dff877be3859e8b65"
+      }
+    },
+    "screen-zh-0-light24": {
+      "file": "screen-zh-0-light24.png",
+      "sha256": "4c3b77f541da8dc0f60a2cb2a65aaecbc62a005ded28c6f716cc0f6310102189",
+      "source": {
+        "id": "zh-0-light24",
+        "path": null,
+        "language": "zh",
+        "condition": "light24",
+        "expected": "皮卡丘的特性是静电",
+        "font": "msyh.ttc",
+        "fontSha256": "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f",
+        "inputPath": null,
+        "inputSha256": "4c3b77f541da8dc0f60a2cb2a65aaecbc62a005ded28c6f716cc0f6310102189"
+      }
+    },
+    "screen-zh-0-dark18": {
+      "file": "screen-zh-0-dark18.png",
+      "sha256": "d13245521fb24fc6c1f457f9da9d9d30d5827d02c7ba675c0dec74bd3cd22ca1",
+      "source": {
+        "id": "zh-0-dark18",
+        "path": null,
+        "language": "zh",
+        "condition": "dark18",
+        "expected": "皮卡丘的特性是静电",
+        "font": "msyh.ttc",
+        "fontSha256": "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f",
+        "inputPath": null,
+        "inputSha256": "d13245521fb24fc6c1f457f9da9d9d30d5827d02c7ba675c0dec74bd3cd22ca1"
+      }
+    },
+    "screen-zh-0-small12": {
+      "file": "screen-zh-0-small12.png",
+      "sha256": "7f3b3b18d6f4434d4736734475d68b45cdf7f7e3a62daae1a575e26e6cd798f0",
+      "source": {
+        "id": "zh-0-small12",
+        "path": null,
+        "language": "zh",
+        "condition": "small12",
+        "expected": "皮卡丘的特性是静电",
+        "font": "msyh.ttc",
+        "fontSha256": "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f",
+        "inputPath": null,
+        "inputSha256": "7f3b3b18d6f4434d4736734475d68b45cdf7f7e3a62daae1a575e26e6cd798f0"
+      }
+    },
+    "screen-zh-0-jpeg18": {
+      "file": "screen-zh-0-jpeg18.png",
+      "sha256": "ceb5228992643ded029e6649d16082c3f869e854f37853a438ded0cec847ba8f",
+      "source": {
+        "id": "zh-0-jpeg18",
+        "path": null,
+        "language": "zh",
+        "condition": "jpeg18",
+        "expected": "皮卡丘的特性是静电",
+        "font": "msyh.ttc",
+        "fontSha256": "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f",
+        "inputPath": null,
+        "inputSha256": "ceb5228992643ded029e6649d16082c3f869e854f37853a438ded0cec847ba8f"
+      }
+    },
+    "screen-ja-0-light24": {
+      "file": "screen-ja-0-light24.png",
+      "sha256": "3856beb80559600b3ec12a80f24834388ccb4087169d3ac3d2693c938e4ddfec",
+      "source": {
+        "id": "ja-0-light24",
+        "path": null,
+        "language": "ja",
+        "condition": "light24",
+        "expected": "ピカチュウのとくせい",
+        "font": "meiryo.ttc",
+        "fontSha256": "457b306f719a002f1d037b2a3942f2abfa8a55d7bb109bf8950341a3129adb46",
+        "inputPath": null,
+        "inputSha256": "3856beb80559600b3ec12a80f24834388ccb4087169d3ac3d2693c938e4ddfec"
+      }
+    },
+    "screen-ja-0-dark18": {
+      "file": "screen-ja-0-dark18.png",
+      "sha256": "4bd649be01e2257113020591c8ed78b165c1f33ea9db330f1f50baaac7ea6622",
+      "source": {
+        "id": "ja-0-dark18",
+        "path": null,
+        "language": "ja",
+        "condition": "dark18",
+        "expected": "ピカチュウのとくせい",
+        "font": "meiryo.ttc",
+        "fontSha256": "457b306f719a002f1d037b2a3942f2abfa8a55d7bb109bf8950341a3129adb46",
+        "inputPath": null,
+        "inputSha256": "4bd649be01e2257113020591c8ed78b165c1f33ea9db330f1f50baaac7ea6622"
+      }
+    },
+    "screen-ja-0-small12": {
+      "file": "screen-ja-0-small12.png",
+      "sha256": "9aca854e2de292ef3b167a15309c443a969dbe49d45c75bd0d7d85924b24294b",
+      "source": {
+        "id": "ja-0-small12",
+        "path": null,
+        "language": "ja",
+        "condition": "small12",
+        "expected": "ピカチュウのとくせい",
+        "font": "meiryo.ttc",
+        "fontSha256": "457b306f719a002f1d037b2a3942f2abfa8a55d7bb109bf8950341a3129adb46",
+        "inputPath": null,
+        "inputSha256": "9aca854e2de292ef3b167a15309c443a969dbe49d45c75bd0d7d85924b24294b"
+      }
+    },
+    "screen-ja-0-jpeg18": {
+      "file": "screen-ja-0-jpeg18.png",
+      "sha256": "cc19ed162333ef85876924cdda6a76c94f521772b48f7450ccf5fbe44b56a1e4",
+      "source": {
+        "id": "ja-0-jpeg18",
+        "path": null,
+        "language": "ja",
+        "condition": "jpeg18",
+        "expected": "ピカチュウのとくせい",
+        "font": "meiryo.ttc",
+        "fontSha256": "457b306f719a002f1d037b2a3942f2abfa8a55d7bb109bf8950341a3129adb46",
+        "inputPath": null,
+        "inputSha256": "cc19ed162333ef85876924cdda6a76c94f521772b48f7450ccf5fbe44b56a1e4"
+      }
+    },
+    "screen-en-0-light24": {
+      "file": "screen-en-0-light24.png",
+      "sha256": "53d805c2982592836d9a72890ccc9ea4b059908a71c020a5841c7beff8d93ef9",
+      "source": {
+        "id": "en-0-light24",
+        "path": null,
+        "language": "en",
+        "condition": "light24",
+        "expected": "Pikachu Lv. 50",
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputPath": null,
+        "inputSha256": "53d805c2982592836d9a72890ccc9ea4b059908a71c020a5841c7beff8d93ef9"
+      }
+    },
+    "screen-en-0-dark18": {
+      "file": "screen-en-0-dark18.png",
+      "sha256": "e0931b577d1e53d4a533948127fb0259b692ae0e48ca7fbcf6c42c59a219dc5c",
+      "source": {
+        "id": "en-0-dark18",
+        "path": null,
+        "language": "en",
+        "condition": "dark18",
+        "expected": "Pikachu Lv. 50",
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputPath": null,
+        "inputSha256": "e0931b577d1e53d4a533948127fb0259b692ae0e48ca7fbcf6c42c59a219dc5c"
+      }
+    },
+    "screen-en-0-small12": {
+      "file": "screen-en-0-small12.png",
+      "sha256": "d0ad93ec0f20a6d1cd226fced21b9c6ff777a9db770c1603f9c534eca8c21e2b",
+      "source": {
+        "id": "en-0-small12",
+        "path": null,
+        "language": "en",
+        "condition": "small12",
+        "expected": "Pikachu Lv. 50",
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputPath": null,
+        "inputSha256": "d0ad93ec0f20a6d1cd226fced21b9c6ff777a9db770c1603f9c534eca8c21e2b"
+      }
+    },
+    "screen-en-0-jpeg18": {
+      "file": "screen-en-0-jpeg18.png",
+      "sha256": "99a36ac1649f3ba082b830b636d659d6e5fddd64be96300627605bb5fdf3de58",
+      "source": {
+        "id": "en-0-jpeg18",
+        "path": null,
+        "language": "en",
+        "condition": "jpeg18",
+        "expected": "Pikachu Lv. 50",
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputPath": null,
+        "inputSha256": "99a36ac1649f3ba082b830b636d659d6e5fddd64be96300627605bb5fdf3de58"
+      }
+    },
+    "screen-digits-0-light24": {
+      "file": "screen-digits-0-light24.png",
+      "sha256": "875994084b24e772e46199ae7b7a2918e3daf6feb34f4dd622d702b0e02eb574",
+      "source": {
+        "id": "digits-0-light24",
+        "path": null,
+        "language": "digits",
+        "condition": "light24",
+        "expected": "0123456789",
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputPath": null,
+        "inputSha256": "875994084b24e772e46199ae7b7a2918e3daf6feb34f4dd622d702b0e02eb574"
+      }
+    },
+    "screen-digits-0-dark18": {
+      "file": "screen-digits-0-dark18.png",
+      "sha256": "5e7f4e4ef9812beb1066ddbe8464dea519c9f89f402d5f97e90ede98fb48037b",
+      "source": {
+        "id": "digits-0-dark18",
+        "path": null,
+        "language": "digits",
+        "condition": "dark18",
+        "expected": "0123456789",
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputPath": null,
+        "inputSha256": "5e7f4e4ef9812beb1066ddbe8464dea519c9f89f402d5f97e90ede98fb48037b"
+      }
+    },
+    "screen-digits-0-small12": {
+      "file": "screen-digits-0-small12.png",
+      "sha256": "79003998190d4e95f56c5147bdb472a22427069779489ec1934846eb39000437",
+      "source": {
+        "id": "digits-0-small12",
+        "path": null,
+        "language": "digits",
+        "condition": "small12",
+        "expected": "0123456789",
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputPath": null,
+        "inputSha256": "79003998190d4e95f56c5147bdb472a22427069779489ec1934846eb39000437"
+      }
+    },
+    "screen-digits-0-jpeg18": {
+      "file": "screen-digits-0-jpeg18.png",
+      "sha256": "f3ecf6d330896fc7221d94aff49faa83a6e986dac2cf90561c38eabdd6ffc4e0",
+      "source": {
+        "id": "digits-0-jpeg18",
+        "path": null,
+        "language": "digits",
+        "condition": "jpeg18",
+        "expected": "0123456789",
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputPath": null,
+        "inputSha256": "f3ecf6d330896fc7221d94aff49faa83a6e986dac2cf90561c38eabdd6ffc4e0"
+      }
+    },
+    "challenge-zh-0-alternate18": {
+      "file": "challenge-zh-0-alternate18.png",
+      "sha256": "9f4fbbc18522a2ad527e1f25fe11281bc211f07c9a1ee1b6df64fb13b93a6019",
+      "source": {
+        "id": "zh-0-alternate18",
+        "path": null,
+        "language": "zh",
+        "condition": "alternate18",
+        "expected": "妙蛙种子 叶绿素",
+        "font": "simhei.ttf",
+        "fontSha256": "9b1959db3b3abeb7efdaec26edf7dfe871a6039de8d614af7248575207be629e",
+        "inputPath": null,
+        "inputSha256": "9f4fbbc18522a2ad527e1f25fe11281bc211f07c9a1ee1b6df64fb13b93a6019"
+      }
+    },
+    "challenge-zh-0-outline18": {
+      "file": "challenge-zh-0-outline18.png",
+      "sha256": "29e21b6a1aa65f543c04da2a94643073f2008ce97f84bc62b7369926592c97a1",
+      "source": {
+        "id": "zh-0-outline18",
+        "path": null,
+        "language": "zh",
+        "condition": "outline18",
+        "expected": "妙蛙种子 叶绿素",
+        "font": "msyh.ttc",
+        "fontSha256": "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f",
+        "inputPath": null,
+        "inputSha256": "29e21b6a1aa65f543c04da2a94643073f2008ce97f84bc62b7369926592c97a1"
+      }
+    },
+    "challenge-zh-0-pixel12": {
+      "file": "challenge-zh-0-pixel12.png",
+      "sha256": "797ac52df09a9534d3160827fbf885965a948c38ce0fb722012a2287976f0f8e",
+      "source": {
+        "id": "zh-0-pixel12",
+        "path": null,
+        "language": "zh",
+        "condition": "pixel12",
+        "expected": "妙蛙种子 叶绿素",
+        "font": "simhei.ttf",
+        "fontSha256": "9b1959db3b3abeb7efdaec26edf7dfe871a6039de8d614af7248575207be629e",
+        "inputPath": null,
+        "inputSha256": "797ac52df09a9534d3160827fbf885965a948c38ce0fb722012a2287976f0f8e"
+      }
+    },
+    "challenge-zh-0-lowcontrast16": {
+      "file": "challenge-zh-0-lowcontrast16.png",
+      "sha256": "7d9af5aea86c4a17b4b7c4275e9d03c3f00369834a778652758a3b15ffc774d9",
+      "source": {
+        "id": "zh-0-lowcontrast16",
+        "path": null,
+        "language": "zh",
+        "condition": "lowcontrast16",
+        "expected": "妙蛙种子 叶绿素",
+        "font": "msyh.ttc",
+        "fontSha256": "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f",
+        "inputPath": null,
+        "inputSha256": "7d9af5aea86c4a17b4b7c4275e9d03c3f00369834a778652758a3b15ffc774d9"
+      }
+    },
+    "challenge-ja-0-alternate18": {
+      "file": "challenge-ja-0-alternate18.png",
+      "sha256": "00472d72819cfdab8a732d121591e799a0a500b2f5bb5bf7bdca1bee4da7858b",
+      "source": {
+        "id": "ja-0-alternate18",
+        "path": null,
+        "language": "ja",
+        "condition": "alternate18",
+        "expected": "フシギダネ ようりょくそ",
+        "font": "msgothic.ttc",
+        "fontSha256": "4bde3e6392b96910fb59094c6c1a4dbfae18fee78d0bf13dc30616837c4f95db",
+        "inputPath": null,
+        "inputSha256": "00472d72819cfdab8a732d121591e799a0a500b2f5bb5bf7bdca1bee4da7858b"
+      }
+    },
+    "challenge-ja-0-outline18": {
+      "file": "challenge-ja-0-outline18.png",
+      "sha256": "11f80852c7bfcb8754376bcbac75b2ffe980b11aec65fbde45458dfbe03269b9",
+      "source": {
+        "id": "ja-0-outline18",
+        "path": null,
+        "language": "ja",
+        "condition": "outline18",
+        "expected": "フシギダネ ようりょくそ",
+        "font": "meiryo.ttc",
+        "fontSha256": "457b306f719a002f1d037b2a3942f2abfa8a55d7bb109bf8950341a3129adb46",
+        "inputPath": null,
+        "inputSha256": "11f80852c7bfcb8754376bcbac75b2ffe980b11aec65fbde45458dfbe03269b9"
+      }
+    },
+    "challenge-ja-0-pixel12": {
+      "file": "challenge-ja-0-pixel12.png",
+      "sha256": "0c7e4bf0abca9f61dfcb2d15a6de81fa35545e0614bf8f512fc0bfc00f230fe7",
+      "source": {
+        "id": "ja-0-pixel12",
+        "path": null,
+        "language": "ja",
+        "condition": "pixel12",
+        "expected": "フシギダネ ようりょくそ",
+        "font": "msgothic.ttc",
+        "fontSha256": "4bde3e6392b96910fb59094c6c1a4dbfae18fee78d0bf13dc30616837c4f95db",
+        "inputPath": null,
+        "inputSha256": "0c7e4bf0abca9f61dfcb2d15a6de81fa35545e0614bf8f512fc0bfc00f230fe7"
+      }
+    },
+    "challenge-ja-0-lowcontrast16": {
+      "file": "challenge-ja-0-lowcontrast16.png",
+      "sha256": "e0d96dbe350b5c3f31b43055b3a78753b6419f65b2703b600621e033b3a8a49d",
+      "source": {
+        "id": "ja-0-lowcontrast16",
+        "path": null,
+        "language": "ja",
+        "condition": "lowcontrast16",
+        "expected": "フシギダネ ようりょくそ",
+        "font": "meiryo.ttc",
+        "fontSha256": "457b306f719a002f1d037b2a3942f2abfa8a55d7bb109bf8950341a3129adb46",
+        "inputPath": null,
+        "inputSha256": "e0d96dbe350b5c3f31b43055b3a78753b6419f65b2703b600621e033b3a8a49d"
+      }
+    },
+    "challenge-en-0-alternate18": {
+      "file": "challenge-en-0-alternate18.png",
+      "sha256": "0fccdde8e9ad4948a6b048cfb40a115af7514bd3eae913b24bc5e3d4d254091c",
+      "source": {
+        "id": "en-0-alternate18",
+        "path": null,
+        "language": "en",
+        "condition": "alternate18",
+        "expected": "Bulbasaur Chlorophyll",
+        "font": "consola.ttf",
+        "fontSha256": "cf00b507b3286870cc5064ebd0633c303f70b491a4af25eec2d32df413db0179",
+        "inputPath": null,
+        "inputSha256": "0fccdde8e9ad4948a6b048cfb40a115af7514bd3eae913b24bc5e3d4d254091c"
+      }
+    },
+    "challenge-en-0-outline18": {
+      "file": "challenge-en-0-outline18.png",
+      "sha256": "1ac06abd0cb1ad47f8eddb7ac4fcd83153fab94c2deac64516041417b61af132",
+      "source": {
+        "id": "en-0-outline18",
+        "path": null,
+        "language": "en",
+        "condition": "outline18",
+        "expected": "Bulbasaur Chlorophyll",
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputPath": null,
+        "inputSha256": "1ac06abd0cb1ad47f8eddb7ac4fcd83153fab94c2deac64516041417b61af132"
+      }
+    },
+    "challenge-en-0-pixel12": {
+      "file": "challenge-en-0-pixel12.png",
+      "sha256": "ebb75fa44cadbe5160f18c72c65dfb1571a34982216bf7661855b00ca8b49178",
+      "source": {
+        "id": "en-0-pixel12",
+        "path": null,
+        "language": "en",
+        "condition": "pixel12",
+        "expected": "Bulbasaur Chlorophyll",
+        "font": "consola.ttf",
+        "fontSha256": "cf00b507b3286870cc5064ebd0633c303f70b491a4af25eec2d32df413db0179",
+        "inputPath": null,
+        "inputSha256": "ebb75fa44cadbe5160f18c72c65dfb1571a34982216bf7661855b00ca8b49178"
+      }
+    },
+    "challenge-en-0-lowcontrast16": {
+      "file": "challenge-en-0-lowcontrast16.png",
+      "sha256": "a02b55ff30f4770650f5833b9db801838711ebbb49664c04608a986299df474a",
+      "source": {
+        "id": "en-0-lowcontrast16",
+        "path": null,
+        "language": "en",
+        "condition": "lowcontrast16",
+        "expected": "Bulbasaur Chlorophyll",
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputPath": null,
+        "inputSha256": "a02b55ff30f4770650f5833b9db801838711ebbb49664c04608a986299df474a"
+      }
+    },
+    "challenge-digits-0-alternate18": {
+      "file": "challenge-digits-0-alternate18.png",
+      "sha256": "31228f0c7452836406ae1a02b917d5383543711e0fd626999ae05b6363e4d2fd",
+      "source": {
+        "id": "digits-0-alternate18",
+        "path": null,
+        "language": "digits",
+        "condition": "alternate18",
+        "expected": "000000 111111",
+        "font": "consola.ttf",
+        "fontSha256": "cf00b507b3286870cc5064ebd0633c303f70b491a4af25eec2d32df413db0179",
+        "inputPath": null,
+        "inputSha256": "31228f0c7452836406ae1a02b917d5383543711e0fd626999ae05b6363e4d2fd"
+      }
+    },
+    "challenge-digits-0-outline18": {
+      "file": "challenge-digits-0-outline18.png",
+      "sha256": "b31f618969d306cfca2c84ea35ccff42ca842f933f0a813e0c0d415abefec0e3",
+      "source": {
+        "id": "digits-0-outline18",
+        "path": null,
+        "language": "digits",
+        "condition": "outline18",
+        "expected": "000000 111111",
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputPath": null,
+        "inputSha256": "b31f618969d306cfca2c84ea35ccff42ca842f933f0a813e0c0d415abefec0e3"
+      }
+    },
+    "challenge-digits-0-pixel12": {
+      "file": "challenge-digits-0-pixel12.png",
+      "sha256": "3f8e555bc62036716676c68de2befcf9faf9cf5cad478fb52a935f9c452d1c76",
+      "source": {
+        "id": "digits-0-pixel12",
+        "path": null,
+        "language": "digits",
+        "condition": "pixel12",
+        "expected": "000000 111111",
+        "font": "consola.ttf",
+        "fontSha256": "cf00b507b3286870cc5064ebd0633c303f70b491a4af25eec2d32df413db0179",
+        "inputPath": null,
+        "inputSha256": "3f8e555bc62036716676c68de2befcf9faf9cf5cad478fb52a935f9c452d1c76"
+      }
+    },
+    "challenge-digits-0-lowcontrast16": {
+      "file": "challenge-digits-0-lowcontrast16.png",
+      "sha256": "7a7465c77818d92a5ca40545c6aaa8fc7ccf04c85542576db472ded6bb9923e7",
+      "source": {
+        "id": "digits-0-lowcontrast16",
+        "path": null,
+        "language": "digits",
+        "condition": "lowcontrast16",
+        "expected": "000000 111111",
+        "font": "arial.ttf",
+        "fontSha256": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
+        "inputPath": null,
+        "inputSha256": "7a7465c77818d92a5ca40545c6aaa8fc7ccf04c85542576db472ded6bb9923e7"
+      }
+    },
+    "shape-1x1": {
+      "file": "shape-1x1.png",
+      "sha256": "e34d55dcf624e7b76b9dab4f52483a116f51d5201f47cd9b107574b987fbb05b",
+      "source": "OpenCV resize of layout-zh-light24"
+    },
+    "shape-40x14": {
+      "file": "shape-40x14.png",
+      "sha256": "2d2cad06141489c7a38f69ae876959350f59e821df9a029496156cf30b2741e3",
+      "source": "OpenCV resize of layout-zh-light24"
+    },
+    "shape-64x29": {
+      "file": "shape-64x29.png",
+      "sha256": "25b1a824fdadf4a1d13013ea76b6842372819e2882162cad2baa42c2cae7812b",
+      "source": "OpenCV resize of layout-zh-light24"
+    },
+    "shape-300x30": {
+      "file": "shape-300x30.png",
+      "sha256": "42465520ae5360ffde7bde6dc94bc2db45e464be853a6253e8fb42897085a234",
+      "source": "OpenCV resize of layout-zh-light24"
+    },
+    "shape-33x31": {
+      "file": "shape-33x31.png",
+      "sha256": "237a6f31d560f64cdc5dc1bb5dfb85e9280588c867390b9e8d5d23ed631a74d7",
+      "source": "OpenCV resize of layout-zh-light24"
+    },
+    "shape-500x63": {
+      "file": "shape-500x63.png",
+      "sha256": "aa4c7389b9e2d8633175eff4b04c7a95e077dd7dcc5c27343dc784e996eca293",
+      "source": "OpenCV resize of layout-zh-light24"
+    },
+    "shape-500x64": {
+      "file": "shape-500x64.png",
+      "sha256": "fd909d66cd19bed3fd936e07625fcab58ba3a8d83ba7b63258a85930e49bd349",
+      "source": "OpenCV resize of layout-zh-light24"
+    },
+    "shape-959x320": {
+      "file": "shape-959x320.png",
+      "sha256": "9195a672605a4349c3c74aed01e7bd81410e9f5a7e9fd81afb8b3dda920a742d",
+      "source": "OpenCV resize of layout-zh-light24"
+    },
+    "shape-960x320": {
+      "file": "shape-960x320.png",
+      "sha256": "47a482148cc9eb34e6a274c51696dfbe34077c79b8d8691f65ab3e0886082036",
+      "source": "OpenCV resize of layout-zh-light24"
+    },
+    "shape-1499x320": {
+      "file": "shape-1499x320.png",
+      "sha256": "6007c1e782a45587ed30e3459e63169198b53f2dca0288cbb2a07a32cd756c16",
+      "source": "OpenCV resize of layout-zh-light24"
+    },
+    "shape-1500x320": {
+      "file": "shape-1500x320.png",
+      "sha256": "77567f7c2c778204e303baa1227d174623d1d2b1bd169918ab030db566763589",
+      "source": "OpenCV resize of layout-zh-light24"
+    },
+    "shape-2200x768": {
+      "file": "shape-2200x768.png",
+      "sha256": "9b8b7b28b52ea5cbfb9053d36e10d5b9468cb2bb263002190804360344d9faaf",
+      "source": "OpenCV resize of layout-zh-light24"
+    },
+    "business-notes": {
+      "file": "business-notes.png",
+      "sha256": "783265c7fa8b9bcad479c5bdee3d329087a3b5c54492f47a2f7989cf38930642",
+      "source": {
+        "kind": "synthetic",
+        "text": [
+          "固执的性格。",
+          "經常睡午覺。",
+          "喜欢甜的食物"
+        ],
+        "font": "msyh.ttc",
+        "fontSha256": "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f"
+      }
+    },
+    "business-stats": {
+      "file": "business-stats.png",
+      "sha256": "7e5374f82d5c76f3b8931f1d1fd4b230560ec3c1bba9fbf963279841de175775",
+      "source": {
+        "kind": "synthetic",
+        "text": [
+          "HP 109/109",
+          "攻击 67",
+          "防御 58",
+          "特攻 123",
+          "特防 88",
+          "速度 66"
+        ],
+        "font": "msyh.ttc",
+        "fontSha256": "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f"
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "layout-zh-light24/reader",
+      "image": "layout-zh-light24",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "zh"
+      },
+      "result": {
+        "text": "皮卡丘的特性是静电\n速度 123 攻击 204\n是否保存当前进度?",
+        "confidence": 0.97278
+      }
+    },
+    {
+      "id": "layout-zh-light24/boxes",
+      "image": "layout-zh-light24",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              28.0,
+              28.0
+            ],
+            [
+              247.0,
+              28.0
+            ],
+            [
+              247.0,
+              58.0
+            ],
+            [
+              28.0,
+              58.0
+            ]
+          ],
+          [
+            [
+              28.0,
+              82.0
+            ],
+            [
+              232.0,
+              82.0
+            ],
+            [
+              232.0,
+              113.0
+            ],
+            [
+              28.0,
+              113.0
+            ]
+          ],
+          [
+            [
+              28.0,
+              137.0
+            ],
+            [
+              235.0,
+              137.0
+            ],
+            [
+              235.0,
+              168.0
+            ],
+            [
+              28.0,
+              168.0
+            ]
+          ]
+        ],
+        "texts": [
+          "皮卡丘的特性是静电",
+          "速度 123 攻击 204",
+          "是否保存当前进度?"
+        ],
+        "scores": [
+          0.99835,
+          0.97544,
+          0.97278
+        ]
+      }
+    },
+    {
+      "id": "layout-zh-dark18/reader",
+      "image": "layout-zh-dark18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "zh"
+      },
+      "result": {
+        "text": "皮卡丘的特性是静电\n速度 123 攻击 204\n是否保存当前进度?",
+        "confidence": 0.96199
+      }
+    },
+    {
+      "id": "layout-zh-dark18/boxes",
+      "image": "layout-zh-dark18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              28.0,
+              28.0
+            ],
+            [
+              194.0,
+              28.0
+            ],
+            [
+              194.0,
+              51.0
+            ],
+            [
+              28.0,
+              51.0
+            ]
+          ],
+          [
+            [
+              28.0,
+              84.0
+            ],
+            [
+              184.0,
+              81.0
+            ],
+            [
+              184.0,
+              104.0
+            ],
+            [
+              28.0,
+              106.0
+            ]
+          ],
+          [
+            [
+              27.0,
+              138.0
+            ],
+            [
+              184.0,
+              136.0
+            ],
+            [
+              184.0,
+              158.0
+            ],
+            [
+              27.0,
+              159.0
+            ]
+          ]
+        ],
+        "texts": [
+          "皮卡丘的特性是静电",
+          "速度 123 攻击 204",
+          "是否保存当前进度?"
+        ],
+        "scores": [
+          0.99983,
+          0.96199,
+          0.96919
+        ]
+      }
+    },
+    {
+      "id": "layout-zh-small12/reader",
+      "image": "layout-zh-small12",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "zh"
+      },
+      "result": {
+        "text": "皮卡丘的特性是静电\n速度 123 攻击 204\n是否保存当前进度?",
+        "confidence": 0.94852
+      }
+    },
+    {
+      "id": "layout-zh-small12/boxes",
+      "image": "layout-zh-small12",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              28.0,
+              28.0
+            ],
+            [
+              140.0,
+              28.0
+            ],
+            [
+              140.0,
+              44.0
+            ],
+            [
+              28.0,
+              44.0
+            ]
+          ],
+          [
+            [
+              27.0,
+              82.0
+            ],
+            [
+              135.0,
+              82.0
+            ],
+            [
+              135.0,
+              99.0
+            ],
+            [
+              27.0,
+              99.0
+            ]
+          ],
+          [
+            [
+              28.0,
+              138.0
+            ],
+            [
+              134.0,
+              138.0
+            ],
+            [
+              134.0,
+              154.0
+            ],
+            [
+              28.0,
+              154.0
+            ]
+          ]
+        ],
+        "texts": [
+          "皮卡丘的特性是静电",
+          "速度 123 攻击 204",
+          "是否保存当前进度?"
+        ],
+        "scores": [
+          0.99932,
+          0.97871,
+          0.94852
+        ]
+      }
+    },
+    {
+      "id": "layout-ja-light24/reader",
+      "image": "layout-ja-light24",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "ja"
+      },
+      "result": {
+        "text": "ピカチュウのとくせい\nこうげき123 すばやさ204\nぼうけんをきろくしますか？",
+        "confidence": 0.97188
+      }
+    },
+    {
+      "id": "layout-ja-light24/boxes",
+      "image": "layout-ja-light24",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              31.0,
+              28.0
+            ],
+            [
+              272.0,
+              28.0
+            ],
+            [
+              272.0,
+              58.0
+            ],
+            [
+              31.0,
+              58.0
+            ]
+          ],
+          [
+            [
+              31.0,
+              83.0
+            ],
+            [
+              337.0,
+              83.0
+            ],
+            [
+              337.0,
+              114.0
+            ],
+            [
+              31.0,
+              114.0
+            ]
+          ],
+          [
+            [
+              29.0,
+              138.0
+            ],
+            [
+              345.0,
+              138.0
+            ],
+            [
+              345.0,
+              169.0
+            ],
+            [
+              29.0,
+              169.0
+            ]
+          ]
+        ],
+        "texts": [
+          "ピカチュウのとくせい",
+          "こうげき123 すばやさ204",
+          "ぼうけんをきろくしますか？"
+        ],
+        "scores": [
+          0.99582,
+          0.97828,
+          0.97188
+        ]
+      }
+    },
+    {
+      "id": "layout-ja-dark18/reader",
+      "image": "layout-ja-dark18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "ja"
+      },
+      "result": {
+        "text": "ピカチュウのとくせい\nこうげき123 すばやさ204\nぼうけんをきろくしますか？",
+        "confidence": 0.97542
+      }
+    },
+    {
+      "id": "layout-ja-dark18/boxes",
+      "image": "layout-ja-dark18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              29.0,
+              28.0
+            ],
+            [
+              212.0,
+              28.0
+            ],
+            [
+              212.0,
+              51.0
+            ],
+            [
+              29.0,
+              51.0
+            ]
+          ],
+          [
+            [
+              31.0,
+              84.0
+            ],
+            [
+              259.0,
+              84.0
+            ],
+            [
+              259.0,
+              102.0
+            ],
+            [
+              31.0,
+              102.0
+            ]
+          ],
+          [
+            [
+              27.0,
+              136.0
+            ],
+            [
+              268.0,
+              138.0
+            ],
+            [
+              268.0,
+              161.0
+            ],
+            [
+              27.0,
+              160.0
+            ]
+          ]
+        ],
+        "texts": [
+          "ピカチュウのとくせい",
+          "こうげき123 すばやさ204",
+          "ぼうけんをきろくしますか？"
+        ],
+        "scores": [
+          0.98554,
+          0.97542,
+          0.98525
+        ]
+      }
+    },
+    {
+      "id": "layout-ja-small12/reader",
+      "image": "layout-ja-small12",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "ja"
+      },
+      "result": {
+        "text": "ピカチュウのとくせい\nこうげき 123 すばやさ 204\nぼうけんをきろくしますか?",
+        "confidence": 0.95418
+      }
+    },
+    {
+      "id": "layout-ja-small12/boxes",
+      "image": "layout-ja-small12",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              29.0,
+              28.0
+            ],
+            [
+              152.0,
+              28.0
+            ],
+            [
+              152.0,
+              45.0
+            ],
+            [
+              29.0,
+              45.0
+            ]
+          ],
+          [
+            [
+              28.0,
+              83.0
+            ],
+            [
+              182.0,
+              83.0
+            ],
+            [
+              182.0,
+              100.0
+            ],
+            [
+              28.0,
+              100.0
+            ]
+          ],
+          [
+            [
+              28.0,
+              138.0
+            ],
+            [
+              189.0,
+              138.0
+            ],
+            [
+              189.0,
+              155.0
+            ],
+            [
+              28.0,
+              155.0
+            ]
+          ]
+        ],
+        "texts": [
+          "ピカチュウのとくせい",
+          "こうげき 123 すばやさ 204",
+          "ぼうけんをきろくしますか?"
+        ],
+        "scores": [
+          0.99559,
+          0.95418,
+          0.97733
+        ]
+      }
+    },
+    {
+      "id": "layout-en-light24/reader",
+      "image": "layout-en-light24",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "Pikachu Lv. 50\nAbility: Static\nSave your progress?",
+        "confidence": 0.99531
+      }
+    },
+    {
+      "id": "layout-en-light24/boxes",
+      "image": "layout-en-light24",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              28.0,
+              26.0
+            ],
+            [
+              189.0,
+              26.0
+            ],
+            [
+              189.0,
+              57.0
+            ],
+            [
+              28.0,
+              57.0
+            ]
+          ],
+          [
+            [
+              28.0,
+              82.0
+            ],
+            [
+              171.0,
+              82.0
+            ],
+            [
+              171.0,
+              114.0
+            ],
+            [
+              28.0,
+              114.0
+            ]
+          ],
+          [
+            [
+              28.0,
+              137.0
+            ],
+            [
+              250.0,
+              137.0
+            ],
+            [
+              250.0,
+              168.0
+            ],
+            [
+              28.0,
+              168.0
+            ]
+          ]
+        ],
+        "texts": [
+          "Pikachu Lv. 50",
+          "Ability: Static",
+          "Save your progress?"
+        ],
+        "scores": [
+          0.99896,
+          0.99531,
+          0.9999
+        ]
+      }
+    },
+    {
+      "id": "layout-en-dark18/reader",
+      "image": "layout-en-dark18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "Pikachu Lv. 50\nAbility: Static\nSave your progress?",
+        "confidence": 0.98746
+      }
+    },
+    {
+      "id": "layout-en-dark18/boxes",
+      "image": "layout-en-dark18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              27.0,
+              26.0
+            ],
+            [
+              150.0,
+              26.0
+            ],
+            [
+              150.0,
+              47.0
+            ],
+            [
+              27.0,
+              47.0
+            ]
+          ],
+          [
+            [
+              27.0,
+              80.0
+            ],
+            [
+              138.0,
+              80.0
+            ],
+            [
+              138.0,
+              104.0
+            ],
+            [
+              27.0,
+              104.0
+            ]
+          ],
+          [
+            [
+              27.0,
+              136.0
+            ],
+            [
+              197.0,
+              136.0
+            ],
+            [
+              197.0,
+              159.0
+            ],
+            [
+              27.0,
+              159.0
+            ]
+          ]
+        ],
+        "texts": [
+          "Pikachu Lv. 50",
+          "Ability: Static",
+          "Save your progress?"
+        ],
+        "scores": [
+          0.98746,
+          0.99985,
+          0.99831
+        ]
+      }
+    },
+    {
+      "id": "layout-en-small12/reader",
+      "image": "layout-en-small12",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "Pikachu Lv. 50\nAbility: Static\nSave your progress?",
+        "confidence": 0.99211
+      }
+    },
+    {
+      "id": "layout-en-small12/boxes",
+      "image": "layout-en-small12",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              26.0,
+              26.0
+            ],
+            [
+              112.0,
+              26.0
+            ],
+            [
+              112.0,
+              43.0
+            ],
+            [
+              26.0,
+              43.0
+            ]
+          ],
+          [
+            [
+              28.0,
+              82.0
+            ],
+            [
+              103.0,
+              82.0
+            ],
+            [
+              103.0,
+              99.0
+            ],
+            [
+              28.0,
+              99.0
+            ]
+          ],
+          [
+            [
+              27.0,
+              136.0
+            ],
+            [
+              144.0,
+              136.0
+            ],
+            [
+              144.0,
+              153.0
+            ],
+            [
+              27.0,
+              153.0
+            ]
+          ]
+        ],
+        "texts": [
+          "Pikachu Lv. 50",
+          "Ability: Static",
+          "Save your progress?"
+        ],
+        "scores": [
+          0.99211,
+          0.99715,
+          0.99995
+        ]
+      }
+    },
+    {
+      "id": "layout-digits-light24/reader",
+      "image": "layout-digits-light24",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "0123456789\n123/204\n001234 567890",
+        "confidence": 0.99967
+      }
+    },
+    {
+      "id": "layout-digits-light24/boxes",
+      "image": "layout-digits-light24",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              29.0,
+              27.0
+            ],
+            [
+              162.0,
+              27.0
+            ],
+            [
+              162.0,
+              55.0
+            ],
+            [
+              29.0,
+              55.0
+            ]
+          ],
+          [
+            [
+              29.0,
+              82.0
+            ],
+            [
+              117.0,
+              82.0
+            ],
+            [
+              117.0,
+              111.0
+            ],
+            [
+              29.0,
+              111.0
+            ]
+          ],
+          [
+            [
+              29.0,
+              137.0
+            ],
+            [
+              195.0,
+              137.0
+            ],
+            [
+              195.0,
+              164.0
+            ],
+            [
+              29.0,
+              164.0
+            ]
+          ]
+        ],
+        "texts": [
+          "0123456789",
+          "123/204",
+          "001234 567890"
+        ],
+        "scores": [
+          0.99999,
+          0.99998,
+          0.99967
+        ]
+      }
+    },
+    {
+      "id": "layout-digits-dark18/reader",
+      "image": "layout-digits-dark18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "0123456789\n123/204\n001234 567890",
+        "confidence": 0.99991
+      }
+    },
+    {
+      "id": "layout-digits-dark18/boxes",
+      "image": "layout-digits-dark18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              27.0,
+              26.0
+            ],
+            [
+              132.0,
+              26.0
+            ],
+            [
+              132.0,
+              46.0
+            ],
+            [
+              27.0,
+              46.0
+            ]
+          ],
+          [
+            [
+              27.0,
+              80.0
+            ],
+            [
+              97.0,
+              80.0
+            ],
+            [
+              97.0,
+              101.0
+            ],
+            [
+              27.0,
+              101.0
+            ]
+          ],
+          [
+            [
+              26.0,
+              135.0
+            ],
+            [
+              157.0,
+              135.0
+            ],
+            [
+              157.0,
+              156.0
+            ],
+            [
+              26.0,
+              156.0
+            ]
+          ]
+        ],
+        "texts": [
+          "0123456789",
+          "123/204",
+          "001234 567890"
+        ],
+        "scores": [
+          0.99999,
+          0.99997,
+          0.99991
+        ]
+      }
+    },
+    {
+      "id": "layout-digits-small12/reader",
+      "image": "layout-digits-small12",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "0123456789\n123/204\n001234 567890",
+        "confidence": 0.99969
+      }
+    },
+    {
+      "id": "layout-digits-small12/boxes",
+      "image": "layout-digits-small12",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              27.0,
+              26.0
+            ],
+            [
+              102.0,
+              26.0
+            ],
+            [
+              102.0,
+              43.0
+            ],
+            [
+              27.0,
+              43.0
+            ]
+          ],
+          [
+            [
+              28.0,
+              81.0
+            ],
+            [
+              78.0,
+              81.0
+            ],
+            [
+              78.0,
+              98.0
+            ],
+            [
+              28.0,
+              98.0
+            ]
+          ],
+          [
+            [
+              27.0,
+              137.0
+            ],
+            [
+              119.0,
+              137.0
+            ],
+            [
+              119.0,
+              153.0
+            ],
+            [
+              27.0,
+              153.0
+            ]
+          ]
+        ],
+        "texts": [
+          "0123456789",
+          "123/204",
+          "001234 567890"
+        ],
+        "scores": [
+          0.99999,
+          0.99997,
+          0.99969
+        ]
+      }
+    },
+    {
+      "id": "layout-negative-0/reader",
+      "image": "layout-negative-0",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "",
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "layout-negative-0/boxes",
+      "image": "layout-negative-0",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [],
+        "texts": [],
+        "scores": []
+      }
+    },
+    {
+      "id": "layout-negative-1/reader",
+      "image": "layout-negative-1",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "",
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "layout-negative-1/boxes",
+      "image": "layout-negative-1",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [],
+        "texts": [],
+        "scores": []
+      }
+    },
+    {
+      "id": "layout-negative-2/reader",
+      "image": "layout-negative-2",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "",
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "layout-negative-2/boxes",
+      "image": "layout-negative-2",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [],
+        "texts": [],
+        "scores": []
+      }
+    },
+    {
+      "id": "layout-negative-3/reader",
+      "image": "layout-negative-3",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "",
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "layout-negative-3/boxes",
+      "image": "layout-negative-3",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [],
+        "texts": [],
+        "scores": []
+      }
+    },
+    {
+      "id": "layout-negative-4/reader",
+      "image": "layout-negative-4",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "",
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "layout-negative-4/boxes",
+      "image": "layout-negative-4",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [],
+        "texts": [],
+        "scores": []
+      }
+    },
+    {
+      "id": "layout-negative-5/reader",
+      "image": "layout-negative-5",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "",
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "layout-negative-5/boxes",
+      "image": "layout-negative-5",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [],
+        "texts": [],
+        "scores": []
+      }
+    },
+    {
+      "id": "screen-zh-0-light24/reader",
+      "image": "screen-zh-0-light24",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "zh"
+      },
+      "result": {
+        "text": "皮卡丘的特性是静电",
+        "confidence": 0.99982
+      }
+    },
+    {
+      "id": "screen-zh-0-light24/boxes",
+      "image": "screen-zh-0-light24",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              13.0,
+              11.0
+            ],
+            [
+              447.0,
+              11.0
+            ],
+            [
+              447.0,
+              61.0
+            ],
+            [
+              13.0,
+              61.0
+            ]
+          ]
+        ],
+        "texts": [
+          "皮卡丘的特性是静电"
+        ],
+        "scores": [
+          0.99982
+        ]
+      }
+    },
+    {
+      "id": "screen-zh-0-dark18/reader",
+      "image": "screen-zh-0-dark18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "zh"
+      },
+      "result": {
+        "text": "皮卡丘的特性是静电",
+        "confidence": 0.99961
+      }
+    },
+    {
+      "id": "screen-zh-0-dark18/boxes",
+      "image": "screen-zh-0-dark18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              12.0,
+              9.0
+            ],
+            [
+              341.0,
+              9.0
+            ],
+            [
+              341.0,
+              52.0
+            ],
+            [
+              12.0,
+              52.0
+            ]
+          ]
+        ],
+        "texts": [
+          "皮卡丘的特性是静电"
+        ],
+        "scores": [
+          0.99961
+        ]
+      }
+    },
+    {
+      "id": "screen-zh-0-small12/reader",
+      "image": "screen-zh-0-small12",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "zh"
+      },
+      "result": {
+        "text": "皮卡丘的特性是静电",
+        "confidence": 0.99933
+      }
+    },
+    {
+      "id": "screen-zh-0-small12/boxes",
+      "image": "screen-zh-0-small12",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              13.0,
+              10.0
+            ],
+            [
+              233.0,
+              10.0
+            ],
+            [
+              233.0,
+              40.0
+            ],
+            [
+              13.0,
+              40.0
+            ]
+          ]
+        ],
+        "texts": [
+          "皮卡丘的特性是静电"
+        ],
+        "scores": [
+          0.99926
+        ]
+      }
+    },
+    {
+      "id": "screen-zh-0-jpeg18/reader",
+      "image": "screen-zh-0-jpeg18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "zh"
+      },
+      "result": {
+        "text": "皮卡丘的特性是静电",
+        "confidence": 0.99991
+      }
+    },
+    {
+      "id": "screen-zh-0-jpeg18/boxes",
+      "image": "screen-zh-0-jpeg18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              13.0,
+              12.0
+            ],
+            [
+              341.0,
+              12.0
+            ],
+            [
+              341.0,
+              52.0
+            ],
+            [
+              13.0,
+              52.0
+            ]
+          ]
+        ],
+        "texts": [
+          "皮卡丘的特性是静电"
+        ],
+        "scores": [
+          0.99982
+        ]
+      }
+    },
+    {
+      "id": "screen-ja-0-light24/reader",
+      "image": "screen-ja-0-light24",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "ja"
+      },
+      "result": {
+        "text": "ピカチュウのとくせい",
+        "confidence": 0.9964
+      }
+    },
+    {
+      "id": "screen-ja-0-light24/boxes",
+      "image": "screen-ja-0-light24",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              17.0,
+              8.0
+            ],
+            [
+              504.0,
+              8.0
+            ],
+            [
+              504.0,
+              64.0
+            ],
+            [
+              17.0,
+              64.0
+            ]
+          ]
+        ],
+        "texts": [
+          "ピカチュウのとくせい"
+        ],
+        "scores": [
+          0.9964
+        ]
+      }
+    },
+    {
+      "id": "screen-ja-0-dark18/reader",
+      "image": "screen-ja-0-dark18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "ja"
+      },
+      "result": {
+        "text": "ピカチュウのとくせい",
+        "confidence": 0.99223
+      }
+    },
+    {
+      "id": "screen-ja-0-dark18/boxes",
+      "image": "screen-ja-0-dark18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              13.0,
+              6.0
+            ],
+            [
+              382.0,
+              6.0
+            ],
+            [
+              382.0,
+              52.0
+            ],
+            [
+              13.0,
+              52.0
+            ]
+          ]
+        ],
+        "texts": [
+          "ピカチュウのとくせい"
+        ],
+        "scores": [
+          0.986
+        ]
+      }
+    },
+    {
+      "id": "screen-ja-0-small12/reader",
+      "image": "screen-ja-0-small12",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "ja"
+      },
+      "result": {
+        "text": "ピカチュウのとくせい",
+        "confidence": 0.99786
+      }
+    },
+    {
+      "id": "screen-ja-0-small12/boxes",
+      "image": "screen-ja-0-small12",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              14.0,
+              10.0
+            ],
+            [
+              259.0,
+              10.0
+            ],
+            [
+              259.0,
+              40.0
+            ],
+            [
+              14.0,
+              40.0
+            ]
+          ]
+        ],
+        "texts": [
+          "ピカチュウのとくせい"
+        ],
+        "scores": [
+          0.99572
+        ]
+      }
+    },
+    {
+      "id": "screen-ja-0-jpeg18/reader",
+      "image": "screen-ja-0-jpeg18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "ja"
+      },
+      "result": {
+        "text": "ピカチユウのとくせい",
+        "confidence": 0.96979
+      }
+    },
+    {
+      "id": "screen-ja-0-jpeg18/boxes",
+      "image": "screen-ja-0-jpeg18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              13.0,
+              4.0
+            ],
+            [
+              382.0,
+              6.0
+            ],
+            [
+              382.0,
+              51.0
+            ],
+            [
+              13.0,
+              49.0
+            ]
+          ]
+        ],
+        "texts": [
+          "ピカチュウのとくせい"
+        ],
+        "scores": [
+          0.9498
+        ]
+      }
+    },
+    {
+      "id": "screen-en-0-light24/reader",
+      "image": "screen-en-0-light24",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "Pikachu Lv. 50",
+        "confidence": 0.99759
+      }
+    },
+    {
+      "id": "screen-en-0-light24/boxes",
+      "image": "screen-en-0-light24",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              10.0,
+              3.0
+            ],
+            [
+              343.0,
+              3.0
+            ],
+            [
+              343.0,
+              57.0
+            ],
+            [
+              10.0,
+              57.0
+            ]
+          ]
+        ],
+        "texts": [
+          "Pikachu Lv. 50"
+        ],
+        "scores": [
+          0.96938
+        ]
+      }
+    },
+    {
+      "id": "screen-en-0-dark18/reader",
+      "image": "screen-en-0-dark18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "Pikachu Lv. 50",
+        "confidence": 0.9965
+      }
+    },
+    {
+      "id": "screen-en-0-dark18/boxes",
+      "image": "screen-en-0-dark18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              10.0,
+              6.0
+            ],
+            [
+              258.0,
+              6.0
+            ],
+            [
+              258.0,
+              43.0
+            ],
+            [
+              10.0,
+              43.0
+            ]
+          ]
+        ],
+        "texts": [
+          "Pikachu Lv. 50"
+        ],
+        "scores": [
+          0.9995
+        ]
+      }
+    },
+    {
+      "id": "screen-en-0-small12/reader",
+      "image": "screen-en-0-small12",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "Pikachu Lv. 50",
+        "confidence": 0.9961
+      }
+    },
+    {
+      "id": "screen-en-0-small12/boxes",
+      "image": "screen-en-0-small12",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              13.0,
+              7.0
+            ],
+            [
+              179.0,
+              7.0
+            ],
+            [
+              179.0,
+              38.0
+            ],
+            [
+              13.0,
+              38.0
+            ]
+          ]
+        ],
+        "texts": [
+          "Pikachu Lv. 50"
+        ],
+        "scores": [
+          0.99058
+        ]
+      }
+    },
+    {
+      "id": "screen-en-0-jpeg18/reader",
+      "image": "screen-en-0-jpeg18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "Pikachu Lv. 50",
+        "confidence": 0.99823
+      }
+    },
+    {
+      "id": "screen-en-0-jpeg18/boxes",
+      "image": "screen-en-0-jpeg18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              9.0,
+              2.0
+            ],
+            [
+              258.0,
+              4.0
+            ],
+            [
+              257.0,
+              44.0
+            ],
+            [
+              8.0,
+              42.0
+            ]
+          ]
+        ],
+        "texts": [
+          "Pikachu Lv. 50"
+        ],
+        "scores": [
+          0.99824
+        ]
+      }
+    },
+    {
+      "id": "screen-digits-0-light24/reader",
+      "image": "screen-digits-0-light24",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "0123456789",
+        "confidence": 0.99999
+      }
+    },
+    {
+      "id": "screen-digits-0-light24/boxes",
+      "image": "screen-digits-0-light24",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              11.0,
+              6.0
+            ],
+            [
+              281.0,
+              6.0
+            ],
+            [
+              281.0,
+              52.0
+            ],
+            [
+              11.0,
+              52.0
+            ]
+          ]
+        ],
+        "texts": [
+          "0123456789"
+        ],
+        "scores": [
+          0.99999
+        ]
+      }
+    },
+    {
+      "id": "screen-digits-0-dark18/reader",
+      "image": "screen-digits-0-dark18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "0123456789",
+        "confidence": 0.99999
+      }
+    },
+    {
+      "id": "screen-digits-0-dark18/boxes",
+      "image": "screen-digits-0-dark18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              9.0,
+              5.0
+            ],
+            [
+              222.0,
+              5.0
+            ],
+            [
+              222.0,
+              44.0
+            ],
+            [
+              9.0,
+              44.0
+            ]
+          ]
+        ],
+        "texts": [
+          "0123456789"
+        ],
+        "scores": [
+          0.99999
+        ]
+      }
+    },
+    {
+      "id": "screen-digits-0-small12/reader",
+      "image": "screen-digits-0-small12",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "0123456789",
+        "confidence": 0.99999
+      }
+    },
+    {
+      "id": "screen-digits-0-small12/boxes",
+      "image": "screen-digits-0-small12",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              14.0,
+              8.0
+            ],
+            [
+              158.0,
+              8.0
+            ],
+            [
+              158.0,
+              35.0
+            ],
+            [
+              14.0,
+              35.0
+            ]
+          ]
+        ],
+        "texts": [
+          "0123456789"
+        ],
+        "scores": [
+          0.99999
+        ]
+      }
+    },
+    {
+      "id": "screen-digits-0-jpeg18/reader",
+      "image": "screen-digits-0-jpeg18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "0123456789",
+        "confidence": 0.99999
+      }
+    },
+    {
+      "id": "screen-digits-0-jpeg18/boxes",
+      "image": "screen-digits-0-jpeg18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              11.0,
+              6.0
+            ],
+            [
+              220.0,
+              6.0
+            ],
+            [
+              220.0,
+              43.0
+            ],
+            [
+              11.0,
+              43.0
+            ]
+          ]
+        ],
+        "texts": [
+          "0123456789"
+        ],
+        "scores": [
+          0.99999
+        ]
+      }
+    },
+    {
+      "id": "challenge-zh-0-alternate18/reader",
+      "image": "challenge-zh-0-alternate18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "zh"
+      },
+      "result": {
+        "text": "妙蛙种子叶绿素",
+        "confidence": 0.99922
+      }
+    },
+    {
+      "id": "challenge-zh-0-alternate18/boxes",
+      "image": "challenge-zh-0-alternate18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              12.0,
+              9.0
+            ],
+            [
+              288.0,
+              11.0
+            ],
+            [
+              288.0,
+              51.0
+            ],
+            [
+              11.0,
+              49.0
+            ]
+          ]
+        ],
+        "texts": [
+          "妙蛙种子叶绿素"
+        ],
+        "scores": [
+          0.99879
+        ]
+      }
+    },
+    {
+      "id": "challenge-zh-0-outline18/reader",
+      "image": "challenge-zh-0-outline18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "zh"
+      },
+      "result": {
+        "text": "妙蚌种子叶绿素",
+        "confidence": 0.92936
+      }
+    },
+    {
+      "id": "challenge-zh-0-outline18/boxes",
+      "image": "challenge-zh-0-outline18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              10.0,
+              6.0
+            ],
+            [
+              281.0,
+              8.0
+            ],
+            [
+              280.0,
+              53.0
+            ],
+            [
+              10.0,
+              51.0
+            ]
+          ]
+        ],
+        "texts": [
+          "妙蚌种子叶绿素"
+        ],
+        "scores": [
+          0.9268
+        ]
+      }
+    },
+    {
+      "id": "challenge-zh-0-pixel12/reader",
+      "image": "challenge-zh-0-pixel12",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "zh"
+      },
+      "result": {
+        "text": "妙蛙种子 叶绿素",
+        "confidence": 0.938
+      }
+    },
+    {
+      "id": "challenge-zh-0-pixel12/boxes",
+      "image": "challenge-zh-0-pixel12",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              30.0,
+              22.0
+            ],
+            [
+              393.0,
+              22.0
+            ],
+            [
+              393.0,
+              75.0
+            ],
+            [
+              30.0,
+              75.0
+            ]
+          ]
+        ],
+        "texts": [
+          "妙蛙种子 叶绿素"
+        ],
+        "scores": [
+          0.938
+        ]
+      }
+    },
+    {
+      "id": "challenge-zh-0-lowcontrast16/reader",
+      "image": "challenge-zh-0-lowcontrast16",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "zh"
+      },
+      "result": {
+        "text": "妙蛙种子叶绿素",
+        "confidence": 0.99226
+      }
+    },
+    {
+      "id": "challenge-zh-0-lowcontrast16/boxes",
+      "image": "challenge-zh-0-lowcontrast16",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              9.0,
+              11.0
+            ],
+            [
+              254.0,
+              9.0
+            ],
+            [
+              255.0,
+              51.0
+            ],
+            [
+              10.0,
+              53.0
+            ]
+          ]
+        ],
+        "texts": [
+          "妙蛙种子叶绿素"
+        ],
+        "scores": [
+          0.99747
+        ]
+      }
+    },
+    {
+      "id": "challenge-ja-0-alternate18/reader",
+      "image": "challenge-ja-0-alternate18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "ja"
+      },
+      "result": {
+        "text": "フシギダネようりょくそ",
+        "confidence": 0.99891
+      }
+    },
+    {
+      "id": "challenge-ja-0-alternate18/boxes",
+      "image": "challenge-ja-0-alternate18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              12.0,
+              7.0
+            ],
+            [
+              434.0,
+              7.0
+            ],
+            [
+              434.0,
+              50.0
+            ],
+            [
+              12.0,
+              50.0
+            ]
+          ]
+        ],
+        "texts": [
+          "フシギダネようりょくそ"
+        ],
+        "scores": [
+          0.999
+        ]
+      }
+    },
+    {
+      "id": "challenge-ja-0-outline18/reader",
+      "image": "challenge-ja-0-outline18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "ja"
+      },
+      "result": {
+        "text": "フシギダネようりょくそ",
+        "confidence": 0.97013
+      }
+    },
+    {
+      "id": "challenge-ja-0-outline18/boxes",
+      "image": "challenge-ja-0-outline18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              11.0,
+              7.0
+            ],
+            [
+              428.0,
+              7.0
+            ],
+            [
+              428.0,
+              52.0
+            ],
+            [
+              11.0,
+              52.0
+            ]
+          ]
+        ],
+        "texts": [
+          "フシギダネようりょくそ"
+        ],
+        "scores": [
+          0.9761
+        ]
+      }
+    },
+    {
+      "id": "challenge-ja-0-pixel12/reader",
+      "image": "challenge-ja-0-pixel12",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "ja"
+      },
+      "result": {
+        "text": "フシギダネようリょくそ",
+        "confidence": 0.95853
+      }
+    },
+    {
+      "id": "challenge-ja-0-pixel12/boxes",
+      "image": "challenge-ja-0-pixel12",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              29.0,
+              18.0
+            ],
+            [
+              582.0,
+              18.0
+            ],
+            [
+              582.0,
+              77.0
+            ],
+            [
+              29.0,
+              77.0
+            ]
+          ]
+        ],
+        "texts": [
+          "フシギダネようリょくそ"
+        ],
+        "scores": [
+          0.95853
+        ]
+      }
+    },
+    {
+      "id": "challenge-ja-0-lowcontrast16/reader",
+      "image": "challenge-ja-0-lowcontrast16",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "ja"
+      },
+      "result": {
+        "text": "フシギダネようりょくそ",
+        "confidence": 0.99814
+      }
+    },
+    {
+      "id": "challenge-ja-0-lowcontrast16/boxes",
+      "image": "challenge-ja-0-lowcontrast16",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              9.0,
+              7.0
+            ],
+            [
+              381.0,
+              9.0
+            ],
+            [
+              380.0,
+              47.0
+            ],
+            [
+              9.0,
+              45.0
+            ]
+          ]
+        ],
+        "texts": [
+          "フシギダネようりょくそ"
+        ],
+        "scores": [
+          0.99908
+        ]
+      }
+    },
+    {
+      "id": "challenge-en-0-alternate18/reader",
+      "image": "challenge-en-0-alternate18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "Bulbasaur Chlorophyll",
+        "confidence": 0.9932
+      }
+    },
+    {
+      "id": "challenge-en-0-alternate18/boxes",
+      "image": "challenge-en-0-alternate18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              11.0,
+              7.0
+            ],
+            [
+              438.0,
+              7.0
+            ],
+            [
+              438.0,
+              49.0
+            ],
+            [
+              11.0,
+              49.0
+            ]
+          ]
+        ],
+        "texts": [
+          "Bulbasaur Chlorophyll"
+        ],
+        "scores": [
+          0.99838
+        ]
+      }
+    },
+    {
+      "id": "challenge-en-0-outline18/reader",
+      "image": "challenge-en-0-outline18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "Bulbasaur Chlorophyll",
+        "confidence": 0.99955
+      }
+    },
+    {
+      "id": "challenge-en-0-outline18/boxes",
+      "image": "challenge-en-0-outline18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              10.0,
+              3.0
+            ],
+            [
+              372.0,
+              7.0
+            ],
+            [
+              372.0,
+              49.0
+            ],
+            [
+              10.0,
+              45.0
+            ]
+          ]
+        ],
+        "texts": [
+          "Bulbasaur Chlorophyll"
+        ],
+        "scores": [
+          0.99962
+        ]
+      }
+    },
+    {
+      "id": "challenge-en-0-pixel12/reader",
+      "image": "challenge-en-0-pixel12",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "Bulbasaur Chlorophyll",
+        "confidence": 0.99659
+      }
+    },
+    {
+      "id": "challenge-en-0-pixel12/boxes",
+      "image": "challenge-en-0-pixel12",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              27.0,
+              18.0
+            ],
+            [
+              617.0,
+              20.0
+            ],
+            [
+              617.0,
+              69.0
+            ],
+            [
+              26.0,
+              67.0
+            ]
+          ]
+        ],
+        "texts": [
+          "Bulbasaur Chlorophyll"
+        ],
+        "scores": [
+          0.99659
+        ]
+      }
+    },
+    {
+      "id": "challenge-en-0-lowcontrast16/reader",
+      "image": "challenge-en-0-lowcontrast16",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "Bulbasaur Chlorophyll",
+        "confidence": 0.99975
+      }
+    },
+    {
+      "id": "challenge-en-0-lowcontrast16/boxes",
+      "image": "challenge-en-0-lowcontrast16",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              10.0,
+              6.0
+            ],
+            [
+              336.0,
+              8.0
+            ],
+            [
+              336.0,
+              44.0
+            ],
+            [
+              10.0,
+              42.0
+            ]
+          ]
+        ],
+        "texts": [
+          "Bulbasaur Chlorophyll"
+        ],
+        "scores": [
+          0.99967
+        ]
+      }
+    },
+    {
+      "id": "challenge-digits-0-alternate18/reader",
+      "image": "challenge-digits-0-alternate18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "000000\n111111",
+        "confidence": 0.99986
+      }
+    },
+    {
+      "id": "challenge-digits-0-alternate18/boxes",
+      "image": "challenge-digits-0-alternate18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              12.0,
+              3.0
+            ],
+            [
+              277.0,
+              6.0
+            ],
+            [
+              277.0,
+              42.0
+            ],
+            [
+              12.0,
+              39.0
+            ]
+          ]
+        ],
+        "texts": [
+          "000000 111111"
+        ],
+        "scores": [
+          0.9973
+        ]
+      }
+    },
+    {
+      "id": "challenge-digits-0-outline18/reader",
+      "image": "challenge-digits-0-outline18",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "000000 111111",
+        "confidence": 0.98283
+      }
+    },
+    {
+      "id": "challenge-digits-0-outline18/boxes",
+      "image": "challenge-digits-0-outline18",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              11.0,
+              5.0
+            ],
+            [
+              270.0,
+              5.0
+            ],
+            [
+              270.0,
+              43.0
+            ],
+            [
+              11.0,
+              43.0
+            ]
+          ]
+        ],
+        "texts": [
+          "000000 111111"
+        ],
+        "scores": [
+          0.97892
+        ]
+      }
+    },
+    {
+      "id": "challenge-digits-0-pixel12/reader",
+      "image": "challenge-digits-0-pixel12",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "000000 111111",
+        "confidence": 0.99709
+      }
+    },
+    {
+      "id": "challenge-digits-0-pixel12/boxes",
+      "image": "challenge-digits-0-pixel12",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              29.0,
+              22.0
+            ],
+            [
+              394.0,
+              22.0
+            ],
+            [
+              394.0,
+              62.0
+            ],
+            [
+              29.0,
+              62.0
+            ]
+          ]
+        ],
+        "texts": [
+          "000000 111111"
+        ],
+        "scores": [
+          0.99709
+        ]
+      }
+    },
+    {
+      "id": "challenge-digits-0-lowcontrast16/reader",
+      "image": "challenge-digits-0-lowcontrast16",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "en"
+      },
+      "result": {
+        "text": "000000 111111",
+        "confidence": 0.9689
+      }
+    },
+    {
+      "id": "challenge-digits-0-lowcontrast16/boxes",
+      "image": "challenge-digits-0-lowcontrast16",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              10.0,
+              8.0
+            ],
+            [
+              242.0,
+              8.0
+            ],
+            [
+              242.0,
+              40.0
+            ],
+            [
+              10.0,
+              40.0
+            ]
+          ]
+        ],
+        "texts": [
+          "000000 111111"
+        ],
+        "scores": [
+          0.98351
+        ]
+      }
+    },
+    {
+      "id": "shape-1x1/reader",
+      "image": "shape-1x1",
+      "method": "ocr.inspect",
+      "params": {},
+      "result": {
+        "text": "",
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "shape-1x1/boxes",
+      "image": "shape-1x1",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [],
+        "texts": [],
+        "scores": []
+      }
+    },
+    {
+      "id": "shape-40x14/reader",
+      "image": "shape-40x14",
+      "method": "ocr.inspect",
+      "params": {},
+      "result": {
+        "text": "",
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "shape-40x14/boxes",
+      "image": "shape-40x14",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [],
+        "texts": [],
+        "scores": []
+      }
+    },
+    {
+      "id": "shape-64x29/reader",
+      "image": "shape-64x29",
+      "method": "ocr.inspect",
+      "params": {},
+      "result": {
+        "text": "sre.",
+        "confidence": 0.5011
+      }
+    },
+    {
+      "id": "shape-64x29/boxes",
+      "image": "shape-64x29",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [],
+        "texts": [],
+        "scores": []
+      }
+    },
+    {
+      "id": "shape-300x30/reader",
+      "image": "shape-300x30",
+      "method": "ocr.inspect",
+      "params": {},
+      "result": {
+        "text": "",
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "shape-300x30/boxes",
+      "image": "shape-300x30",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [],
+        "texts": [],
+        "scores": []
+      }
+    },
+    {
+      "id": "shape-33x31/reader",
+      "image": "shape-33x31",
+      "method": "ocr.inspect",
+      "params": {},
+      "result": {
+        "text": "",
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "shape-33x31/boxes",
+      "image": "shape-33x31",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [],
+        "texts": [],
+        "scores": []
+      }
+    },
+    {
+      "id": "shape-500x63/reader",
+      "image": "shape-500x63",
+      "method": "ocr.inspect",
+      "params": {},
+      "result": {
+        "text": "质卡丘的特性是静电\n速完123 攻击204\n是当你存当前进度？",
+        "confidence": 0.83571
+      }
+    },
+    {
+      "id": "shape-500x63/boxes",
+      "image": "shape-500x63",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              22.0,
+              8.0
+            ],
+            [
+              192.0,
+              8.0
+            ],
+            [
+              192.0,
+              19.0
+            ],
+            [
+              22.0,
+              19.0
+            ]
+          ],
+          [
+            [
+              21.0,
+              24.0
+            ],
+            [
+              182.0,
+              24.0
+            ],
+            [
+              182.0,
+              34.0
+            ],
+            [
+              21.0,
+              34.0
+            ]
+          ],
+          [
+            [
+              21.0,
+              39.0
+            ],
+            [
+              183.0,
+              39.0
+            ],
+            [
+              183.0,
+              50.0
+            ],
+            [
+              21.0,
+              50.0
+            ]
+          ]
+        ],
+        "texts": [
+          "质卡丘的特性是静电",
+          "速度 123 击 204",
+          "是凸你存当前进度？"
+        ],
+        "scores": [
+          0.88332,
+          0.8242,
+          0.87391
+        ]
+      }
+    },
+    {
+      "id": "shape-500x64/reader",
+      "image": "shape-500x64",
+      "method": "ocr.inspect",
+      "params": {},
+      "result": {
+        "text": "应卡丘的特性是静电\n速度123攻击204\n是否保行当前进度？",
+        "confidence": 0.92432
+      }
+    },
+    {
+      "id": "shape-500x64/boxes",
+      "image": "shape-500x64",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              21.0,
+              7.0
+            ],
+            [
+              193.0,
+              7.0
+            ],
+            [
+              193.0,
+              21.0
+            ],
+            [
+              21.0,
+              21.0
+            ]
+          ],
+          [
+            [
+              21.0,
+              23.0
+            ],
+            [
+              182.0,
+              23.0
+            ],
+            [
+              182.0,
+              37.0
+            ],
+            [
+              21.0,
+              37.0
+            ]
+          ],
+          [
+            [
+              22.0,
+              40.0
+            ],
+            [
+              183.0,
+              40.0
+            ],
+            [
+              183.0,
+              51.0
+            ],
+            [
+              22.0,
+              51.0
+            ]
+          ]
+        ],
+        "texts": [
+          "应卡丘的特性是静电",
+          "速度123攻击204",
+          "是否保行当前进度？"
+        ],
+        "scores": [
+          0.95548,
+          0.97304,
+          0.92432
+        ]
+      }
+    },
+    {
+      "id": "shape-959x320/reader",
+      "image": "shape-959x320",
+      "method": "ocr.inspect",
+      "params": {},
+      "result": {
+        "text": "皮卡丘的特性是静电\n速度 123 攻击 204\n是否保存当前进度?",
+        "confidence": 0.97494
+      }
+    },
+    {
+      "id": "shape-959x320/boxes",
+      "image": "shape-959x320",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              42.0,
+              33.0
+            ],
+            [
+              370.0,
+              33.0
+            ],
+            [
+              370.0,
+              86.0
+            ],
+            [
+              42.0,
+              86.0
+            ]
+          ],
+          [
+            [
+              42.0,
+              112.0
+            ],
+            [
+              348.0,
+              112.0
+            ],
+            [
+              348.0,
+              166.0
+            ],
+            [
+              42.0,
+              166.0
+            ]
+          ],
+          [
+            [
+              42.0,
+              193.0
+            ],
+            [
+              352.0,
+              193.0
+            ],
+            [
+              352.0,
+              246.0
+            ],
+            [
+              42.0,
+              246.0
+            ]
+          ]
+        ],
+        "texts": [
+          "皮卡丘的特性是静电",
+          "速度 123 攻击 204",
+          "是否保存当前进度?"
+        ],
+        "scores": [
+          0.99538,
+          0.97494,
+          0.97839
+        ]
+      }
+    },
+    {
+      "id": "shape-960x320/reader",
+      "image": "shape-960x320",
+      "method": "ocr.inspect",
+      "params": {},
+      "result": {
+        "text": "皮卡丘的特性是静电\n速度 123 攻击 204\n是否保存当前进度?",
+        "confidence": 0.97371
+      }
+    },
+    {
+      "id": "shape-960x320/boxes",
+      "image": "shape-960x320",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              42.0,
+              33.0
+            ],
+            [
+              370.0,
+              33.0
+            ],
+            [
+              370.0,
+              86.0
+            ],
+            [
+              42.0,
+              86.0
+            ]
+          ],
+          [
+            [
+              42.0,
+              112.0
+            ],
+            [
+              348.0,
+              112.0
+            ],
+            [
+              348.0,
+              166.0
+            ],
+            [
+              42.0,
+              166.0
+            ]
+          ],
+          [
+            [
+              42.0,
+              193.0
+            ],
+            [
+              352.0,
+              193.0
+            ],
+            [
+              352.0,
+              246.0
+            ],
+            [
+              42.0,
+              246.0
+            ]
+          ]
+        ],
+        "texts": [
+          "皮卡丘的特性是静电",
+          "速度 123 攻击 204",
+          "是否保存当前进度?"
+        ],
+        "scores": [
+          0.9961,
+          0.97371,
+          0.97804
+        ]
+      }
+    },
+    {
+      "id": "shape-1499x320/reader",
+      "image": "shape-1499x320",
+      "method": "ocr.inspect",
+      "params": {},
+      "result": {
+        "text": "皮卡丘的特性是静电\n速度 123 攻击 204\n是否保存当前进度?",
+        "confidence": 0.94431
+      }
+    },
+    {
+      "id": "shape-1499x320/boxes",
+      "image": "shape-1499x320",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              68.0,
+              34.0
+            ],
+            [
+              576.0,
+              34.0
+            ],
+            [
+              576.0,
+              86.0
+            ],
+            [
+              68.0,
+              86.0
+            ]
+          ],
+          [
+            [
+              68.0,
+              112.0
+            ],
+            [
+              543.0,
+              114.0
+            ],
+            [
+              543.0,
+              167.0
+            ],
+            [
+              68.0,
+              165.0
+            ]
+          ],
+          [
+            [
+              67.0,
+              194.0
+            ],
+            [
+              547.0,
+              196.0
+            ],
+            [
+              547.0,
+              246.0
+            ],
+            [
+              67.0,
+              244.0
+            ]
+          ]
+        ],
+        "texts": [
+          "皮卡丘的特性是静电",
+          "速度 123 攻击 204",
+          "是否保存当前进度?"
+        ],
+        "scores": [
+          0.99957,
+          0.94431,
+          0.95641
+        ]
+      }
+    },
+    {
+      "id": "shape-1500x320/reader",
+      "image": "shape-1500x320",
+      "method": "ocr.inspect",
+      "params": {},
+      "result": {
+        "text": "皮卡丘的特性是静电\n速度 123 攻击 204\n是否保存当前进度?",
+        "confidence": 0.9336
+      }
+    },
+    {
+      "id": "shape-1500x320/boxes",
+      "image": "shape-1500x320",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              68.0,
+              34.0
+            ],
+            [
+              576.0,
+              34.0
+            ],
+            [
+              576.0,
+              86.0
+            ],
+            [
+              68.0,
+              86.0
+            ]
+          ],
+          [
+            [
+              68.0,
+              112.0
+            ],
+            [
+              544.0,
+              114.0
+            ],
+            [
+              543.0,
+              167.0
+            ],
+            [
+              68.0,
+              165.0
+            ]
+          ],
+          [
+            [
+              67.0,
+              194.0
+            ],
+            [
+              548.0,
+              196.0
+            ],
+            [
+              547.0,
+              246.0
+            ],
+            [
+              67.0,
+              244.0
+            ]
+          ]
+        ],
+        "texts": [
+          "皮卡丘的特性是静电",
+          "速度 123 攻击 204",
+          "是否保存当前进度?"
+        ],
+        "scores": [
+          0.99957,
+          0.9336,
+          0.95521
+        ]
+      }
+    },
+    {
+      "id": "shape-2200x768/reader",
+      "image": "shape-2200x768",
+      "method": "ocr.inspect",
+      "params": {},
+      "result": {
+        "text": "皮卡丘的特性是静电\n速度 123 攻击 204\n是否保存当前进度?",
+        "confidence": 0.93604
+      }
+    },
+    {
+      "id": "shape-2200x768/boxes",
+      "image": "shape-2200x768",
+      "method": "ocr.rows",
+      "params": {},
+      "result": {
+        "boxes": [
+          [
+            [
+              97.58064270019531,
+              90.54545593261719
+            ],
+            [
+              851.6129150390625,
+              90.54545593261719
+            ],
+            [
+              851.6129150390625,
+              197.4545440673828
+            ],
+            [
+              97.58064270019531,
+              197.4545440673828
+            ]
+          ],
+          [
+            [
+              90.92742156982422,
+              280.3636474609375
+            ],
+            [
+              803.9314575195312,
+              280.3636474609375
+            ],
+            [
+              803.9314575195312,
+              391.6363830566406
+            ],
+            [
+              90.92742156982422,
+              391.6363830566406
+            ]
+          ],
+          [
+            [
+              94.25403594970703,
+              480.0
+            ],
+            [
+              806.1492309570312,
+              477.8182067871094
+            ],
+            [
+              806.1492309570312,
+              578.1818237304688
+            ],
+            [
+              94.25403594970703,
+              580.3636474609375
+            ]
+          ]
+        ],
+        "texts": [
+          "皮卡丘的特性是静电",
+          "速度 123 攻击 204",
+          "是否保存当前进度?"
+        ],
+        "scores": [
+          0.99792,
+          0.93604,
+          0.98054
+        ]
+      }
+    },
+    {
+      "id": "business-notes/nature",
+      "image": "business-notes",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "field",
+        "field": "nature",
+        "regions": {
+          "nature": [
+            20,
+            15,
+            280,
+            45
+          ],
+          "characteristic": [
+            20,
+            70,
+            280,
+            45
+          ]
+        }
+      },
+      "result": {
+        "text": "固执"
+      }
+    },
+    {
+      "id": "business-notes/characteristic",
+      "image": "business-notes",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "field",
+        "field": "characteristic",
+        "regions": {
+          "nature": [
+            20,
+            15,
+            280,
+            45
+          ],
+          "characteristic": [
+            20,
+            70,
+            280,
+            45
+          ]
+        }
+      },
+      "result": {
+        "text": "经常睡午觉"
+      }
+    },
+    {
+      "id": "business-notes/all/0",
+      "image": "business-notes",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "notes",
+        "regions": {
+          "nature": [
+            20,
+            15,
+            280,
+            45
+          ],
+          "characteristic": [
+            20,
+            70,
+            280,
+            45
+          ]
+        },
+        "expansion": 0
+      },
+      "result": {
+        "stats": null,
+        "nature": "固执",
+        "characteristic": "经常睡午觉",
+        "characteristic_match_failed": false
+      }
+    },
+    {
+      "id": "business-notes/no-regions",
+      "image": "business-notes",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "notes"
+      },
+      "result": {
+        "stats": null,
+        "nature": null,
+        "characteristic": "经常睡午觉",
+        "characteristic_match_failed": false
+      }
+    },
+    {
+      "id": "business-notes/crop/shiny_dialog/None",
+      "image": "business-notes",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "text",
+        "field": "shiny_dialog",
+        "regions": {}
+      },
+      "result": {
+        "text": "",
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "business-notes/crop/starter_battle/None",
+      "image": "business-notes",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "text",
+        "field": "starter_battle",
+        "regions": {}
+      },
+      "result": {
+        "text": "",
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "business-notes/crop/nature/[-10, -10, 140, 80]",
+      "image": "business-notes",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "text",
+        "field": "nature",
+        "regions": {
+          "nature": [
+            -10,
+            -10,
+            140,
+            80
+          ]
+        }
+      },
+      "result": {
+        "text": "固执的性",
+        "confidence": 0.99953
+      }
+    },
+    {
+      "id": "business-notes/crop/nature/[499, 369, 50, 50]",
+      "image": "business-notes",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "text",
+        "field": "nature",
+        "regions": {
+          "nature": [
+            499,
+            369,
+            50,
+            50
+          ]
+        }
+      },
+      "result": {
+        "text": "",
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "business-notes/crop/nature/[999, 999, 1, 1]",
+      "image": "business-notes",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "text",
+        "field": "nature",
+        "regions": {
+          "nature": [
+            999,
+            999,
+            1,
+            1
+          ]
+        }
+      },
+      "error": {
+        "type": "ValueError",
+        "message": "判闪区域无效"
+      }
+    },
+    {
+      "id": "business-stats/hp",
+      "image": "business-stats",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "field",
+        "field": "hp",
+        "regions": {
+          "hp": [
+            20,
+            15,
+            280,
+            45
+          ],
+          "attack": [
+            20,
+            70,
+            280,
+            45
+          ],
+          "defense": [
+            20,
+            125,
+            280,
+            45
+          ],
+          "sp_attack": [
+            20,
+            180,
+            280,
+            45
+          ],
+          "sp_defense": [
+            20,
+            235,
+            280,
+            45
+          ],
+          "speed": [
+            20,
+            290,
+            280,
+            45
+          ]
+        }
+      },
+      "result": {
+        "text": "109"
+      }
+    },
+    {
+      "id": "business-stats/attack",
+      "image": "business-stats",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "field",
+        "field": "attack",
+        "regions": {
+          "hp": [
+            20,
+            15,
+            280,
+            45
+          ],
+          "attack": [
+            20,
+            70,
+            280,
+            45
+          ],
+          "defense": [
+            20,
+            125,
+            280,
+            45
+          ],
+          "sp_attack": [
+            20,
+            180,
+            280,
+            45
+          ],
+          "sp_defense": [
+            20,
+            235,
+            280,
+            45
+          ],
+          "speed": [
+            20,
+            290,
+            280,
+            45
+          ]
+        }
+      },
+      "result": {
+        "text": "67"
+      }
+    },
+    {
+      "id": "business-stats/defense",
+      "image": "business-stats",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "field",
+        "field": "defense",
+        "regions": {
+          "hp": [
+            20,
+            15,
+            280,
+            45
+          ],
+          "attack": [
+            20,
+            70,
+            280,
+            45
+          ],
+          "defense": [
+            20,
+            125,
+            280,
+            45
+          ],
+          "sp_attack": [
+            20,
+            180,
+            280,
+            45
+          ],
+          "sp_defense": [
+            20,
+            235,
+            280,
+            45
+          ],
+          "speed": [
+            20,
+            290,
+            280,
+            45
+          ]
+        }
+      },
+      "result": {
+        "text": "58"
+      }
+    },
+    {
+      "id": "business-stats/sp_attack",
+      "image": "business-stats",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "field",
+        "field": "sp_attack",
+        "regions": {
+          "hp": [
+            20,
+            15,
+            280,
+            45
+          ],
+          "attack": [
+            20,
+            70,
+            280,
+            45
+          ],
+          "defense": [
+            20,
+            125,
+            280,
+            45
+          ],
+          "sp_attack": [
+            20,
+            180,
+            280,
+            45
+          ],
+          "sp_defense": [
+            20,
+            235,
+            280,
+            45
+          ],
+          "speed": [
+            20,
+            290,
+            280,
+            45
+          ]
+        }
+      },
+      "result": {
+        "text": "123"
+      }
+    },
+    {
+      "id": "business-stats/sp_defense",
+      "image": "business-stats",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "field",
+        "field": "sp_defense",
+        "regions": {
+          "hp": [
+            20,
+            15,
+            280,
+            45
+          ],
+          "attack": [
+            20,
+            70,
+            280,
+            45
+          ],
+          "defense": [
+            20,
+            125,
+            280,
+            45
+          ],
+          "sp_attack": [
+            20,
+            180,
+            280,
+            45
+          ],
+          "sp_defense": [
+            20,
+            235,
+            280,
+            45
+          ],
+          "speed": [
+            20,
+            290,
+            280,
+            45
+          ]
+        }
+      },
+      "result": {
+        "text": "88"
+      }
+    },
+    {
+      "id": "business-stats/speed",
+      "image": "business-stats",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "field",
+        "field": "speed",
+        "regions": {
+          "hp": [
+            20,
+            15,
+            280,
+            45
+          ],
+          "attack": [
+            20,
+            70,
+            280,
+            45
+          ],
+          "defense": [
+            20,
+            125,
+            280,
+            45
+          ],
+          "sp_attack": [
+            20,
+            180,
+            280,
+            45
+          ],
+          "sp_defense": [
+            20,
+            235,
+            280,
+            45
+          ],
+          "speed": [
+            20,
+            290,
+            280,
+            45
+          ]
+        }
+      },
+      "result": {
+        "text": "66"
+      }
+    },
+    {
+      "id": "business-stats/all/0",
+      "image": "business-stats",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "stats",
+        "regions": {
+          "hp": [
+            20,
+            15,
+            280,
+            45
+          ],
+          "attack": [
+            20,
+            70,
+            280,
+            45
+          ],
+          "defense": [
+            20,
+            125,
+            280,
+            45
+          ],
+          "sp_attack": [
+            20,
+            180,
+            280,
+            45
+          ],
+          "sp_defense": [
+            20,
+            235,
+            280,
+            45
+          ],
+          "speed": [
+            20,
+            290,
+            280,
+            45
+          ]
+        },
+        "expansion": 0
+      },
+      "result": {
+        "stats": {
+          "HP": 109,
+          "攻击": 67,
+          "防御": 58,
+          "特攻": 123,
+          "特防": 88,
+          "速度": 66
+        },
+        "nature": null,
+        "characteristic": null
+      }
+    },
+    {
+      "id": "business-stats/all/1",
+      "image": "business-stats",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "stats",
+        "regions": {
+          "hp": [
+            20,
+            15,
+            280,
+            45
+          ],
+          "attack": [
+            20,
+            70,
+            280,
+            45
+          ],
+          "defense": [
+            20,
+            125,
+            280,
+            45
+          ],
+          "sp_attack": [
+            20,
+            180,
+            280,
+            45
+          ],
+          "sp_defense": [
+            20,
+            235,
+            280,
+            45
+          ],
+          "speed": [
+            20,
+            290,
+            280,
+            45
+          ]
+        },
+        "expansion": 1
+      },
+      "result": {
+        "stats": {
+          "HP": 109,
+          "攻击": 67,
+          "防御": 58,
+          "特攻": 123,
+          "特防": 88,
+          "速度": 66
+        },
+        "nature": null,
+        "characteristic": null
+      }
+    },
+    {
+      "id": "business-stats/all/2",
+      "image": "business-stats",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "stats",
+        "regions": {
+          "hp": [
+            20,
+            15,
+            280,
+            45
+          ],
+          "attack": [
+            20,
+            70,
+            280,
+            45
+          ],
+          "defense": [
+            20,
+            125,
+            280,
+            45
+          ],
+          "sp_attack": [
+            20,
+            180,
+            280,
+            45
+          ],
+          "sp_defense": [
+            20,
+            235,
+            280,
+            45
+          ],
+          "speed": [
+            20,
+            290,
+            280,
+            45
+          ]
+        },
+        "expansion": 2
+      },
+      "result": {
+        "stats": {
+          "HP": 109,
+          "攻击": 67,
+          "防御": 58,
+          "特攻": 123,
+          "特防": 88,
+          "速度": 66
+        },
+        "nature": null,
+        "characteristic": null
+      }
+    },
+    {
+      "id": "business-stats/no-regions",
+      "image": "business-stats",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "stats"
+      },
+      "result": {
+        "stats": null,
+        "nature": null,
+        "characteristic": null
+      }
+    },
+    {
+      "id": "business-stats/crop/shiny_dialog/None",
+      "image": "business-stats",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "text",
+        "field": "shiny_dialog",
+        "regions": {}
+      },
+      "result": {
+        "text": "特攻 123\n特防88\n速度66",
+        "confidence": 0.94096
+      }
+    },
+    {
+      "id": "business-stats/crop/starter_battle/None",
+      "image": "business-stats",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "text",
+        "field": "starter_battle",
+        "regions": {}
+      },
+      "result": {
+        "text": "",
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "business-stats/crop/nature/[-10, -10, 140, 80]",
+      "image": "business-stats",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "text",
+        "field": "nature",
+        "regions": {
+          "nature": [
+            -10,
+            -10,
+            140,
+            80
+          ]
+        }
+      },
+      "result": {
+        "text": "HP 109/",
+        "confidence": 0.96861
+      }
+    },
+    {
+      "id": "business-stats/crop/nature/[499, 369, 50, 50]",
+      "image": "business-stats",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "text",
+        "field": "nature",
+        "regions": {
+          "nature": [
+            499,
+            369,
+            50,
+            50
+          ]
+        }
+      },
+      "result": {
+        "text": "",
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "business-stats/crop/nature/[999, 999, 1, 1]",
+      "image": "business-stats",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "text",
+        "field": "nature",
+        "regions": {
+          "nature": [
+            999,
+            999,
+            1,
+            1
+          ]
+        }
+      },
+      "error": {
+        "type": "ValueError",
+        "message": "判闪区域无效"
+      }
+    },
+    {
+      "id": "invalid/{\"language\": \"fr\"}",
+      "image": "business-notes",
+      "method": "ocr.inspect",
+      "params": {
+        "language": "fr"
+      },
+      "error": {
+        "type": "OcrRuntimeError",
+        "message": "OCR 不支持语言 'fr'，可用值：chi_sim, chi_tra, en, eng, frlg_battle, frlg_en_all, ja, jpn, zh, zh-hans, zh-hant"
+      }
+    },
+    {
+      "id": "invalid/{\"operation\": \"unknown\"}",
+      "image": "business-notes",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "unknown"
+      },
+      "error": {
+        "type": "ValueError",
+        "message": "不支持的 OCR 操作"
+      }
+    },
+    {
+      "id": "invalid/{\"operation\": \"field\", \"field\": \"typo\"}",
+      "image": "business-notes",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "field",
+        "field": "typo"
+      },
+      "error": {
+        "type": "ValueError",
+        "message": "未知 OCR 项目"
+      }
+    },
+    {
+      "id": "invalid/{\"operation\": \"stats\", \"expansion\": -1}",
+      "image": "business-notes",
+      "method": "ocr.inspect",
+      "params": {
+        "operation": "stats",
+        "expansion": -1
+      },
+      "error": {
+        "type": "ValueError",
+        "message": "能力值区域扩展参数无效"
+      }
+    },
+    {
+      "id": "invalid/{\"regions\": {\"typo\": [0, 0, 2, 2]}}",
+      "image": "business-notes",
+      "method": "ocr.inspect",
+      "params": {
+        "regions": {
+          "typo": [
+            0,
+            0,
+            2,
+            2
+          ]
+        }
+      },
+      "error": {
+        "type": "KeyError",
+        "message": "'Unknown OCR region field: typo'"
+      }
+    }
+  ]
+}

@@ -1,7 +1,6 @@
 const { spawn } = require('node:child_process');
-const fs = require('node:fs');
-const path = require('node:path');
 const { EventEmitter } = require('node:events');
+const { runtimeExecutable } = require('./runtime-path.cjs');
 
 function keyCodeToVirtualKey(code) {
   if (!code) return null;
@@ -47,6 +46,7 @@ class ControllerInputManager extends EventEmitter {
     this.pressedButtons = new Set();
     this.sticks = { LS: new Set(), RS: new Set() };
     this.child = null;
+    this.keyboardRequest = 0;
     this.starting = null;
     this.stopping = null;
     this.activationVersion = 0;
@@ -87,7 +87,7 @@ class ControllerInputManager extends EventEmitter {
     this.controllerOwned = false;
     this.deferredReset = false;
     // Disable the OS hook immediately, independently of any outstanding serial
-    // request. Hiding the overlay alone does not stop Python swallowing keys.
+    // request. Hiding the overlay alone does not stop the hook swallowing keys.
     void this.setActive(false, true);
     this.emit('disconnected');
   }
@@ -186,10 +186,9 @@ class ControllerInputManager extends EventEmitter {
     if (version !== this.activationVersion || !this.connected || this.closed) throw new Error('键盘捕获启动已取消。');
     if (this.starting) return this.starting;
     if (this.child) return;
-    const python = process.env.AUTO_POKE_PYTHON || (fs.existsSync(path.join(__dirname, '..', '.deps', 'script-python', 'Scripts', 'python.exe')) ? path.join(__dirname, '..', '.deps', 'script-python', 'Scripts', 'python.exe') : 'python');
-    const script = path.join(__dirname, '..', 'runtime', 'python', 'keyboard_host.py');
+    const executable = runtimeExecutable();
     this.starting = new Promise((resolve, reject) => {
-      const child = this.spawnKeyboard(python, ['-u', script], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1' } });
+      const child = this.spawnKeyboard(executable, ['--role', 'keyboard', '--parent-pid', String(process.pid)], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, OPENCV_LOG_LEVEL: 'ERROR' } });
       this.child = child;
       let buffer = '', diagnostic = '';
       const timer = setTimeout(() => { finish(new Error('系统级键盘捕获启动超时。')); child.kill(); }, 8000);
@@ -223,17 +222,22 @@ class ControllerInputManager extends EventEmitter {
           let message; try { message = JSON.parse(line); } catch { continue; }
           if (message.event === 'ready') finish();
           if (message.event === 'key') this.handleKey(message);
-          if (message.event === 'error') this.emit('error', new Error(message.message || '键盘捕获失败'));
+          if (message.event === 'error' || message.event === 'runtime.fatal' || message.ok === false) {
+            const error = new Error(message.message || message.error?.message || '键盘捕获失败');
+            finish(error);
+            this.emit('error', error);
+          }
         }
       });
       child.stdin.on('error', () => {});
-      child.stdin.write(JSON.stringify({ command: 'start', keys: [...this.codeToAction.keys()], enabled: false }) + '\n');
+      this.sendChild({ command: 'start', keys: [...this.codeToAction.keys()], enabled: false });
     });
     try { await this.starting; } finally { this.starting = null; }
   }
 
   sendChild(message) {
-    if (this.child && !this.child.stdin.destroyed) this.child.stdin.write(JSON.stringify(message) + '\n');
+    const { command, ...params } = message;
+    if (this.child && !this.child.stdin.destroyed) this.child.stdin.write(JSON.stringify({ version: 1, id: ++this.keyboardRequest, method: `keyboard.${command}`, params }) + '\n');
   }
 
   handleKey(message) {

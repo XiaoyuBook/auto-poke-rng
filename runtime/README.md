@@ -1,19 +1,21 @@
 # 公共设备运行时
 
+2026-10-14：全部生产入口使用C++：`video/audio/controller/rng/ocr/image/blink/script/automation/keyboard`角色保留硬件隔离和JSONL v1边界。FRLG搜索/生成/脚本回调、BDSP定点/御三家/TID、OCR/图像及ECS执行已差分验证，没有Python启动或回退。最终发布与实机验收状态见 [持续进度](../docs/CPP_MIGRATION_PROGRESS.md)。
+
 Windows x64 / C++20，供所有游戏模块共享。采集使用 OpenCV 4.12.0 的 Media Foundation / DirectShow 实现，HTTP 使用 cpp-httplib 0.20.1，JSON 使用 nlohmann/json 3.12.0。源码、许可证与复用边界见 [THIRD_PARTY.md](THIRD_PARTY.md)。
 
 ## 构建和启动
 
-需要 VS 2022 C++ Build Tools、Windows SDK、CMake 3.24+ 和 Python 3.12+。构建脚本会自动查找 PATH、VS 2022 Build Tools 和常见安装目录中的 CMake；Python 3.14 使用 requirements.txt 中单独固定的兼容轮子。在项目根目录执行：
+需要 Node.js 22.12+、VS 2022 C++ Build Tools、Windows SDK、CMake 3.24+。构建脚本自动查找 PATH、VS 2022 Build Tools 和常见安装目录中的 CMake，不需要Python。在项目根目录执行：
 
 ```powershell
 npm run setup:runtime
 npm run dev
 ```
 
-`setup:runtime` 下载固定版本的官方 OpenCV Windows SDK，检查 SHA-256，并构建 C++ 程序；脚本引擎依赖安装到本项目 `.deps/script-python`，不改动系统 Python 环境。默认优先使用 `py -3.12`，也可通过 `tools/setup-script-host.ps1 -Python <path>` 指定解释器。脚本会查找 PATH 和默认安装目录中的 7-Zip，未找到时使用校验后的 OpenCV 官方包自带的解压器，无需额外安装 7-Zip。CMake 下载的两个单头文件库同样校验固定 SHA-256。已有 OpenCV SDK 可以通过 `tools/build-runtime.ps1 -OpenCVDir <path>` 指定；CMake 不在 PATH 时可通过 `-CMake <path>` 指定。
+`setup:runtime`下载固定官方OpenCV/ORT SDK、Boost/RapidFuzz及OCR模型，校验SHA-256并构建C++。OpenCV使用现有7-Zip或校验后的官方自解压包；原始第三方源码和许可按manifest保留。可通过`tools/build-runtime.ps1 -OpenCVDir <path> -CMake <path>`指定工具。旧`setup-script-host.ps1`入口转调相同原生构建。
 
-可单独执行 `npm run build:runtime`。输出为 `runtime/bin/Release/poke-runtime.exe` 及同目录 OpenCV DLL。`AUTO_POKE_RUNTIME` 可指定运行时路径，`AUTO_POKE_PYTHON` 可指定脚本解释器；默认使用本项目虚拟环境，缺失时尝试 PATH 中的 Python。构建产物和依赖不入库。
+可单独执行`npm run build:runtime`。输出为`runtime/bin/Release/poke-runtime.exe`及同目录DLL/模型/数据/许可。开发默认从该目录启动；打包后仅从分发目录`resources/runtime/`启动，文件缺失直接失败。`AUTO_POKE_RUNTIME`保留显式调试覆盖，不搜索开发目录或其他解释器。构建产物和依赖不入库。
 
 ## 进程与所有权
 
@@ -35,7 +37,7 @@ npm run dev
 
 跨进程有两个读取出口：
 
-1. **共享内存**：8 槽以内的原始 BGR24 帧；通过命名 mutex 保护完整复制。写者只尝试加锁、不等待慢读者；冲突可能跳过该次共享内存发布，序号缺口可见。每个消费者复制到自己的字节缓冲后立即释放 mutex。Python 标准库客户端见 `clients/frames.py`。这是一条有界复制通道，不声称零拷贝。
+1. **共享内存**：8 槽以内的原始 BGR24 帧；通过命名 mutex 保护完整复制。写者只尝试加锁、不等待慢读者；冲突可能跳过该次共享内存发布，序号缺口可见。每个消费者复制到自己的字节缓冲后立即释放 mutex。生产消费者为`SharedFrameReader`；`clients/frames.py`仅保留作开发协议参考。这是一条有界复制通道，不声称零拷贝。
 2. **本机 HTTP 二进制帧**：`/frame?after=N&mode=next&session=UUID`，或默认 latest。不使用 JSON/Base64 传连续帧。最多等 200ms；无更新返回 204、视频不可用/帧超过 1 秒返回 503、会话变化返回 409。序号、缺帧数和尺寸在 `X-Frame-*` 响应头。
 
 预览线程从同一个 FrameHub 读取最新帧，最长边 960 像素的 JPEG 每帧只编码一次，再分发给窗口。`/preview?token=…&session=…` 为 MJPEG，最多同时 6 个预览连接，慢窗口只跳过预览帧。原始识别帧不被缩放。`/snapshot.png` 返回原始分辨率 PNG；截图在 Electron 中保存一份，弹出/收回窗口不丢失，断开视频也不会篡改已经截取的帧。
@@ -62,19 +64,24 @@ HTTP 只监听 `127.0.0.1` 随机端口，要求当前运行时 token。程序�
 | 手柄 | `controller.key / stick / reset / stop` |
 | 脚本独占权 | `controller.acquire / release`，后续请求携带 owner |
 | 本地定时动作 | `controller.sequence`，button、stick、wait 数组 |
+| OCR（独立 `ocr` 进程） | `ocr.inspect`：text/field/notes/stats；`ocr.rows`：文字/行框诊断 |
+| 图像匹配（独立 `image` 进程） | `image.preview`、`image.preflight`，复用 OpenCV 与冻结 .IL 语义 |
+| 手动眨眼（独立 `blink` 进程） | `blink.start/stop/timeline/recover`；现有 ready/progress/solving/result/tracking/error 事件；只读取已有视频共享帧 |
 | 进程 | `shutdown` |
 
-以后 FRLG/BDSP 插件只获得控制客户端和 frame descriptor，不再打开串口或采集卡。当前只接入公共设备和脚本功能，没有迁移两个项目的游戏 RNG 流程。
+FRLG/BDSP流程只获得控制客户端和frame descriptor，不重新打开串口或采集卡。游戏算法、脚本执行及自动流程分别位于对应原生模块，硬件所有权不随任务转换。
 
 ## 脚本复用
 
-`python/easycon/native` 直接保存 FRLG 项目现有解释器和图像标签实现的源码快照，未重写语法；来源提交与逐文件 SHA-256 在 `python/vendor-manifest.json`。`python/frlg_planner` 保存 FRLG planner 的算法和它需要的只读搜索数据，来源提交与逐文件 SHA-256 在 `python/frlg-planner-manifest.json`。`frlg_rng_host.py` 默认只加载这个内置目录，因此部署机器不需要存在 `frlg-auto-rng` 项目；`FRLG_AUTO_RNG_ROOT` 仅用于开发期显式指定另一个经过核对的快照。`python/script_host.py` 是脚本适配层：编译、校验资源后获取控制租约；将按键和等待交给 C++，通过共享内存读取 OCR 和 `.IL` 搜图所需帧。运行脚本不要求视频连接，只有搜图或 OCR 语句需要视频源。
+Electron图像编辑器、BDSP识别以及ECS内部OCR均采用官方ORT1.30.0、OpenCV和Clipper；模型/预处理/后处理/阈值沿用冻结旧语义。`test:ocr:cpp`、`test:ocr:electron`、`benchmark:ocr:cpp`提供重复验证，详见 [OCR原生兼容记录](../docs/OCR_CPP_PARITY.md)。
+
+`python/`保存冻结参考实现和来源SHA，只有开发差分工具使用，不进入分发。需要旧参考时执行`npm run setup:reference`，环境位于`.deps/script-python`，不改系统Python。生产`ecs_*`编译/执行器兼容原语法、32位回绕和Unicode；`script_host.cpp`负责预检、租约、EXTERN、诊断与取消，通过共享帧调用原生OCR/图像。只有搜图或OCR语句需要视频连接。PokeFinder原语复用及专用适配见 [模块复用表](../docs/CPP_MIGRATION_CONTRACT.md)。
 
 支持原版循环、条件、变量、函数、`lib/*.ecs`、按键/摇杆语句和 `ImgLabel/*.IL` 图像匹配。新页面已有 `.rng` 文件中 `press A` 是按键别名，转换成原版 `A 50` 后执行，行号保持不变。不根据左上角游戏环境修改脚本行为。
 
 脚本宿主提供仅编译的 `validate` 模式，返回首个错误的文件、行列和原因；不会申请手柄控制权、读取视频或执行代码。编辑器检查支持取消过期请求，同一时间仅保留最新检查。执行时复用解释器的 `ExecutionTrace`，独立采样线程每 100ms 发布最新 `script.progress`，携带执行源码行、动作、调用点和循环次数；快速循环不会逐行堆积 IPC，终止前会刷新最后位置并关闭采样线程。
 
-脚本支持 `OCR(x, y, w, h, lang)`，使用 PP-OCRv6 small + RapidOCR 3.9.2 + ONNX Runtime CPU；`lang` 支持 `zh-Hans`、`zh-Hant`、`en` 和 `ja`，调用会读取当前共享视频帧并返回文本。`.IL` 的 OCR 文本标签使用 EasyCon 兼容的 `searchMethod:107/TESSER_DETECT` 编号，但实际复用同一 RapidOCR 模型。`setup:runtime` 会下载并校验固定 SHA-256 的模型文件。Amiibo 命令仍会在发按键前明确拒绝；视频预览中的搜图标签面板支持截图、圈选、搜索测试、动态测试、OCR 文本测试和 `ImgLabel/*.IL` 保存。没有增加另一套完整脚本语言，也没有引用两个旧项目的绝对路径。
+脚本支持`OCR(x, y, w, h, lang)`，使用相同PP-OCRv6 small模型和官方ORT C++ API，处理语义对照RapidOCR3.9.2；语言为`zh-Hans/zh-Hant/en/ja`。`.IL`的`searchMethod:107/TESSER_DETECT`继续兼容。`setup:runtime`下载校验固定SHA的模型。Amiibo仍在发按键前明确拒绝；标签编辑、OCR、保存功能保留，不引用旧项目绝对路径。
 
 ## 验证
 
@@ -92,4 +99,4 @@ npm run test:electron
 
 `--test-mode` 才允许 synthetic/mock；普通构建运行不会把模拟设备当作真设备。测试覆盖多消费者、跨 Python/C++ 共享内存、原版 `.IL` 搜图端到端、缺帧、会话切换、设备占用、包编码、函数导入、连续脚本、运行错误后的按键释放、取消、独占控制、设备进程退出、Electron 实际接线与旧布局回归。界面验证截图保存在 `node_modules/.tmp/device-review`。
 
-测试通过不等于实机验收。仍需用目标采集卡/固件验证协商分辨率和实际帧率、不同后端、拔插、长时间运行、输入时序与释放行为。当前未制作安装包。
+测试通过不等于实机验收。仍需用目标采集卡/固件验证协商分辨率和实际帧率、不同后端、拔插、长时间运行、输入时序与释放行为。`npm run package:win`制作完整Windows x64便携ZIP，附模型、VC运行库和许可；`audit:release`/`test:release`验证包内原生调用及依赖，详见[分发验收](../docs/CPP_MIGRATION_RELEASE.md)。

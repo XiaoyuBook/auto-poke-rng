@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const { ScriptRunner } = require('../electron/script-runner.cjs');
-const { pythonPath } = require('../electron/frlg-rng-client.cjs');
+const { pythonPath } = require('./python-reference.cjs');
 
 test('FRLG log-only audio observes opponent windows and excludes player shiny sounds', () => {
   const result = spawnSync(pythonPath(), ['-X', 'utf8', path.join(__dirname, 'frlg-audio-diagnostic.py')], {

@@ -14,6 +14,8 @@ const sources = [
   'Core/Parents/Profile.cpp', 'Core/Parents/States/State.cpp', 'Core/Parents/Filters/StateFilter.cpp',
   'Core/RNG/Xorshift.cpp', 'Core/RNG/Xoroshiro.cpp', 'Core/Util/Nature.cpp',
   'Core/Util/IVChecker.cpp',
+  'Core/RNG/LCRNG.cpp', 'Core/RNG/LCRNGReverse.cpp',
+  'Core/Gen8/Generators/IDGenerator8.cpp', 'Core/Parents/Filters/IDFilter.cpp',
 ];
 const files = new Set();
 if (!execFileSync('git', ['-C', source, 'ls-tree', revision, encounterPrefix.slice(0, -1)], { encoding: 'utf8' }).includes(encounterRevision)) throw Error('Unexpected encounter submodule revision');
@@ -34,6 +36,8 @@ sources.forEach(include);
 for (const file of ['LICENSE', 'Core/Resources/Personal/Gen8/personal_bdsp.bin',
   'Core/Resources/EncounterTables/Gen8/encounters.json', 'Test/Gen8/static8.json', 'Test/Gen8/StaticGenerator8Test.cpp',
   'Test/Util/ivchecker.json', 'Test/Util/IVCheckerTest.cpp',
+  'Test/Gen8/id8.json', 'Test/Gen8/IDGenerator8Test.cpp',
+  'Core/Gen3/Searchers/StaticSearcher3.cpp', 'Core/Gen3/Searchers/WildSearcher3.cpp',
   ...['species', 'natures', 'characteristic', 'abilities', 'forms', 'powers'].map(name => `Core/Resources/i18n/zh/${name}_zh.txt`)]) files.add(file);
 const hashes = {};
 const blobs = [...files].sort().map(file => [file, blob(file)]);

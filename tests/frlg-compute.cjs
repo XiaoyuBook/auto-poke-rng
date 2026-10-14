@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
-const { pythonPath } = require('../electron/frlg-rng-client.cjs');
+const { pythonPath } = require('./python-reference.cjs');
 
 test('FRLG shared computations preserve the original corpus and bounded work', () => {
   const run = spawnSync(pythonPath(), [path.join(__dirname, 'frlg-compute-regressions.py')], {

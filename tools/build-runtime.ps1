@@ -4,6 +4,10 @@ param(
     [switch]$ConfigureOnly
 )
 $ErrorActionPreference = 'Stop'
+# npm can inherit PowerShell 7's module search path while this script runs in
+# Windows PowerShell 5.1. Load the current shell's own hashing/utility module;
+# never bypass SDK checksum verification because an incompatible module shadows it.
+Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $depsRoot = Join-Path $projectRoot '.deps'
 New-Item -ItemType Directory -Force $depsRoot | Out-Null
@@ -50,6 +54,19 @@ function Get-CMakeExecutable([string]$Requested) {
 }
 
 $cmakeExecutable = Get-CMakeExecutable $CMake
+& "$PSScriptRoot/setup-native-ecs.ps1"
+& "$PSScriptRoot/setup-native-rapidfuzz.ps1"
+$ortRoot = Join-Path $depsRoot 'onnxruntime-win-x64-1.30.0'
+if (-not (Test-Path -LiteralPath "$ortRoot/include/onnxruntime_cxx_api.h")) {
+    $ortArchive = Join-Path $depsRoot 'onnxruntime-win-x64-1.30.0.zip'
+    if (-not (Test-Path -LiteralPath $ortArchive)) {
+        Invoke-WebRequest 'https://github.com/microsoft/onnxruntime/releases/download/v1.30.0/onnxruntime-win-x64-1.30.0.zip' -OutFile $ortArchive
+    }
+    if ((Get-FileHash -LiteralPath $ortArchive -Algorithm SHA256).Hash -ne 'C6BA983BAF5681AF108599675D2A89C2D145512D02DE28AED0BFF177CD0BA949') {
+        throw 'Official ONNX Runtime 1.30.0 SDK checksum mismatch.'
+    }
+    Expand-Archive -LiteralPath $ortArchive -DestinationPath $depsRoot -Force
+}
 if (-not $OpenCVDir) {
     $OpenCVDir = Join-Path $depsRoot 'opencv/build'
     if (-not (Test-Path "$OpenCVDir/OpenCVConfig.cmake")) {

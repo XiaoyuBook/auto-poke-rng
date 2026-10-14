@@ -1,0 +1,12 @@
+{
+  "repository": "https://github.com/fonttools/pyclipper",
+  "revision": "f998920369565dca56d346bb30c5741e273f0b9b",
+  "wrapperVersion": "1.4.0",
+  "version": "6.4.2",
+  "license": "BSL-1.0",
+  "hashes": {
+    "src/clipper.cpp": "5c642a3668311701f72572443aa42c1a981edb037298efc015166d9d90be0755",
+    "src/clipper.hpp": "734eba9dc9d399089b2b467017074bd24728a1b9e64c7429e827806ed10e54cc",
+    "LICENSE": "32ee7398e3123736fd14e9f08287edc2d97ace102ab54d8dc4edc8d31c651fa8"
+  }
+}
