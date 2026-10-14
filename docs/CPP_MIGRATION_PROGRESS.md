@@ -431,3 +431,12 @@ BDSP工具阶段提交：`ca11982`。
 - 12组真实main/React/IPC及原生服务隔离验收通过，35子进程/10角色/31次模块采样、stdout非JSON0、退出后存活0；截图已检查。新独立profile、System32-only PATH、无Python、缺资源不回退、配置/原脚本/生成工程重启均通过。证据在`verification-cbZshU`，基准/前后失败证据复制到发布目录`benchmarks`和`validation-logs`。
 - 可在当前机器完成的软件迁移、回归、构建、分发及测量已交付。完整Goal**仍未完成**：真实Switch/采集卡/串口固件、真实录像OCR/眨眼准确率、长期时序/拔插；可交互前台键盘测试；更早历史工程独立样本仍未验证。原有script-editor compact-height在新/旧宿主均失败的UI/环境问题单列保留。不得把模拟或专项通过写成这些项目通过。
 - 后续恢复从CPP_MIGRATION_RELEASE.md的“未验证与复现要求”开始；接入目标设备/可交互桌面及带标注的录像、历史工程后继续验收。不要重复迁移已完成模块或改写黄金样本来结案。
+
+## 2026-10-14 整合 main 的既有御三家修复
+
+- 用户先授权推送迁移分支并暂停实机验收，随后明确要求推送到main。原迁移分支`665ff56`已推送并保留；本地整合分支将39项迁移提交rebase到`origin/main=f664079`，保留`7cbf704`实测确认时序与`f664079`反查0.0.5脚本。没有文本冲突，range-diff仅有.gitattributes上下文变化。
+- 语义检查发现C++确认脚本仍为旧30ms序列；main的Electron/Python已使用50ms点击以及800ms、100ms松开等待。此次仅同步既有main行为，不另行更改流程时序或delay策略。
+- `tools/freeze-bdsp-starter.py --main-timing`从固定`f664079eb145504bde8f0f0e679fe6a511f1c5e7`的Python与测试帮助函数重新执行50项，独立保存`bdsp-starter-main-reference.zip`。旧50项黄金ZIP保持原字节；测试逐项确认两个基线仅14个成功流程的最终脚本改变，其余输入、事件、按键、时钟、RNG状态、错误、Unicode和像素全部不变。
+- 在C++修复前执行新增回归，14个成功流程精确失败于旧30ms返回值，其余36项与基线差异检查通过；失败实际/期望保存在`node_modules/.tmp/cpp-migration/bdsp-starter-*.json`。修复后验证结果另见本节续项。
+- 原交付ZIP仍对应`baf28b4`，不含此次main上已有的两项修复及C++同步。该ZIP的已测体积/性能/验收记录只代表原交付；使用整合后的源码运行或重新执行`npm run package:win`获取新的包，不能把旧ZIP称为main对应产物。实机/真实样本/前台键盘验收继续由用户完成，完整Goal保持暂停。
+- 修复后`build:runtime`完整Windows x64 Release与`build`前端/TypeScript均通过；`test:bdsp:starter:cpp`72/72、`test:automation:adapters`67 Node+24 Python、旧御三家参考38/38、`test:runtime`53 Node+9 CTest+8 Python、`test:scripts:repository`42 Node+27 Vitest、`test:production`3/3全部通过，无跳过。内置反查SHA核对为`0ffc05b35a37fdf8dcae749e8c81332b847ed6a79ead8b8772c35320af26c442`；旧御三家黄金未修改。

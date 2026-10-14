@@ -1,4 +1,5 @@
-"""Run the frozen starter replay helper and old image/Unicode implementation."""
+"""Run the frozen starter helper; --main-timing records main's verified timing fix."""
+import argparse
 import base64
 import importlib.util
 import io
@@ -10,8 +11,11 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-REVISION = '3f2916c806a031de94b1380cac6dbbd9747fb6c1'
-DESTINATION = ROOT / 'tests/fixtures/bdsp-starter-reference.zip'
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--main-timing', action='store_true', help='Record the independent main-branch oracle without replacing the migration baseline')
+options = parser.parse_args()
+REVISION = 'f664079eb145504bde8f0f0e679fe6a511f1c5e7' if options.main_timing else '3f2916c806a031de94b1380cac6dbbd9747fb6c1'
+DESTINATION = ROOT / ('tests/fixtures/bdsp-starter-main-reference.zip' if options.main_timing else 'tests/fixtures/bdsp-starter-reference.zip')
 cases = []
 with tempfile.TemporaryDirectory(prefix='bdsp-starter-oracle-') as temporary:
     archive = subprocess.check_output(['git', 'archive', '--format=zip', REVISION, 'runtime/python',

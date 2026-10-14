@@ -34,7 +34,11 @@ cv::Mat crop_starter_dialog(const cv::Mat& image) {
     }}
     if(!best)return {};const auto [area,x,y,w,h]=*best;return image(cv::Rect(x,y,w,h));
 }
-std::string starter_selection_script(int species) {if(species!=387&&species!=390&&species!=393)throw Error("ValueError","御三家全自动目标无效");return "A 30\nUP 30\nA 30\n";}
+std::string starter_selection_script(int species) {
+    if(species!=387&&species!=390&&species!=393)throw Error("ValueError","御三家全自动目标无效");
+    // Keep the same verified clicks and release gaps as Electron's starterActions.
+    return "A 50\nWAIT 800\nUP 50\nWAIT 100\nA 50\n";
+}
 StarterFlow::StarterFlow(const Json& seed,const Json& target,int64_t delay,int species,Json blink,StarterIo io)
     :io_(std::move(io)),delay_(delay),anchor_(target.at("raw_target_advances").get<int64_t>()-200),select_at_(target.at("raw_target_advances").get<int64_t>()-delay),species_(species){
     validate_starter_delay(delay);
