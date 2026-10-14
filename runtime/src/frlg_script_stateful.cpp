@@ -1,6 +1,7 @@
 #include "frlg_script_stateful.hpp"
 #include "frlg_vote.hpp"
 #include "frlg_main_reverse.hpp"
+#include "frlg_bingo.hpp"
 #include "ecs_value.hpp"
 #include <Core/RNG/LCRNG.hpp>
 #include <algorithm>
@@ -37,142 +38,6 @@ void add_callback(ScriptCallbacks& out, const std::string& name, size_t count,
     };
 }
 
-class Bingo {
-    std::function<void(const std::string&)> log_;
-    std::function<void(const Json&)> update_;
-    std::array<std::array<int, 9>, 9> counts_{};
-    std::array<int, 9> tv_counts_{};
-    std::array<std::string, 9> seed_text_{};
-    int seed_difference_=0, frame_difference_=0, count_=0, observed_=0, reverse_count_=0, outside_count_=0;
-    int row_offset_=0, hit_seed_offset_=0, hit_frame_error_=0;
-    int frame_dead_zone_=0, frame_dead_zone_negative_=0, frame_dead_zone_positive_=0;
-    int seed_tolerance_=0, seed_dead_zone_=0, seed_dead_zone_negative_=0, seed_dead_zone_positive_=0;
-    int target_index_=0, seed_max_index_=0, game_=0, seed_mode_=0, enter_tv_=0, tv_frame_cost_=0;
-    int tv_positive_rounds_=0, tv_negative_rounds_=0;
-    int cluster_seed_center_=0, cluster_seed_radius_=0, cluster_frame_center_=0, cluster_frame_radius_=0;
-    int tv_enabled_=0, tv_current_=0, tv_prediction_=0, tv_prediction_radius_=0, tv_current_in_range_=0, tv_column_=0;
-    int stable_threshold_=5, stable_type_=0, stable_seed_difference_=0, stable_frame_difference_=0, stable_count_=0, stable_result_=0;
-    std::string cell_, row_text_, tv_cell_;
-    static constexpr std::array<int,9> axis_{-4,-3,-2,-1,0,1,2,3,4};
-    static constexpr const char* digits_[10] = {"０","１","２","３","４","５","６","７","８","９"};
-    static constexpr const char* circled_[9] = {"①","②","③","④","⑤","⑥","⑦","⑧","⑨"};
-    bool in_axis(int value) const { return value >= -4 && value <= 4; }
-    int normalized_frame(int raw) const {
-        if (enter_tv_ == 1) for (int k=-1-tv_negative_rounds_; k<=1+tv_positive_rounds_; ++k) if (k) {
-            const int centre=k*tv_frame_cost_;
-            if (raw>=centre-4 && raw<=centre+4) return raw-centre;
-        }
-        return raw;
-    }
-    int cell_count(int seed, int frame) const { return in_axis(seed)&&in_axis(frame) ? counts_[seed+4][frame+4] : 0; }
-    std::string cell_text(int value, bool circled=false) const {
-        const int index=std::clamp(value, circled ? 1 : 0, circled ? 9 : 9)-(circled ? 1 : 0);
-        return std::string("　") + (circled ? circled_[std::clamp(value,1,9)-1] : digits_[std::clamp(value,0,9)]);
-    }
-    std::string grid_marker(int seed,int frame) const {
-        const int value=cell_count(seed,frame);
-        if (!seed && !frame) return hit_seed_offset_==0 && hit_frame_error_==0 ? "＠" : "＋";
-        if (seed==hit_seed_offset_ && frame==normalized_frame(hit_frame_error_)) return current_in_range() ? circled_[std::clamp(value,1,9)-1] : "ｘ";
-        if (value>0) return digits_[std::clamp(value,0,9)];
-        const bool inside=seed>=cluster_seed_center_-cluster_seed_radius_ && seed<=cluster_seed_center_+cluster_seed_radius_
-            && frame>=cluster_frame_center_-cluster_frame_radius_ && frame<=cluster_frame_center_+cluster_frame_radius_;
-        return inside ? "ｏ" : "．";
-    }
-    std::string tv_marker(int frame) const {
-        int value=(in_axis(frame)?tv_counts_[frame+4]:0); std::string marker=frame==0?"＋":"．";
-        if (frame>=tv_prediction_-tv_prediction_radius_ && frame<=tv_prediction_+tv_prediction_radius_) marker="ｏ";
-        if (value>0) marker=digits_[std::clamp(value,0,9)];
-        if (frame==tv_current_) marker=tv_current_in_range_?circled_[std::clamp(value,1,9)-1]:"ｘ";
-        return marker;
-    }
-    int current_in_range() const { return current_in_range_; }
-    int current_in_range_=0;
-    void publish() const {
-        if (update_) update_(snapshot());
-    }
-    Json snapshot() const {
-        Json grid=Json::array();
-        for (int seed:axis_) { Json row=Json::array(); for (int frame:axis_) row.push_back({{"seed",seed},{"frame",frame},{"count",cell_count(seed,frame)},{"marker",grid_marker(seed,frame)}}); grid.push_back(row); }
-        Json tv_cells=Json::array(); for (int frame:axis_) tv_cells.push_back({{"frame",frame},{"count",in_axis(frame)?tv_counts_[frame+4]:0},{"marker",tv_marker(frame)}});
-        Json seed_text=Json::array(); for (const auto& value:seed_text_) seed_text.push_back(value);
-        return {{"version",1},{"observed",bool(observed_)},{"reverseCount",reverse_count_},{"outsideCount",outside_count_},
-            {"prediction",{{"seed",cluster_seed_center_},{"seedRadius",cluster_seed_radius_},{"frame",cluster_frame_center_},{"frameRadius",cluster_frame_radius_}}},
-            {"axis",axis_},{"seedText",seed_text},{"grid",grid},
-            {"tv",{{"enabled",bool(tv_enabled_)},{"current",tv_current_},{"inRange",bool(tv_current_in_range_)},{"prediction",tv_prediction_},{"radius",tv_prediction_radius_},{"counts",tv_counts_},{"cells",tv_cells}}},
-            {"current",{{"seed",hit_seed_offset_},{"frame",normalized_frame(hit_frame_error_)},{"hitSeed",hit_seed_offset_},{"hitFrame",hit_frame_error_},{"inRange",bool(current_in_range_)},{"inDeadZone",bool(stable_result_)}}},
-            {"context",{{"seedTolerance",seed_tolerance_},{"targetIndex",target_index_},{"seedMaxIndex",seed_max_index_},{"game",game_},{"seedMode",seed_mode_},{"enterTv",bool(enter_tv_)},{"tvFrameCost",tv_frame_cost_}}},
-            {"stable",{{"type",stable_type_},{"count",stable_count_},{"threshold",stable_threshold_},{"seed",stable_seed_difference_},{"frame",stable_frame_difference_},{"result",bool(stable_result_)}}},
-            {"count",cell_count(hit_seed_offset_,normalized_frame(hit_frame_error_))}};
-    }
-    void print(const std::string& value) const { if (log_) log_(value+"\n"); }
-    int read_count() { count_=cell_count(seed_difference_,frame_difference_); return count_; }
-    int add_count() { if (in_axis(seed_difference_)&&in_axis(frame_difference_)) ++counts_[seed_difference_+4][frame_difference_+4]; count_=cell_count(seed_difference_,frame_difference_); return count_; }
-    int current_hit_in_dead_zone() const {
-        if (!current_in_range_) return 0;
-        if (hit_seed_offset_<seed_dead_zone_negative_ || hit_seed_offset_>seed_dead_zone_positive_) return 0;
-        if (hit_frame_error_>=frame_dead_zone_negative_ && hit_frame_error_<=frame_dead_zone_positive_) return 1;
-        if (enter_tv_==1) for (int k=-1-tv_negative_rounds_; k<=1+tv_positive_rounds_; ++k) if(k) {
-            const int centre=k*tv_frame_cost_;
-            if (hit_frame_error_>=centre-frame_dead_zone_negative_ && hit_frame_error_<=centre+frame_dead_zone_positive_) return 1;
-        }
-        return 0;
-    }
-public:
-    Bingo(std::function<void(const std::string&)> log, std::function<void(const Json&)> update)
-        : log_(std::move(log)), update_(std::move(update)) { auto saved=std::move(update_); update_={}; clear(); update_=std::move(saved); }
-    int set_context(const Args& a) {
-        hit_seed_offset_=i32(a[0]); observed_=1; hit_frame_error_=i32(a[1]); frame_dead_zone_=i32(a[2]);
-        frame_dead_zone_negative_=i32(a[3]); frame_dead_zone_positive_=i32(a[4]); seed_tolerance_=i32(a[5]);
-        target_index_=i32(a[6]); seed_max_index_=i32(a[7]); game_=i32(a[8]); seed_mode_=i32(a[9]);
-        enter_tv_=i32(a[10]); tv_frame_cost_=i32(a[11]); tv_positive_rounds_=i32(a[12]); tv_negative_rounds_=i32(a[13]);
-        current_in_range_=tv_current_in_range_=0; publish(); return 1;
-    }
-    int set_cluster(const Args& a) { cluster_seed_center_=i32(a[0]);cluster_seed_radius_=i32(a[1]);cluster_frame_center_=i32(a[2]);cluster_frame_radius_=i32(a[3]);publish();return 1; }
-    int set_tv_axis(const Args& a) { tv_enabled_=i32(a[0]);tv_current_=i32(a[1]);tv_prediction_=i32(a[2]);tv_prediction_radius_=i32(a[3]);tv_current_in_range_=0;publish();return 1; }
-    int set_seed_text(const Args& a) { for(size_t i=0;i<9;++i)seed_text_[i]=i<a.size()?text(a[i]):"";publish();return 1; }
-    int normalize(const Args& a) const { return normalized_frame(i32(a[0])); }
-    int record_hit() {
-        ++reverse_count_;
-        const int frame=normalized_frame(hit_frame_error_);
-        if (!in_axis(hit_seed_offset_) || !in_axis(frame)) { ++outside_count_; publish(); }
-        if (!in_axis(hit_seed_offset_)) return 0;
-        seed_difference_=hit_seed_offset_; frame_difference_=frame;
-        if (!in_axis(frame)) return 0;
-        if (enter_tv_==1 && hit_frame_error_!=frame) { print("");print("【BINGO TV归一化】");print("原始帧误差: "+std::to_string(hit_frame_error_)+" 帧");print("归一化帧偏移: "+std::to_string(frame)+" 帧"); }
-        add_count(); current_in_range_=1; publish(); return 1;
-    }
-    int record_tv_hit() { if(!tv_enabled_||!in_axis(tv_current_)){tv_current_in_range_=0;return 0;}++tv_counts_[tv_current_+4];tv_current_in_range_=1;publish();return 1; }
-    int set_seed_dead_zone(const Args& a) { seed_dead_zone_=seed_dead_zone_negative_=seed_dead_zone_positive_=i32(a[0]);return 0; }
-    int set_seed_one_sided(const Args& a) { seed_dead_zone_=std::max(i32(a[0]),i32(a[1]));seed_dead_zone_negative_=i32(a[0]);seed_dead_zone_positive_=i32(a[1]);return 0; }
-    int update_cell() {
-        read_count(); if(seed_difference_==0&&frame_difference_==0){cell_=hit_seed_offset_==0&&hit_frame_error_==0?"　＠":"　＋";return 1;}
-        if(seed_difference_==hit_seed_offset_&&frame_difference_==normalized_frame(hit_frame_error_)){cell_=current_in_range_?cell_text(count_,true):"　ｘ";return 1;}
-        if(count_<=0){const bool inside=seed_difference_>=cluster_seed_center_-cluster_seed_radius_&&seed_difference_<=cluster_seed_center_+cluster_seed_radius_&&frame_difference_>=cluster_frame_center_-cluster_frame_radius_&&frame_difference_<=cluster_frame_center_+cluster_frame_radius_;cell_=inside?"　ｏ":"　．";}
-        else cell_=cell_text(count_); return 1;
-    }
-    int read_tv_count() { return in_axis(tv_column_)?tv_counts_[tv_column_+4]:0; }
-    int update_tv_cell() { const int value=read_tv_count();tv_cell_="　．";if(tv_column_==0)tv_cell_="　＋";if(tv_column_>=tv_prediction_-tv_prediction_radius_&&tv_column_<=tv_prediction_+tv_prediction_radius_)tv_cell_="　ｏ";if(value>0)tv_cell_=cell_text(value);if(tv_column_==tv_current_)tv_cell_="　"+std::string(tv_current_in_range_?circled_[std::clamp(value,1,9)-1]:"ｘ");return 1; }
-    int output_row() { const int row=row_offset_;std::string row_label=row==0?"　０":row>0?"＋"+std::string(digits_[row]):"－"+std::string(digits_[-row]);Json cells=Json::array();for(int frame:axis_){seed_difference_=row;frame_difference_=frame;update_cell();cells.push_back(cell_);}std::string line=row_label+"　　";for(const auto& c:cells)line+=c.get<std::string>();print(line);return 1; }
-    int output_tv_axis() {if(!tv_enabled_)return 0;print("TV帧　　－４－３－２－１　０＋１＋２＋３＋４");std::string line="TV帧　　";for(int col:axis_){tv_column_=col;update_tv_cell();line+=tv_cell_;}print(line);return 1;}
-    int output() { print("");print("【BINGO】");if(!current_in_range_) {print("");print("命中未进入BINGO范围");}print("");print("横轴: 消耗帧偏移，表格范围 ±4");if(enter_tv_==1)print("TV模式: 横轴为距最近死区中心(0/±"+std::to_string(tv_frame_cost_)+" 帧)的偏移");print("纵轴: Seed 距离差，表格范围 ±4");print("");print("图例: ＋目标中心 ＠命中中心 ①本轮命中 ２累计命中 ｘ本轮命中未计入 ｏ剩余帧/TV帧下轮命中预测 ．簇外");print("");print("消耗帧　－４－３－２－１　０＋１＋２＋３＋４");print("Seed");for(int row:axis_){row_offset_=row;output_row();}print("");output_tv_axis();publish();return 1; }
-    int stable_count_row() {stable_count_=0;seed_difference_=hit_seed_offset_;for(int frame:axis_){frame_difference_=frame;if(seed_difference_>=seed_dead_zone_negative_&&seed_difference_<=seed_dead_zone_positive_&&frame_difference_>=frame_dead_zone_negative_&&frame_difference_<=frame_dead_zone_positive_)stable_count_+=cell_count(seed_difference_,frame_difference_);}return stable_count_;}
-    int stable_count_col() {stable_count_=0;frame_difference_=normalized_frame(hit_frame_error_);for(int seed:axis_){seed_difference_=seed;if(seed>=seed_dead_zone_negative_&&seed<=seed_dead_zone_positive_&&frame_difference_>=frame_dead_zone_negative_&&frame_difference_<=frame_dead_zone_positive_)stable_count_+=cell_count(seed,frame_difference_);}return stable_count_;}
-    int check_stable() {stable_type_=0;stable_seed_difference_=hit_seed_offset_;stable_frame_difference_=hit_frame_error_;stable_count_=0;stable_result_=current_hit_in_dead_zone();if(!stable_result_)return 0;if(hit_seed_offset_!=0&&stable_count_row()>=stable_threshold_){stable_type_=1;return 1;}if(hit_frame_error_!=0&&stable_count_col()>=stable_threshold_){stable_type_=2;return 2;}return 0;}
-    int output_stable() {print("");print("【BINGO稳定校准】");if(stable_type_==1){print("条件: 同Seed行在死区内累计达到 "+std::to_string(stable_threshold_)+" 次");print("Seed距离: "+std::to_string(stable_seed_difference_));}else if(stable_type_==2){print("条件: 同消耗帧列在死区内累计达到 "+std::to_string(stable_threshold_)+" 次");print("消耗帧偏移: "+std::to_string(stable_frame_difference_)+" 帧");}print("累计命中: "+std::to_string(stable_count_));publish();return 1;}
-    int clear() {observed_=reverse_count_=outside_count_=0;for(auto& row:counts_)row.fill(0);tv_counts_.fill(0);current_in_range_=tv_current_in_range_=0;stable_type_=stable_count_=stable_result_=0;publish();return 1;}
-    ScriptCallbacks callbacks() {
-        ScriptCallbacks out;
-        add_callback(out,"设置BINGO上下文",14,[this](const Args&a){return int_json(set_context(a));});
-        add_callback(out,"设置BINGO簇",4,[this](const Args&a){return int_json(set_cluster(a));}); add_callback(out,"设置BINGOTV帧轴",4,[this](const Args&a){return int_json(set_tv_axis(a));}); add_callback(out,"设置BINGOSeed文本",9,[this](const Args&a){return int_json(set_seed_text(a));});
-        add_callback(out,"记录BINGO命中",0,[this](const Args&a){return int_json(record_hit());}); add_callback(out,"记录BINGOTV帧命中",0,[this](const Args&a){return int_json(record_tv_hit());}); add_callback(out,"输出BINGO",0,[this](const Args&a){return int_json(output());}); add_callback(out,"输出BINGOTV帧轴",0,[this](const Args&a){return int_json(output_tv_axis());}); add_callback(out,"输出BINGO行",0,[this](const Args&a){return int_json(output_row());}); add_callback(out,"更新BINGO行Seed文本",0,[this](const Args&a){return int_json(1);}); add_callback(out,"更新BINGO行差文本",0,[this](const Args&a){return int_json(1);}); add_callback(out,"更新BINGO格子文本",0,[this](const Args&a){return int_json(update_cell());});
-        add_callback(out,"获取Seed死区",1,[this](const Args&a){return int_json(set_seed_dead_zone(a));}); add_callback(out,"获取Seed单边死区",2,[this](const Args&a){return int_json(set_seed_one_sided(a));}); add_callback(out,"BINGO归一化帧差",1,[this](const Args&a){return int_json(normalize(a));}); add_callback(out,"更新BINGO未命中格子文本",0,[this](const Args&a){cell_="　．";return int_json(1);}); add_callback(out,"更新BINGO次数文本",0,[this](const Args&a){read_count();return int_json(1);}); add_callback(out,"更新BINGO带圈次数文本",0,[this](const Args&a){return int_json(1);}); add_callback(out,"更新BINGOTV帧格子",0,[this](const Args&a){return int_json(update_tv_cell());}); add_callback(out,"更新BINGOTV帧次数文本",0,[this](const Args&a){return int_json(1);}); add_callback(out,"更新BINGOTV帧带圈次数文本",0,[this](const Args&a){tv_cell_="　"+std::string(circled_[0]);return int_json(1);});
-        add_callback(out,"BINGO当前命中是否在表格",0,[this](const Args&a){return int_json(current_in_range_);}); add_callback(out,"BINGO当前命中是否在死区",0,[this](const Args&a){return int_json(current_hit_in_dead_zone());}); add_callback(out,"累加BINGO死区格次数",0,[this](const Args&a){return int_json(stable_count_);}); add_callback(out,"读取BINGOTV帧次数",0,[this](const Args&a){return int_json(read_tv_count());}); add_callback(out,"统计BINGO当前Seed行死区次数",0,[this](const Args&a){return int_json(stable_count_row());}); add_callback(out,"统计BINGO当前帧列死区次数",0,[this](const Args&a){return int_json(stable_count_col());}); add_callback(out,"检查BINGO稳定簇",0,[this](const Args&a){return int_json(check_stable());}); add_callback(out,"输出BINGO稳定簇触发原因",0,[this](const Args&a){return int_json(output_stable());}); add_callback(out,"清空BINGO记录",0,[this](const Args&a){return int_json(clear());}); add_callback(out,"读取BINGO次数",0,[this](const Args&a){return int_json(read_count());}); add_callback(out,"增加BINGO次数",0,[this](const Args&a){return int_json(add_count());});
-        return out;
-    }
-};
-constexpr std::array<int,9> Bingo::axis_;
-constexpr const char* Bingo::digits_[10];
-constexpr const char* Bingo::circled_[9];
 
 class EggReverse {
     std::function<int(int)> threshold_;
@@ -257,8 +122,10 @@ ScriptCallbacks stateful_extern_functions(const std::filesystem::path& root,cons
         vote=std::make_shared<VoteSession>(tables,std::filesystem::is_regular_file(root/L"seed_tables.json"));
         merge_owned(vote,vote->callbacks());
     }
-    auto bingo=std::make_shared<Bingo>([emit_log](const std::string& value){if(emit_log)emit_log(value);},[emit_bingo](const Json& state){if(emit_bingo)emit_bingo(state);});
-    merge_owned(bingo,bingo->callbacks());
+    if (std::filesystem::is_regular_file(root/L"python_bingo.json")) {
+        auto bingo=std::make_shared<BingoSession>(emit_log,emit_bingo,cancelled);
+        merge_owned(bingo,bingo->callbacks());
+    }
     // Egg reverse uses the same generated gender table as the stateless FRLG
     // EXTERN boundary.  Capture the table callbacks once per script session so
     // every candidate uses the frozen sidecar data without reopening files.

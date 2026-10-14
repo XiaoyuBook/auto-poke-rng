@@ -1,5 +1,6 @@
 #include "frlg_script_stateful.hpp"
 #include "frlg_vote.hpp"
+#include "frlg_bingo.hpp"
 #include <array>
 #include <filesystem>
 #include <iostream>
@@ -33,6 +34,9 @@ int main(int argc, char** argv) {
         VoteSession vote(table_extern_functions(root), true);
         const auto vote_callbacks = vote.callbacks();
         callbacks.insert(vote_callbacks.begin(), vote_callbacks.end());
+        BingoSession bingo({}, [&](const Json& state) { bingo_updates.push_back(state); });
+        const auto bingo_callbacks = bingo.callbacks();
+        callbacks.insert(bingo_callbacks.begin(), bingo_callbacks.end());
 
         // Frozen from tests/frlg-stateful-migration.py's Python session probe.
         check(call(callbacks, "投票设置配置", {2, 5, 0, 1, 0, 2, 1, 2, 5, 4, 3}) == 1, "vote config");
