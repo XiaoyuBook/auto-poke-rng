@@ -10,19 +10,33 @@
 static_assert(BOOST_VERSION == 109000, "ECS compatibility uses the audited Boost 1.90.0 headers");
 
 namespace poke::ecs {
-std::vector<std::string> split_lines(const std::string& text) {
+std::vector<std::string> split_lines(const std::string& text, bool keepends) {
     const auto points = codepoints(text);
     std::vector<std::string> result; size_t begin = 0;
     for (size_t i = 0; i < points.size(); ++i) {
         const auto c = points[i];
         if (c == '\n' || c == '\r' || c == '\v' || c == '\f' || (c >= 0x1c && c <= 0x1e) || c == 0x85 || c == 0x2028 || c == 0x2029) {
-            result.push_back(encode_utf8(std::u32string_view(points).substr(begin, i - begin)));
+            const auto end = i;
             if (c == '\r' && i + 1 < points.size() && points[i + 1] == '\n') ++i;
+            result.push_back(encode_utf8(std::u32string_view(points).substr(begin, (keepends ? i + 1 : end) - begin)));
             begin = i + 1;
         }
     }
     if (begin < points.size()) result.push_back(encode_utf8(std::u32string_view(points).substr(begin)));
     return result;
+}
+const std::pair<std::string, std::string>& regex_classes() {
+    // The existing frozen Python Unicode tables supply character classes;
+    // Boost supplies matching, captures, backtracking and substitution.
+    static const auto classes = [] {
+        std::pair<std::string, std::string> result{"(?:[\\x09-\\x0d\\x1c-\\x20]", "(?:[0-9]"};
+        for (char32_t c = 0x80; c <= 0x10ffff; ++c) {
+            if (whitespace(c)) result.first += "|" + encode_utf8(std::u32string(1, c));
+            if (decimal(c) >= 0) result.second += "|" + encode_utf8(std::u32string(1, c));
+        }
+        result.first += ')'; result.second += ')'; return result;
+    }();
+    return classes;
 }
 std::u32string codepoints(const std::string& text) {
     const auto value = wide(text);

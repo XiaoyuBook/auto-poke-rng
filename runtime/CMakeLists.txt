@@ -94,6 +94,9 @@ target_sources(runtime_core PRIVATE src/frlg_script_bindings.cpp)
 target_sources(runtime_core PRIVATE src/automation_utilities.cpp src/bdsp_delay.cpp)
 target_sources(runtime_core PRIVATE src/bdsp_dialog.cpp src/automation_host.cpp)
 target_sources(runtime_core PRIVATE src/bdsp_capture.cpp src/bdsp_tid.cpp)
+target_sources(runtime_core PRIVATE src/bdsp_scripts.cpp src/bdsp_static_core.cpp src/bdsp_static.cpp)
+target_sources(runtime_core PRIVATE src/bdsp_reverse.cpp src/bdsp_shiny.cpp)
+target_sources(runtime_core PRIVATE src/bdsp_starter.cpp src/bdsp_observer.cpp)
 target_link_libraries(runtime_core PRIVATE rapidfuzz::rapidfuzz)
 target_sources(runtime_core PRIVATE src/frlg_project_common.cpp src/frlg_project_seeds.cpp src/frlg_project_prepare.cpp src/script_logs.cpp src/script_diagnostics.cpp src/fingerprint.cpp src/script_video.cpp)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)
@@ -139,6 +142,34 @@ target_link_libraries(bdsp-capture-replay PRIVATE runtime_core)
 add_custom_command(TARGET bdsp-capture-replay POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:bdsp-capture-replay> $<TARGET_FILE_DIR:bdsp-capture-replay> COMMAND_EXPAND_LISTS)
 add_executable(bdsp-tid-replay tests/bdsp_tid_replay.cpp)
+add_executable(bdsp-static-core-replay tests/bdsp_static_core_replay.cpp)
+add_executable(bdsp-static-replay tests/bdsp_static_replay.cpp)
+add_executable(bdsp-starter-replay tests/bdsp_starter_replay.cpp)
+add_executable(bdsp-observer-replay tests/bdsp_observer_replay.cpp)
+add_executable(bdsp-reverse-replay tests/bdsp_reverse_replay.cpp)
+add_executable(bdsp-shiny-replay tests/bdsp_shiny_replay.cpp)
+add_executable(bdsp-static-session-replay tests/bdsp_static_session_replay.cpp)
+target_link_libraries(bdsp-static-session-replay PRIVATE runtime_core)
+add_custom_command(TARGET bdsp-static-session-replay POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:bdsp-static-session-replay> $<TARGET_FILE_DIR:bdsp-static-session-replay> COMMAND_EXPAND_LISTS)
+target_link_libraries(bdsp-shiny-replay PRIVATE runtime_core)
+add_custom_command(TARGET bdsp-shiny-replay POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:bdsp-shiny-replay> $<TARGET_FILE_DIR:bdsp-shiny-replay> COMMAND_EXPAND_LISTS)
+target_link_libraries(bdsp-reverse-replay PRIVATE runtime_core)
+add_custom_command(TARGET bdsp-reverse-replay POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:bdsp-reverse-replay> $<TARGET_FILE_DIR:bdsp-reverse-replay> COMMAND_EXPAND_LISTS)
+target_link_libraries(bdsp-observer-replay PRIVATE runtime_core)
+add_custom_command(TARGET bdsp-observer-replay POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:bdsp-observer-replay> $<TARGET_FILE_DIR:bdsp-observer-replay> COMMAND_EXPAND_LISTS)
+target_link_libraries(bdsp-starter-replay PRIVATE runtime_core)
+add_custom_command(TARGET bdsp-starter-replay POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:bdsp-starter-replay> $<TARGET_FILE_DIR:bdsp-starter-replay> COMMAND_EXPAND_LISTS)
+target_link_libraries(bdsp-static-replay PRIVATE runtime_core)
+add_custom_command(TARGET bdsp-static-replay POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:bdsp-static-replay> $<TARGET_FILE_DIR:bdsp-static-replay> COMMAND_EXPAND_LISTS)
+target_link_libraries(bdsp-static-core-replay PRIVATE runtime_core)
+add_custom_command(TARGET bdsp-static-core-replay POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:bdsp-static-core-replay> $<TARGET_FILE_DIR:bdsp-static-core-replay> COMMAND_EXPAND_LISTS)
 target_link_libraries(bdsp-tid-replay PRIVATE runtime_core)
 add_custom_command(TARGET bdsp-tid-replay POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:bdsp-tid-replay> $<TARGET_FILE_DIR:bdsp-tid-replay> COMMAND_EXPAND_LISTS)

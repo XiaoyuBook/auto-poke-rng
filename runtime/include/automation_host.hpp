@@ -1,6 +1,7 @@
 #pragma once
 #include "common.hpp"
 #include "bdsp_capture.hpp"
+#include "bdsp_shiny.hpp"
 #include <istream>
 namespace poke::automation {
 // Frozen CPython 3.12.10 uses GetTickCount64 for time.monotonic on Windows;
@@ -19,6 +20,9 @@ struct HostServices {
     std::function<void()> frame_open, frame_close;
     std::function<FrameRead()> frame_read;
     std::function<std::string()> capture_id;
+    std::function<std::string()> script_id;
+    std::function<cv::Mat()> latest_frame;
+    std::function<std::shared_ptr<ShinyScript>(std::function<void()>,std::function<void(bool)>)> shiny_script;
 };
 void run_host(std::istream& input, const Emit& emit, const Json& config, HostServices services = {});
 }
