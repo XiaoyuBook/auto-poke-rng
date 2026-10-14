@@ -93,10 +93,11 @@ target_sources(runtime_core PRIVATE src/frlg_audio_observer.cpp)
 target_sources(runtime_core PRIVATE src/frlg_script_bindings.cpp)
 target_sources(runtime_core PRIVATE src/automation_utilities.cpp src/bdsp_delay.cpp)
 target_sources(runtime_core PRIVATE src/bdsp_dialog.cpp src/automation_host.cpp)
+target_sources(runtime_core PRIVATE src/bdsp_capture.cpp src/bdsp_tid.cpp)
 target_link_libraries(runtime_core PRIVATE rapidfuzz::rapidfuzz)
 target_sources(runtime_core PRIVATE src/frlg_project_common.cpp src/frlg_project_seeds.cpp src/frlg_project_prepare.cpp src/script_logs.cpp src/script_diagnostics.cpp src/fingerprint.cpp src/script_video.cpp)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)
-add_library(pokefinder_blink STATIC src/blink_rng.cpp src/bdsp_ids.cpp)
+add_library(pokefinder_blink STATIC src/blink_rng.cpp src/bdsp_ids.cpp src/bdsp_munchlax.cpp)
 target_include_directories(pokefinder_blink PRIVATE include "${DEPS}")
 target_link_libraries(pokefinder_blink PUBLIC pokefinder_bdsp)
 set_target_properties(pokefinder_blink PROPERTIES CXX_STANDARD 23)
@@ -133,6 +134,18 @@ add_custom_command(TARGET poke-runtime POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${RAPIDFUZZ_ROOT}/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/RapidFuzz-LICENSE.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:poke-runtime> $<TARGET_FILE_DIR:poke-runtime> COMMAND_EXPAND_LISTS)
 enable_testing()
+add_executable(bdsp-capture-replay tests/bdsp_capture_replay.cpp)
+target_link_libraries(bdsp-capture-replay PRIVATE runtime_core)
+add_custom_command(TARGET bdsp-capture-replay POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:bdsp-capture-replay> $<TARGET_FILE_DIR:bdsp-capture-replay> COMMAND_EXPAND_LISTS)
+add_executable(bdsp-tid-replay tests/bdsp_tid_replay.cpp)
+target_link_libraries(bdsp-tid-replay PRIVATE runtime_core)
+add_custom_command(TARGET bdsp-tid-replay POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:bdsp-tid-replay> $<TARGET_FILE_DIR:bdsp-tid-replay> COMMAND_EXPAND_LISTS)
+add_executable(bdsp-tid-session-replay tests/bdsp_tid_session_replay.cpp)
+target_link_libraries(bdsp-tid-session-replay PRIVATE runtime_core)
+add_custom_command(TARGET bdsp-tid-session-replay POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:bdsp-tid-session-replay> $<TARGET_FILE_DIR:bdsp-tid-session-replay> COMMAND_EXPAND_LISTS)
 add_executable(bdsp-services-replay tests/bdsp_services_replay.cpp)
 target_link_libraries(bdsp-services-replay PRIVATE runtime_core)
 add_custom_command(TARGET bdsp-services-replay POST_BUILD

@@ -39,7 +39,7 @@
 
 图像标签复用方案已落实为 OpenCV/Windows API + EasyCon/冻结 Python 语义适配，300 项完整图像输出、101 项资源集合精确验证，正式预览及 ECS 执行宿主已接入。来源、许可证、测试 C04-IL/C05-IL/C06-IL/E04-IL/G03-IL 和实测见 [IMAGE_LABEL_CPP_PARITY.md](IMAGE_LABEL_CPP_PARITY.md)。
 
-2026-10-14 当前状态：ECS 编译/执行/资源/全部 FRLG EXTERN、阶段/OCR/音频诊断以及生成 prepare 均已接入生产 C++；下表早期测试行描述的是各阶段验证范围。BDSP/TID 自动流程仍是生产 Python 入口。完整 FRLG 回放与真实硬件验证的边界见 D06；最终发布 G02/G03 仍未通过验收。
+2026-10-14 当前状态：ECS 编译/执行/资源/全部 FRLG EXTERN、阶段/OCR/音频诊断、生成 prepare 和完整BDSP TID入口均已接入生产 C++；下表早期测试行描述的是各阶段验证范围。BDSP定点/御三家自动流程仍是生产 Python 入口。完整 FRLG/TID 回放与真实硬件验证的边界见 D06/D10；最终发布 G02/G03 仍未通过验收。
 
 确定性输出按结构逐字段精确比较；数组顺序、重复项、去重首项、候选/排序、首个命中和错误类型/关键消息均属于契约。哈希语料使用既有 Python canonical JSON（键排序、紧凑分隔、保留数组顺序）。32 位回绕使用无符号运算再显式解释符号；ECS 除法向零截断、余数和位移先以旧测试实测确认，不能依赖 C++ 有符号溢出。
 
@@ -93,6 +93,7 @@
 | G06 生产生成隔离 | 正式FrlgRngClient search→prepare→ScriptRunner校验；两入口、中文独立目录、PATH受限、Python不可用 | 冻结旧host响应及全部生成文件；spawn和DLL审计；取消/超时/失效计划/重试 | 同F03的`tests/frlg-generator-client.cjs`；`npm run benchmark:frlg:generator:cpp` | 2/2通过；真实Electron模拟启停通过；当前热生成更慢，实测见FRLG_GENERATOR_CPP_PARITY.md |
 | F04 生成器库转换 | 32冻结场景：真实源、自定义名称/别名、9类库、坏数组/缺失函数/重复转换/备份 | 所有文件清单、元数据和JSON结构，ECS/备份原字节与错误类别/消息精确 | `npm run test:frlg:generator-libraries:cpp` | 34/34通过；完整prepare已接入 |
 | F05 主反查/细分/OCR生成转换 | 21个真实旧生成工程的中间文件、7种错误；49项冻结场景 | 全文件清单、ECS/备份原字节、JSON结构、错误消息及失败后文件状态精确 | `npm run test:frlg:generator-transforms:cpp` | 50/50通过（49场景+父测试）；完整prepare及对应运行时均已完成 |
+| C12/D09/D10/E13/G12 BDSP自动捕获/TID | 31完整PNG捕获、73Runner/6完整Session轨迹；固定731、重试/取消/迟到tick/Unicode/反查；React实际按钮与mock串口 | 所有候选/事件/Seed/日志/时钟/读取与资源关闭精确；真实共享帧和完整回放分别验证，测试EXE不分发 | `npm run test:bdsp:capture:cpp`；`npm run test:bdsp:tid:cpp`；`npm run test:bdsp:tid:electron`；`npm run benchmark:bdsp:tid:cpp` | TID93/93、捕获/工具/TID659/659、相邻472/472、9 CTest通过；kind:tid已切C++，定点/御三家待迁；性能和实机限制见BDSP_WORKFLOWS_CPP_PARITY.md |
 | G01 Release | Windows x64 MSVC/CMake | CTest、前端构建、DLL 完整/架构正确 | `npm run build:runtime`；`npm run build`；`npm run test:runtime` | 当前原生构建/9 CTest通过；最终发布待验证 |
 | G02 无 Python | 独立发布目录、受控 PATH 和启动审计 | 所有主要功能，不读源码/.deps，不启动 Python，不改用户安装 | 发布/运行审计入口待实现 | 未验证 |
 | G03 性能/体积 | 同机同请求、冷/热、端到端/内核分开 | 全结果先相等，再比较实测耗时/内存/字节数 | 基准/产物清单入口待实现 | 未验证 |

@@ -350,3 +350,12 @@ BDSP工具阶段提交：`ca11982`。
 - 实际React校准按钮及采用建议阈值的4条路线通过；3张旧模型冻结合成图、8次真实ORT结果精确，生产automation/OCR/PKFRAME1均原生。中文独立目录/System32-only PATH/Python不可用、spawn/DLL审计及取消/EOF/非法输入/迟到回复/进程退出恢复通过。模拟图片不代表实机，完整BDSP流程仍Python。
 - 同机新进程固定图/脚本化OCR答复，校准总时长中位数从约653/545ms降至187/153ms；主要减少启动开销，不是完整识别/游戏性能。EXE4,285,440 bytes+OpenCV64,217,088 bytes，校准worker子集68,502,528 bytes，非最终应用。完整复用/测试/测量/边界见BDSP_SERVICES_CPP_PARITY.md。
 - 下一步完整TID捕获→搜索→等待→取名及定点/御三家状态机、并发判闪/反查，然后清除生产Python启动与打包依赖，最终Release分发/全应用实测。用户artifacts和三份旧草稿原样保留；完整Goal active，实机与最终分发仍未验收。
+
+## 2026-10-14 完整BDSP TID生产迁移
+
+- `bdsp_capture.cpp`复用OpenCV/BlinkDetector/Project_Xs恢复/PokeFinder；`bdsp_munchlax.cpp`让预览/实时等待共用计数器；`bdsp_tid.cpp`迁移专有阶段/日志/重试/停止。正式`kind:tid`已切原生automation，script请求由既有原生ECS/独立控制器执行；没有新库或DLL、没有失败后Python回退。
+- 冻结旧Git31捕获场景（实际PNG/最多31,534帧）、73完整Runner轨迹与6完整Session。所有事件/候选/请求/时钟/等待诊断/错误/最终counter精确；旧空结果/负触发重测和正常取名后完成行为保留。测试EXE只注入相机与clock，不替换算法/宿主，不能据此声称实机通过。
+- Windows x64 Release与9/9 CTest、前端构建通过。TID最终93/93，捕获/工具/TID合并659/659，相邻服务/眨眼472/472、adapters67 Node+24 Python、旧TID/ID23/23通过。补command优先于kind的2项旧黄金，已先复现错误分派并修复；旧530项工具黄金逐项不变。
+- 真实React开始/停止、9行ID、完整原生Session+真实ECS/mock串口通过；生产EXE/PKFRAME1采集取消、挂起请求/迟到回复、EOF/非法JSON、意外退出恢复/缺EXE失败、持B取消后无X且按键/租约释放、控制器断连重连均通过。中文独立目录、System32 PATH、无效Python，spawn/DLL审计通过。完整成功使用固定相机/clock测试EXE，生产EXE另验真实共享帧，范围如实区分。
+- 同机新进程完整固定31,534帧工作流，Python中位数2030.005/1894.726ms、C++836.993/760.609ms，减少58.8%/59.9%；这是同一宿主的回放开销，不是游戏时间收益。EXE4,434,944 bytes+OpenCV64,217,088 bytes，子集68,652,032 bytes，非最终包。详见`BDSP_WORKFLOWS_CPP_PARITY.md`及`bdsp-tid-performance.json`。
+- 下一步：完整定点/御三家Runner、脚本参数/校正/过场/逃跑/反查与并发判闪。已读取models和runner前380行，后段分批读取不能依赖被截断输出；生产`kind:static`仍Python。之后setup/资源/开发oracle入口清理、最终Release分发/全应用无Python和整体测量。Goal active；用户artifacts与三份旧草稿不变，实机仍未验证。
