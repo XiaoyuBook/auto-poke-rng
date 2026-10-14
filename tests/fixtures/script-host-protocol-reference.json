@@ -1,0 +1,2695 @@
+{
+  "reference_revision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "comparison": "Exact request and event order, terminal error and final coalesced progress; only private paths absent by construction. Synthetic phase clocks compared exactly.",
+  "cases": [
+    {
+      "id": "empty",
+      "text": "",
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "plain",
+      "text": "PRINT \"正常中文输出\"",
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "script.log",
+          "message": "正常中文输出\n"
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1,
+          "action": "调用函数 PRINT",
+          "text": "PRINT \"正常中文输出\"",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "alias",
+      "text": "press a\n  press b 2\nPRINT \"完成\"",
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 50
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "request",
+          "id": 3,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "B",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 2
+              },
+              {
+                "kind": "button",
+                "key": "B",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.log",
+          "message": "完成\n"
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 3,
+          "column": 1,
+          "action": "调用函数 PRINT",
+          "text": "PRINT \"完成\"",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "actions",
+      "text": "A DOWN\nB 5\nA UP\nWAIT 0\nLS UP, 2\nRS 45, 0\nLS RESET",
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.key",
+          "params": {
+            "key": "A",
+            "down": true
+          }
+        },
+        {
+          "event": "request",
+          "id": 3,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "B",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 5
+              },
+              {
+                "kind": "button",
+                "key": "B",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "request",
+          "id": 4,
+          "method": "controller.key",
+          "params": {
+            "key": "A",
+            "down": false
+          }
+        },
+        {
+          "event": "request",
+          "id": 5,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "wait",
+                "duration_ms": 0
+              }
+            ]
+          }
+        },
+        {
+          "event": "request",
+          "id": 6,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "stick",
+                "side": "LS",
+                "x": 128,
+                "y": 0
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 2
+              },
+              {
+                "kind": "stick",
+                "side": "LS",
+                "x": 128,
+                "y": 128
+              }
+            ]
+          }
+        },
+        {
+          "event": "request",
+          "id": 7,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "stick",
+                "side": "RS",
+                "x": 255,
+                "y": 0
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 0
+              },
+              {
+                "kind": "stick",
+                "side": "RS",
+                "x": 128,
+                "y": 128
+              }
+            ]
+          }
+        },
+        {
+          "event": "request",
+          "id": 8,
+          "method": "controller.stick",
+          "params": {
+            "side": "LS",
+            "x": 128,
+            "y": 128
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 7,
+          "column": 1,
+          "action": "左摇杆回中",
+          "text": "LS RESET",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "compile",
+      "text": "# location\nWAIT true",
+      "events": [
+        {
+          "event": "script.done",
+          "status": "failed",
+          "phase": "compile",
+          "message": "入口.ecs:2:1: 表达式需要 INT，实际为 BOOL",
+          "source": "入口.ecs",
+          "line": 2,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "id": "runtime",
+      "text": "A DOWN\n$x = 1/0",
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.key",
+          "params": {
+            "key": "A",
+            "down": true
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 2,
+          "column": 1,
+          "action": "设置变量 $x",
+          "text": "$x = 1/0",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "入口.ecs:2:2: 除数不能为 0",
+          "source": "入口.ecs",
+          "line": 2,
+          "column": 2
+        }
+      ]
+    },
+    {
+      "id": "negative-wait",
+      "text": "WAIT -1",
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1,
+          "action": "计算等待时间",
+          "text": "WAIT -1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "入口.ecs:1:1: 等待时间不能小于 0",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "id": "extern-missing",
+      "text": "EXTERN FUNC 外部(): INT FROM \"user:missing\"\n$x=外部()",
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 2,
+          "column": 1,
+          "action": "设置变量 $x",
+          "text": "$x=外部()",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "入口.ecs:2:1: EXTERN 函数 外部 没有运行时实现",
+          "source": "入口.ecs",
+          "line": 2,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "id": "amiibo",
+      "text": "A 1\nAMIIBO 1",
+      "events": [
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "当前公共运行时尚未接入 AMIIBO，脚本未执行任何按键"
+        }
+      ]
+    },
+    {
+      "id": "amiibo-unreachable",
+      "text": "A 1\nIF false\nAMIIBO 1\nENDIF",
+      "events": [
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "当前公共运行时尚未接入 AMIIBO，脚本未执行任何按键"
+        }
+      ]
+    },
+    {
+      "id": "amiibo-unused-function",
+      "text": "A 1\nFUNC unused\nAMIIBO 1\nENDFUNC",
+      "events": [
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "当前公共运行时尚未接入 AMIIBO，脚本未执行任何按键"
+        }
+      ]
+    },
+    {
+      "id": "unused-video",
+      "text": "PRINT 1",
+      "video": {
+        "session": "unused-session"
+      },
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "script.log",
+          "message": "1\n"
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1,
+          "action": "调用函数 PRINT",
+          "text": "PRINT 1",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "video-required",
+      "text": "PRINT OCR(0,0,10,10,\"eng\")",
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "script.log",
+          "message": "OCR(0,0,10,10,\"eng\")\n"
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1,
+          "action": "调用函数 PRINT",
+          "text": "PRINT OCR(0,0,10,10,\"eng\")",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "cancel-wait",
+      "text": "WAIT 60000\nX 1",
+      "stop_method": "controller.sequence",
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "wait",
+                "duration_ms": 60000
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1,
+          "action": "等待 60 秒",
+          "text": "WAIT 60000",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "cancelled"
+        }
+      ]
+    },
+    {
+      "id": "eof-wait",
+      "text": "WAIT 60000\nX 1",
+      "stop_method": "controller.sequence",
+      "eof": true,
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "wait",
+                "duration_ms": 60000
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1,
+          "action": "等待 60 秒",
+          "text": "WAIT 60000",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "cancelled"
+        }
+      ]
+    },
+    {
+      "id": "controller-error",
+      "text": "A DOWN\nX 1",
+      "error_method": "controller.key",
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.key",
+          "params": {
+            "key": "A",
+            "down": true
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1,
+          "action": "按下 A（持续按住）",
+          "text": "A DOWN",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "入口.ecs:1:1: 模拟设备断开",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "id": "acquire-error",
+      "text": "A 1",
+      "error_method": "script.acquire",
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "模拟设备断开"
+        }
+      ]
+    },
+    {
+      "id": "ocr-missing-video",
+      "text": "$text=OCR(0,0,10,10,\"eng\")\nPRINT $text",
+      "events": [
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "脚本需要搜图或 OCR，请先连接视频源"
+        }
+      ]
+    },
+    {
+      "id": "alias-final",
+      "text": "press a",
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 50
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1,
+          "action": "按住 A 50 毫秒",
+          "text": "press a",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "alias-unicode",
+      "text": "preſs a １２\nPRINT \"完成\"",
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 12
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.log",
+          "message": "完成\n"
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 2,
+          "column": 1,
+          "action": "调用函数 PRINT",
+          "text": "PRINT \"完成\"",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "source-splitlines",
+      "text": "# 中文\r\nPRINT \"第一行\" PRINT \"第二行\"\n",
+      "events": [
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "script.log",
+          "message": "第一行\n"
+        },
+        {
+          "event": "script.log",
+          "message": "第二行\n"
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 3,
+          "column": 1,
+          "action": "调用函数 PRINT",
+          "text": "PRINT \"第二行\"",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "diagnostic-plain",
+      "text": "A DOWN\nPRINT \"观测\"\nA UP",
+      "diagnostics": true,
+      "video": {
+        "status": "connected",
+        "session": "unused",
+        "width": 1920,
+        "height": 1080
+      },
+      "audio": {
+        "status": "idle",
+        "session": "old-audio",
+        "sampleRate": 48000,
+        "channels": 2
+      },
+      "oracle_runtime_files": [
+        {
+          "source": "script_host.py",
+          "sha256": "6a6b1709b17acd0bf749b90a65ae8765622e40d38f2bd17f15a44b350f91044d"
+        },
+        {
+          "source": "frlg_audio_diagnostic.py",
+          "sha256": "e85744f42fbec64100243920dcdec9a79cce00b3c35033cc4bbdd79360ca2de9"
+        },
+        {
+          "source": "easycon/native/runtime.py",
+          "sha256": "ff4f28674292519d587ebdcb033830a98c9422e39e5a41ab7652e198e8b8ea64"
+        },
+        {
+          "source": "easycon/native/ocr.py",
+          "sha256": "d8b8df94df8bddac6b0f472d5faa700c972e6ed816b9f5867fe09129ca04abdb"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_bingo_runtime.py",
+          "sha256": "96166f4a4ed89f6051d79e8cb651e888e00656fa7a2804d9aac3d445fb8d2696"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_catalog_runtime.py",
+          "sha256": "edcb698264fb18c05f66dc4e3bd16b912885b2a035ad07f32ce322e55eb495f6"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_compute_runtime.py",
+          "sha256": "6b0f527d00cf94228fdf200f269897763bb4866a4d08c4dd4375b13fecd33700"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_data_runtime.py",
+          "sha256": "5019c37844182daa5e8872d73ab17d880c84f0324a764e3e4dfd55713b5a7c6f"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_egg_reverse_runtime.py",
+          "sha256": "1ce08cc2e0464e470199af54261463cc5b32672292abf5c3eba16bd3e24d243a"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_flow_runtime.py",
+          "sha256": "63deedc83fa563a6a5eae5db05358a7d068a039b86e5d53964ba4161fb6fe878"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_main_reverse_runtime.py",
+          "sha256": "1cd4c9f5671426725159a68524f4cd3d68f7c62eec26a0231b9b48053418e2dd"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_text_runtime.py",
+          "sha256": "e133e3c29aec9f180d49bec8bb8bb79f0ffa735aecdda693f2ba8eb17d6f6380"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_vote_runtime.py",
+          "sha256": "ad4794ab3162e699ab58337f5bd2792d071a64f62c57fae49b3728c7e62da635"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_wild_data_runtime.py",
+          "sha256": "40c304160b03c29f9aa88947aabbf875a837e1c2b8d54aa6feb2727891bd2308"
+        },
+        {
+          "source": "frlg_planner/automation/seed_table_runtime.py",
+          "sha256": "dc4c50bfd1a27b0701390ec7368165c127efd3219b496f95f42fe2e7120c6331"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_ocr_names.py",
+          "sha256": "3bea61dc0a17657cfef57c164c23128e1f994fafc85c793fef576f0cae566541"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_candidate_refinement.py",
+          "sha256": "b6ec8cfbe2e12387f8b4020acccae89f119bf6d35a04ca0b1673cd3e3182e401"
+        }
+      ],
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "fffc75a22c33daceec6e5b04924a6642cdb3a1cda6b06c465f5cc4b87068c721"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": "connected",
+            "session": "unused",
+            "width": 1920,
+            "height": 1080
+          },
+          "audio": {
+            "status": "idle",
+            "session": "old-audio",
+            "sampleRate": 48000,
+            "channels": 2
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.key",
+          "params": {
+            "key": "A",
+            "down": true
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.key",
+          "params": {
+            "key": "A",
+            "down": true
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "按下 A（持续按住）"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "按下 A（持续按住）"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "观测\n"
+        },
+        {
+          "event": "script.log",
+          "message": "观测\n"
+        },
+        {
+          "event": "request",
+          "id": 3,
+          "method": "controller.key",
+          "params": {
+            "key": "A",
+            "down": false
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 3,
+          "method": "controller.key",
+          "params": {
+            "key": "A",
+            "down": false
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "松开 A"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 3,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 3,
+            "column": 1,
+            "action": "松开 A"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 3,
+          "column": 1,
+          "action": "松开 A",
+          "text": "A UP",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "diagnostic-phases",
+      "text": "FUNC 识别抓捕对象名称优先OCR($n: INT): INT\nRETURN $n\nENDFUNC\nFUNC CheckCaptureShiny($n: INT): INT\nRETURN $n\nENDFUNC\n$x=识别抓捕对象名称优先OCR(1)\nWAIT 1000\n$x=CheckCaptureShiny(0)\nPRINT $x",
+      "diagnostics": true,
+      "oracle_runtime_files": [
+        {
+          "source": "script_host.py",
+          "sha256": "6a6b1709b17acd0bf749b90a65ae8765622e40d38f2bd17f15a44b350f91044d"
+        },
+        {
+          "source": "frlg_audio_diagnostic.py",
+          "sha256": "e85744f42fbec64100243920dcdec9a79cce00b3c35033cc4bbdd79360ca2de9"
+        },
+        {
+          "source": "easycon/native/runtime.py",
+          "sha256": "ff4f28674292519d587ebdcb033830a98c9422e39e5a41ab7652e198e8b8ea64"
+        },
+        {
+          "source": "easycon/native/ocr.py",
+          "sha256": "d8b8df94df8bddac6b0f472d5faa700c972e6ed816b9f5867fe09129ca04abdb"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_bingo_runtime.py",
+          "sha256": "96166f4a4ed89f6051d79e8cb651e888e00656fa7a2804d9aac3d445fb8d2696"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_catalog_runtime.py",
+          "sha256": "edcb698264fb18c05f66dc4e3bd16b912885b2a035ad07f32ce322e55eb495f6"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_compute_runtime.py",
+          "sha256": "6b0f527d00cf94228fdf200f269897763bb4866a4d08c4dd4375b13fecd33700"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_data_runtime.py",
+          "sha256": "5019c37844182daa5e8872d73ab17d880c84f0324a764e3e4dfd55713b5a7c6f"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_egg_reverse_runtime.py",
+          "sha256": "1ce08cc2e0464e470199af54261463cc5b32672292abf5c3eba16bd3e24d243a"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_flow_runtime.py",
+          "sha256": "63deedc83fa563a6a5eae5db05358a7d068a039b86e5d53964ba4161fb6fe878"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_main_reverse_runtime.py",
+          "sha256": "1cd4c9f5671426725159a68524f4cd3d68f7c62eec26a0231b9b48053418e2dd"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_text_runtime.py",
+          "sha256": "e133e3c29aec9f180d49bec8bb8bb79f0ffa735aecdda693f2ba8eb17d6f6380"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_vote_runtime.py",
+          "sha256": "ad4794ab3162e699ab58337f5bd2792d071a64f62c57fae49b3728c7e62da635"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_wild_data_runtime.py",
+          "sha256": "40c304160b03c29f9aa88947aabbf875a837e1c2b8d54aa6feb2727891bd2308"
+        },
+        {
+          "source": "frlg_planner/automation/seed_table_runtime.py",
+          "sha256": "dc4c50bfd1a27b0701390ec7368165c127efd3219b496f95f42fe2e7120c6331"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_ocr_names.py",
+          "sha256": "3bea61dc0a17657cfef57c164c23128e1f994fafc85c793fef576f0cae566541"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_candidate_refinement.py",
+          "sha256": "b6ec8cfbe2e12387f8b4020acccae89f119bf6d35a04ca0b1673cd3e3182e401"
+        }
+      ],
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "3fc20a381b77eaa472414cf996a735a4fb9cfe7cbd1330200b3a418950925a74"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": null,
+            "session": null,
+            "width": null,
+            "height": null
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "phase.begin",
+          "phase": "ocr.name",
+          "source": "入口.ecs",
+          "line": 7,
+          "location": {
+            "source": "入口.ecs",
+            "line": 7,
+            "column": 1,
+            "action": "设置变量 $x"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "phase.end",
+          "phase": "ocr.name",
+          "source": "入口.ecs",
+          "line": 8,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 8,
+            "column": 1,
+            "action": "计算等待时间"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "execution.wait",
+          "source": "入口.ecs",
+          "line": 8,
+          "action": "等待 1 秒",
+          "durationMs": 1000,
+          "location": {
+            "source": "入口.ecs",
+            "line": 8,
+            "column": 1,
+            "action": "等待 1 秒"
+          }
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "wait",
+                "duration_ms": 1000
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "wait",
+                "duration_ms": 1000
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 8,
+            "column": 1,
+            "action": "等待 1 秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 8,
+            "column": 1,
+            "action": "等待 1 秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "phase.begin",
+          "phase": "image.shiny",
+          "source": "入口.ecs",
+          "line": 9,
+          "location": {
+            "source": "入口.ecs",
+            "line": 9,
+            "column": 1,
+            "action": "设置变量 $x"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "phase.end",
+          "phase": "image.shiny",
+          "source": "入口.ecs",
+          "line": 10,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 10,
+            "column": 1,
+            "action": "调用函数 PRINT"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "0\n"
+        },
+        {
+          "event": "script.log",
+          "message": "0\n"
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 10,
+          "column": 1,
+          "action": "调用函数 PRINT",
+          "text": "PRINT $x",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": "diagnostic-interrupted",
+      "text": "FUNC CheckCaptureShiny($n: INT): INT\nRETURN 1/$n\nENDFUNC\n$x=CheckCaptureShiny(0)\nA 1",
+      "diagnostics": true,
+      "oracle_runtime_files": [
+        {
+          "source": "script_host.py",
+          "sha256": "6a6b1709b17acd0bf749b90a65ae8765622e40d38f2bd17f15a44b350f91044d"
+        },
+        {
+          "source": "frlg_audio_diagnostic.py",
+          "sha256": "e85744f42fbec64100243920dcdec9a79cce00b3c35033cc4bbdd79360ca2de9"
+        },
+        {
+          "source": "easycon/native/runtime.py",
+          "sha256": "ff4f28674292519d587ebdcb033830a98c9422e39e5a41ab7652e198e8b8ea64"
+        },
+        {
+          "source": "easycon/native/ocr.py",
+          "sha256": "d8b8df94df8bddac6b0f472d5faa700c972e6ed816b9f5867fe09129ca04abdb"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_bingo_runtime.py",
+          "sha256": "96166f4a4ed89f6051d79e8cb651e888e00656fa7a2804d9aac3d445fb8d2696"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_catalog_runtime.py",
+          "sha256": "edcb698264fb18c05f66dc4e3bd16b912885b2a035ad07f32ce322e55eb495f6"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_compute_runtime.py",
+          "sha256": "6b0f527d00cf94228fdf200f269897763bb4866a4d08c4dd4375b13fecd33700"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_data_runtime.py",
+          "sha256": "5019c37844182daa5e8872d73ab17d880c84f0324a764e3e4dfd55713b5a7c6f"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_egg_reverse_runtime.py",
+          "sha256": "1ce08cc2e0464e470199af54261463cc5b32672292abf5c3eba16bd3e24d243a"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_flow_runtime.py",
+          "sha256": "63deedc83fa563a6a5eae5db05358a7d068a039b86e5d53964ba4161fb6fe878"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_main_reverse_runtime.py",
+          "sha256": "1cd4c9f5671426725159a68524f4cd3d68f7c62eec26a0231b9b48053418e2dd"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_text_runtime.py",
+          "sha256": "e133e3c29aec9f180d49bec8bb8bb79f0ffa735aecdda693f2ba8eb17d6f6380"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_vote_runtime.py",
+          "sha256": "ad4794ab3162e699ab58337f5bd2792d071a64f62c57fae49b3728c7e62da635"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_wild_data_runtime.py",
+          "sha256": "40c304160b03c29f9aa88947aabbf875a837e1c2b8d54aa6feb2727891bd2308"
+        },
+        {
+          "source": "frlg_planner/automation/seed_table_runtime.py",
+          "sha256": "dc4c50bfd1a27b0701390ec7368165c127efd3219b496f95f42fe2e7120c6331"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_ocr_names.py",
+          "sha256": "3bea61dc0a17657cfef57c164c23128e1f994fafc85c793fef576f0cae566541"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_candidate_refinement.py",
+          "sha256": "b6ec8cfbe2e12387f8b4020acccae89f119bf6d35a04ca0b1673cd3e3182e401"
+        }
+      ],
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "a61bd59e2e7334eafed3c917ced8a5a473d0ae1002613dfa5c11f04cbb689c52"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": null,
+            "session": null,
+            "width": null,
+            "height": null
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "phase.begin",
+          "phase": "image.shiny",
+          "source": "入口.ecs",
+          "line": 4,
+          "location": {
+            "source": "入口.ecs",
+            "line": 4,
+            "column": 1,
+            "action": "设置变量 $x"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 2,
+          "column": 1,
+          "action": "函数返回",
+          "text": "RETURN 1/$n",
+          "caller": {
+            "source": "入口.ecs",
+            "line": 4
+          },
+          "loops": []
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "phase.interrupted",
+          "phase": "image.shiny",
+          "location": {
+            "source": "入口.ecs",
+            "line": 2,
+            "column": 1,
+            "action": "函数返回"
+          }
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "入口.ecs:2:2: 除数不能为 0",
+          "source": "入口.ecs",
+          "line": 2,
+          "column": 2
+        }
+      ]
+    },
+    {
+      "id": "diagnostic-controller-error",
+      "text": "A DOWN\nX 1",
+      "error_method": "controller.key",
+      "diagnostics": true,
+      "oracle_runtime_files": [
+        {
+          "source": "script_host.py",
+          "sha256": "6a6b1709b17acd0bf749b90a65ae8765622e40d38f2bd17f15a44b350f91044d"
+        },
+        {
+          "source": "frlg_audio_diagnostic.py",
+          "sha256": "e85744f42fbec64100243920dcdec9a79cce00b3c35033cc4bbdd79360ca2de9"
+        },
+        {
+          "source": "easycon/native/runtime.py",
+          "sha256": "ff4f28674292519d587ebdcb033830a98c9422e39e5a41ab7652e198e8b8ea64"
+        },
+        {
+          "source": "easycon/native/ocr.py",
+          "sha256": "d8b8df94df8bddac6b0f472d5faa700c972e6ed816b9f5867fe09129ca04abdb"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_bingo_runtime.py",
+          "sha256": "96166f4a4ed89f6051d79e8cb651e888e00656fa7a2804d9aac3d445fb8d2696"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_catalog_runtime.py",
+          "sha256": "edcb698264fb18c05f66dc4e3bd16b912885b2a035ad07f32ce322e55eb495f6"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_compute_runtime.py",
+          "sha256": "6b0f527d00cf94228fdf200f269897763bb4866a4d08c4dd4375b13fecd33700"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_data_runtime.py",
+          "sha256": "5019c37844182daa5e8872d73ab17d880c84f0324a764e3e4dfd55713b5a7c6f"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_egg_reverse_runtime.py",
+          "sha256": "1ce08cc2e0464e470199af54261463cc5b32672292abf5c3eba16bd3e24d243a"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_flow_runtime.py",
+          "sha256": "63deedc83fa563a6a5eae5db05358a7d068a039b86e5d53964ba4161fb6fe878"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_main_reverse_runtime.py",
+          "sha256": "1cd4c9f5671426725159a68524f4cd3d68f7c62eec26a0231b9b48053418e2dd"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_text_runtime.py",
+          "sha256": "e133e3c29aec9f180d49bec8bb8bb79f0ffa735aecdda693f2ba8eb17d6f6380"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_vote_runtime.py",
+          "sha256": "ad4794ab3162e699ab58337f5bd2792d071a64f62c57fae49b3728c7e62da635"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_wild_data_runtime.py",
+          "sha256": "40c304160b03c29f9aa88947aabbf875a837e1c2b8d54aa6feb2727891bd2308"
+        },
+        {
+          "source": "frlg_planner/automation/seed_table_runtime.py",
+          "sha256": "dc4c50bfd1a27b0701390ec7368165c127efd3219b496f95f42fe2e7120c6331"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_ocr_names.py",
+          "sha256": "3bea61dc0a17657cfef57c164c23128e1f994fafc85c793fef576f0cae566541"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_candidate_refinement.py",
+          "sha256": "b6ec8cfbe2e12387f8b4020acccae89f119bf6d35a04ca0b1673cd3e3182e401"
+        }
+      ],
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "2761f014d317e7d46d6b35e1d2617aa81df7995aac742887f347eb8ccbe0a3a2"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": null,
+            "session": null,
+            "width": null,
+            "height": null
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.key",
+          "params": {
+            "key": "A",
+            "down": true
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.key",
+          "params": {
+            "key": "A",
+            "down": true
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "按下 A（持续按住）"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "error": "模拟设备断开",
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "按下 A（持续按住）"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1,
+          "action": "按下 A（持续按住）",
+          "text": "A DOWN",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "入口.ecs:1:1: 模拟设备断开",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "id": "diagnostic-cancel",
+      "text": "WAIT 60000\nX 1",
+      "stop_method": "controller.sequence",
+      "diagnostics": true,
+      "oracle_runtime_files": [
+        {
+          "source": "script_host.py",
+          "sha256": "6a6b1709b17acd0bf749b90a65ae8765622e40d38f2bd17f15a44b350f91044d"
+        },
+        {
+          "source": "frlg_audio_diagnostic.py",
+          "sha256": "e85744f42fbec64100243920dcdec9a79cce00b3c35033cc4bbdd79360ca2de9"
+        },
+        {
+          "source": "easycon/native/runtime.py",
+          "sha256": "ff4f28674292519d587ebdcb033830a98c9422e39e5a41ab7652e198e8b8ea64"
+        },
+        {
+          "source": "easycon/native/ocr.py",
+          "sha256": "d8b8df94df8bddac6b0f472d5faa700c972e6ed816b9f5867fe09129ca04abdb"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_bingo_runtime.py",
+          "sha256": "96166f4a4ed89f6051d79e8cb651e888e00656fa7a2804d9aac3d445fb8d2696"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_catalog_runtime.py",
+          "sha256": "edcb698264fb18c05f66dc4e3bd16b912885b2a035ad07f32ce322e55eb495f6"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_compute_runtime.py",
+          "sha256": "6b0f527d00cf94228fdf200f269897763bb4866a4d08c4dd4375b13fecd33700"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_data_runtime.py",
+          "sha256": "5019c37844182daa5e8872d73ab17d880c84f0324a764e3e4dfd55713b5a7c6f"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_egg_reverse_runtime.py",
+          "sha256": "1ce08cc2e0464e470199af54261463cc5b32672292abf5c3eba16bd3e24d243a"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_flow_runtime.py",
+          "sha256": "63deedc83fa563a6a5eae5db05358a7d068a039b86e5d53964ba4161fb6fe878"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_main_reverse_runtime.py",
+          "sha256": "1cd4c9f5671426725159a68524f4cd3d68f7c62eec26a0231b9b48053418e2dd"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_text_runtime.py",
+          "sha256": "e133e3c29aec9f180d49bec8bb8bb79f0ffa735aecdda693f2ba8eb17d6f6380"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_vote_runtime.py",
+          "sha256": "ad4794ab3162e699ab58337f5bd2792d071a64f62c57fae49b3728c7e62da635"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_wild_data_runtime.py",
+          "sha256": "40c304160b03c29f9aa88947aabbf875a837e1c2b8d54aa6feb2727891bd2308"
+        },
+        {
+          "source": "frlg_planner/automation/seed_table_runtime.py",
+          "sha256": "dc4c50bfd1a27b0701390ec7368165c127efd3219b496f95f42fe2e7120c6331"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_ocr_names.py",
+          "sha256": "3bea61dc0a17657cfef57c164c23128e1f994fafc85c793fef576f0cae566541"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_candidate_refinement.py",
+          "sha256": "b6ec8cfbe2e12387f8b4020acccae89f119bf6d35a04ca0b1673cd3e3182e401"
+        }
+      ],
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "124aa20833f9bde9dc9e20e1bf8dd8cd9f79ead91745d649cf4782d5a99febbd"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": null,
+            "session": null,
+            "width": null,
+            "height": null
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "execution.wait",
+          "source": "入口.ecs",
+          "line": 1,
+          "action": "等待 60 秒",
+          "durationMs": 60000,
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "等待 60 秒"
+          }
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "wait",
+                "duration_ms": 60000
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "wait",
+                "duration_ms": 60000
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 1,
+            "column": 1,
+            "action": "等待 60 秒"
+          }
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1,
+          "action": "等待 60 秒",
+          "text": "WAIT 60000",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "cancelled"
+        }
+      ]
+    },
+    {
+      "id": "diagnostic-amiibo",
+      "text": "AMIIBO 1",
+      "diagnostics": true,
+      "oracle_runtime_files": [
+        {
+          "source": "script_host.py",
+          "sha256": "6a6b1709b17acd0bf749b90a65ae8765622e40d38f2bd17f15a44b350f91044d"
+        },
+        {
+          "source": "frlg_audio_diagnostic.py",
+          "sha256": "e85744f42fbec64100243920dcdec9a79cce00b3c35033cc4bbdd79360ca2de9"
+        },
+        {
+          "source": "easycon/native/runtime.py",
+          "sha256": "ff4f28674292519d587ebdcb033830a98c9422e39e5a41ab7652e198e8b8ea64"
+        },
+        {
+          "source": "easycon/native/ocr.py",
+          "sha256": "d8b8df94df8bddac6b0f472d5faa700c972e6ed816b9f5867fe09129ca04abdb"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_bingo_runtime.py",
+          "sha256": "96166f4a4ed89f6051d79e8cb651e888e00656fa7a2804d9aac3d445fb8d2696"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_catalog_runtime.py",
+          "sha256": "edcb698264fb18c05f66dc4e3bd16b912885b2a035ad07f32ce322e55eb495f6"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_compute_runtime.py",
+          "sha256": "6b0f527d00cf94228fdf200f269897763bb4866a4d08c4dd4375b13fecd33700"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_data_runtime.py",
+          "sha256": "5019c37844182daa5e8872d73ab17d880c84f0324a764e3e4dfd55713b5a7c6f"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_egg_reverse_runtime.py",
+          "sha256": "1ce08cc2e0464e470199af54261463cc5b32672292abf5c3eba16bd3e24d243a"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_flow_runtime.py",
+          "sha256": "63deedc83fa563a6a5eae5db05358a7d068a039b86e5d53964ba4161fb6fe878"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_main_reverse_runtime.py",
+          "sha256": "1cd4c9f5671426725159a68524f4cd3d68f7c62eec26a0231b9b48053418e2dd"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_text_runtime.py",
+          "sha256": "e133e3c29aec9f180d49bec8bb8bb79f0ffa735aecdda693f2ba8eb17d6f6380"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_vote_runtime.py",
+          "sha256": "ad4794ab3162e699ab58337f5bd2792d071a64f62c57fae49b3728c7e62da635"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_wild_data_runtime.py",
+          "sha256": "40c304160b03c29f9aa88947aabbf875a837e1c2b8d54aa6feb2727891bd2308"
+        },
+        {
+          "source": "frlg_planner/automation/seed_table_runtime.py",
+          "sha256": "dc4c50bfd1a27b0701390ec7368165c127efd3219b496f95f42fe2e7120c6331"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_ocr_names.py",
+          "sha256": "3bea61dc0a17657cfef57c164c23128e1f994fafc85c793fef576f0cae566541"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_candidate_refinement.py",
+          "sha256": "b6ec8cfbe2e12387f8b4020acccae89f119bf6d35a04ca0b1673cd3e3182e401"
+        }
+      ],
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "e7c576a7624c9a41e56aaeba3e912a7ceeb6b52cd592dce4eb0fbd4ba6e3793a"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": null,
+            "session": null,
+            "width": null,
+            "height": null
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "当前公共运行时尚未接入 AMIIBO，脚本未执行任何按键"
+        }
+      ]
+    },
+    {
+      "id": "diagnostic-compile-error",
+      "text": "WAIT true",
+      "diagnostics": true,
+      "events": [
+        {
+          "event": "script.done",
+          "status": "failed",
+          "phase": "compile",
+          "message": "入口.ecs:1:1: 表达式需要 INT，实际为 BOOL",
+          "source": "入口.ecs",
+          "line": 1,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "id": "diagnostic-alias-lines",
+      "text": "\npress a\n\n# CRLF\r\nPRINT \"首行\" PRINT \"末行\"\n",
+      "diagnostics": true,
+      "oracle_runtime_files": [
+        {
+          "source": "script_host.py",
+          "sha256": "6a6b1709b17acd0bf749b90a65ae8765622e40d38f2bd17f15a44b350f91044d"
+        },
+        {
+          "source": "frlg_audio_diagnostic.py",
+          "sha256": "e85744f42fbec64100243920dcdec9a79cce00b3c35033cc4bbdd79360ca2de9"
+        },
+        {
+          "source": "easycon/native/runtime.py",
+          "sha256": "ff4f28674292519d587ebdcb033830a98c9422e39e5a41ab7652e198e8b8ea64"
+        },
+        {
+          "source": "easycon/native/ocr.py",
+          "sha256": "d8b8df94df8bddac6b0f472d5faa700c972e6ed816b9f5867fe09129ca04abdb"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_bingo_runtime.py",
+          "sha256": "96166f4a4ed89f6051d79e8cb651e888e00656fa7a2804d9aac3d445fb8d2696"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_catalog_runtime.py",
+          "sha256": "edcb698264fb18c05f66dc4e3bd16b912885b2a035ad07f32ce322e55eb495f6"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_compute_runtime.py",
+          "sha256": "6b0f527d00cf94228fdf200f269897763bb4866a4d08c4dd4375b13fecd33700"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_data_runtime.py",
+          "sha256": "5019c37844182daa5e8872d73ab17d880c84f0324a764e3e4dfd55713b5a7c6f"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_egg_reverse_runtime.py",
+          "sha256": "1ce08cc2e0464e470199af54261463cc5b32672292abf5c3eba16bd3e24d243a"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_flow_runtime.py",
+          "sha256": "63deedc83fa563a6a5eae5db05358a7d068a039b86e5d53964ba4161fb6fe878"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_main_reverse_runtime.py",
+          "sha256": "1cd4c9f5671426725159a68524f4cd3d68f7c62eec26a0231b9b48053418e2dd"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_text_runtime.py",
+          "sha256": "e133e3c29aec9f180d49bec8bb8bb79f0ffa735aecdda693f2ba8eb17d6f6380"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_vote_runtime.py",
+          "sha256": "ad4794ab3162e699ab58337f5bd2792d071a64f62c57fae49b3728c7e62da635"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_wild_data_runtime.py",
+          "sha256": "40c304160b03c29f9aa88947aabbf875a837e1c2b8d54aa6feb2727891bd2308"
+        },
+        {
+          "source": "frlg_planner/automation/seed_table_runtime.py",
+          "sha256": "dc4c50bfd1a27b0701390ec7368165c127efd3219b496f95f42fe2e7120c6331"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_ocr_names.py",
+          "sha256": "3bea61dc0a17657cfef57c164c23128e1f994fafc85c793fef576f0cae566541"
+        },
+        {
+          "source": "frlg_planner/automation/frlg_candidate_refinement.py",
+          "sha256": "b6ec8cfbe2e12387f8b4020acccae89f119bf6d35a04ca0b1673cd3e3182e401"
+        }
+      ],
+      "events": [
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "script.preflight",
+          "name": "入口.ecs",
+          "sources": [
+            {
+              "source": "入口.ecs",
+              "sha256": "107e4aecd698de1bac2ccc939a446970a7a3427b88c957f3bf678827ca6d0951"
+            }
+          ],
+          "runtimeFiles": "<RUNTIME_FILES>",
+          "video": {
+            "status": null,
+            "session": null,
+            "width": null,
+            "height": null
+          },
+          "audio": {
+            "status": null,
+            "session": null,
+            "sampleRate": null,
+            "channels": null
+          }
+        },
+        {
+          "event": "request",
+          "id": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 1,
+          "method": "script.acquire",
+          "params": {}
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 1,
+          "elapsedMs": "<ELAPSED_MS>"
+        },
+        {
+          "event": "script.started",
+          "requiresVideo": false,
+          "videoSession": null
+        },
+        {
+          "event": "request",
+          "id": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 50
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.request",
+          "requestId": 2,
+          "method": "controller.sequence",
+          "params": {
+            "actions": [
+              {
+                "kind": "button",
+                "key": "A",
+                "down": true
+              },
+              {
+                "kind": "wait",
+                "duration_ms": 50
+              },
+              {
+                "kind": "button",
+                "key": "A",
+                "down": false
+              }
+            ]
+          },
+          "location": {
+            "source": "入口.ecs",
+            "line": 2,
+            "column": 1,
+            "action": "按住 A 50 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "controller.reply",
+          "requestId": 2,
+          "elapsedMs": "<ELAPSED_MS>",
+          "location": {
+            "source": "入口.ecs",
+            "line": 2,
+            "column": 1,
+            "action": "按住 A 50 毫秒"
+          }
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "首行\n"
+        },
+        {
+          "event": "script.log",
+          "message": "首行\n"
+        },
+        {
+          "event": "script.diagnostic",
+          "hostTimestamp": "<UTC_MS>",
+          "monotonicNs": "<MONOTONIC_NS>",
+          "kind": "ecs.output",
+          "message": "末行\n"
+        },
+        {
+          "event": "script.log",
+          "message": "末行\n"
+        },
+        {
+          "event": "script.progress",
+          "source": "入口.ecs",
+          "line": 6,
+          "column": 1,
+          "action": "调用函数 PRINT",
+          "text": "PRINT \"末行\"",
+          "caller": null,
+          "loops": []
+        },
+        {
+          "event": "script.done",
+          "status": "completed"
+        }
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "complete",
+      "sources": {
+        "入口.ecs": [
+          " $x =　识别抓捕对象名称优先OCR(1)",
+          "",
+          "PRINT $x",
+          "$x = CheckCaptureShiny(1)",
+          "WAIT 1000"
+        ],
+        "lib/中文.ecs": [
+          "# = CheckCaptureShiny(0)",
+          "$x=识别抓捕对象名称优先OCR(0)",
+          "  ",
+          "RETURN 0"
+        ]
+      },
+      "points": [
+        {
+          "source": "入口.ecs",
+          "line": 1,
+          "started_at": 1.002,
+          "action": "固定观测",
+          "duration_ms": null
+        },
+        {
+          "source": "入口.ecs",
+          "line": 2,
+          "started_at": 1.125456789,
+          "action": "固定观测",
+          "duration_ms": 999
+        },
+        {
+          "source": "入口.ecs",
+          "line": 3,
+          "started_at": 1.248913578,
+          "action": "固定观测",
+          "duration_ms": 1000
+        },
+        {
+          "source": "入口.ecs",
+          "line": 4,
+          "started_at": 1.372370367,
+          "action": "固定观测",
+          "duration_ms": 3000
+        },
+        {
+          "source": "入口.ecs",
+          "line": 5,
+          "started_at": 1.495827156,
+          "action": "固定观测",
+          "duration_ms": null
+        }
+      ],
+      "events": [
+        {
+          "kind": "phase.begin",
+          "phase": "ocr.name",
+          "source": "入口.ecs",
+          "line": 1
+        },
+        {
+          "kind": "phase.end",
+          "phase": "ocr.name",
+          "source": "入口.ecs",
+          "line": 3,
+          "elapsedMs": 246.914
+        },
+        {
+          "kind": "execution.wait",
+          "source": "入口.ecs",
+          "line": 3,
+          "action": "固定观测",
+          "durationMs": 1000
+        },
+        {
+          "kind": "phase.begin",
+          "phase": "image.shiny",
+          "source": "入口.ecs",
+          "line": 4
+        },
+        {
+          "kind": "execution.wait",
+          "source": "入口.ecs",
+          "line": 4,
+          "action": "固定观测",
+          "durationMs": 3000
+        },
+        {
+          "kind": "phase.end",
+          "phase": "image.shiny",
+          "source": "入口.ecs",
+          "line": 5,
+          "elapsedMs": 123.457
+        }
+      ]
+    },
+    {
+      "id": "interrupted",
+      "sources": {
+        "入口.ecs": [
+          " $x =　识别抓捕对象名称优先OCR(1)",
+          "",
+          "PRINT $x",
+          "$x = CheckCaptureShiny(1)",
+          "WAIT 1000"
+        ],
+        "lib/中文.ecs": [
+          "# = CheckCaptureShiny(0)",
+          "$x=识别抓捕对象名称优先OCR(0)",
+          "  ",
+          "RETURN 0"
+        ]
+      },
+      "points": [
+        {
+          "source": "入口.ecs",
+          "line": 1,
+          "started_at": 1.002,
+          "action": "固定观测",
+          "duration_ms": null
+        },
+        {
+          "source": "入口.ecs",
+          "line": 4,
+          "started_at": 1.125456789,
+          "action": "固定观测",
+          "duration_ms": 999
+        }
+      ],
+      "events": [
+        {
+          "kind": "phase.begin",
+          "phase": "ocr.name",
+          "source": "入口.ecs",
+          "line": 1
+        },
+        {
+          "kind": "phase.begin",
+          "phase": "image.shiny",
+          "source": "入口.ecs",
+          "line": 4
+        },
+        {
+          "kind": "phase.interrupted",
+          "phase": "ocr.name"
+        },
+        {
+          "kind": "phase.interrupted",
+          "phase": "image.shiny"
+        }
+      ]
+    },
+    {
+      "id": "overlap",
+      "sources": {
+        "入口.ecs": [
+          " $x =　识别抓捕对象名称优先OCR(1)",
+          "",
+          "PRINT $x",
+          "$x = CheckCaptureShiny(1)",
+          "WAIT 1000"
+        ],
+        "lib/中文.ecs": [
+          "# = CheckCaptureShiny(0)",
+          "$x=识别抓捕对象名称优先OCR(0)",
+          "  ",
+          "RETURN 0"
+        ]
+      },
+      "points": [
+        {
+          "source": "入口.ecs",
+          "line": 1,
+          "started_at": 1.002,
+          "action": "固定观测",
+          "duration_ms": null
+        },
+        {
+          "source": "lib/中文.ecs",
+          "line": 2,
+          "started_at": 1.125456789,
+          "action": "固定观测",
+          "duration_ms": 999
+        },
+        {
+          "source": "入口.ecs",
+          "line": 3,
+          "started_at": 1.248913578,
+          "action": "固定观测",
+          "duration_ms": 1000
+        },
+        {
+          "source": "lib/中文.ecs",
+          "line": 4,
+          "started_at": 1.372370367,
+          "action": "固定观测",
+          "duration_ms": 3000
+        }
+      ],
+      "events": [
+        {
+          "kind": "phase.begin",
+          "phase": "ocr.name",
+          "source": "入口.ecs",
+          "line": 1
+        },
+        {
+          "kind": "phase.begin",
+          "phase": "ocr.name",
+          "source": "lib/中文.ecs",
+          "line": 2
+        },
+        {
+          "kind": "phase.end",
+          "phase": "ocr.name",
+          "source": "入口.ecs",
+          "line": 3,
+          "elapsedMs": 123.457
+        },
+        {
+          "kind": "execution.wait",
+          "source": "入口.ecs",
+          "line": 3,
+          "action": "固定观测",
+          "durationMs": 1000
+        },
+        {
+          "kind": "execution.wait",
+          "source": "lib/中文.ecs",
+          "line": 4,
+          "action": "固定观测",
+          "durationMs": 3000
+        }
+      ]
+    },
+    {
+      "id": "repeated",
+      "sources": {
+        "入口.ecs": [
+          " $x =　识别抓捕对象名称优先OCR(1)",
+          "",
+          "PRINT $x",
+          "$x = CheckCaptureShiny(1)",
+          "WAIT 1000"
+        ],
+        "lib/中文.ecs": [
+          "# = CheckCaptureShiny(0)",
+          "$x=识别抓捕对象名称优先OCR(0)",
+          "  ",
+          "RETURN 0"
+        ]
+      },
+      "points": [
+        {
+          "source": "入口.ecs",
+          "line": 1,
+          "started_at": 1.002,
+          "action": "固定观测",
+          "duration_ms": null
+        },
+        {
+          "source": "入口.ecs",
+          "line": 1,
+          "started_at": 1.125456789,
+          "action": "固定观测",
+          "duration_ms": 999
+        },
+        {
+          "source": "入口.ecs",
+          "line": 3,
+          "started_at": 1.248913578,
+          "action": "固定观测",
+          "duration_ms": 1000
+        },
+        {
+          "source": "入口.ecs",
+          "line": 3,
+          "started_at": 1.372370367,
+          "action": "固定观测",
+          "duration_ms": 3000
+        }
+      ],
+      "events": [
+        {
+          "kind": "phase.begin",
+          "phase": "ocr.name",
+          "source": "入口.ecs",
+          "line": 1
+        },
+        {
+          "kind": "phase.begin",
+          "phase": "ocr.name",
+          "source": "入口.ecs",
+          "line": 1
+        },
+        {
+          "kind": "phase.end",
+          "phase": "ocr.name",
+          "source": "入口.ecs",
+          "line": 3,
+          "elapsedMs": 123.457
+        },
+        {
+          "kind": "execution.wait",
+          "source": "入口.ecs",
+          "line": 3,
+          "action": "固定观测",
+          "durationMs": 1000
+        },
+        {
+          "kind": "execution.wait",
+          "source": "入口.ecs",
+          "line": 3,
+          "action": "固定观测",
+          "durationMs": 3000
+        }
+      ]
+    },
+    {
+      "id": "comment-marker",
+      "sources": {
+        "入口.ecs": [
+          " $x =　识别抓捕对象名称优先OCR(1)",
+          "",
+          "PRINT $x",
+          "$x = CheckCaptureShiny(1)",
+          "WAIT 1000"
+        ],
+        "lib/中文.ecs": [
+          "# = CheckCaptureShiny(0)",
+          "$x=识别抓捕对象名称优先OCR(0)",
+          "  ",
+          "RETURN 0"
+        ]
+      },
+      "points": [
+        {
+          "source": "lib/中文.ecs",
+          "line": 1,
+          "started_at": 1.002,
+          "action": "固定观测",
+          "duration_ms": null
+        },
+        {
+          "source": "lib/中文.ecs",
+          "line": 2,
+          "started_at": 1.125456789,
+          "action": "固定观测",
+          "duration_ms": 999
+        },
+        {
+          "source": "lib/中文.ecs",
+          "line": 4,
+          "started_at": 1.248913578,
+          "action": "固定观测",
+          "duration_ms": 1000
+        }
+      ],
+      "events": [
+        {
+          "kind": "phase.begin",
+          "phase": "image.shiny",
+          "source": "lib/中文.ecs",
+          "line": 1
+        },
+        {
+          "kind": "phase.begin",
+          "phase": "ocr.name",
+          "source": "lib/中文.ecs",
+          "line": 2
+        },
+        {
+          "kind": "phase.end",
+          "phase": "ocr.name",
+          "source": "lib/中文.ecs",
+          "line": 4,
+          "elapsedMs": 123.457
+        },
+        {
+          "kind": "execution.wait",
+          "source": "lib/中文.ecs",
+          "line": 4,
+          "action": "固定观测",
+          "durationMs": 1000
+        },
+        {
+          "kind": "phase.interrupted",
+          "phase": "image.shiny"
+        }
+      ]
+    }
+  ]
+}

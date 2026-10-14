@@ -6,6 +6,7 @@ namespace poke::ecs {
 using Integer = boost::multiprecision::cpp_int;
 std::u32string codepoints(const std::string& text);
 std::string encode_utf8(std::u32string_view text);
+std::vector<std::string> split_lines(const std::string& text);
 std::u32string trim(std::u32string_view text);
 bool whitespace(char32_t c);
 bool word(char32_t c);

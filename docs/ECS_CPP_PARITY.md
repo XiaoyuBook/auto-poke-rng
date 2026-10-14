@@ -1,6 +1,6 @@
 # ECS 原生迁移
 
-编译器和正式编辑器的语法检查已使用 `poke-runtime --role script`，JSONL v1 `script.validate` 返回原有业务结构。执行器内核已完成并通过冻结回放；`script_host.py`、FRLG EXTERN、图像/OCR 资源加载及流程尚未完成迁移，正式脚本执行入口仍为 Python；完整 Goal 仍未完成。
+编译器、正式编辑器校验和 `ScriptRunner.start` 已使用 C++ `poke-runtime --role script`，保留 JSONL v1 和原有业务事件。执行器内核、日志/回合、基础宿主协议与阶段诊断已有冻结验证；脚本 OCR/音频、全部 FRLG 会话及自动化流程的完整兼容验收仍未完成，完整 Goal 仍未完成。下文各子阶段记录保留当时的验证范围。
 
 ## 复用决策与部署
 
@@ -58,5 +58,19 @@ i7-11800H，Python 3.12.10 冻结宿主与 C++ Release 交替新建进程，每�
 `32ea4c9` 已切换生产 `ScriptRunner.start`，但宿主仍在逐项补齐；以上各节是对应子阶段的历史状态。`script_logs.cpp` 现已迁移PRINT/ALERT/状态输出的原始诊断、GUI compact/full策略及回合证据。复用Boost.Regex和ECS Unicode/整数，未引入新运行库。
 
 `npm run test:frlg:script-logs:cpp` **17/17**：冻结12日志流的2,802次消息/4,912事件，以及实际旧ECS执行的3脚本/41事件，逐项对照。只规范化`hostTimestamp`、`monotonicNs`，正式客户端另去除随机`runId`；仍检查时钟字段有效，所有候选/出闪结论及事件顺序精确。正式ScriptRunner与原生模拟控制器在Python不可用时运行，结束后可重新取得控制租约。该验证不涉及真实游戏画面或完整抓捕流程。
+
+## 宿主协议、预检与阶段诊断（2026-10-14）
+
+`tools/freeze-script-host-protocol.py` 从冻结提交 `3f2916c806a031de94b1380cac6dbbd9747fb6c1` 的 `runtime/python` 和 `runtime/clients` 实际运行旧宿主，冻结29个JSONL会话；另冻结5组固定时钟阶段轨迹。`npm run test:ecs:host:cpp` **36/36**（含父测试）通过。模拟回复仅替代控制器设备，不替代脚本解释器。
+
+覆盖编译/运行错误位置、AMIIBO全AST预检（未调用函数/不可达分支也拒绝）、无视频OCR失败、请求/回复错误、取消与stdin EOF、Unicode press别名、特殊换行、原始源码进度、日志、预检指纹和带调用位置的控制器/阶段诊断。取消只返回cancelled，无新增错误字段；等待返回先解除reply锁再取channel锁，消除取消与请求收尾的反向锁顺序。
+
+比较规则：所有请求、业务事件、错误与源码SHA逐字段/顺序精确；只规范化UTC/QPC绝对时钟和真实执行的elapsedMs，检查其类型/非负性。固定时钟的phase耗时精确比较，不使用容差。`runtimeFiles`身份随语言迁移改变：旧Python指纹保留在fixture的`oracle_runtime_files`；生产记录实际EXE及部署的OpenCV/ORT DLL，测试独立读取每个产物重算SHA256。保留schema和指纹用途，不伪造旧Python文件。
+
+实现复用已有ECS Unicode、编译器别名处理、JSON、标准十进制舍入及Windows CNG SHA256；哈希适配提取为公共`fingerprint`供生成器与宿主共用。阶段匹配只是旧项目两个函数标记的兼容规则，接入正式trace，`script.phases`仅是同实现的固定时钟验证入口。没有新增依赖。
+
+采集环境修正：最初新增OCR缺视频用例时遗漏归档`runtime/clients`，得到`No module named 'frames'`。补齐旧运行所需文件后重采尚未接受的该用例，得到原产品诊断`脚本需要搜图或 OCR，请先连接视频源`；此前17个会话与5组轨迹逐项不变。其后追加样本均禁止改写已有期望。
+
+此阶段不代表脚本图像/OCR、音频实验、主反查/名称会话或BDSP已完成；这些仍是完整迁移的必需工作。
 
 继续补齐阶段/预检/OCR诊断、音频、OCR名称会话、主反查及其他完整宿主接口，最终隔离和端到端性能尚待验收。

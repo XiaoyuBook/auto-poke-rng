@@ -69,5 +69,6 @@ Expr parse_expression(const std::string& text, const std::string& source = "<scr
 Unit parse_text(const std::string& text, const std::string& source = "<script>", bool library = false);
 void validate(const Program& program);
 Program compile(const std::string& text, const std::string& source = "<script>", std::optional<std::filesystem::path> root = {});
+std::string preview_aliases(const std::string& text);
 Json compiler_command(const std::string& method, const Json& params);
 }
