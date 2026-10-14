@@ -4,10 +4,7 @@
 #include "fingerprint.hpp"
 #include "ecs_runtime.hpp"
 #include "ecs_value.hpp"
-#include "frlg_script_compute.hpp"
-#include "frlg_script_stateful.hpp"
-#include "frlg_ocr_names.hpp"
-#include "frlg_script_flow.hpp"
+#include "frlg_script_bindings.hpp"
 #include "script_video.hpp"
 #include "frlg_audio_observer.hpp"
 #include <atomic>
@@ -156,16 +153,10 @@ void ScriptHost::run(const Json& config) {
                 {"audio", fields("audio", {"status", "session", "sampleRate", "channels"})}});
         }
         preflight(program.json());
-        auto externs=frlg::all_script_extern_functions(script_dir,[channel]{return channel->cancelled.load();});
-        auto ocr_names = frlg::ocr_name_extern_functions(script_dir, externs, diagnostic);
-        externs.insert(ocr_names.begin(), ocr_names.end());
-        auto stateful=frlg::stateful_extern_functions(script_dir,
+        auto externs=frlg::bind_script_project(script_dir,
             [&logs](const std::string& message){ logs.consume(message); },
             [this](const Json& state){ emit_({{"event","script.bingo"},{"state",state}}); },
-            [channel]{ return channel->cancelled.load(); });
-        externs.insert(stateful.begin(),stateful.end());
-        auto flow = frlg::flow_extern_functions(script_dir, externs, [&logs](const auto& message) { logs.consume(message); });
-        externs.insert(flow.begin(), flow.end());
+            diagnostic, [channel]{ return channel->cancelled.load(); });
         ecs::RuntimeOptions options; options.extern_functions=externs;
         options.cancelled=[channel]{return channel->cancelled.load();};
         options.print=[&logs](const std::string& message,bool newline){logs.consume(message+(newline?"\n":""));};

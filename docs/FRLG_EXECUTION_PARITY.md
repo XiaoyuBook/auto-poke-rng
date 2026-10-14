@@ -18,7 +18,7 @@ planner 的原始锚点仍是 `5a5383ff226059cbf85f0b531c9de283f7b76c45`；截�
 
 FRLG 生命周期由 `electron/frlg-automation.cjs` 管理，使用应用自身设备锁、原生伊机控、视频帧、公共 ECS 解释器、OCR、日志和通知。珍钻业务状态、参数、反查与校准不参与火叶流程。
 
-脚本包提供流程母本与识别资源。生成器从安装的原 ECS 提取数据和接口签名，在新运行工程内生成数据快照与同名 Python 接口，并保存原始审计副本；按键、等待、识图、OCR 调用和外层流程调度仍由 ECS 执行。已迁移的查表、整数计算、BINGO、投票和共同区、孵蛋反查、主脚本通用反查扫描及名称后处理由应用内 Python 运行时执行，范围与差分验证见 [迁移记录](FRLG_PYTHON_MIGRATION.md)。原计算库仍是生成输入，不能直接从包中删除。更新包不能代替更新客户端；更新客户端后需重启应用并重新开始自动流程，旧运行工程不会自动升级。
+脚本包提供流程母本与识别资源。原生生成器从安装的原 ECS 提取数据和接口签名，在新运行工程内生成兼容数据快照与同名 EXTERN 接口，并保存原始审计副本；历史 `python_*.json` 文件及回调名称为兼容数据协议，不启动 Python。按键、等待、识图、OCR 调用和外层流程调度由 C++ ECS 执行；查表、整数计算、BINGO、投票和共同区、孵蛋反查、主脚本通用反查扫描及名称后处理均已接入 C++ ScriptHost。当前范围与差分见 [C++迁移契约](CPP_MIGRATION_CONTRACT.md)；[Python迁移记录](FRLG_PYTHON_MIGRATION.md)保留历史设计依据。原计算库仍是生成输入，不能直接从包中删除。更新包不能代替更新客户端；更新客户端后需重启应用并重新开始自动流程，旧运行工程不会自动升级。
 
 每次工程位于用户脚本库 `.frlg-runs/<runId>/`，避免覆盖脚本包和上一轮运行。当前保留工程供排错，未自动删除；长期使用会积累磁盘空间。预校准位于应用用户数据 `frlg/profiles/<profileId>/precalibration.json`，并按原版 ROM、机型、入口、启动方案和校准上下文进一步隔离。只有启用保存、正常结束且存在目标出闪或完整命中标记时更新，手动停止／失败不写入。目标出闪可以保存当轮执行修正，不必抓捕反查；证据类别与恢复方法见 [预校准保存说明](FRLG_PRECALIBRATION.md)。
 
@@ -28,15 +28,16 @@ OCR 使用本应用已有 PP-OCR，支持原版 `frlg_battle` / `FRLG_EN_ALL` �
 
 - `npm run test:frlg:execution`：内置生成器指纹、公共解释器兼容和 FRLG 生命周期。覆盖生成期间取消、重复开始、异常发送方、设备断开、提前完成事件、失败不保存和设备释放。
 - `tests/frlg-generated-runtime.py <脚本包 files 目录>`：检查 33 项脚本／库、1154 个标签、全部引用标签的图像和 1080p 坐标；10 种野生／静态／日文目标生成编译，覆盖两个入口；实际原版 ECS 生成 PID／IV、读入已知捕获个体并扫描得到 `7422 / 25296`，偏差 2 帧时更新校准并重试、精确命中停止；成功预校准按存档和上下文隔离。该目录也可来自安装包解压，不要求原版源码。
-- `FRLG_SCRIPT_PACKAGE=<发布 ZIP>` 配合 `npm run test:frlg:electron`：实际安装 → Electron → 生成器 → 公共 Python 执行器 → 原生模拟设备 → 停止／释放；截图验证目标、方案、运行日志及窄窗布局。
+- `FRLG_SCRIPT_PACKAGE=<发布 ZIP>` 配合 `npm run test:frlg:electron`：实际安装 → Electron → 原生生成器 → C++ ECS 宿主 → 原生模拟设备 → 停止／释放；截图验证目标、方案、运行日志及窄窗布局。
+- `npm run test:frlg:workflows:cpp`：26个完整生成入口回放（正式/时间轴），菜单、抓捕、完整反查/精确校准、取消、模拟断开/超时逐事件/请求/轨迹精确比较。相机/TIME/设备边界受控，详细范围见 [完整入口回放](FRLG_WORKFLOWS_CPP_PARITY.md)。
 - `node tools/check-script-package.cjs <发布 ZIP>`：生产安装校验、临时安装、两个入口编译和资源引用检查。
 - `npm run test:rng`：保留 467 组原版计算对照、65536 初始 Seed 索引以及完整结果契约。
 
 接入时已复现并修复公共解释器的三个缺口：字符串／数组 `IN`、函数参数局部修改、已声明全局 FOR 计数器被局部变量遮蔽。最后一个缺陷会让反查找到个体却记录帧数 `-1`，最小回归修复前失败，修复后由真实原版扫描和校准函数共同验证。新增标签预检可在发出按键前拒绝损坏图片或不合适的视频尺寸。
 
-尚未进行真实 Switch 的完整捕获验收，尤其是各地点 OCR、搜图阈值、随机场景和硬件时序。扫描／校准离线测试使用真实脚本函数及记录个体，跳过摄像头和手柄操作，不能称为实机全路线通过。新生成工程中的主脚本通用反查已调用 Python 扫描，并以原 ECS 逐项对照验证；这不代表主脚本中其他计算入口全部迁移，也没有宣称 C++ 加速或固定秒数。
+尚未进行真实 Switch 的完整捕获验收，尤其是各地点 OCR、搜图阈值、随机场景和硬件时序。扫描／校准离线测试使用真实脚本函数及记录个体，跳过摄像头和手柄操作，不能称为实机全路线通过。新生成工程中的通用反查已调用原生扫描，完整生成入口和其他计算回调也已分别对照冻结旧实现；单模块实测见对应C++文档，不等同于完整实机加速。
 
-本轮公共模块复核：54 项 Node 自动流程适配测试、7 项 OCR／标签测试通过。原有 `test_reverse_reads_notes_then_turns_and_retries_stats` 的旧断言未过滤 `activity` 事件，因此失败；在修改前 `0c47bf6` 导出的同一测试中复现，未更改珍钻业务或该断言。没有把整个 `test:automation:adapters` 命令报告为通过。
+历史公共模块复核曾在 `0c47bf6` 的 `test_reverse_reads_notes_then_turns_and_retries_stats` 因未过滤 `activity` 事件失败。2026-10-13迁移冻结点重跑未复现，当前 `test:automation:adapters` 67/67通过；这是基线复核结果，没有在迁移中放宽断言。BDSP完整原生迁移仍未完成。
 
 ## 资源更新
 
@@ -64,7 +65,7 @@ OCR 使用本应用已有 PP-OCR，支持原版 `frlg_battle` / `FRLG_EN_ALL` �
 3. 更新本地覆盖后同步更新补丁内容、`frlg-runtime-manifest.json` 中生成器和补丁的 SHA-256；确认补丁可重放、转换幂等、正式／时间轴新工程均含标记。已生成的旧工程不会自动更新；重启应用工作进程并重新生成方案。
 4. 设置 `FRLG_SCRIPT_CORPUS` 为实际脚本包目录，运行 `node --test tests/frlg-execution.cjs tests/frlg-execution-python.cjs`。其中 `tests/frlg-main-reverse-migration.py` 回放验证 R 提前 1000ms、松开和总等待保持原值、NX1／L／非 Blackout 动作保持原值、最短 Seed 拒绝边界和两种入口。另运行 `node tools/vendor-frlg-runtime.mjs --check`，并复测模式 8 非 TV 的启动视频及反查结果。
 
-此次执行回归通过。全量资源指纹检查仍有三处既有差异（`egg_settings_retry.ecs`、`shortcut_registration_egg.ecs`、`shortcut_registration_main.ecs`），与修改前 HEAD 一致；本地 Blackout R 生成器和补丁指纹已单独核对。同步维护时应按来源复核这些差异，不应为消除报错批量重写所有指纹。
+此次执行回归通过。历史检查曾有三处资源差异（`egg_settings_retry.ecs`、`shortcut_registration_egg.ecs`、`shortcut_registration_main.ecs`）；2026-10-13迁移冻结点的全量指纹检查已通过。原始记录见迁移baseline/fingerprints.json；同步维护仍须按来源核验，不应为消除报错批量重写指纹。
 
 ## 第0轮菜单定位修复（0.0.2）
 
