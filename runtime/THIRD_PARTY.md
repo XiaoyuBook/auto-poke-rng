@@ -19,7 +19,7 @@
 | auto-bdsp-rng / frlg-auto-rng Capture Broker | 用户提供的现有实现 | 单采集所有者、共享帧、MSMF transforms workaround、DirectShow 设置顺序、首帧/断流超时的行为参考 |
 | Windows SDK | 系统依赖 | MF/DirectShow 设备枚举、COM、命名共享内存/互斥量、串口、父进程句柄 |
 | [Project_Xs](https://github.com/Lincoln-LM/Project_Xs/tree/5439cec701e96280981a1fa6664cd8d0e885d514) | 固定 5439cec，MIT；原文件 SHA 在 `third_party/Project_Xs/manifest.json` | `blink_recovery.cpp`/`blink_timing.cpp` 移植观测恢复/首项搜索及原时间线规则；RNG 直接复用 PokeFinder、图像直接用 OpenCV；90 项含完整帧事件回放精确验证，Release 附 MIT 许可 |
-| [PokeFinder](https://github.com/Admiral-Fish/PokeFinder/tree/2d5c6afed9240f2bdb98634b5b8b1fab352aefa5) | 4.3.2，GPL-3.0-or-later；55 项源文件和资源，逐项 SHA 见 `third_party/PokeFinder/manifest.json` | 直接编译 BDSP 生成器、IVChecker 及 FRLG LCRNG/LCRNGReverse；FRLG 项目层负责旧筛选/枚举/顺序兼容，未修改上游 RNG 原文件 |
+| [PokeFinder](https://github.com/Admiral-Fish/PokeFinder/tree/2d5c6afed9240f2bdb98634b5b8b1fab352aefa5) | 4.3.2，GPL-3.0-or-later；64 项源文件和资源，逐项 SHA 见 `third_party/PokeFinder/manifest.json` | 直接编译 BDSP 生成器、IVChecker 及 FRLG LCRNG/LCRNGReverse；FRLG 项目层负责旧筛选/枚举/顺序兼容，未修改上游 RNG 原文件 |
 | 冻结 FRLG 原生数据 | 本应用基线 `3f2916c806a031de94b1380cac6dbbd9747fb6c1`，继承既有 FRLG/PokeFinder/Ten Lines 来源和 GPL 许可 | `assets/frlg/manifest.json` 固定 JSON 及四份原始 Seed 二进制；`tools/export-frlg-native-data.py` 仅为开发期导入工具，普通构建/原生运行不使用 Python |
 | [auto-bdsp-rng](https://github.com/XiaoyuBook/auto-bdsp-rng) 自动流程 | `494793ed467cd1a2ef376d5886d0add5924b620f`，GPL-3.0 | 定点/TID 状态机、delay 策略、OCR 规则、脚本与测试；固定快照、LICENSE 和逐文件 SHA-256 见 `third_party/bdsp-automation-reference/`。业务包迁入 `runtime/python/auto_bdsp_rng/`，Electron/React 接口重新适配，OCR 使用现有 PP-OCRv6 服务，未引入 Qt 界面或第二个硬件所有者 |
 

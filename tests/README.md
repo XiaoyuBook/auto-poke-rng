@@ -5,6 +5,9 @@
 | 命令 | 内容 |
 | --- | --- |
 | `npm test` | Vitest 单元和组件测试 |
+| `npm run test:production` | 生产无Python入口、packaged路径、资源清单/模块依赖审计的拒绝回归 |
+| `npm run package:win` / `npm run audit:release` | 构建完整Windows x64便携版、普通/延迟DLL及资源/许可清单，实测ZIP/目录字节数 |
+| `npm run test:release` | Playwright启动实际分发EXE；中文隔离profile/System32 PATH、全角色/实际React/ORT/脚本/生成/取消/重启/缺资源不回退、模块审计；前提及结果见[分发验收](../docs/CPP_MIGRATION_RELEASE.md) |
 | `npm run test:scripts:menu:electron` | 真实 Electron 验证新建脚本目录菜单不被裁切、长路径换行与滚动、不同窗口宽度与侧栏状态，以及选定目录创建脚本；截图保存于 `node_modules/.tmp/script-library-menu-review/` |
 | `npm run test:scripts:repository` | 空脚本库、旧文件迁移、脚本仓库下载与安装、文件保存和界面确认流程 |
 | `npm run test:scripts:package -- <ZIP 路径>` | 校验独立仓库的脚本包，在临时目录安装并逐个编译；不执行脚本，不写用户目录 |
