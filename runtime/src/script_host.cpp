@@ -7,6 +7,7 @@
 #include "frlg_script_compute.hpp"
 #include "frlg_script_stateful.hpp"
 #include "frlg_ocr_names.hpp"
+#include "frlg_script_flow.hpp"
 #include "script_video.hpp"
 #include <atomic>
 #include <condition_variable>
@@ -161,6 +162,8 @@ void ScriptHost::run(const Json& config) {
             [this](const Json& state){ emit_({{"event","script.bingo"},{"state",state}}); },
             [channel]{ return channel->cancelled.load(); });
         externs.insert(stateful.begin(),stateful.end());
+        auto flow = frlg::flow_extern_functions(script_dir, externs, [&logs](const auto& message) { logs.consume(message); });
+        externs.insert(flow.begin(), flow.end());
         ecs::RuntimeOptions options; options.extern_functions=externs;
         options.cancelled=[channel]{return channel->cancelled.load();};
         options.print=[&logs](const std::string& message,bool newline){logs.consume(message+(newline?"\n":""));};

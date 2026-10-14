@@ -440,10 +440,6 @@ ScriptCallbacks stateful_extern_functions(const std::filesystem::path& root,cons
         } catch (...) { return -1; }
     });
     merge_owned(egg,egg->callbacks());
-    // Stateless flow helpers are deliberately registered here so a generated
-    // project never falls through to a Python module for a simple decision.
-    add_callback(out,"是否狩猎地带",1,[](const Args&a){const int location=i32(a[0]);return int_json(location==54||location==55||location==56||location==57);});
-    add_callback(out,"目标获取是否支持",3,[](const Args&a){const int species=i32(a[0]),method=i32(a[1]),location=i32(a[2]);static const std::set<int> targets{1,4,7,24,35,63,97,101,106,107,123,127,129,131,133,137,138,140,142,143,144,145,146,147,150,175,243,244,245,249,250,386};return int_json(location>=54&&location<=57||targets.contains(species)||std::set<int>{101,102,103,201,202,203}.contains(method));});
     return out;
 }
 }

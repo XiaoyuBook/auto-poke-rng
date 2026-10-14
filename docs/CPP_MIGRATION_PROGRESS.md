@@ -248,3 +248,14 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - 正式ScriptRunner在中文空格独立目录/System32-only PATH/无效Python下执行；spawn和DLL审计无Python/ORT/开发目录，取消后无X指令、按键中性、租约可重获。坏快照在租约前失败，缺快照不回退。OCR文本与图像判定是固定回放，不替代实机。
 - 同机批量热请求：全库10,354调用从1009–1044ms到131–134ms，630表13,860调用从230–265ms到163–172ms。当前EXE 3,774,464 bytes，名称子集EXE/OpenCV/RapidFuzz许可合计67,992,636 bytes，非最终Electron包。详细三轮实测、资源和比较规则见 `FRLG_OCR_NAMES_CPP_PARITY.md`。
 - 下一步补齐FRLG流程辅助（包括孵蛋Seed等待）、主反查/timeline共享会话、状态边界差分与音频实验；随后BDSP/TID及最终生产Python入口清理、发布与整体验收。完整Goal保持active，无实机条件项目仍为未验证。用户artifacts及三份旧草稿保持原样。
+
+名称会话阶段提交：`f48c38b`。
+
+## 2026-10-14 FRLG流程辅助与孵蛋Seed等待
+
+- `frlg_script_flow.cpp`共用已验证Seed/Catalog/HEX查表与Boost.Multiprecision，补齐三项纯流程EXTERN。保留首个命中、版本/模式/机型校验顺序、NX偏移、索引校准和两行诊断；中间值/日志使用任意精度，返回ECS后才按原规则回绕。没有新依赖或重写查表。
+- 冻结Git旧行为 **5,832调用、9缺表调用、3宿主脚本**；全部物种/方法、两游戏十模式、首末/中间Seed、固定种子731、INT32端点/非法文本/Unicode、错误位置与日志精确一致。`npm run test:frlg:flow:cpp` **5/5**，旧stateful测试 **8/8**，重采黄金不变。
+- 最小回归先证明现有原生实现会在缺少`python_flow.json`时仍绑定辅助函数并发送后续X；现按旧宿主sidecar条件绑定，缺失时明确报错，不继续按键。属于纠正迁移实现差异，没有改动冻结旧产品行为。
+- 独立中文目录仅EXE/OpenCV/许可/JSON，System32-only PATH，无Python环境；完整差分及实际原生script角色执行通过，模块审计无Python/ORT/开发目录，报告`node_modules/.tmp/cpp-migration/flow-isolation.json`。没有硬件调用的性能优化诉求，完整宿主计时仍待反查/音频完成后统一测量。
+- Windows x64 Release全量构建、**8/8 CTest**、状态/名称/日志/表/宿主/生成客户端相邻回归 **105/105**通过。日志`flow-before.log`、`flow-after.log`、`flow-regressions.log`位于`node_modules/.tmp/cpp-migration/`。
+- 下一步先冻结/补齐Vote共同区和其他状态边界，再让主反查共享同一Vote会话。时间轴实际由生成ECS及TIME/WAIT执行，需验证真实入口时序，不能凭名称另造缺失模块。音频实验、BDSP/TID和最终发布仍未完成，Goal保持active。
