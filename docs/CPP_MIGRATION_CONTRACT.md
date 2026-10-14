@@ -30,7 +30,7 @@
 | `automation/precalibration.py`：预校准上下文、证据与持久化 | [Windows CNG](https://learn.microsoft.com/windows/win32/seccng/cng-portal)、[MoveFileExW](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-movefileexw)、已有 nlohmann/json/ECS Unicode | Windows 系统 API，无新增分发依赖；旧 SHA256 键/schema/JSON 字段不变 | 项目 marker、证据及旧键升级规则精确移植，104 冻结用例及生产原生 finalize 通过 |
 | `frlg_round_records.py`、`script_host.py`日志策略 | 冻结本项目规则；已有Boost.Regex 1.90.0、ECS Unicode/整数、nlohmann/json与Windows时钟 | 无新依赖；沿用Boost BSL；Unicode十进制/空白显式适配，不改变JSON数字类型 | 回合/出闪/细分/校准证据与compact/full过滤为项目专用规则；2,802消息与3个实际ECS脚本精确通过，正式宿主已绑定 |
 | `script_host.py`、`frlg_diagnostics.py`：预检、控制器请求和阶段诊断 | 已有ECS trace/Unicode/别名、nlohmann/json、标准to_chars、[Windows CNG SHA256](https://learn.microsoft.com/windows/win32/seccng/cng-portal) | 系统API及现有库，无新增包/DLL；生成器哈希提取为公共能力供宿主复用 | 项目两类阶段标记/事件上下文与生命周期适配；实际原生产物指纹替代Python源指纹，保留schema；29会话及5固定时钟轨迹通过 |
-| `automation_host.py`、`auto_bdsp_rng`：BDSP 流程 | [auto-bdsp-rng](https://github.com/XiaoyuBook/auto-bdsp-rng) `494793e`，现有 reference/test 快照 | GPL-3.0；不引入 Qt；共用原生硬件进程和 RNG | 项目状态机、delay/OCR/控制租约/记录适配，按旧事件序列回放 |
+| `automation_host.py`、`auto_bdsp_rng`：BDSP 流程 | [auto-bdsp-rng](https://github.com/XiaoyuBook/auto-bdsp-rng) `494793e`及冻结本地扩展；现有PokeFinder4.3.2 State、Boost1.90整数/正则、BlinkTracking、OpenCV/ORT、标准线程 | GPL-3.0/BSL/既有组件许可证；不引入Qt或新DLL，部署成本沿用现有原生服务 | 专有TID/定点/御三家状态机、参数/延迟/OCR/并发判闪/反查/日志适配；完整生产入口已切C++，复用/验证详见BDSP_WORKFLOWS_CPP_PARITY.md |
 | `keyboard_host.py`：全局键盘监听 | [Windows SDK LowLevelKeyboardProc](https://learn.microsoft.com/windows/win32/winmsg/lowlevelkeyboardproc)、现有原生进程/父进程观察 | Windows 系统 API，不需新的运行包；审计 EasyCon C#/PInvoke 后直接使用同一官方 API | 正式 JSONL v1 keyboard 角色；1,047 转换精确；隔离/真实钩子生命周期通过，交互桌面前台验证待恢复会话；详见 KEYBOARD_CPP_PARITY.md |
 | JSON/HTTP/RAII/测试/日志 | 已有 [nlohmann/json 3.12.0](https://github.com/nlohmann/json/tree/v3.12.0)、[cpp-httplib 0.20.1](https://github.com/yhirose/cpp-httplib/tree/v0.20.1)、C++ RAII、CTest、node:test、Vitest | 两库 MIT，固定 SHA；沿用既有测试基础设施，stdout 仅协议、stderr 诊断 | 只写 JSONL/事件与既有 Node 客户端适配，无新通用框架 |
 | 生产启动/配置/发布 | 现有 `runtime-client.cjs`、Electron、CMake/MSVC | 所有原生 DLL/模型/数据显式装入 Release；不带 `.deps/script-python`/Python 源码 | 需创建可复现发布/依赖审计，保留用户配置与脚本，不自动 push |
@@ -39,7 +39,7 @@
 
 图像标签复用方案已落实为 OpenCV/Windows API + EasyCon/冻结 Python 语义适配，300 项完整图像输出、101 项资源集合精确验证，正式预览及 ECS 执行宿主已接入。来源、许可证、测试 C04-IL/C05-IL/C06-IL/E04-IL/G03-IL 和实测见 [IMAGE_LABEL_CPP_PARITY.md](IMAGE_LABEL_CPP_PARITY.md)。
 
-2026-10-14 当前状态：ECS 编译/执行/资源/全部 FRLG EXTERN、阶段/OCR/音频诊断、生成 prepare 和完整BDSP TID入口均已接入生产 C++；下表早期测试行描述的是各阶段验证范围。BDSP定点/御三家自动流程仍是生产 Python 入口。完整 FRLG/TID 回放与真实硬件验证的边界见 D06/D10；最终发布 G02/G03 仍未通过验收。
+2026-10-14 当前状态：ECS 编译/执行/资源/全部 FRLG EXTERN、阶段/OCR/音频诊断、生成 prepare、完整BDSP TID/定点/御三家入口均已接入生产 C++；下表早期测试行描述的是各阶段验证范围。生产setup、开发oracle导出与最终分发清单仍待清理。完整回放与实机边界见 D06/D10/D11；最终发布 G02/G03 仍未通过验收。
 
 确定性输出按结构逐字段精确比较；数组顺序、重复项、去重首项、候选/排序、首个命中和错误类型/关键消息均属于契约。哈希语料使用既有 Python canonical JSON（键排序、紧凑分隔、保留数组顺序）。32 位回绕使用无符号运算再显式解释符号；ECS 除法向零截断、余数和位移先以旧测试实测确认，不能依赖 C++ 有符号溢出。
 
@@ -95,6 +95,7 @@
 | F05 主反查/细分/OCR生成转换 | 21个真实旧生成工程的中间文件、7种错误；49项冻结场景 | 全文件清单、ECS/备份原字节、JSON结构、错误消息及失败后文件状态精确 | `npm run test:frlg:generator-transforms:cpp` | 50/50通过（49场景+父测试）；完整prepare及对应运行时均已完成 |
 | C12/D09/D10/E13/G12 BDSP自动捕获/TID | 31完整PNG捕获、73Runner/6完整Session轨迹；固定731、重试/取消/迟到tick/Unicode/反查；React实际按钮与mock串口 | 所有候选/事件/Seed/日志/时钟/读取与资源关闭精确；真实共享帧和完整回放分别验证，测试EXE不分发 | `npm run test:bdsp:capture:cpp`；`npm run test:bdsp:tid:cpp`；`npm run test:bdsp:tid:electron`；`npm run benchmark:bdsp:tid:cpp` | TID93/93、捕获/工具/TID659/659、相邻472/472、9 CTest通过；kind:tid已切C++，定点/御三家待迁；性能和实机限制见BDSP_WORKFLOWS_CPP_PARITY.md |
 | G01 Release | Windows x64 MSVC/CMake | CTest、前端构建、DLL 完整/架构正确 | `npm run build:runtime`；`npm run build`；`npm run test:runtime` | 当前原生构建/9 CTest通过；最终发布待验证 |
+| B15/D11/E14/G13 定点与御三家 | 1,198有效核心黄金+3采集器证据、149Runner/18完整Session、50御三家、13observer、2,072反查、48判闪；真实后台线程和React | 所有事件/按键/候选/整数/识别结论精确；实际PokeFinder11候选和ORT两固定图片、mock控制器停止/断连重连与租约释放；中文隔离/spawn/DLL审计 | `test:bdsp:{static-core,static,starter,reverse,shiny}:cpp`、`test:bdsp:static:electron`、`benchmark:bdsp:static:cpp` | 核心1,202及相邻2,929项通过；282 Vitest/9 CTest/67 Node+24 Python adapters；生产统一C++，最终包与实机未验收 |
 | G02 无 Python | 独立发布目录、受控 PATH 和启动审计 | 所有主要功能，不读源码/.deps，不启动 Python，不改用户安装 | 发布/运行审计入口待实现 | 未验证 |
 | G03 性能/体积 | 同机同请求、冷/热、端到端/内核分开 | 全结果先相等，再比较实测耗时/内存/字节数 | 基准/产物清单入口待实现 | 未验证 |
 | H01 实机 | Switch、采集卡、串口、真实录制 | 正常/取消/拔插/时序/OCR 全路线 | 人工复现步骤随阶段补齐 | 未验证，模拟不可替代 |

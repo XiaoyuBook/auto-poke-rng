@@ -38,14 +38,7 @@ bool error_word(const std::string& line) {
 boost::smatch match(const std::string& line, const std::string& expression, bool full = false) {
     // Boost supplies the regex engine; only Python's frozen Unicode classes
     // need adaptation. Patterns here place these classes outside character sets.
-    static const auto classes = [] {
-        std::pair<std::string, std::string> result{"(?:[\\x09-\\x0d\\x1c-\\x20]", "(?:[0-9]"};
-        for (char32_t c = 0x80; c <= 0x10ffff; ++c) {
-            if (ecs::whitespace(c)) result.first += "|" + ecs::encode_utf8(std::u32string(1, c));
-            if (ecs::decimal(c) >= 0) result.second += "|" + ecs::encode_utf8(std::u32string(1, c));
-        }
-        result.first += ')'; result.second += ')'; return result;
-    }();
+    const auto& classes = ecs::regex_classes();
     static std::map<std::string, boost::regex> patterns;
     static std::mutex mutex;
     const boost::regex* regex;

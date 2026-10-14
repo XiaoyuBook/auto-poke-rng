@@ -201,6 +201,10 @@ Json integer_json(const Int& value) {
     throw Error("OverflowError", "delay result exceeds JSON integer range");
 }
 }
+Json normalize_delay_candidates(const Json& values) {
+    const Sample sample({{"candidates", values}});
+    Json result = Json::array(); for (const auto& value : sample.candidates) result.push_back(ecs::integer_value(value)); return result;
+}
 Json estimate_delay_profile(const Json& profile) {
     for (const auto* key : {"config", "samples"}) if (!profile.contains(key)) throw Error("KeyError", ecs::repr(Json(key)));
     const Config config(profile.at("config"));

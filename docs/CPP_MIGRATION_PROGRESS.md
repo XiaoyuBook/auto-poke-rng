@@ -17,10 +17,10 @@
 | --- | --- | --- |
 | 0 盘点、复用、契约、旧基线 | 已建立并持续扩展 | 已运行各旧入口；BDSP参考路由已修正，上游407/407及冻结应用439/439，无跳过 |
 | 1 FRLG 原生批量计算/搜索/反查 | 已实现并接入生产 | 467 项、规划、全部计算/查表、主反查/细分、Vote、BINGO、孵蛋反查均完成差分 |
-| 2 OCR/图像/眨眼 | 服务及 ECS 内部入口完成；BDSP 自动流程入口待接入 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
+| 2 OCR/图像/眨眼 | 服务、ECS及BDSP自动流程入口已原生化 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
 | 3 ECS/EasyCon | 编译器、执行器、完整 FRLG 宿主已原生化 | 资源/EXTERN/阶段与音频诊断、完整生成入口回放通过；实机未验证 |
-| 4 流程与项目生成/辅助服务 | FRLG 生产链与BDSP延迟/TID预览完成；BDSP/TID自动状态机待迁移 | 生成快照、历史数据/中文路径、键盘原生化；26 完整 FRLG 会话精确回放 |
-| 5 Electron 与生产依赖清理 | 多项服务和 FRLG 生成器已切换；BDSP 自动流程仍启动 Python | 每个生产入口进入 C++，移除 Python 启动/回退与生产资源 |
+| 4 流程与项目生成/辅助服务 | FRLG/TID/定点/御三家宿主已接原生并完成回放/页面集成 | 生成快照、历史数据/中文路径、键盘原生化；26 FRLG、6 TID及18定点完整会话精确回放 |
+| 5 Electron 与生产依赖清理 | 自动流程现统一启动C++；开发oracle导出、setup/分发资源仍待清理 | 每个生产入口进入 C++，移除 Python 启动/回退与生产资源 |
 | 6 Release/无 Python/性能体积 | 阶段构建、服务隔离与部分测量已完成；最终发布验收待完成 | 隔离产物运行主要功能、DLL/子进程审计、实测报告和文档 |
 
 ## 已核实的基线
@@ -359,3 +359,33 @@ BDSP工具阶段提交：`ca11982`。
 - 真实React开始/停止、9行ID、完整原生Session+真实ECS/mock串口通过；生产EXE/PKFRAME1采集取消、挂起请求/迟到回复、EOF/非法JSON、意外退出恢复/缺EXE失败、持B取消后无X且按键/租约释放、控制器断连重连均通过。中文独立目录、System32 PATH、无效Python，spawn/DLL审计通过。完整成功使用固定相机/clock测试EXE，生产EXE另验真实共享帧，范围如实区分。
 - 同机新进程完整固定31,534帧工作流，Python中位数2030.005/1894.726ms、C++836.993/760.609ms，减少58.8%/59.9%；这是同一宿主的回放开销，不是游戏时间收益。EXE4,434,944 bytes+OpenCV64,217,088 bytes，子集68,652,032 bytes，非最终包。详见`BDSP_WORKFLOWS_CPP_PARITY.md`及`bdsp-tid-performance.json`。
 - 下一步：完整定点/御三家Runner、脚本参数/校正/过场/逃跑/反查与并发判闪。已读取models和runner前380行，后段分批读取不能依赖被截断输出；生产`kind:static`仍Python。之后setup/资源/开发oracle入口清理、最终Release分发/全应用无Python和整体测量。Goal active；用户artifacts与三份旧草稿不变，实机仍未验证。
+
+完整TID阶段提交：`1ab0865`。
+
+## 2026-10-14 定点状态机继续实施（未提交、未切换生产）
+
+- 已完整读取旧Runner（至1930行）、scripts/models、宿主starter/shiny/monitor/reverse与StarterFlow。新增`bdsp_scripts`/`bdsp_static_core`/`bdsp_static`；复用Boost.Regex/Multiprecision、ECS Unicode、PokeFinder BlinkRng与现有TimelineClock，无新增DLL。
+- `tools/freeze-bdsp-static-core.py`冻结1,195项，ZIP69,839 bytes；参数/决策/线性与时间轴、Unicode/重复声明/全部旧脚本/INT32及大整数、取消精确通过，`npm run test:bdsp:static-core:cpp` **1,196/1,196**。旧脚本/Runner146/146；相邻眨眼/ECS/日志/TID96/96及9/9 CTest通过。
+- 首次时间轴采集保留了可变heap引用至最终序列化，原1,149黄金逐项不变，测试回放对应原延迟序列化；另新增46项即时深拷贝队列快照。二者均比较完整事件，唯一结构归一化是按(time,type,sequence)排列heap，时刻与RNG精确。不是修改黄金消除失败。
+- `tools/freeze-bdsp-static.py`冻结139条完整服务轨迹，ZIP63,735 bytes；`npm run test:bdsp:static:cpp` **140/140**，包含脚本/捕获/校正/过场/等待/动态调整/逃跑/反查/多轮/同步双表/延迟冻结/服务失败/取消及御三家服务边界。初采部分停止phase未实际到达，保留原样并新增7条带“必须触发停止”断言的路径；重复输入赋独立ID，旧期望不变。
+- 旧“动态调整后等待1帧”消息与实际没有sleep的行为不一致，兼容实现按实际行为保留，不在迁移中顺带修复。随机场景0/8在40步仍未终止是旧软件等待的状态振荡，原样保留、未宣称这些场景成功完成。
+- 仍需御三家真实接管/observer、并发判闪及反查Session冻结与实现、正式kind:static接入、React/共享帧/原生ECS/控制器/无Python隔离验证。之后完整Release发布、全调用链与资源审计/性能体积。Goal active，用户artifacts及三份旧草稿保留。
+- 当前代码全部未提交。日志在`node_modules/.tmp/cpp-migration/bdsp-static*`。共享TimelineClock变更已通过手动Blink回归；新增static代码用独立测试EXE，尚未声明生产定点迁移完成。
+
+## 2026-10-14 定点服务与宿主继续接入（未提交）
+
+- 御三家50旧样本（含29流程、12文本、9逐像素裁剪）51/51通过，observer13轨迹+真实线程测试15/15通过。后台读取不占计时锁，暂停恢复丢弃旧代次，关闭不阻塞关键按键；宿主取消挂起请求后join，已结束的观察器在下轮回收。
+- `bdsp_reverse.cpp`复用PokeFinder原样State::updateStats和既有OCR中文表；2,072项个性/完整Session.reverse/search服务记录，2,073/2,073通过。包含最大值同分/负EC/短IV/超byte兼容、候选顺序/重复、三次扩张、负delay过滤与超过int64中间值。反查延迟运算用Boost任意精度，无新DLL。
+- `bdsp_shiny.cpp`共用已验证关键词计时，标准线程包装只负责完成/错误/等待。48旧调度轨迹+采集证据检查50/50通过。初采混用了导入时绑定的真实时钟，原`bdsp-shiny-reference.zip`48项原样保留；修正显式monotonic边界另存`bdsp-shiny-clock-reference.zip`，所有输入逐项覆盖，不修改产品算法或断言。详见BDSP_WORKFLOWS_CPP_PARITY。
+- `automation_host.cpp`接入完整StaticRunner/御三家/判闪/反查，reader仅提交取消/匹配battle，只有主工作线程修改Runner；结束前取消所有pending并回收后台线程。18条冻结完整Session、真实19,019帧匹配/恢复/等待/脚本/判闪/反查/记录，19/19精确通过，ZIP73,567 bytes。
+- Electron自动worker现在统一启动原生automation，无失败后Python回退。新测试先复现static仍调用开发Python，再切换。独立中文目录/System32 PATH/无效Python、实际PKFRAME1采集和DLL审计、真实并发脚本/OCR停止/EOF/坏JSON/进程退出/迟到回复/游走battle ID/新会话通过，client12/12。成功并发轨迹使用同一Session测试EXE的固定相机/clock；实机和最终包未验证。
+- 正在补：御三家完整宿主的后台OCR/控制接管验证、实际React定点页面/原生RNG/ORT/ECS/控制释放；之后全量Release/相邻回归、同机性能、阶段提交。生产setup与开发参考pythonPath导出尚待移出，最终分发/全应用依赖和整体体积未完成。Goal active；用户artifacts及三份旧草稿保持不动。
+
+## 2026-10-14 定点/御三家阶段验证完成
+
+- 御三家完整Session真实后台线程5/5：12次按键、定位→选择→双区域判闪→反查保存，观察中/按键中取消及定位失败均通过。测试只在对白识别阶段放慢虚拟时钟，让后台OCR有调度机会；暂停观察器的时间轴阶段保持虚拟推进。产品时钟和按键规则未改，实机未验证。
+- 实际React定点页面完成原生PokeFinder的11候选、真实ORT两张固定图片、ECS/mock串口及完整Session，逐项对照旧识别黄金。生产EXE另验证真实PKFRAME1采集取消、持B时停止无后续X、租约释放、断连失败/重连成功；中文隔离目录、System32-only PATH、无效Python和spawn/DLL审计通过。成功回放仍使用测试EXE固定相机/时钟，测试EXE不分发。
+- 先复现超大正负`_闪帧`在过滤/请求计算中溢出或截断，新增10条旧Runner黄金；复用Boost任意精度修正，149轨迹+父测试150/150。时间轴增加3条旧INT64/80位帧数黄金，共享计数器改任意精度。即时复制采集阶段误把十进制标记dict重新传给旧int()的3条错误证据原样保留并单列，核心共1,198条有效旧行为+3条采集器证据，测试1,202/1,202；不是把这些错误当作产品期望，详见专文。
+- 最终组合回归中其余2,929项全部通过；修正上述3条采集器证据的比较路由后核心1,202项单独通过，共4,131项无跳过。Windows x64 Release、9/9 CTest、67 Node+24旧Python适配器、282/282 Vitest及实际React验证通过。日志位于`node_modules/.tmp/cpp-migration/bdsp-static-*`；核心边界最终日志`bdsp-counter-integer-after.log`。
+- 同机同输入新进程交替三轮，19,019帧完整定点宿主：普通非闪Python中位数2426.077ms/C++630.342ms；反查扩张2345.068ms/600.398ms，减少74.0%/74.4%。全部2,991/3,007事件先精确核对；外部OCR/search/script答案固定，非游戏时间或实机提速。生产EXE4,850,176 bytes，EXE/OpenCV子集69,067,264 bytes，仍非最终应用。
+- 下一步：移除生产pythonPath/setup依赖，修复开发oracle工具入口，采用成熟Electron打包工具建立明确资源清单；构建完整Windows x64分发并完成全调用链隔离、依赖与体积审计。Goal保持active；用户artifacts和三份旧草稿未动，不push。

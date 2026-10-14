@@ -2,6 +2,7 @@
 #include "common.hpp"
 #include "frame_hub.hpp"
 #include "blink_rng.hpp"
+#include "ecs_value.hpp"
 #include <array>
 #include <atomic>
 #include <memory>
@@ -31,22 +32,29 @@ EyeMatch match_blink_eye(const cv::Mat& frame,const cv::Mat& eye,const Json& roi
 class TimelineClock {
     BlinkRng& rng_;
     Json config_;
-    int64_t advances_;
+    ecs::Integer advances_;
     double starts_at_;
     bool started_=false;
-    std::priority_queue<std::pair<double,int>,std::vector<std::pair<double,int>>,std::greater<>> queue_;
+    bool defer_initial_ = false;
+    uint64_t sequence_ = 0;
+    using Scheduled = std::tuple<double, int, uint64_t>;
+    std::priority_queue<Scheduled, std::vector<Scheduled>, std::greater<>> queue_;
+    void push(double at, int kind) { queue_.emplace(at, kind, ++sequence_); }
 public:
     int delay2_count=10;
     std::optional<double> delay2_zero_at,delay2_at;
-    TimelineClock(BlinkRng& rng,Json config,int64_t advances,double now);
+    TimelineClock(BlinkRng& rng,Json config,const ecs::Integer& advances,double now,bool defer_initial=false);
     Json update(double now);
+    const ecs::Integer& advances() const { return advances_; }
+    double next_event_time() const;
+    Json schedule() const;
 };
 class BlinkTracking {
     BlinkRng rng_;
     Json config_;
     bool pokemon_,pending_=false;
     int npc_;
-    int64_t advances_;
+    ecs::Integer advances_;
     double next_at_;
 public:
     std::optional<int> countdown;
@@ -56,6 +64,8 @@ public:
     BlinkTracking(BlinkRng rng,Json config,std::optional<int64_t> matched_advance,double offset,double now);
     bool request_timeline();
     Json update(double now);
+    double next_time() const { return timeline ? timeline->next_event_time() : next_at_; }
+    Json snapshot() const;
 };
 
 // Clock-injected capture processor shared by the live service and recorded replay.
