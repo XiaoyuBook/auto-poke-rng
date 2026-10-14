@@ -237,3 +237,14 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - `npm run test:ecs:video:cpp`：31回放+1正式客户端隔离。中文独立目录、System32 PATH、无Python，三种识别执行和三类视频失败后按键/租约释放通过；推理开始时取消只允许中性释放，无后续按键。spawn/DLL审计报告见`node_modules/.tmp/cpp-migration/script-video-isolation.json`。
 - OCR/图像/集合/宿主/日志/控制器相邻回归 **630/630**，冻结重采不变、全量Release和 **8/8 CTest**通过。一次测试发布器文件占用造成链接失败，退出后顺序重建已通过；以后构建与执行同一EXE的测试保持顺序。
 - 仍需OCR名称会话/主反查/timeline、音频实验、状态边界差分、BDSP/TID和无Python最终发布。真实硬件/OCR准确率/长时序未验证，完整Goal未完成。详细比较规则与初采语法样本说明见`ECS_CPP_PARITY.md`。
+
+脚本图像阶段提交：`0b44629`。
+
+## 2026-10-14 OCR名称与遇敌范围会话
+
+- `frlg_ocr_names.cpp`直接复用RapidFuzz C++ 3.3.4单位权重Levenshtein，项目适配保留分数、剪枝、完整候选/诊断顺序、范围切换和清空。沿用已有查表和Unicode能力，无新DLL；固定官方归档及解压文件SHA、附MIT许可，普通构建不使用Python。
+- 冻结旧Git及正式0.0.2资源包：**9会话、25,997次调用、29坏/边界快照、8真实旧宿主脚本**。覆盖383名称、固定种子42错字、全部630遇敌表、别名范围/平手/Unicode、开始识别/取消后新运行、实际生成的图像确认包装及遇敌槽加载函数。
+- `npm run test:frlg:ocr-names:cpp` **48/48**，旧名称测试 **14/14**，相邻回归 **133/133**、全量Windows Release和 **8/8 CTest**通过。新测试先失败、实现后全精确通过，重采不改变既有黄金行。仅归一化真实耗时和时钟，诊断scores/scoredCount和业务结论不放宽。
+- 正式ScriptRunner在中文空格独立目录/System32-only PATH/无效Python下执行；spawn和DLL审计无Python/ORT/开发目录，取消后无X指令、按键中性、租约可重获。坏快照在租约前失败，缺快照不回退。OCR文本与图像判定是固定回放，不替代实机。
+- 同机批量热请求：全库10,354调用从1009–1044ms到131–134ms，630表13,860调用从230–265ms到163–172ms。当前EXE 3,774,464 bytes，名称子集EXE/OpenCV/RapidFuzz许可合计67,992,636 bytes，非最终Electron包。详细三轮实测、资源和比较规则见 `FRLG_OCR_NAMES_CPP_PARITY.md`。
+- 下一步补齐FRLG流程辅助（包括孵蛋Seed等待）、主反查/timeline共享会话、状态边界差分与音频实验；随后BDSP/TID及最终生产Python入口清理、发布与整体验收。完整Goal保持active，无实机条件项目仍为未验证。用户artifacts及三份旧草稿保持原样。

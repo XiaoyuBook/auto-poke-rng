@@ -14,6 +14,8 @@
     "test:ecs:video:cpp": "node --test --test-concurrency=1 tests/script-host-video-cpp.cjs tests/script-host-video-client.cjs",
     "test:frlg:script-compute:cpp": "node --test tests/frlg-script-compute-cpp.cjs",
     "test:frlg:script-tables:cpp": "node --test tests/frlg-script-tables-cpp.cjs",
+    "test:frlg:ocr-names:cpp": "node --test --test-concurrency=1 tests/frlg-ocr-names-cpp.cjs tests/frlg-ocr-names-client.cjs",
+    "benchmark:frlg:ocr-names:cpp": "node tools/benchmark-frlg-ocr-names.cjs",
     "test:frlg:stateful:cpp": "node --test tests/frlg-stateful-cpp.cjs",
     "test:frlg:script-logs:cpp": "node --test tests/frlg-script-logs-cpp.cjs",
     "test:frlg:precalibration:cpp": "node --test tests/frlg-precalibration-cpp.cjs",

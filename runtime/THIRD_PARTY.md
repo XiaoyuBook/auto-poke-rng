@@ -5,6 +5,7 @@
 | [OpenCV](https://github.com/opencv/opencv/tree/4.12.0) | 4.12.0，Apache-2.0 | 实际采集、像素转换、JPEG/PNG 编码；未自研视频驱动 |
 | [cpp-httplib](https://github.com/yhirose/cpp-httplib/tree/v0.20.1) | 0.20.1，MIT | loopback HTTP、MJPEG 流与连接管理；未自研 HTTP 协议栈 |
 | [nlohmann/json](https://github.com/nlohmann/json/tree/v3.12.0) | 3.12.0，MIT | JSON 编解码和参数检查 |
+| [RapidFuzz C++](https://github.com/rapidfuzz/rapidfuzz-cpp/tree/v3.3.4) | 3.3.4，MIT；官方归档和所有使用的头文件由 `tools/setup-native-rapidfuzz.ps1` 核验 | OCR 名称单位权重 Levenshtein 距离，Unicode 码点输入；header-only，无新增 DLL，Release 附 MIT 许可。排名/剪枝/别名/遇敌限制为冻结项目规则适配 |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime/releases/tag/v1.30.0) | 官方 1.30.0 Windows x64 CPU SDK，MIT，归档/DLL SHA 固定在构建脚本 | C++ OCR 官方推理 API；发布携带 LICENSE 与 ThirdPartyNotices；设备/RNG 角色延迟加载 |
 | [RapidOCR](https://pypi.org/project/rapidocr/3.9.2/) | 3.9.2，Apache-2.0；`third_party/rapidocr-reference/manifest.json` 校验 wheel RECORD 中的原始参考文件 | `src/ocr.cpp` 移植生产预处理/后处理兼容语义；旧参考 Python 不进入发布目录 |
 | [Clipper / pyclipper](https://github.com/fonttools/pyclipper/tree/f998920369565dca56d346bb30c5741e273f0b9b) | Clipper 6.4.2、pyclipper 1.4.0；核心 Boost-1.0、包装 MIT | 直接编译旧 Python 所用的同版多边形扩展库；原文件和许可保存在 `third_party/clipper` |
