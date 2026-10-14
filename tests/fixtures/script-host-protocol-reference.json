@@ -685,6 +685,26 @@
       ]
     },
     {
+      "id": "ocr-missing-frame-mapping",
+      "text": "$text=OCR(0,0,10,10,\"eng\")\nA 1",
+      "video": {
+        "sharedMemory": {
+          "version": 1,
+          "slots": 2,
+          "capacity": 300,
+          "mapping": "Local\\AutoPokeMissingFrame-9de852b6-2a08-4d49-84a1-391a9e20baeb",
+          "mutex": "Local\\AutoPokeMissingFrame-9de852b6-2a08-4d49-84a1-391a9e20baeb-mutex"
+        }
+      },
+      "events": [
+        {
+          "event": "script.done",
+          "status": "failed",
+          "message": "[WinError 2] 系统找不到指定的文件。"
+        }
+      ]
+    },
+    {
       "id": "alias-final",
       "text": "press a",
       "events": [

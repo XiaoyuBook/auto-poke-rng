@@ -4,6 +4,7 @@
 #include "image_label_assets.hpp"
 #include "ocr.hpp"
 #include "shared_frames.hpp"
+#include "legacy_windows_error.hpp"
 
 namespace poke {
 struct ScriptVideo::Impl {
@@ -17,16 +18,21 @@ struct ScriptVideo::Impl {
         return {{"sequence", frame.sequence}, {"timestampNs", std::to_string(frame.timestamp_ns)}, {"width", frame.bgr.cols}, {"height", frame.bgr.rows}};
     }
     std::shared_ptr<const Frame> read_frame() {
-        auto frame = frames->latest().frame;
-        if (!frame) throw std::runtime_error("视频帧暂不可用");
-        return frame;
+        try {
+            auto frame = frames->latest().frame;
+            if (!frame) throw std::runtime_error("视频帧暂不可用");
+            return frame;
+        } catch (const SharedFrameSystemError& error) {
+            throw legacy_windows_error(error.system_error);
+        }
     }
     Impl(const Json& config, const Json& metadata, const std::filesystem::path& root, Emit emit, Emit diagnostics_sink)
         : output(std::move(emit)), diagnostic(std::move(diagnostics_sink)), requires_ocr(metadata.value("has_ocr", false)), diagnostics(config.value("diagnostics", Json(false)) == true) {
         const auto video = config.value("video", Json::object());
         if (!video.contains("sharedMemory") || video.at("sharedMemory").empty())
             throw std::runtime_error("脚本需要搜图或 OCR，请先连接视频源");
-        frames = std::make_unique<SharedFrameReader>(video.at("sharedMemory"));
+        try { frames = std::make_unique<SharedFrameReader>(video.at("sharedMemory")); }
+        catch (const SharedFrameSystemError& error) { throw legacy_windows_error(error.system_error); }
         ImageLabelCollection collection;
         bool label_ocr = false;
         if (!metadata.at("external_labels").empty()) {

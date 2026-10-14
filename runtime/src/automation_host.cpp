@@ -9,6 +9,7 @@
 #include "bdsp_reverse.hpp"
 #include "bdsp_shiny.hpp"
 #include "shared_frames.hpp"
+#include "legacy_windows_error.hpp"
 #include "ecs_value.hpp"
 #include <wincrypt.h>
 #include <opencv2/imgcodecs.hpp>
@@ -128,13 +129,7 @@ struct Session {
             if (!value) throw Error("RuntimeError", "公共视频源没有可用的新画面");
             return value->bgr;
         } catch (const SharedFrameSystemError& error) {
-            wchar_t buffer[2048]{};
-            const auto length = FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr,
-                error.system_error, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), buffer, DWORD(std::size(buffer)), nullptr);
-            const auto message = length ? ecs::encode_utf8(ecs::trim(ecs::codepoints(utf8(std::wstring(buffer, length))))) : "Windows error";
-            const auto type = error.system_error == ERROR_FILE_NOT_FOUND || error.system_error == ERROR_PATH_NOT_FOUND ? "FileNotFoundError"
-                : error.system_error == ERROR_ACCESS_DENIED ? "PermissionError" : "OSError";
-            throw Error(type, "[WinError " + std::to_string(error.system_error) + "] " + message);
+            throw legacy_windows_error(error.system_error);
         }
     }
     Json ocr_operation(const cv::Mat& image, const std::string& operation, Json options=Json::object()) {
@@ -193,13 +188,7 @@ struct Session {
         io.wall_time = [&] { return wall(); }; io.sleep = [&](double seconds) { sleep(seconds); }; io.stop = cancellation.get_token();
         try { return capture_seed(config, previous, tid_mode, exit_scene, io); }
         catch (const SharedFrameSystemError& error) {
-            wchar_t buffer[2048]{};
-            const auto length = FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr,
-                error.system_error, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), buffer, DWORD(std::size(buffer)), nullptr);
-            const auto message = length ? ecs::encode_utf8(ecs::trim(ecs::codepoints(utf8(std::wstring(buffer, length))))) : "Windows error";
-            const auto type = error.system_error == ERROR_FILE_NOT_FOUND || error.system_error == ERROR_PATH_NOT_FOUND ? "FileNotFoundError"
-                : error.system_error == ERROR_ACCESS_DENIED ? "PermissionError" : "OSError";
-            throw Error(type, "[WinError " + std::to_string(error.system_error) + "] " + message);
+            throw legacy_windows_error(error.system_error);
         } catch (const Error& error) {
             if (error.code.starts_with("FRAME_")) throw Error("RuntimeError", error.what());
             throw;
