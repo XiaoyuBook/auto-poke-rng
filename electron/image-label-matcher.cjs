@@ -1,6 +1,6 @@
 const { spawn } = require('node:child_process');
-const path = require('node:path');
 const fs = require('node:fs');
+const { runtimeExecutable } = require('./runtime-path.cjs');
 
 const METHODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14];
 const validImage = value => typeof value === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(value)
@@ -10,7 +10,7 @@ const validRect = value => value && ['x', 'y', 'width', 'height'].every(key => N
 
 class ImageLabelMatcher {
   constructor({ executable } = {}) {
-    this.executable = executable || process.env.AUTO_POKE_RUNTIME || path.join(__dirname, '..', 'runtime', 'bin', 'Release', 'poke-runtime.exe');
+    this.executable = runtimeExecutable(executable);
     this.children = new Set(); this.closed = false;
   }
   async match({ imageBase64, label } = {}) {

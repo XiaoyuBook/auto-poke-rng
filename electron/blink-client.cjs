@@ -2,6 +2,7 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { runtimeExecutable } = require('./runtime-path.cjs');
 
 const busy = state => ['starting', 'preview', 'capturing', 'solving', 'tracking', 'countdown', 'timeline', 'stopping'].includes(state.status);
 const integer = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
@@ -64,7 +65,7 @@ function validateConfig(input, video) {
 }
 
 function registerBlink({ ipcMain, getMainWindow, getVideo, spawnProcess = spawn, chooseConfig, isAutomationBusy = () => false, executable }) {
-  const nativeExecutable = executable || process.env.AUTO_POKE_RUNTIME || path.join(__dirname, '..', 'runtime', 'bin', 'Release', 'poke-runtime.exe');
+  const nativeExecutable = runtimeExecutable(executable);
   const spawnBlink = () => spawnProcess(nativeExecutable, ['--role', 'blink', '--parent-pid', String(process.pid)], {
     windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, OPENCV_LOG_LEVEL: 'ERROR' },
   });

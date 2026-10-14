@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
-const { pythonPath } = require('../electron/frlg-rng-client.cjs');
+const { pythonPath } = require('./python-reference.cjs');
 const fixture = require('../tests/fixtures/frlg-golbat-plan.json');
 
 const reference = process.argv[2];

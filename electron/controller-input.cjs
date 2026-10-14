@@ -1,6 +1,6 @@
 const { spawn } = require('node:child_process');
-const path = require('node:path');
 const { EventEmitter } = require('node:events');
+const { runtimeExecutable } = require('./runtime-path.cjs');
 
 function keyCodeToVirtualKey(code) {
   if (!code) return null;
@@ -186,7 +186,7 @@ class ControllerInputManager extends EventEmitter {
     if (version !== this.activationVersion || !this.connected || this.closed) throw new Error('键盘捕获启动已取消。');
     if (this.starting) return this.starting;
     if (this.child) return;
-    const executable = process.env.AUTO_POKE_RUNTIME || path.join(__dirname, '..', 'runtime', 'bin', 'Release', 'poke-runtime.exe');
+    const executable = runtimeExecutable();
     this.starting = new Promise((resolve, reject) => {
       const child = this.spawnKeyboard(executable, ['--role', 'keyboard', '--parent-pid', String(process.pid)], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, OPENCV_LOG_LEVEL: 'ERROR' } });
       this.child = child;

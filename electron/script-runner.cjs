@@ -1,6 +1,7 @@
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { runtimeExecutable } = require('./runtime-path.cjs');
 
 class ScriptRunner {
   constructor({ controller, rootDirectory, getVideo, getAudio, emit }) {
@@ -40,7 +41,7 @@ class ScriptRunner {
     this.cancelValidation?.();
     const { root, absolute } = await this.resolveScript(relative);
     if (version !== this.validationVersion) return { cancelled: true };
-    const executable = process.env.AUTO_POKE_RUNTIME || path.join(__dirname, '..', 'runtime', 'bin', 'Release', 'poke-runtime.exe');
+    const executable = runtimeExecutable();
     const child = spawn(executable, ['--role', 'script', '--parent-pid', String(process.pid)], {
       windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, OPENCV_LOG_LEVEL: 'ERROR' },
     });
@@ -98,7 +99,7 @@ class ScriptRunner {
       const state = await this.controller.call('controller.status');
       checkStopped();
       if (state.status !== 'connected') throw new Error('请先连接伊机控。');
-      const executable = process.env.AUTO_POKE_RUNTIME || path.join(__dirname, '..', 'runtime', 'bin', 'Release', 'poke-runtime.exe');
+      const executable = runtimeExecutable();
       child = spawn(executable, ['--role', 'script', '--run', '--parent-pid', String(process.pid)], {
         windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, OPENCV_LOG_LEVEL: 'ERROR' },
       });

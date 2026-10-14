@@ -1,14 +1,14 @@
 const { spawn } = require('node:child_process');
 const { EventEmitter } = require('node:events');
-const path = require('node:path');
 const fs = require('node:fs');
+const { runtimeExecutable } = require('./runtime-path.cjs');
 
 // One supervised child per hardware role. A stalled video driver never kills the controller.
 class RuntimeClient extends EventEmitter {
   constructor({ role = 'video', executable, testMode = false } = {}) {
     super();
     this.role = role;
-    this.executable = executable || process.env.AUTO_POKE_RUNTIME || path.join(__dirname, '..', 'runtime', 'bin', 'Release', 'poke-runtime.exe');
+    this.executable = runtimeExecutable(executable);
     this.testMode = testMode;
     this.pending = new Map(); this.counter = 0; this.child = null; this.starting = null;
   }

@@ -5,6 +5,15 @@ const fs=require('node:fs');
 const os=require('node:os');
 const {EventEmitter}=require('node:events');
 const {ScriptRunner}=require('../electron/script-runner.cjs');
+const vm=require('node:vm');
+const {createRequire}=require('node:module');
+
+function runnerWithSpawn(spawn){
+  const filename=path.resolve(__dirname,'../electron/script-runner.cjs'),module={exports:{}},load=createRequire(filename);
+  vm.runInNewContext(fs.readFileSync(filename,'utf8'),{module,exports:module.exports,__dirname:path.dirname(filename),process,Buffer,setTimeout,clearTimeout,setInterval,clearInterval,performance,
+    require:name=>name==='node:child_process'?{spawn}:load(name)},{filename});
+  return module.exports.ScriptRunner;
+}
 
 function deferred(){let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};}
 for(const phase of ['path','status']){
@@ -12,9 +21,9 @@ for(const phase of ['path','status']){
     const gate=deferred(),entered=deferred();let launches=0,statusCalls=0;
     const controller=new EventEmitter();
     controller.call=async()=>{statusCalls++;if(phase==='status'){entered.resolve();return gate.promise;}return {status:'connected'};};
-    const runner=new ScriptRunner({controller,emit:()=>{}});
+    const ObservedRunner=runnerWithSpawn(()=>{launches++;throw Error('unexpected process launch');});
+    const runner=new ObservedRunner({controller,emit:()=>{}});
     runner.resolveScript=async()=>{if(phase==='path'){entered.resolve();await gate.promise;}return {root:'.',absolute:path.resolve('test.rng')};};
-    runner.pythonPath=()=>{launches++;throw Error('unexpected process launch');};
     const starting=runner.start({text:'A 1',path:'test.rng'});
     await entered.promise;
     await runner.stop();
