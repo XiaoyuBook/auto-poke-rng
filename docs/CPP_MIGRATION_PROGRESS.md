@@ -259,3 +259,12 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - 独立中文目录仅EXE/OpenCV/许可/JSON，System32-only PATH，无Python环境；完整差分及实际原生script角色执行通过，模块审计无Python/ORT/开发目录，报告`node_modules/.tmp/cpp-migration/flow-isolation.json`。没有硬件调用的性能优化诉求，完整宿主计时仍待反查/音频完成后统一测量。
 - Windows x64 Release全量构建、**8/8 CTest**、状态/名称/日志/表/宿主/生成客户端相邻回归 **105/105**通过。日志`flow-before.log`、`flow-after.log`、`flow-regressions.log`位于`node_modules/.tmp/cpp-migration/`。
 - 下一步先冻结/补齐Vote共同区和其他状态边界，再让主反查共享同一Vote会话。时间轴实际由生成ECS及TIME/WAIT执行，需验证真实入口时序，不能凭名称另造缺失模块。音频实验、BDSP/TID和最终发布仍未完成，Goal保持active。
+
+## 2026-10-14 Vote投票与跨轮共同区兼容
+
+- `frlg_vote.cpp`抽出独立VoteSession供正式宿主及后续主反查共同持有；复用已验证计算回调的舍入/MSE、Seed查表、Boost任意精度整数和标准稳定排序，无新库或DLL。删除旧状态模块中可能溢出的int算式，保留非负余数、负索引/slice、首项平手、配置改变但未reset时的IndexError。
+- 从冻结旧Git取得 **33连续会话、7,145调用、完整终态及4真实宿主脚本**。包含INT32两端/负周期与窗口、随机731、共同区容量/重复/排序/缺Seed、校准样本和平手。检查端点对超过JS精确范围整数显式编码，正式ECS返回边界保留32位转换；未放宽断言、未更换黄金期望。
+- `npm run test:frlg:vote:cpp` **39/39**通过。最小回归先复现缺`python_vote.json`时仍执行原生回调及后续X，现按旧host条件注册，错误/源码位置和后续无按键通过。原stateful测试保留全部断言，只将输入准备为含sidecar的真实工程；CTest内核显式创建Vote，不借此放宽生产条件。
+- 正式ScriptRunner在独立中文目录/System32-only PATH/无效Python下执行，模拟原生controller验证失败后中性按键和租约释放。测试等待每个脚本进程实际退出才删自己的临时目录，修正Windows占用导致的EPERM。此为计算/宿主隔离回放，不是实机、最终发布包或完整应用验证。
+- 全量Windows x64 Release、**8/8 CTest**、状态/flow/compute/tables/host/logs/生成客户端相邻 **63/63**通过。结果在`node_modules/.tmp/cpp-migration/vote-{build,after,regressions}.log`；`vote-host-before.log`保留修复前失败证据。
+- 下一步冻结主反查与自适应细分的逐调用、完整候选/投票状态和真实生成入口，再复用PokeFinder/VoteSession实现。BINGO/孵蛋反查状态边界、音频实验、BDSP/TID及最终依赖审计仍剩余；完整Goal保持active。用户artifacts及三份旧草稿未修改、未提交。

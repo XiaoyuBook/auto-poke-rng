@@ -18,6 +18,7 @@
     "benchmark:frlg:ocr-names:cpp": "node tools/benchmark-frlg-ocr-names.cjs",
     "test:frlg:stateful:cpp": "node --test tests/frlg-stateful-cpp.cjs",
     "test:frlg:flow:cpp": "node --test tests/frlg-script-flow-cpp.cjs",
+    "test:frlg:vote:cpp": "node --test --test-concurrency=1 tests/frlg-vote-cpp.cjs tests/frlg-vote-client.cjs",
     "test:frlg:script-logs:cpp": "node --test tests/frlg-script-logs-cpp.cjs",
     "test:frlg:precalibration:cpp": "node --test tests/frlg-precalibration-cpp.cjs",
     "test:frlg:generator-libraries:cpp": "node --test tests/frlg-generator-libraries-cpp.cjs",
