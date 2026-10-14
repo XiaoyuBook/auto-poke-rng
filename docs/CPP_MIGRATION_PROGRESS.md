@@ -290,3 +290,11 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - `npm run test:frlg:bingo:cpp`对应 **31内核+5正式客户端**通过，旧stateful **8/8**、相邻 **58/58**、全量Windows x64 Release及 **8/8 CTest**通过。前后日志及`bingo-isolation.json`位于`node_modules/.tmp/cpp-migration/`。
 - 正式客户端独立中文目录/System32-only PATH/无效Python执行，实际spawn/DLL无Python/ORT/开发路径。超大TV范围增加可中断检查，不改变未取消结果；测试证明回调内部取消不发布半成品表格、不发送后续X、按键中性和租约释放。实机未验证，BINGO不单独声称性能收益，完整宿主/包实测继续后续阶段。
 - 下一步：孵蛋反查。已核查旧实现的负索引、HEX解析、RNG推进与初始化错误；其中非法IV范围写入`观察已设置`而不是清空`observation_set`是冻结旧实现可复现缺陷，兼容迁移应先保留并单列，不能静默修复。音频实验、完整FRLG/BDSP/TID编排、最终生产Python移除与发布验收仍未完成，Goal保持active。
+
+## 2026-10-14 孵蛋反查兼容与正式宿主
+
+- `frlg_egg_reverse.cpp`替换旧不完整内联类，复用PokeFinder RNG/跳步、既有性别表和Unicode/Boost整数。核实上游EggGenerator3的排序/遗传移动边界与旧产品不同，保留冻结专有规则，没有照搬导致候选变化。
+- 冻结271会话、3,008调用及9个旧宿主脚本，ZIP141,995 bytes；包括266原样旧Python会话及5项独立LCG跳步边界（先18组旧逐步交叉验证），全部候选、内部状态、返回/错误和生产事件精确通过。新样本先复现缺sidecar、负索引/HEX/初始化错误等迁移差异，未放宽断言或修改旧期望。
+- `npm run test:frlg:egg-reverse:cpp` **283/283**，旧stateful **8/8**，相邻 **221/221**，全量Windows x64 Release、**8/8 CTest**通过。真实生成库在独立中文目录/System32 PATH/无效Python执行，spawn/DLL审计通过；长扫描中取消后无后续X，按键及租约释放，新会话结果不继承取消状态。
+- 同机新进程正式宿主401×401扫描：Python1181–1258ms，C++218–229ms，中位数减少约82%；含启动及模拟控制器，不是实机或最终应用收益。完整测量、复用、精确命令和旧缺陷见`FRLG_EGG_REVERSE_CPP_PARITY.md`及`node_modules/.tmp/cpp-migration/egg-reverse-*.{log,json}`。
+- 下一步音频实验：已完整读旧实现/测试，0.85阈值仅诊断，不得参与抓捕或增加控制等待；优先OpenCV DFT和Windows官方WAV能力、既有cpp-httplib读取独立音频进程。之后完整FRLG/BDSP/TID与最终生产Python移除、Release包及全应用依赖验收。Goal保持active，用户artifacts和三份旧草稿不变。

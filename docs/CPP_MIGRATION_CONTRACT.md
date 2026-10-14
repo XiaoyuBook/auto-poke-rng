@@ -6,6 +6,7 @@
 
 | 旧实现/职责 | 采用来源、版本与地址 | 兼容性、许可证/分发及成本 | 项目专用部分/状态 |
 | --- | --- | --- | --- |
+| `frlg_egg_reverse_runtime.py`：孵蛋Held/Pickup反查与遗传会话 | 既有[PokeFinder 4.3.2 LCRNG](https://github.com/Admiral-Fish/PokeFinder/blob/2d5c6afed9240f2bdb98634b5b8b1fab352aefa5/Core/RNG/LCRNG.hpp)、已验证性别表/Unicode解析；核对同提交`Core/Gen3/Generators/EggGenerator3.cpp` | 既有GPL/Boost许可，无新DLL；上游按Held排序且avoid移动到size，冻结旧Python按Pickup排序且只移动到size−1，不能直接替换整个生成器 | 只适配旧扫描/遗传/筛选/保存顺序、初始化错误与会话状态；非法IV范围误写`观察已设置`的旧缺陷先保留。271会话/9宿主脚本通过，正式入口已接入 |
 | `frlg_bingo_runtime.py`：计数格、显示文本、TV归一和稳定簇 | 既有nlohmann/json、Boost.Multiprecision 1.90.0、标准容器；冻结FRLG显示逻辑与原ECS测试 | 无新依赖；该逻辑为项目专用状态/格式，没有可直接替代的上游原生模块 | 全部32回调、30连续会话/2,848调用、GUI事件/独立文本及完整状态通过；修正生产绑定、辅助回调及整数边界，保留±4格与死区规则 |
 | `frlg_vote_runtime.py`：投票、校准和跨轮共同区 | 已验证的计算/Seed回调、Boost.Multiprecision 1.90.0与标准容器/稳定排序；项目冻结源码 `3f2916c` | 沿用既有GPL/BSL，无新增DLL；通用舍入/MSE直接调用现有计算实现 | 项目窗口、首项平手、状态重置及负索引兼容；33连续会话/7,145调用/完整终态、4旧宿主脚本通过。VoteSession供主反查共享，不另建投票历史 |
 | `frlg_main_reverse_runtime.py`与`frlg_candidate_refinement.py`：主扫描/候选选择/细分 | 直接复用上列PokeFinder LCRNG/跳步、已验证VoteSession与36计算回调；原项目没有可直接替代本地细分策略的C++组件 | 无新增依赖；保留原GPL/BSL分发与来源，冻结旧调用/生成脚本轨迹 | 原生状态桥、扫描顺序、收集/排序及既有细分策略已接生产；108会话/7宿主脚本全精确，详见FRLG_MAIN_REVERSE_CPP_PARITY.md |
@@ -43,6 +44,7 @@
 
 | ID/模块 | 输入/固定样本 | 旧行为/期望及比较 | 执行入口 | 状态 |
 | --- | --- | --- | --- | --- |
+| A11/B13/D04 孵蛋反查 | 271旧Git/独立跳步会话、3,008调用/9宿主脚本；固定731、四方法/三兼容率、保存上限/候选顺序、负索引/初始化/HEX/INT32边界 | 每次返回/错误、完整候选及终态精确；旧缺陷保留；正式宿主中文隔离/无Python、缺sidecar/取消后无后续控制、租约释放；5项大跳步另用独立模运算，先18次旧逐步交叉验证 | `npm run test:frlg:egg-reverse:cpp`；`tools/freeze-frlg-egg-reverse.py`；`npm run benchmark:frlg:egg-reverse:cpp` | 283/283、旧8/8、相邻221/221、Release/8 CTest通过；实测与局限见FRLG_EGG_REVERSE_CPP_PARITY.md；无实机证明 |
 | A01 FRLG 批量 | `frlg-compute-reference.json`，随机种子 731、512 IV | 467 项 count/SHA 精确，Static/Wild 1/2/4、筛选/顺序/游走 | `npm run test:rng` | 旧通过 |
 | A02 索引/边界/缓存 | 65536 Seed、IV 档位、替换 Seed 表 | 独立距离、穷举计数、重复/偏移、取消/工作量错误 | `python tests/frlg-compute-regressions.py` | 旧通过（A01 内） |
 | A03 planner | 大嘴蝠/御三家 fixture、0–10000 慢查询 | 完整 JSON、同档完成后选优、冷/热一致 | `node --test tests/frlg-rng-host.cjs`；`tools/profile-frlg-planner.py --timing-only` | 旧 JSON 通过；基准待采 |
