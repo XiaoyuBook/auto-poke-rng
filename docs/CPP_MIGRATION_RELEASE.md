@@ -60,7 +60,7 @@ node tests/release-electron.cjs 'D:/path/to/Auto Poke RNG-win32-x64'
 
 同机同输入已有性能证据（i7-11800H / Windows11；含义/原始三轮见各专文）：FRLG慢搜索热请求Python约7.05–7.07s/C++约74.6–75.5ms；OCR收益主要在启动，热推理接近；完整BDSP固定帧/虚拟时钟会话中位数减少74.0%/74.4%；孵蛋反查401×401扫描约减少82%。这些是计算/宿主墙钟，不代表游戏实际等待或设备时序提速。
 
-必须同时报告退化：完整FRLG工程热生成Python约341–422ms/C++约1511–1595ms，慢约3.7–4.5倍；保持旧生成语义，本轮不做无关性能重构。尚无旧版完整Electron分发实测，不声称完整包缩小了多少。最终阶段复测另追加，保留阶段原数据。
+必须同时报告退化：完整FRLG工程热生成Python约341–422ms/C++约1511–1595ms，慢约3.7–4.5倍；保持旧生成语义，本轮不做无关性能重构。尚无旧版完整Electron分发实测，不声称完整包缩小了多少。最终阶段复测如下，保留阶段原数据。
 
 2026-10-14 18:39–18:41 最终实现复测（同一i7-11800H/Windows 11、串行运行、结果先精确校对）。每行前三次为“新进程首请求 / 热请求1 / 热请求2”，单位ms；生成器首请求包含启动、搜索及prepare，热请求仅prepare。未清理OS文件缓存，不把单次冷进程测量视为冷磁盘性能：
 
@@ -81,7 +81,31 @@ BDSP完整定点会话使用同源回放EXE，19,019帧、外部OCR/搜索/脚�
 
 命令为`benchmark:frlg:cpp`、`benchmark:frlg:generator:cpp`、`benchmark:ocr:cpp`、`benchmark:bdsp:static:cpp`；原始JSON在`node_modules/.tmp/cpp-migration/*performance.json`，最终交付另保存到发布目录`benchmarks/`。更早阶段测量保留在review目录`previous-benchmarks/`，未覆写为更好看的值。
 
-最终回归修复`e130b89`保留脚本视频映射失败的旧WinError诊断：冻结旧宿主新增1项先失败后通过，原黄金不变。修复后611项Node、9项CTest、8项开发Python参考全部通过；分发拒绝回归3/3、脚本仓库42 Node+27 Vitest、原467计算黄金所在的两个旧入口均通过。最终包验收结果待下面补记，不能将这些结果等同于所有实机验收通过。
+最终回归修复`e130b89`保留脚本视频映射失败的旧WinError诊断：冻结旧宿主新增1项先失败后通过，原黄金不变。修复后611项Node、9项CTest、8项开发Python参考全部通过；分发拒绝回归3/3、脚本仓库42 Node+27 Vitest、原467计算黄金所在的两个旧入口均通过。最终包验收结果见下节，不能将这些结果等同于所有实机验收通过。
+
+## 最终本地交付（2026-10-14 18:48）
+
+成品来自干净提交`baf28b4ee4334d0b5483f93cd49e0c3d224dda09`（`dirty:false`）；后续报告提交只记录验收，不改变该包对应的源码。产物根目录：`release/0.1.0-win-x64-NjDFmD/`。
+
+- 应用：`Auto Poke RNG-win32-x64/Auto Poke RNG.exe`。
+- 应用ZIP：`auto-poke-rng-0.1.0-win-x64.zip`，**226,482,469 bytes**（216.0 MiB），SHA256 `67418f74b9a640630a9e39de76538e465ac7b5dc27ef79a03de20f3c87664ab8`。
+- 对应源码ZIP：`auto-poke-rng-0.1.0-source.zip`，**60,710,986 bytes**，SHA256 `cabc924efe310fda3084bf02327509120771d5124a2766d9e1cf002bd745a4ec`。1,529个文件与该提交的Git树一致，未包含用户artifacts和三个未跟踪草稿。
+- 应用目录：**514,639,375 bytes**（490.8 MiB），706个文件、31个x64 EXE/DLL。使用Windows .NET ZipArchive/SHA256独立读取压缩包，706个条目的尺寸及SHA逐一与已运行目录一致。
+- 原生EXE：**4,851,200 bytes**，SHA256 `660fa869fbd01e25c7ae507deca1a3c520d362dd5c087c69f949a0670ac196cb`，与本轮性能复测的EXE一致。
+
+| 最终包构成 | 字节 |
+| --- | ---: |
+| Electron及根目录CRT | 387,180,414 |
+| React/应用JS/两个Node运行模块 | 6,363,098 |
+| C++ EXE/DLL/CRT/数据/原生许可 | 88,830,231 |
+| OCR模型与清单 | 31,751,677 |
+| 其他第三方许可 | 513,955 |
+
+`package:win`、`audit:release`、`test:release`全部成功。成品12组验收、35个子进程、10个原生角色、31次实际DLL模块采样通过；stdout非JSON行0，正常退出时存活子进程0。正式React截图已人工检查，成品测试成功后只清理自己的临时副本。缺模型/EXE负例失败且无Python或开发目录回退。
+
+完整证据：`verification-cbZshU/report.json`、`process-trace.json`、重启/缺资源trace及`frlg-packaged.png`；逐文件/DLL清单`dependency-audit.json`；原始测量`benchmarks/`（此前数据在`previous/`）；命令结果与兼容缺陷修复前后证据`validation-logs/`。应用ZIP不包含这些开发验证文件。早期失败测试的13份Temp副本因清理被自动审批审查拒绝而保留，不影响此成品，报告未删除。
+
+原有3项npm开发依赖告警未升级处理，报告`validation-logs/release-npm-audit.json`；相关concurrently/shell-quote/source-map-js不在Node生产白名单。前端大chunk与部分测试目标未使用ORT的链接提示保持原状态；构建退出码为0。
 
 ## 未验证与复现要求
 
