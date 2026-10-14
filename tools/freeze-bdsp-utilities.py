@@ -116,6 +116,8 @@ with tempfile.TemporaryDirectory(prefix='bdsp-utilities-oracle-') as temporary:
     for index, limit in enumerate([None, '10', 1.5, True, False]):
         record('tid/range-type-' + str(index), {'command': 'tid-preview', 'seed': seeds[0], 'frame_threshold': limit})
     record('tid/ui-upper-bound', {'command': 'tid-preview', 'seed': ['12345678', '9ABCDEF0', '11111111', '22222222'], 'frame_threshold': 250000})
+    record('tid/command-before-kind', {'command': 'tid-preview', 'kind': 'tid', 'seed': seeds[0], 'frame_threshold': 4})
+    record('delay/command-before-kind', {'command': 'delay-estimate', 'kind': 'tid', 'profile': {'config': {}, 'samples': []}})
 
 document = {'reference_revision': REVISION, 'random_seed': 731, 'cases': cases}
 if DESTINATION.exists():

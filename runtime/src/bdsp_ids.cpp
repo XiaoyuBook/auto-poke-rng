@@ -1,5 +1,6 @@
 #include "automation_utilities.hpp"
 #include "blink_rng.hpp"
+#include "bdsp_munchlax.hpp"
 #include <Core/Gen8/Generators/IDGenerator8.hpp>
 #include <Core/Gen8/States/IDState8.hpp>
 #include <algorithm>
@@ -25,19 +26,17 @@ Json generate_ids(const std::array<uint32_t, 4>& words, uint32_t initial, uint32
 }
 Json tid_elapsed(const std::array<uint32_t, 4>& words, const Json& frames, int64_t current, const CancelCheck& cancelled) {
     if (frames.empty()) return Json::array();
-    BlinkRng rng(words);
-    double next = rng.range_float(3.0, 12.0) + 0.285, last = 0;
+    MunchlaxCounter counter;
+    counter.reset(current, words, 0.0);
     std::set<int64_t> ordered;
     for (const auto& frame : frames) ordered.insert(frame.get<int64_t>());
     std::map<int64_t, double> times{{current, 0.0}};
-    int64_t advance = current;
     for (const auto frame : ordered) {
-        while (advance < frame) {
-            if (advance % 1024 == 0 && cancelled && cancelled()) return Json::array();
-            ++advance; last = next;
-            next = last + (rng.range_float(3.0, 12.0) + 0.285);
+        while (counter.current < frame) {
+            if (counter.current % 1024 == 0 && cancelled && cancelled()) return Json::array();
+            counter.advance_one();
         }
-        if (frame >= current) times[frame] = frame > current ? last : 0.0;
+        if (frame >= current) times[frame] = frame > current ? *counter.last : 0.0;
     }
     Json result = Json::array();
     for (const auto& frame : frames) {
