@@ -80,9 +80,6 @@ app.whenReady().then(async () => {
   frlgRng = registerFrlgRng({
     ipcMain,
     getMainWindow: () => mainWindow,
-    // Calculation uses the native RNG process. This explicit development
-    // override currently applies only to the not-yet-migrated project generator.
-    sourceRoot: process.env.FRLG_AUTO_RNG_ROOT || undefined,
     isBusy: () => devices.isAutomationBusy(),
   });
   blink = registerBlink({ ipcMain, getMainWindow: () => mainWindow, getVideo: () => devices.getState().video, isAutomationBusy: () => devices.isAutomationBusy() });

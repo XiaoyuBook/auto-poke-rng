@@ -20,7 +20,7 @@
 | 2 OCR/图像/眨眼 | 服务、ECS及BDSP自动流程入口已原生化 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
 | 3 ECS/EasyCon | 编译器、执行器、完整 FRLG 宿主已原生化 | 资源/EXTERN/阶段与音频诊断、完整生成入口回放通过；实机未验证 |
 | 4 流程与项目生成/辅助服务 | FRLG/TID/定点/御三家宿主已接原生并完成回放/页面集成 | 生成快照、历史数据/中文路径、键盘原生化；26 FRLG、6 TID及18定点完整会话精确回放 |
-| 5 Electron 与生产依赖清理 | 自动流程现统一启动C++；开发oracle导出、setup/分发资源仍待清理 | 每个生产入口进入 C++，移除 Python 启动/回退与生产资源 |
+| 5 Electron 与生产依赖清理 | 生产启动/setup及oracle导出已清理；分发清单进入下一阶段 | 所有角色统一原生路径，打包路径不回退开发目录；Python仅开发参考 |
 | 6 Release/无 Python/性能体积 | 阶段构建、服务隔离与部分测量已完成；最终发布验收待完成 | 隔离产物运行主要功能、DLL/子进程审计、实测报告和文档 |
 
 ## 已核实的基线
@@ -389,3 +389,13 @@ BDSP工具阶段提交：`ca11982`。
 - 最终组合回归中其余2,929项全部通过；修正上述3条采集器证据的比较路由后核心1,202项单独通过，共4,131项无跳过。Windows x64 Release、9/9 CTest、67 Node+24旧Python适配器、282/282 Vitest及实际React验证通过。日志位于`node_modules/.tmp/cpp-migration/bdsp-static-*`；核心边界最终日志`bdsp-counter-integer-after.log`。
 - 同机同输入新进程交替三轮，19,019帧完整定点宿主：普通非闪Python中位数2426.077ms/C++630.342ms；反查扩张2345.068ms/600.398ms，减少74.0%/74.4%。全部2,991/3,007事件先精确核对；外部OCR/search/script答案固定，非游戏时间或实机提速。生产EXE4,850,176 bytes，EXE/OpenCV子集69,067,264 bytes，仍非最终应用。
 - 下一步：移除生产pythonPath/setup依赖，修复开发oracle工具入口，采用成熟Electron打包工具建立明确资源清单；构建完整Windows x64分发并完成全调用链隔离、依赖与体积审计。Goal保持active；用户artifacts和三份旧草稿未动，不push。
+
+定点阶段提交：`868f382`。
+
+## 2026-10-14 生产启动与开发参考分离
+
+- 移除Electron最后的pythonPath导出；新增`runtime-path.cjs`共用Node path和Electron官方app.isPackaged，生产只选择resources/runtime，开发使用原有Release目录，保留显式AUTO_POKE_RUNTIME覆盖；缺文件不回退。全部角色已接同一解析器，无新依赖。
+- `setup:runtime`只运行原生构建。旧安装器移为`setup-python-reference.ps1`/`setup:reference`，历史setup-script-host手动入口转调原生构建。开发解释器解析移至tools；修复planner对照/脚本包检查对已删除生产Python接口的引用，保留tests兼容导入。
+- 两条生产回归先失败后通过；原生客户端64/64、adapters67 Node+24 Python、实际React定点页、标准setup:runtime通过。planner两场景真实旧源码对照通过；FRLG0.0.2和BDSP阿尔宙斯0.0.4在临时目录安装、全部入口原生编译及旧标签检查通过。取消预检测试从已失效pythonPath桩改为观察实际spawn，保留原断言。
+- 只读审计确认本机ignored start-gui.bat只调用npm/dev，无Python；未修改用户启动文件。C++运行源码没有CreateProcess/ShellExecute/system/popen启动另一个解释器。生产依赖最终证据仍以分发目录审计为准。
+- 下一步复用官方`@electron/packager 20.3.0`（BSD-2-Clause）及`@electron/asar 4.3.1`（MIT），保留锁定Electron44.4.3，采用明确应用资源清单及EXE/DLL外置；记录分发许可与对应源码、x64依赖、隔离主要功能及实测体积。最终包和实机尚未验收，Goal active。

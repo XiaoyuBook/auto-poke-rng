@@ -1,12 +1,7 @@
 const { spawn } = require('node:child_process');
-const path = require('node:path');
-const fs = require('node:fs');
-function pythonPath() {
-  const bundled = path.join(__dirname, '..', '.deps/script-python', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-  return process.env.AUTO_POKE_PYTHON || (fs.existsSync(bundled) ? bundled : 'python');
-}
+const { runtimeExecutable } = require('./runtime-path.cjs');
 function startWorker(config, { event = () => {}, request = async () => { throw Error('未知自动流程请求'); }, spawnProcess = spawn } = {}) {
-  const executable = process.env.AUTO_POKE_RUNTIME || path.join(__dirname,'../runtime/bin/Release/poke-runtime.exe');
+  const executable = runtimeExecutable();
   const args = ['--role','automation','--run','--parent-pid',String(process.pid)];
   const child = spawnProcess(executable, args, {
     windowsHide:true, stdio:['pipe','pipe','pipe'], env:{...process.env,OPENCV_LOG_LEVEL:'ERROR'},
@@ -50,4 +45,4 @@ function startWorker(config, { event = () => {}, request = async () => { throw E
     try{return await done;}finally{clearTimeout(timer);}
   }};
 }
-module.exports={startWorker,pythonPath};
+module.exports={startWorker};

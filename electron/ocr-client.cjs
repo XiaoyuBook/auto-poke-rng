@@ -1,12 +1,12 @@
 const { spawn } = require('node:child_process');
-const path = require('node:path');
 const fs = require('node:fs');
+const { runtimeExecutable } = require('./runtime-path.cjs');
 
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 
 class OcrClient {
   constructor({ executable } = {}) {
-    this.executable = executable || process.env.AUTO_POKE_RUNTIME || path.join(__dirname, '..', 'runtime', 'bin', 'Release', 'poke-runtime.exe');
+    this.executable = runtimeExecutable(executable);
     this.child = null;
     this.starting = null;
     this.cancelChild = null;

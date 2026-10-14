@@ -1,5 +1,5 @@
 const {spawnSync}=require('node:child_process');
-const {pythonPath}=require('../electron/automation-worker.cjs');
+const {pythonPath}=require('./python-reference.cjs');
 const path=require('node:path');
 const cwd=path.resolve(__dirname,'..');
 const commands=[

@@ -1,6 +1,6 @@
 # 测试入口
 
-在项目根目录运行。设备测试支持 Windows x64，使用 Node.js 22.12+、CMake/CTest 3.24+ 和 Python 3.12+。首次运行先执行 `npm install`、`npm run setup:runtime`；修改 C++ 后先执行 `npm run build:runtime`，避免测试旧二进制。
+在项目根目录运行。原生测试使用Windows x64、Node.js22.12+、CMake/CTest3.24+。先执行`npm install`、`npm run setup:runtime`；修改C++后重新构建。旧差分/参考命令另外需要`npm run setup:reference`的Python3.12+环境，生产和原生构建不依赖它。迁移新增的全部命令、输入、比较方式及真实硬件边界见 [迁移测试矩阵](../docs/CPP_MIGRATION_CONTRACT.md)。
 
 | 命令 | 内容 |
 | --- | --- |
@@ -27,7 +27,7 @@
 
 视频测试必须保留 `--test-concurrency=1`，合成源也受采集所有权互斥量约束。运行前断开开发应用的视频源；不要同时启动另一套设备测试。新增回归本身不捕获真实键盘，完整 `test:runtime` 中已有的键盘钩子退出测试会启动实际钩子，仅映射 F24。
 
-Python 默认使用 `.deps/script-python`；可通过 `AUTO_POKE_PYTHON` 指定解释器。独立调试帧读取契约不需要采集卡或 C++ 进程，也不依赖第三方 Python 包：
+开发参考默认使用`.deps/script-python`；新工具优先读取`AUTO_POKE_REFERENCE_PYTHON`，旧工具仍兼容`AUTO_POKE_PYTHON`。这些变量不影响生产。独立调试旧帧读取契约不需要采集卡或C++进程：
 
 ```powershell
 python -X utf8 runtime/tests/test_frames.py
