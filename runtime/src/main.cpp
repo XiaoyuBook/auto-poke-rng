@@ -20,6 +20,7 @@
 #include "frlg_audio.hpp"
 #include "frlg_audio_observer.hpp"
 #include "audio_reader.hpp"
+#include "automation_utilities.hpp"
 #include <iostream>
 
 int main(int argc,char** argv) {
@@ -35,7 +36,7 @@ int main(int argc,char** argv) {
     std::mutex output;
     Emit emit=[&](const Json& value) { std::lock_guard lock(output); std::cout<<value.dump()<<std::endl; };
     try {
-        if (role!="video" && role!="audio" && role!="controller" && role!="rng" && role!="ocr" && role!="image" && role!="blink" && role!="keyboard" && role!="script") throw Error("INVALID_ARGUMENT","Unknown runtime role");
+        if (role!="video" && role!="audio" && role!="controller" && role!="rng" && role!="ocr" && role!="image" && role!="blink" && role!="keyboard" && role!="script" && role!="automation") throw Error("INVALID_ARGUMENT","Unknown runtime role");
         Handle parent_handle(parent ? OpenProcess(SYNCHRONIZE,FALSE,parent) : nullptr);
         if (parent && !parent_handle.get()) throw Error("PARENT_MISSING","Cannot observe parent process");
         std::unique_ptr<CaptureService> capture;
@@ -52,7 +53,7 @@ int main(int argc,char** argv) {
         else if(role=="ocr") ocr=std::make_unique<OcrService>();
         else if(role=="blink") blink=std::make_unique<BlinkService>(emit);
         else if(role=="keyboard") keyboard=std::make_unique<KeyboardService>(emit);
-        if (role=="script" && run_script) {
+        if ((role=="script" || role=="automation") && run_script) {
             std::jthread guard([&](std::stop_token stop) {
                 while (!stop.stop_requested()) {
                     if (parent_handle.get() && WaitForSingleObject(parent_handle.get(),100)==WAIT_OBJECT_0) ExitProcess(0);
@@ -62,7 +63,8 @@ int main(int argc,char** argv) {
             emit({{"event","runtime.ready"},{"protocol",1},{"role",role}});
             std::string startup;
             if (!std::getline(std::cin,startup)) return 0;
-            ScriptHost host(std::cin,emit); host.run(Json::parse(startup));
+            if (role=="script") { ScriptHost host(std::cin,emit); host.run(Json::parse(startup)); }
+            else automation::run_utility_host(std::cin,emit,Json::parse(startup));
             return 0;
         }
         std::jthread guard([&](std::stop_token stop) {
@@ -92,6 +94,10 @@ int main(int argc,char** argv) {
                 auto method=ocr?request.value("method",std::string("ocr.inspect")):request.at("method").get<std::string>();
                 if (method=="shutdown") { emit({{"id",id},{"ok",true},{"result",Json::object()}}); break; }
                 auto params=request.value("params",Json::object());
+                if (role == "automation") {
+                    if (method != "automation.command") throw Error("UNKNOWN_METHOD", "Unknown automation method: " + method);
+                    emit({{"id",id},{"ok",true},{"result",automation::utility_command(params)}}); continue;
+                }
                 if (role == "script" && method == "script.logs") {
                     emit({{"id",id},{"ok",true},{"result",script_logs_command(params)}}); continue;
                 }

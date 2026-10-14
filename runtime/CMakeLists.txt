@@ -43,6 +43,8 @@ if(MSVC)
 endif()
 add_library(pokefinder_bdsp STATIC
   "${POKEFINDER}/Core/Gen8/Generators/StaticGenerator8.cpp"
+  "${POKEFINDER}/Core/Gen8/Generators/IDGenerator8.cpp"
+  "${POKEFINDER}/Core/Parents/Filters/IDFilter.cpp"
   "${POKEFINDER}/Core/Gen8/Profile8.cpp"
   "${POKEFINDER}/Core/Parents/Profile.cpp"
   "${POKEFINDER}/Core/Parents/States/State.cpp"
@@ -89,10 +91,11 @@ target_sources(runtime_core PRIVATE src/frlg_audio.cpp)
 target_sources(runtime_core PRIVATE src/audio_reader.cpp)
 target_sources(runtime_core PRIVATE src/frlg_audio_observer.cpp)
 target_sources(runtime_core PRIVATE src/frlg_script_bindings.cpp)
+target_sources(runtime_core PRIVATE src/automation_utilities.cpp src/bdsp_delay.cpp)
 target_link_libraries(runtime_core PRIVATE rapidfuzz::rapidfuzz)
 target_sources(runtime_core PRIVATE src/frlg_project_common.cpp src/frlg_project_seeds.cpp src/frlg_project_prepare.cpp src/script_logs.cpp src/script_diagnostics.cpp src/fingerprint.cpp src/script_video.cpp)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)
-add_library(pokefinder_blink STATIC src/blink_rng.cpp)
+add_library(pokefinder_blink STATIC src/blink_rng.cpp src/bdsp_ids.cpp)
 target_include_directories(pokefinder_blink PRIVATE include "${DEPS}")
 target_link_libraries(pokefinder_blink PUBLIC pokefinder_bdsp)
 set_target_properties(pokefinder_blink PROPERTIES CXX_STANDARD 23)
