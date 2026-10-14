@@ -2,6 +2,12 @@
 #include "frame_hub.hpp"
 
 namespace poke {
+// Existing consumers retain the protocol code/message; adapters that previously
+// exposed ctypes.WinError can also preserve the underlying Windows diagnostic.
+struct SharedFrameSystemError : Error {
+    DWORD system_error;
+    SharedFrameSystemError(DWORD value, const char* message) : Error("SHARED_MEMORY", message), system_error(value) {}
+};
 // Fixed little-endian v1 ABI. All access, including headers, holds the named mutex.
 // Producer tries the mutex without waiting: a slow external reader cannot block capture.
 struct SharedHeader {

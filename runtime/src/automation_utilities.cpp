@@ -6,8 +6,7 @@
 #include <thread>
 
 namespace poke::automation {
-namespace {
-std::string type_name(const Json& value) {
+std::string python_type(const Json& value) {
     if (value.is_null()) return "NoneType";
     if (value.is_boolean()) return "bool";
     if (value.is_number_integer()) return "int";
@@ -15,6 +14,7 @@ std::string type_name(const Json& value) {
     if (value.is_string()) return "str";
     return value.is_array() ? "list" : "dict";
 }
+namespace {
 const Json& required(const Json& object, const std::string& key) {
     if (!object.contains(key)) throw Error("KeyError", ecs::repr(Json(key)));
     return object.at(key);
@@ -25,7 +25,7 @@ std::array<uint32_t, 4> seed_words(const Json& words) {
     std::array<uint32_t, 4> result{};
     for (size_t i = 0; i < result.size(); ++i) {
         const auto& value = words.at(i);
-        if (!value.is_string()) throw Error("AttributeError", "'" + type_name(value) + "' object has no attribute 'strip'");
+        if (!value.is_string()) throw Error("AttributeError", "'" + python_type(value) + "' object has no attribute 'strip'");
         auto text = ecs::trim(ecs::codepoints(value.get<std::string>()));
         if (text.size() >= 2 && text[0] == U'0' && (text[1] == U'x' || text[1] == U'X')) text.erase(0, 2);
         const auto label = "S" + std::to_string(i);
@@ -46,7 +46,7 @@ Json utility_command(const Json& config, const CancelCheck& cancelled) {
         const auto words = seed_words(required(config, "seed"));
         const auto& threshold = required(config, "frame_threshold");
         if (threshold.is_string()) throw Error("TypeError", "can only concatenate str (not \"int\") to str");
-        if (!threshold.is_number() && !threshold.is_boolean()) throw Error("TypeError", "unsupported operand type(s) for +: '" + type_name(threshold) + "' and 'int'");
+        if (!threshold.is_number() && !threshold.is_boolean()) throw Error("TypeError", "unsupported operand type(s) for +: '" + python_type(threshold) + "' and 'int'");
         if (threshold.is_number_float()) {
             if (threshold.get<double>() < -1) throw Error("ValueError", "max_advances must be non-negative");
             throw Error("TypeError", "'float' object cannot be interpreted as an integer");

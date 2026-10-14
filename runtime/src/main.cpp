@@ -21,6 +21,7 @@
 #include "frlg_audio_observer.hpp"
 #include "audio_reader.hpp"
 #include "automation_utilities.hpp"
+#include "automation_host.hpp"
 #include <iostream>
 
 int main(int argc,char** argv) {
@@ -64,7 +65,7 @@ int main(int argc,char** argv) {
             std::string startup;
             if (!std::getline(std::cin,startup)) return 0;
             if (role=="script") { ScriptHost host(std::cin,emit); host.run(Json::parse(startup)); }
-            else automation::run_utility_host(std::cin,emit,Json::parse(startup));
+            else automation::run_host(std::cin,emit,Json::parse(startup));
             return 0;
         }
         std::jthread guard([&](std::stop_token stop) {

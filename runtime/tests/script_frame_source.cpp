@@ -39,6 +39,12 @@ int main() {
                 frame.sequence = 1; frame.timestamp_ns = now_ns(); frame.session = uuid();
                 shared = std::make_unique<SharedFrames>(frame); shared->publish(frame); paused = false;
                 result = {{"sharedMemory", shared->descriptor()}, {"status", "connected"}, {"session", "fixed-video"}, {"width", frame.bgr.cols}, {"height", frame.bgr.rows}};
+            } else if (method == "image") {
+                std::ifstream file(std::filesystem::path(wide(params.at("path"))), std::ios::binary);
+                const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)), {});
+                const auto image = cv::imdecode(bytes, cv::IMREAD_COLOR);
+                if (!shared || image.empty() || image.size() != frame.bgr.size()) throw std::runtime_error("Fixture frame size changed");
+                frame.bgr = image; ++frame.sequence; frame.timestamp_ns = now_ns(); shared->publish(frame);
             } else if (method == "hold") {
                 held.reset(OpenMutexW(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE, wide(shared->descriptor().at("mutex")).c_str()));
                 if (!held.get() || WaitForSingleObject(held.get(), 1000) != WAIT_OBJECT_0) throw std::runtime_error("Cannot hold fixture mapping mutex");

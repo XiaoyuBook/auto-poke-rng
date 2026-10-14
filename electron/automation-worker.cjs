@@ -8,7 +8,7 @@ function pythonPath() {
 function startWorker(config, { event = () => {}, request = async () => { throw Error('未知自动流程请求'); }, spawnProcess = spawn } = {}) {
   // These commands are fully migrated; other automation commands remain on the
   // explicitly selected legacy host until their state-machine parity is complete.
-  const native = config.command === 'delay-estimate' || config.command === 'tid-preview';
+  const native = ['delay-estimate','tid-preview','calibrate'].includes(config.command);
   const executable = native ? (process.env.AUTO_POKE_RUNTIME || path.join(__dirname,'../runtime/bin/Release/poke-runtime.exe')) : pythonPath();
   const args = native ? ['--role','automation','--run','--parent-pid',String(process.pid)] : ['-u',path.join(__dirname,'../runtime/python/automation_host.py')];
   const child = spawnProcess(executable, args, {
