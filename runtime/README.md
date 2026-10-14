@@ -99,4 +99,4 @@ npm run test:electron
 
 `--test-mode` 才允许 synthetic/mock；普通构建运行不会把模拟设备当作真设备。测试覆盖多消费者、跨 Python/C++ 共享内存、原版 `.IL` 搜图端到端、缺帧、会话切换、设备占用、包编码、函数导入、连续脚本、运行错误后的按键释放、取消、独占控制、设备进程退出、Electron 实际接线与旧布局回归。界面验证截图保存在 `node_modules/.tmp/device-review`。
 
-测试通过不等于实机验收。仍需用目标采集卡/固件验证协商分辨率和实际帧率、不同后端、拔插、长时间运行、输入时序与释放行为。当前未制作安装包。
+测试通过不等于实机验收。仍需用目标采集卡/固件验证协商分辨率和实际帧率、不同后端、拔插、长时间运行、输入时序与释放行为。`npm run package:win`制作完整Windows x64便携ZIP，附模型、VC运行库和许可；`audit:release`/`test:release`验证包内原生调用及依赖，详见[分发验收](../docs/CPP_MIGRATION_RELEASE.md)。

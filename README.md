@@ -37,6 +37,17 @@ npm run dev
 npm run build
 ```
 
+构建完整 Windows x64 便携版并验证分发：
+
+```powershell
+npm ci
+npm run package:win
+npm run audit:release
+npm run test:release
+```
+
+产物路径见 `release/latest.json`，解压 ZIP 后运行 `Auto Poke RNG.exe`，无需安装 Node/Python。包内包含模型及 VC 运行库；不修改现有用户脚本和配置。成品测试使用单独中文目录、新用户配置和模拟硬件，需准备指定 SHA 的 FRLG 0.0.2 原脚本包；命令与全部验证边界见 [Windows 分发与迁移验收](docs/CPP_MIGRATION_RELEASE.md)。真实采集卡、Switch、串口时序和识别准确率仍需实机验收。
+
 当前 UI 使用 React + TypeScript + Vite，桌面窗口使用 Electron。`src/` 负责界面和交互状态，`electron/` 负责窗口与 IPC；C++ 后端通过独立角色进程运行，不阻塞渲染层。需要执行旧 Python 基线测试时，另运行 `npm run setup:reference`，可用 `AUTO_POKE_REFERENCE_PYTHON` 指定参考解释器。
 
 当前界面沿用中性深色主题。侧栏提供首页和脚本编辑；顶部四个图标依次为视频源、伊机控工具、按上次重连和通知，保持单行布局。点击现有手柄图标打开小菜单，可选择“连接设置”“打开／关闭虚拟手柄”和“按键映射”，在任意页面及收起的侧栏均可使用。连接伊机控后，打开虚拟手柄会启用原版键盘控制并显示独立 Joy-Con 状态浮窗，浮窗打开时图标高亮。菜单支持方向键、Home／End、回车选择、Esc 关闭并返回图标，点击外部或移出焦点也会关闭。也可在任意页面按 `Ctrl+K`，搜索“虚拟手柄”并回车打开。脚本编辑器保留“虚拟手柄”和“按键映射”入口。视频预览只占工作区右上角，切换页面、打开标签编辑或日志中心时保持位置、尺寸和播放连续。视频下方仍属于工作区：运行日志横向延伸到这一区域，日志面板在视频下方展开，不遮挡视频。

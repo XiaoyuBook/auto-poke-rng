@@ -399,3 +399,27 @@ BDSP工具阶段提交：`ca11982`。
 - 两条生产回归先失败后通过；原生客户端64/64、adapters67 Node+24 Python、实际React定点页、标准setup:runtime通过。planner两场景真实旧源码对照通过；FRLG0.0.2和BDSP阿尔宙斯0.0.4在临时目录安装、全部入口原生编译及旧标签检查通过。取消预检测试从已失效pythonPath桩改为观察实际spawn，保留原断言。
 - 只读审计确认本机ignored start-gui.bat只调用npm/dev，无Python；未修改用户启动文件。C++运行源码没有CreateProcess/ShellExecute/system/popen启动另一个解释器。生产依赖最终证据仍以分发目录审计为准。
 - 下一步复用官方`@electron/packager 20.3.0`（BSD-2-Clause）及`@electron/asar 4.3.1`（MIT），保留锁定Electron44.4.3，采用明确应用资源清单及EXE/DLL外置；记录分发许可与对应源码、x64依赖、隔离主要功能及实测体积。最终包和实机尚未验收，Goal active。
+
+生产入口清理提交：`10deb95`。
+
+## 2026-10-14 完整Windows分发（进行中）
+
+- 使用官方Packager20.3.0、锁定Electron44.4.3、Playwright Core1.64.0、Acorn8.19.0及既有fflate；本机TypeScript7不暴露旧AST API，依赖闭包审计采用成熟Acorn解析器。白名单复制app/native数据，原生C++需读取御三家内置ECS，故明确asar:false，不保留直接asar开发依赖（packager传递依赖不变）。
+- `package:win`构建并生成独立版本目录/ZIP；`audit:release`用VS官方dumpbin检查x64、普通/延迟DLL、包内VC CRT、文件SHA/体积和Electron require闭包。VC143来自VS Redist正式x64目录14.44.35112，禁止从开发机System32借用CRT。
+- 补OpenCV/第三方、PokeFinder、原生GPL、nlohmann/json、cpp-httplib及前端/Node许可；源码ZIP仅在已提交、无tracked改动的构建生成，未提交review构建如实标dirty。源码参考与生产ZIP完全分开。
+- 验收矩阵G02/G03已明确成品输入/比较方式，尚未运行。计划真实main/React/IPC、RNG/FRLG生成/ECS/ORT/图像/眨眼/BDSP工具与流程取消、synthetic video/audio/mock串口、配置重启，以及进程/DLL审计。实机仍未验证。
+- npm audit已有3项开发构建依赖告警（concurrently/shell-quote、source-map-js），不进入白名单Node运行模块ws/fflate；未执行无关audit fix或升级。具体报告node_modules/.tmp/cpp-migration/release-npm-audit.json。
+- 首个review包`release/0.1.0-win-x64-kGBo4M`：706文件/31 x64二进制，目录514,638,304 bytes、ZIP226,481,651 bytes；所有普通/延迟依赖通过，另有两个早期打包失败staging目录。最终提交后需重建干净源码ZIP。产物不会进入Git。
+- 成品正向主链已通过至完整生成文件比较：真实main/React、10原生角色、旧OCR/IL/ECS黄金、独立音视频/控制器、BDSP两类捕获取消、F24钩子生命周期、FRLG实际搜索/生成/运行/停止。测试使用校验SHA的原0.0.2完整包1154标签；生成快照独立使用原冻结精简输入，不改黄金。正在完成重启/缺模型与缺EXE负例及一次完整串行验收。
+- 测试驱动修正了packaged EXE忽略-r、Playwright隔离evaluate没有require、Electron自身内建cache条目、短命进程退出采样等边界；通过官方--user-data-dir和独立APPDATA/LOCALAPPDATA隔离，观察器在运行中注入，无业务替换。旧PRINT字面量/换行行为不能凭C++惯例编写期望，最终直接复用冻结ECS语料。初次profile断言已在任何功能操作前失败并退出；后续全部使用独立配置。
+- `test:production`3/3、`test:scripts:repository`42 Node+27 Vitest、另两个FRLG入口（含原467黄金）通过。全量标准test:runtime和最后同机基准待顺序执行。用户artifacts和三份旧草稿未改、不提交；Goal仍active，真实硬件/旧历史独立样本未验证。
+
+## 2026-10-14 最终回归与分发收尾
+
+- 首轮完整review成品12组通过，证据在`release/0.1.0-win-x64-kGBo4M/verification-URW7Vj`：35个原生子进程/10角色、31次模块采样、stdout非JSON为0、退出后子进程为0。测试随后增加正式的所有子进程退出断言，最终包必须重新运行。
+- 标准runtime回归复现脚本宿主在已关闭视频映射上只报`Cannot open frame mapping`，丢失旧Windows错误码。冻结`3f2916c`新增一条最小会话，确认只有`script.done failed/[WinError 2]`、没有控制权请求；原29条期望不变。新回归先失败后通过，日志`missing-frame-before.log`/`missing-frame-oracle.log`，未放宽原runtime断言。
+- 复用BDSP已有官方FormatMessageW适配，提取共用兼容诊断；脚本映射打开/读取应用该格式，通用原生消费者错误保持原协议。Release通过，修复后611 Node（宿主37、runtime53、图像32、BDSP服务457、捕获32）+9 CTest+8开发Python参考全通过，0跳过。本地提交`e130b89`。
+- 13个早期失败成品测试临时目录均核实为本任务复制品、保有verification报告且无进程使用；删除操作被自动审批审查以`blocked by policy`拒绝，未删除、不换通道重试。目录保留在系统Temp；源码/用户artifacts未受影响。
+- 同机串行性能复测进行中；原始阶段数据已保存在review目录`previous-benchmarks`。下一步提交已验证分发代码，干净提交重建并附对应源码ZIP，再复跑全成品验收。
+- 同机四组复测通过：慢搜索热均值约92.4倍加速，OCR冷启动明显缩短/热推理接近；定点会话中位减少73.6%/75.0%。FRLG正式/时间轴热生成仍慢4.06/3.87倍，保留完整原始三次数据和所有文件校验，详见CPP_MIGRATION_RELEASE.md。
+- 重新尝试前台键盘验收，先发现旧测试强制app.isPackaged后仍依赖源码回退；为该测试显式指定已构建EXE，恢复真实controller连接。之后仍因独立窗口不能获取OS前台而在注入前断言失败，未放宽/跳过，键盘完整前台仍未验证。只读枚举仅有Webcam/DroidCam、麦克风和5个蓝牙COM，没有目标采集卡/已确认控制器。

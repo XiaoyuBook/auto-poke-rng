@@ -15,6 +15,9 @@ if (process.platform !== 'win32') {
   app.setPath('userData', userData);
   Object.defineProperty(app, 'isPackaged', { value: true });
   process.env.AUTO_POKE_TEST_DEVICES = '1';
+  // This source-checkout harness forces packaged UI; select its built runtime
+  // explicitly now that packaged production paths never fall back to the repo.
+  process.env.AUTO_POKE_RUNTIME = path.join(root, 'runtime/bin/Release/poke-runtime.exe');
   process.env.AUTO_POKE_PYTHON = path.join(userData, 'python-not-present.exe');
   // Load the complete production app: real preload, menu, overlay, keyboard
   // subprocess and C++ runtime. Only the serial device is a mock.
