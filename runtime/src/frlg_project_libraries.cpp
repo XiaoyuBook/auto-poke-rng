@@ -292,6 +292,8 @@ Json materialize_libraries(const Path& root, const std::vector<std::string>& sta
         else if (stage == "stateful") result[stage] = stateful(root, false);
         else if (stage == "bingo") result[stage] = stateful(root, true);
         else if (stage == "flow") result[stage] = flow(root);
+        else if (stage == "main_reverse") result[stage] = materialize_main_reverse(root);
+        else if (stage == "ocr_names") result[stage] = materialize_ocr_names(root);
         else invalid("未知 FRLG 库转换阶段: " + stage);
     }
     return result;

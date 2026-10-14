@@ -72,7 +72,7 @@ add_library(runtime_core src/platform.cpp src/frame_hub.cpp src/shared_frames.cp
 add_library(boost_json STATIC src/boost_json.cpp)
 target_include_directories(boost_json PUBLIC "${DEPS}/boost_1_90_0")
 target_compile_definitions(boost_json PUBLIC BOOST_JSON_NO_LIB BOOST_CONTAINER_NO_LIB)
-target_sources(runtime_core PRIVATE src/image_label_assets.cpp src/frlg_script_compute.cpp src/frlg_script_tables.cpp src/frlg_script_stateful.cpp src/script_host.cpp src/frlg_precalibration.cpp src/frlg_project.cpp src/frlg_project_libraries.cpp)
+target_sources(runtime_core PRIVATE src/image_label_assets.cpp src/frlg_script_compute.cpp src/frlg_script_tables.cpp src/frlg_script_stateful.cpp src/script_host.cpp src/frlg_precalibration.cpp src/frlg_project.cpp src/frlg_project_libraries.cpp src/frlg_project_overlays.cpp)
 target_link_libraries(runtime_core PUBLIC boost_json)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)
 add_library(pokefinder_blink STATIC src/blink_rng.cpp)

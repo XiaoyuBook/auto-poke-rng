@@ -178,3 +178,11 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - `npm run test:frlg:generator-libraries:cpp` **34/34**（32场景+2父测试），逐文件/元数据精确通过；包括自定义名称/别名、非法类型/长度、缺失函数、重复转换/备份保留。先因接口不存在失败，后修复整数AST包装误用于JSON值的差异，未改期望。
 - Windows x64 Release 全量构建、**8/8 CTest**、`npm run test:frlg:cpp` **113/113**、`npm run test:frlg:script-tables:cpp`（125,027回调与68变体）通过。新库转换由 `frlg.materialize_libraries` 检查入口执行，等待完整 prepare 调用；未提交的旧生成器草稿继续不接生产。
 - 下一步：主模板选项/校准/时间轴、Seed覆盖/共同区/信任门控、主反查及OCR名称转换，逐项与上述完整项目基线对照后接入 `prepare`。BDSP流程、完整宿主和最终无Python发布验收仍待完成。
+
+## 2026-10-14 主反查、细分与OCR名称生成转换
+
+- `frlg_project_overlays.cpp` 实现旧工程的主反查状态桥、既有自适应细分覆盖和OCR名称/遇敌环境转换。沿用已审计FRLG实现、nlohmann/json、Windows CNG、ECS Unicode；9份固定ECS片段直接从冻结源码提取为资源并锁定SHA，无新运行依赖。
+- `tools/freeze-frlg-generator-transforms.py` 用21个真实旧生成项目的中间文件运行冻结旧代码，取得49项场景（42正常转换、7错误）。错误用例也保存旧实现写入的备份等文件，比较部分失败行为；不使用原生输出生成期望。重新冻结后已有文件逐字节不变。
+- `npm run test:frlg:generator-transforms:cpp` **50/50**（49场景+父测试），完整文件清单、ECS/备份字节、JSON结构与错误消息精确通过。测试先因原生阶段不存在失败；新增实现首次构建出现JSON与字符串比较编译错误，显式读取字符串后修复，无黄金修改。
+- Windows x64 Release全量构建、**8/8 CTest**、生成库转换与脚本表查找回归通过。`frlg.materialize_libraries` 已接入 `main_reverse`/`ocr_names` 检查阶段；这仅是生成转换，**不是对应主反查/OCR名称运行时完成，也不是生产prepare完成**。
+- 续作：完整主模板配置和覆盖、预校准加载、Seed更新/共同区、资源与manifest组装，对42项全项目黄金逐文件验证，再切换生产prepare。原有未提交 `frlg_execution_native.*` 草稿继续不使用，用户 `artifacts/` 不变。
