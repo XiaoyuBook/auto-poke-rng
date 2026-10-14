@@ -9,6 +9,7 @@
 #include "frlg_ocr_names.hpp"
 #include "frlg_script_flow.hpp"
 #include "script_video.hpp"
+#include "frlg_audio_observer.hpp"
 #include <atomic>
 #include <condition_variable>
 #include <fstream>
@@ -112,6 +113,7 @@ void ScriptHost::run(const Json& config) {
     std::atomic<bool> trace_finished = false;
     std::thread reporter;
     std::unique_ptr<ScriptPhases> phases;
+    std::unique_ptr<frlg_audio::AudioDiagnostic> audio_diagnostic;
     Emit diagnostic = [&](const Json& data) {
         if (config.value("diagnostics", Json(false)) != true) return;
         auto event = data;
@@ -176,6 +178,9 @@ void ScriptHost::run(const Json& config) {
         options.trace=[&](const ecs::ExecutionPoint& point){
             { std::lock_guard lock(trace_mutex); latest_point=point; ++trace_generation; }
             if (phases) phases->observe(point);
+            if (audio_diagnostic) {
+                try { audio_diagnostic->observe(point); } catch (...) { /* Optional observation cannot fail control. */ }
+            }
         };
         options.device=[channel](const std::string& operation,const Json& args){
             if(operation=="press_buttons"||operation=="release_buttons") { channel->call("controller.key",{{"key",args.at(0)},{"down",operation=="press_buttons"}}); return; }
@@ -191,6 +196,15 @@ void ScriptHost::run(const Json& config) {
         }
         channel->call("script.acquire",Json::object()); acquired=true;
         emit_({{"event","script.started"},{"requiresVideo",metadata.value("requires_video",false)},{"videoSession",metadata.value("requires_video",false)?config.value("video",Json::object()).value("session",Json(nullptr)):Json(nullptr)}});
+        if (config.value("audioDiagnostic", Json(false)) == true) {
+            try {
+                std::wstring filename(32768, L'\0'); const auto length = GetModuleFileNameW(nullptr, filename.data(), DWORD(filename.size()));
+                if (!length || length == filename.size()) throw std::runtime_error("Cannot locate audio references");
+                filename.resize(length);
+                audio_diagnostic = std::make_unique<frlg_audio::AudioDiagnostic>(source_lines, config.value("audio", Json::object()),
+                    std::filesystem::path(filename).parent_path() / L"frlg-audio", [&logs](const auto& message) { logs.consume(message); });
+            } catch (...) { logs.consume("【音频判闪·实验】无法启动检测；继续原有图像判闪流程"); }
+        }
         if (config.value("diagnostics", Json(false)) == true) phases = std::make_unique<ScriptPhases>(source_lines, diagnostic);
         reporter=std::thread([&] {
             while (!trace_finished.load()) {
@@ -215,6 +229,7 @@ void ScriptHost::run(const Json& config) {
     { std::lock_guard lock(trace_mutex); if (latest_point && trace_generation != published_generation) { final_point=latest_point; published_generation=trace_generation; } }
     if (final_point) emit_(point_event(*final_point,root,source_lines));
     if (phases) phases->close();
+    if (audio_diagnostic) { try { audio_diagnostic->close(); } catch (...) { /* Log-only cleanup. */ } }
     channel->cancelled.store(true); channel->wake_cancelled();
     emit_(done);
     (void)acquired;

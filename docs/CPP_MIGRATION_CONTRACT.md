@@ -6,6 +6,7 @@
 
 | 旧实现/职责 | 采用来源、版本与地址 | 兼容性、许可证/分发及成本 | 项目专用部分/状态 |
 | --- | --- | --- | --- |
+| `frlg_audio_diagnostic.py`及`clients/audio.py`：只记录日志的遭遇音频实验、只读PCM消费者 | 既有[OpenCV 4.12 DFT](https://docs.opencv.org/4.12.0/d2/de8/group__core__array.html)、[Windows MMIO](https://learn.microsoft.com/windows/win32/multimedia/multimedia-file-i-o)、[cpp-httplib 0.20.1](https://github.com/yhirose/cpp-httplib/tree/v0.20.1)、标准线程/RAII；既有两份WAV | OpenCV Apache-2.0/httplib MIT；winmm为Windows系统DLL，无新第三方运行包；参考音效来源见assets/frlg-audio/README.md | 仅适配冻结重采样/谱指纹/相关/0.85阈值、源代码采样门、批协议与后台队列；71固定用例/8轨迹及25读取会话通过，正式宿主已接入。仍只记录日志，不决定抓捕/停止；实机阈值未验证 |
 | `frlg_egg_reverse_runtime.py`：孵蛋Held/Pickup反查与遗传会话 | 既有[PokeFinder 4.3.2 LCRNG](https://github.com/Admiral-Fish/PokeFinder/blob/2d5c6afed9240f2bdb98634b5b8b1fab352aefa5/Core/RNG/LCRNG.hpp)、已验证性别表/Unicode解析；核对同提交`Core/Gen3/Generators/EggGenerator3.cpp` | 既有GPL/Boost许可，无新DLL；上游按Held排序且avoid移动到size，冻结旧Python按Pickup排序且只移动到size−1，不能直接替换整个生成器 | 只适配旧扫描/遗传/筛选/保存顺序、初始化错误与会话状态；非法IV范围误写`观察已设置`的旧缺陷先保留。271会话/9宿主脚本通过，正式入口已接入 |
 | `frlg_bingo_runtime.py`：计数格、显示文本、TV归一和稳定簇 | 既有nlohmann/json、Boost.Multiprecision 1.90.0、标准容器；冻结FRLG显示逻辑与原ECS测试 | 无新依赖；该逻辑为项目专用状态/格式，没有可直接替代的上游原生模块 | 全部32回调、30连续会话/2,848调用、GUI事件/独立文本及完整状态通过；修正生产绑定、辅助回调及整数边界，保留±4格与死区规则 |
 | `frlg_vote_runtime.py`：投票、校准和跨轮共同区 | 已验证的计算/Seed回调、Boost.Multiprecision 1.90.0与标准容器/稳定排序；项目冻结源码 `3f2916c` | 沿用既有GPL/BSL，无新增DLL；通用舍入/MSE直接调用现有计算实现 | 项目窗口、首项平手、状态重置及负索引兼容；33连续会话/7,145调用/完整终态、4旧宿主脚本通过。VoteSession供主反查共享，不另建投票历史 |
@@ -44,6 +45,7 @@
 
 | ID/模块 | 输入/固定样本 | 旧行为/期望及比较 | 执行入口 | 状态 |
 | --- | --- | --- | --- | --- |
+| C10/D05 音频实验 | 71固定PCM/WAV用例、8固定时钟轨迹、25读取会话/38读取；噪声种子、立体反相/变采样率、边界截断/缺块/格式变更、源代码门/后台收尾与正式宿主 | 发布分数/offset/结论/错误/日志精确；FFT后float32特征和未舍入相关分数另比较绝对误差≤2e−6（double FFT实现及float32累加舍入差异），不放宽0.85两侧结论；固定时钟轨迹精确 | `npm run test:frlg:audio:cpp`；`ctest --test-dir runtime/build -C Release --output-on-failure`；`tools/freeze-frlg-audio.py`、`tools/freeze-audio-reader.py` | 111/111、旧音频14/14与reader3/3、相邻114/114、Release/9 CTest通过；隔离无Python及性能/体积见FRLG_AUDIO_CPP_PARITY.md；实机未验证 |
 | A11/B13/D04 孵蛋反查 | 271旧Git/独立跳步会话、3,008调用/9宿主脚本；固定731、四方法/三兼容率、保存上限/候选顺序、负索引/初始化/HEX/INT32边界 | 每次返回/错误、完整候选及终态精确；旧缺陷保留；正式宿主中文隔离/无Python、缺sidecar/取消后无后续控制、租约释放；5项大跳步另用独立模运算，先18次旧逐步交叉验证 | `npm run test:frlg:egg-reverse:cpp`；`tools/freeze-frlg-egg-reverse.py`；`npm run benchmark:frlg:egg-reverse:cpp` | 283/283、旧8/8、相邻221/221、Release/8 CTest通过；实测与局限见FRLG_EGG_REVERSE_CPP_PARITY.md；无实机证明 |
 | A01 FRLG 批量 | `frlg-compute-reference.json`，随机种子 731、512 IV | 467 项 count/SHA 精确，Static/Wild 1/2/4、筛选/顺序/游走 | `npm run test:rng` | 旧通过 |
 | A02 索引/边界/缓存 | 65536 Seed、IV 档位、替换 Seed 表 | 独立距离、穷举计数、重复/偏移、取消/工作量错误 | `python tests/frlg-compute-regressions.py` | 旧通过（A01 内） |
