@@ -1,0 +1,113 @@
+{
+  "reference_revision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "labels": {
+    "冲浪.IL": "{\"searchMethod\":5,\"ImgBase64\":\"iVBORw0KGgoAAAANSUhEUgAAACUAAAAQCAIAAAAeSyFKAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAABnSURBVDhPY7C0rqAnGrWPuoju9mlqxaAJ0RKVjtpHVTT87WtqWdLRtRqKOtfNmnVYUysWQx15qFRDK2HmrGMI87tWMWzeegkJXT13/rOcQgCGTvJQiZxC8Nnz35GtGLWPAoRh39ZLAAiEYoGEwu4BAAAAAElFTkSuQmCC\",\"RangeX\":921,\"RangeY\":545,\"RangeWidth\":73,\"RangeHeight\":62,\"TargetX\":941,\"TargetY\":572,\"TargetWidth\":37,\"TargetHeight\":16}",
+    "快捷第一位.IL": "{\"searchMethod\":5,\"ImgBase64\":\"iVBORw0KGgoAAAANSUhEUgAAAE0AAAAmCAIAAAAOWIF\\u002BAAAAA3NCSVQICAjb4U/gAAAAAXNSR0IArs4c6QAAATlJREFUaIHtmrFOwzAQhu\\u002BScGLpEpUgFCYmmBiYEM8AL9NHaZ8pM1U7okZUTBEDDKRJ49hsVELFrStIxPm\\u002BKUP8577Ess5W8G08Bg8I\\u002Bi6gI3zxjL6uyrI8e7iH1aqOIuuQ7xBiURRqNiMianU3aWEYNsuXPM/TVu0Tuymiqiq4vIK6JiKnyhCxWSzqx2mAAYHuJg0RQZvX5XPa7hXry7wVT16IJy9siz4iqvk8y7Lr9dqeMgAYEIGyLfG/m\\u002BaKL99TPHkhnrzY0WTr05OLu9tjbSz3bO28O0hzwuZpjDkaJukwsUds7bz/Os0VX\\u002BatePJCPHmxWW/jOH6fTHYOePoob0YjEzq/IOnju0A8eSGevHA\\u002Bjz9vFAR42MN63BU4n8cnALbgn\\u002Bl5V3BQzf8P8eSFePIC5f8EVnwC\\u002BKvTqTgC6yQAAAAASUVORK5CYII=\",\"RangeX\":1461,\"RangeY\":52,\"RangeWidth\":181,\"RangeHeight\":109,\"TargetX\":1502,\"TargetY\":307,\"TargetWidth\":77,\"TargetHeight\":38,\"UseGrayscale\":false,\"UseBinary\":false,\"UseGaussianBlur\":false,\"UseOther\":false}",
+    "快捷第三位.IL": "{\"searchMethod\":5,\"ImgBase64\":\"iVBORw0KGgoAAAANSUhEUgAAAE0AAAAmCAIAAAAOWIF\\u002BAAAAA3NCSVQICAjb4U/gAAAAAXNSR0IArs4c6QAAATlJREFUaIHtmrFOwzAQhu\\u002BScGLpEpUgFCYmmBiYEM8AL9NHaZ8pM1U7okZUTBEDDKRJ49hsVELFrStIxPm\\u002BKUP8577Ess5W8G08Bg8I\\u002Bi6gI3zxjL6uyrI8e7iH1aqOIuuQ7xBiURRqNiMianU3aWEYNsuXPM/TVu0Tuymiqiq4vIK6JiKnyhCxWSzqx2mAAYHuJg0RQZvX5XPa7hXry7wVT16IJy9siz4iqvk8y7Lr9dqeMgAYEIGyLfG/m\\u002BaKL99TPHkhnrzY0WTr05OLu9tjbSz3bO28O0hzwuZpjDkaJukwsUds7bz/Os0VX\\u002BatePJCPHmxWW/jOH6fTHYOePoob0YjEzq/IOnju0A8eSGevHA\\u002Bjz9vFAR42MN63BU4n8cnALbgn\\u002Bl5V3BQzf8P8eSFePIC5f8EVnwC\\u002BKvTqTgC6yQAAAAASUVORK5CYII=\",\"RangeX\":1471,\"RangeY\":263,\"RangeWidth\":168,\"RangeHeight\":118,\"TargetX\":1502,\"TargetY\":307,\"TargetWidth\":77,\"TargetHeight\":38,\"UseGrayscale\":false,\"UseBinary\":false,\"UseGaussianBlur\":false,\"UseOther\":false}",
+    "快捷第二位.IL": "{\"searchMethod\":5,\"ImgBase64\":\"iVBORw0KGgoAAAANSUhEUgAAAE0AAAAmCAIAAAAOWIF\\u002BAAAAA3NCSVQICAjb4U/gAAAAAXNSR0IArs4c6QAAATlJREFUaIHtmrFOwzAQhu\\u002BScGLpEpUgFCYmmBiYEM8AL9NHaZ8pM1U7okZUTBEDDKRJ49hsVELFrStIxPm\\u002BKUP8577Ess5W8G08Bg8I\\u002Bi6gI3zxjL6uyrI8e7iH1aqOIuuQ7xBiURRqNiMianU3aWEYNsuXPM/TVu0Tuymiqiq4vIK6JiKnyhCxWSzqx2mAAYHuJg0RQZvX5XPa7hXry7wVT16IJy9siz4iqvk8y7Lr9dqeMgAYEIGyLfG/m\\u002BaKL99TPHkhnrzY0WTr05OLu9tjbSz3bO28O0hzwuZpjDkaJukwsUds7bz/Os0VX\\u002BatePJCPHmxWW/jOH6fTHYOePoob0YjEzq/IOnju0A8eSGevHA\\u002Bjz9vFAR42MN63BU4n8cnALbgn\\u002Bl5V3BQzf8P8eSFePIC5f8EVnwC\\u002BKvTqTgC6yQAAAAASUVORK5CYII=\",\"RangeX\":1469,\"RangeY\":155,\"RangeWidth\":173,\"RangeHeight\":109,\"TargetX\":1502,\"TargetY\":307,\"TargetWidth\":77,\"TargetHeight\":38,\"UseGrayscale\":false,\"UseBinary\":false,\"UseGaussianBlur\":false,\"UseOther\":false}",
+    "正在关闭_暗.IL": "{\"searchMethod\":5,\"ImgBase64\":\"iVBORw0KGgoAAAANSUhEUgAAAJgAAAAoCAIAAACNaqQDAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAA2zSURBVHhe7duJb1V1Fgfw\\u002BVvERIw6omREcdyjiBGlUaxRUEFQkFZQGGUZV2RRFjGKNC0UUSSsgaqjgQqII4sjRQwoRAQDY43KTEaqo6CC87Hn\\u002BnJ5Wx\\u002B0VWD6zctLe3\\u002B/e\\u002B7vnO9Zb\\u002BEPV3XgpEAHkScJjncir7zyyiuuuOK\\u002B\\u002B\\u002B579NFHH3nkkfLy8h49eriYLLcO5Fx99dVkku/bz8UlO0mvXr1uv/12\\u002BysqKtzSs2dPF5PlHMThb7zxRrcMG3bv9ddff/nllydrbY2CRDoEk7UHSqchdrLF5s2bf27G448/ztxtYo6wcu/evbnIhx9\\u002BOHbsWBa/7LLLkuV8uOSSS2677bba2tqGhoZ169a5sfgtHmF15MiRc\\u002BbMeffddwcOHEhCWn0/J0Y5SqSFBLKJDPX69OkzceLEDz74wHHbFps2bVq4cCGVrrvuuhb5sIEX33XXXTt37sRiU1PT/ffff\\u002Bmll\\u002BaqcQwghCiBsnTp0h9//PH9999/7rnnLrroz3nNFOjevbv9u3btcpKtW7c\\u002B\\u002BOCDxYlkyQsvvLCqqmrLli3ffvvta6\\u002B9NmbMmAsuuIBe1GcES8uWLVt0lHjllVcmTZp0/vnnJ49pRh4inYzfvfjii2x3sCgOHDjg\\u002B9Chn\\u002Bw8fPgwc8SVIrCTVsOHD7/hhhuKuz8w9C233DJlypTGxsYffvhB3AwefDfTJMutQ2hK4IIFC6jw/fffr127dsCAAYUSYFzk31SA9977BysVd0eP4BmTJz8lHN1Ci\\u002BXLl996660SskwwYsQI17/66qt/HiW\\u002B/vpr9Hfp0iV5TDPyEOlk/fr1q6mp8ex/F8W/msHEdiKSn\\u002B7bty9ZKwD2cvqhQ4eWQiQrCMcVK1Z88803JM\\u002BbN4/tZKdkuS0gyBQ8QcYF6cLZ\\u002B/e/4\\u002BKLL06Wf0WYZdCgQQKCsjwSJWef/cdkuQDcBX7I0I82j\\u002Bjbt\\u002B\\u002B1114roHfv3h3XjxZvv/32GWecEU8J5KmREkKUdM2FVFAEo0aNYoXMaRQPv44ePTpZzoeHHvprZWVlWVmZUieJ0Wf27NmrVr35\\u002But/y/3U1dU5MUdmOFx\\u002B9NFHa9asYYisbUU\\u002Bb7zxRn19vbBjUHolGqbAmdQR1Q6XMspnn31GBRezNvuVV1VXV0eSdyq3ZCW3vIjnMibjfP755x7hmxGEMldWPh977DF2zuDhhx8m2XfyewoPPPAXtTaymiLVMpGlg5PK\\u002BEppM48/czHahg\\u002B2COrhUh6ToxzuP/kgRJQWES/cfeNSVhHWyXIJsJ9wDlSISNf5k2Ng/eOPP96wYYNsYWd6s5/jqG\\u002B99ZbzIGPGjBkyZPHcEJJ5aiRSXK5evZq7aNwEgOtZOTlOKB/oAwRDbobnN7iU0o5HIoWmyhe3tx\\u002B4cyEiwRJFIlvcdNNNuROFUu26QFGfuBQy7rnnnhZLNSHYwh/KEYl18sePH68MC8fcw7jCemJu27ZtMvCQIUOyHnGcEmkbh2U1DmioiOyRAZ15pWoqCkmWygQBR06Wm1OQu6ZOnaqVmDBhgv3JQg7kLgNfPNHxFN3169eLLd\\u002B/tNHr1r3zzt99dKFS98aNG133aywFPN1JONx33/0XkY6kxdUZJcvNcGXWrFnnnfenjPrR4qo7ZOqHu3bt6hh6Nyzy4FwrIRJzWmgsUtm9bJusNaNVRIZbiXddhlqSFeytIbIIPJSqgoCxpDK2YwhWEBnJjuYo4enYnT59uvavxFaWLRySLaRcrBCeF6jyLYV6NL3sjytFYJvMqf3JqI9UQey6oqCut9gZBZFGlPBdpbotiZQQdLB8bebMmQIiy17tRGRMHUJN60Hsnj17cvMMM4m2eG5uC1cITisByJDSo\\u002B\\u002B9BeCJIinij/wvv/zy008/TdYKQD3Wx55zzjnHKZFk6az2799PmcWLFztostCM9iDS7Yh04h07djABCxp\\u002Bs8IRjo1I7agRnnBK\\u002BS70EeIVFRUZvcS9DihrT9ZHIZC00\\u002B3P8UVkcXu1OZHuZWsNgppPoAS4cuVKpr/mmmvomWxqxrERWSI8S4UjNuTn2rQUZBHphOTkdgMZRFugh5cJ3GUqQ1uy9mulJzBoPt6JDK\\u002BcO/cFgUigYWDcE\\u002BO6deuWLKdwYhEp63bq1CljqGNDVVWVAmf68nP7EsnuXE9ySI/kmY/ZXHiRdvPNN2flyYCLGhw\\u002Bq4EUiwbniRMnFnqZ\\u002BRsQqX0N\\u002BcOHD289kaeeemp9fb3JOCmqR4LjKl6HDv1ks1vU5nRhVs5ZA4vCtN2JjL7cQWMSz0U0ijU1NQaprHdggpjtDFuGCkckRws\\u002Bf/78vn37al/t16GY82SeDCorK1966aU4GOLVp2QhBcnKwKfrztvuFwG9JIZ4QQqtJ7Kurq5z59OeeeYZjC7MAU2XLFkiqdqsVW5\\u002B5s9Yp2CyY\\u002BFCDYqEp3tnRqvtG5GlYN68eYwuAycimsHKwhFVq1a9GdvMXsiOeinTmuF4IifNgIdyjtjMPxobG5OFFDiEeVECKPQePC/Cq7QtodfBgwdzR7pSkCaySLPjcc7mkLW1tTZHnwy/Z7OjQzGi5H1PGFCxc/\\u002B8gELDhiwqlUXeACP5ueeei0v7OWO8UjmQAn3irSPwYr8mCylY2rRpk3HTDM4noLq6utB73fTn1VdfZXrZhQQ0OIyQytqT\\u002B4n3ujwv8k0pRGKxR48eEobg46xffPGFicuM4K4TpmuNbXSg\\u002BZQpU7C4b98\\u002BQsIl2c6zcIyGadOmMZMYdfoMhFrm3Z4b0ZMspNDQ0PDyyy/36dMnXmwKMlWcWSPVF0G8zuUfipZPU1NTXCkOBPAtOT8IaJHIiEVtgRJAF84qhW7ZsiXscMIQKX1hsaysTMBJjG6XISOMIIhMtuZD8YNlwZFARMZR\\u002BUpxxF9Y03AlWSuM2JkhoEUiWYCnquUCkdMoyT179hTTJ1hEUkOgqA1CLSo8RkVeiGpbIsGpPJF1ikxyoC7QQqLDXERkTHXbt2\\u002B36t4ihQNsyPydtQiRDiOjGo4lG\\u002Brbs3bt2vHjx2uV5ecT7IUAs3JA08Xq1av37NmjmGlNKRai2pzIUuDkNFJQtZfEypZaKrkOo9u2bdPyyB9BUikoRGQorqDoGEShpsyYMXXqVI2CW07INzt2qluTJk16\\u002Bumn\\u002B/e/w8\\u002BqRYj6vYh0BjEnPoj95JNPdD2CTOpjPka/8847KZjsbgl5ifQIRKqLBol41b57926xWF5erkU6UV/RhVY80bwoDohixBD12xPpJL169erXr9/KlSvFIrESrM5Fj62T0uzIsa4MGTKkRC6ziDzrrLM8Qu/GceVP/Al0J9foycbSrFg/Sd61pp/1GxPJxIqWAbeqqsoAoOfauXPn2LFj5UDGnTz5qZjWJdhZs2ZFG\\u002ByW5OYCSBMpss8880xO8Oyzz1JNX2q2UU2efPJJ1Gp57Cewg8hWERmJAT3PP/98CBQu4iZeJYY6sl90ZIYE22QRSThuL4QMkWYSRHbp0mXNmjXRliPDz5GH2DD2dxDZKiIlNJmNgZYvXx5v6o10tbW1vXv3jj\\u002B5UAcYXQ7csWMHK\\u002B/du3fZsmVjxoxxrzgupG\\u002BGyEitp59\\u002BujFRTAtucTl06FDy0\\u002B8OW0MkIf\\u002BnRDqktKn\\u002B6V8mTJjA0Doa3Qcu5859oaKiIl0ImZjF8Y1gNAtNbTaLM\\u002BvAgQMLvf9LE1lXV4fIcU\\u002BMq6mp0RJLpw4AbtT4UGTUqFGkIW/Dhg1BVe4L3mMh0gJfg27duumSf7FW880SfVwP2JZFZLydSpYLw43xoDTyEpk5SRaKHyyNvM9iQQQICyaWLUOOuhhjQBStNAhBJ\\u002B6RYWBgTXTqgIq0P2ki0\\u002BNHBmQyF5VNq\\u002BYcYjmTlipeRxwVkdQ5gsiMzrySKXVr\\u002BqutW7f\\u002BouWv/7jWxcynvr5\\u002BxYoVmRekmzdv9quL6T25H4Mj4YMGDZKa0lbOCrLOnU/jGbNnz1ZOiM2CqpP5DyH0l\\u002BuShSOhBXU7W3sQbTUp\\u002BtLRo0drakI15tu/f7/uQ2pld3Ux94/YARK4hQ2ix\\u002BZdu3YdPnyYExhLFi9ejOABAwaEOvFdCpGokqL5hHSqlAaLSGUi0rL8w2ajdlh7/fr1xSIyzgphI\\u002BQTnX437VcX03AlugBaqeS5G3IRApGkXwidA1lEdurUacaMGTGP0zMLTU1NnhWbWQoZycKRsIdp9J\\u002B4EWfcXKsiK6IQeW5sbGzUPS5dunTkyJHqYt4kmYHTxoFxOX/\\u002B/O3bt4cfcHHuMnPmzBEjRmSEtEgkoGrw4Lu5tdvjX\\u002B/5dhi9VVlZmQ2SMEPJPSwjHOfMmVPSn7GcMohUk5tN1I7giRJL2CWQJtJIfsoppyxatEi0xZXWgFgP6t69u3yQ8UsuxfcFEzc/2tIulzA0txDx8Y4blNj0P3kthcgi4HaSvMlHbxXy08htC/KkVt\\u002BqbvF3kq0E4Yo8zy1EJN\\u002BUWrUS/JE54q5jA3cuLy/3IAnA3CbfclOlcfr06SiU4XUxxQMxF6RF\\u002B2P01CtpR0WnNCZjx9BiT0YdWSH3/9y0iPCVYcPu1SoTwhuAFwLXWbBgQdY/hMvf7Pwu4MiVlZVap4aGBnN3165dk4W2ANNji2dwi\\u002Brqaok0M4m3BmQyt2PHvxiVJzOjYUYdaWDatGl4jVtKhFqgWnNBnG3cuFGKAhkY5F5aZLVCxxGRHWgNOog8SdBB5EmCDiJPClx11f8AFp67BpeDUeAAAAAASUVORK5CYII=\",\"RangeX\":842,\"RangeY\":458,\"RangeWidth\":158,\"RangeHeight\":50,\"TargetX\":846,\"TargetY\":462,\"TargetWidth\":152,\"TargetHeight\":40}",
+    "闪公图标.IL": "{\"searchMethod\":5,\"ImgBase64\":\"iVBORw0KGgoAAAANSUhEUgAAACcAAABLCAIAAAB89wlDAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAAEnQAABJ0Ad5mH3gAAApESURBVGhD7dh5VJT1HsfxX6YUiOy7EpWJCzfr3sxcu0iArCmbWllkKiKYSgSamEDsuyC7yKpsuZRbyo4Ig\\u002BDMMAzDDPsiMCghi2x67z3czzT5CAMht\\u002Bs5tJ3z\\u002BgMO8Hufh/N7nvk\\u002BP6IwzJwGFqgNVlE0HlSp97M1\\u002BqtFKA\\u002ByKBMWeeK3WpUfYsgPVUj335a/TwflB5WwoFeAsC7DnJocoec412Xul4HKUOWzqYJiLxNUB9iAC10z2kuMlwsc\\u002B4x8vUPA5M1ZzTmgOsJ\\u002BBlXV/kqwLWbDvltc8MqpSa4ZImLWoLE6TH1VqLh2ApHev4RWC9qN/evre\\u002BRGWCCymtB0qyp9rL00DnxexhNWk7iDwqqWfsIyvXgl07NkxYn/tyo3QheSHb6tNFCh\\u002BIC56xYHbOm8PeVcz5yaBB6qH4OW/qllenHKJmfJWycWl/Lg3aaedQ3dsg\\u002BZIqjFf0tVxZEKxX8xheQfMbAnZXvKd5aygaom1w2TOdtB7e0A1RX\\u002BYmtiybzPtegNoNs\\u002B\\u002BF7bgMpoNSj\\u002BpwqkRxhTVWUH6SDZQ6OuFYT3H3oUr7xa9yzuyaujEHtFwCdn9ARtlCR\\u002BL7DGiJjvJPt1ibMpOe8JGqMNT6mq32crd9IPFdVQfLIFvPIQe8I9ixNAawb/kiYILG6KYnWZHMoHIrONLHUgmhFk\\u002BSlVV4EveIO7yviqg0xAZfKqyl3G4Zu1FN8cAZEqeOQ/gW9DSu9YHCuB\\u002BfrBr5iEqxpem2\\u002BctSggHQ5yByapyo38TGaIPr\\u002BHpdR125HGo4wtTQFVY48CkDf2VTULljRPl7LKfCnkNNjV9X7MuKM8RAdUZq6KHSv/8Geywww8YFW7GYfK6im\\u002BhfU\\u002BBaL/Yc9crl9RA\\u002BCnQuF0voF7LkjouMoZ\\u002BcwxTnpx0\\u002BkFQclwoGlwB4uv9rAClP5dSWQGyuf1llJVtVGu5qM6Upy2NiQR1gQnvOMfZ\\u002BAeZx1zCfsFqGoEo3PFfl8w8UoQ2ugW\\u002B2k0B/YmNe5JqP8wceiDhEGdS6WwMDxDM\\u002BosyY8UuBFDXr3HeqmDQd0SB6qaXMtbjKPO6X9TDHruRTrHCt47euOj8JrAIj545TQL5NVGMO6t25kJlkcKYaNruc4R2u4oJuxP5NnHV9sl0fYmllinMEDb88J7Phc1Q8tBNvkaWdjFfqWzgqoe5DS73W59xyNGySwc5DeFShr4S20MNHCnHS/9ETyzmwTwHMbTX9ICFhqGvmoQomgaQ95yc0prgoDcQZ\\u002Bsfu/cO99kNbsX9wLRPSBl/jXZHkGsY8jhYLK0k72kg3X0Zg24FPE8ypuP32wzcImTtUoEaYt4cdNocZPYDZ6VIbQuwIUKq4In4gvWsGxjAsyzTCPrj3\\u002BR0QA\\u002Bef0eWfc98mrdsrl\\u002B\\u002Bd0gree4wNxNwiJ9nlUmcYz5U1WRVOMV7bt8C\\u002BwvljpmV7hdqtJ2DP\\u002Bfqkv14yUtUolO5GexDHA\\u002B3\\u002BqY2eh4vuzg2dKvLjSAvKHzuOriDp4qr2zvd\\u002B1ge6Ht4A8/Ol8cWPnFZSkr3OPpWEvMNHE6VXHLdKIb/VFsG\\u002Bw/N2KfObDv23t2GZ0O5wdhrkGwglk0fmfulsdVEvC1pIUvSJj7iG/2ljEJxu5FT2j6VQmrDOn3o0HKNAqk3w8SMD0BihYx46qLOhpJsPecD1Jg9rZkeMEyc6znNp2eTlXkryZnlS6\\u002B9U9X1eQ3kZMnlO0ug\\u002BLeS6Bqkz2Wwo4fFlif2\\u002BjPCy65B1NUxSwy5D\\u002B9Cmp7ckUWeey62p6s2W6pZP59DknxI35hAr6hAj4R43gcJ67BCpnX3entcPhm/aEbdROruCvEzdPIlwkCLqnkyBnRdYR8I0nkcaLex1XpYr3NbX6ium2sFZw76ypb1rNbnQtrYYoqeffEyistYFI\\u002BbHhrQGQdyrJGnugEMxE1hdvSOGBfzrMrezyZjqlKmaeS1UGvlVXD2pbuVU1dz2b2/4NWMdNQXwurSj0MmxI2UFXB5\\u002BtP1dc2xIC4aRJ53X1RORfWt/UirPiILYCBfsxqQpNUMXBj2F/XyhJa21KhW1\\u002B5oYZxsJANTiW8L4sfV6UMQcPAAxRMAoiW3YZcLnzI6d3G7n6LfweW36uG1\\u002B9yQHGICUiIVnFleKuR76frdHJBm18NRq08w5Zq9CiYYPyLmr9KaoCjZ5rBIaPzq\\u002B97tVILQTYwVS4onSTHk5SEWXmZsOpB01RVagof35iO2pDS9rGTqbhl6tyt6WMn06fP/n/cKrXThFXVLqYzrYbinT8ddaFlfKNv8kHW0EtpU4CY\\u002BWmE1YNTwL6\\u002B7xNmm9pQBSCEKm4p1sv9laDRx1LvYS5vZ2u1Ml2KWijeudNxJ/RWj6l7LigYeKiZ\\u002Bsm9j0/yOPWgNLCvG/yE0bmwtxrmD1QR2QGmVF85esLkomHuyu46FWbOjsxSsE4rBrvkaUiiHUyjb/EvAaNjWSau2bpu5Xru9EURF8DwOlvvClOiOgdm1WURLT57aVvFsUKekPet5rCiNj3nKCmTGJhrFAXPG5\\u002BZ2hzT1LlGyWSxq3N6MwTlD/vnDPjcaMSYGHqjH8gbn8jpOs7WSRLTTSG2YTNXXdbBcr1RA1TV0CVO0SIR5MziQcL87NQkLc/JmWWQNWHCNw4kva/1CufhoLxuQFJjs5vspvPyZt8Rh5MzVP3l2T8epC3iQNziLCgZXaMoG46jYnxd3fCK2D/iD59pgaCsIb\\u002Br/VPN/k\\u002BtyliekrA895zxafJysMDiiEksiSSaYUTC2SmpAYKzh3919ckbB7GKXHG8YskoH1552Awqo1UTCI6W9Ot\\u002BZtBQ/butvhlIF/bU\\u002BmtA9iF9AqbUMF2Y3FjP\\u002BR1Xo98MZC4caYUFfXUg/MwYj4WHq2FNFRjVcozr/6r\\u002BVf2r\\u002BsyrImcwB652uXzH3xpYpHv4tJC2U\\u002BK6Q/HWsYVOvFZwYDccqKy35/BE7Kuq3V9db3O9AT69xN1xmfeUM5iZqY49\\u002BSHaTmJrHAILhr2zOsAv9y54FvA98tptyzlgd7sadjMrx9rFYO2msx1qmt7xPw9k85ezt7pMdfIjqIa4yWwNAuktgbMMXaV1XfzzhzyvtYGw7Z7bBsLepFWwYVShujb4Ijy/5Yj4djcFizABs2jKL543EeOIF/QCPApGPbN44J1bCxPG/ElNnP3TYfIzmJmpip7BuPmRQwGGbL7T5XY4dJUPRy91TYdP7pCOWylIGYcrmMWi8eKWDLIrEqQcz0g6pBDvCOLz0xnMzFTHnvys5LWsa\\u002BSbVN\\u002BVCE9fahtDWb771HS8YZMwf1sSyG/GjhVU8f982esHsKWPflTQv4rTBoKTH1QBMSHdjh7Lxj7JyAyVLb6gZOkNamb\\u002B04QYRVhd6JsFB6pGP6M9/Gd9F/y9vUn0/XXBKHdFfwPJjJizPR5mfRgH43bE9P1UndZb84xV/zZUR74NIbbuAjauAjt9fyUbf3IyBjZ33dVpqFMeYgIqv42q0iOWZh9Hta10Na2Zsv5m56\\u002B2uqoS9Fsan1SHmf8FG7KaXKNvP0UAAAAASUVORK5CYII=\",\"RangeX\":850,\"RangeY\":122,\"RangeWidth\":75,\"RangeHeight\":89,\"TargetX\":862,\"TargetY\":126,\"TargetWidth\":39,\"TargetHeight\":75}"
+  },
+  "recovery_sha256": "55c96fbb70a099a358d4435ffefa82cbaed2c815bec22bc319318e7bff00962d",
+  "constants": {
+    "starter_calibration": {
+      "MARKER": "# STARTER_CALIBRATION_V1",
+      "MENU_ADVANCE_MARKER": "# NORMAL_MENU_ADVANCE_128_V1"
+    },
+    "seed_common_regions": {
+      "LIBRARY": "lib/25_校准_投票决策.ecs",
+      "ENTRIES": [
+        "NS火叶全自动一键乱数2.0.ecs",
+        "NS火叶全自动一键乱数2.0-时间轴.ecs"
+      ],
+      "ENTRY_MARKER": "# SEED_COMMON_REGION_HOOK_V2_STARTER_ONLY",
+      "LEGACY_ENTRY_MARKER": "# SEED_COMMON_REGION_HOOK_V1"
+    },
+    "tenlines_seed_updater": {
+      "SEED_BASE_URL": "https://lincoln-lm.github.io/ten-lines/generated",
+      "UPDATER_VERSION": "1.1.0",
+      "FORMAT_VERSION": 1,
+      "USER_AGENT": "frlg-auto-rng-seed-updater/1.1.0",
+      "EXPECTED_EZCON_VERSION": "1.6.4-a+9c86137c7e63bff842175470895727a5fa9bab52",
+      "EXPECTED_EZCON_SHA256": "559b81c234d2548c439926a88f5355ccac0958b8a191c1ecca48b2c7c71c1260",
+      "NX_RAW_TIME_OFFSET": 5737,
+      "NX_MS_NUMERATOR": 548625,
+      "NX_MS_DENOMINATOR": 524288,
+      "FR_BINARY_NAME": "fr_eng_nx.bin",
+      "LG_BINARY_NAME": "lg_eng_nx.bin",
+      "FR_ECS_NAME": "02_Seed表_火红_NX.ecs",
+      "LG_ECS_NAME": "03_Seed表_叶绿_NX.ecs",
+      "MANIFEST_NAME": "manifest.json",
+      "STANDARD_TEMPLATE_NAME": "NS火叶全自动一键乱数2.0.ecs",
+      "EGG_TEMPLATE_NAME": "NS火叶全自动一键乱数2.0-时间轴.ecs",
+      "CANONICAL_NX_ENGLISH_MODES": [
+        "mono_h_a",
+        "stereo_h_a",
+        "mono_h_start",
+        "stereo_h_start",
+        "mono_h_a_blackout_r",
+        "mono_h_a_blackout_l",
+        "stereo_h_a_blackout_r",
+        "stereo_h_a_blackout_l",
+        "mono_h_start_blackout_r",
+        "mono_h_start_blackout_l"
+      ],
+      "REQUIRED_BASE_MODES": {
+        "fr": [
+          "mono_h_a",
+          "stereo_h_a",
+          "mono_h_start"
+        ],
+        "lg": [
+          "mono_h_a",
+          "stereo_h_a",
+          "mono_h_start"
+        ]
+      }
+    }
+  },
+  "strings": {
+    "starter_calibration": {
+      "c9f5ac82f8d64fee2afa920c5b7c1f8b71e4cab9d33b1f6ceef29c570ae18138": "\nFUNC 御三家刷新候选距离\n    $当前候选帧原始 = $当前消耗帧 - $目标消耗帧\n",
+      "674a61f52701575d4dcb6cf35509e1340b4685e1e7b658699754b3c847cd33ca": "            IF $御三家严格筛选 == 1\n                IF $当前扩窗层 >= 1\n                    BREAK\n                ENDIF\n                $当前扩窗层 = 1\n                $有效最小消耗帧 = $御三家预测帧 - 500\n                IF $有效最小消耗帧 < 0\n                    $有效最小消耗帧 = 0\n                ENDIF\n                $有效最大消耗帧 = $御三家预测帧 + 500\n                PRINT 御三家有界兜底窗: & $有效最小消耗帧 & - & $有效最大消耗帧 & \" ADV；不使用千帧扩窗\"\n                CONTINUE\n            ENDIF\n",
+      "1a1d6b6791cd14e96e678790f14634bcdd4ea49106adb8002e342fae5783b886": "            IF $扩窗层数上限 <= 0 or $当前扩窗层 >= $扩窗层数上限\n",
+      "48a3de1db7882db0e5255a46116b60f0f22e9cd92088b7cc5428f4d09566c2a3": "        # 普通目标实测开关菜单额外推进128帧；御三家使用独立计时模型，不套此补偿。\n        $F1等待帧 = $临时F1等待帧\n        $F2等待帧 = $临时F2等待帧\n        IF $临时F2等待帧 % 2 != 0\n            $帧轴菜单奇偶开关 = 1\n            IF $静态或野生 != \"孵蛋\" and 是否御三家目标() == 0\n                $F2等待帧 = $F2等待帧 - $普通帧轴菜单额外推进帧\n                # TV余帧不足时从上一圈借回314帧，保持总推进不变。\n                IF $F2等待帧 < 0 and $进入TV == 1 and $TV等待帧 > 0\n                    $TV等待帧 = $TV等待帧 - 1\n                    $F2等待帧 = $F2等待帧 + $TV单次消耗帧\n                ENDIF\n            ENDIF\n        ENDIF\n",
+      "48008ea931f5a2baf9ae973e449f8658b5d745e5116f028d7ebebaab60b9ea83": "        # 菜单方案沿用孵蛋生成帧模型：不修改F1，也不预扣菜单固定帧。\n        $F1等待帧 = $临时F1等待帧\n        $F2等待帧 = $临时F2等待帧\n        IF $临时F2等待帧 % 2 != 0\n            $帧轴菜单奇偶开关 = 1\n        ENDIF\n",
+      "510a75b1ebdd45c96ed241d22af9e8e5c72cbfcb3ca68bc1d24013d0bd4dbe8c": "        $反查细分成功 = 执行识图反查直到候选唯一()\n",
+      "5859bed793cfd0b0c41fd245b0afcd86167ec0198a8dbd743cc68f57a8250e55": "        $御三家菜单起始MS = TIME()\n",
+      "f5048919b68964455c032ee3304a162adbdca062835354a4788837bc33d73f60": "        $有效最大消耗帧 = $最大消耗帧\n",
+      "f225c5c7e8318bb0123815903fbd5c941192721cd3bfaa6b7354514148967232": "        $有效最大消耗帧 = $最大消耗帧\n        CALL 御三家准备反查窗口\n",
+      "ee3214b397986e466aefcc8f94d3278a76e1c4ff90419a96f9c96a07d73169b0": "        CALL 御三家准备共同筛选\n        $反查细分成功 = 执行识图反查直到候选唯一()\n",
+      "cf59a0476eab5c76b8f6ca3610448a1663cb35e53fd9cd7b200c3754c04f9e7f": "        IF $反查扫描成功 == 0\n            IF $御三家严格筛选 == 1\n                RETURN 2\n            ENDIF\n            RETURN 0\n        ENDIF\n        IF $御三家严格筛选 == 1\n            PRINT 御三家完整候选保留: & $本轮候选命中计数 & \"；先提交跨轮共同区，再决定是否校准\"\n            RETURN 1\n        ENDIF\n        IF $跨组筛选收集启用 == 1 and $本轮候选命中计数 >= $跨组筛选候选阈值 and $本轮候选命中计数 <= $跨组筛选候选容量\n            $跨组筛选回退启用 = 1\n            PRINT 多候选跨组筛选: 本轮候选 & $本轮候选命中计数 & \"，达到阈值 \" & $跨组筛选候选阈值 & \"；保留完整候选组，不按路径猜测\"\n            RETURN 1\n        ENDIF\n",
+      "5672610ba267b2887c6b86470d77973af5c6be0ace1d57dc3e0531cb0073a699": "        IF $反查扫描成功 == 0\n            RETURN 0\n        ENDIF\n",
+      "681cf1411887b7d4c9be8fe7e3a5bf573f46bbbd2a6123938b8b94b6b031b472": "        IF $反查细分成功 == 1 and $调试日志输出 == 1\n",
+      "04f4349639dc2630eff2bad2bedd7c628161b0ac72222f16ec1c26efb77cb08a": "        IF $御三家严格筛选 == 1 or $跨组筛选回退启用 == 1\n            IF $反查细分成功 != 1\n                PRINT 御三家有界反查无结果，保留参数与跨轮候选，重试下一轮\n                $循环计数 += 1\n                BREAK\n            ENDIF\n            $御三家筛选结果 = 御三家应用共同候选()\n            IF $御三家筛选结果 != 1\n                $循环计数 += 1\n                BREAK\n            ENDIF\n        ENDIF\n",
+      "204b4684defcc607b33a143f93785209e0209ce36acd6268113a6ced69ef6c08": "        IF $循环计数 > 0 and ($目标全国图鉴编号 == 1 or $目标全国图鉴编号 == 4 or $目标全国图鉴编号 == 7)\n            $御三家菜单耗时MS = TIME() - $御三家菜单起始MS\n            $御三家F2执行等待MS = 御三家计算菜单剩余等待($F2等待MS, $御三家菜单耗时MS)\n            IF $御三家F2执行等待MS < 0\n                PRINT 御三家菜单耗时超过F2等待预算，本轮不领取\n                RETURN -1\n            ENDIF\n            PRINT 御三家菜单计时: 实耗 & $御三家菜单耗时MS & \" ms；F2剩余等待 \" & $御三家F2执行等待MS & \" ms\"\n        ENDIF\n",
+      "62ccff070879dc59402816f56e8f0e572cbced1699237c36a89e1c75f608239d": "    $御三家F2执行等待MS = $F2等待MS\n    $御三家菜单耗时MS = 0\n",
+      "0e0f50f2f33fa451876dc8cc0ef41ef941571764db77e2665c76826815a90e01": "    $投票忽略 = 投票记真值解($本轮真值解, $消耗帧本轮偏离中心)\n",
+      "048b577eba10a37e1459fa88e8eab16b6e76d1213ed1bbe61b68fa2d926edbb4": "    IF ($御三家严格筛选 == 1 or $跨组筛选回退启用 == 1) and $御三家共同证据可信 == 1\n        $Seed本轮可信 = 1\n        $TV帧本轮可信 = 1\n        IF $本轮剩余帧校准允许 == 1\n            $剩余帧本轮可信 = 1\n            $消耗帧本轮可信 = 1\n        ENDIF\n    ENDIF\n"
+    },
+    "seed_common_regions": {
+      "6826e739990e3d0427b774bd1227ca0f6d886491d5d0647e06e616436a913539": "\n    IF $跨组筛选收集启用 == 1\n        CALL 共同区开始扫描\n    ENDIF\n",
+      "fa32963c6f29110b67a0bced9e772c0da647976a4facfbcd4762b24af41bf881": "            $投票忽略 = 共同区提交()\n",
+      "510a75b1ebdd45c96ed241d22af9e8e5c72cbfcb3ca68bc1d24013d0bd4dbe8c": "        $反查细分成功 = 执行识图反查直到候选唯一()\n",
+      "0dcccb4149c312cc38522c25f2a53eba9ae133d34f806a7cb72de0c270b7bcb1": "        $当前候选MSE = $当前候选MSE + 共同区候选加权距离($种子索引 + $Seed累计修正索引, $当前消耗帧 + $消耗帧实际执行修正量, $候选权重Seed, $候选权重帧)\n",
+      "f8650997de7c1fe42e183b373415a4f7b05b7a36550f98ff53ca97f828f80917": "        $投票忽略 = 共同区收集($游戏版本, $种子索引, $Seed累计修正索引, $当前消耗帧, $消耗帧实际执行修正量, $NXSeed平台偏移MS)\n",
+      "ee341060e8864bb94b5d5e3909580e1baf9c83fd795b141a7392930c88708bbc": "        IF $反查细分成功 == 1\n            $投票忽略 = 共同区提交()\n        ENDIF\n",
+      "d58441311c2763773d43830bcce6cd084d5cdc3b173e6daf713b26733d4da139": "        IF ($御三家严格筛选 == 1 or $跨组筛选回退启用 == 1) and $反查细分成功 == 1\n",
+      "197504acd5c3bd6fb62a042bb0ec57dbf61747df1bd2fef95d4a96ac5c4e6be7": "        IF ($御三家严格筛选 == 1 or $跨组筛选回退启用 == 1) and $反查细分成功 == 1\n            $投票忽略 = 共同区提交()\n        ENDIF\n",
+      "0e43b60c9f1e5295154e8c84f886c9018cafd2b3a9050616cce71ea5526380bb": "    $V_打印交叉结果 = 投票打印Seed交叉()\n",
+      "9ddd3abacfa8a8539d7eccc2c52d9dbbf6bcee1edde95628bdc39907293528c5": "    $当前候选MSE = $当前候选MSE + 共同区候选加权距离($种子索引 + $Seed累计修正索引, $当前消耗帧 + $消耗帧实际执行修正量, $候选权重Seed, $候选权重帧)\n",
+      "dc69116360589603a8671e4455b37af1f484f5c251e4633a0051e391323e2eda": "    $当前候选帧原始 = $当前消耗帧 - $目标消耗帧\n",
+      "dd363b2b801521ce8f2709cfd519f4a7a0e543eae4112e018e5b682dc0f56c8f": "    $投票忽略 = 共同区收集($游戏版本, $种子索引, $Seed累计修正索引, $当前消耗帧, $消耗帧实际执行修正量, $NXSeed平台偏移MS)\n",
+      "4b4fd3e5e29844351a025d2f440dcd9c92a48a1bed1e356583a1b028a7fdf3b1": "    IF $C_严格 == 0\n        CALL 共同区重置\n    ENDIF\n",
+      "d8b0f6497161cb7ea13c3a94145d615c37edd934a389e9cd491541167888014e": "    IF $御三家严格筛选 == 1\n",
+      "f1a02ea205c42eeacefbb3e05bc01852996e328a443cc36f44f50e5a6c949729": "    IF $御三家严格筛选 == 1\n        $当前候选MSE = $当前候选MSE + 共同区候选加权距离($种子索引 + $Seed累计修正索引, $当前消耗帧 + $消耗帧实际执行修正量, $候选权重Seed, $候选权重帧)\n    ENDIF\n",
+      "f740f3eab0aed0757b70b7bb0ebef29cd00a2b78e45be7f719f8eff454e24eed": "    IF $跨组筛选收集启用 == 1\n",
+      "9f35c824a40d213839cf7aefff3b7a92dc0397c6ed164d337482e3c98703079f": "    IF $跨组筛选收集启用 == 1\n        $投票忽略 = 共同区收集($游戏版本, $种子索引, $Seed累计修正索引, $当前消耗帧, $消耗帧实际执行修正量, $NXSeed平台偏移MS)\n    ENDIF\n",
+      "ba527c2bfa5a19254760c8b4ac654bf3a45664bba1652ffe2058519fd264668e": "    IF $跨组筛选收集启用 == 1\n        CALL 共同区开始扫描\n    ENDIF\n",
+      "cee3ad1cfa968bae634bc208cf68f31509b55e411c22148e4dd438ec577f7b3d": "FUNC 投票重置\n"
+    },
+    "tenlines_seed_updater": {}
+  }
+}

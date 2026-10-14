@@ -1,0 +1,87 @@
+{
+  "reference_revision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "japanese_helper": "# ===== 日版御三家临时识图分支 =====\n# 日版御三家临时分支；日版标签随 2.0 脚本包提供，默认英文流程不调用。\nFUNC 读取并输出日版御三家识图结果(): INT\n    $性别识图失败 = 0\n    $性格识图失败 = 0\n    $LV识图失败 = 0\n    $HP识图失败 = 0\n    $ATK识图失败 = 0\n    $DEF识图失败 = 0\n    $SPA识图失败 = 0\n    $SPD识图失败 = 0\n    $SPE识图失败 = 0\n    $等级表直读 = 1\n    $等级标签识别 = 0\n    $候选数字命中项数 = 0\n    $候选数字回退项数 = 0\n    $候选数字标签次数 = 0\n    CALL 重置候选数字标签次数\n\n    IF $道具乱数模式 == 0 and @出闪 >= $识图阈值\n        PRINT 已识别到出闪，脚本停止\n        RETURN 0\n    ENDIF\n\n    # JAPANESE_STARTER_PAGE_SYNC_V2\n    # 旧日版御三家脚本会先确认性格页，再右切并确认能力值页。\n    $日版页面等待次数 = 0\n    FOR\n        $日版性格页分数 = @日版性格界面\n        $日版能力页分数 = @日版能力值界面\n        IF $日版性格页分数 > $识图阈值\n            BREAK\n        ENDIF\n        WAIT 100\n        $日版页面等待次数 += 1\n        IF $日版页面等待次数 >= 30\n            PRINT 日版性格页确认失败: 性格页 & $日版性格页分数 & \" 能力值页 \" & $日版能力页分数\n            RETURN 0\n        ENDIF\n    NEXT\n    WAIT 200\n\n    $日版公图标分数 = @火红公图标\n    $日版母图标分数 = @火红母图标\n    IF $日版公图标分数 < $识图阈值 and $日版母图标分数 < $识图阈值\n        $识图性别 = -1\n        $性别识图失败 = 1\n        PRINT 日版性别识图失败，公母标签均低于阈值\n    ELIF $日版公图标分数 >= $日版母图标分数\n        $识图性别 = 0\n        $当前性别 = 0\n        PRINT ▶ 日版性别: ♂\n    ELSE\n        $识图性别 = 1\n        $当前性别 = 1\n        $检测到性别母 = 1\n        PRINT ▶ 日版性别: ♀\n    ENDIF\n\n    $识图性格 = -1\n    $日版性格最高分 = -1\n    $日版性格候选分数 = @性格日版勤奋\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 0\n    ENDIF\n    $日版性格候选分数 = @性格日版怕寂寞\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 1\n    ENDIF\n    $日版性格候选分数 = @性格日版勇敢\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 2\n    ENDIF\n    $日版性格候选分数 = @性格日版固执\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 3\n    ENDIF\n    $日版性格候选分数 = @性格日版顽皮\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 4\n    ENDIF\n    $日版性格候选分数 = @性格日版大胆\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 5\n    ENDIF\n    $日版性格候选分数 = @性格日版坦率\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 6\n    ENDIF\n    $日版性格候选分数 = @性格日版悠闲\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 7\n    ENDIF\n    $日版性格候选分数 = @性格日版淘气\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 8\n    ENDIF\n    $日版性格候选分数 = @性格日版乐天\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 9\n    ENDIF\n    $日版性格候选分数 = @性格日版胆小\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 10\n    ENDIF\n    $日版性格候选分数 = @性格日版急躁\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 11\n    ENDIF\n    $日版性格候选分数 = @性格日版认真\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 12\n    ENDIF\n    $日版性格候选分数 = @性格日版爽朗\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 13\n    ENDIF\n    $日版性格候选分数 = @性格日版天真\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 14\n    ENDIF\n    $日版性格候选分数 = @性格日版内敛\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 15\n    ENDIF\n    $日版性格候选分数 = @性格日版慢吞吞\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 16\n    ENDIF\n    $日版性格候选分数 = @性格日版冷静\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 17\n    ENDIF\n    $日版性格候选分数 = @性格日版害羞\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 18\n    ENDIF\n    $日版性格候选分数 = @性格日版马虎\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 19\n    ENDIF\n    $日版性格候选分数 = @性格日版温和\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 20\n    ENDIF\n    $日版性格候选分数 = @性格日版温顺\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 21\n    ENDIF\n    $日版性格候选分数 = @性格日版自大\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 22\n    ENDIF\n    $日版性格候选分数 = @性格日版慎重\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 23\n    ENDIF\n    $日版性格候选分数 = @性格日版浮躁\n    IF $日版性格候选分数 > $日版性格最高分\n        $日版性格最高分 = $日版性格候选分数\n        $识图性格 = 24\n    ENDIF\n    IF $日版性格最高分 <= $识图阈值\n        $识图性格 = -1\n        $性格识图失败 = 1\n        PRINT 日版性格识图失败，日版性格标签均低于阈值\n    ENDIF\n    PRINT 日版性格最高匹配度: & $日版性格最高分\n    $当前性格 = $识图性格\n\n    $等级 = 5\n    LS RIGHT\n    WAIT 50\n    LS RESET\n    WAIT 1000\n    $日版页面等待次数 = 0\n    FOR\n        $日版能力页分数 = @日版能力值界面\n        IF $日版能力页分数 > $识图阈值\n            BREAK\n        ENDIF\n        WAIT 100\n        $日版页面等待次数 += 1\n        IF $日版页面等待次数 >= 30\n            PRINT 日版能力值页确认失败: & $日版能力页分数\n            RETURN 0\n        ENDIF\n    NEXT\n    WAIT 200\n\n    $实HP = -1\n    $日版HP最高分 = -1\n    $日版HP候选分数 = @日版HP_18\n    IF $日版HP候选分数 > $日版HP最高分\n        $日版HP最高分 = $日版HP候选分数\n        $实HP = 18\n    ENDIF\n    $日版HP候选分数 = @日版HP_19\n    IF $日版HP候选分数 > $日版HP最高分\n        $日版HP最高分 = $日版HP候选分数\n        $实HP = 19\n    ENDIF\n    $日版HP候选分数 = @日版HP_20\n    IF $日版HP候选分数 > $日版HP最高分\n        $日版HP最高分 = $日版HP候选分数\n        $实HP = 20\n    ENDIF\n    $日版HP候选分数 = @日版HP_21\n    IF $日版HP候选分数 > $日版HP最高分\n        $日版HP最高分 = $日版HP候选分数\n        $实HP = 21\n    ENDIF\n    IF $日版HP最高分 <= $识图阈值\n        $实HP = -1\n        $HP识图失败 = 1\n        PRINT 日版HP识图失败，标签均低于阈值\n    ENDIF\n    PRINT 日版HP最高匹配度: & $日版HP最高分\n\n    $实ATK = -1\n    $日版ATK最高分 = -1\n    $日版ATK候选分数 = @日版ATTACK_08\n    IF $日版ATK候选分数 > $日版ATK最高分\n        $日版ATK最高分 = $日版ATK候选分数\n        $实ATK = 8\n    ENDIF\n    $日版ATK候选分数 = @日版ATTACK_09\n    IF $日版ATK候选分数 > $日版ATK最高分\n        $日版ATK最高分 = $日版ATK候选分数\n        $实ATK = 9\n    ENDIF\n    $日版ATK候选分数 = @日版ATTACK_10\n    IF $日版ATK候选分数 > $日版ATK最高分\n        $日版ATK最高分 = $日版ATK候选分数\n        $实ATK = 10\n    ENDIF\n    $日版ATK候选分数 = @日版ATTACK_11\n    IF $日版ATK候选分数 > $日版ATK最高分\n        $日版ATK最高分 = $日版ATK候选分数\n        $实ATK = 11\n    ENDIF\n    $日版ATK候选分数 = @日版ATTACK_12\n    IF $日版ATK候选分数 > $日版ATK最高分\n        $日版ATK最高分 = $日版ATK候选分数\n        $实ATK = 12\n    ENDIF\n    $日版ATK候选分数 = @日版ATTACK_13\n    IF $日版ATK候选分数 > $日版ATK最高分\n        $日版ATK最高分 = $日版ATK候选分数\n        $实ATK = 13\n    ENDIF\n    $日版ATK候选分数 = @日版ATTACK_14\n    IF $日版ATK候选分数 > $日版ATK最高分\n        $日版ATK最高分 = $日版ATK候选分数\n        $实ATK = 14\n    ENDIF\n    IF $日版ATK最高分 <= $识图阈值\n        $实ATK = -1\n        $ATK识图失败 = 1\n        PRINT 日版ATK识图失败，标签均低于阈值\n    ENDIF\n    PRINT 日版ATK最高匹配度: & $日版ATK最高分\n\n    $实DEF = -1\n    $日版DEF最高分 = -1\n    $日版DEF候选分数 = @日版DEFENSE_08\n    IF $日版DEF候选分数 > $日版DEF最高分\n        $日版DEF最高分 = $日版DEF候选分数\n        $实DEF = 8\n    ENDIF\n    $日版DEF候选分数 = @日版DEFENSE_09\n    IF $日版DEF候选分数 > $日版DEF最高分\n        $日版DEF最高分 = $日版DEF候选分数\n        $实DEF = 9\n    ENDIF\n    $日版DEF候选分数 = @日版DEFENSE_10\n    IF $日版DEF候选分数 > $日版DEF最高分\n        $日版DEF最高分 = $日版DEF候选分数\n        $实DEF = 10\n    ENDIF\n    $日版DEF候选分数 = @日版DEFENSE_11\n    IF $日版DEF候选分数 > $日版DEF最高分\n        $日版DEF最高分 = $日版DEF候选分数\n        $实DEF = 11\n    ENDIF\n    $日版DEF候选分数 = @日版DEFENSE_12\n    IF $日版DEF候选分数 > $日版DEF最高分\n        $日版DEF最高分 = $日版DEF候选分数\n        $实DEF = 12\n    ENDIF\n    $日版DEF候选分数 = @日版DEFENSE_13\n    IF $日版DEF候选分数 > $日版DEF最高分\n        $日版DEF最高分 = $日版DEF候选分数\n        $实DEF = 13\n    ENDIF\n    $日版DEF候选分数 = @日版DEFENSE_14\n    IF $日版DEF候选分数 > $日版DEF最高分\n        $日版DEF最高分 = $日版DEF候选分数\n        $实DEF = 14\n    ENDIF\n    IF $日版DEF最高分 <= $识图阈值\n        $实DEF = -1\n        $DEF识图失败 = 1\n        PRINT 日版DEF识图失败，标签均低于阈值\n    ENDIF\n    PRINT 日版DEF最高匹配度: & $日版DEF最高分\n\n    $实SPA = -1\n    $日版SPA最高分 = -1\n    $日版SPA候选分数 = @日版SP_ATK_09\n    IF $日版SPA候选分数 > $日版SPA最高分\n        $日版SPA最高分 = $日版SPA候选分数\n        $实SPA = 9\n    ENDIF\n    $日版SPA候选分数 = @日版SP_ATK_10\n    IF $日版SPA候选分数 > $日版SPA最高分\n        $日版SPA最高分 = $日版SPA候选分数\n        $实SPA = 10\n    ENDIF\n    $日版SPA候选分数 = @日版SP_ATK_11\n    IF $日版SPA候选分数 > $日版SPA最高分\n        $日版SPA最高分 = $日版SPA候选分数\n        $实SPA = 11\n    ENDIF\n    $日版SPA候选分数 = @日版SP_ATK_12\n    IF $日版SPA候选分数 > $日版SPA最高分\n        $日版SPA最高分 = $日版SPA候选分数\n        $实SPA = 12\n    ENDIF\n    $日版SPA候选分数 = @日版SP_ATK_13\n    IF $日版SPA候选分数 > $日版SPA最高分\n        $日版SPA最高分 = $日版SPA候选分数\n        $实SPA = 13\n    ENDIF\n    $日版SPA候选分数 = @日版SP_ATK_14\n    IF $日版SPA候选分数 > $日版SPA最高分\n        $日版SPA最高分 = $日版SPA候选分数\n        $实SPA = 14\n    ENDIF\n    IF $日版SPA最高分 <= $识图阈值\n        $实SPA = -1\n        $SPA识图失败 = 1\n        PRINT 日版SPA识图失败，标签均低于阈值\n    ENDIF\n    PRINT 日版SPA最高匹配度: & $日版SPA最高分\n\n    $实SPD = -1\n    $日版SPD最高分 = -1\n    $日版SPD候选分数 = @日版SP_DEF_09\n    IF $日版SPD候选分数 > $日版SPD最高分\n        $日版SPD最高分 = $日版SPD候选分数\n        $实SPD = 9\n    ENDIF\n    $日版SPD候选分数 = @日版SP_DEF_10\n    IF $日版SPD候选分数 > $日版SPD最高分\n        $日版SPD最高分 = $日版SPD候选分数\n        $实SPD = 10\n    ENDIF\n    $日版SPD候选分数 = @日版SP_DEF_11\n    IF $日版SPD候选分数 > $日版SPD最高分\n        $日版SPD最高分 = $日版SPD候选分数\n        $实SPD = 11\n    ENDIF\n    $日版SPD候选分数 = @日版SP_DEF_12\n    IF $日版SPD候选分数 > $日版SPD最高分\n        $日版SPD最高分 = $日版SPD候选分数\n        $实SPD = 12\n    ENDIF\n    $日版SPD候选分数 = @日版SP_DEF_13\n    IF $日版SPD候选分数 > $日版SPD最高分\n        $日版SPD最高分 = $日版SPD候选分数\n        $实SPD = 13\n    ENDIF\n    $日版SPD候选分数 = @日版SP_DEF_14\n    IF $日版SPD候选分数 > $日版SPD最高分\n        $日版SPD最高分 = $日版SPD候选分数\n        $实SPD = 14\n    ENDIF\n    IF $日版SPD最高分 <= $识图阈值\n        $实SPD = -1\n        $SPD识图失败 = 1\n        PRINT 日版SPD识图失败，标签均低于阈值\n    ENDIF\n    PRINT 日版SPD最高匹配度: & $日版SPD最高分\n\n    $实SPE = -1\n    $日版SPE最高分 = -1\n    $日版SPE候选分数 = @日版SPEED_08\n    IF $日版SPE候选分数 > $日版SPE最高分\n        $日版SPE最高分 = $日版SPE候选分数\n        $实SPE = 8\n    ENDIF\n    $日版SPE候选分数 = @日版SPEED_09\n    IF $日版SPE候选分数 > $日版SPE最高分\n        $日版SPE最高分 = $日版SPE候选分数\n        $实SPE = 9\n    ENDIF\n    $日版SPE候选分数 = @日版SPEED_10\n    IF $日版SPE候选分数 > $日版SPE最高分\n        $日版SPE最高分 = $日版SPE候选分数\n        $实SPE = 10\n    ENDIF\n    $日版SPE候选分数 = @日版SPEED_11\n    IF $日版SPE候选分数 > $日版SPE最高分\n        $日版SPE最高分 = $日版SPE候选分数\n        $实SPE = 11\n    ENDIF\n    $日版SPE候选分数 = @日版SPEED_12\n    IF $日版SPE候选分数 > $日版SPE最高分\n        $日版SPE最高分 = $日版SPE候选分数\n        $实SPE = 12\n    ENDIF\n    $日版SPE候选分数 = @日版SPEED_13\n    IF $日版SPE候选分数 > $日版SPE最高分\n        $日版SPE最高分 = $日版SPE候选分数\n        $实SPE = 13\n    ENDIF\n    $日版SPE候选分数 = @日版SPEED_14\n    IF $日版SPE候选分数 > $日版SPE最高分\n        $日版SPE最高分 = $日版SPE候选分数\n        $实SPE = 14\n    ENDIF\n    IF $日版SPE最高分 <= $识图阈值\n        $实SPE = -1\n        $SPE识图失败 = 1\n        PRINT 日版SPE识图失败，标签均低于阈值\n    ENDIF\n    PRINT 日版SPE最高匹配度: & $日版SPE最高分\n\n    $识图性别文本 = 性别文本($识图性别)\n    $识图性格文本 = 性格文本($识图性格)\n    PRINT \"\"\n    PRINT 【日版御三家识图】\n    PRINT 个体: & $识图性格文本 & \"，\" & $识图性别文本 & \"，LV\" & $等级\n    PRINT 能力: HP & $实HP & \" ATK \" & $实ATK & \" DEF \" & $实DEF & \" SPA \" & $实SPA & \" SPD \" & $实SPD & \" SPE \" & $实SPE\n\n    IF $性别识图失败 == 1\n        RETURN 0\n    ENDIF\n    IF $性格识图失败 == 1\n        RETURN 0\n    ENDIF\n    IF $HP识图失败 == 1\n        RETURN 0\n    ENDIF\n    IF $ATK识图失败 == 1\n        RETURN 0\n    ENDIF\n    IF $DEF识图失败 == 1\n        RETURN 0\n    ENDIF\n    IF $SPA识图失败 == 1\n        RETURN 0\n    ENDIF\n    IF $SPD识图失败 == 1\n        RETURN 0\n    ENDIF\n    IF $SPE识图失败 == 1\n        RETURN 0\n    ENDIF\n\n    RETURN 1\nENDFUNC\n",
+  "trust_gate_patches": [
+    [
+      "    # 非目标Seed的±1剩余帧不喂相位簇；绝对偏差大于1和目标Seed照常。TV圈样本、Seed样本始终写入。\n    IF $本轮剩余帧校准允许 == 1\n        $投票忽略 = 投票设置帧窗($本轮消耗帧误差, $消耗帧实际执行修正量, $进入TV)\n    ENDIF\n    $投票忽略 = 投票设置Seed窗($命中差索引, $Seed累计修正索引)\n    IF $Seed校准方案 == 0\n        $投票忽略 = 投票设置Seed校准样本($命中差索引, $Seed累计修正索引)\n    ENDIF\n    $投票忽略 = 投票设置TV帧窗($本轮消耗帧误差, $消耗帧实际执行修正量, $进入TV)\n",
+      "    # 候选全集仍进入诊断票表/共同区；最终命中只在对应轴可信时写入路径窗和控制样本。\n    IF $本轮剩余帧校准允许 == 1 and $剩余帧本轮可信 == 1\n        $投票忽略 = 投票设置帧窗($本轮消耗帧误差, $消耗帧实际执行修正量, $进入TV)\n    ENDIF\n    IF $Seed本轮可信 == 1\n        $投票忽略 = 投票设置Seed窗($命中差索引, $Seed累计修正索引)\n        IF $Seed校准方案 == 0\n            $投票忽略 = 投票设置Seed校准样本($命中差索引, $Seed累计修正索引)\n        ENDIF\n    ENDIF\n    IF $TV帧本轮可信 == 1\n        $投票忽略 = 投票设置TV帧窗($本轮消耗帧误差, $消耗帧实际执行修正量, $进入TV)\n    ENDIF\n",
+      "可信路径窗写入段"
+    ],
+    [
+      "    IF $Seed校准方案 == 0\n        $Seed本次修正索引 = 计算Seed原始众数修正()\n    ELSE\n        $Seed本次修正索引 = 计算Seed锁定众数修正()\n        IF $Seed锁定启用 == 1\n            $Seed簇内 = 1\n        ELSE\n            $Seed簇内 = 0\n        ENDIF\n    ENDIF\n",
+      "    IF $Seed本轮可信 == 0\n        # 冻结本轴：不调用控制器，避免不可信候选消耗窗口、余数或命中保持状态。\n        $Seed簇内 = 0\n        $Seed本次修正索引 = 0\n        $Seed本次修正原始 = 0\n        $Seed本次修正限幅 = 0\n        $Seed精细本轮更新 = 0\n        $Seed精细本轮新增MS = 0\n        $Seed锁定本轮新启用 = 0\n        $Seed锁定本轮触发 = 0\n        $Seed锁定本轮样本计入 = 0\n        $Seed命中保持本轮刷新 = 0\n        $Seed命中保持触发固定半步 = 0\n        $Seed直接修正触发 = 0\n        $Seed立即夹逼触发 = 0\n        $Seed修正模式文本 = \"本轮Seed不可信，只观察，不写窗、不修正\"\n    ELIF $Seed校准方案 == 0\n        $Seed本次修正索引 = 计算Seed原始众数修正()\n    ELSE\n        $Seed本次修正索引 = 计算Seed锁定众数修正()\n        IF $Seed锁定启用 == 1\n            $Seed簇内 = 1\n        ELSE\n            $Seed簇内 = 0\n        ENDIF\n    ENDIF\n",
+      "Seed控制器调用段"
+    ],
+    [
+      "        # 只用目标Seed建立双分支证据；非目标Seed不能单独把随机VBlank路径认成稳定双分支。\n        IF $命中差索引 == 0\n",
+      "        # 只用目标Seed且TV帧轴可信的观测建立双分支证据。\n        IF $命中差索引 == 0 and $TV帧本轮可信 == 1\n",
+      "TV双分支证据门控"
+    ],
+    [
+      "        $TV帧慢修正触发 = 0\n        IF $TV帧慢修正参数有效 == 0 or",
+      "        $TV帧慢修正触发 = 0\n        $TV帧慢修正当前票数 = 0\n        IF $TV帧慢修正参数有效 == 0 or",
+      "TV慢修正本轮状态清零"
+    ],
+    [
+      "            $TV帧慢修正当前票数 = 0\n        ELSE\n            $TV帧慢修正窗口[$TV帧慢修正窗口指针] = $圈误差",
+      "            $TV帧慢修正当前票数 = 0\n        ELIF $TV帧本轮可信 == 1\n            $TV帧慢修正窗口[$TV帧慢修正窗口指针] = $圈误差",
+      "TV慢修正样本门控"
+    ],
+    [
+      "        IF $TV双分支锁定 == 1 and $TV双分支跟踪等待帧 == $TV等待帧 and $圈误差绝对 <= 1 and $消耗帧归一化绝对 <= $TV双分支相位阈值\n",
+      "        IF $TV帧本轮可信 == 0\n            $TV帧簇内 = 0\n            $TV帧本次修正 = 0\n        ELIF $TV双分支锁定 == 1 and $TV双分支跟踪等待帧 == $TV等待帧 and $圈误差绝对 <= 1 and $消耗帧归一化绝对 <= $TV双分支相位阈值\n",
+      "TV帧控制门控"
+    ],
+    [
+      "    # 剩余帧窗口只接收目标Seed；非目标Seed的VBlank相位不参与持续偏差判断。\n    IF $命中差索引 == 0\n",
+      "    # 剩余帧窗口只接收目标Seed且本轴可信的观测。\n    IF $命中差索引 == 0 and $剩余帧本轮可信 == 1\n",
+      "剩余帧慢修正样本门控"
+    ],
+    [
+      "    IF $剩余帧慢修正触发 == 1\n        $剩余帧簇内 = 1",
+      "    IF $剩余帧本轮可信 == 0\n        $剩余帧簇内 = 0\n        $本次相位修正 = 0\n    ELIF $剩余帧慢修正触发 == 1\n        $剩余帧簇内 = 1",
+      "剩余帧控制门控"
+    ],
+    [
+      "    IF $Seed校准方案 == 0\n        IF $Seed差绝对 <= 1",
+      "    IF $Seed校准方案 == 0\n        IF $Seed本轮可信 == 1 and $Seed差绝对 <= 1",
+      "Seed方案0收敛门控"
+    ],
+    [
+      "IF $Seed锁定启用 == 1 and $Seed命中保持启用 == 1",
+      "IF $Seed本轮可信 == 1 and $Seed锁定启用 == 1 and $Seed命中保持启用 == 1",
+      "Seed锁定方案收敛门控"
+    ],
+    [
+      "IF $本轮剩余帧校准允许 == 1 and $消耗帧真绝对 <= $直接选择接近阈值",
+      "IF $消耗帧本轮可信 == 1 and $本轮剩余帧校准允许 == 1 and $消耗帧真绝对 <= $直接选择接近阈值",
+      "消耗帧收敛门控"
+    ]
+  ],
+  "option_order": [
+    "nx_model",
+    "paralysis",
+    "false_swipe",
+    "continue_capture_after_shiny",
+    "home_buffer_adaptive_threshold",
+    "seed_startup_scheme",
+    "japanese_starter",
+    "seed_calibration_scheme",
+    "item_rng_mode",
+    "party_empty_slots",
+    "update_precalibration",
+    "precalibration_seed_ns1",
+    "precalibration_seed_ns2",
+    "precalibration_frame_ns1",
+    "precalibration_frame_ns2",
+    "precalibration_context_kind",
+    "debug_log_output",
+    "frame_parity_scheme",
+    "reverse_expansion_layers",
+    "reverse_expansion_seed_tolerances",
+    "reverse_expansion_frame_half_widths",
+    "togepi_seed_reverse_frame_half_width",
+    "record_shiny_video",
+    "stop_on_non_target_shiny"
+  ]
+}

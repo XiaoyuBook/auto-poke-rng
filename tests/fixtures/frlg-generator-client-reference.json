@@ -1,0 +1,219 @@
+{
+  "reference_revision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "generator_fixture_sha256": "69c47bc64f563955b15b171ab81a9f3c3c0f7cd528342136f195b9453a1db092",
+  "comparison": "Full production search response; generated files verified against the existing exact-byte generator fixture",
+  "cases": [
+    {
+      "id": "wild/formal",
+      "search": {
+        "request": {
+          "game": "fr_nx",
+          "tid": 0,
+          "sid": 38448,
+          "method": "All Wild Methods",
+          "category": "Grass",
+          "location": "Cerulean Cave 1F",
+          "pokemon": "Golbat",
+          "max_advances": 100000,
+          "min_advances": 3000,
+          "iv_min": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "iv_max": [
+            31,
+            31,
+            31,
+            31,
+            31,
+            31
+          ],
+          "shiny": "Star/Square",
+          "nature": "Any",
+          "gender": "Any",
+          "ability": "Any",
+          "hidden_type": "Any",
+          "initial_seed_result_count": 1,
+          "max_iv_combinations": 25000000,
+          "seed_mode": null,
+          "direct_mode": true,
+          "direct_seed": "7422",
+          "direct_advances": 25296,
+          "dunsparce_three_segment": false
+        },
+        "target": {
+          "target_seed": "7422",
+          "method": "Wild 1",
+          "pokemon": "Golbat",
+          "level": 0,
+          "pid": "",
+          "shiny": "Star/Square",
+          "nature": "Any",
+          "ability": "Any",
+          "ivs": {
+            "hp": 0,
+            "attack": 0,
+            "defense": 0,
+            "sp_attack": 0,
+            "sp_defense": 0,
+            "speed": 0
+          },
+          "hidden_type": "Any",
+          "hidden_power": 0,
+          "gender": "Any"
+        },
+        "initial_seed": {
+          "seed": "7422",
+          "advances": 25296,
+          "total_frames": 29328,
+          "total_time": "00:08:11.027",
+          "seed_time": 64509,
+          "settings": {
+            "sound": "mono",
+            "button_mode": "h",
+            "seed_button": "a",
+            "extra_button": "none"
+          }
+        },
+        "selection": {
+          "iv_total": 0,
+          "iv_average": 0.0,
+          "rule": "highest_iv_total_then_lowest_advances"
+        },
+        "execution": {
+          "seed_mode": 0,
+          "game_settings": {
+            "sound": "mono",
+            "button_mode": "h",
+            "seed_button": "a",
+            "extra_button": "none"
+          }
+        },
+        "route_support": {
+          "level": "baseline_118",
+          "summary": "2.0 普通野生流程基线；仍需按地点完成实机验收。",
+          "can_start": true
+        },
+        "warnings": [
+          "指定 Seed/帧数模式未执行筛选搜索，直接使用用户输入的目标参数。",
+          "指定 Seed 在 1 个模式中可达；已按启动等待最短选择 Seed 模式 0（64509 ms）。"
+        ],
+        "search_summary": {
+          "matching_outcomes": 1,
+          "reachable_outcomes": 1,
+          "feasible_routes": 1
+        }
+      }
+    },
+    {
+      "id": "wild/timeline",
+      "search": {
+        "request": {
+          "game": "fr_nx",
+          "tid": 0,
+          "sid": 38448,
+          "method": "All Wild Methods",
+          "category": "Grass",
+          "location": "Cerulean Cave 1F",
+          "pokemon": "Golbat",
+          "max_advances": 100000,
+          "min_advances": 3000,
+          "iv_min": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "iv_max": [
+            31,
+            31,
+            31,
+            31,
+            31,
+            31
+          ],
+          "shiny": "Star/Square",
+          "nature": "Any",
+          "gender": "Any",
+          "ability": "Any",
+          "hidden_type": "Any",
+          "initial_seed_result_count": 1,
+          "max_iv_combinations": 25000000,
+          "seed_mode": null,
+          "direct_mode": true,
+          "direct_seed": "7422",
+          "direct_advances": 25296,
+          "dunsparce_three_segment": false
+        },
+        "target": {
+          "target_seed": "7422",
+          "method": "Wild 1",
+          "pokemon": "Golbat",
+          "level": 0,
+          "pid": "",
+          "shiny": "Star/Square",
+          "nature": "Any",
+          "ability": "Any",
+          "ivs": {
+            "hp": 0,
+            "attack": 0,
+            "defense": 0,
+            "sp_attack": 0,
+            "sp_defense": 0,
+            "speed": 0
+          },
+          "hidden_type": "Any",
+          "hidden_power": 0,
+          "gender": "Any"
+        },
+        "initial_seed": {
+          "seed": "7422",
+          "advances": 25296,
+          "total_frames": 29328,
+          "total_time": "00:08:11.027",
+          "seed_time": 64509,
+          "settings": {
+            "sound": "mono",
+            "button_mode": "h",
+            "seed_button": "a",
+            "extra_button": "none"
+          }
+        },
+        "selection": {
+          "iv_total": 0,
+          "iv_average": 0.0,
+          "rule": "highest_iv_total_then_lowest_advances"
+        },
+        "execution": {
+          "seed_mode": 0,
+          "game_settings": {
+            "sound": "mono",
+            "button_mode": "h",
+            "seed_button": "a",
+            "extra_button": "none"
+          }
+        },
+        "route_support": {
+          "level": "baseline_118",
+          "summary": "2.0 普通野生流程基线；仍需按地点完成实机验收。",
+          "can_start": true
+        },
+        "warnings": [
+          "指定 Seed/帧数模式未执行筛选搜索，直接使用用户输入的目标参数。",
+          "指定 Seed 在 1 个模式中可达；已按启动等待最短选择 Seed 模式 0（64509 ms）。"
+        ],
+        "search_summary": {
+          "matching_outcomes": 1,
+          "reachable_outcomes": 1,
+          "feasible_routes": 1
+        }
+      }
+    }
+  ]
+}

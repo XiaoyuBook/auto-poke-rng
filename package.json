@@ -16,6 +16,8 @@
     "test:frlg:precalibration:cpp": "node --test tests/frlg-precalibration-cpp.cjs",
     "test:frlg:generator-libraries:cpp": "node --test tests/frlg-generator-libraries-cpp.cjs",
     "test:frlg:generator-transforms:cpp": "node --test tests/frlg-generator-transforms-cpp.cjs",
+    "test:frlg:generator:cpp": "node --test --test-concurrency=1 tests/frlg-template-cpp.cjs tests/frlg-generator-cpp.cjs tests/frlg-generator-edge-cpp.cjs tests/frlg-generator-client.cjs",
+    "benchmark:frlg:generator:cpp": "node tools/benchmark-frlg-generator.cjs",
     "test:image-labels:collection:cpp": "node --test tests/image-label-collection-cpp.cjs",
     "test:keyboard:cpp": "node --test --test-concurrency=1 tests/keyboard-cpp.cjs && vitest run tests/controller-input.test.js --maxWorkers=1",
     "test:blink:cpp": "node --test --test-concurrency=1 tests/blink-cpp.cjs tests/blink-native-lifecycle.cjs",

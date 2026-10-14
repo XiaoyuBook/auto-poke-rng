@@ -10,7 +10,7 @@ test('production FRLG planning uses C++ even when Python cannot be launched', as
   try {
     assert.equal((await client.call('validate', plan.request)).valid, true);
     assert.deepEqual(await client.call('search', plan.request), plan);
-    assert.equal(client.child, null, 'project-generation Python worker stays idle during planning');
+    assert.deepEqual(client.native.child.spawnargs.slice(1, 3), ['--role', 'rng']);
     assert.ok(client.native.child.spawnargs.some(arg => arg.endsWith('poke-runtime.exe')));
   } finally {
     await client.close();
