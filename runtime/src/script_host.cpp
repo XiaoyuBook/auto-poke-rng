@@ -1,4 +1,5 @@
 #include "script_host.hpp"
+#include "script_logs.hpp"
 #include "ecs_runtime.hpp"
 #include "ecs_value.hpp"
 #include "frlg_script_compute.hpp"
@@ -98,6 +99,7 @@ std::shared_ptr<const Frame> latest_frame(SharedFrameReader& reader,std::shared_
 }
 }
 void ScriptHost::run(const Json& config) {
+    ScriptLogs logs(config, emit_);
     auto channel=std::make_shared<Channel>(); channel->input=&input_; channel->emit=emit_;
     std::thread([channel]{channel->listen();}).detach();
     const auto name=config.value("name",std::string("<script>"));
@@ -143,14 +145,14 @@ void ScriptHost::run(const Json& config) {
         }
         auto externs=frlg::all_script_extern_functions(script_dir,[channel]{return channel->cancelled.load();});
         auto stateful=frlg::stateful_extern_functions(script_dir,
-            [this](const std::string& message){ emit_({{"event","script.log"},{"message",message}}); },
+            [&logs](const std::string& message){ logs.consume(message); },
             [this](const Json& state){ emit_({{"event","script.bingo"},{"state",state}}); },
             [channel]{ return channel->cancelled.load(); });
         externs.insert(stateful.begin(),stateful.end());
         ecs::RuntimeOptions options; options.extern_functions=externs;
         options.cancelled=[channel]{return channel->cancelled.load();};
-        options.print=[this](const std::string& message,bool newline){emit_({{"event","script.log"},{"message",message+(newline?"\n":"")}});};
-        options.alert=[this](const std::string& message){emit_({{"event","script.log"},{"message",message}});};
+        options.print=[&logs](const std::string& message,bool newline){logs.consume(message+(newline?"\n":""));};
+        options.alert=[&logs](const std::string& message){logs.consume(message);};
         options.wait=[channel](int64_t milliseconds){
             if (milliseconds < 0) throw std::invalid_argument("等待时间不能小于 0");
             channel->call("controller.sequence",{{"actions",Json::array({{{"kind","wait"},{"duration_ms",milliseconds}}})}});

@@ -13,6 +13,7 @@
     "test:frlg:script-compute:cpp": "node --test tests/frlg-script-compute-cpp.cjs",
     "test:frlg:script-tables:cpp": "node --test tests/frlg-script-tables-cpp.cjs",
     "test:frlg:stateful:cpp": "node --test tests/frlg-stateful-cpp.cjs",
+    "test:frlg:script-logs:cpp": "node --test tests/frlg-script-logs-cpp.cjs",
     "test:frlg:precalibration:cpp": "node --test tests/frlg-precalibration-cpp.cjs",
     "test:frlg:generator-libraries:cpp": "node --test tests/frlg-generator-libraries-cpp.cjs",
     "test:frlg:generator-transforms:cpp": "node --test tests/frlg-generator-transforms-cpp.cjs",

@@ -52,3 +52,11 @@ i7-11800H，Python 3.12.10 冻结宿主与 C++ Release 交替新建进程，每�
 新增浮点回调用例先暴露 3 处 `str(float)` 差异，现用标准 `to_chars` 的最短舍入转换并适配 Python 的固定/指数格式边界；没有放宽字符串断言。编译错误中的浮点 repr 和 OCR 语言元数据也共用此转换。
 
 仍待：生产宿主接入、图像/OCR 文件资源、全套 FRLG 回调和辅助服务、最终无 Python 执行/隔离/性能。旧 PauseControl/LiveProgram 仅为 Python engine 的可选开发 API，仓库生产入口从不传 control；未新增暂停/热编辑界面。内核测试程序 `runtime/build/Release/ecs-runtime-tests.exe` 不进入生产包。
+
+## 2026-10-14 宿主接入与日志证据
+
+`32ea4c9` 已切换生产 `ScriptRunner.start`，但宿主仍在逐项补齐；以上各节是对应子阶段的历史状态。`script_logs.cpp` 现已迁移PRINT/ALERT/状态输出的原始诊断、GUI compact/full策略及回合证据。复用Boost.Regex和ECS Unicode/整数，未引入新运行库。
+
+`npm run test:frlg:script-logs:cpp` **17/17**：冻结12日志流的2,802次消息/4,912事件，以及实际旧ECS执行的3脚本/41事件，逐项对照。只规范化`hostTimestamp`、`monotonicNs`，正式客户端另去除随机`runId`；仍检查时钟字段有效，所有候选/出闪结论及事件顺序精确。正式ScriptRunner与原生模拟控制器在Python不可用时运行，结束后可重新取得控制租约。该验证不涉及真实游戏画面或完整抓捕流程。
+
+继续补齐阶段/预检/OCR诊断、音频、OCR名称会话、主反查及其他完整宿主接口，最终隔离和端到端性能尚待验收。

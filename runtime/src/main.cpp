@@ -9,6 +9,7 @@
 #include "ecs.hpp"
 #include "frlg_script_compute.hpp"
 #include "script_host.hpp"
+#include "script_logs.hpp"
 #include <iostream>
 
 int main(int argc,char** argv) {
@@ -81,6 +82,9 @@ int main(int argc,char** argv) {
                 auto method=ocr?request.value("method",std::string("ocr.inspect")):request.at("method").get<std::string>();
                 if (method=="shutdown") { emit({{"id",id},{"ok",true},{"result",Json::object()}}); break; }
                 auto params=request.value("params",Json::object());
+                if (role == "script" && method == "script.logs") {
+                    emit({{"id",id},{"ok",true},{"result",script_logs_command(params)}}); continue;
+                }
                 auto result=capture ? capture->command(method,params) : audio ? audio->command(method,params) : controller ? controller->command(method,params) : ocr ? ocr->command(method,params) : blink ? blink->command(method,params) : keyboard ? keyboard->command(method,params) : role=="image" ? image_label_command(method,params) : role=="script" ? ((method=="script.compute"||method=="script.compute_run") ? frlg::script_compute_command(method,params) : method=="script.tables" ? frlg::script_tables_command(method,params) : ecs::compiler_command(method,params)) : rng->command(method,params);
                 emit({{"id",id},{"ok",true},{"result",std::move(result)}});
             } catch (const ecs::ScriptError& error) { auto details=error.json();details["code"]=error.type;emit({{"id",id},{"ok",false},{"error",details}}); }
