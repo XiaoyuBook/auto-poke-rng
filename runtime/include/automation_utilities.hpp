@@ -4,6 +4,7 @@
 
 namespace poke::automation {
 using CancelCheck = std::function<bool()>;
+std::string python_type(const Json& value);
 Json estimate_delay_profile(const Json& profile);
 std::array<uint32_t, 4> seed_words(const Json& words);
 Json generate_ids(const std::array<uint32_t, 4>& words, uint32_t initial, uint32_t count,

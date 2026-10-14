@@ -341,3 +341,12 @@ BDSP工具阶段提交：`ca11982`。
 - `tools/test-automation-reference.py`分别运行原样上游测试+固定`494793ed`源码，以及本项目全部当前测试+冻结`3f2916c8`源码。临时副本仅重定位脚本/Project_Xs/时序证据路径，并用AST逐条核对Assert没有变化；每组独立进程，防止模块缓存串用。
 - `npm run test:automation:reference`：上游407/407、本项目439/439，均0跳过。`node --test tests/automation-reference-routing.cjs`先失败后1/1通过，确认旧出错的全部三条扩展断言在正确冻结应用上执行，上游对应原断言也执行；未用skip消除失败。
 - 锁定66份上游指纹保持通过。日志`bdsp-reference-{routing-before,routing-after,baseline}.log`位于`node_modules/.tmp/cpp-migration/`。这是测试路由修复，不是产品语义改变，也不代表这些旧Python状态机已原生化。下一步继续完整BDSP/TID状态机与服务边界。
+
+## 2026-10-14 BDSP对白服务与生产判闪校准
+
+- `bdsp_dialog.cpp`迁移双阶段关键词计时/归一化/超时事件及缩放恢复；复用ECS Unicode、OpenCV、官方Win32 Base64、标准线程/条件变量与原JSONL。`automation_host.cpp`接入正式calibrate，共用原生共享帧和独立OCR服务，无新DLL。缩放核心已差分，完整自动状态机仍待接入。
+- 冻结433服务/时钟项+11真实共享帧/坏响应会话；111时钟项直接调用固定CPython官方 `_PyTime_AsSecondsDouble`。核实Python3.12使用GetTickCount64，按原纳秒中间转换保留舍入；视频QPC不变。所有固定时间/事件/错误/请求全精确，无容差，重采不变。
+- 最小失败先复现生产仍Python、随后原生坏OCR类型诊断/异常层级及映射销毁WinError差异；修原生代码，未修改旧期望。`test:bdsp:services:cpp`457/457、旧39/39、相邻546/546、最终工具543/543、adapters67 Node+24 Python、全量Release及9/9 CTest通过。
+- 实际React校准按钮及采用建议阈值的4条路线通过；3张旧模型冻结合成图、8次真实ORT结果精确，生产automation/OCR/PKFRAME1均原生。中文独立目录/System32-only PATH/Python不可用、spawn/DLL审计及取消/EOF/非法输入/迟到回复/进程退出恢复通过。模拟图片不代表实机，完整BDSP流程仍Python。
+- 同机新进程固定图/脚本化OCR答复，校准总时长中位数从约653/545ms降至187/153ms；主要减少启动开销，不是完整识别/游戏性能。EXE4,285,440 bytes+OpenCV64,217,088 bytes，校准worker子集68,502,528 bytes，非最终应用。完整复用/测试/测量/边界见BDSP_SERVICES_CPP_PARITY.md。
+- 下一步完整TID捕获→搜索→等待→取名及定点/御三家状态机、并发判闪/反查，然后清除生产Python启动与打包依赖，最终Release分发/全应用实测。用户artifacts和三份旧草稿原样保留；完整Goal active，实机与最终分发仍未验收。

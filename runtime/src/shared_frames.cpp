@@ -44,14 +44,14 @@ SharedFrameReader::SharedFrameReader(const Json& descriptor) {
     slots_=uint32_t(slots);capacity_=uint32_t(capacity);
     mapping_.reset(OpenFileMappingW(FILE_MAP_READ,FALSE,wide(descriptor.at("mapping")).c_str()));
     mutex_.reset(OpenMutexW(SYNCHRONIZE|MUTEX_MODIFY_STATE,FALSE,wide(descriptor.at("mutex")).c_str()));
-    if(!mapping_.get()||!mutex_.get())throw Error("SHARED_MEMORY","Cannot open frame mapping");
+    if(!mapping_.get()||!mutex_.get())throw SharedFrameSystemError(GetLastError(),"Cannot open frame mapping");
     bytes_=static_cast<const unsigned char*>(MapViewOfFile(mapping_.get(),FILE_MAP_READ,0,0,64+size_t(slots_)*(32+capacity_)));
-    if(!bytes_)throw Error("SHARED_MEMORY","Cannot map frames");
+    if(!bytes_)throw SharedFrameSystemError(GetLastError(),"Cannot map frames");
 }
 SharedFrameReader::~SharedFrameReader(){if(bytes_)UnmapViewOfFile(bytes_);}
 FrameRead SharedFrameReader::read(bool next_frame,int max_age_ms) {
     const auto result=WaitForSingleObject(mutex_.get(),2);if(result==WAIT_TIMEOUT)return {};
-    if(result!=WAIT_OBJECT_0&&result!=WAIT_ABANDONED)throw Error("SHARED_MEMORY","Cannot lock frame mapping");
+    if(result!=WAIT_OBJECT_0&&result!=WAIT_ABANDONED)throw SharedFrameSystemError(GetLastError(),"Cannot lock frame mapping");
     struct Unlock {HANDLE handle;~Unlock(){ReleaseMutex(handle);}} unlock{mutex_.get()};
     if(result==WAIT_ABANDONED)throw Error("FRAME_STOPPED","Frame writer exited during publication");
     SharedHeader header;std::memcpy(&header,bytes_,sizeof(header));

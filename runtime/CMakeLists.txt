@@ -92,6 +92,7 @@ target_sources(runtime_core PRIVATE src/audio_reader.cpp)
 target_sources(runtime_core PRIVATE src/frlg_audio_observer.cpp)
 target_sources(runtime_core PRIVATE src/frlg_script_bindings.cpp)
 target_sources(runtime_core PRIVATE src/automation_utilities.cpp src/bdsp_delay.cpp)
+target_sources(runtime_core PRIVATE src/bdsp_dialog.cpp src/automation_host.cpp)
 target_link_libraries(runtime_core PRIVATE rapidfuzz::rapidfuzz)
 target_sources(runtime_core PRIVATE src/frlg_project_common.cpp src/frlg_project_seeds.cpp src/frlg_project_prepare.cpp src/script_logs.cpp src/script_diagnostics.cpp src/fingerprint.cpp src/script_video.cpp)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)
@@ -132,6 +133,10 @@ add_custom_command(TARGET poke-runtime POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${RAPIDFUZZ_ROOT}/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/RapidFuzz-LICENSE.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:poke-runtime> $<TARGET_FILE_DIR:poke-runtime> COMMAND_EXPAND_LISTS)
 enable_testing()
+add_executable(bdsp-services-replay tests/bdsp_services_replay.cpp)
+target_link_libraries(bdsp-services-replay PRIVATE runtime_core)
+add_custom_command(TARGET bdsp-services-replay POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:bdsp-services-replay> $<TARGET_FILE_DIR:bdsp-services-replay> COMMAND_EXPAND_LISTS)
 add_executable(script-frame-source tests/script_frame_source.cpp)
 target_link_libraries(script-frame-source PRIVATE runtime_core)
 add_custom_command(TARGET script-frame-source POST_BUILD
