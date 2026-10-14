@@ -1,0 +1,14 @@
+{
+  "reference_revision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "pieces": {
+    "refinement_start": "    # 原创策略：普通目标按可分辨性升级；御三家和孵蛋保持原流程。\n    $自适应细分启用 = 0\n    IF $静态或野生 != \"孵蛋\" and 是否御三家目标() == 0\n        $自适应细分启用 = Python细分开始($循环计数)\n    ENDIF\n    $自适应细分起始MS = TIME()\n    $候选细分累计范围有效 = 0\n",
+    "refinement_candy": "        IF $神奇糖果结果 == 0\n            IF $自适应细分启用 == 1\n                $自适应细分结果 = Python细分中止(\"神奇糖果已用完或使用失败\")\n                RETURN 3\n            ENDIF\n",
+    "refinement_prefix": "        IF $自适应细分启用 == 1\n            $自适应细分结果 = Python细分决策(",
+    "refinement_suffix": ")\n            IF $自适应细分结果 == 1\n                CALL 自适应细分应用结果\n                CALL 输出最佳命中结果\n                RETURN 1\n            ELIF $自适应细分结果 == -1\n                RETURN 3\n            ENDIF\n        ELSE\n",
+    "refinement_outer": "        IF $反查细分成功 == 3\n            PRINT 自适应细分未消歧：保留最终候选，本轮不校准\n            $循环计数 += 1\n            BREAK\n        ENDIF\n",
+    "refinement_trusted": "    IF ($御三家严格筛选 == 1 or $跨组筛选回退启用 == 1 or $自适应细分启用 == 1) and $御三家共同证据可信 == 1\n",
+    "refinement_helper_tail": "    $本轮真值解 = Python细分取整数(\"independent\")\n    $御三家共同证据可信 = Python细分取整数(\"commonTrusted\")\n    $跨组筛选回退启用 = 0\nENDFUNC\n",
+    "ocr_encounter": "    # GUI_OCR_ENCOUNTER_SCOPE_V1：原创识别约束，随实际遇敌环境更新。\n    $OCR地点候选数量 = OCR名称设置遇敌环境($游戏版本, $遭遇类型, $遭遇方法, $遭遇地点)\n    IF $遭遇类型 == 2\n        IF $OCR地点候选数量 > 0\n            PRINT \"OCR地点筛选: 游戏\" & $游戏版本 & \"，地点\" & $遭遇地点 & \"，遭遇方式\" & $遭遇方法 & \"；候选物种\" & $OCR地点候选数量\n        ELSE\n            PRINT OCR地点筛选不可用，沿用全名称库与图像验证\n        ENDIF\n    ENDIF\n",
+    "ocr_name_declarations": "# GUI_OCR_NAMES_PYTHON_V1：候选筛选与纠错由 Python 执行；原规则保存在 lib/ocr_backup。\nEXTERN FUNC OCR名称V2后处理($OCR原文: STRING): STRING FROM \"python:frlg_ocr_names\"\nEXTERN FUNC OCR名称开始识别(): INT FROM \"python:frlg_ocr_names\"\nEXTERN FUNC OCR名称遇敌筛选启用(): INT FROM \"python:frlg_ocr_names\"\nEXTERN FUNC OCR名称候选数量(): INT FROM \"python:frlg_ocr_names\"\nEXTERN FUNC OCR名称候选读取($下标: INT): STRING FROM \"python:frlg_ocr_names\""
+  }
+}

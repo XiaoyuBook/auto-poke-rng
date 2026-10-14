@@ -21,6 +21,8 @@ std::string replace(std::string text, const std::string& old, const std::string&
 std::string function_block(const std::string& text, const std::string& name, const std::string& message = "FRLG 数据库缺少函数: ");
 const Json& resources();
 const Json& constants(const std::string& module = "easycon118");
+Json materialize_main_reverse(const Path& root);
+Json materialize_ocr_names(const Path& root);
 Json materialize_libraries(const Path& root, const std::vector<std::string>& stages);
 Json materialize_libraries(const Json& params);
 }

@@ -63,6 +63,7 @@
 | F02 预校准存储 | 104 冻结 marker/上下文/旧键/坏记录；中文空格路径、BOM/坏JSON | 精确结果/错误消息及存储语义；仅归一化 updated_at，失败原字节不变 | `npm run test:frlg:precalibration:cpp` | 106/106 原生通过，生产 finalize 无 Python 验证通过 |
 | F03 真实生成器 | 正式0.0.2包、formal/timeline、野生/定点/日版、校准/细分/图鉴；42项含21成功项目 | 全文件清单与ECS/备份原字节；JSON结构精确，仅规范化绝对路径 | `python tools/freeze-frlg-generator.py`；原生完整prepare入口待完成 | 旧基线已冻结并重复确认不变；生产prepare仍用旧worker |
 | F04 生成器库转换 | 32冻结场景：真实源、自定义名称/别名、9类库、坏数组/缺失函数/重复转换/备份 | 所有文件清单、元数据和JSON结构，ECS/备份原字节与错误类别/消息精确 | `npm run test:frlg:generator-libraries:cpp` | 34/34通过；独立原生检查入口已接入，完整prepare待接 |
+| F05 主反查/细分/OCR生成转换 | 21个真实旧生成工程的中间文件、7种错误；49项冻结场景 | 全文件清单、ECS/备份原字节、JSON结构、错误消息及失败后文件状态精确 | `npm run test:frlg:generator-transforms:cpp` | 50/50通过（49场景+父测试）；生成转换检查入口已接入，完整prepare及对应运行时仍待完成 |
 | G01 Release | Windows x64 MSVC/CMake | CTest、前端构建、DLL 完整/架构正确 | `npm run build:runtime`；`npm run build`；`npm run test:runtime` | 当前原生构建/8 CTest通过；最终发布待验证 |
 | G02 无 Python | 独立发布目录、受控 PATH 和启动审计 | 所有主要功能，不读源码/.deps，不启动 Python，不改用户安装 | 发布/运行审计入口待实现 | 未验证 |
 | G03 性能/体积 | 同机同请求、冷/热、端到端/内核分开 | 全结果先相等，再比较实测耗时/内存/字节数 | 基准/产物清单入口待实现 | 未验证 |
