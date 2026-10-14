@@ -85,6 +85,9 @@ target_sources(runtime_core PRIVATE src/frlg_vote.cpp)
 target_sources(runtime_core PRIVATE src/frlg_main_reverse.cpp)
 target_sources(runtime_core PRIVATE src/frlg_bingo.cpp)
 target_sources(runtime_core PRIVATE src/frlg_egg_reverse.cpp)
+target_sources(runtime_core PRIVATE src/frlg_audio.cpp)
+target_sources(runtime_core PRIVATE src/audio_reader.cpp)
+target_sources(runtime_core PRIVATE src/frlg_audio_observer.cpp)
 target_link_libraries(runtime_core PRIVATE rapidfuzz::rapidfuzz)
 target_sources(runtime_core PRIVATE src/frlg_project_common.cpp src/frlg_project_seeds.cpp src/frlg_project_prepare.cpp src/script_logs.cpp src/script_diagnostics.cpp src/fingerprint.cpp src/script_video.cpp)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)
@@ -98,7 +101,7 @@ if(MSVC)
 endif()
 target_link_libraries(runtime_core PUBLIC pokefinder_bdsp pokefinder_blink onnxruntime clipper ecs_core)
 target_compile_definitions(runtime_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
-target_link_libraries(runtime_core PUBLIC ${OpenCV_LIBS} mfplat mf mfuuid strmiids ole32 oleaut32 advapi32 ws2_32 bcrypt crypt32)
+target_link_libraries(runtime_core PUBLIC ${OpenCV_LIBS} mfplat mf mfuuid strmiids ole32 oleaut32 advapi32 ws2_32 bcrypt crypt32 winmm)
 if(MSVC)
   target_compile_options(runtime_core PUBLIC /utf-8 /EHsc /W4)
   # Device/RNG roles must not load the inference DLL until OCR is constructed.
@@ -111,6 +114,7 @@ set(POKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin" CACHE PATH "
 set_target_properties(poke-runtime PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${POKE_RUNTIME_OUTPUT_DIRECTORY}")
 add_custom_command(TARGET poke-runtime POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/frlg" "$<TARGET_FILE_DIR:poke-runtime>/frlg"
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/frlg-audio" "$<TARGET_FILE_DIR:poke-runtime>/frlg-audio"
   COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/setup-native-ocr.mjs" "$<TARGET_FILE_DIR:poke-runtime>/ocr-models"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ORT_ROOT}/lib/onnxruntime_providers_shared.dll" "$<TARGET_FILE_DIR:poke-runtime>"
   COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:poke-runtime>/licenses"
@@ -163,6 +167,11 @@ target_link_libraries(frlg-stateful-tests PRIVATE runtime_core)
 add_custom_command(TARGET frlg-stateful-tests POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:frlg-stateful-tests> $<TARGET_FILE_DIR:frlg-stateful-tests> COMMAND_EXPAND_LISTS)
 add_test(NAME runtime-frlg-stateful COMMAND frlg-stateful-tests "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/frlg-script-tables/project")
+add_executable(frlg-audio-tests tests/frlg_audio_tests.cpp)
+target_link_libraries(frlg-audio-tests PRIVATE runtime_core)
+add_custom_command(TARGET frlg-audio-tests POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:frlg-audio-tests> $<TARGET_FILE_DIR:frlg-audio-tests> COMMAND_EXPAND_LISTS)
+add_test(NAME runtime-frlg-audio COMMAND frlg-audio-tests "${CMAKE_CURRENT_SOURCE_DIR}/assets/frlg-audio")
 add_executable(keyboard-tests tests/keyboard_tests.cpp)
 target_link_libraries(keyboard-tests PRIVATE runtime_core)
 add_custom_command(TARGET keyboard-tests POST_BUILD

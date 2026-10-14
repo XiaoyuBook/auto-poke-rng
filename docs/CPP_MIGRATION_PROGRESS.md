@@ -298,3 +298,14 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - `npm run test:frlg:egg-reverse:cpp` **283/283**，旧stateful **8/8**，相邻 **221/221**，全量Windows x64 Release、**8/8 CTest**通过。真实生成库在独立中文目录/System32 PATH/无效Python执行，spawn/DLL审计通过；长扫描中取消后无后续X，按键及租约释放，新会话结果不继承取消状态。
 - 同机新进程正式宿主401×401扫描：Python1181–1258ms，C++218–229ms，中位数减少约82%；含启动及模拟控制器，不是实机或最终应用收益。完整测量、复用、精确命令和旧缺陷见`FRLG_EGG_REVERSE_CPP_PARITY.md`及`node_modules/.tmp/cpp-migration/egg-reverse-*.{log,json}`。
 - 下一步音频实验：已完整读旧实现/测试，0.85阈值仅诊断，不得参与抓捕或增加控制等待；优先OpenCV DFT和Windows官方WAV能力、既有cpp-httplib读取独立音频进程。之后完整FRLG/BDSP/TID与最终生产Python移除、Release包及全应用依赖验收。Goal保持active，用户artifacts和三份旧草稿不变。
+
+孵蛋反查阶段提交：`614cc3a`。
+
+## 2026-10-14 音频实验与只读PCM消费者
+
+- `frlg_audio.cpp`复用OpenCV DFT/匹配及Windows官方MMIO，`audio_reader.cpp`复用cpp-httplib的既有单包/批协议；`frlg_audio_observer.cpp`负责项目采样门、独立采集/分析线程及关闭。正式C++脚本宿主已接入audioDiagnostic，原WAV复制到EXE旁，无Python资源回退；0.85阈值仍只写日志，不参与抓捕或停止。
+- 冻结旧Git **71固定用例、8固定时钟轨迹、25读取会话/38读取**。最终分数/offset/结论/日志精确；内部float32特征/raw score按事前约定≤2e−6，实测最大分别4.885e−7/2.980e−7，完整窗口阈值两侧结论精确。周期音、立体反相、格式/丢包/尾包、Unicode源码门及采集缓存上限均覆盖；重采未改旧期望。
+- `npm run test:frlg:audio:cpp` **111/111**、旧音频 **14/14**与reader **3/3**、相邻 **114/114**、Windows x64 Release及 **9/9 CTest**通过。修复前原生宿主忽略开关的失败已保留；启用/禁用控制请求一致，音频进程停止不失败脚本，取消后无后续按键，租约与线程释放。
+- 正式客户端独立中文目录/System32-only PATH/无效Python，真实原生script/controller/audio进程，spawn/DLL审计无Python/ORT/开发路径。音频为synthetic、OCR/图像答案模拟，不替代实机。报告`audio-diagnostic-isolation.json`、`audio-numerical-parity.json`位于`node_modules/.tmp/cpp-migration/`。
+- 同机三场景诊断窗口JSONL三轮：Python约23–45ms、C++约17–29ms；启动单次370/45ms。EXE4,123,648 bytes，EXE/OpenCV/两WAV子集合计68,637,272 bytes，非完整应用/最终包。完整复用、命令、数值规则与实测见`FRLG_AUDIO_CPP_PARITY.md`。实机准确率及阈值校准仍未验证。
+- 下一步完整FRLG正式/时间轴入口的菜单、抓捕、错误/取消与释放回放，然后BDSP/TID流程、最终生产Python启动/资源清理、发布及全应用无Python验证。时间轴是生成ECS的TIME/WAIT，不额外构造Python模块。用户artifacts和三份旧草稿不变，完整Goal保持active。

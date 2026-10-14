@@ -17,6 +17,9 @@
 #include "frlg_main_reverse.hpp"
 #include "frlg_bingo.hpp"
 #include "frlg_egg_reverse.hpp"
+#include "frlg_audio.hpp"
+#include "frlg_audio_observer.hpp"
+#include "audio_reader.hpp"
 #include <iostream>
 
 int main(int argc,char** argv) {
@@ -112,6 +115,15 @@ int main(int argc,char** argv) {
                 }
                 if (role == "script" && method == "script.egg_reverse") {
                     emit({{"id",id},{"ok",true},{"result",frlg::egg_reverse_command(params)}}); continue;
+                }
+                if (role == "script" && method == "script.audio_diagnostic") {
+                    emit({{"id",id},{"ok",true},{"result",frlg_audio::diagnostic_command(params)}}); continue;
+                }
+                if (role == "script" && method == "script.audio_reader") {
+                    emit({{"id",id},{"ok",true},{"result",audio_reader_command(params)}}); continue;
+                }
+                if (role == "script" && method == "script.audio_trace") {
+                    emit({{"id",id},{"ok",true},{"result",frlg_audio::audio_trace_command(params)}}); continue;
                 }
                 auto result=capture ? capture->command(method,params) : audio ? audio->command(method,params) : controller ? controller->command(method,params) : ocr ? ocr->command(method,params) : blink ? blink->command(method,params) : keyboard ? keyboard->command(method,params) : role=="image" ? image_label_command(method,params) : role=="script" ? ((method=="script.compute"||method=="script.compute_run") ? frlg::script_compute_command(method,params) : method=="script.tables" ? frlg::script_tables_command(method,params) : ecs::compiler_command(method,params)) : rng->command(method,params);
                 emit({{"id",id},{"ok",true},{"result",std::move(result)}});

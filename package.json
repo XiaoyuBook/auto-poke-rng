@@ -24,6 +24,8 @@
     "test:frlg:bingo:cpp": "node --test --test-concurrency=1 tests/frlg-bingo-cpp.cjs tests/frlg-bingo-client.cjs",
     "test:frlg:egg-reverse:cpp": "node --test --test-concurrency=1 tests/frlg-egg-reverse-cpp.cjs tests/frlg-egg-reverse-client.cjs",
     "benchmark:frlg:egg-reverse:cpp": "node tools/benchmark-frlg-egg-reverse.cjs",
+    "test:frlg:audio:cpp": "node --test --test-concurrency=1 tests/frlg-audio-cpp.cjs tests/audio-reader-cpp.cjs tests/frlg-audio-client.cjs",
+    "benchmark:frlg:audio:cpp": "node tools/benchmark-frlg-audio.cjs",
     "test:frlg:script-logs:cpp": "node --test tests/frlg-script-logs-cpp.cjs",
     "test:frlg:precalibration:cpp": "node --test tests/frlg-precalibration-cpp.cjs",
     "test:frlg:generator-libraries:cpp": "node --test tests/frlg-generator-libraries-cpp.cjs",
