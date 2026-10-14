@@ -1,5 +1,6 @@
 #include "frlg_script_stateful.hpp"
 #include "frlg_vote.hpp"
+#include "frlg_main_reverse.hpp"
 #include "ecs_value.hpp"
 #include <Core/RNG/LCRNG.hpp>
 #include <algorithm>
@@ -246,14 +247,14 @@ public:
 }
 
 ScriptCallbacks stateful_extern_functions(const std::filesystem::path& root,const Emit& emit_log,const std::function<void(const Json&)>& emit_bingo,const std::function<bool()>& cancelled) {
-    (void)cancelled;
     ScriptCallbacks out;
     auto merge_owned=[&out](const auto& owner,const ScriptCallbacks& values) {
         for (const auto& [name,callback] : values) out[name]=[owner,callback](const Json& input){return callback(input);};
     };
     const auto tables=table_extern_functions(root);
+    std::shared_ptr<VoteSession> vote;
     if (std::filesystem::is_regular_file(root/L"python_vote.json")) {
-        auto vote=std::make_shared<VoteSession>(tables,std::filesystem::is_regular_file(root/L"seed_tables.json"));
+        vote=std::make_shared<VoteSession>(tables,std::filesystem::is_regular_file(root/L"seed_tables.json"));
         merge_owned(vote,vote->callbacks());
     }
     auto bingo=std::make_shared<Bingo>([emit_log](const std::string& value){if(emit_log)emit_log(value);},[emit_bingo](const Json& state){if(emit_bingo)emit_bingo(state);});
@@ -267,6 +268,13 @@ ScriptCallbacks stateful_extern_functions(const std::filesystem::path& root,cons
         } catch (...) { return -1; }
     });
     merge_owned(egg,egg->callbacks());
+    if (std::filesystem::is_regular_file(root/L"python_main_reverse.json")) {
+        if (!vote || !std::filesystem::is_regular_file(root/L"seed_tables.json")) throw std::runtime_error("主脚本 Python 反查缺少 Seed 表或投票会话");
+        auto reverse=std::make_shared<MainReverseSession>(tables,vote,emit_log,[cancelled] {
+            if (cancelled && cancelled()) throw ecs::ScriptError("ScriptCancelled","脚本已取消");
+        });
+        merge_owned(reverse,reverse->callbacks());
+    }
     return out;
 }
 }
