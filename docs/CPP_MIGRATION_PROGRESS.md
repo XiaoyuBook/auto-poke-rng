@@ -15,7 +15,7 @@
 
 | 阶段 | 状态 | 完成条件 |
 | --- | --- | --- |
-| 0 盘点、复用、契约、旧基线 | 已建立并持续扩展 | 已运行各旧入口；BDSP reference 3 处扩展字段路由失败已记录，待修正 |
+| 0 盘点、复用、契约、旧基线 | 已建立并持续扩展 | 已运行各旧入口；BDSP参考路由已修正，上游407/407及冻结应用439/439，无跳过 |
 | 1 FRLG 原生批量计算/搜索/反查 | 已实现并接入生产 | 467 项、规划、全部计算/查表、主反查/细分、Vote、BINGO、孵蛋反查均完成差分 |
 | 2 OCR/图像/眨眼 | 服务及 ECS 内部入口完成；BDSP 自动流程入口待接入 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
 | 3 ECS/EasyCon | 编译器、执行器、完整 FRLG 宿主已原生化 | 资源/EXTERN/阶段与音频诊断、完整生成入口回放通过；实机未验证 |
@@ -90,7 +90,7 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 
 键盘宿主已使用 Windows 官方 API 原生化，正式输入管理器改为 JSONL v1 keyboard 角色，无 Python 回退。冻结 1,047 次转换逐项精确通过，2 Node + 11 Vitest、13 控制器/设备回归、6 CTest 与 Release 构建通过。隔离中文空格目录仅 EXE/OpenCV，模块无 Python/ORT。完整前台按键 Electron 测试**未验证**：当前前台句柄为 0，原生及旧 Python/Tk 测试窗口均无法获得前台，存在 LogonUI；没有放宽测试。解锁可交互桌面后重新运行 `node tests/run-electron.cjs controller-keyboard-electron.cjs`。实测与详细边界见 [KEYBOARD_CPP_PARITY.md](KEYBOARD_CPP_PARITY.md)。
 
-当前下一步：BDSP/TID 自动流程，复用已完成的原生 OCR/图像标签/BlinkTracking。完整 ECS 宿主、`.IL` 集合和 FRLG EXTERN/捕获后反查均已完成，详见后续按阶段保留的历史记录；历史段落中的“下一步”指当时状态。基线 reference harness 的 3 个旧上游字段失败仍待正确路由，不能跳过或改上游语义。
+当前下一步：BDSP/TID 自动流程，复用已完成的原生 OCR/图像标签/BlinkTracking。完整 ECS 宿主、`.IL` 集合和 FRLG EXTERN/捕获后反查均已完成，详见后续按阶段保留的历史记录；历史段落中的“下一步”指当时状态。BDSP参考路由已修正：原样上游测试407/407、本项目全部测试对冻结应用439/439，均无跳过。
 
 ## 已完成的 ECS 编译器子阶段
 
@@ -332,3 +332,12 @@ FRLG完整入口阶段提交：`0b54bf1`。
 - 原生Release、9/9 CTest、相邻adapters（67 Node+22 automation Python+2图像）及31 RNG通过。真实Electron自动流程页面在无效Python下通过延迟设置和TID预览；整个自动状态机在该页面测试仍为模拟，不能据此声称全应用无Python。
 - 同机新进程完整JSONL最大TID预览中位数从4981.8ms到3450.5ms（约减少30.7%）；小请求约从282–390ms到50–83ms。EXE4,237,824 bytes，工具EXE/OpenCV子集68,454,912 bytes，非最终包；三轮数值、命令/许可证/验证边界见 `BDSP_UTILITIES_CPP_PARITY.md`。
 - 下一步：修正旧BDSP参考测试路由，冻结完整TID/定点状态机、脚本参数转换、计时/判闪/缩放与捕获服务回放，再接原生automation宿主。最终生产Python清理、Release分发、全应用无Python及实机验收仍待完成。用户artifacts和三份旧草稿保持原样，完整Goal active。
+
+BDSP工具阶段提交：`ca11982`。
+
+## 2026-10-14 BDSP参考测试来源修正
+
+- 旧`test:automation:reference`把带本地`requested_advances`、`record_shiny`扩展的当前测试直接用于更早的上游，三条失败已最小复现；原baseline日志保留，不改上游实现、黄金数据或业务断言。
+- `tools/test-automation-reference.py`分别运行原样上游测试+固定`494793ed`源码，以及本项目全部当前测试+冻结`3f2916c8`源码。临时副本仅重定位脚本/Project_Xs/时序证据路径，并用AST逐条核对Assert没有变化；每组独立进程，防止模块缓存串用。
+- `npm run test:automation:reference`：上游407/407、本项目439/439，均0跳过。`node --test tests/automation-reference-routing.cjs`先失败后1/1通过，确认旧出错的全部三条扩展断言在正确冻结应用上执行，上游对应原断言也执行；未用skip消除失败。
+- 锁定66份上游指纹保持通过。日志`bdsp-reference-{routing-before,routing-after,baseline}.log`位于`node_modules/.tmp/cpp-migration/`。这是测试路由修复，不是产品语义改变，也不代表这些旧Python状态机已原生化。下一步继续完整BDSP/TID状态机与服务边界。

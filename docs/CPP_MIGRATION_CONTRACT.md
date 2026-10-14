@@ -78,7 +78,7 @@
 | C06-IL 集合 | 101项冻结文件含6个真实资源；BOM/编码/类型/大整数/NaN/Infinity/顺序/重复根 | 集合顺序、优先级、失败项、精确坐标及预检诊断逐字段比较 | `npm run test:image-labels:collection:cpp` | 102/102 Node通过；既有305图像/7 CTest通过；正式脚本入口待宿主 |
 | C03 眨眼 | Project_Xs 90 项固定 Seed/帧/时间/诊断，19,019 帧/2,955 事件 | Seed/Advance/时间线/所有事件精确；错误/取消/过时消息/断开 | `npm run test:blink:cpp`、`npm run test:blink`、`test:blink:electron` | 原生 4 入口全通过、旧 8/8、实际 Electron、无 Python 隔离通过；自动流程内入口待迁移 |
 | D01 FRLG 流程 | 原版脚本、模拟控制器、候选记录 | 正常/取消/设备断开/提前事件/资源释放/失败不写校准 | `npm run test:frlg:execution`；`tests/frlg-precalibration.py` | 待执行 |
-| D02 BDSP 流程 | 锁定上游测试、mock 服务 | 状态/事件/timeout/失败/停止后无指令 | `npm run test:automation:reference`；`npm run test:automation`；`npm run test:automation:adapters` | 当前旧实现439/439，adapters67/67；reference405通过、3失败、1跳过，扩展字段路由待修正；原生未完成 |
+| D02 BDSP 流程 | 锁定上游测试、mock 服务 | 状态/事件/timeout/失败/停止后无指令 | `npm run test:automation:reference`；`npm run test:automation`；`npm run test:automation:adapters`；`node --test tests/automation-reference-routing.cjs` | 当前旧实现439/439，adapters67 Node及24 Python通过；reference路由修正为上游407/407和冻结应用439/439，无跳过，保留全部扩展断言；原生完整流程未完成 |
 | E01 原生协议 | synthetic/mock，JSONL v1 非法输入 | 初始化、并发/取消/退出、stdout 纯 JSON | `npm run test:runtime` | 待执行 |
 | E02 页面实际链 | Electron 隔离用户目录 | RNG/FRLG/blink/自动流程/脚本页面到原生 | `test:{rng,frlg,blink,automation}:electron` 和 `test:script-editor` | 待执行 |
 | E03 设备租约 | 原生 synthetic/audio/mock + Electron 适配 | 独占、重连不重播、子进程退出/释放 | `test:devices:regression`、`test:devices:reconnect`、控制器集成 | 待执行 |
