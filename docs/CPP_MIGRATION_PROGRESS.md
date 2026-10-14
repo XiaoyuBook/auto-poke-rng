@@ -15,11 +15,11 @@
 
 | 阶段 | 状态 | 完成条件 |
 | --- | --- | --- |
-| 0 盘点、复用、契约、旧基线 | 进行中 | 全部测试入口运行并记录已有失败/缺样本，冻结输入及期望 |
-| 1 FRLG 原生批量计算/搜索/反查 | planner 子阶段已完成；执行反查仍待迁移 | 原生上游复用、固定随机差分、467 项、完整规划已接入；脚本 EXTERN/捕获后反查归后续实现 |
-| 2 OCR/图像/眨眼 | OCR/图像标签/手动眨眼服务已完成；脚本及自动流程内部入口仍待接入 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
-| 3 ECS/EasyCon | 编译器、执行器内核及 start 已原生化；完整宿主兼容仍待完成 | 上游调研、完整语义及诊断/轨迹/取消/EXTERN/代表脚本差分 |
-| 4 流程与项目生成/辅助服务 | FRLG 生成器及生产 prepare 已完成；完整脚本宿主与 BDSP 流程待迁移 | FRLG/BDSP 模拟和回放、生成快照、历史数据/中文路径、键盘原生化 |
+| 0 盘点、复用、契约、旧基线 | 已建立并持续扩展 | 已运行各旧入口；BDSP reference 3 处扩展字段路由失败已记录，待修正 |
+| 1 FRLG 原生批量计算/搜索/反查 | 已实现并接入生产 | 467 项、规划、全部计算/查表、主反查/细分、Vote、BINGO、孵蛋反查均完成差分 |
+| 2 OCR/图像/眨眼 | 服务及 ECS 内部入口完成；BDSP 自动流程入口待接入 | 官方 ORT C++、同模型/处理/阈值、固定图片及帧回放、调用链 |
+| 3 ECS/EasyCon | 编译器、执行器、完整 FRLG 宿主已原生化 | 资源/EXTERN/阶段与音频诊断、完整生成入口回放通过；实机未验证 |
+| 4 流程与项目生成/辅助服务 | FRLG 生产链完成；BDSP/TID 待迁移 | 生成快照、历史数据/中文路径、键盘原生化；26 完整 FRLG 会话精确回放 |
 | 5 Electron 与生产依赖清理 | 多项服务和 FRLG 生成器已切换；BDSP 自动流程仍启动 Python | 每个生产入口进入 C++，移除 Python 启动/回退与生产资源 |
 | 6 Release/无 Python/性能体积 | 阶段构建、服务隔离与部分测量已完成；最终发布验收待完成 | 隔离产物运行主要功能、DLL/子进程审计、实测报告和文档 |
 
@@ -90,7 +90,7 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 
 键盘宿主已使用 Windows 官方 API 原生化，正式输入管理器改为 JSONL v1 keyboard 角色，无 Python 回退。冻结 1,047 次转换逐项精确通过，2 Node + 11 Vitest、13 控制器/设备回归、6 CTest 与 Release 构建通过。隔离中文空格目录仅 EXE/OpenCV，模块无 Python/ORT。完整前台按键 Electron 测试**未验证**：当前前台句柄为 0，原生及旧 Python/Tk 测试窗口均无法获得前台，存在 LogonUI；没有放宽测试。解锁可交互桌面后重新运行 `node tests/run-electron.cjs controller-keyboard-electron.cjs`。实测与详细边界见 [KEYBOARD_CPP_PARITY.md](KEYBOARD_CPP_PARITY.md)。
 
-下一步：完整 ECS 宿主与 EXTERN/捕获后反查。`.IL` 文件集合加载、ECS 内部 OCR/搜图、BDSP 自动流程内眨眼调用都仍属于剩余边界。现有原生 OCR/图像标签/BlinkTracking 可供宿主/自动流程共用。基线 reference harness 的 3 个旧上游字段失败仍待正确路由，不能跳过或改上游语义。
+当前下一步：BDSP/TID 自动流程，复用已完成的原生 OCR/图像标签/BlinkTracking。完整 ECS 宿主、`.IL` 集合和 FRLG EXTERN/捕获后反查均已完成，详见后续按阶段保留的历史记录；历史段落中的“下一步”指当时状态。基线 reference harness 的 3 个旧上游字段失败仍待正确路由，不能跳过或改上游语义。
 
 ## 已完成的 ECS 编译器子阶段
 
@@ -309,3 +309,14 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - 正式客户端独立中文目录/System32-only PATH/无效Python，真实原生script/controller/audio进程，spawn/DLL审计无Python/ORT/开发路径。音频为synthetic、OCR/图像答案模拟，不替代实机。报告`audio-diagnostic-isolation.json`、`audio-numerical-parity.json`位于`node_modules/.tmp/cpp-migration/`。
 - 同机三场景诊断窗口JSONL三轮：Python约23–45ms、C++约17–29ms；启动单次370/45ms。EXE4,123,648 bytes，EXE/OpenCV/两WAV子集合计68,637,272 bytes，非完整应用/最终包。完整复用、命令、数值规则与实测见`FRLG_AUDIO_CPP_PARITY.md`。实机准确率及阈值校准仍未验证。
 - 下一步完整FRLG正式/时间轴入口的菜单、抓捕、错误/取消与释放回放，然后BDSP/TID流程、最终生产Python启动/资源清理、发布及全应用无Python验证。时间轴是生成ECS的TIME/WAIT，不额外构造Python模块。用户artifacts和三份旧草稿不变，完整Goal保持active。
+
+音频阶段提交：`5fddfe9`。
+
+## 2026-10-14 完整 FRLG 正式/时间轴回放
+
+- `frlg_script_bindings.cpp` 将生产宿主的全部 FRLG 回调注册原样抽为共享工厂，独立测试程序与生产 ScriptHost 使用同一组实现；每次执行独立状态，无新依赖。
+- 从冻结 Python 宿主和旧生成器工程录制 26 个完整入口：380,224 条语句轨迹、1,754 相机观测、2,745 请求。完整菜单/HOME、野生/御三家/定点、抓捕、主反查/独立唯一候选/精确校准、取消、模拟断开和超时全部精确。只替换配置与设备/相机/TIME 边界，不裁剪 ECS 函数；旧 HOME 恢复失败仍继续的行为保留。
+- `npm run test:frlg:workflows:cpp` 27/27、相邻回归132/132、正式独立视频客户端1/1、Windows x64 Release及9/9 CTest通过。新回放 EXE 使用wmain保证中文路径，仅作测试，不进入发布。完整比较规则、场景差异、命令和日志见 `FRLG_WORKFLOWS_CPP_PARITY.md`。
+- 此回放与旧包装器一致声明requiresVideo:false，不能据此声称真实视频预检/租约或实机通过；生产宿主、共享帧、取消后中性输入/租约释放由相邻正式客户端测试另行验证。没有新增性能收益主张，最终应用测量尚未完成。
+- 标准npm构建复现PowerShell7模块路径污染Windows PowerShell5.1，Get-FileHash找不到。固定导入当前PSHOME官方Utility模块，不修改环境或绕过哈希；回归先失败后通过，标准全量构建通过。已独立提交 `bcb50d4`，测试 `node --test tests/runtime-build-environment.cjs`。
+- 下一步冻结BDSP延迟/TID及完整状态机，再切生产automation-worker；同时整理开发参考工具对已删除pythonPath导出的依赖。最终启动/打包/无Python/体积和整体性能仍待验收，Goal active；用户artifacts和三份旧草稿保持原样。

@@ -35,7 +35,9 @@
 
 ## 比较规则
 
-图像标签复用方案已落实为 OpenCV/Windows API + EasyCon/冻结 Python 语义适配，300 项完整图像输出、101 项资源集合精确验证，正式预览客户端已接入。来源、许可证、测试 C04-IL/C05-IL/C06-IL/E04-IL/G03-IL 和实测见 [IMAGE_LABEL_CPP_PARITY.md](IMAGE_LABEL_CPP_PARITY.md)；ECS 资源能力已经可用，仍待完整执行宿主接入。
+图像标签复用方案已落实为 OpenCV/Windows API + EasyCon/冻结 Python 语义适配，300 项完整图像输出、101 项资源集合精确验证，正式预览及 ECS 执行宿主已接入。来源、许可证、测试 C04-IL/C05-IL/C06-IL/E04-IL/G03-IL 和实测见 [IMAGE_LABEL_CPP_PARITY.md](IMAGE_LABEL_CPP_PARITY.md)。
+
+2026-10-14 当前状态：ECS 编译/执行/资源/全部 FRLG EXTERN、阶段/OCR/音频诊断以及生成 prepare 均已接入生产 C++；下表早期测试行描述的是各阶段验证范围。BDSP/TID 自动流程仍是生产 Python 入口。完整 FRLG 回放与真实硬件验证的边界见 D06；最终发布 G02/G03 仍未通过验收。
 
 确定性输出按结构逐字段精确比较；数组顺序、重复项、去重首项、候选/排序、首个命中和错误类型/关键消息均属于契约。哈希语料使用既有 Python canonical JSON（键排序、紧凑分隔、保留数组顺序）。32 位回绕使用无符号运算再显式解释符号；ECS 除法向零截断、余数和位移先以旧测试实测确认，不能依赖 C++ 有符号溢出。
 
@@ -45,6 +47,7 @@
 
 | ID/模块 | 输入/固定样本 | 旧行为/期望及比较 | 执行入口 | 状态 |
 | --- | --- | --- | --- | --- |
+| D06/B14 完整FRLG入口 | 冻结旧生成器工程，formal/timeline各13场景；380,224轨迹、1,754观测、2,745请求；菜单/抓捕/已知7422与25296完整反查/校准、取消/错误 | 完整ECS及生产共享回调；事件/请求/轨迹SHA与条数/虚拟时钟/错误精确，仅去除绝对started_at与临时根；视频预检不在此模拟层 | `npm run test:frlg:workflows:cpp`；`tools/freeze-frlg-workflows.py` | 27/27、相邻132/132、正式视频客户端1/1、Release/9 CTest通过；详见FRLG_WORKFLOWS_CPP_PARITY.md；实机未验证 |
 | C10/D05 音频实验 | 71固定PCM/WAV用例、8固定时钟轨迹、25读取会话/38读取；噪声种子、立体反相/变采样率、边界截断/缺块/格式变更、源代码门/后台收尾与正式宿主 | 发布分数/offset/结论/错误/日志精确；FFT后float32特征和未舍入相关分数另比较绝对误差≤2e−6（double FFT实现及float32累加舍入差异），不放宽0.85两侧结论；固定时钟轨迹精确 | `npm run test:frlg:audio:cpp`；`ctest --test-dir runtime/build -C Release --output-on-failure`；`tools/freeze-frlg-audio.py`、`tools/freeze-audio-reader.py` | 111/111、旧音频14/14与reader3/3、相邻114/114、Release/9 CTest通过；隔离无Python及性能/体积见FRLG_AUDIO_CPP_PARITY.md；实机未验证 |
 | A11/B13/D04 孵蛋反查 | 271旧Git/独立跳步会话、3,008调用/9宿主脚本；固定731、四方法/三兼容率、保存上限/候选顺序、负索引/初始化/HEX/INT32边界 | 每次返回/错误、完整候选及终态精确；旧缺陷保留；正式宿主中文隔离/无Python、缺sidecar/取消后无后续控制、租约释放；5项大跳步另用独立模运算，先18次旧逐步交叉验证 | `npm run test:frlg:egg-reverse:cpp`；`tools/freeze-frlg-egg-reverse.py`；`npm run benchmark:frlg:egg-reverse:cpp` | 283/283、旧8/8、相邻221/221、Release/8 CTest通过；实测与局限见FRLG_EGG_REVERSE_CPP_PARITY.md；无实机证明 |
 | A01 FRLG 批量 | `frlg-compute-reference.json`，随机种子 731、512 IV | 467 项 count/SHA 精确，Static/Wild 1/2/4、筛选/顺序/游走 | `npm run test:rng` | 旧通过 |
@@ -52,12 +55,12 @@
 | A03 planner | 大嘴蝠/御三家 fixture、0–10000 慢查询 | 完整 JSON、同档完成后选优、冷/热一致 | `node --test tests/frlg-rng-host.cjs`；`tools/profile-frlg-planner.py --timing-only` | 旧 JSON 通过；基准待采 |
 | A04 BDSP | 上游 `static8.json`、`ivchecker.json` | 原生生成器/筛选/反查/分批端点/取消 | `npm run test:rng` | 旧通过 |
 | A05 FRLG EXTERN | 计算/Seed/状态/主扫描差分 probe | 全局状态、候选/日志、静态/野生/孵蛋精确 | `tests/frlg-{compute,seed-table,stateful,main-reverse}-migration.py`（Seed 用 `frlg-seed-table-runtime.py`） | 待执行 |
-| A06 FRLG计算EXTERN | 4,584固定调用、种子731、int32极值、性格/IV/100,000跳步；4个ECS程序 | 函数结果、重复结果、4,582实际执行的PRINT及错误位置全精确 | `npm run test:frlg:script-compute:cpp`；`python tests/frlg-compute-migration.py` | 原生通过；旧3/3无跳过；生产宿主仍待接入 |
-| A07 FRLG表EXTERN | 正式0.0.2资源包生成sidecar；125,027回调调用、全部Seed/目录/文本/野生键和边界；68坏/最小项目 | 数值/字符串/哨兵/INT32编码/错误类型及关键消息逐字段精确 | `npm run test:frlg:script-tables:cpp` | 原生通过；`script.tables`检查入口，正式脚本宿主待接入 |
-| B01 ECS 基础 | 整数/数组/函数/中文/IN/EXTERN | 回绕、负运算/位移、局部/全局、类型错误/源码位置 | `python tests/frlg-native-compat.py`，新增冻结语义语料 | 待执行/补充 |
+| A06 FRLG计算EXTERN | 4,584固定调用、种子731、int32极值、性格/IV/100,000跳步；4个ECS程序 | 函数结果、重复结果、4,582实际执行的PRINT及错误位置全精确 | `npm run test:frlg:script-compute:cpp`；`python tests/frlg-compute-migration.py` | 原生通过；旧3/3无跳过；生产宿主已接入 |
+| A07 FRLG表EXTERN | 正式0.0.2资源包生成sidecar；125,027回调调用、全部Seed/目录/文本/野生键和边界；68坏/最小项目 | 数值/字符串/哨兵/INT32编码/错误类型及关键消息逐字段精确 | `npm run test:frlg:script-tables:cpp` | 原生通过；`script.tables`检查及正式脚本宿主已接入 |
+| B01 ECS 基础 | 整数/数组/函数/中文/IN/EXTERN | 回绕、负运算/位移、局部/全局、类型错误/源码位置 | `python tests/frlg-native-compat.py`，新增冻结语义语料 | 旧9/9通过；原生详见B04/B05 |
 | B02 ECS 真实工程 | 审计脚本包 `FRLG_SCRIPT_CORPUS`，两入口 | 生成/编译/执行、取消、错误、进度、按键释放 | `node --test tests/frlg-execution-python.cjs`；`python tests/frlg-generated-runtime.py <files>` | 待执行 |
 | B04 ECS 编译 | 409 冻结用例、121 诊断、22 真实资源、Unicode/库/编码/整数/作用域 | AST、元数据、错误类别/消息/位置全精确；run 用例暂只编译，执行期望保留 | `npm run test:ecs:compiler:cpp` | 412 Node + 4 Vitest 通过 |
-| B05 ECS 执行内核 | 扩展后 494 黄金项中的 321 执行项；10 菜单记录回放、两个真实等待取消 | 返回值、输出、设备调用、完整 trace/错误及部分失败轨迹精确；原随机状态、受控 TIME、无后续按键 | `npm run test:ecs:runtime:cpp`；CTest runtime-ecs | 全通过；编译扩展为 497 Node + 4 Vitest；正式执行宿主/FRLG EXTERN 待接入 |
+| B05 ECS 执行内核 | 扩展后 494 黄金项中的 321 执行项；10 菜单记录回放、两个真实等待取消 | 返回值、输出、设备调用、完整 trace/错误及部分失败轨迹精确；原随机状态、受控 TIME、无后续按键 | `npm run test:ecs:runtime:cpp`；CTest runtime-ecs | 全通过；编译扩展为 497 Node + 4 Vitest；正式执行宿主/FRLG EXTERN 已接入 |
 | B06 宿主日志与回合证据 | 466种输入、12日志流（2,802次消息/4,912事件）、3真实ECS脚本（41事件）；随机种子731、Unicode、异常marker | 所有log/round/ecs.output事件内容和顺序精确，仅规范化两项绝对时钟及客户端runId；验证模拟控制器租约可重新取得 | `npm run test:frlg:script-logs:cpp`；旧期望由`tools/freeze-frlg-script-logs.py`冻结 | 17/17通过；正式ScriptRunner在Python不可用时通过；阶段/OCR/音频诊断仍待补齐 |
 | B07/E08 宿主协议与诊断 | 29个冻结旧进程会话、5组固定时钟轨迹；错误/取消/EOF/AMIIBO/Unicode/无视频/阶段中断 | 请求/事件顺序及源码指纹全精确；仅规范化绝对时钟、实时时长，固定时长精确；runtimeFiles逐一验证实际EXE/DLL SHA | `npm run test:ecs:host:cpp`；`tools/freeze-script-host-protocol.py`重采时不许改变旧行 | 36/36通过；正式C++宿主接入，无Python启动；完整图像/音频/游戏会话待完成 |
 | C07/E09 ECS内图像/OCR | 30个冻结旧宿主会话；既有PNG、真实PKFRAME1/ORT、五类模板/文字标签/中英日文/边界/锁占用/过时/停止 | 原始识别/分数/坐标/请求/诊断顺序和最终错误精确；仅规范化时钟、实时时长及最终合并进度；同模型目录SHA精确 | `npm run test:ecs:video:cpp`；`tools/freeze-script-host-video.py` | 31回放+1正式客户端隔离通过；推理取消和帧失败后无后续控制、按键与租约释放；模拟不替代实机 |
@@ -73,20 +76,20 @@
 | C06-IL 集合 | 101项冻结文件含6个真实资源；BOM/编码/类型/大整数/NaN/Infinity/顺序/重复根 | 集合顺序、优先级、失败项、精确坐标及预检诊断逐字段比较 | `npm run test:image-labels:collection:cpp` | 102/102 Node通过；既有305图像/7 CTest通过；正式脚本入口待宿主 |
 | C03 眨眼 | Project_Xs 90 项固定 Seed/帧/时间/诊断，19,019 帧/2,955 事件 | Seed/Advance/时间线/所有事件精确；错误/取消/过时消息/断开 | `npm run test:blink:cpp`、`npm run test:blink`、`test:blink:electron` | 原生 4 入口全通过、旧 8/8、实际 Electron、无 Python 隔离通过；自动流程内入口待迁移 |
 | D01 FRLG 流程 | 原版脚本、模拟控制器、候选记录 | 正常/取消/设备断开/提前事件/资源释放/失败不写校准 | `npm run test:frlg:execution`；`tests/frlg-precalibration.py` | 待执行 |
-| D02 BDSP 流程 | 锁定上游测试、mock 服务 | 状态/事件/timeout/失败/停止后无指令 | `npm run test:automation:reference`；`npm run test:automation`；`npm run test:automation:adapters` | 待执行；文档提及一处旧断言失败需复核 |
+| D02 BDSP 流程 | 锁定上游测试、mock 服务 | 状态/事件/timeout/失败/停止后无指令 | `npm run test:automation:reference`；`npm run test:automation`；`npm run test:automation:adapters` | 当前旧实现439/439，adapters67/67；reference405通过、3失败、1跳过，扩展字段路由待修正；原生未完成 |
 | E01 原生协议 | synthetic/mock，JSONL v1 非法输入 | 初始化、并发/取消/退出、stdout 纯 JSON | `npm run test:runtime` | 待执行 |
 | E02 页面实际链 | Electron 隔离用户目录 | RNG/FRLG/blink/自动流程/脚本页面到原生 | `test:{rng,frlg,blink,automation}:electron` 和 `test:script-editor` | 待执行 |
 | E03 设备租约 | 原生 synthetic/audio/mock + Electron 适配 | 独占、重连不重播、子进程退出/释放 | `test:devices:regression`、`test:devices:reconnect`、控制器集成 | 待执行 |
 | E04-K 键盘 | 1,047 次冻结回调，真实 Win32 hook，独立前台测试程序 | 返回值/事件/pressed 精确，断连退出，无 Python 启动 | `npm run test:keyboard:cpp`；`node --test --test-concurrency=1 tests/controller-integration.cjs tests/device-regressions.cjs`；`test:controller-keyboard` | 2 Node + 11 Vitest、13 控制器/设备回归通过；前台集成未验证，旧/新测试窗口在当前桌面均无法获得前台 |
 | F01 项目与历史 | 旧脚本包/配置/生成运行目录/中文空格路径 | 固定快照/语义、有限时间字段归一化 | `test:frlg:execution`、`test:scripts:repository`、`test:scripts:package` | 待执行 |
-| F02 上游指纹 | vendored manifests 和本地补丁 | 不改既有指纹消除差异 | `node tools/vendor-frlg-runtime.mjs --check`，BDSP/Project_Xs check | 待执行；文档已记录三项差异待复核 |
+| F02 上游指纹 | vendored manifests 和本地补丁 | 不改既有指纹消除差异 | `node tools/vendor-frlg-runtime.mjs --check`，BDSP/Project_Xs check | 全部通过；旧文档三项差异当前不存在，见baseline/fingerprints.json |
 | F02 预校准存储 | 104 冻结 marker/上下文/旧键/坏记录；中文空格路径、BOM/坏JSON | 精确结果/错误消息及存储语义；仅归一化 updated_at，失败原字节不变 | `npm run test:frlg:precalibration:cpp` | 106/106 原生通过，生产 finalize 无 Python 验证通过 |
 | F03 真实生成器 | 正式0.0.2包、formal/timeline、野生/定点/日版、校准/细分/图鉴；42项含21成功项目 | 全文件清单与ECS/备份原字节；JSON结构精确，仅规范化绝对路径 | `npm run test:frlg:generator:cpp` | 43/43通过；正式prepare已切C++ |
 | F06 生成模板与边界 | 42主模板、19坏工程/Unicode/null/缺字段/激活Seed缓存场景 | 原始文本、错误顺序/消息及部分失败文件精确 | 同F03；`tests/frlg-template-cpp.cjs`、`tests/frlg-generator-edge-cpp.cjs` | 63/63通过（含两个父测试）；保留旧mode10缺失缺陷 |
 | G06 生产生成隔离 | 正式FrlgRngClient search→prepare→ScriptRunner校验；两入口、中文独立目录、PATH受限、Python不可用 | 冻结旧host响应及全部生成文件；spawn和DLL审计；取消/超时/失效计划/重试 | 同F03的`tests/frlg-generator-client.cjs`；`npm run benchmark:frlg:generator:cpp` | 2/2通过；真实Electron模拟启停通过；当前热生成更慢，实测见FRLG_GENERATOR_CPP_PARITY.md |
-| F04 生成器库转换 | 32冻结场景：真实源、自定义名称/别名、9类库、坏数组/缺失函数/重复转换/备份 | 所有文件清单、元数据和JSON结构，ECS/备份原字节与错误类别/消息精确 | `npm run test:frlg:generator-libraries:cpp` | 34/34通过；独立原生检查入口已接入，完整prepare待接 |
-| F05 主反查/细分/OCR生成转换 | 21个真实旧生成工程的中间文件、7种错误；49项冻结场景 | 全文件清单、ECS/备份原字节、JSON结构、错误消息及失败后文件状态精确 | `npm run test:frlg:generator-transforms:cpp` | 50/50通过（49场景+父测试）；生成转换检查入口已接入，完整prepare及对应运行时仍待完成 |
-| G01 Release | Windows x64 MSVC/CMake | CTest、前端构建、DLL 完整/架构正确 | `npm run build:runtime`；`npm run build`；`npm run test:runtime` | 当前原生构建/8 CTest通过；最终发布待验证 |
+| F04 生成器库转换 | 32冻结场景：真实源、自定义名称/别名、9类库、坏数组/缺失函数/重复转换/备份 | 所有文件清单、元数据和JSON结构，ECS/备份原字节与错误类别/消息精确 | `npm run test:frlg:generator-libraries:cpp` | 34/34通过；完整prepare已接入 |
+| F05 主反查/细分/OCR生成转换 | 21个真实旧生成工程的中间文件、7种错误；49项冻结场景 | 全文件清单、ECS/备份原字节、JSON结构、错误消息及失败后文件状态精确 | `npm run test:frlg:generator-transforms:cpp` | 50/50通过（49场景+父测试）；完整prepare及对应运行时均已完成 |
+| G01 Release | Windows x64 MSVC/CMake | CTest、前端构建、DLL 完整/架构正确 | `npm run build:runtime`；`npm run build`；`npm run test:runtime` | 当前原生构建/9 CTest通过；最终发布待验证 |
 | G02 无 Python | 独立发布目录、受控 PATH 和启动审计 | 所有主要功能，不读源码/.deps，不启动 Python，不改用户安装 | 发布/运行审计入口待实现 | 未验证 |
 | G03 性能/体积 | 同机同请求、冷/热、端到端/内核分开 | 全结果先相等，再比较实测耗时/内存/字节数 | 基准/产物清单入口待实现 | 未验证 |
 | H01 实机 | Switch、采集卡、串口、真实录制 | 正常/取消/拔插/时序/OCR 全路线 | 人工复现步骤随阶段补齐 | 未验证，模拟不可替代 |

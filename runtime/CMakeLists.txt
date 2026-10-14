@@ -88,6 +88,7 @@ target_sources(runtime_core PRIVATE src/frlg_egg_reverse.cpp)
 target_sources(runtime_core PRIVATE src/frlg_audio.cpp)
 target_sources(runtime_core PRIVATE src/audio_reader.cpp)
 target_sources(runtime_core PRIVATE src/frlg_audio_observer.cpp)
+target_sources(runtime_core PRIVATE src/frlg_script_bindings.cpp)
 target_link_libraries(runtime_core PRIVATE rapidfuzz::rapidfuzz)
 target_sources(runtime_core PRIVATE src/frlg_project_common.cpp src/frlg_project_seeds.cpp src/frlg_project_prepare.cpp src/script_logs.cpp src/script_diagnostics.cpp src/fingerprint.cpp src/script_video.cpp)
 target_include_directories(runtime_core PUBLIC include "${DEPS}" ${OpenCV_INCLUDE_DIRS} PRIVATE generated)
@@ -172,6 +173,10 @@ target_link_libraries(frlg-audio-tests PRIVATE runtime_core)
 add_custom_command(TARGET frlg-audio-tests POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:frlg-audio-tests> $<TARGET_FILE_DIR:frlg-audio-tests> COMMAND_EXPAND_LISTS)
 add_test(NAME runtime-frlg-audio COMMAND frlg-audio-tests "${CMAKE_CURRENT_SOURCE_DIR}/assets/frlg-audio")
+add_executable(frlg-workflow-replay tests/frlg_workflow_replay.cpp)
+target_link_libraries(frlg-workflow-replay PRIVATE runtime_core)
+add_custom_command(TARGET frlg-workflow-replay POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:frlg-workflow-replay> $<TARGET_FILE_DIR:frlg-workflow-replay> COMMAND_EXPAND_LISTS)
 add_executable(keyboard-tests tests/keyboard_tests.cpp)
 target_link_libraries(keyboard-tests PRIVATE runtime_core)
 add_custom_command(TARGET keyboard-tests POST_BUILD
