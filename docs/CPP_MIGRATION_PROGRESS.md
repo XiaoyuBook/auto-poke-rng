@@ -279,3 +279,14 @@ OCR 服务提交：`f44c960`，上游源码暂存字节与 manifest 逐项核验
 - 正式ScriptRunner通过独立中文目录、System32-only PATH/无效Python、实际spawn与DLL审计。模拟控制器验证配置/运行错误后无X、长扫描内部取消后仅中性释放、租约释放及新会话状态重置。正式/时间轴计算桥已执行，完整菜单/捕获/时间轴实时时序未据此宣称通过。
 - 同机相同生产宿主输入，大扫描Python7151–7304ms、C++5239–5434ms，约减少26%–27%；小脚本总时长也下降，但started→done含100ms原生进度线程收尾，比旧小脚本慢，单列后续优化。当前EXE 3,978,752 bytes + OpenCV 64,217,088 bytes；非最终Electron包。
 - 下一步冻结并补齐BINGO/孵蛋反查边界及生产sidecar条件，随后音频实验、完整FRLG入口/BDSP/TID编排、最终生产Python清理和发布实测。实机条件与旧前台键盘限制仍未验证，完整Goal保持active；用户artifacts和三份旧草稿不变。
+
+主反查阶段提交：`51f3688`。
+
+## 2026-10-14 BINGO完整状态与显示兼容
+
+- `frlg_bingo.cpp`单独持有每次脚本的计数格、文本、TV及稳定簇状态。沿用nlohmann/json/Boost.Multiprecision和标准容器；该部分是专有显示/计数规则，无新库、模型或DLL。原状态模块的不完整内联BINGO类已删除。
+- 冻结旧Git **30会话、2,848次调用、3宿主脚本**，涵盖全部32回调、GUI快照和独立文本输出、完整内部终态、随机731、INT32边界、负/零TV周期、极端窗口、Unicode、稳定行/列、范围外计数及清空保留字段。黄金ZIP78,444 bytes，重采确认不变。
+- 修复前3个真实生成库宿主场景均失败：原生GUI多输出了应静默的文字表格，缺sidecar仍执行按键，部分辅助回调未更新状态。现与旧行为精确一致，辅助函数实际实现文本/次数状态，未删除函数或更改旧期望。
+- `npm run test:frlg:bingo:cpp`对应 **31内核+5正式客户端**通过，旧stateful **8/8**、相邻 **58/58**、全量Windows x64 Release及 **8/8 CTest**通过。前后日志及`bingo-isolation.json`位于`node_modules/.tmp/cpp-migration/`。
+- 正式客户端独立中文目录/System32-only PATH/无效Python执行，实际spawn/DLL无Python/ORT/开发路径。超大TV范围增加可中断检查，不改变未取消结果；测试证明回调内部取消不发布半成品表格、不发送后续X、按键中性和租约释放。实机未验证，BINGO不单独声称性能收益，完整宿主/包实测继续后续阶段。
+- 下一步：孵蛋反查。已核查旧实现的负索引、HEX解析、RNG推进与初始化错误；其中非法IV范围写入`观察已设置`而不是清空`observation_set`是冻结旧实现可复现缺陷，兼容迁移应先保留并单列，不能静默修复。音频实验、完整FRLG/BDSP/TID编排、最终生产Python移除与发布验收仍未完成，Goal保持active。

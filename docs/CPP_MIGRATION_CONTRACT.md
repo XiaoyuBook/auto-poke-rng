@@ -6,6 +6,7 @@
 
 | 旧实现/职责 | 采用来源、版本与地址 | 兼容性、许可证/分发及成本 | 项目专用部分/状态 |
 | --- | --- | --- | --- |
+| `frlg_bingo_runtime.py`：计数格、显示文本、TV归一和稳定簇 | 既有nlohmann/json、Boost.Multiprecision 1.90.0、标准容器；冻结FRLG显示逻辑与原ECS测试 | 无新依赖；该逻辑为项目专用状态/格式，没有可直接替代的上游原生模块 | 全部32回调、30连续会话/2,848调用、GUI事件/独立文本及完整状态通过；修正生产绑定、辅助回调及整数边界，保留±4格与死区规则 |
 | `frlg_vote_runtime.py`：投票、校准和跨轮共同区 | 已验证的计算/Seed回调、Boost.Multiprecision 1.90.0与标准容器/稳定排序；项目冻结源码 `3f2916c` | 沿用既有GPL/BSL，无新增DLL；通用舍入/MSE直接调用现有计算实现 | 项目窗口、首项平手、状态重置及负索引兼容；33连续会话/7,145调用/完整终态、4旧宿主脚本通过。VoteSession供主反查共享，不另建投票历史 |
 | `frlg_main_reverse_runtime.py`与`frlg_candidate_refinement.py`：主扫描/候选选择/细分 | 直接复用上列PokeFinder LCRNG/跳步、已验证VoteSession与36计算回调；原项目没有可直接替代本地细分策略的C++组件 | 无新增依赖；保留原GPL/BSL分发与来源，冻结旧调用/生成脚本轨迹 | 原生状态桥、扫描顺序、收集/排序及既有细分策略已接生产；108会话/7宿主脚本全精确，详见FRLG_MAIN_REVERSE_CPP_PARITY.md |
 | `frlg_flow_runtime.py`：支持判断与孵蛋Seed等待 | 已验证的生成项目Seed/Catalog/HEX查表；Boost.Multiprecision 1.90.0、既有冻结FRLG源 | 沿用GPL/Boost许可，无新依赖；表已125,027次差分，无需另建数据或搜索算法 | 首项Seed、机型偏移/索引校准/日志为专用算式；5,832调用+9缺表+3宿主脚本精确通过，正式宿主按sidecar接入 |
@@ -60,6 +61,7 @@
 | A08/B09 流程辅助 | 5,832调用、9缺表、3旧宿主脚本；所有物种/方法、Seed两游戏十模式/索引端点/首匹配、随机731、INT32边界 | 结果、全部日志及错误/源码位置精确；中间任意精度，ECS返回时才回绕；中文独立目录/System32 PATH/模块审计 | `npm run test:frlg:flow:cpp`；`tools/freeze-frlg-script-flow.py` | 5/5通过，旧stateful 8/8、相邻105/105及8/8 CTest；缺sidecar按旧行为失败且不发后续按键 |
 | A09/B10 Vote共同区 | 33连续会话、7,145调用和完整终态；随机731、INT32端点/负周期与窗口/负索引/200容量/无Seed；4真实旧宿主脚本 | 每次调用/错误、状态数组和排序全精确；冷/热进程新会话一致；中文隔离目录/System32 PATH/无效Python、失败后无X且租约和按键释放 | `npm run test:frlg:vote:cpp`；`tools/freeze-frlg-vote.py` | 39/39通过；相邻63/63、Release及8/8 CTest。缺sidecar与扩配置未reset错误按旧行为；模拟不替代实机 |
 | A10/B11/D03/G09 主反查/细分 | 108冻结会话、7旧宿主脚本；正式/时间轴原始状态桥、绿毛虫实际观测41×2,001×3扫描、随机731、取消/缺字段/4,097溢出/共同证据 | 逐操作结果、完整候选/顺序/投票与细分状态/错误/日志精确；缺字段部分写入也比较；中文独立目录/模块与spawn审计、取消扫描后无动作和租约释放 | `npm run test:frlg:main-reverse:cpp`；`npm run benchmark:frlg:main-reverse:cpp` | 117/117、旧14/14、相邻102/102、Release及8/8 CTest；完整设备流程/真实时序仍未验证，实测见专文 |
+| B12/E10 BINGO状态/显示 | 30冻结会话、2,848调用、3旧宿主脚本；随机731、INT32端点/负TV、81格/圈数封顶/稳定簇/范围外计数/清空/Unicode | 全部返回、内部终态、每个GUI快照字段/格子/标记及独立文本逐字精确；中文隔离/System32 PATH/模块和spawn审计、缺sidecar无X、超大TV区间取消释放 | `npm run test:frlg:bingo:cpp`；`tools/freeze-frlg-bingo.py` | 31内核+5正式客户端通过；旧8/8、相邻58/58、Release/8 CTest。非实机；只改善取消检查，不变更未取消时归一规则 |
 | E07 ECS 编辑器 | 实际页面、中文库、Unicode、错误导航；Python 路径无效 | 正式 IPC 到 C++ validate；诊断/行号/库路径精确 | `npm run test:ecs:compiler:electron` | 通过；完整 script-editor 的 compact-height 断言在新/冻结启动器均失败，单列跟踪 |
 | G05 ECS 编译隔离/性能 | EXE/OpenCV-only、中文目录、所有真实 ECS；新进程同校验请求各3次 | 模块无 Python/ORT/开发目录；先比较结果再记录时间 | `npm run test:ecs:compiler:cpp`；`npm run benchmark:ecs:compiler:cpp` | 通过；仅编译器，不含尚未迁移的执行器 |
 | C01 OCR | 冻结旧提交的 64 张合成图片、153 项模型响应 + 202 项业务/裁剪轨迹 | 文字/框/五位小数置信度/业务结论精确；真实画面准确率未验证 | `npm run test:ocr:cpp`、`test:ocr:electron`、`benchmark:ocr:cpp`；原生 CTest | 原生 164 Node + 202 业务、Electron、隔离运行通过；详见 OCR_CPP_PARITY.md |
