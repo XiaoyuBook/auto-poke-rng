@@ -19,6 +19,8 @@ const statusLabels:Record<string,string>={idle:'待命',starting:'启动中',run
 const statNames=['HP','攻击','防御','特攻','特防','速度'];
 const targetSprites=import.meta.glob<string>('../assets/bdsp-targets/*.png',{eager:true,query:'?url',import:'default'});
 const displayTid=(value:number)=>String(value).padStart(6,'0');
+// This workspace runs BDSP flows; keep legacy BDSP folders available too.
+const bdspRelativeScriptPath=(path:string)=>path.match(/^(?:珍钻复刻|BDSP)\/(.+)$/i)?.[1]??null;
 
 export function AutomationWorkspace({kind,profile,blinkConfig,blinkConfigs,openLogs,onSwitchKind}:{kind:AutomationKind;profile:BdspProfile;blinkConfig:BlinkConfig;blinkConfigs:BlinkConfig[];openLogs:()=>void;onSwitchKind:()=>void}){
   const {api,snapshot,error,setError,setSnapshot}=useAutomation();
@@ -40,7 +42,7 @@ export function AutomationWorkspace({kind,profile,blinkConfig,blinkConfigs,openL
   const delayTriggerRef=useRef<HTMLButtonElement>(null);
   const customizedDelayFlows=useRef(new Set<string>());
   useEffect(()=>{if(snapshot&&!initialized.current){initialized.current=true;setConfig(structuredClone(snapshot.config[kind]));}},[snapshot,kind]);
-  const refreshScripts=()=>{void window.desktop?.scripts.list().then(value=>setFiles(value.files)).catch(error=>setError(error.message));};
+  const refreshScripts=()=>{void window.desktop?.scripts.list().then(value=>setFiles(value.files.filter(file=>bdspRelativeScriptPath(file.path)!==null))).catch(error=>setError(error.message));};
   useEffect(()=>{if(api)refreshScripts();},[api]);
   useEffect(()=>{
     if(kind!=='tid'||!config?.parameters.target_display_tids?.length)return;
@@ -177,7 +179,14 @@ export function AutomationWorkspace({kind,profile,blinkConfig,blinkConfigs,openL
     <p>{progress?.last_script_path}</p>
   </>;
   const jumpTo=(id:string)=>{setFocusedFeature(id);setExpandedFeatures(current=>({...current,[id]:true}));requestAnimationFrame(()=>document.getElementById(`automation-section-${id}`)?.scrollIntoView({behavior:'smooth',block:'nearest'}));};
-  const scriptField=(key:string)=><label className="automation-script-field" key={key}>{scriptLabels[key]}<select aria-label={scriptLabels[key]} disabled={busy||pending} value={config.scripts[key]||''} onFocus={refreshScripts} onChange={event=>{setReadiness(null);setSaveFailed(false);setConfig(current=>current&&({...current,scripts:{...current.scripts,[key]:event.target.value}}));}}><option value="">未选择</option>{config.scripts[key]&&!files.some(file=>file.path===config.scripts[key])&&<option value={config.scripts[key]}>{config.scripts[key]}（文件不可用）</option>}{files.map(file=><option key={file.path} value={file.path}>{file.path}</option>)}</select></label>;
+  const scriptField=(key:string)=>{
+    const selectedPath=config.scripts[key]||'',selectedLabel=bdspRelativeScriptPath(selectedPath);
+    return <label className="automation-script-field" key={key}>{scriptLabels[key]}<select aria-label={scriptLabels[key]} title={selectedLabel??undefined} disabled={busy||pending} value={selectedPath} onFocus={refreshScripts} onChange={event=>{setReadiness(null);setSaveFailed(false);setConfig(current=>current&&({...current,scripts:{...current.scripts,[key]:event.target.value}}));}}>
+      <option value="">未选择</option>
+      {selectedPath&&!files.some(file=>file.path===selectedPath)&&<option value={selectedPath} disabled>{selectedLabel===null?'所选脚本不属于珍钻复刻，请重新选择':`${selectedLabel}（文件不可用）`}</option>}
+      {files.map(file=><option key={file.path} value={file.path}>{bdspRelativeScriptPath(file.path)}</option>)}
+    </select></label>;
+  };
   const thresholdEditor=<><label>判闪阈值（秒）<input aria-label="判闪阈值" type="number" min={0.001} max={300} step={.1} value={p.shiny_threshold_seconds??''} onChange={event=>update({shiny_threshold_seconds:event.target.value===''?null:Number(event.target.value)})}/></label><button type="button" disabled={busy||pending} onClick={()=>void perform(async()=>setCalibration(await api.calibrate(p.target)))}>校准闪光判定</button>{calibration&&<div className="automation-toolbar"><span>实测 {calibration.interval.toFixed(3)} 秒 · 建议 {calibration.suggested.toFixed(3)} 秒</span><button onClick={()=>{update({shiny_threshold_seconds:calibration.suggested});setCalibration(null);}}>采用建议阈值</button></div>}</>;
   const featureConfigured=(key:StaticFeatureKey)=>key==='sync'?(p.sync_mode>0||p.lead!==255):!!config.scripts[key];
   const featureIssue=(key:StaticFeatureKey)=>!featureConfigured(key)||(key==='sync'&&p.sync_mode>0&&!p.sync_nature);
