@@ -19,6 +19,53 @@ afterEach(async () => { await fs.rm(fixture, { recursive: true, force: true }); 
 const save = (file, changes) => store.save({ ...file, expectedRevision: file.revision, ...changes });
 
 describe('project script files', () => {
+  it('uses installed per-file categories ahead of folder names and the bundled catalog', async () => {
+    await put('珍钻复刻/测种/测种.txt');
+    await put('珍钻复刻/测种/过帧.txt');
+    await put('珍钻复刻/测种/未分类.txt');
+    await put('珍钻复刻/测种/新增.txt');
+    await put('珍钻复刻/测种/.rng-package.json', JSON.stringify({manifest:{id:'bdsp-seed',installFolder:'珍钻复刻/测种',files:[
+      {path:'测种.txt',category:'过帧脚本'},
+      {path:'过帧.txt',category:'测种脚本'},
+      {path:'未分类.txt',category:'其他脚本'},
+    ]}}));
+    const files = (await store.list()).files;
+    expect(files.find(file => file.path.endsWith('/测种.txt'))).toMatchObject({category:'过帧脚本'});
+    expect(files.find(file => file.path.endsWith('/过帧.txt'))).toMatchObject({category:'测种脚本'});
+    expect(files.find(file => file.path.endsWith('/未分类.txt'))).toMatchObject({category:'其他脚本'});
+    expect(files.find(file => file.path.endsWith('/新增.txt')).category).toBeUndefined();
+  });
+
+  it('classifies official legacy paths and fixed category folders without matching script-name keywords', async () => {
+    const paths=['珍钻复刻/测种/BDSP测种.txt','珍钻复刻/红圣菇/红圣菇.txt','珍钻复刻/取名/取名.txt','BDSP/御三家测种.rng','珍钻复刻/逃跑脚本/自定义.txt','珍钻复刻/测种备份/测种.txt','珍钻复刻/自定义/测种.txt','火红叶绿/自动流程/测种.txt'];
+    for(const name of paths) await put(name);
+    const files=(await store.list()).files;
+    const categories=Object.fromEntries(files.map(file=>[file.path,file.category]));
+    expect(categories).toEqual({[paths[0]]:'测种脚本',[paths[1]]:'撞帧脚本',[paths[2]]:'撞帧脚本',[paths[3]]:'测种脚本',[paths[4]]:'逃跑脚本',[paths[5]]:undefined,[paths[6]]:undefined,[paths[7]]:undefined});
+    expect(files.find(file=>file.path===paths[2]).automationRole).toBe('name');
+    const created=await store.create({folder:'珍钻复刻/测种'});
+    const renamed=await save(created,{name:'我的测种'});
+    expect((await store.list()).files.find(file=>file.path===renamed.path).category).toBe('测种脚本');
+  });
+
+  it('inherits a single installed package category for user scripts and preserves per-file exceptions', async () => {
+    await put('珍钻复刻/自用/原版.txt');
+    await put('珍钻复刻/自用/新脚本.txt');
+    await put('珍钻复刻/自用/.rng-package.json',JSON.stringify({manifest:{id:'personal-seed',installFolder:'珍钻复刻/自用',files:[{path:'原版.txt',category:'测种脚本'}]}}));
+    expect((await store.list()).files).toEqual(expect.arrayContaining([
+      expect.objectContaining({path:'珍钻复刻/自用/新脚本.txt',category:'测种脚本'}),
+    ]));
+  });
+
+  it('keeps categories and the naming role when an old monolithic package has no category metadata', async () => {
+    await put('BDSP/BDSP测种.txt');
+    await put('BDSP/取名.txt');
+    await put('BDSP/.rng-package.json',JSON.stringify({manifest:{id:'bdsp',installFolder:'BDSP',files:[{path:'BDSP测种.txt'},{path:'取名.txt'}]}}));
+    const files=(await store.list()).files;
+    expect(files.find(file=>file.path==='BDSP/BDSP测种.txt').category).toBe('测种脚本');
+    expect(files.find(file=>file.path==='BDSP/取名.txt')).toMatchObject({category:'撞帧脚本',automationRole:'name'});
+  });
+
   it('creates txt scripts and preserves both txt and legacy rng extensions when editing', async () => {
     await put('BDSP/原版.TXT', 'A 1\n');
     await put('BDSP/旧脚本.rng', 'B 1\n');

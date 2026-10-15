@@ -3,6 +3,8 @@ export interface ScriptFile {
   name: string;
   body: string;
   revision: string;
+  category?: string;
+  automationRole?: 'name';
 }
 
 export interface ScriptFolder { path: string; name: string }

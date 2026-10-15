@@ -21,41 +21,58 @@ function fixture(){
   return {snapshot,api};
 }
 
-test.each(['static','tid'])('%s script pickers stay within BDSP and save full paths behind relative labels',async kind=>{
+test.each(['static','tid'])('%s script pickers filter by game and fixed category while saving full paths',async kind=>{
   const {api,snapshot}=fixture();
-  const paths=['珍钻复刻/测种/测种.txt','珍钻复刻/红圣菇/撞帧.txt','珍钻复刻/过帧/过帧.txt','BDSP/旧版测种.rng','火红叶绿/自动流程/测种.txt','SWSH/测种.txt','根目录.txt','珍钻复刻备份/测种.txt'];
-  window.desktop.scripts.list.mockResolvedValue({files:paths.map(path=>({path})),folders:[],warnings:[]});
-  snapshot.config[kind].scripts.seed=paths[0];
+  const files=[
+    {path:'珍钻复刻/测种/测种.txt',category:'测种脚本'},
+    {path:'珍钻复刻/红圣菇/撞帧.txt',category:'撞帧脚本'},
+    {path:'珍钻复刻/过帧/过帧.txt',category:'过帧脚本'},
+    {path:'BDSP/旧版测种.rng',category:'测种脚本'},
+    {path:'珍钻复刻/反查/反查.txt',category:'反查脚本'},
+    {path:'珍钻复刻/过场/过场.txt',category:'过场脚本'},
+    {path:'珍钻复刻/逃跑/逃跑.txt',category:'逃跑脚本'},
+    {path:'珍钻复刻/取名/取名.txt',category:'撞帧脚本',automationRole:'name'},
+    {path:'珍钻复刻/取名脚本/自定义.txt',category:'取名脚本'},
+    {path:'火红叶绿/自动流程/测种.txt',category:'测种脚本'},
+    {path:'SWSH/测种.txt',category:'测种脚本'},
+    {path:'根目录.txt',category:'测种脚本'},
+    {path:'珍钻复刻备份/测种.txt',category:'测种脚本'},
+    {path:'珍钻复刻/自定义/测种.txt'},
+  ];
+  window.desktop.scripts.list.mockResolvedValue({files,folders:[],warnings:[]});
+  snapshot.config[kind].scripts.seed=files[0].path;
   for(const feature of Object.values(snapshot.config.static.features))feature.added=true;
   render(<AutomationWorkspace kind={kind} profile={defaultBdspProfile} blinkConfig={newBlinkConfig()} blinkConfigs={[]} openLogs={()=>{}} />);
   const seed=await screen.findByLabelText('测种脚本');
-  await waitFor(()=>expect(seed.options).toHaveLength(5));
-  const labels=kind==='static'?['测种脚本','撞帧脚本','过帧脚本','反查脚本','过场脚本','逃跑脚本']:['测种脚本','取名脚本'];
-  for(const label of labels){
+  await waitFor(()=>expect(seed.options).toHaveLength(3));
+  const fields=kind==='static'?{'测种脚本':[0,3],'撞帧脚本':[1,7],'过帧脚本':[2],'反查脚本':[4],'过场脚本':[5],'逃跑脚本':[6]}:{'测种脚本':[0,3],'取名脚本':[7,8]};
+  for(const [label,indices] of Object.entries(fields)){
     const select=screen.getByLabelText(label);
-    expect(Array.from(select.options,option=>option.textContent)).toEqual(['未选择','测种/测种.txt','红圣菇/撞帧.txt','过帧/过帧.txt','旧版测种.rng']);
-    expect(Array.from(select.options,option=>option.value)).toEqual(['',...paths.slice(0,4)]);
+    expect(Array.from(select.options,option=>option.value)).toEqual(['',...indices.map(index=>files[index].path)]);
+    expect(Array.from(select.options,option=>option.textContent)).toEqual(['未选择',...indices.map(index=>files[index].path.split('/').slice(1).join('/'))]);
   }
-  expect(seed.value).toBe(paths[0]);
-  fireEvent.change(seed,{target:{value:paths[3]}});
-  fireEvent.change(screen.getByLabelText(kind==='static'?'撞帧脚本':'取名脚本'),{target:{value:paths[1]}});
+  expect(seed.value).toBe(files[0].path);
+  fireEvent.change(seed,{target:{value:files[3].path}});
+  fireEvent.change(screen.getByLabelText(kind==='static'?'撞帧脚本':'取名脚本'),{target:{value:files[kind==='static'?1:7].path}});
   fireEvent.click(screen.getByRole('button',{name:kind==='static'?'保存配置':'保存脚本'}));
-  await waitFor(()=>expect(api.save).toHaveBeenCalledWith(expect.objectContaining({kind,values:expect.objectContaining(kind==='static'?{scripts:expect.objectContaining({seed:paths[3],hit:paths[1]})}:{seed:paths[3],name:paths[1]})})));
+  await waitFor(()=>expect(api.save).toHaveBeenCalledWith(expect.objectContaining({kind,values:expect.objectContaining(kind==='static'?{scripts:expect.objectContaining({seed:files[3].path,hit:files[1].path})}:{seed:files[3].path,name:files[7].path})})));
 });
 
 test.each([
-  ['珍钻复刻/测种/已删除.txt','测种/已删除.txt（文件不可用）'],
-  ['火红叶绿/自动流程/测种.txt','所选脚本不属于珍钻复刻，请重新选择'],
-])('unavailable saved script %s remains visible without becoming a selectable cross-game script',async(path,label)=>{
+  {path:'珍钻复刻/测种/已删除.txt',label:'测种/已删除.txt（文件不可用）',files:[]},
+  {path:'火红叶绿/自动流程/测种.txt',label:'所选脚本不属于珍钻复刻，请重新选择',files:[{path:'火红叶绿/自动流程/测种.txt',category:'测种脚本'}]},
+  {path:'珍钻复刻/过帧/过帧.txt',label:'过帧/过帧.txt（分类不匹配，请重新选择）',files:[{path:'珍钻复刻/过帧/过帧.txt',category:'过帧脚本'}]},
+  {path:'珍钻复刻/自定义/测种.txt',label:'自定义/测种.txt（未分类，请重新选择）',files:[{path:'珍钻复刻/自定义/测种.txt'}]},
+])('unavailable or misclassified saved script $path stays visible until replaced with the right category',async({path,label,files})=>{
   const {snapshot}=fixture();
   snapshot.config.static.scripts.seed=path;
-  window.desktop.scripts.list.mockResolvedValue({files:[{path:'火红叶绿/自动流程/测种.txt'}],folders:[],warnings:[]});
+  window.desktop.scripts.list.mockResolvedValue({files,folders:[],warnings:[]});
   render(<AutomationWorkspace kind="static" profile={defaultBdspProfile} blinkConfig={newBlinkConfig()} blinkConfigs={[]} openLogs={()=>{}} />);
   const seed=await screen.findByLabelText('测种脚本');
-  await waitFor(()=>expect(Array.from(seed.options,option=>option.textContent)).toEqual(['未选择',label]));
+  await waitFor(()=>expect(Array.from(seed.options,option=>option.textContent)).toEqual(['暂无测种脚本',label]));
   expect(seed.value).toBe(path);
   expect(seed.selectedOptions[0].disabled).toBe(true);
-  window.desktop.scripts.list.mockResolvedValue({files:[{path:'珍钻复刻/测种/新测种.txt'},{path:'SWSH/测种.txt'}],folders:[],warnings:[]});
+  window.desktop.scripts.list.mockResolvedValue({files:[...files,{path:'珍钻复刻/测种/新测种.txt',category:'测种脚本'},{path:'SWSH/测种.txt',category:'测种脚本'}],folders:[],warnings:[]});
   fireEvent.focus(seed);
   await waitFor(()=>expect(Array.from(seed.options,option=>option.textContent)).toEqual(['未选择',label,'测种/新测种.txt']));
   fireEvent.change(seed,{target:{value:'珍钻复刻/测种/新测种.txt'}});
@@ -226,7 +243,7 @@ test('a deleted default blink config stops the workflow instead of silently usin
 });
 test('optional groups become active when configured and can be removed and restored',async()=>{
   fixture();
-  window.desktop.scripts.list.mockResolvedValue({files:[{path:'BDSP/reverse.txt'}],folders:[],warnings:[]});
+  window.desktop.scripts.list.mockResolvedValue({files:[{path:'BDSP/reverse.txt',category:'反查脚本'}],folders:[],warnings:[]});
   render(<AutomationWorkspace kind="static" profile={defaultBdspProfile} blinkConfig={newBlinkConfig()} blinkConfigs={[]} openLogs={()=>{}} />);
   fireEvent.click(await screen.findByRole('button',{name:'添加配置组'}));
   fireEvent.click(screen.getByRole('checkbox',{name:/自动反查/}));

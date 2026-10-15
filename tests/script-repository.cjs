@@ -55,6 +55,19 @@ test('offline startup retains the cached catalog and existing scripts', async t 
   assert.equal((await restarted.state()).installed.length, 1);
   assert.equal(await f.read('测试.txt'), 'A 1\n');
 });
+test('installed per-file categories reach script pickers and survive a local rename', async t => {
+  const f = await fixture(t), contents = { 'one.txt': 'A 1\n', 'two.txt': 'B 1\n' };
+  const original = pack('1.0.0', contents);
+  const categorized = pack('1.0.0', contents, { installFolder: '珍钻复刻/自定义分类', files: original.manifest.files.map((file, index) => ({ ...file, category: index === 0 ? '测种脚本' : '过帧脚本' })) });
+  await f.install(categorized.bytes);
+  const store = createScriptStore(f.rootDirectory), listing = await store.list();
+  assert.deepEqual(listing.files.map(file => [file.name, file.category]), [['one', '测种脚本'], ['two', '过帧脚本']]);
+  const single = pack('1.0.0', { 'seed.txt': 'A 1\n' });
+  await f.install(pack('1.0.0', { 'seed.txt': 'A 1\n' }, { id: 'seed-only', installFolder: '珍钻复刻/单类脚本', files: single.manifest.files.map(file => ({ ...file, category: '测种脚本' })) }).bytes);
+  const seed = await store.read('珍钻复刻/单类脚本/seed.txt');
+  const renamed = await store.save({ ...seed, name: 'renamed', expectedRevision: seed.revision });
+  assert.equal((await store.list()).files.find(file => file.path === renamed.path).category, '测种脚本');
+});
 test('local script and label edits are preserved while unmodified files update', async t => {
   const f = await fixture(t); await f.install(pack().bytes);
   await f.write('测试.txt', 'B 2\n'); await f.write('ImgLabel/宝可表.IL', 'my-label'); await f.write('用户文件.txt', 'user');

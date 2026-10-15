@@ -1,6 +1,8 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
+const { safePath, scriptInventory } = require('./script-paths.cjs');
+const bundledPackages = require('../resources/script-catalog.json').packages;
 
 const MAX_BYTES = 1024 * 1024;
 const MAX_LABEL_BYTES = 12 * 1024 * 1024;
@@ -11,6 +13,44 @@ const validName = name => typeof name === 'string' && name.length > 0 && name.le
 const validLabelName = name => typeof name === 'string' && name.length > 0 && name.length <= 100
   && !/[<>:"/\\|?*\x00-\x1f]/.test(name) && !/[. ]$/.test(name)
   && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name);
+
+function scriptMetadata(manifests) {
+  const files = new Map(), folders = new Map();
+  const executable = file => safePath(file?.path) && /\.(txt|rng|ecs)$/i.test(file.path);
+  const categoryName = value => typeof value === 'string' && value.length > 0 && value.length <= 50 ? value : undefined;
+  for (const game of ['珍钻复刻', 'BDSP']) {
+    for (const category of ['测种脚本', '撞帧脚本', '过帧脚本', '过场脚本', '反查脚本', '逃跑脚本', '取名脚本']) {
+      for (const name of [category, category.replace(/脚本$/, '')]) folders.set(`${game}/${name}`, { category });
+    }
+  }
+  // Installed per-file categories take precedence. The bundled catalog keeps
+  // old installations and legacy TXT/RNG paths usable without a network read.
+  for (const manifest of [...bundledPackages, ...manifests]) {
+    if (!Array.isArray(manifest.files)) continue;
+    const bundled = bundledPackages.find(item => item.id === manifest.id);
+    const bundledCategories = new Set(bundled?.files.filter(executable).map(file => categoryName(file.category)));
+    const fallbackCategory = bundledCategories.size === 1 ? [...bundledCategories][0] : undefined;
+    const entries = manifest.files.filter(executable).map(file => ({
+      file,
+      metadata: {
+        category: categoryName(file.category) ?? categoryName(bundled?.files.find(item => item.path === file.path)?.category) ?? files.get(`${manifest.installFolder}/${file.path}`)?.category ?? fallbackCategory,
+        ...(manifest.id === 'bdsp-name' || files.get(`${manifest.installFolder}/${file.path}`)?.automationRole === 'name' ? { automationRole: 'name' } : {}),
+      },
+    }));
+    const categories = new Set(entries.map(entry => entry.metadata.category));
+    folders.set(manifest.installFolder, { category: categories.size === 1 ? entries[0]?.metadata.category : undefined, ...(manifest.id === 'bdsp-name' ? { automationRole: 'name' } : {}) });
+    for (const { file, metadata } of entries) {
+      files.set(`${manifest.installFolder}/${file.path}`, metadata);
+      const legacy = manifest.legacyPaths?.[file.path];
+      if (safePath(legacy) && /\.(txt|rng)$/i.test(legacy)) {
+        files.set(legacy, metadata);
+        files.set(legacy.replace(/\.(txt|rng)$/i, (_, extension) => extension.toLowerCase() === 'txt' ? '.rng' : '.txt'), metadata);
+      }
+    }
+  }
+  const byFolder = [...folders].sort(([left], [right]) => right.length - left.length);
+  return relative => files.get(relative) ?? byFolder.find(([folder]) => relative.startsWith(folder + '/'))?.[1];
+}
 
 function createScriptStore(rootDirectory, { serialize: sharedSerialize } = {}) {
   if (typeof rootDirectory === 'function') {
@@ -84,10 +124,11 @@ function createScriptStore(rootDirectory, { serialize: sharedSerialize } = {}) {
       }
     }
     await visit('');
-    const aliases = await require('./script-paths.cjs').scriptAliases(rootPath);
+    const { aliases, manifests } = await scriptInventory(rootPath);
+    const metadata = scriptMetadata(manifests);
     // Migrated originals stay on disk as backups; editing them must not appear
     // to affect the new script that execution now resolves to.
-    return { rootPath, folders, files: files.filter(file => !aliases[file.path]), aliases, warnings };
+    return { rootPath, folders, files: files.filter(file => !aliases[file.path]).map(file => ({ ...file, ...metadata(file.path) })), aliases, warnings };
   }
 
   const create = ({ folder }) => serialize(async () => {

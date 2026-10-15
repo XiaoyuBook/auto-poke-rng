@@ -34,14 +34,15 @@ async function packageFolders(root) {
   await assertDirectory(root); await visit('');
   return found;
 }
-async function scriptAliases(root) {
-  const aliases = Object.create(null);
+async function scriptInventory(root) {
+  const aliases = Object.create(null), manifests = [];
   for (const folder of await packageFolders(root)) {
     let info;
     try { info = JSON.parse((await readOptional(root, folder + '/' + META)).toString('utf8')); }
     catch (error) { if (error instanceof SyntaxError) continue; throw error; }
     const manifest = info.manifest;
     if (manifest?.installFolder !== folder || !packageFolder(folder)) continue;
+    manifests.push(manifest);
     for (const [file, legacy] of Object.entries(manifest.legacyPaths || {})) {
       if (!safePath(file) || !packageFolder(legacy) || !/\.(txt|rng)$/i.test(file) || !/\.(txt|rng)$/i.test(legacy) || !manifest.files?.some(item => item.path === file)) continue;
       const destination = folder + '/' + file;
@@ -52,6 +53,9 @@ async function scriptAliases(root) {
       }
     }
   }
-  return aliases;
+  return { aliases, manifests };
 }
-module.exports = { safePath, packageFolder, overlaps, readOptional, packageFolders, scriptAliases };
+async function scriptAliases(root) {
+  return (await scriptInventory(root)).aliases;
+}
+module.exports = { safePath, packageFolder, overlaps, readOptional, packageFolders, scriptAliases, scriptInventory };
