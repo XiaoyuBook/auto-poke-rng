@@ -1,0 +1,6741 @@
+{
+  "definitions": {
+    "fixed": "同一运行、连续轮次，Seed等待ms/F1/TV/F2/菜单五项请求均相同；不等于所有实际游戏状态相同",
+    "measured": "前后轮均有反查；成功和待消歧不补零",
+    "frame_delta": "后轮实际ADV减前轮实际ADV，不是距目标的误差",
+    "folded_delta": "TV时对帧变化按314帧周期归一；非TV保留总帧变化",
+    "repeated": "同一运行中相同请求的多次观测，可能不连续；只能描述已观测分布",
+    "menu": "Seed等待与TV不变；从实际帧变化扣除名义等待差，按菜单开关方向统一符号",
+    "inference": "观测条件是控制器选择的；样本相关、反查有缺失，不能据此估算全局成功率或独立因果效应"
+  },
+  "scope": {
+    "rounds": 682,
+    "unchanged_transitions": 183,
+    "both_measured": 71,
+    "next_outcomes": {
+      "已反查": 138,
+      "目标出闪": 7,
+      "校准跳过": 1,
+      "无最终结果": 12,
+      "待消歧": 25
+    }
+  },
+  "cohorts": [
+    {
+      "name": "all",
+      "pairs": 71,
+      "runs": 16,
+      "seed_changed": 45,
+      "frame_changed": 58,
+      "either_changed": 65,
+      "abs_seed_delta": {
+        "n": 71,
+        "median": 1,
+        "minimum": 0,
+        "maximum": 5
+      },
+      "abs_total_frame_delta": {
+        "n": 71,
+        "median": 2,
+        "minimum": 0,
+        "maximum": 623
+      },
+      "abs_folded_frame_delta": {
+        "n": 71,
+        "median": 2,
+        "minimum": 0,
+        "maximum": 11
+      },
+      "total_delta_histogram": {
+        "-623": 1,
+        "-617": 1,
+        "-316": 1,
+        "-314": 2,
+        "-310": 2,
+        "-7": 2,
+        "-4": 3,
+        "-3": 3,
+        "-2": 7,
+        "-1": 8,
+        "0": 13,
+        "1": 8,
+        "2": 5,
+        "3": 3,
+        "4": 5,
+        "5": 1,
+        "8": 1,
+        "309": 1,
+        "310": 1,
+        "311": 1,
+        "312": 1,
+        "313": 1
+      },
+      "folded_delta_histogram": {
+        "-7": 2,
+        "-5": 1,
+        "-4": 4,
+        "-3": 4,
+        "-2": 9,
+        "-1": 9,
+        "0": 15,
+        "1": 8,
+        "2": 5,
+        "3": 3,
+        "4": 7,
+        "5": 2,
+        "8": 1,
+        "11": 1
+      }
+    },
+    {
+      "name": "non_tv",
+      "pairs": 48,
+      "runs": 12,
+      "seed_changed": 33,
+      "frame_changed": 37,
+      "either_changed": 44,
+      "abs_seed_delta": {
+        "n": 48,
+        "median": 1.0,
+        "minimum": 0,
+        "maximum": 5
+      },
+      "abs_total_frame_delta": {
+        "n": 48,
+        "median": 1.5,
+        "minimum": 0,
+        "maximum": 7
+      },
+      "abs_folded_frame_delta": {
+        "n": 48,
+        "median": 1.5,
+        "minimum": 0,
+        "maximum": 7
+      },
+      "total_delta_histogram": {
+        "-7": 1,
+        "-4": 2,
+        "-3": 3,
+        "-2": 6,
+        "-1": 7,
+        "0": 11,
+        "1": 6,
+        "2": 3,
+        "3": 3,
+        "4": 5,
+        "5": 1
+      },
+      "folded_delta_histogram": {
+        "-7": 1,
+        "-4": 2,
+        "-3": 3,
+        "-2": 6,
+        "-1": 7,
+        "0": 11,
+        "1": 6,
+        "2": 3,
+        "3": 3,
+        "4": 5,
+        "5": 1
+      }
+    },
+    {
+      "name": "tv",
+      "pairs": 23,
+      "runs": 4,
+      "seed_changed": 12,
+      "frame_changed": 21,
+      "either_changed": 21,
+      "abs_seed_delta": {
+        "n": 23,
+        "median": 1,
+        "minimum": 0,
+        "maximum": 2
+      },
+      "abs_total_frame_delta": {
+        "n": 23,
+        "median": 309,
+        "minimum": 0,
+        "maximum": 623
+      },
+      "abs_folded_frame_delta": {
+        "n": 23,
+        "median": 2,
+        "minimum": 0,
+        "maximum": 11
+      },
+      "total_delta_histogram": {
+        "-623": 1,
+        "-617": 1,
+        "-316": 1,
+        "-314": 2,
+        "-310": 2,
+        "-7": 1,
+        "-4": 1,
+        "-2": 1,
+        "-1": 1,
+        "0": 2,
+        "1": 2,
+        "2": 2,
+        "8": 1,
+        "309": 1,
+        "310": 1,
+        "311": 1,
+        "312": 1,
+        "313": 1
+      },
+      "folded_delta_histogram": {
+        "-7": 1,
+        "-5": 1,
+        "-4": 2,
+        "-3": 1,
+        "-2": 3,
+        "-1": 2,
+        "0": 4,
+        "1": 2,
+        "2": 2,
+        "4": 2,
+        "5": 1,
+        "8": 1,
+        "11": 1
+      }
+    },
+    {
+      "name": "same_actual_seed",
+      "pairs": 26,
+      "runs": 12,
+      "seed_changed": 0,
+      "frame_changed": 20,
+      "either_changed": 20,
+      "abs_seed_delta": {
+        "n": 26,
+        "median": 0.0,
+        "minimum": 0,
+        "maximum": 0
+      },
+      "abs_total_frame_delta": {
+        "n": 26,
+        "median": 2.5,
+        "minimum": 0,
+        "maximum": 623
+      },
+      "abs_folded_frame_delta": {
+        "n": 26,
+        "median": 2.0,
+        "minimum": 0,
+        "maximum": 7
+      },
+      "total_delta_histogram": {
+        "-623": 1,
+        "-316": 1,
+        "-314": 2,
+        "-7": 1,
+        "-4": 1,
+        "-3": 1,
+        "-2": 2,
+        "0": 6,
+        "1": 4,
+        "2": 1,
+        "3": 1,
+        "4": 2,
+        "309": 1,
+        "310": 1,
+        "312": 1
+      },
+      "folded_delta_histogram": {
+        "-7": 1,
+        "-5": 1,
+        "-4": 2,
+        "-3": 1,
+        "-2": 4,
+        "0": 8,
+        "1": 4,
+        "2": 1,
+        "3": 1,
+        "4": 2,
+        "5": 1
+      }
+    },
+    {
+      "name": "independent",
+      "pairs": 49,
+      "runs": 12,
+      "seed_changed": 33,
+      "frame_changed": 42,
+      "either_changed": 45,
+      "abs_seed_delta": {
+        "n": 49,
+        "median": 1,
+        "minimum": 0,
+        "maximum": 5
+      },
+      "abs_total_frame_delta": {
+        "n": 49,
+        "median": 2,
+        "minimum": 0,
+        "maximum": 623
+      },
+      "abs_folded_frame_delta": {
+        "n": 49,
+        "median": 2,
+        "minimum": 0,
+        "maximum": 11
+      },
+      "total_delta_histogram": {
+        "-623": 1,
+        "-617": 1,
+        "-316": 1,
+        "-310": 1,
+        "-7": 2,
+        "-4": 1,
+        "-3": 3,
+        "-2": 7,
+        "-1": 7,
+        "0": 7,
+        "1": 6,
+        "2": 3,
+        "3": 1,
+        "4": 5,
+        "5": 1,
+        "310": 1,
+        "313": 1
+      },
+      "folded_delta_histogram": {
+        "-7": 2,
+        "-4": 2,
+        "-3": 3,
+        "-2": 8,
+        "-1": 8,
+        "0": 7,
+        "1": 6,
+        "2": 3,
+        "3": 1,
+        "4": 6,
+        "5": 2,
+        "11": 1
+      }
+    },
+    {
+      "name": "independent_same_seed",
+      "pairs": 16,
+      "runs": 8,
+      "seed_changed": 0,
+      "frame_changed": 12,
+      "either_changed": 12,
+      "abs_seed_delta": {
+        "n": 16,
+        "median": 0.0,
+        "minimum": 0,
+        "maximum": 0
+      },
+      "abs_total_frame_delta": {
+        "n": 16,
+        "median": 2.0,
+        "minimum": 0,
+        "maximum": 623
+      },
+      "abs_folded_frame_delta": {
+        "n": 16,
+        "median": 2.0,
+        "minimum": 0,
+        "maximum": 7
+      },
+      "total_delta_histogram": {
+        "-623": 1,
+        "-316": 1,
+        "-7": 1,
+        "-3": 1,
+        "-2": 2,
+        "0": 4,
+        "1": 3,
+        "4": 2,
+        "310": 1
+      },
+      "folded_delta_histogram": {
+        "-7": 1,
+        "-4": 1,
+        "-3": 1,
+        "-2": 3,
+        "0": 4,
+        "1": 3,
+        "4": 2,
+        "5": 1
+      }
+    }
+  ],
+  "menu_sensitivity": [
+    {
+      "name": "all",
+      "pairs": 126,
+      "runs": 17,
+      "signed_excess": {
+        "n": 126,
+        "median": 17.0,
+        "minimum": -6,
+        "maximum": 36
+      },
+      "positive": 125
+    },
+    {
+      "name": "non_tv",
+      "pairs": 82,
+      "runs": 12,
+      "signed_excess": {
+        "n": 82,
+        "median": 18.0,
+        "minimum": -6,
+        "maximum": 36
+      },
+      "positive": 81
+    },
+    {
+      "name": "same_actual_seed",
+      "pairs": 25,
+      "runs": 11,
+      "signed_excess": {
+        "n": 25,
+        "median": 17,
+        "minimum": 10,
+        "maximum": 25
+      },
+      "positive": 25
+    },
+    {
+      "name": "independent_same_seed",
+      "pairs": 20,
+      "runs": 8,
+      "signed_excess": {
+        "n": 20,
+        "median": 16.5,
+        "minimum": 10,
+        "maximum": 25
+      },
+      "positive": 20
+    }
+  ],
+  "unchanged_pairs": [
+    {
+      "run_id": "160512d5-2a99-4d94-bb57-bb5e09b6284e",
+      "target": "Magneton",
+      "from_round": 4,
+      "to_round": 5,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64144,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10295,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 1,
+      "before_seed": "B744",
+      "after_seed": "FDD8",
+      "before_error": 1,
+      "after_error": 4,
+      "frame_delta": 3,
+      "folded_frame_delta": 3,
+      "independent": false
+    },
+    {
+      "run_id": "160512d5-2a99-4d94-bb57-bb5e09b6284e",
+      "target": "Magneton",
+      "from_round": 6,
+      "to_round": 7,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64144,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10291,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "目标出闪",
+      "measured": false
+    },
+    {
+      "run_id": "1a858e16-fc5c-47d9-95b6-56fd89ea955f",
+      "target": "Electabuzz",
+      "from_round": 5,
+      "to_round": 6,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 63056,
+        "f1": 0,
+        "tv": 153,
+        "f2": 133,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -2,
+      "before_seed": "2122",
+      "after_seed": "A557",
+      "before_error": 2,
+      "after_error": 4,
+      "frame_delta": 2,
+      "folded_frame_delta": 2,
+      "independent": false
+    },
+    {
+      "run_id": "1a858e16-fc5c-47d9-95b6-56fd89ea955f",
+      "target": "Electabuzz",
+      "from_round": 9,
+      "to_round": 10,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 63056,
+        "f1": 0,
+        "tv": 151,
+        "f2": 137,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -2,
+      "before_seed": "2122",
+      "after_seed": "A557",
+      "before_error": -315,
+      "after_error": -307,
+      "frame_delta": 8,
+      "folded_frame_delta": 8,
+      "independent": false
+    },
+    {
+      "run_id": "1a858e16-fc5c-47d9-95b6-56fd89ea955f",
+      "target": "Electabuzz",
+      "from_round": 16,
+      "to_round": 17,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 63056,
+        "f1": 0,
+        "tv": 152,
+        "f2": 133,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 2,
+      "before_seed": "3065",
+      "after_seed": "DCFA",
+      "before_error": -1,
+      "after_error": -5,
+      "frame_delta": -4,
+      "folded_frame_delta": -4,
+      "independent": false
+    },
+    {
+      "run_id": "1a858e16-fc5c-47d9-95b6-56fd89ea955f",
+      "target": "Electabuzz",
+      "from_round": 29,
+      "to_round": 30,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 63056,
+        "f1": 0,
+        "tv": 152,
+        "f2": 133,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -2,
+      "before_seed": "DCFA",
+      "after_seed": "3065",
+      "before_error": 0,
+      "after_error": -310,
+      "frame_delta": -310,
+      "folded_frame_delta": 4,
+      "independent": false
+    },
+    {
+      "run_id": "1a858e16-fc5c-47d9-95b6-56fd89ea955f",
+      "target": "Electabuzz",
+      "from_round": 32,
+      "to_round": 33,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 63069,
+        "f1": 0,
+        "tv": 152,
+        "f2": 244,
+        "menu": 0
+      },
+      "before_result": "校准跳过",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "1a858e16-fc5c-47d9-95b6-56fd89ea955f",
+      "target": "Electabuzz",
+      "from_round": 43,
+      "to_round": 44,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 63020,
+        "f1": 0,
+        "tv": 152,
+        "f2": 131,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "6086",
+      "after_seed": "6086",
+      "before_error": 1,
+      "after_error": -313,
+      "frame_delta": -314,
+      "folded_frame_delta": 0,
+      "independent": false
+    },
+    {
+      "run_id": "1a858e16-fc5c-47d9-95b6-56fd89ea955f",
+      "target": "Electabuzz",
+      "from_round": 44,
+      "to_round": 45,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 63020,
+        "f1": 0,
+        "tv": 152,
+        "f2": 131,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "6086",
+      "after_seed": "6086",
+      "before_error": -313,
+      "after_error": -4,
+      "frame_delta": 309,
+      "folded_frame_delta": -5,
+      "independent": false
+    },
+    {
+      "run_id": "1a858e16-fc5c-47d9-95b6-56fd89ea955f",
+      "target": "Electabuzz",
+      "from_round": 47,
+      "to_round": 48,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 63086,
+        "f1": 0,
+        "tv": 152,
+        "f2": 246,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "校准跳过",
+      "measured": false
+    },
+    {
+      "run_id": "1a858e16-fc5c-47d9-95b6-56fd89ea955f",
+      "target": "Electabuzz",
+      "from_round": 48,
+      "to_round": 49,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 63086,
+        "f1": 0,
+        "tv": 152,
+        "f2": 246,
+        "menu": 0
+      },
+      "before_result": "校准跳过",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "1a858e16-fc5c-47d9-95b6-56fd89ea955f",
+      "target": "Electabuzz",
+      "from_round": 50,
+      "to_round": 51,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 63056,
+        "f1": 0,
+        "tv": 152,
+        "f2": 266,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "目标出闪",
+      "measured": false
+    },
+    {
+      "run_id": "7eed2eb1-cbfc-4b1c-ac21-c9887b9cdb8e",
+      "target": "Voltorb",
+      "from_round": 2,
+      "to_round": 3,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66642,
+        "f1": 0,
+        "tv": 52,
+        "f2": 282,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "7422",
+      "after_seed": "7422",
+      "before_error": 1,
+      "after_error": 1,
+      "frame_delta": 0,
+      "folded_frame_delta": 0,
+      "independent": false
+    },
+    {
+      "run_id": "7eed2eb1-cbfc-4b1c-ac21-c9887b9cdb8e",
+      "target": "Voltorb",
+      "from_round": 3,
+      "to_round": 4,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66642,
+        "f1": 0,
+        "tv": 52,
+        "f2": 282,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "7422",
+      "after_seed": "7422",
+      "before_error": 1,
+      "after_error": 313,
+      "frame_delta": 312,
+      "folded_frame_delta": -2,
+      "independent": false
+    },
+    {
+      "run_id": "7eed2eb1-cbfc-4b1c-ac21-c9887b9cdb8e",
+      "target": "Voltorb",
+      "from_round": 4,
+      "to_round": 5,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66642,
+        "f1": 0,
+        "tv": 52,
+        "f2": 282,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "7422",
+      "after_seed": "7422",
+      "before_error": 313,
+      "after_error": -1,
+      "frame_delta": -314,
+      "folded_frame_delta": 0,
+      "independent": false
+    },
+    {
+      "run_id": "7eed2eb1-cbfc-4b1c-ac21-c9887b9cdb8e",
+      "target": "Voltorb",
+      "from_round": 5,
+      "to_round": 6,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66642,
+        "f1": 0,
+        "tv": 52,
+        "f2": 282,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -1,
+      "before_seed": "7422",
+      "after_seed": "3A56",
+      "before_error": -1,
+      "after_error": 0,
+      "frame_delta": 1,
+      "folded_frame_delta": 1,
+      "independent": false
+    },
+    {
+      "run_id": "7eed2eb1-cbfc-4b1c-ac21-c9887b9cdb8e",
+      "target": "Voltorb",
+      "from_round": 6,
+      "to_round": 7,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66642,
+        "f1": 0,
+        "tv": 52,
+        "f2": 282,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 1,
+      "before_seed": "3A56",
+      "after_seed": "7422",
+      "before_error": 0,
+      "after_error": 311,
+      "frame_delta": 311,
+      "folded_frame_delta": -3,
+      "independent": false
+    },
+    {
+      "run_id": "7eed2eb1-cbfc-4b1c-ac21-c9887b9cdb8e",
+      "target": "Voltorb",
+      "from_round": 8,
+      "to_round": 9,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66642,
+        "f1": 0,
+        "tv": 52,
+        "f2": 169,
+        "menu": 1
+      },
+      "before_result": "校准跳过",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "b29f0630-153f-45ee-81cd-3df9f30049f4",
+      "target": "Caterpie",
+      "from_round": 2,
+      "to_round": 3,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 50,
+        "f2": 282,
+        "menu": 0
+      },
+      "before_result": "无最终结果",
+      "after_result": "无最终结果",
+      "measured": false
+    },
+    {
+      "run_id": "b29f0630-153f-45ee-81cd-3df9f30049f4",
+      "target": "Caterpie",
+      "from_round": 3,
+      "to_round": 4,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 50,
+        "f2": 282,
+        "menu": 0
+      },
+      "before_result": "无最终结果",
+      "after_result": "无最终结果",
+      "measured": false
+    },
+    {
+      "run_id": "b29f0630-153f-45ee-81cd-3df9f30049f4",
+      "target": "Caterpie",
+      "from_round": 4,
+      "to_round": 5,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 50,
+        "f2": 282,
+        "menu": 0
+      },
+      "before_result": "无最终结果",
+      "after_result": "无最终结果",
+      "measured": false
+    },
+    {
+      "run_id": "b29f0630-153f-45ee-81cd-3df9f30049f4",
+      "target": "Caterpie",
+      "from_round": 5,
+      "to_round": 6,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 50,
+        "f2": 282,
+        "menu": 0
+      },
+      "before_result": "无最终结果",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "b29f0630-153f-45ee-81cd-3df9f30049f4",
+      "target": "Caterpie",
+      "from_round": 7,
+      "to_round": 8,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 50,
+        "f2": 288,
+        "menu": 0
+      },
+      "before_result": "无最终结果",
+      "after_result": "无最终结果",
+      "measured": false
+    },
+    {
+      "run_id": "b29f0630-153f-45ee-81cd-3df9f30049f4",
+      "target": "Caterpie",
+      "from_round": 8,
+      "to_round": 9,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 50,
+        "f2": 288,
+        "menu": 0
+      },
+      "before_result": "无最终结果",
+      "after_result": "无最终结果",
+      "measured": false
+    },
+    {
+      "run_id": "b29f0630-153f-45ee-81cd-3df9f30049f4",
+      "target": "Caterpie",
+      "from_round": 9,
+      "to_round": 10,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 50,
+        "f2": 288,
+        "menu": 0
+      },
+      "before_result": "无最终结果",
+      "after_result": "无最终结果",
+      "measured": false
+    },
+    {
+      "run_id": "b29f0630-153f-45ee-81cd-3df9f30049f4",
+      "target": "Caterpie",
+      "from_round": 10,
+      "to_round": 11,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 50,
+        "f2": 288,
+        "menu": 0
+      },
+      "before_result": "无最终结果",
+      "after_result": "无最终结果",
+      "measured": false
+    },
+    {
+      "run_id": "b29f0630-153f-45ee-81cd-3df9f30049f4",
+      "target": "Caterpie",
+      "from_round": 11,
+      "to_round": 12,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 50,
+        "f2": 288,
+        "menu": 0
+      },
+      "before_result": "无最终结果",
+      "after_result": "无最终结果",
+      "measured": false
+    },
+    {
+      "run_id": "b29f0630-153f-45ee-81cd-3df9f30049f4",
+      "target": "Caterpie",
+      "from_round": 12,
+      "to_round": 13,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 50,
+        "f2": 288,
+        "menu": 0
+      },
+      "before_result": "无最终结果",
+      "after_result": "无最终结果",
+      "measured": false
+    },
+    {
+      "run_id": "b29f0630-153f-45ee-81cd-3df9f30049f4",
+      "target": "Caterpie",
+      "from_round": 13,
+      "to_round": 14,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 50,
+        "f2": 288,
+        "menu": 0
+      },
+      "before_result": "无最终结果",
+      "after_result": "无最终结果",
+      "measured": false
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 2,
+      "to_round": 3,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66636,
+        "f1": 0,
+        "tv": 48,
+        "f2": 298,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 3,
+      "to_round": 4,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66636,
+        "f1": 0,
+        "tv": 48,
+        "f2": 298,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 16,
+      "to_round": 17,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66618,
+        "f1": 0,
+        "tv": 50,
+        "f2": 286,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "7422",
+      "after_seed": "7422",
+      "before_error": -1,
+      "after_error": -317,
+      "frame_delta": -316,
+      "folded_frame_delta": -2,
+      "independent": true
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 21,
+      "to_round": 22,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66618,
+        "f1": 0,
+        "tv": 49,
+        "f2": 157,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -1,
+      "before_seed": "BD96",
+      "after_seed": "7422",
+      "before_error": -315,
+      "after_error": -317,
+      "frame_delta": -2,
+      "folded_frame_delta": -2,
+      "independent": true
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 31,
+      "to_round": 32,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66618,
+        "f1": 0,
+        "tv": 50,
+        "f2": 155,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 32,
+      "to_round": 33,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66618,
+        "f1": 0,
+        "tv": 50,
+        "f2": 155,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 38,
+      "to_round": 39,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66636,
+        "f1": 0,
+        "tv": 52,
+        "f2": 294,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 40,
+      "to_round": 41,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66636,
+        "f1": 0,
+        "tv": 52,
+        "f2": 195,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 42,
+      "to_round": 43,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 52,
+        "f2": 183,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 1,
+      "before_seed": "7422",
+      "after_seed": "BD96",
+      "before_error": 1,
+      "after_error": 3,
+      "frame_delta": 2,
+      "folded_frame_delta": 2,
+      "independent": true
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 44,
+      "to_round": 45,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 52,
+        "f2": 180,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "7422",
+      "after_seed": "7422",
+      "before_error": -1,
+      "after_error": 309,
+      "frame_delta": 310,
+      "folded_frame_delta": -4,
+      "independent": true
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 48,
+      "to_round": 49,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 52,
+        "f2": 181,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "7422",
+      "after_seed": "7422",
+      "before_error": 1,
+      "after_error": 2,
+      "frame_delta": 1,
+      "folded_frame_delta": 1,
+      "independent": true
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 58,
+      "to_round": 59,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 51,
+        "f2": 294,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 59,
+      "to_round": 60,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 51,
+        "f2": 294,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 61,
+      "to_round": 62,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66636,
+        "f1": 0,
+        "tv": 52,
+        "f2": 0,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -1,
+      "before_seed": "7422",
+      "after_seed": "3A56",
+      "before_error": 314,
+      "after_error": 4,
+      "frame_delta": -310,
+      "folded_frame_delta": 4,
+      "independent": true
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 63,
+      "to_round": 64,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66636,
+        "f1": 0,
+        "tv": 51,
+        "f2": 310,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "from_round": 64,
+      "to_round": 65,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66636,
+        "f1": 0,
+        "tv": 51,
+        "f2": 310,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "3A56",
+      "after_seed": "3A56",
+      "before_error": -313,
+      "after_error": -313,
+      "frame_delta": 0,
+      "folded_frame_delta": 0,
+      "independent": true
+    },
+    {
+      "run_id": "2df97e5a-7a10-442e-8c45-7e71aef01d84",
+      "target": "Metapod",
+      "from_round": 2,
+      "to_round": 3,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 45669,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6860,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 1,
+      "before_seed": "B8BF",
+      "after_seed": "00ED",
+      "before_error": -1,
+      "after_error": 4,
+      "frame_delta": 5,
+      "folded_frame_delta": 5,
+      "independent": true
+    },
+    {
+      "run_id": "2df97e5a-7a10-442e-8c45-7e71aef01d84",
+      "target": "Metapod",
+      "from_round": 8,
+      "to_round": 9,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 45653,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6723,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 2,
+      "before_seed": "7A5F",
+      "after_seed": "00ED",
+      "before_error": 1,
+      "after_error": 0,
+      "frame_delta": -1,
+      "folded_frame_delta": -1,
+      "independent": true
+    },
+    {
+      "run_id": "2df97e5a-7a10-442e-8c45-7e71aef01d84",
+      "target": "Metapod",
+      "from_round": 9,
+      "to_round": 10,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 45653,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6723,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 1,
+      "before_seed": "00ED",
+      "after_seed": "700F",
+      "before_error": 0,
+      "after_error": -3,
+      "frame_delta": -3,
+      "folded_frame_delta": -3,
+      "independent": true
+    },
+    {
+      "run_id": "315dd948-4cf2-49b8-a842-0b7d56c811c2",
+      "target": "Kakuna",
+      "from_round": 2,
+      "to_round": 3,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64098,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10349,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "0b8dc7b5-5b12-4019-8fe8-8f848b2e688c",
+      "target": "Rattata",
+      "from_round": 12,
+      "to_round": 13,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47107,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6589,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "0b8dc7b5-5b12-4019-8fe8-8f848b2e688c",
+      "target": "Rattata",
+      "from_round": 13,
+      "to_round": 14,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47107,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6589,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "0b8dc7b5-5b12-4019-8fe8-8f848b2e688c",
+      "target": "Rattata",
+      "from_round": 14,
+      "to_round": 15,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47107,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6589,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 2,
+      "before_seed": "82F5",
+      "after_seed": "15F5",
+      "before_error": 1,
+      "after_error": 1,
+      "frame_delta": 0,
+      "folded_frame_delta": 0,
+      "independent": true
+    },
+    {
+      "run_id": "0b8dc7b5-5b12-4019-8fe8-8f848b2e688c",
+      "target": "Rattata",
+      "from_round": 15,
+      "to_round": 16,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47107,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6589,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 1,
+      "before_seed": "15F5",
+      "after_seed": "6F1F",
+      "before_error": 1,
+      "after_error": -6,
+      "frame_delta": -7,
+      "folded_frame_delta": -7,
+      "independent": true
+    },
+    {
+      "run_id": "0b8dc7b5-5b12-4019-8fe8-8f848b2e688c",
+      "target": "Rattata",
+      "from_round": 19,
+      "to_round": 20,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47107,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6591,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 3,
+      "before_seed": "E0AA",
+      "after_seed": "A8F6",
+      "before_error": 0,
+      "after_error": 0,
+      "frame_delta": 0,
+      "folded_frame_delta": 0,
+      "independent": false
+    },
+    {
+      "run_id": "0b8dc7b5-5b12-4019-8fe8-8f848b2e688c",
+      "target": "Rattata",
+      "from_round": 20,
+      "to_round": 21,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47107,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6591,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -2,
+      "before_seed": "A8F6",
+      "after_seed": "15F5",
+      "before_error": 0,
+      "after_error": -1,
+      "frame_delta": -1,
+      "folded_frame_delta": -1,
+      "independent": true
+    },
+    {
+      "run_id": "0b8dc7b5-5b12-4019-8fe8-8f848b2e688c",
+      "target": "Rattata",
+      "from_round": 21,
+      "to_round": 22,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47107,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6591,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "15F5",
+      "after_seed": "15F5",
+      "before_error": -1,
+      "after_error": 3,
+      "frame_delta": 4,
+      "folded_frame_delta": 4,
+      "independent": true
+    },
+    {
+      "run_id": "0b8dc7b5-5b12-4019-8fe8-8f848b2e688c",
+      "target": "Rattata",
+      "from_round": 24,
+      "to_round": 25,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47107,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6589,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "0b8dc7b5-5b12-4019-8fe8-8f848b2e688c",
+      "target": "Rattata",
+      "from_round": 25,
+      "to_round": 26,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47107,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6589,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "0b8dc7b5-5b12-4019-8fe8-8f848b2e688c",
+      "target": "Rattata",
+      "from_round": 27,
+      "to_round": 28,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47107,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6592,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "from_round": 6,
+      "to_round": 7,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64126,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10430,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "from_round": 12,
+      "to_round": 13,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64126,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10448,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -2,
+      "before_seed": "B744",
+      "after_seed": "221D",
+      "before_error": 1,
+      "after_error": 1,
+      "frame_delta": 0,
+      "folded_frame_delta": 0,
+      "independent": true
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "from_round": 13,
+      "to_round": 14,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64126,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10448,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "from_round": 14,
+      "to_round": 15,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64126,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10448,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "from_round": 15,
+      "to_round": 16,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64126,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10448,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "from_round": 25,
+      "to_round": 26,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64126,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10448,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -5,
+      "before_seed": "9304",
+      "after_seed": "221D",
+      "before_error": 1,
+      "after_error": 5,
+      "frame_delta": 4,
+      "folded_frame_delta": 4,
+      "independent": true
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "from_round": 32,
+      "to_round": 33,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64144,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10448,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "from_round": 33,
+      "to_round": 34,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64144,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10448,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "from_round": 34,
+      "to_round": 35,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64144,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10448,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "from_round": 35,
+      "to_round": 36,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64144,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10448,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "B744",
+      "after_seed": "B744",
+      "before_error": 1,
+      "after_error": 1,
+      "frame_delta": 0,
+      "folded_frame_delta": 0,
+      "independent": false
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "from_round": 36,
+      "to_round": 37,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64144,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10448,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "B744",
+      "after_seed": "B744",
+      "before_error": 1,
+      "after_error": -3,
+      "frame_delta": -4,
+      "folded_frame_delta": -4,
+      "independent": false
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "from_round": 47,
+      "to_round": 48,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64144,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10450,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "目标出闪",
+      "measured": false
+    },
+    {
+      "run_id": "e5d40744-f296-4c1b-b5e6-3a1b2d77a8cb",
+      "target": "Spearow",
+      "from_round": 5,
+      "to_round": 6,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47104,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6587,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "e5d40744-f296-4c1b-b5e6-3a1b2d77a8cb",
+      "target": "Spearow",
+      "from_round": 7,
+      "to_round": 8,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47104,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6696,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "e5d40744-f296-4c1b-b5e6-3a1b2d77a8cb",
+      "target": "Spearow",
+      "from_round": 14,
+      "to_round": 15,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47104,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6712,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "e5d40744-f296-4c1b-b5e6-3a1b2d77a8cb",
+      "target": "Spearow",
+      "from_round": 16,
+      "to_round": 17,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47104,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6716,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 1,
+      "before_seed": "E0AA",
+      "after_seed": "15F5",
+      "before_error": -1,
+      "after_error": -3,
+      "frame_delta": -2,
+      "folded_frame_delta": -2,
+      "independent": true
+    },
+    {
+      "run_id": "e5d40744-f296-4c1b-b5e6-3a1b2d77a8cb",
+      "target": "Spearow",
+      "from_round": 18,
+      "to_round": 19,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47104,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6605,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "e5d40744-f296-4c1b-b5e6-3a1b2d77a8cb",
+      "target": "Spearow",
+      "from_round": 24,
+      "to_round": 25,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47104,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6604,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 1,
+      "before_seed": "82F5",
+      "after_seed": "E0AA",
+      "before_error": -1,
+      "after_error": -2,
+      "frame_delta": -1,
+      "folded_frame_delta": -1,
+      "independent": false
+    },
+    {
+      "run_id": "e5d40744-f296-4c1b-b5e6-3a1b2d77a8cb",
+      "target": "Spearow",
+      "from_round": 26,
+      "to_round": 27,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47104,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6605,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "E0AA",
+      "after_seed": "E0AA",
+      "before_error": 1,
+      "after_error": 1,
+      "frame_delta": 0,
+      "folded_frame_delta": 0,
+      "independent": true
+    },
+    {
+      "run_id": "e5d40744-f296-4c1b-b5e6-3a1b2d77a8cb",
+      "target": "Spearow",
+      "from_round": 28,
+      "to_round": 29,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 47123,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6605,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "目标出闪",
+      "measured": false
+    },
+    {
+      "run_id": "9f0ae5b1-d4ec-4564-a3d4-92f5f0a61adc",
+      "target": "Nidoran♀",
+      "from_round": 7,
+      "to_round": 8,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68464,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11291,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "9f0ae5b1-d4ec-4564-a3d4-92f5f0a61adc",
+      "target": "Nidoran♀",
+      "from_round": 13,
+      "to_round": 14,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68514,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11404,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "A421",
+      "after_seed": "A421",
+      "before_error": 1,
+      "after_error": 3,
+      "frame_delta": 2,
+      "folded_frame_delta": 2,
+      "independent": false
+    },
+    {
+      "run_id": "9f0ae5b1-d4ec-4564-a3d4-92f5f0a61adc",
+      "target": "Nidoran♀",
+      "from_round": 20,
+      "to_round": 21,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68464,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11251,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -2,
+      "before_seed": "69C9",
+      "after_seed": "D746",
+      "before_error": 0,
+      "after_error": -1,
+      "frame_delta": -1,
+      "folded_frame_delta": -1,
+      "independent": true
+    },
+    {
+      "run_id": "9f0ae5b1-d4ec-4564-a3d4-92f5f0a61adc",
+      "target": "Nidoran♀",
+      "from_round": 21,
+      "to_round": 22,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68464,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11251,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "D746",
+      "after_seed": "D746",
+      "before_error": -1,
+      "after_error": -3,
+      "frame_delta": -2,
+      "folded_frame_delta": -2,
+      "independent": true
+    },
+    {
+      "run_id": "9f0ae5b1-d4ec-4564-a3d4-92f5f0a61adc",
+      "target": "Nidoran♀",
+      "from_round": 27,
+      "to_round": 28,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68514,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11251,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "9f0ae5b1-d4ec-4564-a3d4-92f5f0a61adc",
+      "target": "Nidoran♀",
+      "from_round": 35,
+      "to_round": 36,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68448,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11384,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -1,
+      "before_seed": "187F",
+      "after_seed": "D746",
+      "before_error": 1,
+      "after_error": 2,
+      "frame_delta": 1,
+      "folded_frame_delta": 1,
+      "independent": true
+    },
+    {
+      "run_id": "9f0ae5b1-d4ec-4564-a3d4-92f5f0a61adc",
+      "target": "Nidoran♀",
+      "from_round": 38,
+      "to_round": 39,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68464,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11255,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "69C9",
+      "after_seed": "69C9",
+      "before_error": 1,
+      "after_error": 5,
+      "frame_delta": 4,
+      "folded_frame_delta": 4,
+      "independent": true
+    },
+    {
+      "run_id": "607a3b6a-7eba-4e9c-bad2-d9130ca91119",
+      "target": "Nidoran♀",
+      "from_round": 2,
+      "to_round": 3,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68449,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11253,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -2,
+      "before_seed": "69C9",
+      "after_seed": "D746",
+      "before_error": -1,
+      "after_error": 3,
+      "frame_delta": 4,
+      "folded_frame_delta": 4,
+      "independent": true
+    },
+    {
+      "run_id": "607a3b6a-7eba-4e9c-bad2-d9130ca91119",
+      "target": "Nidoran♀",
+      "from_round": 4,
+      "to_round": 5,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68449,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11364,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "607a3b6a-7eba-4e9c-bad2-d9130ca91119",
+      "target": "Nidoran♀",
+      "from_round": 5,
+      "to_round": 6,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68449,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11364,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "607a3b6a-7eba-4e9c-bad2-d9130ca91119",
+      "target": "Nidoran♀",
+      "from_round": 11,
+      "to_round": 12,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68449,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11252,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "607a3b6a-7eba-4e9c-bad2-d9130ca91119",
+      "target": "Nidoran♀",
+      "from_round": 12,
+      "to_round": 13,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68449,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11252,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 2,
+      "before_seed": "D746",
+      "after_seed": "69C9",
+      "before_error": 1,
+      "after_error": 0,
+      "frame_delta": -1,
+      "folded_frame_delta": -1,
+      "independent": true
+    },
+    {
+      "run_id": "607a3b6a-7eba-4e9c-bad2-d9130ca91119",
+      "target": "Nidoran♀",
+      "from_round": 13,
+      "to_round": 14,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68449,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11252,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "69C9",
+      "after_seed": "69C9",
+      "before_error": 0,
+      "after_error": -2,
+      "frame_delta": -2,
+      "folded_frame_delta": -2,
+      "independent": true
+    },
+    {
+      "run_id": "607a3b6a-7eba-4e9c-bad2-d9130ca91119",
+      "target": "Nidoran♀",
+      "from_round": 15,
+      "to_round": 16,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68449,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11253,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "607a3b6a-7eba-4e9c-bad2-d9130ca91119",
+      "target": "Nidoran♀",
+      "from_round": 18,
+      "to_round": 19,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68482,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11253,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 3,
+      "before_seed": "D746",
+      "after_seed": "A421",
+      "before_error": -2,
+      "after_error": -1,
+      "frame_delta": 1,
+      "folded_frame_delta": 1,
+      "independent": true
+    },
+    {
+      "run_id": "607a3b6a-7eba-4e9c-bad2-d9130ca91119",
+      "target": "Nidoran♀",
+      "from_round": 19,
+      "to_round": 20,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 68482,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11253,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -1,
+      "before_seed": "A421",
+      "after_seed": "69C9",
+      "before_error": -1,
+      "after_error": -5,
+      "frame_delta": -4,
+      "folded_frame_delta": -4,
+      "independent": true
+    },
+    {
+      "run_id": "43e6dd6d-043f-4a68-a6fb-e21037a62acd",
+      "target": "Nidoran♂",
+      "from_round": 4,
+      "to_round": 5,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10321,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -1,
+      "before_seed": "B744",
+      "after_seed": "6B57",
+      "before_error": 1,
+      "after_error": 2,
+      "frame_delta": 1,
+      "folded_frame_delta": 1,
+      "independent": true
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "from_round": 4,
+      "to_round": 5,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10306,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "from_round": 5,
+      "to_round": 6,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10306,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "6B57",
+      "after_seed": "6B57",
+      "before_error": 0,
+      "after_error": 0,
+      "frame_delta": 0,
+      "folded_frame_delta": 0,
+      "independent": true
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "from_round": 6,
+      "to_round": 7,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10306,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 2,
+      "before_seed": "6B57",
+      "after_seed": "FDD8",
+      "before_error": 0,
+      "after_error": 4,
+      "frame_delta": 4,
+      "folded_frame_delta": 4,
+      "independent": true
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "from_round": 10,
+      "to_round": 11,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10438,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -1,
+      "before_seed": "FDD8",
+      "after_seed": "B744",
+      "before_error": -1,
+      "after_error": -4,
+      "frame_delta": -3,
+      "folded_frame_delta": -3,
+      "independent": true
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "from_round": 19,
+      "to_round": 20,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10440,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -2,
+      "before_seed": "47C0",
+      "after_seed": "B744",
+      "before_error": 1,
+      "after_error": 3,
+      "frame_delta": 2,
+      "folded_frame_delta": 2,
+      "independent": true
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "from_round": 22,
+      "to_round": 23,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10307,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -2,
+      "before_seed": "9304",
+      "after_seed": "FDD8",
+      "before_error": 0,
+      "after_error": -2,
+      "frame_delta": -2,
+      "folded_frame_delta": -2,
+      "independent": true
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "from_round": 31,
+      "to_round": 32,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10442,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -1,
+      "before_seed": "B744",
+      "after_seed": "6B57",
+      "before_error": 1,
+      "after_error": 0,
+      "frame_delta": -1,
+      "folded_frame_delta": -1,
+      "independent": true
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "from_round": 32,
+      "to_round": 33,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10442,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "from_round": 33,
+      "to_round": 34,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10442,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "from_round": 49,
+      "to_round": 50,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10309,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 1,
+      "before_seed": "B744",
+      "after_seed": "FDD8",
+      "before_error": 1,
+      "after_error": 3,
+      "frame_delta": 2,
+      "folded_frame_delta": 2,
+      "independent": true
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "from_round": 52,
+      "to_round": 53,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10307,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "from_round": 59,
+      "to_round": 60,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10309,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "from_round": 60,
+      "to_round": 61,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10309,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "from_round": 63,
+      "to_round": 64,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10422,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "from_round": 68,
+      "to_round": 69,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10305,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "目标出闪",
+      "measured": false
+    },
+    {
+      "run_id": "eab8fb9f-720a-4e5f-a8a7-efcb7790ac8b",
+      "target": "Mankey",
+      "from_round": 1,
+      "to_round": 2,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 59189,
+        "f1": 0,
+        "tv": 0,
+        "f2": 3739,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "eab8fb9f-720a-4e5f-a8a7-efcb7790ac8b",
+      "target": "Mankey",
+      "from_round": 3,
+      "to_round": 4,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 59189,
+        "f1": 0,
+        "tv": 0,
+        "f2": 3746,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "CC57",
+      "after_seed": "CC57",
+      "before_error": 0,
+      "after_error": 1,
+      "frame_delta": 1,
+      "folded_frame_delta": 1,
+      "independent": false
+    },
+    {
+      "run_id": "732eeae0-25be-4ef0-92ce-8b43316bbc11",
+      "target": "Zubat",
+      "from_round": 5,
+      "to_round": 6,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64113,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10444,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -1,
+      "before_seed": "6B57",
+      "after_seed": "221D",
+      "before_error": 0,
+      "after_error": 0,
+      "frame_delta": 0,
+      "folded_frame_delta": 0,
+      "independent": false
+    },
+    {
+      "run_id": "732eeae0-25be-4ef0-92ce-8b43316bbc11",
+      "target": "Zubat",
+      "from_round": 6,
+      "to_round": 7,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64113,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10444,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "732eeae0-25be-4ef0-92ce-8b43316bbc11",
+      "target": "Zubat",
+      "from_round": 7,
+      "to_round": 8,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64113,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10444,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "732eeae0-25be-4ef0-92ce-8b43316bbc11",
+      "target": "Zubat",
+      "from_round": 11,
+      "to_round": 12,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64113,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10312,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -3,
+      "before_seed": "FDD8",
+      "after_seed": "221D",
+      "before_error": -1,
+      "after_error": -3,
+      "frame_delta": -2,
+      "folded_frame_delta": -2,
+      "independent": true
+    },
+    {
+      "run_id": "732eeae0-25be-4ef0-92ce-8b43316bbc11",
+      "target": "Zubat",
+      "from_round": 15,
+      "to_round": 16,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64143,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10444,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "732eeae0-25be-4ef0-92ce-8b43316bbc11",
+      "target": "Zubat",
+      "from_round": 20,
+      "to_round": 21,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64143,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10333,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "a0f32fc6-4eae-47d3-b7d9-28c9c8a1e0aa",
+      "target": "Clefairy",
+      "from_round": 1,
+      "to_round": 2,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 33198,
+        "f1": 0,
+        "tv": 188,
+        "f2": 303,
+        "menu": 1
+      },
+      "before_result": "无最终结果",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "a0f32fc6-4eae-47d3-b7d9-28c9c8a1e0aa",
+      "target": "Clefairy",
+      "from_round": 3,
+      "to_round": 4,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 33269,
+        "f1": 0,
+        "tv": 175,
+        "f2": 274,
+        "menu": 0
+      },
+      "before_result": "无最终结果",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "39a908e6-3b08-4dae-87be-29bc266afe78",
+      "target": "Clefairy",
+      "from_round": 5,
+      "to_round": 6,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 33197,
+        "f1": 0,
+        "tv": 186,
+        "f2": 305,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "39a908e6-3b08-4dae-87be-29bc266afe78",
+      "target": "Clefairy",
+      "from_round": 6,
+      "to_round": 7,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 33197,
+        "f1": 0,
+        "tv": 186,
+        "f2": 305,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "39a908e6-3b08-4dae-87be-29bc266afe78",
+      "target": "Clefairy",
+      "from_round": 7,
+      "to_round": 8,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 33197,
+        "f1": 0,
+        "tv": 186,
+        "f2": 305,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "39a908e6-3b08-4dae-87be-29bc266afe78",
+      "target": "Clefairy",
+      "from_round": 8,
+      "to_round": 9,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 33197,
+        "f1": 0,
+        "tv": 186,
+        "f2": 305,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "目标出闪",
+      "measured": false
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "from_round": 2,
+      "to_round": 3,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10298,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "from_round": 13,
+      "to_round": 14,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10432,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "B744",
+      "after_seed": "B744",
+      "before_error": -1,
+      "after_error": 2,
+      "frame_delta": 3,
+      "folded_frame_delta": 3,
+      "independent": false
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "from_round": 16,
+      "to_round": 17,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10299,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -1,
+      "before_seed": "FDD8",
+      "after_seed": "B744",
+      "before_error": -1,
+      "after_error": 2,
+      "frame_delta": 3,
+      "folded_frame_delta": 3,
+      "independent": true
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "from_round": 19,
+      "to_round": 20,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10430,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "from_round": 30,
+      "to_round": 31,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10298,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "FDD8",
+      "after_seed": "FDD8",
+      "before_error": 0,
+      "after_error": 1,
+      "frame_delta": 1,
+      "folded_frame_delta": 1,
+      "independent": true
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "from_round": 31,
+      "to_round": 32,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10298,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "FDD8",
+      "after_seed": "FDD8",
+      "before_error": 1,
+      "after_error": -2,
+      "frame_delta": -3,
+      "folded_frame_delta": -3,
+      "independent": true
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "from_round": 35,
+      "to_round": 36,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10430,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -2,
+      "before_seed": "FDD8",
+      "after_seed": "6B57",
+      "before_error": 0,
+      "after_error": 0,
+      "frame_delta": 0,
+      "folded_frame_delta": 0,
+      "independent": true
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "from_round": 36,
+      "to_round": 37,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10430,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "6B57",
+      "after_seed": "6B57",
+      "before_error": 0,
+      "after_error": 0,
+      "frame_delta": 0,
+      "folded_frame_delta": 0,
+      "independent": true
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "from_round": 37,
+      "to_round": 38,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10430,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -1,
+      "before_seed": "6B57",
+      "after_seed": "221D",
+      "before_error": 0,
+      "after_error": -1,
+      "frame_delta": -1,
+      "folded_frame_delta": -1,
+      "independent": true
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "from_round": 39,
+      "to_round": 40,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10430,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 1,
+      "before_seed": "B744",
+      "after_seed": "FDD8",
+      "before_error": 1,
+      "after_error": -1,
+      "frame_delta": -2,
+      "folded_frame_delta": -2,
+      "independent": true
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "from_round": 40,
+      "to_round": 41,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10430,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "FDD8",
+      "after_seed": "FDD8",
+      "before_error": -1,
+      "after_error": 0,
+      "frame_delta": 1,
+      "folded_frame_delta": 1,
+      "independent": true
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "from_round": 42,
+      "to_round": 43,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10430,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -1,
+      "before_seed": "FDD8",
+      "after_seed": "B744",
+      "before_error": -1,
+      "after_error": -1,
+      "frame_delta": 0,
+      "folded_frame_delta": 0,
+      "independent": false
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "from_round": 43,
+      "to_round": 44,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10430,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -1,
+      "before_seed": "B744",
+      "after_seed": "6B57",
+      "before_error": -1,
+      "after_error": -1,
+      "frame_delta": 0,
+      "folded_frame_delta": 0,
+      "independent": false
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "from_round": 45,
+      "to_round": 46,
+      "enter_tv": false,
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10430,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "目标出闪",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 1,
+      "to_round": 2,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66657,
+        "f1": 0,
+        "tv": 49,
+        "f2": 262,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 3,
+      "to_round": 4,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66640,
+        "f1": 0,
+        "tv": 51,
+        "f2": 266,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 4,
+      "to_round": 5,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66640,
+        "f1": 0,
+        "tv": 51,
+        "f2": 266,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 10,
+      "to_round": 11,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 134,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 13,
+      "to_round": 14,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 132,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 16,
+      "to_round": 17,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 153,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 18,
+      "to_round": 19,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 135,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "3A56",
+      "after_seed": "3A56",
+      "before_error": 313,
+      "after_error": -310,
+      "frame_delta": -623,
+      "folded_frame_delta": 5,
+      "independent": true
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 20,
+      "to_round": 21,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 131,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": false,
+      "seed_delta": 0,
+      "before_seed": "7422",
+      "after_seed": "7422",
+      "before_error": -1,
+      "after_error": -8,
+      "frame_delta": -7,
+      "folded_frame_delta": -7,
+      "independent": true
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 22,
+      "to_round": 23,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 139,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 23,
+      "to_round": 24,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 139,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": -1,
+      "before_seed": "7422",
+      "after_seed": "3A56",
+      "before_error": 313,
+      "after_error": -304,
+      "frame_delta": -617,
+      "folded_frame_delta": 11,
+      "independent": true
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 25,
+      "to_round": 26,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 129,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 26,
+      "to_round": 27,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 129,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 35,
+      "to_round": 36,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 254,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 39,
+      "to_round": 40,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 132,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 1,
+      "before_seed": "3A56",
+      "after_seed": "7422",
+      "before_error": -1,
+      "after_error": -2,
+      "frame_delta": -1,
+      "folded_frame_delta": -1,
+      "independent": true
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 47,
+      "to_round": 48,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66640,
+        "f1": 0,
+        "tv": 52,
+        "f2": 133,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 51,
+      "to_round": 52,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66640,
+        "f1": 0,
+        "tv": 51,
+        "f2": 157,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 53,
+      "to_round": 54,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 51,
+        "f2": 135,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 58,
+      "to_round": 59,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 133,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 59,
+      "to_round": 60,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 133,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 60,
+      "to_round": 61,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 133,
+        "menu": 1
+      },
+      "before_result": "已反查",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 61,
+      "to_round": 62,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 133,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 62,
+      "to_round": 63,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 133,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 63,
+      "to_round": 64,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 133,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 70,
+      "to_round": 71,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 51,
+        "f2": 272,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 72,
+      "to_round": 73,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 51,
+        "f2": 155,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 74,
+      "to_round": 75,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 51,
+        "f2": 135,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 76,
+      "to_round": 77,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 51,
+        "f2": 252,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 78,
+      "to_round": 79,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 51,
+        "f2": 266,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 80,
+      "to_round": 81,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 266,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "已反查",
+      "measured": true,
+      "seed_changed": true,
+      "seed_delta": 1,
+      "before_seed": "3A56",
+      "after_seed": "7422",
+      "before_error": -315,
+      "after_error": -2,
+      "frame_delta": 313,
+      "folded_frame_delta": -1,
+      "independent": true
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 86,
+      "to_round": 87,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66640,
+        "f1": 0,
+        "tv": 52,
+        "f2": 134,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 87,
+      "to_round": 88,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66640,
+        "f1": 0,
+        "tv": 52,
+        "f2": 134,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 96,
+      "to_round": 97,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66640,
+        "f1": 0,
+        "tv": 53,
+        "f2": 158,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "from_round": 98,
+      "to_round": 99,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66640,
+        "f1": 0,
+        "tv": 53,
+        "f2": 159,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "无最终结果",
+      "measured": false
+    },
+    {
+      "run_id": "8461155e-e969-4df4-8cd4-01777a47a9f5",
+      "target": "Geodude",
+      "from_round": 2,
+      "to_round": 3,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66721,
+        "f1": 0,
+        "tv": 53,
+        "f2": 159,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "8461155e-e969-4df4-8cd4-01777a47a9f5",
+      "target": "Geodude",
+      "from_round": 4,
+      "to_round": 5,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66672,
+        "f1": 0,
+        "tv": 53,
+        "f2": 159,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "8461155e-e969-4df4-8cd4-01777a47a9f5",
+      "target": "Geodude",
+      "from_round": 5,
+      "to_round": 6,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66672,
+        "f1": 0,
+        "tv": 53,
+        "f2": 159,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "8461155e-e969-4df4-8cd4-01777a47a9f5",
+      "target": "Geodude",
+      "from_round": 6,
+      "to_round": 7,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66672,
+        "f1": 0,
+        "tv": 53,
+        "f2": 159,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "8461155e-e969-4df4-8cd4-01777a47a9f5",
+      "target": "Geodude",
+      "from_round": 13,
+      "to_round": 14,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66654,
+        "f1": 0,
+        "tv": 53,
+        "f2": 286,
+        "menu": 0
+      },
+      "before_result": "已反查",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "8461155e-e969-4df4-8cd4-01777a47a9f5",
+      "target": "Geodude",
+      "from_round": 14,
+      "to_round": 15,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66654,
+        "f1": 0,
+        "tv": 53,
+        "f2": 286,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "待消歧",
+      "measured": false
+    },
+    {
+      "run_id": "8461155e-e969-4df4-8cd4-01777a47a9f5",
+      "target": "Geodude",
+      "from_round": 15,
+      "to_round": 16,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66654,
+        "f1": 0,
+        "tv": 53,
+        "f2": 286,
+        "menu": 0
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "8461155e-e969-4df4-8cd4-01777a47a9f5",
+      "target": "Geodude",
+      "from_round": 19,
+      "to_round": 20,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66654,
+        "f1": 0,
+        "tv": 53,
+        "f2": 169,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "0254ad1b-4a2a-42b5-a9e2-8e441a43a29c",
+      "target": "Geodude",
+      "from_round": 5,
+      "to_round": 6,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66638,
+        "f1": 0,
+        "tv": 52,
+        "f2": 135,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "0254ad1b-4a2a-42b5-a9e2-8e441a43a29c",
+      "target": "Geodude",
+      "from_round": 9,
+      "to_round": 10,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66619,
+        "f1": 0,
+        "tv": 51,
+        "f2": 153,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "已反查",
+      "measured": false
+    },
+    {
+      "run_id": "0254ad1b-4a2a-42b5-a9e2-8e441a43a29c",
+      "target": "Geodude",
+      "from_round": 11,
+      "to_round": 12,
+      "enter_tv": true,
+      "request": {
+        "seedMs": 66638,
+        "f1": 0,
+        "tv": 51,
+        "f2": 133,
+        "menu": 1
+      },
+      "before_result": "待消歧",
+      "after_result": "无最终结果",
+      "measured": false
+    }
+  ],
+  "repeated_groups": [
+    {
+      "run_id": "0b8dc7b5-5b12-4019-8fe8-8f848b2e688c",
+      "target": "Rattata",
+      "request": {
+        "seedMs": 47107,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6589,
+        "menu": 1
+      },
+      "measured": 7,
+      "rounds": [
+        5,
+        12,
+        13,
+        14,
+        15,
+        16,
+        24,
+        25,
+        26
+      ],
+      "outcomes": {
+        "已反查": 7,
+        "待消歧": 2
+      },
+      "seed_histogram": {
+        "-2": 1,
+        "-1": 1,
+        "0": 4,
+        "1": 1
+      },
+      "frame_histogram": {
+        "-6": 1,
+        "-3": 1,
+        "-2": 1,
+        "-1": 1,
+        "1": 2,
+        "2": 1
+      },
+      "measurements": [
+        {
+          "round": 5,
+          "seed": 0,
+          "frame": 2
+        },
+        {
+          "round": 12,
+          "seed": -1,
+          "frame": -1
+        },
+        {
+          "round": 14,
+          "seed": -2,
+          "frame": 1
+        },
+        {
+          "round": 15,
+          "seed": 0,
+          "frame": 1
+        },
+        {
+          "round": 16,
+          "seed": 1,
+          "frame": -6
+        },
+        {
+          "round": 24,
+          "seed": 0,
+          "frame": -2
+        },
+        {
+          "round": 26,
+          "seed": 0,
+          "frame": -3
+        }
+      ]
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10430,
+        "menu": 0
+      },
+      "measured": 7,
+      "rounds": [
+        35,
+        36,
+        37,
+        38,
+        42,
+        43,
+        44
+      ],
+      "outcomes": {
+        "已反查": 7
+      },
+      "seed_histogram": {
+        "-2": 1,
+        "-1": 3,
+        "0": 1,
+        "1": 2
+      },
+      "frame_histogram": {
+        "-1": 4,
+        "0": 3
+      },
+      "measurements": [
+        {
+          "round": 35,
+          "seed": 1,
+          "frame": 0
+        },
+        {
+          "round": 36,
+          "seed": -1,
+          "frame": 0
+        },
+        {
+          "round": 37,
+          "seed": -1,
+          "frame": 0
+        },
+        {
+          "round": 38,
+          "seed": -2,
+          "frame": -1
+        },
+        {
+          "round": 42,
+          "seed": 1,
+          "frame": -1
+        },
+        {
+          "round": 43,
+          "seed": 0,
+          "frame": -1
+        },
+        {
+          "round": 44,
+          "seed": -1,
+          "frame": -1
+        }
+      ]
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "request": {
+        "seedMs": 64126,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10448,
+        "menu": 0
+      },
+      "measured": 6,
+      "rounds": [
+        3,
+        12,
+        13,
+        14,
+        15,
+        16,
+        25,
+        26
+      ],
+      "outcomes": {
+        "已反查": 6,
+        "待消歧": 2
+      },
+      "seed_histogram": {
+        "-2": 3,
+        "-1": 1,
+        "0": 1,
+        "3": 1
+      },
+      "frame_histogram": {
+        "-2": 1,
+        "0": 1,
+        "1": 3,
+        "5": 1
+      },
+      "measurements": [
+        {
+          "round": 3,
+          "seed": -2,
+          "frame": 0
+        },
+        {
+          "round": 12,
+          "seed": 0,
+          "frame": 1
+        },
+        {
+          "round": 13,
+          "seed": -2,
+          "frame": 1
+        },
+        {
+          "round": 16,
+          "seed": -1,
+          "frame": -2
+        },
+        {
+          "round": 25,
+          "seed": 3,
+          "frame": 1
+        },
+        {
+          "round": 26,
+          "seed": -2,
+          "frame": 5
+        }
+      ]
+    },
+    {
+      "run_id": "7eed2eb1-cbfc-4b1c-ac21-c9887b9cdb8e",
+      "target": "Voltorb",
+      "request": {
+        "seedMs": 66642,
+        "f1": 0,
+        "tv": 52,
+        "f2": 282,
+        "menu": 0
+      },
+      "measured": 6,
+      "rounds": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "outcomes": {
+        "已反查": 6
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "0": 5
+      },
+      "frame_histogram": {
+        "-1": 1,
+        "0": 1,
+        "1": 2,
+        "311": 1,
+        "313": 1
+      },
+      "measurements": [
+        {
+          "round": 2,
+          "seed": 0,
+          "frame": 1
+        },
+        {
+          "round": 3,
+          "seed": 0,
+          "frame": 1
+        },
+        {
+          "round": 4,
+          "seed": 0,
+          "frame": 313
+        },
+        {
+          "round": 5,
+          "seed": 0,
+          "frame": -1
+        },
+        {
+          "round": 6,
+          "seed": -1,
+          "frame": 0
+        },
+        {
+          "round": 7,
+          "seed": 0,
+          "frame": 311
+        }
+      ]
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10299,
+        "menu": 1
+      },
+      "measured": 6,
+      "rounds": [
+        4,
+        11,
+        16,
+        17,
+        24,
+        33
+      ],
+      "outcomes": {
+        "已反查": 6
+      },
+      "seed_histogram": {
+        "0": 3,
+        "1": 3
+      },
+      "frame_histogram": {
+        "-1": 1,
+        "2": 5
+      },
+      "measurements": [
+        {
+          "round": 4,
+          "seed": 0,
+          "frame": 2
+        },
+        {
+          "round": 11,
+          "seed": 1,
+          "frame": 2
+        },
+        {
+          "round": 16,
+          "seed": 1,
+          "frame": -1
+        },
+        {
+          "round": 17,
+          "seed": 0,
+          "frame": 2
+        },
+        {
+          "round": 24,
+          "seed": 0,
+          "frame": 2
+        },
+        {
+          "round": 33,
+          "seed": 1,
+          "frame": 2
+        }
+      ]
+    },
+    {
+      "run_id": "1a858e16-fc5c-47d9-95b6-56fd89ea955f",
+      "target": "Electabuzz",
+      "request": {
+        "seedMs": 63056,
+        "f1": 0,
+        "tv": 152,
+        "f2": 133,
+        "menu": 1
+      },
+      "measured": 5,
+      "rounds": [
+        14,
+        16,
+        17,
+        29,
+        30
+      ],
+      "outcomes": {
+        "已反查": 5
+      },
+      "seed_histogram": {
+        "-1": 2,
+        "0": 1,
+        "1": 2
+      },
+      "frame_histogram": {
+        "-311": 1,
+        "-310": 1,
+        "-5": 1,
+        "-1": 1,
+        "0": 1
+      },
+      "measurements": [
+        {
+          "round": 14,
+          "seed": 0,
+          "frame": -311
+        },
+        {
+          "round": 16,
+          "seed": -1,
+          "frame": -1
+        },
+        {
+          "round": 17,
+          "seed": 1,
+          "frame": -5
+        },
+        {
+          "round": 29,
+          "seed": 1,
+          "frame": 0
+        },
+        {
+          "round": 30,
+          "seed": -1,
+          "frame": -310
+        }
+      ]
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10442,
+        "menu": 0
+      },
+      "measured": 5,
+      "rounds": [
+        13,
+        31,
+        32,
+        33,
+        34,
+        57
+      ],
+      "outcomes": {
+        "已反查": 5,
+        "待消歧": 1
+      },
+      "seed_histogram": {
+        "-1": 4,
+        "0": 1
+      },
+      "frame_histogram": {
+        "0": 1,
+        "1": 1,
+        "3": 3
+      },
+      "measurements": [
+        {
+          "round": 13,
+          "seed": -1,
+          "frame": 3
+        },
+        {
+          "round": 31,
+          "seed": 0,
+          "frame": 1
+        },
+        {
+          "round": 32,
+          "seed": -1,
+          "frame": 0
+        },
+        {
+          "round": 34,
+          "seed": -1,
+          "frame": 3
+        },
+        {
+          "round": 57,
+          "seed": -1,
+          "frame": 3
+        }
+      ]
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10325,
+        "menu": 1
+      },
+      "measured": 5,
+      "rounds": [
+        14,
+        26,
+        35,
+        38,
+        48
+      ],
+      "outcomes": {
+        "已反查": 5
+      },
+      "seed_histogram": {
+        "0": 1,
+        "1": 3,
+        "2": 1
+      },
+      "frame_histogram": {
+        "16": 2,
+        "18": 1,
+        "19": 1,
+        "20": 1
+      },
+      "measurements": [
+        {
+          "round": 14,
+          "seed": 2,
+          "frame": 20
+        },
+        {
+          "round": 26,
+          "seed": 0,
+          "frame": 18
+        },
+        {
+          "round": 35,
+          "seed": 1,
+          "frame": 19
+        },
+        {
+          "round": 38,
+          "seed": 1,
+          "frame": 16
+        },
+        {
+          "round": 48,
+          "seed": 1,
+          "frame": 16
+        }
+      ]
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "request": {
+        "seedMs": 64144,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10448,
+        "menu": 0
+      },
+      "measured": 5,
+      "rounds": [
+        4,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37
+      ],
+      "outcomes": {
+        "已反查": 5,
+        "待消歧": 2
+      },
+      "seed_histogram": {
+        "0": 4,
+        "1": 1
+      },
+      "frame_histogram": {
+        "-3": 2,
+        "-1": 1,
+        "1": 2
+      },
+      "measurements": [
+        {
+          "round": 4,
+          "seed": 1,
+          "frame": -3
+        },
+        {
+          "round": 33,
+          "seed": 0,
+          "frame": -1
+        },
+        {
+          "round": 35,
+          "seed": 0,
+          "frame": 1
+        },
+        {
+          "round": 36,
+          "seed": 0,
+          "frame": 1
+        },
+        {
+          "round": 37,
+          "seed": 0,
+          "frame": -3
+        }
+      ]
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10298,
+        "menu": 1
+      },
+      "measured": 5,
+      "rounds": [
+        2,
+        3,
+        5,
+        30,
+        31,
+        32
+      ],
+      "outcomes": {
+        "待消歧": 1,
+        "已反查": 5
+      },
+      "seed_histogram": {
+        "0": 1,
+        "1": 4
+      },
+      "frame_histogram": {
+        "-3": 1,
+        "-2": 2,
+        "0": 1,
+        "1": 1
+      },
+      "measurements": [
+        {
+          "round": 3,
+          "seed": 1,
+          "frame": -2
+        },
+        {
+          "round": 5,
+          "seed": 0,
+          "frame": -3
+        },
+        {
+          "round": 30,
+          "seed": 1,
+          "frame": 0
+        },
+        {
+          "round": 31,
+          "seed": 1,
+          "frame": 1
+        },
+        {
+          "round": 32,
+          "seed": 1,
+          "frame": -2
+        }
+      ]
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10430,
+        "menu": 0
+      },
+      "measured": 5,
+      "rounds": [
+        19,
+        20,
+        39,
+        40,
+        41,
+        45,
+        46
+      ],
+      "outcomes": {
+        "待消歧": 1,
+        "已反查": 5,
+        "目标出闪": 1
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "0": 1,
+        "1": 3
+      },
+      "frame_histogram": {
+        "-1": 2,
+        "0": 1,
+        "1": 1,
+        "3": 1
+      },
+      "measurements": [
+        {
+          "round": 20,
+          "seed": -1,
+          "frame": 3
+        },
+        {
+          "round": 39,
+          "seed": 0,
+          "frame": 1
+        },
+        {
+          "round": 40,
+          "seed": 1,
+          "frame": -1
+        },
+        {
+          "round": 41,
+          "seed": 1,
+          "frame": 0
+        },
+        {
+          "round": 45,
+          "seed": 1,
+          "frame": -1
+        }
+      ]
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 137,
+        "menu": 1
+      },
+      "measured": 5,
+      "rounds": [
+        28,
+        31,
+        34,
+        42,
+        44
+      ],
+      "outcomes": {
+        "已反查": 5
+      },
+      "seed_histogram": {
+        "-1": 2,
+        "0": 2,
+        "1": 1
+      },
+      "frame_histogram": {
+        "-311": 2,
+        "-307": 1,
+        "-3": 1,
+        "315": 1
+      },
+      "measurements": [
+        {
+          "round": 28,
+          "seed": 0,
+          "frame": -307
+        },
+        {
+          "round": 31,
+          "seed": 1,
+          "frame": -311
+        },
+        {
+          "round": 34,
+          "seed": -1,
+          "frame": -3
+        },
+        {
+          "round": 42,
+          "seed": -1,
+          "frame": 315
+        },
+        {
+          "round": 44,
+          "seed": 0,
+          "frame": -311
+        }
+      ]
+    },
+    {
+      "run_id": "0b8dc7b5-5b12-4019-8fe8-8f848b2e688c",
+      "target": "Rattata",
+      "request": {
+        "seedMs": 47107,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6591,
+        "menu": 1
+      },
+      "measured": 4,
+      "rounds": [
+        19,
+        20,
+        21,
+        22
+      ],
+      "outcomes": {
+        "已反查": 4
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "0": 2,
+        "2": 1
+      },
+      "frame_histogram": {
+        "-1": 1,
+        "0": 2,
+        "3": 1
+      },
+      "measurements": [
+        {
+          "round": 19,
+          "seed": -1,
+          "frame": 0
+        },
+        {
+          "round": 20,
+          "seed": 2,
+          "frame": 0
+        },
+        {
+          "round": 21,
+          "seed": 0,
+          "frame": -1
+        },
+        {
+          "round": 22,
+          "seed": 0,
+          "frame": 3
+        }
+      ]
+    },
+    {
+      "run_id": "1a858e16-fc5c-47d9-95b6-56fd89ea955f",
+      "target": "Electabuzz",
+      "request": {
+        "seedMs": 63020,
+        "f1": 0,
+        "tv": 152,
+        "f2": 131,
+        "menu": 1
+      },
+      "measured": 4,
+      "rounds": [
+        41,
+        43,
+        44,
+        45
+      ],
+      "outcomes": {
+        "已反查": 4
+      },
+      "seed_histogram": {
+        "-3": 3,
+        "-2": 1
+      },
+      "frame_histogram": {
+        "-313": 2,
+        "-4": 1,
+        "1": 1
+      },
+      "measurements": [
+        {
+          "round": 41,
+          "seed": -2,
+          "frame": -313
+        },
+        {
+          "round": 43,
+          "seed": -3,
+          "frame": 1
+        },
+        {
+          "round": 44,
+          "seed": -3,
+          "frame": -313
+        },
+        {
+          "round": 45,
+          "seed": -3,
+          "frame": -4
+        }
+      ]
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10438,
+        "menu": 0
+      },
+      "measured": 4,
+      "rounds": [
+        2,
+        10,
+        11,
+        37
+      ],
+      "outcomes": {
+        "已反查": 4
+      },
+      "seed_histogram": {
+        "0": 2,
+        "1": 2
+      },
+      "frame_histogram": {
+        "-7": 1,
+        "-4": 1,
+        "-2": 1,
+        "-1": 1
+      },
+      "measurements": [
+        {
+          "round": 2,
+          "seed": 1,
+          "frame": -7
+        },
+        {
+          "round": 10,
+          "seed": 1,
+          "frame": -1
+        },
+        {
+          "round": 11,
+          "seed": 0,
+          "frame": -4
+        },
+        {
+          "round": 37,
+          "seed": 0,
+          "frame": -2
+        }
+      ]
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10305,
+        "menu": 1
+      },
+      "measured": 4,
+      "rounds": [
+        15,
+        44,
+        62,
+        68,
+        69
+      ],
+      "outcomes": {
+        "已反查": 4,
+        "目标出闪": 1
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "0": 1,
+        "1": 2
+      },
+      "frame_histogram": {
+        "-3": 1,
+        "-2": 2,
+        "3": 1
+      },
+      "measurements": [
+        {
+          "round": 15,
+          "seed": -1,
+          "frame": 3
+        },
+        {
+          "round": 44,
+          "seed": 1,
+          "frame": -2
+        },
+        {
+          "round": 62,
+          "seed": 1,
+          "frame": -3
+        },
+        {
+          "round": 68,
+          "seed": 0,
+          "frame": -2
+        }
+      ]
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10309,
+        "menu": 1
+      },
+      "measured": 4,
+      "rounds": [
+        49,
+        50,
+        59,
+        60,
+        61
+      ],
+      "outcomes": {
+        "已反查": 4,
+        "待消歧": 1
+      },
+      "seed_histogram": {
+        "-2": 1,
+        "0": 1,
+        "1": 2
+      },
+      "frame_histogram": {
+        "1": 2,
+        "3": 1,
+        "4": 1
+      },
+      "measurements": [
+        {
+          "round": 49,
+          "seed": 0,
+          "frame": 1
+        },
+        {
+          "round": 50,
+          "seed": 1,
+          "frame": 3
+        },
+        {
+          "round": 59,
+          "seed": 1,
+          "frame": 1
+        },
+        {
+          "round": 61,
+          "seed": -2,
+          "frame": 4
+        }
+      ]
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "request": {
+        "seedMs": 64126,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10430,
+        "menu": 0
+      },
+      "measured": 4,
+      "rounds": [
+        6,
+        7,
+        20,
+        22,
+        24
+      ],
+      "outcomes": {
+        "待消歧": 1,
+        "已反查": 4
+      },
+      "seed_histogram": {
+        "-1": 3,
+        "0": 1
+      },
+      "frame_histogram": {
+        "-21": 1,
+        "-19": 1,
+        "-18": 1,
+        "-17": 1
+      },
+      "measurements": [
+        {
+          "round": 7,
+          "seed": -1,
+          "frame": -19
+        },
+        {
+          "round": 20,
+          "seed": -1,
+          "frame": -17
+        },
+        {
+          "round": 22,
+          "seed": -1,
+          "frame": -21
+        },
+        {
+          "round": 24,
+          "seed": 0,
+          "frame": -18
+        }
+      ]
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "request": {
+        "seedMs": 64144,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10428,
+        "menu": 0
+      },
+      "measured": 4,
+      "rounds": [
+        10,
+        18,
+        39,
+        44
+      ],
+      "outcomes": {
+        "已反查": 4
+      },
+      "seed_histogram": {
+        "0": 1,
+        "1": 2,
+        "2": 1
+      },
+      "frame_histogram": {
+        "-21": 1,
+        "-19": 2,
+        "-16": 1
+      },
+      "measurements": [
+        {
+          "round": 10,
+          "seed": 1,
+          "frame": -16
+        },
+        {
+          "round": 18,
+          "seed": 2,
+          "frame": -19
+        },
+        {
+          "round": 39,
+          "seed": 1,
+          "frame": -21
+        },
+        {
+          "round": 44,
+          "seed": 0,
+          "frame": -19
+        }
+      ]
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 133,
+        "menu": 1
+      },
+      "measured": 4,
+      "rounds": [
+        41,
+        46,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64
+      ],
+      "outcomes": {
+        "已反查": 4,
+        "待消歧": 5
+      },
+      "seed_histogram": {
+        "-1": 2,
+        "0": 1,
+        "1": 1
+      },
+      "frame_histogram": {
+        "-5": 1,
+        "310": 1,
+        "313": 2
+      },
+      "measurements": [
+        {
+          "round": 41,
+          "seed": -1,
+          "frame": 310
+        },
+        {
+          "round": 46,
+          "seed": -1,
+          "frame": 313
+        },
+        {
+          "round": 60,
+          "seed": 0,
+          "frame": 313
+        },
+        {
+          "round": 64,
+          "seed": 1,
+          "frame": -5
+        }
+      ]
+    },
+    {
+      "run_id": "26a67a08-d0fd-497f-9a20-68612e75d2e8",
+      "target": "Caterpie",
+      "request": {
+        "seedMs": 66653,
+        "f1": 0,
+        "tv": 52,
+        "f2": 180,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        44,
+        45,
+        47
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "0": 2,
+        "1": 1
+      },
+      "frame_histogram": {
+        "-1": 1,
+        "309": 1,
+        "312": 1
+      },
+      "measurements": [
+        {
+          "round": 44,
+          "seed": 0,
+          "frame": -1
+        },
+        {
+          "round": 45,
+          "seed": 0,
+          "frame": 309
+        },
+        {
+          "round": 47,
+          "seed": 1,
+          "frame": 312
+        }
+      ]
+    },
+    {
+      "run_id": "2df97e5a-7a10-442e-8c45-7e71aef01d84",
+      "target": "Metapod",
+      "request": {
+        "seedMs": 45653,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6723,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        8,
+        9,
+        10
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "0": 1,
+        "2": 1,
+        "3": 1
+      },
+      "frame_histogram": {
+        "-3": 1,
+        "0": 1,
+        "1": 1
+      },
+      "measurements": [
+        {
+          "round": 8,
+          "seed": 0,
+          "frame": 1
+        },
+        {
+          "round": 9,
+          "seed": 2,
+          "frame": 0
+        },
+        {
+          "round": 10,
+          "seed": 3,
+          "frame": -3
+        }
+      ]
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10306,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "outcomes": {
+        "待消歧": 1,
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 2,
+        "1": 1
+      },
+      "frame_histogram": {
+        "0": 2,
+        "4": 1
+      },
+      "measurements": [
+        {
+          "round": 5,
+          "seed": -1,
+          "frame": 0
+        },
+        {
+          "round": 6,
+          "seed": -1,
+          "frame": 0
+        },
+        {
+          "round": 7,
+          "seed": 1,
+          "frame": 4
+        }
+      ]
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10442,
+        "menu": 0
+      },
+      "measured": 3,
+      "rounds": [
+        9,
+        12,
+        30
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "0": 1,
+        "1": 1
+      },
+      "frame_histogram": {
+        "0": 2,
+        "4": 1
+      },
+      "measurements": [
+        {
+          "round": 9,
+          "seed": 0,
+          "frame": 4
+        },
+        {
+          "round": 12,
+          "seed": 1,
+          "frame": 0
+        },
+        {
+          "round": 30,
+          "seed": -1,
+          "frame": 0
+        }
+      ]
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10422,
+        "menu": 0
+      },
+      "measured": 3,
+      "rounds": [
+        18,
+        24,
+        29
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "0": 1,
+        "3": 1
+      },
+      "frame_histogram": {
+        "-20": 1,
+        "-18": 1,
+        "-14": 1
+      },
+      "measurements": [
+        {
+          "round": 18,
+          "seed": 0,
+          "frame": -18
+        },
+        {
+          "round": 24,
+          "seed": -1,
+          "frame": -14
+        },
+        {
+          "round": 29,
+          "seed": 3,
+          "frame": -20
+        }
+      ]
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10307,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        22,
+        23,
+        27
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "1": 1,
+        "2": 1,
+        "3": 1
+      },
+      "frame_histogram": {
+        "-2": 1,
+        "0": 1,
+        "6": 1
+      },
+      "measurements": [
+        {
+          "round": 22,
+          "seed": 3,
+          "frame": 0
+        },
+        {
+          "round": 23,
+          "seed": 1,
+          "frame": -2
+        },
+        {
+          "round": 27,
+          "seed": 2,
+          "frame": 6
+        }
+      ]
+    },
+    {
+      "run_id": "52563924-81f5-44fe-b219-eab83005a5f3",
+      "target": "Jigglypuff",
+      "request": {
+        "seedMs": 64128,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10420,
+        "menu": 0
+      },
+      "measured": 3,
+      "rounds": [
+        36,
+        42,
+        45
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 2,
+        "0": 1
+      },
+      "frame_histogram": {
+        "-23": 1,
+        "-18": 1,
+        "-17": 1
+      },
+      "measurements": [
+        {
+          "round": 36,
+          "seed": -1,
+          "frame": -18
+        },
+        {
+          "round": 42,
+          "seed": 0,
+          "frame": -23
+        },
+        {
+          "round": 45,
+          "seed": -1,
+          "frame": -17
+        }
+      ]
+    },
+    {
+      "run_id": "607a3b6a-7eba-4e9c-bad2-d9130ca91119",
+      "target": "Nidoran♀",
+      "request": {
+        "seedMs": 68449,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11253,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        2,
+        3,
+        15,
+        16,
+        38
+      ],
+      "outcomes": {
+        "已反查": 3,
+        "待消歧": 1,
+        "目标出闪": 1
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "1": 1,
+        "2": 1
+      },
+      "frame_histogram": {
+        "-1": 1,
+        "1": 1,
+        "3": 1
+      },
+      "measurements": [
+        {
+          "round": 2,
+          "seed": 1,
+          "frame": -1
+        },
+        {
+          "round": 3,
+          "seed": -1,
+          "frame": 3
+        },
+        {
+          "round": 16,
+          "seed": 2,
+          "frame": 1
+        }
+      ]
+    },
+    {
+      "run_id": "607a3b6a-7eba-4e9c-bad2-d9130ca91119",
+      "target": "Nidoran♀",
+      "request": {
+        "seedMs": 68449,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11364,
+        "menu": 0
+      },
+      "measured": 3,
+      "rounds": [
+        4,
+        5,
+        6,
+        36
+      ],
+      "outcomes": {
+        "已反查": 3,
+        "待消歧": 1
+      },
+      "seed_histogram": {
+        "0": 3
+      },
+      "frame_histogram": {
+        "-25": 1,
+        "-23": 1,
+        "-1": 1
+      },
+      "measurements": [
+        {
+          "round": 4,
+          "seed": 0,
+          "frame": -1
+        },
+        {
+          "round": 6,
+          "seed": 0,
+          "frame": -23
+        },
+        {
+          "round": 36,
+          "seed": 0,
+          "frame": -25
+        }
+      ]
+    },
+    {
+      "run_id": "607a3b6a-7eba-4e9c-bad2-d9130ca91119",
+      "target": "Nidoran♀",
+      "request": {
+        "seedMs": 68449,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11252,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        11,
+        12,
+        13,
+        14
+      ],
+      "outcomes": {
+        "待消歧": 1,
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "1": 2
+      },
+      "frame_histogram": {
+        "-2": 1,
+        "0": 1,
+        "1": 1
+      },
+      "measurements": [
+        {
+          "round": 12,
+          "seed": -1,
+          "frame": 1
+        },
+        {
+          "round": 13,
+          "seed": 1,
+          "frame": 0
+        },
+        {
+          "round": 14,
+          "seed": 1,
+          "frame": -2
+        }
+      ]
+    },
+    {
+      "run_id": "607a3b6a-7eba-4e9c-bad2-d9130ca91119",
+      "target": "Nidoran♀",
+      "request": {
+        "seedMs": 68482,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11253,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        18,
+        19,
+        20
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "1": 1,
+        "2": 1
+      },
+      "frame_histogram": {
+        "-5": 1,
+        "-2": 1,
+        "-1": 1
+      },
+      "measurements": [
+        {
+          "round": 18,
+          "seed": -1,
+          "frame": -2
+        },
+        {
+          "round": 19,
+          "seed": 2,
+          "frame": -1
+        },
+        {
+          "round": 20,
+          "seed": 1,
+          "frame": -5
+        }
+      ]
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "request": {
+        "seedMs": 64144,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10335,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        8,
+        38,
+        40
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "0": 1,
+        "1": 2
+      },
+      "frame_histogram": {
+        "21": 2,
+        "24": 1
+      },
+      "measurements": [
+        {
+          "round": 8,
+          "seed": 1,
+          "frame": 24
+        },
+        {
+          "round": 38,
+          "seed": 1,
+          "frame": 21
+        },
+        {
+          "round": 40,
+          "seed": 0,
+          "frame": 21
+        }
+      ]
+    },
+    {
+      "run_id": "62510cee-3082-48e7-b5e3-372b880d043c",
+      "target": "Pidgey",
+      "request": {
+        "seedMs": 64144,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10333,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        19,
+        21,
+        45
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "1": 2
+      },
+      "frame_histogram": {
+        "15": 1,
+        "17": 2
+      },
+      "measurements": [
+        {
+          "round": 19,
+          "seed": 1,
+          "frame": 17
+        },
+        {
+          "round": 21,
+          "seed": 1,
+          "frame": 17
+        },
+        {
+          "round": 45,
+          "seed": -1,
+          "frame": 15
+        }
+      ]
+    },
+    {
+      "run_id": "732eeae0-25be-4ef0-92ce-8b43316bbc11",
+      "target": "Zubat",
+      "request": {
+        "seedMs": 64113,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10444,
+        "menu": 0
+      },
+      "measured": 3,
+      "rounds": [
+        5,
+        6,
+        7,
+        8
+      ],
+      "outcomes": {
+        "已反查": 3,
+        "待消歧": 1
+      },
+      "seed_histogram": {
+        "-2": 1,
+        "-1": 1,
+        "0": 1
+      },
+      "frame_histogram": {
+        "0": 2,
+        "2": 1
+      },
+      "measurements": [
+        {
+          "round": 5,
+          "seed": -1,
+          "frame": 0
+        },
+        {
+          "round": 6,
+          "seed": -2,
+          "frame": 0
+        },
+        {
+          "round": 8,
+          "seed": 0,
+          "frame": 2
+        }
+      ]
+    },
+    {
+      "run_id": "9f0ae5b1-d4ec-4564-a3d4-92f5f0a61adc",
+      "target": "Nidoran♀",
+      "request": {
+        "seedMs": 68464,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11287,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        1,
+        5,
+        15
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-2": 2,
+        "-1": 1
+      },
+      "frame_histogram": {
+        "11": 1,
+        "13": 2
+      },
+      "measurements": [
+        {
+          "round": 1,
+          "seed": -2,
+          "frame": 13
+        },
+        {
+          "round": 5,
+          "seed": -2,
+          "frame": 13
+        },
+        {
+          "round": 15,
+          "seed": -1,
+          "frame": 11
+        }
+      ]
+    },
+    {
+      "run_id": "9f0ae5b1-d4ec-4564-a3d4-92f5f0a61adc",
+      "target": "Nidoran♀",
+      "request": {
+        "seedMs": 68514,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11404,
+        "menu": 0
+      },
+      "measured": 3,
+      "rounds": [
+        10,
+        13,
+        14
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "1": 1,
+        "2": 2
+      },
+      "frame_histogram": {
+        "1": 1,
+        "3": 2
+      },
+      "measurements": [
+        {
+          "round": 10,
+          "seed": 1,
+          "frame": 3
+        },
+        {
+          "round": 13,
+          "seed": 2,
+          "frame": 1
+        },
+        {
+          "round": 14,
+          "seed": 2,
+          "frame": 3
+        }
+      ]
+    },
+    {
+      "run_id": "9f0ae5b1-d4ec-4564-a3d4-92f5f0a61adc",
+      "target": "Nidoran♀",
+      "request": {
+        "seedMs": 68464,
+        "f1": 0,
+        "tv": 0,
+        "f2": 11251,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        20,
+        21,
+        22
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 2,
+        "1": 1
+      },
+      "frame_histogram": {
+        "-3": 1,
+        "-1": 1,
+        "0": 1
+      },
+      "measurements": [
+        {
+          "round": 20,
+          "seed": 1,
+          "frame": 0
+        },
+        {
+          "round": 21,
+          "seed": -1,
+          "frame": -1
+        },
+        {
+          "round": 22,
+          "seed": -1,
+          "frame": -3
+        }
+      ]
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10412,
+        "menu": 0
+      },
+      "measured": 3,
+      "rounds": [
+        12,
+        18,
+        25
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "0": 1,
+        "2": 1
+      },
+      "frame_histogram": {
+        "-20": 1,
+        "-19": 1,
+        "-18": 1
+      },
+      "measurements": [
+        {
+          "round": 12,
+          "seed": 2,
+          "frame": -20
+        },
+        {
+          "round": 18,
+          "seed": 0,
+          "frame": -18
+        },
+        {
+          "round": 25,
+          "seed": -1,
+          "frame": -19
+        }
+      ]
+    },
+    {
+      "run_id": "a837bfd2-9ce5-4e9b-a3ab-ef003d249ab5",
+      "target": "Paras",
+      "request": {
+        "seedMs": 64146,
+        "f1": 0,
+        "tv": 0,
+        "f2": 10317,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        15,
+        26,
+        29
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "0": 2,
+        "1": 1
+      },
+      "frame_histogram": {
+        "16": 1,
+        "18": 1,
+        "19": 1
+      },
+      "measurements": [
+        {
+          "round": 15,
+          "seed": 0,
+          "frame": 18
+        },
+        {
+          "round": 26,
+          "seed": 1,
+          "frame": 16
+        },
+        {
+          "round": 29,
+          "seed": 0,
+          "frame": 19
+        }
+      ]
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 139,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        9,
+        22,
+        23,
+        24
+      ],
+      "outcomes": {
+        "已反查": 3,
+        "待消歧": 1
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "0": 2
+      },
+      "frame_histogram": {
+        "-304": 1,
+        "313": 1,
+        "319": 1
+      },
+      "measurements": [
+        {
+          "round": 9,
+          "seed": 0,
+          "frame": 319
+        },
+        {
+          "round": 23,
+          "seed": 0,
+          "frame": 313
+        },
+        {
+          "round": 24,
+          "seed": -1,
+          "frame": -304
+        }
+      ]
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 134,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        10,
+        11,
+        45,
+        66
+      ],
+      "outcomes": {
+        "待消歧": 1,
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 2,
+        "0": 1
+      },
+      "frame_histogram": {
+        "-311": 1,
+        "-307": 1,
+        "-6": 1
+      },
+      "measurements": [
+        {
+          "round": 11,
+          "seed": -1,
+          "frame": -307
+        },
+        {
+          "round": 45,
+          "seed": -1,
+          "frame": -311
+        },
+        {
+          "round": 66,
+          "seed": 0,
+          "frame": -6
+        }
+      ]
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 132,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        13,
+        14,
+        39,
+        40
+      ],
+      "outcomes": {
+        "待消歧": 1,
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "0": 1,
+        "1": 1
+      },
+      "frame_histogram": {
+        "-2": 1,
+        "-1": 1,
+        "306": 1
+      },
+      "measurements": [
+        {
+          "round": 14,
+          "seed": 1,
+          "frame": 306
+        },
+        {
+          "round": 39,
+          "seed": -1,
+          "frame": -1
+        },
+        {
+          "round": 40,
+          "seed": 0,
+          "frame": -2
+        }
+      ]
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 254,
+        "menu": 0
+      },
+      "measured": 3,
+      "rounds": [
+        15,
+        35,
+        36,
+        67
+      ],
+      "outcomes": {
+        "已反查": 3,
+        "待消歧": 1
+      },
+      "seed_histogram": {
+        "0": 3
+      },
+      "frame_histogram": {
+        "-327": 1,
+        "-323": 1,
+        "299": 1
+      },
+      "measurements": [
+        {
+          "round": 15,
+          "seed": 0,
+          "frame": -327
+        },
+        {
+          "round": 36,
+          "seed": 0,
+          "frame": -323
+        },
+        {
+          "round": 67,
+          "seed": 0,
+          "frame": 299
+        }
+      ]
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 153,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        16,
+        17,
+        57,
+        82
+      ],
+      "outcomes": {
+        "待消歧": 1,
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "0": 1,
+        "1": 1
+      },
+      "frame_histogram": {
+        "332": 1,
+        "334": 2
+      },
+      "measurements": [
+        {
+          "round": 17,
+          "seed": 1,
+          "frame": 332
+        },
+        {
+          "round": 57,
+          "seed": 0,
+          "frame": 334
+        },
+        {
+          "round": 82,
+          "seed": -1,
+          "frame": 334
+        }
+      ]
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 131,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        20,
+        21,
+        49
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "0": 2
+      },
+      "frame_histogram": {
+        "-8": 1,
+        "-1": 1,
+        "309": 1
+      },
+      "measurements": [
+        {
+          "round": 20,
+          "seed": 0,
+          "frame": -1
+        },
+        {
+          "round": 21,
+          "seed": 0,
+          "frame": -8
+        },
+        {
+          "round": 49,
+          "seed": -1,
+          "frame": 309
+        }
+      ]
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "request": {
+        "seedMs": 66640,
+        "f1": 0,
+        "tv": 52,
+        "f2": 133,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        47,
+        48,
+        83,
+        85
+      ],
+      "outcomes": {
+        "待消歧": 1,
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "0": 1,
+        "1": 2
+      },
+      "frame_histogram": {
+        "-311": 1,
+        "-7": 1,
+        "-2": 1
+      },
+      "measurements": [
+        {
+          "round": 48,
+          "seed": 1,
+          "frame": -311
+        },
+        {
+          "round": 83,
+          "seed": 0,
+          "frame": -7
+        },
+        {
+          "round": 85,
+          "seed": 1,
+          "frame": -2
+        }
+      ]
+    },
+    {
+      "run_id": "d04012c7-e4af-4252-b328-8e4f61526865",
+      "target": "Geodude",
+      "request": {
+        "seedMs": 66622,
+        "f1": 0,
+        "tv": 52,
+        "f2": 266,
+        "menu": 0
+      },
+      "measured": 3,
+      "rounds": [
+        56,
+        80,
+        81
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 2,
+        "0": 1
+      },
+      "frame_histogram": {
+        "-316": 1,
+        "-315": 1,
+        "-2": 1
+      },
+      "measurements": [
+        {
+          "round": 56,
+          "seed": -1,
+          "frame": -316
+        },
+        {
+          "round": 80,
+          "seed": -1,
+          "frame": -315
+        },
+        {
+          "round": 81,
+          "seed": 0,
+          "frame": -2
+        }
+      ]
+    },
+    {
+      "run_id": "e5d40744-f296-4c1b-b5e6-3a1b2d77a8cb",
+      "target": "Spearow",
+      "request": {
+        "seedMs": 47104,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6716,
+        "menu": 0
+      },
+      "measured": 3,
+      "rounds": [
+        13,
+        16,
+        17
+      ],
+      "outcomes": {
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 1,
+        "0": 2
+      },
+      "frame_histogram": {
+        "-3": 1,
+        "-1": 1,
+        "4": 1
+      },
+      "measurements": [
+        {
+          "round": 13,
+          "seed": 0,
+          "frame": 4
+        },
+        {
+          "round": 16,
+          "seed": -1,
+          "frame": -1
+        },
+        {
+          "round": 17,
+          "seed": 0,
+          "frame": -3
+        }
+      ]
+    },
+    {
+      "run_id": "e5d40744-f296-4c1b-b5e6-3a1b2d77a8cb",
+      "target": "Spearow",
+      "request": {
+        "seedMs": 47104,
+        "f1": 0,
+        "tv": 0,
+        "f2": 6605,
+        "menu": 1
+      },
+      "measured": 3,
+      "rounds": [
+        18,
+        19,
+        26,
+        27
+      ],
+      "outcomes": {
+        "待消歧": 1,
+        "已反查": 3
+      },
+      "seed_histogram": {
+        "-1": 2,
+        "2": 1
+      },
+      "frame_histogram": {
+        "1": 2,
+        "26": 1
+      },
+      "measurements": [
+        {
+          "round": 19,
+          "seed": 2,
+          "frame": 26
+        },
+        {
+          "round": 26,
+          "seed": -1,
+          "frame": 1
+        },
+        {
+          "round": 27,
+          "seed": -1,
+          "frame": 1
+        }
+      ]
+    }
+  ],
+  "source_snapshot": "D:\\codex_project\\auto-poke-rng\\docs\\evidence\\FRLG_RUN_STATISTICS_2026-10-13.json",
+  "source_sha256": "29840f58becf3309ad7b8ae4c3d66b3262c600252dd1129d4ea1c410c03690fb"
+}
