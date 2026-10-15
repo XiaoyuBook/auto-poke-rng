@@ -95,6 +95,7 @@ std::optional<std::string> compact(const std::string& input) {
         return {};
     }
     if (line.starts_with("PRECALIBRATION_UPDATE|")) return line;
+    if (starts(line,{"FRLG_CALIBRATION_V2|","FRLG_CALIBRATION_REQUEST|","V2 校准：","V2 本轮请求：","实际等待："})) return line;
     if (line.starts_with("FRLG_REFINEMENT|V=1|")) {
         const auto values = fields(line, "|", 2);
         auto reason = get(values, "REASON");
@@ -129,6 +130,19 @@ void ScriptLogs::record_rounds(const std::string& message) {
         auto found = match(line, R"((?:孵蛋同Seed实战)?第\s*(\d+)\s*轮(?:开始)?)", true);
         if (!found.empty()) { number_ = number(found[1].str()); emit_({{"event", "script.round"}, {"number", number_}, {"start", true}}); continue; }
         Json patch = Json::object();
+        if(line.starts_with("FRLG_CALIBRATION_REQUEST|")) {
+            try {
+                const auto row=Json::parse(line.substr(std::string("FRLG_CALIBRATION_REQUEST|").size()));
+                number_=row.at("run_seq");patch["calibrationRequest"]=row.at("request");
+            }catch(const std::exception&){}
+        }
+        if(line.starts_with("FRLG_CALIBRATION_V2|")) {
+            try {
+                const auto d=Json::parse(line.substr(std::string("FRLG_CALIBRATION_V2|").size()));
+                patch["calibration"]=d;
+                if(d.at("action")=="SUCCESS")patch.update({{"result","目标出闪"},{"shiny",true},{"observedDex",d.at("target_species_id")}});
+            }catch(const std::exception&){}
+        }
         if (line.starts_with("FRLG_REFINEMENT|V=1|")) {
             const auto values = fields(line, "|", 2);
             try {

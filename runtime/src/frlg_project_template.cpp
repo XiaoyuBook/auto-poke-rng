@@ -30,12 +30,33 @@ Json options_for(const Json& payload, const Json& plan) {
     require(!payload.contains("auto_complete_pokedex") || payload["auto_complete_pokedex"].is_boolean(), "auto_complete_pokedex 必须是布尔值");
     refinement_options(payload);
     auto result = resources().at("defaults");
+    const auto controller=payload.value("controller_version",Json(1));
+    require(controller.is_number_integer() && (controller==1 || controller==2), "controller_version 必须为 1 或 2");
+    if(payload.contains("controller_version"))result["controller_version"]=controller;
+    if(controller==2) {
+        result.update({{"policy_version",1},{"tv_adv_per_frame",313},{"calibration_max_attempts",0},
+            {"calibration_f1_probe",true},{"calibration_menu_probe",true},{"calibration_scene_id","default"},
+            {"calibration_transport_id","default"}});
+    }
     std::vector<std::string> unknown;
     for (auto it = payload.begin(); it != payload.end(); ++it) {
         if (std::set<std::string>{"entry", "auto_complete_pokedex", "refinement_candy_budget", "refinement_time_budget_ms"}.contains(it.key())) continue;
         if (!result.contains(it.key())) unknown.push_back(it.key()); else result[it.key()] = it.value();
     }
     require(unknown.empty(), "未知运行参数: " + join(unknown, ", "));
+    if(controller==2) {
+        require(result.at("policy_version")==1,"V2 policy_version 仅支持 1");
+        require(result.at("tv_adv_per_frame").is_number_integer() && result.at("tv_adv_per_frame")==313,"V2 当前计时配置使用 313 ADV/TV 帧");
+        require(result.at("calibration_max_attempts").is_number_integer() && result.at("calibration_max_attempts")>=0
+            && result.at("calibration_max_attempts")<=100000,"V2 尝试上限必须为 0–100000 的整数");
+        for(const char* key:{"calibration_f1_probe","calibration_menu_probe"}) require(result.at(key).is_boolean(),std::string(key)+" 必须为布尔值");
+        for(const char* key:{"calibration_scene_id","calibration_transport_id"}) require(result.at(key).is_string()
+            && !result.at(key).get<std::string>().empty()&&result.at(key).get<std::string>().size()<=256,std::string(key)+" 必须为非空场景标识");
+        for(const char* key:{"precalibration_seed_ns1","precalibration_seed_ns2","precalibration_frame_ns1","precalibration_frame_ns2"})
+            require(result.at(key).is_null(),"V2 不接受旧版标量预校准，请使用独立 V2 检查点");
+        require(species(plan)!=175,"波克比领取／孵化的双阶段校准尚无 V2 执行模型，请使用旧版控制器");
+        require(!result.at("item_rng_mode").get<bool>(),"道具连续存档会改变场景，请分开使用旧版道具流程");
+    }
     for (const auto& item : template_resources().at("option_order")) {
         const auto key = item.get<std::string>();
         const auto value = result.at(key), default_value = resources().at("defaults").at(key);
@@ -119,7 +140,7 @@ Json load_calibration(const Json& plan, Json& options, const std::string& entry,
         {"seed_startup_scheme", options.at("seed_startup_scheme")}, {"entry", entry == "formal" ? "FORMAL" : "TIMELINE"}, {"kind", kind}});
     const bool frame = entry == "timeline" || kind == "WILD" || kind == "EGG" || kind == "STARTER";
     const bool enabled = options.at("update_precalibration").get<bool>();
-    const auto loaded = enabled ? precalibration::read_record(store, context) : Json();
+    const auto loaded = enabled && options.value("controller_version",1)!=2 ? precalibration::read_record(store, context) : Json();
     if (!loaded.is_null()) {
         const std::string suffix = options.at("nx_model") == 1 ? "_ns1" : "_ns2";
         for (const std::string prefix : {"seed", "frame"})
@@ -388,7 +409,7 @@ Json configure_template(const Json& params) {
     text = home_buffer(std::move(text), entry, ecs::truth(options.at("home_buffer_adaptive_threshold")));
     text = trust_gates(seed_hold(std::move(text)));
     if (options.at("japanese_starter").get<bool>()) text = japanese_starter(std::move(text));
-    if (config.at("enabled").get<bool>()) text = regular_precalibration(std::move(text), options, config);
+    if (config.at("enabled").get<bool>() && options.value("controller_version",1)!=2) text = regular_precalibration(std::move(text), options, config);
     text = blackout(std::move(text));
     const auto marker = constant("WILD_PID_RETRY_LIMIT_MARKER");
     if (text.find(marker) == std::string::npos)

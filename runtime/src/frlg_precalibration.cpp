@@ -237,6 +237,49 @@ Json read_record(const std::filesystem::path& path, const Json& raw_context) {
     if (raw.is_null() && context["seed_startup_scheme"] == 0) raw = records.value(legacy_key(context), Json());
     return raw.is_null() ? raw : validate_record(raw, context);
 }
+Json read_v2_record(const std::filesystem::path& path, const Json& context) {
+    if (!std::filesystem::is_regular_file(path)) return nullptr;
+    const auto store=read_json(path,"V2 校准记录读取失败: ");
+    if (store.value("schema",0)!=2) return nullptr;
+    const auto key=hash(context.dump());
+    Json selected=nullptr;std::string selected_time;
+    // Successful menu branches and unfinished checkpoints never share a slot.
+    for (const char* section:{"checkpoints","successes"}) {
+        const auto entries=store.value(section,Json::object());
+        for(const auto& id:{key,key+"/menu_off",key+"/menu_on"}) {
+            if(!entries.contains(id))continue;
+            const auto& entry=entries.at(id);if(entry.value("context",Json())!=context)continue;
+            const auto s=entry.value("snapshot",Json::object());
+            if(s.value("schema",0)!=2||s.value("controller_version",0)!=context.at("controller_version")
+                ||s.value("policy_version",0)!=context.at("policy_version")||s.value("tv_adv_per_frame",0)!=context.at("tv_adv_per_frame"))continue;
+            if(std::string(section)=="checkpoints")return s;
+            const auto time=entry.value("updated_at",std::string());
+            if(selected.is_null()||time>=selected_time){selected=s;selected_time=time;}
+        }
+    }
+    return selected;
+}
+void write_v2_checkpoint(const std::filesystem::path& path,const Json& snapshot) { write_atomic(path,snapshot); }
+void write_v2_record(const std::filesystem::path& path,const Json& context,const Json& snapshot) {
+    require(snapshot.value("schema",0)==2 && snapshot.value("controller_version",0)==2,"V2 检查点版本无效");
+    Json store={{"schema",2},{"successes",Json::object()},{"checkpoints",Json::object()},
+        {"seed_models",Json::object()},{"frame_models",Json::object()}};
+    if(std::filesystem::is_regular_file(path)) {
+        store=read_json(path,"V2 校准记录读取失败，原文件保留: ");
+        require(store.value("schema",0)==2,"V2 校准记录版本不兼容，原文件保留");
+    }
+    const bool success=!snapshot.at("success").is_null();
+    const auto key=hash(context.dump());
+    const auto branch=snapshot.at("incumbent").at("menu").get<bool>()?"menu_on":"menu_off";
+    const auto record_key=success?key+"/"+branch:key;
+    store[success?"successes":"checkpoints"][record_key]={{"context",context},{"snapshot",snapshot},{"updated_at",timestamp()}};
+    if(success)store["checkpoints"].erase(key);
+    // Startup and frame identities remain separate; these are evidence summaries,
+    // not transferable exact waits for another target or menu branch.
+    store["seed_models"][context.at("seed_key").get<std::string>()]={{"last_context",key},{"reuse","audit_only"}};
+    store["frame_models"][context.at("frame_key").get<std::string>()+"/"+branch]={{"last_context",key},{"record_key",record_key},{"reuse","audit_only"}};
+    write_atomic(path,store);
+}
 Json finalize(const Json& params) {
     const Json absent = {{"calibrationUpdated", false}, {"record", nullptr}};
     const auto manifest_path = std::filesystem::path(wide(params.at("manifest").get<std::string>()));
@@ -245,6 +288,13 @@ Json finalize(const Json& params) {
     require(manifest.is_object(), "预校准生成清单格式无效，未更新记录");
     const auto config = manifest.value("precalibration", Json());
     if (!config.is_object() || config.value("enabled", Json()) != Json(true)) return absent;
+    if(config.value("controller_version",0)==2) {
+        const auto path=manifest_path.parent_path()/L"calibration_v2_checkpoint.json";
+        if(!std::filesystem::is_regular_file(path))return absent;
+        const auto snapshot=read_json(path,"V2 本次执行记录读取失败: ");
+        if(snapshot.value("schema",0)!=2||snapshot.at("success").is_null())return absent;
+        return {{"calibrationUpdated",true},{"record",{{"evidence",snapshot.at("success")},{"controller_version",2}}}};
+    }
     require(config.contains("context"), "预校准生成清单缺少上下文，未更新记录");
     const auto log = params.value("log", std::string());
     const auto parsed = parse_marker(log);

@@ -30,6 +30,7 @@ type PlanResult = FrlgPlannerResult;
 type FrlgTarget = FrlgStaticTarget | FrlgWildTarget;
 
 const rangeText = (min: number, max: number) => min === max ? String(min) : `${min}–${max}`;
+const calibrationEvidenceLabels: Record<string,string> = {independent_landing:'独立落点',seed_only:'仅 Seed 可判定',ambiguous:'多候选待消歧',unknown:'未判定'};
 
 function targetTerms(request: FrlgStaticRequest) {
   const terms: { text: string; shiny?: boolean }[] = [];
@@ -255,10 +256,24 @@ export function FrlgAutomationWorkspace({ profile = defaultFrlgSaveProfile, onOp
       <span className="frlg-save-status" role="status">{run && run.status !== 'idle' ? (running && run.progress ? progressLabel(run.progress) : run.message) : busy ? '正在搜索方案' : result ? '搜索完成' : '待命'}</span>
       {run && run.status !== 'idle' && <button type="button" className="text-button" onClick={openRunLogs}>打开日志中心</button>}
     </div>
+    {bingoRun?.calibration?.version === 2 && <p className="automation-notice" role="status">V2 · {bingoRun.calibration.state} · 已尝试 {bingoRun.calibration.attempts} 轮：{bingoRun.calibration.reason}</p>}
     {!targetSettingsOpen && (error || notice) && <p role={error ? 'alert' : 'status'} className={error ? 'panel-error' : 'automation-notice'}>{error || notice}</p>}
     <div className="automation-overview frlg-overview">
       <div className="frlg-target-slot">{result ? <FrlgPlanSummary plan={result} compact locked={locked} onSettings={() => setTargetSettingsOpen(true)} onDetails={() => setResultDetailOpen(true)} /> : <><FrlgTargetCard request={request} target={target} locked={locked} onSettings={() => setTargetSettingsOpen(true)} /><p className="frlg-target-search-status" role="status">{busy ? '正在搜索并生成方案…' : '点击目标卡片，设置条件并生成方案'}</p></>}</div>
-      <div className="frlg-bingo-card"><FrlgBingoBoard key={`${profileId}:${bingoRun?.runId || 'idle'}`} state={bingoRun?.bingo} compact /></div>
+      <div className="frlg-bingo-card">{options.controller_version === 2 ? <section className="automation-card automation-feature-card" aria-label="V2 校准状态">
+        <div className="automation-feature-heading"><strong>V2 校准 · 313 ADV/TV 帧</strong><span>{bingoRun?.calibration?.state || '等待开始'}</span></div>
+        <div className="automation-feature-body">
+          <p>{bingoRun?.calibration?.reason || '开始运行后显示独立观察、保持和探测结果。'}</p>
+          <dl className="frlg-bingo-metrics frlg-calibration-metrics">
+            <div><dt>Seed 索引误差</dt><dd>{bingoRun?.calibration?.observation?.seedError ?? '未判定'}</dd></div>
+            <div><dt>总 ADV 误差</dt><dd>{bingoRun?.calibration?.observation?.advError ?? '未判定'}</dd></div>
+            <div><dt>整圈 q</dt><dd>{bingoRun?.calibration?.observation?.q ?? '未判定'}</dd></div>
+            <div><dt>圈内 r</dt><dd>{bingoRun?.calibration?.observation?.r ?? '未判定'}</dd></div>
+          </dl>
+          <p className="frlg-run-lock-note">观察：{calibrationEvidenceLabels[bingoRun?.calibration?.observation?.confidence || 'unknown'] || '未判定'}</p>
+          <p className="frlg-run-lock-note">实际尝试 {bingoRun?.calibration?.attempts ?? 0} · 保持剩余 {bingoRun?.calibration?.holdRemaining ?? 0} · 探测剩余 {bingoRun?.calibration?.probeRemaining ?? 0}。目标出闪后直接成功；未知落点保留为未判定。</p>
+        </div>
+      </section> : <FrlgBingoBoard key={`${profileId}:${bingoRun?.runId || 'idle'}`} state={bingoRun?.bingo} compact />}</div>
     </div>
     <details className="frlg-run-settings-fold" key={profileId}><summary><strong>运行与反查校准</strong><span>{options.entry === 'timeline' ? '时间轴入口' : '正式入口'} · 设置随存档保存</span></summary><FrlgRunSettings options={options} onChange={saveOptions} locked={locked} request={request} /></details>
     {targetSettingsOpen && !running && <FrlgTargetSettingsDialog request={request} profile={profile} target={target} targets={targets} locations={locations} abilities={abilityOptions} busy={busy} diagnostics={diagnostics} error={error} notice={notice}

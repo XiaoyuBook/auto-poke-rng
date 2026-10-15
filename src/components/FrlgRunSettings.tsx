@@ -28,6 +28,8 @@ export function FrlgRunSettings({ options, onChange, locked, request }: {
   const update = (key: keyof FrlgRunOptions, value: unknown) => onChange({ ...options, [key]: value });
   const capability = frlgRunCapabilities(request, options);
   const effective = frlgEffectiveRunOptions(request, options);
+  const v2 = options.controller_version === 2;
+  const v2Menu = !['Bulbasaur','Charmander','Squirtle'].includes(request.pokemon);
   const skillDescription = capability.safari ? '狩猎区只投球，不能使用战斗技能'
     : !capability.battle ? '领取类目标没有抓捕战斗'
       : !capability.battleSkills ? '启用出闪后继续抓捕后可用；野生非目标闪光继续时也可用'
@@ -57,10 +59,24 @@ export function FrlgRunSettings({ options, onChange, locked, request }: {
         </section>
         <section className="frlg-run-group" aria-labelledby={`${groupId}-seed`}>
           <h3 id={`${groupId}-seed`}>Seed 与校准</h3>
+          <label className="frlg-run-select-row"><span>校准控制器</span><select aria-label="校准控制器" value={options.controller_version ?? 1} onChange={event => {
+            const controller_version = Number(event.target.value) as 1 | 2;
+            const next = { ...options, controller_version, ...(controller_version === 2 ? {
+              precalibration_seed_ns1: undefined, precalibration_seed_ns2: undefined,
+              precalibration_frame_ns1: undefined, precalibration_frame_ns2: undefined,
+            } : {}) };
+            if (controller_version === 1) {
+              for (const key of ['policy_version','tv_adv_per_frame','calibration_max_attempts','calibration_f1_probe',
+                'calibration_menu_probe','calibration_scene_id','calibration_transport_id'] as const) delete next[key];
+            }
+            onChange(next);
+          }}><option value={1}>原版控制器（默认）</option><option value={2}>抗波动 V2 · 313 ADV/TV 帧</option></select></label>
+          {v2 && <p className="frlg-run-lock-note">近区先保持，稳定偏差才调整；F1／TV 探测有界并可回退。各游戏、路线与场景分别积累证据。</p>}
+          {v2 && <p className="frlg-run-lock-note">波克比领取孵化、连续道具模式仍使用原版控制器。御三家只探测 F1，菜单沿用其独立计时。</p>}
           <label className="frlg-run-select-row"><span>Seed 启动方案</span><select aria-label="Seed 启动方案" value={options.seed_startup_scheme ?? 0} onChange={event => update('seed_startup_scheme', Number(event.target.value))}><option value={0}>HOME_BUFFER</option><option value={1}>固定用户选择</option></select></label>
-          <label className="frlg-run-select-row"><span>Seed 校准方案</span><select aria-label="Seed 校准方案" value={options.seed_calibration_scheme ?? 0} onChange={event => update('seed_calibration_scheme', Number(event.target.value))}><option value={0}>方案 1</option><option value={1}>方案 2</option></select></label>
+          {!v2 && <label className="frlg-run-select-row"><span>Seed 校准方案</span><select aria-label="Seed 校准方案" value={options.seed_calibration_scheme ?? 0} onChange={event => update('seed_calibration_scheme', Number(event.target.value))}><option value={0}>方案 1</option><option value={1}>方案 2</option></select></label>}
           <RunToggle label="HOME 自适应阈值" accessibleLabel="HOME 画面自适应阈值" description={capability.homeAdaptive ? '适应 HOME 画面的亮度变化' : '固定用户选择方案不使用 HOME_BUFFER，切回后可用'} disabled={!capability.homeAdaptive} checked={effective.home_buffer_adaptive_threshold ?? false} onChange={value => update('home_buffer_adaptive_threshold', value)} />
-          <RunToggle label="复用成功预校准" accessibleLabel="保存并复用当前存档的成功预校准" description="目标出闪或完整命中，上下文一致且正常结束后保存" checked={options.update_precalibration ?? false} onChange={value => update('update_precalibration', value)} />
+          <RunToggle label={v2 ? '保存并复用 V2 检查点' : '复用成功预校准'} accessibleLabel="保存并复用当前存档的成功预校准" description={v2 ? '成功请求与未成功检查点分开保存；中断后恢复已有依据的请求并验证' : '目标出闪或完整命中，上下文一致且正常结束后保存'} checked={options.update_precalibration ?? false} onChange={value => update('update_precalibration', value)} />
           <p className="frlg-run-lock-note">{locked ? '当前流程进行中，设置暂不可修改。' : '运行期间设置锁定'}</p>
         </section>
       </div>
@@ -70,7 +86,13 @@ export function FrlgRunSettings({ options, onChange, locked, request }: {
           <p>默认使用精简 ECS 输出。需要排查脚本时再切换完整调试。</p>
           <div className="automation-fields frlg-run-advanced-fields">
             <label>ECS 输出<select value={options.debug_log_output ?? 0} onChange={event => update('debug_log_output', Number(event.target.value))}><option value={0}>精简</option><option value={1}>完整调试</option></select></label>
-            <label>帧奇偶修正方案<select value={options.frame_parity_scheme ?? 1} onChange={event => update('frame_parity_scheme', Number(event.target.value))}><option value={0}>方案 0</option><option value={1}>方案 1</option></select></label>
+            {!v2 && <label>帧奇偶修正方案<select value={options.frame_parity_scheme ?? 1} onChange={event => update('frame_parity_scheme', Number(event.target.value))}><option value={0}>方案 0</option><option value={1}>方案 1</option></select></label>}
+            {v2 && <>
+              <label>V2 实际尝试上限<input aria-label="V2 实际尝试上限" type="number" min={0} max={100000} value={options.calibration_max_attempts ?? 0} onChange={event => update('calibration_max_attempts', Number(event.target.value))} /><small>0 表示沿用现有运行上限；保持和探测都计入轮数</small></label>
+              <label>场景标识<input aria-label="场景标识" value={options.calibration_scene_id ?? 'default'} maxLength={256} onChange={event => update('calibration_scene_id', event.target.value)} /><small>存档起点或计时条件变化后使用新标识</small></label>
+              <RunToggle label="F1 奇偶探测" checked={options.calibration_f1_probe ?? true} onChange={value => update('calibration_f1_probe', value)} />
+              <RunToggle label="菜单分支探测" description={!v2Menu ? '御三家使用独立菜单计时' : undefined} disabled={!v2Menu} checked={v2Menu && (options.calibration_menu_probe ?? true)} onChange={value => update('calibration_menu_probe', value)} />
+            </>}
           </div>
         </section>
         <section className="frlg-run-advanced-group" aria-label="反查范围设置">
@@ -90,12 +112,12 @@ export function FrlgRunSettings({ options, onChange, locked, request }: {
             <label>每只细分时间（秒）<input type="number" min={1} max={21600} step={1} value={(options.refinement_time_budget_ms ?? 600000) / 1000} onChange={event => update('refinement_time_budget_ms', event.target.value === '' ? undefined : Number(event.target.value) * 1000)} /></label>
           </div>
         </section>
-        <section className="frlg-run-advanced-group" aria-label="预校准覆盖设置">
+        {!v2 && <section className="frlg-run-advanced-group" aria-label="预校准覆盖设置">
           <h4>预校准覆盖</h4>
           <div className="automation-fields frlg-run-advanced-fields">
             {(['precalibration_seed_ns1', 'precalibration_seed_ns2', 'precalibration_frame_ns1', 'precalibration_frame_ns2'] as const).map((key, index) => <label key={key}>{['Switch 1 Seed 预校准', 'Switch 2 Seed 预校准', 'Switch 1 帧预校准', 'Switch 2 帧预校准'][index]}<input type="number" value={options[key] ?? ''} placeholder="原版默认" onChange={event => update(key, event.target.value === '' ? undefined : Number(event.target.value))} /></label>)}
           </div>
-        </section>
+        </section>}
       </details>
     </fieldset>
   </section>;

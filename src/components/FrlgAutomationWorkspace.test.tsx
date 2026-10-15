@@ -32,6 +32,38 @@ function chooseGolbat() {
 afterEach(() => { cleanup(); delete window.desktop; localStorage.clear(); });
 
 describe('real FRLG planner result contract', () => {
+  it('enables V2 per save, removes scalar overrides and sends its actual-attempt budget', async () => {
+    mockApi();
+    localStorage.setItem('auto-poke-frlg-run:' + profile.id, JSON.stringify({ precalibration_frame_ns1: 20, precalibration_seed_ns2: 1 }));
+    const start = vi.fn(async () => ({ status: 'running' as const, runId: 'v2', profileId: profile.id, message: '执行中', logs: [] }));
+    window.desktop!.frlgAutomation = { getState: vi.fn(async () => ({ status: 'idle' as const, runId: null, profileId: null, message: '待命', logs: [] })), onState: vi.fn(() => () => {}), start, stop: vi.fn() };
+    render(<FrlgAutomationWorkspace profile={profile} />);
+    fireEvent.click(document.querySelector('.frlg-run-settings-fold > summary')!);
+    change('校准控制器','2');
+    expect(screen.queryByLabelText('Seed 校准方案')).toBeNull();
+    expect(screen.queryByText('帧奇偶修正方案')).toBeNull();
+    expect(screen.queryByLabelText('Switch 1 帧预校准')).toBeNull();
+    fireEvent.click(document.querySelector('.frlg-run-advanced > summary')!);
+    change('V2 实际尝试上限','8');
+    expect(JSON.parse(localStorage.getItem('auto-poke-frlg-run:' + profile.id)!)).toMatchObject({ controller_version:2,calibration_max_attempts:8 });
+    expect(JSON.parse(localStorage.getItem('auto-poke-frlg-run:' + profile.id)!)).not.toHaveProperty('precalibration_frame_ns1');
+    chooseGolbat();fireEvent.click(searchButton());await screen.findByRole('region',{name:'火叶推荐方案'});
+    await act(async () => fireEvent.click(screen.getByRole('button',{name:'开始运行'})));
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({options:expect.objectContaining({controller_version:2,calibration_max_attempts:8})}));
+  });
+  it('shows full ADV and circle evidence in V2 while retaining unknown Seed error', async () => {
+    mockApi();localStorage.setItem('auto-poke-frlg-run:' + profile.id,JSON.stringify({controller_version:2}));
+    const state:FrlgRunState={status:'running',runId:'v2-evidence',profileId:profile.id,message:'运行中',logs:[],
+      calibration:{version:2,state:'OBSERVE',reason:'相邻圈观察，继续积累',attempts:3,holdRemaining:0,probeRemaining:0,
+        observation:{confidence:'independent_landing',seedError:null,advError:313,q:1,r:0}}};
+    window.desktop!.frlgAutomation={getState:vi.fn(async()=>state),onState:vi.fn(()=>()=>{}),start:vi.fn(),stop:vi.fn()};
+    render(<FrlgAutomationWorkspace profile={profile}/>);
+    const panel=await screen.findByRole('region',{name:'V2 校准状态'});
+    await within(panel).findByText('313');
+    expect(within(panel).getByText('未判定')).toBeTruthy();
+    expect(within(panel).getByText('整圈 q')).toBeTruthy();expect(within(panel).getByText('圈内 r')).toBeTruthy();
+    expect(screen.queryByText('开始运行后，校准落点将在这里汇集')).toBeNull();
+  });
   it('disables unsupported received-target options and sends only effective options without losing saved preferences', async () => {
     mockApi(starterPlan);
     const saved = { paralysis: true, false_swipe: true, continue_capture_after_shiny: true,

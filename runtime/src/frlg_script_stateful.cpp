@@ -3,6 +3,7 @@
 #include "frlg_main_reverse.hpp"
 #include "frlg_bingo.hpp"
 #include "frlg_egg_reverse.hpp"
+#include "frlg_calibration.hpp"
 #include "ecs_value.hpp"
 
 namespace poke::frlg {
@@ -26,13 +27,16 @@ ScriptCallbacks stateful_extern_functions(const std::filesystem::path& root, con
         auto egg = std::make_shared<EggReverseSession>(tables, cancelled);
         merge_owned(egg, egg->callbacks());
     }
+    std::shared_ptr<MainReverseSession> reverse;
     if (std::filesystem::is_regular_file(root / L"python_main_reverse.json")) {
         if (!vote || !std::filesystem::is_regular_file(root / L"seed_tables.json")) throw std::runtime_error("主脚本 Python 反查缺少 Seed 表或投票会话");
-        auto reverse = std::make_shared<MainReverseSession>(tables, vote, emit_log, [cancelled] {
+        reverse = std::make_shared<MainReverseSession>(tables, vote, emit_log, [cancelled] {
             if (cancelled && cancelled()) throw ecs::ScriptError("ScriptCancelled", "脚本已取消");
         });
         merge_owned(reverse, reverse->callbacks());
     }
+    const auto calibration=calibration_extern_functions(root,tables,reverse,emit_log,emit_bingo);
+    out.insert(calibration.begin(),calibration.end());
     return out;
 }
 }

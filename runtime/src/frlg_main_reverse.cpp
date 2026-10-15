@@ -46,10 +46,12 @@ struct MainReverseSession::Impl {
     Json state = Json::object(), candidates = Json::array(), metrics = Json::object();
     std::optional<Json> baseline;
     bool active = false, overflow = false;
+    bool independent_refinement = false;
     ScriptCallbacks tables, vote, compute = compute_extern_functions();
     std::shared_ptr<VoteSession> shared_vote;
     Emit emit;
     std::function<void()> checkpoint;
+    std::function<void(const Json&)> read_observer;
     Impl(ScriptCallbacks tables, std::shared_ptr<VoteSession> session, Emit emit, std::function<void()> check)
         : tables(std::move(tables)), vote(session->callbacks()), shared_vote(std::move(session)), emit(std::move(emit)), checkpoint(std::move(check)) {}
     void check() const { if (checkpoint) checkpoint(); }
@@ -192,7 +194,7 @@ struct MainReverseSession::Impl {
         N outlier = n("当前候选剩余帧离群");
         if (n("当前候选Seed离群") == 1 || n("当前候选TV帧离群") == 1) outlier = 1;
         set("当前候选离群", outlier);
-        if (active) {
+        if (active || independent_refinement) {
             if (candidates.size() >= 4096) overflow = true;
             else {
                 Json candidate = Json::object();
@@ -232,6 +234,7 @@ struct MainReverseSession::Impl {
                 const auto next = rng.next(); set("新HI", next >> 16); set("新LO", next & 65535U); set("候HI", next >> 16); set("候LO", next & 65535U);
             }
         }
+        if(read_observer)read_observer({{"constraints",state},{"candidates",candidates},{"overflow",overflow}});
         if (n("找到候选Seed") == 0) { log(""); log("Seed容差内没有找到候选"); return 0; }
         if (n("本轮候选命中计数") == 0) { log(""); log("本轮没有找到匹配个体"); return 0; }
         if (n("调试日志输出") == 1) { log(""); log("候选命中数量:" + n("本轮候选命中计数").str()); }
@@ -274,7 +277,7 @@ struct MainReverseSession::Impl {
         if (!previous_level.is_null() && candies > previous_candies && level <= number(previous_level)) return refinement_stop("使用糖果后等级未增加，需检查菜单或识图");
         Json chosen = nullptr;
         if (points.size() == 1) { chosen = candidates.front(); metrics["independent"] = 1; }
-        else {
+        else if(!independent_refinement) {
             const N slot = v("共同区选择本轮配对");
             if (slot >= 0) {
                 const N adv = v("共同区取本轮ADV", {integer(slot)}), idx = v("共同区取本轮索引", {integer(slot)});
@@ -339,6 +342,20 @@ Json MainReverseSession::snapshot() const {
     if (s.baseline) refinement["refinement_vote_baseline"] = *s.baseline;
     return {{"state", s.state}, {"refinement", refinement}, {"vote", s.shared_vote->snapshot()}};
 }
+Json MainReverseSession::landing_evidence() const {
+    const auto& s = *impl_;
+    Json candidates = Json::array();
+    // Keep every feasible landing, including outliers and alternate methods.
+    // Distance/common-region scoring is not independent evidence for V2.
+    for (const auto& c : s.candidates) candidates.push_back({
+        {"seed_index", c.at("种子索引")}, {"adv", c.at("当前消耗帧")},
+        {"method", c.at("当前反查算法")}});
+    return {{"candidates",candidates},{"candidate_count",candidates.size()},
+        {"overflow",s.overflow},{"independent_candidates",true},{"source","native_reverse_candidates"},{"refinement",s.metrics}};
+}
+void MainReverseSession::invalidate_landing_evidence() { impl_->candidates=Json::array();impl_->overflow=false; }
+void MainReverseSession::set_read_observer(std::function<void(const Json&)> observer) { impl_->read_observer=std::move(observer); }
+void MainReverseSession::require_independent_refinement(bool enabled) { impl_->independent_refinement=enabled; }
 Json main_reverse_command(const Json& params) {
     const std::filesystem::path root(wide(params.at("root")));
     const auto tables = table_extern_functions(root);
@@ -348,6 +365,7 @@ Json main_reverse_command(const Json& params) {
     MainReverseSession session(tables, vote, [&](const std::string& message) { logs.push_back(message); }, [&] {
         if (++checks == cancel_at) throw ecs::ScriptError("ScriptCancelled", "test stop");
     });
+    session.require_independent_refinement(params.value("independent_refinement",false));
     auto callbacks = session.callbacks(); const auto votes = vote->callbacks(); callbacks.insert(votes.begin(), votes.end());
     auto put = [&](const Json& values) { for (const auto& [key, value] : values.items()) callbacks.at("Python反查写整数")(Json::array({key, value})); };
     put(params.at("initial"));

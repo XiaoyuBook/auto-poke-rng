@@ -157,6 +157,7 @@ Json prepare(const Json& params) {
     finalize_project(main, plan, payload);
     summary_shiny_actions(main);
     shiny_policy(main, plan);
+    if(options.value("controller_version",1)==2)calibration_v2(main,plan,options,Path(wide(params.at("calibrationStore").get<std::string>())));
     if (std::filesystem::is_directory(source / L"Tessdata")) copy_directory(source / L"Tessdata", output / L"Tessdata");
     return {{"main", utf8(main.wstring())}, {"manifest", utf8((output / L"plan.json").wstring())},
         {"targetSpeciesId", data().species_id(plan.at("request").at("pokemon").get<std::string>())}, {"options", options}};

@@ -47,6 +47,20 @@ test('rejects duplicate starts and foreign IPC senders', async () => {
   assert.equal(h.locked(), false);
 });
 
+test('V2 decisions reach status and diagnostics; only this target can supply shiny evidence', async () => {
+  const diagnostics = [];
+  const h = harness({ store: { diagnostic: (...args) => diagnostics.push(args) } });
+  await h.invoke('start', { request: plan.request, profileId: 'v2-save', options: { controller_version:2, auto_complete_pokedex:true } });
+  const decision = { controller_version:2,policy_version:1,tv_adv_per_frame:313,state:'HOLD',reason:'目标圈可达，保持两轮',
+    attempts:30,run_attempts:2,hold_remaining:2,probe_remaining:0,target_species_id:42,action:'HOLD' };
+  h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_V2|' + JSON.stringify(decision)});
+  assert.deepEqual((await h.invoke('state')).calibration,{version:2,state:'HOLD',reason:decision.reason,attempts:2,holdRemaining:2,probeRemaining:0});
+  assert.ok(diagnostics.some(([,data]) => data.event === 'frlg.calibration.v2'));
+  h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_V2|' + JSON.stringify({...decision,action:'SUCCESS',target_species_id:81})});
+  h.done();await h.service.settled();
+  assert.equal((await h.invoke('state')).dexCompletion,null);
+});
+
 test('pokedex completion requires the enabled option and confirmed target evidence', async () => {
   for (const [enabled, data, evidence] of [
     [true, { result: '目标出闪', shiny: true, observedDex: 42 }, 'target_shiny'],

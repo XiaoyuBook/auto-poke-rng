@@ -710,6 +710,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; paddin
 .frlg-bingo-badge { padding: 3px 8px; border-radius: 12px; background: #262b2a; color: var(--muted); font-size: 10px; }
 .frlg-bingo-badge.is-good { background: #243c32; color: #a7d7bc; }
 .frlg-bingo-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.frlg-calibration-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .frlg-bingo-explanation { display: flex; flex-direction: column; gap: 5px; padding: 9px 11px; border-left: 3px solid #84b39a; border-radius: 4px; background: #84b39a0d; font-size: 11px; color: var(--secondary); }
 .frlg-bingo-explanation strong { font-weight: 500; }
 .frlg-bingo-decomposition { display: flex; flex-direction: column; gap: 5px; margin: 0; font-size: 11px; color: var(--secondary); overflow-wrap: anywhere; }

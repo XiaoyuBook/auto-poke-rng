@@ -6,6 +6,7 @@ const { captureTaskImage } = require('./notification-image.cjs');
 const isDiagnosticStageLog = message => {
   const text = String(message).trim();
   return text.startsWith('FRLG_STAGE|BEGIN|')
+    || text.startsWith('FRLG_CALIBRATION_V2|') || text.startsWith('FRLG_CALIBRATION_REQUEST|')
     || text.startsWith('FRLG_STAGE|END|')
     || text.startsWith('FRLG_STAGE|PROGRESS|')
     || text.startsWith('FRLG_STAGE|THRESHOLD|')
@@ -83,6 +84,11 @@ function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userD
       const root = path.resolve(typeof configuredRoot === 'function' ? configuredRoot() : configuredRoot);
       const output = path.join(root, '.frlg-runs', run.id);
       const calibrationStore = path.join(userData, 'frlg', 'profiles', run.profileId, 'precalibration.json');
+      if (run.options.controller_version === 2) {
+        const controller = devices.getState().controller || {};
+        run.options = { ...run.options, calibration_transport_id: run.options.calibration_transport_id
+          || JSON.stringify({ type: controller.type || controller.backend || 'easycon', port: controller.port || controller.path || 'default', timing: 2 }) };
+      }
       await makeDirectory(path.dirname(output), { recursive: true }); checkStopped(run);
       const generated = await client.call('prepare', {
         request: run.request, options: run.options, source: path.join(root, '火红叶绿', '自动流程'), output, calibrationStore,
@@ -133,6 +139,21 @@ function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userD
           });
         }
         if (message.event === 'script.log') {
+          const text = String(message.message).trim();
+          if (text.startsWith('FRLG_CALIBRATION_V2|')) {
+            try {
+              const decision = JSON.parse(text.slice('FRLG_CALIBRATION_V2|'.length));
+              if (run.options.controller_version === 2 && decision.controller_version === 2 && decision.policy_version === 1 && decision.tv_adv_per_frame === 313) {
+                update({ calibration: { version: 2, state: decision.state, reason: decision.reason, attempts: decision.run_attempts ?? decision.attempts,
+                  holdRemaining: decision.hold_remaining, probeRemaining: decision.probe_remaining,
+                  ...(decision.observation && { observation: { confidence: decision.observation.confidence,
+                    seedError: decision.observation.seed_error, advError: decision.observation.adv_error,
+                    q: decision.observation.q, r: decision.observation.r } }) } });
+                store?.diagnostic?.(run.id, { event: 'frlg.calibration.v2', round: run.round, decision });
+                if (decision.action === 'SUCCESS' && decision.target_species_id === run.targetSpeciesId) run.targetEvidence = 'target_shiny';
+              }
+            } catch { /* Retain malformed diagnostic text in the ordinary log. */ }
+          }
           record(run, message.message, 'info', {
             source: 'ECS', phase: run.phase || 'ECS 输出', line: state.progress?.line,
             event: 'script.log', scriptId, detailOnly: isDiagnosticStageLog(message.message),
@@ -226,7 +247,7 @@ function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userD
     const accepted = new Promise((resolve, reject) => { run.accept = resolve; run.reject = reject; });
     beginStoredRun(run);
     uiLogs = []; uiEntries = [];
-    update({ status: 'preparing', runId: run.id, profileId: run.profileId, message: '正在生成并预检火叶脚本', logs: [], logEntries: [], progress: null, bingo: null, calibrationUpdated: false, dexCompletion: null });
+    update({ status: 'preparing', runId: run.id, profileId: run.profileId, message: '正在生成并预检火叶脚本', logs: [], logEntries: [], progress: null, bingo: null, calibration: null, calibrationUpdated: false, dexCompletion: null });
     record(run, '正在生成并预检火叶脚本。', 'info', { phase: '准备' });
     lastDone = run.done = execute(run);
     return accepted.then(() => state);

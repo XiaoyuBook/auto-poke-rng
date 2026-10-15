@@ -17,6 +17,7 @@ void finalize_project(const Path& main, const Json& plan, const Json& payload);
 std::string bingo_policy(std::string source);
 void summary_shiny_actions(const Path& main);
 void shiny_policy(const Path& main, const Json& plan);
+void calibration_v2(const Path& main, const Json& plan, const Json& options, const Path& store);
 inline void require(bool value, const std::string& message) {
     if (!value) throw Error("INVALID_ARGUMENT", message);
 }

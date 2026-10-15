@@ -12,6 +12,10 @@ public:
         Emit emit_log = {}, std::function<void()> checkpoint = {});
     ScriptCallbacks callbacks() const;
     Json snapshot() const;
+    Json landing_evidence() const;
+    void invalidate_landing_evidence();
+    void set_read_observer(std::function<void(const Json&)> observer);
+    void require_independent_refinement(bool enabled);
 };
 Json main_reverse_command(const Json& params);
 }

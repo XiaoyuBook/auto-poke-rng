@@ -115,9 +115,11 @@ int wmain(int argc, wchar_t** argv) {
             }
         } catch (const std::exception& error) { done.update({{"status", "failed"}, {"message", error.what()}}); }
         emit(done);
-        if (observation != row.at("observations").size()) throw std::runtime_error("Unconsumed camera observations: " + std::to_string(observation));
-        std::cout << Json({{"events", events}, {"trace_sha256", sha256(trace_bytes)}, {"trace_count", trace_count},
-            {"clock_ms", clock_ms}, {"request_count", request_count}, {"fault_fired", fault_fired}}).dump() << '\n';
+        if (!row.value("allow_unconsumed",false) && observation != row.at("observations").size()) throw std::runtime_error("Unconsumed camera observations: " + std::to_string(observation));
+        Json output={{"events", events}, {"trace_sha256", sha256(trace_bytes)}, {"trace_count", trace_count},
+            {"clock_ms", clock_ms}, {"request_count", request_count}, {"fault_fired", fault_fired}};
+        if(row.value("allow_unconsumed",false))output["observations_used"]=observation;
+        std::cout << output.dump() << '\n';
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

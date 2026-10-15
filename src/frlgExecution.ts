@@ -1,6 +1,9 @@
 import type { FrlgPlannerRequest } from './frlgAutomation';
 
 export type FrlgRunOptions = {
+  controller_version?: 1 | 2; policy_version?: 1; tv_adv_per_frame?: 313;
+  calibration_max_attempts?: number; calibration_f1_probe?: boolean; calibration_menu_probe?: boolean;
+  calibration_scene_id?: string; calibration_transport_id?: string;
   entry?: 'formal' | 'timeline';
   paralysis?: boolean; false_swipe?: boolean; continue_capture_after_shiny?: boolean;
   home_buffer_adaptive_threshold?: boolean; seed_startup_scheme?: number; seed_calibration_scheme?: number;
@@ -43,6 +46,8 @@ export type FrlgRunState = {
   runId: string | null; profileId: string | null; message: string; logs: string[]; logEntries?: FrlgRunLog[];
   progress?: { source: string; line: number; action: string; text: string } | null;
   calibrationUpdated?: boolean; bingo?: FrlgBingoState | null;
+  calibration?: { version: 2; state: string; reason: string; attempts: number; holdRemaining: number; probeRemaining: number;
+    observation?: { confidence: string; seedError: number | null; advError: number | null; q: number | null; r: number | null } } | null;
   dexCompletion?: { speciesId: number; evidence: 'target_shiny' | 'full_target_hit' } | null;
 };
 export type FrlgRunInput = { request: FrlgPlannerRequest; profileId: string; options: FrlgRunOptions };
