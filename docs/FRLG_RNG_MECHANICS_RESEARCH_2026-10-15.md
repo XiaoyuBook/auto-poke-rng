@@ -4,6 +4,8 @@
 
 已接受的任务约束：相同请求可以命中不同 Seed / ADV；TV 会放大游戏帧波动；目标出闪直接记成功，无需反查成功轮。历史运行样本仍以 [既有诊断](D:/codex_project/auto-poke-rng/docs/FRLG_CALIBRATION_DIAGNOSIS_2026-10-13.md) 的 2026-10-06～11 快照为准。
 
+**后续设计决定（2026-10-15）：用户已指定暂按 313 ADV／TV 游戏帧开展算法设计。** [V2 设计](D:/codex_project/auto-poke-rng/docs/FRLG_CALIBRATION_V2_DESIGN_2026-10-15.md) 据此统一使用 K=313；下文的 314 保留为历史脚本和当时查证结论，不再作为新设计的前置阻碍，也不改写历史统计。本次仍未修改运行时常数。
+
 **1. 游戏帧、ADV、毫秒必须分别记录。**
 
 ADV 是 RNG 被调用的次数。Switch 指南明确区分：继续界面通常每游戏帧推进 1 ADV，进入游戏后通常推进 2 ADV；环境对象等还可能增加调用。这是稳定场景下的推进率，不保证加载、转场、菜单和生成宝可梦期间都完全相同。[Pokémon Automation 原作者指南](https://pokemonautomation.github.io/Programs/PokemonFRLG/RngManipulationGuide.html)
