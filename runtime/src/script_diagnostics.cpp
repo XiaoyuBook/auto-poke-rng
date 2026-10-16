@@ -17,8 +17,7 @@ Json script_runtime_files() {
         if (!std::filesystem::is_regular_file(path)) continue;
         std::ifstream input(path, std::ios::binary);
         if (!input) throw Error("FILE_NOT_FOUND", "Cannot fingerprint script runtime");
-        const std::string bytes((std::istreambuf_iterator<char>(input)), {});
-        files.push_back({{"source", utf8(path.filename().wstring())}, {"sha256", sha256(bytes)}});
+        files.push_back({{"source", utf8(path.filename().wstring())}, {"sha256", sha256(input)}});
     }
     return files;
 }
