@@ -6,7 +6,7 @@ function startWorker(config, { event = () => {}, request = async () => { throw E
   const child = spawnProcess(executable, args, {
     windowsHide:true, stdio:['pipe','pipe','pipe'], env:{...process.env,OPENCV_LOG_LEVEL:'ERROR'},
   });
-  let buffer='', diagnostic='', completed=false, stopped=false, result, settle;
+  let fragments=[], bufferedLength=0, diagnostic='', completed=false, stopped=false, result, settle;
   const done=new Promise(resolve=>{settle=resolve;});
   const send=message=>{if(!child.stdin.destroyed&&!completed)child.stdin.write(JSON.stringify(message)+'\n');};
   const finish=value=>{if(completed)return;completed=true;clearTimeout(startup);settle(value);child.stdin.end();};
@@ -17,11 +17,13 @@ function startWorker(config, { event = () => {}, request = async () => { throw E
   child.once('error',error=>finish({status:'failed',message:error.message}));
   child.once('close',code=>finish({status:stopped?'stopped':'failed',message:diagnostic||`自动流程运行时退出 (${code})`}));
   child.stdout.on('data',chunk=>{
-    buffer+=chunk;
-    if(buffer.length>64*1024*1024){finish({status:'failed',message:'自动流程响应超过限制'});child.kill();return;}
-    let end;
-    while((end=buffer.indexOf('\n'))>=0){
-      const line=buffer.slice(0,end);buffer=buffer.slice(end+1);
+    if(bufferedLength+chunk.length>64*1024*1024){finish({status:'failed',message:'自动流程响应超过限制'});child.kill();return;}
+    let start=0,end;
+    // Scan only new bytes; a large result line is joined once when complete.
+    while((end=chunk.indexOf('\n',start))>=0){
+      const part=chunk.slice(start,end);
+      const line=fragments.length?(fragments.push(part),fragments.join('')):part;
+      fragments=[];bufferedLength=0;start=end+1;
       let message;try{message=JSON.parse(line);}catch{finish({status:'failed',message:'自动流程返回无效数据'});child.kill();return;}
       if(completed)continue;
       if(message.event==='runtime.ready'){
@@ -36,6 +38,7 @@ function startWorker(config, { event = () => {}, request = async () => { throw E
       else if(message.event==='result'){result=message.result;finish({status:stopped?'stopped':'completed',result});}
       else if(!stopped||message.event==='log')event(message);
     }
+    if(start<chunk.length){const tail=chunk.slice(start);fragments.push(tail);bufferedLength+=tail.length;}
   });
   send(config);
   return {done,send,stop:async(reason='用户停止')=>{

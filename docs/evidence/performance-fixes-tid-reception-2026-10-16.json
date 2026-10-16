@@ -1,0 +1,70 @@
+{
+  "measurement": "Production startWorker, external listeners time each stdout callback, three new processes; exact full result assertion outside timing",
+  "timestamp": "2026-10-16T07:47:07.088Z",
+  "results": [
+    {
+      "id": "tid/edge-3-4097",
+      "samples": [
+        {
+          "bytes": 374996,
+          "chunks": 7,
+          "onDataMs": 4.516900000000078,
+          "maximumHandlerMs": 3.9319000000000415,
+          "firstResultByteMs": 109.74219999999997,
+          "totalMs": 114.87560000000002,
+          "parentCpuMs": 16
+        },
+        {
+          "bytes": 374996,
+          "chunks": 8,
+          "onDataMs": 3.23270000000025,
+          "maximumHandlerMs": 2.939100000000053,
+          "firstResultByteMs": 75.4876999999999,
+          "totalMs": 79.33769999999993,
+          "parentCpuMs": 0
+        },
+        {
+          "bytes": 374996,
+          "chunks": 8,
+          "onDataMs": 3.845800000000054,
+          "maximumHandlerMs": 3.5,
+          "firstResultByteMs": 80.86790000000008,
+          "totalMs": 86.06990000000008,
+          "parentCpuMs": 0
+        }
+      ]
+    },
+    {
+      "id": "tid/ui-upper-bound",
+      "samples": [
+        {
+          "bytes": 23320456,
+          "chunks": 362,
+          "onDataMs": 144.68390000000568,
+          "maximumHandlerMs": 131.20259999999962,
+          "firstResultByteMs": 1815.1448,
+          "totalMs": 2011.0990000000002,
+          "parentCpuMs": 219
+        },
+        {
+          "bytes": 23320456,
+          "chunks": 389,
+          "onDataMs": 146.18880000000127,
+          "maximumHandlerMs": 132.03969999999936,
+          "firstResultByteMs": 1662.8867000000005,
+          "totalMs": 1839.4456999999998,
+          "parentCpuMs": 203
+        },
+        {
+          "bytes": 23320456,
+          "chunks": 384,
+          "onDataMs": 107.71500000001106,
+          "maximumHandlerMs": 96.80699999999979,
+          "firstResultByteMs": 1547.2074999999995,
+          "totalMs": 1677.8396999999995,
+          "parentCpuMs": 157
+        }
+      ]
+    }
+  ]
+}
