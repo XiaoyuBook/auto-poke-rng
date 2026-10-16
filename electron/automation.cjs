@@ -379,7 +379,9 @@ function registerAutomation({ipcMain,getMainWindow,getWindows,devices,rng,blink,
         const results={};
         for(const fields of [['nature','characteristic'],['hp','attack','defense','sp_attack','sp_defense','speed']]){
           checkStopped(run);const imageBase64=await image();checkStopped(run);
-          for(const field of fields){const value=await ocrRequest({operation:'field',field,imageBase64},rows);checkStopped(run);results[field]=String(value.text||'未识别');store.log(`测试全部/${field}：${results[field]}`,'OCR');}
+          const page=await ocrRequest({operation:'fields',fields,imageBase64},rows);checkStopped(run);
+          for(const {field,text} of page.results){results[field]=String(text||'未识别');store.log(`测试全部/${field}：${results[field]}`,'OCR');}
+          if(page.error)throw Error(page.error.message);
           if(fields[0]==='nature')await runFixedAction(run,'reverse_page');
         }
         return {text:'测试全部完成',results};

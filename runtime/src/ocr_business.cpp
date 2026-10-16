@@ -178,6 +178,22 @@ std::string string_parameter(const Json& params,const char* key,const std::strin
 Json inspect_ocr_business(const cv::Mat& image,const Json& params,const OcrProvider& provider) {
     const auto operation=string_parameter(params,"operation","text"),field=string_parameter(params,"field");
     if(operation=="field"&&std::find(fields.begin(),fields.end(),field)==fields.end())throw Error("INVALID_ARGUMENT","未知 OCR 项目");
+    if(operation=="fields") {
+        if(!params.contains("fields")||!params["fields"].is_array()||params["fields"].empty()||params["fields"].size()>32||
+           !std::all_of(params["fields"].begin(),params["fields"].end(),[](const Json& value){return value.is_string();}))
+            throw Error("INVALID_ARGUMENT","OCR 项目列表无效");
+        Json result={{"results",Json::array()}},single={{"operation","field"}};
+        if(params.contains("regions"))single["regions"]=params.at("regions");
+        for(const auto& item:params.at("fields")) {
+            single["field"]=item;
+            try {
+                auto value=inspect_ocr_business(image,single,provider);value["field"]=item;result["results"].push_back(std::move(value));
+            } catch(const Error& error) {
+                result["error"]={{"field",item},{"code",error.code},{"message",error.what()}};break;
+            }
+        }
+        return result;
+    }
     Regions config(params);
     if(operation=="field") {
         auto region=config.resolve(field,image);if(!region)throw Error("INVALID_ARGUMENT","OCR 区域无效，请重新框选");

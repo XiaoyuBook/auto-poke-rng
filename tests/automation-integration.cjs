@@ -19,7 +19,11 @@ function fixture(t,{captureImage,showSaveDialog}={}){
   const state={video:{status:'connected',width:1920,height:1080,sharedMemory:{},session:'one'},controller:{status:'connected'}};
   let resolveDone,callbacks,workerConfig;
   const devices={events,getState:()=>state,claimAutomation:async()=>trace.push('claim'),releaseAutomation:()=>trace.push('release'),
-    ocr:{start:async()=>trace.push('warmup'),read:async(_image,_lang,options)=>{trace.push('ocr:'+options.field);ocrRequests.push(options);return {text:options.field};}},
+    ocr:{start:async()=>trace.push('warmup'),read:async(_image,_lang,options)=>{
+      ocrRequests.push(options);
+      if(options.operation==='fields')return {results:options.fields.map(field=>{trace.push('ocr:'+field);return {field,text:field};})};
+      trace.push('ocr:'+options.field);return {text:options.field};
+    }},
     controller:{sequence:async()=>trace.push('key')},runner:{rootDirectory:directory,current:null,
       resolveScript:async()=>({absolute:script}),validate:async()=>({valid:true}),stop:async()=>trace.push('stop-script'),
       start:async options=>{trace.push(options.text);queueMicrotask(()=>events.emit('script',{event:'script.done',runId:'s',status:'completed'}));return {runId:'s'};}}};
@@ -459,6 +463,7 @@ test('O01: all-field testing reads notes before turning and reads six stats from
   assert.deepEqual(f.trace.filter(x=>x==='frame'||x==='turn'||x.startsWith?.('ocr:')),
     ['frame','ocr:nature','ocr:characteristic','turn','frame','ocr:hp','ocr:attack','ocr:defense','ocr:sp_attack','ocr:sp_defense','ocr:speed']);
   assert.deepEqual(sequences,[[{kind:'button',key:'RIGHT',down:true},{kind:'wait',duration_ms:100},{kind:'button',key:'RIGHT',down:false},{kind:'wait',duration_ms:2000}]]);
+  assert.deepEqual(f.ocrRequests.map(row=>row.fields),[['nature','characteristic'],['hp','attack','defense','sp_attack','sp_defense','speed']]);
 });
 
 test('BDSP fixed actions bypass ECS and retain every press, release and wait',async t=>{
@@ -479,6 +484,24 @@ test('BDSP fixed actions bypass ECS and retain every press, release and wait',as
   let scripts=0;f.devices.runner.start=async()=>{scripts++;queueMicrotask(()=>f.devices.events.emit('script',{event:'script.done',runId:'user',status:'completed'}));return {runId:'user'};};
   await f.callbacks().request('script',{name:'auto_capture',text:'CAPTURE 5000\n'});
   assert.equal(scripts,1,'explicit user scripts retain their script entry point');
+});
+
+test('multi-field OCR retains successful field logs and never turns after a region error',async t=>{
+  const f=fixture(t);let turns=0;
+  f.devices.controller.sequence=async()=>{turns++;};
+  f.devices.ocr.read=async()=>({results:[{field:'nature',text:'认真'}],error:{field:'characteristic',message:'OCR 区域无效，请重新框选'}});
+  await assert.rejects(f.invoke('ocr',{operation:'test-all'}),/OCR 区域无效/);
+  assert.equal(turns,0);assert.equal(f.trace.filter(x=>x==='frame').length,1);
+  assert.ok(f.automation.getState().logs.some(row=>row.message.includes('测试全部/nature：认真')));
+  assert.equal(f.automation.isBusy(),false);
+});
+
+test('stopping while a page OCR request is pending prevents its late results from turning the page',async t=>{
+  const f=fixture(t),entered=deferred(),released=deferred();t.after(()=>released.resolve({results:[]}));
+  f.devices.ocr.read=async()=>{entered.resolve();return released.promise;};
+  const reading=f.invoke('ocr',{operation:'test-all'}),rejected=assert.rejects(reading,/停止/);
+  await entered.promise;await f.invoke('stop');released.resolve({results:[{field:'nature',text:'认真'}]});await rejected;
+  assert.equal(f.trace.filter(x=>x==='frame').length,1);assert.ok(!f.trace.includes('key'));
 });
 
 test('BDSP fixed actions wait for keepalive and prevent new keepalive or overlapping work',async t=>{
@@ -529,7 +552,7 @@ test('OCR stop waits for the fixed page turn to finish and skips the stats page'
   await new Promise(setImmediate);
   assert.equal(stopped,false,'stop must await the outstanding controller completion');
   released.resolve();await rejected;await stopping;
-  assert.deepEqual(f.ocrRequests.map(row=>row.field),['nature','characteristic']);
+  assert.deepEqual(f.ocrRequests.map(row=>row.fields),[['nature','characteristic']]);
   assert.equal(f.automation.isBusy(),false);assert.equal(f.trace.at(-1),'release');
 });
 

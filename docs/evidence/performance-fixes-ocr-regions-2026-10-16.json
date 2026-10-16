@@ -1,0 +1,107 @@
+{
+  "measurement": "Persistent production OcrClient, same PNG sent once per field versus once per page; includes JSON transport, decode and inference. Alternating 1 warmup + 5 samples, exact field-result equality.",
+  "rows": [
+    {
+      "id": "business-notes/all/0",
+      "fields": [
+        "nature",
+        "characteristic"
+      ],
+      "requestsBefore": 2,
+      "requestsAfter": 1,
+      "samples": {
+        "individual": [
+          56.51679999999999,
+          62.82719999999995,
+          66.33410000000003,
+          60.71130000000005,
+          56.70569999999998
+        ],
+        "page": [
+          51.621099999999956,
+          67.93020000000001,
+          70.63469999999995,
+          50.84179999999992,
+          58.077600000000075
+        ]
+      },
+      "medians": {
+        "individual": 60.71130000000005,
+        "page": 58.077600000000075
+      },
+      "exactResult": {
+        "results": [
+          {
+            "field": "nature",
+            "text": "固执"
+          },
+          {
+            "field": "characteristic",
+            "text": "经常睡午觉"
+          }
+        ]
+      }
+    },
+    {
+      "id": "business-stats/all/1",
+      "fields": [
+        "hp",
+        "attack",
+        "defense",
+        "sp_attack",
+        "sp_defense",
+        "speed"
+      ],
+      "requestsBefore": 6,
+      "requestsAfter": 1,
+      "samples": {
+        "individual": [
+          163.01040000000012,
+          167.41629999999986,
+          182.5900999999999,
+          171.8137999999999,
+          164.5256999999997
+        ],
+        "page": [
+          158.16460000000006,
+          157.6704000000002,
+          158.9372999999996,
+          155.38030000000026,
+          163.11079999999993
+        ]
+      },
+      "medians": {
+        "individual": 167.41629999999986,
+        "page": 158.16460000000006
+      },
+      "exactResult": {
+        "results": [
+          {
+            "field": "hp",
+            "text": "109"
+          },
+          {
+            "field": "attack",
+            "text": "67"
+          },
+          {
+            "field": "defense",
+            "text": "58"
+          },
+          {
+            "field": "sp_attack",
+            "text": "123"
+          },
+          {
+            "field": "sp_defense",
+            "text": "88"
+          },
+          {
+            "field": "speed",
+            "text": "66"
+          }
+        ]
+      }
+    }
+  ]
+}

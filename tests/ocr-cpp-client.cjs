@@ -6,6 +6,18 @@ const {OcrClient}=require('../electron/ocr-client.cjs');
 const reference=require('./fixtures/ocr/reference.json');
 const {NativeJsonl}=require('./native-jsonl.cjs');
 
+test('multi-field OCR decodes one page and preserves ordered results and partial errors',async t=>{
+  const client=new OcrClient();t.after(()=>client.close());
+  const row=reference.cases.find(x=>x.id==='business-stats/all/1');
+  const input=fs.readFileSync(path.join(__dirname,'fixtures/ocr',reference.assets[row.image].file)).toString('base64');
+  const fields=['hp','attack','defense','sp_attack','sp_defense','speed'],expected=[];
+  for(const field of fields)expected.push({field,...await client.read(input,'',{...row.params,operation:'field',field})});
+  assert.deepEqual(await client.read(input,'',{...row.params,operation:'fields',fields}),{results:expected});
+  const partial=await client.read(input,'',{...row.params,operation:'fields',fields:['hp','unknown','attack']});
+  assert.deepEqual(partial.results,expected.slice(0,1));assert.equal(partial.error.field,'unknown');assert.match(partial.error.message,/未知 OCR 项目/);
+  await assert.rejects(client.read(input,'',{operation:'fields',fields:[]}),/OCR 项目列表无效/);
+});
+
 test('shared snapshots retain exact OCR results after the camera changes and are released explicitly',async t=>{
   const client=new OcrClient();
   const publisher=new NativeJsonl('script-frame-source',{executable:path.resolve(__dirname,'../runtime/build/Release/script-frame-source.exe'),args:[]});
