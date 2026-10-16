@@ -43,6 +43,9 @@ async function sessionRows(mode,frozen,native,cases,revision){
     await old.ready;await native.ready;
     for(const entry of cases){
       const row={id:entry.id,referenceRevision:revision,measurement:'Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.',python:[],cpp:[],exactResults:true};
+      if(entry.method==='script.vote')row.tableScope=entry.input.root?
+        (entry.input.loadAllTables?'Both languages construct all five sidecar runtimes.':'Python callback oracle constructs Seed only; native diagnostic endpoint constructs all five sidecars. See vote-matched-tables and vote-compute rows.'):
+        'No sidecars. These operations never query Seed tables; full output must still equal the original oracle.';
       for(let round=-1;round<5;++round)for(const kind of round%2?['python','cpp']:['cpp','python']){
         const start=performance.now();const value=await (kind==='python'?old:native).call(entry.method,entry.input,60000);
         const elapsed=performance.now()-start;assert.deepEqual(semantic(value),semantic(entry.expected),entry.id+' '+kind);
@@ -116,6 +119,8 @@ async function videoHost(kind,row,frozen,project,video){
   // results, and isolate session computation from project table construction.
   const pureVote=callbackCases.find(row=>row.id==='vote/random-731-0');
   callbackCases.push({...pureVote,id:'vote-compute/random-731-0',input:{...pureVote.input,root:''}});
+  for(const entry of callbackCases.filter(row=>row.id.startsWith('vote/')))
+    callbackCases.push({...entry,id:entry.id.replace('vote/','vote-matched-tables/'),input:{...entry.input,loadAllTables:true}});
   if(enabled('sessions'))await sessionRows('sessions',frozen,new NativeJsonl('script'),callbackCases,bingo.reference_revision);
   if(enabled('starter')){
     const starterFrozen=archive(starters.reference_revision,'starter-reference',['third_party/Project_Xs','tests/automation/test_starter_flow.py']);

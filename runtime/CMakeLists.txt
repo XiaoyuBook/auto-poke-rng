@@ -137,6 +137,9 @@ add_custom_command(TARGET poke-runtime POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${RAPIDFUZZ_ROOT}/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/RapidFuzz-LICENSE.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:poke-runtime> $<TARGET_FILE_DIR:poke-runtime> COMMAND_EXPAND_LISTS)
 enable_testing()
+add_executable(stream-bytes-tests tests/stream_bytes_tests.cpp)
+target_include_directories(stream-bytes-tests PRIVATE include)
+add_test(NAME runtime-stream-bytes COMMAND stream-bytes-tests)
 add_executable(fingerprint-work-tests tests/fingerprint_work_tests.cpp)
 target_link_libraries(fingerprint-work-tests PRIVATE runtime_core)
 add_custom_command(TARGET fingerprint-work-tests POST_BUILD

@@ -4,6 +4,7 @@
 #include "frlg_script_compute.hpp"
 #include "ecs_text.hpp"
 #include "ecs_value.hpp"
+#include "stream_bytes.hpp"
 #include <algorithm>
 #include <fstream>
 #include <limits>
@@ -20,7 +21,7 @@ Json read_json(const std::filesystem::path& root, const char* filename, const ch
     const auto path=root/wide(filename); std::ifstream stream(path,std::ios::binary);
     if (!stream) return nullptr;
     try {
-        std::string text((std::istreambuf_iterator<char>(stream)),{});
+        const auto text = read_stream_bytes(stream);
         if (text.starts_with("\xef\xbb\xbf")) throw std::runtime_error("UTF-8 BOM");
         return Json::parse(text);
     } catch (...) {

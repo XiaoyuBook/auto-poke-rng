@@ -37,6 +37,13 @@ def sessions(method, data):
         ignored = ('emit', 'update')
     else:
         session = CalibrationVoteSession(seed_runtime=SeedTableRuntime.from_project(Path(data['root'])) if data['root'] else None)
+        if data.get('loadAllTables'):
+            # Match the native diagnostic endpoint's five-table construction,
+            # separately from the original Seed-only callback oracle.
+            project = Path(data['root'])
+            bound = session.seed_runtime.extern_functions()
+            for runtime in (DataRuntime, CatalogRuntime, TextRuntime, WildDataRuntime):
+                bound.update(runtime.from_project(project).extern_functions())
         results, ignored = [], ('seed_runtime', 'emit')
     callbacks = session.extern_functions()
     for operation in data['calls']:
@@ -174,6 +181,10 @@ else:
         from frlg_planner.automation.frlg_bingo_runtime import BingoSession
         from frlg_planner.automation.frlg_vote_runtime import CalibrationVoteSession
         from frlg_planner.automation.seed_table_runtime import SeedTableRuntime
+        from frlg_planner.automation.frlg_data_runtime import DataRuntime
+        from frlg_planner.automation.frlg_catalog_runtime import CatalogRuntime
+        from frlg_planner.automation.frlg_text_runtime import TextRuntime
+        from frlg_planner.automation.frlg_wild_data_runtime import WildDataRuntime
         execute = sessions
     elif mode == 'starter':
         import automation_host
