@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
+import App from '../src/App';
 import { afterEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createRequire } from 'node:module';
@@ -20,6 +21,37 @@ function fixture(){
   window.desktop={automation:api,scripts:{list:vi.fn(async()=>({files:[],folders:[],warnings:[]}))}};
   return {snapshot,api};
 }
+
+test('switching to FRLG hides BDSP automatic Seed and tab navigation while keeping its labeled stop control', async () => {
+  const {snapshot,api}=fixture();
+  snapshot.state={revision:1,status:'running',kind:'tid',runId:'bdsp-tid',message:'',progress:null,
+    capture:{stage:'complete',captured:64,target:64},seed:{seed:{words:['12345678','9ABCDEF0','11111111','22222222'],pair:['123456789ABCDEF0','1111111122222222']}}};
+  window.desktop.getMetadata=async()=>({name:'test',version:'0.1.0',platform:'win32'});
+  window.desktop.devices={getState:async()=>({video:{status:'connected',session:'bdsp-video',width:640,height:480},controller:{status:'idle'}}),
+    onState:()=>()=>{},onEvent:()=>()=>{},video:{onSnapshot:()=>()=>{},getSnapshot:async()=>null}};
+  api.log=vi.fn(async()=>{});
+  const listeners=new Set();
+  api.onState.mockImplementation(listener=>{listeners.add(listener);return()=>listeners.delete(listener);});
+  render(<App/>);
+  const changeGame=label=>{
+    fireEvent.click(screen.getByRole('button',{name:/切换游戏/}));
+    fireEvent.click(screen.getByRole('menuitemradio',{name:new RegExp(label)}));
+  };
+  changeGame('珍钻复刻');
+  fireEvent.click(within(screen.getByRole('navigation',{name:'工作区'})).getByRole('button',{name:'自动流程'}));
+  expect(await screen.findByRole('button',{name:'返回运行页'})).toBeTruthy();
+  expect(await screen.findByRole('region',{name:'自动流程 Seed'})).toBeTruthy();
+  changeGame('火叶');
+  expect(screen.getByRole('region',{name:'火叶自动流程工作区'})).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'返回运行页'})).toBeNull();
+  expect(document.querySelector('.automation-video-overlay')).toBeNull();
+  const backgroundStop=screen.getByRole('button',{name:'珍钻复刻 · 自动 TID运行中 · 停止'});
+  act(()=>{for(const listener of listeners)listener({...snapshot,state:{...snapshot.state,revision:2}});});
+  expect(screen.queryByRole('button',{name:'返回运行页'})).toBeNull();
+  expect(document.querySelector('.automation-video-overlay')).toBeNull();
+  fireEvent.click(backgroundStop);
+  expect(api.stop).toHaveBeenCalledOnce();
+});
 
 test('starter built-in mode removes script pickers and saves the complete automatic draft',async()=>{
   const {api,snapshot}=fixture();

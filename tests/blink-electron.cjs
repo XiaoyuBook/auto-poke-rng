@@ -23,6 +23,9 @@ app.whenReady().then(async () => {
   const until = async (code, name) => { for (let i = 0; i < 300; i++) { if (await js(code)) return; await delay(30); } throw Error(name); };
   const click = async text => js(`Array.from(document.querySelectorAll('button')).find(x=>x.textContent===${JSON.stringify(text)}).click()`);
   ipcMain.handle('app:metadata', () => ({ name: 'Auto Poke RNG', version: 'test', platform: 'win32' }));
+  ipcMain.handle('automation:state', () => null);
+  ipcMain.handle('automation:log', () => {});
+  ipcMain.handle('frlg-automation:state', () => null);
   const loadWindow = (window, query = {}) => window.loadFile(path.join(root, 'dist/index.html'), { query });
   registerPanelWindows({ getMainWindow: () => main, loadWindow });
   const scriptRoot = fs.mkdtempSync(path.join(output, 'scripts-'));
@@ -139,6 +142,34 @@ app.whenReady().then(async () => {
       [...badge.querySelectorAll('code')].every(x=>x.getBoundingClientRect().right<=area.right+1);
   })()`), true, 'full hexadecimal seeds remain readable in the video at a small window width');
   fs.writeFileSync(path.join(output, 'blink-result-1100.png'), (await main.webContents.capturePage()).toPNG());
+  const trackingFixture = { revision: blink.getState().revision + 2000, mode: 'recover', status: 'tracking', captured: 40, target: 40, message: '正在持续推进',
+    result: { words: ['FFFFFFFF', 'FFFFFFFF', '87654321', '12345678'], pair: ['FFFFFFFFFFFFFFFF', '8765432112345678'], mode: 'recover', matchedAdvance: null, capturedAt: 1234, blinks: [], intervals: [] },
+    tracking: { advances: 189, phase: 'tracking', nextIn: .5, countdown: null } };
+  main.webContents.send('blink:state', trackingFixture);
+  await until(`document.querySelector('.run-state')?.textContent==='当前帧数 189'`, 'BDSP tracking status');
+  await js(`window.switchingPreview=document.querySelector('.preview-frame')`);
+  const changeGame = async label => {
+    await js(`document.querySelector('[aria-label^="切换游戏"]').click()`);
+    await js(`Array.from(document.querySelectorAll('[role=menuitemradio]')).find(x=>x.textContent.includes(${JSON.stringify(label)})).click()`);
+  };
+  for (const [index, label] of ['火叶', '剑盾'].entries()) {
+    await changeGame(label);
+    await until(`document.querySelector('.run-state')?.textContent==='待命' && document.querySelector('.video-roi-host')?.hidden`, `${label} hides BDSP status`);
+    main.webContents.send('blink:state', { ...trackingFixture, revision: trackingFixture.revision + index + 1 });
+    await js(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
+    if (label === '火叶') {
+      await click('自动流程');
+      await until(`Boolean(document.querySelector('.frlg-automation-workspace'))`, 'FRLG automation ready');
+    } else {
+      assert.equal(await js(`document.querySelector('.topbar h1').textContent==='脚本编辑' && !document.querySelector('.frlg-home-workspace, .bdsp-home-workspace') && [...document.querySelectorAll('.sidebar-nav button')].every(button=>button.textContent==='脚本编辑')`), true, 'SWSH opens only its available shared script workspace');
+    }
+    assert.equal(await js(`!document.querySelector('.blink-video-overlay, .automation-video-overlay, .video-roi-overlay') && document.querySelector('.video-roi-host').hidden && document.querySelector('.run-state').textContent==='待命' && !document.querySelector('.run-state .status-dot.success')`), true, `${label} keeps BDSP Seed, frame count and recognition overlays out of view`);
+    assert.equal(await js(`window.switchingPreview===document.querySelector('.preview-frame') && window.originalLogs===document.querySelector('.persistent-logs')`), true, 'switching games preserves the shared video and logs');
+    fs.writeFileSync(path.join(output, `blink-switch-${index === 0 ? 'frlg' : 'swsh'}-1100.png`), (await main.webContents.capturePage()).toPNG());
+    await changeGame('珍钻复刻');
+    await click('眨眼捕获');
+    await until(`document.querySelector('[aria-label="捕获 Seed 0"]')?.textContent==='FFFFFFFFFFFFFFFF' && document.querySelector('.run-state')?.textContent==='当前帧数 189'`, 'returning to BDSP preserves its capture result');
+  }
   await Promise.all([blink.close(), devices.close(), rng.close()]); notifications.close();
   clearTimeout(timer); console.log('Blink Electron shared-frame, selection, lifecycle and layout checks passed'); app.exit(0);
 }).catch(async error => {
