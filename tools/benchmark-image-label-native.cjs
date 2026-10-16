@@ -16,18 +16,21 @@ function oldMatch(params){return new Promise((resolve,reject)=>{
   child.stdin.end(JSON.stringify(params));
 });}
 (async()=>{
-  const matcher=new ImageLabelMatcher();
   const report={timestamp:new Date().toISOString(),cpu:os.cpus()[0].model,referenceRevision:reference.reference_revision,
-    measurement:'serial complete one-shot workers, all trials include process startup; exact output asserted',rows:[]};
-  try {
-    for(const id of ['screen/5','screen/14','screen/11']) {
-      const row=reference.cases.find(x=>x.id===id),params=request(row),measurements={id,python:[],cpp:[]};
-      for(const kind of ['python','cpp'])for(let i=0;i<3;++i){const start=performance.now();const actual=await (kind==='python'?oldMatch(params):matcher.match(params));
-        measurements[kind].push(performance.now()-start);assert.deepEqual(actual,row.result,kind+':'+id);}
-      report.rows.push(measurements);console.log(measurements);
+    measurement:'Production matcher; three fresh services per method, each with one cold request and four warm requests. Python remains one-shot. Serial timing to usable result, exact output asserted outside timing.',rows:[]};
+  for(const id of ['screen/5','screen/14','screen/11']) {
+    const row=reference.cases.find(x=>x.id===id),params=request(row),measurements={id,python:[],cppCold:[],cppWarm:[]};
+    for(let round=0;round<3;++round){
+      let start=performance.now();const python=await oldMatch(params);
+      measurements.python.push(performance.now()-start);assert.deepEqual(python,row.result,id);
+      const matcher=new ImageLabelMatcher();
+      try{for(let i=0;i<5;++i){start=performance.now();const actual=await matcher.match(params);
+        measurements[i===0?'cppCold':'cppWarm'].push(performance.now()-start);assert.deepEqual(actual,row.result,id);}}
+      finally{const exits=[...matcher.children].map(child=>new Promise(resolve=>child.once('exit',resolve)));matcher.close();await Promise.all(exits);}
     }
-    report.workerFiles=['poke-runtime.exe','opencv_world4120.dll'].map(name=>({name,bytes:fs.statSync(path.join(root,'runtime/bin/Release',name)).size}));
-    report.workerBytes=report.workerFiles.reduce((sum,file)=>sum+file.bytes,0);
-    const output=path.join(root,'node_modules/.tmp/cpp-migration/image-label-performance.json');fs.mkdirSync(path.dirname(output),{recursive:true});fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');
-  }finally{matcher.close();}
+    report.rows.push(measurements);console.log(measurements);
+  }
+  report.workerFiles=['poke-runtime.exe','opencv_world4120.dll'].map(name=>({name,bytes:fs.statSync(path.join(root,'runtime/bin/Release',name)).size}));
+  report.workerBytes=report.workerFiles.reduce((sum,file)=>sum+file.bytes,0);
+  const output=path.join(root,'node_modules/.tmp/cpp-migration/image-label-performance.json');fs.mkdirSync(path.dirname(output),{recursive:true});fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');
 })().catch(error=>{console.error(error);process.exitCode=1;});

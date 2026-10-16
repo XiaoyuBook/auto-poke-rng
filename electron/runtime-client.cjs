@@ -5,11 +5,12 @@ const { runtimeExecutable } = require('./runtime-path.cjs');
 
 // One supervised child per hardware role. A stalled video driver never kills the controller.
 class RuntimeClient extends EventEmitter {
-  constructor({ role = 'video', executable, testMode = false } = {}) {
+  constructor({ role = 'video', executable, testMode = false, maxResponseLength = 2 * 1024 * 1024 } = {}) {
     super();
     this.role = role;
     this.executable = runtimeExecutable(executable);
     this.testMode = testMode;
+    this.maxResponseLength = maxResponseLength;
     this.pending = new Map(); this.counter = 0; this.child = null; this.starting = null;
   }
   async start() {
@@ -39,7 +40,7 @@ class RuntimeClient extends EventEmitter {
       child.stdout.setEncoding('utf8');
       child.stdout.on('data', chunk => {
         buffer += chunk;
-        if (buffer.length > 2 * 1024 * 1024) { fail(new Error('运行时响应超过限制。')); child.kill(); return; }
+        if (buffer.length > this.maxResponseLength) { fail(new Error('运行时响应超过限制。')); child.kill(); return; }
         let newline;
         while ((newline = buffer.indexOf('\n')) >= 0) {
           const line = buffer.slice(0, newline); buffer = buffer.slice(newline + 1);

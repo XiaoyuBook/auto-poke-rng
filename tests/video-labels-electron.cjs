@@ -3,7 +3,17 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {registerDevices}=require('../electron/devices.cjs');
+// Render detached production panels offscreen so capturePage has a compositor
+// without showing test windows on the user's desktop.
+const Module=require('node:module'),load=Module._load;
+Module._load=function(id,...args){
+  const exports=load.call(this,id,...args);
+  return id==='electron'?{...exports,BrowserWindow:new Proxy(BrowserWindow,{construct(Target,[options]){
+    return new Target({...options,webPreferences:{...options.webPreferences,offscreen:true,backgroundThrottling:false}});
+  }})}:exports;
+};
 const {registerPanelWindows}=require('../electron/panel-windows.cjs');
+Module._load=load;
 const {registerScriptFiles}=require('../electron/script-files.cjs');
 const root=path.resolve(__dirname,'..');
 process.env.AUTO_POKE_PYTHON=path.join(root,'node_modules/.tmp/no-image-label-python.exe');
@@ -53,6 +63,8 @@ app.whenReady().then(async()=>{
   const reference=await js(video,`document.querySelector('.snapshot-video').src`);
   await button(video,'搜索测试');
   await until(()=>js(video,`Boolean(document.querySelector('[alt="实时匹配画面"]'))`),'native preview search');
+  await until(()=>js(video,`(()=>{const image=document.querySelector('[alt="实时匹配画面"]');return image?.complete && image.naturalWidth>0;})()`),'native preview image decoded');
+  fs.writeFileSync(path.join(output,'native-preview.png'),(await video.webContents.capturePage()).toPNG());
   assert.equal(await js(video,`document.querySelector('.snapshot-video').src`),reference);
   await js(video,`(()=>{const input=document.querySelector('[aria-label="最低匹配度"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'90');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   await button(video,'保存标签');
