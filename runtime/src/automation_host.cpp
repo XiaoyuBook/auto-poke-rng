@@ -9,10 +9,9 @@
 #include "bdsp_reverse.hpp"
 #include "bdsp_shiny.hpp"
 #include "shared_frames.hpp"
+#include "shared_image.hpp"
 #include "legacy_windows_error.hpp"
 #include "ecs_value.hpp"
-#include <wincrypt.h>
-#include <opencv2/imgcodecs.hpp>
 #include <atomic>
 #include <condition_variable>
 #include <map>
@@ -133,15 +132,8 @@ struct Session {
         }
     }
     Json ocr_operation(const cv::Mat& image, const std::string& operation, Json options=Json::object()) {
-        std::vector<unsigned char> png;
-        if (!cv::imencode(".png", image, png)) throw Error("RuntimeError", "OCR 图像编码失败");
-        DWORD length = 0;
-        constexpr DWORD flags = CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF;
-        if (!CryptBinaryToStringA(png.data(), DWORD(png.size()), flags, nullptr, &length)) throw Error("RuntimeError", "OCR 图像编码失败");
-        std::string encoded(length, '\0');
-        if (!CryptBinaryToStringA(png.data(), DWORD(png.size()), flags, encoded.data(), &length)) throw Error("RuntimeError", "OCR 图像编码失败");
-        if (!encoded.empty() && encoded.back() == '\0') encoded.pop_back();
-        Json params = {{"imageBase64", encoded}, {"operation", operation}};params.update(options);
+        SharedImage snapshot(image);
+        Json params = {{"sharedImage", snapshot.descriptor()}, {"operation", operation}};params.update(options);
         return request("ocr", params);
     }
     Json ocr(const cv::Mat& image,const std::string& field){return ocr_operation(image,"text",field.empty()?Json::object():Json{{"field",field}});}

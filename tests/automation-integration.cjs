@@ -313,6 +313,18 @@ test('C04: stopping forbids all late script/search calls and releases the resour
   assert.equal(f.automation.getState().state.status,'stopped');assert.equal(f.trace.at(-1),'release');
 });
 
+test('BDSP forwards the captured shared OCR snapshot without taking another screenshot',async t=>{
+  const f=fixture(t);await f.invoke('start',f.input);
+  const sharedImage={version:1,mapping:'Local\\AutoPokeImage-fixture',width:1920,height:1080};
+  let received;
+  f.devices.ocr.readShared=async(source,language,options)=>{received={source,language,options};return {text:'定点',confidence:1};};
+  assert.deepEqual(await f.callbacks().request('ocr',{sharedImage,operation:'text',field:'shiny_dialog'}),{text:'定点',confidence:1});
+  assert.deepEqual(received.source,sharedImage);
+  assert.equal(received.options.field,'shiny_dialog');
+  assert.ok(received.options.regions.nature);
+  assert.ok(!f.trace.includes('frame'));
+});
+
 test('automatic task completion sends one QQ notification with target and final detail',async t=>{
   const f=fixture(t),root=f.devices.runner.rootDirectory;let rootCalls=0;
   f.devices.runner.rootDirectory=()=>{rootCalls++;return root;};

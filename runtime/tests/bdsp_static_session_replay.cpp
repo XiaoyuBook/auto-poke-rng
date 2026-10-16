@@ -1,6 +1,8 @@
 // Only clocks, camera reads and scheduling are injected. No workflow, OCR
 // protocol, reverse, search-row decoding or timer implementation is replaced.
 #include "automation_host.hpp"
+#include "shared_image.hpp"
+#include <wincrypt.h>
 #include <opencv2/imgcodecs.hpp>
 #include <filesystem>
 #include <fstream>
@@ -61,7 +63,19 @@ int wmain(int argc,wchar_t** argv){
             const double seconds=action=="press"?params.at("durationMs").get<double>()/1000:action=="position"?.44:.09;
             std::lock_guard lock(fixture_mutex);clock+=seconds;perf+=seconds;
         }
-        std::lock_guard lock(output);std::cout<<event.dump()<<std::endl;
+        auto normalized=event;
+        if(event.value("event",std::string())=="request"&&event.at("method")=="ocr") {
+            // Compare captured pixels with the frozen Python PNG oracle. Only
+            // the test adapter restores its wire format; production uses SHM.
+            SharedImage snapshot(event.at("params").at("sharedImage"));
+            std::vector<unsigned char> png;cv::imencode(".png",snapshot.image(),png);
+            DWORD length=0;constexpr DWORD flags=CRYPT_STRING_BASE64|CRYPT_STRING_NOCRLF;
+            CryptBinaryToStringA(png.data(),DWORD(png.size()),flags,nullptr,&length);
+            std::string encoded(length,'\0');CryptBinaryToStringA(png.data(),DWORD(png.size()),flags,encoded.data(),&length);
+            if(!encoded.empty()&&encoded.back()=='\0')encoded.pop_back();
+            normalized["params"].erase("sharedImage");normalized["params"]["imageBase64"]=encoded;
+        }
+        std::lock_guard lock(output);std::cout<<normalized.dump()<<std::endl;
     };
     emit({{"event","runtime.ready"},{"role","automation"},{"protocol",1}});std::string line;if(!std::getline(std::cin,line))return 2;
     run_host(std::cin,emit,Json::parse(line),services);

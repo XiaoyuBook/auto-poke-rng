@@ -56,7 +56,7 @@ test('production TID host uses native capture, preserves script failures and can
       const video=await publisher.call('start',{path:path.join(root,'tests/fixtures/blink/open-frame.png')});
       const events=[],requests=[];let entered,release;const pending=new Promise(resolve=>{entered=resolve;});
       active=startWorker({...config,video,blink:{...config.blink,sourceWidth:99},parameters:{...config.parameters,start:'capture'}},{spawnProcess,event:row=>events.push(row),request:async(method,params)=>{
-        requests.push({method,params});assert.equal(method,'ocr');assert.deepEqual(Object.keys(params).sort(),['imageBase64','operation']);
+        requests.push({method,params});assert.equal(method,'ocr');assert.deepEqual(Object.keys(params).sort(),['operation','sharedImage']);
         entered();return new Promise(resolve=>{release=resolve;});
       }});
       await awaitEvent(pending);const result=await active.stop();assert.equal(result.status,'stopped');release({text:''});await exited(children.at(-1));

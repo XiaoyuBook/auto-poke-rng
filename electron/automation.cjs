@@ -168,7 +168,10 @@ function registerAutomation({ipcMain,getMainWindow,getWindows,devices,rng,blink,
   });
   const captureNotificationImage=run=>captureTaskImage({notifications,outcome:run.finalStatus,captureImage:image,encodeImage:encodeNotificationImage,
     onError:message=>store.log(message,'QQ通知','warning',{runId:run.id,round:run.round})});
-  const ocrRequest=async(params,rows=store.data.config.ocr)=>devices.ocr.read(params.imageBase64||await image(),'',{...params,regions:Object.fromEntries(rows.map(row=>[row.id,['x','y','width','height'].map(key=>row.rect[key])]))});
+  const ocrRequest=async(params,rows=store.data.config.ocr)=>{
+    const options={...params,regions:Object.fromEntries(rows.map(row=>[row.id,['x','y','width','height'].map(key=>row.rect[key])]))};
+    return params.sharedImage?devices.ocr.readShared(params.sharedImage,'',options):devices.ocr.read(params.imageBase64||await image(),'',options);
+  };
   const effectiveInput=input=>{
     if(input?.kind!=='static')return input;
     const config=projectStaticConfig(input.config);

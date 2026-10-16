@@ -4,6 +4,22 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {OcrClient}=require('../electron/ocr-client.cjs');
 const reference=require('./fixtures/ocr/reference.json');
+const {NativeJsonl}=require('./native-jsonl.cjs');
+
+test('shared snapshots retain exact OCR results after the camera changes and are released explicitly',async t=>{
+  const client=new OcrClient();
+  const publisher=new NativeJsonl('script-frame-source',{executable:path.resolve(__dirname,'../runtime/build/Release/script-frame-source.exe'),args:[]});
+  t.after(async()=>{await client.close();await publisher.close();});
+  for(const id of ['layout-zh-light24/reader','business-notes/all/0','business-stats/all/1']) {
+    const row=reference.cases.find(x=>x.id===id);
+    await publisher.call('start',{path:path.join(__dirname,'fixtures/ocr',reference.assets[row.image].file)});
+    const {sharedImage}=await publisher.call('snapshot');
+    await publisher.call('start',{path:path.join(__dirname,'fixtures/ocr/layout-negative-0.png')});
+    assert.deepEqual(await client.readShared(sharedImage,'',row.params),row.result);
+    await publisher.call('release-snapshot');
+    await assert.rejects(client.readShared(sharedImage),/Cannot open image snapshot/);
+  }
+});
 test('the production OCR client uses native inference when Python is unavailable',async t=>{
   const previous=process.env.AUTO_POKE_PYTHON;process.env.AUTO_POKE_PYTHON='Z:/python-not-installed.exe';
   const client=new OcrClient();t.after(async()=>{await client.close();if(previous===undefined)delete process.env.AUTO_POKE_PYTHON;else process.env.AUTO_POKE_PYTHON=previous;});

@@ -82,6 +82,17 @@ class OcrClient {
     if (typeof imageBase64 !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64) || Buffer.byteLength(imageBase64, 'base64') > MAX_IMAGE_BYTES) {
       throw new Error('OCR 图像无效或过大。');
     }
+    const { sharedImage, ...rest } = options;
+    return this.request({ ...rest, imageBase64, language });
+  }
+
+  async readShared(sharedImage, language = '', options = {}) {
+    if (!sharedImage || sharedImage.version !== 1 || typeof sharedImage.mapping !== 'string') throw new Error('OCR 共享图像无效。');
+    const { imageBase64, ...rest } = options;
+    return this.request({ ...rest, sharedImage, language });
+  }
+
+  async request(params) {
     const child = await this.start();
     if (!child || child !== this.child || child.killed || child.stdin.destroyed) throw new Error('OCR 引擎不可用。');
     if (this.pending.size >= 32) throw new Error('OCR 请求过多，请稍后再试。');
@@ -92,7 +103,7 @@ class OcrClient {
         if (this.child === child) void this.close();
       }, 30000);
       this.pending.set(id, { resolve, reject, timer, child });
-      child.stdin.write(JSON.stringify({ version: 1, id, params: { ...options, imageBase64, language } }) + '\n');
+      child.stdin.write(JSON.stringify({ version: 1, id, params }) + '\n');
     });
   }
 
