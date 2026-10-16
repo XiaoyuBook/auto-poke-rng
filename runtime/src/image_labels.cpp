@@ -36,23 +36,33 @@ std::vector<uint8_t> decode_base64(const std::string& text,const std::string& me
     if(length&&!CryptStringToBinaryA(text.data(),DWORD(text.size()),CRYPT_STRING_BASE64,bytes.data(),&length,nullptr,nullptr))invalid(message);
     return bytes;
 }
-struct Template {cv::Mat image, alpha;};
-Template decode_template(const std::string& encoded,const std::string& name) {
+cv::Mat edge_detect(const cv::Mat& image,int method);
+struct Template {
+    cv::Mat image, alpha;
+    std::array<cv::Mat,2> edges;
+    size_t bytes() const {size_t total=image.total()*image.elemSize()+alpha.total()*alpha.elemSize();for(const auto& edge:edges)total+=edge.total()*edge.elemSize();return total;}
+    void prepare(int method) {if((method==11||method==12)&&edges[method-11].empty())edges[method-11]=edge_detect(image,method);}
+};
+Template decode_template(const std::string& encoded,const std::string& name,int method=0) {
     struct Entry {std::string encoded,name;Template value;};
-    static std::mutex mutex;static std::list<Entry> cache;
+    static std::mutex mutex;static std::list<Entry> cache;static size_t bytes=0;
     std::lock_guard lock(mutex);
+    const auto trim=[&]{while(cache.size()>128||bytes>64*1024*1024){bytes-=cache.back().value.bytes();cache.pop_back();}};
     const auto found=std::find_if(cache.begin(),cache.end(),[&](const Entry& entry){return entry.encoded==encoded&&entry.name==name;});
-    if(found!=cache.end()){cache.splice(cache.begin(),cache,found);return cache.front().value;}
+    if(found!=cache.end()){
+        const auto before=found->value.bytes();found->value.prepare(method);bytes+=found->value.bytes()-before;
+        cache.splice(cache.begin(),cache,found);auto value=cache.front().value;trim();return value;
+    }
     const auto quoted_name=ecs::repr(Json(name));
-    auto bytes=decode_base64(encoded,"Image label "+quoted_name+" has invalid base64 data");
-    cv::Mat image;if(!bytes.empty())image=cv::imdecode(bytes,cv::IMREAD_UNCHANGED);
+    auto decoded=decode_base64(encoded,"Image label "+quoted_name+" has invalid base64 data");
+    cv::Mat image;if(!decoded.empty())image=cv::imdecode(decoded,cv::IMREAD_UNCHANGED);
     if(image.empty())invalid("Image label "+quoted_name+" contains an invalid image");
     Template value;
     if(image.channels()==1)cv::cvtColor(image,value.image,cv::COLOR_GRAY2BGR);
     else if(image.channels()==3)value.image=image;
     else if(image.channels()==4){cv::cvtColor(image,value.image,cv::COLOR_BGRA2BGR);cv::extractChannel(image,value.alpha,3);}
     else invalid("Image label "+quoted_name+" has unsupported channels");
-    cache.push_front({encoded,name,value});if(cache.size()>128)cache.pop_back();return value;
+    value.prepare(method);cache.push_front({encoded,name,value});bytes+=value.bytes();trim();return value;
 }
 cv::Mat edge_detect(const cv::Mat& image,int method) {
     cv::Mat gray,result;cv::cvtColor(image,gray,cv::COLOR_BGR2GRAY);
@@ -113,12 +123,12 @@ ImageSearchResult ImageLabel::search(const cv::Mat& frame,const LabelOcrReader& 
         return {name,string_match_simple(text,image_base64)*confidence*100.0,{int(target_rect[0]-range_rect[0]),int(target_rect[1]-range_rect[1])},range_rect,target_rect,text};
     }
     auto search_image=frame(validate_rect(range_rect,frame,"Range"));
-    const auto value=decode_template(image_base64,name);auto pattern=value.image;
+    const auto value=decode_template(image_base64,name,method);auto pattern=value.image;
     cv::Point location(-1,-1);double fraction=0;
     if(method==14||method<=5||method==11||method==12) {
         if(method==14&&value.alpha.empty())invalid("EasyCon method 14 requires an alpha mask");
         if(pattern.rows>search_image.rows||pattern.cols>search_image.cols)invalid("Search image is smaller than the EasyCon template");
-        if(method==11||method==12){search_image=edge_detect(search_image,method);pattern=edge_detect(pattern,method);}
+        if(method==11||method==12){search_image=edge_detect(search_image,method);pattern=value.edges[method-11];}
         cv::Mat result;
         const int cv_method=method==14?cv::TM_SQDIFF_NORMED:method>5?cv::TM_CCOEFF_NORMED:method;
         cv::matchTemplate(search_image,pattern,result,cv_method,method==14?value.alpha:cv::Mat());

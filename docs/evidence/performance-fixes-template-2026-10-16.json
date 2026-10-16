@@ -1,0 +1,87 @@
+{
+  "measurement": "12 warm searches per method/size, native OpenCV single thread, deterministic 1280x720 random frame, exact score/location comparison; allocation counts assert removed template preprocessing, elapsed means are descriptive and include full frame search",
+  "before": [
+    {
+      "meanMs": 24.159291666666665,
+      "method": 11,
+      "score": 98.87462854385376,
+      "templateAllocations": 60,
+      "templateSize": [
+        120,
+        60
+      ]
+    },
+    {
+      "meanMs": 22.700941666666665,
+      "method": 12,
+      "score": 96.20448648929596,
+      "templateAllocations": 60,
+      "templateSize": [
+        120,
+        60
+      ]
+    },
+    {
+      "meanMs": 30.344866666666665,
+      "method": 11,
+      "score": 99.77831542491913,
+      "templateAllocations": 60,
+      "templateSize": [
+        640,
+        360
+      ]
+    },
+    {
+      "meanMs": 34.03570833333333,
+      "method": 12,
+      "score": 99.33018386363983,
+      "templateAllocations": 60,
+      "templateSize": [
+        640,
+        360
+      ]
+    }
+  ],
+  "after": [
+    {
+      "meanMs": 22.204241666666665,
+      "method": 11,
+      "score": 98.87462854385376,
+      "templateAllocations": 0,
+      "templateSize": [
+        120,
+        60
+      ]
+    },
+    {
+      "meanMs": 20.518041666666665,
+      "method": 12,
+      "score": 96.20448648929596,
+      "templateAllocations": 0,
+      "templateSize": [
+        120,
+        60
+      ]
+    },
+    {
+      "meanMs": 31.26970833333333,
+      "method": 11,
+      "score": 99.77831542491913,
+      "templateAllocations": 0,
+      "templateSize": [
+        640,
+        360
+      ]
+    },
+    {
+      "meanMs": 29.920166666666663,
+      "method": 12,
+      "score": 99.33018386363983,
+      "templateAllocations": 0,
+      "templateSize": [
+        640,
+        360
+      ]
+    }
+  ]
+}
