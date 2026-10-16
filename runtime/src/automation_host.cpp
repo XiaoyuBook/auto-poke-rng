@@ -198,7 +198,7 @@ struct Session {
         DialogIo io; io.capture = [&] { return frame(); };
         io.read = [&](const cv::Mat& image) { return required(ocr(image, ""), "text"); };
         io.monotonic = [&] { return clock(); }; io.sleep = [&](double seconds) { sleep(seconds); }; io.stopped = [&] { return cancelled.load(); };
-        return recover_zoom_overlay(io, [&](const std::string& text, const std::string& name) { request("script", {{"text", text}, {"name", name}, {"scriptId", nullptr}}); });
+        return recover_zoom_overlay(io, [&] { request("controller_action", {{"action", "exit_zoom"}}); });
     }
     Json shiny(const std::string& text,const std::string& name,double threshold,bool selection=false){
         const auto id=services.script_id?services.script_id():identifier();
@@ -269,6 +269,7 @@ struct Session {
         io.capture=[&]{return capture();};io.reidentify=[&](const Json& seed){return capture(seed);};io.exit_reidentify=[&](const Json& seed){return capture(seed,false,true);};
         io.search=[&](const Json& seed,const Json& lead,const Json& nature){return search_rows(seed,lead,nature,nullptr,[&](const std::string& method,const Json& params){return request(method,params);});};io.search_sync=io.search;
         io.script=[&](const std::string& text,const std::string& name){request("script",{{"text",text},{"name",name},{"scriptId",nullptr}});};
+        io.record_video=[&]{request("controller_action",{{"action","record_shiny"}});};
         io.shiny=[&](const std::string& text,const std::string& name,double threshold){return shiny(text,name,threshold);};
         io.reverse=[&](const Json& seed,const Json& target){return reverse(seed,target);};io.starter=[&](const Json& seed,const Json& target,int64_t delay){return starter(seed,target,delay);};
         io.delay=[&]{const auto result=estimate_delay_profile(request("delay_profile",Json::object())).at("value");emit({{"event","delay"},{"value",result}});return ecs::integer(result).convert_to<int64_t>();};

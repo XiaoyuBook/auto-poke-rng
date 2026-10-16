@@ -72,7 +72,10 @@ Json replay(const Json& request) {
             io.event = [&](const Json& event) { replay.trace.push_back({"event", event}); };
             io.debug = [&](const std::string& kind, double elapsed, const Json& interval) { replay.trace.push_back({"debug", kind, elapsed, interval}); };
             result = measure_keyword_interval(io, options);
-        } else if (operation == "zoom") result = recover_zoom_overlay(replay.io("frame", "zoom"), [&](const auto& text, const auto& name) { replay.script(text, name); });
+        } else if (operation == "zoom") result = recover_zoom_overlay(replay.io("frame", "zoom"), [&] {
+            // Keep the frozen Python oracle's action representation and fault boundaries.
+            replay.script("WAIT 2000\nHOME DOWN\nWAIT 100\nHOME UP\nWAIT 50\nHOME DOWN\nWAIT 100\nHOME UP\nWAIT 1000\n", "自动退出放大模式");
+        });
         else if (operation == "calibrate") {
             auto io = replay.io("frame", "shiny_dialog");
             io.second_read = [&](const cv::Mat& frame) { return replay.read(frame, "starter_battle"); };

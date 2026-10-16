@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { AutomationStore, defaultFilter, defaults } = require('./automation-store.cjs');
 const { projectStaticConfig } = require('./automation-config.cjs');
 const { STARTER_TIMING, STARTER_MAX_DELAY, resolveBuiltinScript, usesStarterAutomation, starterActions } = require('./starter-automation.cjs');
+const { bdspActions } = require('./bdsp-controller-actions.cjs');
 const { startWorker } = require('./automation-worker.cjs');
 const { createFlow, advanceFlow, isStaleFlowProgress } = require('./automation-flow.cjs');
 const { captureTaskImage } = require('./notification-image.cjs');
@@ -130,24 +131,32 @@ function registerAutomation({ipcMain,getMainWindow,getWindows,devices,rng,blink,
     await script.done; // script.done is emitted only after controller release.
     checkStopped(run);
   };
-  const runStarterAction=async(run,action,scriptId,durationMs)=>{
+  const runControllerAction=async(run,actions,scriptId,action)=>{
     checkStopped(run);
-    if(!usesStarterAutomation(run.input.config)||!['press','position','select'].includes(action))throw Error('御三家控制动作无效');
     if(run.currentScript)throw Error('已有自动控制动作正在运行');
     const script={scriptId:scriptId||randomUUID(),direct:true,stopped:run.cancelledScripts?.delete(scriptId)||false,done:null};
     run.currentScript=script;
     script.done=(async()=>{
       await run.keepalive;checkStopped(run);
       if(script.stopped)return;
+      const started=performance.now();
+      const diagnostic=(status,message)=>{if(action&&run.kind)store.diagnostic(run.id,{event:'controller.action',action,status,round:run.round,actions,durationMs:performance.now()-started,...(message?{message}:{})});};
+      diagnostic('started');
       try{
-        const actions=starterActions(run.target.speciesId,action,durationMs);
         if(actions.length)await devices.controller.sequence({actions});
+        diagnostic(script.stopped||run.stopped?'cancelled':'completed');
       }
-      catch(error){if(!script.stopped)throw error;}
+      catch(error){diagnostic(script.stopped||run.stopped?'cancelled':'failed',error.message);if(!script.stopped)throw error;}
       checkStopped(run);
     })().finally(()=>{run.lastScriptId=script.scriptId;if(run.currentScript===script)run.currentScript=null;});
     return script.done;
   };
+  const runStarterAction=(run,action,scriptId,durationMs)=>{
+    checkStopped(run);
+    if(!usesStarterAutomation(run.input.config)||!['press','position','select'].includes(action))throw Error('御三家控制动作无效');
+    return runControllerAction(run,starterActions(run.target.speciesId,action,durationMs),scriptId);
+  };
+  const runFixedAction=(run,action)=>runControllerAction(run,bdspActions(action),undefined,action);
   const image=captureImage||(async()=>{
     const source=devices.getState().video;
     if(source.status!=='connected')throw Error('请先连接视频源');
@@ -207,7 +216,10 @@ function registerAutomation({ipcMain,getMainWindow,getWindows,devices,rng,blink,
     run.stopped=true;run.failure=failure;run.stopReason=message;
     if(run.calibration){await run.worker?.stop(message);return run.done;}
     if(active===run){store.history(run.id,'stop',[message,state.progress]);update({status:'stopping',message});}
+    const direct=run.currentScript?.direct?run.currentScript:null;
+    if(direct)direct.stopped=true;
     await Promise.allSettled([run.worker?.stop(message),run.stop?.(message),devices.runner.stop(),rng.cancel(),devices.controller.child&&devices.controller.call('controller.stop')]);
+    if(direct)await direct.done.catch(()=>{});
     if(run.done)await run.done;
   };
   const emergencyStop=()=>{void stop('伊机控停止操作');};
@@ -241,6 +253,7 @@ function registerAutomation({ipcMain,getMainWindow,getWindows,devices,rng,blink,
       const request=async(method,params)=>{
         checkStopped(run);
         if(method==='script')return runScript(run,params.text,params.name,params.scriptId);
+        if(method==='controller_action')return runFixedAction(run,params.action);
         if(method==='starter_action')return runStarterAction(run,params.action,params.scriptId,params.durationMs);
         if(method==='stop_script')return stopScript(run,params.scriptId);
         if(method==='ocr')return ocrRequest(params,run.ocr);
@@ -308,7 +321,7 @@ function registerAutomation({ipcMain,getMainWindow,getWindows,devices,rng,blink,
           else if(message.event==='activity'&&message.kind==='reverse'&&state.progress?.phase==='反查个体')update({activity:{kind:message.kind,stage:message.stage,activityId:state.progress.activity_id}});
           else if(message.event==='seed')update({seed:message.seed});
           else if(message.event==='delay')update({roundDelay:message.value});
-          else if(message.event==='keepalive'&&!devices.runner.current&&!run.keepalive){run.keepalive=devices.controller.sequence({actions:[{kind:'button',key:'L',down:true},{kind:'wait',duration_ms:50},{kind:'button',key:'L',down:false}]}).catch(error=>store.log('捕获保活失败：'+error.message,source,'warning',context())).finally(()=>{run.keepalive=null;});}
+          else if(message.event==='keepalive'&&!devices.runner.current&&!run.currentScript&&!run.keepalive){run.keepalive=devices.controller.sequence({actions:[{kind:'button',key:'L',down:true},{kind:'wait',duration_ms:50},{kind:'button',key:'L',down:false}]}).catch(error=>store.log('捕获保活失败：'+error.message,source,'warning',context())).finally(()=>{run.keepalive=null;});}
         }});
       const videoSession=devices.getState().video.session;
       const health=setInterval(()=>{const current=devices.getState();if(current.video.status!=='connected'||current.video.session!==videoSession||current.controller.status!=='connected')void stop('设备已断开或视频源已切换',true);},200);
@@ -353,7 +366,7 @@ function registerAutomation({ipcMain,getMainWindow,getWindows,devices,rng,blink,
   handle('log',row=>store.log(row.message,row.source,row.level));
   handle('ocr',async args=>{
     if(active||auxiliary)throw Error('已有流程正在使用 OCR');
-    const run={id:randomUUID(),stopped:false,scripts:{turn:{path:'BDSP/OCR翻页.txt'}}};auxiliary=run;
+    const run={id:randomUUID(),stopped:false};auxiliary=run;
     const rows=structuredClone(store.data.config.ocr);
     try{
       if(args.operation==='warmup'){await devices.ocr.start();checkStopped(run);return {text:'OCR 已预热'};}
@@ -364,7 +377,7 @@ function registerAutomation({ipcMain,getMainWindow,getWindows,devices,rng,blink,
         for(const fields of [['nature','characteristic'],['hp','attack','defense','sp_attack','sp_defense','speed']]){
           checkStopped(run);const imageBase64=await image();checkStopped(run);
           for(const field of fields){const value=await ocrRequest({operation:'field',field,imageBase64},rows);checkStopped(run);results[field]=String(value.text||'未识别');store.log(`测试全部/${field}：${results[field]}`,'OCR');}
-          if(fields[0]==='nature')await runScript(run,'RIGHT 100\nWAIT 2000\n','turn');
+          if(fields[0]==='nature')await runFixedAction(run,'reverse_page');
         }
         return {text:'测试全部完成',results};
       }

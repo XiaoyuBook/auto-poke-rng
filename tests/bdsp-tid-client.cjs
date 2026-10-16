@@ -62,6 +62,21 @@ test('production TID host uses native capture, preserves script failures and can
       await awaitEvent(pending);const result=await active.stop();assert.equal(result.status,'stopped');release({text:''});await exited(children.at(-1));
       assert.equal(requests.length,1);assert.ok(events.some(row=>row.event==='log'&&row.message==='TID/SID 测种失败: RuntimeError: 画面分辨率已改变，请重新框选；捕获服务将重新运行测种脚本'));
     });
+    await t.test('capture recovery exits zoom through a fixed controller action before rerunning the seed script',async()=>{
+      const video=await publisher.call('start',{path:path.join(root,'tests/fixtures/blink/open-frame.png')});
+      const requests=[];let ocr=0,entered;const pending=new Promise(resolve=>{entered=resolve;});
+      active=startWorker({...config,video,blink:{...config.blink,sourceWidth:99},parameters:{...config.parameters,start:'capture'}},{spawnProcess,request:async(method,params)=>{
+        requests.push({method,params});
+        if(method==='ocr')return {text:++ocr<=2?'缩放 锁定':''};
+        if(method==='controller_action')return null;
+        entered();return new Promise(()=>{});
+      }});
+      await awaitEvent(pending);
+      assert.deepEqual(requests.map(row=>row.method),['ocr','ocr','controller_action','ocr','ocr','script']);
+      assert.deepEqual(requests[2].params,{action:'exit_zoom'});
+      assert.deepEqual(requests.at(-1).params,{text:config.scripts.seed.text,name:config.scripts.seed.path,scriptId:null});
+      assert.equal((await active.stop()).status,'stopped');await exited(children.at(-1));
+    });
     await t.test('stopping a pending script ignores late responses and the next worker is independent',async()=>{
       const requests=[],events=[];let entered,reply;const pending=new Promise(resolve=>{entered=resolve;});
       active=startWorker(config,{spawnProcess,event:row=>events.push(row),request:async(method,params)=>{requests.push({method,params});entered();return new Promise(resolve=>{reply=resolve;});}});

@@ -1,0 +1,176 @@
+{
+  "scope": "Native Release ScriptRunner (diagnostics enabled) versus resident native controller sequence; mock serial device, real waits and 30ms pacing. Three alternating samples each. All action traces and final neutral states checked.",
+  "rows": [
+    {
+      "action": "reverse_page",
+      "waitsMs": 2100,
+      "beforeMs": 2361.9521000000004,
+      "afterMs": 2122.0414,
+      "savedMs": 239.91070000000036,
+      "firstPressBeforeMs": 243.23199999999997,
+      "firstPressAfterMs": 1.531699999999546,
+      "samples": {
+        "ecs": [
+          {
+            "elapsedMs": 2397.9858,
+            "firstPressMs": 274.0779,
+            "scriptProcesses": 1,
+            "controllerRequests": 5,
+            "sequenceRequests": 2
+          },
+          {
+            "elapsedMs": 2361.9521000000004,
+            "firstPressMs": 243.23199999999997,
+            "scriptProcesses": 1,
+            "controllerRequests": 5,
+            "sequenceRequests": 2
+          },
+          {
+            "elapsedMs": 2350.5003000000015,
+            "firstPressMs": 228.46590000000106,
+            "scriptProcesses": 1,
+            "controllerRequests": 5,
+            "sequenceRequests": 2
+          }
+        ],
+        "direct": [
+          {
+            "elapsedMs": 2119.9683999999997,
+            "firstPressMs": 1.7412999999996828,
+            "scriptProcesses": 0,
+            "controllerRequests": 1,
+            "sequenceRequests": 1
+          },
+          {
+            "elapsedMs": 2122.0414,
+            "firstPressMs": 1.3114999999997963,
+            "scriptProcesses": 0,
+            "controllerRequests": 1,
+            "sequenceRequests": 1
+          },
+          {
+            "elapsedMs": 2122.5451999999987,
+            "firstPressMs": 1.531699999999546,
+            "scriptProcesses": 0,
+            "controllerRequests": 1,
+            "sequenceRequests": 1
+          }
+        ]
+      }
+    },
+    {
+      "action": "exit_zoom",
+      "waitsMs": 3250,
+      "beforeMs": 3507.0026,
+      "afterMs": 3290.0434999999998,
+      "savedMs": 216.95910000000003,
+      "firstPressBeforeMs": 2220.8544,
+      "firstPressAfterMs": 2006.8019000000022,
+      "samples": {
+        "ecs": [
+          {
+            "elapsedMs": 3504.2734,
+            "firstPressMs": 2224.193000000001,
+            "scriptProcesses": 1,
+            "controllerRequests": 12,
+            "sequenceRequests": 5
+          },
+          {
+            "elapsedMs": 3507.0026,
+            "firstPressMs": 2217.978900000002,
+            "scriptProcesses": 1,
+            "controllerRequests": 12,
+            "sequenceRequests": 5
+          },
+          {
+            "elapsedMs": 3507.946799999998,
+            "firstPressMs": 2220.8544,
+            "scriptProcesses": 1,
+            "controllerRequests": 12,
+            "sequenceRequests": 5
+          }
+        ],
+        "direct": [
+          {
+            "elapsedMs": 3290.0434999999998,
+            "firstPressMs": 2011.0614000000023,
+            "scriptProcesses": 0,
+            "controllerRequests": 1,
+            "sequenceRequests": 1
+          },
+          {
+            "elapsedMs": 3283.8796,
+            "firstPressMs": 2006.8019000000022,
+            "scriptProcesses": 0,
+            "controllerRequests": 1,
+            "sequenceRequests": 1
+          },
+          {
+            "elapsedMs": 3290.5468,
+            "firstPressMs": 2006.1785999999956,
+            "scriptProcesses": 0,
+            "controllerRequests": 1,
+            "sequenceRequests": 1
+          }
+        ]
+      }
+    },
+    {
+      "action": "record_shiny",
+      "waitsMs": 5000,
+      "beforeMs": 5290.038999999997,
+      "afterMs": 5012.629799999995,
+      "savedMs": 277.4092000000019,
+      "firstPressBeforeMs": 257.94139999999607,
+      "firstPressAfterMs": 1.6864999999961583,
+      "samples": {
+        "ecs": [
+          {
+            "elapsedMs": 5289.8433,
+            "firstPressMs": 242.5902999999962,
+            "scriptProcesses": 1,
+            "controllerRequests": 4,
+            "sequenceRequests": 1
+          },
+          {
+            "elapsedMs": 5290.038999999997,
+            "firstPressMs": 257.94139999999607,
+            "scriptProcesses": 1,
+            "controllerRequests": 4,
+            "sequenceRequests": 1
+          },
+          {
+            "elapsedMs": 5307.374899999995,
+            "firstPressMs": 258.1475999999966,
+            "scriptProcesses": 1,
+            "controllerRequests": 4,
+            "sequenceRequests": 1
+          }
+        ],
+        "direct": [
+          {
+            "elapsedMs": 5013.015099999997,
+            "firstPressMs": 1.6973999999972875,
+            "scriptProcesses": 0,
+            "controllerRequests": 1,
+            "sequenceRequests": 1
+          },
+          {
+            "elapsedMs": 5012.629799999995,
+            "firstPressMs": 1.4566999999951804,
+            "scriptProcesses": 0,
+            "controllerRequests": 1,
+            "sequenceRequests": 1
+          },
+          {
+            "elapsedMs": 5012.585499999994,
+            "firstPressMs": 1.6864999999961583,
+            "scriptProcesses": 0,
+            "controllerRequests": 1,
+            "sequenceRequests": 1
+          }
+        ]
+      }
+    }
+  ]
+}
