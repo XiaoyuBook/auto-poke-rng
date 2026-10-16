@@ -20,7 +20,8 @@ void CaptureService::state(Json value) {
     emit_({{"event","video.state"},{"state",std::move(value)}});
 }
 void CaptureService::stop() {
-    stop_=true; hub_.stop(); jpeg_changed_.notify_all();
+    { std::lock_guard lock(jpeg_mutex_); stop_=true; }
+    hub_.stop(); jpeg_changed_.notify_all();
     if (capture_.joinable()) capture_.join(); // Isolated process: Electron bounds hung driver shutdown.
     if (encoder_.joinable()) encoder_.join();
     { std::lock_guard lock(jpeg_mutex_); preview_.reset(); }
@@ -34,6 +35,11 @@ Json CaptureService::command(const std::string& method,const Json& args) {
         return list;
     }
     if (method=="video.status") return status();
+    if (method=="video.debug"&&test_mode_) {
+        const auto latest=hub_.read();
+        return {{"streams",streams_.load()},{"encoding",encoding_.load()},{"previewEncodes",preview_encodes_.load()},
+                {"previewEncodeMs",double(preview_encode_ns_.load())/1e6},{"frameSequence",latest.frame?latest.frame->sequence:0}};
+    }
     if (method=="video.stop") { stop(); return status(); }
     if (method=="video.start") {
         if (status().value("status","")=="connected" || !stop_) throw Error("BUSY","请先断开当前视频源");
@@ -42,7 +48,7 @@ Json CaptureService::command(const std::string& method,const Json& args) {
         if (backend!="msmf" && backend!="dshow") throw Error("INVALID_ARGUMENT","不支持的采集后端");
         if (!args.contains("deviceId") || !args["deviceId"].is_string()) throw Error("INVALID_ARGUMENT","请选择视频设备");
         if (args["deviceId"]=="synthetic" && !test_mode_) throw Error("INVALID_ARGUMENT","模拟设备仅供测试");
-        stop(); hub_.reset(); stop_=false;
+        stop(); hub_.reset(); preview_encodes_=0;preview_encode_ns_=0;stop_=false;
         state({{"status","connecting"},{"deviceId",args["deviceId"]},{"backend",backend}});
         capture_=std::thread([this,args] { capture_loop(args); });
         encoder_=std::thread([this] { encode_loop(); });
@@ -101,23 +107,31 @@ void CaptureService::capture_loop(Json config) {
         }
     } catch (const Error& error) { if (!stop_) state({{"status","failed"},{"code",error.code},{"message",error.what()}}); }
       catch (const std::exception& error) { if (!stop_) state({{"status","failed"},{"code","CAPTURE_FAILED"},{"message",error.what()}}); }
-    stop_=true; hub_.stop(); jpeg_changed_.notify_all();
+    { std::lock_guard lock(jpeg_mutex_); stop_=true; }
+    hub_.stop(); jpeg_changed_.notify_all();
     if (owned) ReleaseMutex(ownership.get());
 }
 void CaptureService::encode_loop() {
     uint64_t sequence=0;
     try {
         while (!stop_) {
+            { std::unique_lock lock(jpeg_mutex_); jpeg_changed_.wait(lock,[&]{return stop_||streams_>0;}); }
+            if(stop_)break;
             auto read=hub_.read(sequence,false,100ms); if (!read.frame) continue;
+            { std::lock_guard lock(jpeg_mutex_); if(stop_||streams_==0)continue; encoding_=true; }
             auto& frame=*read.frame; sequence=frame.sequence;
+            const auto began=test_mode_?now_ns():0;
             cv::Mat scaled; double scale=std::min(1.0,960.0/frame.bgr.cols);
             cv::resize(frame.bgr,scaled,{},scale,scale,cv::INTER_AREA);
             auto preview=std::make_shared<Preview>(); preview->session=frame.session; preview->sequence=sequence;
-            if (!cv::imencode(".jpg",scaled,preview->jpeg,{cv::IMWRITE_JPEG_QUALITY,82})) continue;
-            { std::lock_guard lock(jpeg_mutex_); preview_=preview; }
+            const bool encoded=cv::imencode(".jpg",scaled,preview->jpeg,{cv::IMWRITE_JPEG_QUALITY,82});
+            if(test_mode_&&encoded){++preview_encodes_;preview_encode_ns_+=now_ns()-began;}encoding_=false;
+            if(!encoded)continue;
+            { std::lock_guard lock(jpeg_mutex_); if(streams_>0)preview_=preview; }
             jpeg_changed_.notify_all(); // One encode, shared by every preview window.
         }
     } catch (const std::exception& error) { emit_({{"event","runtime.log"},{"message",std::string("预览编码失败: ")+error.what()}}); }
+    encoding_=false;
 }
 static void metadata(httplib::Response& response,const FrameRead& read) {
     const auto& frame=*read.frame;
@@ -152,7 +166,12 @@ void CaptureService::routes() {
     server_.Get("/preview",[this](const httplib::Request& request,httplib::Response& response) {
         auto session=request.get_param_value("session");
         if (stop_ || session!=status().value("session",std::string())) { response.status=409; return; }
-        if (++streams_>6) { --streams_; response.status=429; return; }
+        {
+            std::lock_guard lock(jpeg_mutex_);
+            if(streams_>=6){response.status=429;return;}
+            if(streams_++==0)preview_.reset();
+        }
+        jpeg_changed_.notify_all();
         auto cursor=std::make_shared<uint64_t>(0);
         response.set_chunked_content_provider("multipart/x-mixed-replace; boundary=pokeframe",
             [this,cursor,session](size_t,httplib::DataSink& sink) {
@@ -163,7 +182,10 @@ void CaptureService::routes() {
                 *cursor=preview->sequence;
                 auto header="--pokeframe\r\nContent-Type: image/jpeg\r\nContent-Length: "+std::to_string(preview->jpeg.size())+"\r\n\r\n";
                 return sink.write(header.data(),header.size()) && sink.write(reinterpret_cast<const char*>(preview->jpeg.data()),preview->jpeg.size()) && sink.write("\r\n",2);
-            },[this](bool) { --streams_; });
+            },[this](bool) {
+                { std::lock_guard lock(jpeg_mutex_); if(--streams_==0)preview_.reset(); }
+                jpeg_changed_.notify_all();
+            });
     });
 }
 }

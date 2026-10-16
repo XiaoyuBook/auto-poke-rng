@@ -10,6 +10,7 @@ export interface PanelWindowState {
   logSource: LogSource;
   alwaysOnTop: boolean;
   videoLabelsOpen: boolean;
+  windowVisible?: boolean;
 }
 export type PanelAction = { type: 'dock'; tool: PanelTool } | { type: 'clear-logs' };
 export interface PanelWindowsApi {

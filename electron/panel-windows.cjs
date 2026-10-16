@@ -24,7 +24,16 @@ function registerPanelWindows({ getMainWindow, loadWindow }) {
     if (canSend(main)) main.webContents.send('panels:action', action);
   };
 
-  const stateFor = window => ({ detached: [...windows.keys()], logs, logSource, videoLabelsOpen, alwaysOnTop: window.isAlwaysOnTop() });
+  const watchedVisibility = new WeakSet();
+  const stateFor = window => {
+    if (!watchedVisibility.has(window)) {
+      watchedVisibility.add(window);
+      for (const event of ['show', 'hide', 'minimize', 'restore']) window.on(event, broadcast);
+    }
+    // Offscreen compositors explicitly consume rendered frames without an OS window.
+    const windowVisible = window.webContents.isOffscreen() || (window.isVisible() && !window.isMinimized());
+    return { detached: [...windows.keys()], logs, logSource, videoLabelsOpen, alwaysOnTop: window.isAlwaysOnTop(), windowVisible };
+  };
   const broadcast = () => {
     for (const window of [getMainWindow(), ...[...windows.values()].map(item => item.window)]) {
       // An owned window may close after the owner's renderer is destroyed but

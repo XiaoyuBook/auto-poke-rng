@@ -7,8 +7,23 @@ import type { LabelRecord, LabelRect } from '../scriptLibrary';
 
 function LiveVideo() {
   const { video } = useDevices();
+  const [visible, setVisible] = useState(() => !document.hidden);
+  const [windowVisible, setWindowVisible] = useState(true);
+  useEffect(() => {
+    const update = () => setVisible(!document.hidden);
+    document.addEventListener('visibilitychange', update); update();
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
+  useEffect(() => {
+    const panels = window.desktop?.panels;
+    if (!panels) return;
+    let active = true, updated = false;
+    const unsubscribe = panels.onState(state => { updated = true; if (active) setWindowVisible(state.windowVisible !== false); });
+    void panels.getState().then(state => { if (active && !updated) setWindowVisible(state.windowVisible !== false); }).catch(() => {});
+    return () => { active = false; unsubscribe(); };
+  }, []);
   return video.status === 'connected' && video.previewUrl
-    ? <img className="live-video" src={video.previewUrl} alt="实时视频画面" draggable={false} />
+    ? <img className="live-video" src={visible && windowVisible ? video.previewUrl : undefined} alt="实时视频画面" draggable={false} />
     : <><MonitorPlay size={28} /><strong>{video.status === 'connecting' ? '正在连接视频源…' : video.status === 'failed' ? '视频源已中断' : '等待视频源连接'}</strong></>;
 }
 
