@@ -46,6 +46,8 @@ Json replay(const Json& data) {
     };
     if(!data.value("no_sync",false))io.search_sync=io.search;
     io.script=[&](const std::string& text,const std::string& name){call("script",{{"text",text},{"name",name}});};
+    // The frozen oracle represents this built-in operation as a script call.
+    io.record_video=[&]{io.script("CAPTURE 5000\n","auto_capture");};
     auto shiny_defaults=[](Json item){if(!item.is_null()){if(!item.contains("interval_seconds"))item["interval_seconds"]=nullptr;if(!item.contains("first_event_text"))item["first_event_text"]="出现了";if(!item.contains("second_event_text"))item["second_event_text"]="去吧";}return item;};
     if(!data.value("no_shiny",false))io.shiny=[&](const std::string& text,const std::string& name,double threshold){call("shiny",{{"text",text},{"name",name},{"threshold",threshold}});return shiny_defaults(batch("shiny",{{"is_shiny",false},{"interval_seconds",1.25}}));};
     if(!data.value("no_starter",false))io.starter=[&](const Json& seed,const Json& target,int64_t delay){call("starter",{{"seed",seed},{"target",target},{"delay",delay}});return shiny_defaults(batch("starter",{{"is_shiny",true},{"interval_seconds",3.1}}));};

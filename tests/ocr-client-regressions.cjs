@@ -80,3 +80,16 @@ test('a read awaiting the old ready event cannot dispatch onto a new unready wor
   assert.equal(children[1].commands.length,0);
   children[1].message({event:'ocr.ready'});await freshStart;
 });
+
+test('shared OCR snapshots use the existing request and cancellation lifecycle without Base64',async t=>{
+  const {client,children}=fixture(t);
+  const source={version:1,mapping:'Local\\AutoPokeImage-test',width:320,height:240};
+  const request=client.readShared(source,'',{operation:'stats'});
+  const rejected=assert.rejects(request,/关闭/);
+  children[0].message({event:'ocr.ready'});await turn();
+  const params=children[0].commands[0].params;
+  assert.deepEqual(params,{operation:'stats',sharedImage:source,language:''});
+  assert.equal(client.pending.size,1);
+  await client.close();await rejected;
+  assert.equal(client.pending.size,0);
+});

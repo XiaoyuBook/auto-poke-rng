@@ -1,6 +1,8 @@
 // Test-only publisher. Both frozen Python and native hosts consume the same
 // pixels through production PKFRAME1 shared memory; no OCR is stubbed.
 #include "shared_frames.hpp"
+#include "shared_image.hpp"
+#include <wincrypt.h>
 #include <opencv2/imgcodecs.hpp>
 #include <filesystem>
 #include <fstream>
@@ -11,6 +13,7 @@ int main() {
     using namespace poke;
     std::mutex mutex;
     std::unique_ptr<SharedFrames> shared;
+    std::unique_ptr<SharedImage> snapshot;
     Frame frame;
     bool paused = false;
     Handle held;
@@ -39,7 +42,19 @@ int main() {
                 frame.sequence = 1; frame.timestamp_ns = now_ns(); frame.session = uuid();
                 shared = std::make_unique<SharedFrames>(frame); shared->publish(frame); paused = false;
                 result = {{"sharedMemory", shared->descriptor()}, {"status", "connected"}, {"session", "fixed-video"}, {"width", frame.bgr.cols}, {"height", frame.bgr.rows}};
-            } else if (method == "image") {
+            } else if (method == "snapshot") {
+                const auto began=Clock::now();
+                if(params.value("transport",std::string())=="png") {
+                    std::vector<unsigned char> png; cv::imencode(".png",frame.bgr,png);
+                    DWORD length=0; constexpr DWORD flags=CRYPT_STRING_BASE64|CRYPT_STRING_NOCRLF;
+                    CryptBinaryToStringA(png.data(),DWORD(png.size()),flags,nullptr,&length);
+                    std::string encoded(length,'\0'); CryptBinaryToStringA(png.data(),DWORD(png.size()),flags,encoded.data(),&length);
+                    if(!encoded.empty()&&encoded.back()=='\0')encoded.pop_back();
+                    result["imageBase64"]=encoded;
+                } else { snapshot=std::make_unique<SharedImage>(frame.bgr);result["sharedImage"]=snapshot->descriptor(); }
+                result["prepareMs"]=std::chrono::duration<double,std::milli>(Clock::now()-began).count();
+            } else if (method == "release-snapshot") snapshot.reset();
+            else if (method == "image") {
                 std::ifstream file(std::filesystem::path(wide(params.at("path"))), std::ios::binary);
                 const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)), {});
                 const auto image = cv::imdecode(bytes, cv::IMREAD_COLOR);

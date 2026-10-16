@@ -58,6 +58,7 @@ $node = Get-Command node.exe -CommandType Application -ErrorAction SilentlyConti
 if (-not $node) { throw 'Node.js was not found in PATH.' }
 $testFiles = @(
     'tests/runtime-integration.cjs'
+    'tests/video-preview-demand.cjs'
     'tests/controller-integration.cjs'
     'tests/device-regressions.cjs'
     'tests/audio-integration.cjs'

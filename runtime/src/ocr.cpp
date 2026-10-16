@@ -3,6 +3,7 @@
 // Image operations remain OpenCV; polygon offsetting is unchanged Clipper 6.4.2;
 // inference uses Microsoft's official ONNX Runtime C++ API. See THIRD_PARTY.md.
 #include "ocr.hpp"
+#include "shared_image.hpp"
 #include "fingerprint.hpp"
 #include "ecs_text.hpp"
 #define ORT_API_MANUAL_INIT
@@ -246,8 +247,7 @@ Json OcrReader::model_files() const {
     for (const auto& path : paths) {
         std::ifstream input(path, std::ios::binary);
         if (!input) throw Error("OCR_RUNTIME", "Cannot fingerprint OCR model");
-        const std::string bytes((std::istreambuf_iterator<char>(input)), {});
-        files.push_back({{"name", utf8(path.filename().wstring())}, {"sha256", sha256(bytes)}});
+        files.push_back({{"name", utf8(path.filename().wstring())}, {"sha256", sha256(input)}});
     }
     return files;
 }
@@ -293,8 +293,14 @@ cv::Mat decode_ocr_image(const Json& params) {
     auto image=cv::imdecode(bytes,cv::IMREAD_COLOR);if(image.empty())throw Error("INVALID_ARGUMENT","OCR 图像无效");return image;
 }
 Json OcrService::command(const std::string& method,const Json& params) {
-    if(method=="ocr.rows")return ocr_rows_json(reader_.rows(decode_ocr_image(params)));
-    if(method=="ocr.inspect")return inspect_ocr_image(decode_ocr_image(params),params,reader_);
+    if(method=="ocr.rows" || method=="ocr.inspect") {
+        std::unique_ptr<SharedImage> snapshot;
+        cv::Mat image;
+        if(params.contains("sharedImage")) { snapshot=std::make_unique<SharedImage>(params.at("sharedImage")); image=snapshot->image(); }
+        else image=decode_ocr_image(params);
+        if(method=="ocr.rows")return ocr_rows_json(reader_.rows(image));
+        return inspect_ocr_image(image,params,reader_);
+    }
     throw Error("UNKNOWN_METHOD","Unknown OCR method: "+method);
 }
 }

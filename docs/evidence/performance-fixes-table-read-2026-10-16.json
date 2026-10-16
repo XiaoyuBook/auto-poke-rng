@@ -1,0 +1,176 @@
+{
+  "timestamp": "2026-10-16T08:42:49.248Z",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+  "platform": "Windows 11 Home China",
+  "scope": "Serial offline software comparisons. Session requests include JSONL transport and complete snapshots; fresh session state each time. Full workflow replay includes process/import/compile, virtual devices and full trace verification. Shared-frame cases use actual production script hosts, PKFRAME1, OpenCV and ORT. No physical input, capture drivers or long-run p95/p99 claim.",
+  "rows": [
+    {
+      "id": "bingo/stable-grid-outside-clear-True",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        64.72350000000006,
+        63.843999999999824,
+        66.50849999999991,
+        73.46039999999994,
+        60.66829999999982
+      ],
+      "cpp": [
+        48.09019999999987,
+        48.88670000000002,
+        64.92750000000001,
+        47.00889999999981,
+        66.06039999999985
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "bingo/random-731-0",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        103.50889999999981,
+        109.55459999999994,
+        113.45179999999982,
+        99.46109999999999,
+        100.96579999999994
+      ],
+      "cpp": [
+        83.24000000000024,
+        86.58060000000023,
+        77.46050000000014,
+        86.17140000000018,
+        81.56449999999995
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "vote/random-731-0",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        21.971999999999753,
+        19.065500000000156,
+        22.066100000000006,
+        18.381800000000112,
+        21.506399999999758
+      ],
+      "cpp": [
+        28.578999999999724,
+        23.992299999999886,
+        27.352200000000266,
+        27.37429999999995,
+        27.361199999999826
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "vote/common-seed-table-True",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        12.031800000000203,
+        11.749500000000353,
+        15.739599999999882,
+        12.648400000000038,
+        14.23660000000018
+      ],
+      "cpp": [
+        19.52480000000014,
+        22.39370000000008,
+        22.46100000000024,
+        21.332099999999627,
+        24.499000000000706
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "vote-compute/random-731-0",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        6.184899999999288,
+        6.54989999999998,
+        5.774199999999837,
+        5.2531000000008135,
+        5.330600000000231
+      ],
+      "cpp": [
+        5.496299999999792,
+        6.07340000000022,
+        5.25919999999951,
+        5.810800000000199,
+        5.308199999999488
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "workflow/starter-shiny/formal",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh processes to complete replay output; includes full trace recording/verification, compile and bindings. Virtual device WAIT advances time without sleeping.",
+      "python": [
+        1537.6061,
+        1341.7439000000004,
+        1381.4577
+      ],
+      "cpp": [
+        412.03840000000037,
+        362.1828000000005,
+        358.5524999999998
+      ],
+      "traceCount": 2528,
+      "exactEventsAndTrace": true
+    },
+    {
+      "id": "workflow/starter-shiny/timeline",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh processes to complete replay output; includes full trace recording/verification, compile and bindings. Virtual device WAIT advances time without sleeping.",
+      "python": [
+        1575.7807999999986,
+        1410.880000000001,
+        1377.6715000000004
+      ],
+      "cpp": [
+        435.3575000000001,
+        399.8253000000004,
+        378.70989999999983
+      ],
+      "traceCount": 3245,
+      "exactEventsAndTrace": true
+    },
+    {
+      "id": "workflow/capture-reverse-exact/formal",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh processes to complete replay output; includes full trace recording/verification, compile and bindings. Virtual device WAIT advances time without sleeping.",
+      "python": [
+        2159.447400000001,
+        1929.5411999999997,
+        2029.2460000000028
+      ],
+      "cpp": [
+        785.6728000000003,
+        837.2980000000025,
+        898.6330000000016
+      ],
+      "traceCount": 20642,
+      "exactEventsAndTrace": true
+    },
+    {
+      "id": "workflow/capture-reverse-exact/timeline",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh processes to complete replay output; includes full trace recording/verification, compile and bindings. Virtual device WAIT advances time without sleeping.",
+      "python": [
+        2270.0774999999994,
+        2084.9624000000003,
+        2049.1382000000012
+      ],
+      "cpp": [
+        843.5001000000011,
+        760.5937000000013,
+        781.1373999999996
+      ],
+      "traceCount": 21620,
+      "exactEventsAndTrace": true
+    }
+  ]
+}

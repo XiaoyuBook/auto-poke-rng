@@ -5,9 +5,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { VideoPreview } from '../src/components/VideoPreview';
 import { DetachedPanel } from '../src/DetachedPanel';
 
-vi.mock('../src/useDevices',()=>({useDevices:()=>({video:{status:'idle'}})}));
+const videoSource=vi.hoisted(()=>({current:{status:'idle'}}));
+vi.mock('../src/useDevices',()=>({useDevices:()=>({video:videoSource.current})}));
 vi.mock('../src/usePanelWindows',()=>({usePanelWindows:()=>({state:{videoLabelsOpen:true},setError:()=>{}})}));
 beforeEach(()=>{
+  videoSource.current={status:'idle'};
   vi.stubGlobal('Image',class {
     naturalWidth=8; naturalHeight=8;
     set src(value){this.url=value;queueMicrotask(()=>this.onload());}
@@ -16,6 +18,29 @@ beforeEach(()=>{
     return {drawImage:image=>{this.source=image.url;},getImageData:()=>({data:new Uint8ClampedArray(8*8*4)})};
   });
   vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockImplementation(function(){return `data:image/png;base64,${btoa('crop:'+this.source)}`;});
+});
+
+test('live preview releases its stream while the document is hidden and resumes the current source',()=>{
+  videoSource.current={status:'connected',previewUrl:'http://127.0.0.1/preview?session=one'};
+  let hidden=false;vi.spyOn(document,'hidden','get').mockImplementation(()=>hidden);
+  const view=render(<VideoPreview previewOnly />);
+  const image=screen.getByAltText('实时视频画面');expect(image.getAttribute('src')).toBe(videoSource.current.previewUrl);
+  hidden=true;act(()=>document.dispatchEvent(new Event('visibilitychange')));expect(image.hasAttribute('src')).toBe(false);
+  videoSource.current={...videoSource.current,previewUrl:'http://127.0.0.1/preview?session=two'};view.rerender(<VideoPreview previewOnly />);
+  expect(image.hasAttribute('src')).toBe(false);
+  hidden=false;act(()=>document.dispatchEvent(new Event('visibilitychange')));expect(image.getAttribute('src')).toBe(videoSource.current.previewUrl);
+});
+
+test('native window visibility releases preview even when Electron keeps document.hidden false',async()=>{
+  videoSource.current={status:'connected',previewUrl:'http://127.0.0.1/preview'};
+  vi.spyOn(document,'hidden','get').mockReturnValue(false);
+  let listener,resolveState;const unsubscribe=vi.fn();
+  window.desktop={panels:{onState:fn=>{listener=fn;return unsubscribe;},getState:()=>new Promise(resolve=>{resolveState=resolve;})}};
+  const view=render(<VideoPreview previewOnly />),image=screen.getByAltText('实时视频画面');
+  act(()=>listener({windowVisible:false}));expect(image.hasAttribute('src')).toBe(false);
+  await act(async()=>resolveState({windowVisible:true}));expect(image.hasAttribute('src')).toBe(false);
+  act(()=>listener({windowVisible:true}));expect(image.getAttribute('src')).toBe(videoSource.current.previewUrl);
+  view.unmount();expect(unsubscribe).toHaveBeenCalledOnce();
 });
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();delete window.desktop;localStorage.clear();});
 

@@ -132,6 +132,8 @@ export default function App({ connections = initialConnections }: { connections?
   const videoDetached = panelWindows.detached.includes('video');
   const inlineLabelsOpen = panelWindows.videoLabelsOpen && !videoDetached;
   const blink = useBlink(devices.video, game === 'bdsp' && !panelQuery, page === '眨眼捕获' && !inlineLabelsOpen);
+  const blinkBusyInView = game === 'bdsp' && blink.busy;
+  const bdspVideoOverlayActive = game === 'bdsp' && !inlineLabelsOpen && ['闪光反查区域', '眨眼捕获', '自动流程'].includes(page);
   const blinkLogRevision = useRef('');
   const automaticSeed = automation.snapshot?.state.seed?.seed.words.join(' ');
   useEffect(() => {
@@ -604,9 +606,9 @@ export default function App({ connections = initialConnections }: { connections?
           </IconButton>
           <h1>{page}</h1>
           <div className="topbar-actions">
-            {runningAutomationKind && <button className="button" disabled={automation.snapshot?.state.status === 'stopping'} onClick={() => void automation.api?.stop()}>{runningAutomationKind === 'tid' ? '自动 TID' : '自动定点'}运行中 · 停止</button>}
+            {runningAutomationKind && <button className="button" disabled={automation.snapshot?.state.status === 'stopping'} onClick={() => void automation.api?.stop()}>{game !== 'bdsp' && '珍钻复刻 · '}{runningAutomationKind === 'tid' ? '自动 TID' : '自动定点'}运行中 · 停止</button>}
             <button className="search-trigger" title="快速查找 (Ctrl+K)" aria-label="快速查找" onClick={() => setPaletteOpen(true)}><Search size={15} /><kbd>Ctrl K</kbd></button>
-            {!automationBusy(automation.snapshot?.state) && <span className="run-state"><span className={'status-dot ' + (run || recording || blink.busy ? 'success' : '')} />{run ? run.folder + (window.desktop?.devices ? ' · 运行中' : ' · 演示运行中') : recording ? '录制预览中' : blink.busy ? ['tracking', 'countdown', 'timeline'].includes(blink.state.status) ? `当前帧数 ${(blink.state.tracking?.advances ?? blink.state.result?.baselineAdvances)?.toLocaleString() ?? '—'}` : blink.state.mode === 'preview' ? '眨眼识别预览' : '眨眼捕获中' : '待命'}</span>}
+            {!automationBusy(automation.snapshot?.state) && <span className="run-state"><span className={'status-dot ' + (run || recording || blinkBusyInView ? 'success' : '')} />{run ? run.folder + (window.desktop?.devices ? ' · 运行中' : ' · 演示运行中') : recording ? '录制预览中' : blinkBusyInView ? ['tracking', 'countdown', 'timeline'].includes(blink.state.status) ? `当前帧数 ${(blink.state.tracking?.advances ?? blink.state.result?.baselineAdvances)?.toLocaleString() ?? '—'}` : blink.state.mode === 'preview' ? '眨眼识别预览' : '眨眼捕获中' : '待命'}</span>}
           </div>
         </header>
 
@@ -623,7 +625,7 @@ export default function App({ connections = initialConnections }: { connections?
                 virtualControllerOpen={virtualControllerOpen} toggleVirtualController={() => void toggleVirtualController()}
                 labelButton={<VideoLabelsButton variant="tool" expanded={panelWindows.videoLabelsOpen} toggle={toggleVideoLabels} />} />}
               {visitedPages.has('自动流程') && <div className="automation-hub" hidden={page !== '自动流程'}>
-                {runningAutomationKind && runningAutomationKind !== automationTab && <div className="automation-hub-running-notice" role="status">
+                {game === 'bdsp' && runningAutomationKind && runningAutomationKind !== automationTab && <div className="automation-hub-running-notice" role="status">
                   <span>{runningAutomationKind === 'tid' ? '自动 TID' : '自动定点'}正在运行，此页暂不能启动。</span>
                   <button type="button" onClick={() => selectAutomationTab(runningAutomationKind)}>返回运行页</button>
                 </div>}
@@ -633,9 +635,9 @@ export default function App({ connections = initialConnections }: { connections?
                 </>}
                 {game === 'frlg' && <FrlgAutomationWorkspace profile={frlgSaves.active} targetIntent={frlgTargetIntent} onTargetConsumed={() => setFrlgTargetIntent(null)} onOpenLogs={() => showPanel('logs')} />}
               </div>}
-              {visitedPages.has('闪光反查区域') && <div hidden={page !== '闪光反查区域'}><OcrWorkspace overlayTarget={page === '闪光反查区域' ? ocrOverlayHost : null} previewTarget={page === '闪光反查区域' ? ocrPreviewHost : null} /></div>}
+              {visitedPages.has('闪光反查区域') && <div hidden={game !== 'bdsp' || page !== '闪光反查区域'}><OcrWorkspace overlayTarget={bdspVideoOverlayActive && page === '闪光反查区域' ? ocrOverlayHost : null} previewTarget={game === 'bdsp' && page === '闪光反查区域' ? ocrPreviewHost : null} /></div>}
               {page === '定点数据' && <StaticDataWorkspace profile={bdspProfile} onLog={message => addLog(message, '系统', 'success')} />}
-              {page === '眨眼捕获' && <BlinkWorkspace blink={blink} video={devices.video} />}
+              {game === 'bdsp' && page === '眨眼捕获' && <BlinkWorkspace blink={blink} video={devices.video} />}
               {page === '首页' && (game === 'bdsp' ? <BdspHomeWorkspace profile={bdspProfile} onChange={setBdspProfile} onOpenScript={() => navigateToPage('脚本编辑')} /> : game === 'frlg' ? <FrlgHomeWorkspace saves={frlgSaves} onOpenAutomation={route => { setFrlgTargetIntent(route ? { profileId: frlgSaves.activeId, route } : null); navigateToPage('自动流程'); }} /> : <SwshHomeWorkspace onOpenScript={() => navigateToPage('脚本编辑')} />)}
             </div>
             <section className="workspace-labels" aria-label="标签工作区" hidden={!inlineLabelsOpen}>
@@ -651,15 +653,15 @@ export default function App({ connections = initialConnections }: { connections?
           <aside className="workspace-right-rail" aria-label="固定工作区侧栏">
             <section ref={videoRegion} className="persistent-video" aria-label="视频预览" tabIndex={-1} onContextMenu={openVideoContextMenu}>
               <VideoPreview previewOnly />
-              <div ref={setOcrOverlayHost} className="video-roi-host" aria-hidden={!(page === '闪光反查区域' || page === '眨眼捕获' || page === '自动流程') || inlineLabelsOpen || undefined} hidden={!(page === '闪光反查区域' || page === '眨眼捕获' || page === '自动流程') || inlineLabelsOpen} />
-              {page === '眨眼捕获' && !inlineLabelsOpen && <BlinkVideoOverlay blink={blink} video={devices.video} target={ocrOverlayHost} />}
-              {page === '自动流程' && game === 'bdsp' && !inlineLabelsOpen && <AutomationVideoOverlay state={automation.snapshot?.state} video={devices.video} target={ocrOverlayHost} />}
+              <div ref={setOcrOverlayHost} className="video-roi-host" aria-hidden={!bdspVideoOverlayActive || undefined} hidden={!bdspVideoOverlayActive} />
+              {bdspVideoOverlayActive && page === '眨眼捕获' && <BlinkVideoOverlay blink={blink} video={devices.video} target={ocrOverlayHost} />}
+              {bdspVideoOverlayActive && page === '自动流程' && <AutomationVideoOverlay state={automation.snapshot?.state} video={devices.video} target={ocrOverlayHost} />}
               <button className="video-resize-handle" type="button" aria-label="调整视频预览大小" title="拖动调整视频大小，保持 16:9"
                 onPointerDown={startVideoResize} onPointerMove={resizeVideo} onPointerUp={finishVideoResize} onPointerCancel={finishVideoResize}
                 onLostPointerCapture={() => { videoResize.current = null; }} onKeyDown={nudgeVideoSize}><Maximize2 size={13} aria-hidden="true" /></button>
             </section>
             <div ref={setLabelReferenceHost} className="persistent-label-reference" aria-label="搜图标签与标注步骤" aria-hidden={!inlineLabelsOpen || undefined} hidden={!inlineLabelsOpen} />
-            <div ref={setOcrPreviewHost} className="persistent-ocr-preview" aria-hidden={page !== '闪光反查区域' || undefined} hidden={page !== '闪光反查区域'} />
+            <div ref={setOcrPreviewHost} className="persistent-ocr-preview" aria-hidden={game !== 'bdsp' || page !== '闪光反查区域' || undefined} hidden={game !== 'bdsp' || page !== '闪光反查区域'} />
             <section ref={logRegion} className="persistent-logs" data-log-header={!!window.desktop?.automation} aria-labelledby="persistent-logs-title" aria-hidden={paletteOpen || inlineLabelsOpen || page === '闪光反查区域' || undefined} hidden={inlineLabelsOpen || page === '闪光反查区域'} tabIndex={-1}>
               <header className={'persistent-logs-header' + (window.desktop?.automation ? ' log-host-header' : '')}>
                 <FileClock size={15} />

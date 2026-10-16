@@ -27,5 +27,13 @@ int main(int argc,char** argv) {
         if(actual!=expected){++failures;std::cerr<<row["id"]<<"\nexpected "<<expected.dump()<<"\nactual   "<<actual.dump()<<"\n";}
     }
     std::cout<<fixture["cases"].size()<<" frozen OCR business cases; "<<failures<<" failures\n";
+    size_t calls=0;
+    const auto partial=inspect_ocr_business(image,{{"operation","fields"},{"fields",{"hp","attack","defense"}},
+        {"regions",{{"hp",{0,0,20,10}},{"attack",{0,10,20,10}},{"defense",{0,20,20,10}}}}},[&](const cv::Mat&)->OcrLines {
+        if(++calls==2)throw Error("OCR_RUNTIME","fixture failure");return {};
+    });
+    if(calls!=2||partial.at("results")!=Json::array({{{"field","hp"},{"text",""}}})||partial.at("error").at("message")!="fixture failure") {
+        ++failures;std::cerr<<"Multi-region inference must preserve order and stop at the first error\n";
+    }
     return failures?1:0;
 }

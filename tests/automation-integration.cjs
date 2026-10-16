@@ -19,7 +19,11 @@ function fixture(t,{captureImage,showSaveDialog}={}){
   const state={video:{status:'connected',width:1920,height:1080,sharedMemory:{},session:'one'},controller:{status:'connected'}};
   let resolveDone,callbacks,workerConfig;
   const devices={events,getState:()=>state,claimAutomation:async()=>trace.push('claim'),releaseAutomation:()=>trace.push('release'),
-    ocr:{start:async()=>trace.push('warmup'),read:async(_image,_lang,options)=>{trace.push('ocr:'+options.field);ocrRequests.push(options);return {text:options.field};}},
+    ocr:{start:async()=>trace.push('warmup'),read:async(_image,_lang,options)=>{
+      ocrRequests.push(options);
+      if(options.operation==='fields')return {results:options.fields.map(field=>{trace.push('ocr:'+field);return {field,text:field};})};
+      trace.push('ocr:'+options.field);return {text:options.field};
+    }},
     controller:{sequence:async()=>trace.push('key')},runner:{rootDirectory:directory,current:null,
       resolveScript:async()=>({absolute:script}),validate:async()=>({valid:true}),stop:async()=>trace.push('stop-script'),
       start:async options=>{trace.push(options.text);queueMicrotask(()=>events.emit('script',{event:'script.done',runId:'s',status:'completed'}));return {runId:'s'};}}};
@@ -313,6 +317,18 @@ test('C04: stopping forbids all late script/search calls and releases the resour
   assert.equal(f.automation.getState().state.status,'stopped');assert.equal(f.trace.at(-1),'release');
 });
 
+test('BDSP forwards the captured shared OCR snapshot without taking another screenshot',async t=>{
+  const f=fixture(t);await f.invoke('start',f.input);
+  const sharedImage={version:1,mapping:'Local\\AutoPokeImage-fixture',width:1920,height:1080};
+  let received;
+  f.devices.ocr.readShared=async(source,language,options)=>{received={source,language,options};return {text:'定点',confidence:1};};
+  assert.deepEqual(await f.callbacks().request('ocr',{sharedImage,operation:'text',field:'shiny_dialog'}),{text:'定点',confidence:1});
+  assert.deepEqual(received.source,sharedImage);
+  assert.equal(received.options.field,'shiny_dialog');
+  assert.ok(received.options.regions.nature);
+  assert.ok(!f.trace.includes('frame'));
+});
+
 test('automatic task completion sends one QQ notification with target and final detail',async t=>{
   const f=fixture(t),root=f.devices.runner.rootDirectory;let rootCalls=0;
   f.devices.runner.rootDirectory=()=>{rootCalls++;return root;};
@@ -439,10 +455,125 @@ test('C03: unknown windows and subframes cannot start or inspect workflows',asyn
   const f=fixture(t);await assert.rejects(f.invoke('state',null,{sender:{},senderFrame:{}}),/sender/);assert.deepEqual(f.trace,[]);
 });
 test('O01: all-field testing reads notes before turning and reads six stats from one new frame',async t=>{
-  const f=fixture(t);const result=await f.invoke('ocr',{operation:'test-all'});
+  const f=fixture(t),sequences=[];
+  f.devices.runner.start=async()=>assert.fail('OCR page turning must not start ECS');
+  f.devices.controller.sequence=async({actions})=>{sequences.push(actions);f.trace.push('turn');};
+  const result=await f.invoke('ocr',{operation:'test-all'});
   assert.deepEqual(Object.keys(result.results),['nature','characteristic','hp','attack','defense','sp_attack','sp_defense','speed']);
-  assert.deepEqual(f.trace.filter(x=>x==='frame'||x.startsWith?.('ocr:')||x.startsWith?.('RIGHT')),
-    ['frame','ocr:nature','ocr:characteristic','RIGHT 100\nWAIT 2000\n','frame','ocr:hp','ocr:attack','ocr:defense','ocr:sp_attack','ocr:sp_defense','ocr:speed']);
+  assert.deepEqual(f.trace.filter(x=>x==='frame'||x==='turn'||x.startsWith?.('ocr:')),
+    ['frame','ocr:nature','ocr:characteristic','turn','frame','ocr:hp','ocr:attack','ocr:defense','ocr:sp_attack','ocr:sp_defense','ocr:speed']);
+  assert.deepEqual(sequences,[[{kind:'button',key:'RIGHT',down:true},{kind:'wait',duration_ms:100},{kind:'button',key:'RIGHT',down:false},{kind:'wait',duration_ms:2000}]]);
+  assert.deepEqual(f.ocrRequests.map(row=>row.fields),[['nature','characteristic'],['hp','attack','defense','sp_attack','sp_defense','speed']]);
+});
+
+test('BDSP fixed actions bypass ECS and retain every press, release and wait',async t=>{
+  const f=fixture(t),sequences=[];
+  await f.invoke('start',f.input);
+  f.devices.runner.start=async()=>assert.fail('fixed actions must not start ECS');
+  f.devices.controller.sequence=async({actions})=>sequences.push(actions);
+  const tap=(key,ms)=>[{kind:'button',key,down:true},{kind:'wait',duration_ms:ms},{kind:'button',key,down:false}];
+  const expected={reverse_page:[...tap('RIGHT',100),{kind:'wait',duration_ms:2000}],
+    exit_zoom:[{kind:'wait',duration_ms:2000},...tap('HOME',100),{kind:'wait',duration_ms:50},...tap('HOME',100),{kind:'wait',duration_ms:1000}],
+    record_shiny:tap('CAPTURE',5000)};
+  for(const [action,actions] of Object.entries(expected)){
+    await f.callbacks().request('controller_action',{action});
+    assert.deepEqual(sequences.at(-1),actions,action);
+  }
+  await assert.rejects(f.callbacks().request('controller_action',{action:'unknown'}),/无效/);
+  assert.equal(sequences.length,3);
+  let scripts=0;f.devices.runner.start=async()=>{scripts++;queueMicrotask(()=>f.devices.events.emit('script',{event:'script.done',runId:'user',status:'completed'}));return {runId:'user'};};
+  await f.callbacks().request('script',{name:'auto_capture',text:'CAPTURE 5000\n'});
+  assert.equal(scripts,1,'explicit user scripts retain their script entry point');
+});
+
+test('multi-field OCR retains successful field logs and never turns after a region error',async t=>{
+  const f=fixture(t);let turns=0;
+  f.devices.controller.sequence=async()=>{turns++;};
+  f.devices.ocr.read=async()=>({results:[{field:'nature',text:'认真'}],error:{field:'characteristic',message:'OCR 区域无效，请重新框选'}});
+  await assert.rejects(f.invoke('ocr',{operation:'test-all'}),/OCR 区域无效/);
+  assert.equal(turns,0);assert.equal(f.trace.filter(x=>x==='frame').length,1);
+  assert.ok(f.automation.getState().logs.some(row=>row.message.includes('测试全部/nature：认真')));
+  assert.equal(f.automation.isBusy(),false);
+});
+
+test('stopping while a page OCR request is pending prevents its late results from turning the page',async t=>{
+  const f=fixture(t),entered=deferred(),released=deferred();t.after(()=>released.resolve({results:[]}));
+  f.devices.ocr.read=async()=>{entered.resolve();return released.promise;};
+  const reading=f.invoke('ocr',{operation:'test-all'}),rejected=assert.rejects(reading,/停止/);
+  await entered.promise;await f.invoke('stop');released.resolve({results:[{field:'nature',text:'认真'}]});await rejected;
+  assert.equal(f.trace.filter(x=>x==='frame').length,1);assert.ok(!f.trace.includes('key'));
+});
+
+test('BDSP fixed actions wait for keepalive and prevent new keepalive or overlapping work',async t=>{
+  const f=fixture(t),keepalive=deferred(),actionDone=deferred(),entered=deferred(),sequences=[];
+  f.devices.controller.sequence=async({actions})=>{sequences.push(actions);if(actions[0].key==='L')return keepalive.promise;entered.resolve();await actionDone.promise;};
+  await f.invoke('start',f.input);
+  f.callbacks().event({event:'keepalive'});
+  const pending=f.callbacks().request('controller_action',{action:'record_shiny'});
+  await new Promise(setImmediate);assert.equal(sequences.length,1);
+  keepalive.resolve();await entered.promise;
+  f.callbacks().event({event:'keepalive'});
+  assert.equal(sequences.length,2,'keepalive must not overlap a fixed sequence');
+  await assert.rejects(f.callbacks().request('controller_action',{action:'reverse_page'}),/已有/);
+  await assert.rejects(f.callbacks().request('script',{name:'source.rng',text:'A 100'}),/已有/);
+  actionDone.resolve();await pending;
+  await f.callbacks().request('controller_action',{action:'reverse_page'});
+  assert.equal(sequences.length,3,'completion frees the action slot');
+});
+
+test('BDSP fixed action cancelled while waiting for keepalive never reaches the controller',async t=>{
+  const f=fixture(t),keepalive=deferred(),sequences=[];
+  f.devices.controller.sequence=async({actions})=>{sequences.push(actions);await keepalive.promise;};
+  f.devices.controller.child={};f.devices.controller.call=async()=>keepalive.resolve();
+  await f.invoke('start',f.input);f.callbacks().event({event:'keepalive'});
+  const pending=f.callbacks().request('controller_action',{action:'record_shiny'});
+  const rejected=assert.rejects(pending,/停止/);
+  await f.invoke('stop');await rejected;
+  assert.equal(sequences.length,1);
+  await assert.rejects(f.callbacks().request('controller_action',{action:'record_shiny'}),/停止/);
+});
+
+test('BDSP fixed action failure is reported and releases the action slot',async t=>{
+  const f=fixture(t);await f.invoke('start',f.input);
+  f.devices.controller.sequence=async()=>{throw Error('模拟串口断开');};
+  await assert.rejects(f.callbacks().request('controller_action',{action:'exit_zoom'}),/模拟串口断开/);
+  f.devices.controller.sequence=async()=>{};
+  await f.callbacks().request('controller_action',{action:'reverse_page'});
+});
+
+test('OCR stop waits for the fixed page turn to finish and skips the stats page',async t=>{
+  const f=fixture(t),entered=deferred(),released=deferred();
+  t.after(()=>released.resolve());
+  f.devices.controller.child={};f.devices.controller.call=async()=>{};
+  f.devices.controller.sequence=async()=>{entered.resolve();await released.promise;};
+  const reading=f.invoke('ocr',{operation:'test-all'}),rejected=assert.rejects(reading,/停止/);
+  await entered.promise;
+  let stopped=false;const stopping=f.invoke('stop').then(()=>{stopped=true;});
+  await new Promise(setImmediate);
+  assert.equal(stopped,false,'stop must await the outstanding controller completion');
+  released.resolve();await rejected;await stopping;
+  assert.deepEqual(f.ocrRequests.map(row=>row.fields),[['nature','characteristic']]);
+  assert.equal(f.automation.isBusy(),false);assert.equal(f.trace.at(-1),'release');
+});
+
+test('BDSP fixed recording releases native input before stop or worker failure releases ownership',{skip:process.platform!=='win32',timeout:15000},async t=>{
+  for(const boundary of ['stop','worker-failure'])await t.test(boundary,async t=>{
+    const hardware=createDeviceFixture(t);await hardware.connectController();
+    const f=fixture(t);f.devices.controller=hardware.devices.controller;
+    await f.invoke('start',f.input);
+    const pending=f.callbacks().request('controller_action',{action:'record_shiny'});
+    void pending.catch(()=>{});
+    await until(async()=>((await hardware.clients.controller.call('controller.status')).report.buttons&8192)!==0,'recording holds CAPTURE');
+    if(boundary==='stop'){
+      const rejected=assert.rejects(pending,/停止/);await f.invoke('stop');await rejected;
+    }else{
+      f.done({status:'failed',message:'worker failed'});
+      await until(()=>f.automation.getState().state.status==='failed','worker failure propagated');await pending;
+    }
+    const state=await hardware.clients.controller.call('controller.status');
+    assert.equal(state.report.buttons,0);assert.equal(state.report.hat,8);assert.equal(state.running,false);assert.equal(state.owned,false);
+    assert.ok(f.trace.includes('release'));
+  });
 });
 test('O07: reverse searches the entire legendary group and preserves equal-Adv species',async t=>{
   const f=fixture(t);f.input.config.parameters.target='Latias';await f.invoke('start',f.input);

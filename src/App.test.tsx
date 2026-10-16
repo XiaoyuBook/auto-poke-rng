@@ -337,6 +337,67 @@ describe('workspace interactions', () => {
     expect(staticGenerate).not.toHaveBeenCalled();
   });
 
+  it.each(['火叶', '剑盾'])('keeps BDSP capture information out of %s after switching games', async targetGame => {
+    let update!: (state: import('./blink').BlinkState) => void;
+    const result = { words: ['FFFFFFFF', 'FFFFFFFF', '87654321', '12345678'], pair: ['FFFFFFFFFFFFFFFF', '8765432112345678'], mode: 'recover' as const, matchedAdvance: null, capturedAt: 10, blinks: [], intervals: [] };
+    const stop = vi.fn();
+    window.desktop!.blink = {
+      getState: async () => ({ revision: 0, status: 'idle', captured: 0, target: 40, message: '' }),
+      start: vi.fn(), stop, timeline: vi.fn(), observe: vi.fn(async () => {}), importConfig: vi.fn(),
+      onObservation: () => () => {}, onState: listener => { update = listener; return () => {}; },
+    };
+    await openApp(); changeGame('珍钻复刻');
+    fireEvent.click(screen.getByRole('button', { name: '眨眼捕获' }));
+    const video = screen.getByRole('region', { name: '视频预览' });
+    const frame = video.querySelector('.preview-frame');
+    const snapshot = { revision: 1, runId: 'bdsp-capture', mode: 'recover' as const, status: 'tracking' as const, captured: 40, target: 40, result,
+      tracking: { advances: 189, phase: 'tracking' as const, nextIn: .5, countdown: null, words: result.words, pair: result.pair }, message: '正在持续推进' };
+    act(() => update(snapshot));
+    expect(within(video).getByLabelText('捕获 Seed 0').textContent).toBe(result.pair[0]);
+    expect(document.querySelector('.run-state')?.textContent).toBe('当前帧数 189');
+
+    changeGame(targetGame);
+    const expectNoBdspInformation = () => {
+      expect(video.querySelector('.blink-video-overlay, .automation-video-overlay, .video-roi-overlay')).toBeNull();
+      expect((video.querySelector('.video-roi-host') as HTMLElement).hidden).toBe(true);
+      expect(document.querySelector('.run-state')?.textContent).toBe('待命');
+      expect(document.querySelector('.run-state .status-dot.success')).toBeNull();
+      expect(video.querySelector('.preview-frame')).toBe(frame);
+    };
+    expectNoBdspInformation();
+    // Background IPC updates must not bring another game's status back into view.
+    for (const [index, status] of (['capturing', 'tracking', 'countdown', 'timeline'] as const).entries()) {
+      act(() => update({ ...snapshot, revision: index + 2, status }));
+      expectNoBdspInformation();
+    }
+    if (targetGame === '火叶') {
+      fireEvent.click(within(screen.getByRole('navigation', { name: '工作区' })).getByRole('button', { name: '自动流程' }));
+      expectNoBdspInformation();
+    }
+    expect(stop).not.toHaveBeenCalled();
+    changeGame('珍钻复刻');
+    fireEvent.click(screen.getByRole('button', { name: '眨眼捕获' }));
+    expect(within(video).getByLabelText('捕获 Seed 0').textContent).toBe(result.pair[0]);
+    expect(document.querySelector('.run-state')?.textContent).toBe('当前帧数 189');
+  });
+
+  it.each(['火叶', '珍钻复刻'])('opens the dedicated SWSH home instead of retaining the %s home and keeps unsupported tools out of navigation', async sourceGame => {
+    await openApp(); changeGame(sourceGame);
+    fireEvent.click(screen.getByRole('button', { name: '首页' }));
+    changeGame('剑盾');
+    expect(screen.getByRole('region', { name: '剑盾首页' })).toBeTruthy();
+    expect(within(screen.getByRole('navigation', { name: '工作区' })).getAllByRole('button').map(button => button.textContent)).toEqual(['首页', '脚本编辑']);
+    expect(document.querySelector('.frlg-home-workspace')).toBeNull();
+    expect(screen.queryByRole('region', { name: '乱数图鉴' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '打开脚本编辑' }));
+    expect(screen.getByRole('heading', { name: '脚本编辑', level: 1 })).toBeTruthy();
+    expect(document.querySelector('.frlg-home-workspace, .bdsp-home-workspace')).toBeNull();
+    expect(screen.getByRole('textbox', { name: '脚本内容' }).textContent).toBe('# 火红确认');
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    fireEvent.change(screen.getByRole('combobox', { name: '搜索页面或工具' }), { target: { value: '眨眼捕获' } });
+    expect(screen.queryByRole('option')).toBeNull();
+  });
+
   it('opens static data search, keeps the persistent video, and generates only after clicking generate', async () => {
     const staticGenerate = vi.fn(async () => [{ advances: 0, ec: '220345D0', pid: '2203506A', ivs: [4,23,15,30,19,26], stats: [20,12,12,11,12,8], ability: 0, abilityIndex: 65, gender: 0, level: 5, nature: 22, shiny: 0, height: 124, weight: 99, characteristic: 20 }]);
     window.desktop!.rng = { staticGenerate, cancel: vi.fn(async () => {}), calculateIvs: vi.fn() };

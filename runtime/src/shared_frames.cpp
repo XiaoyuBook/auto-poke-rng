@@ -70,8 +70,11 @@ FrameRead SharedFrameReader::read(bool next_frame,int max_age_ms) {
     const auto& s=selected;
     if(s.payload_size!=capacity_||!s.stride||s.stride>capacity_||uint64_t(s.width)*3!=s.stride||uint64_t(s.stride)*s.height!=capacity_)
         throw Error("FRAME_FORMAT","Invalid frame layout");
+    const auto skipped=cursor_?s.sequence-cursor_-1:0;cursor_=s.sequence;
+    if(cached_&&cached_->sequence==s.sequence&&cached_->timestamp_ns==s.timestamp_ns&&
+       cached_->bgr.cols==int(s.width)&&cached_->bgr.rows==int(s.height))return {cached_,skipped};
     auto frame=std::make_shared<Frame>();frame->sequence=s.sequence;frame->timestamp_ns=s.timestamp_ns;
     frame->bgr=cv::Mat(int(s.height),int(s.width),CV_8UC3,const_cast<unsigned char*>(pixels),s.stride).clone();
-    const auto skipped=cursor_?s.sequence-cursor_-1:0;cursor_=s.sequence;return {std::move(frame),skipped};
+    cached_=frame;return {std::move(frame),skipped};
 }
 }

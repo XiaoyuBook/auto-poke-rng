@@ -38,7 +38,7 @@ async function measure(row, kind) {
   try {
     const plan = await call('search', row.plan.request);
     assert.deepEqual(plan, reference.cases.find(item => item.id === row.id).search);
-    for (let index = 0; index < 3; ++index) {
+    for (let index = 0; index < 6; ++index) {
       const output = path.join(base, 'output-' + index);
       const normalize = value => {
         if (typeof value === 'string') return value.replaceAll(source, '<SOURCE>').replaceAll(output, '<OUTPUT>').replaceAll(calibrationStore, '<STORE>');
@@ -69,7 +69,7 @@ async function measure(row, kind) {
       else { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, bytes); }
     }
     const report = { timestamp: new Date().toISOString(), platform: os.version(), cpu: os.cpus()[0].model,
-      referenceRevision: reference.reference_revision, measurement: 'Full JSONL wall time; first sample includes process start + direct search + prepare, next two are warm prepare calls; full files verified outside timing', rows: [] };
+      referenceRevision: reference.reference_revision, measurement: 'Full JSONL wall time; first sample includes process start + direct search + prepare, next five are warm prepare calls; full files verified outside timing', rows: [] };
     for (const id of ['wild/formal', 'wild/timeline']) {
       const row = fixture.reference.cases.find(item => item.id === id);
       const python = await measure(row, 'python'), cpp = await measure(row, 'cpp');

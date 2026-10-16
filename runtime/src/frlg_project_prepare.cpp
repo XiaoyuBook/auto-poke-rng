@@ -58,6 +58,7 @@ void copy_directory(const Path& source, const Path& target) {
         else if (entry.is_regular_file()) {
             std::filesystem::create_directories(destination.parent_path());
             std::filesystem::copy_file(entry.path(), destination, std::filesystem::copy_options::overwrite_existing);
+            cache_copied_file(entry.path(), destination);
         }
     }
 }
@@ -98,6 +99,7 @@ std::string ocr_fallback(const Path& path) {
 }
 }
 Json prepare(const Json& params) {
+    FileCache files;
     require(params.contains("nativePlan") && !params.at("nativePlan").is_null() &&
         params.value("request", Json()) == params.at("nativePlan").at("request"), "方案已失效，请重新搜索");
     auto plan = params.at("nativePlan");

@@ -20,6 +20,8 @@ class CaptureService {
     std::string token_;
     int port_=0;
     std::atomic<int> streams_{0};
+    std::atomic<uint64_t> preview_encodes_{0}, preview_encode_ns_{0};
+    std::atomic<bool> encoding_{false};
     void state(Json value);
     void capture_loop(Json config);
     void encode_loop();

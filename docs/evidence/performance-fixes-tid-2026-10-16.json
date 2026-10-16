@@ -1,0 +1,90 @@
+{
+  "timestamp": "2026-10-16T07:45:18.544Z",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+  "platform": "Windows 11 Home China",
+  "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "scope": "Three alternating new-process production JSONL requests per language/input. Timed from worker start to parsed result; includes startup, calculation and JSON transport. Equality comparison and process cleanup are outside timing. Workers are one-shot, so there is no production warm-process metric. OS file cache uncontrolled. No hardware or full-app performance claim.",
+  "rows": [
+    {
+      "id": "delay/mean/weighted/weights",
+      "pythonMs": [
+        289.4680000000001,
+        224.52319999999997,
+        230.96119999999996
+      ],
+      "cppMs": [
+        48.7645,
+        40.881799999999885,
+        38.412799999999834
+      ],
+      "exactResult": true
+    },
+    {
+      "id": "delay/dense_interval/weighted/tie",
+      "pythonMs": [
+        229.4536999999998,
+        235.13560000000007,
+        225.61799999999994
+      ],
+      "cppMs": [
+        39.24299999999971,
+        39.90610000000015,
+        37.88329999999996
+      ],
+      "exactResult": true
+    },
+    {
+      "id": "tid/edge-0-4",
+      "pythonMs": [
+        228.64570000000003,
+        250.17110000000002,
+        247.5254
+      ],
+      "cppMs": [
+        39.75420000000031,
+        42.968099999999595,
+        46.67189999999982
+      ],
+      "exactResult": true
+    },
+    {
+      "id": "tid/edge-3-4097",
+      "pythonMs": [
+        293.52899999999954,
+        289.9922999999999,
+        285.02619999999933
+      ],
+      "cppMs": [
+        59.78619999999955,
+        63.86740000000009,
+        59.06660000000011
+      ],
+      "exactResult": true
+    },
+    {
+      "id": "tid/ui-upper-bound",
+      "pythonMs": [
+        2870.832799999999,
+        2944.376,
+        3146.936899999999
+      ],
+      "cppMs": [
+        1391.2242000000006,
+        1455.208200000001,
+        1454.3879000000015
+      ],
+      "exactResult": true
+    }
+  ],
+  "files": [
+    {
+      "name": "poke-runtime.exe",
+      "bytes": 4854272
+    },
+    {
+      "name": "opencv_world4120.dll",
+      "bytes": 64217088
+    }
+  ],
+  "nativeSubsetBytes": 69071360
+}

@@ -8,6 +8,7 @@ struct StaticIo {
     std::function<Json(const Json&)> reidentify, exit_reidentify;
     std::function<Json(const Json&, const Json&, const Json&)> search, search_sync;
     std::function<void(const std::string&, const std::string&)> script;
+    std::function<void()> record_video;
     std::function<Json(const std::string&, const std::string&, double)> shiny;
     std::function<Json(const Json&, const Json&, int64_t)> starter;
     std::function<Json(const Json&, const Json&)> reverse;

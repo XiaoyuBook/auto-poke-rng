@@ -87,6 +87,20 @@ app.whenReady().then(async()=>{
   fs.writeFileSync(path.join(output,'complete.png'),(await main.webContents.capturePage()).toPNG());
   const sessions=[{scope:'full Session with fixed camera and clock; real ECS/mock controller',state:complete}];
 
+  // Exercise the largest production preview in the real renderer, then page
+  // through it. The unit regression separately counts work during countdowns.
+  useReplay=false;
+  await js(`(()=>{const input=document.querySelector('[aria-label="TID 搜索范围"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'250000');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await click('使用当前 Seed 生成');
+  await until(()=>js(`Array.from(document.querySelectorAll('button')).some(x=>x.textContent==='全部 TID · 250001')`),'250001 preview rows');
+  assert.equal(await js(`document.querySelectorAll('.automation-tid-results tbody tr').length`),50);
+  await click('下一页');
+  assert.equal(await js(`document.querySelector('.automation-tid-results tbody tr td').textContent`),'50');
+  await js(`document.querySelector('.automation-tid-results').scrollIntoView({behavior:'instant',block:'start'})`);
+  await js(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
+  fs.writeFileSync(path.join(output,'large-preview.png'),(await main.webContents.capturePage()).toPNG());
+  await js(`(()=>{const input=document.querySelector('[aria-label="TID 搜索范围"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(String(fixture.config.parameters.frame_threshold))});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+
   useReplay=false;workerEvents.length=0;await click('开始');
   await until(()=>workerEvents.some(row=>row.event==='capture'&&row.stage==='capturing'),'shipping capture');
   assert.equal(automationChild.spawnfile,path.join(directory,'poke-runtime.exe'));

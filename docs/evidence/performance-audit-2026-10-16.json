@@ -1,0 +1,3366 @@
+{
+  "schemaVersion": 1,
+  "auditDate": "2026-10-16",
+  "timezone": "Asia/Shanghai",
+  "revision": "5e74a02bc5989c8afd4d17b35d190aaa8ec98288",
+  "environment": {
+    "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+    "os": "Windows 11 Home China",
+    "node": "v24.18.0",
+    "python": "3.12.10",
+    "opencv": "4.12.0",
+    "onnxruntime": "1.30.0",
+    "rapidocr": "3.9.2",
+    "compiler": "MSVC 19.44.35228.0",
+    "configuration": "Release /O2",
+    "nativeBinaryBuiltAt": "2026-10-16T07:08:10.132Z"
+  },
+  "startedAt": "2026-10-16T07:09:09.506Z",
+  "benchmarkFinishedAt": "2026-10-16T07:12:19.314Z",
+  "build": {
+    "command": "cmake --build runtime/build --config Release --target poke-runtime bdsp-static-session-replay bdsp-tid-session-replay script-frame-source --parallel 4",
+    "exitCode": 0
+  },
+  "methodology": "All timed workloads run sequentially, after compilation. No forced OS cache flush. Frozen pre-migration Python revision recorded per benchmark. Warm two-sample medians equal their arithmetic mean. Three-sample one-shot medians are not tail-latency statistics. Protocol and generated-output assertions run as specified by each benchmark. No hardware automation or UI performance measurement.",
+  "benchmarkSuites": 15,
+  "benchmarkCases": 38,
+  "benchmarks": [
+    {
+      "command": "node tools/benchmark-frlg-native.cjs",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "wall-clock full JSONL response; first cold process then two warm requests",
+      "assertionsPassed": true,
+      "processExitCode": 0,
+      "rows": [
+        {
+          "id": "golden/golbat",
+          "python": {
+            "milliseconds": [
+              1056.3723,
+              10.61460000000011,
+              11.01689999999985
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          },
+          "cpp": {
+            "milliseconds": [
+              214.45849999999996,
+              0.8466999999998279,
+              0.661600000000135
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          }
+        },
+        {
+          "id": "slow/golbat",
+          "python": {
+            "milliseconds": [
+              7315.585499999999,
+              6905.518999999998,
+              7048.237499999999
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          },
+          "cpp": {
+            "milliseconds": [
+              152.4816000000028,
+              72.12019999999757,
+              80.3172999999988
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          }
+        },
+        {
+          "id": "golden/starter",
+          "python": {
+            "milliseconds": [
+              464.8770999999979,
+              5.216100000001461,
+              4.86960000000181
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          },
+          "cpp": {
+            "milliseconds": [
+              76.9581999999973,
+              0.5813000000016473,
+              0.4602999999988242
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          }
+        }
+      ]
+    },
+    {
+      "command": "node tools/benchmark-frlg-generator.cjs",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Full JSONL wall time; first sample includes process start + direct search + prepare, next two are warm prepare calls; full files verified outside timing",
+      "assertionsPassed": true,
+      "processExitCode": 0,
+      "rows": [
+        {
+          "id": "wild/formal",
+          "python": {
+            "milliseconds": [
+              1055.1701,
+              467.70529999999985,
+              408.4535000000001
+            ],
+            "exactResultsAndFiles": true
+          },
+          "cpp": {
+            "milliseconds": [
+              1756.2435,
+              1581.5073999999995,
+              1553.5786999999991
+            ],
+            "exactResultsAndFiles": true
+          }
+        },
+        {
+          "id": "wild/timeline",
+          "python": {
+            "milliseconds": [
+              1172.350699999999,
+              402.22710000000006,
+              365.5766000000003
+            ],
+            "exactResultsAndFiles": true
+          },
+          "cpp": {
+            "milliseconds": [
+              1685.9856,
+              1524.8695000000007,
+              1543.6990999999998
+            ],
+            "exactResultsAndFiles": true
+          }
+        }
+      ]
+    },
+    {
+      "command": "node tools/benchmark-ocr-native.cjs",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "serial full JSONL requests, first includes startup, then two warm requests; exact equality asserted before reporting",
+      "assertionsPassed": true,
+      "processExitCode": 0,
+      "rows": [
+        {
+          "id": "layout-zh-light24/reader",
+          "python": {
+            "milliseconds": [
+              2542.0796,
+              160.78449999999975,
+              146.48120000000017
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          },
+          "cpp": {
+            "milliseconds": [
+              490.0621000000001,
+              136.13540000000012,
+              145.14249999999993
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          }
+        },
+        {
+          "id": "screen-ja-0-small12/reader",
+          "python": {
+            "milliseconds": [
+              1222.4986000000004,
+              63.91619999999966,
+              61.449500000000626
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          },
+          "cpp": {
+            "milliseconds": [
+              422.47800000000007,
+              52.60499999999956,
+              47.03200000000015
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          }
+        },
+        {
+          "id": "business-stats/all/1",
+          "python": {
+            "milliseconds": [
+              1292.4890000000005,
+              208.39159999999993,
+              194.64969999999994
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          },
+          "cpp": {
+            "milliseconds": [
+              489.57880000000023,
+              196.71830000000045,
+              182.20090000000164
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          }
+        }
+      ]
+    },
+    {
+      "command": "node tools/benchmark-image-label-native.cjs",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "serial complete one-shot workers, all trials include process startup; exact output asserted",
+      "assertionsPassed": true,
+      "processExitCode": 0,
+      "rows": [
+        {
+          "id": "screen/5",
+          "python": [
+            322.0572,
+            339.616,
+            303.79179999999997
+          ],
+          "cpp": [
+            161.95010000000002,
+            156.45720000000006,
+            155.71759999999995
+          ]
+        },
+        {
+          "id": "screen/14",
+          "python": [
+            303.82719999999995,
+            331.2249999999999,
+            320.0014000000001
+          ],
+          "cpp": [
+            162.3728000000001,
+            155.53499999999985,
+            158.23650000000043
+          ]
+        },
+        {
+          "id": "screen/11",
+          "python": [
+            370.7129,
+            302.9076,
+            307.9348
+          ],
+          "cpp": [
+            164.70890000000009,
+            157.6280999999999,
+            153.89769999999953
+          ]
+        }
+      ]
+    },
+    {
+      "command": "node tools/benchmark-blink-native.cjs",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "serial full JSONL recovery requests; first includes process startup, next two use the same worker; exact state/advance asserted",
+      "assertionsPassed": true,
+      "processExitCode": 0,
+      "rows": [
+        {
+          "id": "recover/0/0",
+          "python": {
+            "milliseconds": [
+              1192.0135,
+              909.3053,
+              909.5915999999997
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          },
+          "cpp": {
+            "milliseconds": [
+              39.50390000000016,
+              0.43380000000024665,
+              0.37429999999994834
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          }
+        },
+        {
+          "id": "munchlax/0",
+          "python": {
+            "milliseconds": [
+              376.2381999999998,
+              140.04419999999982,
+              135.63860000000022
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          },
+          "cpp": {
+            "milliseconds": [
+              37.542299999999614,
+              0.34920000000010987,
+              0.30510000000003856
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          }
+        },
+        {
+          "id": "noisy/0/100000",
+          "python": {
+            "milliseconds": [
+              1893.3836000000001,
+              1584.6180000000004,
+              1642.0338999999994
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          },
+          "cpp": {
+            "milliseconds": [
+              79.93910000000142,
+              32.048899999999776,
+              28.466599999999744
+            ],
+            "coldIncludesProcessStartup": true,
+            "exactResult": true
+          }
+        }
+      ]
+    },
+    {
+      "command": "node tools/benchmark-keyboard-native.cjs",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Fresh-process ready and graceful stop; not physical input latency. First run then warm OS cache; not forced cold cache.",
+      "assertionsPassed": true,
+      "processExitCode": 0,
+      "rows": [
+        {
+          "id": "keyboard",
+          "python": [
+            {
+              "hookReadyMs": 109.2409,
+              "fullLifecycleMs": 134.5419
+            },
+            {
+              "hookReadyMs": 100.33850000000001,
+              "fullLifecycleMs": 129.37469999999996
+            },
+            {
+              "hookReadyMs": 95.73429999999996,
+              "fullLifecycleMs": 130.02380000000005
+            }
+          ],
+          "cpp": [
+            {
+              "hookReadyMs": 44.55619999999999,
+              "fullLifecycleMs": 151.3426
+            },
+            {
+              "hookReadyMs": 39.2355,
+              "fullLifecycleMs": 150.70579999999995
+            },
+            {
+              "hookReadyMs": 46.976,
+              "fullLifecycleMs": 166.00900000000001
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "command": "node tools/benchmark-ecs-compiler.cjs",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Production compiler request/response and full process lifecycle, fresh process each sample, OS cache not flushed; not script execution.",
+      "assertionsPassed": true,
+      "processExitCode": 0,
+      "rows": [
+        {
+          "id": "small",
+          "inputCodeUnits": 31,
+          "python": [
+            {
+              "responseMs": 234.4812,
+              "lifecycleMs": 247.7822
+            },
+            {
+              "responseMs": 198.58280000000002,
+              "lifecycleMs": 211.76530000000002
+            },
+            {
+              "responseMs": 194.89909999999998,
+              "lifecycleMs": 209.91559999999993
+            }
+          ],
+          "cpp": [
+            {
+              "responseMs": 39.32389999999998,
+              "lifecycleMs": 153.81560000000002
+            },
+            {
+              "responseMs": 39.7713,
+              "lifecycleMs": 146.90449999999998
+            },
+            {
+              "responseMs": 40.253000000000156,
+              "lifecycleMs": 147.885
+            }
+          ]
+        },
+        {
+          "id": "many-statements",
+          "inputCodeUnits": 27779,
+          "python": [
+            {
+              "responseMs": 246.9773,
+              "lifecycleMs": 261.5830000000001
+            },
+            {
+              "responseMs": 247.23270000000002,
+              "lifecycleMs": 264.51179999999977
+            },
+            {
+              "responseMs": 257.34119999999984,
+              "lifecycleMs": 271.5263
+            }
+          ],
+          "cpp": [
+            {
+              "responseMs": 59.517900000000054,
+              "lifecycleMs": 159.71220000000017
+            },
+            {
+              "responseMs": 65.78710000000001,
+              "lifecycleMs": 155.94970000000012
+            },
+            {
+              "responseMs": 59.3444999999997,
+              "lifecycleMs": 150.54209999999966
+            }
+          ]
+        },
+        {
+          "id": "diagnostic",
+          "inputCodeUnits": 22,
+          "python": [
+            {
+              "responseMs": 204.0331000000001,
+              "lifecycleMs": 217.15419999999995
+            },
+            {
+              "responseMs": 203.28560000000016,
+              "lifecycleMs": 217.6496000000002
+            },
+            {
+              "responseMs": 207.1846999999998,
+              "lifecycleMs": 220.27959999999985
+            }
+          ],
+          "cpp": [
+            {
+              "responseMs": 41.70400000000018,
+              "lifecycleMs": 155.73559999999998
+            },
+            {
+              "responseMs": 41.5286000000001,
+              "lifecycleMs": 157.86140000000023
+            },
+            {
+              "responseMs": 41.86340000000018,
+              "lifecycleMs": 154.62210000000005
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "command": "node tools/benchmark-frlg-ocr-names.cjs",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Same JSONL request and complete result/diagnostic response; sample 1 includes process startup, samples 2 and 3 use the same process but a fresh name session (no result cache). Assertions outside timing.",
+      "assertionsPassed": true,
+      "processExitCode": 0,
+      "rows": [
+        {
+          "id": "unscoped-exact-alias-seeded-errors-and-unicode",
+          "calls": 10354,
+          "python": {
+            "milliseconds": [
+              1296.8589000000002,
+              932.1284999999998,
+              916.9647
+            ],
+            "exactResults": true
+          },
+          "cpp": {
+            "milliseconds": [
+              160.46140000000014,
+              127.98590000000013,
+              137.44880000000012
+            ],
+            "exactResults": true
+          }
+        },
+        {
+          "id": "all-630-encounter-tables",
+          "calls": 13860,
+          "python": {
+            "milliseconds": [
+              567.5308999999997,
+              173.04799999999977,
+              208.8685999999998
+            ],
+            "exactResults": true
+          },
+          "cpp": {
+            "milliseconds": [
+              172.3805000000002,
+              144.07830000000013,
+              159.10910000000058
+            ],
+            "exactResults": true
+          }
+        }
+      ]
+    },
+    {
+      "command": "node tools/benchmark-frlg-main-reverse.cjs",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Same production JSONL script host input; process spawn to script.done and script.started to script.done. Three fresh processes per language, alternating Python/C++. OS cache is uncontrolled; these are repeated production runs, not a persistent-host cache benchmark. Controller requests acknowledged by the same deterministic mock. Exact full non-progress events checked outside timing.",
+      "assertionsPassed": true,
+      "processExitCode": 0,
+      "rows": [
+        {
+          "id": "generated-formal",
+          "python": [
+            {
+              "totalMs": 687.2175,
+              "executionMs": 14.153900000000021,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 598.6547999999998,
+              "executionMs": 13.275899999999865,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 555.2801999999997,
+              "executionMs": 13.830099999999675,
+              "exactEvents": true
+            }
+          ],
+          "cpp": [
+            {
+              "totalMs": 327.2063999999998,
+              "executionMs": 110.29899999999998,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 307.86350000000016,
+              "executionMs": 103.13440000000037,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 315.0003999999999,
+              "executionMs": 112.70359999999982,
+              "exactEvents": true
+            }
+          ]
+        },
+        {
+          "id": "recorded-caterpie-bridge",
+          "python": [
+            {
+              "totalMs": 7053.956,
+              "executionMs": 6488.948400000001,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 6983.234799999998,
+              "executionMs": 6430.078799999999,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 6800.478500000001,
+              "executionMs": 6265.124100000001,
+              "exactEvents": true
+            }
+          ],
+          "cpp": [
+            {
+              "totalMs": 5109.3984,
+              "executionMs": 4900.1124,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 5123.2971,
+              "executionMs": 4920.520199999999,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 5223.705300000001,
+              "executionMs": 5019.445,
+              "exactEvents": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "command": "node tools/benchmark-frlg-egg-reverse.cjs",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Same generated library and JSONL input. Process spawn to script.done and script.started to script.done; 3 fresh processes per language, alternating Python/C++. OS cache uncontrolled. Mock controller acknowledgements. Exact non-progress events checked outside timing.",
+      "assertionsPassed": true,
+      "processExitCode": 0,
+      "rows": [
+        {
+          "id": "generated-candidates",
+          "python": [
+            {
+              "totalMs": 585.9044,
+              "executionMs": 2.124900000000025,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 474.6555000000001,
+              "executionMs": 1.6604999999999563,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 488.64549999999986,
+              "executionMs": 1.8109999999996944,
+              "exactEvents": true
+            }
+          ],
+          "cpp": [
+            {
+              "totalMs": 220.32409999999993,
+              "executionMs": 114.18669999999997,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 215.2342000000001,
+              "executionMs": 117.02880000000005,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 214.80470000000014,
+              "executionMs": 115.89300000000003,
+              "exactEvents": true
+            }
+          ]
+        },
+        {
+          "id": "large-scan",
+          "python": [
+            {
+              "totalMs": 1191.4319,
+              "executionMs": 712.0396000000001,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 1141.5171999999993,
+              "executionMs": 687.8765999999996,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 1182.5729999999994,
+              "executionMs": 710.8056999999999,
+              "exactEvents": true
+            }
+          ],
+          "cpp": [
+            {
+              "totalMs": 213.09860000000026,
+              "executionMs": 109.11670000000049,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 210.04650000000038,
+              "executionMs": 113.15729999999985,
+              "exactEvents": true
+            },
+            {
+              "totalMs": 208.17729999999938,
+              "executionMs": 108.11089999999967,
+              "exactEvents": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "command": "node tools/benchmark-frlg-audio.cjs",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Window-kernel JSONL requests only, not script wait time or final application. Both read the identical PCM and WAV files for each request, construct packets and evaluate the same frozen window. 3 alternating requests; first request distinguished from warm process requests. OS cache uncontrolled. Exact published results checked outside timing.",
+      "assertionsPassed": true,
+      "processExitCode": 0,
+      "rows": [
+        {
+          "id": "opponent-with-comparison",
+          "pythonMs": [
+            89.20320000000004,
+            27.521299999999997,
+            24.181299999999965
+          ],
+          "cppMs": [
+            39.31790000000001,
+            19.764400000000023,
+            17.46029999999996
+          ],
+          "exactPublishedResult": true
+        },
+        {
+          "id": "late-opponent",
+          "pythonMs": [
+            24.838799999999992,
+            23.61629999999991,
+            24.569000000000187
+          ],
+          "cppMs": [
+            18.294099999999844,
+            18.81190000000015,
+            19.57549999999992
+          ],
+          "exactPublishedResult": true
+        },
+        {
+          "id": "post-cutoff-excluded",
+          "pythonMs": [
+            33.15549999999985,
+            41.67879999999991,
+            34.33200000000011
+          ],
+          "cppMs": [
+            25.50339999999983,
+            29.956100000000106,
+            23.64059999999995
+          ],
+          "exactPublishedResult": true
+        }
+      ],
+      "pythonStartupMs": 327.84069999999997,
+      "cppStartupMs": 42.80009999999993
+    },
+    {
+      "command": "node tools/benchmark-bdsp-utilities.cjs",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating new-process production JSONL requests per language/input. Timed from worker start to parsed result; includes startup, calculation and JSON transport. Equality comparison and process cleanup are outside timing. Workers are one-shot, so there is no production warm-process metric. OS file cache uncontrolled. No hardware or full-app performance claim.",
+      "assertionsPassed": true,
+      "processExitCode": 0,
+      "rows": [
+        {
+          "id": "delay/mean/weighted/weights",
+          "pythonMs": [
+            332.6059,
+            249.07549999999992,
+            281.0108
+          ],
+          "cppMs": [
+            46.52030000000002,
+            41.72900000000004,
+            43.387300000000096
+          ],
+          "exactResult": true
+        },
+        {
+          "id": "delay/dense_interval/weighted/tie",
+          "pythonMs": [
+            255.88650000000007,
+            247.24519999999984,
+            233.23829999999998
+          ],
+          "cppMs": [
+            38.74290000000019,
+            42.065399999999954,
+            41.284599999999955
+          ],
+          "exactResult": true
+        },
+        {
+          "id": "tid/edge-0-4",
+          "pythonMs": [
+            233.5020999999997,
+            239.63360000000011,
+            240.71450000000004
+          ],
+          "cppMs": [
+            39.45560000000023,
+            40.56870000000026,
+            39.221500000000106
+          ],
+          "exactResult": true
+        },
+        {
+          "id": "tid/edge-3-4097",
+          "pythonMs": [
+            266.43319999999994,
+            275.84599999999955,
+            284.84250000000065
+          ],
+          "cppMs": [
+            57.220900000000256,
+            58.78339999999935,
+            63.777100000000246
+          ],
+          "exactResult": true
+        },
+        {
+          "id": "tid/ui-upper-bound",
+          "pythonMs": [
+            4428.561299999999,
+            4183.9187999999995,
+            4507.019199999999
+          ],
+          "cppMs": [
+            2871.331,
+            2805.9617999999973,
+            2779.145099999998
+          ],
+          "exactResult": true
+        }
+      ]
+    },
+    {
+      "command": "node tools/benchmark-bdsp-calibrate.cjs",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating new-process production JSONL requests per language/input. Timed from worker start to ready/parsed result; includes PNG encoding, IPC and the original 100ms polling interval. Fixed shared frame and scripted OCR replies. Request sequence, PNG bytes and ready event exact. Real measured intervals are dynamic, checked for finiteness/nonnegativity and exact threshold rounding; fixed-clock service parity covers their arithmetic. No OS cache control, no warm-process or whole-app/hardware claim.",
+      "assertionsPassed": true,
+      "processExitCode": 0,
+      "rows": [
+        {
+          "species": 150,
+          "timings": {
+            "python": [
+              {
+                "readyMs": 404.8801,
+                "totalMs": 539.4160999999999,
+                "result": {
+                  "interval": 0.09400000000096043,
+                  "suggested": 0.113
+                }
+              },
+              {
+                "readyMs": 346.578,
+                "totalMs": 480.9417000000001,
+                "result": {
+                  "interval": 0.10900000000037835,
+                  "suggested": 0.131
+                }
+              },
+              {
+                "readyMs": 377.2811999999999,
+                "totalMs": 510.4814000000001,
+                "result": {
+                  "interval": 0.10900000000037835,
+                  "suggested": 0.131
+                }
+              }
+            ],
+            "cpp": [
+              {
+                "readyMs": 40.383699999999976,
+                "totalMs": 146.94169999999997,
+                "result": {
+                  "interval": 0.09400000000096043,
+                  "suggested": 0.113
+                }
+              },
+              {
+                "readyMs": 39.89409999999998,
+                "totalMs": 145.5399,
+                "result": {
+                  "interval": 0.10900000000037835,
+                  "suggested": 0.131
+                }
+              },
+              {
+                "readyMs": 39.508600000000115,
+                "totalMs": 146.73660000000018,
+                "result": {
+                  "interval": 0.10900000000037835,
+                  "suggested": 0.131
+                }
+              }
+            ]
+          },
+          "exactRequests": true
+        },
+        {
+          "species": 387,
+          "timings": {
+            "python": [
+              {
+                "readyMs": 359.1395000000002,
+                "totalMs": 477.5792000000001,
+                "result": {
+                  "interval": 0.09399999999732245,
+                  "suggested": 0.113
+                }
+              },
+              {
+                "readyMs": 366.2862,
+                "totalMs": 498.0165999999999,
+                "result": {
+                  "interval": 0.10900000000037835,
+                  "suggested": 0.131
+                }
+              },
+              {
+                "readyMs": 347.27710000000025,
+                "totalMs": 465.66859999999997,
+                "result": {
+                  "interval": 0.09400000000096043,
+                  "suggested": 0.113
+                }
+              }
+            ],
+            "cpp": [
+              {
+                "readyMs": 40.43820000000005,
+                "totalMs": 148.11280000000033,
+                "result": {
+                  "interval": 0.11000000000058208,
+                  "suggested": 0.132
+                }
+              },
+              {
+                "readyMs": 40.73940000000039,
+                "totalMs": 159.36200000000008,
+                "result": {
+                  "interval": 0.125,
+                  "suggested": 0.15
+                }
+              },
+              {
+                "readyMs": 38.95649999999932,
+                "totalMs": 145.0576000000001,
+                "result": {
+                  "interval": 0.0930000000007567,
+                  "suggested": 0.112
+                }
+              }
+            ]
+          },
+          "exactRequests": true
+        }
+      ]
+    },
+    {
+      "command": "node tools/benchmark-bdsp-tid.cjs",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating new processes per language/input. Identical production Session/JSONL plus deterministic camera and clocks; 31,534 image reads, real OpenCV detector/recovery, ID generation and waiting arithmetic. External scripts receive null replies. Every protocol event matches the frozen old host exactly. Timed wall duration includes process startup/output; virtual game time is not a performance claim. Native replay binary contains the same production host code; it is not the shipping executable or final app. OS caches uncontrolled; no persistent-process mode for one-shot workflows.",
+      "assertionsPassed": true,
+      "processExitCode": 0,
+      "rows": [
+        {
+          "identifier": "script-to-name",
+          "timings": {
+            "python": [
+              {
+                "readyMs": 728.5789000000001,
+                "totalMs": 1992.9678
+              },
+              {
+                "readyMs": 470.3805000000002,
+                "totalMs": 1683.3674999999998
+              },
+              {
+                "readyMs": 473.35190000000057,
+                "totalMs": 1716.2273999999998
+              }
+            ],
+            "cpp": [
+              {
+                "readyMs": 142.35829999999987,
+                "totalMs": 738.8298999999997
+              },
+              {
+                "readyMs": 104.54919999999947,
+                "totalMs": 711.5958
+              },
+              {
+                "readyMs": 101.02030000000013,
+                "totalMs": 712.4923000000008
+              }
+            ]
+          },
+          "exactEvents": 4756
+        },
+        {
+          "identifier": "zero-wait",
+          "timings": {
+            "python": [
+              {
+                "readyMs": 489.03669999999875,
+                "totalMs": 1758.1458000000002
+              },
+              {
+                "readyMs": 467.59020000000055,
+                "totalMs": 1695.3609000000015
+              },
+              {
+                "readyMs": 500.21700000000055,
+                "totalMs": 1693.9547000000002
+              }
+            ],
+            "cpp": [
+              {
+                "readyMs": 92.43379999999888,
+                "totalMs": 706.4444999999996
+              },
+              {
+                "readyMs": 88.01830000000155,
+                "totalMs": 718.7912000000015
+              },
+              {
+                "readyMs": 108.03240000000005,
+                "totalMs": 845.4156999999996
+              }
+            ]
+          },
+          "exactEvents": 4753
+        }
+      ]
+    },
+    {
+      "command": "node tools/benchmark-bdsp-static.cjs",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh processes per language/input. Identical production Session/JSONL, 19,019 real OpenCV image reads/recovery, Runner/waiting/shiny/reverse, fixed clocks/camera/script scheduler and external OCR/search/script answers. Every event exactly matches the frozen old host. Includes startup/output, not virtual game duration or real OCR/control latency. Same-code replay EXE, not final package. OS caches uncontrolled; one-shot workflow has no persistent-process mode.",
+      "assertionsPassed": true,
+      "processExitCode": 0,
+      "rows": [
+        {
+          "identifier": "known-miss",
+          "timings": {
+            "python": [
+              {
+                "readyMs": 552.0618000000001,
+                "totalMs": 2208.6488
+              },
+              {
+                "readyMs": 486.02239999999983,
+                "totalMs": 2070.2237000000005
+              },
+              {
+                "readyMs": 474.8831,
+                "totalMs": 1994.6565
+              }
+            ],
+            "cpp": [
+              {
+                "readyMs": 202.76960000000008,
+                "totalMs": 566.8462
+              },
+              {
+                "readyMs": 113.4385999999995,
+                "totalMs": 505.9232999999995
+              },
+              {
+                "readyMs": 115.6923999999999,
+                "totalMs": 530.4596000000001
+              }
+            ]
+          },
+          "exactEvents": 2991
+        },
+        {
+          "identifier": "reverse-after-miss",
+          "timings": {
+            "python": [
+              {
+                "readyMs": 494.40259999999944,
+                "totalMs": 2197.6793
+              },
+              {
+                "readyMs": 467.97159999999894,
+                "totalMs": 2051.7911999999997
+              },
+              {
+                "readyMs": 485.7448999999997,
+                "totalMs": 2052.315700000001
+              }
+            ],
+            "cpp": [
+              {
+                "readyMs": 113.1275999999998,
+                "totalMs": 521.3810000000012
+              },
+              {
+                "readyMs": 134.41929999999957,
+                "totalMs": 579.9120000000003
+              },
+              {
+                "readyMs": 118.82510000000184,
+                "totalMs": 507.59100000000035
+              }
+            ]
+          },
+          "exactEvents": 3007
+        }
+      ]
+    }
+  ],
+  "summary": [
+    {
+      "suite": "audio",
+      "id": "opponent-with-comparison",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        27.521299999999997,
+        24.181299999999965
+      ],
+      "cpp": [
+        19.764400000000023,
+        17.46029999999996
+      ],
+      "pythonMedian": 25.85129999999998,
+      "cppMedian": 18.612349999999992,
+      "speedup": 1.3889326173212944,
+      "latencyChangePercent": -28.002266810566567
+    },
+    {
+      "suite": "audio",
+      "id": "late-opponent",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        23.61629999999991,
+        24.569000000000187
+      ],
+      "cpp": [
+        18.81190000000015,
+        19.57549999999992
+      ],
+      "pythonMedian": 24.09265000000005,
+      "cppMedian": 19.193700000000035,
+      "speedup": 1.2552373956037661,
+      "latencyChangePercent": -20.333794746530597
+    },
+    {
+      "suite": "audio",
+      "id": "post-cutoff-excluded",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        41.67879999999991,
+        34.33200000000011
+      ],
+      "cpp": [
+        29.956100000000106,
+        23.64059999999995
+      ],
+      "pythonMedian": 38.00540000000001,
+      "cppMedian": 26.798350000000028,
+      "speedup": 1.4181992548048656,
+      "latencyChangePercent": -29.488046435506476
+    },
+    {
+      "suite": "bdsp-calibrate",
+      "id": "150",
+      "metric": "readyMs",
+      "units": "ms",
+      "python": [
+        404.8801,
+        346.578,
+        377.2811999999999
+      ],
+      "cpp": [
+        40.383699999999976,
+        39.89409999999998,
+        39.508600000000115
+      ],
+      "pythonMedian": 377.2811999999999,
+      "cppMedian": 39.89409999999998,
+      "speedup": 9.45706758643509,
+      "latencyChangePercent": -89.42589771236945
+    },
+    {
+      "suite": "bdsp-calibrate",
+      "id": "150",
+      "metric": "totalMs",
+      "units": "ms",
+      "python": [
+        539.4160999999999,
+        480.9417000000001,
+        510.4814000000001
+      ],
+      "cpp": [
+        146.94169999999997,
+        145.5399,
+        146.73660000000018
+      ],
+      "pythonMedian": 510.4814000000001,
+      "cppMedian": 146.73660000000018,
+      "speedup": 3.478896199039636,
+      "latencyChangePercent": -71.2552504361569
+    },
+    {
+      "suite": "bdsp-calibrate",
+      "id": "387",
+      "metric": "readyMs",
+      "units": "ms",
+      "python": [
+        359.1395000000002,
+        366.2862,
+        347.27710000000025
+      ],
+      "cpp": [
+        40.43820000000005,
+        40.73940000000039,
+        38.95649999999932
+      ],
+      "pythonMedian": 359.1395000000002,
+      "cppMedian": 40.43820000000005,
+      "speedup": 8.881194019516194,
+      "latencyChangePercent": -88.74025274301489
+    },
+    {
+      "suite": "bdsp-calibrate",
+      "id": "387",
+      "metric": "totalMs",
+      "units": "ms",
+      "python": [
+        477.5792000000001,
+        498.0165999999999,
+        465.66859999999997
+      ],
+      "cpp": [
+        148.11280000000033,
+        159.36200000000008,
+        145.0576000000001
+      ],
+      "pythonMedian": 477.5792000000001,
+      "cppMedian": 148.11280000000033,
+      "speedup": 3.2244289487471645,
+      "latencyChangePercent": -68.9867565421609
+    },
+    {
+      "suite": "bdsp-static",
+      "id": "known-miss",
+      "metric": "readyMs",
+      "units": "ms",
+      "python": [
+        552.0618000000001,
+        486.02239999999983,
+        474.8831
+      ],
+      "cpp": [
+        202.76960000000008,
+        113.4385999999995,
+        115.6923999999999
+      ],
+      "pythonMedian": 486.02239999999983,
+      "cppMedian": 115.6923999999999,
+      "speedup": 4.200988137509467,
+      "latencyChangePercent": -76.19607655943432
+    },
+    {
+      "suite": "bdsp-static",
+      "id": "known-miss",
+      "metric": "totalMs",
+      "units": "ms",
+      "python": [
+        2208.6488,
+        2070.2237000000005,
+        1994.6565
+      ],
+      "cpp": [
+        566.8462,
+        505.9232999999995,
+        530.4596000000001
+      ],
+      "pythonMedian": 2070.2237000000005,
+      "cppMedian": 530.4596000000001,
+      "speedup": 3.9026981508111076,
+      "latencyChangePercent": -74.3767014163735
+    },
+    {
+      "suite": "bdsp-static",
+      "id": "reverse-after-miss",
+      "metric": "readyMs",
+      "units": "ms",
+      "python": [
+        494.40259999999944,
+        467.97159999999894,
+        485.7448999999997
+      ],
+      "cpp": [
+        113.1275999999998,
+        134.41929999999957,
+        118.82510000000184
+      ],
+      "pythonMedian": 485.7448999999997,
+      "cppMedian": 118.82510000000184,
+      "speedup": 4.087898095604314,
+      "latencyChangePercent": -75.53755067732016
+    },
+    {
+      "suite": "bdsp-static",
+      "id": "reverse-after-miss",
+      "metric": "totalMs",
+      "units": "ms",
+      "python": [
+        2197.6793,
+        2051.7911999999997,
+        2052.315700000001
+      ],
+      "cpp": [
+        521.3810000000012,
+        579.9120000000003,
+        507.59100000000035
+      ],
+      "pythonMedian": 2052.315700000001,
+      "cppMedian": 521.3810000000012,
+      "speedup": 3.9363070384229504,
+      "latencyChangePercent": -74.59547768406192
+    },
+    {
+      "suite": "bdsp-tid",
+      "id": "script-to-name",
+      "metric": "readyMs",
+      "units": "ms",
+      "python": [
+        728.5789000000001,
+        470.3805000000002,
+        473.35190000000057
+      ],
+      "cpp": [
+        142.35829999999987,
+        104.54919999999947,
+        101.02030000000013
+      ],
+      "pythonMedian": 473.35190000000057,
+      "cppMedian": 104.54919999999947,
+      "speedup": 4.527551621628888,
+      "latencyChangePercent": -77.91300721513966
+    },
+    {
+      "suite": "bdsp-tid",
+      "id": "script-to-name",
+      "metric": "totalMs",
+      "units": "ms",
+      "python": [
+        1992.9678,
+        1683.3674999999998,
+        1716.2273999999998
+      ],
+      "cpp": [
+        738.8298999999997,
+        711.5958,
+        712.4923000000008
+      ],
+      "pythonMedian": 1716.2273999999998,
+      "cppMedian": 712.4923000000008,
+      "speedup": 2.4087662421053504,
+      "latencyChangePercent": -58.48497116407763
+    },
+    {
+      "suite": "bdsp-tid",
+      "id": "zero-wait",
+      "metric": "readyMs",
+      "units": "ms",
+      "python": [
+        489.03669999999875,
+        467.59020000000055,
+        500.21700000000055
+      ],
+      "cpp": [
+        92.43379999999888,
+        88.01830000000155,
+        108.03240000000005
+      ],
+      "pythonMedian": 489.03669999999875,
+      "cppMedian": 92.43379999999888,
+      "speedup": 5.290669646817556,
+      "latencyChangePercent": -81.09880096933438
+    },
+    {
+      "suite": "bdsp-tid",
+      "id": "zero-wait",
+      "metric": "totalMs",
+      "units": "ms",
+      "python": [
+        1758.1458000000002,
+        1695.3609000000015,
+        1693.9547000000002
+      ],
+      "cpp": [
+        706.4444999999996,
+        718.7912000000015,
+        845.4156999999996
+      ],
+      "pythonMedian": 1695.3609000000015,
+      "cppMedian": 718.7912000000015,
+      "speedup": 2.3586277906574233,
+      "latencyChangePercent": -57.60246682579498
+    },
+    {
+      "suite": "bdsp-utilities",
+      "id": "delay/mean/weighted/weights",
+      "metric": "totalMs",
+      "units": "ms",
+      "python": [
+        332.6059,
+        249.07549999999992,
+        281.0108
+      ],
+      "cpp": [
+        46.52030000000002,
+        41.72900000000004,
+        43.387300000000096
+      ],
+      "pythonMedian": 281.0108,
+      "cppMedian": 43.387300000000096,
+      "speedup": 6.476798510163098,
+      "latencyChangePercent": -84.56027312829255
+    },
+    {
+      "suite": "bdsp-utilities",
+      "id": "delay/dense_interval/weighted/tie",
+      "metric": "totalMs",
+      "units": "ms",
+      "python": [
+        255.88650000000007,
+        247.24519999999984,
+        233.23829999999998
+      ],
+      "cpp": [
+        38.74290000000019,
+        42.065399999999954,
+        41.284599999999955
+      ],
+      "pythonMedian": 247.24519999999984,
+      "cppMedian": 41.284599999999955,
+      "speedup": 5.988799697708107,
+      "latencyChangePercent": -83.30216319669705
+    },
+    {
+      "suite": "bdsp-utilities",
+      "id": "tid/edge-0-4",
+      "metric": "totalMs",
+      "units": "ms",
+      "python": [
+        233.5020999999997,
+        239.63360000000011,
+        240.71450000000004
+      ],
+      "cpp": [
+        39.45560000000023,
+        40.56870000000026,
+        39.221500000000106
+      ],
+      "pythonMedian": 239.63360000000011,
+      "cppMedian": 39.45560000000023,
+      "speedup": 6.0735003396222265,
+      "latencyChangePercent": -83.53503014602283
+    },
+    {
+      "suite": "bdsp-utilities",
+      "id": "tid/edge-3-4097",
+      "metric": "totalMs",
+      "units": "ms",
+      "python": [
+        266.43319999999994,
+        275.84599999999955,
+        284.84250000000065
+      ],
+      "cpp": [
+        57.220900000000256,
+        58.78339999999935,
+        63.777100000000246
+      ],
+      "pythonMedian": 275.84599999999955,
+      "cppMedian": 58.78339999999935,
+      "speedup": 4.692583280313874,
+      "latencyChangePercent": -78.68977617946265
+    },
+    {
+      "suite": "bdsp-utilities",
+      "id": "tid/ui-upper-bound",
+      "metric": "totalMs",
+      "units": "ms",
+      "python": [
+        4428.561299999999,
+        4183.9187999999995,
+        4507.019199999999
+      ],
+      "cpp": [
+        2871.331,
+        2805.9617999999973,
+        2779.145099999998
+      ],
+      "pythonMedian": 4428.561299999999,
+      "cppMedian": 2805.9617999999973,
+      "speedup": 1.5782685637416745,
+      "latencyChangePercent": -36.63942734630324
+    },
+    {
+      "suite": "blink",
+      "id": "recover/0/0",
+      "metric": "cold",
+      "units": "ms",
+      "python": [
+        1192.0135
+      ],
+      "cpp": [
+        39.50390000000016
+      ],
+      "pythonMedian": 1192.0135,
+      "cppMedian": 39.50390000000016,
+      "speedup": 30.17457769992318,
+      "latencyChangePercent": -96.68595196279234
+    },
+    {
+      "suite": "blink",
+      "id": "recover/0/0",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        909.3053,
+        909.5915999999997
+      ],
+      "cpp": [
+        0.43380000000024665,
+        0.37429999999994834
+      ],
+      "pythonMedian": 909.4484499999999,
+      "cppMedian": 0.4040500000000975,
+      "speedup": 2250.8314565023647,
+      "latencyChangePercent": -99.95557197332074
+    },
+    {
+      "suite": "blink",
+      "id": "munchlax/0",
+      "metric": "cold",
+      "units": "ms",
+      "python": [
+        376.2381999999998
+      ],
+      "cpp": [
+        37.542299999999614
+      ],
+      "pythonMedian": 376.2381999999998,
+      "cppMedian": 37.542299999999614,
+      "speedup": 10.02171417307953,
+      "latencyChangePercent": -90.02166712470992
+    },
+    {
+      "suite": "blink",
+      "id": "munchlax/0",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        140.04419999999982,
+        135.63860000000022
+      ],
+      "cpp": [
+        0.34920000000010987,
+        0.30510000000003856
+      ],
+      "pythonMedian": 137.84140000000002,
+      "cppMedian": 0.3271500000000742,
+      "speedup": 421.34005807723906,
+      "latencyChangePercent": -99.76266201591099
+    },
+    {
+      "suite": "blink",
+      "id": "noisy/0/100000",
+      "metric": "cold",
+      "units": "ms",
+      "python": [
+        1893.3836000000001
+      ],
+      "cpp": [
+        79.93910000000142
+      ],
+      "pythonMedian": 1893.3836000000001,
+      "cppMedian": 79.93910000000142,
+      "speedup": 23.68532545400144,
+      "latencyChangePercent": -95.77797652836956
+    },
+    {
+      "suite": "blink",
+      "id": "noisy/0/100000",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        1584.6180000000004,
+        1642.0338999999994
+      ],
+      "cpp": [
+        32.048899999999776,
+        28.466599999999744
+      ],
+      "pythonMedian": 1613.32595,
+      "cppMedian": 30.25774999999976,
+      "speedup": 53.31942890664417,
+      "latencyChangePercent": -98.12451104502473
+    },
+    {
+      "suite": "ecs-compiler",
+      "id": "small",
+      "metric": "responseMs",
+      "units": "ms",
+      "python": [
+        234.4812,
+        198.58280000000002,
+        194.89909999999998
+      ],
+      "cpp": [
+        39.32389999999998,
+        39.7713,
+        40.253000000000156
+      ],
+      "pythonMedian": 198.58280000000002,
+      "cppMedian": 39.7713,
+      "speedup": 4.993118153040007,
+      "latencyChangePercent": -79.97243467208641
+    },
+    {
+      "suite": "ecs-compiler",
+      "id": "small",
+      "metric": "lifecycleMs",
+      "units": "ms",
+      "python": [
+        247.7822,
+        211.76530000000002,
+        209.91559999999993
+      ],
+      "cpp": [
+        153.81560000000002,
+        146.90449999999998,
+        147.885
+      ],
+      "pythonMedian": 211.76530000000002,
+      "cppMedian": 147.885,
+      "speedup": 1.4319592926936473,
+      "latencyChangePercent": -30.165612590920244
+    },
+    {
+      "suite": "ecs-compiler",
+      "id": "many-statements",
+      "metric": "responseMs",
+      "units": "ms",
+      "python": [
+        246.9773,
+        247.23270000000002,
+        257.34119999999984
+      ],
+      "cpp": [
+        59.517900000000054,
+        65.78710000000001,
+        59.3444999999997
+      ],
+      "pythonMedian": 247.23270000000002,
+      "cppMedian": 59.517900000000054,
+      "speedup": 4.153921761352463,
+      "latencyChangePercent": -75.92636410960199
+    },
+    {
+      "suite": "ecs-compiler",
+      "id": "many-statements",
+      "metric": "lifecycleMs",
+      "units": "ms",
+      "python": [
+        261.5830000000001,
+        264.51179999999977,
+        271.5263
+      ],
+      "cpp": [
+        159.71220000000017,
+        155.94970000000012,
+        150.54209999999966
+      ],
+      "pythonMedian": 264.51179999999977,
+      "cppMedian": 155.94970000000012,
+      "speedup": 1.6961353564642931,
+      "latencyChangePercent": -41.0424412067816
+    },
+    {
+      "suite": "ecs-compiler",
+      "id": "diagnostic",
+      "metric": "responseMs",
+      "units": "ms",
+      "python": [
+        204.0331000000001,
+        203.28560000000016,
+        207.1846999999998
+      ],
+      "cpp": [
+        41.70400000000018,
+        41.5286000000001,
+        41.86340000000018
+      ],
+      "pythonMedian": 204.0331000000001,
+      "cppMedian": 41.70400000000018,
+      "speedup": 4.89241079992325,
+      "latencyChangePercent": -79.56017920621696
+    },
+    {
+      "suite": "ecs-compiler",
+      "id": "diagnostic",
+      "metric": "lifecycleMs",
+      "units": "ms",
+      "python": [
+        217.15419999999995,
+        217.6496000000002,
+        220.27959999999985
+      ],
+      "cpp": [
+        155.73559999999998,
+        157.86140000000023,
+        154.62210000000005
+      ],
+      "pythonMedian": 217.6496000000002,
+      "cppMedian": 155.73559999999998,
+      "speedup": 1.397558425947569,
+      "latencyChangePercent": -28.44664083922055
+    },
+    {
+      "suite": "egg-reverse",
+      "id": "generated-candidates",
+      "metric": "totalMs",
+      "units": "ms",
+      "python": [
+        585.9044,
+        474.6555000000001,
+        488.64549999999986
+      ],
+      "cpp": [
+        220.32409999999993,
+        215.2342000000001,
+        214.80470000000014
+      ],
+      "pythonMedian": 488.64549999999986,
+      "cppMedian": 215.2342000000001,
+      "speedup": 2.270296727936358,
+      "latencyChangePercent": -55.9528942761163
+    },
+    {
+      "suite": "egg-reverse",
+      "id": "generated-candidates",
+      "metric": "executionMs",
+      "units": "ms",
+      "python": [
+        2.124900000000025,
+        1.6604999999999563,
+        1.8109999999996944
+      ],
+      "cpp": [
+        114.18669999999997,
+        117.02880000000005,
+        115.89300000000003
+      ],
+      "pythonMedian": 1.8109999999996944,
+      "cppMedian": 115.89300000000003,
+      "speedup": 0.015626483049016714,
+      "latencyChangePercent": 6299.392600774135
+    },
+    {
+      "suite": "egg-reverse",
+      "id": "large-scan",
+      "metric": "totalMs",
+      "units": "ms",
+      "python": [
+        1191.4319,
+        1141.5171999999993,
+        1182.5729999999994
+      ],
+      "cpp": [
+        213.09860000000026,
+        210.04650000000038,
+        208.17729999999938
+      ],
+      "pythonMedian": 1182.5729999999994,
+      "cppMedian": 210.04650000000038,
+      "speedup": 5.630053345330664,
+      "latencyChangePercent": -82.23817895385736
+    },
+    {
+      "suite": "egg-reverse",
+      "id": "large-scan",
+      "metric": "executionMs",
+      "units": "ms",
+      "python": [
+        712.0396000000001,
+        687.8765999999996,
+        710.8056999999999
+      ],
+      "cpp": [
+        109.11670000000049,
+        113.15729999999985,
+        108.11089999999967
+      ],
+      "pythonMedian": 710.8056999999999,
+      "cppMedian": 109.11670000000049,
+      "speedup": 6.51417885621538,
+      "latencyChangePercent": -84.64887099245257
+    },
+    {
+      "suite": "frlg-generator",
+      "id": "wild/formal",
+      "metric": "cold",
+      "units": "ms",
+      "python": [
+        1055.1701
+      ],
+      "cpp": [
+        1756.2435
+      ],
+      "pythonMedian": 1055.1701,
+      "cppMedian": 1756.2435,
+      "speedup": 0.6008108215062433,
+      "latencyChangePercent": 66.44174242617376
+    },
+    {
+      "suite": "frlg-generator",
+      "id": "wild/formal",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        467.70529999999985,
+        408.4535000000001
+      ],
+      "cpp": [
+        1581.5073999999995,
+        1553.5786999999991
+      ],
+      "pythonMedian": 438.07939999999996,
+      "cppMedian": 1567.5430499999993,
+      "speedup": 0.27946881586441924,
+      "latencyChangePercent": 257.82167570536285
+    },
+    {
+      "suite": "frlg-generator",
+      "id": "wild/timeline",
+      "metric": "cold",
+      "units": "ms",
+      "python": [
+        1172.350699999999
+      ],
+      "cpp": [
+        1685.9856
+      ],
+      "pythonMedian": 1172.350699999999,
+      "cppMedian": 1685.9856,
+      "speedup": 0.6953503636092735,
+      "latencyChangePercent": 43.81239333929696
+    },
+    {
+      "suite": "frlg-generator",
+      "id": "wild/timeline",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        402.22710000000006,
+        365.5766000000003
+      ],
+      "cpp": [
+        1524.8695000000007,
+        1543.6990999999998
+      ],
+      "pythonMedian": 383.9018500000002,
+      "cppMedian": 1534.2843000000003,
+      "speedup": 0.250215589118653,
+      "latencyChangePercent": 299.65535461733236
+    },
+    {
+      "suite": "frlg",
+      "id": "golden/golbat",
+      "metric": "cold",
+      "units": "ms",
+      "python": [
+        1056.3723
+      ],
+      "cpp": [
+        214.45849999999996
+      ],
+      "pythonMedian": 1056.3723,
+      "cppMedian": 214.45849999999996,
+      "speedup": 4.925765591011782,
+      "latencyChangePercent": -79.69858732569948
+    },
+    {
+      "suite": "frlg",
+      "id": "golden/golbat",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        10.61460000000011,
+        11.01689999999985
+      ],
+      "cpp": [
+        0.8466999999998279,
+        0.661600000000135
+      ],
+      "pythonMedian": 10.81574999999998,
+      "cppMedian": 0.7541499999999814,
+      "speedup": 14.34164290923589,
+      "latencyChangePercent": -93.02729815315644
+    },
+    {
+      "suite": "frlg",
+      "id": "slow/golbat",
+      "metric": "cold",
+      "units": "ms",
+      "python": [
+        7315.585499999999
+      ],
+      "cpp": [
+        152.4816000000028
+      ],
+      "pythonMedian": 7315.585499999999,
+      "cppMedian": 152.4816000000028,
+      "speedup": 47.97684114017603,
+      "latencyChangePercent": -97.91566102262077
+    },
+    {
+      "suite": "frlg",
+      "id": "slow/golbat",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        6905.518999999998,
+        7048.237499999999
+      ],
+      "cpp": [
+        72.12019999999757,
+        80.3172999999988
+      ],
+      "pythonMedian": 6976.878249999999,
+      "cppMedian": 76.21874999999818,
+      "speedup": 91.53755801558232,
+      "latencyChangePercent": -98.90755224229406
+    },
+    {
+      "suite": "frlg",
+      "id": "golden/starter",
+      "metric": "cold",
+      "units": "ms",
+      "python": [
+        464.8770999999979
+      ],
+      "cpp": [
+        76.9581999999973
+      ],
+      "pythonMedian": 464.8770999999979,
+      "cppMedian": 76.9581999999973,
+      "speedup": 6.040644141884999,
+      "latencyChangePercent": -83.44547408336577
+    },
+    {
+      "suite": "frlg",
+      "id": "golden/starter",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        5.216100000001461,
+        4.86960000000181
+      ],
+      "cpp": [
+        0.5813000000016473,
+        0.4602999999988242
+      ],
+      "pythonMedian": 5.042850000001636,
+      "cppMedian": 0.5208000000002357,
+      "speedup": 9.682891705067883,
+      "latencyChangePercent": -89.67250661828
+    },
+    {
+      "suite": "image-label",
+      "id": "screen/5",
+      "metric": "lifecycle",
+      "units": "ms",
+      "python": [
+        322.0572,
+        339.616,
+        303.79179999999997
+      ],
+      "cpp": [
+        161.95010000000002,
+        156.45720000000006,
+        155.71759999999995
+      ],
+      "pythonMedian": 322.0572,
+      "cppMedian": 156.45720000000006,
+      "speedup": 2.058436428620734,
+      "latencyChangePercent": -51.41943729250579
+    },
+    {
+      "suite": "image-label",
+      "id": "screen/14",
+      "metric": "lifecycle",
+      "units": "ms",
+      "python": [
+        303.82719999999995,
+        331.2249999999999,
+        320.0014000000001
+      ],
+      "cpp": [
+        162.3728000000001,
+        155.53499999999985,
+        158.23650000000043
+      ],
+      "pythonMedian": 320.0014000000001,
+      "cppMedian": 158.23650000000043,
+      "speedup": 2.022298268730661,
+      "latencyChangePercent": -50.551310088018255
+    },
+    {
+      "suite": "image-label",
+      "id": "screen/11",
+      "metric": "lifecycle",
+      "units": "ms",
+      "python": [
+        370.7129,
+        302.9076,
+        307.9348
+      ],
+      "cpp": [
+        164.70890000000009,
+        157.6280999999999,
+        153.89769999999953
+      ],
+      "pythonMedian": 307.9348,
+      "cppMedian": 157.6280999999999,
+      "speedup": 1.9535526977740656,
+      "latencyChangePercent": -48.81120938588302
+    },
+    {
+      "suite": "keyboard",
+      "id": "keyboard",
+      "metric": "hookReadyMs",
+      "units": "ms",
+      "python": [
+        109.2409,
+        100.33850000000001,
+        95.73429999999996
+      ],
+      "cpp": [
+        44.55619999999999,
+        39.2355,
+        46.976
+      ],
+      "pythonMedian": 100.33850000000001,
+      "cppMedian": 44.55619999999999,
+      "speedup": 2.2519537123901956,
+      "latencyChangePercent": -55.59411392436604
+    },
+    {
+      "suite": "keyboard",
+      "id": "keyboard",
+      "metric": "fullLifecycleMs",
+      "units": "ms",
+      "python": [
+        134.5419,
+        129.37469999999996,
+        130.02380000000005
+      ],
+      "cpp": [
+        151.3426,
+        150.70579999999995,
+        166.00900000000001
+      ],
+      "pythonMedian": 130.02380000000005,
+      "cppMedian": 151.3426,
+      "speedup": 0.859135497870395,
+      "latencyChangePercent": 16.39607518008237
+    },
+    {
+      "suite": "main-reverse",
+      "id": "generated-formal",
+      "metric": "totalMs",
+      "units": "ms",
+      "python": [
+        687.2175,
+        598.6547999999998,
+        555.2801999999997
+      ],
+      "cpp": [
+        327.2063999999998,
+        307.86350000000016,
+        315.0003999999999
+      ],
+      "pythonMedian": 598.6547999999998,
+      "cppMedian": 315.0003999999999,
+      "speedup": 1.9004890152520442,
+      "latencyChangePercent": -47.38196369593963
+    },
+    {
+      "suite": "main-reverse",
+      "id": "generated-formal",
+      "metric": "executionMs",
+      "units": "ms",
+      "python": [
+        14.153900000000021,
+        13.275899999999865,
+        13.830099999999675
+      ],
+      "cpp": [
+        110.29899999999998,
+        103.13440000000037,
+        112.70359999999982
+      ],
+      "pythonMedian": 13.830099999999675,
+      "cppMedian": 110.29899999999998,
+      "speedup": 0.12538735618636324,
+      "latencyChangePercent": 697.5285789690789
+    },
+    {
+      "suite": "main-reverse",
+      "id": "recorded-caterpie-bridge",
+      "metric": "totalMs",
+      "units": "ms",
+      "python": [
+        7053.956,
+        6983.234799999998,
+        6800.478500000001
+      ],
+      "cpp": [
+        5109.3984,
+        5123.2971,
+        5223.705300000001
+      ],
+      "pythonMedian": 6983.234799999998,
+      "cppMedian": 5123.2971,
+      "speedup": 1.3630353000609703,
+      "latencyChangePercent": -26.634328549284913
+    },
+    {
+      "suite": "main-reverse",
+      "id": "recorded-caterpie-bridge",
+      "metric": "executionMs",
+      "units": "ms",
+      "python": [
+        6488.948400000001,
+        6430.078799999999,
+        6265.124100000001
+      ],
+      "cpp": [
+        4900.1124,
+        4920.520199999999,
+        5019.445
+      ],
+      "pythonMedian": 6430.078799999999,
+      "cppMedian": 4920.520199999999,
+      "speedup": 1.3067884163954862,
+      "latencyChangePercent": -23.476517892751183
+    },
+    {
+      "suite": "ocr-names",
+      "id": "unscoped-exact-alias-seeded-errors-and-unicode",
+      "metric": "cold",
+      "units": "ms",
+      "python": [
+        1296.8589000000002
+      ],
+      "cpp": [
+        160.46140000000014
+      ],
+      "pythonMedian": 1296.8589000000002,
+      "cppMedian": 160.46140000000014,
+      "speedup": 8.082061480206448,
+      "latencyChangePercent": -87.62691916599408
+    },
+    {
+      "suite": "ocr-names",
+      "id": "unscoped-exact-alias-seeded-errors-and-unicode",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        932.1284999999998,
+        916.9647
+      ],
+      "cpp": [
+        127.98590000000013,
+        137.44880000000012
+      ],
+      "pythonMedian": 924.5465999999999,
+      "cppMedian": 132.71735000000012,
+      "speedup": 6.966282856009399,
+      "latencyChangePercent": -85.64514217022699
+    },
+    {
+      "suite": "ocr-names",
+      "id": "all-630-encounter-tables",
+      "metric": "cold",
+      "units": "ms",
+      "python": [
+        567.5308999999997
+      ],
+      "cpp": [
+        172.3805000000002
+      ],
+      "pythonMedian": 567.5308999999997,
+      "cppMedian": 172.3805000000002,
+      "speedup": 3.292314966019933,
+      "latencyChangePercent": -69.62623532921286
+    },
+    {
+      "suite": "ocr-names",
+      "id": "all-630-encounter-tables",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        173.04799999999977,
+        208.8685999999998
+      ],
+      "cpp": [
+        144.07830000000013,
+        159.10910000000058
+      ],
+      "pythonMedian": 190.95829999999978,
+      "cppMedian": 151.59370000000035,
+      "speedup": 1.2596717409760387,
+      "latencyChangePercent": -20.614238815489806
+    },
+    {
+      "suite": "ocr",
+      "id": "layout-zh-light24/reader",
+      "metric": "cold",
+      "units": "ms",
+      "python": [
+        2542.0796
+      ],
+      "cpp": [
+        490.0621000000001
+      ],
+      "pythonMedian": 2542.0796,
+      "cppMedian": 490.0621000000001,
+      "speedup": 5.187260145193843,
+      "latencyChangePercent": -80.72200020801866
+    },
+    {
+      "suite": "ocr",
+      "id": "layout-zh-light24/reader",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        160.78449999999975,
+        146.48120000000017
+      ],
+      "cpp": [
+        136.13540000000012,
+        145.14249999999993
+      ],
+      "pythonMedian": 153.63284999999996,
+      "cppMedian": 140.63895000000002,
+      "speedup": 1.0923919013900483,
+      "latencyChangePercent": -8.457761474840797
+    },
+    {
+      "suite": "ocr",
+      "id": "screen-ja-0-small12/reader",
+      "metric": "cold",
+      "units": "ms",
+      "python": [
+        1222.4986000000004
+      ],
+      "cpp": [
+        422.47800000000007
+      ],
+      "pythonMedian": 1222.4986000000004,
+      "cppMedian": 422.47800000000007,
+      "speedup": 2.893638485317579,
+      "latencyChangePercent": -65.44143281636478
+    },
+    {
+      "suite": "ocr",
+      "id": "screen-ja-0-small12/reader",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        63.91619999999966,
+        61.449500000000626
+      ],
+      "cpp": [
+        52.60499999999956,
+        47.03200000000015
+      ],
+      "pythonMedian": 62.682850000000144,
+      "cppMedian": 49.81849999999986,
+      "speedup": 1.2582243544065022,
+      "latencyChangePercent": -20.522918150658843
+    },
+    {
+      "suite": "ocr",
+      "id": "business-stats/all/1",
+      "metric": "cold",
+      "units": "ms",
+      "python": [
+        1292.4890000000005
+      ],
+      "cpp": [
+        489.57880000000023
+      ],
+      "pythonMedian": 1292.4890000000005,
+      "cppMedian": 489.57880000000023,
+      "speedup": 2.6400019772097973,
+      "latencyChangePercent": -62.12124049024788
+    },
+    {
+      "suite": "ocr",
+      "id": "business-stats/all/1",
+      "metric": "warm",
+      "units": "ms",
+      "python": [
+        208.39159999999993,
+        194.64969999999994
+      ],
+      "cpp": [
+        196.71830000000045,
+        182.20090000000164
+      ],
+      "pythonMedian": 201.52064999999993,
+      "cppMedian": 189.45960000000105,
+      "speedup": 1.0636602737470089,
+      "latencyChangePercent": -5.985019401236991
+    }
+  ],
+  "focused": {
+    "timestamp": "2026-10-16T07:12:57.990Z",
+    "ocr": [
+      {
+        "id": "layout-zh-light24/reader",
+        "python": [
+          {
+            "round": 0,
+            "coldMs": 1271.2027,
+            "warmMs": [
+              141.47680000000014,
+              153.4677999999999,
+              147.10109999999986,
+              144.6948,
+              154.33220000000028,
+              145.50670000000036
+            ]
+          },
+          {
+            "round": 1,
+            "coldMs": 1277.275599999999,
+            "warmMs": [
+              141.9989000000005,
+              158.47229999999945,
+              143.57580000000053,
+              141.0634000000009,
+              148.26770000000033,
+              156.00890000000072
+            ]
+          },
+          {
+            "round": 2,
+            "coldMs": 1290.6178999999993,
+            "warmMs": [
+              139.03269999999975,
+              174.3733000000011,
+              150.18559999999889,
+              148.64210000000094,
+              147.2541999999994,
+              147.26679999999942
+            ]
+          }
+        ],
+        "cpp": [
+          {
+            "round": 0,
+            "coldMs": 500.2649000000001,
+            "warmMs": [
+              127.94280000000072,
+              135.8095999999996,
+              138.61319999999978,
+              130.09309999999914,
+              133.60969999999998,
+              127.25420000000031
+            ]
+          },
+          {
+            "round": 1,
+            "coldMs": 511.9440999999997,
+            "warmMs": [
+              143.91709999999966,
+              138.40300000000025,
+              160.1880000000001,
+              167.03650000000016,
+              128.16700000000037,
+              136.58930000000055
+            ]
+          },
+          {
+            "round": 2,
+            "coldMs": 483.97450000000026,
+            "warmMs": [
+              146.39839999999822,
+              133.15669999999955,
+              131.47079999999914,
+              136.46080000000075,
+              145.68670000000202,
+              139.98890000000029
+            ]
+          }
+        ]
+      },
+      {
+        "id": "screen-ja-0-small12/reader",
+        "python": [
+          {
+            "round": 0,
+            "coldMs": 1146.8361000000004,
+            "warmMs": [
+              60.54479999999967,
+              84.10540000000037,
+              59.302700000000186,
+              58.19090000000142,
+              66.26810000000114,
+              54.6317999999992
+            ]
+          },
+          {
+            "round": 1,
+            "coldMs": 1150.5989999999983,
+            "warmMs": [
+              55.238499999999476,
+              79.03169999999955,
+              62.42110000000321,
+              58.440599999998085,
+              51.824799999998504,
+              51.28150000000096
+            ]
+          },
+          {
+            "round": 2,
+            "coldMs": 1153.4019000000008,
+            "warmMs": [
+              55.57310000000143,
+              71.15929999999935,
+              71.79569999999876,
+              58.4984000000004,
+              61.05400000000009,
+              67.08260000000155
+            ]
+          }
+        ],
+        "cpp": [
+          {
+            "round": 0,
+            "coldMs": 363.130000000001,
+            "warmMs": [
+              52.001000000000204,
+              50.530900000001566,
+              47.97350000000006,
+              48.295500000000175,
+              51.539700000001176,
+              51.72190000000046
+            ]
+          },
+          {
+            "round": 1,
+            "coldMs": 408.72829999999885,
+            "warmMs": [
+              58.44310000000041,
+              56.02270000000135,
+              49.813200000000506,
+              51.58329999999842,
+              57.43899999999849,
+              52.42669999999998
+            ]
+          },
+          {
+            "round": 2,
+            "coldMs": 381.3471000000027,
+            "warmMs": [
+              58.454099999999016,
+              55.18630000000121,
+              53.65729999999894,
+              62.227600000001985,
+              52.56169999999838,
+              62.38349999999991
+            ]
+          }
+        ]
+      },
+      {
+        "id": "business-stats/all/1",
+        "python": [
+          {
+            "round": 0,
+            "coldMs": 1421.0973999999987,
+            "warmMs": [
+              185.08260000000155,
+              180.93330000000424,
+              207.98369999999704,
+              206.38089999999647,
+              206.23229999999603,
+              201.77990000000136
+            ]
+          },
+          {
+            "round": 1,
+            "coldMs": 1309.0532999999996,
+            "warmMs": [
+              181.50070000000414,
+              183.45900000000256,
+              202.22950000000128,
+              188.01670000000013,
+              215.3024000000005,
+              213.47559999999794
+            ]
+          },
+          {
+            "round": 2,
+            "coldMs": 1310.5446999999986,
+            "warmMs": [
+              183.02850000000035,
+              190.85339999999997,
+              208.62310000000434,
+              188.3012000000017,
+              211.8663000000015,
+              205.2187000000049
+            ]
+          }
+        ],
+        "cpp": [
+          {
+            "round": 0,
+            "coldMs": 505.3986999999979,
+            "warmMs": [
+              168.79539999999542,
+              188.73819999999978,
+              182.19870000000083,
+              180.82129999999597,
+              175.25499999999738,
+              175.00339999999414
+            ]
+          },
+          {
+            "round": 1,
+            "coldMs": 467.8116000000009,
+            "warmMs": [
+              176.90269999999873,
+              185.27730000000156,
+              170.5607999999993,
+              180.27130000000034,
+              170.2117000000071,
+              167.95330000000104
+            ]
+          },
+          {
+            "round": 2,
+            "coldMs": 486.59189999999944,
+            "warmMs": [
+              177.11959999999817,
+              179.4224000000031,
+              177.3961000000054,
+              183.501400000001,
+              181.63409999999567,
+              181.149599999997
+            ]
+          }
+        ]
+      }
+    ],
+    "image": [
+      {
+        "id": "screen/5",
+        "cold": [
+          {
+            "readyMs": 45.0766999999978,
+            "responseMs": 91.33049999999639,
+            "exitMs": 164.2884999999951,
+            "exitWaitMs": 72.95799999999872
+          },
+          {
+            "readyMs": 40.106299999999464,
+            "responseMs": 87.15009999999893,
+            "exitMs": 154.51230000000214,
+            "exitWaitMs": 67.36220000000321
+          },
+          {
+            "readyMs": 41.671500000004016,
+            "responseMs": 89.7844000000041,
+            "exitMs": 155.68650000000343,
+            "exitWaitMs": 65.90209999999934
+          },
+          {
+            "readyMs": 43.55659999999625,
+            "responseMs": 94.64949999999953,
+            "exitMs": 154.075499999999,
+            "exitWaitMs": 59.425999999999476
+          },
+          {
+            "readyMs": 40.58849999999802,
+            "responseMs": 86.45029999999679,
+            "exitMs": 156.57970000000205,
+            "exitWaitMs": 70.12940000000526
+          }
+        ],
+        "warmMs": [
+          50.47080000000278,
+          55.10319999999774,
+          50.1765000000014,
+          54.576499999995576,
+          50.860099999998056,
+          50.279200000004494,
+          56.72310000000289,
+          54.15009999999893,
+          48.80689999999595,
+          52.83179999999993
+        ],
+        "warmScope": "Diagnostic persistent-process RPC; production preview currently creates one worker per request"
+      },
+      {
+        "id": "screen/14",
+        "cold": [
+          {
+            "readyMs": 39.991500000003725,
+            "responseMs": 101.78409999999712,
+            "exitMs": 156.66309999999794,
+            "exitWaitMs": 54.879000000000815
+          },
+          {
+            "readyMs": 39.59019999999873,
+            "responseMs": 102.37580000000162,
+            "exitMs": 155.7416000000012,
+            "exitWaitMs": 53.36579999999958
+          },
+          {
+            "readyMs": 40.722099999999045,
+            "responseMs": 110.72959999999875,
+            "exitMs": 156.97879999999714,
+            "exitWaitMs": 46.24919999999838
+          },
+          {
+            "readyMs": 40.74230000000534,
+            "responseMs": 112.75270000000455,
+            "exitMs": 156.20950000000448,
+            "exitWaitMs": 43.45679999999993
+          },
+          {
+            "readyMs": 41.271700000004785,
+            "responseMs": 100.62310000000434,
+            "exitMs": 159.12950000000274,
+            "exitWaitMs": 58.50639999999839
+          }
+        ],
+        "warmMs": [
+          67.27460000000428,
+          67.17960000000312,
+          73.4493999999977,
+          69.39350000000559,
+          68.4722000000038,
+          67.9435999999987,
+          63.10679999999411,
+          60.017500000001746,
+          70.63319999999658,
+          63.17929999999615
+        ],
+        "warmScope": "Diagnostic persistent-process RPC; production preview currently creates one worker per request"
+      },
+      {
+        "id": "screen/11",
+        "cold": [
+          {
+            "readyMs": 41.07320000000618,
+            "responseMs": 89.83340000000317,
+            "exitMs": 155.0940000000046,
+            "exitWaitMs": 65.26060000000143
+          },
+          {
+            "readyMs": 39.933499999999185,
+            "responseMs": 89.86679999999615,
+            "exitMs": 156.21949999999924,
+            "exitWaitMs": 66.3527000000031
+          },
+          {
+            "readyMs": 42.38950000000477,
+            "responseMs": 97.2934000000023,
+            "exitMs": 156.28489999999874,
+            "exitWaitMs": 58.99149999999645
+          },
+          {
+            "readyMs": 42.59730000000127,
+            "responseMs": 100.90340000000288,
+            "exitMs": 154.68810000000667,
+            "exitWaitMs": 53.784700000003795
+          },
+          {
+            "readyMs": 40.90190000000439,
+            "responseMs": 93.12770000000455,
+            "exitMs": 154.85450000000128,
+            "exitWaitMs": 61.72679999999673
+          }
+        ],
+        "warmMs": [
+          43.77760000000126,
+          43.71959999999672,
+          40.79170000000158,
+          41.46899999999732,
+          42.64400000000023,
+          42.97210000000632,
+          41.87969999999768,
+          41.37829999999667,
+          46.79309999999532,
+          46.54780000000028
+        ],
+        "warmScope": "Diagnostic persistent-process RPC; production preview currently creates one worker per request"
+      }
+    ],
+    "tid": [
+      {
+        "id": "tid/edge-3-4097",
+        "samples": [
+          {
+            "bytes": 374996,
+            "chunks": 7,
+            "onDataMs": 2.4543999999950756,
+            "maximumHandlerMs": 1.3623999999981606,
+            "firstResultByteMs": 63.03439999999682,
+            "totalMs": 65.3382999999958,
+            "parentCpuMs": 0
+          },
+          {
+            "bytes": 374996,
+            "chunks": 7,
+            "onDataMs": 2.03880000000936,
+            "maximumHandlerMs": 1.4776000000056229,
+            "firstResultByteMs": 55.841700000004494,
+            "totalMs": 58.31450000000041,
+            "parentCpuMs": 16
+          },
+          {
+            "bytes": 374996,
+            "chunks": 8,
+            "onDataMs": 1.8929000000061933,
+            "maximumHandlerMs": 1.1472999999969034,
+            "firstResultByteMs": 57.08350000000064,
+            "totalMs": 59.29660000000149,
+            "parentCpuMs": 32
+          }
+        ],
+        "scope": "Unmodified production startWorker; wrapper times its stdout handlers; all complete results match frozen Python fixture"
+      },
+      {
+        "id": "tid/ui-upper-bound",
+        "samples": [
+          {
+            "bytes": 23320456,
+            "chunks": 358,
+            "onDataMs": 1414.2476999999344,
+            "maximumHandlerMs": 90.07879999999568,
+            "firstResultByteMs": 1186.8919999999998,
+            "totalMs": 2693.525999999998,
+            "parentCpuMs": 1640
+          },
+          {
+            "bytes": 23320456,
+            "chunks": 358,
+            "onDataMs": 1340.1027999999642,
+            "maximumHandlerMs": 89.72030000000086,
+            "firstResultByteMs": 1267.665399999998,
+            "totalMs": 2705.0206000000035,
+            "parentCpuMs": 1641
+          },
+          {
+            "bytes": 23320456,
+            "chunks": 358,
+            "onDataMs": 1387.485799999893,
+            "maximumHandlerMs": 121.92559999998775,
+            "firstResultByteMs": 1257.5657000000065,
+            "totalMs": 2715.415399999998,
+            "parentCpuMs": 1656
+          }
+        ],
+        "scope": "Unmodified production startWorker; wrapper times its stdout handlers; all complete results match frozen Python fixture"
+      }
+    ],
+    "ocrMeasurement": "Three fresh workers per language/input, alternating the language order each round; eight calls per worker, call 0 cold, call 1 excluded warmup, calls 2-7 retained (18 warm samples per input/language). Full frozen results compared outside timing. Memory is measured separately for entire process trees in ocrMemory."
+  },
+  "generatorStages": {
+    "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+    "measurement": "Warm JSONL stage calls on fresh identical library directories. Copy and exact file/result checks outside timing. Stages measured independently; not additive full-prepare profiling.",
+    "rows": [
+      {
+        "id": "official/all",
+        "pythonMs": [
+          171.51190000000008,
+          174.22270000000026,
+          188.19450000000006
+        ],
+        "cppMs": [
+          979.8535000000002,
+          941.7159000000001,
+          950.558
+        ],
+        "exactFiles": true
+      },
+      {
+        "id": "official/seed_tables",
+        "pythonMs": [
+          49.299700000000485,
+          47.91030000000046,
+          51.65560000000005
+        ],
+        "cppMs": [
+          664.5567000000001,
+          727.46,
+          717.2789000000002
+        ],
+        "exactFiles": true
+      },
+      {
+        "id": "official/compute",
+        "pythonMs": [
+          17.0628999999999,
+          14.829999999999927,
+          16.176699999999983
+        ],
+        "cppMs": [
+          18.742299999999886,
+          26.454799999999523,
+          33.433499999999185
+        ],
+        "exactFiles": true
+      },
+      {
+        "id": "official/data",
+        "pythonMs": [
+          34.29539999999906,
+          33.26169999999911,
+          30.509099999999307
+        ],
+        "cppMs": [
+          41.80589999999938,
+          41.42740000000049,
+          43.5666999999994
+        ],
+        "exactFiles": true
+      },
+      {
+        "id": "official/catalog",
+        "pythonMs": [
+          41.721300000001065,
+          33.525799999999435,
+          40.89990000000034
+        ],
+        "cppMs": [
+          67.04210000000057,
+          62.86620000000039,
+          79.33400000000074
+        ],
+        "exactFiles": true
+      },
+      {
+        "id": "official/text",
+        "pythonMs": [
+          6.68999999999869,
+          5.464900000000853,
+          5.894500000000335
+        ],
+        "cppMs": [
+          9.025400000000445,
+          10.947899999999208,
+          7.796400000001086
+        ],
+        "exactFiles": true
+      },
+      {
+        "id": "official/wild_data",
+        "pythonMs": [
+          15.48279999999977,
+          12.711600000000544,
+          12.424000000000888
+        ],
+        "cppMs": [
+          27.798899999999776,
+          28.90350000000035,
+          26.068100000000413
+        ],
+        "exactFiles": true
+      },
+      {
+        "id": "official/stateful",
+        "pythonMs": [
+          21.488900000000285,
+          18.773400000000038,
+          16.40650000000096
+        ],
+        "cppMs": [
+          36.42959999999948,
+          31.6812000000009,
+          31.623100000000704
+        ],
+        "exactFiles": true
+      },
+      {
+        "id": "official/bingo",
+        "pythonMs": [
+          6.475099999999657,
+          6.00249999999869,
+          7.084200000001147
+        ],
+        "cppMs": [
+          9.763899999999921,
+          11.206500000000233,
+          9.774999999999636
+        ],
+        "exactFiles": true
+      },
+      {
+        "id": "official/flow",
+        "pythonMs": [
+          17.943299999999,
+          20.326100000000224,
+          18.24330000000009
+        ],
+        "cppMs": [
+          33.99159999999938,
+          30.68870000000061,
+          29.28230000000076
+        ],
+        "exactFiles": true
+      }
+    ],
+    "template": [
+      {
+        "id": "wild/formal",
+        "cppMs": [
+          38.900000000001455,
+          33.76250000000073,
+          29.477899999999863,
+          33.60770000000048
+        ],
+        "exactText": true
+      },
+      {
+        "id": "wild/timeline",
+        "cppMs": [
+          32.686899999998786,
+          32.14440000000104,
+          34.230100000000675,
+          37.01480000000083
+        ],
+        "exactText": true
+      }
+    ]
+  },
+  "newlineProbe": {
+    "bytes": 1065395,
+    "samples": [
+      {
+        "existingMs": 573.064,
+        "linearMs": 1.725
+      },
+      {
+        "existingMs": 537.187,
+        "linearMs": 1.6907
+      },
+      {
+        "existingMs": 547.233,
+        "linearMs": 1.6631
+      },
+      {
+        "existingMs": 587.412,
+        "linearMs": 1.99
+      },
+      {
+        "existingMs": 538.419,
+        "linearMs": 2.0797
+      }
+    ],
+    "exactBytes": true,
+    "input": "Frozen Seed-table JSON formatted with two-space indentation, 1,065,395 UTF-8 bytes and 61,826 LF characters",
+    "method": "MSVC /O2; unchanged project::replace helper versus linear LF-to-CRLF conversion. Five in-memory trials; full bytes equal. Diagnostic prototype, not a production optimization or full-generator speed claim."
+  },
+  "parserProbe": {
+    "bytes": 23320303,
+    "chunks": 356,
+    "scope": "Offline replay of the frozen 250001-row TID result in 64KiB chunks. Existing concatenation/newline-scanning loop versus per-chunk scan and single join; JSON.parse included. Exact result comparison outside timing. Diagnostic prototype only, not production implementation.",
+    "samples": [
+      {
+        "existingMs": 1362.829,
+        "chunksOnceMs": 80.8895
+      },
+      {
+        "chunksOnceMs": 88.9353000000001,
+        "existingMs": 1445.5851000000002
+      },
+      {
+        "existingMs": 1375.1892000000003,
+        "chunksOnceMs": 78.32609999999931
+      },
+      {
+        "chunksOnceMs": 95.41639999999916,
+        "existingMs": 1449.4886999999999
+      },
+      {
+        "existingMs": 1398.8860000000004,
+        "chunksOnceMs": 91.71429999999964
+      }
+    ]
+  },
+  "ecsExecution": {
+    "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+    "scope": "Production script host, same text, mock controller acquire only; three alternating fresh processes. No WAIT instructions. Final printed value and complete non-progress events checked. lastLog marks observable script output, not a CPU profiler.",
+    "rows": [
+      {
+        "id": "short-script",
+        "text": "PRINT \"done\"",
+        "expected": "done",
+        "python": [
+          {
+            "totalMs": 227.35060000000001,
+            "executionMs": 1.156000000000006,
+            "lastLogMs": 0.325999999999965,
+            "completionAfterLogMs": 0.8300000000000409
+          },
+          {
+            "totalMs": 201.75689999999997,
+            "executionMs": 0.5354999999999563,
+            "lastLogMs": 0.33159999999998035,
+            "completionAfterLogMs": 0.203899999999976
+          },
+          {
+            "totalMs": 200.69010000000003,
+            "executionMs": 0.3704000000000178,
+            "lastLogMs": 0.2726999999999862,
+            "completionAfterLogMs": 0.09770000000003165
+          }
+        ],
+        "cpp": [
+          {
+            "totalMs": 88.63050000000004,
+            "executionMs": 1.140800000000013,
+            "lastLogMs": 1.0346000000000117,
+            "completionAfterLogMs": 0.10620000000000118
+          },
+          {
+            "totalMs": 95.34900000000005,
+            "executionMs": 1.0894000000000688,
+            "lastLogMs": 0.9114000000000715,
+            "completionAfterLogMs": 0.17799999999999727
+          },
+          {
+            "totalMs": 187.92650000000015,
+            "executionMs": 103.05240000000003,
+            "lastLogMs": 0.929300000000012,
+            "completionAfterLogMs": 102.12310000000002
+          }
+        ]
+      },
+      {
+        "id": "arithmetic-100000",
+        "text": "$a=0\nFOR 100000\n$a+=1\nNEXT\nPRINT $a",
+        "expected": "100000",
+        "python": [
+          {
+            "totalMs": 906.8224,
+            "executionMs": 711.3826000000001,
+            "lastLogMs": 710.0889,
+            "completionAfterLogMs": 1.2937000000001717
+          },
+          {
+            "totalMs": 917.6295,
+            "executionMs": 710.8240000000001,
+            "lastLogMs": 710.6592,
+            "completionAfterLogMs": 0.16480000000001382
+          },
+          {
+            "totalMs": 923.7752,
+            "executionMs": 732.0859,
+            "lastLogMs": 731.9130000000005,
+            "completionAfterLogMs": 0.17289999999957217
+          }
+        ],
+        "cpp": [
+          {
+            "totalMs": 197.93059999999969,
+            "executionMs": 113.85570000000007,
+            "lastLogMs": 104.97140000000036,
+            "completionAfterLogMs": 8.884299999999712
+          },
+          {
+            "totalMs": 198.85549999999967,
+            "executionMs": 113.65959999999995,
+            "lastLogMs": 97.27890000000025,
+            "completionAfterLogMs": 16.380699999999706
+          },
+          {
+            "totalMs": 200.1174000000001,
+            "executionMs": 113.78639999999996,
+            "lastLogMs": 92.70599999999922,
+            "completionAfterLogMs": 21.080400000000736
+          }
+        ]
+      },
+      {
+        "id": "function-10000",
+        "text": "FUNC 增加($x: INT): INT\nRETURN $x+1\nENDFUNC\n$a=0\nFOR 10000\n$a=增加($a)\nNEXT\nPRINT $a",
+        "expected": "10000",
+        "python": [
+          {
+            "totalMs": 355.5721000000003,
+            "executionMs": 143.27649999999994,
+            "lastLogMs": 143.17680000000018,
+            "completionAfterLogMs": 0.09969999999975698
+          },
+          {
+            "totalMs": 333.3625000000002,
+            "executionMs": 138.8698999999997,
+            "lastLogMs": 138.6903000000002,
+            "completionAfterLogMs": 0.17959999999948195
+          },
+          {
+            "totalMs": 332.09900000000016,
+            "executionMs": 138.56920000000082,
+            "lastLogMs": 138.41290000000026,
+            "completionAfterLogMs": 0.15630000000055588
+          }
+        ],
+        "cpp": [
+          {
+            "totalMs": 202.54399999999987,
+            "executionMs": 113.34760000000006,
+            "lastLogMs": 87.34469999999965,
+            "completionAfterLogMs": 26.00290000000041
+          },
+          {
+            "totalMs": 196.3702000000003,
+            "executionMs": 107.32799999999952,
+            "lastLogMs": 81.27219999999943,
+            "completionAfterLogMs": 26.05580000000009
+          },
+          {
+            "totalMs": 191.0081,
+            "executionMs": 104.33290000000034,
+            "lastLogMs": 72.9960000000001,
+            "completionAfterLogMs": 31.33690000000024
+          }
+        ]
+      },
+      {
+        "id": "array-10000",
+        "text": "$a=[0,1,2,3,4,5,6,7,8,9]\nFOR 10000\n$a[0]+=1\nNEXT\n$b=$a[0]\nPRINT $b",
+        "expected": "10000",
+        "python": [
+          {
+            "totalMs": 309.2917,
+            "executionMs": 94.86429999999999,
+            "lastLogMs": 94.5839,
+            "completionAfterLogMs": 0.280399999999986
+          },
+          {
+            "totalMs": 281.0082,
+            "executionMs": 90.68119999999999,
+            "lastLogMs": 90.5619999999999,
+            "completionAfterLogMs": 0.11920000000009168
+          },
+          {
+            "totalMs": 321.40139999999997,
+            "executionMs": 100.5293999999999,
+            "lastLogMs": 100.43219999999997,
+            "completionAfterLogMs": 0.09719999999992979
+          }
+        ],
+        "cpp": [
+          {
+            "totalMs": 204.41289999999998,
+            "executionMs": 113.34019999999998,
+            "lastLogMs": 22.143100000000004,
+            "completionAfterLogMs": 91.19709999999998
+          },
+          {
+            "totalMs": 194.1481,
+            "executionMs": 109.0933,
+            "lastLogMs": 21.43820000000005,
+            "completionAfterLogMs": 87.65509999999995
+          },
+          {
+            "totalMs": 207.34170000000017,
+            "executionMs": 109.96760000000017,
+            "lastLogMs": 25.11440000000016,
+            "completionAfterLogMs": 84.85320000000002
+          }
+        ]
+      }
+    ]
+  },
+  "ocrMemory": {
+    "scope": "Post-three-request snapshot of entire worker process tree, including Python venv launcher and actual interpreter; sum of WorkingSet counts shared pages in each process; PrivateBytes is committed private memory. One sample per input/language, not whole-app peak or leak test. Memory collection outside latency timings.",
+    "rows": [
+      {
+        "id": "layout-zh-light24/reader",
+        "python": {
+          "processes": [
+            {
+              "Id": 18292,
+              "Name": "python",
+              "WorkingSet64": 5111808,
+              "PrivateMemorySize64": 925696,
+              "PeakWorkingSet64": 5111808
+            },
+            {
+              "Id": 14864,
+              "Name": "conhost",
+              "WorkingSet64": 8060928,
+              "PrivateMemorySize64": 1282048,
+              "PeakWorkingSet64": 8060928
+            },
+            {
+              "Id": 22720,
+              "Name": "python",
+              "WorkingSet64": 147161088,
+              "PrivateMemorySize64": 622014464,
+              "PeakWorkingSet64": 177537024
+            }
+          ],
+          "workingSetBytes": 160333824,
+          "privateBytes": 624222208
+        },
+        "cpp": {
+          "processes": [
+            {
+              "Id": 20740,
+              "Name": "poke-runtime",
+              "WorkingSet64": 83746816,
+              "PrivateMemorySize64": 63950848,
+              "PeakWorkingSet64": 113512448
+            },
+            {
+              "Id": 8532,
+              "Name": "conhost",
+              "WorkingSet64": 7880704,
+              "PrivateMemorySize64": 1245184,
+              "PeakWorkingSet64": 7880704
+            }
+          ],
+          "workingSetBytes": 91627520,
+          "privateBytes": 65196032
+        }
+      },
+      {
+        "id": "screen-ja-0-small12/reader",
+        "python": {
+          "processes": [
+            {
+              "Id": 37012,
+              "Name": "python",
+              "WorkingSet64": 5087232,
+              "PrivateMemorySize64": 884736,
+              "PeakWorkingSet64": 5087232
+            },
+            {
+              "Id": 39624,
+              "Name": "conhost",
+              "WorkingSet64": 8069120,
+              "PrivateMemorySize64": 1282048,
+              "PeakWorkingSet64": 8069120
+            },
+            {
+              "Id": 18328,
+              "Name": "python",
+              "WorkingSet64": 141398016,
+              "PrivateMemorySize64": 616189952,
+              "PeakWorkingSet64": 153100288
+            }
+          ],
+          "workingSetBytes": 154554368,
+          "privateBytes": 618356736
+        },
+        "cpp": {
+          "processes": [
+            {
+              "Id": 35552,
+              "Name": "poke-runtime",
+              "WorkingSet64": 83316736,
+              "PrivateMemorySize64": 63598592,
+              "PeakWorkingSet64": 95047680
+            },
+            {
+              "Id": 32252,
+              "Name": "conhost",
+              "WorkingSet64": 7884800,
+              "PrivateMemorySize64": 1257472,
+              "PeakWorkingSet64": 7884800
+            }
+          ],
+          "workingSetBytes": 91201536,
+          "privateBytes": 64856064
+        }
+      },
+      {
+        "id": "business-stats/all/1",
+        "python": {
+          "processes": [
+            {
+              "Id": 39160,
+              "Name": "python",
+              "WorkingSet64": 5083136,
+              "PrivateMemorySize64": 888832,
+              "PeakWorkingSet64": 5083136
+            },
+            {
+              "Id": 38940,
+              "Name": "conhost",
+              "WorkingSet64": 8060928,
+              "PrivateMemorySize64": 1273856,
+              "PeakWorkingSet64": 8060928
+            },
+            {
+              "Id": 26100,
+              "Name": "python",
+              "WorkingSet64": 140410880,
+              "PrivateMemorySize64": 615141376,
+              "PeakWorkingSet64": 150331392
+            }
+          ],
+          "workingSetBytes": 153554944,
+          "privateBytes": 617304064
+        },
+        "cpp": {
+          "processes": [
+            {
+              "Id": 15212,
+              "Name": "poke-runtime",
+              "WorkingSet64": 82931712,
+              "PrivateMemorySize64": 63524864,
+              "PeakWorkingSet64": 93917184
+            },
+            {
+              "Id": 21772,
+              "Name": "conhost",
+              "WorkingSet64": 7888896,
+              "PrivateMemorySize64": 1261568,
+              "PeakWorkingSet64": 7888896
+            }
+          ],
+          "workingSetBytes": 90820608,
+          "privateBytes": 64786432
+        }
+      }
+    ]
+  },
+  "additionalProbeFiles": [
+    "node_modules/.tmp/performance-audit-2026-10-16/run.cjs",
+    "node_modules/.tmp/performance-audit-2026-10-16/focused.cjs",
+    "node_modules/.tmp/performance-audit-2026-10-16/generator-stages.cjs",
+    "node_modules/.tmp/performance-audit-2026-10-16/generator-stages.py",
+    "node_modules/.tmp/performance-audit-2026-10-16/newline-probe.cpp",
+    "node_modules/.tmp/performance-audit-2026-10-16/parser-probe.cjs",
+    "node_modules/.tmp/performance-audit-2026-10-16/ecs-execution.cjs",
+    "node_modules/.tmp/performance-audit-2026-10-16/ocr-memory.cjs"
+  ],
+  "limitations": [
+    "No device-to-screen or physical input latency, long-run CPU/peak-memory/leak/thermal test, concurrency/p95/p99 SLA, or Electron renderer frame-rate measurement.",
+    "BDSP TID/static replays use production source with fixed frames/clocks and mocked external OCR/search/scripts. Their speedups do not measure elapsed game time.",
+    "Dedicated BDSP starter throughput, full FRLG real-device cycles, BINGO/vote/timeline throughput, and script-host real-frame OCR/image processing are not individually benchmarked.",
+    "Some historical microbenchmark references and final production revisions differ; current rerun values supersede historical timing claims, not compatibility contracts."
+  ]
+}

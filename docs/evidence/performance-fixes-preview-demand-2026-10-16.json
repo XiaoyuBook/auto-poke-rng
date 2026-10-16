@@ -1,0 +1,49 @@
+{
+  "measurement": "Synthetic 1920x1080 30fps capture; 960px JPEG preview; encoding work counts and accumulated encoder wall time across 1.5s intervals. Capture remains active throughout.",
+  "before": [
+    {
+      "name": "no-subscribers",
+      "elapsedMs": 1502.624,
+      "frames": 33,
+      "encodes": 34,
+      "encodeMs": 155.7022
+    },
+    {
+      "name": "two-subscribers",
+      "elapsedMs": 1514.3925,
+      "frames": 33,
+      "encodes": 33,
+      "encodeMs": 132.82379999999998
+    },
+    {
+      "name": "after-unsubscribe",
+      "elapsedMs": 1507.5131000000001,
+      "frames": 33,
+      "encodes": 33,
+      "encodeMs": 129.78310000000005
+    }
+  ],
+  "after": [
+    {
+      "name": "no-subscribers",
+      "elapsedMs": 1505.0115,
+      "frames": 33,
+      "encodes": 0,
+      "encodeMs": 0
+    },
+    {
+      "name": "two-subscribers",
+      "elapsedMs": 1515.8287,
+      "frames": 33,
+      "encodes": 34,
+      "encodeMs": 143.6378
+    },
+    {
+      "name": "after-unsubscribe",
+      "elapsedMs": 1512.8748999999998,
+      "frames": 33,
+      "encodes": 0,
+      "encodeMs": 0
+    }
+  ]
+}

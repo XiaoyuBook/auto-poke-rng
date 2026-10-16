@@ -41,7 +41,15 @@ test('whole static host preserves capture, scripts, shiny timing, reverse and re
         assert.deepEqual(result.state,row.expected.state,'frame ownership/counts');
         assert.deepEqual(result.clock,row.expected.clock,'final clocks');
         assert.deepEqual(result.sleeps,row.expected.sleeps,'all sleeps');
-        for(let index=0;index<Math.max(events.length,row.expected.events.length);index++)assert.deepEqual(events[index],row.expected.events[index],'event '+index);
+        const expected=structuredClone(row.expected.events);
+        for(const event of expected)if(event.event==='request'&&event.method==='script'){
+          if(event.params.name==='反查翻页'){
+            assert.equal(event.params.text,'RIGHT 100\nWAIT 2000\n');event.method='controller_action';event.params={action:'reverse_page'};
+          }else if(event.params.name==='auto_capture'){
+            assert.equal(event.params.text,'CAPTURE 5000\n');event.method='controller_action';event.params={action:'record_shiny'};
+          }
+        }
+        for(let index=0;index<Math.max(events.length,expected.length);index++)assert.deepEqual(events[index],expected[index],'event '+index);
       }catch(error){fs.writeFileSync(path.resolve(__dirname,'../node_modules/.tmp/cpp-migration/bdsp-static-host-'+row.id+'.json'),JSON.stringify(result));throw error;}
     });
   }finally{await fs.promises.rm(directory,{recursive:true,force:true,maxRetries:5,retryDelay:100});}

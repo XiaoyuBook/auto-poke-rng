@@ -8,6 +8,7 @@ const { registerDevices } = require('../electron/devices.cjs');
 const { registerScriptFiles } = require('../electron/script-files.cjs');
 const { registerPanelWindows } = require('../electron/panel-windows.cjs');
 const { registerQQNotifications } = require('../electron/qq-notifications.cjs');
+const { RuntimeClient } = require('../electron/runtime-client.cjs');
 const root = path.resolve(__dirname, '..');
 process.env.AUTO_POKE_PYTHON = path.join(root, 'node_modules/.tmp/no-blink-python.exe');
 const output = path.join(root, 'node_modules/.tmp/blink-review');
@@ -18,26 +19,53 @@ let devices, blink, rng, notifications;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const timer = setTimeout(() => { console.error('Blink Electron test timed out'); app.exit(1); }, 45000);
 app.whenReady().then(async () => {
-  const main = new BrowserWindow({ width: 1500, height: 940, show: false, webPreferences: { preload: path.join(root, 'electron/preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+  const main = new BrowserWindow({ width: 1500, height: 940, show: false, webPreferences: { preload: path.join(root, 'electron/preload.cjs'), contextIsolation: true, sandbox: true } });
   const js = code => main.webContents.executeJavaScript(code, true);
   const until = async (code, name) => { for (let i = 0; i < 300; i++) { if (await js(code)) return; await delay(30); } throw Error(name); };
   const click = async text => js(`Array.from(document.querySelectorAll('button')).find(x=>x.textContent===${JSON.stringify(text)}).click()`);
   ipcMain.handle('app:metadata', () => ({ name: 'Auto Poke RNG', version: 'test', platform: 'win32' }));
+  ipcMain.handle('automation:state', () => null);
+  ipcMain.handle('automation:log', () => {});
+  ipcMain.handle('frlg-automation:state', () => null);
   const loadWindow = (window, query = {}) => window.loadFile(path.join(root, 'dist/index.html'), { query });
-  registerPanelWindows({ getMainWindow: () => main, loadWindow });
+  const panels=registerPanelWindows({ getMainWindow: () => main, loadWindow });
   const scriptRoot = fs.mkdtempSync(path.join(output, 'scripts-'));
-  registerScriptFiles({ getMainWindow: () => main, rootDirectory: scriptRoot });
+  registerScriptFiles({ getMainWindow: () => main, rootDirectory: scriptRoot, getLabelWindows:()=>[panels.getVideoWindow()] });
   devices = registerDevices({ ipcMain, getWindows: () => BrowserWindow.getAllWindows(), rootDirectory: scriptRoot, testMode: true });
   rng = registerRng({ ipcMain, getMainWindow: () => main });
   blink = registerBlink({ ipcMain, getMainWindow: () => main, getVideo: () => devices.getState().video });
   notifications = registerQQNotifications({ ipcMain, getMainWindow: () => main, safeStorage, nativeImage, userData: app.getPath('userData') });
   await loadWindow(main); main.showInactive();
   await until(`Boolean(document.querySelector('[aria-label^="切换游戏"]'))`, 'app ready');
-  await js(`window.desktop.devices.video.connect({deviceId:'synthetic',backend:'msmf',width:640,height:480,fps:60})`);
+  let videoClient;const call=RuntimeClient.prototype.call;
+  RuntimeClient.prototype.call=function(method,...args){if(method==='video.start')videoClient=this;return call.call(this,method,...args);};
+  try { await js(`window.desktop.devices.video.connect({deviceId:'synthetic',backend:'msmf',width:640,height:480,fps:60})`); }
+  finally {RuntimeClient.prototype.call=call;}
   await until(`document.querySelector('.live-video')?.naturalWidth===640`, 'real shared frame preview').catch(async error => {
     const { status, code, message, width, height } = devices.getState().video;
     throw Error(`${error.message}: ${JSON.stringify({ video: { status, code, message, width, height }, preview: await js(`document.querySelector('.preview-frame')?.textContent`) })}`);
   });
+  const previewState=async predicate=>{
+    for(let i=0;i<200;++i){const state=await videoClient.call('video.debug');if(predicate(state))return state;await delay(25);}
+    throw Error('preview subscriber state did not settle: '+JSON.stringify({native:await videoClient.call('video.debug'),minimized:main.isMinimized(),visible:main.isVisible(),renderer:await js(`({hidden:document.hidden,hasPreviewSource:document.querySelector('.live-video')?.hasAttribute('src')})`)}));
+  };
+  await js(`window.desktop.panels.open('video')`);
+  const detached=BrowserWindow.getAllWindows().find(window=>window!==main);
+  await previewState(state=>state.streams===2);
+  main.hide();await previewState(state=>state.streams===1);
+  assert.equal(await js(`document.hidden && !document.querySelector('.live-video').hasAttribute('src')`),true);
+  detached.hide();const paused=await previewState(state=>state.streams===0&&!state.encoding);
+  const stillCapturing=await previewState(state=>state.frameSequence>=paused.frameSequence+5);
+  assert.equal(stillCapturing.previewEncodes,paused.previewEncodes,'hidden windows leave capture running without JPEG work');
+  main.showInactive();detached.showInactive();await previewState(state=>state.streams===2&&state.previewEncodes>paused.previewEncodes);
+  await until(`document.querySelector('.live-video')?.naturalWidth===640 && document.querySelector('.live-video').hasAttribute('src')`,'preview restored');
+  fs.writeFileSync(path.join(output,'preview-restored.png'),(await main.webContents.capturePage()).toPNG());
+  // Closing the active child can leave the inactive parent occluded on Windows.
+  // Return to the main window before expecting its visible preview subscription.
+  detached.close();main.show();await previewState(state=>state.streams===1);
+  main.minimize();await previewState(state=>state.streams===0&&!state.encoding);
+  main.restore();await previewState(state=>state.streams===1);
+  console.log('Real main/detached preview hide, unsubscribe, raw capture and resume checks passed');
   await js(`document.querySelector('[aria-label^="切换游戏"]').click()`);
   await js(`Array.from(document.querySelectorAll('[role=menuitemradio]')).find(x=>x.textContent.includes('珍钻复刻')).click()`);
   const source = devices.getState().video.session;
@@ -139,6 +167,36 @@ app.whenReady().then(async () => {
       [...badge.querySelectorAll('code')].every(x=>x.getBoundingClientRect().right<=area.right+1);
   })()`), true, 'full hexadecimal seeds remain readable in the video at a small window width');
   fs.writeFileSync(path.join(output, 'blink-result-1100.png'), (await main.webContents.capturePage()).toPNG());
+  const trackingFixture = { revision: blink.getState().revision + 2000, mode: 'recover', status: 'tracking', captured: 40, target: 40, message: '正在持续推进',
+    result: { words: ['FFFFFFFF', 'FFFFFFFF', '87654321', '12345678'], pair: ['FFFFFFFFFFFFFFFF', '8765432112345678'], mode: 'recover', matchedAdvance: null, capturedAt: 1234, blinks: [], intervals: [] },
+    tracking: { advances: 189, phase: 'tracking', nextIn: .5, countdown: null } };
+  main.webContents.send('blink:state', trackingFixture);
+  await until(`document.querySelector('.run-state')?.textContent==='当前帧数 189'`, 'BDSP tracking status');
+  await js(`window.switchingPreview=document.querySelector('.preview-frame')`);
+  const changeGame = async label => {
+    await js(`document.querySelector('[aria-label^="切换游戏"]').click()`);
+    await js(`Array.from(document.querySelectorAll('[role=menuitemradio]')).find(x=>x.textContent.includes(${JSON.stringify(label)})).click()`);
+  };
+  for (const [index, label] of ['火叶', '剑盾'].entries()) {
+    await changeGame(label);
+    await until(`document.querySelector('.run-state')?.textContent==='待命' && document.querySelector('.video-roi-host')?.hidden`, `${label} hides BDSP status`);
+    main.webContents.send('blink:state', { ...trackingFixture, revision: trackingFixture.revision + index + 1 });
+    await js(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
+    if (label === '火叶') {
+      await click('自动流程');
+      await until(`Boolean(document.querySelector('.frlg-automation-workspace'))`, 'FRLG automation ready');
+    } else {
+      assert.equal(await js(`document.querySelector('.topbar h1').textContent==='首页' && Boolean(document.querySelector('[aria-label="剑盾首页"]')) && !document.querySelector('.frlg-home-workspace') && [...document.querySelectorAll('.sidebar-nav button')].map(button=>button.textContent).join(',')==='首页,脚本编辑'`), true, 'SWSH keeps its dedicated home and only supported navigation');
+      await click('打开脚本编辑');
+      await until(`document.querySelector('.topbar h1').textContent==='脚本编辑' && !document.querySelector('[aria-label="剑盾首页"]')`, 'SWSH shared script editor opens from its home');
+    }
+    assert.equal(await js(`!document.querySelector('.blink-video-overlay, .automation-video-overlay, .video-roi-overlay') && document.querySelector('.video-roi-host').hidden && document.querySelector('.run-state').textContent==='待命' && !document.querySelector('.run-state .status-dot.success')`), true, `${label} keeps BDSP Seed, frame count and recognition overlays out of view`);
+    assert.equal(await js(`window.switchingPreview===document.querySelector('.preview-frame') && window.originalLogs===document.querySelector('.persistent-logs')`), true, 'switching games preserves the shared video and logs');
+    fs.writeFileSync(path.join(output, `blink-switch-${index === 0 ? 'frlg' : 'swsh'}-1100.png`), (await main.webContents.capturePage()).toPNG());
+    await changeGame('珍钻复刻');
+    await click('眨眼捕获');
+    await until(`document.querySelector('[aria-label="捕获 Seed 0"]')?.textContent==='FFFFFFFFFFFFFFFF' && document.querySelector('.run-state')?.textContent==='当前帧数 189'`, 'returning to BDSP preserves its capture result');
+  }
   await Promise.all([blink.close(), devices.close(), rng.close()]); notifications.close();
   clearTimeout(timer); console.log('Blink Electron shared-frame, selection, lifecycle and layout checks passed'); app.exit(0);
 }).catch(async error => {

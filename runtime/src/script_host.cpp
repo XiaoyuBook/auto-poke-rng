@@ -1,4 +1,5 @@
 #include "script_host.hpp"
+#include "stop_wait.hpp"
 #include "script_logs.hpp"
 #include "script_diagnostics.hpp"
 #include "fingerprint.hpp"
@@ -107,8 +108,8 @@ void ScriptHost::run(const Json& config) {
     std::mutex trace_mutex;
     std::optional<ecs::ExecutionPoint> latest_point;
     uint64_t trace_generation = 0, published_generation = 0;
-    std::atomic<bool> trace_finished = false;
-    std::thread reporter;
+    StopWait trace_wait;
+    std::jthread reporter;
     std::unique_ptr<ScriptPhases> phases;
     std::unique_ptr<frlg_audio::AudioDiagnostic> audio_diagnostic;
     Emit diagnostic = [&](const Json& data) {
@@ -197,9 +198,8 @@ void ScriptHost::run(const Json& config) {
             } catch (...) { logs.consume("【音频判闪·实验】无法启动检测；继续原有图像判闪流程"); }
         }
         if (config.value("diagnostics", Json(false)) == true) phases = std::make_unique<ScriptPhases>(source_lines, diagnostic);
-        reporter=std::thread([&] {
-            while (!trace_finished.load()) {
-                std::this_thread::sleep_for(100ms);
+        reporter=std::jthread([&](std::stop_token stop) {
+            while (trace_wait.wait(stop, 100) == WAIT_TIMEOUT) {
                 std::optional<ecs::ExecutionPoint> point;
                 { std::lock_guard lock(trace_mutex); if (latest_point && trace_generation != published_generation) { point=latest_point; published_generation=trace_generation; } }
                 if (point) emit_(point_event(*point,root,source_lines));
@@ -214,7 +214,7 @@ void ScriptHost::run(const Json& config) {
         }
         if (!compiled && error.type != "ScriptCancelled") done["phase"]="compile";
     } catch(const std::exception& error) { done["status"]="failed"; done["message"]=error.what(); }
-    trace_finished.store(true);
+    reporter.request_stop();
     if (reporter.joinable()) reporter.join();
     std::optional<ecs::ExecutionPoint> final_point;
     { std::lock_guard lock(trace_mutex); if (latest_point && trace_generation != published_generation) { final_point=latest_point; published_generation=trace_generation; } }

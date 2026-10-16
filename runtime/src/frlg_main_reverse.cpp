@@ -7,11 +7,15 @@
 #include <algorithm>
 #include <array>
 #include <set>
+#include <unordered_map>
 
 namespace poke::frlg {
 namespace {
 using N = ecs::Integer;
 const std::array<std::string, 6> stats{"HP", "ATK", "DEF", "SPA", "SPD", "SPE"};
+const std::array<const char*, 6> iv_fields{"个体HPIV", "个体ATKIV", "个体DEFIV", "个体SPAIV", "个体SPDIV", "个体SPEIV"};
+const std::array<const char*, 6> iv_min{"HP最小", "ATK最小", "DEF最小", "SPA最小", "SPD最小", "SPE最小"};
+const std::array<const char*, 6> iv_max{"HP最大", "ATK最大", "DEF最大", "SPA最大", "SPD最大", "SPE最大"};
 N number(const Json& value) { return ecs::integer(value); }
 Json integer(const N& value) { return ecs::integer_value(value); }
 N wrap(const N& value) { return ecs::int32(value); }
@@ -29,9 +33,10 @@ N python_mod(const N& left, const N& right) {
     const N result = left % right;
     return result != 0 && (result < 0) != (right < 0) ? N(result + right) : result;
 }
-const Json& item(const Json& values, const std::string& key) {
-    if (!values.contains(key)) throw Error("KeyError", ecs::repr(Json(key)));
-    return values.at(key);
+const Json& item(const Json& values, std::string_view key) {
+    const auto found = values.find(key);
+    if (found == values.end()) throw Error("KeyError", ecs::repr(Json(key)));
+    return *found;
 }
 const Json& index(const Json& values, N offset) {
     if (offset < 0) offset += values.size();
@@ -44,6 +49,13 @@ uint32_t seed_words(const N& high, const N& low) {
 }
 struct MainReverseSession::Impl {
     Json state = Json::object(), candidates = Json::array(), metrics = Json::object();
+    struct KeyHash {
+        using is_transparent = void;
+        size_t operator()(std::string_view key) const { return std::hash<std::string_view>{}(key); }
+    };
+    // state is a std::map-backed JSON object: inserts/updates preserve value
+    // addresses. It is never replaced or erased during this session.
+    std::unordered_map<std::string, Json*, KeyHash, std::equal_to<>> fields;
     std::optional<Json> baseline;
     bool active = false, overflow = false;
     bool independent_refinement = false;
@@ -56,8 +68,19 @@ struct MainReverseSession::Impl {
         : tables(std::move(tables)), vote(session->callbacks()), shared_vote(std::move(session)), emit(std::move(emit)), checkpoint(std::move(check)) {}
     void check() const { if (checkpoint) checkpoint(); }
     void log(const std::string& message) const { if (emit) emit(message); }
-    N n(const std::string& key) const { return number(item(state, key)); }
-    void set(const std::string& key, const N& value) { state[key] = integer(value); }
+    Json& field(std::string_view key, bool create) {
+        if (const auto found = fields.find(key); found != fields.end()) return *found->second;
+        auto found = state.find(key);
+        if (found == state.end()) {
+            if (!create) throw Error("KeyError", ecs::repr(Json(key)));
+            found = state.emplace(std::string(key), Json()).first;
+        }
+        fields.emplace(std::string(key), &*found);
+        return *found;
+    }
+    N n(std::string_view key) { return number(field(key, false)); }
+    void set(std::string_view key, const N& value) { field(key, true) = integer(value); }
+    void set(std::string_view key, int64_t value) { field(key, true) = value; }
     N v(const std::string& key, std::initializer_list<Json> args = {}) { return number(vote.at(key)(Json(args))); }
     N calc(const std::string& key, std::initializer_list<Json> args) { return number(compute.at(key)(Json(args))); }
     void rng_state(uint32_t seed) {
@@ -77,16 +100,27 @@ struct MainReverseSession::Impl {
         uint32_t pidlo = 0, pidhi = 0, iv1 = 0, iv2 = 0;
         if (method >= 101) {
             set("野生遇敌值", rng.nextUShort()); set("野生等级值", rng.nextUShort());
-            const auto nature = rng.nextUShort() % 25; set("野生锁定性格", nature);
+            const uint32_t nature = rng.nextUShort() % 25; set("野生锁定性格", nature);
             set("野生PID找到", 0); set("野生PID尝试", 1);
             const N limit = n("野生PID尝试上限");
+            N last_attempt = 1;
+            uint32_t pid_nature = 0;
+            bool attempted = false, found = false;
+            const auto publish_attempt = [&] {
+                set("野生PID尝试", last_attempt);
+                if (attempted) set("个体性格", pid_nature);
+            };
             for (N attempt = 1; attempt <= limit; ++attempt) {
-                if (attempt % 64 == 0) check();
-                set("野生PID尝试", attempt);
+                // A checkpoint can expose a cancellation snapshot. Publish
+                // exactly the preceding attempt before that callback.
+                if (attempt % 64 == 0) { publish_attempt(); check(); }
+                last_attempt = attempt; attempted = true;
                 pidlo = rng.nextUShort(); pidhi = rng.nextUShort();
-                set("个体性格", ((pidhi << 16) | pidlo) % 25);
-                if (n("个体性格") == nature) { set("野生PID找到", 1); break; }
+                pid_nature = ((pidhi << 16) | pidlo) % 25;
+                if (pid_nature == nature) { found = true; break; }
             }
+            publish_attempt();
+            if (found) set("野生PID找到", 1);
         } else {
             pidlo = rng.nextUShort(); pidhi = rng.nextUShort(); set("个体性格", ((pidhi << 16) | pidlo) % 25);
         }
@@ -99,14 +133,14 @@ struct MainReverseSession::Impl {
         set("PIDLO", pidlo); set("PIDHI", pidhi); set("IV1", iv1); set("IV2", iv2); rng_state(rng.getSeed());
         if (n("野生PID找到") == 0) {
             set("个体性格", -1); set("个体性别", -1);
-            for (const auto& stat : stats) set("个体" + stat + "IV", 0);
+            for (const auto* key : iv_fields) set(key, 0);
             return;
         }
         set("个体性别", calc("Static_性别", {pidlo, item(state, "性别阈值")}));
         const N species = n("目标全国图鉴编号");
         if (species == 243 || species == 244 || species == 245) { iv1 %= 256; iv2 = 0; set("IV1", iv1); set("IV2", iv2); }
         const std::array<uint32_t, 6> values{iv1 & 31, (iv1 >> 5) & 31, (iv1 >> 10) & 31, (iv2 >> 5) & 31, (iv2 >> 10) & 31, iv2 & 31};
-        for (size_t i = 0; i < stats.size(); ++i) set("个体" + stats[i] + "IV", values[i]);
+        for (size_t i = 0; i < stats.size(); ++i) set(iv_fields[i], values[i]);
     }
     void match() {
         set("匹配", 1);
@@ -128,9 +162,9 @@ struct MainReverseSession::Impl {
         }
         if (n("个体性格") != n("识图性格")) set("匹配", 0);
         if (n("识图性别") != -1 && n("个体性别") != n("识图性别")) set("匹配", 0);
-        for (const auto& stat : stats) {
-            const N low = n(stat + "最小"), value = n("个体" + stat + "IV");
-            set("IV在范围", int(low <= value && value <= n(stat + "最大")));
+        for (size_t i = 0; i < stats.size(); ++i) {
+            const N low = n(iv_min[i]), value = n(iv_fields[i]);
+            set("IV在范围", int(low <= value && value <= n(iv_max[i])));
             if (n("IV在范围") == 0) set("匹配", 0);
         }
     }

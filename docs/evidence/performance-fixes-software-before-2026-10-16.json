@@ -1,0 +1,392 @@
+{
+  "timestamp": "2026-10-16T08:32:22.441Z",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+  "platform": "Windows 11 Home China",
+  "scope": "Serial offline software comparisons. Session requests include JSONL transport and complete snapshots; fresh session state each time. Full workflow replay includes process/import/compile, virtual devices and full trace verification. Shared-frame cases use actual production script hosts, PKFRAME1, OpenCV and ORT. No physical input, capture drivers or long-run p95/p99 claim.",
+  "rows": [
+    {
+      "id": "bingo/stable-grid-outside-clear-True",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        69.75149999999985,
+        66.70820000000003,
+        74.37049999999999,
+        75.85470000000032,
+        73.01620000000003
+      ],
+      "cpp": [
+        49.686500000000024,
+        56.17780000000039,
+        67.78650000000016,
+        70.59289999999964,
+        54.80420000000004
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "bingo/random-731-0",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        116.15300000000025,
+        116.65129999999999,
+        123.65859999999975,
+        121.76260000000002,
+        154.47299999999996
+      ],
+      "cpp": [
+        89.06840000000011,
+        96.66219999999976,
+        88.87830000000031,
+        84.21459999999979,
+        137.56439999999975
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "vote/random-731-0",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        23.068599999999606,
+        23.285000000000764,
+        25.69210000000021,
+        23.924300000000585,
+        27.503600000000006
+      ],
+      "cpp": [
+        44.598399999999856,
+        46.527900000000045,
+        47.8804999999993,
+        40.544700000000375,
+        39.3117000000002
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "vote/common-seed-table-True",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        15.481899999999769,
+        15.145599999999831,
+        15.67619999999988,
+        15.901200000000244,
+        17.45760000000064
+      ],
+      "cpp": [
+        35.29199999999946,
+        33.266999999999825,
+        35.62039999999979,
+        31.699800000000323,
+        35.059400000000096
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "starter/normal/387/40",
+      "referenceRevision": "f664079eb145504bde8f0f0e679fe6a511f1c5e7",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        138.59690000000046,
+        151.2573000000002,
+        145.2421000000004,
+        153.71070000000054,
+        142.1273999999994
+      ],
+      "cpp": [
+        140.58420000000024,
+        133.48449999999957,
+        139.28830000000016,
+        138.8678,
+        150.32859999999982
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "starter/normal/390/40",
+      "referenceRevision": "f664079eb145504bde8f0f0e679fe6a511f1c5e7",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        176.83480000000054,
+        148.63990000000013,
+        152.5054,
+        137.5599999999995,
+        166.0038000000004
+      ],
+      "cpp": [
+        143.695099999999,
+        146.1900999999998,
+        135.35369999999966,
+        146.14409999999953,
+        147.52640000000065
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "starter/normal/393/40",
+      "referenceRevision": "f664079eb145504bde8f0f0e679fe6a511f1c5e7",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        150.92020000000048,
+        126.51360000000022,
+        152.14069999999992,
+        139.98899999999958,
+        159.5084999999999
+      ],
+      "cpp": [
+        132.4339,
+        131.30109999999877,
+        133.45120000000134,
+        129.08029999999962,
+        137.90090000000055
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "starter/flow/cursor-late",
+      "referenceRevision": "f664079eb145504bde8f0f0e679fe6a511f1c5e7",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        83.41560000000027,
+        78.19729999999981,
+        69.308500000001,
+        65.80209999999897,
+        91.65390000000116
+      ],
+      "cpp": [
+        75.52649999999994,
+        68.84239999999954,
+        83.97290000000066,
+        82.6314999999995,
+        76.7507999999998
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "workflow/starter-shiny/formal",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh processes to complete replay output; includes full trace recording/verification, compile and bindings. Virtual device WAIT advances time without sleeping.",
+      "python": [
+        1525.1413999999986,
+        1400.7697999999982,
+        1447.1001999999971
+      ],
+      "cpp": [
+        421.47710000000006,
+        391.84000000000015,
+        387.6826000000001
+      ],
+      "traceCount": 2528,
+      "exactEventsAndTrace": true
+    },
+    {
+      "id": "workflow/starter-shiny/timeline",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh processes to complete replay output; includes full trace recording/verification, compile and bindings. Virtual device WAIT advances time without sleeping.",
+      "python": [
+        1600.186099999999,
+        1563.4746000000014,
+        1471.4474999999984
+      ],
+      "cpp": [
+        462.29119999999966,
+        426.14310000000114,
+        386.4415999999983
+      ],
+      "traceCount": 3245,
+      "exactEventsAndTrace": true
+    },
+    {
+      "id": "workflow/capture-reverse-exact/formal",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh processes to complete replay output; includes full trace recording/verification, compile and bindings. Virtual device WAIT advances time without sleeping.",
+      "python": [
+        2242.0296000000017,
+        2069.7893000000004,
+        2035.2641000000003
+      ],
+      "cpp": [
+        833.0711999999985,
+        817.4107000000004,
+        801.5572000000029
+      ],
+      "traceCount": 20642,
+      "exactEventsAndTrace": true
+    },
+    {
+      "id": "workflow/capture-reverse-exact/timeline",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh processes to complete replay output; includes full trace recording/verification, compile and bindings. Virtual device WAIT advances time without sleeping.",
+      "python": [
+        2260.2497000000003,
+        2210.817799999997,
+        2179.4680999999982
+      ],
+      "cpp": [
+        854.478200000005,
+        857.6146999999983,
+        808.647100000002
+      ],
+      "traceCount": 21620,
+      "exactEventsAndTrace": true
+    },
+    {
+      "id": "shared-frame/ocr/layout-en-light24",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh production hosts; total spawn to script.done and execution script.started to script.done; diagnostics enabled; one live synthetic PKFRAME1 publisher shared by both.",
+      "python": [
+        {
+          "totalMs": 1892.5049,
+          "executionMs": 232.56500000000233,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1602.3063000000038,
+          "executionMs": 208.1548000000039,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1628.4573999999993,
+          "executionMs": 218.0211000000054,
+          "exactEvents": true
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 1892.540399999998,
+          "executionMs": 237.91479999999865,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1814.6349000000046,
+          "executionMs": 218.29990000000544,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1803.3339999999953,
+          "executionMs": 215.00340000000142,
+          "exactEvents": true
+        }
+      ]
+    },
+    {
+      "id": "shared-frame/ocr/layout-zh-light24",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh production hosts; total spawn to script.done and execution script.started to script.done; diagnostics enabled; one live synthetic PKFRAME1 publisher shared by both.",
+      "python": [
+        {
+          "totalMs": 1593.1149000000005,
+          "executionMs": 205.36609999999928,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1534.8479999999981,
+          "executionMs": 211.98279999999795,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1585.680499999995,
+          "executionMs": 219.075499999999,
+          "exactEvents": true
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 1823.0832999999984,
+          "executionMs": 223.3130999999994,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1884.8858000000037,
+          "executionMs": 231.31460000000516,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1784.056700000001,
+          "executionMs": 221.1327999999994,
+          "exactEvents": true
+        }
+      ]
+    },
+    {
+      "id": "shared-frame/label/valid-method5",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh production hosts; total spawn to script.done and execution script.started to script.done; diagnostics enabled; one live synthetic PKFRAME1 publisher shared by both.",
+      "python": [
+        {
+          "totalMs": 492.16650000000664,
+          "executionMs": 3.052800000004936,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 493.49890000000596,
+          "executionMs": 2.837200000009034,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 529.2295999999915,
+          "executionMs": 3.038399999990361,
+          "exactEvents": true
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 836.8948999999993,
+          "executionMs": 2.89079999999376,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 852.7237999999998,
+          "executionMs": 2.816099999996368,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 875.6993999999977,
+          "executionMs": 3.065499999996973,
+          "exactEvents": true
+        }
+      ]
+    },
+    {
+      "id": "shared-frame/frame/reuse-latest",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh production hosts; total spawn to script.done and execution script.started to script.done; diagnostics enabled; one live synthetic PKFRAME1 publisher shared by both.",
+      "python": [
+        {
+          "totalMs": 500.55340000000433,
+          "executionMs": 2.2568000000028405,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 540.8071999999956,
+          "executionMs": 2.1186000000016065,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 500.6238000000012,
+          "executionMs": 2.5587000000086846,
+          "exactEvents": true
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 848.9833999999973,
+          "executionMs": 1.9966999999887776,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 808.3163000000059,
+          "executionMs": 2.195900000006077,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 809.3419999999896,
+          "executionMs": 2.2347000000008848,
+          "exactEvents": true
+        }
+      ]
+    }
+  ]
+}

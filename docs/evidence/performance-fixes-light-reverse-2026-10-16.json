@@ -1,0 +1,72 @@
+{
+  "timestamp": "2026-10-16T07:55:32.935Z",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+  "platform": "Windows 11 Home China",
+  "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "measurement": "Same production JSONL script host input; process spawn to script.done and script.started to script.done. Three fresh processes per language, alternating Python/C++. OS cache is uncontrolled; these are repeated production runs, not a persistent-host cache benchmark. Controller requests acknowledged by the same deterministic mock. Exact full non-progress events checked outside timing.",
+  "rows": [
+    {
+      "id": "generated-formal",
+      "python": [
+        {
+          "totalMs": 957.5147,
+          "executionMs": 17.379699999999957,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 670.2857000000001,
+          "executionMs": 12.88650000000007,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 712.1367999999998,
+          "executionMs": 16.301499999999578,
+          "exactEvents": true
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 283.25850000000014,
+          "executionMs": 18.144300000000158,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 267.10609999999997,
+          "executionMs": 21.701100000000224,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 272.5327000000002,
+          "executionMs": 20.129199999999855,
+          "exactEvents": true
+        }
+      ]
+    }
+  ],
+  "nativeSubsetFiles": [
+    {
+      "name": "poke-runtime.exe",
+      "bytes": 4854784
+    },
+    {
+      "name": "opencv_world4120.dll",
+      "bytes": 64217088
+    }
+  ],
+  "projectDataFiles": [
+    {
+      "name": "seed_tables.json",
+      "bytes": 1127223
+    },
+    {
+      "name": "python_vote.json",
+      "bytes": 2
+    },
+    {
+      "name": "python_main_reverse.json",
+      "bytes": 2
+    }
+  ],
+  "nativeSubsetBytes": 69071872,
+  "scope": "Scanner/script-host subset only. No inference or physical hardware; not a final Electron distribution. Existing combined executable requires OpenCV; this stage adds no DLL."
+}

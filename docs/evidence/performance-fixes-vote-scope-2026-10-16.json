@@ -1,0 +1,153 @@
+{
+  "timestamp": "2026-10-16T08:45:06.777Z",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+  "platform": "Windows 11 Home China",
+  "scope": "Serial offline software comparisons. Session requests include JSONL transport and complete snapshots; fresh session state each time. Full workflow replay includes process/import/compile, virtual devices and full trace verification. Shared-frame cases use actual production script hosts, PKFRAME1, OpenCV and ORT. No physical input, capture drivers or long-run p95/p99 claim.",
+  "rows": [
+    {
+      "id": "bingo/stable-grid-outside-clear-True",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        77.22980000000007,
+        64.9989999999998,
+        61.85410000000002,
+        62.91740000000004,
+        79.7465000000002
+      ],
+      "cpp": [
+        59.27279999999996,
+        48.76780000000008,
+        56.43870000000015,
+        50.985999999999876,
+        59.17360000000008
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "bingo/random-731-0",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        128.2826,
+        122.18159999999989,
+        124.12300000000005,
+        130.0916000000002,
+        107.23049999999967
+      ],
+      "cpp": [
+        107.94660000000022,
+        94.93420000000015,
+        88.75589999999966,
+        91.27550000000019,
+        86.4341000000004
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "vote/random-731-0",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        21.24240000000009,
+        17.36790000000019,
+        19.768700000000536,
+        22.884900000000016,
+        24.590699999999742
+      ],
+      "cpp": [
+        28.05670000000009,
+        25.778499999999894,
+        29.164099999999507,
+        29.58140000000003,
+        31.08809999999994
+      ],
+      "exactResults": true,
+      "tableScope": "Python callback oracle constructs Seed only; native diagnostic endpoint constructs all five sidecars. See vote-matched-tables and vote-compute rows."
+    },
+    {
+      "id": "vote/common-seed-table-True",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        12.874899999999798,
+        12.856800000000476,
+        14.375400000000809,
+        14.388100000000122,
+        16.8170999999993
+      ],
+      "cpp": [
+        23.321200000000317,
+        20.95769999999993,
+        20.680599999999686,
+        23.73859999999968,
+        27.690099999999802
+      ],
+      "exactResults": true,
+      "tableScope": "Python callback oracle constructs Seed only; native diagnostic endpoint constructs all five sidecars. See vote-matched-tables and vote-compute rows."
+    },
+    {
+      "id": "vote-compute/random-731-0",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        5.862200000000485,
+        5.134100000000217,
+        4.895900000000438,
+        5.1755999999995765,
+        5.111200000000281
+      ],
+      "cpp": [
+        4.902699999999641,
+        5.5034999999998035,
+        5.106799999999566,
+        5.281400000000758,
+        4.94589999999971
+      ],
+      "exactResults": true,
+      "tableScope": "No sidecars. These operations never query Seed tables; full output must still equal the original oracle."
+    },
+    {
+      "id": "vote-matched-tables/random-731-0",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        29.808599999999387,
+        26.212600000000748,
+        26.081500000000233,
+        25.511499999999614,
+        28.47309999999925
+      ],
+      "cpp": [
+        31.924600000000282,
+        26.888299999999617,
+        27.262700000000223,
+        25.77350000000024,
+        25.72240000000056
+      ],
+      "exactResults": true,
+      "tableScope": "Both languages construct all five sidecar runtimes."
+    },
+    {
+      "id": "vote-matched-tables/common-seed-table-True",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        24.098500000000058,
+        17.896099999999933,
+        20.371000000000095,
+        18.9375,
+        21.64140000000043
+      ],
+      "cpp": [
+        26.541599999999562,
+        22.0616,
+        24.82810000000063,
+        19.654599999999846,
+        21.860599999999977
+      ],
+      "exactResults": true,
+      "tableScope": "Both languages construct all five sidecar runtimes."
+    }
+  ]
+}

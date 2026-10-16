@@ -27,5 +27,5 @@ double suggested_shiny_threshold(double interval, double multiplier = 1.2);
 Json measure_keyword_interval(const DialogIo& io, const DialogOptions& options = {});
 // The caller supplies shared-frame/first-stage OCR and starter-battle OCR.
 Json calibrate_dialog(int species, DialogIo io);
-bool recover_zoom_overlay(const DialogIo& io, const std::function<void(const std::string&, const std::string&)>& script);
+bool recover_zoom_overlay(const DialogIo& io, const std::function<void()>& exit_zoom);
 }

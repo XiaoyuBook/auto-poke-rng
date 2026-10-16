@@ -34,7 +34,7 @@ Json reverse_lookup(const Json& script, const Json& seed, const Json& target, co
     activity("script");run(script.at("text"),script.at("path"));io.sleep(1);
     activity("notes_ocr");const auto notes=io.ocr("notes",0);
     if(ecs::truth(notes.value("characteristic_match_failed",Json(nullptr))))io.emit({{"event","log"},{"message","个性匹配失败：ROI与全图均未命中，按性格和能力值反查"}});
-    run("RIGHT 100\nWAIT 2000\n","反查翻页");activity("matching");
+    io.request("controller_action",{{"action","reverse_page"}});activity("matching");
     const auto rows=search_rows(seed,nullptr,nullptr,{{"target",target},{"nature",notes.value("nature",Json(nullptr))}},io.request);
     Json matches=Json::array();
     for(int expansion=0;expansion<3;++expansion){

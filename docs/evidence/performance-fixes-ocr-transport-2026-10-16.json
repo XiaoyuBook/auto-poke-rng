@@ -1,0 +1,398 @@
+{
+  "measurement": "Persistent native publisher -> Electron OcrClient -> persistent native OCR, includes image preparation and both IPC hops; alternating warm requests, exact result equality",
+  "rows": [
+    {
+      "id": "layout-zh-light24/reader",
+      "width": 640,
+      "height": 220,
+      "samples": {
+        "png": [
+          {
+            "totalMs": 156.68759999999997,
+            "prepareMs": 2.1482,
+            "requestBytes": 28009
+          },
+          {
+            "totalMs": 162.4511,
+            "prepareMs": 1.862,
+            "requestBytes": 28008
+          },
+          {
+            "totalMs": 153.5281,
+            "prepareMs": 2.0994,
+            "requestBytes": 28009
+          },
+          {
+            "totalMs": 149.45330000000013,
+            "prepareMs": 1.9286,
+            "requestBytes": 28009
+          },
+          {
+            "totalMs": 146.39869999999974,
+            "prepareMs": 1.7689,
+            "requestBytes": 28009
+          }
+        ],
+        "shared": [
+          {
+            "totalMs": 148.17769999999996,
+            "prepareMs": 0.5888,
+            "requestBytes": 145
+          },
+          {
+            "totalMs": 154.67679999999996,
+            "prepareMs": 0.6231,
+            "requestBytes": 145
+          },
+          {
+            "totalMs": 151.48669999999993,
+            "prepareMs": 0.5421,
+            "requestBytes": 145
+          },
+          {
+            "totalMs": 143.82459999999992,
+            "prepareMs": 0.3578,
+            "requestBytes": 145
+          },
+          {
+            "totalMs": 147.88789999999995,
+            "prepareMs": 0.4606,
+            "requestBytes": 145
+          }
+        ]
+      },
+      "medians": {
+        "png": {
+          "totalMs": 153.5281,
+          "prepareMs": 1.9286,
+          "requestBytes": 28009
+        },
+        "shared": {
+          "totalMs": 148.17769999999996,
+          "prepareMs": 0.5421,
+          "requestBytes": 145
+        }
+      },
+      "exactResult": {
+        "text": "皮卡丘的特性是静电\n速度 123 攻击 204\n是否保存当前进度?",
+        "confidence": 0.97278
+      }
+    },
+    {
+      "id": "screen-ja-0-small12/reader",
+      "width": 272,
+      "height": 48,
+      "samples": {
+        "png": [
+          {
+            "totalMs": 62.08620000000019,
+            "prepareMs": 0.8389,
+            "requestBytes": 18169
+          },
+          {
+            "totalMs": 59.77300000000014,
+            "prepareMs": 0.8256,
+            "requestBytes": 18169
+          },
+          {
+            "totalMs": 57.25580000000036,
+            "prepareMs": 0.8225,
+            "requestBytes": 18169
+          },
+          {
+            "totalMs": 64.59979999999996,
+            "prepareMs": 0.9621,
+            "requestBytes": 18169
+          },
+          {
+            "totalMs": 66.61480000000029,
+            "prepareMs": 0.8284,
+            "requestBytes": 18169
+          }
+        ],
+        "shared": [
+          {
+            "totalMs": 66.78089999999975,
+            "prepareMs": 0.1564,
+            "requestBytes": 144
+          },
+          {
+            "totalMs": 58.853399999999965,
+            "prepareMs": 0.1859,
+            "requestBytes": 144
+          },
+          {
+            "totalMs": 57.684400000000096,
+            "prepareMs": 0.1431,
+            "requestBytes": 144
+          },
+          {
+            "totalMs": 51.866399999999885,
+            "prepareMs": 0.141,
+            "requestBytes": 143
+          },
+          {
+            "totalMs": 58.48869999999988,
+            "prepareMs": 0.1369,
+            "requestBytes": 144
+          }
+        ]
+      },
+      "medians": {
+        "png": {
+          "totalMs": 62.08620000000019,
+          "prepareMs": 0.8284,
+          "requestBytes": 18169
+        },
+        "shared": {
+          "totalMs": 58.48869999999988,
+          "prepareMs": 0.1431,
+          "requestBytes": 144
+        }
+      },
+      "exactResult": {
+        "text": "ピカチュウのとくせい",
+        "confidence": 0.99786
+      }
+    },
+    {
+      "id": "business-stats/all/1",
+      "width": 500,
+      "height": 370,
+      "samples": {
+        "png": [
+          {
+            "totalMs": 194.8427999999999,
+            "prepareMs": 2.6591,
+            "requestBytes": 28101
+          },
+          {
+            "totalMs": 182.35210000000006,
+            "prepareMs": 2.2524,
+            "requestBytes": 28101
+          },
+          {
+            "totalMs": 199.22980000000007,
+            "prepareMs": 2.1972,
+            "requestBytes": 28101
+          },
+          {
+            "totalMs": 195.36759999999958,
+            "prepareMs": 2.4167,
+            "requestBytes": 28101
+          },
+          {
+            "totalMs": 195.90710000000036,
+            "prepareMs": 2.4121,
+            "requestBytes": 28101
+          }
+        ],
+        "shared": [
+          {
+            "totalMs": 190.30089999999973,
+            "prepareMs": 0.5403,
+            "requestBytes": 145
+          },
+          {
+            "totalMs": 200.85919999999942,
+            "prepareMs": 0.5916,
+            "requestBytes": 145
+          },
+          {
+            "totalMs": 190.40550000000076,
+            "prepareMs": 0.5417,
+            "requestBytes": 145
+          },
+          {
+            "totalMs": 185.5577000000003,
+            "prepareMs": 0.5976,
+            "requestBytes": 145
+          },
+          {
+            "totalMs": 191.78009999999995,
+            "prepareMs": 0.4995,
+            "requestBytes": 145
+          }
+        ]
+      },
+      "medians": {
+        "png": {
+          "totalMs": 195.36759999999958,
+          "prepareMs": 2.4121,
+          "requestBytes": 28101
+        },
+        "shared": {
+          "totalMs": 190.40550000000076,
+          "prepareMs": 0.5417,
+          "requestBytes": 145
+        }
+      },
+      "exactResult": {
+        "stats": {
+          "HP": 109,
+          "攻击": 67,
+          "防御": 58,
+          "特攻": 123,
+          "特防": 88,
+          "速度": 66
+        },
+        "nature": null,
+        "characteristic": null
+      }
+    },
+    {
+      "id": "large-frame/starter_battle",
+      "width": 2200,
+      "height": 768,
+      "samples": {
+        "png": [
+          {
+            "totalMs": 49.38410000000022,
+            "prepareMs": 18.5343,
+            "requestBytes": 292782
+          },
+          {
+            "totalMs": 50.66119999999955,
+            "prepareMs": 17.4834,
+            "requestBytes": 292782
+          },
+          {
+            "totalMs": 51.22640000000047,
+            "prepareMs": 17.3382,
+            "requestBytes": 292782
+          },
+          {
+            "totalMs": 44.577400000000125,
+            "prepareMs": 16.7396,
+            "requestBytes": 292782
+          },
+          {
+            "totalMs": 48.124399999999696,
+            "prepareMs": 16.892,
+            "requestBytes": 292781
+          }
+        ],
+        "shared": [
+          {
+            "totalMs": 12.51469999999972,
+            "prepareMs": 4.5384,
+            "requestBytes": 146
+          },
+          {
+            "totalMs": 10.449499999999716,
+            "prepareMs": 2.9103,
+            "requestBytes": 146
+          },
+          {
+            "totalMs": 11.02639999999974,
+            "prepareMs": 3.0017,
+            "requestBytes": 146
+          },
+          {
+            "totalMs": 10.886899999999514,
+            "prepareMs": 3.1837,
+            "requestBytes": 146
+          },
+          {
+            "totalMs": 11.425000000000182,
+            "prepareMs": 3.1958,
+            "requestBytes": 146
+          }
+        ]
+      },
+      "medians": {
+        "png": {
+          "totalMs": 49.38410000000022,
+          "prepareMs": 17.3382,
+          "requestBytes": 292782
+        },
+        "shared": {
+          "totalMs": 11.02639999999974,
+          "prepareMs": 3.1837,
+          "requestBytes": 146
+        }
+      },
+      "exactResult": {
+        "confidence": 0,
+        "text": ""
+      }
+    },
+    {
+      "id": "720p-frame/starter_battle",
+      "width": 1280,
+      "height": 720,
+      "samples": {
+        "png": [
+          {
+            "totalMs": 16.308100000000195,
+            "prepareMs": 5.9935,
+            "requestBytes": 5301
+          },
+          {
+            "totalMs": 15.519999999999527,
+            "prepareMs": 5.6608,
+            "requestBytes": 5301
+          },
+          {
+            "totalMs": 17.889099999999416,
+            "prepareMs": 6.772,
+            "requestBytes": 5300
+          },
+          {
+            "totalMs": 17.724999999999454,
+            "prepareMs": 6.7161,
+            "requestBytes": 5301
+          },
+          {
+            "totalMs": 17.636899999999514,
+            "prepareMs": 6.6898,
+            "requestBytes": 5301
+          }
+        ],
+        "shared": [
+          {
+            "totalMs": 8.948100000000522,
+            "prepareMs": 2.1088,
+            "requestBytes": 146
+          },
+          {
+            "totalMs": 8.141300000000228,
+            "prepareMs": 1.8182,
+            "requestBytes": 146
+          },
+          {
+            "totalMs": 8.1229000000003,
+            "prepareMs": 1.9678,
+            "requestBytes": 146
+          },
+          {
+            "totalMs": 8.48779999999988,
+            "prepareMs": 2.1267,
+            "requestBytes": 146
+          },
+          {
+            "totalMs": 8.498700000000099,
+            "prepareMs": 2.1139,
+            "requestBytes": 146
+          }
+        ]
+      },
+      "medians": {
+        "png": {
+          "totalMs": 17.636899999999514,
+          "prepareMs": 6.6898,
+          "requestBytes": 5301
+        },
+        "shared": {
+          "totalMs": 8.48779999999988,
+          "prepareMs": 2.1088,
+          "requestBytes": 146
+        }
+      },
+      "exactResult": {
+        "confidence": 0,
+        "text": ""
+      }
+    }
+  ]
+}

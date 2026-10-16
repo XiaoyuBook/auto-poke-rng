@@ -9,10 +9,9 @@
 #include "bdsp_reverse.hpp"
 #include "bdsp_shiny.hpp"
 #include "shared_frames.hpp"
+#include "shared_image.hpp"
 #include "legacy_windows_error.hpp"
 #include "ecs_value.hpp"
-#include <wincrypt.h>
-#include <opencv2/imgcodecs.hpp>
 #include <atomic>
 #include <condition_variable>
 #include <map>
@@ -133,15 +132,8 @@ struct Session {
         }
     }
     Json ocr_operation(const cv::Mat& image, const std::string& operation, Json options=Json::object()) {
-        std::vector<unsigned char> png;
-        if (!cv::imencode(".png", image, png)) throw Error("RuntimeError", "OCR 图像编码失败");
-        DWORD length = 0;
-        constexpr DWORD flags = CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF;
-        if (!CryptBinaryToStringA(png.data(), DWORD(png.size()), flags, nullptr, &length)) throw Error("RuntimeError", "OCR 图像编码失败");
-        std::string encoded(length, '\0');
-        if (!CryptBinaryToStringA(png.data(), DWORD(png.size()), flags, encoded.data(), &length)) throw Error("RuntimeError", "OCR 图像编码失败");
-        if (!encoded.empty() && encoded.back() == '\0') encoded.pop_back();
-        Json params = {{"imageBase64", encoded}, {"operation", operation}};params.update(options);
+        SharedImage snapshot(image);
+        Json params = {{"sharedImage", snapshot.descriptor()}, {"operation", operation}};params.update(options);
         return request("ocr", params);
     }
     Json ocr(const cv::Mat& image,const std::string& field){return ocr_operation(image,"text",field.empty()?Json::object():Json{{"field",field}});}
@@ -198,7 +190,7 @@ struct Session {
         DialogIo io; io.capture = [&] { return frame(); };
         io.read = [&](const cv::Mat& image) { return required(ocr(image, ""), "text"); };
         io.monotonic = [&] { return clock(); }; io.sleep = [&](double seconds) { sleep(seconds); }; io.stopped = [&] { return cancelled.load(); };
-        return recover_zoom_overlay(io, [&](const std::string& text, const std::string& name) { request("script", {{"text", text}, {"name", name}, {"scriptId", nullptr}}); });
+        return recover_zoom_overlay(io, [&] { request("controller_action", {{"action", "exit_zoom"}}); });
     }
     Json shiny(const std::string& text,const std::string& name,double threshold,bool selection=false){
         const auto id=services.script_id?services.script_id():identifier();
@@ -269,6 +261,7 @@ struct Session {
         io.capture=[&]{return capture();};io.reidentify=[&](const Json& seed){return capture(seed);};io.exit_reidentify=[&](const Json& seed){return capture(seed,false,true);};
         io.search=[&](const Json& seed,const Json& lead,const Json& nature){return search_rows(seed,lead,nature,nullptr,[&](const std::string& method,const Json& params){return request(method,params);});};io.search_sync=io.search;
         io.script=[&](const std::string& text,const std::string& name){request("script",{{"text",text},{"name",name},{"scriptId",nullptr}});};
+        io.record_video=[&]{request("controller_action",{{"action","record_shiny"}});};
         io.shiny=[&](const std::string& text,const std::string& name,double threshold){return shiny(text,name,threshold);};
         io.reverse=[&](const Json& seed,const Json& target){return reverse(seed,target);};io.starter=[&](const Json& seed,const Json& target,int64_t delay){return starter(seed,target,delay);};
         io.delay=[&]{const auto result=estimate_delay_profile(request("delay_profile",Json::object())).at("value");emit({{"event","delay"},{"value",result}});return ecs::integer(result).convert_to<int64_t>();};

@@ -1,0 +1,109 @@
+{
+  "timestamp": "2026-10-16T08:16:32.642Z",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+  "platform": "Windows 11 Home China",
+  "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "measurement": "Same production JSONL script host input; process spawn to script.done and script.started to script.done. Three fresh processes per language, alternating Python/C++. OS cache is uncontrolled; these are repeated production runs, not a persistent-host cache benchmark. Controller requests acknowledged by the same deterministic mock. Exact full non-progress events checked outside timing.",
+  "rows": [
+    {
+      "id": "generated-formal",
+      "python": [
+        {
+          "totalMs": 965.0038,
+          "executionMs": 14.94679999999994,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 696.8081,
+          "executionMs": 15.158600000000206,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 647.5913,
+          "executionMs": 14.647600000000239,
+          "exactEvents": true
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 246.26350000000002,
+          "executionMs": 17.36719999999991,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 248.43489999999974,
+          "executionMs": 18.89930000000004,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 254.02070000000003,
+          "executionMs": 18.04300000000012,
+          "exactEvents": true
+        }
+      ]
+    },
+    {
+      "id": "recorded-caterpie-bridge",
+      "python": [
+        {
+          "totalMs": 7797.387200000001,
+          "executionMs": 7180.015400000001,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 7908.229299999999,
+          "executionMs": 7288.020999999999,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 7579.720700000002,
+          "executionMs": 6965.983700000001,
+          "exactEvents": true
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 1528.4342000000015,
+          "executionMs": 1306.7422000000006,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1500.5259000000005,
+          "executionMs": 1273.6532000000007,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1477.7050000000017,
+          "executionMs": 1250.2293000000027,
+          "exactEvents": true
+        }
+      ]
+    }
+  ],
+  "nativeSubsetFiles": [
+    {
+      "name": "poke-runtime.exe",
+      "bytes": 4857856
+    },
+    {
+      "name": "opencv_world4120.dll",
+      "bytes": 64217088
+    }
+  ],
+  "projectDataFiles": [
+    {
+      "name": "seed_tables.json",
+      "bytes": 1127223
+    },
+    {
+      "name": "python_vote.json",
+      "bytes": 2
+    },
+    {
+      "name": "python_main_reverse.json",
+      "bytes": 2
+    }
+  ],
+  "nativeSubsetBytes": 69074944,
+  "scope": "Scanner/script-host subset only. No inference or physical hardware; not a final Electron distribution. Existing combined executable requires OpenCV; this stage adds no DLL."
+}

@@ -124,7 +124,7 @@ Json calibrate_dialog(int species, DialogIo io) {
     const double interval = timing.at("interval_seconds");
     return {{"interval", interval}, {"suggested", suggested_shiny_threshold(interval)}};
 }
-bool recover_zoom_overlay(const DialogIo& io, const std::function<void(const std::string&, const std::string&)>& script) {
+bool recover_zoom_overlay(const DialogIo& io, const std::function<void()>& exit_zoom) {
     auto stopped = [&] { return io.stopped && io.stopped(); };
     if (stopped()) return false;
     const auto first = io.capture();
@@ -134,7 +134,7 @@ bool recover_zoom_overlay(const DialogIo& io, const std::function<void(const std
     const auto second = io.capture();
     if (stopped() || !contains_zoom_overlay(ecs::python_string(io.read(second)))) return false;
     if (stopped()) return false;
-    script("WAIT 2000\nHOME DOWN\nWAIT 100\nHOME UP\nWAIT 50\nHOME DOWN\nWAIT 100\nHOME UP\nWAIT 1000\n", "自动退出放大模式");
+    exit_zoom();
     if (stopped()) return false;
     const auto clear = io.capture();
     if (stopped()) return false;

@@ -1,0 +1,37 @@
+{
+  "measurement": "Real SharedFrameReader and ScriptVideo on one immutable 640x220 frame; 10 repeat image matches and 3 repeat OCR calls. One diagnostic sample before and after; OpenCV allocation counts are deterministic regression evidence, timings are descriptive. New sequence/timestamp/ROI/language invalidate, stale/stopped frames still fail.",
+  "before": {
+    "label": {
+      "firstAllocations": 6,
+      "firstMs": 8.987,
+      "repeatAllocations": 60,
+      "repeatMs": 8.122440000000001,
+      "result": 100
+    },
+    "ocr": {
+      "firstAllocations": 73,
+      "firstMs": 200.4649,
+      "repeatAllocations": 219,
+      "repeatMs": 143.22273333333334,
+      "result": "Pikachu Lv. 50\nAbility: Static\nSave your progress?"
+    },
+    "sameFramePixelsReused": false
+  },
+  "after": {
+    "label": {
+      "firstAllocations": 6,
+      "firstMs": 7.6429,
+      "repeatAllocations": 0,
+      "repeatMs": 0.009080000000000001,
+      "result": 100
+    },
+    "ocr": {
+      "firstAllocations": 72,
+      "firstMs": 211.6326,
+      "repeatAllocations": 0,
+      "repeatMs": 0.024833333333333332,
+      "result": "Pikachu Lv. 50\nAbility: Static\nSave your progress?"
+    },
+    "sameFramePixelsReused": true
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "timestamp": "2026-10-16T07:55:36.640Z",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+  "platform": "Windows 11 Home China",
+  "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "measurement": "Same generated library and JSONL input. Process spawn to script.done and script.started to script.done; 3 fresh processes per language, alternating Python/C++. OS cache uncontrolled. Mock controller acknowledgements. Exact non-progress events checked outside timing.",
+  "rows": [
+    {
+      "id": "generated-candidates",
+      "python": [
+        {
+          "totalMs": 668.7414,
+          "executionMs": 2.595100000000002,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 609.8906,
+          "executionMs": 2.6398999999998978,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 589.8471000000002,
+          "executionMs": 2.209600000000137,
+          "exactEvents": true
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 145.3596,
+          "executionMs": 4.99980000000005,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 145.26389999999992,
+          "executionMs": 4.895399999999881,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 132.36940000000004,
+          "executionMs": 4.66820000000007,
+          "exactEvents": true
+        }
+      ]
+    },
+    {
+      "id": "large-scan",
+      "python": [
+        {
+          "totalMs": 1367.9640000000004,
+          "executionMs": 816.9909000000002,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1381.4726999999993,
+          "executionMs": 804.8175999999994,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1753.4542000000001,
+          "executionMs": 1004.5280000000002,
+          "exactEvents": true
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 169.10350000000017,
+          "executionMs": 56.6871000000001,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 171.4985999999999,
+          "executionMs": 55.85409999999956,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 207.47000000000025,
+          "executionMs": 64.43249999999989,
+          "exactEvents": true
+        }
+      ]
+    }
+  ],
+  "nativeSubsetFiles": [
+    {
+      "name": "poke-runtime.exe",
+      "bytes": 4854784
+    },
+    {
+      "name": "opencv_world4120.dll",
+      "bytes": 64217088
+    }
+  ],
+  "nativeSubsetBytes": 69071872,
+  "scope": "Egg scanner/script host only, no physical hardware or inference; not a final Electron package. This stage adds no DLL."
+}

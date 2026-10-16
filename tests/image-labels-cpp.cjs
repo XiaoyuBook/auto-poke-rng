@@ -51,3 +51,44 @@ test('matcher rejects missing native runtime, limits concurrency and cancels its
   for(const result of await results)assert.equal(result.status,'rejected');
   assert.equal(matcher.children.size,0);
 });
+
+test('preview returns while its worker is alive and reuses that process',async()=>{
+  const {ImageLabelMatcher}=require('../electron/image-label-matcher.cjs');
+  const matcher=new ImageLabelMatcher();
+  try{
+    const row=reference.cases.find(x=>x.id==='screen/5');
+    assert.deepEqual(await matcher.match(request(row)),row.result);
+    assert.equal(matcher.children.size,1,'completed previews should retain an idle worker');
+    const [child]=matcher.children;
+    assert.equal(child.exitCode,null);
+    assert.deepEqual(await matcher.match(request(row)),row.result);
+    assert.equal([...matcher.children][0],child);
+    const exited=require('node:events').once(child,'exit');child.kill();await exited;
+    assert.deepEqual(await matcher.match(request(row)),row.result);
+    assert.notEqual([...matcher.children][0],child,'a dead worker must restart');
+  }finally{matcher.close();}
+});
+
+test('preview pool deadlines and close reject pending work and release their slots',async t=>{
+  const {ImageLabelMatcher}=require('../electron/image-label-matcher.cjs');
+  t.mock.timers.enable({apis:['setTimeout']});
+  const clients=[];
+  const matcher=new ImageLabelMatcher({createClient:options=>{
+    assert.equal(options.maxResponseLength,64*1024);
+    const client={terminate:t.mock.fn(),call:()=>new Promise((resolve,reject)=>{client.resolve=resolve;client.reject=reject;})};
+    clients.push(client);return client;
+  }});
+  const params=request(reference.cases[0]);
+  const first=matcher.match(params),second=matcher.match(params);
+  const firstError=assert.rejects(first,/超时/),secondError=assert.rejects(second,/超时/);
+  await assert.rejects(matcher.match(params),/正在进行/);
+  t.mock.timers.tick(15000);
+  await Promise.all([firstError,secondError]);
+  for(const client of clients)assert.equal(client.terminate.mock.callCount(),1);
+  const retry=matcher.match(params),retryError=assert.rejects(retry,/已关闭/);
+  matcher.close();await retryError;
+  assert.equal(clients.length,3);
+  // Old replies after timeout cannot replace the retry's cancellation result.
+  for(const client of clients)client.resolve({stale:true});
+  await assert.rejects(matcher.match(params),/已关闭/);
+});

@@ -1,0 +1,264 @@
+{
+  "timestamp": "2026-10-16T08:39:08.042Z",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+  "platform": "Windows 11 Home China",
+  "scope": "Serial offline software comparisons. Session requests include JSONL transport and complete snapshots; fresh session state each time. Full workflow replay includes process/import/compile, virtual devices and full trace verification. Shared-frame cases use actual production script hosts, PKFRAME1, OpenCV and ORT. No physical input, capture drivers or long-run p95/p99 claim.",
+  "rows": [
+    {
+      "id": "bingo/stable-grid-outside-clear-True",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        64.84960000000001,
+        67.33450000000016,
+        62.200399999999945,
+        73.0422000000001,
+        75.42539999999985
+      ],
+      "cpp": [
+        53.434999999999945,
+        52.65229999999997,
+        50.712800000000016,
+        60.613200000000006,
+        53.26469999999995
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "bingo/random-731-0",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        91.86270000000013,
+        111.38840000000027,
+        112.09479999999985,
+        101.46019999999999,
+        112.54550000000017
+      ],
+      "cpp": [
+        88.08869999999979,
+        90.4635000000003,
+        87.68550000000005,
+        88.0304000000001,
+        95.17840000000024
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "vote/random-731-0",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        22.208799999999883,
+        22.690599999999904,
+        19.243200000000343,
+        22.739100000000235,
+        24.601599999999962
+      ],
+      "cpp": [
+        34.32079999999996,
+        40.09830000000011,
+        35.63949999999977,
+        43.16120000000001,
+        38.76389999999992
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "vote/common-seed-table-True",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        12.44880000000012,
+        11.656900000000405,
+        12.979600000000573,
+        14.97819999999956,
+        14.781699999999546
+      ],
+      "cpp": [
+        29.914600000000064,
+        27.92960000000039,
+        31.989199999999528,
+        31.47110000000066,
+        29.52899999999954
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "vote-compute/random-731-0",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Five warm requests, alternating order; one untimed request per language; fresh business session in every request. Process startup excluded.",
+      "python": [
+        5.236499999999978,
+        4.604899999999361,
+        4.987799999999879,
+        5.216399999999339,
+        5.20470000000023
+      ],
+      "cpp": [
+        5.189399999999296,
+        4.952399999999216,
+        4.486899999999878,
+        4.816200000000208,
+        5.091599999999744
+      ],
+      "exactResults": true
+    },
+    {
+      "id": "shared-frame/ocr/layout-en-light24",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh production hosts; total spawn to script.done and execution script.started to script.done; diagnostics enabled; one live synthetic PKFRAME1 publisher shared by both.",
+      "python": [
+        {
+          "totalMs": 1681.7135000000007,
+          "executionMs": 212.9286000000002,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1625.1678999999995,
+          "executionMs": 207.3884999999991,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1552.7176999999992,
+          "executionMs": 212.16270000000077,
+          "exactEvents": true
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 780.1707000000006,
+          "executionMs": 225.9404000000004,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 800.3643000000002,
+          "executionMs": 223.90760000000046,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 791.1149000000005,
+          "executionMs": 225.03490000000056,
+          "exactEvents": true
+        }
+      ]
+    },
+    {
+      "id": "shared-frame/ocr/layout-zh-light24",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh production hosts; total spawn to script.done and execution script.started to script.done; diagnostics enabled; one live synthetic PKFRAME1 publisher shared by both.",
+      "python": [
+        {
+          "totalMs": 1555.8135000000002,
+          "executionMs": 208.7485000000015,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1570.947000000002,
+          "executionMs": 208.5408000000025,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 1697.1722000000009,
+          "executionMs": 209.668700000002,
+          "exactEvents": true
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 764.6710999999996,
+          "executionMs": 205.4339999999993,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 819.6633000000002,
+          "executionMs": 228.90070000000014,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 822.8698000000004,
+          "executionMs": 219.36390000000029,
+          "exactEvents": true
+        }
+      ]
+    },
+    {
+      "id": "shared-frame/label/valid-method5",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh production hosts; total spawn to script.done and execution script.started to script.done; diagnostics enabled; one live synthetic PKFRAME1 publisher shared by both.",
+      "python": [
+        {
+          "totalMs": 495.686700000002,
+          "executionMs": 2.73949999999968,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 479.6406999999999,
+          "executionMs": 2.5178999999989173,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 471.63890000000174,
+          "executionMs": 2.7423000000017055,
+          "exactEvents": true
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 217.98919999999998,
+          "executionMs": 3.585799999997107,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 217.61249999999927,
+          "executionMs": 3.0402999999969325,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 217.24229999999807,
+          "executionMs": 2.859999999996944,
+          "exactEvents": true
+        }
+      ]
+    },
+    {
+      "id": "shared-frame/frame/reuse-latest",
+      "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+      "measurement": "Three alternating fresh production hosts; total spawn to script.done and execution script.started to script.done; diagnostics enabled; one live synthetic PKFRAME1 publisher shared by both.",
+      "python": [
+        {
+          "totalMs": 461.1329000000005,
+          "executionMs": 2.2991000000001804,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 486.94690000000264,
+          "executionMs": 2.6745000000009895,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 480.7540000000008,
+          "executionMs": 3.3347000000030675,
+          "exactEvents": true
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 204.3813999999984,
+          "executionMs": 2.5098999999972875,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 211.112000000001,
+          "executionMs": 2.7651000000005297,
+          "exactEvents": true
+        },
+        {
+          "totalMs": 218.88830000000235,
+          "executionMs": 3.7013000000006286,
+          "exactEvents": true
+        }
+      ]
+    }
+  ]
+}

@@ -302,7 +302,7 @@ void StaticRunner::handle_shiny(const Json& result,const Json& path){
     const auto trigger=progress.at("trigger_advances");const auto locked=target();const auto used=delay(locked);const auto label=attempt();
     if(result.at("is_shiny").get<bool>()){
         state_["_locked_target"]=nullptr;history("cycle_result",{true,interval,trigger,used});state_["_cycle_started"]=false;std::string recording;Json status;
-        if(option("record_shiny",true)){set_progress(loop_phase,label+" 已判定出闪，正在自动录像",{{"result_kind","shiny"},{"activity_kind","recording"},{"recording_status","running"}});try{io_.script("CAPTURE 5000\n","auto_capture");recording="，已录像";status="saved";}catch(const std::exception& e){recording="，录像失败："+std::string(e.what());status="failed";}}
+        if(option("record_shiny",true)){set_progress(loop_phase,label+" 已判定出闪，正在自动录像",{{"result_kind","shiny"},{"activity_kind","recording"},{"recording_status","running"}});try{io_.record_video();recording="，已录像";status="saved";}catch(const std::exception& e){recording="，录像失败："+std::string(e.what());status="failed";}}
         set_progress(complete_phase,label+" 出闪，间隔 "+interval_text+recording+"，已停止自动流程",{{"loop_index",value("_completed_loops")},{"last_script_path",path},{"result_kind","shiny"},{"recording_status",status}});return;
     }
     const Json updates={{"loop_index",value("_completed_loops")},{"last_script_path",path},{"result_kind",interval.is_null()?"unknown":"non_shiny"}};
