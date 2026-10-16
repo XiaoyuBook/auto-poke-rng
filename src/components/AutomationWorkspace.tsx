@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Square, ListChecks, FileClock, Plus, Pencil, Trash2, ChevronDown, SlidersHorizontal, RefreshCw, ArrowRightLeft } from 'lucide-react';
 import { automationBusy, defaultStaticDelay, downloadText, useAutomation, type AutomationConfig, type AutomationKind, type AutomationParameters, type DelayConfig, type IdResults, type Readiness, type StaticAutomationConfig, type StaticFeatureKey, type TargetFilter } from '../automation';
 import type { BlinkConfig } from '../blink';
@@ -56,6 +56,9 @@ export function AutomationWorkspace({kind,profile,blinkConfig,blinkConfigs,openL
   const previewSamples=snapshot?.profiles[String(estimateSpecies)]?.samples||[];
   const delayPreview=useDelayPreview(kind==='static'&&config?(config as StaticAutomationConfig).delayConfig:null,previewSamples,`${snapshot?.staticGroups.activeId}:${estimateSpecies}`,api);
   useEffect(()=>{if(!progress?.wait_target_wall)return;const timer=setInterval(()=>setNow(Date.now()),100);return()=>clearInterval(timer);},[progress?.wait_target_wall]);
+  const idRows=useMemo(()=>(ids?.id_states||[]).map((row,index)=>({...row,index})),[ids?.id_states]);
+  const targetTids=useMemo(()=>new Set(config?.parameters.target_display_tids||[]),[config?.parameters.target_display_tids]);
+  const targetIds=useMemo(()=>idRows.filter(row=>targetTids.has(row.display_tid)),[idRows,targetTids]);
   const isStatic=kind==='static',otherKind=isStatic?'tid':'static',otherLabel=isStatic?'自动 TID':'自动定点';
   const headingSwitcher=<div className="automation-heading-switcher" role="group" aria-label="自动流程类型"><h2>{isStatic?'自动定点乱数':'自动 TID 乱数'}</h2><button type="button" onClick={onSwitchKind}><ArrowRightLeft size={14} aria-hidden="true" /><span>切换到{otherLabel}</span>{automationBusy(snapshot?.state)&&snapshot?.state.kind===otherKind&&<span className="automation-hub-running-dot" aria-hidden="true" />}</button></div>;
   if(!api||!snapshot||!config)return <section className="automation-workspace"><header className="automation-heading">{headingSwitcher}</header><p role="status">{error||(!api?'请在桌面应用中使用自动流程。':'正在加载自动流程…')}</p></section>;
@@ -144,8 +147,7 @@ export function AutomationWorkspace({kind,profile,blinkConfig,blinkConfigs,openL
   const filter=p.filters?.[filterIndex]||p.filters?.[0];
   const changeFilter=(values:Partial<TargetFilter>)=>update({filters:p.filters.map((item,index)=>index===filterIndex?{...item,...values}:item)});
   const saveTargetSettings=()=>setTargetSettingsOpen(false);
-  const idRows=(ids?.id_states||[]).map((row,index)=>({...row,index}));
-  const visibleIds=onlyTargets?idRows.filter(row=>p.target_display_tids.includes(row.display_tid)):idRows;
+  const visibleIds=onlyTargets?targetIds:idRows;
   const page=Math.min(idPage,Math.max(0,Math.ceil(visibleIds.length/50)-1));
   const idCells=(row:typeof idRows[number])=>{const elapsed=ids?.id_elapsed_seconds[row.index];return [row.advances,row.tid,row.sid,row.tsv,displayTid(row.display_tid),elapsed==null?'—':elapsed.toFixed(3),elapsed==null||!ids?.seed_measured_wall_time?'—':new Date((ids.seed_measured_wall_time+elapsed)*1000).toLocaleString()];};
   const idText=()=>[['Adv','TID','SID','TSV','Display TID','累计用时','预计到达时间'],...idRows.map(idCells)].map(row=>row.map(value=>`"${String(value).replaceAll('"','""')}"`).join(',')).join('\r\n');
@@ -278,11 +280,11 @@ export function AutomationWorkspace({kind,profile,blinkConfig,blinkConfigs,openL
       </div></section>
     </div>}
     {isStatic?<CandidateTable rows={round?.candidates||[]} selected={round?.selected} sources={round?.sources}/>:<section className="automation-card automation-table automation-tid-results" aria-label="ID 数据"><header className="automation-tid-results-heading"><div><h3>ID 数据</h3><p>使用当前 Seed 手动生成时显示相对用时；实际测种后显示预计到达时间。</p></div><button disabled={busy||pending} onClick={()=>void perform(async()=>{setIds(await api.tidPreview({seed:blinkConfig.seed,frame_threshold:p.frame_threshold}));setIdPage(0);})}>使用当前 Seed 生成</button></header><div className="automation-toolbar">
-      <button aria-pressed={!onlyTargets} onClick={()=>{setOnlyTargets(false);setIdPage(0);}}>全部 TID · {idRows.length}</button><button aria-pressed={onlyTargets} onClick={()=>{setOnlyTargets(true);setIdPage(0);}}>仅目标 TID · {idRows.filter(row=>p.target_display_tids.includes(row.display_tid)).length}</button>
-      <button onClick={()=>{const index=visibleIds.findIndex(row=>p.target_display_tids.includes(row.display_tid));if(index>=0){setIdPage(Math.floor(index/50));setSelectedId(visibleIds[index].advances);}}}>定位目标</button>
+      <button aria-pressed={!onlyTargets} onClick={()=>{setOnlyTargets(false);setIdPage(0);}}>全部 TID · {idRows.length}</button><button aria-pressed={onlyTargets} onClick={()=>{setOnlyTargets(true);setIdPage(0);}}>仅目标 TID · {targetIds.length}</button>
+      <button onClick={()=>{const index=visibleIds.findIndex(row=>targetTids.has(row.display_tid));if(index>=0){setIdPage(Math.floor(index/50));setSelectedId(visibleIds[index].advances);}}}>定位目标</button>
       <button disabled={selectedId===null} onClick={()=>void perform(()=>navigator.clipboard.writeText(idCells(idRows.find(row=>row.advances===selectedId)!).join('\t')))}>复制选中</button>
       <button onClick={()=>void perform(()=>navigator.clipboard.writeText(idText()))}>复制全部</button><button onClick={()=>downloadText(idText(),'TID数据.csv','text/csv')}>导出全部 CSV</button></div>
-      <div className="automation-table-scroll"><table><thead><tr>{['Adv','TID','SID','TSV','Display TID','累计用时(秒)','预计到达时间'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{visibleIds.slice(page*50,page*50+50).map(row=><tr key={row.advances} onClick={()=>setSelectedId(row.advances)} aria-selected={selectedId===row.advances} className={p.target_display_tids.includes(row.display_tid)?'is-target':''}>{idCells(row).map((value,i)=><td key={i} title={String(value)}>{i===6&&progress?.current_advances!==undefined&&row.advances<=progress.current_advances?(row.advances===progress.current_advances?'当前帧':'已过'):value}</td>)}</tr>)}</tbody></table></div>
+      <div className="automation-table-scroll"><table><thead><tr>{['Adv','TID','SID','TSV','Display TID','累计用时(秒)','预计到达时间'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{visibleIds.slice(page*50,page*50+50).map(row=><tr key={row.advances} onClick={()=>setSelectedId(row.advances)} aria-selected={selectedId===row.advances} className={targetTids.has(row.display_tid)?'is-target':''}>{idCells(row).map((value,i)=><td key={i} title={String(value)}>{i===6&&progress?.current_advances!==undefined&&row.advances<=progress.current_advances?(row.advances===progress.current_advances?'当前帧':'已过'):value}</td>)}</tr>)}</tbody></table></div>
       <div className="automation-toolbar"><button disabled={!page} onClick={()=>setIdPage(page-1)}>上一页</button><span>{page+1} / {Math.max(1,Math.ceil(visibleIds.length/50))}</span><button disabled={(page+1)*50>=visibleIds.length} onClick={()=>setIdPage(page+1)}>下一页</button></div>
     </section>}
     </div>

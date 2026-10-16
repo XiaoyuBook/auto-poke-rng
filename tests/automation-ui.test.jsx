@@ -433,6 +433,33 @@ test('T05/T06/T07: filtered display never truncates copy-all and recapture clear
   await act(async()=>api.onState.mock.calls[0][0]({...snapshot,state:{...snapshot.state,progress:{phase:'捕获Seed',id_states:[],id_elapsed_seconds:[]}}}));
   expect(within(screen.getByRole('region',{name:'ID 数据'})).queryByText('123456')).toBeNull();
 });
+
+test('TID countdown and pagination do not reprocess every result row',async()=>{
+  const {api,snapshot}=fixture();snapshot.config.tid.parameters.target_display_tids=[123456];
+  let reads=0;
+  const rows=Array.from({length:10001},(_,i)=>({advances:i,tid:1,sid:2,tsv:3,
+    get display_tid(){reads++;return i===75?123456:654321;}}));
+  snapshot.state={...snapshot.state,kind:'tid',runId:'large',progress:{phase:'等待取名',id_states:rows,
+    id_elapsed_seconds:rows.map((_,i)=>i*4.285),seed_measured_wall_time:1000}};
+  render(<AutomationWorkspace kind="tid" profile={defaultBdspProfile} blinkConfig={newBlinkConfig()} blinkConfigs={[]} openLogs={()=>{}} />);
+  await screen.findByRole('button',{name:'全部 TID · 10001'});
+  vi.useFakeTimers();
+  try{
+    await act(async()=>api.onState.mock.calls[0][0]({...snapshot,state:{...snapshot.state,
+      progress:{...snapshot.state.progress,wait_target_wall:Date.now()/1000+20}}}));
+    reads=0;
+    await act(async()=>vi.advanceTimersByTime(500));
+    expect(reads).toBeLessThan(200);
+    fireEvent.click(screen.getByRole('button',{name:'下一页'}));
+    expect(screen.getByText('2 / 201')).toBeTruthy();
+    expect(reads).toBeLessThan(400);
+    fireEvent.click(screen.getByRole('button',{name:'仅目标 TID · 1'}));
+    const result=screen.getByRole('region',{name:'ID 数据'});
+    expect(within(result).getByText('321.375')).toBeTruthy(); // original elapsed index 75
+    expect(within(result).queryByText('654321')).toBeNull();
+    expect(screen.getByText('1 / 1')).toBeTruthy();
+  }finally{vi.useRealTimers();}
+});
 test('L03: a new run removes the previous round filter',async()=>{
   const {snapshot,api}=fixture();snapshot.state.runId='r1';
   localStorage.setItem('auto-poke-rng:log-context',JSON.stringify({runId:'r1',round:1}));
