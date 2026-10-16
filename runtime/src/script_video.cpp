@@ -12,6 +12,9 @@ struct ScriptVideo::Impl {
     std::unique_ptr<SharedFrameReader> frames;
     std::unique_ptr<OcrReader> ocr;
     std::map<std::string, ImageLabel> labels;
+    std::shared_ptr<const Frame> cached_frame;
+    std::map<std::string,ImageSearchResult> searches;
+    std::map<std::pair<LabelRect,std::string>,Json> recognitions;
     bool requires_ocr = false;
     bool diagnostics = false;
     static Json frame_info(const Frame& frame) {
@@ -21,6 +24,7 @@ struct ScriptVideo::Impl {
         try {
             auto frame = frames->latest().frame;
             if (!frame) throw std::runtime_error("视频帧暂不可用");
+            if(frame!=cached_frame) { searches.clear();recognitions.clear();cached_frame=frame; }
             return frame;
         } catch (const SharedFrameSystemError& error) {
             throw legacy_windows_error(error.system_error);
@@ -62,7 +66,9 @@ struct ScriptVideo::Impl {
             const auto result = ocr->read(image);
             return std::pair<std::string, double>{result.at("text"), result.at("confidence")};
         };
-        const auto result = labels.at(name).search(frame->bgr, reader);
+        auto found=searches.find(name);
+        if(found==searches.end())found=searches.emplace(name,labels.at(name).search(frame->bgr,reader)).first;
+        const auto& result=found->second;
         output({{"event", "script.image-result"}, {"labelName", result.label_name},
             {"hostTimestamp", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()},
             {"monotonicNs", std::to_string(now_ns())}, {"score", result.score}, {"scriptValue", result.script_value()},
@@ -81,7 +87,15 @@ struct ScriptVideo::Impl {
         const auto language = ecs::python_string(args.at(4));
         const auto started = now_ns();
         diagnostic({{"kind", "ocr.inference.begin"}, {"region", region}, {"language", language}, {"videoFrame", frame_info(*frame)}});
-        const auto result = ocr->read(frame->bgr(cv::Rect(x.convert_to<int>(), y.convert_to<int>(), w.convert_to<int>(), h.convert_to<int>())).clone(), language);
+        const auto key=std::make_pair(LabelRect{x.convert_to<int>(),y.convert_to<int>(),w.convert_to<int>(),h.convert_to<int>()},language);
+        auto found=recognitions.find(key);
+        if(found==recognitions.end()) {
+            auto result=ocr->read(frame->bgr(cv::Rect(int(key.first[0]),int(key.first[1]),int(key.first[2]),int(key.first[3]))),language);
+            // Bound scripts that ask for many distinct crops of a frozen frame.
+            if(recognitions.size()>=64)recognitions.clear();
+            found=recognitions.emplace(key,std::move(result)).first;
+        }
+        const auto& result=found->second;
         diagnostic({{"kind", "ocr.inference.end"}, {"raw", result.at("text")}, {"confidence", result.at("confidence")}, {"region", region},
             {"videoFrame", frame_info(*frame)}, {"elapsedMs", diagnostic_milliseconds(double(now_ns() - started) / 1e6)}});
         return result.at("text");

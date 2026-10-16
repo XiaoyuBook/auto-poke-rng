@@ -39,14 +39,15 @@ class SharedFrameReader {
     const unsigned char* bytes_=nullptr;
     uint32_t capacity_=0,slots_=0;
     uint64_t cursor_=0;
+    std::shared_ptr<const Frame> cached_;
 public:
     explicit SharedFrameReader(const Json& descriptor);
     ~SharedFrameReader();
     SharedFrameReader(const SharedFrameReader&)=delete;
     SharedFrameReader& operator=(const SharedFrameReader&)=delete;
     FrameRead read(bool next_frame=false,int max_age_ms=1000);
-    // Recheck mapping state/freshness and copy the newest frame, even when it
-    // has the same sequence as the previous observation (script label/OCR use).
+    // Recheck mapping state/freshness each time. Reuse immutable pixels only
+    // when sequence, timestamp and geometry still identify the same frame.
     FrameRead latest(int max_age_ms=1000) { cursor_=0; return read(false,max_age_ms); }
 };
 }

@@ -138,6 +138,13 @@ add_custom_command(TARGET poke-runtime POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${RAPIDFUZZ_ROOT}/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/RapidFuzz-LICENSE.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:poke-runtime> $<TARGET_FILE_DIR:poke-runtime> COMMAND_EXPAND_LISTS)
 enable_testing()
+add_executable(image-frame-work-tests tests/image_frame_work_tests.cpp)
+target_link_libraries(image-frame-work-tests PRIVATE runtime_core)
+target_compile_definitions(image-frame-work-tests PRIVATE POKE_TEST_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_custom_command(TARGET image-frame-work-tests POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:image-frame-work-tests> $<TARGET_FILE_DIR:image-frame-work-tests> COMMAND_EXPAND_LISTS)
+add_test(NAME runtime-image-frame-work COMMAND image-frame-work-tests)
+set_tests_properties(runtime-image-frame-work PROPERTIES ENVIRONMENT "AUTO_POKE_OCR_MODELS=${DEPS}/ocr-models;OPENCV_LOG_LEVEL=ERROR")
 add_executable(shared-image-tests tests/shared_image_tests.cpp)
 target_link_libraries(shared-image-tests PRIVATE runtime_core)
 add_custom_command(TARGET shared-image-tests POST_BUILD
