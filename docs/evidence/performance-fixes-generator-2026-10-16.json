@@ -1,0 +1,127 @@
+{
+  "timestamp": "2026-10-16T07:44:12.150Z",
+  "platform": "Windows 11 Home China",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+  "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "measurement": "Full JSONL wall time; first sample includes process start + direct search + prepare, next five are warm prepare calls; full files verified outside timing",
+  "rows": [
+    {
+      "id": "wild/formal",
+      "python": {
+        "milliseconds": [
+          1027.5533,
+          354.0913999999998,
+          353.7644,
+          329.5785000000001,
+          357.2296000000001,
+          366.3684000000003
+        ],
+        "exactResultsAndFiles": true
+      },
+      "cpp": {
+        "milliseconds": [
+          422.1242000000002,
+          285.96189999999933,
+          258.2628999999997,
+          291.84690000000046,
+          281.46329999999944,
+          263.97389999999996
+        ],
+        "exactResultsAndFiles": true
+      }
+    },
+    {
+      "id": "wild/timeline",
+      "python": {
+        "milliseconds": [
+          949.4676000000009,
+          346.91189999999915,
+          380.1838000000007,
+          360.3791000000001,
+          343.95989999999983,
+          354.96429999999964
+        ],
+        "exactResultsAndFiles": true
+      },
+      "cpp": {
+        "milliseconds": [
+          451.3667000000005,
+          285.2943000000014,
+          275.78909999999996,
+          287.9409999999989,
+          280.0608000000011,
+          279.58899999999994
+        ],
+        "exactResultsAndFiles": true
+      }
+    }
+  ],
+  "nativeSubsetFiles": [
+    {
+      "name": "poke-runtime.exe",
+      "bytes": 4854272
+    },
+    {
+      "name": "opencv_world4120.dll",
+      "bytes": 64217088
+    },
+    {
+      "name": "frlg\\fr_eng_nx.bin",
+      "bytes": 25470
+    },
+    {
+      "name": "frlg\\fr_jpn_nx.bin",
+      "bytes": 11572
+    },
+    {
+      "name": "frlg\\generator-manifest.json",
+      "bytes": 319
+    },
+    {
+      "name": "frlg\\generator-overlays-manifest.json",
+      "bytes": 232
+    },
+    {
+      "name": "frlg\\generator-overlays.json",
+      "bytes": 2906
+    },
+    {
+      "name": "frlg\\generator-project-manifest.json",
+      "bytes": 232
+    },
+    {
+      "name": "frlg\\generator-project.json",
+      "bytes": 25055
+    },
+    {
+      "name": "frlg\\generator-resources.json",
+      "bytes": 368687
+    },
+    {
+      "name": "frlg\\generator-template-manifest.json",
+      "bytes": 233
+    },
+    {
+      "name": "frlg\\generator-template.json",
+      "bytes": 24184
+    },
+    {
+      "name": "frlg\\lg_eng_nx.bin",
+      "bytes": 34196
+    },
+    {
+      "name": "frlg\\lg_jpn_nx.bin",
+      "bytes": 12207
+    },
+    {
+      "name": "frlg\\manifest.json",
+      "bytes": 622
+    },
+    {
+      "name": "frlg\\planner-data.json",
+      "bytes": 265993
+    }
+  ],
+  "nativeSubsetBytes": 69843268,
+  "scope": "FRLG planning and project generation native subset, not the final Electron distribution"
+}

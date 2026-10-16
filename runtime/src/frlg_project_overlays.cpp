@@ -29,8 +29,11 @@ std::pair<std::string, size_t> variable(const std::string& code, size_t dollar) 
 }
 std::set<std::string> variables(const std::string& code) {
     std::set<std::string> result;
-    for (size_t cursor = 0; (cursor = code.find('$', cursor)) != std::string::npos;) {
-        auto [name, end] = variable(code, cursor); if (!name.empty()) result.insert(name); cursor = end;
+    const auto points = ecs::codepoints(code);
+    for (size_t cursor = 0; (cursor = points.find(U'$', cursor)) != std::u32string::npos;) {
+        const auto start = ++cursor;
+        while (cursor < points.size() && ecs::word(points[cursor])) ++cursor;
+        if (cursor != start) result.insert(ecs::encode_utf8(std::u32string_view(points).substr(start, cursor - start)));
     }
     return result;
 }

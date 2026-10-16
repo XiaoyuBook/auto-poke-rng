@@ -6,16 +6,43 @@
 #include <sstream>
 
 namespace poke::frlg::project {
+namespace {
+using Files = std::map<Path, std::string>;
+thread_local Files* current_files = nullptr;
+}
+struct FileCache::Impl {
+    Files files;
+    Files* previous = current_files;
+    Impl() { current_files = &files; }
+    ~Impl() { current_files = previous; }
+};
+FileCache::FileCache() : impl_(std::make_unique<Impl>()) {}
+FileCache::~FileCache() = default;
+void cache_copied_file(const Path& source, const Path& destination) {
+    if (current_files) (*current_files)[destination] = read_bytes(source);
+}
 std::string read_bytes(const Path& path) {
+    if (current_files) {
+        const auto found = current_files->find(path);
+        if (found != current_files->end()) return found->second;
+    }
     std::ifstream stream(path, std::ios::binary);
     if (!stream) throw Error("FILE_NOT_FOUND", "无法读取文件: " + utf8(path.wstring()));
-    return {std::istreambuf_iterator<char>(stream), {}};
+    std::string bytes;
+    char block[64 * 1024];
+    while (stream) {
+        stream.read(block, sizeof(block));
+        bytes.append(block, static_cast<size_t>(stream.gcount()));
+    }
+    if (current_files) (*current_files)[path] = bytes;
+    return bytes;
 }
 void write_bytes(const Path& path, const std::string& bytes) {
     std::filesystem::create_directories(path.parent_path());
     std::ofstream stream(path, std::ios::binary | std::ios::trunc);
     stream.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     if (!stream) throw Error("IO_ERROR", "无法写入文件: " + utf8(path.wstring()));
+    if (current_files) (*current_files)[path] = bytes;
 }
 std::string text_from_bytes(std::string bytes, bool bom) {
     if (bom && bytes.starts_with("\xef\xbb\xbf")) bytes.erase(0, 3);
@@ -31,7 +58,20 @@ void write_json(const Path& path, const Json& value) { write_text(path, value.du
 std::string sha256(const std::string& bytes) {
     return poke::sha256(bytes, "Cannot compute FRLG project fingerprint");
 }
-std::string trim(const std::string& value) { return ecs::encode_utf8(ecs::trim(ecs::codepoints(value))); }
+std::string trim(const std::string& value) {
+    // Generated declarations and JSON arrays have ASCII boundaries. Avoid
+    // decoding their complete (sometimes very large) contents just to trim.
+    size_t first = 0, last = value.size();
+    while (first < last && static_cast<unsigned char>(value[first]) < 128 && ecs::whitespace(value[first])) ++first;
+    while (last > first && static_cast<unsigned char>(value[last - 1]) < 128 && ecs::whitespace(value[last - 1])) --last;
+    if (first == last) return {};
+    if (static_cast<unsigned char>(value[first]) < 128 && static_cast<unsigned char>(value[last - 1]) < 128) {
+        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data() + first, int(last - first), nullptr, 0))
+            throw Error("INVALID_ARGUMENT", "Invalid UTF-8");
+        return value.substr(first, last - first);
+    }
+    return ecs::encode_utf8(ecs::trim(ecs::codepoints(value)));
+}
 std::vector<std::string> lines(const std::string& text) {
     std::vector<std::string> result;
     std::istringstream input(text); std::string line;
@@ -48,11 +88,18 @@ std::string join(const std::vector<std::string>& values, const std::string& sepa
 }
 std::string replace(std::string text, const std::string& old, const std::string& value, size_t limit) {
     if (old.empty()) throw Error("INVALID_ARGUMENT", "Empty project replacement anchor");
-    size_t count = 0, position = 0;
-    while (count++ < limit && (position = text.find(old, position)) != std::string::npos) {
-        text.replace(position, old.size(), value); position += value.size();
-    }
-    return text;
+    auto position = limit ? text.find(old) : std::string::npos;
+    if (position == std::string::npos) return text;
+    std::string result;
+    result.reserve(text.size());
+    size_t start = 0, count = 0;
+    do {
+        result.append(text, start, position - start);
+        result.append(value);
+        start = position + old.size();
+    } while (++count < limit && (position = text.find(old, start)) != std::string::npos);
+    result.append(text, start, text.size() - start);
+    return result;
 }
 std::string function_block(const std::string& text, const std::string& name, const std::string& message) {
     const auto prefix = "FUNC " + name;

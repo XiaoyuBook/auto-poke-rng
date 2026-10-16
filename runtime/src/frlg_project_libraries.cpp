@@ -20,10 +20,19 @@ Json scalar(const std::string& token) {
 }
 Json array(const std::string& text, const std::string& variable, bool strings = false) {
     const auto prefix = "$" + variable;
-    for (const auto& raw : lines(text)) {
-        const auto line = trim(raw);
-        if (!line.starts_with(prefix)) continue;
-        auto rest = trim(line.substr(prefix.size()));
+    // Find the declaration before decoding its line. Seed tables contain many
+    // long arrays; splitting and trimming every earlier array for each lookup
+    // repeatedly copied and decoded the same data.
+    if (!text.empty() && !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), int(text.size()), nullptr, 0))
+        throw Error("INVALID_ARGUMENT", "Invalid UTF-8");
+    for (size_t cursor = 0; (cursor = text.find(prefix, cursor)) != std::string::npos;) {
+        const auto start = cursor;
+        cursor += prefix.size();
+        const auto previous = start ? text.rfind('\n', start - 1) : std::string::npos;
+        const auto line_start = previous == std::string::npos ? 0 : previous + 1;
+        if (!trim(text.substr(line_start, start - line_start)).empty()) continue;
+        const auto end = text.find('\n', cursor);
+        auto rest = trim(text.substr(cursor, end == std::string::npos ? end : end - cursor));
         if (!rest.starts_with('=')) continue;
         rest = trim(rest.substr(1));
         if (!rest.starts_with('[') || !rest.ends_with(']')) continue;

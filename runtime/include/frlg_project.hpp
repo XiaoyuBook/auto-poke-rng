@@ -7,6 +7,18 @@
 // Generic JSON, hashing, Unicode and file ownership remain in mature libraries.
 namespace poke::frlg::project {
 using Path = std::filesystem::path;
+// One synchronous generation owns its inputs and writes. Reuse those bytes
+// during that generation only; a later request always reads the current files.
+class FileCache {
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+public:
+    FileCache();
+    ~FileCache();
+    FileCache(const FileCache&) = delete;
+    FileCache& operator=(const FileCache&) = delete;
+};
+void cache_copied_file(const Path& source, const Path& destination);
 std::string read_bytes(const Path& path);
 void write_bytes(const Path& path, const std::string& bytes);
 std::string text_from_bytes(std::string bytes, bool bom = true);
