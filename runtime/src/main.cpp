@@ -22,6 +22,7 @@
 #include "audio_reader.hpp"
 #include "automation_utilities.hpp"
 #include "automation_host.hpp"
+#include "stop_wait.hpp"
 #include <iostream>
 
 int main(int argc,char** argv) {
@@ -54,13 +55,21 @@ int main(int argc,char** argv) {
         else if(role=="ocr") ocr=std::make_unique<OcrService>();
         else if(role=="blink") blink=std::make_unique<BlinkService>(emit);
         else if(role=="keyboard") keyboard=std::make_unique<KeyboardService>(emit);
-        if ((role=="script" || role=="automation") && run_script) {
-            std::jthread guard([&](std::stop_token stop) {
-                while (!stop.stop_requested()) {
-                    if (parent_handle.get() && WaitForSingleObject(parent_handle.get(),100)==WAIT_OBJECT_0) ExitProcess(0);
-                    if (!parent_handle.get()) std::this_thread::sleep_for(100ms);
+        StopWait parent_wait;
+        std::jthread guard([&](std::stop_token stop) {
+            if (parent_wait.wait(stop, INFINITE, parent_handle.get()) == WAIT_OBJECT_0 + 1) {
+                // Best-effort neutral release; an unplugged or wedged controller cannot acknowledge it.
+                if(controller) {
+                    std::atomic<bool> released=false;
+                    std::thread([&] {controller->emergency_release();released=true;}).detach();
+                    auto deadline=Clock::now()+2s;
+                    while(!released && Clock::now()<deadline) std::this_thread::sleep_for(10ms);
+                    ExitProcess(0); // Also bounds a wedged serial driver during emergency release.
                 }
-            });
+                ExitProcess(0);
+            }
+        });
+        if ((role=="script" || role=="automation") && run_script) {
             emit({{"event","runtime.ready"},{"protocol",1},{"role",role}});
             std::string startup;
             if (!std::getline(std::cin,startup)) return 0;
@@ -68,22 +77,6 @@ int main(int argc,char** argv) {
             else automation::run_host(std::cin,emit,Json::parse(startup));
             return 0;
         }
-        std::jthread guard([&](std::stop_token stop) {
-            while (!stop.stop_requested()) {
-                if (parent_handle.get() && WaitForSingleObject(parent_handle.get(),100)==WAIT_OBJECT_0) {
-                    // Best-effort neutral release; an unplugged or wedged controller cannot acknowledge it.
-                    if(controller) {
-                        std::atomic<bool> released=false;
-                        std::thread([&] {controller->emergency_release();released=true;}).detach();
-                        auto deadline=Clock::now()+2s;
-                        while(!released && Clock::now()<deadline) std::this_thread::sleep_for(10ms);
-                        ExitProcess(0); // Also bounds a wedged serial driver during emergency release.
-                    }
-                    ExitProcess(0);
-                }
-                if (!parent_handle.get()) std::this_thread::sleep_for(100ms);
-            }
-        });
         emit({{"event",ocr?"ocr.ready":"runtime.ready"},{"protocol",1},{"role",role}});
         std::string line;
         while (std::getline(std::cin,line)) {
