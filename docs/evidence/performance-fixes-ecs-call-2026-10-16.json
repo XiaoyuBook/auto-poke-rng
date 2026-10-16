@@ -1,0 +1,186 @@
+{
+  "referenceRevision": "3f2916c806a031de94b1380cac6dbbd9747fb6c1",
+  "scope": "Production script host, same text, mock controller acquire only; three alternating fresh processes. No WAIT instructions. Final printed value and complete non-progress events checked. lastLog marks observable script output, not a CPU profiler.",
+  "rows": [
+    {
+      "id": "short-script",
+      "text": "PRINT \"done\"",
+      "expected": "done",
+      "python": [
+        {
+          "totalMs": 217.12400000000002,
+          "executionMs": 0.5760000000000218,
+          "lastLogMs": 0.3751000000000033,
+          "completionAfterLogMs": 0.2009000000000185
+        },
+        {
+          "totalMs": 234.75980000000004,
+          "executionMs": 0.6257000000000517,
+          "lastLogMs": 0.45019999999999527,
+          "completionAfterLogMs": 0.1755000000000564
+        },
+        {
+          "totalMs": 242.67820000000006,
+          "executionMs": 0.6415000000000646,
+          "lastLogMs": 0.4757000000000744,
+          "completionAfterLogMs": 0.16579999999999018
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 109.11899999999997,
+          "executionMs": 1.4574999999999818,
+          "lastLogMs": 1.1422999999999774,
+          "completionAfterLogMs": 0.31520000000000437
+        },
+        {
+          "totalMs": 106.73989999999998,
+          "executionMs": 1.8380999999999972,
+          "lastLogMs": 1.5411000000000286,
+          "completionAfterLogMs": 0.2969999999999686
+        },
+        {
+          "totalMs": 92.5311999999999,
+          "executionMs": 1.9214999999999236,
+          "lastLogMs": 1.7632000000000971,
+          "completionAfterLogMs": 0.15829999999982647
+        }
+      ]
+    },
+    {
+      "id": "arithmetic-100000",
+      "text": "$a=0\nFOR 100000\n$a+=1\nNEXT\nPRINT $a",
+      "expected": "100000",
+      "python": [
+        {
+          "totalMs": 1023.7478000000001,
+          "executionMs": 772.2758000000001,
+          "lastLogMs": 772.1843999999999,
+          "completionAfterLogMs": 0.09140000000024884
+        },
+        {
+          "totalMs": 1064.9615999999996,
+          "executionMs": 820.1206999999999,
+          "lastLogMs": 820.0300000000002,
+          "completionAfterLogMs": 0.09069999999974243
+        },
+        {
+          "totalMs": 952.4033999999997,
+          "executionMs": 744.9916999999996,
+          "lastLogMs": 744.9021999999995,
+          "completionAfterLogMs": 0.08950000000004366
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 229.41399999999976,
+          "executionMs": 138.7496000000001,
+          "lastLogMs": 138.63950000000023,
+          "completionAfterLogMs": 0.11009999999987485
+        },
+        {
+          "totalMs": 227.2853,
+          "executionMs": 128.67540000000008,
+          "lastLogMs": 128.4683,
+          "completionAfterLogMs": 0.20710000000008222
+        },
+        {
+          "totalMs": 214.1902999999993,
+          "executionMs": 128.98129999999946,
+          "lastLogMs": 128.7502999999997,
+          "completionAfterLogMs": 0.23099999999976717
+        }
+      ]
+    },
+    {
+      "id": "function-10000",
+      "text": "FUNC 增加($x: INT): INT\nRETURN $x+1\nENDFUNC\n$a=0\nFOR 10000\n$a=增加($a)\nNEXT\nPRINT $a",
+      "expected": "10000",
+      "python": [
+        {
+          "totalMs": 435.3118999999997,
+          "executionMs": 179.92239999999947,
+          "lastLogMs": 179.73440000000028,
+          "completionAfterLogMs": 0.18799999999919237
+        },
+        {
+          "totalMs": 363.02769999999964,
+          "executionMs": 150.3036000000002,
+          "lastLogMs": 150.21939999999995,
+          "completionAfterLogMs": 0.0842000000002372
+        },
+        {
+          "totalMs": 418.8598000000002,
+          "executionMs": 183.85120000000006,
+          "lastLogMs": 183.60359999999946,
+          "completionAfterLogMs": 0.24760000000060245
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 115.03060000000005,
+          "executionMs": 21.955200000000332,
+          "lastLogMs": 21.696200000000317,
+          "completionAfterLogMs": 0.25900000000001455
+        },
+        {
+          "totalMs": 109.03900000000067,
+          "executionMs": 22.696200000000317,
+          "lastLogMs": 22.454200000000128,
+          "completionAfterLogMs": 0.24200000000018917
+        },
+        {
+          "totalMs": 126.57729999999992,
+          "executionMs": 26.072299999999814,
+          "lastLogMs": 25.845099999999547,
+          "completionAfterLogMs": 0.2272000000002663
+        }
+      ]
+    },
+    {
+      "id": "array-10000",
+      "text": "$a=[0,1,2,3,4,5,6,7,8,9]\nFOR 10000\n$a[0]+=1\nNEXT\n$b=$a[0]\nPRINT $b",
+      "expected": "10000",
+      "python": [
+        {
+          "totalMs": 359.1939000000002,
+          "executionMs": 107.23229999999967,
+          "lastLogMs": 107.12299999999959,
+          "completionAfterLogMs": 0.10930000000007567
+        },
+        {
+          "totalMs": 339.79039999999986,
+          "executionMs": 110.6214,
+          "lastLogMs": 110.48599999999988,
+          "completionAfterLogMs": 0.13540000000011787
+        },
+        {
+          "totalMs": 341.1327000000001,
+          "executionMs": 104.52680000000055,
+          "lastLogMs": 104.35890000000018,
+          "completionAfterLogMs": 0.16790000000037253
+        }
+      ],
+      "cpp": [
+        {
+          "totalMs": 112.5594000000001,
+          "executionMs": 20.262700000000223,
+          "lastLogMs": 19.906600000000253,
+          "completionAfterLogMs": 0.35609999999996944
+        },
+        {
+          "totalMs": 110.10559999999987,
+          "executionMs": 24.675500000000284,
+          "lastLogMs": 24.360900000000584,
+          "completionAfterLogMs": 0.31459999999970023
+        },
+        {
+          "totalMs": 122.40869999999995,
+          "executionMs": 28.300499999999374,
+          "lastLogMs": 27.960399999999936,
+          "completionAfterLogMs": 0.3400999999994383
+        }
+      ]
+    }
+  ]
+}

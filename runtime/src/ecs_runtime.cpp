@@ -33,7 +33,6 @@ namespace {
 struct Finally { std::function<void()> run; ~Finally() { run(); } };
 struct BreakSignal { int level; };
 struct ContinueSignal {};
-struct ReturnSignal { Json value; };
 std::set<std::string> declarations(const Sequence& statements) {
     std::set<std::string> result;
     for (const auto& s : statements) {
@@ -80,6 +79,7 @@ class Evaluator {
     std::vector<Location> callers_;
     std::vector<LoopProgress> loops_;
     Json last_;
+    std::optional<Json> returned_;
     int64_t started_;
     std::mt19937 random_;
     int64_t now() const { return options_.monotonic_ns ? options_.monotonic_ns() : int64_t(now_ns()); }
@@ -94,6 +94,7 @@ class Evaluator {
             check(s->location);
             if (skip && (s->kind == Statement::Function || s->kind == Statement::Extern || s->kind == Statement::Import)) continue;
             statement(*s, environment);
+            if (returned_) return;
         }
     }
     Json expression(const Expr& e, Environment& env) {
@@ -168,8 +169,11 @@ class Evaluator {
             if (args.size() != declaration->parameters.size()) runtime_error("函数 " + name + " 需要 " + std::to_string(declaration->parameters.size()) + " 个参数，实际为 " + std::to_string(args.size()), location);
             Environment locals; locals.parent = globals;
             for (size_t i = 0; i < args.size(); ++i) locals.values[declaration->parameters[i].name] = coerce(args[i], declaration->parameters[i].type_name);
-            callers_.push_back(location); Finally pop{[&] {callers_.pop_back();}};
-            try { sequence(declaration->body, locals); } catch (const ReturnSignal& signal) { return coerce(signal.value, declaration->return_type); }
+            auto previous_return = std::move(returned_); returned_.reset();
+            callers_.push_back(location);
+            Finally pop{[&] {callers_.pop_back(); returned_ = std::move(previous_return);}};
+            sequence(declaration->body, locals);
+            if (returned_) return coerce(*returned_, declaration->return_type);
             return nullptr;
         }
         const auto builtin = encode_utf8(upper(codepoints(name)));
@@ -290,7 +294,7 @@ class Evaluator {
         try { observe(s.location, action); sequence(s.body, env); }
         catch (const ContinueSignal&) { return false; }
         catch (const BreakSignal& signal) { if (signal.level == 1) return true; throw BreakSignal{signal.level - 1}; }
-        return false;
+        return returned_.has_value();
     }
     void for_loop(const Statement& s, Environment& env) {
         Environment local; local.parent = &env; local.default_unassigned = env.default_unassigned;
@@ -374,7 +378,7 @@ class Evaluator {
             }
             case Statement::Break: throw BreakSignal{s.level};
             case Statement::Continue: throw ContinueSignal{};
-            case Statement::Return: throw ReturnSignal{expression(s.expression,env)};
+            case Statement::Return: returned_ = expression(s.expression,env); return;
             default: return;
             }
         } catch (const ScriptError& error) {
@@ -402,8 +406,12 @@ public:
         if (!options.random_word) { std::random_device source; std::seed_seq seed{source(),source(),source(),source(),source(),source(),source(),source()}; random_.seed(seed); }
     }
     Json run() {
-        try { for (const auto& unit : program_.libraries) sequence(unit.statements,library_,true); sequence(program_.main.statements,main_,true); return last_; }
-        catch (const ReturnSignal& signal) { return signal.value; }
+        for (const auto& unit : program_.libraries) {
+            sequence(unit.statements,library_,true);
+            if (returned_) return *returned_;
+        }
+        sequence(program_.main.statements,main_,true);
+        return returned_ ? *returned_ : last_;
     }
 };
 }

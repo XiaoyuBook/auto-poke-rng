@@ -137,6 +137,11 @@ add_custom_command(TARGET poke-runtime POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${RAPIDFUZZ_ROOT}/LICENSE" "$<TARGET_FILE_DIR:poke-runtime>/licenses/RapidFuzz-LICENSE.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:poke-runtime> $<TARGET_FILE_DIR:poke-runtime> COMMAND_EXPAND_LISTS)
 enable_testing()
+add_executable(ecs-call-work-tests tests/ecs_call_work_tests.cpp)
+target_link_libraries(ecs-call-work-tests PRIVATE runtime_core)
+add_custom_command(TARGET ecs-call-work-tests POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:ecs-call-work-tests> $<TARGET_FILE_DIR:ecs-call-work-tests> COMMAND_EXPAND_LISTS)
+add_test(NAME runtime-ecs-call-work COMMAND ecs-call-work-tests)
 add_executable(frlg-reverse-work-tests tests/frlg_reverse_work_tests.cpp)
 target_link_libraries(frlg-reverse-work-tests PRIVATE runtime_core)
 add_custom_command(TARGET frlg-reverse-work-tests POST_BUILD
