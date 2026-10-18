@@ -90,6 +90,8 @@ export function FrlgAutomationWorkspace({ profile = defaultFrlgSaveProfile, onOp
   const running = frlgRunBusy(run);
   const locked = busy || running;
   const bingoRun = run?.profileId === profileId ? run : null;
+  const displayedController = bingoRun?.executionIdentity?.controllerVersion
+    ?? (bingoRun?.calibration?.version === 2 ? 2 : bingoRun?.bingo ? 1 : options.controller_version);
   useEffect(() => { setOptions(loadFrlgRunOptions(profileId)); }, [profileId]);
   useEffect(() => {
     const api = window.desktop?.frlgAutomation;
@@ -257,10 +259,13 @@ export function FrlgAutomationWorkspace({ profile = defaultFrlgSaveProfile, onOp
       {run && run.status !== 'idle' && <button type="button" className="text-button" onClick={openRunLogs}>打开日志中心</button>}
     </div>
     {bingoRun?.calibration?.version === 2 && <p className="automation-notice" role="status">V2 · {bingoRun.calibration.state} · 已尝试 {bingoRun.calibration.attempts} 轮：{bingoRun.calibration.reason}</p>}
+    {bingoRun?.executionIdentity && <p className="frlg-run-lock-note" title={`${bingoRun.executionIdentity.runtimePath}\n运行时 SHA256: ${bingoRun.executionIdentity.runtimeSha256}\n脚本 SHA256: ${bingoRun.executionIdentity.scriptSha256}`}>
+      实际执行：V{bingoRun.executionIdentity.controllerVersion} · K={bingoRun.executionIdentity.tvAdvPerFrame} · build {bingoRun.executionIdentity.buildId} · script {bingoRun.executionIdentity.scriptSha256.slice(0, 12)}{bingoRun.executionIdentity.nativeInitialized ? ' · 原生已初始化' : ''}
+    </p>}
     {!targetSettingsOpen && (error || notice) && <p role={error ? 'alert' : 'status'} className={error ? 'panel-error' : 'automation-notice'}>{error || notice}</p>}
     <div className="automation-overview frlg-overview">
       <div className="frlg-target-slot">{result ? <FrlgPlanSummary plan={result} compact locked={locked} onSettings={() => setTargetSettingsOpen(true)} onDetails={() => setResultDetailOpen(true)} /> : <><FrlgTargetCard request={request} target={target} locked={locked} onSettings={() => setTargetSettingsOpen(true)} /><p className="frlg-target-search-status" role="status">{busy ? '正在搜索并生成方案…' : '点击目标卡片，设置条件并生成方案'}</p></>}</div>
-      <div className="frlg-bingo-card">{options.controller_version === 2 ? <section className="automation-card automation-feature-card" aria-label="V2 校准状态">
+      <div className="frlg-bingo-card">{displayedController === 2 ? <section className="automation-card automation-feature-card" aria-label="V2 校准状态">
         <div className="automation-feature-heading"><strong>V2 校准 · 313 ADV/TV 帧</strong><span>{bingoRun?.calibration?.state || '等待开始'}</span></div>
         <div className="automation-feature-body">
           <p>{bingoRun?.calibration?.reason || '开始运行后显示独立观察、保持和探测结果。'}</p>

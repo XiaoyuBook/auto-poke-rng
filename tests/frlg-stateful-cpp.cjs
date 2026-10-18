@@ -5,7 +5,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 
-const executable = process.env.AUTO_POKE_RUNTIME || path.resolve(__dirname, '../runtime/bin/Release/poke-runtime.exe');
+const executable = require('../electron/runtime-path.cjs').runtimeExecutable();
 const project = path.resolve(__dirname, 'fixtures/frlg-script-tables/project');
 
 function runNativeScript(text, scriptDirectory) {

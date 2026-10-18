@@ -79,13 +79,13 @@ describe('real FRLG planner result contract', () => {
       expect(toggle.checked).toBe(false);
     }
     expect(screen.getByText('固定用户选择方案不使用 HOME_BUFFER，切回后可用')).toBeTruthy();
-    expect(JSON.parse(localStorage.getItem('auto-poke-frlg-run:' + profile.id)!)).toEqual(saved);
+    expect(JSON.parse(localStorage.getItem('auto-poke-frlg-run:' + profile.id)!)).toMatchObject({ ...saved, controller_version: 2, controller_selection_version: 2, tv_adv_per_frame: 313 });
     fireEvent.click(searchButton());
     await screen.findByRole('region', { name: '火叶推荐方案' });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '开始运行' })));
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({
       paralysis: false, false_swipe: false, continue_capture_after_shiny: false, home_buffer_adaptive_threshold: false }) }));
-    expect(JSON.parse(localStorage.getItem('auto-poke-frlg-run:' + profile.id)!)).toEqual(saved);
+    expect(JSON.parse(localStorage.getItem('auto-poke-frlg-run:' + profile.id)!)).toMatchObject({ ...saved, controller_version: 2, controller_selection_version: 2, tv_adv_per_frame: 313 });
   });
 
   it('shows enforced Safari capture and enables battle skills only for eligible continued encounters', () => {
@@ -196,7 +196,7 @@ describe('real FRLG planner result contract', () => {
     const card = await screen.findByRole('region', { name: '火叶推荐方案' });
     expect(screen.queryByRole('dialog', { name: '火叶目标与筛选条件' })).toBeNull();
     expect(screen.queryByRole('region', { name: '当前火叶目标与筛选条件' })).toBeNull();
-    expect(screen.getByRole('region', { name: 'BINGO 状态' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'V2 校准状态' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '搜索并生成方案' })).toBeNull();
     expect(within(card).getByText('闪光妙蛙种子')).toBeTruthy();
     expect(within(card).getByText('定点目标')).toBeTruthy();
@@ -345,6 +345,7 @@ describe('real FRLG planner result contract', () => {
 
   it('updates the workspace BINGO from run events and isolates it by save', async () => {
     mockApi();
+    for (const id of [profile.id, 'save-b']) localStorage.setItem('auto-poke-frlg-run:' + id, JSON.stringify({ controller_version: 1, controller_selection_version: 2 }));
     const axis = [-4,-3,-2,-1,0,1,2,3,4];
     const bingo = {version:1,observed:true,axis,seedText:[],grid:axis.map(seed=>axis.map(frame=>({seed,frame,count:seed===1&&frame===0?1:0,marker:''}))),tv:{enabled:true,current:1,prediction:0,radius:1,counts:[],cells:axis.map(frame=>({seed:0,frame,count:frame===1?1:0,marker:''}))},current:{seed:1,frame:0,hitSeed:1,hitFrame:314,inRange:true,inDeadZone:false},context:{seedTolerance:1,targetIndex:0,seedMaxIndex:1,game:0,seedMode:0,enterTv:true,tvFrameCost:314},stable:{type:0,count:0,threshold:5,seed:0,frame:0,result:false},count:1};
     const state = {status:'running' as const,runId:'frlg-1',profileId:profile.id,message:'执行中',logs:[],bingo};

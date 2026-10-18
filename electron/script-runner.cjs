@@ -2,6 +2,7 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { runtimeExecutable } = require('./runtime-path.cjs');
+const { inspectFrlgProject } = require('./frlg-project-guard.cjs');
 
 class ScriptRunner {
   constructor({ controller, rootDirectory, getVideo, getAudio, emit }) {
@@ -95,6 +96,8 @@ class ScriptRunner {
     try {
       checkStopped();
       ({ root, absolute } = await this.resolveScript(relative));
+      checkStopped();
+      await inspectFrlgProject(absolute, text);
       checkStopped();
       const state = await this.controller.call('controller.status');
       checkStopped();

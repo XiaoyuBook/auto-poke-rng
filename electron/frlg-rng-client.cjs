@@ -1,6 +1,7 @@
 const { EventEmitter } = require('node:events');
 const { isDeepStrictEqual } = require('node:util');
 const { RuntimeClient } = require('./runtime-client.cjs');
+const { normalizeFrlgControllerOptions } = require('../shared/frlg-controller-options.cjs');
 
 class FrlgRngClient extends EventEmitter {
   constructor({ executable } = {}) {
@@ -19,7 +20,7 @@ class FrlgRngClient extends EventEmitter {
   call(method, params = {}, timeout = 120000) {
     if (method === 'prepare') {
       if (!this.lastPlan || !isDeepStrictEqual(params.request, this.lastPlan.request)) return Promise.reject(new Error('方案已失效，请重新搜索'));
-      params = { ...params, nativePlan: this.lastPlan };
+      params = { ...params, options: normalizeFrlgControllerOptions(params.options), nativePlan: this.lastPlan };
     }
     return this.compute(method, params, timeout);
   }

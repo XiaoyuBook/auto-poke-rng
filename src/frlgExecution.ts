@@ -1,7 +1,9 @@
 import type { FrlgPlannerRequest } from './frlgAutomation';
+import { normalizeFrlgControllerOptions } from '../shared/frlg-controller-options.cjs';
+export { normalizeFrlgControllerOptions } from '../shared/frlg-controller-options.cjs';
 
 export type FrlgRunOptions = {
-  controller_version?: 1 | 2; policy_version?: 1; tv_adv_per_frame?: 313;
+  controller_version?: 1 | 2; controller_selection_version?: 2; policy_version?: 1; tv_adv_per_frame?: 313;
   calibration_max_attempts?: number; calibration_f1_probe?: boolean; calibration_menu_probe?: boolean;
   calibration_scene_id?: string; calibration_transport_id?: string;
   entry?: 'formal' | 'timeline';
@@ -46,6 +48,7 @@ export type FrlgRunState = {
   runId: string | null; profileId: string | null; message: string; logs: string[]; logEntries?: FrlgRunLog[];
   progress?: { source: string; line: number; action: string; text: string } | null;
   calibrationUpdated?: boolean; bingo?: FrlgBingoState | null;
+  executionIdentity?: { controllerVersion: number; tvAdvPerFrame: number; runtimePath: string; runtimeSha256: string; scriptSha256: string; buildId: string; nativeInitialized?: boolean } | null;
   calibration?: { version: 2; state: string; reason: string; attempts: number; holdRemaining: number; probeRemaining: number;
     observation?: { confidence: string; seedError: number | null; advError: number | null; q: number | null; r: number | null } } | null;
   dexCompletion?: { speciesId: number; evidence: 'target_shiny' | 'full_target_hit' } | null;
@@ -65,6 +68,7 @@ export function frlgRunCapabilities(request: RunRoute, options: FrlgRunOptions) 
 }
 
 export function frlgEffectiveRunOptions(request: RunRoute, options: FrlgRunOptions): FrlgRunOptions {
+  options = normalizeFrlgControllerOptions(options);
   const capability = frlgRunCapabilities(request, options);
   return { ...options, item_rng_mode: capability.wild && !!options.item_rng_mode,
     paralysis: capability.battleSkills && !!options.paralysis,
@@ -76,6 +80,7 @@ export function frlgEffectiveRunOptions(request: RunRoute, options: FrlgRunOptio
 export const isFrlgDiagnosticLog = (message: string, detailOnly = false) => {
   const text = String(message).trim();
   return detailOnly
+    || text.startsWith('FRLG_CALIBRATION_INIT|') || text.startsWith('FRLG_CALIBRATION_V2|') || text.startsWith('FRLG_CALIBRATION_REQUEST|')
     || text.startsWith('FRLG_STAGE|BEGIN|')
     || text.startsWith('FRLG_STAGE|END|')
     || text.startsWith('FRLG_STAGE|PROGRESS|')
@@ -86,7 +91,9 @@ export const isFrlgDiagnosticLog = (message: string, detailOnly = false) => {
 export function loadFrlgRunOptions(profileId: string): FrlgRunOptions {
   try {
     const value = JSON.parse(localStorage.getItem('auto-poke-frlg-run:' + profileId) || '{}');
-    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    const options = normalizeFrlgControllerOptions(value);
+    try { localStorage.setItem('auto-poke-frlg-run:' + profileId, JSON.stringify(options)); } catch { /* The migrated options remain usable in memory. */ }
+    return options;
   }
-  catch { return {}; }
+  catch { return normalizeFrlgControllerOptions({}); }
 }

@@ -25,14 +25,26 @@ Json refinement_options(const Json& payload) {
     }
     return result;
 }
-Json options_for(const Json& payload, const Json& plan) {
+Json options_for(const Json& input, const Json& plan) {
+    auto payload=input;
     require(payload.is_object(), "运行参数必须是对象");
     require(!payload.contains("auto_complete_pokedex") || payload["auto_complete_pokedex"].is_boolean(), "auto_complete_pokedex 必须是布尔值");
     refinement_options(payload);
     auto result = resources().at("defaults");
-    const auto controller=payload.value("controller_version",Json(1));
-    require(controller.is_number_integer() && (controller==1 || controller==2), "controller_version 必须为 1 或 2");
-    if(payload.contains("controller_version"))result["controller_version"]=controller;
+    const auto requested=payload.value("controller_version",Json(2));
+    require(requested.is_number_integer() && (requested==1 || requested==2), "controller_version 必须为 1 或 2");
+    require(!payload.contains("controller_selection_version") || payload.at("controller_selection_version")==2,"火叶控制器选择版本无效");
+    const bool selected=payload.value("controller_selection_version",0)==2;
+    const int controller=requested==1 && selected ? 1 : 2;
+    result["controller_version"]=controller;
+    result["controller_selection_version"]=2;
+    result["calibration_scene_id"]="default";
+    result["calibration_transport_id"]="default";
+    payload["controller_version"]=controller;
+    if(controller==2) {
+        if(!selected) for(const char* key:{"precalibration_seed_ns1","precalibration_seed_ns2","precalibration_frame_ns1","precalibration_frame_ns2"}) payload.erase(key);
+        payload.erase("seed_calibration_scheme");payload.erase("frame_parity_scheme");
+    } else for(const char* key:{"policy_version","tv_adv_per_frame","calibration_max_attempts","calibration_f1_probe","calibration_menu_probe"}) payload.erase(key);
     if(controller==2) {
         result.update({{"policy_version",1},{"tv_adv_per_frame",313},{"calibration_max_attempts",0},
             {"calibration_f1_probe",true},{"calibration_menu_probe",true},{"calibration_scene_id","default"},
@@ -126,7 +138,7 @@ Json user_values(const Json& plan, const Json& options) {
         {"出闪后继续抓捕", int(ecs::truth(options.at("continue_capture_after_shiny")))},
         {"道具乱数模式", int(item)}, {"队伍空位数量", slots}};
 }
-Json load_calibration(const Json& plan, Json& options, const std::string& entry, const Path& store) {
+Json load_calibration(const Json& plan, Json& options, const std::string& entry, const Path& store, const std::string& source, const Json& libraries) {
     require(options.at("update_precalibration").is_boolean(), "更新预校准开关必须是布尔值");
     const auto expected_kind = wild(plan) ? "WILD" : "STATIC";
     const auto raw_kind = ecs::truth(options.at("precalibration_context_kind")) ? options.at("precalibration_context_kind") : Json(expected_kind);
@@ -140,13 +152,22 @@ Json load_calibration(const Json& plan, Json& options, const std::string& entry,
         {"seed_startup_scheme", options.at("seed_startup_scheme")}, {"entry", entry == "formal" ? "FORMAL" : "TIMELINE"}, {"kind", kind}});
     const bool frame = entry == "timeline" || kind == "WILD" || kind == "EGG" || kind == "STARTER";
     const bool enabled = options.at("update_precalibration").get<bool>();
-    const auto loaded = enabled && options.value("controller_version",1)!=2 ? precalibration::read_record(store, context) : Json();
+    const auto legacy_store=Path(store.wstring()+L".legacy314-total-v2.json");
+    Json timing=options;
+    for(const char* key:{"update_precalibration","precalibration_seed_ns1","precalibration_seed_ns2","precalibration_frame_ns1","precalibration_frame_ns2"})timing.erase(key);
+    const Json identity={{"controller_version",1},{"cache_version",2},{"tv_adv_per_frame",314},
+        {"frame_semantics","total_executed_correction"},{"context",context},{"plan",plan},
+        {"timing_options",timing},{"template_sha256",sha256(source)},{"source_libraries",libraries},{"generator_timing_version",2}};
+    const auto loaded = enabled && options.at("controller_version")==1 ? precalibration::read_legacy_total_record(legacy_store, identity) : Json();
     if (!loaded.is_null()) {
         const std::string suffix = options.at("nx_model") == 1 ? "_ns1" : "_ns2";
         for (const std::string prefix : {"seed", "frame"})
             if ((prefix == "seed" || frame) && !loaded.at(prefix + suffix).is_null()) options["precalibration_" + prefix + suffix] = loaded.at(prefix + suffix);
     }
-    return {{"enabled", enabled}, {"context", context}, {"target_species_id", species(plan)}, {"source_path", utf8(store.wstring())}, {"frame_enabled", frame}, {"loaded", loaded}};
+    Json config={{"enabled", enabled}, {"context", context}, {"target_species_id", species(plan)}, {"source_path", utf8(store.wstring())}, {"frame_enabled", frame}, {"loaded", loaded}, {"legacy_cache_ignored",std::filesystem::exists(store)}};
+    if(options.at("controller_version")==1)config.update({{"controller_version",1},{"cache_version",2},{"frame_semantics","total_executed_correction"},
+        {"identity",identity},{"store",utf8(legacy_store.wstring())},{"legacy_cache_ignored",std::filesystem::exists(store)}});
+    return config;
 }
 std::string mode3(std::string text) {
     const auto expression = pattern(R"(^(#\s+3\s*=\s*)stereo_r_a\b)");
@@ -345,22 +366,25 @@ std::string regular_precalibration(std::string text, const Json& options, const 
     const bool frame = config.at("frame_enabled").get<bool>();
     for (const std::string suffix : {"NS1", "NS2"}) {
         auto value = frame ? options.at(suffix == "NS1" ? "precalibration_frame_ns1" : "precalibration_frame_ns2") : Json(0);
-        if (value.is_null()) value = 0;
+        const bool present=!value.is_null();
+        if (!present) value = 0;
         const auto name = "消耗帧预校准修正_" + suffix; validate(name, value, 1000000);
         globals.push_back("$" + name + " = " + ecs_literal(value));
+        globals.push_back("$消耗帧预校准存在_"+suffix+" = "+std::to_string(int(present)));
     }
     globals.push_back("$消耗帧预校准修正 = 0");
+    globals.push_back("$消耗帧预校准存在 = 0");
     const auto marker = constant("PRECALIBRATION_RUNTIME_MARKER");
     require(text.find(marker) == std::string::npos, "生成脚本已经包含预校准运行时覆盖，拒绝重复注入");
     boost::smatch match; require(boost::regex_search(text, match, pattern("^(\\$Seed预校准索引_NS2\\s*=\\s*[^\\n]*)$")), "2.0 模板缺少唯一的 NS2 Seed 预校准字段");
     text.insert(match.position() + match.length(), '\n' + marker + '\n' + join(globals, "\n"));
     for (const std::string suffix : {"NS1", "NS2"}) {
         const auto anchor = "    $Seed预校准索引 = $Seed预校准索引_" + suffix;
-        text = once(std::move(text), anchor, anchor + "\n    $消耗帧预校准修正 = $消耗帧预校准修正_" + suffix, "2.0 模板的 NX Seed 预校准选择分支数量异常");
+        text = once(std::move(text), anchor, anchor + "\n    $消耗帧预校准修正 = $消耗帧预校准修正_" + suffix+"\n    $消耗帧预校准存在 = $消耗帧预校准存在_"+suffix, "2.0 模板的 NX Seed 预校准选择分支数量异常");
     }
     auto original = signature_block(text, "FUNC 记录固定延迟并开始自动乱数(): INT");
     const std::string recalc = "    $校准成功 = 重新计算等待参数()";
-    auto block = once(original, recalc, "    $消耗帧实际执行修正量 += $消耗帧预校准修正\n    $消耗帧本次新增修正量 += $消耗帧预校准修正\n" + recalc, "2.0 固定延迟函数缺少唯一的等待参数重算入口");
+    auto block = once(original, recalc, "    IF $消耗帧预校准存在 == 1\n        # 缓存是总执行修正，替换首轮基线，不能再次相加。\n        $消耗帧实际执行修正量 = $消耗帧预校准修正\n        $消耗帧本次新增修正量 = 0\n        PRINT 原版预校准：恢复总执行修正 & $消耗帧实际执行修正量 & \" ADV；替换首轮固定基线\"\n    ENDIF\n" + recalc, "2.0 固定延迟函数缺少唯一的等待参数重算入口");
     text = replace(std::move(text), original, block, 1);
     if (!config.at("enabled").get<bool>()) return text;
     const auto& context = config.at("context");
@@ -368,7 +392,7 @@ std::string regular_precalibration(std::string text, const Json& options, const 
     for (const auto& [field, key] : std::vector<std::pair<std::string, std::string>>{{"NX", "nx_model"},{"MODE","seed_mode"},{"STARTUP","seed_startup_scheme"},{"ENTRY","entry"},{"KIND","kind"}})
         head += "|" + field + "=" + ecs::python_string(context.at(key));
     head += "|SEED_INDEX=";
-    const std::string marker_line = "        PRINT \"" + head + "\" & $Seed累计修正索引 & \"|FRAME_PRE=\" & $消耗帧实际执行修正量 & \"|FRAME_ENABLED=" + (frame ? "1" : "0") + "\"";
+    const std::string marker_line = "        PRINT \"" + head + "\" & $Seed累计修正索引 & \"|FRAME_PRE=\" & $消耗帧实际执行修正量 & \"|FRAME_ENABLED=" + (frame ? "1" : "0") + "|CACHE=2|SEMANTICS=TOTAL|K=314|SEED_MS=\" & $SeedMS & \"|F1=\" & $F1等待帧 & \"|TV=\" & $TV等待帧 & \"|F2=\" & $F2等待帧 & \"|MENU=\" & $帧轴菜单奇偶开关";
     original = signature_block(text, "FUNC 执行自动校准与等待更新(): INT");
     const std::string terminal = "        PRINT 已命中目标，脚本停止";
     block = once(original, terminal, marker_line + '\n' + terminal, "2.0 自动校准函数缺少唯一的完整目标命中分支");
@@ -403,13 +427,21 @@ Json configure_template(const Json& params) {
     require(entry_value == "formal" || entry_value == "timeline", "未知火叶脚本入口");
     const auto entry = entry_value.get<std::string>();
     const auto store = std::filesystem::absolute(Path(wide(params.at("calibrationStore").get<std::string>()))).lexically_normal();
-    const auto config = load_calibration(plan, options, entry, store);
+    Json libraries=Json::object();
+    if(options.at("controller_version")==1 && params.contains("source")) {
+        const auto library=Path(wide(params.at("source").get<std::string>()))/L"lib";
+        if(std::filesystem::is_directory(library))for(const auto& file:std::filesystem::recursive_directory_iterator(library))
+            if(file.is_regular_file() && file.path().extension()==L".ecs")libraries[utf8(file.path().lexically_relative(library).generic_wstring())]=sha256(read_bytes(file.path()));
+    }
+    const auto config = load_calibration(plan, options, entry, store, params.at("template").get<std::string>(),libraries);
     auto text = configure(params.at("template").get<std::string>(), plan, options);
     text = shortcut(std::move(text), entry);
     text = home_buffer(std::move(text), entry, ecs::truth(options.at("home_buffer_adaptive_threshold")));
     text = trust_gates(seed_hold(std::move(text)));
     if (options.at("japanese_starter").get<bool>()) text = japanese_starter(std::move(text));
-    if (config.at("enabled").get<bool>() && options.value("controller_version",1)!=2) text = regular_precalibration(std::move(text), options, config);
+    bool manual=false;
+    for(const char* key:{"precalibration_seed_ns1","precalibration_seed_ns2","precalibration_frame_ns1","precalibration_frame_ns2"})manual=manual || !options.at(key).is_null();
+    if (options.at("controller_version")==1 && (config.at("enabled").get<bool>() || manual)) text = regular_precalibration(std::move(text), options, config);
     text = blackout(std::move(text));
     const auto marker = constant("WILD_PID_RETRY_LIMIT_MARKER");
     if (text.find(marker) == std::string::npos)

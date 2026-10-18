@@ -1,12 +1,15 @@
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
+const { normalizeFrlgControllerOptions } = require('../shared/frlg-controller-options.cjs');
+const { inspectFrlgProject } = require('./frlg-project-guard.cjs');
+const { readRuntimeIdentity } = require('./runtime-identity.cjs');
 const { captureTaskImage } = require('./notification-image.cjs');
 
 const isDiagnosticStageLog = message => {
   const text = String(message).trim();
   return text.startsWith('FRLG_STAGE|BEGIN|')
-    || text.startsWith('FRLG_CALIBRATION_V2|') || text.startsWith('FRLG_CALIBRATION_REQUEST|')
+    || text.startsWith('FRLG_CALIBRATION_V2|') || text.startsWith('FRLG_CALIBRATION_REQUEST|') || text.startsWith('FRLG_CALIBRATION_INIT|')
     || text.startsWith('FRLG_STAGE|END|')
     || text.startsWith('FRLG_STAGE|PROGRESS|')
     || text.startsWith('FRLG_STAGE|THRESHOLD|')
@@ -15,7 +18,8 @@ const isDiagnosticStageLog = message => {
 
 // FRLG owns its lifecycle and calibration. Hardware, interpreter, OCR and notifications are shared.
 function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userData,
-  log = () => {}, notifications, store, captureImage, encodeNotificationImage, readFile = fs.readFile, makeDirectory = fs.mkdir }) {
+  log = () => {}, notifications, store, captureImage, encodeNotificationImage, readFile = fs.readFile, makeDirectory = fs.mkdir,
+  inspectProject = inspectFrlgProject, runtimeIdentity = readRuntimeIdentity }) {
   let active = null, lastDone = Promise.resolve(), closed = false;
   let state = { status: 'idle', runId: null, profileId: null, message: '等待开始', progress: null, logs: [], logEntries: [], bingo: null };
   let uiLogs = [], uiEntries = [], ecsUiTimer = null;
@@ -57,7 +61,7 @@ function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userD
     run.storeFinished = true;
     store.finishRun(run.id, status, message);
   };
-  const checkStopped = run => { if (closed || run.stopped || active !== run) throw Error('火叶流程已停止'); };
+  const checkStopped = run => { if (run.failure) throw run.failure; if (closed || run.stopped || active !== run) throw Error('火叶流程已停止'); };
   const captureNotificationImage = (run, outcome, round = run.round) => captureTaskImage({
     notifications, outcome, getVideo: () => devices.getState().video, captureImage, encodeImage: encodeNotificationImage,
     onError: message => log(message, 'QQ通知', 'warning', { runId: run.id, round }),
@@ -103,6 +107,15 @@ function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userD
       }
       const relative = path.relative(root, generated.main).split(path.sep).join('/');
       const text = await readFile(generated.main, 'utf8'); checkStopped(run);
+      const project = await inspectProject(generated.main, text, readFile); checkStopped(run);
+      if (!project || project.controllerVersion !== run.options.controller_version) throw Error('火叶生成结果与选择的控制器不一致，请重新生成。');
+      const identity = { ...await runtimeIdentity(client), controllerVersion: project.controllerVersion,
+        tvAdvPerFrame: project.tvAdvPerFrame, scriptSha256: project.scriptSha256 }; checkStopped(run);
+      update({ executionIdentity: identity });
+      record(run, `执行版本：controller=${identity.controllerVersion} · K=${identity.tvAdvPerFrame} · build=${identity.buildId} · script=${identity.scriptSha256}`, 'info', { phase: '执行版本' });
+      record(run, `运行时：${identity.runtimePath} · SHA256=${identity.runtimeSha256}`, 'info', { phase: '执行版本' });
+      store?.diagnostic?.(run.id, { event: 'frlg.execution-identity', ...identity });
+      if (project.manifest.precalibration?.legacy_cache_ignored) record(run, '旧版无执行上下文缓存已隔离，未自动换算或加载；当前控制器只复用其版本与上下文匹配的新记录。');
       const validation = await devices.runner.validate({ text, path: relative }); checkStopped(run);
       if (!validation.valid) throw Error(validation.diagnostic?.message || '火叶脚本预检失败');
       const device = devices.getState();
@@ -140,6 +153,17 @@ function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userD
         }
         if (message.event === 'script.log') {
           const text = String(message.message).trim();
+          if (text.startsWith('FRLG_CALIBRATION_INIT|')) {
+            try {
+              const initialization = JSON.parse(text.slice('FRLG_CALIBRATION_INIT|'.length));
+              if (run.options.controller_version !== 2 || initialization.controller_version !== 2 || initialization.policy_version !== 1 || initialization.tv_adv_per_frame !== 313) throw Error('火叶原生初始化版本不匹配');
+              update({ executionIdentity: { ...identity, nativeInitialized: true } });
+              store?.diagnostic?.(run.id, { event: 'frlg.native-initialized', ...initialization });
+            } catch (error) {
+              run.failure = error; record(run, '火叶原生初始化无效：' + error.message, 'error');
+              void devices.runner.stop().catch(error => record(run, '停止失败：' + error.message, 'error'));
+            }
+          }
           if (text.startsWith('FRLG_CALIBRATION_V2|')) {
             try {
               const decision = JSON.parse(text.slice('FRLG_CALIBRATION_V2|'.length));
@@ -183,11 +207,11 @@ function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userD
       };
       listener = message => { if (!scriptId) early.push(message); else dispatch(message); };
       devices.events.on('script', listener);
-      ({ runId: scriptId } = await devices.runner.start({ text, path: relative, shouldStop: () => run.stopped || closed,
+      ({ runId: scriptId } = await devices.runner.start({ text, path: relative, shouldStop: () => !!run.failure || run.stopped || closed,
         audioDiagnostic: true, diagnostics: true }));
       run.scriptId = scriptId;
       for (const message of early) dispatch(message);
-      if (run.stopped || closed) await devices.runner.stop();
+      if (run.stopped || closed || run.failure) await devices.runner.stop();
       run.accept();
       const result = await completion;
       if (result.status === 'failed') throw Error(result.message || '火叶脚本执行失败，请查看日志');
@@ -242,12 +266,12 @@ function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userD
     if (active) throw Error('火叶流程正在运行');
     if (!args?.request || typeof args.request !== 'object') throw Error('请先搜索火叶方案');
     if (typeof args.profileId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(args.profileId)) throw Error('请先选择火叶存档');
-    const run = { id: randomUUID(), request: args.request, profileId: args.profileId, options: args.options || {}, stopped: false };
+    const run = { id: randomUUID(), request: args.request, profileId: args.profileId, options: normalizeFrlgControllerOptions(args.options), stopped: false };
     active = run;
     const accepted = new Promise((resolve, reject) => { run.accept = resolve; run.reject = reject; });
     beginStoredRun(run);
     uiLogs = []; uiEntries = [];
-    update({ status: 'preparing', runId: run.id, profileId: run.profileId, message: '正在生成并预检火叶脚本', logs: [], logEntries: [], progress: null, bingo: null, calibration: null, calibrationUpdated: false, dexCompletion: null });
+    update({ status: 'preparing', runId: run.id, profileId: run.profileId, message: '正在生成并预检火叶脚本', logs: [], logEntries: [], progress: null, bingo: null, calibration: null, executionIdentity: null, calibrationUpdated: false, dexCompletion: null });
     record(run, '正在生成并预检火叶脚本。', 'info', { phase: '准备' });
     lastDone = run.done = execute(run);
     return accepted.then(() => state);

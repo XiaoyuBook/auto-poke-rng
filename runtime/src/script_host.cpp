@@ -8,6 +8,7 @@
 #include "frlg_script_bindings.hpp"
 #include "script_video.hpp"
 #include "frlg_audio_observer.hpp"
+#include "frlg_precalibration.hpp"
 #include <atomic>
 #include <condition_variable>
 #include <fstream>
@@ -129,6 +130,7 @@ void ScriptHost::run(const Json& config) {
     bool compiled = false;
     try {
         const auto original_text = config.at("text").get<std::string>();
+        frlg::precalibration::validate_project(script_dir,original_text);
         const auto program=ecs::compile(ecs::preview_aliases(original_text),name,script_dir);
         compiled = true;
         for (const auto& library : program.libraries) source_lines[library.source] = ecs::split_lines(library.text);

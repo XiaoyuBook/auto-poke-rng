@@ -90,9 +90,16 @@ ScriptCallbacks calibration_extern_functions(const std::filesystem::path& root,c
         config["seed_times"]=times;
         config["seed_values"]=values;
         b->session=std::make_shared<CalibrationSession>(config);
+        bool restored=false;
         if(config.value("persist",false)) {
             const auto saved=precalibration::read_v2_record(b->store,b->context);
-            if(!saved.is_null())b->session->restore(saved);
+            if(!saved.is_null()){b->session->restore(saved);restored=true;}
+        }
+        if(b->log) {
+            b->log("FRLG_CALIBRATION_INIT|"+Json{{"controller_version",2},{"policy_version",1},{"tv_adv_per_frame",period},
+                {"initial_budget",budget},{"restored",restored},{"first_request",b->session->next_request().json()},
+                {"frame_key",b->context.at("frame_key")}}.dump());
+            b->log(std::string("V2 原生初始化完成：K=313；")+(restored?"直接恢复已有实际请求，不叠加首轮基线":"使用本次测量预算开始观察"));
         }
         b->persist(false);b->report();return 1;
     };

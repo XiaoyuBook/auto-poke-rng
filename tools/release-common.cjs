@@ -3,7 +3,7 @@ const path = require('node:path');
 const cp = require('node:child_process');
 const { createHash } = require('node:crypto');
 const root = path.resolve(__dirname, '..');
-const appEntries = ['electron', 'dist', 'resources/script-catalog.json', 'resources/automation',
+const appEntries = ['electron', 'shared/frlg-controller-options.cjs', 'dist', 'resources/script-catalog.json', 'resources/automation',
   'src/generated/bdsp-data.json', 'src/static-delay-defaults.json'];
 const nodePackages = ['ws', 'fflate'];
 const runtimeEntries = ['poke-runtime.exe', 'opencv_world4120.dll', 'onnxruntime.dll',

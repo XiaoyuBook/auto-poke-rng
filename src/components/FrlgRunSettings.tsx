@@ -28,7 +28,7 @@ export function FrlgRunSettings({ options, onChange, locked, request }: {
   const update = (key: keyof FrlgRunOptions, value: unknown) => onChange({ ...options, [key]: value });
   const capability = frlgRunCapabilities(request, options);
   const effective = frlgEffectiveRunOptions(request, options);
-  const v2 = options.controller_version === 2;
+  const v2 = effective.controller_version === 2;
   const v2Menu = !['Bulbasaur','Charmander','Squirtle'].includes(request.pokemon);
   const skillDescription = capability.safari ? '狩猎区只投球，不能使用战斗技能'
     : !capability.battle ? '领取类目标没有抓捕战斗'
@@ -59,9 +59,9 @@ export function FrlgRunSettings({ options, onChange, locked, request }: {
         </section>
         <section className="frlg-run-group" aria-labelledby={`${groupId}-seed`}>
           <h3 id={`${groupId}-seed`}>Seed 与校准</h3>
-          <label className="frlg-run-select-row"><span>校准控制器</span><select aria-label="校准控制器" value={options.controller_version ?? 1} onChange={event => {
+          <label className="frlg-run-select-row"><span>校准控制器</span><select aria-label="校准控制器" value={effective.controller_version} onChange={event => {
             const controller_version = Number(event.target.value) as 1 | 2;
-            const next = { ...options, controller_version, ...(controller_version === 2 ? {
+            const next: FrlgRunOptions = { ...options, controller_version, controller_selection_version: 2, ...(controller_version === 2 ? {
               precalibration_seed_ns1: undefined, precalibration_seed_ns2: undefined,
               precalibration_frame_ns1: undefined, precalibration_frame_ns2: undefined,
             } : {}) };
@@ -70,9 +70,9 @@ export function FrlgRunSettings({ options, onChange, locked, request }: {
                 'calibration_menu_probe','calibration_scene_id','calibration_transport_id'] as const) delete next[key];
             }
             onChange(next);
-          }}><option value={1}>原版控制器（默认）</option><option value={2}>抗波动 V2 · 313 ADV/TV 帧</option></select></label>
+          }}><option value={2}>抗波动 V2 · 313 ADV/TV 帧（默认）</option><option value={1}>原版控制器 · 314（主动选择）</option></select></label>
           {v2 && <p className="frlg-run-lock-note">近区先保持，稳定偏差才调整；F1／TV 探测有界并可回退。各游戏、路线与场景分别积累证据。</p>}
-          {v2 && <p className="frlg-run-lock-note">波克比领取孵化、连续道具模式仍使用原版控制器。御三家只探测 F1，菜单沿用其独立计时。</p>}
+          {v2 && <p className="frlg-run-lock-note">波克比领取孵化、连续道具模式尚不支持 V2，启动会提示错误；需要运行时请主动选择原版控制器。御三家只探测 F1。</p>}
           <label className="frlg-run-select-row"><span>Seed 启动方案</span><select aria-label="Seed 启动方案" value={options.seed_startup_scheme ?? 0} onChange={event => update('seed_startup_scheme', Number(event.target.value))}><option value={0}>HOME_BUFFER</option><option value={1}>固定用户选择</option></select></label>
           {!v2 && <label className="frlg-run-select-row"><span>Seed 校准方案</span><select aria-label="Seed 校准方案" value={options.seed_calibration_scheme ?? 0} onChange={event => update('seed_calibration_scheme', Number(event.target.value))}><option value={0}>方案 1</option><option value={1}>方案 2</option></select></label>}
           <RunToggle label="HOME 自适应阈值" accessibleLabel="HOME 画面自适应阈值" description={capability.homeAdaptive ? '适应 HOME 画面的亮度变化' : '固定用户选择方案不使用 HOME_BUFFER，切回后可用'} disabled={!capability.homeAdaptive} checked={effective.home_buffer_adaptive_threshold ?? false} onChange={value => update('home_buffer_adaptive_threshold', value)} />
@@ -114,6 +114,7 @@ export function FrlgRunSettings({ options, onChange, locked, request }: {
         </section>
         {!v2 && <section className="frlg-run-advanced-group" aria-label="预校准覆盖设置">
           <h4>预校准覆盖</h4>
+          <p>帧预校准填写总执行修正（ADV），启动时替换初始基线。旧版无完整执行上下文的缓存保留在原文件中，不自动加载。</p>
           <div className="automation-fields frlg-run-advanced-fields">
             {(['precalibration_seed_ns1', 'precalibration_seed_ns2', 'precalibration_frame_ns1', 'precalibration_frame_ns2'] as const).map((key, index) => <label key={key}>{['Switch 1 Seed 预校准', 'Switch 2 Seed 预校准', 'Switch 1 帧预校准', 'Switch 2 帧预校准'][index]}<input type="number" value={options[key] ?? ''} placeholder="原版默认" onChange={event => update(key, event.target.value === '' ? undefined : Number(event.target.value))} /></label>)}
           </div>

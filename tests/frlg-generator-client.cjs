@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const childProcess = require('node:child_process');
-const { loadFixture, copySource, compareFiles } = require('./frlg-generator-fixture.cjs');
+const { loadFixture, copySource, explicitLegacy, legacyContract, compareLegacyFiles } = require('./frlg-generator-fixture.cjs');
 
 // Observe actual process creation, including short-lived attempted Python starts.
 const launched = [];
@@ -30,14 +30,15 @@ function parameters(directory, id = 'wild/formal', name = 'output 中文') {
     if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, normalize(item)]));
     return value;
   };
-  return { row, normalize, params: { request: row.plan.request, options: row.options, source, output, calibrationStore } };
+  return { row, normalize, params: { request: row.plan.request, options: explicitLegacy(row.options), source, output, calibrationStore } };
 }
 
 test('production search, prepare and script validation use isolated C++ artifacts without Python', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), '完整生成 原生发布-'));
   const previous = Object.fromEntries(['PATH', 'AUTO_POKE_RUNTIME', 'AUTO_POKE_PYTHON', 'AUTO_POKE_FRLG_DATA', 'PYTHONPATH', 'VIRTUAL_ENV'].map(key => [key, process.env[key]]));
   const files = ['poke-runtime.exe', 'opencv_world4120.dll', 'frlg'];
-  for (const name of files) fs.cpSync(path.join(root, 'runtime/bin/Release', name), path.join(directory, name), { recursive: true });
+  const runtimeDirectory = path.dirname(require('../electron/runtime-path.cjs').runtimeExecutable());
+  for (const name of files) fs.cpSync(path.join(runtimeDirectory, name), path.join(directory, name), { recursive: true });
   Object.assign(process.env, { PATH: path.join(process.env.SystemRoot, 'System32'), AUTO_POKE_RUNTIME: path.join(directory, 'poke-runtime.exe'),
     AUTO_POKE_PYTHON: path.join(directory, 'python-not-installed.exe'), AUTO_POKE_FRLG_DATA: path.join(directory, 'isolated-data'), PYTHONPATH: '', VIRTUAL_ENV: '' });
   const client = new FrlgRngClient();
@@ -52,12 +53,12 @@ test('production search, prepare and script validation use isolated C++ artifact
       assert.equal(client.isBusy(), true);
       const generated = await preparing;
       assert.equal(client.isBusy(), false);
-      assert.deepEqual(normalize(generated), row.result);
-      compareFiles(fixture, params.output, row.files, normalize);
+      assert.deepEqual(legacyContract(normalize(generated)), legacyContract(row.result));
+      compareLegacyFiles(fixture, params.output, row.files, normalize);
       assert.deepEqual(await runner.validate({ path: path.relative(directory, generated.main).replaceAll('\\', '/'), text: fs.readFileSync(generated.main, 'utf8') }),
         { event: 'script.validation', valid: true });
       await assert.rejects(client.call('prepare', params), /本次运行目录已存在，拒绝覆盖/);
-      compareFiles(fixture, params.output, row.files, normalize);
+      compareLegacyFiles(fixture, params.output, row.files, normalize);
     }
     const inspection = childProcess.spawnSync(path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-Command',
       `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); (Get-Process -Id ${client.native.child.pid}).Modules | Select-Object ModuleName,FileName | ConvertTo-Json -Compress`],
@@ -107,8 +108,8 @@ test('cancel and timeout terminate generation, reject stale plans and allow a fr
     assert.equal(client.lastPlan, null, 'timeout invalidates the same plan as the old worker');
     assert.equal(client.isBusy(), false);
     await client.call('search', row.plan.request);
-    assert.deepEqual(normalize(await client.call('prepare', params)), row.result);
-    compareFiles(fixture, params.output, row.files, normalize);
+    assert.deepEqual(legacyContract(normalize(await client.call('prepare', params))), legacyContract(row.result));
+    compareLegacyFiles(fixture, params.output, row.files, normalize);
   } finally {
     await client.close();
     if (previous === undefined) delete process.env.AUTO_POKE_FRLG_DATA; else process.env.AUTO_POKE_FRLG_DATA = previous;

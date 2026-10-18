@@ -165,7 +165,7 @@ std::optional<Marker> parse_marker(const std::string& text) {
     }
     const auto selected = preferred.empty() ? last : preferred;
     if (selected.empty() || selected.back() == '|') return {};
-    const std::set<std::string> integers{"V","NX","MODE","STARTUP","SEED_INDEX","FRAME_PRE","FRAME_ENABLED","HELD_PRE","PICKUP_PRE","TARGET_DEX","OBSERVED_DEX"};
+    const std::set<std::string> integers{"V","NX","MODE","STARTUP","SEED_INDEX","FRAME_PRE","FRAME_ENABLED","HELD_PRE","PICKUP_PRE","TARGET_DEX","OBSERVED_DEX","CACHE","K","SEED_MS","F1","TV","F2","MENU"};
     Marker result;
     for (size_t cursor = start_text.size(); cursor < selected.size();) {
         const auto next = selected.find('|', cursor);
@@ -230,6 +230,45 @@ Json normalize_context(const Json& value) {
         {"seed_startup_scheme", startup.convert_to<int>()}, {"entry", entry_name(value["entry"])}, {"kind", kind_name(value["kind"])}};
 }
 std::string context_key(const Json& context) { return hash(normalize_context(context).dump()); }
+void validate_project(const std::filesystem::path& root,const std::string& script) {
+    const bool v2=script.find("# FRLG_CALIBRATION_V2 controller_version=2")!=std::string::npos;
+    const auto manifest_path=root/L"plan.json";
+    const std::string stale="火叶生成项目版本已过期，请通过火叶页面重新搜索并正常开始运行";
+    if(!std::filesystem::is_regular_file(manifest_path)) {
+        require(!v2 && !(script.find("FUNC 执行自动校准与等待更新")!=std::string::npos && script.find("$TV单次消耗帧 = 314")!=std::string::npos),stale);
+        return;
+    }
+    const auto manifest=read_json(manifest_path,"火叶生成项目清单无法读取: ");
+    if(!manifest.contains("easycon118_options") || !manifest.contains("plan"))return;
+    const auto options=manifest.at("easycon118_options");
+    require(options.value("controller_selection_version",0)==2,stale);
+    if(options.value("controller_version",0)==1) {
+        require(!v2 && manifest.at("precalibration").value("cache_version",0)==2,stale);return;
+    }
+    require(options.value("controller_version",0)==2 && v2 && std::filesystem::is_regular_file(root/L"calibration_v2.json"),stale);
+    const auto config=read_json(root/L"calibration_v2.json","V2 执行配置无法读取: ");
+    require(config.value("controller_version",0)==2 && config.value("policy_version",0)==1 && config.value("tv_adv_per_frame",0)==313,"V2 执行配置必须使用 controller=2 / policy=1 / K=313");
+    require(config==manifest.at("runtime_overrides").at("calibration_v2"),"V2 执行配置与生成清单不一致，请重新生成");
+    require(Json(hash(script))==config.at("context").at("frame_identity").at("script_sha256"),"V2 脚本与生成指纹不一致，请重新生成");
+    for(const auto& [name,expected]:config.at("context").at("frame_identity").at("timing_libraries").items()) {
+        require(name.find('/')==std::string::npos && name.find('\\')==std::string::npos && name!="..","V2 库路径无效");
+        std::ifstream file(root/L"lib"/wide(name),std::ios::binary);
+        require(file.good(),"V2 计时库缺失，请重新生成");
+        const std::string bytes((std::istreambuf_iterator<char>(file)),{});
+        require(Json(hash(bytes))==expected,"V2 计时库与生成指纹不一致，请重新生成");
+    }
+}
+Json read_legacy_total_record(const std::filesystem::path& path,const Json& identity) {
+    if(!std::filesystem::is_regular_file(path))return nullptr;
+    const auto store=read_json(path,"原版总量预校准读取失败，原文件保留: ");
+    require(store.value("schema",0)==2 && store.value("controller_version",0)==1 && store.value("tv_adv_per_frame",0)==314,"原版总量预校准版本不兼容");
+    const auto record=store.at("records").value(hash(identity.dump()),Json());
+    if(record.is_null())return nullptr;
+    require(record.at("identity")==identity && record.at("frame_semantics")=="total_executed_correction","原版总量预校准上下文不匹配");
+    auto result=validate_record(record,normalize_context(identity.at("context")));
+    result["executed_request"]=record.at("executed_request");
+    return result;
+}
 Json read_record(const std::filesystem::path& path, const Json& raw_context) {
     const auto context = normalize_context(raw_context), store = load_store(path);
     const auto& records = store["records"];
@@ -304,6 +343,25 @@ Json finalize(const Json& params) {
     require(parsed.has_value(), invalid_marker);
     const auto context = normalize_context(config["context"]), updates = marker_updates(*parsed, context);
     require(!updates.is_null(), mismatched_marker);
+    if(config.value("cache_version",0)==2) {
+        require(parsed->contains("CACHE") && parsed->at("CACHE")==2 && parsed->contains("SEMANTICS") && parsed->at("SEMANTICS")=="TOTAL" && parsed->contains("K") && parsed->at("K")==314,"总量预校准缺少执行语义，未更新记录");
+        Json request;
+        for(const auto& [field,key]:std::vector<std::pair<std::string,std::string>>{{"seed_ms","SEED_MS"},{"f1","F1"},{"tv","TV"},{"f2","F2"},{"menu","MENU"}}) {
+            require(parsed->contains(key) && parsed->at(key).is_number_integer() && parsed->at(key)>=0,"总量预校准缺少合法实际执行请求");request[field]=parsed->at(key);
+        }
+        require(request.at("seed_ms")>0 && request.at("menu")<=1,"总量预校准实际请求无效");
+        const auto path=std::filesystem::path(wide(config.at("store").get<std::string>()));
+        Json store={{"schema",2},{"controller_version",1},{"tv_adv_per_frame",314},{"records",Json::object()}};
+        if(std::filesystem::is_regular_file(path)) {
+            store=read_json(path,"原版总量预校准读取失败，原文件保留: ");
+            require(store.value("schema",0)==2 && store.value("controller_version",0)==1 && store.value("tv_adv_per_frame",0)==314,"原版总量预校准版本不兼容");
+        }
+        auto record=empty_record(context);record.update(updates);
+        record.update({{"identity",config.at("identity")},{"frame_semantics","total_executed_correction"},{"executed_request",request},{"updated_at",timestamp()},
+            {"evidence",parsed->contains("EVIDENCE")?Json{{"kind","target_shiny"},{"target_species_id",parsed->at("TARGET_DEX")}}:Json{{"kind","full_target_hit"}}}});
+        store["records"][hash(config.at("identity").dump())]=record;write_atomic(path,store);
+        return {{"calibrationUpdated",true},{"record",record}};
+    }
     const auto store_path = std::filesystem::absolute(std::filesystem::path(wide(params.at("calibrationStore").get<std::string>())));
     auto store = load_store(store_path);
     const auto key = context_key(context);

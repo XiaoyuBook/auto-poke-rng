@@ -138,6 +138,11 @@ test('generated V2 projects compile and execute whole native flows with virtual 
               const checkpoint=JSON.parse(fs.readFileSync(path.join(resumedOutput,'calibration_v2_checkpoint.json'),'utf8'));
               assert.equal(checkpoint.run_attempts,1);assert.equal(checkpoint.attempts,2,'same-scene checkpoint actually restored through production bindings');
               assert.ok(events.some(e=>e.message?.includes('RESTORE_VERIFY')));
+              const init=events.find(e=>e.message?.startsWith('FRLG_CALIBRATION_INIT|'));
+              assert.ok(init,'production native initialization actually ran');
+              const identity=JSON.parse(init.message.slice('FRLG_CALIBRATION_INIT|'.length));
+              assert.equal(identity.restored,true);
+              assert.deepEqual(identity.first_request,snapshot.success.executed_request,'V2 restores the actual request without adding an initial budget');
             }
           } else {
             assert.equal(Object.keys(saved.successes).length, 0, JSON.stringify({success:snapshot.success,events:replay.events.filter(e=>e.event==='script.round'||e.event==='script.log'&&/目标|出闪|闪光|名称|图鉴/.test(e.message))}));

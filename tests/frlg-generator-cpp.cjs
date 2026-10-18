@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { RuntimeClient } = require('../electron/runtime-client.cjs');
-const { loadFixture, copySource, editSource, compareFiles } = require('./frlg-generator-fixture.cjs');
+const { loadFixture, copySource, editSource, explicitLegacy, legacyContract, compareLegacyFiles } = require('./frlg-generator-fixture.cjs');
 
 test('native FRLG prepare matches complete projects from preserved local fixes', async t => {
   const fixture = loadFixture('frlg-generator-local-fixes-reference.zip');
@@ -28,11 +28,21 @@ test('native FRLG prepare matches complete projects from preserved local fixes',
         return value;
       };
       const call = () => client.call('frlg.prepare', { nativePlan: row.plan, request: row.plan.request,
-        source, output, calibrationStore, options: row.options });
+        source, output, calibrationStore, options: explicitLegacy(row.options) });
       if (row.error) await assert.rejects(call, error => normalize(error.message) === row.error.message);
       else {
-        assert.deepEqual(normalize(await call()), row.result);
-        compareFiles(fixture, output, row.files, normalize);
+        const flags = { ignoreMain: !!row.options.update_precalibration, ignoreOldCache: row.store !== null };
+        const generated = await call();
+        assert.equal(generated.options.controller_version, 1);
+        assert.equal(generated.options.controller_selection_version, 2);
+        if (row.store !== null) {
+          const manifest = JSON.parse(fs.readFileSync(generated.manifest, 'utf8'));
+          assert.equal(manifest.precalibration.loaded, null, 'unknown historical totals do not auto-load');
+          assert.equal(generated.options.precalibration_frame_ns1, null);
+          assert.equal(generated.options.precalibration_seed_ns1, row.options.precalibration_seed_ns1);
+        }
+        assert.deepEqual(legacyContract(normalize(generated), flags), legacyContract(row.result, flags));
+        compareLegacyFiles(fixture, output, row.files, normalize, flags);
         assert.deepEqual(await compiler.call('script.validate', {
           text: fs.readFileSync(path.join(output, 'main.ecs'), 'utf8'), name: 'main.ecs',
           scriptDir: output, rootDirectory: directory,

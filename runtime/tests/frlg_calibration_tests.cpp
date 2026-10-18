@@ -38,6 +38,14 @@ int main() {
             check(!s.snapshot().at("records").back().at("evidence").at("joint_known").get<bool>(),"no invented seed/adv");check(!s.begin(),"success stops");
         }
         {
+            // Frozen Electrode diagnosis: the same request can land one circle
+            // away. Neither an isolated jump nor its sign licenses a correction.
+            for(const auto& errors:std::vector<std::vector<int>>{{1,1,311},{-1,649}}) {
+                CalibrationSession s(config(true));const auto initial=s.next_request();
+                for(const int e:errors){round(s,landing(e));no_axis_changes(initial,s.next_request());}
+            }
+        }
+        {
             CalibrationSession s(config());const auto initial=s.next_request();
             for(int e:{-2,2,-2,2}){auto d=round(s,landing(e));no_axis_changes(initial,s.next_request());check(action(d)!="F2","near fluctuation not chased");}
             check(s.snapshot().at("hold_claims").size()==1,"one hold allocation per request");

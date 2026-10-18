@@ -14,7 +14,7 @@ function harness({ beforePrepare, outcome = 'completed', immediateDone = false, 
   const handlers = new Map(), events = new EventEmitter(), sent = [], logs = [], logRows = [], calls = [];
   const sender = { mainFrame: {}, send: (channel, state) => sent.push([channel, state]) };
   const event = { sender, senderFrame: sender.mainFrame };
-  let locked = false, running = false;
+  let locked = false, running = false, preparedOptions;
   const devices = {
     events, getState: () => ({ controller: { status: connected ? 'connected' : 'disconnected' }, video: { status: 'connected' } }),
     claimAutomation: async () => { if (locked) throw Error('busy'); locked = true; },
@@ -28,15 +28,30 @@ function harness({ beforePrepare, outcome = 'completed', immediateDone = false, 
   };
   const service = registerFrlgAutomation({
     ipcMain: { handle: (name, action) => handlers.set(name, action) }, getMainWindow: () => ({ webContents: sender }),
-    devices, client: { call: async (method, args) => { calls.push(method); if (method === 'prepare') { await beforePrepare?.(); return { main: 'D:/test-library/generated/main.ecs', manifest: 'manifest.json', targetSpeciesId: 42 }; } calls.push({ finalize: args }); return calibrationResult; }, close: () => {} },
+    devices, client: { call: async (method, args) => { calls.push(method); if (method === 'prepare') { preparedOptions = args.options; calls.push({ prepare: args }); await beforePrepare?.(); return { main: 'D:/test-library/generated/main.ecs', manifest: 'manifest.json', targetSpeciesId: 42 }; } calls.push({ finalize: args }); return calibrationResult; }, close: () => {} },
     userData: 'D:/test-data', store, log: (...args) => { logs.push(args[0]); logRows.push(args); }, notifications: { wantsTaskImage, notifyTask: async (...args) => calls.push(args) },
     captureImage, encodeNotificationImage,
     readFile: async file => file === 'manifest.json' ? JSON.stringify({ plan }) : 'PRINT test', makeDirectory: async () => {},
+    inspectProject: async () => ({ manifest: { plan }, controllerVersion: preparedOptions.controller_version, tvAdvPerFrame: preparedOptions.controller_version === 2 ? 313 : 314, scriptSha256: 'a'.repeat(64) }),
+    runtimeIdentity: async () => ({ runtimePath: 'D:/test-runtime/poke-runtime.exe', runtimeSha256: 'b'.repeat(64), buildId: 'test-build' }),
   });
   const invoke = (name, args) => handlers.get('frlg-automation:' + name)(event, args);
   const done = () => events.emit('script', { event: 'script.done', runId: 'script1', status: outcome });
   return { service, invoke, done, events, calls, logs, logRows, handlers, locked: () => locked };
 }
+
+test('ordinary starts migrate absent and old legacy options to V2 and expose the executed identity', async () => {
+  for (const options of [undefined, {}, { controller_version: 1, precalibration_frame_ns2: 1631 }]) {
+    const h = harness();
+    const state = await h.invoke('start', { request: plan.request, profileId: 'old-save', options });
+    const prepared = h.calls.find(call => call?.prepare).prepare.options;
+    assert.equal(prepared.controller_version, 2); assert.equal(prepared.tv_adv_per_frame, 313);
+    assert.equal(prepared.precalibration_frame_ns2, undefined);
+    assert.equal(state.executionIdentity.controllerVersion, 2);
+    assert.ok(h.logs.some(line => line.includes('controller=2 · K=313 · build=test-build')));
+    h.done(); await h.service.settled();
+  }
+});
 
 test('rejects duplicate starts and foreign IPC senders', async () => {
   const h = harness();
@@ -51,6 +66,8 @@ test('V2 decisions reach status and diagnostics; only this target can supply shi
   const diagnostics = [];
   const h = harness({ store: { diagnostic: (...args) => diagnostics.push(args) } });
   await h.invoke('start', { request: plan.request, profileId: 'v2-save', options: { controller_version:2, auto_complete_pokedex:true } });
+  h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_INIT|' + JSON.stringify({controller_version:2,policy_version:1,tv_adv_per_frame:313,restored:false})});
+  assert.equal((await h.invoke('state')).executionIdentity.nativeInitialized,true);
   const decision = { controller_version:2,policy_version:1,tv_adv_per_frame:313,state:'HOLD',reason:'目标圈可达，保持两轮',
     attempts:30,run_attempts:2,hold_remaining:2,probe_remaining:0,target_species_id:42,action:'HOLD' };
   h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_V2|' + JSON.stringify(decision)});
@@ -59,6 +76,15 @@ test('V2 decisions reach status and diagnostics; only this target can supply shi
   h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_V2|' + JSON.stringify({...decision,action:'SUCCESS',target_species_id:81})});
   h.done();await h.service.settled();
   assert.equal((await h.invoke('state')).dexCompletion,null);
+});
+
+test('a mismatched native initialization fails and releases the run without throwing from the event listener', async () => {
+  const h = harness();
+  await h.invoke('start', { request: plan.request, profileId: 'v2-save' });
+  assert.doesNotThrow(() => h.events.emit('script', { event: 'script.log', runId: 'script1',
+    message: 'FRLG_CALIBRATION_INIT|' + JSON.stringify({ controller_version: 2, policy_version: 1, tv_adv_per_frame: 314 }) }));
+  await h.service.settled();
+  assert.equal((await h.invoke('state')).status, 'failed'); assert.equal(h.locked(), false);
 });
 
 test('pokedex completion requires the enabled option and confirmed target evidence', async () => {

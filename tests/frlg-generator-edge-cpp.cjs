@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { RuntimeClient } = require('../electron/runtime-client.cjs');
-const { loadFixture, copySource, editSource, compareFiles } = require('./frlg-generator-fixture.cjs');
+const { loadFixture, copySource, editSource, explicitLegacy, legacyContract, compareLegacyFiles } = require('./frlg-generator-fixture.cjs');
 
 test('native generator preserves malformed projects and active Seed cache behavior', async t => {
   const fixture = loadFixture('frlg-generator-edge-local-fixes-reference.zip');
@@ -31,10 +31,10 @@ test('native generator preserves malformed projects and active Seed cache behavi
         if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, normalize(item)]));
         return value;
       };
-      const call = () => client.call('frlg.prepare', { nativePlan: row.plan, request: row.plan.request, source, output, calibrationStore, options: row.options });
+      const call = () => client.call('frlg.prepare', { nativePlan: row.plan, request: row.plan.request, source, output, calibrationStore, options: explicitLegacy(row.options) });
       if (row.error) await assert.rejects(call, error => normalize(error.message) === row.error.message);
-      else assert.deepEqual(normalize(await call()), row.result);
-      if (fs.existsSync(output)) compareFiles(fixture, output, row.files, normalize);
+      else assert.deepEqual(legacyContract(normalize(await call())), legacyContract(row.result));
+      if (fs.existsSync(output)) compareLegacyFiles(fixture, output, row.files, normalize);
       else assert.equal(Object.keys(row.files).length, 0, 'original partial output must be retained');
     });
   } finally {

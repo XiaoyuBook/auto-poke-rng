@@ -1,0 +1,97 @@
+{
+  "execution": {
+    "game_settings": {
+      "button_mode": "h",
+      "extra_button": "none",
+      "seed_button": "a",
+      "sound": "stereo"
+    },
+    "seed_mode": 1
+  },
+  "initial_seed": {
+    "advances": 22905,
+    "seed": "96CD",
+    "seed_time": 54157,
+    "settings": {
+      "button_mode": "h",
+      "extra_button": "none",
+      "seed_button": "a",
+      "sound": "stereo"
+    },
+    "total_frames": 26290,
+    "total_time": "00:07:19.413"
+  },
+  "request": {
+    "ability": "Any",
+    "category": "Grass",
+    "direct_advances": null,
+    "direct_mode": false,
+    "direct_seed": null,
+    "dunsparce_three_segment": false,
+    "game": "fr_nx2",
+    "gender": "Any",
+    "hidden_type": "Any",
+    "initial_seed_result_count": 1,
+    "iv_max": [
+      31,
+      31,
+      31,
+      31,
+      31,
+      31
+    ],
+    "iv_min": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "location": "Cerulean Cave 1F",
+    "max_advances": 100000,
+    "max_iv_combinations": 25000000,
+    "method": "All Wild Methods",
+    "min_advances": 3000,
+    "nature": "Any",
+    "pokemon": "Electrode",
+    "seed_mode": null,
+    "shiny": "Star/Square",
+    "sid": 38448,
+    "tid": 0
+  },
+  "route_support": {
+    "can_start": true,
+    "level": "baseline_118",
+    "summary": "2.0 普通野生流程基线；仍需按地点完成实机验收。"
+  },
+  "selection": {
+    "iv_average": 28.5,
+    "iv_total": 171,
+    "rule": "highest_iv_total_then_lowest_advances"
+  },
+  "target": {
+    "ability": "Soundproof",
+    "gender": "-",
+    "hidden_power": 44,
+    "hidden_type": "Bug",
+    "ivs": {
+      "attack": 30,
+      "defense": 30,
+      "hp": 27,
+      "sp_attack": 31,
+      "sp_defense": 24,
+      "speed": 29
+    },
+    "level": 58,
+    "method": "Wild 4",
+    "nature": "Hasty",
+    "pid": "A9413F72",
+    "pokemon": "Electrode",
+    "shiny": "Star",
+    "target_seed": "3DC83CB4"
+  },
+  "warnings": [
+    "已自动选择 Seed 模式 1；运行前必须确认游戏内 SOUND/BUTTON MODE 与该模式一致。"
+  ]
+}

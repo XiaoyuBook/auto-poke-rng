@@ -6,6 +6,7 @@ const { Zip, ZipDeflate } = require('fflate');
 const { root, appEntries, nodePackages, runtimeEntries, files, run, visualStudio, json, sha256,
   checkProductionFiles, checkAppRequires } = require('./release-common.cjs');
 const { audit } = require('./audit-release.cjs');
+const { runtimeExecutable } = require('../electron/runtime-path.cjs');
 
 async function zipDirectory(directory, destination) {
   const output = fs.createWriteStream(destination, { flags: 'wx' });
@@ -74,7 +75,9 @@ async function main() {
     copy(path.join(root, 'node_modules', name), path.join(app, 'node_modules', name));
   }
   json(path.join(app, 'package.json'), { name: pkg.name, version: pkg.version, description: pkg.description, main: pkg.main, private: true, dependencies });
-  for (const name of runtimeEntries) copy(path.join(root, 'runtime/bin/Release', name), path.join(runtime, name));
+  const selectedRuntime = path.dirname(runtimeExecutable());
+  for (const name of runtimeEntries) copy(path.join(selectedRuntime, name), path.join(runtime, name));
+  if (fs.existsSync(path.join(selectedRuntime, 'build-identity.json'))) copy(path.join(selectedRuntime, 'build-identity.json'), path.join(runtime, 'build-identity.json'));
   addLicenses(licenses, pkg);
   const crt = fs.readdirSync(vs.redist).filter(name => name.endsWith('.dll'));
   for (const name of crt) copy(path.join(vs.redist, name), path.join(runtime, name));

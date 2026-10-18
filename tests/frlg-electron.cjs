@@ -28,7 +28,9 @@ app.whenReady().then(async () => {
   const loadWindow = (window, query = {}) => window.loadFile(path.join(root, 'dist/index.html'), { query });
   registerPanelWindows({ getMainWindow: () => main, loadWindow });
   const scriptRoot = fs.mkdtempSync(path.join(output, 'scripts-'));
-  if (process.env.FRLG_SCRIPT_PACKAGE) {
+  if (process.env.FRLG_SCRIPT_SOURCE) {
+    fs.cpSync(process.env.FRLG_SCRIPT_SOURCE, path.join(scriptRoot, '火红叶绿/自动流程'), { recursive: true });
+  } else if (process.env.FRLG_SCRIPT_PACKAGE) {
     const { manifest, files } = unpackArchive(fs.readFileSync(process.env.FRLG_SCRIPT_PACKAGE));
     for (const [name, bytes] of Object.entries(files)) {
       const target = path.join(scriptRoot, manifest.installFolder, name);
@@ -69,6 +71,7 @@ app.whenReady().then(async () => {
   await change('火叶存档 SID', '38448');
   await click('保存当前存档');
   await js(`document.querySelector('[title="自动流程"]').click()`);
+  assert.equal(await js(`document.querySelector('[aria-label="校准控制器"]').value`), '2', 'ordinary settings default to V2');
   await click('目标设置');
   await change('搜索方法', 'All Wild Methods', true);
   await change('野生遭遇地点', 'Cerulean Cave 1F', true);
@@ -113,12 +116,15 @@ app.whenReady().then(async () => {
   main.setSize(900, 900);
   await screenshot('recommendation-900.png');
   assert.equal(await overviewFits(), true, 'dock and canvas remain usable in a narrow window');
-  if (process.env.FRLG_SCRIPT_PACKAGE) {
+  if (process.env.FRLG_SCRIPT_PACKAGE || process.env.FRLG_SCRIPT_SOURCE) {
     await js('window.desktop.devices.controller.connect("mock")');
     await js('window.desktop.devices.video.connect({deviceId:"synthetic",backend:"dshow",width:1920,height:1080,fps:30})');
     await until(`window.desktop.devices.getState().then(state => state.video.status === 'connected')`, 'mock video ready');
     await click('开始运行');
     await until(`window.desktop.frlgAutomation.getState().then(state => { if (state.status === 'failed') throw Error(state.message); return state.status === 'running'; })`, 'real generated script starts', 30000);
+    const identity = await js('window.desktop.frlgAutomation.getState().then(state => state.executionIdentity)');
+    assert.equal(identity.controllerVersion, 2); assert.equal(identity.tvAdvPerFrame, 313);
+    assert.equal(identity.runtimeSha256.length, 64); assert.equal(identity.scriptSha256.length, 64);
     assert.equal(devices.isAutomationBusy(), true);
     await screenshot('running-900.png');
     await click('停止');
