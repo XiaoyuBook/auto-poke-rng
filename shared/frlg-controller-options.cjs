@@ -17,7 +17,7 @@ function normalizeFrlgControllerOptions(value) {
     if (migrated) for (const key of scalarKeys) delete options[key];
     delete options.seed_calibration_scheme;
     delete options.frame_parity_scheme;
-    options.policy_version ??= 1;
+    if (options.policy_version == null || options.policy_version === 1) options.policy_version = 2;
     options.tv_adv_per_frame ??= 313;
   }
   return options;

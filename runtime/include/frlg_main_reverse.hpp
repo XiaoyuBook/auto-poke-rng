@@ -16,6 +16,7 @@ public:
     void invalidate_landing_evidence();
     void set_read_observer(std::function<void(const Json&)> observer);
     void require_independent_refinement(bool enabled);
+    void set_search_prediction(std::function<Json()> prediction);
 };
 Json main_reverse_command(const Json& params);
 }

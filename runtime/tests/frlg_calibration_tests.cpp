@@ -15,7 +15,7 @@ void check(bool ok,const std::string& message){++assertions;if(!ok)throw std::ru
 template<class F> void rejects(F f,const char* message){bool rejected=false;try{f();}catch(const std::exception&){rejected=true;}check(rejected,message);}
 Json config(bool tv=false,int f2=200) {
     Json times=Json::array();for(int i=0;i<50;++i)times.push_back(1000+i*17);
-    return {{"controller_version",2},{"policy_version",1},{"tv_adv_per_frame",313},{"tv_enabled",tv},
+    return {{"controller_version",2},{"policy_version",2},{"tv_adv_per_frame",313},{"tv_enabled",tv},
         {"target_seed_index",20},{"target_adv",10000},{"seed_base_ms",5000},{"seed_times",times},
         {"initial_request",{{"seed_ms",5000},{"f1",0},{"tv",tv?10:0},{"f2",f2},{"menu",false}}}};
 }
@@ -73,6 +73,54 @@ int main() {
             auto tied_config=config(true,0);tied_config["f2_max"]=0;CalibrationSession tied(tied_config);
             for(int e:{6,6,6,20,20,20})round(tied,landing(e));
             check(tied.decision().at("rejected_actions").empty(),"equal-support circular clusters with different same-sign actions hold rather than select by order");
+        }
+        {
+            // Exact first two requests/observations of 6abd271d on 2026-10-18.
+            // Neither landing is the target Seed. Stop at the first changed
+            // request: later historical observations are not its response.
+            auto c=config(true,87);c.erase("seed_times");c["target_seed_index"]=1491;c["target_adv"]=22905;
+            c["initial_request"].update({{"seed_ms",55799},{"seed_correction",5},{"tv",67}});
+            CalibrationSession s(c);
+            round(s,{{"candidates",Json::array({{{"seed_index",1490},{"adv",30141},{"method",101}}})}});
+            check(s.next_request().tv==67,"one far observation alone does not move TV");
+            round(s,{{"candidates",Json::array({{{"seed_index",1494},{"adv",30142},{"method",101}}})}});
+            check(action(s.decision())=="TV_COARSE"&&s.next_request().tv==63,"two independently resolved far points escape the real q23/r37 dead zone");
+            check(s.next_request().f2==87&&s.next_request().seed_ms==55799,"far coarse step changes only TV");
+            check(s.decision().at("evidence_round_ids").size()==2,"coarse evidence is auditable");
+            check(s.search_prediction().at("centre")==30141-4*313,"prediction translates the search window only");
+            check(s.last_round().at("evidence").at("adv")==30142,"prediction does not rewrite actual evidence");
+            const auto checkpoint=s.snapshot();CalibrationSession restored(c);restored.restore(checkpoint);
+            check(restored.decision().at("state")=="VERIFY"&&restored.next_request().tv==67,"far checkpoint is verified, not described as near or pending next request");
+            round(restored,{{"candidates",Json::array({{{"seed_index",1490},{"adv",30141}}})}});
+            check(action(restored.decision())=="RESTORE_VERIFY","first fresh observation cannot reuse old coarse votes");
+            round(restored,{{"candidates",Json::array({{{"seed_index",1494},{"adv",30142}}})}});
+            check(action(restored.decision())=="TV_COARSE","two fresh far observations also recover after restore");
+        }
+        {
+            // Explicitly synthetic responses, including correct zero crossings.
+            for(int direction:{-1,1})for(int offset:{-156,37,156}) {
+                CalibrationSession s(config(true));const int before=direction*(3*313+offset);
+                round(s,landing(before,19));round(s,landing(before,21));
+                check(action(s.decision())=="TV_COARSE","far nonzero phase permits bounded coarse probe");
+                const int after=before+(s.next_request().tv-10)*313;
+                round(s,landing(after,19));round(s,landing(after,21));
+                check(action(s.decision())=="ACCEPT","correct whole-ADV response accepted even across zero");
+            }
+            for(const std::string mode:{"unknown","unchanged","opposite"}) {
+                CalibrationSession s(config(true));round(s,landing(7236,19));round(s,landing(7237,21));
+                for(int i=0;i<(mode=="opposite"?2:8);++i)
+                    round(s,mode=="unknown"?Json::object():landing(mode=="opposite"?8500:7236,19));
+                check(action(s.decision())=="ROLLBACK"&&s.next_request().tv==10,"unverified or contrary coarse response rolls back: "+mode);
+            }
+            CalibrationSession ambiguity(config(true));
+            auto two=landing(7236);two["candidates"].push_back({{"seed_index",20},{"adv",17274}});
+            for(int i=0;i<8;++i)round(ambiguity,two);
+            check(ambiguity.next_request().tv==10&&ambiguity.search_prediction().is_null(),"seed-only evidence cannot drive coarse adjustment or search prediction");
+            CalibrationSession broad(config(true));round(broad,landing(6000,19));round(broad,landing(8000,21));
+            check(broad.next_request().tv==10,"inconsistent far observations do not license a coarse response");
+            CalibrationSession nearby(config(true));
+            for(int e:{0,313,-313,626,-626,0,313,-313})round(nearby,landing(e));
+            check(nearby.next_request().tv==10,"natural one/two circle fluctuations are not treated as far drift");
         }
         {
             CalibrationSession s(config(true));for(int i=0;i<3;++i)round(s,landing(6));
@@ -135,8 +183,9 @@ int main() {
             CalibrationSession s(config());for(int i=0;i<3;++i)round(s,landing(6));const auto checkpoint=s.snapshot();
             CalibrationSession resumed(config());resumed.restore(checkpoint);
             check(resumed.next_request().f2==200,"pending correction cleared on restore");
-            check(resumed.snapshot().at("state")=="HOLD","restored incumbent verified first");
+            check(resumed.snapshot().at("state")=="VERIFY","restored incumbent verified first without near claim");
             auto legacy=checkpoint;legacy["tv_adv_per_frame"]=314;rejects([&]{resumed.restore(legacy);},"314 cache isolated");
+            legacy=checkpoint;legacy["policy_version"]=1;rejects([&]{resumed.restore(legacy);},"faulty policy 1 checkpoint isolated");
             legacy=checkpoint;legacy["schema"]=1;rejects([&]{resumed.restore(legacy);},"legacy scalar schema isolated");
             auto other=config();other["target_adv"]=10002;CalibrationSession target(other);rejects([&]{target.restore(checkpoint);},"full target cache isolation");
             auto bounded=config();bounded["max_attempts"]=1;CalibrationSession new_run(bounded);new_run.restore(checkpoint);
@@ -204,7 +253,7 @@ int main() {
             const auto directory=std::filesystem::temp_directory_path()/wide("frlg-v2-store-"+uuid());std::filesystem::create_directories(directory);
             const auto path=directory/L"v2.json";
             try {
-                Json context={{"controller_version",2},{"policy_version",1},{"tv_adv_per_frame",313},{"seed_key","seed-scene"},{"frame_key","route-scene"}};
+                Json context={{"controller_version",2},{"policy_version",2},{"tv_adv_per_frame",313},{"seed_key","seed-scene"},{"frame_key","route-scene"}};
                 auto c=config();c["context"]=context;CalibrationSession s(c);round(s,landing(0));
                 precalibration::write_v2_record(path,context,s.snapshot());
                 check(!precalibration::read_v2_record(path,context).is_null(),"compatible unfinished checkpoint loads");

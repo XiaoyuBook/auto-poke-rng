@@ -97,7 +97,7 @@ struct CalibrationSession::Impl {
     Json rejections=Json::array();
     CalibrationRequest current, last, incumbent;
     int attempts = 0, last_progress = 0, last_recovery = 0, recovery_failures = 0;
-    int budget_base = 0, rebuild_since = -1;
+    int budget_base = 0, rebuild_since = -1, verification_until = 0;
     int hold_until = 0, frame_watermark = 0, seed_watermark = 0, model_conflicts = 0;
     int target, target_adv, period, active = -1, initial_seed_ms;
     bool tv, established_near = false, stopped = false;
@@ -111,7 +111,7 @@ struct CalibrationSession::Impl {
         return "index:"+std::to_string(index);
     }
     explicit Impl(Json c) : config(std::move(c)) {
-        require(config.value("controller_version", 2) == 2 && config.value("policy_version", 1) == 1, "控制器或策略版本不支持");
+        require(config.value("controller_version", 2) == 2 && config.value("policy_version", 2) == 2, "控制器或策略版本不支持");
         period = integer(config, "tv_adv_per_frame", 313, 3, 10001); calibration_phase(0, period);
         target = integer(config, "target_seed_index", 0, 0, 100000);
         target_adv = integer(config, "target_adv", 0, 0, 100000000);
@@ -134,7 +134,7 @@ struct CalibrationSession::Impl {
     }
     void decide(const std::string& action, const std::string& reason, const std::vector<Sample>& evidence) {
         Json ids = Json::array(); for (const auto& s : evidence) ids.push_back(s.id);
-        last_decision = {{"controller_version",2},{"policy_version",1},{"tv_adv_per_frame",period},{"state",state},
+        last_decision = {{"controller_version",2},{"policy_version",2},{"tv_adv_per_frame",period},{"state",state},
             {"attempts",attempts},{"run_attempts",attempts-budget_base},{"action",action},{"reason",reason},{"evidence_round_ids",ids},
             {"last_executed_request", attempts ? last.json() : Json(nullptr)}, {"next_request",current.json()},
             {"incumbent",incumbent.json()},{"hold_remaining",std::max(0,hold_until-attempts)},
@@ -217,6 +217,33 @@ struct CalibrationSession::Impl {
         }
         std::reverse(out.begin(),out.end()); return out;
     }
+    // Whole-ADV coarse recovery can use independently resolved non-target Seeds.
+    // Keep the exact sent request; never promote seed-only/multiple landings.
+    std::vector<Sample> independent_frames(const CalibrationRequest& ref,int after=0,size_t limit=6) const {
+        std::vector<Sample> out;
+        for(auto it=records.rbegin();it!=records.rend()&&out.size()<limit;++it) {
+            const int seq=it->at("seq");const auto& e=it->at("evidence");
+            if(seq<=after||seq<=attempts-24||!e.at("joint_known").get<bool>())continue;
+            auto request=CalibrationRequest::parse(it->at("request"));if(request.key()!=ref.key())continue;
+            out.push_back({seq,e.at("seed_index"),e.at("adv_error"),true,request,it->at("id")});
+        }
+        std::reverse(out.begin(),out.end());return out;
+    }
+    bool coarse_tv(bool recovery=false) {
+        if(!tv)return false;
+        const auto samples=independent_frames(current,frame_watermark);
+        if(samples.size()<2)return false;
+        std::vector<int> errors;for(auto s:samples)errors.push_back(s.error);
+        const auto [low,high]=std::minmax_element(errors.begin(),errors.end());
+        const int centre=median(errors);const auto p=calibration_phase(centre,period);
+        if(std::abs(p.q)<3||*high-*low>2*period+128
+            ||!std::all_of(errors.begin(),errors.end(),[&](int e){return sign(e)==sign(centre)&&std::abs(e)>2*period;}))return false;
+        auto candidate=current;
+        const int delta=-sign(centre)*int(std::min<int64_t>(4,std::abs(p.q)));
+        candidate.tv+=delta;
+        if(candidate.tv<0)return false;
+        return launch(candidate,"TV_COARSE","独立完整 ADV 反复远离目标，优先有界 TV 粗探测 "+std::to_string(delta)+"；等待整段响应验证",samples,recovery);
+    }
     std::vector<Sample> seeds(const CalibrationRequest& ref, int after=0) const {
         std::vector<Sample> out;
         for (auto it=records.rbegin();it!=records.rend()&&out.size()<6;++it) {
@@ -251,7 +278,8 @@ struct CalibrationSession::Impl {
         const auto& c=cooldown.at(k); const int seq=c.at("seq");
         if(attempts-seq>=12)return false;
         const auto kind=c.value("kind",std::string("FRAME"));
-        return kind.starts_with("SEED")?seeds(from,seq).size()<2:frames(from,target,false,seq).size()<2;
+        return kind.starts_with("SEED")?seeds(from,seq).size()<2:
+            kind=="TV_COARSE"?independent_frames(from,seq).size()<2:frames(from,target,false,seq).size()<2;
     }
     bool launch(CalibrationRequest candidate,const std::string& action,const std::string& reason,
                 const std::vector<Sample>& samples,bool recovery=false,bool paired=false) {
@@ -264,13 +292,13 @@ struct CalibrationSession::Impl {
             &&(candidate.f2-current.f2)%2==0,"F2 动作改变了其他轴或使用奇数增量");
         Json before=Json::array(); for(const auto& s:samples)before.push_back({{"seq",s.seq},{"error",s.error},{"seed",s.seed}});
         probe={{"kind",action},{"start",attempts},{"baseline",current.json()},{"candidate",candidate.json()},
-            {"evidence",before},{"recovery",recovery},{"paired",paired},{"limit",paired?8:6}};
+            {"evidence",before},{"recovery",recovery},{"paired",paired},{"limit",paired||action=="TV_COARSE"?8:6}};
         if(action=="F2"&&std::abs(candidate.f2-current.f2)<=8&&samples.size()>=2) {
             std::vector<int> errors;for(auto s:samples)errors.push_back(s.error);
             responses.push_back({{"baseline",current.json()},{"candidate",candidate.json()},{"start",attempts},
                 {"seed",samples.front().seed},{"before",errors},{"done",false}});
         }
-        if(action=="F2"||action=="F1"||action=="TV"||action=="MENU")frame_watermark=attempts;else seed_watermark=attempts;
+        if(action=="F2"||action=="F1"||action.starts_with("TV")||action=="MENU")frame_watermark=attempts;else seed_watermark=attempts;
         if(recovery){last_recovery=attempts;}
         current=paired?CalibrationRequest::parse(probe.at("baseline")):candidate;
         state="PROBE";decide(action,reason,samples);return true;
@@ -340,6 +368,28 @@ struct CalibrationSession::Impl {
         auto before=frames(a,target,false,0),after=frames(b,target,false,start);
         // Freeze baseline at dispatch; never use a later A block as the causal baseline.
         before.clear();for(const auto& s:p.at("evidence"))before.push_back({s.at("seq"),s.at("seed"),s.at("error"),true,a,"baseline"});
+        if(kind=="TV_COARSE") {
+            after=independent_frames(b,start);
+            if(after.size()>=2) {
+                std::vector<int> av,bv;for(auto s:before)av.push_back(s.error);for(auto s:after)bv.push_back(s.error);
+                const int expected=(b.tv-a.tv)*period,observed=median(bv)-median(av);
+                // Near a half-circle boundary, a correct whole-circle step can
+                // cross zero. Compare the expected distance improvement, not
+                // the signed travel length (which would reject that response).
+                const int expected_gain=std::abs(median(av))-std::abs(median(av)+expected);
+                const auto [lo,hi]=std::minmax_element(bv.begin(),bv.end());
+                const bool comparable=*hi-*lo<=2*period+128;
+                const bool response=comparable&&sign(observed)==sign(expected)
+                    &&std::abs(observed-expected)<=period+64
+                    &&std::abs(median(av))-std::abs(median(bv))>=std::max(period,expected_gain-period/2);
+                if(response){finish_probe(true,"完整 ADV 响应支持有界 TV 粗调；圈内余差继续独立校准",after);return;}
+                if(comparable&&sign(observed)==-sign(expected)&&std::abs(observed)>period) {
+                    finish_probe(false,"TV 粗调两次独立落点方向相反，回退原请求",after);return;
+                }
+            }
+            if(age>=p.at("limit").get<int>()){finish_probe(false,"TV 粗调验证预算耗尽，整段响应未确认，回退请求",after);return;}
+            current=b;state="PROBE";decide("PROBE_WAIT","验证 TV 粗调的完整 ADV 响应；余差不要求先归零",after);return;
+        }
         if(kind=="F2"&&!before.empty()&&before.front().seed!=target)after=frames(b,before.front().seed,false,start);
         if(kind!="SEED"&&kind!="SEED_FINE"&&degraded(before,after)) {finish_probe(false,"重复可信观察明显退化，回退基线请求",after);return;}
         if(p.at("paired").get<bool>()) {
@@ -465,6 +515,7 @@ struct CalibrationSession::Impl {
     }
     void recover(const std::vector<Sample>& fs,const std::vector<Sample>& ss) {
         state="RECOVER";last_recovery=attempts;
+        if(coarse_tv(true))return;
         if(model_conflicts>=2){
             const auto c=cluster(fs,tv,period);
             if(fs.size()>=2&&c.valid&&std::abs(c.centre)>2){auto r=current;r.f2+=c.centre>0?-2:2;
@@ -494,6 +545,7 @@ struct CalibrationSession::Impl {
         const auto coverage_now=coverage(current);
         if(!established_near&&coverage_now.at("near").get<int>()>=2) {established_near=true;last_progress=attempts;incumbent=current;}
         if(!probe.is_null()){check_probe();return;}
+        if(coarse_tv())return;
         if(model_conflicts>=2){
             state="RECOVER";current=incumbent;
             if(rebuild_since>=0&&attempts-rebuild_since>=12&&attempts-last_recovery>=24){recover(frames(current,target),seeds(current));return;}
@@ -501,6 +553,9 @@ struct CalibrationSession::Impl {
         }
         const int interval=recovery_failures>=2?24:12;
         if(attempts-last_progress>=12&&attempts-last_recovery>=interval){recover(fs,ss);return;}
+        if(attempts<verification_until) {
+            state="VERIFY";decide("RESTORE_VERIFY","恢复后收集新的独立观察，尚未确认目标近区",fs);return;
+        }
         if(state=="HOLD"&&attempts<hold_until&&!parity_suspect(fs)) {
             const auto recent=frames(current,target,false,hold_until-2);
             bool drifted=recent.size()>=2&&std::all_of(recent.end()-2,recent.end(),[&](auto s){auto p=tv?calibration_phase(s.error,period):CalibrationPhase{0,s.error};return std::abs(p.r)>8||std::abs(p.q)>1;});
@@ -616,6 +671,24 @@ Json CalibrationSession::complete(const Json& observation) {
 CalibrationRequest CalibrationSession::next_request() const{return impl_->current;}
 Json CalibrationSession::decision() const{return impl_->last_decision;}
 Json CalibrationSession::last_round() const {return impl_->records.empty()?Json(nullptr):impl_->records.back();}
+Json CalibrationSession::search_prediction() const {
+    const auto& s=*impl_;std::vector<int> centres;Json ids=Json::array();
+    // This translates a search hint, never an observed landing or calibration
+    // sample. The reverse scanner also searches the original target window.
+    for(auto it=s.records.rbegin();it!=s.records.rend()&&centres.size()<6;++it) {
+        const auto& e=it->at("evidence");
+        if(it->at("seq").get<int>()<=s.attempts-24||!e.at("joint_known").get<bool>())continue;
+        const auto r=CalibrationRequest::parse(it->at("request"));
+        if(r.f1!=s.current.f1||r.menu!=s.current.menu||std::abs(r.tv-s.current.tv)>4||std::abs(r.f2-s.current.f2)>128)continue;
+        const int delta=(s.current.tv-r.tv)*s.period+s.current.f2-r.f2;
+        const int centre=e.at("adv").get<int>()+delta;
+        if(centre<0||centre>100000000)continue;
+        centres.push_back(centre);ids.push_back(it->at("id"));
+    }
+    if(centres.empty())return nullptr;
+    return {{"centre",median(centres)},{"target_adv",s.target_adv},{"source","independent_landing_wait_translation_search_only"},
+        {"evidence_round_ids",ids},{"request",s.current.json()}};
+}
 void CalibrationSession::record_wait(const std::string& axis,int milliseconds) {
     auto& s=*impl_;require(milliseconds>=0&&milliseconds<=21600000,"实际发送了非法等待");
     if(s.active<0||s.records.at(s.active).at("completed").get<bool>())return;
@@ -623,7 +696,7 @@ void CalibrationSession::record_wait(const std::string& axis,int milliseconds) {
 }
 Json CalibrationSession::snapshot() const {
     const auto& s=*impl_;
-    return {{"schema",2},{"controller_version",2},{"policy_version",1},{"tv_adv_per_frame",s.period},
+    return {{"schema",2},{"controller_version",2},{"policy_version",2},{"tv_adv_per_frame",s.period},
         {"target_seed_index",s.target},{"target_adv",s.target_adv},{"tv_enabled",s.tv},{"context",s.config.value("context",Json::object())},
         {"state",s.state},{"attempts",s.attempts},{"run_attempts",s.attempts-s.budget_base},{"last_executed_request",s.attempts?s.last.json():Json(nullptr)},
         {"next_request",s.current.json()},{"incumbent",s.incumbent.json()},{"success",s.success},{"records",s.records},
@@ -635,7 +708,7 @@ Json CalibrationSession::snapshot() const {
 }
 void CalibrationSession::restore(const Json& c) {
     auto& s=*impl_;
-    require(c.value("schema",0)==2&&c.value("controller_version",0)==2&&c.value("policy_version",0)==1&&c.value("tv_adv_per_frame",0)==s.period,"旧缓存版本隔离，不能恢复");
+    require(c.value("schema",0)==2&&c.value("controller_version",0)==2&&c.value("policy_version",0)==2&&c.value("tv_adv_per_frame",0)==s.period,"旧缓存版本隔离，不能恢复");
     require(c.at("target_seed_index")==s.target&&c.at("target_adv")==s.target_adv&&c.at("tv_enabled")==s.tv
         &&c.at("context")==s.config.value("context",Json::object()),"检查点不属于当前目标或场景");
     // Pending actions were never executed. Resume the supported incumbent, not next_request.
@@ -644,8 +717,8 @@ void CalibrationSession::restore(const Json& c) {
     s.attempts=integer(c,"attempts",0,0,100000000);s.budget_base=s.attempts;s.records=c.value("records",Json::array());
     s.hold_claims=c.value("hold_claims",std::set<std::string>{});s.cooldown=c.value("cooldown",Json::object());
     s.projections=c.value("projections",Json::object());s.responses=Json::array();s.probe=nullptr;s.active=-1;
-    s.last_progress=s.attempts;s.last_recovery=s.attempts;s.hold_until=s.attempts+2;s.state="HOLD";
-    s.frame_watermark=s.seed_watermark=s.attempts;s.established_near=c.value("established_near",false);
+    s.last_progress=s.attempts;s.last_recovery=s.attempts;s.hold_until=s.attempts;s.verification_until=s.attempts+2;s.state="VERIFY";
+    s.frame_watermark=s.seed_watermark=s.attempts;s.established_near=false;
     s.recovery_failures=c.value("recovery_failures",0);s.menu_cost=c.value("menu_cost",Json(nullptr));
     // Restored local gains require fresh validation after process/timing reinitialization.
     for(auto& model:s.projections){model["suspended"]=true;model["validated_actions"]=0;}

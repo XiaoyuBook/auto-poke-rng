@@ -36,6 +36,41 @@ test('V2 native refinement does not stop at an old common-region choice while mu
   }finally{await worker.close();}
 });
 
+test('frozen real empty windows recover through independent search hints, preserving ambiguity and the original range', { timeout: 120000 }, async () => {
+  const evidence = require('../docs/evidence/FRLG_V2_EMPTY_CANDIDATES_2026-10-18.json');
+  // These five table JSON objects are semantically identical to the run copies.
+  const root = path.resolve(__dirname, 'fixtures/frlg-script-tables/project');
+  const worker = new RuntimeClient({ role: 'script' });
+  const scan = (row, extra = {}) => worker.call('script.reverse', { root, initial: row.constraints,
+    calls: [{ name: 'Python反查执行入口', args: ['执行反查扫描'] }], independent_refinement: true, ...extra });
+  const points = output => output.refinement.refinement_candidates
+    .map(row => [row['种子索引'], row['当前消耗帧'], row['当前反查算法']])
+    .sort((a,b) => a[0]-b[0] || a[1]-b[1] || a[2]-b[2]);
+  try {
+    for (let i = 0; i < 4; i += 2) {
+      const narrow = evidence.replay_cases[i], expanded = evidence.replay_cases[i + 1];
+      const empty = await scan(narrow);
+      assert.deepEqual(points(empty), [], 'reproduce the actual empty initial scan');
+      assert.ok(empty.logs.some(log => log.includes('当前范围未匹配')));
+      const hint = { centre: 30141, source: 'test_prior_independent_observation_search_only' };
+      const recovered = await scan(narrow, { search_prediction: hint });
+      assert.deepEqual(points(recovered), expanded.expected_landings, 'same raw constraints find the recorded far landing(s)');
+      assert.equal(recovered.state['目标消耗帧'], 22905, 'hint never rewrites the target');
+      assert.ok(recovered.logs.some(log => log.includes('21905..23905') && log.includes('29141..31141')));
+      // A wrong hint must never manufacture an observed landing.
+      assert.deepEqual(points(await scan(narrow, { search_prediction: { centre: 50000 } })), []);
+    }
+    const unique = evidence.replay_cases[2];
+    const initial = { ...unique.constraints, 有效最小消耗帧: 30100, 有效最大消耗帧: 30200 };
+    const overlap = await scan(unique, { initial, search_prediction: { centre: 22935 } });
+    assert.deepEqual(points(overlap), evidence.replay_cases[3].expected_landings, 'overlapping windows scan each ADV once');
+    const missedHint = await scan(unique, { initial, search_prediction: { centre: 1000 } });
+    assert.ok(points(missedHint).some(point => point[0] === 1490 && point[1] === 30141), 'bad hint cannot remove a valid original-range candidate');
+    const legacy = await scan(unique, { independent_refinement: false, search_prediction: { centre: 30141 } });
+    assert.equal(legacy.state['本轮候选命中计数'], 0, 'legacy scanning ignores the V2 hint');
+  } finally { await worker.close(); }
+});
+
 test('generated V2 projects compile and execute whole native flows with virtual camera and device boundaries', { timeout: 120000 }, async t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), '火叶 V2 生成执行-'));
   const source = path.join(directory, 'source');

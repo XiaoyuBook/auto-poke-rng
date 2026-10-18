@@ -4,6 +4,8 @@
 #include "frlg_project.hpp"
 #include "ecs_value.hpp"
 #include <fstream>
+#include <iomanip>
+#include <sstream>
 
 namespace poke::frlg {
 namespace {
@@ -32,6 +34,15 @@ struct Bridge {
         if(!log||!session)return;
         const auto d=session->decision();
         log("FRLG_CALIBRATION_V2|"+d.dump());
+        if(d.contains("observation")&&d.at("state")!="SUCCESS") {
+            const auto& e=d.at("observation");
+            if(e.at("joint_known").get<bool>()) {
+                std::string seed="索引 "+e.at("seed_index").dump();
+                const auto id=e.value("seed_identity",std::string());
+                if(id.starts_with("seed:")){std::ostringstream hex;hex<<std::uppercase<<std::hex<<std::setw(4)<<std::setfill('0')<<std::stoul(id.substr(5));seed=hex.str();}
+                log("V2 实际落点：Seed "+seed+"，ADV "+e.at("adv").dump()+"；目标误差 "+e.at("adv_error").dump()+" ADV，q="+e.at("q").dump()+"，r="+e.at("r").dump());
+            } else log("V2 反查结果：Seed／ADV 尚未独立确定；保留未知，不计零误差");
+        }
         log("V2 校准："+d.at("reason").get<std::string>()+"（"+d.at("state").get<std::string>()+"，实际尝试 "+std::to_string(d.at("attempts").get<int>())+"）");
     }
 };
@@ -50,6 +61,9 @@ ScriptCallbacks calibration_extern_functions(const std::filesystem::path& root,c
     bridge->config["context"]=bridge->context;
     bridge->store=std::filesystem::path(wide(bridge->config.at("store").get<std::string>()));
     if(reverse)reverse->require_independent_refinement(true);
+    if(reverse)reverse->set_search_prediction([owner=std::weak_ptr<Bridge>(bridge)]() -> Json {
+        const auto b=owner.lock();return b&&b->session?b->session->search_prediction():Json(nullptr);
+    });
     if(reverse)reverse->set_read_observer([owner=std::weak_ptr<Bridge>(bridge)](const Json& read) {
         const auto b=owner.lock();if(!b||!b->session)return;
         const auto round=b->session->last_round();if(round.is_null())return;
@@ -96,10 +110,10 @@ ScriptCallbacks calibration_extern_functions(const std::filesystem::path& root,c
             if(!saved.is_null()){b->session->restore(saved);restored=true;}
         }
         if(b->log) {
-            b->log("FRLG_CALIBRATION_INIT|"+Json{{"controller_version",2},{"policy_version",1},{"tv_adv_per_frame",period},
+            b->log("FRLG_CALIBRATION_INIT|"+Json{{"controller_version",2},{"policy_version",2},{"tv_adv_per_frame",period},
                 {"initial_budget",budget},{"restored",restored},{"first_request",b->session->next_request().json()},
                 {"frame_key",b->context.at("frame_key")}}.dump());
-            b->log(std::string("V2 原生初始化完成：K=313；")+(restored?"直接恢复已有实际请求，不叠加首轮基线":"使用本次测量预算开始观察"));
+            b->log(std::string("V2 原生初始化完成：policy=2，K=313；")+(restored?"直接恢复已有实际请求，不叠加首轮基线；重新验证落点":"使用测时与路线先验预算开始观察，尚未实机验证"));
         }
         b->persist(false);b->report();return 1;
     };

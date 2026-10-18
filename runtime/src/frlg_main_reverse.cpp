@@ -64,6 +64,7 @@ struct MainReverseSession::Impl {
     Emit emit;
     std::function<void()> checkpoint;
     std::function<void(const Json&)> read_observer;
+    std::function<Json()> search_prediction;
     Impl(ScriptCallbacks tables, std::shared_ptr<VoteSession> session, Emit emit, std::function<void()> check)
         : tables(std::move(tables)), vote(session->callbacks()), shared_vote(std::move(session)), emit(std::move(emit)), checkpoint(std::move(check)) {}
     void check() const { if (checkpoint) checkpoint(); }
@@ -244,6 +245,26 @@ struct MainReverseSession::Impl {
     int scan() {
         if (active) shared_vote->restore_vote_tables(baseline.value());
         reset(); set("找到候选Seed", 0);
+        const N configured_low=n("有效最小消耗帧"),configured_high=n("有效最大消耗帧");
+        std::vector<std::pair<N,N>> windows{{configured_low,configured_high}};
+        Json prediction=nullptr;
+        if(independent_refinement&&search_prediction&&n("进入TV")==1) {
+            prediction=search_prediction();
+            if(prediction.is_object()) {
+                const N offset=number(prediction.at("centre"))-n("目标消耗帧");
+                const N low=std::max(N(0),N(configured_low+offset));
+                const N high=std::max(low,N(configured_high+offset));
+                windows.emplace_back(low,high);std::sort(windows.begin(),windows.end());
+                std::vector<std::pair<N,N>> merged;
+                for(const auto& w:windows) {
+                    if(!merged.empty()&&w.first<=merged.back().second+1)merged.back().second=std::max(merged.back().second,w.second);
+                    else merged.push_back(w);
+                }
+                windows=std::move(merged);
+                std::string description;for(const auto& w:windows)description+=(description.empty()?"":" ∪ ")+w.first.str()+".."+w.second.str();
+                log("V2 反查窗口："+description+" ADV；观察提示与原目标范围并集，提示不作为命中依据");
+            }
+        }
         const N first = std::max(N(0), wrap(n("目标索引") - n("有效Seed容差")));
         set("扫描起始索引", first);
         const N last = std::min(n("Seed最大索引"), wrap(n("目标索引") + n("有效Seed容差")));
@@ -256,7 +277,8 @@ struct MainReverseSession::Impl {
             if (state.at("当前Seed").get_ref<const std::string&>().empty()) continue;
             const N value = number(tables.at("HEX转十进制")(Json::array({state.at("当前Seed")}))); set("候选Seed十进制", value);
             if (value < 0) continue;
-            set("找到候选Seed", 1); const N low = n("有效最小消耗帧"), high = n("有效最大消耗帧");
+            set("找到候选Seed", 1);
+            for(const auto& [low,high]:windows) {
             PokeRNG rng((value & N(0xffffffffU)).convert_to<uint32_t>());
             if (low > 0) { rng.jump((low & N(0xffffffffU)).convert_to<uint32_t>()); set("预消耗帧", low); set("新HI", rng.getSeed() >> 16); set("新LO", rng.getSeed() & 65535U); }
             set("候HI", rng.getSeed() >> 16); set("候LO", rng.getSeed() & 65535U); set("当前消耗帧", low);
@@ -267,10 +289,17 @@ struct MainReverseSession::Impl {
                 for (const auto& method : methods) { set("当前反查算法", method); generate(); match(); collect(); }
                 const auto next = rng.next(); set("新HI", next >> 16); set("新LO", next & 65535U); set("候HI", next >> 16); set("候LO", next & 65535U);
             }
+            }
         }
-        if(read_observer)read_observer({{"constraints",state},{"candidates",candidates},{"overflow",overflow}});
+        Json read={{"constraints",state},{"candidates",candidates},{"overflow",overflow}};
+        if(prediction.is_object()) {
+            Json ranges=Json::array();for(const auto& w:windows)ranges.push_back(Json::array({integer(w.first),integer(w.second)}));
+            read["scan_windows"]=ranges;read["search_prediction"]=prediction;
+        }
+        if(read_observer)read_observer(read);
         if (n("找到候选Seed") == 0) { log(""); log("Seed容差内没有找到候选"); return 0; }
-        if (n("本轮候选命中计数") == 0) { log(""); log("本轮没有找到匹配个体"); return 0; }
+        if (n("本轮候选命中计数") == 0) { log(""); log(independent_refinement?"V2 反查结果：当前范围未匹配，该层结果为空；有剩余层时继续扩窗":"本轮没有找到匹配个体"); return 0; }
+        if(independent_refinement)log("V2 反查结果：当前范围找到 "+n("本轮候选命中计数").str()+" 个可行候选，继续独立消歧");
         if (n("调试日志输出") == 1) { log(""); log("候选命中数量:" + n("本轮候选命中计数").str()); }
         return 1;
     }
@@ -390,6 +419,7 @@ Json MainReverseSession::landing_evidence() const {
 void MainReverseSession::invalidate_landing_evidence() { impl_->candidates=Json::array();impl_->overflow=false; }
 void MainReverseSession::set_read_observer(std::function<void(const Json&)> observer) { impl_->read_observer=std::move(observer); }
 void MainReverseSession::require_independent_refinement(bool enabled) { impl_->independent_refinement=enabled; }
+void MainReverseSession::set_search_prediction(std::function<Json()> prediction) { impl_->search_prediction=std::move(prediction); }
 Json main_reverse_command(const Json& params) {
     const std::filesystem::path root(wide(params.at("root")));
     const auto tables = table_extern_functions(root);
@@ -400,6 +430,7 @@ Json main_reverse_command(const Json& params) {
         if (++checks == cancel_at) throw ecs::ScriptError("ScriptCancelled", "test stop");
     });
     session.require_independent_refinement(params.value("independent_refinement",false));
+    if(params.contains("search_prediction"))session.set_search_prediction([p=params.at("search_prediction")](){return p;});
     auto callbacks = session.callbacks(); const auto votes = vote->callbacks(); callbacks.insert(votes.begin(), votes.end());
     auto put = [&](const Json& values) { for (const auto& [key, value] : values.items()) callbacks.at("Python反查写整数")(Json::array({key, value})); };
     put(params.at("initial"));

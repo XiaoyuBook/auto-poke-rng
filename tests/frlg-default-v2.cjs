@@ -50,18 +50,27 @@ test('default native generation upgrades old Electrode settings, isolates 314 ca
   sourcePackage(source);
   const client = new RuntimeClient({ role: 'rng' });
   try {
-    for (const [index, options] of [{}, { controller_version: 1 }, { controller_version: 1, precalibration_frame_ns2: 1631, update_precalibration: true }].entries()) {
+    for (const [index, options] of [{}, { controller_version: 1 }, { controller_version: 2, policy_version: 1 }, { controller_version: 1, precalibration_frame_ns2: 1631, update_precalibration: true }].entries()) {
       const calibrationStore = path.join(root, 'old-store.json'); fs.writeFileSync(calibrationStore, '{legacy-unknown-context');
       const output = path.join(root, String(index));
       const generated = await client.call('frlg.prepare', { nativePlan: electrode, request: electrode.request, source, output, calibrationStore, options });
       const text = fs.readFileSync(generated.main, 'utf8'), project = await inspectFrlgProject(generated.main, text);
       assert.equal(project.controllerVersion, 2); assert.equal(project.tvAdvPerFrame, 313);
+      assert.equal(generated.options.policy_version, 2, 'ordinary old policy settings upgrade to current policy');
       assert.equal(generated.options.controller_selection_version, 2);
       assert.equal(generated.options.precalibration_frame_ns2, null);
       assert.match(text, /V2已初始化 = V2初始化\(/);
       assert.doesNotMatch(text, /消耗帧实际执行修正量 \+= \$消耗帧预校准/);
       assert.equal(fs.readFileSync(calibrationStore, 'utf8'), '{legacy-unknown-context');
       const old = JSON.parse(fs.readFileSync(generated.manifest));
+      const configPath = path.join(output, 'calibration_v2.json');
+      const currentConfigText = fs.readFileSync(configPath, 'utf8');
+      const oldPolicy = JSON.parse(currentConfigText); oldPolicy.policy_version = 1;
+      fs.writeFileSync(configPath, JSON.stringify(oldPolicy));
+      await assert.rejects(inspectFrlgProject(generated.main, text), /policy=2/);
+      assert.ok((await rejectedByNativeHost(output, text)).some(event => /policy=2/.test(event.message || '')),
+        'native host rejects policy 1 before requesting hardware');
+      fs.writeFileSync(configPath, currentConfigText);
       delete old.easycon118_options.controller_selection_version; old.easycon118_options.controller_version = 1;
       fs.writeFileSync(generated.manifest, JSON.stringify(old));
       await assert.rejects(inspectFrlgProject(generated.main, text), /过期/);
@@ -69,6 +78,7 @@ test('default native generation upgrades old Electrode settings, isolates 314 ca
       assert.ok(rejection.some(event => /过期/.test(event.message || '')));
     }
     assert.equal(normalizeFrlgControllerOptions({ controller_version: 1 }).controller_version, 2);
+    assert.equal(normalizeFrlgControllerOptions({ controller_version: 2, policy_version: 1 }).policy_version, 2);
     assert.equal(normalizeFrlgControllerOptions({ controller_version: 1, controller_selection_version: 2 }).controller_version, 1);
     for (const [name, plan, options, error] of [
       ['item', electrode, { item_rng_mode: true }, /道具连续存档/],
@@ -139,8 +149,29 @@ test('ordinary Electrode start invokes native V2 and restores its successful act
       const init = events.find(event => event.message?.startsWith('FRLG_CALIBRATION_INIT|'));
       assert.ok(init, 'the generated ordinary start invokes the native V2 initialization: ' + events.filter(event => event.event === 'script.log').map(event => event.message).join('\n').slice(-6500));
       const identity = JSON.parse(init.message.slice('FRLG_CALIBRATION_INIT|'.length));
-      assert.equal(identity.controller_version, 2); assert.equal(identity.tv_adv_per_frame, 313);
+      assert.equal(identity.controller_version, 2); assert.equal(identity.policy_version, 2); assert.equal(identity.tv_adv_per_frame, 313);
       assert.equal(identity.restored, i === 1);
+      if (i === 0) {
+        // Reproduce the policy-1 cold-start arithmetic under the exact same
+        // virtual timings. This is a budget comparison, not a real shiny claim.
+        const uncorrected = await client.call('frlg.prepare', { nativePlan: electrode, request: electrode.request, source,
+          output: path.join(root, 'zero-tv-priors'), calibrationStore: path.join(root, 'zero-store.json'),
+          options: { update_precalibration: false, calibration_max_attempts: 1 } });
+        const oldBudgetText = fs.readFileSync(uncorrected.main, 'utf8')
+          .replace(/^\$第0轮游戏设置检查 = [^\n]+$/m, '$第0轮游戏设置检查 = 0')
+          .replace(/^( *)\$TV帧基础补偿 = [^\n]+$/gm, '$1$TV帧基础补偿 = 0')
+          .replace(/^\$TV首轮固定推进圈数 = [^\n]+$/m, '$TV首轮固定推进圈数 = 0')
+          .replace(/^\$TV首轮固定推进相位 = [^\n]+$/m, '$TV首轮固定推进相位 = 0');
+        fs.writeFileSync(uncorrected.main, oldBudgetText);
+        const oldInitEvent = virtualReplay(path.dirname(uncorrected.main), row)
+          .find(event => event.message?.startsWith('FRLG_CALIBRATION_INIT|'));
+        assert.ok(oldInitEvent);
+        const oldInit = JSON.parse(oldInitEvent.message.slice('FRLG_CALIBRATION_INIT|'.length));
+        assert.equal(oldInit.initial_budget - identity.initial_budget, 5558 + 2 * 313 + 47,
+          'TV route prior and re-derived fixed advancement are applied once, instead of being erased');
+        assert.ok(events.some(event => event.message?.includes('初始预算') && event.message.includes('等待实际落点验证')),
+          events.filter(event => event.message?.includes('V2')).map(event => event.message).join('\n'));
+      }
       const snapshot = JSON.parse(fs.readFileSync(path.join(path.dirname(generated.main), 'calibration_v2_checkpoint.json')));
       assert.equal(snapshot.state, 'SUCCESS');
       assert.ok(events.some(event => event.message?.startsWith('FRLG_CALIBRATION_V2|')

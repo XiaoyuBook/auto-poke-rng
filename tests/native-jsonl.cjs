@@ -1,10 +1,9 @@
 // Test transport shared by native migration suites. No language-runtime fallback.
 const {spawn}=require('node:child_process');
-const path=require('node:path');
 class NativeJsonl {
   constructor(role, {executable,args,env,cwd,testMode=false}={}) {
     this.pending=new Map();this.next=0;this.events=[];this.stderr='';
-    this.child=spawn(executable||path.resolve(__dirname,'../runtime/bin/Release/poke-runtime.exe'),
+    this.child=spawn(executable||require('../electron/runtime-path.cjs').runtimeExecutable(),
       args||['--role',role,'--parent-pid',String(process.pid),...(testMode?['--test-mode']:[])],
       {windowsHide:true,cwd,env:{...process.env,OPENCV_LOG_LEVEL:'ERROR',...env},stdio:['pipe','pipe','pipe']});
     this.ready=new Promise((resolve,reject)=>{this.resolveReady=resolve;this.rejectReady=reject;});

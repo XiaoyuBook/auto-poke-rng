@@ -30,6 +30,7 @@ public:
     Json snapshot() const;
     Json decision() const;
     Json last_round() const;
+    Json search_prediction() const;
     void restore(const Json& checkpoint);
 };
 

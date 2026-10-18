@@ -42,11 +42,12 @@ Json options_for(const Json& input, const Json& plan) {
     result["calibration_transport_id"]="default";
     payload["controller_version"]=controller;
     if(controller==2) {
+        if(payload.value("policy_version",Json())==1)payload["policy_version"]=2;
         if(!selected) for(const char* key:{"precalibration_seed_ns1","precalibration_seed_ns2","precalibration_frame_ns1","precalibration_frame_ns2"}) payload.erase(key);
         payload.erase("seed_calibration_scheme");payload.erase("frame_parity_scheme");
     } else for(const char* key:{"policy_version","tv_adv_per_frame","calibration_max_attempts","calibration_f1_probe","calibration_menu_probe"}) payload.erase(key);
     if(controller==2) {
-        result.update({{"policy_version",1},{"tv_adv_per_frame",313},{"calibration_max_attempts",0},
+        result.update({{"policy_version",2},{"tv_adv_per_frame",313},{"calibration_max_attempts",0},
             {"calibration_f1_probe",true},{"calibration_menu_probe",true},{"calibration_scene_id","default"},
             {"calibration_transport_id","default"}});
     }
@@ -57,7 +58,7 @@ Json options_for(const Json& input, const Json& plan) {
     }
     require(unknown.empty(), "未知运行参数: " + join(unknown, ", "));
     if(controller==2) {
-        require(result.at("policy_version")==1,"V2 policy_version 仅支持 1");
+        require(result.at("policy_version")==2,"V2 policy_version 仅支持 2");
         require(result.at("tv_adv_per_frame").is_number_integer() && result.at("tv_adv_per_frame")==313,"V2 当前计时配置使用 313 ADV/TV 帧");
         require(result.at("calibration_max_attempts").is_number_integer() && result.at("calibration_max_attempts")>=0
             && result.at("calibration_max_attempts")<=100000,"V2 尝试上限必须为 0–100000 的整数");

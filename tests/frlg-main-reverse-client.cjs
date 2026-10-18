@@ -24,7 +24,8 @@ async function exited(child) {
 test('isolated production main reverse uses generated bridges and releases cancelled or failed input',{timeout:60000},async t=>{
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'主反查 发布隔离-'));
   const executable=path.join(directory,'poke-runtime.exe');
-  for(const file of ['poke-runtime.exe','opencv_world4120.dll','licenses'])fs.cpSync(path.resolve(__dirname,'../runtime/bin/Release',file),path.join(directory,file),{recursive:true});
+  const runtimeDirectory=path.dirname(require('../electron/runtime-path.cjs').runtimeExecutable());
+  for(const file of ['poke-runtime.exe','opencv_world4120.dll','licenses'])fs.cpSync(path.join(runtimeDirectory,file),path.join(directory,file),{recursive:true});
   const keys=['PATH','AUTO_POKE_RUNTIME','AUTO_POKE_PYTHON','PYTHONPATH','VIRTUAL_ENV'],previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
   Object.assign(process.env,{PATH:path.join(process.env.SystemRoot,'System32'),AUTO_POKE_RUNTIME:executable,AUTO_POKE_PYTHON:'Z:/missing-python.exe',PYTHONPATH:'',VIRTUAL_ENV:''});
   const controller=addSequenceApi(new RuntimeClient({role:'controller',testMode:true}));

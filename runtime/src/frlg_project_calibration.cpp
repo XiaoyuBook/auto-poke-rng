@@ -47,6 +47,12 @@ ENDFUNC)");
         $当前TV路线基线 = 取当前TV路线基线()
         IF $进入TV == 1 and $当前TV路线基线 != $TV路线基线未配置
             $V2初始预算 = $目标消耗帧 - $当前TV路线基线
+            PRINT V2 初值：使用本路线观测基线，仍需实际落点验证
+        ELIF $进入TV == 1
+            # TV 固定段不能仅按第 0 轮墙钟的普通推进率估算。
+            # 模板路线补偿只作冷启动先验；2 圈 + 47 按当前 K 重算且仅扣一次。
+            $V2初始预算 -= $TV首轮固定推进帧
+            PRINT V2 初值：测时 + TV路线先验，固定段 & $TV首轮固定推进帧 & " ADV；初始预算 " & $V2初始预算 & "，等待实际落点验证"
         ENDIF
         $V2Seed最短 = 1
         IF $Seed模式 >= 4 and $Seed模式 <= 9
@@ -74,19 +80,19 @@ ENDFUNC)");
     const auto old_start=startup_v2.find("    IF $Seed校准方案 == 0\n"),old_end=startup_v2.find("    PRINT 【目标】");
     require(old_start!=std::string::npos&&old_end!=std::string::npos&&old_end>old_start,"V2 启动显示缺少控制器区");
     startup_v2.replace(old_start,old_end-old_start,"");
-    startup_v2=replace(std::move(startup_v2),"FUNC 输出启动前检测结果\n","FUNC 输出启动前检测结果\n    PRINT V2 校准：controller_version=2，policy_version=1，tv_adv_per_frame=313\n");
+    startup_v2=replace(std::move(startup_v2),"FUNC 输出启动前检测结果\n","FUNC 输出启动前检测结果\n    PRINT V2 校准：controller_version=2，policy_version=2，tv_adv_per_frame=313\n");
     startup_v2=replace(std::move(startup_v2),"    PRINT Seed校准方案编号: & $Seed校准方案\n","");
     startup_v2=replace(std::move(startup_v2),"    PRINT 帧奇偶修正方案编号: & $帧奇偶修正方案\n","");
     text=once(std::move(text),startup,startup_v2,"V2 启动显示不唯一");
     text=once(std::move(text),"$TV单次消耗帧 = 314","$TV单次消耗帧 = 313","V2 TV 计时常数不唯一");
     // Re-derive the only recorded route baseline from its original observations.
-    // Other fitted 314-era offsets are deliberately removed, not called exact.
+    // Template offsets remain uncertain cold-start priors, never restored exact
+    // success scalars. The fixed circle count is re-evaluated with K=313 above.
     text=once(std::move(text),"$狩猎区入口草丛TV路线基线 = -4643","$狩猎区入口草丛TV路线基线 = 28728 - 106 * $TV单次消耗帧 - 86 - 1","V2 狩猎基线不匹配");
-    for(const char* key:{"TV首轮固定推进圈数","TV首轮固定推进相位","Seed预校准索引_NS1","Seed预校准索引_NS2"}) {
+    for(const char* key:{"Seed预校准索引_NS1","Seed预校准索引_NS2"}) {
         auto [next,n]=substitute(text,"^\\$"+std::string(key)+" = [^\\n]+$","$"+std::string(key)+" = 0");
         require(n==1,"V2 初始量不唯一: "+std::string(key));text=std::move(next);
     }
-    text=substitute(text,"^( +)?\\$TV帧基础补偿 = [^\\n]+$","$TV帧基础补偿 = 0").first;
     text=replace(std::move(text),"IF $帧奇偶修正方案 == 1 and $帧轴菜单奇偶开关 == 1","IF $帧轴菜单奇偶开关 == 1");
     // Only unreachable egg paths used literal arithmetic; keep one K in the file.
     text=replace(std::move(text),"$孵蛋流程TV可分配帧 >= 314","$孵蛋流程TV可分配帧 >= $TV单次消耗帧");
@@ -151,7 +157,7 @@ ENDFUNC)");
     text=once(std::move(text),summary,summary+"\n        CALL V2记录目标成功","V2 能力页成功入口不唯一");
     text+="\n\nFUNC V2记录目标成功\n    IF $V2尝试执行中 == 1 and 读取最近出闪检测结果() == 1 and 读取最近出闪检测图鉴编号() == "+std::to_string(species)+
         "\n        $V2完成结果 = V2完成尝试(1, 0, \"confirmed_target_shiny\")\n        $V2尝试执行中 = 0\n    ENDIF\nENDFUNC\n";
-    text=R"(# FRLG_CALIBRATION_V2 controller_version=2 policy_version=1 tv_adv_per_frame=313
+    text=R"(# FRLG_CALIBRATION_V2 controller_version=2 policy_version=2 tv_adv_per_frame=313
 EXTERN FUNC V2初始化($idx: INT, $seed: INT, $budget: INT, $tv: INT, $game: INT, $minimum: INT): INT FROM "native:frlg_calibration_v2"
 EXTERN FUNC V2取整数($key: STRING): INT FROM "native:frlg_calibration_v2"
 EXTERN FUNC V2开始尝试(): INT FROM "native:frlg_calibration_v2"
@@ -185,19 +191,19 @@ $V2Seed最短 = 1
         {"startup_timing_version",2},{"transport",options.at("calibration_transport_id")}};
     Json frame_identity={{"startup",seed_identity},{"entry",options.value("entry",manifest.at("precalibration").at("context").at("entry"))},
         {"route",plan.at("request")},{"scene",options.at("calibration_scene_id")},{"timing_version",2},
-        {"controller_version",2},{"policy_version",1},{"tv_adv_per_frame",313},{"script_sha256",sha256(text)},{"timing_libraries",library_hashes}};
+        {"controller_version",2},{"policy_version",2},{"tv_adv_per_frame",313},{"script_sha256",sha256(text)},{"timing_libraries",library_hashes}};
     // The request includes target/method/IV plan: no cross-target exact wait reuse.
-    Json context={{"controller_version",2},{"policy_version",1},{"tv_adv_per_frame",313},
+    Json context={{"controller_version",2},{"policy_version",2},{"tv_adv_per_frame",313},
         {"seed_key",sha256(seed_identity.dump())},{"frame_key",sha256(frame_identity.dump())},
         {"seed_identity",seed_identity},{"frame_identity",frame_identity},{"plan_sha256",sha256(plan.dump())}};
     const auto native_store=std::filesystem::absolute(Path(store.wstring()+L".v2.json")).lexically_normal();
-    Json config={{"controller_version",2},{"policy_version",1},{"tv_adv_per_frame",313},
+    Json config={{"controller_version",2},{"policy_version",2},{"tv_adv_per_frame",313},
         {"target_adv",plan.at("initial_seed").at("advances")},{"target_species_id",species},
         {"seed_mode",seed_identity.at("seed_mode")},{"context",context},{"store",utf8(native_store.wstring())},
         {"persist",options.at("update_precalibration")},{"max_attempts",options.at("calibration_max_attempts")},
         {"f1_probe_enabled",options.at("calibration_f1_probe")},
         {"menu_probe_enabled",options.at("calibration_menu_probe")==true && !std::set<int>{1,4,7}.contains(species)},
-        {"initial_model","raw_route_rederived_or_unvalidated_elapsed_time"}};
+        {"initial_model","measured_time_with_unvalidated_tv_route_prior_or_rederived_route_baseline"}};
     write_bytes(main,text);write_json(main.parent_path()/L"calibration_v2.json",config);
     if(manifest.at("runtime_overrides").contains("non_target_shiny")) {
         auto& hashes=manifest["runtime_overrides"]["non_target_shiny"]["files"];

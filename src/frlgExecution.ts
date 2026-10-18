@@ -3,7 +3,7 @@ import { normalizeFrlgControllerOptions } from '@shared/frlg-controller-options'
 export { normalizeFrlgControllerOptions } from '@shared/frlg-controller-options';
 
 export type FrlgRunOptions = {
-  controller_version?: 1 | 2; controller_selection_version?: 2; policy_version?: 1; tv_adv_per_frame?: 313;
+  controller_version?: 1 | 2; controller_selection_version?: 2; policy_version?: 1 | 2; tv_adv_per_frame?: 313;
   calibration_max_attempts?: number; calibration_f1_probe?: boolean; calibration_menu_probe?: boolean;
   calibration_scene_id?: string; calibration_transport_id?: string;
   entry?: 'formal' | 'timeline';

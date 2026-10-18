@@ -33,6 +33,21 @@ test('native log policy preserves ordered frozen diagnostics and round evidence'
   } finally { await client.close(); }
 });
 
+test('compact logs retain V2 bootstrap uncertainty, scan ranges and the actual final landing', async () => {
+  const client = new NativeJsonl('script');
+  const messages = [
+    'V2 初值：测时 + TV路线先验，固定段673 ADV；初始预算14827，等待实际落点验证',
+    'V2 反查窗口：21905..23905 ∪ 29141..31141 ADV；观察提示与原目标范围并集，提示不作为命中依据',
+    'V2 反查结果：当前范围未匹配，该层结果为空；有剩余层时继续扩窗',
+    'V2 实际落点：Seed 32E9，ADV 30141；目标误差 7236 ADV，q=23，r=37',
+    'V2 反查结果：Seed／ADV 尚未独立确定；保留未知，不计零误差',
+  ];
+  try {
+    const result = await client.call('script.logs', { config: { text: '# GUI_ECS_LOG_POLICY_V1 mode=compact' }, messages });
+    assert.deepEqual(result.filter(event => event.event === 'script.log').map(event => event.message), messages);
+  } finally { await client.close(); }
+});
+
 test('production ScriptRunner delivers original plain, compact and full logs and releases its lease', async t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), '日志 原生回放-'));
   const previous = process.env.AUTO_POKE_PYTHON;

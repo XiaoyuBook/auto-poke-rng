@@ -95,7 +95,8 @@ std::optional<std::string> compact(const std::string& input) {
         return {};
     }
     if (line.starts_with("PRECALIBRATION_UPDATE|")) return line;
-    if (starts(line,{"FRLG_CALIBRATION_INIT|","FRLG_CALIBRATION_V2|","FRLG_CALIBRATION_REQUEST|","V2 校准：","V2 本轮请求：","实际等待：","原版预校准："})) return line;
+    if (starts(line,{"FRLG_CALIBRATION_INIT|","FRLG_CALIBRATION_V2|","FRLG_CALIBRATION_REQUEST|","V2 校准：","V2 本轮请求：",
+        "V2 初值：","V2 原生初始化完成：","V2 反查窗口：","V2 反查结果：","V2 实际落点：","实际等待：","原版预校准："})) return line;
     if (line.starts_with("FRLG_REFINEMENT|V=1|")) {
         const auto values = fields(line, "|", 2);
         auto reason = get(values, "REASON");

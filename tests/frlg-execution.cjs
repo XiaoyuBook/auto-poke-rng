@@ -66,9 +66,9 @@ test('V2 decisions reach status and diagnostics; only this target can supply shi
   const diagnostics = [];
   const h = harness({ store: { diagnostic: (...args) => diagnostics.push(args) } });
   await h.invoke('start', { request: plan.request, profileId: 'v2-save', options: { controller_version:2, auto_complete_pokedex:true } });
-  h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_INIT|' + JSON.stringify({controller_version:2,policy_version:1,tv_adv_per_frame:313,restored:false})});
+  h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_INIT|' + JSON.stringify({controller_version:2,policy_version:2,tv_adv_per_frame:313,restored:false})});
   assert.equal((await h.invoke('state')).executionIdentity.nativeInitialized,true);
-  const decision = { controller_version:2,policy_version:1,tv_adv_per_frame:313,state:'HOLD',reason:'目标圈可达，保持两轮',
+  const decision = { controller_version:2,policy_version:2,tv_adv_per_frame:313,state:'HOLD',reason:'目标圈可达，保持两轮',
     attempts:30,run_attempts:2,hold_remaining:2,probe_remaining:0,target_species_id:42,action:'HOLD' };
   h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_V2|' + JSON.stringify(decision)});
   assert.deepEqual((await h.invoke('state')).calibration,{version:2,state:'HOLD',reason:decision.reason,attempts:2,holdRemaining:2,probeRemaining:0});
@@ -79,12 +79,17 @@ test('V2 decisions reach status and diagnostics; only this target can supply shi
 });
 
 test('a mismatched native initialization fails and releases the run without throwing from the event listener', async () => {
-  const h = harness();
-  await h.invoke('start', { request: plan.request, profileId: 'v2-save' });
-  assert.doesNotThrow(() => h.events.emit('script', { event: 'script.log', runId: 'script1',
-    message: 'FRLG_CALIBRATION_INIT|' + JSON.stringify({ controller_version: 2, policy_version: 1, tv_adv_per_frame: 314 }) }));
-  await h.service.settled();
-  assert.equal((await h.invoke('state')).status, 'failed'); assert.equal(h.locked(), false);
+  for (const initialization of [
+    { controller_version: 2, policy_version: 2, tv_adv_per_frame: 314 },
+    { controller_version: 2, policy_version: 1, tv_adv_per_frame: 313 },
+  ]) {
+    const h = harness();
+    await h.invoke('start', { request: plan.request, profileId: 'v2-save' });
+    assert.doesNotThrow(() => h.events.emit('script', { event: 'script.log', runId: 'script1',
+      message: 'FRLG_CALIBRATION_INIT|' + JSON.stringify(initialization) }));
+    await h.service.settled();
+    assert.equal((await h.invoke('state')).status, 'failed'); assert.equal(h.locked(), false);
+  }
 });
 
 test('pokedex completion requires the enabled option and confirmed target evidence', async () => {
