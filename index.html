@@ -5,8 +5,76 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101114" />
     <title>Auto Poke RNG</title>
+    <!-- Keep the first frame independent of React, Vite and external assets. -->
+    <style>
+      html, body { margin: 0; background: #191a1a; }
+      #startup-screen { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center; background: #191a1a; color: #dcdede; font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+      #startup-screen::before { content: ""; position: absolute; inset: 0 140px auto 0; height: 44px; -webkit-app-region: drag; }
+      #startup-screen .startup-content { width: min(380px, calc(100vw - 48px)); text-align: center; }
+      #startup-screen .startup-spinner { width: 42px; height: 42px; margin: 0 auto 24px; box-sizing: border-box; border: 3px solid #30343b; border-top-color: #a3afe9; border-radius: 50%; animation: startup-spin 1s linear infinite; }
+      #startup-screen h1 { margin: 0 0 12px; font-size: 22px; font-weight: 600; letter-spacing: .2px; }
+      #startup-screen p { margin: 0; color: #acafaf; }
+      #startup-screen .startup-hint { margin-top: 8px; color: #858989; font-size: 12px; }
+      #startup-screen button { margin-top: 24px; padding: 8px 20px; border: 1px solid #505873; border-radius: 7px; background: #2d3346; color: #e0e5ff; font: inherit; cursor: pointer; -webkit-app-region: no-drag; }
+      #startup-screen button:focus-visible { outline: 2px solid #a3afe9; outline-offset: 3px; }
+      #startup-screen details { margin-top: 18px; text-align: left; color: #acafaf; font-size: 12px; }
+      #startup-screen summary { cursor: pointer; }
+      #startup-screen pre { max-height: 160px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+      #startup-screen[data-failed] .startup-spinner { animation: none; border-color: #c7ad72; }
+      @keyframes startup-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { #startup-screen .startup-spinner { animation: none; } }
+    </style>
   </head>
   <body>
+    <div id="startup-screen" aria-label="应用启动">
+      <div class="startup-content">
+        <div class="startup-spinner" aria-hidden="true"></div>
+        <h1>Auto Poke RNG</h1>
+        <p id="startup-status" role="status" aria-live="polite">正在准备工作区…</p>
+        <p id="startup-hint" class="startup-hint">即将就绪，请稍候</p>
+        <button id="startup-retry" type="button" hidden>重新加载</button>
+        <details id="startup-details" hidden><summary>查看错误详情</summary><pre id="startup-error"></pre></details>
+      </div>
+    </div>
+    <script>
+      (() => {
+        const screen = document.getElementById('startup-screen');
+        const status = document.getElementById('startup-status');
+        const hint = document.getElementById('startup-hint');
+        const retry = document.getElementById('startup-retry');
+        retry.addEventListener('click', () => location.reload());
+        const slow = setTimeout(() => {
+          hint.textContent = '准备时间比平常更久，请稍候；也可以重新加载。';
+          retry.hidden = false;
+        }, 15000);
+        const fail = message => {
+          clearTimeout(slow);
+          screen.dataset.failed = 'true';
+          status.textContent = '工作区加载失败';
+          hint.textContent = '请尝试重新加载；如果仍未恢复，请关闭后重新启动。';
+          retry.hidden = false;
+          document.getElementById('startup-details').hidden = false;
+          document.getElementById('startup-error').textContent = String(message || '无法加载界面资源。');
+        };
+        const onError = event => {
+          if (event.target instanceof HTMLScriptElement || event.target instanceof HTMLLinkElement) fail('界面资源加载失败：' + (event.target.src || event.target.href));
+          else if (event.message) fail(event.message);
+        };
+        const onRejection = event => fail(event.reason);
+        const onRenderError = event => fail(event.detail);
+        window.addEventListener('error', onError, true);
+        window.addEventListener('unhandledrejection', onRejection);
+        window.addEventListener('auto-poke:startup-error', onRenderError);
+        window.addEventListener('auto-poke:ready', () => {
+          clearTimeout(slow);
+          window.removeEventListener('error', onError, true);
+          window.removeEventListener('unhandledrejection', onRejection);
+          window.removeEventListener('auto-poke:startup-error', onRenderError);
+          performance.mark('auto-poke:ready');
+          screen.remove();
+        }, { once: true });
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -39,6 +39,7 @@ function createWindow() {
     height: 920,
     minWidth: 1100,
     minHeight: 680,
+    show: false,
     backgroundColor: '#191a1a',
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#191a1a', symbolColor: '#acafaf', height: 44 },
@@ -50,8 +51,13 @@ function createWindow() {
     },
   });
   mainWindow = window;
+  window.once('ready-to-show', () => { if (!window.isDestroyed()) window.show(); });
   window.webContents.on('render-process-gone', () => { void automation?.stop('主窗口已退出', true); void frlgAutomation?.stop('主窗口已退出'); void devices?.stopInputs().catch(() => {}); notifications?.cancel(); });
-  void loadWindow(window);
+  void loadWindow(window).catch(error => {
+    if (window.isDestroyed()) return;
+    dialog.showErrorBox('界面加载失败', `请关闭窗口后重新启动。\n\n${error.message}`);
+    window.close();
+  });
   window.on('closed', () => { void automation?.stop('主窗口已关闭'); void frlgAutomation?.stop('主窗口已关闭'); notifications?.cancel(); mainWindow = null; panels.closeAll(); void devices?.controllerOverlay?.close(); });
 
   window.webContents.setWindowOpenHandler(({ url }) => {

@@ -3,7 +3,7 @@ setlocal
 
 cd /d "%~dp0"
 
-rem Development GUI uses the supervised mock devices so the EasyCon panel
+rem Local GUI uses the supervised mock devices so the EasyCon panel
 rem always exposes a mock serial port for local UI and virtual-pad testing.
 set "AUTO_POKE_TEST_DEVICES=1"
 
@@ -18,7 +18,11 @@ if not exist "node_modules" (
   )
 )
 
-call npm run dev
+if /i "%~1"=="--dev" (
+  call npm run dev
+) else (
+  call npm run gui -- %*
+)
 if errorlevel 1 (
   echo.
   echo GUI stopped with an error.

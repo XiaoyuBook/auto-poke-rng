@@ -1,6 +1,6 @@
 import type { FrlgPlannerRequest } from './frlgAutomation';
-import { normalizeFrlgControllerOptions } from '../shared/frlg-controller-options.cjs';
-export { normalizeFrlgControllerOptions } from '../shared/frlg-controller-options.cjs';
+import { normalizeFrlgControllerOptions } from '@shared/frlg-controller-options';
+export { normalizeFrlgControllerOptions } from '@shared/frlg-controller-options';
 
 export type FrlgRunOptions = {
   controller_version?: 1 | 2; controller_selection_version?: 2; policy_version?: 1; tv_adv_per_frame?: 313;

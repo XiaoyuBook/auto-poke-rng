@@ -18,7 +18,10 @@ test('runtime resolution preserves overrides and packaged mode cannot fall back 
   const file=path.join(root,'electron/runtime-path.cjs'),source=fs.readFileSync(file,'utf8');
   const load=(packaged,env={})=>{
     const module={exports:{}};
-    vm.runInNewContext(source,{module,exports:module.exports,__dirname:path.join(root,'electron'),process:{env,resourcesPath:'C:/独立 分发/resources'},require:name=>name==='electron'?{app:{isPackaged:packaged}}:require(name)},{filename:file});
+    // Test the default checkout independently of this machine's optional
+    // runtime/active-runtime.json deployment selection.
+    const testFs={...fs,existsSync:file=>file===path.join(root,'runtime/active-runtime.json')?false:fs.existsSync(file)};
+    vm.runInNewContext(source,{module,exports:module.exports,__dirname:path.join(root,'electron'),process:{env,resourcesPath:'C:/独立 分发/resources'},require:name=>name==='electron'?{app:{isPackaged:packaged}}:name==='node:fs'?testFs:require(name)},{filename:file});
     return module.exports.runtimeExecutable;
   };
   assert.equal(load(false)(),path.join(root,'runtime/bin/Release/poke-runtime.exe'));

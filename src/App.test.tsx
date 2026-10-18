@@ -209,7 +209,7 @@ describe('workspace interactions', () => {
     fireEvent.click(within(nav).getByRole('button', { name: '自动流程' }));
     expect(screen.getByRole('heading', { name: '火叶自动流程', level: 2 })).toBeTruthy();
     expect(screen.getByRole('region', { name: '当前火叶目标与筛选条件' })).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'BINGO 状态' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'V2 校准状态' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '目标设置' }));
     expect(screen.getByRole('dialog', { name: '火叶目标与筛选条件' })).toBeTruthy();
     expect(screen.getByLabelText('脚本入口')).toBeTruthy();
