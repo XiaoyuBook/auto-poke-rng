@@ -1,0 +1,5730 @@
+{
+  "collected_at": "2026-10-18T17:18:36.958677+08:00",
+  "scope": "Two completed V2 runs, same Electrode target, ADV 22905; current legacy run excluded",
+  "runs": [
+    {
+      "id": "d66029b3-0e5e-4ddc-bddb-011036f74170",
+      "source": {
+        "calibration_v2_reads.jsonl": {
+          "path": "C:\\Users\\xiaoyu\\AppData\\Roaming\\auto-poke-rng\\scripts\\.frlg-runs\\d66029b3-0e5e-4ddc-bddb-011036f74170\\calibration_v2_reads.jsonl",
+          "bytes": 474994,
+          "sha256": "733db5761b1bc01975e9560ed0fecdec2f19f6527bc5e609e9c119cd77b16798"
+        },
+        "calibration_v2_rounds.jsonl": {
+          "path": "C:\\Users\\xiaoyu\\AppData\\Roaming\\auto-poke-rng\\scripts\\.frlg-runs\\d66029b3-0e5e-4ddc-bddb-011036f74170\\calibration_v2_rounds.jsonl",
+          "bytes": 102216,
+          "sha256": "87209b8e951750d66fea45add1236b319d9a7408454ed945fff3dc5ae7bca0b5"
+        },
+        "main.ecs": {
+          "path": "C:\\Users\\xiaoyu\\AppData\\Roaming\\auto-poke-rng\\scripts\\.frlg-runs\\d66029b3-0e5e-4ddc-bddb-011036f74170\\main.ecs",
+          "bytes": 488638,
+          "sha256": "045824469a812906198c38b34b834b3a133a54326c3266d495337953baa26e4e"
+        },
+        "plan.json": {
+          "path": "C:\\Users\\xiaoyu\\AppData\\Roaming\\auto-poke-rng\\scripts\\.frlg-runs\\d66029b3-0e5e-4ddc-bddb-011036f74170\\plan.json",
+          "bytes": 39702,
+          "sha256": "a4bb883bf5f7da1a800932ae989cf789ec3ca4f27ce382509f7fce66af421bbd"
+        }
+      },
+      "rounds": [
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv_error": null,
+              "basis": "reverse_candidates",
+              "candidate_count": 2,
+              "confidence": "seed_only",
+              "joint_known": false,
+              "q": null,
+              "r": null,
+              "seed_error": 5,
+              "seed_identity": "seed:56894",
+              "seed_index": 1496,
+              "seed_index_candidates": [
+                1496
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 2
+            },
+            "id": "attempt-1",
+            "observation": {
+              "candidate_count": 2,
+              "candidates": [
+                {
+                  "adv": 30100,
+                  "method": 101,
+                  "seed_index": 1496
+                },
+                {
+                  "adv": 30138,
+                  "method": 101,
+                  "seed_index": 1496
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 0,
+                "level": 49,
+                "points": 2,
+                "round": 1
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 0,
+              "seed_fine_ms": 0,
+              "seed_ms": 55883,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 1,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55883
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 1
+          },
+          "decision": {
+            "action": "OBSERVE",
+            "reason": "保持请求，等待独立证据；未知落点不计零误差",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 0,
+              "seed_fine_ms": 0,
+              "seed_ms": 55883,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 29827,
+              "adv_error": 6922,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 22,
+              "r": 36,
+              "seed_error": 4,
+              "seed_identity": "seed:38261",
+              "seed_index": 1495,
+              "seed_index_candidates": [
+                1495
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-2",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 29827,
+                  "method": 104,
+                  "seed_index": 1495
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 55,
+                "points": 1,
+                "round": 2
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 0,
+              "seed_fine_ms": 0,
+              "seed_ms": 55883,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 2,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55883
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 2
+          },
+          "decision": {
+            "action": "SEED",
+            "reason": "同向 Seed 大偏移，最多四索引修正",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-1",
+              "attempt-2"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30140,
+              "adv_error": 7235,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 36,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-3",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30140,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 3
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 3,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55812
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 3
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "等待新请求响应，未判定轮也消耗探测预算",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv_error": null,
+              "basis": "reverse_candidates",
+              "candidate_count": 2,
+              "confidence": "seed_only",
+              "joint_known": false,
+              "q": null,
+              "r": null,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 2
+            },
+            "id": "attempt-4",
+            "observation": {
+              "candidate_count": 2,
+              "candidates": [
+                {
+                  "adv": 30144,
+                  "method": 101,
+                  "seed_index": 1492
+                },
+                {
+                  "adv": 30174,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 0,
+                "level": 49,
+                "points": 2,
+                "round": 4
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 4,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55812
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 4
+          },
+          "decision": {
+            "action": "ACCEPT",
+            "reason": "两次可信 Seed 观察支持修正方向",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-3",
+              "attempt-4"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30140,
+              "adv_error": 7235,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 36,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-5",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30140,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 5
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 5,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55812
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 5
+          },
+          "decision": {
+            "action": "F2",
+            "reason": "同一非目标 Seed 的临时粗调，上限八 ADV",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-3",
+              "attempt-5"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30130,
+              "adv_error": 7225,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 26,
+              "seed_error": 2,
+              "seed_identity": "seed:3975",
+              "seed_index": 1493,
+              "seed_index_candidates": [
+                1493
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-6",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30130,
+                  "method": 101,
+                  "seed_index": 1493
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 52,
+                "points": 1,
+                "round": 6
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 6,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55812
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 658
+              }
+            ],
+            "seq": 6
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "等待新请求响应，未判定轮也消耗探测预算",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30133,
+              "adv_error": 7228,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 29,
+              "seed_error": 0,
+              "seed_identity": "seed:38605",
+              "seed_index": 1491,
+              "seed_index_candidates": [
+                1491
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-7",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30133,
+                  "method": 104,
+                  "seed_index": 1491
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 52,
+                "points": 1,
+                "round": 7
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 7,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55812
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 658
+              }
+            ],
+            "seq": 7
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "等待新请求响应，未判定轮也消耗探测预算",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30133,
+              "adv_error": 7228,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 29,
+              "seed_error": 2,
+              "seed_identity": "seed:3975",
+              "seed_index": 1493,
+              "seed_index_candidates": [
+                1493
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-8",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30133,
+                  "method": 101,
+                  "seed_index": 1493
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 55,
+                "points": 1,
+                "round": 8
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 8,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55812
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 658
+              }
+            ],
+            "seq": 8
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "等待新请求响应，未判定轮也消耗探测预算",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv_error": null,
+              "basis": "reverse_candidates",
+              "candidate_count": 2,
+              "confidence": "seed_only",
+              "joint_known": false,
+              "q": null,
+              "r": null,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 2
+            },
+            "id": "attempt-9",
+            "observation": {
+              "candidate_count": 2,
+              "candidates": [
+                {
+                  "adv": 30132,
+                  "method": 102,
+                  "seed_index": 1492
+                },
+                {
+                  "adv": 30216,
+                  "method": 102,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 0,
+                "level": 52,
+                "points": 2,
+                "round": 9
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 9,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55812
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 658
+              }
+            ],
+            "seq": 9
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "等待新请求响应，未判定轮也消耗探测预算",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 29814,
+              "adv_error": 6909,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 22,
+              "r": 23,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-10",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 29814,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 10
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 10,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55812
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 658
+              }
+            ],
+            "seq": 10
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "等待新请求响应，未判定轮也消耗探测预算",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-10"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 29816,
+              "adv_error": 6911,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 22,
+              "r": 25,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-11",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 29816,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 11
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 11,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55812
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 658
+              }
+            ],
+            "seq": 11
+          },
+          "decision": {
+            "action": "ROLLBACK",
+            "reason": "探测耗尽六次真实尝试，证据不足标记未判定并回退",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-10",
+              "attempt-11"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 29832,
+              "adv_error": 6927,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 22,
+              "r": 41,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-12",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 29832,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 12
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 12,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55812
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 12
+          },
+          "decision": {
+            "action": "OBSERVE",
+            "reason": "保持请求，等待独立证据；未知落点不计零误差",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 29515,
+              "adv_error": 6610,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 21,
+              "r": 37,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-13",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 29515,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 58,
+                "points": 1,
+                "round": 13
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 4,
+              "seed_fine_ms": 0,
+              "seed_ms": 55812,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 13,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55812
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 13
+          },
+          "decision": {
+            "action": "SEED",
+            "reason": "Seed 六次持续偏一侧，进行有界精调",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-8",
+              "attempt-9",
+              "attempt-10",
+              "attempt-11",
+              "attempt-12",
+              "attempt-13"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30529,
+              "adv_error": 7624,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 24,
+              "r": 112,
+              "seed_error": 0,
+              "seed_identity": "seed:38605",
+              "seed_index": 1491,
+              "seed_index_candidates": [
+                1491
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-14",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30529,
+                  "method": 101,
+                  "seed_index": 1491
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 14
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 14,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 14
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "等待新请求响应，未判定轮也消耗探测预算",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-14"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30136,
+              "adv_error": 7231,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 32,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-15",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30136,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 52,
+                "points": 1,
+                "round": 15
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 15,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 15
+          },
+          "decision": {
+            "action": "ACCEPT",
+            "reason": "两次可信 Seed 观察支持修正方向",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-14",
+              "attempt-15"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 29831,
+              "adv_error": 6926,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 22,
+              "r": 40,
+              "seed_error": 0,
+              "seed_identity": "seed:38605",
+              "seed_index": 1491,
+              "seed_index_candidates": [
+                1491
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-16",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 29831,
+                  "method": 101,
+                  "seed_index": 1491
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 16
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 16,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 16
+          },
+          "decision": {
+            "action": "OBSERVE",
+            "reason": "保持请求，等待独立证据；未知落点不计零误差",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-14",
+              "attempt-16"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30450,
+              "adv_error": 7545,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 24,
+              "r": 33,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-17",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30450,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 46,
+                "points": 1,
+                "round": 17
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 17,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 17
+          },
+          "decision": {
+            "action": "OBSERVE",
+            "reason": "保持请求，等待独立证据；未知落点不计零误差",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-14",
+              "attempt-16"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv_error": null,
+              "basis": "reverse_candidates",
+              "candidate_count": 2,
+              "confidence": "seed_only",
+              "joint_known": false,
+              "q": null,
+              "r": null,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 2
+            },
+            "id": "attempt-18",
+            "observation": {
+              "candidate_count": 2,
+              "candidates": [
+                {
+                  "adv": 30144,
+                  "method": 101,
+                  "seed_index": 1492
+                },
+                {
+                  "adv": 30174,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 0,
+                "level": 49,
+                "points": 2,
+                "round": 18
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 18,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 18
+          },
+          "decision": {
+            "action": "OBSERVE",
+            "reason": "保持请求，等待独立证据；未知落点不计零误差",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-14",
+              "attempt-16"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv_error": null,
+              "basis": "reverse_candidates",
+              "candidate_count": 2,
+              "confidence": "seed_only",
+              "joint_known": false,
+              "q": null,
+              "r": null,
+              "seed_error": 0,
+              "seed_identity": "seed:38605",
+              "seed_index": 1491,
+              "seed_index_candidates": [
+                1491
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 2
+            },
+            "id": "attempt-19",
+            "observation": {
+              "candidate_count": 2,
+              "candidates": [
+                {
+                  "adv": 30044,
+                  "method": 101,
+                  "seed_index": 1491
+                },
+                {
+                  "adv": 30142,
+                  "method": 101,
+                  "seed_index": 1491
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 0,
+                "level": 49,
+                "points": 2,
+                "round": 19
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 19,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 19
+          },
+          "decision": {
+            "action": "OBSERVE",
+            "reason": "保持请求，等待独立证据；未知落点不计零误差",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-14",
+              "attempt-16"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv_error": null,
+              "basis": "reverse_candidates",
+              "candidate_count": 2,
+              "confidence": "seed_only",
+              "joint_known": false,
+              "q": null,
+              "r": null,
+              "seed_error": 0,
+              "seed_identity": "seed:38605",
+              "seed_index": 1491,
+              "seed_index_candidates": [
+                1491
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 2
+            },
+            "id": "attempt-20",
+            "observation": {
+              "candidate_count": 2,
+              "candidates": [
+                {
+                  "adv": 30044,
+                  "method": 101,
+                  "seed_index": 1491
+                },
+                {
+                  "adv": 30142,
+                  "method": 101,
+                  "seed_index": 1491
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 0,
+                "level": 49,
+                "points": 2,
+                "round": 20
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 20,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 20
+          },
+          "decision": {
+            "action": "OBSERVE",
+            "reason": "保持请求，等待独立证据；未知落点不计零误差",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-14",
+              "attempt-16"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30529,
+              "adv_error": 7624,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 24,
+              "r": 112,
+              "seed_error": 0,
+              "seed_identity": "seed:38605",
+              "seed_index": 1491,
+              "seed_index_candidates": [
+                1491
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-21",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30529,
+                  "method": 101,
+                  "seed_index": 1491
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 21
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 21,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 21
+          },
+          "decision": {
+            "action": "F2",
+            "reason": "稳定圈内偏移，F2 单轴偶数步 -8",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-14",
+              "attempt-16",
+              "attempt-21"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30128,
+              "adv_error": 7223,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 24,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-22",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30128,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 22
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 22,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 658
+              }
+            ],
+            "seq": 22
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "等待新请求响应，未判定轮也消耗探测预算",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv_error": null,
+              "basis": "reverse_candidates",
+              "candidate_count": 2,
+              "confidence": "seed_only",
+              "joint_known": false,
+              "q": null,
+              "r": null,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 2
+            },
+            "id": "attempt-23",
+            "observation": {
+              "candidate_count": 2,
+              "candidates": [
+                {
+                  "adv": 30132,
+                  "method": 102,
+                  "seed_index": 1492
+                },
+                {
+                  "adv": 30216,
+                  "method": 102,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 0,
+                "level": 52,
+                "points": 2,
+                "round": 23
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 23,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 658
+              }
+            ],
+            "seq": 23
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "等待新请求响应，未判定轮也消耗探测预算",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30445,
+              "adv_error": 7540,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 24,
+              "r": 28,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-24",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30445,
+                  "method": 104,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 24
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 24,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 658
+              }
+            ],
+            "seq": 24
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "等待新请求响应，未判定轮也消耗探测预算",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30129,
+              "adv_error": 7224,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 25,
+              "seed_error": 0,
+              "seed_identity": "seed:38605",
+              "seed_index": 1491,
+              "seed_index_candidates": [
+                1491
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-25",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30129,
+                  "method": 101,
+                  "seed_index": 1491
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 58,
+                "points": 1,
+                "round": 25
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 25,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 658
+              }
+            ],
+            "seq": 25
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "等待新请求响应，未判定轮也消耗探测预算",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-25"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30133,
+              "adv_error": 7228,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 29,
+              "seed_error": 0,
+              "seed_identity": "seed:38605",
+              "seed_index": 1491,
+              "seed_index_candidates": [
+                1491
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-26",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30133,
+                  "method": 104,
+                  "seed_index": 1491
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 52,
+                "points": 1,
+                "round": 26
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 26,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 658
+              }
+            ],
+            "seq": 26
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "等待新请求响应，未判定轮也消耗探测预算",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-25",
+              "attempt-26"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30136,
+              "adv_error": 7231,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 32,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-27",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30136,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 52,
+                "points": 1,
+                "round": 27
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 79,
+              "f2_ms": 658,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 27,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 658
+              }
+            ],
+            "seq": 27
+          },
+          "decision": {
+            "action": "ROLLBACK",
+            "reason": "探测耗尽六次真实尝试，证据不足标记未判定并回退",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-25",
+              "attempt-26"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30140,
+              "adv_error": 7235,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 36,
+              "seed_error": -1,
+              "seed_identity": "seed:13033",
+              "seed_index": 1490,
+              "seed_index_candidates": [
+                1490
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-28",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30140,
+                  "method": 101,
+                  "seed_index": 1490
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 28
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 28,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 28
+          },
+          "decision": {
+            "action": "F2",
+            "reason": "停滞恢复：比较一个 F2 偶数邻点",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-14",
+              "attempt-16",
+              "attempt-21"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 29826,
+              "adv_error": 6921,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 22,
+              "r": 35,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-29",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 29826,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 29
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 29,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 29
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "有界 A、B、B、A 对照，每块两次真实尝试",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv_error": null,
+              "basis": "reverse_candidates",
+              "candidate_count": 0,
+              "confidence": "unknown",
+              "joint_known": false,
+              "q": null,
+              "r": null,
+              "seed_error": null,
+              "seed_known": false,
+              "unique_landings": 0
+            },
+            "id": "attempt-30",
+            "observation": {
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 30,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 30
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "有界 A、B、B、A 对照，每块两次真实尝试",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 85,
+              "f2_ms": 708,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        }
+      ],
+      "scan_counts": [
+        {
+          "min_adv": 21905,
+          "max_adv": 23905,
+          "seed_tolerance": 20,
+          "candidates": 0,
+          "count": 30
+        },
+        {
+          "min_adv": 21905,
+          "max_adv": 23905,
+          "seed_tolerance": 25,
+          "candidates": 0,
+          "count": 30
+        },
+        {
+          "min_adv": 17905,
+          "max_adv": 27905,
+          "seed_tolerance": 25,
+          "candidates": 0,
+          "count": 30
+        },
+        {
+          "min_adv": 12905,
+          "max_adv": 32905,
+          "seed_tolerance": 30,
+          "candidates": 2,
+          "count": 7
+        },
+        {
+          "min_adv": 12905,
+          "max_adv": 32905,
+          "seed_tolerance": 30,
+          "candidates": 1,
+          "count": 22
+        },
+        {
+          "min_adv": 12905,
+          "max_adv": 32905,
+          "seed_tolerance": 30,
+          "candidates": 0,
+          "count": 1
+        },
+        {
+          "min_adv": 0,
+          "max_adv": 52905,
+          "seed_tolerance": 30,
+          "candidates": 0,
+          "count": 1
+        }
+      ],
+      "confidence_counts": {
+        "seed_only": 7,
+        "independent_landing": 22,
+        "unknown": 1
+      }
+    },
+    {
+      "id": "6abd271d-eb69-4b0e-8523-2d5cb9743f42",
+      "source": {
+        "calibration_v2_reads.jsonl": {
+          "path": "C:\\Users\\xiaoyu\\AppData\\Roaming\\auto-poke-rng\\scripts\\.frlg-runs\\6abd271d-eb69-4b0e-8523-2d5cb9743f42\\calibration_v2_reads.jsonl",
+          "bytes": 232119,
+          "sha256": "18ae410a96c4feb7bc1463d852b57faaaff680e244118a0f78cf5035d9bc40e1"
+        },
+        "calibration_v2_rounds.jsonl": {
+          "path": "C:\\Users\\xiaoyu\\AppData\\Roaming\\auto-poke-rng\\scripts\\.frlg-runs\\6abd271d-eb69-4b0e-8523-2d5cb9743f42\\calibration_v2_rounds.jsonl",
+          "bytes": 71938,
+          "sha256": "879b5aa61aab3cc8922312c57f836314fa68e23149d2c5a0765743f77941803a"
+        },
+        "main.ecs": {
+          "path": "C:\\Users\\xiaoyu\\AppData\\Roaming\\auto-poke-rng\\scripts\\.frlg-runs\\6abd271d-eb69-4b0e-8523-2d5cb9743f42\\main.ecs",
+          "bytes": 488638,
+          "sha256": "045824469a812906198c38b34b834b3a133a54326c3266d495337953baa26e4e"
+        },
+        "plan.json": {
+          "path": "C:\\Users\\xiaoyu\\AppData\\Roaming\\auto-poke-rng\\scripts\\.frlg-runs\\6abd271d-eb69-4b0e-8523-2d5cb9743f42\\plan.json",
+          "bytes": 39702,
+          "sha256": "a4bb883bf5f7da1a800932ae989cf789ec3ca4f27ce382509f7fce66af421bbd"
+        }
+      },
+      "rounds": [
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30141,
+              "adv_error": 7236,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 37,
+              "seed_error": -1,
+              "seed_identity": "seed:13033",
+              "seed_index": 1490,
+              "seed_index_candidates": [
+                1490
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-31",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30141,
+                  "method": 101,
+                  "seed_index": 1490
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 55,
+                "points": 1,
+                "round": 1
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 1,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 31
+          },
+          "decision": {
+            "action": "HOLD",
+            "reason": "目标圈近区，保持剩余真实尝试；相邻圈不打断",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-14",
+              "attempt-16",
+              "attempt-21"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30142,
+              "adv_error": 7237,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 38,
+              "seed_error": 3,
+              "seed_identity": "seed:19693",
+              "seed_index": 1494,
+              "seed_index_candidates": [
+                1494
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-32",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30142,
+                  "method": 101,
+                  "seed_index": 1494
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 2
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 2,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 32
+          },
+          "decision": {
+            "action": "OBSERVE",
+            "reason": "保持请求，等待独立证据；未知落点不计零误差",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-14",
+              "attempt-16",
+              "attempt-21"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30140,
+              "adv_error": 7235,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 36,
+              "seed_error": -1,
+              "seed_identity": "seed:13033",
+              "seed_index": 1490,
+              "seed_index_candidates": [
+                1490
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-33",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30140,
+                  "method": 101,
+                  "seed_index": 1490
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 3
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 3,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 33
+          },
+          "decision": {
+            "action": "SEED_FINE",
+            "reason": "Seed 两侧都有但没有目标值，有界配对比较毫秒候选",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-27",
+              "attempt-28",
+              "attempt-29",
+              "attempt-31",
+              "attempt-32",
+              "attempt-33"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30139,
+              "adv_error": 7234,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 35,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-34",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30139,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 55,
+                "points": 1,
+                "round": 4
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 4,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 34
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "有界 A、B、B、A 对照，每块两次真实尝试",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30141,
+              "adv_error": 7236,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 37,
+              "seed_error": 0,
+              "seed_identity": "seed:38605",
+              "seed_index": 1491,
+              "seed_index_candidates": [
+                1491
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-35",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30141,
+                  "method": 101,
+                  "seed_index": 1491
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 55,
+                "points": 1,
+                "round": 5
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 5,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 35
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "有界 A、B、B、A 对照，每块两次真实尝试",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": -2,
+              "seed_ms": 55792,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 29516,
+              "adv_error": 6611,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 21,
+              "r": 38,
+              "seed_error": 0,
+              "seed_identity": "seed:38605",
+              "seed_index": 1491,
+              "seed_index_candidates": [
+                1491
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-36",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 29516,
+                  "method": 101,
+                  "seed_index": 1491
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 58,
+                "points": 1,
+                "round": 6
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": -2,
+              "seed_ms": 55792,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 6,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55792
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 36
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "有界 A、B、B、A 对照，每块两次真实尝试",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": -2,
+              "seed_ms": 55792,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-36"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30136,
+              "adv_error": 7231,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 32,
+              "seed_error": 2,
+              "seed_identity": "seed:3975",
+              "seed_index": 1493,
+              "seed_index_candidates": [
+                1493
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-37",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30136,
+                  "method": 101,
+                  "seed_index": 1493
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 55,
+                "points": 1,
+                "round": 7
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": -2,
+              "seed_ms": 55792,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 7,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55792
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 37
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "有界 A、B、B、A 对照，每块两次真实尝试",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": -2,
+              "seed_ms": 55792,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-36"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30143,
+              "adv_error": 7238,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 39,
+              "seed_error": -1,
+              "seed_identity": "seed:13033",
+              "seed_index": 1490,
+              "seed_index_candidates": [
+                1490
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-38",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30143,
+                  "method": 101,
+                  "seed_index": 1490
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 8
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": -2,
+              "seed_ms": 55792,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 8,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55792
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 38
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "有界 A、B、B、A 对照，每块两次真实尝试",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": -2,
+              "seed_ms": 55792,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-36"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 29831,
+              "adv_error": 6926,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 22,
+              "r": 40,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-39",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 29831,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 9
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": -2,
+              "seed_ms": 55792,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 9,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55792
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 39
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "有界 A、B、B、A 对照，每块两次真实尝试",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-36"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30140,
+              "adv_error": 7235,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 36,
+              "seed_error": -1,
+              "seed_identity": "seed:13033",
+              "seed_index": 1490,
+              "seed_index_candidates": [
+                1490
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-40",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30140,
+                  "method": 101,
+                  "seed_index": 1490
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 10
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 10,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 40
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "有界 A、B、B、A 对照，每块两次真实尝试",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-36"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30137,
+              "adv_error": 7232,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 33,
+              "seed_error": 0,
+              "seed_identity": "seed:38605",
+              "seed_index": 1491,
+              "seed_index_candidates": [
+                1491
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-41",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30137,
+                  "method": 101,
+                  "seed_index": 1491
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 52,
+                "points": 1,
+                "round": 11
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 11,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 41
+          },
+          "decision": {
+            "action": "ROLLBACK",
+            "reason": "对照未判定或未见改善，回退 incumbent",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-36"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 29828,
+              "adv_error": 6923,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 22,
+              "r": 37,
+              "seed_error": 0,
+              "seed_identity": "seed:38605",
+              "seed_index": 1491,
+              "seed_index_candidates": [
+                1491
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-42",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 29828,
+                  "method": 101,
+                  "seed_index": 1491
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 55,
+                "points": 1,
+                "round": 12
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 12,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 42
+          },
+          "decision": {
+            "action": "F2",
+            "reason": "停滞恢复：比较一个 F2 偶数邻点",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-21",
+              "attempt-35",
+              "attempt-41",
+              "attempt-42"
+            ]
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30140,
+              "adv_error": 7235,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 36,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-43",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30140,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 49,
+                "points": 1,
+                "round": 13
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 13,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 43
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "有界 A、B、B、A 对照，每块两次真实尝试",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30138,
+              "adv_error": 7233,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 34,
+              "seed_error": 1,
+              "seed_identity": "seed:50797",
+              "seed_index": 1492,
+              "seed_index_candidates": [
+                1492
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-44",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30138,
+                  "method": 101,
+                  "seed_index": 1492
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 46,
+                "points": 1,
+                "round": 14
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 87,
+              "f2_ms": 725,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 14,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 725
+              }
+            ],
+            "seq": 44
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "有界 A、B、B、A 对照，每块两次真实尝试",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 85,
+              "f2_ms": 708,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": []
+          }
+        },
+        {
+          "round": {
+            "completed": true,
+            "evidence": {
+              "adv": 30141,
+              "adv_error": 7236,
+              "basis": "reverse_candidates",
+              "candidate_count": 1,
+              "confidence": "independent_landing",
+              "joint_known": true,
+              "q": 23,
+              "r": 37,
+              "seed_error": 0,
+              "seed_identity": "seed:38605",
+              "seed_index": 1491,
+              "seed_index_candidates": [
+                1491
+              ],
+              "seed_index_known": true,
+              "seed_known": true,
+              "unique_landings": 1
+            },
+            "id": "attempt-45",
+            "observation": {
+              "candidate_count": 1,
+              "candidates": [
+                {
+                  "adv": 30141,
+                  "method": 101,
+                  "seed_index": 1491
+                }
+              ],
+              "independent_candidates": true,
+              "overflow": false,
+              "refinement": {
+                "candies": 0,
+                "commonTrusted": 0,
+                "independent": 1,
+                "level": 55,
+                "points": 1,
+                "round": 15
+              },
+              "source": "reverse_candidates",
+              "target_shiny": false
+            },
+            "request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 85,
+              "f2_ms": 708,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "run_seq": 15,
+            "sent_waits": [
+              {
+                "axis": "seed",
+                "milliseconds": 55799
+              },
+              {
+                "axis": "f1",
+                "milliseconds": 0
+              },
+              {
+                "axis": "tv",
+                "milliseconds": 1116
+              },
+              {
+                "axis": "f2",
+                "milliseconds": 708
+              }
+            ],
+            "seq": 45
+          },
+          "decision": {
+            "action": "PROBE_WAIT",
+            "reason": "有界 A、B、B、A 对照，每块两次真实尝试",
+            "next_request": {
+              "f1": 0,
+              "f1_ms": 0,
+              "f2": 85,
+              "f2_ms": 708,
+              "menu": false,
+              "seed_correction": 5,
+              "seed_fine_ms": 0,
+              "seed_ms": 55799,
+              "tv": 67,
+              "tv_ms": 1116
+            },
+            "rejected_actions": [],
+            "evidence_round_ids": [
+              "attempt-45"
+            ]
+          }
+        }
+      ],
+      "scan_counts": [
+        {
+          "min_adv": 21905,
+          "max_adv": 23905,
+          "seed_tolerance": 20,
+          "candidates": 0,
+          "count": 15
+        },
+        {
+          "min_adv": 21905,
+          "max_adv": 23905,
+          "seed_tolerance": 25,
+          "candidates": 0,
+          "count": 15
+        },
+        {
+          "min_adv": 17905,
+          "max_adv": 27905,
+          "seed_tolerance": 25,
+          "candidates": 0,
+          "count": 15
+        },
+        {
+          "min_adv": 12905,
+          "max_adv": 32905,
+          "seed_tolerance": 30,
+          "candidates": 1,
+          "count": 15
+        }
+      ],
+      "confidence_counts": {
+        "independent_landing": 15
+      }
+    }
+  ],
+  "replay_cases": [
+    {
+      "id": "d66029b3-0e5e-4ddc-bddb-011036f74170/initial_window",
+      "root": "C:\\Users\\xiaoyu\\AppData\\Roaming\\auto-poke-rng\\scripts\\.frlg-runs\\d66029b3-0e5e-4ddc-bddb-011036f74170",
+      "constraints": {
+        "ATK最大": 22,
+        "ATK最小": 21,
+        "DEF最大": 7,
+        "DEF最小": 6,
+        "HP最大": 16,
+        "HP最小": 15,
+        "IV1": 24377,
+        "IV2": 63576,
+        "IV在范围": 0,
+        "NXSeed平台偏移MS": -750,
+        "PIDHI": 22948,
+        "PIDLO": 9330,
+        "SPA最大": 2,
+        "SPA最小": 1,
+        "SPD最大": 7,
+        "SPD最小": 6,
+        "SPE最大": 19,
+        "SPE最小": 18,
+        "Seed最大索引": 2310,
+        "Seed模式": 1,
+        "Seed累计修正索引": 0,
+        "Seed路径中心": 0,
+        "TV单次消耗帧": 313,
+        "个体ATKIV": 25,
+        "个体DEFIV": 23,
+        "个体HPIV": 25,
+        "个体SPAIV": 2,
+        "个体SPDIV": 30,
+        "个体SPEIV": 24,
+        "个体性别": 1,
+        "个体性格": 8,
+        "临HI": 63576,
+        "临LO": 36711,
+        "临RAND": 63576,
+        "候HI": 60233,
+        "候LO": 49654,
+        "候选Seed十进制": 36684,
+        "候选全部同一Seed": 0,
+        "候选全部同一消耗帧": 0,
+        "候选同一Seed值": 0,
+        "候选同一Seed有效": 0,
+        "候选同一消耗帧": -1,
+        "候选同一消耗帧有效": 0,
+        "候选权重Seed": 100,
+        "候选权重帧": 1,
+        "允许更新SeedMS本轮": 1,
+        "允许更新消耗帧本轮": 1,
+        "匹配": 0,
+        "反查算法": 199,
+        "命中ATKIV": 0,
+        "命中DEFIV": 0,
+        "命中HPIV": 0,
+        "命中SPAIV": 0,
+        "命中SPDIV": 0,
+        "命中SPEIV": 0,
+        "命中Seed": "",
+        "命中SeedMS": -1,
+        "命中Seed索引": -1,
+        "命中个体性别": 0,
+        "命中个体性格": 0,
+        "命中反查算法": 0,
+        "命中差索引": 0,
+        "命中消耗帧": -1,
+        "命中野生PID尝试": 0,
+        "命中野生锁定性格": 0,
+        "差索引": 20,
+        "差索引绝对值": 20,
+        "当前MS": 56272,
+        "当前Seed": "8F4C",
+        "当前候选MSE": 0,
+        "当前候选Seed离群": 0,
+        "当前候选Seed距离": 0,
+        "当前候选TV帧离群": 0,
+        "当前候选TV帧落点": 0,
+        "当前候选TV帧距离": 0,
+        "当前候选剩余帧中心": 0,
+        "当前候选剩余帧离群": 0,
+        "当前候选剩余帧落点": 0,
+        "当前候选绝对帧": 0,
+        "当前候选距离": 0,
+        "当前反查算法": 104,
+        "当前消耗帧": 23905,
+        "当前野生槽打包表": [
+          3236434,
+          3236399,
+          3038250,
+          3038275,
+          3434553,
+          3434628,
+          3830885,
+          3830831,
+          3632682,
+          3632842,
+          4028985,
+          4029060
+        ],
+        "当前野生百分槽表": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          6,
+          6,
+          6,
+          6,
+          6,
+          7,
+          7,
+          7,
+          7,
+          7,
+          8,
+          8,
+          8,
+          8,
+          9,
+          9,
+          9,
+          9,
+          10,
+          11
+        ],
+        "御三家严格筛选": 0,
+        "性别阈值": 127,
+        "扫描结束索引": 1511,
+        "扫描起始索引": 1471,
+        "找到个体": 0,
+        "找到候选Seed": 1,
+        "新HI": 60233,
+        "新LO": 49654,
+        "最佳候选MSE": 999999999,
+        "最佳候选Seed离群": 0,
+        "最佳候选Seed距离": 30000,
+        "最佳候选TV帧离群": 0,
+        "最佳候选TV帧距离": 30000,
+        "最佳候选剩余帧离群": 0,
+        "最佳候选剩余帧距离": 30000,
+        "最佳候选有效": 0,
+        "最佳候选离群": 0,
+        "最佳候选距离": 30000,
+        "有效Seed容差": 20,
+        "有效最大消耗帧": 23905,
+        "有效最小消耗帧": 21905,
+        "本轮候选命中计数": 0,
+        "消耗帧实际执行修正量": 0,
+        "游戏版本": 1,
+        "目标全国图鉴编号": 47,
+        "目标消耗帧": 22905,
+        "目标索引": 1491,
+        "种子索引": 1511,
+        "识图性别": 1,
+        "识图性格": 14,
+        "调试日志输出": 0,
+        "跨组筛选收集启用": 1,
+        "跳过RAND": 46136,
+        "进入TV": 1,
+        "野生PID尝试": 9,
+        "野生PID尝试上限": 200,
+        "野生PID找到": 1,
+        "野生候选图鉴编号": 47,
+        "野生候选打包值": 3236399,
+        "野生候选最低等级": 49,
+        "野生候选最高等级": 49,
+        "野生候选等级": 49,
+        "野生候选等级范围": 1,
+        "野生槽验证启用": 1,
+        "野生等级值": 8644,
+        "野生遇敌值": 60233,
+        "野生遇敌槽": 1,
+        "野生遇敌百分值": 33,
+        "野生遭遇初始等级": 49,
+        "野生锁定性格": 8,
+        "预消耗帧": 21905
+      },
+      "expected_landings": []
+    },
+    {
+      "id": "d66029b3-0e5e-4ddc-bddb-011036f74170/expanded_window",
+      "root": "C:\\Users\\xiaoyu\\AppData\\Roaming\\auto-poke-rng\\scripts\\.frlg-runs\\d66029b3-0e5e-4ddc-bddb-011036f74170",
+      "constraints": {
+        "ATK最大": 22,
+        "ATK最小": 21,
+        "DEF最大": 7,
+        "DEF最小": 6,
+        "HP最大": 16,
+        "HP最小": 15,
+        "IV1": 16653,
+        "IV2": 6195,
+        "IV在范围": 1,
+        "NXSeed平台偏移MS": -750,
+        "PIDHI": 1347,
+        "PIDLO": 49368,
+        "SPA最大": 2,
+        "SPA最小": 1,
+        "SPD最大": 7,
+        "SPD最小": 6,
+        "SPE最大": 19,
+        "SPE最小": 18,
+        "Seed最大索引": 2310,
+        "Seed模式": 1,
+        "Seed累计修正索引": 0,
+        "Seed路径中心": 0,
+        "TV单次消耗帧": 313,
+        "个体ATKIV": 8,
+        "个体DEFIV": 16,
+        "个体HPIV": 13,
+        "个体SPAIV": 1,
+        "个体SPDIV": 6,
+        "个体SPEIV": 19,
+        "个体性别": 0,
+        "个体性格": 10,
+        "临HI": 6195,
+        "临LO": 38838,
+        "临RAND": 6195,
+        "候HI": 38565,
+        "候LO": 46771,
+        "候选Seed十进制": 20281,
+        "候选全部同一Seed": 1,
+        "候选全部同一消耗帧": 0,
+        "候选同一Seed值": 5,
+        "候选同一Seed有效": 1,
+        "候选同一消耗帧": 30100,
+        "候选同一消耗帧有效": 1,
+        "候选权重Seed": 100,
+        "候选权重帧": 1,
+        "允许更新SeedMS本轮": 1,
+        "允许更新消耗帧本轮": 1,
+        "匹配": 0,
+        "反查算法": 199,
+        "命中ATKIV": 21,
+        "命中DEFIV": 6,
+        "命中HPIV": 16,
+        "命中SPAIV": 1,
+        "命中SPDIV": 7,
+        "命中SPEIV": 18,
+        "命中Seed": "DE3E",
+        "命中SeedMS": 56004,
+        "命中Seed索引": 1496,
+        "命中个体性别": 1,
+        "命中个体性格": 14,
+        "命中反查算法": 101,
+        "命中差索引": 5,
+        "命中消耗帧": 30100,
+        "命中野生PID尝试": 30,
+        "命中野生锁定性格": 14,
+        "差索引": 30,
+        "差索引绝对值": 30,
+        "当前MS": 56455,
+        "当前Seed": "4F39",
+        "当前候选MSE": 4185,
+        "当前候选Seed离群": 0,
+        "当前候选Seed距离": 5,
+        "当前候选TV帧离群": 0,
+        "当前候选TV帧落点": 23,
+        "当前候选TV帧距离": 23,
+        "当前候选剩余帧中心": 0,
+        "当前候选剩余帧离群": 0,
+        "当前候选剩余帧落点": 34,
+        "当前候选帧原始": 7233,
+        "当前候选离群": 0,
+        "当前候选绝对帧": 7233,
+        "当前候选距离": 34,
+        "当前反查算法": 104,
+        "当前消耗帧": 32905,
+        "当前野生槽打包表": [
+          3236434,
+          3236399,
+          3038250,
+          3038275,
+          3434553,
+          3434628,
+          3830885,
+          3830831,
+          3632682,
+          3632842,
+          4028985,
+          4029060
+        ],
+        "当前野生百分槽表": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          6,
+          6,
+          6,
+          6,
+          6,
+          7,
+          7,
+          7,
+          7,
+          7,
+          8,
+          8,
+          8,
+          8,
+          9,
+          9,
+          9,
+          9,
+          10,
+          11
+        ],
+        "御三家严格筛选": 0,
+        "性别阈值": 127,
+        "扫描结束索引": 1521,
+        "扫描起始索引": 1461,
+        "找到个体": 1,
+        "找到候选Seed": 1,
+        "投票忽略": 1,
+        "新HI": 38565,
+        "新LO": 46771,
+        "最佳候选MSE": 3045,
+        "最佳候选Seed离群": 0,
+        "最佳候选Seed距离": 5,
+        "最佳候选TV帧离群": 0,
+        "最佳候选TV帧距离": 23,
+        "最佳候选剩余帧离群": 0,
+        "最佳候选剩余帧距离": 4,
+        "最佳候选有效": 1,
+        "最佳候选离群": 0,
+        "最佳候选距离": 4,
+        "有效Seed容差": 30,
+        "有效最大消耗帧": 32905,
+        "有效最小消耗帧": 12905,
+        "本轮候选命中计数": 2,
+        "消耗帧实际执行修正量": 0,
+        "游戏版本": 1,
+        "目标全国图鉴编号": 47,
+        "目标消耗帧": 22905,
+        "目标索引": 1491,
+        "种子索引": 1521,
+        "识图性别": 1,
+        "识图性格": 14,
+        "调试日志输出": 0,
+        "跨组筛选收集启用": 1,
+        "跳过RAND": 51546,
+        "进入TV": 1,
+        "野生PID尝试": 100,
+        "野生PID尝试上限": 200,
+        "野生PID找到": 1,
+        "野生候选图鉴编号": 57,
+        "野生候选打包值": 3434553,
+        "野生候选最低等级": 52,
+        "野生候选最高等级": 52,
+        "野生候选等级": 52,
+        "野生候选等级范围": 1,
+        "野生槽验证启用": 1,
+        "野生等级值": 25515,
+        "野生遇敌值": 38565,
+        "野生遇敌槽": 4,
+        "野生遇敌百分值": 65,
+        "野生遭遇初始等级": 49,
+        "野生锁定性格": 10,
+        "预消耗帧": 12905
+      },
+      "expected_landings": [
+        [
+          1496,
+          30100,
+          101
+        ],
+        [
+          1496,
+          30138,
+          101
+        ]
+      ]
+    },
+    {
+      "id": "6abd271d-eb69-4b0e-8523-2d5cb9743f42/initial_window",
+      "root": "C:\\Users\\xiaoyu\\AppData\\Roaming\\auto-poke-rng\\scripts\\.frlg-runs\\6abd271d-eb69-4b0e-8523-2d5cb9743f42",
+      "constraints": {
+        "ATK最大": 9,
+        "ATK最小": 8,
+        "DEF最大": 12,
+        "DEF最小": 11,
+        "HP最大": 26,
+        "HP最小": 25,
+        "IV1": 24377,
+        "IV2": 63576,
+        "IV在范围": 0,
+        "NXSeed平台偏移MS": -750,
+        "PIDHI": 22948,
+        "PIDLO": 9330,
+        "SPA最大": 2,
+        "SPA最小": 1,
+        "SPD最大": 4,
+        "SPD最小": 3,
+        "SPE最大": 16,
+        "SPE最小": 15,
+        "Seed最大索引": 2310,
+        "Seed模式": 1,
+        "Seed累计修正索引": 5,
+        "Seed路径中心": 0,
+        "TV单次消耗帧": 313,
+        "个体ATKIV": 25,
+        "个体DEFIV": 23,
+        "个体HPIV": 25,
+        "个体SPAIV": 2,
+        "个体SPDIV": 30,
+        "个体SPEIV": 24,
+        "个体性别": 1,
+        "个体性格": 8,
+        "临HI": 63576,
+        "临LO": 36711,
+        "临RAND": 63576,
+        "候HI": 60233,
+        "候LO": 49654,
+        "候选Seed十进制": 36684,
+        "候选全部同一Seed": 0,
+        "候选全部同一消耗帧": 0,
+        "候选同一Seed值": 0,
+        "候选同一Seed有效": 0,
+        "候选同一消耗帧": -1,
+        "候选同一消耗帧有效": 0,
+        "候选权重Seed": 100,
+        "候选权重帧": 1,
+        "允许更新SeedMS本轮": 1,
+        "允许更新消耗帧本轮": 1,
+        "匹配": 0,
+        "反查算法": 199,
+        "命中ATKIV": 0,
+        "命中DEFIV": 0,
+        "命中HPIV": 0,
+        "命中SPAIV": 0,
+        "命中SPDIV": 0,
+        "命中SPEIV": 0,
+        "命中Seed": "",
+        "命中SeedMS": -1,
+        "命中Seed索引": -1,
+        "命中个体性别": 0,
+        "命中个体性格": 0,
+        "命中反查算法": 0,
+        "命中差索引": 0,
+        "命中消耗帧": -1,
+        "命中野生PID尝试": 0,
+        "命中野生锁定性格": 0,
+        "差索引": 20,
+        "差索引绝对值": 20,
+        "当前MS": 56272,
+        "当前Seed": "8F4C",
+        "当前候选MSE": 0,
+        "当前候选Seed离群": 0,
+        "当前候选Seed距离": 0,
+        "当前候选TV帧离群": 0,
+        "当前候选TV帧落点": 0,
+        "当前候选TV帧距离": 0,
+        "当前候选剩余帧中心": 0,
+        "当前候选剩余帧离群": 0,
+        "当前候选剩余帧落点": 0,
+        "当前候选绝对帧": 0,
+        "当前候选距离": 0,
+        "当前反查算法": 104,
+        "当前消耗帧": 23905,
+        "当前野生槽打包表": [
+          3236434,
+          3236399,
+          3038250,
+          3038275,
+          3434553,
+          3434628,
+          3830885,
+          3830831,
+          3632682,
+          3632842,
+          4028985,
+          4029060
+        ],
+        "当前野生百分槽表": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          6,
+          6,
+          6,
+          6,
+          6,
+          7,
+          7,
+          7,
+          7,
+          7,
+          8,
+          8,
+          8,
+          8,
+          9,
+          9,
+          9,
+          9,
+          10,
+          11
+        ],
+        "御三家严格筛选": 0,
+        "性别阈值": 127,
+        "扫描结束索引": 1511,
+        "扫描起始索引": 1471,
+        "找到个体": 0,
+        "找到候选Seed": 1,
+        "新HI": 60233,
+        "新LO": 49654,
+        "最佳候选MSE": 999999999,
+        "最佳候选Seed离群": 0,
+        "最佳候选Seed距离": 30000,
+        "最佳候选TV帧离群": 0,
+        "最佳候选TV帧距离": 30000,
+        "最佳候选剩余帧离群": 0,
+        "最佳候选剩余帧距离": 30000,
+        "最佳候选有效": 0,
+        "最佳候选离群": 0,
+        "最佳候选距离": 30000,
+        "有效Seed容差": 20,
+        "有效最大消耗帧": 23905,
+        "有效最小消耗帧": 21905,
+        "本轮候选命中计数": 0,
+        "消耗帧实际执行修正量": 0,
+        "游戏版本": 1,
+        "目标全国图鉴编号": 42,
+        "目标消耗帧": 22905,
+        "目标索引": 1491,
+        "种子索引": 1511,
+        "识图性别": 1,
+        "识图性格": 14,
+        "调试日志输出": 0,
+        "跨组筛选收集启用": 1,
+        "跳过RAND": 46136,
+        "进入TV": 1,
+        "野生PID尝试": 9,
+        "野生PID尝试上限": 200,
+        "野生PID找到": 1,
+        "野生候选图鉴编号": 47,
+        "野生候选打包值": 3236399,
+        "野生候选最低等级": 49,
+        "野生候选最高等级": 49,
+        "野生候选等级": 49,
+        "野生候选等级范围": 1,
+        "野生槽验证启用": 1,
+        "野生等级值": 8644,
+        "野生遇敌值": 60233,
+        "野生遇敌槽": 1,
+        "野生遇敌百分值": 33,
+        "野生遭遇初始等级": 55,
+        "野生锁定性格": 8,
+        "预消耗帧": 21905
+      },
+      "expected_landings": []
+    },
+    {
+      "id": "6abd271d-eb69-4b0e-8523-2d5cb9743f42/expanded_window",
+      "root": "C:\\Users\\xiaoyu\\AppData\\Roaming\\auto-poke-rng\\scripts\\.frlg-runs\\6abd271d-eb69-4b0e-8523-2d5cb9743f42",
+      "constraints": {
+        "ATK最大": 9,
+        "ATK最小": 8,
+        "DEF最大": 12,
+        "DEF最小": 11,
+        "HP最大": 26,
+        "HP最小": 25,
+        "IV1": 16653,
+        "IV2": 6195,
+        "IV在范围": 0,
+        "NXSeed平台偏移MS": -750,
+        "PIDHI": 1347,
+        "PIDLO": 49368,
+        "SPA最大": 2,
+        "SPA最小": 1,
+        "SPD最大": 4,
+        "SPD最小": 3,
+        "SPE最大": 16,
+        "SPE最小": 15,
+        "Seed最大索引": 2310,
+        "Seed模式": 1,
+        "Seed累计修正索引": 5,
+        "Seed路径中心": 0,
+        "TV单次消耗帧": 313,
+        "个体ATKIV": 8,
+        "个体DEFIV": 16,
+        "个体HPIV": 13,
+        "个体SPAIV": 1,
+        "个体SPDIV": 6,
+        "个体SPEIV": 19,
+        "个体性别": 0,
+        "个体性格": 10,
+        "临HI": 6195,
+        "临LO": 38838,
+        "临RAND": 6195,
+        "候HI": 38565,
+        "候LO": 46771,
+        "候选Seed十进制": 20281,
+        "候选全部同一Seed": 1,
+        "候选全部同一消耗帧": 1,
+        "候选同一Seed值": -1,
+        "候选同一Seed有效": 1,
+        "候选同一消耗帧": 30141,
+        "候选同一消耗帧有效": 1,
+        "候选权重Seed": 100,
+        "候选权重帧": 1,
+        "允许更新SeedMS本轮": 1,
+        "允许更新消耗帧本轮": 1,
+        "匹配": 0,
+        "反查算法": 199,
+        "命中ATKIV": 9,
+        "命中DEFIV": 12,
+        "命中HPIV": 25,
+        "命中SPAIV": 1,
+        "命中SPDIV": 3,
+        "命中SPEIV": 16,
+        "命中Seed": "32E9",
+        "命中SeedMS": 55905,
+        "命中Seed索引": 1490,
+        "命中个体性别": 1,
+        "命中个体性格": 14,
+        "命中反查算法": 101,
+        "命中差索引": -1,
+        "命中消耗帧": 30141,
+        "命中野生PID尝试": 1,
+        "命中野生锁定性格": 14,
+        "差索引": 30,
+        "差索引绝对值": 30,
+        "当前MS": 56455,
+        "当前Seed": "4F39",
+        "当前候选MSE": 3498,
+        "当前候选Seed离群": 0,
+        "当前候选Seed距离": 4,
+        "当前候选TV帧离群": 0,
+        "当前候选TV帧落点": 23,
+        "当前候选TV帧距离": 23,
+        "当前候选剩余帧中心": 0,
+        "当前候选剩余帧离群": 0,
+        "当前候选剩余帧落点": 37,
+        "当前候选帧原始": 7236,
+        "当前候选离群": 0,
+        "当前候选绝对帧": 7236,
+        "当前候选距离": 37,
+        "当前反查算法": 104,
+        "当前消耗帧": 32905,
+        "当前野生槽打包表": [
+          3236434,
+          3236399,
+          3038250,
+          3038275,
+          3434553,
+          3434628,
+          3830885,
+          3830831,
+          3632682,
+          3632842,
+          4028985,
+          4029060
+        ],
+        "当前野生百分槽表": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          6,
+          6,
+          6,
+          6,
+          6,
+          7,
+          7,
+          7,
+          7,
+          7,
+          8,
+          8,
+          8,
+          8,
+          9,
+          9,
+          9,
+          9,
+          10,
+          11
+        ],
+        "御三家严格筛选": 0,
+        "性别阈值": 127,
+        "扫描结束索引": 1521,
+        "扫描起始索引": 1461,
+        "找到个体": 1,
+        "找到候选Seed": 1,
+        "投票忽略": 1,
+        "新HI": 38565,
+        "新LO": 46771,
+        "最佳候选MSE": 3498,
+        "最佳候选Seed离群": 0,
+        "最佳候选Seed距离": 4,
+        "最佳候选TV帧离群": 0,
+        "最佳候选TV帧距离": 23,
+        "最佳候选剩余帧离群": 0,
+        "最佳候选剩余帧距离": 37,
+        "最佳候选有效": 1,
+        "最佳候选离群": 0,
+        "最佳候选距离": 37,
+        "有效Seed容差": 30,
+        "有效最大消耗帧": 32905,
+        "有效最小消耗帧": 12905,
+        "本轮候选命中计数": 1,
+        "消耗帧实际执行修正量": 0,
+        "游戏版本": 1,
+        "目标全国图鉴编号": 42,
+        "目标消耗帧": 22905,
+        "目标索引": 1491,
+        "种子索引": 1521,
+        "识图性别": 1,
+        "识图性格": 14,
+        "调试日志输出": 0,
+        "跨组筛选收集启用": 1,
+        "跳过RAND": 51546,
+        "进入TV": 1,
+        "野生PID尝试": 100,
+        "野生PID尝试上限": 200,
+        "野生PID找到": 1,
+        "野生候选图鉴编号": 57,
+        "野生候选打包值": 3434553,
+        "野生候选最低等级": 52,
+        "野生候选最高等级": 52,
+        "野生候选等级": 52,
+        "野生候选等级范围": 1,
+        "野生槽验证启用": 1,
+        "野生等级值": 25515,
+        "野生遇敌值": 38565,
+        "野生遇敌槽": 4,
+        "野生遇敌百分值": 65,
+        "野生遭遇初始等级": 55,
+        "野生锁定性格": 10,
+        "预消耗帧": 12905
+      },
+      "expected_landings": [
+        [
+          1490,
+          30141,
+          101
+        ]
+      ]
+    }
+  ],
+  "replay": {
+    "executable": "D:\\codex_project\\auto-poke-rng\\runtime\\bin\\frlg-v2-default-20261018\\Release\\poke-runtime.exe",
+    "build": "be8f51d13cf6",
+    "sha256": "7b0ef928388899ef10aef42a3f3e7b450de4397b171832707d2dd88e024221e2",
+    "results": [
+      {
+        "id": "d66029b3-0e5e-4ddc-bddb-011036f74170/initial_window",
+        "landings": [],
+        "milliseconds": 871,
+        "result": [
+          {
+            "result": 0
+          }
+        ]
+      },
+      {
+        "id": "d66029b3-0e5e-4ddc-bddb-011036f74170/expanded_window",
+        "landings": [
+          [
+            1496,
+            30100,
+            101
+          ],
+          [
+            1496,
+            30138,
+            101
+          ]
+        ],
+        "milliseconds": 13110,
+        "result": [
+          {
+            "result": 1
+          }
+        ]
+      },
+      {
+        "id": "6abd271d-eb69-4b0e-8523-2d5cb9743f42/initial_window",
+        "landings": [],
+        "milliseconds": 928,
+        "result": [
+          {
+            "result": 0
+          }
+        ]
+      },
+      {
+        "id": "6abd271d-eb69-4b0e-8523-2d5cb9743f42/expanded_window",
+        "landings": [
+          [
+            1490,
+            30141,
+            101
+          ]
+        ],
+        "milliseconds": 13582,
+        "result": [
+          {
+            "result": 1
+          }
+        ]
+      }
+    ]
+  },
+  "faulty_code": {
+    "commit": "be8f51d",
+    "frlg_project_calibration.cpp": {
+      "sha256": "2bfb9ec6827baa85ecb58489df141a8ad855837da1be2379cf70e41cfae114da"
+    },
+    "frlg_calibration.cpp": {
+      "sha256": "ad5a30b0e21e836f37ad1b7bcc50fb94e7ecabd42954a3e0286f9affee463d8b"
+    }
+  }
+}
