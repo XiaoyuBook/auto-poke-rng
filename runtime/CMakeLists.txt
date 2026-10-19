@@ -277,7 +277,7 @@ add_executable(frlg-calibration-tests tests/frlg_calibration_tests.cpp)
 target_link_libraries(frlg-calibration-tests PRIVATE runtime_core)
 add_custom_command(TARGET frlg-calibration-tests POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:frlg-calibration-tests> $<TARGET_FILE_DIR:frlg-calibration-tests> COMMAND_EXPAND_LISTS)
-add_test(NAME runtime-frlg-calibration-v2 COMMAND frlg-calibration-tests)
+add_test(NAME runtime-frlg-calibration-v2 COMMAND frlg-calibration-tests "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/frlg-policy3-real.json")
 add_executable(frlg-audio-tests tests/frlg_audio_tests.cpp)
 target_link_libraries(frlg-audio-tests PRIVATE runtime_core)
 add_custom_command(TARGET frlg-audio-tests POST_BUILD

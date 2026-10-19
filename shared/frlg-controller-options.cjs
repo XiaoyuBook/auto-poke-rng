@@ -1,6 +1,7 @@
 // Version 2 marks a choice made after V2 became the default. An old persisted
 // controller_version=1 is a historical default, not an explicit opt-out.
 const selectionVersion = 2;
+const calibrationPolicyVersion = 3;
 const scalarKeys = ['precalibration_seed_ns1', 'precalibration_seed_ns2', 'precalibration_frame_ns1', 'precalibration_frame_ns2'];
 const v2Keys = ['policy_version', 'tv_adv_per_frame', 'calibration_max_attempts', 'calibration_f1_probe', 'calibration_menu_probe'];
 function normalizeFrlgControllerOptions(value) {
@@ -17,9 +18,9 @@ function normalizeFrlgControllerOptions(value) {
     if (migrated) for (const key of scalarKeys) delete options[key];
     delete options.seed_calibration_scheme;
     delete options.frame_parity_scheme;
-    if (options.policy_version == null || options.policy_version === 1) options.policy_version = 2;
+    if (options.policy_version == null || [1, 2].includes(options.policy_version)) options.policy_version = calibrationPolicyVersion;
     options.tv_adv_per_frame ??= 313;
   }
   return options;
 }
-module.exports = { normalizeFrlgControllerOptions, selectionVersion };
+module.exports = { normalizeFrlgControllerOptions, selectionVersion, calibrationPolicyVersion };

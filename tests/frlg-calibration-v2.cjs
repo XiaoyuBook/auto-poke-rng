@@ -9,7 +9,7 @@ const { RuntimeClient } = require('../electron/runtime-client.cjs');
 const { loadFixture, copySource } = require('./frlg-generator-fixture.cjs');
 
 test('native V2 synthetic decision scenarios and signed decomposition', () => {
-  const result = spawnSync(path.resolve(__dirname, '../runtime/build/Release/frlg-calibration-tests.exe'), [],
+  const result = spawnSync(path.resolve(__dirname, '../runtime/build/Release/frlg-calibration-tests.exe'), [path.resolve(__dirname,'fixtures/frlg-policy3-real.json')],
     { encoding: 'utf8', windowsHide: true, timeout: 30000 });
   assert.equal(result.status, 0, result.stderr + String(result.error || ''));
   assert.match(result.stdout, /2,000,001 signed decompositions passed/);

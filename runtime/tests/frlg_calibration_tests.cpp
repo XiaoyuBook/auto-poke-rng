@@ -11,11 +11,12 @@ using namespace poke;
 using namespace poke::frlg;
 namespace {
 int assertions=0;
-void check(bool ok,const std::string& message){++assertions;if(!ok)throw std::runtime_error(message);}
+std::string last_check;
+void check(bool ok,const std::string& message){++assertions;last_check=message;if(std::getenv("FRLG_CALIBRATION_TRACE"))std::cerr<<assertions<<": "<<message<<'\n';if(!ok)throw std::runtime_error(message);}
 template<class F> void rejects(F f,const char* message){bool rejected=false;try{f();}catch(const std::exception&){rejected=true;}check(rejected,message);}
 Json config(bool tv=false,int f2=200) {
     Json times=Json::array();for(int i=0;i<50;++i)times.push_back(1000+i*17);
-    return {{"controller_version",2},{"policy_version",2},{"tv_adv_per_frame",313},{"tv_enabled",tv},
+    return {{"controller_version",2},{"policy_version",3},{"tv_adv_per_frame",313},{"tv_enabled",tv},
         {"target_seed_index",20},{"target_adv",10000},{"seed_base_ms",5000},{"seed_times",times},
         {"initial_request",{{"seed_ms",5000},{"f1",0},{"tv",tv?10:0},{"f2",f2},{"menu",false}}}};
 }
@@ -24,10 +25,55 @@ Json round(CalibrationSession& s,Json observation){check(s.begin(),"attempt star
 std::string action(const Json& d){return d.at("action").get<std::string>();}
 void no_axis_changes(const CalibrationRequest& a,const CalibrationRequest& b){check(a.key()==b.key(),"request held exactly");}
 }
-int main() {
+int main(int argc,char** argv) {
     try {
+        if(argc!=2)throw std::runtime_error("Pass frlg-policy3-real.json to include real-request regressions");
+        Json real;std::ifstream real_file(argv[1]);real_file>>real;
         for(int64_t e=-1000000;e<=1000000;++e){auto p=calibration_phase(e);if(p.q*313+p.r!=e||p.r<-156||p.r>156||((e%2+2)%2)!=(((p.q+p.r)%2+2)%2))throw std::runtime_error("signed phase identity");}
         check(calibration_phase(-314).q==-1&&calibration_phase(-314).r==-1,"negative boundary");
+        {
+            const auto actual_config=[&](const Json& request) {
+                auto c=config(true);c.erase("seed_times");c["initial_request"]=request;
+                c["target_seed_index"]=real.at("target_seed_index");c["target_adv"]=real.at("target_adv");
+                c["seed_base_ms"]=request.at("seed_ms");return c;
+            };
+            for(const auto& test:real.at("f2_cases")) {
+                const auto baseline=test.at("baseline");CalibrationSession s(actual_config(baseline.back().at("request")));
+                for(int seq=1;seq<=test.at("dispatch").get<int>();++seq) {
+                    Json obs=Json::object();for(const auto& row:baseline)if(row.at("seq")==seq)obs=row.at("observation");
+                    round(s,obs);
+                }
+                check(action(s.decision())=="F2","real split-circle phase baseline can dispatch a verifiable F2 probe");
+                check(s.next_request().f2==baseline.back().at("request").at("f2").get<int>()+test.at("delta").get<int>(),"real F2 request delta preserved");
+                for(const auto& row:test.at("response")) {
+                    check(s.next_request().key()==CalibrationRequest::parse(row.at("request")).key(),"never replay a different historical request as a response");
+                    round(s,row.at("observation"));
+                }
+                check(action(s.decision())=="ACCEPT","actual matching-request observations verify the local phase response despite q changes");
+                check(s.snapshot().at("success").is_null(),"phase verification never claims real shiny success");
+            }
+            const auto rows=real.at("circle_baseline");CalibrationSession s(actual_config(rows.front().at("request")));
+            for(const auto& row:rows)round(s,row.at("observation"));
+            check(action(s.decision())=="TV_NEIGHBOR","real candidate bounds and two unique phases allow a bounded neighboring TV comparison");
+            const auto p=s.snapshot().at("probe");
+            check(p.at("candidate").at("tv")==p.at("baseline").at("tv").get<int>()+1,"real negative-circle evidence proposes one adjacent TV step");
+            check(p.at("candidate").at("f2")==p.at("baseline").at("f2"),"validated real F2 baseline preserved");
+            check(p.at("limit")==12&&p.at("paired")==true,"neighbor trial has finite return-control blocks");
+            const auto mixed=real.at("mixed_circles");CalibrationSession varying(actual_config(mixed.front().at("request")));
+            for(const auto& row:mixed) {
+                if(!varying.snapshot().at("probe").is_null())break;
+                round(varying,row.at("observation"));
+            }
+            check(varying.snapshot().at("probe").at("kind")=="TV_NEIGHBOR","real -1/-2 circle variation can propose a finite distribution comparison");
+            check(varying.snapshot().at("probe").at("candidate").at("f2")==mixed.front().at("request").at("f2"),"real multi-circle noise does not undo the effective F2 baseline");
+            for(const auto& row:real.at("partial")) {
+                CalibrationSession bounded(actual_config(row.at("request")));round(bounded,row.at("observation"));
+                const auto e=bounded.last_round().at("evidence");
+                check(!e.at("joint_known").get<bool>()&&e.at("adv_error").is_null()&&e.at("q").is_null(),"real multi-ADV individual remains unresolved");
+                check(e.at("frame_bounds").at("q_min")==-1&&e.at("frame_bounds").at("q_max")==-1,"all real candidates establish the same non-target circle");
+                check(bounded.decision().at("coverage").at("circle_evidence").size()==1,"one candidate set is one bounded round");
+            }
+        }
         {
             CalibrationSession s(config());round(s,landing(6));round(s,landing(6));round(s,landing(6));
             check(action(s.decision())=="F2","F2 probe dispatched");const auto executed=s.snapshot().at("last_executed_request");
@@ -58,13 +104,13 @@ int main() {
             check(s.next_request().f2==200&&s.next_request().tv==10&&!s.next_request().menu,"F1 probe never compensates other axes");
             round(s,landing(0));round(s,landing(2));check(action(s.decision())=="ACCEPT","two target-circle even samples validate F1");
             CalibrationSession even_elsewhere(config(true));for(int e:{314,314,314,314,314,314})round(even_elsewhere,landing(e));
-            check(action(even_elsewhere.decision())=="TV","adjacent-circle parity cannot prove target-circle parity");
+            check(even_elsewhere.snapshot().at("probe").at("kind")=="TV_NEIGHBOR"&&even_elsewhere.next_request().f1==0,"adjacent-circle parity cannot prove target-circle parity");
         }
         {
             CalibrationSession s(config(true));const auto initial=s.next_request();
             for(int e:{0,313,0,313,0,313,0,313,0,313}){round(s,landing(e));no_axis_changes(initial,s.next_request());}
             for(int q:{-2,-1,1,2}){CalibrationSession fixed(config(true));for(int i=0;i<6;++i)round(fixed,landing(q*313));
-                check(action(fixed.decision())=="TV"&&fixed.next_request().tv==10-(q>0?1:-1),"persistent q +/-1 and +/-2 covered");
+                check(fixed.snapshot().at("probe").at("kind")=="TV_NEIGHBOR"&&fixed.next_request().tv==10-(q>0?1:-1),"persistent q +/-1 and +/-2 covered by finite return comparison");
                 check(fixed.next_request().f2==200,"TV movement not undone by F2");}
             CalibrationSession boundary(config(true));for(int i=0;i<6;++i)round(boundary,landing(i%2?156:-156));
             check(boundary.next_request().f2==200,"circular boundary never creates false zero or opposite correction");
@@ -139,9 +185,8 @@ int main() {
             const auto b=s.next_request();check(b.f2==194,"fine delta is even");
             for(int i=0;i<4;++i){s.complete(landing(6));no_axis_changes(b,s.next_request());}
             check(s.snapshot().at("attempts")==3&&s.snapshot().at("records").size()==3,"candidate/reading updates deduplicate one round");
-            round(s,landing(0));round(s,landing(313));check(action(s.decision())=="PROBE_WAIT","one adjacent ring does not invalidate F2 response");
-            round(s,landing(0));check(action(s.decision())=="ACCEPT","same-circle F2 response validated");
-            check(s.snapshot().at("records").size()==6,"raw history retained across F2");
+            round(s,landing(0));round(s,landing(313));check(action(s.decision())=="ACCEPT","two consistent phases with a shared circle verify F2 without chasing adjacent-ring noise");
+            check(s.snapshot().at("records").size()==5,"raw history retained across F2");
         }
         {
             CalibrationSession s(config());for(int i=0;i<4;++i)round(s,landing(1));check(action(s.decision())=="F1","odd quartet triggers");
@@ -198,6 +243,7 @@ int main() {
             check(resumed.snapshot().at("state")=="VERIFY","restored incumbent verified first without near claim");
             auto legacy=checkpoint;legacy["tv_adv_per_frame"]=314;rejects([&]{resumed.restore(legacy);},"314 cache isolated");
             legacy=checkpoint;legacy["policy_version"]=1;rejects([&]{resumed.restore(legacy);},"faulty policy 1 checkpoint isolated");
+            legacy=checkpoint;legacy["policy_version"]=2;rejects([&]{resumed.restore(legacy);},"policy 2 checkpoint cannot import unverified policy 3 trials");
             legacy=checkpoint;legacy["schema"]=1;rejects([&]{resumed.restore(legacy);},"legacy scalar schema isolated");
             auto other=config();other["target_adv"]=10002;CalibrationSession target(other);rejects([&]{target.restore(checkpoint);},"full target cache isolation");
             auto bounded=config();bounded["max_attempts"]=1;CalibrationSession new_run(bounded);new_run.restore(checkpoint);
@@ -217,7 +263,7 @@ int main() {
         }
         {
             CalibrationSession s(config());for(int i=0;i<4;++i)round(s,landing(2));
-            for(int i=0;i<6;++i)round(s,landing(2));
+            for(int i=0;i<8;++i)round(s,landing(2));
             check(action(s.decision())=="ROLLBACK"&&s.next_request().f2==200,"unchanged +2 cannot masquerade as a verified -2 response");
             check(s.snapshot().at("model_conflicts")==1,"one failed action counts one model conflict");
             for(int i=0;i<3;++i)round(s,Json::object());
@@ -228,8 +274,8 @@ int main() {
             for(int i=0;i<15;++i)round(s,landing(i%2?313:0));
             check(s.snapshot().at("probe").at("paired")==true&&s.snapshot().at("probe").at("recovery")==true,"stagnation starts bounded paired recovery");
             std::vector<int> requests;
-            for(int i=0;i<8;++i){const int tv=s.next_request().tv;requests.push_back(tv);round(s,landing(tv==10?313:0));}
-            check(requests==std::vector<int>({10,10,9,9,9,9,10,10}),"A B B A blocks each use two actual attempts");
+            for(int i=0;i<12;++i){const int tv=s.next_request().tv;requests.push_back(tv);round(s,landing(tv==10?313:0));}
+            check(requests==std::vector<int>({10,10,10,9,9,9,9,9,9,10,10,10}),"A B B A blocks each use three actual attempts");
             check(action(s.decision())=="ACCEPT"&&s.next_request().tv==9,"paired comparison uses target-circle opportunities");
         }
         {
@@ -262,10 +308,119 @@ int main() {
             rejects([&]{s.record_wait("f2",-1);},"illegal transmitted wait rejected");
         }
         {
+            // Circle validation is separate from the phase estimate, not removed.
+            CalibrationSession shifted(config(true));round(shifted,landing(39));round(shifted,landing(352));
+            check(action(shifted.decision())=="F2","matching phases across q=0/1 form a usable frozen baseline");
+            for(int i=0;i<8;++i)round(shifted,landing(i%2?1253:940));
+            check(action(shifted.decision())=="ROLLBACK"&&shifted.next_request().f2==200,"correct wrapped phase cannot conceal an unrelated multi-circle shift");
+            check(shifted.snapshot().at("model_conflicts")==0,"circle uncertainty is not a disproved phase model");
+            CalibrationSession stale(config(true));round(stale,landing(39));
+            for(int i=0;i<20;++i)round(stale,Json::object());round(stale,landing(39));
+            check(stale.next_request().f2==200&&stale.snapshot().at("probe").is_null(),"an expired phase baseline cannot dispatch an impossible probe");
+            CalibrationSession tiny(config());for(int i=0;i<4;++i)round(tiny,landing(2));
+            round(tiny,landing(1));round(tiny,landing(1));
+            check(action(tiny.decision())!="ACCEPT","one ADV of natural jitter cannot validate a two ADV command");
+            for(int i=0;i<6;++i)round(tiny,Json::object());
+            check(action(tiny.decision())=="ROLLBACK"&&tiny.snapshot().at("success").is_null(),"unknown response spends finite budget without inventing a success");
+        }
+        {
+            for(const std::string mode:{"bounded_gain","late_drift","unknown","distant_outliers","uncertain_control"}) {
+                CalibrationSession s(config(true));for(int e:{-310,-312,-627})round(s,landing(e));
+                check(action(s.decision())=="TV_NEIGHBOR","mixed neighboring circles dispatch without requiring five same-circle votes");
+                const auto baseline=s.next_request();const auto candidate=CalibrationRequest::parse(s.snapshot().at("probe").at("candidate"));
+                check(candidate.tv==baseline.tv+1&&candidate.f2==baseline.f2&&candidate.seed_ms==baseline.seed_ms,"neighbor comparison changes only TV");
+                for(int i=0;i<12;++i) {
+                    const bool b=s.next_request().tv==candidate.tv;Json obs;
+                    if(b) {
+                        if(mode=="unknown")obs=Json::object();
+                        else if(mode=="uncertain_control"&&i>=5)obs=landing(0,21);
+                        else if(mode=="distant_outliers"&&i>=5)obs=landing(939);
+                        else obs={{"candidates",Json::array({{{"seed_index",20},{"adv",9999}},{{"seed_index",20},{"adv",10001}}})}};
+                    } else if(mode=="uncertain_control"&&i%3)obs=Json::object();
+                    else obs=landing(mode=="late_drift"&&i>=9?0:i%2?-313:-626);
+                    round(s,obs);
+                    if(i<11)check(!s.snapshot().at("probe").is_null(),"return block is required before accepting a TV distribution change");
+                }
+                const bool gain=mode=="bounded_gain";
+                check(action(s.decision())==(gain?"ACCEPT":"ROLLBACK"),"TV coverage is conservative about late drift, unknowns and outliers");
+                check(s.next_request().tv==(gain?candidate.tv:baseline.tv)&&s.next_request().f2==baseline.f2,"failed coverage comparison restores TV while preserving F2");
+                check(s.snapshot().at("success").is_null(),"even guaranteed candidate-set target-circle coverage is not a shiny result");
+                if(gain)check(s.snapshot().at("records").at(6).at("evidence").at("joint_known")==false,"partial coverage never becomes unique ADV evidence");
+                if(mode=="uncertain_control")check(s.decision().at("probe_comparison").at("baseline").at("target_upper")==4,"unknown baseline rounds retain their possible target coverage");
+            }
+            CalibrationSession conflicting(config(true));
+            Json ambiguous={{"candidates",Json::array({{{"seed_index",20},{"adv",9687}},{{"seed_index",20},{"adv",10000}}})}};
+            for(int i=0;i<8;++i)round(conflicting,ambiguous);
+            check(conflicting.snapshot().at("probe").is_null()&&conflicting.next_request().tv==10,"candidate sets disagreeing about target coverage cannot license a TV direction");
+            ambiguous["overflow"]=true;round(conflicting,ambiguous);
+            check(!conflicting.last_round().at("evidence").contains("frame_bounds"),"truncated candidate sets cannot provide conservative bounds");
+        }
+        {
+            CalibrationSession s(config());round(s,landing(0,23));round(s,landing(0,23));
+            check(s.next_request().seed_ms==4949,"first Seed step follows the existing table sign");
+            for(int seed:{18,17,18})round(s,landing(0,seed));
+            check(action(s.decision())=="ROLLBACK"&&s.next_request().seed_ms==5000,"repeated reverse Seed observations stop an overshoot early");
+            check(s.snapshot().at("seed_trials").back().at("outcome")=="overshoot","overshoot remains explicit evidence");
+            const auto checkpoint=s.snapshot();CalibrationSession restored(config());restored.restore(checkpoint);
+            check(restored.snapshot().at("seed_trials").empty(),"a fresh process revalidates distribution rather than retaining an old overshoot veto");
+            round(s,landing(0,23));round(s,landing(0,23));
+            check(s.next_request().seed_ms==4983&&s.next_request().f2==200,"same-context retry uses a smaller legal table step and leaves frame calibration alone");
+            for(int i=0;i<6;++i)round(s,Json::object());
+            check(action(s.decision())=="ROLLBACK"&&s.snapshot().at("seed_trials").back().at("outcome")=="inconclusive","unknown Seed response does not become negative evidence");
+            while(s.snapshot().at("attempts").get<int>()<54)round(s,Json::object());
+            round(s,landing(0,23));round(s,landing(0,23));
+            check(s.next_request().seed_ms==4949,"old overshoot memory expires and permits rechecking a changed distribution");
+        }
+        {
+            // Real Seed table cells and matching-request observations from the
+            // first overshoot. This is a component check, not a full-run replay.
+            const auto rows=real.at("seed_overshoot"),table=real.at("seed_table_window");
+            auto c=config(true);c["target_seed_index"]=real.at("target_seed_index");c["target_adv"]=real.at("target_adv");
+            c["initial_request"]=rows.front().at("request");c["seed_base_ms"]=table.at("initial_seed_ms");
+            c["seed_times"]=Json::array();for(int i=0;i<1502;++i)c["seed_times"].push_back(nullptr);
+            for(size_t i=0;i<table.at("ms").size();++i)c["seed_times"][table.at("first_index").get<int>()+i]=table.at("ms").at(i);
+            CalibrationSession s(c);
+            round(s,rows.at(0).at("observation"));round(s,rows.at(1).at("observation"));
+            check(s.next_request().seed_ms==55753,"actual sparse table reproduces the 50 ms candidate");
+            for(size_t i=2;i<5;++i) {
+                check(s.next_request().key()==CalibrationRequest::parse(rows.at(i).at("request")).key(),"real Seed response is used only for its exact sent request");
+                round(s,rows.at(i).at("observation"));
+            }
+            check(action(s.decision())=="ROLLBACK"&&s.next_request().seed_ms==55803,"three actual negative Seed observations retain an overshoot result");
+            // The next observation is explicitly synthetic at the restored
+            // request. Never reuse old 55753 ms rounds as a new response.
+            const Json positive={{"candidates",Json::array({{{"seed_index",1493},{"adv",22905}}})}};
+            round(s,positive);
+            check(s.snapshot().at("probe").at("kind")=="F2"&&s.next_request().seed_ms==55803,"frame evidence can proceed while a Seed retry waits for fresh observations");
+        }
+        {
+            for(int direction:{-1,1}) {
+                CalibrationSession s(config());round(s,landing(0,20+3*direction));round(s,landing(0,20+3*direction));
+                for(int i=0;i<3;++i)round(s,landing(0,20+5*direction));
+                check(action(s.decision())=="ROLLBACK"&&s.snapshot().at("seed_trials").back().at("outcome")=="worse","repeated worse Seed distribution is explicit failure evidence in either direction");
+                round(s,landing(0,20+3*direction));round(s,landing(0,20+3*direction));
+                check(s.next_request().seed_ms==5000-17*direction,"a worse Seed response shrinks the next table step rather than repeating it");
+            }
+        }
+        {
+            CalibrationSession s(config(true));for(int i=0;i<3;++i)round(s,landing(319));
+            round(s,landing(339));round(s,landing(339));
+            round(s,landing(319));round(s,landing(319));
+            round(s,landing(339));round(s,landing(339));
+            for(int i=0;i<40;++i) {
+                const auto p=s.snapshot().at("probe");if(p.is_object()&&p.value("paired",false))break;
+                round(s,landing(319));
+            }
+            check(!s.snapshot().at("probe").is_null()&&s.snapshot().at("probe").at("kind")=="F2","two contradictory responses eventually permit a finite paired model rebuild");
+            const int baseline=s.next_request().f2;
+            for(int i=0;i<8;++i)round(s,landing(s.next_request().f2==baseline?319:6));
+            check(action(s.decision())=="ROLLBACK","a paired F2 probe cannot use an unrelated target-circle improvement to bypass phase response validation");
+        }
+        {
             const auto directory=std::filesystem::temp_directory_path()/wide("frlg-v2-store-"+uuid());std::filesystem::create_directories(directory);
             const auto path=directory/L"v2.json";
             try {
-                Json context={{"controller_version",2},{"policy_version",2},{"tv_adv_per_frame",313},{"seed_key","seed-scene"},{"frame_key","route-scene"}};
+                Json context={{"controller_version",2},{"policy_version",3},{"tv_adv_per_frame",313},{"seed_key","seed-scene"},{"frame_key","route-scene"}};
                 auto c=config();c["context"]=context;CalibrationSession s(c);round(s,landing(0));
                 precalibration::write_v2_record(path,context,s.snapshot());
                 check(!precalibration::read_v2_record(path,context).is_null(),"compatible unfinished checkpoint loads");
@@ -285,5 +440,5 @@ int main() {
             std::filesystem::remove_all(directory);
         }
         std::cout<<"FRLG V2: "<<assertions<<" checks + 2,000,001 signed decompositions passed\n";return 0;
-    }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
+    }catch(const std::exception& e){std::cerr<<"After check "<<assertions<<" ("<<last_check<<"): "<<e.what()<<'\n';return 1;}
 }

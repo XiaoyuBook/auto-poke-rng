@@ -1,6 +1,7 @@
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { createHash } = require('node:crypto');
+const { calibrationPolicyVersion } = require('../shared/frlg-controller-options.cjs');
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 async function inspectFrlgProject(main, text, readFile = fs.readFile) {
   const v2 = text.includes('# FRLG_CALIBRATION_V2 controller_version=2');
@@ -22,7 +23,7 @@ async function inspectFrlgProject(main, text, readFile = fs.readFile) {
   }
   if (options.controller_version !== 2 || !v2) stale();
   const config = JSON.parse(await readFile(path.join(path.dirname(main), 'calibration_v2.json'), 'utf8'));
-  if (config.controller_version !== 2 || config.policy_version !== 2 || config.tv_adv_per_frame !== 313) throw Error('V2 执行配置必须使用 controller=2 / policy=2 / K=313。');
+  if (config.controller_version !== 2 || config.policy_version !== calibrationPolicyVersion || config.tv_adv_per_frame !== 313) throw Error(`V2 执行配置必须使用 controller=2 / policy=${calibrationPolicyVersion} / K=313。`);
   if (JSON.stringify(config) !== JSON.stringify(manifest.runtime_overrides?.calibration_v2)) throw Error('V2 执行配置与生成清单不一致，请重新生成。');
   if (scriptSha256 !== config.context?.frame_identity?.script_sha256) throw Error('V2 脚本与生成指纹不一致，请重新生成。');
   for (const [name, hash] of Object.entries(config.context.frame_identity.timing_libraries || {})) {

@@ -6,7 +6,7 @@ it('migrates missing/old settings, persists V2 and keeps unrelated route prefere
   for (const value of [null, {}, { controller_version: 1, precalibration_frame_ns2: 1631, seed_startup_scheme: 1, update_precalibration: true }]) {
     localStorage.setItem('auto-poke-frlg-run:old', JSON.stringify(value));
     const result = loadFrlgRunOptions('old');
-    expect(result).toMatchObject({ controller_version: 2, controller_selection_version: 2, policy_version: 2, tv_adv_per_frame: 313 });
+    expect(result).toMatchObject({ controller_version: 2, controller_selection_version: 2, policy_version: 3, tv_adv_per_frame: 313 });
     expect(result).not.toHaveProperty('precalibration_frame_ns2');
     expect(JSON.parse(localStorage.getItem('auto-poke-frlg-run:old')!)).toEqual(result);
     if (value?.controller_version === 1) expect(result).toMatchObject({ seed_startup_scheme: 1, update_precalibration: true });

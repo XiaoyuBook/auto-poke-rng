@@ -247,7 +247,7 @@ void validate_project(const std::filesystem::path& root,const std::string& scrip
     }
     require(options.value("controller_version",0)==2 && v2 && std::filesystem::is_regular_file(root/L"calibration_v2.json"),stale);
     const auto config=read_json(root/L"calibration_v2.json","V2 执行配置无法读取: ");
-    require(config.value("controller_version",0)==2 && config.value("policy_version",0)==2 && config.value("tv_adv_per_frame",0)==313,"V2 执行配置必须使用 controller=2 / policy=2 / K=313");
+    require(config.value("controller_version",0)==2 && config.value("policy_version",0)==3 && config.value("tv_adv_per_frame",0)==313,"V2 执行配置必须使用 controller=2 / policy=3 / K=313");
     require(config==manifest.at("runtime_overrides").at("calibration_v2"),"V2 执行配置与生成清单不一致，请重新生成");
     require(Json(hash(script))==config.at("context").at("frame_identity").at("script_sha256"),"V2 脚本与生成指纹不一致，请重新生成");
     for(const auto& [name,expected]:config.at("context").at("frame_identity").at("timing_libraries").items()) {

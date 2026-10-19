@@ -278,6 +278,9 @@ export function FrlgAutomationWorkspace({ profile = defaultFrlgSaveProfile, onOp
             <div><dt>圈内 r</dt><dd>{bingoRun?.calibration?.observation?.r ?? '未判定'}</dd></div>
           </dl>
           <p className="frlg-run-lock-note">观察：{calibrationEvidenceLabels[bingoRun?.calibration?.observation?.confidence || 'unknown'] || '未判定'}</p>
+          {bingoRun?.calibration?.observation?.confidence !== 'independent_landing' && bingoRun?.calibration?.observation?.frameBounds && <p className="frlg-run-lock-note">
+            候选范围：ADV 误差 {bingoRun.calibration.observation.frameBounds.advErrorMin}..{bingoRun.calibration.observation.frameBounds.advErrorMax}；圈位 {bingoRun.calibration.observation.frameBounds.circleMin}..{bingoRun.calibration.observation.frameBounds.circleMax}。实际 ADV 仍未确定。
+          </p>}
           <p className="frlg-run-lock-note">实际尝试 {bingoRun?.calibration?.attempts ?? 0} · 保持剩余 {bingoRun?.calibration?.holdRemaining ?? 0} · 探测剩余 {bingoRun?.calibration?.probeRemaining ?? 0}。目标出闪后直接成功；未知落点保留为未判定。</p>
         </div>
       </section> : <FrlgBingoBoard key={`${profileId}:${bingoRun?.runId || 'idle'}`} state={bingoRun?.bingo} compact />}</div>

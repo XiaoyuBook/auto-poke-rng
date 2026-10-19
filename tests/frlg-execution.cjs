@@ -32,7 +32,7 @@ function harness({ beforePrepare, outcome = 'completed', immediateDone = false, 
     userData: 'D:/test-data', store, log: (...args) => { logs.push(args[0]); logRows.push(args); }, notifications: { wantsTaskImage, notifyTask: async (...args) => calls.push(args) },
     captureImage, encodeNotificationImage,
     readFile: async file => file === 'manifest.json' ? JSON.stringify({ plan }) : 'PRINT test', makeDirectory: async () => {},
-    inspectProject: async () => ({ manifest: { plan }, controllerVersion: preparedOptions.controller_version, policyVersion: preparedOptions.controller_version === 2 ? 2 : undefined, tvAdvPerFrame: preparedOptions.controller_version === 2 ? 313 : 314, scriptSha256: 'a'.repeat(64) }),
+    inspectProject: async () => ({ manifest: { plan }, controllerVersion: preparedOptions.controller_version, policyVersion: preparedOptions.controller_version === 2 ? 3 : undefined, tvAdvPerFrame: preparedOptions.controller_version === 2 ? 313 : 314, scriptSha256: 'a'.repeat(64) }),
     runtimeIdentity: async () => ({ runtimePath: 'D:/test-runtime/poke-runtime.exe', runtimeSha256: 'b'.repeat(64), buildId: 'test-build' }),
   });
   const invoke = (name, args) => handlers.get('frlg-automation:' + name)(event, args);
@@ -48,8 +48,8 @@ test('ordinary starts migrate absent and old legacy options to V2 and expose the
     assert.equal(prepared.controller_version, 2); assert.equal(prepared.tv_adv_per_frame, 313);
     assert.equal(prepared.precalibration_frame_ns2, undefined);
     assert.equal(state.executionIdentity.controllerVersion, 2);
-    assert.equal(state.executionIdentity.policyVersion, 2);
-    assert.ok(h.logs.some(line => line.includes('controller=2 · K=313 · policy=2 · build=test-build')));
+    assert.equal(state.executionIdentity.policyVersion, 3);
+    assert.ok(h.logs.some(line => line.includes('controller=2 · K=313 · policy=3 · build=test-build')));
     h.done(); await h.service.settled();
   }
 });
@@ -67,9 +67,9 @@ test('V2 decisions reach status and diagnostics; only this target can supply shi
   const diagnostics = [];
   const h = harness({ store: { diagnostic: (...args) => diagnostics.push(args) } });
   await h.invoke('start', { request: plan.request, profileId: 'v2-save', options: { controller_version:2, auto_complete_pokedex:true } });
-  h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_INIT|' + JSON.stringify({controller_version:2,policy_version:2,tv_adv_per_frame:313,restored:false})});
+  h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_INIT|' + JSON.stringify({controller_version:2,policy_version:3,tv_adv_per_frame:313,restored:false})});
   assert.equal((await h.invoke('state')).executionIdentity.nativeInitialized,true);
-  const decision = { controller_version:2,policy_version:2,tv_adv_per_frame:313,state:'HOLD',reason:'目标圈可达，保持两轮',
+  const decision = { controller_version:2,policy_version:3,tv_adv_per_frame:313,state:'HOLD',reason:'目标圈可达，保持两轮',
     attempts:30,run_attempts:2,hold_remaining:2,probe_remaining:0,target_species_id:42,action:'HOLD' };
   h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_V2|' + JSON.stringify(decision)});
   assert.deepEqual((await h.invoke('state')).calibration,{version:2,state:'HOLD',reason:decision.reason,attempts:2,holdRemaining:2,probeRemaining:0});
@@ -77,6 +77,12 @@ test('V2 decisions reach status and diagnostics; only this target can supply shi
   h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_V2|' + JSON.stringify({...decision,state:'VERIFY',
     observation:{confidence:'independent_landing',seed_error:-1,seed_index:1490,seed_index_known:true,adv:30141,adv_error:7236,q:23,r:37}})});
   assert.deepEqual((await h.invoke('state')).calibration.observation,{confidence:'independent_landing',seedError:-1,seedIndex:1490,actualAdv:30141,advError:7236,q:23,r:37});
+  h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_V2|' + JSON.stringify({...decision,
+    observation:{confidence:'seed_only',seed_error:0,seed_index:1491,seed_index_known:true,adv_error:null,q:null,r:null,
+      frame_bounds:{adv_error_min:-314,adv_error_max:-294,q_min:-1,q_max:-1}}})});
+  const bounded=(await h.invoke('state')).calibration.observation;
+  assert.equal(bounded.actualAdv,null);assert.equal(bounded.advError,null);assert.equal(bounded.q,null);
+  assert.deepEqual(bounded.frameBounds,{advErrorMin:-314,advErrorMax:-294,circleMin:-1,circleMax:-1});
   h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_V2|' + JSON.stringify({...decision,
     observation:{confidence:'seed_only',seed_error:null,seed_index:1490,seed_index_known:false,adv_error:null,q:null,r:null}})});
   assert.equal((await h.invoke('state')).calibration.observation.seedIndex,null,'ambiguous Seed-table aliases are not displayed as an exact index');
@@ -88,8 +94,9 @@ test('V2 decisions reach status and diagnostics; only this target can supply shi
 
 test('a mismatched native initialization fails and releases the run without throwing from the event listener', async () => {
   for (const initialization of [
-    { controller_version: 2, policy_version: 2, tv_adv_per_frame: 314 },
+    { controller_version: 2, policy_version: 3, tv_adv_per_frame: 314 },
     { controller_version: 2, policy_version: 1, tv_adv_per_frame: 313 },
+    { controller_version: 2, policy_version: 2, tv_adv_per_frame: 313 },
   ]) {
     const h = harness();
     await h.invoke('start', { request: plan.request, profileId: 'v2-save' });

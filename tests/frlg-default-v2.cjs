@@ -50,13 +50,13 @@ test('default native generation upgrades old Electrode settings, isolates 314 ca
   sourcePackage(source);
   const client = new RuntimeClient({ role: 'rng' });
   try {
-    for (const [index, options] of [{}, { controller_version: 1 }, { controller_version: 2, policy_version: 1 }, { controller_version: 1, precalibration_frame_ns2: 1631, update_precalibration: true }].entries()) {
+    for (const [index, options] of [{}, { controller_version: 1 }, { controller_version: 2, policy_version: 1 }, { controller_version: 2, policy_version: 2 }, { controller_version: 1, precalibration_frame_ns2: 1631, update_precalibration: true }].entries()) {
       const calibrationStore = path.join(root, 'old-store.json'); fs.writeFileSync(calibrationStore, '{legacy-unknown-context');
       const output = path.join(root, String(index));
       const generated = await client.call('frlg.prepare', { nativePlan: electrode, request: electrode.request, source, output, calibrationStore, options });
       const text = fs.readFileSync(generated.main, 'utf8'), project = await inspectFrlgProject(generated.main, text);
       assert.equal(project.controllerVersion, 2); assert.equal(project.tvAdvPerFrame, 313);
-      assert.equal(generated.options.policy_version, 2, 'ordinary old policy settings upgrade to current policy');
+      assert.equal(generated.options.policy_version, 3, 'ordinary old policy settings upgrade to current policy');
       assert.equal(generated.options.controller_selection_version, 2);
       assert.equal(generated.options.precalibration_frame_ns2, null);
       assert.match(text, /V2已初始化 = V2初始化\(/);
@@ -65,11 +65,13 @@ test('default native generation upgrades old Electrode settings, isolates 314 ca
       const old = JSON.parse(fs.readFileSync(generated.manifest));
       const configPath = path.join(output, 'calibration_v2.json');
       const currentConfigText = fs.readFileSync(configPath, 'utf8');
-      const oldPolicy = JSON.parse(currentConfigText); oldPolicy.policy_version = 1;
-      fs.writeFileSync(configPath, JSON.stringify(oldPolicy));
-      await assert.rejects(inspectFrlgProject(generated.main, text), /policy=2/);
-      assert.ok((await rejectedByNativeHost(output, text)).some(event => /policy=2/.test(event.message || '')),
-        'native host rejects policy 1 before requesting hardware');
+      for (const version of [1,2]) {
+        const oldPolicy = JSON.parse(currentConfigText); oldPolicy.policy_version = version;
+        fs.writeFileSync(configPath, JSON.stringify(oldPolicy));
+        await assert.rejects(inspectFrlgProject(generated.main, text), /policy=3/);
+        assert.ok((await rejectedByNativeHost(output, text)).some(event => /policy=3/.test(event.message || '')),
+          'native host rejects old policy before requesting hardware');
+      }
       fs.writeFileSync(configPath, currentConfigText);
       delete old.easycon118_options.controller_selection_version; old.easycon118_options.controller_version = 1;
       fs.writeFileSync(generated.manifest, JSON.stringify(old));
@@ -78,7 +80,8 @@ test('default native generation upgrades old Electrode settings, isolates 314 ca
       assert.ok(rejection.some(event => /过期/.test(event.message || '')));
     }
     assert.equal(normalizeFrlgControllerOptions({ controller_version: 1 }).controller_version, 2);
-    assert.equal(normalizeFrlgControllerOptions({ controller_version: 2, policy_version: 1 }).policy_version, 2);
+    assert.equal(normalizeFrlgControllerOptions({ controller_version: 2, policy_version: 1 }).policy_version, 3);
+    assert.equal(normalizeFrlgControllerOptions({ controller_version: 2, controller_selection_version:2, policy_version:2 }).policy_version,3);
     assert.equal(normalizeFrlgControllerOptions({ controller_version: 1, controller_selection_version: 2 }).controller_version, 1);
     for (const [name, plan, options, error] of [
       ['item', electrode, { item_rng_mode: true }, /道具连续存档/],
@@ -149,16 +152,16 @@ test('ordinary Electrode start invokes native V2 and restores its successful act
       const init = events.find(event => event.message?.startsWith('FRLG_CALIBRATION_INIT|'));
       assert.ok(init, 'the generated ordinary start invokes the native V2 initialization: ' + events.filter(event => event.event === 'script.log').map(event => event.message).join('\n').slice(-6500));
       const identity = JSON.parse(init.message.slice('FRLG_CALIBRATION_INIT|'.length));
-      assert.equal(identity.controller_version, 2); assert.equal(identity.policy_version, 2); assert.equal(identity.tv_adv_per_frame, 313);
+      assert.equal(identity.controller_version, 2); assert.equal(identity.policy_version, 3); assert.equal(identity.tv_adv_per_frame, 313);
       assert.equal(identity.restored, i === 1);
       if (i === 0) {
         assert.equal(identity.elapsed_budget+identity.startup_prior,identity.initial_budget);
         assert.equal(identity.startup_prior,-5558-2*313-47);
         assert.equal(identity.startup_model,'legacy_tv_route_prior_unvalidated');
-        // Existing policy-2 projects use six native initialization arguments.
+        // Six-argument initialization remains valid within the current policy.
         // Preserve their budget and label missing provenance as unknown.
         const compatible = await client.call('frlg.prepare', { nativePlan: electrode, request: electrode.request, source,
-          output: path.join(root,'six-argument-policy2'),calibrationStore:path.join(root,'six-store.json'),
+          output: path.join(root,'six-argument-policy3'),calibrationStore:path.join(root,'six-store.json'),
           options:{update_precalibration:false,calibration_max_attempts:1} });
         const compatibleText=fs.readFileSync(compatible.main,'utf8')
           .replace(/^\$第0轮游戏设置检查 = [^\n]+$/m,'$第0轮游戏设置检查 = 0')
@@ -172,7 +175,7 @@ test('ordinary Electrode start invokes native V2 and restores its successful act
         assert.equal(compatibleInit.initial_budget,identity.initial_budget);
         assert.deepEqual(compatibleInit.first_request,identity.first_request);
         assert.equal(compatibleInit.elapsed_budget,null);assert.equal(compatibleInit.startup_prior,null);
-        assert.equal(compatibleInit.startup_model,'policy2_6arg_budget_only');
+        assert.equal(compatibleInit.startup_model,'six_arg_budget_only');
         // Reproduce the policy-1 cold-start arithmetic under the exact same
         // virtual timings. This is a budget comparison, not a real shiny claim.
         const uncorrected = await client.call('frlg.prepare', { nativePlan: electrode, request: electrode.request, source,

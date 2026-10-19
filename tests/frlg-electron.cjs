@@ -123,7 +123,7 @@ app.whenReady().then(async () => {
     await click('开始运行');
     await until(`window.desktop.frlgAutomation.getState().then(state => { if (state.status === 'failed') throw Error(state.message); return state.status === 'running'; })`, 'real generated script starts', 30000);
     const identity = await js('window.desktop.frlgAutomation.getState().then(state => state.executionIdentity)');
-    assert.equal(identity.controllerVersion, 2); assert.equal(identity.policyVersion, 2); assert.equal(identity.tvAdvPerFrame, 313);
+    assert.equal(identity.controllerVersion, 2); assert.equal(identity.policyVersion, 3); assert.equal(identity.tvAdvPerFrame, 313);
     assert.equal(identity.runtimeSha256.length, 64); assert.equal(identity.scriptSha256.length, 64);
     assert.equal(devices.isAutomationBusy(), true);
     await screenshot('running-900.png');

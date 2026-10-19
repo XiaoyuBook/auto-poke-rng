@@ -67,15 +67,29 @@ describe('real FRLG planner result contract', () => {
   it('shows a resolved far landing and policy version without a near-zone claim', async () => {
     mockApi();
     const state:FrlgRunState={status:'running',runId:'far-evidence',profileId:profile.id,message:'运行中',logs:[],
-      executionIdentity:{controllerVersion:2,policyVersion:2,tvAdvPerFrame:313,buildId:'test-build',runtimePath:'runtime.exe',runtimeSha256:'a'.repeat(64),scriptSha256:'b'.repeat(64)},
+      executionIdentity:{controllerVersion:2,policyVersion:3,tvAdvPerFrame:313,buildId:'test-build',runtimePath:'runtime.exe',runtimeSha256:'a'.repeat(64),scriptSha256:'b'.repeat(64)},
       calibration:{version:2,state:'VERIFY',reason:'恢复后收集新的独立观察，尚未确认目标近区',attempts:1,holdRemaining:0,probeRemaining:0,
         observation:{confidence:'independent_landing',seedError:-1,seedIndex:1490,actualAdv:30141,advError:7236,q:23,r:37}}};
     window.desktop!.frlgAutomation={getState:vi.fn(async()=>state),onState:vi.fn(()=>()=>{}),start:vi.fn(),stop:vi.fn()};
     render(<FrlgAutomationWorkspace profile={profile}/>);
     const panel=await screen.findByRole('region',{name:'V2 校准状态'});
     for(const value of ['30141','1490','7236','23','37'])expect(within(panel).getByText(value)).toBeTruthy();
-    expect(screen.getByText(/实际执行：V2\/P2/)).toBeTruthy();
+    expect(screen.getByText(/实际执行：V2\/P3/)).toBeTruthy();
     expect(within(panel).queryByText('目标圈近区，保持剩余真实尝试；相邻圈不打断')).toBeNull();
+  });
+  it('shows common candidate bounds while keeping the actual ADV unresolved',async()=>{
+    mockApi();
+    const state:FrlgRunState={status:'running',runId:'bounded',profileId:profile.id,message:'运行中',logs:[],
+      calibration:{version:2,state:'PROBE',reason:'有界比较相邻 TV',attempts:3,holdRemaining:0,probeRemaining:12,
+        observation:{confidence:'seed_only',seedError:0,seedIndex:1491,actualAdv:null,advError:null,q:null,r:null,
+          frameBounds:{advErrorMin:-314,advErrorMax:-294,circleMin:-1,circleMax:-1}}}};
+    window.desktop!.frlgAutomation={getState:vi.fn(async()=>state),onState:vi.fn(()=>()=>{}),start:vi.fn(),stop:vi.fn()};
+    render(<FrlgAutomationWorkspace profile={profile}/>);
+    const panel=await screen.findByRole('region',{name:'V2 校准状态'});
+    expect(await within(panel).findByText(/ADV 误差 -314\.\.-294；圈位 -1\.\.-1。实际 ADV 仍未确定/)).toBeTruthy();
+    const actual=within(panel).getByText('实际 ADV').closest('div')!;
+    expect(within(actual).getByText('未判定')).toBeTruthy();
+    expect(within(panel).getByText('观察：仅 Seed 可判定')).toBeTruthy();
   });
   it('disables unsupported received-target options and sends only effective options without losing saved preferences', async () => {
     mockApi(starterPlan);

@@ -88,7 +88,7 @@ ENDFUNC)");
     const auto old_start=startup_v2.find("    IF $Seed校准方案 == 0\n"),old_end=startup_v2.find("    PRINT 【目标】");
     require(old_start!=std::string::npos&&old_end!=std::string::npos&&old_end>old_start,"V2 启动显示缺少控制器区");
     startup_v2.replace(old_start,old_end-old_start,"");
-    startup_v2=replace(std::move(startup_v2),"FUNC 输出启动前检测结果\n","FUNC 输出启动前检测结果\n    PRINT V2 校准：controller_version=2，policy_version=2，tv_adv_per_frame=313\n");
+    startup_v2=replace(std::move(startup_v2),"FUNC 输出启动前检测结果\n","FUNC 输出启动前检测结果\n    PRINT V2 校准：controller_version=2，policy_version=3，tv_adv_per_frame=313\n");
     startup_v2=replace(std::move(startup_v2),"    PRINT Seed校准方案编号: & $Seed校准方案\n","");
     startup_v2=replace(std::move(startup_v2),"    PRINT 帧奇偶修正方案编号: & $帧奇偶修正方案\n","");
     text=once(std::move(text),startup,startup_v2,"V2 启动显示不唯一");
@@ -165,7 +165,7 @@ ENDFUNC)");
     text=once(std::move(text),summary,summary+"\n        CALL V2记录目标成功","V2 能力页成功入口不唯一");
     text+="\n\nFUNC V2记录目标成功\n    IF $V2尝试执行中 == 1 and 读取最近出闪检测结果() == 1 and 读取最近出闪检测图鉴编号() == "+std::to_string(species)+
         "\n        $V2完成结果 = V2完成尝试(1, 0, \"confirmed_target_shiny\")\n        $V2尝试执行中 = 0\n    ENDIF\nENDFUNC\n";
-    text=R"(# FRLG_CALIBRATION_V2 controller_version=2 policy_version=2 tv_adv_per_frame=313
+    text=R"(# FRLG_CALIBRATION_V2 controller_version=2 policy_version=3 tv_adv_per_frame=313
 EXTERN FUNC V2初始化($idx: INT, $seed: INT, $budget: INT, $tv: INT, $game: INT, $minimum: INT, $elapsed: INT, $prior: INT, $model: INT): INT FROM "native:frlg_calibration_v2"
 EXTERN FUNC V2取整数($key: STRING): INT FROM "native:frlg_calibration_v2"
 EXTERN FUNC V2开始尝试(): INT FROM "native:frlg_calibration_v2"
@@ -202,13 +202,13 @@ $V2Seed最短 = 1
         {"startup_timing_version",2},{"transport",options.at("calibration_transport_id")}};
     Json frame_identity={{"startup",seed_identity},{"entry",options.value("entry",manifest.at("precalibration").at("context").at("entry"))},
         {"route",plan.at("request")},{"scene",options.at("calibration_scene_id")},{"timing_version",2},
-        {"controller_version",2},{"policy_version",2},{"tv_adv_per_frame",313},{"script_sha256",sha256(text)},{"timing_libraries",library_hashes}};
+        {"controller_version",2},{"policy_version",3},{"tv_adv_per_frame",313},{"script_sha256",sha256(text)},{"timing_libraries",library_hashes}};
     // The request includes target/method/IV plan: no cross-target exact wait reuse.
-    Json context={{"controller_version",2},{"policy_version",2},{"tv_adv_per_frame",313},
+    Json context={{"controller_version",2},{"policy_version",3},{"tv_adv_per_frame",313},
         {"seed_key",sha256(seed_identity.dump())},{"frame_key",sha256(frame_identity.dump())},
         {"seed_identity",seed_identity},{"frame_identity",frame_identity},{"plan_sha256",sha256(plan.dump())}};
     const auto native_store=std::filesystem::absolute(Path(store.wstring()+L".v2.json")).lexically_normal();
-    Json config={{"controller_version",2},{"policy_version",2},{"tv_adv_per_frame",313},
+    Json config={{"controller_version",2},{"policy_version",3},{"tv_adv_per_frame",313},
         {"target_adv",plan.at("initial_seed").at("advances")},{"target_species_id",species},
         {"seed_mode",seed_identity.at("seed_mode")},{"context",context},{"store",utf8(native_store.wstring())},
         {"persist",options.at("update_precalibration")},{"max_attempts",options.at("calibration_max_attempts")},

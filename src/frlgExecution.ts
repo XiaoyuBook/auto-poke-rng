@@ -3,7 +3,7 @@ import { normalizeFrlgControllerOptions } from '@shared/frlg-controller-options'
 export { normalizeFrlgControllerOptions } from '@shared/frlg-controller-options';
 
 export type FrlgRunOptions = {
-  controller_version?: 1 | 2; controller_selection_version?: 2; policy_version?: 1 | 2; tv_adv_per_frame?: 313;
+  controller_version?: 1 | 2; controller_selection_version?: 2; policy_version?: 1 | 2 | 3; tv_adv_per_frame?: 313;
   calibration_max_attempts?: number; calibration_f1_probe?: boolean; calibration_menu_probe?: boolean;
   calibration_scene_id?: string; calibration_transport_id?: string;
   entry?: 'formal' | 'timeline';
@@ -50,7 +50,8 @@ export type FrlgRunState = {
   calibrationUpdated?: boolean; bingo?: FrlgBingoState | null;
   executionIdentity?: { controllerVersion: number; policyVersion?: number; tvAdvPerFrame: number; runtimePath: string; runtimeSha256: string; scriptSha256: string; buildId: string; nativeInitialized?: boolean } | null;
   calibration?: { version: 2; state: string; reason: string; attempts: number; holdRemaining: number; probeRemaining: number;
-    observation?: { confidence: string; seedError: number | null; advError: number | null; actualAdv?: number | null; seedIndex?: number | null; q: number | null; r: number | null } } | null;
+    observation?: { confidence: string; seedError: number | null; advError: number | null; actualAdv?: number | null; seedIndex?: number | null; q: number | null; r: number | null;
+      frameBounds?: { advErrorMin: number; advErrorMax: number; circleMin: number; circleMax: number } } } | null;
   dexCompletion?: { speciesId: number; evidence: 'target_shiny' | 'full_target_hit' } | null;
 };
 export type FrlgRunInput = { request: FrlgPlannerRequest; profileId: string; options: FrlgRunOptions };

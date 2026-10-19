@@ -1,7 +1,7 @@
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
-const { normalizeFrlgControllerOptions } = require('../shared/frlg-controller-options.cjs');
+const { normalizeFrlgControllerOptions, calibrationPolicyVersion } = require('../shared/frlg-controller-options.cjs');
 const { inspectFrlgProject } = require('./frlg-project-guard.cjs');
 const { readRuntimeIdentity } = require('./runtime-identity.cjs');
 const { captureTaskImage } = require('./notification-image.cjs');
@@ -157,7 +157,7 @@ function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userD
           if (text.startsWith('FRLG_CALIBRATION_INIT|')) {
             try {
               const initialization = JSON.parse(text.slice('FRLG_CALIBRATION_INIT|'.length));
-              if (run.options.controller_version !== 2 || initialization.controller_version !== 2 || initialization.policy_version !== 2 || initialization.tv_adv_per_frame !== 313) throw Error('火叶原生初始化版本不匹配');
+              if (run.options.controller_version !== 2 || initialization.controller_version !== 2 || initialization.policy_version !== calibrationPolicyVersion || initialization.tv_adv_per_frame !== 313) throw Error('火叶原生初始化版本不匹配');
               update({ executionIdentity: { ...identity, nativeInitialized: true } });
               store?.diagnostic?.(run.id, { event: 'frlg.native-initialized', ...initialization });
             } catch (error) {
@@ -168,13 +168,16 @@ function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userD
           if (text.startsWith('FRLG_CALIBRATION_V2|')) {
             try {
               const decision = JSON.parse(text.slice('FRLG_CALIBRATION_V2|'.length));
-              if (run.options.controller_version === 2 && decision.controller_version === 2 && decision.policy_version === 2 && decision.tv_adv_per_frame === 313) {
+              if (run.options.controller_version === 2 && decision.controller_version === 2 && decision.policy_version === calibrationPolicyVersion && decision.tv_adv_per_frame === 313) {
                 update({ calibration: { version: 2, state: decision.state, reason: decision.reason, attempts: decision.run_attempts ?? decision.attempts,
                   holdRemaining: decision.hold_remaining, probeRemaining: decision.probe_remaining,
                   ...(decision.observation && { observation: { confidence: decision.observation.confidence,
                     seedError: decision.observation.seed_error, advError: decision.observation.adv_error,
                     actualAdv: decision.observation.adv ?? null,
                     seedIndex: decision.observation.seed_index_known === false ? null : decision.observation.seed_index ?? null,
+                    ...(decision.observation.frame_bounds && { frameBounds: {
+                      advErrorMin: decision.observation.frame_bounds.adv_error_min, advErrorMax: decision.observation.frame_bounds.adv_error_max,
+                      circleMin: decision.observation.frame_bounds.q_min, circleMax: decision.observation.frame_bounds.q_max } }),
                     q: decision.observation.q, r: decision.observation.r } }) } });
                 store?.diagnostic?.(run.id, { event: 'frlg.calibration.v2', round: run.round, decision });
                 if (decision.action === 'SUCCESS' && decision.target_species_id === run.targetSpeciesId) run.targetEvidence = 'target_shiny';
