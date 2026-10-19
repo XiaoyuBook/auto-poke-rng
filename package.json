@@ -76,7 +76,7 @@
     "dev": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && electron .\"",
     "gui": "node tools/start-gui.cjs",
     "test:gui": "node --test tests/gui-launcher.cjs",
-    "test:gui:electron": "npm run build && node tests/gui-startup.cjs",
+    "test:gui:electron": "npm run build && node --test tests/gui-window-visible.cjs && node tests/gui-startup.cjs",
     "build": "node tools/generate-bdsp-data.mjs && tsc -b && vite build",
     "test:rng": "node --test --test-concurrency=1 tests/pokefinder-native.cjs tests/pokefinder-iv.cjs tests/rng-client-regressions.cjs tests/frlg-rng-host.cjs tests/frlg-compute.cjs",
     "test:rng:electron": "npm run build && node tests/run-electron.cjs pokefinder-electron.cjs",

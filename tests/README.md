@@ -6,7 +6,7 @@
 | --- | --- |
 | `npm test` | Vitest 单元和组件测试 |
 | `npm run test:gui` | 日常启动缓存：复用、源码/构建输入变更、缺失或损坏产物、构建失败及强制重建；退出或启动失败后释放界面服务端口 |
-| `npm run test:gui:electron` | 实际 Electron 开发/预构建界面启动、共享 CJS 导入、导航、动画、加载失败与重试；隔离配置与截图保存在系统临时目录 |
+| `npm run test:gui:electron` | 通过实际启动器检查原生窗口可见及正常关闭；Electron 开发/预构建界面启动、共享 CJS 导入、导航、动画、加载失败与重试；隔离配置与截图保存在系统临时目录 |
 | `npm run test:production` | 生产无Python入口、packaged路径、资源清单/模块依赖审计的拒绝回归 |
 | `npm run package:win` / `npm run audit:release` | 构建完整Windows x64便携版、普通/延迟DLL及资源/许可清单，实测ZIP/目录字节数 |
 | `npm run test:release` | Playwright启动实际分发EXE；中文隔离profile/System32 PATH、全角色/实际React/ORT/脚本/生成/取消/重启/缺资源不回退、模块审计；前提及结果见[分发验收](../docs/CPP_MIGRATION_RELEASE.md) |

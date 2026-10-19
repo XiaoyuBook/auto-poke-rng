@@ -60,6 +60,15 @@ function run(executable, args, options) {
   });
 }
 
+function launchElectron(root, args = ['.']) {
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  // windowsHide sets Windows' initial ShowWindow state, not just the console.
+  // With show:false + ready-to-show it hides Electron's first window.show().
+  // Build helpers stay hidden; the interactive desktop application must not.
+  return run(require('electron'), args, { cwd: root, env, windowsHide: false });
+}
+
 async function withGuiServer(root, launch, { port = 5173 } = {}) {
   const { preview } = await import('vite');
   const server = await preview({ root, preview: { host: '127.0.0.1', port, strictPort: true, open: false } });
@@ -80,12 +89,10 @@ async function main() {
 
   // Retain the existing dev origin: localStorage contains users' save profiles,
   // controller mappings and panel preferences. Only the served assets change.
-  const env = { ...process.env };
-  delete env.ELECTRON_RUN_AS_NODE;
-  await withGuiServer(root, () => run(require('electron'), ['.'], { cwd: root, env }));
+  await withGuiServer(root, () => launchElectron(root));
 }
 
-module.exports = { ensureGuiBuild, withGuiServer };
+module.exports = { ensureGuiBuild, withGuiServer, launchElectron };
 if (require.main === module) main().catch(error => {
   console.error('GUI startup failed:', error.message);
   if (/5173|EADDRINUSE/.test(error.message)) console.error('Close the previous GUI/dev server and try again.');

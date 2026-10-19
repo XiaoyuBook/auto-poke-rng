@@ -23,7 +23,8 @@ async function check(mode, address) {
     dialog.showErrorBox = (title, content) => { console.error(title, content); app.exit(1); };
     globalThis.startupTest = { shown: 0, visibleAtCreation: null };
     app.on('browser-window-created', (_, window) => { globalThis.startupTest.visibleAtCreation = window.isVisible(); });
-    // Keep QA windows off the user's desktop while recording the real show call.
+    // Keep rendering QA off the desktop. gui-window-visible.cjs separately
+    // checks native visibility through the actual launcher without this stub.
     BrowserWindow.prototype.show = function () { globalThis.startupTest.shown++; };
     const load = BrowserWindow.prototype.loadURL;
     BrowserWindow.prototype.loadURL = function (url) {
@@ -64,7 +65,7 @@ async function check(mode, address) {
     }));
     const windowState = await app.evaluate(() => globalThis.startupTest);
     assert.equal(windowState.visibleAtCreation, false);
-    assert.ok(windowState.shown > 0, 'Window is shown after its first paint');
+    assert.ok(windowState.shown > 0, 'Window requests display after its first paint');
     assert.deepEqual(errors, [], 'Renderer boots without module/import errors');
 
     // A primary navigation interaction, with the editor draft intact on return.
