@@ -152,6 +152,27 @@ test('ordinary Electrode start invokes native V2 and restores its successful act
       assert.equal(identity.controller_version, 2); assert.equal(identity.policy_version, 2); assert.equal(identity.tv_adv_per_frame, 313);
       assert.equal(identity.restored, i === 1);
       if (i === 0) {
+        assert.equal(identity.elapsed_budget+identity.startup_prior,identity.initial_budget);
+        assert.equal(identity.startup_prior,-5558-2*313-47);
+        assert.equal(identity.startup_model,'legacy_tv_route_prior_unvalidated');
+        // Existing policy-2 projects use six native initialization arguments.
+        // Preserve their budget and label missing provenance as unknown.
+        const compatible = await client.call('frlg.prepare', { nativePlan: electrode, request: electrode.request, source,
+          output: path.join(root,'six-argument-policy2'),calibrationStore:path.join(root,'six-store.json'),
+          options:{update_precalibration:false,calibration_max_attempts:1} });
+        const compatibleText=fs.readFileSync(compatible.main,'utf8')
+          .replace(/^\$第0轮游戏设置检查 = [^\n]+$/m,'$第0轮游戏设置检查 = 0')
+          .replace(', $elapsed: INT, $prior: INT, $model: INT','')
+          .replace(', $V2墙钟预算, $V2启动先验, $V2启动模型)',')');
+        assert.match(compatibleText,/EXTERN FUNC V2初始化\([^\n]+\$minimum: INT\): INT/);
+        fs.writeFileSync(compatible.main,compatibleText);
+        const compatibleEvent=virtualReplay(path.dirname(compatible.main),row).find(event=>event.message?.startsWith('FRLG_CALIBRATION_INIT|'));
+        assert.ok(compatibleEvent);
+        const compatibleInit=JSON.parse(compatibleEvent.message.slice('FRLG_CALIBRATION_INIT|'.length));
+        assert.equal(compatibleInit.initial_budget,identity.initial_budget);
+        assert.deepEqual(compatibleInit.first_request,identity.first_request);
+        assert.equal(compatibleInit.elapsed_budget,null);assert.equal(compatibleInit.startup_prior,null);
+        assert.equal(compatibleInit.startup_model,'policy2_6arg_budget_only');
         // Reproduce the policy-1 cold-start arithmetic under the exact same
         // virtual timings. This is a budget comparison, not a real shiny claim.
         const uncorrected = await client.call('frlg.prepare', { nativePlan: electrode, request: electrode.request, source,

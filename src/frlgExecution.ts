@@ -48,9 +48,9 @@ export type FrlgRunState = {
   runId: string | null; profileId: string | null; message: string; logs: string[]; logEntries?: FrlgRunLog[];
   progress?: { source: string; line: number; action: string; text: string } | null;
   calibrationUpdated?: boolean; bingo?: FrlgBingoState | null;
-  executionIdentity?: { controllerVersion: number; tvAdvPerFrame: number; runtimePath: string; runtimeSha256: string; scriptSha256: string; buildId: string; nativeInitialized?: boolean } | null;
+  executionIdentity?: { controllerVersion: number; policyVersion?: number; tvAdvPerFrame: number; runtimePath: string; runtimeSha256: string; scriptSha256: string; buildId: string; nativeInitialized?: boolean } | null;
   calibration?: { version: 2; state: string; reason: string; attempts: number; holdRemaining: number; probeRemaining: number;
-    observation?: { confidence: string; seedError: number | null; advError: number | null; q: number | null; r: number | null } } | null;
+    observation?: { confidence: string; seedError: number | null; advError: number | null; actualAdv?: number | null; seedIndex?: number | null; q: number | null; r: number | null } } | null;
   dexCompletion?: { speciesId: number; evidence: 'target_shiny' | 'full_target_hit' } | null;
 };
 export type FrlgRunInput = { request: FrlgPlannerRequest; profileId: string; options: FrlgRunOptions };

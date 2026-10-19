@@ -56,7 +56,7 @@ app.whenReady().then(async () => {
   const until = async (code, label, timeout = 10000) => {
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) { if (await js(code)) return; await delay(40); }
-    throw Error(label + ': ' + await js(`JSON.stringify({state: await window.desktop.frlgAutomation.getState(), errors: [...document.querySelectorAll('[role="alert"]')].map(node => node.textContent)})`));
+    throw Error(label + ': ' + await js(`JSON.stringify({state: await window.desktop.frlgAutomation.getState(), devices: await window.desktop.devices.getState(), errors: [...document.querySelectorAll('[role="alert"]')].map(node => node.textContent)})`));
   };
   const click = text => js(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === ${JSON.stringify(text)}).click()`);
   const change = (label, value, select = false) => js(`(() => {
@@ -123,7 +123,7 @@ app.whenReady().then(async () => {
     await click('开始运行');
     await until(`window.desktop.frlgAutomation.getState().then(state => { if (state.status === 'failed') throw Error(state.message); return state.status === 'running'; })`, 'real generated script starts', 30000);
     const identity = await js('window.desktop.frlgAutomation.getState().then(state => state.executionIdentity)');
-    assert.equal(identity.controllerVersion, 2); assert.equal(identity.tvAdvPerFrame, 313);
+    assert.equal(identity.controllerVersion, 2); assert.equal(identity.policyVersion, 2); assert.equal(identity.tvAdvPerFrame, 313);
     assert.equal(identity.runtimeSha256.length, 64); assert.equal(identity.scriptSha256.length, 64);
     assert.equal(devices.isAutomationBusy(), true);
     await screenshot('running-900.png');

@@ -60,9 +60,22 @@ describe('real FRLG planner result contract', () => {
     render(<FrlgAutomationWorkspace profile={profile}/>);
     const panel=await screen.findByRole('region',{name:'V2 校准状态'});
     await within(panel).findByText('313');
-    expect(within(panel).getByText('未判定')).toBeTruthy();
+    expect(within(panel).getAllByText('未判定').length).toBeGreaterThan(0);
     expect(within(panel).getByText('整圈 q')).toBeTruthy();expect(within(panel).getByText('圈内 r')).toBeTruthy();
     expect(screen.queryByText('开始运行后，校准落点将在这里汇集')).toBeNull();
+  });
+  it('shows a resolved far landing and policy version without a near-zone claim', async () => {
+    mockApi();
+    const state:FrlgRunState={status:'running',runId:'far-evidence',profileId:profile.id,message:'运行中',logs:[],
+      executionIdentity:{controllerVersion:2,policyVersion:2,tvAdvPerFrame:313,buildId:'test-build',runtimePath:'runtime.exe',runtimeSha256:'a'.repeat(64),scriptSha256:'b'.repeat(64)},
+      calibration:{version:2,state:'VERIFY',reason:'恢复后收集新的独立观察，尚未确认目标近区',attempts:1,holdRemaining:0,probeRemaining:0,
+        observation:{confidence:'independent_landing',seedError:-1,seedIndex:1490,actualAdv:30141,advError:7236,q:23,r:37}}};
+    window.desktop!.frlgAutomation={getState:vi.fn(async()=>state),onState:vi.fn(()=>()=>{}),start:vi.fn(),stop:vi.fn()};
+    render(<FrlgAutomationWorkspace profile={profile}/>);
+    const panel=await screen.findByRole('region',{name:'V2 校准状态'});
+    for(const value of ['30141','1490','7236','23','37'])expect(within(panel).getByText(value)).toBeTruthy();
+    expect(screen.getByText(/实际执行：V2\/P2/)).toBeTruthy();
+    expect(within(panel).queryByText('目标圈近区，保持剩余真实尝试；相邻圈不打断')).toBeNull();
   });
   it('disables unsupported received-target options and sends only effective options without losing saved preferences', async () => {
     mockApi(starterPlan);

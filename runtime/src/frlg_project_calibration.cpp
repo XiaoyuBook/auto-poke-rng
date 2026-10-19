@@ -44,21 +44,29 @@ ENDFUNC)");
     text=replace_function(std::move(text),"重新计算等待参数",R"(FUNC 重新计算等待参数(): INT
     IF $V2已初始化 == 0
         $V2初始预算 = 计算普通F2帧($目标消耗帧, 0, $F1阶段脚本固定帧, $F2阶段脚本固定帧, $总消耗帧基础补偿)
+        $V2墙钟预算 = $V2初始预算
+        IF $进入TV == 1
+            $V2墙钟预算 -= $TV帧基础补偿
+        ENDIF
+        $V2启动模型 = 0
         $当前TV路线基线 = 取当前TV路线基线()
         IF $进入TV == 1 and $当前TV路线基线 != $TV路线基线未配置
             $V2初始预算 = $目标消耗帧 - $当前TV路线基线
             PRINT V2 初值：使用本路线观测基线，仍需实际落点验证
+            $V2启动模型 = 2
         ELIF $进入TV == 1
             # TV 固定段不能仅按第 0 轮墙钟的普通推进率估算。
             # 模板路线补偿只作冷启动先验；2 圈 + 47 按当前 K 重算且仅扣一次。
             $V2初始预算 -= $TV首轮固定推进帧
+            $V2启动模型 = 1
             PRINT V2 初值：测时 + TV路线先验，固定段 & $TV首轮固定推进帧 & " ADV；初始预算 " & $V2初始预算 & "，等待实际落点验证"
         ENDIF
+        $V2启动先验 = $V2初始预算 - $V2墙钟预算
         $V2Seed最短 = 1
         IF $Seed模式 >= 4 and $Seed模式 <= 9
             $V2Seed最短 = 4700 + 25820 + $NXSeed平台偏移MS
         ENDIF
-        $V2已初始化 = V2初始化($目标索引, $SeedMS, $V2初始预算, $进入TV, $游戏版本, $V2Seed最短)
+        $V2已初始化 = V2初始化($目标索引, $SeedMS, $V2初始预算, $进入TV, $游戏版本, $V2Seed最短, $V2墙钟预算, $V2启动先验, $V2启动模型)
     ENDIF
     $SeedMS = V2取整数("seed_ms")
     $Seed累计修正索引 = V2取整数("seed_correction")
@@ -158,7 +166,7 @@ ENDFUNC)");
     text+="\n\nFUNC V2记录目标成功\n    IF $V2尝试执行中 == 1 and 读取最近出闪检测结果() == 1 and 读取最近出闪检测图鉴编号() == "+std::to_string(species)+
         "\n        $V2完成结果 = V2完成尝试(1, 0, \"confirmed_target_shiny\")\n        $V2尝试执行中 = 0\n    ENDIF\nENDFUNC\n";
     text=R"(# FRLG_CALIBRATION_V2 controller_version=2 policy_version=2 tv_adv_per_frame=313
-EXTERN FUNC V2初始化($idx: INT, $seed: INT, $budget: INT, $tv: INT, $game: INT, $minimum: INT): INT FROM "native:frlg_calibration_v2"
+EXTERN FUNC V2初始化($idx: INT, $seed: INT, $budget: INT, $tv: INT, $game: INT, $minimum: INT, $elapsed: INT, $prior: INT, $model: INT): INT FROM "native:frlg_calibration_v2"
 EXTERN FUNC V2取整数($key: STRING): INT FROM "native:frlg_calibration_v2"
 EXTERN FUNC V2开始尝试(): INT FROM "native:frlg_calibration_v2"
 EXTERN FUNC V2完成尝试($shiny: INT, $valid: INT, $source: STRING): INT FROM "native:frlg_calibration_v2"
@@ -170,6 +178,9 @@ $V2完成结果 = 0
 $V2准备结果 = 0
 $V2允许证据 = 0
 $V2初始预算 = 0
+$V2墙钟预算 = 0
+$V2启动先验 = 0
+$V2启动模型 = 0
 $V2Seed最短 = 1
 )"+text;
     text=instrument_waits(text,true);

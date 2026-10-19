@@ -106,6 +106,18 @@ int main() {
                 round(s,landing(after,19));round(s,landing(after,21));
                 check(action(s.decision())=="ACCEPT","correct whole-ADV response accepted even across zero");
             }
+            // A two-circle random jump at q=3/r=-156 used to pass the coarse
+            // response check despite a requested three-circle action.
+            for(int direction:{-1,1})for(int jumps:{1,2}) {
+                CalibrationSession s(config(true));const int before=direction*(3*313-156);
+                round(s,landing(before,19));round(s,landing(before,21));
+                check(action(s.decision())=="TV_COARSE","boundary starts a three-circle probe");
+                for(int i=0;i<8;++i) {
+                    round(s,landing(before-direction*jumps*313,i%2?19:21));
+                    check(action(s.decision())!="ACCEPT","one/two-circle jump is not a three-circle response");
+                }
+                check(action(s.decision())=="ROLLBACK"&&s.next_request().tv==10,"unvalidated jump rolls back at its real-attempt budget");
+            }
             for(const std::string mode:{"unknown","unchanged","opposite"}) {
                 CalibrationSession s(config(true));round(s,landing(7236,19));round(s,landing(7237,21));
                 for(int i=0;i<(mode=="opposite"?2:8);++i)

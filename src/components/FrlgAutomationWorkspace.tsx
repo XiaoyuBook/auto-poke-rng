@@ -260,7 +260,7 @@ export function FrlgAutomationWorkspace({ profile = defaultFrlgSaveProfile, onOp
     </div>
     {bingoRun?.calibration?.version === 2 && <p className="automation-notice" role="status">V2 · {bingoRun.calibration.state} · 已尝试 {bingoRun.calibration.attempts} 轮：{bingoRun.calibration.reason}</p>}
     {bingoRun?.executionIdentity && <p className="frlg-run-lock-note" title={`${bingoRun.executionIdentity.runtimePath}\n运行时 SHA256: ${bingoRun.executionIdentity.runtimeSha256}\n脚本 SHA256: ${bingoRun.executionIdentity.scriptSha256}`}>
-      实际执行：V{bingoRun.executionIdentity.controllerVersion} · K={bingoRun.executionIdentity.tvAdvPerFrame} · build {bingoRun.executionIdentity.buildId} · script {bingoRun.executionIdentity.scriptSha256.slice(0, 12)}{bingoRun.executionIdentity.nativeInitialized ? ' · 原生已初始化' : ''}
+      实际执行：V{bingoRun.executionIdentity.controllerVersion}{bingoRun.executionIdentity.policyVersion ? `/P${bingoRun.executionIdentity.policyVersion}` : ''} · K={bingoRun.executionIdentity.tvAdvPerFrame} · build {bingoRun.executionIdentity.buildId} · script {bingoRun.executionIdentity.scriptSha256.slice(0, 12)}{bingoRun.executionIdentity.nativeInitialized ? ' · 原生已初始化' : ''}
     </p>}
     {!targetSettingsOpen && (error || notice) && <p role={error ? 'alert' : 'status'} className={error ? 'panel-error' : 'automation-notice'}>{error || notice}</p>}
     <div className="automation-overview frlg-overview">
@@ -270,6 +270,8 @@ export function FrlgAutomationWorkspace({ profile = defaultFrlgSaveProfile, onOp
         <div className="automation-feature-body">
           <p>{bingoRun?.calibration?.reason || '开始运行后显示独立观察、保持和探测结果。'}</p>
           <dl className="frlg-bingo-metrics frlg-calibration-metrics">
+            <div><dt>实际 ADV</dt><dd>{bingoRun?.calibration?.observation?.actualAdv ?? '未判定'}</dd></div>
+            <div><dt>实际 Seed 索引</dt><dd>{bingoRun?.calibration?.observation?.seedIndex ?? '未判定'}</dd></div>
             <div><dt>Seed 索引误差</dt><dd>{bingoRun?.calibration?.observation?.seedError ?? '未判定'}</dd></div>
             <div><dt>总 ADV 误差</dt><dd>{bingoRun?.calibration?.observation?.advError ?? '未判定'}</dd></div>
             <div><dt>整圈 q</dt><dd>{bingoRun?.calibration?.observation?.q ?? '未判定'}</dd></div>

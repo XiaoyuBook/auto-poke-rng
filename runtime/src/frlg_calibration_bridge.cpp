@@ -85,12 +85,16 @@ ScriptCallbacks calibration_extern_functions(const std::filesystem::path& root,c
         return 0;
     };
     out["V2初始化"]=[b=bridge](const Json& args)->Json {
-        if(!args.is_array()||args.size()!=6)throw Error("INVALID_ARGUMENT","V2初始化 参数数目无效");
+        // Policy 2 projects already generated with six arguments remain valid.
+        // The optional three arguments add provenance, not a new wait model.
+        if(!args.is_array()||(args.size()!=6&&args.size()!=9))throw Error("INVALID_ARGUMENT","V2初始化 参数数目无效");
         if(b->session)return 1;
         Json config=b->config;
         const auto n=[&](size_t i){return ecs::integer(args.at(i)).convert_to<int>();};
         config["target_seed_index"]=n(0);config["seed_base_ms"]=n(1);config["tv_enabled"]=n(3)!=0;config["seed_min_ms"]=n(5);
         const int budget=n(2),period=config.at("tv_adv_per_frame");
+        const bool detailed=args.size()==9;
+        if(detailed&&(budget!=n(6)+n(7)||n(8)<0||n(8)>2))throw Error("INVALID_ARGUMENT","V2 启动预算来源或分解无效");
         if(budget<0)throw Error("INVALID_ARGUMENT","V2 初始路线预算为负，不能发送等待");
         config["initial_request"]={{"seed_ms",n(1)},{"f1",0},{"tv",n(3)?budget/period:0},{"f2",n(3)?budget%period:budget},{"menu",false}};
         const int maximum=ecs::integer(b->tables.at("取Seed最大索引")(Json::array({n(4)}))).convert_to<int>();
@@ -111,7 +115,9 @@ ScriptCallbacks calibration_extern_functions(const std::filesystem::path& root,c
         }
         if(b->log) {
             b->log("FRLG_CALIBRATION_INIT|"+Json{{"controller_version",2},{"policy_version",2},{"tv_adv_per_frame",period},
-                {"initial_budget",budget},{"restored",restored},{"first_request",b->session->next_request().json()},
+                {"initial_budget",budget},{"elapsed_budget",detailed?Json(n(6)):Json(nullptr)},{"startup_prior",detailed?Json(n(7)):Json(nullptr)},
+                {"startup_model",!detailed?"policy2_6arg_budget_only":n(8)==1?"legacy_tv_route_prior_unvalidated":n(8)==2?"observed_route_rederived_for_K313":"elapsed_time_unvalidated"},
+                {"restored",restored},{"first_request",b->session->next_request().json()},
                 {"frame_key",b->context.at("frame_key")}}.dump());
             b->log(std::string("V2 原生初始化完成：policy=2，K=313；")+(restored?"直接恢复已有实际请求，不叠加首轮基线；重新验证落点":"使用测时与路线先验预算开始观察，尚未实机验证"));
         }

@@ -110,9 +110,10 @@ function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userD
       const project = await inspectProject(generated.main, text, readFile); checkStopped(run);
       if (!project || project.controllerVersion !== run.options.controller_version) throw Error('火叶生成结果与选择的控制器不一致，请重新生成。');
       const identity = { ...await runtimeIdentity(client), controllerVersion: project.controllerVersion,
+        policyVersion: project.policyVersion,
         tvAdvPerFrame: project.tvAdvPerFrame, scriptSha256: project.scriptSha256 }; checkStopped(run);
       update({ executionIdentity: identity });
-      record(run, `执行版本：controller=${identity.controllerVersion} · K=${identity.tvAdvPerFrame} · build=${identity.buildId} · script=${identity.scriptSha256}`, 'info', { phase: '执行版本' });
+      record(run, `执行版本：controller=${identity.controllerVersion} · K=${identity.tvAdvPerFrame} · policy=${identity.policyVersion ?? 'legacy'} · build=${identity.buildId} · script=${identity.scriptSha256}`, 'info', { phase: '执行版本' });
       record(run, `运行时：${identity.runtimePath} · SHA256=${identity.runtimeSha256}`, 'info', { phase: '执行版本' });
       store?.diagnostic?.(run.id, { event: 'frlg.execution-identity', ...identity });
       if (project.manifest.precalibration?.legacy_cache_ignored) record(run, '旧版无执行上下文缓存已隔离，未自动换算或加载；当前控制器只复用其版本与上下文匹配的新记录。');
@@ -172,6 +173,8 @@ function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userD
                   holdRemaining: decision.hold_remaining, probeRemaining: decision.probe_remaining,
                   ...(decision.observation && { observation: { confidence: decision.observation.confidence,
                     seedError: decision.observation.seed_error, advError: decision.observation.adv_error,
+                    actualAdv: decision.observation.adv ?? null,
+                    seedIndex: decision.observation.seed_index_known === false ? null : decision.observation.seed_index ?? null,
                     q: decision.observation.q, r: decision.observation.r } }) } });
                 store?.diagnostic?.(run.id, { event: 'frlg.calibration.v2', round: run.round, decision });
                 if (decision.action === 'SUCCESS' && decision.target_species_id === run.targetSpeciesId) run.targetEvidence = 'target_shiny';

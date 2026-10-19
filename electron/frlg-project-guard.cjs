@@ -29,6 +29,6 @@ async function inspectFrlgProject(main, text, readFile = fs.readFile) {
     if (name.includes('/') || name.includes('\\') || name === '..') throw Error('V2 库路径无效。');
     if (sha256(await readFile(path.join(path.dirname(main), 'lib', name))) !== hash) throw Error('V2 计时库与生成指纹不一致，请重新生成。');
   }
-  return { manifest, controllerVersion: 2, tvAdvPerFrame: 313, scriptSha256 };
+  return { manifest, controllerVersion: 2, policyVersion: config.policy_version, tvAdvPerFrame: 313, scriptSha256 };
 }
 module.exports = { inspectFrlgProject, sha256 };

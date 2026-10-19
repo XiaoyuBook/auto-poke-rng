@@ -381,6 +381,7 @@ struct CalibrationSession::Impl {
                 const bool comparable=*hi-*lo<=2*period+128;
                 const bool response=comparable&&sign(observed)==sign(expected)
                     &&std::abs(observed-expected)<=period+64
+                    &&std::abs(observed)>=std::abs(expected)-period/2
                     &&std::abs(median(av))-std::abs(median(bv))>=std::max(period,expected_gain-period/2);
                 if(response){finish_probe(true,"完整 ADV 响应支持有界 TV 粗调；圈内余差继续独立校准",after);return;}
                 if(comparable&&sign(observed)==-sign(expected)&&std::abs(observed)>period) {
