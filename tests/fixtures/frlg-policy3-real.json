@@ -1039,5 +1039,683 @@
       56857
     ],
     "initial_seed_ms": 55887
+  },
+  "seed_starvation": {
+    "run_id": "711c4f54-b18f-4c3d-9707-65b1dc9ac001",
+    "snapshot_rounds": 19,
+    "snapshot_sha256": "9ee98842961b65a57b6174205f87c2fd1cdfc190aa25a16345c8d3901a80f96b",
+    "read_at": "2026-10-19T15:13:23.197Z",
+    "runtime_build": "31dfaa1356ab",
+    "runtime_sha256": "518ad7574ec42fa4ced975cf5b988b45108ca49e2eb66808fbee19945b5a133e",
+    "target_seed_index": 1491,
+    "target_adv": 22905,
+    "seed_base_ms": 55899,
+    "seed_table_sha256": "f66a6fea657e1b14b4fb7f7503ac276830362d115f5dffc43fd930741a116cdf",
+    "boundary": "Replay only while each actual sent request matches. Stop before round 14; changed TV responses must be synthetic and explicitly marked.",
+    "rounds": [
+      {
+        "seq": 1,
+        "request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 138,
+          "f2_ms": 1150,
+          "menu": false,
+          "seed_correction": 0,
+          "seed_fine_ms": 0,
+          "seed_ms": 55899,
+          "tv": 47,
+          "tv_ms": 783
+        },
+        "observation": {
+          "candidate_count": 1,
+          "candidates": [
+            {
+              "adv": 23265,
+              "method": 101,
+              "seed_index": 1496
+            }
+          ],
+          "independent_candidates": true,
+          "overflow": false,
+          "refinement": {
+            "candies": 0,
+            "commonTrusted": 0,
+            "independent": 1,
+            "level": 52,
+            "points": 1,
+            "round": 1
+          },
+          "source": "reverse_candidates",
+          "target_shiny": false
+        },
+        "original_action": "OBSERVE",
+        "original_reason": "保持请求，等待独立证据；未知落点不计零误差",
+        "original_next_request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 138,
+          "f2_ms": 1150,
+          "menu": false,
+          "seed_correction": 0,
+          "seed_fine_ms": 0,
+          "seed_ms": 55899,
+          "tv": 47,
+          "tv_ms": 783
+        }
+      },
+      {
+        "seq": 2,
+        "request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 138,
+          "f2_ms": 1150,
+          "menu": false,
+          "seed_correction": 0,
+          "seed_fine_ms": 0,
+          "seed_ms": 55899,
+          "tv": 47,
+          "tv_ms": 783
+        },
+        "observation": {
+          "candidate_count": 1,
+          "candidates": [
+            {
+              "adv": 23265,
+              "method": 101,
+              "seed_index": 1495
+            }
+          ],
+          "independent_candidates": true,
+          "overflow": false,
+          "refinement": {
+            "candies": 0,
+            "commonTrusted": 0,
+            "independent": 1,
+            "level": 49,
+            "points": 1,
+            "round": 2
+          },
+          "source": "reverse_candidates",
+          "target_shiny": false
+        },
+        "original_action": "SEED",
+        "original_reason": "同向 Seed 偏移；按近期过冲缩步，最多四索引修正",
+        "original_next_request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 138,
+          "f2_ms": 1150,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        }
+      },
+      {
+        "seq": 3,
+        "request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 138,
+          "f2_ms": 1150,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        },
+        "observation": {
+          "candidate_count": 1,
+          "candidates": [
+            {
+              "adv": 23265,
+              "method": 101,
+              "seed_index": 1491
+            }
+          ],
+          "independent_candidates": true,
+          "overflow": false,
+          "refinement": {
+            "candies": 0,
+            "commonTrusted": 0,
+            "independent": 1,
+            "level": 49,
+            "points": 1,
+            "round": 3
+          },
+          "source": "reverse_candidates",
+          "target_shiny": false
+        },
+        "original_action": "PROBE_WAIT",
+        "original_reason": "等待新请求响应，未判定轮也消耗探测预算",
+        "original_next_request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 138,
+          "f2_ms": 1150,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        }
+      },
+      {
+        "seq": 4,
+        "request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 138,
+          "f2_ms": 1150,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        },
+        "observation": {
+          "candidate_count": 1,
+          "candidates": [
+            {
+              "adv": 23266,
+              "method": 101,
+              "seed_index": 1489
+            }
+          ],
+          "independent_candidates": true,
+          "overflow": false,
+          "refinement": {
+            "candies": 0,
+            "commonTrusted": 0,
+            "independent": 1,
+            "level": 58,
+            "points": 1,
+            "round": 4
+          },
+          "source": "reverse_candidates",
+          "target_shiny": false
+        },
+        "original_action": "ACCEPT",
+        "original_reason": "两次可信 Seed 观察支持修正方向",
+        "original_next_request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 138,
+          "f2_ms": 1150,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        }
+      },
+      {
+        "seq": 5,
+        "request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 138,
+          "f2_ms": 1150,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        },
+        "observation": {
+          "candidate_count": 1,
+          "candidates": [
+            {
+              "adv": 23265,
+              "method": 101,
+              "seed_index": 1491
+            }
+          ],
+          "independent_candidates": true,
+          "overflow": false,
+          "refinement": {
+            "candies": 0,
+            "commonTrusted": 0,
+            "independent": 1,
+            "level": 49,
+            "points": 1,
+            "round": 5
+          },
+          "source": "reverse_candidates",
+          "target_shiny": false
+        },
+        "original_action": "F2",
+        "original_reason": "稳定圈内偏移，F2 单轴偶数步 -46",
+        "original_next_request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        }
+      },
+      {
+        "seq": 6,
+        "request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        },
+        "observation": {
+          "candidate_count": 1,
+          "candidates": [
+            {
+              "adv": 23218,
+              "method": 101,
+              "seed_index": 1492
+            }
+          ],
+          "independent_candidates": true,
+          "overflow": false,
+          "refinement": {
+            "candies": 0,
+            "commonTrusted": 0,
+            "independent": 1,
+            "level": 49,
+            "points": 1,
+            "round": 6
+          },
+          "source": "reverse_candidates",
+          "target_shiny": false
+        },
+        "original_action": "PROBE_WAIT",
+        "original_reason": "等待新请求响应，未判定轮也消耗探测预算",
+        "original_next_request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        }
+      },
+      {
+        "seq": 7,
+        "request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        },
+        "observation": {
+          "candidate_count": 1,
+          "candidates": [
+            {
+              "adv": 23219,
+              "method": 101,
+              "seed_index": 1492
+            }
+          ],
+          "independent_candidates": true,
+          "overflow": false,
+          "refinement": {
+            "candies": 0,
+            "commonTrusted": 0,
+            "independent": 1,
+            "level": 49,
+            "points": 1,
+            "round": 7
+          },
+          "source": "reverse_candidates",
+          "target_shiny": false
+        },
+        "original_action": "PROBE_WAIT",
+        "original_reason": "等待新请求响应，未判定轮也消耗探测预算",
+        "original_next_request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        }
+      },
+      {
+        "seq": 8,
+        "request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        },
+        "observation": {
+          "candidate_count": 1,
+          "candidates": [
+            {
+              "adv": 23219,
+              "method": 101,
+              "seed_index": 1492
+            }
+          ],
+          "independent_candidates": true,
+          "overflow": false,
+          "refinement": {
+            "candies": 0,
+            "commonTrusted": 0,
+            "independent": 1,
+            "level": 49,
+            "points": 1,
+            "round": 8
+          },
+          "source": "reverse_candidates",
+          "target_shiny": false
+        },
+        "original_action": "PROBE_WAIT",
+        "original_reason": "等待新请求响应，未判定轮也消耗探测预算",
+        "original_next_request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        }
+      },
+      {
+        "seq": 9,
+        "request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        },
+        "observation": {
+          "candidate_count": 1,
+          "candidates": [
+            {
+              "adv": 23531,
+              "method": 101,
+              "seed_index": 1492
+            }
+          ],
+          "independent_candidates": true,
+          "overflow": false,
+          "refinement": {
+            "candies": 0,
+            "commonTrusted": 0,
+            "independent": 1,
+            "level": 49,
+            "points": 1,
+            "round": 9
+          },
+          "source": "reverse_candidates",
+          "target_shiny": false
+        },
+        "original_action": "PROBE_WAIT",
+        "original_reason": "等待新请求响应，未判定轮也消耗探测预算",
+        "original_next_request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        }
+      },
+      {
+        "seq": 10,
+        "request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        },
+        "observation": {
+          "candidate_count": 1,
+          "candidates": [
+            {
+              "adv": 23219,
+              "method": 101,
+              "seed_index": 1491
+            }
+          ],
+          "independent_candidates": true,
+          "overflow": false,
+          "refinement": {
+            "candies": 0,
+            "commonTrusted": 0,
+            "independent": 1,
+            "level": 55,
+            "points": 1,
+            "round": 10
+          },
+          "source": "reverse_candidates",
+          "target_shiny": false
+        },
+        "original_action": "PROBE_WAIT",
+        "original_reason": "等待新请求响应，未判定轮也消耗探测预算",
+        "original_next_request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        }
+      },
+      {
+        "seq": 11,
+        "request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        },
+        "observation": {
+          "candidate_count": 1,
+          "candidates": [
+            {
+              "adv": 23218,
+              "method": 101,
+              "seed_index": 1492
+            }
+          ],
+          "independent_candidates": true,
+          "overflow": false,
+          "refinement": {
+            "candies": 0,
+            "commonTrusted": 0,
+            "independent": 1,
+            "level": 49,
+            "points": 1,
+            "round": 11
+          },
+          "source": "reverse_candidates",
+          "target_shiny": false
+        },
+        "original_action": "PROBE_WAIT",
+        "original_reason": "等待新请求响应，未判定轮也消耗探测预算",
+        "original_next_request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        }
+      },
+      {
+        "seq": 12,
+        "request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        },
+        "observation": {
+          "candidate_count": 1,
+          "candidates": [
+            {
+              "adv": 23218,
+              "method": 101,
+              "seed_index": 1492
+            }
+          ],
+          "independent_candidates": true,
+          "overflow": false,
+          "refinement": {
+            "candies": 0,
+            "commonTrusted": 0,
+            "independent": 1,
+            "level": 49,
+            "points": 1,
+            "round": 12
+          },
+          "source": "reverse_candidates",
+          "target_shiny": false
+        },
+        "original_action": "PROBE_WAIT",
+        "original_reason": "等待新请求响应，未判定轮也消耗探测预算",
+        "original_next_request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        }
+      },
+      {
+        "seq": 13,
+        "request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 92,
+          "f2_ms": 766,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        },
+        "observation": {
+          "candidate_count": 1,
+          "candidates": [
+            {
+              "adv": 23219,
+              "method": 101,
+              "seed_index": 1492
+            }
+          ],
+          "independent_candidates": true,
+          "overflow": false,
+          "refinement": {
+            "candies": 0,
+            "commonTrusted": 0,
+            "independent": 1,
+            "level": 49,
+            "points": 1,
+            "round": 13
+          },
+          "source": "reverse_candidates",
+          "target_shiny": false
+        },
+        "original_action": "ROLLBACK",
+        "original_reason": "有界探测预算耗尽，证据不足标记未判定并回退",
+        "original_next_request": {
+          "f1": 0,
+          "f1_ms": 0,
+          "f2": 138,
+          "f2_ms": 1150,
+          "menu": false,
+          "seed_correction": 4,
+          "seed_fine_ms": 0,
+          "seed_ms": 55828,
+          "tv": 47,
+          "tv_ms": 783
+        }
+      }
+    ]
   }
 }

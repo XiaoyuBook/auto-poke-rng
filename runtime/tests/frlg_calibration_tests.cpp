@@ -32,6 +32,104 @@ int main(int argc,char** argv) {
         for(int64_t e=-1000000;e<=1000000;++e){auto p=calibration_phase(e);if(p.q*313+p.r!=e||p.r<-156||p.r>156||((e%2+2)%2)!=(((p.q+p.r)%2+2)%2))throw std::runtime_error("signed phase identity");}
         check(calibration_phase(-314).q==-1&&calibration_phase(-314).r==-1,"negative boundary");
         {
+            const auto fixture=real.at("seed_starvation"),table=real.at("seed_table_window");
+            check(fixture.at("seed_table_sha256")==table.at("source_sha256"),"current run uses the frozen actual Seed table");
+            auto c=config(true);c["target_seed_index"]=fixture.at("target_seed_index");c["target_adv"]=fixture.at("target_adv");
+            c["initial_request"]=fixture.at("rounds").front().at("request");c["seed_base_ms"]=fixture.at("seed_base_ms");
+            c["seed_times"]=Json::array();for(int i=0;i<1502;++i)c["seed_times"].push_back(nullptr);
+            for(size_t i=0;i<table.at("ms").size();++i)c["seed_times"][table.at("first_index").get<int>()+i]=table.at("ms").at(i);
+            CalibrationSession s(c);
+            for(const auto& row:fixture.at("rounds")) {
+                check(s.next_request().key()==CalibrationRequest::parse(row.at("request")).key(),"current real log is replayed only at its actual sent request");
+                round(s,row.at("observation"));
+                if(row.at("seq")==10) {
+                    check(action(s.decision())=="ACCEPT"&&s.next_request().f2==92,"one actual target response anchors repeated candidate phases instead of discarding effective F2");
+                    const auto comparison=s.decision().at("probe_comparison");
+                    check(comparison.at("provisional")==true&&comparison.at("target_seed_samples")==1,"phase bridge explicitly remains provisional with one target response");
+                    check(s.snapshot().at("projections").empty(),"bridged phase evidence does not train full-ADV projections");
+                }
+                if(row.at("seq")==11) {
+                    const auto p=s.snapshot().at("probe");
+                    check(p.at("kind")=="TV_NEIGHBOR"&&p.at("evidence_seed_index")==1492,"actual repeated +313/+626 observations launch a same-actual-Seed TV comparison");
+                    check(p.at("candidate").at("tv")==46&&p.at("candidate").at("f2")==92,"one TV step preserves the effective real F2");
+                }
+            }
+            check(s.next_request().f2==92&&s.snapshot().at("success").is_null(),"real prefix retains phase improvement without claiming a shiny result");
+            check(s.decision().at("coverage").at("target_circle")==0,"non-target Seed evidence never becomes target-Seed coverage");
+            // Round 14 in the real log used F2=138. Do not borrow its response
+            // for the new request: all continuation observations are synthetic.
+        }
+        {
+            for(const std::string mode:{"supported","no_target_anchor","few_repeats","phase_conflict","distant_circle","ambiguous","overflow"}) {
+                auto c=config(true);c.erase("seed_times");CalibrationSession s(c);
+                round(s,landing(360));round(s,landing(360));
+                for(int i=0;i<8;++i) {
+                    Json observation;
+                    if(i==3&&mode!="no_target_anchor")observation=landing(314);
+                    else if(i<3||mode=="no_target_anchor") {
+                        if(mode=="few_repeats"&&i==2)observation=Json::object();
+                        else if(mode=="phase_conflict"&&i==2)observation=landing(340,22);
+                        else if(mode=="distant_circle")observation=landing(940,21);
+                        else if(mode=="ambiguous")observation={{"candidates",Json::array({{{"seed_index",21},{"adv",10313}},{{"seed_index",21},{"adv",10315}}})}};
+                        else {observation=landing(313+i%2,21);if(mode=="overflow")observation["overflow"]=true;}
+                    } else observation=Json::object();
+                    round(s,observation);
+                    if(s.snapshot().at("probe").is_null())break;
+                }
+                check(action(s.decision())==(mode=="supported"?"ACCEPT":"ROLLBACK"),"phase bridge needs a real target anchor, three same-Seed unique repeats, matching phase and comparable circles");
+                check(s.snapshot().at("model_conflicts")==0,"unconfirmed cross-Seed support never becomes a model conflict");
+            }
+            auto c=config(true);c.erase("seed_times");CalibrationSession tiny(c);
+            for(int i=0;i<4;++i)round(tiny,landing(2));
+            for(int i=0;i<3;++i)round(tiny,landing(0,21));round(tiny,landing(1));
+            for(int i=0;i<4;++i)round(tiny,Json::object());
+            check(action(tiny.decision())=="ROLLBACK","repeated other-Seed phases cannot mask a target anchor that failed the exact two-ADV response");
+        }
+        {
+            for(const std::string mode:{"bounded_gain","late_drift","unknown","other_candidate_seed","other_control_seed","seed_frequency_only","target_opposes","target_phase_lost","target_circle_lost"}) {
+                auto c=config(true);c.erase("seed_times");CalibrationSession s(c);
+                for(int e:{313,626,314})round(s,landing(e,21));
+                const auto p=s.snapshot().at("probe");
+                check(p.at("kind")=="TV_NEIGHBOR"&&p.at("evidence_seed_index")==21,"repeated non-target actual Seed can propose a finite local TV comparison");
+                const auto a=CalibrationRequest::parse(p.at("baseline")),b=CalibrationRequest::parse(p.at("candidate"));
+                check(b.tv==a.tv-1&&b.f2==a.f2&&b.seed_ms==a.seed_ms,"provisional TV changes only one TV frame");
+                for(int i=0;i<12;++i) {
+                    const bool candidate=s.next_request().tv==b.tv;Json observation;
+                    if(candidate) {
+                        if(mode=="unknown")observation=Json::object();
+                        else if(mode=="other_candidate_seed")observation=landing(0,22);
+                        else if(mode.starts_with("target_")&&i>=7)observation=landing(mode=="target_opposes"?626:mode=="target_phase_lost"?50:-313);
+                        else observation={{"candidates",Json::array({{{"seed_index",21},{"adv",9999}},{{"seed_index",21},{"adv",10001}}})}};
+                    } else if(mode=="seed_frequency_only")observation=landing(0,i%3==0?21:22);
+                    else if(mode.starts_with("target_")&&i%3==1)observation=landing(mode=="target_circle_lost"?0:313);
+                    else observation=landing(mode=="late_drift"&&i>=9?0:i%2?313:626,mode=="other_control_seed"?22:21);
+                    round(s,observation);
+                    if(i<11)check(!s.snapshot().at("probe").is_null(),"same-Seed TV comparison waits for its fresh return controls");
+                }
+                const bool gain=mode=="bounded_gain";
+                check(action(s.decision())==(gain?"ACCEPT":"ROLLBACK"),"same-Seed TV comparison rejects missing matches, late drift and target counter-evidence");
+                check(s.next_request().tv==(gain?b.tv:a.tv)&&s.next_request().f2==a.f2,"TV comparison preserves F2 on acceptance and rollback");
+                check(s.decision().at("probe_comparison").at("provisional")==true,"non-target TV result explicitly remains provisional");
+                check(s.snapshot().at("success").is_null()&&s.decision().at("coverage").at("target_circle")==
+                    (mode=="target_circle_lost"?2:0),"same-actual-Seed circle gain cannot invent target reachability or success");
+                if(mode.starts_with("target_"))check(s.decision().at("probe_comparison").at("target_counterevidence")==true,"fresh target-Seed evidence vetoes a contrary provisional comparison");
+                if(mode=="seed_frequency_only")check(s.decision().at("probe_comparison").at("baseline").at("attempts")==2
+                    &&s.decision().at("probe_comparison").at("baseline").at("raw_attempts")==6,"a higher frequency of the supporting Seed cannot masquerade as a conditional circle improvement");
+            }
+            for(int target_error:{0,-313,340}) {
+                auto c=config(true);c.erase("seed_times");CalibrationSession s(c);round(s,landing(target_error));
+                for(int e:{313,626,314})round(s,landing(e,21));
+                check(s.snapshot().at("probe").is_null(),"target reachability, opposite circle or conflicting phase blocks non-target TV transfer");
+            }
+            auto c=config(true);c.erase("seed_times");CalibrationSession mixed(c);
+            for(int seed:{21,22,23})round(mixed,landing(313,seed));
+            check(mixed.snapshot().at("probe").is_null(),"three different actual Seeds cannot masquerade as three same-Seed TV samples");
+            CalibrationSession bounded_target(c);
+            round(bounded_target,{{"candidates",Json::array({{{"seed_index",20},{"adv",9999}},{{"seed_index",20},{"adv",10001}}})}});
+            for(int e:{313,626,314})round(bounded_target,landing(e,21));
+            check(bounded_target.snapshot().at("probe").is_null(),"complete target-Seed candidate bounds also preserve observed target-circle reachability");
+        }
+        {
             const auto actual_config=[&](const Json& request) {
                 auto c=config(true);c.erase("seed_times");c["initial_request"]=request;
                 c["target_seed_index"]=real.at("target_seed_index");c["target_adv"]=real.at("target_adv");
