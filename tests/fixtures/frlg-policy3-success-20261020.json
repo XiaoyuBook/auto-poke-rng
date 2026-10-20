@@ -1,0 +1,3352 @@
+{
+  "run_id": "d9205d05-0dc0-4257-b4f3-b98ee557a4e5",
+  "build_id": "1b55053b12fe",
+  "runtime_sha256": "300e3f39b1ec4e36f7c92e3b384400d88a42bb81e04e3c4a56db29fb028fae1b",
+  "source": {
+    "raw_file": "run_1792475874026_d9205d05-0dc0-4257-b4f3-b98ee557a4e5.jsonl",
+    "raw_sha256": "14480708888a898b103ac2b05bd9c05d6991b17272a600da2d6112e4d00dacdf",
+    "rounds_file": "calibration_v2_rounds.jsonl",
+    "rounds_sha256": "1b5e0f202fbd6d1c63e595999c36c30b7ef2428539b95a431e4c2fd8ab19f070",
+    "raw_sidecar_decisions_equal": true
+  },
+  "target_seed_index": 1491,
+  "target_adv": 22905,
+  "restored_attempts": 129,
+  "seed_values": {
+    "1489": "952B",
+    "1490": "32E9",
+    "1491": "96CD",
+    "1492": "C66D",
+    "1493": "0F87"
+  },
+  "rollback_segments": [
+    {
+      "local_rounds": [
+        7,
+        14
+      ],
+      "axis": "F2",
+      "count": 8,
+      "seconds": 1091.824,
+      "outcome": "同 Seed 的足量响应未支持候选步长，回退并记录反证"
+    },
+    {
+      "local_rounds": [
+        20,
+        25
+      ],
+      "axis": "F1",
+      "count": 6,
+      "seconds": 823.974,
+      "outcome": "有界探测预算耗尽，证据不足标记未判定并回退"
+    },
+    {
+      "local_rounds": [
+        29,
+        34
+      ],
+      "axis": "F1",
+      "count": 6,
+      "seconds": 818.219,
+      "outcome": "有界探测预算耗尽，证据不足标记未判定并回退"
+    }
+  ],
+  "success": {
+    "executed_request": {
+      "f1": 0,
+      "f1_ms": 0,
+      "f2": 74,
+      "f2_ms": 616,
+      "menu": false,
+      "seed_correction": 4,
+      "seed_fine_ms": -2,
+      "seed_ms": 55805,
+      "tv": 44,
+      "tv_ms": 733
+    },
+    "kind": "target_shiny",
+    "round_id": "attempt-182",
+    "sent_waits": [
+      {
+        "axis": "seed",
+        "milliseconds": 55805
+      },
+      {
+        "axis": "f1",
+        "milliseconds": 0
+      },
+      {
+        "axis": "tv",
+        "milliseconds": 733
+      },
+      {
+        "axis": "f2",
+        "milliseconds": 616
+      }
+    ],
+    "source": "confirmed_target_shiny"
+  },
+  "limitations": [
+    "Success has no reverse data; actual Seed/ADV/PID must remain unknown.",
+    "The successful F2=74 uses seed_ms=55805; the earlier rejected F2=74 used 55790. They are not a controlled comparison.",
+    "Rollback segment elapsed time is observed cost, not a guaranteed counterfactual saving.",
+    "Two successful runs do not establish an improvement in success probability or expected attempts."
+  ],
+  "rounds": [
+    {
+      "seq": 130,
+      "run_seq": 1,
+      "timestamp": "2026-10-20T06:03:26.227Z",
+      "source_line": 1318,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22905,
+            "method": 104,
+            "seed_index": 1490
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 55,
+          "points": 1,
+          "round": 1
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1490,
+        "adv_error": 0,
+        "q": 0,
+        "r": 0
+      },
+      "original_action": "RESTORE_VERIFY",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 131,
+      "run_seq": 2,
+      "timestamp": "2026-10-20T06:05:43.605Z",
+      "source_line": 2075,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22908,
+            "method": 101,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 55,
+          "points": 1,
+          "round": 2
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": 3,
+        "q": 0,
+        "r": 3
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 132,
+      "run_seq": 3,
+      "timestamp": "2026-10-20T06:07:54.570Z",
+      "source_line": 2775,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22596,
+            "method": 101,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 46,
+          "points": 1,
+          "round": 3
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": -309,
+        "q": -1,
+        "r": 4
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 133,
+      "run_seq": 4,
+      "timestamp": "2026-10-20T06:10:11.977Z",
+      "source_line": 3520,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 2,
+        "candidates": [
+          {
+            "adv": 22907,
+            "method": 101,
+            "seed_index": 1492
+          },
+          {
+            "adv": 22927,
+            "method": 101,
+            "seed_index": 1492
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 0,
+          "level": 46,
+          "points": 2,
+          "round": 4
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": false,
+        "seed_known": true,
+        "seed_index": 1492,
+        "adv_error": null,
+        "q": null,
+        "r": null
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 134,
+      "run_seq": 5,
+      "timestamp": "2026-10-20T06:12:29.429Z",
+      "source_line": 4298,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22593,
+            "method": 101,
+            "seed_index": 1492
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 58,
+          "points": 1,
+          "round": 5
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1492,
+        "adv_error": -312,
+        "q": -1,
+        "r": 1
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 135,
+      "run_seq": 6,
+      "timestamp": "2026-10-20T06:14:46.922Z",
+      "source_line": 5053,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22908,
+            "method": 101,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 55,
+          "points": 1,
+          "round": 6
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": 3,
+        "q": 0,
+        "r": 3
+      },
+      "original_action": "F2",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 136,
+      "run_seq": 7,
+      "timestamp": "2026-10-20T06:17:04.241Z",
+      "source_line": 5815,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22903,
+            "method": 104,
+            "seed_index": 1490
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 55,
+          "points": 1,
+          "round": 7
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1490,
+        "adv_error": -2,
+        "q": 0,
+        "r": -2
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 137,
+      "run_seq": 8,
+      "timestamp": "2026-10-20T06:19:21.530Z",
+      "source_line": 6584,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22589,
+            "method": 101,
+            "seed_index": 1489
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 52,
+          "points": 1,
+          "round": 8
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1489,
+        "adv_error": -316,
+        "q": -1,
+        "r": -3
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 138,
+      "run_seq": 9,
+      "timestamp": "2026-10-20T06:21:38.788Z",
+      "source_line": 7336,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22903,
+            "method": 104,
+            "seed_index": 1490
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 55,
+          "points": 1,
+          "round": 9
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1490,
+        "adv_error": -2,
+        "q": 0,
+        "r": -2
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 139,
+      "run_seq": 10,
+      "timestamp": "2026-10-20T06:23:49.738Z",
+      "source_line": 8041,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22902,
+            "method": 101,
+            "seed_index": 1492
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 52,
+          "points": 1,
+          "round": 10
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1492,
+        "adv_error": -3,
+        "q": 0,
+        "r": -3
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 140,
+      "run_seq": 11,
+      "timestamp": "2026-10-20T06:26:06.920Z",
+      "source_line": 8793,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22906,
+            "method": 101,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 52,
+          "points": 1,
+          "round": 11
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": 1,
+        "q": 0,
+        "r": 1
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 141,
+      "run_seq": 12,
+      "timestamp": "2026-10-20T06:28:24.138Z",
+      "source_line": 9552,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 23214,
+            "method": 101,
+            "seed_index": 1492
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 49,
+          "points": 1,
+          "round": 12
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1492,
+        "adv_error": 309,
+        "q": 1,
+        "r": -4
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 142,
+      "run_seq": 13,
+      "timestamp": "2026-10-20T06:30:41.409Z",
+      "source_line": 10315,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22592,
+            "method": 101,
+            "seed_index": 1490
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 49,
+          "points": 1,
+          "round": 13
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1490,
+        "adv_error": -313,
+        "q": -1,
+        "r": 0
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 143,
+      "run_seq": 14,
+      "timestamp": "2026-10-20T06:32:58.746Z",
+      "source_line": 11074,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22592,
+            "method": 101,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 49,
+          "points": 1,
+          "round": 14
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": -313,
+        "q": -1,
+        "r": 0
+      },
+      "original_action": "ROLLBACK",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 144,
+      "run_seq": 15,
+      "timestamp": "2026-10-20T06:35:16.001Z",
+      "source_line": 11827,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22905,
+            "method": 101,
+            "seed_index": 1492
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 52,
+          "points": 1,
+          "round": 15
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1492,
+        "adv_error": 0,
+        "q": 0,
+        "r": 0
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 145,
+      "run_seq": 16,
+      "timestamp": "2026-10-20T06:37:33.208Z",
+      "source_line": 12579,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 23217,
+            "method": 101,
+            "seed_index": 1492
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 49,
+          "points": 1,
+          "round": 16
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1492,
+        "adv_error": 312,
+        "q": 1,
+        "r": -1
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 146,
+      "run_seq": 17,
+      "timestamp": "2026-10-20T06:39:50.499Z",
+      "source_line": 13338,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 2,
+        "candidates": [
+          {
+            "adv": 22891,
+            "method": 101,
+            "seed_index": 1491
+          },
+          {
+            "adv": 22907,
+            "method": 101,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 0,
+          "level": 49,
+          "points": 2,
+          "round": 17
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": false,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": null,
+        "q": null,
+        "r": null
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 147,
+      "run_seq": 18,
+      "timestamp": "2026-10-20T06:42:07.731Z",
+      "source_line": 14089,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22906,
+            "method": 101,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 52,
+          "points": 1,
+          "round": 18
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": 1,
+        "q": 0,
+        "r": 1
+      },
+      "original_action": "HOLD",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 148,
+      "run_seq": 19,
+      "timestamp": "2026-10-20T06:44:25.075Z",
+      "source_line": 14850,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22908,
+            "method": 101,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 55,
+          "points": 1,
+          "round": 19
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": 3,
+        "q": 0,
+        "r": 3
+      },
+      "original_action": "F1",
+      "original_next_request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 149,
+      "run_seq": 20,
+      "timestamp": "2026-10-20T06:46:42.389Z",
+      "source_line": 15616,
+      "request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22904,
+            "method": 101,
+            "seed_index": 1490
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 55,
+          "points": 1,
+          "round": 20
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1490,
+        "adv_error": -1,
+        "q": 0,
+        "r": -1
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 150,
+      "run_seq": 21,
+      "timestamp": "2026-10-20T06:48:59.667Z",
+      "source_line": 16363,
+      "request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22909,
+            "method": 102,
+            "seed_index": 1490
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 49,
+          "points": 1,
+          "round": 21
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1490,
+        "adv_error": 4,
+        "q": 0,
+        "r": 4
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 151,
+      "run_seq": 22,
+      "timestamp": "2026-10-20T06:51:16.987Z",
+      "source_line": 17114,
+      "request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 3,
+        "candidates": [
+          {
+            "adv": 22576,
+            "method": 101,
+            "seed_index": 1493
+          },
+          {
+            "adv": 22580,
+            "method": 101,
+            "seed_index": 1493
+          },
+          {
+            "adv": 22594,
+            "method": 101,
+            "seed_index": 1493
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 0,
+          "level": 49,
+          "points": 3,
+          "round": 22
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": false,
+        "seed_known": true,
+        "seed_index": 1493,
+        "adv_error": null,
+        "q": null,
+        "r": null
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 152,
+      "run_seq": 23,
+      "timestamp": "2026-10-20T06:53:34.282Z",
+      "source_line": 17873,
+      "request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22595,
+            "method": 104,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 46,
+          "points": 1,
+          "round": 23
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": -310,
+        "q": -1,
+        "r": 3
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 153,
+      "run_seq": 24,
+      "timestamp": "2026-10-20T06:55:51.640Z",
+      "source_line": 18625,
+      "request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22596,
+            "method": 101,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 46,
+          "points": 1,
+          "round": 24
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": -309,
+        "q": -1,
+        "r": 4
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 154,
+      "run_seq": 25,
+      "timestamp": "2026-10-20T06:58:09.049Z",
+      "source_line": 19382,
+      "request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 2,
+        "candidates": [
+          {
+            "adv": 22597,
+            "method": 101,
+            "seed_index": 1490
+          },
+          {
+            "adv": 22639,
+            "method": 101,
+            "seed_index": 1490
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 0,
+          "level": 49,
+          "points": 2,
+          "round": 25
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": false,
+        "seed_known": true,
+        "seed_index": 1490,
+        "adv_error": null,
+        "q": null,
+        "r": null
+      },
+      "original_action": "ROLLBACK",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 155,
+      "run_seq": 26,
+      "timestamp": "2026-10-20T07:00:26.401Z",
+      "source_line": 20146,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22908,
+            "method": 101,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 55,
+          "points": 1,
+          "round": 26
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": 3,
+        "q": 0,
+        "r": 3
+      },
+      "original_action": "RECOVER_HOLD",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 156,
+      "run_seq": 27,
+      "timestamp": "2026-10-20T07:02:37.471Z",
+      "source_line": 20879,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22908,
+            "method": 102,
+            "seed_index": 1492
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 49,
+          "points": 1,
+          "round": 27
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1492,
+        "adv_error": 3,
+        "q": 0,
+        "r": 3
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 157,
+      "run_seq": 28,
+      "timestamp": "2026-10-20T07:04:48.352Z",
+      "source_line": 21578,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22906,
+            "method": 101,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 52,
+          "points": 1,
+          "round": 28
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": 1,
+        "q": 0,
+        "r": 1
+      },
+      "original_action": "F1",
+      "original_next_request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 158,
+      "run_seq": 29,
+      "timestamp": "2026-10-20T07:07:05.807Z",
+      "source_line": 22323,
+      "request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 2,
+        "candidates": [
+          {
+            "adv": 22597,
+            "method": 104,
+            "seed_index": 1492
+          },
+          {
+            "adv": 22711,
+            "method": 104,
+            "seed_index": 1492
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 0,
+          "level": 49,
+          "points": 2,
+          "round": 29
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": false,
+        "seed_known": true,
+        "seed_index": 1492,
+        "adv_error": null,
+        "q": null,
+        "r": null
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 159,
+      "run_seq": 30,
+      "timestamp": "2026-10-20T07:09:23.233Z",
+      "source_line": 23079,
+      "request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22910,
+            "method": 101,
+            "seed_index": 1489
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 58,
+          "points": 1,
+          "round": 30
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1489,
+        "adv_error": 5,
+        "q": 0,
+        "r": 5
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 160,
+      "run_seq": 31,
+      "timestamp": "2026-10-20T07:11:40.632Z",
+      "source_line": 23844,
+      "request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22594,
+            "method": 101,
+            "seed_index": 1490
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 46,
+          "points": 1,
+          "round": 31
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1490,
+        "adv_error": -311,
+        "q": -1,
+        "r": 2
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 161,
+      "run_seq": 32,
+      "timestamp": "2026-10-20T07:13:51.722Z",
+      "source_line": 24531,
+      "request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 23221,
+            "method": 101,
+            "seed_index": 1490
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 58,
+          "points": 1,
+          "round": 32
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1490,
+        "adv_error": 316,
+        "q": 1,
+        "r": 3
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 162,
+      "run_seq": 33,
+      "timestamp": "2026-10-20T07:16:09.125Z",
+      "source_line": 25291,
+      "request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 2,
+        "candidates": [
+          {
+            "adv": 22900,
+            "method": 101,
+            "seed_index": 1489
+          },
+          {
+            "adv": 22908,
+            "method": 101,
+            "seed_index": 1489
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 0,
+          "level": 49,
+          "points": 2,
+          "round": 33
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": false,
+        "seed_known": true,
+        "seed_index": 1489,
+        "adv_error": null,
+        "q": null,
+        "r": null
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 163,
+      "run_seq": 34,
+      "timestamp": "2026-10-20T07:18:26.571Z",
+      "source_line": 26054,
+      "request": {
+        "f1": 1,
+        "f1_ms": 16,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22905,
+            "method": 101,
+            "seed_index": 1490
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 55,
+          "points": 1,
+          "round": 34
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1490,
+        "adv_error": 0,
+        "q": 0,
+        "r": 0
+      },
+      "original_action": "ROLLBACK",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 164,
+      "run_seq": 35,
+      "timestamp": "2026-10-20T07:20:37.501Z",
+      "source_line": 26758,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 5,
+        "seed_fine_ms": -2,
+        "seed_ms": 55790,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22905,
+            "method": 101,
+            "seed_index": 1492
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 52,
+          "points": 1,
+          "round": 35
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1492,
+        "adv_error": 0,
+        "q": 0,
+        "r": 0
+      },
+      "original_action": "SEED",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 165,
+      "run_seq": 36,
+      "timestamp": "2026-10-20T07:22:48.473Z",
+      "source_line": 27448,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22594,
+            "method": 104,
+            "seed_index": 1492
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 49,
+          "points": 1,
+          "round": 36
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1492,
+        "adv_error": -311,
+        "q": -1,
+        "r": 2
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 166,
+      "run_seq": 37,
+      "timestamp": "2026-10-20T07:25:05.784Z",
+      "source_line": 28204,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22905,
+            "method": 101,
+            "seed_index": 1492
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 52,
+          "points": 1,
+          "round": 37
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1492,
+        "adv_error": 0,
+        "q": 0,
+        "r": 0
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 167,
+      "run_seq": 38,
+      "timestamp": "2026-10-20T07:27:23.179Z",
+      "source_line": 28961,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 23217,
+            "method": 101,
+            "seed_index": 1490
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 49,
+          "points": 1,
+          "round": 38
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1490,
+        "adv_error": 312,
+        "q": 1,
+        "r": -1
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 168,
+      "run_seq": 39,
+      "timestamp": "2026-10-20T07:29:40.503Z",
+      "source_line": 29714,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 23223,
+            "method": 101,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 58,
+          "points": 1,
+          "round": 39
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": 318,
+        "q": 1,
+        "r": 5
+      },
+      "original_action": "ACCEPT",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 169,
+      "run_seq": 40,
+      "timestamp": "2026-10-20T07:31:57.820Z",
+      "source_line": 30467,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22593,
+            "method": 101,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 46,
+          "points": 1,
+          "round": 40
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": -312,
+        "q": -1,
+        "r": 1
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 170,
+      "run_seq": 41,
+      "timestamp": "2026-10-20T07:34:15.182Z",
+      "source_line": 31247,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22908,
+            "method": 102,
+            "seed_index": 1492
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 49,
+          "points": 1,
+          "round": 41
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1492,
+        "adv_error": 3,
+        "q": 0,
+        "r": 3
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 171,
+      "run_seq": 42,
+      "timestamp": "2026-10-20T07:36:32.552Z",
+      "source_line": 32006,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22906,
+            "method": 101,
+            "seed_index": 1492
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 52,
+          "points": 1,
+          "round": 42
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1492,
+        "adv_error": 1,
+        "q": 0,
+        "r": 1
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 172,
+      "run_seq": 43,
+      "timestamp": "2026-10-20T07:38:49.912Z",
+      "source_line": 32783,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 23216,
+            "method": 101,
+            "seed_index": 1490
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 49,
+          "points": 1,
+          "round": 43
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1490,
+        "adv_error": 311,
+        "q": 1,
+        "r": -2
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 173,
+      "run_seq": 44,
+      "timestamp": "2026-10-20T07:41:07.267Z",
+      "source_line": 33544,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 23216,
+            "method": 101,
+            "seed_index": 1493
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 49,
+          "points": 1,
+          "round": 44
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1493,
+        "adv_error": 311,
+        "q": 1,
+        "r": -2
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 174,
+      "run_seq": 45,
+      "timestamp": "2026-10-20T07:43:24.727Z",
+      "source_line": 34326,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22594,
+            "method": 101,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 46,
+          "points": 1,
+          "round": 45
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": -311,
+        "q": -1,
+        "r": 2
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 175,
+      "run_seq": 46,
+      "timestamp": "2026-10-20T07:45:42.108Z",
+      "source_line": 35082,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22595,
+            "method": 104,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 46,
+          "points": 1,
+          "round": 46
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": -310,
+        "q": -1,
+        "r": 3
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 176,
+      "run_seq": 47,
+      "timestamp": "2026-10-20T07:47:59.425Z",
+      "source_line": 35840,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 2,
+        "candidates": [
+          {
+            "adv": 22597,
+            "method": 101,
+            "seed_index": 1490
+          },
+          {
+            "adv": 22639,
+            "method": 101,
+            "seed_index": 1490
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 0,
+          "level": 49,
+          "points": 2,
+          "round": 47
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": false,
+        "seed_known": true,
+        "seed_index": 1490,
+        "adv_error": null,
+        "q": null,
+        "r": null
+      },
+      "original_action": "OBSERVE",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 177,
+      "run_seq": 48,
+      "timestamp": "2026-10-20T07:50:16.834Z",
+      "source_line": 36601,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 76,
+        "f2_ms": 633,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22595,
+            "method": 104,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 46,
+          "points": 1,
+          "round": 48
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": -310,
+        "q": -1,
+        "r": 3
+      },
+      "original_action": "F2",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 178,
+      "run_seq": 49,
+      "timestamp": "2026-10-20T07:52:34.255Z",
+      "source_line": 37353,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22593,
+            "method": 101,
+            "seed_index": 1491
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 46,
+          "points": 1,
+          "round": 49
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1491,
+        "adv_error": -312,
+        "q": -1,
+        "r": 1
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 179,
+      "run_seq": 50,
+      "timestamp": "2026-10-20T07:54:51.676Z",
+      "source_line": 38101,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22902,
+            "method": 101,
+            "seed_index": 1492
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 52,
+          "points": 1,
+          "round": 50
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1492,
+        "adv_error": -3,
+        "q": 0,
+        "r": -3
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 180,
+      "run_seq": 51,
+      "timestamp": "2026-10-20T07:57:09.120Z",
+      "source_line": 38859,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 22908,
+            "method": 101,
+            "seed_index": 1490
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 49,
+          "points": 1,
+          "round": 51
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1490,
+        "adv_error": 3,
+        "q": 0,
+        "r": 3
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 181,
+      "run_seq": 52,
+      "timestamp": "2026-10-20T07:59:26.611Z",
+      "source_line": 39619,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "adv": 23217,
+            "method": 101,
+            "seed_index": 1493
+          }
+        ],
+        "independent_candidates": true,
+        "overflow": false,
+        "refinement": {
+          "candies": 0,
+          "commonTrusted": 0,
+          "independent": 1,
+          "level": 58,
+          "points": 1,
+          "round": 52
+        },
+        "source": "reverse_candidates",
+        "target_shiny": false
+      },
+      "original_evidence": {
+        "joint_known": true,
+        "seed_known": true,
+        "seed_index": 1493,
+        "adv_error": 312,
+        "q": 1,
+        "r": -1
+      },
+      "original_action": "PROBE_WAIT",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    },
+    {
+      "seq": 182,
+      "run_seq": 53,
+      "timestamp": "2026-10-20T08:01:06.158Z",
+      "source_line": 39859,
+      "request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      },
+      "observation": {
+        "source": "confirmed_target_shiny",
+        "target_shiny": true
+      },
+      "original_evidence": {
+        "joint_known": false,
+        "seed_known": false,
+        "seed_index": null,
+        "adv_error": null,
+        "q": null,
+        "r": null
+      },
+      "original_action": "SUCCESS",
+      "original_next_request": {
+        "f1": 0,
+        "f1_ms": 0,
+        "f2": 74,
+        "f2_ms": 616,
+        "menu": false,
+        "seed_correction": 4,
+        "seed_fine_ms": -2,
+        "seed_ms": 55805,
+        "tv": 44,
+        "tv_ms": 733
+      }
+    }
+  ]
+}

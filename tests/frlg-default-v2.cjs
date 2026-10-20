@@ -205,7 +205,12 @@ test('ordinary Electrode start invokes native V2 and restores its successful act
         && JSON.parse(event.message.slice('FRLG_CALIBRATION_V2|'.length)).target_species_id === 101));
       assert.equal(snapshot.records.at(-1).evidence.adv_error, null, 'no invented reverse landing on shiny');
       assert.equal(fs.existsSync(path.join(path.dirname(generated.main), 'calibration_v2_reads.jsonl')), false);
-      if (i) assert.deepEqual(identity.first_request, successfulRequest, 'same request restored directly, without 314/313 baseline arithmetic');
+      if (i) {
+        assert.deepEqual(identity.first_request, successfulRequest, 'same request restored directly, without 314/313 baseline arithmetic');
+        assert.deepEqual(snapshot.reachability_prior.request, successfulRequest, 'confirmed success persists only as an exact-request reachability prior');
+        assert.equal(snapshot.reachability_prior.source, 'confirmed_target_shiny_previous_run');
+        assert.deepEqual(snapshot.f1_trials, [], 'old parity trials never become current-run votes');
+      }
       successfulRequest = snapshot.success.executed_request;
     }
   } finally { await client.close(); fs.rmSync(root, { recursive: true, force: true }); }

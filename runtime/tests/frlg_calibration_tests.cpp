@@ -34,6 +34,26 @@ CalibrationSession paired_rebuild() {
     check(s.snapshot().at("probe").is_object()&&s.snapshot().at("probe").at("paired")==true,"actual repeated target contradictions reach a bounded paired rebuild");
     return s;
 }
+CalibrationSession parity_information_gap(bool menu=false) {
+    auto c=config(true);c.erase("seed_times");c["menu_probe_enabled"]=menu;CalibrationSession s(c);
+    for(int e:{1,-312,1,1,1})round(s,landing(e));
+    check(action(s.decision())=="F1","fresh synthetic odd quartet starts the first F1 trial");
+    for(int i=0;i<6;++i)round(s,i%3==0?landing(-313):Json::object());
+    check(action(s.decision())=="ROLLBACK","the first information-gap trial has a finite six-attempt budget");
+    const auto memory=s.snapshot().at("f1_trials").back();
+    check(memory.at("outcome")=="inconclusive"&&memory.at("target_circle_samples")==0
+        &&memory.at("target_seed_samples")==2&&memory.at("missing")=="target_circle_response","adjacent-circle target Seeds do not fill the parity information gap");
+    return s;
+}
+void await_parity_retry(CalibrationSession& s,int expected_backoff) {
+    const int failed=s.snapshot().at("f1_trials").back().at("seq");
+    for(int i=1;i<=expected_backoff;++i) {
+        round(s,landing(1));
+        if(i<expected_backoff)check(s.snapshot().at("probe").is_null(),"old A votes and short cooldowns cannot reopen an information-gap F1 trial");
+    }
+    check(s.snapshot().at("attempts").get<int>()-failed==expected_backoff&&action(s.decision())=="F1","persistent fresh parity bias eventually gets a bounded retry after backoff");
+    check(s.snapshot().at("probe").at("limit")==3&&s.snapshot().at("probe").at("f1_retry")==true,"a retry first tests B information availability with a three-attempt budget");
+}
 }
 int main(int argc,char** argv) {
     try {
@@ -41,6 +61,168 @@ int main(int argc,char** argv) {
         Json real;std::ifstream real_file(argv[1]);real_file>>real;
         for(int64_t e=-1000000;e<=1000000;++e){auto p=calibration_phase(e);if(p.q*313+p.r!=e||p.r<-156||p.r>156||((e%2+2)%2)!=(((p.q+p.r)%2+2)%2))throw std::runtime_error("signed phase identity");}
         check(calibration_phase(-314).q==-1&&calibration_phase(-314).r==-1,"negative boundary");
+        {
+            Json fixture;std::ifstream file(std::filesystem::path(argv[1]).parent_path()/"frlg-policy3-success-20261020.json");file>>fixture;
+            auto c=config(true);c.erase("seed_times");c["target_seed_index"]=fixture.at("target_seed_index");c["target_adv"]=fixture.at("target_adv");
+            c["initial_request"]=fixture.at("rounds").front().at("request");c["seed_values"]=Json::array();
+            for(int i=0;i<1502;++i)c["seed_values"].push_back(nullptr);
+            for(const auto& [index,value]:fixture.at("seed_values").items())c["seed_values"][std::stoi(index)]=value;
+            CalibrationSession s(c);auto saved=s.snapshot();saved["attempts"]=fixture.at("restored_attempts");s.restore(saved);
+            for(const auto& row:fixture.at("rounds")) {
+                if(row.at("run_seq").get<int>()>14)break;
+                check(s.next_request().key()==CalibrationRequest::parse(row.at("request")).key(),"the successful run's first fourteen observations are used only at their actual sent requests");
+                round(s,row.at("observation"));
+            }
+            check(action(s.decision())=="ACCEPT"&&s.next_request().f2==74&&s.next_request().seed_ms==55790,"real +3/+4/+3 to +1/0 is retained as a near-phase candidate");
+            const auto comparison=s.decision().at("probe_comparison"),trial=s.snapshot().at("phase_trials").back();
+            check(trial.at("outcome")=="retained"&&trial.at("basis")=="near_phase_candidate"&&trial.at("direct_same_seed")==true,"same-Seed near improvement remains separate from gain support");
+            check(comparison.at("baseline_phase_centre")==3.0&&comparison.at("candidate_phase_centre")==0.5
+                &&comparison.at("observed_phase_shift")==-2.5&&comparison.at("phase_residual")==-0.5,"response medians preserve half-ADV information instead of truncating toward zero");
+            check(comparison.at("gain_verified")==false&&comparison.at("near_phase_improved")==true
+                &&s.snapshot().at("projections").empty()&&s.snapshot().at("model_conflicts")==0,"noise-scale retention neither trains projections nor records a model conflict");
+            check(s.decision().at("coverage").at("target_circle")==1&&s.decision().at("coverage").at("near")==1,"one B target circle and one adjacent circle remain one measured near hit, not two");
+            check(CalibrationRequest::parse(fixture.at("rounds").at(14).at("request")).key()!=s.next_request().key(),"stop before the original fifteenth request; later old responses are not replayed under F2 74");
+            check(s.snapshot().at("success").is_null(),"this historical prefix proves the revised decision, not an earlier shiny result");
+            int measured_cost=0;
+            for(const auto& segment:fixture.at("rollback_segments"))measured_cost+=segment.at("count").get<int>();
+            check(measured_cost==20&&fixture.at("rounds").size()==53,"twenty of the observed fifty-three rounds are rollback cost, not promised savings");
+            for(const auto& row:fixture.at("rounds")) {
+                auto one=c;one["initial_request"]=row.at("request");CalibrationSession audit(one);round(audit,row.at("observation"));
+                const auto actual=audit.last_round().at("evidence"),original=row.at("original_evidence");
+                check(actual.at("joint_known")==original.at("joint_known")&&actual.at("seed_known")==original.at("seed_known")
+                    &&actual.at("adv_error")==original.at("adv_error")&&actual.at("q")==original.at("q")&&actual.at("r")==original.at("r"),"all fifty-three frozen observations keep their original evidence meaning");
+                if(row.at("run_seq")==53) {
+                    check(action(audit.decision())=="SUCCESS"&&!actual.at("joint_known").get<bool>()&&actual.at("adv_error").is_null(),"the actual successful round ends directly without inventing reverse data");
+                    check(audit.snapshot().at("success").at("executed_request")==fixture.at("success").at("executed_request"),"actual success persists 55805 ms / F2 74, separately from the early 55790 ms candidate");
+                    CalibrationSession resumed(c);resumed.restore(audit.snapshot());
+                    check(resumed.next_request().json()==fixture.at("success").at("executed_request")&&resumed.snapshot().at("success").is_null(),"the latest successful request restores exactly as a prior and does not claim a new success");
+                    check(resumed.decision().at("coverage").at("attempts")==0&&resumed.snapshot().at("f1_trials").empty(),"restoring a successful request imports no old coverage or parity votes");
+                }
+            }
+            // Independent F1 branch diagnosis. Fresh synthetic A samples make
+            // the branch reachable; only its real matching B/A rows are used.
+            auto branch=c;branch["initial_request"]=fixture.at("rounds").at(18).at("request");branch["menu_probe_enabled"]=false;
+            CalibrationSession f1(branch);for(int error:{1,-312,1,1,1})round(f1,{{"candidates",Json::array({{{"seed_index",1491},{"adv",22905+error}}})}});
+            check(action(f1.decision())=="F1","independent F1 branch starts from an explicitly synthetic fresh A quartet");
+            for(int i=19;i<=24;++i) {
+                const auto row=fixture.at("rounds").at(i);
+                check(f1.next_request().key()==CalibrationRequest::parse(row.at("request")).key(),"F1 diagnosis uses real B data only at the matching 55790/TV44/F2 76 request");
+                round(f1,row.at("observation"));
+            }
+            const auto gap=f1.snapshot().at("f1_trials").back();
+            check(gap.at("candidate_attempts")==6&&gap.at("target_seed_samples")==2&&gap.at("target_circle_samples")==0
+                &&gap.at("outcome")=="inconclusive","the real first F1 segment records the missing target-circle B response");
+            for(int i=25;i<=27;++i) {
+                const auto row=fixture.at("rounds").at(i);
+                check(f1.next_request().key()==CalibrationRequest::parse(row.at("request")).key(),"post-rollback diagnosis still consumes only matching real A requests");
+                round(f1,row.at("observation"));
+            }
+            check(f1.next_request().f1==0&&f1.snapshot().at("probe").is_null(),"the original second F1 dispatch is suppressed when its B information gap has not been repaired");
+            check(f1.decision().at("parity_consideration").at("fresh_odd_target_circle")==2
+                &&f1.decision().at("parity_consideration").at("required_fresh_odd_target_circle")==6,"two fresh A votes cannot recycle the earlier quartet to authorize another six-round trial");
+            check(CalibrationRequest::parse(fixture.at("rounds").at(28).at("request")).key()!=f1.next_request().key(),"stop the independent branch before the original second B block diverges");
+        }
+        {
+            for(int direction:{-1,1}) {
+                auto c=config(true);c.erase("seed_times");CalibrationSession s(c);
+                for(int e:{3,4,3})round(s,landing(direction*e));
+                check(action(s.decision())=="F2","a signed stable near baseline dispatches an even F2 probe");
+                round(s,landing(direction));round(s,landing(0));
+                const auto detail=s.decision().at("probe_comparison");
+                check(action(s.decision())=="ACCEPT"&&s.snapshot().at("phase_trials").back().at("outcome")=="retained","near-phase improvement works symmetrically on both sides of zero");
+                check(detail.at("candidate_phase_centre")==direction*0.5&&detail.at("phase_residual")==direction*-0.5,"signed fractional medians do not truncate toward zero");
+                check(detail.at("gain_verified")==false&&s.snapshot().at("projections").empty(),"a retained two-ADV candidate cannot become precise gain or full-ADV projection evidence");
+                CalibrationSession fractional(config(true));for(int e:{2,3,2,3})round(fractional,landing(direction*e));
+                check(action(fractional.decision())=="F2","an even baseline sample count can identify a bounded near probe after HOLD");
+                round(fractional,landing(0));round(fractional,landing(0));
+                check(action(fractional.decision())=="ACCEPT"&&fractional.decision().at("probe_comparison").at("baseline_phase_centre")==direction*2.5
+                    &&fractional.decision().at("probe_comparison").at("gain_verified")==false,"fractional baseline medians are retained without inventing precise gain");
+            }
+            struct Case {std::string name;std::vector<int> baseline,candidate;int seed;std::string outcome;};
+            const std::vector<Case> cases={
+                {"same_parameters_plus_minus_one",{3,4,3},{2,4,3,2,4,3,2,4},20,"inconclusive"},
+                {"same_parameters_plus_minus_two",{2,4,3},{1,5,2,4,1,5,2,4},20,"inconclusive"},
+                {"unchanged",{3,4,3},{3,4,3,3,4,3,3,4},20,"inconclusive"},
+                {"noise_size_reverse",{3,4,3},{5,5,5,5,5,5,5,5},20,"inconclusive"},
+                {"reverse_worsening",{3,4,3},{7,8},20,"contrary"},
+                {"overshoot_worsening",{3,4,3},{-7,-8},20,"contrary"},
+                {"different_seed_bias",{3,4,3},{1,0,1,0,1,0,1,0},21,"inconclusive"},
+                {"unrelated_whole_circles",{3,4,3},{940,939,940,939,940,939,940,939},20,"inconclusive"},
+                {"phase_only_without_B_target_circle",{3,-309,3},{-312,-313,-312,-313,-312,-313,-312,-313},20,"inconclusive"}
+            };
+            for(const auto& test:cases) {
+                auto c=config(true);c.erase("seed_times");CalibrationSession s(c);
+                for(int e:test.baseline)round(s,landing(e));
+                check(action(s.decision())=="F2","noise counterexample starts at an actual two-ADV request: "+test.name);
+                for(int e:test.candidate){if(s.snapshot().at("probe").is_null())break;round(s,landing(e,test.seed));}
+                const auto trial=s.snapshot().at("phase_trials").back();
+                check(action(s.decision())=="ROLLBACK"&&trial.at("outcome")==test.outcome,"near response, uncertainty and real worsening remain distinct: "+test.name);
+                check(s.snapshot().at("projections").empty()&&s.snapshot().at("model_conflicts")== (test.outcome=="contrary"?1:0),"natural jitter, Seed bias and circle uncertainty cannot train or disprove a precise gain: "+test.name);
+            }
+            CalibrationSession exact(config());for(int i=0;i<3;++i)round(exact,landing(3));
+            round(exact,landing(1));round(exact,landing(1));
+            check(action(exact.decision())=="ACCEPT"&&exact.decision().at("probe_comparison").at("gain_verified")==false,"even an exact-looking small A/B shift is only a retained candidate at the timing noise floor");
+        }
+        {
+            auto s=parity_information_gap();await_parity_retry(s,12);
+            for(int i=0;i<3;++i)round(s,Json::object());
+            check(action(s.decision())=="ROLLBACK"&&s.snapshot().at("f1_trials").back().at("candidate_attempts")==3,"a retry with no target-circle B information stops after three attempts");
+            check(s.snapshot().at("f1_trials").back().at("retry_backoff")==24,"repeated information gaps increase backoff instead of clearing it with two A votes");
+            await_parity_retry(s,24);for(int i=0;i<3;++i)round(s,Json::object());
+            const auto trials=s.snapshot().at("f1_trials");int spent=0;
+            for(const auto& trial:trials)spent+=trial.at("candidate_attempts").get<int>();
+            check(spent==12&&trials.back().at("retry_backoff")==48,"same-request F1 exploration is capped and backs off to a full information window");
+            for(int i=0;i<4;++i){round(s,landing(1));check(s.snapshot().at("probe").is_null(),"the exhausted F1 exploration budget cannot be bypassed by recovery or old odd votes");}
+            check(s.decision().at("parity_consideration").at("remaining_budget")==0,"the reason for suppressed repeated exploration is visible in the decision");
+            const int last_failure=trials.back().at("seq");
+            while(s.snapshot().at("attempts").get<int>()-last_failure<48) {
+                round(s,landing(1));
+                if(s.snapshot().at("attempts").get<int>()-last_failure<48)check(s.snapshot().at("probe").is_null(),"backoff is not shortened when an older failure leaves the budget window");
+            }
+            check(action(s.decision())=="F1","a full new information window can reopen exploration; information-gap memory is bounded, not a permanent F1 ban");
+        }
+        {
+            auto s=parity_information_gap();await_parity_retry(s,12);
+            round(s,Json::object());round(s,landing(0));round(s,Json::object());
+            check(action(s.decision())=="PROBE_WAIT"&&s.snapshot().at("probe").at("limit")==6,"a retry extends only after B actually supplies target-circle information");
+            round(s,landing(2));
+            check(action(s.decision())=="ACCEPT"&&s.next_request().f1==1,"a real persistent parity bias remains verifiable after information-gap backoff");
+            check(s.snapshot().at("f1_trials").back().at("candidate_attempts")==4&&s.snapshot().at("f1_trials").back().at("outcome")=="supported","a successful retry records its actual cost and target-circle response");
+        }
+        {
+            auto s=parity_information_gap();await_parity_retry(s,12);
+            auto ambiguous=landing(0);ambiguous["candidates"].push_back({{"seed_index",20},{"adv",10002}});
+            for(int i=0;i<3;++i)round(s,ambiguous);
+            check(action(s.decision())=="ROLLBACK"&&s.decision().at("verification").at("target_circle_samples")==0,"bounded q=0 candidate sets cannot supply known parity or extend an F1 retry");
+            auto adjacent=parity_information_gap(true);await_parity_retry(adjacent,12);
+            round(adjacent,landing(-313));round(adjacent,landing(-313));
+            check(action(adjacent.decision())=="ROLLBACK"&&adjacent.snapshot().at("f1_trials").back().at("outcome")=="inconclusive"
+                &&adjacent.decision().at("verification").at("target_circle_samples")==0,"a narrowed A circle can trigger protective rollback without inventing parity counter-evidence");
+            round(adjacent,landing(1));
+            check(adjacent.snapshot().at("probe").is_null()&&!adjacent.next_request().menu,"an adjacent-only B information gap cannot fund a long MENU trial even when the branch is enabled");
+            auto changed=parity_information_gap();
+            for(int i=0;i<8&&action(changed.decision())!="F2";++i)round(changed,landing(20));
+            check(action(changed.decision())=="F2"&&changed.next_request().f2==180,"a different frame request can still be reached while an old F1 information gap is remembered");
+            round(changed,landing(0));round(changed,landing(0));
+            check(action(changed.decision())=="ACCEPT","the changed request has its own verified actual F2 response");
+            for(int i=0;i<6;++i)round(changed,landing(1));
+            check(action(changed.decision())=="F1"&&changed.decision().at("parity_consideration").at("prior_failures")==0
+                &&changed.snapshot().at("f1_trials").size()==1,"F1 information-gap memory is scoped to the exact sent request, not a global parity blacklist");
+        }
+        {
+            auto c=config(true);c.erase("seed_times");CalibrationSession s(c);
+            for(int e:{3,4,3})round(s,landing(e));const auto executed=s.next_request();
+            check(s.begin(),"success probe begins at the pending candidate");s.record_wait("seed",executed.seed_ms);s.record_wait("f2",executed.json().at("f2_ms"));
+            s.complete({{"target_shiny",true},{"source","confirmed_target_shiny"}});
+            check(s.snapshot().at("success").at("executed_request")==executed.json()&&!s.last_round().at("evidence").at("joint_known").get<bool>(),"success inside a small F2 trial immediately saves the actual request without reverse data");
+            CalibrationSession restored(c);restored.restore(s.snapshot());
+            for(int i=0;i<5;++i){round(restored,landing(1));check(restored.next_request().f1==0,"a historically reachable request requires stronger fresh parity evidence, never old success votes");}
+            round(restored,landing(1));
+            check(action(restored.decision())=="F1"&&restored.snapshot().at("f1_trials").empty(),"six new target-circle odd observations can probe genuine post-restart drift despite a success prior");
+            CalibrationSession mixed(c);mixed.restore(s.snapshot());
+            for(int i=0;i<6;++i){round(mixed,landing(1));if(i<5)round(mixed,landing(i%2?-312:314));}
+            check(action(mixed.decision())=="F1","adjacent-circle occupancy does not hide six fresh target-circle odd observations within the independent window");
+        }
         {
             const auto fixture=real.at("cohort_handoff");auto c=config(true);c.erase("seed_times");
             c["target_seed_index"]=fixture.at("target_seed_index");c["target_adv"]=fixture.at("target_adv");
@@ -143,8 +325,20 @@ int main(int argc,char** argv) {
                 const auto trial=s.snapshot().at("phase_trials").back();
                 if(mode=="supported_other")check(trial.at("seed")==21&&s.snapshot().at("model_conflicts").get<int>()>=2,"another Seed's gain cannot clear the target's failed model");
                 if(mode=="supported_target")check(s.snapshot().at("model_conflicts")==0,"fresh target response can rebuild its own model");
+                if(accepted)check(s.decision().at("probe_comparison").at("controlled_comparison")==true
+                    &&trial.at("before_samples")==4&&trial.at("after_samples")==4,"a small local gain needs four stable samples per arm plus fresh early and return-A controls");
                 if(mode=="missing_A"||mode=="missing_early_A")check(trial.at("outcome")=="inconclusive"&&trial.at("phase_residual").is_null(),"only-B or one-sided A data cannot invent a precise gain");
                 if(mode=="missing_A")check(trial.at("all_candidate_unique")==4,"paired diagnostics preserve four real B samples even when the intent Seed has zero matching responses");
+            }
+            for(int jitter:{1,2}) {
+                auto s=paired_rebuild();const auto initial=s.snapshot().at("probe");
+                const int bv=initial.at("candidate").at("f2"),delta=bv-initial.at("baseline").at("f2").get<int>();
+                for(int i=0;i<8;++i) {
+                    const bool b=s.next_request().f2==bv;
+                    round(s,landing(6+(b?delta:0)+(i%2?jitter:-jitter)));
+                }
+                check(action(s.decision())=="ROLLBACK"&&s.snapshot().at("phase_trials").back().at("outcome")=="inconclusive"
+                    &&s.decision().at("probe_comparison").at("gain_verified")==false,"natural +/-1/2 noise cannot validate a small gain even inside a returned-control trial");
             }
         }
         {
@@ -393,7 +587,12 @@ int main(int argc,char** argv) {
                     check(s.next_request().key()==CalibrationRequest::parse(row.at("request")).key(),"never replay a different historical request as a response");
                     round(s,row.at("observation"));
                 }
-                check(action(s.decision())=="ACCEPT","actual matching-request observations verify the local phase response despite q changes");
+                if(test.at("delta")==-8) {
+                    // A=39/39, B=34/33: the real residual is +2.5, not the
+                    // truncated +2. Keep collecting; do not invent gain/failure.
+                    check(action(s.decision())=="PROBE_WAIT"&&s.snapshot().at("model_conflicts")==0
+                        &&s.snapshot().at("phase_trials").empty(),"fractional residual at the old large-step tolerance edge remains unconfirmed, not gain or counter-evidence");
+                } else check(action(s.decision())=="ACCEPT","actual matching-request observations verify the local phase response despite q changes");
                 check(s.snapshot().at("success").is_null(),"phase verification never claims real shiny success");
             }
             const auto rows=real.at("circle_baseline");CalibrationSession s(actual_config(rows.front().at("request")));
@@ -595,8 +794,9 @@ int main(int argc,char** argv) {
         }
         {
             CalibrationSession s(config());for(int i=0;i<3;++i)round(s,landing(6));
-            for(int i=0;i<5;++i)round(s,landing(2));
-            check(s.next_request().f2==192,"second independent F2 action");
+            round(s,landing(0));round(s,landing(0));
+            for(int i=0;i<3;++i)round(s,landing(4));
+            check(s.next_request().f2==190,"second independently identifiable F2 action stays above the timing noise floor");
             round(s,landing(0));round(s,landing(0));
             auto models=s.snapshot().at("projections");check(models.size()==1&&models.begin().value().at("validated_actions")==2,"projection requires two verified actions");
             check(models.begin().value().at("suspended")==false,"verified projection enabled");
@@ -609,7 +809,7 @@ int main(int argc,char** argv) {
             CalibrationSession s(config());for(int i=0;i<4;++i)round(s,landing(2));
             for(int i=0;i<8;++i)round(s,landing(2));
             check(action(s.decision())=="ROLLBACK"&&s.next_request().f2==200,"unchanged +2 cannot masquerade as a verified -2 response");
-            check(s.snapshot().at("model_conflicts")==1,"one failed action counts one model conflict");
+            check(s.snapshot().at("model_conflicts")==0&&s.snapshot().at("phase_trials").back().at("outcome")=="inconclusive","an unchanged noise-scale action is unconfirmed, not a disproved response model");
             for(int i=0;i<3;++i)round(s,Json::object());
             check(s.snapshot().at("last_progress")==2,"mere acceptance or unchanged near points cannot renew progress clock");
         }

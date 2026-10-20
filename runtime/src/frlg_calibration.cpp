@@ -9,7 +9,7 @@ namespace poke::frlg {
 namespace {
 constexpr int phase_evidence_version=2;
 void require(bool ok, const std::string& message) { if (!ok) throw Error("INVALID_ARGUMENT", "V2 校准: " + message); }
-int sign(int64_t x) { return (x > 0) - (x < 0); }
+template<class T> int sign(T x) { return (x > 0) - (x < 0); }
 int median(std::vector<int> values) {
     if (values.empty()) return 0;
     std::sort(values.begin(), values.end());
@@ -72,29 +72,62 @@ std::vector<Sample> phase_samples(const std::vector<Sample>& samples,bool tv,int
     for(auto s:samples)if(std::abs(tv?calibration_phase(s.error-c.centre,period).r:s.error-c.centre)<=4)out.push_back(s);
     return out;
 }
-struct PhaseResponse { bool ready=false, supported=false, circle_comparable=false; int residual=0; };
+double precise_median(std::vector<int> values) {
+    if(values.empty())return 0;
+    std::sort(values.begin(),values.end());const size_t m=values.size()/2;
+    return values.size()%2?values[m]:(int64_t(values[m-1])+values[m])/2.0;
+}
+double phase_distance(double value,bool tv,int period) {
+    return tv?value-period*std::floor((value+period/2.0)/period):value;
+}
+struct PhaseResponse {
+    bool ready=false, supported=false, circle_comparable=false;
+    double residual=0, observed=0, baseline_centre=0, candidate_centre=0;
+    bool noise_limited=false, near_improved=false, contrary=false;
+};
 bool seed_worsened(const std::vector<int>& baseline,const std::vector<int>& candidate) {
     if(baseline.size()<2||candidate.size()<3)return false;
     const int direction=sign(median(baseline));if(!direction)return false;
     int bound=0;for(int e:baseline){if(e&&sign(e)!=direction)return false;bound=std::max(bound,std::abs(e));}
     return std::all_of(candidate.begin(),candidate.end(),[&](int e){return sign(e)==direction&&std::abs(e)>=bound+2;});
 }
-PhaseResponse phase_response(const std::vector<Sample>& baseline,const std::vector<Sample>& candidate,int delta,bool tv,int period) {
+PhaseResponse phase_response(const std::vector<Sample>& baseline,const std::vector<Sample>& candidate,int delta,bool tv,int period,bool controlled=false) {
     const auto a=phase_samples(baseline,tv,period),b=phase_samples(candidate,tv,period);
     if(a.size()<2||b.empty())return {};
     const auto ac=cluster(a,tv,period),bc=cluster(b,tv,period);
-    const int observed=tv?int(calibration_phase(bc.centre-ac.centre,period).r):bc.centre-ac.centre;
-    const int residual=tv?int(calibration_phase(observed-delta,period).r):observed-delta;
+    const auto phases=[&](const std::vector<Sample>& samples,int anchor) {
+        std::vector<int> out;
+        for(auto s:samples)out.push_back(tv?anchor+int(calibration_phase(s.error-anchor,period).r):s.error);
+        return out;
+    };
+    const auto av=phases(a,ac.centre),bv=phases(b,bc.centre);
+    const double centre_a=phase_distance(precise_median(av),tv,period),centre_b=phase_distance(precise_median(bv),tv,period);
+    const double observed=phase_distance(centre_b-centre_a,tv,period),residual=phase_distance(observed-delta,tv,period);
     bool comparable=!tv;
     if(tv) {
-        std::set<int> aq,bq;std::vector<int> av,bv;
-        for(auto s:a){const int q=int(calibration_phase(s.error,period).q);aq.insert(q);av.push_back(q);}
-        for(auto s:b){const int q=int(calibration_phase(s.error-delta,period).q);bq.insert(q);bv.push_back(q);}
+        std::set<int> aq,bq;std::vector<int> a_circles,b_circles;
+        for(auto s:a){const int q=int(calibration_phase(s.error,period).q);aq.insert(q);a_circles.push_back(q);}
+        for(auto s:b){const int q=int(calibration_phase(s.error-delta,period).q);bq.insert(q);b_circles.push_back(q);}
         comparable=std::any_of(aq.begin(),aq.end(),[&](int q){return bq.contains(q);})
-            &&std::abs(median(av)-median(bv))<=1&&*bq.begin()>=*aq.begin()-1&&*bq.rbegin()<=*aq.rbegin()+1;
+            &&std::abs(median(a_circles)-median(b_circles))<=1&&*bq.begin()>=*aq.begin()-1&&*bq.rbegin()<=*aq.rbegin()+1;
     }
-    const int tolerance=std::abs(delta)<=2?0:std::abs(delta)<=8?2:4;
-    return {b.size()>=2,std::abs(residual)<=tolerance&&sign(observed)==sign(delta)&&std::abs(bc.centre)<=std::abs(ac.centre)+2,comparable,residual};
+    const bool small=delta!=0&&std::abs(delta)<=2;
+    const int tolerance=small?0:std::abs(delta)<=8?2:4;
+    // A two-ADV command is inside the observed +/-1 to +/-2 ADV noise. Even
+    // an exact-looking A/B shift cannot train a precise gain from two blocks.
+    const bool identifiable=!small||(controlled&&a.size()>=4&&b.size()>=4&&ac.span==0&&bc.span==0);
+    const bool supported=identifiable&&std::abs(residual)<=tolerance&&sign(observed)==sign(delta)
+        &&std::abs(centre_b)<=std::abs(centre_a)+2;
+    const auto max_abs=[](const std::vector<int>& values){int out=0;for(int v:values)out=std::max(out,std::abs(v));return out;};
+    const auto min_abs=[](const std::vector<int>& values){int out=100000000;for(int v:values)out=std::min(out,std::abs(v));return out;};
+    const bool near_improved=small&&a.size()>=3&&b.size()>=2&&comparable&&max_abs(bv)<=2
+        &&std::all_of(av.begin(),av.end(),[&](int v){return sign(v)==sign(centre_a);})
+        &&min_abs(av)-max_abs(bv)>=2&&std::abs(centre_a)-std::abs(centre_b)>=2
+        &&sign(observed)==sign(delta)&&std::abs(residual)<=2;
+    const bool contrary=b.size()>=2&&comparable&&!supported&&(small?
+        min_abs(bv)>max_abs(av)+2:
+        std::abs(residual)>std::max(tolerance+1,ac.span+bc.span+2)||(sign(observed)==-sign(delta)&&std::abs(observed)>=2));
+    return {b.size()>=2,supported,comparable,residual,observed,centre_a,centre_b,small,near_improved,contrary};
 }
 }
 CalibrationPhase calibration_phase(int64_t error, int period) {
@@ -132,6 +165,7 @@ struct CalibrationSession::Impl {
     Json config, records = Json::array(), last_decision, probe = nullptr, cooldown = Json::object();
     Json projections = Json::object(), responses = Json::array(), success = nullptr, menu_cost = nullptr;
     Json rejections=Json::array(), seed_trials=Json::array(), phase_trials=Json::array(), phase_diagnostic=nullptr;
+    Json f1_trials=Json::array(), parity_diagnostic=nullptr, reachability_prior=nullptr;
     CalibrationRequest current, last, incumbent;
     int attempts = 0, last_progress = 0, last_recovery = 0, recovery_failures = 0;
     int budget_base = 0, rebuild_since = -1, verification_until = 0;
@@ -190,6 +224,9 @@ struct CalibrationSession::Impl {
         last_decision["target_species_id"]=config.value("target_species_id",0);
         last_decision["seed_trial_memory"]=Json::array();
         for(const auto& trial:seed_trials)if(attempts-trial.at("seq").get<int>()<48)last_decision["seed_trial_memory"].push_back(trial);
+        last_decision["f1_trial_memory"]=f1_trials;
+        last_decision["reachability_prior"]=reachability_prior;
+        if(!parity_diagnostic.is_null())last_decision["parity_consideration"]=parity_diagnostic;
         Json excluded=Json::array();
         for(const auto& row:records) {
             std::string why;
@@ -221,6 +258,7 @@ struct CalibrationSession::Impl {
                 last_decision["verification"]["matching_response_samples"]=count;
                 last_decision["verification"]["required_response_samples"]=2;
             }
+            if(kind=="F1"&&probe.contains("f1_evidence"))last_decision["verification"]=probe.at("f1_evidence");
             if(action=="PROBE_WAIT") {
                 const auto label=kind.starts_with("SEED")?"Seed":kind.starts_with("TV")?"TV":kind=="MENU"?"菜单":kind;
                 std::string suffix=kind=="F2"?"；正在验证 F2 "+std::to_string(b.f2-a.f2)+"，同一实际 Seed 响应 "+std::to_string(count)+"/2（足量后仍须通过响应守卫）":
@@ -233,11 +271,18 @@ struct CalibrationSession::Impl {
                 }
                 if(kind=="F2"&&probe.contains("step_plan"))suffix+="；依据："+probe.at("step_plan").at("basis").get<std::string>();
                 if(kind=="F2"&&probe.contains("comparison")&&!probe.at("comparison").value("phase_response",true))suffix+="；响应尚未符合候选步长";
+                if(kind=="F1"&&probe.contains("f1_evidence")) {
+                    const auto& detail=probe.at("f1_evidence");
+                    suffix+="；B 已执行 "+std::to_string(detail.value("candidate_attempts",0))+" 次，目标 Seed "+std::to_string(detail.value("target_seed_samples",0))+
+                        " 份，目标圈 "+std::to_string(detail.value("target_circle_samples",0))+" 份；缺口 "+detail.value("missing",std::string());
+                }
                 last_decision["reason"]=reason+suffix;
             }
             if(kind!="F2"&&!phase_diagnostic.is_null())last_decision["reason"]=last_decision.at("reason").get<std::string>()+
                 "；F2 暂缓："+phase_diagnostic.at("reason").get<std::string>();
         }
+        if(!parity_diagnostic.is_null()&&(action=="OBSERVE"||action=="RECOVER_HOLD"||action=="COOLDOWN"))
+            last_decision["reason"]=last_decision.at("reason").get<std::string>()+"；F1 暂缓："+parity_diagnostic.at("reason").get<std::string>();
         last_decision["rejected_actions"]=rejections;
         if(!records.empty())last_decision["sent_waits"]=records.back().value("sent_waits",Json::array());
     }
@@ -425,13 +470,47 @@ struct CalibrationSession::Impl {
             {"circle_evidence",ranges},{"target_circle_lower",lower},{"target_circle_upper",upper}};
     }
     bool is_near(const Sample& s) const { return s.seed==target&&std::abs(s.error)<=2; }
-    bool parity_suspect(const std::vector<Sample>& samples) const {
+    bool parity_suspect() const {
         std::vector<Sample> circle;
-        for (const auto& s:samples) if(!tv||calibration_phase(s.error,period).q==0)circle.push_back(s);
+        for(const auto& s:frames(current,target,false,0,24))if(!tv||calibration_phase(s.error,period).q==0)circle.push_back(s);
+        if(circle.size()>6)circle.erase(circle.begin(),circle.end()-6);
         // An even error anywhere in the comparable target-circle window is counter-evidence.
         if (std::any_of(circle.begin(),circle.end(),[](const auto& s){return s.error%2==0;}))return false;
-        if(circle.size()<4)return false;
-        return std::all_of(circle.end()-4,circle.end(),[](const auto& s){return std::abs(s.error)<=3&&s.error%2!=0;});
+        const int required=reachability_prior.is_object()&&CalibrationRequest::parse(reachability_prior.at("request")).key()==current.key()?6:4;
+        if(circle.size()<size_t(required))return false;
+        return std::all_of(circle.end()-required,circle.end(),[](const auto& s){return std::abs(s.error)<=3&&s.error%2!=0;});
+    }
+    Json f1_retry_gate(const CalibrationRequest& candidate,const std::vector<Sample>& samples) const {
+        int spent=0,failures=0;Json latest=nullptr;
+        for(const auto& trial:f1_trials)if(attempts-trial.at("seq").get<int>()<48
+            &&CalibrationRequest::parse(trial.at("baseline")).key()==current.key()
+            &&CalibrationRequest::parse(trial.at("candidate")).key()==candidate.key()) {
+            spent+=trial.at("candidate_attempts").get<int>();
+            if(trial.at("outcome")!="supported"){++failures;latest=trial;}
+        }
+        const int remaining=std::max(0,12-spent);
+        Json gate={{"status","eligible"},{"candidate",candidate.json()},{"recent_candidate_attempts",spent},
+            {"exploration_budget",12},{"budget_window",48},{"remaining_budget",remaining},{"prior_failures",failures},
+            {"retry",!latest.is_null()},{"allow_menu",false},{"reason","新鲜目标圈奇数支持一次有界 F1 探测"}};
+        if(remaining<2){gate["status"]="deferred";gate["reason"]="同请求 F1 的 48 次窗口探索预算已用尽，等待窗口更新或参数变化";return gate;}
+        if(latest.is_null())return gate;
+        const int seq=latest.at("seq"),elapsed=attempts-seq;
+        const int backoff=latest.value("retry_backoff",std::min(48,12*(1<<std::min(failures-1,2))));
+        const bool contrary=latest.at("outcome")=="contrary";
+        const int required=latest.at("target_circle_samples").get<int>()<2?6:4;
+        const int fresh=int(std::count_if(samples.begin(),samples.end(),[&](auto s){return s.seq>seq
+            &&(!tv||calibration_phase(s.error,period).q==0)&&std::abs(s.error)<=3&&s.error%2!=0;}));
+        gate["last_trial_seq"]=seq;gate["last_information_gap"]=latest.at("missing");
+        gate["fresh_odd_target_circle"]=fresh;gate["required_fresh_odd_target_circle"]=required;
+        gate["backoff_attempts"]=backoff;gate["backoff_remaining"]=std::max(0,backoff-elapsed);
+        if(contrary&&elapsed<24) {
+            gate["status"]="deferred";gate["allow_menu"]=true;gate["reason"]="F1 已有目标圈反证，冷却期间可考虑独立菜单对照";return gate;
+        }
+        if(elapsed<backoff||fresh<required) {
+            gate["status"]="deferred";
+            gate["reason"]="上次 F1 未补齐 "+latest.at("missing").get<std::string>()+"；须等待退避并取得全新的完整奇数 A 基线，旧 A 票不能解除重试门槛";
+        }
+        return gate;
     }
     bool cooled(const CalibrationRequest& from,const CalibrationRequest& to) const {
         const auto k=from.key()+">"+to.key(); if(!cooldown.contains(k))return false;
@@ -508,7 +587,7 @@ struct CalibrationSession::Impl {
             const auto result=p.value("f2_result",Json::object());
             const bool direct=result.value("direct",false);const int seed=result.value("seed",p.value("evidence_seed_index",target));
             const auto baseline=sample_values(result.value("before",Json::array()),a),after=sample_values(result.value("after",Json::array()),b);
-            const auto response=phase_response(baseline,after,b.f2-a.f2,tv,period);
+            const auto response=phase_response(baseline,after,b.f2-a.f2,tv,period,result.value("controlled",false));
             phase_trials.push_back({{"seq",attempts},{"seed",seed},{"baseline",a.json()},{"candidate",b.json()},
                 {"outcome",result.value("outcome",std::string("inconclusive"))},{"basis",result.value("basis",std::string("unclassified"))},
                 {"before_samples",direct?baseline.size():0},{"after_samples",after.size()},
@@ -517,6 +596,8 @@ struct CalibrationSession::Impl {
                 {"target_candidate_unique",p.value("f2_evidence",Json::object()).value("target_response_samples",0)},
                 {"start",p.at("start")},{"repair_parent_seq",p.value("repair",Json::object()).value("parent_seq",0)},
                 {"phase_residual",direct&&response.ready?Json(response.residual):Json(nullptr)},
+                {"observed_phase_shift",direct&&response.ready?Json(response.observed):Json(nullptr)},
+                {"noise_limited",response.noise_limited},{"gain_verified",direct&&response.ready&&response.supported&&response.circle_comparable},
                 {"evidence",p.value("f2_evidence",Json::object())}});
             if(phase_trials.size()>16)phase_trials.erase(phase_trials.begin());
         }
@@ -529,6 +610,17 @@ struct CalibrationSession::Impl {
             seed_trials.push_back({{"seq",attempts},{"baseline_seed_ms",a.seed_ms},{"candidate_seed_ms",b.seed_ms},
                 {"outcome",overshoot?"overshoot":seed_worsened(av,bv)?"worse":accept?"supported":"inconclusive"},{"before",av},{"after",bv}});
             if(seed_trials.size()>16)seed_trials.erase(seed_trials.begin());
+        }
+        if(kind=="F1") {
+            const auto detail=p.value("f1_evidence",Json::object());
+            f1_trials.push_back({{"seq",attempts},{"start",p.at("start")},{"baseline",a.json()},{"candidate",b.json()},
+                {"outcome",accept?"supported":p.value("f1_outcome",std::string("inconclusive"))},
+                {"candidate_attempts",detail.value("candidate_attempts",attempts-p.at("start").get<int>())},
+                {"retry_backoff",p.value("f1_next_backoff",12)},
+                {"target_seed_samples",detail.value("target_seed_samples",0)},{"target_circle_samples",detail.value("target_circle_samples",0)},
+                {"missing",accept?"none":detail.value("missing",std::string("comparable_target_circle_response"))},
+                {"baseline_samples",p.at("evidence")},{"evidence",detail}});
+            if(f1_trials.size()>16)f1_trials.erase(f1_trials.begin());
         }
         current=accept?b:a;
         if(!accept)cooldown[a.key()+">"+b.key()]={{"seq",attempts},{"reason",reason},{"kind",kind},
@@ -547,7 +639,8 @@ struct CalibrationSession::Impl {
             }
             if(kind!="F1"&&kind!="MENU"&&improved){last_progress=attempts;incumbent=b;}
             else if((kind=="F1"||kind=="MENU")&&coverage(b).at("near").get<int>()>=2)incumbent=b;
-            if(kind=="F2"&&p.at("recovery").get<bool>()&&p.value("f2_result",Json::object()).value("direct",false)
+            if(kind=="F2"&&p.at("recovery").get<bool>()&&p.value("f2_result",Json::object()).value("outcome",std::string())=="supported"
+                &&p.value("f2_result",Json::object()).value("direct",false)
                 &&p.at("f2_result").at("seed")==target){model_conflicts=0;rebuild_since=-1;}
         }
         probe=nullptr;state="OBSERVE";
@@ -556,6 +649,7 @@ struct CalibrationSession::Impl {
         if(p.contains("evidence_seed_index"))last_decision["probe_evidence_seed_index"]=p.at("evidence_seed_index");
         if(p.contains("step_plan"))last_decision["frame_step"]=p.at("step_plan");
         if(p.contains("f2_evidence"))last_decision["verification"]=p.at("f2_evidence");
+        if(p.contains("f1_evidence"))last_decision["verification"]=p.at("f1_evidence");
     }
     void conflict(int seq) {if(conflict_actions.insert(seq).second){++model_conflicts;if(model_conflicts>=2&&rebuild_since<0)rebuild_since=attempts;}}
     void validate_responses() {
@@ -563,15 +657,19 @@ struct CalibrationSession::Impl {
             if(response.value("done",false))continue;
             const auto a=CalibrationRequest::parse(response.at("baseline")),b=CalibrationRequest::parse(response.at("candidate"));
             const int start=response.at("start"),seed=response.at("seed");
+            if(std::abs(b.f2-a.f2)<=2) {
+                response["done"]=true;response["result"]="noise_limited_no_projection";continue;
+            }
             if(attempts-start>8){response["done"]=true;response["result"]="expired_without_full_adv_response";continue;}
             auto after=frames(b,seed,false,start);
             auto reference=sample_values(response.at("baseline_samples"),a);
             after=stable_phases(same_circle(after,reference,tv,period));reference=stable_phases(same_circle(reference,reference,tv,period));
             if(after.size()<2){if(attempts-start>=24)response["done"]=true;continue;}
             std::vector<int> before,av;for(auto s:reference)before.push_back(s.error);for(const auto& s:after)av.push_back(s.error);
-            const int residual=median(av)-median(before)-(b.f2-a.f2);const auto g=group_key(a,seed);
+            if(reference.size()<2)continue;
+            const double residual=precise_median(av)-precise_median(before)-(b.f2-a.f2);const auto g=group_key(a,seed);
             auto model=projections.value(g,Json{{"validated_actions",0},{"suspended",false}});
-            const bool direction=sign(median(av)-median(before))==sign(b.f2-a.f2);
+            const bool direction=sign(precise_median(av)-precise_median(before))==sign(b.f2-a.f2);
             if(std::abs(residual)<=2 && direction && (!tv||std::abs(calibration_phase(median(av),period).r)<period/2-8)) {
                 model["validated_actions"]=model.value("validated_actions",0)+1;
                 if(model.at("validated_actions").get<int>()>=2)model["suspended"]=false;
@@ -615,15 +713,20 @@ struct CalibrationSession::Impl {
         }
         const auto finish=[&](bool accept,const std::string& outcome,const std::string& basis,const std::string& reason,
                 int seed,const std::vector<Sample>& before,const std::vector<Sample>& after,bool direct) {
-            const auto response=phase_response(before,after,delta,tv,period);
+            const bool controlled=direct&&paired&&controls(seed,before);
+            const auto response=phase_response(before,after,delta,tv,period,controlled);
             const int anchor_seed=probe.value("handoff_anchor_seed",primary);
-            probe["f2_result"]={{"outcome",outcome},{"basis",basis},{"seed",seed},{"direct",direct},
+            probe["f2_result"]={{"outcome",outcome},{"basis",basis},{"seed",seed},{"direct",direct},{"controlled",controlled},
                 {"anchor_seed",anchor_seed},
                 {"before",sample_json(before)},{"after",sample_json(after)}};
             probe["comparison"]={{"basis",basis},{"provisional",!direct||seed!=target},{"evidence_seed_index",seed},
                 {"target_seed_samples",values(candidates,target).size()},{"anchor_seed_index",anchor_seed},
                 {"anchor_samples",values(candidates,anchor_seed).size()},{"phase_response",direct&&response.supported},
                 {"phase_residual",direct&&response.ready?Json(response.residual):Json(nullptr)},
+                {"observed_phase_shift",direct&&response.ready?Json(response.observed):Json(nullptr)},
+                {"baseline_phase_centre",direct&&response.ready?Json(response.baseline_centre):Json(nullptr)},
+                {"candidate_phase_centre",direct&&response.ready?Json(response.candidate_centre):Json(nullptr)},
+                {"noise_limited",response.noise_limited},{"controlled_comparison",controlled},{"near_phase_improved",direct&&response.near_improved},
                 {"circle_comparable",response.circle_comparable},{"gain_verified",direct&&response.ready&&response.supported&&response.circle_comparable}};
             probe["f2_evidence"]["status"]=outcome;
             probe["f2_evidence"]["evaluated_seed_index"]=seed;
@@ -633,11 +736,7 @@ struct CalibrationSession::Impl {
             std::sort(used.begin(),used.end(),[](auto x,auto y){return x.seq<y.seq;});
             finish_probe(accept,reason,used);
         };
-        const auto contrary=[&](const PhaseResponse& response) {
-            const int observed=tv?int(calibration_phase(delta+response.residual,period).r):delta+response.residual;
-            return response.ready&&response.circle_comparable&&!response.supported
-                &&(std::abs(response.residual)>8||(sign(observed)==-sign(delta)&&std::abs(observed)>=2));
-        };
+        const auto contrary=[](const PhaseResponse& response) {return response.contrary;};
         if(p.contains("repair")) {
             const auto repair=p.at("repair");const int seed=repair.at("seed"),control_start=repair.at("start");
             const auto initial=sample_values(repair.at("initial_candidate"),b);
@@ -672,8 +771,9 @@ struct CalibrationSession::Impl {
                 finish(false,"contrary","matched_seed_B_A_B","同 Seed 返回 B 的响应方向或幅度不符，回退；不合并其他 Seed 掩盖反证",seed,control,returned,true);return;
             }
             if(attempts-return_start>=3||age>=p.at("limit").get<int>()) {
-                if(seed==target&&response.ready&&!response.supported&&sustained)conflict(start);
-                finish(false,response.ready&&!response.supported&&sustained?"contrary":"inconclusive","unconfirmed_B_A_B",
+                const bool failed=contrary(response)&&sustained;
+                if(seed==target&&failed)conflict(start);
+                finish(false,failed?"contrary":"inconclusive","unconfirmed_B_A_B",
                     "B/A/B 有界对照未确认响应或出现漂移，保存分组证据并回退",seed,control,returned,response.ready&&sustained);return;
             }
             current=b;decide("PROBE_WAIT","验证返回 B 的同 Seed 响应，并核对前后 B 相位；最多三次",returned);return;
@@ -689,9 +789,8 @@ struct CalibrationSession::Impl {
         // Target-Seed counter-evidence has priority over an unrelated Seed's
         // apparently good response. Each comparison still has its own A/B.
         const auto target_before=stable_phases(values(baselines,target));
-        const auto target_response=phase_response(target_before,target_after,delta,tv,period);
-        const bool target_signal=std::abs(delta)>2||(cluster(target_before,tv,period).span==0&&cluster(target_after,tv,period).span==0);
-        const bool target_unconfirmed=target_response.ready&&(!target_response.supported||!target_response.circle_comparable||!target_signal);
+        const auto target_response=phase_response(target_before,target_after,delta,tv,period,paired&&controls(target,target_before));
+        const bool target_unconfirmed=target_response.ready&&(!target_response.supported||!target_response.circle_comparable);
         int target_unknown=0;
         for(const auto& row:records)if(row.at("seq").get<int>()>std::max(start,budget_base)
             &&CalibrationRequest::parse(row.at("request")).key()==b.key()&&!row.at("evidence").at("joint_known").get<bool>()
@@ -700,14 +799,24 @@ struct CalibrationSession::Impl {
             conflict(start);
             finish(false,"contrary","target_seed_counterevidence","目标 Seed 的重复响应与候选动作相反或幅度不符，回退；其他 Seed 不能替它投票",target,target_before,target_after,true);return;
         }
+        if(controls(target,target_before)&&target_response.near_improved&&!target_response.supported) {
+            // This is a same-Seed phase comparison. A neighbouring TV circle
+            // may contribute phase evidence, never a target-circle hit.
+            const auto has_target_circle=[&](const std::vector<Sample>& samples) {
+                return std::any_of(samples.begin(),samples.end(),[&](auto s){return !tv||calibration_phase(s.error,period).q==0;});
+            };
+            if(has_target_circle(target_before)&&has_target_circle(target_after)) {
+                finish(true,"retained","near_phase_candidate",
+                    "同一目标 Seed 的候选相位重复进入近区，有限暂用；小步处于自然波动量级，不验证增益或宣称目标圈覆盖提高",target,target_before,target_after,true);return;
+            }
+        }
         for(int seed:order) {
             const auto before=stable_phases(values(baselines,seed)),after=stable_phases(values(candidates,seed));
             if(!controls(seed,before))continue;
-            const auto response=phase_response(before,after,delta,tv,period);
-            const bool signal=std::abs(delta)>2||(cluster(before,tv,period).span==0&&cluster(after,tv,period).span==0);
+            const auto response=phase_response(before,after,delta,tv,period,paired&&controls(seed,before));
             const bool goal_unsettled=target_unconfirmed||((values(candidates,target).size()>=2||target_unknown>=2)&&target_after.empty());
             const bool goal_compatible=seed==target||(!goal_unsettled&&(target_after.empty()||same_phase(after,target_after)));
-            if(response.ready&&response.supported&&response.circle_comparable&&signal&&goal_compatible) {
+            if(response.ready&&response.supported&&response.circle_comparable&&goal_compatible) {
                 finish(true,"supported",seed==target?"matched_target_seed":"matched_actual_seed",
                     "同一实际 Seed 的可比 A/B 观察确认圈内响应；仅复用该 Seed 的局部增益，仍待目标出闪",seed,before,after,true);return;
             }
@@ -753,12 +862,13 @@ struct CalibrationSession::Impl {
         }
         if(age>=p.at("limit").get<int>()) {
             const auto before=stable_phases(values(baselines,primary)),after=stable_phases(values(candidates,primary));
-            const auto response=phase_response(before,after,delta,tv,period);
-            const bool failed=response.ready&&response.circle_comparable&&!response.supported&&controls(primary,before);
+            const auto response=phase_response(before,after,delta,tv,period,paired&&controls(primary,before));
+            const bool failed=contrary(response)&&controls(primary,before);
             if(failed&&primary==target)conflict(start);
-            finish(false,failed?"contrary":"inconclusive",failed?"unconfirmed_response":"missing_comparable_cohort",
+            finish(false,failed?"contrary":"inconclusive",failed?"contrary_response":response.noise_limited?"noise_limited_response":"missing_comparable_cohort",
                 failed?"同 Seed 的足量响应未支持候选步长，回退并记录反证":
-                    "预算内缺少同 Seed 的可比 A/B 对照；保存全部候选分组，标记信息不足回退，不视作响应失败",primary,before,after,failed);return;
+                    response.noise_limited?"小 F2 响应仍处于自然波动量级，未确认近区改善；未判定回退，不记增益或反证":
+                    "预算内缺少同 Seed 的可比 A/B 对照；保存全部候选分组，标记信息不足回退，不视作响应失败",primary,before,after,response.ready&&controls(primary,before));return;
         }
         probe["f2_evidence"]["status"]="missing_comparable_cohort";
         current=b;decide("PROBE_WAIT","按实际 Seed 等待可比响应；目标 Seed 的多次落点单独保留，可触发相位转接或 A 基线补采",values(candidates,primary));
@@ -771,6 +881,24 @@ struct CalibrationSession::Impl {
         auto before=frames(a,target,false,0),after=frames(b,target,false,start);
         // Freeze baseline at dispatch; never use a later A block as the causal baseline.
         before.clear();for(const auto& s:p.at("evidence"))before.push_back({s.at("seq"),s.at("seed"),s.at("error"),true,a,"baseline"});
+        if(kind=="F1") {
+            const auto circle=[&](auto s){return !tv||calibration_phase(s.error,period).q==0;};
+            const auto target_circle=std::count_if(after.begin(),after.end(),circle);
+            const int response_bound=std::max(3,std::abs(cluster(before,tv,period).centre)+2);
+            const auto near_even=std::count_if(after.begin(),after.end(),[&](auto s){return circle(s)&&s.error%2==0&&std::abs(s.error)<=response_bound;});
+            int candidate_attempts=0;
+            for(const auto& row:records)candidate_attempts+=row.at("seq").get<int>()>std::max(start,budget_base)
+                &&CalibrationRequest::parse(row.at("request")).key()==b.key();
+            probe["f1_evidence"]={{"axis","F1"},{"candidate_attempts",candidate_attempts},{"target_seed_samples",after.size()},
+                {"target_circle_samples",target_circle},{"near_even_samples",near_even},
+                {"missing",target_circle==0?"target_circle_response":target_circle<2?"repeated_target_circle_response":near_even<2?"near_even_response":"none"},
+                {"retry",p.value("f1_retry",false)},{"budget",p.at("limit")}};
+            // An information-gap retry starts with three attempts. Extend only
+            // when B really reaches the target circle, within its remaining cap.
+            if(p.value("f1_retry",false)&&age>=3&&target_circle>0&&probe.at("limit").get<int>()<p.value("f1_max_limit",6))
+                probe["limit"]=p.value("f1_max_limit",6);
+            probe["f1_evidence"]["budget"]=probe.at("limit");
+        }
         if(kind=="TV_COARSE") {
             after=independent_frames(b,start);
             if(after.size()>=2) {
@@ -854,7 +982,12 @@ struct CalibrationSession::Impl {
                 "同一实际 Seed 的前后 TV 对照支持圈位改善，暂用候选并保留 F2；目标 Seed 尚待验证"):
                 "TV 对照未确认覆盖改善，标记未判定并回退；保留 F2",seed==target?after:frames(b,seed,false,start));return;
         }
-        if(kind!="SEED"&&kind!="SEED_FINE"&&kind!="F2"&&degraded(before,after)) {finish_probe(false,"重复可信观察明显退化，回退基线请求",after);return;}
+        if(kind!="SEED"&&kind!="SEED_FINE"&&kind!="F2"&&degraded(before,after)) {
+            // Coverage/phase degradation can end the candidate, but it does
+            // not supply missing target-circle parity evidence or fund MENU.
+            if(kind=="F1")probe["f1_evidence"]["status"]="degraded_without_verified_parity_response";
+            finish_probe(false,"重复可信观察明显退化，回退基线请求",after);return;
+        }
         if(p.at("paired").get<bool>()) {
             if(age<8){current=(age<2||age>=6)?a:b;decide("PROBE_WAIT","有界 A、B、B、A 对照，每块两次真实尝试",after);return;}
             const auto ca=coverage_since(a,start),cb=coverage_since(b,start);
@@ -905,11 +1038,11 @@ struct CalibrationSession::Impl {
             }
             if(accept){finish_probe(true,kind=="F1"?"目标圈两次观察支持 F1 奇偶响应，仍待真实出闪":"两次可比观察支持动作响应",after);return;}
         }
-        if(age>=p.at("limit").get<int>()){
+        if(age>=probe.at("limit").get<int>()){
             if(kind=="F1") {
                 const auto odd=std::count_if(after.begin(),after.end(),[&](auto s){return (!tv||calibration_phase(s.error,period).q==0)&&std::abs(s.error)<=3&&s.error%2!=0;});
                 const auto even_count=std::count_if(after.begin(),after.end(),[&](auto s){return (!tv||calibration_phase(s.error,period).q==0)&&s.error%2==0;});
-                if(odd>=4&&even_count==0){finish_probe(false,"F1 目标圈重复观测未见预期奇偶响应，回退并允许独立菜单分支",after);return;}
+                if(odd>=4&&even_count==0){probe["f1_outcome"]="contrary";finish_probe(false,"F1 目标圈重复观测未见预期奇偶响应，回退并允许独立菜单分支",after);return;}
             }
             finish_probe(false,"有界探测预算耗尽，证据不足标记未判定并回退",after);return;
         }
@@ -1090,11 +1223,28 @@ struct CalibrationSession::Impl {
         auto r=current;auto c=cluster(samples,tv,period);if(!c.valid)c.centre=0;int delta=c.centre>0?-1:1;
         if(c.centre==0)delta=current.f1>0?-1:1;if(current.f1+delta<0)delta=1;
         r.f1+=delta;
-        const auto f1key=current.key()+">"+r.key();
-        const bool previous_conflict=cooldown.contains(f1key)&&attempts-cooldown.at(f1key).at("seq").get<int>()<24
-            &&cooldown.at(f1key).value("reason",std::string()).find("未判定")==std::string::npos;
-        if(config.value("f1_probe_enabled",true)&&legal(r)&&!previous_conflict)
-            return launch(r,"F1","目标圈近区连续四次奇数，探测 F1 "+std::to_string(delta),samples,recovery);
+        if(config.value("f1_probe_enabled",true)&&legal(r)) {
+            auto exact=frames(current,target,false,0,24);
+            parity_diagnostic=f1_retry_gate(r,exact);
+            if(parity_diagnostic.at("status")=="eligible") {
+                const bool retry=parity_diagnostic.at("retry");
+                if(retry)std::erase_if(exact,[&](auto s){return s.seq<=parity_diagnostic.at("last_trial_seq").get<int>();});
+                std::vector<int> circle_seqs;for(auto s:exact)if(!tv||calibration_phase(s.error,period).q==0)circle_seqs.push_back(s.seq);
+                if(!circle_seqs.empty()) {
+                    const int first=circle_seqs[circle_seqs.size()>6?circle_seqs.size()-6:0];
+                    std::erase_if(exact,[&](auto s){return s.seq<first;});
+                }
+                const auto reason="新鲜目标圈近区持续奇数，"+std::string(retry?"退避后以短预算复核 F1 ":"有界探测 F1 ")+std::to_string(delta);
+                if(!launch(r,"F1",reason,exact,recovery))return false;
+                const int limit=std::min(6,parity_diagnostic.at("remaining_budget").get<int>());
+                probe["f1_retry"]=retry;probe["f1_max_limit"]=limit;probe["limit"]=retry?std::min(3,limit):limit;
+                probe["f1_next_backoff"]=std::min(48,12*(1<<std::min(2,parity_diagnostic.at("prior_failures").get<int>())));
+                decide("F1",reason,exact);return true;
+            }
+            // Missing target-circle B data is an information gap, not a parity
+            // failure that licenses replacing it with another long menu trial.
+            if(!parity_diagnostic.at("allow_menu").get<bool>())return false;
+        }
         if(!config.value("menu_probe_enabled",true))return false;
         r=current;r.menu=!r.menu;
         int cost=114;
@@ -1186,7 +1336,7 @@ struct CalibrationSession::Impl {
             current=incumbent;decide("MODEL_REBUILD","局部响应冲突，缺少重新验证依据，保留检查点",fs);return;
         }
         if(fs.size()<2&&ss.size()<2){++recovery_failures;decide("OBSERVATION_BOTTLENECK","停滞：独立证据不足，仅保留候选共同界限，不猜选实际 ADV",fs);return;}
-        if(parity_suspect(fs)&&parity_probe(fs,true))return;
+        if(parity_suspect()&&parity_probe(fs,true))return;
         if(provisional_f2(ss,true,true))return;
         if(ss.size()>=2&&std::none_of(ss.begin(),ss.end(),[](auto s){return s.error==0;})) {
             std::vector<int> e;for(auto s:ss)e.push_back(s.error);int direction=sign(median(e));if(!direction)direction=1;
@@ -1219,7 +1369,7 @@ struct CalibrationSession::Impl {
         if(attempts<verification_until) {
             state="VERIFY";decide("RESTORE_VERIFY","恢复后收集新的独立观察，尚未确认目标近区",fs);return;
         }
-        if(state=="HOLD"&&attempts<hold_until&&!parity_suspect(fs)) {
+        if(state=="HOLD"&&attempts<hold_until&&!parity_suspect()) {
             const auto recent=frames(current,target,false,hold_until-2);
             bool drifted=recent.size()>=2&&std::all_of(recent.end()-2,recent.end(),[&](auto s){auto p=tv?calibration_phase(s.error,period):CalibrationPhase{0,s.error};return std::abs(p.r)>8||std::abs(p.q)>1;});
             if(!drifted){decide("HOLD","目标圈近区，保持剩余真实尝试；相邻圈不打断",fs);return;}
@@ -1229,7 +1379,7 @@ struct CalibrationSession::Impl {
         if(new_near&&!hold_claims.contains(current.key())) {
             hold_claims.insert(current.key());hold_until=attempts+2;state="HOLD";decide("HOLD","目标圈可达，保持接下来两次真实尝试",fs);return;
         }
-        if(parity_suspect(fs)&&parity_probe(fs))return;
+        if(parity_suspect()&&parity_probe(fs))return;
         auto c=cluster(fs,tv,period);
         // Every dispatch requires fresh evidence after the previous frame action.
         const int fresh=int(std::count_if(fs.begin(),fs.end(),[&](auto s){return s.seq>frame_watermark&&s.exact;}));
@@ -1283,7 +1433,7 @@ bool CalibrationSession::begin() {
     const int budget=s.config.value("max_attempts",0);
     if(budget>0&&s.attempts-s.budget_base>=budget){s.stopped=true;s.decide("STOP_BUDGET","已达到本次运行真实尝试上限，保存未成功检查点",{});return false;}
     require(s.legal(s.current),"拒绝发送非法等待");
-    s.rejections=Json::array();s.phase_diagnostic=nullptr;
+    s.rejections=Json::array();s.phase_diagnostic=nullptr;s.parity_diagnostic=nullptr;
     ++s.attempts;s.last=s.current;s.active=int(s.records.size());
     if(s.records.size()>=64){s.records.erase(s.records.begin(),s.records.begin()+32);s.active=int(s.records.size());}
     s.records.push_back({{"id","attempt-"+std::to_string(s.attempts)},{"seq",s.attempts},{"run_seq",s.attempts-s.budget_base},{"request",s.last.json()},
@@ -1343,6 +1493,7 @@ Json CalibrationSession::snapshot() const {
         {"probe",s.probe},{"hold_claims",s.hold_claims},{"hold_until",s.hold_until},{"cooldown",s.cooldown},
         {"frame_watermark",s.frame_watermark},{"seed_watermark",s.seed_watermark},{"projections",s.projections},
         {"responses",s.responses},{"seed_trials",s.seed_trials},{"phase_trials",s.phase_trials},{"menu_cost",s.menu_cost},{"model_conflicts",s.model_conflicts},
+        {"f1_trials",s.f1_trials},{"reachability_prior",s.reachability_prior},
         {"last_progress",s.last_progress},{"last_recovery",s.last_recovery},{"recovery_failures",s.recovery_failures},
         {"established_near",s.established_near},{"decision",s.last_decision}};
 }
@@ -1359,6 +1510,11 @@ void CalibrationSession::restore(const Json& c) {
     s.hold_claims.clear();s.cooldown=Json::object();
     s.projections=c.value("projections",Json::object());s.responses=Json::array();s.probe=nullptr;s.active=-1;
     s.seed_trials=Json::array();s.phase_trials=Json::array();s.phase_diagnostic=nullptr;s.conflict_actions.clear();s.model_conflicts=0;s.rebuild_since=-1;
+    s.f1_trials=Json::array();s.parity_diagnostic=nullptr;s.success=nullptr;
+    s.reachability_prior=c.value("reachability_prior",Json(nullptr));
+    if(c.value("success",Json(nullptr)).is_object()&&c.at("success").value("kind",std::string())=="target_shiny")
+        s.reachability_prior={{"request",c.at("success").at("executed_request")},{"source","confirmed_target_shiny_previous_run"}};
+    if(s.reachability_prior.is_object())require(s.legal(CalibrationRequest::parse(s.reachability_prior.at("request"))),"历史可达请求非法");
     s.last_progress=s.attempts;s.last_recovery=s.attempts;s.hold_until=s.attempts;s.verification_until=s.attempts+2;s.state="VERIFY";
     s.frame_watermark=s.seed_watermark=s.attempts;s.established_near=false;
     s.recovery_failures=c.value("recovery_failures",0);s.menu_cost=c.value("menu_cost",Json(nullptr));
