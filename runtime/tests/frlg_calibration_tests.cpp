@@ -32,6 +32,123 @@ int main(int argc,char** argv) {
         for(int64_t e=-1000000;e<=1000000;++e){auto p=calibration_phase(e);if(p.q*313+p.r!=e||p.r<-156||p.r>156||((e%2+2)%2)!=(((p.q+p.r)%2+2)%2))throw std::runtime_error("signed phase identity");}
         check(calibration_phase(-314).q==-1&&calibration_phase(-314).r==-1,"negative boundary");
         {
+            const auto fixture=real.at("non_target_phase"),table=real.at("seed_table_window");
+            check(fixture.at("seed_table_sha256")==table.at("source_sha256"),"new run uses the frozen actual Seed table");
+            auto c=config(true);c["target_seed_index"]=fixture.at("target_seed_index");c["target_adv"]=fixture.at("target_adv");
+            c["initial_request"]=fixture.at("rounds").front().at("request");c["seed_base_ms"]=fixture.at("seed_base_ms");
+            c["seed_times"]=Json::array();for(int i=0;i<1502;++i)c["seed_times"].push_back(nullptr);
+            for(size_t i=0;i<table.at("ms").size();++i)c["seed_times"][table.at("first_index").get<int>()+i]=table.at("ms").at(i);
+            CalibrationSession s(c);auto checkpoint=s.snapshot();checkpoint["attempts"]=fixture.at("initial_counter");s.restore(checkpoint);
+            for(const auto& row:fixture.at("rounds")) {
+                check(s.next_request().key()==CalibrationRequest::parse(row.at("request")).key(),"real phase-priority prefix uses exactly the recorded request");
+                round(s,row.at("observation"));
+                check(s.last_round().at("run_seq")==row.at("run_seq")&&s.last_round().at("seq")==row.at("seq"),"run rounds and restored cumulative sequence remain distinct");
+            }
+            const auto p=s.snapshot().at("probe");
+            check(p.at("kind")=="F2"&&s.next_request().f2==122,"real 34/36 stable +63 evidence gets a bounded F2 trial before the old Seed detour");
+            check(s.next_request().seed_ms==55828&&s.next_request().tv==44,"real phase-priority dispatch changes only F2");
+            check(p.at("step_plan").at("step_limit")==16&&p.at("evidence_seed_index")==1493,"real two-sample evidence gets sixteen ADV, not an unconditional sixty");
+            check(s.decision().at("evidence_round_ids")==Json::array({"attempt-34","attempt-36"}),"real phase witnesses remain auditable by cumulative sequence");
+            check(s.snapshot().at("success").is_null(),"real dispatch is not a real response or shiny success");
+            // Stop here: subsequent real rows used a different Seed wait or
+            // F2=130, neither is a response to this new F2=122 request.
+        }
+        {
+            CalibrationSession s(config(true));round(s,landing(63,22));round(s,landing(-250,22));
+            check(s.next_request().f2==184&&s.snapshot().at("probe").at("kind")=="F2","cross-313 stable phase gets a bounded frame-first trial");
+            round(s,landing(47,22));
+            check(action(s.decision())=="PROBE_WAIT"&&s.decision().at("verification").at("matching_response_samples")==1,"one matching response remains under verification");
+            check(s.next_request().f2==184&&s.snapshot().at("phase_trials").empty(),"one response cannot change F2 again or validate a gain");
+            round(s,landing(-266,22));check(action(s.decision())=="ACCEPT","two same-Seed responses across circles verify the local step");
+            check(s.decision().at("probe_comparison").at("provisional")==true&&s.decision().at("probe_evidence_seed_index")==22,"non-target response remains explicitly provisional and keeps its actual Seed identity");
+            check(s.snapshot().at("phase_trials").back().at("outcome")=="supported","phase response is retained separately from full-ADV projections");
+            round(s,landing(47,22));
+            check(s.next_request().f2==152&&s.decision().at("frame_step").at("step_limit")==32,"a verified contiguous local response permits a larger second step");
+            round(s,landing(15,23));
+            check(s.decision().at("verification").at("matching_response_samples")==0&&action(s.decision())=="PROBE_WAIT","another actual Seed cannot validate the selected Seed's response");
+            round(s,landing(15,22));round(s,landing(328,22));check(action(s.decision())=="ACCEPT","same-Seed response verifies the larger second action");
+            round(s,landing(15,22));
+            check(s.next_request().f2==138&&s.decision().at("frame_step").at("step_limit")==64,"two validated linked responses expand the bound while clipping to the remaining phase error");
+            round(s,landing(1,22));round(s,landing(1,22));
+            check(action(s.decision())=="ACCEPT"&&s.snapshot().at("success").is_null(),"adaptive phase convergence stays provisional until actual target success");
+            check(s.decision().at("coverage").at("target_circle")==0,"non-target local calibration never increases target-Seed coverage");
+            CalibrationSession restored(config(true));restored.restore(s.snapshot());
+            check(restored.snapshot().at("phase_trials").empty(),"process restart requires fresh local gain validation");
+            auto fresh_config=config(true);fresh_config.erase("seed_times");CalibrationSession prior(fresh_config);
+            round(prior,landing(0));round(prior,landing(0));CalibrationSession resumed(fresh_config);resumed.restore(prior.snapshot());
+            round(resumed,landing(63,22));round(resumed,landing(63,22));
+            check(resumed.snapshot().at("probe").at("kind")=="F2"&&resumed.next_request().f2==184,"pre-restart near evidence cannot suppress a fresh same-Seed phase baseline after verification");
+        }
+        {
+            CalibrationSession s(config(true));round(s,landing(63,22));round(s,landing(63,22));
+            round(s,landing(47,22));round(s,landing(47,22));
+            round(s,landing(1));round(s,landing(1,25));round(s,landing(1,25));
+            check(s.snapshot().at("probe").at("kind")=="SEED","observed target reachability and a large Seed miss preserve normal Seed priority");
+            const int changed_seed=s.next_request().seed_ms;
+            const Json seed_only={{"candidates",Json::array({{{"seed_index",20},{"adv",10010}},{{"seed_index",20},{"adv",10080}}})}};
+            round(s,seed_only);round(s,seed_only);check(action(s.decision())=="ACCEPT","new Seed request has its own actual evidence");
+            round(s,landing(63,22));round(s,landing(63,22));
+            check(s.next_request().seed_ms==changed_seed&&s.next_request().f2==168,"F2 at a new Seed wait keeps the Seed request fixed");
+            check(s.decision().at("frame_step").at("validated_local_actions")==0&&s.decision().at("frame_step").at("step_limit")==16,"old Seed-wait evidence and gain do not transfer to the changed request");
+        }
+        {
+            for(int phase:{0,63}) {
+                CalibrationSession s(config(true));round(s,landing(phase,25));round(s,landing(phase,25));
+                check(s.snapshot().at("probe").at("kind")=="SEED"&&s.next_request().f2==200,"a repeated distant Seed miss keeps priority over unvalidated frame correction");
+                check(s.decision().at("verification").at("axis")=="SEED","state names the axis actually under verification");
+            }
+            CalibrationSession unstable(config(true));round(unstable,landing(63,22));round(unstable,landing(91,22));
+            check(unstable.snapshot().at("probe").at("kind")=="SEED","inconsistent frame samples do not preempt valid Seed evidence");
+            auto c=config(true);c.erase("seed_times");CalibrationSession mixed(c);
+            round(mixed,landing(63,21));round(mixed,landing(63,22));check(mixed.snapshot().at("probe").is_null(),"different actual Seeds with one sample each cannot be pooled into a phase baseline");
+            CalibrationSession expired(c);round(expired,landing(63,22));for(int i=0;i<19;++i)round(expired,Json::object());round(expired,landing(63,22));
+            check(expired.snapshot().at("probe").is_null(),"expired phase witnesses cannot dispatch an unverifiable action");
+            for(const std::string mode:{"multiple","overflow","dependent"}) {
+                CalibrationSession unknown(c);auto observation=landing(63,22);
+                if(mode=="multiple")observation["candidates"].push_back({{"seed_index",22},{"adv",10065}});
+                if(mode=="overflow")observation["overflow"]=true;if(mode=="dependent")observation["independent_candidates"]=false;
+                round(unknown,observation);round(unknown,observation);
+                check(unknown.snapshot().at("probe").is_null(),"non-unique or dependent observations cannot establish the local phase response");
+            }
+        }
+        {
+            for(bool consistent:{false,true}) {
+                auto c=config(true);c.erase("seed_times");CalibrationSession s(c);round(s,landing(0));
+                for(int i=0;i<18;++i)round(s,landing(i%2?(consistent?65:-63):63,i%2?23:22));
+                const auto plan=s.snapshot().at("probe").at("step_plan");
+                check(plan.at("step_limit")== (consistent?32:24),"only separately repeated, agreeing actual-Seed cohorts raise an unvalidated step bound");
+                check(plan.at("corroborating_seed_indices").size()==size_t(consistent?1:0),"different-Seed disagreement is not averaged into corroboration");
+            }
+        }
+        {
+            auto c=config(true);c.erase("seed_times");CalibrationSession bad(c);
+            round(bad,landing(63,22));round(bad,landing(63,22));round(bad,landing(63,22));round(bad,landing(63,22));
+            check(action(bad.decision())=="ROLLBACK"&&bad.snapshot().at("phase_trials").back().at("outcome")=="contrary","repeated unchanged responses reject a sixteen-ADV command");
+            round(bad,landing(63,22));round(bad,landing(63,22));
+            check(bad.next_request().f2==196&&bad.decision().at("frame_step").at("step_limit")==4,"local contrary evidence shrinks the next bounded probe");
+            round(bad,landing(63,22));round(bad,landing(63,22));for(int i=0;i<6;++i)round(bad,Json::object());
+            round(bad,landing(63,22));round(bad,landing(63,22));
+            check(bad.snapshot().at("probe").is_null()&&bad.snapshot().at("model_conflicts")==0,"two contrary local responses pause the witness instead of repeatedly integrating or freezing all Seeds");
+            check(bad.decision().at("frame_consideration").at("status")=="local_response_paused","paused local evidence is explicit in decision diagnostics");
+            CalibrationSession unknown(c);round(unknown,landing(63,22));round(unknown,landing(63,22));
+            for(int i=0;i<8;++i)round(unknown,Json::object());
+            check(unknown.snapshot().at("phase_trials").back().at("outcome")=="inconclusive","unknown response is not negative gain evidence");
+            round(unknown,landing(63,22));round(unknown,landing(63,22));
+            check(unknown.next_request().f2==184,"two fresh same-Seed baseline samples release the correctly scoped cooldown");
+        }
+        {
+            CalibrationSession s(config(true,400));int phase=140;
+            round(s,landing(phase,22));round(s,landing(phase,22));
+            for(int step=0;step<3;++step) {
+                const auto p=s.snapshot().at("probe");phase+=p.at("candidate").at("f2").get<int>()-p.at("baseline").at("f2").get<int>();
+                round(s,landing(phase,22));round(s,landing(phase,22));check(action(s.decision())=="ACCEPT","fairness control uses actual repeated responses to each distinct request");
+                if(step<2)round(s,landing(phase,22));
+            }
+            round(s,landing(phase,22));
+            check(s.snapshot().at("probe").at("kind")=="SEED"&&s.next_request().f2==288,"three consecutive supported F2 trials give pending Seed correction a turn");
+            check(s.decision().at("reason").get<std::string>().find("F2 暂缓")!=std::string::npos,"status explains why the next F2 candidate is deferred");
+        }
+        {
             const auto fixture=real.at("seed_starvation"),table=real.at("seed_table_window");
             check(fixture.at("seed_table_sha256")==table.at("source_sha256"),"current run uses the frozen actual Seed table");
             auto c=config(true);c["target_seed_index"]=fixture.at("target_seed_index");c["target_adv"]=fixture.at("target_adv");
@@ -478,6 +595,10 @@ int main(int argc,char** argv) {
             c["seed_times"]=Json::array();for(int i=0;i<1502;++i)c["seed_times"].push_back(nullptr);
             for(size_t i=0;i<table.at("ms").size();++i)c["seed_times"][table.at("first_index").get<int>()+i]=table.at("ms").at(i);
             CalibrationSession s(c);
+            // Synthetic target-circle reachability keeps this a Seed-component
+            // regression after the new frame-first scheduling change. The
+            // following actual request/response rows remain exactly matched.
+            round(s,{{"candidates",Json::array({{{"seed_index",1491},{"adv",22905}}})}});
             round(s,rows.at(0).at("observation"));round(s,rows.at(1).at("observation"));
             check(s.next_request().seed_ms==55753,"actual sparse table reproduces the 50 ms candidate");
             for(size_t i=2;i<5;++i) {
@@ -485,11 +606,11 @@ int main(int argc,char** argv) {
                 round(s,rows.at(i).at("observation"));
             }
             check(action(s.decision())=="ROLLBACK"&&s.next_request().seed_ms==55803,"three actual negative Seed observations retain an overshoot result");
-            // The next observation is explicitly synthetic at the restored
+            // The next observations are explicitly synthetic at the restored
             // request. Never reuse old 55753 ms rounds as a new response.
             const Json positive={{"candidates",Json::array({{{"seed_index",1493},{"adv",22905}}})}};
-            round(s,positive);
-            check(s.snapshot().at("probe").at("kind")=="F2"&&s.next_request().seed_ms==55803,"frame evidence can proceed while a Seed retry waits for fresh observations");
+            round(s,positive);round(s,positive);
+            check(s.snapshot().at("probe").at("kind")=="SEED"&&s.next_request().seed_ms>55753,"observed target reachability preserves Seed priority and shrinks the real overshoot retry");
         }
         {
             for(int direction:{-1,1}) {

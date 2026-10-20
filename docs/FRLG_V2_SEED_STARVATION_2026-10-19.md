@@ -39,3 +39,5 @@ F2 探测的八轮中有七轮落在实际 Seed 1492，只有第 10 轮落在目
 - Release 运行时、原生校准检查和虚拟脚本重放程序构建通过。新二进制 SHA-256 为 `846274160ced15e7f8f1d1281bda92d54b8e00b522c1eb68b5e10c0e591479d3`；当前实机使用的旧二进制仍保持原哈希。
 
 详细本地输出在 `runtime/build/frlg-policy3-seedbridge-native.log`、`runtime/build/frlg-policy3-seedbridge-verification.log` 和 `runtime/build/frlg-policy3-seedbridge-final-v2.log`。没有执行第二场实机测试，后续实际收敛仍待新构建的日志验证。
+
+2026-10-20 新实机记录发现同一非目标 Seed 的约 60 ADV 大相位仍受 Seed 优先级和固定八 ADV 限制，后续修复见 [稳定大相位调度与步长](FRLG_V2_ADAPTIVE_PHASE_2026-10-20.md)。

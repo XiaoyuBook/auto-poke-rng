@@ -47,7 +47,8 @@ struct Bridge {
                     +"，圈位 "+b.at("q_min").dump()+".."+b.at("q_max").dump()+"；非唯一 ADV，仅作有界覆盖证据");
             } else log("V2 反查结果：Seed／ADV 尚未独立确定；保留未知，不计零误差");
         }
-        log("V2 校准："+d.at("reason").get<std::string>()+"（"+d.at("state").get<std::string>()+"，实际尝试 "+std::to_string(d.at("attempts").get<int>())+"）");
+        log("V2 校准："+d.at("reason").get<std::string>()+"（"+d.at("state").get<std::string>()+"，本次尝试 "+
+            std::to_string(d.at("run_attempts").get<int>())+"，累计 "+std::to_string(d.at("attempts").get<int>())+"）");
     }
 };
 }
