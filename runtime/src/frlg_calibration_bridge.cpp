@@ -120,6 +120,8 @@ ScriptCallbacks calibration_extern_functions(const std::filesystem::path& root,c
         }
         if(b->log) {
             b->log("FRLG_CALIBRATION_INIT|"+Json{{"controller_version",2},{"policy_version",3},{"tv_adv_per_frame",period},
+                {"phase_evidence_version",b->session->decision().at("phase_evidence_version")},
+                {"evidence_epoch_start",b->session->decision().at("evidence_epoch_start")},
                 {"initial_budget",budget},{"elapsed_budget",detailed?Json(n(6)):Json(nullptr)},{"startup_prior",detailed?Json(n(7)):Json(nullptr)},
                 {"startup_model",!detailed?"six_arg_budget_only":n(8)==1?"legacy_tv_route_prior_unvalidated":n(8)==2?"observed_route_rederived_for_K313":"elapsed_time_unvalidated"},
                 {"restored",restored},{"first_request",b->session->next_request().json()},

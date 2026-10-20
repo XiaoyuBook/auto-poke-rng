@@ -153,6 +153,8 @@ test('ordinary Electrode start invokes native V2 and restores its successful act
       assert.ok(init, 'the generated ordinary start invokes the native V2 initialization: ' + events.filter(event => event.event === 'script.log').map(event => event.message).join('\n').slice(-6500));
       const identity = JSON.parse(init.message.slice('FRLG_CALIBRATION_INIT|'.length));
       assert.equal(identity.controller_version, 2); assert.equal(identity.policy_version, 3); assert.equal(identity.tv_adv_per_frame, 313);
+      assert.equal(identity.phase_evidence_version, 2);
+      assert.equal(identity.evidence_epoch_start, i === 1 ? 1 : 0);
       assert.equal(identity.restored, i === 1);
       if (i === 0) {
         assert.equal(identity.elapsed_budget+identity.startup_prior,identity.initial_budget);

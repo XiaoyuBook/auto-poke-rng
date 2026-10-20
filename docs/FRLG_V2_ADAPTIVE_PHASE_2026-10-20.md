@@ -44,3 +44,5 @@
 - C++ Release 运行时、原生检查、虚拟脚本重放程序构建通过。新运行时 SHA-256 为 `26720752a95119c890140e49faaa5fcfbfc56fcb98f133b91e55568f53d92c4f`；当前实机使用的旧文件仍保持原哈希。
 
 本地输出为 `runtime/build/frlg-policy3-adaptivephase-native.log`、`runtime/build/frlg-policy3-adaptivephase-verification.log`、`runtime/build/frlg-policy3-adaptivephase-final-v2.log` 和 `runtime/build/frlg-policy3-adaptivephase-build.log`。选择器只影响后续完整启动，不热更新已有进程。
+
+后续运行发现 Seed 身份切换后的验收仍可能丢弃目标观测，并以旧票发起无法判定的恢复探测；完整证据与闭环修复见 [Seed 切换时的 F2 验收与恢复](FRLG_V2_COHORT_EVIDENCE_2026-10-20.md)。

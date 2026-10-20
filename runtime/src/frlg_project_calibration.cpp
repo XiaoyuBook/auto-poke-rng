@@ -208,7 +208,7 @@ $V2Seed最短 = 1
         {"seed_key",sha256(seed_identity.dump())},{"frame_key",sha256(frame_identity.dump())},
         {"seed_identity",seed_identity},{"frame_identity",frame_identity},{"plan_sha256",sha256(plan.dump())}};
     const auto native_store=std::filesystem::absolute(Path(store.wstring()+L".v2.json")).lexically_normal();
-    Json config={{"controller_version",2},{"policy_version",3},{"tv_adv_per_frame",313},
+    Json config={{"controller_version",2},{"policy_version",3},{"tv_adv_per_frame",313},{"phase_evidence_version",2},
         {"target_adv",plan.at("initial_seed").at("advances")},{"target_species_id",species},
         {"seed_mode",seed_identity.at("seed_mode")},{"context",context},{"store",utf8(native_store.wstring())},
         {"persist",options.at("update_precalibration")},{"max_attempts",options.at("calibration_max_attempts")},
