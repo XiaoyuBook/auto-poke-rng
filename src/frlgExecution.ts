@@ -32,13 +32,16 @@ export type FrlgRunLog = {
 export type FrlgBingoCell = { seed: number; frame: number; count: number; marker: string };
 export type FrlgBingoState = {
   version: number; axis: number[]; seedText: string[]; grid: FrlgBingoCell[][];
+  source?: 'calibration_v2'; axes?: { seed: number[]; frame: number[] };
+  scope?: { window: number; request: FrlgCalibrationRequest; completed: number; plotted: number; unlocated: number; successes: number };
   observed?: boolean;
   reverseCount?: number; outsideCount?: number;
   confirmedCount?: number; unconfirmedCount?: number; calibrationCount?: number;
   calibration?: { seedTrusted?: boolean; frameTrusted?: boolean; tvTrusted?: boolean; frameFrozen?: boolean; skipped?: boolean; inRange: boolean; tvInRange: boolean; reason: string };
   prediction?: { seed: number; seedRadius: number; frame: number; frameRadius: number };
-  tv: { enabled: boolean; current: number; inRange?: boolean; prediction: number; radius: number; counts: number[]; cells: FrlgBingoCell[]; calibrationCount?: number };
-  current: { seed: number; frame: number; hitSeed: number; hitFrame: number; inRange: boolean; inDeadZone: boolean; confirmed?: boolean; hasPoint?: boolean; reason?: string };
+  tv: { enabled: boolean; current: number; hasCurrent?: boolean; inRange?: boolean; prediction: number; radius: number; counts: number[]; cells: FrlgBingoCell[]; calibrationCount?: number };
+  current: { seed: number; frame: number; hitSeed: number; hitFrame: number; inRange: boolean; inDeadZone: boolean; confirmed?: boolean; hasPoint?: boolean; reason?: string;
+    seedKnown?: boolean; frameKnown?: boolean; pending?: boolean; success?: boolean };
   context: { seedTolerance: number; targetIndex: number; seedMaxIndex: number; game: number; seedMode: number; enterTv: boolean; tvFrameCost: number };
   stable: { type: number; count: number; threshold: number; seed: number; frame: number; result: boolean };
   count: number;
@@ -50,10 +53,13 @@ export type FrlgRunState = {
   calibrationUpdated?: boolean; bingo?: FrlgBingoState | null;
   executionIdentity?: { controllerVersion: number; policyVersion?: number; tvAdvPerFrame: number; runtimePath: string; runtimeSha256: string; scriptSha256: string; buildId: string; nativeInitialized?: boolean } | null;
   calibration?: { version: 2; state: string; reason: string; attempts: number; holdRemaining: number; probeRemaining: number;
+    action?: string; totalAttempts?: number; pending?: boolean; activeRound?: number;
+    executedRequest?: FrlgCalibrationRequest; nextRequest?: FrlgCalibrationRequest;
     observation?: { confidence: string; seedError: number | null; advError: number | null; actualAdv?: number | null; seedIndex?: number | null; q: number | null; r: number | null;
       frameBounds?: { advErrorMin: number; advErrorMax: number; circleMin: number; circleMax: number } } } | null;
   dexCompletion?: { speciesId: number; evidence: 'target_shiny' | 'full_target_hit' } | null;
 };
+export type FrlgCalibrationRequest = { seedMs: number; f1: number; tv: number; f2: number; menu: boolean };
 export type FrlgRunInput = { request: FrlgPlannerRequest; profileId: string; options: FrlgRunOptions };
 export const frlgRunBusy = (state: FrlgRunState | null) => !!state && ['preparing', 'running', 'stopping'].includes(state.status);
 

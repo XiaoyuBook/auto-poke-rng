@@ -7,10 +7,13 @@ import { createRequire } from 'node:module';
 import { AutomationWorkspace } from '../src/components/AutomationWorkspace';
 import { AutomationLogs } from '../src/components/AutomationLogs';
 import { FrlgBingoBoard } from '../src/components/FrlgBingoBoard';
+import { FrlgAutomationWorkspace } from '../src/components/FrlgAutomationWorkspace';
+import { defaultFrlgSaveProfile } from '../src/frlgProfile';
 import { OcrWorkspace } from '../src/components/OcrWorkspace';
 import { defaultBdspProfile } from '../src/bdspProfile';
 import { newBlinkConfig } from '../src/blink';
 const { defaults } = createRequire(import.meta.url)('../electron/automation-store.cjs');
+const { FrlgV2Bingo } = createRequire(import.meta.url)('../electron/frlg-v2-bingo.cjs');
 HTMLDialogElement.prototype.showModal ||= function(){this.open=true;};
 HTMLDialogElement.prototype.close ||= function(){this.open=false;};
 afterEach(()=>{cleanup();delete window.desktop;localStorage.clear();});
@@ -437,6 +440,37 @@ test('FRLG rounds default to latest, update live, and scope logs to round zero',
   expect(screen.getByText('第零轮环境检查')).toBeTruthy();
   expect(screen.queryByText('第一轮结果')).toBeNull();
   expect(within(screen.getByRole('list',{name:'运行日志列表'})).getByText('第 0 轮')).toBeTruthy();
+});
+
+test('V2 restores interactive Bingo, isolates sent parameters and clears unknown or pending current points',async()=>{
+  const tracker=new FrlgV2Bingo(),profile=defaultFrlgSaveProfile;
+  const request={seed_ms:55790,f1:0,tv:44,f2:76,menu:false};
+  const bingo=tracker.observe({attempts:1,run_attempts:1,evidence_epoch_start:0,round_id:'attempt-1',last_executed_request:request,next_request:{...request,f2:74},
+    observation:{joint_known:true,confidence:'independent_landing',seed_error:0,adv_error:314,q:1,r:1}});
+  const state={status:'running',runId:'v2-bingo',profileId:profile.id,message:'运行中',logs:[],bingo,
+    calibration:{version:2,state:'PROBE',reason:'正在验证 F2 -2 ADV，等待同一实际 Seed 的响应',attempts:1,holdRemaining:0,probeRemaining:8,
+      executedRequest:{seedMs:55790,f1:0,tv:44,f2:76,menu:false},nextRequest:{seedMs:55790,f1:0,tv:44,f2:74,menu:false},
+      observation:{confidence:'independent_landing',seedError:0,advError:314,q:1,r:1}}};
+  const onState=vi.fn(()=>()=>{});
+  window.desktop={frlgRng:{validate:vi.fn(async()=>({valid:true,source:'bundled'}))},
+    frlgAutomation:{getState:vi.fn(async()=>state),onState,start:vi.fn(),stop:vi.fn()}};
+  const view=render(<FrlgAutomationWorkspace profile={profile}/>);
+  const point=await screen.findByRole('button',{name:'Seed 偏差 0，圈内偏差 +1，累计命中 1 次，本轮落点'});
+  fireEvent.keyDown(point,{key:'Enter'});
+  expect(screen.getByText('选中落点 · Seed 0 / 圈内 ADV +1 · 累计 1 次')).toBeTruthy();
+  expect(screen.getByText('同参数落点 1 次')).toBeTruthy();expect(screen.getByText('验证候选参数')).toBeTruthy();
+  expect(screen.queryByText('预测范围')).toBeNull();expect(screen.getByText(/本次已完成 1 轮/)).toBeTruthy();
+  const pending=tracker.start({seq:2,request:{...request,f2:74}});
+  await act(async()=>onState.mock.calls[0][0]({...state,bingo:pending,calibration:{...state.calibration,pending:true,activeRound:2,
+    executedRequest:{seedMs:55790,f1:0,tv:44,f2:74,menu:false},observation:undefined}}));
+  expect(screen.getByText('本轮执行中')).toBeTruthy();expect(view.container.querySelector('.bingo-current')).toBeNull();expect(screen.queryByText(/选中落点/)).toBeNull();
+  const unknown=tracker.observe({attempts:2,run_attempts:2,evidence_epoch_start:0,round_id:'attempt-2',last_executed_request:{...request,f2:74},
+    observation:{joint_known:false,confidence:'seed_only',seed_error:0,q:null,r:null}});
+  await act(async()=>onState.mock.calls[0][0]({...state,bingo:unknown,calibration:{...state.calibration,pending:false,attempts:2,
+    observation:{confidence:'seed_only',seedError:0,advError:null,q:null,r:null}}}));
+  expect(screen.getByText('同参数落点 0 次')).toBeTruthy();expect(view.container.querySelector('.bingo-current')).toBeNull();
+  view.rerender(<FrlgAutomationWorkspace profile={{...profile,id:'other-save'}}/>);
+  expect(screen.getByText('等待本轮反查落点')).toBeTruthy();expect(screen.queryByText(/同参数落点/)).toBeNull();
 });
 
 test('BINGO renders an interactive distribution and explicitly shows out-of-chart hits',async()=>{

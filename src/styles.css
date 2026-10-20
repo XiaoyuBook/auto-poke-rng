@@ -711,6 +711,19 @@ kbd { display: inline-flex; align-items: center; justify-content: center; paddin
 .frlg-bingo-badge.is-good { background: #243c32; color: #a7d7bc; }
 .frlg-bingo-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .frlg-calibration-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.frlg-calibration-status { margin-top: 16px; padding-top: 14px; border-top: 1px solid #a0b8aa22; color: var(--secondary); font-size: 11px; line-height: 1.7; }
+.frlg-calibration-status > header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 16px; flex-wrap: wrap; }
+.frlg-calibration-status > header strong { color: #b6ddc3; font-size: 13px; font-weight: 500; }
+.frlg-calibration-status > header span, .frlg-calibration-budget { color: var(--muted); }
+.frlg-calibration-status p { margin: 7px 0; overflow-wrap: anywhere; }
+.frlg-calibration-requests { margin: 10px 0; display: grid; gap: 6px; }
+.frlg-calibration-requests > div { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; }
+.frlg-calibration-requests dt { color: var(--muted); }
+.frlg-calibration-requests dd { margin: 0; overflow-wrap: anywhere; }
+.frlg-calibration-details { margin-top: 10px; }
+.frlg-calibration-details > summary { cursor: pointer; color: #b6c6bd; }
+.frlg-calibration-details[open] > summary { margin-bottom: 10px; }
+.frlg-bingo-state.is-v2 .frlg-tv-track { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(24px, 1fr); overflow-x: auto; padding-bottom: 4px; }
 .frlg-bingo-explanation { display: flex; flex-direction: column; gap: 5px; padding: 9px 11px; border-left: 3px solid #84b39a; border-radius: 4px; background: #84b39a0d; font-size: 11px; color: var(--secondary); }
 .frlg-bingo-explanation strong { font-weight: 500; }
 .frlg-bingo-decomposition { display: flex; flex-direction: column; gap: 5px; margin: 0; font-size: 11px; color: var(--secondary); overflow-wrap: anywhere; }

@@ -5,6 +5,7 @@ const { normalizeFrlgControllerOptions, calibrationPolicyVersion } = require('..
 const { inspectFrlgProject } = require('./frlg-project-guard.cjs');
 const { readRuntimeIdentity } = require('./runtime-identity.cjs');
 const { captureTaskImage } = require('./notification-image.cjs');
+const { FrlgV2Bingo, calibrationRequest } = require('./frlg-v2-bingo.cjs');
 
 const isDiagnosticStageLog = message => {
   const text = String(message).trim();
@@ -169,7 +170,13 @@ function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userD
             try {
               const decision = JSON.parse(text.slice('FRLG_CALIBRATION_V2|'.length));
               if (run.options.controller_version === 2 && decision.controller_version === 2 && decision.policy_version === calibrationPolicyVersion && decision.tv_adv_per_frame === 313) {
-                update({ calibration: { version: 2, state: decision.state, reason: decision.reason, attempts: decision.run_attempts ?? decision.attempts,
+                if (decision.action === 'SUCCESS' && decision.target_species_id === run.targetSpeciesId) run.targetEvidence = 'target_shiny';
+                run.v2Bingo ||= new FrlgV2Bingo();
+                const executedRequest = decision.run_attempts === 0 ? null : calibrationRequest(decision.last_executed_request);
+                const nextRequest = calibrationRequest(decision.next_request);
+                update({ bingo: run.v2Bingo.observe(decision), calibration: { version: 2, state: decision.state, reason: decision.reason, attempts: decision.run_attempts ?? decision.attempts,
+                  action: decision.action, totalAttempts: decision.attempts, pending: false,
+                  ...(executedRequest && { executedRequest }), ...(nextRequest && { nextRequest }),
                   holdRemaining: decision.hold_remaining, probeRemaining: decision.probe_remaining,
                   ...(decision.observation && { observation: { confidence: decision.observation.confidence,
                     seedError: decision.observation.seed_error, advError: decision.observation.adv_error,
@@ -180,9 +187,17 @@ function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userD
                       circleMin: decision.observation.frame_bounds.q_min, circleMax: decision.observation.frame_bounds.q_max } }),
                     q: decision.observation.q, r: decision.observation.r } }) } });
                 store?.diagnostic?.(run.id, { event: 'frlg.calibration.v2', round: run.round, decision });
-                if (decision.action === 'SUCCESS' && decision.target_species_id === run.targetSpeciesId) run.targetEvidence = 'target_shiny';
               }
             } catch { /* Retain malformed diagnostic text in the ordinary log. */ }
+          }
+          if (text.startsWith('FRLG_CALIBRATION_REQUEST|') && run.v2Bingo) {
+            try {
+              const row = JSON.parse(text.slice('FRLG_CALIBRATION_REQUEST|'.length));
+              const executedRequest = calibrationRequest(row.request);
+              if (executedRequest) update({ bingo: run.v2Bingo.start(row),
+                ...(state.calibration && { calibration: { ...state.calibration, pending: true, activeRound: row.run_seq,
+                  executedRequest, observation: undefined } }) });
+            } catch { /* A malformed diagnostic cannot change the controller or hide its ordinary log. */ }
           }
           record(run, message.message, 'info', {
             source: 'ECS', phase: run.phase || 'ECS 输出', line: state.progress?.line,
@@ -192,7 +207,7 @@ function registerFrlgAutomation({ ipcMain, getMainWindow, devices, client, userD
         }
         if (message.event === 'script.bingo') {
           store?.diagnostic?.(run.id, { event: 'script.bingo', round: run.round, state: message.state });
-          update({ bingo: message.state || null });
+          if (!run.v2Bingo) update({ bingo: message.state || null });
         }
         if (message.event === 'script.progress') {
           run.phase = message.action || message.source || 'ECS 执行';

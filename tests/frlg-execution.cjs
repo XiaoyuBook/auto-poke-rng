@@ -72,7 +72,7 @@ test('V2 decisions reach status and diagnostics; only this target can supply shi
   const decision = { controller_version:2,policy_version:3,tv_adv_per_frame:313,state:'HOLD',reason:'目标圈可达，保持两轮',
     attempts:30,run_attempts:2,hold_remaining:2,probe_remaining:0,target_species_id:42,action:'HOLD' };
   h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_V2|' + JSON.stringify(decision)});
-  assert.deepEqual((await h.invoke('state')).calibration,{version:2,state:'HOLD',reason:decision.reason,attempts:2,holdRemaining:2,probeRemaining:0});
+  assert.deepEqual((await h.invoke('state')).calibration,{version:2,state:'HOLD',reason:decision.reason,attempts:2,holdRemaining:2,probeRemaining:0,action:'HOLD',totalAttempts:30,pending:false});
   assert.ok(diagnostics.some(([,data]) => data.event === 'frlg.calibration.v2'));
   h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_V2|' + JSON.stringify({...decision,state:'VERIFY',
     observation:{confidence:'independent_landing',seed_error:-1,seed_index:1490,seed_index_known:true,adv:30141,adv_error:7236,q:23,r:37}})});
@@ -90,6 +90,28 @@ test('V2 decisions reach status and diagnostics; only this target can supply shi
   h.events.emit('script',{event:'script.log',runId:'script1',message:'FRLG_CALIBRATION_V2|' + JSON.stringify({...decision,action:'SUCCESS',target_species_id:81})});
   h.done();await h.service.settled();
   assert.equal((await h.invoke('state')).dexCompletion,null);
+});
+
+test('native V2 logs drive the common Bingo board, clear pending highlights and cannot be overwritten by a legacy event', async () => {
+  const h = harness();await h.invoke('start', { request: plan.request, profileId: 'v2-diagram' });
+  const request = { seed_ms: 55790, f1: 0, tv: 44, f2: 76, menu: false };
+  const emit = (prefix, value) => h.events.emit('script', { event: 'script.log', runId: 'script1', message: prefix + JSON.stringify(value) });
+  emit('FRLG_CALIBRATION_V2|', { controller_version: 2, policy_version: 3, tv_adv_per_frame: 313,
+    state: 'HOLD', action: 'HOLD', reason: '保持当前参数', evidence_epoch_start: 129, attempts: 130, run_attempts: 1,
+    round_id: 'attempt-130', hold_remaining: 2, probe_remaining: 0, last_executed_request: request, next_request: request,
+    observation: { joint_known: true, confidence: 'independent_landing', seed_error: 0, adv_error: 314, q: 1, r: 1 } });
+  let state = await h.invoke('state');
+  assert.equal(state.bingo.source, 'calibration_v2'); assert.equal(state.bingo.current.frame, 1); assert.equal(state.bingo.current.hitFrame, 314);
+  assert.deepEqual(state.calibration.executedRequest, { seedMs: 55790, f1: 0, tv: 44, f2: 76, menu: false });
+  h.events.emit('script', { event: 'script.bingo', runId: 'script1', state: { version: 1, grid: [] } });
+  assert.deepEqual((await h.invoke('state')).bingo, state.bingo);
+  emit('FRLG_CALIBRATION_REQUEST|', { seq: 131, run_seq: 2, request: { ...request, f2: 74 } });
+  state = await h.invoke('state');
+  assert.equal(state.bingo.current.hasPoint, false); assert.equal(state.bingo.current.pending, true);
+  assert.equal(state.calibration.pending, true); assert.equal(state.calibration.observation, undefined);
+  assert.equal(state.calibration.executedRequest.f2, 74);
+  assert.equal(h.calls.filter(call => call?.scriptStart).length, 1, 'diagram updates do not execute or adjust controller requests');
+  h.done();await h.service.settled();
 });
 
 test('a mismatched native initialization fails and releases the run without throwing from the event listener', async () => {
