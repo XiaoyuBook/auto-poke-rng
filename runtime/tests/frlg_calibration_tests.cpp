@@ -54,11 +54,183 @@ void await_parity_retry(CalibrationSession& s,int expected_backoff) {
     check(s.snapshot().at("attempts").get<int>()-failed==expected_backoff&&action(s.decision())=="F1","persistent fresh parity bias eventually gets a bounded retry after backoff");
     check(s.snapshot().at("probe").at("limit")==3&&s.snapshot().at("probe").at("f1_retry")==true,"a retry first tests B information availability with a three-attempt budget");
 }
+void tv_seed_regressions() {
+    for(int direction:{-1,1}) {
+        auto c=config(true);c.erase("seed_times");CalibrationSession s(c);
+        for(int i=0;i<3;++i)round(s,landing(direction*626));
+        for(int stage=0;stage<2;++stage) {
+            const auto p=s.snapshot().at("probe");check(p.is_object()&&p.at("kind")=="TV_NEIGHBOR","a fresh same-Seed circle baseline launches one TV step");
+            const auto a=CalibrationRequest::parse(p.at("baseline")),b=CalibrationRequest::parse(p.at("candidate"));
+            for(int i=0;i<12;++i) {
+                const auto sent=s.next_request();check(sent.seed_ms==a.seed_ms&&sent.f1==a.f1&&sent.f2==a.f2&&sent.menu==a.menu,"TV progress never integrates another axis");
+                round(s,landing(direction*(2-stage-(sent.tv==b.tv))*313));
+            }
+            check(action(s.decision())=="ACCEPT"&&s.next_request().tv==b.tv,"a complete same-Seed A/B/A sequence retains measured circle progress");
+            check(s.decision().at("probe_comparison").at("intermediate_progress")==bool(stage==0),"intermediate response is distinct from target-circle coverage");
+            if(!stage) {
+                check(s.decision().at("coverage").at("target_circle")==0&&s.snapshot().at("success").is_null(),"q two to one is progress without target coverage or success");
+                round(s,landing(direction*313));round(s,landing(direction*313));
+            }
+        }
+        const auto sent=s.next_request();round(s,{{"target_shiny",true}});
+        check(action(s.decision())=="SUCCESS"&&s.snapshot().at("success").at("executed_request")==sent.json(),"the full q two to one to zero loop still stops only on real target shiny evidence");
+        check(s.last_round().at("evidence").at("adv_error").is_null(),"direct success does not require or invent a reverse landing");
+    }
+    for(const std::string mode:{"no_response","reverse","overshoot","phase_changed","return_drift","bounded_only","coverage_return_drift","latest_candidate_outlier","mixed_bound_conflict","return_circle_drift"}) {
+        auto c=config(true);c.erase("seed_times");CalibrationSession s(c);for(int i=0;i<3;++i)round(s,landing(-626));
+        const auto b=CalibrationRequest::parse(s.snapshot().at("probe").at("candidate"));
+        for(int i=0;i<12;++i) {
+            const bool candidate=s.next_request().tv==b.tv;
+            Json obs=landing(candidate?(mode=="no_response"?-626:mode=="reverse"?-939:mode=="overshoot"?313:mode=="phase_changed"?-293:-313):mode=="return_drift"&&i>=9?-606:-626);
+            if(mode=="coverage_return_drift")obs=landing(candidate?0:i>=9?-606:-626);
+            if(mode=="latest_candidate_outlier")obs=landing(candidate?i==8?20:0:-626);
+            if(mode=="return_circle_drift")obs=landing(candidate?0:i>=9?-1252:-626);
+            if(candidate&&mode=="mixed_bound_conflict"&&i>=6)obs={{"candidates",Json::array({{{"seed_index",20},{"adv",9059}},{{"seed_index",20},{"adv",9061}}})}};
+            if(candidate&&mode=="bounded_only")obs={{"candidates",Json::array({{{"seed_index",20},{"adv",9686}},{{"seed_index",20},{"adv",9688}}})}};
+            round(s,obs);
+        }
+        check(action(s.decision())=="ROLLBACK"&&s.next_request().tv==10,"intermediate TV rejects no response, reverse, overshoot, timing regime changes and unresolved ADV: "+mode);
+        check(s.snapshot().at("success").is_null(),"an unverified intermediate trial cannot become a success");
+    }
+    for(bool drift:{false,true}) {
+        auto c=config(true);c.erase("seed_times");CalibrationSession s(c);for(int i=0;i<3;++i)round(s,landing(-626,21));
+        const auto b=CalibrationRequest::parse(s.snapshot().at("probe").at("candidate"));
+        for(int i=0;i<15;++i) {
+            const bool candidate=s.next_request().tv==b.tv;
+            round(s,landing(candidate?-313:-626,!candidate&&i>=9?22:21));
+            if(i==11)check(action(s.decision())=="PROBE_WAIT"&&s.snapshot().at("probe").at("limit")==15,"a missing return Seed gets at most three extra A attempts");
+        }
+        check(action(s.decision())=="ROLLBACK"&&s.snapshot().at("tv_trials").back().at("missing")=="return_same_seed","the unresolved return identity is retained rather than mixed into a response");
+        round(s,landing(drift?-606:-626,21));round(s,landing(drift?-606:-626,21));
+        if(drift) {
+            check(action(s.decision())!="TV_INFO_REPAIR"&&s.next_request().tv==10,"matching Seed identity with a changed return phase cannot reactivate old B data");continue;
+        }
+        check(action(s.decision())=="TV_INFO_REPAIR"&&s.snapshot().at("probe").at("limit")==3,"new matching return A repairs the retained B evidence with a short B revisit");
+        round(s,landing(-313,21));round(s,landing(-313,21));
+        check(action(s.decision())=="ACCEPT"&&s.next_request().tv==b.tv,"a fresh B return closes the same-Seed repair without a new twelve-attempt blind trial");
+        check(s.snapshot().at("tv_trials").back().at("repair_parent_seq").get<int>()>0&&s.decision().at("coverage").at("target_circle")==0,"repair identity and non-target provisional scope remain explicit");
+        CalibrationSession resumed(c);resumed.restore(s.snapshot());
+        check(resumed.snapshot().at("tv_trials").empty()&&resumed.decision().at("coverage").at("attempts")==0,"restart restores the incumbent but no old TV votes, retries or repair budget");
+    }
+    {
+        auto c=config(true);c.erase("seed_times");CalibrationSession s(c);for(int i=0;i<3;++i)round(s,landing(-626,21));
+        const auto b=CalibrationRequest::parse(s.snapshot().at("probe").at("candidate"));
+        for(int i=0;i<12;++i)round(s,landing(s.next_request().tv==b.tv?-313:-626,i<3?22:21));
+        check(action(s.decision())=="ROLLBACK"&&s.snapshot().at("tv_trials").back().at("missing")=="before_same_seed","missing early A is not supplied by a different actual Seed");
+        for(int i=0;i<11;++i) {round(s,landing(-626,21));check(s.snapshot().at("probe").is_null(),"two new A votes do not erase the TV information-gap backoff");}
+        round(s,landing(-626,21));check(action(s.decision())=="TV_NEIGHBOR","fresh persistent evidence eventually permits a bounded TV retry after backoff");
+        for(int i=0;i<12;++i)round(s,landing(s.next_request().tv==b.tv?-313:-626,i<3?22:21));
+        check(action(s.decision())=="ROLLBACK"&&s.snapshot().at("tv_trials").back().at("retry_backoff")==24,"the repeated same-request TV gap increases its backoff");
+        for(int i=0;i<23;++i){round(s,landing(-626,21));check(s.snapshot().at("probe").is_null(),"fresh A cannot bypass the longer TV backoff or rolling exploration budget");}
+        round(s,landing(-626,21));check(action(s.decision())=="TV_NEIGHBOR","TV retry resumes when both backoff and the exploration window permit it");
+    }
+    {
+        auto c=config(true);c.erase("seed_times");CalibrationSession s(c);for(int i=0;i<3;++i)round(s,landing(-626,21));
+        const auto b=CalibrationRequest::parse(s.snapshot().at("probe").at("candidate"));
+        for(int i=0;i<12;++i)round(s,landing(s.next_request().tv==b.tv?-313:-626,22));
+        check(action(s.decision())=="ACCEPT"&&s.decision().at("probe_evidence_seed_index")==22,"a complete new same-Seed cohort may replace the dispatch witness without mixing identities");
+    }
+    for(int direction:{-1,1}) {
+        CalibrationSession s(config());round(s,landing(0,20+3*direction));round(s,landing(0,20+3*direction));
+        const int endpoint=s.next_request().seed_ms;
+        for(int i=0;i<3;++i)round(s,landing(0,20-3*direction));
+        check(action(s.decision())=="ROLLBACK","an actual opposite-side Seed response is an overshoot, never a hit");
+        round(s,landing(0,20+3*direction));round(s,landing(0,20+3*direction));
+        const auto middle=s.next_request();check(middle.seed_ms>std::min(endpoint,5000)&&middle.seed_ms<std::max(endpoint,5000),"recent opposite sides choose a legal interior Seed wait in both directions");
+        check(middle.seed_ms==5000-17*middle.seed_correction+middle.seed_fine_ms&&std::abs(middle.seed_fine_ms)<=8,"the selected millisecond wait is represented by its legal table index and bounded fine offset");
+        check(s.decision().at("seed_consideration").at("status")=="measured_bracket"&&middle.f2==200&&middle.f1==0,"bracket search keeps other axes fixed and explains its evidence");
+        round(s,landing(0));round(s,landing(0));check(action(s.decision())=="ACCEPT","two actual target Seeds validate the interior candidate");
+    }
+    for(bool unknown:{false,true}) {
+        CalibrationSession s(config());for(int i=0;i<6;++i)round(s,landing(0,19));
+        check(s.next_request().seed_ms==5002,"the original neighboring Seed fine wait remains the initial legal candidate");
+        for(int i=0;i<6;++i)round(s,unknown?Json::object():landing(0,19));
+        check(action(s.decision())=="ROLLBACK"&&s.snapshot().at("seed_trials").back().at("outcome")== (unknown?"inconclusive":"no_response"),"unknown and observed unchanged Seed responses remain distinct");
+        round(s,landing(0,19));round(s,landing(0,19));
+        check(s.next_request().seed_ms==5004&&s.next_request().f2==200,"the same two-millisecond information gap does not reopen; another bounded legal wait gets the next trial");
+        CalibrationSession resumed(config());resumed.restore(s.snapshot());
+        check(resumed.snapshot().at("seed_trials").empty()&&resumed.snapshot().at("seed_search_epoch")==resumed.snapshot().at("attempts"),"restart isolates old Seed brackets, no-response memory and retry budgets");
+    }
+    {
+        CalibrationSession s(config());std::set<int> candidates;
+        for(int i=0;i<120;++i) {
+            const auto sent=s.next_request();if(sent.seed_ms!=5000)candidates.insert(sent.seed_ms);
+            round(s,sent.seed_ms==5000?landing(0,19):Json::object());
+            const auto snap=s.snapshot();const int now=snap.at("attempts");int spent=0;
+            for(const auto& t:snap.at("seed_trials"))spent+=std::max(0,t.at("seq").get<int>()-std::max(t.at("start").get<int>(),now-48));
+            if(snap.at("probe").is_object()&&snap.at("probe").at("kind").get<std::string>().starts_with("SEED"))spent+=now-snap.at("probe").at("start").get<int>();
+            check(spent<=18,"all Seed retries share a rolling eighteen-of-forty-eight exploration budget");
+        }
+        check(candidates.size()>=3&&s.snapshot().at("seed_trials").size()>=4,"information gaps explore other legal waits and regain a later retry as the window advances");
+    }
+    {
+        CalibrationSession s(config());for(int i=0;i<6;++i)round(s,landing(0,19));
+        for(int i=0;i<6;++i)round(s,landing(0,i%2?21:19));
+        check(action(s.decision())=="ROLLBACK"&&s.next_request().seed_ms==5000,"natural minus/plus one Seed fluctuations cannot average into a target hit or supported response");
+        check(s.decision().at("coverage").at("near")==0,"symmetric neighboring Seed observations do not create target coverage");
+    }
+    {
+        auto c=config(true,0);c.erase("seed_times");CalibrationSession s(c);
+        for(int error:{0,0,20,20,0,0})round(s,landing(error));
+        check(s.snapshot().at("seed_search_epoch")==4,"both directions of a repeated same-request phase regime change invalidate old Seed search evidence");
+        check(s.snapshot().at("projections").empty(),"timing regime detection never invents a full-ADV gain");
+        CalibrationSession mixed(c);round(mixed,landing(0,21));round(mixed,landing(0,21));round(mixed,landing(20,22));round(mixed,landing(20,22));
+        check(mixed.snapshot().at("seed_search_epoch")==0,"different actual Seeds cannot manufacture same-Seed drift");
+    }
+    {
+        auto c=config();c.erase("seed_times");CalibrationSession s(c);
+        for(int seed:{23,23,23,19,19,19,23,23,23})round(s,landing(0,seed));
+        check(s.snapshot().at("seed_search_epoch")==6,"two separated three-sample Seed distribution changes invalidate old brackets even when phase stays constant");
+        CalibrationSession noise(c);for(int seed:{21,21,21,19,19,19})round(noise,landing(0,seed));
+        check(noise.snapshot().at("seed_search_epoch")==0,"ordinary plus/minus one Seed variation cannot invalidate a bracket as a large distribution shift");
+    }
+    {
+        CalibrationSession s(config(true));for(int i=0;i<3;++i)round(s,landing(-313,19));
+        const auto b=CalibrationRequest::parse(s.snapshot().at("probe").at("candidate"));
+        for(int i=0;i<12;++i)round(s,landing(s.next_request().tv==b.tv?0:-313,19));
+        check(action(s.decision())=="ACCEPT","a provisional TV comparison can finish before Seed scheduling changes axis");
+        round(s,landing(0,19));
+        check(s.snapshot().at("probe").is_object()&&s.snapshot().at("probe").at("kind").get<std::string>().starts_with("SEED"),"twelve missing target Seeds give Seed recovery a turn instead of another TV block");
+        check(s.next_request().tv==b.tv&&s.next_request().f2==200,"Seed recovery holds the newly supported TV and F2 requests");
+        const int new_wait=s.next_request().seed_ms;round(s,landing(-313));round(s,landing(-313));
+        check(action(s.decision())=="ACCEPT"&&s.decision().at("coverage").at("attempts")==2&&s.decision().at("coverage").at("target_circle")==0,"a changed Seed wait imports no old TV coverage from the prior complete request");
+        round(s,landing(-313));check(action(s.decision())=="TV_NEIGHBOR"&&s.next_request().seed_ms==new_wait,"the changed request needs its own fresh TV baseline");
+        const auto next_b=CalibrationRequest::parse(s.snapshot().at("probe").at("candidate"));
+        for(int i=0;i<12;++i)round(s,landing(s.next_request().tv==next_b.tv?0:-313));
+        check(action(s.decision())=="ACCEPT"&&s.decision().at("probe_comparison").at("baseline").at("raw_attempts")==6,"new Seed request TV controls count exactly the new A rounds and preserve single-axis closure");
+    }
+}
 }
 int main(int argc,char** argv) {
     try {
         if(argc!=2)throw std::runtime_error("Pass frlg-policy3-real.json to include real-request regressions");
         Json real;std::ifstream real_file(argv[1]);real_file>>real;
+        tv_seed_regressions();
+        {
+            Json fixture;std::ifstream file(std::filesystem::path(argv[1]).parent_path()/"frlg-policy3-tvseed-20261020.json");file>>fixture;
+            auto c=config(true);c["target_seed_index"]=fixture.at("target_seed_index");c["target_adv"]=fixture.at("target_adv");
+            c["initial_request"]=fixture.at("rows").front().at("request");c["seed_base_ms"]=fixture.at("seed_base_ms");
+            c["seed_times"]=Json::array();c["seed_values"]=Json::array();
+            for(int i=0;i<1502;++i){c["seed_times"].push_back(nullptr);c["seed_values"].push_back(nullptr);}
+            const auto table=fixture.at("seed_table_window");
+            for(size_t i=0;i<table.at("ms").size();++i)c["seed_times"][table.at("first_index").get<int>()+i]=table.at("ms").at(i);
+            for(const auto& [index,value]:fixture.at("seed_values").items())c["seed_values"][std::stoi(index)]=value;
+            CalibrationSession s(c);auto cp=s.snapshot();cp["attempts"]=fixture.at("restored_attempts");s.restore(cp);
+            int matched=0;
+            for(const auto& row:fixture.at("rows")) {
+                if(s.next_request().key()!=CalibrationRequest::parse(row.at("request")).key())break;
+                round(s,row.at("observation"));++matched;
+            }
+            check(matched==36,"the frozen request-matched prefix stops at its first changed request before round 37, never reuses the remaining old responses");
+            check(s.snapshot().at("success").is_null(),"a changed historical decision is not a claim of an earlier shiny");
+            std::cout<<"Frozen 164-round prefix: "<<matched<<" requests matched, stopped before local round "<<matched+1<<"; no counterfactual replay.\nNext request: "<<s.next_request().json().dump()<<'\n';
+            for(const auto& row:fixture.at("rows")) {
+                auto one=c;one.erase("seed_times");one["initial_request"]=row.at("request");CalibrationSession audit(one);round(audit,row.at("observation"));
+                const auto actual=audit.last_round().at("evidence"),expected=row.at("evidence");
+                for(const auto key:{"confidence","joint_known","seed_known","seed_index","seed_error","adv_error","q","r","frame_bounds"})
+                    check(actual.at(key)==expected.at(key),"all 164 actual request observations retain their independent evidence meaning");
+            }
+        }
         for(int64_t e=-1000000;e<=1000000;++e){auto p=calibration_phase(e);if(p.q*313+p.r!=e||p.r<-156||p.r>156||((e%2+2)%2)!=(((p.q+p.r)%2+2)%2))throw std::runtime_error("signed phase identity");}
         check(calibration_phase(-314).q==-1&&calibration_phase(-314).r==-1,"negative boundary");
         {
@@ -368,7 +540,7 @@ int main(int argc,char** argv) {
                 check(s.last_round().at("run_seq")==row.at("run_seq")&&s.last_round().at("seq")==row.at("seq"),"run rounds and restored cumulative sequence remain distinct");
             }
             const auto p=s.snapshot().at("probe");
-            check(p.at("kind")=="F2"&&s.next_request().f2==122,"real 34/36 stable +63 evidence gets a bounded F2 trial before the old Seed detour");
+            check(p.at("kind")=="F2"&&s.next_request().f2==122,"real 34/36 stable +63 evidence gets a bounded F2 trial before the old Seed detour: "+s.decision().value("action",std::string())+" "+s.decision().value("reason",std::string()));
             check(s.next_request().seed_ms==55828&&s.next_request().tv==44,"real phase-priority dispatch changes only F2");
             check(p.at("step_plan").at("step_limit")==16&&p.at("evidence_seed_index")==1493,"real two-sample evidence gets sixteen ADV, not an unconditional sixty");
             check(s.decision().at("evidence_round_ids")==Json::array({"attempt-34","attempt-36"}),"real phase witnesses remain auditable by cumulative sequence");
@@ -908,7 +1080,7 @@ int main(int argc,char** argv) {
             const auto checkpoint=s.snapshot();CalibrationSession restored(config());restored.restore(checkpoint);
             check(restored.snapshot().at("seed_trials").empty(),"a fresh process revalidates distribution rather than retaining an old overshoot veto");
             round(s,landing(0,23));round(s,landing(0,23));
-            check(s.next_request().seed_ms==4983&&s.next_request().f2==200,"same-context retry uses a smaller legal table step and leaves frame calibration alone");
+            check(s.next_request().seed_ms==4974&&s.next_request().f2==200,"same-context opposite sides select the nearest legal midpoint and leave frame calibration alone");
             for(int i=0;i<6;++i)round(s,Json::object());
             check(action(s.decision())=="ROLLBACK"&&s.snapshot().at("seed_trials").back().at("outcome")=="inconclusive","unknown Seed response does not become negative evidence");
             while(s.snapshot().at("attempts").get<int>()<54)round(s,Json::object());
@@ -937,9 +1109,11 @@ int main(int argc,char** argv) {
             check(action(s.decision())=="ROLLBACK"&&s.next_request().seed_ms==55803,"three actual negative Seed observations retain an overshoot result");
             // The next observations are explicitly synthetic at the restored
             // request. Never reuse old 55753 ms rounds as a new response.
-            const Json positive={{"candidates",Json::array({{{"seed_index",1493},{"adv",22905}}})}};
+            // Preserve the measured A phase (+41); changing it to zero would
+            // correctly invalidate this overshoot bracket as a new regime.
+            const Json positive={{"candidates",Json::array({{{"seed_index",1493},{"adv",22946}}})}};
             round(s,positive);round(s,positive);
-            check(s.snapshot().at("probe").at("kind")=="SEED"&&s.next_request().seed_ms>55753,"observed target reachability preserves Seed priority and shrinks the real overshoot retry");
+            check(s.snapshot().at("probe").at("kind")=="SEED"&&s.next_request().seed_ms>55753,"observed target reachability preserves Seed priority and shrinks the real overshoot retry: "+s.decision().value("action",std::string())+" "+std::to_string(s.next_request().seed_ms)+" "+s.decision().value("reason",std::string()));
         }
         {
             for(int direction:{-1,1}) {
