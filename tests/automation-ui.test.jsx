@@ -473,6 +473,37 @@ test('V2 restores interactive Bingo, isolates sent parameters and clears unknown
   expect(screen.getByText('等待本轮反查落点')).toBeTruthy();expect(screen.queryByText(/同参数落点/)).toBeNull();
 });
 
+test('V2 BINGO keeps neighbouring scaled hits and their click targets separate',()=>{
+  const tracker=new FrlgV2Bingo(),request={seed_ms:55790,f1:0,tv:44,f2:76,menu:false};
+  const points=[[-1,3],[0,5],[0,9],[1,6],[1,7],[1,7]];
+  for(const [index,[seed,r]] of points.entries())tracker.observe({attempts:index+1,run_attempts:index+1,evidence_epoch_start:0,
+    round_id:`attempt-${index+1}`,last_executed_request:request,next_request:request,
+    observation:{joint_known:true,confidence:'independent_landing',seed_index_known:true,seed_error:seed,adv_error:r,q:0,r}});
+  const state=tracker.start({seq:7,request});
+  const {container,rerender}=render(<FrlgBingoBoard state={state} compact/>);
+  expect(screen.getByText('同参数落点 6 次')).toBeTruthy();
+  expect(screen.getByText('本轮执行中')).toBeTruthy();
+  expect(container.querySelector('.bingo-current')).toBeNull();
+  expect(screen.getAllByRole('button')).toHaveLength(5);
+  const a=screen.getByRole('button',{name:'Seed 偏差 +1，圈内偏差 +6，累计命中 1 次'});
+  const b=screen.getByRole('button',{name:'Seed 偏差 +1，圈内偏差 +7，累计命中 2 次'});
+  for(const selector of ['.bingo-hit','.bingo-point-area']){
+    const first=a.querySelector(selector),second=b.querySelector(selector);
+    const distance=Math.hypot(Number(first.getAttribute('cx'))-Number(second.getAttribute('cx')),Number(first.getAttribute('cy'))-Number(second.getAttribute('cy')));
+    expect(Number(first.getAttribute('r'))+Number(second.getAttribute('r'))).toBeLessThan(distance);
+  }
+  expect(a.querySelector('.bingo-count').textContent).toBe('1');
+  expect(b.querySelector('.bingo-count').textContent).toBe('2');
+  fireEvent.click(a);
+  expect(screen.getByText('选中落点 · Seed +1 / 圈内 ADV +6 · 累计 1 次')).toBeTruthy();
+  fireEvent.keyDown(b,{key:'Enter'});
+  expect(screen.getByText('选中落点 · Seed +1 / 圈内 ADV +7 · 累计 2 次')).toBeTruthy();
+  rerender(<FrlgBingoBoard state={{...state,current:{...state.current,pending:false,confirmed:true,hasPoint:true,seed:1,frame:7,inRange:true}}} compact/>);
+  expect(screen.getByText('本轮独立落点')).toBeTruthy();
+  const outline=container.querySelector('.bingo-current');
+  expect(Number(outline.getAttribute('r'))+Number(a.querySelector('.bingo-hit').getAttribute('r'))).toBeLessThan(14);
+});
+
 test('BINGO renders an interactive distribution and explicitly shows out-of-chart hits',async()=>{
   const axis=[-4,-3,-2,-1,0,1,2,3,4];
   const state={status:'running',runId:'frlg-1',profileId:'save-a',message:'执行中',logs:[],bingo:{version:1,observed:true,axis,seedText:[],grid:axis.map(seed=>axis.map(frame=>({seed,frame,count:seed===1&&frame===-1?12:0,marker:'．'}))),prediction:{seed:1,seedRadius:1,frame:-1,frameRadius:1},current:{seed:1,frame:-1,hitSeed:1,hitFrame:-1,inRange:true,inDeadZone:false},context:{enterTv:false},stable:{result:false},count:12,tv:{enabled:false}}};

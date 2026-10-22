@@ -741,6 +741,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; paddin
 .bingo-hit { fill: #8996d0; }
 .bingo-count { fill: #121a17; font: bold 8px var(--mono); pointer-events: none; }
 .bingo-point { cursor: pointer; outline: none; }
+.bingo-point.is-reference { cursor: default; pointer-events: none; }
 .bingo-point-area { fill: transparent; stroke: transparent; }
 .bingo-point:hover .bingo-point-area, .bingo-point:focus-visible .bingo-point-area, .bingo-point[aria-pressed="true"] .bingo-point-area { fill: #8996d01a; stroke: #8996d0; }
 .bingo-target { fill: none; stroke: #d7e3db; stroke-width: 1.5; }
