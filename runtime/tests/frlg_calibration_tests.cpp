@@ -54,6 +54,75 @@ void await_parity_retry(CalibrationSession& s,int expected_backoff) {
     check(s.snapshot().at("attempts").get<int>()-failed==expected_backoff&&action(s.decision())=="F1","persistent fresh parity bias eventually gets a bounded retry after backoff");
     check(s.snapshot().at("probe").at("limit")==3&&s.snapshot().at("probe").at("f1_retry")==true,"a retry first tests B information availability with a three-attempt budget");
 }
+void near_latency_regressions() {
+    for(int direction:{-1,1}) {
+        auto c=config(true);c.erase("seed_times");CalibrationSession s(c);
+        round(s,landing(direction*5));round(s,landing(-direction*304));
+        const auto d=s.decision(),p=s.snapshot().at("probe");
+        check(action(d)=="F2"&&s.next_request().f2==200-direction*6,"two actual target +5/+9 phases dispatch a bounded correction in either direction without a third target round");
+        check(d.at("frame_step").at("target_samples").size()==2&&d.at("frame_step").at("target_phase_min_abs")==5
+            &&d.at("frame_step").at("corroborating_cohorts").empty(),"strong direct target evidence is explicit and does not pretend other Seeds repeated");
+        check(d.at("frame_step").at("gain_verified")==false&&s.snapshot().at("phase_trials").empty(),"earlier dispatch is not an observed A/B response or a trained gain");
+        round(s,landing(direction));check(action(s.decision())=="PROBE_WAIT","one B response still waits for actual verification");
+        round(s,landing(direction));check(action(s.decision())=="ACCEPT","real repeated B responses can validate the earlier bounded request");
+        CalibrationSession coarse_session(c);round(coarse_session,landing(direction*(3*313+5)));round(coarse_session,landing(direction*(3*313+9)));
+        check(action(coarse_session.decision())=="TV_COARSE"&&coarse_session.next_request().tv==10-direction*3,
+            "small wrapped phase at a far target circle cannot preempt the existing whole-ADV coarse recovery");
+    }
+    for(const std::vector<int> values:std::vector<std::vector<int>>{{2,2},{1,5},{-5,9},{5,12}}) {
+        auto c=config(true);c.erase("seed_times");CalibrationSession s(c);for(int e:values)round(s,landing(e));
+        check(s.next_request().f2==200&&s.snapshot().at("probe").is_null(),"natural noise, near zero, crossing and a split pair cannot use the two-target fast path");
+    }
+    {
+        auto c=config(true);c.erase("seed_times");CalibrationSession s(c);
+        round(s,landing(3));round(s,landing(7));round(s,landing(5,21));round(s,landing(5,22));
+        check(s.snapshot().at("probe").is_null(),"weaker target margins cannot pool single observations at two other Seeds as repeated corroboration");
+        round(s,landing(6,21));
+        check(action(s.decision())=="F2"&&s.next_request().f2==196,"a weaker target pair can dispatch once another actual Seed has its own repeat");
+        const auto step=s.decision().at("frame_step");
+        check(step.at("target_samples").size()==2&&step.at("corroborating_cohorts").size()==1
+            &&step.at("corroborating_cohorts").front().at("seed_index")==21,"corroboration records its Seed and actual observation IDs separately from target A/B gain");
+    }
+    {
+        auto c=config(true);c.erase("seed_times");CalibrationSession s(c);
+        round(s,landing(5,21));round(s,landing(9,21));
+        check(s.snapshot().at("probe").is_null(),"the near fast path does not invent a target baseline from non-target Seeds");
+        CalibrationSession duplicate(c);round(duplicate,landing(5));duplicate.complete(landing(5));duplicate.complete(landing(5));
+        check(duplicate.snapshot().at("attempts")==1&&duplicate.snapshot().at("probe").is_null(),"duplicate completions of one physical round cannot fill the two-target requirement");
+        round(duplicate,{{"candidates",Json::array({{{"seed_index",20},{"adv",10005}},{{"seed_index",20},{"adv",10009}}})}});
+        check(duplicate.snapshot().at("probe").is_null()&&!duplicate.last_round().at("evidence").at("joint_known").get<bool>(),"multiple candidates within a round are not extra unique target observations");
+    }
+    for(const std::string mode:{"zero","opposite","recent_outlier","possible_zero","overflow"}) {
+        CalibrationSession s(config(true));round(s,landing(0,23));round(s,landing(0,23));
+        check(s.snapshot().at("probe").at("kind")=="SEED","the boundary case first holds a real Seed trial in flight");
+        round(s,landing(5));
+        Json obs=mode=="opposite"?landing(-5,21):mode=="recent_outlier"?landing(20,21):landing(0,21);
+        if(mode=="possible_zero")obs={{"candidates",Json::array({{{"seed_index",21},{"adv",10000}},{{"seed_index",21},{"adv",10007}}})}};
+        if(mode=="overflow")obs={{"overflow",true},{"candidates",Json::array({{{"seed_index",21},{"adv",10007}}})}};
+        round(s,obs);round(s,landing(9));
+        check(s.snapshot().at("probe").is_null()&&s.next_request().f2==200,"a completed Seed trial cannot hide near-zero, contrary, late-outlier or uncertain-candidate evidence: "+mode);
+    }
+    {
+        CalibrationSession limited(config(true,2));round(limited,landing(0,23));round(limited,landing(0,23));
+        round(limited,landing(5));round(limited,landing(9));
+        check(action(limited.decision())=="ACCEPT"&&limited.next_request().f2==2&&limited.snapshot().at("probe").is_null(),
+            "an illegal prompt F2 candidate cannot erase the completed Seed acceptance or send a negative wait");
+        auto c=config(true);c.erase("seed_times");CalibrationSession stale(c);round(stale,landing(5));
+        for(int i=0;i<6;++i)round(stale,Json::object());round(stale,landing(9));
+        check(stale.snapshot().at("probe").is_null(),"a target observation outside the six-attempt fast window cannot complete its pair");
+        CalibrationSession resumed(c);round(resumed,landing(5));resumed.restore(resumed.snapshot());round(resumed,landing(9));
+        check(resumed.snapshot().at("probe").is_null(),"the prompt path cannot combine a pre-restart observation with a new target observation");
+    }
+    {
+        auto c=config(true);c.erase("seed_times");CalibrationSession s(c);round(s,landing(5));round(s,landing(-304));
+        for(int i=0;i<8;++i)round(s,Json::object());
+        check(action(s.decision())=="ROLLBACK"&&s.snapshot().at("phase_trials").back().at("outcome")=="inconclusive","early dispatch still spends a finite B budget and cannot fabricate an unknown response");
+        CalibrationSession contrary(c);round(contrary,landing(5));round(contrary,landing(-304));round(contrary,landing(20));round(contrary,landing(20));
+        check(action(contrary.decision())=="ROLLBACK","a contrary B response still rolls back instead of training the prompt step");
+        round(contrary,landing(5));round(contrary,landing(-304));
+        check(!contrary.decision().value("frame_step",Json::object()).value("prompt_near",false),"a recent target response conflict cannot reopen the fast path on only two new A observations");
+    }
+}
 void tv_seed_regressions() {
     for(int direction:{-1,1}) {
         auto c=config(true);c.erase("seed_times");CalibrationSession s(c);
@@ -205,7 +274,40 @@ int main(int argc,char** argv) {
     try {
         if(argc!=2)throw std::runtime_error("Pass frlg-policy3-real.json to include real-request regressions");
         Json real;std::ifstream real_file(argv[1]);real_file>>real;
+        near_latency_regressions();
         tv_seed_regressions();
+        {
+            Json fixture;std::ifstream file(std::filesystem::path(argv[1]).parent_path()/"frlg-policy3-latency-20261022.json");file>>fixture;
+            auto c=config(true);c["target_seed_index"]=fixture.at("target_seed_index");c["target_adv"]=fixture.at("target_adv");
+            c["initial_request"]=fixture.at("rows").front().at("request");c["seed_base_ms"]=fixture.at("seed_base_ms");
+            c["seed_times"]=Json::array();c["seed_values"]=Json::array();for(int i=0;i<1502;++i){c["seed_times"].push_back(nullptr);c["seed_values"].push_back(nullptr);}
+            const auto table=fixture.at("seed_table_window");for(size_t i=0;i<table.at("ms").size();++i)c["seed_times"][table.at("first_index").get<int>()+i]=table.at("ms").at(i);
+            for(const auto& [index,value]:fixture.at("seed_values").items())c["seed_values"][std::stoi(index)]=value;
+            CalibrationSession s(c);auto cp=s.snapshot();cp["attempts"]=fixture.at("restored_attempts");s.restore(cp);
+            for(int i=0;i<14;++i) {
+                const auto row=fixture.at("rows").at(i);check(s.next_request().key()==CalibrationRequest::parse(row.at("request")).key(),"near-latency replay consumes only the actual sent request");
+                round(s,row.at("observation"));
+                if(i==2)check(action(s.decision())=="F2"&&s.next_request().f2==78,"first dispatch stays at round three; the unverified initial cap is not globally increased");
+                if(i==5||i==6)check(!s.last_round().at("evidence").at("joint_known").get<bool>(),"the initial trial's multi-ADV rounds remain unresolved, not early gain votes");
+                if(i==8)check(action(s.decision())=="ACCEPT","the original first step still validates at round nine after six actual B attempts");
+            }
+            const auto d=s.decision();
+            check(action(d)=="F2"&&s.next_request().f2==72&&s.next_request().seed_ms==55800,"real target +5/+9 dispatches at the round-fourteen Seed acceptance boundary");
+            check(d.at("completed_probe").at("axis")=="SEED"&&d.at("frame_step").at("target_samples").size()==2
+                &&d.at("frame_step").at("corroborating_cohorts").empty(),"the actual boundary uses strong same-target evidence; its two other Seeds are singletons and never presented as repeats");
+            check(s.snapshot().at("seed_trials").back().at("outcome")=="supported"&&s.snapshot().at("phase_trials").size()==1,"Seed acceptance and the preceding F2 result are retained while the next F2 remains unverified");
+            check(s.next_request().key()!=CalibrationRequest::parse(fixture.at("rows").at(14).at("request")).key(),"stop before old round fifteen; its F2 78 response cannot be reused under the new F2 72 request");
+            check(s.snapshot().at("success").is_null()&&fixture.at("interval_seconds").at("14-18")==544.0,"the observed four-round/544-second dispatch gap is measured, not a promise of earlier success");
+            std::cout<<"Near latency: request-matched through round 14, divergence before 15; dispatch 14 vs old 18, deferred rounds 0 vs 4 (old observed gap 544 s). Initial B validation: rounds 4-9, 800.552 s, not counted as no adjustment.\n";
+            for(const auto& row:fixture.at("rows")) {
+                auto one=c;one.erase("seed_times");one["initial_request"]=row.at("request");CalibrationSession audit(one);round(audit,row.at("observation"));
+                const auto actual=audit.last_round().at("evidence"),expected=row.at("evidence");
+                for(const auto key:{"joint_known","seed_known","seed_index","adv_error","q","r"})check(actual.at(key)==expected.at(key),"all twenty real rounds retain their evidence after the first request divergence");
+            }
+            auto hold_config=c;hold_config.erase("seed_times");hold_config["initial_request"]=fixture.at("rows").at(18).at("request");CalibrationSession hold{hold_config};
+            round(hold,fixture.at("rows").at(18).at("observation"));round(hold,fixture.at("rows").at(19).at("observation"));
+            check(hold.next_request().f2==72&&hold.snapshot().at("probe").is_null(),"the observed minus-one target and near non-target continuation stays put instead of chasing noise");
+        }
         {
             Json fixture;std::ifstream file(std::filesystem::path(argv[1]).parent_path()/"frlg-policy3-tvseed-20261020.json");file>>fixture;
             auto c=config(true);c["target_seed_index"]=fixture.at("target_seed_index");c["target_adv"]=fixture.at("target_adv");
@@ -514,7 +616,8 @@ int main(int argc,char** argv) {
             }
         }
         {
-            CalibrationSession s(config(true));for(int i=0;i<3;++i)round(s,landing(6));
+            CalibrationSession s(config(true));for(int i=0;i<2;++i)round(s,landing(6));
+            check(action(s.decision())=="F2","the outlier regression starts candidate observations at the actual earlier dispatch boundary");
             round(s,landing(0));round(s,landing(127));round(s,landing(0));
             check(action(s.decision())=="PROBE_WAIT"&&s.snapshot().at("model_conflicts")==0,"one new outlier is not a repeated response failure or a hidden success");
             round(s,landing(0));check(action(s.decision())=="ACCEPT","two consistent observations after the outlier restore a verifiable phase cohort");
@@ -790,7 +893,7 @@ int main(int argc,char** argv) {
             }
         }
         {
-            CalibrationSession s(config());round(s,landing(6));round(s,landing(6));round(s,landing(6));
+            CalibrationSession s(config());round(s,landing(6));round(s,landing(6));
             check(action(s.decision())=="F2","F2 probe dispatched");const auto executed=s.snapshot().at("last_executed_request");
             // Success enriches the just-executed round after a decision was computed.
             auto d=s.complete({{"target_shiny",true},{"source","target_detector"}});
@@ -896,12 +999,12 @@ int main(int argc,char** argv) {
             check(nearby.next_request().tv==10,"natural one/two circle fluctuations are not treated as far drift");
         }
         {
-            CalibrationSession s(config(true));for(int i=0;i<3;++i)round(s,landing(6));
+            CalibrationSession s(config(true));for(int i=0;i<2;++i)round(s,landing(6));
             const auto b=s.next_request();check(b.f2==194,"fine delta is even");
             for(int i=0;i<4;++i){s.complete(landing(6));no_axis_changes(b,s.next_request());}
-            check(s.snapshot().at("attempts")==3&&s.snapshot().at("records").size()==3,"candidate/reading updates deduplicate one round");
+            check(s.snapshot().at("attempts")==2&&s.snapshot().at("records").size()==2,"candidate/reading updates deduplicate one round");
             round(s,landing(0));round(s,landing(313));check(action(s.decision())=="ACCEPT","two consistent phases with a shared circle verify F2 without chasing adjacent-ring noise");
-            check(s.snapshot().at("records").size()==5,"raw history retained across F2");
+            check(s.snapshot().at("records").size()==4,"raw history retained across F2");
         }
         {
             CalibrationSession s(config());for(int i=0;i<4;++i)round(s,landing(1));check(action(s.decision())=="F1","odd quartet triggers");
@@ -952,7 +1055,7 @@ int main(int argc,char** argv) {
             check(limited.next_request().f2==0&&limited.next_request().tv==0&&!limited.next_request().menu,"invalid F2 cannot borrow TV or menu");
         }
         {
-            CalibrationSession s(config());for(int i=0;i<3;++i)round(s,landing(6));const auto checkpoint=s.snapshot();
+            CalibrationSession s(config());for(int i=0;i<2;++i)round(s,landing(6));const auto checkpoint=s.snapshot();
             CalibrationSession resumed(config());resumed.restore(checkpoint);
             check(resumed.next_request().f2==200,"pending correction cleared on restore");
             check(resumed.snapshot().at("state")=="VERIFY","restored incumbent verified first without near claim");
@@ -965,7 +1068,7 @@ int main(int argc,char** argv) {
             round(new_run,Json::object());check(!new_run.begin(),"restored lifetime evidence does not spend new run budget");
         }
         {
-            CalibrationSession s(config());for(int i=0;i<3;++i)round(s,landing(6));
+            CalibrationSession s(config());for(int i=0;i<2;++i)round(s,landing(6));
             round(s,landing(0));round(s,landing(0));
             for(int i=0;i<3;++i)round(s,landing(4));
             check(s.next_request().f2==190,"second independently identifiable F2 action stays above the timing noise floor");

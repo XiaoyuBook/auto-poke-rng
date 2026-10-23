@@ -542,7 +542,8 @@ struct CalibrationSession::Impl {
         if(action=="F2") {
             std::erase_if(used,[&](auto s){return !s.exact||s.seq<=std::max(frame_watermark,budget_base)||s.seq<=attempts-18;});
             if(used.empty())return false;
-            auto raw=frames(current,used.front().seed,false,std::max(frame_watermark,attempts-18),24);
+            const int floor=step.value("prompt_near",false)?step.at("evidence_after").get<int>():std::max(frame_watermark,attempts-18);
+            auto raw=frames(current,used.front().seed,false,floor,24);
             used=stable_phases(raw);
             if(used.size()<2) {
                 phase_diagnostic={{"status","baseline_unstable"},{"reason","本次同 Seed 基线分裂或刚出现离群，需补齐后续一致观察"}};
@@ -572,8 +573,9 @@ struct CalibrationSession::Impl {
         if(!step.empty())probe["step_plan"]=step;
         if(action=="F2") {
             auto groups=phase_groups(current);
-            for(auto& [seed,raw]:groups)std::erase_if(raw,[&](auto s){return s.seq<=attempts-18;});
-            groups[used.front().seed]=frames(current,used.front().seed,false,std::max(frame_watermark,attempts-18),24);
+            const int floor=step.value("prompt_near",false)?step.at("evidence_after").get<int>():attempts-18;
+            for(auto& [seed,raw]:groups)std::erase_if(raw,[&](auto s){return s.seq<=floor;});
+            groups[used.front().seed]=frames(current,used.front().seed,false,std::max(frame_watermark,floor),24);
             probe["baseline_cohorts"]=Json::array();
             for(const auto& [seed,raw]:groups)probe["baseline_cohorts"].push_back({{"seed",seed},{"samples",sample_json(raw)}});
             probe["baseline_report"]=cohort_report(groups);
@@ -1389,6 +1391,58 @@ struct CalibrationSession::Impl {
         }
         return false;
     }
+    // This authorizes a bounded trial, not an A/B gain or a predicted landing.
+    // Two strong target observations can dispatch now; weaker margins also
+    // need repeats within another actual Seed, never pooled cross-Seed votes.
+    bool prompt_near_f2() {
+        if(!probe.is_null()||model_conflicts>=2)return false;
+        for(const auto& trial:phase_trials)if(trial.at("seed")==target&&trial.at("outcome")=="contrary"
+            &&attempts-trial.at("seq").get<int>()<24&&same_frame_group(CalibrationRequest::parse(trial.at("baseline")),current)
+            &&std::abs(CalibrationRequest::parse(trial.at("baseline")).f2-current.f2)<=8)return false;
+        const int floor=std::max({budget_base,frame_watermark,seed_epoch,attempts-6});
+        const auto raw=frames(current,target,false,floor,24),samples=stable_phases(raw);
+        if(samples.size()<2||raw.size()!=samples.size())return false;
+        const auto c=cluster(samples,tv,period);
+        const double centre=precise_median([&]{std::vector<int> out;for(auto s:samples)out.push_back(int(tv?calibration_phase(s.error,period).r:s.error));return out;}());
+        if(!c.valid||c.span>4||std::abs(centre)<4||std::abs(centre)>8)return false;
+        const int delta=-even(int(centre));if(std::abs(delta)<4||std::abs(delta)>8)return false;
+        int min_abs=100000000;
+        for(auto s:samples) {
+            const auto p=tv?calibration_phase(s.error,period):CalibrationPhase{0,s.error};
+            if(std::abs(p.q)>1)return false; // Preserve whole-ADV coarse recovery priority.
+            const int r=int(p.r);min_abs=std::min(min_abs,std::abs(r));
+            if(sign(r)!=sign(centre)||std::abs(r)<=2||std::abs(r+delta)>std::abs(r)-2)return false;
+        }
+        // A recent possible zero/crossing/outlier is counter-evidence to this
+        // fast dispatch, even when its candidate set cannot identify an ADV.
+        for(const auto& row:records) {
+            if(row.at("seq").get<int>()<=floor||CalibrationRequest::parse(row.at("request")).key()!=current.key())continue;
+            const auto& e=row.at("evidence");const auto& obs=row.at("observation");
+            if(e.at("joint_known").get<bool>()) {
+                const int r=int(e.at("r"));if(std::abs(r)<=2||sign(r)!=sign(centre)||std::abs(phase_distance(r-centre,tv,period))>4)return false;
+            } else if(obs.value("overflow",false)||!obs.value("independent_candidates",true))return false;
+            else for(const auto& candidate:obs.value("candidates",Json::array()))if(candidate.is_object()&&candidate.contains("seed_index")&&candidate.contains("adv")) {
+                const int error=candidate.at("adv").get<int>()-target_adv;
+                const int r=int(tv?calibration_phase(error,period).r:error);
+                if(std::abs(r)<=2||sign(r)!=sign(centre)||std::abs(phase_distance(r-centre,tv,period))>4)return false;
+            }
+        }
+        Json corroborating=Json::array();
+        for(const auto& [seed,values]:phase_groups(current,floor))if(seed!=target) {
+            const auto stable=stable_phases(values);const auto sc=cluster(stable,tv,period);
+            if(stable.size()>=2&&stable.size()==values.size()&&sc.valid&&sc.span<=4&&sign(sc.centre)==sign(centre)
+                &&std::abs(phase_distance(sc.centre-centre,tv,period))<=4)corroborating.push_back({{"seed_index",seed},{"observations",sample_json(stable)}});
+        }
+        if(min_abs<5&&corroborating.empty())return false;
+        Json step={{"scope","target_seed"},{"prompt_near",true},{"evidence_after",floor},{"step_limit",8},{"delta",delta},
+            {"target_samples",sample_json(samples)},{"target_phase_centre",centre},{"target_phase_min_abs",min_abs},
+            {"corroborating_cohorts",corroborating},{"gain_verified",false},
+            {"basis",min_abs>=5?"同请求目标 Seed 至少两份同向落点明确在噪声区外，有限小修正不再等待第三份目标落点":
+                "目标 Seed 两份同向近区偏差，另一个实际 Seed 各自重复支持；仅发起有界修正，不混票验证增益"}};
+        auto r=current;r.f2+=delta;
+        if(!legal(r)||cooled(current,r))return false;
+        return launch(r,"F2","目标圈内偏差持续超出正负二，立即派发有界 F2 "+std::to_string(delta)+"；实际响应另行验收",samples,false,false,step);
+    }
     struct LocalPhasePlan { std::vector<Sample> samples; Json details; int delta=0, score=0; bool priority=false; };
     std::optional<LocalPhasePlan> local_phase_plan(const std::vector<Sample>& ss) {
         std::map<int,std::vector<Sample>> groups;
@@ -1620,7 +1674,16 @@ struct CalibrationSession::Impl {
         auto fs=frames(current,target),ss=seeds(current);
         const auto coverage_now=coverage(current);
         if(!established_near&&coverage_now.at("near").get<int>()>=2) {established_near=true;last_progress=attempts;incumbent=current;}
-        if(!probe.is_null()){check_probe();return;}
+        if(!probe.is_null()) {
+            const std::string completed_axis=probe.at("kind");check_probe();
+            if(probe.is_null()&&last_decision.at("action")=="ACCEPT"&&completed_axis!="F2") {
+                const auto completed=last_decision;
+                if(prompt_near_f2())last_decision["completed_probe"]={{"axis",completed_axis},{"action","ACCEPT"},
+                    {"reason",completed.at("reason")},{"request",completed.at("next_request")},{"round_id",completed.at("round_id")}};
+            }
+            return;
+        }
+        if(prompt_near_f2())return;
         // Do not interrupt an axis in flight. At a completed probe boundary,
         // twelve missing target Seeds give fresh Seed evidence a turn first.
         if(seed_starved()) {
