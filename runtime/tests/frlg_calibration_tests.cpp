@@ -54,6 +54,67 @@ void await_parity_retry(CalibrationSession& s,int expected_backoff) {
     check(s.snapshot().at("attempts").get<int>()-failed==expected_backoff&&action(s.decision())=="F1","persistent fresh parity bias eventually gets a bounded retry after backoff");
     check(s.snapshot().at("probe").at("limit")==3&&s.snapshot().at("probe").at("f1_retry")==true,"a retry first tests B information availability with a three-attempt budget");
 }
+CalibrationSession circle_phase_trial(int direction=1) {
+    auto c=config(true);c.erase("seed_times");CalibrationSession s(c);
+    round(s,landing(0,21));for(int e:{6,319,7})round(s,landing(direction*e));
+    check(action(s.decision())=="F2"&&s.next_request().f2==200-direction*6,"the circle regression starts a real same-target six-ADV trial");
+    return s;
+}
+void circle_phase_regressions() {
+    const auto ambiguous=[](){return Json{{"candidates",Json::array({{{"seed_index",20},{"adv",9982}},{{"seed_index",20},{"adv",10002}}})}};};
+    for(int direction:{-1,1}) {
+        auto s=circle_phase_trial(direction);
+        for(int e:{-627,-3,-2})round(s,landing(direction*e));
+        check(action(s.decision())=="ACCEPT"&&s.next_request().f2==200-direction*6,"one two-circle extreme no longer forces a near-zero candidate back to its measured bias");
+        const auto d=s.decision(),trial=s.snapshot().at("phase_trials").back();
+        check(trial.at("outcome")=="retained"&&trial.at("basis")=="target_phase_circle_unverified"
+            &&d.at("probe_comparison").at("provisional")==true,"same-target phase retention is explicit and provisional");
+        check(trial.at("gain_verified")==false&&d.at("probe_comparison").at("circle_comparable")==false
+            &&s.snapshot().at("projections").empty()&&s.snapshot().at("model_conflicts")==0,"unmatched circle distributions neither train a full-ADV model nor invent its failure");
+        for(int e:{-1,0,1,0,-1,0,1,0})round(s,landing(e));
+        check(s.next_request().f2==200-direction*6&&s.snapshot().at("phase_trials").size()==1,"actual near-zero continuation stays on B rather than reopening the same correction/rollback loop");
+    }
+    {
+        auto c=config(true);c.erase("seed_times");CalibrationSession shifted(c);round(shifted,landing(0,21));
+        for(int e:{5,-305,-307})round(shifted,landing(e));
+        for(int e:{312,316,314})round(shifted,landing(e));
+        check(action(shifted.decision())=="ACCEPT"&&shifted.snapshot().at("phase_trials").back().at("outcome")=="retained"
+            &&shifted.decision().at("coverage").at("target_circle")==0,"three stable near-zero phases can be provisionally retained across a bounded distribution shift without claiming target-circle coverage");
+        auto subset=circle_phase_trial();for(int e:{-627,-1,-1})round(subset,landing(e));
+        check(action(subset.decision())=="ACCEPT"&&subset.snapshot().at("projections").empty()
+            &&subset.snapshot().at("phase_trials").back().at("gain_verified")==false,"discarding the extreme and keeping only matching q-zero samples cannot manufacture a positive full-ADV gain");
+    }
+    for(const std::vector<int> bad:std::vector<std::vector<int>>{{-627,-3,9},{-616,-616,-616},{939,939,939}}) {
+        auto s=circle_phase_trial();for(int e:bad)round(s,landing(e));
+        for(int i=3;i<8&&!s.snapshot().at("probe").is_null();++i)round(s,landing(bad.back()));
+        check(action(s.decision())=="ROLLBACK"&&s.next_request().f2==200,"true phase drift, reversed response and unrelated whole-circle shifts cannot use phase-only retention");
+        check(s.snapshot().at("phase_trials").back().at("gain_verified")==false,"rejected circle/phase evidence never trains a gain");
+    }
+    for(bool clears:{false,true}) {
+        auto s=circle_phase_trial();round(s,landing(-627));round(s,landing(-3));round(s,ambiguous());round(s,landing(-2));
+        check(action(s.decision())=="PROBE_WAIT"&&s.decision().at("verification").at("limiting_reason")=="recent_candidate_counterevidence",
+            "a recent possible minus-eighteen landing vetoes retention despite a plus-two alternative");
+        for(int i=4;i<8;++i)round(s,Json::object());
+        check(s.snapshot().at("probe").at("limit")==11&&s.decision().at("verification").at("status")=="candidate_phase_followup",
+            "three actual near-zero phases with unresolved counter-evidence fund one bounded three-attempt B continuation");
+        if(clears) {
+            round(s,landing(-1));
+            check(action(s.decision())=="ACCEPT"&&s.snapshot().at("phase_trials").back().at("outcome")=="retained",
+                "two new unique target responses after the ambiguous counter-evidence can retain the candidate");
+            const auto records=s.snapshot().at("records");
+            check(!records.at(6).at("evidence").at("joint_known").get<bool>()&&records.at(6).at("evidence").at("r").is_null(),
+                "later confirmation never turns an old ambiguous observation into a near-zero vote");
+        } else {
+            for(int i=0;i<3;++i)round(s,Json::object());
+            check(action(s.decision())=="ROLLBACK"&&s.snapshot().at("phase_trials").back().at("phase_followup_attempts")==3,
+                "the phase followup cannot repeatedly extend an unknown candidate");
+            round(s,landing(6));round(s,landing(6));
+            check(s.next_request().f2!=194,"two fresh A samples cannot immediately reopen the same exhausted near-phase candidate");
+        }
+    }
+    auto missing=circle_phase_trial();for(int i=0;i<8;++i)round(missing,Json::object());
+    check(missing.decision().at("verification").at("limiting_reason")=="missing_seed_response","no target responses are reported as a missing Seed, not a circle mismatch");
+}
 void near_latency_regressions() {
     for(int direction:{-1,1}) {
         auto c=config(true);c.erase("seed_times");CalibrationSession s(c);
@@ -275,7 +336,37 @@ int main(int argc,char** argv) {
         if(argc!=2)throw std::runtime_error("Pass frlg-policy3-real.json to include real-request regressions");
         Json real;std::ifstream real_file(argv[1]);real_file>>real;
         near_latency_regressions();
+        circle_phase_regressions();
         tv_seed_regressions();
+        {
+            Json fixture;std::ifstream file(std::filesystem::path(argv[1]).parent_path()/"frlg-policy3-circle-20261023.json");file>>fixture;
+            auto c=fixture.at("config");c["seed_times"]=Json::array();c["seed_values"]=Json::array();
+            const auto table=fixture.at("seed_table");const int first=table.at("first_index");
+            for(int i=0;i<first+int(table.at("ms").size());++i){c["seed_times"].push_back(nullptr);c["seed_values"].push_back(nullptr);}
+            for(size_t i=0;i<table.at("ms").size();++i){c["seed_times"][first+i]=table.at("ms").at(i);c["seed_values"][first+i]=table.at("values").at(i);}
+            CalibrationSession s(c);
+            for(const auto& row:fixture.at("rows")) {
+                check(s.next_request().key()==CalibrationRequest::parse(row.at("request")).key(),"Machoke replay consumes only the actual complete sent request at round "+row.at("seq").dump());
+                round(s,row.at("observation"));const int n=row.at("seq");
+                if(n==43)check(s.decision().at("verification").at("status")=="circle_distribution_mismatch","the first sufficient numeric phase response reports its actual circle-distribution gap");
+                if(n==48)check(action(s.decision())=="ROLLBACK"&&s.decision().at("verification").at("limiting_reason")=="phase_unstable",
+                    "the first real trial's subsequent phase split remains a legitimate bounded rollback");
+                if(n==58)check(!s.last_round().at("evidence").at("joint_known").get<bool>()&&s.last_round().at("evidence").at("r").is_null(),
+                    "real minus-eighteen/plus-two candidates remain unresolved");
+                if(n==59)check(s.decision().at("verification").at("limiting_reason")=="recent_candidate_counterevidence",
+                    "real repeated near-zero phases do not hide the most recent ambiguous target counter-evidence");
+            }
+            check(action(s.decision())=="PROBE_WAIT"&&s.next_request().f2==81&&s.snapshot().at("probe").at("limit")==11,
+                "at the real round-sixty budget boundary keep B for at most three more attempts instead of automatically restoring the plus-six A bias");
+            check(s.snapshot().at("model_conflicts")==0&&s.snapshot().at("projections").empty(),"the full real mixed-circle response cannot manufacture the old projection-training conflict");
+            check(s.next_request().key()!=CalibrationRequest::parse(fixture.at("stop_before").at("request")).key(),"stop before real round sixty-one; its old F2 87 result is not a response to the new F2 81 continuation");
+            for(const auto& row:fixture.at("rows")) {
+                auto one=c;one["initial_request"]=row.at("request");CalibrationSession audit(one);round(audit,row.at("observation"));
+                for(const auto key:{"joint_known","seed_known","seed_index","seed_identity","adv_error","q","r","frame_bounds"})
+                    check(audit.last_round().at("evidence").at(key)==row.at("evidence").at(key),"Machoke per-round evidence retains its exact ambiguity, identity and bounds");
+            }
+            std::cout<<"Machoke circle replay: actual requests matched through 60, divergence before 61; first unstable phase trial still rolls back at 48, second B gets one bounded followup at 60, no gain or shiny claim.\n";
+        }
         {
             Json fixture;std::ifstream file(std::filesystem::path(argv[1]).parent_path()/"frlg-policy3-latency-20261022.json");file>>fixture;
             auto c=config(true);c["target_seed_index"]=fixture.at("target_seed_index");c["target_adv"]=fixture.at("target_adv");

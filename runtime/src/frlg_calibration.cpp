@@ -529,6 +529,7 @@ struct CalibrationSession::Impl {
     bool cooled(const CalibrationRequest& from,const CalibrationRequest& to) const {
         const auto k=from.key()+">"+to.key(); if(!cooldown.contains(k))return false;
         const auto& c=cooldown.at(k); const int seq=c.at("seq");
+        if(attempts<c.value("retry_until",0))return true;
         if(attempts-seq>=12)return false;
         const auto kind=c.value("kind",std::string("FRAME"));
         return kind.starts_with("SEED")?seeds(from,seq).size()<2:
@@ -613,6 +614,9 @@ struct CalibrationSession::Impl {
             const bool direct=result.value("direct",false);const int seed=result.value("seed",p.value("evidence_seed_index",target));
             const auto baseline=sample_values(result.value("before",Json::array()),a),after=sample_values(result.value("after",Json::array()),b);
             const auto response=phase_response(baseline,after,b.f2-a.f2,tv,period,result.value("controlled",false));
+            int followup_failures=0;
+            for(const auto& trial:phase_trials)if(trial.value("phase_followup_attempts",0)>0&&trial.at("outcome")=="inconclusive"
+                &&CalibrationRequest::parse(trial.at("baseline")).key()==a.key()&&CalibrationRequest::parse(trial.at("candidate")).key()==b.key())++followup_failures;
             phase_trials.push_back({{"seq",attempts},{"seed",seed},{"baseline",a.json()},{"candidate",b.json()},
                 {"outcome",result.value("outcome",std::string("inconclusive"))},{"basis",result.value("basis",std::string("unclassified"))},
                 {"before_samples",direct?baseline.size():0},{"after_samples",after.size()},
@@ -620,9 +624,11 @@ struct CalibrationSession::Impl {
                 {"all_candidate_unique",p.value("f2_evidence",Json::object()).value("all_candidate_unique",0)},
                 {"target_candidate_unique",p.value("f2_evidence",Json::object()).value("target_response_samples",0)},
                 {"start",p.at("start")},{"repair_parent_seq",p.value("repair",Json::object()).value("parent_seq",0)},
+                {"phase_followup_attempts",p.contains("phase_followup")?attempts-p.at("phase_followup").at("start").get<int>():0},
+                {"retry_backoff",p.contains("phase_followup")?std::min(48,12*(1<<std::min(followup_failures,2))):0},
                 {"phase_residual",direct&&response.ready?Json(response.residual):Json(nullptr)},
                 {"observed_phase_shift",direct&&response.ready?Json(response.observed):Json(nullptr)},
-                {"noise_limited",response.noise_limited},{"gain_verified",direct&&response.ready&&response.supported&&response.circle_comparable},
+                {"noise_limited",response.noise_limited},{"gain_verified",result.value("outcome",std::string())!="retained"&&direct&&response.ready&&response.supported&&response.circle_comparable},
                 {"evidence",p.value("f2_evidence",Json::object())}});
             if(phase_trials.size()>16)phase_trials.erase(phase_trials.begin());
         }
@@ -670,6 +676,7 @@ struct CalibrationSession::Impl {
         current=accept?b:a;
         if(!accept)cooldown[a.key()+">"+b.key()]={{"seq",attempts},{"reason",reason},{"kind",kind},
             {"evidence_seed_index",p.value("evidence_seed_index",target)}};
+        if(!accept&&kind=="F2"&&p.contains("phase_followup"))cooldown[a.key()+">"+b.key()]["retry_until"]=attempts+phase_trials.back().at("retry_backoff").get<int>();
         if(p.at("recovery").get<bool>()){if(accept)recovery_failures=0;else++recovery_failures;}
         if(accept) {
             // Acceptance of parity alone is not measurable convergence.
@@ -706,8 +713,11 @@ struct CalibrationSession::Impl {
                 response["done"]=true;response["result"]="noise_limited_no_projection";continue;
             }
             if(attempts-start>8){response["done"]=true;response["result"]="expired_without_full_adv_response";continue;}
-            auto after=frames(b,seed,false,start);
+            auto after=frames(b,seed,false,start,24);
             auto reference=sample_values(response.at("baseline_samples"),a);
+            // Do not manufacture a full-ADV comparison by discarding the
+            // circles which made the complete same-Seed response incomparable.
+            if(!phase_response(stable_phases(reference),stable_phases(after),b.f2-a.f2,tv,period).circle_comparable)continue;
             after=stable_phases(same_circle(after,reference,tv,period));reference=stable_phases(same_circle(reference,reference,tv,period));
             if(after.size()<2){if(attempts-start>=24)response["done"]=true;continue;}
             std::vector<int> before,av;for(auto s:reference)before.push_back(s.error);for(const auto& s:after)av.push_back(s.error);
@@ -721,6 +731,58 @@ struct CalibrationSession::Impl {
             } else {model["suspended"]=true;model["validated_actions"]=0;if(!response.value("local_only",false))conflict(start);}
             model["last_residual"]=residual;model["model_version"]=1;projections[g]=model;response["done"]=true;
         }
+    }
+    Json phase_candidate(const Json& p,const std::vector<Sample>& before,const std::vector<Sample>& raw_after) const {
+        Json result={{"eligible",false},{"ready",false},{"status","not_applicable"},{"gain_verified",false}};
+        const auto a=CalibrationRequest::parse(p.at("baseline")),b=CalibrationRequest::parse(p.at("candidate"));
+        const int delta=b.f2-a.f2,start=p.at("start");
+        if(!tv||p.at("paired").get<bool>()||p.contains("repair")||std::abs(delta)<4||std::abs(delta)>8)return result;
+        if(before.size()<2){result["status"]="missing_seed_baseline";return result;}
+        if(raw_after.size()<3){result["status"]="missing_repeated_near_target_response";return result;}
+        std::vector<Sample> recent(raw_after.end()-3,raw_after.end());
+        result["candidate_samples"]=sample_json(recent);
+        if(stable_phases(recent).size()!=recent.size()){result["status"]="phase_unstable";return result;}
+        const auto response=phase_response(before,recent,delta,tv,period);
+        int baseline_min=100000000,baseline_sign=0,candidate_max=0;
+        std::vector<int> aq,bq;
+        for(auto s:before) {
+            const auto phase=calibration_phase(s.error,period);aq.push_back(int(phase.q));
+            if(std::abs(phase.q)>1){result["status"]="circle_distribution_unbounded";return result;}
+            if(std::abs(phase.r)>12||!phase.r||(baseline_sign&&baseline_sign!=sign(phase.r))){result["status"]="phase_response_mismatch";return result;}
+            baseline_sign=sign(phase.r);baseline_min=std::min(baseline_min,int(std::abs(phase.r)));
+        }
+        for(auto s:recent) {
+            const auto phase=calibration_phase(s.error,period);bq.push_back(int(phase.q));
+            candidate_max=std::max(candidate_max,int(std::abs(phase.r)));
+            if(std::abs(phase.q)>2){result["status"]="circle_distribution_unbounded";return result;}
+        }
+        const auto [lo,hi]=std::minmax_element(bq.begin(),bq.end());
+        if(*hi-*lo>2||std::abs(median(aq)-median(bq))>2){result["status"]="circle_distribution_unbounded";return result;}
+        if(!response.supported||baseline_min<5||candidate_max>3||baseline_min-candidate_max<2||std::abs(response.candidate_centre)>2) {
+            result["status"]="phase_response_mismatch";return result;
+        }
+        // Unresolved candidates remain unresolved. Two later unique target
+        // responses must clear any possible bad target landing; never select
+        // the near-zero alternative from the earlier candidate set.
+        int counter_after=0;
+        for(const auto& row:records) {
+            const int seq=row.at("seq");const auto& e=row.at("evidence");
+            if(seq<=std::max({start,budget_base,attempts-24})||CalibrationRequest::parse(row.at("request")).key()!=b.key()||e.at("joint_known").get<bool>())continue;
+            const auto& obs=row.at("observation");
+            bool possible_bad=obs.value("overflow",false)||!obs.value("independent_candidates",true);
+            for(const auto& c:obs.value("candidates",Json::array())) {
+                if(!c.is_object()||!c.contains("seed_index")||!c.contains("adv")||seed_identity(c.at("seed_index").get<int>())!=seed_identity(target))continue;
+                const auto phase=calibration_phase(c.at("adv").get<int>()-target_adv,period);
+                possible_bad|=std::abs(phase.r)>3||std::abs(phase.q)>2;
+            }
+            if(possible_bad)counter_after=seq;
+        }
+        const int fresh=int(std::count_if(recent.begin(),recent.end(),[&](auto s){return s.seq>counter_after;}));
+        result["eligible"]=true;result["ready"]=fresh>=2;
+        result["counterevidence_after"]=counter_after;result["fresh_target_responses"]=fresh;
+        result["circle_comparable"]=response.circle_comparable;
+        result["status"]=fresh>=2?"phase_only_ready":"recent_candidate_counterevidence";
+        return result;
     }
     void check_f2_probe() {
         const auto p=probe;const int start=p.at("start"),age=attempts-start;
@@ -764,7 +826,7 @@ struct CalibrationSession::Impl {
             probe["f2_result"]={{"outcome",outcome},{"basis",basis},{"seed",seed},{"direct",direct},{"controlled",controlled},
                 {"anchor_seed",anchor_seed},
                 {"before",sample_json(before)},{"after",sample_json(after)}};
-            probe["comparison"]={{"basis",basis},{"provisional",!direct||seed!=target},{"evidence_seed_index",seed},
+            probe["comparison"]={{"basis",basis},{"provisional",outcome=="retained"||!direct||seed!=target},{"evidence_seed_index",seed},
                 {"target_seed_samples",values(candidates,target).size()},{"anchor_seed_index",anchor_seed},
                 {"anchor_samples",values(candidates,anchor_seed).size()},{"phase_response",direct&&response.supported},
                 {"phase_residual",direct&&response.ready?Json(response.residual):Json(nullptr)},
@@ -772,9 +834,16 @@ struct CalibrationSession::Impl {
                 {"baseline_phase_centre",direct&&response.ready?Json(response.baseline_centre):Json(nullptr)},
                 {"candidate_phase_centre",direct&&response.ready?Json(response.candidate_centre):Json(nullptr)},
                 {"noise_limited",response.noise_limited},{"controlled_comparison",controlled},{"near_phase_improved",direct&&response.near_improved},
-                {"circle_comparable",response.circle_comparable},{"gain_verified",direct&&response.ready&&response.supported&&response.circle_comparable}};
+                {"circle_comparable",response.circle_comparable},{"gain_verified",outcome!="retained"&&direct&&response.ready&&response.supported&&response.circle_comparable}};
             probe["f2_evidence"]["status"]=outcome;
             probe["f2_evidence"]["evaluated_seed_index"]=seed;
+            if(basis=="target_phase_circle_unverified") {
+                for(auto& pending_response:responses)if(pending_response.at("start")==start) {
+                    pending_response["done"]=true;pending_response["result"]="phase_only_retained_no_projection";
+                }
+                const auto key=group_key(a,seed);if(projections.contains(key))projections[key]["suspended"]=true;
+                frame_watermark=attempts;
+            }
             auto used=after;
             if(outcome=="retained")for(auto s:values(candidates,anchor_seed))
                 if(std::none_of(used.begin(),used.end(),[&](auto other){return other.seq==s.seq;}))used.push_back(s);
@@ -835,6 +904,23 @@ struct CalibrationSession::Impl {
         // apparently good response. Each comparison still has its own A/B.
         const auto target_before=stable_phases(values(baselines,target));
         const auto target_response=phase_response(target_before,target_after,delta,tv,period,paired&&controls(target,target_before));
+        const auto response_status=[&](int seed) {
+            const auto raw_before=values(baselines,seed),raw_after=values(candidates,seed);
+            const auto before=stable_phases(raw_before),after=stable_phases(raw_after);
+            if(raw_before.size()<2)return std::string("missing_seed_baseline");
+            if(raw_after.size()<2)return std::string("missing_seed_response");
+            if(before.empty()||after.empty())return std::string("phase_unstable");
+            if(!controls(seed,before))return std::string("missing_return_control");
+            const auto response=phase_response(before,after,delta,tv,period,paired);
+            if(response.supported&&!response.circle_comparable)return std::string("circle_distribution_mismatch");
+            if(!response.supported)return std::string(response.noise_limited?"noise_limited_response":"phase_response_mismatch");
+            return std::string("comparable_response");
+        };
+        const int diagnostic_seed=values(candidates,target).size()>=2?target:primary;
+        const auto limiting=response_status(diagnostic_seed);
+        probe["f2_evidence"]["limiting_reason"]=limiting;
+        probe["f2_evidence"]["cohort_comparisons"]=Json::array();
+        for(int seed:order)probe["f2_evidence"]["cohort_comparisons"].push_back({{"seed_index",seed},{"status",response_status(seed)}});
         const bool target_unconfirmed=target_response.ready&&(!target_response.supported||!target_response.circle_comparable);
         int target_unknown=0;
         for(const auto& row:records)if(row.at("seq").get<int>()>std::max(start,budget_base)
@@ -868,6 +954,21 @@ struct CalibrationSession::Impl {
             if(seed==primary&&contrary(response)&&target_before.empty()) {
                 if(!p.contains("step_plan"))conflict(start);
                 finish(false,"contrary","matched_actual_seed","同一实际 Seed 的 F2 响应重复偏离预测，回退并保留反证",seed,before,after,true);return;
+            }
+        }
+        const auto phase_only=phase_candidate(p,target_before,values(candidates,target));
+        probe["f2_evidence"]["phase_candidate"]=phase_only;
+        if(!target_response.circle_comparable&&phase_only.at("eligible").get<bool>()) {
+            probe["f2_evidence"]["limiting_reason"]=phase_only.at("ready").get<bool>()?limiting:phase_only.at("status").get<std::string>();
+            if(phase_only.at("ready").get<bool>()) {
+                const auto recent=sample_values(phase_only.at("candidate_samples"),b);
+                finish(true,"retained","target_phase_circle_unverified",
+                    "目标 Seed 三份独立近零相位支持有限暂用 F2；整圈分布尚不可比，不验证完整增益或增加目标圈命中",target,target_before,recent,true);return;
+            }
+            if(age>=p.at("limit").get<int>()&&!p.contains("phase_followup")) {
+                probe["phase_followup"]={{"start",attempts},{"limit",3}};probe["limit"]=age+3;
+                probe["f2_evidence"]["status"]="candidate_phase_followup";probe["f2_evidence"]["followup_remaining"]=3;
+                current=b;decide("PROBE_WAIT","目标 Seed 已有三份近零相位，但近期多解仍含坏落点；保持候选最多补三次，须有两份更新的唯一目标响应消除疑点",values(candidates,target));return;
             }
         }
         // Symmetric handoff: one real response at an A-qualified Seed anchors
@@ -910,13 +1011,15 @@ struct CalibrationSession::Impl {
             const auto response=phase_response(before,after,delta,tv,period,paired&&controls(primary,before));
             const bool failed=contrary(response)&&controls(primary,before);
             if(failed&&primary==target)conflict(start);
-            finish(false,failed?"contrary":"inconclusive",failed?"contrary_response":response.noise_limited?"noise_limited_response":"missing_comparable_cohort",
+            const std::string missing=probe.at("f2_evidence").at("limiting_reason");
+            finish(false,failed?"contrary":"inconclusive",failed?"contrary_response":missing,
                 failed?"同 Seed 的足量响应未支持候选步长，回退并记录反证":
                     response.noise_limited?"小 F2 响应仍处于自然波动量级，未确认近区改善；未判定回退，不记增益或反证":
-                    "预算内缺少同 Seed 的可比 A/B 对照；保存全部候选分组，标记信息不足回退，不视作响应失败",primary,before,after,response.ready&&controls(primary,before));return;
+                    "有界 F2 验证结束："+missing+"；保存同 Seed 分组与未解候选，未判定回退，不训练增益",primary,before,after,response.ready&&controls(primary,before));return;
         }
-        probe["f2_evidence"]["status"]="missing_comparable_cohort";
-        current=b;decide("PROBE_WAIT","按实际 Seed 等待可比响应；目标 Seed 的多次落点单独保留，可触发相位转接或 A 基线补采",values(candidates,primary));
+        probe["f2_evidence"]["status"]=probe.at("f2_evidence").at("limiting_reason");
+        if(p.contains("phase_followup"))probe["f2_evidence"]["followup_remaining"]=std::max(0,p.at("limit").get<int>()-age);
+        current=b;decide("PROBE_WAIT","F2 验证缺口："+probe.at("f2_evidence").at("limiting_reason").get<std::string>()+"；保留实际 Seed 分组与未解候选",values(candidates,primary));
     }
     bool tv_budget(const CalibrationRequest& candidate,int cost,bool retry=false) {
         int spent=0;const Json* latest=nullptr;
@@ -1619,6 +1722,7 @@ struct CalibrationSession::Impl {
                 const auto control=stable_phases(frames(a,seed,false,candidate.back().seq,24));
                 if(control.size()<2)continue;
                 const auto key=a.key()+">"+b.key();
+                if(cooldown.contains(key)&&attempts<cooldown.at(key).value("retry_until",0))continue;
                 if(cooldown.contains(key)&&cooldown.at(key).at("seq")==seq)cooldown.erase(key);
                 Json step={{"scope",seed==target?"target_seed":"non_target_seed"},{"basis","旧候选 B 数据保留，现已补齐同 Seed A 基线"},
                     {"evidence_repair",true},{"delta",b.f2-a.f2},{"step_limit",std::abs(b.f2-a.f2)}};
