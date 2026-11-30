@@ -6,5 +6,7 @@ export default defineConfig({
   plugins: [react()],
   clearScreen: false,
   server: { port: 5173, strictPort: true },
+  // Packaged Chromium license pages under release/ are not application entries.
+  optimizeDeps: { entries: ['index.html'] },
   build: { outDir: 'dist' },
 });
