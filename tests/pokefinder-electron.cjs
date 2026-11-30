@@ -80,6 +80,11 @@ app.whenReady().then(async () => {
     const card = document.querySelector('.static-config-card').getBoundingClientRect();
     return Array.from(document.querySelectorAll('.static-config-card input,.static-config-card select,.lead-selector-trigger')).every(input=>{const r=input.getBoundingClientRect();return r.left>=card.left && r.right<=card.right;});
   })()`), true, 'all settings fit the left workspace at 1280px');
+  // Regression: inputs stretched to fill the whole row (a 2-digit IV box ~150px wide).
+  assert.equal(await js(main, `(() => {
+    const width = selector => document.querySelector(selector).getBoundingClientRect().width;
+    return width('[aria-label="HP下限"]') <= 64 && width('[aria-label="Seed 0"]') <= 170 && width('[aria-label="Offset"]') <= 100;
+  })()`), true, 'parameter inputs are sized to their content instead of stretching');
   assert.equal(await js(main, `(() => {
     const workspace=document.querySelector('.static-workspace').getBoundingClientRect();
     const results=document.querySelector('.static-results-toolbar').getBoundingClientRect();

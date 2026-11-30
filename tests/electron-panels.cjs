@@ -142,6 +142,9 @@ app.whenReady().then(async () => {
   })()`);
   assert.equal(scriptColumns.sameRow, true, 'script library stays in the left column of the editor');
   assert.ok(scriptColumns.libraryRight <= scriptColumns.editorLeft, 'script library does not move above the editor');
+  // 闪光反查区域 is a BDSP page; the app opens on 火叶.
+  await evaluate(main, `document.querySelector('[aria-label^="切换游戏"]').click()`);
+  await evaluate(main, `Array.from(document.querySelectorAll('[role=menuitemradio]')).find(item => item.textContent.includes('珍钻复刻')).click()`);
   await evaluate(main, `document.querySelector('.nav-item[title="闪光反查区域"]').click()`);
   await until(() => evaluate(main, 'Boolean(document.querySelector(".ocr-workspace"))'), 'OCR workspace ready');
   assert.equal(await evaluate(main, 'Boolean(document.querySelector(".video-roi-overlay"))'), true, 'OCR mode overlays an ROI selector on the persistent video');

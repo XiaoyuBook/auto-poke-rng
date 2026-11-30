@@ -11,6 +11,8 @@ import { Dialog } from './Dialog';
 import { DelayConfigDialog, delayPreviewReason, delayStrategyLabels, useDelayPreview } from './DelayConfigDialog';
 import { StaticFlowStatusCard } from './StaticFlowStatusCard';
 import { TargetSummaryCard } from './TargetSummaryCard';
+import { StaticAutomationWorkspace } from './StaticAutomationWorkspace';
+import type { DevicesState } from '../devices';
 
 const scriptLabels:Record<string,string>={seed:'测种脚本',advance:'过帧脚本',hit:'撞帧脚本',exit:'过场脚本',reverse:'反查脚本',escape:'逃跑脚本',name:'取名脚本'};
 const featureInfo:Record<StaticFeatureKey,{label:string;description:string}>={reverse:{label:'自动反查',description:'未出闪时执行反查；找到的 delay 候选会存入历史样本'},exit:{label:'过场',description:'在目标前预留帧数，执行过场脚本后校正 Seed'},sync:{label:'同步策略',description:'设置队首特性或同步模式后参与搜索'},escape:{label:'逃跑续搜',description:'未出闪且还有更晚候选时，执行逃跑脚本继续搜索'}};
@@ -22,7 +24,13 @@ const displayTid=(value:number)=>String(value).padStart(6,'0');
 // This workspace runs BDSP flows; keep legacy BDSP folders available too.
 const bdspRelativeScriptPath=(path:string)=>path.match(/^(?:珍钻复刻|BDSP)\/(.+)$/i)?.[1]??null;
 
-export function AutomationWorkspace({kind,profile,blinkConfig,blinkConfigs,openLogs,onSwitchKind}:{kind:AutomationKind;profile:BdspProfile;blinkConfig:BlinkConfig;blinkConfigs:BlinkConfig[];openLogs:()=>void;onSwitchKind:()=>void}){
+type WorkspaceProps={kind:AutomationKind;profile:BdspProfile;blinkConfig:BlinkConfig;blinkConfigs:BlinkConfig[];openLogs:()=>void;onSwitchKind?:()=>void;devices?:DevicesState;onOpenBlink?:()=>void;onOpenScripts?:()=>void;onViewChange?:(view:'prepare'|'run'|'candidates')=>void};
+// Auto static has its own task-oriented workspace; auto TID keeps the shared layout below.
+export function AutomationWorkspace(props:WorkspaceProps){
+  const onSwitchKind=props.onSwitchKind||(()=>{});
+  return props.kind==='static'?<StaticAutomationWorkspace {...props} onSwitchKind={onSwitchKind}/>:<TidAutomationWorkspace {...props} onSwitchKind={onSwitchKind}/>;
+}
+function TidAutomationWorkspace({kind,profile,blinkConfig,blinkConfigs,openLogs,onSwitchKind}:WorkspaceProps&{onSwitchKind:()=>void}){
   const {api,snapshot,error,setError,setSnapshot}=useAutomation();
   const [config,setConfig]=useState<AutomationConfig|null>(null),[files,setFiles]=useState<ScriptFile[]>([]),[notice,setNotice]=useState('');
   const [targetSettingsOpen,setTargetSettingsOpen]=useState(false);
@@ -219,9 +227,9 @@ export function AutomationWorkspace({kind,profile,blinkConfig,blinkConfigs,openL
     </section>;
   };
   const topContent = <>
-    <div className="automation-toolbar automation-run-toolbar">
+    <div className="automation-toolbar automation-run-toolbar run-bar" data-busy={(ownState&&busy)||undefined}>
       <button className="button primary" disabled={busy||pending} onClick={()=>void perform(async()=>{await saveDraft();await api.start(input());})}><Play size={14}/>开始</button>
-      <button className="button" disabled={!ownState || !busy || ownState.status === 'stopping'} onClick={()=>void api.stop().catch(reason=>setError(reason instanceof Error?reason.message:String(reason)))}><Square size={14}/>停止</button>
+      <button className={'button'+(ownState&&busy?' danger run-bar-stop':'')} disabled={!ownState || !busy || ownState.status === 'stopping'} onClick={()=>void api.stop().catch(reason=>setError(reason instanceof Error?reason.message:String(reason)))}><Square size={14}/>停止</button>
       <button className="button" disabled={busy||pending} onClick={()=>void perform(async()=>{await saveDraft();setReadiness(await api.check(input()));})}><ListChecks size={14}/>开始前检查</button>
       <button className="button" onClick={openRelated}><FileClock size={14}/>查看相关日志</button>
       {isStatic&&<><span className="automation-save-status" role="status">{pending?'保存中':saveFailed?'保存失败':dirty?'未保存':'已保存'}</span><button type="button" disabled={busy||pending||!dirty} onClick={()=>void perform(saveDraft,'配置已保存')}>保存配置</button></>}

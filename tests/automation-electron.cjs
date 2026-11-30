@@ -58,7 +58,7 @@ app.whenReady().then(async()=>{
   await until(`Boolean(document.querySelector('[role=menuitemradio]'))`,'game picker');
   await js(`Array.from(document.querySelectorAll('[role=menuitemradio]')).find(x=>x.textContent.includes('珍钻复刻')).click()`);
   await click('自动流程');
-  await until(`Boolean(document.querySelector('[aria-label="自动定点工作区"] .automation-static-sections'))`,'automation page');
+  await until(`Boolean(document.querySelector('[aria-label="自动定点工作区"] .static-plan'))`,'automation page');
   assert.equal(await js(`document.querySelectorAll('nav[aria-label="工作区"] button').length`),6,'one automation sidebar entry');
   assert.equal(await js(`document.querySelector('#automation-panel-static .automation-heading-switcher h2').textContent`),'自动定点乱数');
   assert.equal(await js(`document.querySelector('#automation-panel-static .automation-heading-switcher button').textContent`),'切换到自动 TID');
@@ -97,27 +97,22 @@ app.whenReady().then(async()=>{
   await js(`document.querySelector('[aria-label="御三家全自动"]').click()`);
   assert.equal(await js(`Boolean(document.querySelector('[aria-label="撞帧脚本"]'))`),false,'starter needs no hit script picker');
   assert.equal(await js(`Boolean(document.querySelector('[aria-label="反查窗口（帧）"]'))`),true,'built-in reverse remains configurable');
+  // The starter switch sits in the start step with its conditions; built-in reverse stays configurable.
   const verifyStarterLayout=async()=>{
     assert.deepEqual(await js(`(()=>{
-      const card=document.querySelector('#automation-section-scripts');
-      const input=card.querySelector('[aria-label="反查窗口（帧）"]');
-      const rect=input.getBoundingClientRect(),bounds=card.getBoundingClientRect();
-      const label=document.createRange();label.selectNode(input.parentElement.firstChild);
-      const text=label.getBoundingClientRect();
-      return {
-        toggleInHeading:card.querySelector('.automation-feature-heading').contains(card.querySelector('[aria-label="御三家全自动"]')),
-        compact:bounds.height<=130,
-        inlineField:text.right<rect.left&&text.top>=rect.top&&text.bottom<=rect.bottom,
-        contained:rect.right<=bounds.right&&rect.bottom<=bounds.bottom,
-        noParagraphs:card.querySelectorAll('p').length===0
-      };
-    })()`),{toggleInHeading:true,compact:true,inlineField:true,contained:true,noParagraphs:true},'starter settings stay compact and readable');
+      const step=document.querySelector('#static-step-start');
+      const toggle=step.querySelector('[aria-label="御三家全自动"]');
+      const reverse=document.querySelector('#static-feature-reverse');
+      const input=reverse.querySelector('[aria-label="反查窗口（帧）"]').getBoundingClientRect(),bounds=reverse.getBoundingClientRect();
+      return {toggleInStart:!!toggle&&toggle.checked,explained:document.getElementById(toggle.getAttribute('aria-describedby'))?.textContent.includes('不适用'),
+        builtin:reverse.querySelector('.state-chip').textContent==='内置反查 · 会执行',contained:input.right<=bounds.right&&input.bottom<=bounds.bottom};
+    })()`),{toggleInStart:true,explained:true,builtin:true,contained:true},'starter settings stay compact and readable');
   };
-  await js(`document.querySelector('#automation-section-scripts').scrollIntoView({block:'start',behavior:'instant'})`);
+  await js(`document.querySelector('#static-step-start').scrollIntoView({block:'start',behavior:'instant'})`);
   await verifyStarterLayout();
   await screenshot('starter-automatic.png');
   main.setSize(1100,850);
-  await js(`document.querySelector('#automation-section-scripts').scrollIntoView({block:'start',behavior:'instant'})`);
+  await js(`document.querySelector('#static-step-start').scrollIntoView({block:'start',behavior:'instant'})`);
   await verifyStarterLayout();
   await screenshot('starter-automatic-narrow.png');
   main.setSize(1500,940);
@@ -169,6 +164,7 @@ app.whenReady().then(async()=>{
   await click('返回运行页');
   assert.equal(await js(`document.querySelector('#automation-panel-static').hidden`),false);
   assert.equal(await js(`window.desktop.devices.controller.press('A').then(()=>false,()=>true)`),true,'manual input blocked');
+  await click('准备');
   await click('查看相关日志');
   await until(`document.querySelector('.floating-panel')?.textContent.includes('自动流程测试日志') || document.querySelector('.automation-log-center')?.textContent.includes('自动流程测试日志')`,'related logs');
   await screenshot('log-center.png');
@@ -208,7 +204,7 @@ app.whenReady().then(async()=>{
   await js(`window.desktop.automation.stop()`);
   await until(`document.querySelector('#automation-panel-tid .automation-tid-status-card')?.dataset.status==='stopped'`,'TID automation stopped');
   main.setSize(1080,820);await delay(180);
-  assert.equal(await js(`(()=>{const goal=document.querySelector('#automation-panel-tid .automation-tid-target-card').getBoundingClientRect();const status=document.querySelector('#automation-panel-tid .automation-tid-status-card').getBoundingClientRect();const primary=document.querySelector('.workspace-primary').getBoundingClientRect();const rail=document.querySelector('.workspace-right-rail').getBoundingClientRect();return status.left>=goal.right&&goal.width>300&&rail.top>=primary.bottom;})()`),true,'TID content keeps usable width and video moves below');
+  assert.equal(await js(`(()=>{const goal=document.querySelector('#automation-panel-tid .automation-tid-target-card').getBoundingClientRect();const status=document.querySelector('#automation-panel-tid .automation-tid-status-card').getBoundingClientRect();const primary=document.querySelector('.workspace-primary').getBoundingClientRect();const rail=document.querySelector('.workspace-right-rail').getBoundingClientRect();return goal.width>300&&status.width>300&&rail.left>=primary.right-1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1;})()`),true,'TID content keeps usable width and the video stays beside the task');
   await screenshot('automatic-tid-narrow.png');
   main.setSize(800,820);await delay(180);
   assert.equal(await js(`(()=>{const goal=document.querySelector('#automation-panel-tid .automation-tid-target-card').getBoundingClientRect();const status=document.querySelector('#automation-panel-tid .automation-tid-status-card').getBoundingClientRect();return status.top>=goal.bottom&&status.height>goal.height&&document.querySelectorAll('#automation-panel-tid .automation-tid-target-grid li').length===2;})()`),true,'TID cards stack compactly without hiding targets in a narrow window');

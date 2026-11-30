@@ -180,14 +180,14 @@ describe('workspace interactions', () => {
   it('keeps the original navigation and lets the sidebar be reopened', async () => {
     await openApp();
     const nav = screen.getByRole('navigation', { name: '工作区' });
-    expect(within(nav).getAllByRole('button').map(button => button.textContent)).toEqual(['首页', '脚本编辑', '自动流程']);
+    expect(within(nav).getAllByRole('button').map(button => button.textContent)).toEqual(['首页', '自动流程', '脚本编辑']);
     expect(screen.queryByRole('button', { name: '定点数据' })).toBeNull();
     changeGame('珍钻复刻');
-    expect(within(nav).getAllByRole('button').map(button => button.textContent)).toEqual(['首页', '脚本编辑', '定点数据', '自动流程', '闪光反查区域', '眨眼捕获']);
+    expect(within(nav).getAllByRole('button').map(button => button.textContent)).toEqual(['首页', '定点数据', '眨眼捕获', '自动流程', '闪光反查区域', '脚本编辑']);
     fireEvent.click(screen.getByRole('button', { name: '首页' }));
     expect(screen.getByRole('region', { name: '存档信息' })).toBeTruthy();
     changeGame('火叶');
-    expect(within(nav).getAllByRole('button').map(button => button.textContent)).toEqual(['首页', '脚本编辑', '自动流程']);
+    expect(within(nav).getAllByRole('button').map(button => button.textContent)).toEqual(['首页', '自动流程', '脚本编辑']);
     expect(screen.queryByRole('region', { name: '存档信息' })).toBeNull();
     const globalTools = screen.getByRole('group', { name: '全局工具' });
     expect(within(globalTools).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['视频源：未尝试连接', '伊机控：未尝试连接', '按上次重连', 'QQ 通知：未配置']);
@@ -313,7 +313,7 @@ describe('workspace interactions', () => {
     expect(screen.queryByRole('menuitem', { name: '框选眨眼 ROI' })).toBeNull();
   });
 
-  it('shows full recovered seed strings only over the blink video', async () => {
+  it('shows recovered seeds over the video and hands them to static data without generating', async () => {
     let update!: (state: import('./blink').BlinkState) => void;
     const result = { words: ['FFFFFFFF','FFFFFFFF','87654321','12345678'], pair: ['FFFFFFFFFFFFFFFF','8765432112345678'], mode: 'recover' as const, matchedAdvance: null, capturedAt: 10, blinks: [], intervals: [] };
     const staticGenerate = vi.fn();
@@ -325,16 +325,23 @@ describe('workspace interactions', () => {
     const video = screen.getByRole('region', { name: '视频预览' });
     expect(within(video).getByLabelText('捕获 Seed 0').textContent).toBe('FFFFFFFFFFFFFFFF');
     expect(within(video).getByLabelText('捕获 Seed 1').textContent).toBe('8765432112345678');
-    expect(screen.queryByRole('button', { name: '填入定点数据' })).toBeNull();
     act(() => update({ revision: 2, runId: 'test', mode: 'recover', status: 'tracking', captured: 40, target: 40, result,
       tracking: { advances: 189, phase: 'tracking', nextIn: .5, countdown: null, words: result.words, pair: result.pair }, message: '正在持续推进' }));
     expect(document.querySelector('.run-state')?.textContent).toBe('当前帧数 189');
     expect(screen.queryByText('正在持续推进')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '定点数据' }));
+    const card = screen.getByRole('region', { name: '捕获结果' });
+    expect(within(card).getByText('FFFFFFFFFFFFFFFF')).toBeTruthy();
+    fireEvent.click(within(card).getByRole('button', { name: /填入定点数据/ }));
+    expect(screen.getByRole('heading', { name: '定点数据', level: 1 })).toBeTruthy();
     expect(within(video).queryByRole('region', { name: '眨眼帧数与 Seed' })).toBeNull();
-    expect((screen.getByLabelText('Seed 0') as HTMLInputElement).value).toBe('');
-    expect((screen.getByLabelText('Seed 1') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('Seed 0') as HTMLInputElement).value).toBe('FFFFFFFFFFFFFFFF');
+    expect((screen.getByLabelText('Seed 1') as HTMLInputElement).value).toBe('8765432112345678');
+    expect(screen.getByText('来自眨眼捕获')).toBeTruthy();
+    // Filling the Seed never generates on its own.
     expect(staticGenerate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '眨眼捕获' }));
+    fireEvent.click(screen.getByRole('button', { name: '定点数据' }));
+    expect((screen.getByLabelText('Seed 0') as HTMLInputElement).value).toBe('FFFFFFFFFFFFFFFF');
   });
 
   it.each(['火叶', '剑盾'])('keeps BDSP capture information out of %s after switching games', async targetGame => {

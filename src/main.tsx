@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { DetachedPanel } from './DetachedPanel';
 import './styles.css';
+import './redesign.css';
 
 const panel = new URLSearchParams(window.location.search).get('panel');
 function StartupReady() {

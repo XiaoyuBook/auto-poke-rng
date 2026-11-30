@@ -5,6 +5,22 @@ import { findStaticResult, staticResultCell, TABLE_HEADER_HEIGHT, TABLE_ROW_HEIG
 
 type Column = { id: string; label: string; width: number; index: number };
 const OVERSCAN = 8;
+// Visual grouping only: identity, traits, IVs/stats, size, characteristic.
+const COLUMN_GROUP: Record<string, string> = {
+  advances: 'id', ec: 'id', pid: 'id', shiny: 'trait', nature: 'trait', ability: 'trait', gender: 'trait',
+  hp: 'iv', atk: 'iv', def: 'iv', spa: 'iv', spd: 'iv', spe: 'iv', height: 'size', weight: 'size', characteristic: 'misc',
+};
+const NUMERIC = new Set(['advances', 'hp', 'atk', 'def', 'spa', 'spd', 'spe', 'height', 'weight']);
+const columnKind = (id: string) => NUMERIC.has(id) ? 'num' : id === 'ec' || id === 'pid' ? 'hex' : 'text';
+function cellTone(row: NativeStaticResult, column: Column, showStats: boolean) {
+  if (COLUMN_GROUP[column.id] === 'iv' && !showStats) {
+    const value = row.ivs[column.index - 7];
+    return value === 31 ? 'best' : value === 0 ? 'worst' : undefined;
+  }
+  if (column.id === 'shiny') return row.shiny ? 'shiny' : 'muted';
+  if (column.id === 'gender') return row.gender === 0 ? 'male' : row.gender === 1 ? 'female' : 'muted';
+  return undefined;
+}
 
 export function StaticResultsTable({ rows, columns, showStats, selectedIndex, onSelect, onSearchStatus, children }: {
   rows: NativeStaticResult[]; columns: Column[]; showStats: boolean; selectedIndex: number | null;
@@ -132,13 +148,15 @@ export function StaticResultsTable({ rows, columns, showStats, selectedIndex, on
       style={{ minWidth: columns.reduce((sum, item) => sum + item.width, 0), '--static-row-height': `${TABLE_ROW_HEIGHT}px`, '--static-header-height': `${TABLE_HEADER_HEIGHT}px` } as CSSProperties}
       onKeyDown={keyDown} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) resetSearch(); }}>
       <colgroup>{columns.map(item => <col key={item.id} style={{ width: item.width }} />)}</colgroup>
-      <thead><tr aria-rowindex={1}>{columns.map(item => <th key={item.id} data-column={item.id} scope="col">{item.label}</th>)}</tr></thead>
+      <thead><tr aria-rowindex={1}>{columns.map((item, i) => <th key={item.id} data-column={item.id} data-kind={columnKind(item.id)} data-group-start={i > 0 && COLUMN_GROUP[item.id] !== COLUMN_GROUP[columns[i - 1].id] || undefined} scope="col">{item.label}</th>)}</tr></thead>
       <tbody>{rows.length ? <>
         {start > 0 && <tr className="static-table-spacer" aria-hidden="true"><td colSpan={columns.length} style={{ height: start * TABLE_ROW_HEIGHT }} /></tr>}
         {rows.slice(start, end).map((row, offset) => {
           const index = start + offset;
-          return <tr key={index} data-row-index={index} aria-rowindex={index + 2} aria-selected={index === selectedIndex} className={index === selectedIndex ? 'is-selected' : undefined}>
-            {columns.map(item => <td key={item.id} id={cellId(index, item.index)} role="gridcell" data-column={item.id}
+          return <tr key={index} data-row-index={index} data-odd={index % 2 === 1 || undefined} aria-rowindex={index + 2} aria-selected={index === selectedIndex} className={index === selectedIndex ? 'is-selected' : undefined}>
+            {columns.map((item, i) => <td key={item.id} id={cellId(index, item.index)} role="gridcell" data-column={item.id}
+              data-kind={columnKind(item.id)} data-tone={cellTone(row, item, showStats)}
+              data-group-start={i > 0 && COLUMN_GROUP[item.id] !== COLUMN_GROUP[columns[i - 1].id] || undefined}
               aria-selected={index === selectedIndex && item.id === column.id}
               title={item.index === 5 ? ABILITIES_ZH[row.abilityIndex - 1] : undefined}
               className={[item.index < 3 || item.index > 6 && item.index < 15 ? 'mono' : '', index === selectedIndex && item.id === column.id ? 'is-current' : ''].filter(Boolean).join(' ') || undefined}
