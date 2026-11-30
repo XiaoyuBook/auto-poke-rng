@@ -81,6 +81,10 @@ summary:focus-visible { border-radius: 4px; }
 .field input.num { text-align: right; }
 .field select[aria-invalid="true"], .field input[aria-invalid="true"] { border-color: var(--warn-line); }
 .field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-3) var(--sp-4); align-items: start; }
+/* Labels stay one line so controls in the same row share a top edge; long labels ellipsize (full text in aria-label/title). */
+.field-grid > .field > .field-label, .field-grid > .field-with-action > .field > .field-label { min-height: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.field-grid .automation-script-field { margin: 0; }
+.static-auto .automation-workspace button.automation-delay-trigger, .static-auto button.automation-delay-trigger { box-sizing: border-box; height: var(--control-h); min-height: var(--control-h); padding: 0 9px; }
 .field-with-action { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field-with-action > .text-button { align-self: flex-start; }
 .field-actions { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
@@ -117,10 +121,12 @@ summary:focus-visible { border-radius: 4px; }
 .run-bar .automation-save-status { color: var(--muted); font-size: var(--fs-meta); }
 .run-bar .automation-save-status[data-dirty] { color: var(--warn); }
 
-.view-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
-.view-tabs [role="tab"] { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: var(--fs-body); }
-.view-tabs [role="tab"]:hover { color: var(--text); }
-.view-tabs [role="tab"][aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
+.view-tabs { display: flex; align-items: flex-end; gap: 4px; border-bottom: 1px solid var(--line); }
+/* Underline tabs: higher specificity than the generic .automation-workspace button chip style. */
+.automation-workspace .view-tabs [role="tab"], .view-tabs [role="tab"] { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 36px; margin-bottom: -1px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); font-size: var(--fs-body); }
+.automation-workspace .view-tabs [role="tab"]:hover, .view-tabs [role="tab"]:hover { background: transparent; color: var(--text); }
+.automation-workspace .view-tabs [role="tab"][aria-selected="true"], .view-tabs [role="tab"][aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
+.view-tabs [role="tab"]:focus-visible { outline-offset: -2px; border-radius: 4px 4px 0 0; }
 .tab-count { min-width: 20px; padding: 0 5px; border-radius: 999px; background: #262a2a; color: var(--secondary); font-size: var(--fs-meta); text-align: center; }
 .view-panel { min-width: 0; }
 
@@ -281,6 +287,46 @@ summary:focus-visible { border-radius: 4px; }
 .static-config-card[hidden] { display: none; }
 .static-seed-source { align-self: center; }
 .workspace-content[data-page="定点数据"] .static-config-card { max-height: max(200px, calc(100% - 300px)); }
+
+/* ---------- 定点数据：结果表 ----------
+   Toolbar: count + status on the left, view/export actions, then the primary action.
+   Table: 13px tabular figures, numbers right-aligned, hex left-aligned in mono,
+   column groups separated by a faint rule, zebra rows, IV extremes highlighted. */
+.static-results-card { border-radius: var(--radius-card); background: #181b1b; }
+.static-results-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 48px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.static-results-toolbar .static-results-meta { display: flex; align-items: baseline; flex: 1 1 200px; gap: 10px; min-width: 0; padding: 0; font-size: var(--fs-label); }
+.static-results-toolbar .static-results-meta > span:first-child { color: var(--text); font-size: var(--fs-body); font-weight: 600; white-space: nowrap; }
+.static-results-toolbar .static-search-status { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.static-results-toolbar .static-results-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.static-results-toolbar .static-results-actions .button { min-height: 30px; padding: 0 10px; font-size: var(--fs-label); }
+.static-results-toolbar .static-results-actions .button:last-child { margin-left: 4px; }
+.static-results-toolbar .button.ghost { border-color: transparent; background: transparent; color: var(--secondary); }
+.static-results-toolbar .button.ghost:hover:not(:disabled) { background: #252a2a; color: var(--text); }
+.static-results-toolbar .button.ghost:disabled { opacity: .45; }
+.static-results-toolbar .stats-toggle { margin: 0 4px 0 0; font-size: var(--fs-label); }
+.toolbar-divider { width: 1px; height: 18px; margin: 0 4px; background: var(--line); }
+
+.static-table-wrap { background: #161818; }
+.static-table th { height: var(--static-header-height); padding: 0 10px; border-bottom: 1px solid #3a4040; background: #1e2222; color: var(--secondary); font-size: var(--fs-meta); font-weight: 600; letter-spacing: .02em; }
+.static-table td { padding: 0 10px; border-bottom: 1px solid #222727; color: #c9cfcd; font-size: var(--fs-label); }
+.static-table [data-kind="num"] { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.static-table [data-kind="hex"] { font-family: var(--mono); letter-spacing: .02em; color: #aeb8b6; }
+.static-table th[data-kind="num"] { font-family: inherit; }
+.static-table [data-group-start] { border-left: 1px solid #2d3333; }
+.static-table th[data-group-start] { border-left-color: #3a4040; }
+.static-table tbody tr[data-odd] { background: #1a1d1d; }
+.static-table tbody tr:hover { background: #232828; }
+.static-table tbody tr.is-selected { background: #23302b; }
+.static-table tbody tr.is-selected td { color: var(--text); }
+.static-table tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 var(--ok); }
+.static-table tbody tr td.is-current { box-shadow: inset 0 0 0 1px #6b7fa8; background: #263045; }
+.static-table td[data-column="advances"] { color: var(--text); font-weight: 600; }
+.static-table td[data-tone="best"] { color: var(--ok); font-weight: 600; }
+.static-table td[data-tone="worst"] { color: var(--err); }
+.static-table td[data-tone="shiny"] { color: var(--warn); font-weight: 600; }
+.static-table td[data-tone="male"] { color: #8fb3e8; }
+.static-table td[data-tone="female"] { color: #e8a0b8; }
+.static-table td[data-tone="muted"] { color: #6f7676; }
 .static-table td { font-variant-numeric: tabular-nums; }
 
 /* small window: keep the run bar compact */

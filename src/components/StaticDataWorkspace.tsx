@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronsDownUp, ChevronsUpDown, Copy, Database, Download, Dices, Filter, RefreshCw, Sparkles } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, Columns3, Copy, Database, Download, Dices, Filter, RefreshCw, Sparkles } from 'lucide-react';
 import { CATEGORY_OPTIONS, NATURES_ZH, getCategoryLabel, getStaticTargets, targetAbilityLabel, targetShinyLabel, type StaticCategoryKey } from '../staticData';
 import type { NativeStaticResult, StaticGenerationRequest } from '../desktop';
 import type { BdspProfile } from '../bdspProfile';
@@ -165,8 +165,20 @@ export function StaticDataWorkspace({ profile, onLog, seedRequest }: { profile: 
         </div>
       </section>
       <section className="static-results-card" aria-label="定点搜索结果">
-        <header className="static-results-toolbar"><div className="static-results-actions"><button ref={generateRef} className="button primary" type="button" onClick={() => void generate()} disabled={generating}><RefreshCw size={13} />{generating ? '生成中' : '生成'}</button>{generating && <button className="button" type="button" onClick={() => void window.desktop?.rng?.cancel().catch(reason => { setError(true); setMessage(String(reason)); })}>取消搜索</button>}<button className="button" type="button" disabled={!results.length} onClick={() => void copy(results)}><Copy size={13} />复制</button><button className="button" type="button" disabled={!results.length} onClick={() => csvDownload(results, resultSpecies, showStats)}><Download size={13} />导出 CSV</button><button className="button" type="button" disabled={!selected} onClick={() => selected && void copy([selected], true)}>复制选中行</button><button className="button" type="button" onClick={() => setTableSettingsOpen(true)}>表格设置</button></div></header>
-        <div className="static-results-meta"><span>{results.length} 条结果</span><span className="static-search-status" role={error ? 'alert' : 'status'}>{lookupMessage || message}</span><label className="static-check stats-toggle"><input type="checkbox" checked={showStats} onChange={event => setShowStats(event.target.checked)} />显示能力值</label></div>
+        <header className="static-results-toolbar">
+          <div className="static-results-meta"><span className="num">{results.length} 条结果</span><span className="static-search-status" role={error ? 'alert' : 'status'}>{lookupMessage || message}</span></div>
+          <div className="static-results-actions">
+            <label className="static-check stats-toggle" title="切换个体值与能力值"><input type="checkbox" checked={showStats} onChange={event => setShowStats(event.target.checked)} />显示能力值</label>
+            <span className="toolbar-divider" aria-hidden="true" />
+            <button className="button ghost" type="button" disabled={!results.length} onClick={() => void copy(results)}><Copy size={13} />复制</button>
+            <button className="button ghost" type="button" disabled={!selected} onClick={() => selected && void copy([selected], true)}>复制选中行</button>
+            <button className="button ghost" type="button" disabled={!results.length} onClick={() => csvDownload(results, resultSpecies, showStats)}><Download size={13} />导出 CSV</button>
+            <button className="button ghost" type="button" onClick={() => setTableSettingsOpen(true)}><Columns3 size={13} />表格设置</button>
+            <span className="toolbar-divider" aria-hidden="true" />
+            {generating && <button className="button" type="button" onClick={() => void window.desktop?.rng?.cancel().catch(reason => { setError(true); setMessage(String(reason)); })}>取消搜索</button>}
+            <button ref={generateRef} className="button primary" type="button" onClick={() => void generate()} disabled={generating}><RefreshCw size={13} />{generating ? '生成中' : '生成'}</button>
+          </div>
+        </header>
         <StaticResultsTable rows={results} columns={visible} showStats={showStats} selectedIndex={selectedIndex} onSelect={setSelectedIndex} onSearchStatus={setLookupMessage}>
           <div className="static-empty-content"><Sparkles size={20} /><strong>{generating ? '搜索中…' : '设置 Seed 和筛选条件后点击生成'}</strong><button className="button" type="button" onClick={() => seedRef.current?.focus()}>设置 Seed 与参数</button></div>
         </StaticResultsTable>

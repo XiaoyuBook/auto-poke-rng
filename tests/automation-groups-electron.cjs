@@ -50,6 +50,11 @@ app.whenReady().then(async()=>{
   await clickText('自动流程');
   await until(`Boolean(document.querySelector('[aria-label="自动定点工作区"] .static-plan'))`,'workspace');
   assert.equal(await js(`document.querySelectorAll('.automation-group-sidebar, .automation-add-dialog').length`),0,'no separate add-feature sidebar');
+  // Regression: view tabs inherited the generic chip button style and floated above the divider.
+  assert.equal(await js(`(()=>{const list=document.querySelector('.view-tabs').getBoundingClientRect();return Array.from(document.querySelectorAll('.view-tabs [role=tab]')).every(tab=>{const s=getComputedStyle(tab),r=tab.getBoundingClientRect();return s.backgroundColor==='rgba(0, 0, 0, 0)'&&Math.abs(r.bottom-list.bottom)<=1.5;});})()`),true,'view tabs sit on the divider as underline tabs');
+  // Regression: a select and a number/button control in the same grid row had different tops or heights.
+  const misaligned=()=>js(`(()=>{const boxes=Array.from(document.querySelectorAll('.static-plan select, .static-plan input:not([type=checkbox]):not([type=radio]), .static-plan .automation-delay-trigger')).filter(e=>e.getClientRects().length).map(e=>{const r=e.getBoundingClientRect();return {e,top:Math.round(r.top),bottom:Math.round(r.bottom),h:Math.round(r.height)};});const bad=[];for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){const a=boxes[i],b=boxes[j];if(Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>0&&(a.top!==b.top||a.h!==b.h))bad.push((a.e.getAttribute('aria-label')||a.e.className)+' / '+(b.e.getAttribute('aria-label')||b.e.className));}return bad;})()`);
+  assert.deepEqual(await misaligned(),[],'controls sharing a row are aligned at 1500px');
   assert.deepEqual(await js(`Array.from(document.querySelectorAll('.plan-step-title h3'),h=>h.textContent)`),['目标','起点与测种','搜索与过帧','撞帧与判闪','未出闪后'],'steps follow the run order');
   assert.equal(await js(`document.querySelector('#static-step-outcome').contains(document.querySelector('#static-feature-escape'))&&document.querySelector('#static-step-outcome').contains(document.querySelector('#static-feature-reverse'))`),true,'non-shiny features sit in the non-shiny step');
   assert.equal(await js(`document.querySelector('#static-step-search').contains(document.querySelector('#static-feature-sync'))&&document.querySelector('#static-step-search').contains(document.querySelector('#static-feature-exit'))`),true,'search-stage features sit in the search step');
@@ -102,6 +107,7 @@ app.whenReady().then(async()=>{
   // Supported window sizes.
   main.setSize(1100,680);await delay(250);
   await noOverflow('1100px overflow');
+  assert.deepEqual(await misaligned(),[],'controls sharing a row are aligned at 1100px');
   assert.equal(await js(`(()=>{const rail=document.querySelector('.workspace-right-rail').getBoundingClientRect(),primary=document.querySelector('.workspace-primary').getBoundingClientRect();return rail.left>=primary.right-1&&rail.width>200;})()`),true,'video rail stays beside the task at 1100px');
   assert.equal(await js(`(()=>{const bar=document.querySelector('.run-bar').getBoundingClientRect();const start=Array.from(document.querySelectorAll('.run-bar button')).find(b=>b.textContent.includes('开始'));return start.getBoundingClientRect().right<=bar.right&&bar.top>=0;})()`),true,'run bar fits');
   await shot('static-prepare-1100x680.png');
