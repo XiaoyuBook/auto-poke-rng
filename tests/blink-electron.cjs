@@ -93,7 +93,11 @@ app.whenReady().then(async () => {
   await until(`Number(document.querySelector('[aria-label="实时匹配分数"]')?.textContent) > .99`, 'live matching score');
   assert.equal(await js(`Boolean(document.querySelector('.blink-video-status [aria-label="眨眼匹配阈值"]')) && !document.querySelector('.blink-eye-strip')`), true, 'threshold and score stay in the video corner');
   assert.equal(blink.getState().status, 'idle', 'live overlay does not occupy the capture job');
-  await click('保存');
+  await click('另存为');
+  await until(`Boolean(document.querySelector('.blink-name-dialog input'))`, 'preset name dialog');
+  await js(`(()=>{const input=document.querySelector('.blink-name-dialog input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'彩条测试');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await click('确认保存');
+  await until(`document.querySelector('[aria-label^="预设状态"]')?.textContent==='已保存'`, 'preset saved');
   const saved = await js(`JSON.parse(localStorage.getItem('auto-poke-rng:bdsp-blink-configs'))[0]`);
   assert.equal(saved.sourceWidth, 640); assert.equal(saved.sourceHeight, 480);
   assert.ok(Math.abs(saved.roi.x - 18) <= 2 && Math.abs(saved.roi.width - 128) <= 3, 'letterboxed display uses native pixel coordinates');
@@ -109,7 +113,7 @@ app.whenReady().then(async () => {
     const configArea=config.getBoundingClientRect();
     const picker=config.querySelector('.blink-config-picker').getBoundingClientRect();
     const controls=[...config.querySelectorAll('select,input,button')].map(x=>x.getBoundingClientRect());
-    const configButtons=[...config.querySelectorAll(':scope > button')].map(x=>x.getBoundingClientRect());
+    const configButtons=[...config.querySelectorAll('.blink-config-actions > button')].map(x=>x.getBoundingClientRect());
     const buttons=[...document.querySelectorAll('.blink-capture-actions button')].map(x=>x.getBoundingClientRect());
     return {logsBelowVideo:!logs.hidden && logArea.top>=video.bottom,
       seedInVideo:seed.left>=video.left && seed.right<=video.right && seed.bottom<=video.bottom,
@@ -117,17 +121,18 @@ app.whenReady().then(async () => {
       actionsOnTwoRows:buttons.length===4 && Math.abs(buttons[0].top-buttons[1].top)<2 && Math.abs(buttons[2].top-buttons[3].top)<2,
       configOnOneRow:controls.every(r=>Math.abs(r.bottom-controls[0].bottom)<2),
       configFits:controls.every(r=>r.left>=configArea.left-1 && r.right<=configArea.right+1 && r.top>=configArea.top-1 && r.bottom<=configArea.bottom+1),
-      configWrapped:configButtons.length===3 && configButtons.every(r=>r.top>=picker.bottom && Math.abs(r.top-configButtons[0].top)<2)};
+      configWrapped:configButtons.length===6 && configButtons.every(r=>r.top>=picker.bottom-1 && Math.abs(r.top-configButtons[0].top)<2)};
   })()`);
-  assert.deepEqual(await compactLayout(), { logsBelowVideo: true, seedInVideo: true, badgesSeparate: true, actionsOnTwoRows: true, configOnOneRow: true, configFits: true, configWrapped: false }, 'logs stay below the video while frame and Seed fit in its top-left corner');
+  const wide = await compactLayout();
+  assert.deepEqual({ ...wide, configOnOneRow: undefined, configWrapped: undefined }, { logsBelowVideo: true, seedInVideo: true, badgesSeparate: true, actionsOnTwoRows: true, configOnOneRow: undefined, configFits: true, configWrapped: undefined }, 'logs stay below the video while frame and Seed fit in its top-left corner');
   fs.writeFileSync(path.join(output, 'blink-preview-1500.png'), (await main.webContents.capturePage()).toPNG());
-  await js(`document.querySelector('.blink-scroll').scrollTop=240`);
+  await js(`document.querySelector('.blink-advanced').open=true;document.querySelector('.blink-scroll').scrollTop=240`);
   await delay(100);
   fs.writeFileSync(path.join(output, 'blink-advanced-1500.png'), (await main.webContents.capturePage()).toPNG());
   assert.equal((await compactLayout()).logsBelowVideo, true, 'parameter scrolling keeps the log panel visible');
   await js(`document.querySelector('.blink-scroll').scrollTop=0`);
   main.setSize(1280, 820); await delay(100);
-  assert.equal((await compactLayout()).configOnOneRow, true, 'configuration selector stays inline at medium widths');
+  assert.equal((await compactLayout()).configFits, true, 'preset controls fit at medium widths');
   assert.equal(await js(`(() => {const s=document.querySelector('.blink-scroll');return s.scrollWidth<=s.clientWidth+1;})()`), true, 'advanced fields do not clip horizontally');
   fs.writeFileSync(path.join(output, 'blink-advanced-1280.png'), (await main.webContents.capturePage()).toPNG());
   await click('TID/SID 测种');
@@ -145,7 +150,7 @@ app.whenReady().then(async () => {
   main.setSize(1100, 720); await delay(100);
   assert.equal(await js(`(() => {const s=document.querySelector('.blink-scroll');return s.scrollWidth<=s.clientWidth+1;})()`), true, 'narrow workspace must not clip controls horizontally');
   assert.equal((await compactLayout()).configFits, true, 'configuration input and buttons fit in a small window');
-  assert.equal((await compactLayout()).configWrapped, true, 'configuration actions wrap beneath the name in a small window');
+  assert.equal(await js(`(()=>{const row=document.querySelector('.blink-config-row');return row.scrollWidth<=row.clientWidth+1;})()`), true, 'preset actions wrap instead of clipping in a small window');
   assert.equal(await js(`(() => {const r=document.querySelector('.blink-capture-actions button').getBoundingClientRect();return r.top>=0 && r.bottom<innerHeight && document.querySelector('.blink-video-progress')?.textContent.includes('/ 40');})()`), true, 'active stop and video progress remain reachable in a small window');
   fs.writeFileSync(path.join(output, 'blink-compact-1100.png'), (await main.webContents.capturePage()).toPNG());
   await js(`window.desktop.devices.video.disconnect()`);

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
-  Check, ChevronDown, CircleHelp, Dices, Eye, FileClock, Gamepad2, Home, Keyboard, Maximize2,
-  MonitorPlay, PanelLeftClose, PanelLeftOpen, ScanText, Search, Settings, TerminalSquare, Tv,
+  Check, ChevronDown, CircleHelp, Crosshair, Dices, Eye, FileClock, Gamepad2, Home, IdCard, Keyboard, Maximize2,
+  MonitorPlay, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ScanText, Search, Settings, Table2, TerminalSquare, Tv,
 } from 'lucide-react';
+import { RunIndicator, type RunTask } from './components/RunIndicator';
+import { frlgRunBusy, type FrlgRunState } from './frlgExecution';
 import { CommandPalette, type CommandAction } from './components/CommandPalette';
 import { LogsPanel } from './components/LogsPanel';
 import { FloatingSidePanel, type PanelState, type PanelTool } from './components/FloatingSidePanel';
@@ -10,7 +12,7 @@ import { ScriptWorkspace } from './components/ScriptWorkspace';
 import { ScriptLibrary } from './components/ScriptLibrary';
 import { ToolsDialog } from './components/Tools';
 import { VideoPreview, VideoLabelsButton } from './components/VideoPreview';
-import { createLog, games, isEasyConLog, type GameId, type LogEntry, type Modal, type Page } from './workspace';
+import { createLog, formatElapsed, games, isEasyConLog, type GameId, type LogEntry, type Modal, type Page } from './workspace';
 import { usePanelWindows } from './usePanelWindows';
 import { useScriptLibrary } from './useScriptLibrary';
 import { parentFolder, scriptError } from './scriptLibrary';
@@ -55,6 +57,16 @@ function readVideoWidth() {
   } catch { /* Use the responsive default when local storage is unavailable. */ }
   return clampVideoWidth(window.innerWidth * 0.30);
 }
+// Pages that work offline and need width default to a collapsed rail; the video
+// element stays mounted so the stream and overlays keep running.
+const railKey = (view: string) => 'auto-poke-rng:rail-collapsed:' + view;
+function readRailCollapsed(view: string) {
+  try {
+    const saved = localStorage.getItem(railKey(view));
+    if (saved !== null) return saved === 'true';
+  } catch { /* Fall back to the page default. */ }
+  return view === '定点数据' || view === '自动流程/candidates';
+}
 
 export default function App({ connections = initialConnections }: { connections?: DeviceConnections }) {
   if (new URLSearchParams(window.location.search).get('window') === 'controller-overlay') {
@@ -86,6 +98,16 @@ export default function App({ connections = initialConnections }: { connections?
   const [bdspProfile, setBdspProfile] = useBdspProfile();
   const frlgSaves = useFrlgSaves();
   const [frlgTargetIntent, setFrlgTargetIntent] = useState<FrlgTargetIntent | null>(null);
+  const [staticSeedRequest, setStaticSeedRequest] = useState<{ id: number; pair: string[] } | null>(null);
+  const [frlgRun, setFrlgRun] = useState<FrlgRunState | null>(null);
+  useEffect(() => {
+    const api = window.desktop?.frlgAutomation;
+    if (!api) return;
+    let alive = true;
+    void api.getState().then(value => { if (alive) setFrlgRun(value); }).catch(() => {});
+    const unsubscribe = api.onState(value => { if (alive) setFrlgRun(value); });
+    return () => { alive = false; unsubscribe(); };
+  }, []);
   const [gameMenuOpen, setGameMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [run, setRun] = useState<ScriptRun | null>(null);
@@ -124,6 +146,8 @@ export default function App({ connections = initialConnections }: { connections?
   const [toast, setToast] = useState('');
   const [videoContextMenu, setVideoContextMenu] = useState<{ x: number; y: number } | null>(null);
   const [videoWidth, setVideoWidth] = useState(readVideoWidth);
+  const [railCollapsedPages, setRailCollapsedPages] = useState<Record<string, boolean>>({});
+  const [staticView, setStaticView] = useState<'prepare' | 'run' | 'candidates'>('prepare');
   const [labelReferenceHost, setLabelReferenceHost] = useState<HTMLDivElement | null>(null);
   const [ocrOverlayHost, setOcrOverlayHost] = useState<HTMLDivElement | null>(null);
   const [ocrPreviewHost, setOcrPreviewHost] = useState<HTMLDivElement | null>(null);
@@ -139,6 +163,13 @@ export default function App({ connections = initialConnections }: { connections?
   useEffect(() => {
     if (automaticSeed) blink.setConfig(current => ({ ...current, seed: automaticSeed.split(' ') }));
   }, [automaticSeed, blink.setConfig]);
+  const railView = page === '自动流程' && game === 'bdsp' && automationTab === 'static' ? '自动流程/' + staticView : page;
+  const railCollapsed = railCollapsedPages[railView] ?? readRailCollapsed(railView);
+  const toggleRail = () => {
+    const next = !railCollapsed;
+    setRailCollapsedPages(current => ({ ...current, [railView]: next }));
+    try { localStorage.setItem(railKey(railView), String(next)); } catch { /* Keep the choice for this session. */ }
+  };
   const switcher = useRef<HTMLDivElement>(null);
   const gameButton = useRef<HTMLButtonElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
@@ -347,6 +378,19 @@ export default function App({ connections = initialConnections }: { connections?
     selectAutomationTab(kind);
     navigateToPage('自动流程');
   };
+  // Opens a running task even when another game is being viewed.
+  const viewTask = (taskGame: GameId, nextPage: Page, kind?: AutomationKind) => {
+    if (taskGame !== game) { setGame(taskGame); addLog('已切换查看：' + games.find(item => item.id === taskGame)!.label + '。'); }
+    if (kind) selectAutomationTab(kind);
+    setPage(nextPage);
+    setVisitedPages(current => new Set(current).add(nextPage));
+    if (inlineLabelsOpen) setVideoLabelsOpen(false);
+  };
+  const sendSeedToStatic = (pair: string[]) => {
+    setStaticSeedRequest({ id: Date.now(), pair: [...pair] });
+    navigateToPage('定点数据');
+    addLog('已把眨眼捕获的 Seed 填入定点数据，点击“生成”查看候选。', '系统', 'success');
+  };
 
   const toggleVideoLabels = () => {
     setVideoLabelsOpen(!panelWindows.videoLabelsOpen);
@@ -518,18 +562,45 @@ export default function App({ connections = initialConnections }: { connections?
     addLog('录制完成，输入已写入当前脚本。', '手柄');
   };
 
+  const automationState = automation.snapshot?.state;
+  const runTasks: RunTask[] = [
+    ...(runningAutomationKind ? [{
+      id: 'bdsp-automation', gameLabel: '珍钻复刻', title: runningAutomationKind === 'tid' ? '自动 TID' : '自动定点',
+      detail: game === 'bdsp' ? [automationState?.progress?.loop_index ? `第 ${automationState.progress.loop_index} 轮` : '', automationState?.progress?.phase || automationState?.message || ''].filter(Boolean).join(' · ') : '',
+      stopLabel: `停止珍钻复刻 · ${runningAutomationKind === 'tid' ? '自动 TID' : '自动定点'}`, stopping: automationState?.status === 'stopping',
+      current: game === 'bdsp' && page === '自动流程', onStop: () => void Promise.resolve(automation.api?.stop()).catch(error => setToast(error instanceof Error ? error.message : String(error))),
+      onView: () => viewTask('bdsp', '自动流程', runningAutomationKind),
+    }] : []),
+    ...(frlgRunBusy(frlgRun) ? [{
+      id: 'frlg-automation', gameLabel: '火叶', title: '自动流程', detail: game === 'frlg' ? frlgRun?.message || '' : '',
+      stopLabel: '停止火叶 · 自动流程', stopping: frlgRun?.status === 'stopping', current: game === 'frlg' && page === '自动流程',
+      onStop: () => void Promise.resolve(window.desktop?.frlgAutomation?.stop()).then(value => value && setFrlgRun(value)).catch(error => setToast(error instanceof Error ? error.message : String(error))),
+      onView: () => viewTask('frlg', '自动流程'),
+    }] : []),
+    ...(blink.busy && !automationBusy(automationState) ? [{
+      id: 'bdsp-blink', gameLabel: '珍钻复刻', title: ['tracking', 'countdown', 'timeline'].includes(blink.state.status) ? '眨眼推进' : '眨眼捕获',
+      detail: '', stopLabel: '停止珍钻复刻 · 眨眼捕获', stopping: blink.state.status === 'stopping', current: game === 'bdsp' && page === '眨眼捕获',
+      onStop: () => void blink.stop(), onView: () => viewTask('bdsp', '眨眼捕获'),
+    }] : []),
+    ...(run ? [{
+      id: 'script-run', gameLabel: '脚本', title: run.scriptName, detail: formatElapsed(elapsed),
+      stopLabel: `停止脚本 · ${run.scriptName}`, current: page === '脚本编辑', onStop: toggleRunning, onView: () => navigateToPage('脚本编辑'),
+    }] : []),
+  ];
+
   const actions: CommandAction[] = [
     { label: '首页', keywords: 'home', icon: <Home size={16} />, run: () => navigateToPage('首页') },
     { label: '脚本编辑', keywords: 'script editor', icon: <TerminalSquare size={16} />, run: () => navigateToPage('脚本编辑') },
     ...(game === 'bdsp' ? [
-      { label: '自动流程', keywords: 'automation', icon: <Dices size={16} />, run: () => navigateToPage('自动流程') },
-      { label: '自动定点', keywords: 'automation static', icon: <Dices size={16} />, run: () => navigateToAutomation('static') },
-      { label: '自动 TID', keywords: 'automation tid', icon: <Dices size={16} />, run: () => navigateToAutomation('tid') },
-      { label: '定点数据', keywords: 'static pokemon pokefinder encounter', icon: <Dices size={16} />, run: () => navigateToPage('定点数据') },
+      { label: '自动流程', keywords: 'automation', icon: <Crosshair size={16} />, run: () => navigateToPage('自动流程') },
+      { label: '自动定点', keywords: 'automation static', icon: <Crosshair size={16} />, run: () => navigateToAutomation('static') },
+      { label: '自动定点 · 逃跑续搜', keywords: 'escape continue 未出闪 逃跑 续搜', icon: <Crosshair size={16} />, run: () => { navigateToAutomation('static'); requestAnimationFrame(() => document.getElementById('static-feature-escape')?.scrollIntoView({ block: 'center' })); } },
+      { label: '自动 TID', keywords: 'automation tid', icon: <IdCard size={16} />, run: () => navigateToAutomation('tid') },
+      { label: '定点数据', keywords: 'static pokemon pokefinder encounter', icon: <Table2 size={16} />, run: () => navigateToPage('定点数据') },
       { label: '闪光反查区域', keywords: 'ocr recognition shiny roi', icon: <ScanText size={16} />, run: () => navigateToPage('闪光反查区域') },
       { label: '眨眼捕获', keywords: 'blink seed project xs', icon: <Eye size={16} />, run: () => navigateToPage('眨眼捕获') },
     ] : game === 'frlg' ? [
-      { label: '自动流程', keywords: 'FRLG automation static stationary encounter', icon: <Dices size={16} />, run: () => navigateToPage('自动流程') },
+      { label: '自动流程', keywords: 'FRLG automation static stationary encounter', icon: <Crosshair size={16} />, run: () => navigateToPage('自动流程') },
     ] : []),
     { label: '视频预览', keywords: 'video preview', icon: <MonitorPlay size={16} />, run: () => showPanel('video') },
     { label: '日志中心', keywords: 'logs history', icon: <FileClock size={16} />, run: () => showPanel('logs') },
@@ -584,11 +655,18 @@ export default function App({ connections = initialConnections }: { connections?
 
         <nav className="sidebar-nav" aria-label="工作区">
           <NavItem label="首页" icon={<Home size={16} />} active={page === '首页'} onClick={() => navigateToPage('首页')} />
-          <NavItem label="脚本编辑" icon={<TerminalSquare size={16} />} active={page === '脚本编辑'} onClick={() => navigateToPage('脚本编辑')} />
-          {game === 'bdsp' && <NavItem label="定点数据" icon={<Dices size={16} />} active={page === '定点数据'} onClick={() => navigateToPage('定点数据')} />}
-          {['bdsp', 'frlg'].includes(game) && <NavItem label="自动流程" icon={<Dices size={16} />} active={page === '自动流程'} onClick={() => navigateToPage('自动流程')} />}
-          {game === 'bdsp' && <NavItem label="闪光反查区域" icon={<ScanText size={16} />} active={page === '闪光反查区域'} onClick={() => navigateToPage('闪光反查区域')} />}
-          {game === 'bdsp' && <NavItem label="眨眼捕获" icon={<Eye size={16} />} active={page === '眨眼捕获'} onClick={() => navigateToPage('眨眼捕获')} />}
+          {game === 'bdsp' && <>
+            <div className="nav-group" aria-hidden="true">离线计算</div>
+            <NavItem label="定点数据" icon={<Table2 size={16} />} active={page === '定点数据'} onClick={() => navigateToPage('定点数据')} />
+          </>}
+          {['bdsp', 'frlg'].includes(game) && <>
+            <div className="nav-group" aria-hidden="true">{game === 'bdsp' ? '需要设备' : '自动化'}</div>
+            {game === 'bdsp' && <NavItem label="眨眼捕获" icon={<Eye size={16} />} active={page === '眨眼捕获'} onClick={() => navigateToPage('眨眼捕获')} running={blink.busy} />}
+            <NavItem label="自动流程" icon={<Crosshair size={16} />} active={page === '自动流程'} onClick={() => navigateToPage('自动流程')} running={game === 'bdsp' ? !!runningAutomationKind : frlgRunBusy(frlgRun)} />
+            {game === 'bdsp' && <NavItem label="闪光反查区域" icon={<ScanText size={16} />} active={page === '闪光反查区域'} onClick={() => navigateToPage('闪光反查区域')} />}
+          </>}
+          <div className="nav-group" aria-hidden="true">工具</div>
+          <NavItem label="脚本编辑" icon={<TerminalSquare size={16} />} active={page === '脚本编辑'} onClick={() => navigateToPage('脚本编辑')} running={!!run} />
         </nav>
         <footer className="sidebar-footer">
           <span className="brand-mark" aria-hidden="true" />
@@ -605,14 +683,18 @@ export default function App({ connections = initialConnections }: { connections?
             {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </IconButton>
           <h1>{page}</h1>
+          <span className="topbar-game" title={'当前查看：' + activeGame.label}>{activeGame.label}</span>
           <div className="topbar-actions">
-            {runningAutomationKind && <button className="button" disabled={automation.snapshot?.state.status === 'stopping'} onClick={() => void automation.api?.stop()}>{game !== 'bdsp' && '珍钻复刻 · '}{runningAutomationKind === 'tid' ? '自动 TID' : '自动定点'}运行中 · 停止</button>}
+            <RunIndicator tasks={runTasks} />
             <button className="search-trigger" title="快速查找 (Ctrl+K)" aria-label="快速查找" onClick={() => setPaletteOpen(true)}><Search size={15} /><kbd>Ctrl K</kbd></button>
             {!automationBusy(automation.snapshot?.state) && <span className="run-state"><span className={'status-dot ' + (run || recording || blinkBusyInView ? 'success' : '')} />{run ? run.folder + (window.desktop?.devices ? ' · 运行中' : ' · 演示运行中') : recording ? '录制预览中' : blinkBusyInView ? ['tracking', 'countdown', 'timeline'].includes(blink.state.status) ? `当前帧数 ${(blink.state.tracking?.advances ?? blink.state.result?.baselineAdvances)?.toLocaleString() ?? '—'}` : blink.state.mode === 'preview' ? '眨眼识别预览' : '眨眼捕获中' : '待命'}</span>}
+            <button className={'icon-button rail-toggle' + (railCollapsed ? ' active' : '')} type="button" aria-pressed={!railCollapsed} aria-label={railCollapsed ? '展开视频与日志栏' : '收起视频与日志栏'} title={railCollapsed ? '展开视频与日志栏（视频保持连接）' : '收起视频与日志栏，给当前页面更多宽度'} onClick={toggleRail}>
+              {railCollapsed ? <PanelRightOpen size={16} /> : <PanelRightClose size={16} />}
+            </button>
           </div>
         </header>
 
-        <div className="workspace-content" data-labels-open={inlineLabelsOpen || undefined} data-automation-workspace={page === '自动流程' || undefined} style={{ '--video-width': `${videoWidth}px` } as CSSProperties}>
+        <div className="workspace-content" data-page={page} data-rail-collapsed={railCollapsed || undefined} data-labels-open={inlineLabelsOpen || undefined} data-automation-workspace={page === '自动流程' || undefined} style={{ '--video-width': `${videoWidth}px` } as CSSProperties}>
           <div className="workspace-primary">
             <div className="workspace-page" hidden={inlineLabelsOpen}>
               {page === '脚本编辑' && <ScriptWorkspace scriptId={library.active?.path || ''} scriptName={library.active?.name || ''} script={script}
@@ -630,14 +712,14 @@ export default function App({ connections = initialConnections }: { connections?
                   <button type="button" onClick={() => selectAutomationTab(runningAutomationKind)}>返回运行页</button>
                 </div>}
                 {game === 'bdsp' && <>
-                  {visitedAutomationTabs.has('static') && <div className="automation-page automation-hub-panel" id="automation-panel-static" hidden={automationTab !== 'static'}><AutomationWorkspace kind="static" profile={bdspProfile} blinkConfig={blink.config} blinkConfigs={blink.configs} openLogs={() => showPanel('logs')} onSwitchKind={() => selectAutomationTab('tid')} /></div>}
+                  {visitedAutomationTabs.has('static') && <div className="automation-page automation-hub-panel" id="automation-panel-static" hidden={automationTab !== 'static'}><AutomationWorkspace kind="static" profile={bdspProfile} blinkConfig={blink.config} blinkConfigs={blink.configs} devices={devices} openLogs={() => showPanel('logs')} onSwitchKind={() => selectAutomationTab('tid')} onOpenBlink={() => navigateToPage('眨眼捕获')} onOpenScripts={() => navigateToPage('脚本编辑')} onViewChange={setStaticView} /></div>}
                   {visitedAutomationTabs.has('tid') && <div className="automation-page automation-hub-panel" id="automation-panel-tid" hidden={automationTab !== 'tid'}><AutomationWorkspace kind="tid" profile={bdspProfile} blinkConfig={blink.config} blinkConfigs={blink.configs} openLogs={() => showPanel('logs')} onSwitchKind={() => selectAutomationTab('static')} /></div>}
                 </>}
                 {game === 'frlg' && <FrlgAutomationWorkspace profile={frlgSaves.active} targetIntent={frlgTargetIntent} onTargetConsumed={() => setFrlgTargetIntent(null)} onOpenLogs={() => showPanel('logs')} />}
               </div>}
               {visitedPages.has('闪光反查区域') && <div hidden={game !== 'bdsp' || page !== '闪光反查区域'}><OcrWorkspace overlayTarget={bdspVideoOverlayActive && page === '闪光反查区域' ? ocrOverlayHost : null} previewTarget={game === 'bdsp' && page === '闪光反查区域' ? ocrPreviewHost : null} /></div>}
-              {page === '定点数据' && <StaticDataWorkspace profile={bdspProfile} onLog={message => addLog(message, '系统', 'success')} />}
-              {game === 'bdsp' && page === '眨眼捕获' && <BlinkWorkspace blink={blink} video={devices.video} />}
+              {visitedPages.has('定点数据') && game === 'bdsp' && <div className="static-data-page" hidden={page !== '定点数据'}><StaticDataWorkspace profile={bdspProfile} seedRequest={staticSeedRequest} onLog={message => addLog(message, '系统', 'success')} /></div>}
+              {game === 'bdsp' && page === '眨眼捕获' && <BlinkWorkspace blink={blink} video={devices.video} onSendSeed={sendSeedToStatic} />}
               {page === '首页' && (game === 'bdsp' ? <BdspHomeWorkspace profile={bdspProfile} onChange={setBdspProfile} onOpenScript={() => navigateToPage('脚本编辑')} /> : game === 'frlg' ? <FrlgHomeWorkspace saves={frlgSaves} onOpenAutomation={route => { setFrlgTargetIntent(route ? { profileId: frlgSaves.activeId, route } : null); navigateToPage('自动流程'); }} /> : <SwshHomeWorkspace onOpenScript={() => navigateToPage('脚本编辑')} />)}
             </div>
             <section className="workspace-labels" aria-label="标签工作区" hidden={!inlineLabelsOpen}>
@@ -706,6 +788,6 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
   return <button className="icon-button" type="button" title={label} aria-label={label} onClick={onClick}>{children}</button>;
 }
 
-function NavItem({ label, icon, active, onClick }: { label: string; icon: ReactNode; active: boolean; onClick: () => void }) {
-  return <button className={'nav-item ' + (active ? 'active' : '')} title={label} aria-current={active ? 'page' : undefined} onClick={onClick}>{icon}<span>{label}</span></button>;
+function NavItem({ label, icon, active, onClick, running = false }: { label: string; icon: ReactNode; active: boolean; onClick: () => void; running?: boolean }) {
+  return <button className={'nav-item ' + (active ? 'active' : '')} title={label} aria-current={active ? 'page' : undefined} onClick={onClick}>{icon}<span>{label}</span>{running && <i className="nav-running" aria-hidden="true" />}</button>;
 }

@@ -25,6 +25,7 @@ import { defaultFrlgSaveProfile, type FrlgSaveProfile } from '../frlgProfile';
 import { frlgEffectiveRunOptions, frlgRunBusy, loadFrlgRunOptions, type FrlgRunOptions, type FrlgRunState } from '../frlgExecution';
 import { FrlgRunSettings } from './FrlgRunSettings';
 import { FrlgBingoBoard } from './FrlgBingoBoard';
+import { useDevices } from '../useDevices';
 
 type PlanResult = FrlgPlannerResult;
 type FrlgTarget = FrlgStaticTarget | FrlgWildTarget;
@@ -88,6 +89,7 @@ export function FrlgAutomationWorkspace({ profile = defaultFrlgSaveProfile, onOp
   const [run, setRun] = useState<FrlgRunState | null>(null);
   const [options, setOptions] = useState<FrlgRunOptions>(() => loadFrlgRunOptions(profileId));
   const running = frlgRunBusy(run);
+  const devices = useDevices();
   const locked = busy || running;
   const bingoRun = run?.profileId === profileId ? run : null;
   useEffect(() => { setOptions(loadFrlgRunOptions(profileId)); }, [profileId]);
@@ -246,14 +248,19 @@ export function FrlgAutomationWorkspace({ profile = defaultFrlgSaveProfile, onOp
       setRequest(current => ({ ...current, ability: 'Any' }));
     }
   }, [abilityOptions, request.ability]);
+  // Searching is offline; starting needs a covered plan plus both devices.
+  const startBlocker = !result ? '先点目标卡片设置条件，搜索并生成方案（无需设备）'
+    : !result.route_support.can_start ? '当前方案的路线尚未支持自动运行'
+    : devices.video.status !== 'connected' ? '开始前需要连接视频源'
+    : devices.controller.status !== 'connected' ? '开始前需要连接伊机控' : '';
   return <section className="automation-workspace frlg-automation-workspace" aria-label="火叶自动流程工作区">
     <header className="automation-heading frlg-automation-heading">
       <div><h2>火叶自动流程</h2><p>搜索目标，执行捕获、反查校准与自动重试。</p></div>
     </header>
-    <div className="automation-toolbar automation-run-toolbar frlg-run-toolbar">
+    <div className="automation-toolbar automation-run-toolbar frlg-run-toolbar run-bar" data-busy={running || undefined}>
       <button type="button" className="button primary" disabled={locked || !result?.route_support.can_start} onClick={() => void startRun()}><Play size={14} />开始运行</button>
-      <button type="button" disabled={!locked} onClick={() => void (running ? stopRun() : cancelSearch())}><Square size={14} />停止</button>
-      <span className="frlg-save-status" role="status">{run && run.status !== 'idle' ? (running && run.progress ? progressLabel(run.progress) : run.message) : busy ? '正在搜索方案' : result ? '搜索完成' : '待命'}</span>
+      <button type="button" className={'button' + (running ? ' danger run-bar-stop' : '')} disabled={!locked} onClick={() => void (running ? stopRun() : cancelSearch())}><Square size={14} />停止</button>
+      <span className="frlg-save-status run-bar-hint" role="status" data-tone={running ? 'run' : startBlocker ? 'err' : 'ok'}>{run && run.status !== 'idle' ? (running && run.progress ? progressLabel(run.progress) : run.message) : busy ? '正在搜索方案' : startBlocker || '方案就绪，可以开始'}</span>
       {run && run.status !== 'idle' && <button type="button" className="text-button" onClick={openRunLogs}>打开日志中心</button>}
     </div>
     {bingoRun?.calibration?.version === 2 && <p className="automation-notice" role="status">V2 · {bingoRun.calibration.state} · 已尝试 {bingoRun.calibration.attempts} 轮：{bingoRun.calibration.reason}</p>}

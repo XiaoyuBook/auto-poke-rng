@@ -58,7 +58,8 @@ function fixture(overrides={}){
   return {scripts,video,frame,label,listeners};
 }
 async function load(){
-  fireEvent.click(await screen.findByRole('button',{name:'已有标签'}));
+  // The first case also pays the cold-start cost of the label list under a parallel run.
+  fireEvent.click(await screen.findByRole('button',{name:'已有标签'},{timeout:5000}));
   await waitFor(()=>expect(screen.getByLabelText('标签名称').value).toBe('已有标签'));
 }
 async function save(scripts){
@@ -146,7 +147,7 @@ test('a late label read from the previous folder cannot become the new folder dr
   const {scripts,label}=fixture();let completeRead;
   scripts.labelRead.mockReturnValue(new Promise(resolve=>{completeRead=resolve;}));
   const view=render(<VideoPreview labelsOpen labelFolder="BDSP" />);
-  fireEvent.click(await screen.findByRole('button',{name:'已有标签'}));
+  fireEvent.click(await screen.findByRole('button',{name:'已有标签'},{timeout:5000}));
   view.rerender(<VideoPreview labelsOpen labelFolder="FRLG" />);
   await act(async()=>completeRead(label));
   expect(screen.getByLabelText('标签名称').value).toBe('');

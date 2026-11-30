@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Database, Download, Dices, Filter, RefreshCw, Sparkles } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, Copy, Database, Download, Dices, Filter, RefreshCw, Sparkles } from 'lucide-react';
 import { CATEGORY_OPTIONS, NATURES_ZH, getCategoryLabel, getStaticTargets, targetAbilityLabel, targetShinyLabel, type StaticCategoryKey } from '../staticData';
 import type { NativeStaticResult, StaticGenerationRequest } from '../desktop';
 import type { BdspProfile } from '../bdspProfile';
@@ -23,7 +23,7 @@ function numeric(text: string, label: string, max: number) {
   return value;
 }
 
-export function StaticDataWorkspace({ profile, onLog }: { profile: BdspProfile; onLog?: (message: string) => void }) {
+export function StaticDataWorkspace({ profile, onLog, seedRequest }: { profile: BdspProfile; onLog?: (message: string) => void; seedRequest?: { id: number; pair: string[] } | null }) {
   const [category, setCategory] = useState<StaticCategoryKey>('starters');
   const [targetKey, setTargetKey] = useState('Turtwig');
   const [seed0, setSeed0] = useState('');
@@ -53,8 +53,21 @@ export function StaticDataWorkspace({ profile, onLog }: { profile: BdspProfile; 
   const [error, setError] = useState(false);
   const [tableSettingsOpen, setTableSettingsOpen] = useState(false);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
+  const [settingsCollapsed, setSettingsCollapsed] = useState(false);
+  const [seedSource, setSeedSource] = useState('');
   const { hidden, setHidden, visible } = useStaticColumns();
   const seedRef = useRef<HTMLInputElement>(null);
+  const generateRef = useRef<HTMLButtonElement>(null);
+  const appliedSeed = useRef<number | null>(null);
+  useEffect(() => {
+    // Blink capture hands over the 64-bit pair only; generation stays an explicit choice.
+    if (!seedRequest || appliedSeed.current === seedRequest.id) return;
+    appliedSeed.current = seedRequest.id;
+    setSeed0(seedRequest.pair[0] || ''); setSeed1(seedRequest.pair[1] || '');
+    setSeedSource('来自眨眼捕获'); setSettingsCollapsed(false);
+    setError(false); setMessage('已填入眨眼捕获的 Seed，确认目标与筛选后点击生成');
+    requestAnimationFrame(() => generateRef.current?.focus());
+  }, [seedRequest]);
   const running = useRef(false);
   const mounted = useRef(true);
   const targetOptions = useMemo(() => getStaticTargets(category, profile.version), [category, profile.version]);
@@ -103,8 +116,10 @@ export function StaticDataWorkspace({ profile, onLog }: { profile: BdspProfile; 
 
   return <section className="static-workspace" aria-label="定点数据工作区">
     <div className="static-settings-content">
-      <header className="static-workspace-heading"><div><Dices size={17} /><div><h2>定点数据</h2><p>使用{profile.version === 'BD' ? '晶灿钻石' : '明亮珍珠'}存档 · TID {profile.tid} / SID {profile.sid}</p></div></div><span className="static-source-badge"><Database size={12} /> PokéFinder · BDSP Static</span></header>
-      <section className="static-config-card" aria-label="定点数据参数">
+      <header className="static-workspace-heading"><div><Dices size={17} /><div><h2>定点数据</h2><p>使用{profile.version === 'BD' ? '晶灿钻石' : '明亮珍珠'}存档 · TID {profile.tid} / SID {profile.sid} · 无需连接设备</p></div></div><span className="static-source-badge"><Database size={12} /> PokéFinder · BDSP Static</span>
+        <button type="button" className="button static-settings-toggle" aria-expanded={!settingsCollapsed} aria-controls="static-config-card" onClick={() => setSettingsCollapsed(value => !value)}>{settingsCollapsed ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />}{settingsCollapsed ? '展开参数' : '收起参数'}</button></header>
+      {settingsCollapsed && <p className="static-settings-summary" role="status"><strong>{target?.species ?? '—'}</strong><span>Seed {seed0 || '—'} / {seed1 || '—'}</span><span>帧 {initialAdvance}–{Number(initialAdvance || 0) + Number(maxAdvances || 0)}</span><span>{skipFilter ? '不筛选' : '按筛选条件'}</span></p>}
+      <section className="static-config-card" id="static-config-card" aria-label="定点数据参数" hidden={settingsCollapsed}>
         <div className="static-target-settings" role="group" aria-label="定点设置">
           <div className="static-target-fields">
             <label>分类<select aria-label="分类" title={getCategoryLabel(category)} value={category} onChange={event => setCategory(event.target.value as StaticCategoryKey)}>{CATEGORY_OPTIONS.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}</select></label>
@@ -120,8 +135,9 @@ export function StaticDataWorkspace({ profile, onLog }: { profile: BdspProfile; 
         </div>
         <div className="static-rng-settings" role="group" aria-label="乱数信息">
           <div className="static-seed-fields">
-            <label>Seed 0<input aria-label="Seed 0" value={seed0} onChange={event => setSeed0(event.target.value.toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 16))} ref={seedRef} spellCheck={false} /></label>
-            <label>Seed 1<input aria-label="Seed 1" value={seed1} onChange={event => setSeed1(event.target.value.toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 16))} spellCheck={false} /></label>
+            <label>Seed 0<input aria-label="Seed 0" className="num" value={seed0} onChange={event => { setSeedSource(''); setSeed0(event.target.value.toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 16)); }} ref={seedRef} spellCheck={false} /></label>
+            <label>Seed 1<input aria-label="Seed 1" className="num" value={seed1} onChange={event => { setSeedSource(''); setSeed1(event.target.value.toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 16)); }} spellCheck={false} /></label>
+            {seedSource && <span className="state-chip static-seed-source" data-tone="ok">{seedSource}</span>}
           </div>
           <div className="static-advance-fields">
             <label>初始帧<input aria-label="初始帧" inputMode="numeric" value={initialAdvance} onChange={event => setInitialAdvance(event.target.value.replace(/\D/g, ''))} /></label>
@@ -149,7 +165,7 @@ export function StaticDataWorkspace({ profile, onLog }: { profile: BdspProfile; 
         </div>
       </section>
       <section className="static-results-card" aria-label="定点搜索结果">
-        <header className="static-results-toolbar"><div className="static-results-actions"><button className="button primary" type="button" onClick={() => void generate()} disabled={generating}><RefreshCw size={13} />{generating ? '生成中' : '生成'}</button>{generating && <button className="button" type="button" onClick={() => void window.desktop?.rng?.cancel().catch(reason => { setError(true); setMessage(String(reason)); })}>取消搜索</button>}<button className="button" type="button" disabled={!results.length} onClick={() => void copy(results)}><Copy size={13} />复制</button><button className="button" type="button" disabled={!results.length} onClick={() => csvDownload(results, resultSpecies, showStats)}><Download size={13} />导出 CSV</button><button className="button" type="button" disabled={!selected} onClick={() => selected && void copy([selected], true)}>复制选中行</button><button className="button" type="button" onClick={() => setTableSettingsOpen(true)}>表格设置</button></div></header>
+        <header className="static-results-toolbar"><div className="static-results-actions"><button ref={generateRef} className="button primary" type="button" onClick={() => void generate()} disabled={generating}><RefreshCw size={13} />{generating ? '生成中' : '生成'}</button>{generating && <button className="button" type="button" onClick={() => void window.desktop?.rng?.cancel().catch(reason => { setError(true); setMessage(String(reason)); })}>取消搜索</button>}<button className="button" type="button" disabled={!results.length} onClick={() => void copy(results)}><Copy size={13} />复制</button><button className="button" type="button" disabled={!results.length} onClick={() => csvDownload(results, resultSpecies, showStats)}><Download size={13} />导出 CSV</button><button className="button" type="button" disabled={!selected} onClick={() => selected && void copy([selected], true)}>复制选中行</button><button className="button" type="button" onClick={() => setTableSettingsOpen(true)}>表格设置</button></div></header>
         <div className="static-results-meta"><span>{results.length} 条结果</span><span className="static-search-status" role={error ? 'alert' : 'status'}>{lookupMessage || message}</span><label className="static-check stats-toggle"><input type="checkbox" checked={showStats} onChange={event => setShowStats(event.target.checked)} />显示能力值</label></div>
         <StaticResultsTable rows={results} columns={visible} showStats={showStats} selectedIndex={selectedIndex} onSelect={setSelectedIndex} onSearchStatus={setLookupMessage}>
           <div className="static-empty-content"><Sparkles size={20} /><strong>{generating ? '搜索中…' : '设置 Seed 和筛选条件后点击生成'}</strong><button className="button" type="button" onClick={() => seedRef.current?.focus()}>设置 Seed 与参数</button></div>

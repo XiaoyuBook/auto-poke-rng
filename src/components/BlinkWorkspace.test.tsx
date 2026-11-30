@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { BlinkWorkspace } from './BlinkWorkspace';
 import { BlinkVideoOverlay } from './BlinkVideoOverlay';
@@ -8,6 +8,9 @@ import { containedPoint, newBlinkConfig, useBlink, type BlinkObservation, type B
 import type { DesktopApi } from '../desktop';
 import type { VideoState } from '../devices';
 
+// jsdom has no native dialog API; Electron provides it.
+HTMLDialogElement.prototype.showModal ||= function (this: HTMLDialogElement) { this.open = true; };
+HTMLDialogElement.prototype.close ||= function (this: HTMLDialogElement) { this.open = false; };
 afterEach(() => { cleanup(); delete window.desktop; localStorage.clear(); vi.restoreAllMocks(); });
 const video: VideoState = { status: 'connected', session: 'one', width: 1920, height: 1080 };
 function setup() {
@@ -83,29 +86,49 @@ it('requires real template/ROI, sends chosen mode and persists saved configurati
   expect(screen.getByRole('status').textContent).toContain('请先捕捉 Seed');
   fireEvent.click(screen.getByRole('button', { name: 'TID/SID 测种' }));
   await waitFor(() => expect(api.start).toHaveBeenCalledWith(expect.objectContaining({ mode: 'munchlax', sourceWidth: 1920, threshold: .9 })));
-  fireEvent.change(screen.getByLabelText('眨眼配置名称'), { target: { value: '洞窟' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  fireEvent.click(screen.getByRole('button', { name: '另存为预设' }));
+  fireEvent.change(screen.getByLabelText('预设名称'), { target: { value: '洞窟' } });
+  fireEvent.click(screen.getByRole('button', { name: '确认保存' }));
   expect(JSON.parse(localStorage.getItem('auto-poke-rng:bdsp-blink-configs')!)[0].name).toBe('洞窟');
-  expect(screen.getByRole('status').textContent).toContain('配置已保存');
+  expect(screen.getByRole('status').textContent).toContain('已另存为“洞窟”');
 });
-it('edits Chinese config names and creates, saves, and selects configurations in the header', async () => {
+// Regression: presets were managed through a name box that doubled as picker and
+// rename field, with no delete, no dirty state and silent overwrites.
+it('manages named presets explicitly: save as, dirty state, select, rename and delete', async () => {
   const api = setup(); render(<api.Harness />);
   await act(async () => {});
   expect(screen.queryByText('校正范围与初始 Seed')).toBeNull();
   expect(screen.queryByLabelText('眨眼搜索起点')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '准备配置' }));
-  fireEvent.change(screen.getByLabelText('眨眼配置名称'), { target: { value: '洞窟眨眼' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
-  fireEvent.click(screen.getByRole('button', { name: '新增配置' }));
-  expect((screen.getByLabelText('眨眼配置名称') as HTMLInputElement).value).toBe('');
-  fireEvent.change(screen.getByLabelText('眨眼配置名称'), { target: { value: '新配置' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
-  fireEvent.click(screen.getByRole('button', { name: '展开眨眼配置' }));
-  expect(screen.getByRole('combobox', { name: '眨眼配置名称' }).getAttribute('aria-expanded')).toBe('true');
-  fireEvent.click(screen.getByRole('option', { name: '洞窟眨眼' }));
-  expect((screen.getByLabelText('眨眼配置名称') as HTMLInputElement).value).toBe('洞窟眨眼');
+  fireEvent.click(screen.getByRole('button', { name: '另存为预设' }));
+  fireEvent.change(screen.getByLabelText('预设名称'), { target: { value: '洞窟眨眼' } });
+  fireEvent.click(screen.getByRole('button', { name: '确认保存' }));
+  expect(screen.getByLabelText('预设状态：已保存')).toBeTruthy();
+  expect((screen.getByRole('button', { name: '保存预设' }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('眨眼NPC数'), { target: { value: '2' } });
+  expect(screen.getByLabelText('预设状态：有未保存修改')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '保存预设' }));
+  expect(JSON.parse(localStorage.getItem('auto-poke-rng:bdsp-blink-configs')!)[0]).toMatchObject({ name: '洞窟眨眼', npc: 2 });
+  fireEvent.click(screen.getByRole('button', { name: '新建空白预设' }));
+  expect(screen.getByLabelText('预设状态：草稿 · 未保存')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '另存为预设' }));
+  fireEvent.change(screen.getByLabelText('预设名称'), { target: { value: '洞窟眨眼' } });
+  fireEvent.click(screen.getByRole('button', { name: '确认保存' }));
+  expect(screen.getByRole('alert').textContent).toContain('已有名为“洞窟眨眼”的预设');
+  fireEvent.change(screen.getByLabelText('预设名称'), { target: { value: '新配置' } });
+  fireEvent.click(screen.getByRole('button', { name: '确认保存' }));
+  fireEvent.change(screen.getByLabelText('选择测种预设'), { target: { value: '洞窟眨眼' } });
+  expect((screen.getByLabelText('眨眼NPC数') as HTMLInputElement).value).toBe('2');
   expect((screen.getByRole('button', { name: '捕捉 Seed' }) as HTMLButtonElement).disabled).toBe(false);
-  expect(screen.queryByRole('listbox', { name: '已保存的眨眼配置' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重命名预设' }));
+  fireEvent.change(screen.getByLabelText('预设名称'), { target: { value: '洞窟入口' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存名称' }));
+  expect(JSON.parse(localStorage.getItem('auto-poke-rng:bdsp-blink-configs')!).map((item: { name: string }) => item.name)).toEqual(['新配置', '洞窟入口']);
+  fireEvent.click(screen.getByRole('button', { name: '删除预设' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: '删除预设' })).getByRole('button', { name: '删除预设' }));
+  expect(JSON.parse(localStorage.getItem('auto-poke-rng:bdsp-blink-configs')!).map((item: { name: string }) => item.name)).toEqual(['新配置']);
+  expect(screen.getByLabelText('预设状态：草稿 · 未保存')).toBeTruthy();
+  expect((screen.getByLabelText('眨眼NPC数') as HTMLInputElement).value).toBe('2');
 });
 it('uses the fixed million-step calibration range for legacy configurations', async () => {
   const legacy = { ...newBlinkConfig(), name: '旧配置', eye: 'data:image/png;base64,AAAA', roi: { x: 0, y: 0, width: 50, height: 50 }, sourceWidth: 1920, sourceHeight: 1080, seed: ['12345678', '87654321', '87654321', '12345678'], searchMin: 25, searchMax: 500 };
@@ -114,8 +137,7 @@ it('uses the fixed million-step calibration range for legacy configurations', as
   await act(async () => {});
   fireEvent.click(screen.getByRole('button', { name: '校正' }));
   await waitFor(() => expect(api.start).toHaveBeenCalledWith(expect.objectContaining({ mode: 'reidentify', searchMin: 0, searchMax: 1_000_000 })));
-  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
-  expect(JSON.parse(localStorage.getItem('auto-poke-rng:bdsp-blink-configs')!)[0]).toMatchObject({ searchMin: 0, searchMax: 1_000_000 });
+  expect(api.getBlink().configs[0]).toMatchObject({ searchMin: 0, searchMax: 1_000_000 });
 });
 it('shows capture progress under the video threshold for the selected mode', async () => {
   const api = setup(); render(<api.Harness overlay />);
@@ -148,14 +170,16 @@ it('shows capture progress under the video threshold for the selected mode', asy
 it('persists every original timing parameter and sends them to capture and Timeline', async () => {
   const api = setup(); render(<api.Harness overlay />); await act(async () => {});
   fireEvent.click(screen.getByRole('button', { name: '准备配置' }));
-  expect(screen.getByRole('region', { name: '高级时序' }).querySelector('h3')?.textContent).toContain('高级时序8 项参数');
+  expect(screen.getByRole('group', { name: '高级时序' }).querySelector('h3')?.textContent).toContain('Timeline 时序');
   expect(screen.getByLabelText('眨眼NPC数').closest('details')).toBeNull();
-  expect([...screen.getByRole('region', { name: '高级时序' }).querySelectorAll('.blink-form-fields > label')].slice(-3).map(label => label.textContent?.trim())).toEqual(['宝可梦 NPC 数', '1 PK NPC 校正', '关闭菜单 +1']);
+  fireEvent.click(screen.getByText('Timeline 时序'));
+  expect([...screen.getByRole('group', { name: '高级时序' }).querySelectorAll('.blink-form-fields > label')].slice(-3).map(label => label.textContent?.trim())).toEqual(['宝可梦 NPC 数', '1 PK NPC 校正', '关闭菜单 +1']);
   for (const [label, value] of [['眨眼NPC数', '3'], ['眨眼时间延迟', '.8'], ['眨眼帧数延迟', '13'], ['眨眼帧数延迟2', '27'], ['Timeline NPC 数', '-1'], ['宝可梦 NPC 数', '2']]) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   }
   fireEvent.click(screen.getByLabelText('关闭菜单 +1'));
-  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  // A named draft saves directly under its own name.
+  fireEvent.click(screen.getByRole('button', { name: '保存预设' }));
   const timing = { npc: 3, timeDelay: .8, advanceDelay: 13, advanceDelay2: 27, timelineNpc: -1, pokemonNpc: 2, menuClose: false };
   expect(JSON.parse(localStorage.getItem('auto-poke-rng:bdsp-blink-configs')!)[0]).toMatchObject(timing);
   fireEvent.click(screen.getByRole('button', { name: '捕捉 Seed' }));
@@ -195,7 +219,7 @@ it.each(['recover', 'reidentify', 'munchlax'] as const)('keeps %s capture progre
   const state: BlinkState = { revision: 3, runId: 'one', mode, status: 'capturing', captured: 2, target, blinks: [0,1], intervals: [3,5], message: '捕获中' };
   api.update(state);
   expect(screen.getByRole('status', { name: '眨眼捕捉进度' }).textContent).toContain(`2 / ${target}`);
-  expect((screen.getByRole('button', { name: '保存配置' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: '保存预设' }) as HTMLButtonElement).disabled).toBe(true);
   app.rerender(<api.Harness enabled={false} overlay />);
   expect(api.stop).not.toHaveBeenCalled();
   api.update({ ...state, revision: 4, captured: 3 });

@@ -222,7 +222,41 @@ export function useBlink(video: VideoState, enabled: boolean, viewActive = false
     try { localStorage.setItem(storageKey, JSON.stringify(next)); setConfigs(next); setConfig(saved); setNotice('配置已保存'); }
     catch { setNotice('配置保存失败，本地存储空间不足。'); }
   };
+  const persist = (next: BlinkConfig[], done: string) => {
+    try { localStorage.setItem(storageKey, JSON.stringify(next)); setConfigs(next); setNotice(done); return true; }
+    catch { setNotice('配置保存失败，本地存储空间不足。'); return false; }
+  };
+  // Explicit preset management: the editing draft no longer doubles as the preset list.
+  const saveAs = (rawName: string) => {
+    const name = rawName.trim();
+    if (!name) { setNotice('请输入预设名称。'); return false; }
+    if (configs.some(item => item.name === name)) { setNotice(`已有名为“${name}”的预设，请换一个名称或直接保存覆盖。`); return false; }
+    if (configs.length >= 20) { setNotice('最多保存 20 个预设，请先删除不用的预设。'); return false; }
+    const saved = { ...config, name, ...fixedSearchRange };
+    if (persist([saved, ...configs], `已另存为“${name}”`)) { setConfig(saved); return true; }
+    return false;
+  };
+  const rename = (from: string, rawName: string) => {
+    const name = rawName.trim();
+    if (!name) { setNotice('请输入预设名称。'); return false; }
+    if (name !== from && configs.some(item => item.name === name)) { setNotice(`已有名为“${name}”的预设。`); return false; }
+    if (persist(configs.map(item => item.name === from ? { ...item, name } : item), `已重命名为“${name}”`)) {
+      if (config.name === from) setConfig(current => ({ ...current, name }));
+      return true;
+    }
+    return false;
+  };
+  const remove = (name: string) => {
+    if (persist(configs.filter(item => item.name !== name), `已删除预设“${name}”，当前编辑内容保留为未保存草稿`)) {
+      if (config.name === name) setConfig(current => ({ ...current, name: '' }));
+    }
+  };
+  const select = (name: string) => { const found = configs.find(item => item.name === name); if (found) { setConfig({ ...found }); setNotice(''); } };
+  const savedMatch = configs.find(item => item.name === config.name.trim());
+  // Captured seeds update the draft continuously; they are not preset edits.
+  const dirty = !savedMatch || JSON.stringify({ ...savedMatch, seed: [] }) !== JSON.stringify({ ...config, name: config.name.trim(), seed: [] });
   return { configs, config, setConfig, state, observation, busy, selection, selecting, notice, setNotice, beginSelection, cancelSelection, finishSelection,
+    saveAs, rename, remove, select, dirty, savedName: savedMatch?.name ?? null,
     suppressVideoContextMenu: () => performance.now() < suppressContextMenuUntil.current, run, stop, save, timeline, importConfig };
 }
 export type BlinkController = ReturnType<typeof useBlink>;
