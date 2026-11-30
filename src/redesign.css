@@ -329,6 +329,30 @@ summary:focus-visible { border-radius: 4px; }
 .static-table td[data-tone="muted"] { color: #6f7676; }
 .static-table td { font-variant-numeric: tabular-nums; }
 
+/* ---------- 定点数据：参数区 ----------
+   Controls are sized to what they hold (16-digit seed, 6-digit frame, 2-digit IV)
+   and flow left to right, instead of stretching across the full workspace width. */
+.static-config-card { display: flex; flex-direction: column; gap: 12px; }
+.static-config-card label:not(.static-check), .static-config-card .static-lead-field { display: inline-grid; grid-template-columns: auto auto; justify-content: start; }
+.static-target-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; }
+.static-target-fields, .static-seed-fields, .static-advance-fields, .static-choice-filters, .static-size-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 0; }
+.static-rng-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 32px; margin: 0; }
+.static-target-summary { margin: 0; gap: 4px 14px; }
+.static-config-card select[aria-label="分类"] { width: 130px; }
+.static-config-card select[aria-label="宝可梦"] { width: 170px; }
+.static-target-fields .lead-selector { width: 160px; }
+.static-config-card .static-seed-fields input:not([type="checkbox"]) { width: 152px; }
+.static-config-card .static-advance-fields input:not([type="checkbox"]) { width: 84px; text-align: right; }
+.static-filter-settings { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.static-filter-settings > header { margin: 0; }
+.static-filter-settings .static-link-button { margin-left: 12px; }
+.static-iv-matrix { grid-template-columns: 40px repeat(6, 56px); justify-content: start; gap: 6px 8px; }
+.static-config-card .static-iv-matrix input:not([type="checkbox"]) { width: 56px; }
+.static-config-card .static-choice-filters select { width: 104px; }
+.static-size-filters label > span { display: inline-flex; gap: 6px; }
+.static-config-card .static-size-filters input:not([type="checkbox"]) { width: 60px; }
+.static-filter-settings .static-check { margin-left: 4px; }
+
 /* small window: keep the run bar compact */
 @media (max-width: 1180px) {
   .run-bar .button { padding: 0 9px; }
