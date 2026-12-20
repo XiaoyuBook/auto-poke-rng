@@ -289,3 +289,55 @@ pub fn load_bundle(project_dir: &Path, entry: &str) -> io::Result<ScriptBundle> 
     }
     Ok(bundle)
 }
+
+/// 将源脚本包的两个入口文件、`lib/` 与 `ImgLabel/` 一次性快照到 `dest`（FR-49）。
+/// 拒绝符号链接/目录联接点并限制单文件体积，后续包检、补丁、编译与运行均读取此快照。
+pub fn snapshot_package(source: &Path, dest: &Path) -> io::Result<()> {
+    fn copy_bounded(from: &Path, to: &Path) -> io::Result<()> {
+        let meta = no_link(from)?;
+        if meta.len() > MAX_SCRIPT_FILE_BYTES {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("脚本文件过大（{} 字节）：{}", meta.len(), from.display()),
+            ));
+        }
+        fs::copy(from, to)?;
+        Ok(())
+    }
+    fn copy_dir_bounded(from: &Path, to: &Path) -> io::Result<()> {
+        fs::create_dir_all(to)?;
+        no_link(from)?;
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            let path = entry.path();
+            let meta = no_link(&path)?;
+            let target = to.join(entry.file_name());
+            if meta.is_dir() {
+                copy_dir_bounded(&path, &target)?;
+            } else if meta.is_file() {
+                copy_bounded(&path, &target)?;
+            }
+        }
+        Ok(())
+    }
+    fs::create_dir_all(dest)?;
+    for entry in [Entry::Formal, Entry::Timeline] {
+        let path = source.join(entry.file_name());
+        match fs::symlink_metadata(&path) {
+            Ok(_) => copy_bounded(&path, &dest.join(entry.file_name()))?,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    for dir in ["lib", "ImgLabel"] {
+        let path = source.join(dir);
+        if !no_link(&path)?.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("脚本包缺少 {dir} 目录"),
+            ));
+        }
+        copy_dir_bounded(&path, &dest.join(dir))?;
+    }
+    Ok(())
+}

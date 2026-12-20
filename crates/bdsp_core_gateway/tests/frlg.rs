@@ -1270,3 +1270,64 @@ fn settings_and_commands_validate_nested_keys_enums_and_ranges() {
         );
     }
 }
+
+/// FR-54：关闭指定模式后，`frlg.plan` 与 `frlg.saveSettings` 共用同一份直连草稿校验。
+/// 已填写的非法 `directSeed` 或负数 `directAdvances` 在自动模式下同样被一致拒绝，避免“搜索运行成功但保存失败”。
+#[test]
+fn fr54_plan_and_save_share_direct_draft_validation_when_direct_mode_is_off() {
+    let dir = Temp::new();
+    let core = CoreGateway::new(GatewayOptions::new(&dir.0, dir.0.join("scripts"))).unwrap();
+    let base = json!({
+        "game": "fr_nx", "tid": 0, "sid": 368, "method": "Static 1", "category": "Legend",
+        "pokemon": "Mewtwo", "minAdvances": 3000, "maxAdvances": 100000, "directMode": false,
+    });
+    for (patch, want_msg) in [
+        (json!({"directSeed": "ZZ"}), "指定 Seed 必须是十六进制数"),
+        (
+            json!({"directSeed": "10000"}),
+            "指定 Seed 必须在 0000-FFFF 范围内",
+        ),
+        (json!({"directAdvances": -1}), "指定消耗帧必须为非负整数"),
+    ] {
+        let mut req = base.clone();
+        for (k, v) in patch.as_object().unwrap() {
+            req[k] = v.clone();
+        }
+        let plan_err = serde_json::to_value(
+            core.request("frlg.plan", json!({"request": req}))
+                .expect_err("plan 应拒绝非法直连草稿"),
+        )
+        .unwrap();
+        let save_err = serde_json::to_value(
+            core.request("frlg.saveSettings", json!({"settings": {"request": req}}))
+                .expect_err("saveSettings 应拒绝非法直连草稿"),
+        )
+        .unwrap();
+        assert!(
+            plan_err["message"].as_str().unwrap().contains(want_msg),
+            "{patch}: {plan_err}"
+        );
+        assert!(
+            save_err["message"].as_str().unwrap().contains(want_msg),
+            "{patch}: {save_err}"
+        );
+    }
+    // 有效或留空的草稿在自动模式下两入口均放行。
+    for patch in [
+        json!({"directSeed": null, "directAdvances": null}),
+        json!({"directSeed": "", "directAdvances": null}),
+        json!({"directSeed": "7422", "directAdvances": 25296}),
+    ] {
+        let mut req = base.clone();
+        for (k, v) in patch.as_object().unwrap() {
+            req[k] = v.clone();
+        }
+        request(&core, "frlg.plan", json!({"request": req}));
+        request(
+            &core,
+            "frlg.saveSettings",
+            json!({"settings": {"request": req}}),
+        );
+    }
+    core.shutdown_drain().unwrap();
+}

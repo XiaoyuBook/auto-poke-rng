@@ -140,7 +140,7 @@ pub struct Patched {
     pub libs: [String; 3],
 }
 
-/// 定点可抓捕路线（超梦等 [`crate::project::CAPTURE_REQUIREMENT_SPECIES`]）只改写的两个库文件。
+/// 定点可抓捕路线（超梦、三圣鸟等 [`crate::project::STATIC_CAPTURE_SPECIES`]）只改写的两个库文件。
 pub const CAPTURE_LIB_FILES: [&str; 2] = [LIB_FILES[1], LIB_FILES[2]];
 
 /// 18 号库 `扔球抓捕` 的时差判闪与选球补丁，以及它依赖的 20 号库判断函数（FR-14、FR-26）。

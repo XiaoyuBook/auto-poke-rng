@@ -397,6 +397,83 @@ fn static_capture_target_timing_shiny_records_and_keeps_the_capture_ball() {
     assert!(fixed.pressed("CAPTURE") && !fixed.pressed("A"));
 }
 
+/// FR-47：三圣鸟（144/145/146）同样经过 18 号库 `扔球抓捕`，在正式版与时间轴两个入口下，
+/// 时差判闪都必须录像并保住抓捕球位；不继续抓捕时录像后返回 -1 且不按 A。
+#[test]
+fn fr47_legendary_birds_record_and_keep_the_capture_ball_on_both_entries() {
+    let Some(package) = package() else {
+        eprintln!("未设置 FRLG_SCRIPT_PACKAGE，跳过三圣鸟闪光策略回放");
+        return;
+    };
+    let birds = [
+        (144u16, "Articuno", "144_急冻鸟"),
+        (145u16, "Zapdos", "145_闪电鸟"),
+        (146u16, "Moltres", "146_火焰鸟"),
+    ];
+    for (dex, pokemon, normal_label) in birds {
+        let request = PlanRequest {
+            game: "fr_nx".into(),
+            sid: 25296,
+            method: "Static 1".into(),
+            category: "Legend".into(),
+            pokemon: pokemon.into(),
+            min_advances: 3000,
+            direct_mode: true,
+            direct_seed: Some("7422".into()),
+            direct_advances: Some(25296),
+            ..PlanRequest::default()
+        };
+        let plan = PlanSummary::from_plan(&search_best_plan(&request, &|| false).unwrap()).unwrap();
+        for entry in [Entry::Formal, Entry::Timeline] {
+            for keep in [1u8, 0u8] {
+                let dir = Temp::new(&format!("fr47-{dex}-{keep}"));
+                let project = write_project(
+                    &package,
+                    &dir.0,
+                    entry,
+                    &plan,
+                    &RunOptions {
+                        record_shiny_video: true,
+                        continue_capture_after_shiny: keep == 1,
+                        ..RunOptions::default()
+                    },
+                    json!({}),
+                )
+                .unwrap();
+                let policy = &project.manifest["runtime_overrides"]["non_target_shiny"];
+                assert_eq!(
+                    policy["routes"], "static_capture",
+                    "{pokemon} {entry:?} keep={keep}: {policy}"
+                );
+                let driver = format!(
+                    "$p = 设置普通闪光策略({dex}, 1, 1, 1000)\n$q = 麻痹点到为止配置(0, 0)\n$r = 扔球抓捕({dex}, {keep}, 0)\n$e = 读取最近出闪检测结果()\nPRINT \"RESULT|\" & $r & \"|\" & $e\n"
+                );
+                fs::write(dir.0.join("main.ecs"), driver).unwrap();
+                let mut timing = false;
+                let scores = move |label: &str| match label {
+                    "时差检测" if !timing => {
+                        timing = true;
+                        100
+                    }
+                    "抓捕就绪" if timing => 100,
+                    "我方HP" | "抓获成功" => 100,
+                    name if name == normal_label => 68,
+                    _ => 0,
+                };
+                let run = replay(&dir.0, scores, "");
+                assert!(run.pressed("CAPTURE"), "{pokemon} {entry:?} keep={keep}");
+                if keep == 1 {
+                    assert_eq!(run.result(), "1|1", "{pokemon} {entry:?}");
+                    assert_eq!(run.throw_keys(), ["DOWN", "A", "A"], "{pokemon} {entry:?}");
+                } else {
+                    assert_eq!(run.result(), "-1|1", "{pokemon} {entry:?}");
+                    assert!(!run.pressed("A"), "{pokemon} {entry:?}");
+                }
+            }
+        }
+    }
+}
+
 /// 17 号库 `甜甜香气` 的真实遭遇流程：OCR 读出名称，精灵图判闪后按两个开关决定是否抓捕。
 fn sweet_scent_driver(target: u16, stop: u8, keep: u8) -> String {
     format!(

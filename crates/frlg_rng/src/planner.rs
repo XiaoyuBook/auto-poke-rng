@@ -405,9 +405,8 @@ impl PlanRequest {
             return Err(value_error("全国图鉴编号必须在 1-386 之间"));
         }
         self.check_filters()?;
-        if self.direct_mode {
-            self.check_direct(true)?;
-        }
+        // FR-54 / CFG.5：与 validate_basic 共用同一份直连草稿校验，避免搜索放行但保存拒绝。
+        self.check_direct(self.direct_mode)?;
         let wild = self.method.contains("Wild");
         if wild && self.location.is_empty() {
             return Err(value_error("野生搜索必须选择遭遇地点"));

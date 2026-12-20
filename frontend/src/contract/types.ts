@@ -914,11 +914,20 @@ export interface FrlgPlanRequest {
   gender: string;
   ability: string;
   hiddenType: string;
+  initialSeedResultCount?: number;
+  maxIvCombinations?: number;
   seedMode?: number | null;
   directMode?: boolean;
   directSeed?: string | null;
   directAdvances?: number | null;
   dunsparceThreeSegment?: boolean;
+}
+
+/** 反查扩窗：层数与三层的 Seed 容差、帧半宽。 */
+export interface FrlgReverseExpansion {
+  layers: number;
+  seedTolerances: [number, number, number];
+  frameHalfWidths: [number, number, number];
 }
 
 /** 2.0 运行选项，缺省值与原版 `EasyCon118Options` 相同。 */
@@ -940,6 +949,8 @@ export interface FrlgRunOptions {
   frameParityScheme?: number;
   /** 当前存档已开启神秘礼物：帧奇偶只能用方案 1，预校准帧值单独记录。 */
   mysteryGiftEnabled?: boolean;
+  reverseExpansion?: FrlgReverseExpansion | null;
+  togepiSeedReverseFrameHalfWidth?: number | null;
   recordShinyVideo?: boolean;
   stopOnNonTargetShiny?: boolean;
 }

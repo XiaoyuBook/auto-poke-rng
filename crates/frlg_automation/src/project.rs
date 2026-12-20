@@ -154,6 +154,13 @@ impl PlanSummary {
 pub const CAPTURE_REQUIREMENT_SPECIES: [u16; 11] =
     [97, 101, 143, 150, 175, 243, 244, 245, 249, 250, 386];
 
+/// 静态目标中实际会进入 18 号库 `扔球抓捕` 的物种（FR-47）。
+/// 与界面捕捉准备清单 [`CAPTURE_REQUIREMENT_SPECIES`] 职责分离：144/145/146 三圣鸟
+/// 在 15/16 号库中同样调用 `扔球抓捕`，必须一并应用时差判闪与选球补丁。
+pub const STATIC_CAPTURE_SPECIES: [u16; 14] = [
+    97, 101, 143, 144, 145, 146, 150, 175, 243, 244, 245, 249, 250, 386,
+];
+
 /// 某个方案能否运行、哪些运行选项对它有效（FR-11）。界面按它显示选项，生成前按它清掉无效项。
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -700,7 +707,7 @@ pub fn project_texts(
             .zip(patched.libs)
             .collect();
         policy_routes = Some("wild");
-    } else if CAPTURE_REQUIREMENT_SPECIES.contains(&plan.species_id) {
+    } else if STATIC_CAPTURE_SPECIES.contains(&plan.species_id) {
         let [capture, detector] = shiny_policy::CAPTURE_LIB_FILES.map(read_lib);
         let patched = shiny_policy::configure_capture([&capture?, &detector?])?;
         overrides = shiny_policy::CAPTURE_LIB_FILES
@@ -748,11 +755,97 @@ pub fn write_project_with(
     for (name, text) in &overrides {
         fs::write(out_dir.join(name), text).map_err(|e| format!("无法写入 {name}: {e}"))?;
     }
+    let manifest = project_manifest(
+        package_dir,
+        entry,
+        plan,
+        options,
+        plan_json,
+        precalibration,
+        &configured,
+        &overrides,
+        target_shiny,
+        policy_routes,
+    )?;
+    fs::write(
+        out_dir.join("plan.json"),
+        serde_json::to_string_pretty(&manifest).expect("JSON 可序列化"),
+    )
+    .map_err(|e| format!("无法写入 plan.json: {e}"))?;
+    Ok(Project {
+        dir: out_dir.to_owned(),
+        main,
+        manifest,
+    })
+}
+
+/// 将已基于快照生成并校验的工程文字与清单写入 `out_dir`（FR-49）。
+/// 调用方须已将 `lib/` 与 `ImgLabel/` 快照至 `out_dir`；写入 `main.ecs` 后清理临时拷贝的原入口文件。
+#[allow(clippy::too_many_arguments)]
+pub fn write_frozen_project(
+    source_dir: &Path,
+    out_dir: &Path,
+    entry: Entry,
+    plan: &PlanSummary,
+    options: &RunOptions,
+    plan_json: Value,
+    precalibration: Option<(&Context, &FrameScope, Option<&Record>)>,
+    texts: &ProjectTexts,
+) -> Result<Project, String> {
+    let main = out_dir.join("main.ecs");
+    fs::write(&main, &texts.main).map_err(|e| format!("无法写入 main.ecs: {e}"))?;
+    for (name, text) in &texts.overrides {
+        fs::write(out_dir.join(name), text).map_err(|e| format!("无法写入 {name}: {e}"))?;
+    }
+    let manifest = project_manifest(
+        source_dir,
+        entry,
+        plan,
+        options,
+        plan_json,
+        precalibration,
+        &texts.main,
+        &texts.overrides,
+        texts.target_shiny,
+        texts.policy_routes,
+    )?;
+    fs::write(
+        out_dir.join("plan.json"),
+        serde_json::to_string_pretty(&manifest).expect("JSON 可序列化"),
+    )
+    .map_err(|e| format!("无法写入 plan.json: {e}"))?;
+    for template in [Entry::Formal, Entry::Timeline] {
+        match fs::remove_file(out_dir.join(template.file_name())) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("无法清理临时入口文件: {error}")),
+        }
+    }
+    Ok(Project {
+        dir: out_dir.to_owned(),
+        main,
+        manifest,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn project_manifest(
+    source_dir: &Path,
+    entry: Entry,
+    plan: &PlanSummary,
+    options: &RunOptions,
+    plan_json: Value,
+    precalibration: Option<(&Context, &FrameScope, Option<&Record>)>,
+    configured: &str,
+    overrides: &[(&'static str, String)],
+    target_shiny: Option<u16>,
+    policy_routes: Option<&'static str>,
+) -> Result<Value, String> {
     let sha = crate::sha256_hex;
     let non_target_shiny = (!overrides.is_empty()).then(|| {
         let mut files = serde_json::Map::new();
-        files.insert("main.ecs".into(), json!(sha(&configured)));
-        for (name, text) in &overrides {
+        files.insert("main.ecs".into(), json!(sha(configured)));
+        for (name, text) in overrides {
             files.insert((*name).into(), json!(sha(text)));
         }
         json!({
@@ -764,9 +857,9 @@ pub fn write_project_with(
     });
     let users = user_values(plan, options)?;
     let advanced = advanced_values(plan, options)?;
-    let manifest = json!({
+    Ok(json!({
         "schema": "frlg-run-project/v1",
-        "source": package_dir.display().to_string(),
+        "source": source_dir.display().to_string(),
         "template": entry.file_name(),
         "plan": plan_json,
         "user_values": users.iter().map(|(k, v)| (k.to_string(), v.to_json())).collect::<serde_json::Map<_, _>>(),
@@ -785,15 +878,5 @@ pub fn write_project_with(
             },
         },
         "runtime_overrides": {"non_target_shiny": non_target_shiny},
-    });
-    fs::write(
-        out_dir.join("plan.json"),
-        serde_json::to_string_pretty(&manifest).expect("JSON 可序列化"),
-    )
-    .map_err(|e| format!("无法写入 plan.json: {e}"))?;
-    Ok(Project {
-        dir: out_dir.to_owned(),
-        main,
-        manifest,
-    })
+    }))
 }

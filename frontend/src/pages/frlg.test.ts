@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgSettings } from '../contract/types';
-import { applicableOptions, localRunSupport, restoredRequest, runBlocker, serialSaver, startOptions, withDirectMode, withGame } from './Frlg';
+import { applicableOptions, localRunSupport, restoredOptions, restoredRequest, runBlocker, serialSaver, startOptions, submittedRequest, withDirectMode, withGame } from './Frlg';
 
 const request: FrlgPlanRequest = {
   game: 'fr_nx', tid: 1, sid: 2, method: 'All Wild Methods', category: 'Grass', location: 'Cerulean Cave 1F', pokemon: 'Golbat',
@@ -124,6 +124,58 @@ describe('火红叶绿表单与启动（FR-41）', () => {
         await done[i];
       }
       expect(errors.length).toBe(Array.from({ length: count }, (_, i) => (trial + i) % 3 === 0).filter(Boolean).length);
+    }
+  });
+
+  it('FR-51：老配置里的未知扩展字段在恢复表单、搜索、资格与保存时都被剥离', () => {
+    const filters = ['Any', 'Star', 'Square', 'Star/Square'];
+    const rawRequest = { ...request, future: 'v2' } as unknown as FrlgPlanRequest;
+    const rawOptions = {
+      ...stale,
+      future: { x: 1 },
+      reverseExpansion: { layers: 1, seedTolerances: [1, 2, 3], frameHalfWidths: [4, 5, 6], future: true },
+    } as unknown as FrlgRunOptions;
+    const formRequest = restoredRequest(rawRequest, filters);
+    const formOptions = restoredOptions(rawOptions);
+    const wild = localRunSupport(formRequest, catalog);
+    const planRequest = submittedRequest(formRequest);
+    const eligOptions = applicableOptions(rawOptions, wild);
+    const { run, saved } = startOptions(rawOptions, wild);
+    for (const obj of [formRequest, planRequest]) {
+      expect(obj).not.toHaveProperty('future');
+    }
+    for (const opts of [formOptions, eligOptions, run, saved]) {
+      expect(opts).not.toHaveProperty('future');
+      expect(opts.reverseExpansion).toEqual({ layers: 1, seedTolerances: [1, 2, 3], frameHalfWidths: [4, 5, 6] });
+      expect(opts.reverseExpansion).not.toHaveProperty('future');
+    }
+    // 往返：保存对象中不出现任何未知键，也不丢失已知嵌套字段。
+    expect(saved.reverseExpansion?.frameHalfWidths).toEqual([4, 5, 6]);
+    expect(restoredRequest({ ...request, initialSeedResultCount: 3, maxIvCombinations: 1000 }, filters))
+      .toMatchObject({ initialSeedResultCount: 3, maxIvCombinations: 1000 });
+  });
+
+  it('FR-54：关闭指定模式时在界面草稿里保留直连输入，提交时隔离隐藏的空值、无效值或有效值', () => {
+    for (const draft of [
+      { directSeed: null, directAdvances: null },
+      { directSeed: '', directAdvances: 0 },
+      { directSeed: 'ZZ', directAdvances: -1 },
+      { directSeed: 'ABCD', directAdvances: 5000 },
+    ]) {
+      const enabled = withDirectMode({ ...request, ...draft }, true);
+      const disabled = withDirectMode(enabled, false);
+      // 开关往返：界面草稿保留原值，关闭后提交给搜索、资格、运行与保存的对象不含隐藏直连字段。
+      expect(withDirectMode(disabled, true).directSeed).toBe(draft.directSeed);
+      const sent = submittedRequest(disabled);
+      expect(sent.directMode).toBe(false);
+      expect(sent).not.toHaveProperty('directSeed');
+      expect(sent).not.toHaveProperty('directAdvances');
+      // 重新开启后仍完整提交，由统一校验判定合法性。
+      expect(submittedRequest(enabled)).toMatchObject({
+        directMode: true,
+        directSeed: draft.directSeed,
+        directAdvances: draft.directAdvances ?? 0,
+      });
     }
   });
 });

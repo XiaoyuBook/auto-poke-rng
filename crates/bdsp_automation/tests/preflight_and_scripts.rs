@@ -732,3 +732,73 @@ fn spec09_ordinary_rhs_effects_remain_visible_to_action_type_checks() {
         }
     }
 }
+
+/// FR-48：珍钻复刻自动流程没有安装宿主 `OCR(...)` 函数；入口或导入库静态调用它时
+/// 必须在冻结期拒绝（首键前零报文），不能等到发键后才报“OCR 没有宿主实现”。
+#[test]
+fn fr48_ocr_builtin_is_rejected_before_first_input_in_entry_and_import() {
+    let counterexample = "_目标帧数 = 100\nA 1\n$s = OCR(0, 0, 1, 1, 'eng')\nB 2\n";
+    let mut imported =
+        ScriptBundle::standalone("入口.ecs", "IMPORT \"lib.ecs\"\n_目标帧数 = 100\nA 1\n");
+    imported.libraries.push((
+        "lib/lib.ecs".into(),
+        ScriptBundle::standalone(
+            "lib/lib.ecs",
+            "FUNC 读字(): STRING\nRETURN OCR(0, 0, 1, 1, 'eng')\nENDFUNC\n",
+        )
+        .main,
+    ));
+    let cases = [
+        (
+            "入口反例",
+            ScriptBundle::standalone("过帧.ecs", counterexample),
+            "过帧.ecs:3:",
+        ),
+        (
+            "未执行分支",
+            ScriptBundle::standalone(
+                "分支.ecs",
+                "_目标帧数 = 100\nIF 0\n$s = ocr(0, 0, 1, 1, 'eng')\nENDIF\nA 1\n",
+            ),
+            "分支.ecs:3:",
+        ),
+        ("导入库调用", imported, "lib/lib.ecs:2:"),
+    ];
+    for (case, bundle, location) in cases {
+        for slot in ["advance", "shiny", "naming"] {
+            let error = FrozenScript::compile_for_slot(&bundle, slot).unwrap_err();
+            assert!(
+                error.message.contains(location) && error.message.contains("OCR"),
+                "{case} / {slot}: {error:?}"
+            );
+        }
+    }
+    // 预检与启动入口共用同一份冻结结果：缺少可用的过帧脚本时拒绝且零报文。
+    let transport = MockEasyConTransport::new();
+    let config = HuntConfig::normalize(json!({
+        "start":"capture", "target":{"species":483,"groups":[{}]}, "shinyThresholdSec":0,
+        "scripts":{"advance":"过帧.ecs","shiny":"shiny.txt"}
+    }))
+    .unwrap();
+    let template = template();
+    let checks = HuntPreflight {
+        request: &PreflightRequest::default(),
+        devices: devices(),
+        config: &config,
+        version: GameVersion::Bd,
+        template: Some(TemplateReadiness {
+            kind: SeedKind::Normal,
+            template: &template,
+            capture: CAPTURE,
+        }),
+        transition_template: None,
+        scripts: &FrozenScripts::from([("shiny".into(), script("A 1"))]),
+        estimated_delay: Some(0),
+        delay_update_issue: None,
+        existing_seed: None,
+    };
+    let slot = AutomationRunSlot::default();
+    let admission = prepare_hunt(&checks, &slot, StopPlan::default());
+    assert!(admission.admission.is_err());
+    assert!(transport.reports().is_empty());
+}

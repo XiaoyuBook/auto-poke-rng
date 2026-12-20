@@ -73,10 +73,25 @@ pub(crate) struct FrlgTicket {
 }
 
 impl FrlgTicket {
-    /// 同一次请求仍然有效：未被停止，视频仍是请求时那一代并有 1920×1080 画面，
-    /// 伊机控仍是请求时那一次连接。
-    pub(crate) fn check(&self) -> Result<(), GatewayError> {
+    /// 读包与检查期间的轻量复核（FR-46）：未被停止、视频与伊机控的代数均未变化。
+    /// 尚未连接设备时不会提前报缺少设备，由 [`Self::check`] 在接管前统一核对。
+    pub(crate) fn check_alive(&self) -> Result<(), GatewayError> {
         let stopped = || GatewayError::coded("STOPPED", "已停止，本次运行未启动。");
+        // 先检查具体设备换代，再检查取消标志与工具槽令牌（重连会同时置位取消标志），
+        // 确保断线重连透出准确的设备原因（FR-46）。
+        let output = self.gateway.controller.output();
+        if output.connection_generation != self.controller_generation {
+            return Err(GatewayError::coded(
+                "CONTROLLER_LOST",
+                "伊机控在准备期间断开或重连，本次运行未启动。",
+            ));
+        }
+        if self.gateway.frames.generation() != self.video_generation {
+            return Err(GatewayError::coded(
+                "VIDEO_UNAVAILABLE",
+                "视频在准备期间断开或换源，本次运行未启动。",
+            ));
+        }
         if self.cancelled.load(Ordering::Acquire) {
             return Err(stopped());
         }
@@ -87,18 +102,19 @@ impl FrlgTicket {
         {
             return Err(stopped());
         }
+        Ok(())
+    }
+
+    /// 同一次请求仍然有效：未被停止，视频仍是请求时那一代并有 1920×1080 画面，
+    /// 伊机控仍是请求时那一次连接。
+    pub(crate) fn check(&self) -> Result<(), GatewayError> {
+        self.check_alive()?;
         let output = self.gateway.controller.output();
         if output.baud_rate.is_none() || output.connection_generation != self.controller_generation
         {
             return Err(GatewayError::coded(
                 "CONTROLLER_LOST",
                 "伊机控在准备期间断开或重连，本次运行未启动。",
-            ));
-        }
-        if self.gateway.frames.generation() != self.video_generation {
-            return Err(GatewayError::coded(
-                "VIDEO_UNAVAILABLE",
-                "视频在准备期间断开或换源，本次运行未启动。",
             ));
         }
         crate::frlg::check_video(self.gateway.frames.as_ref(), self.video_generation)
@@ -390,6 +406,16 @@ impl CoreGateway {
         self.script.0.lock().unwrap().active.is_some()
     }
 
+    /// 同一把锁下检查是否已空闲并读取终态快照，避免两次加锁之间线程退出返回陈旧 `running`（FR-55）。
+    #[cfg(test)]
+    pub(crate) fn script_state_if_idle(&self) -> Option<Value> {
+        let session = self.script.0.lock().unwrap();
+        session
+            .active
+            .is_none()
+            .then(|| session.event()["state"].clone())
+    }
+
     pub(crate) fn script_snapshot_event(&self) -> Value {
         self.script.0.lock().unwrap().event()
     }
@@ -413,10 +439,9 @@ impl CoreGateway {
         self.start_script_bundle(bundle, program, None)
     }
 
-    /// 登记一次火红叶绿运行的准备阶段（FR-16、FR-27）。已有脚本或其它交互操作在运行、
-    /// 伊机控未连接、视频当前代没有 1920×1080 画面时拒绝。检查都通过后才动外设：
-    /// 占住交互工具槽、交出手动输入，并按当前连接代预留控制器（封住手动串口，Esc 可紧停）。
-    pub(crate) fn begin_frlg_run(&self) -> Result<FrlgTicket, GatewayError> {
+    /// 首次阻塞操作前登记可取消的火红叶绿启动请求及请求时的设备代（FR-46、AUT.1、AUT.2）。
+    /// 仅占住交互工具槽并登记准备态，不提前预留手柄；读包、校验和编译结束后再调用 [`Self::reserve_frlg_run`]。
+    pub(crate) fn begin_frlg_prepare(&self) -> Result<FrlgTicket, GatewayError> {
         {
             let session = self.script.0.lock().unwrap();
             if session.active.is_some() || session.preparing.is_some() {
@@ -431,16 +456,8 @@ impl CoreGateway {
             .interactive_tools()
             .try_acquire()
             .map_err(crate::capture::interactive_admission_error)?;
-        let output = self.controller.output();
-        if output.baud_rate.is_none() {
-            return Err(GatewayError::new("请先连接伊机控。"));
-        }
-        let controller_generation = output.connection_generation;
+        let controller_generation = self.controller.output().connection_generation;
         let video_generation = self.frames.generation();
-        // 火红叶绿脚本靠识图推进；无视频或分辨率不符时在首键前拒绝，纯编辑器脚本不受此限。
-        crate::frlg::check_video(self.frames.as_ref(), video_generation)
-            .map_err(|reason| GatewayError::coded("VIDEO_UNAVAILABLE", reason))?;
-        self.takeover()?;
         let mut session = self.script.0.lock().unwrap();
         if session.active.is_some() || session.preparing.is_some() {
             return Err(GatewayError::coded(
@@ -448,11 +465,6 @@ impl CoreGateway {
                 "已有脚本在运行或准备中，请先停止。",
             ));
         }
-        // 与自动任务相同：按录制会话、控制器的顺序预留，换代即 ControllerLost。
-        let controller = self
-            .controller
-            .reserve_for_automation(controller_generation)
-            .map_err(GatewayError::from_error)?;
         session.next_frlg_run += 1;
         let run = session.next_frlg_run;
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -469,9 +481,54 @@ impl CoreGateway {
             video_generation,
             controller_generation,
             permit: Some(permit),
-            controller: Some(controller),
+            controller: None,
             armed: true,
         })
+    }
+
+    /// 读包与工程编译完成后复核请求、接管手动输入并预留控制器（FR-16、FR-27、FR-46）。
+    pub(crate) fn reserve_frlg_run(&self, ticket: &mut FrlgTicket) -> Result<(), GatewayError> {
+        ticket.check_alive()?;
+        if self.controller.output().baud_rate.is_none() {
+            return Err(GatewayError::new("请先连接伊机控。"));
+        }
+        // 火红叶绿脚本靠识图推进；无视频或分辨率不符时在接管与首键前拒绝。
+        crate::frlg::check_video(self.frames.as_ref(), ticket.video_generation)
+            .map_err(|reason| GatewayError::coded("VIDEO_UNAVAILABLE", reason))?;
+        #[cfg(test)]
+        if let Some(hook) = self.frlg.takeover_hook.lock().unwrap().take() {
+            hook(self);
+        }
+        ticket.check()?;
+        self.takeover()?;
+        ticket.check()?;
+        let session = self.script.0.lock().unwrap();
+        let current = session
+            .preparing
+            .as_ref()
+            .is_some_and(|p| p.run == ticket.run);
+        if !current || ticket.cancelled.load(Ordering::Acquire) {
+            return Err(GatewayError::coded("STOPPED", "已停止，本次运行未启动。"));
+        }
+        // 与自动任务相同：按录制会话、控制器的顺序预留，换代即 ControllerLost。
+        let controller = self
+            .controller
+            .reserve_for_automation(ticket.controller_generation)
+            .map_err(GatewayError::from_error)?;
+        ticket.controller = Some(controller);
+        drop(session);
+        self.sync_activity();
+        Ok(())
+    }
+
+    /// 登记一次火红叶绿运行的准备阶段（FR-16、FR-27）。已有脚本或其它交互操作在运行、
+    /// 伊机控未连接、视频当前代没有 1920×1080 画面时拒绝。检查都通过后才动外设：
+    /// 占住交互工具槽、交出手动输入，并按当前连接代预留控制器（封住手动串口，Esc 可紧停）。
+    #[cfg(test)]
+    pub(crate) fn begin_frlg_run(&self) -> Result<FrlgTicket, GatewayError> {
+        let mut ticket = self.begin_frlg_prepare()?;
+        self.reserve_frlg_run(&mut ticket)?;
+        Ok(ticket)
     }
 
     /// 火红叶绿是否在准备或运行（占用控制器预留的是它，而不是自动任务）。

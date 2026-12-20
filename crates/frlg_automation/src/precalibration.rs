@@ -491,7 +491,17 @@ fn merge_record(original: Option<&Value>, stored: &Stored, schema: Option<i64>) 
         }
     }
     if let Value::Object(known) = stored.to_json() {
-        merged.extend(known);
+        for (key, value) in known {
+            if key == "context"
+                && let (Some(Value::Object(existing)), Value::Object(updated)) =
+                    (merged.get_mut("context"), &value)
+            {
+                // FR-53：写回已有记录时只覆盖 context 的已知字段，保留其中的扩展字段（CFG.4）。
+                existing.extend(updated.clone());
+            } else {
+                merged.insert(key, value);
+            }
+        }
     }
     Value::Object(merged)
 }
@@ -1523,6 +1533,81 @@ mod tests {
             assert!(store.update(&context(), Some(&MENU), &[("seed_ns1", 1)]).is_err());
             assert_eq!(fs::read_to_string(&path).unwrap(), bad);
         }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// FR-53：更新同一条 schema 2 记录或迁移 schema 1 记录时，只覆盖 context 已知字段，
+    /// 保留记录级与 context 级扩展字段。
+    #[test]
+    fn fr53_update_and_schema_one_migration_preserve_context_extensions() {
+        let dir = temp("fr53");
+        let path = dir.join("precalibration.json");
+        let key = context().key();
+        let schema2 = json!({
+            "schema": 2,
+            "records": {
+                key.clone(): {
+                    "topExtension": true,
+                    "context": {
+                        "game": "fr",
+                        "nx_model": 1,
+                        "seed_mode": 0,
+                        "entry": "FORMAL",
+                        "kind": "WILD",
+                        "seed_startup_scheme": 0,
+                        "future": {"scope": "other"}
+                    },
+                    "seed_ns1": -3,
+                    "frames": {},
+                    "legacy_frames": {}
+                }
+            }
+        });
+        fs::write(&path, schema2.to_string()).unwrap();
+        let store = Store::new(&path);
+        assert_eq!(
+            store.read(&context(), &MENU).unwrap().unwrap().seed_ns1,
+            Some(-3)
+        );
+        store
+            .update(&context(), Some(&MENU), &[("seed_ns1", -4)])
+            .unwrap();
+        let after: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let record = &after["records"][&key];
+        assert_eq!(record["seed_ns1"], -4);
+        assert_eq!(record["topExtension"], true);
+        assert_eq!(record["context"]["future"], json!({"scope": "other"}));
+
+        // schema 1 迁移时同样保留 context.future 与记录级扩展。
+        let legacy = json!({
+            "schema": 1,
+            "records": {
+                key.clone(): {
+                    "topExtension": "legacy",
+                    "context": {
+                        "game": "fr",
+                        "nx_model": 1,
+                        "seed_mode": 0,
+                        "entry": "FORMAL",
+                        "kind": "WILD",
+                        "seed_startup_scheme": 0,
+                        "future": {"from": "schema1"}
+                    },
+                    "seed_ns1": -5,
+                    "frame_ns1": 12
+                }
+            }
+        });
+        fs::write(&path, legacy.to_string()).unwrap();
+        store
+            .update(&context(), Some(&MENU), &[("frame_ns1", 7)])
+            .unwrap();
+        let migrated: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let record = &migrated["records"][&key];
+        assert_eq!(migrated["schema"], 2);
+        assert_eq!(record["topExtension"], "legacy");
+        assert_eq!(record["context"]["future"], json!({"from": "schema1"}));
+        assert_eq!(record["legacy_frames"]["frame_ns1"], 12);
         let _ = fs::remove_dir_all(&dir);
     }
 }

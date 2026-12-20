@@ -174,6 +174,33 @@ impl ScriptProgram {
         &self.labels
     }
 
+    /// 静态出现过的宿主外部能力引用（`@builtin.OCR` 或外部函数 `模块.函数`）及首次出现位置。
+    /// 供未安装 `ScriptExternal` 的入口在首键前拒绝，避免发键后才报缺失宿主实现（FR-48）。
+    pub fn external_references(&self) -> Vec<(String, &ScriptLocation)> {
+        let mut seen = BTreeSet::new();
+        let mut refs = Vec::new();
+        for ins in &self.code {
+            let Op::Call(name, _) = &ins.op else {
+                continue;
+            };
+            let capability = if name.eq_ignore_ascii_case("OCR") {
+                "@builtin.OCR".to_owned()
+            } else if let Some(module) = self
+                .functions
+                .get(name)
+                .and_then(|function| function.external_module.as_deref())
+            {
+                format!("{module}.{name}")
+            } else {
+                continue;
+            };
+            if seen.insert(capability.clone()) {
+                refs.push((capability, &ins.location));
+            }
+        }
+        refs
+    }
+
     /// 按编译顺序只读枚举导入库和入口中完整匹配 `name` 的赋值。无匹配时迭代器为空。
     /// 每个物理写入位置只列一次，包括未调用函数和未执行分支。执行副本替换后仍返回源声明。
     pub fn assignments<'a>(&'a self, name: &'a str) -> impl Iterator<Item = ScriptAssignment<'a>> {

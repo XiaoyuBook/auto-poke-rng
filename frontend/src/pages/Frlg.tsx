@@ -67,13 +67,71 @@ export function withDirectMode(request: FrlgPlanRequest, directMode: boolean): F
   return { ...request, directMode, dunsparceThreeSegment: false, directAdvances: request.directAdvances ?? 0 };
 }
 
-/** 读回已保存的请求：补齐默认值，去掉界面已不提供的筛选与隐藏后不适用的字段，让界面显示与提交一致。 */
+const REQUEST_FIELDS = [
+  'game', 'tid', 'sid', 'method', 'category', 'location', 'pokemon', 'maxAdvances', 'minAdvances',
+  'ivMin', 'ivMax', 'shiny', 'nature', 'gender', 'ability', 'hiddenType', 'initialSeedResultCount',
+  'maxIvCombinations', 'seedMode', 'directMode', 'directSeed', 'directAdvances', 'dunsparceThreeSegment',
+] as const satisfies ReadonlyArray<keyof FrlgPlanRequest>;
+
+const OPTION_FIELDS = [
+  'nxModel', 'paralysis', 'falseSwipe', 'continueCaptureAfterShiny', 'homeBufferAdaptiveThreshold',
+  'seedStartupScheme', 'japaneseStarter', 'seedCalibrationScheme', 'updatePrecalibration',
+  'itemRngMode', 'partyEmptySlots', 'debugLogOutput', 'frameParityScheme', 'mysteryGiftEnabled',
+  'reverseExpansion', 'togepiSeedReverseFrameHalfWidth', 'recordShinyVideo', 'stopOnNonTargetShiny',
+] as const satisfies ReadonlyArray<keyof FrlgRunOptions>;
+
+/** 按已知字段投影搜索请求，剥离旧配置或新版本留下的未知键，避免提交时被后端拒绝（FR-51）。 */
+function pickRequest(saved: Partial<FrlgPlanRequest>): Partial<FrlgPlanRequest> {
+  const out: Record<string, unknown> = {};
+  const source = saved as Record<string, unknown>;
+  for (const key of REQUEST_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(source, key) && source[key] !== undefined) out[key] = source[key];
+  }
+  return out as Partial<FrlgPlanRequest>;
+}
+
+/** 按已知字段投影运行选项及嵌套的 `reverseExpansion`，不透传磁盘扩展字段（FR-51）。 */
+function pickRunOptions(saved: Partial<FrlgRunOptions>): Partial<FrlgRunOptions> {
+  const out: Record<string, unknown> = {};
+  const source = saved as Record<string, unknown>;
+  for (const key of OPTION_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(source, key) || source[key] === undefined) continue;
+    if (key === 'reverseExpansion' && source[key] !== null && typeof source[key] === 'object' && !Array.isArray(source[key])) {
+      const rev = source[key] as Record<string, unknown>;
+      const projected: Record<string, unknown> = {};
+      for (const field of ['layers', 'seedTolerances', 'frameHalfWidths']) {
+        if (Object.prototype.hasOwnProperty.call(rev, field) && rev[field] !== undefined) projected[field] = rev[field];
+      }
+      out[key] = projected;
+    } else {
+      out[key] = source[key];
+    }
+  }
+  return out as Partial<FrlgRunOptions>;
+}
+
+/** 读回已保存的请求：仅投影已知字段、补齐默认值，去掉界面已不提供的筛选与隐藏后不适用的字段（FR-51）。 */
 export function restoredRequest(saved: Partial<FrlgPlanRequest>, shinyFilters: string[]): FrlgPlanRequest {
-  const request = { ...DEFAULT_REQUEST, ...saved };
+  const request = { ...DEFAULT_REQUEST, ...pickRequest(saved) };
   // 旧版页面曾把结果分类 None（只要非闪）当作筛选项，现只提供原版的四项。
   if (!shinyFilters.includes(request.shiny)) request.shiny = 'Any';
   if (!isWild(request.method) || request.pokemon !== 'Dunsparce') request.dunsparceThreeSegment = false;
   return request.directMode ? withDirectMode(request, true) : request;
+}
+
+/** 读回已保存的运行选项：仅投影当前版本认识的字段（含嵌套对象），磁盘扩展仍由后端保留（FR-51）。 */
+export function restoredOptions(saved: Partial<FrlgRunOptions>): FrlgRunOptions {
+  return { ...DEFAULT_OPTIONS, ...pickRunOptions(saved) };
+}
+
+/** 生成实际提交给后端的请求：剥离未知字段；关闭指定模式时隔离隐藏的直连草稿（FR-51、FR-54）。 */
+export function submittedRequest(request: FrlgPlanRequest): FrlgPlanRequest {
+  const next = pickRequest(request) as FrlgPlanRequest;
+  if (!next.directMode) {
+    delete next.directSeed;
+    delete next.directAdvances;
+  }
+  return next;
 }
 
 /** 启动按钮的阻塞原因；空串表示可以启动。资格检查还没返回当前组合的结论时也算阻塞（FR-41）。 */
@@ -106,9 +164,9 @@ const saveSettings = serialSaver(
   (error) => toast(`设置未保存：${errorText(error)}`, 'error', 6000),
 );
 
-/** 去掉对该方案无效的选项，界面隐藏的旧值不随运行提交。 */
+/** 去掉对该方案无效的选项与未知字段，界面隐藏的旧值或磁盘扩展不随运行提交（FR-51）。 */
 export function applicableOptions(options: FrlgRunOptions, support: FrlgRunSupport): FrlgRunOptions {
-  const next = { ...options };
+  const next = pickRunOptions(options) as FrlgRunOptions;
   if (!support.captureOptions) { next.paralysis = false; next.falseSwipe = false; }
   if (!support.itemRngMode) next.itemRngMode = false;
   if (!next.itemRngMode) next.partyEmptySlots = 1;
@@ -116,9 +174,10 @@ export function applicableOptions(options: FrlgRunOptions, support: FrlgRunSuppo
   return next;
 }
 
-/** 启动时提交的是本方案适用的选项，保存的是玩家的完整选择：隐藏的选项（如野生的道具乱数）不因跑了一次定点而被清零（FR-41）。 */
+/** 启动时提交的是本方案适用的选项，保存的是玩家的完整选择（均仅含已知字段，FR-41、FR-51）。 */
 export function startOptions(options: FrlgRunOptions, support: FrlgRunSupport): { run: FrlgRunOptions; saved: FrlgRunOptions } {
-  return { run: applicableOptions(options, support), saved: { ...options } };
+  const projected = pickRunOptions(options) as FrlgRunOptions;
+  return { run: applicableOptions(projected, support), saved: projected };
 }
 
 function Switch({ label, hint, checked, onChange, testId }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void; testId?: string }) {
@@ -177,7 +236,7 @@ export function FrlgPage() {
       }
       restored.current = true;
       if (settings.request) setRequest(restoredRequest(settings.request, loaded.shinyFilters));
-      if (settings.options) setRunOptions({ ...DEFAULT_OPTIONS, ...settings.options });
+      if (settings.options) setRunOptions(restoredOptions(settings.options));
       if (settings.entry) setEntry(settings.entry);
       if (settings.supervision !== undefined) setSupervision(settings.supervision);
       if (settings.packageDir) {
@@ -284,7 +343,7 @@ export function FrlgPage() {
     setPlanError('');
     setPlan(null);
     try {
-      const result = await api().request('frlg.plan', { request });
+      const result = await api().request('frlg.plan', { request: submittedRequest(request) });
       if (revision.current === at) setPlan(result);
     } catch (error) {
       if (revision.current === at) setPlanError(errorText(error));
@@ -303,7 +362,7 @@ export function FrlgPage() {
     if (!eligibilityKey || !plan) return;
     let active = true;
     api().request('frlg.eligibility', {
-      packageDir: packageDir.trim(), entry, request, planId: plan.planId, options: applicableOptions(runOptions, plan.runSupport),
+      packageDir: packageDir.trim(), entry, request: submittedRequest(request), planId: plan.planId, options: applicableOptions(runOptions, plan.runSupport),
     }).then((result) => { if (active) setEligibility({ key: eligibilityKey, reason: result.canRun ? null : result.reason }); })
       .catch((error: unknown) => { if (active) setEligibility({ key: eligibilityKey, reason: errorText(error) }); });
     return () => { active = false; };
@@ -317,14 +376,15 @@ export function FrlgPage() {
     setState(() => ({ frlgStarting: true }));
     setRunError('');
     const { run: options, saved } = startOptions(runOptions, plan.runSupport);
+    const payloadRequest = submittedRequest(request);
     try {
       // 运行沿用搜索得到的方案（按编号），不改写成指定 Seed 重新规划。
       const result = await api().request('frlg.run', {
-        packageDir: packageDir.trim(), entry, request, planId: plan.planId, options, supervision,
+        packageDir: packageDir.trim(), entry, request: payloadRequest, planId: plan.planId, options, supervision,
       });
       setProject(result.project);
       toast('已生成工程并开始运行', 'good');
-      save({ packageDir: packageDir.trim(), request, options: saved, entry, supervision });
+      save({ packageDir: packageDir.trim(), request: payloadRequest, options: saved, entry, supervision });
     } catch (error) {
       setRunError(errorText(error));
     } finally {
