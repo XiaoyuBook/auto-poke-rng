@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FrlgEntry, FrlgOptions, FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgRunSupport, FrlgSettings } from '../contract/types';
 import { errorText } from '../lib/frames';
-import { api, setState, toast, useStore } from '../store';
+import { api, frlgPreparing, setState, toast, useStore } from '../store';
 import { NumInput, rowKey, Seg } from '../ui/common';
 import { I, Spinner } from '../ui/icons';
 import { SearchSelect } from '../ui/SearchSelect';
@@ -74,8 +74,8 @@ const REQUEST_FIELDS = [
 ] as const satisfies ReadonlyArray<keyof FrlgPlanRequest>;
 
 const OPTION_FIELDS = [
-  'nxModel', 'paralysis', 'falseSwipe', 'continueCaptureAfterShiny', 'homeBufferAdaptiveThreshold',
-  'seedStartupScheme', 'japaneseStarter', 'seedCalibrationScheme', 'updatePrecalibration',
+  'paralysis', 'falseSwipe', 'continueCaptureAfterShiny', 'homeBufferAdaptiveThreshold',
+  'seedStartupScheme', 'seedCalibrationScheme', 'updatePrecalibration',
   'itemRngMode', 'partyEmptySlots', 'debugLogOutput', 'frameParityScheme', 'mysteryGiftEnabled',
   'reverseExpansion', 'togepiSeedReverseFrameHalfWidth', 'recordShinyVideo', 'stopOnNonTargetShiny',
 ] as const satisfies ReadonlyArray<keyof FrlgRunOptions>;
@@ -204,7 +204,7 @@ export function FrlgPage() {
   const [plan, setPlan] = useState<FrlgPlan | null>(null);
   const [planning, setPlanning] = useState(false);
   const [planError, setPlanError] = useState('');
-  const [starting, setStarting] = useState(false);
+  const preparing = useStore(frlgPreparing);
   const [runError, setRunError] = useState('');
   const [project, setProject] = useState('');
   const [eligibility, setEligibility] = useState<{ key: string; reason: string | null } | null>(null);
@@ -371,8 +371,7 @@ export function FrlgPage() {
   const stopping = script.status === 'stopping';
   const start = async () => {
     if (!plan || blocker) return;
-    setStarting(true);
-    // 请求发出到后端登记准备期之间，侧栏也要锁住游戏切换（FR-34）。
+    // 请求发出到后端登记准备期之间，侧栏锁住游戏切换，切页返回后也据此保留停止按钮（FR-34、FR-57）。
     setState(() => ({ frlgStarting: true }));
     setRunError('');
     const { run: options, saved } = startOptions(runOptions, plan.runSupport);
@@ -388,15 +387,30 @@ export function FrlgPage() {
     } catch (error) {
       setRunError(errorText(error));
     } finally {
-      setStarting(false);
       setState(() => ({ frlgStarting: false }));
     }
   };
   const stop = () => { void api().request('scripts.stop', {}).catch((error: unknown) => toast(errorText(error), 'error')); };
   const opt = (patch: Partial<FrlgRunOptions>) => setRunOptions((current) => ({ ...current, ...patch }));
+  const stopControl = (running || preparing) ? (
+    <button className="btn danger" data-testid="frlg-stop" disabled={stopping} onClick={stop}>
+      {stopping ? <><Spinner />正在停止…</> : <><I.stop s={12} />停止</>}
+    </button>
+  ) : null;
 
-  if (loadError) return <div className="page frlg"><div className="callout warn" role="alert">读取火红叶绿选项失败：{loadError}</div></div>;
-  if (!options) return <div className="page frlg"><div className="row dim"><Spinner />读取选项…</div></div>;
+  // FR-57：准备中切页返回，即使选项仍在加载或读取失败，也要保留可点击的停止入口。
+  if (loadError) return (
+    <div className="page frlg">
+      <div className="callout warn" role="alert">读取火红叶绿选项失败：{loadError}</div>
+      {stopControl && <div className="row wrap">{stopControl}{preparing && !running && <span className="dim">正在生成工程，停止后不会启动。</span>}</div>}
+    </div>
+  );
+  if (!options) return (
+    <div className="page frlg">
+      <div className="row dim"><Spinner />读取选项…</div>
+      {stopControl && <div className="row wrap">{stopControl}{preparing && !running && <span className="dim">正在生成工程，停止后不会启动。</span>}</div>}
+    </div>
+  );
 
   const target = plan?.target;
   const ivs = target ? [target.ivs.hp, target.ivs.attack, target.ivs.defense, target.ivs.sp_attack, target.ivs.sp_defense, target.ivs.speed] : [];
@@ -572,11 +586,11 @@ export function FrlgPage() {
             <Switch label="完整调试日志" checked={(runOptions.debugLogOutput ?? 1) === 1} onChange={(on) => opt({ debugLogOutput: on ? 1 : 0 })} />
             <Switch label="标签故障保护" hint="识图阶段超时或脚本报告失败时立即停止并归中，默认关闭。" checked={supervision} onChange={setSupervision} />
             <div className="row wrap">
-              {!running && <button className="btn primary" data-testid="frlg-run" disabled={starting || !!blocker} title={blocker || undefined} onClick={start}>{starting ? <Spinner /> : <I.play s={13} />}生成并运行</button>}
-              {(running || starting) && <button className="btn danger" data-testid="frlg-stop" disabled={stopping} onClick={stop}>{stopping ? <><Spinner />正在停止…</> : <><I.stop s={12} />停止</>}</button>}
+              {!running && <button className="btn primary" data-testid="frlg-run" disabled={preparing || !!blocker} title={blocker || undefined} onClick={start}>{preparing ? <Spinner /> : <I.play s={13} />}生成并运行</button>}
+              {stopControl}
               {!running && blocker && <span className="dim">{blocker}</span>}
             </div>
-            {starting && !running && <div className="dim">正在生成工程，停止后不会启动。</div>}
+            {preparing && !running && <div className="dim">正在生成工程，停止后不会启动。</div>}
             {running && <div className="dim">运行中{script.line ? `：第 ${script.line} 行` : ''}{script.file ? `（${script.file}）` : ''}。流程按毫秒定 Seed，只能停止不能暂停；日志里可看到脚本的阶段输出。</div>}
             {script.error && <div className="callout warn" role="alert">{script.error.file}:{script.error.line} {script.error.message}</div>}
             {runError && <div className="callout warn" role="alert">{runError}</div>}

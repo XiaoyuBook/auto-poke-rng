@@ -432,6 +432,10 @@ impl CoreGateway {
                 .map_err(GatewayError::from_error)?
         };
         let mut program = compile_bundle(&bundle).map_err(GatewayError::from_error)?;
+        // FR-59：编辑器脚本不绑定宿主外部能力，在接管手柄与发键前拦截 OCR 及外部函数。
+        program
+            .check_external_capabilities(&[])
+            .map_err(GatewayError::from_error)?;
         if uses_save_layout(&program) {
             let layout = self.active_save_layout()?;
             replace_save_layout(&mut program, &layout);
@@ -541,6 +545,12 @@ impl CoreGateway {
         } else {
             None
         }
+    }
+
+    /// 是否存在尚未预留手柄但可被 Esc 取消的准备期任务（FR-56）。
+    /// 仅读取会话准备态，不提前预留手柄，避免读包阶段发出串口报文。
+    pub fn has_stoppable_prepare(&self) -> bool {
+        self.frlg_busy() == Some("preparing")
     }
 
     /// 宿主紧停：取消发起时的火红叶绿运行，准备中或运行中均可（FR-15）。
@@ -771,8 +781,11 @@ impl CoreGateway {
                         // 热改沿用启动时冻结的依赖、标签和租约。解释器拒绝已执行语句的变化。
                         let previous = bundle.main.clone();
                         bundle.main.replace_text(&text);
-                        let result =
-                            compile_bundle(&bundle).and_then(|program| runtime.live_edit(program));
+                        let result = compile_bundle(&bundle).and_then(|program| {
+                            // FR-59：热改恢复前同样检查宿主外部能力，拒绝引入未绑定的 OCR/外部函数。
+                            program.check_external_capabilities(&[])?;
+                            runtime.live_edit(program)
+                        });
                         let result = match result {
                             Ok(()) if !cancel.is_cancelled() => runtime.resume(),
                             Ok(()) => {

@@ -713,7 +713,7 @@ type LoadedPrecalibration = (
     Option<frlg_automation::precalibration::Record>,
 );
 
-/// 在内存里组装生成后的工程（入口与改写过的库，库与标签取自脚本包）并编译（FR-37）。
+/// 在内存里组装生成后的工程（入口与改写过的库，库与标签取自脚本包）并编译（FR-37、FR-59、FR-62）。
 fn compile_project(
     package: &Path,
     entry: Entry,
@@ -721,6 +721,9 @@ fn compile_project(
 ) -> Result<(ecs_runtime::ScriptBundle, ecs_runtime::ScriptProgram), String> {
     let mut bundle = load_bundle(package, entry.file_name())
         .map_err(|error| format!("无法读取脚本包：{error}"))?;
+    // FR-62：运行目录最终落盘为 `main.ecs`（原模板文件随后被清理），编译前改用该入口名，
+    // 确保报错位置能在工程目录直接打开；库内错误仍保留库名。
+    bundle.entry = "main.ecs".into();
     bundle.main = ecs_assets::TextDocument::new(texts.main.clone());
     for (name, text) in &texts.overrides {
         let library = bundle
@@ -732,6 +735,10 @@ fn compile_project(
     }
     let program =
         compile_bundle(&bundle).map_err(|error| format!("补丁后的工程无法编译：{error}"))?;
+    // FR-59：FRLG 运行器只提供 `@builtin.OCR`，其余未绑定的外部函数必须在首键前拒绝。
+    program
+        .check_external_capabilities(&["@builtin.OCR"])
+        .map_err(|error| format!("补丁后的工程无法编译：{error}"))?;
     Ok((bundle, program))
 }
 
@@ -937,8 +944,13 @@ fn settings_field(
         "options" => merged(name, value, base).and_then(|fields| {
             let (options, normalized) = strict::<RunOptions>(name, value, &fields, origin)?;
             options.validate()?;
-            // 日版御三家模式 10 尚未接入：保存后也无法运行，界面提交时不接受开启。
-            if origin == Origin::Client && options.japanese_starter {
+            // 日版御三家模式 10 尚未接入：只拒绝玩家本次主动提交开启，不让原件残留字段锁死其他选项保存（FR-60）。
+            if origin == Origin::Client
+                && value
+                    .get("japaneseStarter")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            {
                 return Err("日版御三家临时模式 10 尚未接入，不能开启".into());
             }
             Ok(normalized)
@@ -2918,24 +2930,27 @@ mod tests {
         let mut seed_dir =
             std::env::temp_dir().join(format!("frlg-fr49-src-{}", std::process::id()));
         let synthetic = seed_dir.clone();
-        let source = match std::env::var_os("FRLG_SCRIPT_PACKAGE") {
-            Some(package) => PathBuf::from(package),
+        let (source, label_stem) = match std::env::var_os("FRLG_SCRIPT_PACKAGE") {
+            Some(package) => (PathBuf::from(package), "042_大嘴蝠_闪"),
             None => {
                 let _ = fs::remove_dir_all(&synthetic);
                 frlg_automation::testkit::write_synthetic_package(&synthetic).unwrap();
                 seed_dir = synthetic.clone();
-                synthetic.clone()
+                (
+                    synthetic.clone(),
+                    frlg_automation::testkit::SYNTHETIC_MASKED_LABEL,
+                )
             }
         };
-        const LABEL_NAME: &str = "042_大嘴蝠_闪.IL";
-        let mutate_to_method_6 = |pkg: &Path| {
-            let path = pkg.join("ImgLabel").join(LABEL_NAME);
+        let label_file = format!("{label_stem}.IL");
+        let mutate_to_method_6 = |pkg: &Path, file: &str| {
+            let path = pkg.join("ImgLabel").join(file);
             let mut label: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
             label["searchMethod"] = json!(6);
             fs::write(&path, serde_json::to_vec(&label).unwrap()).unwrap();
         };
         let read_method = |pkg: &Path| -> i64 {
-            let path = pkg.join("ImgLabel").join(LABEL_NAME);
+            let path = pkg.join("ImgLabel").join(&label_file);
             let label: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
             label["searchMethod"].as_i64().unwrap()
         };
@@ -2946,8 +2961,9 @@ mod tests {
         assert_eq!(original_method, 14);
         let rig1 = Rig::new("fr49-before", Some(None));
         let pkg1_hook = pkg1.clone();
+        let file1 = label_file.clone();
         *rig1.gateway.frlg.read_package_hook.lock().unwrap() = Some(Box::new(move |_| {
-            mutate_to_method_6(&pkg1_hook);
+            mutate_to_method_6(&pkg1_hook, &file1);
         }));
         let error = rig1
             .gateway
@@ -2977,8 +2993,9 @@ mod tests {
         copy_package(&source, &pkg2);
         let rig2 = Rig::new("fr49-after", Some(None));
         let pkg2_hook = pkg2.clone();
+        let file2 = label_file.clone();
         *rig2.gateway.frlg.prepared_hook.lock().unwrap() = Some(Box::new(move |_| {
-            mutate_to_method_6(&pkg2_hook);
+            mutate_to_method_6(&pkg2_hook, &file2);
         }));
         let started = rig2
             .gateway
@@ -3023,18 +3040,21 @@ mod tests {
         let mut one = [0u8; 64];
         one[3] = 1;
         let synthetic = std::env::temp_dir().join(format!("frlg-fr50-src-{}", std::process::id()));
-        let source = match std::env::var_os("FRLG_SCRIPT_PACKAGE") {
-            Some(package) => PathBuf::from(package),
+        let (source, label_stem) = match std::env::var_os("FRLG_SCRIPT_PACKAGE") {
+            Some(package) => (PathBuf::from(package), "042_大嘴蝠_闪"),
             None => {
                 let _ = fs::remove_dir_all(&synthetic);
                 frlg_automation::testkit::write_synthetic_package(&synthetic).unwrap();
-                synthetic.clone()
+                (
+                    synthetic.clone(),
+                    frlg_automation::testkit::SYNTHETIC_MASKED_LABEL,
+                )
             }
         };
         let pkg = std::env::temp_dir().join(format!("frlg-fr50-pkg-{}", std::process::id()));
         let _ = fs::remove_dir_all(&pkg);
         snapshot_package(&source, &pkg).unwrap();
-        let label_path = pkg.join("ImgLabel").join("042_大嘴蝠_闪.IL");
+        let label_path = pkg.join("ImgLabel").join(format!("{label_stem}.IL"));
         let write_template = |encoded: &str| {
             let mut label: Value = serde_json::from_slice(&fs::read(&label_path).unwrap()).unwrap();
             label["searchMethod"] = json!(14);
@@ -3062,7 +3082,7 @@ mod tests {
         assert!(
             report["problem"]
                 .as_str()
-                .is_some_and(|p| p.contains("042_大嘴蝠_闪") && p.contains("不透明像素")),
+                .is_some_and(|p| p.contains(label_stem) && p.contains("不透明像素")),
             "{report}"
         );
         let elig = rig
@@ -3151,5 +3171,258 @@ mod tests {
         let saved = rig.gateway.request("frlg.settings", json!({})).unwrap();
         assert!(saved["options"]["reverseExpansion"].is_null(), "{saved}");
         assert_eq!(saved["options"]["future"], json!({"keep": 1}));
+    }
+
+    /// FR-59：编辑器 `scripts.run`、热改 `scripts.resume` 与 FRLG 入口在接管或生效前拒绝未绑定的宿主能力，
+    /// 零游戏按键；FRLG 仍保留 `@builtin.OCR` 正向能力。
+    #[test]
+    fn fr59_unbound_external_capabilities_are_rejected_before_first_key() {
+        // 1. 编辑器脚本拒绝 OCR，零按键。
+        let rig = Rig::new("fr59-editor", None);
+        let error = rig
+            .gateway
+            .request(
+                "scripts.run",
+                json!({"path": "ocr.ecs", "text": "A 30\n$s = OCR(0,0,1,1,'eng')\nB 30\n"}),
+            )
+            .unwrap_err();
+        let wire = serde_json::to_value(&error).unwrap();
+        assert!(
+            wire["message"].as_str().unwrap().contains("ocr.ecs:2")
+                && wire["message"].as_str().unwrap().contains("OCR"),
+            "{wire}"
+        );
+        assert_eq!(rig.presses(), 0);
+        // 2. 热编辑恢复拒绝引入 OCR，原运行保持不变。
+        rig.gateway
+            .request(
+                "scripts.run",
+                json!({"path": "edit.ecs", "text": "WAIT 5000\n"}),
+            )
+            .unwrap();
+        rig.gateway.request("scripts.pause", json!({})).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while rig.gateway.script_snapshot_event()["state"]["status"] != "paused" {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let resumed = rig
+            .gateway
+            .request(
+                "scripts.resume",
+                json!({"text": "WAIT 5000\n$s = OCR(0,0,1,1,'eng')\n"}),
+            )
+            .unwrap();
+        assert_eq!(resumed["ok"], false, "{resumed}");
+        assert!(
+            resumed["reason"].as_str().unwrap().contains("OCR"),
+            "{resumed}"
+        );
+        rig.gateway.request("scripts.stop", json!({})).unwrap();
+        rig.wait_idle();
+
+        // 3. FRLG 入口注入未绑定 EXTERN FUNC：资格检查与运行均在首键前拒绝，报错指向 main.ecs（FR-62）。
+        let synthetic = std::env::temp_dir().join(format!("frlg-fr59-src-{}", std::process::id()));
+        let source = match std::env::var_os("FRLG_SCRIPT_PACKAGE") {
+            Some(package) => PathBuf::from(package),
+            None => {
+                let _ = fs::remove_dir_all(&synthetic);
+                frlg_automation::testkit::write_synthetic_package(&synthetic).unwrap();
+                synthetic.clone()
+            }
+        };
+        let pkg = std::env::temp_dir().join(format!("frlg-fr59-pkg-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&pkg);
+        snapshot_package(&source, &pkg).unwrap();
+        let entry_path = pkg.join(Entry::Formal.file_name());
+        let original = fs::read_to_string(&entry_path).unwrap();
+        fs::write(
+            &entry_path,
+            format!(
+                "EXTERN FUNC advance($n:INT):INT FROM 'registered'\nA 30\n$xyz = advance(1)\n{original}"
+            ),
+        )
+        .unwrap();
+        let rig = Rig::new("fr59-frlg", Some(None));
+        let cmd = json!({
+            "packageDir": pkg.to_string_lossy(),
+            "entry": "formal",
+            "request": {
+                "game": "fr_nx", "sid": 38448, "method": "All Wild Methods",
+                "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
+                "minAdvances": 3000, "directMode": true, "directSeed": "7422",
+                "directAdvances": 25296,
+            },
+            "options": {},
+        });
+        let elig = rig
+            .gateway
+            .request("frlg.eligibility", cmd.clone())
+            .unwrap();
+        assert_eq!(elig["canRun"], false, "{elig}");
+        assert!(
+            elig["reason"]
+                .as_str()
+                .unwrap()
+                .contains("registered.advance"),
+            "{elig}"
+        );
+        let err = rig.gateway.request("frlg.run", cmd).unwrap_err();
+        let wire = serde_json::to_value(&err).unwrap();
+        assert!(
+            wire["message"]
+                .as_str()
+                .unwrap()
+                .contains("registered.advance"),
+            "{wire}"
+        );
+        assert_eq!(rig.presses(), 0);
+        let _ = fs::remove_dir_all(&pkg);
+        if std::env::var_os("FRLG_SCRIPT_PACKAGE").is_none() {
+            let _ = fs::remove_dir_all(&synthetic);
+        }
+    }
+
+    /// FR-60：磁盘旧设置残留 `japaneseStarter: true` 时，保存其他选项不被合并值锁死；
+    /// 玩家显式提交开启仍会被拒绝，未知扩展字段保留。
+    #[test]
+    fn fr60_legacy_japanese_starter_does_not_block_unrelated_saves() {
+        let rig = Rig::new("fr60", None);
+        let path = rig.dir.join("frlg").join("settings.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            json!({
+                "options": {
+                    "nxModel": 2,
+                    "japaneseStarter": true,
+                    "falseSwipe": false,
+                    "future": {"keep": 1}
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        rig.gateway
+            .request(
+                "frlg.saveSettings",
+                json!({"settings": {"options": {"falseSwipe": true}}}),
+            )
+            .unwrap();
+        let saved = rig.gateway.request("frlg.settings", json!({})).unwrap();
+        assert_eq!(saved["options"]["falseSwipe"], true);
+        assert_eq!(saved["options"]["future"], json!({"keep": 1}));
+        // 客户端主动提交开启仍被拒绝。
+        let err = rig
+            .gateway
+            .request(
+                "frlg.saveSettings",
+                json!({"settings": {"options": {"japaneseStarter": true}}}),
+            )
+            .unwrap_err();
+        assert_eq!(
+            serde_json::to_value(&err).unwrap()["code"],
+            "INVALID_PAYLOAD"
+        );
+    }
+
+    /// FR-61：未参与运行的 `lib/seed_backup/` 大备份文件不阻断启动，也不会被复制到运行目录，
+    /// 资格与启动结论一致。
+    #[test]
+    fn fr61_oversized_seed_backup_does_not_block_start_or_get_copied() {
+        let synthetic = std::env::temp_dir().join(format!("frlg-fr61-src-{}", std::process::id()));
+        let source = match std::env::var_os("FRLG_SCRIPT_PACKAGE") {
+            Some(package) => PathBuf::from(package),
+            None => {
+                let _ = fs::remove_dir_all(&synthetic);
+                frlg_automation::testkit::write_synthetic_package(&synthetic).unwrap();
+                synthetic.clone()
+            }
+        };
+        let pkg = std::env::temp_dir().join(format!("frlg-fr61-pkg-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&pkg);
+        snapshot_package(&source, &pkg).unwrap();
+        let backup = pkg.join("lib").join("seed_backup").join("table.bak");
+        fs::create_dir_all(backup.parent().unwrap()).unwrap();
+        let file = fs::File::create(&backup).unwrap();
+        file.set_len(frlg_automation::package::MAX_SCRIPT_FILE_BYTES + 1)
+            .unwrap();
+        let rig = Rig::new("fr61", Some(None));
+        let cmd = json!({
+            "packageDir": pkg.to_string_lossy(),
+            "entry": "formal",
+            "request": {
+                "game": "fr_nx", "sid": 38448, "method": "All Wild Methods",
+                "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
+                "minAdvances": 3000, "directMode": true, "directSeed": "7422",
+                "directAdvances": 25296,
+            },
+            "options": {},
+        });
+        let elig = rig
+            .gateway
+            .request("frlg.eligibility", cmd.clone())
+            .unwrap();
+        assert_eq!(elig["canRun"], true, "{elig}");
+        let started = rig.gateway.request("frlg.run", cmd).unwrap();
+        let out = PathBuf::from(started["project"].as_str().unwrap());
+        assert!(!out.join("lib").join("seed_backup").exists());
+        rig.gateway.request("scripts.stop", json!({})).unwrap();
+        rig.wait_idle();
+        let _ = fs::remove_dir_all(&pkg);
+        if std::env::var_os("FRLG_SCRIPT_PACKAGE").is_none() {
+            let _ = fs::remove_dir_all(&synthetic);
+        }
+    }
+
+    /// FR-62：两种入口编译后都以 `main.ecs` 作为入口文件名（与运行目录落盘文件一致），
+    /// 报错位置指向 `main.ecs` 而非已删除的原模板名，库内错误仍保留库名。
+    #[test]
+    fn fr62_compiled_project_reports_main_ecs_for_both_entries_and_keeps_library_names() {
+        let synthetic = std::env::temp_dir().join(format!("frlg-fr62-src-{}", std::process::id()));
+        let source = match std::env::var_os("FRLG_SCRIPT_PACKAGE") {
+            Some(package) => PathBuf::from(package),
+            None => {
+                let _ = fs::remove_dir_all(&synthetic);
+                frlg_automation::testkit::write_synthetic_package(&synthetic).unwrap();
+                synthetic.clone()
+            }
+        };
+        let summary = sample_summary();
+        let options = RunOptions::default();
+        for entry in [Entry::Formal, Entry::Timeline] {
+            let texts = project_texts(&source, entry, &summary, &options, None).unwrap();
+            let (bundle, program) = compile_project(&source, entry, &texts).unwrap();
+            assert_eq!(bundle.entry, "main.ecs", "{entry:?}");
+            let mut bad_main = bundle.clone();
+            bad_main.main = ecs_assets::TextDocument::new(
+                "WAIT 1\nEXTERN FUNC advance($n:INT):INT FROM 'registered'\n$x = advance(1)\n"
+                    .to_owned(),
+            );
+            let bad_prog = compile_bundle(&bad_main).unwrap();
+            let err = bad_prog
+                .check_external_capabilities(&["@builtin.OCR"])
+                .unwrap_err();
+            assert_eq!(
+                (err.location.file.as_str(), err.location.line),
+                ("main.ecs", 3)
+            );
+            let mut bad_lib = bundle;
+            let lib_name = bad_lib.libraries[0].0.clone();
+            bad_lib.libraries[0].1 =
+                ecs_assets::TextDocument::new("FUNC _fr62(): INT\nRETURN 1 / 'x'\nENDFUNC\n");
+            let err = compile_bundle(&bad_lib).unwrap_err();
+            assert_eq!(err.location.file, lib_name, "{err:?}");
+            assert!(
+                program
+                    .external_references()
+                    .iter()
+                    .all(|(_, l)| l.file != entry.file_name()),
+                "{entry:?}"
+            );
+        }
+        if std::env::var_os("FRLG_SCRIPT_PACKAGE").is_none() {
+            let _ = fs::remove_dir_all(&synthetic);
+        }
     }
 }

@@ -201,6 +201,22 @@ impl ScriptProgram {
         refs
     }
 
+    /// 核对程序所需的全部宿主外部能力是否在 `supported` 内（FR-59）。
+    /// 所有执行入口共用同一判定：未绑定实现时在接管手柄或热改生效前返回源位置。
+    pub fn check_external_capabilities(&self, supported: &[&str]) -> Result<(), ScriptError> {
+        for (capability, location) in self.external_references() {
+            if !supported.contains(&capability.as_str()) {
+                let message = if capability == "@builtin.OCR" {
+                    "当前执行入口不支持 OCR 内建函数，请改用文字标签".to_owned()
+                } else {
+                    format!("当前执行入口不支持外部函数 {capability}")
+                };
+                return Err(ScriptError::new("EXTERN_UNSUPPORTED", message, location));
+            }
+        }
+        Ok(())
+    }
+
     /// 按编译顺序只读枚举导入库和入口中完整匹配 `name` 的赋值。无匹配时迭代器为空。
     /// 每个物理写入位置只列一次，包括未调用函数和未执行分支。执行副本替换后仍返回源声明。
     pub fn assignments<'a>(&'a self, name: &'a str) -> impl Iterator<Item = ScriptAssignment<'a>> {

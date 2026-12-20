@@ -290,8 +290,9 @@ pub fn load_bundle(project_dir: &Path, entry: &str) -> io::Result<ScriptBundle> 
     Ok(bundle)
 }
 
-/// 将源脚本包的两个入口文件、`lib/` 与 `ImgLabel/` 一次性快照到 `dest`（FR-49）。
-/// 拒绝符号链接/目录联接点并限制单文件体积，后续包检、补丁、编译与运行均读取此快照。
+/// 将源脚本包的两个入口文件、`lib/` 与 `ImgLabel/` 一次性快照到 `dest`（FR-49、FR-61）。
+/// 拒绝符号链接/目录联接点并限制单文件体积，与 [`script_corpus`] 一致跳过 `lib/seed_backup`；
+/// 后续包检、补丁、编译与运行均读取此快照。
 pub fn snapshot_package(source: &Path, dest: &Path) -> io::Result<()> {
     fn copy_bounded(from: &Path, to: &Path) -> io::Result<()> {
         let meta = no_link(from)?;
@@ -304,16 +305,20 @@ pub fn snapshot_package(source: &Path, dest: &Path) -> io::Result<()> {
         fs::copy(from, to)?;
         Ok(())
     }
-    fn copy_dir_bounded(from: &Path, to: &Path) -> io::Result<()> {
+    fn copy_dir_bounded(from: &Path, to: &Path, skip_seed_backup: bool) -> io::Result<()> {
         fs::create_dir_all(to)?;
         no_link(from)?;
         for entry in fs::read_dir(from)? {
             let entry = entry?;
             let path = entry.path();
             let meta = no_link(&path)?;
+            // 与 `script_corpus` 共用筛选口径（FR-61）：不复制也不限额无关的 `lib/seed_backup`。
+            if skip_seed_backup && entry.file_name() == "seed_backup" {
+                continue;
+            }
             let target = to.join(entry.file_name());
             if meta.is_dir() {
-                copy_dir_bounded(&path, &target)?;
+                copy_dir_bounded(&path, &target, false)?;
             } else if meta.is_file() {
                 copy_bounded(&path, &target)?;
             }
@@ -337,7 +342,55 @@ pub fn snapshot_package(source: &Path, dest: &Path) -> io::Result<()> {
                 format!("脚本包缺少 {dir} 目录"),
             ));
         }
-        copy_dir_bounded(&path, &dest.join(dir))?;
+        copy_dir_bounded(&path, &dest.join(dir), dir == "lib")?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// FR-61：`script_corpus` 与 `snapshot_package` 对非备份文件共用 16 MiB 上限及上限加一边界，
+    /// 对 `lib/seed_backup` 一律忽略。
+    #[test]
+    fn fr61_corpus_and_snapshot_share_size_limit_and_skip_seed_backup() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("frlg-pkg-fr61-{}-{nanos}", std::process::id()));
+        let src = root.join("src");
+        let dst = root.join("dst");
+        fs::create_dir_all(src.join("lib/seed_backup")).unwrap();
+        fs::create_dir_all(src.join("ImgLabel")).unwrap();
+        fs::write(src.join(Entry::Formal.file_name()), "WAIT 1\n").unwrap();
+        fs::write(src.join(Entry::Timeline.file_name()), "WAIT 1\n").unwrap();
+        fs::write(src.join("ImgLabel/a.IL"), "{}").unwrap();
+        let big_backup = src.join("lib/seed_backup/table.bak");
+        fs::File::create(&big_backup)
+            .unwrap()
+            .set_len(MAX_SCRIPT_FILE_BYTES + 1)
+            .unwrap();
+        // 恰好等于上限：两处都通过。
+        let data = src.join("lib/data.bin");
+        fs::File::create(&data)
+            .unwrap()
+            .set_len(MAX_SCRIPT_FILE_BYTES)
+            .unwrap();
+        assert!(script_corpus(&src).is_ok());
+        snapshot_package(&src, &dst).unwrap();
+        assert!(!dst.join("lib/seed_backup").exists());
+        assert!(dst.join("lib/data.bin").is_file());
+        // 上限加一：两处都拒绝。
+        fs::File::create(&data)
+            .unwrap()
+            .set_len(MAX_SCRIPT_FILE_BYTES + 1)
+            .unwrap();
+        assert!(script_corpus(&src).is_err());
+        let _ = fs::remove_dir_all(&dst);
+        assert!(snapshot_package(&src, &dst).is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
 }

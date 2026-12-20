@@ -340,6 +340,9 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+/// 合成脚本包中方法 14 遮罩标签的名称（FR-58：默认测试与夹具共用同一名称）。
+pub const SYNTHETIC_MASKED_LABEL: &str = "出闪遮罩";
+
 /// 在 `dir` 下写出合成脚本包：两个入口、31 个库（含 17、18、20 号）与 `ImgLabel/出闪.IL`。
 pub fn write_synthetic_package(dir: &Path) -> io::Result<()> {
     fs::create_dir_all(dir.join("lib"))?;
@@ -362,10 +365,13 @@ pub fn write_synthetic_package(dir: &Path) -> io::Result<()> {
     );
     fs::write(dir.join("ImgLabel/出闪.IL"), label)?;
     let masked = format!(
-        r#"{{"name":"出闪遮罩","searchMethod":14,"ImgBase64":"{}","RangeX":200,"RangeY":200,"RangeWidth":40,"RangeHeight":40,"TargetX":210,"TargetY":210,"TargetWidth":4,"TargetHeight":4,"matchDegree":90.0}}"#,
+        r#"{{"name":"{SYNTHETIC_MASKED_LABEL}","searchMethod":14,"ImgBase64":"{}","RangeX":200,"RangeY":200,"RangeWidth":40,"RangeHeight":40,"TargetX":210,"TargetY":210,"TargetWidth":4,"TargetHeight":4,"matchDegree":90.0}}"#,
         base64(&template_png())
     );
-    fs::write(dir.join("ImgLabel/出闪遮罩.IL"), masked)
+    fs::write(
+        dir.join(format!("ImgLabel/{SYNTHETIC_MASKED_LABEL}.IL")),
+        masked,
+    )
 }
 
 #[cfg(test)]

@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import type { FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgSettings } from '../contract/types';
-import { applicableOptions, localRunSupport, restoredOptions, restoredRequest, runBlocker, serialSaver, startOptions, submittedRequest, withDirectMode, withGame } from './Frlg';
+import { act, createElement } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import type { Backend, FrlgOptions, FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgSettings } from '../contract/types';
+import { mountSurface } from '../desktop/tests/surface';
+import { connectBackend, getState, setState } from '../store';
+import { applicableOptions, FrlgPage, localRunSupport, restoredOptions, restoredRequest, runBlocker, serialSaver, startOptions, submittedRequest, withDirectMode, withGame } from './Frlg';
 
 const request: FrlgPlanRequest = {
   game: 'fr_nx', tid: 1, sid: 2, method: 'All Wild Methods', category: 'Grass', location: 'Cerulean Cave 1F', pokemon: 'Golbat',
@@ -176,6 +179,91 @@ describe('火红叶绿表单与启动（FR-41）', () => {
         directSeed: draft.directSeed,
         directAdvances: draft.directAdvances ?? 0,
       });
+    }
+  });
+
+  it('FR-60：旧设置中的隐藏机型 nxModel 与日版开关 japaneseStarter 不再随资格、运行和保存提交', () => {
+    for (const legacy of [
+      { nxModel: 2 },
+      { japaneseStarter: true },
+      { nxModel: 2, japaneseStarter: true, future: { keep: 1 } },
+    ]) {
+      const raw = { ...stale, ...legacy } as unknown as FrlgRunOptions;
+      const restored = restoredOptions(raw);
+      const support = localRunSupport(request, catalog);
+      const eligible = applicableOptions(raw, support);
+      const { run, saved } = startOptions(raw, support);
+      for (const obj of [restored, eligible, run, saved]) {
+        expect(obj).not.toHaveProperty('nxModel');
+        expect(obj).not.toHaveProperty('japaneseStarter');
+        expect(obj).not.toHaveProperty('future');
+      }
+      expect(saved.falseSwipe).toBe(true);
+    }
+  });
+
+  it('FR-57：准备中卸载再挂载（加载中、读取失败、已加载）都保留可点击的停止按钮并发送 scripts.stop', async () => {
+    const initial = getState();
+    const fullOptions: FrlgOptions = {
+      games: ['fr_nx'], methods: ['Static 1'], natures: ['Hardy'], shinyFilters: ['Any', 'Star', 'Square', 'Star/Square'],
+      shininess: ['Star', 'Square'], abilities: [[], ['Pressure']], abilityZh: {}, captureSpecies: [150],
+      genders: ['-'], hiddenTypes: ['Dragon'], statics: { fr: { Legend: ['Mewtwo'] }, lg: {} }, wild: { fr: [], lg: [] },
+      species: ['', 'Bulbasaur'], speciesZh: {}, locationZh: {},
+    };
+    const scenarios = [
+      { name: '加载中', mode: 'pending' as const },
+      { name: '读取失败', mode: 'error' as const },
+      { name: '已加载', mode: 'loaded' as const },
+    ];
+    for (const scenario of scenarios) {
+      const { root, nodes, dispatch } = mountSurface();
+      const stopped: string[] = [];
+      const request = vi.fn((command: string) => {
+        if (command === 'scripts.stop') {
+          stopped.push(command);
+          return Promise.resolve(null);
+        }
+        if (command === 'frlg.settings') return Promise.resolve({});
+        if (command === 'frlg.options') {
+          if (scenario.mode === 'pending') return new Promise(() => {});
+          if (scenario.mode === 'error') return Promise.reject(new Error('选项读取失败'));
+          return Promise.resolve(fullOptions);
+        }
+        return Promise.resolve({});
+      });
+      const disconnect = connectBackend({ request, subscribe: () => () => {} } as unknown as Backend);
+      try {
+        setState(() => ({
+          connected: true,
+          frlgStarting: true,
+          activity: { busy: true, mode: 'normal', blockers: [{ id: 'interactive', kind: 'script', label: '火红叶绿准备中', stage: 'preparing', cancellable: true }] },
+        }));
+        await act(async () => root.render(createElement(FrlgPage)));
+        // 模拟切到脚本页（卸载）再切回一键乱数页（重新挂载）。
+        await act(async () => root.render(null));
+        nodes.length = 0;
+        await act(async () => root.render(createElement(FrlgPage)));
+        const attached = (node: HTMLElement) => {
+          let cur: ParentNode | null | undefined = node;
+          while (cur && cur.parentNode) cur = cur.parentNode;
+          return cur?.parentNode !== null;
+        };
+        const mounted = () => nodes.filter((node) => node.getAttribute('data-testid') === 'frlg-stop' && attached(node));
+        const stopBtn = mounted().at(-1);
+        expect(stopBtn, scenario.name).toBeTruthy();
+        await act(async () => { dispatch(stopBtn!, 'click'); });
+        expect(stopped, scenario.name).toEqual(['scripts.stop']);
+        // 准备期结束后停止按钮消失。
+        await act(async () => setState(() => ({
+          frlgStarting: false,
+          activity: { busy: false, mode: 'normal', blockers: [] },
+        })));
+        expect(mounted(), scenario.name).toHaveLength(0);
+      } finally {
+        await act(async () => root.render(null));
+        disconnect();
+        setState(() => initial);
+      }
     }
   });
 });

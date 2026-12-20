@@ -68,6 +68,13 @@ impl CoreService {
         }
     }
 
+    fn has_stoppable_prepare(&self) -> bool {
+        match self {
+            Self::Gateway(gateway) => gateway.has_stoppable_prepare(),
+            Self::Legacy(_) => false,
+        }
+    }
+
     fn gamepad_opening(&self, generation: u64) {
         if let Self::Gateway(gateway) = self {
             gateway.gamepad_opening(generation);
@@ -558,6 +565,7 @@ impl HostState {
             let core = self.core();
             let probe_core = core.clone();
             let stop_app = app.clone();
+            let stoppable_app = app.clone();
             let close_app = app.clone();
             let mode_app = app.clone();
             let keyboard = start_hook(KeyboardActions {
@@ -578,6 +586,12 @@ impl HostState {
                     {
                         async_runtime::spawn_blocking(move || core.emergency_stop());
                     }
+                }),
+                stoppable: Arc::new(move || {
+                    stoppable_app
+                        .try_state::<HostState>()
+                        .and_then(|state| state.core())
+                        .is_some_and(|core| core.has_stoppable_prepare())
                 }),
                 close: Arc::new(move || {
                     let app = close_app.clone();

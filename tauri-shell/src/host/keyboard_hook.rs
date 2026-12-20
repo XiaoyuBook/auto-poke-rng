@@ -104,6 +104,8 @@ pub struct KeyboardActions {
     pub pad_input: Arc<dyn Fn(&'static str) + Send + Sync>,
     /// 类别在同一前台类型中首次出现时报告，不携带按键值。
     pub hook_probe: Arc<dyn Fn(&'static str, &'static str) + Send + Sync>,
+    /// 是否有尚未预留手柄但可取消的准备期任务（如火红叶绿读包阶段，FR-56）。
+    pub stoppable: Arc<dyn Fn() -> bool + Send + Sync>,
 }
 
 impl Default for KeyboardActions {
@@ -114,6 +116,7 @@ impl Default for KeyboardActions {
             mode_changed: Arc::new(|_| {}),
             pad_input: Arc::new(|_| {}),
             hook_probe: Arc::new(|_, _| {}),
+            stoppable: Arc::new(|| false),
         }
     }
 }
@@ -994,7 +997,7 @@ impl From<ControllerOutput> for PortStamp {
     }
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 enum Action {
     Stop,
     Close,
@@ -1012,10 +1015,11 @@ struct Dispatch {
     held: [Option<Target>; KEYS],
     // 普通封存同时废弃快捷键。仅游戏边沿超时时，已观察到的 Esc 仍可停机或关闭。
     first_shortcut_epoch: u64,
+    stoppable: Arc<dyn Fn() -> bool + Send + Sync>,
 }
 
 impl Dispatch {
-    fn new(gate: Arc<HookGate>) -> Self {
+    fn new(gate: Arc<HookGate>, stoppable: Arc<dyn Fn() -> bool + Send + Sync>) -> Self {
         let map = Keymap::default();
         gate.publish_mapping(&map);
         Self {
@@ -1029,7 +1033,13 @@ impl Dispatch {
             eligible: false,
             map,
             held: [None; KEYS],
+            stoppable,
         }
+    }
+
+    /// 待机时能否用普通 Esc 取消当前任务：已预留手柄，或存在可取消的准备期任务（FR-56）。
+    fn stoppable(&self) -> bool {
+        self.stamp.is_some_and(|stamp| stamp.leased) || (self.stoppable)()
     }
 
     fn fence(&mut self) {
@@ -1139,7 +1149,7 @@ impl Dispatch {
         } else {
             match self.mode {
                 Closed => 0,
-                Standby if self.stamp.is_some_and(|stamp| stamp.leased) => LEASED_SHORTCUTS,
+                Standby if self.stoppable() => LEASED_SHORTCUTS,
                 Standby => ESC_ONLY,
                 Enabled => GAMEPLAY,
             }
@@ -1223,7 +1233,7 @@ impl Dispatch {
                     let _ = self.set_mode(Closed, foreground);
                     Some(Action::Close)
                 }
-                Standby if self.stamp.is_some_and(|stamp| stamp.leased) => Some(Action::Stop),
+                Standby if self.stoppable() => Some(Action::Stop),
                 _ => None,
             };
         }
@@ -1444,7 +1454,10 @@ impl KeyboardHook {
         install_native: bool,
     ) -> Result<Self, KeyboardHookError> {
         let gate = Arc::new(HookGate::new());
-        let dispatch = Arc::new(Mutex::new(Dispatch::new(Arc::clone(&gate))));
+        let dispatch = Arc::new(Mutex::new(Dispatch::new(
+            Arc::clone(&gate),
+            Arc::clone(&actions.stoppable),
+        )));
         let (tx, rx) = mpsc::sync_channel(1);
         let native = {
             let gate = Arc::clone(&gate);
@@ -1693,7 +1706,10 @@ impl KeyboardHook {
 
     pub(super) fn test_fixture() -> (Self, TestKeyboardInput) {
         let gate = Arc::new(HookGate::new());
-        let dispatch = Arc::new(Mutex::new(Dispatch::new(Arc::clone(&gate))));
+        let dispatch = Arc::new(Mutex::new(Dispatch::new(
+            Arc::clone(&gate),
+            Arc::new(|| false),
+        )));
         let input = TestKeyboardInput {
             producer: Producer {
                 gate: Arc::clone(&gate),
@@ -1788,7 +1804,7 @@ mod tests {
     impl Fixture {
         fn new() -> Self {
             let gate = Arc::new(HookGate::new());
-            let mut state = Dispatch::new(Arc::clone(&gate));
+            let mut state = Dispatch::new(Arc::clone(&gate), Arc::new(|| false));
             let port = ControllerPort::new();
             let transport = MockEasyConTransport::new();
             port.connect_with("COM-test", Box::new(transport.clone()))
@@ -1873,7 +1889,7 @@ mod tests {
         // SPEC-29/30：录制排空、失焦和任务抢占都依赖同一条释放不变量。
         for mut code in 0usize..4usize.pow(6) {
             let gate = Arc::new(HookGate::new());
-            let mut state = Dispatch::new(Arc::clone(&gate));
+            let mut state = Dispatch::new(Arc::clone(&gate), Arc::new(|| false));
             let mut fences = 0;
             for index in 0..6 {
                 let action = code % 4;
@@ -2772,6 +2788,80 @@ mod tests {
         assert!(consumed && action == Some(Action::Stop));
         assert!(f.event(ESC, true, 4, false, APP).1.is_none());
         assert_eq!(f.state.mode, Standby);
+    }
+
+    /// FR-56：准备期尚未预留手柄时，待机状态也应接收本应用前台的普通 Esc 映射为 Stop，
+    /// 不提前锁定控制器、不抢占非 Esc 或其它窗口按键；空闲与取消后恢复为不拦截。
+    #[test]
+    fn prepare_allows_only_app_escape_to_request_stop_without_locking_port() {
+        let preparing = Arc::new(AtomicBool::new(false));
+        let gate = Arc::new(HookGate::new());
+        let flag = Arc::clone(&preparing);
+        let mut state = Dispatch::new(Arc::clone(&gate), Arc::new(move || flag.load(Acquire)));
+        let port = ControllerPort::new();
+        let transport = MockEasyConTransport::new();
+        port.connect_with("COM-fr56", Box::new(transport.clone()))
+            .unwrap();
+        state.replace_port(Some(port.clone()));
+        state.focused = APP;
+        state.set_mode(Standby, APP).unwrap();
+        let mut input = Producer {
+            gate,
+            now_ms: video_hub::monotonic_ms,
+            down_epoch: [0; KEYS],
+            native_press: [None; KEYS],
+            native_release: [None; KEYS],
+        };
+        let mut send = |vk: u8, down: bool, at_ms: u64, ctrl: bool, foreground: isize| {
+            state.reconcile(foreground);
+            let consumed = input.offer(NativeKey {
+                remapped: false,
+                vk,
+                down,
+                at_ms,
+                event_tick_ms: at_ms,
+                ctrl,
+                shifted: false,
+                foreground,
+            });
+            let action = input
+                .gate
+                .edges
+                .pop()
+                .and_then(|edge| state.process(edge, foreground, || at_ms));
+            (consumed, action)
+        };
+        // 1. 空闲态：本应用普通 Esc 不拦截。
+        assert!(!send(ESC, true, 1, false, APP).0);
+        assert_eq!(send(ESC, false, 2, false, APP), (false, None));
+        // 2. 准备态（未预留手柄）：只接收本应用前台的普通 Esc，不锁定端口、不发游戏按键。
+        preparing.store(true, Release);
+        assert!(!port.output().input_locked());
+        assert!(!send(b'L', true, 3, false, APP).0);
+        assert!(!send(ESC, true, 4, false, APP + 1).0);
+        assert_eq!(send(ESC, false, 5, false, APP + 1), (false, None));
+        assert_eq!(send(ESC, true, 6, false, APP), (true, Some(Action::Stop)));
+        assert_eq!(send(ESC, false, 7, false, APP), (false, None));
+        assert!(
+            transport
+                .reports()
+                .iter()
+                .all(|report| *report == SwitchReport::NEUTRAL)
+        );
+        // 3. 交接并预留手柄（运行态）：仍映射为 Stop。
+        preparing.store(false, Release);
+        let lease = port.acquire().unwrap();
+        assert_eq!(send(ESC, true, 8, false, APP), (true, Some(Action::Stop)));
+        assert_eq!(send(ESC, false, 9, false, APP), (false, None));
+        // 4. 结束后恢复空闲：不再拦截普通 Esc；下一次准备态再次可停。
+        lease.release_neutral().unwrap();
+        assert!(!port.output().input_locked());
+        assert!(!send(ESC, true, 10, false, APP).0);
+        assert_eq!(send(ESC, false, 11, false, APP), (false, None));
+        preparing.store(true, Release);
+        assert_eq!(send(ESC, true, 12, false, APP), (true, Some(Action::Stop)));
+        assert_eq!(send(ESC, false, 13, false, APP), (false, None));
+        assert_eq!(state.mode, Standby);
     }
 
     #[test]
