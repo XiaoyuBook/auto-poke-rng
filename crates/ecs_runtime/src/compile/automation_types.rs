@@ -3,7 +3,7 @@
 
 use super::{
     Elements, Expr, Function, Initial, Op, ScriptError, ScriptProgram, Value, assignment, expr,
-    head, integer_literal,
+    head, indexed_assignment, integer_literal,
 };
 use Initial::{Array, DynamicBool, DynamicDouble, DynamicInt, Known, Text};
 use std::{
@@ -214,7 +214,7 @@ impl IndexRange {
                 Elements::Slice(a, start) => {
                     pending.push((a, first + *start as i64, last + *start as i64))
                 }
-                Elements::TypesOnly(base, _) | Elements::UpdateAny(base, _, _) => {
+                Elements::TypesOnly(base) | Elements::UpdateAny(base, _, _) => {
                     pending.push((base, first, last));
                 }
                 Elements::Update(base, pos, replacement) => {
@@ -647,7 +647,10 @@ impl ScriptProgram {
         let mut has_index = false;
         let mut counters = BTreeSet::new();
         let mut assigned = BTreeSet::new();
-        let mut repeated: BTreeMap<(&[usize], Key), usize> = BTreeMap::new();
+        // FR-65：循环写入摘要区分整变量重写（None）与仅通过元素下标写入的路径集合（Some），
+        // 从而只擦除可能被覆盖的行/槽位，保留其余确定未写行的内部类型。
+        type LoopWriteSummary = Option<BTreeSet<Vec<Option<usize>>>>;
+        let mut repeated: BTreeMap<(&[usize], Key), LoopWriteSummary> = BTreeMap::new();
         let mut called = BTreeSet::new();
         for (pc, ins) in self.code.iter().enumerate() {
             match &ins.op {
@@ -658,19 +661,49 @@ impl ScriptProgram {
                 Op::Set(name) => {
                     let key = self.variable_key(&ins.address, name.as_str());
                     assigned.insert(key);
-                    let write_depth = match pc.checked_sub(1).map(|i| &self.code[i].op) {
-                        Some(Op::SetIndex { depth, .. }) => *depth,
-                        _ => 0,
+                    let write_path = match pc.checked_sub(1).map(|i| &self.code[i].op) {
+                        Some(Op::SetIndex { depth, .. }) => {
+                            let path = self
+                                .signatures
+                                .get(&ins.address)
+                                .and_then(|sig| indexed_assignment(sig))
+                                .filter(|(_, indices, _, _)| indices.len() == *depth)
+                                .map(|(_, indices, _, _)| {
+                                    indices
+                                        .into_iter()
+                                        .map(|idx| {
+                                            expr::parse(idx)
+                                                .ok()
+                                                .and_then(integer_literal)
+                                                .and_then(|n| usize::try_from(n).ok())
+                                        })
+                                        .collect::<Vec<_>>()
+                                })
+                                .unwrap_or_else(|| vec![None; *depth]);
+                            Some(path)
+                        }
+                        _ => None,
                     };
                     // SPEC-05 / FR-65：反复改写的下标或整表不能沿用首轮值，单次 FOR 仍可按顺序推断；
-                    // 仅执行数组元素写入时记录最小写入深度，保留循环各路径上未触及层级的槽位类型。
+                    // 仅执行数组元素写入时记录每处写入路径，精确隔离未触及行。
                     for depth in (2..ins.address.len()).step_by(2) {
                         let (op, test) = head(&self.signatures[&ins.address[..depth]]);
                         if op == "WHILE" || op == "FOR" && test != "1" {
-                            repeated
-                                .entry((&ins.address[..depth], key))
-                                .and_modify(|min| *min = (*min).min(write_depth))
-                                .or_insert(write_depth);
+                            let entry = repeated.entry((&ins.address[..depth], key));
+                            match &write_path {
+                                None => {
+                                    entry.insert_entry(None);
+                                }
+                                Some(path) => {
+                                    entry
+                                        .and_modify(|existing| {
+                                            if let Some(paths) = existing {
+                                                paths.insert(path.clone());
+                                            }
+                                        })
+                                        .or_insert_with(|| Some(BTreeSet::from([path.clone()])));
+                                }
+                            }
                         }
                     }
                 }
@@ -817,11 +850,37 @@ impl ScriptProgram {
                     _ => Err(error(format!("需要 {expected} 类型，实际为 {actual}"))),
                 }
             };
-            let repeat_depth = |key| -> Option<usize> {
-                (2..addr.len())
+            let merge_summaries = |summaries: Vec<&LoopWriteSummary>| -> Option<LoopWriteSummary> {
+                if summaries.is_empty() {
+                    return None;
+                }
+                let mut merged = BTreeSet::new();
+                for summary in summaries {
+                    let Some(paths) = summary else {
+                        return Some(None);
+                    };
+                    merged.extend(paths.iter().cloned());
+                }
+                Some(Some(merged))
+            };
+            let repeat_writes = |key| -> Option<LoopWriteSummary> {
+                let hits: Vec<_> = (2..addr.len())
                     .step_by(2)
-                    .filter_map(|depth| repeated.get(&(&addr[..depth], key)).copied())
-                    .min()
+                    .filter_map(|depth| repeated.get(&(&addr[..depth], key)))
+                    .collect();
+                merge_summaries(hits)
+            };
+            let apply_repeat_writes = |v: Operand, writes: Option<LoopWriteSummary>| -> Operand {
+                match writes {
+                    None => v,
+                    Some(None) => v.as_ref().map(|_| declared(kind(&v))),
+                    Some(Some(paths)) => v.map(|mut val| {
+                        for path in &paths {
+                            val = val.erase_path(path);
+                        }
+                        val
+                    }),
+                }
             };
             let binding = |key| {
                 (1..addr.len())
@@ -894,25 +953,21 @@ impl ScriptProgram {
                         series = Some(Series::Indices(proof));
                     }
                     value.and_then(|(owner, v)| {
-                        let outer_repeat = if owner.is_empty() {
-                            parents
-                                .iter()
-                                .filter_map(|caller| {
-                                    let call = &self.code[caller.code.start - 1].address;
+                        let mut hits: Vec<&LoopWriteSummary> = (2..addr.len())
+                            .step_by(2)
+                            .filter_map(|depth| repeated.get(&(&addr[..depth], key)))
+                            .collect();
+                        if owner.is_empty() {
+                            for caller in &parents {
+                                let call = &self.code[caller.code.start - 1].address;
+                                hits.extend(
                                     (2..call.len())
                                         .step_by(2)
-                                        .filter_map(|i| repeated.get(&(&call[..i], key)).copied())
-                                        .min()
-                                })
-                                .min()
-                        } else {
-                            None
-                        };
-                        match repeat_depth(key).into_iter().chain(outer_repeat).min() {
-                            Some(0) => v.as_ref().map(|_| declared(kind(&v))),
-                            Some(depth) => v.map(|val| val.types_only_at_depth(depth)),
-                            None => v,
+                                        .filter_map(|i| repeated.get(&(&call[..i], key))),
+                                );
+                            }
                         }
+                        apply_repeat_writes(v, merge_summaries(hits))
                     })
                 }
                 Op::Set(name) => {
@@ -963,13 +1018,15 @@ impl ScriptProgram {
                                 Some(Op::SetIndex { depth, .. }) => Some(*depth),
                                 _ => None,
                             };
-                            let rep = repeat_depth(key);
+                            let rep = repeat_writes(key);
                             let updated = if exact && rep.is_some() {
-                                if let Some(depth) = set_index_depth
-                                    && rep.unwrap() >= 1
+                                if set_index_depth.is_some()
+                                    && matches!(rep, Some(Some(_)))
                                 {
-                                    // FR-65：循环内仅执行数组元素写入时保留各层未触及槽位类型并擦除常量值。
-                                    value.map(|v| v.types_only_at_depth(depth.min(rep.unwrap())))
+                                    // FR-65：循环内仅执行数组元素写入时，Op::Read 已按循环写入路径擦除
+                                    // 所有可能改写的行/槽位，Op::SetIndex 已按非确定写入合并当前路径，
+                                    // 直接保留 value 即可保住其余未写行的类型。
+                                    value
                                 } else {
                                     self.repeated_index(pc, name, &previous)
                                         .or_else(|| Some(declared(before)))
@@ -1019,8 +1076,8 @@ impl ScriptProgram {
                         }
                         let owner = &addr[..if depth == 0 { 0 } else { depth + 1 }];
                         // SPEC-05：只有稳定整数可作为已知下标，不可代入注入前的默认值。
-                        let ty = if let Some(depth) = repeat_depth(key) {
-                            value.map(|v| v.types_only_at_depth(depth))
+                        let ty = if let Some(writes) = repeat_writes(key) {
+                            apply_repeat_writes(value, Some(writes))
                         } else if matches!(value, Some(Known(Value::Int(_))))
                             && (input || reach != Reach::Direct)
                         {
@@ -1413,7 +1470,7 @@ impl ScriptProgram {
                         let owner_root = binding(key).is_some_and(|(owner, _)| owner.is_empty());
                         (reach == Reach::Direct || owner_local)
                             && !(owner_root && frame.conditional_call)
-                            && repeat_depth(key).is_none()
+                            && repeat_writes(key).is_none()
                     } else {
                         reach == Reach::Direct
                     };

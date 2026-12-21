@@ -4017,4 +4017,44 @@ fn fr65_set_index_preserves_slot_types_without_keeping_stale_constants() {
         "$t=$t+$t\n".repeat(30)
     );
     check(&huge_loop, None);
+
+    // 9. 第二轮复审反例与回归：
+    // (a) 循环只替换第 0 行时不得丢失第 1 行的 BOOL，同时不能沿用第 0 行旧值或误拒合法替换；
+    check(
+        "_目标帧数=100\n$t=[[37],[true]]\nFOR 2\n$t[0]=[38]\nNEXT\nA 30\nB $t[1][0]",
+        Some((7, "整数")),
+    );
+    check(
+        "_目标帧数=100\n$t=[[37],[true]]\nFOR 2\n$t[0]=[38]\nNEXT\nA 30\nB $t[0][0]",
+        None,
+    );
+    // (b) 异型数组尾/首放独立 INT 39、动态外层内层写只覆盖数组行时不得将独立标量推成 ARRAY，
+    //     且虚拟解释器对照确在 30..69 ms 发出 39 ms 的 B。
+    {
+        let valid_scalar = "_目标帧数=100\n$t=[[37],[38]]+[39]\n$t[RAND(2)][0]=40\nA 30\nB $t[2]";
+        let program = compile_text("独立标量.ecs", valid_scalar).unwrap();
+        program.validate_automation_types(&["_目标帧数"]).unwrap();
+        let (events, clock, mut pad, mut labels, _) = fixtures();
+        let mut run =
+            ScriptRuntime::new("独立标量", program, clock.clone(), &mut pad, &mut labels);
+        drain(&mut run, &clock).unwrap();
+        assert_eq!(clock.now_ms(), 69);
+        assert!(events.borrow().contains(&Event::Input(30, button("B", true))));
+        assert!(events.borrow().contains(&Event::Input(69, button("B", false))));
+    }
+    check(
+        "_目标帧数=100\n$t=[39]+[[37],[38]]\n$t[1+RAND(2)][0]=40\nA 30\nB $t[0]",
+        None,
+    );
+    // (c) 异型数组尾放独立 BOOL、动态外层内层写仍应拒绝将该 BOOL 用作时长。
+    check(
+        "_目标帧数=100\n$t=[[37],[38]]+[true]\n$t[RAND(2)][0]=40\nA 30\nB $t[2]",
+        Some((5, "整数")),
+    );
+    // (d) 大表自拼接后循环替换第 0 行保持 O(1) 共享。
+    let huge_row_loop = format!(
+        "_目标帧数=100\n$t=[[37]]\n{}FOR 2\n$t[0]=[38]\nNEXT\nA $t[0][0]",
+        "$t=$t+$t\n".repeat(30)
+    );
+    check(&huge_row_loop, None);
 }

@@ -470,16 +470,16 @@ enum Initial {
 
 // SPEC-05/09：预检不能展开 $a = $a + $a，也不能把后半段误当作首元素。
 // 拼接与切片只共享原数组，沿确定下标查找时每层只走一侧。动态切片沿用元素类型。
-// FR-65：Update 以 O(1) 覆盖单个已知下标、保留其余下标类型；TypesOnly(base, depth) 清除第 depth 层
-// 的常量值（含第 depth 层的嵌套数组整行替换），同时保留 0..depth 层未替换数组的槽位结构；
-// UpdateAny(base, rest, leaf) 表示动态外层下标下的内层局部写，按需对读取出的行应用非确定内层写入。
+// FR-65：Update 以 O(1) 覆盖单个已知下标、保留其余下标类型；TypesOnly 清除整层动态写入后的常量值
+// （并将该层嵌套数组降为未知元素数组）；UpdateAny 表示动态外层下标下的内层局部写或路径擦除，
+// 仅对数组槽位递归应用，不改变无关标量槽位。
 enum Elements {
     Items(Vec<Initial>),
     Join(usize, Initial, Initial),
     Slice(Initial, usize),
     Dynamic(Option<Initial>),
     Update(Initial, usize, Option<Initial>),
-    TypesOnly(Initial, usize),
+    TypesOnly(Initial),
     UpdateAny(Initial, Box<[Option<usize>]>, Option<Initial>),
 }
 
@@ -535,20 +535,47 @@ impl Initial {
         }
     }
 
-    // FR-65：循环仅做 depth>=1 层元素写入时，保留外层数组结构并擦除第 depth 层常量值。
-    fn types_only_at_depth(self, depth: usize) -> Self {
-        if depth == 0 {
+    // FR-65：按循环内收集到的元素写入路径精确擦除可能被覆盖的槽位常量或嵌套整行，
+    // 保留所有路径上确定未被写入的行与标量槽位类型，不展开共享大表。
+    fn erase_path(&self, path: &[Option<usize>]) -> Self {
+        let Some((first, rest)) = path.split_first() else {
+            return self.type_only();
+        };
+        if !matches!(self, Self::Array(..) | Self::Known(Value::Array(_))) {
             return self.type_only();
         }
-        match self {
-            Self::Known(Value::Array(_)) | Self::Array(..) => {
-                let shared = self.share_array();
-                let Self::Array(len, _) = &shared else {
-                    unreachable!()
-                };
-                Self::Array(*len, Rc::new(Elements::TypesOnly(shared, depth)))
-            }
-            other => other.type_only(),
+        let shared = self.clone().share_array();
+        let Self::Array(len, _) = &shared else {
+            unreachable!()
+        };
+        let len = *len;
+        if let Some(pos) = *first
+            && len.is_none_or(|n| pos < n)
+        {
+            let replacement = if rest.is_empty() {
+                shared.element(pos).map(|v| v.type_only())
+            } else {
+                Some(match shared.element(pos) {
+                    Some(child @ (Self::Array(..) | Self::Known(Value::Array(_)))) => {
+                        child.erase_path(rest)
+                    }
+                    Some(other) => other,
+                    None => Self::Array(None, Rc::new(Elements::Dynamic(None))),
+                })
+            };
+            return Self::Array(len, Rc::new(Elements::Update(shared, pos, replacement)));
+        }
+        if rest.is_empty() {
+            Self::Array(len, Rc::new(Elements::TypesOnly(shared)))
+        } else {
+            Self::Array(
+                len,
+                Rc::new(Elements::UpdateAny(
+                    shared,
+                    rest.to_vec().into_boxed_slice(),
+                    None,
+                )),
+            )
         }
     }
 
@@ -582,7 +609,7 @@ impl Initial {
                         continue;
                     }
                     Elements::Slice(a, _)
-                    | Elements::TypesOnly(a, _)
+                    | Elements::TypesOnly(a)
                     | Elements::UpdateAny(a, _, _) => {
                         pending.push(a);
                         continue;
@@ -658,7 +685,7 @@ impl Initial {
             return Self::Array(len, Rc::new(Elements::Update(shared, pos, replacement)));
         }
         if rest.is_empty() {
-            Self::Array(len, Rc::new(Elements::TypesOnly(shared, 1)))
+            Self::Array(len, Rc::new(Elements::TypesOnly(shared)))
         } else {
             Self::Array(
                 len,
@@ -715,22 +742,23 @@ impl Initial {
                         }
                         source = base;
                     }
-                    Elements::TypesOnly(base, depth) => {
-                        if *depth <= 1 || erase_value {
-                            erase_value = true;
-                            source = base;
-                        } else {
-                            return base
-                                .element(index)
-                                .map(|v| v.types_only_at_depth(*depth - 1));
-                        }
+                    Elements::TypesOnly(base) => {
+                        erase_value = true;
+                        source = base;
                     }
                     Elements::UpdateAny(base, rest, leaf) => {
                         let child = base.element(index)?;
                         return Some(if erase_value {
                             child.type_only()
+                        } else if matches!(child, Self::Array(..) | Self::Known(Value::Array(_))) {
+                            match leaf {
+                                Some(v) => child.update_indices(rest, Some(v.clone()), false),
+                                None => child.erase_path(rest),
+                            }
                         } else {
-                            child.update_indices(rest, leaf.clone(), false)
+                            // FR-65：嵌套元素写入（rest 非空）只能落到数组槽位；
+                            // 成功执行路径上无关标量绝不会被该写入替换或变成数组。
+                            child
                         });
                     }
                 },

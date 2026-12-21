@@ -803,8 +803,9 @@ fn fr48_ocr_builtin_is_rejected_before_first_input_in_entry_and_import() {
     assert!(transport.reports().is_empty());
 }
 
-/// FR-65：数组元素赋值后必须保留其余可确定下标的类型，不能把异型拼接表降级为未知元素类型，
-/// 避免珍钻过帧脚本在首键之后才报类型错误（覆盖直写、循环、分支、动态外层内层局部写与覆写新下标）。
+/// FR-65（SPEC-05 第 6 条、R.5）：数组元素赋值后必须保留其余可确定下标的类型，不能把异型拼接表
+/// 或循环/分支/嵌套写后的未触及行降级为未知元素类型，也不得把无关标量误判为数组。
+/// 完整预检/启动零报文回归另见 `crates/core_scenarios/tests/advance_parameters.rs`。
 #[test]
 fn fr65_array_element_write_preserves_other_slot_types_before_first_key() {
     let cases = [
@@ -816,6 +817,11 @@ fn fr65_array_element_write_preserves_other_slot_types_before_first_key() {
         (
             "FOR循环内写后读",
             "_目标帧数=100\n$t=[37]+[true]\nFOR 2\n$t[0]=38\nNEXT\nA 30\nB $t[1]\n",
+            ":7:",
+        ),
+        (
+            "FOR循环替换整行后读未写行",
+            "_目标帧数=100\n$t=[[37],[true]]\nFOR 2\n$t[0]=[38]\nNEXT\nA 30\nB $t[1][0]\n",
             ":7:",
         ),
         (
@@ -837,41 +843,98 @@ fn fr65_array_element_write_preserves_other_slot_types_before_first_key() {
     for (name, code, line_marker) in cases {
         let bundle = ScriptBundle::standalone("数组写后读.ecs", code);
         let err = FrozenScript::compile_for_slot(&bundle, "advance")
-            .unwrap_err();
+            .expect_err(&format!("{name} 必须在冻结期拒绝"));
         assert!(
             err.message.contains(&format!("数组写后读.ecs{line_marker}"))
                 && err.message.contains("整数"),
             "{name}: {err:?}"
         );
-        // 预检与启动准入必须拒绝缺少可用过帧脚本的配置，虚拟控制器零报文。
-        let transport = MockEasyConTransport::new();
-        let config = HuntConfig::normalize(json!({
-            "start":"capture", "target":{"species":483,"groups":[{}]}, "shinyThresholdSec":0,
-            "scripts":{"advance":"数组写后读.ecs","shiny":"shiny.txt"}
-        }))
-        .unwrap();
-        let tpl = template();
-        let checks = HuntPreflight {
-            request: &PreflightRequest::default(),
-            devices: devices(),
-            config: &config,
-            version: GameVersion::Bd,
-            template: Some(TemplateReadiness {
-                kind: SeedKind::Normal,
-                template: &tpl,
-                capture: CAPTURE,
-            }),
-            transition_template: None,
-            scripts: &FrozenScripts::from([("shiny".into(), script("A 1"))]),
-            estimated_delay: Some(0),
-            delay_update_issue: None,
-            existing_seed: None,
-        };
-        let slot = AutomationRunSlot::default();
-        let admission = prepare_hunt(&checks, &slot, StopPlan::default());
-        assert!(admission.admission.is_err(), "{name}: 预检/启动应拒绝");
-        assert!(transport.reports().is_empty(), "{name}: 虚拟控制器应零报文");
     }
+
+    // 168 项属性矩阵：
+    // 1) 循环次数 2/3 × 表长 2/3/4 × 穷举写行 != 读行 × {整行替换, 单元素写} × {未写行 BOOL, 未写行 INT} = 160 项；
+    // 2) 1..=4 个数组行在表首或表尾拼独立 INT 39，动态下标只覆盖数组行做内层写，读独立 INT 槽 = 8 项。
+    let mut checked = 0usize;
+    for loops in [2usize, 3] {
+        for len in 2usize..=4 {
+            for w in 0..len {
+                for r in 0..len {
+                    if w == r {
+                        continue;
+                    }
+                    for whole_row in [true, false] {
+                        for read_bool in [true, false] {
+                            let rows: Vec<String> = (0..len)
+                                .map(|idx| {
+                                    if idx == r && read_bool {
+                                        "[true]".to_owned()
+                                    } else {
+                                        format!("[{}]", 37 + idx)
+                                    }
+                                })
+                                .collect();
+                            let write_stmt = if whole_row {
+                                format!("$t[{w}]=[38]")
+                            } else {
+                                format!("$t[{w}][0]=38")
+                            };
+                            let code = format!(
+                                "_目标帧数=100\n$t=[{}]\nFOR {loops}\n{write_stmt}\nNEXT\nA 30\nB $t[{r}][0]\n",
+                                rows.join(",")
+                            );
+                            let res = FrozenScript::compile_for_slot(
+                                &ScriptBundle::standalone("矩阵.ecs", &code),
+                                "advance",
+                            );
+                            if read_bool {
+                                let err = res.expect_err(&format!(
+                                    "loops={loops} len={len} w={w} r={r} whole={whole_row} 应拒绝"
+                                ));
+                                assert!(
+                                    err.message.contains("矩阵.ecs:7:")
+                                        && err.message.contains("整数"),
+                                    "{code}: {err:?}"
+                                );
+                            } else {
+                                res.unwrap_or_else(|e| {
+                                    panic!("loops={loops} len={len} w={w} r={r} whole={whole_row} 不应误拒: {e:?}")
+                                });
+                            }
+                            checked += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for rows in 1usize..=4 {
+        let arrs: Vec<String> = (0..rows).map(|i| format!("[{}]", 37 + i)).collect();
+        let arr_lit = format!("[{}]", arrs.join(","));
+        for at_head in [false, true] {
+            let (decl, write_expr, read_idx) = if at_head {
+                (
+                    format!("$t=[39]+{arr_lit}"),
+                    format!("$t[1+RAND({rows})][0]=40"),
+                    0usize,
+                )
+            } else {
+                (
+                    format!("$t={arr_lit}+[39]"),
+                    format!("$t[RAND({rows})][0]=40"),
+                    rows,
+                )
+            };
+            let code = format!("_目标帧数=100\n{decl}\n{write_expr}\nA 30\nB $t[{read_idx}]\n");
+            FrozenScript::compile_for_slot(
+                &ScriptBundle::standalone("独立标量.ecs", &code),
+                "advance",
+            )
+            .unwrap_or_else(|e| panic!("rows={rows} at_head={at_head} 不应误拒: {e:?}"));
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 168);
+
     // 合法对照：直写/循环/分支读合法整数、动态整行替换均通过冻结期校验。
     for (name, valid) in [
         ("直写整数", "_目标帧数=100\n$t=[37]+[true]\n$t[0]=38\nA 30\nB $t[0]\n"),
