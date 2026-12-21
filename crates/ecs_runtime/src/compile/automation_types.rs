@@ -40,87 +40,8 @@ fn declared(ty: &str) -> Initial {
     }
 }
 
-// SPEC-05：同型数组即使下标运行时才知道，也不会把 BOOL 变成时长。异型拼接则不能拿
-// 第一项推断实际元素。共享的拼接节点只访问一次，避免 $表=$表+$表 展开成指数个元素。
 fn common_element(array: &Initial) -> Operand {
-    if array.text() {
-        return Some(Text(None));
-    }
-    let mut pending = vec![array];
-    let mut seen = BTreeSet::new();
-    let mut element = None;
-    let mut merge = |candidate: &Initial| -> bool {
-        if element
-            .as_ref()
-            .is_some_and(|prior: &Initial| !prior.same_type(candidate))
-        {
-            return false;
-        }
-        element = Some(candidate.clone());
-        true
-    };
-    while let Some(part) = pending.pop() {
-        if let Array(_, data) = part {
-            if !seen.insert(Rc::as_ptr(data)) {
-                continue;
-            }
-            match data.as_ref() {
-                Elements::Join(_, a, b) => {
-                    pending.extend([a, b]);
-                    continue;
-                }
-                Elements::Slice(a, _) | Elements::TypesOnly(a) => {
-                    pending.push(a);
-                    continue;
-                }
-                Elements::Update(base, _, replacement) => {
-                    let replacement = replacement.as_ref()?;
-                    if !merge(replacement) {
-                        return None;
-                    }
-                    pending.push(base);
-                    continue;
-                }
-                _ => {}
-            }
-        }
-        let first = part.element(0)?;
-        if !merge(&first) {
-            return None;
-        }
-    }
-    element.as_ref()?;
-    Some(declared(kind(&element)))
-}
-
-// FR-65：精确更新已知下标的槽类型（含嵌套数组），不把异型拼接表降级为未知元素类型，
-// 也不展开共享大表。动态下标写入退化为 TypesOnly，清除常量值并保留标量槽类型。
-fn update_array(container: &Initial, indices: &[Slot], leaf: Operand) -> Initial {
-    let shared = container.clone().share_array();
-    let Array(len, _) = &shared else {
-        return declared("ARRAY");
-    };
-    let len = *len;
-    let Some((first, rest)) = indices.split_first() else {
-        return shared;
-    };
-    if let Some(Known(Value::Int(i))) = &first.value
-        && let Ok(pos) = usize::try_from(*i)
-        && len.is_none_or(|n| pos < n)
-    {
-        let replacement = if rest.is_empty() {
-            leaf
-        } else {
-            Some(match shared.element(pos) {
-                Some(child @ (Array(..) | Known(Value::Array(_)))) => {
-                    update_array(&child, rest, leaf)
-                }
-                _ => declared("ARRAY"),
-            })
-        };
-        return Array(len, Rc::new(Elements::Update(shared, pos, replacement)));
-    }
-    Array(len, Rc::new(Elements::TypesOnly(shared)))
+    array.common_element()
 }
 
 // SPEC-05：入口也支持不同数值类型比较、异型数组拼接。未知类型不假定为整数。
@@ -179,28 +100,8 @@ enum Reach {
 type Key<'a> = (bool, &'a str);
 type Symbol<'a> = (&'a [usize], Key<'a>);
 
-// SPEC-05/30：不同分支与返回路径只能合并共同类型。数组签名不转换元素，不能拿
-// BOOL[] 拒绝真正返回整数的表，也不能把第一条返回路径的整数套到其它分支。
 fn common_type(left: &Operand, right: &Operand) -> Operand {
-    if !left.as_ref()?.same_type(right.as_ref()?) {
-        return None;
-    }
-    if let (Some(Known(a)), Some(Known(b))) = (left, right)
-        && a == b
-    {
-        return left.clone();
-    }
-    if kind(left) == "ARRAY" {
-        let common = left.as_ref().and_then(common_element).filter(|a| {
-            right
-                .as_ref()
-                .and_then(common_element)
-                .is_some_and(|b| a.same_type(&b))
-        });
-        Some(Array(None, Rc::new(Elements::Dynamic(common))))
-    } else {
-        Some(declared(kind(left)))
-    }
+    Initial::merge_type(left, right)
 }
 
 // SPEC-05：已知计数器参与计算动作下标时，按拼接段与步长求交。不按玩家写的
@@ -313,7 +214,7 @@ impl IndexRange {
                 Elements::Slice(a, start) => {
                     pending.push((a, first + *start as i64, last + *start as i64))
                 }
-                Elements::TypesOnly(base) => {
+                Elements::TypesOnly(base, _) | Elements::UpdateAny(base, _, _) => {
                     pending.push((base, first, last));
                 }
                 Elements::Update(base, pos, replacement) => {
@@ -746,9 +647,9 @@ impl ScriptProgram {
         let mut has_index = false;
         let mut counters = BTreeSet::new();
         let mut assigned = BTreeSet::new();
-        let mut repeated = BTreeSet::new();
+        let mut repeated: BTreeMap<(&[usize], Key), usize> = BTreeMap::new();
         let mut called = BTreeSet::new();
-        for ins in &self.code {
+        for (pc, ins) in self.code.iter().enumerate() {
             match &ins.op {
                 Op::Index => has_index = true,
                 Op::Call(name, _) => {
@@ -757,11 +658,19 @@ impl ScriptProgram {
                 Op::Set(name) => {
                     let key = self.variable_key(&ins.address, name.as_str());
                     assigned.insert(key);
-                    // SPEC-05：反复改写的下标或数组不能沿用首轮的值，单次 FOR 仍可按顺序推断。
+                    let write_depth = match pc.checked_sub(1).map(|i| &self.code[i].op) {
+                        Some(Op::SetIndex { depth, .. }) => *depth,
+                        _ => 0,
+                    };
+                    // SPEC-05 / FR-65：反复改写的下标或整表不能沿用首轮值，单次 FOR 仍可按顺序推断；
+                    // 仅执行数组元素写入时记录最小写入深度，保留循环各路径上未触及层级的槽位类型。
                     for depth in (2..ins.address.len()).step_by(2) {
                         let (op, test) = head(&self.signatures[&ins.address[..depth]]);
                         if op == "WHILE" || op == "FOR" && test != "1" {
-                            repeated.insert((&ins.address[..depth], key));
+                            repeated
+                                .entry((&ins.address[..depth], key))
+                                .and_modify(|min| *min = (*min).min(write_depth))
+                                .or_insert(write_depth);
                         }
                     }
                 }
@@ -908,10 +817,11 @@ impl ScriptProgram {
                     _ => Err(error(format!("需要 {expected} 类型，实际为 {actual}"))),
                 }
             };
-            let in_repeat = |key| {
+            let repeat_depth = |key| -> Option<usize> {
                 (2..addr.len())
                     .step_by(2)
-                    .any(|depth| repeated.contains(&(&addr[..depth], key)))
+                    .filter_map(|depth| repeated.get(&(&addr[..depth], key)).copied())
+                    .min()
             };
             let binding = |key| {
                 (1..addr.len())
@@ -984,18 +894,24 @@ impl ScriptProgram {
                         series = Some(Series::Indices(proof));
                     }
                     value.and_then(|(owner, v)| {
-                        if in_repeat(key)
-                            || owner.is_empty()
-                                && parents.iter().any(|caller| {
+                        let outer_repeat = if owner.is_empty() {
+                            parents
+                                .iter()
+                                .filter_map(|caller| {
                                     let call = &self.code[caller.code.start - 1].address;
                                     (2..call.len())
                                         .step_by(2)
-                                        .any(|i| repeated.contains(&(&call[..i], key)))
+                                        .filter_map(|i| repeated.get(&(&call[..i], key)).copied())
+                                        .min()
                                 })
-                        {
-                            v.as_ref().map(|_| declared(kind(&v)))
+                                .min()
                         } else {
-                            v
+                            None
+                        };
+                        match repeat_depth(key).into_iter().chain(outer_repeat).min() {
+                            Some(0) => v.as_ref().map(|_| declared(kind(&v))),
+                            Some(depth) => v.map(|val| val.types_only_at_depth(depth)),
+                            None => v,
                         }
                     })
                 }
@@ -1042,10 +958,27 @@ impl ScriptProgram {
                             let exact = (reach == Reach::Direct || owner.len() == addr.len() - 1)
                                 && !input
                                 && !(owner.is_empty() && frame.conditional_call);
-                            let updated = if exact && in_repeat(key) {
-                                self.repeated_index(pc, name, &previous)
-                                    .or_else(|| Some(declared(before)))
+                            let set_index_depth = match pc.checked_sub(1).map(|i| &self.code[i].op)
+                            {
+                                Some(Op::SetIndex { depth, .. }) => Some(*depth),
+                                _ => None,
+                            };
+                            let rep = repeat_depth(key);
+                            let updated = if exact && rep.is_some() {
+                                if let Some(depth) = set_index_depth
+                                    && rep.unwrap() >= 1
+                                {
+                                    // FR-65：循环内仅执行数组元素写入时保留各层未触及槽位类型并擦除常量值。
+                                    value.map(|v| v.types_only_at_depth(depth.min(rep.unwrap())))
+                                } else {
+                                    self.repeated_index(pc, name, &previous)
+                                        .or_else(|| Some(declared(before)))
+                                }
                             } else if exact {
+                                value
+                            } else if set_index_depth.is_some() {
+                                // FR-65：条件分支或条件调用内的 Op::SetIndex 已按非确定写入合并旧槽与新值，
+                                // 未写入槽位在所有可达路径上类型不变，不把整表退化为未知元素 ARRAY。
                                 value
                             } else {
                                 Some(declared(before))
@@ -1086,8 +1019,8 @@ impl ScriptProgram {
                         }
                         let owner = &addr[..if depth == 0 { 0 } else { depth + 1 }];
                         // SPEC-05：只有稳定整数可作为已知下标，不可代入注入前的默认值。
-                        let ty = if in_repeat(key) {
-                            value.as_ref().map(|_| declared(kind(&value)))
+                        let ty = if let Some(depth) = repeat_depth(key) {
+                            value.map(|v| v.types_only_at_depth(depth))
                         } else if matches!(value, Some(Known(Value::Int(_))))
                             && (input || reach != Reach::Direct)
                         {
@@ -1469,18 +1402,38 @@ impl ScriptProgram {
                     {
                         return Err(error("数组元素类型必须一致".into()));
                     }
-                    // FR-65 / SPEC-05：标量写入清除旧常量值但保留确定槽类型；数组替换保留新数组元素类型，
-                    // 避免异型拼接表在写入单个下标后丢失其余下标的确定类型。
+                    // FR-65 / SPEC-05：确定路径上保留可证明的新值（清除旧常量并支持新下标追踪）；
+                    // 非确定路径（条件分支、条件调用或循环内）合并旧槽与新值，保留未写槽位的确定类型。
+                    let definite = if let Some(Op::Set(name)) =
+                        self.code.get(pc + 1).map(|ins| &ins.op)
+                    {
+                        let key = self.variable_key(addr, name.as_str());
+                        let owner_local = binding(key)
+                            .is_some_and(|(owner, _)| owner.len() == addr.len() - 1);
+                        let owner_root = binding(key).is_some_and(|(owner, _)| owner.is_empty());
+                        (reach == Reach::Direct || owner_local)
+                            && !(owner_root && frame.conditional_call)
+                            && repeat_depth(key).is_none()
+                    } else {
+                        reach == Reach::Direct
+                    };
                     let leaf = match (old, new_kind, new) {
                         ("DOUBLE", "INT", _) => Some(DynamicDouble),
                         (_, "ARRAY", Some(value)) => Some(value.share_array()),
-                        (_, _, Some(_)) => Some(declared(new_kind)),
+                        (_, _, Some(value)) => Some(value),
                         (old, _, None) if old != UNKNOWN => Some(declared(old)),
                         _ => None,
                     };
+                    let index_positions: Vec<Option<usize>> = indices
+                        .iter()
+                        .map(|slot| match &slot.value {
+                            Some(Known(Value::Int(i))) => usize::try_from(*i).ok(),
+                            _ => None,
+                        })
+                        .collect();
                     Some(match container {
                         Some(array @ (Array(..) | Known(Value::Array(_)))) => {
-                            update_array(&array, &indices, leaf)
+                            array.update_indices(&index_positions, leaf, definite)
                         }
                         _ => declared("ARRAY"),
                     })

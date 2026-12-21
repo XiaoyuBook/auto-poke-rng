@@ -804,19 +804,81 @@ fn fr48_ocr_builtin_is_rejected_before_first_input_in_entry_and_import() {
 }
 
 /// FR-65：数组元素赋值后必须保留其余可确定下标的类型，不能把异型拼接表降级为未知元素类型，
-/// 避免珍钻过帧脚本在首键之后才报类型错误。
+/// 避免珍钻过帧脚本在首键之后才报类型错误（覆盖直写、循环、分支、动态外层内层局部写与覆写新下标）。
 #[test]
 fn fr65_array_element_write_preserves_other_slot_types_before_first_key() {
-    // 最小反例：写入下标 0 不影响下标 1 的 BOOL 类型，第 5 行必须在冻结期拒绝。
-    let counterexample = "_目标帧数=100\n$t=[37]+[true]\n$t[0]=38\nA 30\nB $t[1]\n";
-    let bundle = ScriptBundle::standalone("数组写后读.ecs", counterexample);
-    let err = FrozenScript::compile_for_slot(&bundle, "advance").unwrap_err();
-    assert!(
-        err.message.contains("数组写后读.ecs:5:") && err.message.contains("整数"),
-        "{err:?}"
-    );
-    // 对照：读取合法整数下标 0 应通过冻结期校验。
-    let valid = "_目标帧数=100\n$t=[37]+[true]\n$t[0]=38\nA 30\nB $t[0]\n";
-    FrozenScript::compile_for_slot(&ScriptBundle::standalone("合法写后读.ecs", valid), "advance")
+    let cases = [
+        (
+            "直写后读",
+            "_目标帧数=100\n$t=[37]+[true]\n$t[0]=38\nA 30\nB $t[1]\n",
+            ":5:",
+        ),
+        (
+            "FOR循环内写后读",
+            "_目标帧数=100\n$t=[37]+[true]\nFOR 2\n$t[0]=38\nNEXT\nA 30\nB $t[1]\n",
+            ":7:",
+        ),
+        (
+            "IF条件分支写后读",
+            "_目标帧数=100\n$t=[37]+[true]\nIF RAND(2)\n$t[0]=38\nENDIF\nA 30\nB $t[1]\n",
+            ":7:",
+        ),
+        (
+            "动态外层内层局部写",
+            "_目标帧数=100\n$t=[[37]+[true],[43]+[true]]\n$t[RAND(2)][0]=38\nA 30\nB $t[0][1]\n",
+            ":5:",
+        ),
+        (
+            "可证明新下标写后读",
+            "_目标帧数=100\n$t=[37]+[true]\n$i=[0]\n$i[0]=1\nA 30\nB $t[$i[0]]\n",
+            ":6:",
+        ),
+    ];
+    for (name, code, line_marker) in cases {
+        let bundle = ScriptBundle::standalone("数组写后读.ecs", code);
+        let err = FrozenScript::compile_for_slot(&bundle, "advance")
+            .unwrap_err();
+        assert!(
+            err.message.contains(&format!("数组写后读.ecs{line_marker}"))
+                && err.message.contains("整数"),
+            "{name}: {err:?}"
+        );
+        // 预检与启动准入必须拒绝缺少可用过帧脚本的配置，虚拟控制器零报文。
+        let transport = MockEasyConTransport::new();
+        let config = HuntConfig::normalize(json!({
+            "start":"capture", "target":{"species":483,"groups":[{}]}, "shinyThresholdSec":0,
+            "scripts":{"advance":"数组写后读.ecs","shiny":"shiny.txt"}
+        }))
         .unwrap();
+        let tpl = template();
+        let checks = HuntPreflight {
+            request: &PreflightRequest::default(),
+            devices: devices(),
+            config: &config,
+            version: GameVersion::Bd,
+            template: Some(TemplateReadiness {
+                kind: SeedKind::Normal,
+                template: &tpl,
+                capture: CAPTURE,
+            }),
+            transition_template: None,
+            scripts: &FrozenScripts::from([("shiny".into(), script("A 1"))]),
+            estimated_delay: Some(0),
+            delay_update_issue: None,
+            existing_seed: None,
+        };
+        let slot = AutomationRunSlot::default();
+        let admission = prepare_hunt(&checks, &slot, StopPlan::default());
+        assert!(admission.admission.is_err(), "{name}: 预检/启动应拒绝");
+        assert!(transport.reports().is_empty(), "{name}: 虚拟控制器应零报文");
+    }
+    // 合法对照：直写/循环/分支读合法整数、动态整行替换均通过冻结期校验。
+    for (name, valid) in [
+        ("直写整数", "_目标帧数=100\n$t=[37]+[true]\n$t[0]=38\nA 30\nB $t[0]\n"),
+        ("循环整数", "_目标帧数=100\n$t=[37]+[true]\nFOR 2\n$t[0]=38\nNEXT\nA 30\nB $t[0]\n"),
+        ("动态整行替换", "_目标帧数=100\n$t=[[37]+[true],[43]+[true]]\n$t[RAND(2)]=[38,39]\nA 30\nB $t[0][1]\n"),
+    ] {
+        FrozenScript::compile_for_slot(&ScriptBundle::standalone("合法写后读.ecs", valid), "advance")
+            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    }
 }

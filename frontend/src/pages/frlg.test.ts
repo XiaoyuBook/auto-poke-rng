@@ -381,28 +381,73 @@ describe('火红叶绿表单与启动（FR-41）', () => {
       await act(async () => { eligQueue[3].deferred.resolve({ canRun: true, reason: null }); });
       expect(isDisabled(findByTestId('frlg-run'))).toBe(false);
 
-      // 属性：多步交错（入口切换、同目录重查与乱序回执）中，只有最新一次资格请求返回通过时启动按钮才可用。
-      let seed = 19;
-      const rand = () => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed; };
+      // 场景 3：同键（formal）旧资格晚于最新同键成功回执返回失败时，不得重新锁死按钮。
+      await act(async () => { dispatch(findButton('检查'), 'click'); });
+      const pkgSameKeyIdx = pkgQueue.length - 1;
+      await act(async () => {
+        pkgQueue[pkgSameKeyIdx].resolve({ dir: 'D:\\pkg', formal: true, timeline: true, libraries: 31, labels: 10, problem: null, version: '0.0.4' });
+      });
+      const staleSameKeyEligIdx = eligQueue.length - 1;
+      expect(eligQueue[staleSameKeyEligIdx].entry).toBe('formal');
+      // 再次同目录重查并先结算最新一次同键资格为通过。
+      await act(async () => { dispatch(findButton('检查'), 'click'); });
+      await act(async () => {
+        pkgQueue.at(-1)!.resolve({ dir: 'D:\\pkg', formal: true, timeline: true, libraries: 31, labels: 10, problem: null, version: '0.0.4' });
+      });
+      const freshSameKeyEligIdx = eligQueue.length - 1;
+      expect(eligQueue[freshSameKeyEligIdx].entry).toBe('formal');
+      await act(async () => { eligQueue[freshSameKeyEligIdx].deferred.resolve({ canRun: true, reason: null }); });
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(false);
+      // 此时旧同键请求迟到返回失败，不能把已通过的最新结果覆盖成禁用。
+      await act(async () => { eligQueue[staleSameKeyEligIdx].deferred.resolve({ canRun: false, reason: 'stale-same-key' }); });
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(false);
+
+      // 属性：多步显式+伪随机交错（入口切换、同目录重查与乱序回执）中，
+      // 只有最新一次资格请求返回通过且无在途包检时启动按钮才可用，并断言各类事件均被实际覆盖。
+      let state32 = 0x13579bdf;
+      const nextU32 = () => {
+        state32 ^= state32 << 13;
+        state32 ^= state32 >>> 17;
+        state32 ^= state32 << 5;
+        return state32 >>> 0;
+      };
       let currentEntry: 'formal' | 'timeline' = 'formal';
       let currentPkgPending = false;
-      let latestEligIndex = 3;
-      const settledElig = new Set<number>([0, 1, 2, 3]);
+      let latestEligIndex = freshSameKeyEligIdx;
+      const settledElig = new Set<number>(eligQueue.map((_, i) => i));
       let latestEligOk = true;
-      for (let step = 0; step < 24; step += 1) {
-        const op = rand() % 4;
-        if (op === 0 && !currentPkgPending) {
-          // 切换入口。
+      let entrySwitches = 0;
+      let pkgRechecks = 0;
+      let stalePassSettled = 0;
+      let staleFailSettled = 0;
+      let sameKeyLateSettled = 0;
+      let latestPassSettled = 0;
+      let latestFailSettled = 0;
+
+      // 先执行一段明确覆盖同键迟到、跨键乱序和包检重查的事件表，再接 24 步 xorshift32 交错。
+      const scriptedOps: Array<'switch' | 'recheck' | 'resolvePkg' | 'settleOldPass' | 'settleOldFail' | 'settleLatestPass' | 'settleLatestFail'> = [
+        'switch', 'switch', 'settleOldPass', 'settleLatestFail',
+        'recheck', 'resolvePkg', 'recheck', 'resolvePkg', 'settleLatestPass', 'settleOldFail',
+      ];
+      for (let step = 0; step < scriptedOps.length + 24; step += 1) {
+        const scripted = scriptedOps[step];
+        const op = scripted
+          ? scripted
+          : currentPkgPending
+            ? 'resolvePkg'
+            : (['switch', 'recheck', 'settleAny', 'settleAny'] as const)[nextU32() % 4];
+        if (op === 'switch' && !currentPkgPending) {
           currentEntry = currentEntry === 'formal' ? 'timeline' : 'formal';
           await act(async () => { dispatch(findButton(currentEntry === 'formal' ? '正式版' : '时间轴版'), 'click'); });
           latestEligIndex = eligQueue.length - 1;
           latestEligOk = false;
-        } else if (op === 1 && !currentPkgPending) {
-          // 同目录重查包检。
+          entrySwitches += 1;
+        } else if (op === 'recheck' && !currentPkgPending) {
           await act(async () => { dispatch(findButton('检查'), 'click'); });
           currentPkgPending = true;
           latestEligOk = false;
-        } else if (currentPkgPending) {
+          pkgRechecks += 1;
+        } else if (op === 'resolvePkg' && currentPkgPending) {
           const pkgReq = pkgQueue.at(-1)!;
           await act(async () => {
             pkgReq.resolve({ dir: 'D:\\pkg', formal: true, timeline: true, libraries: 31, labels: 10, problem: null, version: `0.0.${step}` });
@@ -411,20 +456,53 @@ describe('火红叶绿表单与启动（FR-41）', () => {
           latestEligIndex = eligQueue.length - 1;
           latestEligOk = false;
         } else {
-          // 乱序结算某个尚未返回的资格请求（优先制造旧请求迟到回执）。
           const pending = eligQueue.map((_, i) => i).filter((i) => !settledElig.has(i));
           if (pending.length > 0) {
-            const pick = pending[rand() % pending.length];
-            const canRun = (rand() % 2) === 0;
+            const stale = pending.filter((i) => i !== latestEligIndex);
+            let pick: number;
+            let canRun: boolean;
+            if (op === 'settleOldPass' && stale.length > 0) {
+              pick = stale[0];
+              canRun = true;
+            } else if (op === 'settleOldFail' && stale.length > 0) {
+              pick = stale[0];
+              canRun = false;
+            } else if (op === 'settleLatestPass') {
+              pick = latestEligIndex;
+              canRun = true;
+            } else if (op === 'settleLatestFail') {
+              pick = latestEligIndex;
+              canRun = false;
+            } else {
+              pick = pending[nextU32() % pending.length];
+              canRun = (nextU32() & 1) === 0;
+            }
             settledElig.add(pick);
             await act(async () => {
               eligQueue[pick].deferred.resolve({ canRun, reason: canRun ? null : `fail-${pick}` });
             });
-            if (pick === latestEligIndex) latestEligOk = canRun;
+            if (pick === latestEligIndex) {
+              latestEligOk = canRun;
+              if (canRun) latestPassSettled += 1;
+              else latestFailSettled += 1;
+            } else {
+              if (canRun) stalePassSettled += 1;
+              else staleFailSettled += 1;
+              if (eligQueue[pick].entry === eligQueue[latestEligIndex].entry) {
+                sameKeyLateSettled += 1;
+              }
+            }
           }
         }
         expect(isDisabled(findByTestId('frlg-run')), `step ${step}`).toBe(currentPkgPending || !latestEligOk);
       }
+      expect(entrySwitches).toBeGreaterThan(0);
+      expect(pkgRechecks).toBeGreaterThan(0);
+      expect(stalePassSettled).toBeGreaterThan(0);
+      expect(staleFailSettled).toBeGreaterThan(0);
+      expect(sameKeyLateSettled).toBeGreaterThan(0);
+      expect(latestPassSettled).toBeGreaterThan(0);
+      expect(latestFailSettled).toBeGreaterThan(0);
     } finally {
       await act(async () => root.render(null));
       disconnect();

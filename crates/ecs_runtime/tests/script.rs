@@ -3961,4 +3961,60 @@ fn fr65_set_index_preserves_slot_types_without_keeping_stale_constants() {
     // 7. 大表自拼接后单槽写入保持 O(1) 共享，不指数展开。
     let huge = format!("$t=[37]\n{}$t[0]=38\nA $t[0]", "$t=$t+$t\n".repeat(30));
     check(&huge, None);
+
+    // 8. 复审新增反例（SPEC-05 第 6 条）：循环、条件分支、动态外层内层局部写与可证明新下标。
+    check(
+        "_目标帧数=100\n$t=[37]+[true]\nFOR 2\n$t[0]=38\nNEXT\nA 30\nB $t[1]",
+        Some((7, "整数")),
+    );
+    check(
+        "_目标帧数=100\n$t=[37]+[true]\nIF RAND(2)\n$t[0]=38\nENDIF\nA 30\nB $t[1]",
+        Some((7, "整数")),
+    );
+    check(
+        "_目标帧数=100\n$t=[37]+[true]\nWHILE RAND(2)\n$t[0]=38\nEND\nA 30\nB $t[1]",
+        Some((7, "整数")),
+    );
+    check(
+        "_目标帧数=100\n$t=[[37]+[true],[43]+[true]]\n$t[RAND(2)][0]=38\nA 30\nB $t[0][1]",
+        Some((5, "整数")),
+    );
+    check(
+        "_目标帧数=100\n$t=[37]+[true]\n$i=[0]\n$i[0]=1\nA 30\nB $t[$i[0]]",
+        Some((6, "整数")),
+    );
+    // 合法对照：循环/分支读合法整数、动态/条件/循环整行替换、条件覆写下标、大表循环写入均不误拒。
+    check(
+        "_目标帧数=100\n$t=[37]+[true]\nFOR 2\n$t[0]=38\nNEXT\nA 30\nB $t[0]",
+        None,
+    );
+    check(
+        "_目标帧数=100\n$t=[37]+[true]\nIF RAND(2)\n$t[0]=38\nENDIF\nA 30\nB $t[0]",
+        None,
+    );
+    check(
+        "_目标帧数=100\n$t=[[37]+[true],[43]+[true]]\n$t[RAND(2)]=[38,39]\nA 30\nB $t[0][1]",
+        None,
+    );
+    check(
+        "_目标帧数=100\n$t=[[37]+[true],[43]+[true]]\nIF RAND(2)\n$t[0]=[38,39]\nENDIF\nA 30\nB $t[0][1]",
+        None,
+    );
+    check(
+        "_目标帧数=100\n$t=[37]+[true]\nIF RAND(2)\n$t=[38,39]\nENDIF\nA 30\nB $t[1]",
+        None,
+    );
+    check(
+        "_目标帧数=100\n$t=[[37]+[true]]\nFOR $k=0 TO 1\nIF $k==1\nB $t[0][1]\nENDIF\n$t[0]=[38,39]\nNEXT",
+        None,
+    );
+    check(
+        "_目标帧数=100\n$t=[37]+[true]\n$i=[0]\nIF RAND(2)\n$i[0]=1\nENDIF\nA 30\nB $t[$i[0]]",
+        None,
+    );
+    let huge_loop = format!(
+        "_目标帧数=100\n$t=[37]\n{}FOR 2\n$t[0]=38\nNEXT\nA $t[0]",
+        "$t=$t+$t\n".repeat(30)
+    );
+    check(&huge_loop, None);
 }

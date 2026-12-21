@@ -299,6 +299,7 @@ pub(crate) fn check_video(hub: &dyn FrameHub, generation: u64) -> Result<(), Str
 pub(crate) struct RunGate<'a> {
     cancel: &'a CancelToken,
     guard: &'a dyn Fn() -> Result<(), AdapterError>,
+    host_stop: Option<&'a dyn Fn() -> bool>,
     interrupted: std::cell::Cell<bool>,
 }
 
@@ -310,11 +311,20 @@ impl<'a> RunGate<'a> {
         Self {
             cancel,
             guard,
+            host_stop: None,
             interrupted: std::cell::Cell::new(false),
         }
     }
 
-    pub(crate) fn pass(&self) -> Result<(), AdapterError> {
+    pub(crate) fn with_host_stop(mut self, host_stop: &'a dyn Fn() -> bool) -> Self {
+        self.host_stop = Some(host_stop);
+        self
+    }
+
+    fn check_stop(&self) -> Result<(), AdapterError> {
+        if self.host_stop.is_some_and(|f| f()) {
+            let _ = self.cancel.cancel();
+        }
         if self.cancel.is_cancelled() {
             self.interrupted.set(true);
             return Err(AdapterError {
@@ -322,7 +332,13 @@ impl<'a> RunGate<'a> {
                 message: "已停止".into(),
             });
         }
-        (self.guard)()
+        Ok(())
+    }
+
+    pub(crate) fn pass(&self) -> Result<(), AdapterError> {
+        self.check_stop()?;
+        (self.guard)()?;
+        self.check_stop()
     }
 
     /// 是否因停止而中断过脚本。中断产生的运行错误在收尾时按停止处理。
@@ -3531,6 +3547,200 @@ mod tests {
         }
     }
 
+    /// FR-63（R.4、AUT.1/2）：补测两个靠后检查点——
+    /// 1) 最后一次 `ticket.check()` 返回未停止后、取得动作租约并发布运行态前置位同轮宿主停止槽，
+    ///    `frlg.run` 必须释放租约与预留并返回 `STOPPED`，零游戏键且下一轮可正常启动；
+    /// 2) 首键 `EditorGamepad::apply` 进入 `guard()` 读钟时、视频检查前置位同轮宿主停止槽，
+    ///    必须拦下非中立报文、零游戏键并安全归中，对照组无停止时确实发出首键 A。
+    #[test]
+    fn fr63_late_host_stop_between_check_acquire_and_first_key_guard_sends_zero_keys() {
+        use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+
+        struct LateStopHost {
+            inner: crate::HeadlessHostPorts,
+            stop_run: Arc<AtomicU64>,
+            /// >0 时倒数 `frlg_stop_requested` 调用次数；减到 0 的那一次返回 false 并立刻置位同轮停止槽，
+            /// 精确固定「最后一次 `ticket.check()` 读到未停止之后、取得动作租约之前」的顺序。
+            arm_after_check_countdown: Arc<AtomicUsize>,
+            /// 标记已进入工作线程后计数 `frlg_stop_requested` 调用，供时钟在首键 `guard()` 内精准置位。
+            in_worker: Arc<AtomicBool>,
+            worker_stop_checks: Arc<AtomicUsize>,
+        }
+        impl crate::GatewayHostPorts for LateStopHost {
+            fn write_clipboard(&self, text: &str) -> Result<(), GatewayError> {
+                self.inner.write_clipboard(text)
+            }
+            fn save_path(&self, suggested_name: &str) -> Result<Option<PathBuf>, GatewayError> {
+                self.inner.save_path(suggested_name)
+            }
+            fn toast(&self, event: &notifier::TerminalEvent) -> Result<(), GatewayError> {
+                self.inner.toast(event)
+            }
+            fn secret_cipher(&self) -> Arc<dyn notifier::SecretCipher> {
+                self.inner.secret_cipher()
+            }
+            fn frlg_stop_requested(&self, run: u64) -> bool {
+                if self.in_worker.load(Ordering::Acquire) {
+                    self.worker_stop_checks.fetch_add(1, Ordering::AcqRel);
+                }
+                if run != 0 && self.stop_run.load(Ordering::Acquire) == run {
+                    return true;
+                }
+                if run != 0 {
+                    let prev = self
+                        .arm_after_check_countdown
+                        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1));
+                    if prev == Ok(1) {
+                        self.stop_run.store(run, Ordering::Release);
+                    }
+                }
+                false
+            }
+        }
+
+        struct GuardStopClock {
+            base: std::time::Instant,
+            armed: Arc<AtomicBool>,
+            calls_after_prepare: Arc<AtomicUsize>,
+            target_run: Arc<AtomicU64>,
+            stop_run: Arc<AtomicU64>,
+        }
+        impl arbiter::Clock for GuardStopClock {
+            fn now_ms(&self) -> u64 {
+                // prepared_hook 之后：第 1 次在 ScriptRuntime::new，第 2 次在工作线程首轮循环顶部的 guard()，
+                // 第 3 次精确落在首键 EditorGamepad::apply 内部调用 guard() 读钟、视频复核之前。
+                if self.armed.load(Ordering::Acquire) {
+                    let call = self.calls_after_prepare.fetch_add(1, Ordering::AcqRel) + 1;
+                    if call == 3 {
+                        let run = self.target_run.load(Ordering::Acquire);
+                        if run != 0 {
+                            self.stop_run.store(run, Ordering::Release);
+                        }
+                    }
+                }
+                self.base.elapsed().as_millis() as u64
+            }
+        }
+
+        let pkg = std::env::temp_dir().join(format!("frlg-fr63-late-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&pkg);
+        frlg_automation::testkit::write_synthetic_package(&pkg).unwrap();
+        // 首行发键 A 30，确保无停止时一定会发出非中立报文。
+        let entry_path = pkg.join(Entry::Formal.file_name());
+        let entry_text = fs::read_to_string(&entry_path).unwrap();
+        fs::write(&entry_path, format!("A 30\n{entry_text}")).unwrap();
+
+        let stop_run = Arc::new(AtomicU64::new(0));
+        let countdown = Arc::new(AtomicUsize::new(0));
+        let in_worker = Arc::new(AtomicBool::new(false));
+        let calls_after_prepare = Arc::new(AtomicUsize::new(0));
+        let target_run = Arc::new(AtomicU64::new(0));
+
+        let host = Arc::new(LateStopHost {
+            inner: crate::HeadlessHostPorts::default(),
+            stop_run: Arc::clone(&stop_run),
+            arm_after_check_countdown: Arc::clone(&countdown),
+            in_worker: Arc::clone(&in_worker),
+            worker_stop_checks: Arc::new(AtomicUsize::new(0)),
+        });
+        let clock = Arc::new(GuardStopClock {
+            base: std::time::Instant::now(),
+            armed: Arc::clone(&in_worker),
+            calls_after_prepare: Arc::clone(&calls_after_prepare),
+            target_run: Arc::clone(&target_run),
+            stop_run: Arc::clone(&stop_run),
+        });
+        let rig = Rig::with("fr63-late", Some(None), move |opts| {
+            opts.host = host;
+            opts.clock = Some(clock);
+        });
+        let cmd = json!({
+            "packageDir": pkg.to_string_lossy(),
+            "entry": "formal",
+            "request": {
+                "game": "fr_nx", "sid": 38448, "method": "All Wild Methods",
+                "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
+                "minAdvances": 3000, "directMode": true, "directSeed": "7422",
+                "directAdvances": 25296,
+            },
+            "options": {},
+        });
+
+        // 检查点 1：prepared_hook 之后有两次 ticket.check()（frlg_run 与 start_script_bundle 租约前），
+        // 在第 2 次读到 false 后、取得动作租约前置位同轮停止槽，必须返回 STOPPED、零按键且释放预留。
+        let cd1 = Arc::clone(&countdown);
+        *rig.gateway.frlg.prepared_hook.lock().unwrap() = Some(Box::new(move |_| {
+            cd1.store(2, Ordering::Release);
+        }));
+        let checkpoint1 = rig.gateway.request("frlg.run", cmd.clone());
+        let checkpoint1_ok = match checkpoint1 {
+            Err(err) => {
+                assert_eq!(serde_json::to_value(&err).unwrap()["code"], "STOPPED");
+                assert_eq!(rig.presses(), 0, "检查点 1 不得发出游戏键: {:?}", rig.trail());
+                assert!(rig.gateway.stoppable_frlg_run().is_none());
+                assert!(!rig.gateway.controller.output().automation_reserved);
+                assert!(!rig.gateway.controller.output().lease_active);
+                true
+            }
+            Ok(_) => {
+                rig.wait_idle();
+                false
+            }
+        };
+        let run1_stopped = stop_run.load(Ordering::Acquire);
+        assert!(run1_stopped > 0);
+        let presses_before_cp2 = rig.presses();
+
+        // 检查点 2：首键 `EditorGamepad::apply` 进入 `guard()` 读钟时置位同轮停止槽，
+        // 不得下发非中立报文，最后归中结束且不误杀下一轮。
+        let in_w = Arc::clone(&in_worker);
+        let t_run = Arc::clone(&target_run);
+        let c_prep = Arc::clone(&calls_after_prepare);
+        *rig.gateway.frlg.prepared_hook.lock().unwrap() = Some(Box::new(move |gw| {
+            let run = gw.stoppable_frlg_run().expect("应有运行编号");
+            assert!(run > run1_stopped);
+            t_run.store(run, Ordering::Release);
+            c_prep.store(0, Ordering::Release);
+            in_w.store(true, Ordering::Release);
+        }));
+        let started = rig.gateway.request("frlg.run", cmd.clone()).unwrap();
+        assert!(started["project"].as_str().is_some());
+        let state = rig.wait_idle();
+        in_worker.store(false, Ordering::Release);
+        assert_eq!(state["status"], "idle", "{state}");
+        assert!(state["error"].is_null(), "{state}");
+        let cp2_presses = rig.presses() - presses_before_cp2;
+        let last = rig
+            .trail()
+            .into_iter()
+            .rev()
+            .find(|row| row.starts_with("VIRTUAL-EASYCON:"))
+            .unwrap();
+        assert!(last.ends_with(NEUTRAL), "收尾应归中: {last}");
+
+        // 统一断言两个检查点，便于修复前一次观察到两处缺口。
+        assert!(
+            checkpoint1_ok && cp2_presses == 0,
+            "checkpoint1_stopped={checkpoint1_ok}, cp2_presses={cp2_presses}, trail={:?}",
+            rig.trail()
+        );
+
+        // 对照：新的一轮无同轮停止（且保留旧轮 stop_run 残留）应正常启动并实际发出首键 A。
+        target_run.store(0, Ordering::Release);
+        let presses_before_ctrl = rig.presses();
+        let started = rig.gateway.request("frlg.run", cmd).unwrap();
+        assert!(started["project"].as_str().is_some());
+        rig.wait_idle();
+        assert_eq!(
+            rig.presses() - presses_before_ctrl,
+            1,
+            "无同轮停止的对照轮应正常发出首键 A: {:?}",
+            rig.trail()
+        );
+
+        let _ = fs::remove_dir_all(&pkg);
+    }
+
     /// FR-66：ImgLabel 下无关超限备份（ZIP/子目录）不阻断包检、资格与运行且不复制到运行快照；
     /// 必要 `.IL` 文件在 16 MiB 上限与上限加一边界上三入口结论一致。
     #[test]
@@ -3588,6 +3798,7 @@ mod tests {
         assert!(!out.join("ImgLabel").join("backup").exists());
         rig.gateway.request("scripts.stop", json!({})).unwrap();
         rig.wait_idle();
+        let presses_before_reject = rig.presses();
 
         // 必要文件（ImgLabel 直接子级 .IL）超过 16 MiB 时，包检、资格与运行三入口一致拒绝。
         let oversized_il = pkg.join("ImgLabel").join("oversized-unreferenced.IL");
@@ -3614,7 +3825,7 @@ mod tests {
         let err = rig.gateway.request("frlg.run", cmd).unwrap_err();
         let wire = serde_json::to_value(&err).unwrap();
         assert_eq!(wire["code"], "PACKAGE_INVALID", "{wire}");
-        assert_eq!(rig.presses(), 0);
+        assert_eq!(rig.presses(), presses_before_reject);
 
         let _ = fs::remove_dir_all(&pkg);
         if std::env::var_os("FRLG_SCRIPT_PACKAGE").is_none() {

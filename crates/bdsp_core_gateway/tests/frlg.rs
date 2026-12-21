@@ -1516,12 +1516,34 @@ fn fr64_mt_ember_stairs_plan_and_real_package_encounters_align() {
     assert_eq!(b2f_stairs_plan["target"], b2f_plan["target"]);
     assert_eq!(b2f_stairs_plan["initial_seed"], b2f_plan["initial_seed"]);
 
-    // 2. 当环境提供真实 0.0.3 脚本包时，直接解析 10 号与 26 号库对拍火红/叶绿两层楼梯全部 12+5 槽位。
+    // 2. 当环境提供真实 0.0.3 脚本包时，直接解析 10 号库分支对应的 RETURN 编码，再与 26 号库对拍火红/叶绿全部 12+5 槽位。
     if let Some(pkg) = std::env::var_os("FRLG_SCRIPT_PACKAGE") {
         let pkg = PathBuf::from(pkg);
         let loc_src = fs::read_to_string(pkg.join("lib").join("10_输入_遭遇地点.ecs")).unwrap();
-        assert!(loc_src.contains("ELIF $宝可梦遭遇地点 == \"灯火山（红宝石之路）B1F楼梯\""));
-        assert!(loc_src.contains("ELIF $宝可梦遭遇地点 == \"灯火山（红宝石之路）B2F楼梯\""));
+        let loc_lines: Vec<&str> = loc_src.lines().map(str::trim).collect();
+        let parse_loc_return = |zh_name: &str| -> u32 {
+            let needle = format!("$宝可梦遭遇地点 == \"{zh_name}\"");
+            let pos = loc_lines
+                .iter()
+                .position(|line| line.contains(&needle))
+                .unwrap_or_else(|| panic!("10 号库缺少地点分支 {zh_name}"));
+            let ret_line = loc_lines[pos + 1..]
+                .iter()
+                .find(|line| !line.is_empty() && !line.starts_with('#'))
+                .unwrap_or_else(|| panic!("10 号库 {zh_name} 分支后缺少 RETURN"));
+            ret_line
+                .strip_prefix("RETURN ")
+                .unwrap_or_else(|| panic!("10 号库 {zh_name} 分支期望 RETURN，实际：{ret_line}"))
+                .trim()
+                .parse::<u32>()
+                .unwrap_or_else(|e| panic!("10 号库 {zh_name} 返回码非整数（{ret_line}）：{e}"))
+        };
+        let b1f_code = parse_loc_return("灯火山（红宝石之路）B1F");
+        let b1f_stairs_code = parse_loc_return("灯火山（红宝石之路）B1F楼梯");
+        let b2f_code = parse_loc_return("灯火山（红宝石之路）B2F");
+        let b2f_stairs_code = parse_loc_return("灯火山（红宝石之路）B2F楼梯");
+        assert_eq!((b1f_code, b1f_stairs_code), (111, 111));
+        assert_eq!((b2f_code, b2f_stairs_code), (112, 112));
         let enc_src = fs::read_to_string(pkg.join("lib").join("26_数据_野生遇敌槽.ecs")).unwrap();
         let parse_array = |name: &str| -> Vec<u32> {
             let prefix = format!("${name} = [");
@@ -1549,10 +1571,10 @@ fn fr64_mt_ember_stairs_plan_and_real_package_encounters_align() {
         for (game, game_code) in [("fr_nx", 1u32), ("lg_nx", 2u32)] {
             for (category, method_code, expected_slots) in [("Grass", 101u32, 12usize), ("RockSmash", 103u32, 5usize)] {
                 for (location, loc_code) in [
-                    ("Mt Ember Ruby Path B1F", 111u32),
-                    ("Mt Ember Ruby Path B1F Stairs", 111u32),
-                    ("Mt Ember Ruby Path B2F", 112u32),
-                    ("Mt Ember Ruby Path B2F Stairs", 112u32),
+                    ("Mt Ember Ruby Path B1F", b1f_code),
+                    ("Mt Ember Ruby Path B1F Stairs", b1f_stairs_code),
+                    ("Mt Ember Ruby Path B2F", b2f_code),
+                    ("Mt Ember Ruby Path B2F Stairs", b2f_stairs_code),
                 ] {
                     let key = (game_code * 256 + method_code) * 256 + loc_code;
                     let table_idx = keys

@@ -470,14 +470,17 @@ enum Initial {
 
 // SPEC-05/09：预检不能展开 $a = $a + $a，也不能把后半段误当作首元素。
 // 拼接与切片只共享原数组，沿确定下标查找时每层只走一侧。动态切片沿用元素类型。
-// FR-65：Update 以 O(1) 覆盖单个已知下标、保留其余下标类型；TypesOnly 清除动态写入后的常量值并保留标量槽类型。
+// FR-65：Update 以 O(1) 覆盖单个已知下标、保留其余下标类型；TypesOnly(base, depth) 清除第 depth 层
+// 的常量值（含第 depth 层的嵌套数组整行替换），同时保留 0..depth 层未替换数组的槽位结构；
+// UpdateAny(base, rest, leaf) 表示动态外层下标下的内层局部写，按需对读取出的行应用非确定内层写入。
 enum Elements {
     Items(Vec<Initial>),
     Join(usize, Initial, Initial),
     Slice(Initial, usize),
     Dynamic(Option<Initial>),
     Update(Initial, usize, Option<Initial>),
-    TypesOnly(Initial),
+    TypesOnly(Initial, usize),
+    UpdateAny(Initial, Box<[Option<usize>]>, Option<Initial>),
 }
 
 impl Initial {
@@ -517,7 +520,7 @@ impl Initial {
         }
     }
 
-    // FR-65：擦除常量值并保留槽类型；嵌套数组因动态下标写入可能换为不同元素类型的数组，降为未知元素数组。
+    // FR-65：擦除常量值并保留顶层类型；嵌套数组因可能整行替换为不同元素类型的数组，降为未知元素数组。
     fn type_only(&self) -> Self {
         match self {
             Self::Known(Value::Int(_)) | Self::DynamicInt => Self::DynamicInt,
@@ -529,6 +532,142 @@ impl Initial {
             }
             Self::Known(Value::Void) => Self::Known(Value::Void),
             Self::Known(Value::Pointer(_)) => Self::Known(Value::Pointer(0)),
+        }
+    }
+
+    // FR-65：循环仅做 depth>=1 层元素写入时，保留外层数组结构并擦除第 depth 层常量值。
+    fn types_only_at_depth(self, depth: usize) -> Self {
+        if depth == 0 {
+            return self.type_only();
+        }
+        match self {
+            Self::Known(Value::Array(_)) | Self::Array(..) => {
+                let shared = self.share_array();
+                let Self::Array(len, _) = &shared else {
+                    unreachable!()
+                };
+                Self::Array(*len, Rc::new(Elements::TypesOnly(shared, depth)))
+            }
+            other => other.type_only(),
+        }
+    }
+
+    // SPEC-05：同型数组即使下标运行时才知道，也不会把 BOOL 变成时长。异型拼接则不能拿
+    // 第一项推断实际元素。共享的拼接节点只访问一次，避免 $表=$表+$表 展开成指数个元素。
+    fn common_element(&self) -> Option<Self> {
+        if self.text() {
+            return Some(Self::Text(None));
+        }
+        let mut pending = vec![self];
+        let mut seen = BTreeSet::new();
+        let mut element: Option<Self> = None;
+        let mut merge = |candidate: &Self| -> bool {
+            if element
+                .as_ref()
+                .is_some_and(|prior| !prior.same_type(candidate))
+            {
+                return false;
+            }
+            element = Some(candidate.clone());
+            true
+        };
+        while let Some(part) = pending.pop() {
+            if let Self::Array(_, data) = part {
+                if !seen.insert(Rc::as_ptr(data)) {
+                    continue;
+                }
+                match data.as_ref() {
+                    Elements::Join(_, a, b) => {
+                        pending.extend([a, b]);
+                        continue;
+                    }
+                    Elements::Slice(a, _)
+                    | Elements::TypesOnly(a, _)
+                    | Elements::UpdateAny(a, _, _) => {
+                        pending.push(a);
+                        continue;
+                    }
+                    Elements::Update(base, _, replacement) => {
+                        let replacement = replacement.as_ref()?;
+                        if !merge(replacement) {
+                            return None;
+                        }
+                        pending.push(base);
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
+            let first = part.element(0)?;
+            if !merge(&first) {
+                return None;
+            }
+        }
+        element.map(|v| v.type_only())
+    }
+
+    // SPEC-05/30（FR-65）：合并不同路径或非确定写入前后的类型，保留共同类型与相同常量。
+    fn merge_type(left: &Option<Self>, right: &Option<Self>) -> Option<Self> {
+        let (l, r) = (left.as_ref()?, right.as_ref()?);
+        if !l.same_type(r) {
+            return None;
+        }
+        if let (Self::Known(a), Self::Known(b)) = (l, r)
+            && a == b
+        {
+            return Some(l.clone());
+        }
+        if matches!(l, Self::Known(Value::Array(_)) | Self::Array(..)) {
+            let common = l
+                .common_element()
+                .filter(|a| r.common_element().is_some_and(|b| a.same_type(&b)));
+            Some(Self::Array(None, Rc::new(Elements::Dynamic(common))))
+        } else {
+            Some(l.type_only())
+        }
+    }
+
+    // FR-65：精确更新数组元素类型（支持嵌套数组、非确定写入合并及动态外层局部写），
+    // 不展开共享大表，同时区分整行数组替换（rest 为空）与内层局部写（rest 非空）。
+    fn update_indices(&self, indices: &[Option<usize>], leaf: Option<Self>, definite: bool) -> Self {
+        let shared = self.clone().share_array();
+        let Self::Array(len, _) = &shared else {
+            return Self::Array(None, Rc::new(Elements::Dynamic(None)));
+        };
+        let len = *len;
+        let Some((first, rest)) = indices.split_first() else {
+            return shared;
+        };
+        if let Some(pos) = *first
+            && len.is_none_or(|n| pos < n)
+        {
+            let replacement = if rest.is_empty() {
+                if definite {
+                    leaf
+                } else {
+                    Self::merge_type(&shared.element(pos), &leaf)
+                }
+            } else {
+                Some(match shared.element(pos) {
+                    Some(child @ (Self::Array(..) | Self::Known(Value::Array(_)))) => {
+                        child.update_indices(rest, leaf, definite)
+                    }
+                    _ => Self::Array(None, Rc::new(Elements::Dynamic(None))),
+                })
+            };
+            return Self::Array(len, Rc::new(Elements::Update(shared, pos, replacement)));
+        }
+        if rest.is_empty() {
+            Self::Array(len, Rc::new(Elements::TypesOnly(shared, 1)))
+        } else {
+            Self::Array(
+                len,
+                Rc::new(Elements::UpdateAny(
+                    shared,
+                    rest.to_vec().into_boxed_slice(),
+                    leaf,
+                )),
+            )
         }
     }
 
@@ -576,9 +715,23 @@ impl Initial {
                         }
                         source = base;
                     }
-                    Elements::TypesOnly(base) => {
-                        erase_value = true;
-                        source = base;
+                    Elements::TypesOnly(base, depth) => {
+                        if *depth <= 1 || erase_value {
+                            erase_value = true;
+                            source = base;
+                        } else {
+                            return base
+                                .element(index)
+                                .map(|v| v.types_only_at_depth(*depth - 1));
+                        }
+                    }
+                    Elements::UpdateAny(base, rest, leaf) => {
+                        let child = base.element(index)?;
+                        return Some(if erase_value {
+                            child.type_only()
+                        } else {
+                            child.update_indices(rest, leaf.clone(), false)
+                        });
                     }
                 },
                 _ => return None,

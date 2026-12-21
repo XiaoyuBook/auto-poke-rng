@@ -207,6 +207,14 @@ impl GamepadSink for EditorGamepad<'_> {
             || matches!(input, ScriptInput::Stick { x: 128, y: 128, .. });
         if !release {
             (self.guard)()?;
+            // FR-63 / AUT.1：guard 读钟或复核视频期间可能已写入宿主停止槽或取消令牌，
+            // 非中立报文提交前再次复核，避免异步分发未赶到时仍下发首键。
+            if (self.host_stop)() {
+                let _ = self.cancel.cancel();
+            }
+            if self.cancel.is_cancelled() {
+                return Ok(());
+            }
         }
         self.pad.apply(input)
     }
@@ -642,6 +650,19 @@ impl CoreGateway {
             ticket.check()?;
             let controller = ticket.controller.take().expect("准备期间持有控制器预留");
             let lease = controller.acquire().map_err(GatewayError::from_error)?;
+            // FR-63 / AUT.1：acquire() 阻塞归中期间可能收到同轮宿主停止（含未出队原子槽）或设备换代，
+            // 在撤掉准备态与发布运行态前最后复核；被取消时先释放会话锁，再同步释放租约与预留并返回 STOPPED。
+            if let Err(error) = ticket.check() {
+                drop(session);
+                if lease.release_neutral().is_err() {
+                    let _ = lease.release_with_deadline(
+                        std::time::Instant::now() + controller_port::SERIAL_TIMEOUT,
+                    );
+                }
+                drop(lease);
+                drop(controller);
+                return Err(error);
+            }
             let permit = ticket.permit.take().expect("准备期间持有交互工具槽");
             let mut session = session;
             session.preparing = None;
@@ -759,8 +780,8 @@ impl CoreGateway {
             host_stop: &host_stop,
         };
         let mut finished_cleanly = false;
-        // FR-30：火红叶绿的识图与 OCR 也过停止与视频关卡，停止后同一批指令立即中断。
-        let gate = crate::frlg::RunGate::new(&cancel, &guard);
+        // FR-30 / FR-63：火红叶绿的识图与 OCR 也过停止（含锁外宿主停止槽）与视频关卡，停止后立即中断。
+        let gate = crate::frlg::RunGate::new(&cancel, &guard).with_host_stop(&host_stop);
         let mut gated;
         let labels: &mut dyn ecs_runtime::LabelEvaluator = if frlg.is_some() {
             gated = crate::frlg::GatedLabels {
@@ -864,6 +885,14 @@ impl CoreGateway {
                 }
             }
             let progress = runtime.poll(budget);
+            // FR-63：本轮 poll 内发键前若被宿主停止槽拦下，立即收尾而不进入等待休眠或发布运行态。
+            if host_stop() {
+                let _ = cancel.cancel();
+            }
+            if cancel.is_cancelled() {
+                let _ = runtime.stop();
+                break;
+            }
             // FR-28：结束或出错的状态留到收尾核对后统一发布，不能先闪发一个无错的空闲态。
             if matches!(
                 progress,
@@ -887,8 +916,11 @@ impl CoreGateway {
                 Ok(ScriptProgress::Waiting(ms)) => u64::from(ms.clamp(1, 25)),
                 Ok(ScriptProgress::Paused) => 25,
                 Ok(ScriptProgress::Finished) => {
-                    // FR-18：最后一批没有发键、也不再进入下一次调度时，发键保护没有机会执行。
-                    // 认定正常结束前复核同一组条件：未取消、控制器未换代、无阶段故障、原视频代仍有 1080p 画面。
+                    // FR-18 / FR-63：最后一批没有发键、也不再进入下一次调度时，发键保护没有机会执行。
+                    // 认定正常结束前复核同一组条件：未取消（含宿主停止槽）、控制器未换代、无阶段故障、原视频代仍有 1080p 画面。
+                    if host_stop() {
+                        let _ = cancel.cancel();
+                    }
                     finished_cleanly = !cancel.is_cancelled()
                         && runtime.state().error.is_none()
                         && self.controller.output().connection_generation == controller_generation
