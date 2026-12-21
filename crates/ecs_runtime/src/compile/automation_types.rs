@@ -49,6 +49,16 @@ fn common_element(array: &Initial) -> Operand {
     let mut pending = vec![array];
     let mut seen = BTreeSet::new();
     let mut element = None;
+    let mut merge = |candidate: &Initial| -> bool {
+        if element
+            .as_ref()
+            .is_some_and(|prior: &Initial| !prior.same_type(candidate))
+        {
+            return false;
+        }
+        element = Some(candidate.clone());
+        true
+    };
     while let Some(part) = pending.pop() {
         if let Array(_, data) = part {
             if !seen.insert(Rc::as_ptr(data)) {
@@ -59,24 +69,58 @@ fn common_element(array: &Initial) -> Operand {
                     pending.extend([a, b]);
                     continue;
                 }
-                Elements::Slice(a, _) => {
+                Elements::Slice(a, _) | Elements::TypesOnly(a) => {
                     pending.push(a);
+                    continue;
+                }
+                Elements::Update(base, _, replacement) => {
+                    let replacement = replacement.as_ref()?;
+                    if !merge(replacement) {
+                        return None;
+                    }
+                    pending.push(base);
                     continue;
                 }
                 _ => {}
             }
         }
         let first = part.element(0)?;
-        if element
-            .as_ref()
-            .is_some_and(|prior: &Initial| !prior.same_type(&first))
-        {
+        if !merge(&first) {
             return None;
         }
-        element = Some(first);
     }
     element.as_ref()?;
     Some(declared(kind(&element)))
+}
+
+// FR-65：精确更新已知下标的槽类型（含嵌套数组），不把异型拼接表降级为未知元素类型，
+// 也不展开共享大表。动态下标写入退化为 TypesOnly，清除常量值并保留标量槽类型。
+fn update_array(container: &Initial, indices: &[Slot], leaf: Operand) -> Initial {
+    let shared = container.clone().share_array();
+    let Array(len, _) = &shared else {
+        return declared("ARRAY");
+    };
+    let len = *len;
+    let Some((first, rest)) = indices.split_first() else {
+        return shared;
+    };
+    if let Some(Known(Value::Int(i))) = &first.value
+        && let Ok(pos) = usize::try_from(*i)
+        && len.is_none_or(|n| pos < n)
+    {
+        let replacement = if rest.is_empty() {
+            leaf
+        } else {
+            Some(match shared.element(pos) {
+                Some(child @ (Array(..) | Known(Value::Array(_)))) => {
+                    update_array(&child, rest, leaf)
+                }
+                _ => declared("ARRAY"),
+            })
+        };
+        return Array(len, Rc::new(Elements::Update(shared, pos, replacement)));
+    }
+    Array(len, Rc::new(Elements::TypesOnly(shared)))
 }
 
 // SPEC-05：入口也支持不同数值类型比较、异型数组拼接。未知类型不假定为整数。
@@ -244,7 +288,12 @@ impl IndexRange {
         let mut pending = vec![(table, self.low, self.high)];
         let mut seen = BTreeSet::new();
         while let Some((part, first, last)) = pending.pop() {
-            let Array(_, data) = part else { continue };
+            let Array(_, data) = part else {
+                if matches!(part, Known(Value::Array(_))) {
+                    found.insert(kind(&part.element(first as usize)));
+                }
+                continue;
+            };
             // SPEC-05：共享节点需要连同实际访问区间去重。右侧只读首项时，
             // 不能把左侧同一张表的第二项也标成已检查。
             if !seen.insert((Rc::as_ptr(data), first, last)) {
@@ -263,6 +312,23 @@ impl IndexRange {
                 }
                 Elements::Slice(a, start) => {
                     pending.push((a, first + *start as i64, last + *start as i64))
+                }
+                Elements::TypesOnly(base) => {
+                    pending.push((base, first, last));
+                }
+                Elements::Update(base, pos, replacement) => {
+                    let pos = *pos as i64;
+                    if pos < first || pos > last || (pos - first) % self.step != 0 {
+                        pending.push((base, first, last));
+                    } else {
+                        found.insert(kind(replacement));
+                        if pos - self.step >= first {
+                            pending.push((base, first, pos - self.step));
+                        }
+                        if pos + self.step <= last {
+                            pending.push((base, pos + self.step, last));
+                        }
+                    }
                 }
                 // 字面量本段元素同型。遇到无法证明的元素，保留运行期检查。
                 _ => {
@@ -1403,15 +1469,18 @@ impl ScriptProgram {
                     {
                         return Err(error("数组元素类型必须一致".into()));
                     }
+                    // FR-65 / SPEC-05：标量写入清除旧常量值但保留确定槽类型；数组替换保留新数组元素类型，
+                    // 避免异型拼接表在写入单个下标后丢失其余下标的确定类型。
+                    let leaf = match (old, new_kind, new) {
+                        ("DOUBLE", "INT", _) => Some(DynamicDouble),
+                        (_, "ARRAY", Some(value)) => Some(value.share_array()),
+                        (_, _, Some(_)) => Some(declared(new_kind)),
+                        (old, _, None) if old != UNKNOWN => Some(declared(old)),
+                        _ => None,
+                    };
                     Some(match container {
                         Some(array @ (Array(..) | Known(Value::Array(_)))) => {
-                            let len = match &array {
-                                Array(len, _) => *len,
-                                Known(Value::Array(items)) => Some(items.len()),
-                                _ => None,
-                            };
-                            // 共同元素只保留类型，被覆盖元素的旧值不能再决定分支或下标。
-                            Array(len, Rc::new(Elements::Dynamic(common_element(&array))))
+                            update_array(&array, &indices, leaf)
                         }
                         _ => declared("ARRAY"),
                     })

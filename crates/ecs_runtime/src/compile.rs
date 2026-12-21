@@ -470,11 +470,14 @@ enum Initial {
 
 // SPEC-05/09：预检不能展开 $a = $a + $a，也不能把后半段误当作首元素。
 // 拼接与切片只共享原数组，沿确定下标查找时每层只走一侧。动态切片沿用元素类型。
+// FR-65：Update 以 O(1) 覆盖单个已知下标、保留其余下标类型；TypesOnly 清除动态写入后的常量值并保留标量槽类型。
 enum Elements {
     Items(Vec<Initial>),
     Join(usize, Initial, Initial),
     Slice(Initial, usize),
     Dynamic(Option<Initial>),
+    Update(Initial, usize, Option<Initial>),
+    TypesOnly(Initial),
 }
 
 impl Initial {
@@ -514,21 +517,47 @@ impl Initial {
         }
     }
 
+    // FR-65：擦除常量值并保留槽类型；嵌套数组因动态下标写入可能换为不同元素类型的数组，降为未知元素数组。
+    fn type_only(&self) -> Self {
+        match self {
+            Self::Known(Value::Int(_)) | Self::DynamicInt => Self::DynamicInt,
+            Self::Known(Value::Bool(_)) | Self::DynamicBool => Self::DynamicBool,
+            Self::Known(Value::Double(_)) | Self::DynamicDouble => Self::DynamicDouble,
+            Self::Known(Value::Text(_)) | Self::Text(_) => Self::Text(None),
+            Self::Known(Value::Array(_)) | Self::Array(..) => {
+                Self::Array(None, Rc::new(Elements::Dynamic(None)))
+            }
+            Self::Known(Value::Void) => Self::Known(Value::Void),
+            Self::Known(Value::Pointer(_)) => Self::Known(Value::Pointer(0)),
+        }
+    }
+
     fn element(&self, mut index: usize) -> Option<Self> {
         let mut source = self;
+        let mut erase_value = false;
+        let finish = |value: Self, erase: bool| if erase { value.type_only() } else { value };
         loop {
             match source {
                 Self::Known(value) => {
-                    return Some(Self::Known(
+                    let item = Self::Known(
                         index_value(value.clone(), index.try_into().ok()?).ok()?,
-                    ));
+                    );
+                    return Some(finish(item, erase_value));
                 }
                 Self::Text(len) => {
-                    return len.is_none_or(|n| index < n).then_some(Self::Text(Some(1)));
+                    return len.is_none_or(|n| index < n).then_some(if erase_value {
+                        Self::Text(None)
+                    } else {
+                        Self::Text(Some(1))
+                    });
                 }
                 Self::Array(len, data) if len.is_none_or(|n| index < n) => match data.as_ref() {
-                    Elements::Items(items) => return items.get(index).cloned(),
-                    Elements::Dynamic(element) => return element.clone(),
+                    Elements::Items(items) => {
+                        return items.get(index).cloned().map(|v| finish(v, erase_value));
+                    }
+                    Elements::Dynamic(element) => {
+                        return element.clone().map(|v| finish(v, erase_value));
+                    }
                     Elements::Join(split, left, right) => {
                         if index < *split {
                             source = left;
@@ -540,6 +569,16 @@ impl Initial {
                     Elements::Slice(array, start) => {
                         index += start;
                         source = array;
+                    }
+                    Elements::Update(base, pos, replacement) => {
+                        if index == *pos {
+                            return replacement.clone().map(|v| finish(v, erase_value));
+                        }
+                        source = base;
+                    }
+                    Elements::TypesOnly(base) => {
+                        erase_value = true;
+                        source = base;
                     }
                 },
                 _ => return None,

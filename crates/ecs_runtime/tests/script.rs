@@ -3872,3 +3872,93 @@ fn indexed_assignment_skips_escaped_quotes_inside_the_index() {
         ["5"]
     );
 }
+
+/// FR-65（SPEC-05 第 6 条、R.5）：数组元素赋值后保留其余可确定下标的类型并擦除被覆盖旧值；
+/// 覆盖最小反例、写后合法整数对照、二次异型写、条件分支不沿用旧常量、嵌套数组、动态下标、
+/// 循环区间读取、多槽位属性穷举与大表自拼接后单槽写入。
+#[test]
+fn fr65_set_index_preserves_slot_types_without_keeping_stale_constants() {
+    let check = |code: &str, expect_err: Option<(u32, &str)>| {
+        let program = compile_text("数组.ecs", code).unwrap();
+        let res = program.validate_automation_types(&["_目标帧数"]);
+        match expect_err {
+            Some((line, needle)) => {
+                let err = res.expect_err(code);
+                assert_eq!(err.location.line, line, "{code}: {err:?}");
+                assert!(err.message.contains(needle), "{code}: {err:?}");
+            }
+            None => res.unwrap_or_else(|e| panic!("{code}: {e:?}")),
+        }
+    };
+
+    // 1. 评审最小反例：写入下标 0 不丢弃下标 1 的 BOOL，冻结期直接拒绝第 5 行；合法下标 0 正常执行 38 ms。
+    check(
+        "_目标帧数=100\n$t=[37]+[true]\n$t[0]=38\nA 30\nB $t[1]",
+        Some((5, "整数")),
+    );
+    {
+        let valid = "_目标帧数=100\n$t=[37]+[true]\n$t[0]=38\nA 30\nB $t[0]";
+        let program = compile_text("写后读.ecs", valid).unwrap();
+        program.validate_automation_types(&["_目标帧数"]).unwrap();
+        let (events, clock, mut pad, mut labels, _) = fixtures();
+        let mut run = ScriptRuntime::new("写后读", program, clock.clone(), &mut pad, &mut labels);
+        drain(&mut run, &clock).unwrap();
+        assert_eq!(clock.now_ms(), 68);
+        assert!(events.borrow().contains(&Event::Input(68, button("B", false))));
+    }
+
+    // 2. 写后二次异型写入在冻结期拒绝；覆盖旧常量不能让 IF 误判为跳过分支。
+    check("$t=[37]+[true]\n$t[0]=38\n$t[0]='x'\nA 30", Some((3, "一致")));
+    check(
+        "$a=[0]\n$a[0]=1\nIF $a[0]\nB true\nENDIF\nA 30",
+        Some((4, "整数")),
+    );
+
+    // 3. 嵌套数组：内层单槽写入保留其余内层槽与外层槽类型；整行数组替换采用新数组元素类型。
+    check(
+        "$g=[[37]+[true],[40]]\n$g[0][0]=38\nB $g[0][1]",
+        Some((3, "整数")),
+    );
+    check("$g=[[37]+[true],[40]]\n$g[0][0]=38\nB $g[0][0]", None);
+    check("$g=[[37]+[true],[40]]\n$g[0][0]=38\nB $g[1][0]", None);
+    check("$g=[[37]+[true],[40]]\n$g[0]=[38,39]\nB $g[0][1]", None);
+    check(
+        "$g=[[37]+[true],[40]]\n$g[0]=[38]+[true]\nB $g[0][1]",
+        Some((3, "整数")),
+    );
+
+    // 4. 动态下标写入：标量槽类型仍保留（运行期禁止异型覆写），嵌套数组降为未知元素数组不误拒。
+    check(
+        "$i=RAND(2)\n$t=[37]+[true]\n$t[$i]=38\nB $t[1]",
+        Some((4, "整数")),
+    );
+    check("$i=RAND(2)\n$t=[37]+[true]\n$t[$i]=38\nB $t[0]", None);
+    check(
+        "$i=RAND(2)\n$g=[[37]+[true],[40]]\n$g[$i]=[38,39]\nB $g[0][1]",
+        None,
+    );
+
+    // 5. 循环步长区间读取改写后的异型表：跳过 BOOL 槽通过，触碰 BOOL 槽拒绝。
+    check(
+        "$t=[37]+[true]+[39]\n$t[0]=38\nFOR $i=0 TO 2 STEP 2\nA $t[$i]\nNEXT",
+        None,
+    );
+    check(
+        "$t=[37]+[true]+[39]\n$t[0]=38\nFOR $i=0 TO 2 STEP 1\nA $t[$i]\nNEXT",
+        Some((4, "整数")),
+    );
+
+    // 6. 属性：对 4 槽异型表 [INT, BOOL, STRING, DOUBLE]，向任一槽写合法同型值后，
+    // 再读取任一槽作时长：仅读 INT 槽通过，读其余 3 种非整数槽均在冻结期拒绝。
+    let write_values = ["42", "false", "'ok'", "2.5"];
+    for (w, rhs) in write_values.iter().enumerate() {
+        for r in 0..4 {
+            let code = format!("$t=[10]+[true]+['a']+[1.5]\n$t[{w}]={rhs}\nA 30\nB $t[{r}]");
+            check(&code, (r != 0).then_some((4, "整数")));
+        }
+    }
+
+    // 7. 大表自拼接后单槽写入保持 O(1) 共享，不指数展开。
+    let huge = format!("$t=[37]\n{}$t[0]=38\nA $t[0]", "$t=$t+$t\n".repeat(30));
+    check(&huge, None);
+}

@@ -802,3 +802,21 @@ fn fr48_ocr_builtin_is_rejected_before_first_input_in_entry_and_import() {
     assert!(admission.admission.is_err());
     assert!(transport.reports().is_empty());
 }
+
+/// FR-65：数组元素赋值后必须保留其余可确定下标的类型，不能把异型拼接表降级为未知元素类型，
+/// 避免珍钻过帧脚本在首键之后才报类型错误。
+#[test]
+fn fr65_array_element_write_preserves_other_slot_types_before_first_key() {
+    // 最小反例：写入下标 0 不影响下标 1 的 BOOL 类型，第 5 行必须在冻结期拒绝。
+    let counterexample = "_目标帧数=100\n$t=[37]+[true]\n$t[0]=38\nA 30\nB $t[1]\n";
+    let bundle = ScriptBundle::standalone("数组写后读.ecs", counterexample);
+    let err = FrozenScript::compile_for_slot(&bundle, "advance").unwrap_err();
+    assert!(
+        err.message.contains("数组写后读.ecs:5:") && err.message.contains("整数"),
+        "{err:?}"
+    );
+    // 对照：读取合法整数下标 0 应通过冻结期校验。
+    let valid = "_目标帧数=100\n$t=[37]+[true]\n$t[0]=38\nA 30\nB $t[0]\n";
+    FrozenScript::compile_for_slot(&ScriptBundle::standalone("合法写后读.ecs", valid), "advance")
+        .unwrap();
+}

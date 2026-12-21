@@ -132,10 +132,12 @@ describe('过了触发帧后继续显示距目标', () => {
   it('属性：判闪阶段同样显示距目标，到达目标后为 0 帧', () => {
     for (const [elapsed, left] of [[0, 60], [15_000, 30], [30_000, 0], [45_000, 0]] as const) {
       vi.useFakeTimers({ now: 1_000_000 });
+      // 固定单调时钟整数起点，避免浮点起点加 15000 再相减产生 14999.999999999998 ms 的向上取整偏差（R.4）。
+      const perfNow = vi.spyOn(performance, 'now').mockReturnValue(1_000);
       const close = reachTrigger('ocr', { trigger: 700, target: 760, targetEtaMs: 30_000 });
       vi.setSystemTime(1_000_000 + elapsed);
       // 页面单调时钟与系统时钟同步前进。
-      vi.spyOn(performance, 'now').mockReturnValue((getState().task!.progress!.receivedMonoMs ?? 0) + elapsed);
+      perfNow.mockReturnValue(1_000 + elapsed);
       const html = renderToStaticMarkup(createElement(HuntRun, { cfg: huntCfg, saveDelay: async () => huntCfg }));
       expect(metric(html, '距目标'), `elapsed ${elapsed}`).toBe(fmtInt(left));
       expect(metric(html, '当前 Adv'), `elapsed ${elapsed}`).toBe(fmtInt(760 - left));

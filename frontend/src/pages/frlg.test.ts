@@ -91,12 +91,14 @@ describe('火红叶绿表单与启动（FR-41）', () => {
   const pkg: FrlgPackageInfo = { dir: 'pkg', formal: true, timeline: true, libraries: 33, labels: 10, problem: null };
   const ready = { plan, pkg, entry: 'formal' as const, devicesReady: true, running: false };
 
-  it('资格检查还没返回当前组合时不能启动；返回通过后才放行，旧组合的结论不算数', () => {
-    expect(runBlocker({ ...ready, eligibilityKey: 'k2', eligibility: null })).toBe('正在检查脚本包能否运行此方案…');
-    expect(runBlocker({ ...ready, eligibilityKey: 'k2', eligibility: { key: 'k1', reason: null } })).toBe('正在检查脚本包能否运行此方案…');
-    expect(runBlocker({ ...ready, eligibilityKey: 'k2', eligibility: { key: 'k2', reason: null } })).toBe('');
-    expect(runBlocker({ ...ready, eligibilityKey: 'k2', eligibility: { key: 'k2', reason: '目标帧低于 100' } })).toBe('所选脚本包不能运行此方案：目标帧低于 100');
-    expect(runBlocker({ ...ready, plan: null, eligibilityKey: '', eligibility: null })).toBe('先搜索方案');
+  it('资格检查还没返回当前组合或当前序号时不能启动；返回通过后才放行，旧组合与旧序号的结论不算数', () => {
+    expect(runBlocker({ ...ready, eligibilityKey: 'k2', eligibilitySeq: 2, eligibility: null })).toBe('正在检查脚本包能否运行此方案…');
+    expect(runBlocker({ ...ready, eligibilityKey: 'k2', eligibilitySeq: 2, eligibility: { seq: 1, key: 'k1', reason: null } })).toBe('正在检查脚本包能否运行此方案…');
+    // 同 key 不同 seq（A→B→A 切回后新请求尚未返回）也必须继续阻塞（FR-68）。
+    expect(runBlocker({ ...ready, eligibilityKey: 'k2', eligibilitySeq: 3, eligibility: { seq: 1, key: 'k2', reason: null } })).toBe('正在检查脚本包能否运行此方案…');
+    expect(runBlocker({ ...ready, eligibilityKey: 'k2', eligibilitySeq: 3, eligibility: { seq: 3, key: 'k2', reason: null } })).toBe('');
+    expect(runBlocker({ ...ready, eligibilityKey: 'k2', eligibilitySeq: 3, eligibility: { seq: 3, key: 'k2', reason: '目标帧低于 100' } })).toBe('所选脚本包不能运行此方案：目标帧低于 100');
+    expect(runBlocker({ ...ready, plan: null, eligibilityKey: '', eligibilitySeq: 0, eligibility: null })).toBe('先搜索方案');
   });
 
   it('启动提交适用的选项，保存的是玩家完整的选择', () => {
@@ -264,6 +266,169 @@ describe('火红叶绿表单与启动（FR-41）', () => {
         disconnect();
         setState(() => initial);
       }
+    }
+  });
+
+  it('FR-68：快速切回入口（A→B→A）与同目录重查脚本包时作废旧资格，按本次检查序号接收回执', async () => {
+    const initial = getState();
+    const fullOptions: FrlgOptions = {
+      games: ['fr_nx'], methods: ['Static 1'], natures: ['Hardy'], shinyFilters: ['Any', 'Star', 'Square', 'Star/Square'],
+      shininess: ['Star', 'Square'], abilities: [[], ['Pressure']], abilityZh: {}, captureSpecies: [150],
+      genders: ['-'], hiddenTypes: ['Dragon'], statics: { fr: { Legend: ['Mewtwo'] }, lg: {} }, wild: { fr: [], lg: [] },
+      species: ['', 'Bulbasaur'], speciesZh: {}, locationZh: {},
+    };
+    const samplePlan = {
+      planId: 7,
+      initial_seed: { seed: '7422', advances: 25296, total_time: '00:10' },
+      seedMode: 0,
+      target: null,
+      warnings: [],
+      route_support: { level: 'full', summary: '支持自动运行', can_start: true },
+      runSupport: { canRun: true, reason: null, captureOptions: true, itemRngMode: false },
+    } as unknown as FrlgPlan;
+    const defer = <T,>() => {
+      let resolve!: (v: T) => void;
+      const promise = new Promise<T>((r) => { resolve = r; });
+      return { promise, resolve };
+    };
+
+    const { root, nodes, dispatch } = mountSurface();
+    const pkgQueue: Array<ReturnType<typeof defer<FrlgPackageInfo>>> = [];
+    const eligQueue: Array<{ entry: string; deferred: ReturnType<typeof defer<{ canRun: boolean; reason: string | null }>> }> = [];
+    const runCalls: unknown[] = [];
+    const backendRequest = vi.fn((command: string, payload?: unknown) => {
+      if (command === 'frlg.options') return Promise.resolve(fullOptions);
+      if (command === 'frlg.settings') return Promise.resolve({ packageDir: 'D:\\pkg' });
+      if (command === 'frlg.plan') return Promise.resolve(samplePlan);
+      if (command === 'frlg.package') {
+        const d = defer<FrlgPackageInfo>();
+        pkgQueue.push(d);
+        return d.promise;
+      }
+      if (command === 'frlg.eligibility') {
+        const d = defer<{ canRun: boolean; reason: string | null }>();
+        eligQueue.push({ entry: (payload as { entry: string }).entry, deferred: d });
+        return d.promise;
+      }
+      if (command === 'frlg.run') {
+        runCalls.push(payload);
+        return Promise.resolve({ project: 'D:\\out' });
+      }
+      if (command === 'frlg.saveSettings') return Promise.resolve(null);
+      return Promise.resolve({});
+    });
+    const disconnect = connectBackend({ request: backendRequest, subscribe: () => () => {} } as unknown as Backend);
+    const attached = (node: HTMLElement) => {
+      let cur: ParentNode | null | undefined = node;
+      while (cur && cur.parentNode) cur = cur.parentNode;
+      return cur?.parentNode !== null;
+    };
+    const findByTestId = (id: string) => nodes.filter((n) => n.getAttribute('data-testid') === id && attached(n)).at(-1)!;
+    const findButton = (text: string) => nodes.filter((n) => n.tagName === 'BUTTON' && n.textContent?.trim() === text && attached(n)).at(-1)!;
+    const isDisabled = (el: HTMLElement) => Boolean(el.getAttribute('disabled') !== null || (el as HTMLButtonElement).disabled);
+
+    try {
+      setState(() => ({
+        connected: true,
+        devices: {
+          ...initial.devices,
+          video: { ...initial.devices.video, status: 'connected' },
+          easycon: { ...initial.devices.easycon, status: 'connected' },
+        },
+      }));
+      await act(async () => root.render(createElement(FrlgPage)));
+      // 完成初次包检并搜索方案。
+      await act(async () => {
+        pkgQueue[0].resolve({ dir: 'D:\\pkg', formal: true, timeline: true, libraries: 31, labels: 10, problem: null, version: '0.0.3' });
+      });
+      await act(async () => { dispatch(findByTestId('frlg-plan'), 'click'); });
+      expect(eligQueue).toHaveLength(1);
+      expect(eligQueue[0].entry).toBe('formal');
+
+      // 场景 1：formal 通过 → 切 timeline → 回执前切回 formal，新回执到达前不得解锁或发出 frlg.run。
+      await act(async () => { eligQueue[0].deferred.resolve({ canRun: true, reason: null }); });
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(false);
+
+      await act(async () => { dispatch(findButton('时间轴版'), 'click'); });
+      expect(eligQueue).toHaveLength(2);
+      expect(eligQueue[1].entry).toBe('timeline');
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
+
+      await act(async () => { dispatch(findButton('正式版'), 'click'); });
+      expect(eligQueue).toHaveLength(3);
+      expect(eligQueue[2].entry).toBe('formal');
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
+      await act(async () => { dispatch(findByTestId('frlg-run'), 'click'); });
+      expect(runCalls).toHaveLength(0);
+
+      // 迟到的第 2 次（timeline）成功回执不能解锁第 3 次（formal）。
+      await act(async () => { eligQueue[1].deferred.resolve({ canRun: true, reason: null }); });
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
+
+      // 第 3 次回执返回失败（模拟旧包下界不通过）。
+      await act(async () => { eligQueue[2].deferred.resolve({ canRun: false, reason: '目标帧低于 100' }); });
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
+
+      // 场景 2：同目录替换脚本包后点「检查」，重查包检在途期间保持阻塞，返回新版本后触发第 4 次资格并解锁。
+      await act(async () => { dispatch(findButton('检查'), 'click'); });
+      expect(pkgQueue).toHaveLength(2);
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
+      await act(async () => {
+        pkgQueue[1].resolve({ dir: 'D:\\pkg', formal: true, timeline: true, libraries: 31, labels: 10, problem: null, version: '0.0.4' });
+      });
+      expect(eligQueue).toHaveLength(4);
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
+      await act(async () => { eligQueue[3].deferred.resolve({ canRun: true, reason: null }); });
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(false);
+
+      // 属性：多步交错（入口切换、同目录重查与乱序回执）中，只有最新一次资格请求返回通过时启动按钮才可用。
+      let seed = 19;
+      const rand = () => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed; };
+      let currentEntry: 'formal' | 'timeline' = 'formal';
+      let currentPkgPending = false;
+      let latestEligIndex = 3;
+      const settledElig = new Set<number>([0, 1, 2, 3]);
+      let latestEligOk = true;
+      for (let step = 0; step < 24; step += 1) {
+        const op = rand() % 4;
+        if (op === 0 && !currentPkgPending) {
+          // 切换入口。
+          currentEntry = currentEntry === 'formal' ? 'timeline' : 'formal';
+          await act(async () => { dispatch(findButton(currentEntry === 'formal' ? '正式版' : '时间轴版'), 'click'); });
+          latestEligIndex = eligQueue.length - 1;
+          latestEligOk = false;
+        } else if (op === 1 && !currentPkgPending) {
+          // 同目录重查包检。
+          await act(async () => { dispatch(findButton('检查'), 'click'); });
+          currentPkgPending = true;
+          latestEligOk = false;
+        } else if (currentPkgPending) {
+          const pkgReq = pkgQueue.at(-1)!;
+          await act(async () => {
+            pkgReq.resolve({ dir: 'D:\\pkg', formal: true, timeline: true, libraries: 31, labels: 10, problem: null, version: `0.0.${step}` });
+          });
+          currentPkgPending = false;
+          latestEligIndex = eligQueue.length - 1;
+          latestEligOk = false;
+        } else {
+          // 乱序结算某个尚未返回的资格请求（优先制造旧请求迟到回执）。
+          const pending = eligQueue.map((_, i) => i).filter((i) => !settledElig.has(i));
+          if (pending.length > 0) {
+            const pick = pending[rand() % pending.length];
+            const canRun = (rand() % 2) === 0;
+            settledElig.add(pick);
+            await act(async () => {
+              eligQueue[pick].deferred.resolve({ canRun, reason: canRun ? null : `fail-${pick}` });
+            });
+            if (pick === latestEligIndex) latestEligOk = canRun;
+          }
+        }
+        expect(isDisabled(findByTestId('frlg-run')), `step ${step}`).toBe(currentPkgPending || !latestEligOk);
+      }
+    } finally {
+      await act(async () => root.render(null));
+      disconnect();
+      setState(() => initial);
     }
   });
 });

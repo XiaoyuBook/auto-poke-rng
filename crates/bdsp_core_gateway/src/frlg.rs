@@ -22,7 +22,7 @@ use ecs_runtime::{
 use frlg_automation::{
     package::{
         EXPECTED_SCRIPT_FILE_COUNT, PackageInfo, ScriptCorpus, inspect_package, load_bundle,
-        script_corpus, snapshot_package,
+        runtime_package_files, script_corpus, snapshot_package,
     },
     precalibration::{Context, FrameScope, MARKER_PREFIX as PRECALIBRATION_PREFIX, Store},
     project::{
@@ -593,6 +593,8 @@ fn check_bundle_labels(
 
 fn check_package_deeply(dir: &Path, info: &PackageInfo) -> Result<ScriptCorpus, String> {
     let corpus = script_corpus(dir).map_err(|error| format!("无法读取脚本包：{error}"))?;
+    // FR-66：与 `snapshot_package` 共用运行文件清单及 16 MiB 单文件上限，确保包检、资格与运行结论一致。
+    runtime_package_files(dir).map_err(|error| format!("无法读取脚本包：{error}"))?;
     if corpus.count != EXPECTED_SCRIPT_FILE_COUNT {
         return Err(format!(
             "主脚本与 lib 共有 {} 个文件，2.0 脚本包应为 {EXPECTED_SCRIPT_FILE_COUNT} 个",
@@ -1194,6 +1196,10 @@ impl CoreGateway {
         }
         // 界面隐藏的选项不参与生成（FR-11）。
         let options = command.options.applicable(&support);
+        // FR-67：在读包与快照前统一复用选项范围校验，与 `frlg.saveSettings` 和工程生成保持一致。
+        options
+            .validate()
+            .map_err(|reason| GatewayError::coded("PROJECT_FAILED", reason))?;
         let precalibration = if options.update_precalibration {
             let context = Context::for_run(&summary, &options, command.entry)
                 .map_err(|reason| GatewayError::coded("INVALID_REQUEST", reason))?;
@@ -3421,6 +3427,196 @@ mod tests {
                 "{entry:?}"
             );
         }
+        if std::env::var_os("FRLG_SCRIPT_PACKAGE").is_none() {
+            let _ = fs::remove_dir_all(&synthetic);
+        }
+    }
+
+    /// FR-63：宿主原子停止槽与按运行号取消在交接前后均生效；两种交错都返回 STOPPED、零游戏键，
+    /// 上轮迟到的取消不会误杀新一轮，且随后新一轮可正常启动。
+    #[test]
+    fn fr63_bound_stop_request_cancels_current_run_across_reservation_and_spares_next_run() {
+        use std::sync::atomic::AtomicU64;
+        struct StopSlotHost {
+            inner: crate::HeadlessHostPorts,
+            stop_run: Arc<AtomicU64>,
+        }
+        impl crate::GatewayHostPorts for StopSlotHost {
+            fn write_clipboard(&self, text: &str) -> Result<(), GatewayError> {
+                self.inner.write_clipboard(text)
+            }
+            fn save_path(&self, suggested_name: &str) -> Result<Option<PathBuf>, GatewayError> {
+                self.inner.save_path(suggested_name)
+            }
+            fn toast(&self, event: &notifier::TerminalEvent) -> Result<(), GatewayError> {
+                self.inner.toast(event)
+            }
+            fn secret_cipher(&self) -> Arc<dyn notifier::SecretCipher> {
+                self.inner.secret_cipher()
+            }
+            fn frlg_stop_requested(&self, run: u64) -> bool {
+                run != 0 && self.stop_run.load(Ordering::Acquire) == run
+            }
+        }
+
+        let synthetic = std::env::temp_dir().join(format!("frlg-fr63-src-{}", std::process::id()));
+        let source = match std::env::var_os("FRLG_SCRIPT_PACKAGE") {
+            Some(package) => PathBuf::from(package),
+            None => {
+                let _ = fs::remove_dir_all(&synthetic);
+                frlg_automation::testkit::write_synthetic_package(&synthetic).unwrap();
+                synthetic.clone()
+            }
+        };
+        let stop_run = Arc::new(AtomicU64::new(0));
+        let slot_for_host = Arc::clone(&stop_run);
+        let rig = Rig::with("fr63", Some(None), move |opts| {
+            opts.host = Arc::new(StopSlotHost {
+                inner: crate::HeadlessHostPorts::default(),
+                stop_run: slot_for_host,
+            });
+        });
+        let cmd = json!({
+            "packageDir": source.to_string_lossy(),
+            "entry": "formal",
+            "request": {
+                "game": "fr_nx", "sid": 38448, "method": "All Wild Methods",
+                "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
+                "minAdvances": 3000, "directMode": true, "directSeed": "7422",
+                "directAdvances": 25296,
+            },
+            "options": {},
+        });
+
+        // 1. 交错 A：读包准备期（预留手柄前）收到绑定本次运行的 Esc 停止请求 -> STOPPED、零按键。
+        let slot_a = Arc::clone(&stop_run);
+        let captured_run1 = Arc::new(AtomicU64::new(0));
+        let cap1 = Arc::clone(&captured_run1);
+        *rig.gateway.frlg.read_package_hook.lock().unwrap() = Some(Box::new(move |gw| {
+            let run = gw.stoppable_frlg_run().expect("准备期应暴露运行编号");
+            cap1.store(run, Ordering::Release);
+            slot_a.store(run, Ordering::Release);
+            gw.stop_frlg_run(run);
+        }));
+        let err = rig.gateway.request("frlg.run", cmd.clone()).unwrap_err();
+        assert_eq!(serde_json::to_value(&err).unwrap()["code"], "STOPPED");
+        assert_eq!(rig.presses(), 0);
+        assert!(rig.gateway.stoppable_frlg_run().is_none());
+
+        // 2. 交错 B：手柄已预留、交接前分发尚未出队，仅宿主原子槽已置位本次运行 -> STOPPED、零按键。
+        let slot_b = Arc::clone(&stop_run);
+        let cap1_check = Arc::clone(&captured_run1);
+        *rig.gateway.frlg.prepared_hook.lock().unwrap() = Some(Box::new(move |gw| {
+            let run = gw.stoppable_frlg_run().expect("已预留阶段仍保留同运行编号");
+            assert!(run > cap1_check.load(Ordering::Acquire));
+            slot_b.store(run, Ordering::Release);
+        }));
+        let err = rig.gateway.request("frlg.run", cmd.clone()).unwrap_err();
+        assert_eq!(serde_json::to_value(&err).unwrap()["code"], "STOPPED");
+        assert_eq!(rig.presses(), 0);
+
+        // 3. 随后新一轮启动期间收到上轮编号的迟到 stop_frlg_run(run1) -> 不受影响、正常启动。
+        let stale_run = captured_run1.load(Ordering::Acquire);
+        *rig.gateway.frlg.read_package_hook.lock().unwrap() = Some(Box::new(move |gw| {
+            let current = gw.stoppable_frlg_run().expect("新一轮应有更大运行编号");
+            assert!(current > stale_run);
+            gw.stop_frlg_run(stale_run);
+        }));
+        let started = rig.gateway.request("frlg.run", cmd).unwrap();
+        assert!(started["project"].as_str().is_some());
+        rig.gateway.request("scripts.stop", json!({})).unwrap();
+        rig.wait_idle();
+        if std::env::var_os("FRLG_SCRIPT_PACKAGE").is_none() {
+            let _ = fs::remove_dir_all(&synthetic);
+        }
+    }
+
+    /// FR-66：ImgLabel 下无关超限备份（ZIP/子目录）不阻断包检、资格与运行且不复制到运行快照；
+    /// 必要 `.IL` 文件在 16 MiB 上限与上限加一边界上三入口结论一致。
+    #[test]
+    fn fr66_unrelated_label_backups_are_ignored_and_necessary_labels_share_limit_across_entries() {
+        let synthetic = std::env::temp_dir().join(format!("frlg-fr66-src-{}", std::process::id()));
+        let source = match std::env::var_os("FRLG_SCRIPT_PACKAGE") {
+            Some(package) => PathBuf::from(package),
+            None => {
+                let _ = fs::remove_dir_all(&synthetic);
+                frlg_automation::testkit::write_synthetic_package(&synthetic).unwrap();
+                synthetic.clone()
+            }
+        };
+        let pkg = std::env::temp_dir().join(format!("frlg-fr66-pkg-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&pkg);
+        snapshot_package(&source, &pkg).unwrap();
+
+        // 放入超过 16 MiB 的无关 ZIP 与子目录备份。
+        fs::File::create(pkg.join("ImgLabel").join("labels-backup.zip"))
+            .unwrap()
+            .set_len(frlg_automation::package::MAX_SCRIPT_FILE_BYTES + 1)
+            .unwrap();
+        let nested = pkg.join("ImgLabel").join("backup").join("old.IL");
+        fs::create_dir_all(nested.parent().unwrap()).unwrap();
+        fs::File::create(&nested)
+            .unwrap()
+            .set_len(frlg_automation::package::MAX_SCRIPT_FILE_BYTES + 1)
+            .unwrap();
+
+        let rig = Rig::new("fr66", Some(None));
+        let cmd = json!({
+            "packageDir": pkg.to_string_lossy(),
+            "entry": "formal",
+            "request": {
+                "game": "fr_nx", "sid": 38448, "method": "All Wild Methods",
+                "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
+                "minAdvances": 3000, "directMode": true, "directSeed": "7422",
+                "directAdvances": 25296,
+            },
+            "options": {},
+        });
+        let report = rig
+            .gateway
+            .request("frlg.package", json!({"packageDir": pkg.to_string_lossy()}))
+            .unwrap();
+        assert!(report["problem"].is_null(), "{report}");
+        let elig = rig
+            .gateway
+            .request("frlg.eligibility", cmd.clone())
+            .unwrap();
+        assert_eq!(elig["canRun"], true, "{elig}");
+        let started = rig.gateway.request("frlg.run", cmd.clone()).unwrap();
+        let out = PathBuf::from(started["project"].as_str().unwrap());
+        assert!(!out.join("ImgLabel").join("labels-backup.zip").exists());
+        assert!(!out.join("ImgLabel").join("backup").exists());
+        rig.gateway.request("scripts.stop", json!({})).unwrap();
+        rig.wait_idle();
+
+        // 必要文件（ImgLabel 直接子级 .IL）超过 16 MiB 时，包检、资格与运行三入口一致拒绝。
+        let oversized_il = pkg.join("ImgLabel").join("oversized-unreferenced.IL");
+        fs::File::create(&oversized_il)
+            .unwrap()
+            .set_len(frlg_automation::package::MAX_SCRIPT_FILE_BYTES + 1)
+            .unwrap();
+        let report = rig
+            .gateway
+            .request("frlg.package", json!({"packageDir": pkg.to_string_lossy()}))
+            .unwrap();
+        assert!(
+            report["problem"]
+                .as_str()
+                .is_some_and(|m| m.contains("脚本文件过大")),
+            "{report}"
+        );
+        let elig = rig
+            .gateway
+            .request("frlg.eligibility", cmd.clone())
+            .unwrap();
+        assert_eq!(elig["canRun"], false, "{elig}");
+        assert_eq!(elig["code"], "PACKAGE_INVALID", "{elig}");
+        let err = rig.gateway.request("frlg.run", cmd).unwrap_err();
+        let wire = serde_json::to_value(&err).unwrap();
+        assert_eq!(wire["code"], "PACKAGE_INVALID", "{wire}");
+        assert_eq!(rig.presses(), 0);
+
+        let _ = fs::remove_dir_all(&pkg);
         if std::env::var_os("FRLG_SCRIPT_PACKAGE").is_none() {
             let _ = fs::remove_dir_all(&synthetic);
         }

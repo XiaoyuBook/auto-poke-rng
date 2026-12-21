@@ -242,12 +242,16 @@ const MAP_TO_LOCATION: &[(&str, &str)] = &[
     ("MAP_MT_EMBER_RUBY_PATH_B1F", "Mt Ember Ruby Path B1F"),
     ("MAP_MT_EMBER_RUBY_PATH_B2F", "Mt Ember Ruby Path B2F"),
     ("MAP_MT_EMBER_RUBY_PATH_B3F", "Mt Ember Ruby Path B3F"),
+    // FR-64：核对 pret/pokefirered 传送拓扑与遇敌表及 0.0.3 脚本包（lib/10_输入_遭遇地点.ecs 111/112）：
+    // GBA 反编译常量名与实际楼层相反：紧接 1F 下方的真实 B1F 楼梯间常量名为 B2F_STAIRS（配置 B1F 表，
+    // 小拳石 70% Lv34-42 / 熔岩虫 30% Lv24-30），紧接 B3F 上方的真实 B2F 楼梯间常量名为 B1F_STAIRS
+    // （配置 B2F 表，小拳石 40% Lv40-44 / 熔岩虫 60% Lv22-32）。按真实楼层与 0.0.3 111/112 统一映射。
     (
-        "MAP_MT_EMBER_RUBY_PATH_B1F_STAIRS",
+        "MAP_MT_EMBER_RUBY_PATH_B2F_STAIRS",
         "Mt Ember Ruby Path B1F Stairs",
     ),
     (
-        "MAP_MT_EMBER_RUBY_PATH_B2F_STAIRS",
+        "MAP_MT_EMBER_RUBY_PATH_B1F_STAIRS",
         "Mt Ember Ruby Path B2F Stairs",
     ),
     ("MAP_THREE_ISLAND_BERRY_FOREST", "Three Island Berry Forest"),
@@ -554,4 +558,62 @@ pub fn encounter_species(location: &str, category: &str, game: &str) -> Vec<u16>
     species.sort_unstable();
     species.dedup();
     species
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// FR-64：灯火山红宝石之路两层楼梯遭遇表须与实机地理楼层及 0.0.3 反查 111/112 一致：
+    /// 火红/叶绿双版本的 B1F Stairs 与 B1F 逐槽一致，B2F Stairs 与 B2F 逐槽一致。
+    #[test]
+    fn fr64_mt_ember_ruby_path_stairs_encounters_match_actual_floors() {
+        for game in ["fr_nx", "lg_nx"] {
+            for category in ["Grass", "RockSmash"] {
+                let b1f = encounter("Mt Ember Ruby Path B1F", category, game).unwrap();
+                let b1f_stairs =
+                    encounter("Mt Ember Ruby Path B1F Stairs", category, game).unwrap();
+                let b2f = encounter("Mt Ember Ruby Path B2F", category, game).unwrap();
+                let b2f_stairs =
+                    encounter("Mt Ember Ruby Path B2F Stairs", category, game).unwrap();
+                assert_eq!(
+                    b1f_stairs.slots, b1f.slots,
+                    "{game} {category} B1F Stairs 应与 B1F 逐槽一致"
+                );
+                assert_eq!(
+                    b2f_stairs.slots, b2f.slots,
+                    "{game} {category} B2F Stairs 应与 B2F 逐槽一致"
+                );
+            }
+            // 最小反例核对：B1F Stairs 草丛槽 6 为小拳石(74) Lv.42，整表最高 Lv.42；
+            // B2F Stairs 草丛槽 1 为熔岩虫(218) Lv.26。
+            let b1f_stairs = encounter("Mt Ember Ruby Path B1F Stairs", "Grass", game).unwrap();
+            assert_eq!(b1f_stairs.slots.len(), 12);
+            assert_eq!(
+                (
+                    b1f_stairs.slots[6].species,
+                    b1f_stairs.slots[6].min_level,
+                    b1f_stairs.slots[6].max_level
+                ),
+                (74, 42, 42),
+                "{game} B1F Stairs slot 6"
+            );
+            assert_eq!(
+                b1f_stairs.slots.iter().map(|s| s.max_level).max(),
+                Some(42),
+                "{game} B1F Stairs 最高等级应为 42"
+            );
+            let b2f_stairs = encounter("Mt Ember Ruby Path B2F Stairs", "Grass", game).unwrap();
+            assert_eq!(b2f_stairs.slots.len(), 12);
+            assert_eq!(
+                (
+                    b2f_stairs.slots[1].species,
+                    b2f_stairs.slots[1].min_level,
+                    b2f_stairs.slots[1].max_level
+                ),
+                (218, 26, 26),
+                "{game} B2F Stairs slot 1"
+            );
+        }
+    }
 }

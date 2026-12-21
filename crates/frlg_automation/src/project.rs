@@ -315,17 +315,25 @@ fn game_text(game: &str) -> Result<&'static str, String> {
 }
 
 /// 反查扩窗与波克比窗口的进阶参数（原版 `reverse_expansion_to_ecs_values`）。
+///
+/// FR-67（R.3、CFG.5）：保存设置与工程生成共用此处校验，复用 [`EcsLiteral::check`] 核对
+/// ECS 32 位有符号整数上限（`0..=i32::MAX`），错误消息附带 JSON 字段路径便于排查与修复。
 pub fn reverse_expansion_values(options: &RunOptions) -> Result<Values, String> {
     let mut values = Values::new();
+    let check_non_negative_ecs_int =
+        |ecs_name: &'static str, field: &str, value: i64, neg_label: &str| -> Result<EcsLiteral, String> {
+            if value < 0 {
+                return Err(format!("{neg_label}不能为负数（字段 {field}，合法范围 0–{}）", i32::MAX));
+            }
+            let literal = int(value);
+            literal
+                .check(ecs_name)
+                .map_err(|reason| format!("{reason}（字段 {field}，合法范围 0–{}）", i32::MAX))?;
+            Ok(literal)
+        };
     if let Some(expansion) = options.reverse_expansion {
         if !(0..=3).contains(&expansion.layers) {
-            return Err("反查扩窗层数必须在0-3之间".into());
-        }
-        if expansion.seed_tolerances.iter().any(|&v| v < 0) {
-            return Err("反查扩窗 Seed 容差不能为负数".into());
-        }
-        if expansion.frame_half_widths.iter().any(|&v| v < 0) {
-            return Err("反查扩窗帧半宽不能为负数".into());
+            return Err("反查扩窗层数必须在0-3之间（字段 options.reverseExpansion.layers）".into());
         }
         values.push(("扩窗层数上限", int(expansion.layers)));
         const SEED: [&str; 3] = [
@@ -335,15 +343,36 @@ pub fn reverse_expansion_values(options: &RunOptions) -> Result<Values, String> 
         ];
         const FRAME: [&str; 3] = ["扩窗第1层帧半宽", "扩窗第2层帧半宽", "扩窗第3层帧半宽"];
         for i in 0..3 {
-            values.push((SEED[i], int(expansion.seed_tolerances[i])));
-            values.push((FRAME[i], int(expansion.frame_half_widths[i])));
+            values.push((
+                SEED[i],
+                check_non_negative_ecs_int(
+                    SEED[i],
+                    "options.reverseExpansion.seedTolerances",
+                    expansion.seed_tolerances[i],
+                    "反查扩窗 Seed 容差",
+                )?,
+            ));
+            values.push((
+                FRAME[i],
+                check_non_negative_ecs_int(
+                    FRAME[i],
+                    "options.reverseExpansion.frameHalfWidths",
+                    expansion.frame_half_widths[i],
+                    "反查扩窗帧半宽",
+                )?,
+            ));
         }
     }
     if let Some(width) = options.togepi_seed_reverse_frame_half_width {
-        if width < 0 {
-            return Err("波克比 Seed 反查帧半宽不能为负数".into());
-        }
-        values.push(("波克比野生反查帧半宽", int(width)));
+        values.push((
+            "波克比野生反查帧半宽",
+            check_non_negative_ecs_int(
+                "波克比野生反查帧半宽",
+                "options.togepiSeedReverseFrameHalfWidth",
+                width,
+                "波克比 Seed 反查帧半宽",
+            )?,
+        ));
     }
     Ok(values)
 }

@@ -290,59 +290,137 @@ pub fn load_bundle(project_dir: &Path, entry: &str) -> io::Result<ScriptBundle> 
     Ok(bundle)
 }
 
-/// 将源脚本包的两个入口文件、`lib/` 与 `ImgLabel/` 一次性快照到 `dest`（FR-49、FR-61）。
-/// 拒绝符号链接/目录联接点并限制单文件体积，与 [`script_corpus`] 一致跳过 `lib/seed_backup`；
-/// 后续包检、补丁、编译与运行均读取此快照。
-pub fn snapshot_package(source: &Path, dest: &Path) -> io::Result<()> {
-    fn copy_bounded(from: &Path, to: &Path) -> io::Result<()> {
-        let meta = no_link(from)?;
+/// 列出运行期实际使用的脚本包文件清单 `(包内相对路径, 源绝对路径)`（FR-66、R.3、CFG.5）：
+/// - 两个入口文件（存在即纳入）；
+/// - `lib/` 下跳过顶层 `seed_backup` 的全部普通文件（与 [`script_corpus`] 口径一致）；
+/// - `ImgLabel/` 下仅直接子级 `.IL`（不区分大小写）普通文件（与 `inspect_package` / `labels_in` 一致）。
+///
+/// 逐项执行 [`no_link`] 防护并统一核对 [`MAX_SCRIPT_FILE_BYTES`] 上限，供包检、资格检查与快照共用，
+/// 忽略无关的备份压缩包或子目录。
+pub fn runtime_package_files(dir: &Path) -> io::Result<Vec<(PathBuf, PathBuf)>> {
+    fn check_file(rel: &Path, path: &Path) -> io::Result<()> {
+        let meta = no_link(path)?;
         if meta.len() > MAX_SCRIPT_FILE_BYTES {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("脚本文件过大（{} 字节）：{}", meta.len(), from.display()),
+                format!("脚本文件过大（{} 字节）：{}", meta.len(), rel.display()),
             ));
         }
-        fs::copy(from, to)?;
         Ok(())
     }
-    fn copy_dir_bounded(from: &Path, to: &Path, skip_seed_backup: bool) -> io::Result<()> {
-        fs::create_dir_all(to)?;
-        no_link(from)?;
-        for entry in fs::read_dir(from)? {
+    fn collect_lib(
+        root: &Path,
+        current: &Path,
+        top_level: bool,
+        out: &mut Vec<(PathBuf, PathBuf)>,
+    ) -> io::Result<()> {
+        no_link(current)?;
+        for entry in fs::read_dir(current)? {
             let entry = entry?;
             let path = entry.path();
             let meta = no_link(&path)?;
-            // 与 `script_corpus` 共用筛选口径（FR-61）：不复制也不限额无关的 `lib/seed_backup`。
-            if skip_seed_backup && entry.file_name() == "seed_backup" {
+            // 与 `script_corpus` 共用筛选口径（FR-61）：跳过无关的 `lib/seed_backup`。
+            if top_level && entry.file_name() == "seed_backup" {
                 continue;
             }
-            let target = to.join(entry.file_name());
             if meta.is_dir() {
-                copy_dir_bounded(&path, &target, false)?;
+                collect_lib(root, &path, false, out)?;
             } else if meta.is_file() {
-                copy_bounded(&path, &target)?;
+                let rel = Path::new("lib").join(path.strip_prefix(root).expect("目录项在根目录下"));
+                check_file(&rel, &path)?;
+                out.push((rel, path));
             }
         }
         Ok(())
     }
-    fs::create_dir_all(dest)?;
+
+    let mut files = Vec::new();
     for entry in [Entry::Formal, Entry::Timeline] {
-        let path = source.join(entry.file_name());
+        let name = entry.file_name();
+        let path = dir.join(name);
         match fs::symlink_metadata(&path) {
-            Ok(_) => copy_bounded(&path, &dest.join(entry.file_name()))?,
+            Ok(_) => {
+                let rel = PathBuf::from(name);
+                check_file(&rel, &path)?;
+                files.push((rel, path));
+            }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
         }
     }
-    for dir in ["lib", "ImgLabel"] {
-        let path = source.join(dir);
-        if !no_link(&path)?.is_dir() {
+    let lib = dir.join("lib");
+    if !no_link(&lib)?.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "脚本包缺少 lib 目录",
+        ));
+    }
+    collect_lib(&lib, &lib, true, &mut files)?;
+
+    let img_label = dir.join("ImgLabel");
+    if !no_link(&img_label)?.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "脚本包缺少 ImgLabel 目录",
+        ));
+    }
+    // FR-66：仅纳入 ImgLabel 直接子级 `.IL` 文件，与 `inspect_package` / `labels_in` 一致；
+    // 忽略无关备份压缩包及子目录，但直接子级符号链接仍由 `inspect_package::find_link` 与 `no_link` 拦截。
+    for entry in fs::read_dir(&img_label)? {
+        let entry = entry?;
+        let path = entry.path();
+        let meta = no_link(&path)?;
+        if meta.is_file()
+            && path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("IL"))
+        {
+            let rel = Path::new("ImgLabel").join(entry.file_name());
+            check_file(&rel, &path)?;
+            files.push((rel, path));
+        }
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(files)
+}
+
+/// 将源脚本包的运行文件清单一次性快照到 `dest`（FR-49、FR-61、FR-66）。
+/// 共用 [`runtime_package_files`] 的文件筛选、链接防护与单文件上限，并采用有界读取防止复制期间被撑大；
+/// 后续包检、补丁、编译与运行均读取此快照。
+pub fn snapshot_package(source: &Path, dest: &Path) -> io::Result<()> {
+    fn copy_bounded(rel: &Path, from: &Path, to: &Path) -> io::Result<()> {
+        let meta = no_link(from)?;
+        if meta.len() > MAX_SCRIPT_FILE_BYTES {
             return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("脚本包缺少 {dir} 目录"),
+                io::ErrorKind::InvalidData,
+                format!("脚本文件过大（{} 字节）：{}", meta.len(), rel.display()),
             ));
         }
-        copy_dir_bounded(&path, &dest.join(dir), dir == "lib")?;
+        if let Some(parent) = to.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        // 有界读取（最多读 MAX_SCRIPT_FILE_BYTES + 1 字节），防止 TOCTOU 并发把文件撑超上限。
+        let file = fs::File::open(from)?;
+        let mut reader = io::Read::take(file, MAX_SCRIPT_FILE_BYTES + 1);
+        let mut out = fs::File::create(to)?;
+        let copied = io::copy(&mut reader, &mut out)?;
+        if copied > MAX_SCRIPT_FILE_BYTES {
+            drop(out);
+            let _ = fs::remove_file(to);
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("脚本文件过大（超过 {MAX_SCRIPT_FILE_BYTES} 字节）：{}", rel.display()),
+            ));
+        }
+        Ok(())
+    }
+
+    let files = runtime_package_files(source)?;
+    fs::create_dir_all(dest.join("lib"))?;
+    fs::create_dir_all(dest.join("ImgLabel"))?;
+    for (rel, src_path) in files {
+        copy_bounded(&rel, &src_path, &dest.join(&rel))?;
     }
     Ok(())
 }
@@ -389,6 +467,51 @@ mod tests {
             .set_len(MAX_SCRIPT_FILE_BYTES + 1)
             .unwrap();
         assert!(script_corpus(&src).is_err());
+        let _ = fs::remove_dir_all(&dst);
+        assert!(snapshot_package(&src, &dst).is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// FR-66：ImgLabel 下无关备份文件与子目录不参与运行，超限也不阻断快照且不会被复制；
+    /// 必要文件（直接子级 `.IL`）在 16 MiB 上限与上限加一边界上统一判定。
+    #[test]
+    fn fr66_snapshot_ignores_unrelated_label_backups_and_bounds_direct_il_files() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("frlg-pkg-fr66-{}-{nanos}", std::process::id()));
+        let src = root.join("src");
+        let dst = root.join("dst");
+        fs::create_dir_all(src.join("lib")).unwrap();
+        fs::create_dir_all(src.join("ImgLabel/backup")).unwrap();
+        fs::write(src.join(Entry::Formal.file_name()), "WAIT 1\n").unwrap();
+        fs::write(src.join(Entry::Timeline.file_name()), "WAIT 1\n").unwrap();
+        fs::write(src.join("lib/a.ecs"), "WAIT 1\n").unwrap();
+        // 恰好等于上限的必要标签文件。
+        fs::File::create(src.join("ImgLabel/a.IL"))
+            .unwrap()
+            .set_len(MAX_SCRIPT_FILE_BYTES)
+            .unwrap();
+        // 最小反例：ImgLabel 下超限无关 ZIP 备份与子目录备份。
+        fs::File::create(src.join("ImgLabel/labels-backup.zip"))
+            .unwrap()
+            .set_len(MAX_SCRIPT_FILE_BYTES + 1)
+            .unwrap();
+        fs::File::create(src.join("ImgLabel/backup/old.IL"))
+            .unwrap()
+            .set_len(MAX_SCRIPT_FILE_BYTES + 1)
+            .unwrap();
+        snapshot_package(&src, &dst).unwrap();
+        assert!(dst.join("ImgLabel/a.IL").is_file());
+        assert!(!dst.join("ImgLabel/labels-backup.zip").exists());
+        assert!(!dst.join("ImgLabel/backup").exists());
+        // 必要 .IL 文件超限时拒绝。
+        fs::File::create(src.join("ImgLabel/a.IL"))
+            .unwrap()
+            .set_len(MAX_SCRIPT_FILE_BYTES + 1)
+            .unwrap();
         let _ = fs::remove_dir_all(&dst);
         assert!(snapshot_package(&src, &dst).is_err());
         let _ = fs::remove_dir_all(&root);

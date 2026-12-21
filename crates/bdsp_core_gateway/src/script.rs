@@ -92,6 +92,10 @@ impl FrlgTicket {
                 "视频在准备期间断开或换源，本次运行未启动。",
             ));
         }
+        // FR-63：无锁复核宿主钩子是否已为本次运行收到 Esc，即使分发线程仍在休眠也须在首键前拦截。
+        if self.gateway.host.frlg_stop_requested(self.run) {
+            self.cancelled.store(true, Ordering::Release);
+        }
         if self.cancelled.load(Ordering::Acquire) {
             return Err(stopped());
         }
@@ -174,8 +178,8 @@ struct ScriptWorker {
     commands: mpsc::Sender<Control>,
     /// 火红叶绿流程按毫秒定 Seed，阶段监督也按宿主时钟计时，运行中只能停止不能暂停。
     pausable: bool,
-    /// 火红叶绿运行：宿主紧停也会取消它（FR-15）。
-    frlg: bool,
+    /// 火红叶绿运行编号（与准备期 `Preparing::run` 共用同一单调编号，FR-15、FR-63）。
+    frlg_run: Option<u64>,
 }
 
 // SPEC-LOCK：一次 poll 可先松开到期按键再执行下一条，恢复时也会连续重发按键。
@@ -186,10 +190,14 @@ struct EditorGamepad<'a> {
     cancel: &'a CancelToken,
     pad: LeaseGamepadSink,
     guard: &'a dyn Fn() -> Result<(), AdapterError>,
+    host_stop: &'a dyn Fn() -> bool,
 }
 
 impl GamepadSink for EditorGamepad<'_> {
     fn apply(&mut self, input: &ScriptInput) -> Result<(), AdapterError> {
+        if (self.host_stop)() {
+            let _ = self.cancel.cancel();
+        }
         if self.cancel.is_cancelled() {
             return Ok(());
         }
@@ -511,6 +519,9 @@ impl CoreGateway {
             .preparing
             .as_ref()
             .is_some_and(|p| p.run == ticket.run);
+        if ticket.gateway.host.frlg_stop_requested(ticket.run) {
+            ticket.cancelled.store(true, Ordering::Release);
+        }
         if !current || ticket.cancelled.load(Ordering::Acquire) {
             return Err(GatewayError::coded("STOPPED", "已停止，本次运行未启动。"));
         }
@@ -540,7 +551,11 @@ impl CoreGateway {
         let session = self.script.0.lock().unwrap();
         if session.preparing.is_some() {
             Some("preparing")
-        } else if session.active.as_ref().is_some_and(|active| active.frlg) {
+        } else if session
+            .active
+            .as_ref()
+            .is_some_and(|active| active.frlg_run.is_some())
+        {
             Some("running")
         } else {
             None
@@ -553,6 +568,34 @@ impl CoreGateway {
         self.frlg_busy() == Some("preparing")
     }
 
+    /// 当前可被 Esc 取消的火红叶绿运行编号（准备期与运行期共用同一单调编号，FR-63）。
+    pub fn stoppable_frlg_run(&self) -> Option<u64> {
+        let session = self.script.0.lock().unwrap();
+        session
+            .preparing
+            .as_ref()
+            .map(|p| p.run)
+            .or_else(|| session.active.as_ref().and_then(|active| active.frlg_run))
+    }
+
+    /// 按运行编号取消火红叶绿运行（准备中或运行中，FR-63）。
+    /// 编号不匹配时直接忽略，确保上轮迟到的 Esc 不会误杀新一轮。
+    pub fn stop_frlg_run(&self, run: u64) {
+        let mut session = self.script.0.lock().unwrap();
+        if let Some(preparing) = &session.preparing
+            && preparing.run == run
+        {
+            preparing.cancelled.store(true, Ordering::Release);
+        }
+        if let Some(active) = &session.active
+            && active.frlg_run == Some(run)
+            && active.cancel.cancel()
+        {
+            session.runtime.status = ScriptStatus::Stopping;
+            self.emit(session.event());
+        }
+    }
+
     /// 宿主紧停：取消发起时的火红叶绿运行，准备中或运行中均可（FR-15）。
     /// 只作用于此刻登记的那一次；之后的新请求有自己的取消标志和令牌，不受影响。
     pub(crate) fn stop_frlg_current(&self) {
@@ -561,7 +604,7 @@ impl CoreGateway {
             preparing.cancelled.store(true, Ordering::Release);
         }
         if let Some(active) = &session.active
-            && active.frlg
+            && active.frlg_run.is_some()
             && active.cancel.cancel()
         {
             session.runtime.status = ScriptStatus::Stopping;
@@ -581,6 +624,7 @@ impl CoreGateway {
             Some((hooks, ticket)) => (Some(hooks), Some(ticket)),
             None => (None, None),
         };
+        let frlg_run = ticket.as_ref().map(|ticket| ticket.run);
         let pausable = frlg.is_none();
         let (commands, receiver) = mpsc::channel();
         let gateway = self.clone();
@@ -631,7 +675,9 @@ impl CoreGateway {
         self.spawn(name, move || {
             // 入口先发布初始运行态，再允许第一条指令写手柄。
             drop(gateway.script.0.lock().unwrap());
-            gateway.run_editor_script(permit, lease, bundle, program, generation, receiver, frlg)
+            gateway.run_editor_script(
+                permit, lease, bundle, program, generation, receiver, frlg, frlg_run,
+            )
         })?;
         session.runtime = ScriptRunState {
             status: ScriptStatus::Running,
@@ -641,7 +687,7 @@ impl CoreGateway {
             cancel,
             commands,
             pausable,
-            frlg: !pausable,
+            frlg_run,
         });
         self.emit(session.event());
         drop(session);
@@ -659,6 +705,7 @@ impl CoreGateway {
         video_generation: u64,
         commands: mpsc::Receiver<Control>,
         frlg: Option<crate::frlg::FrlgRunHooks>,
+        frlg_run: Option<u64>,
     ) {
         let cancel = permit.cancel_token();
         let controller_generation = lease.token().connection_generation;
@@ -704,10 +751,12 @@ impl CoreGateway {
             }
             Ok(())
         };
+        let host_stop = || frlg_run.is_some_and(|run| self.host.frlg_stop_requested(run));
         let mut sink = EditorGamepad {
             cancel: &cancel,
             pad: LeaseGamepadSink::new(lease),
             guard: &guard,
+            host_stop: &host_stop,
         };
         let mut finished_cleanly = false;
         // FR-30：火红叶绿的识图与 OCR 也过停止与视频关卡，停止后同一批指令立即中断。
@@ -756,6 +805,9 @@ impl CoreGateway {
         }
         let mut pending = None;
         loop {
+            if host_stop() {
+                let _ = cancel.cancel();
+            }
             if cancel.is_cancelled()
                 || self.controller.output().connection_generation != controller_generation
             {

@@ -68,10 +68,16 @@ impl CoreService {
         }
     }
 
-    fn has_stoppable_prepare(&self) -> bool {
+    fn stop_frlg_run(&self, run: u64) {
+        if let Self::Gateway(gateway) = self {
+            gateway.stop_frlg_run(run);
+        }
+    }
+
+    fn stoppable_frlg_run(&self) -> Option<u64> {
         match self {
-            Self::Gateway(gateway) => gateway.has_stoppable_prepare(),
-            Self::Legacy(_) => false,
+            Self::Gateway(gateway) => gateway.stoppable_frlg_run(),
+            Self::Legacy(_) => None,
         }
     }
 
@@ -124,6 +130,9 @@ pub struct HostState {
     windows: Windows,
     keyboard: Mutex<Option<KeyboardHook>>,
     keyboard_revision: AtomicU64,
+    // FR-63：无锁记录 Win32 键盘钩子已收到 Esc 停止请求的火红叶绿运行编号，
+    // 供网关交接与首键前直接复核，避免锁序倒置或等待分发线程唤醒。
+    frlg_stop_run: Arc<AtomicU64>,
     keymap: Mutex<Keymap>,
     controller: Mutex<Option<ControllerPort>>,
     core: RwLock<Option<CoreService>>,
@@ -539,6 +548,11 @@ impl HostState {
         Ok(())
     }
 
+    /// 无锁查询键盘钩子是否已接收到指定火红叶绿运行编号的 Esc 停止请求（FR-63）。
+    pub(crate) fn frlg_stop_requested(&self, run: u64) -> bool {
+        run != 0 && self.frlg_stop_run.load(Ordering::Acquire) == run
+    }
+
     fn open_pad(&self, app: &AppHandle, enable_keyboard: bool) -> Result<KeyboardStatus, String> {
         self.open_pad_with(app, enable_keyboard, KeyboardHook::start)
     }
@@ -565,6 +579,7 @@ impl HostState {
             let core = self.core();
             let probe_core = core.clone();
             let stop_app = app.clone();
+            let stop_run_app = app.clone();
             let stoppable_app = app.clone();
             let close_app = app.clone();
             let mode_app = app.clone();
@@ -587,12 +602,21 @@ impl HostState {
                         async_runtime::spawn_blocking(move || core.emergency_stop());
                     }
                 }),
-                stoppable: Arc::new(move || {
+                stop_frlg_run: Arc::new(move |run| {
+                    if let Some(core) = stop_run_app
+                        .try_state::<HostState>()
+                        .and_then(|state| state.core())
+                    {
+                        async_runtime::spawn_blocking(move || core.stop_frlg_run(run));
+                    }
+                }),
+                stoppable_run: Arc::new(move || {
                     stoppable_app
                         .try_state::<HostState>()
                         .and_then(|state| state.core())
-                        .is_some_and(|core| core.has_stoppable_prepare())
+                        .and_then(|core| core.stoppable_frlg_run())
                 }),
+                stop_requested_run: Arc::clone(&self.frlg_stop_run),
                 close: Arc::new(move || {
                     let app = close_app.clone();
                     let _ = close_app.run_on_main_thread(move || {

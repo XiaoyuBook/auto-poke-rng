@@ -1331,3 +1331,250 @@ fn fr54_plan_and_save_share_direct_draft_validation_when_direct_mode_is_off() {
     }
     core.shutdown_drain().unwrap();
 }
+
+/// FR-67：反查扩窗与波克比帧半宽在保存、读取、资格与工程生成入口复用同一 ECS 32 位整数范围校验；
+/// 新增越界请求拒绝且原件不变，已有越界磁盘原件返回可操作的 `CONFIG_INVALID` 且保留扩展字段。
+#[test]
+fn fr67_reverse_expansion_and_togepi_width_enforce_ecs_i32_bounds_consistently() {
+    let dir = Temp::new();
+    let core = CoreGateway::new(GatewayOptions::new(&dir.0, dir.0.join("scripts"))).unwrap();
+    let path = dir.0.join("frlg").join("settings.json");
+    let (package, _) = package_or_synthetic(&dir.0);
+    let package = package.display().to_string();
+    let mut wild = golbat();
+    wild["directMode"] = json!(true);
+    wild["directSeed"] = json!("7422");
+    wild["directAdvances"] = json!(25296);
+
+    // 写入含未知扩展字段的合法基线原件。
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(
+        &path,
+        json!({
+            "options": {
+                "falseSwipe": false,
+                "future": {"keep": "yes"}
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let before = fs::read(&path).unwrap();
+
+    // 最小反例与全字段边界穷举：[2147483648, -1, i64::MAX] 在保存、资格与运行检查均一致拒绝且原件不变。
+    let bad_values = [i64::from(i32::MAX) + 1, -1_i64, i64::MAX];
+    for value in bad_values {
+        let cases = [
+            (
+                json!({"togepiSeedReverseFrameHalfWidth": value}),
+                "togepiSeedReverseFrameHalfWidth",
+            ),
+            (
+                json!({"reverseExpansion": {"layers": 3, "seedTolerances": [value, 0, 0], "frameHalfWidths": [0, 0, 0]}}),
+                "reverseExpansion.seedTolerances",
+            ),
+            (
+                json!({"reverseExpansion": {"layers": 3, "seedTolerances": [0, 0, value], "frameHalfWidths": [0, 0, 0]}}),
+                "reverseExpansion.seedTolerances",
+            ),
+            (
+                json!({"reverseExpansion": {"layers": 3, "seedTolerances": [0, 0, 0], "frameHalfWidths": [0, value, 0]}}),
+                "reverseExpansion.frameHalfWidths",
+            ),
+        ];
+        for (opts, field) in cases {
+            let err = core
+                .request("frlg.saveSettings", json!({"settings": {"options": opts}}))
+                .expect_err("越界设置必须被 saveSettings 拒绝");
+            let wire = serde_json::to_value(&err).unwrap();
+            assert_eq!(wire["code"], "INVALID_PAYLOAD", "{opts}: {wire}");
+            assert!(
+                wire["message"].as_str().unwrap().contains(field),
+                "错误消息应包含可定位字段 {field}: {wire}"
+            );
+            assert_eq!(fs::read(&path).unwrap(), before, "原件应逐字节不变");
+
+            let elig = request(
+                &core,
+                "frlg.eligibility",
+                json!({"packageDir": package, "entry": "formal", "request": wild, "options": opts}),
+            );
+            assert_eq!(elig["canRun"], false, "{opts}: {elig}");
+
+            let run_err = core
+                .request(
+                    "frlg.run",
+                    json!({"packageDir": package, "entry": "formal", "request": wild, "options": opts}),
+                )
+                .expect_err("越界选项在 frlg.run 同样必须拒绝");
+            assert_eq!(
+                serde_json::to_value(&run_err).unwrap()["code"],
+                "PROJECT_FAILED"
+            );
+            assert_eq!(fs::read(&path).unwrap(), before, "frlg.run 拒绝不应修改原件");
+        }
+    }
+
+    // 边界值 0 与 i32::MAX（2147483647）在保存、读取与资格检查均一致通过，且保留未知扩展字段。
+    for boundary in [0_i64, i64::from(i32::MAX)] {
+        let opts = json!({
+            "togepiSeedReverseFrameHalfWidth": boundary,
+            "reverseExpansion": {
+                "layers": 3,
+                "seedTolerances": [boundary, 0, boundary],
+                "frameHalfWidths": [0, boundary, 0]
+            }
+        });
+        request(
+            &core,
+            "frlg.saveSettings",
+            json!({"settings": {"options": opts}}),
+        );
+        let saved = request(&core, "frlg.settings", json!({}));
+        assert_eq!(saved["options"]["togepiSeedReverseFrameHalfWidth"], boundary);
+        assert_eq!(saved["options"]["future"], json!({"keep": "yes"}));
+        let elig = request(
+            &core,
+            "frlg.eligibility",
+            json!({"packageDir": package, "entry": "formal", "request": wild, "options": opts}),
+        );
+        assert_eq!(elig["canRun"], true, "{boundary}: {elig}");
+    }
+
+    // 磁盘已有越界原件：读取与保存均返回含字段名与范围的可操作 CONFIG_INVALID，且原件与未知扩展零改动。
+    let broken_disk = json!({
+        "options": {
+            "togepiSeedReverseFrameHalfWidth": 2147483648_i64,
+            "future": {"keep": "disk"}
+        }
+    })
+    .to_string();
+    fs::write(&path, &broken_disk).unwrap();
+    for (cmd, payload) in [
+        ("frlg.settings", json!({})),
+        (
+            "frlg.saveSettings",
+            json!({"settings": {"options": {"falseSwipe": true}}}),
+        ),
+    ] {
+        let err = core.request(cmd, payload).expect_err("损坏原件应报 CONFIG_INVALID");
+        let wire = serde_json::to_value(&err).unwrap();
+        assert_eq!(wire["code"], "CONFIG_INVALID", "{cmd}: {wire}");
+        let msg = wire["message"].as_str().unwrap();
+        assert!(
+            msg.contains("togepiSeedReverseFrameHalfWidth") && msg.contains("2147483647"),
+            "{cmd}: {msg}"
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), broken_disk);
+    }
+    core.shutdown_drain().unwrap();
+}
+
+/// FR-64：灯火山红宝石之路两层楼梯的规划结果与 0.0.3 脚本包 `lib/10_输入_遭遇地点.ecs` +
+/// `lib/26_数据_野生遇敌槽.ecs` 逐槽一致（无错位、不产出超上限 Lv.44 小拳石）。
+#[test]
+fn fr64_mt_ember_stairs_plan_and_real_package_encounters_align() {
+    let dir = Temp::new();
+    let core = CoreGateway::new(GatewayOptions::new(&dir.0, dir.0.join("scripts"))).unwrap();
+
+    // 1. 评审复现参数：fr_nx，All Wild Methods，Grass，Geodude，TID/SID=0，Any，3000..=100000。
+    let query = |location: &str| {
+        json!({
+            "game": "fr_nx", "tid": 0, "sid": 0, "method": "All Wild Methods",
+            "category": "Grass", "location": location, "pokemon": "Geodude",
+            "shiny": "Any", "minAdvances": 3000, "maxAdvances": 100000
+        })
+    };
+    let b1f_plan = request(
+        &core,
+        "frlg.plan",
+        json!({"request": query("Mt Ember Ruby Path B1F")}),
+    );
+    let b1f_stairs_plan = request(
+        &core,
+        "frlg.plan",
+        json!({"request": query("Mt Ember Ruby Path B1F Stairs")}),
+    );
+    let b1f_lvl = b1f_stairs_plan["target"]["level"].as_u64().unwrap();
+    assert!(
+        b1f_lvl <= 42,
+        "B1F Stairs 整表最高等级应为 42，实际规划为 Lv.{b1f_lvl}: {b1f_stairs_plan}"
+    );
+    assert_eq!(b1f_stairs_plan["target"], b1f_plan["target"]);
+    assert_eq!(b1f_stairs_plan["initial_seed"], b1f_plan["initial_seed"]);
+
+    let b2f_plan = request(
+        &core,
+        "frlg.plan",
+        json!({"request": query("Mt Ember Ruby Path B2F")}),
+    );
+    let b2f_stairs_plan = request(
+        &core,
+        "frlg.plan",
+        json!({"request": query("Mt Ember Ruby Path B2F Stairs")}),
+    );
+    assert_eq!(b2f_stairs_plan["target"], b2f_plan["target"]);
+    assert_eq!(b2f_stairs_plan["initial_seed"], b2f_plan["initial_seed"]);
+
+    // 2. 当环境提供真实 0.0.3 脚本包时，直接解析 10 号与 26 号库对拍火红/叶绿两层楼梯全部 12+5 槽位。
+    if let Some(pkg) = std::env::var_os("FRLG_SCRIPT_PACKAGE") {
+        let pkg = PathBuf::from(pkg);
+        let loc_src = fs::read_to_string(pkg.join("lib").join("10_输入_遭遇地点.ecs")).unwrap();
+        assert!(loc_src.contains("ELIF $宝可梦遭遇地点 == \"灯火山（红宝石之路）B1F楼梯\""));
+        assert!(loc_src.contains("ELIF $宝可梦遭遇地点 == \"灯火山（红宝石之路）B2F楼梯\""));
+        let enc_src = fs::read_to_string(pkg.join("lib").join("26_数据_野生遇敌槽.ecs")).unwrap();
+        let parse_array = |name: &str| -> Vec<u32> {
+            let prefix = format!("${name} = [");
+            let line = enc_src
+                .lines()
+                .find(|l| l.starts_with(&prefix))
+                .unwrap_or_else(|| panic!("缺少数组 {name}"));
+            let inner = line
+                .strip_prefix(&prefix)
+                .unwrap()
+                .trim_end()
+                .strip_suffix(']')
+                .unwrap();
+            inner
+                .split(',')
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| s.trim().parse::<u32>().unwrap())
+                .collect()
+        };
+        let keys = parse_array("野生遇敌表键");
+        let mut packed = Vec::new();
+        for chunk in 0..=8 {
+            packed.extend(parse_array(&format!("野生遇敌槽打包表{chunk}")));
+        }
+        for (game, game_code) in [("fr_nx", 1u32), ("lg_nx", 2u32)] {
+            for (category, method_code, expected_slots) in [("Grass", 101u32, 12usize), ("RockSmash", 103u32, 5usize)] {
+                for (location, loc_code) in [
+                    ("Mt Ember Ruby Path B1F", 111u32),
+                    ("Mt Ember Ruby Path B1F Stairs", 111u32),
+                    ("Mt Ember Ruby Path B2F", 112u32),
+                    ("Mt Ember Ruby Path B2F Stairs", 112u32),
+                ] {
+                    let key = (game_code * 256 + method_code) * 256 + loc_code;
+                    let table_idx = keys
+                        .iter()
+                        .position(|&k| k == key)
+                        .unwrap_or_else(|| panic!("0.0.3 缺少遇敌表键 {key} ({game} {category} {location})"));
+                    let rust_enc = frlg_rng::data::encounter(location, category, game).unwrap();
+                    assert_eq!(rust_enc.slots.len(), expected_slots);
+                    for (slot_idx, slot) in rust_enc.slots.iter().enumerate() {
+                        let raw = packed[table_idx * 12 + slot_idx];
+                        let ecs_species = (raw & 511) as u16;
+                        let ecs_min = ((raw >> 9) & 127) as u8;
+                        let ecs_max = (raw >> 16) as u8;
+                        assert_eq!(
+                            (slot.species, slot.min_level, slot.max_level),
+                            (ecs_species, ecs_min, ecs_max),
+                            "0.0.3 对拍不符：{game} {category} {location} slot {slot_idx}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    core.shutdown_drain().unwrap();
+}

@@ -134,18 +134,21 @@ export function submittedRequest(request: FrlgPlanRequest): FrlgPlanRequest {
   return next;
 }
 
-/** 启动按钮的阻塞原因；空串表示可以启动。资格检查还没返回当前组合的结论时也算阻塞（FR-41）。 */
+/** 启动按钮的阻塞原因；空串表示可以启动。资格检查还没返回当前序号与组合的结论时也算阻塞（FR-41、FR-68）。 */
 export function runBlocker(input: {
   plan: FrlgPlan | null; pkg: FrlgPackageInfo | null; entry: FrlgEntry; eligibilityKey: string;
-  eligibility: { key: string; reason: string | null } | null; devicesReady: boolean; running: boolean;
+  eligibilitySeq?: number;
+  eligibility: { seq?: number; key: string; reason: string | null } | null; devicesReady: boolean; running: boolean;
 }): string {
-  const { plan, pkg, entry, eligibilityKey, eligibility, devicesReady, running } = input;
+  const { plan, pkg, entry, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running } = input;
   if (!plan) return '先搜索方案';
   if (!plan.runSupport.canRun) return plan.runSupport.reason ?? plan.route_support.summary;
   if (!pkg || pkg.problem) return pkg?.problem ?? '先填写并检查脚本包目录';
   if (entry === 'formal' && !pkg.formal) return '脚本包缺少正式版入口';
   if (entry === 'timeline' && !pkg.timeline) return '脚本包缺少时间轴版入口';
-  if (eligibilityKey && eligibility?.key !== eligibilityKey) return '正在检查脚本包能否运行此方案…';
+  const matched = eligibility?.key === eligibilityKey
+    && (eligibilitySeq === undefined || eligibility?.seq === eligibilitySeq);
+  if (eligibilityKey && !matched) return '正在检查脚本包能否运行此方案…';
   if (eligibility?.reason) return `所选脚本包不能运行此方案：${eligibility.reason}`;
   if (!devicesReady) return '先连接视频源和伊机控';
   return running ? '已有脚本在运行' : '';
@@ -200,14 +203,17 @@ export function FrlgPage() {
   const [entry, setEntry] = useState<FrlgEntry>('formal');
   const [supervision, setSupervision] = useState(false);
   const [packageDir, setPackageDir] = useState('');
-  const [pkg, setPkg] = useState<FrlgPackageInfo | null>(null);
+  // FR-68：将包检结果与包检序号存为单一状态（R.1），同目录重查后可触发新一轮资格检查。
+  const [pkgState, setPkgState] = useState<{ seq: number; info: FrlgPackageInfo } | null>(null);
+  const pkg = pkgState?.info ?? null;
   const [plan, setPlan] = useState<FrlgPlan | null>(null);
   const [planning, setPlanning] = useState(false);
   const [planError, setPlanError] = useState('');
   const preparing = useStore(frlgPreparing);
   const [runError, setRunError] = useState('');
   const [project, setProject] = useState('');
-  const [eligibility, setEligibility] = useState<{ key: string; reason: string | null } | null>(null);
+  const [eligibility, setEligibility] = useState<{ seq: number; key: string; reason: string | null } | null>(null);
+  const eligibilityRef = useRef({ key: '', seq: 0 });
   const revision = useRef(0);
   const packageCheck = useRef(0);
   /** 进行中的包检：离开输入框与点「检查」赶在一起时共用同一次请求。 */
@@ -254,11 +260,12 @@ export function FrlgPage() {
 
   async function checkPackage(dir: string, alive: () => boolean = () => true, remember = false) {
     const trimmed = dir.trim();
-    if (!trimmed) { packageCheck.current += 1; setPkg(null); return; }
-    // 换目录或重复检查时，丢弃迟到的旧结果；同一目录的检查还在进行时沿用它，不重复全量包检。
+    if (!trimmed) { packageCheck.current += 1; setPkgState(null); return; }
+    // 换目录或重复检查时，立即作废旧包检与旧资格并丢弃迟到的旧结果；同一目录的检查还在进行时沿用它，不重复全量包检（FR-68）。
     let check = pendingCheck.current;
     if (!check || check.dir !== trimmed || check.at !== packageCheck.current) {
       const at = ++packageCheck.current;
+      setPkgState(null);
       const result = api().request('frlg.package', { packageDir: trimmed }).then(
         (info) => info,
         (error: unknown): FrlgPackageInfo => ({ dir: trimmed, formal: false, timeline: false, libraries: 0, labels: 0, problem: errorText(error) }),
@@ -269,7 +276,7 @@ export function FrlgPage() {
     }
     const info = await check.result;
     if (!alive() || packageCheck.current !== check.at) return;
-    setPkg(info);
+    setPkgState({ seq: check.at, info });
     if (remember && !info.problem) save({ packageDir: trimmed });
   }
 
@@ -356,18 +363,28 @@ export function FrlgPage() {
   const running = script.status !== 'idle' && script.status !== 'error';
   const devicesReady = devices.easycon.status === 'connected' && devices.video.status === 'connected';
   // 路线支持来自方案；所选脚本包对该方案的运行资格（如脚本自己的搜索下界）另行检查，与启动用同一判定。
-  const eligibilityKey = plan && pkg && !pkg.problem
-    ? JSON.stringify([plan.planId, packageDir.trim(), entry, applicableOptions(runOptions, plan.runSupport)]) : '';
+  // FR-68：将包检序号纳入组合键，并在组合变更（含 A→B→A）时同步推进检查序号作废旧结果，仅接收本次序号回执。
+  const eligibilityKey = plan && pkgState && !pkgState.info.problem
+    ? JSON.stringify([plan.planId, pkgState.seq, packageDir.trim(), entry, applicableOptions(runOptions, plan.runSupport)]) : '';
+  if (eligibilityRef.current.key !== eligibilityKey) {
+    eligibilityRef.current = { key: eligibilityKey, seq: eligibilityRef.current.seq + 1 };
+  }
+  const eligibilitySeq = eligibilityRef.current.seq;
   useEffect(() => {
     if (!eligibilityKey || !plan) return;
     let active = true;
+    const seq = eligibilitySeq;
     api().request('frlg.eligibility', {
       packageDir: packageDir.trim(), entry, request: submittedRequest(request), planId: plan.planId, options: applicableOptions(runOptions, plan.runSupport),
-    }).then((result) => { if (active) setEligibility({ key: eligibilityKey, reason: result.canRun ? null : result.reason }); })
-      .catch((error: unknown) => { if (active) setEligibility({ key: eligibilityKey, reason: errorText(error) }); });
+    }).then((result) => {
+      if (active && eligibilityRef.current.seq === seq) setEligibility({ seq, key: eligibilityKey, reason: result.canRun ? null : result.reason });
+    })
+      .catch((error: unknown) => {
+        if (active && eligibilityRef.current.seq === seq) setEligibility({ seq, key: eligibilityKey, reason: errorText(error) });
+      });
     return () => { active = false; };
-  }, [eligibilityKey]);
-  const blocker = runBlocker({ plan, pkg, entry, eligibilityKey, eligibility, devicesReady, running });
+  }, [eligibilityKey, eligibilitySeq]);
+  const blocker = runBlocker({ plan, pkg, entry, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running });
   const stopping = script.status === 'stopping';
   const start = async () => {
     if (!plan || blocker) return;
@@ -549,7 +566,7 @@ export function FrlgPage() {
             <h2 className="gsec-t">运行</h2>
             <div className="lrow">{rowKey('脚本包目录', '原版 2.0 脚本包（含两个入口、lib 和 ImgLabel）所在目录。')}
               <span className="row grow">
-                <input className="inp grow" aria-label="脚本包目录" value={packageDir} onChange={(e) => { setPackageDir(e.target.value); packageCheck.current += 1; setPkg(null); }} onBlur={() => { if (packageDir.trim() !== pkg?.dir) void checkPackage(packageDir); }} placeholder="例如 D:\NS火叶全自动一键乱数2.0" />
+                <input className="inp grow" aria-label="脚本包目录" value={packageDir} onChange={(e) => { setPackageDir(e.target.value); packageCheck.current += 1; setPkgState(null); }} onBlur={() => { if (packageDir.trim() !== pkg?.dir) void checkPackage(packageDir); }} placeholder="例如 D:\NS火叶全自动一键乱数2.0" />
                 <button className="btn sm" onClick={() => void checkPackage(packageDir, () => true, true)}>检查</button>
               </span>
             </div>
