@@ -283,3 +283,27 @@ export function NumInput({ value, onChange, min, max, step = 1, className, suffi
     </span>
   );
 }
+
+/** 悬停浮出、点击固定的浮层状态：移开时稍等再收起，让指针能穿过按钮与浮层之间的间隙。 */
+export function useHoverPin() {
+  const [hover, setHover] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const close = () => { clearTimeout(timer.current); setPinned(false); setHover(false); };
+  useEffect(() => {
+    // 悬停展开或点击固定时，Esc 都能收起浮层。
+    if (!hover && !pinned) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [hover, pinned]);
+  return {
+    open: hover || pinned,
+    pinned,
+    show: () => { clearTimeout(timer.current); setHover(true); },
+    hide: () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(false), 160); },
+    close,
+    toggle: () => (pinned ? close() : setPinned(true)),
+  };
+}

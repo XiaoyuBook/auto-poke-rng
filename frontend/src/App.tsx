@@ -75,6 +75,8 @@ export function App() {
       unsubscribe = connectBackend(sample);
       const params = new URLSearchParams(location.search);
       const scene = secondary ? 'setup' : selected?.id ?? ((params.get('scene') as SceneId) || 'setup');
+      // 样例地址可用 game=frlg 直接打开火红叶绿（只影响本次会话，不写入本机记住的游戏）。
+      if (!secondary && params.get('game') === 'frlg') setState((s) => ({ ui: { ...s.ui, game: 'frlg' } }));
       setState((s) => ({ nav: { page: s.ui.game === 'frlg' ? 'frlg' : 'hunt', seq: 0 } }));
       sample.boot(scene);
       if (!secondary) {

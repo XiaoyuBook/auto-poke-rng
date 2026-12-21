@@ -5,10 +5,11 @@
 import type {
   ActivitySnapshot, AppliedStaticProfile, SearchSnapshot, AcceptedCapture, LastSuccessfulSeed, CaptureMode, HuntDelayUpdate, Backend, BackendEvent, Candidate, Commands, Devices, HuntConfig, HuntDelay, HuntScriptSlot, LogEntry, LogSource, Level, OcrRegion,
   Phase, PreflightItem, Progress, RoundSummary, ScriptRunState, SeedConfig, StaticRow, StopReport, TidConfig,
-  TidRow, TimelineItem, StartPoint, TaskKind, NamingResult, Rect, SeedPreview, TemplateDraft, ImageLabel,
+  TidRow, TimelineItem, StartPoint, TaskKind, NamingResult, Rect, SeedPreview, TemplateDraft, ImageLabel, FrlgSettings,
 } from '../contract/types';
 import { isStarter, spName, speciesById } from '../data/game';
 import { SCRIPT_FILES, scriptText } from './scripts';
+import { SAMPLE_FRLG_SETTINGS, sampleFrlgOptions, sampleFrlgPackage, sampleFrlgPlan } from './frlg';
 
 import { SampleMatcher, type Template } from './match';
 import { copyText, downloadText, fmtInt, tid6 } from '../lib/format';
@@ -401,6 +402,8 @@ export class SampleBackend implements Backend {
       },
     });
   }
+  private frlgSettings: FrlgSettings = structuredClone(SAMPLE_FRLG_SETTINGS);
+  private frlgPlanId = 0;
   private lastSeed: [string, string] | null = ['52894F4C57C832DD', 'FB09215F46310E06'];
 
   private checkFrame({ frameId, sourceId }: { frameId?: number | string; sourceId?: string }) {
@@ -996,6 +999,28 @@ export class SampleBackend implements Backend {
         const id = this.preparing ?? this.run?.runId;
         return r({ busy: Boolean(id), mode: 'normal', blockers: id ? [{ id, label: this.preparing ? '正在准备任务' : '正在运行任务',
           kind: this.preparing ? 'prepare' : 'run', stage: this.preparing ? 'preparing' : 'running', cancellable: true }] : [] });
+      }
+      // 火红叶绿：样例只给演示数据，运行沿用脚本槽的静态回放，不解释 ECS 脚本。
+      case 'frlg.options': return r(sampleFrlgOptions());
+      case 'frlg.settings': return r(structuredClone(this.frlgSettings));
+      case 'frlg.saveSettings':
+        this.frlgSettings = { ...this.frlgSettings, ...p.settings };
+        return r(null);
+      case 'frlg.package': return r(sampleFrlgPackage(String(p.packageDir ?? '')));
+      case 'frlg.plan':
+        await new Promise((resolve) => setTimeout(resolve, 450));
+        return r(sampleFrlgPlan(p.request, ++this.frlgPlanId));
+      case 'frlg.cancelPlan': return r(null);
+      case 'frlg.eligibility': return r({ canRun: true, reason: null });
+      case 'frlg.run': {
+        if (this.devices.easycon.status !== 'connected' || this.devices.video.status !== 'connected') throw new Error('先连接视频源和伊机控');
+        if (this.script.status !== 'idle' && this.script.status !== 'error') throw new Error('已有脚本在运行');
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        const project = 'frlg/runs/样例/工程';
+        this.log('frlg', '已生成工程并开始运行（样例）');
+        this.runScript(`${project}/${p.entry === 'timeline' ? '时间轴版' : '正式版'}.ecs`, '');
+        this.setScript({ canPause: false, action: '等待启动 Seed' });
+        return r({ project, plan: null, seedMode: 2 });
       }
       case 'app.rendererReady': return r(undefined);
       case 'transfer.cancel':
