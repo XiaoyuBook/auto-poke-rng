@@ -468,19 +468,102 @@ enum Initial {
     Array(Option<usize>, Rc<Elements>),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+enum IndexTarget {
+    Exact(usize),
+    Range { low: usize, high: usize, step: usize },
+    Any,
+}
+
+impl IndexTarget {
+    fn matches(self, index: usize) -> bool {
+        match self {
+            Self::Exact(pos) => index == pos,
+            Self::Range { low, high, step } => {
+                index >= low && index <= high && (index - low).is_multiple_of(step)
+            }
+            Self::Any => true,
+        }
+    }
+}
+
+#[derive(Clone)]
+enum WriteLeaf {
+    /// 来自实际 `Op::SetIndex` 的写入值（definite 时直接替换，非 definite 时与旧槽合并）。
+    Value(Option<Initial>),
+    /// 循环入口按写入路径预擦除（标量去常量留类型，嵌套数组降为未知元素数组）。
+    Erase,
+}
+
 // SPEC-05/09：预检不能展开 $a = $a + $a，也不能把后半段误当作首元素。
 // 拼接与切片只共享原数组，沿确定下标查找时每层只走一侧。动态切片沿用元素类型。
-// FR-65：Update 以 O(1) 覆盖单个已知下标、保留其余下标类型；TypesOnly 清除整层动态写入后的常量值
-// （并将该层嵌套数组降为未知元素数组）；UpdateAny 表示动态外层下标下的内层局部写或路径擦除，
-// 仅对数组槽位递归应用，不改变无关标量槽位。
+// FR-65：Patch 用扁平 BTreeMap 合并连续单点写入（链深恒为 1，避免长循环叠加节点栈溢出）；
+// Region 表示范围或动态下标写入/擦除（仅对数组槽位递归应用，无关标量原样保留）。
+#[derive(Clone)]
 enum Elements {
     Items(Vec<Initial>),
     Join(usize, Initial, Initial),
     Slice(Initial, usize),
     Dynamic(Option<Initial>),
-    Update(Initial, usize, Option<Initial>),
-    TypesOnly(Initial),
-    UpdateAny(Initial, Box<[Option<usize>]>, Option<Initial>),
+    Patch(Initial, BTreeMap<usize, Option<Initial>>),
+    Region(Initial, IndexTarget, Box<[IndexTarget]>, WriteLeaf),
+}
+
+impl Elements {
+    fn push_initial_child(val: &mut Initial, stack: &mut Vec<Rc<Self>>) {
+        if let Initial::Array(_, data) = std::mem::replace(val, Initial::DynamicInt) {
+            stack.push(data);
+        }
+    }
+
+    fn take_children(&mut self, stack: &mut Vec<Rc<Self>>) {
+        match self {
+            Self::Items(items) => {
+                for item in items.drain(..) {
+                    if let Initial::Array(_, data) = item {
+                        stack.push(data);
+                    }
+                }
+            }
+            Self::Join(_, a, b) => {
+                Self::push_initial_child(a, stack);
+                Self::push_initial_child(b, stack);
+            }
+            Self::Slice(a, _) => Self::push_initial_child(a, stack),
+            Self::Dynamic(el) => {
+                if let Some(mut v) = el.take() {
+                    Self::push_initial_child(&mut v, stack);
+                }
+            }
+            Self::Patch(base, map) => {
+                Self::push_initial_child(base, stack);
+                for (_, item) in std::mem::take(map) {
+                    if let Some(mut v) = item {
+                        Self::push_initial_child(&mut v, stack);
+                    }
+                }
+            }
+            Self::Region(base, _, _, leaf) => {
+                Self::push_initial_child(base, stack);
+                if let WriteLeaf::Value(Some(mut v)) = std::mem::replace(leaf, WriteLeaf::Erase) {
+                    Self::push_initial_child(&mut v, stack);
+                }
+            }
+        }
+    }
+}
+
+// FR-65：迭代析构共享数组图，防止深层拼接或更新链在 1 MiB 线程栈上递归 Drop 溢出。
+impl Drop for Elements {
+    fn drop(&mut self) {
+        let mut stack = Vec::new();
+        self.take_children(&mut stack);
+        while let Some(node) = stack.pop() {
+            if let Ok(mut inner) = Rc::try_unwrap(node) {
+                inner.take_children(&mut stack);
+            }
+        }
+    }
 }
 
 impl Initial {
@@ -535,48 +618,32 @@ impl Initial {
         }
     }
 
-    // FR-65：按循环内收集到的元素写入路径精确擦除可能被覆盖的槽位常量或嵌套整行，
-    // 保留所有路径上确定未被写入的行与标量槽位类型，不展开共享大表。
-    fn erase_path(&self, path: &[Option<usize>]) -> Self {
-        let Some((first, rest)) = path.split_first() else {
-            return self.type_only();
-        };
-        if !matches!(self, Self::Array(..) | Self::Known(Value::Array(_))) {
-            return self.type_only();
-        }
-        let shared = self.clone().share_array();
-        let Self::Array(len, _) = &shared else {
-            unreachable!()
-        };
-        let len = *len;
-        if let Some(pos) = *first
-            && len.is_none_or(|n| pos < n)
-        {
-            let replacement = if rest.is_empty() {
-                shared.element(pos).map(|v| v.type_only())
-            } else {
-                Some(match shared.element(pos) {
-                    Some(child @ (Self::Array(..) | Self::Known(Value::Array(_)))) => {
-                        child.erase_path(rest)
-                    }
-                    Some(other) => other,
-                    None => Self::Array(None, Rc::new(Elements::Dynamic(None))),
-                })
-            };
-            return Self::Array(len, Rc::new(Elements::Update(shared, pos, replacement)));
-        }
-        if rest.is_empty() {
-            Self::Array(len, Rc::new(Elements::TypesOnly(shared)))
-        } else {
-            Self::Array(
+    // FR-65：将单槽更新合入同一扁平 Patch（仅当外层已是 Patch 时才 Rc::make_mut，不复制大数组 Items）。
+    fn patch_slot(
+        shared: Self,
+        len: Option<usize>,
+        pos: usize,
+        replacement: Option<Self>,
+    ) -> Self {
+        if let Self::Array(_, mut data) = shared {
+            if matches!(data.as_ref(), Elements::Patch(..))
+                && let Elements::Patch(_, map) = Rc::make_mut(&mut data)
+            {
+                map.insert(pos, replacement);
+                return Self::Array(len, data);
+            }
+            return Self::Array(
                 len,
-                Rc::new(Elements::UpdateAny(
-                    shared,
-                    rest.to_vec().into_boxed_slice(),
-                    None,
+                Rc::new(Elements::Patch(
+                    Self::Array(len, data),
+                    BTreeMap::from([(pos, replacement)]),
                 )),
-            )
+            );
         }
+        Self::Array(
+            len,
+            Rc::new(Elements::Patch(shared, BTreeMap::from([(pos, replacement)]))),
+        )
     }
 
     // SPEC-05：同型数组即使下标运行时才知道，也不会把 BOOL 变成时长。异型拼接则不能拿
@@ -608,16 +675,16 @@ impl Initial {
                         pending.extend([a, b]);
                         continue;
                     }
-                    Elements::Slice(a, _)
-                    | Elements::TypesOnly(a)
-                    | Elements::UpdateAny(a, _, _) => {
+                    Elements::Slice(a, _) | Elements::Region(a, ..) => {
                         pending.push(a);
                         continue;
                     }
-                    Elements::Update(base, _, replacement) => {
-                        let replacement = replacement.as_ref()?;
-                        if !merge(replacement) {
-                            return None;
+                    Elements::Patch(base, map) => {
+                        for replacement in map.values() {
+                            let replacement = replacement.as_ref()?;
+                            if !merge(replacement) {
+                                return None;
+                            }
                         }
                         pending.push(base);
                         continue;
@@ -654,48 +721,72 @@ impl Initial {
         }
     }
 
-    // FR-65：精确更新数组元素类型（支持嵌套数组、非确定写入合并及动态外层局部写），
-    // 不展开共享大表，同时区分整行数组替换（rest 为空）与内层局部写（rest 非空）。
-    fn update_indices(&self, indices: &[Option<usize>], leaf: Option<Self>, definite: bool) -> Self {
-        let shared = self.clone().share_array();
+    // FR-65：按固定下标、有限范围或动态下标统一更新/擦除数组元素类型（支持嵌套数组），
+    // 不展开共享大表，不把嵌套写入波及到无关标量槽位，且单点更新合入同一扁平 Patch。
+    fn update_targets(self, targets: &[IndexTarget], leaf: WriteLeaf, definite: bool) -> Self {
+        let Some((first, rest)) = targets.split_first() else {
+            return match leaf {
+                WriteLeaf::Erase => self.type_only(),
+                WriteLeaf::Value(v) => v.unwrap_or_else(|| self.type_only()),
+            };
+        };
+        if !matches!(self, Self::Array(..) | Self::Known(Value::Array(_))) {
+            return match leaf {
+                WriteLeaf::Erase => self.type_only(),
+                WriteLeaf::Value(_) => Self::Array(None, Rc::new(Elements::Dynamic(None))),
+            };
+        }
+        let shared = self.share_array();
         let Self::Array(len, _) = &shared else {
-            return Self::Array(None, Rc::new(Elements::Dynamic(None)));
+            unreachable!()
         };
         let len = *len;
-        let Some((first, rest)) = indices.split_first() else {
-            return shared;
-        };
-        if let Some(pos) = *first
+        if let IndexTarget::Exact(pos) = *first
             && len.is_none_or(|n| pos < n)
         {
             let replacement = if rest.is_empty() {
-                if definite {
-                    leaf
-                } else {
-                    Self::merge_type(&shared.element(pos), &leaf)
+                match leaf {
+                    WriteLeaf::Erase => shared.element(pos).map(|v| v.type_only()),
+                    WriteLeaf::Value(v) if definite => v,
+                    WriteLeaf::Value(v) => Self::merge_type(&shared.element(pos), &v),
                 }
             } else {
                 Some(match shared.element(pos) {
                     Some(child @ (Self::Array(..) | Self::Known(Value::Array(_)))) => {
-                        child.update_indices(rest, leaf, definite)
+                        child.update_targets(rest, leaf, definite)
                     }
+                    Some(other) if matches!(leaf, WriteLeaf::Erase) => other,
                     _ => Self::Array(None, Rc::new(Elements::Dynamic(None))),
                 })
             };
-            return Self::Array(len, Rc::new(Elements::Update(shared, pos, replacement)));
+            return Self::patch_slot(shared, len, pos, replacement);
         }
-        if rest.is_empty() {
-            Self::Array(len, Rc::new(Elements::TypesOnly(shared)))
+        let region_leaf = if rest.is_empty() {
+            WriteLeaf::Erase
         } else {
-            Self::Array(
-                len,
-                Rc::new(Elements::UpdateAny(
-                    shared,
-                    rest.to_vec().into_boxed_slice(),
-                    leaf,
-                )),
-            )
+            leaf
+        };
+        let target = match *first {
+            IndexTarget::Exact(_) => IndexTarget::Any,
+            other => other,
+        };
+        if let Self::Array(_, data) = &shared
+            && let Elements::Region(_, prev_target, prev_rest, WriteLeaf::Erase) = data.as_ref()
+            && *prev_target == target
+            && prev_rest.as_ref() == rest
+            && matches!(region_leaf, WriteLeaf::Erase)
+        {
+            return shared;
         }
+        Self::Array(
+            len,
+            Rc::new(Elements::Region(
+                shared,
+                target,
+                rest.to_vec().into_boxed_slice(),
+                region_leaf,
+            )),
+        )
     }
 
     fn element(&self, mut index: usize) -> Option<Self> {
@@ -736,30 +827,33 @@ impl Initial {
                         index += start;
                         source = array;
                     }
-                    Elements::Update(base, pos, replacement) => {
-                        if index == *pos {
+                    Elements::Patch(base, map) => {
+                        if let Some(replacement) = map.get(&index) {
                             return replacement.clone().map(|v| finish(v, erase_value));
                         }
                         source = base;
                     }
-                    Elements::TypesOnly(base) => {
-                        erase_value = true;
-                        source = base;
-                    }
-                    Elements::UpdateAny(base, rest, leaf) => {
-                        let child = base.element(index)?;
-                        return Some(if erase_value {
-                            child.type_only()
-                        } else if matches!(child, Self::Array(..) | Self::Known(Value::Array(_))) {
-                            match leaf {
-                                Some(v) => child.update_indices(rest, Some(v.clone()), false),
-                                None => child.erase_path(rest),
-                            }
+                    Elements::Region(base, first, rest, leaf) => {
+                        if !first.matches(index) {
+                            source = base;
+                        } else if rest.is_empty() {
+                            erase_value = true;
+                            source = base;
                         } else {
-                            // FR-65：嵌套元素写入（rest 非空）只能落到数组槽位；
-                            // 成功执行路径上无关标量绝不会被该写入替换或变成数组。
-                            child
-                        });
+                            let child = base.element(index)?;
+                            return Some(if erase_value {
+                                child.type_only()
+                            } else if matches!(
+                                child,
+                                Self::Array(..) | Self::Known(Value::Array(_))
+                            ) {
+                                child.update_targets(rest, leaf.clone(), false)
+                            } else {
+                                // FR-65：嵌套元素写入（rest 非空）只能落到数组槽位；
+                                // 成功执行路径上无关标量绝不会被该写入替换或变成数组。
+                                child
+                            });
+                        }
                     }
                 },
                 _ => return None,

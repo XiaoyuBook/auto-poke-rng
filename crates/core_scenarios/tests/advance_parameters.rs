@@ -929,6 +929,21 @@ fn fr65_array_write_errors_block_preflight_and_start_with_zero_reports() {
             7,
         ),
         (
+            "FOR循环等价表达式下标替换整行",
+            "_目标帧数=100\n$t=[[37],[true]]\nFOR 2\n$t[0+0]=[38]\nNEXT\nA 30\nB $t[1][0]\n",
+            7,
+        ),
+        (
+            "FOR循环外不变量下标替换整行",
+            "_目标帧数=100\n$i=0\n$t=[[37],[true]]\nFOR 2\n$t[$i]=[38]\nNEXT\nA 30\nB $t[1][0]\n",
+            8,
+        ),
+        (
+            "FOR有限计数器范围替换前两行读未写第2行",
+            "_目标帧数=100\n$t=[[37],[38],[true]]\nFOR $i=0 TO 1\n$t[$i]=[40]\nNEXT\nA 30\nB $t[2][0]\n",
+            7,
+        ),
+        (
             "IF分支写后读",
             "_目标帧数=100\n$t=[37]+[true]\nIF RAND(2)\n$t[0]=38\nENDIF\nA 30\nB $t[1]\n",
             7,

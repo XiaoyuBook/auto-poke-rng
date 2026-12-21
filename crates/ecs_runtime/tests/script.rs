@@ -4057,4 +4057,55 @@ fn fr65_set_index_preserves_slot_types_without_keeping_stale_constants() {
         "$t=$t+$t\n".repeat(30)
     );
     check(&huge_row_loop, None);
+
+    // 10. 第三轮复审反例与对照（SPEC-05 第 6 条、R.5）：
+    // 等价常量表达式（0+0）、循环外不变量（$i=0）、有限计数器范围（FOR $i=0 TO 1）均保留未写行 BOOL；
+    // 循环内改写下标（$i+=1）与注入参数（_目标帧数）不得误当常量。
+    check(
+        "_目标帧数=100\n$t=[[37],[true]]\nFOR 2\n$t[0+0]=[38]\nNEXT\nA 30\nB $t[1][0]",
+        Some((7, "整数")),
+    );
+    check(
+        "_目标帧数=100\n$i=0\n$t=[[37],[true]]\nFOR 2\n$t[$i]=[38]\nNEXT\nA 30\nB $t[1][0]",
+        Some((8, "整数")),
+    );
+    check(
+        "_目标帧数=100\n$t=[[37],[38],[true]]\nFOR $i=0 TO 1\n$t[$i]=[40]\nNEXT\nA 30\nB $t[2][0]",
+        Some((7, "整数")),
+    );
+    check(
+        "_目标帧数=100\n$t=[[37],[38],[true]]\nFOR 2\nFOR $i=0 TO 1\n$t[$i]=[40]\nNEXT\nNEXT\nA 30\nB $t[2][0]",
+        Some((9, "整数")),
+    );
+    // 合法对照：循环内改写下标、注入参数、读取计数器写过的行均不得误拒。
+    check(
+        "_目标帧数=100\n$i=0\n$t=[[37],[true]]\nFOR 2\n$t[$i]=[38]\n$i+=1\nNEXT\nA 30\nB $t[1][0]",
+        None,
+    );
+    check(
+        "_目标帧数=100\n$t=[[37],[true]]\nFOR 2\n$t[_目标帧数-100]=[38]\nNEXT\nA 30\nB $t[1][0]",
+        None,
+    );
+    check(
+        "_目标帧数=100\n$t=[[37],[38],[true]]\nFOR $i=0 TO 1\n$t[$i]=[40]\nNEXT\nA 30\nB $t[1][0]",
+        None,
+    );
+}
+
+/// FR-65（SPEC-05 第 6 条、R.5）：合法脚本在 1 MiB 栈下于循环内写入 100 个不同槽位与重复写同一槽位
+/// 均能完成编译、冻结类型检查与释放，不得因叠加擦除节点触发栈溢出。
+#[test]
+fn fr65_loop_many_distinct_writes_fit_on_small_stack() {
+    on_small_stack(|| {
+        let table = vec!["37"; 100].join(",");
+        let distinct = (0..100).map(|k| format!("$t[{k}]=38\n")).collect::<String>();
+        let same = "$t[0]=38\n".repeat(100);
+        for writes in [distinct, same] {
+            let src = format!("_目标帧数=100\n$t=[{table}]\nFOR 2\n{writes}NEXT\nA 30\nB $t[0]\n");
+            let program = compile_text("多写.ecs", &src).unwrap();
+            program
+                .validate_automation_types_with_replacements(&["_目标帧数"], &["_目标帧数"])
+                .unwrap();
+        }
+    });
 }
