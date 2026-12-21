@@ -44,6 +44,20 @@ fn error_code(core: &CoreGateway, name: &str, payload: Value) -> String {
         .to_owned()
 }
 
+/// 带合成设备的网关并连上虚拟伊机控。`frlg.run` 受理即预留手柄（AUT.2），
+/// 只核对读包、方案或参数错误的用例也要先连上伊机控，才会走到这些检查。
+fn gateway_with_easycon(dir: &Temp) -> CoreGateway {
+    let mut options = GatewayOptions::new(&dir.0, dir.0.join("scripts"));
+    options.synthetic.enabled = true;
+    let core = CoreGateway::new(options).unwrap();
+    request(
+        &core,
+        "devices.connectEasyCon",
+        json!({"port":VIRTUAL_EASYCON_PORT}),
+    );
+    core
+}
+
 fn golbat() -> Value {
     json!({
         "game": "fr_nx",
@@ -62,7 +76,7 @@ fn golbat() -> Value {
 #[test]
 fn options_settings_plan_and_package_checks() {
     let dir = Temp::new();
-    let core = CoreGateway::new(GatewayOptions::new(&dir.0, dir.0.join("scripts"))).unwrap();
+    let core = gateway_with_easycon(&dir);
 
     let options = request(&core, "frlg.options", json!({}));
     assert_eq!(options["games"].as_array().unwrap().len(), 8);
@@ -772,9 +786,7 @@ fn low_advance_plans_are_rejected_before_the_first_key() {
 #[test]
 fn runs_use_the_searched_plan_by_id() {
     let dir = Temp::new();
-    let mut options = GatewayOptions::new(&dir.0, dir.0.join("scripts"));
-    options.synthetic.enabled = true;
-    let core = CoreGateway::new(options).unwrap();
+    let core = gateway_with_easycon(&dir);
     let bulbasaur = json!({"game":"fr_nx","tid":0,"sid":38448,"method":"Static 1",
         "category":"Starter","pokemon":"Bulbasaur","minAdvances":3000,"maxAdvances":100000});
     let plan = request(&core, "frlg.plan", json!({"request": bulbasaur}));
@@ -813,11 +825,6 @@ fn runs_use_the_searched_plan_by_id() {
     );
     let (package, _) = package_or_synthetic(&dir.0);
     let rx = core.subscribe_events();
-    request(
-        &core,
-        "devices.connectEasyCon",
-        json!({"port":VIRTUAL_EASYCON_PORT}),
-    );
     request(
         &core,
         "devices.connectVideo",
@@ -1337,7 +1344,7 @@ fn fr54_plan_and_save_share_direct_draft_validation_when_direct_mode_is_off() {
 #[test]
 fn fr67_reverse_expansion_and_togepi_width_enforce_ecs_i32_bounds_consistently() {
     let dir = Temp::new();
-    let core = CoreGateway::new(GatewayOptions::new(&dir.0, dir.0.join("scripts"))).unwrap();
+    let core = gateway_with_easycon(&dir);
     let path = dir.0.join("frlg").join("settings.json");
     let (package, _) = package_or_synthetic(&dir.0);
     let package = package.display().to_string();

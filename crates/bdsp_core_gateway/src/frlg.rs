@@ -69,7 +69,8 @@ pub(crate) struct FrlgState {
     plans: Mutex<PlanStore>,
     /// 串行化设置文件的读改写。
     settings: Mutex<()>,
-    /// 测试用：首次读包之前、接管之前、工程写好交接之前调用一次，模拟准备期间的停止、换源与改包。
+    /// 测试用：受理登记后预留手柄之前（`takeover_hook`）、首次读包之前、工程写好交接之前各调用一次，
+    /// 模拟准备期间的停止、换源与改包。
     #[cfg(test)]
     pub(crate) read_package_hook: Mutex<Option<PreparedHook>>,
     #[cfg(test)]
@@ -1309,8 +1310,9 @@ impl CoreGateway {
     }
 
     fn frlg_run(&self, command: RunCommand) -> Result<Value, GatewayError> {
-        // FR-46、AUT.1、AUT.2：在首次阻塞读包/检查之前登记可取消请求与请求时的设备代。
-        let mut ticket = self.begin_frlg_prepare()?;
+        // FR-46、AUT.1、AUT.2：受理即流程开始，在首次阻塞读包/检查之前登记可取消请求与
+        // 请求时的设备代，并预留手柄直到交接或撤销。
+        let ticket = self.begin_frlg_prepare()?;
         let prepared = self.prepare_plan(&command)?;
         ticket.check_alive()?;
         #[cfg(test)]
@@ -1372,8 +1374,8 @@ impl CoreGateway {
                 &texts,
             )
             .map_err(|reason| GatewayError::coded("PROJECT_FAILED", reason))?;
-            // 检查完成后再接管手动输入并预留手柄（FR-46）。
-            self.reserve_frlg_run(&mut ticket)?;
+            // 手柄自受理起已由本次运行预留（AUT.2）；交接前复核停止、设备代与 1920×1080 画面。
+            ticket.check()?;
             #[cfg(test)]
             if let Some(hook) = self.frlg.prepared_hook.lock().unwrap().take() {
                 hook(self);
@@ -2536,6 +2538,68 @@ mod tests {
         assert_eq!(rig.presses(), 0);
     }
 
+    /// AUT.2：`frlg.run` 受理即流程开始。伊机控未连接时直接拒绝、不登记不读包；
+    /// 已连接时受理后立刻预留手柄，读包失败（空目录、缺入口）也随凭据撤销预留，
+    /// 之后手动通道可以重新启用，全程零游戏键。
+    #[test]
+    fn frlg_run_locks_the_controller_from_admission_and_releases_it_on_any_failure() {
+        let rig = Rig::new("lock-admission", Some(None));
+        let empty = rig.dir.join("empty-package");
+        fs::create_dir_all(&empty).unwrap();
+        let run = |dir: &Path| {
+            rig.gateway.request(
+                "frlg.run",
+                json!({
+                    "packageDir": dir.to_string_lossy(),
+                    "entry": "formal",
+                    "request": {
+                        "game": "fr_nx", "sid": 38448, "method": "All Wild Methods",
+                        "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
+                        "minAdvances": 3000, "directMode": true, "directSeed": "7422",
+                        "directAdvances": 25296,
+                    },
+                    "options": {},
+                }),
+            )
+        };
+        // 1. 未连接伊机控：受理前拒绝，不登记准备态。
+        rig.gateway
+            .request("devices.disconnectEasyCon", json!({}))
+            .unwrap();
+        let error = run(&empty).unwrap_err();
+        assert!(error.to_string().contains("请先连接伊机控"), "{error:?}");
+        assert_eq!(rig.gateway.frlg_busy(), None);
+        // 2. 已连接：读包期间手柄已被预留；读包失败后预留随凭据撤销。
+        rig.gateway
+            .request(
+                "devices.connectEasyCon",
+                json!({"port": crate::VIRTUAL_EASYCON_PORT}),
+            )
+            .unwrap();
+        let locked = Arc::new(Mutex::new(None));
+        let seen = Arc::clone(&locked);
+        *rig.gateway.frlg.read_package_hook.lock().unwrap() =
+            Some(Box::new(move |gateway: &CoreGateway| {
+                let output = gateway.controller.output();
+                *seen.lock().unwrap() = Some(output.automation_reserved && output.input_locked());
+            }));
+        let error = run(&empty).unwrap_err();
+        assert_eq!(
+            serde_json::to_value(&error).unwrap()["code"],
+            "PACKAGE_INVALID"
+        );
+        assert_eq!(*locked.lock().unwrap(), Some(true), "读包时应已预留手柄");
+        let output = rig.gateway.controller.output();
+        assert!(!output.automation_reserved && !output.input_locked());
+        assert_eq!(rig.gateway.frlg_busy(), None);
+        rig.gateway
+            .controller
+            .manual_channel()
+            .set_state(controller_port::ManualChannelState::Enabled)
+            .unwrap();
+        assert_eq!(rig.presses(), 0, "{:?}", rig.trail());
+    }
+
     /// FR-30：识图阻塞时停止，放行后同一批后续的 OCR、标签与 PRINT 都不再执行，按停止收尾。
     #[test]
     fn fr30_stop_interrupts_the_rest_of_the_batch_after_a_blocked_ocr() {
@@ -2828,9 +2892,9 @@ mod tests {
         let _ = fs::remove_dir_all(&synthetic);
     }
 
-    /// FR-46：读包、接管、交接三个阶段分别执行停止、紧停、换视频、换伊机控：
-    /// 准备态从首次读包前就已登记（`app.activity.busy=true`），停止或换代后零游戏键、不留工程，
-    /// 下一次独立请求仍可正常启动。
+    /// FR-46：受理后预留前（接管）、读包、交接三个阶段分别执行停止、紧停、换视频、换伊机控：
+    /// 准备态从首次读包前就已登记（`app.activity.busy=true`），读包与交接时手柄已被预留（AUT.2），
+    /// 停止或换代后零游戏键、不留工程并释放预留，下一次独立请求仍可正常启动。
     #[test]
     fn fr46_stop_or_device_change_in_every_preparation_stage_never_starts() {
         let synthetic = std::env::temp_dir().join(format!("frlg-fr46-pkg-{}", std::process::id()));
@@ -2889,6 +2953,23 @@ mod tests {
                     let activity = gateway.request("app.activity", json!({})).unwrap();
                     assert_eq!(activity["busy"], true, "{stage}/{action}: {activity}");
                     assert_eq!(gateway.frlg_busy(), Some("preparing"), "{stage}/{action}");
+                    if stage != "takeover" {
+                        // AUT.2：受理即流程开始，读包与交接前手柄都已被本次运行独占，
+                        // 手动通道不能重新启用。
+                        let output = gateway.controller.output();
+                        assert!(
+                            output.automation_reserved && output.input_locked(),
+                            "{stage}/{action}"
+                        );
+                        assert!(
+                            gateway
+                                .controller
+                                .manual_channel()
+                                .set_state(controller_port::ManualChannelState::Enabled)
+                                .is_err(),
+                            "{stage}/{action}"
+                        );
+                    }
                     match action {
                         "emergency_stop" => gateway.emergency_stop(),
                         "devices.reconnectVideo" => {
@@ -3504,7 +3585,7 @@ mod tests {
             "options": {},
         });
 
-        // 1. 交错 A：读包准备期（预留手柄前）收到绑定本次运行的 Esc 停止请求 -> STOPPED、零按键。
+        // 1. 交错 A：读包准备期（手柄已预留、尚未交接）收到绑定本次运行的 Esc 停止请求 -> STOPPED、零按键。
         let slot_a = Arc::clone(&stop_run);
         let captured_run1 = Arc::new(AtomicU64::new(0));
         let cap1 = Arc::clone(&captured_run1);

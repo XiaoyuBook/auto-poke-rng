@@ -196,7 +196,7 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 | `frlg.eligibility { packageDir, entry, request, planId?, options }` | 与 `frlg.run` 首键前相同的判定，不写盘：`{ canRun, code?, reason }`。返回之前前端不放行启动 |
 | `frlg.run { …同上, supervision }` | 生成工程并在脚本槽运行，返回 `{ project, plan, seedMode }`。带 `planId` 时沿用该方案（请求不同 `PLAN_STALE`，编号失效 `PLAN_EXPIRED`）；不带时只接受 `directMode`。其他错误码：`PACKAGE_INVALID`、`ROUTE_UNSUPPORTED`、`PRECALIBRATION_INVALID`、`PROJECT_FAILED`、`VIDEO_UNAVAILABLE`、`CONTROLLER_LOST`、`SCRIPT_BUSY`、`STOPPED` |
 
-- **准备期**：请求受理到交给工作线程之间，`app.activity` 有一项 `{ kind: 'script', stage: 'preparing', label: '火红叶绿准备中', cancellable: true }`，控制器显示被编辑器占用。前端在这段时间和本窗口刚发出 `frlg.run` 时锁住游戏切换。`scripts.stop`、宿主紧停、伊机控断开或换代、关窗排空都会取消本次运行，不写串口。
+- **准备期**：请求受理到交给工作线程之间，`app.activity` 有一项 `{ kind: 'script', stage: 'preparing', label: '火红叶绿准备中', cancellable: true }`，控制器显示被编辑器占用。受理即预留手柄，与自动任务相同：伊机控未连接时直接拒绝，准备期间虚拟手柄不能启用。前端在这段时间和本窗口刚发出 `frlg.run` 时锁住游戏切换。`scripts.stop`、宿主紧停、伊机控断开或换代、关窗排空都会取消本次运行，不写串口。
 - **运行态**：与编辑器脚本共用 `script.state` 和 `scripts.stop`，但不能暂停：`canPause` 为 `false`，`scripts.pause` 返回 `NOT_PAUSABLE`。视频须为当前代的 1920×1080 画面，断开、换源或改分辨率时停止。阶段故障与视频问题以 `status: 'error'` 收尾，错误码 `FRLG_STAGE_FAULT` 或视频原因。
 - **日志**：运行中的阶段输出、预校准结果与视频停止原因使用日志来源 `frlg`（界面显示「火叶」），`logs.query` 的 `sources` 可按它筛选。
 - 玩家存档（`saves.*`）与眼睛识别只属于珍钻复刻，火红叶绿页不显示，切到火红叶绿时关闭存档窗。

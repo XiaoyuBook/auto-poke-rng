@@ -48,14 +48,14 @@ impl ScriptState {
     }
 }
 
-/// 火红叶绿运行的准备阶段：从请求通过首键前检查，到交给工作线程为止（FR-16）。
+/// 火红叶绿运行的准备阶段：从受理请求并预留手柄，到交给工作线程为止（FR-16、AUT.2）。
 struct Preparing {
     run: u64,
     cancelled: Arc<AtomicBool>,
 }
 
 /// 一次火红叶绿运行请求的凭据：运行编号、取消标志、请求时的视频代与控制器连接代，
-/// 以及准备期间就占住的交互工具槽和控制器预留（FR-27）。
+/// 以及受理时就占住的交互工具槽和控制器预留（FR-27、AUT.2）。
 ///
 /// 准备期间 `scripts.stop`、宿主紧停（Esc）、断开或更换伊机控、关窗排空都会置位取消标志；
 /// 编辑器脚本、录制、测种与 OCR 被工具槽挡住，手动串口被预留封住。交接时在脚本会话锁内先复核
@@ -459,8 +459,13 @@ impl CoreGateway {
         self.start_script_bundle(bundle, program, None)
     }
 
-    /// 首次阻塞操作前登记可取消的火红叶绿启动请求及请求时的设备代（FR-46、AUT.1、AUT.2）。
-    /// 仅占住交互工具槽并登记准备态，不提前预留手柄；读包、校验和编译结束后再调用 [`Self::reserve_frlg_run`]。
+    /// 受理一次火红叶绿运行：首次阻塞操作前登记可取消的启动请求及请求时的设备代，
+    /// 随即接管手动输入并按当前连接代预留控制器（FR-46、AUT.1、AUT.2、SPEC-LOCK 同口径）。
+    ///
+    /// 受理即视为流程开始：读包、快照、补丁与编译期间手柄已被本次运行独占，虚拟手柄、
+    /// 编辑器脚本与录制都不能插入按键，宿主键盘按自动任务的锁定态处理 Esc。
+    /// 伊机控未连接时直接拒绝，不读包；视频画面在交接前由 [`FrlgTicket::check`] 复核。
+    /// 失败或凭据未交接就被丢弃时，准备登记、工具槽和预留随凭据一起撤销。
     pub(crate) fn begin_frlg_prepare(&self) -> Result<FrlgTicket, GatewayError> {
         {
             let session = self.script.0.lock().unwrap();
@@ -470,6 +475,10 @@ impl CoreGateway {
                     "已有脚本在运行或准备中，请先停止。",
                 ));
             }
+        }
+        // AUT.2：预留需要当前连接；未连接时在受理前拒绝，不登记、不读包。
+        if self.controller.output().baud_rate.is_none() {
+            return Err(GatewayError::new("请先连接伊机控。"));
         }
         let permit = self
             .arbiter
@@ -494,7 +503,7 @@ impl CoreGateway {
         });
         drop(session);
         self.sync_activity();
-        Ok(FrlgTicket {
+        let mut ticket = FrlgTicket {
             gateway: self.clone(),
             run,
             cancelled,
@@ -503,25 +512,21 @@ impl CoreGateway {
             permit: Some(permit),
             controller: None,
             armed: true,
-        })
+        };
+        self.reserve_frlg_controller(&mut ticket)?;
+        Ok(ticket)
     }
 
-    /// 读包与工程编译完成后复核请求、接管手动输入并预留控制器（FR-16、FR-27、FR-46）。
-    pub(crate) fn reserve_frlg_run(&self, ticket: &mut FrlgTicket) -> Result<(), GatewayError> {
-        ticket.check_alive()?;
-        if self.controller.output().baud_rate.is_none() {
-            return Err(GatewayError::new("请先连接伊机控。"));
-        }
-        // 火红叶绿脚本靠识图推进；无视频或分辨率不符时在接管与首键前拒绝。
-        crate::frlg::check_video(self.frames.as_ref(), ticket.video_generation)
-            .map_err(|reason| GatewayError::coded("VIDEO_UNAVAILABLE", reason))?;
+    /// 受理时接管手动输入并预留控制器（FR-27、AUT.2）。登记之后、预留之前收到的停止、
+    /// 伊机控换代或关窗排空都在这里拒绝，预留前后均不写游戏键。
+    fn reserve_frlg_controller(&self, ticket: &mut FrlgTicket) -> Result<(), GatewayError> {
         #[cfg(test)]
         if let Some(hook) = self.frlg.takeover_hook.lock().unwrap().take() {
             hook(self);
         }
-        ticket.check()?;
+        ticket.check_alive()?;
         self.takeover()?;
-        ticket.check()?;
+        ticket.check_alive()?;
         let session = self.script.0.lock().unwrap();
         let current = session
             .preparing
@@ -544,13 +549,12 @@ impl CoreGateway {
         Ok(())
     }
 
-    /// 登记一次火红叶绿运行的准备阶段（FR-16、FR-27）。已有脚本或其它交互操作在运行、
-    /// 伊机控未连接、视频当前代没有 1920×1080 画面时拒绝。检查都通过后才动外设：
-    /// 占住交互工具槽、交出手动输入，并按当前连接代预留控制器（封住手动串口，Esc 可紧停）。
+    /// 测试用：受理一次火红叶绿运行并立即做交接前复核（视频须有 1920×1080 画面），
+    /// 相当于读包与编译瞬间完成的 `frlg.run` 准备阶段（FR-16、FR-27）。
     #[cfg(test)]
     pub(crate) fn begin_frlg_run(&self) -> Result<FrlgTicket, GatewayError> {
-        let mut ticket = self.begin_frlg_prepare()?;
-        self.reserve_frlg_run(&mut ticket)?;
+        let ticket = self.begin_frlg_prepare()?;
+        ticket.check()?;
         Ok(ticket)
     }
 
@@ -570,13 +574,8 @@ impl CoreGateway {
         }
     }
 
-    /// 是否存在尚未预留手柄但可被 Esc 取消的准备期任务（FR-56）。
-    /// 仅读取会话准备态，不提前预留手柄，避免读包阶段发出串口报文。
-    pub fn has_stoppable_prepare(&self) -> bool {
-        self.frlg_busy() == Some("preparing")
-    }
-
     /// 当前可被 Esc 取消的火红叶绿运行编号（准备期与运行期共用同一单调编号，FR-63）。
+    /// 准备期自受理起已预留手柄，宿主键盘按锁定态接收 Esc，编号用于把 Esc 绑定到本次运行。
     pub fn stoppable_frlg_run(&self) -> Option<u64> {
         let session = self.script.0.lock().unwrap();
         session

@@ -2862,8 +2862,9 @@ mod tests {
         assert_eq!(f.state.mode, Standby);
     }
 
-    /// FR-56：准备期尚未预留手柄时，待机状态也应接收本应用前台的普通 Esc 映射为 Stop，
-    /// 不提前锁定控制器、不抢占非 Esc 或其它窗口按键；空闲与取消后恢复为不拦截。
+    /// FR-56：钩子只凭可取消的运行编号也接收本应用前台的普通 Esc 映射为 Stop
+    /// （网关受理登记到预留手柄之间的瞬间即此状态），不抢占非 Esc 或其它窗口按键；
+    /// 空闲与取消后恢复为不拦截。
     #[test]
     fn prepare_allows_only_app_escape_to_request_stop_without_locking_port() {
         let preparing = Arc::new(AtomicU64::new(0));
@@ -2912,7 +2913,7 @@ mod tests {
         // 1. 空闲态：本应用普通 Esc 不拦截。
         assert!(!send(ESC, true, 1, false, APP).0);
         assert_eq!(send(ESC, false, 2, false, APP), (false, None));
-        // 2. 准备态（未预留手柄）：只接收本应用前台的普通 Esc，不锁定端口、不发游戏按键。
+        // 2. 只有运行编号、端口未锁定：只接收本应用前台的普通 Esc，不发游戏按键。
         preparing.store(1, Release);
         assert!(!port.output().input_locked());
         assert!(!send(b'L', true, 3, false, APP).0);
