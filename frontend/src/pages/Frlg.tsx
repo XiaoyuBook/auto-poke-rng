@@ -2,41 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FrlgEntry, FrlgOptions, FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgRunSupport, FrlgSettings } from '../contract/types';
 import { errorText } from '../lib/frames';
 import { api, frlgPreparing, setState, toast, useStore } from '../store';
-import { NumInput, rowKey, Seg, useHoverPin } from '../ui/common';
+import { HintIcon, NumInput, rowKey, Seg, Sprite, useHoverPin } from '../ui/common';
 import { I, Spinner } from '../ui/icons';
-import { NATURE_HINT, SearchSelect } from '../ui/SearchSelect';
-import { NATURES } from '../data/game';
+import { NATURES, STATS_SHORT } from '../data/game';
+import { activeFrlgSave, frlgGameLabel } from '../lib/frlg-saves';
+import { useFrlgSaves } from '../ui/Saves';
+import { FrlgTargetEditor, GENDER_LABEL, TYPE_LABEL } from './FrlgTarget';
 import './frlg.css';
 
 /** 火红·叶绿一键乱数：选目标、搜方案，再用用户安装的原版 2.0 脚本包生成工程并运行。 */
 
-const STATS = ['HP', '攻击', '防御', '特攻', '特防', '速度'];
-const GAME_LABEL: Record<string, string> = {
-  fr_nx: '火红 · 英文 · Switch',
-  fr_nx2: '火红 · 英文 · Switch 2',
-  lg_nx: '叶绿 · 英文 · Switch',
-  lg_nx2: '叶绿 · 英文 · Switch 2',
-  fr_jpn_nx: '火红 · 日文 · Switch',
-  fr_jpn_nx2: '火红 · 日文 · Switch 2',
-  lg_jpn_nx: '叶绿 · 日文 · Switch',
-  lg_jpn_nx2: '叶绿 · 日文 · Switch 2',
-};
-const STATIC_LABEL: Record<string, string> = {
-  Starter: '御三家', Fossil: '化石', Gift: '赠送', GameCorner: '游戏城', Stationary: '定点', Legend: '传说', Event: '配信', Roaming: '游走',
-};
-const WILD_LABEL: Record<string, string> = {
-  Grass: '草丛', Surfing: '冲浪', OldRod: '破旧钓竿', GoodRod: '好钓竿', SuperRod: '厉害钓竿', RockSmash: '碎岩',
-};
-/** 闪光筛选的中文含义（原版界面文字）。个体结果的分类另见 SHINY_RESULT_LABEL。 */
-const SHINY_FILTER_LABEL: Record<string, string> = { Any: '不限', Star: '星形闪光', Square: '方形闪光', 'Star/Square': '星形或方形闪光' };
+/** 方案个体的闪光分类。 */
 const SHINY_RESULT_LABEL: Record<string, string> = { None: '不闪', Star: '星闪', Square: '方闪' };
-const ANY = { value: 'Any', label: '不限' };
-const GENDER_LABEL: Record<string, string> = { Any: '不限', M: '雄', F: '雌', '-': '无性别' };
-/** 觉醒力量属性的中文名，键为后端返回的英文名。 */
-const TYPE_LABEL: Record<string, string> = {
-  Fighting: '格斗', Flying: '飞行', Poison: '毒', Ground: '地面', Rock: '岩石', Bug: '虫', Ghost: '幽灵', Steel: '钢',
-  Fire: '火', Water: '水', Grass: '草', Electric: '电', Psychic: '超能力', Ice: '冰', Dragon: '龙', Dark: '恶',
-};
 
 /**
  * 后端按标准顺序（Hardy … Quirky）返回 25 个英文性格名，与 `data/game.ts` 的中文 `NATURES` 同序，按下标对应。
@@ -257,6 +234,8 @@ export function FrlgPage() {
   const devices = useStore((s) => s.devices);
   const [options, setOptions] = useState<FrlgOptions | null>(null);
   const [loadError, setLoadError] = useState('');
+  const frlgSaves = useFrlgSaves();
+  const save = activeFrlgSave(frlgSaves);
   const [request, setRequest] = useState<FrlgPlanRequest>(DEFAULT_REQUEST);
   const [runOptions, setRunOptions] = useState<FrlgRunOptions>(DEFAULT_OPTIONS);
   const [entry, setEntry] = useState<FrlgEntry>('formal');
@@ -272,7 +251,7 @@ export function FrlgPage() {
   const [runError, setRunError] = useState('');
   const [project, setProject] = useState('');
   /** 本页成功启动时的方案快照，运行条用它显示目标；切页后重新挂载时为空，只显示运行状态。 */
-  const [launched, setLaunched] = useState<{ pokemon: string; seed: string; advances: number; entry: FrlgEntry } | null>(null);
+  const [launched, setLaunched] = useState<{ pokemon: string; pokemonKey: string; seed: string; advances: number; entry: FrlgEntry; save: string } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [tuneOpen, setTuneOpen] = useState(false);
   const checkPop = useHoverPin();
@@ -320,7 +299,7 @@ export function FrlgPage() {
   useEffect(() => () => { if (planningNow.current) void api().request('frlg.cancelPlan', {}).catch(() => {}); }, []);
 
   // 只在明确的操作之后保存：成功启动后保存本次启动用的配置，检查通过后保存脚本包目录。失败要让玩家看到。
-  const save = (patch: FrlgSettings) => { void saveSettings(patch); };
+  const persist = (patch: FrlgSettings) => { void saveSettings(patch); };
 
   async function checkPackage(dir: string, alive: () => boolean = () => true, remember = false) {
     const trimmed = dir.trim();
@@ -341,7 +320,7 @@ export function FrlgPage() {
     const info = await check.result;
     if (!alive() || packageCheck.current !== check.at) return;
     setPkgState({ seq: check.at, info });
-    if (remember && !info.problem) save({ packageDir: trimmed });
+    if (remember && !info.problem) persist({ packageDir: trimmed });
   }
 
   const edit = (patch: Partial<FrlgPlanRequest>) => {
@@ -353,27 +332,9 @@ export function FrlgPage() {
   const ver = version(request.game);
   const wild = isWild(request.method);
   const zhSpecies = (name: string) => options?.speciesZh[name] ?? name;
-  const zhLocation = (name: string) => options?.locationZh[name] ?? name;
 
   const wildRows = useMemo(() => options?.wild[ver] ?? [], [options, ver]);
-  const locationOptions = useMemo(() => {
-    const seen = new Set<string>();
-    return wildRows.filter((row) => !seen.has(row.location) && seen.add(row.location))
-      .map((row) => ({ value: row.location, label: zhLocation(row.location), hint: row.location, keywords: row.location }));
-  }, [wildRows, options]);
-  const categoryRows = wildRows.filter((row) => row.location === request.location);
-  const wildSpecies = categoryRows.find((row) => row.category === request.category)?.species ?? [];
-  const staticCategories = Object.keys(options?.statics[ver] ?? {}).filter((category) => (options?.statics[ver][category] ?? []).length > 0);
-  const staticTargets = options?.statics[ver][request.category] ?? [];
-  const pokemonOptions = (wild ? wildSpecies.map((id) => options?.species[id] ?? String(id)) : staticTargets)
-    .map((name) => ({ value: name, label: zhSpecies(name), hint: name, keywords: name }));
   const natureZh = useMemo(() => frlgNatureZh(options?.natures ?? []), [options]);
-  const natureOptions = [ANY, ...(options?.natures ?? []).map((name) => {
-    const zh = natureZh[name];
-    return { value: name, label: zh ?? name, hint: zh ? NATURE_HINT[zh] : undefined, keywords: name };
-  })];
-  const speciesId = options ? options.species.indexOf(request.pokemon) : -1;
-  const abilityOptions = speciesId > 0 ? options?.abilities[speciesId] ?? [] : [];
   const support = plan?.runSupport ?? (options ? localRunSupport(request, options) : null);
 
   const setKind = (kind: 'static' | 'wild') => {
@@ -385,32 +346,40 @@ export function FrlgPage() {
       edit({ method: 'Static 1', location: '', category, pokemon: options?.statics[ver][category]?.[0] ?? '', ability: 'Any', dunsparceThreeSegment: false });
     }
   };
+  /** 换存档的游戏：同版本只换键；换版本时保留在新版本里仍存在的目标，否则回到该版本的第一个可选项。 */
   const setGame = (game: string) => {
     const next = version(game);
     const seedMode = withGame(request, game).seedMode;
     if (next === ver) return edit({ game, seedMode });
-    // 换版本后目标与地点可能不存在，回到该版本的第一个可选项。
     if (wild) {
-      const row = options?.wild[next][0];
+      const rows = options?.wild[next] ?? [];
+      const kept = rows.some((row) => row.location === request.location && row.category === request.category
+        && row.species.some((id) => options?.species[id] === request.pokemon));
+      if (kept) return edit({ game, seedMode });
+      const row = rows[0];
       edit({ game, seedMode, location: row?.location ?? '', category: row?.category ?? 'Grass', pokemon: row ? options?.species[row.species[0]] ?? '' : '', ability: 'Any', dunsparceThreeSegment: false });
     } else {
-      edit({ game, seedMode, pokemon: options?.statics[next][request.category]?.[0] ?? '', ability: 'Any', dunsparceThreeSegment: false });
+      const targets = options?.statics[next][request.category] ?? [];
+      if (targets.includes(request.pokemon)) return edit({ game, seedMode });
+      edit({ game, seedMode, pokemon: targets[0] ?? '', ability: 'Any', dunsparceThreeSegment: false });
     }
   };
   // 换目标后特性与三节形态筛选不再适用。
-  const setPokemon = (pokemon: string) => edit({ pokemon, ability: 'Any', dunsparceThreeSegment: false });
+  const setTarget = (category: string, pokemon: string) => {
+    if (category === request.category && pokemon === request.pokemon) return;
+    edit({ category, pokemon, ability: 'Any', dunsparceThreeSegment: false });
+  };
   const setLocation = (location: string) => {
     const row = wildRows.find((item) => item.location === location);
     edit({ location, category: row?.category ?? '', pokemon: row ? options?.species[row.species[0]] ?? '' : '', ability: 'Any', dunsparceThreeSegment: false });
   };
-  const setCategory = (category: string) => {
-    if (wild) {
-      const row = categoryRows.find((item) => item.category === category);
-      edit({ category, pokemon: row ? options?.species[row.species[0]] ?? '' : '', ability: 'Any', dunsparceThreeSegment: false });
-    } else {
-      edit({ category, pokemon: options?.statics[ver][category]?.[0] ?? '', ability: 'Any', dunsparceThreeSegment: false });
-    }
-  };
+  // 搜索用的游戏与 ID 取自当前存档：读到或切换存档后写入请求，并像其他修改一样作废旧方案。
+  useEffect(() => {
+    if (!save || !options) return;
+    if (save.game !== request.game) setGame(save.game);
+    if (save.tid !== request.tid || save.sid !== request.sid) edit({ tid: save.tid, sid: save.sid });
+  }, [save?.game, save?.tid, save?.sid, options, request.game, request.tid, request.sid]);
+  const saveSynced = !!save && save.game === request.game && save.tid === request.tid && save.sid === request.sid;
 
   const search = async () => {
     const at = revision.current;
@@ -467,9 +436,10 @@ export function FrlgPage() {
         packageDir: packageDir.trim(), entry, request: payloadRequest, planId: plan.planId, options, supervision,
       });
       setProject(result.project);
-      setLaunched({ pokemon: zhSpecies(plan.target?.pokemon ?? request.pokemon), seed: plan.initial_seed.seed, advances: plan.initial_seed.advances, entry });
+      const pokemonKey = plan.target?.pokemon ?? request.pokemon;
+      setLaunched({ pokemon: zhSpecies(pokemonKey), pokemonKey, seed: plan.initial_seed.seed, advances: plan.initial_seed.advances, entry, save: save?.name ?? '' });
       toast('已生成工程并开始运行', 'good');
-      save({ packageDir: packageDir.trim(), request: payloadRequest, options: saved, entry, supervision });
+      persist({ packageDir: packageDir.trim(), request: payloadRequest, options: saved, entry, supervision });
     } catch (error) {
       setRunError(errorText(error));
     } finally {
@@ -500,6 +470,7 @@ export function FrlgPage() {
 
   const target = plan?.target;
   const ivs = target ? [target.ivs.hp, target.ivs.attack, target.ivs.defense, target.ivs.sp_attack, target.ivs.sp_defense, target.ivs.speed] : [];
+  const targetId = target ? options.species.indexOf(target.pokemon) : -1;
   const checks = runChecks({ plan, pkg, entry, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running });
   const open = checks.filter((check) => check.status === 'missing' || check.status === 'pending');
   const readyCount = checks.filter((check) => check.status === 'ok').length;
@@ -512,23 +483,29 @@ export function FrlgPage() {
     (runOptions.seedStartupScheme ?? 0) === 1 ? '固定 HOME' : 'HOME_BUFFER',
     runOptions.mysteryGiftEnabled || (runOptions.frameParityScheme ?? 1) === 1 ? '菜单修正' : 'F1/F2 修正',
   ].join(' · ');
-  const ivFiltered = request.ivMin.some((v) => v > 0) || request.ivMax.some((v) => v < 31);
+  // 搜索要等当前存档写入请求，否则会按旧的游戏或 ID 计算。
+  const searchBlocked = !request.pokemon ? '先选择目标' : !saveSynced ? '正在读取存档' : '';
+  const launchedId = launched ? options.species.indexOf(launched.pokemonKey) : -1;
   return (
-    <div className="page frlg frlg-cfg" data-testid="frlg-page">
+    <div className="page hunt-cfg frlg-cfg" data-testid="frlg-page">
       <div className="page-hero">
         <div className="page-hero-t">
           <h1>一键乱数</h1>
-          <span className="sub">搜出初始 Seed 和目标帧，再用你安装的原版 2.0 脚本包生成工程运行。</span>
+          <span className="sub">选好目标并搜索方案，再用原版 2.0 脚本包生成工程运行。</span>
         </div>
       </div>
 
       {(running || preparing) && (
         <section className="gsec frlg-live" data-testid="frlg-live" aria-live="polite">
-          <div className="grp frlg-live-b">
+          <div className="grp">
             <div className="frlg-live-h">
-              {stopping || preparing && !running ? <Spinner s={14} /> : <span className="dot sig frlg-pulse" />}
-              <div className="col" style={{ gap: 2, minWidth: 0 }}>
-                <b>{stopping ? '正在停止…' : running ? '正在运行' : '正在生成工程'}</b>
+              {launched && <span className="tgt-tile">{launchedId > 0 ? <Sprite id={launchedId} label={launched.pokemon} /> : <I.target s={18} />}</span>}
+              <div className="frlg-live-t">
+                <b>
+                  {stopping || preparing && !running ? <Spinner s={13} /> : <span className="dot sig frlg-pulse" />}
+                  {stopping ? '正在停止…' : running ? '正在运行' : '正在生成工程'}
+                  {launched && <span className="frlg-live-name">{launched.pokemon}</span>}
+                </b>
                 <small className="dim">
                   {running
                     ? <>流程按毫秒定 Seed，只能停止不能暂停{script.line ? `。当前第 ${script.line} 行` : ''}{script.file ? `（${script.file}）` : ''}</>
@@ -538,10 +515,10 @@ export function FrlgPage() {
             </div>
             {launched && (
               <dl className="metrics frlg-metrics">
-                <div className="metric"><dt>目标</dt><dd>{launched.pokemon}</dd></div>
-                <div className="metric"><dt>初始 Seed</dt><dd className="mono">{launched.seed}</dd></div>
+                <div className="metric"><dt>初始 Seed</dt><dd className="mono sig">{launched.seed}</dd></div>
                 <div className="metric"><dt>目标帧数</dt><dd className="num gold">{launched.advances}</dd></div>
                 <div className="metric"><dt>入口</dt><dd>{launched.entry === 'formal' ? '正式版' : '时间轴版'}</dd></div>
+                <div className="metric"><dt>存档</dt><dd className="frlg-live-save">{launched.save}</dd></div>
               </dl>
             )}
             {project && <div className="dim mono frlg-project">工程：{project}</div>}
@@ -550,97 +527,24 @@ export function FrlgPage() {
       )}
 
       <div className="cfg-cols">
+        <section className="gsec cfg-wide">
+          <h2 className="gsec-t">目标<HintIcon>一次搜索一种宝可梦和一组条件，全部满足才算命中。游戏版本、语言、机型与 ID 取自侧栏的当前存档。</HintIcon></h2>
+          <FrlgTargetEditor
+            options={options}
+            request={request}
+            ver={ver}
+            wild={wild}
+            natureZh={natureZh}
+            onKind={setKind}
+            onLocation={setLocation}
+            onTarget={setTarget}
+            onFilter={(patch) => edit(patch)}
+          />
+        </section>
+
         <div className="cfg-col">
           <section className="gsec">
-            <h2 className="gsec-t">目标</h2>
-            <div className="grp">
-              <div className="lrow">{rowKey('游戏版本')}
-                <select className="sel soft" aria-label="游戏版本" value={request.game} onChange={(e) => setGame(e.target.value)}>
-                  {options.games.map((game) => <option key={game} value={game}>{GAME_LABEL[game] ?? game}</option>)}
-                </select>
-              </div>
-              <div className="lrow">{rowKey('遭遇方式')}
-                <Seg value={wild ? 'wild' : 'static'} onChange={setKind} options={[{ v: 'static', l: '定点' }, { v: 'wild', l: '野生' }]} label="遭遇方式" />
-              </div>
-              {wild ? (
-                <>
-                  <div className="lrow">{rowKey('地点')}
-                    <SearchSelect value={request.location} options={locationOptions} onChange={setLocation} placeholder="地点名称" testId="frlg-location" ariaLabel="地点" />
-                  </div>
-                  <div className="lrow">{rowKey('遇敌方式')}
-                    <select className="sel soft" aria-label="遇敌方式" value={request.category} onChange={(e) => setCategory(e.target.value)}>
-                      {categoryRows.map((row) => <option key={row.category} value={row.category}>{WILD_LABEL[row.category] ?? row.category}</option>)}
-                    </select>
-                  </div>
-                </>
-              ) : (
-                <div className="lrow">{rowKey('类别')}
-                  <select className="sel soft" aria-label="类别" value={request.category} onChange={(e) => setCategory(e.target.value)}>
-                    {staticCategories.map((category) => <option key={category} value={category}>{STATIC_LABEL[category] ?? category}</option>)}
-                  </select>
-                </div>
-              )}
-              <div className="lrow">{rowKey('宝可梦')}
-                <SearchSelect value={request.pokemon} options={pokemonOptions} onChange={setPokemon} placeholder="名称" testId="frlg-pokemon" ariaLabel="宝可梦" />
-              </div>
-              <div className="lrow">{rowKey('表 ID / 里 ID', '存档的 TID 和 SID，决定是否闪光。')}
-                <span className="row">
-                  <NumInput aria-label="TID" value={request.tid} min={0} max={65535} width={84} onChange={(tid) => edit({ tid })} />
-                  <NumInput aria-label="SID" value={request.sid} min={0} max={65535} width={84} onChange={(sid) => edit({ sid })} />
-                </span>
-              </div>
-            </div>
-          </section>
-
-          <section className="gsec">
-            <h2 className="gsec-t">筛选{ivFiltered && <span className="gsec-aside tag link">已限定个体值</span>}</h2>
-            <div className="grp">
-              <div className="frlg-ivs-row">
-                <span className="lrow-l">个体值</span>
-                <div className="frlg-ivs">
-                  {STATS.map((name, i) => (
-                    <label key={name} className="frlg-iv">
-                      <span className="dim">{name}</span>
-                      <span className="row frlg-iv-in">
-                        <NumInput aria-label={`${name} 最小`} value={request.ivMin[i]} min={0} max={31} width={46} onChange={(v) => edit({ ivMin: request.ivMin.map((x, j) => (j === i ? v : x)) })} />
-                        <span className="dim">–</span>
-                        <NumInput aria-label={`${name} 最大`} value={request.ivMax[i]} min={0} max={31} width={46} onChange={(v) => edit({ ivMax: request.ivMax.map((x, j) => (j === i ? v : x)) })} />
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              <div className="lrow">{rowKey('闪光')}
-                <select className="sel soft" aria-label="闪光" value={request.shiny} onChange={(e) => edit({ shiny: e.target.value })}>
-                  {options.shinyFilters.map((value) => <option key={value} value={value}>{SHINY_FILTER_LABEL[value] ?? value}</option>)}
-                </select>
-              </div>
-              <div className="lrow">{rowKey('性格')}
-                <SearchSelect value={request.nature} options={natureOptions} onChange={(nature) => edit({ nature })} placeholder="性格" testId="frlg-nature" ariaLabel="性格" />
-              </div>
-              <div className="lrow">{rowKey('性别')}
-                <select className="sel soft" aria-label="性别" value={request.gender} onChange={(e) => edit({ gender: e.target.value })}>
-                  {['Any', ...options.genders].map((value) => <option key={value} value={value}>{GENDER_LABEL[value] ?? value}</option>)}
-                </select>
-              </div>
-              <div className="lrow">{rowKey('特性')}
-                <select className="sel soft" aria-label="特性" value={request.ability} disabled={abilityOptions.length === 0} onChange={(e) => edit({ ability: e.target.value })}>
-                  {['Any', ...abilityOptions].map((value) => <option key={value} value={value}>{value === 'Any' ? '不限' : options.abilityZh[value] ?? value}</option>)}
-                </select>
-              </div>
-              {wild && request.pokemon === 'Dunsparce' && !request.directMode && (
-                <Switch label="可进化为三节形态" hint="只保留 PID 为 100 的倍数的土龙弟弟。" checked={!!request.dunsparceThreeSegment} onChange={(dunsparceThreeSegment) => edit({ dunsparceThreeSegment })} />
-              )}
-              <div className="lrow">{rowKey('觉醒力量')}
-                <select className="sel soft" aria-label="觉醒力量" value={request.hiddenType} onChange={(e) => edit({ hiddenType: e.target.value })}>
-                  {['Any', ...options.hiddenTypes].map((value) => <option key={value} value={value}>{value === 'Any' ? '不限' : TYPE_LABEL[value] ?? value}</option>)}
-                </select>
-              </div>
-            </div>
-          </section>
-
-          <section className="gsec">
-            <h2 className="gsec-t">搜索设置</h2>
+            <h2 className="gsec-t">搜索</h2>
             <div className="grp">
               {/* 低频设置默认收起；打开「指定 Seed 与帧数」时保持展开，玩家能看到正在使用的直连输入。 */}
               <button className="lrow lrow-btn" onClick={() => setSearchOpen(!searchShown)} aria-expanded={searchShown} disabled={!!request.directMode && searchShown} data-testid="frlg-search-fold">
@@ -676,13 +580,11 @@ export function FrlgPage() {
               )}
             </div>
           </section>
-        </div>
 
-        <div className="cfg-col">
           <section className="gsec">
             <h2 className="gsec-t">
               方案
-              {plan && !planning && <button className="btn link sm gsec-aside" data-testid="frlg-plan" disabled={!request.pokemon} onClick={search}>重新搜索</button>}
+              {plan && !planning && <button className="btn link sm gsec-aside" data-testid="frlg-plan" disabled={!!searchBlocked} title={searchBlocked || undefined} onClick={search}>重新搜索</button>}
             </h2>
             <div className="grp">
               {planning && (
@@ -693,8 +595,10 @@ export function FrlgPage() {
               )}
               {!plan && !planning && (
                 <div className="frlg-empty">
-                  <span className="dim">按左侧的目标和筛选搜索，这里显示初始 Seed、目标帧和目标个体。</span>
-                  <button className="btn primary" data-testid="frlg-plan" disabled={!request.pokemon} onClick={search}><I.hunt s={14} />搜索方案</button>
+                  <span className="dim">
+                    {save ? <>按存档「{save.name}」（{frlgGameLabel(save.game)}）找出最快能到目标的初始 Seed 和帧数。</> : '读取存档后即可搜索。'}
+                  </span>
+                  <button className="btn primary" data-testid="frlg-plan" disabled={!!searchBlocked} title={searchBlocked || undefined} onClick={search}><I.hunt s={14} />搜索方案</button>
                 </div>
               )}
               {planError && <div className="frlg-pad"><div className="callout warn" role="alert">{planError}</div></div>}
@@ -707,27 +611,30 @@ export function FrlgPage() {
                     <div className="metric"><dt>预计用时</dt><dd className="mono">{plan.initial_seed.total_time}</dd></div>
                   </dl>
                   {target?.pid && (
-                    <div className="frlg-target">
-                      <div className="frlg-target-h">
-                        <b>{zhSpecies(target.pokemon)}</b>
-                        {target.level ? <span className="dim">Lv.{target.level}</span> : null}
-                        <span className={'tag ' + (target.shiny === 'None' ? '' : 'gold')}>{target.shiny === 'Square' ? <I.diamond s={10} /> : target.shiny === 'Star' ? <I.star s={11} /> : null}{SHINY_RESULT_LABEL[target.shiny] ?? target.shiny}</span>
-                        <span>{natureZh[target.nature] ?? target.nature}</span>
-                        {target.gender && <span className="dim">{GENDER_LABEL[target.gender] ?? target.gender}</span>}
-                        {target.ability && <span className="dim">{options.abilityZh[target.ability] ?? target.ability}</span>}
+                    <>
+                      <div className="cand frlg-cand">
+                        <b>
+                          {targetId > 0 && <span className="frlg-cand-sp"><Sprite id={targetId} size="sm" label={zhSpecies(target.pokemon)} /></span>}
+                          {zhSpecies(target.pokemon)}
+                          {target.shiny !== 'None' && <span className="frlg-shiny gold">{target.shiny === 'Square' ? <I.diamond s={10} /> : <I.star s={11} />}{SHINY_RESULT_LABEL[target.shiny] ?? target.shiny}</span>}
+                        </b>
+                        <small>
+                          {[
+                            target.level ? `Lv.${target.level}` : '',
+                            natureZh[target.nature] ?? target.nature,
+                            target.gender ? GENDER_LABEL[target.gender] ?? target.gender : '',
+                            target.ability ? options.abilityZh[target.ability] ?? target.ability : '',
+                            target.hidden_type ? `觉醒力量 ${TYPE_LABEL[target.hidden_type] ?? target.hidden_type}${target.hidden_power ? ` ${target.hidden_power}` : ''}` : '',
+                          ].filter(Boolean).join(' · ')}
+                          <span className="frlg-pid"> · PID <b className="mono">{target.pid}</b></span>
+                        </small>
                       </div>
-                      <div className="frlg-ivgrid" aria-label="个体值">
-                        {STATS.map((name, i) => (
-                          <div key={name} className={'frlg-ivcell' + (ivs[i] === 31 ? ' max' : ivs[i] === 0 ? ' zero' : '')}>
-                            <span>{name}</span><b className="num">{ivs[i]}</b>
-                          </div>
+                      <div className="ivs" aria-label="个体值">
+                        {STATS_SHORT.map((name, i) => (
+                          <div key={name}><span>{name}</span><b><span className={ivs[i] === 31 ? 'iv31' : ivs[i] === 0 ? 'iv0' : ''}>{ivs[i]}</span></b></div>
                         ))}
                       </div>
-                      <div className="frlg-target-f dim">
-                        <span>PID <b className="mono">{target.pid}</b></span>
-                        {target.hidden_type && <span>觉醒力量 {TYPE_LABEL[target.hidden_type] ?? target.hidden_type}{target.hidden_power ? ` ${target.hidden_power}` : ''}</span>}
-                      </div>
-                    </div>
+                    </>
                   )}
                   <div className="frlg-pad col" style={{ gap: 6 }}>
                     <div className={'callout ' + (plan.route_support.can_start ? '' : 'warn')}>{plan.route_support.summary}</div>
@@ -738,24 +645,26 @@ export function FrlgPage() {
               )}
             </div>
           </section>
+        </div>
 
+        <div className="cfg-col">
           <section className="gsec">
             <h2 className="gsec-t">脚本包</h2>
             <div className={'grp' + (pkg?.problem ? ' missing' : '')}>
-              <div className="frlg-pkg">
+              <div className="lrow frlg-pkg">
                 {rowKey('目录', '原版 2.0 脚本包（含两个入口、lib 和 ImgLabel）所在目录。')}
-                <span className="row">
-                  <input className="inp grow" aria-label="脚本包目录" value={packageDir} onChange={(e) => { setPackageDir(e.target.value); packageCheck.current += 1; setPkgState(null); }} onBlur={() => { if (packageDir.trim() !== pkg?.dir) void checkPackage(packageDir); }} placeholder="例如 D:\NS火叶全自动一键乱数2.0" />
-                  <button className="btn sm" onClick={() => void checkPackage(packageDir, () => true, true)}>检查</button>
-                </span>
-                {pkg && (pkg.problem
-                  ? <div className="callout warn" role="alert">{pkg.problem}</div>
-                  : <div className="frlg-pkg-ok"><I.check s={13} className="good-t" />脚本包可用{pkg.version ? `（${pkg.version}）` : ''}：{pkg.libraries} 个库，{pkg.labels} 个标签。</div>)}
-                {pkg && !pkg.problem && (pkg.warnings ?? []).map((warning) => <div key={warning} className="callout warn">{warning}</div>)}
+                <input className="inp soft" aria-label="脚本包目录" value={packageDir} onChange={(e) => { setPackageDir(e.target.value); packageCheck.current += 1; setPkgState(null); }} onBlur={() => { if (packageDir.trim() !== pkg?.dir) void checkPackage(packageDir); }} placeholder="例如 D:\NS火叶全自动一键乱数2.0" title={packageDir || undefined} />
+                <button className="btn sm" onClick={() => void checkPackage(packageDir, () => true, true)}>检查</button>
               </div>
-              <div className="lrow">{rowKey('入口', '正式版按原版流程运行；时间轴版另外输出时间轴。')}
-                <Seg value={entry} onChange={setEntry} options={[{ v: 'formal', l: '正式版' }, { v: 'timeline', l: '时间轴版' }]} label="入口" />
-              </div>
+              {pkg && (pkg.problem
+                ? <div className="frlg-pad"><div className="callout warn" role="alert">{pkg.problem}</div></div>
+                : (
+                  <div className="lrow frlg-pkg-ok">
+                    <span className="lrow-k"><span className="lrow-l"><I.check s={13} className="good-t" />可以使用</span></span>
+                    <span className="lrow-v">{pkg.version ?? '未登记版本'} · {pkg.libraries} 个库 · {pkg.labels} 个标签</span>
+                  </div>
+                ))}
+              {pkg && !pkg.problem && (pkg.warnings ?? []).map((warning) => <div key={warning} className="frlg-pad"><div className="callout warn">{warning}</div></div>)}
             </div>
           </section>
 
@@ -809,8 +718,13 @@ export function FrlgPage() {
         )}
       </div>
 
-      {/* 底部操作栏：启动检查与生成并运行。清单与按钮共用 runChecks 的判定（R.3）。 */}
-      <div className="actionbar frlg-bar" data-testid="frlg-actionbar">
+      {/* 底部操作栏与定点配置一致：左边选运行入口，右边是启动检查与「生成并运行」。清单与按钮共用 runChecks 的判定（R.3）。 */}
+      <div className="actionbar hunt-bar frlg-bar" data-testid="frlg-actionbar">
+        <div className="ab-opts">
+          <Seg label="入口" value={entry} onChange={setEntry} disabled={running || preparing}
+            options={[{ v: 'formal', l: '正式版', tip: '按原版流程运行。' }, { v: 'timeline', l: '时间轴版', tip: '按原版流程运行，另外输出时间轴。' }]} />
+        </div>
+        <span className="sp" />
         <div className={'ab-check' + (checkPop.open ? ' open' : '')} onPointerEnter={checkPop.show} onPointerLeave={checkPop.hide}
           onFocus={checkPop.show} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) checkPop.hide(); }}>
           <button type="button" className={'ab-check-btn' + (checkPop.pinned ? ' on' : '')} aria-expanded={checkPop.open} aria-controls="frlg-checks" aria-pressed={checkPop.pinned}
@@ -851,7 +765,6 @@ export function FrlgPage() {
             </div>
           </div>
         </div>
-        <span className="sp" />
         {!running && <button className="btn primary lg" data-testid="frlg-run" disabled={preparing || !!blocker} title={blocker || undefined} onClick={start}>{preparing ? <Spinner /> : <I.play s={15} />}生成并运行</button>}
         {stopControl}
       </div>

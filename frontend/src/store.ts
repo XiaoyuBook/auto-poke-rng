@@ -4,8 +4,9 @@ import { errorText } from './lib/frames';
 import { appendLog, LOG_LIMIT } from './lib/logs';
 import type {
   ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, UpdateStatus, Backend, BackendEvent, Candidate, Devices, FixAction, LogEntry, LoopMode, NamingResult, Phase, PreflightItem,
-  HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay,
+  HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay, FrlgSaves,
 } from './contract/types';
+import { defaultFrlgSaves, normalizeFrlgSaves } from './lib/frlg-saves';
 
 // ───────────────────────── 状态形状 ─────────────────────────
 export type Page = 'hunt' | 'tid' | 'static' | 'capture' | 'iv' | 'script' | 'ocr' | 'label' | 'records' | 'frlg';
@@ -146,6 +147,15 @@ export interface AppState {
   savesError: string;
   /** 存档整表提交进行中。全局只允许一次，关掉再打开编辑框也保持只读，避免两次整表提交互相覆盖。 */
   savesBusy: boolean;
+  /**
+   * 火红叶绿玩家存档；未读取时为 null。设置里还没有存档时是按上次请求推出的缺省存档（不写盘）。
+   * `frlgGames` 是后端支持的游戏键，存档编辑框据此校验。
+   */
+  frlgSaves: FrlgSaves | null;
+  frlgGames: string[];
+  frlgSavesError: string;
+  /** 火红叶绿存档整表提交进行中，含义同 `savesBusy`。 */
+  frlgSavesBusy: boolean;
   seedEdit: SeedEdit | null;
   /** 最近一次保存的配置，发起编辑的选择器据此选中新项 */
   seedSaved: { scope: string; baseId: string; id: string; seq: number } | null;
@@ -190,10 +200,10 @@ export function switchGame(game: AppState['ui']['game'], firstPage: Page) {
   } catch {
     // 无法持久化时仍切换本次会话。
   }
-  // 眼睛预览与存档弹窗只属于珍钻复刻：离开时撤下选中的 Seed 配置并关闭存档窗。
+  // 眼睛预览只属于珍钻复刻：离开时撤下选中的 Seed 配置。存档窗按游戏显示各自的存档，切换时关闭。
   setState((s) => ({
     eyeSeed: game === 'bdsp' ? s.eyeSeed : null,
-    ui: { ...s.ui, game, popover: null, modal: game !== 'bdsp' && s.ui.modal === 'saves' ? null : s.ui.modal },
+    ui: { ...s.ui, game, popover: null, modal: s.ui.modal === 'saves' ? null : s.ui.modal },
   }));
   navigate(firstPage);
 }
@@ -236,6 +246,10 @@ const initial: AppState = {
   saves: null,
   savesError: '',
   savesBusy: false,
+  frlgSaves: null,
+  frlgGames: [],
+  frlgSavesError: '',
+  frlgSavesBusy: false,
   seedEdit: null,
   seedSaved: null,
   eyeSeed: null,
@@ -270,6 +284,8 @@ let seedConfigRequest: Promise<SeedConfig[]> | null = null;
 let savesRequest: Promise<TrainerSaves> | null = null;
 /** 当前存档提交的序号；换后端或新提交后，旧提交结束时不再改动只读状态。 */
 let savesSaveSeq = 0;
+let frlgSavesRequest: Promise<FrlgSaves> | null = null;
+let frlgSavesSaveSeq = 0;
 // SPEC-15/18：试测由整个窗口共享，编辑卡可能在启动 IPC 返回前卸载。用对象身份区分连续两次试测。
 let seedTest: { accepted: boolean; cancelled: boolean; stopping: boolean } | null = null;
 
@@ -531,6 +547,41 @@ export async function saveSaves(next: TrainerSaves) {
     return saves;
   } finally {
     if (seq === savesSaveSeq) setState(() => ({ savesBusy: false }));
+  }
+}
+
+// ───────────── 玩家存档：火红叶绿 ─────────────
+/**
+ * 读取火红叶绿存档与支持的游戏键。并发调用共用一次请求。设置里没有存档时用上次请求推出缺省存档，
+ * 不写盘；读取失败时记录原因供侧栏提示重试。
+ */
+export function refreshFrlgSaves() {
+  if (frlgSavesRequest) return frlgSavesRequest;
+  const from = api();
+  const pending: Promise<FrlgSaves> = Promise.all([from.request('frlg.settings', {}), from.request('frlg.options', {})]).then(([settings, options]) => {
+    const saves = settings.saves ?? defaultFrlgSaves(settings.request, options.games);
+    if (backend === from) setState(() => ({ frlgSaves: saves, frlgGames: options.games, frlgSavesError: '' }));
+    return saves;
+  }, (error: unknown) => {
+    if (backend === from) setState(() => ({ frlgSavesError: errorText(error) }));
+    throw error;
+  }).finally(() => { if (frlgSavesRequest === pending) frlgSavesRequest = null; });
+  frlgSavesRequest = pending;
+  return pending;
+}
+/** 提交整份火红叶绿存档列表。后端校验通过才替换，失败时保留原列表并抛出原因。 */
+export async function saveFrlgSaves(next: FrlgSaves) {
+  if (state.frlgSavesBusy) throw new Error('上一次存档修改还在保存，请稍候再试。');
+  const from = api();
+  const seq = ++frlgSavesSaveSeq;
+  const saves = normalizeFrlgSaves(next);
+  setState(() => ({ frlgSavesBusy: true }));
+  try {
+    await from.request('frlg.saveSettings', { settings: { saves } });
+    if (backend === from) setState(() => ({ frlgSaves: saves, frlgSavesError: '' }));
+    return saves;
+  } finally {
+    if (seq === frlgSavesSaveSeq) setState(() => ({ frlgSavesBusy: false }));
   }
 }
 
@@ -1043,6 +1094,9 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
     savesRequest = null;
     savesSaveSeq++;
     if (state.saves || state.savesError || state.savesBusy) setState(() => ({ saves: null, savesError: '', savesBusy: false }));
+    frlgSavesRequest = null;
+    frlgSavesSaveSeq++;
+    if (state.frlgSaves || state.frlgSavesError || state.frlgSavesBusy) setState(() => ({ frlgSaves: null, frlgSavesError: '', frlgSavesBusy: false }));
   }
   backend = b;
   tauriPadBackend = mainTauriWindow ? b : null;

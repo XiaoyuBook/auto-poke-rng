@@ -190,7 +190,7 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 | 请求 | 约定 |
 | --- | --- |
 | `frlg.options {}` | 版本、性格、闪光筛选、各物种特性与中文名、定点与野生目标、需要捕捉准备的定点目标 |
-| `frlg.settings {}` / `frlg.saveSettings { settings }` | 读写 `frlg/settings.json`。保存只改出现的字段，`request`、`options` 按子字段合并后整体校验。界面提交的未知字段拒绝；原件有误返回 `CONFIG_INVALID`，请求有误返回 `INVALID_PAYLOAD`，原件都不变。前端按调用顺序逐个保存，保存的是玩家完整的运行选项（不裁剪当前方案隐藏的项） |
+| `frlg.settings {}` / `frlg.saveSettings { settings }` | 读写 `frlg/settings.json`。保存只改出现的字段，`request`、`options` 按子字段合并后整体校验。界面提交的未知字段拒绝；原件有误返回 `CONFIG_INVALID`，请求有误返回 `INVALID_PAYLOAD`，原件都不变。前端按调用顺序逐个保存，保存的是玩家完整的运行选项（不裁剪当前方案隐藏的项）。`saves` 是火红叶绿存档列表 `{ active, saves: [{ id, name, game, tid, sid }] }`，提交时整体替换；1–20 项，编号与名称去除首尾空白后不为空（名称至多 20 字），编号不重复，`game` 为 `frlg.options.games` 中的键，`active` 指向列表中的存档，否则返回 `INVALID_PAYLOAD` 且原件不变。不提供 `saves` 时原件中的存档不变；设置里没有存档时，前端按 `request` 的游戏与 ID 显示缺省的「存档 1」，不写盘 |
 | `frlg.package { packageDir }` | 检查脚本包并按本应用的补丁在内存里生成、编译样例工程，返回 `FrlgPackageInfo`；不可用时 `problem` 给出原因，未登记的脚本指纹只给 `warnings` |
 | `frlg.plan { request }` / `frlg.cancelPlan {}` | 返回原版结构的方案，另附 `planId`、`seedMode` 与 `runSupport`。新的搜索会取消旧的。错误码 `INVALID_REQUEST`、`INVALID_PAYLOAD`、`SEED_MODE_UNSUPPORTED`、`NO_MATCHING_TARGET`、`NO_REACHABLE_PLAN`、`WORK_LIMIT`、`CANCELLED` |
 | `frlg.eligibility { packageDir, entry, request, planId?, options }` | 与 `frlg.run` 首键前相同的判定，不写盘：`{ canRun, code?, reason }`。返回之前前端不放行启动 |

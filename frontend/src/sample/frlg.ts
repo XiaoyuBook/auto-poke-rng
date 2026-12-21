@@ -108,5 +108,14 @@ export function sampleFrlgPackage(dir: string): FrlgPackageInfo {
   return { dir: trimmed, formal: true, timeline: true, libraries: 31, labels: 10, problem: null, version: '2.0（样例）' };
 }
 
-/** 样例的已保存设置：预填一个脚本包目录，打开页面即可看到检查通过的状态。 */
-export const SAMPLE_FRLG_SETTINGS: FrlgSettings = { packageDir: 'D:\\NS火叶全自动一键乱数2.0' };
+/** 样例的已保存设置：预填脚本包目录与两个存档，打开页面即可看到检查通过的状态。 */
+export const SAMPLE_FRLG_SETTINGS: FrlgSettings = {
+  packageDir: 'D:\\NS火叶全自动一键乱数2.0',
+  saves: {
+    active: '1',
+    saves: [
+      { id: '1', name: '火红主存档', game: 'fr_nx2', tid: 24680, sid: 13579 },
+      { id: '2', name: '叶绿日版', game: 'lg_jpn_nx', tid: 1024, sid: 40960 },
+    ],
+  },
+};

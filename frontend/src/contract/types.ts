@@ -1018,6 +1018,15 @@ export interface FrlgPackageInfo {
   warnings?: string[];
 }
 
+/**
+ * 火红叶绿玩家存档。`game` 是 `FrlgOptions.games` 中的游戏键，含版本、语言与机型（如 `lg_jpn_nx2`）；
+ * `tid` / `sid` 为 0–65535 的游戏 ID。搜索与运行时按当前存档填入请求的 `game`、`tid`、`sid`。
+ */
+export interface FrlgSave { id: string; name: string; game: string; tid: number; sid: number }
+
+/** 火红叶绿存档列表（1–20 项）与当前存档编号。保存时整体替换。 */
+export interface FrlgSaves { active: string; saves: FrlgSave[] }
+
 /** 火红叶绿页面保存的设置，由前端自定结构。 */
 export interface FrlgSettings {
   packageDir?: string;
@@ -1025,6 +1034,8 @@ export interface FrlgSettings {
   options?: FrlgRunOptions;
   entry?: FrlgEntry;
   supervision?: boolean;
+  /** 不提供时沿用原件；提供时整体替换存档列表，校验不通过整次拒绝。 */
+  saves?: FrlgSaves;
 }
 
 export interface Backend {

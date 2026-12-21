@@ -6,9 +6,11 @@ import type {
   ActivitySnapshot, AppliedStaticProfile, SearchSnapshot, AcceptedCapture, LastSuccessfulSeed, CaptureMode, HuntDelayUpdate, Backend, BackendEvent, Candidate, Commands, Devices, HuntConfig, HuntDelay, HuntScriptSlot, LogEntry, LogSource, Level, OcrRegion,
   Phase, PreflightItem, Progress, RoundSummary, ScriptRunState, SeedConfig, StaticRow, StopReport, TidConfig,
   TidRow, TimelineItem, StartPoint, TaskKind, NamingResult, Rect, SeedPreview, TemplateDraft, ImageLabel, FrlgSettings,
+  FrlgSaves,
 } from '../contract/types';
 import { isStarter, spName, speciesById } from '../data/game';
 import { SCRIPT_FILES, scriptText } from './scripts';
+import { frlgSavesError, normalizeFrlgSaves } from '../lib/frlg-saves';
 import { SAMPLE_FRLG_SETTINGS, sampleFrlgOptions, sampleFrlgPackage, sampleFrlgPlan } from './frlg';
 
 import { SampleMatcher, type Template } from './match';
@@ -1003,9 +1005,18 @@ export class SampleBackend implements Backend {
       // 火红叶绿：样例只给演示数据，运行沿用脚本槽的静态回放，不解释 ECS 脚本。
       case 'frlg.options': return r(sampleFrlgOptions());
       case 'frlg.settings': return r(structuredClone(this.frlgSettings));
-      case 'frlg.saveSettings':
-        this.frlgSettings = { ...this.frlgSettings, ...p.settings };
+      case 'frlg.saveSettings': {
+        // 与桌面一致：存档列表整体校验通过才替换，失败时整次不写。
+        const saves = p.settings.saves;
+        if (saves !== undefined) {
+          const error = isObject(saves) && Array.isArray(saves.saves) && typeof saves.active === 'string'
+            && saves.saves.every((save) => isObject(save) && typeof save.id === 'string' && typeof save.name === 'string' && typeof save.game === 'string')
+            ? frlgSavesError(saves as unknown as FrlgSaves, sampleFrlgOptions().games) : '存档格式无效。';
+          if (error) throw new Error(`设置无效：saves：${error}`);
+        }
+        this.frlgSettings = { ...this.frlgSettings, ...p.settings, ...(saves && { saves: normalizeFrlgSaves(saves) }) };
         return r(null);
+      }
       case 'frlg.package': return r(sampleFrlgPackage(String(p.packageDir ?? '')));
       case 'frlg.plan':
         await new Promise((resolve) => setTimeout(resolve, 450));

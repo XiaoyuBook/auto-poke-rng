@@ -60,8 +60,8 @@ function loadSprite(url: string) {
   return entry;
 }
 
-/** 精灵图标：裁掉透明边后按整数倍放大并居中，保持像素清晰。 */
-export function Sprite({ id, size }: { id: number; size?: 'sm' | 'lg' }) {
+/** 精灵图标：裁掉透明边后按整数倍放大并居中，保持像素清晰。`label` 为读屏名称，缺省按珍钻复刻图鉴取名。 */
+export function Sprite({ id, size, label }: { id: number; size?: 'sm' | 'lg'; label?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [err, setErr] = useState(false);
   useEffect(() => {
@@ -97,7 +97,7 @@ export function Sprite({ id, size }: { id: number; size?: 'sm' | 'lg' }) {
     return () => { alive = false; ro.disconnect(); };
   }, [id]);
   if (err) return <span className={'sprite ' + (size ?? '')} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tx-4)' }}><I.target s={16} /></span>;
-  return <canvas ref={canvas} className={'sprite ' + (size ?? '')} role="img" aria-label={spName(id)} />;
+  return <canvas ref={canvas} className={'sprite ' + (size ?? '')} role="img" aria-label={label ?? spName(id)} />;
 }
 
 export function Shiny({ v }: { v: string }) {
