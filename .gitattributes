@@ -17,3 +17,4 @@
 
 data/bdsp-starter/*.ecs -text
 script/御三家反查.txt -text
+crates/frlg_automation/src/initialization/anchors.bin binary

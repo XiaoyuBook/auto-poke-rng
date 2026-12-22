@@ -11,6 +11,9 @@ cargo test -p frlg_automation --test package_reference
 
 ## 模块
 
+- [`initialization`](src/initialization.rs) 在英文火红 Switch 2 普通野生草丛路线用同一手柄完成首轮检查。叶绿、Switch 1、定点、钓鱼、狩猎地带、道具乱数、神秘礼物及其他组合沿用原有资格和 ECS 检查，日版沿用搜索限制。
+- 只有写入方案参数前的入口和库指纹符合 0.0.3 才调用 `project::split_initialization`，其他包沿用原 ECS 检查。无设备预检副本复用包内合法性检测、目标查表、启动时限和快捷目标函数。正式副本跳过唤醒和准备提示，把 `$第0轮游戏设置检查` 置零。正式轮的校准与计时从交接成功后开始。
+- `initialization::vision` 将同帧 320×180 灰度按 `PATCHES` 的坐标与 `anchors.bin` 逐块比较。样本取自玩家提供的英文火红录像，按行紧密排列。设置与快捷用包内 1080p 标签，同组唯一达到 95 才采用。上一键写出并归中后，目标页至少两张新帧同态且跨度达到 100 ms，确认关闭需三张。超时、跳行或歧义停止。
 - `shiny_policy`：归档版 auto-poke-rng `8bf1096` 的 `add_summary_shiny_actions` 与 `configure_shiny_policy`。能力页首次确认出闪时记录证据并套用闪光策略；野生路线另改写 17、18、20 号库，让精灵图、时差检测与能力页三处证据共用 20 号库的同一份判断：非目标闪光在关闭“非目标闪光时停止”时继续抓捕并用大师球位，否则按原开关停机或继续；时差判闪也录像，选球只算一次（0.0.3 原样会先 DOWN 再 UP 回到大师球）。改写后的库为 LF、无 BOM，与归档版逐字节相同；`plan.json` 的 `runtime_overrides.non_target_shiny` 记录策略名、适用路线（`wild` 或 `static_capture`）和改写文件的 SHA-256。需要捕捉准备的定点目标（超梦等）同样经 18 号库投球，`configure_capture` 把 18、20 号库换成与野生相同的抓捕补丁，时差判闪也录像、选球只算一次（归档版只改野生路线，这是本应用补上的）；其余定点与孵蛋只加能力页处理，库保持原样。
 - `project`：`user_values`、`advanced_values` 与原版 `plan_to_user_values`、进阶参数同序同文；`configure_template` 只改写入口顶部的用户参数、几项进阶参数和 HOME_BUFFER 稳定低分自适应开关，并按脚本自己的“目标帧 − N”下界拒绝无法执行的方案；`configured_main` 给出与原版生成器逐字节相同的入口；`project_texts` 在其后加上目标出闪证据（开启预校准时）、能力页出闪处理与闪光策略，只在内存里给出入口与改写过的库（网关据此在包检与运行资格里编译补丁后的工程）；`write_project` 用同一结果写出 `main.ecs`、复制 `lib/` 与 `ImgLabel/`，并写入 `plan.json`。`RunOptions` 的缺省值与原版 `EasyCon118Options` 相同，`RunOptions::validate` 是与方案无关的范围检查，生成与保存设置共用。`run_support` 按目标给出能否运行与有效选项，`RunOptions::applicable` 清掉无效项。
 - `package`：`inspect_package` 检查入口、库和标签是否齐全（只数真正的文件，目录读取失败如实报告）；`script_corpus` 按原版 `inspect_script_corpus` 计算主脚本与库的指纹，边读边算，单个文件超过 16 MiB 即拒绝；`runtime_package_files` 统一列出入口、跳过 `lib/seed_backup` 的库文件与 `ImgLabel` 直接子级 `.IL` 并限制单文件 16 MiB，供包检、资格与 `snapshot_package` 快照共用，忽略无关备份；`load_bundle` 按伊机控 1.6.4a 的规则组装脚本包，`lib/*.ecs` 按不区分大小写的文件名顺序全部加载，`IMPORT` 已载入的不重复追加，编码检测与主脚本相同（UTF-8 或 GB18030）。检查、指纹、生成时复制与加载都不跟随链接：入口、`lib/`、`ImgLabel/` 中出现符号链接或目录联接点即拒绝（与 `ecs_assets` 的资产防护同一判断），包外文件不能绕过 33 文件与指纹校验被复制或执行。
@@ -19,6 +22,7 @@ cargo test -p frlg_automation --test package_reference
 
 ## 对拍
 
+- [初始化模拟](tests/initialization.rs) 覆盖退包黑屏、转场、丢键、发键前换页、停止、跳行和设置组合。将 `FRLG_INIT_FIXTURES` 指向含 `pkg/main.ecs`、配套库和标签、`gray320.raw`、`frames/s0` 至 `s3`、`fail/all_*.jpg` 和 `fail/tail_*.jpg` 的录像目录，在 `crates` 下运行 `cargo test -p bdsp_core_gateway --lib frlg::init::recorded_package_and_frames -- --exact` 复核查表、逐帧命中与灰度偏移。
 - 合成脚本包（`testkit` 特性，`write_synthetic_package`）：本仓库自写的两个入口、31 个库与两个标签，只含生成器与本应用补丁需要的参数行和锚点，不含原版脚本文本。未设置 `FRLG_SCRIPT_PACKAGE` 时，本库与网关用它跑参数写入、全部补丁、补丁后编译、标签检查、包检的逐项破坏、准备期停止或换源与下界拒绝；对拍原版行为的用例（下面几项与网关的标签对拍、判闪回放、`目标SeedMS` 输出）仍需真实脚本包。
 - `tests/project_reference.rs`：65 组方案的用户参数与原版 `5a5383f` 逐项相同。
 - `tests/package_reference.rs`：设置 `FRLG_SCRIPT_PACKAGE` 后，三组方案生成的 `main.ecs` 与原版生成器的 SHA-256 相同；两个入口分别开关 HOME_BUFFER 稳定低分自适应，四份结果与原版相同；脚本指纹与原版 `inspect_script_corpus` 相同。另有五组开启预校准（野生、Switch 2 时间轴、启动方案 1 的正式版定点、没有记录、帧奇偶方案 0）与原版 `5a5383f` 读同一份记录后的输出相同，只是命中标记换成 `c99cba4` 的 V=2 标记头。原版 `5a5383f` 物化后的脚本包（0.0.3）已含原版补丁，所以只改写参数即可与原版生成结果逐字节一致。

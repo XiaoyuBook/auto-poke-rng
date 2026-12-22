@@ -185,6 +185,8 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 
 ## 5e. 火红叶绿一键乱数（`frlg.*`）
 
+符合[原生初始化范围](../crates/frlg_automation/README.md#模块)的方案由网关自动选择路径。`frlg.eligibility` 和 `frlg.run` 共用无设备预检，失败通过 `PROJECT_FAILED` 或 `PACKAGE_INVALID` 返回。启动成功后，初始化与正式轮共用同一个脚本运行编号。初始化失败在运行态 `error` 提示手动处理，步骤和分数见 `frlg` 日志。
+
 火红叶绿页搜方案，再用玩家安装的原版 2.0 ECS 脚本包生成工程，在脚本槽运行。逐字段的校验与检查步骤见[网关说明](../crates/bdsp_core_gateway/README.md#火红叶绿)，类型见 `types.ts` 的 `Frlg*`。
 
 | 请求 | 约定 |
