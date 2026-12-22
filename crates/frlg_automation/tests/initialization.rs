@@ -219,6 +219,16 @@ impl Device for Game {
     fn log(&self, _: &str) {}
 }
 
+// FRLG-01：重试时可能仍在上次弹窗或游戏菜单，不能把它们当成本轮按键的响应。
+#[test]
+fn restarting_in_a_dialog_or_menu_sends_no_keys() {
+    for screen in [Close, User, Menu(0), Menu(2), Menu(5)] {
+        let mut game = Game::new(screen, 1200);
+        assert!(initialize(&mut game, 1, 0).is_err());
+        assert!(game.keys.is_empty(), "{screen:?}");
+    }
+}
+
 // 画面在稳定采样完成、动作提交前变化。最危险的两步是 OPTION→SAVE 和 T203→T204。
 #[test]
 fn last_moment_screen_change_blocks_every_key() {

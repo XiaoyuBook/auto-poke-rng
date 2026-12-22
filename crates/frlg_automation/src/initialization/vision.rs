@@ -2,6 +2,9 @@
 use super::Screen;
 use std::fmt::Write;
 
+/// FRLG-01：取消、关闭按钮上沿的矩形，单位为 320×180 缩略图像素。发键前分别复核。
+pub const CLOSE_EDGES: [[u32; 4]; 2] = [[74, 116, 72, 1], [164, 116, 72, 1]];
+
 const HOME: [&str; 6] = [
     "主页_NS2",
     "正确退出_NS2",
@@ -176,7 +179,7 @@ pub fn recognize(
         data = rest;
         sample(gray, reference, [x, y, w, h], name, log)
     });
-    let mut group = |names: &[&str]| -> Result<Vec<i32>, String> {
+    let mut group = |names: &[&str], log: &mut String| -> Result<Vec<i32>, String> {
         names
             .iter()
             .map(|name| {
@@ -186,15 +189,35 @@ pub fn recognize(
             })
             .collect()
     };
-    // 系统弹窗和启动过渡也能命中主页标签。标题、前景亮度和操作提示必须同时吻合。
-    if dialog.hit && focus.hit && focus.error < 8. {
-        return Ok(Close);
+    // FRLG-01：直采白底可达 255，录像约 242。焦点渐变会改变整块相关度，
+    // 只在弹窗前景完整、取消侧仍是浅色分隔线、关闭侧上沿明显更深时确认。
+    if dialog.hit {
+        let [left, right] = CLOSE_EDGES
+            .map(|[x, y, w, h]| mean(gray, x as usize, y as usize, w as usize, h as usize));
+        write!(
+            log,
+            " 弹窗={:.1} 取消上沿={left:.1} 关闭上沿={right:.1}",
+            dialog.mean
+        )
+        .unwrap();
+        if dialog.mean > 222. && focus.mean > 232. && left > 220. && left - right > 35. {
+            return Ok(Close);
+        }
     }
-    if user.hit && user.error < 8. && ready.hit {
-        return Ok(User);
+    // FRLG-01：选人提示淡入时背景已亮，文字对比度仍不足。完整文字和底部操作提示须同帧出现。
+    if user.hit {
+        write!(
+            log,
+            " 选人亮度={:.1} 对比度={:.1}",
+            user.mean, user.deviation
+        )
+        .unwrap();
+        if user.mean > 210. && user.deviation > 32. && ready.hit && ready.mean > 210. {
+            return Ok(User);
+        }
     }
     if home.hit && home.mean > 210. && online.hit && online.deviation > 40. {
-        let scores = group(&HOME)?;
+        let scores = group(&HOME, log)?;
         if scores[0] < 95 || scores[3] >= 90 || scores[4..].iter().any(|&v| v >= 95) {
             return Ok(Unknown);
         }
@@ -240,17 +263,32 @@ pub fn recognize(
         return Ok(Items);
     }
     if keys.hit && tv.hit && tv.mean > 195. {
-        let scores = group(&SHORTCUT)?;
+        let scores = group(&SHORTCUT, log)?;
         return match winner(&scores, "快捷登记")? {
             Some(0) if sel.hit => Ok(Keys),
             Some(1 | 2) => Err("请手动将首行 TEACHY TV 登记为快捷道具".into()),
             _ => Ok(Unknown),
         };
     }
-    if options.error < 6. && speed.hit && scene.hit && sound.hit && buttons.hit && cancel.hit {
-        let rows = (0u8..7).filter(|&i| mean(gray, 140, 68 + 14 * usize::from(i), 20, 6) > 240.);
+    if options.hit
+        && options.mean > 214.
+        && speed.hit
+        && scene.hit
+        && sound.hit
+        && buttons.hit
+        && cancel.hit
+    {
+        // FRLG-01：视频色阶拉伸可把普通行从 226 提到 245，高亮从 254 提到 255。
+        // 保留亮度下限，同时要求相对本页底色有可辨的唯一高亮，避免把转场当作光标。
+        let levels = [0, 1, 2, 3, 4, 5, 6].map(|row| mean(gray, 140, 68 + 14 * row, 20, 6));
+        write!(log, " 行亮度={levels:.1?}").unwrap();
+        let background = levels.iter().copied().fold(255., f64::min);
+        let rows = (0u8..7).filter(|&i| {
+            let level = levels[usize::from(i)];
+            level > 240. && level - background >= 6.
+        });
         let cursor = unique(rows, "OPTION 高亮")?;
-        let scores = OPTIONS.map(&mut group);
+        let scores = OPTIONS.map(|names| group(names, log));
         let mut values = [None; 4];
         for (index, candidates) in scores.into_iter().enumerate() {
             values[index] = winner(&candidates?, OPTIONS[index][0])?;
@@ -277,12 +315,17 @@ fn threshold_and_ties() {
 // 仅拼出识别所需的灰度块，用于亮度、像素格式及交接前换页反例。
 #[cfg(any(test, feature = "testkit"))]
 pub fn map_fixture() -> Vec<u8> {
+    fixture(&["trainer", "top", "bottom"])
+}
+
+#[cfg(any(test, feature = "testkit"))]
+fn fixture(names: &[&str]) -> Vec<u8> {
     let mut image = vec![0; 320 * 180];
     let mut data = include_bytes!("anchors.bin").as_slice();
     for (name, x, y, w, h) in PATCHES {
         let (reference, rest) = data.split_at(w * h);
         data = rest;
-        if matches!(name, "trainer" | "top" | "bottom") {
+        if names.contains(&name) {
             for row in 0..h {
                 let start = (y + row) * 320 + x;
                 image[start..start + w].copy_from_slice(&reference[row * w..(row + 1) * w]);
@@ -303,3 +346,6 @@ fn map_accepts_small_luma_offsets_but_rejects_fades() {
         assert_eq!(got == Screen::Map, shift >= -3, "亮度偏移 {shift}");
     }
 }
+
+#[cfg(test)]
+mod tests;

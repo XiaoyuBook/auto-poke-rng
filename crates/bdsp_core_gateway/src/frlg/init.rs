@@ -296,7 +296,13 @@ fn same_regions(source: Screen, basis: &RawFrame, current: &RawFrame) -> Result<
     }
     let areas: &[[u32; 4]] = match source {
         Playing | Closed => &[[4, 38, 112, 10], [50, 99, 28, 10], [220, 163, 93, 13]],
-        Close => &[[139, 70, 83, 19], [155, 104, 83, 19]],
+        // FRLG-01：边框只占按钮的一小部分。左右上沿各自复核，换边后丢弃本次确认依据。
+        Close => &[
+            [139, 70, 83, 19],
+            [155, 104, 83, 19],
+            vision::CLOSE_EDGES[0],
+            vision::CLOSE_EDGES[1],
+        ],
         User => &[[17, 82, 50, 11], [220, 163, 93, 13], [80, 98, 158, 6]],
         Title => &[[86, 62, 78, 36], [76, 139, 98, 10]],
         Continue => &[[54, 13, 59, 15], [54, 81, 52, 16], [54, 117, 60, 14]],
@@ -915,17 +921,8 @@ mod tests {
         assert_eq!(result, Err("块内停止".into()));
     }
 
-    #[test]
-    fn bad_mjpg_must_not_rescore_older_pixels() {
-        let dir = tempfile::tempdir().unwrap();
-        let gateway = CoreGateway::new(crate::GatewayOptions::new(
-            dir.path(),
-            dir.path().join("scripts"),
-        ))
-        .unwrap();
-        let hub = gateway.frames.as_ref();
-        let generation = hub.generation();
-        let old = Arc::new(RawFrame {
+    fn gray_frame(generation: u64, pixels: Vec<u8>) -> RawFrame {
+        RawFrame {
             source_id: "旧画面".into(),
             frame_seq: 1,
             frame_id: 1,
@@ -938,8 +935,38 @@ mod tests {
                 offset: 0,
                 stride: 1920,
             }],
-            bytes: Arc::new(vec![0; 1920 * 1080]),
-        });
+            bytes: Arc::new(pixels),
+        }
+    }
+
+    #[test]
+    fn close_rechecks_both_button_edges_before_a() {
+        // FRLG-01：只改一条边线时，整个按钮的平均差仍可能小于 4。
+        let basis = gray_frame(1, vec![243; 1920 * 1080]);
+        for x in [74, 164] {
+            for change in [0, 3, 45, 80] {
+                let mut next = basis.bytes.as_ref().clone();
+                for y in 116 * 6..117 * 6 {
+                    let start = y * 1920 + x * 6;
+                    next[start..start + 72 * 6].fill(243 - change);
+                }
+                let same = same_regions(Screen::Close, &basis, &gray_frame(1, next)).unwrap();
+                assert_eq!(same, change <= 4, "边线 {x} 灰度差 {change}");
+            }
+        }
+    }
+
+    #[test]
+    fn bad_mjpg_must_not_rescore_older_pixels() {
+        let dir = tempfile::tempdir().unwrap();
+        let gateway = CoreGateway::new(crate::GatewayOptions::new(
+            dir.path(),
+            dir.path().join("scripts"),
+        ))
+        .unwrap();
+        let hub = gateway.frames.as_ref();
+        let generation = hub.generation();
+        let old = Arc::new(gray_frame(generation, vec![0; 1920 * 1080]));
         hub.publish(old.clone()).unwrap();
         while video_hub::monotonic_ms() == 0 {
             std::thread::yield_now();
