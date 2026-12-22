@@ -8,6 +8,11 @@ struct Game {
     pending: Option<(u64, Screen)>,
     delay: u64,
     map_moves: usize,
+    menu_row: u8,
+    bag_page: Screen,
+    game_visible: bool,
+    banner_lead: u64,
+    banner_end: u64,
     stop: u64,
     drop_mask: u32,
     keys: Vec<(Screen, Key)>,
@@ -38,6 +43,11 @@ impl Game {
             pending: None,
             delay,
             map_moves: 0,
+            menu_row: 0,
+            bag_page: Items,
+            game_visible: false,
+            banner_lead: 0,
+            banner_end: 0,
             stop: u64::MAX,
             drop_mask: 0,
             keys: vec![],
@@ -76,6 +86,9 @@ impl Game {
             self.screen = next;
             self.pending = None;
         }
+        if self.banner_end > ms && ms >= self.banner_end - 2400 {
+            return Unknown;
+        }
         self.screen
     }
 
@@ -87,16 +100,25 @@ impl Game {
             (Close, Key::A) => Closed,
             (Closed, Key::A) if self.direct => Title,
             (Closed, Key::A) => User,
-            (User, Key::A) => Title,
+            (User | Intro, Key::A) => Title,
+            (DimTitle, Key::LClick) => Title,
             (Title, Key::A) => Continue,
             (Continue, Key::A) if self.direct => Map,
             (Continue, Key::A) => Recap,
-            (Recap, Key::B) => Map,
-            (Keys, Key::B) => Menu(2),
+            (Recap, Key::B) => {
+                if self.banner_lead > 0 {
+                    self.banner_end = ms + 100 + self.banner_lead + 2400;
+                }
+                Map
+            }
+            (Keys | Items, Key::B) => Menu(2),
+            (Keys, Key::Left) => Items,
             (Menu(_), Key::B | Key::X) => Map,
-            (Map, Key::X) => Menu(0),
+            (Map, Key::X) if ms < self.banner_end => return,
+            (Map, Key::X) => Menu(self.menu_row),
+            (Menu(row), Key::Up) => Menu(row - 1),
             (Menu(row), Key::Down) => Menu(row + if self.jump && row == 2 { 2 } else { 1 }),
-            (Menu(2), Key::A) => Items,
+            (Menu(2), Key::A) => self.bag_page,
             (Items, Key::Right) => Keys,
             (Menu(5), Key::A) => Options(0, self.values),
             (Options(row, values), Key::Down) => Options(row + 1, values),
@@ -148,6 +170,7 @@ impl Device for Game {
         Ok(Observation {
             seq: self.seq,
             captured_ms,
+            game_visible: self.game_visible,
             screen,
         })
     }
@@ -183,15 +206,18 @@ impl Device for Game {
         assert!(
             matches!(
                 (self.screen, key),
-                (Map, Key::Home | Key::X)
+                (DimTitle, Key::LClick)
+                    | (Map, Key::Home | Key::X)
                     | (Playing, Key::X)
                     | (
-                        Close | Closed | User | Title | Continue | Menu(2 | 5),
+                        Close | Closed | User | Intro | Title | Continue | Menu(2 | 5),
                         Key::A
                     )
+                    | (Menu(3..=6), Key::Up)
                     | (Menu(0..=4), Key::Down)
                     | (Items, Key::Right)
-                    | (Recap | Keys | Options(..) | Menu(5), Key::B)
+                    | (Keys, Key::Left)
+                    | (Recap | Keys | Items | Options(..) | Menu(0 | 5), Key::B)
                     | (Options(..), Key::Down | Key::Left | Key::Right)
             ),
             "未确认的动作 {:?} {key:?}",
@@ -219,10 +245,184 @@ impl Device for Game {
     fn log(&self, _: &str) {}
 }
 
-// FRLG-01：重试时可能仍在上次弹窗或游戏菜单，不能把它们当成本轮按键的响应。
+// H18：待机或淡入中的标题只用左摇杆按下唤醒，等新帧确认可用的标题才操作菜单。
+// 丢失唤醒或用户停止时不能补按 A，避免把系统提示当成游戏菜单。
 #[test]
-fn restarting_in_a_dialog_or_menu_sends_no_keys() {
-    for screen in [Close, User, Menu(0), Menu(2), Menu(5)] {
+fn dim_title_wakes_once_then_confirms_a_fresh_title() {
+    for latency in [0, 16, 33, 64, 120] {
+        let mut game = Game::new(DimTitle, 1200);
+        game.capture_ms = latency;
+        initialize(&mut game, 0, 9).unwrap();
+        assert_eq!(
+            &game.keys[..3],
+            &[(DimTitle, Key::LClick), (Title, Key::A), (Continue, Key::A)]
+        );
+        assert_eq!(game.screen, Map);
+        for stop in [None, Some(360)] {
+            let mut lost = Game::new(DimTitle, 1200);
+            lost.capture_ms = latency;
+            lost.drop_mask = 1;
+            lost.stop = stop.unwrap_or(u64::MAX);
+            assert!(initialize(&mut lost, 0, 8).is_err());
+            assert!(
+                lost.keys
+                    .iter()
+                    .all(|&(s, k)| (s, k) == (DimTitle, Key::LClick))
+            );
+            assert!(lost.keys.len() <= 1 && !lost.held);
+        }
+    }
+}
+
+// H10：实机停在 PRESS START，旧版流程从图鉴首行启动。入口应只走剩余步骤，
+// 复核前切页、丢键或冷启动到弹窗都不能授权下一键。
+#[test]
+fn start_at_title_or_continue_runs_the_same_remaining_checks() {
+    let mut normal = Game::new(Closed, 1200);
+    initialize(&mut normal, 1, 0).unwrap();
+    for screen in [Title, Continue] {
+        let start = normal.keys.iter().position(|(s, _)| *s == screen).unwrap();
+        for delay in [0, 16, 33, 65] {
+            let mut game = Game::new(screen, 1200);
+            game.capture_ms = delay;
+            initialize(&mut game, 1, 0).unwrap();
+            assert_eq!(game.screen, Map);
+            assert_eq!(game.keys, normal.keys[start..]);
+            assert_eq!(game.keys[0], (screen, Key::A));
+            assert_eq!(game.map_moves, 0);
+            assert!(!game.held);
+        }
+        let mut lost = Game::new(screen, 1200);
+        lost.drop_mask = 1;
+        assert!(initialize(&mut lost, 1, 0).is_err());
+        assert_eq!(lost.keys, [(screen, Key::A)]);
+    }
+}
+
+// FRLG-01：现成的地图和七个菜单位置均可就地检查，只有 BAG 与 OPTION 可以按 A。
+#[test]
+fn inspect_in_place_from_map_and_menu_rows() {
+    for row in 0..=6 {
+        for shortcut in 0..=1 {
+            for screen in [Map, Menu(row)] {
+                let mut game = Game::new(screen, 1200);
+                game.menu_row = row;
+                initialize(&mut game, shortcut, 0).unwrap();
+                assert_eq!((game.screen, game.map_moves), (Map, 0));
+                assert!(!game.keys.iter().any(|(_, k)| *k == Key::Home));
+                let confirms: Vec<_> = game
+                    .keys
+                    .iter()
+                    .filter_map(|&(page, k)| (k == Key::A).then_some(page))
+                    .collect();
+                assert_eq!(
+                    confirms,
+                    if shortcut == 1 {
+                        vec![Menu(2), Menu(5)]
+                    } else {
+                        vec![Menu(5)]
+                    }
+                );
+                let mut lost = Game::new(screen, 1200);
+                lost.menu_row = row;
+                lost.drop_mask = 1;
+                assert!(initialize(&mut lost, shortcut, 0).is_err());
+                assert_eq!(lost.keys, game.keys[..1]);
+            }
+        }
+    }
+}
+
+// H10：新游戏画面在片头中超过 4 秒才出现标题，纯黑或错源必须零输入并尽快报告。
+#[test]
+fn intro_can_reach_title_without_waiting_out_the_budget() {
+    for at in [4100, 9000, 30000, 59000] {
+        for visible in [true, false] {
+            let mut game = Game::new(Unknown, 1200);
+            game.game_visible = visible;
+            game.switch_at = Some((at, Title));
+            let outcome = initialize(&mut game, 1, 0);
+            if visible {
+                outcome.unwrap();
+                assert_eq!(game.keys[0], (Title, Key::A));
+                assert!((at + 100..=at + 120).contains(&game.pressed_at[0]));
+            } else {
+                let error = outcome.unwrap_err();
+                assert!(error.contains("超时") && error.contains("视频源"), "{error}");
+                assert!(game.keys.is_empty());
+                assert!(game.now <= 4020);
+            }
+        }
+    }
+}
+
+// H15：实机星光动画可跳过。即使模拟吞键，等待自然播放也只跳一次。
+#[test]
+fn skip_the_recognized_intro_once() {
+    for delay in [0, 32, 100] {
+        for dropped in [false, true] {
+            let mut game = Game::new(Intro, 1200);
+            game.capture_ms = delay;
+            if dropped {
+                game.drop_mask = 1;
+                game.switch_at = Some((25000, Title));
+            }
+            initialize(&mut game, 1, 0).unwrap();
+            assert_eq!(&game.keys[..2], &[(Intro, Key::A), (Title, Key::A)]);
+            assert_eq!(game.pressed_at[1] >= 25000, dropped);
+            assert_eq!(game.screen, Map);
+        }
+    }
+}
+
+// H10：退包后游戏可能记住重要道具页。糖果和快捷两项都必须确认才能前往设置。
+#[test]
+fn remembered_pocket_and_open_settings_still_check_both_items() {
+    for start in [Menu(2), Items, Keys, Options(0, [0; 4]), Options(6, [0; 4])] {
+        for page in [Items, Keys] {
+            for shortcut in 0..=1 {
+                let mut game = Game::new(start, 1200);
+                game.bag_page = page;
+                initialize(&mut game, shortcut, 0).unwrap();
+                assert_eq!((game.screen, game.map_moves), (Map, 0));
+                assert_eq!(
+                    game.keys
+                        .windows(2)
+                        .any(|w| w == [(Items, Key::Right), (Keys, Key::B)]),
+                    shortcut == 1
+                );
+                assert!(!game.keys.contains(&(Menu(4), Key::A)));
+            }
+        }
+    }
+}
+
+// 实录约 800 ms 的空档里人物与上下景物已清晰，X 会被读档转场吞掉。
+#[test]
+fn wait_out_pre_banner_map_after_loading() {
+    for screen in [Continue, Recap] {
+        for lead in [100, 300, 650, 800, 900] {
+            for capture in [0, 33, 65] {
+                let mut game = Game::new(screen, 1200);
+                game.capture_ms = capture;
+                game.banner_lead = lead;
+                initialize(&mut game, 1, 0).unwrap();
+                let open = game
+                    .keys
+                    .iter()
+                    .position(|&pair| pair == (Map, Key::X))
+                    .unwrap();
+                assert!(game.pressed_at[open] >= game.banner_end + 100);
+                assert_eq!(game.screen, Map);
+            }
+        }
+    }
+}
+
+// FRLG-01：遗留系统弹窗没有本轮操作依据，不能直接确认。
+#[test]
+fn restarting_in_a_dialog_sends_no_confirmation() {
+    for screen in [Close, User] {
         let mut game = Game::new(screen, 1200);
         assert!(initialize(&mut game, 1, 0).is_err());
         assert!(game.keys.is_empty(), "{screen:?}");
@@ -246,7 +446,7 @@ fn t203_bag_switches_to_map_before_down() {
 }
 
 fn check_changed_source(filter: Option<(Screen, Key)>) {
-    let mut baseline = Game::new(Map, 1200);
+    let mut baseline = Game::new(Playing, 1200);
     baseline.recognition_ms = 1;
     baseline.review_ms = 7;
     initialize(&mut baseline, 1, 0).unwrap();
@@ -261,7 +461,7 @@ fn check_changed_source(filter: Option<(Screen, Key)>) {
             _ => Unknown,
         };
         for lead in 0..=7 {
-            let mut game = Game::new(Map, 1200);
+            let mut game = Game::new(Playing, 1200);
             game.recognition_ms = 1;
             game.review_ms = 7;
             game.switch_at = Some((baseline.pressed_at[index] - lead, replacement));
@@ -280,7 +480,7 @@ fn moving_pixels_cannot_extend_commit_deadline() {
     game.moving = true;
     let error = initialize(&mut game, 1, 0).unwrap_err();
     assert!(error.contains("复核超时"), "{error}");
-    assert!(game.keys.is_empty() && game.now < 4300);
+    assert!(game.keys.is_empty() && game.now < 5200);
 }
 
 #[test]
@@ -369,13 +569,13 @@ fn stale_capture_or_recognition_at_deadline_cannot_authorize_input() {
     game.stale = true;
     assert!(initialize(&mut game, 1, 0).is_err());
     assert!(game.keys.is_empty());
-    // 首步 4000 ms，采集两帧各 20 ms，第二次识别完成恰好在边界也必须拒绝。
-    for recognition_ms in 1979..=1981 {
+    // 开场动画共用 60000 ms 期限，采集两帧各 20 ms，第二次识别恰在边界也须拒绝。
+    for recognition_ms in 29979..=29981 {
         let mut game = Game::new(Map, 1200);
         game.recognition_ms = recognition_ms;
-        game.stop = 4100;
+        game.stop = 60100;
         assert!(initialize(&mut game, 1, 0).is_err());
-        assert_eq!(game.keys.len(), usize::from(recognition_ms < 1980));
+        assert_eq!(game.keys.len(), usize::from(recognition_ms < 29980));
         assert!(!game.held);
     }
 }

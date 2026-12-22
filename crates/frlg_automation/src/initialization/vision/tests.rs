@@ -1,5 +1,51 @@
 use super::{OPTIONS, Screen, fixture, recognize};
 
+// H18：待机标题峰值仅为正常画面的四分之一，相关度仍有 0.99。
+// 这时第一个手柄事件可能只唤醒主机，不能据此认定可以直接按 A 读档。
+#[test]
+fn idle_or_fading_title_cannot_authorize_continue() {
+    let image = fixture(&["title", "press"]);
+    for percent in [20u16, 25, 30, 80, 90, 100] {
+        for black in [0, 6, 16] {
+            let gray: Vec<_> = image
+                .iter()
+                .map(|v| ((u16::from(*v) * percent / 100) as u8).saturating_add(black))
+                .collect();
+            let got = recognize(&gray, |_| panic!(), &mut String::new()).unwrap();
+            let expected = if percent >= 80 {
+                Screen::Title
+            } else {
+                Screen::DimTitle
+            };
+            assert_eq!(got, expected, "{percent}% 黑电平 {black}");
+        }
+    }
+}
+
+// H15：从选人后或片头启动时，只有四面黑边和完整星带同帧出现才允许跳过。
+// 亮度覆盖预览与直采两种色阶，普通蓝色页面、黑屏和亮框均不授权。
+#[test]
+fn intro_needs_the_letterbox_and_stars() {
+    for (dark, blue) in [(0, 35), (6, 45), (16, 55)] {
+        let mut page = vec![dark; 320 * 180];
+        let identify = |gray: &[u8]| recognize(gray, |_| panic!(), &mut String::new()).unwrap();
+        for row in page.chunks_exact_mut(320).skip(36).take(104) {
+            row[30..290].fill(blue);
+        }
+        assert_eq!(identify(&page), Screen::Unknown);
+        for x in [100, 145, 219, 253, 267] {
+            for y in 80..85 {
+                page[y * 320 + x..y * 320 + x + 5].fill(230);
+            }
+        }
+        assert_eq!(identify(&page), Screen::Intro);
+        for row in page.chunks_exact_mut(320).take(20) {
+            row.fill(blue);
+        }
+        assert_eq!(identify(&page), Screen::Unknown);
+    }
+}
+
 // H09：直采中相同弹窗的两种边框动画。只保留提示文字、关闭区域和取消上沿的灰度。
 #[test]
 fn captured_close_requires_right_focus() {

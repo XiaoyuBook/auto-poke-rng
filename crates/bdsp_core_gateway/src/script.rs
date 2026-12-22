@@ -967,6 +967,7 @@ impl CoreGateway {
             runtime = runtime.with_external(builtins);
         }
         let mut pending = None;
+        let mut last_progress = None;
         loop {
             if host_stop() {
                 let _ = cancel.cancel();
@@ -1036,10 +1037,9 @@ impl CoreGateway {
                 break;
             }
             // FR-28：结束或出错的状态留到收尾核对后统一发布，不能先闪发一个无错的空闲态。
-            if matches!(
-                progress,
-                Ok(ScriptProgress::Runnable | ScriptProgress::Waiting(_) | ScriptProgress::Paused)
-            ) {
+            if let Ok(current) = progress
+                && publish_progress(hot_edit, current, clock.now_ms(), &mut last_progress)
+            {
                 self.publish_script_state(runtime.state());
             }
             let delay = match progress {
@@ -1618,9 +1618,61 @@ fn hat_key(hat: HatDir) -> Option<&'static str> {
     })
 }
 
+// H14：纯计算每 512 条指令仍处理停止与设备故障，仅合并连续切片的界面位置。
+// 进入或退出等待立即发状态，错误与结束由收尾在归中后发布。
+fn publish_progress(
+    hot_edit: bool,
+    progress: ScriptProgress,
+    now_ms: u64,
+    last: &mut Option<u64>,
+) -> bool {
+    if !hot_edit && progress == ScriptProgress::Runnable {
+        if last.is_some_and(|at| now_ms.saturating_sub(at) < 50) {
+            return false;
+        }
+        *last = Some(now_ms);
+        return true;
+    }
+    *last = None;
+    progress != ScriptProgress::Finished
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // H14：相邻计算切片可成千上万次到达，不能把位置逐条堆到窗口队列里。
+    // 进入等待、结束等待、暂停、编辑器热改都应当立即可见。
+    #[test]
+    fn frlg_compute_progress_follows_clock_without_delaying_transitions() {
+        use ScriptProgress::*;
+        for step_ms in [0, 1, 2, 10, 49, 50, 51, 200] {
+            let mut last = None;
+            let mut expected = None;
+            for i in 0..1000 {
+                let now = i * step_ms;
+                let due = expected.is_none_or(|then| now - then >= 50);
+                assert_eq!(
+                    publish_progress(false, Runnable, now, &mut last),
+                    due,
+                    "步长 {step_ms} 切片 {i}"
+                );
+                if due {
+                    expected = Some(now);
+                }
+            }
+            let now = 1000 * step_ms;
+            for transition in [Waiting(10), Waiting(1), Paused] {
+                assert!(publish_progress(false, transition, now, &mut last));
+                assert!(publish_progress(false, Runnable, now, &mut last));
+                assert!(!publish_progress(false, Runnable, now, &mut last));
+            }
+            for _ in 0..2 {
+                assert!(publish_progress(true, Runnable, now, &mut last));
+            }
+            assert!(!publish_progress(false, Finished, now, &mut last));
+        }
+    }
 
     #[test]
     fn direction_changes_record_compilable_keys() {

@@ -20,6 +20,7 @@ pub mod json;
 pub mod package;
 pub mod precalibration;
 pub mod project;
+pub mod scan;
 pub mod shiny_policy;
 pub mod supervisor;
 #[cfg(any(test, feature = "testkit"))]

@@ -3,7 +3,9 @@
 //! 流程逻辑是用户安装的原版 2.0 ECS 脚本包，运行在与编辑器脚本相同的交互工具槽里，
 //! 由脚本页控制。首轮原生初始化、OCR 和阶段监督共用该次运行的设备与停止凭据。
 
+mod compute;
 mod init;
+mod startup;
 
 use std::{
     fs,
@@ -541,6 +543,13 @@ impl ScriptExternal for FrlgBuiltins<'_> {
         args: &[ScriptValue],
         _location: &ScriptLocation,
     ) -> Result<ScriptValue, AdapterError> {
+        // FRLG-01：扫描只读本次实参，下一次扩窗或吃糖后重新传入全部识别范围。
+        if module == "frlg" && function == "等待开场" {
+            return self.wait_startup(args);
+        }
+        if module == "frlg" && function == "反查下一帧" {
+            return compute::next(args, || self.gate.pass());
+        }
         if module == "@builtin" && function == "OCR" {
             return self.ocr_text(args).map(ScriptValue::Text);
         }
@@ -709,7 +718,7 @@ fn check_package_deeply(dir: &Path, info: &PackageInfo) -> Result<ScriptCorpus, 
                 .map_err(|reason| format!("入口 {file} 无法生成预校准上下文：{reason}"))?;
             let scope = FrameScope::for_run(&options)
                 .map_err(|reason| format!("入口 {file} 无法生成预校准作用域：{reason}"))?;
-            let texts = project_texts(
+            let mut texts = project_texts(
                 dir,
                 entry,
                 &summary,
@@ -717,9 +726,14 @@ fn check_package_deeply(dir: &Path, info: &PackageInfo) -> Result<ScriptCorpus, 
                 Some((&context, &scope, None)),
             )
             .map_err(|reason| format!("入口 {file} 与本应用的补丁不匹配：{reason}"))?;
+            // FR-37：包检也编译实际执行的反查和肩键时序。
+            let verified = corpus.version == Some("0.0.3");
+            if verified {
+                texts.main = compute::prepare(&texts.main, summary.is_wild())?;
+            }
             if compiled.is_none() {
                 compiled = Some(
-                    compile_project(dir, entry, &texts)
+                    compile_project(dir, entry, &texts, verified)
                         .map_err(|reason| format!("入口 {file}：{reason}"))?,
                 );
             }
@@ -800,6 +814,7 @@ fn compile_project(
     package: &Path,
     entry: Entry,
     texts: &ProjectTexts,
+    verified: bool,
 ) -> Result<(ecs_runtime::ScriptBundle, ecs_runtime::ScriptProgram), String> {
     let mut bundle = load_bundle(package, entry.file_name())
         .map_err(|error| format!("无法读取脚本包：{error}"))?;
@@ -817,9 +832,14 @@ fn compile_project(
     }
     let program =
         compile_bundle(&bundle).map_err(|error| format!("补丁后的工程无法编译：{error}"))?;
-    // FR-59：FRLG 运行器只提供 `@builtin.OCR`，其余未绑定的外部函数必须在首键前拒绝。
+    // FR-59：仅已核对指纹并变换过的包可以调用原生反查，其他包只开放 OCR。
+    let capabilities = if verified {
+        compute::CAPABILITIES
+    } else {
+        &["@builtin.OCR"]
+    };
     program
-        .check_external_capabilities(&["@builtin.OCR"])
+        .check_external_capabilities(capabilities)
         .map_err(|error| format!("补丁后的工程无法编译：{error}"))?;
     Ok((bundle, program))
 }
@@ -1361,14 +1381,29 @@ impl CoreGateway {
             .then(|| frlg_automation::project::split_initialization(&mut texts.main))
             .transpose()
             .map_err(|reason| GatewayError::coded("PROJECT_FAILED", reason))?;
-        let (mut bundle, program) = compile_project(root, entry, &texts)
+        // AUT.5：只改已核对入口和库指纹的本次快照，预检仍使用无设备的原包查表。
+        if verified {
+            texts.main = compute::prepare(&texts.main, probe.is_some())
+                .map_err(|reason| GatewayError::coded("PROJECT_FAILED", reason))?;
+        }
+        let (mut bundle, program) = compile_project(root, entry, &texts, verified)
             .map_err(|reason| GatewayError::coded("PROJECT_FAILED", reason))?;
         // FR-49：覆盖野生样例之外的目标/入口可能引用的全部标签。
         let mut checked = std::collections::BTreeSet::new();
         check_bundle_labels(&bundle, &program, &mut checked)
             .map_err(|reason| GatewayError::coded("PACKAGE_INVALID", reason))?;
         let initialization = probe
-            .map(|probe| init::prepare(self, root, &prepared.summary, &mut bundle, probe, ticket))
+            .map(|probe| {
+                init::prepare(
+                    self,
+                    root,
+                    &prepared.summary,
+                    prepared.options.debug_log_output == 1,
+                    &mut bundle,
+                    probe,
+                    ticket,
+                )
+            })
             .transpose()?;
         Ok(Admission {
             initialization,
@@ -3841,7 +3876,7 @@ mod tests {
                 .contains("registered.advance"),
             "{elig}"
         );
-        let err = rig.gateway.request("frlg.run", cmd).unwrap_err();
+        let err = rig.gateway.request("frlg.run", cmd.clone()).unwrap_err();
         let wire = serde_json::to_value(&err).unwrap();
         assert!(
             wire["message"]
@@ -3851,6 +3886,34 @@ mod tests {
             "{wire}"
         );
         assert_eq!(rig.presses(), 0);
+        // FRLG-01 / FR-59：未登记指纹的用户脚本不能直接声明本应用生成入口的能力。
+        for name in ["反查下一帧", "等待开场"] {
+            fs::write(
+                &entry_path,
+                format!(
+                    "EXTERN FUNC {name}($n:INT):INT FROM 'frlg'
+A 30
+$xyz = {name}(1)
+{original}"
+                ),
+            )
+            .unwrap();
+            let elig = rig
+                .gateway
+                .request("frlg.eligibility", cmd.clone())
+                .unwrap();
+            assert_eq!(elig["canRun"], false, "{elig}");
+            let reason = format!("frlg.{name}");
+            assert!(elig["reason"].as_str().unwrap().contains(&reason), "{elig}");
+            let error = rig.gateway.request("frlg.run", cmd.clone()).unwrap_err();
+            assert!(
+                serde_json::to_value(error).unwrap()["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains(&reason)
+            );
+            assert_eq!(rig.presses(), 0);
+        }
         let _ = fs::remove_dir_all(&pkg);
         if std::env::var_os("FRLG_SCRIPT_PACKAGE").is_none() {
             let _ = fs::remove_dir_all(&synthetic);
@@ -3966,7 +4029,7 @@ mod tests {
         let options = RunOptions::default();
         for entry in [Entry::Formal, Entry::Timeline] {
             let texts = project_texts(&source, entry, &summary, &options, None).unwrap();
-            let (bundle, program) = compile_project(&source, entry, &texts).unwrap();
+            let (bundle, program) = compile_project(&source, entry, &texts, false).unwrap();
             assert_eq!(bundle.entry, "main.ecs", "{entry:?}");
             let mut bad_main = bundle.clone();
             bad_main.main = ecs_assets::TextDocument::new(

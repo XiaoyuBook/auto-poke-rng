@@ -117,6 +117,60 @@ fn mean(gray: &[u8], x: usize, y: usize, w: usize, h: usize) -> f64 {
     f64::from(sum) / (w * h) as f64
 }
 
+// H15：星光段中间是窄亮带，四周黑边和上下两块蓝底同时稳定。
+// 这里仅认画面形状和相对亮度，兼容采集卡的全范围与视频范围。
+fn intro(gray: &[u8]) -> bool {
+    let bars = [
+        mean(gray, 42, 5, 230, 25),
+        mean(gray, 42, 147, 230, 25),
+        mean(gray, 4, 40, 20, 94),
+        mean(gray, 296, 40, 20, 94),
+    ];
+    let black = bars.into_iter().fold(0., f64::max);
+    if black > 24. {
+        return false;
+    }
+    let blue = mean(gray, 36, 40, 248, 12);
+    if !(26.0..=54.0).contains(&(blue - black)) || (blue - mean(gray, 36, 124, 248, 11)).abs() > 3.
+    {
+        return false;
+    }
+    let mut stars = 0;
+    let mut other = 0;
+    for (y, row) in gray.chunks_exact(320).enumerate().skip(38).take(99) {
+        for &v in &row[32..288] {
+            if v > 140 && (54..120).contains(&y) {
+                stars += 1;
+            } else if (f64::from(v) - blue).abs() > 8. {
+                other += 1;
+            }
+        }
+    }
+    (24..=1250).contains(&stars) && other < 950
+}
+
+/// H12：在 320×180 灰度图上检查四行版权和行间全黑带。尺寸异常或任一行不匹配均返回 false。
+/// 按相对时间观测，不把 Switch 的左上角或右下角标识计入文字。
+pub fn copyright(gray: &[u8]) -> bool {
+    if gray.len() != 320 * 180 || mean(gray, 125, 53, 22, 10) > 30. {
+        return false;
+    }
+    for y in [53, 70, 87, 105] {
+        let mut white = 0;
+        for row in gray.chunks_exact(320).skip(y).take(11) {
+            white += row[88..232].iter().filter(|&&v| v > 112).count();
+        }
+        if !(200..=700).contains(&white)
+            || mean(gray, 88, y - 5, 144, 3) > 30.
+            || mean(gray, 91, y, 26, 10) < 45.
+            || mean(gray, 153, y, 48, 10) < 45.
+        {
+            return false;
+        }
+    }
+    true
+}
+
 fn unique(mut hits: impl Iterator<Item = u8>, name: &str) -> Result<Option<u8>, String> {
     let first = hits.next();
     if hits.next().is_some() {
@@ -228,8 +282,18 @@ pub fn recognize(
             _ => Unknown,
         });
     }
+    if intro(gray) {
+        return Ok(Intro);
+    }
     if title.hit && press.hit && mean(gray, 67, 8, 115, 82) < 126. {
-        return Ok(Title);
+        // H18：待机和标题淡入时，标志相关度也能达到 0.99，但直采对比度约为
+        // 正常值的四分之一。按标志区域的亮度标准差区分，兼容黑电平整体偏移。
+        write!(log, " 标题对比度={:.1}", title.deviation).unwrap();
+        return Ok(if title.deviation < 40. {
+            DimTitle
+        } else {
+            Title
+        });
     }
     if resume.hit
         && badges.hit

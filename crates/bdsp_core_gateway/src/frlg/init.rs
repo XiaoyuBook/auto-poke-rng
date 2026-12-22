@@ -151,6 +151,7 @@ pub(crate) struct Initialization {
     shortcut: u8,
     seed_mode: u8,
     templates: Templates,
+    debug: bool,
     #[cfg(test)]
     pub(super) already_at_map: bool,
 }
@@ -159,6 +160,7 @@ pub(super) fn prepare(
     gateway: &CoreGateway,
     root: &Path,
     plan: &PlanSummary,
+    debug: bool,
     bundle: &mut ScriptBundle,
     probe: String,
     ticket: Option<&crate::script::FrlgTicket<'_>>,
@@ -185,6 +187,7 @@ pub(super) fn prepare(
         dir: root.to_owned(),
         shortcut,
         seed_mode: plan.seed_mode,
+        debug,
         templates: templates(bundle)
             .map_err(|reason| GatewayError::coded("PACKAGE_INVALID", reason))?,
     })
@@ -242,24 +245,44 @@ fn match_template(
     Ok(best)
 }
 
+// FRLG-01：英文火红的 3:2 画面两边留黑。画幅只用来延长片头观察期，
+// 低亮度暗转、纯黑和全幅彩条均不能独自触发后续动作。
+fn game_visible(gray: &[u8]) -> bool {
+    let mut visible = 0;
+    for row in gray.chunks_exact(320) {
+        if row[..20].iter().chain(&row[300..]).any(|&v| v > 28) {
+            return false;
+        }
+        // H15：直采星空背景约 45，范围拉伸后约 35，首颗星只有约 200 个亮点。
+        visible += row[25..295].iter().filter(|&&v| v > 30).count();
+    }
+    visible > 320
+}
+
+// 初始化与正式开场共享 6:1 缩略图和灰度色阶。
+pub(super) fn thumbnail(view: ImageView<'_>) -> Result<vision_ops::pixel::GrayImage, String> {
+    opaque(view)
+        .and_then(|image| image.resize_box(320, 180))
+        .map(|image| image.to_gray())
+        .map_err(|e| e.to_string())
+}
+
 fn recognize(
     view: ImageView<'_>,
     templates: &Templates,
     scores: &mut String,
     check: impl Fn() -> Result<(), String>,
-) -> Result<Screen, String> {
+) -> Result<(Screen, bool), String> {
     check()?;
-    let gray = opaque(view)
-        .and_then(|image| image.resize_box(320, 180))
-        .map_err(|e| e.to_string())?
-        .to_gray();
+    let gray = thumbnail(view)?;
     check()?;
     // AUT.3：同一张原帧同时求完一组候选，避免移动高亮时混入下一帧。
-    vision::recognize(
+    let screen = vision::recognize(
         gray.bytes(),
         |name| match_template(view, &templates[name], &check),
         scores,
-    )
+    )?;
+    Ok((screen, game_visible(gray.bytes())))
 }
 
 // FRLG-01：关键区域使用 320×180 参考坐标。逐行光标单独比较，不能让背景稀释跳行差异。
@@ -304,7 +327,14 @@ fn same_regions(source: Screen, basis: &RawFrame, current: &RawFrame) -> Result<
             vision::CLOSE_EDGES[1],
         ],
         User => &[[17, 82, 50, 11], [220, 163, 93, 13], [80, 98, 158, 6]],
-        Title => &[[86, 62, 78, 36], [76, 139, 98, 10]],
+        // H15：星星每帧移动，只对比动画上下黑边和不会被星星遮住的蓝底。
+        Intro => &[
+            [40, 8, 240, 20],
+            [36, 40, 248, 12],
+            [36, 124, 248, 11],
+            [40, 149, 240, 18],
+        ],
+        DimTitle | Title => &[[86, 62, 78, 36], [76, 139, 98, 10]],
         Continue => &[[54, 13, 59, 15], [54, 81, 52, 16], [54, 117, 60, 14]],
         Recap => &[[30, 2, 134, 15]],
         Map => &[
@@ -344,6 +374,7 @@ struct Port<'a> {
     gate: &'a RunGate<'a>,
     sink: &'a mut dyn GamepadSink,
     templates: &'a Templates,
+    debug: bool,
     video: &'a super::VideoWatch,
     frame: Option<Arc<RawFrame>>,
     scores: String,
@@ -372,7 +403,7 @@ impl Port<'_> {
         Ok(frame)
     }
 
-    fn analyze(&mut self, frame: Arc<RawFrame>, deadline: u64) -> Result<Screen, String> {
+    fn analyze(&mut self, frame: Arc<RawFrame>, deadline: u64) -> Result<(Screen, bool), String> {
         self.frame = Some(frame.clone());
         let frame_id = format!(
             "代={} 帧={} 采集={} ms",
@@ -448,10 +479,11 @@ impl Device for Port<'_> {
             if frame.captured_at_ms <= after {
                 continue;
             }
-            let screen = self.analyze(frame.clone(), deadline)?;
+            let (screen, game_visible) = self.analyze(frame.clone(), deadline)?;
             return Ok(Observation {
                 seq: frame.frame_seq,
                 captured_ms: frame.captured_at_ms,
+                game_visible,
                 screen,
             });
         }
@@ -465,7 +497,7 @@ impl Device for Port<'_> {
             .latest_meta(self.generation)
             .map_err(|e| e.to_string())?;
         let frame = self.read(meta.frame_seq)?;
-        self.analyze(frame, deadline)
+        self.analyze(frame, deadline).map(|(screen, _)| screen)
     }
 
     fn agrees(&mut self, source: Screen) -> Result<bool, String> {
@@ -519,9 +551,12 @@ impl Device for Port<'_> {
         };
         let input = match key {
             Key::Home => button("HOME"),
+            Key::LClick => button("LCLICK"),
             Key::A => button("A"),
             Key::B => button("B"),
             Key::X => button("X"),
+            // FRLG-01：从 BAG 下方开始时向上逐行回到检查入口。
+            Key::Up => stick(128, 0),
             Key::Down => stick(128, 255),
             Key::Right => stick(255, 128),
             Key::Left => stick(0, 128),
@@ -559,7 +594,12 @@ impl Device for Port<'_> {
         {
             hook(self.gateway);
         }
-        log(self.gateway, format!("{message} {}", self.scores));
+        // 正常运行只报告完成的步骤。完整分数由调试开关控制，故障始终保留现场。
+        if self.debug || message.contains("Err(") {
+            log(self.gateway, format!("{message} {}", self.scores));
+        } else if message.starts_with("初始化结束") {
+            log(self.gateway, message.to_owned());
+        }
     }
 }
 
@@ -586,6 +626,7 @@ impl Initialization {
             sink,
             video,
             templates: &self.templates,
+            debug: self.debug,
             frame: None,
             scores: String::new(),
         };
@@ -683,6 +724,14 @@ fn recorded_package_and_frames() {
     let raw = std::fs::read(dir.join("gray320.raw")).unwrap();
     assert_eq!(raw.len(), 3130 * 320 * 180);
     for (i, gray) in raw.chunks_exact(320 * 180).enumerate() {
+        // H12：两次启动标识可以重叠，四行文字完全亮起的任一帧都能授时。
+        if (625..=720).contains(&i) || !(590..=750).contains(&i) {
+            assert_eq!(
+                vision::copyright(gray),
+                (625..=720).contains(&i),
+                "版权 F{i}"
+            );
+        }
         check_map(
             "F",
             i,
@@ -700,6 +749,7 @@ fn recorded_package_and_frames() {
             21..=22 => Close,
             27..=31 => Closed,
             33..=37 => User,
+            66..=69 => Intro,
             80..=85 | 88..=92 => Title,
             99..=102 => Continue,
             107..=112 | 117..=121 | 126 | 133 => Recap,
@@ -733,8 +783,21 @@ fn recorded_package_and_frames() {
         )
         .unwrap();
         let mut log = String::new();
-        let got = recognize(view, &templates, &mut log, || Ok(())).unwrap();
+        let (got, visible) = recognize(view, &templates, &mut log, || Ok(())).unwrap();
+        if matches!(
+            expected,
+            Intro | Title | Continue | Recap | Map | Items | Keys
+        ) {
+            assert!(visible, "P{i} 应有游戏画幅");
+        }
         let gray = image.resize_box(320, 180).unwrap().to_gray();
+        if (51..=59).contains(&i) || !(49..=62).contains(&i) {
+            assert_eq!(
+                vision::copyright(gray.bytes()),
+                (51..=59).contains(&i),
+                "版权 P{i}"
+            );
+        }
         check_map("P", i, gray.bytes(), expected == Map);
         if got != expected {
             if errors.len() < 4 {
@@ -827,6 +890,7 @@ pub(super) fn unknown_screen_fixture(dir: &Path) -> Initialization {
         shortcut: 1,
         seed_mode: 0,
         templates: Templates::new(),
+        debug: false,
     }
 }
 
@@ -834,6 +898,19 @@ pub(super) fn unknown_screen_fixture(dir: &Path) -> Initialization {
 mod tests {
     use super::*;
     use video_hub::{PixelFormat, PlaneLayout};
+
+    // H10：纯黑和全幅测试卡没有游戏信号；画面出现在 3:2 区域才延长等待。
+    #[test]
+    fn intro_layout_requires_visible_content_and_dark_sidebars() {
+        for level in [0, 16, 28, 29, 64, 255] {
+            let mut gray = vec![level; 320 * 180];
+            assert!(!game_visible(&gray));
+            for row in gray.chunks_exact_mut(320) {
+                row[25..295].fill(35);
+            }
+            assert_eq!(game_visible(&gray), level <= 28);
+        }
+    }
 
     #[test]
     fn map_uses_rgb_even_when_capture_alpha_is_zero() {
@@ -859,7 +936,9 @@ mod tests {
             )
             .unwrap();
             assert_eq!(
-                recognize(view, &Templates::new(), &mut String::new(), || Ok(())).unwrap(),
+                recognize(view, &Templates::new(), &mut String::new(), || Ok(()))
+                    .unwrap()
+                    .0,
                 Screen::Map,
                 "alpha={alpha}"
             );
@@ -982,6 +1061,7 @@ mod tests {
             gate: &gate,
             sink: &mut Offline,
             templates: &Templates::new(),
+            debug: false,
             video: &super::super::VideoWatch::default(),
             frame: Some(old),
             scores: String::new(),

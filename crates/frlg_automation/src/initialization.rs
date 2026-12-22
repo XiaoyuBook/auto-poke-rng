@@ -23,6 +23,8 @@ pub enum Screen {
     Close,
     Closed,
     User,
+    Intro,
+    DimTitle,
     Title,
     Continue,
     Recap,
@@ -49,6 +51,8 @@ impl Screen {
             Self::Playing => "HOME 正在游玩".into(),
             Self::Close => "关闭确认（选中关闭）".into(),
             Self::Closed => "HOME 游戏已关闭".into(),
+            Self::Intro => "开场动画".into(),
+            Self::DimTitle => "待机标题".into(),
             Self::Title => "PRESS START".into(),
             Self::Continue => "CONTINUE 高亮".into(),
             Self::Map => "静止地图".into(),
@@ -65,9 +69,11 @@ impl Screen {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     Home,
+    LClick,
     X,
     A,
     B,
+    Up,
     Down,
     Right,
     Left,
@@ -78,6 +84,8 @@ pub enum Key {
 pub struct Observation {
     pub seq: u64,
     pub captured_ms: u64,
+    /// 当前帧有游戏画幅。只用于区分片头等待与无信号，不能作为按键依据。
+    pub game_visible: bool,
     pub screen: Screen,
 }
 
@@ -145,6 +153,7 @@ impl Run<'_> {
         let mut previous = Screen::Unknown;
         let mut count = 0;
         let mut since = 0;
+        let mut saw_game = false;
         loop {
             self.device.check()?;
             if self.device.now_ms() >= deadline {
@@ -163,7 +172,18 @@ impl Run<'_> {
                 continue;
             }
             let screen = frame.screen;
-            if screen == Screen::Unknown || screen == self.screen {
+            // H10：片头会跨越无信号的 4 秒期限。有游戏画幅时继续等标题，
+            // 画幅本身不授权按键。错源和纯黑无须等满整段启动预算。
+            saw_game |= frame.game_visible || screen != Screen::Unknown;
+            if self.screen == Screen::Unknown && !saw_game && frame.captured_ms - after >= 4000 {
+                return Err("等待超时，4 秒内没有识别到游戏或 HOME，请检查视频源".into());
+            }
+            // H18：开场自然淡入也会经过相同的低对比度轮廓。只在启动起点允许唤醒，
+            // 已确认上一页时继续等完整标题，避免过渡帧把一次 A 变成两次。
+            if screen == Screen::Unknown
+                || screen == self.screen
+                || (screen == Screen::DimTitle && self.screen != Screen::Unknown)
+            {
                 count = 0;
                 continue;
             }
@@ -178,7 +198,18 @@ impl Run<'_> {
             count += 1;
             // HOME 关闭动画可能暂时遮住游玩标志，必须同时满足前景判据并连续三帧。
             // FRLG-01：采集和串口各有延迟。目标页连续稳定至少 100 ms 才能提交下一键。
-            if frame.captured_ms.saturating_sub(since) >= 100
+            // H11 / FRLG-01：读档先露出约 800 ms 的完整地图，随后才滑入地名。此时游戏会吞 X。
+            // 要求开菜单前的地图连续覆盖该空档，遮挡即重计；退出菜单交接沿用常规跨度。
+            let stable_ms = if screen == Screen::Map
+                && matches!(
+                    self.screen,
+                    Screen::Unknown | Screen::Continue | Screen::Recap
+                ) {
+                1000
+            } else {
+                100
+            };
+            if frame.captured_ms.saturating_sub(since) >= stable_ms
                 && count >= if screen == Screen::Closed { 3 } else { 2 }
             {
                 self.screen = screen;
@@ -204,7 +235,11 @@ impl Run<'_> {
                 let held = self.device.press(
                     self.screen,
                     key,
-                    if key == Key::Home { 100 } else { 50 },
+                    match key {
+                        Key::Home => 100,
+                        Key::LClick => 120,
+                        _ => 50,
+                    },
                     start + budget_ms,
                 );
                 // SPEC-LOCK：停止或断流可能发生在按住期间，先归中再交给统一收尾。
@@ -232,33 +267,87 @@ impl Run<'_> {
 
     fn start(&mut self) -> Result<(), String> {
         use Screen::*;
-        self.step(None, "静止地图或 HOME", 4000, |s| {
-            matches!(s, Map | Playing | Closed)
-        })?;
-        if self.screen == Map {
-            self.step(Some(Key::Home), "已选中目标的 HOME", 4000, |s| {
-                matches!(s, Playing | Closed)
-            })?;
-        }
+        // FRLG-01：从当前画面接续。已错过可跳过的星光片头时等游戏自行进入标题。
+        self.step(
+            None,
+            "识别启动画面、静止地图或菜单",
+            60000,
+            |s| {
+                matches!(
+                    s,
+                    Map | Menu(0..=6)
+                        | Playing
+                        | Closed
+                        | Intro
+                        | DimTitle
+                        | Title
+                        | Continue
+                        | Recap
+                        | Items
+                        | Keys
+                        | Options(..)
+                )
+            },
+        )?;
         if self.screen == Playing {
             self.to(Key::X, Close, 4000)?;
             self.to(Key::A, Closed, 60000)?;
         }
-        // 免选人时直接等标题。整个片头没有按键，也不使用目标 Seed 的等待量。
-        self.step(Some(Key::A), "选择用户或 PRESS START", 60000, |s| {
-            matches!(s, User | Title)
-        })?;
+        // FRLG-01：标题和读档入口已经处在本次游戏的启动流程中。自检按可见画面前进，
+        // 目标 Seed 的定时留给正式轮，避免重复重开和在封面等待整段 Seed 时间。
+        if self.screen == Closed {
+            self.step(
+                Some(Key::A),
+                "选择用户、开场动画或 PRESS START",
+                60000,
+                |s| matches!(s, User | Intro | Title),
+            )?;
+        }
         if self.screen == User {
+            self.step(Some(Key::A), "开场动画或 PRESS START", 60000, |s| {
+                matches!(s, Intro | Title)
+            })?;
+        }
+        if self.screen == Intro {
+            // H15：只在星光动画连续确认后跳过一次。按键未生效时仍等自然播放到标题。
             self.to(Key::A, Title, 60000)?;
         }
-        self.to(Key::A, Continue, 6000)?;
-        self.step(Some(Key::A), "回忆或静止地图", 15000, |s| {
-            matches!(s, Recap | Map)
-        })?;
-        if self.screen == Recap {
-            self.to(Key::B, Map, 5000)?;
+        if self.screen == DimTitle {
+            // H18：待机标题可能只消费第一键来恢复亮度。LCLICK 与原版唤醒键一致，
+            // 不确认游戏选项。仍需全亮标题和 PRESS START 同时稳定才发 A。
+            self.to(Key::LClick, Title, 6000)?;
         }
-        self.to(Key::X, Menu(0), 4000)
+        if self.screen == Title {
+            self.to(Key::A, Continue, 6000)?;
+        }
+        if self.screen == Continue {
+            self.step(Some(Key::A), "回忆或静止地图", 15000, |s| {
+                matches!(s, Recap | Map)
+            })?;
+        }
+        if self.screen == Recap {
+            self.to(Key::B, Map, 15000)?;
+        }
+        if self.screen == Map {
+            self.step(Some(Key::X), "主菜单", 4000, |s| {
+                matches!(s, Menu(0..=6))
+            })?;
+        }
+        Ok(())
+    }
+
+    // FRLG-01：游戏会记住上次菜单光标。逐行核对，经过 SAVE 只许移动。
+    fn select_menu(&mut self, target: u8) -> Result<(), String> {
+        let Screen::Menu(row) = self.screen else {
+            return Err("等待主菜单光标".into());
+        };
+        for next in (target..row).rev() {
+            self.to(Key::Up, Screen::Menu(next), 1000)?;
+        }
+        for next in row + 1..=target {
+            self.to(Key::Down, Screen::Menu(next), 1000)?;
+        }
+        Ok(())
     }
 
     fn settings(&mut self) -> Result<[u8; 4], String> {
@@ -277,22 +366,32 @@ impl Run<'_> {
 
     fn inspect(&mut self, shortcut: bool, stereo: bool) -> Result<(), String> {
         use Screen::*;
-        self.to(Key::Down, Menu(1), 1000)?;
-        self.to(Key::Down, Menu(2), 1000)?;
+        // H10：从打开的设置页回到对应菜单行，按实际背包页核对糖果和快捷。
+        if matches!(self.screen, Options(..)) {
+            self.to(Key::B, Menu(5), 4000)?;
+        }
         if shortcut {
-            self.to(Key::A, Items, 4000)?;
+            if !matches!(self.screen, Items | Keys) {
+                self.select_menu(2)?;
+                self.step(Some(Key::A), "ITEMS 或 KEY ITEMS", 4000, |s| {
+                    matches!(s, Items | Keys)
+                })?;
+            }
+            if self.screen == Keys {
+                self.to(Key::Left, Items, 3000)?;
+            }
             self.step(
                 Some(Key::Right),
                 "KEY ITEMS 首行 TEACHY TV 唯一 SEL，否则请手动登记",
                 3000,
                 |s| s == Keys,
             )?;
+        }
+        if matches!(self.screen, Items | Keys) {
             // FRLG-01：退包黑屏中第二次 B 可能无效。等 BAG 返回，直接逐格走到 OPTION。
             self.to(Key::B, Menu(2), 4000)?;
         }
-        for row in 3..=5 {
-            self.to(Key::Down, Menu(row), 1000)?;
-        }
+        self.select_menu(5)?;
         let mut values = self.settings()?;
         let target = [0, 0, u8::from(stereo), 0];
         let changed = values != target;
