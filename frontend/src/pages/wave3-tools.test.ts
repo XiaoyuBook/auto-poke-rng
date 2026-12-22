@@ -298,7 +298,7 @@ describe('SPEC-22/24/28 自动 TID 与记录', () => {
     await flush();
     const config = render() as Element;
     const configTree = mount(() => (config.type as (props: Element['props']) => ReactNode)(config.props))(false);
-    expect(nodes(configTree).find((node) => node.props['aria-label'] === '搜索范围')?.props.max).toBe(1_000_000_000);
+    expect(nodes(configTree).find((node) => node.props.id === 'tid-range')?.props.max).toBe(1_000_000_000);
     expect(nodes(configTree).some((node) => node.props['data-testid'] === 'tid-ocr-enabled')).toBe(false);
     expect(text(configTree)).toContain('人工核对');
     const { render: renderOcr } = await ocrPage([]);

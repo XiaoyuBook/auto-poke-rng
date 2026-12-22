@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FrlgEntry, FrlgOptions, FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgRunSupport, FrlgSettings } from '../contract/types';
 import { errorText } from '../lib/frames';
-import { api, frlgPreparing, setState, toast, useStore } from '../store';
-import { HintIcon, NumInput, rowKey, Seg, Sprite, useHoverPin } from '../ui/common';
+import { api, frlgPreparing, frlgRunning, setState, toast, useStore } from '../store';
+import { HintIcon, NumInput, rowKey, Seg, Sprite, TargetTint, useHoverPin } from '../ui/common';
+import { RunStage } from '../ui/LiveStage';
+import { LiveLog } from '../ui/Shell';
+import { fmtInt } from '../lib/format';
 import { I, Spinner } from '../ui/icons';
 import { NATURES, STATS_SHORT } from '../data/game';
 import { activeFrlgSave, frlgGameLabel } from '../lib/frlg-saves';
@@ -249,9 +252,10 @@ export function FrlgPage() {
   const [planError, setPlanError] = useState('');
   const preparing = useStore(frlgPreparing);
   const [runError, setRunError] = useState('');
-  const [project, setProject] = useState('');
-  /** 本页成功启动时的方案快照，运行条用它显示目标；切页后重新挂载时为空，只显示运行状态。 */
-  const [launched, setLaunched] = useState<{ pokemon: string; pokemonKey: string; seed: string; advances: number; entry: FrlgEntry; save: string } | null>(null);
+  // 最近一次成功启动的方案快照，切页返回后仍可显示；其他窗口启动的流程没有快照，只显示运行状态。
+  const launched = useStore((s) => s.frlgRun);
+  const project = launched?.project ?? '';
+  const flowRunning = useStore(frlgRunning);
   const [searchOpen, setSearchOpen] = useState(false);
   const [tuneOpen, setTuneOpen] = useState(false);
   const checkPop = useHoverPin();
@@ -426,7 +430,8 @@ export function FrlgPage() {
   const start = async () => {
     if (!plan || blocker) return;
     // 请求发出到后端登记准备期之间，侧栏锁住游戏切换，切页返回后也据此保留停止按钮（FR-34、FR-57）。
-    setState(() => ({ frlgStarting: true }));
+    const previous = launched;
+    setState(() => ({ frlgStarting: true, frlgRun: null }));
     setRunError('');
     const { run: options, saved } = startOptions(runOptions, plan.runSupport);
     const payloadRequest = submittedRequest(request);
@@ -435,12 +440,13 @@ export function FrlgPage() {
       const result = await api().request('frlg.run', {
         packageDir: packageDir.trim(), entry, request: payloadRequest, planId: plan.planId, options, supervision,
       });
-      setProject(result.project);
       const pokemonKey = plan.target?.pokemon ?? request.pokemon;
-      setLaunched({ pokemon: zhSpecies(pokemonKey), pokemonKey, seed: plan.initial_seed.seed, advances: plan.initial_seed.advances, entry, save: save?.name ?? '' });
+      setState(() => ({ frlgRun: { project: result.project, pokemon: zhSpecies(pokemonKey), pokemonKey, seed: plan.initial_seed.seed, advances: plan.initial_seed.advances, entry, save: save?.name ?? '' } }));
       toast('已生成工程并开始运行', 'good');
       persist({ packageDir: packageDir.trim(), request: payloadRequest, options: saved, entry, supervision });
     } catch (error) {
+      // 没能启动时，上次生成的工程路径仍然有效，继续显示。
+      setState(() => ({ frlgRun: previous }));
       setRunError(errorText(error));
     } finally {
       setState(() => ({ frlgStarting: false }));
@@ -486,42 +492,67 @@ export function FrlgPage() {
   // 搜索要等当前存档写入请求，否则会按旧的游戏或 ID 计算。
   const searchBlocked = !request.pokemon ? '先选择目标' : !saveSynced ? '正在读取存档' : '';
   const launchedId = launched ? options.species.indexOf(launched.pokemonKey) : -1;
+  const requestId = options.species.indexOf(request.pokemon);
+  // 火叶流程运行时与其他任务共用同一种运行页：画面在上，本次方案在下，日志在右，停止常驻页底。
+  // 脚本页启动的普通脚本不属于这里，配置照常显示，只在页首提示手柄被占用。
+  if (flowRunning) return (
+    <div className="live-page" data-testid="frlg-page">
+      <TargetTint id={launchedId > 0 ? launchedId : requestId > 0 ? requestId : undefined} />
+      <div className="run-view run" data-testid="frlg-live">
+        <div className="live-main">
+          <RunStage />
+          <section className={'console' + (stopping ? ' stopping' : '')} data-tour="run-hero">
+            <div className="console-h">
+              {launched && <span className="run-tile">{launchedId > 0 ? <Sprite id={launchedId} size="lg" label={launched.pokemon} /> : <I.target s={24} />}</span>}
+              <div className="console-t">
+                <div className="run-meta">
+                  <h1>{launched?.pokemon ?? '一键乱数'}</h1>
+                  {launched && <><span>{launched.entry === 'formal' ? '正式版' : '时间轴版'}</span><span>{launched.save}</span></>}
+                </div>
+                <div className="what" aria-live="polite">{stopping ? '正在停止…' : '正在运行'}<small>流程按毫秒定 Seed，只能停止，不能暂停</small></div>
+              </div>
+              {launched && <div className="big"><small>目标帧</small>{fmtInt(launched.advances)}</div>}
+            </div>
+            <dl className="metrics frlg-run-facts">
+              {launched && <div className="metric"><dt>初始 Seed</dt><dd className="mono sig">{launched.seed}</dd></div>}
+              {script.line !== undefined && <div className="metric"><dt>正在执行</dt><dd className="num">第 {script.line} 行</dd></div>}
+              {script.file && <div className="metric"><dt>脚本</dt><dd className="ellipsis" title={script.file}>{script.file}</dd></div>}
+            </dl>
+          </section>
+        </div>
+        <aside className="live-side" aria-label="运行日志">
+          <div className="grp run-log"><LiveLog /></div>
+          {project && <div className="dim mono frlg-project">工程：{project}</div>}
+        </aside>
+        <div className="actionbar run-bar">
+          <span className="ab-status">
+            {stopping ? <Spinner /> : <span className="dot sig live" />}
+            <span className="ab-t"><b>{stopping ? '正在释放控制器…' : '脚本运行中'}</b><small>停止后手柄归中</small></span>
+          </span>
+          <span className="sp" />
+          {stopControl}
+        </div>
+      </div>
+    </div>
+  );
   return (
     <div className="page hunt-cfg frlg-cfg" data-testid="frlg-page">
+      <TargetTint id={requestId > 0 ? requestId : undefined} />
       <div className="page-hero">
         <div className="page-hero-t">
           <h1>一键乱数</h1>
-          <span className="sub">选好目标并搜索方案，再用原版 2.0 脚本包生成工程运行。</span>
         </div>
       </div>
 
-      {(running || preparing) && (
+      {(preparing || running) && (
         <section className="gsec frlg-live" data-testid="frlg-live" aria-live="polite">
           <div className="grp">
             <div className="frlg-live-h">
-              {launched && <span className="tgt-tile">{launchedId > 0 ? <Sprite id={launchedId} label={launched.pokemon} /> : <I.target s={18} />}</span>}
               <div className="frlg-live-t">
-                <b>
-                  {stopping || preparing && !running ? <Spinner s={13} /> : <span className="dot sig frlg-pulse" />}
-                  {stopping ? '正在停止…' : running ? '正在运行' : '正在生成工程'}
-                  {launched && <span className="frlg-live-name">{launched.pokemon}</span>}
-                </b>
-                <small className="dim">
-                  {running
-                    ? <>流程按毫秒定 Seed，只能停止不能暂停{script.line ? `。当前第 ${script.line} 行` : ''}{script.file ? `（${script.file}）` : ''}</>
-                    : '停止后不会启动，也不会再向主机发键。'}
-                </small>
+                <b><Spinner s={13} />{stopping ? '正在停止…' : preparing ? '正在生成工程' : '另一个脚本正在运行'}{!preparing && script.file && <span className="frlg-live-name">{script.file}</span>}</b>
+                <small className="dim">{preparing ? '停止后不会启动，也不会再向主机发键。' : '脚本结束或停止后才能启动一键乱数。'}</small>
               </div>
             </div>
-            {launched && (
-              <dl className="metrics frlg-metrics">
-                <div className="metric"><dt>初始 Seed</dt><dd className="mono sig">{launched.seed}</dd></div>
-                <div className="metric"><dt>目标帧数</dt><dd className="num gold">{launched.advances}</dd></div>
-                <div className="metric"><dt>入口</dt><dd>{launched.entry === 'formal' ? '正式版' : '时间轴版'}</dd></div>
-                <div className="metric"><dt>存档</dt><dd className="frlg-live-save">{launched.save}</dd></div>
-              </dl>
-            )}
-            {project && <div className="dim mono frlg-project">工程：{project}</div>}
           </div>
         </section>
       )}
@@ -548,7 +579,7 @@ export function FrlgPage() {
             <div className="grp">
               {/* 低频设置默认收起；打开「指定 Seed 与帧数」时保持展开，玩家能看到正在使用的直连输入。 */}
               <button className="lrow lrow-btn" onClick={() => setSearchOpen(!searchShown)} aria-expanded={searchShown} disabled={!!request.directMode && searchShown} data-testid="frlg-search-fold">
-                <span className="lrow-k">帧数范围与 Seed 模式</span>
+                <span className="lrow-k">搜索范围</span>
                 {!searchShown && <span className="lrow-v num">{searchSummary}</span>}
                 <I.chevron s={14} className="lrow-chev" style={{ transform: searchShown ? 'rotate(90deg)' : undefined }} />
               </button>
@@ -709,11 +740,11 @@ export function FrlgPage() {
           </section>
         </div>
 
-        {(script.error || runError || (project && !running && !preparing)) && (
+        {(script.error || runError || (project && !preparing && !running)) && (
           <section className="gsec cfg-wide col" style={{ gap: 6 }}>
             {script.error && <div className="callout warn" role="alert">{script.error.file}:{script.error.line} {script.error.message}</div>}
             {runError && <div className="callout warn" role="alert">{runError}</div>}
-            {project && !running && !preparing && <div className="dim mono frlg-project">上次生成的工程：{project}</div>}
+            {project && !preparing && !running && <div className="dim mono frlg-project">上次生成的工程：{project}</div>}
           </section>
         )}
       </div>
@@ -721,7 +752,7 @@ export function FrlgPage() {
       {/* 底部操作栏与定点配置一致：左边选运行入口，右边是启动检查与「生成并运行」。清单与按钮共用 runChecks 的判定（R.3）。 */}
       <div className="actionbar hunt-bar frlg-bar" data-testid="frlg-actionbar">
         <div className="ab-opts">
-          <Seg label="入口" value={entry} onChange={setEntry} disabled={running || preparing}
+          <Seg label="入口" value={entry} onChange={setEntry} disabled={preparing}
             options={[{ v: 'formal', l: '正式版', tip: '按原版流程运行。' }, { v: 'timeline', l: '时间轴版', tip: '按原版流程运行，另外输出时间轴。' }]} />
         </div>
         <span className="sp" />
@@ -729,10 +760,10 @@ export function FrlgPage() {
           onFocus={checkPop.show} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) checkPop.hide(); }}>
           <button type="button" className={'ab-check-btn' + (checkPop.pinned ? ' on' : '')} aria-expanded={checkPop.open} aria-controls="frlg-checks" aria-pressed={checkPop.pinned}
             onClick={checkPop.toggle} data-testid="frlg-launch-check">
-            {running || preparing ? (
+            {preparing ? (
               <span className="ab-status">
                 <span className={'dot ' + (stopping ? 'warn' : 'sig')} />
-                <span className="ab-t"><b>{stopping ? '正在停止…' : running ? '正在运行' : '正在生成工程'}</b><small>只能停止，不能暂停</small></span>
+                <span className="ab-t"><b>{stopping ? '正在停止…' : '正在生成工程'}</b><small>停止后不会启动</small></span>
               </span>
             ) : open.length > 0 ? (
               <span className="blocker" data-testid="frlg-blocker">
@@ -765,7 +796,7 @@ export function FrlgPage() {
             </div>
           </div>
         </div>
-        {!running && <button className="btn primary lg" data-testid="frlg-run" disabled={preparing || !!blocker} title={blocker || undefined} onClick={start}>{preparing ? <Spinner /> : <I.play s={15} />}生成并运行</button>}
+        <button className="btn primary lg" data-testid="frlg-run" disabled={preparing || !!blocker} title={blocker || undefined} onClick={start}>{preparing ? <Spinner /> : <I.play s={15} />}生成并运行</button>
         {stopControl}
       </div>
     </div>

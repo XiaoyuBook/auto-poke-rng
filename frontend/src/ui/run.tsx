@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Candidate, ControllerNeutral, Phase, StopReport, TimelineItem } from '../contract/types';
 import { api, etaNow, isBlinkPhase, navigate, openLog, pastTrigger, projectedAdv, stopTask, targetEtaNow, taskStopping, type TaskView } from '../store';
 import { errorText } from '../lib/frames';
 import { fmtClock, fmtDuration, fmtElapsed, fmtInt, tid6 } from '../lib/format';
 import { I, Spinner } from './icons';
-import { IvCell, Seed, Shiny, Sprite, useNow } from './common';
+import { IvCell, Seed, Seg, Shiny, Sprite, useNow } from './common';
 import { NATURES, STATS_SHORT, spName } from '../data/game';
-import { PALETTE } from './palette';
 
 // ───────── 阶段条 ─────────
 export const HUNT_PHASES: Array<{ k: Phase[]; l: string }> = [
@@ -92,7 +91,7 @@ export function PhaseStrip({ phases, phase, stopped, startSkip, progress }: { ph
 // ───────── Adv 轴 ─────────
 // SPEC-03/07/14：进度轴只显示后台上报的帧数。放大短区间只影响绘图，不改倒计时和触发帧。
 // SPEC-14：取名按目标 Adv 提前启动，不涉及宝可梦遭遇。图例和配置页使用相同含义。
-export function AdvAxis({ p, delay, waitFrames, delayLabel = '按键到遭遇的延迟', triggerLabel = '触发帧', targetLabel = '目标 Adv' }: { p: NonNullable<TaskView['progress']>; delay: number; waitFrames: number; delayLabel?: string; triggerLabel?: string; targetLabel?: string }) {
+export function AdvAxis({ p, delay, waitFrames, delayLabel = '按键到遭遇的延迟', triggerLabel = '触发帧', targetLabel = '目标 Adv', children }: { p: NonNullable<TaskView['progress']>; delay: number; waitFrames: number; delayLabel?: string; triggerLabel?: string; targetLabel?: string; children?: ReactNode }) {
   const start = p.waitStartAdv;
   // SPEC-07/14：顺延后可能只等一帧。两个非空区间各留至少 18% 放标签，
   // 同帧的触发点与端点合并，不能为了显示宽度画出不存在的 delay。
@@ -106,24 +105,47 @@ export function AdvAxis({ p, delay, waitFrames, delayLabel = '按键到遭遇的
   const cur = Math.min(1, Math.max(0, pos(p.currentAdv)));
   const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
   return (
-    <div>
+    <div className="ruler">
       <div className="axis" data-testid="adv-axis">
         <div className="axis-track">
-          <div className="axis-fill" style={{ width: pct(cur) }} />
+          {/* 刻度按真实帧数取整步长，放大过的区间刻度自然更疏，一眼能看出两段比例不同。 */}
+          <span className="axis-ticks" style={{ left: 0, width: pct(trigger), ...tickSize(lead) }} />
+          <span className="axis-ticks" style={{ left: pct(trigger), right: 0, ...tickSize(tail) }} />
           {waitFrames > 0 && <div className="axis-seg wait" style={{ left: pct(trigger), width: pct(pos(p.triggerAdv + waitFrames) - trigger) }} title={`撞闪脚本内部等待 _闪帧 ${waitFrames}`} />}
           {delay > 0 && <div className="axis-seg delay" style={{ left: pct(pos(p.triggerAdv + waitFrames)), width: pct(1 - pos(p.triggerAdv + waitFrames)) }} title={`本轮 delay ${delay}`} />}
+          <div className="axis-fill" style={{ width: pct(cur) }} />
           <div className="axis-mark bottom" style={{ left: 0, transform: 'none', alignItems: 'flex-start' }}><span className="num">{fmtInt(start)}</span><span className="dim">{trigger === 0 ? `开始等待 · ${triggerLabel}` : '开始等待'}</span></div>
-          <div className="axis-mark cur" style={{ left: pct(cur), top: -26, ...(cur < 0.1 ? { transform: 'none', alignItems: 'flex-start' } : cur > 0.9 ? { transform: 'translateX(-100%)', alignItems: 'flex-end' } : {}) }}><span className="num">当前 {fmtInt(p.currentAdv)}</span></div>
           {lead > 0 && tail > 0 && <div className="axis-mark trig bottom" style={{ left: pct(trigger) }}><span className="num">{fmtInt(p.triggerAdv)}</span><span>{triggerLabel}</span></div>}
           <div className="axis-mark tgt bottom" style={{ left: '100%', transform: 'translateX(-100%)', alignItems: 'flex-end' }}><span className="num">{fmtInt(p.targetAdv)}</span><span>{tail === 0 ? `${triggerLabel} · ${targetLabel}` : targetLabel}</span></div>
+          <span className="axis-goal" />
+          <span className="axis-needle" style={{ left: pct(cur) }} />
         </div>
       </div>
-      <div className="axis-legend">
-        <span><i style={{ background: 'var(--sig)' }} />已推进</span>
-        {waitFrames > 0 && <span><i style={{ background: 'rgba(242, 193, 78, 0.6)' }} />_闪帧 {waitFrames}（脚本内部等待）</span>}
-        <span><i style={{ background: PALETTE.linkSoft }} />delay {delay}（{delayLabel}）</span>
-        {lead > 0 && tail > 0 && trigger !== share && <span className="dim">· {trigger > share ? '等待段' : '末段'}已放大显示</span>}
+      <div className="ruler-f">
+        <div className="axis-legend">
+          {waitFrames > 0 && <span><i className="wait" />_闪帧 {waitFrames}（脚本内部等待）</span>}
+          <span><i className="delay" />delay {delay}（{delayLabel}）</span>
+          {lead > 0 && tail > 0 && trigger !== share && <span>{trigger > share ? '等待段' : '末段'}已放大显示</span>}
+        </div>
+        {children}
       </div>
+    </div>
+  );
+}
+
+/** 刻度间距：每段约 12–48 格，步长取 1、2、5 的十进倍数，单位帧。 */
+function tickSize(frames: number) {
+  if (frames < 1) return { display: 'none' };
+  let step = 1;
+  for (let i = 0; frames / step > 48; i += 1) step = [1, 2, 5][(i + 1) % 3] * 10 ** Math.floor((i + 1) / 3);
+  return { backgroundSize: `${(100 * step) / frames}% 100%` };
+}
+
+/** 眨眼计数：每次眨眼一格，已测到的点亮。与帧尺占同一位置，捕获和等待之间不跳版。 */
+export function BlinkTrack({ done, total }: { done: number; total: number }) {
+  return (
+    <div className="blinks" role="img" aria-label={`眨眼 ${done}/${total}`} style={{ gridTemplateColumns: `repeat(${Math.max(1, total)}, minmax(0, 1fr))` }}>
+      {Array.from({ length: total }, (_, i) => <span key={i} className={i < done ? 'on' : i === done ? 'next' : ''} />)}
     </div>
   );
 }
@@ -278,24 +300,39 @@ export function RecentRounds({ task }: { task: TaskView }) {
 }
 
 // ───────── 底部操作栏 ─────────
-/** 运行中常驻在页底：左侧是当前状态或停止进度，右侧是停止按钮，滚到哪里都能停。 */
-export function RunBar({ task, status }: { task: TaskView; status: string }) {
+/** 运行中常驻在页底：左侧是整轮流程走到哪一步（停止时换成停止进度），右侧是停止按钮，滚到哪里都能停。 */
+export function RunBar({ task, phases, startSkip }: { task: TaskView; phases: Array<{ k: Phase[]; l: string }>; startSkip?: number }) {
   if (task.status === 'stopped') return null;
   const stopping = taskStopping(task);
   return (
-    <div className="actionbar" data-tour="run-actionbar">
-      {stopping || task.status === 'preparing' ? <StoppingNote task={task} /> : (
-        <div className="ab-status">
-          <span className="dot sig live" />
-          <span className="ab-t"><b>运行中：{status}</b><small>第 {task.round} 轮，已运行 {fmtElapsed(Date.now() - task.startedAt)}</small></span>
-        </div>
-      )}
-      <span className="sp" />
+    <div className="actionbar run-bar" data-tour="run-actionbar">
+      {stopping || task.status === 'preparing' ? <StoppingNote task={task} />
+        : <PhaseStrip phases={phases} phase={task.phase} progress={phaseProgress(task)} startSkip={startSkip} />}
       <button className="btn danger lg" onClick={stopTask} disabled={stopping} data-testid="stop">
         {stopping ? <Spinner /> : <I.stop s={13} />}
         {stopping ? '正在停止…' : task.status === 'preparing' ? '取消准备' : '停止'}
       </button>
     </div>
+  );
+}
+
+/** 本次运行已经过的时间，单独成组件，每秒只重绘这几个字。 */
+export function Elapsed({ since }: { since: number }) {
+  useNow(1000, true);
+  return <span>已运行 {fmtElapsed(Date.now() - since)}</span>;
+}
+
+/** 运行页右侧的动态：本轮经过与全部来源的实时日志合在一处切换。 */
+export function RunFeed({ round, timeline, log, action }: { round: number; timeline: ReactNode; log: ReactNode; action?: ReactNode }) {
+  const [view, setView] = useState<'round' | 'log'>('round');
+  return (
+    <section className="gsec run-feed" data-tour="run-timeline">
+      <div className="run-feed-h">
+        <Seg value={view} onChange={setView} label="动态" options={[{ v: 'round', l: `第 ${round} 轮经过` }, { v: 'log', l: '实时日志' }]} />
+        {view === 'round' && action}
+      </div>
+      <div className="grp run-feed-b">{view === 'round' ? timeline : log}</div>
+    </section>
   );
 }
 
@@ -314,7 +351,7 @@ export function ControllerNeutralInfo({ receipt }: { receipt?: ControllerNeutral
   </div>;
 }
 
-export function StopReportCard({ report, onBackToConfig, onFix }: { report: StopReport; onBackToConfig: () => void; onFix?: (a: StopReport['suggestions'][number]['action']) => void }) {
+export function StopReportCard({ report, species, onBackToConfig, onFix }: { report: StopReport; species?: number; onBackToConfig: () => void; onFix?: (a: StopReport['suggestions'][number]['action']) => void }) {
   const [cands, setCands] = useState<Candidate[]>([]);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -335,9 +372,9 @@ export function StopReportCard({ report, onBackToConfig, onFix }: { report: Stop
   return (
     <section className={'report ' + tone} data-testid="stop-report" aria-live="polite">
       <div className="report-h">
-        <div className="report-ic"><Ic s={18} /></div>
+        {species ? <span className="run-tile"><Sprite id={species} size="lg" /><span className="report-ic badge"><Ic s={13} /></span></span> : <div className="report-ic"><Ic s={18} /></div>}
         <div className="grow">
-          <div className="dim" style={{ fontSize: 12, marginBottom: 2 }}>
+          <div className="report-m">
             运行 <span className="mono">{report.runId}</span> · 第 {report.round} 轮 · 停在「{phaseName(report.phase)}」
             {report.inputsStopped === true && <> · <span>已停止后续输入</span></>}
             {report.framePath && <> · <span className="gold" title={report.framePath}>已保存停机帧</span></>}

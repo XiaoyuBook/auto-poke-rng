@@ -4,7 +4,7 @@ import { STATS } from '../data/game';
 import { DESKTOP_CHARACTERISTICS } from '../desktop/characteristics';
 import { errorText } from '../lib/frames';
 import { api, useStore } from '../store';
-import { NumInput } from '../ui/common';
+import { NumInput, Sprite, TargetTint } from '../ui/common';
 import { I, Spinner } from '../ui/icons';
 import { natureOptions, SearchSelect } from '../ui/SearchSelect';
 import './iv-tool.css';
@@ -88,58 +88,70 @@ export function IvPage() {
   };
 
   return (
-    <div className="page iv-tool" data-testid="iv-tool">
-      <div className="page-h"><h1>个体值计算</h1></div>
-      <div className="card"><div className="card-b col" style={{ gap: 12 }}>
-        <div className="fields">
-          <div className="field"><label>宝可梦</label><SearchSelect value={species} options={options} onChange={(value) => { edited(); setSpecies(value); }} placeholder="名称片段或图鉴号" testId="iv-species" ariaLabel="宝可梦" /></div>
-          <div className="field"><label>性格</label><SearchSelect value={nature} options={NATURES} onChange={(value) => { edited(); setNature(value); }} placeholder="性格片段" testId="iv-nature" ariaLabel="性格" /></div>
-          <div className="field"><label>个性</label><SearchSelect value={characteristic} options={CHARACTERISTICS} onChange={(value) => { edited(); setCharacteristic(value); }} placeholder="个性片段" testId="iv-characteristic" ariaLabel="个性" /></div>
-          <div className="field"><label>觉醒力量</label><SearchSelect value={hiddenPower} options={HIDDEN_POWER} onChange={(value) => { edited(); setHiddenPower(value); }} placeholder="属性" testId="iv-hidden-power" ariaLabel="觉醒力量" /></div>
-        </div>
-        {catalogError && <div className="callout warn" role="alert">读取图鉴失败：{catalogError}<button className="btn sm" onClick={() => setRetry((value) => value + 1)}>重试</button></div>}
-        {!catalogError && !catalog.length && <div className="row dim"><Spinner />读取图鉴…</div>}
-        <div className="col" style={{ gap: 10 }}>
-          {observations.map(({ id, level, stats, evs }, index) => (
-            <fieldset key={id} className="iv-observation">
-              <legend>观测 {index + 1}</legend>
-              <div className="row wrap">
-                <label className="row" style={{ width: 145 }}><span>等级</span><NumInput aria-label={`观测 ${index + 1} 等级`} value={level} min={1} max={100} onChange={(value) => changeObservation(id, { level: value })} /></label>
-                <span className="sp" />
-                {observations.length > 1 && <button className="btn ghost sm" onClick={() => { edited(); setObservations((current) => current.filter((entry) => entry.id !== id)); }} aria-label={`移除观测 ${index + 1}`}><I.x s={13} />移除</button>}
+    <div className="page hunt-cfg iv-tool" data-testid="iv-tool">
+      <TargetTint id={species} />
+      <div className="page-hero"><div className="page-hero-t"><h1>个体值计算</h1></div></div>
+      <div className="col iv-body">
+        <section className="gsec">
+          <h2 className="gsec-t">宝可梦</h2>
+          <div className="grp tgt iv-who">
+            <span className="tgt-tile"><Sprite id={species} /></span>
+            <div className="fields">
+              <div className="field"><label>宝可梦</label><SearchSelect value={species} options={options} onChange={(value) => { edited(); setSpecies(value); }} placeholder="名称片段或图鉴号" testId="iv-species" ariaLabel="宝可梦" /></div>
+              <div className="field"><label>性格</label><SearchSelect value={nature} options={NATURES} onChange={(value) => { edited(); setNature(value); }} placeholder="性格片段" testId="iv-nature" ariaLabel="性格" /></div>
+              <div className="field"><label>个性</label><SearchSelect value={characteristic} options={CHARACTERISTICS} onChange={(value) => { edited(); setCharacteristic(value); }} placeholder="个性片段" testId="iv-characteristic" ariaLabel="个性" /></div>
+              <div className="field"><label>觉醒力量</label><SearchSelect value={hiddenPower} options={HIDDEN_POWER} onChange={(value) => { edited(); setHiddenPower(value); }} placeholder="属性" testId="iv-hidden-power" ariaLabel="觉醒力量" /></div>
+            </div>
+          </div>
+          {catalogError && <div className="callout warn" role="alert">读取图鉴失败：{catalogError}<button className="btn sm" onClick={() => setRetry((value) => value + 1)}>重试</button></div>}
+          {!catalogError && !catalog.length && <div className="row dim gnote"><Spinner />读取图鉴…</div>}
+        </section>
+        <section className="gsec">
+          <h2 className="gsec-t">等级观测<span className="gsec-aside">同一只在不同等级的能力值，观测越多范围越窄</span></h2>
+          <div className="col" style={{ gap: 10 }}>
+            {observations.map(({ id, level, stats, evs }, index) => (
+              <div key={id} className="grp iv-observation" role="group" aria-label={`观测 ${index + 1}`}>
+                <div className="iv-row iv-head">
+                  <label className="iv-level"><span>等级</span><NumInput className="soft" aria-label={`观测 ${index + 1} 等级`} value={level} min={1} max={100} onChange={(value) => changeObservation(id, { level: value })} /></label>
+                  {STATS.map((name) => <b key={name}>{name}</b>)}
+                  {observations.length > 1 && <button className="btn ghost xs iv-remove" onClick={() => { edited(); setObservations((current) => current.filter((entry) => entry.id !== id)); }} aria-label={`移除观测 ${index + 1}`} title={`移除观测 ${index + 1}`}><I.x s={13} /></button>}
+                </div>
+                <div className="iv-row">
+                  <span>能力值</span>
+                  {STATS.map((name, stat) => <NumInput key={name} className="soft" aria-label={`观测 ${index + 1} ${name} 能力值`} value={stats[stat]} min={1} max={9999} onChange={(value) => changeObservation(id, { stats: stats.map((number, i) => i === stat ? value : number) })} />)}
+                </div>
+                <div className="iv-row">
+                  <span>努力值</span>
+                  {STATS.map((name, stat) => <NumInput key={name} className="soft" aria-label={`观测 ${index + 1} ${name} 努力值`} value={evs[stat]} min={0} max={252} onChange={(value) => changeObservation(id, { evs: evs.map((number, i) => i === stat ? value : number) })} />)}
+                </div>
               </div>
-              <div className="iv-stat-grid">
-                {STATS.map((name, stat) => (
-                  <div className="field" key={name}>
-                    <b>{name}</b>
-                    <label className="col"><span className="dim">能力值</span><NumInput aria-label={`观测 ${index + 1} ${name} 能力值`} value={stats[stat]} min={1} max={9999} onChange={(value) => changeObservation(id, { stats: stats.map((number, i) => i === stat ? value : number) })} /></label>
-                    <label className="col"><span className="dim">努力值</span><NumInput aria-label={`观测 ${index + 1} ${name} 努力值`} value={evs[stat]} min={0} max={252} onChange={(value) => changeObservation(id, { evs: evs.map((number, i) => i === stat ? value : number) })} /></label>
-                  </div>
-                ))}
-              </div>
-            </fieldset>
-          ))}
-        </div>
-        <div className="row wrap">
-          <button className="btn" disabled={observations.length >= MAX_OBSERVATIONS} onClick={addObservation}><I.plus s={13} />添加等级观测</button>
-          <button className="btn primary" data-testid="iv-calculate" disabled={calculating || evTotalError || !catalog.length} onClick={calculate}>{calculating && <Spinner />}计算</button>
-          {evTotalError && <span className="warn-t" role="alert">同一观测的努力值总和不能超过 510。</span>}
-        </div>
-        {calcError && <div className="callout warn" role="alert">{calcError}</div>}
+            ))}
+          </div>
+        </section>
         {results && (
-          <div className="tbl-wrap"><table className="tbl" data-testid="iv-result"><thead><tr><th>性格</th>{STATS.map((name) => <th key={name} className="c">{name}</th>)}</tr></thead>
-            <tbody>
-              {results.map(({ nature: resultNature, ranges, nextLevels, values }) => <tr key={resultNature}>
-                <td>{resultNature}</td>{ranges.map(([first, last], index) => <td key={STATS[index]} className="c num">
-                  {first === last ? <b className={first === 31 ? 'iv31' : ''}>{first}</b> : displayIvs(first, last, values?.[index])}
-                  {nextLevels?.[index] != null && <div className="dim iv-next-level">鉴别 Lv.{nextLevels[index]}</div>}
-                </td>)}
-              </tr>)}
-              {!results.length && <tr><td colSpan={7} className="dim">没有符合观测与筛选条件的个体值。</td></tr>}
-            </tbody>
-          </table></div>
+          <section className="gsec">
+            <h2 className="gsec-t">可能的个体值</h2>
+            <div className="grp tbl-wrap"><table className="tbl" data-testid="iv-result"><thead><tr><th>性格</th>{STATS.map((name) => <th key={name} className="c">{name}</th>)}</tr></thead>
+              <tbody>
+                {results.map(({ nature: resultNature, ranges, nextLevels, values }) => <tr key={resultNature}>
+                  <td>{resultNature}</td>{ranges.map(([first, last], index) => <td key={STATS[index]} className="c num">
+                    {first === last ? <b className={first === 31 ? 'iv31' : ''}>{first}</b> : displayIvs(first, last, values?.[index])}
+                    {nextLevels?.[index] != null && <div className="dim iv-next-level">鉴别 Lv.{nextLevels[index]}</div>}
+                  </td>)}
+                </tr>)}
+                {!results.length && <tr><td colSpan={7} className="dim">没有符合观测与筛选条件的个体值。</td></tr>}
+              </tbody>
+            </table></div>
+          </section>
         )}
-      </div></div>
+      </div>
+      <div className="actionbar">
+        <button className="btn" disabled={observations.length >= MAX_OBSERVATIONS} onClick={addObservation}><I.plus s={13} />添加等级观测</button>
+        <span className="sp" />
+        {evTotalError && <span className="warn-t" role="alert">同一观测的努力值总和不能超过 510。</span>}
+        {calcError && <span className="warn-t" role="alert">{calcError}</span>}
+        <button className="btn primary lg" data-testid="iv-calculate" disabled={calculating || evTotalError || !catalog.length} onClick={calculate}>{calculating && <Spinner />}计算</button>
+      </div>
     </div>
   );
 }

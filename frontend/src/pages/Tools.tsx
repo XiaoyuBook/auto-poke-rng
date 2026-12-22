@@ -4,7 +4,7 @@ import { isStarter } from '../data/game';
 import { gameById } from '../data/games';
 import { api, controllerOccupied, getState, navigate, openVirtualPad, setState, showRecordingPad, setUi, takeRecordedLines, toast, usePreviewFrame, useStore, shallow } from '../store';
 import { I, Spinner } from '../ui/icons';
-import { Modal, Seed, Seg } from '../ui/common';
+import { HintIcon, Modal, Seed, Seg, TargetTint } from '../ui/common';
 import { VideoStage, type StageHandle } from '../ui/VideoStage';
 import { SeedConfigField, useSeedConfigs } from '../ui/SeedConfigEditor';
 import { scoreView } from '../ui/MatchScore';
@@ -73,73 +73,77 @@ export function CapturePage() {
       </div>
     </div>
   );
+  const seedRow = (name: string, value: string, setValue: (next: string) => void) => (
+    <label className="lrow"><span className="lrow-k">{name}</span><input className="inp soft mono seed-in" value={value} onChange={(e) => setValue(e.target.value.toUpperCase())} placeholder="16 位十六进制" /></label>
+  );
+  const score = scoreView(overlay.matchScore, overlay.threshold, overlay.matchReason);
   return (
-    <div className="page">
-      <div className="page-h"><h1>测种与校正</h1><span className="sub">手动捕获 Seed、TID/SID 测种和校正当前位置。捕获的 Seed 可以用于定点数据查询。</span></div>
+    <div className="page hunt-cfg capture-page">
+      <TargetTint />
+      <div className="page-hero"><div className="page-hero-t"><h1>测种与校正</h1></div></div>
       {error && <div className="callout warn" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
       {warning && !warning.test && <div className="callout warn" role="status" style={{ marginBottom: 12 }}>{warning.message}</div>}
       {busyTask && <div className="callout warn" style={{ marginBottom: 12 }}><I.warn s={14} />自动任务正在使用视频源与伊机控，手动测种暂不可用。</div>}
-      <div className="capture-stack">
-        <div className="card">
-          <div className="card-h"><h3>捕获</h3></div>
-          <div className="card-b col" style={{ gap: 12 }}>
-            <SeedConfigField scope="capture.seed" label="Seed 配置" value={cfgId} onChange={setCfgId} testId="capture-config" />
-            <div className="row" style={{ gap: 14 }}>
-              <span className="dim">当前匹配</span>
-              {(() => { const v = scoreView(overlay.matchScore, overlay.threshold, overlay.matchReason); return <b className={'num ' + v.cls} title={v.title} data-testid="capture-score">{v.text}</b>; })()}
-              <span className="dim">阈值 {overlay.threshold !== undefined ? overlay.threshold.toFixed(2) : '—'}{overlay.matchConfigId ? ` · ${overlay.matchConfigId}` : ''}</span>
+      <div className="cfg-cols">
+        <section className="gsec" data-testid="capture-manual">
+          <h2 className="gsec-t">捕获<HintIcon>手动捕获 Seed 或 TID/SID Seed。捕获到的 Seed 可以用于校正和定点数据查询。</HintIcon></h2>
+          <div className="grp">
+            <SeedConfigField layout="rows" scope="capture.seed" label="Seed 配置" value={cfgId} onChange={setCfgId} testId="capture-config" />
+            <div className="lrow">
+              <span className="lrow-k">当前匹配</span>
+              <span className="lrow-v"><b className={'num ' + score.cls} title={score.title} data-testid="capture-score">{score.text}</b> / 阈值 {overlay.threshold !== undefined ? overlay.threshold.toFixed(2) : '—'}{overlay.matchConfigId ? ` · ${overlay.matchConfigId}` : ''}</span>
             </div>
-            {activeCapture && activeCapture.mode !== 'correction' ? renderProgress(activeCapture) : (
-              <div className="row wrap">
-                <button className="btn primary" disabled={startDisabled || !!capture} onClick={() => act(() => api().request('capture.start', { configId: cfgId, mode: 'seed' }))} data-testid="capture-seed"><I.eye s={14} />捕获 Seed（40 次眨眼）</button>
-                <button className="btn" title={tidConfig?.id} disabled={disabled || !tidConfig?.hasTemplate || !!capture} onClick={() => tidConfig && act(() => api().request('capture.start', { configId: tidConfig.id, mode: 'tid' }))}>TID/SID 测种（64 次）</button>
-                {noVideo && <button className="btn fix sm" onClick={() => setUi({ popover: 'video' })}>连接视频源</button>}
-              </div>
-            )}
-            {result && !activeCapture && result.mode !== 'correction' && renderResult(result)}
-          </div>
-        </div>
-        <div className="card">
-          <div className="card-h"><h3>校正</h3><span className="dim" style={{ fontSize: 12 }}>普通 7 次 / 1 PK NPC 20 次，搜索 0 – 1 000 000 帧</span></div>
-          <div className="card-b col" style={{ gap: 12 }}>
-            <div className="field"><label>Seed0</label><input className="inp mono" value={seed0} onChange={(e) => setS0(e.target.value.toUpperCase())} placeholder="16 位十六进制" /></div>
-            <div className="field"><label>Seed1</label><input className="inp mono" value={seed1} onChange={(e) => setS1(e.target.value.toUpperCase())} placeholder="16 位十六进制" /></div>
-            <div className="field"><label>场景</label><Seg value={npc} onChange={setNpc} options={[{ v: 'normal', l: '普通' }, { v: 'onePkNpc', l: '1 PK NPC（noisy）' }]} /></div>
-            {/* SPEC-25: 无提示手动校正固定覆盖 0～1,000,000，范围由网关决定。 */}
-            {activeCapture?.mode === 'correction' ? renderProgress(activeCapture) : (
-              <div className="row wrap">
-                <button className="btn" disabled={!recent || !!capture || pending} onClick={fillRecent}>回填最近成功 Seed</button>
-                <button className="btn" disabled={startDisabled || !validSeeds || !!capture} onClick={() => act(() => api().request('capture.correct', { configId: cfgId, seed0: normSeed(seed0), seed1: normSeed(seed1), npcMode: npc }))}>开始校正</button>
-              </div>
-            )}
-            {result && !activeCapture && result.mode === 'correction' && renderResult(result)}
-            {seed0 && <div className="dim" style={{ fontSize: 12 }}>当前 Seed：<Seed v={seed0} label="Seed0" /> <Seed v={seed1} label="Seed1" /></div>}
-          </div>
-        </div>
-        <div className="capture-status-grid">
-          <div className="card">
-            <div className="card-h"><h3>最近成功 Seed</h3></div>
-            <div className="card-b col" style={{ gap: 8 }}>
-              {recent ? <div className="row wrap"><Seed v={recent.seed0} label="Seed0" /><Seed v={recent.seed1} label="Seed1" /><span className="tag">{({ probe: '配置试测', manual: '手动测种', hunt: '自动定点', starter: '御三家托管', tid: '自动 TID' })[recent.source]}</span></div> : <span className="dim">暂无成功 Seed</span>}
+            <div className="grp-pad col" style={{ gap: 10 }}>
+              {activeCapture && activeCapture.mode !== 'correction' ? renderProgress(activeCapture) : (
+                <div className="row wrap">
+                  <button className="btn primary" disabled={startDisabled || !!capture} onClick={() => act(() => api().request('capture.start', { configId: cfgId, mode: 'seed' }))} data-testid="capture-seed"><I.eye s={14} />捕获 Seed（40 次眨眼）</button>
+                  <button className="btn" title={tidConfig?.id} disabled={disabled || !tidConfig?.hasTemplate || !!capture} onClick={() => tidConfig && act(() => api().request('capture.start', { configId: tidConfig.id, mode: 'tid' }))}>TID/SID 测种（64 次）</button>
+                  {noVideo && <button className="btn fix sm" onClick={() => setUi({ popover: 'video' })}>连接视频源</button>}
+                </div>
+              )}
+              {result && !activeCapture && result.mode !== 'correction' && renderResult(result)}
             </div>
           </div>
-          <div className="card">
-            <div className="card-h"><h3>手动走表锚点</h3></div>
-            <div className="card-b col" style={{ gap: 8 }}>
-              {accepted ? <>
-                <div className="row wrap"><b>Adv {fmtInt(accepted.adv)}</b><Seed v={accepted.seed0} label="Seed0" /><Seed v={accepted.seed1} label="Seed1" /></div>
-                {accepted.mode === 'tid' && <button className="btn" onClick={() => navigate('tid', { view: 'id-table', seed0: accepted.seed0, seed1: accepted.seed1, adv: accepted.adv, measuredAt: accepted.measuredAt })}>打开 ID 表</button>}
-              </> : <span className="dim">暂无成功结果</span>}
+        </section>
+        <section className="gsec" data-testid="capture-correct">
+          <h2 className="gsec-t">校正<HintIcon>普通 7 次 / 1 PK NPC 20 次，搜索 0 – 1 000 000 帧。</HintIcon></h2>
+          <div className="grp">
+            {seedRow('Seed0', seed0, setS0)}
+            {seedRow('Seed1', seed1, setS1)}
+            <div className="lrow"><span className="lrow-k">场景</span><Seg value={npc} onChange={setNpc} options={[{ v: 'normal', l: '普通' }, { v: 'onePkNpc', l: '1 PK NPC（noisy）' }]} /></div>
+            <div className="grp-pad col" style={{ gap: 10 }}>
+              {/* SPEC-25: 无提示手动校正固定覆盖 0～1,000,000，范围由网关决定。 */}
+              {activeCapture?.mode === 'correction' ? renderProgress(activeCapture) : (
+                <div className="row wrap">
+                  <button className="btn" disabled={startDisabled || !validSeeds || !!capture} onClick={() => act(() => api().request('capture.correct', { configId: cfgId, seed0: normSeed(seed0), seed1: normSeed(seed1), npcMode: npc }))}>开始校正</button>
+                  <button className="btn ghost" disabled={!recent || !!capture || pending} onClick={fillRecent}>回填最近成功 Seed</button>
+                </div>
+              )}
+              {result && !activeCapture && result.mode === 'correction' && renderResult(result)}
             </div>
           </div>
-          <div className="card">
-            <div className="card-h"><h3>实时活帧</h3><span className={'tag ' + (live?.active ? 'good' : '')}>{live?.active ? '推进中' : '已停止'}</span></div>
-            <div className="card-b col" style={{ gap: 8 }}>
-              {live && <div className="row wrap" data-testid="capture-live-values"><b>Adv {fmtInt(live.adv)}</b><Seed v={live.seed0} label="Seed0" /><Seed v={live.seed1} label="Seed1" /></div>}
-              <button className="btn" disabled={pending || !!capture || !accepted || (!live?.active && disabled)} onClick={() => act(() => api().request(live?.active ? 'capture.liveStop' : 'capture.liveStart', {}))}>{live?.active ? '停止活帧' : '开启活帧'}</button>
+        </section>
+        <section className="gsec cfg-wide" data-testid="capture-status">
+          <h2 className="gsec-t">当前结果</h2>
+          <div className="grp">
+            <div className="lrow">
+              <span className="lrow-k">最近成功 Seed</span>
+              {recent ? <span className="row wrap result-v"><span className="tag">{({ probe: '配置试测', manual: '手动测种', hunt: '自动定点', starter: '御三家托管', tid: '自动 TID' })[recent.source]}</span><Seed v={recent.seed0} label="Seed0" /><Seed v={recent.seed1} label="Seed1" /></span> : <span className="lrow-v">暂无</span>}
+            </div>
+            <div className="lrow">
+              <span className="lrow-k"><span className="lrow-l">手动走表锚点<HintIcon>最近一次手动测种或校正得到的位置，活帧从这里开始推进。</HintIcon></span></span>
+              {accepted ? <span className="row wrap result-v">
+                <b className="num">Adv {fmtInt(accepted.adv)}</b><Seed v={accepted.seed0} label="Seed0" /><Seed v={accepted.seed1} label="Seed1" />
+                {accepted.mode === 'tid' && <button className="btn sm" onClick={() => navigate('tid', { view: 'id-table', seed0: accepted.seed0, seed1: accepted.seed1, adv: accepted.adv, measuredAt: accepted.measuredAt })}>打开 ID 表</button>}
+              </span> : <span className="lrow-v">暂无</span>}
+            </div>
+            <div className="lrow">
+              <span className="lrow-k"><span className="lrow-l">实时活帧<span className={'tag ' + (live?.active ? 'good' : '')}>{live?.active ? '推进中' : '已停止'}</span></span></span>
+              {live && <span className="row wrap result-v" data-testid="capture-live-values"><b className="num">Adv {fmtInt(live.adv)}</b><Seed v={live.seed0} label="Seed0" /><Seed v={live.seed1} label="Seed1" /></span>}
+              <button className="btn sm" disabled={pending || !!capture || !accepted || (!live?.active && disabled)} onClick={() => act(() => api().request(live?.active ? 'capture.liveStop' : 'capture.liveStart', {}))}>{live?.active ? '停止活帧' : '开启活帧'}</button>
             </div>
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

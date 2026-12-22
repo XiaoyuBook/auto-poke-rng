@@ -387,8 +387,8 @@ for (const [w, h] of [
   if (w === 1150) {
     const t = await text(p, '[data-testid=tid-target]');
     check('TID：目标号码按六位显示', /^\d{6}$/.test(t.trim()), t);
-    const m = await p.locator('.metrics').innerText();
-    check('TID：当前 Adv / 目标 Adv / 触发帧 / 预计到达分开呈现', ['当前 Adv', '目标 Adv', '触发帧', '预计到达'].every((k) => m.includes(k)));
+    const m = await p.locator('[data-tour=run-hero]').innerText();
+    check('TID：当前 Adv / 目标 Adv / 取名触发帧 / 预计到达分开呈现', ['当前 Adv', '目标 Adv', '运行取名脚本', '预计到达'].every((k) => m.includes(k)));
   }
   await shot(p, `06-${tag}-tid-wait`);
   await p.context().close();
@@ -414,9 +414,9 @@ for (const [w, h] of [
   await shot(p, '07-starter-running');
   await p.context().close();
 
-  for (const [scene, selector, expected] of [['capture', 'headline', '眨眼 17/40'], ['ocr', 'headline', 'OCR 判闪'], ['starterUnknown', 'stop-report', '未识别到战斗按钮']]) {
+  for (const [scene, selector, expected] of [['capture', '[data-tour=run-hero] .big', '17/40'], ['ocr', '[data-testid=headline]', 'OCR 判闪'], ['starterUnknown', '[data-testid=stop-report]', '未识别到战斗按钮']]) {
     p = await open(scene);
-    const value = await text(p, `[data-testid=${selector}]`);
+    const value = await text(p, selector);
     check(`场景 ${scene} 显示${expected}`, value.includes(expected));
     await shot(p, `07-${scene}-scene`);
     await p.context().close();

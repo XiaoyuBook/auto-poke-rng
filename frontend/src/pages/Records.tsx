@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Candidate, RecordScope, ReverseEvidence, RoundSummary, SearchSnapshot, StopReport, TimelineItem } from '../contract/types';
 import { api, getState, openLog, toast, useStore } from '../store';
 import { I } from '../ui/icons';
-import { IvCell, Seed, Seg, Shiny, Sprite } from '../ui/common';
+import { IvCell, Seed, Seg, Shiny, Sprite, TargetTint } from '../ui/common';
 import { ControllerNeutralInfo, OUTCOME, Timeline, phaseName } from '../ui/run';
 import { fmtClock, fmtInt } from '../lib/format';
 import { errorText } from '../lib/frames';
@@ -113,6 +113,7 @@ function RecordsView({ initialRun, initialRound, initialCandidate, initialSnapsh
 
   return (
     <div className="page wide records-page">
+      <TargetTint id={current?.frozen.species || undefined} />
       <div className="page-h records-heading">
         <h1>轮次记录</h1>
         <span className="sub">当前会话的 Seed、候选和结果。</span>

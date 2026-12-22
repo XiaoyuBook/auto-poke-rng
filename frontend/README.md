@@ -99,7 +99,7 @@ T26 接入后，在合成设备模式连接 `synthetic:live-blink` 与 `VIRTUAL-
 | `&mode=record` | 隐藏开发用的「样例数据」标记（侧栏和预览窗），游戏切换器不显示规划中的游戏。样例数据不含个人路径和凭据，画面无需另做遮蔽 |
 | `&motion=<倍率>` | 缩放全部动效时长，`0` 关闭动效，`2` 放慢一倍，取值 0–10 |
 
-脚本用 `data-tour` 属性定位讲解对象：侧栏 `shell-game-switcher`、`nav-<页面>`、`device-dock`；监看栏 `monitor-video`、`monitor-log`；定点配置页 `hunt-group-target`、`hunt-group-start`、`hunt-group-timing`、`hunt-group-profile`、`hunt-group-eye`、`hunt-group-scripts`、`hunt-group-checks`、`hunt-actionbar`、`hunt-start`；运行页 `run-hero`、`run-timeline`、`run-locked`、`run-actionbar`。
+脚本用 `data-tour` 属性定位讲解对象：侧栏 `shell-game-switcher`、`nav-<页面>`、`device-dock`；监看栏 `monitor-video`、`monitor-log`；定点配置页 `hunt-group-target`、`hunt-group-sync`、`hunt-group-start`、`hunt-group-timing`、`hunt-group-eye`、`hunt-group-scripts`、`hunt-group-extra`、`hunt-actionbar`、`hunt-start`；运行页 `run-hero`、`run-timeline`、`run-locked`、`run-actionbar`。运行页把画面移到主区，此时 `monitor-video` 指向主区画面，监看栏不显示。
 
 时间由 Playwright 的 `page.clock` 在页面外冻结和推进，应用内没有虚拟时钟。`install` 之后时间仍按真实流速走，必须再 `pauseAt` 冻结，之后只用 `runFor` 推进。`npm run verify:video` 在固定时钟下把 6 个场景各截图两次并比较，出片脚本沿用它的做法：
 

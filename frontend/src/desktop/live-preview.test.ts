@@ -372,3 +372,25 @@ it('E1：尺寸不变时连续轮询只测量一次，resize 与元素替换后�
     vi.useRealTimers();
   }
 });
+
+// 画面可能在监看栏，也可能在运行页主区。两处都要量到真实尺寸，否则会一直按最大档 1280 编码。
+it('性质：监看画面无论在监看栏还是运行页主区，都按所在容器的尺寸取档', () => {
+  const pick = (selectors: string, present: Record<string, { width: number; height: number }>) => {
+    const hit = selectors.split(',').map((one) => one.trim()).find((one) => present[one]);
+    return hit ? { getBoundingClientRect: () => present[hit] } : null;
+  };
+  vi.stubGlobal('ResizeObserver', undefined);
+  try {
+    for (const host of ['.mon-video', '.live-stage']) {
+      for (const inner of [true, false]) {
+        for (const width of [320, 480, 641, 760, 824, 1100, 1600]) {
+          const size = { width, height: Math.round(width * 9 / 16) };
+          vi.stubGlobal('document', { querySelector: (s: string) => pick(s, { [inner ? `${host} .stage` : host]: size }) });
+          expect(measurePreviewSurface('monitor'), `${host} ${inner} ${width}`).toEqual(size);
+        }
+      }
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

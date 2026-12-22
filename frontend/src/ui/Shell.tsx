@@ -1,25 +1,23 @@
-import { buildEyeOverlayRects, scoreView } from './MatchScore';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { recentLogs } from '../lib/logs';
 import type { Commands, ControllerStick, LinkStatus, LogEntry, LogSource, VideoState } from '../contract/types';
-import { switchGame, api, closeVirtualPad, controllerOccupied, etaNow, gameSwitchLocked, handleVirtualPadShortcut, isBlinkPhase, navigate, openLog, refreshDevices, savePreferences, setUi, syncControllerKeyboard, taskStopping, shallow, toast, toggleVirtualPad, useEyePreview, usePreviewFrame, useStore, getState, setState, type AppState, pastTrigger, targetEtaNow } from '../store';
+import { switchGame, api, closeVirtualPad, frlgPreparing, frlgRunning, controllerOccupied, etaNow, gameSwitchLocked, handleVirtualPadShortcut, isBlinkPhase, navigate, openLog, refreshDevices, savePreferences, setUi, syncControllerKeyboard, taskStopping, shallow, toast, toggleVirtualPad, useStore, getState, setState, type AppState, pastTrigger, targetEtaNow } from '../store';
 import { I, Spinner } from './icons';
-import { Popover, Seed, useNow, Modal, Seg } from './common';
+import { Popover, useNow, Modal, Seg } from './common';
 import { applyHintMode, saveHintMode, type HintMode } from '../lib/hints';
 import { QqNotifyPanel } from './QqNotifyPanel';
-import { VideoStage, type StageRect } from './VideoStage';
+import { LivePicture } from './LiveStage';
 import { FramingWorkspace } from './Framing';
 import { JoyConPad } from './JoyConPad';
 import { usePadGestures } from '../lib/pad-gestures';
 import controllerDiagram from '../assets/vpad/controller_bg.png';
-import { fmtClock, fmtDuration, fmtInt, tid6 } from '../lib/format';
+import { fmtClock, fmtDuration, tid6 } from '../lib/format';
 import { spName } from '../data/game';
 import { GAMES, findNavMeta, gameById } from '../data/games';
 import { isTauri } from '../desktop/backend';
 import { windowDragStart } from '../desktop/window-chrome';
 import { errorText } from '../lib/frames';
 import { FrlgSavesDock, SavesDock } from './Saves';
-import { EYE_INFO_KEY, saveFlag } from '../lib/ui-prefs';
 import { probeEasyCon, probeFailureText, quickConnect, quickConnectSummary } from '../lib/device-connect';
 
 const SRC_LABEL: Record<LogSource, string> = { app: '应用', hunt: '定点', tid: 'TID', capture: '捕捉', ocr: 'OCR', video: '视频', easycon: '伊机控', script: '脚本', frlg: '火叶' };
@@ -83,6 +81,7 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
   );
   const task = useStore((s) => (s.task ? { kind: s.task.kind, status: s.task.status, code: s.task.report?.code } : null), (a, b) => JSON.stringify(a) === JSON.stringify(b));
   const scriptBusy = useStore((s) => s.script.status === 'running' || s.script.status === 'paused');
+  const frlgBusy = useStore((s) => frlgRunning(s) || frlgPreparing(s));
   const vRef = useRef<HTMLButtonElement>(null);
   const eRef = useRef<HTMLButtonElement>(null);
   const sRef = useRef<HTMLButtonElement>(null);
@@ -119,7 +118,7 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
                   <Ic s={16} />
                   <span className="lbl-t">{it.l}</span>
                   {live && <i className={'live ' + (task!.status === 'stopped' ? (task!.code === 'user' || task!.code === 'completed' ? 'stopped' : 'bad') : '')} />}
-                  {it.p === 'script' && scriptBusy && <i className="live" />}
+                  {((it.p === 'script' && scriptBusy && !frlgBusy) || (it.p === 'frlg' && frlgBusy)) && <i className="live" />}
                 </button>
               );
             })}
@@ -205,8 +204,8 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
 
 // ───────────────────────── 顶部 ─────────────────────────
 export function TopBar({ onPreview, monitorOpen, onToggleMonitor }: { onPreview: () => void; monitorOpen: boolean; onToggleMonitor: () => void }) {
-  const { task, popover, unseenWarn, notify } = useStore(
-    (s) => ({ task: s.task, popover: s.ui.popover, unseenWarn: s.unseenWarn, notify: s.notify }),
+  const { task, onRunPage, popover, unseenWarn, notify } = useStore(
+    (s) => ({ task: s.task, onRunPage: s.ui.runStage !== 'off', popover: s.ui.popover, unseenWarn: s.unseenWarn, notify: s.notify }),
     shallow,
   );
   const nRef = useRef<HTMLButtonElement>(null);
@@ -215,7 +214,8 @@ export function TopBar({ onPreview, monitorOpen, onToggleMonitor }: { onPreview:
   return (
     <header className="top" onMouseDown={windowDragStart}>
       <div className="top-center">
-        {task ? (
+        {/* 信标只在离开运行页后出现：运行页自己就是这些信息的全尺寸版本。 */}
+        {task && !onRunPage ? (
           <RunBeacon />
         ) : (
           <button
@@ -535,28 +535,15 @@ function HelpMenu() {
 }
 
 // ───────────────────────── 监视栏：视频 + 日志 ─────────────────────────
-const EMPTY_STAGE_RECTS: StageRect[] = [];
-
 export function Monitor({ logOnly, onCollapse, onPreview }: { logOnly?: boolean; onCollapse?: () => void; onPreview: () => void }) {
   const collapse = onCollapse && (
     <button className="btn ghost xs mon-collapse-btn" title="收起监看栏（右侧边缘可再展开）" aria-label="收起监看栏" onClick={onCollapse} data-testid="mon-collapse">
       <I.chevron s={13} />
     </button>
   );
-  // 眼睛识别只属于珍钻复刻：其他游戏不显示开关，也不画 ROI 与分数（FR-34）。
-  const { overlay, devices, eyeInfo, eyeAvailable, task, live, framing } = useStore((s) => ({ overlay: s.overlay, devices: s.devices, eyeInfo: s.ui.eyeInfo && s.ui.game === 'bdsp', eyeAvailable: s.ui.game === 'bdsp', task: s.task, live: s.captureLive, framing: s.framing }), shallow);
-  const frame = usePreviewFrame(!logOnly && !framing);
-  useEyePreview(!logOnly && !framing);
-  const rng = task?.status === 'running' || !live?.active ? overlay : live;
+  const { devices, stoppedPreserved, framing } = useStore((s) => ({ devices: s.devices, stoppedPreserved: s.task?.status === 'stopped' && s.task.report?.framePreserved, framing: s.framing }), shallow);
   const video = devices.video;
   const connected = video.status === 'connected';
-  const stoppedPreserved = task?.status === 'stopped' && task.report?.framePreserved;
-  const sv = scoreView(overlay.matchScore, overlay.threshold, overlay.matchReason);
-  // 保持 rects 引用稳定，避免无关状态刷新触发 VideoStage 重复重绘整张画布。
-  const rects = useMemo(() => {
-    if (!eyeInfo || !connected || (!overlay.matchRoi && !overlay.matchAt)) return EMPTY_STAGE_RECTS;
-    return buildEyeOverlayRects(overlay);
-  }, [eyeInfo, connected, overlay.matchRoi, overlay.matchAt, overlay.matchScore, overlay.threshold, overlay.blinking]);
   if (logOnly) {
     const dotTone = connected ? 'ok' : video.status === 'connecting' ? 'busy' : video.status === 'error' ? 'bad' : '';
     const resText = connected && video.sourceWidth && video.sourceHeight ? ` · ${video.sourceWidth}×${video.sourceHeight}` : '';
@@ -593,38 +580,7 @@ export function Monitor({ logOnly, onCollapse, onPreview }: { logOnly?: boolean;
   return (
     <aside className="mon" aria-label="视频与日志" data-testid="monitor">
       <div className="mon-video" style={{ aspectRatio: '16 / 9' }} data-tour="monitor-video">
-        {connected ? (
-          <VideoStage frame={frame} sourceWidth={devices.video.sourceWidth} sourceHeight={devices.video.sourceHeight} rects={rects} interactive={false}>
-            {eyeInfo && (
-              <div className="ovl tl">
-                <span className="pill"><span className="dim">Adv</span> <b className="num">{fmtInt(rng.adv)}</b></span>
-                {rng.seed0 && !(task?.phase === 'capture') && (
-                  <div style={{ marginTop: 4 }}><span className="pill" style={{ fontSize: 11 }}><Seed v={rng.seed0} label="Seed0" /></span><br /><span className="pill" style={{ fontSize: 11, marginTop: 2 }}><Seed v={rng.seed1} label="Seed1" /></span></div>
-                )}
-              </div>
-            )}
-            <div className="ovl tr">
-              {isBlinkPhase(task?.phase) && task?.capture ? (
-                <span className="pill">眨眼 <b className="num">{task.capture.done}/{task.capture.total}</b></span>
-              ) : eyeInfo && (
-                <span className="pill" title={sv.title} data-testid="mon-score"><span className={sv.cls}>{sv.text}</span><span className="dim">/ {overlay.threshold !== undefined ? overlay.threshold.toFixed(2) : '—'}</span></span>
-              )}
-              {eyeAvailable && <button
-                type="button"
-                className={'stage-eye' + (eyeInfo ? ' on' : '')}
-                aria-pressed={eyeInfo}
-                aria-label={eyeInfo ? '隐藏眼睛识别信息' : '显示眼睛识别信息'}
-                title={eyeInfo ? '隐藏眼睛识别信息' : '显示眼睛识别信息：ROI 外框、匹配框、分数与 Adv。空闲时按当前页面的 Seed 配置预览'}
-                data-testid="mon-eye-info"
-                onClick={() => { saveFlag(EYE_INFO_KEY, !eyeInfo); setUi({ eyeInfo: !eyeInfo }); }}
-              >
-                {eyeInfo ? <I.eye s={14} /> : <I.eyeOff s={14} />}
-              </button>}
-            </div>
-          </VideoStage>
-        ) : (
-          <div className="stage"><div className="no-video"><I.video s={28} /><span>视频源未连接</span><button className="btn sm" onClick={() => setUi({ popover: 'video' })}>连接视频源</button></div></div>
-        )}
+        <LivePicture />
       </div>
       <div className="mon-h mon-bar">
         {connected ? <span className="dim num">{devices.video.sourceWidth}×{devices.video.sourceHeight}</span> : <span className="dim">画面</span>}
@@ -638,7 +594,7 @@ export function Monitor({ logOnly, onCollapse, onPreview }: { logOnly?: boolean;
   );
 }
 
-function LiveLog({ trailing, banner }: { trailing?: ReactNode; banner?: ReactNode } = {}) {
+export function LiveLog({ trailing, banner }: { trailing?: ReactNode; banner?: ReactNode } = {}) {
   const logs = useStore((s) => s.logs);
   const task = useStore((s) => (s.task ? { runId: s.task.runId, round: s.task.round } : null), (a, b) => a?.runId === b?.runId && a?.round === b?.round);
   const [src, setSrc] = useState<'all' | LogSource>('all');
@@ -648,6 +604,14 @@ function LiveLog({ trailing, banner }: { trailing?: ReactNode; banner?: ReactNod
   useEffect(() => {
     if (follow && list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [shown, follow]);
+  // 列表高度可能在首次提交后才由容器布局确定，或随窗口改变；跟随时保持停在最新一条。
+  useEffect(() => {
+    const el = list.current;
+    if (!follow || !el || typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(() => { el.scrollTop = el.scrollHeight; });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [follow]);
   return (
     <div className="mon-log" data-tour="monitor-log">
       <div className="mon-h mon-log-h">

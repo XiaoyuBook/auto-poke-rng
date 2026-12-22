@@ -2,7 +2,7 @@ import { act, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Backend, FrlgOptions, FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgSettings } from '../contract/types';
 import { mountSurface } from '../desktop/tests/surface';
-import { connectBackend, getState, setState } from '../store';
+import { frlgRunning, connectBackend, getState, setState } from '../store';
 import { applicableOptions, FrlgPage, localRunSupport, restoredOptions, restoredRequest, runBlocker, serialSaver, startOptions, submittedRequest, withDirectMode, withGame } from './Frlg';
 
 const request: FrlgPlanRequest = {
@@ -266,6 +266,45 @@ describe('火红叶绿表单与启动（FR-41）', () => {
         disconnect();
         setState(() => initial);
       }
+    }
+  });
+
+  // 只有火叶流程占用整页；脚本页启动的普通脚本运行时，配置必须仍可查看，两种情况都能停止。
+  it('性质：运行页只在火叶流程运行时替换配置，任何运行状态都保留停止入口', async () => {
+    const initial = getState();
+    const fullOptions: FrlgOptions = {
+      games: ['fr_nx'], methods: ['Static 1'], natures: ['Hardy'], shinyFilters: ['Any', 'Star', 'Square', 'Star/Square'],
+      shininess: ['Star', 'Square'], abilities: [[], ['Pressure']], abilityZh: {}, captureSpecies: [150],
+      genders: ['-'], hiddenTypes: ['Dragon'], statics: { fr: { Legend: ['Mewtwo'] }, lg: {} }, wild: { fr: [], lg: [] },
+      species: ['', 'Bulbasaur'], speciesZh: {}, locationZh: {},
+    };
+    const { root, nodes } = mountSurface();
+    const request = vi.fn((command: string) => Promise.resolve(command === 'frlg.options' ? fullOptions : {}));
+    const disconnect = connectBackend({ request, subscribe: () => () => {} } as unknown as Backend);
+    const attached = (node: HTMLElement) => {
+      let cur: ParentNode | null | undefined = node;
+      while (cur && cur.parentNode) cur = cur.parentNode;
+      return cur?.parentNode !== null;
+    };
+    const shown = (id: string) => nodes.some((node) => node.getAttribute('data-testid') === id && attached(node));
+    try {
+      setState(() => ({ connected: true }));
+      for (const status of ['idle', 'running', 'pausing', 'paused', 'stopping', 'error'] as const) {
+        for (const canPause of [true, false, undefined]) {
+          await act(async () => root.render(null));
+          nodes.length = 0;
+          setState(() => ({ script: { status, canPause, recording: 'off' } }));
+          await act(async () => root.render(createElement(FrlgPage)));
+          const active = status !== 'idle' && status !== 'error';
+          const flow = active && canPause === false;
+          expect({ status, canPause, flow: frlgRunning(getState()), config: shown('frlg-actionbar'), stop: shown('frlg-stop') })
+            .toEqual({ status, canPause, flow, config: !flow, stop: active });
+        }
+      }
+    } finally {
+      await act(async () => root.render(null));
+      disconnect();
+      setState(() => initial);
     }
   });
 

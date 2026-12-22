@@ -32,6 +32,7 @@ export function mountSurface(hash = '') {
   };
   Object.assign(doc, {
     body: Object.assign(element('body'), { classList: { remove() {} } }),
+    documentElement: element('html'),
     createElement: element,
     createElementNS: (_: string, tag: string) => element(tag),
     createTextNode: (text: string) => ({ nodeType: 3, nodeValue: text }),

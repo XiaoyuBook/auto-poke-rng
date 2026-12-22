@@ -9,6 +9,8 @@ import type {
 import { defaultFrlgSaves, normalizeFrlgSaves } from './lib/frlg-saves';
 
 // ───────────────────────── 状态形状 ─────────────────────────
+/** 启动时冻结的火红叶绿方案。`pokemon` 是显示名，`pokemonKey` 是后端图鉴键，`seed` 为四位初始 Seed。 */
+export interface FrlgRunInfo { project: string; pokemon: string; pokemonKey: string; seed: string; advances: number; entry: 'formal' | 'timeline'; save: string }
 export type Page = 'hunt' | 'tid' | 'static' | 'capture' | 'iv' | 'script' | 'ocr' | 'label' | 'records' | 'frlg';
 export interface Nav {
   page: Page;
@@ -134,6 +136,8 @@ export interface AppState {
   activity: ActivitySnapshot;
   /** 火红叶绿「生成并运行」的请求已发出、后端尚未登记准备期的那一小段（FR-34）。 */
   frlgStarting: boolean;
+  /** 最近一次成功启动的火红叶绿方案，切页返回后运行页仍能显示正在跑什么。下一次启动时清空。 */
+  frlgRun: FrlgRunInfo | null;
   logSettings?: LogSettings;
   staticProgress: Record<string, Extract<BackendEvent, { type: 'static.progress' }>>;
   nav: Nav;
@@ -177,6 +181,8 @@ export interface AppState {
     hints: HintMode;
     /** 当前游戏，侧栏和命令面板只显示它的导航。 */
     game: 'bdsp' | 'frlg' | 'swsh';
+    /** 运行页的画面舞台：off 不在运行页；shown 画面在页面里放大显示；hidden 玩家收起了画面。由 RunStage 挂载时登记。 */
+    runStage: 'off' | 'shown' | 'hidden';
   };
   toasts: Toast[];
   notify: { enabled: boolean; qqEnabled?: boolean };
@@ -238,6 +244,7 @@ const initial: AppState = {
   updateStatus: { phase: 'idle' },
   activity: { busy: false, mode: 'normal', blockers: [] },
   frlgStarting: false,
+  frlgRun: null,
   staticProgress: {},
   nav: { page: 'hunt', seq: 0 },
   framing: null,
@@ -254,7 +261,7 @@ const initial: AppState = {
   seedSaved: null,
   eyeSeed: null,
   fixRequest: null,
-  ui: { videoOpen: false, popover: null, modal: null, pad: false, eyeInfo: false, record: false, hints: 'concise', game: savedGame() },
+  ui: { videoOpen: false, popover: null, modal: null, pad: false, eyeInfo: false, record: false, hints: 'concise', game: savedGame(), runStage: 'off' },
   toasts: [],
   notify: { enabled: false },
   keymap: null,
@@ -399,6 +406,11 @@ export function controllerOccupied(s: AppState) {
   return (s.task !== null && s.task.status !== 'stopped')
     || ['running', 'paused', 'pausing', 'stopping'].includes(s.script.status)
     || !!s.devices.easycon.busyBy;
+}
+
+/** 火红叶绿流程正在运行。网关只对这类脚本上报 canPause=false（流程按毫秒定 Seed），据此和脚本页启动的普通脚本区分。 */
+export function frlgRunning(s: AppState) {
+  return s.script.canPause === false && s.script.status !== 'idle' && s.script.status !== 'error';
 }
 
 /** 火红叶绿正在生成工程或交接（后端准备期，或本窗口刚发出启动请求）。 */

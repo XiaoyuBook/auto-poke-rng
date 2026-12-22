@@ -149,13 +149,15 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
     refreshCaptureState(() => active).catch((error: unknown) => { if (active) toast(errorText(error), 'warn'); });
     return () => { active = false; };
   }, [connected]);
-  const { page, modal, framing, videoOpen, game } = useStore((s) => ({ page: s.nav.page, modal: s.ui.modal, framing: s.framing, videoOpen: s.ui.videoOpen, game: s.ui.game }), shallow);
+  const { page, modal, framing, videoOpen, game, runStage } = useStore((s) => ({ page: s.nav.page, modal: s.ui.modal, framing: s.framing, videoOpen: s.ui.videoOpen, game: s.ui.game, runStage: s.ui.runStage }), shallow);
   const wide = useMedia('(min-width: 1180px)');
   const collapsed = useStore((s) => s.preferences?.monitorCollapsed ?? false);
   const savedMonitorWidth = useStore((s) => s.preferences?.monitorWidth);
-  const monitorOpen = wide ? (!collapsed || !!framing) : (videoOpen || !!framing);
+  // 运行页自带放大的画面和日志，监看栏与抽屉让位；框选眼睛时仍回到监看栏进行。
+  const onRunPage = runStage !== 'off' && !framing;
+  const monitorOpen = onRunPage ? runStage === 'shown' : wide ? (!collapsed || !!framing) : (videoOpen || !!framing);
   const toggleMonitor = (open: boolean) => {
-    if (wide) void savePreferences({ monitorCollapsed: !open });
+    if (wide || onRunPage) void savePreferences({ monitorCollapsed: !open });
     else setUi({ videoOpen: open });
   };
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -168,8 +170,8 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
   // OCR / 搜图标签大画布占用时只保留一份同源画面：监看栏收成日志栏；眼睛框选直接在右侧监看栏视频区进行
   const surface = mainPreviewSurface(page, monitorOpen);
   const canvasBusy = surface === 'ocr' || surface === 'label';
-  const docked = wide && monitorOpen;
-  const drawer = !wide && monitorOpen && !canvasBusy;
+  const docked = wide && monitorOpen && !onRunPage;
+  const drawer = !wide && monitorOpen && !canvasBusy && !onRunPage;
   // 监看栏收起时，仅有 OCR / 搜图标签页仍显示实时画布。
   useTauriPreview(surface);
 
@@ -233,9 +235,9 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
           </div>
         )}
         {wide && !monitorOpen && (
-          <button className="mon-tab" onClick={() => toggleMonitor(true)} title="展开监看栏（画面与日志）" data-testid="mon-expand">
+          <button className="mon-tab" onClick={() => toggleMonitor(true)} title={onRunPage ? '显示游戏画面' : '展开监看栏（画面与日志）'} data-testid="mon-expand">
             <I.video s={15} />
-            <span>画面与日志</span>
+            <span>{onRunPage ? '显示画面' : '画面与日志'}</span>
           </button>
         )}
         {drawer && (

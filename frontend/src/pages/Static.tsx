@@ -4,7 +4,7 @@ import { api, getState, useStore, toast } from '../store';
 import { isTauri } from '../desktop/backend';
 import { errorText } from '../lib/frames';
 import { I, Spinner } from '../ui/icons';
-import { IvCell, NumInput, Seg, Shiny, Sprite } from '../ui/common';
+import { IvCell, NumInput, Seg, Shiny, Sprite, TargetTint } from '../ui/common';
 import { spName } from '../data/game';
 import { SearchSelect, natureOptions, speciesOptions } from '../ui/SearchSelect';
 import { openSaves, useSaves } from '../ui/Saves';
@@ -338,6 +338,7 @@ export function StaticPage() {
 
   return (
     <div className="page wide" style={{ display: 'flex', flexDirection: 'column', height: '100%', paddingBottom: 12 }}>
+      <TargetTint id={q.species} />
       <div className="page-h">
         <h1>定点数据</h1>
         <span className="sub">离线输入 Seed，生成、筛选、查找并导出全部候选。无需连接设备。</span>

@@ -125,7 +125,7 @@ export function measurePreviewSurface(surface: PreviewSurface): PreviewSurfaceSi
     return undefined;
   }
   const el = surface === 'monitor'
-    ? (document.querySelector('.mon-video .stage') ?? document.querySelector('.mon-video'))
+    ? (document.querySelector('.mon-video .stage, .live-stage .stage') ?? document.querySelector('.mon-video, .live-stage'))
     : document.querySelector('.stage');
   if (!el || typeof el.getBoundingClientRect !== 'function') {
     clearSurfaceSizeCache(surface);

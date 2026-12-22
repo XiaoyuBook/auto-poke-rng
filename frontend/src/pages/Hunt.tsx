@@ -7,8 +7,10 @@ import { openSaves, useSaves } from '../ui/Saves';
 import { HuntDelayModal } from './HuntDelayModal';
 import { api, beginSeedEdit, clearFix, dismissTask, isBlinkPhase, missingRequired, pastTrigger, preflightItems, projectedAdv, taskStopping, refreshSaves, requestFix, setState, shallow, toast, useStore, getState } from '../store';
 import { I, Spinner } from '../ui/icons';
-import { HintIcon, Modal, NumInput, Seg, Sprite, rowKey, useHoverPin, useNow } from '../ui/common';
+import { HintIcon, Modal, NumInput, Seg, Sprite, TargetTint, rowKey, useHoverPin, useNow } from '../ui/common';
 import { ScriptPicker } from '../ui/ScriptPicker';
+import { LiveLog } from '../ui/Shell';
+import { RunStage } from '../ui/LiveStage';
 import { STATS, STATS_SHORT, isStarter, spName, speciesById } from '../data/game';
 import { DESKTOP_CHARACTERISTICS } from '../desktop/characteristics';
 import { SearchMulti, SearchSelect, natureOptions, speciesOptions } from '../ui/SearchSelect';
@@ -16,7 +18,7 @@ import { SeedConfigField, SeedEditCard, useScopedSeedEditor, useSeedConfigs } fr
 import { ABILITY_TEXT, FILTER_KEYS, GENDER_TEXT, IV_RANGE, RULE_TEXT, SHINY_TEXT, SIZE_RANGE, STAT_RANGE, activeFields, characteristicName, characteristicOptions, clearFilterField, emptyGroup, filterCharacteristicIds, fixedReason, groupConflicts, groupParts, isShinyFilter, normalizeSizeRange, normalizeTargetFilter, possibleValues, seedFilterField, targetSummary, type FilterKey } from '../lib/target';
 import { fmtInt, normSeed } from '../lib/format';
 import {
-  AdvAxis, CandidateCard, Countdown, FrozenCard, HUNT_PHASES, PhaseStrip, RecentRounds, RunBar, STARTER_PHASES, SeedLine, StopReportCard, Timeline, phaseName, phaseProgress,
+  AdvAxis, BlinkTrack, CandidateCard, Countdown, Elapsed, FrozenCard, HUNT_PHASES, RecentRounds, RunBar, RunFeed, STARTER_PHASES, SeedLine, StopReportCard, Timeline, phaseName,
 } from '../ui/run';
 
 /** 过场校正配置槽按已保存的 ID 选择。每次补齐序号变化时定位到该槽，缺失的 ID 留给玩家选择。 */
@@ -307,11 +309,9 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: 
 
   return (
     <div className="page hunt-cfg">
+      <TargetTint id={cfg.target.species} />
       <div className="page-hero">
-        <div className="page-hero-t">
-          <h1>定点乱数</h1>
-          <span className="sub">选好目标和脚本，然后开始。</span>
-        </div>
+        <div className="page-hero-t"><h1>定点乱数</h1></div>
         <span className="sp" />
         {dirty && <span className="tag link">有未保存的修改</span>}
         {/* SPEC-9C：放弃只还原最新已保存的任务配置，独立保存的 OCR 区域和样本不受影响。 */}
@@ -591,10 +591,10 @@ const STARTER_SCRIPTS = '已绑定内置御三家测种与反查脚本（与脚�
 const LOOP_TEXT = { once: '单次', count: '指定次数', infinite: '无限循环' } as const;
 
 /** 运行次数：底栏只放一个按钮，点开后选单次、指定次数或无限循环，指定次数在选项里直接输入轮数。 */
-function LoopPicker({ loop, onChange }: { loop: HuntConfig['loop']; onChange: (loop: HuntConfig['loop']) => void }) {
+export function LoopPicker({ loop, defaultCount = 10, onChange }: { loop: HuntConfig['loop']; defaultCount?: number; onChange: (loop: HuntConfig['loop']) => void }) {
   const [open, setOpen] = useState(false);
   // 切到单次或无限循环后再切回来，沿用上次填的轮数。
-  const [count, setCount] = useState(loop.kind === 'count' ? loop.count : 10);
+  const [count, setCount] = useState(loop.kind === 'count' ? loop.count : defaultCount);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { if (loop.kind === 'count') setCount(loop.count); }, [loop]);
   useEffect(() => {
@@ -671,7 +671,7 @@ function TargetEditor({ cfg, set, missing, children }: { cfg: HuntConfig; set: (
                   onClose={() => setPicking(false)}
                 />
               ) : (
-                <b className="tgt-name" data-testid="target-name">{targetSummary(t)}</b>
+                <b className="tgt-name" data-testid="target-name">{spName(t.species)}</b>
               )}
               <small className="num">#{String(t.species).padStart(3, '0')}{sp ? ` · Lv.${sp.level} · ${sp.flawless ? `保底 ${sp.flawless}V` : '无保底 V'}` : ''}{sp?.only ? ` · 仅${VERSION_LABELS[sp.only]}` : ''}</small>
             </div>
@@ -993,9 +993,9 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
   const headline = (() => {
     if (taskStopping(task)) return { what: '正在停止', sub: '等待任务确认' };
     if (task.phase === 'waitTrigger' || task.phase === 'starterDialog') return { what: starter ? '等待选择时机' : '等待触发帧', sub: starter ? '到点自动按 A → 上 → A' : `到点运行 ${cfg.scripts.shiny ?? '撞闪脚本'}` };
-    if (task.phase === 'capture') return { what: '捕获 Seed', sub: task.capture ? `眨眼 ${task.capture.done}/${task.capture.total}` : '' };
-    if (task.phase === 'correction') return { what: '校正推进', sub: task.capture ? `眨眼 ${task.capture.done}/${task.capture.total}` : task.phaseLabel };
-    if (task.phase === 'reseed') return { what: '补救重测 Seed', sub: task.capture ? `眨眼 ${task.capture.done}/${task.capture.total}` : '' };
+    if (task.phase === 'capture') return { what: '捕获 Seed', sub: task.capture ? `数满 ${task.capture.total} 次眨眼后算出 Seed` : '' };
+    if (task.phase === 'correction') return { what: '校正推进', sub: task.capture ? `数满 ${task.capture.total} 次眨眼后定位当前帧` : task.phaseLabel };
+    if (task.phase === 'reseed') return { what: '补救重测 Seed', sub: task.capture ? `数满 ${task.capture.total} 次眨眼后算出 Seed` : '' };
     return { what: task.phaseLabel, sub: '' };
   })();
 
@@ -1009,63 +1009,52 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
     requestFix(a);
   }, []);
 
+  const blinking = !p && task.capture && isBlinkPhase(task.phase) ? task.capture : undefined;
+
   return (
-    <div className={'page run' + (stopped ? '' : ' has-bar')} data-testid="hunt-run">
-      <div className="run-head">
-        <span className="run-tile"><Sprite id={species} size="lg" /></span>
-        <div className="run-head-t">
-          <h1>{spName(species)}</h1>
-          <div className="run-meta">
-            <span>{starter ? '御三家全自动' : '定点乱数'}</span>
-            <span>第 {task.round} 轮</span>
-            <span>{loopText}</span>
-            <span title={target.groups.map((g, i) => `第 ${i + 1} 组：${groupParts(g).map((x) => x.text).join(' · ')}`).join('\n')} data-testid="run-target">{target.groups.length} 组条件</span>
-          </div>
-        </div>
-      </div>
-
-      {stopped && task.report && <StopReportCard report={task.report} onBackToConfig={dismissTask} onFix={onFix} />}
-
-      {!stopped && (
-        <section className="card run-hero" data-tour="run-hero">
-          <div className={'now ' + (taskStopping(task) ? 'stopping' : '')}>
-            <div className="col" style={{ gap: 6 }}>
-              <div className="eyebrow">
-                <span>本轮正在</span>
-                {task.researched && <span className="tag link">同轮重新搜索 ×{s?.researchCount ?? 1}</span>}
+    <div className="live-page" data-testid="hunt-run">
+      <TargetTint id={species} />
+      <div className="run-view run">
+        <div className="live-main">
+          <RunStage />
+          {stopped && task.report && <StopReportCard report={task.report} species={species} onBackToConfig={dismissTask} onFix={onFix} />}
+          {!stopped && (
+            <section className={'console' + (taskStopping(task) ? ' stopping' : '')} data-tour="run-hero">
+              <div className="console-h">
+                <span className="run-tile"><Sprite id={species} size="lg" /></span>
+                <div className="console-t">
+                  <div className="run-meta">
+                    <h1>{spName(species)}</h1>
+                    <span>{starter ? '御三家全自动，' : ''}第 {task.round} 轮</span>
+                    <span>{loopText}</span>
+                    <span title={target.groups.map((g, i) => `第 ${i + 1} 组：${groupParts(g).map((x) => x.text).join(' · ')}`).join('\n')} data-testid="run-target">{target.groups.length} 组条件</span>
+                    <Elapsed since={task.startedAt} />
+                    {task.researched && <span className="tag link">同轮重新搜索 ×{s?.researchCount ?? 1}</span>}
+                  </div>
+                  <div className="what" data-testid="headline">{headline.what}<small>{headline.sub}</small></div>
+                </div>
+                {p ? <Countdown task={task} toTarget={past} label={past ? '距目标 · 预计' : starter ? '距选择精灵 · 预计' : '距撞闪脚本启动 · 预计'} /> : task.capture && isBlinkPhase(task.phase) ? <div className="big mono"><small>眨眼</small>{task.capture.done}/{task.capture.total}</div> : null}
               </div>
-              <div className="what" data-testid="headline">{headline.what}<small>{headline.sub}</small></div>
-            </div>
-            {p ? <Countdown task={task} toTarget={past} label={past ? '距目标 · 预计' : starter ? '距选择精灵 · 预计' : '距撞闪脚本启动 · 预计'} /> : task.capture && isBlinkPhase(task.phase) ? <div className="big mono"><small>眨眼</small>{task.capture.done}/{task.capture.total}</div> : null}
-          </div>
-          <div className="run-hero-b">
-            <PhaseStrip phases={phases} phase={task.phase} progress={phaseProgress(task)} startSkip={task.startPoint === 'capture' ? 1 : task.startPoint === 'correction' ? 4 : undefined} />
-            {p && s && <AdvAxis p={p} delay={s.frozen.delay} waitFrames={s.frozen.scriptWaitFrames} triggerLabel={starter ? '按 A 选择' : '启动撞闪脚本'} />}
-          </div>
-          <dl className="metrics">
-            <div className="metric"><dt>当前 Adv</dt><dd className="num sig">{fmtInt(p?.currentAdv)}</dd></div>
-            <div className="metric"><dt>触发帧 <span title="目标 Adv − 本轮 delay − _闪帧" className="dim"><I.info s={11} /></span></dt><dd className="num" style={{ color: 'var(--link)' }}>{fmtInt(p?.triggerAdv)}</dd></div>
-            <div className="metric"><dt>目标 Adv</dt><dd className="num gold">{fmtInt(p?.targetAdv ?? task.locked?.adv)}</dd></div>
-            {past && p
-              ? <div className="metric"><dt>距目标 <span title="脚本运行期间无法观测眨眼，按时间线预计" className="dim"><I.info s={11} /></span></dt><dd className="num">{fmtInt(Math.max(0, p.targetAdv - p.currentAdv))}<small>帧</small></dd></div>
-              : <div className="metric"><dt>距触发</dt><dd className="num">{p ? fmtInt(Math.max(0, p.triggerAdv - p.currentAdv)) : '—'}<small>帧</small></dd></div>}
-          </dl>
-        </section>
-      )}
-
-      <div className="run-grid">
-        <div className="run-col">
-          <section className="gsec" data-tour="run-timeline">
-            <h2 className="gsec-t">
-              第 {task.round} 轮经过
-              <button className="btn link sm gsec-act" onClick={() => setState((st) => ({ ui: { ...st.ui, modal: 'log', logContext: { runId: task.runId, round: task.round } } }))}>本轮完整日志</button>
-            </h2>
-            <div className="grp"><Timeline items={task.timeline} nowText={nowText} /></div>
-          </section>
-          <RecentRounds task={task} />
+              {p && s && (
+                <AdvAxis p={p} delay={s.frozen.delay} waitFrames={s.frozen.scriptWaitFrames} triggerLabel={starter ? '按 A 选择' : '启动撞闪脚本'}>
+                  <dl className="metrics">
+                    <div className="metric"><dt>当前 Adv</dt><dd className="num sig">{fmtInt(p.currentAdv)}</dd></div>
+                    {past
+                      ? <div className="metric"><dt>距目标 <span title="脚本运行期间无法观测眨眼，按时间线预计" className="dim"><I.info s={11} /></span></dt><dd className="num">{fmtInt(Math.max(0, p.targetAdv - p.currentAdv))}<small>帧</small></dd></div>
+                      : <div className="metric"><dt>距触发</dt><dd className="num">{fmtInt(Math.max(0, p.triggerAdv - p.currentAdv))}<small>帧</small></dd></div>}
+                  </dl>
+                </AdvAxis>
+              )}
+              {blinking && <BlinkTrack done={blinking.done} total={blinking.total} />}
+            </section>
+          )}
         </div>
-        <div className="run-col">
+
+        <aside className="live-side" aria-label="本轮详情">
+          <RunFeed round={task.round} log={<LiveLog />} timeline={<Timeline items={task.timeline} nowText={nowText} />}
+            action={<button className="btn link sm gsec-act" onClick={() => setState((st) => ({ ui: { ...st.ui, modal: 'log', logContext: { runId: task.runId, round: task.round } } }))}>完整日志</button>} />
           {task.locked && <CandidateCard c={task.locked} title="本轮锁定的目标" note={task.researched ? '重新搜索后' : undefined} />}
+          <RecentRounds task={task} />
           <TargetRunCard target={target} matched={task.locked?.matchedGroups} />
           <FrozenCard task={task} nextEstimate={nextEstimate} nextReason={nextReason} onOpenDelay={() => setDelayOpen(true)} />
           <section className="gsec">
@@ -1077,10 +1066,9 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
               {starter && <><dt>可调整</dt><dd className="dim" style={{ fontSize: 12 }}>运行中可保存 delay 策略。眼睛 ROI、匹配阈值与判闪阈值可在停止后修改。</dd></>}
             </dl></div>
           </section>
-        </div>
+        </aside>
+        <RunBar task={task} phases={phases} startSkip={task.startPoint === 'capture' ? 1 : task.startPoint === 'correction' ? 4 : undefined} />
       </div>
-
-      <RunBar task={task} status={headline.what} />
       {delayOpen && <HuntDelayModal delay={delay} species={species} starter={starter} frozenDelay={s?.frozen.delay}
         sampleRevision={s?.endedAt ?? task.round} saveImmediately onClose={() => setDelayOpen(false)}
         onSamplesChanged={(next) => {

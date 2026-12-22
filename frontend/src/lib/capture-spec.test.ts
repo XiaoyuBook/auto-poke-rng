@@ -178,17 +178,19 @@ describe('校正与测种眨眼进度属性', () => {
         const monHtml = renderToStaticMarkup(createElement(Monitor, { onPreview: () => {} }));
         const counter = `${done}/${total}`;
         const hasBigCounter = huntHtml.includes(`<small>眨眼</small>${counter}`);
-        const hasHeadlineBlink = /data-testid="headline"[^>]*>[^<]*<small>[^<]*眨眼 /.test(huntHtml) && huntHtml.includes(`眨眼 ${counter}`);
+        // 主卡片的眨眼格：已数到的格子数必须等于 done，总格数等于 total。
+        const track = huntHtml.match(/class="blinks"[^>]*>([\s\S]*?)<\/div>/)?.[1];
+        const hasBlinkTrack = track !== undefined && (track.match(/<span/g) ?? []).length === total && (track.match(/class="on"/g) ?? []).length === done;
         const hasTimelineBlink = /class="now-li"[\s\S]*?眨眼 \d+\/\d+/.test(huntHtml) && huntHtml.includes(`眨眼 ${counter}`);
         const hasBeaconCounter = topHtml.includes(`<span class="cd mono">${counter}</span>`);
         const hasMonitorPill = monHtml.includes(`眨眼 <b class="num">${counter}</b>`);
 
-        expect({ phase, done, total, hasBigCounter, hasHeadlineBlink, hasTimelineBlink, hasBeaconCounter, hasMonitorPill }).toEqual({
+        expect({ phase, done, total, hasBigCounter, hasBlinkTrack, hasTimelineBlink, hasBeaconCounter, hasMonitorPill }).toEqual({
           phase,
           done,
           total,
           hasBigCounter: BLINK_PHASES.has(phase),
-          hasHeadlineBlink: BLINK_PHASES.has(phase),
+          hasBlinkTrack: BLINK_PHASES.has(phase),
           hasTimelineBlink: BLINK_PHASES.has(phase),
           hasBeaconCounter: BLINK_PHASES.has(phase),
           hasMonitorPill: BLINK_PHASES.has(phase),
@@ -248,8 +250,8 @@ describe('校正与测种眨眼进度属性', () => {
     }));
     push({ type: 'capture.progress', mode, done, total, ...(test ? { test: true } : {}) });
     const html = renderToStaticMarkup(createElement(CapturePage));
-    const captureCard = html.match(/<h3>捕获<\/h3>[\s\S]*?(?=<h3>校正<\/h3>)/)?.[0] ?? '';
-    const correctionCard = html.match(/<h3>校正<\/h3>[\s\S]*?(?=<h3>最近成功 Seed<\/h3>)/)?.[0] ?? '';
+    const captureCard = html.match(/data-testid=\"capture-manual\"[\s\S]*?(?=data-testid=\"capture-correct\")/)?.[0] ?? '';
+    const correctionCard = html.match(/data-testid=\"capture-correct\"[\s\S]*?(?=data-testid=\"capture-status\")/)?.[0] ?? '';
 
     const inCapture = captureCard.includes(`眨眼 <b class="num">${done}/${total}</b>`);
     const inCorrection = correctionCard.includes(`眨眼 <b class="num">${done}/${total}</b>`);

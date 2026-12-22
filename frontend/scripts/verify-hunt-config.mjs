@@ -152,10 +152,10 @@ try {
     assert.deepEqual(layout.cut, [], `${width}: 启动检查文字不应被截断`);
     const [left, right] = layout.cols;
     if (left[0] === right[0]) { await view.close(); continue; }
-    // 两列：时序与判闪对脚本、眼睛识别对过场与续搜，各自标题同高，两列底边齐平。
+    // 两列：时序与判闪对脚本、眼睛识别对过场与续搜，各自标题同高，最后一排的行数不同（眼睛识别含唤醒开关），底边最多差一行。
     assert.equal(layout.heads['时序与判闪'], layout.heads['脚本'], `${width}: 时序与判闪、脚本标题应同高`);
     assert.equal(layout.heads['眼睛识别'], layout.heads['过场与续搜'], `${width}: 眼睛识别、过场与续搜标题应同高`);
-    assert.ok(Math.abs(left[1] - right[1]) <= 1, `${width}: 两列底边 ${left[1]} 与 ${right[1]} 应齐平`);
+    assert.ok(Math.abs(left[1] - right[1]) <= 45, `${width}: 两列底边 ${left[1]} 与 ${right[1]} 最多差一行`);
     assert.equal(layout.side.length, 2, `${width}: 队首同步与同步性格应在目标横幅右半`);
     for (const edge of layout.side) for (const k of [0, 1]) assert.ok(Math.abs(edge[k] - layout.script[k]) <= 1, `${width}: 横幅右半控件 ${edge} 应与右列控件 ${layout.script} 对齐`);
     assert.ok(layout.start[1] < layout.seg[1] && layout.start[2] > layout.seg[0], `${width}: 开始按钮与起点在同一行`);

@@ -5,6 +5,7 @@ import { toast } from '../store';
 import { I } from './icons';
 import { spName, spriteUrl, SHINY_LABEL } from '../data/game';
 import { alphaBounds, fitPixelArt, type Bounds } from '../lib/pixel-sprite';
+import { BRAND_TINT, dominantTint, type Tint } from '../lib/target-tint';
 
 export function Seed({ v, label }: { v?: string; label?: string }) {
   const g = seedGroups(v);
@@ -25,8 +26,10 @@ export function Num({ v, className }: { v?: number | null; className?: string })
   return <span className={'num ' + (className ?? '')}>{fmtInt(v)}</span>;
 }
 
+interface LoadedSprite { image: HTMLImageElement; bounds: Bounds; tint: Tint | null }
+
 // 同一张精灵图只解码、扫描一次。失败的结果也缓存，避免列表里反复请求缺失的图。
-const spriteCache = new Map<string, Promise<{ image: HTMLImageElement; bounds: Bounds } | null>>();
+const spriteCache = new Map<string, Promise<LoadedSprite | null>>();
 
 function loadSprite(url: string) {
   let entry = spriteCache.get(url);
@@ -40,17 +43,17 @@ function loadSprite(url: string) {
         const whole = { x: 0, y: 0, w: image.naturalWidth, h: image.naturalHeight };
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         // 读不到像素（不支持或跨源受限）时不裁边，整张图照常整数倍放大居中。
-        if (!ctx || typeof ctx.getImageData !== 'function') return resolve({ image, bounds: whole });
+        if (!ctx || typeof ctx.getImageData !== 'function') return resolve({ image, bounds: whole, tint: null });
         ctx.drawImage(image, 0, 0);
         let pixels: ImageData;
         try {
           pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
         } catch (error) {
           console.warn('精灵图标无法读取像素，按整张图显示', url, error);
-          return resolve({ image, bounds: whole });
+          return resolve({ image, bounds: whole, tint: null });
         }
         const bounds = alphaBounds(pixels.data, canvas.width, canvas.height);
-        resolve(bounds ? { image, bounds } : null);
+        resolve(bounds ? { image, bounds, tint: dominantTint(pixels.data) } : null);
       };
       image.onerror = () => resolve(null);
       image.src = url;
@@ -68,7 +71,7 @@ export function Sprite({ id, size, label }: { id: number; size?: 'sm' | 'lg'; la
     const el = canvas.current;
     if (!el) return;
     let alive = true;
-    let sprite: { image: HTMLImageElement; bounds: Bounds } | null = null;
+    let sprite: LoadedSprite | null = null;
     const draw = () => {
       const rect = el.getBoundingClientRect();
       if (!sprite || !rect.width || !rect.height) return;
@@ -98,6 +101,25 @@ export function Sprite({ id, size, label }: { id: number; size?: 'sm' | 'lg'; la
   }, [id]);
   if (err) return <span className={'sprite ' + (size ?? '')} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tx-4)' }}><I.target s={16} /></span>;
   return <canvas ref={canvas} className={'sprite ' + (size ?? '')} role="img" aria-label={label ?? spName(id)} />;
+}
+
+/**
+ * 让窗口底色跟随页面上的目标精灵，`id` 缺省时回到软件图标的青绿。
+ * 离开页面后保留最后的目标色：切去看记录或日志时，窗口仍是正在追的那只精灵的颜色。
+ */
+export function TargetTint({ id }: { id?: number }) {
+  useEffect(() => {
+    let alive = true;
+    const apply = ({ h, c }: Tint) => {
+      const root = document.documentElement.style;
+      root.setProperty('--tint-h', h.toFixed(1));
+      root.setProperty('--tint-c', c.toFixed(3));
+    };
+    if (!id) apply(BRAND_TINT);
+    else void loadSprite(spriteUrl(id)).then((sprite) => { if (alive) apply(sprite?.tint ?? BRAND_TINT); });
+    return () => { alive = false; };
+  }, [id]);
+  return null;
 }
 
 export function Shiny({ v }: { v: string }) {

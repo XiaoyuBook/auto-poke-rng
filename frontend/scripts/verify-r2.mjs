@@ -40,7 +40,7 @@ const state = (p, f) => p.evaluate(f);
 {
   const { ctx, p } = await open(1150, 900);
   const name = await p.locator('[data-testid=target-name]').innerText();
-  check('目标摘要读作「阿尔宙斯 · 2 组条件」', name.includes('阿尔宙斯 · 2 组条件'), name);
+  check('目标横幅显示精灵名', name.trim() === '阿尔宙斯', name);
   check('两组条件均显示', (await p.locator('[data-testid=target-group]').count()) === 2);
   // 编辑第 1 组：加一个 IV 速度 31 与能力值
   await p.locator('[data-testid=edit-group]').first().click();
@@ -63,10 +63,10 @@ const state = (p, f) => p.evaluate(f);
   await p.locator('[data-testid=add-group]').click();
   await p.locator('[data-testid=group-ok]').click();
   await p.waitForTimeout(150);
-  check('添加条件组后为 3 组', (await p.locator('[data-testid=target-name]').innerText()).includes('3 组条件'));
+  check('添加条件组后为 3 组', (await p.locator('[data-testid=target-group]').count()) === 3);
   await p.locator('[data-testid=del-group]').nth(2).click();
   await p.waitForTimeout(150);
-  check('删除后回到 2 组', (await p.locator('[data-testid=target-name]').innerText()).includes('2 组条件'));
+  check('删除后回到 2 组', (await p.locator('[data-testid=target-group]').count()) === 2);
   await p.waitForTimeout(500);
   const pre = await p.locator('[data-testid=preflight]').innerText();
   check('启动提示使用同一套摘要', pre.includes('阿尔宙斯 · 2 组条件'), pre.split('\n').slice(0, 3).join(' | '));
@@ -79,7 +79,7 @@ const state = (p, f) => p.evaluate(f);
   await p.waitForTimeout(120);
   await p.keyboard.press('Enter');
   await p.waitForTimeout(150);
-  check('更换精灵（中文片段 + 回车）', (await p.locator('[data-testid=target-name]').innerText()).includes('帕路奇亚 · 2 组条件'));
+  check('更换精灵（中文片段 + 回车）', (await p.locator('[data-testid=target-name]').innerText()).includes('帕路奇亚') && (await p.locator('[data-testid=target-group]').count()) === 2);
   // 图鉴号 493 + Esc 取消 → 保留
   await p.locator('[data-testid=change-species]').click();
   await p.keyboard.type('493');
@@ -97,11 +97,10 @@ const state = (p, f) => p.evaluate(f);
   await p.evaluate(() => window.__store.setState(() => ({ nav: { page: 'tid', seq: Date.now() } })));
   await p.waitForTimeout(700);
   const tops = await p.evaluate(() => {
-    const f = [...document.querySelectorAll('.field')].filter((x) => /搜索范围|delay/.test(x.querySelector('label')?.textContent ?? ''));
-    return f.slice(0, 2).map((x) => { const r = x.querySelector('input').getBoundingClientRect(); return { top: r.top, h: r.height }; });
+    return ['tid-range', 'tid-delay'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return { right: r.right, w: r.width, h: r.height }; });
   });
-  check('TID 搜索范围与 delay 输入框顶边对齐', tops.length === 2 && Math.abs(tops[0].top - tops[1].top) <= 1 && Math.abs(tops[0].h - tops[1].h) <= 1, JSON.stringify(tops));
-  await p.locator('.fields').first().scrollIntoViewIfNeeded();
+  check('TID 搜索范围与 delay 输入框左右缘对齐', tops.length === 2 && Math.abs(tops[0].right - tops[1].right) <= 1 && Math.abs(tops[0].w - tops[1].w) <= 1 && Math.abs(tops[0].h - tops[1].h) <= 1, JSON.stringify(tops));
+  await p.locator('.tid-add').first().scrollIntoViewIfNeeded();
   await shot(p, '03-tid-align');
 
   // 个体值计算：性格搜索 + IME
@@ -447,7 +446,7 @@ const state = (p, f) => p.evaluate(f);
   await shot(p, '32-small-after-apply');
   await p.evaluate(() => window.__store.setState(() => ({ nav: { page: 'tid', seq: Date.now() } })));
   await p.waitForTimeout(500);
-  await p.locator('.fields').first().scrollIntoViewIfNeeded();
+  await p.locator('.tid-add').first().scrollIntoViewIfNeeded();
   check('854×480 TID 页无横向溢出', await noHScroll(p));
   await shot(p, '33-small-tid');
   await ctx.close();
@@ -464,6 +463,44 @@ const state = (p, f) => p.evaluate(f);
   await shot(p, '40-run-target');
   await ctx.close();
 }
+
+// ═══════════ 7. 运行页布局：内容再高也不互相遮挡，画面始终可见或可滚到，日志在自己的列表里跟随 ═══════════
+await Promise.all([[1440, 900], [1150, 700], [1100, 720], [1000, 620], [900, 600], [854, 480]].map(async ([w, h]) => {
+  const { ctx, p } = await open(w, h, '?scene=tid&page=tid');
+  // SPEC-24：错过触发帧停机时，取名结果卡和停机报告同时出现，是内容最高的组合。
+  await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, status: 'stopped',
+    naming: { round: 1, status: 'skippedLate', targetTid: 123, triggerAdv: 393, actualAdv: 400, targetAdv: 511, waitedMs: 1000 },
+    report: { runId: s.task.runId, round: 1, suggestions: [], code: 'error', title: '错过触发帧', detail: '本轮已跳过取名动作。', phase: 'naming', candidateIds: [],
+      evidence: ['计划触发帧', '实际观察 Adv', '目标 Adv', 'Delay'].map((label) => ({ label, value: '1' })) } } })));
+  await p.waitForTimeout(400);
+  const got = await p.evaluate(() => {
+    const main = document.querySelector('.live-main');
+    const side = document.querySelector('.live-side').getBoundingClientRect();
+    const box = main.getBoundingClientRect();
+    const last = Math.max(...[...main.children].map((el) => el.getBoundingClientRect().bottom));
+    const stacked = side.top >= box.bottom - 1;
+    const hit = [...main.querySelectorAll('button')].filter((el) => el.offsetParent).filter((el) => {
+      el.scrollIntoView({ block: 'center' });
+      const r = el.getBoundingClientRect();
+      return !el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }).map((el) => el.textContent);
+    return { over: stacked ? Math.round(last - box.bottom) : 0, hit, stage: Math.round(document.querySelector('.live-stage').getBoundingClientRect().height) };
+  });
+  check(`${w}×${h} 运行页内容不遮挡、画面不被压没`, got.over <= 1 && !got.hit.length && got.stage >= 149, JSON.stringify(got));
+  await shot(p, `50-run-${w}x${h}`);
+  // 火叶流程的日志：打开时停在最新一条，之后继续跟随。
+  await p.evaluate(() => window.__store.setState((s) => ({ task: null, nav: { page: 'frlg', seq: Date.now() }, ui: { ...s.ui, game: 'frlg' },
+    script: { status: 'running', canPause: false, recording: 'off' },
+    logs: Array.from({ length: 300 }, (_, i) => ({ id: 90000 + i, ts: Date.now(), level: 'info', source: 'script', text: `日志 ${i}` })) })));
+  await p.waitForTimeout(900);
+  const log = () => p.evaluate(() => { const el = document.querySelector('.run-log .log-list'); return { gap: Math.round(el.scrollHeight - el.scrollTop - el.clientHeight), h: el.clientHeight }; });
+  const opened = await log();
+  await p.evaluate(() => window.__store.setState((s) => ({ logs: [...s.logs, { id: 99999, ts: Date.now(), level: 'info', source: 'script', text: '最新' }] })));
+  await p.waitForTimeout(200);
+  const after = await log();
+  check(`${w}×${h} 火叶日志有界并停在最新一条`, opened.gap <= 2 && after.gap <= 2 && after.h > 100 && after.h < h, JSON.stringify({ opened, after }));
+  await ctx.close();
+}));
 
 console.log('\nconsole errors:', errs.length ? '\n' + errs.join('\n') : 'none');
 const fails = results.filter((r) => !r.ok);

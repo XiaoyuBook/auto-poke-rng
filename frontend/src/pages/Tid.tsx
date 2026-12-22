@@ -4,11 +4,14 @@ import type { NamingResult, PreflightItem, TidConfig, TidRow } from '../contract
 import { TidIdTable, TidRows, type TidTableSeed } from './TidIdTable';
 import { api, clearFix, dismissTask, missingRequired, preflightItems, taskStopping, requestFix, toast, useStore, shallow, navigate, openLog } from '../store';
 import { I, Spinner } from '../ui/icons';
-import { NumInput, Seg } from '../ui/common';
+import { HintIcon, NumInput, rowKey, Seg, TargetTint, useHoverPin } from '../ui/common';
+import { LoopPicker } from './Hunt';
 import { ScriptPicker } from '../ui/ScriptPicker';
 import { SeedConfigField } from '../ui/SeedConfigEditor';
 import { fmtDateTime, fmtDuration, fmtInt, tid6 } from '../lib/format';
-import { AdvAxis, ControllerNeutralInfo, Countdown, PhaseStrip, phaseProgress, RunBar, SeedLine, StopReportCard, TID_PHASES, Timeline, RecentRounds } from '../ui/run';
+import { LiveLog } from '../ui/Shell';
+import { RunStage } from '../ui/LiveStage';
+import { AdvAxis, BlinkTrack, ControllerNeutralInfo, Countdown, Elapsed, RunBar, RunFeed, SeedLine, StopReportCard, TID_PHASES, Timeline, RecentRounds } from '../ui/run';
 
 type TidView = 'run' | 'config' | 'id-table';
 // SPEC-22: Adv 范围含上限，和自动流程预检一致；六位目标号码另有自己的上限。
@@ -135,6 +138,7 @@ function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty, onStarted }: 
   const [focus, setFocus] = useState<{ slot: string; seq: number } | null>(null);
   const [starting, setStarting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const checks = useHoverPin();
   useEffect(() => {
     let active = true;
     setCheckedConfig(null);
@@ -181,95 +185,140 @@ function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty, onStarted }: 
       setStarting(false);
     }
   };
+  const ready = miss.length === 0 && checkedConfig === cfg && !preflightError && !otherTask;
+  const idleStatus = otherTask ? (activeRun ? '自动 TID 正在运行' : '另一个自动任务正在运行') : preflightError ? '启动检查失败' : ready ? '启动条件已就绪' : '正在检查启动条件…';
   return (
-    <div className="page">
-      <div className="page-h"><h1>TID 乱数</h1><span className="sp" />{tabs}</div>
+    <div className="page hunt-cfg tid-cfg">
+      <TargetTint />
+      <div className="page-hero">
+        <div className="page-hero-t"><h1>TID 乱数</h1></div>
+        {tabs}
+        <span className="sp" />
+        {dirty && <span className="tag link">有未保存的修改</span>}
+        <button className="btn sm" data-testid="tid-save" disabled={!dirty || saving || starting} onClick={() => {
+          void submit('tid.saveConfig', cfg).then(() => toast('已保存 TID 配置', 'good')).catch((error: unknown) => toast(errorText(error), 'error'));
+        }}>{saving && !starting ? <Spinner /> : <I.save s={13} />}保存配置</button>
+      </div>
       {activeRun && <div className="callout" style={{ marginBottom: 12 }}>当前运行使用启动时冻结的配置。保存的修改将在下次启动时生效。</div>}
-      <div className="task-grid">
-        <div className="steps">
-          <section className={'step ' + (byId('targets')?.status === 'missing' ? 'missing' : '')}>
-            <div className="step-h"><span className={'step-n ' + (cfg.targets.length ? 'ok' : 'miss')}>{cfg.targets.length ? <I.check s={13} /> : 1}</span><h3>目标 Display TID</h3><span className="summary">{cfg.targets.length} 个号码</span></div>
-            <div className="step-b col">
-              <div className="row">
-                <input ref={inputRef} className={'inp mono ' + (Number.isNaN(parsed) ? 'bad' : '')} style={{ width: 160, fontSize: 15, letterSpacing: '0.08em' }} placeholder="000000" maxLength={6} value={input} onChange={(e) => updateInput(e.target.value.replace(/\D/g, '').slice(0, 6))} onKeyDown={(e) => e.key === 'Enter' && add()} data-testid="tid-input" />
-                <button className="btn" onClick={add} disabled={parsed === null || Number.isNaN(parsed)}><I.plus s={14} />加入</button>
-                {parsed !== null && !Number.isNaN(parsed) && <span className="dim">将加入 <b className="mono" style={{ color: 'var(--tx-1)' }}>{tid6(parsed)}</b></span>}
+      <div className="cfg-cols">
+        {/* 目标号码是这一页的主视觉：号码池用取名后玩家在训练家卡片上看到的六位写法 */}
+        <section className="gsec cfg-wide">
+          <h2 className="gsec-t">目标 Display TID<HintIcon>任一号码命中即可。完成取名后，请查看游戏内的训练家卡片并人工核对 ID。</HintIcon></h2>
+          <div className={'grp tgt tid-tgt' + (byId('targets')?.status === 'missing' ? ' missing' : '')}>
+            <div className="tid-pool" data-testid="tid-pool">
+              {cfg.targets.map((t) => (
+                <span key={t} className="tid-chip">
+                  <b className="mono">{tid6(t)}</b>
+                  <button className="btn ghost xs" aria-label={`移除 ${tid6(t)}`} onClick={() => set({ targets: cfg.targets.filter((x) => x !== t) })}><I.x s={12} /></button>
+                </span>
+              ))}
+              {!cfg.targets.length && <span className="dim">还没有目标号码</span>}
+            </div>
+            <div className="lrow tid-add">
+              <input ref={inputRef} className={'inp soft mono ' + (Number.isNaN(parsed) ? 'bad' : '')} aria-label="目标 Display TID" placeholder="000000" maxLength={6} value={input} onChange={(e) => updateInput(e.target.value.replace(/\D/g, '').slice(0, 6))} onKeyDown={(e) => e.key === 'Enter' && add()} data-testid="tid-input" />
+              <button className="btn" onClick={add} disabled={parsed === null || Number.isNaN(parsed)}><I.plus s={14} />加入</button>
+              <span className="dim">{parsed !== null && !Number.isNaN(parsed) ? <>将加入 <b className="mono" style={{ color: 'var(--tx-1)' }}>{tid6(parsed)}</b></> : '输入 0–999999 之间的号码，按回车加入'}</span>
+            </div>
+          </div>
+        </section>
+
+        <div className="cfg-col">
+          <section className="gsec">
+            <h2 className="gsec-t">搜索与时序</h2>
+            <div className="grp">
+              <div className="lrow">
+                {rowKey(<label htmlFor="tid-range">搜索范围</label>, '从 Adv 0 起算，包含上限帧。')}
+                <NumInput id="tid-range" className="soft" width="var(--ctl-w)" value={cfg.range} min={0} max={TID_MAX} step={1000} suffix="帧" onChange={(v) => set({ range: v })} />
               </div>
-              <div className="row wrap" style={{ gap: 6 }} data-testid="tid-pool">
-                {cfg.targets.map((t) => (
-                  <span key={t} className="target" style={{ padding: '4px 6px 4px 12px' }}>
-                    <b className="mono" style={{ fontSize: 16, letterSpacing: '0.08em', fontWeight: 500 }}>{tid6(t)}</b>
-                    <button className="btn ghost xs" onClick={() => set({ targets: cfg.targets.filter((x) => x !== t) })}><I.x s={12} /></button>
-                  </span>
-                ))}
-                {!cfg.targets.length && <span className="dim">输入 0–999999 之间的号码，按回车加入</span>}
+              <div className="lrow">
+                {rowKey(<label htmlFor="tid-delay">delay</label>, '取名脚本提前触发的帧数')}
+                <NumInput id="tid-delay" className="soft" width="var(--ctl-w)" value={cfg.delay} min={0} max={TID_MAX} suffix="帧" onChange={(v) => set({ delay: v })} />
               </div>
             </div>
           </section>
-          <section className="step">
-            <div className="step-h"><span className="step-n ok"><I.check s={13} /></span><h3>起点与搜索</h3></div>
-            <div className="step-b col">
-              <div className="starts" style={{ gridTemplateColumns: 'repeat(2, minmax(0,1fr))' }}>
-                <button className={'start ' + (cfg.start === 'script' ? 'on' : '')} onClick={() => set({ start: 'script' })}><b>从测种脚本开始</b><span>运行 id 测种脚本后捕获 TID/SID Seed</span></button>
-                <button className={'start ' + (cfg.start === 'capture' ? 'on' : '')} onClick={() => set({ start: 'capture' })}><b>直接捕获 Seed</b><span>已停在小卡比兽眨眼的画面</span></button>
+          <section className="gsec">
+            <h2 className="gsec-t">脚本</h2>
+            <div className={'grp' + (miss.some((m) => m.group === 'script') ? ' missing' : '')}>
+              <div className="slots">
+                {([['tidSeed', 'id 测种脚本', 'seed', 'seed'], ['tidNaming', '取名脚本', 'naming', 'naming']] as const).map(([id, l, cat, key]) => {
+                  const it = byId(id);
+                  const m = !!(it?.required && it.status === 'missing');
+                  return (
+                    <div key={id} className={'slot ' + (m ? 'missing ' : '') + (focus?.slot === id ? 'focus' : '')}>
+                      <div className="lbl"><b>{l}</b>{m ? <span className="tag warn">缺少</span> : it && !it.required && <span className="tag req">可选</span>}</div>
+                      <ScriptPicker value={cfg.scripts[key]} onChange={(v) => set({ scripts: { ...cfg.scripts, [key]: v } })} category={cat} autoOpen={focus?.slot === id ? focus.seq : undefined} missing={m} />
+                      {it?.why && it.status !== 'ok' && <span className="why">{it.why}</span>}
+                    </div>
+                  );
+                })}
               </div>
-              <div className="fields">
-                <div className="field" style={{ width: 160 }}><label>搜索范围</label><NumInput value={cfg.range} min={0} max={TID_MAX} step={1000} aria-label="搜索范围" suffix="帧" onChange={(v) => set({ range: v })} /></div>
-                <div className="field" style={{ width: 140 }}><label>delay</label><NumInput value={cfg.delay} min={0} max={TID_MAX} aria-label="delay" suffix="帧" onChange={(v) => set({ delay: v })} /><span className="hint">取名脚本提前触发的帧数</span></div>
-              </div>
-              <span className="hint">完成取名后，请查看游戏内的训练家卡片并人工核对 ID。</span>
-              <SeedConfigField scope="tid.seed" label="TID Seed 配置（眼睛识别）" value={cfg.seedConfigId} kinds={['tid']} onChange={(id) => set({ seedConfigId: id })} testId="tid-config" />
-              <label className="chk" title="自动测种前先按一次 L，等 1 秒画面变亮后再识别眼睛，避免暗屏被误判成闭眼。">
-                <input type="checkbox" checked={cfg.wakeBeforeCapture !== false} onChange={(e) => set({ wakeBeforeCapture: e.target.checked })} data-testid="tid-wake-before-capture" />
-                采集前唤醒画面
-                <span className="hint">先按一次 L，等画面变亮再识别眼睛</span>
-              </label>
-            </div>
-          </section>
-          <section className={'step ' + (miss.some((m) => m.group === 'script') ? 'missing' : '')}>
-            <div className="step-h"><span className={'step-n ' + (miss.some((m) => m.group === 'script') ? 'miss' : 'ok')}>{miss.some((m) => m.group === 'script') ? 3 : <I.check s={13} />}</span><h3>脚本</h3></div>
-            <div className="step-b slots">
-              {([['tidSeed', 'id 测种脚本', 'seed', 'seed'], ['tidNaming', '取名脚本', 'naming', 'naming']] as const).map(([id, l, cat, key]) => {
-                const it = byId(id);
-                const m = !!(it?.required && it.status === 'missing');
-                return (
-                  <div key={id} className={'slot ' + (m ? 'missing ' : '') + (focus?.slot === id ? 'focus' : '')}>
-                    <div className="lbl"><b>{l}</b><span className={'tag ' + (m ? 'warn' : 'req')}>{it?.required ? (m ? '缺少 · 必需' : '必需') : '可选'}</span></div>
-                    <ScriptPicker value={cfg.scripts[key]} onChange={(v) => set({ scripts: { ...cfg.scripts, [key]: v } })} category={cat} autoOpen={focus?.slot === id ? focus.seq : undefined} missing={m} />
-                    {it?.why && <span className="why">{it.why}</span>}
-                  </div>
-                );
-              })}
             </div>
           </section>
         </div>
-        <aside className="launch">
-          <div className="card launch-card">
-            <b style={{ fontWeight: 500 }}>启动条件</b>
+
+        <div className="cfg-col">
+          <section className="gsec">
+            <h2 className="gsec-t">眼睛识别</h2>
+            <div className={'grp' + (miss.some((m) => m.id === 'seedConfig') ? ' missing' : '')}>
+              <SeedConfigField layout="rows" scope="tid.seed" label="TID Seed 配置" value={cfg.seedConfigId} kinds={['tid']} onChange={(id) => set({ seedConfigId: id })} testId="tid-config" />
+              <div className="lrow">
+                {rowKey(<label htmlFor="tid-wake">采集前唤醒画面</label>, '自动测种前先按一次 L，等 1 秒画面变亮后再识别眼睛，避免暗屏被误判成闭眼。')}
+                <input id="tid-wake" className="switch" type="checkbox" checked={cfg.wakeBeforeCapture !== false} onChange={(e) => set({ wakeBeforeCapture: e.target.checked })} data-testid="tid-wake-before-capture" />
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div className="actionbar hunt-bar">
+        <div className="ab-opts">
+          <Seg label="起点" value={cfg.start} onChange={(start) => set({ start })} options={[
+            { v: 'script', l: '测种脚本', tip: '从测种脚本开始：运行 id 测种脚本后捕获 TID/SID Seed。' },
+            { v: 'capture', l: '直接捕获', tip: '直接捕获 Seed：已停在小卡比兽眨眼的画面。' },
+          ]} />
+          <LoopPicker loop={cfg.loop} defaultCount={5} onChange={(loop) => set({ loop })} />
+        </div>
+        <span className="sp" />
+        <div className={'ab-check' + (checks.open ? ' open' : '')} onPointerEnter={checks.show} onPointerLeave={checks.hide}
+          onFocus={checks.show} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) checks.hide(); }}>
+          <button type="button" className={'ab-check-btn' + (checks.pinned ? ' on' : '')} aria-expanded={checks.open} aria-controls="tid-checks" aria-pressed={checks.pinned} onClick={checks.toggle}>
+            {miss.length > 0 ? (
+              <span className="blocker">
+                <span className="ab-ic"><I.warn s={14} /></span>
+                <span className="ab-t"><b>{miss.length === 1 ? `还差 1 项：${miss[0].label}` : `还差 ${miss.length} 项`}</b><small>补齐后即可开始</small></span>
+              </span>
+            ) : (
+              <span className="ab-status">
+                <span className={'dot ' + (ready ? 'ok' : otherTask || preflightError ? 'warn' : 'busy')} />
+                <span className="ab-t"><b>{idleStatus}</b><small title={preflightError || undefined}>{preflightError || '启动成功后自动保存当前配置'}</small></span>
+              </span>
+            )}
+            <I.chevron s={13} className="ab-check-chev" />
+          </button>
+          <div id="tid-checks" className="ab-pop" role="dialog" aria-label="启动检查" hidden={!checks.open}
+            onClick={(e) => { if ((e.target as HTMLElement).closest?.('.fix')) checks.close(); }}>
+            <div className="ab-pop-h"><b>启动检查</b></div>
             {otherTask && !activeRun && <div className="callout warn">另一个自动任务正在运行。</div>}
-            {preflightError && <div className="callout warn" role="alert">{preflightError}<button className="btn sm" onClick={() => setPreflightAttempt((value) => value + 1)}>重试检查</button></div>}
-            <div>
+            {preflightError && <div className="callout warn" role="alert">{preflightError}</div>}
+            <div className="checks">
               {preflight.map((p) => (
-                <div className="check" key={p.id}>
+                <div className="check" key={p.id} data-status={p.status}>
                   <span className="ic">{p.status === 'ok' ? <I.check s={14} className="good-t" /> : <I.warn s={14} className="warn-t" />}</span>
-                  {/* SPEC-15：模板与识别框的具体像素差只在 why 中，缺项须直接展示，同时保留脚本解析详情。 */}
-                  <span className="t">{p.label}<small className={p.status === 'missing' ? 'issue' : undefined} title={p.detail ?? (p.status === 'missing' ? p.why : undefined)}>{p.detail ?? (p.status === 'missing' ? p.why : undefined)}</small></span>
+                  <span className="t">
+                    <span className="ck-l">{p.label}</span>
+                    {/* SPEC-15：模板与识别框的具体像素差只在 why 中，缺项须直接展示，同时保留脚本解析详情。 */}
+                    <small className={p.status === 'missing' ? 'issue' : undefined} title={p.detail ?? (p.status === 'missing' ? p.why : undefined)}>{p.detail ?? (p.status === 'missing' ? p.why : undefined)}</small>
+                  </span>
                   {p.status !== 'ok' && p.fix && <button className="btn xs fix" onClick={() => requestFix(p.fix!)}>去补齐</button>}
                 </div>
               ))}
             </div>
-            {miss.length === 1 && <div className="blocker"><b>还差 1 项：{miss[0].label}</b>{miss[0].fix && <button className="btn fix sm" onClick={() => requestFix(miss[0].fix!)}>补齐 {miss[0].label}</button>}</div>}
-            <div className="field"><label>运行次数</label><Seg value={cfg.loop.kind} onChange={(k) => set({ loop: k === 'count' ? { kind: 'count', count: 5 } : ({ kind: k } as any) })} options={[{ v: 'once', l: '单次' }, { v: 'count', l: '指定次数' }, { v: 'infinite', l: '无限循环' }]} /></div>
-            {cfg.loop.kind === 'count' && <NumInput value={cfg.loop.count} min={1} max={9999} suffix="轮" onChange={(count) => set({ loop: { kind: 'count', count } })} />}
-            <div className="row wrap">
-              <button className="btn" data-testid="tid-save" disabled={saving || starting} onClick={() => {
-                void submit('tid.saveConfig', cfg).then(() => toast('已保存 TID 配置', 'good')).catch((error: unknown) => toast(errorText(error), 'error'));
-              }}>{saving && !starting ? <Spinner /> : <I.save s={14} />}保存配置</button>
-              {dirty && <span className="tag">未保存</span>}
-            </div>
-            <button data-testid="tid-start" className="btn primary lg" disabled={miss.length > 0 || starting || saving || checkedConfig !== cfg || !!preflightError || otherTask} onClick={start}>{starting ? <Spinner /> : <I.play s={15} />}开始</button>
           </div>
-        </aside>
+        </div>
+        {preflightError && <button className="btn" onClick={() => setPreflightAttempt((value) => value + 1)}>重试检查</button>}
+        {/* SPEC-22：只差一项时，不必打开清单也能直接补齐。 */}
+        {miss.length === 1 && miss[0].fix && <button className="btn fix" onClick={() => requestFix(miss[0].fix!)} aria-label={`补齐 ${miss[0].label}`}>补齐</button>}
+        <button data-testid="tid-start" className="btn primary lg" disabled={miss.length > 0 || starting || saving || checkedConfig !== cfg || !!preflightError || otherTask} onClick={start}>{starting ? <Spinner /> : <I.play s={15} />}开始</button>
       </div>
     </div>
   );
@@ -290,95 +339,89 @@ function TidRun({ tabs, onBack }: { tabs: ReactNode; onBack: () => void }) {
   const targetRow = useTargetRow(task.runId, task.round, stopped ? undefined : task.summary?.lockedAdv);
   // SPEC-14：预计到达由取名进度的采样时刻和剩余毫秒确定，归零后等待脚本完成时也不后移。
   const arrive = p ? fmtDateTime(p.at + p.etaMs) : undefined;
+  const blinking = !p && task.capture ? task.capture : undefined;
   return (
-    <div className={'page run' + (stopped ? '' : ' has-bar')} data-testid="tid-run">
-      <div className="run-head">
-        <div className="run-head-t">
-          <h1>TID 乱数</h1>
-          <div className="run-meta">
-            <span>第 {task.round} 轮</span>
-            <span>{task.loop.kind === 'infinite' ? '无限循环' : task.loop.kind === 'once' ? '单次' : `共 ${task.loop.count} 轮`}</span>
-          </div>
-        </div>
-        <span className="sp" />
-        {tabs}
-      </div>
-
-      {task.naming && naming && (
-        <section className={`report ${naming.good ? 'good' : 'warn'}`} data-testid="naming-result">
-          <div className="report-h">
-            <div className="report-ic">{naming.good ? <I.check s={18} /> : <I.warn s={18} />}</div>
-            <div className="grow">
-              <div className="dim" style={{ fontSize: 12 }}>已确认的执行结果 · 第 {task.naming.round} 轮</div>
-              <h2>{naming.title}</h2>
-              <p>目标 <b className="mono" style={{ fontSize: 18, letterSpacing: '0.08em', color: 'var(--tx-1)' }}>{tid6(task.naming.targetTid)}</b>。{naming.detail}</p>
-            </div>
-          </div>
-          <dl className="evidence" style={{ margin: 0 }}>
-            <div className="ev"><dt>计划触发帧</dt><dd className="num">{fmtInt(task.naming.triggerAdv)}</dd></div>
-            <div className="ev"><dt>{task.naming.status === 'skippedLate' ? '实际观察 Adv' : '实际触发 Adv'}</dt><dd className="num">{fmtInt(task.naming.actualAdv)} <span className="dim">（{task.naming.actualAdv - task.naming.triggerAdv >= 0 ? '+' : ''}{task.naming.actualAdv - task.naming.triggerAdv} 帧）</span></dd></div>
-            <div className="ev"><dt>目标 Adv</dt><dd className="num">{fmtInt(task.naming.targetAdv)}</dd></div>
-            <div className="ev"><dt>实际等待</dt><dd className="num">{fmtDuration(task.naming.waitedMs, false)}</dd></div>
-          </dl>
-          <div className="report-f">
-            <button className="btn" onClick={() => openLog({ runId: task.runId, round: task.naming!.round })}>本轮日志</button>
-            <button className="btn" onClick={() => navigate('records', { runId: task.runId, round: task.naming!.round })}>轮次记录</button>
-            <span className="sp" />
-            {stopped && naming.good && <button className="btn primary" onClick={onBack}>返回配置</button>}
-          </div>
-        </section>
-      )}
-      {stopped && naming?.good && <ControllerNeutralInfo receipt={task.report?.controllerNeutral} />}
-      {stopped && task.report && !naming?.good && <StopReportCard report={task.report} onBackToConfig={onBack} onFix={(action) => {
-        if (action.kind === 'openRecord' || action.kind === 'openThreshold') return;
-        if (action.kind === 'pickScript' || action.kind === 'addTarget' || action.kind === 'editSeedConfig') onBack();
-        requestFix(action);
-      }} />}
-
-      {!stopped && (
-        <section className="card run-hero" data-tour="run-hero">
-          <div className={'now ' + (taskStopping(task) ? 'stopping' : '')}>
-            <div className="col" style={{ gap: 6 }}>
-              <div className="eyebrow">本轮目标</div>
-              <div className="what">
-                {targetRow ? <span className="mono" style={{ fontSize: 30, letterSpacing: '0.08em' }} data-testid="tid-target">{tid6(targetRow.display)}</span> : task.phaseLabel}
-                {targetRow && <small>TID {String(targetRow.tid).padStart(5, '0')} · SID {String(targetRow.sid).padStart(5, '0')}</small>}
+    <div className="live-page" data-testid="tid-run">
+      <TargetTint />
+      <div className="run-view run">
+        <div className="live-main">
+          <RunStage />
+          {task.naming && naming && (
+            <section className={`report ${naming.good ? 'good' : 'warn'}`} data-testid="naming-result">
+              <div className="report-h">
+                <div className="report-ic">{naming.good ? <I.check s={18} /> : <I.warn s={18} />}</div>
+                <div className="grow">
+                  <div className="dim" style={{ fontSize: 12 }}>已确认的执行结果 · 第 {task.naming.round} 轮</div>
+                  <h2>{naming.title}</h2>
+                  <p>目标 <b className="mono" style={{ fontSize: 18, letterSpacing: '0.08em', color: 'var(--tx-1)' }}>{tid6(task.naming.targetTid)}</b>。{naming.detail}</p>
+                </div>
               </div>
-            </div>
-            {p ? <Countdown task={task} label="距取名启动 · 预计" /> : task.capture ? <div className="big mono"><small>眨眼</small>{task.capture.done}/{task.capture.total}</div> : null}
-          </div>
-          <div className="run-hero-b">
-            <PhaseStrip phases={TID_PHASES} phase={task.phase} progress={phaseProgress(task)} />
-            {p && <AdvAxis p={p} delay={task.summary?.frozen.delay ?? 0} waitFrames={0} triggerLabel="运行取名脚本" delayLabel="取名脚本提前触发的帧数" />}
-          </div>
-          <dl className="metrics">
-            <div className="metric"><dt>当前 Adv <span className="dim" title="RNG 推进数">· 实时</span></dt><dd className="num sig">{fmtInt(p?.currentAdv)}</dd></div>
-            <div className="metric"><dt>目标 Adv <span className="dim">· 号码所在帧</span></dt><dd className="num gold">{fmtInt(p?.targetAdv)}</dd></div>
-            <div className="metric"><dt>触发帧 <span className="dim">· 目标 − delay {task.summary?.frozen.delay}</span></dt><dd className="num" style={{ color: 'var(--link)' }}>{fmtInt(p?.triggerAdv)}</dd></div>
-            <div className="metric"><dt>预计到达</dt><dd className="num" style={{ fontSize: 15 }}>{arrive?.slice(11) ?? '—'}<small>{arrive?.slice(0, 10)}</small></dd></div>
-          </dl>
-        </section>
-      )}
+              <dl className="evidence" style={{ margin: 0 }}>
+                <div className="ev"><dt>计划触发帧</dt><dd className="num">{fmtInt(task.naming.triggerAdv)}</dd></div>
+                <div className="ev"><dt>{task.naming.status === 'skippedLate' ? '实际观察 Adv' : '实际触发 Adv'}</dt><dd className="num">{fmtInt(task.naming.actualAdv)} <span className="dim">（{task.naming.actualAdv - task.naming.triggerAdv >= 0 ? '+' : ''}{task.naming.actualAdv - task.naming.triggerAdv} 帧）</span></dd></div>
+                <div className="ev"><dt>目标 Adv</dt><dd className="num">{fmtInt(task.naming.targetAdv)}</dd></div>
+                <div className="ev"><dt>实际等待</dt><dd className="num">{fmtDuration(task.naming.waitedMs, false)}</dd></div>
+              </dl>
+              <div className="report-f">
+                <button className="btn" onClick={() => openLog({ runId: task.runId, round: task.naming!.round })}>本轮日志</button>
+                <button className="btn" onClick={() => navigate('records', { runId: task.runId, round: task.naming!.round })}>轮次记录</button>
+                <span className="sp" />
+                {stopped && naming.good && <button className="btn primary" onClick={onBack}>返回配置</button>}
+              </div>
+            </section>
+          )}
+          {stopped && naming?.good && <ControllerNeutralInfo receipt={task.report?.controllerNeutral} />}
+          {stopped && task.report && !naming?.good && <StopReportCard report={task.report} onBackToConfig={onBack} onFix={(action) => {
+            if (action.kind === 'openRecord' || action.kind === 'openThreshold') return;
+            if (action.kind === 'pickScript' || action.kind === 'addTarget' || action.kind === 'editSeedConfig') onBack();
+            requestFix(action);
+          }} />}
 
-      <div className="run-grid">
-        <div className="run-col">
-          <section className="gsec" data-tour="run-timeline">
-            <h2 className="gsec-t">第 {task.round} 轮经过</h2>
-            <div className="grp"><Timeline items={task.timeline} nowText={taskStopping(task) ? '正在停止…' : !stopped ? (p ? `等待到触发帧 ${fmtInt(p.triggerAdv)}，届时运行本轮取名脚本` : task.phaseLabel) : undefined} /></div>
-          </section>
-          <RecentRounds task={task} />
+          {!stopped && (
+            <section className={'console' + (taskStopping(task) ? ' stopping' : '')} data-tour="run-hero">
+              <div className="console-h">
+                <div className="console-t">
+                  <div className="run-meta">
+                    <h1>TID 乱数</h1>
+                    <span>第 {task.round} 轮</span>
+                    <span>{task.loop.kind === 'infinite' ? '无限循环' : task.loop.kind === 'once' ? '单次' : `共 ${task.loop.count} 轮`}</span>
+                    <Elapsed since={task.startedAt} />
+                  </div>
+                  <div className="what">
+                    {targetRow ? <span className="tid-no" data-testid="tid-target">{tid6(targetRow.display)}</span> : task.phaseLabel}
+                    {targetRow && <small>TID {String(targetRow.tid).padStart(5, '0')}，SID {String(targetRow.sid).padStart(5, '0')}</small>}
+                  </div>
+                </div>
+                {p ? <Countdown task={task} label="距取名启动 · 预计" /> : blinking ? <div className="big mono"><small>眨眼</small>{blinking.done}/{blinking.total}</div> : null}
+              </div>
+              {p && (
+                <AdvAxis p={p} delay={task.summary?.frozen.delay ?? 0} waitFrames={0} triggerLabel="运行取名脚本" delayLabel="取名脚本提前触发的帧数">
+                  <dl className="metrics">
+                    <div className="metric"><dt>当前 Adv</dt><dd className="num sig">{fmtInt(p.currentAdv)}</dd></div>
+                    <div className="metric"><dt>预计到达</dt><dd className="num">{arrive?.slice(11) ?? '—'}<small>{arrive?.slice(0, 10)}</small></dd></div>
+                  </dl>
+                </AdvAxis>
+              )}
+              {blinking && <BlinkTrack done={blinking.done} total={blinking.total} />}
+            </section>
+          )}
         </div>
-        <div className="run-col">
+
+        <aside className="live-side" aria-label="本轮详情">
+          <div className="live-tabs">{tabs}</div>
+          <RunFeed round={task.round} log={<LiveLog />}
+            timeline={<Timeline items={task.timeline} nowText={taskStopping(task) ? '正在停止…' : !stopped ? (p ? `等待到触发帧 ${fmtInt(p.triggerAdv)}，届时运行本轮取名脚本` : task.phaseLabel) : undefined} />} />
+          <RecentRounds task={task} />
           <section className="gsec"><h2 className="gsec-t">本轮 Seed</h2><div className="grp grp-pad"><dl className="kv" style={{ margin: 0 }}>
             <dt>TID/SID Seed</dt><dd><SeedLine s0={task.summary?.seed0} s1={task.summary?.seed1} /></dd>
             {/* SPEC-22：大范围行表只保留首块和锁定行，命中还可能早于 Delay，不能把预览数当成全量可达数。 */}
             <dt>命中目标</dt><dd>{task.tidMatches ? `表内 ${fmtInt(task.tidMatches.length)} 处${task.summary?.lockedAdv === undefined ? '' : '，已选最早可达的一处'}` : '—'}</dd>
           </dl></div></section>
           {task.tidMatches && <TidRows key={`${task.runId}:${task.round}`} source={{ runId: task.runId, round: task.round }} matches={task.tidMatches} currentAdv={p?.currentAdv} target={task.summary?.lockedAdv} defaultOnly />}
-        </div>
-      </div>
+        </aside>
 
-      <RunBar task={task} status={task.phaseLabel} />
+        <RunBar task={task} phases={TID_PHASES} />
+      </div>
     </div>
   );
 }
