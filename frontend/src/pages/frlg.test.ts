@@ -531,20 +531,17 @@ describe('火红叶绿表单与启动（FR-41）', () => {
       expect(runCalls[0]).toMatchObject({ nativeCalibration: true, verifyCalibration: false, packageDir: '', planId: 7, entry: 'formal', supervision: false });
       expect((runCalls[0] as { options: FrlgRunOptions }).options).toEqual({ debugLogOutput: 1, recordShinyVideo: false });
       expect(isDisabled(findByTestId('frlg-import'))).toBe(true);
-      const toggle = nodes.find((n) => n.tagName === 'INPUT' && n.parentNode === findByTestId('frlg-verify')) as HTMLInputElement;
-      // surface 使用属性字典，手动映射 DOM 会同步的 type 属性，触发 React 的复选框事件。
-      toggle.type = toggle.getAttribute('type')!;
-      expect(toggle.type).toBe('checkbox');
-      expect(toggle.checked).toBe(false);
-      await act(async () => {
-        toggle.checked = true;
-        dispatch(toggle, 'click');
-      });
-      expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
-      await act(async () => { eligQueue.at(-1)!.deferred.resolve({ canRun: true, reason: null }); });
-      expect(isDisabled(findByTestId('frlg-run'))).toBe(false);
-      await act(async () => { dispatch(findByTestId('frlg-run'), 'click'); });
-      expect(runCalls[1]).toMatchObject({ nativeCalibration: true, verifyCalibration: true, packageDir: '', supervision: false });
+      // 选项只能单选，切换到自动重开后必须等本次资格回执，切回单轮必须清掉自动重开。
+      for (const [index, label] of ['复测一次', '连续', '单轮'].entries()) {
+        await act(async () => { dispatch(findButton(label), 'click'); });
+        expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
+        await act(async () => { eligQueue.at(-1)!.deferred.resolve({ canRun: true, reason: null }); });
+        expect(isDisabled(findByTestId('frlg-run'))).toBe(false);
+        await act(async () => { dispatch(findByTestId('frlg-run'), 'click'); });
+        const selected = { nativeCalibration: true, verifyCalibration: index === 0, continuousCalibration: index === 1, packageDir: '' };
+        expect(backendRequest.mock.calls.filter(([key]) => key === 'frlg.eligibility').at(-1)?.[1]).toMatchObject(selected);
+        expect(runCalls[index + 1]).toMatchObject({ ...selected, supervision: false });
+      }
       expect(savedCalls()).toBe(saves);
       await act(async () => { dispatch(findButton('正式版'), 'click'); });
       expect(isDisabled(findByTestId('frlg-run'))).toBe(true);

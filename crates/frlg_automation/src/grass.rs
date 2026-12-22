@@ -1,4 +1,4 @@
-//! FRLG-01：英文火红草丛的单轮校准。输入为已选方案、设备实际用时和同一次捕获的能力。
+//! FRLG-01：英文火红草丛的设备校准。输入为已选方案、设备实际用时和同一次捕获的能力。
 //! 这里不解释 ECS，也不读取文件。时间以毫秒计，使用游戏与 2.0 相同的整数截断。
 use crate::{
     initialization,
@@ -12,12 +12,25 @@ use frlg_rng::{
     stats::{EffortValues, StatObservation, iv_range_from_stats},
 };
 
-/// 单轮用到的启动表、槽表和匹配条件，由资格检查和启动共用。
+mod calibration;
+pub use calibration::Calibration;
+
+/// 电视冷启动用两圈和 47 帧补偿。分配等待和还原绝对落点共用同一个基准。
+const TV_INITIAL: i64 = 2 * 314 + 47;
+
+// FRLG-01：只限制第一次靠近的幅度。后续按累计行数反查真实等待。
+fn first_step(row: i32) -> i32 {
+    row.clamp(-4, 4)
+}
+
+/// 同次运行的启动表、槽表和匹配条件，由资格检查和启动共用。
 pub struct Plan {
     rows: Vec<Seed>,
     target: usize,
     advances: i32,
     area: &'static data::Encounter,
+    /// 选定的全国图鉴编号，仅用于核对反查结果。
+    pub target_species: u16,
     pub mode: u8,
     pub shoulder: Option<&'static str>,
     pub cover: &'static str,
@@ -61,7 +74,7 @@ impl Plan {
         if !initialization::applies(summary, options)
             || data::location_to_en(&summary.location) != initialization::vision::MAP_LOCATION
         {
-            return Err("原生单轮使用英文火红 Switch 2 华蓝洞窟 1F 草丛的地图模板".into());
+            return Err("原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛的地图模板".into());
         }
         if !matches!(
             summary.method.as_str(),
@@ -108,6 +121,7 @@ impl Plan {
             target,
             advances,
             area,
+            target_species: summary.species_id,
             mode,
             shoulder,
             cover,
@@ -130,9 +144,13 @@ impl Plan {
     /// 首轮按目标启动表加 33 ms 基础补偿，再按本次恢复指令实测耗时校正。
     /// 观测之后的第一次索引修正按 2.0 冷启动规则限制在四行以内。
     pub fn seed_wait(&self, overhead_ms: i32, delta: i32) -> i32 {
+        self.shifted_seed_wait(overhead_ms, first_step(delta))
+    }
+
+    fn shifted_seed_wait(&self, overhead_ms: i32, applied: i32) -> i32 {
         let adjusted = self
             .target
-            .saturating_add_signed(delta.clamp(-4, 4) as isize)
+            .saturating_add_signed(applied as isize)
             .min(self.rows.len() - 1);
         let nominal = self.target_seed().ms;
         nominal + 33 - overhead_ms - (self.rows[adjusted].ms - nominal)
@@ -141,17 +159,8 @@ impl Plan {
     /// 根据第 0 轮实际用时和实测消耗帧偏差，生成当前方案的菜单、电视和甜甜香气等待。
     /// 菜单占用 114 帧，不足时从 TV 借一圈。等待无法执行时停止。
     pub fn waits(&self, elapsed: Measurement, delta: i32) -> Result<Waits, String> {
-        // FRLG-01：冷启动按 2.0 的整圈和剩余帧分别校正。单个相邻圈样本需要
-        // 更多同向票，±1 帧视为抖动。无论 Seed 是否命中，另一轴仍独立计算。
-        let error = i64::from(delta);
-        let turns = if self.tv() {
-            (error + 157 * error.signum()) / 314
-        } else {
-            0
-        };
-        let phase = error - 314 * turns;
-        let adjust = |v: i64| if v.abs() <= 1 { 0 } else { v };
-        self.allocate(elapsed, 314 * adjust(turns) + adjust(phase))
+        let correction = calibration::Frames::default().record(self.tv(), 0, delta);
+        self.allocate(elapsed, correction)
     }
 
     fn allocate(&self, elapsed: Measurement, correction: i64) -> Result<Waits, String> {
@@ -163,7 +172,7 @@ impl Plan {
             - fixed
             - 303
             - correction
-            - if tv { 5558 + 2 * 314 + 47 } else { 0 };
+            - if tv { 5558 + TV_INITIAL } else { 0 };
         let (mut cycles, mut f2) = if tv {
             (available / 314, available % 314)
         } else {
@@ -196,13 +205,25 @@ impl Plan {
         row: i32,
         frames: i32,
     ) -> Result<Timing, String> {
-        let seed_ms = self.seed_wait(overhead_ms, row);
+        let correction = calibration::Frames::default().record(self.tv(), row, frames);
+        self.adjusted_timing(measured, overhead_ms, first_step(row), correction)
+    }
+
+    // AUT.4：首次试捕和每次重开前都用完整的累计修正复核肩键及推帧预算。
+    fn adjusted_timing(
+        &self,
+        measured: Measurement,
+        overhead_ms: i32,
+        row: i32,
+        frames: i64,
+    ) -> Result<Timing, String> {
+        let seed_ms = self.shifted_seed_wait(overhead_ms, row);
         if seed_ms <= 0 || (self.shoulder.is_some() && seed_ms < Self::RELEASE_MS) {
             return Err("校正后的启动时限不足".into());
         }
         Ok(Timing {
             seed_ms,
-            waits: self.waits(measured, frames)?,
+            waits: self.allocate(measured, frames)?,
         })
     }
 
@@ -215,12 +236,10 @@ impl Plan {
         hits: &[Candidate],
         tsv: u16,
     ) -> Result<Option<Timing>, String> {
-        let [hit] = hits else { return Ok(None) };
-        let (_, row, frames) = self.offsets(hit).ok_or("反查超出启动表")?;
-        if frlg_rng::pokemon::shiny(hit.pid, tsv) != 0 || (row == 0 && frames == 0) {
+        let mut run = Calibration::new(self, measured, overhead_ms);
+        let Some(next) = run.observe(hits, tsv)? else {
             return Ok(None);
-        }
-        let next = self.timing(measured, overhead_ms, row, frames)?;
+        };
         let previous = self.timing(measured, overhead_ms, 0, 0)?;
         Ok((next != previous).then_some(next))
     }
@@ -617,6 +636,191 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    // 实机模式 8 连续读到两只派拉斯特。首轮 +5 行按四行靠近，次轮 +2 行
+    // 再修一行。累计值要使用表的物理时刻，不能再套一次首轮上限或丢失已经对齐的帧。
+    #[test]
+    fn continuous_reuses_the_actual_r_samples_and_the_measured_clock() {
+        let plan = plan(8);
+        let measured = Measurement {
+            f1_ms: 3500,
+            f2_ms: 8308,
+        };
+        let mut run = Calibration::new(&plan, measured, 50);
+        let first = run.timing().unwrap();
+        assert_eq!((first.seed_ms, first.waits.f2), (64271, 10476));
+        for (nature, gender, stats, seed, row, frames, ivs, applied, wait) in [
+            (
+                7,
+                1,
+                [121, 105, 100, 74, 95, 36],
+                0x31A1,
+                5,
+                12,
+                [8, 15, 17, 22, 25, 12],
+                4,
+                64203,
+            ),
+            (
+                15,
+                0,
+                [128, 97, 90, 70, 84, 43],
+                0x47C0,
+                2,
+                0,
+                [21, 22, 14, 2, 2, 18],
+                5,
+                64187,
+            ),
+        ] {
+            let read = Capture {
+                species: 47,
+                level: 49,
+                nature,
+                gender,
+                stats,
+            };
+            let hits = plan.search(read, || Ok(())).unwrap();
+            assert_eq!(hits.len(), 1);
+            let (entry, line, diff) = plan.offsets(&hits[0]).unwrap();
+            assert_eq!(
+                (entry.value, line, diff, hits[0].ivs),
+                (seed, row, frames, ivs)
+            );
+            let next = run.observe(&hits, 38448).unwrap().unwrap();
+            assert_eq!(run.applied(), (applied, 12));
+            assert_eq!((next.seed_ms, next.waits.f2), (wait, 10464));
+        }
+        assert_eq!(
+            Calibration::new(&plan, measured, 50).timing().unwrap(),
+            first
+        );
+    }
+
+    // 在已知能执行的所有设备偏移上，模拟一次反查再按下一轮实际修正产生读数。
+    // 校正的目标是物理行和原始帧，非零偏差不能在换轮时被重复扣减。
+    #[test]
+    fn steady_device_offsets_converge_and_ambiguous_or_shiny_samples_stop() {
+        use crate::scan::Position;
+        for mode in [0, 8, 9] {
+            let plan = plan(mode);
+            let measured = Measurement {
+                f1_ms: 3500,
+                f2_ms: if mode == 0 { 10908 } else { 8308 },
+            };
+            for bias in -18i32..=18 {
+                for drift in [-633, -314, -157, -12, -2, -1, 0, 1, 2, 12, 157, 314, 633] {
+                    let mut run = Calibration::new(&plan, measured, 50);
+                    let mut reached = false;
+                    for round in 1..=22 {
+                        let (applied, frames) = run.applied();
+                        let residual = bias - applied;
+                        let frame_delta = drift - frames as i32;
+                        let mut hit = Candidate {
+                            position: Position {
+                                row: plan.target.saturating_add_signed(residual as isize),
+                                advances: (plan.advances + frame_delta) as u32,
+                                method: 101,
+                            },
+                            pid: 0,
+                            attempts: 1,
+                            gender: 0,
+                            ivs: [0; 6],
+                        };
+                        let before = run.timing().unwrap();
+                        for blocked in [&[][..], &[hit, hit][..], &[hit][..]] {
+                            assert!(run.observe(blocked, 0).unwrap().is_none());
+                            assert_eq!(run.timing().unwrap(), before);
+                        }
+                        hit.pid = 8;
+                        let result = run.observe(&[hit], 0).unwrap();
+                        if result.is_none() {
+                            assert_eq!((residual, frame_delta), (0, 0));
+                            reached = true;
+                            break;
+                        }
+                        let (rows, _) = run.applied();
+                        assert!((rows - applied).abs() <= if round == 1 { 4 } else { 2 });
+                        assert_eq!(Some(run.timing().unwrap()), result);
+                    }
+                    assert!(
+                        reached,
+                        "模式 {mode}，设备偏差 {bias}/{drift}，修正 {:?}",
+                        run.applied()
+                    );
+                }
+            }
+        }
+    }
+
+    // FRLG-01：非目标 Seed 的一帧抖动只用于排查，不参与目标 Seed 的小步校正。
+    // 同一电视等待已经能落在相邻两圈时，不能因相邻圈反复出现而移走零圈分支。
+    #[test]
+    fn adjacent_votes_use_the_right_seed_and_wait() {
+        for sign in [-1, 1] {
+            for tv in [false, true] {
+                let mut phase = calibration::Frames::default();
+                for _ in 0..2 {
+                    assert_eq!(phase.record(tv, 0, sign), 0);
+                    for row in [-3, -1, 1, 3] {
+                        assert_eq!(phase.record(tv, row, sign), 0);
+                    }
+                }
+                assert_eq!(phase.record(tv, 0, sign), i64::from(sign));
+            }
+            let turn = sign * 314;
+            let mut one_branch = calibration::Frames::default();
+            // 前四票过期后必须重新累计，不能拿窗口外的样本凑足第五票。
+            for _ in 0..4 {
+                assert_eq!(one_branch.record(true, 0, turn), 0);
+            }
+            for _ in 0..10 {
+                assert_eq!(one_branch.record(true, 1, 0), 0);
+            }
+            for _ in 0..4 {
+                assert_eq!(one_branch.record(true, 0, turn), 0);
+            }
+            assert_eq!(one_branch.record(true, 0, turn), i64::from(turn));
+
+            let mut both = calibration::Frames::default();
+            assert_eq!(both.record(true, 0, sign), 0);
+            for _ in 0..12 {
+                assert_eq!(both.record(true, 0, turn), 0);
+            }
+        }
+    }
+
+    // 校正后时间不够时，不提交候选历史。重试同一份样本必须得到同一错误。
+    #[test]
+    fn invalid_next_budget_keeps_the_previous_timing() {
+        use crate::scan::Position;
+        let plan = plan(8);
+        let mut run = Calibration::new(
+            &plan,
+            Measurement {
+                f1_ms: 3500,
+                f2_ms: 8308,
+            },
+            50,
+        );
+        let hit = Candidate {
+            position: Position {
+                row: plan.target + 3,
+                advances: 25000,
+                method: 101,
+            },
+            pid: 8,
+            attempts: 1,
+            gender: 0,
+            ivs: [0; 6],
+        };
+        let first = run.timing().unwrap();
+        for _ in 0..2 {
+            assert!(run.observe(&[hit], 0).is_err());
+            assert_eq!(run.applied(), (0, 0));
+            assert_eq!(run.timing().unwrap(), first);
         }
     }
 

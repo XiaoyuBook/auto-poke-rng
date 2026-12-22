@@ -875,12 +875,15 @@ struct RunCommand {
     plan_id: Option<u64>,
     #[serde(default)]
     options: RunOptions,
-    /// 只在当前请求中选择图像驱动的单轮校准，缺省为连续脚本流程。
+    /// 只在当前请求中选择图像驱动的原生校准，缺省为连续脚本流程。
     #[serde(default)]
     native_calibration: bool,
     /// 原生首轮唯一普通命中且需要调整时，选择用新时序再校验一次。缺省为单轮。
     #[serde(default)]
     verify_calibration: bool,
+    /// 只在显式选择时重复试捕并累计校正。缺省关闭，与复测一次互斥。
+    #[serde(default)]
+    continuous_calibration: bool,
     /// 原版“标签故障保护”，默认关闭。
     #[serde(default)]
     supervision: bool,
@@ -1339,12 +1342,20 @@ impl CoreGateway {
         options
             .validate()
             .map_err(|reason| GatewayError::coded("PROJECT_FAILED", reason))?;
-        // FRLG-01：原生单轮在判闪后保留现场，使用 HOME_BUFFER 和菜单奇偶。
+        // FRLG-01：原生校准在判闪后保留现场，使用 HOME_BUFFER 和菜单奇偶。
         // 只接受界面展示的有效设置，避免把其他路线的保存或捕获策略带进来。
-        if command.verify_calibration && !command.native_calibration {
+        if (command.verify_calibration || command.continuous_calibration)
+            && !command.native_calibration
+        {
             return Err(GatewayError::coded(
                 "ROUTE_UNSUPPORTED",
-                "自动复测仅适用于原生校准",
+                "复测和连续校准仅适用于原生校准",
+            ));
+        }
+        if command.verify_calibration && command.continuous_calibration {
+            return Err(GatewayError::coded(
+                "ROUTE_UNSUPPORTED",
+                "复测一次和连续校准只能选择一项",
             ));
         }
         if command.native_calibration {
@@ -1490,7 +1501,7 @@ impl CoreGateway {
         &self,
         ticket: crate::script::FrlgTicket<'_>,
         prepared: PreparedPlan,
-        verify: bool,
+        mode: native::Mode,
     ) -> Result<Value, GatewayError> {
         let trial = native::prepare(&self.frlg_dir(), &prepared)?;
         ticket.check()?;
@@ -1501,7 +1512,7 @@ impl CoreGateway {
             let bytes = serde_json::to_vec_pretty(&plan).map_err(GatewayError::from_error)?;
             ecs_assets::atomic_write_bytes(out.join("plan.json"), &bytes)
                 .map_err(GatewayError::from_error)?;
-            let (job, hooks) = trial.bind(&out, verify);
+            let (job, hooks) = trial.bind(&out, mode);
             ticket.check()?;
             self.start_calibration(job, hooks, ticket)
         })();
@@ -1513,8 +1524,11 @@ impl CoreGateway {
         init::log(
             self,
             format!(
-                "原生校准已启动，Seed {}，目标 {} 帧，模式 {}，自动复测 {verify}",
-                prepared.summary.seed, prepared.summary.advances, prepared.summary.seed_mode
+                "原生校准已启动，Seed {}，目标 {} 帧，模式 {}，{}",
+                prepared.summary.seed,
+                prepared.summary.advances,
+                prepared.summary.seed_mode,
+                mode.name()
             ),
         );
         Ok(
@@ -1540,7 +1554,14 @@ impl CoreGateway {
         let prepared = self.prepare_plan(&command)?;
         ticket.check_alive()?;
         if command.native_calibration {
-            return self.run_calibration(ticket, prepared, command.verify_calibration);
+            let mode = if command.continuous_calibration {
+                native::Mode::Continuous
+            } else if command.verify_calibration {
+                native::Mode::Verify
+            } else {
+                native::Mode::Single
+            };
+            return self.run_calibration(ticket, prepared, mode);
         }
         #[cfg(test)]
         if let Some(hook) = self.frlg.read_package_hook.lock().unwrap().take() {
@@ -2454,23 +2475,34 @@ mod tests {
             );
             assert_eq!(serial_writes(&rig), 0);
         }
-        let mut script = command.clone();
-        script["nativeCalibration"] = json!(false);
-        script["verifyCalibration"] = json!(true);
-        let blocked = rig
-            .gateway
-            .request("frlg.eligibility", script.clone())
-            .unwrap();
-        assert_eq!(blocked["code"], "ROUTE_UNSUPPORTED");
-        assert_eq!(
-            rig.gateway
-                .request("frlg.run", script)
-                .unwrap_err()
-                .code
-                .as_deref(),
-            Some("ROUTE_UNSUPPORTED")
-        );
-        assert_eq!(serial_writes(&rig), 0);
+        // FRLG-01：只有显式选择的一个原生策略可以自动重开。合法组合进入图库检查，
+        // 冲突的组合在检查设备和发出首个游戏键前给出相同拒绝原因。
+        for native in [false, true] {
+            for verify in [false, true] {
+                for continuous in [false, true] {
+                    if !native && !verify && !continuous {
+                        continue;
+                    }
+                    let mut trial = command.clone();
+                    trial["nativeCalibration"] = json!(native);
+                    trial["verifyCalibration"] = json!(verify);
+                    trial["continuousCalibration"] = json!(continuous);
+                    let code = if native && !(verify && continuous) {
+                        "IMAGES_INVALID"
+                    } else {
+                        "ROUTE_UNSUPPORTED"
+                    };
+                    let result = rig
+                        .gateway
+                        .request("frlg.eligibility", trial.clone())
+                        .unwrap();
+                    assert_eq!(result["code"], code, "{trial}");
+                    let failure = rig.gateway.request("frlg.run", trial).unwrap_err();
+                    assert_eq!(failure.code.as_deref(), Some(code));
+                    assert_eq!(serial_writes(&rig), 0);
+                }
+            }
+        }
         let Some(source) = std::env::var_os("FRLG_SCRIPT_PACKAGE") else {
             return;
         };
@@ -2496,16 +2528,23 @@ mod tests {
             .unwrap();
         assert_eq!(eligibility["canRun"], true, "{eligibility}");
         assert_eq!(serial_writes(&rig), 0);
-        let mut command = command;
-        command["verifyCalibration"] = json!(true);
-        let result = rig.gateway.request("frlg.run", command).unwrap();
-        let out = Path::new(result["project"].as_str().unwrap());
-        assert!(out.join("plan.json").is_file());
-        assert!(!out.join("main.ecs").exists());
-        rig.gateway.request("scripts.stop", json!({})).unwrap();
-        rig.wait_idle();
-        assert_eq!(rig.presses(), 0);
-        assert_eq!(rig.gateway.frlg_busy(), None);
+        for option in ["verifyCalibration", "continuousCalibration"] {
+            let mut trial = command.clone();
+            trial[option] = json!(true);
+            let check = rig
+                .gateway
+                .request("frlg.eligibility", trial.clone())
+                .unwrap();
+            assert_eq!(check["canRun"], true, "{check}");
+            let result = rig.gateway.request("frlg.run", trial).unwrap();
+            let out = Path::new(result["project"].as_str().unwrap());
+            assert!(out.join("plan.json").is_file());
+            assert!(!out.join("main.ecs").exists());
+            rig.gateway.request("scripts.stop", json!({})).unwrap();
+            rig.wait_idle();
+            assert_eq!(rig.presses(), 0);
+            assert_eq!(rig.gateway.frlg_busy(), None);
+        }
     }
 
     #[test]

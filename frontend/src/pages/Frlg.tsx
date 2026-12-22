@@ -7,7 +7,7 @@ import { I, Spinner } from '../ui/icons';
 import { SearchSelect } from '../ui/SearchSelect';
 import './frlg.css';
 
-/** 火红·叶绿一键乱数：选目标、搜方案，由本机图像执行单轮校准，或生成 2.0 连续运行工程。 */
+/** 火红·叶绿一键乱数：选目标、搜方案，由本机图像执行校准，或生成 2.0 连续运行工程。 */
 
 const STATS = ['HP', '攻击', '防御', '特攻', '特防', '速度'];
 const GAME_LABEL: Record<string, string> = {
@@ -188,11 +188,11 @@ export function startOptions(options: FrlgRunOptions, support: FrlgRunSupport): 
   return { run: applicableOptions(projected, support), saved: projected };
 }
 
-function Switch({ label, hint, checked, onChange, testId, disabled }: { label: string; hint?: string; disabled?: boolean; checked: boolean; onChange: (v: boolean) => void; testId?: string }) {
+function Switch({ label, hint, checked, onChange, testId }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void; testId?: string }) {
   return (
     <label className="lrow" data-testid={testId}>
       {rowKey(label, hint)}
-      <input className="switch" type="checkbox" disabled={disabled} checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input className="switch" type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
     </label>
   );
 }
@@ -207,7 +207,7 @@ export function FrlgPage() {
   const [runOptions, setRunOptions] = useState<FrlgRunOptions>(DEFAULT_OPTIONS);
   const [entry, setEntry] = useState<FrlgEntry | 'native'>('formal');
   const [imageDir, setImageDir] = useState<string | null>(null);
-  const [verifyCalibration, setVerifyCalibration] = useState(false);
+  const [calibration, setCalibration] = useState<'single' | 'verify' | 'continuous'>('single');
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<string | null>(null);
   const [supervision, setSupervision] = useState(false);
@@ -373,6 +373,9 @@ export function FrlgPage() {
   const devicesReady = devices.easycon.status === 'connected' && devices.video.status === 'connected';
   // FR-68：资格和启动使用同一份方案与选项。原生校准仅依赖已导入的本地图像。
   const native = entry === 'native';
+  const runLabel = native ? {
+    single: '开始单轮校准', verify: '校准并复测', continuous: '开始连续校准',
+  }[calibration] : '生成并运行';
   const importImages = async () => {
     if (!imageSource || importing || preparing || running) return;
     setImporting(true);
@@ -391,7 +394,8 @@ export function FrlgPage() {
   const submitted = plan ? {
     request: submittedRequest(request), planId: plan.planId,
     ...(native ? {
-      packageDir: '', entry: 'formal' as const, nativeCalibration: true, verifyCalibration,
+      packageDir: '', entry: 'formal' as const, nativeCalibration: true,
+      verifyCalibration: calibration === 'verify', continuousCalibration: calibration === 'continuous',
       options: { recordShinyVideo: !!runOptions.recordShinyVideo, debugLogOutput: runOptions.debugLogOutput ?? 1 },
     } : {
       packageDir: packageDir.trim(), entry, options: applicableOptions(runOptions, plan.runSupport),
@@ -625,9 +629,13 @@ export function FrlgPage() {
                   </span>
                 </div>
                 {importResult && <div role="status" className="dim">{importResult}</div>}
-                <Switch label="校正后自动复测一次" testId="frlg-verify"
-                  hint="首轮捕获普通个体且反查唯一时，用实测偏差调整时序并重开复测。闪光、多解或无需修正时停在现场。"
-                  disabled={preparing || running || importing} checked={verifyCalibration} onChange={setVerifyCalibration} />
+                <div className="lrow">{rowKey('校准方式', '单轮只试捕一次。复测一次会在首轮有唯一普通解且需要修正时，按实测偏差重开验证。')}
+                  <Seg value={calibration} onChange={setCalibration} disabled={preparing || running || importing}
+                    options={[{ v: 'single', l: '单轮' }, { v: 'verify', l: '复测一次' }, { v: 'continuous', l: '连续' }]} label="校准方式" />
+                </div>
+                {calibration === 'continuous' && (
+                  <div className="dim">普通个体反查唯一时自动重开并累计校正。Seed 和帧数对齐、遇闪或多解时停止。可按 Esc 停止。</div>
+                )}
               </>
             ) : (
               <>
@@ -669,7 +677,7 @@ export function FrlgPage() {
             <Switch label="完整调试日志" checked={(runOptions.debugLogOutput ?? 1) === 1} onChange={(on) => opt({ debugLogOutput: on ? 1 : 0 })} />
             {!native && <Switch label="标签故障保护" hint="识图阶段超时或脚本报告失败时立即停止并归中，默认关闭。" checked={supervision} onChange={setSupervision} />}
             <div className="row wrap">
-              {!running && <button className="btn primary" data-testid="frlg-run" disabled={preparing || !!blocker} title={blocker || undefined} onClick={start}>{preparing ? <Spinner /> : <I.play s={13} />}{native ? (verifyCalibration ? '校准并复测' : '开始单轮校准') : '生成并运行'}</button>}
+              {!running && <button className="btn primary" data-testid="frlg-run" disabled={preparing || !!blocker} title={blocker || undefined} onClick={start}>{preparing ? <Spinner /> : <I.play s={13} />}{runLabel}</button>}
               {stopControl}
               {!running && blocker && <span className="dim">{blocker}</span>}
             </div>

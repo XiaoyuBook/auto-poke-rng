@@ -1,4 +1,4 @@
-//! FRLG-01：仅用内置游戏数据和本机导入的图像做一轮草丛校准。
+//! FRLG-01：用内置游戏数据和本机导入的图像做草丛校准。
 //! 与连续流程共用停止槽、设备租约、视频代、初始化、启动识别和反查。
 mod reader;
 
@@ -8,7 +8,7 @@ use super::{
 };
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 use frlg_automation::{
-    grass::{Capture, Measurement, Plan, Timing, Waits},
+    grass::{Calibration as Tracker, Capture, Measurement, Plan, Timing, Waits},
     initialization::{Screen, vision},
 };
 use frlg_rng::data;
@@ -27,6 +27,33 @@ pub(super) fn validate_images(images: &Images) -> Result<(), String> {
     reader::validate_images(images)
 }
 
+// FRLG-01：重开策略只在本次运行中生效。连续校准允许保留相同参数再采一票，
+// 单次复测只在首轮确实有新的等待参数时执行。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Single,
+    Verify,
+    Continuous,
+}
+
+impl Mode {
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Single => "单轮",
+            Self::Verify => "复测一次",
+            Self::Continuous => "连续校准",
+        }
+    }
+
+    fn restart(self, round: u64, changed: bool) -> bool {
+        match self {
+            Self::Single => false,
+            Self::Verify => round == 1 && changed,
+            Self::Continuous => true,
+        }
+    }
+}
+
 pub(crate) struct Calibration {
     plan: Plan,
     reader: Reader,
@@ -34,7 +61,7 @@ pub(crate) struct Calibration {
     debug: bool,
     dir: PathBuf,
     tsv: u16,
-    verify: bool,
+    mode: Mode,
 }
 
 pub(super) struct Prepared {
@@ -74,7 +101,7 @@ pub(super) fn blocked_launch(dir: &Path) -> Calibration {
     summary.game = "fr_nx2".into();
     Calibration {
         tsv: 0,
-        verify: false,
+        mode: Mode::Single,
         plan: Plan::new(&summary, &Default::default()).unwrap(),
         dir: dir.to_owned(),
         record: false,
@@ -84,7 +111,7 @@ pub(super) fn blocked_launch(dir: &Path) -> Calibration {
 }
 
 impl Prepared {
-    pub(super) fn bind(self, dir: &Path, verify: bool) -> (Calibration, FrlgRunHooks) {
+    pub(super) fn bind(self, dir: &Path, mode: Mode) -> (Calibration, FrlgRunHooks) {
         let init = init::Initialization::from_images(
             dir.to_owned(),
             u8::from(self.plan.tv()),
@@ -100,7 +127,7 @@ impl Prepared {
         (
             Calibration {
                 tsv: self.tsv,
-                verify,
+                mode,
                 plan: self.plan,
                 reader: self.reader,
                 record: self.record,
@@ -121,7 +148,7 @@ struct Run<'a> {
     video: &'a VideoWatch,
     init: &'a init::Initialization,
     sink: &'a mut dyn GamepadSink,
-    verifying: bool,
+    round: u64,
     buffer_ms: Option<u64>,
 }
 
@@ -145,7 +172,7 @@ impl Calibration {
             video,
             init,
             sink,
-            verifying: false,
+            round: 0,
             buffer_ms: None,
         };
         let Err(mut message) = run.cycle() else {
@@ -250,13 +277,28 @@ impl Run<'_> {
         Ok(frame)
     }
 
+    // 首轮与单次复测保留原文件名。连续运行按轮次独立保存，避免把未结束的
+    // 捕获画面和上轮读数拼在一起。只清理本次新建的 rounds 下的旧轮次。
+    fn output_dir(&self) -> PathBuf {
+        if self.job.mode == Mode::Continuous && self.round > 1 {
+            self.job.dir.join("rounds").join(self.round.to_string())
+        } else {
+            self.job.dir.clone()
+        }
+    }
+
     fn save(&self, frame: &RawFrame, name: &str) -> Result<(), String> {
         let view = frame_image(frame).map_err(|e| e.to_string())?;
         let png = init::opaque(view)
             .and_then(|v| vision_ops::pixel::encode_png(&v))
             .map_err(|e| e.to_string())?;
-        let prefix = if self.verifying { "verify-" } else { "" };
-        fs::write(self.job.dir.join(format!("{prefix}{name}.png")), png).map_err(|e| e.to_string())
+        let prefix = if self.job.mode == Mode::Verify && self.round > 1 {
+            "verify-"
+        } else {
+            ""
+        };
+        fs::write(self.output_dir().join(format!("{prefix}{name}.png")), png)
+            .map_err(|e| e.to_string())
     }
 
     fn wait_until(&self, deadline: Instant) -> Result<(), String> {
@@ -522,11 +564,7 @@ impl Run<'_> {
     fn start(&mut self, timing: Option<Timing>) -> Result<(Measurement, i32), String> {
         let measure = timing.is_none();
         let request = timing.map_or_else(|| self.job.plan.seed_wait(0, 0), |t| t.seed_ms);
-        let round = if self.verifying {
-            2
-        } else {
-            u8::from(!measure)
-        };
+        let round = self.round;
         self.log(format!(
             "原生第 {round} 轮，模式 {}，Seed {:04X}，请求 {request} ms",
             self.job.plan.mode,
@@ -711,20 +749,29 @@ impl Run<'_> {
         }))
     }
 
-    // FRLG-01：计时基准只取本次设备测到的第 0 轮，自检和反查均在同一设备租约内。
-    // 复测由请求显式开启，最多执行一次；第一轮结果在再次发 HOME 之前单独写出。
+    // FRLG-01 / AUT.4：固定测量基准和方案只属于本次任务。用实际执行的行数和帧数
+    // 还原每次试捕的落点。反查非唯一、遇闪或对齐时没有下一轮，不能离开现场。
     fn cycle(&mut self) -> Result<(), String> {
         let (measured, cost) = self.start(None)?;
-        let first = self.job.plan.timing(measured, cost, 0, 0)?;
+        let mut history = Tracker::new(&self.job.plan, measured, cost);
+        let mut timing = history.timing()?;
         self.log(format!(
             "实测 F1 {} ms、F2 {} ms，指令开销 {cost} ms。正式轮 TV {}，F2 {}，菜单 {}",
-            measured.f1_ms, measured.f2_ms, first.waits.tv, first.waits.f2, first.waits.menu
+            measured.f1_ms, measured.f2_ms, timing.waits.tv, timing.waits.f2, timing.waits.menu
         ));
-        let next = self.attempt(first, measured, cost)?;
-        if self.job.verify
-            && let Some((timing, read)) = next
-        {
-            // AUT.3：反查期间画面可能已经切换。仅同一只的六项读数仍完整时才可离开。
+        self.round = 1;
+        while let Some((next, read)) = self.attempt(timing, measured, cost, &mut history)? {
+            if !self.job.mode.restart(self.round, next != timing) {
+                break;
+            }
+            self.check()?;
+            self.round += 1;
+            if self.job.mode == Mode::Continuous {
+                let out = self.output_dir();
+                fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+                super::prune_runs(&self.job.dir.join("rounds"), super::KEPT_RUNS, &out);
+            }
+            // AUT.3：写盘和反查期间画面可能切换。每次重开前重新取样核对六项能力。
             let header = reader::Header {
                 level: read.level,
                 nature: read.nature,
@@ -737,10 +784,13 @@ impl Run<'_> {
                     .stats(view, read.species, header, || self.check())?;
                 Ok((stats == Some(read.stats)).then_some(()))
             })?
-            .ok_or("复测前未能重新确认本次捕获的能力页，已保留现场")?;
-            self.verifying = true;
-            self.log("正在应用本轮校正，自动复测一次");
-            self.attempt(timing, measured, cost)?;
+            .ok_or("重开前未能重新确认本次捕获的能力页，已保留现场")?;
+            let (rows, frames) = history.applied();
+            self.log(format!(
+                "第 {} 轮累计校正，Seed 索引 {rows:+}，消耗帧 {frames:+}",
+                self.round
+            ));
+            timing = next;
         }
         Ok(())
     }
@@ -750,6 +800,7 @@ impl Run<'_> {
         timing: Timing,
         measured: Measurement,
         cost: i32,
+        history: &mut Tracker<'_>,
     ) -> Result<Option<(Timing, Capture)>, String> {
         let (actual, overhead) = self.start(Some(timing))?;
         let Some(id) = self.capture()? else {
@@ -785,11 +836,20 @@ impl Run<'_> {
                 "ivs": hit.ivs,
             }));
         }
-        let next = if self.verifying {
-            None
+        let (rows, frames) = history.applied();
+        let is_verification = self.job.mode == Mode::Verify && self.round > 1;
+        // 当前捕获已完成。即使设备预算容不下校正后的时序，也先保留本轮实测值。
+        let estimate = if is_verification {
+            Ok(None)
         } else {
-            plan.correction(measured, cost, &hits, self.job.tsv)?
+            history.observe(&hits, self.job.tsv)
         };
+        let next = estimate
+            .as_ref()
+            .ok()
+            .copied()
+            .flatten()
+            .filter(|new| *new != timing || self.job.mode == Mode::Continuous);
         if hits
             .iter()
             .any(|h| frlg_rng::pokemon::shiny(h.pid, self.job.tsv) != 0)
@@ -797,12 +857,22 @@ impl Run<'_> {
             self.log("按表里 ID 复算候选含闪光，保留现场");
         } else if hits.len() > 1 {
             self.log("候选有多解，保留全部帧位");
+        } else if matches!(plan.offsets(&hits[0]), Some((_, 0, 0))) {
+            if read.species == plan.target_species {
+                self.log("Seed、消耗帧与目标物种一致，保留现场");
+            } else {
+                self.log("Seed 和消耗帧已对齐，实际物种与目标不同，保留现场");
+            }
         } else if let Some(adjusted) = next {
-            self.log(format!(
-                "校正后预计等待 {} ms，TV {}，F2 {}，菜单 {}",
-                adjusted.seed_ms, adjusted.waits.tv, adjusted.waits.f2, adjusted.waits.menu
-            ));
-        } else if !self.verifying {
+            if adjusted == timing {
+                self.log("本轮保留当前时序，继续采样");
+            } else {
+                self.log(format!(
+                    "校正后预计等待 {} ms，TV {}，F2 {}，菜单 {}",
+                    adjusted.seed_ms, adjusted.waits.tv, adjusted.waits.f2, adjusted.waits.menu
+                ));
+            }
+        } else if !is_verification && estimate.is_ok() {
             self.log("实测偏差无需调整，保留现场");
         }
         self.check()?;
@@ -815,6 +885,9 @@ impl Run<'_> {
             })
         };
         let result = json!({
+            "round": self.round,
+            "appliedRows": rows,
+            "appliedFrames": frames,
             "homeBufferMs": self.buffer_ms,
             "species": id,
             "level": read.level,
@@ -826,22 +899,38 @@ impl Run<'_> {
             "f2Ms": measured.f2_ms,
             "candidates": candidates,
             "estimate": next.map(params),
+            "estimateError": estimate.as_ref().err(),
             "executed": params(timing),
             "actualOverheadMs": overhead,
             "actualF1Ms": actual.f1_ms,
             "actualF2Ms": actual.f2_ms,
             "searchUs": micros,
         });
-        let (file, stage) = if self.verifying {
-            ("verification.json", "自动复测")
+        let (file, stage) = if is_verification {
+            ("verification.json", "自动复测".to_owned())
+        } else if self.round == 1 {
+            ("result.json", "首轮校准".to_owned())
         } else {
-            ("result.json", "首轮校准")
+            ("result.json", format!("第 {} 轮校准", self.round))
         };
         let bytes = serde_json::to_vec_pretty(&result).map_err(|e| e.to_string())?;
-        ecs_assets::atomic_write_bytes(self.job.dir.join(file), &bytes)
+        ecs_assets::atomic_write_bytes(self.output_dir().join(file), &bytes)
             .map_err(|e| e.to_string())?;
         self.log(format!("{stage}完成，结果已写入 {file}"));
+        estimate?;
         Ok(next.map(|timing| (timing, read)))
+    }
+}
+
+// FRLG-01：只有选择连续校准后，才会在第二轮之后或收集相邻帧票数时重开。
+#[test]
+fn repetition_requires_the_selected_policy() {
+    for round in [1, 2, 3, 12, 40] {
+        for changed in [false, true] {
+            assert!(!Mode::Single.restart(round, changed));
+            assert_eq!(Mode::Verify.restart(round, changed), round == 1 && changed);
+            assert!(Mode::Continuous.restart(round, changed));
+        }
     }
 }
 
@@ -973,7 +1062,7 @@ fn delayed_frames_cannot_authorize_new_input() {
                 video: &VideoWatch::default(),
                 init: &init::unknown_screen_fixture(dir.path()),
                 sink: &mut init::Offline,
-                verifying: false,
+                round: 0,
                 buffer_ms: None,
             };
             let seen = run

@@ -56,7 +56,7 @@
 
 **验证**：首轮参数合法，第二轮由配置提供非法值，断言在重开前以脚本错误停止；对不要求该条件的模式断言可以继续。
 **依据**：R.3、R.5、`SPEC-LOOP`、`SPEC-12`、`SPEC-19`
-**现有回归**：[`next_round_cannot_disable_judgment_required_at_launch`](../../crates/bdsp_automation/src/hunt/tests/round.rs)、[`escape_stops_before_restarting_with_zero_threshold`](../../crates/bdsp_automation/src/hunt/tests/round.rs)、[`verification_uses_a_unique_ordinary_observation`](../../crates/frlg_automation/src/grass.rs)、[`tv_calibration_replays_both_captured_individuals`](../../crates/frlg_automation/src/grass.rs)
+**现有回归**：[`next_round_cannot_disable_judgment_required_at_launch`](../../crates/bdsp_automation/src/hunt/tests/round.rs)、[`escape_stops_before_restarting_with_zero_threshold`](../../crates/bdsp_automation/src/hunt/tests/round.rs)、[`verification_uses_a_unique_ordinary_observation`](../../crates/frlg_automation/src/grass.rs)、[`tv_calibration_replays_both_captured_individuals`](../../crates/frlg_automation/src/grass.rs)、[`steady_device_offsets_converge_and_ambiguous_or_shiny_samples_stop`](../../crates/frlg_automation/src/grass.rs)、[`invalid_next_budget_keeps_the_previous_timing`](../../crates/frlg_automation/src/grass.rs)、[`adjacent_votes_use_the_right_seed_and_wait`](../../crates/frlg_automation/src/grass.rs)、[`recorded_continuous_run_reaches_the_shiny_golbat`](../../crates/bdsp_core_gateway/src/frlg/native/reader.rs)
 
 ## AUT.5：冻结的脚本按次复制，注入值覆盖入口全文
 

@@ -411,6 +411,79 @@ mod tests {
         }
     }
 
+    // FRLG-01 / AUT.4：实机前三轮只用原始战斗、性格和能力页反算下一轮，
+    // 不借用结果文件里的候选。第四轮的闪光战斗帧已经足够停机，未捕获就没有能力页。
+    #[test]
+    fn recorded_continuous_run_reaches_the_shiny_golbat() {
+        use frlg_automation::grass::{Calibration, Capture, Measurement, Plan};
+        use vision_ops::pixel::decode_image;
+        let Some(dir) = std::env::var_os("FRLG_CONTINUOUS_RUN").map(std::path::PathBuf::from)
+        else {
+            return;
+        };
+        let reader = imported_reader();
+        let read = |page: &str| decode_image(&std::fs::read(dir.join(page)).unwrap()).unwrap();
+        let mut summary = crate::frlg::sample_summary();
+        summary.game = "fr_nx2".into();
+        summary.seed_mode = 8;
+        summary.seed = "B744".into();
+        summary.advances = 11985;
+        let plan = Plan::new(&summary, &Default::default()).unwrap();
+        let measured = Measurement {
+            f1_ms: 3500,
+            f2_ms: 8309,
+        };
+        let mut run = Calibration::new(&plan, measured, 51);
+        let first = run.timing().unwrap();
+        assert_eq!(
+            (first.seed_ms, first.waits.f2, first.waits.menu),
+            (64270, 10361, true)
+        );
+        for (folder, id, seed, delta, applied, wait) in [
+            ("", 47, 0x31A1, (5, 25), (4, 25), (64202, 10450)),
+            ("rounds/2/", 82, 0xFDD8, (1, -16), (4, 9), (64202, 10466)),
+            ("rounds/3/", 47, 0x47C0, (2, 0), (5, 9), (64186, 10466)),
+        ] {
+            let battle = read(&format!("{folder}battle.png"));
+            assert_eq!(
+                reader.battle(frame_view(&battle), || Ok(())).unwrap(),
+                Some(Battle::Ordinary(id))
+            );
+            let info = read(&format!("{folder}summary.png"));
+            let header = reader
+                .header(frame_view(&info), id, || Ok(()))
+                .unwrap()
+                .unwrap();
+            let page = read(&format!("{folder}stats.png"));
+            let stats = reader
+                .stats(frame_view(&page), id, header, || Ok(()))
+                .unwrap()
+                .unwrap();
+            let capture = Capture {
+                species: id,
+                level: header.level,
+                nature: header.nature,
+                gender: header.gender,
+                stats,
+            };
+            let hits = plan.search(capture, || Ok(())).unwrap();
+            let [hit] = hits.as_slice() else {
+                panic!("{folder} 应当反查到唯一普通个体")
+            };
+            let (entry, row, frames) = plan.offsets(hit).unwrap();
+            assert_eq!((entry.value, (row, frames)), (seed, delta));
+            let next = run.observe(&hits, 38448).unwrap().unwrap();
+            assert_eq!(run.applied(), applied);
+            assert_eq!((next.seed_ms, next.waits.f2), wait);
+            assert!(!next.waits.menu);
+        }
+        let battle = read("rounds/4/battle.png");
+        assert_eq!(
+            reader.battle(frame_view(&battle), || Ok(())).unwrap(),
+            Some(Battle::Shiny(plan.target_species))
+        );
+    }
+
     // H23：同一对草丛实录从战斗文字到两页读数，覆盖自动复测所使用的所有字段。
     #[test]
     fn recorded_verification_recognizes_both_stat_pages() {
