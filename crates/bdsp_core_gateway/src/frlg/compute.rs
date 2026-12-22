@@ -149,12 +149,59 @@ FUNC 执行RNG启动与目标获取(): INT
     Ok(main.replacen(start, &result, 1))
 }
 
+// H20：电视淡入时发 B 会被吞，随后 X 仍留在节目列表。两个入口都用原等待
+// 覆盖可操作信号，已花掉的识图时间从相对等待或时间轴中扣掉，回地图后才允许 X。
+fn television(main: &str) -> Result<String, String> {
+    let body = function(main, "FUNC 执行TV等待流程\n")?;
+    const RELATIVE: &str = "    WAIT $TV等待MS\n";
+    const ABSOLUTE: &str = "    $Seed时间轴开始 = TIME()\n    $Seed时间轴结果 = 执行时间轴等待到($Seed时间轴开始, $TV等待MS)\n";
+    const EXIT: &str = "        $time_TV等待结束 = TIME()\n    ENDIF\n    B\n    1500\n";
+    if body.matches(EXIT).count() != 1
+        || body.matches(RELATIVE).count() + body.matches(ABSOLUTE).count() != 1
+    {
+        return Err("电视等待和退出与已核对的入口不符".into());
+    }
+    let patched = body
+        .replace(
+            RELATIVE,
+            r#"    $电视原点 = TIME()
+    $电视已到 = 等待开场(3, 4000)
+    $电视剩余 = $TV等待MS - (TIME() - $电视原点)
+    IF $电视剩余 > 0
+        WAIT $电视剩余
+    ENDIF
+"#,
+        )
+        .replace(
+            ABSOLUTE,
+            r#"    $Seed时间轴开始 = TIME()
+    $电视已到 = 等待开场(3, 4000)
+    $Seed时间轴结果 = 执行时间轴等待到($Seed时间轴开始, $TV等待MS)
+"#,
+        )
+        .replace(
+            EXIT,
+            r#"        $time_TV等待结束 = TIME()
+        $第0轮TV等待请求 = $time_TV等待结束 - $time_TV等待开始
+    ENDIF
+    B
+    $退电视原点 = TIME()
+    $退电视已到 = 等待开场(4, 4000)
+    $退电视剩余 = 1500 - (TIME() - $退电视原点)
+    IF $退电视剩余 > 0
+        WAIT $退电视剩余
+    ENDIF
+"#,
+        );
+    Ok(main.replacen(body, &patched, 1))
+}
+
 // H13 / SPEC-30：FOR 计数器只属于当前调用帧。反查把位置和个体显式交给原投票回调，
 // 同帧多方法及同 PID 多起点都要按原顺序投票。扩窗、吃糖后每次从空游标独立扫描。
 pub(super) fn prepare(main: &str, native: bool) -> Result<String, String> {
     let mut main = blackout(main)?;
     if native {
-        main = follow_screen(&main)?;
+        main = television(&follow_screen(&main)?)?;
     }
     const HEADER: &str = "FUNC 执行反查扫描(): INT\n";
     const START: &str = "    FOR $种子索引 = $扫描起始索引 TO $扫描结束索引\n";

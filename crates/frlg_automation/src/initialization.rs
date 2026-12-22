@@ -28,6 +28,8 @@ pub enum Screen {
     Title,
     Continue,
     Recap,
+    TeachyTv,
+    DimTeachyTv,
     Map,
     Menu(u8),
     Items,
@@ -58,6 +60,8 @@ impl Screen {
             Self::Map => "静止地图".into(),
             Self::User => "选择用户".into(),
             Self::Recap => "回忆".into(),
+            Self::DimTeachyTv => "待机 TEACHY TV 首项".into(),
+            Self::TeachyTv => "TEACHY TV 首项".into(),
             Self::Items => "ITEMS 首行 RARE CANDY".into(),
             Self::Keys => "KEY ITEMS 首行 TEACHY TV 已登记".into(),
             Self::Unknown => "等待画面".into(),
@@ -178,11 +182,12 @@ impl Run<'_> {
             if self.screen == Screen::Unknown && !saw_game && frame.captured_ms - after >= 4000 {
                 return Err("等待超时，4 秒内没有识别到游戏或 HOME，请检查视频源".into());
             }
-            // H18：开场自然淡入也会经过相同的低对比度轮廓。只在启动起点允许唤醒，
-            // 已确认上一页时继续等完整标题，避免过渡帧把一次 A 变成两次。
+            // H18 / H21：标题淡入和电视淡出都会经过待机的低亮轮廓。只在起点允许
+            // 唤醒，已发键后继续等完整的目标页，避免把过渡帧当成新的起点。
             if screen == Screen::Unknown
                 || screen == self.screen
-                || (screen == Screen::DimTitle && self.screen != Screen::Unknown)
+                || (matches!(screen, Screen::DimTitle | Screen::DimTeachyTv)
+                    && self.screen != Screen::Unknown)
             {
                 count = 0;
                 continue;
@@ -265,6 +270,11 @@ impl Run<'_> {
         self.step(Some(key), &target.name(), budget, |s| s == target)
     }
 
+    fn close_game(&mut self) -> Result<(), String> {
+        self.to(Key::X, Screen::Close, 4000)?;
+        self.to(Key::A, Screen::Closed, 60000)
+    }
+
     fn start(&mut self) -> Result<(), String> {
         use Screen::*;
         // FRLG-01：从当前画面接续。已错过可跳过的星光片头时等游戏自行进入标题。
@@ -283,6 +293,8 @@ impl Run<'_> {
                         | Title
                         | Continue
                         | Recap
+                        | TeachyTv
+                        | DimTeachyTv
                         | Items
                         | Keys
                         | Options(..)
@@ -290,8 +302,7 @@ impl Run<'_> {
             },
         )?;
         if self.screen == Playing {
-            self.to(Key::X, Close, 4000)?;
-            self.to(Key::A, Closed, 60000)?;
+            self.close_game()?;
         }
         // FRLG-01：标题和读档入口已经处在本次游戏的启动流程中。自检按可见画面前进，
         // 目标 Seed 的定时留给正式轮，避免重复重开和在封面等待整段 Seed 时间。
@@ -325,7 +336,11 @@ impl Run<'_> {
                 matches!(s, Recap | Map)
             })?;
         }
-        if self.screen == Recap {
+        if self.screen == DimTeachyTv {
+            self.to(Key::LClick, TeachyTv, 6000)?;
+        }
+        // H20：电视首屏只允许取消。未退回地图时不能发送 X 或方向键。
+        if matches!(self.screen, Recap | TeachyTv) {
             self.to(Key::B, Map, 15000)?;
         }
         if self.screen == Map {
@@ -419,6 +434,29 @@ impl Run<'_> {
         }
         self.to(Key::B, Map, 4000)
     }
+}
+
+/// FRLG-01：从已确认的地图或已发 HOME 的测量轮进入选人页。每次重开均核对
+/// 关闭焦点和用户提示，确认当前用户并归中后返回。失败直接中断，交给工作线程归中。
+pub fn launch_for_measurement(device: &mut dyn Device, from_map: bool) -> Result<(), String> {
+    use Screen::*;
+    let mut run = Run {
+        device,
+        seq: 0,
+        screen: if from_map { Map } else { Unknown },
+    };
+    run.step(
+        from_map.then_some(Key::Home),
+        "HOME 正在游玩",
+        6000,
+        |s| s == Playing,
+    )?;
+    run.close_game()?;
+    run.to(Key::A, User, 15000)?;
+    let due = run.device.now_ms() + 4000;
+    let pressed = run.device.press(User, Key::A, 50, due);
+    run.device.neutral()?;
+    pressed
 }
 
 /// 包内函数返回的重要道具位置，0 表示免检，1 表示 TV，其余位置缺少实录。

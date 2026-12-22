@@ -1,5 +1,5 @@
 //! FRLG-01：无设备执行冻结副本中的合法性检测，工作线程在原租约上按画面初始化。
-use super::{CoreGateway, GatewayError, PlanSummary, RunGate, check_label, frame_image};
+use super::{CoreGateway, GatewayError, PlanSummary, RunGate, check_label_bytes, frame_image};
 use ecs_runtime::{
     AdapterError, GamepadSink, LabelEvaluator, ScriptBundle, ScriptInput, ScriptLocation,
     ScriptProgress, ScriptRuntime, StickSide, compile_bundle,
@@ -19,7 +19,7 @@ use vision_ops::{
 };
 
 // 预检解释器没有设备引用，包内若在检查完成前尝试输入、等待或读屏，一律拒绝。
-struct Offline;
+pub(super) struct Offline;
 
 fn unexpected() -> AdapterError {
     AdapterError {
@@ -43,7 +43,7 @@ impl LabelEvaluator for Offline {
     }
 }
 
-fn log(gateway: &CoreGateway, text: String) {
+pub(super) fn log(gateway: &CoreGateway, text: String) {
     gateway.logs.publish(LogMessage::new(
         crate::wall_ms(),
         LogLevel::Info,
@@ -109,13 +109,37 @@ fn verify(
         .ok_or_else(|| project_error(format!("启动前合法性检测失败，最后输出：{last}")))
 }
 
-struct Template {
+pub(super) struct Template {
     image: RgbaImage,
     range: Rect,
     method: SearchMethod,
 }
 
-type Templates = BTreeMap<&'static str, Template>;
+impl Template {
+    pub(super) fn from_label(
+        name: &str,
+        label: &ecs_assets::ImageLabel,
+        raw: Option<&[u8]>,
+    ) -> Result<Self, String> {
+        let image =
+            check_label_bytes(name, label, raw)?.ok_or_else(|| format!("需要图像标签 {name}"))?;
+        let method = SearchMethod::try_from(label.search_method as u16)
+            .map_err(|_| format!("标签 {name} 方法无效"))?;
+        let range = Rect {
+            x: label.range_x as u32,
+            y: label.range_y as u32,
+            width: label.range_width as u32,
+            height: label.range_height as u32,
+        };
+        Ok(Self {
+            image,
+            range,
+            method,
+        })
+    }
+}
+
+pub(super) type Templates = BTreeMap<&'static str, Template>;
 
 fn templates(bundle: &ScriptBundle) -> Result<Templates, String> {
     vision::labels()
@@ -124,24 +148,7 @@ fn templates(bundle: &ScriptBundle) -> Result<Templates, String> {
                 .labels
                 .get(name)
                 .ok_or_else(|| format!("初始化缺少标签 {name}"))?;
-            let image =
-                check_label(name, label)?.ok_or_else(|| format!("初始化需要图像标签 {name}"))?;
-            let method = SearchMethod::try_from(label.search_method as u16)
-                .map_err(|_| format!("标签 {name} 方法无效"))?;
-            let range = Rect {
-                x: label.range_x as u32,
-                y: label.range_y as u32,
-                width: label.range_width as u32,
-                height: label.range_height as u32,
-            };
-            Ok((
-                name,
-                Template {
-                    image,
-                    range,
-                    method,
-                },
-            ))
+            Ok((name, Template::from_label(name, label, None)?))
         })
         .collect()
 }
@@ -194,7 +201,7 @@ pub(super) fn prepare(
 }
 
 // BGRA 采集卡可能把第四字节留零。缩放与存图均按不透明视频处理，保留原始 RGB。
-fn opaque(view: ImageView<'_>) -> Result<RgbaImage, vision_ops::pixel::PixelError> {
+pub(super) fn opaque(view: ImageView<'_>) -> Result<RgbaImage, vision_ops::pixel::PixelError> {
     let (width, height) = view.dimensions();
     let mut bytes = view.crop_rgba(Rect::full(width, height))?.into_bytes();
     for pixel in bytes.chunks_exact_mut(4) {
@@ -203,7 +210,7 @@ fn opaque(view: ImageView<'_>) -> Result<RgbaImage, vision_ops::pixel::PixelErro
     RgbaImage::new(width, height, bytes)
 }
 
-fn match_template(
+pub(super) fn match_template(
     view: ImageView<'_>,
     template: &Template,
     check: impl Fn() -> Result<(), String>,
@@ -267,7 +274,7 @@ pub(super) fn thumbnail(view: ImageView<'_>) -> Result<vision_ops::pixel::GrayIm
         .map_err(|e| e.to_string())
 }
 
-fn recognize(
+pub(super) fn recognize(
     view: ImageView<'_>,
     templates: &Templates,
     scores: &mut String,
@@ -337,6 +344,7 @@ fn same_regions(source: Screen, basis: &RawFrame, current: &RawFrame) -> Result<
         DimTitle | Title => &[[86, 62, 78, 36], [76, 139, 98, 10]],
         Continue => &[[54, 13, 59, 15], [54, 81, 52, 16], [54, 117, 60, 14]],
         Recap => &[[30, 2, 134, 15]],
+        TeachyTv | DimTeachyTv => &[[32, 20, 8, 20], [62, 125, 210, 2], [66, 136, 185, 20]],
         Map => &[
             [148, 71, 23, 26],
             [32, 3, 68, 14],
@@ -604,6 +612,55 @@ impl Device for Port<'_> {
 }
 
 impl Initialization {
+    pub(super) fn from_images(
+        dir: PathBuf,
+        shortcut: u8,
+        seed_mode: u8,
+        templates: Templates,
+        debug: bool,
+    ) -> Self {
+        Self {
+            dir,
+            shortcut,
+            seed_mode,
+            templates,
+            debug,
+            #[cfg(test)]
+            already_at_map: false,
+        }
+    }
+
+    pub(super) fn screen(
+        &self,
+        view: ImageView<'_>,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<Screen, String> {
+        recognize(view, &self.templates, &mut String::new(), check).map(|v| v.0)
+    }
+
+    pub(super) fn launch(
+        &self,
+        gateway: &CoreGateway,
+        generation: u64,
+        gate: &RunGate<'_>,
+        video: &super::VideoWatch,
+        sink: &mut dyn GamepadSink,
+        from_map: bool,
+    ) -> Result<(), String> {
+        let mut port = Port {
+            gateway,
+            generation,
+            gate,
+            sink,
+            video,
+            templates: &self.templates,
+            debug: self.debug,
+            frame: None,
+            scores: String::new(),
+        };
+        initialization::launch_for_measurement(&mut port, from_map)
+    }
+
     /// 首键为空时执行初始化，交接后用同一提交闸门发送 ECS 首键。失败保留触发帧。
     pub(crate) fn run(
         &self,

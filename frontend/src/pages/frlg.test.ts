@@ -296,10 +296,12 @@ describe('火红叶绿表单与启动（FR-41）', () => {
     const pkgQueue: Array<ReturnType<typeof defer<FrlgPackageInfo>>> = [];
     const eligQueue: Array<{ entry: string; deferred: ReturnType<typeof defer<{ canRun: boolean; reason: string | null }>> }> = [];
     const runCalls: unknown[] = [];
+    const imported = defer<{ labels: number; images: number }>();
     const backendRequest = vi.fn((command: string, payload?: unknown) => {
       if (command === 'frlg.options') return Promise.resolve(fullOptions);
       if (command === 'frlg.settings') return Promise.resolve({ packageDir: 'D:\\pkg' });
       if (command === 'frlg.plan') return Promise.resolve(samplePlan);
+      if (command === 'frlg.importImages') return imported.promise;
       if (command === 'frlg.package') {
         const d = defer<FrlgPackageInfo>();
         pkgQueue.push(d);
@@ -503,6 +505,49 @@ describe('火红叶绿表单与启动（FR-41）', () => {
       expect(sameKeyLateSettled).toBeGreaterThan(0);
       expect(latestPassSettled).toBeGreaterThan(0);
       expect(latestFailSettled).toBeGreaterThan(0);
+
+      // FRLG-01：脚本目录已失效时也可使用本机图像。替换图像会作废在途的旧资格。
+      await act(async () => { dispatch(findButton('检查'), 'click'); });
+      await act(async () => {
+        pkgQueue.at(-1)!.resolve({ dir: 'D:\\pkg', formal: false, timeline: false, libraries: 0, labels: 0, problem: '目录已移走' });
+      });
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
+      await act(async () => { dispatch(findButton('原生校准'), 'click'); });
+      const beforeImport = eligQueue.at(-1)!;
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
+      await act(async () => { dispatch(findByTestId('frlg-import'), 'click'); });
+      expect(backendRequest).toHaveBeenCalledWith('frlg.importImages', { packageDir: 'D:\\pkg' });
+      await act(async () => { beforeImport.deferred.resolve({ canRun: true, reason: null }); });
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
+      await act(async () => { imported.resolve({ labels: 1154, images: 848 }); });
+      expect(eligQueue.at(-1)).not.toBe(beforeImport);
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
+      await act(async () => { eligQueue.at(-1)!.deferred.resolve({ canRun: true, reason: null }); });
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(false);
+      const savedCalls = () => backendRequest.mock.calls.filter(([command]) => command === 'frlg.saveSettings').length;
+      const saves = savedCalls();
+      await act(async () => { dispatch(findByTestId('frlg-run'), 'click'); });
+      expect(runCalls).toHaveLength(1);
+      expect(runCalls[0]).toMatchObject({ nativeCalibration: true, verifyCalibration: false, packageDir: '', planId: 7, entry: 'formal', supervision: false });
+      expect((runCalls[0] as { options: FrlgRunOptions }).options).toEqual({ debugLogOutput: 1, recordShinyVideo: false });
+      expect(isDisabled(findByTestId('frlg-import'))).toBe(true);
+      const toggle = nodes.find((n) => n.tagName === 'INPUT' && n.parentNode === findByTestId('frlg-verify')) as HTMLInputElement;
+      // surface 使用属性字典，手动映射 DOM 会同步的 type 属性，触发 React 的复选框事件。
+      toggle.type = toggle.getAttribute('type')!;
+      expect(toggle.type).toBe('checkbox');
+      expect(toggle.checked).toBe(false);
+      await act(async () => {
+        toggle.checked = true;
+        dispatch(toggle, 'click');
+      });
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
+      await act(async () => { eligQueue.at(-1)!.deferred.resolve({ canRun: true, reason: null }); });
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(false);
+      await act(async () => { dispatch(findByTestId('frlg-run'), 'click'); });
+      expect(runCalls[1]).toMatchObject({ nativeCalibration: true, verifyCalibration: true, packageDir: '', supervision: false });
+      expect(savedCalls()).toBe(saves);
+      await act(async () => { dispatch(findButton('正式版'), 'click'); });
+      expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
     } finally {
       await act(async () => root.render(null));
       disconnect();

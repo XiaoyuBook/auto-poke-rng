@@ -842,15 +842,17 @@ export interface Commands {
   'frlg.settings': { req: {}; res: FrlgSettings };
   /** 只改请求里出现的字段，其他已保存的字段保留；`request`、`options` 按子字段合并后整体校验（范围与规划、生成相同）。原件无效时返回 `CONFIG_INVALID`，请求无效时返回 `INVALID_PAYLOAD`，都不改动原件。 */
   'frlg.saveSettings': { req: { settings: FrlgSettings }; res: null };
+  /** 只读本机 ImgLabel，一次导入后校准与来源目录无关。 */
+  'frlg.importImages': { req: { packageDir: string }; res: { labels: number; images: number } };
   'frlg.package': { req: { packageDir: string }; res: FrlgPackageInfo };
   /** 新的搜索开始时取消旧的；`frlg.cancelPlan` 取消正在进行的搜索。 */
   'frlg.plan': { req: { request: FrlgPlanRequest }; res: FrlgPlan };
   'frlg.cancelPlan': { req: {}; res: null };
-  /** 方案在所选脚本包、入口和选项下能否运行（与 `frlg.run` 首键前检查相同，不写盘）。路线支持见 `FrlgPlan.runSupport`。 */
-  'frlg.eligibility': { req: { packageDir: string; entry: FrlgEntry; request: FrlgPlanRequest; planId?: number; options: FrlgRunOptions }; res: { canRun: boolean; code?: string; reason: string | null } };
+  /** 方案在本机识图库或所选脚本包、入口和选项下能否运行（与 `frlg.run` 首键前检查相同，不写盘）。路线支持见 `FrlgPlan.runSupport`。 */
+  'frlg.eligibility': { req: { packageDir: string; nativeCalibration?: boolean; verifyCalibration?: boolean; entry: FrlgEntry; request: FrlgPlanRequest; planId?: number; options: FrlgRunOptions }; res: { canRun: boolean; code?: string; reason: string | null } };
   /** 生成工程并在脚本槽运行，运行态与停止沿用 `script.state` 和 `scripts.stop`；准备期间 `scripts.stop` 也会取消本次运行，返回 `STOPPED`。 */
   /** `planId` 为 `frlg.plan` 的方案编号，运行沿用该方案；请求须与搜索时相同，否则返回 `PLAN_STALE`。 */
-  'frlg.run': { req: { packageDir: string; entry: FrlgEntry; request: FrlgPlanRequest; planId?: number; options: FrlgRunOptions; supervision: boolean }; res: { project: string; plan: unknown; seedMode: number } };
+  'frlg.run': { req: { packageDir: string; nativeCalibration?: boolean; verifyCalibration?: boolean; entry: FrlgEntry; request: FrlgPlanRequest; planId?: number; options: FrlgRunOptions; supervision: boolean }; res: { project: string; plan: unknown; seedMode: number } };
 }
 
 /**

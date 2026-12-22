@@ -82,7 +82,7 @@ flowchart TD
 
     subgraph FRLG_Domain["火红叶绿专属领域 Crates (仅含 FRLG 规则)"]
         FRNG["frlg_rng (第三世代 LCRNG / 初始 Seed 表 / 自动方案搜索)"]
-        FAUTO["frlg_automation (原版 2.0 脚本包检查 / 工程生成与补丁 / 预校准 / 阶段监督)"]
+        FAUTO["frlg_automation (原生校准与反查 / 2.0 工程生成 / 预校准 / 阶段监督)"]
     end
 
     subgraph Generic_Base["跨游戏通用基础 Crates (零 BDSP 概念，可直接复用于火红叶绿/绿宝石)"]
@@ -165,7 +165,7 @@ flowchart TD
 | **15** | `notifier` | L3 旁路异步通知 | **跨游戏通用** | 接收终态通知事件，QQ 官方机器人 WSS 绑定与 HTTPS 带图推送，系统 Toast 与凭据加解密经窄 Trait 由宿主注入 |
 | **16** | `bdsp_core_gateway` | L4 无状态门面 | BDSP 专属 | 聚合各模块水位线 `State Slices`、桥接 `bdsp_ledger -> notifier` 终态事件、`specta` 自动生成前端 TS 契约 |
 | **17** | `frlg_rng` | L0 纯数学计算 | 火红叶绿专属 | 第三世代 LCRNG、Switch 移植版初始 Seed 表与自动方案搜索（对齐原版 frlg-auto-rng 的请求与输出结构），无 IO |
-| **18** | `frlg_automation` | L3 工程生成 | 火红叶绿专属 | 2.0 工程生成、[首轮画面识别和原生反查](../crates/frlg_automation/README.md#模块)、预校准与阶段监督。网关绑定视频和设备，按已验入口指纹接入开场校时及反查，再经 `ecs_runtime` 执行 |
+| **18** | `frlg_automation` | L3 自动流程 | 火红叶绿专属 | [首轮识图、草丛计时与原生反查](../crates/frlg_automation/README.md#模块)、2.0 工程生成、预校准与阶段监督。网关在同一手柄和视频租约上执行本机图像校准，或按已验入口指纹注入校时和反查后交给 `ecs_runtime` |
 | **T1** | `core_scenarios` | 顶层集成测试 | 测试套件 | 中间层零 Mock 的端到端固定业务剧本回放与全挂起点（Await-Point）故障/取消注入测试套件 |
 
 ---

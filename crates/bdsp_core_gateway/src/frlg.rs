@@ -1,10 +1,11 @@
-//! 火红叶绿：自动方案、2.0 工程生成与运行。
+//! 火红叶绿：自动方案、本机图像校准和 2.0 工程生成与运行。
 //!
-//! 流程逻辑是用户安装的原版 2.0 ECS 脚本包，运行在与编辑器脚本相同的交互工具槽里，
-//! 由脚本页控制。首轮原生初始化、OCR 和阶段监督共用该次运行的设备与停止凭据。
+//! 原生校准和连续脚本使用同一交互工具槽。初始化、识图和阶段监督共用该次运行的设备与停止凭据。
 
 mod compute;
+mod images;
 mod init;
+pub(crate) mod native;
 mod startup;
 
 use std::{
@@ -429,6 +430,7 @@ impl<E: LabelEvaluator> LabelEvaluator for GatedLabels<'_, E> {
 /// 与归档版做法相同；脚本的候选纠错和标签兜底保持不变。
 pub(crate) struct FrlgBuiltins<'a> {
     hub: &'a dyn FrameHub,
+    clock: &'a dyn arbiter::Clock,
     video_generation: u64,
     ocr: Option<&'a dyn OcrEngine>,
     gate: &'a RunGate<'a>,
@@ -437,12 +439,14 @@ pub(crate) struct FrlgBuiltins<'a> {
 impl<'a> FrlgBuiltins<'a> {
     pub(crate) fn new(
         hub: &'a dyn FrameHub,
+        clock: &'a dyn arbiter::Clock,
         video_generation: u64,
         ocr: Option<&'a dyn OcrEngine>,
         gate: &'a RunGate<'a>,
     ) -> Self {
         Self {
             hub,
+            clock,
             video_generation,
             ocr,
             gate,
@@ -583,6 +587,15 @@ fn check_label(
     name: &str,
     label: &ecs_assets::ImageLabel,
 ) -> Result<Option<vision_ops::pixel::RgbaImage>, String> {
+    check_label_bytes(name, label, None)
+}
+
+// FR-23、FR-43、FR-50：图像导入、快照加载和运行包检复用相同的区域、透明度和尺寸约束。
+fn check_label_bytes(
+    name: &str,
+    label: &ecs_assets::ImageLabel,
+    raw: Option<&[u8]>,
+) -> Result<Option<vision_ops::pixel::RgbaImage>, String> {
     use base64::{Engine, engine::general_purpose::STANDARD};
     let known = u16::try_from(label.search_method)
         .ok()
@@ -605,16 +618,22 @@ fn check_label(
         return Ok(None);
     }
     let range = label.range_rect();
-    let encoded: String = label
-        .image_base64
-        .chars()
-        .filter(|ch| !ch.is_ascii_whitespace())
-        .collect();
-    let bytes = STANDARD
-        .decode(encoded)
-        .map_err(|_| format!("标签 {name} 的模板不是有效的 Base64"))?;
+    let decoded;
+    let bytes = if let Some(bytes) = raw {
+        bytes
+    } else {
+        let encoded: String = label
+            .image_base64
+            .chars()
+            .filter(|ch| !ch.is_ascii_whitespace())
+            .collect();
+        decoded = STANDARD
+            .decode(encoded)
+            .map_err(|_| format!("标签 {name} 的模板不是有效的 Base64"))?;
+        &decoded
+    };
     // 解码一次，同时得到是否带透明通道（FR-43）。
-    let (template, alpha) = vision_ops::pixel::decode_image_with_alpha(&bytes)
+    let (template, alpha) = vision_ops::pixel::decode_image_with_alpha(bytes)
         .map_err(|error| format!("标签 {name} 的模板无法读取：{error}"))?;
     if label.search_method == 14 {
         if !alpha {
@@ -856,6 +875,12 @@ struct RunCommand {
     plan_id: Option<u64>,
     #[serde(default)]
     options: RunOptions,
+    /// 只在当前请求中选择图像驱动的单轮校准，缺省为连续脚本流程。
+    #[serde(default)]
+    native_calibration: bool,
+    /// 原生首轮唯一普通命中且需要调整时，选择用新时序再校验一次。缺省为单轮。
+    #[serde(default)]
+    verify_calibration: bool,
     /// 原版“标签故障保护”，默认关闭。
     #[serde(default)]
     supervision: bool,
@@ -1141,6 +1166,20 @@ impl CoreGateway {
                 self.save_frlg_settings(request.settings)?;
                 Ok(Value::Null)
             }
+            "frlg.importImages" => {
+                let request: PackageCommand = decode(payload)?;
+                if request.package_dir.trim().is_empty() {
+                    return Err(GatewayError::coded(
+                        "INVALID_PAYLOAD",
+                        "请先填写图像来源目录",
+                    ));
+                }
+                let (labels, images) = images::Images::import(
+                    Path::new(request.package_dir.trim()),
+                    &self.frlg_dir(),
+                )?;
+                Ok(json!({"labels":labels,"images":images}))
+            }
             "frlg.package" => {
                 let request: PackageCommand = decode(payload)?;
                 Ok(check_package(Path::new(&request.package_dir)).to_json())
@@ -1300,6 +1339,27 @@ impl CoreGateway {
         options
             .validate()
             .map_err(|reason| GatewayError::coded("PROJECT_FAILED", reason))?;
+        // FRLG-01：原生单轮在判闪后保留现场，使用 HOME_BUFFER 和菜单奇偶。
+        // 只接受界面展示的有效设置，避免把其他路线的保存或捕获策略带进来。
+        if command.verify_calibration && !command.native_calibration {
+            return Err(GatewayError::coded(
+                "ROUTE_UNSUPPORTED",
+                "自动复测仅适用于原生校准",
+            ));
+        }
+        if command.native_calibration {
+            let single = RunOptions {
+                record_shiny_video: options.record_shiny_video,
+                debug_log_output: options.debug_log_output,
+                ..RunOptions::default()
+            };
+            if options != single || command.entry != Entry::Formal || command.supervision {
+                return Err(GatewayError::coded(
+                    "ROUTE_UNSUPPORTED",
+                    "原生校准使用 HOME_BUFFER、菜单奇偶与遇闪停止",
+                ));
+            }
+        }
         let precalibration = if options.update_precalibration {
             let context = Context::for_run(&summary, &options, command.entry)
                 .map_err(|reason| GatewayError::coded("INVALID_REQUEST", reason))?;
@@ -1415,12 +1475,51 @@ impl CoreGateway {
         })
     }
 
-    /// 首键前的全部检查：脚本包兼容性、所选入口、方案可启动、所选脚本包能执行该方案。
-    /// `frlg.eligibility` 与 `frlg.run` 共用，任一失败都不写盘、不占手柄。
-    fn frlg_admission(&self, command: &RunCommand) -> Result<Admission, GatewayError> {
+    /// AUT.1：两条入口始终从同一已选方案准备。原生校准只检查本机图像，脚本路径仍复核运行快照。
+    fn frlg_admission(&self, command: &RunCommand) -> Result<(), GatewayError> {
         let prepared = self.prepare_plan(command)?;
+        if command.native_calibration {
+            return native::prepare(&self.frlg_dir(), &prepared).map(|_| ());
+        }
         let package = prepared.package.clone();
         self.check_and_compile(&package, command.entry, prepared, None)
+            .map(|_| ())
+    }
+
+    fn run_calibration(
+        &self,
+        ticket: crate::script::FrlgTicket<'_>,
+        prepared: PreparedPlan,
+        verify: bool,
+    ) -> Result<Value, GatewayError> {
+        let trial = native::prepare(&self.frlg_dir(), &prepared)?;
+        ticket.check()?;
+        let plan = prepared.plan.to_json().map_err(plan_error)?;
+        let runs = self.frlg_dir().join("native-runs");
+        let out = create_run_dir(&runs).map_err(GatewayError::from_error)?;
+        let started = (|| {
+            let bytes = serde_json::to_vec_pretty(&plan).map_err(GatewayError::from_error)?;
+            ecs_assets::atomic_write_bytes(out.join("plan.json"), &bytes)
+                .map_err(GatewayError::from_error)?;
+            let (job, hooks) = trial.bind(&out, verify);
+            ticket.check()?;
+            self.start_calibration(job, hooks, ticket)
+        })();
+        if let Err(error) = started {
+            let _ = fs::remove_dir_all(&out);
+            return Err(error);
+        }
+        prune_runs(&runs, KEPT_RUNS, &out);
+        init::log(
+            self,
+            format!(
+                "原生校准已启动，Seed {}，目标 {} 帧，模式 {}，自动复测 {verify}",
+                prepared.summary.seed, prepared.summary.advances, prepared.summary.seed_mode
+            ),
+        );
+        Ok(
+            json!({"project":out.display().to_string(),"plan":plan,"seedMode":prepared.summary.seed_mode}),
+        )
     }
 
     /// 方案在所选脚本包、入口和选项下能否运行。路线支持见 `frlg.plan` 的 `runSupport`。
@@ -1440,6 +1539,9 @@ impl CoreGateway {
         let ticket = self.begin_frlg_prepare()?;
         let prepared = self.prepare_plan(&command)?;
         ticket.check_alive()?;
+        if command.native_calibration {
+            return self.run_calibration(ticket, prepared, command.verify_calibration);
+        }
         #[cfg(test)]
         if let Some(hook) = self.frlg.read_package_hook.lock().unwrap().take() {
             hook(self);
@@ -2220,6 +2322,38 @@ mod tests {
         );
     }
 
+    // H24 / FR-40：设备已拒绝原生测量的 HOME，保存现场时到达的停止不能擦除首个失败。
+    #[test]
+    fn stop_while_saving_native_failure_preserves_error() {
+        for stop in [false, true] {
+            let rig = Rig::new("native-stop-png", Some(None));
+            if stop {
+                *rig.gateway.frlg.init_failure_hook.lock().unwrap() = Some(Box::new(|gateway| {
+                    gateway.stop_frlg_current();
+                }));
+            }
+            let mut run = hooks(false);
+            let mut init = init::unknown_screen_fixture(&rig.dir);
+            init.already_at_map = true;
+            run.initialization = Some(init);
+            let ticket = rig.gateway.begin_frlg_run().unwrap();
+            rig.gateway
+                .start_calibration(native::blocked_launch(&rig.dir), run, ticket)
+                .unwrap();
+            let state = rig.wait_idle();
+            assert_eq!(state["status"], "error", "停止={stop} {state}");
+            assert!(
+                state["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("静止地图"),
+                "{state}"
+            );
+            assert!(rig.dir.join("failure.png").is_file());
+            assert_eq!(rig.presses(), 0);
+        }
+    }
+
     #[test]
     fn stop_while_saving_initialization_failure_preserves_error() {
         let rig = Rig::new("init-stop-png", Some(None));
@@ -2261,6 +2395,117 @@ mod tests {
         assert_eq!(rig.presses(), 0);
         rig.gateway.shutdown_until(deadline).unwrap();
         assert!(std::time::Instant::now() < deadline);
+    }
+
+    // FRLG-01：导入只要求图像目录。两次准入使用同一条命令，失败均在手柄和运行目录之前。
+    #[test]
+    fn native_calibration_uses_only_imported_images() {
+        let rig = Rig::new("native-images", Some(None));
+        let command = json!({
+            "packageDir":"", "entry":"formal","nativeCalibration":true,
+            "request":{
+                "game":"fr_nx2","sid":38448,"method":"All Wild Methods",
+                "category":"Grass","location":"Cerulean Cave 1F","pokemon":"Golbat",
+                "minAdvances":3000,"directMode":true,"directSeed":"7422","directAdvances":25296
+            },
+            "options":{"debugLogOutput":1,"recordShinyVideo":true}
+        });
+        let dir = rig.gateway.frlg_dir();
+        let library = dir.join(images::FILE);
+        for data in [None, Some(b"".as_slice()), Some(b"broken".as_slice())] {
+            if let Some(bytes) = data {
+                fs::create_dir_all(&dir).unwrap();
+                fs::write(&library, bytes).unwrap();
+            }
+            let eligibility = rig
+                .gateway
+                .request("frlg.eligibility", command.clone())
+                .unwrap();
+            assert_eq!(eligibility["code"], "IMAGES_INVALID", "{eligibility}");
+            let failure = rig
+                .gateway
+                .request("frlg.run", command.clone())
+                .unwrap_err();
+            assert_eq!(failure.code.as_deref(), Some("IMAGES_INVALID"));
+            assert_eq!(serial_writes(&rig), 0);
+            assert_eq!(rig.gateway.frlg_busy(), None);
+            assert!(!dir.join("native-runs").exists());
+        }
+        for (field, value) in [
+            ("supervision", json!(true)),
+            ("entry", json!("timeline")),
+            ("options", json!({"continueCaptureAfterShiny":true})),
+            ("options", json!({"updatePrecalibration":true})),
+        ] {
+            let mut unsupported = command.clone();
+            unsupported[field] = value;
+            let failed = rig
+                .gateway
+                .request("frlg.eligibility", unsupported.clone())
+                .unwrap();
+            assert_eq!(failed["code"], "ROUTE_UNSUPPORTED", "{failed}");
+            assert_eq!(
+                rig.gateway
+                    .request("frlg.run", unsupported)
+                    .unwrap_err()
+                    .code
+                    .as_deref(),
+                Some("ROUTE_UNSUPPORTED")
+            );
+            assert_eq!(serial_writes(&rig), 0);
+        }
+        let mut script = command.clone();
+        script["nativeCalibration"] = json!(false);
+        script["verifyCalibration"] = json!(true);
+        let blocked = rig
+            .gateway
+            .request("frlg.eligibility", script.clone())
+            .unwrap();
+        assert_eq!(blocked["code"], "ROUTE_UNSUPPORTED");
+        assert_eq!(
+            rig.gateway
+                .request("frlg.run", script)
+                .unwrap_err()
+                .code
+                .as_deref(),
+            Some("ROUTE_UNSUPPORTED")
+        );
+        assert_eq!(serial_writes(&rig), 0);
+        let Some(source) = std::env::var_os("FRLG_SCRIPT_PACKAGE") else {
+            return;
+        };
+        let label_dir = PathBuf::from(source).join("ImgLabel");
+        let report = rig
+            .gateway
+            .request("frlg.importImages", json!({"packageDir": label_dir}))
+            .unwrap();
+        assert_eq!(report, json!({"labels":1154,"images":848}));
+        let original = fs::read(&library).unwrap();
+        let bad = rig.dir.join("ImgLabel");
+        fs::create_dir(&bad).unwrap();
+        fs::write(bad.join("broken.IL"), b"{}").unwrap();
+        let error = rig
+            .gateway
+            .request("frlg.importImages", json!({"packageDir":bad}))
+            .unwrap_err();
+        assert_eq!(error.code.as_deref(), Some("IMAGES_INVALID"));
+        assert_eq!(fs::read(&library).unwrap(), original);
+        let eligibility = rig
+            .gateway
+            .request("frlg.eligibility", command.clone())
+            .unwrap();
+        assert_eq!(eligibility["canRun"], true, "{eligibility}");
+        assert_eq!(serial_writes(&rig), 0);
+        let mut command = command;
+        command["verifyCalibration"] = json!(true);
+        let result = rig.gateway.request("frlg.run", command).unwrap();
+        let out = Path::new(result["project"].as_str().unwrap());
+        assert!(out.join("plan.json").is_file());
+        assert!(!out.join("main.ecs").exists());
+        rig.gateway.request("scripts.stop", json!({})).unwrap();
+        rig.wait_idle();
+        assert_eq!(rig.presses(), 0);
+        assert_eq!(rig.gateway.frlg_busy(), None);
     }
 
     #[test]
@@ -2629,7 +2874,8 @@ mod tests {
         let cancel = arbiter::CancelSource::new().token();
         let pass = || Ok(());
         let gate = RunGate::new(&cancel, &pass);
-        let mut builtins = FrlgBuiltins::new(&hub, 0, None, &gate);
+        let mut builtins =
+            FrlgBuiltins::new(&hub, &bdsp_automation::ports::VideoClock, 0, None, &gate);
         let at = ScriptLocation {
             file: "main.ecs".into(),
             line: 1,
@@ -3165,7 +3411,13 @@ mod tests {
             };
             if line.starts_with("$a") {
                 let ocr = vision_ops::ocr::MockOcrEngine::new(|_, _| Ok(("X".into(), 1.0)));
-                let mut builtins = FrlgBuiltins::new(hub, video_generation, Some(&ocr), &gate);
+                let mut builtins = FrlgBuiltins::new(
+                    hub,
+                    rig.gateway.clock.as_ref(),
+                    video_generation,
+                    Some(&ocr),
+                    &gate,
+                );
                 let args = [310, 141, 360, 53]
                     .map(ScriptValue::Int)
                     .into_iter()

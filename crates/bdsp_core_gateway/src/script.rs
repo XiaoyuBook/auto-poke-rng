@@ -240,6 +240,12 @@ impl GamepadSink for EditorGamepad<'_> {
     }
 }
 
+// FRLG-01：两种工作都由同一个控制器租约和停止槽服务，原生校准不构造脚本或解释器。
+enum Work {
+    Script(Box<(ScriptBundle, ecs_runtime::ScriptProgram)>),
+    Calibration(Box<crate::frlg::native::Calibration>),
+}
+
 enum Control {
     Pause,
     Resume(String, mpsc::SyncSender<Value>),
@@ -651,6 +657,23 @@ impl CoreGateway {
         program: ecs_runtime::ScriptProgram,
         frlg: Option<(crate::frlg::FrlgRunHooks, FrlgTicket<'_>)>,
     ) -> Result<(), GatewayError> {
+        self.start_work(Work::Script(Box::new((bundle, program))), frlg)
+    }
+
+    pub(crate) fn start_calibration(
+        &self,
+        job: crate::frlg::native::Calibration,
+        hooks: crate::frlg::FrlgRunHooks,
+        ticket: FrlgTicket<'_>,
+    ) -> Result<(), GatewayError> {
+        self.start_work(Work::Calibration(Box::new(job)), Some((hooks, ticket)))
+    }
+
+    fn start_work(
+        &self,
+        work: Work,
+        frlg: Option<(crate::frlg::FrlgRunHooks, FrlgTicket<'_>)>,
+    ) -> Result<(), GatewayError> {
         let (frlg, mut ticket) = match frlg {
             Some((hooks, ticket)) => (Some(hooks), Some(ticket)),
             None => (None, None),
@@ -732,7 +755,7 @@ impl CoreGateway {
             // 入口先发布初始运行态，再允许第一条指令写手柄。
             drop(gateway.script.0.lock().unwrap());
             gateway.run_editor_script(
-                permit, lease, bundle, program, generation, receiver, frlg, frlg_run, video,
+                permit, lease, work, generation, receiver, frlg, frlg_run, video,
             )
         })?;
         let subscription = if ticket.is_some() {
@@ -799,13 +822,40 @@ impl CoreGateway {
         Ok(())
     }
 
+    // SPEC-LOCK / FR-40：交接失败和原生校准都要等手柄归中，再向界面发布终态。
+    // 存图时到达的停止与已经发生的故障分开处理，归中失败始终上报。
+    fn finish_frlg_stage(
+        &self,
+        permit: InteractivePermit,
+        mut pad: LeaseGamepadSink,
+        stage: &str,
+        result: Result<(), AdapterError>,
+    ) {
+        let mut state = ScriptRunState::default();
+        let mut error = result
+            .err()
+            .filter(|e| e.code != "SCRIPT_STOPPED")
+            .map(|e| e.message);
+        let release = pad.release_after_run(true, true);
+        drop(pad);
+        if let Err(fault) = release {
+            let reason = error.map_or_else(String::new, |reason| format!("{reason}，"));
+            error = Some(format!("{reason}归中失败：{}", fault.message));
+        }
+        if let Some(message) = error {
+            self.publish_frlg_warning(format!("{stage}停止：{message}"));
+            state.status = ScriptStatus::Error;
+            state.error = Some(message);
+        }
+        self.finish_script_worker(permit, state);
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn run_editor_script(
         &self,
         permit: InteractivePermit,
         lease: ControllerLease,
-        mut bundle: ScriptBundle,
-        program: ecs_runtime::ScriptProgram,
+        work: Work,
         video_generation: u64,
         commands: mpsc::Receiver<Control>,
         frlg: Option<crate::frlg::FrlgRunHooks>,
@@ -814,16 +864,6 @@ impl CoreGateway {
     ) {
         let cancel = permit.cancel_token();
         let controller_generation = lease.token().connection_generation;
-        let labels = std::mem::take(&mut bundle.labels);
-        let mut evaluator =
-            VisionLabelEvaluator::new(self.frames.as_ref(), video_generation, &labels);
-        if let Some(ocr) = &self.ocr {
-            evaluator = evaluator.with_ocr(ocr.as_ref());
-        }
-        if frlg.is_some() {
-            // 火红叶绿 2.0 脚本按伊机控 1.6.4a 编号，方法 14 为透明遮罩匹配（判闪与名称识别都依赖它）。
-            evaluator = evaluator.with_dialect(vision_ops::image_label::LabelDialect::EasyCon164a);
-        }
         let hot_edit = frlg.is_none();
         let budget = frlg.as_ref().map_or(1, |_| crate::frlg::POLL_BUDGET);
         let supervisor = std::cell::RefCell::new(frlg.as_ref().map(|hooks| hooks.session()));
@@ -883,21 +923,25 @@ impl CoreGateway {
         if let Some((init, watch)) = initialization
             && let Err(error) = init.run(self, video_generation, &gate, watch, &mut pad, None)
         {
-            let mut state = ScriptRunState::default();
-            let release = pad.release_after_run(true, true);
-            drop(pad);
-            if error.code != "SCRIPT_STOPPED" || release.is_err() {
-                let reason = error.message;
-                let message = match release {
-                    Ok(()) => reason,
-                    Err(error) => format!("{reason}，归中失败：{}", error.message),
-                };
-                self.publish_frlg_warning(format!("初始化停止：{message}"));
-                state.status = ScriptStatus::Error;
-                state.error = Some(message);
+            return self.finish_frlg_stage(permit, pad, "初始化", Err(error));
+        }
+        let (mut bundle, program) = match work {
+            Work::Script(script) => *script,
+            Work::Calibration(job) => {
+                let (init, watch) = initialization.expect("校准已准备图像");
+                let result = job.run(self, video_generation, &gate, watch, init, &mut pad);
+                return self.finish_frlg_stage(permit, pad, "原生校准", result);
             }
-            self.finish_script_worker(permit, state);
-            return;
+        };
+        let labels = std::mem::take(&mut bundle.labels);
+        let mut evaluator =
+            VisionLabelEvaluator::new(self.frames.as_ref(), video_generation, &labels);
+        if let Some(ocr) = &self.ocr {
+            evaluator = evaluator.with_ocr(ocr.as_ref());
+        }
+        if frlg.is_some() {
+            // 火红叶绿 2.0 脚本按伊机控 1.6.4a 编号，方法 14 为透明遮罩匹配（判闪与名称识别都依赖它）。
+            evaluator = evaluator.with_dialect(vision_ops::image_label::LabelDialect::EasyCon164a);
         }
         // FRLG-01：首个物理输入由同一提交函数执行，复核与租约发送之间不经过解释器。
         let mut handoff = |pad: &mut LeaseGamepadSink, input: &ScriptInput| {
@@ -937,6 +981,7 @@ impl CoreGateway {
         let mut builtins = frlg.as_ref().map(|_| {
             crate::frlg::FrlgBuiltins::new(
                 self.frames.as_ref(),
+                clock,
                 video_generation,
                 self.ocr.as_deref(),
                 &gate,

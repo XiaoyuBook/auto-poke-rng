@@ -7,7 +7,7 @@ import { I, Spinner } from '../ui/icons';
 import { SearchSelect } from '../ui/SearchSelect';
 import './frlg.css';
 
-/** 火红·叶绿一键乱数：选目标、搜方案，再用用户安装的原版 2.0 脚本包生成工程并运行。 */
+/** 火红·叶绿一键乱数：选目标、搜方案，由本机图像执行单轮校准，或生成 2.0 连续运行工程。 */
 
 const STATS = ['HP', '攻击', '防御', '特攻', '特防', '速度'];
 const GAME_LABEL: Record<string, string> = {
@@ -136,20 +136,25 @@ export function submittedRequest(request: FrlgPlanRequest): FrlgPlanRequest {
 
 /** 启动按钮的阻塞原因；空串表示可以启动。资格检查还没返回当前序号与组合的结论时也算阻塞（FR-41、FR-68）。 */
 export function runBlocker(input: {
-  plan: FrlgPlan | null; pkg: FrlgPackageInfo | null; entry: FrlgEntry; eligibilityKey: string;
+  plan: FrlgPlan | null; pkg: FrlgPackageInfo | null; entry: FrlgEntry | 'native'; importing?: boolean; eligibilityKey: string;
   eligibilitySeq?: number;
   eligibility: { seq?: number; key: string; reason: string | null } | null; devicesReady: boolean; running: boolean;
 }): string {
   const { plan, pkg, entry, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running } = input;
   if (!plan) return '先搜索方案';
   if (!plan.runSupport.canRun) return plan.runSupport.reason ?? plan.route_support.summary;
-  if (!pkg || pkg.problem) return pkg?.problem ?? '先填写并检查脚本包目录';
-  if (entry === 'formal' && !pkg.formal) return '脚本包缺少正式版入口';
-  if (entry === 'timeline' && !pkg.timeline) return '脚本包缺少时间轴版入口';
+  if (entry === 'native') {
+    if (input.importing) return '正在导入识图资源…';
+    if (!eligibilityKey) return '正在检查本机识图库…';
+  } else {
+    if (!pkg || pkg.problem) return pkg?.problem ?? '先填写并检查脚本包目录';
+    if (entry === 'formal' && !pkg.formal) return '脚本包缺少正式版入口';
+    if (entry === 'timeline' && !pkg.timeline) return '脚本包缺少时间轴版入口';
+  }
   const matched = eligibility?.key === eligibilityKey
     && (eligibilitySeq === undefined || eligibility?.seq === eligibilitySeq);
-  if (eligibilityKey && !matched) return '正在检查脚本包能否运行此方案…';
-  if (eligibility?.reason) return `所选脚本包不能运行此方案：${eligibility.reason}`;
+  if (eligibilityKey && !matched) return entry === 'native' ? '正在检查本机识图库…' : '正在检查脚本包能否运行此方案…';
+  if (eligibility?.reason) return entry === 'native' ? eligibility.reason : `所选脚本包不能运行此方案：${eligibility.reason}`;
   if (!devicesReady) return '先连接视频源和伊机控';
   return running ? '已有脚本在运行' : '';
 }
@@ -183,11 +188,11 @@ export function startOptions(options: FrlgRunOptions, support: FrlgRunSupport): 
   return { run: applicableOptions(projected, support), saved: projected };
 }
 
-function Switch({ label, hint, checked, onChange, testId }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void; testId?: string }) {
+function Switch({ label, hint, checked, onChange, testId, disabled }: { label: string; hint?: string; disabled?: boolean; checked: boolean; onChange: (v: boolean) => void; testId?: string }) {
   return (
     <label className="lrow" data-testid={testId}>
       {rowKey(label, hint)}
-      <input className="switch" type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input className="switch" type="checkbox" disabled={disabled} checked={checked} onChange={(e) => onChange(e.target.checked)} />
     </label>
   );
 }
@@ -200,7 +205,11 @@ export function FrlgPage() {
   const [loadError, setLoadError] = useState('');
   const [request, setRequest] = useState<FrlgPlanRequest>(DEFAULT_REQUEST);
   const [runOptions, setRunOptions] = useState<FrlgRunOptions>(DEFAULT_OPTIONS);
-  const [entry, setEntry] = useState<FrlgEntry>('formal');
+  const [entry, setEntry] = useState<FrlgEntry | 'native'>('formal');
+  const [imageDir, setImageDir] = useState<string | null>(null);
+  const [verifyCalibration, setVerifyCalibration] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<string | null>(null);
   const [supervision, setSupervision] = useState(false);
   const [packageDir, setPackageDir] = useState('');
   // FR-68：将包检结果与包检序号存为单一状态（R.1），同目录重查后可触发新一轮资格检查。
@@ -362,45 +371,77 @@ export function FrlgPage() {
 
   const running = script.status !== 'idle' && script.status !== 'error';
   const devicesReady = devices.easycon.status === 'connected' && devices.video.status === 'connected';
-  // 路线支持来自方案；所选脚本包对该方案的运行资格（如脚本自己的搜索下界）另行检查，与启动用同一判定。
-  // FR-68：将包检序号纳入组合键，并在组合变更（含 A→B→A）时同步推进检查序号作废旧结果，仅接收本次序号回执。
-  const eligibilityKey = plan && pkgState && !pkgState.info.problem
-    ? JSON.stringify([plan.planId, pkgState.seq, packageDir.trim(), entry, applicableOptions(runOptions, plan.runSupport)]) : '';
+  // FR-68：资格和启动使用同一份方案与选项。原生校准仅依赖已导入的本地图像。
+  const native = entry === 'native';
+  const importImages = async () => {
+    if (!imageSource || importing || preparing || running) return;
+    setImporting(true);
+    setImportResult(null);
+    setRunError('');
+    try {
+      const result = await api().request('frlg.importImages', { packageDir: imageSource });
+      setImageDir('');
+      setImportResult(`已导入 ${result.labels} 个标签，共 ${result.images} 张图像`);
+    } catch (error) {
+      setRunError(errorText(error));
+    } finally {
+      setImporting(false);
+    }
+  };
+  const submitted = plan ? {
+    request: submittedRequest(request), planId: plan.planId,
+    ...(native ? {
+      packageDir: '', entry: 'formal' as const, nativeCalibration: true, verifyCalibration,
+      options: { recordShinyVideo: !!runOptions.recordShinyVideo, debugLogOutput: runOptions.debugLogOutput ?? 1 },
+    } : {
+      packageDir: packageDir.trim(), entry, options: applicableOptions(runOptions, plan.runSupport),
+    }),
+  } : null;
+  // 导入期间立即作废资格，结束后按新序号复核，避免旧库回执解锁新库（含导入失败）。
+  const checkReady = native ? !importing : pkgState && !pkgState.info.problem;
+  const eligibilityKey = submitted && checkReady
+    ? JSON.stringify([native ? 'native' : pkgState?.seq, submitted]) : '';
   if (eligibilityRef.current.key !== eligibilityKey) {
     eligibilityRef.current = { key: eligibilityKey, seq: eligibilityRef.current.seq + 1 };
   }
   const eligibilitySeq = eligibilityRef.current.seq;
   useEffect(() => {
-    if (!eligibilityKey || !plan) return;
+    if (!eligibilityKey || !submitted) return;
     let active = true;
     const seq = eligibilitySeq;
-    api().request('frlg.eligibility', {
-      packageDir: packageDir.trim(), entry, request: submittedRequest(request), planId: plan.planId, options: applicableOptions(runOptions, plan.runSupport),
-    }).then((result) => {
-      if (active && eligibilityRef.current.seq === seq) setEligibility({ seq, key: eligibilityKey, reason: result.canRun ? null : result.reason });
+    api().request('frlg.eligibility', submitted).then((result) => {
+      if (!active || eligibilityRef.current.seq !== seq) return;
+      setEligibility({ seq, key: eligibilityKey, reason: result.canRun ? null : result.reason });
+      // 识图库已通过检查后，切换复测或再次搜索时沿用玩家编辑的来源框。
+      if (native && result.canRun) setImageDir((current) => current ?? '');
     })
       .catch((error: unknown) => {
         if (active && eligibilityRef.current.seq === seq) setEligibility({ seq, key: eligibilityKey, reason: errorText(error) });
       });
     return () => { active = false; };
   }, [eligibilityKey, eligibilitySeq]);
-  const blocker = runBlocker({ plan, pkg, entry, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running });
+  const imagesReady = native && eligibility?.seq === eligibilitySeq && eligibility.key === eligibilityKey && !eligibility.reason;
+  const imagePath = imageDir ?? packageDir;
+  const imageSource = imagePath.trim();
+  const blocker = runBlocker({ plan, pkg, entry, importing, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running });
   const stopping = script.status === 'stopping';
   const start = async () => {
-    if (!plan || blocker) return;
+    if (!plan || !submitted || blocker || preparing) return;
     // 请求发出到后端登记准备期之间，侧栏锁住游戏切换，切页返回后也据此保留停止按钮（FR-34、FR-57）。
     setState(() => ({ frlgStarting: true }));
     setRunError('');
-    const { run: options, saved } = startOptions(runOptions, plan.runSupport);
-    const payloadRequest = submittedRequest(request);
+    setProject('');
+    const { saved } = startOptions(runOptions, plan.runSupport);
     try {
       // 运行沿用搜索得到的方案（按编号），不改写成指定 Seed 重新规划。
-      const result = await api().request('frlg.run', {
-        packageDir: packageDir.trim(), entry, request: payloadRequest, planId: plan.planId, options, supervision,
-      });
+      const result = await api().request('frlg.run', { ...submitted, supervision: !native && supervision });
       setProject(result.project);
-      toast('已生成工程并开始运行', 'good');
-      save({ packageDir: packageDir.trim(), request: payloadRequest, options: saved, entry, supervision });
+      if (native) {
+        toast('已开始原生校准', 'good');
+      } else {
+        toast('已生成工程并开始运行', 'good');
+        save({ packageDir: submitted.packageDir, request: submitted.request, options: saved, entry, supervision });
+      }
     } catch (error) {
       setRunError(errorText(error));
     } finally {
@@ -564,54 +605,80 @@ export function FrlgPage() {
             )}
 
             <h2 className="gsec-t">运行</h2>
-            <div className="lrow">{rowKey('脚本包目录', '原版 2.0 脚本包（含两个入口、lib 和 ImgLabel）所在目录。')}
-              <span className="row grow">
-                <input className="inp grow" aria-label="脚本包目录" value={packageDir} onChange={(e) => { setPackageDir(e.target.value); packageCheck.current += 1; setPkgState(null); }} onBlur={() => { if (packageDir.trim() !== pkg?.dir) void checkPackage(packageDir); }} placeholder="例如 D:\NS火叶全自动一键乱数2.0" />
-                <button className="btn sm" onClick={() => void checkPackage(packageDir, () => true, true)}>检查</button>
-              </span>
-            </div>
-            {pkg && (pkg.problem
-              ? <div className="callout warn" role="alert">{pkg.problem}</div>
-              : <div className="dim">脚本包可用{pkg.version ? `（${pkg.version}）` : ''}：{pkg.libraries} 个库，{pkg.labels} 个标签。</div>)}
-            {pkg && !pkg.problem && (pkg.warnings ?? []).map((warning) => <div key={warning} className="callout warn">{warning}</div>)}
             <div className="lrow">{rowKey('入口')}
-              <Seg value={entry} onChange={setEntry} options={[{ v: 'formal', l: '正式版' }, { v: 'timeline', l: '时间轴版' }]} label="入口" />
+              <Seg value={entry} onChange={(value) => { setEntry(value); setRunError(''); setProject(''); }}
+                disabled={preparing || running || importing}
+                options={[{ v: 'formal', l: '正式版' }, { v: 'timeline', l: '时间轴版' }, { v: 'native', l: '原生校准' }]} label="入口" />
             </div>
-            <div className="lrow">{rowKey('Seed 校准方案', '0 为原版 12 轮众数；1 为实验性的锁定细调。')}
-              <Seg value={runOptions.seedCalibrationScheme ?? 0} onChange={(seedCalibrationScheme) => opt({ seedCalibrationScheme })} options={[{ v: 0, l: '原始众数' }, { v: 1, l: '锁定细调' }]} label="Seed 校准方案" />
-            </div>
-            <div className="lrow">{rowKey('Seed 启动方案')}
-              <Seg value={runOptions.seedStartupScheme ?? 0} onChange={(seedStartupScheme) => opt({ seedStartupScheme })} options={[{ v: 0, l: 'HOME_BUFFER' }, { v: 1, l: '固定 HOME' }]} label="Seed 启动方案" />
-            </div>
-            <Switch label="存档已开启神秘礼物" hint="开启后帧奇偶修正只能用菜单方案，预校准的帧修正也单独记录。" checked={!!runOptions.mysteryGiftEnabled} onChange={(mysteryGiftEnabled) => opt(mysteryGiftEnabled ? { mysteryGiftEnabled, frameParityScheme: 1 } : { mysteryGiftEnabled })} />
-            <div className="lrow">{rowKey('帧奇偶修正')}
-              <Seg value={runOptions.mysteryGiftEnabled ? 1 : runOptions.frameParityScheme ?? 1} disabled={!!runOptions.mysteryGiftEnabled} onChange={(frameParityScheme) => opt({ frameParityScheme })} options={[{ v: 0, l: 'F1/F2' }, { v: 1, l: '菜单' }]} label="帧奇偶修正" />
-            </div>
-            {support?.captureOptions && <Switch label="麻痹" checked={!!runOptions.paralysis} onChange={(paralysis) => opt({ paralysis })} />}
-            {support?.captureOptions && <Switch label="点到为止" checked={!!runOptions.falseSwipe} onChange={(falseSwipe) => opt({ falseSwipe })} />}
-            {support?.itemRngMode && <Switch label="道具乱数模式" checked={!!runOptions.itemRngMode} onChange={(itemRngMode) => opt({ itemRngMode })} />}
-            {support?.itemRngMode && runOptions.itemRngMode && (
-              <div className="lrow">{rowKey('队伍空位', '脚本会保存同样数量的携带道具目标。')}
-                <NumInput aria-label="队伍空位" value={runOptions.partyEmptySlots ?? 1} min={1} max={5} width={64} onChange={(partyEmptySlots) => opt({ partyEmptySlots })} />
-              </div>
+            {native ? (
+              <>
+                <div className="dim">英文火红 · Switch 2 · 华蓝洞窟 1F 草丛。队伍留一个空位，队首带甜甜香气，球袋首位放大师球。遇闪保留现场。</div>
+                {plan && plan.initial_seed.advances > 14400 && (
+                  <div className="dim">本方案需要电视推帧。道具首位放神奇糖果，重要道具首位放已登记的 TEACHY TV。</div>
+                )}
+                <div className="lrow">{rowKey('识图来源', '首次导入选择 ImgLabel 或其上级目录。导入后从本机读取，可留空。')}
+                  <span className="row grow">
+                    <input className="inp grow" aria-label="识图来源" value={imagePath} disabled={importing || running || preparing}
+                      onChange={(e) => { setImageDir(e.target.value); setImportResult(null); }} placeholder={imagesReady ? '本机识图库已就绪' : '首次导入时填写 ImgLabel 目录'} />
+                    <button className="btn sm" data-testid="frlg-import" onClick={() => void importImages()}
+                      disabled={!imageSource || preparing || running || importing}>{importing ? <Spinner /> : null}导入识图资源</button>
+                  </span>
+                </div>
+                {importResult && <div role="status" className="dim">{importResult}</div>}
+                <Switch label="校正后自动复测一次" testId="frlg-verify"
+                  hint="首轮捕获普通个体且反查唯一时，用实测偏差调整时序并重开复测。闪光、多解或无需修正时停在现场。"
+                  disabled={preparing || running || importing} checked={verifyCalibration} onChange={setVerifyCalibration} />
+              </>
+            ) : (
+              <>
+                <div className="lrow">{rowKey('脚本包目录', '原版 2.0 脚本包（含两个入口、lib 和 ImgLabel）所在目录。')}
+                  <span className="row grow">
+                    <input className="inp grow" aria-label="脚本包目录" value={packageDir} onChange={(e) => { setPackageDir(e.target.value); packageCheck.current += 1; setPkgState(null); }} onBlur={() => { if (packageDir.trim() !== pkg?.dir) void checkPackage(packageDir); }} placeholder="例如 D:\NS火叶全自动一键乱数2.0" />
+                    <button className="btn sm" onClick={() => void checkPackage(packageDir, () => true, true)}>检查</button>
+                  </span>
+                </div>
+                {pkg && (pkg.problem
+                  ? <div className="callout warn" role="alert">{pkg.problem}</div>
+                  : <div className="dim">脚本包可用{pkg.version ? `（${pkg.version}）` : ''}：{pkg.libraries} 个库，{pkg.labels} 个标签。</div>)}
+                {pkg && !pkg.problem && (pkg.warnings ?? []).map((warning) => <div key={warning} className="callout warn">{warning}</div>)}
+                <div className="lrow">{rowKey('Seed 校准方案', '0 为原版 12 轮众数；1 为实验性的锁定细调。')}
+                  <Seg value={runOptions.seedCalibrationScheme ?? 0} onChange={(seedCalibrationScheme) => opt({ seedCalibrationScheme })} options={[{ v: 0, l: '原始众数' }, { v: 1, l: '锁定细调' }]} label="Seed 校准方案" />
+                </div>
+                <div className="lrow">{rowKey('Seed 启动方案')}
+                  <Seg value={runOptions.seedStartupScheme ?? 0} onChange={(seedStartupScheme) => opt({ seedStartupScheme })} options={[{ v: 0, l: 'HOME_BUFFER' }, { v: 1, l: '固定 HOME' }]} label="Seed 启动方案" />
+                </div>
+                <Switch label="存档已开启神秘礼物" hint="开启后帧奇偶修正只能用菜单方案，预校准的帧修正也单独记录。" checked={!!runOptions.mysteryGiftEnabled} onChange={(mysteryGiftEnabled) => opt(mysteryGiftEnabled ? { mysteryGiftEnabled, frameParityScheme: 1 } : { mysteryGiftEnabled })} />
+                <div className="lrow">{rowKey('帧奇偶修正')}
+                  <Seg value={runOptions.mysteryGiftEnabled ? 1 : runOptions.frameParityScheme ?? 1} disabled={!!runOptions.mysteryGiftEnabled} onChange={(frameParityScheme) => opt({ frameParityScheme })} options={[{ v: 0, l: 'F1/F2' }, { v: 1, l: '菜单' }]} label="帧奇偶修正" />
+                </div>
+                {support?.captureOptions && <Switch label="麻痹" checked={!!runOptions.paralysis} onChange={(paralysis) => opt({ paralysis })} />}
+                {support?.captureOptions && <Switch label="点到为止" checked={!!runOptions.falseSwipe} onChange={(falseSwipe) => opt({ falseSwipe })} />}
+                {support?.itemRngMode && <Switch label="道具乱数模式" checked={!!runOptions.itemRngMode} onChange={(itemRngMode) => opt({ itemRngMode })} />}
+                {support?.itemRngMode && runOptions.itemRngMode && (
+                  <div className="lrow">{rowKey('队伍空位', '脚本会保存同样数量的携带道具目标。')}
+                    <NumInput aria-label="队伍空位" value={runOptions.partyEmptySlots ?? 1} min={1} max={5} width={64} onChange={(partyEmptySlots) => opt({ partyEmptySlots })} />
+                  </div>
+                )}
+                <Switch label="出闪后继续抓捕" checked={!!runOptions.continueCaptureAfterShiny} onChange={(continueCaptureAfterShiny) => opt({ continueCaptureAfterShiny })} />
+                <Switch label="非目标闪光时停止" checked={runOptions.stopOnNonTargetShiny ?? true} onChange={(stopOnNonTargetShiny) => opt({ stopOnNonTargetShiny })} />
+                <Switch label="HOME_BUFFER 低分自适应" hint="只接受连续稳定的唯一最高分，默认关闭。" checked={!!runOptions.homeBufferAdaptiveThreshold} onChange={(homeBufferAdaptiveThreshold) => opt({ homeBufferAdaptiveThreshold })} />
+                <Switch label="命中后更新预校准" hint="只在完整命中目标后保存，按版本、机型、Seed 模式、启动方案、入口和流程分开记录；帧修正另按帧奇偶方案和神秘礼物分开。" checked={!!runOptions.updatePrecalibration} onChange={(updatePrecalibration) => opt({ updatePrecalibration })} />
+              </>
             )}
-            <Switch label="出闪后继续抓捕" checked={!!runOptions.continueCaptureAfterShiny} onChange={(continueCaptureAfterShiny) => opt({ continueCaptureAfterShiny })} />
-            <Switch label="非目标闪光时停止" checked={runOptions.stopOnNonTargetShiny ?? true} onChange={(stopOnNonTargetShiny) => opt({ stopOnNonTargetShiny })} />
             <Switch label="出闪自动录像" checked={!!runOptions.recordShinyVideo} onChange={(recordShinyVideo) => opt({ recordShinyVideo })} />
-            <Switch label="HOME_BUFFER 低分自适应" hint="只接受连续稳定的唯一最高分，默认关闭。" checked={!!runOptions.homeBufferAdaptiveThreshold} onChange={(homeBufferAdaptiveThreshold) => opt({ homeBufferAdaptiveThreshold })} />
-            <Switch label="命中后更新预校准" hint="只在完整命中目标后保存，按版本、机型、Seed 模式、启动方案、入口和流程分开记录；帧修正另按帧奇偶方案和神秘礼物分开。" checked={!!runOptions.updatePrecalibration} onChange={(updatePrecalibration) => opt({ updatePrecalibration })} />
             <Switch label="完整调试日志" checked={(runOptions.debugLogOutput ?? 1) === 1} onChange={(on) => opt({ debugLogOutput: on ? 1 : 0 })} />
-            <Switch label="标签故障保护" hint="识图阶段超时或脚本报告失败时立即停止并归中，默认关闭。" checked={supervision} onChange={setSupervision} />
+            {!native && <Switch label="标签故障保护" hint="识图阶段超时或脚本报告失败时立即停止并归中，默认关闭。" checked={supervision} onChange={setSupervision} />}
             <div className="row wrap">
-              {!running && <button className="btn primary" data-testid="frlg-run" disabled={preparing || !!blocker} title={blocker || undefined} onClick={start}>{preparing ? <Spinner /> : <I.play s={13} />}生成并运行</button>}
+              {!running && <button className="btn primary" data-testid="frlg-run" disabled={preparing || !!blocker} title={blocker || undefined} onClick={start}>{preparing ? <Spinner /> : <I.play s={13} />}{native ? (verifyCalibration ? '校准并复测' : '开始单轮校准') : '生成并运行'}</button>}
               {stopControl}
               {!running && blocker && <span className="dim">{blocker}</span>}
             </div>
-            {preparing && !running && <div className="dim">正在生成工程，停止后不会启动。</div>}
-            {running && <div className="dim">运行中{script.line ? `：第 ${script.line} 行` : ''}{script.file ? `（${script.file}）` : ''}。流程按毫秒定 Seed，只能停止不能暂停；日志里可看到脚本的阶段输出。</div>}
-            {script.error && <div className="callout warn" role="alert">{script.error.file}:{script.error.line} {script.error.message}</div>}
+            {preparing && !running && <div className="dim">{native ? '正在准备原生校准…' : '正在生成工程，停止后不会启动。'}</div>}
+            {running && native && <div className="dim">原生校准中，进度见实时日志。</div>}
+            {running && !native && <div className="dim">运行中{script.line ? `：第 ${script.line} 行` : ''}{script.file ? `（${script.file}）` : ''}。流程按毫秒定 Seed，只能停止不能暂停；日志里可看到脚本的阶段输出。</div>}
+            {script.error && !running && !preparing && <div className="callout warn" role="alert">{script.error.file && `${script.error.file}:${script.error.line} `}{script.error.message}</div>}
             {runError && <div className="callout warn" role="alert">{runError}</div>}
-            {project && <div className="dim mono frlg-project">工程：{project}</div>}
+            {project && <div className="dim mono frlg-project">{native ? '校准目录' : '工程'}：{project}</div>}
           </div>
         </section>
       </div>

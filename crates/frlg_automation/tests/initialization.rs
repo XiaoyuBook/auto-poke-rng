@@ -86,6 +86,14 @@ impl Game {
             self.screen = next;
             self.pending = None;
         }
+        // H21：退电视时约 336 ms 出现暗色菜单，随后才全黑、回地图。
+        if let Some((due, Map)) = self.pending
+            && self.keys.last() == Some(&(TeachyTv, Key::B))
+            && ms >= self.pressed_at.last().unwrap() + 300
+            && ms < due.min(self.pressed_at.last().unwrap() + 420)
+        {
+            return DimTeachyTv;
+        }
         if self.banner_end > ms && ms >= self.banner_end - 2400 {
             return Unknown;
         }
@@ -102,6 +110,7 @@ impl Game {
             (Closed, Key::A) => User,
             (User | Intro, Key::A) => Title,
             (DimTitle, Key::LClick) => Title,
+            (DimTeachyTv, Key::LClick) => TeachyTv,
             (Title, Key::A) => Continue,
             (Continue, Key::A) if self.direct => Map,
             (Continue, Key::A) => Recap,
@@ -111,6 +120,7 @@ impl Game {
                 }
                 Map
             }
+            (TeachyTv, Key::B) => Map,
             (Keys | Items, Key::B) => Menu(2),
             (Keys, Key::Left) => Items,
             (Menu(_), Key::B | Key::X) => Map,
@@ -138,7 +148,47 @@ impl Game {
             _ => return,
         };
         self.screen = Unknown;
-        self.pending = Some((ms + if source == Keys { self.delay } else { 100 }, next));
+        self.pending = Some((
+            ms + if matches!(source, Keys | TeachyTv) {
+                self.delay
+            } else {
+                100
+            },
+            next,
+        ));
+    }
+}
+
+// H20：电视在首项停留时启动，只有确认返回地图后才能发 X。
+#[test]
+fn starting_at_teachy_tv_waits_for_the_map() {
+    let mut dim = Game::new(DimTeachyTv, 1200);
+    initialize(&mut dim, 1, 0).unwrap();
+    assert_eq!(
+        &dim.keys[..3],
+        &[
+            (DimTeachyTv, Key::LClick),
+            (TeachyTv, Key::B),
+            (Map, Key::X)
+        ]
+    );
+    for delayed in [100, 320, 336, 380, 600, 1200, 1850] {
+        for drop_b in [false, true] {
+            let mut game = Game::new(TeachyTv, delayed);
+            game.drop_mask = u32::from(drop_b);
+            let result = initialize(&mut game, 1, 0);
+            assert_eq!(game.keys.first(), Some(&(TeachyTv, Key::B)));
+            if drop_b {
+                assert!(result.is_err());
+                assert_eq!(game.keys, [(TeachyTv, Key::B)]);
+            } else {
+                result.unwrap();
+                assert_eq!(game.keys[1], (Map, Key::X));
+                assert!(game.pressed_at[1] >= game.pressed_at[0] + delayed + 100);
+            }
+            assert_eq!(game.map_moves, 0);
+            assert!(!game.held);
+        }
     }
 }
 
@@ -206,7 +256,7 @@ impl Device for Game {
         assert!(
             matches!(
                 (self.screen, key),
-                (DimTitle, Key::LClick)
+                (DimTitle | DimTeachyTv, Key::LClick)
                     | (Map, Key::Home | Key::X)
                     | (Playing, Key::X)
                     | (
@@ -217,7 +267,10 @@ impl Device for Game {
                     | (Menu(0..=4), Key::Down)
                     | (Items, Key::Right)
                     | (Keys, Key::Left)
-                    | (Recap | Keys | Items | Options(..) | Menu(0 | 5), Key::B)
+                    | (
+                        TeachyTv | Recap | Keys | Items | Options(..) | Menu(0 | 5),
+                        Key::B
+                    )
                     | (Options(..), Key::Down | Key::Left | Key::Right)
             ),
             "未确认的动作 {:?} {key:?}",
@@ -348,9 +401,46 @@ fn intro_can_reach_title_without_waiting_out_the_budget() {
                 assert!((at + 100..=at + 120).contains(&game.pressed_at[0]));
             } else {
                 let error = outcome.unwrap_err();
-                assert!(error.contains("超时") && error.contains("视频源"), "{error}");
+                assert!(
+                    error.contains("超时") && error.contains("视频源"),
+                    "{error}"
+                );
                 assert!(game.keys.is_empty());
                 assert!(game.now <= 4020);
+            }
+        }
+    }
+}
+
+// FRLG-01：地图首轮和已回 HOME 的测量轮共用重开。任一步吞键不能触发后续确认。
+#[test]
+fn calibrated_restart_waits_for_the_correct_user_and_close_focus() {
+    use frlg_automation::initialization::launch_for_measurement;
+    for from_map in [true, false] {
+        for delay in [80, 400, 1000] {
+            let sequence = [
+                (Map, Key::Home),
+                (Playing, Key::X),
+                (Close, Key::A),
+                (Closed, Key::A),
+                (User, Key::A),
+            ];
+            let keys = &sequence[usize::from(!from_map)..];
+            for dropped in 0..keys.len() {
+                let mut game = Game::new(keys[0].0, delay);
+                if from_map {
+                    // 第一次重开接在设置检查确认地图之后，保留同一设备已经看到的稳定帧。
+                    for _ in 0..6 {
+                        game.observe(0, 4000).unwrap();
+                    }
+                }
+                if dropped + 1 < keys.len() {
+                    game.drop_mask = 1 << dropped;
+                }
+                let outcome = launch_for_measurement(&mut game, from_map);
+                assert_eq!(outcome.is_ok(), dropped + 1 == keys.len(), "{outcome:?}");
+                assert_eq!(game.keys, keys[..=dropped]);
+                assert!(!game.held);
             }
         }
     }

@@ -5,10 +5,18 @@ use frlg_automation::initialization::{Screen, vision};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Signal {
+pub(super) enum Signal {
     Copyright,
     Fade,
     Title,
+    TeachyTv,
+    Map,
+}
+
+// H25 / AUT.3：解码队列可能在松键后送出按键前采集的画面。两种流程都以
+// 当前采集时钟和已发布帧中较晚的一项为界，不能靠帧序号增长确认页面。
+pub(super) fn observation_floor(meta: video_hub::FrameMeta, clock: &dyn arbiter::Clock) -> u64 {
+    meta.captured_at_ms.max(clock.now_ms())
 }
 
 struct ObservationWindow {
@@ -83,7 +91,7 @@ fn shoulder_waits_for_a_fade_after_stable_text() {
             let hit = match window.expected {
                 Signal::Copyright => copyright,
                 Signal::Fade => dark,
-                Signal::Title => panic!(),
+                Signal::Title | Signal::TeachyTv | Signal::Map => panic!(),
             };
             if window.observe(i as u64 + 1, ms + offset, hit) {
                 fired = Some(ms + offset);
@@ -102,38 +110,58 @@ fn invalid(message: impl ToString) -> AdapterError {
 }
 
 impl FrlgBuiltins<'_> {
-    // 1 为版权后的暗转，2 为固定延迟测量轮的标题。仅观察，不直接操作控制器。
-    // 脚本预留定时尾段：未等到可信信号返回 0，取消或视频故障则传播错误。
+    // 1 为版权后的暗转，2 为测量轮标题，3 为电视首屏，4 为退出后的地图。只观察画面。
+    // 启动信号缺失时按计划执行。电视和地图信号缺失时后续键可能落在错误页面，直接停机。
     pub(super) fn wait_startup(&self, args: &[ScriptValue]) -> Result<ScriptValue, AdapterError> {
         use ScriptValue::Int;
-        let [Int(signal @ (1 | 2)), Int(ms)] = args else {
+        let [Int(signal @ (1..=4)), Int(ms)] = args else {
             return Err(invalid("无效的开场信号或等待参数"));
         };
         let timeout = u64::try_from(*ms).map_err(|_| invalid("开场等待不能为负"))?;
+        let expected = match *signal {
+            1 => Signal::Copyright,
+            2 => Signal::Title,
+            3 => Signal::TeachyTv,
+            _ => Signal::Map,
+        };
+        let hit = self.observe_startup(expected, timeout)?;
+        // H20：电视首屏缺失时继续发 B、X 和方向键可能误进教学节目。
+        if !hit {
+            match expected {
+                Signal::TeachyTv => return Err(invalid("等待 TEACHY TV 首屏超时")),
+                Signal::Map => return Err(invalid("退出 TEACHY TV 后未确认地图")),
+                _ => {}
+            }
+        }
+        Ok(Int(i32::from(hit)))
+    }
+
+    // FRLG-01：原生轮和兼容入口必须对同一采集边沿给出相同结论。
+    pub(super) fn observe_startup(
+        &self,
+        signal: Signal,
+        timeout: u64,
+    ) -> Result<bool, AdapterError> {
         let mut deadline = Instant::now() + Duration::from_millis(timeout);
         self.gate.pass()?;
         let Some(wake) = self.hub.frame_wake() else {
-            return Ok(Int(0));
+            return Ok(false);
         };
         let first = self
             .hub
             .latest_meta(self.video_generation)
             .map_err(invalid)?;
         let mut window = ObservationWindow {
-            expected: if *signal == 1 {
-                Signal::Copyright
-            } else {
-                Signal::Title
-            },
+            expected: signal,
             seq: first.frame_seq,
-            captured: first.captured_at_ms,
+            captured: observation_floor(first, self.clock),
             stable_since: None,
         };
         loop {
             self.gate.pass()?;
             let now = Instant::now();
             if now >= deadline {
-                return Ok(Int(0));
+                return Ok(false);
             }
             let version = wake.version();
             let meta = self
@@ -163,21 +191,27 @@ impl FrlgBuiltins<'_> {
             let before = window.expected;
             let matched = match before {
                 Signal::Copyright => vision::copyright(gray.bytes()),
+                Signal::TeachyTv => vision::tv_screen(gray.bytes()) == Screen::TeachyTv,
                 // 直采残余黑电平约 6，部分采集卡为 16。过滤孤立的噪点，排除仍有亮字的画面。
                 Signal::Fade => gray.bytes().iter().filter(|&&v| v > 28).take(32).count() < 32,
-                // 标题只需要内置的标志和 PRESS START，其他页面的外部标签不会提供肯定结果。
-                Signal::Title => {
+                // 标题和地图只读内置画面区域，其他页面的外部标签不能提供肯定结果。
+                Signal::Title | Signal::Map => {
+                    let expected = if before == Signal::Title {
+                        Screen::Title
+                    } else {
+                        Screen::Map
+                    };
                     vision::recognize(gray.bytes(), |_| Ok(0), &mut String::new())
                         .map_err(invalid)?
-                        == Screen::Title
+                        == expected
                 }
             };
             self.gate.pass()?;
             if Instant::now() >= deadline {
-                return Ok(Int(0));
+                return Ok(false);
             }
             if window.observe(frame.frame_seq, frame.captured_at_ms, matched) {
-                return Ok(Int(1));
+                return Ok(true);
             }
             deadline = window.extend_on_copyright(before, now, deadline);
         }

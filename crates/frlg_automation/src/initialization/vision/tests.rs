@@ -1,4 +1,74 @@
-use super::{OPTIONS, Screen, fixture, recognize};
+use super::{OPTIONS, Screen, fixture, recognize, tv_screen};
+
+// H22：实录淡入时选中点为 169，性格、等级和性别都能读到，但按键仍被吞掉。
+// 分别覆盖全范围、限幅、黑电平偏移、两个页签、误翻到招式页和转场。
+#[test]
+fn summary_page_requires_lit_active_dot_and_correct_tab() {
+    use super::{SummaryPage::*, summary_page};
+    for (dots, expected) in [
+        ([169u16, 35, 35], None),
+        ([255, 67, 67], Some(Info)),
+        ([189, 255, 69], Some(Stats)),
+        ([189, 190, 255], None),
+        ([255, 255, 255], None),
+        ([0; 3], None),
+    ] {
+        for black in [0u8, 8, 16] {
+            for scale in [86u16, 90, 100] {
+                let mut gray = vec![black; 320 * 180];
+                for (x, v) in [145, 162, 180].into_iter().zip(dots) {
+                    for row in gray.chunks_exact_mut(320).skip(6).take(5) {
+                        row[x..x + 4].fill(black.saturating_add((v * scale / 100) as u8));
+                    }
+                }
+                assert_eq!(summary_page(&gray), expected, "{dots:?}, {black}, {scale}");
+            }
+        }
+    }
+    assert_eq!(summary_page(&[]), None);
+}
+
+// H20：上下两块亮边、说明框和六行英文菜单同时成立才是首屏。淡入和待机电视均不能直接发 B。
+#[test]
+fn television_requires_the_menu_and_full_luma_for_cancel() {
+    let mut reference = vec![0u8; 320 * 180];
+    for y in 1..174 {
+        reference[y * 320 + 30..y * 320 + 290].fill(197);
+    }
+    for y in 122..173 {
+        reference[y * 320 + 30..y * 320 + 290].fill(233);
+    }
+    for y in 130..166 {
+        reference[y * 320 + 47..y * 320 + 273].fill(68);
+    }
+    for y in 12..110 {
+        reference[y * 320 + 53..y * 320 + 263].fill(140);
+    }
+    let lines = [18, 33, 49, 65, 80, 96];
+    for row in lines {
+        for y in row..row + 10 {
+            reference[y * 320 + 66..y * 320 + 96].fill(242);
+        }
+    }
+    for (percent, black, expected) in [
+        (100, 0, Screen::TeachyTv),
+        (88, 16, Screen::TeachyTv),
+        (25, 0, Screen::DimTeachyTv),
+        (22, 8, Screen::DimTeachyTv),
+        (60, 0, Screen::Unknown),
+    ] {
+        let full = reference
+            .iter()
+            .map(|&v| (i32::from(v) * percent / 100 + black) as u8)
+            .collect::<Vec<_>>();
+        assert_eq!(tv_screen(&full), expected);
+        for y in lines {
+            let mut missing = full.clone();
+            missing[y * 320..(y + 11) * 320].fill(0);
+            assert_eq!(tv_screen(&missing), Screen::Unknown);
+        }
+    }
+}
 
 // H18：待机标题峰值仅为正常画面的四分之一，相关度仍有 0.99。
 // 这时第一个手柄事件可能只唤醒主机，不能据此认定可以直接按 A 读档。

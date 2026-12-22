@@ -469,6 +469,15 @@ G 取自上述 173 个提交中可定位的源码差异和回归。日期取首�
 
 |编号|来源 / 级别|最小输入及根因|引入|状态、修复和回归|HW|
 |---|---|---|---|---|---|
+|H27|H 12-23 / P1|短按从串口提交起算，写出耗时 1 ms 会把 50 ms 按键缩为 49 ms，大延迟可吞掉按键|新，原生校准候选 DD68D13195B4|原测量只覆盖正常写入。按确认时刻保持短按，肩键保留绝对松开时刻。[0～160 ms 写入延迟](../crates/bdsp_core_gateway/src/frlg/native.rs)回归通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H26|H 12-23 / P1|按 Wild 1 搜目标后，按同一方法反查实测三合一磁怪漏掉 Wild 4 的 9748 / 25606|新，原生校准候选 DD68D13195B4|样本仅按全部野生方法测试。按 2.0 遭遇组合表查三种方法，[五种目标搜索条件](../crates/frlg_automation/src/grass.rs)均定位到同一只|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H25|H 12-23 / P1|松键时刻 1000 ms，递增帧号来自按键前，解码晚到让两张旧帧也满足稳定间隔|新，原生校准候选 DD68D13195B4，开场校时 069f29fe|重复帧回归未模拟解码积压。以采集时钟与起始帧的较晚者为界，[新旧采集交错](../crates/bdsp_core_gateway/src/frlg/native.rs)通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H24|H 12-23 / P1|原生校准交接失败后存图时按停止，收尾把已经发生的错误改为空闲|新，原生校准开发版，合入前|原用例只测初始化。先锁定原因和故障帧，再存图和归中。[存图时停止](../crates/bdsp_core_gateway/src/frlg.rs)仍为错误且无游戏键|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H23|H 12-23 / P2|首个电视样本偏差 +310 帧，直接全额修正把孤立的 +1 圈也算入，违背 2.0 首轮投票条件|新，原生校准开发版，合入前|整圈和余帧独立，首样本跳过 ±1 圈和 ±1 帧。[半圈边界与整圈余数穷举](../crates/frlg_automation/src/grass.rs)通过，实机保留 54 圈、F2 加 4|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H22|H 12-23 / P1|派拉斯特信息页淡入时已识别性格，选中点只有 169，过早按 RIGHT 被吞|新，原生校准候选 D681AD53DAEE|静态截图缺少淡入帧。按页签和亮度确认两页，[实录和数字](../crates/bdsp_core_gateway/src/frlg/native/reader.rs)与[边界](../crates/frlg_automation/src/initialization/vision/tests.rs)通过，实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H21|H 12-23 / P1|待机电视已唤醒，按 B 后 336 ms 淡出又被当成待机页，流程误停|新，原生校准候选 D681AD53DAEE|亮屏直达地图的用例漏掉淡出。仅起点唤醒，[暗屏电视和过渡帧](../crates/frlg_automation/tests/initialization.rs)通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H20|H 12-23 / P1|测量轮 Y 后 1050 ms 电视仍在淡入，B 被吞，后续方向和确认误进教学节目|旧，2.0 包 0.0.3，原生校准候选 208181C778AA|原测试只检查总时长。确认首屏再取消、复核地图，实测等待从 F2 扣回。[相对和绝对时钟](../crates/bdsp_core_gateway/src/frlg/compute/tests.rs)及两种流程实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H19|H 12-23 / P1|蓝色招式过渡帧匹配百变怪普通 82、闪光 92，误报出闪并长按录像|新，原生校准候选 499E071A2A58|原回贴缺过场。要求野生文字、完整名称和唯一图像同帧通过，[逐字缺失和实录](../crates/bdsp_core_gateway/src/frlg/native/reader.rs)覆盖，普通遭遇实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
 |H18|H 12-23 / P1|待机标题相关度 0.992，峰值 62，按 A 只恢复亮度，进入读档超时|新，标题接续候选版 5496A5BA4896|亮屏回放漏掉待机。按对比度区分，单次 LCLICK 后复核亮屏。[色阶](../crates/frlg_automation/src/initialization/vision/tests.rs)和[丢键](../crates/frlg_automation/tests/initialization.rs)覆盖，实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
 |H17|H 12-23 / P2|9304 的 11936 与 12010 帧同 IV，升级仍有两解，精确 IV 被当作唯一帧|旧，2.0 包 0.0.3|普通草丛六项相同就保留投票并结束升级。[前后能力对照](../crates/frlg_automation/src/scan/tests.rs)和[两入口双解](../crates/bdsp_core_gateway/src/frlg/compute/tests.rs)通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
 |H16|H 12-23 / P1|恢复后约 1422 ms 一看到版权字就按 R，模式 8 实机落到表外，扩窗无解|新，调试候选版 F053CFC6110A|模拟只检出版权字。改为稳定文字后第一次暗转，[慢采集和重复帧](../crates/bdsp_core_gateway/src/frlg/startup.rs)覆盖，R、L 实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|

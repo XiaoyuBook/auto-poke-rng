@@ -1,6 +1,6 @@
-//! 火红／叶绿自动流程：由方案生成 2.0 运行工程，并在通用脚本运行时中执行。
+//! 火红／叶绿自动流程：按方案执行本机草丛校准或生成 2.0 连续运行工程。
 //!
-//! 正式流程沿用玩家安装的 2.0 ECS 包。[`initialization`] 按新帧确认首轮设置。
+//! [`grass`] 按实测耗时校正启动和推帧。[`initialization`] 按新帧确认首轮设置。
 
 #![forbid(unsafe_code)]
 
@@ -11,10 +11,16 @@ pub(crate) fn hex(digest: &[u8]) -> String {
 
 /// 文字 UTF-8 字节的 SHA-256，小写十六进制。
 pub(crate) fn sha256_hex(text: &str) -> String {
-    use sha2::{Digest, Sha256};
-    hex(&Sha256::digest(text.as_bytes()))
+    hex(&content_digest(text.as_bytes()))
 }
 
+/// 对本地模板索引和原图字节生成一致性摘要，供导入写盘与重新加载共用。
+pub fn content_digest(bytes: &[u8]) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes).into()
+}
+
+pub mod grass;
 pub mod initialization;
 pub mod json;
 pub mod package;

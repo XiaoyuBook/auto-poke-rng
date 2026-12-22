@@ -137,7 +137,8 @@ impl ecs_runtime::ScriptExternal for Signals {
         };
         let due = match signal {
             1 => self.copyright_ms,
-            2 => self.title_ms,
+            2 | 3 => self.title_ms,
+            4 => self.copyright_ms,
             _ => panic!(),
         };
         let delay = due.saturating_sub(self.time.now_ms());
@@ -150,6 +151,66 @@ impl ecs_runtime::ScriptExternal for Signals {
         };
         self.time.advance(delay.min(limit));
         Ok(ScriptValue::Int(i32::from(delay < limit)))
+    }
+}
+
+// H20：测量轮 Y 后 1050 ms 遇到电视淡入，B 会被吞。只计算光标就绪之后的额外时间，
+// 固定段仍是 1050 + 1550；正式轮保持 TV 等待，按下时刻不能被识图耗时重复推迟。
+#[test]
+fn television_timing_keeps_measurement_overhead_out_of_f2() {
+    let tv = r#"EXTERN FUNC 等待开场($信号: INT, $预算: INT): INT FROM "frlg"
+FUNC 执行TV等待流程
+    Y
+    1000
+    IF $循环计数 == 0
+        $time_TV等待开始 = TIME()
+        $第0轮TV等待请求 = $TV等待MS
+    ENDIF
+    WAIT $TV等待MS
+    IF $循环计数 == 0
+        $time_TV等待结束 = TIME()
+    ENDIF
+    B
+    1500
+    IF $循环计数 == 0
+        $time_TV结束 = TIME()
+    ENDIF
+ENDFUNC
+CALL 执行TV等待流程
+IF $循环计数 == 0 and $time_TV等待结束 - $time_TV等待开始 != $第0轮TV等待请求
+    A
+ENDIF
+"#;
+    for ready in [1150, 1235, 1600, 2100] {
+        for (round, ms) in [(0, 0), (1, 0), (1, 900), (2, 1100)] {
+            let down = ready.max(1050 + ms);
+            for exit in [400, 1500, 1960] {
+                for timeline in [false, true] {
+                    let mut code = format!(
+                        "$time_TV等待开始 = 0\n$time_TV等待结束 = 0\n$第0轮TV等待请求 = 0\n$循环计数 = {round}\n$TV等待MS = {ms}\n{tv}"
+                    );
+                    if timeline {
+                        code=code.replace("    WAIT $TV等待MS\n","    $Seed时间轴开始 = TIME()\n    $Seed时间轴结果 = 执行时间轴等待到($Seed时间轴开始, $TV等待MS)\n");
+                        code.push_str(
+                            r#"
+FUNC 执行时间轴等待到($起点: INT, $截止: INT): INT
+    $剩余 = $起点 + $截止 - TIME()
+    IF $剩余 > 0
+        WAIT $剩余
+    ENDIF
+    RETURN 1
+ENDFUNC
+"#,
+                        );
+                    }
+                    let (keys, total) =
+                        with_signals(&television(&code).unwrap(), down + 50 + exit, ready);
+                    assert_eq!(keys[2], ("B".into(), true, down));
+                    assert_eq!(keys.len(), 4, "{round} {ms} {ready} {keys:?}");
+                    assert_eq!(total, down + 50 + exit.max(1500));
+                }
+            }
+        }
     }
 }
 

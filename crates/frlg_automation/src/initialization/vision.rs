@@ -2,6 +2,9 @@
 use super::Screen;
 use std::fmt::Write;
 
+/// 当前地图上下景物与玩家朝向取自华蓝洞窟 1F 的实测站位。
+pub const MAP_LOCATION: &str = "Cerulean Cave 1F";
+
 /// FRLG-01：取消、关闭按钮上沿的矩形，单位为 320×180 缩略图像素。发键前分别复核。
 pub const CLOSE_EDGES: [[u32; 4]; 2] = [[74, 116, 72, 1], [164, 116, 72, 1]];
 
@@ -149,6 +152,68 @@ fn intro(gray: &[u8]) -> bool {
     (24..=1250).contains(&stars) && other < 950
 }
 
+/// H22：从 320×180 灰度图读取队伍详情顶部的前三个页签圆点。
+/// 只有选中点达到亮屏白电平、其余点符合该页配色时才允许读取，过渡期返回 None。
+pub fn summary_page(gray: &[u8]) -> Option<SummaryPage> {
+    if gray.len() != 320 * 180 {
+        return None;
+    }
+    let black = mean(gray, 3, 4, 14, 12);
+    let dot = |x| mean(gray, x, 6, 4, 5) - black;
+    let (first, second, third) = (dot(145), dot(162), dot(180));
+    if third > 100. {
+        return None;
+    }
+    if first >= 205. && second <= 100. && (second - third).abs() <= 24. {
+        Some(SummaryPage::Info)
+    } else if second >= 205. && second - first >= 36. && first - third >= 60. {
+        Some(SummaryPage::Stats)
+    } else {
+        None
+    }
+}
+
+/// 队伍详情中允许读取的两页，分别显示性格、六项能力。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SummaryPage {
+    Info,
+    Stats,
+}
+
+/// H20：320×180 的 TEACHY TV 首屏。上下亮边和暗色说明框限定页面，
+/// 六行白字和行距排除进场淡入、退出雪花和节目片头。用局部对比度适应采集卡色阶。
+pub fn tv_screen(gray: &[u8]) -> Screen {
+    if gray.len() != 320 * 180 {
+        return Screen::Unknown;
+    }
+    let border = mean(gray, 62, 125, 210, 2);
+    let bottom = mean(gray, 62, 136, 188, 22);
+    let side = mean(gray, 32, 20, 9, 20);
+    let page = if border - bottom >= 128. && side - bottom >= 90. && bottom <= 100. {
+        Screen::TeachyTv
+    } else if (30.0..=55.0).contains(&(border - bottom)) && side - bottom >= 21. && border < 93. {
+        Screen::DimTeachyTv
+    } else {
+        return Screen::Unknown;
+    };
+    let white = bottom + (border - bottom) * 0.78;
+    let bright = |row: usize, lines: usize| {
+        gray.chunks_exact(320)
+            .skip(row)
+            .take(lines)
+            .map(|r| r[64..234].iter().filter(|&&v| f64::from(v) > white).count())
+            .sum::<usize>()
+    };
+    if [18, 33, 49, 65, 80, 96]
+        .into_iter()
+        .all(|row| (110..=540).contains(&bright(row, 11)) && bright(row - 3, 3) < 45)
+    {
+        page
+    } else {
+        Screen::Unknown
+    }
+}
+
 /// H12：在 320×180 灰度图上检查四行版权和行间全黑带。尺寸异常或任一行不匹配均返回 false。
 /// 按相对时间观测，不把 Switch 的左上角或右下角标识计入文字。
 pub fn copyright(gray: &[u8]) -> bool {
@@ -281,6 +346,10 @@ pub fn recognize(
             (false, true) if playing < 90 => Closed,
             _ => Unknown,
         });
+    }
+    let tv_page = tv_screen(gray);
+    if tv_page != Unknown {
+        return Ok(tv_page);
     }
     if intro(gray) {
         return Ok(Intro);
