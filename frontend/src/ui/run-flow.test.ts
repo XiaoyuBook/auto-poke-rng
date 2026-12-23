@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Phase, RoundSummary, TimelineItem } from '../contract/types';
-import { HUNT_FLOW, OUTCOME, RunFlow, STARTER_FLOW, TID_FLOW, endStep } from './RunFlow';
+import { HUNT_FLOW, OUTCOME, RunFlow, STARTER_FLOW, TID_FLOW, endStep, phasePace } from './RunFlow';
 import { phaseProgress } from './run';
+import { fmtElapsed } from '../lib/format';
 import { alphaBounds, fitPixelArt } from '../lib/pixel-sprite';
 
 function rng(seed: number) {
@@ -69,6 +70,30 @@ describe('运行流程', () => {
         const own = notes.filter((n) => { const i = steps.findIndex((s) => s.phases.includes(n.phase)); return steps[i < 0 ? Math.max(0, steps.findIndex((s) => s.phases.includes(phase))) : i].key === li.key; });
         if (own.length) expect(li.html, `seed ${seed} ${li.key}`).toContain(own.at(-1)!.text);
       }
+    }
+  });
+
+  it('属性：走完的步骤写出其中各阶段用时之和，不足一秒或还没走完的不写', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const r = rng(seed);
+      const steps = FLOWS[Math.floor(r() * FLOWS.length)];
+      const cur = Math.floor(r() * steps.length);
+      const times = Object.fromEntries(steps.flatMap((s) => s.phases).filter(() => r() < 0.6).map((p) => [p, Math.floor(r() * 70_000)]));
+      stepsOf(renderToStaticMarkup(createElement(RunFlow, { steps, phase: steps[cur].phases[0], times }))).forEach((li, i) => {
+        const sum = steps[i].phases.reduce((n, p) => n + (times[p] ?? 0), 0);
+        expect(li.html.match(/class="step-t[^>]*>([^<]*)</)?.[1], `seed ${seed} ${li.key}`).toBe(i < cur && sum >= 1000 ? fmtElapsed(sum) : undefined);
+      });
+    }
+  });
+
+  it('属性：用时条始终在范围内，超过上次用时后越过标记但不画满', () => {
+    expect(phasePace(5000)).toEqual({ fill: 0 });
+    for (let seed = 1; seed <= 400; seed++) {
+      const r = rng(seed);
+      const last = 1000 + r() * 200_000, elapsed = (r() * 3 - 0.1) * last;
+      const { fill, mark } = phasePace(elapsed, last);
+      expect(fill >= 0 && fill < 1 && mark! > 0 && mark! < 1, `seed ${seed}`).toBe(true);
+      expect(fill > mark!, `seed ${seed}`).toBe(elapsed > last);
     }
   });
 

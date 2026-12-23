@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { Phase, RoundSummary, TimelineItem } from '../contract/types';
 import { navigate, openLog, stopTask, taskStopping, type TaskView } from '../store';
-import { fmtClock, fmtElapsed, fmtInt } from '../lib/format';
+import { fmtClock, fmtDuration, fmtElapsed, fmtInt } from '../lib/format';
+import { phaseLabel } from '../lib/phase';
 import { I, Spinner } from './icons';
+import { FlowMotion } from './flow-motion';
+import { useNow } from './common';
 import { TONE_ICON, type ReportTone } from './run';
 
 /** 流程里的一步。`phases` 是后端阶段，几个连续阶段可以合成一步。 */
@@ -39,8 +42,6 @@ export function stepStates(count: number, current: number, { stopped, skipBefore
 
 /** 当前阶段的进度环周长（r = 10.5 的圆）。 */
 const RING = 2 * Math.PI * 10.5;
-/** 一步在滚动区里露出多少像素才算玩家正看着它（要高过固定的页首）。 */
-const PEEK = 120;
 /** 每一步最多直接列出的经过条数，更早的在本轮日志里看。 */
 const NOTE_LIMIT = 2;
 
@@ -48,40 +49,26 @@ const NOTE_LIMIT = 2;
  * 一轮的流程：每走完一步，结果留在那一步后面；正在进行的一步展开成 `active`，停机时在停下的一步展开 `report`。
  * `results` 按步骤 key 给出结果，未到的步骤也可以先给要用的参数。`notes` 是后端记下的经过，按阶段归到对应步骤。
  */
-export function RunFlow({ steps, phase, stopped, tone = '', skipBefore, pending = [], progress, results = {}, active, report, notes = [] }: {
+export function RunFlow({ steps, phase, stopped, tone = '', skipBefore, pending = [], progress, results = {}, times, active, report, notes = [] }: {
   steps: FlowStep[]; phase: Phase; stopped?: boolean; tone?: ReportTone; skipBefore?: number; pending?: string[]; progress?: number;
-  results?: Record<string, ReactNode>; active?: ReactNode; report?: ReactNode; notes?: TimelineItem[];
+  results?: Record<string, ReactNode>; times?: TaskView['phaseTimes']; active?: ReactNode; report?: ReactNode; notes?: TimelineItem[];
 }) {
   const current = steps.findIndex((s) => s.phases.includes(phase));
   const states = stepStates(steps.length, current, { stopped, skipBefore, pending: pending.map((key) => steps.findIndex((s) => s.key === key)) });
   const ratio = progress === undefined || !Number.isFinite(progress) ? undefined : Math.min(1, Math.max(0, progress));
   const Stop = TONE_ICON[tone];
-  // 矮窗口放不下整条流程：玩家正看着当前一步时，换步后跟到下一步；翻去看前几轮时不打断。停机总要带到报告处。
-  const list = useRef<HTMLOListElement>(null);
-  const seen = useRef(-1);
-  useEffect(() => {
-    const at = (i: number) => list.current?.children[i] as HTMLElement | undefined;
-    const before = at(seen.current), now = at(current);
-    seen.current = current;
-    if (!now) return;
-    const page = now.closest('.live-page')?.getBoundingClientRect();
-    const was = before?.getBoundingClientRect();
-    if (stopped || !was || !page || (was.bottom > page.top + PEEK && was.top < page.bottom - PEEK)) now.scrollIntoView({ block: 'nearest' });
-    // 停机候选是另行读取的，读到后报告变高，再对齐一次。
-    if (!stopped || typeof ResizeObserver === 'undefined') return;
-    const watch = new ResizeObserver(() => now.scrollIntoView({ block: 'nearest' }));
-    watch.observe(now);
-    return () => watch.disconnect();
-  }, [current, stopped]);
   // 阶段对不上任何一步的经过不能丢，归到当前这一步（还没开始时归到第一步）。
   const home = (n: TimelineItem) => { const i = steps.findIndex((s) => s.phases.includes(n.phase)); return i < 0 ? Math.max(0, current) : i; };
   return (
     <>
       {/* 准备阶段就停下时没有对应的步骤，报告放在最前面。 */}
       {stopped && current < 0 && report}
-      <ol ref={list} className="flow" aria-label="本轮流程" data-tour="run-timeline">
+      <FlowMotion stage={`${current}:${phase}:${stopped ? 'stopped' : ''}`} current={current} stopped={!!stopped}>
         {steps.map((s, i) => {
           const state = states[i];
+          // 其中有一段不知道多久时整步不写，不能拿剩下的几段当全程。
+          const known = state === 'done' && s.phases.every((p) => times?.[p] !== null);
+          const took = known ? s.phases.reduce((sum, p) => sum + (times?.[p] ?? 0), 0) : 0;
           const own = notes.filter((n) => home(n) === i);
           const body = state === 'cur' ? active : state === 'stop' ? report : undefined;
           return (
@@ -90,6 +77,8 @@ export function RunFlow({ steps, phase, stopped, tone = '', skipBefore, pending 
               <span className="step-dot">
                 {state === 'done' && <I.check s={11} />}
                 {state === 'stop' && <Stop s={12} />}
+                {/* 没有可量化进度的阶段用一段转动的弧表示仍在进行 */}
+                {state === 'cur' && ratio === undefined && <svg className="ph-ring ph-spin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" /></svg>}
                 {state === 'cur' && ratio !== undefined && (
                   <svg className="ph-ring" viewBox="0 0 24 24" aria-hidden="true">
                     <circle cx="12" cy="12" r="10.5" />
@@ -102,6 +91,7 @@ export function RunFlow({ steps, phase, stopped, tone = '', skipBefore, pending 
                 <div className="step-r">
                   {!body && <span className="step-l">{s.label}{state === 'skip' && <small>已跳过</small>}</span>}
                   {results[s.key] && <div className="step-v">{results[s.key]}</div>}
+                  {!body && took >= 1000 && <span className="step-t num" title="这一步在本轮的用时">{fmtElapsed(took)}</span>}
                 </div>
                 {own.length > 0 && (
                   <ul className="step-n">
@@ -113,7 +103,7 @@ export function RunFlow({ steps, phase, stopped, tone = '', skipBefore, pending 
             </li>
           );
         })}
-      </ol>
+      </FlowMotion>
     </>
   );
 }
@@ -140,8 +130,8 @@ export function RunHead({ task, tile, title, meta, lead }: { task: TaskView; til
   );
 }
 
-/** 正在进行的一步：标题、说明、右侧大数字，下面放进度。 */
-export function ActiveStep({ title, sub, count, facts, children }: { title: ReactNode; sub?: ReactNode; count?: ReactNode; facts?: ReactNode; children?: ReactNode }) {
+/** 正在进行的一步：标题、说明、右侧大数字，下面放进度。一步里先后有几个阶段时，`trail` 列出已走过的。 */
+export function ActiveStep({ title, sub, count, facts, trail, children }: { title: ReactNode; sub?: ReactNode; count?: ReactNode; facts?: ReactNode; trail?: ReactNode; children?: ReactNode }) {
   return (
     <section className="now" data-tour="run-hero">
       <div className="now-h">
@@ -149,7 +139,45 @@ export function ActiveStep({ title, sub, count, facts, children }: { title: Reac
         {count}
       </div>
       {children}
+      {trail}
     </section>
+  );
+}
+
+/** 当前一步里已经走过的阶段和用时，例如先运行测种脚本、再捕获 Seed。只有一个阶段时不显示。 */
+export function PhaseTrail({ task, steps }: { task: TaskView; steps: FlowStep[] }) {
+  const step = steps.find((s) => s.phases.includes(task.phase));
+  const past = step?.phases.filter((p) => p !== task.phase && task.phaseTimes?.[p] !== undefined) ?? [];
+  if (!past.length) return null;
+  return <ul className="trail">{past.map((p) => <li key={p}><I.check s={11} />{phaseLabel(p)}{typeof task.phaseTimes![p] === 'number' && <span className="num">{fmtElapsed(task.phaseTimes![p]!)}</span>}</li>)}</ul>;
+}
+
+/**
+ * 没有倒计时的阶段：已用时间，和本次运行里上次走这一阶段的用时对照。条到头不代表结束，超过上次后上次的位置往回缩。
+ * 中途接上的任务不知道真正的开始时刻，只画活动条，不报时间。
+ */
+export function phasePace(elapsed: number, last?: number): { fill: number; mark?: number } {
+  const e = Math.max(0, elapsed);
+  if (!last || last < 1000) return { fill: 0 };
+  const full = Math.max(last * 1.15, e * 1.05);
+  return { fill: e / full, mark: last / full };
+}
+/** 过帧要推进多少由本轮目标决定，和上次比没有意义。 */
+const VARIES: ReadonlySet<Phase> = new Set(['advance']);
+export function PhaseClock({ since }: { since?: number | null }) {
+  useNow(250, typeof since === 'number');
+  if (typeof since !== 'number') return null;
+  return <div className="big mono"><small>已用</small>{fmtDuration(Math.max(0, Date.now() - since), false)}</div>;
+}
+export function PhasePace({ task }: { task: TaskView }) {
+  const since = task.phaseSince, last = VARIES.has(task.phase) ? undefined : task.lastPhaseTimes?.[task.phase];
+  useNow(250, typeof since === 'number');
+  const { fill, mark } = typeof since === 'number' ? phasePace(Date.now() - since, last) : { fill: 0, mark: undefined };
+  return (
+    <div className={'pace' + (mark === undefined ? ' free' : '')}>
+      <div className="pace-bar"><i style={mark === undefined ? undefined : { transform: `scaleX(${fill})` }} />{mark !== undefined && <b style={{ left: `${mark * 100}%` }} />}</div>
+      {mark !== undefined && <span className="pace-l num" style={{ right: `${(1 - mark) * 100}%` }}>上次 {fmtElapsed(last!)}</span>}
+    </div>
   );
 }
 
@@ -200,6 +228,8 @@ const ROUND_LIMIT = 8;
 /** 本次运行已经跑完的轮次，最新的在最上面，用同一套步骤缩成一行。点一行打开该轮记录。 */
 export function RecentRounds({ task, steps }: { task: TaskView; steps: FlowStep[] }) {
   const [all, setAll] = useState(false);
+  // 打开页面时已经在的轮次直接显示，之后跑完的才播放挤入动画。
+  const [opened] = useState(() => Math.max(0, ...task.history.map((r) => r.round)));
   const past = task.history.filter((r) => r.round !== task.summary?.round).sort((a, b) => b.round - a.round);
   const shown = all ? past : past.slice(0, ROUND_LIMIT);
   return (
@@ -212,7 +242,7 @@ export function RecentRounds({ task, steps }: { task: TaskView; steps: FlowStep[
         const time = fmtElapsed(Math.max(0, (r.endedAt ?? r.startedAt) - r.startedAt));
         const where = `${end.exact ? '走到' : '至少走到'}「${steps[end.index].label}」`;
         return (
-          <button key={r.round} className="round" onClick={() => navigate('records', { runId: r.runId, round: r.round })}
+          <button key={r.round} className={'round' + (r.round > opened ? ' fresh' : '')} onClick={() => navigate('records', { runId: r.runId, round: r.round })}
             title={[`第 ${r.round} 轮：${o.l}，${where}`, `用时 ${time}`, ...r.warnings].join('\n')}>
             <span className="dim num">第 {r.round} 轮</span>
             <span className={'round-s ' + o.tone} role="img" aria-label={where} style={{ gridTemplateColumns: `repeat(${steps.length}, 1fr)` }}>

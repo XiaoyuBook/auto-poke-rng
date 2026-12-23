@@ -505,6 +505,73 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
   check('从校正开始的流程如实标出各步', got.join(' ') === 'skip,todo,cur skip,cur,todo skip,done,done done,done,done', got.join(' '));
   await ctx.close();
 }
+// 换步动画只是表现：阶段连着到来、中途打断后，最终画面必须和关掉动效时逐像素位置一致，不留影子和撑高。
+{
+  const final = async (motion, gaps) => {
+    const { ctx, p } = await open(1000, 720, `?scene=waiting&page=hunt&motion=${motion}`);
+    const phases = ['search', 'advance', 'waitTrigger', 'ocr', 'seedScript', 'reverse'];
+    let ghosts = 0;
+    for (const [i, phase] of phases.entries()) {
+      await p.evaluate((phase) => window.__store.setState((s) => ({ task: { ...s.task, phase, phaseLabel: phase, phaseSince: null, progress: undefined } })), phase);
+      await p.waitForTimeout(gaps[i]);
+      ghosts = Math.max(ghosts, await p.locator('.step-ghost').count());
+    }
+    await p.waitForTimeout(1000);
+    const boxes = await p.locator('.flow, .step, .step-b, .step-dot, .now h2, .past').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return [r.top, r.left, r.width, r.height].map(Math.round).join(); }).join(' '));
+    const left = await p.locator('.step-ghost').count(), min = await p.locator('.flow').evaluate((el) => el.style.minHeight);
+    await ctx.close();
+    return { boxes, left, min, ghosts };
+  };
+  const [still, slow, quick] = await Promise.all([final(0, [0, 0, 0, 0, 0, 0]), final(1, [700, 700, 700, 700, 700, 700]), final(1, [40, 90, 160, 20, 250, 60])]);
+  check('换步动画播完后布局与关掉动效时一致，不留影子', [slow, quick].every((r) => r.boxes === still.boxes && !r.left && !r.min) && still.ghosts === 0 && quick.ghosts > 0,
+    JSON.stringify([still, slow, quick].map(({ left, min, ghosts, boxes }) => ({ left, min, ghosts, same: boxes === still.boxes }))));
+}
+{
+  const { ctx, p } = await open(1000, 720, '?scene=capture&page=hunt&motion=3');
+  const phase = (phase, more = {}) => p.evaluate(([phase, more]) => window.__store.setState((s) => ({ task: { ...s.task, phase, phaseLabel: `阶段 ${phase}`, capture: undefined, progress: undefined, ...more } })), [phase, more]);
+  // 同一步里换阶段、停机：淡出的是旧内容。React 会复用节点改写文字，影子留晚了就成了新内容。
+  await phase('seedScript');
+  await p.waitForTimeout(2600);
+  await phase('capture');
+  const first = await p.locator('.step-ghost').textContent().catch(() => '');
+  await p.waitForTimeout(2600);
+  await phase('idle', { status: 'stopped', report: { runId: 'x', round: 4, suggestions: [], code: 'user', title: '已停止', detail: '', phase: 'capture', candidateIds: [], evidence: [] } });
+  const second = await p.locator('.step-ghost').textContent().catch(() => '');
+  check('换步时淡出的是旧内容', first.includes('阶段 seedScript') && !first.includes('捕获') && second.includes('捕获 Seed') && !second.includes('已停止'), JSON.stringify({ first, second }));
+  await ctx.close();
+}
+{
+  // 后端先报等待触发，紧接着才给首份倒计时：卡片要一路长到最终高度，不能播完再跳一截。
+  const { ctx, p } = await open(1000, 720, '?scene=waiting&page=hunt&motion=2');
+  const jump = await p.evaluate(async () => {
+    const st = window.__store, progress = st.getState().task.progress;
+    const set = (patch) => st.setState((s) => ({ task: { ...s.task, ...patch } }));
+    const frame = () => new Promise(requestAnimationFrame);
+    set({ phase: 'advance', progress: undefined });
+    await new Promise((r) => setTimeout(r, 1800));
+    const h = [];
+    set({ phase: 'waitTrigger' });
+    const body = () => document.querySelector('[data-step=wait] .step-b').getBoundingClientRect().height;
+    const t0 = performance.now();
+    let sent = false;
+    while (performance.now() - t0 < 2000) {
+      await frame();
+      if (!sent && performance.now() - t0 > 60) { sent = true; set({ progress }); await frame(); }
+      h.push(body());
+    }
+    return { first: h[0], last: h.at(-1), max: Math.max(...h.slice(1).map((v, i) => Math.abs(v - h[i]))) };
+  });
+  check('展开途中到来的倒计时不让卡片跳高', jump.last > 150 && jump.first < 80 && jump.max < 45, JSON.stringify(jump));
+  await ctx.close();
+}
+{
+  const { ctx, p } = await open(1000, 720, '?scene=ocr&page=hunt');
+  await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, status: 'stopped', phase: 'idle', progress: undefined,
+    report: { runId: s.task.runId, round: 4, suggestions: [], code: 'shinyUnknown', outcome: 'unknown', title: '未能完成自动判闪', detail: '', phase: 'ocr', candidateIds: [], evidence: [] } } })));
+  await p.waitForTimeout(200);
+  check('判定未知停机时仍列出判闪阈值', /阈值 \d/.test(await p.locator('[data-step=ocr]').innerText()));
+  await ctx.close();
+}
 {
   const { ctx, p } = await open(854, 480, '?scene=waiting&page=hunt');
   const page = p.locator('.live-page');

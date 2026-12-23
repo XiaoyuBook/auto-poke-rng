@@ -10,7 +10,7 @@ import { ScriptPicker } from '../ui/ScriptPicker';
 import { SeedConfigField } from '../ui/SeedConfigEditor';
 import { fmtDateTime, fmtDuration, fmtInt, tid6 } from '../lib/format';
 import { useRunPage } from '../ui/handoff';
-import { ActiveStep, RecentRounds, RunFlow, RunHead, TID_FLOW } from '../ui/RunFlow';
+import { ActiveStep, PhaseClock, PhasePace, PhaseTrail, RecentRounds, RunFlow, RunHead, TID_FLOW } from '../ui/RunFlow';
 import { AdvAxis, BlinkTrack, ControllerNeutralInfo, Countdown, Elapsed, SeedLine, StopReportCard, StoppingNote, phaseProgress, reportTone } from '../ui/run';
 
 type TidView = 'run' | 'config' | 'id-table';
@@ -341,6 +341,8 @@ function TidRun({ tabs, onBack }: { tabs: ReactNode; onBack: () => void }) {
   // SPEC-14：预计到达由取名进度的采样时刻和剩余毫秒确定，归零后等待脚本完成时也不后移。
   const arrive = p ? fmtDateTime(p.at + p.etaMs) : undefined;
   const blinking = !p && task.capture ? task.capture : undefined;
+  // 既没有倒计时也不在数眨眼的阶段，用已用时间和上次用时说明进展
+  const paced = !p && !blinking && !taskStopping(task) && !stopped;
   // 完整 ID 表只属于打开时的那一轮，换轮后不会自己再弹出来。
   const roundKey = `${task.runId}:${task.round}`;
   const [table, setTable] = useState('');
@@ -392,7 +394,7 @@ function TidRun({ tabs, onBack }: { tabs: ReactNode; onBack: () => void }) {
         {!stopped && <StoppingNote task={task} />}
         {!stopped && namingCard}
         <RunFlow steps={TID_FLOW} phase={stopped ? task.report?.phase ?? 'idle' : task.phase} stopped={stopped} tone={task.report && reportTone(task.report)} progress={phaseProgress(task)} notes={task.timeline}
-          report={report}
+          report={report} times={task.phaseTimes}
           results={{
             seed: task.summary?.seed0 && <SeedLine s0={task.summary.seed0} s1={task.summary.seed1} />,
             search: matches && (
@@ -410,7 +412,8 @@ function TidRun({ tabs, onBack }: { tabs: ReactNode; onBack: () => void }) {
           }}
           active={(
             <ActiveStep title={taskStopping(task) ? '正在停止' : task.phaseLabel} sub={p && !taskStopping(task) ? '到点运行本轮取名脚本' : undefined}
-              count={p ? <Countdown task={task} label="距取名启动 · 预计" /> : blinking ? <div className="big mono"><small>眨眼</small>{blinking.done}/{blinking.total}</div> : null}
+              count={p ? <Countdown task={task} label="距取名启动 · 预计" /> : blinking ? <div className="big mono"><small>眨眼</small>{blinking.done}/{blinking.total}</div> : paced ? <PhaseClock since={task.phaseSince} /> : null}
+              trail={<PhaseTrail task={task} steps={TID_FLOW} />}
               facts={p && (
                 <dl className="metrics">
                   <div className="metric"><dt>当前 Adv</dt><dd className="num sig">{fmtInt(p.currentAdv)}</dd></div>
@@ -419,6 +422,7 @@ function TidRun({ tabs, onBack }: { tabs: ReactNode; onBack: () => void }) {
               )}>
               {p && <AdvAxis p={p} delay={task.summary?.frozen.delay ?? 0} waitFrames={0} triggerLabel="运行取名脚本" delayLabel="取名脚本提前触发的帧数" />}
               {blinking && <BlinkTrack done={blinking.done} total={blinking.total} />}
+              {paced && <PhasePace task={task} />}
             </ActiveStep>
           )} />
         <RecentRounds task={task} steps={TID_FLOW} />

@@ -41,7 +41,14 @@ export interface TaskView {
   phaseLabel: string;
   attempt?: number;
   of?: number;
-  phaseSince: number;
+  /** 当前阶段的开始时刻（epoch 毫秒）。null 表示页面是中途接上的，不知道真正的开始时刻；undefined 表示本轮还没进入阶段。 */
+  phaseSince?: number | null;
+  /** 本轮已走完的各阶段累计用时（毫秒），只由本页收到的阶段事件计时。null 表示中途接上，其中有一段不知道多久。 */
+  phaseTimes?: Partial<Record<Phase, number | null>>;
+  /** 本次运行中各阶段最近走完一次的用时（毫秒），供当前阶段对照。 */
+  lastPhaseTimes?: Partial<Record<Phase, number>>;
+  /** 页面中途接上正在跑的任务的时刻，用来认出随后补发的旧阶段。 */
+  resumedAt?: number;
   /** 收件时的系统时间和页面单调时间，单位均为毫秒。两个时钟的原点不同。 */
   progress?: Progress & { receivedAt: number; receivedMonoMs?: number; waitStartAdv: number };
   locked?: Candidate;
@@ -182,6 +189,26 @@ export interface AppState {
   toasts: Toast[];
   notify: { enabled: boolean; qqEnabled?: boolean };
   keymap: Record<string, string> | null;
+}
+
+/** 收到开跑事件时任务已经跑了这么久，说明页面是中途接上的。 */
+const RESUME_GAP_MS = 3000;
+/** 接上后这段时间内到达的阶段事件是补发的，收件时刻不是真正的开始时刻。 */
+const REPLAY_MS = 1000;
+/** 结算当前阶段：累计到本轮，并记成最近一次。开始时刻未知时整个阶段记为未知，不能把接上之后的一小段当成全程。 */
+function endPhase(t: TaskView): Pick<TaskView, 'phaseTimes' | 'lastPhaseTimes'> {
+  const { phase, phaseSince, phaseTimes, lastPhaseTimes } = t;
+  if (phase === 'idle' || phaseSince === undefined) return { phaseTimes, lastPhaseTimes };
+  const before = phaseTimes?.[phase];
+  if (phaseSince === null) return { phaseTimes: { ...phaseTimes, [phase]: null }, lastPhaseTimes };
+  const took = Math.max(0, Date.now() - phaseSince);
+  return { phaseTimes: { ...phaseTimes, [phase]: before === null ? null : (before ?? 0) + took }, lastPhaseTimes: { ...lastPhaseTimes, [phase]: took } };
+}
+/** 同一阶段重复上报（对话推进、续搜说明）时继续计时，换阶段时结算上一段。 */
+function enterPhase(t: TaskView, phase: Phase): Partial<TaskView> {
+  if (t.phase === phase && t.phaseSince !== undefined) return {};
+  const replayed = t.resumedAt !== undefined && Date.now() - t.resumedAt < REPLAY_MS;
+  return { ...endPhase(t), phaseSince: replayed ? null : Date.now() };
 }
 
 const GAME_KEY = 'auto-poke.game';
@@ -926,7 +953,8 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
           // SPEC-09：同一次准备转为运行时保留早到的批量更新，新任务从空缓存开始。
           pendingDelayEstimates: s.task?.runId === e.runId ? s.task.pendingDelayEstimates : undefined,
           runId: e.runId, kind: e.kind, startPoint: e.startPoint, loop: e.loop, startedAt: e.startedAt, status: e.type === 'run.preparing' ? 'preparing' : 'running',
-          round: e.type === 'run.preparing' ? 0 : 1, phase: 'idle', phaseLabel: '准备中', phaseSince: Date.now(), timeline: [], history: [],
+          round: e.type === 'run.preparing' ? 0 : 1, phase: 'idle', phaseLabel: '准备中', timeline: [], history: [],
+          resumedAt: Date.now() - e.startedAt > RESUME_GAP_MS ? Date.now() : undefined,
         },
       };
     case 'round.started': {
@@ -943,7 +971,8 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
       const newer = delayRevision !== undefined && estimate?.delayRevision !== undefined && estimate.delayRevision > delayRevision;
       return {
         ...(newRound && { delayEstimate: newer ? estimate : null }),
-        task: { ...t, pendingDelayEstimates: undefined, round: e.summary.round, summary: e.summary, timeline: [], locked: undefined, searchSnapshot: undefined, researched: false, progress: undefined, capture: undefined, naming: undefined, tidMatches: undefined, history },
+        task: { ...t, pendingDelayEstimates: undefined, round: e.summary.round, summary: e.summary, timeline: [], locked: undefined, searchSnapshot: undefined, researched: false, progress: undefined, capture: undefined, naming: undefined, tidMatches: undefined, history,
+          ...(newRound && { phaseSince: undefined, phaseTimes: undefined, lastPhaseTimes: endPhase(t).lastPhaseTimes }) },
       };
     }
     case 'round.updated': {
@@ -970,7 +999,7 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
       const t = s.task;
       if (!t || t.runId !== e.runId) return {};
       // 仅同眨眼阶段重复刷新 phase 时保留进度；跨阶段切换立即清空，防止旧眨次串位到下一阶段。
-      return { task: { ...t, phase: e.phase, phaseLabel: e.label, attempt: e.attempt, of: e.of, phaseSince: Date.now(), capture: e.phase === t.phase && isBlinkPhase(e.phase) ? t.capture : undefined } };
+      return { task: { ...t, phase: e.phase, phaseLabel: e.label, attempt: e.attempt, of: e.of, ...enterPhase(t, e.phase), capture: e.phase === t.phase && isBlinkPhase(e.phase) ? t.capture : undefined } };
     }
     case 'progress': {
       const t = s.task;
@@ -1034,7 +1063,7 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
       // SPEC-06: 准备阶段（第 0 轮）可能没有本地任务，设备故障也必须全局显示。
       const fault = e.report.code === 'deviceLost' ? { deviceFault: e.report } : {};
       if (!t || t.runId !== e.report.runId) return fault;
-      return { ...fault, task: { ...t, status: 'stopped', pendingStop: undefined, report: e.report, progress: undefined, phase: 'idle' } };
+      return { ...fault, task: { ...t, status: 'stopped', pendingStop: undefined, report: e.report, progress: undefined, phase: 'idle', ...endPhase(t), phaseSince: undefined } };
     }
     case 'capture.progress': {
       const capture = { done: e.done, total: e.total, mode: e.mode, test: e.test };

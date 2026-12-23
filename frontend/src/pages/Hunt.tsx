@@ -6,12 +6,12 @@ import { activeSave, profileOf, sameProfile } from '../lib/saves';
 import { useSaves } from '../ui/Saves';
 import { HuntDelayModal } from './HuntDelayModal';
 import { TargetEditor } from './HuntTarget';
-import { api, beginSeedEdit, clearFix, dismissTask, isBlinkPhase, missingRequired, pastTrigger, preflightItems, projectedAdv, taskStopping, refreshSaves, requestFix, setState, shallow, toast, useStore, getState, type TaskView } from '../store';
+import { api, beginSeedEdit, clearFix, dismissTask, isBlinkPhase, missingRequired, pastTrigger, preflightItems, projectedAdv, targetEtaNow, taskStopping, refreshSaves, requestFix, setState, shallow, toast, useStore, getState, type TaskView } from '../store';
 import { I, Spinner } from '../ui/icons';
 import { HintIcon, Modal, NumInput, Seg, TargetTint, rowKey, useHoverPin, useNow } from '../ui/common';
 import { ScriptPicker } from '../ui/ScriptPicker';
 import { TargetTile, useRunPage } from '../ui/handoff';
-import { ActiveStep, HUNT_FLOW, RecentRounds, RunFlow, RunHead, STARTER_FLOW } from '../ui/RunFlow';
+import { ActiveStep, HUNT_FLOW, PhaseClock, PhasePace, PhaseTrail, RecentRounds, RunFlow, RunHead, STARTER_FLOW } from '../ui/RunFlow';
 import { isStarter, spName } from '../data/game';
 import { natureOptions } from '../ui/SearchSelect';
 import { SeedConfigField, SeedEditCard, useScopedSeedEditor, useSeedConfigs } from '../ui/SeedConfigEditor';
@@ -723,11 +723,19 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
 
   const headline = (() => {
     if (taskStopping(task)) return { what: '正在停止', sub: '等待任务确认' };
+    // 御三家对话推进到倒计时之前，后端逐段说明正在做什么
+    if (task.phase === 'starterDialog' && !task.progress) return { what: task.phaseLabel, sub: task.attempt ? `OCR 确认点 ${task.attempt}/${task.of}` : '' };
     if (task.phase === 'waitTrigger' || task.phase === 'starterDialog') return { what: starter ? '等待选择时机' : '等待触发帧', sub: starter ? `到点自动按 A → 上 → A${task.attempt ? `，OCR 确认点 ${task.attempt}/${task.of}` : ''}` : `到点运行 ${cfg.scripts.shiny ?? '撞闪脚本'}` };
     if (task.phase === 'capture') return { what: '捕获 Seed', sub: task.capture ? `数满 ${task.capture.total} 次眨眼后算出 Seed` : '' };
     if (task.phase === 'correction') return { what: '校正推进', sub: task.capture ? `数满 ${task.capture.total} 次眨眼后定位当前帧` : task.phaseLabel };
     if (task.phase === 'reseed') return { what: '补救重测 Seed', sub: task.capture ? `数满 ${task.capture.total} 次眨眼后算出 Seed` : '' };
-    return { what: task.phaseLabel, sub: '' };
+    const script = (slot: 'seed' | 'advance' | 'transition' | 'shiny' | 'reverse') => starter ? '运行内置流程' : cfg.scripts[slot] ? `运行 ${cfg.scripts[slot]}` : '';
+    const sub: Partial<Record<typeof task.phase, string>> = {
+      seedScript: script('seed'), search: `按 ${target.groups.length} 组条件搜索`, advance: script('advance'), transition: script('transition'), shiny: script('shiny'),
+      // SPEC-11/12：普通目标看两段出场文字的间隔，御三家的第二段是战斗按钮，托管与否都一样
+      ocr: `${isStarter(species) ? '从放出精灵到出现战斗按钮' : '两段出场文字'}的间隔达到 ${shinyThresholdText(threshold)}判为出闪`, reverse: script('reverse'),
+    };
+    return { what: task.phaseLabel, sub: sub[task.phase] ?? '' };
   })();
 
   const onFix = useCallback((a: any) => {
@@ -741,6 +749,10 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
   }, []);
 
   const blinking = !p && task.capture && isBlinkPhase(task.phase) ? task.capture : undefined;
+  // 既没有倒计时也不在数眨眼的阶段，用已用时间和上次用时说明进展
+  const paced = !p && !blinking && !taskStopping(task) && !stopped;
+  // 判闪可能比到达目标晚很多，倒计时归零后大数字改报已用时间，帧数照常显示
+  const overdue = !!p && !stopped && task.phase === 'ocr' && !(targetEtaNow(task.progress) > 0);
 
   const waiting = !stopped && steps.find((step) => step.key === 'wait')!.phases.includes(task.phase);
   const fromCorrection = task.startPoint === 'correction' && task.round <= 1;
@@ -754,7 +766,8 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
       <FrozenCard task={task} nextEstimate={nextEstimate} nextReason={nextReason} onOpenDelay={() => setDelayOpen(true)} />
       {!starter && threshold <= 0 && <span className="dim">自动 OCR 判闪已关闭，出闪要自己看</span>}
     </>,
-    ocr: <span className="dim" title={starter ? '眼睛 ROI、匹配阈值与判闪阈值可在停止后修改' : undefined}>阈值 {shinyThresholdText(threshold)}</span>,
+    // 正在判闪时阈值写在说明里，出闪停机时写在报告的对比里。判定未知等没有证据的停机仍要列出来，供玩家核对。
+    ocr: (stopped ? !(task.report?.phase === 'ocr' && task.report.evidence.length) : task.phase !== 'ocr') && <span className="dim" title={starter ? '眼睛 ROI、匹配阈值与判闪阈值可在停止后修改' : undefined}>阈值 {shinyThresholdText(threshold)}</span>,
     reverse: s?.actualDelay !== undefined && <span>实测 delay <b className="num">{s.actualDelay}</b></span>,
   };
 
@@ -774,12 +787,13 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
         <RunFlow steps={steps} phase={stopped ? task.report?.phase ?? 'idle' : task.phase} stopped={stopped} tone={task.report && reportTone(task.report)} progress={phaseProgress(task)} notes={task.timeline}
           // 只有首轮按所选起点走，之后每轮都从测种脚本开始。从校正开始时先定位当前帧，再搜索。
           skipBefore={fromCorrection ? 1 : 0} pending={fromCorrection && !task.locked && !task.searchSnapshot ? ['search'] : []}
-          results={results}
+          results={results} times={task.phaseTimes}
           report={task.report && <StopReportCard report={task.report} species={species} onBackToConfig={dismissTask} onFix={onFix} />}
           active={(
             <ActiveStep title={headline.what} sub={headline.sub}
-              count={p ? <Countdown task={task} toTarget={past} label={past ? '距目标 · 预计' : starter ? '距选择精灵 · 预计' : '距撞闪脚本启动 · 预计'} />
-                : blinking ? <div className="big mono"><small>眨眼</small>{blinking.done}/{blinking.total}</div> : null}
+              count={p && !overdue ? <Countdown task={task} toTarget={past} label={past ? '距目标 · 预计' : starter ? '距选择精灵 · 预计' : '距撞闪脚本启动 · 预计'} />
+                : blinking ? <div className="big mono"><small>眨眼</small>{blinking.done}/{blinking.total}</div> : paced || overdue ? <PhaseClock since={task.phaseSince} /> : null}
+              trail={<PhaseTrail task={task} steps={steps} />}
               facts={p && (
                 <dl className="metrics">
                   <div className="metric"><dt>当前 Adv</dt><dd className="num sig">{fmtInt(p.currentAdv)}</dd></div>
@@ -790,6 +804,7 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
               )}>
               {p && s && <AdvAxis p={p} delay={s.frozen.delay} waitFrames={s.frozen.scriptWaitFrames} triggerLabel={starter ? '按 A 选择' : '启动撞闪脚本'} />}
               {blinking && <BlinkTrack done={blinking.done} total={blinking.total} />}
+              {paced && <PhasePace task={task} />}
             </ActiveStep>
           )} />
         <RecentRounds task={task} steps={steps} />

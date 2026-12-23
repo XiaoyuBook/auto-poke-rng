@@ -83,8 +83,10 @@ export function Countdown({ task, label, toTarget }: { task: TaskView; label: st
   // SPEC-03/14：定时器只触发重绘，首份进度和后续采样都要在渲染时读钟。
   useNow(100, !!task.progress && task.status === 'running');
   const eta = toTarget ? targetEtaNow(task.progress) : etaNow(task.progress);
+  // 最后 10 秒点亮，提醒马上要动作
+  const soon = !!task.progress && task.status === 'running' && eta < 10_000;
   return (
-    <div className="big mono" data-testid="countdown">
+    <div className={'big mono' + (soon ? ' soon' : '')} data-testid="countdown">
       <small>{label}</small>
       {task.progress ? fmtDuration(eta) : '—'}
     </div>

@@ -1,11 +1,11 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it } from 'vitest';
-import type { BackendEvent, Candidate, RoundSummary, TargetFilter } from '../contract/types';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BackendEvent, Candidate, Phase, RoundSummary, TargetFilter } from '../contract/types';
 import { SPECIES } from '../data/game';
 import { wantsShiny } from '../lib/target';
 import { connectBackend, getState, setState, type TaskView } from '../store';
-import { HUNT_FLOW, OUTCOME, RecentRounds } from './RunFlow';
+import { HUNT_FLOW, OUTCOME, RecentRounds, RunFlow } from './RunFlow';
 
 /** 可重放的伪随机数（mulberry32），失败时按种子复现。 */
 const rng = (seed: number) => () => {
@@ -115,5 +115,80 @@ describe('停机后保留本轮锁定的目标', () => {
       expect(task.researched, tag).toBe(cleared > 0);
       expect(task.summary?.lockedAdv, tag).toBe(adv);
     }
+  });
+});
+
+// 各阶段用时只由收到阶段事件的时刻得出，后端不上报。页面中途接上时，补发的旧阶段会在一瞬间到齐，不能当成刚开始。
+describe('阶段用时', () => {
+  afterEach(() => { vi.useRealTimers(); setState(() => ({ task: null })); });
+  const PHASES: Phase[] = ['seedScript', 'capture', 'search', 'advance', 'waitTrigger', 'shiny', 'ocr', 'reverse'];
+  const open = () => {
+    let push!: (event: BackendEvent) => void;
+    const off = connectBackend({ request: async () => undefined as never, subscribe(fn) { push = fn; return () => {}; } });
+    const round = (n: number) => push({ type: 'round.started', summary: { runId: 'r', round: n, kind: 'hunt', outcome: 'running', startedAt: 1, candidateCount: 0, warnings: [], researchCount: 0,
+      frozen: { delay: 80, species: 493, strategy: 'fixed', scriptWaitFrames: 0 } } });
+    const phase = (p: Phase, n = 1) => push({ type: 'phase', runId: 'r', round: n, phase: p, label: p });
+    return { push, off, round, phase };
+  };
+
+  it('属性：重复上报不清零，同一阶段走几次就累加到本轮；「上次」是最近走完的那一次，不是合计', () => {
+    for (let seed = 1; seed <= 80; seed++) {
+      const next = rng(seed);
+      vi.useFakeTimers({ now: 1_000_000 });
+      setState(() => ({ task: null }));
+      const { push, off, round, phase } = open();
+      push({ type: 'run.started', runId: 'r', kind: 'hunt', startPoint: 'script', loop: { kind: 'infinite' }, startedAt: Date.now() });
+      const last: Record<string, number> = {};
+      let running: { phase: string; ms: number } | undefined;
+      const settle = () => { if (running) last[running.phase] = running.ms; running = undefined; };
+      for (let n = 1; n <= 3; n++) {
+        round(n);
+        settle();
+        const sum: Record<string, number> = {};
+        const times = 1 + Math.floor(next() * 8);
+        for (let i = 0; i < times; i++) {
+          const p = PHASES[Math.floor(next() * PHASES.length)];
+          for (let again = next() < 0.4 ? 2 : 1; again > 0; again--) {
+            phase(p, n);
+            if (running?.phase !== p) settle();
+            const ms = Math.floor(next() * 90_000);
+            vi.advanceTimersByTime(ms);
+            running = { phase: p, ms: (running?.ms ?? 0) + ms };
+            sum[p] = (sum[p] ?? 0) + ms;
+          }
+        }
+        expect(getState().task?.lastPhaseTimes ?? {}, `seed ${seed} 第 ${n} 轮`).toEqual(last);
+        if (n === 3) {
+          push({ type: 'run.stopped', report: { runId: 'r', round: n, phase: 'ocr', code: 'user', title: '', detail: '', evidence: [], candidateIds: [], suggestions: [] } });
+          expect(getState().task?.phaseTimes, `seed ${seed} 停机`).toEqual(sum);
+        }
+      }
+      off();
+    }
+  });
+
+  it('中途接上正在跑的任务：补发的阶段不报用时，之后真正开始的阶段照常计时', () => {
+    vi.useFakeTimers({ now: 10_000_000 });
+    const { push, off, round, phase } = open();
+    push({ type: 'run.started', runId: 'r', kind: 'hunt', startPoint: 'script', loop: { kind: 'infinite' }, startedAt: Date.now() - 600_000 });
+    round(1);
+    // 重连只补发最新一个阶段
+    phase('seedScript');
+    expect(getState().task?.phaseSince).toBeNull();
+    vi.advanceTimersByTime(20_000);
+    phase('seedScript');
+    expect(getState().task?.phaseSince).toBeNull();
+    phase('capture');
+    vi.advanceTimersByTime(4000);
+    phase('search');
+    vi.advanceTimersByTime(3000);
+    phase('advance');
+    const { phaseTimes, lastPhaseTimes } = getState().task!;
+    expect(phaseTimes).toEqual({ seedScript: null, capture: 4000, search: 3000 });
+    expect(lastPhaseTimes).toEqual({ capture: 4000, search: 3000 });
+    // 测种脚本跑了多久不知道，整步不能只写捕获的 4 秒。
+    const html = renderToStaticMarkup(createElement(RunFlow, { steps: HUNT_FLOW, phase: 'advance', times: phaseTimes }));
+    expect([...html.matchAll(/class="step-t[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(['3 秒']);
+    off();
   });
 });
