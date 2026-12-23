@@ -477,14 +477,7 @@ export function toggleVirtualPad() {
 export function handleVirtualPadShortcut(event: KeyboardEvent) {
   const { ui, framing } = state;
   if (event.key !== 'Escape' || event.altKey || event.metaKey || event.shiftKey || event.isComposing) return false;
-  // FR-74：浮窗关闭时由主窗接收。手柄打开时宿主已按运行编号拦截，避免重复停止。
-  if (!ui.pad) {
-    if (ui.game !== 'frlg' || event.ctrlKey || event.defaultPrevented) return false;
-    if (!frlgPreparing(state) && !(state.script.status === 'running' && state.script.canPause === false)) return false;
-    event.preventDefault();
-    if (!event.repeat) void api().request('frlg.stop', {}).catch((error: unknown) => toast(errorText(error), 'error'));
-    return true;
-  }
+  if (!ui.pad) return false;
   if (event.ctrlKey) {
     event.preventDefault();
     if (!event.repeat) closeVirtualPad();

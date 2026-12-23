@@ -1227,11 +1227,6 @@ impl CoreGateway {
                     .map_err(|reason| GatewayError::coded("DIAGNOSTICS_FAILED", reason))?;
                 Ok(json!({"file": file}))
             }
-            "frlg.stop" => {
-                // FR-74：主窗口可能在状态回执前切页，停止只作用于火叶，保护编辑器脚本。
-                self.stop_frlg_current();
-                Ok(Value::Null)
-            }
             "frlg.run" => {
                 // FR-75：页面卸载后失败也必须能从运行日志定位。
                 check_command_shape(&payload)

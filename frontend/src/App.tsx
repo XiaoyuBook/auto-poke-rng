@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from 'react';
-import { api, cancelEyeCanvas, handleVirtualPadShortcut, connectBackend, controllerOccupied, savePreferences, getState, refreshCaptureState, setState, setUi, syncControllerKeyboard, usePreviewFrame, useStore, shallow, toast } from './store';
+import { api, cancelEyeCanvas, connectBackend, controllerOccupied, savePreferences, getState, refreshCaptureState, setState, setUi, syncControllerKeyboard, usePreviewFrame, useStore, shallow, toast } from './store';
 type SampleBackend = import('./sample/backend').SampleBackend;
 type SceneId = import('./sample/backend').SceneId;
 import { createDesktopBackend, isTauri, cancelTauriInput } from './desktop/backend';
@@ -185,8 +185,6 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
       commit: (zoomFactor) => savePreferences({ zoomFactor }),
     });
     const k = (e: KeyboardEvent) => {
-      // FR-74：Tauri 浮窗关闭后没有全局钩子，主窗切页也须能停止火叶。
-      if (isTauri && !getState().ui.pad && handleVirtualPadShortcut(e)) return;
       if (!e.ctrlKey || e.altKey || e.metaKey) return;
       if (e.key !== '=' && e.key !== '+' && e.key !== '-' && e.key !== '0') return;
       e.preventDefault();

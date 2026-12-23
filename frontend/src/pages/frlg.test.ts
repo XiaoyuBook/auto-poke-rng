@@ -2,7 +2,7 @@ import { act, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Backend, FrlgOptions, FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgSettings } from '../contract/types';
 import { mountSurface } from '../desktop/tests/surface';
-import { connectBackend, getState, handleVirtualPadShortcut, setState } from '../store';
+import { connectBackend, getState, setState } from '../store';
 import { applicableOptions, FrlgPage, localRunSupport, restoredOptions, restoredRequest, runBlocker, serialSaver, startOptions, submittedRequest, withDirectMode, withGame } from './Frlg';
 
 const request: FrlgPlanRequest = {
@@ -595,27 +595,4 @@ describe('火红叶绿表单与启动（FR-41）', () => {
       setState(() => initial);
     }
   });
-});
-
-it('FR-74：主窗 Esc 在火叶准备与运行时均可停止，重复键和普通脚本不受理', () => {
-  const initial = getState();
-  const request = vi.fn().mockResolvedValue({});
-  const disconnect = connectBackend({request, subscribe: () => () => {}} as unknown as Backend);
-  try {
-    for (const phase of ['preparing', 'running', 'idle', 'editor']) {
-      for (const repeat of [false, true]) {
-        setState(() => ({
-          ui: {...initial.ui, pad: false, game: 'frlg'},
-          frlgStarting: phase === 'preparing',
-          script: {status: phase === 'idle' ? 'idle' : 'running', canPause: phase === 'editor'},
-        }));
-        request.mockClear();
-        handleVirtualPadShortcut({ key: 'Escape', repeat, preventDefault: vi.fn() } as unknown as KeyboardEvent);
-        expect(request.mock.calls).toEqual(!repeat && ['preparing', 'running'].includes(phase) ? [['frlg.stop', {}]] : []);
-      }
-    }
-  } finally {
-    disconnect();
-    setState(() => initial);
-  }
 });

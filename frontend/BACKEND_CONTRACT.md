@@ -198,7 +198,6 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 | `frlg.plan { request }` / `frlg.cancelPlan {}` | 返回原版结构的方案，另附 `planId`、`seedMode` 与 `runSupport`。新的搜索会取消旧的。错误码 `INVALID_REQUEST`、`INVALID_PAYLOAD`、`SEED_MODE_UNSUPPORTED`、`NO_MATCHING_TARGET`、`NO_REACHABLE_PLAN`、`WORK_LIMIT`、`CANCELLED` |
 | `frlg.eligibility { packageDir, entry, request, planId?, options, nativeCalibration?, verifyCalibration?, continuousCalibration? }` | 与 `frlg.run` 首键前相同的判定，不写盘：`{ canRun, code?, reason }`。返回之前前端不放行启动 |
 | `frlg.exportDiagnostics {}` | 导出最近一次原生失败诊断到日志目录并返回 `{ file }` 文件名。暂无记录、归档过大或读写失败返回 `DIAGNOSTICS_FAILED` |
-| `frlg.stop {}` | 主窗口 Esc 停止当前火叶准备或运行，返回 null。无火叶任务时直接成功 |
 | `frlg.run { …同上, supervision }` | 启动任务，返回 `{ project, plan, seedMode }`，`project` 是本次校准目录或工程目录。带 `planId` 时沿用该方案（请求不同 `PLAN_STALE`，编号失效 `PLAN_EXPIRED`）；不带时只接受 `directMode`。其他错误码：`PACKAGE_INVALID`、`ROUTE_UNSUPPORTED`、`PRECALIBRATION_INVALID`、`PROJECT_FAILED`、`VIDEO_UNAVAILABLE`、`CONTROLLER_LOST`、`SCRIPT_BUSY`、`STOPPED` |
 
 - `nativeCalibration`、`verifyCalibration`、`continuousCalibration` 仅作用于本次请求，布尔值缺省为 `false`。启用 `nativeCalibration` 时 UI 发送 `packageDir: ""`、`entry: "formal"`、`supervision: false`，只传 `options.recordShinyVideo` 与 `options.debugLogOutput`。本机图库缺失或损坏返回 `IMAGES_INVALID`。默认单轮，`verifyCalibration` 按[校正条件](../crates/bdsp_core_gateway/README.md#火红叶绿)复测一次，`continuousCalibration` 逐轮修正。两者同时启用、在脚本入口启用任一项或其他不适用的选项都会返回 `ROUTE_UNSUPPORTED`。切换选项、重新导入和重新搜索均作废旧资格。切页保留编辑内容和同连接的方案，回来后重新核对资格。连接重置作废方案与在途回执。原生启动成功后前端仅保存请求、录像和调试选项，原生校正只在本次任务生效。

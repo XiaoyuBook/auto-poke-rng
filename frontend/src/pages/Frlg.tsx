@@ -665,7 +665,7 @@ function FrlgForm({ session }: { session: number }) {
                     options={[{ v: 'single', l: '单轮' }, { v: 'verify', l: '复测一次' }, { v: 'continuous', l: '连续' }]} label="校准方式" />
                 </div>
                 {calibration === 'continuous' && (
-                  <div className="dim">连续模式按普通唯一解校正，反查无解时沿用当前时序重开，连续三轮无解即停。单轮和复测一次遇无解即停。遇闪、多解或对齐时保留现场。主窗可按 Esc 停止。</div>
+                  <div className="dim">连续模式按普通唯一解校正，反查无解时沿用当前时序重开，连续三轮无解即停。单轮和复测一次遇无解即停。遇闪、多解或对齐时保留现场。</div>
                 )}
               </>
             ) : (

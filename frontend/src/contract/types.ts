@@ -848,8 +848,6 @@ export interface Commands {
   /** 新的搜索开始时取消旧的；`frlg.cancelPlan` 取消正在进行的搜索。 */
   'frlg.plan': { req: { request: FrlgPlanRequest }; res: FrlgPlan };
   'frlg.cancelPlan': { req: {}; res: null };
-  /** FR-74：仅停止受理中的火叶任务，无任务时成功返回。 */
-  'frlg.stop': { req: {}; res: null };
   /** 导出最近一次原生校准失败的诊断文件至日志目录。 */
   'frlg.exportDiagnostics': { req: {}; res: { file: string } };
   /** 方案在本机识图库或所选脚本包、入口和选项下能否运行（与 `frlg.run` 首键前检查相同，不写盘）。路线支持见 `FrlgPlan.runSupport`。 */

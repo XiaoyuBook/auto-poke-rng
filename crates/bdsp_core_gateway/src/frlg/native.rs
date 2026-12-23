@@ -319,12 +319,12 @@ impl Run<'_> {
         self.gate.pass().map_err(|e| e.message)
     }
 
-    fn frame(&self, seq: u64, deadline: Instant) -> Result<Arc<RawFrame>, String> {
+    fn frame(&self, seq: u64, deadline: Instant) -> Result<Arc<RawFrame>, init::FreshFrameError> {
         init::fresh_frame(self.gateway, self.generation, seq, self.gate, || {
-            self.check()?;
+            self.check().map_err(init::FreshFrameError::Failed)?;
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                return Err("等待可解码的新画面超时".into());
+                return Err(init::FreshFrameError::Deadline);
             }
             Ok(left.as_millis().max(1) as u64)
         })
@@ -451,7 +451,11 @@ impl Run<'_> {
                 );
                 continue;
             }
-            let frame = self.frame(meta.frame_seq, deadline)?;
+            let frame = match self.frame(meta.frame_seq, deadline) {
+                Ok(frame) => frame,
+                Err(init::FreshFrameError::Deadline) => return Ok(None),
+                Err(init::FreshFrameError::Failed(reason)) => return Err(reason),
+            };
             if frame.frame_seq <= seq || frame.captured_at_ms <= captured {
                 continue;
             }
@@ -774,7 +778,11 @@ impl Run<'_> {
             .frames
             .latest_meta(self.generation)
             .map_err(|e| e.to_string())?;
-        let frame = self.frame(meta.frame_seq, ready_deadline)?;
+        let frame = match self.frame(meta.frame_seq, ready_deadline) {
+            Ok(frame) => frame,
+            Err(init::FreshFrameError::Deadline) => return Err("等待可解码的新画面超时".into()),
+            Err(init::FreshFrameError::Failed(reason)) => return Err(reason),
+        };
         let view = frame_image(&frame).map_err(|e| e.to_string())?;
         if self.score(view, "抓捕就绪")? <= 95 || self.score(view, "我方HP")? < 95 {
             return Err("请确认抓捕菜单和队首 HP".into());
@@ -1244,6 +1252,119 @@ fn delayed_frames_cannot_authorize_new_input() {
         }
         last = hub.latest_meta(generation).unwrap().frame_seq;
     }
+}
+
+#[test]
+fn delayed_good_frame_returns_none_then_a_later_map_window_can_match() {
+    use std::thread;
+    use video_hub::{PixelFormat, PlaneLayout};
+
+    let dir = tempfile::tempdir().unwrap();
+    let gateway = CoreGateway::new(crate::GatewayOptions::new(
+        dir.path(),
+        dir.path().join("scripts"),
+    ))
+    .unwrap();
+    let hub = gateway.frame_hub();
+    let generation = hub.generation();
+    let bytes = Arc::new(vec![0; 1920 * 1080]);
+    let publish = |seq: u64, captured_at_ms: u64| {
+        hub.publish(Arc::new(RawFrame {
+            source_id: "解码延迟回放".into(),
+            frame_seq: seq,
+            frame_id: seq,
+            video_generation: generation,
+            captured_at_ms,
+            width: 1920,
+            height: 1080,
+            pixel_format: PixelFormat::Gray8,
+            planes: vec![PlaneLayout {
+                offset: 0,
+                stride: 1920,
+            }],
+            bytes: bytes.clone(),
+        }))
+        .unwrap();
+    };
+    let first_capture = video_hub::monotonic_ms();
+    publish(1, first_capture);
+    let cancel = arbiter::CancelSource::new();
+    let token = cancel.token();
+    let gate = RunGate::new(&token, &|| Ok(()));
+    let job = blocked_launch(dir.path());
+    let init = init::unknown_screen_fixture(dir.path());
+    let mut sink = init::Offline;
+    let run = Run {
+        job: &job,
+        gateway: &gateway,
+        generation,
+        gate: &gate,
+        video: &VideoWatch::default(),
+        init: &init,
+        sink: &mut sink,
+        round: 0,
+        buffer_ms: None,
+        misses: 0,
+        shoulder: None,
+    };
+
+    // SPEC-FRLG：抓获后地图确认允许前一个窗口耗尽，后续 B 窗口仍要继续等图。
+    init::delay_next_fresh_frame(Duration::from_millis(150));
+    let first_hub = hub.clone();
+    let first_bytes = bytes.clone();
+    let first = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(5));
+        first_hub
+            .publish(Arc::new(RawFrame {
+                source_id: "解码延迟回放".into(),
+                frame_seq: 2,
+                frame_id: 2,
+                video_generation: generation,
+                captured_at_ms: video_hub::monotonic_ms(),
+                width: 1920,
+                height: 1080,
+                pixel_format: PixelFormat::Gray8,
+                planes: vec![PlaneLayout {
+                    offset: 0,
+                    stride: 1920,
+                }],
+                bytes: first_bytes,
+            }))
+            .unwrap();
+    });
+    assert_eq!(run.observe_timed("", 100, |_| Ok(Some(()))).unwrap(), None);
+    first.join().unwrap();
+    init::delay_next_fresh_frame(Duration::ZERO);
+
+    let base = video_hub::monotonic_ms() + 1000;
+    let second_hub = hub.clone();
+    let second = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(5));
+        let frame = |seq, captured_at_ms| RawFrame {
+            source_id: "地图窗口回放".into(),
+            frame_seq: seq,
+            frame_id: seq,
+            video_generation: generation,
+            captured_at_ms,
+            width: 1920,
+            height: 1080,
+            pixel_format: PixelFormat::Gray8,
+            planes: vec![PlaneLayout {
+                offset: 0,
+                stride: 1920,
+            }],
+            bytes: Arc::new(vec![0; 1920 * 1080]),
+        };
+        second_hub.publish(Arc::new(frame(3, base + 1))).unwrap();
+        thread::sleep(Duration::from_millis(100));
+        second_hub.publish(Arc::new(frame(4, base + 101))).unwrap();
+    });
+    assert!(
+        run.observe_timed("", 500, |_| Ok(Some(())))
+            .unwrap()
+            .is_some()
+    );
+    second.join().unwrap();
 }
 
 #[test]

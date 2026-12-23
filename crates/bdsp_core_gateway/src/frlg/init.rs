@@ -8,7 +8,7 @@ use frlg_automation::initialization::{self, Device, Key, Observation, Screen, vi
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use table_and_logs::{LogLevel, LogMessage};
@@ -393,6 +393,31 @@ struct Port<'a> {
     scores: String,
 }
 
+/// 读帧时把期限耗尽与视频故障分开，观察循环只吞掉前者。
+#[derive(Debug)]
+pub(super) enum FreshFrameError {
+    Deadline,
+    Failed(String),
+}
+
+#[cfg(test)]
+static TEST_FRESH_FRAME_DELAY: Mutex<Option<Duration>> = Mutex::new(None);
+
+#[cfg(test)]
+// 测试专用：模拟 MJPG 好帧在物化阶段耗时，验证期限判定不把它升级为视频故障。
+pub(super) fn delay_next_fresh_frame(delay: Duration) {
+    *TEST_FRESH_FRAME_DELAY.lock().unwrap() = Some(delay);
+}
+
+impl std::fmt::Display for FreshFrameError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Deadline => f.write_str("等待新画面或识别超时，请手动检查"),
+            Self::Failed(reason) => f.write_str(reason),
+        }
+    }
+}
+
 // FR-78 / AUT.3：坏 MJPG 会让总线退回旧像素。记住本次要求的最低序号，
 // 用原步骤的剩余毫秒等下一帧，禁止旧帧重新授权发键。换源或改尺寸立即停机。
 pub(super) fn fresh_frame(
@@ -400,22 +425,33 @@ pub(super) fn fresh_frame(
     generation: u64,
     seq: u64,
     gate: &RunGate<'_>,
-    remaining: impl Fn() -> Result<u64, String>,
-) -> Result<Arc<RawFrame>, String> {
+    remaining: impl Fn() -> Result<u64, FreshFrameError>,
+) -> Result<Arc<RawFrame>, FreshFrameError> {
     let hub = gateway.frames.as_ref();
-    let wake = hub.frame_wake().ok_or("采集源没有新帧通知")?;
+    let wake = hub
+        .frame_wake()
+        .ok_or_else(|| FreshFrameError::Failed("采集源没有新帧通知".into()))?;
     loop {
         let version = wake.version();
-        gate.pass().map_err(|e| e.message)?;
-        let frame = hub.latest(generation).map_err(|e| e.to_string())?;
+        gate.pass()
+            .map_err(|e| FreshFrameError::Failed(e.message))?;
+        let frame = hub
+            .latest(generation)
+            .map_err(|e| FreshFrameError::Failed(e.to_string()))?;
+        #[cfg(test)]
+        // 按需解码在这里完成，延迟发生后仍须由 remaining 区分软期限与真实故障。
+        if let Some(delay) = TEST_FRESH_FRAME_DELAY.lock().unwrap().take() {
+            std::thread::sleep(delay);
+        }
         if frame.video_generation != generation
             || (frame.width, frame.height) != (super::FRAME_WIDTH, super::FRAME_HEIGHT)
         {
-            return Err(format!(
+            return Err(FreshFrameError::Failed(format!(
                 "视频采集换代或尺寸变化 {}×{}",
                 frame.width, frame.height
-            ));
+            )));
         }
+        // SPEC-FRLG：按需解码可能在 hub.latest 返回好帧后才越过期限，期限耗尽只结束当前观察窗口。
         let left = remaining()?;
         if frame.frame_seq >= seq {
             return Ok(frame);
@@ -429,11 +465,11 @@ pub(super) fn fresh_frame(
 }
 
 impl Port<'_> {
-    fn remaining(&self, deadline: u64) -> Result<u64, String> {
-        self.check()?;
+    fn remaining(&self, deadline: u64) -> Result<u64, FreshFrameError> {
+        self.check().map_err(FreshFrameError::Failed)?;
         let remaining = deadline.saturating_sub(self.now_ms());
         if remaining == 0 {
-            return Err("等待新画面或识别超时，请手动检查".into());
+            return Err(FreshFrameError::Deadline);
         }
         Ok(remaining)
     }
@@ -442,6 +478,7 @@ impl Port<'_> {
         fresh_frame(self.gateway, self.generation, seq, self.gate, || {
             self.remaining(deadline)
         })
+        .map_err(|error| error.to_string())
     }
 
     fn analyze(
@@ -461,7 +498,8 @@ impl Port<'_> {
         if (frame.width, frame.height) != (super::FRAME_WIDTH, super::FRAME_HEIGHT) {
             return Err(format!("采集尺寸变化 {}×{}", frame.width, frame.height));
         }
-        self.remaining(deadline)?;
+        self.remaining(deadline)
+            .map_err(|error| error.to_string())?;
         // 在运行线程按块合作取消，收尾和排空都不会遗留后台匹配。
         #[cfg(test)]
         if let Some(hook) = self.gateway.frlg.init_match_hook.lock().unwrap().take() {
@@ -473,7 +511,11 @@ impl Port<'_> {
             self.templates,
             &mut scores,
             home_only,
-            || self.remaining(deadline).map(|_| ()),
+            || {
+                self.remaining(deadline)
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
+            },
         );
         if let Some(trace) = &self.gate.trace {
             trace.frame(&frame);
@@ -485,7 +527,8 @@ impl Port<'_> {
         if !scores.is_empty() {
             self.scores = format!("{frame_id}{scores}");
         }
-        self.remaining(deadline)?;
+        self.remaining(deadline)
+            .map_err(|error| error.to_string())?;
         result
     }
 
@@ -516,7 +559,9 @@ impl Device for Port<'_> {
         let wake = hub.frame_wake().expect("实时总线提供帧通知");
         loop {
             let version = wake.version();
-            let remaining = self.remaining(deadline)?;
+            let remaining = self
+                .remaining(deadline)
+                .map_err(|error| error.to_string())?;
             let meta = hub
                 .latest_meta(self.generation)
                 .map_err(|e| e.to_string())?;
@@ -548,7 +593,8 @@ impl Device for Port<'_> {
     }
 
     fn latest(&mut self, deadline: u64, home_only: bool) -> Result<Screen, String> {
-        self.remaining(deadline)?;
+        self.remaining(deadline)
+            .map_err(|error| error.to_string())?;
         let meta = self
             .gateway
             .frames
@@ -1296,5 +1342,46 @@ mod tests {
             )
             .unwrap();
         }
+    }
+
+    #[test]
+    fn deadline_after_materializing_a_good_frame_is_a_soft_timeout() {
+        let dir = tempfile::tempdir().unwrap();
+        let gateway = CoreGateway::new(crate::GatewayOptions::new(
+            dir.path(),
+            dir.path().join("scripts"),
+        ))
+        .unwrap();
+        let hub = gateway.frames.as_ref();
+        let generation = hub.generation();
+        hub.publish(Arc::new(gray_frame(generation, vec![0; 1920 * 1080])))
+            .unwrap();
+        let token = arbiter::CancelSource::new().token();
+        let gate = RunGate::new(&token, &|| Ok(()));
+        // SPEC-FRLG：按需解码可能在 hub.latest 返回好帧后才越过期限，观察者应结束本窗口，
+        // 让捕获后的地图确认继续尝试后续窗口，而不是把正常期限耗尽升级为视频故障。
+        let result = fresh_frame(&gateway, generation, 1, &gate, || {
+            std::thread::sleep(Duration::from_millis(20));
+            Err(FreshFrameError::Deadline)
+        });
+        assert!(matches!(result, Err(FreshFrameError::Deadline)));
+    }
+
+    #[test]
+    fn failed_mjpg_materialization_remains_a_hard_read_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let gateway = CoreGateway::new(crate::GatewayOptions::new(
+            dir.path(),
+            dir.path().join("scripts"),
+        ))
+        .unwrap();
+        let hub = gateway.frames.as_ref();
+        let generation = hub.generation();
+        hub.publish_pending_jpeg_for_test(generation, 1, 1920, 1080, Arc::from([1_u8, 2, 3]), None)
+            .unwrap();
+        let token = arbiter::CancelSource::new().token();
+        let gate = RunGate::new(&token, &|| Ok(()));
+        let result = fresh_frame(&gateway, generation, 1, &gate, || Ok(100));
+        assert!(matches!(result, Err(FreshFrameError::Failed(reason)) if reason == "NO_FRAMES"));
     }
 }
