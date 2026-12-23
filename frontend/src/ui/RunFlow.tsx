@@ -6,7 +6,7 @@ import { phaseLabel } from '../lib/phase';
 import { I, Spinner } from './icons';
 import { FlowMotion } from './flow-motion';
 import { useNow } from './common';
-import { BigNum, TONE_ICON, type ReportTone } from './run';
+import { TONE_ICON, type ReportTone } from './run';
 
 /** 流程里的一步。`phases` 是后端阶段，几个连续阶段可以合成一步。 */
 export interface FlowStep { key: string; label: string; phases: Phase[] }
@@ -40,6 +40,8 @@ export function stepStates(count: number, current: number, { stopped, skipBefore
   return Array.from({ length: count }, (_, i) => i === current ? (stopped ? 'stop' : 'cur') : i < skipBefore ? 'skip' : i < current && !pending.includes(i) ? 'done' : 'todo');
 }
 
+/** 当前阶段的进度环周长（r = 10.5 的圆）。 */
+const RING = 2 * Math.PI * 10.5;
 /** 每一步最多直接列出的经过条数，更早的在本轮日志里看。 */
 const NOTE_LIMIT = 2;
 
@@ -73,10 +75,17 @@ export function RunFlow({ steps, phase, stopped, tone = '', skipBefore, pending 
             <li key={s.key} className={`step ${state}${state === 'stop' && tone ? ' ' + tone : ''}`} data-step={s.key} data-tour={s.key === 'search' ? 'run-locked' : undefined}
               aria-current={state === 'cur' || state === 'stop' ? 'step' : undefined} style={{ '--i': i } as CSSProperties}>
               <span className="step-dot">
-                {state === 'stop' && <Stop s={13} />}
+                {state === 'done' && <I.check s={11} />}
+                {state === 'stop' && <Stop s={12} />}
+                {/* 没有可量化进度的阶段用一段转动的弧表示仍在进行 */}
+                {state === 'cur' && ratio === undefined && <svg className="ph-ring ph-spin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" /></svg>}
+                {state === 'cur' && ratio !== undefined && (
+                  <svg className="ph-ring" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10.5" />
+                    {ratio > 0 && <circle cx="12" cy="12" r="10.5" className="ph-ring-v" strokeDasharray={RING} strokeDashoffset={RING * (1 - ratio)} />}
+                  </svg>
+                )}
               </span>
-              {/* 正在进行的一步沿着流程线往下点亮。没有可量化进度时只有一点光往下走，表示仍在进行 */}
-              {state === 'cur' && <span className="step-line" aria-hidden="true">{ratio === undefined ? <i className="step-pulse" /> : ratio > 0 && <i className="step-fill" style={{ height: `${ratio * 100}%` }} />}</span>}
               <div className="step-b">
                 {body && <div className="step-open">{body}</div>}
                 <div className="step-r">
@@ -140,7 +149,7 @@ export function PhaseTrail({ task, steps }: { task: TaskView; steps: FlowStep[] 
   const step = steps.find((s) => s.phases.includes(task.phase));
   const past = step?.phases.filter((p) => p !== task.phase && task.phaseTimes?.[p] !== undefined) ?? [];
   if (!past.length) return null;
-  return <ul className="trail">{past.map((p) => <li key={p}>{phaseLabel(p)}{typeof task.phaseTimes![p] === 'number' && <span className="num">{fmtElapsed(task.phaseTimes![p]!)}</span>}</li>)}</ul>;
+  return <ul className="trail">{past.map((p) => <li key={p}><I.check s={11} />{phaseLabel(p)}{typeof task.phaseTimes![p] === 'number' && <span className="num">{fmtElapsed(task.phaseTimes![p]!)}</span>}</li>)}</ul>;
 }
 
 /**
@@ -158,7 +167,7 @@ const VARIES: ReadonlySet<Phase> = new Set(['advance']);
 export function PhaseClock({ since }: { since?: number | null }) {
   useNow(250, typeof since === 'number');
   if (typeof since !== 'number') return null;
-  return <BigNum label="已用" text={fmtDuration(Math.max(0, Date.now() - since), false)} />;
+  return <div className="big mono"><small>已用</small>{fmtDuration(Math.max(0, Date.now() - since), false)}</div>;
 }
 export function PhasePace({ task }: { task: TaskView }) {
   const since = task.phaseSince, last = VARIES.has(task.phase) ? undefined : task.lastPhaseTimes?.[task.phase];
@@ -166,8 +175,7 @@ export function PhasePace({ task }: { task: TaskView }) {
   const { fill, mark } = typeof since === 'number' ? phasePace(Date.now() - since, last) : { fill: 0, mark: undefined };
   return (
     <div className={'pace' + (mark === undefined ? ' free' : '')}>
-      <div className="ticks"><i style={mark === undefined ? undefined : { transform: `scaleX(${fill})` }} /></div>
-      {mark !== undefined && <b style={{ left: `${mark * 100}%` }} />}
+      <div className="pace-bar"><i style={mark === undefined ? undefined : { transform: `scaleX(${fill})` }} />{mark !== undefined && <b style={{ left: `${mark * 100}%` }} />}</div>
       {mark !== undefined && <span className="pace-l num" style={{ right: `${(1 - mark) * 100}%` }}>上次 {fmtElapsed(last!)}</span>}
     </div>
   );

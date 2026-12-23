@@ -178,15 +178,13 @@ describe('校正与测种眨眼进度属性', () => {
         const topHtml = renderToStaticMarkup(createElement(TopBar, { onPreview: () => {}, monitorOpen: true, onToggleMonitor: () => {} }));
         const monHtml = renderToStaticMarkup(createElement(Monitor, { onPreview: () => {} }));
         const counter = `${done}/${total}`;
-        // 大数字里已数和总数分两种样式，去掉这层标签再比对
-        const plain = (html: string) => html.replace(/<\/?em>/g, '');
-        const hasBigCounter = plain(huntHtml).includes(`<small>眨眼</small>${counter}`);
+        const hasBigCounter = huntHtml.includes(`<small>眨眼</small>${counter}`);
         // 展开步骤里的眨眼格：已数到的格子数必须等于 done，总格数等于 total。
         const track = huntHtml.match(/class="blinks"[^>]*>([\s\S]*?)<\/div>/)?.[1];
         const hasBlinkTrack = track !== undefined && (track.match(/<span/g) ?? []).length === total && (track.match(/class="on"/g) ?? []).length === done;
-        // 计数和流程线的进度都要落在正在进行的那一步里，不能挂到别的步骤上。
+        // 计数和进度环都要落在正在进行的那一步里，不能挂到别的步骤上。
         const current = huntHtml.split('<li class="step ').slice(1).filter((li) => li.startsWith('cur"'));
-        const hasStepBlink = current.length === 1 && plain(current[0]).includes(`<small>眨眼</small>${counter}`) && current[0].includes('class="step-line"') && !current[0].includes('step-pulse') && current[0].includes('step-fill') === done > 0;
+        const hasStepBlink = current.length === 1 && current[0].includes(`<small>眨眼</small>${counter}`) && current[0].includes('ph-ring"');
         const hasBeaconCounter = topHtml.includes(`<span class="cd mono">${counter}</span>`);
         const hasMonitorPill = monHtml.includes(`眨眼 <b class="num">${counter}</b>`);
 

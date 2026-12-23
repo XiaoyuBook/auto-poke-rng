@@ -72,8 +72,7 @@ describe('过了触发帧后继续显示距目标', () => {
     expect(metric(html, '当前 Adv')).toBe(fmtInt(700));
     expect(metric(html, '距目标')).toBe(fmtInt(60));
     expect(html).not.toContain('<dt>距触发</dt>');
-    // 前导零和零头各有样式，去掉这层标签再比对
-    expect(html.replace(/<\/?(i|em)>/g, '')).toMatch(/data-testid="countdown"><small>距目标 · 预计<\/small>00:(29\.\d|30\.0)</);
+    expect(html).toMatch(/data-testid="countdown"><small>距目标 · 预计<\/small>00:(29\.\d|30\.0)</);
     const top = renderToStaticMarkup(createElement(TopBar, { onPreview: () => {}, monitorOpen: false, onToggleMonitor: () => {} }));
     expect(top).toMatch(/<span class="cd mono">00:(29\.\d|30\.0)</);
     close();

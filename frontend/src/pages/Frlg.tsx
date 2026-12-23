@@ -788,8 +788,7 @@ function FrlgRun({ tint, shiny, tile, title, meta, stopping, stopControl, steps 
           {steps.map((s, i) => (
             <li key={s.key} className={'step ' + (s.done ? 'done' : 'cur')} data-step={s.key} data-tour={s.key === 'plan' ? 'run-locked' : undefined}
               aria-current={s.done ? undefined : 'step'} style={{ '--i': i } as CSSProperties}>
-              <span className="step-dot" />
-              {!s.done && <span className="step-line" aria-hidden="true"><i className="step-pulse" /></span>}
+              <span className="step-dot">{s.done && <I.check s={11} />}</span>
               <div className="step-b">{s.done ? <div className="step-r"><span className="step-l">{s.label}</span><div className="step-v">{s.body}</div></div> : <div className="step-open">{s.body}</div>}</div>
             </li>
           ))}

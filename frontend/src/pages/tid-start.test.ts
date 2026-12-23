@@ -138,7 +138,7 @@ it('等待页迟激活时立即显示剩余时间，跨日仍保留取名预计�
   const { type, props } = render([], TidPage);
   const slots: Slot[] = [], clock: Slot[] = [];
   const card = () => nodes(render(slots, () => (type as (p: Element['props']) => ReactNode)(props)));
-  const countdown = () => render(clock, () => Countdown({ task, label: '取名' })).props.text;
+  const countdown = () => render(clock, () => Countdown({ task, label: '取名' })).props.children[1];
   const arrival = () => {
     const metric = card().find(n => n.type === 'div' && n.props.children?.[0]?.props?.children === '预计到达')!;
     return metric.props.title;
