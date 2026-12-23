@@ -335,6 +335,11 @@ pub fn recognize(
             return Ok(User);
         }
     }
+    // H30：待机桌面标题均值约 50，相关度仍达 0.99。三处标志仅用于唤醒，
+    // 关闭与启动必须等全亮桌面，再按同帧标签判断正在游玩与焦点。
+    if home.hit && home.mean < 100. && online.hit && (play.hit != ready.hit) {
+        return Ok(DimHome);
+    }
     if home.hit && home.mean > 210. && online.hit && online.deviation > 40. {
         let scores = group(&HOME, log)?;
         if scores[0] < 95 || scores[3] >= 90 || scores[4..].iter().any(|&v| v >= 95) {

@@ -70,6 +70,32 @@ fn television_requires_the_menu_and_full_luma_for_cancel() {
     }
 }
 
+// H30：待机 HOME 仍能读到标题和游玩提示，但不足以确认关闭或启动。
+#[test]
+fn dim_home_only_authorizes_wakeup_with_all_three_anchors() {
+    for action in ["play", "ready"] {
+        let names = ["home", "online", action];
+        for percent in [20u16, 25, 30] {
+            for black in [0, 8, 16] {
+                for missing in [None, Some("home"), Some("online"), Some(action)] {
+                    let present: Vec<_> =
+                        names.into_iter().filter(|&n| Some(n) != missing).collect();
+                    let mut gray = fixture(&present);
+                    for v in &mut gray {
+                        *v = (u16::from(*v) * percent / 100) as u8 + black;
+                    }
+                    let got = recognize(&gray, |_| panic!(), &mut String::new()).unwrap();
+                    if missing.is_some() {
+                        assert_eq!(got, Screen::Unknown);
+                    } else {
+                        assert_eq!(got, Screen::DimHome, "{action} {percent}% +{black}");
+                    }
+                }
+            }
+        }
+    }
+}
+
 // H18：待机标题峰值仅为正常画面的四分之一，相关度仍有 0.99。
 // 这时第一个手柄事件可能只唤醒主机，不能据此认定可以直接按 A 读档。
 #[test]

@@ -469,6 +469,9 @@ G 取自上述 173 个提交中可定位的源码差异和回归。日期取首�
 
 |编号|来源 / 级别|最小输入及根因|引入|状态、修复和回归|HW|
 |---|---|---|---|---|---|
+|H30|H 12-23 / P1|待机 HOME 标题相关度 0.993，游玩提示 0.992，亮度约 50，启动超时|新，ee1ec0b0，复现于 9C9DF41A19D5|仅覆盖游戏内待机。桌面三处标志齐全时按一次 LCLICK 并复核亮屏。[亮度与遮挡](../crates/frlg_automation/src/initialization/vision/tests.rs)、[吞键和延迟](../crates/frlg_automation/tests/initialization.rs)与实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H29|H 12-23 / P1|正式轮 HOME 松键后 12 ms 仍采到游戏帧，桌面尚未显示就报跳行|新，H28 候选 C62A19CC82A8|模拟跳过了切页延迟。已发 HOME 时保留游戏来源，等桌面稳定。[转场与超时](../crates/frlg_automation/tests/initialization.rs)与实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H28|H 12-23 / P1|大嘴蝠战斗启动，画幅有效却等具体页面 60 秒超时|新，069f29fe，原生入口 c92dee66|已知页测试漏掉战斗。新任务从任意游戏画面回 HOME 重开。[两次直采](../crates/bdsp_core_gateway/src/frlg/native/reader.rs)及[起始画面、丢键与切页](../crates/frlg_automation/tests/initialization.rs)覆盖，战斗、能力页实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
 |H27|H 12-23 / P1|短按从串口提交起算，写出耗时 1 ms 会把 50 ms 按键缩为 49 ms，大延迟可吞掉按键|新，原生校准候选 DD68D13195B4|原测量只覆盖正常写入。按确认时刻保持短按，肩键保留绝对松开时刻。[0～160 ms 写入延迟](../crates/bdsp_core_gateway/src/frlg/native.rs)回归通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
 |H26|H 12-23 / P1|按 Wild 1 搜目标后，按同一方法反查实测三合一磁怪漏掉 Wild 4 的 9748 / 25606|新，原生校准候选 DD68D13195B4|样本仅按全部野生方法测试。按 2.0 遭遇组合表查三种方法，[五种目标搜索条件](../crates/frlg_automation/src/grass.rs)均定位到同一只|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
 |H25|H 12-23 / P1|松键时刻 1000 ms，递增帧号来自按键前，解码晚到让两张旧帧也满足稳定间隔|新，原生校准候选 DD68D13195B4，开场校时 069f29fe|重复帧回归未模拟解码积压。以采集时钟与起始帧的较晚者为界，[新旧采集交错](../crates/bdsp_core_gateway/src/frlg/native.rs)通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|

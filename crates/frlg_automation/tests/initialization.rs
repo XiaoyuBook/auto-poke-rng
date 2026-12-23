@@ -22,6 +22,7 @@ struct Game {
     values: [u8; 4],
     jump: bool,
     direct: bool,
+    intro: bool,
     frozen: bool,
     stale: bool,
     recognition_ms: u64,
@@ -57,6 +58,7 @@ impl Game {
             values: [0; 4],
             jump: false,
             direct: false,
+            intro: false,
             frozen: false,
             stale: false,
             recognition_ms: 0,
@@ -100,17 +102,29 @@ impl Game {
         self.screen
     }
 
+    // H28：模拟采集只在起步阶段将游戏画幅归为同一类，保留真实页面核对首键。
+    fn classify(&self, screen: Screen, home_only: bool) -> Screen {
+        match screen {
+            DimHome | Playing | Closed | Close | User => screen,
+            Unknown if !self.game_visible => Unknown,
+            _ if home_only => InGame,
+            _ => screen,
+        }
+    }
+
     fn input(&mut self, ms: u64, key: Key) {
         let source = self.frame(ms);
         let next = match (source, key) {
-            (Map, Key::Home) => Playing,
+            (_, Key::Home) => Playing,
+            (DimHome, Key::LClick) => Playing,
+            (Close, Key::B) => Playing,
+            (User, Key::B) => Closed,
+            (User, Key::A) if self.intro => Intro,
             (Playing, Key::X) => Close,
             (Close, Key::A) => Closed,
             (Closed, Key::A) if self.direct => Title,
             (Closed, Key::A) => User,
             (User | Intro, Key::A) => Title,
-            (DimTitle, Key::LClick) => Title,
-            (DimTeachyTv, Key::LClick) => TeachyTv,
             (Title, Key::A) => Continue,
             (Continue, Key::A) if self.direct => Map,
             (Continue, Key::A) => Recap,
@@ -159,35 +173,64 @@ impl Game {
     }
 }
 
-// H20：电视在首项停留时启动，只有确认返回地图后才能发 X。
+// H28：战斗停在 Wild GOLBAT appeared!，游戏画幅有效，但具体页面未知。
 #[test]
-fn starting_at_teachy_tv_waits_for_the_map() {
-    let mut dim = Game::new(DimTeachyTv, 1200);
-    initialize(&mut dim, 1, 0).unwrap();
+fn round_zero_returns_home_from_unrecognized_battle() {
+    for capture in [0, 16, 33, 65, 120] {
+        let mut game = Game::new(Unknown, 1200);
+        game.game_visible = true;
+        game.capture_ms = capture;
+        initialize(&mut game, 1, 0).unwrap();
+        assert_eq!(game.keys[0], (Unknown, Key::Home));
+        assert!(game.pressed_at[0] < 500);
+        assert_eq!(game.screen, Map);
+        assert!(!game.held);
+    }
+}
+
+// H28：包括待机、菜单任意行和动画，进入游戏后检查完全相同的存档。
+#[test]
+fn every_game_page_restarts_from_home_before_inspection() {
+    let mut normal = Game::new(Playing, 1200);
+    initialize(&mut normal, 1, 0).unwrap();
     assert_eq!(
-        &dim.keys[..3],
+        &normal.keys[..4],
         &[
-            (DimTeachyTv, Key::LClick),
-            (TeachyTv, Key::B),
-            (Map, Key::X)
+            (Playing, Key::X),
+            (Close, Key::A),
+            (Closed, Key::A),
+            (User, Key::A)
         ]
     );
-    for delayed in [100, 320, 336, 380, 600, 1200, 1850] {
-        for drop_b in [false, true] {
-            let mut game = Game::new(TeachyTv, delayed);
-            game.drop_mask = u32::from(drop_b);
-            let result = initialize(&mut game, 1, 0);
-            assert_eq!(game.keys.first(), Some(&(TeachyTv, Key::B)));
-            if drop_b {
-                assert!(result.is_err());
-                assert_eq!(game.keys, [(TeachyTv, Key::B)]);
-            } else {
-                result.unwrap();
-                assert_eq!(game.keys[1], (Map, Key::X));
-                assert!(game.pressed_at[1] >= game.pressed_at[0] + delayed + 100);
-            }
-            assert_eq!(game.map_moves, 0);
+    for page in [
+        Intro,
+        DimTitle,
+        Title,
+        Continue,
+        Recap,
+        TeachyTv,
+        DimTeachyTv,
+        Map,
+        Items,
+        Keys,
+    ]
+    .into_iter()
+    .chain((0..=6).flat_map(|row| [Menu(row), Options(row, [0; 4])]))
+    {
+        for capture in [0, 16, 33, 65, 120] {
+            let mut game = Game::new(page, 1200);
+            game.capture_ms = capture;
+            initialize(&mut game, 1, 0).unwrap();
+            assert_eq!(game.keys[0], (page, Key::Home));
+            assert_eq!(game.keys[1..], normal.keys);
+            assert_eq!((game.screen, game.map_moves), (Map, 0));
             assert!(!game.held);
+            let mut lost = Game::new(page, 1200);
+            lost.capture_ms = capture;
+            lost.drop_mask = 1;
+            assert!(initialize(&mut lost, 1, 0).is_err());
+            assert_eq!(lost.keys, [(page, Key::Home)]);
+            assert!(!lost.held);
         }
     }
 }
@@ -203,8 +246,9 @@ impl Device for Game {
             Ok(())
         }
     }
-    fn observe(&mut self, after: u64, _: u64) -> Result<Observation, String> {
-        let screen = self.frame(self.now + 20);
+    fn observe(&mut self, after: u64, _: u64, home_only: bool) -> Result<Observation, String> {
+        let page = self.frame(self.now + 20);
+        let screen = self.classify(page, home_only);
         let captured = self.now;
         self.now += self.capture_ms;
         if !self.frozen || self.seq == 0 {
@@ -220,15 +264,14 @@ impl Device for Game {
         Ok(Observation {
             seq: self.seq,
             captured_ms,
-            game_visible: self.game_visible,
             screen,
         })
     }
-    fn latest(&mut self, _: u64) -> Result<Screen, String> {
+    fn latest(&mut self, _: u64, home_only: bool) -> Result<Screen, String> {
         let now = self.now;
         let page = self.frame(now - self.capture_ms);
         self.now = now + self.recognition_ms;
-        Ok(page)
+        Ok(self.classify(page, home_only))
     }
     fn agrees(&mut self, source: Screen) -> Result<bool, String> {
         // 复核结束时，最新可见帧仍比主机时间落后一个采集延迟。
@@ -236,12 +279,12 @@ impl Device for Game {
         let visible = self.frame(now - self.capture_ms);
         self.now = now;
         self.check()?;
-        Ok(!self.moving && visible == source)
+        Ok(!self.moving && self.classify(visible, source == InGame) == source)
     }
     fn fail(&self, _: &str) {}
     fn press(&mut self, source: Screen, key: Key, ms: u64, deadline: u64) -> Result<(), String> {
         frlg_automation::initialization::confirm(self, source, deadline)?;
-        assert_eq!(source, self.screen);
+        assert_eq!(source, self.classify(self.screen, source == InGame));
         self.frame(self.now);
         assert!(
             self.last_capture - self.stable_since.unwrap() >= 100,
@@ -252,11 +295,13 @@ impl Device for Game {
         self.pressed_at.push(self.now);
         assert!(self.now < self.stop && !self.held);
         assert!(self.stable >= if self.screen == Closed { 3 } else { 2 });
-        assert_ne!(self.screen, Unknown);
+        assert_ne!(source, Unknown);
         assert!(
             matches!(
-                (self.screen, key),
-                (DimTitle | DimTeachyTv, Key::LClick)
+                (source, key),
+                (InGame, Key::Home)
+                    | (DimHome, Key::LClick)
+                    | (Close | User, Key::B)
                     | (Map, Key::Home | Key::X)
                     | (Playing, Key::X)
                     | (
@@ -298,63 +343,47 @@ impl Device for Game {
     fn log(&self, _: &str) {}
 }
 
-// H18：待机或淡入中的标题只用左摇杆按下唤醒，等新帧确认可用的标题才操作菜单。
-// 丢失唤醒或用户停止时不能补按 A，避免把系统提示当成游戏菜单。
+// H30：待机桌面只允许一次唤醒，丢键时停在原页，唤醒后按真实状态选择 X 或 A。
 #[test]
-fn dim_title_wakes_once_then_confirms_a_fresh_title() {
-    for latency in [0, 16, 33, 64, 120] {
-        let mut game = Game::new(DimTitle, 1200);
-        game.capture_ms = latency;
-        initialize(&mut game, 0, 9).unwrap();
-        assert_eq!(
-            &game.keys[..3],
-            &[(DimTitle, Key::LClick), (Title, Key::A), (Continue, Key::A)]
-        );
-        assert_eq!(game.screen, Map);
-        for stop in [None, Some(360)] {
-            let mut lost = Game::new(DimTitle, 1200);
-            lost.capture_ms = latency;
-            lost.drop_mask = 1;
-            lost.stop = stop.unwrap_or(u64::MAX);
-            assert!(initialize(&mut lost, 0, 8).is_err());
-            assert!(
-                lost.keys
-                    .iter()
-                    .all(|&(s, k)| (s, k) == (DimTitle, Key::LClick))
-            );
-            assert!(lost.keys.len() <= 1 && !lost.held);
-        }
-    }
-}
-
-// H10：实机停在 PRESS START，旧版流程从图鉴首行启动。入口应只走剩余步骤，
-// 复核前切页、丢键或冷启动到弹窗都不能授权下一键。
-#[test]
-fn start_at_title_or_continue_runs_the_same_remaining_checks() {
-    let mut normal = Game::new(Closed, 1200);
-    initialize(&mut normal, 1, 0).unwrap();
-    for screen in [Title, Continue] {
-        let start = normal.keys.iter().position(|(s, _)| *s == screen).unwrap();
-        for delay in [0, 16, 33, 65] {
-            let mut game = Game::new(screen, 1200);
-            game.capture_ms = delay;
-            initialize(&mut game, 1, 0).unwrap();
-            assert_eq!(game.screen, Map);
-            assert_eq!(game.keys, normal.keys[start..]);
-            assert_eq!(game.keys[0], (screen, Key::A));
-            assert_eq!(game.map_moves, 0);
+fn dim_home_wakes_once_and_rechecks_the_lit_page() {
+    for page in [DimHome, Playing, Closed] {
+        for delay in [320, 600, 1800, 3000] {
+            let mut game = Game::new(DimHome, 1200);
+            game.drop_mask = 1;
+            game.switch_at = Some((delay, page));
+            let result = initialize(&mut game, 1, 0);
+            assert_eq!(game.keys[0], (DimHome, Key::LClick));
+            if page == DimHome {
+                assert!(result.is_err());
+                assert_eq!(game.keys.len(), 1);
+            } else {
+                result.unwrap();
+                assert_eq!(
+                    game.keys[1],
+                    (page, if page == Playing { Key::X } else { Key::A })
+                );
+                assert!(game.pressed_at[1] >= delay + 100);
+            }
             assert!(!game.held);
         }
-        let mut lost = Game::new(screen, 1200);
-        lost.drop_mask = 1;
-        assert!(initialize(&mut lost, 1, 0).is_err());
-        assert_eq!(lost.keys, [(screen, Key::A)]);
     }
 }
 
-// FRLG-01：现成的地图和七个菜单位置均可就地检查，只有 BAG 与 OPTION 可以按 A。
+// H28 / AUT.3：确认画幅后，发 HOME 前若用户已返回桌面，不能切回游戏。
 #[test]
-fn inspect_in_place_from_map_and_menu_rows() {
+fn changing_to_home_before_submission_blocks_home_toggle() {
+    for replacement in [Playing, Closed, Close, User, Unknown] {
+        let mut game = Game::new(Title, 1200);
+        game.review_ms = 7;
+        game.switch_at = Some((125, replacement));
+        assert!(initialize(&mut game, 1, 0).is_err());
+        assert!(game.keys.is_empty() && !game.held);
+    }
+}
+
+// FRLG-01：重开后逐行检查所有记忆光标，主菜单只有 BAG 与 OPTION 可以按 A。
+#[test]
+fn inspect_after_restart_from_map_and_menu_rows() {
     for row in 0..=6 {
         for shortcut in 0..=1 {
             for screen in [Map, Menu(row)] {
@@ -362,11 +391,13 @@ fn inspect_in_place_from_map_and_menu_rows() {
                 game.menu_row = row;
                 initialize(&mut game, shortcut, 0).unwrap();
                 assert_eq!((game.screen, game.map_moves), (Map, 0));
-                assert!(!game.keys.iter().any(|(_, k)| *k == Key::Home));
+                assert_eq!(game.keys[0], (screen, Key::Home));
                 let confirms: Vec<_> = game
                     .keys
                     .iter()
-                    .filter_map(|&(page, k)| (k == Key::A).then_some(page))
+                    .filter_map(|&(page, k)| {
+                        (matches!(page, Menu(_)) && k == Key::A).then_some(page)
+                    })
                     .collect();
                 assert_eq!(
                     confirms,
@@ -386,28 +417,41 @@ fn inspect_in_place_from_map_and_menu_rows() {
     }
 }
 
-// H10：新游戏画面在片头中超过 4 秒才出现标题，纯黑或错源必须零输入并尽快报告。
+// H10 / H28：纯黑或错源零输入。重开后允许完整片头，标题稳定即向前推进。
 #[test]
 fn intro_can_reach_title_without_waiting_out_the_budget() {
+    let mut missing = Game::new(Unknown, 1200);
+    assert!(initialize(&mut missing, 1, 0).unwrap_err().contains("超时"));
+    assert!(missing.keys.is_empty() && missing.now <= 4020);
     for at in [4100, 9000, 30000, 59000] {
-        for visible in [true, false] {
-            let mut game = Game::new(Unknown, 1200);
-            game.game_visible = visible;
-            game.switch_at = Some((at, Title));
-            let outcome = initialize(&mut game, 1, 0);
-            if visible {
-                outcome.unwrap();
-                assert_eq!(game.keys[0], (Title, Key::A));
-                assert!((at + 100..=at + 120).contains(&game.pressed_at[0]));
+        let mut game = Game::new(Closed, 1200);
+        game.drop_mask = 1;
+        game.switch_at = Some((at, Title));
+        initialize(&mut game, 1, 0).unwrap();
+        assert_eq!(game.keys[..2], [(Closed, Key::A), (Title, Key::A)]);
+        assert!((at + 100..=at + 120).contains(&game.pressed_at[1]));
+    }
+}
+
+// H29：正式轮已按 HOME，松键后 12 ms 仍采到游戏。只等桌面稳定，不能再次按 HOME。
+#[test]
+fn submitted_home_waits_through_residual_game_frames() {
+    use frlg_automation::initialization::launch_for_measurement;
+    for delay in [32, 100, 930, 1500, 5800, 6000] {
+        for page in [Unknown, Menu(1), Map, Title] {
+            let mut game = Game::new(page, 1200);
+            game.game_visible = true;
+            game.switch_at = Some((delay, Playing));
+            let result = launch_for_measurement(&mut game, false);
+            if delay >= 6000 {
+                assert!(result.is_err() && game.keys.is_empty());
             } else {
-                let error = outcome.unwrap_err();
-                assert!(
-                    error.contains("超时") && error.contains("视频源"),
-                    "{error}"
-                );
-                assert!(game.keys.is_empty());
-                assert!(game.now <= 4020);
+                result.unwrap();
+                assert_eq!(game.keys[0], (Playing, Key::X));
+                assert!(game.pressed_at[0] >= delay + 100);
+                assert!(!game.keys.iter().any(|(_, key)| *key == Key::Home));
             }
+            assert!(!game.held);
         }
     }
 }
@@ -431,7 +475,7 @@ fn calibrated_restart_waits_for_the_correct_user_and_close_focus() {
                 if from_map {
                     // 第一次重开接在设置检查确认地图之后，保留同一设备已经看到的稳定帧。
                     for _ in 0..6 {
-                        game.observe(0, 4000).unwrap();
+                        game.observe(0, 4000, false).unwrap();
                     }
                 }
                 if dropped + 1 < keys.len() {
@@ -451,15 +495,16 @@ fn calibrated_restart_waits_for_the_correct_user_and_close_focus() {
 fn skip_the_recognized_intro_once() {
     for delay in [0, 32, 100] {
         for dropped in [false, true] {
-            let mut game = Game::new(Intro, 1200);
+            let mut game = Game::new(Closed, 1200);
+            game.intro = true;
             game.capture_ms = delay;
             if dropped {
-                game.drop_mask = 1;
+                game.drop_mask = 1 << 2;
                 game.switch_at = Some((25000, Title));
             }
             initialize(&mut game, 1, 0).unwrap();
-            assert_eq!(&game.keys[..2], &[(Intro, Key::A), (Title, Key::A)]);
-            assert_eq!(game.pressed_at[1] >= 25000, dropped);
+            assert_eq!(&game.keys[2..4], &[(Intro, Key::A), (Title, Key::A)]);
+            assert_eq!(game.pressed_at[3] >= 25000, dropped);
             assert_eq!(game.screen, Map);
         }
     }
@@ -509,13 +554,22 @@ fn wait_out_pre_banner_map_after_loading() {
     }
 }
 
-// FRLG-01：遗留系统弹窗没有本轮操作依据，不能直接确认。
+// FRLG-01：遗留系统弹窗只取消，确认回到对应桌面后才能继续。
 #[test]
-fn restarting_in_a_dialog_sends_no_confirmation() {
-    for screen in [Close, User] {
-        let mut game = Game::new(screen, 1200);
-        assert!(initialize(&mut game, 1, 0).is_err());
-        assert!(game.keys.is_empty(), "{screen:?}");
+fn restarting_in_a_dialog_cancels_before_any_confirmation() {
+    for (screen, next) in [(Close, (Playing, Key::X)), (User, (Closed, Key::A))] {
+        for dropped in [false, true] {
+            let mut game = Game::new(screen, 1200);
+            game.drop_mask = u32::from(dropped);
+            let result = initialize(&mut game, 1, 0);
+            assert_eq!(result.is_err(), dropped);
+            assert_eq!(game.keys[0], (screen, Key::B));
+            if dropped {
+                assert_eq!(game.keys.len(), 1);
+            } else {
+                assert_eq!(game.keys[1], next);
+            }
+        }
     }
 }
 
@@ -570,7 +624,7 @@ fn moving_pixels_cannot_extend_commit_deadline() {
     game.moving = true;
     let error = initialize(&mut game, 1, 0).unwrap_err();
     assert!(error.contains("复核超时"), "{error}");
-    assert!(game.keys.is_empty() && game.now < 5200);
+    assert!(game.keys.is_empty() && game.now < 6200);
 }
 
 #[test]
@@ -659,13 +713,13 @@ fn stale_capture_or_recognition_at_deadline_cannot_authorize_input() {
     game.stale = true;
     assert!(initialize(&mut game, 1, 0).is_err());
     assert!(game.keys.is_empty());
-    // 开场动画共用 60000 ms 期限，采集两帧各 20 ms，第二次识别恰在边界也须拒绝。
-    for recognition_ms in 29979..=29981 {
+    // 回 HOME 的入口限时 4000 ms，采集两帧各 20 ms，第二次识别恰在边界也须拒绝。
+    for recognition_ms in 1979..=1981 {
         let mut game = Game::new(Map, 1200);
         game.recognition_ms = recognition_ms;
-        game.stop = 60100;
+        game.stop = 4100;
         assert!(initialize(&mut game, 1, 0).is_err());
-        assert_eq!(game.keys.len(), usize::from(recognition_ms < 29980));
+        assert_eq!(game.keys.len(), usize::from(recognition_ms < 1980));
         assert!(!game.held);
     }
 }

@@ -19,6 +19,9 @@ pub fn applies(plan: &PlanSummary, options: &RunOptions) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
     Unknown,
+    /// H28：仅在回 HOME 时使用，游戏画幅可以授权 HOME，不能授权游戏内操作。
+    InGame,
+    DimHome,
     Playing,
     Close,
     Closed,
@@ -50,6 +53,8 @@ impl Screen {
             Self::Menu(6) => "EXIT".into(),
             Self::Menu(row) => format!("未知菜单行 {row}"),
             Self::Options(row, values) => format!("OPTION 第 {} 行，四项 {values:?}", row + 1),
+            Self::InGame => "游戏画面".into(),
+            Self::DimHome => "待机 HOME".into(),
             Self::Playing => "HOME 正在游玩".into(),
             Self::Close => "关闭确认（选中关闭）".into(),
             Self::Closed => "HOME 游戏已关闭".into(),
@@ -88,8 +93,6 @@ pub enum Key {
 pub struct Observation {
     pub seq: u64,
     pub captured_ms: u64,
-    /// 当前帧有游戏画幅。只用于区分片头等待与无信号，不能作为按键依据。
-    pub game_visible: bool,
     pub screen: Screen,
 }
 
@@ -99,10 +102,15 @@ pub trait Device {
     fn now_ms(&self) -> u64;
     /// 复核停止、设备代和视频状态，失效返回原因。
     fn check(&self) -> Result<(), String>;
-    /// 等待采集毫秒晚于 after 的新帧，deadline 为绝对毫秒期限。歧义报错，转场返回 Unknown。
-    fn observe(&mut self, after: u64, deadline: u64) -> Result<Observation, String>;
-    /// 用最新可读帧复核动作来源，允许与稳定采样同帧，超出绝对毫秒期限时拒绝。
-    fn latest(&mut self, deadline: u64) -> Result<Screen, String>;
+    /// 等待采集毫秒晚于 after 的新帧，deadline 为绝对毫秒期限。回桌面时只辨认游戏画幅与系统页。
+    fn observe(
+        &mut self,
+        after: u64,
+        deadline: u64,
+        home_only: bool,
+    ) -> Result<Observation, String>;
+    /// 在绝对毫秒期限内复核来源，允许同帧。home_only 与原判定使用相同的画幅规则。
+    fn latest(&mut self, deadline: u64, home_only: bool) -> Result<Screen, String>;
     /// 最后取帧时，仅比对决定所依据的关键区域。缺少依据或区域变化时返回 false。
     fn agrees(&mut self, source: Screen) -> Result<bool, String>;
     /// 通过提交复核后按下并可取消地保持指定毫秒，deadline 为绝对毫秒期限。
@@ -129,7 +137,7 @@ pub fn confirm(device: &mut dyn Device, source: Screen, deadline: u64) -> Result
             }
             return Ok(());
         }
-        let current = device.latest(deadline)?;
+        let current = device.latest(deadline, source == Screen::InGame)?;
         if current != source {
             return Err(format!(
                 "发键前预期 {}，实际 {}，请手动检查",
@@ -157,13 +165,13 @@ impl Run<'_> {
         let mut previous = Screen::Unknown;
         let mut count = 0;
         let mut since = 0;
-        let mut saw_game = false;
+        let home_only = matches!(self.screen, Screen::Unknown | Screen::InGame);
         loop {
             self.device.check()?;
             if self.device.now_ms() >= deadline {
                 return Err("等待超时，请手动检查画面".into());
             }
-            let frame = self.device.observe(after, deadline)?;
+            let frame = self.device.observe(after, deadline, home_only)?;
             self.device.check()?;
             if self.device.now_ms() >= deadline {
                 return Err("识别完成时已超时".into());
@@ -176,18 +184,12 @@ impl Run<'_> {
                 continue;
             }
             let screen = frame.screen;
-            // H10：片头会跨越无信号的 4 秒期限。有游戏画幅时继续等标题，
-            // 画幅本身不授权按键。错源和纯黑无须等满整段启动预算。
-            saw_game |= frame.game_visible || screen != Screen::Unknown;
-            if self.screen == Screen::Unknown && !saw_game && frame.captured_ms - after >= 4000 {
-                return Err("等待超时，4 秒内没有识别到游戏或 HOME，请检查视频源".into());
-            }
-            // H18 / H21：标题淡入和电视淡出都会经过待机的低亮轮廓。只在起点允许
-            // 唤醒，已发键后继续等完整的目标页，避免把过渡帧当成新的起点。
-            if screen == Screen::Unknown
-                || screen == self.screen
-                || (matches!(screen, Screen::DimTitle | Screen::DimTeachyTv)
-                    && self.screen != Screen::Unknown)
+            // H28：首键只认画幅，回桌面途中忽略仍在播放的游戏。重开后的淡入需等全亮。
+            if matches!(
+                screen,
+                Screen::Unknown | Screen::DimTitle | Screen::DimTeachyTv
+            ) || screen == self.screen
+                || (screen == Screen::DimHome && self.screen != Screen::Unknown)
             {
                 count = 0;
                 continue;
@@ -206,10 +208,8 @@ impl Run<'_> {
             // H11 / FRLG-01：读档先露出约 800 ms 的完整地图，随后才滑入地名。此时游戏会吞 X。
             // 要求开菜单前的地图连续覆盖该空档，遮挡即重计；退出菜单交接沿用常规跨度。
             let stable_ms = if screen == Screen::Map
-                && matches!(
-                    self.screen,
-                    Screen::Unknown | Screen::Continue | Screen::Recap
-                ) {
+                && matches!(self.screen, Screen::Continue | Screen::Recap)
+            {
                 1000
             } else {
                 100
@@ -277,43 +277,32 @@ impl Run<'_> {
 
     fn start(&mut self) -> Result<(), String> {
         use Screen::*;
-        // FRLG-01：从当前画面接续。已错过可跳过的星光片头时等游戏自行进入标题。
-        self.step(
-            None,
-            "识别启动画面、静止地图或菜单",
-            60000,
-            |s| {
-                matches!(
-                    s,
-                    Map | Menu(0..=6)
-                        | Playing
-                        | Closed
-                        | Intro
-                        | DimTitle
-                        | Title
-                        | Continue
-                        | Recap
-                        | TeachyTv
-                        | DimTeachyTv
-                        | Items
-                        | Keys
-                        | Options(..)
-                )
-            },
-        )?;
+        // H28 / FRLG-01：每次新任务从存档重开。战斗、菜单、待机和动画都只需游戏画幅。
+        // 已在 HOME 时再按 HOME 会返回游戏。遗留的系统弹窗先取消，再核对目标游戏。
+        self.step(None, "第 0 轮确认游戏画面或 HOME", 4000, |s| {
+            matches!(s, InGame | DimHome | Playing | Closed | Close | User)
+        })?;
+        // H30：系统待机时第一个输入可能只唤亮。只按一次左摇杆，等全亮后重新判断游玩状态。
+        if self.screen == DimHome {
+            self.step(Some(Key::LClick), "亮屏 HOME", 4000, |s| {
+                matches!(s, Playing | Closed)
+            })?;
+        }
+        match self.screen {
+            InGame => self.to(Key::Home, Playing, 6000)?,
+            Close => self.to(Key::B, Playing, 4000)?,
+            User => self.to(Key::B, Closed, 4000)?,
+            _ => {}
+        }
         if self.screen == Playing {
             self.close_game()?;
         }
-        // FRLG-01：标题和读档入口已经处在本次游戏的启动流程中。自检按可见画面前进，
-        // 目标 Seed 的定时留给正式轮，避免重复重开和在封面等待整段 Seed 时间。
-        if self.screen == Closed {
-            self.step(
-                Some(Key::A),
-                "选择用户、开场动画或 PRESS START",
-                60000,
-                |s| matches!(s, User | Intro | Title),
-            )?;
-        }
+        self.step(
+            Some(Key::A),
+            "选择用户、开场动画或 PRESS START",
+            60000,
+            |s| matches!(s, User | Intro | Title),
+        )?;
         if self.screen == User {
             self.step(Some(Key::A), "开场动画或 PRESS START", 60000, |s| {
                 matches!(s, Intro | Title)
@@ -323,11 +312,6 @@ impl Run<'_> {
             // H15：只在星光动画连续确认后跳过一次。按键未生效时仍等自然播放到标题。
             self.to(Key::A, Title, 60000)?;
         }
-        if self.screen == DimTitle {
-            // H18：待机标题可能只消费第一键来恢复亮度。LCLICK 与原版唤醒键一致，
-            // 不确认游戏选项。仍需全亮标题和 PRESS START 同时稳定才发 A。
-            self.to(Key::LClick, Title, 6000)?;
-        }
         if self.screen == Title {
             self.to(Key::A, Continue, 6000)?;
         }
@@ -336,11 +320,7 @@ impl Run<'_> {
                 matches!(s, Recap | Map)
             })?;
         }
-        if self.screen == DimTeachyTv {
-            self.to(Key::LClick, TeachyTv, 6000)?;
-        }
-        // H20：电视首屏只允许取消。未退回地图时不能发送 X 或方向键。
-        if matches!(self.screen, Recap | TeachyTv) {
+        if self.screen == Recap {
             self.to(Key::B, Map, 15000)?;
         }
         if self.screen == Map {
@@ -381,17 +361,11 @@ impl Run<'_> {
 
     fn inspect(&mut self, shortcut: bool, stereo: bool) -> Result<(), String> {
         use Screen::*;
-        // H10：从打开的设置页回到对应菜单行，按实际背包页核对糖果和快捷。
-        if matches!(self.screen, Options(..)) {
-            self.to(Key::B, Menu(5), 4000)?;
-        }
         if shortcut {
-            if !matches!(self.screen, Items | Keys) {
-                self.select_menu(2)?;
-                self.step(Some(Key::A), "ITEMS 或 KEY ITEMS", 4000, |s| {
-                    matches!(s, Items | Keys)
-                })?;
-            }
+            self.select_menu(2)?;
+            self.step(Some(Key::A), "ITEMS 或 KEY ITEMS", 4000, |s| {
+                matches!(s, Items | Keys)
+            })?;
             if self.screen == Keys {
                 self.to(Key::Left, Items, 3000)?;
             }
@@ -401,8 +375,6 @@ impl Run<'_> {
                 3000,
                 |s| s == Keys,
             )?;
-        }
-        if matches!(self.screen, Items | Keys) {
             // FRLG-01：退包黑屏中第二次 B 可能无效。等 BAG 返回，直接逐格走到 OPTION。
             self.to(Key::B, Menu(2), 4000)?;
         }
@@ -443,7 +415,9 @@ pub fn launch_for_measurement(device: &mut dyn Device, from_map: bool) -> Result
     let mut run = Run {
         device,
         seq: 0,
-        screen: if from_map { Map } else { Unknown },
+        // H29 / AUT.3：正式轮已发 HOME，采集卡仍可能送来游戏帧。视作来源页，
+        // 直到新帧确认 HOME 正在游玩才发 X，避免把残留画面当成新的启动请求。
+        screen: if from_map { Map } else { InGame },
     };
     run.step(
         from_map.then_some(Key::Home),
@@ -470,7 +444,7 @@ pub fn needs_tv(shortcut: u8) -> Result<bool, String> {
     }
 }
 
-/// 用冻结的 ECS 快捷目标与 Seed 模式初始化。仅合格且回到地图才允许正式运行。
+/// 用快捷目标与 Seed 模式从 HOME 重开并检查存档。仅合格且回到地图才允许正式运行。
 pub fn initialize(device: &mut dyn Device, shortcut: u8, seed_mode: u8) -> Result<(), String> {
     let settings =
         frlg_rng::seed_mode::seed_mode_settings(seed_mode).ok_or("不支持的 Seed 模式")?;

@@ -2390,7 +2390,7 @@ mod tests {
             state["error"]["message"]
                 .as_str()
                 .unwrap()
-                .contains("静止地图")
+                .contains("第 0 轮确认游戏画面或 HOME")
         );
         assert_eq!(rig.presses(), 0);
     }
@@ -2603,7 +2603,7 @@ mod tests {
             state["error"]["message"]
                 .as_str()
                 .unwrap()
-                .contains("静止地图")
+                .contains("第 0 轮确认游戏画面或 HOME")
         );
         assert_eq!(rig.presses(), 0);
         let image =

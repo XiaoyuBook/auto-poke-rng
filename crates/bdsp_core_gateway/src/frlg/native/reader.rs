@@ -321,6 +321,55 @@ mod tests {
         .unwrap()
     }
 
+    // H28：两次战斗超时的原始帧分别处于待机和亮屏，均应直接进入回 HOME 流程。
+    #[test]
+    fn recorded_battle_allows_only_the_home_entry() {
+        use frlg_automation::initialization::Screen;
+        use vision_ops::pixel::decode_image;
+
+        let Some(dir) = std::env::var_os("FRLG_START_FIXTURES") else {
+            return;
+        };
+        for file in ["start-1797989707182.png", "start-1797989897301.png"] {
+            let bytes = std::fs::read(std::path::Path::new(&dir).join(file)).unwrap();
+            let image = decode_image(&bytes).unwrap();
+            for (home_only, expected) in [(true, Screen::InGame), (false, Screen::Unknown)] {
+                let page = init::recognize(
+                    frame_view(&image),
+                    &Default::default(),
+                    &mut String::new(),
+                    home_only,
+                    || Ok(()),
+                )
+                .unwrap();
+                assert_eq!(page, expected, "{file}");
+            }
+        }
+    }
+
+    // H30：待机桌面三处标志同时命中，只可唤醒。
+    #[test]
+    fn recorded_idle_home_needs_wakeup() {
+        use frlg_automation::initialization::Screen;
+        use vision_ops::pixel::decode_image;
+
+        let Some(dir) = std::env::var_os("FRLG_START_FIXTURES") else {
+            return;
+        };
+        let bytes =
+            std::fs::read(std::path::Path::new(&dir).join("start-1797990897987.png")).unwrap();
+        let image = decode_image(&bytes).unwrap();
+        let got = init::recognize(
+            frame_view(&image),
+            &Default::default(),
+            &mut String::new(),
+            true,
+            || Ok(()),
+        )
+        .unwrap();
+        assert_eq!(got, Screen::DimHome);
+    }
+
     // H19：蓝色招式背景的百变怪两张图得 82/92。只要缺一位名称就没有物种结论。
     #[test]
     fn missing_or_low_letter_never_confirms_a_sprite() {
@@ -405,8 +454,11 @@ mod tests {
             let view = frame_view(&image);
             let gray = init::thumbnail(view).unwrap();
             assert_eq!(vision::tv_screen(gray.bytes()), expected);
-            let (page, _) =
-                init::recognize(view, &Default::default(), &mut String::new(), || Ok(())).unwrap();
+            let page =
+                init::recognize(view, &Default::default(), &mut String::new(), false, || {
+                    Ok(())
+                })
+                .unwrap();
             assert_eq!(page, expected);
         }
     }

@@ -252,8 +252,7 @@ pub(super) fn match_template(
     Ok(best)
 }
 
-// FRLG-01：英文火红的 3:2 画面两边留黑。画幅只用来延长片头观察期，
-// 低亮度暗转、纯黑和全幅彩条均不能独自触发后续动作。
+// H28 / FRLG-01：英文火红两侧留黑。首键 HOME 只要求画幅有内容，过滤纯黑和全幅彩条。
 fn game_visible(gray: &[u8]) -> bool {
     let mut visible = 0;
     for row in gray.chunks_exact(320) {
@@ -278,18 +277,23 @@ pub(super) fn recognize(
     view: ImageView<'_>,
     templates: &Templates,
     scores: &mut String,
+    home_only: bool,
     check: impl Fn() -> Result<(), String>,
-) -> Result<(Screen, bool), String> {
+) -> Result<Screen, String> {
     check()?;
     let gray = thumbnail(view)?;
     check()?;
+    // H28：战斗无菜单锚点，背包也可能停在任意行。重开前无需解析游戏内光标与快捷登记。
+    if home_only && game_visible(gray.bytes()) {
+        scores.push_str(" 已确认游戏画幅");
+        return Ok(Screen::InGame);
+    }
     // AUT.3：同一张原帧同时求完一组候选，避免移动高亮时混入下一帧。
-    let screen = vision::recognize(
+    vision::recognize(
         gray.bytes(),
         |name| match_template(view, &templates[name], &check),
         scores,
-    )?;
-    Ok((screen, game_visible(gray.bytes())))
+    )
 }
 
 // FRLG-01：关键区域使用 320×180 参考坐标。逐行光标单独比较，不能让背景稀释跳行差异。
@@ -325,6 +329,7 @@ fn same_regions(source: Screen, basis: &RawFrame, current: &RawFrame) -> Result<
         }
     }
     let areas: &[[u32; 4]] = match source {
+        DimHome => &[[4, 38, 112, 10], [61, 134, 12, 12], [220, 163, 93, 13]],
         Playing | Closed => &[[4, 38, 112, 10], [50, 99, 28, 10], [220, 163, 93, 13]],
         // FRLG-01：边框只占按钮的一小部分。左右上沿各自复核，换边后丢弃本次确认依据。
         Close => &[
@@ -366,7 +371,7 @@ fn same_regions(source: Screen, basis: &RawFrame, current: &RawFrame) -> Result<
             [185, 107, 42, 12],
             [185, 121, 42, 12],
         ],
-        Unknown => return Ok(false),
+        Unknown | InGame => return Ok(false),
     };
     for &area in areas {
         if !same(area)? {
@@ -411,7 +416,12 @@ impl Port<'_> {
         Ok(frame)
     }
 
-    fn analyze(&mut self, frame: Arc<RawFrame>, deadline: u64) -> Result<(Screen, bool), String> {
+    fn analyze(
+        &mut self,
+        frame: Arc<RawFrame>,
+        deadline: u64,
+        home_only: bool,
+    ) -> Result<Screen, String> {
         self.frame = Some(frame.clone());
         let frame_id = format!(
             "代={} 帧={} 采集={} ms",
@@ -434,6 +444,7 @@ impl Port<'_> {
             frame_image(&frame).map_err(|e| e.to_string())?,
             self.templates,
             &mut scores,
+            home_only,
             || self.remaining(deadline).map(|_| ()),
         );
         if !scores.is_empty() {
@@ -460,7 +471,12 @@ impl Device for Port<'_> {
         self.gate.pass().map_err(|e| e.message)
     }
 
-    fn observe(&mut self, after: u64, deadline: u64) -> Result<Observation, String> {
+    fn observe(
+        &mut self,
+        after: u64,
+        deadline: u64,
+        home_only: bool,
+    ) -> Result<Observation, String> {
         let hub = self.gateway.frames.as_ref();
         let wake = hub.frame_wake().expect("实时总线提供帧通知");
         loop {
@@ -487,17 +503,16 @@ impl Device for Port<'_> {
             if frame.captured_at_ms <= after {
                 continue;
             }
-            let (screen, game_visible) = self.analyze(frame.clone(), deadline)?;
+            let screen = self.analyze(frame.clone(), deadline, home_only)?;
             return Ok(Observation {
                 seq: frame.frame_seq,
                 captured_ms: frame.captured_at_ms,
-                game_visible,
                 screen,
             });
         }
     }
 
-    fn latest(&mut self, deadline: u64) -> Result<Screen, String> {
+    fn latest(&mut self, deadline: u64, home_only: bool) -> Result<Screen, String> {
         self.remaining(deadline)?;
         let meta = self
             .gateway
@@ -505,7 +520,7 @@ impl Device for Port<'_> {
             .latest_meta(self.generation)
             .map_err(|e| e.to_string())?;
         let frame = self.read(meta.frame_seq)?;
-        self.analyze(frame, deadline).map(|(screen, _)| screen)
+        self.analyze(frame, deadline, home_only)
     }
 
     fn agrees(&mut self, source: Screen) -> Result<bool, String> {
@@ -527,7 +542,12 @@ impl Device for Port<'_> {
                 current.width, current.height
             ));
         }
-        let same = same_regions(source, basis, &current)?;
+        // H28：战斗和动画每帧都可能变化，提交 HOME 前只复核画幅，防止已切到系统页。
+        let same = if source == Screen::InGame {
+            game_visible(thumbnail(frame_image(&current).map_err(|e| e.to_string())?)?.bytes())
+        } else {
+            same_regions(source, basis, &current)?
+        };
         self.gate.check_stop().map_err(|e| e.message)?;
         Ok(same)
     }
@@ -635,7 +655,7 @@ impl Initialization {
         view: ImageView<'_>,
         check: impl Fn() -> Result<(), String>,
     ) -> Result<Screen, String> {
-        recognize(view, &self.templates, &mut String::new(), check).map(|v| v.0)
+        recognize(view, &self.templates, &mut String::new(), false, check)
     }
 
     pub(super) fn launch(
@@ -840,12 +860,16 @@ fn recorded_package_and_frames() {
         )
         .unwrap();
         let mut log = String::new();
-        let (got, visible) = recognize(view, &templates, &mut log, || Ok(())).unwrap();
+        let got = recognize(view, &templates, &mut log, false, || Ok(())).unwrap();
         if matches!(
             expected,
             Intro | Title | Continue | Recap | Map | Items | Keys
         ) {
-            assert!(visible, "P{i} 应有游戏画幅");
+            assert_eq!(
+                recognize(view, &templates, &mut String::new(), true, || Ok(())).unwrap(),
+                InGame,
+                "P{i} 应有游戏画幅"
+            );
         }
         let gray = image.resize_box(320, 180).unwrap().to_gray();
         if (51..=59).contains(&i) || !(49..=62).contains(&i) {
@@ -956,7 +980,7 @@ mod tests {
     use super::*;
     use video_hub::{PixelFormat, PlaneLayout};
 
-    // H10：纯黑和全幅测试卡没有游戏信号；画面出现在 3:2 区域才延长等待。
+    // H10：纯黑和全幅测试卡没有游戏信号；画面出现在 3:2 区域才允许回 HOME。
     #[test]
     fn intro_layout_requires_visible_content_and_dark_sidebars() {
         for level in [0, 16, 28, 29, 64, 255] {
@@ -993,9 +1017,14 @@ mod tests {
             )
             .unwrap();
             assert_eq!(
-                recognize(view, &Templates::new(), &mut String::new(), || Ok(()))
-                    .unwrap()
-                    .0,
+                recognize(
+                    view,
+                    &Templates::new(),
+                    &mut String::new(),
+                    false,
+                    || Ok(())
+                )
+                .unwrap(),
                 Screen::Map,
                 "alpha={alpha}"
             );
@@ -1018,7 +1047,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            recognize(view, &Templates::new(), &mut String::new(), || Err(
+            recognize(view, &Templates::new(), &mut String::new(), false, || Err(
                 "已超时".into()
             ))
             .unwrap_err(),
@@ -1123,7 +1152,7 @@ mod tests {
             frame: Some(old),
             scores: String::new(),
         };
-        let observed = port.observe(0, port.now_ms() + 500);
+        let observed = port.observe(0, port.now_ms() + 500, true);
         assert!(
             observed.is_err() && port.scores.is_empty(),
             "{observed:?} {}",

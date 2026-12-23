@@ -616,7 +616,7 @@ export function FrlgPage() {
             </div>
             {native ? (
               <>
-                <div className="dim">英文火红 · Switch 2 · 华蓝洞窟 1F 草丛。队伍留一个空位，队首带甜甜香气，球袋首位放大师球。遇闪保留现场。</div>
+                <div className="dim">英文火红 · Switch 2 · 华蓝洞窟 1F 草丛。队伍留一个空位，队首带甜甜香气，球袋首位放大师球。第 0 轮会从 HOME 重开游戏，未保存的进度会丢失。遇闪停机。</div>
                 {plan && plan.initial_seed.advances > 14400 && (
                   <div className="dim">本方案需要电视推帧。道具首位放神奇糖果，重要道具首位放已登记的 TEACHY TV。</div>
                 )}

@@ -33,7 +33,7 @@
 ## AUT.3：识别结果绑定采集帧；新鲜度和间隔按采集时刻，等待期限按识别完成时刻
 
 **适用**：后台 OCR 或模板识别线程；“连续 N 次稳定”这类计数；观察阶段切换；判闪对话的间隔与等待期限；识别耗时可能超过一帧的路径。
-**防止**：`G08a`、`G08b`、`H08`、`H09`、`H11`、`H16`、`H18`、`H19`、`H20`、`H21`、`H22`、`H25`
+**防止**：`G08a`、`G08b`、`H08`、`H09`、`H11`、`H16`、`H18`、`H19`、`H20`、`H21`、`H22`、`H25`、`H28`、`H29`、`H30`
 **评审时问**：
 - 同一帧（视频代数和帧序号相同）是否只计一次，即使跨了观察阶段？
 - 判断结果是否过期、计算两次对话的间隔时，用的是帧的采集时刻，而不是推理结束的时刻？
@@ -42,7 +42,7 @@
 
 **验证**：让视频停在一帧、OCR 延迟返回，断言不会凑出稳定计数；在推理期间切换阶段或视频代数，断言旧结果被丢弃。普通判闪用可控时钟把采集时刻和推理耗时分别放在 30 秒期限两侧，断言间隔按采集时刻、超时按完成时刻。
 **依据**：R.1、R.4、`SPEC-06`、`SPEC-08`、`SPEC-11`
-**现有回归**：[`managed_starter_rejects_one_stopped_frame_with_delayed_ocr`](../../crates/core_scenarios/tests/starter.rs)、[`observer_rejects_stale_generation_and_detaches_blocked_ocr`](../../crates/bdsp_automation/src/starter.rs)、[`spec11_ordinary_hit_uses_two_timeout_origins`](../../crates/bdsp_automation/src/hunt/tests/judgment.rs)、[`signal_needs_fresh_frames_from_one_continuous_interval`](../../crates/bdsp_core_gateway/src/frlg/startup.rs)、[`wait_out_pre_banner_map_after_loading`](../../crates/frlg_automation/tests/initialization.rs)、[`delayed_frames_cannot_authorize_new_input`](../../crates/bdsp_core_gateway/src/frlg/native.rs)、[`recorded_encounter_requires_visible_species`](../../crates/bdsp_core_gateway/src/frlg/native/reader.rs)、[`starting_at_teachy_tv_waits_for_the_map`](../../crates/frlg_automation/tests/initialization.rs)
+**现有回归**：[`managed_starter_rejects_one_stopped_frame_with_delayed_ocr`](../../crates/core_scenarios/tests/starter.rs)、[`observer_rejects_stale_generation_and_detaches_blocked_ocr`](../../crates/bdsp_automation/src/starter.rs)、[`spec11_ordinary_hit_uses_two_timeout_origins`](../../crates/bdsp_automation/src/hunt/tests/judgment.rs)、[`signal_needs_fresh_frames_from_one_continuous_interval`](../../crates/bdsp_core_gateway/src/frlg/startup.rs)、[`wait_out_pre_banner_map_after_loading`](../../crates/frlg_automation/tests/initialization.rs)、[`delayed_frames_cannot_authorize_new_input`](../../crates/bdsp_core_gateway/src/frlg/native.rs)、[`recorded_encounter_requires_visible_species`](../../crates/bdsp_core_gateway/src/frlg/native/reader.rs)、[`every_game_page_restarts_from_home_before_inspection`](../../crates/frlg_automation/tests/initialization.rs)、[`submitted_home_waits_through_residual_game_frames`](../../crates/frlg_automation/tests/initialization.rs)、[`dim_home_wakes_once_and_rechecks_the_lit_page`](../../crates/frlg_automation/tests/initialization.rs)
 
 ## AUT.4：重开游戏进入下一轮时，重新读取的参数复用启动时的同一套校验；同轮动作沿用本轮冻结参数
 
