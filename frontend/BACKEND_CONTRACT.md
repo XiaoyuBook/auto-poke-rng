@@ -150,7 +150,7 @@ Adv 轴按开始等待、触发、目标三处读数定位。若两段都非空�
 | `SeedConfig` 新字段 | `onePkNpc`（1 PK NPC 校正）、`templateUrl`（已保存模板的原始像素缩略图）、`templateSize`、`locked[]`（不可编辑的字段：`template`/`npc`/`advanced`/`onePkNpc`）、`lockedReason`（显示给玩家的锁定原因）。锁定字段**也要返回实际值**，前端以只读方式展示 |
 | `config.saveSeed { config, mode, templateDraftId?, copyTemplateFrom? }` | `create`：`config.id` 是新文件名，已存在时报错，前端会提示玩家改名；`update`：覆盖同名文件。后端忽略 `locked` 中的字段。模板优先级：`templateDraftId` ＞ `copyTemplateFrom`（新建时复制起点配置的模板）＞ 原有模板。返回保存后的配置，前端会自动选中它 |
 | `config.captureTemplate { configId, rect, frameId, sourceId }` | 从对应来源的原始帧截取 `rect`（源像素），返回 `TemplateDraft { draftId, frameId, sourceId, rect, url }`。提交 `config.saveSeed` 后才更新保存的配置。帧已过期时，提示「换最新帧」 |
-| `config.previewRoi` | `{ configId, roi, threshold, templateDraftId? }`：编辑期临时套用草稿（不落盘），之后 overlay 按草稿出分；`{ clear: true }`：结束编辑或取消，恢复当前生效配置。暂时收起编辑卡用 `{ clear: true, keepDrafts: true }`，仅撤下预览，保留待保存的模板 |
+| `config.previewRoi` | `{ configId, roi, threshold, templateDraftId? }`：编辑期临时套用草稿（不落盘），按草稿推送一次 overlay 后再返回，之后持续按草稿出分。前端据此区分新旧草稿的结果；`{ clear: true }`：结束编辑或取消，恢复当前生效配置。暂时收起编辑弹窗用 `{ clear: true, keepDrafts: true }`，仅撤下预览，保留待保存的模板 |
 | overlay | `matchScore`（**没有有效分数时省略**，不要发 0。前端会显示「待匹配」）、`threshold`（实际使用的阈值）、`matchAt`、`matchRoi`、`matchConfigId`、`matchPreview`（是否来自草稿）、`matchReason`（没有分数的原因，例如「ROI 比模板小」）。分数确实为 0 时照常发送 0 |
 
 御三家专用配置返回 `locked: ['npc','advanced','onePkNpc']`，可标定眼睛模板、ROI 和匹配阈值。固定时序参数在采集时临时套用，不写回文件。

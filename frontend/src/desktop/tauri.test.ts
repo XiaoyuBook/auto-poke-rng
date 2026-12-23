@@ -414,14 +414,16 @@ describe('Tauri 宿主适配器', () => {
       setState(() => ({ seedConfigs: list }));
       await beginSeedEdit('edit', starter.id, 'hunt.seed');
       const field = () => renderToStaticMarkup(createElement(SeedConfigField, { value: starter.id, scope: 'hunt.seed' }));
-      expect(field()).toContain('data-testid="open-template"');
+      expect(field()).toContain('data-testid="tpl-capture"');
       expect(field()).toContain('data-testid="seed-needs-template"');
       openEyeCanvas('template');
       expect(getState().framing).toMatchObject({ mode: 'template', locked: false });
       const oldList = await backend.request('config.listSeed', {});
       setState(() => ({ seedConfigs: oldList }));
       await beginSeedEdit('edit', starter.id, 'hunt.seed');
-      expect(field()).not.toContain('data-testid="open-template"');
+      expect(field()).not.toContain('data-testid="tpl-capture"');
+      openEyeCanvas('template');
+      expect(getState().framing).toMatchObject({ mode: 'roi', locked: true });
     } finally {
       setState(() => previous);
     }

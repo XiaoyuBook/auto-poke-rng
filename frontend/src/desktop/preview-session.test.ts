@@ -32,6 +32,14 @@ describe('仅打开视频源的实时预览', () => {
     vi.useRealTimers();
   });
 
+  it('SPEC-15：眼睛弹窗打开时，监看栏收起也继续取画面；大画布页面仍只取自己的那一份', () => {
+    for (const page of ['hunt', 'static', 'tid', 'ocr', 'label'] as const) for (const open of [true, false]) {
+      const canvas = page === 'ocr' || page === 'label' ? page : null;
+      expect(mainPreviewSurface(page, open, true)).toBe(canvas ?? 'monitor');
+      expect(mainPreviewSurface(page, open, false)).toBe(canvas ?? (open ? 'monitor' : null));
+    }
+  });
+
   it('可见监看栏按 30 FPS 节奏取图，同帧只创建一份 URL，收起即停止，重新展开从最新帧开始', async () => {
     // 帧号和显示序号是独立的 u64。使用超出 JS 安全整数的序号检查 after 原样传回。
     const seq = '9007199254740993';
@@ -43,12 +51,12 @@ describe('仅打开视频源的实时预览', () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     const requestUrl = (index: number) => new URL(String(fetchFrame.mock.calls[index][0]));
 
-    stop = startLivePreview(mainPreviewSurface('static', false), video);
+    stop = startLivePreview(mainPreviewSurface('static', false, false), video);
     await vi.advanceTimersByTimeAsync(1000);
     expect(fetchFrame).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
 
-    stop = startLivePreview(mainPreviewSurface('static', true), video);
+    stop = startLivePreview(mainPreviewSurface('static', true, false), video);
     await vi.advanceTimersByTimeAsync(0);
     const first = getState().frame;
     expect(first).toMatchObject({ sourceId: '7', frameId: '17', frameSequence: seq, sourceWidth: 1920, sourceHeight: 1080 });
@@ -63,7 +71,7 @@ describe('仅打开视频源的实时预览', () => {
     expect(getState().frame).toBe(first);
 
     stop?.();
-    stop = startLivePreview(mainPreviewSurface('static', false), video);
+    stop = startLivePreview(mainPreviewSurface('static', false, false), video);
     const atCollapse = fetchFrame.mock.calls.length;
     await vi.advanceTimersByTimeAsync(1000);
     expect(fetchFrame).toHaveBeenCalledTimes(atCollapse);
@@ -72,7 +80,7 @@ describe('仅打开视频源的实时预览', () => {
     expect(getState().frame).toBeNull();
 
     fetchFrame.mockResolvedValueOnce(jpeg('9007199254741049'));
-    stop = startLivePreview(mainPreviewSurface('static', true), video);
+    stop = startLivePreview(mainPreviewSurface('static', true, false), video);
     await vi.advanceTimersByTimeAsync(0);
     expect(requestUrl(atCollapse).searchParams.has('after')).toBe(false);
     expect(getState().frame?.frameSequence).toBe('9007199254741049');
@@ -84,8 +92,8 @@ describe('仅打开视频源的实时预览', () => {
     const request = vi.fn(async () => ({ sessionId: '9' }));
     const disconnect = connectBackend({ request, subscribe: () => () => {} } as Backend);
     try {
-      expect(mainPreviewSurface(page, false)).toBe(page);
-      stop = startLivePreview(mainPreviewSurface(page, false), video);
+      expect(mainPreviewSurface(page, false, false)).toBe(page);
+      stop = startLivePreview(mainPreviewSurface(page, false, false), video);
       await vi.advanceTimersByTimeAsync(0);
       expect(request).toHaveBeenCalledWith('devices.beginFrameEdit', { sourceId: '7' });
       expect(fetchFrame).toHaveBeenCalledTimes(1);

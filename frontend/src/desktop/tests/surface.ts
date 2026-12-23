@@ -23,7 +23,7 @@ export function mountSurface(hash = '') {
       appendChild(child: { parentNode: HTMLElement | null }) { child.parentNode = node; },
       removeChild(child: { parentNode: HTMLElement | null }) { child.parentNode = null; },
       insertBefore(child: { parentNode: HTMLElement | null }) { child.parentNode = node; },
-      getContext: () => context, focus() {}, setPointerCapture() {},
+      getContext: () => context, querySelector: () => null, focus() {}, setPointerCapture() {},
       getBoundingClientRect: () => ({ x: 0, y: 0, left: 0, top: 0, width: 384, height: 216 }),
       scrollHeight: 1000, clientHeight: 100, scrollTop: 0,
     }) as unknown as HTMLElement;

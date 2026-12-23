@@ -155,10 +155,13 @@ export function measurePreviewSurface(surface: PreviewSurface): PreviewSurfaceSi
   return entry.size;
 }
 
-/** 主窗口同一时刻只有一个实时画布，切换编辑页也需要重新取得受保护的首帧。 */
-export function mainPreviewSurface(page: Page, monitorOpen: boolean): PreviewSurface {
+/**
+ * 主窗口同一时刻只有一个实时画布，切换编辑页也需要重新取得受保护的首帧。
+ * SPEC-15：眼睛弹窗（eyeDialog）要等首帧才能抓拍定格，监看栏收起时也继续取画面。
+ */
+export function mainPreviewSurface(page: Page, monitorOpen: boolean, eyeDialog: boolean): PreviewSurface {
   if (page === 'ocr' || page === 'label') return page;
-  return monitorOpen ? 'monitor' : null;
+  return monitorOpen || eyeDialog ? 'monitor' : null;
 }
 
 const pendingIdleEnds = new WeakMap<object, Promise<void>>();

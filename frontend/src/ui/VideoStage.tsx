@@ -17,7 +17,8 @@ export interface StageRect {
   labelMono?: boolean;
   dashed?: boolean;
   fill?: string;
-  editable?: boolean;
+  /** true：主编辑框，可画、移动和调整；'edges'：只能拖边角调整 */
+  editable?: boolean | 'edges';
   thin?: boolean;
   /** 非编辑框的线宽（像素）；缺省沿用 thin ? 1 : 1.5 */
   lineWidth?: number;
@@ -44,7 +45,7 @@ interface Props {
   sourceWidth?: number;
   sourceHeight?: number;
   rects: StageRect[];
-  /** 允许在空白处拖出新的矩形（替换 editable 矩形） */
+  /** 允许在空白处拖出新的矩形（替换主编辑框） */
   drawable?: boolean;
   onRectChange?: (id: string, r: Rect, final: boolean, frame: PreviewFrame) => void;
   onRectStart?: (frame: PreviewFrame) => void;
@@ -79,7 +80,7 @@ export const VideoStage = forwardRef<StageHandle, Props>(function VideoStage(
     kind: 'pan' | 'draw' | 'move' | 'resize'; id?: string; handle?: Handle; start: Pt; startSrc: Pt;
     startRect?: Rect; startView: View; pinned?: DecodedFrame; release?: () => void; cancelled?: boolean;
   }>(null);
-  const hoverHandle = useRef<Handle | 'move' | null>(null);
+  const hoverHandle = useRef<{ id: string; h: Handle | 'move' } | null>(null);
   const [cursor, setCursor] = useState('crosshair');
   const spaceDown = useRef(false);
   const lastRects = useRef(rects);
@@ -209,7 +210,8 @@ export const VideoStage = forwardRef<StageHandle, Props>(function VideoStage(
       }
       if (r.editable && interactive) {
         const dragging = !!drag.current && drag.current.kind !== 'pan';
-        const activeH = drag.current?.kind === 'resize' ? drag.current.handle : (!dragging ? hoverHandle.current : null);
+        const active = drag.current?.kind === 'resize' ? { id: drag.current.id, h: drag.current.handle } : (!dragging ? hoverHandle.current : null);
+        const activeH = active?.id === r.id ? active.h : null;
         // 1px 暗影外轮廓 + 1px 主题细线，完全落在选区外侧，不遮挡选区内像素
         g.setLineDash([]);
         g.strokeStyle = 'rgba(0, 0, 0, 0.72)';
@@ -387,7 +389,18 @@ export const VideoStage = forwardRef<StageHandle, Props>(function VideoStage(
       && shown.frame.sourceWidth === sw && shown.frame.sourceHeight === sh ? shown : null;
   }
 
-  const editable = rects.find((r) => r.editable);
+  // 主编辑框可以画、移动和调整。只开放边角的框（edges）内部留给主编辑框，套在外面时不抢拖动。
+  const editable = rects.find((r) => r.editable === true);
+  const hitRect = (v: View, p: Pt): { rect: StageRect; h: Handle | 'move' } | null => {
+    const main = editable && hitHandle(v, editable.rect, p);
+    if (editable && main) return { rect: editable, h: main };
+    for (const rect of rects) {
+      if (rect.editable !== 'edges') continue;
+      const h = hitHandle(v, rect.rect, p);
+      if (h && h !== 'move') return { rect, h };
+    }
+    return null;
+  };
   const pinDrag = (next: NonNullable<typeof drag.current>) => {
     drag.current = next;
     if (next.pinned) {
@@ -422,13 +435,13 @@ export const VideoStage = forwardRef<StageHandle, Props>(function VideoStage(
     if (e.button !== 0) return;
     const pinned = currentDisplayed();
     if (editable && pinned) {
-      const h = hitHandle(view.current, editable.rect, p);
-      if (h === 'move') {
-        pinDrag({ kind: 'move', id: editable.id, startRect: editable.rect, pinned, ...base });
+      const hit = hitRect(view.current, p);
+      if (hit?.h === 'move') {
+        pinDrag({ kind: 'move', id: hit.rect.id, startRect: hit.rect.rect, pinned, ...base });
         return;
       }
-      if (h) {
-        pinDrag({ kind: 'resize', id: editable.id, handle: h, startRect: editable.rect, pinned, ...base });
+      if (hit) {
+        pinDrag({ kind: 'resize', id: hit.rect.id, handle: hit.h, startRect: hit.rect.rect, pinned, ...base });
         return;
       }
       if (drawable) {
@@ -452,12 +465,12 @@ export const VideoStage = forwardRef<StageHandle, Props>(function VideoStage(
         if (hoverHandle.current) { hoverHandle.current = null; draw(); }
         return setCursor('grab');
       }
-      const h = editable ? hitHandle(view.current, editable.rect, p) : null;
-      if (h !== hoverHandle.current) {
-        hoverHandle.current = h;
+      const hit = hitRect(view.current, p);
+      if (hit?.h !== hoverHandle.current?.h || hit?.rect.id !== hoverHandle.current?.id) {
+        hoverHandle.current = hit && { id: hit.rect.id, h: hit.h };
         draw();
       }
-      setCursor(h ? CURSORS[h] : drawable ? 'crosshair' : 'grab');
+      setCursor(hit ? CURSORS[hit.h] : drawable ? 'crosshair' : 'grab');
       return;
     }
     if (d.kind === 'pan') {
@@ -526,7 +539,8 @@ export const VideoStage = forwardRef<StageHandle, Props>(function VideoStage(
     const step = e.shiftKey ? 10 : 1;
     const r = editable.rect;
     const k = e.key;
-    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) return;
+    // 还没画出框时方向键没有可移动的对象。
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k) || r.w <= 0 || r.h <= 0) return;
     e.preventDefault();
     const dx = k === 'ArrowLeft' ? -step : k === 'ArrowRight' ? step : 0;
     const dy = k === 'ArrowUp' ? -step : k === 'ArrowDown' ? step : 0;

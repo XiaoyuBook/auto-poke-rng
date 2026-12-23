@@ -5,6 +5,7 @@ import { App } from '../App';
 import type { BackendEvent, Devices, PreviewFrame } from '../contract/types';
 import { getState, setState, usePreviewFrame, useStore } from '../store';
 import { Monitor, Rail } from '../ui/Shell';
+import { FramingWorkspace } from '../ui/Framing';
 import { VideoStage } from '../ui/VideoStage';
 
 const counts = vi.hoisted(() => ({ listeners: 0, selectors: 0, commits: 0 }));
@@ -173,19 +174,23 @@ it.each(['monitor', 'preview', 'label', 'ocr', 'framing'] as const)('帧消费�
   const unrelated = vi.fn(() => 0);
   function Other() { useStore(unrelated); return null; }
   const send = async (event: BackendEvent) => act(async () => { backend.receive!(event); });
-  const stage = vi.spyOn(VideoStage as unknown as { render: (props: { frame: PreviewFrame | null }) => unknown }, 'render');
-  const displayed = () => stage.mock.lastCall?.[0].frame;
+  const stage = vi.spyOn(VideoStage as unknown as { render: (props: { frame: PreviewFrame | null; ariaLabel?: string }) => unknown }, 'render');
+  // 眼睛弹窗盖在监看栏上，两块画布同时在；弹窗的画布按名称取。
+  const displayed = () => (page === 'framing'
+    ? [...stage.mock.calls].reverse().find(([props]) => props.ariaLabel?.startsWith('框选'))
+    : stage.mock.lastCall)?.[0].frame;
   try {
-    await act(async () => root.render(createElement('div', {}, createElement(App), createElement(Other))));
+    await act(async () => root.render(createElement('div', {}, createElement(App), createElement(Other), page === 'framing' && createElement(FramingWorkspace))));
     if (page === 'label' || page === 'ocr') {
       await act(async () => setState(() => ({ nav: { page, seq: 1 } })));
     }
     if (page === 'framing') {
       // SPEC-15：打开时设备尚无图，首张到达后抓拍。后续推帧和换代均保留已定格的编辑帧。
-      await act(async () => setState(() => ({ framing: {
-        kind: 'eye', mode: 'roi', configId: 'test', previewId: 'test', seq: 1, scope: 'hunt.seed',
-        roi: { x: 1, y: 2, w: 120, h: 80 }, threshold: 0.8, tplRect: null, template: null,
-        prevTemplate: null, touched: { roi: false, template: false, threshold: false }, from: 'hunt', locked: false,
+      const roi = { x: 1, y: 2, w: 120, h: 80 };
+      await act(async () => setState(() => ({ seedEdit: {
+        mode: 'edit', baseId: 'test', page: 'hunt', scope: 'test', seq: 1, template: null,
+        cfg: { id: 'test', kind: 'normal', roi, threshold: 0.8, npc: 0, onePkNpc: false, hasTemplate: true, usedBy: [],
+          advanced: { timeDelay: 0, advanceDelay: 0, advanceDelay2: 0, timelineNpc: 0, pokemonNpc: 0 } },
       } })));
     }
     await send({ type: 'devices', devices: devices('7') });
@@ -194,7 +199,7 @@ it.each(['monitor', 'preview', 'label', 'ocr', 'framing'] as const)('帧消费�
     await send({ type: 'frame', frame: first });
     expect(getState().frame).toBe(first);
     expect(displayed()).toBe(first);
-    expect(images.at(-1)?.src).toBe(first.url);
+    expect(images.filter(image => image.src === first.url)).toHaveLength(page === 'framing' ? 2 : 1);
     const second = frame('7', 2);
     await send({ type: 'frame', frame: second });
     expect(getState().frame).toBe(second);

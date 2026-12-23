@@ -1,13 +1,14 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { FrlgOptions, FrlgPlanRequest } from '../contract/types';
 import { STATS_SHORT } from '../data/game';
-import { Modal, NumInput, Seg, Sprite, rowKey } from '../ui/common';
+import { Modal, NumInput, Seg, Sprite } from '../ui/common';
 import { I } from '../ui/icons';
 import { NATURE_HINT, SearchSelect, type SSOption } from '../ui/SearchSelect';
+import { SpeciesPicker } from '../ui/SpeciesPicker';
 
 /**
- * 火红叶绿一键乱数的目标卡与条件弹窗。版式与珍钻复刻定点配置的目标横幅、条件组相同：
- * 左半精灵与「更换」，右半遭遇方式与地点；下方一行条件摘要，「编辑」打开条件弹窗。
+ * 火红叶绿一键乱数的目标卡与目标弹窗。版式与珍钻复刻的定点配置相同：
+ * 卡片只显示当前精灵与条件，「修改」打开弹窗，一次选好遭遇方式、地点、精灵与条件。
  */
 
 export const STATIC_LABEL: Record<string, string> = {
@@ -25,6 +26,9 @@ export const TYPE_LABEL: Record<string, string> = {
   Fire: '火', Water: '水', Grass: '草', Electric: '电', Psychic: '超能力', Ice: '冰', Dragon: '龙', Dark: '恶',
 };
 
+/** 搜索方法是否属于野生遭遇；其余方法都是定点。 */
+export const isWild = (method: string) => method.includes('Wild');
+
 /** 选择器里一个目标的值：类别（定点类别或遇敌方式）与英文名，用 `|` 连接。 */
 export const targetValue = (category: string, pokemon: string) => `${category}|${pokemon}`;
 export function parseTargetValue(value: string): { category: string; pokemon: string } {
@@ -32,8 +36,26 @@ export function parseTargetValue(value: string): { category: string; pokemon: st
   return { category: value.slice(0, at), pokemon: value.slice(at + 1) };
 }
 
+/** 切换遭遇方式、地点或目标后要一起改的字段。换目标后特性与三节形态筛选不再适用，都恢复不限。 */
+export type FrlgTargetPatch = Pick<FrlgPlanRequest, 'method' | 'location' | 'category' | 'pokemon' | 'ability' | 'dunsparceThreeSegment'>;
+type Catalog = Pick<FrlgOptions, 'statics' | 'wild' | 'species'>;
+const RESET = { ability: 'Any', dunsparceThreeSegment: false } as const;
+
+/** 切到定点时回到传说的第一只，切到野生时回到该版本第一个地点的第一只。 */
+export function frlgKindPatch(options: Catalog, ver: 'fr' | 'lg', kind: 'static' | 'wild'): FrlgTargetPatch {
+  if (kind === 'static') return { method: 'Static 1', location: '', category: 'Legend', pokemon: options.statics[ver]?.Legend?.[0] ?? '', ...RESET };
+  const row = options.wild[ver]?.[0];
+  return { method: 'All Wild Methods', location: row?.location ?? '', category: row?.category ?? 'Grass', pokemon: row ? options.species[row.species[0]] ?? '' : '', ...RESET };
+}
+
+/** 换野外地点时选中该地点的第一种遇敌方式与第一只。 */
+export function frlgLocationPatch(options: Catalog, ver: 'fr' | 'lg', location: string): Omit<FrlgTargetPatch, 'method'> {
+  const row = options.wild[ver]?.find((item) => item.location === location);
+  return { location, category: row?.category ?? '', pokemon: row ? options.species[row.species[0]] ?? '' : '', ...RESET };
+}
+
 /**
- * 「更换」选择器的候选：定点按类别分组列出该版本全部目标；野生列出当前地点各遇敌方式下的宝可梦。
+ * 目标弹窗里的候选：定点按类别分组列出该版本全部目标；野生列出当前地点各遇敌方式下的宝可梦。
  * 同一宝可梦出现在多个类别时各占一项（值里带类别）。
  */
 export function frlgTargetOptions(options: Pick<FrlgOptions, 'statics' | 'wild' | 'species' | 'speciesZh'>, ver: 'fr' | 'lg', wild: boolean, location: string): SSOption<string>[] {
@@ -86,7 +108,7 @@ export function frlgFilterParts(request: FrlgPlanRequest, natureZh: Record<strin
   return out;
 }
 
-/** 条件弹窗能改的字段。 */
+/** 条件部分的字段。 */
 type FilterFields = Pick<FrlgPlanRequest, 'shiny' | 'nature' | 'gender' | 'ability' | 'hiddenType' | 'ivMin' | 'ivMax' | 'dunsparceThreeSegment'>;
 type FilterKey = 'shiny' | 'nature' | 'gender' | 'ability' | 'iv' | 'hiddenType' | 'dunsparce';
 const FILTER_KEYS: Array<{ k: FilterKey; label: string }> = [
@@ -107,16 +129,36 @@ function activeKeys(f: FilterFields): FilterKey[] {
   return on;
 }
 
+/** 目标弹窗编辑的全部字段。 */
+type TargetDraft = FilterFields & FrlgTargetPatch;
+
 /**
- * 条件弹窗：上方是条件开关，打开后在下方选值；关掉即恢复「不限」。确定时一次写回搜索请求，
+ * 目标弹窗：左边选遭遇方式、地点与精灵，右边设条件；条件关掉即恢复「不限」。确定时一次写回搜索请求，
  * 取消不改动。只有一组条件（原版搜索只接受一组），全部满足才算命中。
  */
-function FrlgFilterModal({ title, value, options, natureZh, abilities, dunsparce, onChange, onClose }: {
-  title: string; value: FilterFields; options: FrlgOptions; natureZh: Record<string, string>; abilities: string[]; dunsparce: boolean;
-  onChange: (patch: FilterFields) => void; onClose: () => void;
+function FrlgTargetDialog({ value, options, ver, natureZh, direct, onChange, onClose }: {
+  value: TargetDraft; options: FrlgOptions; ver: 'fr' | 'lg'; natureZh: Record<string, string>;
+  /** 正在使用指定 Seed 与帧数，此时不能筛三节形态 */
+  direct: boolean;
+  onChange: (patch: TargetDraft) => void; onClose: () => void;
 }) {
-  const [f, setF] = useState<FilterFields>(value);
+  const [f, setF] = useState<TargetDraft>(value);
   const [on, setOn] = useState<FilterKey[]>(() => activeKeys(value));
+  const wild = isWild(f.method);
+  const zh = (name: string) => options.speciesZh[name] ?? name;
+  const id = options.species.indexOf(f.pokemon);
+  const abilities = id > 0 ? options.abilities[id] ?? [] : [];
+  const dunsparce = wild && f.pokemon === 'Dunsparce' && !direct;
+  const targets = useMemo(() => frlgTargetOptions(options, ver, wild, f.location), [options, ver, wild, f.location]);
+  const locations = useMemo(() => {
+    const seen = new Set<string>();
+    return (options.wild[ver] ?? []).filter((row) => !seen.has(row.location) && seen.add(row.location))
+      .map((row) => ({ value: row.location, label: options.locationZh[row.location] ?? row.location, hint: row.location, keywords: row.location }));
+  }, [options, ver]);
+  const setTarget = (patch: Partial<FrlgTargetPatch>) => {
+    setF({ ...f, ...patch });
+    setOn(on.filter((k) => k !== 'ability' && k !== 'dunsparce'));
+  };
   const keys = FILTER_KEYS.filter(({ k }) => k !== 'dunsparce' || dunsparce);
   const fresh: Record<FilterKey, Partial<FilterFields>> = {
     shiny: { shiny: 'Star/Square' }, nature: {}, gender: {}, ability: {}, iv: {}, hiddenType: {}, dunsparce: { dunsparceThreeSegment: true },
@@ -167,17 +209,41 @@ function FrlgFilterModal({ title, value, options, natureZh, abilities, dunsparce
   const preview = frlgFilterParts({ ...f } as FrlgPlanRequest, natureZh, options.abilityZh);
   return (
     <Modal
-      title={title}
+      className="tgd"
+      title="目标与条件"
       onClose={onClose}
-      width={680}
+      width={960}
+      height="min(720px, 100%)"
       footer={
         <>
-          <span className="dim ellipsis" style={{ marginRight: 'auto', fontSize: 12, minWidth: 0 }} title={preview.map((p) => p.text).join(' · ')}>全部满足：{preview.map((p) => p.text).join(' · ')}</span>
+          <span className="dim ellipsis tgd-sum" title={preview.map((p) => p.text).join('、')}>{preview.map((p) => p.text).join('、')}</span>
           <button className="btn ghost" onClick={onClose}>取消</button>
-          <button className="btn primary" onClick={() => { onChange(f); onClose(); }} data-testid="frlg-filter-ok">确定</button>
+          <button className="btn primary" disabled={!f.pokemon} onClick={() => { onChange(f); onClose(); }} data-testid="frlg-target-ok">确定</button>
         </>
       }
     >
+      <SpeciesPicker
+        key={`${wild}|${f.location}`}
+        value={targetValue(f.category, f.pokemon)}
+        options={targets}
+        onChange={(v) => setTarget({ ...parseTargetValue(v), ...RESET })}
+        label="目标宝可梦"
+        testId="frlg-pokemon"
+        head={
+          <>
+            <Seg value={wild ? 'wild' : 'static'} onChange={(kind) => { if ((kind === 'wild') !== wild) setTarget(frlgKindPatch(options, ver, kind)); }} options={[{ v: 'static', l: '定点' }, { v: 'wild', l: '野生' }]} label="遭遇方式" />
+            {wild && <div><SearchSelect value={f.location} options={locations} onChange={(location) => setTarget(frlgLocationPatch(options, ver, location))} placeholder="地点名称" testId="frlg-location" ariaLabel="地点" width="100%" /></div>}
+          </>
+        }
+      />
+      <div className="tgd-main">
+        <div className="tgd-head">
+          <span className="tgt-tile">{id > 0 ? <Sprite id={id} label={zh(f.pokemon)} /> : <I.target s={18} />}</span>
+          <div className="lrow-k">
+            <b className="tgt-name" data-testid="frlg-dialog-target">{f.pokemon ? zh(f.pokemon) : '未选择目标'}</b>
+            <small className="num">{targetMeta(options, f)}</small>
+          </div>
+        </div>
       <div className="fm" data-testid="frlg-filter-modal">
         <div className="fm-keys" role="group" aria-label="筛选项">
           {keys.map(({ k, label }) => {
@@ -196,38 +262,37 @@ function FrlgFilterModal({ title, value, options, natureZh, abilities, dunsparce
             {sections[k]()}
           </div>
         ))}
+        </div>
       </div>
     </Modal>
   );
 }
 
-/** 目标卡：精灵、名称与「更换」；右半是遭遇方式与地点；下方是条件摘要与「编辑」。 */
-export function FrlgTargetEditor({ options, request, ver, wild, natureZh, onKind, onLocation, onTarget, onFilter }: {
+/** 图鉴号、地点与类别（遇敌方式），目标卡和弹窗共用。 */
+function targetMeta(options: FrlgOptions, t: Pick<FrlgPlanRequest, 'method' | 'pokemon' | 'location' | 'category'>) {
+  const id = options.species.indexOf(t.pokemon);
+  const place = isWild(t.method) ? `${options.locationZh[t.location] ?? t.location} · ${WILD_LABEL[t.category] ?? t.category}` : STATIC_LABEL[t.category] ?? t.category;
+  return `${id > 0 ? `#${String(id).padStart(3, '0')} · ` : ''}${place}`;
+}
+
+/** 目标卡：左半精灵与「修改」，右半当前条件。 */
+export function FrlgTargetEditor({ options, request, ver, natureZh, onChange }: {
   options: FrlgOptions;
   request: FrlgPlanRequest;
   ver: 'fr' | 'lg';
-  wild: boolean;
   natureZh: Record<string, string>;
-  onKind: (kind: 'static' | 'wild') => void;
-  onLocation: (location: string) => void;
-  onTarget: (category: string, pokemon: string) => void;
-  onFilter: (patch: FilterFields) => void;
+  /** 弹窗确定后回报改动过的字段；没有改动时不调用 */
+  onChange: (patch: Partial<TargetDraft>) => void;
 }) {
-  const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState(false);
   const zh = (name: string) => options.speciesZh[name] ?? name;
   const id = options.species.indexOf(request.pokemon);
-  const targets = useMemo(() => frlgTargetOptions(options, ver, wild, request.location), [options, ver, wild, request.location]);
-  const locations = useMemo(() => {
-    const seen = new Set<string>();
-    return (options.wild[ver] ?? []).filter((row) => !seen.has(row.location) && seen.add(row.location))
-      .map((row) => ({ value: row.location, label: options.locationZh[row.location] ?? row.location, hint: row.location, keywords: row.location }));
-  }, [options, ver]);
-  const categoryText = wild ? WILD_LABEL[request.category] ?? request.category : STATIC_LABEL[request.category] ?? request.category;
-  const place = wild ? `${options.locationZh[request.location] ?? request.location} · ` : '';
-  const abilities = id > 0 ? options.abilities[id] ?? [] : [];
-  const dunsparce = wild && request.pokemon === 'Dunsparce' && !request.directMode;
   const parts = frlgFilterParts(request, natureZh, options.abilityZh);
+  const value: TargetDraft = {
+    method: request.method, location: request.location, category: request.category, pokemon: request.pokemon,
+    shiny: request.shiny, nature: request.nature, gender: request.gender, ability: request.ability, hiddenType: request.hiddenType,
+    ivMin: request.ivMin, ivMax: request.ivMax, dunsparceThreeSegment: !!request.dunsparceThreeSegment,
+  };
   return (
     <>
       <div className="grp tgt" data-testid="frlg-target">
@@ -235,60 +300,29 @@ export function FrlgTargetEditor({ options, request, ver, wild, natureZh, onKind
           <div className="lrow tgt-sp">
             <span className="tgt-tile">{id > 0 ? <Sprite id={id} label={zh(request.pokemon)} /> : <I.target s={18} />}</span>
             <div className="lrow-k">
-              {picking ? (
-                <SearchSelect
-                  value={targetValue(request.category, request.pokemon)}
-                  options={targets}
-                  autoOpen
-                  width="100%"
-                  ariaLabel="更换目标宝可梦"
-                  placeholder="名称片段或图鉴号"
-                  testId="frlg-pokemon"
-                  onChange={(value) => { const t = parseTargetValue(value); onTarget(t.category, t.pokemon); }}
-                  onClose={() => setPicking(false)}
-                />
-              ) : (
-                <b className="tgt-name" data-testid="frlg-target-name">{request.pokemon ? zh(request.pokemon) : '未选择目标'}</b>
-              )}
-              <small className="num">{id > 0 ? `#${String(id).padStart(3, '0')} · ` : ''}{place}{categoryText}</small>
+              <b className="tgt-name" data-testid="frlg-target-name">{request.pokemon ? zh(request.pokemon) : '未选择目标'}</b>
+              <small className="num">{targetMeta(options, request)}</small>
             </div>
-            <button className="btn ghost sm" onClick={() => setPicking(true)} disabled={picking || targets.length === 0} aria-label="更换宝可梦" data-testid="frlg-change-target">更换<I.chevron s={13} /></button>
+            <button className="btn sm" onClick={() => setEditing(true)} aria-label="修改目标与条件" data-testid="frlg-change-target"><I.sliders s={13} />修改</button>
           </div>
           <div className="tgt-side">
-            <div className="lrow">{rowKey('遭遇方式')}
-              <Seg value={wild ? 'wild' : 'static'} onChange={onKind} options={[{ v: 'static', l: '定点' }, { v: 'wild', l: '野生' }]} label="遭遇方式" />
-            </div>
-            {wild && (
-              <div className="lrow">{rowKey('地点')}
-                <SearchSelect value={request.location} options={locations} onChange={onLocation} placeholder="地点名称" testId="frlg-location" ariaLabel="地点" width="var(--ctl-w)" />
-              </div>
-            )}
+            <dl className="tgt-conds" data-testid="frlg-filter">
+              {parts.map((p) => (
+                <div key={p.k}><dt>{p.label}</dt><dd className={p.k === 'shiny' && request.shiny !== 'Any' ? 'gold' : undefined}>{p.k === 'shiny' && request.shiny === 'Any' ? '不限' : p.text}</dd></div>
+              ))}
+            </dl>
           </div>
         </div>
-        <ol className="tgt-groups">
-          <li className="lrow tgt-g" data-testid="frlg-filter">
-            <span className="tgt-n">条件</span>
-            <span className="tgt-parts">
-              {parts.map((p) => (
-                <span key={p.k} className={'tgt-p' + (p.k === 'shiny' && request.shiny !== 'Any' ? ' gold' : '')}>
-                  {p.k !== 'shiny' && p.k !== 'nature' && <em>{p.label}</em>}
-                  {p.text}
-                </span>
-              ))}
-            </span>
-            <button className="btn ghost xs" onClick={() => setEditing(true)} data-testid="frlg-edit-filter"><I.sliders s={12} />编辑</button>
-          </li>
-        </ol>
       </div>
       {editing && (
-        <FrlgFilterModal
-          title={`筛选条件 · ${zh(request.pokemon)}`}
-          value={{ shiny: request.shiny, nature: request.nature, gender: request.gender, ability: request.ability, hiddenType: request.hiddenType, ivMin: request.ivMin, ivMax: request.ivMax, dunsparceThreeSegment: !!request.dunsparceThreeSegment }}
+        <FrlgTargetDialog
+          value={value}
           options={options}
+          ver={ver}
           natureZh={natureZh}
-          abilities={abilities}
-          dunsparce={dunsparce}
-          onChange={onFilter}
+          direct={!!request.directMode}
+          // 没有改动时不回报：写回请求会作废已经搜好的方案。
+          onChange={(next) => { if (JSON.stringify(next) !== JSON.stringify(value)) onChange(next); }}
           onClose={() => setEditing(false)}
         />
       )}

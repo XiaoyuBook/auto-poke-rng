@@ -177,9 +177,7 @@ it.each([true, false])('Tauri 切换页面、浮层与框选时保留键盘状�
   const original = getState();
   const request = vi.fn(async () => undefined as never);
   const off = connectBackend({ subscribe: () => () => {}, request }, { mainTauriWindow: true });
-  const region = { x: 0, y: 0, w: 10, h: 10 };
-  const canvas = { kind: 'eye', mode: 'roi', configId: 'test', previewId: 'test', roi: region, threshold: 0.8, tplRect: null,
-    template: null, prevTemplate: null, touched: { roi: false, template: false, threshold: false }, from: 'hunt', scope: 'hunt', locked: false, seq: 1 } as const;
+  const canvas = { mode: 'roi', tplRect: null, tplDirty: false, error: '', locked: false, seq: 1 } as const;
   try {
     setState(s => ({ connected: true, controllerKeyboard: { enabled, available: true }, ui: { ...s.ui, pad: true } }));
     for (const page of ['hunt', 'tid', 'static', 'capture', 'iv', 'script', 'ocr', 'label', 'records'] as const) {

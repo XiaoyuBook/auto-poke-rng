@@ -9,10 +9,12 @@ import { SeedConfigField, SeedEditCard } from '../ui/SeedConfigEditor';
 import { SavesModal } from '../ui/Saves';
 import { NumInput, Seg } from '../ui/common';
 import { SearchMulti } from '../ui/SearchSelect';
-import { fixedReason } from '../lib/target';
+import { emptyGroup, fixedReason } from '../lib/target';
 import { SPECIES, isStarter } from '../data/game';
 import { OUTCOME } from '../ui/run';
-import { FilterModal, HuntConfigView, HuntPage, HuntRun, TransitionConfigSlot } from './Hunt';
+import { HuntConfigView, HuntPage, HuntRun, TransitionConfigSlot } from './Hunt';
+import { TargetDialog } from './HuntTarget';
+import { SpeciesPicker } from '../ui/SpeciesPicker';
 import { applyHuntDelayUpdates, huntDelayUpdates } from '../lib/hunt';
 import { HuntDelayModal } from './HuntDelayModal';
 import { RecordsPage } from './Records';
@@ -772,7 +774,7 @@ it.each([-1, -0.01, 0, 0.25, 1000, Number.NaN, Number.POSITIVE_INFINITY])('时�
   disconnect = connectBackend(backend);
   const base = backend.seedConfigs.find(({ id }) => id === 'config_transition.json')!;
   const config = { ...base, advanced: { ...base.advanced, timeDelay, timelineNpc: -1 } };
-  setState(() => ({ seedConfigs: backend.seedConfigs, seedEdit: { mode: 'edit', baseId: base.id, cfg: structuredClone(base), page: 'hunt', scope: 'hunt.seed', template: null } }));
+  setState(() => ({ seedConfigs: backend.seedConfigs, seedEdit: { mode: 'edit', baseId: base.id, cfg: structuredClone(base), page: 'hunt', scope: 'hunt.seed', seq: 1, template: null } }));
   const field = mount(() => SeedConfigField({ value: base.id, scope: 'hunt.seed' }));
   const editorNode = nodes(field()).find((node) => typeof node.type === 'function' && node.type.name === 'SeedEditCard')!;
   const editor = mount(() => (editorNode.type as (p: Node['props']) => ReactNode)(editorNode.props));
@@ -858,10 +860,11 @@ it.each([[387, 390, 393, 493, 387], [393, 493, 390, 387, 393]].map((sequence) =>
       return (node.type as (props: Node['props']) => ReactNode)(node.props);
     });
     for (const species of sequence) {
-      find(editor(), 'change-species').props.onClick();
-      const picker = nodes(editor()).find(({ props }) => props.testId === 'species-search')!;
-      picker.props.onChange(species);
-      picker.props.onClose();
+      find(editor(), 'change-target').props.onClick();
+      const node = nodes(editor()).find(({ type }) => type === TargetDialog)!;
+      const dialog = mount(() => TargetDialog(node.props as never));
+      nodes(dialog()).find(({ type }) => type === SpeciesPicker)!.props.onChange(species);
+      find((dialog() as Node).props.footer, 'target-ok').props.onClick();
       if (species !== 493) nodes(find(view(), 'starter-toggle')).find((node) => node.type === 'input')!.props.onChange({ target: { checked: true } });
       nodes(view()).find(({ props }) => props.id === 'hunt-shiny-threshold')!.props.onChange(6.25);
       view();
@@ -1041,17 +1044,19 @@ it.each([387, 390, 393, 493].flatMap((species) => [false, true].flatMap((accept)
   },
 );
 
+const dialog = (species: number, groups: HuntConfig['target']['groups'], onChange: (target: HuntConfig['target']) => void = vi.fn()) =>
+  TargetDialog({ value: { species, groups }, onChange, onClose: vi.fn() });
 // SPEC-21/9C：旧档含空白的有效名称仍应选中，打开确认不能把旧译名或编号改写成不限。
 it('定点条件编辑显示实际生效的旧名称，未编辑时保留原值', () => {
   for (const byId of [false, true]) {
     const value = { natures: [' 胆小 '], ...(byId ? { characteristicIds: [15], characteristics: ['无效旧名称'] } : { characteristics: [' 喜欢跑步 '] }) };
     const onChange = vi.fn();
-    const tree = mount(() => FilterModal({ species: 491, index: 0, isNew: false, value, onChange, onClose: vi.fn() }))();
+    const tree = mount(() => dialog(491, [value], onChange))();
     const selected = (id: string) => nodes(tree).find((node) => node.props.testId === id)!.props.value;
     expect.soft(selected('nature-multi')).toEqual(['胆小']);
     expect.soft(selected('char-multi')).toEqual(['15']);
-    find((tree as Node).props.footer, 'group-ok').props.onClick();
-    expect(onChange).toHaveBeenCalledWith(value);
+    find((tree as Node).props.footer, 'target-ok').props.onClick();
+    expect(onChange).toHaveBeenCalledWith({ species: 491, groups: [value] });
   }
 });
 
@@ -1061,7 +1066,7 @@ const filterSection = (tree: ReactNode, k: string) => nodes(tree).find((node) =>
 const inside = (node: Node | undefined, type: unknown) => node && nodes(node.props.children).find((child) => child.type === type);
 it('条件项打开后显示选项，关闭后确认结果里没有这一项', () => {
   const onChange = vi.fn();
-  const render = mount(() => FilterModal({ species: 393, index: 0, isNew: true, value: { shiny: 'either', natures: ['胆小'] }, onChange, onClose: vi.fn() }));
+  const render = mount(() => dialog(393, [{ shiny: 'either', natures: ['胆小'] }], onChange));
   let tree = render();
   expect(filterKey(tree, 'shiny').props['aria-pressed']).toBe(true);
   expect(filterKey(tree, 'gender').props['aria-pressed']).toBe(false);
@@ -1073,27 +1078,68 @@ it('条件项打开后显示选项，关闭后确认结果里没有这一项', (
   filterKey(tree, 'shiny').props.onClick();
   tree = render();
   expect(filterSection(tree, 'shiny')).toBeUndefined();
-  find((tree as Node).props.footer, 'group-ok').props.onClick();
-  expect(onChange).toHaveBeenCalledWith({ natures: ['胆小'], gender: 'male' });
+  find((tree as Node).props.footer, 'target-ok').props.onClick();
+  expect(onChange).toHaveBeenCalledWith({ species: 393, groups: [{ natures: ['胆小'], gender: 'male' }] });
+});
+
+// 弹窗里换精灵、增删和修改条件组都只动草稿。随机操作与一份简单模型对照，确定时才一次交回，且至少剩一组。
+it.each([7, 19, 20261223])('目标弹窗的草稿与操作序列一致，确定前不回报 seed=%i', (seed) => {
+  let x = seed;
+  const n = (max: number) => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return (x >>> 8) % max; };
+  const start = [{ natures: ['胆小'] }, { natures: ['内敛'] }];
+  const model = { species: 493, groups: structuredClone(start), act: 0 };
+  const onChange = vi.fn();
+  const render = mount(() => dialog(493, start, onChange));
+  const pickSpecies = [387, 491, 144, 493];
+  const natures = ['固执', '开朗', '慎重'];
+  for (let step = 0; step < 60; step++) {
+    const tree = render();
+    switch (n(5)) {
+      case 0: { const id = pickSpecies[n(4)]; nodes(tree).find(({ type }) => type === SpeciesPicker)!.props.onChange(id); model.species = id; break; }
+      case 1: {
+        const multi = nodes(tree).find((node) => node.props.testId === 'nature-multi');
+        if (!multi) break;
+        const name = natures[n(3)];
+        multi.props.onChange([name]);
+        model.groups[model.act] = { ...model.groups[model.act], natures: [name] };
+        break;
+      }
+      case 2: { const i = n(model.groups.length); nodes(tree).filter((node) => node.props['data-testid'] === 'group-tab')[i].props.onClick(); model.act = i; break; }
+      case 3: find(tree, 'add-group').props.onClick(); model.groups.push(emptyGroup(model.species) as never); model.act = model.groups.length - 1; break;
+      default: {
+        const del = find(tree, 'del-group');
+        expect(!!del, `step=${step}`).toBe(model.groups.length > 1);
+        if (!del) break;
+        del.props.onClick();
+        model.groups.splice(model.act, 1);
+        model.act = Math.max(0, model.act - 1);
+      }
+    }
+  }
+  expect(onChange).not.toHaveBeenCalled();
+  expect(start).toEqual([{ natures: ['胆小'] }, { natures: ['内敛'] }]);
+  find((render() as Node).props.footer, 'target-ok').props.onClick();
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(onChange).toHaveBeenCalledWith({ species: model.species, groups: model.groups });
 });
 
 it.each([
   [493, 'gender'], [380, 'gender'], [144, 'ability'], [151, 'ability'], [151, 'shiny'],
 ] as const)('#%i 的%s只有一种可能，开关置灰并说明原因', (species, k) => {
-  const tree = mount(() => FilterModal({ species, index: 0, isNew: true, value: {}, onChange: vi.fn(), onClose: vi.fn() }))();
+  const tree = mount(() => dialog(species, [{}]))();
   expect(filterKey(tree, k).props.disabled).toBe(true);
   expect(filterKey(tree, k).props.title).toBe(fixedReason(species, k));
 });
 
 it('换精灵后留下的不可能取值仍然显示并标出，可以取消', () => {
   // 达克莱伊保底 3V，只剩 6 种个性；旧条件里的 15（喜欢比谁跑得快）不可能出现。梦幻锁闪，星闪不会满足。
-  const tree = mount(() => FilterModal({ species: 491, index: 0, isNew: false, value: { characteristicIds: [15] }, onChange: vi.fn(), onClose: vi.fn() }))();
+  const tree = mount(() => dialog(491, [{ characteristicIds: [15] }]))();
   const multi = inside(filterSection(tree, 'characteristics'), SearchMulti)!;
   expect(multi.props.searchable).toBe(false);
   expect(multi.props.options.map((o: { value: string }) => o.value)).toEqual(['1', '6', '11', '21', '26', '15', '16']);
   expect(multi.props.options.filter((o: { warn?: string }) => o.warn).map((o: { value: string }) => o.value)).toEqual(['15']);
   expect(filterKey(tree, 'characteristics').props.className).toContain('bad');
-  const mew = mount(() => FilterModal({ species: 151, index: 0, isNew: false, value: { shiny: 'star' }, onChange: vi.fn(), onClose: vi.fn() }))();
+  const mew = mount(() => dialog(151, [{ shiny: 'star' }]))();
   expect(filterKey(mew, 'shiny').props.disabled).toBe(false);
   const seg = inside(filterSection(mew, 'shiny'), Seg)!;
   expect(seg.props.options.map((o: { v: string; attrs?: object }) => [o.v, !!o.attrs])).toEqual([['none', false], ['star', true]]);
@@ -1130,7 +1176,7 @@ it.each(CHECK_CASES)('启动检查区始终有行，按钮名称含可见文字�
   if (!shown.length) expect(text(rows[0]).length).toBeGreaterThan(0);
   const editorNode = nodes(tree).find((node) => typeof node.type === 'function' && node.type.name === 'TargetEditor')!;
   const editor = mount(() => (editorNode.type as (p: Node['props']) => ReactNode)(editorNode.props));
-  expect(find(editor(), 'change-species').props['aria-label']).toBe('更换精灵');
+  expect(find(editor(), 'change-target').props['aria-label']).toBe('修改目标与条件');
   const miss = missingRequired(checks);
   const fix = find(tree, 'blocker-fix');
   if (miss.length === 1) {

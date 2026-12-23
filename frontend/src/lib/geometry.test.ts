@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampPan, fitContain, rectFromPoints, rectToScreen, resizeRect, toScreen, toSource, zoomAt, hitHandle } from './geometry';
+import { area, clampPan, fitContain, followRange, rangeAround, rectFromPoints, rectToScreen, resizeRect, toScreen, toSource, zoomAt, hitHandle, intersect } from './geometry';
 
 describe('viewport geometry', () => {
   const SW = 1920;
@@ -88,4 +88,27 @@ describe('viewport geometry', () => {
     expect(hitHandle(v, r, { x: s.x + s.w / 2, y: s.y + s.h / 2 })).toBe('move');
     expect(hitHandle(v, r, { x: s.x + s.w + 30, y: s.y })).toBe(null);
   });
+});
+
+// SPEC-15：框完眼睛后的搜索范围。固定种子生成，失败时按打印的输入重放。
+it.each([3, 11, 20261223])('范围总能包住眼睛框且不出画面，已包住时原样保留，部分超出时不缩小 seed=%i', (seed) => {
+  let x = seed;
+  const n = (max: number) => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x % (max + 1); };
+  // 只超出 1 像素也不能把玩家留的余量缩掉。
+  expect(followRange({ x: 100, y: 100, w: 400, h: 200 }, { x: 460, y: 150, w: 41, h: 30 }, 1920, 1080)).toEqual({ x: 100, y: 100, w: 422, h: 200 });
+  for (let i = 0; i < 400; i++) {
+    const sw = 320 + n(1600);
+    const sh = 180 + n(900);
+    const rect = () => { const w = 2 + n(sw - 2); const h = 2 + n(sh - 2); return { x: n(sw - w), y: n(sh - h), w, h }; };
+    const eye = rect();
+    const roi = rect();
+    const inside = (a: typeof eye, b: typeof eye) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+    const next = followRange(roi, eye, sw, sh);
+    const label = JSON.stringify({ sw, sh, eye, roi });
+    expect(inside(eye, next), label).toBe(true);
+    expect(inside(next, { x: 0, y: 0, w: sw, h: sh }), label).toBe(true);
+    if (inside(eye, roi)) expect(next, label).toBe(roi);
+    else if (area(intersect(eye, roi)) > 0) expect(inside(roi, next), label).toBe(true);
+    else expect(next, label).toEqual(rangeAround(eye, sw, sh));
+  }
 });

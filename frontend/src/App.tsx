@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from 'react';
-import { api, cancelEyeCanvas, connectBackend, controllerOccupied, savePreferences, getState, refreshCaptureState, setState, setUi, syncControllerKeyboard, usePreviewFrame, useStore, shallow, toast } from './store';
+import { api, connectBackend, controllerOccupied, savePreferences, getState, refreshCaptureState, setState, setUi, syncControllerKeyboard, usePreviewFrame, useStore, shallow, toast } from './store';
 type SampleBackend = import('./sample/backend').SampleBackend;
 type SceneId = import('./sample/backend').SceneId;
 import { createDesktopBackend, isTauri, cancelTauriInput } from './desktop/backend';
@@ -149,13 +149,13 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
     refreshCaptureState(() => active).catch((error: unknown) => { if (active) toast(errorText(error), 'warn'); });
     return () => { active = false; };
   }, [connected]);
-  const { page, modal, framing, videoOpen, game, runStage } = useStore((s) => ({ page: s.nav.page, modal: s.ui.modal, framing: s.framing, videoOpen: s.ui.videoOpen, game: s.ui.game, runStage: s.ui.runStage }), shallow);
+  const { page, modal, framing, videoOpen, game, runStage } = useStore((s) => ({ page: s.nav.page, modal: s.ui.modal, framing: !!s.framing, videoOpen: s.ui.videoOpen, game: s.ui.game, runStage: s.ui.runStage }), shallow);
   const wide = useMedia('(min-width: 1180px)');
   const collapsed = useStore((s) => s.preferences?.monitorCollapsed ?? false);
   const savedMonitorWidth = useStore((s) => s.preferences?.monitorWidth);
-  // 运行页自带放大的画面和日志，监看栏与抽屉让位；框选眼睛时仍回到监看栏进行。
-  const onRunPage = runStage !== 'off' && !framing;
-  const monitorOpen = onRunPage ? runStage === 'shown' : wide ? (!collapsed || !!framing) : (videoOpen || !!framing);
+  // 运行页自带放大的画面和日志，监看栏与抽屉让位。
+  const onRunPage = runStage !== 'off';
+  const monitorOpen = onRunPage ? runStage === 'shown' : wide ? !collapsed : videoOpen;
   const toggleMonitor = (open: boolean) => {
     if (wide || onRunPage) void savePreferences({ monitorCollapsed: !open });
     else setUi({ videoOpen: open });
@@ -167,8 +167,8 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
   useEffect(() => {
     if (page === 'script') setScriptVisited(true);
   }, [page]);
-  // OCR / 搜图标签大画布占用时只保留一份同源画面：监看栏收成日志栏；眼睛框选直接在右侧监看栏视频区进行
-  const surface = mainPreviewSurface(page, monitorOpen);
+  // OCR / 搜图标签大画布占用时只保留一份同源画面：监看栏收成日志栏。
+  const surface = mainPreviewSurface(page, monitorOpen, framing);
   const canvasBusy = surface === 'ocr' || surface === 'label';
   const docked = wide && monitorOpen && !onRunPage;
   const drawer = !wide && monitorOpen && !canvasBusy && !onRunPage;
@@ -242,7 +242,7 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
         )}
         {drawer && (
           <>
-            <div className="drawer-mask" onClick={() => { if (framing) cancelEyeCanvas(); setUi({ videoOpen: false }); }} />
+            <div className="drawer-mask" onClick={() => setUi({ videoOpen: false })} />
             <div className="drawer"><Monitor onPreview={openPreview} /></div>
           </>
         )}

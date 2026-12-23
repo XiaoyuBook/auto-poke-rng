@@ -178,9 +178,24 @@ export function rowKey(label: ReactNode, hint?: ReactNode) {
   );
 }
 
+/** 当前打开的弹窗与浮层，后打开的在末尾。它们可以叠放，Esc 只关最上面一层 */
+const layers: object[] = [];
+function openLayer() {
+  const self = {};
+  layers.push(self);
+  return { top: () => layers.at(-1) === self, close: () => { layers.splice(layers.indexOf(self), 1); } };
+}
+
 /** 点击外部关闭的浮层容器 */
 export function Popover({ open, onClose, children, style, className, anchorRef }: { open: boolean; onClose: () => void; children: ReactNode; style?: React.CSSProperties; className?: string; anchorRef?: React.RefObject<HTMLElement> }) {
   const ref = useRef<HTMLDivElement>(null);
+  const layer = useRef<ReturnType<typeof openLayer>>();
+  useEffect(() => {
+    // 只在打开时登记一次，重绘不改变叠放顺序。
+    if (!open) return;
+    const own = layer.current = openLayer();
+    return own.close;
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const h = (e: MouseEvent) => {
@@ -189,7 +204,8 @@ export function Popover({ open, onClose, children, style, className, anchorRef }
       if (anchorRef?.current?.contains(t)) return;
       onClose();
     };
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // 标记已处理：浮层收起后，下面的弹窗不会把同一次 Esc 当成自己的。
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && layer.current?.top()) { e.preventDefault(); onClose(); } };
     const id = setTimeout(() => document.addEventListener('mousedown', h));
     document.addEventListener('keydown', k);
     return () => {
@@ -206,17 +222,25 @@ export function Popover({ open, onClose, children, style, className, anchorRef }
   );
 }
 
-export function Modal({ title, onClose, children, footer, width = 560, height }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number | string; height?: number | string }) {
+export function Modal({ title, onClose, children, footer, width = 560, height, className }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number | string; height?: number | string; className?: string }) {
+  const latestClose = useRef(onClose);
+  latestClose.current = onClose;
   useEffect(() => {
+    const layer = openLayer();
     const k = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.repeat && !e.isComposing && !e.defaultPrevented) onClose();
+      if (e.key !== 'Escape' || e.repeat || e.isComposing || e.defaultPrevented || !layer.top()) return;
+      e.preventDefault();
+      latestClose.current();
     };
     document.addEventListener('keydown', k);
-    return () => document.removeEventListener('keydown', k);
-  }, [onClose]);
+    return () => {
+      layer.close();
+      document.removeEventListener('keydown', k);
+    };
+  }, []);
   return (
     <div className="modal-mask" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" style={{ width, height }} role="dialog" aria-modal="true">
+      <div className={'modal' + (className ? ` ${className}` : '')} style={{ width, height }} role="dialog" aria-modal="true">
         <div className="modal-h">
           <h2>{title}</h2>
           <span className="sp" />

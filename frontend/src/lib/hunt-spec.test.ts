@@ -190,7 +190,7 @@ describe('定点配置行为规格', () => {
       expect(normalizeHuntConfig(normalized), `seed=${SEED} case=${idx} 幂等`).toEqual(normalized);
     }
 
-    // FilterModal 的 RangePair 边界：null/undefined 或回到 0–255 均应清除为 undefined，避免写回残留区间。
+    // 目标弹窗中 RangePair 的边界：null/undefined 或回到 0–255 均应清除为 undefined，避免写回残留区间。
     expect(normalizeSizeRange(null, null)).toBeUndefined();
     expect(normalizeSizeRange(undefined, 255)).toBeUndefined();
     expect(normalizeSizeRange(0, undefined)).toBeUndefined();

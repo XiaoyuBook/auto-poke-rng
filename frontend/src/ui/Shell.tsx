@@ -7,7 +7,6 @@ import { Popover, useNow, Modal, Seg } from './common';
 import { applyHintMode, saveHintMode, type HintMode } from '../lib/hints';
 import { QqNotifyPanel } from './QqNotifyPanel';
 import { LivePicture } from './LiveStage';
-import { FramingWorkspace } from './Framing';
 import { JoyConPad } from './JoyConPad';
 import { usePadGestures } from '../lib/pad-gestures';
 import controllerDiagram from '../assets/vpad/controller_bg.png';
@@ -541,7 +540,7 @@ export function Monitor({ logOnly, onCollapse, onPreview }: { logOnly?: boolean;
       <I.chevron s={13} />
     </button>
   );
-  const { devices, stoppedPreserved, framing } = useStore((s) => ({ devices: s.devices, stoppedPreserved: s.task?.status === 'stopped' && s.task.report?.framePreserved, framing: s.framing }), shallow);
+  const { devices, stoppedPreserved } = useStore((s) => ({ devices: s.devices, stoppedPreserved: s.task?.status === 'stopped' && s.task.report?.framePreserved }), shallow);
   const video = devices.video;
   const connected = video.status === 'connected';
   if (logOnly) {
@@ -573,9 +572,6 @@ export function Monitor({ logOnly, onCollapse, onPreview }: { logOnly?: boolean;
         />
       </aside>
     );
-  }
-  if (framing) {
-    return <FramingWorkspace onCollapse={onCollapse} />;
   }
   return (
     <aside className="mon" aria-label="视频与日志" data-testid="monitor">
@@ -1097,7 +1093,8 @@ export function CommandPalette() {
         <input autoFocus className="inp" style={{ border: 0, height: 44, borderBottom: '1px solid var(--line)', borderRadius: '12px 12px 0 0', background: 'transparent', fontSize: 14, boxShadow: 'none' }} placeholder="跳转到…" value={q}
           onChange={(e) => { setQ(e.target.value); setI(0); }}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') close();
+            // 面板可能盖在弹窗上，标记已处理后同一次 Esc 不会再关下面的弹窗。
+            if (e.key === 'Escape') { e.preventDefault(); close(); }
             if (e.key === 'ArrowDown') setI((n) => Math.min(shown.length - 1, n + 1));
             if (e.key === 'ArrowUp') setI((n) => Math.max(0, n - 1));
             if (e.key === 'Enter' && shown[i]) { close(); shown[i].go(); }

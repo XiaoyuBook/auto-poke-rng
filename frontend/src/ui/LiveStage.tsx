@@ -92,15 +92,14 @@ export function LivePicture({ quiet }: { quiet?: boolean } = {}) {
 
 /**
  * 运行页的画面舞台。运行时画面是最直接的证据，在页面里放大显示，右侧监看栏让位。
- * 玩家收起画面（与监看栏共用同一项偏好）后只留状态；眼睛框选占用画面时也让给框选工作区。
+ * 玩家收起画面（与监看栏共用同一项偏好）后只留状态。
  */
 export function RunStage() {
   const collapsed = useStore((s) => s.preferences?.monitorCollapsed ?? false);
-  const framing = useStore((s) => !!s.framing);
   useDomLayoutEffect(() => {
     setUi({ runStage: collapsed ? 'hidden' : 'shown' });
     return () => setUi({ runStage: 'off' });
   }, [collapsed]);
-  if (collapsed || framing) return null;
+  if (collapsed) return null;
   return <div className="live-stage" data-testid="run-stage" data-tour="monitor-video"><LivePicture quiet /></div>;
 }

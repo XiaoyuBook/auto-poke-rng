@@ -1,40 +1,43 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { PreviewFrame, Rect } from '../contract/types';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { PreviewFrame, Rect, VideoOverlay } from '../contract/types';
 import {
-  api, applyEyeCanvas, cancelEyeCanvas, captureEyeSnapshot, getState, ownsEyeSnapshot,
-  patchFraming, releaseEyeSnapshot, setUi, usePreviewFrame, useStore,
+  captureEyeSnapshot, captureEyeTemplate, getState, openEyeCanvas, ownsEyeSnapshot,
+  patchFraming, releaseEyeSnapshot, setUi, updateSeedEdit, usePreviewFrame, useStore,
 } from '../store';
-import { VideoStage, type StageFocus, type StageHandle } from './VideoStage';
+import { VideoStage, type StageFocus, type StageHandle, type StageRect } from './VideoStage';
 import { I, Spinner } from './icons';
 import { NumInput } from './common';
-import { coverage } from '../lib/geometry';
+import { followRange } from '../lib/geometry';
 import type { Pt } from '../lib/geometry';
-import { scoreView } from './MatchScore';
-import { errorText, frameError, frameIdentity } from '../lib/frames';
+import { errorText } from '../lib/frames';
 import { PALETTE } from './palette';
 
-const TITLE = { roi: '框选眼睛范围', template: '截取眼睛模板' } as const;
+const EMPTY: Rect = { x: 0, y: 0, w: 0, h: 0 };
+const SOURCE_LOST = '视频源已切换或断开，请点「重拍一帧」后重新框选。';
 
 /**
- * 右侧监视栏原地眼睛选取面板：点击按钮瞬间抓拍静态帧定格，
- * 直接在右侧视频区域框选眼睛范围 ROI 与眼睛模板，不遮挡左侧配置编辑卡。
+ * 眼睛弹窗左侧的画布。打开时抓拍一张原图定格，眼睛框与范围框同时显示、都能拖边角调整；
+ * 在空白处拖动画出当前所选的那个框。松手即从定格原图截取模板，结果直接写进配置草稿。
+ * match 是按当前草稿算出的匹配结果，草稿刚改动、新结果未到时不传。
  */
-export function FramingWorkspace({ onCollapse }: { onCollapse?: () => void }) {
+export function FramingWorkspace({ disabled, match, onShooting }: {
+  disabled?: boolean; match?: VideoOverlay;
+  /** 抓拍开始与结束时回报，弹窗据此推迟保存 */
+  onShooting?: (shooting: boolean) => void;
+}) {
   const f = useStore((s) => s.framing);
   const live = usePreviewFrame();
   const video = useStore((s) => s.devices.video);
-  const overlay = useStore((s) => s.overlay);
-  const seedEdit = useStore((s) => s.seedEdit);
+  const cfg = useStore((s) => s.seedEdit?.cfg);
   const stage = useRef<StageHandle>(null);
   const [still, setStill] = useState<PreviewFrame | null>(null);
-  const [capturingStill, setCapturingStill] = useState(false);
+  const [capturingStill, setCapturing] = useState(false);
+  const setCapturingStill = (on: boolean) => { setCapturing(on); onShooting?.(on); };
   const [cursor, setCursor] = useState<Pt | null>(null);
   const [zoom, setZoom] = useState(1);
   const [focus, setFocus] = useState<StageFocus>();
-  const [busy, setBusy] = useState(false);
-  const [tplPending, setTplPending] = useState(false);
-  const [captureError, setCaptureError] = useState('');
-  const [previewError, setPreviewError] = useState('');
+  // 拖动途中的框只留在画布里，松手后才写入草稿，避免每移动一像素都重算匹配或截取模板。
+  const [moving, setMoving] = useState<{ id: string; rect: Rect } | null>(null);
   const operation = useRef(0);
   const attempted = useRef(false);
   useEffect(() => {
@@ -44,30 +47,42 @@ export function FramingWorkspace({ onCollapse }: { onCollapse?: () => void }) {
     return () => { if ((window as any).__framingStage === stage) delete (window as any).__framingStage; };
   }, []);
 
+  const hasEdit = !!cfg;
+  useEffect(() => {
+    // 弹窗打开即可框选。草稿被另一次编辑替换时画布状态随之清空，这里按新草稿重新打开。
+    if (!f && hasEdit) openEyeCanvas();
+  }, [f, hasEdit]);
+
   const videoConnected = video.status === 'connected';
-  const takeSnapshot = async (autoFocus?: { mode: 'roi' | 'template'; roi: Rect }) => {
+  const takeSnapshot = async (autoFocus: boolean) => {
     if (!f || !videoConnected) return;
     attempted.current = true;
     const op = ++operation.current;
-    setCaptureError('');
+    if (f.error) patchFraming({ error: '' });
     setCapturingStill(true);
     try {
       const snap = await captureEyeSnapshot(f.seq);
       if (op !== operation.current) return;
       if (!snap) {
-        setCaptureError('视频源已切换或断开，请点「重拍一帧」后重新框选。');
+        patchFraming({ error: SOURCE_LOST });
         return;
       }
       setStill(snap);
-      if (getState().framing?.mode === 'template') setTplPending(true);
+      // 重拍多半是因为刚好拍到眨眼：本次已经截过的框，在新画面的同一位置重新截一次。
+      const { framing, seedEdit } = getState();
+      if (framing?.tplRect && (framing.tplDirty || (!autoFocus && seedEdit?.template))) {
+        patchFraming({ tplDirty: true });
+        void captureEyeTemplate();
+      }
     } catch (error: unknown) {
       // SPEC-15：实时预览图未经原图定格，不能作为模板抓拍失败时的备选。
-      if (op === operation.current) setCaptureError(`${errorText(error)} 请确认视频源已连接后点「重拍一帧」。`);
+      if (op === operation.current) patchFraming({ error: `${errorText(error)} 请确认视频源已连接后点「重拍一帧」。` });
     } finally {
       if (op === operation.current) {
         setCapturingStill(false);
         // SPEC-15：只有当前抓拍可以请求聚焦。正常重拍保留玩家视角，首帧尺寸由画布自己等待。
-        if (autoFocus) setFocus({ rect: autoFocus.roi, pad: autoFocus.mode === 'template' ? 0.6 : 0.9 });
+        const roi = getState().seedEdit?.cfg.roi;
+        if (autoFocus && roi) setFocus({ rect: roi, pad: 0.5 });
       }
     }
   };
@@ -76,11 +91,9 @@ export function FramingWorkspace({ onCollapse }: { onCollapse?: () => void }) {
     if (!f) return;
     attempted.current = false;
     setStill(null);
-    setBusy(false);
+    setMoving(null);
     setCapturingStill(false);
-    setCaptureError('');
-    setTplPending(f.mode === 'template');
-    void takeSnapshot({ mode: f.mode, roi: f.roi });
+    void takeSnapshot(true);
     return () => {
       operation.current++;
       releaseEyeSnapshot(f.seq);
@@ -88,168 +101,68 @@ export function FramingWorkspace({ onCollapse }: { onCollapse?: () => void }) {
   }, [f?.seq]);
 
   useEffect(() => {
-    // 先开画布再连视频时等首帧。失败后由玩家重拍，持续推帧不触发重复抓拍。
-    if (f && !attempted.current && live && videoConnected) {
-      void takeSnapshot({ mode: f.mode, roi: f.roi });
-    }
+    // 先打开弹窗再连视频时等首帧。失败后由玩家重拍，持续推帧不触发重复抓拍。
+    if (f && !attempted.current && live && videoConnected) void takeSnapshot(true);
   }, [live, videoConnected]);
 
-  // 编辑期匹配反馈：按画布中的草稿计算
+  const at = (match?.matchScore ?? 0) >= (cfg?.threshold ?? 1) ? match?.matchAt : undefined;
   useEffect(() => {
-    if (!f) return;
-    let active = true;
-    const timeout = window.setTimeout(() => {
-      const draftId = f.template?.draftId ?? f.prevTemplate?.draftId;
-      api().request('config.previewRoi', { configId: f.previewId, roi: f.roi, threshold: f.threshold, templateDraftId: draftId })
-        .then(() => { if (active) setPreviewError(''); })
-        .catch((error: unknown) => { if (active) setPreviewError(errorText(error)); });
-    }, 80);
-    return () => { active = false; clearTimeout(timeout); };
-  }, [f?.roi, f?.threshold, f?.template, f?.previewId]);
+    // 已有模板时，把它在画面上匹配到的位置当作眼睛框的起点。分数不够说明位置不可信，留给玩家自己画。
+    if (f && !f.tplRect && at) patchFraming({ tplRect: { ...at } });
+  }, [f?.seq, f?.tplRect, at]);
 
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || !getState().framing || getState().ui.modal) return;
-      if ((e.target as HTMLElement)?.closest?.('.ss-list')) return;
-      e.preventDefault();
-      cancel();
-    };
-    document.addEventListener('keydown', k);
-    return () => document.removeEventListener('keydown', k);
-  });
-
-  const th = f?.threshold ?? 0.8;
-  const sv = scoreView(overlay.matchScore, th, overlay.matchReason);
-  const at = overlay.matchAt;
-  const verdict = useMemo(() => {
-    if (!f) return null;
-    if (!videoConnected) return { tone: 'warn', text: '等待视频画面。可以先按 Esc 回到配置。' } as const;
-    if (overlay.matchScore === undefined) return { tone: 'warn', text: overlay.matchReason ?? '还没有匹配分数。确认 ROI 能完整包住眼睛，且模板已就绪。' } as const;
-    const score = overlay.matchScore;
-    if (at && coverage(at, f.roi) < 0.999) return { tone: 'warn', text: '最佳匹配贴着 ROI 边缘，眨眼时可能被截断。建议四周各留出半只眼睛的余量。' } as const;
-    if (score >= th) {
-      const margin = score - th;
-      return margin < 0.04
-        ? ({ tone: 'warn', text: `能匹配，但分数只比阈值高 ${margin.toFixed(3)}，光线变化时可能丢帧。` } as const)
-        : ({ tone: 'ok', text: `匹配稳定，比阈值高 ${margin.toFixed(3)}。` } as const);
-    }
-    return { tone: 'bad', text: `低于阈值 ${th.toFixed(2)}。可重新截取模板或调低阈值。` } as const;
-  }, [f, videoConnected, overlay.matchScore, overlay.matchReason, th, at]);
-
-  if (!f) return null;
-  const mode = f.mode;
+  if (!f || !cfg) return null;
   const sw = still?.sourceWidth ?? video.sourceWidth ?? live?.sourceWidth ?? 1920;
   const sh = still?.sourceHeight ?? video.sourceHeight ?? live?.sourceHeight ?? 1080;
   const sourceLost = !!still && !ownsEyeSnapshot(still);
+  const mode = f.mode;
 
   const retake = () => {
-    if (busy || capturingStill) return;
-    if (sourceLost) {
-      patchFraming({ tplRect: null });
-      setTplPending(false);
-    }
-    void takeSnapshot(sourceLost ? { mode, roi: f.roi } : undefined);
+    if (capturingStill) return;
+    // 换源后原坐标不再对应同一位置，眼睛框要在新画面上重新画。
+    if (sourceLost) patchFraming({ tplRect: null, tplDirty: false });
+    void takeSnapshot(sourceLost);
+  };
+  const setRect = (id: string, rect: Rect) => {
+    if (id === 'roi') return updateSeedEdit({ roi: rect });
+    // 误拖出的细条截不出模板。保留原来的框和范围，并说明原因。
+    if (rect.w < 2 || rect.h < 2) return patchFraming({ error: '眼睛框太小，宽高至少各 2 像素。请重新框住眼睛。' });
+    patchFraming({ tplRect: rect, tplDirty: true, error: '' });
+    const roi = followRange(cfg.roi, rect, sw, sh);
+    if (roi !== cfg.roi) updateSeedEdit({ roi });
+    void captureEyeTemplate();
   };
 
-  const baseTplUrl = f.prevTemplate?.url ?? seedEdit?.cfg.templateUrl;
-  const baseTplSize = f.prevTemplate?.rect ?? seedEdit?.cfg.templateSize;
-
-  function cancel() {
-    cancelEyeCanvas();
-  }
-
-  const capture = async (): Promise<boolean> => {
-    const rect = f?.tplRect;
-    if (!f || !rect || rect.w < 2 || rect.h < 2 || !still || busy) return false;
-    if (!videoConnected || sourceLost || !ownsEyeSnapshot(still)) {
-      setCaptureError('原始帧已过期。请点「重拍一帧」并重新框选。');
-      return false;
-    }
-    const op = ++operation.current;
-    setBusy(true);
-    setCaptureError('');
-    try {
-      const d = await api().request('config.captureTemplate', { configId: f.previewId, rect, ...frameIdentity(still) });
-      const current = getState().framing;
-      if (op !== operation.current || current?.seq !== f.seq || current.tplRect !== rect || !ownsEyeSnapshot(still)) return false;
-      patchFraming({ template: d, touched: { ...current.touched, template: true } });
-      setTplPending(false);
-      return true;
-    } catch (e) {
-      if (op === operation.current) setCaptureError(frameError(e, '请点「重拍一帧」并重新框选。'));
-      return false;
-    } finally {
-      if (op === operation.current) setBusy(false);
-    }
-  };
-
-  const apply = async () => {
-    const needCapture = tplPending || (mode === 'template' && !f.template && !!f.tplRect && f.tplRect.w >= 2 && f.tplRect.h >= 2);
-    if (needCapture) {
-      const ok = await capture();
-      if (!ok) return;
-    }
-    if (getState().framing?.seq === f.seq) applyEyeCanvas();
-  };
-
-  const setRoi = (r: Rect) => patchFraming({ roi: r, touched: { ...f.touched, roi: true } });
-  const setTplRect = (r: Rect) => {
-    patchFraming({ tplRect: r });
-    setTplPending(true);
-    setCaptureError('');
-  };
-  const setMode = (m: 'roi' | 'template') => {
-    if (busy || (m === 'template' && f.locked)) return;
-    patchFraming({ mode: m });
-    if (m === 'template' && !f.template) setTplPending(true);
-  };
-
-  // 框选期间不在画布内绘制遮挡眼睛的大色块标签或实时匹配绿框
-  const rects =
-    mode === 'roi'
-      ? [{ id: 'roi', rect: f.roi, color: PALETTE.sig, editable: true }]
-      : [
-          { id: 'roi', rect: f.roi, color: PALETTE.sigSoft, dashed: true },
-          { id: 'tpl', rect: f.tplRect ?? { x: 0, y: 0, w: 0, h: 0 }, color: PALETTE.gold, editable: true },
-        ];
-
-  const activeRect = mode === 'roi' ? f.roi : (f.tplRect ?? { x: 0, y: 0, w: 0, h: 0 });
-  const applyDisabled = busy || capturingStill || ((tplPending || mode === 'template') && (!still || sourceLost || !f.tplRect || f.tplRect.w < 2 || f.tplRect.h < 2));
+  const roi = moving?.id === 'roi' ? moving.rect : cfg.roi;
+  const eye = moving?.id === 'tpl' ? moving.rect : f.tplRect ?? EMPTY;
+  // 框选期间不在画布内绘制遮挡眼睛的标签，两个框靠颜色与右侧条目对应。当前模式的框最后画，压在上面。
+  const roiBox: StageRect = { id: 'roi', rect: roi, color: PALETTE.sig, editable: mode === 'roi' ? true : 'edges' };
+  const eyeBox: StageRect = { id: 'tpl', rect: eye, color: PALETTE.gold, editable: mode === 'template' ? true : 'edges' };
+  const rects = f.locked ? [roiBox] : mode === 'roi' ? [eyeBox, roiBox] : [roiBox, eyeBox];
+  const active = mode === 'roi' ? roi : eye;
+  const drawing = mode === 'roi' ? '眼睛范围' : '眼睛';
 
   return (
-    <aside className={'mon mon-framing ' + (mode === 'template' ? 'tpl-mode' : 'roi-mode')} aria-label={TITLE[mode]} data-testid="framing" data-mode={mode}>
-      <div className="mon-h mon-framing-h">
-        <b data-testid="framing-title">{TITLE[mode]} · {f.configId}</b>
-        <div className="seg" role="tablist" aria-label="选取内容">
-          <button role="tab" aria-selected={mode === 'roi'} className={mode === 'roi' ? 'on' : ''} onClick={() => setMode('roi')} data-testid="mode-roi">眼睛范围</button>
-          <button
-            role="tab"
-            aria-selected={mode === 'template'}
-            className={mode === 'template' ? 'on' : ''}
-            disabled={f.locked}
-            title={f.locked ? '御三家专用配置使用内置眼睛模板，不能替换' : '在静帧上框出单只眼睛作为匹配模板'}
-            onClick={() => setMode('template')}
-            data-testid="mode-template"
-          >
-            {f.locked && <I.lock s={11} />}眼睛模板
+    <div className="eyec" aria-label="框选眼睛" role="group" data-testid="framing" data-mode={mode}>
+      <div className="eyec-h">
+        <div className="seg" role="tablist" aria-label="拖动时画哪个框">
+          <button role="tab" aria-selected={mode === 'template'} className={mode === 'template' ? 'on' : ''} disabled={f.locked}
+            title={f.locked ? '这份配置使用内置眼睛模板，不能替换' : '在画面上拖一个框，框住睁开的眼睛'}
+            onClick={() => patchFraming({ mode: 'template' })} data-testid="mode-template">
+            {f.locked ? <I.lock s={11} /> : <i className="eyec-key tpl" />}框眼睛
+          </button>
+          <button role="tab" aria-selected={mode === 'roi'} className={mode === 'roi' ? 'on' : ''}
+            title="程序只在这个范围里找眼睛" onClick={() => patchFraming({ mode: 'roi' })} data-testid="mode-roi">
+            <i className="eyec-key roi" />框范围
           </button>
         </div>
-        <button className="btn xs" disabled={busy || capturingStill || !videoConnected} onClick={retake} title="重新抓拍当前画面静帧（若刚好拍到眨眼可重拍）" data-testid="framing-retake">
-          {capturingStill ? <Spinner s={11} /> : <I.refresh s={12} />}重拍一帧
+        <span className="eyec-tip ellipsis">{mode === 'template' ? '框住睁开的眼睛，松手就截好' : '框住眼睛会出现的地方，四周留点余量'}</span>
+        <button className="btn sm" disabled={capturingStill || disabled || !videoConnected} onClick={retake} title="重新定格当前画面，刚好拍到眨眼时用" data-testid="framing-retake">
+          {capturingStill ? <Spinner s={12} /> : <I.refresh s={13} />}重拍一帧
         </button>
-        <span className="sp" />
-        <button className="btn ghost xs" onClick={cancel} data-testid="framing-cancel" title="取消修改（Esc）">取消</button>
-        <button className="btn primary xs" onClick={apply} disabled={applyDisabled} data-testid="framing-apply">
-          {busy ? <Spinner s={11} /> : <I.check s={12} />}应用
-        </button>
-        {onCollapse && (
-          <button className="btn ghost xs" title="收起监看栏" aria-label="收起监看栏" onClick={() => { cancel(); onCollapse(); }} data-testid="mon-collapse">
-            <I.chevron s={13} />
-          </button>
-        )}
       </div>
 
-      <div className="mon-video mon-framing-stage">
+      <div className="eyec-stage">
         {videoConnected && still ? (
           <VideoStage
             ref={stage}
@@ -257,161 +170,58 @@ export function FramingWorkspace({ onCollapse }: { onCollapse?: () => void }) {
             focus={focus}
             sourceWidth={sw}
             sourceHeight={sh}
-            interactive={!busy && !sourceLost}
+            interactive={!sourceLost && !disabled}
             rects={rects}
             drawable
             onCursor={setCursor}
             onViewChange={(v) => setZoom(v.scale)}
-            ariaLabel={TITLE[mode]}
-            onRectChange={(id, r) => (id === 'roi' ? setRoi(r) : setTplRect(r))}
+            ariaLabel={`框选${drawing}`}
+            onRectChange={(id, rect, final) => {
+              setMoving(final ? null : { id, rect });
+              if (final) setRect(id, rect);
+            }}
+            onRectCancel={() => setMoving(null)}
           />
         ) : (
           <div className="stage">
             <div className="no-video">
               <I.video s={28} />
-              <span>{videoConnected ? (captureError ? '请重拍一帧' : '正在抓拍静帧…') : '视频源未连接'}</span>
+              <span>{videoConnected ? (f.error ? '请重拍一帧' : '正在定格画面…') : '视频源未连接'}</span>
               {!videoConnected && <button className="btn sm" onClick={() => setUi({ popover: 'video' })}>连接视频源</button>}
             </div>
           </div>
         )}
-        {still && (
-          <div className="ovl tl">
-            <span className="pill" style={{ fontSize: 11 }}>
-              <span className="dim">静帧</span>
-              <span className="mono">#{still.frameId}</span>
-            </span>
-          </div>
-        )}
         <div className="zoombar">
-          <button className="btn ghost icon sm" title="缩小" onClick={() => stage.current?.zoomBy(1 / 1.5)}><I.zoomout s={14} /></button>
+          <button className="btn ghost icon sm" title="缩小" aria-label="缩小" onClick={() => stage.current?.zoomBy(1 / 1.5)}><I.zoomout s={14} /></button>
           <span className="num dim" style={{ width: 40, textAlign: 'center', fontSize: 11.5 }}>{Math.round(zoom * 100)}%</span>
-          <button className="btn ghost icon sm" title="放大" onClick={() => stage.current?.zoomBy(1.5)}><I.zoomin s={14} /></button>
+          <button className="btn ghost icon sm" title="放大" aria-label="放大" onClick={() => stage.current?.zoomBy(1.5)}><I.zoomin s={14} /></button>
           <button className="btn ghost xs" title="完整画面（双击画面）" onClick={() => stage.current?.fit()}><I.fit s={12} />全图</button>
-          <button className="btn ghost xs" title="放大居中到当前选框" onClick={() => stage.current?.zoomTo(mode === 'template' && f.tplRect ? f.tplRect : f.roi, mode === 'template' ? 1.2 : 0.9)} data-testid="zoom-sel"><I.target s={12} />选框</button>
+          <button className="btn ghost xs" title="放大居中到当前的框" onClick={() => stage.current?.zoomTo(active.w ? active : cfg.roi, mode === 'template' && active.w ? 1.2 : 0.5)} data-testid="zoom-sel"><I.target s={12} />选框</button>
         </div>
         <div className="coord" data-testid="coord">
           {cursor ? `${Math.floor(cursor.x)}, ${Math.floor(cursor.y)}` : '—'} · {sw}×{sh}
         </div>
       </div>
-
-      <div className="mon-framing-assist">
-        {previewError && <div className="callout warn" role="alert">{previewError}</div>}
-        {(captureError || sourceLost) && <div className="callout warn" role="alert">{captureError || '视频源已切换或断开，请点「重拍一帧」后重新框选。'}</div>}
-
-        <div className="row" style={{ gap: 8 }}>
-          <span className="sec-t" style={{ margin: 0 }}>{mode === 'roi' ? '眼睛范围 ROI' : '眼睛模板选区'}</span>
-          <b className="num" style={{ fontSize: 12.5, color: mode === 'roi' ? 'var(--sig)' : 'var(--gold)' }}>{activeRect.w}×{activeRect.h}</b>
-          <span className="sp" />
-          <span className="dim" style={{ fontSize: 11.5 }}>{mode === 'roi' ? '当前匹配' : '实时匹配'}</span>
-          <b className={'num ' + sv.cls} style={{ fontSize: 12.5 }} data-testid="score">{sv.text}</b>
-          <span className="dim" style={{ fontSize: 11.5 }}>/ {th.toFixed(2)}</span>
-        </div>
-
-        <RectInputs
-          r={activeRect}
-          sw={sw}
-          sh={sh}
-          onChange={(r) => (mode === 'roi' ? setRoi(r) : setTplRect(r))}
-        />
-
-        {mode === 'roi' ? (
-          verdict && (
-            <div className={'verdict ' + verdict.tone} data-testid="verdict" style={{ padding: '7px 10px', fontSize: 12 }}>
-              {verdict.tone === 'ok' ? <I.check s={14} /> : <I.warn s={14} />}
-              <span>{verdict.text}</span>
-            </div>
-          )
-        ) : (
-          <div className="tpl-compare">
-            <figure>
-              {baseTplUrl ? <img src={baseTplUrl} alt="原模板" /> : <span className="dim">无</span>}
-              <figcaption>原模板{baseTplSize ? ` ${baseTplSize.w}×${baseTplSize.h}` : ''}</figcaption>
-            </figure>
-            <I.chevron s={14} className="dim" />
-            <figure className="new">
-              {still && f.tplRect && f.tplRect.w >= 2 && f.tplRect.h >= 2 ? (
-                <TplCropPreview frame={still} rect={f.tplRect} />
-              ) : f.template ? (
-                <img src={f.template.url} alt="新模板" data-testid="tpl-new" />
-              ) : (
-                <span className="dim">未框选</span>
-              )}
-              <figcaption>{f.tplRect ? `新模板 ${f.tplRect.w}×${f.tplRect.h}` : '新模板'}</figcaption>
-            </figure>
-          </div>
-        )}
-
-        <div className="dim" style={{ fontSize: 11, lineHeight: 1.45 }}>
-          空白处拖动重画，悬停边角调整；滚轮缩放，右键/空格平移；方向键 1 px（<kbd>Shift</kbd> 10 px，<kbd>Alt</kbd> 改尺寸）；<kbd>Esc</kbd> 取消。
-        </div>
-      </div>
-    </aside>
+      {(f.error || sourceLost) && <div className="callout warn eyec-err" role="alert">{f.error || SOURCE_LOST}</div>}
+      <RectInputs r={active} sw={sw} sh={sh} disabled={disabled || !active.w} onChange={(rect) => setRect(mode === 'roi' ? 'roi' : 'tpl', rect)} />
+    </div>
   );
 }
 
-function TplCropPreview({ frame, rect }: { frame: PreviewFrame; rect: Rect }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const imgRef = useRef<{ url: string; img: HTMLImageElement } | null>(null);
-  const [loadedUrl, setLoadedUrl] = useState('');
-
-  useEffect(() => {
-    if (imgRef.current?.url === frame.url) {
-      setLoadedUrl(frame.url);
-      return;
-    }
-    let active = true;
-    const img = new Image();
-    img.onload = () => {
-      if (!active) return;
-      imgRef.current = { url: frame.url, img };
-      setLoadedUrl(frame.url);
-    };
-    img.src = frame.url;
-    return () => { active = false; img.onload = null; };
-  }, [frame.url]);
-
-  useEffect(() => {
-    const c = ref.current;
-    const entry = imgRef.current;
-    if (!c || !entry || entry.url !== loadedUrl) return;
-    const { img } = entry;
-    const scaleX = img.naturalWidth / Math.max(1, frame.sourceWidth);
-    const scaleY = img.naturalHeight / Math.max(1, frame.sourceHeight);
-    c.width = Math.max(2, Math.round(rect.w));
-    c.height = Math.max(2, Math.round(rect.h));
-    const g = c.getContext('2d');
-    if (!g) return;
-    g.imageSmoothingEnabled = false;
-    g.clearRect(0, 0, c.width, c.height);
-    g.drawImage(
-      img,
-      rect.x * scaleX,
-      rect.y * scaleY,
-      rect.w * scaleX,
-      rect.h * scaleY,
-      0,
-      0,
-      c.width,
-      c.height,
-    );
-  }, [loadedUrl, frame.sourceWidth, frame.sourceHeight, rect.x, rect.y, rect.w, rect.h]);
-
-  return <canvas ref={ref} data-testid="tpl-new" style={{ maxWidth: '100%', height: 40, imageRendering: 'pixelated', borderRadius: 3 }} />;
-}
-
-function RectInputs({ r, sw, sh, onChange }: { r: Rect; sw: number; sh: number; onChange: (r: Rect) => void }) {
-  const f = (k: keyof Rect, max: number) => (
+function RectInputs({ r, sw, sh, disabled, onChange }: { r: Rect; sw: number; sh: number; disabled?: boolean; onChange: (r: Rect) => void }) {
+  const f = (k: keyof Rect, label: string, max: number) => (
     <label>
-      {k.toUpperCase()}
-      <NumInput value={r[k]} min={k === 'w' || k === 'h' ? 2 : 0} max={max} onChange={(v) => onChange({ ...r, [k]: v })} className="sm mono" />
+      {label}
+      <NumInput value={r[k]} min={k === 'w' || k === 'h' ? 2 : 0} max={max} disabled={disabled} onChange={(v) => onChange({ ...r, [k]: v })} className="sm mono" />
     </label>
   );
   return (
     <div className="rect-inputs">
-      {f('x', Math.max(0, sw - r.w))}
-      {f('y', Math.max(0, sh - r.h))}
-      {f('w', Math.max(2, sw - r.x))}
-      {f('h', Math.max(2, sh - r.y))}
+      {f('x', 'X', Math.max(0, sw - r.w))}
+      {f('y', 'Y', Math.max(0, sh - r.h))}
+      {f('w', '宽', Math.max(2, sw - r.x))}
+      {f('h', '高', Math.max(2, sh - r.y))}
+      <span className="rect-keys dim">滚轮缩放，右键拖动画面，方向键移 1 像素（<kbd>Shift</kbd> 10 像素，<kbd>Alt</kbd> 改大小）</span>
     </div>
   );
 }

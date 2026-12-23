@@ -17,10 +17,10 @@ const save = async () => {
   await page.getByText('有未保存的修改', { exact: true }).waitFor({ state: 'hidden' });
 };
 const choose = async (id) => {
-  await page.getByTestId('change-species').click();
-  const search = page.getByRole('combobox', { name: '更换目标精灵' });
-  await search.fill(String(id));
-  await search.press('Enter');
+  await page.getByTestId('change-target').click();
+  await page.getByTestId('species-search').fill(String(id));
+  await page.getByTestId('species-search').press('Enter');
+  await page.getByTestId('target-ok').click();
 };
 const setDelay = async (value) => {
   await summary.click();
@@ -147,7 +147,7 @@ try {
   assert.equal(savedProfile.denseIntervalWidth, 8);
   assert.equal(savedProfile.multiCandidatePolicy, 'weighted');
 
-  await page.getByTestId('edit-group').first().click();
+  await page.getByTestId('change-target').click();
   await dialog.getByRole('tab', { name: '非闪', exact: true }).click();
   // 特性、性别、个性默认未启用。波加曼没有隐藏特性和无性别，只列出它能出现的取值。
   for (const key of ['ability', 'gender', 'characteristics']) await dialog.locator(`[data-filter=${key}]`).click();
@@ -158,7 +158,7 @@ try {
   const characteristics = page.getByTestId('char-multi');
   await characteristics.getByRole('textbox').fill('爱慕虚荣');
   await characteristics.getByRole('button', { name: '有一点点爱慕虚荣', exact: true }).click();
-  await page.getByTestId('group-ok').click();
+  await page.getByTestId('target-ok').click();
   await save();
   const group = await page.evaluate(async () => (await window.__backend.request('hunt.getConfig', {})).target.groups[0]);
   assert.equal(group.shiny, 'none');

@@ -19,7 +19,7 @@ npm.cmd run dev      # http://127.0.0.1:5173/
 | `npx vitest run src/desktop/log-bench.test.ts` | 测量实时日志 1 千 / 1 万条时的连续增量渲染、引用读取、React 提交和 JS 堆 |
 | `npm run verify:build-order` | 在临时目录检查干净构建、开发后构建、构建后开发再构建及重复构建的所有产物路径和 SHA-256 |
 | `npm run shots` | 验收走查：用本机 Edge 无头浏览器走通关键情形，断言并截图到 `screenshots/`（需先 `npm run dev`；可用 `EDGE=` 指定浏览器路径） |
-| `npm run verify:r2` | 第二轮整改验收：条件组、Seed 配置新增/编辑与眼睛画布、搜索选择器、表单对齐、监看栏，截图到 `screenshots/r2/` |
+| `npm run verify:r2` | 第二轮整改验收：目标弹窗与条件组、眼睛配置弹窗的新增/编辑与框选、搜索选择器、表单对齐、监看栏，截图到 `screenshots/r2/` |
 | `npm run verify:video` | 视频画面可复现校验：固定时钟下每个场景截图两次并比较，见下文「制作视频」 |
 
 开发资源由 `node scripts/copy-assets.mjs --dev` 准备，遇到 `public/sample` 中内容不同的同名文件时提示备份。正式构建按清单直接读取 `docs/assets` 中的字体和图标，保留 `public` 中的用户文件。`npm test` 包含用户文件保护及多分块污染反例，仓库根目录的 `.\scripts\test-affected.ps1 -Full` 还会执行四次隔离构建，并检查替换开发图标后发布包内容仍然一致。
@@ -115,7 +115,7 @@ src/
   contract/types.ts   前后端契约（事件、操作、数据结构）—— 对接以此为准
   store.ts            前端状态与事件归约，画布通过 usePreviewFrame 订阅同一快照中的预览帧
   lib/                坐标换算 geometry.ts、格式化 format.ts
-  ui/                 外壳、视频舞台（Canvas 框选）、眼睛框选工作区、运行组件
+  ui/                 外壳、视频舞台（Canvas 框选）、眼睛配置弹窗、精灵选择、运行组件
   pages/              定点乱数、TID、定点数据、轮次记录、工具页
   sample/             开发用场景回放、缺项提示、画布匹配、候选分页与导出
 scripts/shots.mjs     验收走查脚本

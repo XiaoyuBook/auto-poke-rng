@@ -245,7 +245,6 @@ for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '运行
   const p = await open('setup');
   const hidden = await p.addStyleTag({ content: '[data-testid=framing] .stage { display: none !important }' });
   await p.click('[data-testid=seed-config-edit]');
-  await p.click('[data-testid=open-roi]');
   await p.getByTestId('framing-retake').waitFor();
   await p.waitForFunction(() => !document.querySelector('[data-testid=framing-retake]').disabled && !!window.__framingStage?.current);
   // 让旧的 40ms 聚焦回调有机会在尺寸为零时执行。恢复布局后只按实际渲染结果同步。
@@ -253,7 +252,6 @@ for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '运行
   await hidden.evaluate((e) => e.remove());
   await p.waitForFunction(() => !!window.__framingStage?.current?.displayedFrame());
   check('延后显示的眼睛画布按原始 ROI 放大并居中', await p.evaluate(roiFocused), JSON.stringify(await p.evaluate(() => window.__framingStage.current.view())));
-  await p.getByTestId('framing-cancel').click();
   await p.getByTestId('seed-cancel').click();
   // 搜图同用源像素画布。在隐藏时连选两个标签，显示后只应对最后一次选择聚焦。
   const hideLabel = await p.addStyleTag({ content: '.label-stage .stage { display: none !important }' });
@@ -287,15 +285,14 @@ for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '运行
   const p = await open('setup');
   await p.waitForFunction(() => { const e = document.querySelector('[data-testid=seed-config-edit]'); return e instanceof HTMLButtonElement && !e.disabled; }, undefined, { timeout: 5000 });
   await p.click('[data-testid=seed-config-edit]');
-  await p.click('[data-testid=open-roi]');
-  await p.waitForSelector('[data-testid=framing]');
+  await p.click('[data-testid=mode-roi]');
   // 框选画布要等对应静帧真正交付后才可操作，按可观察的画布尺寸同步，不用固定等待猜时序。
   await p.waitForFunction(() => (document.querySelector('[data-testid=framing] canvas')?.getBoundingClientRect().height ?? 0) > 100, undefined, { timeout: 30000 });
   await p.waitForFunction(() => Boolean(window.__framingStage?.current?.view?.()), undefined, { timeout: 30000 });
   await p.waitForFunction(roiFocused, undefined, { timeout: 5000 });
   const initialView = await p.evaluate(() => window.__framingStage.current.view());
   const screenOf = (x, y) => p.evaluate(([x, y]) => window.__framingStage.current.screenOf({ x, y }), [x, y]);
-  const roi = () => p.evaluate(() => window.__store.getState().framing.roi);
+  const roi = () => p.evaluate(() => window.__store.getState().seedEdit.cfg.roi);
   const drag = async (a, b) => {
     const s = await screenOf(...a);
     const e = await screenOf(...b);
@@ -311,13 +308,13 @@ for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '运行
   let r = await roi();
   check('1150×900：拖动框选得到精确源像素 ROI', r.x === 800 && r.y === 380 && r.w === 320 && r.h === 160, JSON.stringify(r));
   await p.waitForTimeout(500);
-  const score = await text(p, '[data-testid=score]');
+  const score = await text(p, '[data-testid=seed-score]');
   const verdict = await text(p, '[data-testid=verdict]');
-  const threshold = await text(p, '[data-testid=score] + span');
+  const threshold = await p.inputValue('[data-testid=seed-threshold]');
   check('框选后立即给出匹配分数与结论', stableMatch(score, threshold, verdict), `${score} ${threshold} · ${verdict}`);
   await shot(p, '05a-framing-1150');
   // 缩小 ROI 到不包含眼睛 → 应给出明确反馈
-  await drag([600.5, 600.5], [760.5, 700.5]);
+  await drag([740.5, 300.5], [860.5, 370.5]);
   await p.waitForTimeout(500);
   const bad = await text(p, '[data-testid=verdict]');
   check('ROI 偏离眼睛时给出不匹配说明', /低于阈值|边缘|小/.test(bad), bad);

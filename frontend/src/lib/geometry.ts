@@ -145,6 +145,31 @@ export function coverage(inner: Rect, outer: Rect) {
   return a > 0 ? area(intersect(inner, outer)) / a : 0;
 }
 
+/** 以眼睛框为中心、四周各留半只眼睛余量的搜索范围，超出画面的部分截掉。 */
+export function rangeAround(eye: Rect, sw: number, sh: number): Rect {
+  const x0 = clamp(Math.round(eye.x - eye.w / 2), 0, sw);
+  const y0 = clamp(Math.round(eye.y - eye.h / 2), 0, sh);
+  const x1 = clamp(Math.round(eye.x + eye.w * 1.5), 0, sw);
+  const y1 = clamp(Math.round(eye.y + eye.h * 1.5), 0, sh);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/**
+ * SPEC-15：模板不能大于识别框，范围必须包住眼睛框。已包住时原样返回；部分超出时只向外扩，
+ * 玩家为待机动作留的余量不缩小；完全不相交说明旧范围在别处，移到眼睛框周围。
+ */
+export function followRange(roi: Rect, eye: Rect, sw: number, sh: number): Rect {
+  if (eye.x >= roi.x && eye.y >= roi.y && eye.x + eye.w <= roi.x + roi.w && eye.y + eye.h <= roi.y + roi.h) return roi;
+  const near = rangeAround(eye, sw, sh);
+  if (area(intersect(roi, eye)) <= 0) return near;
+  // 换过视频源的旧范围可能有一部分在画面外，扩大后同样截在画面内。
+  const x0 = clamp(Math.min(roi.x, near.x), 0, sw);
+  const y0 = clamp(Math.min(roi.y, near.y), 0, sh);
+  const x1 = clamp(Math.max(roi.x + roi.w, near.x + near.w), 0, sw);
+  const y1 = clamp(Math.max(roi.y + roi.h, near.y + near.h), 0, sh);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
 /** 预览图像素 → 源像素（预览可能被后端缩小编码） */
 export function previewToSourceScale(previewW: number, sourceW: number) {
   return sourceW / previewW;

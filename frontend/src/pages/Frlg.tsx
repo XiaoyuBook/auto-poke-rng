@@ -10,7 +10,7 @@ import { I, Spinner } from '../ui/icons';
 import { NATURES, STATS_SHORT } from '../data/game';
 import { activeFrlgSave, frlgGameLabel } from '../lib/frlg-saves';
 import { useFrlgSaves } from '../ui/Saves';
-import { FrlgTargetEditor, GENDER_LABEL, TYPE_LABEL } from './FrlgTarget';
+import { FrlgTargetEditor, GENDER_LABEL, TYPE_LABEL, isWild } from './FrlgTarget';
 import './frlg.css';
 
 /** 火红·叶绿一键乱数：选目标、搜方案，再用用户安装的原版 2.0 脚本包生成工程并运行。 */
@@ -39,7 +39,6 @@ const DEFAULT_OPTIONS: FrlgRunOptions = {
   frameParityScheme: 1, mysteryGiftEnabled: false, recordShinyVideo: false, stopOnNonTargetShiny: true, updatePrecalibration: false,
 };
 
-const isWild = (method: string) => method.includes('Wild');
 const version = (game: string): 'fr' | 'lg' => (game.startsWith('lg') ? 'lg' : 'fr');
 const japanese = (game: string) => game.includes('_jpn_');
 
@@ -337,19 +336,9 @@ export function FrlgPage() {
   const wild = isWild(request.method);
   const zhSpecies = (name: string) => options?.speciesZh[name] ?? name;
 
-  const wildRows = useMemo(() => options?.wild[ver] ?? [], [options, ver]);
   const natureZh = useMemo(() => frlgNatureZh(options?.natures ?? []), [options]);
   const support = plan?.runSupport ?? (options ? localRunSupport(request, options) : null);
 
-  const setKind = (kind: 'static' | 'wild') => {
-    if (kind === 'wild') {
-      const row = wildRows[0];
-      edit({ method: 'All Wild Methods', location: row?.location ?? '', category: row?.category ?? 'Grass', pokemon: row ? options?.species[row.species[0]] ?? '' : '', ability: 'Any', dunsparceThreeSegment: false });
-    } else {
-      const category = 'Legend';
-      edit({ method: 'Static 1', location: '', category, pokemon: options?.statics[ver][category]?.[0] ?? '', ability: 'Any', dunsparceThreeSegment: false });
-    }
-  };
   /** 换存档的游戏：同版本只换键；换版本时保留在新版本里仍存在的目标，否则回到该版本的第一个可选项。 */
   const setGame = (game: string) => {
     const next = version(game);
@@ -367,15 +356,6 @@ export function FrlgPage() {
       if (targets.includes(request.pokemon)) return edit({ game, seedMode });
       edit({ game, seedMode, pokemon: targets[0] ?? '', ability: 'Any', dunsparceThreeSegment: false });
     }
-  };
-  // 换目标后特性与三节形态筛选不再适用。
-  const setTarget = (category: string, pokemon: string) => {
-    if (category === request.category && pokemon === request.pokemon) return;
-    edit({ category, pokemon, ability: 'Any', dunsparceThreeSegment: false });
-  };
-  const setLocation = (location: string) => {
-    const row = wildRows.find((item) => item.location === location);
-    edit({ location, category: row?.category ?? '', pokemon: row ? options?.species[row.species[0]] ?? '' : '', ability: 'Any', dunsparceThreeSegment: false });
   };
   // 搜索用的游戏与 ID 取自当前存档：读到或切换存档后写入请求，并像其他修改一样作废旧方案。
   useEffect(() => {
@@ -564,12 +544,8 @@ export function FrlgPage() {
             options={options}
             request={request}
             ver={ver}
-            wild={wild}
             natureZh={natureZh}
-            onKind={setKind}
-            onLocation={setLocation}
-            onTarget={setTarget}
-            onFilter={(patch) => edit(patch)}
+            onChange={edit}
           />
         </section>
 

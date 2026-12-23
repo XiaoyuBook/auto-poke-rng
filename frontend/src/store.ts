@@ -1,6 +1,6 @@
 import { useSyncExternalStore, useRef, useCallback, useEffect } from 'react';
 import type { HintMode } from './lib/hints';
-import { errorText } from './lib/frames';
+import { errorText, frameError, frameIdentity } from './lib/frames';
 import { appendLog, LOG_LIMIT } from './lib/logs';
 import type {
   ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, UpdateStatus, Backend, BackendEvent, Candidate, Devices, FixAction, LogEntry, LoopMode, NamingResult, Phase, PreflightItem,
@@ -74,31 +74,23 @@ export interface SeedEdit {
   /** 发起编辑的页面与控件位置（同一页可有多个选择器） */
   page: Page;
   scope: string;
+  /** 每次打开编辑自增。保存、试测等异步回执据此确认仍是同一次编辑 */
+  seq: number;
 }
 
-/** 眼睛选取画布：在大画布上编辑 Seed 草稿的 ROI 与模板。工作副本独立于草稿，应用后才写回。 */
+/** 眼睛画布：在编辑弹窗里框选范围与模板。范围、阈值和模板写进 seedEdit，这里只有画布自己的状态。 */
 export interface Framing {
-  kind: 'eye';
+  /** 在空白处拖动时画哪一个框：template 画眼睛，roi 画搜索范围 */
   mode: 'roi' | 'template';
-  /** 画布标题中的配置名（新增时为新名称） */
-  configId: string;
-  /** 匹配预览用的原配置 id（新增时为 baseId） */
-  previewId: string;
-  roi: Rect;
-  threshold: number;
-  /** 画布中的模板框（尚未截取时为建议位置） */
+  /** 画布上的眼睛框（源像素）。没有可信位置时为 null，由玩家自己画 */
   tplRect: Rect | null;
-  /** 本次在画布中截取的模板；null 表示沿用进入画布前的模板 */
-  template: TemplateDraft | null;
-  /** 进入画布前编辑器中的模板草稿，用于对比与取消恢复 */
-  prevTemplate: TemplateDraft | null;
-  /** 改动过哪些部分（用于「应用并返回」回显） */
-  touched: { roi: boolean; template: boolean; threshold: boolean };
-  /** 打开画布前所在页面 */
-  from: Page;
-  scope: string;
+  /** 眼睛框已改动，还没有从定格原图截成模板草稿 */
+  tplDirty: boolean;
+  /** 最近一次抓拍或截取失败的原因 */
+  error: string;
+  /** 模板由程序固定，画布只能改范围 */
   locked: boolean;
-  /** 每次从配置点击打开自增，用于触发即时静帧抓拍 */
+  /** 每次打开画布自增，用于触发抓拍并核对快照归属 */
   seq: number;
 }
 
@@ -278,6 +270,7 @@ let toastId = 1;
 let navSeq = 1;
 let fixSeq = 1;
 let framingSeq = 1;
+let seedEditSeq = 1;
 // SPEC-15：配置草稿、画布和后端连接都能独立结束。单槽随本次框选、来源和分辨率失效。
 let eyeSnapshot: {
   seq: number;
@@ -285,6 +278,8 @@ let eyeSnapshot: {
   video: VideoState;
   frame?: PreviewFrame;
 } | undefined;
+/** 正在进行的模板截取。同一张定格图上的同一个框只截一次。 */
+let eyeCapture: { shot: PreviewFrame; rect: Rect; done: Promise<boolean> } | undefined;
 let deviceRevision = 0;
 let padClosedRevision = 0;
 let seedConfigRequest: Promise<SeedConfig[]> | null = null;
@@ -625,7 +620,7 @@ export async function beginSeedEdit(mode: 'create' | 'edit', baseId: string, sco
     cfg.id = copyName(base.id, list);
     cfg.usedBy = [];
   }
-  setState((s) => ({ seedEdit: { mode, baseId, cfg, template: null, page: s.nav.page, scope: scope ?? `${s.nav.page}.seed` }, framing: null }));
+  setState((s) => ({ seedEdit: { mode, baseId, cfg, template: null, page: s.nav.page, scope: scope ?? `${s.nav.page}.seed`, seq: seedEditSeq++ }, framing: null }));
 }
 export function updateSeedEdit(patch: Partial<SeedConfig>) {
   setState((s) => ({ seedEdit: s.seedEdit && { ...s.seedEdit, cfg: { ...s.seedEdit.cfg, ...patch } } }));
@@ -672,8 +667,9 @@ export function stopSeedTest() {
 /** 仅隐藏原槽的编辑卡。停止其试测并撤下草稿预览，保留未保存的模板和参数，失败时提示宿主原因。 */
 export function hideSeedEditor({ scope, baseId }: SeedEdit) {
   stopSeedTest();
-  // SPEC-03/15：画布或另一张编辑卡正在预览时不覆盖它。放弃、跨页与保存各自负责清空草稿。
-  if (state.framing || state.seedEdit?.scope !== scope || state.seedEdit.baseId !== baseId) return;
+  // SPEC-03/15：另一张编辑卡正在预览时不覆盖它。放弃、跨页与保存各自负责清空草稿。
+  if (state.seedEdit?.scope !== scope || state.seedEdit.baseId !== baseId) return;
+  if (state.framing) setState(() => ({ framing: null }));
   void backend?.request('config.previewRoi', { clear: true, keepDrafts: true }).catch((error: unknown) => toast(errorText(error), 'error'));
 }
 
@@ -682,8 +678,11 @@ export function cancelSeedEdit() {
   setState(() => ({ seedEdit: null, framing: null }));
   api().request('config.previewRoi', { clear: true }).catch(() => {});
 }
-/** 提交草稿；返回保存后的配置 id */
-export async function saveSeedEdit(): Promise<string | null> {
+/**
+ * 提交草稿；返回保存后的配置 id。stay 为真时编辑器不关闭，改为继续编辑刚保存的文件，
+ * 供「保存并试测」使用（SPEC-15：试测只用已保存的配置）。
+ */
+export async function saveSeedEdit(stay = false): Promise<string | null> {
   const e = state.seedEdit;
   if (!e) return null;
   const saved = await api().request('config.saveSeed', {
@@ -692,45 +691,35 @@ export async function saveSeedEdit(): Promise<string | null> {
     templateDraftId: e.template?.draftId,
     copyTemplateFrom: e.mode === 'create' ? e.baseId : undefined,
   });
+  // 按打开序号判断归属：保存途中草稿对象会因截取回执等更新而替换，仍是同一次编辑。
+  const own = (s: AppState) => s.seedEdit?.seq === e.seq;
   setState((s) => ({
     seedConfigs: s.seedConfigs.some((config) => config.id === saved.id)
       ? s.seedConfigs.map((config) => config.id === saved.id ? saved : config)
       : [...s.seedConfigs, saved],
-    seedEdit: s.seedEdit === e ? null : s.seedEdit,
-    framing: s.seedEdit === e ? null : s.framing,
+    seedEdit: !own(s) ? s.seedEdit : stay ? { ...e, mode: 'edit' as const, baseId: saved.id, cfg: structuredClone(saved), template: null } : null,
+    framing: own(s) && !stay ? null : s.framing,
     // SPEC-03/15：旧草稿的保存仍更新共享列表。再次打开相同选择器后不能替新草稿选中旧文件。
-    seedSaved: s.seedEdit === e ? { scope: e.scope, baseId: e.baseId, id: saved.id, seq: Date.now() } : s.seedSaved,
+    seedSaved: own(s) ? { scope: e.scope, baseId: e.baseId, id: saved.id, seq: Date.now() } : s.seedSaved,
   }));
   if (!state.seedEdit) api().request('config.previewRoi', { clear: true }).catch(() => {});
   return saved.id;
 }
 
-/** 从配置编辑进入右侧视频源框选模式，点击瞬间抓拍静帧 */
-export function openEyeCanvas(mode: 'roi' | 'template') {
+/** 在编辑弹窗里打开画布。范围、阈值和模板都直接写进配置草稿，画布只记录眼睛框的位置和截取进度。 */
+export function openEyeCanvas(mode: 'roi' | 'template' = 'template') {
   const e = state.seedEdit;
   if (!e) return;
   const locked = !!e.cfg.locked?.includes('template');
-  const roi = e.cfg.roi;
-  const size = e.template?.rect ?? (e.cfg.templateSize ? { x: 0, y: 0, ...e.cfg.templateSize } : { x: 0, y: 0, w: 120, h: 50 });
-  const at = state.overlay.matchAt;
-  const tplRect: Rect = e.template?.rect ?? (at ? { ...at } : { x: Math.round(roi.x + (roi.w - size.w) / 2), y: Math.round(roi.y + (roi.h - size.h) / 2), w: size.w, h: size.h });
+  setState(() => ({
+    framing: { mode: locked ? 'roi' : mode, tplRect: e.template?.rect ?? null, tplDirty: false, error: '', locked, seq: framingSeq++ },
+  }));
+}
+/** 放弃本次截取的模板，沿用已保存的那张。画布上的眼睛框清空，等新的匹配位置或玩家重画。 */
+export function revertEyeTemplate(base: SeedConfig) {
   setState((s) => ({
-    framing: {
-      kind: 'eye',
-      mode: locked ? 'roi' : mode,
-      configId: e.cfg.id,
-      previewId: e.mode === 'create' ? e.baseId : e.cfg.id,
-      roi: { ...roi },
-      threshold: e.cfg.threshold,
-      tplRect,
-      template: null,
-      prevTemplate: e.template,
-      touched: { roi: false, template: false, threshold: false },
-      from: s.nav.page,
-      scope: e.scope,
-      locked,
-      seq: framingSeq++,
-    },
+    seedEdit: s.seedEdit && { ...s.seedEdit, template: null, cfg: { ...s.seedEdit.cfg, templateSize: base.templateSize } },
+    framing: s.framing && { ...s.framing, tplRect: null, tplDirty: false, error: '' },
   }));
 }
 export function patchFraming(p: Partial<Framing>) {
@@ -784,25 +773,37 @@ export async function captureEyeSnapshot(seq: number) {
   return frame;
 }
 
-/** 应用并返回：把框选结果写入配置草稿 */
-export function applyEyeCanvas() {
+/**
+ * SPEC-15：从定格原图截取当前眼睛框，成功后写入配置草稿。同一个框正在截取时共用那次结果；
+ * 截取期间框又动了或换了草稿，旧回执作废，由新框自己的截取负责。返回当前框是否已截好。
+ */
+export function captureEyeTemplate(): Promise<boolean> {
   const f = state.framing;
   const e = state.seedEdit;
-  if (!f || !e) return setState(() => ({ framing: null }));
-  setState(() => ({
-    framing: null,
-    seedEdit: { ...e, cfg: { ...e.cfg, roi: f.roi, threshold: f.threshold, ...(f.template ? { templateSize: { w: f.template.rect.w, h: f.template.rect.h } } : {}) }, template: f.template ?? e.template },
-  }));
-  const parts = [f.touched.roi && `ROI ${f.roi.w}×${f.roi.h}`, f.template && `眼睛模板 ${f.template.rect.w}×${f.template.rect.h}`, f.touched.threshold && `阈值 ${f.threshold.toFixed(2)}`].filter(Boolean);
-  toast(parts.length ? `已写入草稿：${parts.join('、')}。点「保存配置」后生效` : '未做修改', parts.length ? 'good' : 'info', 3000);
-}
-/** 取消或 Esc：回到监视状态，草稿保持进入框选前的样子 */
-export function cancelEyeCanvas() {
-  setState(() => ({ framing: null }));
-}
-/** 关闭画布（兼容旧调用） */
-export function closeFraming() {
-  cancelEyeCanvas();
+  const rect = f?.tplRect;
+  if (!f || !e || f.locked || !rect) return Promise.resolve(false);
+  const shot = eyeSnapshot?.seq === f.seq ? eyeSnapshot.frame : undefined;
+  if (!shot) {
+    patchFraming({ error: '定格画面已失效，请点「重拍一帧」后重新框选。' });
+    return Promise.resolve(false);
+  }
+  if (eyeCapture?.shot === shot && eyeCapture.rect === rect) return eyeCapture.done;
+  const own = () => state.framing?.seq === f.seq && state.framing.tplRect === rect && ownsEyeSnapshot(shot);
+  const done = api().request('config.captureTemplate', { configId: e.mode === 'create' ? e.baseId : e.cfg.id, rect, ...frameIdentity(shot) })
+    .then((draft) => {
+      if (!own()) return false;
+      setState((s) => ({
+        framing: s.framing && { ...s.framing, tplDirty: false, error: '' },
+        seedEdit: s.seedEdit && { ...s.seedEdit, template: draft, cfg: { ...s.seedEdit.cfg, templateSize: { w: draft.rect.w, h: draft.rect.h } } },
+      }));
+      return true;
+    }, (error: unknown) => {
+      if (own()) patchFraming({ error: frameError(error, '请点「重拍一帧」并重新框选。') });
+      return false;
+    })
+    .finally(() => { if (eyeCapture?.done === done) eyeCapture = undefined; });
+  eyeCapture = { shot, rect, done };
+  return done;
 }
 
 export function preflightItems(result: PreflightResult, requestId: string, configRevision: number): PreflightItem[] | undefined {

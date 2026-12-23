@@ -22,10 +22,10 @@ const save = async (page) => {
     node.textContent?.trim() === '保存配置' && node.disabled) && !document.body.textContent?.includes('有未保存的修改'));
 };
 const species = async (page, id) => {
-  await page.getByTestId('change-species').click();
-  const search = page.getByRole('combobox', { name: '更换目标精灵' });
-  await search.fill(String(id));
-  await search.press('Enter');
+  await page.getByTestId('change-target').click();
+  await page.getByTestId('species-search').fill(String(id));
+  await page.getByTestId('species-search').press('Enter');
+  await page.getByTestId('target-ok').click();
 };
 const openDelay = async (page, frames) => {
   await delayButton(page).getByText(String(frames), { exact: true }).waitFor();

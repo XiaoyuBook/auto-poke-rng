@@ -14,9 +14,7 @@ try {
     await page.goto(`${origin}?page=capture`);
     const edit = page.getByTestId('capture-config-edit');
     await edit.click();
-    await page.getByTestId('open-roi').click();
     await page.getByTestId('zoom-sel').click();
-    await page.getByTestId('framing-apply').click();
     await page.getByTestId('seed-test').click();
     await page.getByTestId('seed-test-result').waitFor();
     assert.equal(await page.evaluate(() => window.__store.getState().acceptedCapture), null);

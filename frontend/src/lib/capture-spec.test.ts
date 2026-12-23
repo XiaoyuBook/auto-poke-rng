@@ -49,15 +49,16 @@ describe('Seed 编辑器', () => {
     }
   });
 
-  it.each(['threshold', 'new', 'template'] as const)('改动 %s 时提示保存并禁用试测', async (change) => {
+  it.each(['threshold', 'new', 'template'] as const)('改动 %s 时只提供「保存并试测」', async (change) => {
     setState(() => ({ seedConfigs: [config], devices: { ...initial.devices, video: { ...initial.devices.video, status: 'connected' } } }));
     await beginSeedEdit(change === 'new' ? 'create' : 'edit', config.id, 'test');
     if (change !== 'new') expect(editor().button).not.toMatch(/disabled/);
     if (change === 'threshold') updateSeedEdit({ threshold: 0.85 });
     if (change === 'template') setState((s) => ({ seedEdit: s.seedEdit && { ...s.seedEdit, template: { draftId: 'template', frameId: 1, url: '', rect: config.roi } } }));
     const { html, button } = editor();
-    expect(button).toMatch(/disabled/);
-    expect(html).toContain('请先保存后再试测');
+    // 试测只用磁盘上的配置：有草稿时按钮改为先保存，保存失败就不会开始采样。
+    expect(html).toContain('保存并试测');
+    expect(button).not.toMatch(/disabled/);
   });
 
   // SPEC-15：时间延迟只接受非负有限秒数，御三家锁定字段仍保留 -1 哨兵。
