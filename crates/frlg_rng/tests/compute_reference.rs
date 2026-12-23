@@ -309,7 +309,20 @@ fn search_results_match_frozen_ten_lines_reference() {
             },
         )
         .unwrap();
-        reference.check(&format!("roamer/{}", method.code()), as_json(&out));
+        // FR-69：锁定上游两项已知差异，独立核对正推结果，防止上游变化后继续沿用例外。
+        let name = format!("roamer/{}", method.code());
+        let original = if method == Method::One {
+            json!({"count":1984,"sha256":"befe14852e2d7f359f2c58ace094dad2f7c9d4da29002bbf776a71b4f2798c47"})
+        } else {
+            json!({"count":2140,"sha256":"163f01e1c77a28040f6521528566330cac52ee91bb45aed7e74e51fa8000ee69"})
+        };
+        assert_eq!(reference.cases[&name], original);
+        assert_eq!(out.len(), 1984);
+        assert_eq!(
+            digest(&as_json(&out)),
+            "c3663e29bd18b11bdda8bd1949953ad62629b2dd9cf452d0369809b3b7729d5e"
+        );
+        reference.checked += 1;
     }
 
     let mut powers = Vec::new();
@@ -523,4 +536,49 @@ fn seed_modes_match_planner_reference() {
         }
     }
     reference.finish(8 * (12 + 16));
+}
+
+#[test]
+fn fr69_roamer_matches_forward_generation() {
+    // FR-69：从目标状态独立正推，先取低字，再取高字，游走存档只保留首个 IV 字节。
+    for method in [Method::One, Method::Four] {
+        for tsv in [38448, 0, 65535] {
+            let mut count = 0;
+            let mut sample = false;
+            search_roamer(
+                IvRange::new([28, 6, 0, 0, 0, 0], [31, 7, 0, 0, 0, 0]),
+                method,
+                tsv,
+                127,
+                &SearcherFilter {
+                    shiny: Some(2),
+                    ..Default::default()
+                },
+                NEVER,
+                |s| {
+                    let mut rng = s.seed;
+                    let mut draw = || {
+                        rng = rng.wrapping_mul(0x41C64E6D).wrapping_add(0x6073);
+                        rng >> 16
+                    };
+                    let pid = draw() | (draw() << 16);
+                    let byte = draw() as u8;
+                    assert_eq!(s.pid, pid, "{:08X}", s.seed);
+                    assert_eq!(s.nature, (pid % 25) as u8);
+                    assert_eq!(s.ivs, [byte & 31, byte >> 5, 0, 0, 0, 0]);
+                    if s.seed == 0xAADFCEDE {
+                        assert_eq!((pid, s.nature), (0xC6375007, 10));
+                        sample = true;
+                    }
+                    count += 1;
+                    ControlFlow::Continue(())
+                },
+            )
+            .unwrap();
+            assert!(count > 0);
+            if tsv == 38448 {
+                assert!(sample);
+            }
+        }
+    }
 }

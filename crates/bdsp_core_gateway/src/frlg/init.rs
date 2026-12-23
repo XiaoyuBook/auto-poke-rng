@@ -393,6 +393,41 @@ struct Port<'a> {
     scores: String,
 }
 
+// FR-78 / AUT.3：坏 MJPG 会让总线退回旧像素。记住本次要求的最低序号，
+// 用原步骤的剩余毫秒等下一帧，禁止旧帧重新授权发键。换源或改尺寸立即停机。
+pub(super) fn fresh_frame(
+    gateway: &CoreGateway,
+    generation: u64,
+    seq: u64,
+    gate: &RunGate<'_>,
+    remaining: impl Fn() -> Result<u64, String>,
+) -> Result<Arc<RawFrame>, String> {
+    let hub = gateway.frames.as_ref();
+    let wake = hub.frame_wake().ok_or("采集源没有新帧通知")?;
+    loop {
+        let version = wake.version();
+        gate.pass().map_err(|e| e.message)?;
+        let frame = hub.latest(generation).map_err(|e| e.to_string())?;
+        if frame.video_generation != generation
+            || (frame.width, frame.height) != (super::FRAME_WIDTH, super::FRAME_HEIGHT)
+        {
+            return Err(format!(
+                "视频采集换代或尺寸变化 {}×{}",
+                frame.width, frame.height
+            ));
+        }
+        let left = remaining()?;
+        if frame.frame_seq >= seq {
+            return Ok(frame);
+        }
+        wake.wait(
+            version,
+            Duration::from_millis(left.min(16)),
+            gate.cancel.cancelled(),
+        );
+    }
+}
+
 impl Port<'_> {
     fn remaining(&self, deadline: u64) -> Result<u64, String> {
         self.check()?;
@@ -403,17 +438,10 @@ impl Port<'_> {
         Ok(remaining)
     }
 
-    // AUT.3：MJPG 元数据可能领先实际解码，坏帧回退到的旧像素不能用来累计稳定或授权按键。
-    fn read(&self, seq: u64) -> Result<Arc<RawFrame>, String> {
-        let frame = self
-            .gateway
-            .frames
-            .latest(self.generation)
-            .map_err(|e| e.to_string())?;
-        if frame.frame_seq < seq || frame.video_generation != self.generation {
-            return Err("当前帧解码失败或视频已换代，请手动检查".into());
-        }
-        Ok(frame)
+    fn read(&self, seq: u64, deadline: u64) -> Result<Arc<RawFrame>, String> {
+        fresh_frame(self.gateway, self.generation, seq, self.gate, || {
+            self.remaining(deadline)
+        })
     }
 
     fn analyze(
@@ -447,6 +475,13 @@ impl Port<'_> {
             home_only,
             || self.remaining(deadline).map(|_| ()),
         );
+        if let Some(trace) = &self.gate.trace {
+            trace.frame(&frame);
+            trace.event(
+                serde_json::json!({"ms":self.now_ms(), "seq":frame.frame_seq,
+                "capturedMs":frame.captured_at_ms,"scores":scores,"screen":format!("{result:?}")}),
+            );
+        }
         if !scores.is_empty() {
             self.scores = format!("{frame_id}{scores}");
         }
@@ -499,7 +534,7 @@ impl Device for Port<'_> {
                 );
                 continue;
             }
-            let frame = self.read(meta.frame_seq)?;
+            let frame = self.read(meta.frame_seq, deadline)?;
             if frame.captured_at_ms <= after {
                 continue;
             }
@@ -519,11 +554,11 @@ impl Device for Port<'_> {
             .frames
             .latest_meta(self.generation)
             .map_err(|e| e.to_string())?;
-        let frame = self.read(meta.frame_seq)?;
+        let frame = self.read(meta.frame_seq, deadline)?;
         self.analyze(frame, deadline, home_only)
     }
 
-    fn agrees(&mut self, source: Screen) -> Result<bool, String> {
+    fn agrees(&mut self, source: Screen, deadline: u64) -> Result<bool, String> {
         let Some(basis) = self.frame.as_ref() else {
             return Ok(false);
         };
@@ -532,15 +567,9 @@ impl Device for Port<'_> {
             .frames
             .latest_meta(self.generation)
             .map_err(|e| e.to_string())?;
-        let current = self.read(meta.frame_seq)?;
+        let current = self.read(meta.frame_seq, deadline)?;
         if current.frame_seq == basis.frame_seq {
             return Ok(true);
-        }
-        if (current.width, current.height) != (super::FRAME_WIDTH, super::FRAME_HEIGHT) {
-            return Err(format!(
-                "视频采集尺寸变化 {}×{}",
-                current.width, current.height
-            ));
         }
         // H28：战斗和动画每帧都可能变化，提交 HOME 前只复核画幅，防止已切到系统页。
         let same = if source == Screen::InGame {
@@ -560,8 +589,16 @@ impl Device for Port<'_> {
             .frame
             .clone()
             .or_else(|| self.gateway.frames.latest(self.generation).ok());
+        // FR-80：启动未能确认桌面时才比对色阶和偏移，保留故障原帧及原超时原因。
+        let hint = reason
+            .contains("超时")
+            .then(|| {
+                let view = frame_image(frame.as_deref()?).ok()?;
+                vision::home_capture_hint(thumbnail(view).ok()?.bytes())
+            })
+            .flatten();
         self.video.0.get_or_init(|| super::InitFailure {
-            reason: reason.to_owned(),
+            reason: hint.map_or_else(|| reason.to_owned(), |hint| format!("{reason}。{hint}")),
             frame,
             scores: self.scores.clone(),
         });
@@ -609,6 +646,9 @@ impl Device for Port<'_> {
     }
 
     fn log(&self, message: &str) {
+        if let Some(trace) = &self.gate.trace {
+            trace.event(serde_json::json!({"ms":self.now_ms(),"state":message}));
+        }
         #[cfg(test)]
         if message.starts_with("初始化结束")
             && message.contains("Err(")
@@ -728,7 +768,7 @@ impl Initialization {
         if let Some(hook) = gateway.frlg.init_failure_hook.lock().unwrap().take() {
             hook(gateway);
         }
-        let message = match self.save_failure(fault) {
+        let message = match self.save_failure(fault, gate.trace.as_ref()) {
             Ok(()) => reason,
             Err(error) => format!("{reason}，{error}"),
         };
@@ -738,14 +778,21 @@ impl Initialization {
         })
     }
 
-    fn save_failure(&self, fault: &super::InitFailure) -> Result<(), String> {
+    fn save_failure(
+        &self,
+        fault: &super::InitFailure,
+        trace: Option<&super::diagnostics::Trace>,
+    ) -> Result<(), String> {
         let frame = fault.frame.as_deref().ok_or("故障时无可读截图")?;
         let view = frame_image(frame).map_err(|error| format!("读取截图失败：{error}"))?;
         let png = opaque(view)
             .and_then(|image| encode_png(&image))
             .map_err(|error| format!("生成截图失败：{error}"))?;
-        std::fs::write(self.dir.join("initialization.png"), png)
-            .map_err(|error| format!("截图写入失败：{error}"))
+        let saved = std::fs::write(self.dir.join("initialization.png"), &png);
+        if let Some(trace) = trace {
+            trace.failure_png.replace(Some(png));
+        }
+        saved.map_err(|error| format!("截图写入失败：{error}"))
     }
 }
 
@@ -1122,6 +1169,66 @@ mod tests {
     }
 
     #[test]
+    fn fr80_home_timeout_diagnoses_levels_and_shift_without_authorizing_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let gateway = CoreGateway::new(crate::GatewayOptions::new(
+            dir.path(),
+            dir.path().join("scripts"),
+        ))
+        .unwrap();
+        let token = arbiter::CancelSource::new().token();
+        let gate = RunGate::new(&token, &|| Ok(()));
+        for prompt in ["play", "ready"] {
+            let original = vision::fixture(&["home", "online", prompt]);
+            for (dx, dy, expected) in [
+                (0, 0, "色阶"),
+                (-3, 0, "缩放"),
+                (3, 0, "缩放"),
+                (0, -3, "缩放"),
+                (0, 3, "缩放"),
+            ] {
+                let pixels = (0..1920 * 1080)
+                    .map(|i: i32| {
+                        let x = (i % 1920 - dx).clamp(0, 1919) as usize;
+                        let y = (i / 1920 - dy).clamp(0, 1079) as usize;
+                        let value = original[y / 6 * 320 + x / 6];
+                        if dx == 0 && dy == 0 {
+                            (16 + u16::from(value) * 219 / 255) as u8
+                        } else {
+                            value
+                        }
+                    })
+                    .collect();
+                let video = super::super::VideoWatch::default();
+                let port = Port {
+                    gateway: &gateway,
+                    generation: 1,
+                    gate: &gate,
+                    sink: &mut Offline,
+                    templates: &Templates::new(),
+                    debug: false,
+                    video: &video,
+                    frame: Some(Arc::new(gray_frame(1, pixels))),
+                    scores: String::new(),
+                };
+                let frame = port.frame.as_ref().unwrap();
+                let screen = recognize(
+                    frame_image(frame).unwrap(),
+                    port.templates,
+                    &mut String::new(),
+                    true,
+                    || Ok(()),
+                )
+                .unwrap();
+                assert_eq!(screen, Screen::Unknown, "{prompt} {dx} {dy}");
+                port.fail("第 0 轮等待 HOME 超时");
+                let error = &video.0.get().unwrap().reason;
+                assert!(error.contains(expected), "{prompt} {dx} {dy} {error}");
+            }
+        }
+    }
+
+    #[test]
     fn bad_mjpg_must_not_rescore_older_pixels() {
         let dir = tempfile::tempdir().unwrap();
         let gateway = CoreGateway::new(crate::GatewayOptions::new(
@@ -1152,11 +1259,42 @@ mod tests {
             frame: Some(old),
             scores: String::new(),
         };
-        let observed = port.observe(0, port.now_ms() + 500, true);
+        let deadline = port.now_ms() + 120;
+        let observed = port.observe(0, deadline, true);
+        assert!(port.now_ms() >= deadline, "FR-78：单张坏帧应继续等到原期限");
         assert!(
             observed.is_err() && port.scores.is_empty(),
             "{observed:?} {}",
             port.scores
         );
+
+        // FR-78：同代坏帧后有新帧到达时，读取须恢复且只返回新像素。
+        // 用剩余预算回调精确控制新帧在解码回退之后发布，避免靠线程调度撞时序。
+        for next in [3, 5, 7] {
+            let published = std::cell::Cell::new(false);
+            let deadline = port.now_ms() + 1000;
+            let frame = fresh_frame(&gateway, generation, next - 1, &gate, || {
+                if !published.replace(true) {
+                    let mut fresh = gray_frame(generation, vec![next as u8; 1920 * 1080]);
+                    fresh.frame_id = next;
+                    fresh.frame_seq = next;
+                    fresh.captured_at_ms = video_hub::monotonic_ms();
+                    hub.publish(Arc::new(fresh)).unwrap();
+                }
+                port.remaining(deadline)
+            })
+            .unwrap();
+            assert_eq!(frame.frame_seq, next);
+            assert_eq!(frame.bytes[0], next as u8);
+            hub.publish_pending_jpeg_for_test(
+                generation,
+                next + 1,
+                1920,
+                1080,
+                Arc::from([1u8, 2, 3]),
+                None,
+            )
+            .unwrap();
+        }
     }
 }

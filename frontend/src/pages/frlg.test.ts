@@ -2,7 +2,7 @@ import { act, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Backend, FrlgOptions, FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgSettings } from '../contract/types';
 import { mountSurface } from '../desktop/tests/surface';
-import { connectBackend, getState, setState } from '../store';
+import { connectBackend, getState, handleVirtualPadShortcut, setState } from '../store';
 import { applicableOptions, FrlgPage, localRunSupport, restoredOptions, restoredRequest, runBlocker, serialSaver, startOptions, submittedRequest, withDirectMode, withGame } from './Frlg';
 
 const request: FrlgPlanRequest = {
@@ -302,6 +302,7 @@ describe('火红叶绿表单与启动（FR-41）', () => {
       if (command === 'frlg.settings') return Promise.resolve({ packageDir: 'D:\\pkg' });
       if (command === 'frlg.plan') return Promise.resolve(samplePlan);
       if (command === 'frlg.importImages') return imported.promise;
+      if (command === 'frlg.exportDiagnostics') return Promise.resolve({ file: 'frlg-failure-1.json' });
       if (command === 'frlg.package') {
         const d = defer<FrlgPackageInfo>();
         pkgQueue.push(d);
@@ -319,7 +320,8 @@ describe('火红叶绿表单与启动（FR-41）', () => {
       if (command === 'frlg.saveSettings') return Promise.resolve(null);
       return Promise.resolve({});
     });
-    const disconnect = connectBackend({ request: backendRequest, subscribe: () => () => {} } as unknown as Backend);
+    let emit!: Parameters<Backend['subscribe']>[0];
+    const disconnect = connectBackend({ request: backendRequest, subscribe: (fn: typeof emit) => { emit = fn; return () => {}; } } as unknown as Backend);
     const attached = (node: HTMLElement) => {
       let cur: ParentNode | null | undefined = node;
       while (cur && cur.parentNode) cur = cur.parentNode;
@@ -542,7 +544,49 @@ describe('火红叶绿表单与启动（FR-41）', () => {
         expect(backendRequest.mock.calls.filter(([key]) => key === 'frlg.eligibility').at(-1)?.[1]).toMatchObject(selected);
         expect(runCalls[index + 1]).toMatchObject({ ...selected, supervision: false });
       }
-      expect(savedCalls()).toBe(saves);
+      // FR-75：四次受理均只保存公共参数，不能覆盖其他入口的包目录和捕获配置。
+      expect(savedCalls()).toBe(saves + 4);
+      const saved = backendRequest.mock.calls.filter(([cmd]) => cmd === 'frlg.saveSettings').at(-1)?.[1] as { settings: FrlgSettings };
+      expect(saved.settings).toEqual({ request: (runCalls[0] as {request: FrlgPlanRequest}).request, options: { debugLogOutput: 1, recordShinyVideo: false } });
+      for (const label of ['连续', '复测一次', '单轮']) {
+        await act(async () => { dispatch(findButton(label), 'click'); });
+        const count = eligQueue.length;
+        await act(async () => root.render(null));
+        await act(async () => root.render(createElement(FrlgPage)));
+        expect(eligQueue.length).toBe(count + 1);
+        expect(backendRequest.mock.calls.filter(([cmd]) => cmd === 'frlg.eligibility').at(-1)?.[1]).toMatchObject({
+          planId: 7, nativeCalibration: true, verifyCalibration: label === '复测一次', continuousCalibration: label === '连续',
+        });
+        expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
+        await act(async () => { eligQueue.at(-1)!.deferred.resolve({ canRun: true, reason: null }); });
+        expect(isDisabled(findByTestId('frlg-run'))).toBe(false);
+      }
+      await act(async () => { dispatch(findButton('导出最近失败诊断'), 'click'); });
+      expect(backendRequest.mock.calls.slice(-2).map(([key]) => key)).toEqual(['frlg.exportDiagnostics', 'logs.openFolder']);
+      // FR-75：请求已经发出，切页卸载后才收到错误，仍应全局可见并释放准备态。
+      const failure = defer<void>();
+      backendRequest.mockImplementationOnce(async (): Promise<never> => {
+        await failure.promise;
+        throw new Error('启动前校验失败');
+      });
+      await act(async () => { dispatch(findByTestId('frlg-run'), 'click'); });
+      expect(getState().frlgStarting).toBe(true);
+      await act(async () => root.render(null));
+      await act(async () => failure.resolve());
+      expect(getState().frlgStarting).toBe(false);
+      expect(getState().toasts.at(-1)?.text).toContain('启动前校验失败');
+      expect(savedCalls()).toBe(saves + 4);
+      await act(async () => root.render(createElement(FrlgPage)));
+      // FR-75：同步重置和 hello 同批抵达也须作废方案，保留编辑值。
+      const before = getState().frlgDraft!;
+      expect(before.plan?.planId).toBe(7);
+      await act(async () => {
+        emit({ type: 'sync.reset' });
+        emit({ type: 'hello', version: '1', sample: false });
+      });
+      expect(getState().frlgDraft).toEqual({ ...before, plan: null });
+      await act(async () => { dispatch(findButton('复测一次'), 'click'); });
+      expect(getState().frlgDraft?.plan).toBeNull();
       await act(async () => { dispatch(findButton('正式版'), 'click'); });
       expect(isDisabled(findByTestId('frlg-run'))).toBe(true);
     } finally {
@@ -551,4 +595,27 @@ describe('火红叶绿表单与启动（FR-41）', () => {
       setState(() => initial);
     }
   });
+});
+
+it('FR-74：主窗 Esc 在火叶准备与运行时均可停止，重复键和普通脚本不受理', () => {
+  const initial = getState();
+  const request = vi.fn().mockResolvedValue({});
+  const disconnect = connectBackend({request, subscribe: () => () => {}} as unknown as Backend);
+  try {
+    for (const phase of ['preparing', 'running', 'idle', 'editor']) {
+      for (const repeat of [false, true]) {
+        setState(() => ({
+          ui: {...initial.ui, pad: false, game: 'frlg'},
+          frlgStarting: phase === 'preparing',
+          script: {status: phase === 'idle' ? 'idle' : 'running', canPause: phase === 'editor'},
+        }));
+        request.mockClear();
+        handleVirtualPadShortcut({ key: 'Escape', repeat, preventDefault: vi.fn() } as unknown as KeyboardEvent);
+        expect(request.mock.calls).toEqual(!repeat && ['preparing', 'running'].includes(phase) ? [['frlg.stop', {}]] : []);
+      }
+    }
+  } finally {
+    disconnect();
+    setState(() => initial);
+  }
 });

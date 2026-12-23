@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FrlgEntry, FrlgOptions, FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgRunSupport, FrlgSettings } from '../contract/types';
 import { errorText } from '../lib/frames';
-import { api, frlgPreparing, setState, toast, useStore } from '../store';
+import { api, frlgPreparing, getState, setState, toast, useStore } from '../store';
 import { NumInput, rowKey, Seg } from '../ui/common';
 import { I, Spinner } from '../ui/icons';
 import { SearchSelect } from '../ui/SearchSelect';
@@ -198,24 +198,31 @@ function Switch({ label, hint, checked, onChange, testId }: { label: string; hin
 }
 
 export function FrlgPage() {
+  const session = useStore((s) => s.frlgSession);
+  return <FrlgForm key={session} session={session} />;
+}
+
+function FrlgForm({ session }: { session: number }) {
   const connected = useStore((s) => s.connected);
   const script = useStore((s) => s.script);
   const devices = useStore((s) => s.devices);
   const [options, setOptions] = useState<FrlgOptions | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [request, setRequest] = useState<FrlgPlanRequest>(DEFAULT_REQUEST);
-  const [runOptions, setRunOptions] = useState<FrlgRunOptions>(DEFAULT_OPTIONS);
-  const [entry, setEntry] = useState<FrlgEntry | 'native'>('formal');
-  const [imageDir, setImageDir] = useState<string | null>(null);
-  const [calibration, setCalibration] = useState<'single' | 'verify' | 'continuous'>('single');
+  // FR-75：离开页面再回来只恢复编辑内容和同连接的方案。包检与资格均重新发出。
+  const [draft] = useState(() => getState().frlgDraft);
+  const [request, setRequest] = useState<FrlgPlanRequest>(draft?.request ?? DEFAULT_REQUEST);
+  const [runOptions, setRunOptions] = useState<FrlgRunOptions>(draft?.runOptions ?? DEFAULT_OPTIONS);
+  const [entry, setEntry] = useState<FrlgEntry | 'native'>(draft?.entry ?? 'formal');
+  const [imageDir, setImageDir] = useState<string | null>(draft?.imageDir ?? null);
+  const [calibration, setCalibration] = useState<'single' | 'verify' | 'continuous'>(draft?.calibration ?? 'single');
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<string | null>(null);
-  const [supervision, setSupervision] = useState(false);
-  const [packageDir, setPackageDir] = useState('');
+  const [supervision, setSupervision] = useState(draft?.supervision ?? false);
+  const [packageDir, setPackageDir] = useState(draft?.packageDir ?? '');
   // FR-68：将包检结果与包检序号存为单一状态（R.1），同目录重查后可触发新一轮资格检查。
   const [pkgState, setPkgState] = useState<{ seq: number; info: FrlgPackageInfo } | null>(null);
   const pkg = pkgState?.info ?? null;
-  const [plan, setPlan] = useState<FrlgPlan | null>(null);
+  const [plan, setPlan] = useState<FrlgPlan | null>(draft?.plan ?? null);
   const [planning, setPlanning] = useState(false);
   const [planError, setPlanError] = useState('');
   const preparing = useStore(frlgPreparing);
@@ -228,18 +235,27 @@ export function FrlgPage() {
   /** 进行中的包检：离开输入框与点「检查」赶在一起时共用同一次请求。 */
   const pendingCheck = useRef<{ dir: string; at: number; result: Promise<FrlgPackageInfo> } | null>(null);
   /** 已保存的设置只在本页第一次读到时填入；重连只刷新选项并作废旧方案，不覆盖正在编辑的草稿。 */
-  const restored = useRef(false);
+  const restored = useRef(!!draft);
   const packageDirNow = useRef(packageDir);
   packageDirNow.current = packageDir;
   const planningNow = useRef(false);
   planningNow.current = planning;
 
   useEffect(() => {
-    if (!connected) return;
+    if (connected && options && session === getState().frlgSession) {
+      setState(() => ({ frlgDraft: { request, runOptions, entry, calibration, imageDir, packageDir, supervision, plan } }));
+    }
+  }, [session, connected, options, request, runOptions, entry, calibration, imageDir, packageDir, supervision, plan]);
+
+  useEffect(() => {
+    if (!connected) {
+      revision.current += 1;
+      setPlan(null);
+      return;
+    }
     let active = true;
     // 连接（含重连）后旧方案编号在后端可能已失效：作废方案并让迟到的搜索结果失效（FR-41）。
     revision.current += 1;
-    setPlan(null);
     setPlanError('');
     Promise.all([api().request('frlg.options', {}), api().request('frlg.settings', {})]).then(([loaded, settings]) => {
       if (!active) return;
@@ -262,7 +278,7 @@ export function FrlgPage() {
     return () => { active = false; };
   }, [connected]);
   // 离开本页时取消还在进行的搜索，后台不再白算。
-  useEffect(() => () => { if (planningNow.current) void api().request('frlg.cancelPlan', {}).catch(() => {}); }, []);
+  useEffect(() => () => { if (planningNow.current && getState().frlgSession === session) void api().request('frlg.cancelPlan', {}).catch(() => {}); }, []);
 
   // 只在明确的操作之后保存：成功启动后保存本次启动用的配置，检查通过后保存脚本包目录。失败要让玩家看到。
   const save = (patch: FrlgSettings) => { void saveSettings(patch); };
@@ -284,7 +300,7 @@ export function FrlgPage() {
       void result.finally(() => { if (pendingCheck.current === check) pendingCheck.current = null; });
     }
     const info = await check.result;
-    if (!alive() || packageCheck.current !== check.at) return;
+    if (!alive() || packageCheck.current !== check.at || getState().frlgSession !== session) return;
     setPkgState({ seq: check.at, info });
     if (remember && !info.problem) save({ packageDir: trimmed });
   }
@@ -439,21 +455,36 @@ export function FrlgPage() {
     try {
       // 运行沿用搜索得到的方案（按编号），不改写成指定 Seed 重新规划。
       const result = await api().request('frlg.run', { ...submitted, supervision: !native && supervision });
+      if (getState().frlgSession !== session) return;
       setProject(result.project);
       if (native) {
+        // FR-75：只写入实际使用的公共选项，脚本目录和入口属于其他路径。
+        save({ request: submitted.request, options: submitted.options });
         toast('已开始原生校准', 'good');
       } else {
         toast('已生成工程并开始运行', 'good');
         save({ packageDir: submitted.packageDir, request: submitted.request, options: saved, entry, supervision });
       }
     } catch (error) {
-      setRunError(errorText(error));
+      if (getState().frlgSession !== session) return;
+      const message = errorText(error);
+      setRunError(message);
+      toast(message, 'error', 6000);
     } finally {
-      setState(() => ({ frlgStarting: false }));
+      if (getState().frlgSession === session) setState(() => ({ frlgStarting: false }));
     }
   };
   const stop = () => { void api().request('scripts.stop', {}).catch((error: unknown) => toast(errorText(error), 'error')); };
   const opt = (patch: Partial<FrlgRunOptions>) => setRunOptions((current) => ({ ...current, ...patch }));
+  const exportDiagnostics = async () => {
+    try {
+      const { file } = await api().request('frlg.exportDiagnostics', {});
+      toast(`诊断已导出至日志目录，文件名 ${file}`, 'good', 6000);
+      await api().request('logs.openFolder', {});
+    } catch (error) {
+      toast(errorText(error), 'error');
+    }
+  };
   const stopControl = (running || preparing) ? (
     <button className="btn danger" data-testid="frlg-stop" disabled={stopping} onClick={stop}>
       {stopping ? <><Spinner />正在停止…</> : <><I.stop s={12} />停止</>}
@@ -616,7 +647,7 @@ export function FrlgPage() {
             </div>
             {native ? (
               <>
-                <div className="dim">英文火红 · Switch 2 · 华蓝洞窟 1F 草丛。队伍留一个空位，队首带甜甜香气，球袋首位放大师球。第 0 轮会从 HOME 重开游戏，未保存的进度会丢失。遇闪停机。</div>
+                <div className="dim">英文火红 · Switch 2 · 华蓝洞窟 1F 草丛。系统语言为简体中文、主题为浅色，关闭「跳过选择用户」。队伍留一个空位，队首带甜甜香气。仅支持大师球，请放在球袋首位，未捕获即停机。第 0 轮会从 HOME 重开游戏，未保存的进度会丢失。遇闪停机。</div>
                 {plan && plan.initial_seed.advances > 14400 && (
                   <div className="dim">本方案需要电视推帧。道具首位放神奇糖果，重要道具首位放已登记的 TEACHY TV。</div>
                 )}
@@ -634,7 +665,7 @@ export function FrlgPage() {
                     options={[{ v: 'single', l: '单轮' }, { v: 'verify', l: '复测一次' }, { v: 'continuous', l: '连续' }]} label="校准方式" />
                 </div>
                 {calibration === 'continuous' && (
-                  <div className="dim">普通个体反查唯一时自动重开并累计校正。Seed 和帧数对齐、遇闪或多解时停止。可按 Esc 停止。</div>
+                  <div className="dim">连续模式按普通唯一解校正，反查无解时沿用当前时序重开，连续三轮无解即停。单轮和复测一次遇无解即停。遇闪、多解或对齐时保留现场。主窗可按 Esc 停止。</div>
                 )}
               </>
             ) : (
@@ -679,6 +710,7 @@ export function FrlgPage() {
             <div className="row wrap">
               {!running && <button className="btn primary" data-testid="frlg-run" disabled={preparing || !!blocker} title={blocker || undefined} onClick={start}>{preparing ? <Spinner /> : <I.play s={13} />}{runLabel}</button>}
               {stopControl}
+              {native && !running && <button className="btn" disabled={preparing} onClick={exportDiagnostics}>导出最近失败诊断</button>}
               {!running && blocker && <span className="dim">{blocker}</span>}
             </div>
             {preparing && !running && <div className="dim">{native ? '正在准备原生校准…' : '正在生成工程，停止后不会启动。'}</div>}

@@ -3,7 +3,7 @@ use super::Screen;
 use std::fmt::Write;
 
 /// 当前地图上下景物与玩家朝向取自华蓝洞窟 1F 的实测站位。
-pub const MAP_LOCATION: &str = "Cerulean Cave 1F";
+pub const MAP_LOCATION: &str = super::ROUTE.location;
 
 /// FRLG-01：取消、关闭按钮上沿的矩形，单位为 320×180 缩略图像素。发键前分别复核。
 pub const CLOSE_EDGES: [[u32; 4]; 2] = [[74, 116, 72, 1], [164, 116, 72, 1]];
@@ -107,6 +107,50 @@ fn sample(
         deviation: (variance / n).sqrt(),
         error: diff / n,
     }
+}
+
+/// FR-80：HOME 未通过原始门槛时对照两块独立锚点，仅用于启动失败提示。
+/// 320×180 下半格对应 1080p 偏移 3 像素。诊断不改变页面、焦点或发键判定。
+pub fn home_capture_hint(gray: &[u8]) -> Option<&'static str> {
+    if gray.len() != 320 * 180 {
+        return None;
+    }
+    // 只取内部像素，避免引入模板矩形以外的背景。两块都须比原样更接近同一变换。
+    let fits = |dx: isize, dy: isize| {
+        let mut data = include_bytes!("anchors.bin").as_slice();
+        for &(_, x, y, w, h) in &PATCHES[..2] {
+            let (reference, rest) = data.split_at(w * h);
+            data = rest;
+            let mut original = 0u32;
+            let mut adjusted = 0u32;
+            for row in 1..h - 1 {
+                for col in 1..w - 1 {
+                    let i = row * w + col;
+                    let pixel = gray[(y + row) * 320 + x + col];
+                    let expected = if dx == 0 && dy == 0 {
+                        (16 + u16::from(reference[i]) * 219 / 255) as u8
+                    } else {
+                        let neighbor = i.wrapping_add_signed(dy * w as isize + dx);
+                        reference[i].midpoint(reference[neighbor])
+                    };
+                    original += u32::from(pixel.abs_diff(reference[i]));
+                    adjusted += u32::from(pixel.abs_diff(expected));
+                }
+            }
+            let pixels = ((w - 2) * (h - 2)) as u32;
+            if adjusted > 8 * pixels || adjusted + 3 * pixels >= original {
+                return false;
+            }
+        }
+        true
+    };
+    if fits(0, 0) {
+        return Some("HOME 疑似保留了 16–235 色阶，请检查采集卡的视频范围转换");
+    }
+    [(-1, 0), (1, 0), (0, -1), (0, 1)]
+        .into_iter()
+        .any(|(x, y)| fits(x, y))
+        .then_some("HOME 画面疑似偏移，请检查采集缩放、裁切和居中设置")
 }
 
 fn mean(gray: &[u8], x: usize, y: usize, w: usize, h: usize) -> f64 {
@@ -457,7 +501,8 @@ pub fn map_fixture() -> Vec<u8> {
 }
 
 #[cfg(any(test, feature = "testkit"))]
-fn fixture(names: &[&str]) -> Vec<u8> {
+/// 合成给定名称的灰度锚点，供设备端回放缩放和色阶反例。
+pub fn fixture(names: &[&str]) -> Vec<u8> {
     let mut image = vec![0; 320 * 180];
     let mut data = include_bytes!("anchors.bin").as_slice();
     for (name, x, y, w, h) in PATCHES {

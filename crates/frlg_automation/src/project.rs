@@ -177,7 +177,10 @@ pub struct RunSupport {
 /// 按方案判断能否运行与有效选项。日版御三家的模式 10 尚未接入，日版方案只开放搜索。
 pub fn run_support(plan: &PlanSummary) -> RunSupport {
     let wild = plan.is_wild();
-    let reason = if plan.game.contains("_jpn_") {
+    // FR-70：对已持有的方案也检查方法支持，防止经其他入口下发。
+    let reason = if let Some(reason) = frlg_rng::planner::species_issue(plan.species_id) {
+        Some(reason.to_owned())
+    } else if plan.game.contains("_jpn_") {
         Some("日版目前只支持搜索方案，自动运行（日版御三家模式 10）尚未接入".to_owned())
     } else if !plan.can_start {
         Some(plan.route_summary.clone())

@@ -34,9 +34,23 @@ fn invalid(reason: impl ToString) -> GatewayError {
     GatewayError::coded("IMAGES_INVALID", reason.to_string())
 }
 
+// 已验证的 0.0.3 标签按文件名排序、去重后生成的本机库摘要，同样适用于已有快照。
+fn verified_library(digest: &[u8]) -> Result<(), GatewayError> {
+    const EXPECTED: [u8; 32] = [
+        0x02, 0x33, 0x50, 0x0d, 0xc2, 0x96, 0xfb, 0x7f, 0x19, 0x45, 0x2d, 0xd0, 0x87, 0x56, 0xea,
+        0x03, 0x65, 0xdd, 0xcc, 0xc6, 0x3e, 0x57, 0x12, 0x4d, 0xe5, 0x9d, 0xc7, 0xe3, 0x23, 0x3e,
+        0x92, 0x30,
+    ];
+    if digest != EXPECTED {
+        return Err(invalid("识图库与 0.0.3 不符，请重新导入完整的 ImgLabel"));
+    }
+    Ok(())
+}
+
 impl Images {
     // FR-66：仅列出 ImgLabel 直接子级。文件名是流程使用的标识，内部 name 可能是别名。
     pub(super) fn import(source: &Path, directory: &Path) -> Result<(usize, usize), GatewayError> {
+        frlg_automation::package::verify_labels(source).map_err(invalid)?;
         let files = image_label_files(source).map_err(invalid)?;
         let mut index = BTreeMap::new();
         let mut unique = HashMap::new();
@@ -110,6 +124,8 @@ impl Images {
             return Err(invalid("本机识图库超过 128 MiB"));
         }
         let digest = frlg_automation::content_digest(&encoded[start..]);
+        // FR-72：验证实际导入字节，防止标签在核对来源与读取之间被替换。
+        verified_library(&digest)?;
         encoded[SIGNATURE.len()..start].copy_from_slice(&digest);
         fs::create_dir_all(directory).map_err(invalid)?;
         atomic_write_bytes(directory.join(FILE), &encoded).map_err(invalid)?;
@@ -137,7 +153,9 @@ impl Images {
         if encoded.len() as u64 > MAX_LIBRARY {
             return Err(invalid("本机识图库超过 128 MiB"));
         }
-        Self::decode(&encoded).map_err(invalid)
+        let images = Self::decode(&encoded).map_err(invalid)?;
+        verified_library(&encoded[SIGNATURE.len()..SIGNATURE.len() + 32])?;
+        Ok(images)
     }
 
     fn decode(encoded: &[u8]) -> Result<Self, String> {

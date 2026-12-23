@@ -22,6 +22,8 @@ struct Game {
     values: [u8; 4],
     jump: bool,
     direct: bool,
+    skip_user: bool,
+    unexpected: u64,
     intro: bool,
     frozen: bool,
     stale: bool,
@@ -58,6 +60,8 @@ impl Game {
             values: [0; 4],
             jump: false,
             direct: false,
+            skip_user: false,
+            unexpected: 0,
             intro: false,
             frozen: false,
             stale: false,
@@ -122,7 +126,7 @@ impl Game {
             (User, Key::A) if self.intro => Intro,
             (Playing, Key::X) => Close,
             (Close, Key::A) => Closed,
-            (Closed, Key::A) if self.direct => Title,
+            (Closed, Key::A) if self.skip_user => Title,
             (Closed, Key::A) => User,
             (User | Intro, Key::A) => Title,
             (Title, Key::A) => Continue,
@@ -248,7 +252,12 @@ impl Device for Game {
     }
     fn observe(&mut self, after: u64, _: u64, home_only: bool) -> Result<Observation, String> {
         let page = self.frame(self.now + 20);
-        let screen = self.classify(page, home_only);
+        let screen = if self.unexpected > 0 && self.keys.last() == Some(&(Closed, Key::A)) {
+            self.unexpected -= 1;
+            Menu(2)
+        } else {
+            self.classify(page, home_only)
+        };
         let captured = self.now;
         self.now += self.capture_ms;
         if !self.frozen || self.seq == 0 {
@@ -273,7 +282,7 @@ impl Device for Game {
         self.now = now + self.recognition_ms;
         Ok(self.classify(page, home_only))
     }
-    fn agrees(&mut self, source: Screen) -> Result<bool, String> {
+    fn agrees(&mut self, source: Screen, _: u64) -> Result<bool, String> {
         // 复核结束时，最新可见帧仍比主机时间落后一个采集延迟。
         let now = self.now + self.review_ms;
         let visible = self.frame(now - self.capture_ms);
@@ -425,11 +434,15 @@ fn intro_can_reach_title_without_waiting_out_the_budget() {
     assert!(missing.keys.is_empty() && missing.now <= 4020);
     for at in [4100, 9000, 30000, 59000] {
         let mut game = Game::new(Closed, 1200);
-        game.drop_mask = 1;
+        // FR-79：先确认选人页，用户确认后的片头可直接跳到标题。
+        game.drop_mask = 2;
         game.switch_at = Some((at, Title));
         initialize(&mut game, 1, 0).unwrap();
-        assert_eq!(game.keys[..2], [(Closed, Key::A), (Title, Key::A)]);
-        assert!((at + 100..=at + 120).contains(&game.pressed_at[1]));
+        assert_eq!(
+            game.keys[..3],
+            [(Closed, Key::A), (User, Key::A), (Title, Key::A)]
+        );
+        assert!((at + 100..=at + 120).contains(&game.pressed_at[2]));
     }
 }
 
@@ -877,4 +890,33 @@ fn ambiguous_or_misplaced_initialization_anchors_fail_closed() {
         assert!(split_initialization(&mut bad).is_err(), "误接受：{before}");
         assert_eq!(bad, before);
     }
+}
+
+#[test]
+fn fr77_to_79_initialization_requires_a_stable_screen_and_user_selection() {
+    for frames in 1..=8 {
+        let mut game = Game::new(Closed, 180);
+        game.unexpected = frames;
+        let result = initialize(&mut game, 1, 0);
+        if frames < 6 {
+            result.unwrap();
+        } else {
+            assert!(result.unwrap_err().contains("意外画面"));
+            assert_eq!(game.keys, [(Closed, Key::A)]);
+        }
+    }
+    for delay in [60, 500, 1000] {
+        let mut game = Game::new(Closed, delay);
+        game.skip_user = true;
+        assert!(
+            initialize(&mut game, 1, 0)
+                .unwrap_err()
+                .contains("跳过选择用户")
+        );
+        assert_eq!(game.keys, [(Closed, Key::A)]);
+    }
+    let mut game = Game::new(Unknown, 100);
+    let error = initialize(&mut game, 1, 0).unwrap_err();
+    assert!(error.contains("简体中文") && error.contains("浅色"));
+    assert!(game.keys.is_empty());
 }

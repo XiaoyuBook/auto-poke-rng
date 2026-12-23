@@ -829,6 +829,7 @@ impl CoreGateway {
         permit: InteractivePermit,
         mut pad: LeaseGamepadSink,
         stage: &str,
+        gate: &crate::frlg::RunGate<'_>,
         result: Result<(), AdapterError>,
     ) {
         let mut state = ScriptRunState::default();
@@ -843,6 +844,7 @@ impl CoreGateway {
             error = Some(format!("{reason}归中失败：{}", fault.message));
         }
         if let Some(message) = error {
+            gate.archive_failure(self, &message);
             self.publish_frlg_warning(format!("{stage}停止：{message}"));
             state.status = ScriptStatus::Error;
             state.error = Some(message);
@@ -913,24 +915,27 @@ impl CoreGateway {
         let mut pad = LeaseGamepadSink::new(lease);
         let mut finished_cleanly = false;
         // FR-30 / FR-63：火红叶绿的识图与 OCR 也过停止（含锁外宿主停止槽）与视频关卡，停止后立即中断。
-        let gate = crate::frlg::RunGate::new(&cancel, &guard).with_host_stop(&host_stop);
+        let mut gate = crate::frlg::RunGate::new(&cancel, &guard).with_host_stop(&host_stop);
         // FRLG-01 / SPEC-LOCK：沿用准备期的租约和停止槽。初始化失败独立于可选阶段监督，
         // 只有确认交接画面后才构造正式解释器，避免把初始化耗时计入时间轴。
         let initialization = frlg
             .as_ref()
             .and_then(|hooks| hooks.initialization.as_ref())
             .zip(video.as_ref());
-        if let Some((init, watch)) = initialization
-            && let Err(error) = init.run(self, video_generation, &gate, watch, &mut pad, None)
-        {
-            return self.finish_frlg_stage(permit, pad, "初始化", Err(error));
-        }
         let (mut bundle, program) = match work {
-            Work::Script(script) => *script,
+            Work::Script(script) => {
+                if let Some((init, watch)) = initialization
+                    && let Err(error) =
+                        init.run(self, video_generation, &gate, watch, &mut pad, None)
+                {
+                    return self.finish_frlg_stage(permit, pad, "初始化", &gate, Err(error));
+                }
+                *script
+            }
             Work::Calibration(job) => {
                 let (init, watch) = initialization.expect("校准已准备图像");
-                let result = job.run(self, video_generation, &gate, watch, init, &mut pad);
-                return self.finish_frlg_stage(permit, pad, "原生校准", result);
+                let result = job.run(self, video_generation, &mut gate, watch, init, &mut pad);
+                return self.finish_frlg_stage(permit, pad, "原生校准", &gate, result);
             }
         };
         let labels = std::mem::take(&mut bundle.labels);

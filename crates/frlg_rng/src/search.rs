@@ -1,7 +1,7 @@
 //! 定点、野生和游走目标的反向搜索（Ten Lines 的 StaticSearcher3 / WildSearcher3 移植）。
 //!
 //! 搜索从个体值出发反推 Seed，再向前读出 PID 和遭遇信息。结果顺序、字段和筛选时机
-//! 与冻结的参考实现逐项一致，黄金用例见 `tests/compute_reference.rs`。
+//! 按冻结参考和 FR-69 的正推差异验证，见 `tests/compute_reference.rs`。
 
 use std::{collections::HashSet, ops::ControlFlow};
 
@@ -360,28 +360,23 @@ pub fn search_roamer(
             if !filter.nature_ok((pid % 25) as u8) {
                 continue;
             }
-            // 把两个 PID 半字无损打包成六项“个体值”，复用 Method 1 的连续两字反推。
+            // FR-69：Random32 先低后高。打包时按两次抽取的时间顺序排列，
+            // 各自丢掉的最高位由下面两次完整半字比较复核。
             let packed = [
-                (pid_high & 31) as u8,
-                ((pid_high >> 5) & 31) as u8,
-                ((pid_high >> 10) & 31) as u8,
+                (pid_low & 31) as u8,
                 ((pid_low >> 5) & 31) as u8,
                 ((pid_low >> 10) & 31) as u8,
-                (pid_low & 31) as u8,
+                ((pid_high >> 5) & 31) as u8,
+                ((pid_high >> 10) & 31) as u8,
+                (pid_high & 31) as u8,
             ];
-            for after_high in recover_iv_seeds(&packed, Method::One) {
-                if after_high >> 16 != pid_high {
+            for after_low in recover_iv_seeds(&packed, Method::One) {
+                let after_high = lcrng::next(after_low);
+                if after_low >> 16 != pid_low || after_high >> 16 != pid_high {
                     continue;
                 }
-                let after_low = lcrng::next(after_high);
-                if after_low >> 16 != pid_low {
-                    continue;
-                }
-                let mut iv_rng = after_low;
-                if method == Method::Four {
-                    iv_rng = lcrng::next(iv_rng);
-                }
-                let byte = (lcrng::next(iv_rng) >> 16) & 0xFF;
+                // Static 4 的跳帧在两个 IV 字之间，游走仅保存第一个字的低八位。
+                let byte = (lcrng::next(after_high) >> 16) & 0xFF;
                 let (hp, atk) = ((byte & 31) as u8, ((byte >> 5) & 7) as u8);
                 if !(hp_min..=hp_max).contains(&hp) || !(atk_min..=atk_max).contains(&atk) {
                     continue;
@@ -392,7 +387,7 @@ pub fn search_roamer(
                 {
                     continue;
                 }
-                let start = lcrng::prev(after_high);
+                let start = lcrng::prev(after_low);
                 if seen.contains(&start) {
                     continue;
                 }

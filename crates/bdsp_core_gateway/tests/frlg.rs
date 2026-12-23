@@ -509,12 +509,9 @@ fn installed_package_check_and_run_share_one_compatibility_rule() {
         );
         assert_eq!(info["warnings"], json!([]));
     } else {
-        // 合成包的指纹没有登记，与原版一样只警告、仍可运行。
-        assert_eq!(info["version"], Value::Null);
-        assert!(
-            info["warnings"][0].as_str().unwrap().contains("指纹未登记"),
-            "{info}"
-        );
+        // 仅测试工具链登记合成包本身。编辑后的副本必须拒绝。
+        assert_eq!(info["version"], "testkit");
+        assert_eq!(info["warnings"], json!([]));
     }
 
     // 取一个被引用的方法 14 标签来破坏。
@@ -658,7 +655,7 @@ fn installed_package_check_and_run_share_one_compatibility_rule() {
         "PRECALIBRATION_INVALID"
     );
     fs::remove_file(dir.0.join("frlg").join("precalibration.json")).unwrap();
-    // 只改注释：仍可运行，但指纹未登记，给出警告。
+    // FR-71：只改注释也必须重新核对指纹，拒绝缺少修正的运行。
     let edited = dir.0.join("pkg-edited");
     copy_tree(&package, &edited);
     let lib = fs::read_dir(edited.join("lib"))
@@ -674,7 +671,10 @@ fn installed_package_check_and_run_share_one_compatibility_rule() {
         "frlg.package",
         json!({"packageDir": edited.display().to_string()}),
     );
-    assert_eq!(info["problem"], Value::Null, "{info}");
+    assert!(
+        info["problem"].as_str().unwrap().contains("指纹未登记"),
+        "{info}"
+    );
     assert_eq!(info["version"], Value::Null);
     assert!(
         info["warnings"][0].as_str().unwrap().contains("指纹未登记"),
@@ -1022,21 +1022,17 @@ fn settings_saves_merge_by_field_and_never_overwrite_a_broken_original() {
 }
 
 /// FR-10：叶绿英文 Switch、超梦、TID 0 / SID 257、0–100000 帧，自动搜索得到 AF80 / 1249，
-/// 这组启动设置没有对应的 Seed 模式。保持原版排序，搜索直接给出原因与改法；手选模式 2 可得 9F12 / 46493。
+/// FR-83：跳过无法映射的 AF80 / 1249，自动选择与手选模式 2 相同的路线。
 #[test]
-fn unmappable_auto_settings_explain_how_to_pick_a_mode() {
+fn fr83_automatic_mode_skips_unmappable_routes() {
     let dir = Temp::new();
     let core = CoreGateway::new(GatewayOptions::new(&dir.0, dir.0.join("scripts"))).unwrap();
     let mewtwo = json!({"game":"lg_nx","tid":0,"sid":257,"method":"Static 1","category":"Legend",
         "pokemon":"Mewtwo","minAdvances":0,"maxAdvances":100000});
-    let error = core
-        .request("frlg.plan", json!({"request": mewtwo}))
-        .expect_err("自动模式");
-    let wire = serde_json::to_value(&error).unwrap();
-    assert_eq!(wire["code"], "SEED_MODE_UNSUPPORTED");
-    let message = wire["message"].as_str().unwrap();
-    assert!(message.contains("Seed AF80 帧数 1249"), "{message}");
-    assert!(message.contains("手动选择"), "{message}");
+    let automatic = request(&core, "frlg.plan", json!({"request": mewtwo}));
+    assert_eq!(automatic["seedMode"], 2);
+    assert_eq!(automatic["initial_seed"]["seed"], "9F12");
+    assert_eq!(automatic["initial_seed"]["advances"], 46493);
     let mut manual = mewtwo.clone();
     manual["seedMode"] = json!(2);
     let plan = request(&core, "frlg.plan", json!({"request": manual}));

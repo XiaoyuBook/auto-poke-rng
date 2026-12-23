@@ -9,7 +9,7 @@ use super::{
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 use frlg_automation::{
     grass::{Calibration as Tracker, Capture, Measurement, Plan, Timing, Waits},
-    initialization::{Screen, vision},
+    initialization::{ROUTE, Screen, vision},
 };
 use frlg_rng::data;
 use reader::{Battle, Reader};
@@ -43,6 +43,23 @@ impl Mode {
             Self::Verify => "复测一次",
             Self::Continuous => "连续校准",
         }
+    }
+
+    // SPEC-FRLG：只有成功捕获、排除闪光且读数合法后的空候选可以重试。
+    // 多解仍会保留现场，同时终止无解连计。错误和手动停止均在此前直接返回。
+    fn check_search(self, count: usize, misses: &mut u8) -> Result<(), String> {
+        if count > 0 {
+            *misses = 0;
+            return Ok(());
+        }
+        *misses += 1;
+        if self != Self::Continuous {
+            return Err("已按原版范围扩窗，未找到对应的 Seed 和帧".into());
+        }
+        if *misses >= 3 {
+            return Err("连续三轮反查无解，请核对能力值、画面和搜索范围".into());
+        }
+        Ok(())
     }
 
     fn restart(self, round: u64, changed: bool) -> bool {
@@ -139,6 +156,15 @@ impl Prepared {
     }
 }
 
+// FR-76：反查只消耗已完成的普通试捕。两组时间分别为第零轮和当前轮的测量值与指令开销。
+struct Trial {
+    read: Capture,
+    baseline: (Measurement, i32),
+    actual: (Measurement, i32),
+    encounter_ms: u64,
+    previous_ms: Option<u64>,
+}
+
 // 单次校准的图像观察都使用本次交接取得的设备，不另建采集会话。
 struct Run<'a> {
     job: &'a Calibration,
@@ -150,12 +176,39 @@ struct Run<'a> {
     sink: &'a mut dyn GamepadSink,
     round: u64,
     buffer_ms: Option<u64>,
+    misses: u8,
+    shoulder: Option<serde_json::Value>,
 }
 
 impl Calibration {
+    // FR-85：第零轮与后续轮次共享同一诊断时钟。停止请求不作为失败归档。
+    pub(crate) fn run(
+        &self,
+        gateway: &CoreGateway,
+        generation: u64,
+        gate: &mut RunGate<'_>,
+        video: &VideoWatch,
+        init: &init::Initialization,
+        sink: &mut dyn GamepadSink,
+    ) -> Result<(), AdapterError> {
+        let plan = json!({
+            "mode":self.mode.name(), "targetSpecies":self.plan.target_species, "seedMode":self.plan.mode,
+            "targetSeed":format!("{:04X}", self.plan.target_seed().value), "advances":self.plan.target_advances(),
+            "game":ROUTE.game, "location":ROUTE.location, "category":ROUTE.category,
+        });
+        gate.trace = Some(super::diagnostics::Trace::new(self.dir.clone(), plan));
+        let mut pad = super::diagnostics::TracedPad {
+            gateway,
+            sink,
+            trace: gate.trace.as_ref().unwrap(),
+        };
+        init.run(gateway, generation, gate, video, &mut pad, None)?;
+        self.run_rounds(gateway, generation, gate, video, init, &mut pad)
+    }
+
     // H24 / FR-40：取到失败的同时确定结果和截图，再执行可能阻塞的日志及磁盘写入。
     // 故障帧优先用 VideoWatch 锁定的原帧，避免在已关闭的运行闸门上二次读图。
-    pub(crate) fn run(
+    fn run_rounds(
         &self,
         gateway: &CoreGateway,
         generation: u64,
@@ -174,6 +227,8 @@ impl Calibration {
             sink,
             round: 0,
             buffer_ms: None,
+            misses: 0,
+            shoulder: None,
         };
         let Err(mut message) = run.cycle() else {
             return gate.pass();
@@ -253,28 +308,26 @@ impl Hold {
 
 impl Run<'_> {
     fn log(&self, text: impl Into<String>) {
-        init::log(self.gateway, text.into());
+        let text = text.into();
+        if let Some(trace) = &self.gate.trace {
+            trace.event(json!({"ms":self.gateway.clock.now_ms(),"round":self.round,"state":text}));
+        }
+        init::log(self.gateway, text);
     }
 
     fn check(&self) -> Result<(), String> {
         self.gate.pass().map_err(|e| e.message)
     }
 
-    fn frame(&self) -> Result<Arc<RawFrame>, String> {
-        self.check()?;
-        let hub = self.gateway.frames.as_ref();
-        let meta = hub
-            .latest_meta(self.generation)
-            .map_err(|e| e.to_string())?;
-        let frame = hub.latest(self.generation).map_err(|e| e.to_string())?;
-        self.check()?;
-        if frame.video_generation != self.generation
-            || frame.frame_seq < meta.frame_seq
-            || (frame.width, frame.height) != (super::FRAME_WIDTH, super::FRAME_HEIGHT)
-        {
-            return Err("校准采集换代、尺寸改变或解码回退".into());
-        }
-        Ok(frame)
+    fn frame(&self, seq: u64, deadline: Instant) -> Result<Arc<RawFrame>, String> {
+        init::fresh_frame(self.gateway, self.generation, seq, self.gate, || {
+            self.check()?;
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err("等待可解码的新画面超时".into());
+            }
+            Ok(left.as_millis().max(1) as u64)
+        })
     }
 
     // 首轮与单次复测保留原文件名。连续运行按轮次独立保存，避免把未结束的
@@ -297,8 +350,13 @@ impl Run<'_> {
         } else {
             ""
         };
-        fs::write(self.output_dir().join(format!("{prefix}{name}.png")), png)
-            .map_err(|e| e.to_string())
+        let saved = fs::write(self.output_dir().join(format!("{prefix}{name}.png")), &png);
+        if name == "failure"
+            && let Some(trace) = &self.gate.trace
+        {
+            trace.failure_png.replace(Some(png));
+        }
+        saved.map_err(|e| e.to_string())
     }
 
     fn wait_until(&self, deadline: Instant) -> Result<(), String> {
@@ -353,6 +411,18 @@ impl Run<'_> {
         budget: u64,
         read: impl Fn(ImageView<'_>) -> Result<Option<T>, String>,
     ) -> Result<Option<T>, String> {
+        Ok(self
+            .observe_timed(name, budget, read)?
+            .map(|(value, _)| value))
+    }
+
+    // FR-81：返回最终稳定区间首帧的采集毫秒。识图与保存图片的耗时不能计入遭遇延迟。
+    fn observe_timed<T: Eq + Copy>(
+        &self,
+        name: &str,
+        budget: u64,
+        read: impl Fn(ImageView<'_>) -> Result<Option<T>, String>,
+    ) -> Result<Option<(T, u64)>, String> {
         let deadline = Instant::now() + Duration::from_millis(budget);
         let hub = self.gateway.frames.as_ref();
         let wake = hub.frame_wake().ok_or("采集源没有新帧通知")?;
@@ -381,13 +451,22 @@ impl Run<'_> {
                 );
                 continue;
             }
-            let frame = self.frame()?;
+            let frame = self.frame(meta.frame_seq, deadline)?;
             if frame.frame_seq <= seq || frame.captured_at_ms <= captured {
                 continue;
             }
             seq = frame.frame_seq;
             captured = frame.captured_at_ms;
-            let current = read(frame_image(&frame).map_err(|e| e.to_string())?)?;
+            if self.gate.trace.is_some() {
+                self.job.reader.begin_scores();
+            }
+            let result = read(frame_image(&frame).map_err(|e| e.to_string())?);
+            if let Some(trace) = &self.gate.trace {
+                trace.frame(&frame);
+                trace.event(json!({"ms":self.gateway.clock.now_ms(),"seq":seq,"capturedMs":captured,
+                    "stage":name,"matched":matches!(result, Ok(Some(_))),"scores":self.job.reader.take_scores()}));
+            }
+            let current = result?;
             self.check()?;
             if Instant::now() >= deadline {
                 return Ok(None);
@@ -396,10 +475,11 @@ impl Run<'_> {
                 since = captured;
                 previous = current;
             } else if current.is_some() && captured - since >= 100 {
-                if self.job.debug && !name.is_empty() {
+                // SPEC-FRLG：反查时已经离开读数步骤，保留授权本轮反查的原帧。
+                if !name.is_empty() && (self.job.debug || name == "stats") {
                     self.save(&frame, name)?;
                 }
-                return Ok(current);
+                return Ok(current.map(|value| (value, since)));
             }
         }
     }
@@ -411,6 +491,19 @@ impl Run<'_> {
     fn screen(&self, view: ImageView<'_>, expected: Screen) -> Result<Option<()>, String> {
         let seen = self.init.screen(view, || self.check())?;
         Ok((seen == expected).then_some(()))
+    }
+
+    // FR-82：按下、松开相对开场 A 松开计毫秒，观测与固定时刻必须可以区分。
+    fn record_shoulder(
+        &self,
+        (key, observed, down, up): (&str, bool, u128, u128),
+    ) -> serde_json::Value {
+        if !observed {
+            self.gateway.publish_frlg_warning(format!(
+                "未确认版权页暗转，按固定时刻触发 {key}，按下 {down} ms，松开 {up} ms"
+            ));
+        }
+        json!({"key":key, "observed":observed, "downMs":down, "upMs":up})
     }
 
     // H12 / H16：肩键由版权页退场触发，晚到时间从保持段扣除。
@@ -468,6 +561,7 @@ impl Run<'_> {
             self.job.plan.cover,
             Hold::Until(pressed + Duration::from_millis(3000)),
         )?;
+        self.shoulder = edge.map(|edge| self.record_shoulder(edge));
         if self.job.debug {
             if let Some((key, ok, down, up)) = edge {
                 self.log(format!(
@@ -620,14 +714,27 @@ impl Run<'_> {
         Ok(())
     }
 
-    fn capture(&mut self) -> Result<Option<u16>, String> {
+    fn capture(&mut self, previous_ms: Option<u64>) -> Result<Option<(u16, u64)>, String> {
         let encounter = Instant::now();
+        let released_ms = self.gateway.clock.now_ms();
         self.log("正在核对野生精灵与名称");
-        let battle = self
-            .observe("battle", 20000, |view| {
+        let (battle, named_ms) = self
+            .observe_timed("battle", 20000, |view| {
                 self.job.reader.battle(view, || self.check())
             })?
             .ok_or("未能同时确认野生名称和精灵图，请检查当前画面")?;
+        // FR-81：以完整名称和精灵同帧出现为可重复测量的时点，和同任务上一轮普通个体比较。
+        // 录像尚不足以确定判闪阈值，差值仅用于复核，精灵图、时差和能力页仍各自判闪。
+        let elapsed = named_ms.saturating_sub(released_ms);
+        let delta = previous_ms
+            .map(|ms| {
+                format!(
+                    "，比上轮普通遭遇 {:+} ms",
+                    i128::from(elapsed) - i128::from(ms)
+                )
+            })
+            .unwrap_or_default();
+        self.log(format!("甜甜香气到野生名称出现 {elapsed} ms{delta}"));
         let id = match battle {
             Battle::Shiny(id) => {
                 self.shiny(&format!("{} 精灵图", data::species_name(id)))?;
@@ -642,6 +749,7 @@ impl Run<'_> {
         // 2.0 的时差判闪相对甜甜香气与确认键取样。先到达名称页时也要保留时差基准。
         self.wait_until(encounter + Duration::from_secs(10))?;
         self.tap("A", 3000)?;
+        let ready_deadline = Instant::now() + Duration::from_secs(15);
         let ready = self
             .observe("ready", 15000, |view| {
                 if self.score(view, "抓捕就绪")? > 95 {
@@ -652,7 +760,7 @@ impl Run<'_> {
                 }
                 if self.score(view, "某一方死了")? > 95 || self.score(view, "野生逃跑")? > 95
                 {
-                    return Err("战斗已经结束".into());
+                    return Err("未捕获，战斗已结束，请确认球袋首位是大师球".into());
                 }
                 Ok(None)
             })?
@@ -661,7 +769,12 @@ impl Run<'_> {
             self.shiny("战斗时差")?;
             return Ok(None);
         }
-        let frame = self.frame()?;
+        let meta = self
+            .gateway
+            .frames
+            .latest_meta(self.generation)
+            .map_err(|e| e.to_string())?;
+        let frame = self.frame(meta.frame_seq, ready_deadline)?;
         let view = frame_image(&frame).map_err(|e| e.to_string())?;
         if self.score(view, "抓捕就绪")? <= 95 || self.score(view, "我方HP")? < 95 {
             return Err("请确认抓捕菜单和队首 HP".into());
@@ -693,7 +806,7 @@ impl Run<'_> {
             })?
             .ok_or("等待投球结果超时")?;
         if !caught {
-            return Err("未捕获，已保留当前画面".into());
+            return Err("未捕获，请确认球袋首位是大师球，已保留当前画面".into());
         }
         self.log("抓获成功，等待返回地图");
         // 试捕后从收到的地图帧立即结束对话，避免固定连按把等待读档时间算入捕获。
@@ -703,7 +816,7 @@ impl Run<'_> {
                 .observe("", 500, |frame| self.screen(frame, Screen::Map))?
                 .is_some()
             {
-                return Ok(Some(id));
+                return Ok(Some((id, elapsed)));
             }
         }
         Err("捕获后未确认静止地图".into())
@@ -750,9 +863,10 @@ impl Run<'_> {
     }
 
     // FRLG-01 / AUT.4：固定测量基准和方案只属于本次任务。用实际执行的行数和帧数
-    // 还原每次试捕的落点。反查非唯一、遇闪或对齐时没有下一轮，不能离开现场。
+    // 还原每次试捕的落点。多解、遇闪或对齐时保留现场。无解按 SPEC-FRLG 处理。
     fn cycle(&mut self) -> Result<(), String> {
         let (measured, cost) = self.start(None)?;
+        let measurement_shoulder = self.shoulder.take();
         let mut history = Tracker::new(&self.job.plan, measured, cost);
         let mut timing = history.timing()?;
         self.log(format!(
@@ -760,7 +874,28 @@ impl Run<'_> {
             measured.f1_ms, measured.f2_ms, timing.waits.tv, timing.waits.f2, timing.waits.menu
         ));
         self.round = 1;
-        while let Some((next, read)) = self.attempt(timing, measured, cost, &mut history)? {
+        let mut previous_ms = None;
+        loop {
+            let actual = self.start(Some(timing))?;
+            let Some((id, encounter_ms)) = self.capture(previous_ms)? else {
+                break;
+            };
+            let Some(read) = self.summary(id)? else {
+                break;
+            };
+            let trial = Trial {
+                read,
+                baseline: (measured, cost),
+                actual,
+                encounter_ms,
+                previous_ms,
+            };
+            let Some(next) =
+                self.resolve(trial, timing, &mut history, measurement_shoulder.as_ref())?
+            else {
+                break;
+            };
+            previous_ms = Some(encounter_ms);
             if !self.job.mode.restart(self.round, next != timing) {
                 break;
             }
@@ -795,31 +930,43 @@ impl Run<'_> {
         Ok(())
     }
 
-    fn attempt(
+    // SPEC-FRLG：用已确认的六项能力反查并先保存现场，只有成功返回的时序可以进入重开复核。
+    fn resolve(
         &mut self,
+        trial: Trial,
         timing: Timing,
-        measured: Measurement,
-        cost: i32,
         history: &mut Tracker<'_>,
-    ) -> Result<Option<(Timing, Capture)>, String> {
-        let (actual, overhead) = self.start(Some(timing))?;
-        let Some(id) = self.capture()? else {
-            return Ok(None);
-        };
-        let Some(read) = self.summary(id)? else {
-            return Ok(None);
-        };
+        measurement_shoulder: Option<&serde_json::Value>,
+    ) -> Result<Option<Timing>, String> {
+        let Trial {
+            read,
+            baseline: (measured, cost),
+            actual: (actual, overhead),
+            encounter_ms,
+            previous_ms,
+        } = trial;
         let plan = &self.job.plan;
         let start = Instant::now();
-        let hits = plan.search(read, || self.check())?;
+        let mut windows = Vec::new();
+        if let Some(trace) = &self.gate.trace {
+            // 输入在反查前单独登记，即使个体值非法、计算中断也能复查读数。
+            trace.event(json!({"ms":self.gateway.clock.now_ms(),"round": self.round,
+                "search":{"species":read.species,"level":read.level,"gender":read.gender,
+                "nature":read.nature,"stats":read.stats}}));
+        }
+        let hits = plan.search_with_windows(
+            read,
+            || self.check(),
+            |rows, frames| {
+                windows.push(json!({"rows":rows,"frames":frames}));
+            },
+        )?;
         let micros = start.elapsed().as_micros();
         self.log(format!(
             "原生反查 {} 个候选，耗时 {micros} 微秒",
             hits.len()
         ));
-        if hits.is_empty() {
-            return Err("已按原版范围扩窗，未找到对应的 Seed 和帧".into());
-        }
+        let status = self.job.mode.check_search(hits.len(), &mut self.misses);
         let mut candidates = Vec::new();
         for hit in &hits {
             let (seed, row, frames) = plan.offsets(hit).ok_or("反查超出启动表")?;
@@ -839,7 +986,10 @@ impl Run<'_> {
         let (rows, frames) = history.applied();
         let is_verification = self.job.mode == Mode::Verify && self.round > 1;
         // 当前捕获已完成。即使设备预算容不下校正后的时序，也先保留本轮实测值。
-        let estimate = if is_verification {
+        // SPEC-FRLG：空候选不进入校正历史，写完现场再报告错误或走相同的能力页复核。
+        let estimate = if hits.is_empty() {
+            status.map(|()| Some(timing))
+        } else if is_verification {
             Ok(None)
         } else {
             history.observe(&hits, self.job.tsv)
@@ -850,7 +1000,12 @@ impl Run<'_> {
             .copied()
             .flatten()
             .filter(|new| *new != timing || self.job.mode == Mode::Continuous);
-        if hits
+        if hits.is_empty() {
+            self.log(format!(
+                "第 {} 轮反查无解，连续 {} 轮",
+                self.round, self.misses
+            ));
+        } else if hits
             .iter()
             .any(|h| frlg_rng::pokemon::shiny(h.pid, self.job.tsv) != 0)
         {
@@ -889,7 +1044,9 @@ impl Run<'_> {
             "appliedRows": rows,
             "appliedFrames": frames,
             "homeBufferMs": self.buffer_ms,
-            "species": id,
+            "encounterNameMs":encounter_ms,
+            "previousOrdinaryMs":previous_ms,
+            "species": read.species,
             "level": read.level,
             "gender": read.gender,
             "nature": data::NATURES[read.nature as usize],
@@ -898,6 +1055,11 @@ impl Run<'_> {
             "f1Ms": measured.f1_ms,
             "f2Ms": measured.f2_ms,
             "candidates": candidates,
+            "hitWindow": (!hits.is_empty()).then_some(windows.len()),
+            "searchWindows": windows,
+            "consecutiveMisses": self.misses,
+            "shoulder": self.shoulder,
+            "measurementShoulder": measurement_shoulder,
             "estimate": next.map(params),
             "estimateError": estimate.as_ref().err(),
             "executed": params(timing),
@@ -906,6 +1068,9 @@ impl Run<'_> {
             "actualF2Ms": actual.f2_ms,
             "searchUs": micros,
         });
+        if let Some(trace) = &self.gate.trace {
+            trace.round(&result);
+        }
         let (file, stage) = if is_verification {
             ("verification.json", "自动复测".to_owned())
         } else if self.round == 1 {
@@ -918,7 +1083,8 @@ impl Run<'_> {
             .map_err(|e| e.to_string())?;
         self.log(format!("{stage}完成，结果已写入 {file}"));
         estimate?;
-        Ok(next.map(|timing| (timing, read)))
+        self.check()?;
+        Ok(next)
     }
 }
 
@@ -1064,15 +1230,137 @@ fn delayed_frames_cannot_authorize_new_input() {
                 sink: &mut init::Offline,
                 round: 0,
                 buffer_ms: None,
+                misses: 0,
+                shoulder: None,
             };
             let seen = run
-                .observe("", 2000, |_| {
+                .observe_timed("", 2000, |_| {
                     assert!(receipt.get() > 1100, "校准使用了松键前的画面");
                     Ok(Some(()))
                 })
                 .unwrap();
-            assert_eq!(seen, Some(()));
+            let (_, first_ms) = seen.unwrap();
+            assert!(first_ms > 1000 && first_ms + 100 < receipt.get());
         }
         last = hub.latest_meta(generation).unwrap().frame_seq;
+    }
+}
+
+#[test]
+fn fr76_only_consecutive_empty_searches_in_continuous_mode_can_restart() {
+    // 穷举五轮内无解、唯一解、多解组合，含两次无解后有解再无解的原始反例。
+    for mode in [Mode::Single, Mode::Verify, Mode::Continuous] {
+        for mut code in 0..3_usize.pow(5) {
+            let mut misses = 0;
+            let mut streak = 0;
+            for _ in 0..5 {
+                let count = code % 3;
+                code /= 3;
+                streak = if count == 0 { streak + 1 } else { 0 };
+                let result = mode.check_search(count, &mut misses);
+                if count == 0 && (mode != Mode::Continuous || streak == 3) {
+                    let error = result.unwrap_err();
+                    if streak == 3 {
+                        assert!(error.contains("连续三轮反查无解"));
+                    }
+                    break;
+                }
+                result.unwrap();
+                assert_eq!(misses, streak);
+            }
+        }
+    }
+}
+
+// FR-76 / FR-82：使用实录的三合一磁怪，改 1 点速度形成合法但全窗无解的读数。
+// 从真实反查、历史、文件一路验证到重开决策。此处所有手柄操作都会触发断言。
+#[test]
+fn fr76_replay_empty_windows_preserves_timing_and_records_each_attempt() {
+    struct NoInput;
+    impl GamepadSink for NoInput {
+        fn apply(&mut self, input: &ScriptInput) -> Result<(), AdapterError> {
+            panic!("反查与停止阶段不得发键 {input:?}");
+        }
+        fn neutral_for_pause(&mut self) -> Result<(), AdapterError> {
+            Ok(())
+        }
+    }
+    for mode in [Mode::Single, Mode::Verify, Mode::Continuous] {
+        let dir = tempfile::tempdir().unwrap();
+        let gateway = CoreGateway::new(crate::GatewayOptions::new(
+            dir.path(),
+            dir.path().join("scripts"),
+        ))
+        .unwrap();
+        let cancel = arbiter::CancelSource::new();
+        let token = cancel.token();
+        let gate = RunGate::new(&token, &|| Ok(()));
+        let mut job = blocked_launch(dir.path());
+        job.mode = mode;
+        let mut run = Run {
+            job: &job,
+            gateway: &gateway,
+            generation: gateway.frames.generation(),
+            gate: &gate,
+            video: &VideoWatch::default(),
+            init: &init::unknown_screen_fixture(dir.path()),
+            sink: &mut NoInput,
+            round: 1,
+            buffer_ms: Some(1200),
+            misses: 0,
+            shoulder: None,
+        };
+        let measured = Measurement {
+            f1_ms: 3500,
+            f2_ms: 10908,
+        };
+        let mut history = Tracker::new(&job.plan, measured, 49);
+        let timing = history.timing().unwrap();
+        let read = Capture {
+            species: 82,
+            nature: 8,
+            gender: 2,
+            level: 49,
+            stats: [116, 63, 110, 113, 82, 83],
+        };
+        let trial = || Trial {
+            read,
+            baseline: (measured, 49),
+            actual: (measured, 50),
+            encounter_ms: 9900,
+            previous_ms: None,
+        };
+        let measurement = run.record_shoulder(("L", true, 4338, 29771));
+        for round in 1..=3 {
+            run.round = round;
+            fs::create_dir_all(run.output_dir()).unwrap();
+            run.shoulder = Some(run.record_shoulder(("R", false, 3700, 29770)));
+            let next = run.resolve(trial(), timing, &mut history, Some(&measurement));
+            let value: serde_json::Value =
+                serde_json::from_slice(&fs::read(run.output_dir().join("result.json")).unwrap())
+                    .unwrap();
+            assert_eq!(value["candidates"], json!([]));
+            assert_eq!(value["stats"], json!(read.stats));
+            assert_eq!(value["searchWindows"].as_array().unwrap().len(), 5);
+            assert_eq!(value["hitWindow"], serde_json::Value::Null);
+            assert_eq!(value["consecutiveMisses"], round);
+            assert_eq!(value["measurementShoulder"]["observed"], true);
+            assert_eq!(
+                value["shoulder"],
+                json!({"key":"R","observed":false,"downMs":3700,"upMs":29770})
+            );
+            assert_eq!(history.applied(), (0, 0));
+            assert_eq!(history.timing().unwrap(), timing);
+            if mode != Mode::Continuous || round == 3 {
+                let error = next.unwrap_err();
+                assert_eq!(value["estimateError"], error);
+                assert_eq!(error.contains("连续三轮反查无解"), round == 3);
+                break;
+            }
+            assert_eq!(next.unwrap(), Some(timing));
+            assert_eq!(value["estimate"], value["executed"]);
+        }
+        token.cancel();
+        assert!(run.start(Some(timing)).is_err());
     }
 }

@@ -140,7 +140,7 @@ pub const EXPECTED_SCRIPT_FILE_COUNT: usize = 33;
 /// 计入指纹的单个文件上限。0.0.3 最大的文件不到 1 MB；超过上限说明不是脚本包，不再读下去。
 pub const MAX_SCRIPT_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
-/// 已核对的脚本指纹与对应脚本包版本。未登记的指纹与原版一样只警告、仍可运行。
+/// 已核对的脚本指纹与对应脚本包版本。网关拒绝未登记版本及与标签不配套的版本。
 pub const KNOWN_SCRIPT_CORPORA: &[(&str, &str)] = &[(
     "b4bef3a3fe178bb37eb6b66adada6bd1113a8f81d4efb8248143b1a62062f2e7",
     "0.0.3",
@@ -179,9 +179,54 @@ pub fn script_corpus(dir: &Path) -> io::Result<ScriptCorpus> {
             .into_iter()
             .map(|(parts, path)| (format!("lib/{}", parts.join("/")), path)),
     );
+    let (sha256, bytes) = files_digest(&files)?;
+    let version = KNOWN_SCRIPT_CORPORA
+        .iter()
+        .find(|(known, _)| *known == sha256)
+        .map(|(_, version)| *version);
+    // 测试包与真实入口的编译能力不同，仅测试工具链登记完整的固定样本。
+    #[cfg(feature = "testkit")]
+    let version = version.or_else(|| {
+        (sha256 == "832ec9d597833292d56898c17d13a80e153715528f18bb46662c9516c6991bc0")
+            .then_some("testkit")
+    });
+    Ok(ScriptCorpus {
+        count: files.len(),
+        bytes,
+        sha256,
+        version,
+    })
+}
+
+/// FR-72：按固定顺序核对 0.0.3 标签的相对文件名、字节长度和完整内容。
+/// 参数为 ImgLabel 或其上级目录，任意额外、缺失或被替换的标签均拒绝。
+pub fn verify_labels(source: &Path) -> Result<&'static str, String> {
+    let files = image_label_files(source)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|path| {
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or("标签文件名无效")?;
+            Ok((format!("ImgLabel/{name}"), path))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let (digest, _) = files_digest(&files).map_err(|e| e.to_string())?;
+    if digest == "e2ea2537bca62ef97ef27c53a36b82cdb4e144a694ea16836e2e7e853fbc0303" {
+        return Ok("0.0.3");
+    }
+    #[cfg(feature = "testkit")]
+    if digest == "bbc6ce74ffe5f60f40d2a9c6a84de5ff2055048f485391238223ab11388610af" {
+        return Ok("testkit");
+    }
+    Err("ImgLabel 标签内容与 0.0.3 不符，请重新解压完整脚本包".into())
+}
+
+fn files_digest(files: &[(String, PathBuf)]) -> io::Result<(String, u64)> {
     let mut digest = Sha256::new();
     let mut bytes = 0u64;
-    for (name, path) in &files {
+    for (name, path) in files {
         // 边读边算，不把整个文件读进内存；长度先写入，读到的字节数须与之相同（FR-42）。
         let mut file = fs::File::open(path)?;
         let len = file.metadata()?.len();
@@ -213,17 +258,7 @@ pub fn script_corpus(dir: &Path) -> io::Result<ScriptCorpus> {
         }
         bytes += len;
     }
-    let sha256 = crate::hex(&digest.finalize());
-    let version = KNOWN_SCRIPT_CORPORA
-        .iter()
-        .find(|(known, _)| *known == sha256)
-        .map(|(_, version)| *version);
-    Ok(ScriptCorpus {
-        count: files.len(),
-        bytes,
-        sha256,
-        version,
-    })
+    Ok((crate::hex(&digest.finalize()), bytes))
 }
 
 fn collect_files(root: &Path, dir: &Path, out: &mut Vec<(Vec<String>, PathBuf)>) -> io::Result<()> {

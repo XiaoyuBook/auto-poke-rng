@@ -4,7 +4,7 @@ use ecs_runtime::{AdapterError, ScriptValue};
 use frlg_automation::initialization::{Screen, vision};
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Signal {
     Copyright,
     Fade,
@@ -181,11 +181,15 @@ impl FrlgBuiltins<'_> {
             }
             let frame = self.hub.latest(self.video_generation).map_err(invalid)?;
             if frame.video_generation != self.video_generation
-                || frame.frame_seq < meta.frame_seq
                 || (frame.width, frame.height) != (FRAME_WIDTH, FRAME_HEIGHT)
             {
                 self.gate.pass()?;
-                return Err(invalid("开场画面已换源、尺寸改变或解码回退"));
+                return Err(invalid("开场画面已换源或尺寸改变"));
+            }
+            // FR-78：解码回退时消费坏帧序号，保持原观察期限，旧像素不能触发肩键。
+            if frame.frame_seq < meta.frame_seq {
+                window.seq = meta.frame_seq;
+                continue;
             }
             let gray = init::thumbnail(frame_image(&frame).map_err(invalid)?).map_err(invalid)?;
             let before = window.expected;
@@ -206,6 +210,13 @@ impl FrlgBuiltins<'_> {
                         == expected
                 }
             };
+            if let Some(trace) = &self.gate.trace {
+                trace.frame(&frame);
+                trace.event(
+                    serde_json::json!({"ms":self.clock.now_ms(),"stage":format!("{before:?}"),
+                    "seq":frame.frame_seq,"capturedMs":frame.captured_at_ms,"matched":matched}),
+                );
+            }
             self.gate.pass()?;
             if Instant::now() >= deadline {
                 return Ok(false);

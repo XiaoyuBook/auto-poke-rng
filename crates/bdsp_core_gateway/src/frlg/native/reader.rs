@@ -3,7 +3,7 @@ use super::super::{
     images::Images,
     init::{self, Template, match_template},
 };
-use frlg_automation::initialization::vision;
+use frlg_automation::initialization::{ROUTE, vision};
 use frlg_rng::{data, stats::stat_value};
 use std::collections::{BTreeMap, BTreeSet};
 use vision_ops::pixel::ImageView;
@@ -15,6 +15,8 @@ const THRESHOLD: i32 = 85;
 pub(super) struct Reader {
     labels: BTreeMap<String, Template>,
     sprites: BTreeMap<u16, String>,
+    // FR-85：只汇总当帧实际计算过的标签，独立于识别判定。
+    scores: std::cell::RefCell<Option<BTreeMap<String, i32>>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,7 +72,7 @@ fn needed(images: &Images) -> Result<(BTreeSet<String>, BTreeMap<u16, String>), 
         }
     }
     let mut sprites = BTreeMap::new();
-    for id in data::encounter_species(vision::MAP_LOCATION, "Grass", "fr_nx2") {
+    for id in data::encounter_species(ROUTE.location, ROUTE.category, ROUTE.game) {
         let prefix = format!("{id:03}_");
         let mut normal = images
             .names()
@@ -111,7 +113,19 @@ impl Reader {
             .into_iter()
             .map(|name| Ok((name.clone(), images.template(&name)?)))
             .collect::<Result<_, String>>()?;
-        Ok(Self { labels, sprites })
+        Ok(Self {
+            labels,
+            sprites,
+            scores: Default::default(),
+        })
+    }
+
+    pub(super) fn begin_scores(&self) {
+        self.scores.replace(Some(BTreeMap::new()));
+    }
+
+    pub(super) fn take_scores(&self) -> BTreeMap<String, i32> {
+        self.scores.take().unwrap_or_default()
     }
 
     pub(super) fn score(
@@ -124,7 +138,11 @@ impl Reader {
             .labels
             .get(name)
             .ok_or_else(|| format!("未载入图像 {name}"))?;
-        match_template(frame, label, check)
+        let score = match_template(frame, label, check)?;
+        if let Some(scores) = self.scores.borrow_mut().as_mut() {
+            scores.insert(name.to_owned(), score);
+        }
+        Ok(score)
     }
 
     // FRLG-01：普通或闪光两张图分别保留透明遮罩。精灵胜出仍须核对同帧名称。
@@ -156,7 +174,7 @@ impl Reader {
         let Some(nature) = winner(natures) else {
             return Ok(None);
         };
-        let gender = match data::personal(id, Some("fr_nx2")).gender_ratio {
+        let gender = match data::personal(id, Some(ROUTE.game)).gender_ratio {
             255 => 2,
             0 => 0,
             254 => 1,
@@ -169,7 +187,7 @@ impl Reader {
             return Ok(None);
         };
         let area =
-            data::encounter(vision::MAP_LOCATION, "Grass", "fr_nx2").ok_or("缺少地点槽表")?;
+            data::encounter(ROUTE.location, ROUTE.category, ROUTE.game).ok_or("缺少地点槽表")?;
         let possible = area.slots.iter().any(|slot| {
             slot.species == id && (slot.min_level..=slot.max_level).contains(&(level as u8))
         });
@@ -192,7 +210,7 @@ impl Reader {
             return Ok(None);
         }
         let mut result = [0; 6];
-        let personal = data::personal(id, Some("fr_nx2"));
+        let personal = data::personal(id, Some(ROUTE.game));
         for (i, stat) in STATS.iter().enumerate() {
             let Some(value) = number(stat, |k| self.score(frame, k, &check))? else {
                 return Ok(None);

@@ -3,11 +3,30 @@ use crate::project::{PlanSummary, RunOptions};
 
 pub mod vision;
 
+/// FRLG-01：同一条实测路线约束启动环境、图像清单和反查槽表。
+/// game 同时指定语言、版本和机型。原生试捕还必须匹配实测地点。
+pub struct Route {
+    pub game: &'static str,
+    pub location: &'static str,
+    pub category: &'static str,
+    pub kind: frlg_rng::pokemon::EncounterType,
+    pub method: u8,
+}
+
+pub const ROUTE: Route = Route {
+    game: "fr_nx2",
+    location: "Cerulean Cave 1F",
+    category: "Grass",
+    kind: frlg_rng::pokemon::EncounterType::Grass,
+    // H26：三种普通野生方法在 2.0 的此地点共用组合 199，依次核对 101、102、104。
+    method: 199,
+};
+
 /// 只接管英文火红 Switch 2 普通草丛，叶绿标题及狩猎地带的专用路线沿用 ECS 检查。
 pub fn applies(plan: &PlanSummary, options: &RunOptions) -> bool {
-    plan.game == "fr_nx2"
+    plan.game == ROUTE.game
         && plan.is_wild()
-        && plan.category == "Grass"
+        && plan.category == ROUTE.category
         && !frlg_rng::data::location_to_en(&plan.location).contains("Safari Zone")
         && !options.item_rng_mode
         && !options.mystery_gift_enabled
@@ -112,7 +131,7 @@ pub trait Device {
     /// 在绝对毫秒期限内复核来源，允许同帧。home_only 与原判定使用相同的画幅规则。
     fn latest(&mut self, deadline: u64, home_only: bool) -> Result<Screen, String>;
     /// 最后取帧时，仅比对决定所依据的关键区域。缺少依据或区域变化时返回 false。
-    fn agrees(&mut self, source: Screen) -> Result<bool, String>;
+    fn agrees(&mut self, source: Screen, deadline: u64) -> Result<bool, String>;
     /// 通过提交复核后按下并可取消地保持指定毫秒，deadline 为绝对毫秒期限。
     fn press(&mut self, source: Screen, key: Key, ms: u64, deadline: u64) -> Result<(), String>;
     /// 在耗时的结束日志前登记首个故障及其依据帧。
@@ -131,7 +150,7 @@ pub fn confirm(device: &mut dyn Device, source: Screen, deadline: u64) -> Result
         if device.now_ms() >= deadline {
             return Err("发键前复核超时".into());
         }
-        if device.agrees(source)? {
+        if device.agrees(source, deadline)? {
             if device.now_ms() >= deadline {
                 return Err("发键前复核超时".into());
             }
@@ -194,15 +213,19 @@ impl Run<'_> {
                 count = 0;
                 continue;
             }
-            if !accepts(screen) {
-                return Err(format!("意外画面或跳行 {}，请手动检查", screen.name()));
-            }
             if count == 0 || screen != previous {
                 since = frame.captured_ms;
                 previous = screen;
                 count = 0;
             }
             count += 1;
+            // FR-78：转场会短暂误判，意外页也须在不同新帧持续 100 ms；等待沿用原截止时间。
+            if !accepts(screen) {
+                if frame.captured_ms.saturating_sub(since) >= 100 {
+                    return Err(format!("意外画面或跳行 {}，请手动检查", screen.name()));
+                }
+                continue;
+            }
             // HOME 关闭动画可能暂时遮住游玩标志，必须同时满足前景判据并连续三帧。
             // FRLG-01：采集和串口各有延迟。目标页连续稳定至少 100 ms 才能提交下一键。
             // H11 / FRLG-01：读档先露出约 800 ms 的完整地图，随后才滑入地名。此时游戏会吞 X。
@@ -254,7 +277,14 @@ impl Run<'_> {
             let after = self.device.now_ms();
             self.wait(after, after + budget_ms, accepts)
         })();
-        let result = result.map_err(|reason| format!("{step}，{reason}"));
+        let result = result.map_err(|reason| {
+            // FR-77：系统页模板使用简体中文和浅色背景，识别超时给出可操作的检查项。
+            if reason.contains("超时") {
+                format!("{step}，{reason}。请确认系统语言为简体中文、主题为浅色")
+            } else {
+                format!("{step}，{reason}")
+            }
+        });
         if let Err(reason) = &result {
             self.device.fail(reason);
         }
@@ -303,11 +333,15 @@ impl Run<'_> {
             60000,
             |s| matches!(s, User | Intro | Title),
         )?;
-        if self.screen == User {
-            self.step(Some(Key::A), "开场动画或 PRESS START", 60000, |s| {
-                matches!(s, Intro | Title)
-            })?;
+        // FR-79：测量轮以用户选择页为 HOME_BUFFER 起点，缺页时在第零轮即停。
+        if self.screen != User {
+            let reason = "未看到选人页，请关闭系统的「跳过选择用户」后重试";
+            self.device.fail(reason);
+            return Err(reason.into());
         }
+        self.step(Some(Key::A), "开场动画或 PRESS START", 60000, |s| {
+            matches!(s, Intro | Title)
+        })?;
         if self.screen == Intro {
             // H15：只在星光动画连续确认后跳过一次。按键未生效时仍等自然播放到标题。
             self.to(Key::A, Title, 60000)?;

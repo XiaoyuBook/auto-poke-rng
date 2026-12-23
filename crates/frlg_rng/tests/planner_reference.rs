@@ -59,7 +59,7 @@ fn plans_match_original_planner() {
     for case in &cases {
         let id = case["id"].as_str().unwrap();
         let input = &case["input"];
-        let expected = case.get("result").map_or_else(
+        let mut expected = case.get("result").map_or_else(
             || json!({ "error": case["error"] }),
             |r| json!({ "result": r }),
         );
@@ -67,6 +67,17 @@ fn plans_match_original_planner() {
         if !input["dunsparce_three_segment"].is_boolean() {
             assert_eq!(case["error"]["message"], "土龙弟弟三节形态筛选必须是布尔值");
             continue;
+        }
+        // FR-69/70：只对已登记的上游差异使用独立期望，其余字段仍逐一核对。
+        if input["pokemon"] == "Unown" {
+            expected = json!({"error":{"type":"ValueError","message":"未知图腾需要按字母生成 PID，暂不支持搜索或运行"}});
+        } else if id.starts_with("roamer/") {
+            let first = cases.iter().find(|c| c["id"] == "roamer/Static 1").unwrap();
+            expected["result"] = first["result"].clone();
+            expected["result"]["request"]["method"] = input["method"].clone();
+            expected["result"]["target"]["method"] = input["method"].clone();
+            expected["result"]["target"]["pid"] = json!("C6375007");
+            expected["result"]["target"]["nature"] = json!("Timid");
         }
         let req = request(input);
         let outcome = if case["method"] == "frlg.validate" {
@@ -124,5 +135,42 @@ fn iv_ranges_match_original_calculator() {
             Err(message) => json!({ "error": message }),
         };
         assert_eq!(actual, case["result"], "第 {index} 项");
+    }
+}
+
+#[test]
+fn fr70_unown_is_rejected_before_search_and_direct_planning() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/planner-reference.json")).unwrap();
+    for case in cases.iter().filter(|c| c["input"]["pokemon"] == "Unown") {
+        for direct in [false, true] {
+            let mut query = request(&case["input"]);
+            query.direct_mode = direct;
+            query.direct_seed = Some("7422".into());
+            query.direct_advances = Some(25296);
+            assert!(
+                search_best_plan(&query, &|| false)
+                    .is_err_and(|e| e.to_string().contains("未知图腾"))
+            );
+        }
+    }
+}
+
+#[test]
+fn fr83_minimum_is_applied_before_limiting_routes() {
+    // 同一目标的最短路线只有 33 帧，后续仍有可行路线。限制取一条不应丢掉目标。
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/planner-reference.json")).unwrap();
+    let en = cases.iter().find(|c| c["id"] == "roamer/Static 1").unwrap();
+    for min in [34, 3000, 10000] {
+        let mut req = request(&en["input"]);
+        req.min_advances = min;
+        let first = search_best_plan(&req, &|| false).unwrap();
+        assert_eq!(first.feasible_routes, first.matching_outcomes);
+        req.initial_seed_result_count = 10;
+        let more = search_best_plan(&req, &|| false).unwrap();
+        assert_eq!(first.initial_seed.advances, more.initial_seed.advances);
+        assert_eq!(first.initial_seed, more.initial_seed);
+        assert!(first.seed_mode().is_some());
     }
 }

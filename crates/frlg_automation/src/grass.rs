@@ -1,13 +1,12 @@
 //! FRLG-01：英文火红草丛的设备校准。输入为已选方案、设备实际用时和同一次捕获的能力。
 //! 这里不解释 ECS，也不读取文件。时间以毫秒计，使用游戏与 2.0 相同的整数截断。
 use crate::{
-    initialization,
+    initialization::{self, ROUTE},
     project::{PlanSummary, RunOptions},
     scan::{self, Candidate, Encounter, Observation, Seed},
 };
 use frlg_rng::{
     data,
-    pokemon::EncounterType,
     seed_mode::seed_mode_settings,
     stats::{EffortValues, StatObservation, iv_range_from_stats},
 };
@@ -72,7 +71,7 @@ impl Plan {
     /// 复核物种、地点、Seed 表和肩键最短时长。失败时返回原因，设备尚未发键。
     pub fn new(summary: &PlanSummary, options: &RunOptions) -> Result<Self, String> {
         if !initialization::applies(summary, options)
-            || data::location_to_en(&summary.location) != initialization::vision::MAP_LOCATION
+            || data::location_to_en(&summary.location) != ROUTE.location
         {
             return Err("原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛的地图模板".into());
         }
@@ -134,6 +133,11 @@ impl Plan {
     /// 普通草丛超过 14400 帧时通过登记的 TEACHY TV 推帧。
     pub fn tv(&self) -> bool {
         self.advances > 14400
+    }
+
+    /// 方案的目标消耗帧数，供诊断还原反查中心。
+    pub fn target_advances(&self) -> i32 {
+        self.advances
     }
 
     /// 目标行的表值。重复 Seed 按表内第一个物理位置计算。
@@ -251,7 +255,17 @@ impl Plan {
         read: Capture,
         mut check: impl FnMut() -> Result<(), String>,
     ) -> Result<Vec<Candidate>, String> {
-        let personal = data::personal(read.species, Some("fr_nx2"));
+        self.search_with_windows(read, &mut check, |_, _| {})
+    }
+
+    /// FR-76：每次实际扩窗前报告启动表行和消耗帧的闭区间。取消和非法读数均按错误上报。
+    pub fn search_with_windows(
+        &self,
+        read: Capture,
+        mut check: impl FnMut() -> Result<(), String>,
+        mut observe: impl FnMut([usize; 2], [u32; 2]),
+    ) -> Result<Vec<Candidate>, String> {
+        let personal = data::personal(read.species, Some(ROUTE.game));
         let nature = data::NATURES
             .get(read.nature as usize)
             .ok_or("未能识别性格")?;
@@ -274,13 +288,12 @@ impl Plan {
             gender: Some(read.gender),
             gender_ratio: personal.gender_ratio,
             // H26：搜索条件筛目标；实机偏差产生的普通个体可落在另外两种方法。
-            // 华蓝洞窟 1F 草丛在 2.0 目标组合表中统一为 199，依次核对 101、102、104。
-            method: 199,
+            method: ROUTE.method,
             pid_limit: 200,
             min,
             max,
             encounter: Some(Encounter {
-                kind: EncounterType::Grass,
+                kind: ROUTE.kind,
                 slots: &self.area.slots,
                 level: i32::from(read.level),
             }),
@@ -298,6 +311,10 @@ impl Plan {
             let rows =
                 self.target.saturating_sub(width)..=(self.target + width).min(self.rows.len() - 1);
             let frames = center.saturating_sub(half)..=center + half;
+            observe(
+                [*rows.start(), *rows.end()],
+                [*frames.start(), *frames.end()],
+            );
             let mut cursor = None;
             while let Some(hit) =
                 observation.next(&self.rows, rows.clone(), frames.clone(), cursor, &mut check)?
