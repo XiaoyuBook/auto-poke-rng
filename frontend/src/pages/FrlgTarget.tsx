@@ -238,7 +238,7 @@ function FrlgTargetDialog({ value, options, ver, natureZh, direct, onChange, onC
       />
       <div className="tgd-main">
         <div className="tgd-head">
-          <span className="tgt-tile">{id > 0 ? <Sprite id={id} label={zh(f.pokemon)} /> : <I.target s={18} />}</span>
+          <span className="tgt-tile">{id > 0 ? <Sprite id={id} label={zh(f.pokemon)} shiny={f.shiny !== 'Any'} /> : <I.target s={18} />}</span>
           <div className="lrow-k">
             <b className="tgt-name" data-testid="frlg-dialog-target">{f.pokemon ? zh(f.pokemon) : '未选择目标'}</b>
             <small className="num">{targetMeta(options, f)}</small>
@@ -298,7 +298,7 @@ export function FrlgTargetEditor({ options, request, ver, natureZh, onChange }: 
       <div className="grp tgt" data-testid="frlg-target">
         <div className="tgt-band split">
           <div className="lrow tgt-sp">
-            <span className="tgt-tile">{id > 0 ? <Sprite id={id} label={zh(request.pokemon)} /> : <I.target s={18} />}</span>
+            <span className="tgt-tile">{id > 0 ? <Sprite id={id} label={zh(request.pokemon)} shiny={!request.directMode && request.shiny !== 'Any'} /> : <I.target s={18} />}</span>
             <div className="lrow-k">
               <b className="tgt-name" data-testid="frlg-target-name">{request.pokemon ? zh(request.pokemon) : '未选择目标'}</b>
               <small className="num">{targetMeta(options, request)}</small>

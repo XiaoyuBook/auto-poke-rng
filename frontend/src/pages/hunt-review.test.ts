@@ -68,8 +68,10 @@ function mount(fn: () => ReactNode) {
 }
 
 type Node = ReactElement<Record<string, any>>;
+// 运行页的动态区把日志、经过和参数放在同名属性里，按标签切换显示，查找时一并展开。
+const SLOTS = ['timeline', 'detail'] as const;
 function nodes(tree: ReactNode): Node[] {
-  return Children.toArray(tree).flatMap((node) => isValidElement<Record<string, any>>(node) ? [node, ...nodes(node.props.children)] : []);
+  return Children.toArray(tree).flatMap((node) => isValidElement<Record<string, any>>(node) ? [node, ...nodes(node.props.children), ...SLOTS.flatMap((slot) => nodes(node.props[slot]))] : []);
 }
 const find = (tree: ReactNode, name: string) => nodes(tree).find((node) => node.props['data-testid'] === name)!;
 const text = (tree: ReactNode): string => Children.toArray(tree).map((node) => isValidElement<{ children?: ReactNode }>(node) ? text(node.props.children) : String(node)).join('');

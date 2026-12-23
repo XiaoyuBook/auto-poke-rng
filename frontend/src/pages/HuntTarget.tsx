@@ -9,7 +9,7 @@ import { STATS, STATS_SHORT, isStarter, spName, speciesById } from '../data/game
 import { DESKTOP_CHARACTERISTICS } from '../desktop/characteristics';
 import { SearchMulti, natureOptions, speciesOptions } from '../ui/SearchSelect';
 import { SpeciesPicker } from '../ui/SpeciesPicker';
-import { ABILITY_TEXT, FILTER_KEYS, GENDER_TEXT, IV_RANGE, RULE_TEXT, SHINY_TEXT, SIZE_RANGE, STAT_RANGE, activeFields, characteristicName, characteristicOptions, clearFilterField, emptyGroup, filterCharacteristicIds, fixedReason, groupConflicts, groupParts, isShinyFilter, normalizeSizeRange, normalizeTargetFilter, possibleValues, seedFilterField, type FilterKey } from '../lib/target';
+import { ABILITY_TEXT, FILTER_KEYS, GENDER_TEXT, IV_RANGE, RULE_TEXT, SHINY_TEXT, SIZE_RANGE, STAT_RANGE, activeFields, characteristicName, characteristicOptions, clearFilterField, emptyGroup, filterCharacteristicIds, fixedReason, groupConflicts, groupParts, isShinyFilter, normalizeSizeRange, normalizeTargetFilter, possibleValues, seedFilterField, wantsShiny, type FilterKey } from '../lib/target';
 
 /** 图鉴号、等级、保底与版本限制，目标卡片和弹窗共用。 */
 function speciesMeta(species: number) {
@@ -28,7 +28,7 @@ export function TargetEditor({ cfg, set, missing, children }: { cfg: HuntConfig;
       <div className={'grp tgt' + (missing ? ' missing' : '')} data-testid="target-editor">
         <div className={'tgt-band' + (children ? ' split' : '')}>
           <div className="lrow tgt-sp">
-            <span className="tgt-tile"><Sprite id={t.species} /></span>
+            <span className="tgt-tile"><Sprite id={t.species} shiny={wantsShiny(t.species, t.groups)} /></span>
             <div className="lrow-k">
               <b className="tgt-name" data-testid="target-name">{spName(t.species)}</b>
               <small className="num">{speciesMeta(t.species)}</small>
@@ -236,7 +236,7 @@ export function TargetDialog({ value, version, onChange, onClose, characteristic
       <SpeciesPicker value={species} options={opts} onChange={setSpecies} label="目标精灵" testId="species-search" />
       <div className="tgd-main">
         <div className="tgd-head">
-          <span className="tgt-tile"><Sprite id={species} /></span>
+          <span className="tgt-tile"><Sprite id={species} shiny={wantsShiny(species, groups.map((g) => g.f))} /></span>
           <div className="lrow-k">
             <b className="tgt-name" data-testid="dialog-species">{name}</b>
             <small className="num">{speciesMeta(species)}</small>

@@ -3,7 +3,7 @@ import { VERSIONS, type VersionId } from '../data/versions';
 import { seedGroups, copyText, fmtInt } from '../lib/format';
 import { toast } from '../store';
 import { I } from './icons';
-import { spName, spriteUrl, SHINY_LABEL } from '../data/game';
+import { homeUrl, spName, spriteUrl, SHINY_LABEL } from '../data/game';
 import { alphaBounds, fitPixelArt, type Bounds } from '../lib/pixel-sprite';
 import { BRAND_TINT, dominantTint, type Tint } from '../lib/target-tint';
 
@@ -63,8 +63,24 @@ function loadSprite(url: string) {
   return entry;
 }
 
-/** 精灵图标：裁掉透明边后按整数倍放大并居中，保持像素清晰。`label` 为读屏名称，缺省按珍钻复刻图鉴取名。 */
-export function Sprite({ id, size, label }: { id: number; size?: 'sm' | 'lg'; label?: string }) {
+// 没有放立绘的机器上，每个地址只尝试一次，之后直接画像素图标。
+const homeMissing = new Set<string>();
+
+/**
+ * 精灵图标：优先用 HOME 立绘，本机没有时退回像素图标。`shiny` 显示闪光配色（像素图标只有普通配色）。
+ * `label` 为读屏名称，缺省按珍钻复刻图鉴取名。
+ */
+export function Sprite({ id, size, label, shiny }: { id: number; size?: 'sm' | 'lg'; label?: string; shiny?: boolean }) {
+  const url = homeUrl(id, shiny);
+  const [, setFailed] = useState('');
+  if (homeMissing.has(url)) return <PixelSprite id={id} size={size} label={label} />;
+  const name = label ?? spName(id);
+  return <img className={'sprite home ' + (size ?? '')} src={url} alt={shiny ? `${name}（闪光）` : name} draggable={false} decoding="async"
+    onError={() => { homeMissing.add(url); setFailed(url); }} />;
+}
+
+/** 像素图标：裁掉透明边后按整数倍放大并居中，保持像素清晰。 */
+function PixelSprite({ id, size, label }: { id: number; size?: 'sm' | 'lg'; label?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [err, setErr] = useState(false);
   useEffect(() => {
@@ -104,10 +120,10 @@ export function Sprite({ id, size, label }: { id: number; size?: 'sm' | 'lg'; la
 }
 
 /**
- * 让窗口底色跟随页面上的目标精灵，`id` 缺省时回到软件图标的青绿。
+ * 让窗口底色跟随页面上的目标精灵（`shiny` 时取闪光配色），`id` 缺省时回到软件图标的青绿。
  * 离开页面后保留最后的目标色：切去看记录或日志时，窗口仍是正在追的那只精灵的颜色。
  */
-export function TargetTint({ id }: { id?: number }) {
+export function TargetTint({ id, shiny }: { id?: number; shiny?: boolean }) {
   useEffect(() => {
     let alive = true;
     const apply = ({ h, c }: Tint) => {
@@ -116,9 +132,14 @@ export function TargetTint({ id }: { id?: number }) {
       root.setProperty('--tint-c', c.toFixed(3));
     };
     if (!id) apply(BRAND_TINT);
-    else void loadSprite(spriteUrl(id)).then((sprite) => { if (alive) apply(sprite?.tint ?? BRAND_TINT); });
+    else {
+      const url = homeUrl(id, shiny);
+      void (homeMissing.has(url) ? Promise.resolve(null) : loadSprite(url))
+        .then((art) => art ?? loadSprite(spriteUrl(id)))
+        .then((art) => { if (alive) apply(art?.tint ?? BRAND_TINT); });
+    }
     return () => { alive = false; };
-  }, [id]);
+  }, [id, shiny]);
   return null;
 }
 

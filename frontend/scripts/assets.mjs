@@ -21,6 +21,14 @@ export function releaseFiles(root) {
   return files.map(([name, source]) => [name, resolve(docs, source)]);
 }
 
+// 不入库的本机素材：宝可梦立绘与版本图标。只认这几个固定文件名，public 里的其他文件不会混进来。
+export function localArt(root) {
+  return [['home', /^\d+\.webp$/], ['home/shiny', /^\d+\.webp$/], ['versions', /^[a-z]{2}\.png$/]].flatMap(([dir, name]) => {
+    const source = resolve(root, 'public', dir);
+    return existsSync(source) ? readdirSync(source).filter((file) => name.test(file)).map((file) => [`${dir}/${file}`, resolve(source, file)]) : [];
+  });
+}
+
 // 每次构建后立即检查所有分块，防止只检查最后一次 dist 丢失前序污染证据。
 export function checkRelease(dist, paths) {
   const forbidden = ['SampleBackend', 'estimateHuntDelay', 'fixtureCandidates', 'SampleMatcher', 'fixedTidRows',

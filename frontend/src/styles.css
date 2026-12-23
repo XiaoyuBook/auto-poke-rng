@@ -290,7 +290,6 @@ input[type='range'] { accent-color: var(--sig); }
 .card-h { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); min-height: 44px; flex-wrap: wrap; }
 .card-h h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
 .card-b { padding: 12px 14px; }
-.sec-t { font-size: 12px; color: var(--tx-3); margin: 0 0 6px; font-weight: 500; }
 
 .tag { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11.5px; background: var(--fill); color: var(--tx-2); white-space: nowrap; line-height: 1; }
 .tag.sig { background: var(--sig-bg); color: var(--sig); }
@@ -325,6 +324,7 @@ input[type='range'] { accent-color: var(--sig); }
 .seed i:nth-child(even) { color: var(--tx-2); }
 
 .sprite { image-rendering: pixelated; width: 46px; height: 38px; object-fit: contain; flex: none; }
+.sprite.home { image-rendering: auto; user-select: none; }
 .sprite.lg { width: 80px; height: 66px; }
 .sprite.sm { width: 30px; height: 25px; }
 /* 图标格子里的精灵铺满格子，由 Sprite 裁边、整数倍放大并居中。 */
@@ -619,63 +619,131 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 .menu .menu-row .seg button { height: 24px; padding: 0 10px; border-radius: 6px; }
 
 /* ───────── 任务页：运行 ─────────
-   画面在上、状态在下、细节在右，三块各自滚动；窄窗时细节接到下面，整页滚动。
-   尺寸按容器（主内容区）算，和侧栏宽度、窗口缩放无关。 */
+   所有窗口用同一套分区，一屏看全，不用滚动：
+     画面 | 日志     看现场
+     当前状态        现在在做什么、还要多久
+     目标 | 各轮     这轮追的是什么、前几轮结果如何
+     流程与停止
+   画面大小由容器算出，始终是 16:9，不留黑边；--rest 是留给状态和底部两块的高度。
+   很矮的窗口把状态移到画面右边，收起画面时日志移到底部两块的右边。 */
 .live-page { height: 100%; container: live / size; overflow: auto; }
-.run-view { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; --bar-h: 76px; }
-/* 首屏放下画面、状态和操作栏，底部露出下一段标题，提示还能往下滚。取名结果和停机报告比状态区高，内容超出时撑高整块，不压住下面的细节 */
-.live-main { display: flex; flex-direction: column; min-width: 0; min-height: calc(100cqh - var(--bar-h) - 34px); }
-.live-side { min-width: 0; padding: 4px 24px 24px; display: flex; flex-direction: column; gap: 20px; }
-.run-view > .run-bar { position: sticky; bottom: 0; margin: 0; padding: 0 24px; min-height: var(--bar-h); }
-/* 画面高度只由容器决定，给状态区留 236px；下面内容再多也不会把画面压没 */
-.live-stage { position: relative; flex: none; width: 100%; aspect-ratio: 16 / 9; min-height: 150px; max-height: calc(100cqh - var(--bar-h) - 270px); background: var(--video-bg); overflow: hidden; }
-.live-picture { width: 100%; height: 100%; }
-@container live (min-width: 960px) {
-  .run-view { height: 100%; grid-template-columns: minmax(0, 1fr) clamp(320px, 30cqw, 400px); grid-template-rows: minmax(0, 1fr) auto; }
-  .live-main { min-height: 0; overflow: auto; }
-  .live-stage { max-height: calc(100cqh - var(--bar-h) - 236px); }
-  .live-side { overflow: auto; padding: 18px 18px 24px; border-left: 1px solid var(--line); }
-  .run-view > .run-bar { grid-column: 1 / -1; }
+.run-view {
+  --bar-h: 72px; --rest: max(326px, 226px + 15.6cqh);
+  --pic-h: max(150px, min(100cqh - var(--bar-h) - var(--rest), (100cqw - 320px) * 9 / 16));
+  height: 100%; display: grid;
+  grid-template: 'pic feed' var(--pic-h) 'now now' auto 'info info' minmax(112px, 1fr) 'bar bar' auto / calc(var(--pic-h) * 16 / 9) minmax(0, 1fr);
 }
-/* 很矮的窗口先保证倒计时和停止按钮，画面排到状态下面，往下滚就能看到 */
-@container live (max-height: 470px) { .live-stage { order: 1; max-height: calc(100cqh - var(--bar-h)); } .live-main { min-height: 0; } }
+.live-stage { grid-area: pic; position: relative; min-width: 0; background: var(--video-bg); overflow: hidden; }
+.live-picture { width: 100%; height: 100%; }
+.run-feed { grid-area: feed; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.run-now { grid-area: now; min-width: 0; display: flex; flex-direction: column; }
+.run-info { grid-area: info; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-top: 1px solid var(--line); }
+.run-view > .run-bar { grid-area: bar; position: sticky; bottom: 0; margin: 0; padding: 0 24px; min-height: var(--bar-h); }
+/* 停机报告比状态区高，没有操作栏；内容再多也撑高整页，不压住下面 */
+.run-view.stopped { --bar-h: 0px; --rest: calc(300px + 12cqh); height: auto; min-height: 100%; }
+.run-view.stopped > .run-bar { min-height: 56px; }
+.run-view.stopped .run-info { height: max(132px, 100%); }
+.run-view:not(:has(> .live-stage)) { grid-template: 'now now' auto 'info feed' minmax(200px, 1fr) 'bar bar' auto / minmax(0, 5fr) minmax(300px, 6fr); }
+.run-view:not(:has(> .live-stage)) .run-info { grid-template: minmax(0, auto) minmax(0, 1fr) / minmax(0, 1fr); }
+.run-view:not(:has(> .live-stage)) .run-feed { border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.run-view:not(:has(> .live-stage)) .run-panel:first-child > .run-panel-b { flex-basis: auto; }
+.run-view:not(:has(> .live-stage)) .run-panel + .run-panel { border-left: 0; border-top: 1px solid var(--line); }
+@container live (max-height: 500px) {
+  .run-view:not(.stopped) { --bar-h: 60px; }
+  .run-view:not(:has(> .live-stage)) { grid-template-rows: auto minmax(178px, 1fr) auto; }
+  .run-view:not(.stopped):has(> .live-stage) {
+    --pic-h: min(42cqh, 38cqw * 9 / 16);
+    grid-template: 'pic now now' auto 'info info feed' minmax(112px, 1fr) 'bar bar bar' auto / calc(var(--pic-h) * 16 / 9) minmax(0, 1fr) minmax(300px, 38cqw);
+  }
+  .run-view:not(.stopped):has(> .live-stage) .live-stage { min-height: var(--pic-h); }
+  .run-view:not(.stopped):has(> .live-stage) .run-feed { border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+}
 
-.console { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 16px 24px 14px; background: linear-gradient(180deg, color-mix(in oklab, var(--tint-tile) 46%, transparent), transparent 85%); }
+/* 动态区与监看栏的日志同一套标题行 */
+.run-feed > .mon-log { flex: 1; min-height: 0; }
+.run-feed .mon-log-h { padding-inline: 12px 8px; min-height: 44px; }
+.run-feed .seg { flex: none; }
+.run-feed .seg button { padding-inline: 10px; }
+@container (max-width: 420px) { .run-feed .mon-log-full { display: none; } }
+@container (max-width: 330px) { .run-feed .seg button { padding-inline: 7px; } }
+.run-feed-b { flex: 1; min-height: 0; overflow: auto; }
+.run-feed-b > .tl { max-height: none; padding: 4px 0 10px; }
+.run-detail { display: flex; flex-direction: column; gap: 18px; padding: 8px 14px 18px; }
+.run-detail .gsec-t { margin: 0 0 6px; align-items: center; font-size: 13px; font-weight: 600; color: var(--tx-1); }
+.run-detail .gsec-aside { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--tx-3); }
+.run-detail .gnote { margin: 6px 0 0; }
+
+/* 底部两块：标题一行，内容自己滚动 */
+.run-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 10px 0 0; }
+.run-panel + .run-panel { border-left: 1px solid var(--line); }
+.run-panel > h2 { flex: none; margin: 0; padding: 0 24px 6px; display: flex; align-items: center; gap: 10px; min-height: 26px; font-size: 13px; font-weight: 600; }
+.run-panel-a { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--tx-3); white-space: nowrap; }
+.run-panel-b { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 0 24px 10px; }
+.run-panel-b > p { margin: 0; font-size: 12.5px; }
+.lockt > p { margin: 0 0 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: 13px; color: var(--tx-2); }
+.lockt > p b { font-weight: 500; color: var(--tx-1); }
+.lockt .ivs { justify-content: start; grid-template-columns: repeat(6, minmax(34px, 58px)); text-align: left; }
+.lockt .ivs b { font-size: 19px; line-height: 1.2; }
+.lockt .ivs > div > span { font-size: 11.5px; }
+.run-groups { list-style: none; margin: 0; padding: 0; }
+.run-groups li { display: flex; align-items: baseline; gap: 12px; padding: 4px 0; font-size: 13px; }
+.run-groups .tgt-n { flex: none; color: var(--tx-3); }
+.run-groups .tgt-parts { justify-content: flex-start; }
+.run-groups .hit .tgt-n { color: var(--good-tx); }
+.round { width: calc(100% + 16px); margin: 0 -8px; padding: 4px 8px; display: grid; grid-template-columns: 34px auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; border: 0; border-radius: 6px; background: none; color: var(--tx-1); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.round:hover { background: var(--hover); }
+.round:focus-visible { outline: 2px solid var(--sig-line); outline-offset: -2px; }
+.round > :last-child { grid-column: 5; }
+.round-d { color: var(--tx-3); font-size: 12.5px; }
+.run-panel-b { container-type: inline-size; }
+/* 窄到放不下时先省去用时，它在悬停说明和轮次记录里都有 */
+@container (max-width: 260px) { .round { grid-template-columns: 26px auto minmax(0, 1fr) auto; gap: 8px; } .round > :last-child { display: none; } }
+.tid-hits { list-style: none; margin: 0; padding: 0; }
+.tid-hits li { display: flex; align-items: baseline; gap: 14px; padding: 3px 0; font-size: 13px; color: var(--tx-2); }
+.tid-hits b { font-size: 16px; font-weight: 500; letter-spacing: 0.06em; }
+.tid-hits .on b { color: var(--gold); }
+.tid-hits .tag { margin-left: auto; align-self: center; }
+.tid-modal .modal-b { padding: 0; }
+.tid-modal .card { border: 0; border-radius: 0; background: none; }
+.tid-modal .card-h h3 { display: none; }
+.round-o.sig { color: var(--sig-hi); }
+.round-o.gold { color: var(--gold); }
+.round-o.bad { color: var(--bad-tx); }
+.round-o.warn { color: var(--warn-tx); }
+.round-o.good { color: var(--good-tx); }
+.run-facts { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 16px; font-size: 13px; }
+.run-facts dt { color: var(--tx-3); }
+.run-facts dd { margin: 0; min-width: 0; }
+
+/* 状态区固定高度，捕获、等待、撞闪之间切换时下面两块不跳动 */
+.console { flex: none; min-height: 176px; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 14px 24px 12px; background: linear-gradient(180deg, color-mix(in oklab, var(--tint-tile) 46%, transparent), transparent 90%); }
 .console.stopping { background: linear-gradient(180deg, rgba(255, 159, 10, 0.1), transparent 85%); }
 .console-h { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .console-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.run-tile { position: relative; width: 76px; height: 76px; border-radius: 18px; background: radial-gradient(circle at 50% 35%, var(--tint-lit), var(--tint-tile)); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.run-tile { position: relative; width: 84px; height: 84px; margin: -6px 0; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .run-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: 12.5px; color: var(--tx-2); font-variant-numeric: tabular-nums; }
 .run-meta h1 { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--tx-1); }
-.console .what { font-size: 27px; font-weight: 600; line-height: 1.2; }
-.console .what small { display: block; margin-top: 4px; font-size: 13px; line-height: 1.45; font-weight: 400; color: var(--tx-2); }
+.console .what { font-size: 25px; font-weight: 600; line-height: 1.2; }
+.console .what small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.45; font-weight: 400; color: var(--tx-2); }
 .console .what small:empty { display: none; }
-.tid-no { font-size: 36px; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
-/* 倒计时要隔着房间也能读：用正文字体的等宽数字，位数变化时不跳动 */
-.console .big { flex: none; font-family: var(--font); font-size: clamp(46px, 7.2cqw, 76px); font-weight: 500; line-height: 0.95; letter-spacing: -0.025em; text-align: right; font-variant-numeric: tabular-nums; }
-.console .big small { display: block; margin-bottom: 8px; font-size: 12px; line-height: 1.3; font-weight: 400; letter-spacing: 0; color: var(--tx-2); }
-@container live (max-width: 620px) { .console .run-tile { display: none; } .console { padding-inline: 16px; } .console .what { font-size: 22px; } }
+.count { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.console .big { font-family: var(--font); font-size: clamp(42px, 5.6cqw, 64px); font-weight: 500; line-height: 0.95; letter-spacing: -0.025em; text-align: right; font-variant-numeric: tabular-nums; }
+.console .big small { display: block; margin-bottom: 5px; font-size: 12px; line-height: 1.3; font-weight: 400; letter-spacing: 0; color: var(--tx-2); }
+.count .metrics { display: flex; gap: 18px; margin: 0; border: 0; }
+.count .metrics > .metric { display: flex; align-items: baseline; gap: 6px; padding: 0; border: 0; }
+.count .metric dt { font-size: 12.5px; color: var(--tx-2); }
+.count .metric dd { margin: 0; font-size: 14px; }
+@container live (max-height: 500px) {
+  .console { min-height: 0; flex: 1; padding: 8px 18px 6px; gap: 6px; }
+  .console .run-tile { display: none; }
+  .console .what { font-size: 19px; }
+  .console .big { font-size: 38px; }
+  .run-meta { max-height: 1.6em; overflow: hidden; }
+  .run-view:has(> .live-stage) .run-meta .opt { display: none; }
+  .run-panel { padding-top: 6px; }
+  .run-panel > h2, .run-panel-b { padding-inline: 16px; }
+}
 
-.run .gsec-t { margin: 0 2px 8px; align-items: center; font-size: 13.5px; font-weight: 600; color: var(--tx-1); }
-.run .gsec-aside { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--tx-3); }
-.gsec-act { margin-left: auto; }
-.run .gnote { margin: 8px 2px 0; }
-.run-feed-h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.run-feed-b { min-height: 84px; display: flex; flex-direction: column; overflow: hidden; }
-.run-feed-b > .tl { max-height: 236px; }
-.run-feed-b > .mon-log { flex: none; height: 280px; }
-.live-tabs { display: flex; }
-.grp .tl { padding: 6px 0; }
-.grp .cand { flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px 14px; }
-.grp .cand > b { font-size: 15px; font-weight: 600; }
-.grp .cand small { font-size: 12px; color: var(--tx-3); }
-.grp .cand small b { color: var(--tx-1); font-weight: 500; }
-.grp .ivs { padding: 10px 14px 12px; }
-.grp .ivs > div > span { margin-bottom: 2px; }
-.grp .ivs b { font-size: 17px; }
-.grp .hist-i { border-color: transparent; background: rgba(0, 0, 0, 0.2); }
-.grp .hist-i:hover { border-color: var(--line-2); }
-.grp .tgt-g { min-height: 40px; }
 .actionbar .callout { padding: 0; background: none; align-items: center; }
 .run-bar { flex-wrap: nowrap; }
 .run-bar > .phases, .run-bar > .callout { flex: 1; min-width: 0; }
@@ -720,7 +788,9 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 .axis-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px 0 0 5px; background: linear-gradient(90deg, rgba(46, 196, 176, 0.1), rgba(46, 196, 176, 0.42)); transition: width calc(0.9s * var(--motion-scale)) linear; }
 .axis-needle { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--sig-hi); box-shadow: 0 0 12px rgba(46, 196, 176, 0.8); transition: left calc(0.9s * var(--motion-scale)) linear; }
 .axis-goal { position: absolute; right: -7px; top: 6px; width: 14px; height: 14px; border-radius: 2px; background: var(--gold); transform: rotate(45deg); box-shadow: 0 0 0 3px var(--bg-1); }
-.axis-seg { position: absolute; top: 0; bottom: 0; }
+.axis-seg { position: absolute; top: 0; bottom: 0; container-type: inline-size; overflow: hidden; }
+.axis-seg > span { position: absolute; left: 8px; top: 2px; font-size: 11px; white-space: nowrap; color: var(--tx-2); }
+@container (max-width: 66px) { .axis-seg > span { display: none; } }
 .axis-seg.delay { background: rgba(94, 164, 255, 0.34); }
 .axis-seg.wait { background: rgba(242, 193, 78, 0.3); }
 .axis-mark { position: absolute; transform: translateX(-50%); display: flex; font-size: 12px; line-height: 1.35; color: var(--tx-2); white-space: nowrap; }
@@ -730,16 +800,6 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 .axis-mark.trig::before { content: ''; position: absolute; left: 50%; bottom: 40px; width: 2px; height: 30px; margin-left: -1px; background: var(--link); }
 /* SPEC-07/14：轴端数字与说明紧排，不能继承目标卡 .tgt 的 8px 间距而压住轨道。 */
 .axis-mark.tgt { color: var(--gold); gap: 0; }
-.ruler-f { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; }
-.axis-legend { display: flex; flex-wrap: wrap; gap: 3px 16px; font-size: 12px; color: var(--tx-3); }
-.axis-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1.5px; margin-right: 6px; }
-.axis-legend .wait { background: rgba(242, 193, 78, 0.55); }
-.axis-legend .delay { background: rgba(94, 164, 255, 0.6); }
-.ruler-f .metrics { display: flex; gap: 22px; margin: 0; border: 0; }
-.ruler-f .metrics .metric { display: flex; align-items: baseline; gap: 7px; padding: 0; border: 0; }
-.ruler-f .metric dt { font-size: 12.5px; color: var(--tx-2); }
-.ruler-f .metric dd { margin: 0; font-size: 17px; }
-
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); }
 .metric { padding: 10px 14px; border-right: 1px solid var(--line); min-width: 0; }
 .metric:last-child { border-right: 0; }
@@ -763,9 +823,6 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 .ivs > div > span { display: block; font-size: 10.5px; color: var(--tx-3); }
 .ivs b { font-weight: 500; font-variant-numeric: tabular-nums; }
 
-.hist { display: flex; gap: 4px; flex-wrap: wrap; }
-.hist-i { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; background: var(--bg-0); border: 1px solid var(--line); font-size: 12px; cursor: pointer; }
-.hist-i:hover { border-color: var(--line-2); }
 
 .freeze { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
 .freeze > div { padding: 10px 14px; }
@@ -802,6 +859,7 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 .cmp .th { position: absolute; top: 2px; width: 2px; height: 18px; background: var(--gold); left: var(--th); }
 .cmp .me { position: absolute; top: 4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--sig); border: 2px solid var(--bg-2); left: var(--me); }
 .cmp-l { display: flex; justify-content: space-between; font-size: 11px; color: var(--tx-3); }
+.report-c { padding: 12px 16px 0; }
 .report-f { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 16px; align-items: center; }
 
 .report-ic.badge { position: absolute; right: -6px; bottom: -6px; width: 26px; height: 26px; border-radius: 50%; box-shadow: 0 0 0 3px var(--bg-1); }
@@ -809,10 +867,12 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 .report.bad .report-ic.badge { background: var(--bad); color: #2a0503; }
 .report.good .report-ic.badge { background: var(--good); color: #03230c; }
 /* 停机时报告接在画面下面，与运行中的状态区同一位置 */
-.live-main .report { flex: 1 0 auto; border: 0; border-radius: 0; background: none; }
-.live-main .report-h { padding: 18px 24px; gap: 18px; align-items: center; }
-.live-main .report h2 { font-size: 22px; line-height: 1.3; }
-.live-main .report > div:not(.report-h) { padding-left: 24px !important; padding-right: 24px !important; }
+.run-now .report { flex: 1 0 auto; border: 0; border-radius: 0; background: none; }
+.run-now .evidence { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.run-now .ev { padding-inline: 24px 12px; border-right: 0; }
+.run-now .report-h { padding: 14px 24px; gap: 18px; align-items: center; }
+.run-now .report h2 { font-size: 21px; line-height: 1.3; }
+.run-now .report > div:not(.report-h) { padding-left: 24px; padding-right: 24px; }
 
 /* 顶部运行信标 */
 .beacon { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px 0 12px; border-radius: 14px; background: var(--sig-bg); border: 1px solid var(--sig-line); cursor: pointer; min-width: 0; max-width: min(460px, 46vw); position: relative; overflow: hidden; transition: border-color var(--motion-fast) var(--ease), background var(--motion-fast) var(--ease); }

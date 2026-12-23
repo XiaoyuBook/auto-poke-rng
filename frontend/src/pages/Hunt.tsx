@@ -1,6 +1,6 @@
 import { errorText } from '../lib/frames';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { HuntConfig, HuntDelayUpdate, HuntScriptSlot, HuntSyncMode, PreflightItem, ScriptFile, SeedConfig, StartPoint, TrainerSave } from '../contract/types';
+import type { Candidate, HuntConfig, HuntDelayUpdate, HuntScriptSlot, HuntSyncMode, PreflightItem, ScriptFile, SeedConfig, StartPoint, TrainerSave } from '../contract/types';
 import { applyHuntDelayUpdates, DEFAULT_HUNT_PROFILE, huntDelay, huntDelayUpdates, huntShinyThreshold, huntTransitionHint, MAX_HUNT_REVERSE_WINDOW, MAX_HUNT_SEARCH_RANGE, normalizeHuntConfig, shinyThresholdText, STRATEGY, validHuntProfile } from '../lib/hunt';
 import { activeSave, profileOf, sameProfile } from '../lib/saves';
 import { useSaves } from '../ui/Saves';
@@ -15,10 +15,10 @@ import { RunStage } from '../ui/LiveStage';
 import { isStarter, spName } from '../data/game';
 import { natureOptions } from '../ui/SearchSelect';
 import { SeedConfigField, SeedEditCard, useScopedSeedEditor, useSeedConfigs } from '../ui/SeedConfigEditor';
-import { RULE_TEXT, groupParts, isShinyFilter, targetSummary } from '../lib/target';
+import { RULE_TEXT, groupParts, isShinyFilter, targetSummary, wantsShiny } from '../lib/target';
 import { fmtInt, normSeed } from '../lib/format';
 import {
-  AdvAxis, BlinkTrack, CandidateCard, Countdown, Elapsed, FrozenCard, HUNT_PHASES, RecentRounds, RunBar, RunFeed, STARTER_PHASES, SeedLine, StopReportCard, Timeline, phaseName,
+  AdvAxis, BlinkTrack, Countdown, Elapsed, FrozenCard, HUNT_PHASES, LockedTarget, RecentRounds, RunBar, RunFeed, RunPanel, STARTER_PHASES, SeedLine, StopReportCard, Timeline, phaseName,
 } from '../ui/run';
 
 /** 过场校正配置槽按已保存的 ID 选择。每次补齐序号变化时定位到该槽，缺失的 ID 留给玩家选择。 */
@@ -309,7 +309,7 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: 
 
   return (
     <div className="page hunt-cfg">
-      <TargetTint id={cfg.target.species} />
+      <TargetTint id={cfg.target.species} shiny={wantsShiny(cfg.target.species, cfg.target.groups)} />
       <div className="page-hero">
         <div className="page-hero-t"><h1>定点乱数</h1></div>
         <span className="sp" />
@@ -642,25 +642,31 @@ export function LoopPicker({ loop, defaultCount = 10, onChange }: { loop: HuntCo
 /** 逃跑续搜的说明：行内图标与详细模式共用。 */
 const ESCAPE_HINT = '明确未出闪且还有后续候选时，逃跑并在本轮继续搜索';
 
-/** 运行中的目标条件卡：标出本轮锁定候选满足的组 */
-function TargetRunCard({ target, matched }: { target: HuntConfig['target']; matched?: number[] }) {
+/** 本轮目标：锁定前列出条件，锁定后显示那只个体和它满足的条件组；没锁定就停下时只列条件。 */
+function RunTarget({ target, locked, note, stopped }: { target: HuntConfig['target']; locked?: Candidate; note?: string; stopped?: boolean }) {
+  const hit = locked?.matchedGroups?.length ? locked.matchedGroups : undefined;
   return (
-    <section className="gsec" data-testid="target-run">
-      <h2 className="gsec-t">目标 · {targetSummary(target)}</h2>
-      <div className="grp">
-        {target.groups.map((g, i) => {
-          const hit = matched?.includes(i);
-          return (
-            <div key={i} className={'tgt-g ' + (hit ? 'hit' : '')}>
-              <span className="tgt-n">第 {i + 1} 组</span>
-              <span className="tgt-parts">{groupParts(g).map((p) => <span key={p.k} className={'tgt-p ' + (p.k === 'shiny' && isShinyFilter(g.shiny) ? 'gold' : '')}>{p.k !== 'shiny' && p.k !== 'natures' && <em>{p.label}</em>}{p.text}</span>)}</span>
-              {hit && <span className="tag good"><I.check s={10} />锁定候选满足</span>}
-            </div>
-          );
-        })}
-      </div>
-      <p className="gnote">{RULE_TEXT}。本轮开始时冻结，修改条件从下一轮生效。</p>
-    </section>
+    <RunPanel title={locked ? '本轮锁定的目标' : stopped ? '目标条件' : '正在找'} tour="run-locked"
+      aside={locked ? note && <span className="tag link">{note}</span> : RULE_TEXT}>
+      {locked
+        ? <LockedTarget c={locked} note={hit && target.groups.length > 1 && <span className="good-t">满足第 {hit.map((i) => i + 1).join('、')} 组条件</span>} />
+        : <TargetGroups target={target} />}
+    </RunPanel>
+  );
+}
+
+/** 条件组清单，标出锁定个体满足的组。 */
+function TargetGroups({ target, matched }: { target: HuntConfig['target']; matched?: number[] }) {
+  return (
+    <ol className="run-groups">
+      {target.groups.map((g, i) => (
+        <li key={i} className={matched?.includes(i) ? 'hit' : ''}>
+          <span className="tgt-n">第 {i + 1} 组</span>
+          <span className="tgt-parts">{groupParts(g).map((p) => <span key={p.k} className={'tgt-p ' + (p.k === 'shiny' && isShinyFilter(g.shiny) ? 'gold' : '')}>{p.k !== 'shiny' && p.k !== 'natures' && <em>{p.label}</em>}{p.text}</span>)}</span>
+          {matched?.includes(i) && <I.check s={12} className="good-t" />}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -703,6 +709,8 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
   const nextReason = current?.reason ?? (est ? '已按最新设置和样本估算，下轮生效' : undefined);
   const delay = { ...profile, nextEstimate };
   const stopped = task.status === 'stopped';
+  // 锁定后按那只个体显示配色，锁定前看条件是否只要闪光。
+  const shiny = task.locked ? task.locked.shiny !== 'none' : wantsShiny(species, target.groups);
   // 过了触发帧后脚本独占流程、后端不再采样：按距目标的预计时间推算当前 Adv，直到判闪结束。
   const past = !stopped && pastTrigger(task);
   useNow(100, past && task.status === 'running');
@@ -745,60 +753,70 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
 
   return (
     <div className="live-page" data-testid="hunt-run">
-      <TargetTint id={species} />
-      <div className="run-view run">
-        <div className="live-main">
-          <RunStage />
-          {stopped && task.report && <StopReportCard report={task.report} species={species} onBackToConfig={dismissTask} onFix={onFix} />}
+      <TargetTint id={species} shiny={shiny} />
+      <div className={'run-view' + (stopped ? ' stopped' : '')}>
+        <RunStage />
+        <RunFeed
+          log={(tabs) => <LiveLog lead={tabs} />}
+          timeline={<Timeline items={task.timeline} nowText={nowText} />}
+          action={<button className="btn ghost xs" onClick={() => setState((st) => ({ ui: { ...st.ui, modal: 'log', logContext: { runId: task.runId, round: task.round } } }))}>完整日志</button>}
+          detail={<div className="run-detail">
+            <FrozenCard task={task} nextEstimate={nextEstimate} nextReason={nextReason} onOpenDelay={() => setDelayOpen(true)} />
+            <section className="gsec" data-testid="target-run">
+              <h2 className="gsec-t">{targetSummary(target)}</h2>
+              <TargetGroups target={target} matched={task.locked?.matchedGroups} />
+              <p className="gnote">{RULE_TEXT}。本轮开始时冻结，修改条件从下一轮生效。</p>
+            </section>
+            <section className="gsec">
+              <h2 className="gsec-t">本轮 Seed</h2>
+              <dl className="kv" style={{ margin: 0 }}>
+                <dt>Seed</dt><dd><SeedLine s0={s?.seed0} s1={s?.seed1} /></dd>
+                <dt>候选</dt><dd className="num">{task.searchSnapshot ? `${task.searchSnapshot.rawCount} 个匹配 · ${task.searchSnapshot.reachableCount} 个可触发` : `${s?.candidateCount ?? '—'} 个符合条件`}</dd>
+                <dt>判闪阈值</dt><dd className="num">{shinyThresholdText(threshold)}</dd>
+                {starter && <><dt>可调整</dt><dd className="dim" style={{ fontSize: 12 }}>运行中可保存 delay 策略。眼睛 ROI、匹配阈值与判闪阈值可在停止后修改。</dd></>}
+              </dl>
+            </section>
+          </div>}
+        />
+        <div className="run-now">
+          {stopped && task.report && <StopReportCard report={task.report} species={species} shiny={shiny} onBackToConfig={dismissTask} onFix={onFix} />}
           {!stopped && (
             <section className={'console' + (taskStopping(task) ? ' stopping' : '')} data-tour="run-hero">
               <div className="console-h">
-                <span className="run-tile"><Sprite id={species} size="lg" /></span>
+                <span className="run-tile"><Sprite id={species} size="lg" shiny={shiny} /></span>
                 <div className="console-t">
                   <div className="run-meta">
                     <h1>{spName(species)}</h1>
                     <span>{starter ? '御三家全自动，' : ''}第 {task.round} 轮</span>
-                    <span>{loopText}</span>
-                    <span title={target.groups.map((g, i) => `第 ${i + 1} 组：${groupParts(g).map((x) => x.text).join(' · ')}`).join('\n')} data-testid="run-target">{target.groups.length} 组条件</span>
+                    <span className="opt">{loopText}</span>
+                    <span className="opt" title={target.groups.map((g, i) => `第 ${i + 1} 组：${groupParts(g).map((x) => x.text).join(' · ')}`).join('\n')} data-testid="run-target">{target.groups.length} 组条件</span>
                     <Elapsed since={task.startedAt} />
                     {task.researched && <span className="tag link">同轮重新搜索 ×{s?.researchCount ?? 1}</span>}
                   </div>
                   <div className="what" data-testid="headline">{headline.what}<small>{headline.sub}</small></div>
                 </div>
-                {p ? <Countdown task={task} toTarget={past} label={past ? '距目标 · 预计' : starter ? '距选择精灵 · 预计' : '距撞闪脚本启动 · 预计'} /> : task.capture && isBlinkPhase(task.phase) ? <div className="big mono"><small>眨眼</small>{task.capture.done}/{task.capture.total}</div> : null}
+                <div className="count">
+                  {p ? <Countdown task={task} toTarget={past} label={past ? '距目标 · 预计' : starter ? '距选择精灵 · 预计' : '距撞闪脚本启动 · 预计'} />
+                    : task.capture && isBlinkPhase(task.phase) ? <div className="big mono"><small>眨眼</small>{task.capture.done}/{task.capture.total}</div> : null}
+                  {p && (
+                    <dl className="metrics">
+                      <div className="metric"><dt>当前 Adv</dt><dd className="num sig">{fmtInt(p.currentAdv)}</dd></div>
+                      {past
+                        ? <div className="metric"><dt>距目标 <span title="脚本运行期间无法观测眨眼，按时间线预计" className="dim"><I.info s={11} /></span></dt><dd className="num">{fmtInt(Math.max(0, p.targetAdv - p.currentAdv))}<small>帧</small></dd></div>
+                        : <div className="metric"><dt>距触发</dt><dd className="num">{fmtInt(Math.max(0, p.triggerAdv - p.currentAdv))}<small>帧</small></dd></div>}
+                    </dl>
+                  )}
+                </div>
               </div>
-              {p && s && (
-                <AdvAxis p={p} delay={s.frozen.delay} waitFrames={s.frozen.scriptWaitFrames} triggerLabel={starter ? '按 A 选择' : '启动撞闪脚本'}>
-                  <dl className="metrics">
-                    <div className="metric"><dt>当前 Adv</dt><dd className="num sig">{fmtInt(p.currentAdv)}</dd></div>
-                    {past
-                      ? <div className="metric"><dt>距目标 <span title="脚本运行期间无法观测眨眼，按时间线预计" className="dim"><I.info s={11} /></span></dt><dd className="num">{fmtInt(Math.max(0, p.targetAdv - p.currentAdv))}<small>帧</small></dd></div>
-                      : <div className="metric"><dt>距触发</dt><dd className="num">{fmtInt(Math.max(0, p.triggerAdv - p.currentAdv))}<small>帧</small></dd></div>}
-                  </dl>
-                </AdvAxis>
-              )}
+              {p && s && <AdvAxis p={p} delay={s.frozen.delay} waitFrames={s.frozen.scriptWaitFrames} triggerLabel={starter ? '按 A 选择' : '启动撞闪脚本'} />}
               {blinking && <BlinkTrack done={blinking.done} total={blinking.total} />}
             </section>
           )}
         </div>
-
-        <aside className="live-side" aria-label="本轮详情">
-          <RunFeed round={task.round} log={<LiveLog />} timeline={<Timeline items={task.timeline} nowText={nowText} />}
-            action={<button className="btn link sm gsec-act" onClick={() => setState((st) => ({ ui: { ...st.ui, modal: 'log', logContext: { runId: task.runId, round: task.round } } }))}>完整日志</button>} />
-          {task.locked && <CandidateCard c={task.locked} title="本轮锁定的目标" note={task.researched ? '重新搜索后' : undefined} />}
+        <div className="run-info">
+          <RunTarget target={target} locked={task.locked} note={task.researched ? '重新搜索后' : undefined} stopped={stopped} />
           <RecentRounds task={task} />
-          <TargetRunCard target={target} matched={task.locked?.matchedGroups} />
-          <FrozenCard task={task} nextEstimate={nextEstimate} nextReason={nextReason} onOpenDelay={() => setDelayOpen(true)} />
-          <section className="gsec">
-            <h2 className="gsec-t">本轮 Seed</h2>
-            <div className="grp grp-pad"><dl className="kv" style={{ margin: 0 }}>
-              <dt>Seed</dt><dd><SeedLine s0={s?.seed0} s1={s?.seed1} /></dd>
-              <dt>候选</dt><dd className="num">{task.searchSnapshot ? `${task.searchSnapshot.rawCount} 个匹配 · ${task.searchSnapshot.reachableCount} 个可触发` : `${s?.candidateCount ?? '—'} 个符合条件`}</dd>
-              <dt>判闪阈值</dt><dd className="num">{shinyThresholdText(threshold)}</dd>
-              {starter && <><dt>可调整</dt><dd className="dim" style={{ fontSize: 12 }}>运行中可保存 delay 策略。眼睛 ROI、匹配阈值与判闪阈值可在停止后修改。</dd></>}
-            </dl></div>
-          </section>
-        </aside>
+        </div>
         <RunBar task={task} phases={phases} startSkip={task.startPoint === 'capture' ? 1 : task.startPoint === 'correction' ? 4 : undefined} />
       </div>
       {delayOpen && <HuntDelayModal delay={delay} species={species} starter={starter} frozenDelay={s?.frozen.delay}

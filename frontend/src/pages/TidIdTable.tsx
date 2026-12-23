@@ -15,6 +15,7 @@ export interface TidTableSeed {
 
 type TableSource = { tableId: string } | { runId: string; round: number };
 const PAGE_SIZE = 200;
+const HIT_LIMIT = 50;
 const MAX_RANGE = 1_000_000_000;
 const MAX_SORT_ROWS = 2_000_000;
 const SEED = /^(?:0x)?[\da-f]{1,16}$/i;
@@ -150,6 +151,35 @@ export function TidIdTable({ tabs, targets, handoff, consumeHandoff }: {
       {generated && <TidRows key={generated.tableId} source={{ tableId: generated.tableId }} matches={generated.matches}
         matchCount={generated.matchCount} target={generated.targetAdv ?? generated.matches[0]} />}
     </div>
+  );
+}
+
+/** 一轮里命中目标的号码，按 Adv 先后排列，锁定的那一处标出。命中很多时只列前几十处，其余在完整 ID 表里看。 */
+export function TidHits({ runId, round, count, target }: { runId: string; round: number; count: number; target?: number }) {
+  const [rows, setRows] = useState<TidRow[]>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let current = true;
+    setError('');
+    api().request('tid.rows', { runId, round, offset: 0, limit: HIT_LIMIT, onlyTargets: true })
+      .then((response) => { if (current) setRows(response.rows); })
+      .catch((err: unknown) => { if (current) setError(errorText(err)); });
+    return () => { current = false; };
+  }, [runId, round]);
+  if (error) return <div className="callout warn" role="alert">{error}</div>;
+  if (!count) return <p className="dim">这一轮的 ID 表里没有目标号码。</p>;
+  return (
+    <ul className="tid-hits" data-testid="tid-hits">
+      {rows?.map((row) => (
+        <li key={row.adv} className={row.adv === target ? 'on' : undefined}>
+          <b className="mono">{tid6(row.display)}</b>
+          <span className="num">Adv {fmtInt(row.adv)}</span>
+          <span className="num dim">TSV {row.tsv}</span>
+          {row.adv === target && <span className="tag gold">本轮目标</span>}
+        </li>
+      ))}
+      {rows && count > rows.length && <li className="dim">另有 {fmtInt(count - rows.length)} 处，在完整 ID 表里查看。</li>}
+    </ul>
   );
 }
 

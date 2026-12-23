@@ -25,7 +25,7 @@ test('资源准备保留 public/sample 中已有的每个文件', (t) => {
   check();
 });
 
-import { checkRelease } from './assets.mjs';
+import { checkRelease, localArt } from './assets.mjs';
 
 // 同时覆盖根目录和嵌套目录；污染放在第二个分块，以免只查入口文件时误报通过。
 test('任意路径的样例资源及非入口脚本内的开发内容均被拒绝', (t) => {
@@ -44,4 +44,18 @@ test('任意路径的样例资源及非入口脚本内的开发内容均被拒�
     }
     writeFileSync(resolve(dist, path), 'export default 1;');
   }
+});
+
+test('本机素材只收固定位置的立绘和版本图标，没有时为空', (t) => {
+  const root = mkdtempSync(resolve(tmpdir(), 'bdsp-art-'));
+  t.after(() => rmSync(root, { recursive: true }));
+  assert.deepEqual(localArt(root), []);
+  const wanted = ['home/25.webp', 'home/shiny/493.webp', 'versions/bd.png'];
+  const other = ['home/notes.txt', 'home/25.png', 'home/shiny/25.webp.bak', 'versions/me.jpg', 'sample/frame-cave.jpg', 'icon.png'];
+  for (const name of [...wanted, ...other]) {
+    mkdirSync(resolve(root, 'public', name, '..'), { recursive: true });
+    writeFileSync(resolve(root, 'public', name), name);
+  }
+  assert.deepEqual(localArt(root).map(([name]) => name).sort(), wanted);
+  for (const [name, source] of localArt(root)) assert.equal(readFileSync(source, 'utf8'), name);
 });

@@ -5,12 +5,15 @@ import { appendLog, LOG_LIMIT } from './lib/logs';
 import type {
   ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, UpdateStatus, Backend, BackendEvent, Candidate, Devices, FixAction, LogEntry, LoopMode, NamingResult, Phase, PreflightItem,
   HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay, FrlgSaves,
+  FrlgPlan,
 } from './contract/types';
 import { defaultFrlgSaves, normalizeFrlgSaves } from './lib/frlg-saves';
 
 // ───────────────────────── 状态形状 ─────────────────────────
 /** 启动时冻结的火红叶绿方案。`pokemon` 是显示名，`pokemonKey` 是后端图鉴键，`seed` 为四位初始 Seed。 */
-export interface FrlgRunInfo { project: string; pokemon: string; pokemonKey: string; seed: string; advances: number; entry: 'formal' | 'timeline'; save: string }
+export interface FrlgRunInfo { project: string; pokemon: string; pokemonKey: string; seed: string; advances: number; entry: 'formal' | 'timeline'; save: string;
+  /** 启动时方案搜到的个体；指定 Seed 与帧数时 pid 为空 */
+  target?: FrlgPlan['target'] }
 export type Page = 'hunt' | 'tid' | 'static' | 'capture' | 'iv' | 'script' | 'ocr' | 'label' | 'records' | 'frlg';
 export interface Nav {
   page: Page;
@@ -175,6 +178,8 @@ export interface AppState {
     game: 'bdsp' | 'frlg' | 'swsh';
     /** 运行页的画面舞台：off 不在运行页；shown 画面在页面里放大显示；hidden 玩家收起了画面。由 RunStage 挂载时登记。 */
     runStage: 'off' | 'shown' | 'hidden';
+    /** 运行页右上动态区停在哪一页，本次打开期间记住 */
+    runFeed: 'log' | 'round' | 'detail';
   };
   toasts: Toast[];
   notify: { enabled: boolean; qqEnabled?: boolean };
@@ -253,7 +258,7 @@ const initial: AppState = {
   seedSaved: null,
   eyeSeed: null,
   fixRequest: null,
-  ui: { videoOpen: false, popover: null, modal: null, pad: false, eyeInfo: false, record: false, hints: 'concise', game: savedGame(), runStage: 'off' },
+  ui: { videoOpen: false, popover: null, modal: null, pad: false, eyeInfo: false, record: false, hints: 'concise', game: savedGame(), runStage: 'off', runFeed: 'log' },
   toasts: [],
   notify: { enabled: false },
   keymap: null,
@@ -997,6 +1002,8 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
     case 'target.cleared': {
       const t = s.task;
       if (!t || t.runId !== e.runId || t.round !== e.round) return {};
+      // 本轮已写结束时间时，这是停机收尾的清除，只停掉进度。锁定的个体留给停机报告旁的「本轮锁定的目标」和「本次运行」。
+      if (t.summary?.endedAt !== undefined) return { task: { ...t, progress: undefined } };
       return { task: { ...t, locked: undefined, researched: false, progress: undefined,
         summary: t.summary && { ...t.summary, lockedAdv: undefined } } };
     }

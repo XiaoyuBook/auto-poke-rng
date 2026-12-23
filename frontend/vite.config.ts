@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { readFileSync } from 'node:fs';
-import { releaseFiles } from './scripts/assets.mjs';
+import { localArt, releaseFiles } from './scripts/assets.mjs';
 
 export default defineConfig({
   plugins: [react(), {
@@ -18,6 +18,10 @@ export default defineConfig({
       for (const [fileName, source] of releaseFiles(__dirname)) {
         this.emitFile({ type: 'asset', fileName, source: readFileSync(source) });
       }
+      // 本机素材不随仓库分发，默认不打包并提示一次；自用构建设 BDSP_LOCAL_ART=1 才带上。
+      const art = localArt(__dirname);
+      if (process.env.BDSP_LOCAL_ART === '1') for (const [fileName, source] of art) this.emitFile({ type: 'asset', fileName, source: readFileSync(source) });
+      else if (art.length) this.warn(`本机立绘和版本图标（${art.length} 个）没有打包，界面会显示后备图标。自用构建请设 BDSP_LOCAL_ART=1。`);
     },
   }],
   // 开发继续提供 public，发布时避免将整个目录原样复制。

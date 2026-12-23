@@ -160,6 +160,7 @@ describe('校正与测种眨眼进度属性', () => {
       for (const { mode, done, total } of testSamples) {
         setState(() => ({
           ...initial,
+          ui: { ...initial.ui, runFeed: 'round' },
           devices: { ...initial.devices, video: { ...initial.devices.video, status: 'connected', sourceWidth: 1920, sourceHeight: 1080 } },
         }));
         push({ type: 'run.started', runId: 'run-1', kind: 'hunt', startPoint: 'script', loop: { kind: 'once' }, startedAt: 1 });

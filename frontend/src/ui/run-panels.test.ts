@@ -1,0 +1,117 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { BackendEvent, Candidate, RoundSummary, TargetFilter } from '../contract/types';
+import { SPECIES } from '../data/game';
+import { wantsShiny } from '../lib/target';
+import { connectBackend, getState, setState, type TaskView } from '../store';
+import { OUTCOME, RecentRounds } from './run';
+
+/** 可重放的伪随机数（mulberry32），失败时按种子复现。 */
+const rng = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+describe('运行页「本次运行」', () => {
+  const round = (n: number, patch: Partial<RoundSummary> = {}): RoundSummary => ({
+    runId: 'r', round: n, kind: 'hunt', outcome: 'notShiny', startedAt: 0, endedAt: 60_000, candidateCount: 0, warnings: [], researchCount: 0,
+    frozen: { delay: 80, species: 493, strategy: 'fixed', scriptWaitFrames: 0 }, ...patch,
+  });
+  const rows = (history: RoundSummary[], summary?: RoundSummary) => {
+    const html = renderToStaticMarkup(createElement(RecentRounds, { task: { runId: 'r', history, summary } as unknown as TaskView }));
+    return [...html.matchAll(/<button[^>]*class="round"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => m[1]);
+  };
+
+  it('最新一轮在最上面，每轮只出现一次，当前轮以最新摘要为准，最多列 50 轮', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const next = rng(seed);
+      const count = Math.floor(next() * 70);
+      const outcomes = Object.keys(OUTCOME) as RoundSummary['outcome'][];
+      const history = Array.from({ length: count }, (_, i) => round(i + 1, { outcome: outcomes[Math.floor(next() * outcomes.length)] }));
+      // 当前轮结束后，后端可能已把它写进历史，摘要里还保留着同一轮。
+      const live = next() < 0.5 ? round(Math.max(1, count + (next() < 0.5 ? 0 : 1)), { outcome: 'running', endedAt: undefined }) : undefined;
+      const got = rows(history, live);
+      const expected = [...new Set([...history.map((r) => r.round), ...(live ? [live.round] : [])])].sort((a, b) => b - a).slice(0, 50);
+      expect(got.map((r) => Number(r.match(/#(\d+)/)![1])), `seed ${seed}`).toEqual(expected);
+      got.forEach((r, i) => {
+        const outcome = expected[i] === live?.round ? 'running' : history[expected[i] - 1].outcome;
+        expect(r, `seed ${seed}`).toContain(OUTCOME[outcome].l);
+      });
+    }
+  });
+
+  it('有锁定目标写帧数与实测 delay；没有时分清是没测出 Seed 还是没锁定；进行中的轮次不提前下结论', () => {
+    const [running, locked, unlocked, seedless] = rows([
+      round(1), round(2, { seed0: 'A' }), round(3, { seed0: 'A', lockedAdv: 1491, actualDelay: 81 }),
+    ], round(4, { outcome: 'running', endedAt: undefined }));
+    expect(seedless).toContain('没有测出 Seed');
+    expect(unlocked).toContain('没有锁定目标');
+    expect(locked).toMatch(/Adv 1\D?491/);
+    expect(locked).toContain('实测 delay 81');
+    expect(running).not.toMatch(/没有/);
+  });
+});
+
+it('只有每组条件都要求异色、且精灵不锁闪时才显示闪光配色', () => {
+  const values: Array<TargetFilter['shiny']> = [undefined, 'any', 'none', 'star', 'square', 'either'];
+  const want = (v: TargetFilter['shiny']) => v === 'star' || v === 'square' || v === 'either';
+  const group = (shiny: TargetFilter['shiny']) => ({ shiny }) as TargetFilter;
+  for (const { id, shinyRule } of SPECIES) {
+    const open = shinyRule !== 'locked';
+    expect(wantsShiny(id, []), String(id)).toBe(false);
+    for (const a of values) {
+      expect(wantsShiny(id, [group(a)]), `${id} ${a}`).toBe(open && want(a));
+      for (const b of values) expect(wantsShiny(id, [group(a), group(b)]), `${id} ${a} ${b}`).toBe(open && want(a) && want(b));
+    }
+  }
+});
+
+// 后端停机固定按 round.updated（已写结束时间）→ target.cleared → progress.clear → run.stopped 发送。
+// 收尾的 target.cleared 只表示不再执行，玩家仍要看到这一轮追的是哪只；运行中重搜无果的清除照常生效。
+describe('停机后保留本轮锁定的目标', () => {
+  afterEach(() => setState(() => ({ task: null })));
+  const start = (kind: 'hunt' | 'tid', outcome: RoundSummary['outcome'], cleared: number) => {
+    let push!: (event: BackendEvent) => void;
+    const off = connectBackend({ request: async () => undefined as never, subscribe(fn) { push = fn; return () => {}; } });
+    const summary: RoundSummary = { runId: 'r', round: 1, kind, outcome: 'running', startedAt: 1, candidateCount: 1, warnings: [], researchCount: 0, seed0: 'A',
+      frozen: { delay: 80, species: 493, strategy: 'fixed', scriptWaitFrames: 0 } };
+    const lock = (adv: number) => {
+      push({ type: 'round.updated', summary: { ...summary, lockedAdv: adv } });
+      push({ type: 'target.locked', runId: 'r', round: 1, candidate: { id: String(adv), adv, shiny: 'square' } as Candidate, researched: adv > 1000 });
+    };
+    push({ type: 'run.started', runId: 'r', kind, startPoint: 'script', loop: { kind: 'infinite' }, startedAt: 1 });
+    push({ type: 'round.started', summary });
+    lock(1000);
+    for (let i = 0; i < cleared; i++) {
+      push({ type: 'target.cleared', runId: 'r', round: 1 });
+      expect(getState().task?.locked, '重搜无果时清掉旧目标').toBeUndefined();
+      expect(getState().task?.summary?.lockedAdv).toBeUndefined();
+      lock(1001 + i);
+    }
+    const adv = 1000 + cleared;
+    push({ type: 'round.updated', summary: { ...summary, outcome, endedAt: 2, lockedAdv: adv } });
+    push({ type: 'target.cleared', runId: 'r', round: 1 });
+    push({ type: 'progress.clear', runId: 'r' });
+    push({ type: 'run.stopped', report: { runId: 'r', round: 1, phase: 'ocr', code: 'user', title: '', detail: '', evidence: [], candidateIds: [], suggestions: [] } });
+    off();
+    return adv;
+  };
+
+  it('每种结果停机后，个体、重搜标记和「本次运行」里的帧数都还在', () => {
+    for (const kind of ['hunt', 'tid'] as const) for (const outcome of Object.keys(OUTCOME) as RoundSummary['outcome'][]) for (const cleared of [0, 1, 3]) {
+      const adv = start(kind, outcome, cleared);
+      const task = getState().task!;
+      const tag = `${kind} ${outcome} 重搜 ${cleared} 次`;
+      expect(task.status, tag).toBe('stopped');
+      expect(task.progress, tag).toBeUndefined();
+      expect(task.locked?.adv, tag).toBe(adv);
+      expect(task.researched, tag).toBe(cleared > 0);
+      const html = renderToStaticMarkup(createElement(RecentRounds, { task }));
+      expect(html, tag).toMatch(/Adv 1\D?00\d/);
+      expect(html, tag).not.toContain('没有锁定目标');
+    }
+  });
+});

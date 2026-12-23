@@ -50,6 +50,10 @@ export function filterCharacteristicIds(filter: TargetFilter) {
   });
 }
 
+/** 每一组条件都要求异色：只会停在闪光个体上，界面据此显示闪光配色。锁闪的精灵没有闪光个体。 */
+export const wantsShiny = (species: number, groups: TargetFilter[]) =>
+  groups.length > 0 && groups.every((g) => isShinyFilter(g.shiny)) && speciesById.get(species)?.shinyRule !== 'locked';
+
 export const isShinyFilter = (shiny: TargetFilter['shiny']) => shiny === 'star' || shiny === 'square' || shiny === 'either';
 
 /** 新条件组默认筛异色；锁闪的精灵不会出闪，默认不设条件。 */

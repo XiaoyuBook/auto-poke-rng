@@ -1,7 +1,7 @@
 /* 火红叶绿一键乱数：版式沿用定点配置（.hunt-cfg 的分组列表、取值控件宽度与底部操作栏），这里只放本页独有的部分。 */
 .frlg-cfg > .frlg-live { max-width: 1180px; width: 100%; }
 
-/* 方案：空态带搜索按钮；结果先给四个关键数，再给目标个体（与运行页「本轮锁定的目标」同样式） */
+/* 方案：空态带搜索按钮；结果先给四个关键数，再给目标个体 */
 .frlg-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px 14px; font-size: 12.5px; line-height: 1.5; }
 .frlg-pad { padding: 10px 14px 12px; }
 .frlg-note { font-size: 12px; line-height: 1.5; }
@@ -30,15 +30,5 @@
 .frlg-live-name { color: var(--tx-2); font-weight: 500; }
 .frlg-live-t small { font-size: 12px; line-height: 1.45; }
 
-/* 运行页：本次方案的事实排成一行；日志是火叶脚本唯一的过程证据，占满右侧 */
-.console .frlg-run-facts { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 0; border: 0; }
-.frlg-run-facts .metric { padding: 0; border: 0; }
-.frlg-run-facts .metric dd { font-size: 16px; max-width: 320px; }
-/* 高度必须有界，日志才在自己的列表里滚动并跟随最新一条 */
-.run-log { flex: none; height: 320px; display: flex; flex-direction: column; overflow: hidden; }
-.run-log > .mon-log { flex: 1; min-height: 0; }
-@container live (min-width: 960px) { .run-log { flex: 1 1 0; height: auto; min-height: 240px; } }
-
-.frlg-project { padding: 8px 14px 10px; }
-.frlg-project { overflow-wrap: anywhere; font-size: 12px; }
 .lrow.frlg-pkg > .inp.soft { text-align: left; }
+.frlg-project { padding: 8px 14px 10px; overflow-wrap: anywhere; font-size: 12px; }

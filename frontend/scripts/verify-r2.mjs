@@ -429,10 +429,57 @@ const state = (p, f) => p.evaluate(f);
   const { ctx, p } = await open(1150, 900, '?scene=waiting&page=hunt');
   await p.waitForTimeout(800);
   const rt = await p.locator('[data-testid=run-target]').innerText().catch(() => '');
+  await p.getByRole('tab', { name: '参数' }).click();
   const card = await p.locator('[data-testid=target-run]').innerText().catch(() => '');
   check('运行页显示同一套条件组摘要', rt.includes('2 组条件') && card.includes('阿尔宙斯 · 2 组条件') && card.includes('第 2 组'), rt);
   await p.locator('[data-testid=target-run]').scrollIntoViewIfNeeded();
   await shot(p, '40-run-target');
+  await ctx.close();
+}
+
+// ═══════════ 6b. 精灵图标：条件只要异色时用闪光立绘，本机没有立绘时退回像素图标 ═══════════
+for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
+  const ctx = await b.newContext({ viewport: { width: 1000, height: 720 } });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errs.push(`[图标 ${name}] PAGEERROR ${e.message}`));
+  const asked = [];
+  // 立绘不入库：有图用一张纯色 SVG 代替，缺图按开发服务器和桌面壳的表现返回网页。
+  await p.route('**/home/**', (route) => {
+    asked.push(new URL(route.request().url()).pathname);
+    return route.fulfill(art ? { contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>' } : { contentType: 'text/html', body: '<p>none</p>' });
+  });
+  await p.goto(BASE + '?scene=waiting&page=hunt');
+  const tile = p.locator('.run-tile');
+  await tile.locator(art ? 'img.sprite.home' : 'canvas.sprite').waitFor({ timeout: 5000 }).catch(() => {});
+  const got = { img: await tile.locator('img').count(), canvas: await tile.locator('canvas').count(), asked: [...new Set(asked)] };
+  check(`运行页图标（${name}）`, got.img === (art ? 1 : 0) && got.canvas === (art ? 0 : 1) && got.asked.some((u) => u.endsWith('/home/shiny/493.webp')), JSON.stringify(got));
+  await ctx.close();
+}
+
+// ═══════════ 6c. 换轮与停机后的运行页 ═══════════
+{
+  const { ctx, p } = await open(1000, 720, '?scene=tid&page=tid');
+  await p.getByRole('button', { name: '完整 ID 表' }).click();
+  const opened = await p.getByRole('dialog').count();
+  // 循环模式进入下一轮：旧表关掉，新表到了也不自己弹出来盖住倒计时和停止按钮。
+  await p.evaluate(() => {
+    const b = window.__backend;
+    const { runId, summary } = b.run;
+    b.emit({ type: 'round.started', summary: { ...summary, round: 3, outcome: 'running', endedAt: undefined, lockedAdv: undefined } });
+    b.emit({ type: 'tid.rows', runId, round: 3, total: 1, matches: [511] });
+  });
+  await p.getByRole('button', { name: '完整 ID 表' }).waitFor();
+  await p.waitForTimeout(200);
+  check('TID 换轮后完整 ID 表不自动弹出', opened === 1 && await p.getByRole('dialog').count() === 0);
+  await ctx.close();
+}
+{
+  // 其他窗口启动的火叶流程没有方案快照，不能说成「按指定的 Seed 运行」。
+  const { ctx, p } = await open(1000, 720, '?scene=setup&page=frlg&game=frlg');
+  await p.evaluate(() => window.__store.setState((s) => ({ task: null, frlgRun: null, nav: { page: 'frlg', seq: Date.now() }, ui: { ...s.ui, game: 'frlg' }, script: { status: 'running', canPause: false, recording: 'off', frlg: true } })));
+  await p.waitForTimeout(500);
+  const t = await p.locator('[data-tour=run-locked]').innerText().catch(() => '');
+  check('火叶没有方案快照时如实说明', t.includes('没有方案信息') && !t.includes('指定的 Seed'), t);
   await ctx.close();
 }
 
@@ -446,17 +493,16 @@ await Promise.all([[1440, 900], [1150, 700], [1100, 720], [1000, 620], [900, 600
       evidence: ['计划触发帧', '实际观察 Adv', '目标 Adv', 'Delay'].map((label) => ({ label, value: '1' })) } } })));
   await p.waitForTimeout(400);
   const got = await p.evaluate(() => {
-    const main = document.querySelector('.live-main');
-    const side = document.querySelector('.live-side').getBoundingClientRect();
-    const box = main.getBoundingClientRect();
-    const last = Math.max(...[...main.children].map((el) => el.getBoundingClientRect().bottom));
-    const stacked = side.top >= box.bottom - 1;
+    const main = document.querySelector('.run-view');
+    const now = document.querySelector('.run-now');
+    const last = Math.max(...[...now.children].map((el) => el.getBoundingClientRect().bottom));
+    const over = Math.round(last - document.querySelector('.run-info').getBoundingClientRect().top);
     const hit = [...main.querySelectorAll('button')].filter((el) => el.offsetParent).filter((el) => {
       el.scrollIntoView({ block: 'center' });
       const r = el.getBoundingClientRect();
       return !el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
     }).map((el) => el.textContent);
-    return { over: stacked ? Math.round(last - box.bottom) : 0, hit, stage: Math.round(document.querySelector('.live-stage').getBoundingClientRect().height) };
+    return { over, hit, stage: Math.round(document.querySelector('.live-stage').getBoundingClientRect().height) };
   });
   check(`${w}×${h} 运行页内容不遮挡、画面不被压没`, got.over <= 1 && !got.hit.length && got.stage >= 149, JSON.stringify(got));
   await shot(p, `50-run-${w}x${h}`);
@@ -465,7 +511,7 @@ await Promise.all([[1440, 900], [1150, 700], [1100, 720], [1000, 620], [900, 600
     script: { status: 'running', canPause: false, recording: 'off' },
     logs: Array.from({ length: 300 }, (_, i) => ({ id: 90000 + i, ts: Date.now(), level: 'info', source: 'script', text: `日志 ${i}` })) })));
   await p.waitForTimeout(900);
-  const log = () => p.evaluate(() => { const el = document.querySelector('.run-log .log-list'); return { gap: Math.round(el.scrollHeight - el.scrollTop - el.clientHeight), h: el.clientHeight }; });
+  const log = () => p.evaluate(() => { const el = document.querySelector('.run-feed .log-list'); return { gap: Math.round(el.scrollHeight - el.scrollTop - el.clientHeight), h: el.clientHeight }; });
   const opened = await log();
   await p.evaluate(() => window.__store.setState((s) => ({ logs: [...s.logs, { id: 99999, ts: Date.now(), level: 'info', source: 'script', text: '最新' }] })));
   await p.waitForTimeout(200);

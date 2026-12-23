@@ -1,17 +1,17 @@
 import { errorText } from '../lib/frames';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { NamingResult, PreflightItem, TidConfig, TidRow } from '../contract/types';
-import { TidIdTable, TidRows, type TidTableSeed } from './TidIdTable';
+import { TidHits, TidIdTable, TidRows, type TidTableSeed } from './TidIdTable';
 import { api, clearFix, dismissTask, missingRequired, preflightItems, taskStopping, requestFix, toast, useStore, shallow, navigate, openLog } from '../store';
 import { I, Spinner } from '../ui/icons';
-import { HintIcon, NumInput, rowKey, Seg, TargetTint, useHoverPin } from '../ui/common';
+import { HintIcon, Modal, NumInput, rowKey, Seg, TargetTint, useHoverPin } from '../ui/common';
 import { LoopPicker } from './Hunt';
 import { ScriptPicker } from '../ui/ScriptPicker';
 import { SeedConfigField } from '../ui/SeedConfigEditor';
 import { fmtDateTime, fmtDuration, fmtInt, tid6 } from '../lib/format';
 import { LiveLog } from '../ui/Shell';
 import { RunStage } from '../ui/LiveStage';
-import { AdvAxis, BlinkTrack, ControllerNeutralInfo, Countdown, Elapsed, RunBar, RunFeed, SeedLine, StopReportCard, TID_PHASES, Timeline, RecentRounds } from '../ui/run';
+import { AdvAxis, BlinkTrack, ControllerNeutralInfo, Countdown, Elapsed, RunBar, RunFeed, RunPanel, SeedLine, StopReportCard, TID_PHASES, Timeline, RecentRounds } from '../ui/run';
 
 type TidView = 'run' | 'config' | 'id-table';
 // SPEC-22: Adv 范围含上限，和自动流程预检一致；六位目标号码另有自己的上限。
@@ -340,12 +340,26 @@ function TidRun({ tabs, onBack }: { tabs: ReactNode; onBack: () => void }) {
   // SPEC-14：预计到达由取名进度的采样时刻和剩余毫秒确定，归零后等待脚本完成时也不后移。
   const arrive = p ? fmtDateTime(p.at + p.etaMs) : undefined;
   const blinking = !p && task.capture ? task.capture : undefined;
+  // 完整 ID 表只属于打开时的那一轮，换轮后不会自己再弹出来。
+  const roundKey = `${task.runId}:${task.round}`;
+  const [table, setTable] = useState('');
   return (
     <div className="live-page" data-testid="tid-run">
       <TargetTint />
-      <div className="run-view run">
-        <div className="live-main">
-          <RunStage />
+      <div className={'run-view' + (stopped ? ' stopped' : '')}>
+        <RunStage />
+        <RunFeed
+          log={(feed) => <LiveLog lead={feed} />}
+          timeline={<Timeline items={task.timeline} nowText={taskStopping(task) ? '正在停止…' : !stopped ? (p ? `等待到触发帧 ${fmtInt(p.triggerAdv)}，届时运行本轮取名脚本` : task.phaseLabel) : undefined} />}
+          detail={<div className="run-detail">
+            <section className="gsec"><h2 className="gsec-t">本轮 Seed</h2><dl className="kv" style={{ margin: 0 }}>
+              <dt>TID/SID Seed</dt><dd><SeedLine s0={task.summary?.seed0} s1={task.summary?.seed1} /></dd>
+              {/* SPEC-22：大范围行表只保留首块和锁定行，命中还可能早于 Delay，不能把预览数当成全量可达数。 */}
+              <dt>命中目标</dt><dd>{task.tidMatches ? `表内 ${fmtInt(task.tidMatches.length)} 处${task.summary?.lockedAdv === undefined ? '' : '，已选最早可达的一处'}` : '—'}</dd>
+            </dl></section>
+          </div>}
+        />
+        <div className="run-now">
           {task.naming && naming && (
             <section className={`report ${naming.good ? 'good' : 'warn'}`} data-testid="naming-result">
               <div className="report-h">
@@ -384,7 +398,7 @@ function TidRun({ tabs, onBack }: { tabs: ReactNode; onBack: () => void }) {
                   <div className="run-meta">
                     <h1>TID 乱数</h1>
                     <span>第 {task.round} 轮</span>
-                    <span>{task.loop.kind === 'infinite' ? '无限循环' : task.loop.kind === 'once' ? '单次' : `共 ${task.loop.count} 轮`}</span>
+                    <span className="opt">{task.loop.kind === 'infinite' ? '无限循环' : task.loop.kind === 'once' ? '单次' : `共 ${task.loop.count} 轮`}</span>
                     <Elapsed since={task.startedAt} />
                   </div>
                   <div className="what">
@@ -392,36 +406,37 @@ function TidRun({ tabs, onBack }: { tabs: ReactNode; onBack: () => void }) {
                     {targetRow && <small>TID {String(targetRow.tid).padStart(5, '0')}，SID {String(targetRow.sid).padStart(5, '0')}</small>}
                   </div>
                 </div>
-                {p ? <Countdown task={task} label="距取名启动 · 预计" /> : blinking ? <div className="big mono"><small>眨眼</small>{blinking.done}/{blinking.total}</div> : null}
+                <div className="count">
+                  {p ? <Countdown task={task} label="距取名启动 · 预计" /> : blinking ? <div className="big mono"><small>眨眼</small>{blinking.done}/{blinking.total}</div> : null}
+                  {p && (
+                    <dl className="metrics">
+                      <div className="metric"><dt>当前 Adv</dt><dd className="num sig">{fmtInt(p.currentAdv)}</dd></div>
+                      <div className="metric" title={arrive}><dt>预计到达</dt><dd className="num">{arrive?.slice(11) ?? '—'}{arrive && arrive.slice(0, 10) !== fmtDateTime(Date.now()).slice(0, 10) && <small>{arrive.slice(5, 10)}</small>}</dd></div>
+                    </dl>
+                  )}
+                </div>
               </div>
-              {p && (
-                <AdvAxis p={p} delay={task.summary?.frozen.delay ?? 0} waitFrames={0} triggerLabel="运行取名脚本" delayLabel="取名脚本提前触发的帧数">
-                  <dl className="metrics">
-                    <div className="metric"><dt>当前 Adv</dt><dd className="num sig">{fmtInt(p.currentAdv)}</dd></div>
-                    <div className="metric"><dt>预计到达</dt><dd className="num">{arrive?.slice(11) ?? '—'}<small>{arrive?.slice(0, 10)}</small></dd></div>
-                  </dl>
-                </AdvAxis>
-              )}
+              {p && <AdvAxis p={p} delay={task.summary?.frozen.delay ?? 0} waitFrames={0} triggerLabel="运行取名脚本" delayLabel="取名脚本提前触发的帧数" />}
               {blinking && <BlinkTrack done={blinking.done} total={blinking.total} />}
             </section>
           )}
         </div>
-
-        <aside className="live-side" aria-label="本轮详情">
-          <div className="live-tabs">{tabs}</div>
-          <RunFeed round={task.round} log={<LiveLog />}
-            timeline={<Timeline items={task.timeline} nowText={taskStopping(task) ? '正在停止…' : !stopped ? (p ? `等待到触发帧 ${fmtInt(p.triggerAdv)}，届时运行本轮取名脚本` : task.phaseLabel) : undefined} />} />
+        <div className="run-info">
+          <RunPanel title={task.tidMatches ? '命中的号码' : '目标号码'} tour="run-locked"
+            aside={task.tidMatches && <button className="btn link sm" onClick={() => setTable(roundKey)}>完整 ID 表</button>}>
+            {task.tidMatches
+              ? <TidHits key={roundKey} runId={task.runId} round={task.round} count={task.tidMatches.length} target={task.summary?.lockedAdv} />
+              : <p className="dim">{stopped ? '本轮没有可显示的命中号码。' : '测出 Seed 后在这里列出命中的号码。'}</p>}
+          </RunPanel>
           <RecentRounds task={task} />
-          <section className="gsec"><h2 className="gsec-t">本轮 Seed</h2><div className="grp grp-pad"><dl className="kv" style={{ margin: 0 }}>
-            <dt>TID/SID Seed</dt><dd><SeedLine s0={task.summary?.seed0} s1={task.summary?.seed1} /></dd>
-            {/* SPEC-22：大范围行表只保留首块和锁定行，命中还可能早于 Delay，不能把预览数当成全量可达数。 */}
-            <dt>命中目标</dt><dd>{task.tidMatches ? `表内 ${fmtInt(task.tidMatches.length)} 处${task.summary?.lockedAdv === undefined ? '' : '，已选最早可达的一处'}` : '—'}</dd>
-          </dl></div></section>
-          {task.tidMatches && <TidRows key={`${task.runId}:${task.round}`} source={{ runId: task.runId, round: task.round }} matches={task.tidMatches} currentAdv={p?.currentAdv} target={task.summary?.lockedAdv} defaultOnly />}
-        </aside>
-
-        <RunBar task={task} phases={TID_PHASES} />
+        </div>
+        <RunBar task={task} phases={TID_PHASES} lead={tabs} />
       </div>
+      {table === roundKey && task.tidMatches && (
+        <Modal title={`第 ${task.round} 轮的 ID 数据`} className="tid-modal" width={920} onClose={() => setTable('')}>
+          <TidRows key={roundKey} source={{ runId: task.runId, round: task.round }} matches={task.tidMatches} currentAdv={p?.currentAdv} target={task.summary?.lockedAdv} defaultOnly />
+        </Modal>
+      )}
     </div>
   );
 }

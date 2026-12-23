@@ -11,6 +11,9 @@ public/sprites/
 # 游戏版本图标（Pokémon HOME 图标）不入库，本机自行放入；缺图时界面显示单字标记
 public/versions/
 
+# 宝可梦立绘（Pokémon HOME，普通与闪光）不入库，本机自行放入；缺图时界面退回仓库里的像素图标
+public/home/
+
 public/sample/iv-species-bdsp.json
 public/sample/frame-cave.jpg
 

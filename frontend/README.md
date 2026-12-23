@@ -24,6 +24,8 @@ npm.cmd run dev      # http://127.0.0.1:5173/
 
 开发资源由 `node scripts/copy-assets.mjs --dev` 准备，遇到 `public/sample` 中内容不同的同名文件时提示备份。正式构建按清单直接读取 `docs/assets` 中的字体和图标，保留 `public` 中的用户文件。`npm test` 包含用户文件保护及多分块污染反例，仓库根目录的 `.\scripts\test-affected.ps1 -Full` 还会执行四次隔离构建，并检查替换开发图标后发布包内容仍然一致。
 
+宝可梦立绘不入库，放在本机 `public/home/<全国图鉴号>.webp`，闪光配色放在 `public/home/shiny/`，开发时直接显示。`npm run build` 默认不打包立绘和 `public/versions` 的版本图标，自用构建先设环境变量 `BDSP_LOCAL_ART=1`。画布为正方形，主体居中，建议 192 像素。取自 [PokeAPI/sprites](https://github.com/PokeAPI/sprites/tree/712e6d9f915a1d2bdfbe991d04eea75e3ad950e7/sprites/pokemon/other/home) 的 HOME 立绘。缺哪只就用 `docs/assets/pokemon` 的像素图标显示哪只。
+
 两套走查默认连接 `http://127.0.0.1:5173/`，可以通过 `BASE` 指定独立开发服务器，用 `SCREENSHOT_DIR` 将输出放入新目录，保留以往截图。第二套脚本写入其下的 `r2/`。在 `frontend` 下打开两个 PowerShell 终端，分别执行下列命令。
 
 ```powershell
@@ -99,7 +101,7 @@ T26 接入后，在合成设备模式连接 `synthetic:live-blink` 与 `VIRTUAL-
 | `&mode=record` | 隐藏开发用的「样例数据」标记（侧栏和预览窗），游戏切换器不显示规划中的游戏。样例数据不含个人路径和凭据，画面无需另做遮蔽 |
 | `&motion=<倍率>` | 缩放全部动效时长，`0` 关闭动效，`2` 放慢一倍，取值 0–10 |
 
-脚本用 `data-tour` 属性定位讲解对象：侧栏 `shell-game-switcher`、`nav-<页面>`、`device-dock`；监看栏 `monitor-video`、`monitor-log`；定点配置页 `hunt-group-target`、`hunt-group-sync`、`hunt-group-start`、`hunt-group-timing`、`hunt-group-eye`、`hunt-group-scripts`、`hunt-group-extra`、`hunt-actionbar`、`hunt-start`；运行页 `run-hero`、`run-timeline`、`run-locked`、`run-actionbar`。运行页把画面移到主区，此时 `monitor-video` 指向主区画面，监看栏不显示。
+脚本用 `data-tour` 属性定位讲解对象：侧栏 `shell-game-switcher`、`nav-<页面>`、`device-dock`；监看栏 `monitor-video`、`monitor-log`；定点配置页 `hunt-group-target`、`hunt-group-sync`、`hunt-group-start`、`hunt-group-timing`、`hunt-group-eye`、`hunt-group-scripts`、`hunt-group-extra`、`hunt-actionbar`、`hunt-start`；运行页 `run-hero`、`run-timeline`、`run-locked`、`run-actionbar`。运行页把画面移到主区，此时 `monitor-video` 指向主区画面，监看栏不显示。`run-hero` 是当前状态，`run-timeline` 是日志、本轮和参数共用的动态区，`run-locked` 是本轮目标。
 
 时间由 Playwright 的 `page.clock` 在页面外冻结和推进，应用内没有虚拟时钟。`install` 之后时间仍按真实流速走，必须再 `pauseAt` 冻结，之后只用 `runFor` 推进。`npm run verify:video` 在固定时钟下把 6 个场景各截图两次并比较，出片脚本沿用它的做法：
 

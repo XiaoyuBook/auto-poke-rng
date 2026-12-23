@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FrlgEntry, FrlgOptions, FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgRunSupport, FrlgSettings } from '../contract/types';
 import { errorText } from '../lib/frames';
 import { api, frlgPreparing, frlgRunning, setState, toast, useStore } from '../store';
-import { HintIcon, NumInput, rowKey, Seg, Sprite, TargetTint, useHoverPin } from '../ui/common';
+import { HintIcon, IvCell, NumInput, rowKey, Seg, Sprite, TargetTint, useHoverPin } from '../ui/common';
 import { RunStage } from '../ui/LiveStage';
 import { LiveLog } from '../ui/Shell';
+import { RunFeed, RunPanel } from '../ui/run';
 import { fmtInt } from '../lib/format';
 import { I, Spinner } from '../ui/icons';
 import { NATURES, STATS_SHORT } from '../data/game';
@@ -14,6 +15,8 @@ import { FrlgTargetEditor, GENDER_LABEL, TYPE_LABEL, isWild } from './FrlgTarget
 import './frlg.css';
 
 /** 火红·叶绿一键乱数：选目标、搜方案，再用用户安装的原版 2.0 脚本包生成工程并运行。 */
+
+const ivList = (ivs: FrlgPlan['target']['ivs']) => [ivs.hp, ivs.attack, ivs.defense, ivs.sp_attack, ivs.sp_defense, ivs.speed];
 
 /** 方案个体的闪光分类。 */
 const SHINY_RESULT_LABEL: Record<string, string> = { None: '不闪', Star: '星闪', Square: '方闪' };
@@ -421,7 +424,7 @@ export function FrlgPage() {
         packageDir: packageDir.trim(), entry, request: payloadRequest, planId: plan.planId, options, supervision,
       });
       const pokemonKey = plan.target?.pokemon ?? request.pokemon;
-      setState(() => ({ frlgRun: { project: result.project, pokemon: zhSpecies(pokemonKey), pokemonKey, seed: plan.initial_seed.seed, advances: plan.initial_seed.advances, entry, save: save?.name ?? '' } }));
+      setState(() => ({ frlgRun: { project: result.project, pokemon: zhSpecies(pokemonKey), pokemonKey, seed: plan.initial_seed.seed, advances: plan.initial_seed.advances, entry, save: save?.name ?? '', target: plan.target } }));
       toast('已生成工程并开始运行', 'good');
       persist({ packageDir: packageDir.trim(), request: payloadRequest, options: saved, entry, supervision });
     } catch (error) {
@@ -455,7 +458,7 @@ export function FrlgPage() {
   );
 
   const target = plan?.target;
-  const ivs = target ? [target.ivs.hp, target.ivs.attack, target.ivs.defense, target.ivs.sp_attack, target.ivs.sp_defense, target.ivs.speed] : [];
+  const ivs = target ? ivList(target.ivs) : [];
   const targetId = target ? options.species.indexOf(target.pokemon) : -1;
   const checks = runChecks({ plan, pkg, entry, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running });
   const open = checks.filter((check) => check.status === 'missing' || check.status === 'pending');
@@ -473,17 +476,23 @@ export function FrlgPage() {
   const searchBlocked = !request.pokemon ? '先选择目标' : !saveSynced ? '正在读取存档' : '';
   const launchedId = launched ? options.species.indexOf(launched.pokemonKey) : -1;
   const requestId = options.species.indexOf(request.pokemon);
+  // 指定 Seed 与帧数时方案没有个体信息（PID 为空），运行页不显示性格与个体值。
+  const runTarget = launched?.target?.pid ? launched.target : undefined;
+  const wantShiny = !request.directMode && request.shiny !== 'Any';
+  // 指定模式没有筛异色；没有方案快照时不知道目标，都按普通配色显示。
+  const runShiny = !!runTarget && runTarget.shiny !== 'None';
   // 火叶流程运行时与其他任务共用同一种运行页：画面在上，本次方案在下，日志在右，停止常驻页底。
   // 脚本页启动的普通脚本不属于这里，配置照常显示，只在页首提示手柄被占用。
   if (flowRunning) return (
     <div className="live-page" data-testid="frlg-page">
-      <TargetTint id={launchedId > 0 ? launchedId : requestId > 0 ? requestId : undefined} />
-      <div className="run-view run" data-testid="frlg-live">
-        <div className="live-main">
-          <RunStage />
+      <TargetTint id={launchedId > 0 ? launchedId : requestId > 0 ? requestId : undefined} shiny={runShiny} />
+      <div className="run-view" data-testid="frlg-live">
+        <RunStage />
+        <RunFeed log={(tabs) => <LiveLog lead={tabs} />} />
+        <div className="run-now">
           <section className={'console' + (stopping ? ' stopping' : '')} data-tour="run-hero">
             <div className="console-h">
-              {launched && <span className="run-tile">{launchedId > 0 ? <Sprite id={launchedId} size="lg" label={launched.pokemon} /> : <I.target s={24} />}</span>}
+              {launched && <span className="run-tile">{launchedId > 0 ? <Sprite id={launchedId} size="lg" label={launched.pokemon} shiny={runShiny} /> : <I.target s={24} />}</span>}
               <div className="console-t">
                 <div className="run-meta">
                   <h1>{launched?.pokemon ?? '一键乱数'}</h1>
@@ -491,19 +500,32 @@ export function FrlgPage() {
                 </div>
                 <div className="what" aria-live="polite">{stopping ? '正在停止…' : '正在运行'}<small>流程按毫秒定 Seed，只能停止，不能暂停</small></div>
               </div>
-              {launched && <div className="big"><small>目标帧</small>{fmtInt(launched.advances)}</div>}
+              {launched && <div className="count"><div className="big"><small>目标帧</small>{fmtInt(launched.advances)}</div></div>}
             </div>
-            <dl className="metrics frlg-run-facts">
-              {launched && <div className="metric"><dt>初始 Seed</dt><dd className="mono sig">{launched.seed}</dd></div>}
-              {script.line !== undefined && <div className="metric"><dt>正在执行</dt><dd className="num">第 {script.line} 行</dd></div>}
-              {script.file && <div className="metric"><dt>脚本</dt><dd className="ellipsis" title={script.file}>{script.file}</dd></div>}
-            </dl>
           </section>
         </div>
-        <aside className="live-side" aria-label="运行日志">
-          <div className="grp run-log"><LiveLog /></div>
-          {project && <div className="dim mono frlg-project">工程：{project}</div>}
-        </aside>
+        <div className="run-info">
+          <RunPanel title="本次目标" tour="run-locked">
+            {runTarget ? (
+              <div className="lockt">
+                <p>
+                  <span className={runShiny ? 'gold' : undefined}>{SHINY_RESULT_LABEL[runTarget.shiny] ?? runTarget.shiny}</span>
+                  <b>{natureZh[runTarget.nature] ?? runTarget.nature}</b>
+                  {runTarget.ability && <span>{options.abilityZh[runTarget.ability] ?? runTarget.ability}</span>}
+                </p>
+                <div className="ivs">{ivList(runTarget.ivs).map((v, i) => <div key={i}><span>{STATS_SHORT[i]}</span><b><IvCell v={v} /></b></div>)}</div>
+              </div>
+            ) : <p className="dim">{launched ? '按指定的 Seed 与帧数运行，没有搜索到的个体信息。' : '这次运行不是在这里启动的，没有方案信息。'}</p>}
+          </RunPanel>
+          <RunPanel title="本次运行">
+            <dl className="run-facts">
+              {launched && <><dt>初始 Seed</dt><dd className="mono">{launched.seed}</dd></>}
+              {script.file && <><dt>脚本</dt><dd className="ellipsis" title={script.file}>{script.file}</dd></>}
+              {script.line !== undefined && <><dt>正在执行</dt><dd className="num">第 {script.line} 行</dd></>}
+              {project && <><dt>工程</dt><dd className="ellipsis" title={project}>{project}</dd></>}
+            </dl>
+          </RunPanel>
+        </div>
         <div className="actionbar run-bar">
           <span className="ab-status">
             {stopping ? <Spinner /> : <span className="dot sig live" />}
@@ -517,7 +539,7 @@ export function FrlgPage() {
   );
   return (
     <div className="page hunt-cfg frlg-cfg" data-testid="frlg-page">
-      <TargetTint id={requestId > 0 ? requestId : undefined} />
+      <TargetTint id={requestId > 0 ? requestId : undefined} shiny={wantShiny} />
       <div className="page-hero">
         <div className="page-hero-t">
           <h1>一键乱数</h1>
@@ -621,7 +643,7 @@ export function FrlgPage() {
                     <>
                       <div className="cand frlg-cand">
                         <b>
-                          {targetId > 0 && <span className="frlg-cand-sp"><Sprite id={targetId} size="sm" label={zhSpecies(target.pokemon)} /></span>}
+                          {targetId > 0 && <span className="frlg-cand-sp"><Sprite id={targetId} size="sm" label={zhSpecies(target.pokemon)} shiny={target.shiny !== 'None'} /></span>}
                           {zhSpecies(target.pokemon)}
                           {target.shiny !== 'None' && <span className="frlg-shiny gold">{target.shiny === 'Square' ? <I.diamond s={10} /> : <I.star s={11} />}{SHINY_RESULT_LABEL[target.shiny] ?? target.shiny}</span>}
                         </b>

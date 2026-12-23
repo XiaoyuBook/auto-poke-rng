@@ -1246,6 +1246,8 @@ export class SampleBackend implements Backend {
   private finishRun(report: StopReport) {
     if (!this.run) return;
     this.clearRunTimers();
+    // 与正式后端停机收尾的顺序一致：先清目标和进度，再报停机。
+    this.emit({ type: 'target.cleared', runId: this.run.runId, round: this.run.round });
     this.emit({ type: 'progress.clear', runId: this.run.runId });
     this.run.phase = 'idle';
     this.emit({ type: 'run.stopped', report });
@@ -1391,7 +1393,7 @@ export class SampleBackend implements Backend {
       this.beginRound(summary);
       const rows = outcome === 'noCandidate' ? [] : this.fixtureCandidates(species, 12 + round, 1200, round);
       this.candidates.set(`${runId}:${round}`, rows);
-      this.updateRound({ candidateCount: rows.length, lockedAdv: rows[3]?.adv, actualDelay: outcome === 'notShiny' ? summary.frozen.delay + 1 : undefined });
+      this.updateRound({ seed0: 'E4C1A9077B2D53F0', seed1: '19A0BC77D3E2F481', candidateCount: rows.length, lockedAdv: rows[3]?.adv, actualDelay: outcome === 'notShiny' ? summary.frozen.delay + 1 : undefined });
     }
     this.run.round = 4;
     if (scene === 'capture') {

@@ -139,8 +139,7 @@ it('等待页迟激活时立即显示剩余时间，跨日仍保留取名预计�
   const countdown = () => render(clock, () => Countdown({ task, label: '取名' })).props.children[1];
   const arrival = () => {
     const metric = card().find(n => n.type === 'div' && n.props.children?.[0]?.props?.children === '预计到达')!;
-    const [time, date] = metric.props.children[1].props.children;
-    return `${date.props.children} ${time}`;
+    return metric.props.title;
   };
   card();
   countdown();

@@ -69,6 +69,8 @@ export const SPECIES: Species[] = [
 export const speciesById = new Map(SPECIES.map((s) => [s.id, s]));
 export const spName = (id: number) => speciesById.get(id)?.name ?? `#${id}`;
 export const spriteUrl = (id: number) => `./sprites/${id}.png`;
+/** HOME 立绘，`shiny` 为闪光配色。素材只放本机，可能不存在。 */
+export const homeUrl = (id: number, shiny?: boolean) => `./home/${shiny ? 'shiny/' : ''}${id}.webp`;
 export const isStarter = (id: number) => speciesById.get(id)?.kind === 'starter';
 
 export const NATURES = [

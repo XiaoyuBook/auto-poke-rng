@@ -164,6 +164,7 @@ async function noHScroll(p, label) {
   await p.waitForSelector('[data-testid=adv-axis]');
   const adv1 = num(await p.locator('.metric', { hasText: '当前 Adv' }).locator('dd').innerText());
   const cd1 = await text(p, '[data-testid=countdown]');
+  await p.getByRole('tab', { name: '本轮' }).click();
   const tl = await text(p, '[data-testid=timeline]');
   check('返回任务页：当前 Adv 已推进、倒计时已减少', adv0 === 2180 && adv1 === 2260 && adv1 > adv0 && /\d\d:\d\d\.\d/.test(cd1) && cd1.slice(-7) < cd0.slice(-7), `Adv ${adv0} → ${adv1}；倒计时 ${cd0.split('\n').pop()} → ${cd1.split('\n').pop()}`);
   check('返回任务页：本轮经过完整保留（含同轮重搜）', tl.includes('同轮重新搜索') && tl.includes('现在'));
@@ -200,13 +201,13 @@ for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '运行
         below: labels.every((e) => e.querySelector('span:last-child').getBoundingClientRect().top >= bottom + 3),
         delayWidth: el.querySelector('.axis-seg.delay')?.getBoundingClientRect().width ?? 0,
         text: el.innerText,
-        legend: el.parentElement.querySelector('.axis-legend').innerText,
+        legend: el.querySelector('.axis-seg.delay')?.title ?? '',
       };
     });
     const expected = gap && delay ? [start, trigger, target] : [start, target];
     if (!marks.separated || !marks.below || (marks.delayWidth > 0) !== (delay > 0)
       || marks.adv.join() !== expected.join() || !marks.text.includes(label)
-      || !marks.legend.includes(`delay ${delay}（${scene === 'tid' ? '取名脚本提前触发的帧数' : '按键到遭遇的延迟'}）`)) failures.push({ start, trigger, target, marks });
+      || marks.legend !== (delay ? `delay ${delay}（${scene === 'tid' ? '取名脚本提前触发的帧数' : '按键到遭遇的延迟'}）` : '')) failures.push({ start, trigger, target, marks });
   }
   check(`${scene} 短等待与同帧标记无重叠，延迟图例匹配任务且零值不画条带`, !failures.length, JSON.stringify(failures));
   await p.context().close();
@@ -290,6 +291,8 @@ for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '运行
   await p.waitForFunction(() => (document.querySelector('[data-testid=framing] canvas')?.getBoundingClientRect().height ?? 0) > 100, undefined, { timeout: 30000 });
   await p.waitForFunction(() => Boolean(window.__framingStage?.current?.view?.()), undefined, { timeout: 30000 });
   await p.waitForFunction(roiFocused, undefined, { timeout: 5000 });
+  // 弹窗打开的缩放动画期间，屏幕坐标会随比例变化，等动画结束再取拖动位置。
+  await p.waitForFunction(() => document.querySelector('.modal').getAnimations().length === 0);
   const initialView = await p.evaluate(() => window.__framingStage.current.view());
   const screenOf = (x, y) => p.evaluate(([x, y]) => window.__framingStage.current.screenOf({ x, y }), [x, y]);
   const roi = () => p.evaluate(() => window.__store.getState().seedEdit.cfg.roi);
@@ -368,6 +371,21 @@ for (const [w, h] of [
   check(`${tag}：停止按钮在首屏可见`, stopBox && stopBox.y + stopBox.height <= h, JSON.stringify(stopBox));
   const cdBox = await p.locator('[data-testid=countdown]').boundingBox();
   check(`${tag}：倒计时在首屏可见`, cdBox && cdBox.y + cdBox.height <= h);
+  // 运行页一屏看全：画面、日志、当前状态、本轮目标、各轮结果和停止都不用滚动，也互不重叠。
+  const fit = await p.evaluate(() => {
+    const page = document.querySelector('.live-page');
+    const box = page.getBoundingClientRect();
+    const parts = ['.live-stage', '.run-feed', '.run-now', '[data-tour=run-locked]', '.rounds', '.run-bar'].map((q) => [q, document.querySelector(q).getBoundingClientRect()]);
+    const bad = parts.filter(([, r]) => r.top < box.top - 1 || r.bottom > box.bottom + 1 || r.left < box.left - 1 || r.right > box.right + 1 || r.width < 120 || r.height < 40).map(([q]) => q);
+    parts.forEach(([a, r], i) => parts.slice(i + 1).forEach(([b, s]) => {
+      if (Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 1) bad.push(`${a}×${b}`);
+    }));
+    const locked = document.querySelector('[data-tour=run-locked] .run-panel-b');
+    if (locked.scrollHeight > locked.clientHeight + 1) bad.push('锁定目标被截断');
+    if (document.querySelector('.rounds .run-panel-b').clientHeight < 56) bad.push('看不到前几轮');
+    return { bad, scroll: page.scrollHeight - page.clientHeight };
+  });
+  check(`${tag}：运行页一屏看全`, !fit.bad.length && fit.scroll <= 1, JSON.stringify(fit));
   await shot(p, `06-${tag}-waiting`);
   await p.context().close();
 
