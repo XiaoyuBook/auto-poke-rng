@@ -5,6 +5,8 @@ export const MONITOR_MAX_WIDTH = 720;
 export const MAIN_MIN_WIDTH = 560;
 /** OCR 区域 / 搜图标签页内含「大画布 + 右侧属性卡」双栏布局，主区至少保留 680px 以免挤压画布。 */
 export const CANVAS_BUSY_MAIN_MIN_WIDTH = 680;
+/** 运行页是一条窄的流程，主区保底宽度放低，默认窗口下监看栏也能停靠。 */
+export const RUN_MAIN_MIN_WIDTH = 470;
 
 export const ZOOM_MIN = 0.5;
 export const ZOOM_MAX = 1.25;
@@ -25,15 +27,17 @@ export function railWidthForViewport(viewportWidth: number): number {
 export interface MonitorLayoutOptions {
   /** 主区大画布双栏页面激活时提高主区保底宽度，与 `.body.with-mon.canvas-busy` 的 `--main-min` 一致。 */
   canvasBusy?: boolean;
+  /** 停在运行页时降低主区保底宽度，与 `.body.run-body` 的 `--main-min` 一致。 */
+  runPage?: boolean;
 }
 
 /**
  * 计算当前视口宽度下右侧监看栏的最小、最大和默认宽度（CSS 像素）。
  * 公式与 `.body.with-mon` 中的 CSS `min()/max()/clamp()` 保持一致：普通页主区至少保留 560px，
- * 大画布双栏页至少保留 680px，监看栏上限 720px，常规宽屏下切页保持同一默认/目标宽度不跳变。
+ * 大画布双栏页至少保留 680px，运行页至少保留 470px，监看栏上限 720px，常规宽屏下切页保持同一默认/目标宽度不跳变。
  */
 export function monitorWidthBounds(viewportWidth: number, options?: MonitorLayoutOptions) {
-  const mainMin = options?.canvasBusy ? CANVAS_BUSY_MAIN_MIN_WIDTH : MAIN_MIN_WIDTH;
+  const mainMin = options?.canvasBusy ? CANVAS_BUSY_MAIN_MIN_WIDTH : options?.runPage ? RUN_MAIN_MIN_WIDTH : MAIN_MIN_WIDTH;
   const min = MONITOR_MIN_WIDTH;
   const max = Math.max(min, Math.min(MONITOR_MAX_WIDTH, viewportWidth - railWidthForViewport(viewportWidth) - mainMin));
   const def = Math.round(Math.min(max, Math.max(320, Math.min(520, viewportWidth * 0.27))));

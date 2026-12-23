@@ -5,7 +5,7 @@ import type { BackendEvent, Candidate, RoundSummary, TargetFilter } from '../con
 import { SPECIES } from '../data/game';
 import { wantsShiny } from '../lib/target';
 import { connectBackend, getState, setState, type TaskView } from '../store';
-import { OUTCOME, RecentRounds } from './run';
+import { HUNT_FLOW, OUTCOME, RecentRounds } from './RunFlow';
 
 /** 可重放的伪随机数（mulberry32），失败时按种子复现。 */
 const rng = (seed: number) => () => {
@@ -15,17 +15,18 @@ const rng = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-describe('运行页「本次运行」', () => {
+describe('运行页「前几轮」', () => {
   const round = (n: number, patch: Partial<RoundSummary> = {}): RoundSummary => ({
     runId: 'r', round: n, kind: 'hunt', outcome: 'notShiny', startedAt: 0, endedAt: 60_000, candidateCount: 0, warnings: [], researchCount: 0,
     frozen: { delay: 80, species: 493, strategy: 'fixed', scriptWaitFrames: 0 }, ...patch,
   });
+  const render = (history: RoundSummary[], summary?: RoundSummary) => renderToStaticMarkup(createElement(RecentRounds, { steps: HUNT_FLOW, task: { runId: 'r', history, summary } as unknown as TaskView }));
   const rows = (history: RoundSummary[], summary?: RoundSummary) => {
-    const html = renderToStaticMarkup(createElement(RecentRounds, { task: { runId: 'r', history, summary } as unknown as TaskView }));
+    const html = render(history, summary);
     return [...html.matchAll(/<button[^>]*class="round"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => m[1]);
   };
 
-  it('最新一轮在最上面，每轮只出现一次，当前轮以最新摘要为准，最多列 50 轮', () => {
+  it('最新一轮在最上面，每轮只出现一次；当前轮在流程里，不在这里重复；多出的轮数写明，不悄悄截掉', () => {
     for (let seed = 1; seed <= 60; seed++) {
       const next = rng(seed);
       const count = Math.floor(next() * 70);
@@ -33,25 +34,28 @@ describe('运行页「本次运行」', () => {
       const history = Array.from({ length: count }, (_, i) => round(i + 1, { outcome: outcomes[Math.floor(next() * outcomes.length)] }));
       // 当前轮结束后，后端可能已把它写进历史，摘要里还保留着同一轮。
       const live = next() < 0.5 ? round(Math.max(1, count + (next() < 0.5 ? 0 : 1)), { outcome: 'running', endedAt: undefined }) : undefined;
+      const all = history.map((r) => r.round).filter((n) => n !== live?.round).sort((a, b) => b - a);
+      const html = render(history, live);
       const got = rows(history, live);
-      const expected = [...new Set([...history.map((r) => r.round), ...(live ? [live.round] : [])])].sort((a, b) => b - a).slice(0, 50);
-      expect(got.map((r) => Number(r.match(/#(\d+)/)![1])), `seed ${seed}`).toEqual(expected);
+      expect(got.map((r) => Number(r.match(/第 (\d+) 轮/)![1])), `seed ${seed}`).toEqual(all.slice(0, 8));
+      expect(Number(html.match(/更早的 (\d+) 轮/)?.[1] ?? 0), `seed ${seed}`).toBe(Math.max(0, all.length - 8));
       got.forEach((r, i) => {
-        const outcome = expected[i] === live?.round ? 'running' : history[expected[i] - 1].outcome;
-        expect(r, `seed ${seed}`).toContain(OUTCOME[outcome].l);
+        expect(r, `seed ${seed}`).toContain(OUTCOME[history[all[i] - 1].outcome].l);
+        // 小格与流程的步骤一一对应，恰好标出一个结束位置。
+        expect(r.match(/<i /g), `seed ${seed}`).toHaveLength(HUNT_FLOW.length);
+        expect(r.match(/<i class="end[ "]/g), `seed ${seed}`).toHaveLength(1);
       });
     }
   });
 
-  it('有锁定目标写帧数与实测 delay；没有时分清是没测出 Seed 还是没锁定；进行中的轮次不提前下结论', () => {
-    const [running, locked, unlocked, seedless] = rows([
-      round(1), round(2, { seed0: 'A' }), round(3, { seed0: 'A', lockedAdv: 1491, actualDelay: 81 }),
-    ], round(4, { outcome: 'running', endedAt: undefined }));
+  it('有实测 delay 写 delay，只有锁定目标写帧数；都没有时分清是没测出 Seed 还是没锁定', () => {
+    const [measured, locked, unlocked, seedless] = rows([
+      round(1), round(2, { seed0: 'A' }), round(3, { seed0: 'A', lockedAdv: 1491 }), round(4, { seed0: 'A', lockedAdv: 1491, actualDelay: 81 }),
+    ], round(5, { outcome: 'running', endedAt: undefined }));
     expect(seedless).toContain('没有测出 Seed');
     expect(unlocked).toContain('没有锁定目标');
     expect(locked).toMatch(/Adv 1\D?491/);
-    expect(locked).toContain('实测 delay 81');
-    expect(running).not.toMatch(/没有/);
+    expect(measured).toContain('实测 delay 81');
   });
 });
 
@@ -100,7 +104,7 @@ describe('停机后保留本轮锁定的目标', () => {
     return adv;
   };
 
-  it('每种结果停机后，个体、重搜标记和「本次运行」里的帧数都还在', () => {
+  it('每种结果停机后，个体、重搜标记和本轮摘要里的帧数都还在', () => {
     for (const kind of ['hunt', 'tid'] as const) for (const outcome of Object.keys(OUTCOME) as RoundSummary['outcome'][]) for (const cleared of [0, 1, 3]) {
       const adv = start(kind, outcome, cleared);
       const task = getState().task!;
@@ -109,9 +113,7 @@ describe('停机后保留本轮锁定的目标', () => {
       expect(task.progress, tag).toBeUndefined();
       expect(task.locked?.adv, tag).toBe(adv);
       expect(task.researched, tag).toBe(cleared > 0);
-      const html = renderToStaticMarkup(createElement(RecentRounds, { task }));
-      expect(html, tag).toMatch(/Adv 1\D?00\d/);
-      expect(html, tag).not.toContain('没有锁定目标');
+      expect(task.summary?.lockedAdv, tag).toBe(adv);
     }
   });
 });

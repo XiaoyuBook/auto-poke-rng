@@ -6,7 +6,7 @@ import { I, Spinner } from './icons';
 import { Popover, useNow, Modal, Seg } from './common';
 import { applyHintMode, saveHintMode, type HintMode } from '../lib/hints';
 import { QqNotifyPanel } from './QqNotifyPanel';
-import { LivePicture } from './LiveStage';
+import { LivePicture } from './LivePicture';
 import { JoyConPad } from './JoyConPad';
 import { usePadGestures } from '../lib/pad-gestures';
 import controllerDiagram from '../assets/vpad/controller_bg.png';
@@ -204,7 +204,7 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
 // ───────────────────────── 顶部 ─────────────────────────
 export function TopBar({ onPreview, monitorOpen, onToggleMonitor }: { onPreview: () => void; monitorOpen: boolean; onToggleMonitor: () => void }) {
   const { task, onRunPage, popover, unseenWarn, notify } = useStore(
-    (s) => ({ task: s.task, onRunPage: s.ui.runStage !== 'off', popover: s.ui.popover, unseenWarn: s.unseenWarn, notify: s.notify }),
+    (s) => ({ task: s.task, onRunPage: s.ui.runPage, popover: s.ui.popover, unseenWarn: s.unseenWarn, notify: s.notify }),
     shallow,
   );
   const nRef = useRef<HTMLButtonElement>(null);
@@ -590,8 +590,7 @@ export function Monitor({ logOnly, onCollapse, onPreview }: { logOnly?: boolean;
   );
 }
 
-/** 实时日志。`lead` 替换左侧的图标与标题，运行页在那里放「日志 / 经过 / 参数」切换。 */
-export function LiveLog({ trailing, banner, lead }: { trailing?: ReactNode; banner?: ReactNode; lead?: ReactNode } = {}) {
+export function LiveLog({ trailing, banner }: { trailing?: ReactNode; banner?: ReactNode } = {}) {
   const logs = useStore((s) => s.logs);
   const task = useStore((s) => (s.task ? { runId: s.task.runId, round: s.task.round } : null), (a, b) => a?.runId === b?.runId && a?.round === b?.round);
   const [src, setSrc] = useState<'all' | LogSource>('all');
@@ -612,14 +611,15 @@ export function LiveLog({ trailing, banner, lead }: { trailing?: ReactNode; bann
   return (
     <div className="mon-log" data-tour="monitor-log">
       <div className="mon-h mon-log-h">
-        {lead ?? <><I.log s={15} className="dim mon-log-ic" /><b>实时日志</b></>}
+        <I.log s={15} className="dim mon-log-ic" />
+        <b>实时日志</b>
         <select className="sel sm mon-log-sel" aria-label="日志来源" value={src} onChange={(e) => setSrc(e.target.value as any)}>
           <option value="all">全部来源</option>
           {Object.entries(SRC_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
         <div className="mon-h-end">
           <label className="chk" style={{ fontSize: 12 }}><input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />跟随</label>
-          <button className="btn ghost xs" onClick={() => openLog(task ? { runId: task.runId, round: task.round } : src !== 'all' ? { source: src } : undefined)} title={task ? '查看本轮完整日志' : '查看完整日志'}><span className="mon-log-full">完整</span> <I.ext s={12} /></button>
+          <button className="btn ghost xs" onClick={() => openLog(task ? { runId: task.runId, round: task.round } : src !== 'all' ? { source: src } : undefined)} title={task ? '查看本轮完整日志' : '查看完整日志'}>完整 <I.ext s={12} /></button>
           {trailing}
         </div>
       </div>

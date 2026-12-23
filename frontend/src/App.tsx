@@ -149,15 +149,15 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
     refreshCaptureState(() => active).catch((error: unknown) => { if (active) toast(errorText(error), 'warn'); });
     return () => { active = false; };
   }, [connected]);
-  const { page, modal, framing, videoOpen, game, runStage } = useStore((s) => ({ page: s.nav.page, modal: s.ui.modal, framing: !!s.framing, videoOpen: s.ui.videoOpen, game: s.ui.game, runStage: s.ui.runStage }), shallow);
+  const { page, modal, framing, videoOpen, game, onRunPage } = useStore((s) => ({ page: s.nav.page, modal: s.ui.modal, framing: !!s.framing, videoOpen: s.ui.videoOpen, game: s.ui.game, onRunPage: s.ui.runPage }), shallow);
   const wide = useMedia('(min-width: 1180px)');
   const collapsed = useStore((s) => s.preferences?.monitorCollapsed ?? false);
   const savedMonitorWidth = useStore((s) => s.preferences?.monitorWidth);
-  // 运行页自带放大的画面和日志，监看栏与抽屉让位。
-  const onRunPage = runStage !== 'off';
-  const monitorOpen = onRunPage ? runStage === 'shown' : wide ? !collapsed : videoOpen;
+  // 运行时画面和日志是最直接的证据：监看栏在任何窗口宽度下都停在右侧，不用抽屉。
+  const pinned = wide || onRunPage;
+  const monitorOpen = pinned ? !collapsed : videoOpen;
   const toggleMonitor = (open: boolean) => {
-    if (wide || onRunPage) void savePreferences({ monitorCollapsed: !open });
+    if (pinned) void savePreferences({ monitorCollapsed: !open });
     else setUi({ videoOpen: open });
   };
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -170,8 +170,8 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
   // OCR / 搜图标签大画布占用时只保留一份同源画面：监看栏收成日志栏。
   const surface = mainPreviewSurface(page, monitorOpen, framing);
   const canvasBusy = surface === 'ocr' || surface === 'label';
-  const docked = wide && monitorOpen && !onRunPage;
-  const drawer = !wide && monitorOpen && !canvasBusy && !onRunPage;
+  const docked = pinned && monitorOpen;
+  const drawer = !pinned && monitorOpen && !canvasBusy;
   // 监看栏收起时，仅有 OCR / 搜图标签页仍显示实时画布。
   useTauriPreview(surface);
 
@@ -205,7 +205,7 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
     <div className={'shell' + (isTauri ? ' tauri-shell' : '')}>
       <Rail onScene={onScene} onPreview={openPreview} />
       <TopBar onPreview={openPreview} monitorOpen={monitorOpen} onToggleMonitor={() => toggleMonitor(!monitorOpen)} />
-      <div ref={bodyRef} className={'body' + (docked ? ' with-mon' : '') + (docked && canvasBusy ? ' canvas-busy' : '')}>
+      <div ref={bodyRef} className={'body' + (docked ? ' with-mon' : '') + (docked && canvasBusy ? ' canvas-busy' : '') + (docked && onRunPage ? ' run-body' : '')}>
         <div className="main-wrap">
           <main className="main" id="main">
             <div className="main-layout">
@@ -230,14 +230,14 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
         </div>
         {docked && (
           <div ref={monWrapRef} className="mon-wrap">
-            <MonResizer bodyRef={bodyRef} monWrapRef={monWrapRef} overrideRef={monOverrideRef} savedWidth={savedMonitorWidth} canvasBusy={canvasBusy} />
+            <MonResizer bodyRef={bodyRef} monWrapRef={monWrapRef} overrideRef={monOverrideRef} savedWidth={savedMonitorWidth} canvasBusy={canvasBusy} runPage={onRunPage} />
             <Monitor onPreview={openPreview} logOnly={canvasBusy} onCollapse={() => toggleMonitor(false)} />
           </div>
         )}
-        {wide && !monitorOpen && (
-          <button className="mon-tab" onClick={() => toggleMonitor(true)} title={onRunPage ? '显示游戏画面' : '展开监看栏（画面与日志）'} data-testid="mon-expand">
+        {pinned && !monitorOpen && (
+          <button className="mon-tab" onClick={() => toggleMonitor(true)} title="展开监看栏（画面与日志）" data-testid="mon-expand">
             <I.video s={15} />
-            <span>{onRunPage ? '显示画面' : '画面与日志'}</span>
+            <span>画面与日志</span>
           </button>
         )}
         {drawer && (
@@ -381,13 +381,14 @@ function MonResizer({
   monWrapRef,
   overrideRef,
   savedWidth,
-  canvasBusy = false,
+  canvasBusy = false, runPage,
 }: {
   bodyRef: RefObject<HTMLDivElement>;
   monWrapRef: RefObject<HTMLDivElement>;
   overrideRef: MutableRefObject<boolean>;
   savedWidth: number | null | undefined;
   canvasBusy?: boolean;
+  runPage?: boolean;
 }) {
   const resizerRef = useRef<HTMLDivElement>(null);
   const start = useRef<{ pointerId: number; x: number; w: number; min: number; max: number; last: number; moved: boolean } | null>(null);
@@ -396,7 +397,7 @@ function MonResizer({
   const saveTimer = useRef<number | undefined>(undefined);
   const editSeq = useRef(0);
   const localWidth = useRef<number | null>(null);
-  const layoutOpts = useMemo(() => ({ canvasBusy }), [canvasBusy]);
+  const layoutOpts = useMemo(() => ({ canvasBusy, runPage }), [canvasBusy, runPage]);
 
   const syncAria = (width: number, min: number, max: number) => {
     const el = resizerRef.current;

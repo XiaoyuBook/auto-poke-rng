@@ -164,10 +164,9 @@ async function noHScroll(p, label) {
   await p.waitForSelector('[data-testid=adv-axis]');
   const adv1 = num(await p.locator('.metric', { hasText: '当前 Adv' }).locator('dd').innerText());
   const cd1 = await text(p, '[data-testid=countdown]');
-  await p.getByRole('tab', { name: '本轮' }).click();
-  const tl = await text(p, '[data-testid=timeline]');
+  const tl = await text(p, '[data-tour=run-timeline] [aria-current=step]');
   check('返回任务页：当前 Adv 已推进、倒计时已减少', adv0 === 2180 && adv1 === 2260 && adv1 > adv0 && /\d\d:\d\d\.\d/.test(cd1) && cd1.slice(-7) < cd0.slice(-7), `Adv ${adv0} → ${adv1}；倒计时 ${cd0.split('\n').pop()} → ${cd1.split('\n').pop()}`);
-  check('返回任务页：本轮经过完整保留（含同轮重搜）', tl.includes('同轮重新搜索') && tl.includes('现在'));
+  check('返回任务页：本轮经过完整保留（含同轮重搜）', tl.includes('同轮重新搜索') && tl.includes('等待触发帧'), tl.replace(/\s+/g, ' '));
   await shot(p, '03d-back-latest');
   await p.context().close();
 }
@@ -371,21 +370,22 @@ for (const [w, h] of [
   check(`${tag}：停止按钮在首屏可见`, stopBox && stopBox.y + stopBox.height <= h, JSON.stringify(stopBox));
   const cdBox = await p.locator('[data-testid=countdown]').boundingBox();
   check(`${tag}：倒计时在首屏可见`, cdBox && cdBox.y + cdBox.height <= h);
-  // 运行页一屏看全：画面、日志、当前状态、本轮目标、各轮结果和停止都不用滚动，也互不重叠。
-  const fit = await p.evaluate(() => {
-    const page = document.querySelector('.live-page');
-    const box = page.getBoundingClientRect();
-    const parts = ['.live-stage', '.run-feed', '.run-now', '[data-tour=run-locked]', '.rounds', '.run-bar'].map((q) => [q, document.querySelector(q).getBoundingClientRect()]);
-    const bad = parts.filter(([, r]) => r.top < box.top - 1 || r.bottom > box.bottom + 1 || r.left < box.left - 1 || r.right > box.right + 1 || r.width < 120 || r.height < 40).map(([q]) => q);
-    parts.forEach(([a, r], i) => parts.slice(i + 1).forEach(([b, s]) => {
+  // 运行页首屏：正在进行的一步、页首、画面和日志都看得全且互不重叠。窗口够高时整条流程和前几轮也不用滚动。
+  const fit = await p.evaluate(async (tall) => {
+    // 监看栏滑入期间的坐标不作数
+    await Promise.all(document.querySelector('.mon-wrap').getAnimations().map((a) => a.finished));
+    const box = document.querySelector('.live-page').getBoundingClientRect();
+    const inPage = ['.run-head', '.step.cur', ...(tall ? ['.flow', '.past .round'] : [])];
+    const parts = [...inPage, '.mon-video .stage', '.mon-wrap .log-list'].map((q) => [q, document.querySelector(q).getBoundingClientRect()]);
+    const bad = parts.filter(([q, r]) => r.width < 120 || r.height < 20 || r.bottom > innerHeight + 1 || r.right > innerWidth + 1
+      || (inPage.includes(q) && (r.top < box.top - 1 || r.bottom > box.bottom + 1 || r.right > box.right + 1))).map(([q]) => q);
+    const flat = parts.filter(([q]) => q !== '.step.cur' || !tall);
+    flat.forEach(([a, r], i) => flat.slice(i + 1).forEach(([b, s]) => {
       if (Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 1) bad.push(`${a}×${b}`);
     }));
-    const locked = document.querySelector('[data-tour=run-locked] .run-panel-b');
-    if (locked.scrollHeight > locked.clientHeight + 1) bad.push('锁定目标被截断');
-    if (document.querySelector('.rounds .run-panel-b').clientHeight < 56) bad.push('看不到前几轮');
-    return { bad, scroll: page.scrollHeight - page.clientHeight };
-  });
-  check(`${tag}：运行页一屏看全`, !fit.bad.length && fit.scroll <= 1, JSON.stringify(fit));
+    return bad;
+  }, h >= 720);
+  check(`${tag}：运行页首屏看得到当前一步、画面和日志`, !fit.length, JSON.stringify(fit));
   await shot(p, `06-${tag}-waiting`);
   await p.context().close();
 

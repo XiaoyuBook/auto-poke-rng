@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { TargetTile } from '../ui/handoff';
 import type { FrlgOptions, FrlgPlanRequest } from '../contract/types';
 import { STATS_SHORT } from '../data/game';
 import { Modal, NumInput, Seg, Sprite } from '../ui/common';
@@ -298,7 +299,7 @@ export function FrlgTargetEditor({ options, request, ver, natureZh, onChange }: 
       <div className="grp tgt" data-testid="frlg-target">
         <div className="tgt-band split">
           <div className="lrow tgt-sp">
-            <span className="tgt-tile">{id > 0 ? <Sprite id={id} label={zh(request.pokemon)} shiny={!request.directMode && request.shiny !== 'Any'} /> : <I.target s={18} />}</span>
+            {id > 0 ? <TargetTile className="tgt-tile" id={id} label={zh(request.pokemon)} shiny={!request.directMode && request.shiny !== 'Any'} /> : <span className="tgt-tile"><I.target s={18} /></span>}
             <div className="lrow-k">
               <b className="tgt-name" data-testid="frlg-target-name">{request.pokemon ? zh(request.pokemon) : '未选择目标'}</b>
               <small className="num">{targetMeta(options, request)}</small>

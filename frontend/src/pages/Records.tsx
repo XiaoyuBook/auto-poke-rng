@@ -3,7 +3,8 @@ import type { Candidate, RecordScope, ReverseEvidence, RoundSummary, SearchSnaps
 import { api, getState, openLog, toast, useStore } from '../store';
 import { I } from '../ui/icons';
 import { IvCell, Seed, Seg, Shiny, Sprite, TargetTint } from '../ui/common';
-import { ControllerNeutralInfo, OUTCOME, Timeline, phaseName } from '../ui/run';
+import { ControllerNeutralInfo, Timeline, phaseName } from '../ui/run';
+import { OUTCOME } from '../ui/RunFlow';
 import { fmtClock, fmtInt } from '../lib/format';
 import { errorText } from '../lib/frames';
 import { spName } from '../data/game';

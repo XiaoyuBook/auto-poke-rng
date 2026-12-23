@@ -143,7 +143,7 @@ const ALL_PHASES: readonly Phase[] = [
 const BLINK_PHASES = new Set<Phase>(['capture', 'correction', 'reseed']);
 
 describe('校正与测种眨眼进度属性', () => {
-  it('自动定点所有眨眼阶段在主卡片、时间线、顶部信标和监控画面均显示进度，非眨眼阶段不显示', () => {
+  it('自动定点所有眨眼阶段在展开的步骤、步骤节点、顶部信标和监控画面均显示进度，非眨眼阶段不显示', () => {
     const { push, close } = events();
     const samples: Array<{ mode: 'seed' | 'correction'; done: number; total: number }> = [
       { mode: 'correction', done: 0, total: 7 },
@@ -160,7 +160,6 @@ describe('校正与测种眨眼进度属性', () => {
       for (const { mode, done, total } of testSamples) {
         setState(() => ({
           ...initial,
-          ui: { ...initial.ui, runFeed: 'round' },
           devices: { ...initial.devices, video: { ...initial.devices.video, status: 'connected', sourceWidth: 1920, sourceHeight: 1080 } },
         }));
         push({ type: 'run.started', runId: 'run-1', kind: 'hunt', startPoint: 'script', loop: { kind: 'once' }, startedAt: 1 });
@@ -180,20 +179,22 @@ describe('校正与测种眨眼进度属性', () => {
         const monHtml = renderToStaticMarkup(createElement(Monitor, { onPreview: () => {} }));
         const counter = `${done}/${total}`;
         const hasBigCounter = huntHtml.includes(`<small>眨眼</small>${counter}`);
-        // 主卡片的眨眼格：已数到的格子数必须等于 done，总格数等于 total。
+        // 展开步骤里的眨眼格：已数到的格子数必须等于 done，总格数等于 total。
         const track = huntHtml.match(/class="blinks"[^>]*>([\s\S]*?)<\/div>/)?.[1];
         const hasBlinkTrack = track !== undefined && (track.match(/<span/g) ?? []).length === total && (track.match(/class="on"/g) ?? []).length === done;
-        const hasTimelineBlink = /class="now-li"[\s\S]*?眨眼 \d+\/\d+/.test(huntHtml) && huntHtml.includes(`眨眼 ${counter}`);
+        // 计数和进度环都要落在正在进行的那一步里，不能挂到别的步骤上。
+        const current = huntHtml.split('<li class="step ').slice(1).filter((li) => li.startsWith('cur"'));
+        const hasStepBlink = current.length === 1 && current[0].includes(`<small>眨眼</small>${counter}`) && current[0].includes('ph-ring"');
         const hasBeaconCounter = topHtml.includes(`<span class="cd mono">${counter}</span>`);
         const hasMonitorPill = monHtml.includes(`眨眼 <b class="num">${counter}</b>`);
 
-        expect({ phase, done, total, hasBigCounter, hasBlinkTrack, hasTimelineBlink, hasBeaconCounter, hasMonitorPill }).toEqual({
+        expect({ phase, done, total, hasBigCounter, hasBlinkTrack, hasStepBlink, hasBeaconCounter, hasMonitorPill }).toEqual({
           phase,
           done,
           total,
           hasBigCounter: BLINK_PHASES.has(phase),
           hasBlinkTrack: BLINK_PHASES.has(phase),
-          hasTimelineBlink: BLINK_PHASES.has(phase),
+          hasStepBlink: BLINK_PHASES.has(phase),
           hasBeaconCounter: BLINK_PHASES.has(phase),
           hasMonitorPill: BLINK_PHASES.has(phase),
         });

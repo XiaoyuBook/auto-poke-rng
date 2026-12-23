@@ -176,10 +176,8 @@ export interface AppState {
     hints: HintMode;
     /** 当前游戏，侧栏和命令面板只显示它的导航。 */
     game: 'bdsp' | 'frlg' | 'swsh';
-    /** 运行页的画面舞台：off 不在运行页；shown 画面在页面里放大显示；hidden 玩家收起了画面。由 RunStage 挂载时登记。 */
-    runStage: 'off' | 'shown' | 'hidden';
-    /** 运行页右上动态区停在哪一页，本次打开期间记住 */
-    runFeed: 'log' | 'round' | 'detail';
+    /** 正停在某个运行页上，由 useRunPage 登记。 */
+    runPage: boolean;
   };
   toasts: Toast[];
   notify: { enabled: boolean; qqEnabled?: boolean };
@@ -258,7 +256,7 @@ const initial: AppState = {
   seedSaved: null,
   eyeSeed: null,
   fixRequest: null,
-  ui: { videoOpen: false, popover: null, modal: null, pad: false, eyeInfo: false, record: false, hints: 'concise', game: savedGame(), runStage: 'off', runFeed: 'log' },
+  ui: { videoOpen: false, popover: null, modal: null, pad: false, eyeInfo: false, record: false, hints: 'concise', game: savedGame(), runPage: false },
   toasts: [],
   notify: { enabled: false },
   keymap: null,

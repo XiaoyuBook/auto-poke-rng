@@ -7,6 +7,10 @@ import {
   stepZoomFactor,
 } from './workspace-layout';
 
+// 测试里直接导入样式表得到空内容，只能读文件。
+const { readFileSync } = await import('node:fs' as string) as { readFileSync(path: URL, encoding: 'utf8'): string };
+const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+
 describe('workspace-layout', () => {
   it('按 CSS 断点返回导航栏宽度并计算监看栏边界', () => {
     expect(railWidthForViewport(900)).toBe(56);
@@ -27,6 +31,17 @@ describe('workspace-layout', () => {
     expect(monitorWidthBounds(1440)).toEqual({ min: 300, max: 694, def: 389 });
     expect(monitorWidthBounds(1440, { canvasBusy: true })).toEqual({ min: 300, max: 574, def: 389 });
     expect(monitorWidthBounds(1180, { canvasBusy: true })).toEqual({ min: 300, max: 314, def: 314 });
+  });
+
+  it('各种页面的主区保底宽度与样式表一致，拖动前后不会先缩一截', () => {
+    const mainMin = (selector: string) => Number(css.slice(css.indexOf(`\n${selector} {`)).match(/--main-min: (\d+)px/)![1]);
+    for (const [selector, options] of [['.body.with-mon', {}], ['.body.with-mon.canvas-busy', { canvasBusy: true }], ['.body.run-body', { runPage: true }]] as const) {
+      expect(css).toContain(`\n${selector} {`);
+      for (let width = 700; width <= 2600; width += 7) {
+        const max = Math.max(300, Math.min(720, width - railWidthForViewport(width) - mainMin(selector)));
+        expect(monitorWidthBounds(width, options).max, `${selector} ${width}`).toBe(max);
+      }
+    }
   });
 
   it('按当前视口范围裁剪监看栏目标宽度', () => {

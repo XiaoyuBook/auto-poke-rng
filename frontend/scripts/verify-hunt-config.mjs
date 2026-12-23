@@ -91,10 +91,9 @@ try {
   const saved = await run.evaluate(() => window.__backend.request('hunt.getConfig', {}));
   assert.deepEqual([saved.target.species, saved.starterAuto, saved.shinyThresholdSec, saved.starterShinyThresholdSec], [387, true, 0, 6.5]);
   await run.getByTestId('start').click();
-  await run.getByRole('tab', { name: '参数' }).click();
-  const frozen = run.getByTestId('frozen').locator('dd');
+  const frozen = run.getByTestId('frozen').locator('b');
   await frozen.nth(0).getByText('66', { exact: false }).waitFor();
-  await button(run, '调整 delay 策略（下轮生效）').click();
+  await button(run, '调整 delay').click();
   await run.locator('#hunt-base-delay').fill('72');
   await button(dialog(run), '保存').click();
   await dialog(run).waitFor({ state: 'hidden' });

@@ -1,11 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { FrlgEntry, FrlgOptions, FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgRunSupport, FrlgSettings } from '../contract/types';
 import { errorText } from '../lib/frames';
 import { api, frlgPreparing, frlgRunning, setState, toast, useStore } from '../store';
 import { HintIcon, IvCell, NumInput, rowKey, Seg, Sprite, TargetTint, useHoverPin } from '../ui/common';
-import { RunStage } from '../ui/LiveStage';
-import { LiveLog } from '../ui/Shell';
-import { RunFeed, RunPanel } from '../ui/run';
+import { TargetTile, useRunPage } from '../ui/handoff';
 import { fmtInt } from '../lib/format';
 import { I, Spinner } from '../ui/icons';
 import { NATURES, STATS_SHORT } from '../data/game';
@@ -481,62 +479,37 @@ export function FrlgPage() {
   const wantShiny = !request.directMode && request.shiny !== 'Any';
   // 指定模式没有筛异色；没有方案快照时不知道目标，都按普通配色显示。
   const runShiny = !!runTarget && runTarget.shiny !== 'None';
-  // 火叶流程运行时与其他任务共用同一种运行页：画面在上，本次方案在下，日志在右，停止常驻页底。
+  // 火叶流程运行时与其他任务共用同一种运行页：左边一条流程，画面和日志在右侧监看栏，停止固定在页首。
   // 脚本页启动的普通脚本不属于这里，配置照常显示，只在页首提示手柄被占用。
-  if (flowRunning) return (
-    <div className="live-page" data-testid="frlg-page">
-      <TargetTint id={launchedId > 0 ? launchedId : requestId > 0 ? requestId : undefined} shiny={runShiny} />
-      <div className="run-view" data-testid="frlg-live">
-        <RunStage />
-        <RunFeed log={(tabs) => <LiveLog lead={tabs} />} />
-        <div className="run-now">
-          <section className={'console' + (stopping ? ' stopping' : '')} data-tour="run-hero">
-            <div className="console-h">
-              {launched && <span className="run-tile">{launchedId > 0 ? <Sprite id={launchedId} size="lg" label={launched.pokemon} shiny={runShiny} /> : <I.target s={24} />}</span>}
-              <div className="console-t">
-                <div className="run-meta">
-                  <h1>{launched?.pokemon ?? '一键乱数'}</h1>
-                  {launched && <><span>{launched.entry === 'formal' ? '正式版' : '时间轴版'}</span><span>{launched.save}</span></>}
-                </div>
-                <div className="what" aria-live="polite">{stopping ? '正在停止…' : '正在运行'}<small>流程按毫秒定 Seed，只能停止，不能暂停</small></div>
-              </div>
-              {launched && <div className="count"><div className="big"><small>目标帧</small>{fmtInt(launched.advances)}</div></div>}
+  if (flowRunning) return <FrlgRun tint={launchedId > 0 ? launchedId : requestId > 0 ? requestId : undefined} shiny={runShiny}
+    tile={launched && (launchedId > 0 ? <TargetTile className="run-tile" id={launchedId} label={launched.pokemon} shiny={runShiny} /> : <span className="run-tile"><I.target s={24} /></span>)}
+    title={launched?.pokemon ?? '一键乱数'} meta={launched && <><span>{launched.entry === 'formal' ? '正式版' : '时间轴版'}</span><span>{launched.save}</span></>}
+    stopping={stopping} stopControl={stopControl} steps={[
+      { key: 'plan', label: '方案', done: true, body: !launched ? <span className="dim">这次运行不是在这里启动的，没有方案信息。</span> : (
+        <>
+          <div className="step-facts"><span>初始 Seed <b className="mono">{launched.seed}</b></span><span>目标帧 <b className="num">{fmtInt(launched.advances)}</b></span></div>
+          {runTarget ? (
+            <div className="lockt">
+              <p>
+                <span className={runShiny ? 'gold' : undefined}>{SHINY_RESULT_LABEL[runTarget.shiny] ?? runTarget.shiny}</span>
+                <b>{natureZh[runTarget.nature] ?? runTarget.nature}</b>
+                {runTarget.ability && <span>{options.abilityZh[runTarget.ability] ?? runTarget.ability}</span>}
+              </p>
+              <div className="ivs">{ivList(runTarget.ivs).map((v, i) => <div key={i}><span>{STATS_SHORT[i]}</span><b><IvCell v={v} /></b></div>)}</div>
             </div>
-          </section>
-        </div>
-        <div className="run-info">
-          <RunPanel title="本次目标" tour="run-locked">
-            {runTarget ? (
-              <div className="lockt">
-                <p>
-                  <span className={runShiny ? 'gold' : undefined}>{SHINY_RESULT_LABEL[runTarget.shiny] ?? runTarget.shiny}</span>
-                  <b>{natureZh[runTarget.nature] ?? runTarget.nature}</b>
-                  {runTarget.ability && <span>{options.abilityZh[runTarget.ability] ?? runTarget.ability}</span>}
-                </p>
-                <div className="ivs">{ivList(runTarget.ivs).map((v, i) => <div key={i}><span>{STATS_SHORT[i]}</span><b><IvCell v={v} /></b></div>)}</div>
-              </div>
-            ) : <p className="dim">{launched ? '按指定的 Seed 与帧数运行，没有搜索到的个体信息。' : '这次运行不是在这里启动的，没有方案信息。'}</p>}
-          </RunPanel>
-          <RunPanel title="本次运行">
-            <dl className="run-facts">
-              {launched && <><dt>初始 Seed</dt><dd className="mono">{launched.seed}</dd></>}
-              {script.file && <><dt>脚本</dt><dd className="ellipsis" title={script.file}>{script.file}</dd></>}
-              {script.line !== undefined && <><dt>正在执行</dt><dd className="num">第 {script.line} 行</dd></>}
-              {project && <><dt>工程</dt><dd className="ellipsis" title={project}>{project}</dd></>}
-            </dl>
-          </RunPanel>
-        </div>
-        <div className="actionbar run-bar">
-          <span className="ab-status">
-            {stopping ? <Spinner /> : <span className="dot sig live" />}
-            <span className="ab-t"><b>{stopping ? '正在释放控制器…' : '脚本运行中'}</b><small>停止后手柄归中</small></span>
-          </span>
-          <span className="sp" />
-          {stopControl}
-        </div>
-      </div>
-    </div>
-  );
+          ) : <p className="dim">按指定的 Seed 与帧数运行，没有搜索到的个体信息。</p>}
+        </>
+      ) },
+      { key: 'project', label: '生成工程', done: true, body: project && <span className="path" title={project}>{project}</span> },
+      { key: 'script', label: '运行脚本', done: false, body: (
+        <section className="now" data-tour="run-hero">
+          <div className="now-h">
+            <div className="now-t" aria-live="polite"><h2>{stopping ? '正在停止…' : '正在运行脚本'}</h2><p>流程按毫秒定 Seed，只能停止，不能暂停。停止后手柄归中。</p>{script.file && <p className="path" title={script.file}>{script.file}</p>}</div>
+            {script.line !== undefined && <div className="big mono"><small>正在执行的行</small>{script.line}</div>}
+          </div>
+        </section>
+      ) },
+    ]} />;
   return (
     <div className="page hunt-cfg frlg-cfg" data-testid="frlg-page">
       <TargetTint id={requestId > 0 ? requestId : undefined} shiny={wantShiny} />
@@ -796,6 +769,30 @@ export function FrlgPage() {
         </div>
         <button className="btn primary lg" data-testid="frlg-run" disabled={preparing || !!blocker} title={blocker || undefined} onClick={start}>{preparing ? <Spinner /> : <I.play s={15} />}生成并运行</button>
         {stopControl}
+      </div>
+    </div>
+  );
+}
+
+/** 火叶的运行页。流程只有一个脚本，后端不分阶段：前两步在启动前已经完成，之后只知道执行到第几行。 */
+function FrlgRun({ tint, shiny, tile, title, meta, stopping, stopControl, steps }: { tint?: number; shiny: boolean; tile: ReactNode; title: string; meta: ReactNode; stopping: boolean; stopControl: ReactNode; steps: Array<{ key: string; label: string; done: boolean; body: ReactNode }> }) {
+  useRunPage();
+  return (
+    <div className="live-page" data-testid="frlg-page">
+      <TargetTint id={tint} shiny={shiny} />
+      <div className="run-view" data-testid="frlg-live">
+        <header className={'run-head' + (stopping ? ' stopping' : '')}>
+          <div className="run-head-r">{tile}<div className="run-head-t"><h1>{title}</h1><div className="run-meta">{meta}</div></div>{stopControl}</div>
+        </header>
+        <ol className="flow" aria-label="本次流程" data-tour="run-timeline">
+          {steps.map((s, i) => (
+            <li key={s.key} className={'step ' + (s.done ? 'done' : 'cur')} data-step={s.key} data-tour={s.key === 'plan' ? 'run-locked' : undefined}
+              aria-current={s.done ? undefined : 'step'} style={{ '--i': i } as CSSProperties}>
+              <span className="step-dot">{s.done && <I.check s={11} />}</span>
+              <div className="step-b">{s.done ? <div className="step-r"><span className="step-l">{s.label}</span><div className="step-v">{s.body}</div></div> : <div className="step-open">{s.body}</div>}</div>
+            </li>
+          ))}
+        </ol>
       </div>
     </div>
   );

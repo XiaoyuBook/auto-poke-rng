@@ -429,10 +429,13 @@ const state = (p, f) => p.evaluate(f);
   const { ctx, p } = await open(1150, 900, '?scene=waiting&page=hunt');
   await p.waitForTimeout(800);
   const rt = await p.locator('[data-testid=run-target]').innerText().catch(() => '');
-  await p.getByRole('tab', { name: '参数' }).click();
-  const card = await p.locator('[data-testid=target-run]').innerText().catch(() => '');
-  check('运行页显示同一套条件组摘要', rt.includes('2 组条件') && card.includes('阿尔宙斯 · 2 组条件') && card.includes('第 2 组'), rt);
-  await p.locator('[data-testid=target-run]').scrollIntoViewIfNeeded();
+  // 锁定后写明满足了哪一组；重搜清掉目标后，同一步改回列出全部条件组。
+  const step = p.locator('[data-tour=run-locked]');
+  const locked = await step.innerText().catch(() => '');
+  await p.evaluate(() => { const b = window.__backend; b.emit({ type: 'target.cleared', runId: b.run.runId, round: b.run.summary.round }); });
+  await step.getByText('第 1 组').waitFor({ timeout: 3000 }).catch(() => {});
+  const groups = await step.innerText().catch(() => '');
+  check('运行页显示同一套条件组摘要', rt.includes('2 组条件') && locked.includes('满足第 2 组条件') && groups.includes('第 1 组') && groups.includes('第 2 组'), `${rt}；${locked}；${groups}`.replace(/\s+/g, ' '));
   await shot(p, '40-run-target');
   await ctx.close();
 }
@@ -483,7 +486,65 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
   await ctx.close();
 }
 
-// ═══════════ 7. 运行页布局：内容再高也不互相遮挡，画面始终可见或可滚到，日志在自己的列表里跟随 ═══════════
+// ═══════════ 6d. 停机后那一步的结果仍在、翻看前几轮不被打断、运行页拖宽监看栏 ═══════════
+{
+  const { ctx, p } = await open(1000, 720, '?scene=tid&page=tid');
+  await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, status: 'stopped', progress: undefined, naming: undefined,
+    report: { runId: s.task.runId, round: s.task.round, suggestions: [], code: 'noCandidate', outcome: 'noCandidate', title: '没有可达目标', detail: '', phase: 'search', candidateIds: [], evidence: [] } } })));
+  await p.waitForTimeout(300);
+  check('TID 停在搜索时仍能打开完整 ID 表', await p.getByRole('button', { name: '完整 ID 表' }).isVisible());
+  await ctx.close();
+}
+{
+  const { ctx, p } = await open(1000, 720, '?scene=capture&page=hunt');
+  await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, phase: 'idle', capture: undefined } })));
+  check('任务已开始、阶段未到时说明正在准备', await p.locator('.run-view').getByText('正在准备').isVisible());
+  // 首轮从校正开始时先定位再搜索：搜索不能提前打勾，也不能说成跳过；第二轮起测种照常执行。
+  const states = async (round, phase, locked) => { await p.evaluate(([round, phase, locked]) => window.__store.setState((s) => ({ task: { ...s.task, startPoint: 'correction', round, phase, searchSnapshot: undefined, locked: locked ? { id: '1', adv: 5, species: 493, shiny: 'square', nature: '内敛', ivs: [1, 1, 1, 1, 1, 1] } : undefined } })), [round, phase, locked]); await p.waitForTimeout(60); return p.locator('.flow > .step').evaluateAll((els) => els.slice(0, 3).map((e) => e.className.split(' ')[1]).join()); };
+  const got = [await states(1, 'correction', false), await states(1, 'search', false), await states(1, 'waitTrigger', true), await states(2, 'waitTrigger', true)];
+  check('从校正开始的流程如实标出各步', got.join(' ') === 'skip,todo,cur skip,cur,todo skip,done,done done,done,done', got.join(' '));
+  await ctx.close();
+}
+{
+  const { ctx, p } = await open(854, 480, '?scene=waiting&page=hunt');
+  const page = p.locator('.live-page');
+  const step = (phase) => p.evaluate((phase) => window.__store.setState((s) => ({ task: { ...s.task, phase } })), phase).then(() => p.waitForTimeout(150));
+  const top = () => page.evaluate((el) => Math.round(el.scrollTop));
+  await page.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const away = await top();
+  await step('search');
+  const kept = await top();
+  await page.evaluate((el) => { el.scrollTop = 0; });
+  await step('ocr');
+  const followed = await page.evaluate((el) => { const r = el.querySelector('.step.cur').getBoundingClientRect(), b = el.getBoundingClientRect(); return r.top >= b.top && r.bottom <= b.bottom + 1; });
+  check('换步时跟随当前一步，翻到前几轮时不打断', away > 60 && kept > 0 && followed, JSON.stringify({ away, kept, followed }));
+  await ctx.close();
+}
+{
+  const { ctx, p } = await open(854, 480, '?scene=guard&page=hunt');
+  await p.locator('[data-testid=guard-candidate]').waitFor();
+  await p.waitForTimeout(400);
+  const got = await p.evaluate(() => { const c = document.querySelector('[data-testid=guard-candidate]').getBoundingClientRect(), f = document.querySelector('.report-f').getBoundingClientRect(); return { card: c.bottom, foot: f.top }; });
+  check('小窗停机时匹配个体不被按钮栏盖住', got.card <= got.foot + 1, JSON.stringify(got));
+  await ctx.close();
+}
+for (const w of [854, 1000, 1150]) {
+  const { ctx, p } = await open(w, 720, '?scene=waiting&page=hunt');
+  await p.evaluate(() => window.__store.setState((s) => ({ preferences: { ...s.preferences, monitorWidth: 600 } })));
+  await p.waitForTimeout(500);
+  const width = () => p.locator('.mon-wrap').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+  const before = await width();
+  const box = await p.locator('.mon-wrap [role=separator]').boundingBox();
+  await p.mouse.move(box.x + box.width / 2, box.y + 200);
+  await p.mouse.down();
+  await p.mouse.move(box.x + box.width / 2 - 6, box.y + 200, { steps: 3 });
+  await p.mouse.up();
+  await p.waitForTimeout(150);
+  check(`${w} 宽运行页向左拖监看栏不会反而缩窄`, await width() >= before - 1, `${before} → ${await width()}`);
+  await ctx.close();
+}
+
+// ═══════════ 7. 运行页布局：内容再高也不互相遮挡，返回按钮和画面始终可见，日志在自己的列表里跟随 ═══════════
 await Promise.all([[1440, 900], [1150, 700], [1100, 720], [1000, 620], [900, 600], [854, 480]].map(async ([w, h]) => {
   const { ctx, p } = await open(w, h, '?scene=tid&page=tid');
   // SPEC-24：错过触发帧停机时，取名结果卡和停机报告同时出现，是内容最高的组合。
@@ -494,24 +555,25 @@ await Promise.all([[1440, 900], [1150, 700], [1100, 720], [1000, 620], [900, 600
   await p.waitForTimeout(400);
   const got = await p.evaluate(() => {
     const main = document.querySelector('.run-view');
-    const now = document.querySelector('.run-now');
-    const last = Math.max(...[...now.children].map((el) => el.getBoundingClientRect().bottom));
-    const over = Math.round(last - document.querySelector('.run-info').getBoundingClientRect().top);
+    const box = document.querySelector('.live-page').getBoundingClientRect();
+    // 停机时自动滚到报告；报告比窗口高时，返回按钮仍贴在可见区域内。
+    const back = [...main.querySelectorAll('.report-f .btn')].some((el) => { const r = el.getBoundingClientRect(); return r.top >= box.top && r.bottom <= box.bottom + 1; });
+    const over = Math.round(document.querySelector('.flow').getBoundingClientRect().bottom - document.querySelector('.past').getBoundingClientRect().top);
     const hit = [...main.querySelectorAll('button')].filter((el) => el.offsetParent).filter((el) => {
       el.scrollIntoView({ block: 'center' });
       const r = el.getBoundingClientRect();
       return !el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
     }).map((el) => el.textContent);
-    return { over, hit, stage: Math.round(document.querySelector('.live-stage').getBoundingClientRect().height) };
+    return { over, back, hit, stage: Math.round(document.querySelector('.mon-video .stage').getBoundingClientRect().height) };
   });
-  check(`${w}×${h} 运行页内容不遮挡、画面不被压没`, got.over <= 1 && !got.hit.length && got.stage >= 149, JSON.stringify(got));
+  check(`${w}×${h} 运行页内容不遮挡、画面不被压没`, got.over <= 1 && got.back && !got.hit.length && got.stage >= 149, JSON.stringify(got));
   await shot(p, `50-run-${w}x${h}`);
   // 火叶流程的日志：打开时停在最新一条，之后继续跟随。
   await p.evaluate(() => window.__store.setState((s) => ({ task: null, nav: { page: 'frlg', seq: Date.now() }, ui: { ...s.ui, game: 'frlg' },
     script: { status: 'running', canPause: false, recording: 'off' },
     logs: Array.from({ length: 300 }, (_, i) => ({ id: 90000 + i, ts: Date.now(), level: 'info', source: 'script', text: `日志 ${i}` })) })));
   await p.waitForTimeout(900);
-  const log = () => p.evaluate(() => { const el = document.querySelector('.run-feed .log-list'); return { gap: Math.round(el.scrollHeight - el.scrollTop - el.clientHeight), h: el.clientHeight }; });
+  const log = () => p.evaluate(() => { const el = document.querySelector('.mon-wrap .log-list'); return { gap: Math.round(el.scrollHeight - el.scrollTop - el.clientHeight), h: el.clientHeight }; });
   const opened = await log();
   await p.evaluate(() => window.__store.setState((s) => ({ logs: [...s.logs, { id: 99999, ts: Date.now(), level: 'info', source: 'script', text: '最新' }] })));
   await p.waitForTimeout(200);

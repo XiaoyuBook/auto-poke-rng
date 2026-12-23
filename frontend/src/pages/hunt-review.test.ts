@@ -11,7 +11,7 @@ import { NumInput, Seg } from '../ui/common';
 import { SearchMulti } from '../ui/SearchSelect';
 import { emptyGroup, fixedReason } from '../lib/target';
 import { SPECIES, isStarter } from '../data/game';
-import { OUTCOME } from '../ui/run';
+import { OUTCOME } from '../ui/RunFlow';
 import { HuntConfigView, HuntPage, HuntRun, TransitionConfigSlot } from './Hunt';
 import { TargetDialog } from './HuntTarget';
 import { SpeciesPicker } from '../ui/SpeciesPicker';
@@ -68,10 +68,10 @@ function mount(fn: () => ReactNode) {
 }
 
 type Node = ReactElement<Record<string, any>>;
-// 运行页的动态区把日志、经过和参数放在同名属性里，按标签切换显示，查找时一并展开。
-const SLOTS = ['timeline', 'detail'] as const;
+// 运行页的流程把各步结果、展开的步骤和报告放在属性里，查找时一并展开。
+const slotted = (props: Record<string, any>) => [props.active, props.report, props.count, props.facts, props.tile, props.meta, props.lead, ...Object.values(props.results ?? {}) as ReactNode[]];
 function nodes(tree: ReactNode): Node[] {
-  return Children.toArray(tree).flatMap((node) => isValidElement<Record<string, any>>(node) ? [node, ...nodes(node.props.children), ...SLOTS.flatMap((slot) => nodes(node.props[slot]))] : []);
+  return Children.toArray(tree).flatMap((node) => isValidElement<Record<string, any>>(node) ? [node, ...nodes(node.props.children), ...slotted(node.props).flatMap(nodes)] : []);
 }
 const find = (tree: ReactNode, name: string) => nodes(tree).find((node) => node.props['data-testid'] === name)!;
 const text = (tree: ReactNode): string => Children.toArray(tree).map((node) => isValidElement<{ children?: ReactNode }>(node) ? text(node.props.children) : String(node)).join('');

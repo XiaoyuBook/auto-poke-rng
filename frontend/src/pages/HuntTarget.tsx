@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { TargetTile } from '../ui/handoff';
 import type { HuntConfig, HuntTarget, TargetFilter, TrainerSave } from '../contract/types';
 import { DEFAULT_HUNT_PROFILE } from '../lib/hunt';
 import { VERSION_LABELS, versionConflict } from '../lib/saves';
@@ -28,7 +29,7 @@ export function TargetEditor({ cfg, set, missing, children }: { cfg: HuntConfig;
       <div className={'grp tgt' + (missing ? ' missing' : '')} data-testid="target-editor">
         <div className={'tgt-band' + (children ? ' split' : '')}>
           <div className="lrow tgt-sp">
-            <span className="tgt-tile"><Sprite id={t.species} shiny={wantsShiny(t.species, t.groups)} /></span>
+            <TargetTile className="tgt-tile" id={t.species} shiny={wantsShiny(t.species, t.groups)} />
             <div className="lrow-k">
               <b className="tgt-name" data-testid="target-name">{spName(t.species)}</b>
               <small className="num">{speciesMeta(t.species)}</small>

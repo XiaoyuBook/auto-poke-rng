@@ -38,8 +38,10 @@ function render(slots: Slot[], component: () => ReactNode) {
   hooks.effects.forEach((effect) => effect());
   return tree;
 }
+// 运行页的流程把各步结果、展开的步骤和报告放在属性里，查找时一并展开。
+const slotted = (props: Record<string, any>) => [props.active, props.report, props.count, props.facts, props.tile, props.meta, props.lead, ...Object.values(props.results ?? {}) as ReactNode[]];
 function nodes(tree: ReactNode): Element[] {
-  return Children.toArray(tree).flatMap((n) => isValidElement<Record<string, any>>(n) ? [n, ...nodes(n.props.children)] : []);
+  return Children.toArray(tree).flatMap((n) => isValidElement<Record<string, any>>(n) ? [n, ...nodes(n.props.children), ...slotted(n.props).flatMap(nodes)] : []);
 }
 
 afterEach(() => { running.task = null; request.mockReset(); vi.useRealTimers(); vi.unstubAllGlobals(); });
