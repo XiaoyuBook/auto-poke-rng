@@ -55,6 +55,19 @@ describe('目标色', () => {
     }
   });
 
+  it('属性：橙黄色主体的底色浓度低于同样鲜艳的其他颜色，且随色相平滑变化', () => {
+    // OKLCH 转 sRGB 只用于造样本，超出色域的截断后按实际颜色比较。
+    const at = (h: number) => {
+      const L = 0.72, C = 0.1, a = C * Math.cos((h * Math.PI) / 180), b = C * Math.sin((h * Math.PI) / 180);
+      const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+      const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+      return rgb.map((v) => Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)))) as [number, number, number];
+    };
+    const c = Array.from({ length: 360 }, (_, h) => dominantTint(pixels(Array(20).fill([...at(h), 255])))!.c);
+    for (let h = 0; h < 360; h += 1) expect(Math.abs(c[h] - c[(h + 1) % 360]), `色相 ${h}`).toBeLessThan(0.08);
+    for (let h = 60; h <= 105; h += 1) expect(c[h], `色相 ${h}`).toBeLessThan(0.6 * Math.min(c[200], c[320]));
+  });
+
   it('黄色压暗后取暖金而不是橄榄绿，且色相随主体单调连续', () => {
     // 阿尔宙斯的金色：原始色相约 100 度，直接压暗会发绿。
     expect(dominantTint(pixels(Array(50).fill([214, 189, 49, 255])))!.h).toBeLessThan(80);

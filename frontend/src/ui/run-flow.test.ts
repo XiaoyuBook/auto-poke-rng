@@ -3,8 +3,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Phase, RoundSummary, TimelineItem } from '../contract/types';
 import { HUNT_FLOW, OUTCOME, RunFlow, STARTER_FLOW, TID_FLOW, endStep, phasePace } from './RunFlow';
-import { phaseProgress } from './run';
-import { fmtElapsed } from '../lib/format';
+import { BigNum, phaseProgress } from './run';
+import { fmtDuration, fmtElapsed } from '../lib/format';
 import { alphaBounds, fitPixelArt } from '../lib/pixel-sprite';
 
 function rng(seed: number) {
@@ -25,6 +25,19 @@ const stepsOf = (html: string) => html.split('<li class="step ').slice(1).map((l
 }));
 
 describe('运行流程', () => {
+  it('属性：大数字拆成三种样式后一个字符都不丢，前导部分只有零，主体从正在变的那一位开始', () => {
+    const r = rng(7);
+    const texts = ['—', '00:00', '00:00.0', '0/40', '40/40', '128', '−00:05.2', '1:00:00.0', ...Array.from({ length: 400 }, () => fmtDuration((r() < 0.2 ? -1 : 1) * r() ** 4 * 9e7, r() < 0.5))];
+    for (const text of texts) {
+      const [, lead = '', main, rest = ''] = renderToStaticMarkup(createElement(BigNum, { label: '标', text })).match(/<\/small>(?:<i>(.*?)<\/i>)?([^<]*)(?:<em>(.*?)<\/em>)?<\/div>$/)!;
+      expect(lead + main + rest, text).toBe(text);
+      expect(lead, text).toMatch(/^[0:]*$/);
+      expect(main, text).not.toBe('');
+      // 时长的主体不能还带着可以退后的零；整个为零时留最后一位。
+      if (/^[\d:.]+$/.test(text)) expect(main, text).toMatch(/^([1-9]|0$)/);
+    }
+  });
+
   it('属性：走完的步骤保留结果，只有当前一步展开，停机时报告只出现在停下的那一步', () => {
     for (let seed = 1; seed <= 300; seed++) {
       const r = rng(seed);
@@ -47,8 +60,8 @@ describe('运行流程', () => {
         expect(n.html.includes('展开内容'), at).toBe(i === cur && !stopped);
         expect(n.html.includes('停机报告'), at).toBe(i === cur && stopped);
         expect(n.html.includes(`结果-${n.key}`), at).toBe(n.key in results);
-        // 进度环只出现在进行中的那一步，进度为 0 时不画弧。
-        expect(n.html.includes('ph-ring-v'), at).toBe(i === cur && !stopped && !!progress);
+        // 点亮的一段只出现在进行中的那一步，进度为 0 时不画。
+        expect(n.html.includes('step-fill'), at).toBe(i === cur && !stopped && !!progress);
       });
     }
   });

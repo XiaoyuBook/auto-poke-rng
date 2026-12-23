@@ -18,7 +18,7 @@ import { SeedConfigField, SeedEditCard, useScopedSeedEditor, useSeedConfigs } fr
 import { RULE_TEXT, groupParts, isShinyFilter, wantsShiny } from '../lib/target';
 import { fmtInt, normSeed } from '../lib/format';
 import {
-  AdvAxis, BlinkTrack, Countdown, Elapsed, FrozenCard, LockedTarget, SeedLine, StopReportCard, StoppingNote, phaseName, phaseProgress, reportTone,
+  AdvAxis, BigNum, BlinkTrack, Countdown, Elapsed, FrozenCard, LockedTarget, SeedLine, StopReportCard, StoppingNote, phaseName, phaseProgress, reportTone,
 } from '../ui/run';
 
 /** 过场校正配置槽按已保存的 ID 选择。每次补齐序号变化时定位到该槽，缺失的 ID 留给玩家选择。 */
@@ -652,7 +652,7 @@ function SearchResult({ task, target }: { task: TaskView; target: HuntConfig['ta
   if (!locked) return <><TargetGroups target={target} />{found && <span className="dim">{count}</span>}</>;
   return (
     <LockedTarget c={locked} note={<>
-      {hit.length > 0 && target.groups.length > 1 && <span className="good-t" title={groups}>满足第 {hit.map((i) => i + 1).join('、')} 组条件</span>}
+      {hit.length > 0 && target.groups.length > 1 && <span title={groups}>满足第 {hit.map((i) => i + 1).join('、')} 组条件</span>}
       {task.researched && <span className="tag link">重搜 ×{summary?.researchCount ?? 1}</span>}
       {count && <span className="dim">{count}</span>}
     </>} />
@@ -792,11 +792,11 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
           active={(
             <ActiveStep title={headline.what} sub={headline.sub}
               count={p && !overdue ? <Countdown task={task} toTarget={past} label={past ? '距目标 · 预计' : starter ? '距选择精灵 · 预计' : '距撞闪脚本启动 · 预计'} />
-                : blinking ? <div className="big mono"><small>眨眼</small>{blinking.done}/{blinking.total}</div> : paced || overdue ? <PhaseClock since={task.phaseSince} /> : null}
+                : blinking ? <BigNum label="眨眼" text={`${blinking.done}/${blinking.total}`} /> : paced || overdue ? <PhaseClock since={task.phaseSince} /> : null}
               trail={<PhaseTrail task={task} steps={steps} />}
               facts={p && (
                 <dl className="metrics">
-                  <div className="metric"><dt>当前 Adv</dt><dd className="num sig">{fmtInt(p.currentAdv)}</dd></div>
+                  <div className="metric"><dt>当前 Adv</dt><dd className="num">{fmtInt(p.currentAdv)}</dd></div>
                   {past
                     ? <div className="metric"><dt>距目标 <span title="脚本运行期间无法观测眨眼，按时间线预计" className="dim"><I.info s={11} /></span></dt><dd className="num">{fmtInt(Math.max(0, p.targetAdv - p.currentAdv))}<small>帧</small></dd></div>
                     : <div className="metric"><dt>距触发</dt><dd className="num">{fmtInt(Math.max(0, p.triggerAdv - p.currentAdv))}<small>帧</small></dd></div>}

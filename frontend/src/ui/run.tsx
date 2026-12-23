@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Candidate, ControllerNeutral, StopReport, TimelineItem } from '../contract/types';
 import { api, etaNow, isBlinkPhase, navigate, openLog, pastTrigger, projectedAdv, targetEtaNow, taskStopping, type TaskView } from '../store';
 import { errorText } from '../lib/frames';
@@ -44,11 +44,11 @@ export function AdvAxis({ p, delay, waitFrames, delayLabel = '按键到遭遇的
       <div className="axis" data-testid="adv-axis" title={lead > 0 && tail > 0 && trigger !== share ? `${trigger > share ? '等待段' : '末段'}已放大显示，长短不代表实际帧数` : undefined}>
         <div className="axis-track">
           {/* 刻度按真实帧数取整步长，放大过的区间刻度自然更疏，一眼能看出两段比例不同。 */}
-          <span className="axis-ticks" style={{ left: 0, width: pct(trigger), ...tickSize(lead) }} />
-          <span className="axis-ticks" style={{ left: pct(trigger), right: 0, ...tickSize(tail) }} />
-          {waitFrames > 0 && <div className="axis-seg wait" style={{ left: pct(trigger), width: pct(pos(p.triggerAdv + waitFrames) - trigger) }} title={`撞闪脚本内部等待 _闪帧 ${waitFrames}`}><span>_闪帧 {waitFrames}</span></div>}
-          {delay > 0 && <div className="axis-seg delay" style={{ left: pct(pos(p.triggerAdv + waitFrames)), width: pct(1 - pos(p.triggerAdv + waitFrames)) }} title={`delay ${delay}（${delayLabel}）`}><span>delay {delay}</span></div>}
-          <div className="axis-fill" style={{ width: pct(cur) }} />
+          <span className="axis-ticks" style={{ left: 0, width: pct(trigger), ...ticks(lead, cur / trigger) }} />
+          <span className="axis-ticks" style={{ left: pct(trigger), right: 0, ...ticks(tail, (cur - trigger) / (1 - trigger)) }} />
+          {waitFrames > 0 && <div className="axis-seg wait" style={{ left: pct(trigger), width: pct(pos(p.triggerAdv + waitFrames) - trigger) }} title={`撞闪脚本内部等待 _闪帧 ${waitFrames}`} />}
+          {delay > 0 && <div className="axis-seg delay" style={{ left: pct(pos(p.triggerAdv + waitFrames)), width: pct(1 - pos(p.triggerAdv + waitFrames)) }} title={`delay ${delay}（${delayLabel}）`} />}
+          {(waitFrames > 0 || delay > 0) && <div className="axis-caps" style={{ left: pct(trigger) }}><div>{waitFrames > 0 && <span>闪帧 {waitFrames}</span>}{delay > 0 && <span>delay {delay}</span>}</div></div>}
           <div className="axis-mark bottom" style={{ left: 0, transform: 'none', alignItems: 'flex-start' }}><span className="num">{fmtInt(start)}</span><span className="dim">{trigger === 0 ? `开始等待 · ${triggerLabel}` : '开始等待'}</span></div>
           {lead > 0 && tail > 0 && <div className="axis-mark trig bottom" style={{ left: pct(trigger) }}><span className="num">{fmtInt(p.triggerAdv)}</span><span>{triggerLabel}</span></div>}
           <div className="axis-mark tgt bottom" style={{ left: '100%', transform: 'translateX(-100%)', alignItems: 'flex-end' }}><span className="num">{fmtInt(p.targetAdv)}</span><span>{tail === 0 ? `${triggerLabel} · ${targetLabel}` : targetLabel}</span></div>
@@ -60,24 +60,29 @@ export function AdvAxis({ p, delay, waitFrames, delayLabel = '按键到遭遇的
   );
 }
 
-/** 刻度间距：每段约 12–48 格，步长取 1、2、5 的十进倍数，单位帧。 */
-function tickSize(frames: number) {
+/** 一段刻度：每段约 12–48 格，步长取 1、2、5 的十进倍数，单位帧。`on` 是这一段已走过的比例，走过的刻度点亮。 */
+function ticks(frames: number, on: number): CSSProperties {
   if (frames < 1) return { display: 'none' };
   let step = 1;
   for (let i = 0; frames / step > 48; i += 1) step = [1, 2, 5][(i + 1) % 3] * 10 ** Math.floor((i + 1) / 3);
-  return { backgroundSize: `${(100 * step) / frames}% 100%` };
+  return { '--tick': `${(100 * step) / frames}%`, '--on': `${Math.min(1, Math.max(0, on)) * 100}%` } as CSSProperties;
 }
 
 /** 眨眼计数：每次眨眼一格，已测到的点亮。与帧尺占同一位置，捕获和等待之间不跳版。 */
 export function BlinkTrack({ done, total }: { done: number; total: number }) {
   return (
-    <div className="blinks" role="img" aria-label={`眨眼 ${done}/${total}`} style={{ gridTemplateColumns: `repeat(${Math.max(1, total)}, minmax(0, 1fr))` }}>
+    <div className="blinks" role="img" aria-label={`眨眼 ${done}/${total}`}>
       {Array.from({ length: total }, (_, i) => <span key={i} className={i < done ? 'on' : i === done ? 'next' : ''} />)}
     </div>
   );
 }
 
 // ───────── 倒计时 ─────────
+/** 右侧的大数字。前导的零和分、秒之后的零头压暗缩小，一眼先看到正在变的那一位。 */
+export function BigNum({ label, text, soon, testid }: { label: ReactNode; text: string; soon?: boolean; testid?: string }) {
+  const [, lead, main, rest] = text.match(/^((?:0+:)*0?(?=\d))?([^./]*)(.*)$/)!;
+  return <div className={'big mono' + (soon ? ' soon' : '')} data-testid={testid}><small>{label}</small>{lead && <i>{lead}</i>}{main}{rest && <em>{rest}</em>}</div>;
+}
 /** 大号倒计时；下方的帧数等数据（`Metrics`）由页面另放。 */
 export function Countdown({ task, label, toTarget }: { task: TaskView; label: string; toTarget?: boolean }) {
   // SPEC-03/14：定时器只触发重绘，首份进度和后续采样都要在渲染时读钟。
@@ -86,10 +91,7 @@ export function Countdown({ task, label, toTarget }: { task: TaskView; label: st
   // 最后 10 秒点亮，提醒马上要动作
   const soon = !!task.progress && task.status === 'running' && eta < 10_000;
   return (
-    <div className={'big mono' + (soon ? ' soon' : '')} data-testid="countdown">
-      <small>{label}</small>
-      {task.progress ? fmtDuration(eta) : '—'}
-    </div>
+    <BigNum testid="countdown" label={label} soon={soon} text={task.progress ? fmtDuration(eta) : '—'} />
   );
 }
 
@@ -178,6 +180,18 @@ export const reportTone = (report: Pick<StopReport, 'outcome' | 'code'>): Report
   report.outcome === 'named' || report.outcome === 'noCandidate' ? 'good' : (TONE[report.outcome ?? report.code] ?? '') as ReportTone;
 export const TONE_ICON = { good: I.check, warn: I.star, bad: I.warn, '': I.stop } as const;
 
+/** 星光在立绘周围的位置（百分比）和大小（像素）。 */
+const SPARKS = [[14, 30, 20], [84, 16, 26], [92, 62, 16], [22, 78, 24], [58, 4, 15], [66, 88, 18], [4, 56, 13]];
+/** 停在闪光上时的立绘。登场动画由换步动画驱动，重新打开页面时直接显示。 */
+function ShinyArt({ id }: { id: number }) {
+  return (
+    <div className="shiny-art" aria-hidden="true">
+      <Sprite id={id} size="lg" shiny />
+      {SPARKS.map(([x, y, s], i) => <svg key={i} className="spark" viewBox="-10 -10 20 20" style={{ left: `${x}%`, top: `${y}%`, width: s, height: s }}><path d="M0-10C.9-2.6 2.6-.9 10 0 2.6.9.9 2.6 0 10-.9 2.6-2.6.9-10 0-2.6-.9-.9-2.6 0-10Z" /></svg>)}
+    </div>
+  );
+}
+
 export function StopReportCard({ report, species, onBackToConfig, onFix }: { report: StopReport; species?: number; onBackToConfig: () => void; onFix?: (a: StopReport['suggestions'][number]['action']) => void }) {
   const [cands, setCands] = useState<Candidate[]>([]);
   const [error, setError] = useState('');
@@ -196,18 +210,21 @@ export function StopReportCard({ report, species, onBackToConfig, onFix }: { rep
   }, [report]);
   const tone = reportTone(report);
   const Ic = TONE_ICON[tone];
+  const art = tone === 'warn' && species !== undefined;
   return (
-    <section className={'report ' + tone} data-testid="stop-report" aria-live="polite">
+    <section className={'report ' + tone + (art ? ' has-art' : '')} data-testid="stop-report" aria-live="polite">
+      {/* SPEC-11/19：出闪停机和反查保护都以闪光为停机原因，目标没有限定闪光时也用闪光配色 */}
+      {art && <ShinyArt id={species} />}
       <div className="report-h">
         <div className="report-ic"><Ic s={18} /></div>
         <div className="grow">
+          <h2>{report.title}</h2>
+          <p>{report.detail}</p>
           <div className="report-m">
             运行 <span className="mono">{report.runId}</span> · 第 {report.round} 轮 · 停在「{phaseName(report.phase)}」
             {report.inputsStopped === true && <> · <span>已停止后续输入</span></>}
             {report.framePath && <> · <span className="gold" title={report.framePath}>已保存停机帧</span></>}
           </div>
-          <h2>{report.title}</h2>
-          <p>{report.detail}</p>
         </div>
       </div>
       <ControllerNeutralInfo receipt={report.controllerNeutral} />
@@ -227,17 +244,11 @@ export function StopReportCard({ report, species, onBackToConfig, onFix }: { rep
       {cands.length > 0 && (
         <div className="report-c">
           {cands.map((c) => (
-            <div key={c.id} className="row wrap" style={{ gap: 14, padding: '8px 10px', borderRadius: 8, background: 'var(--gold-bg)', border: '1px solid var(--gold-line)' }} data-testid="guard-candidate">
-              {/* 页首已经画了同一只时不重复 */}
+            <div key={c.id} className="report-cand" data-testid="guard-candidate">
+              {/* 报告里已经画了同一只时不重复 */}
               {c.species !== species && <Sprite id={c.species} shiny={c.shiny !== 'none'} />}
-              <span>Adv <b className="num">{fmtInt(c.adv)}</b></span>
-              <Shiny v={c.shiny} />
-              <span>{c.nature}</span>
-              <span className="dim">{c.characteristic}</span>
-              <span className="mono" style={{ fontSize: 12 }}>{c.ivs.join(' / ')}</span>
-              <span className="dim mono" style={{ fontSize: 11.5 }}>PID {c.pid}</span>
-              <span className="sp" />
-              <button className="btn sm" onClick={() => navigate('records', { runId: report.runId, round: report.round, candidate: c.rowId ?? c.id, snapshotId: c.snapshotId })}>在本轮候选中查看</button>
+              <LockedTarget c={c} note={<span className="dim">PID {c.pid}</span>} />
+              <button className="btn link sm" onClick={() => navigate('records', { runId: report.runId, round: report.round, candidate: c.rowId ?? c.id, snapshotId: c.snapshotId })}>在本轮候选中查看</button>
             </div>
           ))}
         </div>
@@ -263,15 +274,11 @@ function Compare({ c }: { c: NonNullable<StopReport['evidence'][number]['compare
   const me = (c.measured / max) * 100;
   return (
     <div>
-      <div className="cmp" style={{ ['--th' as any]: `${th}%`, ['--me' as any]: `${me}%` }}>
-        <div className="bar" />
-        <div className="th" />
-        <div className="me" />
+      <div className="cmp" style={{ '--th': `${th}%`, '--me': `${me}%` } as CSSProperties}>
+        <div className="ticks" />
+        <b />
       </div>
-      <div className="cmp-l">
-        <span>测得 {c.measured}{c.unit}</span>
-        <span className="gold">阈值 {c.threshold}{c.unit} · {c.higherMeans}</span>
-      </div>
+      <div className="cmp-l" style={{ '--th': `${th}%` } as CSSProperties}><span>阈值 {c.threshold} {c.unit}</span><span>{c.higherMeans}</span></div>
     </div>
   );
 }

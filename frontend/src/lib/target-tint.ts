@@ -62,7 +62,13 @@ export function dominantTint(data: ArrayLike<number>): Tint | null {
   if (strength < 0.006) return { h: 260, c: 0.25 };
   const next = (best + 1) % BINS;
   const h = ((Math.atan2(sin[best] + sin[next], cos[best] + cos[next]) * 180) / Math.PI + 360) % 360;
-  return { h: deepenYellow(h), c: Math.min(1, 0.45 + strength * 9) };
+  return { h: deepenYellow(h), c: Math.min(1, 0.45 + strength * 9) * (1 - 0.55 * warmth(h)) };
+}
+
+/** 橙黄压暗后就是褐色，浓一点就像泥。35–130 度之间平滑降低浓度，只留一点暖意，两端保持连续。 */
+function warmth(h: number): number {
+  const ramp = (v: number) => Math.min(1, Math.max(0, v));
+  return ramp((h - 35) / 20) * ramp((130 - h) / 20);
 }
 
 /** 黄色压暗后会发绿发闷（橄榄色）。底色都是暗色，把 70–125 度这一段向橙色收，暗金才像金；两端保持连续。 */

@@ -634,7 +634,11 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 .run-head > .seg { align-self: flex-start; }
 .run-head-r { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .run-head-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.run-head h1 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.25; }
+.run-head h1 { margin: 0; font-size: 21px; font-weight: 500; line-height: 1.25; }
+/* 停止按钮平时退后，只有图标是红的，悬停时才整块变红 */
+.run-head .btn.danger { background: var(--fill); color: var(--tx-1); }
+.run-head .btn.danger svg { color: var(--bad); }
+.run-head .btn.danger:hover:not(:disabled) { background: rgba(255, 105, 97, 0.2); }
 .run-tile { width: 58px; height: 58px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
 .run-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: 12.5px; color: var(--tx-2); font-variant-numeric: tabular-nums; }
 .dot.live { box-shadow: 0 0 0 3px var(--sig-bg); animation: pulse calc(1.6s * var(--motion-scale)) infinite; }
@@ -643,55 +647,58 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 .flow { flex: none; list-style: none; margin: 0; padding: 2px var(--px) calc(6px + var(--sp)); }
 .step { --node: 20px; --pad: calc(3px + 0.8 * var(--sp)); --mt: 1px; position: relative; display: grid; grid-template-columns: var(--node) minmax(0, 1fr); column-gap: 14px; padding: var(--pad) 0; animation: step-in calc(260ms * var(--motion-scale)) var(--ease) calc(var(--i) * 34ms * var(--motion-scale)) both; }
 @keyframes step-in { from { opacity: 0; transform: translateY(-8px); } }
-.step + .step::before, .step:not(:last-child)::after { content: ''; position: absolute; left: calc(var(--node) / 2 - 1px); width: 2px; background: var(--bg-4); }
-.step + .step::before { top: 0; height: calc(var(--pad) + var(--mt) - 1px); }
-.step:not(:last-child)::after { top: calc(var(--pad) + var(--mt) + var(--node) + 1px); bottom: 0; }
-.step.done:not(:last-child)::after, .step.done + .step:not(.skip)::before { background: linear-gradient(var(--sig-d), var(--sig-d)) top / 100% 100% no-repeat, var(--bg-4); }
-.step.skip:not(:last-child)::after { background: repeating-linear-gradient(180deg, var(--bg-4) 0 4px, transparent 4px 8px); }
+/* 一根从上到下不间断的细线，走过的一段点亮。节点压在线上，用底色的外圈和线隔开 */
+.flow { --lit: color-mix(in oklab, var(--sig) 62%, var(--bg-1)); --rail: color-mix(in oklab, #fff 13%, var(--bg-1)); }
+.step + .step::before, .step:not(:last-child)::after, .step-line { content: ''; position: absolute; left: calc(var(--node) / 2 - 0.5px); width: 1px; background-color: var(--rail); }
+.step + .step::before { top: 0; height: calc(var(--pad) + var(--mt) + var(--node) / 2); }
+.step:not(:last-child)::after { top: calc(var(--pad) + var(--mt) + var(--node) / 2); bottom: -1px; }
+.step.done:not(:last-child)::after, .step.done + .step:not(.skip)::before { background-image: linear-gradient(var(--lit), var(--lit)); background-size: 100% 100%; background-repeat: no-repeat; }
+.step.skip:not(:last-child)::after { background: repeating-linear-gradient(180deg, var(--rail) 0 3px, transparent 3px 7px); }
 .step-dot { position: relative; z-index: 1; width: var(--node); height: var(--node); margin-top: var(--mt); display: grid; place-items: center; border-radius: 50%; }
-.step.todo > .step-dot::after, .step.skip > .step-dot::after { content: ''; width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--bg-4); }
-.step.done > .step-dot { background: var(--sig-d); color: var(--sig-hi); }
-.step.stop > .step-dot { background: var(--bg-3); color: var(--tx-1); }
-.step.stop.good > .step-dot { background: var(--good-bg); color: var(--good); }
-.step.stop.warn > .step-dot { background: var(--gold-bg); color: var(--gold); }
-.step.stop.bad > .step-dot { background: var(--bad-bg); color: var(--bad); }
-.step.cur > .step-dot { background: radial-gradient(circle, var(--sig) 0 4.5px, transparent 5px), linear-gradient(var(--sig-bg), var(--sig-bg)), var(--bg-1); box-shadow: 0 0 0 4px rgba(46, 196, 176, 0.07), inset 0 0 0 2px rgba(46, 196, 176, 0.28); }
-.step.cur, .step.stop { --node: 24px; --mt: calc(12px + var(--sp)); margin-left: -2px; column-gap: 12px; }
-.ph-ring { position: absolute; inset: 0; width: 24px; height: 24px; transform: rotate(-90deg); fill: none; stroke-width: 2.5; }
-.ph-ring circle { stroke: transparent; }
-.ph-spin { animation: ph-spin calc(1.5s * var(--motion-scale)) linear infinite; }
-.ph-spin circle { stroke: var(--sig-hi); stroke-linecap: round; stroke-dasharray: 17 49; }
-@keyframes ph-spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
-.ph-ring .ph-ring-v { stroke: var(--sig-hi); stroke-linecap: round; transition: stroke-dashoffset var(--motion-fast) var(--ease); }
+.step-dot::after { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--bg-4); box-shadow: 0 0 0 4px var(--bg-1); }
+.step.done > .step-dot::after { width: 7px; height: 7px; background: var(--lit); }
+.step.skip > .step-dot::after { background: var(--bg-1); outline: 1px solid var(--bg-4); outline-offset: -1px; }
+.step.cur > .step-dot::after { width: 9px; height: 9px; background: var(--sig-hi); box-shadow: 0 0 0 4px var(--bg-1), 0 0 0 5px color-mix(in oklab, var(--sig) 45%, var(--bg-1)); }
+.step.stop > .step-dot::after { display: none; }
+.step.stop > .step-dot { background: var(--bg-1); color: var(--tx-2); }
+.step.stop.good > .step-dot { color: var(--good); }
+.step.stop.warn > .step-dot { color: var(--gold); }
+.step.stop.bad > .step-dot { color: var(--bad); }
+.step.cur, .step.stop { --mt: calc(13px + var(--sp)); }
+/* 正在进行的一步：光沿着线往下走到哪里，就是这一步做到了哪里 */
+/* 这一段底线由 step-line 自己画，::after 在它上层，留着会把光盖住 */
+.step.cur::after { display: none; }
+.step-line { top: calc(var(--pad) + var(--mt) + var(--node) / 2); bottom: -1px; overflow: clip; }
+.step-line i { position: absolute; left: 0; top: 0; width: 1px; }
+.step-fill { background: linear-gradient(180deg, var(--lit), var(--sig-hi)); transition: height calc(0.9s * var(--motion-scale)) linear; }
+.step-pulse { height: 34px; background: linear-gradient(180deg, transparent, var(--sig-hi)); animation: step-pulse calc(2.4s * var(--motion-scale)) cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+@keyframes step-pulse { from { top: 0; opacity: 0; } 25% { opacity: 1; } 75% { opacity: 1; } to { top: calc(100% - 34px); opacity: 0; } }
 
 .step-b { position: relative; min-width: 0; }
-/* 停机好消息扫过报告的那道光，由换步动画驱动，平时不可见 */
-.step.stop.warn > .step-b::after, .step.stop.good > .step-b::after { content: ''; position: absolute; inset: 0; opacity: 0; pointer-events: none; background: linear-gradient(105deg, transparent 35%, rgba(255, 236, 179, 0.22) 50%, transparent 65%); }
-.step.stop.good > .step-b::after { background: linear-gradient(105deg, transparent 35%, rgba(178, 255, 200, 0.18) 50%, transparent 65%); }
 /* 影子是重新插入的节点，不重播里面的样式动画 */
 .step-ghost * { animation: none !important; transition: none !important; }
 .step-ghost { position: absolute; top: 0; left: 0; pointer-events: none; }
 .step-r { display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; font-size: 13px; line-height: 22px; }
 .step-t { grid-column: 3; font-size: 12px; color: var(--tx-3); white-space: nowrap; }
-.step-l { color: var(--tx-2); white-space: nowrap; }
+.step-l { color: var(--tx-3); white-space: nowrap; }
 .step-l small { margin-left: 6px; color: var(--tx-3); }
-.step.done .step-l { color: var(--tx-1); font-weight: 500; }
+.step.done .step-l { color: var(--tx-2); }
 .step-v { min-width: 0; color: var(--tx-2); }
 .step-v b { font-weight: 500; color: var(--tx-1); }
 .step.todo .step-v, .step.skip .step-v { color: var(--tx-3); }
-.step.todo .step-v b { color: var(--tx-2); }
+.step.todo .step-v b, .step.todo .run-groups .tgt-p.gold { color: inherit; font-weight: 400; }
 .step-v p { margin: 0; }
 /* 展开的一步抬成一张卡，它自己的结果留在卡里 */
-.step.cur > .step-b, .step.stop > .step-b { border-radius: 14px; background: var(--bg-2); overflow: clip; }
+.step.cur > .step-b, .step.stop > .step-b { border-radius: 14px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 120px) var(--bg-2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(255, 255, 255, 0.04), 0 18px 36px -18px rgba(0, 0, 0, 0.7); overflow: clip; }
 .step.cur, .step.stop { scroll-margin: 92px 0 8px; }
-.step.cur .step-r, .step.stop .step-r { display: block; padding: 0 16px; }
-.step.cur .step-r:has(.step-v), .step.stop .step-r:has(.step-v) { padding-bottom: 12px; }
+.step.cur .step-r, .step.stop .step-r { display: block; padding: 0 20px; }
+.step.cur .step-r:has(.step-v), .step.stop .step-r:has(.step-v) { padding-bottom: 16px; }
 .step-n { list-style: none; margin: 3px 0 0; padding: 0; font-size: 12px; line-height: 19px; color: var(--tx-3); }
 .step-n li { display: flex; gap: 10px; }
 .step-n time { flex: none; font-variant-numeric: tabular-nums; }
 .step-n .warn { color: var(--warn-tx); }
 .step-n .error { color: var(--bad-tx); }
-.step.cur .step-n, .step.stop .step-n { padding: 0 16px 12px; }
+.step.cur .step-n, .step.stop .step-n { padding: 0 20px 14px; }
 .step-facts, .tid-hit { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; }
 .step-v .path { display: block; overflow-wrap: anywhere; }
 .link-t { color: var(--link) !important; }
@@ -702,49 +709,78 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 .lockt .tag { align-self: center; }
 .lockt .ivs { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 14px; }
 .lockt .ivs > div > span { display: inline; margin-right: 5px; font-size: 12px; }
+.lockt .ivs b { font-weight: 400; color: var(--tx-2); }
+.lockt .ivs .iv31 { font-weight: 500; color: var(--tx-1); }
 .run-groups { list-style: none; margin: 0; padding: 0; }
 .run-groups li { display: flex; align-items: baseline; gap: 10px; }
 .run-groups .tgt-n { flex: none; color: var(--tx-3); }
-.run-groups .tgt-parts { justify-content: flex-start; }
+.run-groups .tgt-parts { justify-content: flex-start; gap: 0 12px; }
+.run-groups .tgt-p, .run-groups .tgt-p.gold { padding: 0; background: none; color: inherit; font-size: inherit; }
+.step .run-groups .tgt-p.gold { color: var(--gold); }
+.flow .btn.link, .past .btn.link { color: var(--tx-2); font-weight: 400; }
+.flow .btn.link:hover:not(:disabled), .past .btn.link:hover:not(:disabled) { color: var(--tx-1); }
 
 /* 正在进行的一步：左边做什么，右边还要多久 */
-.now { padding: calc(10px + var(--sp)) 16px calc(6px + var(--sp)); display: flex; flex-direction: column; gap: calc(8px + var(--sp)); }
+.now { padding: calc(12px + var(--sp)) 20px calc(10px + var(--sp)); display: flex; flex-direction: column; gap: calc(10px + var(--sp)); }
 .now-h { display: flex; align-items: flex-start; gap: 16px; }
 .now-t { flex: 1; min-width: 0; }
-.now h2 { margin: 0; font-size: 19px; font-weight: 600; line-height: 28px; }
+.now h2 { margin: 0; font-size: 19px; font-weight: 500; line-height: 28px; }
 .now p { margin: 0; font-size: 12.5px; line-height: 19px; color: var(--tx-2); overflow-wrap: anywhere; }
-.now .metrics { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 6px 0 0; border: 0; }
+.now .metrics { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 8px 0 0; border: 0; }
 .now .metrics > .metric { display: flex; align-items: baseline; gap: 6px; padding: 0; border: 0; }
-.now .metric dt { font-size: 12.5px; color: var(--tx-2); }
-.now .metric dd { margin: 0; font-size: 14px; }
-.now .big { flex: none; font-family: var(--font); font-size: clamp(38px, 7.6cqw, 64px); font-weight: 500; line-height: 0.95; letter-spacing: -0.025em; text-align: right; font-variant-numeric: tabular-nums; }
-.now .big small { display: block; margin: 4px 0 6px; font-size: 12px; line-height: 1.3; font-weight: 400; letter-spacing: 0; color: var(--tx-2); }
-.now .big { transition: color calc(400ms * var(--motion-scale)) var(--ease); }
+.now .metric dt { font-size: 12.5px; color: var(--tx-3); }
+.now .metric dd { margin: 0; font-size: 14px; font-weight: 400; }
+/* 大数字用细一档的字重，前导的零和零头退后，正在变的那一位最亮 */
+.now .big { flex: none; font-family: var(--font); font-size: clamp(42px, 9.4cqw, 76px); font-weight: 400; line-height: 0.95; letter-spacing: -0.035em; text-align: right; font-variant-numeric: tabular-nums; color: var(--tx-1); transition: color calc(400ms * var(--motion-scale)) var(--ease); }
+.now .big small { display: block; margin: 5px 0 8px; font-size: 12px; line-height: 1.3; letter-spacing: 0; color: var(--tx-3); }
+.now .big i { font-style: normal; color: rgba(255, 255, 255, 0.2); }
+.now .big em { font-style: normal; font-size: 0.54em; letter-spacing: -0.02em; color: var(--tx-3); }
 .now .big.soon { color: var(--sig-hi); }
 /* 这一步里先前的阶段，接在下面一行 */
 .trail { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; color: var(--tx-3); }
 .trail li { display: flex; align-items: center; gap: 6px; }
-.trail svg { color: var(--sig); }
-/* 没有倒计时的阶段：已用时间走到哪里，竖线是上次的用时。没有可比的用时时只有一道光来回走 */
-.pace { position: relative; padding-bottom: 20px; }
-.pace.free { padding-bottom: 6px; }
-.pace-bar { position: relative; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.28); }
-.pace-bar i { position: absolute; inset: 0; border-radius: 3px; background: linear-gradient(90deg, var(--sig-d), var(--sig)); transform-origin: 0 50%; transition: transform 260ms linear; }
-.pace-bar b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--tx-2); }
+/* 刻度尺：四十格细线，眨眼、已用时间、判闪间隔都画在同一把尺上 */
+.ticks { position: relative; height: 16px; background: rgba(255, 255, 255, 0.17); overflow: hidden; -webkit-mask: linear-gradient(90deg, #000 2px, transparent 2px) 0 0 / calc((100% - 2px) / 39) 100%; mask: linear-gradient(90deg, #000 2px, transparent 2px) 0 0 / calc((100% - 2px) / 39) 100%; }
+/* 没有倒计时的阶段：已用时间走到哪里，高出一截的刻度是上次的用时。没有可比的用时时只有一段光来回走 */
+.pace { position: relative; padding: 5px 0 22px; }
+.pace.free { padding-bottom: 5px; }
+.pace .ticks i { position: absolute; inset: 0; background: linear-gradient(90deg, var(--lit), var(--sig-hi)); transform-origin: 0 50%; transition: transform 260ms linear; }
+.pace > b { position: absolute; top: 0; height: 26px; width: 2px; margin-left: -1px; background: var(--tx-1); }
 .pace-l { position: absolute; bottom: 0; font-size: 12px; line-height: 14px; color: var(--tx-3); white-space: nowrap; }
-.pace.free .pace-bar { overflow: hidden; }
-.pace.free i { width: 32%; background: linear-gradient(90deg, transparent, var(--sig), transparent); animation: pace-run calc(1.9s * var(--motion-scale)) cubic-bezier(0.5, 0, 0.5, 1) infinite alternate; }
-@keyframes pace-run { from { transform: translateX(-40%); } to { transform: translateX(253%); } }
-.now .axis { padding-bottom: 38px; }
+.pace.free .ticks i { inset: 0 auto 0 0; width: 40%; background: linear-gradient(90deg, transparent, var(--sig-hi), transparent); animation: pace-run calc(2.6s * var(--motion-scale)) cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
+@keyframes pace-run { from { transform: translateX(-50%); } to { transform: translateX(200%); } }
+.now .axis { padding-bottom: 40px; }
 
 /* 停机报告展开在停下的那一步里，不再自带边框 */
 .step .report { border: 0; border-radius: 0; background: none; overflow: visible; }
 /* 报告比窗口高时按钮贴在底部，不用滚到底才能返回 */
-.step .report-f { position: sticky; bottom: 0; background: var(--bg-2); }
+.step .report-f { position: sticky; bottom: 0; z-index: 1; padding: 16px 20px; background: linear-gradient(180deg, transparent, var(--bg-2) 10px); }
+/* 停下的那一步节点上已经有同样的图标 */
+.step .report-ic { display: none; }
+.step .report .report-h { padding: calc(14px + var(--sp)) 20px 14px; background: none; }
+.step .report h2 { margin-bottom: 6px; font-size: 22px; font-weight: 500; line-height: 1.3; }
+.step .report .report-m { margin: 8px 0 0; text-wrap: pretty; }
+.step .report .callout { margin-inline: 20px; }
 .step .report + .callout, .step .callout + .report { margin-top: 8px; }
-.step .evidence { display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 0 16px 4px; border: 0; }
+.step .evidence { display: flex; flex-wrap: wrap; gap: 10px 28px; padding: 0 20px 6px; border: 0; }
 .step .ev:nth-child(n) { padding: 0; border: 0; }
 .step .ev:has(.cmp) { flex: 1 1 100%; }
+.step .report-c { padding: 14px 20px 0; }
+.report-cand { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; font-size: 13px; line-height: 22px; color: var(--tx-2); }
+.report-cand .btn.link { padding: 0; }
+.report-cand + .report-cand { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.report-cand b { font-weight: 500; color: var(--tx-1); }
+
+/* 停在闪光上：立绘站在报告右侧，身后一团暖光。字和按钮让开它 */
+/* 动画改的是 .shiny-art 上的值，光晕画在它的伪元素里，要能继承 */
+@property --glow { syntax: '<number>'; inherits: true; initial-value: 1; }
+.report.has-art { --art: clamp(104px, 34cqw, 168px); position: relative; }
+.report.has-art .report-h { min-height: calc(var(--art) + 14px); padding-right: calc(var(--art) + 24px); }
+.report.has-art h2 { font-size: clamp(20px, 5cqw, 26px); text-wrap: balance; }
+.shiny-art { pointer-events: none; position: absolute; top: 12px; right: 18px; width: var(--art); height: var(--art); }
+.shiny-art::before { content: ''; position: absolute; inset: -46%; opacity: var(--glow); background: radial-gradient(closest-side, rgba(242, 193, 78, 0.2), rgba(242, 193, 78, 0.06) 55%, transparent); }
+.shiny-art .sprite { position: relative; width: 100%; height: 100%; }
+.spark { position: absolute; opacity: 0; transform: translate(-50%, -50%); fill: #fff3cf; }
 
 /* 跑完的轮次：同一套步骤缩成一行小格 */
 .past { flex: none; padding: calc(8px + var(--sp)) var(--px) 14px; border-top: 1px solid var(--line); }
@@ -758,12 +794,13 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 .round:hover { background: var(--hover); }
 .round:focus-visible { outline: 2px solid var(--sig-line); outline-offset: -2px; }
 .round > :first-child { flex: none; min-width: 52px; }
-.round-s { flex: none; width: clamp(70px, 14cqw, 150px); display: grid; gap: 3px; --end: var(--tx-2); }
-.round-s i { height: 5px; border-radius: 2px; background: var(--bg-3); }
-.round-s .on { background: var(--sig-d); }
-.round-s .end { background: var(--end); }
-/* 只知道至少走到这里：颜色向后淡出 */
-.round-s .open { background: linear-gradient(90deg, var(--end) 30%, transparent); }
+.round-s { flex: none; width: clamp(70px, 14cqw, 130px); height: 10px; display: grid; align-items: center; --end: var(--tx-2); --lit: color-mix(in oklab, var(--sig) 62%, var(--bg-1)); }
+.round-s i { position: relative; height: 1px; background: var(--line-2); }
+.round-s .on { background: var(--lit); }
+/* 走到的那一步是线上的一个点，只知道至少走到这里时是空心的 */
+.round-s .end { background: linear-gradient(90deg, var(--lit) 50%, var(--line-2) 50%); }
+.round-s .end::after { content: ''; position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px; box-sizing: border-box; border-radius: 50%; background: var(--end); box-shadow: 0 0 0 2px var(--bg-1); }
+.round-s .open::after { background: var(--bg-1); border: 1.5px solid var(--end); }
 .round-o { flex: none; }
 .round-d { flex: 1; min-width: 0; color: var(--tx-3); font-size: 12.5px; }
 .round-t { flex: none; }
@@ -785,39 +822,43 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
   .now { padding-block: 8px 2px; gap: 6px; }
   .now h2 { font-size: 16px; line-height: 22px; }
   .now .big { font-size: 34px; }
-  .now .axis { padding-bottom: 36px; }
+  .now { padding-bottom: 10px; }
 }
 
 .tid-modal .modal-b { padding: 0; }
 .tid-modal .card { border: 0; border-radius: 0; background: none; }
 .tid-modal .card-h h3 { display: none; }
 
-/* 眨眼计数：一格一次，闭眼是横线，数到的睁开并点亮 */
-.blinks { display: grid; align-items: center; gap: 4px; height: 34px; }
-.blinks span { height: 3px; border-radius: 3px; background: var(--bg-4); transition: height var(--motion-std) var(--ease), background-color var(--motion-std) var(--ease); }
-.blinks .on { height: 26px; background: var(--sig); animation: blink-on calc(420ms * var(--motion-scale)) var(--ease); }
-@keyframes blink-on { 40% { background: var(--sig-hi); box-shadow: 0 0 10px rgba(46, 196, 176, 0.6); } }
-.blinks .next { background: var(--tx-2); }
+/* 眨眼计数：一格一次，数到的刻度长高点亮，最新的一格最高 */
+.blinks { display: flex; align-items: flex-end; justify-content: space-between; height: 28px; }
+.blinks span { width: 2px; height: 8px; background: rgba(255, 255, 255, 0.17); transition: height calc(260ms * var(--motion-scale)) var(--ease), background-color calc(420ms * var(--motion-scale)) var(--ease); }
+.blinks .on { height: 16px; background: var(--lit); }
+.blinks .on:has(+ .next), .blinks .on:last-child { height: 28px; background: var(--sig-hi); }
 
-/* 帧尺：刻度是真实帧数，指针是当前 Adv，两段色带是脚本内部等待和 delay，尽头的金色菱形是目标帧 */
-.axis { position: relative; padding: 6px 7px 42px; }
-.axis-track { position: relative; height: 26px; border-radius: 5px; background: rgba(0, 0, 0, 0.28); }
-.axis-ticks { position: absolute; top: 0; bottom: 0; opacity: 0.3; background-image: linear-gradient(90deg, var(--tx-1) 1px, transparent 1px); background-repeat: repeat-x; -webkit-mask-image: linear-gradient(transparent 58%, #000 58%); mask-image: linear-gradient(transparent 58%, #000 58%); }
-.axis-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px 0 0 5px; background: linear-gradient(90deg, rgba(46, 196, 176, 0.1), rgba(46, 196, 176, 0.42)); transition: width calc(0.9s * var(--motion-scale)) linear; }
-.axis-needle { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--sig-hi); box-shadow: 0 0 12px rgba(46, 196, 176, 0.8); transition: left calc(0.9s * var(--motion-scale)) linear; }
-.axis-goal { position: absolute; right: -7px; top: 6px; width: 14px; height: 14px; border-radius: 2px; background: var(--gold); transform: rotate(45deg); box-shadow: 0 0 0 3px var(--bg-1); }
-.axis-seg { position: absolute; top: 0; bottom: 0; container-type: inline-size; overflow: hidden; }
-.axis-seg > span { position: absolute; left: 8px; top: 2px; font-size: 11px; white-space: nowrap; color: var(--tx-2); }
-@container (max-width: 66px) { .axis-seg > span { display: none; } }
-.axis-seg.delay { background: rgba(94, 164, 255, 0.34); }
-.axis-seg.wait { background: rgba(242, 193, 78, 0.3); }
-.axis-mark { position: absolute; transform: translateX(-50%); display: flex; font-size: 12px; line-height: 1.35; color: var(--tx-2); white-space: nowrap; }
-.axis-mark.bottom { bottom: -40px; flex-direction: column-reverse; align-items: center; }
-.axis-mark .num { font-size: 13px; font-weight: 500; }
-.axis-mark.trig { color: var(--link); }
-.axis-mark.trig::before { content: ''; position: absolute; left: 50%; bottom: 40px; width: 2px; height: 30px; margin-left: -1px; background: var(--link); }
+/* 帧尺：刻度是真实帧数，走过的点亮，指针是当前 Adv。上方标出脚本内部等待和 delay 两段，尽头的金色菱形是目标帧 */
+@property --on { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+.axis { position: relative; padding: 0 5px 42px 0; }
+.axis-track { position: relative; height: 38px; border-bottom: 1px solid var(--line-2); }
+.axis-ticks { position: absolute; bottom: 0; height: 16px; background: linear-gradient(90deg, var(--sig) var(--on), rgba(255, 255, 255, 0.3) var(--on)); transition: --on calc(0.9s * var(--motion-scale)) linear;
+  -webkit-mask: linear-gradient(90deg, #000 1px, transparent 1px) 0 100% / var(--tick) 50% repeat-x, linear-gradient(90deg, #000 1px, transparent 1px) 0 100% / calc(var(--tick) * 5) 100% repeat-x;
+  mask: linear-gradient(90deg, #000 1px, transparent 1px) 0 100% / var(--tick) 50% repeat-x, linear-gradient(90deg, #000 1px, transparent 1px) 0 100% / calc(var(--tick) * 5) 100% repeat-x; }
+.axis-needle { position: absolute; top: 14px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--sig-hi); transition: left calc(0.9s * var(--motion-scale)) linear; }
+.axis-needle::before { content: ''; position: absolute; left: 50%; top: -4px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: inherit; }
+.axis-goal { position: absolute; right: -4px; bottom: -5px; width: 9px; height: 9px; background: var(--gold); transform: rotate(45deg); }
+/* 两段的名字写在同一行：闪帧靠左，delay 靠右。整行太窄时都不写，悬停仍有说明 */
+.axis-caps { position: absolute; top: 1px; right: 0; padding: 0 7px; container-type: inline-size; font-size: 11.5px; line-height: 15px; white-space: nowrap; color: var(--tx-3); pointer-events: none; }
+.axis-caps > div { display: flex; justify-content: space-between; gap: 8px; }
+@container (max-width: 104px) { .axis-caps > div:has(span + span) { display: none; } }
+@container (max-width: 56px) { .axis-caps > div { display: none; } }
+.axis-seg { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line-2); }
+.axis-seg.wait { background: linear-gradient(0deg, rgba(255, 255, 255, 0.07), transparent 90%); }
+.axis-mark { position: absolute; transform: translateX(-50%); display: flex; font-size: 12px; line-height: 1.35; color: var(--tx-3); white-space: nowrap; }
+.axis-mark.bottom { bottom: -42px; flex-direction: column-reverse; align-items: center; }
+.axis-mark .num { font-size: 13px; color: var(--tx-2); }
+.axis-mark.trig .num, .axis-mark.tgt .num { color: var(--tx-1); }
+.axis-mark.trig::before { content: ''; position: absolute; left: 50%; bottom: 38px; width: 1px; height: 42px; background: var(--tx-1); }
 /* SPEC-07/14：轴端数字与说明紧排，不能继承目标卡 .tgt 的 8px 间距而压住轨道。 */
-.axis-mark.tgt { color: var(--gold); gap: 0; }
+.axis-mark.tgt { gap: 0; }
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); }
 .metric { padding: 10px 14px; border-right: 1px solid var(--line); min-width: 0; }
 .metric:last-child { border-right: 0; }
@@ -865,11 +906,12 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 .ev dd { margin: 2px 0 0; }
 .ev.danger dd { color: var(--bad-tx); }
 .ev.warn dd { color: var(--warn-tx); }
-.cmp { position: relative; height: 22px; margin-top: 6px; }
-.cmp .bar { position: absolute; left: 0; right: 0; top: 8px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--bg-3) 0, var(--bg-3) var(--th), rgba(242, 193, 78, 0.35) var(--th)); }
-.cmp .th { position: absolute; top: 2px; width: 2px; height: 18px; background: var(--gold); left: var(--th); }
-.cmp .me { position: absolute; top: 4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--sig); border: 2px solid var(--bg-2); left: var(--me); }
-.cmp-l { display: flex; justify-content: space-between; font-size: 11px; color: var(--tx-3); }
+/* 判闪间隔：量到哪里亮到哪里，越过阈值的部分是金色 */
+.cmp { position: relative; margin-top: 8px; padding: 5px 0; }
+.cmp .ticks { background: linear-gradient(90deg, var(--tx-3) min(var(--th), var(--me)), var(--gold) min(var(--th), var(--me)) var(--me), rgba(255, 255, 255, 0.17) var(--me)); }
+.cmp > b { position: absolute; top: 0; bottom: 0; left: var(--th); width: 2px; margin-left: -1px; background: var(--tx-1); }
+.cmp-l { display: grid; grid-template-columns: minmax(max-content, calc(var(--th) + 1px)) minmax(0, 1fr); font-size: 12px; color: var(--tx-3); }
+.cmp-l span:first-child { text-align: right; padding-right: 8px; color: var(--tx-1); }
 .report-c { padding: 12px 16px 0; }
 .report-f { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 16px; align-items: center; }
 

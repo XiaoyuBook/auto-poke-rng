@@ -11,7 +11,7 @@ import { SeedConfigField } from '../ui/SeedConfigEditor';
 import { fmtDateTime, fmtDuration, fmtInt, tid6 } from '../lib/format';
 import { useRunPage } from '../ui/handoff';
 import { ActiveStep, PhaseClock, PhasePace, PhaseTrail, RecentRounds, RunFlow, RunHead, TID_FLOW } from '../ui/RunFlow';
-import { AdvAxis, BlinkTrack, ControllerNeutralInfo, Countdown, Elapsed, SeedLine, StopReportCard, StoppingNote, phaseProgress, reportTone } from '../ui/run';
+import { AdvAxis, BigNum, BlinkTrack, ControllerNeutralInfo, Countdown, Elapsed, SeedLine, StopReportCard, StoppingNote, phaseProgress, reportTone } from '../ui/run';
 
 type TidView = 'run' | 'config' | 'id-table';
 // SPEC-22: Adv 范围含上限，和自动流程预检一致；六位目标号码另有自己的上限。
@@ -351,9 +351,9 @@ function TidRun({ tabs, onBack }: { tabs: ReactNode; onBack: () => void }) {
               <div className="report-h">
                 <div className="report-ic">{naming.good ? <I.check s={18} /> : <I.warn s={18} />}</div>
                 <div className="grow">
-                  <div className="dim" style={{ fontSize: 12 }}>已确认的执行结果 · 第 {task.naming.round} 轮</div>
                   <h2>{naming.title}</h2>
                   <p>目标 <b className="mono" style={{ fontSize: 18, letterSpacing: '0.08em', color: 'var(--tx-1)' }}>{tid6(task.naming.targetTid)}</b>。{naming.detail}</p>
+                  <div className="report-m">已确认的执行结果 · 第 {task.naming.round} 轮</div>
                 </div>
               </div>
               <dl className="evidence" style={{ margin: 0 }}>
@@ -412,11 +412,11 @@ function TidRun({ tabs, onBack }: { tabs: ReactNode; onBack: () => void }) {
           }}
           active={(
             <ActiveStep title={taskStopping(task) ? '正在停止' : task.phaseLabel} sub={p && !taskStopping(task) ? '到点运行本轮取名脚本' : undefined}
-              count={p ? <Countdown task={task} label="距取名启动 · 预计" /> : blinking ? <div className="big mono"><small>眨眼</small>{blinking.done}/{blinking.total}</div> : paced ? <PhaseClock since={task.phaseSince} /> : null}
+              count={p ? <Countdown task={task} label="距取名启动 · 预计" /> : blinking ? <BigNum label="眨眼" text={`${blinking.done}/${blinking.total}`} /> : paced ? <PhaseClock since={task.phaseSince} /> : null}
               trail={<PhaseTrail task={task} steps={TID_FLOW} />}
               facts={p && (
                 <dl className="metrics">
-                  <div className="metric"><dt>当前 Adv</dt><dd className="num sig">{fmtInt(p.currentAdv)}</dd></div>
+                  <div className="metric"><dt>当前 Adv</dt><dd className="num">{fmtInt(p.currentAdv)}</dd></div>
                   <div className="metric" title={arrive}><dt>预计到达</dt><dd className="num">{arrive?.slice(11) ?? '—'}{arrive && arrive.slice(0, 10) !== fmtDateTime(Date.now()).slice(0, 10) && <small>{arrive.slice(5, 10)}</small>}</dd></div>
                 </dl>
               )}>

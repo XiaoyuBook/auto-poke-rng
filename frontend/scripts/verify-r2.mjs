@@ -9,6 +9,8 @@ mkdirSync(OUT, { recursive: true });
 const b = await chromium.launch({ executablePath: EDGE });
 const results = [];
 const errs = [];
+/** 等流程里的换步动画播完。循环播放的活动提示和随倒计时持续推进的刻度过渡不算。 */
+const settled = (p) => p.waitForFunction(() => !document.querySelector('.flow')?.getAnimations({ subtree: true }).some((a) => a.playState === 'running' && !(a instanceof CSSTransition) && a.effect.getTiming().iterations !== Infinity));
 const check = (name, ok, info = '') => {
   results.push({ name, ok: !!ok, info });
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  ·  ' + info : ''}`);
@@ -505,6 +507,47 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
   check('从校正开始的流程如实标出各步', got.join(' ') === 'skip,todo,cur skip,cur,todo skip,done,done done,done,done', got.join(' '));
   await ctx.close();
 }
+// 流程线点亮的一段要真的看得见：直接取屏幕像素，元素在 DOM 里但被底线盖住时要报错。
+for (const [name, query, at] of [['等待触发', '?scene=waiting&page=hunt', { phase: 'waitTrigger' }], ['TID 等待', '?scene=tid&page=tid', { phase: 'waitTrigger' }], ['捕获', '?scene=capture&page=hunt', { phase: 'capture' }]]) {
+  const { ctx, p } = await open(1000, 720, query);
+  await p.evaluate((at) => window.__store.setState((s) => { const q = s.task.progress; return { task: { ...s.task, ...at, ...(q && { progress: { ...q, waitStartAdv: q.triggerAdv - 100, currentAdv: q.triggerAdv - 40 } }) } }; }), at);
+  await settled(p);
+  await p.waitForTimeout(1000); // 点亮长度的过渡（0.9 秒）
+  const line = await p.locator('.step-line').boundingBox(), fill = await p.locator('.step-fill').boundingBox();
+  const pixel = async (y) => {
+    const url = 'data:image/png;base64,' + (await p.screenshot({ clip: { x: Math.floor(line.x), y: Math.round(y), width: 2, height: 1 } })).toString('base64');
+    return p.evaluate(async (url) => { const im = new Image(); im.src = url; await im.decode(); const c = document.createElement('canvas').getContext('2d'); c.drawImage(im, 0, 0); return Math.max(...[0, 4].map((i) => { const d = c.getImageData(0, 0, 2, 1).data; return d[i + 1] - d[i]; })); }, url);
+  };
+  const lit = await pixel(fill.y + fill.height * 0.7), rest = await pixel(line.y + line.height * 0.95);
+  check(`${name}：流程线点亮到当前进度，没走到的部分不亮`, lit > 40 && rest < 25, JSON.stringify({ lit, rest }));
+  await ctx.close();
+}
+// 闪光停机的登场：剪影阶段光晕还没亮，播完后光晕和立绘都在。目标没有限定闪光时，反查保护仍是因为闪光停机，用闪光配色。
+{
+  const { ctx, p } = await open(1000, 720, '?scene=waiting&page=hunt');
+  await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, phase: 'reverse', progress: undefined, locked: { ...s.task.locked, shiny: 'none' } } })));
+  await settled(p);
+  await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, status: 'stopped', phase: 'idle', report: { runId: s.task.runId, round: 4, suggestions: [], code: 'reverseGuard', title: '反查唯一候选为闪光', detail: '', phase: 'reverse', candidateIds: [], evidence: [] } } })));
+  const glow = () => p.locator('.shiny-art').evaluate((el) => Number(getComputedStyle(el, '::before').opacity));
+  const early = await glow();
+  await settled(p);
+  const late = await glow(), src = await p.locator('.shiny-art img').getAttribute('src').catch(() => ''), sparks = await p.locator('.spark').count();
+  check('闪光停机：光晕随立绘亮起，反查保护用闪光配色', early < 0.2 && late === 1 && sparks > 0 && (!src || src.includes('/shiny/')), JSON.stringify({ early, late, src, sparks }));
+  await ctx.close();
+}
+// 停机候选另行读取，比报告晚到。登场动画还在播时就要对齐，不能等播完才露出这只个体的信息。
+{
+  const { ctx, p } = await open(1000, 720, '?scene=guard&page=hunt');
+  await p.evaluate(() => { const s = window.__store.getState(); window.__stop = s.task; window.__store.setState(() => ({ task: { ...s.task, status: 'running', phase: 'reverse', phaseLabel: '自动反查', report: undefined } })); });
+  await settled(p);
+  await p.evaluate(() => window.__store.setState(() => ({ task: window.__stop })));
+  await p.locator('[data-testid=guard-candidate]').waitFor();
+  await p.waitForTimeout(800);
+  const got = await p.evaluate(() => { const box = (q) => document.querySelector(q).getBoundingClientRect(); const page = box('.live-page'), foot = box('.report-f');
+    return { playing: document.querySelector('.shiny-art').getAnimations({ subtree: true }).some((a) => a.playState === 'running'), hidden: Math.round(box('[data-testid=guard-candidate]').bottom - foot.top), foot: Math.round(foot.bottom - page.bottom) }; });
+  check('停机登场动画还在播时，匹配个体已经露出来', got.playing && got.hidden <= 1 && got.foot <= 1, JSON.stringify(got));
+  await ctx.close();
+}
 // 换步动画只是表现：阶段连着到来、中途打断后，最终画面必须和关掉动效时逐像素位置一致，不留影子和撑高。
 {
   const final = async (motion, gaps) => {
@@ -575,7 +618,7 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
 {
   const { ctx, p } = await open(854, 480, '?scene=waiting&page=hunt');
   const page = p.locator('.live-page');
-  const step = (phase) => p.evaluate((phase) => window.__store.setState((s) => ({ task: { ...s.task, phase } })), phase).then(() => p.waitForTimeout(150));
+  const step = (phase) => p.evaluate((phase) => window.__store.setState((s) => ({ task: { ...s.task, phase } })), phase).then(() => settled(p));
   const top = () => page.evaluate((el) => Math.round(el.scrollTop));
   await page.evaluate((el) => { el.scrollTop = el.scrollHeight; });
   const away = await top();
@@ -592,6 +635,9 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
   await p.locator('[data-testid=guard-candidate]').waitFor();
   await p.waitForTimeout(400);
   const got = await p.evaluate(() => { const c = document.querySelector('[data-testid=guard-candidate]').getBoundingClientRect(), f = document.querySelector('.report-f').getBoundingClientRect(); return { card: c.bottom, foot: f.top }; });
+  // 立绘和光晕只是装饰，不能挡住下面的按钮
+  const clear = await p.locator('.report button').evaluateAll((els) => els.every((el) => { el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }));
+  check('闪光立绘不挡住报告里的按钮', clear);
   check('小窗停机时匹配个体不被按钮栏盖住', got.card <= got.foot + 1, JSON.stringify(got));
   await ctx.close();
 }
@@ -619,7 +665,7 @@ await Promise.all([[1440, 900], [1150, 700], [1100, 720], [1000, 620], [900, 600
     naming: { round: 1, status: 'skippedLate', targetTid: 123, triggerAdv: 393, actualAdv: 400, targetAdv: 511, waitedMs: 1000 },
     report: { runId: s.task.runId, round: 1, suggestions: [], code: 'error', title: '错过触发帧', detail: '本轮已跳过取名动作。', phase: 'naming', candidateIds: [],
       evidence: ['计划触发帧', '实际观察 Adv', '目标 Adv', 'Delay'].map((label) => ({ label, value: '1' })) } } })));
-  await p.waitForTimeout(400);
+  await settled(p);
   const got = await p.evaluate(() => {
     const main = document.querySelector('.run-view');
     const box = document.querySelector('.live-page').getBoundingClientRect();
