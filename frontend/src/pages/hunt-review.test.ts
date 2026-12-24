@@ -86,7 +86,7 @@ const find = (tree: ReactNode, name: string) => nodes(tree).find((node) => node.
 const text = (tree: ReactNode): string => Children.toArray(tree).map((node) => isValidElement<{ children?: ReactNode }>(node) ? text(node.props.children) : String(node)).join('');
 const button = (tree: ReactNode, name: string) => nodes(tree).find((node) => node.type === 'button' && text(node.props.children) === name)!;
 // 配置页的内容按所在位置展开，每个子组件各自保管 Hook。点哪一项就只出现哪一项，和页面上看到的一样。
-const PARTS = new Set(['HuntStage', 'EyeStage', 'ScriptStage', 'LoadError', 'TransitionPart', 'TimingStage', 'SeedStage', 'SyncRow', 'SeedPick', 'SeedMatch', 'SeedParams', 'TargetPanel']);
+const PARTS = new Set(['HuntStage', 'EyeStage', 'ScriptStage', 'LoadError', 'TransitionPart', 'TimingStage', 'SeedStage', 'SyncRow', 'Sentence', 'SeedPick', 'SeedMatch', 'SeedParams', 'TargetPanel']);
 const stubDocument = () => Object.assign(new EventTarget(), { querySelector: () => null, body: {} });
 interface Part { node: Node; draw: ReturnType<typeof mount> }
 function openStage(props: () => Parameters<typeof HuntConfigView>[0]) {
@@ -816,7 +816,25 @@ it.each([
   const marked = ['eye', 'scripts', 'timing', 'more'].filter((topic) => listed(view(), topic).props.className.includes('bad'));
   if (find(view(), 'change-target').props.className.includes('bad')) marked.push('target');
   expect(marked).toEqual(status === 'missing' ? [bad] : []);
-  if (bad === 'timing' && id === 'parameters') expect(text(listed(view(), 'timing'))).toContain('逃跑续搜要靠判闪，阈值不能是 0');
+  if (bad === 'timing' && id === 'parameters') expect(text(listed(view(), 'timing'))).toContain('判闪阈值不能是 0');
+});
+
+// 清单里一项是一句话：缺的那半句单独标橙，没缺的只说例外，过场和逃跑续搜用了才提。
+it.each(Array.from({ length: 64 }, (_, i) => i))('「脚本」那句话和选了哪些脚本一致 组合 %i', async (mask) => {
+  const backend = new SampleBackend(), on = (bit: number) => !!(mask & (1 << bit));
+  const picked = { seed: on(0), advance: on(1), reverse: on(2), shiny: on(3), transition: on(4) }, escape = on(5);
+  replayHuntChecks(backend, () => (['seed', 'shiny'] as const).map((id) => ({ id, label: id, group: 'script' as const, required: true, status: picked[id] ? 'ok' as const : 'missing' as const, why: '还没选' })));
+  disconnect = connectBackend(backend);
+  setState(() => ({ connected: true, seedConfigs: backend.seedConfigs }));
+  const base = readyHunt(backend), cfg: HuntConfig = { ...base, escapeContinue: escape };
+  cfg.scripts = { ...base.scripts, ...Object.fromEntries(Object.entries(picked).map(([slot, yes]) => [slot, yes ? `${slot}用.txt` : null])) };
+  const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
+  view();
+  await vi.advanceTimersByTimeAsync(300);
+  const item = listed(view(), 'scripts'), lost = [!picked.seed && '测种', !picked.shiny && '撞闪'].filter(Boolean);
+  const off = [!picked.advance && '过帧', !picked.reverse && '反查'].filter(Boolean);
+  expect(text(item)).toBe('脚本' + [lost.length && `还缺${lost.join('、')}`, picked.shiny && '撞闪用shiny用', off.length ? `没选${off.join('、')}` : '其余已选好', picked.transition && '有过场', escape && '逃跑续搜'].filter(Boolean).join('，'));
+  expect(nodes(item).filter((node) => node.props.className === 'no').map((node) => text(node).replace('，', ''))).toEqual(lost.length ? [`还缺${lost.join('、')}`] : []);
 });
 
 // 原反例：选好的脚本文件被移走后，那一格写成「缺测种配置」，标题仍说正在用它。

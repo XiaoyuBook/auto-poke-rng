@@ -172,7 +172,7 @@ try {
         const box = (el) => el.getBoundingClientRect(), shown = (el) => box(el).width > 0 && box(el).height > 0;
         const scroller = (el) => { for (let at = el.parentElement; at; at = at.parentElement) if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return true; return false; };
         const outside = (el) => { const r = box(el); return r.left < -1 || r.right > innerWidth + 1 || ((r.top < -1 || r.bottom > innerHeight + 1) && !scroller(el)); };
-        const cut = [...document.querySelectorAll('.hs-go b, .hs-go small, .hs-list b, .ab-opts button')].filter((el) => shown(el) && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent);
+        const cut = [...document.querySelectorAll('.hs-go b, .hs-go small, .hs-list .v > span, .ab-opts button')].filter((el) => shown(el) && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent);
         return {
           wide: document.documentElement.scrollWidth - innerWidth,
           outside: [...document.querySelectorAll('.hs button, .hs input, .hs select, .hs-list button, .hs-go button')].filter((el) => shown(el) && !el.closest('[hidden]') && outside(el)).map((el) => el.dataset.testid ?? el.textContent.slice(0, 12)),

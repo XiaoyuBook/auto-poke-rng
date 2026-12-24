@@ -252,7 +252,7 @@ const pickSeed = async (p, id, name) => {
   await pickSeed(p, 'seed-config', 'lake');
   await p.waitForTimeout(200);
   const sum = [other, await p.locator('[data-testid=par-threshold]').inputValue(), await p.locator('[data-testid=stage-list] [data-topic=eye]').innerText()];
-  check('切走再选回，阈值跟着换', sum[0] === '0.8' && sum[1] === '0.82' && sum[2].includes('config_lake') && sum[2].includes('阈值 0.82'), sum.join(' | ').replace(/\n/g, ' '));
+  check('切走再选回，阈值跟着换', sum[0] === '0.8' && sum[1] === '0.82' && sum[2].includes('config_lake'), sum.join(' | ').replace(/\n/g, ' '));
   // 手动测种页看到同一份配置
   await p.evaluate(() => window.__store.setState(() => ({ nav: { page: 'capture', seq: Date.now() } })));
   await p.waitForTimeout(500);

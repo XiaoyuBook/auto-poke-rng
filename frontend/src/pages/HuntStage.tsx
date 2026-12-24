@@ -30,6 +30,15 @@ type SlotKey = 'seed' | 'advance' | 'transition' | 'shiny' | 'reverse' | 'escape
 const file = (name?: string | null) => name?.replace(/\.(txt|json|ecs)$/i, '') ?? '';
 const frames = (n: number) => (n >= 10000 ? `${+(n / 10000).toFixed(2)} 万帧` : `${fmtInt(n)} 帧`);
 
+/** 半句话。`bad` 标出有问题、要点进去改的那半句。 */
+type Say = string | false | undefined | { bad: string };
+const bad = (text: string) => ({ bad: text });
+/** 一项设置写成一句话。放不下时在逗号后换行，不从半句中间断开。 */
+function Sentence({ say, sep }: { say: Say[]; sep: string }) {
+  const parts = say.filter((x): x is string | { bad: string } => !!x);
+  return <span className="v num">{parts.map((x, i) => <span key={i} className={typeof x === 'string' ? undefined : 'no'}>{typeof x === 'string' ? x : x.bad}{i < parts.length - 1 && sep}</span>)}</span>;
+}
+
 /** 一轮里先后用到的脚本。过场和逃跑多数玩家不用。 */
 const SLOTS: [SlotKey, string, ScriptFile['category']][] = [
   ['seed', '测种', 'seed'], ['advance', '过帧', 'advance'], ['transition', '过场', 'transition'],
@@ -110,16 +119,20 @@ export function HuntStage(p: StageProps) {
   const via = p.byId('transitionConfig');
   if (via?.required && via.status === 'missing') lost.push('过场的测种配置');
   else if (p.badTime && p.badTime !== p.eyeId) lost.push('过场的时间延迟');
-  const extra = SLOTS.filter(([k]) => k !== 'shiny' && k !== 'escape' && cfg.scripts[k]).map(([, l]) => l);
+  // 其余脚本只说例外：都选了就一句带过，少了哪个才点名。
+  const off = SLOTS.filter(([k, l]) => ['seed', 'advance', 'reverse'].includes(k) && !cfg.scripts[k] && !lost.includes(l)).map(([, l]) => l);
   const changed = [cfg.wakeBeforeCapture === false && '不唤醒画面',
     ...(starter ? [] : [cfg.maxWait !== 300 && `最多等 ${frames(cfg.maxWait)}`, (cfg.reverseWindow ?? 500) !== 500 && `反查窗口 ${fmtInt(cfg.reverseWindow ?? 500)} 帧`,
-      (cfg.correction.maxAdv !== 900_000 || cfg.correction.attempts !== 2 || cfg.correction.onFail !== 'nextRound' || cfg.transitionReserve !== 500_000) && '校正改过'])].filter(Boolean).join('，');
-  const items: { id: Topic; label: string; value: string; note: string }[] = [
-    ...(cfg.start === 'correction' ? [{ id: 'seed' as const, label: 'Seed', value: cfg.existingSeed?.seed0 || '还没填', note: cfg.existingSeed?.seed1 || '从已有的 Seed 接着跑' }] : []),
-    { id: 'eye', label: '测种配置', value: file(p.eyeId), note: !eye ? '找不到这份配置' : p.badTime === p.eyeId ? '时间延迟没填好' : p.bad.eye ? p.byId('seedConfig')?.detail ?? p.byId('seedConfig')?.why ?? '还不能用' : `${eye.npc} 个 NPC，阈值 ${eye.threshold.toFixed(2)}${drafts[eye.id] ? '，改过' : ''}` },
-    { id: 'scripts', label: '脚本', value: starter ? '用内置的' : lost.length ? `还缺${lost.join('、')}` : cfg.scripts.shiny ? `撞闪用${file(cfg.scripts.shiny)}` : '还没选撞闪脚本', note: starter ? '御三家全自动，不用选' : `${extra.join('、')}${extra.length ? '已选好' : '其余都没选'}${cfg.escapeContinue ? '，逃跑续搜' : ''}` },
-    { id: 'timing', label: '时机', value: `delay ${p.delay.nextEstimate}`, note: p.zeroNeed ? (starter ? '判闪阈值不能是 0' : '逃跑续搜要靠判闪，阈值不能是 0') : p.threshold === 0 ? '不自动判闪' : `满 ${p.threshold.toFixed(2)} 秒算出闪` },
-    { id: 'more', label: '其他', value: starter ? (cfg.autoRecordOnShiny ? '出闪录像' : '出闪不录像') : `搜 ${frames(cfg.range)}`, note: [!starter && (cfg.autoRecordOnShiny ? '出闪录像' : '出闪不录像'), changed].filter(Boolean).join('，') || '其余是默认值' },
+      (cfg.correction.maxAdv !== 900_000 || cfg.correction.attempts !== 2 || cfg.correction.onFail !== 'nextRound' || cfg.transitionReserve !== 500_000) && '校正改过'])];
+  // 清单里每一项是一句话，用逗号连起来。只有出问题的那半句变橙。
+  const eyeBad = !eye ? '找不到这份配置' : p.badTime === p.eyeId ? '时间延迟没填好' : p.bad.eye ? p.byId('seedConfig')?.detail ?? p.byId('seedConfig')?.why ?? '还不能用' : '';
+  const items: { id: Topic; label: string; say: Say[] }[] = [
+    ...(cfg.start === 'correction' ? [{ id: 'seed' as const, label: 'Seed', say: cfg.existingSeed?.seed0 ? [cfg.existingSeed.seed0, cfg.existingSeed.seed1] : [bad('还没填')] }] : []),
+    { id: 'eye', label: '测种配置', say: [file(p.eyeId), eyeBad ? bad(eyeBad) : !!eye?.npc && `${eye.npc} 个 NPC`, !!eye && !!drafts[eye.id] && '改过'] },
+    { id: 'scripts', label: '脚本', say: starter ? ['用内置的，不用选'] : [lost.length > 0 && bad(`还缺${lost.join('、')}`), !!cfg.scripts.shiny && !lost.includes('撞闪') && `撞闪用${file(cfg.scripts.shiny)}`,
+      off.length === 3 ? '其余都没选' : off.length ? `没选${off.join('、')}` : '其余已选好', !!cfg.scripts.transition && '有过场', cfg.escapeContinue && '逃跑续搜'] },
+    { id: 'timing', label: '时机', say: [`delay ${p.delay.nextEstimate}`, p.zeroNeed ? bad('判闪阈值不能是 0') : p.threshold === 0 ? '不自动判闪' : `满 ${p.threshold.toFixed(2)} 秒算出闪`] },
+    { id: 'more', label: '其他', say: [!starter && `搜 ${frames(cfg.range)}`, cfg.autoRecordOnShiny ? '出闪录像' : '出闪不录像', ...changed] },
   ];
 
   return (
@@ -176,7 +189,7 @@ export function HuntStage(p: StageProps) {
             {items.map((it) => (
               <li key={it.id}>
                 <button className={(topic === it.id ? 'on' : '') + (p.bad[it.id] ? ' bad' : '')} aria-expanded={topic === it.id} onClick={(e) => { byKey.current = !e.detail; if (topic === it.id) back(); else setTopic(it.id); }} data-topic={it.id} data-tour={`hunt-item-${it.id}`}>
-                  <span className="k">{it.label}</span><span className="v"><b className="num">{it.value}</b><small className="num">{it.note}</small></span><I.chevron s={14} />
+                  <span className="k">{it.label}</span><Sentence say={it.say} sep={it.id === 'seed' ? ' ' : '，'} />
                 </button>
               </li>
             ))}
@@ -391,7 +404,7 @@ function TimingStage({ p, flash }: { p: StageProps; flash: number }) {
       <div className="hs-now hs-now2">
         <BigNum value={need} digits={2} min={starter ? 0.05 : 0} max={300} label="判闪阈值（秒）" onChange={setNeed} onFocus={keep} onUndo={undo} testId="shiny-num" />
         {/* SPEC-12：御三家看的第二段是战斗按钮，托管与否都一样。 */}
-        <div className="bd-text"><h2>{need === 0 ? '不自动判闪' : '秒算出闪'}</h2><p>{need === 0 ? '撞闪和反查照常，只是不会自己停下来' : `${p.canStarter ? '从放出精灵到出现战斗按钮' : '两段出场文字'}隔满这么久就停机${starter ? '' : '，填 0 不判'}`}</p></div>
+        <div className="bd-text"><h2>{need === 0 ? '不自动判闪' : '秒算出闪'}</h2><p className={p.zeroNeed ? 'warn-t' : undefined}>{p.zeroNeed ? `${starter ? '御三家全自动' : '逃跑续搜'}要靠判闪，不能填 0` : need === 0 ? '撞闪和反查照常，只是不会自己停下来' : `${p.canStarter ? '从放出精灵到出现战斗按钮' : '两段出场文字'}隔满这么久就停机${starter ? '' : '，填 0 不判'}`}</p></div>
         <Steps value={need} by={0.05} min={starter ? 0.05 : 0} max={300} digits={2} onChange={setNeed} what="判闪阈值" />
       </div>
       <BeadField colors={Array.from({ length: Math.min(10, Math.ceil(need)) }, () => GOLD)} last={need > 10 ? 1 : need - Math.ceil(need) + 1} rows={1} cols={10} className="hs-secs" />
