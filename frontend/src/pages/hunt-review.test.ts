@@ -69,7 +69,7 @@ function mount(fn: () => ReactNode) {
 
 type Node = ReactElement<Record<string, any>>;
 // 运行页的流程把各步结果、展开的步骤和报告放在属性里，查找时一并展开。
-const slotted = (props: Record<string, any>) => [props.active, props.report, props.count, props.facts, props.tile, props.meta, props.lead, ...Object.values(props.results ?? {}) as ReactNode[]];
+const slotted = (props: Record<string, any>) => [props.active, props.report, props.count, props.facts, props.tile, props.meta, props.lead, props.head, props.notice, props.now, isValidElement(props.delay) && props.delay, ...Object.values(props.results ?? {}) as ReactNode[]];
 function nodes(tree: ReactNode): Node[] {
   return Children.toArray(tree).flatMap((node) => isValidElement<Record<string, any>>(node) ? [node, ...nodes(node.props.children), ...slotted(node.props).flatMap(nodes)] : []);
 }

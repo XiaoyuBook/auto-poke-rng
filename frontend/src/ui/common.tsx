@@ -26,7 +26,7 @@ export function Num({ v, className }: { v?: number | null; className?: string })
   return <span className={'num ' + (className ?? '')}>{fmtInt(v)}</span>;
 }
 
-interface LoadedSprite { image: HTMLImageElement; bounds: Bounds; tint: Tint | null }
+export interface LoadedSprite { image: HTMLImageElement; bounds: Bounds; tint: Tint | null }
 
 // 同一张精灵图只解码、扫描一次。失败的结果也缓存，避免列表里反复请求缺失的图。
 const spriteCache = new Map<string, Promise<LoadedSprite | null>>();
@@ -77,6 +77,12 @@ export function Sprite({ id, size, label, shiny }: { id: number; size?: 'sm' | '
   const name = label ?? spName(id);
   return <img className={'sprite home ' + (size ?? '')} src={url} alt={shiny ? `${name}（闪光）` : name} draggable={false} decoding="async"
     onError={() => { homeMissing.add(url); setFailed(url); }} />;
+}
+
+/** 取画布要用的精灵图：优先 HOME 立绘，本机没有时退回像素图标，两者都没有时为空。 */
+export function loadArt(id: number, shiny?: boolean): Promise<LoadedSprite | null> {
+  const url = homeUrl(id, shiny);
+  return (homeMissing.has(url) ? Promise.resolve(null) : loadSprite(url)).then((art) => art ?? loadSprite(spriteUrl(id)));
 }
 
 /** 像素图标：裁掉透明边后按整数倍放大并居中，保持像素清晰。 */
@@ -133,10 +139,7 @@ export function TargetTint({ id, shiny }: { id?: number; shiny?: boolean }) {
     };
     if (!id) apply(BRAND_TINT);
     else {
-      const url = homeUrl(id, shiny);
-      void (homeMissing.has(url) ? Promise.resolve(null) : loadSprite(url))
-        .then((art) => art ?? loadSprite(spriteUrl(id)))
-        .then((art) => { if (alive) apply(art?.tint ?? BRAND_TINT); });
+      void loadArt(id, shiny).then((art) => { if (alive) apply(art?.tint ?? BRAND_TINT); });
     }
     return () => { alive = false; };
   }, [id, shiny]);

@@ -41,6 +41,12 @@ export function fmtDuration(ms: number, tenths = true): string {
   return `${neg ? '−' : ''}${mm}:${String(s).padStart(2, '0')}${tenths ? '.' + d : ''}`;
 }
 
+/** 大数字用的已用时间：不满一分钟只写秒数，之后写成 1:05。 */
+export function fmtClockSpan(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return s < 60 ? String(s) : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 export function fmtElapsed(ms: number) {
   const s = Math.floor(ms / 1000);
   if (s < 60) return `${s} 秒`;

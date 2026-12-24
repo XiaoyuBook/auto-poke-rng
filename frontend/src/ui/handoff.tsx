@@ -3,7 +3,7 @@ import { setUi } from '../store';
 import { Sprite } from './common';
 
 // 服务端渲染（测试）没有布局副作用，改用 useEffect 避免告警。
-const useDomLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+export const useDomLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /** 同名元素上一次卸载时的位置与时刻，供接手的元素从那里展开。 */
 const lastBoxes = new Map<string, { rect: DOMRect; at: number }>();

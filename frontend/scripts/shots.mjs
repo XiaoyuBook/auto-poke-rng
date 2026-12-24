@@ -147,8 +147,8 @@ async function noHScroll(p, label) {
 // ─────────────── 3. 等待目标帧时去看别的，回来仍是最新进度 ───────────────
 {
   const p = await open('waiting');
-  await p.waitForSelector('[data-testid=adv-axis]');
-  const adv0 = num(await p.locator('.metric', { hasText: '当前 Adv' }).locator('dd').innerText());
+  await p.waitForSelector('[data-testid=countdown]');
+  const adv0 = num(await text(p, '[data-testid=cur-adv]'));
   const cd0 = await text(p, '[data-testid=countdown]');
   await shot(p, '03a-waiting-trigger');
   await p.click('[data-nav=static]');
@@ -161,13 +161,15 @@ async function noHScroll(p, label) {
   await p.locator('[data-nav=records]').waitFor();
   await shot(p, '03c-away-records');
   await p.click('[data-testid=beacon]');
-  await p.waitForSelector('[data-testid=adv-axis]');
-  const adv1 = num(await p.locator('.metric', { hasText: '当前 Adv' }).locator('dd').innerText());
+  await p.waitForSelector('[data-testid=countdown]');
+  const adv1 = num(await text(p, '[data-testid=cur-adv]'));
   const cd1 = await text(p, '[data-testid=countdown]');
-  const tl = await text(p, '[data-tour=run-timeline] [aria-current=step]');
+  await shot(p, '03d-back-latest');
+  await p.click('[data-testid=run-detail]');
+  const tl = await text(p, '.run-detail [aria-current=step]');
   check('返回任务页：当前 Adv 已推进、倒计时已减少', adv0 === 2180 && adv1 === 2260 && adv1 > adv0 && /\d\d:\d\d\.\d/.test(cd1) && cd1.slice(-7) < cd0.slice(-7), `Adv ${adv0} → ${adv1}；倒计时 ${cd0.split('\n').pop()} → ${cd1.split('\n').pop()}`);
   check('返回任务页：本轮经过完整保留（含同轮重搜）', tl.includes('同轮重新搜索') && tl.includes('等待触发帧'), tl.replace(/\s+/g, ' '));
-  await shot(p, '03d-back-latest');
+  await shot(p, '03e-round-detail');
   await p.context().close();
 }
 
@@ -175,6 +177,8 @@ async function noHScroll(p, label) {
 // 数字、标签的实际位置及条带宽度。能看到进度轴并不代表它显示了正确的等待区间。
 for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '运行取名脚本']]) {
   const p = await open(scene, [854, 480]);
+  // 定点运行页的进度轴在本轮详情里。
+  if (scene === 'waiting') await p.click('[data-testid=run-detail]');
   const axis = p.getByTestId('adv-axis');
   await axis.waitFor();
   const failures = [];
@@ -364,27 +368,26 @@ for (const [w, h] of [
   await p.context().close();
 
   p = await open('waiting', [w, h]);
-  await p.waitForSelector('[data-testid=adv-axis]');
+  await p.waitForSelector('[data-testid=countdown]');
   await noHScroll(p, `${tag} 等待触发帧`);
   const stopBox = await p.locator('[data-testid=stop]').boundingBox();
   check(`${tag}：停止按钮在首屏可见`, stopBox && stopBox.y + stopBox.height <= h, JSON.stringify(stopBox));
   const cdBox = await p.locator('[data-testid=countdown]').boundingBox();
   check(`${tag}：倒计时在首屏可见`, cdBox && cdBox.y + cdBox.height <= h);
-  // 运行页首屏：正在进行的一步、页首、画面和日志都看得全且互不重叠。窗口够高时整条流程和前几轮也不用滚动。
-  const fit = await p.evaluate(async (tall) => {
+  // 运行页首屏：页首、个体、大数字、步骤、珠子、前几轮、画面和日志都看得全且互不重叠，两种窗口都不用滚动。
+  const fit = await p.evaluate(async () => {
     // 监看栏滑入期间的坐标不作数
     await Promise.all(document.querySelector('.mon-wrap').getAnimations().map((a) => a.finished));
     const box = document.querySelector('.live-page').getBoundingClientRect();
-    const inPage = ['.run-head', '.step.cur', ...(tall ? ['.flow', '.past .round'] : [])];
+    const inPage = ['.run-head', '.bd-facts', '.bd-now', '.bd-steps', '.bd-field', '.bd-foot'];
     const parts = [...inPage, '.mon-video .stage', '.mon-wrap .log-list'].map((q) => [q, document.querySelector(q).getBoundingClientRect()]);
     const bad = parts.filter(([q, r]) => r.width < 120 || r.height < 20 || r.bottom > innerHeight + 1 || r.right > innerWidth + 1
       || (inPage.includes(q) && (r.top < box.top - 1 || r.bottom > box.bottom + 1 || r.right > box.right + 1))).map(([q]) => q);
-    const flat = parts.filter(([q]) => q !== '.step.cur' || !tall);
-    flat.forEach(([a, r], i) => flat.slice(i + 1).forEach(([b, s]) => {
+    parts.forEach(([a, r], i) => parts.slice(i + 1).forEach(([b, s]) => {
       if (Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 1) bad.push(`${a}×${b}`);
     }));
     return bad;
-  }, h >= 720);
+  });
   check(`${tag}：运行页首屏看得到当前一步、画面和日志`, !fit.length, JSON.stringify(fit));
   await shot(p, `06-${tag}-waiting`);
   await p.context().close();
@@ -424,12 +427,12 @@ for (const [w, h] of [
 
   p = await open('starter');
   await p.waitForSelector('[data-testid=hunt-run]');
-  await p.locator('[data-testid=adv-axis]').waitFor();
-  check('御三家正在运行并显示选择倒计时', (await text(p, '[data-testid=headline]')).includes('等待选择时机') && await p.locator('[data-testid=countdown]').isVisible());
+  await p.locator('[data-testid=countdown]').waitFor();
+  check('御三家正在运行并显示选择倒计时', (await text(p, '[data-testid=headline]')).includes('帧后选择精灵') && await p.locator('[data-testid=countdown]').isVisible());
   await shot(p, '07-starter-running');
   await p.context().close();
 
-  for (const [scene, selector, expected] of [['capture', '[data-tour=run-hero] .big', '17/40'], ['ocr', '[data-testid=headline]', 'OCR 判闪'], ['starterUnknown', '[data-testid=stop-report]', '未识别到战斗按钮']]) {
+  for (const [scene, selector, expected] of [['capture', '[data-tour=run-hero]', '/ 40'], ['ocr', '[data-testid=headline]', 'OCR 判闪'], ['starterUnknown', '[data-testid=stop-report]', '未识别到战斗按钮']]) {
     p = await open(scene);
     const value = await text(p, selector);
     check(`场景 ${scene} 显示${expected}`, value.includes(expected));
@@ -464,7 +467,7 @@ for (const [w, h] of [
   await p.context().close();
 
   p = await open('waiting', [1440, 900]);
-  await p.waitForSelector('[data-testid=adv-axis]');
+  await p.waitForSelector('[data-testid=countdown]');
   await p.waitForTimeout(800);
   await shot(p, '08-wide-docked-monitor');
   await p.context().close();

@@ -452,10 +452,16 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
     return route.fulfill(art ? { contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>' } : { contentType: 'text/html', body: '<p>none</p>' });
   });
   await p.goto(BASE + '?scene=waiting&page=hunt');
-  const tile = p.locator('.run-tile');
+  const tile = p.locator('.bd-tile');
   await tile.locator(art ? 'img.sprite.home' : 'canvas.sprite').waitFor({ timeout: 5000 }).catch(() => {});
   const got = { img: await tile.locator('img').count(), canvas: await tile.locator('canvas').count(), asked: [...new Set(asked)] };
-  check(`运行页图标（${name}）`, got.img === (art ? 1 : 0) && got.canvas === (art ? 0 : 1) && got.asked.some((u) => u.endsWith('/home/shiny/493.webp')), JSON.stringify(got));
+  // 运行时画普通配色、出闪后换闪光配色，两张都要备好；配置页的图标按条件只用闪光那张。
+  check(`运行页图标（${name}）`, got.img === (art ? 1 : 0) && got.canvas === (art ? 0 : 1) && ['/home/493.webp', '/home/shiny/493.webp'].every((q) => got.asked.some((u) => u.endsWith(q))), JSON.stringify(got));
+  await p.goto(BASE + '?scene=setup&page=hunt');
+  const icon = p.locator('[data-tour=hunt-group-target]');
+  await icon.locator(art ? 'img.sprite.home' : 'canvas.sprite').first().waitFor({ timeout: 5000 }).catch(() => {});
+  const src = await icon.locator('img.sprite.home').first().getAttribute('src', { timeout: 500 }).catch(() => null), pixel = await icon.locator('canvas.sprite').count();
+  check(`配置页图标（${name}）`, art ? !!src?.endsWith('/home/shiny/493.webp') : pixel > 0, JSON.stringify({ src, pixel }));
   await ctx.close();
 }
 
@@ -498,18 +504,18 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
 {
   const { ctx, p } = await open(1000, 720, '?scene=capture&page=hunt');
   await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, phase: 'idle', capture: undefined } })));
-  check('任务已开始、阶段未到时说明正在准备', await p.locator('.run-view').getByText('正在准备').isVisible());
+  check('任务已开始、阶段未到时说明正在准备', await p.locator('.bd').getByText('正在准备').first().isVisible());
   // 首轮从校正开始时先定位再搜索：搜索不能提前打勾，也不能说成跳过；第二轮起测种照常执行。
-  const states = async (round, phase, locked) => { await p.evaluate(([round, phase, locked]) => window.__store.setState((s) => ({ task: { ...s.task, startPoint: 'correction', round, phase, searchSnapshot: undefined, locked: locked ? { id: '1', adv: 5, species: 493, shiny: 'square', nature: '内敛', ivs: [1, 1, 1, 1, 1, 1] } : undefined } })), [round, phase, locked]); await p.waitForTimeout(60); return p.locator('.flow > .step').evaluateAll((els) => els.slice(0, 3).map((e) => e.className.split(' ')[1]).join()); };
+  const states = async (round, phase, locked) => { await p.evaluate(([round, phase, locked]) => window.__store.setState((s) => ({ task: { ...s.task, startPoint: 'correction', round, phase, searchSnapshot: undefined, locked: locked ? { id: '1', adv: 5, species: 493, shiny: 'square', nature: '内敛', ivs: [1, 1, 1, 1, 1, 1] } : undefined } })), [round, phase, locked]); await p.waitForTimeout(60); return p.locator('.bd-steps > li').evaluateAll((els) => els.slice(0, 3).map((e) => e.classList[0]).join()); };
   const got = [await states(1, 'correction', false), await states(1, 'search', false), await states(1, 'waitTrigger', true), await states(2, 'waitTrigger', true)];
   check('从校正开始的流程如实标出各步', got.join(' ') === 'skip,todo,cur skip,cur,todo skip,done,done done,done,done', got.join(' '));
   await ctx.close();
 }
-// 换步动画只是表现：阶段连着到来、中途打断后，最终画面必须和关掉动效时逐像素位置一致，不留影子和撑高。
+// 展开式流程是 TID 的主画面，换步动画在那里验证。换步动画只是表现：阶段连着到来、中途打断后，最终画面必须和关掉动效时逐像素位置一致，不留影子和撑高。
 {
   const final = async (motion, gaps) => {
-    const { ctx, p } = await open(1000, 720, `?scene=waiting&page=hunt&motion=${motion}`);
-    const phases = ['search', 'advance', 'waitTrigger', 'ocr', 'seedScript', 'reverse'];
+    const { ctx, p } = await open(1000, 720, `?scene=tid&page=tid&motion=${motion}`);
+    const phases = ['search', 'advance', 'waitTrigger', 'naming', 'seedScript', 'search'];
     let ghosts = 0;
     for (const [i, phase] of phases.entries()) {
       await p.evaluate((phase) => window.__store.setState((s) => ({ task: { ...s.task, phase, phaseLabel: phase, phaseSince: null, progress: undefined } })), phase);
@@ -527,7 +533,7 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
     JSON.stringify([still, slow, quick].map(({ left, min, ghosts, boxes }) => ({ left, min, ghosts, same: boxes === still.boxes }))));
 }
 {
-  const { ctx, p } = await open(1000, 720, '?scene=capture&page=hunt&motion=3');
+  const { ctx, p } = await open(1000, 720, '?scene=tid&page=tid&motion=3');
   const phase = (phase, more = {}) => p.evaluate(([phase, more]) => window.__store.setState((s) => ({ task: { ...s.task, phase, phaseLabel: `阶段 ${phase}`, capture: undefined, progress: undefined, ...more } })), [phase, more]);
   // 同一步里换阶段、停机：淡出的是旧内容。React 会复用节点改写文字，影子留晚了就成了新内容。
   await phase('seedScript');
@@ -537,12 +543,12 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
   await p.waitForTimeout(2600);
   await phase('idle', { status: 'stopped', report: { runId: 'x', round: 4, suggestions: [], code: 'user', title: '已停止', detail: '', phase: 'capture', candidateIds: [], evidence: [] } });
   const second = await p.locator('.step-ghost').textContent().catch(() => '');
-  check('换步时淡出的是旧内容', first.includes('阶段 seedScript') && !first.includes('捕获') && second.includes('捕获 Seed') && !second.includes('已停止'), JSON.stringify({ first, second }));
+  check('换步时淡出的是旧内容', first.includes('阶段 seedScript') && !first.includes('捕获') && second.includes('阶段 capture') && !second.includes('已停止'), JSON.stringify({ first, second }));
   await ctx.close();
 }
 {
   // 后端先报等待触发，紧接着才给首份倒计时：卡片要一路长到最终高度，不能播完再跳一截。
-  const { ctx, p } = await open(1000, 720, '?scene=waiting&page=hunt&motion=2');
+  const { ctx, p } = await open(1000, 720, '?scene=tid&page=tid&motion=2');
   const jump = await p.evaluate(async () => {
     const st = window.__store, progress = st.getState().task.progress;
     const set = (patch) => st.setState((s) => ({ task: { ...s.task, ...patch } }));
@@ -569,11 +575,15 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
   await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, status: 'stopped', phase: 'idle', progress: undefined,
     report: { runId: s.task.runId, round: 4, suggestions: [], code: 'shinyUnknown', outcome: 'unknown', title: '未能完成自动判闪', detail: '', phase: 'ocr', candidateIds: [], evidence: [] } } })));
   await p.waitForTimeout(200);
+  await p.click('[data-testid=run-detail]');
   check('判定未知停机时仍列出判闪阈值', /阈值 \d/.test(await p.locator('[data-step=ocr]').innerText()));
   await ctx.close();
 }
 {
-  const { ctx, p } = await open(854, 480, '?scene=waiting&page=hunt');
+  const { ctx, p } = await open(854, 480, '?scene=tid&page=tid');
+  // 样例的 TID 只跑过一轮，补足前几轮让页面长到需要滚动。
+  await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, round: 9, history: Array.from({ length: 8 }, (_, i) => ({ runId: s.task.runId, round: 8 - i, kind: 'tid', outcome: 'notShiny', startedAt: 1, endedAt: 60_000, frozen: { delay: 50, strategy: 'fixed', scriptWaitFrames: 0 }, warnings: [], candidateCount: 0, researchCount: 0 })) } })));
+  await p.waitForTimeout(200);
   const page = p.locator('.live-page');
   const step = (phase) => p.evaluate((phase) => window.__store.setState((s) => ({ task: { ...s.task, phase } })), phase).then(() => p.waitForTimeout(150));
   const top = () => page.evaluate((el) => Math.round(el.scrollTop));
@@ -582,7 +592,7 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
   await step('search');
   const kept = await top();
   await page.evaluate((el) => { el.scrollTop = 0; });
-  await step('ocr');
+  await step('waitTrigger');
   const followed = await page.evaluate((el) => { const r = el.querySelector('.step.cur').getBoundingClientRect(), b = el.getBoundingClientRect(); return r.top >= b.top && r.bottom <= b.bottom + 1; });
   check('换步时跟随当前一步，翻到前几轮时不打断', away > 60 && kept > 0 && followed, JSON.stringify({ away, kept, followed }));
   await ctx.close();
@@ -593,6 +603,51 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
   await p.waitForTimeout(400);
   const got = await p.evaluate(() => { const c = document.querySelector('[data-testid=guard-candidate]').getBoundingClientRect(), f = document.querySelector('.report-f').getBoundingClientRect(); return { card: c.bottom, foot: f.top }; });
   check('小窗停机时匹配个体不被按钮栏盖住', got.card <= got.foot + 1, JSON.stringify(got));
+  await ctx.close();
+}
+await Promise.all([[1000, 720], [854, 480], [1440, 900]].map(async ([w, h]) => {
+  // 精灵停在标题旁时标题右移，不能盖住停止按钮；运行很久、文字最长时也一样。
+  const { ctx, p } = await open(w, h, '?scene=capture&page=hunt');
+  await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, phase: 'seedScript', capture: undefined, locked: undefined, startedAt: Date.now() - 40_000_000 } })));
+  await p.waitForTimeout(900);
+  const got = await p.evaluate(() => {
+    const stop = document.querySelector('[data-testid=stop]'), r = stop.getBoundingClientRect(), box = document.querySelector('.live-page').getBoundingClientRect();
+    return { free: [0.03, 0.25, 0.5, 0.97].every((k) => stop.contains(document.elementFromPoint(r.left + r.width * k, r.top + r.height / 2))), in: r.right <= box.right && r.bottom <= box.bottom, away: document.querySelector('.bd').dataset.away };
+  });
+  check(`${w}×${h} 停止按钮不被标题盖住`, got.free && got.in && got.away === 'false', JSON.stringify(got));
+  await shot(p, `45-stop-${w}`);
+  await ctx.close();
+}));
+{
+  // 轮次多到放不下时，每跑完一轮只有新的那颗等珠子落位，其余的一直看得见，键盘焦点也不丢。
+  const { ctx, p } = await open(1000, 720, '?scene=waiting&page=hunt');
+  const round = (n) => p.evaluate((n) => window.__store.setState((s) => { const base = s.task.summary; return { task: { ...s.task, round: n, summary: { ...base, round: n },
+    history: Array.from({ length: n - 1 }, (_, i) => ({ ...base, round: n - 1 - i, outcome: 'notShiny', actualDelay: 100, startedAt: 1, endedAt: 60_000 })) } }; }), n);
+  const seen = () => p.locator('.bd-round[data-round]').evaluateAll((els) => els.map((el) => `${el.dataset.round}:${Number(getComputedStyle(el).opacity) > 0.9 ? 1 : 0}`).join(' '));
+  await round(9);
+  await p.waitForTimeout(2200);
+  const got = [await seen()];
+  await p.locator('.bd-round[data-round="8"]').focus();
+  for (const n of [10, 11]) { await round(n); await p.waitForTimeout(300); got.push(await seen()); await p.waitForTimeout(2000); }
+  got.push(await seen(), await p.evaluate(() => document.activeElement?.getAttribute('data-round')));
+  check('换轮时前几轮不闪空', got.join('|') === '4:1 5:1 6:1 7:1 8:1|5:1 6:1 7:1 8:1 9:0|6:1 7:1 8:1 9:1 10:0|6:1 7:1 8:1 9:1 10:1|8', got.join(' | '));
+  await ctx.close();
+}
+{
+  // 停机结果要立刻看到：详情开着时停机，弹窗自己关掉，报告和返回按钮都在画面里。
+  const { ctx, p } = await open(854, 480, '?scene=ocr&page=hunt');
+  await p.click('[data-testid=run-detail]');
+  const opened = await p.locator('.run-detail').count();
+  await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, status: 'stopped', progress: undefined,
+    report: { runId: s.task.runId, round: 4, suggestions: [], code: 'shinyFound', outcome: 'shiny', title: '出闪了！', detail: '两段出场文字间隔达到阈值。', phase: 'ocr', candidateIds: [], evidence: Array.from({ length: 6 }, (_, i) => ({ label: `证据 ${i}`, value: '1' })) } } })));
+  await p.waitForTimeout(1500);
+  const got = await p.evaluate(() => { const box = document.querySelector('.live-page').getBoundingClientRect(), r = document.querySelector('.report-f .btn.primary').getBoundingClientRect(); return { open: document.querySelectorAll('.run-detail').length, back: r.top >= box.top && r.bottom <= box.bottom, shiny: !!document.querySelector('.bd-end[data-end=shiny]') }; });
+  check('停机时本轮详情自动关闭，返回按钮在画面内', opened === 1 && got.open === 0 && got.back && got.shiny, JSON.stringify(got));
+  // 返回配置后整窗配色要跟着还原。
+  await p.locator('.report-f .btn.primary').click();
+  await p.waitForTimeout(500);
+  const left = await p.evaluate(() => [document.querySelector('.shell').className, document.querySelectorAll('.bd-canvas').length].join());
+  check('返回配置后画布和配色一起撤掉', !/beads/.test(left) && left.endsWith(',0'), left);
   await ctx.close();
 }
 for (const w of [854, 1000, 1150]) {

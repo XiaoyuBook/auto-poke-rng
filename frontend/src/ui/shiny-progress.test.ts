@@ -62,17 +62,19 @@ function reachTrigger(phase: Phase, { trigger, target, targetEtaMs }: { trigger:
   return close;
 }
 
-const metric = (html: string, label: string) => html.match(new RegExp(`<dt>${label}(?:(?!</dt>).)*</dt><dd class="num[^"]*">([^<]*)`))?.[1];
+/** 运行页按 `data-testid` 标出的数字：`count` 是大数字，`cur-adv` 是当前 Adv，`countdown` 是预计时间。 */
+const metric = (html: string, id: string) => html.match(new RegExp(`data-testid="${id}"[^>]*>([^<]*)`))?.[1];
 
 describe('过了触发帧后继续显示距目标', () => {
   it('原始反例：撞闪脚本开始时，运行页仍显示当前 Adv、距目标帧数和距目标倒计时', () => {
     vi.useFakeTimers({ now: 1_000_000 });
     const close = reachTrigger('shiny', { trigger: 700, target: 760, targetEtaMs: 30_000 });
     const html = renderToStaticMarkup(createElement(HuntRun, { cfg: huntCfg, saveDelay: async () => huntCfg }));
-    expect(metric(html, '当前 Adv')).toBe(fmtInt(700));
-    expect(metric(html, '距目标')).toBe(fmtInt(60));
-    expect(html).not.toContain('<dt>距触发</dt>');
-    expect(html).toMatch(/data-testid="countdown"><small>距目标 · 预计<\/small>00:(29\.\d|30\.0)</);
+    expect(metric(html, 'cur-adv')).toBe(fmtInt(700));
+    expect(metric(html, 'count')).toBe(fmtInt(60));
+    expect(html).toContain('帧后到达目标');
+    expect(html).not.toContain('帧后启动撞闪');
+    expect(metric(html, 'countdown')).toMatch(/^00:(29\.\d|30\.0)$/);
     const top = renderToStaticMarkup(createElement(TopBar, { onPreview: () => {}, monitorOpen: false, onToggleMonitor: () => {} }));
     expect(top).toMatch(/<span class="cd mono">00:(29\.\d|30\.0)</);
     close();
@@ -83,8 +85,15 @@ describe('过了触发帧后继续显示距目标', () => {
     const close = reachTrigger('shiny', { trigger: 700, target: 760 });
     expect(pastTrigger(getState().task!)).toBe(false);
     const html = renderToStaticMarkup(createElement(HuntRun, { cfg: huntCfg, saveDelay: async () => huntCfg }));
-    expect(html).toContain('<dt>距触发</dt>');
+    expect(html).toContain('帧后启动撞闪');
+    expect(html).not.toContain('帧后到达目标');
     close();
+    // 判闪阶段同样没有到达时间：只报帧数，不能说成已经到了目标。
+    const closeOcr = reachTrigger('ocr', { trigger: 700, target: 760 });
+    const ocr = renderToStaticMarkup(createElement(HuntRun, { cfg: huntCfg, saveDelay: async () => huntCfg }));
+    expect(metric(ocr, 'cur-adv')).toBe(fmtInt(700));
+    expect(ocr).not.toContain('已到目标');
+    closeOcr();
   });
 
   it('属性：撞闪与判闪期间推算的当前 Adv 在 [触发帧, 目标] 内随时间不减，剩余时间归零时恰好到目标', () => {
@@ -129,7 +138,7 @@ describe('过了触发帧后继续显示距目标', () => {
     }
   });
 
-  it('属性：判闪阶段同样显示距目标，到达目标后为 0 帧', () => {
+  it('属性：判闪阶段同样显示距目标，到达目标后说明已到', () => {
     for (const [elapsed, left] of [[0, 60], [15_000, 30], [30_000, 0], [45_000, 0]] as const) {
       vi.useFakeTimers({ now: 1_000_000 });
       // 固定单调时钟整数起点，避免浮点起点加 15000 再相减产生 14999.999999999998 ms 的向上取整偏差（R.4）。
@@ -139,8 +148,10 @@ describe('过了触发帧后继续显示距目标', () => {
       // 页面单调时钟与系统时钟同步前进。
       perfNow.mockReturnValue(1_000 + elapsed);
       const html = renderToStaticMarkup(createElement(HuntRun, { cfg: huntCfg, saveDelay: async () => huntCfg }));
-      expect(metric(html, '距目标'), `elapsed ${elapsed}`).toBe(fmtInt(left));
-      expect(metric(html, '当前 Adv'), `elapsed ${elapsed}`).toBe(fmtInt(760 - left));
+      // 到达目标后大数字改报这一步已用的时间，目标已到写在说明里。
+      if (left) expect(metric(html, 'count'), `elapsed ${elapsed}`).toBe(fmtInt(left));
+      else expect(html, `elapsed ${elapsed}`).toContain('预计已到目标');
+      expect(metric(html, 'cur-adv'), `elapsed ${elapsed}`).toBe(fmtInt(760 - left));
       vi.restoreAllMocks();
       close();
       setState(() => initial);

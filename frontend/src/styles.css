@@ -792,6 +792,168 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 .tid-modal .card { border: 0; border-radius: 0; background: none; }
 .tid-modal .card-h h3 { display: none; }
 
+/* ───────── 任务页：数珠运行页 ─────────
+   一颗珠子就是一个数得清的东西。画布铺满整个窗口、垫在最底下，侧栏、顶栏和监看栏浮在上面；这里只排文字。
+   页面在窗口里的位置由 RunBeads 传给画布，改动 .bd-field、.bd-tile、.bd-round 的位置不用改画布代码。 */
+.shell.beads-on { isolation: isolate; }
+.bd-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; animation: bd-show calc(220ms * var(--motion-scale)) ease-out; }
+@keyframes bd-show { from { opacity: 0; } }
+.beads-on > .rail, .beads-on > .top, .beads-on .mon, .bd {
+  --tx-1: #fff; --tx-2: #dfe0fb; --tx-3: #b9bbf0; --tx-4: #8f93d8; --bg-2: rgba(255, 255, 255, 0.1); --bg-3: rgba(255, 255, 255, 0.16); --bg-4: rgba(255, 255, 255, 0.28); --line: rgba(255, 255, 255, 0.12);
+  --sig: #4dc8ff; --sig-hi: #4dc8ff; --link: #fff; --gold: #ffd23f; --good: #4fe0ab; --good-tx: #4fe0ab; --warn-tx: #ffd23f; --bad-tx: #ffb3a0;
+}
+.beads-on .main-wrap { background: none; box-shadow: none; }
+.beads-on .mon { color: var(--tx-1); background: rgba(8, 8, 45, 0.45); box-shadow: none; }
+.beads-on .mon .sel { background-color: rgba(8, 8, 45, 0.5); }
+/* 出闪和反查保护时整窗变成亮黄，文字换成深色 */
+.beads-ink > .rail, .beads-ink > .top, .beads-ink .mon, .beads-ink .bd {
+  --tx-1: #2a1500; --tx-2: #3f2606; --tx-3: #5c3d10; --tx-4: #7d5a22; --bg-2: rgba(42, 21, 0, 0.08); --bg-3: rgba(42, 21, 0, 0.14); --bg-4: rgba(42, 21, 0, 0.24); --line: rgba(42, 21, 0, 0.16);
+  --sig: #6a3300; --sig-hi: #6a3300; --link: #2a1500; --gold: #7a3400; --good: #0b5c33; --good-tx: #0b5c33; --warn-tx: #7a3400; --bad-tx: #8c1d0c;
+}
+.beads-ink .mon { background: rgba(255, 255, 255, 0.3); }
+/* 视频画面仍是深底，上面的按钮和提示保持浅色 */
+.beads-ink .mon .stage { --tx-1: #fff; --tx-2: #dfe0fb; --tx-3: #b9bbf0; --bg-2: rgba(255, 255, 255, 0.1); --bg-3: rgba(255, 255, 255, 0.16); color: #fff; }
+.beads-ink .mon .sel { background-color: rgba(255, 255, 255, 0.4); }
+
+.bd { --px: 18px; position: relative; height: 100%; display: flex; flex-direction: column; overflow: hidden; color: var(--tx-1); }
+.bd-tile { position: absolute; left: 10px; top: 12px; width: 108px; height: 108px; opacity: 0; pointer-events: none; }
+.bd .run-head { position: relative; background: none; padding: 14px var(--px) 0; }
+.bd .run-head h1 { font-size: 26px; font-weight: 500; line-height: 1.2; }
+.bd .run-head .run-meta { font-size: 13px; }
+.bd .run-head-r { gap: 10px; }
+.bd .run-head .btn.danger { height: 40px; padding: 0 18px; border-radius: 999px; background: #fff; color: #17174a; box-shadow: none; font-size: 15px; font-weight: 500; }
+.bd .run-head .btn.danger:hover:not(:disabled) { background: #ffd23f; }
+.bd .run-head-t, .bd-facts { transform: translateX(112px); transition: transform calc(550ms * var(--motion-scale)) cubic-bezier(0.3, 1.2, 0.4, 1); }
+.bd[data-away='true'] .run-head-t, .bd[data-away='true'] .bd-facts, .bd.ended .run-head-t { transform: none; }
+.bd > .callout { flex: none; margin: 8px var(--px) 0; }
+.bd .btn.link { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.bd-facts { flex: none; min-height: 48px; margin: 6px var(--px) 0; font-size: 13px; line-height: 22px; }
+.bd-facts .run-groups { max-height: 66px; overflow: hidden; }
+/* 精灵还停在标题旁时这两行右移，要从右边收回同样的宽度，否则会盖住停止按钮、伸到监看栏下面。写不下的尾巴先淡出，精灵离开后完整显示 */
+.bd:not(.ended)[data-away='false'] .run-head-t { margin-right: 112px; }
+.bd[data-away='false'] .bd-facts { margin-right: 130px; }
+.bd:not(.ended)[data-away='false'] .run-meta, .bd[data-away='false'] .bd-facts { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent); }
+.bd:not(.ended)[data-away='false'] .run-meta { flex-wrap: nowrap; white-space: nowrap; }
+.bd[data-away='false'] .lockt > * { flex-wrap: nowrap; white-space: nowrap; }
+
+.bd-now { flex: none; display: flex; align-items: center; gap: 16px; min-height: 84px; margin: 12px var(--px) 0; }
+.bd-n { display: inline-flex; margin-left: -0.03em; font-size: 80px; font-weight: 500; line-height: 84px; letter-spacing: -0.03em; -webkit-text-stroke: 0.014em currentColor; }
+.bd-n .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.bd-n > span { display: inline-flex; }
+.bd-unit { align-self: flex-end; margin: 0 0 14px -8px; font-size: 20px; white-space: nowrap; }
+.bd-text { min-width: 0; }
+.bd-text h2 { margin: 0; font-size: 23px; font-weight: 500; line-height: 1.35; }
+.bd-text p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--tx-2); overflow-wrap: anywhere; }
+.bd-text b { font-weight: 500; color: var(--tx-1); }
+.bd-text .warn { color: var(--warn-tx); }
+.bd-text .error { color: var(--bad-tx); }
+.swap { position: relative; display: inline-block; overflow: hidden; vertical-align: top; white-space: nowrap; }
+.swap > span { display: block; }
+.swap-in { animation: swap-in calc(260ms * var(--motion-scale)) var(--ease); }
+.swap > .swap-out { position: absolute; left: 0; top: 0; visibility: hidden; animation: swap-out calc(240ms * var(--motion-scale)) var(--ease); }
+@keyframes swap-in { from { transform: translateY(105%); } }
+@keyframes swap-out { from { visibility: visible; } to { visibility: visible; transform: translateY(-110%); } }
+
+.bd-steps { flex: none; list-style: none; display: flex; gap: 4px; margin: 10px var(--px) 0; padding: 0; }
+.bd-steps li { flex: 1 1 auto; padding-top: 5px; border-top: 4px solid #34378a; border-radius: 2px; font-size: 13px; line-height: 17px; color: var(--tx-3); white-space: nowrap; transition: border-color calc(300ms * var(--motion-scale)), color calc(300ms * var(--motion-scale)); }
+.bd-steps small { display: block; min-height: 16px; font-size: 12px; line-height: 16px; }
+.bd-steps .done { border-color: #7f86e8; }
+.bd-steps .cur { border-color: var(--sig); color: var(--tx-1); font-weight: 600; }
+.bd-steps .cur small { font-weight: 400; color: var(--sig); }
+.bd-steps .next { color: var(--tx-1); }
+.bd-steps .skip { border-top-style: dashed; }
+.bd-field { flex: 1; min-height: 0; margin: 10px var(--px) 6px; }
+
+.bd-foot { flex: none; padding: 0 var(--px) 10px; }
+.bd-foot-h { display: flex; justify-content: flex-end; align-items: baseline; gap: 12px; min-height: 24px; font-size: 13px; white-space: nowrap; }
+.bd-foot-h > :first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bd-foot-h .step-facts { flex-wrap: nowrap; gap: 0 10px; }
+.bd-rounds { position: relative; height: 54px; overflow: hidden; }
+.bd-rounds::before { content: ''; position: absolute; left: 0; right: 0; top: 13px; height: 5px; border-radius: 3px; background: #34378a; }
+.bd-string { position: relative; display: flex; }
+.bd-string.slide-0 { animation: bd-slide-0 calc(420ms * var(--motion-scale)) var(--ease); }
+.bd-string.slide-1 { animation: bd-slide-1 calc(420ms * var(--motion-scale)) var(--ease); }
+@keyframes bd-slide-0 { from { transform: translateX(76px); } }
+@keyframes bd-slide-1 { from { transform: translateX(76px); } }
+.bd-round { flex: 0 0 76px; min-width: 0; padding: 0; border: 0; background: none; color: var(--tx-2); font-size: 12px; line-height: 20px; text-align: left; white-space: nowrap; cursor: pointer; }
+.bd-round > span { display: block; overflow: hidden; text-overflow: ellipsis; padding-right: 6px; }
+.bd-round i { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; background: radial-gradient(ellipse 27% 15% at 35% 25%, rgba(255, 255, 255, 0.4) 96%, transparent), #7f86e8; box-shadow: inset 0 -3px #6268c4; color: #17174a; font-style: normal; font-size: 14px; font-weight: 500; }
+.bd-round:hover { color: #fff; }
+.bd-round:focus-visible { outline: 2px solid var(--sig); outline-offset: -2px; border-radius: 6px; }
+.bd-round.bad i, .bd-round.warn i { background-color: #ff7b5a; box-shadow: inset 0 -3px #cf5a3d; }
+.bd-round.gold i { background-color: #ffd23f; box-shadow: inset 0 -3px #cfa31e; }
+.bd-round.now { cursor: default; color: #fff; }
+.bd-round.now i { background: #17174a; box-shadow: inset 0 0 0 3px #ff5f97; color: #fff; }
+.bd-round.fresh { animation: bd-show calc(200ms * var(--motion-scale)) calc(1200ms * var(--motion-scale)) backwards; }
+
+/* 停机：左边写结果，右边是精灵，珠子落在窗口底部 */
+.bd.ended .bd-tile { left: auto; right: 12px; top: 14%; width: min(42%, 420px); height: auto; aspect-ratio: 1; }
+.bd.ended .bd-field { position: absolute; inset: 40% 0 0; z-index: -1; }
+.bd-end { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 0 122px var(--px); }
+.bd-end .report { display: flex; flex-direction: column; gap: 10px; min-height: 0; border: 0; border-radius: 0; background: none; overflow: hidden; animation: bd-end calc(420ms * var(--motion-scale)) calc(260ms * var(--motion-scale)) var(--ease) backwards; }
+@keyframes bd-end { from { opacity: 0; transform: translateY(26px); } }
+.bd-end .report > * { flex: none; padding: 0; max-width: min(calc(58cqw - var(--px)), 440px); }
+/* 按钮在精灵下方，可以用满整行，不换行就不会落进底部的珠子堆 */
+.bd-end .report > .report-f { max-width: none; }
+.bd-end .report > .callout { padding: 8px 10px; }
+.bd-end .report[class] .report-h { background: none; }
+.bd-end .report-ic { display: none; }
+.bd-end .report-h h2 { margin: 2px 0 6px; font-size: 30px; font-weight: 500; line-height: 1.25; }
+.bd-end[data-end='shiny'] .report-h h2 { font-size: clamp(44px, 13cqw, 84px); line-height: 1.05; letter-spacing: -0.02em; -webkit-text-stroke: 0.014em currentColor; }
+.bd-end .report-h p { font-size: 14px; color: var(--tx-1); }
+/* 报告放不下时只滚动证据，标题和按钮始终可见 */
+.bd-end .report > .evidence { flex: 0 1 auto; min-height: 0; display: block; border: 0; overflow: auto; }
+.bd-end .evidence .ev { padding: 0 0 6px; border: 0; }
+.bd-end .report-c > .row { padding: 0 !important; border: 0 !important; background: none !important; gap: 2px 12px !important; font-size: 14px; }
+.bd-end .report-c .sp, .bd-end .report-f .sp { display: none; }
+.bd-end .btn { border: 0; border-radius: 999px; background: var(--bg-3); color: var(--tx-1); }
+.bd-end .btn:hover:not(:disabled) { background: var(--bg-4); }
+.bd-end .report-f .btn { height: 36px; padding: 0 16px; }
+.bd-end .report-f .btn.primary { order: -1; background: #fff; color: #17174a; box-shadow: none; }
+.beads-ink .bd-end .report-f .btn.primary { background: #2a1500; color: #ffe37d; }
+
+@container live (min-width: 720px) {
+  .bd { --px: 26px; }
+  .bd-text h2 { font-size: 28px; }
+  .bd-text p { font-size: 15px; }
+}
+@container live (max-height: 560px) {
+  .bd-tile { left: 12px; top: 6px; width: 78px; height: 78px; }
+  .bd .run-head { padding-top: 8px; }
+  .bd .run-head h1 { font-size: 21px; }
+  .bd .run-head .btn.danger { height: 34px; }
+  .bd .run-head-t, .bd-facts { transform: translateX(84px); }
+  .bd:not(.ended)[data-away='false'] .run-head-t { margin-right: 84px; }
+  .bd[data-away='false'] .bd-facts { margin-right: 102px; }
+  .bd-facts { min-height: 40px; margin-top: 0; font-size: 12.5px; line-height: 20px; }
+  .bd-facts .run-groups { max-height: 40px; }
+  .bd-now { min-height: 52px; margin-top: 0; gap: 12px; }
+  .bd-n { font-size: 48px; line-height: 52px; }
+  .bd-unit { margin-bottom: 8px; font-size: 15px; }
+  .bd-text h2 { font-size: 17px; }
+  /* 高度不够时说明接在一行里，不顶到上面的条件 */
+  .bd-text p { display: inline; margin-right: 10px; font-size: 12.5px; line-height: 1.35; }
+  .bd-steps { margin-top: 2px; }
+  .bd-steps li { padding-top: 3px; font-size: 12.5px; line-height: 15px; }
+  .bd-steps small { min-height: 13px; font-size: 11px; line-height: 13px; }
+  .bd-field { margin: 5px var(--px) 2px; }
+  .bd-foot { padding-bottom: 4px; }
+  .bd-foot-h { min-height: 20px; font-size: 12px; gap: 9px; }
+  .bd-rounds { height: 44px; }
+  .bd-rounds::before { top: 10px; height: 4px; }
+  .bd-round { font-size: 11.5px; line-height: 18px; }
+  .bd-round i { width: 25px; height: 25px; font-size: 12px; }
+  .bd-end { padding-bottom: 58px; }
+  .bd-end .ev > dt, .bd-end .ev > dd { display: inline-block; margin: 0 8px 0 0; font-size: 12.5px; }
+  .bd-end .report { gap: 6px; }
+  .bd-end .report-h h2 { font-size: 22px; margin-bottom: 2px; }
+  .bd-end[data-end='shiny'] .report-h h2 { font-size: 40px; }
+  .bd-end .report-h p { font-size: 13px; }
+  .bd-end .report-f .btn { height: 30px; padding: 0 12px; }
+}
+.run-detail .flow { padding-inline: 0; }
+.run-detail .past { padding-inline: 0; }
+
 /* 眨眼计数：一格一次，闭眼是横线，数到的睁开并点亮 */
 .blinks { display: grid; align-items: center; gap: 4px; height: 34px; }
 .blinks span { height: 3px; border-radius: 3px; background: var(--bg-4); transition: height var(--motion-std) var(--ease), background-color var(--motion-std) var(--ease); }

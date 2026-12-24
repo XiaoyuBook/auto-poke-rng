@@ -164,13 +164,15 @@ export function phasePace(elapsed: number, last?: number): { fill: number; mark?
 }
 /** 过帧要推进多少由本轮目标决定，和上次比没有意义。 */
 const VARIES: ReadonlySet<Phase> = new Set(['advance']);
+/** 本次运行里上次走当前阶段的用时，单位毫秒。没有走过或不能比时为空。 */
+export const lastPhaseTime = (task: Pick<TaskView, 'phase' | 'lastPhaseTimes'>) => (VARIES.has(task.phase) ? undefined : task.lastPhaseTimes?.[task.phase]);
 export function PhaseClock({ since }: { since?: number | null }) {
   useNow(250, typeof since === 'number');
   if (typeof since !== 'number') return null;
   return <div className="big mono"><small>已用</small>{fmtDuration(Math.max(0, Date.now() - since), false)}</div>;
 }
 export function PhasePace({ task }: { task: TaskView }) {
-  const since = task.phaseSince, last = VARIES.has(task.phase) ? undefined : task.lastPhaseTimes?.[task.phase];
+  const since = task.phaseSince, last = lastPhaseTime(task);
   useNow(250, typeof since === 'number');
   const { fill, mark } = typeof since === 'number' ? phasePace(Date.now() - since, last) : { fill: 0, mark: undefined };
   return (

@@ -6,19 +6,20 @@ import { activeSave, profileOf, sameProfile } from '../lib/saves';
 import { useSaves } from '../ui/Saves';
 import { HuntDelayModal } from './HuntDelayModal';
 import { TargetEditor } from './HuntTarget';
-import { api, beginSeedEdit, clearFix, dismissTask, isBlinkPhase, missingRequired, pastTrigger, preflightItems, projectedAdv, targetEtaNow, taskStopping, refreshSaves, requestFix, setState, shallow, toast, useStore, getState, type TaskView } from '../store';
+import { api, beginSeedEdit, clearFix, dismissTask, etaNow, isBlinkPhase, missingRequired, pastTrigger, preflightItems, projectedAdv, targetEtaNow, taskStopping, refreshSaves, requestFix, setState, shallow, toast, useStore, getState, type TaskView } from '../store';
 import { I, Spinner } from '../ui/icons';
 import { HintIcon, Modal, NumInput, Seg, TargetTint, rowKey, useHoverPin, useNow } from '../ui/common';
 import { ScriptPicker } from '../ui/ScriptPicker';
-import { TargetTile, useRunPage } from '../ui/handoff';
-import { ActiveStep, HUNT_FLOW, PhaseClock, PhasePace, PhaseTrail, RecentRounds, RunFlow, RunHead, STARTER_FLOW } from '../ui/RunFlow';
+import { useRunPage } from '../ui/handoff';
+import { ActiveStep, HUNT_FLOW, PhasePace, PhaseTrail, RecentRounds, RunFlow, RunHead, STARTER_FLOW, lastPhaseTime } from '../ui/RunFlow';
+import { BeadCount, RunBeads } from '../ui/RunBeads';
 import { isStarter, spName } from '../data/game';
 import { natureOptions } from '../ui/SearchSelect';
 import { SeedConfigField, SeedEditCard, useScopedSeedEditor, useSeedConfigs } from '../ui/SeedConfigEditor';
 import { RULE_TEXT, groupParts, isShinyFilter, wantsShiny } from '../lib/target';
-import { fmtInt, normSeed } from '../lib/format';
+import { fmtClockSpan, fmtDuration, fmtElapsed, fmtInt, normSeed } from '../lib/format';
 import {
-  AdvAxis, BlinkTrack, Countdown, Elapsed, FrozenCard, LockedTarget, SeedLine, StopReportCard, StoppingNote, phaseName, phaseProgress, reportTone,
+  AdvAxis, BlinkTrack, Elapsed, FrozenCard, LockedTarget, SeedLine, StopReportCard, StoppingNote, phaseName, phaseProgress, reportTone,
 } from '../ui/run';
 
 /** 过场校正配置槽按已保存的 ID 选择。每次补齐序号变化时定位到该槽，缺失的 ID 留给玩家选择。 */
@@ -696,6 +697,7 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
   useRunPage();
   const task = useStore((s) => s.task)!;
   const [delayOpen, setDelayOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
   const starter = task.kind === 'starter';
   const s = task.summary;
   const threshold = s?.frozen.shinyThresholdSec ?? huntShinyThreshold(cfg, starter);
@@ -717,7 +719,7 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
   const shiny = task.locked ? task.locked.shiny !== 'none' : wantsShiny(species, target.groups);
   // 过了触发帧后脚本独占流程、后端不再采样：按距目标的预计时间推算当前 Adv，直到判闪结束。
   const past = !stopped && pastTrigger(task);
-  useNow(100, past && task.status === 'running');
+  useNow(task.progress ? 100 : 500, !stopped);
   const p = task.progress && past ? { ...task.progress, currentAdv: projectedAdv(task.progress) } : task.progress;
   const loopText = task.loop.kind === 'infinite' ? '无限循环' : task.loop.kind === 'count' ? `共 ${task.loop.count} 轮` : '单次';
 
@@ -754,6 +756,9 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
   // 判闪可能比到达目标晚很多，倒计时归零后大数字改报已用时间，帧数照常显示
   const overdue = !!p && !stopped && task.phase === 'ocr' && !(targetEtaNow(task.progress) > 0);
 
+  // 停机结果要立刻看到，不能留在详情弹窗后面。
+  useEffect(() => { if (stopped) setDetailOpen(false); }, [stopped]);
+
   const waiting = !stopped && steps.find((step) => step.key === 'wait')!.phases.includes(task.phase);
   const fromCorrection = task.startPoint === 'correction' && task.round <= 1;
   const results = {
@@ -771,44 +776,75 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
     reverse: s?.actualDelay !== undefined && <span>实测 delay <b className="num">{s.actualDelay}</b></span>,
   };
 
+  const skipBefore = fromCorrection ? 1 : 0, pending = fromCorrection && !task.locked && !task.searchSnapshot ? ['search'] : [];
+  const tone = task.report ? reportTone(task.report) : '';
+  const detail = <button className="btn link sm" onClick={() => setDetailOpen(true)} data-testid="run-detail">本轮详情</button>;
+  // 停在这一阶段时后端记下的提醒（重试、保活失败等）要在主画面上看得到，普通经过在详情和日志里。
+  const alert = task.timeline.filter((n) => n.phase === task.phase && (n.kind === 'warn' || n.kind === 'error')).at(-1);
+  const now = (() => {
+    const lines = <>{alert && <p className={alert.kind}>{alert.text}</p>}</>;
+    if (taskStopping(task)) return <BeadCount value="" title={headline.what}><p>{headline.sub}</p>{p && <p>当前 Adv <b className="num" data-testid="cur-adv">{fmtInt(p.currentAdv)}</b></p>}</BeadCount>;
+    if (blinking) return (
+      <BeadCount value={String(blinking.done)} unit={`/ ${blinking.total}`} roll title={headline.what}>
+        <p>{task.phase === 'capture' ? '每眨一次亮一颗，全亮就能算出 Seed' : headline.sub}</p>{lines}
+      </BeadCount>
+    );
+    if (p && !overdue) return (
+      <BeadCount value={fmtInt(Math.max(0, (past ? p.targetAdv : p.triggerAdv) - p.currentAdv))} roll={!past} title={past ? '帧后到达目标' : starter ? '帧后选择精灵' : '帧后启动撞闪'}>
+        {/* SPEC-03/14：倒计时和帧数各自取数，不能互相换算；过了触发帧后观测不到眨眼，只能写成预计。 */}
+        <p title={past ? '脚本运行期间无法观测眨眼，按时间线预计' : undefined}>
+          预计 <b className="num" data-testid="countdown">{fmtDuration(past ? targetEtaNow(task.progress) : etaNow(task.progress))}</b>，当前 Adv <b className="num" data-testid="cur-adv">{fmtInt(p.currentAdv)}</b>
+        </p>
+        {starter && <p>{headline.sub}</p>}
+        {past && !starter && threshold <= 0 && <p className="warn">自动 OCR 判闪已关闭，出闪要自己看</p>}
+        {lines}
+      </BeadCount>
+    );
+    const last = lastPhaseTime(task);
+    return (
+      <BeadCount value={typeof task.phaseSince === 'number' ? fmtClockSpan(Date.now() - task.phaseSince) : ''} unit={typeof task.phaseSince === 'number' && Date.now() - task.phaseSince < 60_000 ? '秒' : ''} title={headline.what}>
+        <p>{headline.sub}</p>
+        {/* 后端没给到达时间时只报帧数，不能说成已经到了。 */}
+        {p && overdue && <p title={past ? '脚本运行期间无法观测眨眼，按时间线预计' : undefined}>{past && '预计已到目标，'}当前 Adv <b className="num" data-testid="cur-adv">{fmtInt(p.currentAdv)}</b></p>}
+        {last !== undefined && <p>上次用了 {fmtElapsed(last)}</p>}
+        {lines}
+      </BeadCount>
+    );
+  })();
+
   return (
     <div className="live-page" data-testid="hunt-run">
       <TargetTint id={species} shiny={shiny} />
-      <div className="run-view">
-        <RunHead task={task} title={spName(species)}
-          tile={<TargetTile className="run-tile" id={species} shiny={shiny} />}
-          meta={<>
-            <span>{starter ? '御三家全自动，' : ''}{task.round > 0 ? `第 ${task.round} 轮` : stopped ? '未开始' : '准备中'}</span>
-            <span>{loopText}</span>
-            <span title={target.groups.map((g, i) => `第 ${i + 1} 组：${groupParts(g).map((x) => x.text).join(' · ')}`).join('\n')} data-testid="run-target">{target.groups.length} 组条件</span>
-            {!stopped && <Elapsed since={task.startedAt} />}
-          </>} />
-        {!stopped && <StoppingNote task={task} />}
-        <RunFlow steps={steps} phase={stopped ? task.report?.phase ?? 'idle' : task.phase} stopped={stopped} tone={task.report && reportTone(task.report)} progress={phaseProgress(task)} notes={task.timeline}
-          // 只有首轮按所选起点走，之后每轮都从测种脚本开始。从校正开始时先定位当前帧，再搜索。
-          skipBefore={fromCorrection ? 1 : 0} pending={fromCorrection && !task.locked && !task.searchSnapshot ? ['search'] : []}
-          results={results} times={task.phaseTimes}
-          report={task.report && <StopReportCard report={task.report} species={species} onBackToConfig={dismissTask} onFix={onFix} />}
-          active={(
-            <ActiveStep title={headline.what} sub={headline.sub}
-              count={p && !overdue ? <Countdown task={task} toTarget={past} label={past ? '距目标 · 预计' : starter ? '距选择精灵 · 预计' : '距撞闪脚本启动 · 预计'} />
-                : blinking ? <div className="big mono"><small>眨眼</small>{blinking.done}/{blinking.total}</div> : paced || overdue ? <PhaseClock since={task.phaseSince} /> : null}
-              trail={<PhaseTrail task={task} steps={steps} />}
-              facts={p && (
-                <dl className="metrics">
-                  <div className="metric"><dt>当前 Adv</dt><dd className="num sig">{fmtInt(p.currentAdv)}</dd></div>
-                  {past
-                    ? <div className="metric"><dt>距目标 <span title="脚本运行期间无法观测眨眼，按时间线预计" className="dim"><I.info s={11} /></span></dt><dd className="num">{fmtInt(Math.max(0, p.targetAdv - p.currentAdv))}<small>帧</small></dd></div>
-                    : <div className="metric"><dt>距触发</dt><dd className="num">{fmtInt(Math.max(0, p.triggerAdv - p.currentAdv))}<small>帧</small></dd></div>}
-                </dl>
-              )}>
-              {p && s && <AdvAxis p={p} delay={s.frozen.delay} waitFrames={s.frozen.scriptWaitFrames} triggerLabel={starter ? '按 A 选择' : '启动撞闪脚本'} />}
-              {blinking && <BlinkTrack done={blinking.done} total={blinking.total} />}
-              {paced && <PhasePace task={task} />}
-            </ActiveStep>
-          )} />
-        <RecentRounds task={task} steps={steps} />
-      </div>
+      <RunBeads task={task} species={species} bad={tone === 'bad'} need={threshold} steps={steps} skipBefore={skipBefore} pending={pending} facts={results.search} now={now}
+        head={(
+          <RunHead task={task} title={spName(species)}
+            meta={<>
+              <span>{starter ? '御三家全自动，' : ''}{task.round > 0 ? `第 ${task.round} 轮` : stopped ? '未开始' : '准备中'}</span>
+              {!stopped && <Elapsed since={task.startedAt} />}
+              <span>{loopText}</span>
+              <span title={target.groups.map((g, i) => `第 ${i + 1} 组：${groupParts(g).map((x) => x.text).join(' · ')}`).join('\n')} data-testid="run-target">{target.groups.length} 组条件</span>
+              {stopped && detail}
+            </>} />
+        )}
+        notice={!stopped && <StoppingNote task={task} />}
+        delay={<><FrozenCard task={task} nextEstimate={nextEstimate} nextReason={nextReason} onOpenDelay={() => setDelayOpen(true)} />{detail}</>}
+        report={task.report && <StopReportCard report={task.report} species={species} onBackToConfig={dismissTask} onFix={onFix} />} />
+      {/* 主画面只放一眼要看的，每一步的完整结果、帧数刻度和经过都在这里。 */}
+      {detailOpen && (
+        <Modal title={task.round > 0 ? `第 ${task.round} 轮详情` : '本轮详情'} className="run-detail" width={720} onClose={() => setDetailOpen(false)}>
+          <RunFlow steps={steps} phase={stopped ? task.report?.phase ?? 'idle' : task.phase} stopped={stopped} tone={tone} progress={phaseProgress(task)} notes={task.timeline}
+            // 只有首轮按所选起点走，之后每轮都从测种脚本开始。从校正开始时先定位当前帧，再搜索。
+            skipBefore={skipBefore} pending={pending} results={results} times={task.phaseTimes}
+            active={(
+              <ActiveStep title={headline.what} sub={headline.sub} trail={<PhaseTrail task={task} steps={steps} />}>
+                {p && s && <AdvAxis p={p} delay={s.frozen.delay} waitFrames={s.frozen.scriptWaitFrames} triggerLabel={starter ? '按 A 选择' : '启动撞闪脚本'} />}
+                {blinking && <BlinkTrack done={blinking.done} total={blinking.total} />}
+                {paced && <PhasePace task={task} />}
+              </ActiveStep>
+            )} />
+          <RecentRounds task={task} steps={steps} />
+        </Modal>
+      )}
       {delayOpen && <HuntDelayModal delay={delay} species={species} starter={starter} frozenDelay={s?.frozen.delay}
         sampleRevision={s?.endedAt ?? task.round} saveImmediately onClose={() => setDelayOpen(false)}
         onSamplesChanged={(next) => {

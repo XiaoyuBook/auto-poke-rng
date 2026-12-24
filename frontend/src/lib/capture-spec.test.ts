@@ -5,6 +5,7 @@ import type { BackendEvent, HuntConfig, Phase, SeedConfig, StopReport } from '..
 import { beginSeedEdit, connectBackend, getState, refreshCaptureState, setState, updateSeedEdit } from '../store';
 import { validSeedTimeDelay } from './seedConfig';
 import { HuntRun } from '../pages/Hunt';
+import { beadState } from '../ui/bead-model';
 import { CapturePage } from '../pages/Tools';
 import { Monitor, TopBar } from '../ui/Shell';
 import { SeedConfigField } from '../ui/SeedConfigEditor';
@@ -143,7 +144,7 @@ const ALL_PHASES: readonly Phase[] = [
 const BLINK_PHASES = new Set<Phase>(['capture', 'correction', 'reseed']);
 
 describe('校正与测种眨眼进度属性', () => {
-  it('自动定点所有眨眼阶段在展开的步骤、步骤节点、顶部信标和监控画面均显示进度，非眨眼阶段不显示', () => {
+  it('自动定点所有眨眼阶段在大数字、珠子、步骤行、顶部信标和监控画面均显示进度，非眨眼阶段不显示', () => {
     const { push, close } = events();
     const samples: Array<{ mode: 'seed' | 'correction'; done: number; total: number }> = [
       { mode: 'correction', done: 0, total: 7 },
@@ -178,22 +179,22 @@ describe('校正与测种眨眼进度属性', () => {
         const topHtml = renderToStaticMarkup(createElement(TopBar, { onPreview: () => {}, monitorOpen: true, onToggleMonitor: () => {} }));
         const monHtml = renderToStaticMarkup(createElement(Monitor, { onPreview: () => {} }));
         const counter = `${done}/${total}`;
-        const hasBigCounter = huntHtml.includes(`<small>眨眼</small>${counter}`);
-        // 展开步骤里的眨眼格：已数到的格子数必须等于 done，总格数等于 total。
-        const track = huntHtml.match(/class="blinks"[^>]*>([\s\S]*?)<\/div>/)?.[1];
-        const hasBlinkTrack = track !== undefined && (track.match(/<span/g) ?? []).length === total && (track.match(/class="on"/g) ?? []).length === done;
-        // 计数和进度环都要落在正在进行的那一步里，不能挂到别的步骤上。
-        const current = huntHtml.split('<li class="step ').slice(1).filter((li) => li.startsWith('cur"'));
-        const hasStepBlink = current.length === 1 && current[0].includes(`<small>眨眼</small>${counter}`) && current[0].includes('ph-ring"');
+        const hasBigCounter = huntHtml.includes(`<span class="sr">${done}</span>`) && huntHtml.includes(`<span class="bd-unit num">/ ${total}</span>`);
+        // 画布按这份数据摆珠子：点亮的颗数是 done，总颗数是 total。
+        const beads = beadState(getState().task!, { bad: false, need: 5 });
+        const hasBeads = beads.seg === 'capture' && beads.done === done && beads.total === total;
+        // 正在进行的步骤只能有一个，且就是数眨眼的那一步。
+        const current = [...huntHtml.matchAll(/<li class="cur[^"]*" data-step="([^"]+)"/g)].map((m) => m[1]);
+        const hasStepBlink = hasBigCounter && current.length === 1 && current[0] === (phase === 'correction' ? 'advance' : 'seed');
         const hasBeaconCounter = topHtml.includes(`<span class="cd mono">${counter}</span>`);
         const hasMonitorPill = monHtml.includes(`眨眼 <b class="num">${counter}</b>`);
 
-        expect({ phase, done, total, hasBigCounter, hasBlinkTrack, hasStepBlink, hasBeaconCounter, hasMonitorPill }).toEqual({
+        expect({ phase, done, total, hasBigCounter, hasBeads, hasStepBlink, hasBeaconCounter, hasMonitorPill }).toEqual({
           phase,
           done,
           total,
           hasBigCounter: BLINK_PHASES.has(phase),
-          hasBlinkTrack: BLINK_PHASES.has(phase),
+          hasBeads: BLINK_PHASES.has(phase),
           hasStepBlink: BLINK_PHASES.has(phase),
           hasBeaconCounter: BLINK_PHASES.has(phase),
           hasMonitorPill: BLINK_PHASES.has(phase),

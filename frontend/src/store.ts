@@ -54,6 +54,10 @@ export interface TaskView {
   locked?: Candidate;
   searchSnapshot?: SearchSnapshot;
   researched?: boolean;
+  /** 本轮最近一次测出的 Seed0 与 Seed1 连写。搜索开始前就有，`summary` 里的要等搜索结束才写入；重新测种时清空。 */
+  capturedSeed?: string;
+  /** 本次搜索开始时还留着的旧快照编号。快照编号仍等于它时，锁定的个体和候选数都是上一次搜索的结果。 */
+  searchFrom?: string;
   summary?: RoundSummary;
   /** SPEC-09：任务模式已知、首轮物种尚未知时，按物种暂存本模式的最新广播。 */
   pendingDelayEstimates?: Record<number, DelayEstimate>;
@@ -971,7 +975,7 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
       const newer = delayRevision !== undefined && estimate?.delayRevision !== undefined && estimate.delayRevision > delayRevision;
       return {
         ...(newRound && { delayEstimate: newer ? estimate : null }),
-        task: { ...t, pendingDelayEstimates: undefined, round: e.summary.round, summary: e.summary, timeline: [], locked: undefined, searchSnapshot: undefined, researched: false, progress: undefined, capture: undefined, naming: undefined, tidMatches: undefined, history,
+        task: { ...t, pendingDelayEstimates: undefined, round: e.summary.round, summary: e.summary, timeline: [], locked: undefined, searchSnapshot: undefined, capturedSeed: undefined, searchFrom: undefined, researched: false, progress: undefined, capture: undefined, naming: undefined, tidMatches: undefined, history,
           ...(newRound && { phaseSince: undefined, phaseTimes: undefined, lastPhaseTimes: endPhase(t).lastPhaseTimes }) },
       };
     }
@@ -999,7 +1003,8 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
       const t = s.task;
       if (!t || t.runId !== e.runId) return {};
       // 仅同眨眼阶段重复刷新 phase 时保留进度；跨阶段切换立即清空，防止旧眨次串位到下一阶段。
-      return { task: { ...t, phase: e.phase, phaseLabel: e.label, attempt: e.attempt, of: e.of, ...enterPhase(t, e.phase), capture: e.phase === t.phase && isBlinkPhase(e.phase) ? t.capture : undefined } };
+      return { task: { ...t, phase: e.phase, phaseLabel: e.label, attempt: e.attempt, of: e.of, ...enterPhase(t, e.phase), capture: e.phase === t.phase && isBlinkPhase(e.phase) ? t.capture : undefined,
+        ...(e.phase === 'search' && { searchFrom: t.searchSnapshot?.snapshotId }), ...((e.phase === 'capture' || e.phase === 'reseed') && { capturedSeed: undefined }) } };
     }
     case 'progress': {
       const t = s.task;
@@ -1078,9 +1083,12 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
     case 'capture.warning':
       // SPEC-18: 保活失败只告警，继续采样，原文也由后端写入日志。
       return { captureWarning: e };
-    case 'capture.lastSuccessfulSeed':
+    case 'capture.lastSuccessfulSeed': {
       // SPEC-15: 自动流程和试测回填共用结果，但不会改动手动走表锚点。
-      return { lastSuccessfulSeed: e.lastSuccessfulSeed };
+      const t = s.task, { seed0, seed1, source } = e.lastSuccessfulSeed;
+      const mine = t && acceptsRunProgress(t) && source === t.kind && (t.phase === 'capture' || t.phase === 'reseed');
+      return { lastSuccessfulSeed: e.lastSuccessfulSeed, ...(mine && { task: { ...t, capturedSeed: seed0 + seed1 } }) };
+    }
     case 'capture.result': {
       const result = { ...e, at: Date.now() };
       if (e.test) return { captureTestResult: result, capture: null };
