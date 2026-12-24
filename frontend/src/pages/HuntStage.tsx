@@ -13,7 +13,7 @@ import { validSeedTimeDelay } from '../lib/seedConfig';
 import { motionScale } from '../ui/RunBeads';
 import { openSaves } from '../ui/Saves';
 import { HintIcon, NumInput, TargetTint } from '../ui/common';
-import { TargetTile, useSideSlot } from '../ui/handoff';
+import { Glide, TargetTile, useSideSlot } from '../ui/handoff';
 import { I } from '../ui/icons';
 import { listScripts } from '../ui/ScriptPicker';
 import { SearchSelect, natureOptions, type SSOption } from '../ui/SearchSelect';
@@ -67,7 +67,7 @@ export function HuntStage(p: StageProps) {
   const [slot, setSlot] = useState<SlotKey>('shiny');
   const [seq, setSeq] = useState(0);
   const side = useSideSlot();
-  const body = useRef<HTMLElement>(null);
+  const body = useRef<HTMLElement>(null), who = useRef<HTMLDivElement>(null);
   const scripts = useScripts(topic === 'scripts'), files = scripts.files;
   const flash = Number(files.find((f) => f.path === cfg.scripts.shiny)?.params._闪帧 ?? 0) || 0;
   const back = () => setTopic('');
@@ -140,7 +140,8 @@ export function HuntStage(p: StageProps) {
       <TargetTint own id={t.species} shiny={shiny} />
       <header className="hs-head">
         {topic && <button className="hs-home" onClick={back} aria-label={`回到${spName(t.species)}`} title="收起（Esc）" data-testid="stage-home"><TargetTile className="hs-tile" id={t.species} shiny={shiny} /></button>}
-        <div className="hs-who" data-tour="hunt-target">
+        <Glide of={who} when={!topic} />
+        <div ref={who} className="hs-who" data-tour="hunt-target">
           <button ref={name} className={'hs-name' + (p.bad.target ? ' bad' : '')} onClick={(e) => { byKey.current = !e.detail && topic !== 'target'; openTarget('species'); }} title="换精灵" data-testid="change-target"><span data-testid="target-name">{spName(t.species)}</span><I.sliders s={17} /></button>
           <div className="hs-conds">
             {t.groups.map((g, i) => {

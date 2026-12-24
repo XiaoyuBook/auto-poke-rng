@@ -183,6 +183,43 @@ try {
     }
     await view.close();
   }));
+  // 平时的台面：精灵和名字、条件是居中的一组。窗口再大精灵也不超过上限，再小、条件再多也不压到别的东西。
+  // 原反例为 1787×977 和 2560×1400：精灵随窗口放大到 722 和 1145 像素，占掉大半个软件。
+  await Promise.all([[854, 480], [1000, 720], [1150, 900], [1411, 900], [1787, 977], [2560, 1400], [2600, 560], [3840, 2100]].map(async ([width, height]) => {
+    const view = await browser.newPage({ viewport: { width, height } });
+    await view.goto(`${base}?scene=setup&page=hunt`);
+    await view.getByTestId('target-name').waitFor();
+    const rest = async (what) => {
+      await view.waitForTimeout(700);
+      const at = await view.evaluate(() => {
+        const box = (q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r?.width ? { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width } : null; };
+        const conds = document.querySelector('.hs-conds');
+        return { stage: box('.hs'), tile: box('.hs-hero .hs-tile'), who: box('.hs-who'), name: box('.hs-name'), text: box('.hs-name svg'), acts: box('.hs-acts'), foot: box('.hs-foot'), wide: conds.scrollWidth - conds.clientWidth };
+      });
+      const { stage, tile, who, name, acts, foot } = at, hit = (a, b) => !!a && !!b && a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1;
+      const bad = [
+        tile.w > 441 && '精灵超过上限', tile.w > stage.w / 2 && '精灵占了半个台面', tile.w < 150 && '精灵太小',
+        tile.r > name.l + 9 && '精灵压到名字', Math.abs((tile.l - stage.l) - (stage.r - who.r)) > 12 && '这一组没有居中',
+        (Math.min(tile.t, who.t) < stage.t || Math.max(tile.b, who.b) > foot.t || at.text.r > stage.r || who.r > stage.r) && '超出台面',
+        (hit(acts, tile) || hit(acts, who)) && '压到保存按钮', at.wide > 0 && '条件被横向截断', foot.l - stage.l > 1 && '底下的选项没有靠左',
+      ].filter(Boolean);
+      assert.deepEqual(bad, [], `${width}×${height} ${what}：${JSON.stringify(at)}`);
+    };
+    await rest('两组条件');
+    await view.getByTestId('change-target').click();
+    await view.getByTestId('species-search').fill('488');
+    await view.getByTestId('species-search').press('Enter');
+    await view.getByTestId('target-group').first().click();
+    for (const id of ['iv', 'stat']) await view.locator(`[data-filter=${id}]`).click();
+    for (const label of ['攻击 IV最小', '速度 IV最小']) await view.getByLabel(label).fill('31');
+    await view.getByLabel('速度 能力值最小').fill('200');
+    for (let i = 0; i < 6; i += 1) await view.getByTestId('add-group').click();
+    await view.getByTestId('stage-done').click();
+    assert.equal(await view.getByTestId('target-group').count(), 8);
+    await rest('五个字的名字、八组条件、没保存');
+    if (process.env.SCREENSHOT_DIR) await view.screenshot({ path: `${process.env.SCREENSHOT_DIR}/rest-${width}.png` });
+    await view.close();
+  }));
   console.log('Hunt UI checks passed.');
 } finally {
   await browser.close();
