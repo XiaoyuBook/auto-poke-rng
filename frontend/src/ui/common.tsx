@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { screenState, watchScreen } from '../lib/screen';
 import { VERSIONS, type VersionId } from '../data/versions';
 import { seedGroups, copyText, fmtInt } from '../lib/format';
 import { toast } from '../store';
+import { setOwnBase } from '../lib/base-color';
 import { I } from './icons';
 import { homeUrl, spName, spriteUrl, SHINY_LABEL } from '../data/game';
 import { alphaBounds, fitPixelArt, type Bounds } from '../lib/pixel-sprite';
-import { BRAND_TINT, dominantTint, type Tint } from '../lib/target-tint';
+import { baseTint, BRAND_TINT, dominantTint, ownBase, plateColor, type Tint } from '../lib/target-tint';
 
 export function Seed({ v, label }: { v?: string; label?: string }) {
   const g = seedGroups(v);
@@ -126,21 +128,30 @@ function PixelSprite({ id, size, label }: { id: number; size?: 'sm' | 'lg'; labe
 }
 
 /**
- * 让窗口底色跟随页面上的目标精灵（`shiny` 时取闪光配色），`id` 缺省时回到软件图标的青绿。
- * 离开页面后保留最后的目标色：切去看记录或日志时，窗口仍是正在追的那只精灵的颜色。
+ * 让页面上的点缀色跟随目标精灵（`shiny` 时取闪光配色），`id` 缺省时回到软件图标的青绿。
+ * `own` 表示这是正在追的目标（定点、火叶的配置页和运行页），整窗底色选了「跟随精灵」时只认它。
  */
-export function TargetTint({ id, shiny }: { id?: number; shiny?: boolean }) {
+export function TargetTint({ id, shiny, own }: { id?: number; shiny?: boolean; own?: boolean }) {
   useEffect(() => {
     let alive = true;
     const apply = ({ h, c }: Tint) => {
       const root = document.documentElement.style;
       root.setProperty('--tint-h', h.toFixed(1));
       root.setProperty('--tint-c', c.toFixed(3));
+      const base = baseTint({ h, c });
+      root.setProperty('--safe-h', base.h.toFixed(1));
+      // 个体值计算器一类的页面看哪只精灵，都不带着整个软件变色。
+      if (own && id) setOwnBase(ownBase(h));
+      root.setProperty('--safe-k', base.c.toFixed(3));
+      // 目标卡面积小、可以更亮：黄橙系直接用圆片的绿，其余与底色同相。
+      root.setProperty('--card-h', h >= 30 && h < 112 ? '168' : base.h.toFixed(1));
     };
     if (!id) apply(BRAND_TINT);
     else {
       void loadArt(id, shiny).then((art) => { if (alive) apply(art?.tint ?? BRAND_TINT); });
     }
+    // 圆片始终按普通配色取色，与运行页画布一致。
+    if (id) void loadArt(id).then((art) => { if (alive) document.documentElement.style.setProperty('--plate', plateColor(art?.tint?.h)); });
     return () => { alive = false; };
   }, [id, shiny]);
   return null;
@@ -279,13 +290,17 @@ export function Modal({ title, onClose, children, footer, width = 560, height, c
   );
 }
 
-/** 每秒触发一次重绘（用于倒计时插值） */
+/** 每隔 `ms` 毫秒重绘一次（用于倒计时插值）。窗口看不见时停下，回来立刻补一次。 */
 export function useNow(ms = 250, active = true) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!active) return;
-    const id = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(id);
+    const tick = () => setNow(Date.now());
+    let id: ReturnType<typeof setInterval> | undefined = screenState() === 'hidden' ? undefined : setInterval(tick, ms);
+    const unwatch = watchScreen((state) => {
+      if (state === 'hidden') { clearInterval(id); id = undefined; } else if (id === undefined) { tick(); id = setInterval(tick, ms); }
+    });
+    return () => { unwatch(); clearInterval(id); };
   }, [ms, active]);
   return now;
 }

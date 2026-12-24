@@ -28,14 +28,17 @@ try {
       };
     }, { slot, path, issue: preflight[slot] });
     await page.locator('[data-nav=hunt]').click();
-    // 过场与逃跑槽常显；展开再收起「搜索与校正」会让配置区整体重绘，用来确认已取消的补齐不会重放。
-    const rerender = page.getByTestId('search-fold');
-    const target = page.locator(`[data-slot=${slot}]`);
-    const search = target.getByPlaceholder('输入脚本名称关键词');
-    const row = page.locator(`[data-fix=${slot}]`);
+    const stage = page.locator('.hs'), current = page.locator('.hs-slots [aria-current=true]'), row = page.locator(`[data-fix=${slot}]`);
+    const opened = async () => {
+      await page.getByTestId('stage-scripts').waitFor();
+      assert.equal(await current.getAttribute('data-slot'), slot, '去补齐要停在缺的那个脚本上');
+      assert.equal(await current.getByText('已移走').isVisible(), true);
+    };
+    const pick = () => (slot === 'transition' ? page.getByTestId('pick-transition').click().then(() => page.getByRole('option').filter({ hasText: '达克莱伊过场' }).click())
+      : page.locator('.hs-file').filter({ hasText: '我的/逃跑' }).click());
     // 补齐按钮在启动检查浮层里，点之前先悬停按钮让浮层出现。
     const openChecks = () => page.getByTestId('launch-check').hover();
-    // 停机建议也会在配置页挂载前发起补齐，须等到正确的槽挂载后再消费。
+    // 停机建议也会在配置页挂载前发起补齐，须等到舞台挂载后再消费。
     await row.waitFor({ state: 'attached' });
     await page.evaluate((slot) => {
       const report = { runId: 'repair', round: 1, phase: 'idle', code: 'scriptError', title: '脚本失效', detail: '脚本文件不存在',
@@ -44,54 +47,45 @@ try {
         loop: { kind: 'once' }, timeline: [], history: [], report } }));
     }, slot);
     await page.getByRole('button', { name: '重选脚本' }).click();
-    await search.press('Escape');
+    await opened();
     for (const entry of [row, page.getByTestId('blocker-fix')]) {
-      assert.equal(await target.isVisible(), true);
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => document.querySelector('.hs')?.dataset.topic === 'rest');
+      // 改一项别的设置会让配置区整体重绘，已经收起的补齐不能跟着重放。
+      await page.locator('[data-topic=more]').first().click();
+      await page.locator('#hunt-auto-record-on-shiny').click();
+      assert.equal(await stage.getAttribute('data-topic'), 'more', '重绘不能重放已收起的补齐');
       await openChecks();
       await entry.click();
-      await search.waitFor();
-      assert.equal(await search.evaluate((input) => input === document.activeElement), true);
-      await search.fill('上次取消的搜索');
-      await search.press('Escape');
-      await search.waitFor({ state: 'hidden' });
-      assert.equal(await target.getByText('已移走.txt').isVisible(), true);
-      await rerender.click();
-      await rerender.click();
-      assert.equal(await search.count(), 0, '重绘不能重放已取消的补齐');
+      await opened();
     }
-    await openChecks();
-    await row.click();
-    await search.fill('上次取消的搜索');
-    await search.press('Escape');
-    await openChecks();
-    await row.click();
-    assert.equal(await search.inputValue(), '');
-    await target.getByRole('option').filter({ hasText: path }).click();
+    await pick();
     // 浮层收起后补齐按钮仍在文档里，要等预检回执把这一项移除。
     await row.waitFor({ state: 'detached' });
-    assert.equal(await search.count(), 0);
-    assert.equal(await page.getByTestId('start').isEnabled(), true);
+    await page.waitForFunction(() => !document.querySelector('[data-testid=start]').disabled);
     assert.equal(await page.evaluate((slot) => window.__backend.hunt.scripts[slot], slot), '已移走.txt');
-    await page.getByRole('button', { name: '保存配置', exact: true }).click();
+    await page.getByTestId('save-config').click();
     await page.waitForFunction(([slot, path]) => window.__backend.hunt.scripts[slot] === path, [slot, path]);
     if (slot === 'transition') {
-      // SPEC-03：配置 ID 失效时也要定位到选择框，不得误开脚本列表或自动选择唯一的配置。
+      // SPEC-03：配置 ID 失效时也要定位到选择框，不得误选脚本或自动选择唯一的配置。
       await page.locator('[data-nav=static]').click();
       await page.evaluate(() => { window.__backend.hunt.transitionConfigId = undefined; });
       await page.locator('[data-nav=hunt]').click();
-      const select = page.getByRole('combobox', { name: '过场校正配置' });
+      const select = page.getByTestId('transition-config');
       for (const entry of [page.locator('[data-fix=transitionConfig]'), page.getByTestId('blocker-fix')]) {
         await openChecks();
         await entry.click();
-        assert.equal(await select.inputValue(), '');
-        assert.equal(await select.evaluate((node) => node === document.activeElement), true);
-        assert.equal(await search.count(), 0);
-        // 先移开焦点，第二个入口要重新定位到选择框
-        await select.evaluate((node) => node.blur());
+        assert.equal(await current.getAttribute('data-slot'), 'transition');
+        await page.getByRole('option').first().waitFor();
+        assert.deepEqual([await select.inputValue(), await select.getAttribute('placeholder')], ['', '请选择过场配置']);
+        assert.equal(await page.evaluate(() => window.__backend.hunt.transitionConfigId), undefined);
+        // 先收起选择框，第二个入口要重新展开它。
+        await page.keyboard.press('Escape');
+        await page.getByRole('option').first().waitFor({ state: 'hidden' });
       }
     }
     await page.close();
-    console.log(`PASS ${slot} 从过场与续搜重新补齐、取消及选择`);
+    console.log(`PASS ${slot} 重新补齐、收起及选择`);
   }
 } finally {
   await browser.close();

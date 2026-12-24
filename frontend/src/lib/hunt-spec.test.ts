@@ -1,8 +1,11 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { HuntSyncMode, TargetFilter } from '../contract/types';
-import { HuntConfigView, TransitionConfigSlot } from '../pages/Hunt';
+import type { TargetFilter } from '../contract/types';
+import { HuntConfigView } from '../pages/Hunt';
+import { SeedParams } from '../pages/HuntStage';
+import { TargetPanel } from '../pages/HuntTarget';
+import { SeedPick } from '../ui/SeedPick';
 import { DEFAULT_HUNT_DELAY, DEFAULT_HUNT_PROFILE, huntTransitionHint, normalizeHuntConfig } from './hunt';
 import { activeFields, emptyGroup, groupConflicts, groupParts, normalizeSizeRange, normalizeTargetFilter } from './target';
 import { SPECIES } from '../data/game';
@@ -24,67 +27,58 @@ function renderConfig(patch: Partial<HuntConfigInput>) {
   }));
 }
 
+const viaConfig = {
+  id: 'config_starter_room.json', kind: 'transition' as const, roi: { x: 1, y: 2, w: 16, h: 16 },
+  threshold: 0.8, hasTemplate: true, onePkNpc: false, npc: 0, usedBy: [],
+  advanced: { timeDelay: 0, advanceDelay: 0, advanceDelay2: 0, timelineNpc: 0, pokemonNpc: 0 },
+};
+
 describe('定点配置行为规格', () => {
   // SPEC-02: 零禁用，任意正数预留都在包含等号的近端进入过场。
   it('预留为 0 时只走普通过帧', () => {
-    expect(huntTransitionHint(0)).toBe('过场预留为 0 时禁用过场，按普通过帧处理。');
+    expect(huntTransitionHint(0)).toBe('填 0 就不过场，按普通过帧处理。');
   });
 
   it.each([1, 500, 100_000, 500_000])('预留 %i 帧时，先过帧逼近预留，再进过场', (reserve) => {
     const hint = huntTransitionHint(reserve);
-    expect(hint).toContain('大于预留');
-    expect(hint).toContain('先过帧推进「剩余帧数 − 预留帧数」，正常校正后再比较');
-    expect(hint).toContain('小于或等于预留时运行过场脚本');
+    expect(hint).toBe(`离目标不超过 ${fmtInt(reserve)} 帧就过场；更远时先用过帧脚本推到这个范围，校正后再过场。`);
   });
 
-  // SPEC-03: 未勾选的过场配置仍可编辑和使用，只提示采样差异。
-  it.each([false, true, undefined])('只有选中未勾选的过场配置才提示 7 眨（%s）', (onePkNpc) => {
-    const config = {
-      id: 'transition.json', kind: 'transition' as const, roi: { x: 1, y: 2, w: 16, h: 16 },
-      threshold: 0.8, hasTemplate: true, onePkNpc: onePkNpc ?? false, npc: 0, usedBy: [],
-      advanced: { timeDelay: 0, advanceDelay: 0, advanceDelay2: 0, timelineNpc: 0, pokemonNpc: 0 },
-    };
-    const html = renderToStaticMarkup(createElement(TransitionConfigSlot, {
-      id: onePkNpc === undefined ? 'missing.json' : config.id, configs: [config], onSelect: () => {},
-    }));
-    expect(html.includes('当前配置将采集 7 眨。若过场后有宝可梦干扰，请勾选『1 PK NPC 校正』以采集 20 眨。')).toBe(onePkNpc === false);
-    expect(html).toMatch(/<button[^>]*>编辑此配置<\/button>/);
-    expect(/<button[^>]*disabled/.test(html)).toBe(onePkNpc === undefined);
+  // SPEC-03: 过场配置开着和关着都能编辑、能用，两种采法各写明采几眨。
+  it.each([false, true])('过场配置写明两种采法各采几眨，开关可改（%s）', (onePkNpc) => {
+    const html = renderToStaticMarkup(createElement(SeedParams, { c: { ...viaConfig, onePkNpc } }));
+    expect(html).toContain('过场后有宝可梦走动就打开，改采 20 次眨眼；关着采 7 次');
+    const toggle = html.match(/<input[^>]*data-testid="par-onepk"[^>]*>/)![0];
+    expect(toggle.includes('checked=""')).toBe(onePkNpc);
+    expect(toggle).not.toContain('disabled');
   });
+
+  // SPEC-03: 时间延迟等五项只有「1 PK NPC 校正」成功后才读。关着时收起，时间延迟没填好会挡住开始，仍要露出来改。
+  // 固定用的那几份只读，跟着开关显示。逐个走完开关、对错、用途和锁定的组合。
+  it.each([false, true].flatMap((onePkNpc) => [0, 0.25, -1, NaN, Infinity].flatMap((timeDelay) =>
+    (['normal', 'tid', 'transition'] as const).flatMap((kind) => [false, true].map((locked) => ({ onePkNpc, timeDelay, kind, locked }))))))(
+    '开关 $onePkNpc、时间延迟 $timeDelay、$kind、锁定 $locked 时五项时序参数同进同出', ({ onePkNpc, timeDelay, kind, locked }) => {
+      const c = { ...viaConfig, kind, onePkNpc, advanced: { ...viaConfig.advanced, timeDelay }, ...(locked ? { locked: ['advanced' as const] } : {}) };
+      const html = renderToStaticMarkup(createElement(SeedParams, { c }));
+      const bad = !locked && !(Number.isFinite(timeDelay) && timeDelay >= 0);
+      expect(html).toContain('NPC 数');
+      expect(html).toContain('1 PK NPC 校正');
+      for (const label of ['时间延迟', '帧数延迟', '帧数延迟 2', 'Timeline NPC 数', '宝可梦 NPC 数']) expect(html.includes(`<span>${label}</span>`), label).toBe(onePkNpc || bad);
+      expect(html.includes('时间延迟要填 0 或更大的秒数')).toBe(bad);
+      expect(/<input/.test(html)).toBe(!locked);
+    });
 
   // SPEC-03: 配置列表的数量和顺序不能造成隐式选择，失效 ID 也不能偷偷换文件。
   it.each([0, 1, 3].flatMap((count) => [undefined, 'deleted.json'].map((id) => ({ count, id }))))(
     '有 $count 份过场配置且保存 ID 为 $id 时需要显式选择', ({ count, id }) => {
-      const config = {
-        id: 'config_starter_room.json', kind: 'transition' as const, roi: { x: 1, y: 2, w: 16, h: 16 },
-        threshold: 0.8, hasTemplate: true, onePkNpc: false, npc: 0, usedBy: [],
-        advanced: { timeDelay: 0, advanceDelay: 0, advanceDelay2: 0, timelineNpc: 0, pokemonNpc: 0 },
-      };
-      const configs = Array.from({ length: count }, (_, i) => i ? { ...config, id: `other-${i}.json` } : config);
-      const html = renderToStaticMarkup(createElement(TransitionConfigSlot, { id, configs, onSelect: () => {} }));
-      expect(html).toContain('请选择过场配置');
-      expect(html).toContain(id ? 'deleted.json（未找到）' : 'value="" selected=""');
-      if (id) expect(html).toMatch(/<option[^>]*value="deleted.json"[^>]*selected/);
-      expect(html).toMatch(/<button[^>]*disabled/);
-      expect(html).not.toContain('当前配置将采集 7 眨');
+      const list = Array.from({ length: count }, (_, i) => i ? { ...viaConfig, id: `other-${i}.json` } : viaConfig);
+      const html = renderToStaticMarkup(createElement(SeedPick, { id, list, kinds: ['transition'], scope: 'hunt.transition', testId: 'transition-config', label: '过场后用的测种配置', placeholder: '请选择过场配置', onPick: () => {} }));
+      expect(html).toContain(id ? 'deleted（未找到）' : '请选择过场配置');
+      expect(html).not.toContain('config_starter_room');
+      // 没有选中的配置时，框眼睛和新增都没有对象。
+      for (const name of ['edit', 'new']) expect(html.match(new RegExp(`<button[^>]*data-testid="transition-config-${name}"[^>]*>`))![0]).toContain('disabled');
     },
   );
-
-  // SPEC-09: 两种起始队首都使用现有脚本槽，历史额外槽不显示为可编辑必需项。
-  it.each((['off', 'noSync', 'sync'] as const).flatMap((mode) =>
-    [false, true].map((starter): [HuntSyncMode, boolean] => [mode, starter]),
-  ))('模式 %s 且御三家托管 %s 时使用六槽并按有效模式显示性格', (syncMode, starterAuto) => {
-    const scripts = { sync_switch: 'switch-test.ecs', sync_shiny: 'shiny-test.ecs' };
-    const html = renderConfig({ syncMode, starterAuto, target: { ...base.target, species: 393 }, scripts });
-    const visible = !starterAuto && syncMode !== 'off';
-    expect(html).not.toContain('data-testid="pick-sync_switch"');
-    expect(html).not.toContain('data-testid="pick-sync_shiny"');
-    expect(html.includes('id="hunt-sync-nature"')).toBe(visible);
-    expect(html.includes('重开后以此为准')).toBe(visible);
-    expect(html.includes('$精灵切换开关 = 1')).toBe(visible);
-    expect(html.includes('_瞬移精灵槽位')).toBe(visible);
-    expect(html.includes('旧同步槽')).toBe(!starterAuto);
-  });
 
   // SPEC-20: 历史录像路径（含不合法值）全部忽略，其余插槽以及显式 false 不变。
   it.each(['C:/old/record.ecs', null, 42, { invalid: true }].flatMap((record) =>
@@ -96,22 +90,6 @@ describe('定点配置行为规格', () => {
     expect(saved).toEqual({ ...config, autoRecordOnShiny: enabled ?? true, scripts, profile: DEFAULT_HUNT_PROFILE });
     expect(config.scripts.record).toEqual(record);
     expect(normalizeHuntConfig(saved)).toEqual(saved);
-  });
-
-  it.each([false, true].flatMap((starter) => [false, true].map((enabled) => [starter, enabled])))('模式 %s 共用一个出闪自动录像开关，状态 %s', (starterAuto, enabled) => {
-    const html = renderConfig({ autoRecordOnShiny: enabled, starterAuto, target: { ...base.target, species: 393 } });
-    const inputs = html.match(/<input[^>]*id="hunt-auto-record-on-shiny"[^>]*>/g) ?? [];
-    expect(inputs).toHaveLength(1);
-    expect(inputs[0]?.includes('checked=""')).toBe(enabled);
-    expect(html).toContain('出闪自动录像');
-  });
-
-  // SPEC-21: 搜索上限收在「搜索与校正」折叠区，折叠时摘要直接给出上限值。展开后的标签与说明见 hunt-review.test.ts。
-  it.each([0, 1, 100_000, 1_000_000_000])('搜索上限 %i 在折叠摘要中显示', (range) => {
-    const html = renderConfig({ range });
-    expect(html).toContain('搜索与校正');
-    expect(html).toContain(`${fmtInt(range)} 帧`);
-    expect(html).not.toContain('id="hunt-search-range"');
   });
 
   // SPEC-09: 全范围 0–255 的身高/体重不算体型筛选，规范化后应与界面摘要和有效字段保持一致。
@@ -190,7 +168,7 @@ describe('定点配置行为规格', () => {
       expect(normalizeHuntConfig(normalized), `seed=${SEED} case=${idx} 幂等`).toEqual(normalized);
     }
 
-    // 目标弹窗中 RangePair 的边界：null/undefined 或回到 0–255 均应清除为 undefined，避免写回残留区间。
+    // 目标面板中 RangePair 的边界：null/undefined 或回到 0–255 均应清除为 undefined，避免写回残留区间。
     expect(normalizeSizeRange(null, null)).toBeUndefined();
     expect(normalizeSizeRange(undefined, 255)).toBeUndefined();
     expect(normalizeSizeRange(0, undefined)).toBeUndefined();
@@ -205,7 +183,7 @@ describe('定点配置行为规格', () => {
 });
 
 // SPEC-21/32：原版 5d926c9 的 _STATIC_TEMPLATE_ROWS 独立列出保底数。目标提示必须与生成预设一致。
-it('目标卡片只在条件组不可能满足时提示不会命中', () => {
+it('目标条件只在条件组不可能满足时提示不会命中', () => {
   for (const sp of SPECIES) {
     for (const group of [emptyGroup(sp.id), { shiny: 'star' as const }, { gender: 'genderless' as const }]) {
       const html = renderConfig({ target: { species: sp.id, groups: [group] } });
@@ -214,12 +192,14 @@ it('目标卡片只在条件组不可能满足时提示不会命中', () => {
   }
 });
 
-it('原版全部定点预设在目标卡片显示正确的保底 V 数', () => {
+it('原版全部定点预设在条件里显示正确的保底 V 数', () => {
   const none = [133, 387, 390, 393, 440, 442, 447, 479];
   const three = [138, 140, 142, 144, 145, 146, 150, 151, 243, 244, 245, 249, 250, 345, 347, 377, 378, 379, 380, 381,
     382, 383, 384, 385, 408, 410, 425, 480, 481, 482, 483, 484, 485, 486, 487, 488, 491, 492, 493];
   for (const species of [...none, ...three]) {
-    const html = renderConfig({ target: { species, groups: [{}] } });
-    expect(html, `#${species}`).toContain(none.includes(species) ? '无保底 V' : '保底 3V');
+    const value = { species, groups: [{ ivMin: [31, 0, 0, 0, 0, 0], characteristicIds: [1] }] };
+    const html = renderToStaticMarkup(createElement(TargetPanel, { value, at: 0, onChange: () => {} }));
+    const shown = none.includes(species) ? [] : ['保底 3V：至少 3 项为 31。', '保底 3V 的精灵最高个体值为 31，只会出现这 6 种个性。'];
+    expect([...new Set(html.match(/保底 \d+V[^。]*。/g) ?? [])].sort(), `#${species}`).toEqual(shown.sort());
   }
 });

@@ -176,7 +176,7 @@ export class FlowMotion extends Component<{ stage: string; current: number; stop
       if (to.done && !from.done) {
         const tick = dot.querySelector('path');
         if (tick) play(tick, [{ strokeDasharray: '22', strokeDashoffset: '22' }, { strokeDasharray: '22', strokeDashoffset: '0' }], 280, 120);
-        play(dot, [{ boxShadow: '0 0 0 0 rgba(46, 196, 176, 0.55)' }, { boxShadow: '0 0 0 9px rgba(46, 196, 176, 0)' }], 620);
+        play(dot, [{ boxShadow: '0 0 0 0 rgba(77, 200, 255, 0.55)' }, { boxShadow: '0 0 0 9px rgba(77, 200, 255, 0)' }], 620);
         const value = part(li, '.step-v');
         if (value) play(value, [{ clipPath: 'inset(-4px 100% -4px 0)' }, { clipPath: 'inset(-4px 0 -4px 0)' }], 420, 160);
         const time = part(li, '.step-t');

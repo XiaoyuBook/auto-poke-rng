@@ -1,5 +1,7 @@
 import type { LoadedSprite } from './common';
-import { BELT, beltFrom, layLane, layoutKey, nextOnBelt, type BeadSeg, type BeadState, type Box, type Lane } from './bead-model';
+import type { ScreenState } from '../lib/screen';
+import { plateColor } from '../lib/target-tint';
+import { BELT, LANE_COLS, LANE_FIT, LANE_ROWS, beltFrom, laneCol, layLane, layoutKey, nextOnBelt, type BeadSeg, type BeadState, type Box, type Lane } from './bead-model';
 
 /**
  * 运行页的数珠舞台：同一批珠子贯穿一轮。滚筒里翻搅 → 排成一次次眨眼 → 变成 32 位 Seed → 铺开搜索 → 逐帧倒数 → 收进前几轮。
@@ -20,7 +22,7 @@ export interface BeadHooks {
   /** 精灵离开标题旁边时标题左移补位。 */
   away: (on: boolean) => void;
   /** 底色铺成亮黄后文字要换成深色。 */
-  ink: (dark: boolean) => void;
+  ink: (dark: boolean, light?: boolean) => void;
 }
 
 interface Bead {
@@ -40,25 +42,36 @@ interface Bead {
   /** 等待时代表的帧号；搜索时所在的格子和列。 */
   adv: number; cell: number; col: number;
 }
-interface Caption { text: string; x: () => number; y: number; color: RGB; on: boolean; alpha: number }
+interface Caption { text: string | (() => string); x: () => number; y: number; color: RGB; on: boolean; alpha: number }
 interface Put { x?: number; y?: number; r?: number; color?: RGB; alpha?: number; label?: string; ink?: number; wait?: number }
 
 /** 珠子总数：搜索铺满 27×14 格，等待时上排 13 颗加下排最多 360 颗。 */
 export const BEADS = 380;
 const SEA_W = 27, SEA_H = 14, SEA = SEA_W * SEA_H;
 const DRUM = 40;
+/** 下排轮流使用的珠子：看得见的一屏，加上正飞向目标的几列。 */
+const LANE_SLOTS = LANE_FIT + LANE_ROWS * 12;
 const FLOW_ROWS = 9, FLOW_COLS = 17, FLOW = FLOW_ROWS * FLOW_COLS;
 /** 珠子变成 Seed 后停留、锁定目标后停留、换轮收珠的时长。 */
 const SEED_HOLD = 1000, LOCK_HOLD = 1300, NEXT_HOLD = 1550;
+/** 焦点不在本窗口时两帧之间至少隔这么久。略小于 1/30 秒，60 Hz 屏幕上正好隔一帧画一次。 */
+const SLOW_FRAME = 30;
 /** 停机后珠子最多动这么久，之后停画，挂着不占用。 */
 const SETTLE = 5200;
 
 const hex = (s: string): RGB => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16)) as RGB;
 const C = {
   bg: hex('#17174a'), off: hex('#34378a'), dim: hex('#26286c'), sky: hex('#4dc8ff'), lilac: hex('#bfa6ff'), gold: hex('#ffd23f'), coral: hex('#ff7b5a'),
-  mint: hex('#4fe0ab'), white: [255, 255, 255] as RGB, past: hex('#7f86e8'), ash: hex('#8e3a72'), night: hex('#5a1030'), shade: [10, 8, 50] as RGB,
+  mint: hex('#4fe0ab'), white: [255, 255, 255] as RGB, past: hex('#7f86e8'), ash: hex('#8e3a72'), night: hex('#5a1030'), text: [255, 255, 255] as RGB, coralTx: hex('#ff7b5a'), mintTx: hex('#4fe0ab'), ink: hex('#17174a'), shade: [10, 8, 50] as RGB,
 };
-const INK = '#17174a';
+/** 随底色变化的几种颜色，原地改写，已经在用的珠子一起跟着变。 */
+const THEMED = { bg: '--base', off: '--bead-off', dim: '--bead-dim', past: '--bead-past', text: '--bead-text', coralTx: '--coral-tx', mintTx: '--mint-tx', ink: '--bead-ink' } as const;
+const probe = () => {
+  const el = document.body.appendChild(document.createElement('i')), g = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
+  el.style.display = 'none';
+  const read = (name: string) => { el.style.color = `var(${name})`; g.fillStyle = getComputedStyle(el).color; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3) as RGB; };
+  return { read, done: () => el.remove() };
+};
 const PARTY = [C.sky, C.lilac, C.mint, C.coral, C.gold];
 const CONFETTI = [C.sky, C.coral, C.mint, C.lilac, C.white, C.bg];
 /** 出闪底色：一般用亮黄，黄色系的闪光精灵改用蓝紫，免得融进底色。 */
@@ -70,7 +83,7 @@ const css = (c: RGB) => `rgb(${c.map((v) => Math.round(v)).join()})`;
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
 const back = (t: number) => 1 + 2.5 * (t - 1) ** 3 + 1.5 * (t - 1) ** 2;
 /** 精灵背后圆片的颜色，按立绘主色取对比色，让深色和同色系的精灵都站得出来。 */
-const plate = (hue?: number) => hex(hue === undefined ? '#ff5f97' : hue > 35 && hue < 135 ? '#12a67d' : hue > 195 && hue < 285 ? '#ff9a4d' : '#ff5f97');
+const plate = (hue?: number) => hex(plateColor(hue));
 /** 0–1 之间看起来随机、但每次相同的数。 */
 const noise = (i: number, k: number) => ((i * k) % 100) / 100;
 
@@ -102,6 +115,7 @@ export class BeadScene {
   private raf = 0;
   private last = 0;
   private still = 0;
+  private screen: ScreenState = 'front';
   private W = 0;
   private H = 0;
   private stage: Box = { x: 0, y: 0, w: 0, h: 0 };
@@ -116,6 +130,9 @@ export class BeadScene {
   /** 已点亮的眨眼数、已飞进目标的颗数。 */
   private lit = 0;
   private eaten = 0;
+  /** 下排已经摆出来的帧数，和当前卷到第几列（带小数，追着目标列走）。 */
+  private shown = 0;
+  private roll = 0;
   private flow = 0;
   private spin = 0;
   private drum = 0;
@@ -124,10 +141,32 @@ export class BeadScene {
   private broken = 0;
   private art: LoadedSprite | null = null;
   private shiny: LoadedSprite | null = null;
+  /** 刚从配置页过来时先画闪光配色，再渐变成普通配色。1 是全闪光。 */
+  private glow = 0;
 
   constructor(private canvas: HTMLCanvasElement, private hooks: BeadHooks) {
     this.g = canvas.getContext('2d')!;
   }
+
+  /** 从页面读取当前底色。`now` 时已在场的珠子直接换色，不渐变。 */
+  theme(now = false) {
+    const p = probe();
+    for (const [key, name] of Object.entries(THEMED)) C[key as keyof typeof THEMED].splice(0, 3, ...p.read(name));
+    p.done();
+    if (now) for (const b of this.beads) b.color = [...b.toColor];
+    this.wake();
+  }
+  /** 刚从配置页切过来：精灵从那里出发，闪光配色在途中渐变成普通配色。 */
+  arrive(from: Box, shiny: boolean) {
+    this.from = from;
+    if (shiny) this.glow = 1.35;
+  }
+  /** 精灵现在画在哪，供配置页的精灵从这里接手。 */
+  targetBox(): Box | null {
+    const { x, y, r } = this.target, w = r * 2.35;
+    return this.seg && r > 8 ? { x: x - w / 2, y: y - w / 2, w, h: w } : null;
+  }
+  private from?: Box;
 
   setArt(art: LoadedSprite | null, shiny: LoadedSprite | null) {
     this.art = art;
@@ -169,15 +208,35 @@ export class BeadScene {
     this.raf = 0;
   }
 
+  /**
+   * 窗口状态变化时调整画的快慢。玩家多半挂着去做别的事：看不见时停画，开着但焦点在别处时每秒约 30 帧。
+   * 重新看得见时直接摆成后端现在的样子，不补演错过的过场。
+   */
+  pace(screen: ScreenState) {
+    const back = this.screen === 'hidden' && screen !== 'hidden', s = this.state;
+    this.screen = screen;
+    if (screen === 'hidden') return this.destroy();
+    if (back && s && this.seg && (this.seg !== s.seg || this.round !== s.round)) {
+      this.round = s.round;
+      this.seg = '';
+      this.go(s.seg);
+    }
+    this.wake();
+  }
+
   private wake() {
     this.still = 0;
-    if (this.raf) return;
+    if (this.raf || this.screen === 'hidden') return;
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.tick);
   }
   private tick = (now: number) => {
     this.raf = 0;
     if (!this.state || !this.W) return;
+    if (this.screen === 'back' && now - this.last < SLOW_FRAME) {
+      this.raf = requestAnimationFrame(this.tick);
+      return;
+    }
     // 动画帧的时间戳可能早于刚记下的时刻，窗口从后台回来时又会差很久，两头都要限住。
     // 上限要留够：电脑忙、每秒只画几帧时，过场仍按真实时间走完，不会越拖越落后。
     const busy = this.step(clamp(now - this.last, 0, 500));
@@ -220,6 +279,8 @@ export class BeadScene {
     if (prev) return;
     const T = this.target, b = this.field;
     this.place(T.tx, T.ty, T.tr);
+    // 精灵不在标题旁时，从配置页的位置飞过来；在标题旁时跟着页面元素的入场动画走。
+    if (this.from && this.scale && (!this.docked || seg.startsWith('stop'))) Object.assign(T, { x: this.from.x + this.from.w / 2, y: this.from.y + this.from.h / 2, r: this.from.h / 2.35 });
     this.beads.forEach((p, i) => {
       if (!p.free) Object.assign(p, { x: p.tx, y: p.ty, r: 0 });
       else if (p.free === 'flow') Object.assign(p, { x: b.x + noise(i, 37) * this.room(), y: b.y + noise(i, 61) * b.h });
@@ -433,7 +494,7 @@ export class BeadScene {
     if (!again) this.flow = 0;
   }
 
-  private goal(L: Lane) { return { text: `目标 ${this.state!.target}`, x: () => L.tx, y: L.ty + L.tr * 1.18 + (this.small ? 9 : 16), color: C.white }; }
+  private goal(L: Lane) { return { text: `目标 ${this.state!.target}`, x: () => L.tx, y: L.ty + L.tr * 1.18 + (this.small ? 9 : 16), color: C.text }; }
 
   /** 等待与撞闪：上排是到启动还差的帧，下排是启动后要走的帧。 */
   private enterLanes(seg: BeadSeg, prev: BeadSeg | '', again: boolean) {
@@ -442,6 +503,8 @@ export class BeadScene {
     this.aim(L.tx, L.ty, L.tr);
     // 中途打开或版面变化时，已经走过的帧直接空着，不重飞一遍。
     this.eaten = seg === 'shiny' && prev !== 'wait' ? this.walked(s, L) : 0;
+    this.shown = this.eaten;
+    this.roll = laneCol(this.eaten, L.cols);
     if (seg === 'wait') {
       const from = beltFrom(s.cur, s.trigger);
       for (let i = 0; i < BELT; i += 1) {
@@ -450,21 +513,57 @@ export class BeadScene {
       }
       this.belt();
     } else this.hide(0, BELT);
-    for (let i = 0; i < L.cells; i += 1) {
-      const c = Math.floor(i / L.rows), r = i % L.rows;
-      this.put(BELT + i, { x: b.x + L.p * (c + 0.5), y: L.y0 + L.p * (r + 0.5), r: L.p * 0.41, color: i * L.per < s.flash ? C.coral : C.mint, alpha: 1, wait: wave ? c * 20 + r * 6 : 0 });
+    this.hide(BELT, BEADS, this.eaten ? { x: L.tx, y: L.ty } : undefined);
+    this.feed(wave);
+    const y = L.y0 + L.p * LANE_ROWS + (this.small ? 10 : 16), long = L.n > LANE_FIT, list: Parameters<BeadScene['caption']>[0] = [this.goal(L)];
+    if (long) {
+      // 画不下全部时，总数和剩余写成字，从左往右依次是闪帧、delay。
+      const left = (from: number, count: number) => (this.eaten <= from ? '' : `，还剩 ${Math.max(0, from + count - this.eaten)}`);
+      const size = this.small ? 13 : 15, wide = (n: number, k: number) => (k + String(n).length * 1.2) * size * 0.56, wf = s.flash > 0 ? wide(s.flash, 6) + (s.flash > LANE_FIT ? wide(s.flash, 6) : 0) : 0;
+      if (s.flash > 0) list.push({ text: () => `闪帧 ${s.flash}${s.flash > LANE_FIT || this.eaten <= s.flash ? left(0, s.flash) : ''}`, x: () => b.x + wf / 2, y, color: C.coralTx });
+      if (s.delay > 0) list.push({ text: () => `delay ${s.delay}${left(s.flash, s.delay)}`, x: () => b.x + wf + wide(s.delay, 9) * 0.9, y, color: C.mintTx });
+    } else {
+      const flash = Math.max(1, s.flash / LANE_ROWS), rest = Math.max(1, s.delay / LANE_ROWS);
+      if (s.delay > 0) list.push({ text: `delay ${s.delay}`, x: () => b.x + L.p * Math.max(flash + rest / 2, s.flash > 0 ? 6 : 2), y, color: C.mintTx });
+      if (s.flash > 0) list.push({ text: `闪帧 ${s.flash}`, x: () => b.x + Math.max(28, (L.p * flash) / 2), y, color: C.coralTx });
     }
-    this.hide(BELT + L.cells, BEADS);
-    this.hide(BELT, BELT + this.eaten, { x: L.tx, y: L.ty });
-    const y = L.y0 + L.p * L.rows + (this.small ? 10 : 16), flash = Math.max(1, s.flash / L.per / L.rows), rest = Math.max(1, s.delay / L.per / L.rows);
-    const list = [this.goal(L)];
-    if (s.delay > 0) list.push({ text: `delay ${s.delay}`, x: () => b.x + L.p * (flash + rest / 2), y, color: C.mint });
-    if (s.flash > 0) list.push({ text: `闪帧 ${s.flash}`, x: () => b.x + Math.max(28, (L.p * flash) / 2), y, color: C.coral });
     this.caption(list);
   }
 
-  /** 触发后已经走过的帧折合多少颗珠子。 */
-  private walked(s: BeadState, L: Lane) { return clamp(Math.floor((s.cur - s.trigger) / L.per), 0, L.cells); }
+  /** 把露出来的几列摆上珠子。右边还有没画出的帧时，最后两列逐渐变淡。 */
+  private feed(wave = false) {
+    const s = this.state!, L = this.lane!, b = this.field, first = this.shown, end = Math.min(L.n, (Math.ceil(this.roll) + LANE_COLS) * LANE_ROWS), enter = !wave && this.roll > 0 && !!this.scale;
+    this.shown = Math.max(this.shown, this.eaten);
+    for (; this.shown < end; this.shown += 1) {
+      const i = this.shown, n = BELT + (i % LANE_SLOTS), c = Math.floor(i / LANE_ROWS) - this.roll, x = b.x + L.p * (c + 0.5), y = L.y0 + L.p * ((i % LANE_ROWS) + 0.5), color = i < s.flash ? C.coral : C.mint;
+      if (enter && first > 0) Object.assign(this.beads[n], newBead(), { x, y, r: L.p * 0.41, color: [...color] });
+      this.put(n, { x, y, r: L.p * 0.41, color, alpha: 1, wait: wave ? c * 20 + (i % LANE_ROWS) * 6 : 0 });
+    }
+    const more = this.shown < L.n || Math.ceil(this.roll) + LANE_COLS < L.cols;
+    for (let i = Math.max(this.eaten, this.shown - LANE_ROWS * 4); i < this.shown; i += 1) {
+      const p = this.beads[BELT + (i % LANE_SLOTS)], c = Math.floor(i / LANE_ROWS) - this.roll;
+      if (!p.fly) p.toAlpha = more ? clamp((LANE_COLS - c) / 2.4, 0.15) : 1;
+    }
+  }
+
+  /** 传送带往前走：珠子跟着整排平移，露出的空位补上新的。返回还在不在动。 */
+  private rolling(d: number) {
+    const L = this.lane!, to = laneCol(this.eaten, L.cols), gap = to - this.roll;
+    if (gap < 0.002) return false;
+    const step = this.scale && gap < LANE_COLS ? (gap < 0.02 ? gap : gap * (1 - Math.exp(-d * 11))) : gap;
+    this.roll += step;
+    for (let i = Math.max(0, this.eaten - LANE_ROWS * 4); i < this.shown; i += 1) {
+      const p = this.beads[BELT + (i % LANE_SLOTS)];
+      if (p.fly) continue;
+      p.x -= step * L.p;
+      p.tx -= step * L.p;
+    }
+    this.feed();
+    return true;
+  }
+
+  /** 触发后已经走过的帧数。 */
+  private walked(s: BeadState, L: Lane) { return clamp(Math.floor(s.cur - s.trigger), 0, L.n); }
 
   /** 判闪：后端判完才报间隔，珠子只来回亮，不逐秒点亮装作在读秒。 */
   private enterJudge(again: boolean) {
@@ -574,7 +673,13 @@ export class BeadScene {
     } else if (this.seg === 'wait') this.belt();
     else if (this.seg === 'shiny' && this.lane) {
       for (const n = this.walked(s, this.lane); this.eaten < n; this.eaten += 1) {
-        Object.assign(beads[BELT + this.eaten], { tx: T.tx, ty: T.ty, tr: this.lane.p * 0.2, toAlpha: 0, fly: true });
+        if (this.eaten >= this.shown) continue;
+        // 传送带还在走时，走过的珠子在左端原地缩没；最后一屏停住后，才一颗颗飞向目标。
+        if (laneCol(this.eaten, this.lane.cols) < this.lane.cols - LANE_COLS) {
+          Object.assign(beads[BELT + (this.eaten % LANE_SLOTS)], { tr: 0, toAlpha: 0 });
+          continue;
+        }
+        Object.assign(beads[BELT + (this.eaten % LANE_SLOTS)], { tx: T.tx, ty: T.ty, tr: this.lane.p * 0.2, toAlpha: 0, fly: true });
         // 卡顿后一次补上很多颗时，精灵也只弹这么大。
         T.vr = Math.min(T.vr + 9, 90);
       }
@@ -627,10 +732,12 @@ export class BeadScene {
     if (this.docked) {
       const at = this.dockAt();
       // 入场时整页还在滑动，精灵要贴着页面走，不能落后半拍。
-      if (snap || (seg === 'seed' && this.t < 750 && this.round <= 1)) this.place(at.x, at.y, at.r);
+      if (snap || (!stopping && this.t < 750 && (this.from || (seg === 'seed' && this.round <= 1)))) this.place(at.x, at.y, at.r);
       else if (Math.abs(at.x - T.tx) + Math.abs(at.y - T.ty) + Math.abs(at.r - T.tr) > 0.5) this.aim(at.x, at.y, at.r);
       if (this.t < 750) energy += 9;
+      else this.from = undefined;
     }
+    if (seg === 'shiny' && this.lane && this.rolling(d)) energy += 9;
     if (seg === 'advance') {
       this.stream(d, snap);
       energy += 9;
@@ -667,6 +774,8 @@ export class BeadScene {
     }
     if (falling && this.t >= SETTLE) for (const p of loose) p.vx = p.vy = p.vr = 0;
     T.hop = snap ? 1 : clamp(T.hop + d / 0.42);
+    this.glow = snap ? 0 : Math.max(0, this.glow - d / 0.75);
+    if (this.glow) energy += 9;
     const near = (rate: number) => (snap ? 1 : 1 - Math.exp(-d * rate));
     for (const p of beads) {
       if (p.wait > 0) {
@@ -701,7 +810,7 @@ export class BeadScene {
     this.broken = fade(this.broken, seg === 'stopError', 500);
     this.drum = fade(this.drum, seg === 'seed', 350);
     // 亮色铺过文字之后再换字色，早了会在深底上出现深字。
-    if (stopping) this.hooks.ink((this.sun > 0.42 && this.sunny === SUN.yellow) || this.guard > 0.5);
+    if (stopping) this.hooks.ink((this.sun > 0.42 && this.sunny === SUN.yellow) || this.guard > 0.5, (this.sun > 0.42 && this.sunny === SUN.violet) || this.broken > 0.42);
     if (!snap) this.spin += d * 1.5 * this.drum;
     if (snap) return false;
     const looping = ['seed', 'seedout', 'search', 'ocr', 'next'].includes(seg) || (falling && this.t < SETTLE + 100) || (seg === 'stopShiny' && !this.burst);
@@ -869,7 +978,7 @@ export class BeadScene {
       this.disc(p.x, p.y, p.r, p.color, p.alpha, p.squash);
       if (p.ink < 0.02 || !p.label || p.r <= 5) continue;
       g.globalAlpha = clamp(p.ink * p.alpha);
-      g.fillStyle = p.toColor === C.off ? '#fff' : INK;
+      g.fillStyle = css(p.toColor === C.off ? C.text : C.ink);
       const size = p.label.length > 1 ? Math.min(p.r * 0.7, (p.r * 3) / p.label.length) : p.r * 1.18;
       g.font = `500 ${size.toFixed(1)}px MiSans, sans-serif`;
       g.fillText(p.label, p.x, p.y + p.r * 0.02);
@@ -879,7 +988,7 @@ export class BeadScene {
       g.globalAlpha = c.alpha;
       g.fillStyle = css(c.color);
       g.font = `500 ${this.small ? 13 : this.stage.w > 720 ? 18 : 15}px MiSans, sans-serif`;
-      g.fillText(c.text, c.x(), c.y);
+      g.fillText(typeof c.text === 'string' ? c.text : c.text(), c.x(), c.y);
     }
     g.globalAlpha = 1;
     if (T.r > 1) this.drawTarget();
@@ -901,7 +1010,10 @@ export class BeadScene {
     if (this.sun > 0) {
       paint(this.art, 1 - this.sun * 2);
       paint(this.shiny, clamp(this.sun * 2));
-    } else paint(this.art, small * (1 - 0.55 * dark));
+    } else {
+      paint(this.art, small * (1 - 0.55 * dark));
+      paint(this.shiny, small * clamp(this.glow));
+    }
     if (!this.guard) return;
     // 反查保护：左半是按脚本判定的普通配色，右半是反查到的闪光配色，等玩家核对。
     const lean = 14, top = y - T.r * 1.4, bottom = y + T.r * 1.35;

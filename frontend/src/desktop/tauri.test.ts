@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { BackendEvent, Devices, SeedConfig, TidConfig } from '../contract/types';
 import { beginSeedEdit, connectBackend, controllerOccupied, etaNow, getState, openEyeCanvas, setState, stopTask } from '../store';
-import { SeedConfigField } from '../ui/SeedConfigEditor';
+import { SeedEditCard } from '../ui/SeedConfigEditor';
 import { createDesktopBackend } from './backend';
 import { TauriBackend, type TauriEvent, type TauriRuntime, type TauriSnapshot } from './tauri';
 
@@ -413,7 +413,7 @@ describe('Tauri 宿主适配器', () => {
       const list = await backend.request('config.listSeed', {});
       setState(() => ({ seedConfigs: list }));
       await beginSeedEdit('edit', starter.id, 'hunt.seed');
-      const field = () => renderToStaticMarkup(createElement(SeedConfigField, { value: starter.id, scope: 'hunt.seed' }));
+      const field = () => renderToStaticMarkup(createElement(SeedEditCard, { testId: 'seed-config' }));
       expect(field()).toContain('data-testid="tpl-capture"');
       expect(field()).toContain('data-testid="seed-needs-template"');
       openEyeCanvas('template');

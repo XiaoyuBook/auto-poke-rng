@@ -2,10 +2,12 @@ import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import { recentLogs } from '../lib/logs';
 import type { Commands, ControllerStick, LinkStatus, LogEntry, LogSource, VideoState } from '../contract/types';
 import { switchGame, api, closeVirtualPad, frlgPreparing, frlgRunning, controllerOccupied, etaNow, gameSwitchLocked, handleVirtualPadShortcut, isBlinkPhase, navigate, openLog, refreshDevices, savePreferences, setUi, syncControllerKeyboard, taskStopping, shallow, toast, toggleVirtualPad, useStore, getState, setState, type AppState, pastTrigger, targetEtaNow } from '../store';
+import { BaseColorPanel } from './BaseColor';
 import { I, Spinner } from './icons';
 import { Popover, useNow, Modal, Seg } from './common';
 import { applyHintMode, saveHintMode, type HintMode } from '../lib/hints';
 import { QqNotifyPanel } from './QqNotifyPanel';
+import { setSideSlot } from './handoff';
 import { LivePicture } from './LivePicture';
 import { JoyConPad } from './JoyConPad';
 import { usePadGestures } from '../lib/pad-gestures';
@@ -137,11 +139,8 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
           aria-expanded={popover === 'video'}
           title={v.error || `视频源：${v.status === 'connected' ? (v.sourceHeight ? `${v.sourceHeight}p` : '已连接') : LINK_LABEL[v.status]}`}
         >
-          <span className="dock-k"><I.video s={15} /><span className="dock-l">视频源</span></span>
-          <span className="dock-v">
-            <span className={'dot ' + dotCls(v.status)} />
-            <b className="dock-s">{v.status === 'connected' ? (v.sourceHeight ? `${v.sourceHeight}p` : '已连接') : LINK_LABEL[v.status]}</b>
-          </span>
+          <I.tv s={20} className={'dock-ic ' + dotCls(v.status)} />
+          <b className="dock-s">{v.status === 'connected' ? (v.sourceHeight ? `${v.sourceHeight}p` : '已连接') : LINK_LABEL[v.status]}</b>
         </button>
         <button
           ref={eRef}
@@ -152,13 +151,9 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
           aria-expanded={popover === 'easycon'}
           title={e.error || `伊机控：${e.status === 'connected' && e.port ? e.port : LINK_LABEL[e.status]}`}
         >
-          <span className="dock-k"><I.pad s={15} /><span className="dock-l">伊机控</span></span>
-          <span className="dock-v">
-            <span className={'dot ' + dotCls(e.status)} />
-            <b className="dock-s">{e.status === 'connected' && e.port ? e.port : LINK_LABEL[e.status]}</b>
-          </span>
+          <I.gamepad s={20} className={'dock-ic ' + dotCls(e.status)} />
+          <b className="dock-s">{e.status === 'connected' && e.port ? e.port : LINK_LABEL[e.status]}</b>
         </button>
-        {(v.status !== 'connected' || e.status !== 'connected') && <QuickConnectRow />}
         <Popover open={popover === 'video'} onClose={close} anchorRef={vRef} className="dock-pop" style={{ width: 'min(340px, calc(100vw - 24px))' }}>
           <VideoPanel onPreview={onPreview} />
         </Popover>
@@ -195,6 +190,7 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
             </Popover>
           </div>
         )}
+        <QuickConnect />
         {version && <span className="rail-ver">v{version.split('-')[0]}</span>}
       </div>
     </aside>
@@ -208,6 +204,7 @@ export function TopBar({ onPreview, monitorOpen, onToggleMonitor }: { onPreview:
     shallow,
   );
   const nRef = useRef<HTMLButtonElement>(null);
+  const bRef = useRef<HTMLButtonElement>(null);
   const hRef = useRef<HTMLButtonElement>(null);
   const close = () => setUi({ popover: null });
   return (
@@ -241,6 +238,9 @@ export function TopBar({ onPreview, monitorOpen, onToggleMonitor }: { onPreview:
         <button className={'btn icon top-ic ' + (monitorOpen ? 'on' : 'ghost')} title="视频与日志（监视栏）" aria-label="视频与日志" onClick={onToggleMonitor} data-testid="toggle-monitor">
           <I.layout s={15} />
         </button>
+        <button ref={bRef} className="btn ghost icon top-ic" title="底色" aria-label="底色" aria-expanded={popover === 'base'} onClick={() => setUi({ popover: popover === 'base' ? null : 'base' })} data-testid="btn-base">
+          <I.palette s={15} />
+        </button>
         <button ref={nRef} className="btn ghost icon top-ic" title="通知" aria-label="通知" aria-expanded={popover === 'notify'} onClick={() => setUi({ popover: popover === 'notify' ? null : 'notify' })} style={{ position: 'relative' }}>
           <I.bell s={15} />{(notify.enabled || notify.qqEnabled) && <span className="dot ok" style={{ position: 'absolute', top: 5, right: 5, width: 6, height: 6 }} />}
         </button>
@@ -252,6 +252,9 @@ export function TopBar({ onPreview, monitorOpen, onToggleMonitor }: { onPreview:
         <Popover open={popover === 'notify'} onClose={close} anchorRef={nRef} className="top-pop" style={{ width: 'min(390px, calc(100vw - 24px))', maxHeight: 'calc(100vh - 56px)', overflowY: 'auto' }}>
           <DesktopNotifyPanel />
           <QqNotifyPanel desktop={isTauri} />
+        </Popover>
+        <Popover open={popover === 'base'} onClose={close} anchorRef={bRef} className="top-pop" style={{ width: 'min(344px, calc(100vw - 24px))', maxHeight: 'calc(100vh - 56px)', overflowY: 'auto' }}>
+          <BaseColorPanel />
         </Popover>
         <Popover open={popover === 'help'} onClose={close} anchorRef={hRef} className="top-pop" style={{ width: 260 }}>
           <HelpMenu />
@@ -337,21 +340,14 @@ async function runQuickConnect() {
 }
 
 /** 一键连接上次使用的视频源和伊机控；伊机控上次端口连不上时自动逐个串口查找。 */
-function QuickConnectRow() {
-  const connecting = useStore((s) => s.devices.video.status === 'connecting' || s.devices.easycon.status === 'connecting');
+function QuickConnect() {
+  const { video, easycon } = useStore((s) => ({ video: s.devices.video.status, easycon: s.devices.easycon.status }), shallow);
   const { pending, act } = useDeviceAction();
-  const busy = pending || connecting;
+  const busy = pending || video === 'connecting' || easycon === 'connecting', all = video === 'connected' && easycon === 'connected';
   return (
-    <button
-      type="button"
-      className="dock-row dock-quick"
-      disabled={busy}
-      data-testid="dock-quick-connect"
-      title="连接上次使用的视频源和伊机控；上次的串口连不上时自动查找伊机控"
-      aria-label="连接上次设备"
-      onClick={() => act(runQuickConnect)}
-    >
-      <span className="dock-k">{busy ? <Spinner /> : <I.refresh s={15} />}<span className="dock-l">{busy ? '正在连接…' : '连接上次设备'}</span></span>
+    <button type="button" className={'dock-link' + (all ? ' all' : '')} disabled={busy || all} data-testid="dock-quick-connect"
+      title={all ? '视频源和伊机控都已连上' : '连接上次使用的视频源和伊机控；上次的串口连不上时自动查找伊机控'} aria-label={all ? '设备已连上' : '连接上次设备'} onClick={() => act(runQuickConnect)}>
+      {busy ? <Spinner s={14} /> : all ? <I.check s={14} /> : <I.plug s={14} />}<span>{busy ? '连接中' : all ? '已连上' : '快速连接'}</span>
     </button>
   );
 }
@@ -534,7 +530,7 @@ function HelpMenu() {
 }
 
 // ───────────────────────── 监视栏：视频 + 日志 ─────────────────────────
-export function Monitor({ logOnly, onCollapse, onPreview }: { logOnly?: boolean; onCollapse?: () => void; onPreview: () => void }) {
+export function Monitor({ logOnly, onCollapse, onPreview, cfg, hideVideo }: { cfg?: boolean; hideVideo?: boolean; logOnly?: boolean; onCollapse?: () => void; onPreview: () => void }) {
   const collapse = onCollapse && (
     <button className="btn ghost xs mon-collapse-btn" title="收起监看栏（右侧边缘可再展开）" aria-label="收起监看栏" onClick={onCollapse} data-testid="mon-collapse">
       <I.chevron s={13} />
@@ -575,17 +571,17 @@ export function Monitor({ logOnly, onCollapse, onPreview }: { logOnly?: boolean;
   }
   return (
     <aside className="mon" aria-label="视频与日志" data-testid="monitor">
-      <div className="mon-video" style={{ aspectRatio: '16 / 9' }} data-tour="monitor-video">
+      {!(cfg && hideVideo) && <div className="mon-video" style={{ aspectRatio: '16 / 9' }} data-tour="monitor-video">
         <LivePicture />
-      </div>
-      <div className="mon-h mon-bar">
+      </div>}
+      {!(cfg && hideVideo) && <div className="mon-h mon-bar">
         {connected ? <span className="dim num">{devices.video.sourceWidth}×{devices.video.sourceHeight}</span> : <span className="dim">画面</span>}
         {stoppedPreserved && <span className="tag gold">已保存停机帧</span>}
         <span className="sp" />
         <button className="btn ghost xs" title="独立预览窗口" aria-label="独立预览窗口" onClick={onPreview}><I.ext s={13} /></button>
         {collapse}
-      </div>
-      <LiveLog />
+      </div>}
+      {cfg ? <div className="mon-side" ref={setSideSlot} /> : <LiveLog />}
     </aside>
   );
 }

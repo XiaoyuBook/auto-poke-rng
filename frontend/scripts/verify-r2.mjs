@@ -35,6 +35,17 @@ const inView = async (p, sel) =>
 const noHScroll = (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
 const shot = (p, name) => p.screenshot({ path: `${OUT}/${name}.png` });
 const state = (p, f) => p.evaluate(f);
+/** 定点配置页：把清单里的一项请上台。 */
+const stage = async (p, topic) => {
+  const item = p.locator(`[data-testid=stage-list] [data-topic=${topic}]`);
+  if (await item.getAttribute('aria-expanded') !== 'true') await item.click();
+  await p.locator(`[data-testid=stage-${topic}]`).waitFor();
+};
+const pickSeed = async (p, id, name) => {
+  await p.locator(`[data-testid=${id}]`).click();
+  await p.keyboard.type(name);
+  await p.keyboard.press('Enter');
+};
 
 // ═══════════ 1. 1150×900：目标条件组、TID 对齐、搜索选择器 ═══════════
 {
@@ -42,8 +53,8 @@ const state = (p, f) => p.evaluate(f);
   const name = await p.locator('[data-testid=target-name]').innerText();
   check('目标横幅显示精灵名', name.trim() === '阿尔宙斯', name);
   check('两组条件均显示', (await p.locator('[data-testid=target-group]').count()) === 2);
-  // 一个弹窗里连续操作：改第 1 组、加第 3 组再删掉，确定后主页面一次更新
-  await p.locator('[data-testid=change-target]').click();
+  // 点第 1 组条件直接改它，加第 3 组再删掉，台上的摘要跟着变
+  await p.locator('[data-testid=target-group]').first().click();
   const modal = p.locator('[data-testid=filter-modal]');
   // 个体值和能力值默认未启用，先打开这两项。
   await p.locator('[data-filter=iv]').click();
@@ -53,25 +64,24 @@ const state = (p, f) => p.evaluate(f);
   await p.getByLabel('速度 能力值最小').fill('300');
   await p.locator('[data-testid=nature-multi] input').fill('胆');
   await p.waitForTimeout(150);
-  await shot(p, '01-target-dialog');
+  await shot(p, '01-target-stage');
   await p.locator('[data-testid=add-group]').click();
-  check('弹窗内添加后为 3 组', (await p.locator('[data-testid=group-tab]').count()) === 3);
+  check('添加后为 3 组', (await p.locator('[data-testid=group-tab]').count()) === 3);
   await p.locator('[data-testid=del-group]').click();
-  check('弹窗内删除后回到 2 组', (await p.locator('[data-testid=group-tab]').count()) === 2);
-  check('确定前主页面不变', !(await p.locator('[data-testid=target-group]').first().innerText()).includes('个体值'));
-  await p.locator('[data-testid=target-ok]').click();
+  check('删除后回到 2 组', (await p.locator('[data-testid=group-tab]').count()) === 2);
+  check('不用确定就写进草稿', (await p.locator('[data-testid=target-group]').first().innerText()).includes('个体值') && (await p.locator('[data-testid=save-config]').count()) === 1);
+  await p.locator('[data-testid=stage-done]').click();
   await p.waitForTimeout(200);
   const g1 = await p.locator('[data-testid=target-group]').first().innerText();
   check('第 1 组摘要包含 IV 与能力值', g1.includes('个体值 IV') && g1.includes('速 31') && g1.includes('能力值') && g1.includes('≥300'), g1.replace(/\n/g, ' '));
-  check('主页面仍为 2 组', (await p.locator('[data-testid=target-group]').count()) === 2);
+  check('台上仍为 2 组', (await p.locator('[data-testid=target-group]').count()) === 2);
   await p.waitForTimeout(500);
   const pre = await p.locator('[data-testid=preflight]').innerText();
   check('启动提示使用同一套摘要', pre.includes('阿尔宙斯 · 2 组条件'), pre.split('\n').slice(0, 3).join(' | '));
-  await p.locator('[data-testid=target-editor]').scrollIntoViewIfNeeded();
   await shot(p, '02-target-groups');
 
-  // 换精灵：搜索「帕路」→ 回车 → 确定
-  const pick = async (query, done = 'target-ok') => {
+  // 换精灵：搜索「帕路」→ 回车 → 完成
+  const pick = async (query, done = 'stage-done') => {
     await p.locator('[data-testid=change-target]').click();
     await p.keyboard.type(query);
     await p.waitForTimeout(100);
@@ -81,16 +91,19 @@ const state = (p, f) => p.evaluate(f);
   };
   await pick('帕路');
   check('更换精灵（中文片段 + 回车）', (await p.locator('[data-testid=target-name]').innerText()).includes('帕路奇亚') && (await p.locator('[data-testid=target-group]').count()) === 2);
-  // 弹窗里已选图鉴号 493，Esc 关闭 → 保留原值
-  await pick('493', null);
-  check('弹窗内先预览所选精灵', (await p.locator('[data-testid=dialog-species]').innerText()).includes('阿尔宙斯'));
+  // 换精灵立即生效，Esc 只收起这一项；「放弃」才回到已保存的目标。
+  await pick('487', null);
+  check('输入图鉴号后立即换上', (await p.locator('[data-testid=target-name]').innerText()).includes('骑拉帝纳'));
   await p.keyboard.press('Escape');
-  await p.waitForTimeout(150);
-  check('Esc 取消保留原值', (await p.locator('.modal').count()) === 0 && (await p.locator('[data-testid=target-name]').innerText()).includes('帕路奇亚'));
+  await p.locator('.hs[data-topic=rest]').waitFor();
+  check('Esc 只收起，改动还在', (await p.locator('[data-testid=target-name]').innerText()).includes('骑拉帝纳') && (await p.locator('[data-testid=save-config]').count()) === 1);
+  await p.getByRole('button', { name: '放弃', exact: true }).click();
+  await p.locator('[data-testid=save-config]').waitFor({ state: 'detached' });
+  check('放弃后回到已保存的目标和条件', (await p.locator('[data-testid=target-name]').innerText()).includes('阿尔宙斯') && !(await p.locator('[data-testid=target-group]').first().innerText()).includes('个体值'));
   await p.locator('[data-testid=change-target]').click();
-  await p.locator('.spk-i[data-value="493"]').click();
-  await p.locator('[data-testid=target-ok]').click();
-  check('点图标选中阿尔宙斯', (await p.locator('[data-testid=target-name]').innerText()).includes('阿尔宙斯'));
+  await p.locator('.spk-i[data-value="484"]').click();
+  await p.locator('[data-testid=stage-done]').click();
+  check('点图标选中帕路奇亚', (await p.locator('[data-testid=target-name]').innerText()).includes('帕路奇亚'));
 
   // TID 对齐
   await p.evaluate(() => window.__store.setState(() => ({ nav: { page: 'tid', seq: Date.now() } })));
@@ -164,7 +177,7 @@ const state = (p, f) => p.evaluate(f);
   const { ctx, p } = await open(1920, 1080);
   const monW0 = await p.locator('.mon-wrap').evaluate((el) => el.getBoundingClientRect().width);
   check('宽屏监看栏按窗口给默认宽度', monW0 >= 320 && monW0 <= 720, `${Math.round(monW0)}px`);
-  await p.locator('[data-testid=seed-config]').scrollIntoViewIfNeeded();
+  await stage(p, 'eye');
   const before = await state(p, () => window.__store.getState().seedConfigs.find((c) => c.id === 'config_cave.json'));
   await p.locator('[data-testid=seed-config-new]').click();
   await p.waitForTimeout(250);
@@ -226,24 +239,27 @@ const state = (p, f) => p.evaluate(f);
   await shot(p, '13-config-draft-tested');
   await p.locator('[data-testid=seed-cancel]').click();
   await seedEditor.waitFor({ state: 'detached' });
-  const sel = await p.locator('[data-testid=seed-config-select]').inputValue();
-  check('保存后自动选中新配置', sel === 'config_lake.json', sel);
+  const sel = await p.locator('[data-testid=seed-config]').inputValue();
+  check('保存后自动选中新配置', sel === 'config_lake', sel);
   const saved = await state(p, () => window.__store.getState().seedConfigs.find((c) => c.id === 'config_lake.json'));
   check('新配置持久化 ROI、阈值、模板', saved && saved.roi.w === roi.w && saved.threshold === 0.82 && saved.templateSize?.w === fr.w, JSON.stringify({ roi: saved?.roi, th: saved?.threshold, t: saved?.templateSize }));
   const after = await state(p, () => window.__store.getState().seedConfigs.find((c) => c.id === 'config_cave.json'));
   check('起点配置 config_cave.json 未被修改', JSON.stringify(before) === JSON.stringify(after));
   // 切走再选回
-  await p.locator('[data-testid=seed-config-select]').selectOption('config_cave.json');
+  await pickSeed(p, 'seed-config', 'cave');
   await p.waitForTimeout(200);
-  await p.locator('[data-testid=seed-config-select]').selectOption('config_lake.json');
+  const other = await p.locator('[data-testid=par-threshold]').inputValue();
+  await pickSeed(p, 'seed-config', 'lake');
   await p.waitForTimeout(200);
-  const sum = await p.locator('[data-testid=seed-summary]').innerText();
-  check('重新选中核对摘要', sum.includes(`${roi.w}×${roi.h}`) && sum.includes('0.82'), sum.replace(/\n/g, ' '));
+  const sum = [other, await p.locator('[data-testid=par-threshold]').inputValue(), await p.locator('[data-testid=stage-list] [data-topic=eye]').innerText()];
+  check('切走再选回，阈值跟着换', sum[0] === '0.8' && sum[1] === '0.82' && sum[2].includes('config_lake') && sum[2].includes('阈值 0.82'), sum.join(' | ').replace(/\n/g, ' '));
   // 手动测种页看到同一份配置
   await p.evaluate(() => window.__store.setState(() => ({ nav: { page: 'capture', seq: Date.now() } })));
   await p.waitForTimeout(500);
-  const opts = await p.locator('[data-testid=capture-config-select] option').allInnerTexts();
-  check('手动测种选择器可见新配置', opts.some((o) => o.includes('config_lake.json')));
+  await p.locator('[data-testid=capture-config]').click();
+  const opts = await p.getByRole('option').allInnerTexts();
+  await p.keyboard.press('Escape');
+  check('手动测种选择器可见新配置', opts.some((o) => o.includes('config_lake')), opts.join(' ').replace(/\n/g, ' '));
   await shot(p, '14-capture-shared');
 
   // 监看栏拖动 → 刷新后保持
@@ -262,6 +278,7 @@ const state = (p, f) => p.evaluate(f);
   const w2 = await p.locator('.mon-wrap').evaluate((el) => el.getBoundingClientRect().width);
   check('刷新后记住宽度', Math.abs(w2 - w1) <= 1, `${Math.round(w2)}px`);
   // 重新打开弹窗，框选映射仍准确
+  await stage(p, 'eye');
   await p.locator('[data-testid=seed-config-edit]').click();
   await p.waitForFunction(roiFocused, undefined, { timeout: 5000 });
   await p.locator('[data-testid=mode-roi]').click();
@@ -283,7 +300,14 @@ const state = (p, f) => p.evaluate(f);
   check('有改动时按 Esc 先确认', (await p.locator('[data-testid=seed-discard]').count()) === 1);
   await p.locator('[data-testid=seed-discard-ok]').click();
   await seedEditor.waitFor({ state: 'detached' });
-  // 收起 → 展开
+  // 收起 → 展开。定点配置页的清单和开始按钮放在监看栏里，收起时只收画面。
+  await p.locator('[data-testid=mon-collapse]').click();
+  await p.waitForTimeout(250);
+  const bare = [await p.locator('.mon-video').count(), await p.locator('[data-testid=stage-list]').isVisible(), await p.locator('[data-testid=start]').isVisible()];
+  await p.locator('[data-testid=toggle-monitor]').click();
+  await p.waitForTimeout(250);
+  check('配置页收起画面后清单和开始按钮还在，再点一次画面回来', JSON.stringify(bare) === '[0,true,true]' && (await p.locator('.mon-video').count()) === 1, JSON.stringify(bare));
+  await p.evaluate(() => window.__store.setState(() => ({ nav: { page: 'static', seq: Date.now() } })));
   await p.locator('[data-testid=mon-collapse]').click();
   await p.waitForTimeout(250);
   check('监看栏可收起', (await p.locator('.mon-wrap').count()) === 0 && (await p.locator('[data-testid=mon-expand]').count()) === 1);
@@ -341,7 +365,9 @@ const state = (p, f) => p.evaluate(f);
   await p.locator('[data-testid=seed-cancel]').click();
   await p.waitForTimeout(400);
   const o = await state(p, () => window.__store.getState().overlay);
-  check('取消编辑后恢复有效配置阈值 0.80（不是 0.00）', o.threshold === 0.8 && !o.matchPreview, JSON.stringify({ th: o.threshold, pv: o.matchPreview }));
+  // 手动测种页一直按选中的配置出分，取消后预览的应是这份已保存的配置，不再是弹窗里的草稿。
+  const picked = await state(p, () => window.__store.getState().eyeSeed?.id);
+  check('取消编辑后恢复有效配置阈值 0.80（不是 0.00）', o.threshold === 0.8 && !!picked && o.matchConfigId === picked, JSON.stringify({ th: o.threshold, id: o.matchConfigId, picked }));
   const saved = await state(p, () => window.__store.getState().seedConfigs.find((c) => c.id === 'config_cave.json'));
   check('取消后已保存模板与阈值未变', saved.threshold === 0.8 && JSON.stringify(saved.templateSize) === savedTpl0 && saved.templateUrl === savedUrl0, JSON.stringify(saved.templateSize));
   const cs1 = await p.locator('[data-testid=capture-score]').innerText();
@@ -364,10 +390,11 @@ const state = (p, f) => p.evaluate(f);
   await p.locator('[data-testid=change-target]').click();
   await p.keyboard.type('草苗');
   await p.keyboard.press('Enter');
-  await p.locator('[data-testid=target-ok]').click();
+  await p.locator('[data-testid=stage-done]').click();
   await p.waitForTimeout(200);
   await p.locator('[data-testid=starter-toggle] input').check();
   await p.waitForTimeout(300);
+  await stage(p, 'eye');
   await p.locator('[data-testid=seed-config-edit]').click();
   await p.waitForTimeout(300);
   const lv = await p.locator('[data-testid=seed-locked-values]').innerText();
@@ -399,15 +426,14 @@ const state = (p, f) => p.evaluate(f);
   await ctx.close();
 }
 
-// ═══════════ 5. 854×480：两个弹窗的画布与按钮直接可见 ═══════════
+// ═══════════ 5. 854×480：改目标和框眼睛时按钮与画布直接可见 ═══════════
 {
   const { ctx, p } = await open(854, 480, '?scene=setup&page=hunt');
   check('854×480 无横向溢出（配置页）', await noHScroll(p));
   await p.locator('[data-testid=change-target]').click();
-  check('小窗：目标弹窗的「确定」在视口内', await inView(p, '[data-testid=target-ok]'));
+  check('小窗：改目标时「完成」和「开始」在视口内', await inView(p, '[data-testid=stage-done]') && await inView(p, '[data-testid=start]'));
   await shot(p, '30-small-target');
-  await p.keyboard.press('Escape');
-  await p.locator('[data-testid=seed-config-new]').scrollIntoViewIfNeeded();
+  await stage(p, 'eye');
   await p.locator('[data-testid=seed-config-new]').click();
   await p.waitForFunction(roiFocused, undefined, { timeout: 5000 });
   for (const [label, id] of [['保存', 'seed-save'], ['取消', 'seed-cancel'], ['重拍一帧', 'framing-retake'], ['框范围', 'mode-roi']]) check(`小窗：「${label}」在视口内`, await inView(p, `[data-testid=${id}]`));
@@ -458,7 +484,7 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
   // 运行时画普通配色、出闪后换闪光配色，两张都要备好；配置页的图标按条件只用闪光那张。
   check(`运行页图标（${name}）`, got.img === (art ? 1 : 0) && got.canvas === (art ? 0 : 1) && ['/home/493.webp', '/home/shiny/493.webp'].every((q) => got.asked.some((u) => u.endsWith(q))), JSON.stringify(got));
   await p.goto(BASE + '?scene=setup&page=hunt');
-  const icon = p.locator('[data-tour=hunt-group-target]');
+  const icon = p.locator('.hs-hero');
   await icon.locator(art ? 'img.sprite.home' : 'canvas.sprite').first().waitFor({ timeout: 5000 }).catch(() => {});
   const src = await icon.locator('img.sprite.home').first().getAttribute('src', { timeout: 500 }).catch(() => null), pixel = await icon.locator('canvas.sprite').count();
   check(`配置页图标（${name}）`, art ? !!src?.endsWith('/home/shiny/493.webp') : pixel > 0, JSON.stringify({ src, pixel }));
@@ -576,7 +602,7 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
     report: { runId: s.task.runId, round: 4, suggestions: [], code: 'shinyUnknown', outcome: 'unknown', title: '未能完成自动判闪', detail: '', phase: 'ocr', candidateIds: [], evidence: [] } } })));
   await p.waitForTimeout(200);
   await p.click('[data-testid=run-detail]');
-  check('判定未知停机时仍列出判闪阈值', /阈值 \d/.test(await p.locator('[data-step=ocr]').innerText()));
+  check('判定未知停机时仍列出判闪阈值', /阈值 \d/.test(await p.locator('.run-detail [data-step=ocr]').innerText()));
   await ctx.close();
 }
 {

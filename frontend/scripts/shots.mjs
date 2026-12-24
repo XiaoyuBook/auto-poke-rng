@@ -93,16 +93,17 @@ async function noHScroll(p, label) {
   // 补齐按钮在启动检查浮层里，悬停按钮后浮层出现。
   await p.hover('[data-testid=launch-check]');
   await p.click('[data-testid=blocker-fix]');
-  await p.waitForSelector('.picker input');
+  await p.waitForSelector('[data-testid=stage-scripts]');
+  const slot = await text(p, '.hs-slots [aria-current=true]');
+  await p.fill('.spk-q input', '阿尔');
   await p.waitForTimeout(400);
-  await p.keyboard.type('阿尔');
-  await shot(p, '02b-setup-fix-picker');
-  await p.keyboard.press('Enter');
+  await shot(p, '02b-setup-fix-script');
+  await p.press('.spk-q input', 'Enter');
   await p.waitForTimeout(500);
-  const picked = await text(p, '[data-testid=pick-shiny]');
+  const picked = await text(p, '.hs-file[aria-selected=true]');
   // SPEC-31：直接核对随包脚本，防止样例与截图断言共同沿用错误等待帧数。
   const flash = readFileSync(resolve(root, '../script/阿尔宙斯.txt'), 'utf8').match(/^\s*_闪帧\s*=\s*(\d+)/m)?.[1];
-  check('就地补齐：脚本已选中并显示 _闪帧', flash && picked.includes('阿尔宙斯') && picked.match(/_闪帧\s+(\d+)/)?.[1] === flash, picked.replace(/\n/g, ' '));
+  check('去补齐直接停在撞闪，选中后显示闪帧', slot.includes('撞闪') && flash && picked.includes('阿尔宙斯') && picked.match(/闪帧\s+(\d+)/)?.[1] === flash, picked.replace(/\n/g, ' '));
   check('补齐后开始按钮可用', await p.locator('[data-testid=start]').isEnabled());
   // SPEC-9C: 启动请求必须携带草稿，拒绝时不能提前执行一次独立保存。
   await p.evaluate(() => {
@@ -248,6 +249,7 @@ for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '运行
 {
   const p = await open('setup');
   const hidden = await p.addStyleTag({ content: '[data-testid=framing] .stage { display: none !important }' });
+  await p.click('[data-testid=stage-list] [data-topic=eye]');
   await p.click('[data-testid=seed-config-edit]');
   await p.getByTestId('framing-retake').waitFor();
   await p.waitForFunction(() => !document.querySelector('[data-testid=framing-retake]').disabled && !!window.__framingStage?.current);
@@ -287,6 +289,7 @@ for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '运行
 
 {
   const p = await open('setup');
+  await p.click('[data-testid=stage-list] [data-topic=eye]');
   await p.waitForFunction(() => { const e = document.querySelector('[data-testid=seed-config-edit]'); return e instanceof HTMLButtonElement && !e.disabled; }, undefined, { timeout: 5000 });
   await p.click('[data-testid=seed-config-edit]');
   await p.click('[data-testid=mode-roi]');
@@ -376,8 +379,10 @@ for (const [w, h] of [
   check(`${tag}：倒计时在首屏可见`, cdBox && cdBox.y + cdBox.height <= h);
   // 运行页首屏：页首、个体、大数字、步骤、珠子、前几轮、画面和日志都看得全且互不重叠，两种窗口都不用滚动。
   const fit = await p.evaluate(async () => {
-    // 监看栏滑入期间的坐标不作数
-    await Promise.all(document.querySelector('.mon-wrap').getAnimations().map((a) => a.finished));
+    // 目标圆片让位、监看栏滑入期间的坐标不作数
+    while (document.querySelector('.bd').dataset.away !== 'true') await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    await Promise.all(['.mon-wrap', '.bd-facts', '.bd .run-head-t'].flatMap((q) => document.querySelector(q).getAnimations()).map((a) => a.finished));
     const box = document.querySelector('.live-page').getBoundingClientRect();
     const inPage = ['.run-head', '.bd-facts', '.bd-now', '.bd-steps', '.bd-field', '.bd-foot'];
     const parts = [...inPage, '.mon-video .stage', '.mon-wrap .log-list'].map((q) => [q, document.querySelector(q).getBoundingClientRect()]);

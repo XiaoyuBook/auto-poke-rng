@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BackendEvent, Phase, StopReport } from '../contract/types';
 import { connectBackend, getState, setState, type TaskView } from '../store';
-import { BELT, LANE_MAX, beadSeg, beadState, beltFrom, finishedRounds, layLane, nextOnBelt, type BeadSeg, type BeadState, type Box } from './bead-model';
+import { BELT, LANE_COLS, LANE_FIT, LANE_ROWS, beadSeg, beadState, beltFrom, finishedRounds, laneCol, layLane, nextOnBelt, type BeadSeg, type BeadState, type Box } from './bead-model';
 import { BEADS, BeadScene } from './bead-scene';
 
 // 可重放的伪随机数（mulberry32）。失败时按断言里打印的种子重放。
@@ -68,16 +68,29 @@ describe('等待时的珠子', () => {
       }
     }
   });
-  it('属性：下排装得下全部帧，且不越出给定区域、不压到精灵', () => {
+  it('属性：下排一颗一帧，珠子大小不随总帧数变，不越出给定区域、不压到精灵', () => {
     for (let seed = 1; seed <= 500; seed += 1) {
-      const r = rng(seed), b: Box = { x: 18, y: 200, w: 300 + r() * 700, h: 110 + r() * 400 }, frames = Math.floor(r() * r() * 3_000), L = layLane(b, frames, b.h < 190), ctx = `seed ${seed}`;
-      expect(L.cells, ctx).toBeLessThanOrEqual(LANE_MAX);
-      expect(L.cells * L.per, ctx).toBeGreaterThanOrEqual(frames);
-      expect(L.cols * L.rows, ctx).toBeGreaterThanOrEqual(L.cells);
+      const r = rng(seed), b: Box = { x: 18, y: 200, w: 300 + r() * 700, h: 110 + r() * 400 }, small = b.h < 190, frames = Math.floor(r() * r() * 3_000), L = layLane(b, frames, small), ctx = `seed ${seed}`;
+      expect(L.n, ctx).toBe(Math.max(1, frames));
+      expect(L.cols, ctx).toBe(Math.ceil(L.n / LANE_ROWS));
       expect(L.p, ctx).toBeGreaterThan(0);
-      expect(b.x + L.p * L.cols, ctx).toBeLessThanOrEqual(L.tx - L.tr + 0.01);
-      expect(L.y0 + L.p * L.rows, ctx).toBeLessThanOrEqual(b.y + b.h + 0.01);
+      expect(L.p, ctx).toBe(layLane(b, 1, small).p);
+      expect(b.x + L.p * LANE_COLS, ctx).toBeLessThanOrEqual(L.tx - L.tr + 0.01);
+      expect(L.y0 + L.p * LANE_ROWS, ctx).toBeLessThanOrEqual(b.y + b.h + 0.01);
       expect(L.tx + L.tr, ctx).toBeLessThanOrEqual(b.x + b.w + 0.01);
+    }
+  });
+  it('属性：下排只往前卷，正要走的那一帧始终看得见，剩下的放得下就停住', () => {
+    for (let seed = 1; seed <= 300; seed += 1) {
+      const r = rng(seed), n = 1 + Math.floor(r() * r() * 3_000), cols = Math.ceil(n / LANE_ROWS), ctx = `seed ${seed} 共 ${n} 帧`;
+      let last = 0;
+      for (let gone = 0; gone < n; gone += 1) {
+        const from = laneCol(gone, cols), col = Math.floor(gone / LANE_ROWS);
+        expect(from, `${ctx} 走过 ${gone}`).toBeGreaterThanOrEqual(last);
+        expect(col >= from && col < from + LANE_COLS, `${ctx} 走过 ${gone}`).toBe(true);
+        if (cols - col <= LANE_COLS) expect(from, `${ctx} 走过 ${gone}`).toBe(Math.max(0, cols - LANE_COLS));
+        last = from;
+      }
     }
   });
 });
@@ -98,10 +111,11 @@ describe('舞台', () => {
   const base: BeadState = { seg: 'seed', round: 1, done: 0, total: 0, seed: '', found: 0, locked: false, cur: 0, trigger: 0, target: 0, flash: 0, delay: 0, need: 5, rounds: [] };
   const SEED = '52894F4C57C832DDFB09215F46310E06';
   function rig(size = { w: 436, h: 660 }) {
+    let paints = 0;
     const box = { ...size }, inks: boolean[] = [], negative: string[] = [], texts: string[] = [];
     // 真实画布收到负半径会抛错并让整块画面停住。
     const check = (name: string, ...v: number[]) => { if (v.some((x) => !Number.isFinite(x)) || (name !== 'at' && v.some((x) => x < 0))) negative.push(`${name} ${v}`); };
-    const g = new Proxy({} as Record<string, unknown>, { get: (o, k: string) => o[k] ?? (k === 'fillRect' ? () => { texts.length = 0; } : k === 'fillText' ? (text: string) => { texts.push(text); } : k === 'arc' ? (x: number, y: number, r: number) => { check('at', x, y); check('arc', r); } : k === 'ellipse' ? (x: number, y: number, a: number, b: number) => { check('at', x, y); check('ellipse', a, b); } : () => {}) });
+    const g = new Proxy({} as Record<string, unknown>, { get: (o, k: string) => o[k] ?? (k === 'fillRect' ? () => { texts.length = 0; paints += 1; } : k === 'fillText' ? (text: string) => { texts.push(text); } : k === 'arc' ? (x: number, y: number, r: number) => { check('at', x, y); check('arc', r); } : k === 'ellipse' ? (x: number, y: number, a: number, b: number) => { check('at', x, y); check('ellipse', a, b); } : () => {}) });
     const scene = new BeadScene({ width: 0, height: 0, getContext: () => g } as unknown as HTMLCanvasElement, {
       stage: () => ({ x: 160, y: 40, w: box.w, h: box.h }), field: () => ({ x: 18, y: box.h * 0.4, w: box.w - 36, h: box.h * 0.42 }),
       dock: () => ({ x: 10, y: 12, w: 108, h: 108 }), slot: (round) => ({ x: 18 + round * 76, y: box.h - 60, w: 31, h: 31 }), away: () => {}, ink: (dark) => { inks.push(dark); },
@@ -118,7 +132,7 @@ describe('舞台', () => {
       return drawn;
     };
     scene.resize(1000, 720, 1);
-    return { scene, box, inks, negative, texts, run, send: (s: Partial<BeadState>, scale = 1) => scene.update({ ...base, ...s }, scale) };
+    return { scene, box, inks, negative, texts, run, painted: () => paints, send: (s: Partial<BeadState>, scale = 1) => scene.update({ ...base, ...s }, scale) };
   }
   const sane = (scene: BeadScene, ctx: string) => {
     const bad = scene.beads.find((p) => ![p.x, p.y, p.r, p.alpha, p.squash, ...p.color].every(Number.isFinite) || p.r < 0);
@@ -226,6 +240,51 @@ describe('舞台', () => {
     }
   });
 
+  it('属性：窗口看不见时一帧不画、数据来了也不醒，回来时直接是后端现在的那一场', () => {
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const r = rng(seed), t = rig(), ctx = `seed ${seed}`;
+      const some = (round: number, seg: BeadSeg): Partial<BeadState> => ({ seg, round, done: Math.floor(r() * 41), total: 40, seed: SEED, found: 9, locked: seg !== 'capture', cur: 150 + Math.floor(r() * 180), trigger: 200, target: 340, delay: 100, flash: 36, rounds: Array.from({ length: round - 1 }, (_, k) => ({ round: k + 1 })) });
+      let round = 1;
+      t.send(some(round, pick(r, SEGS)));
+      t.run(r() * 1_500);
+      t.scene.pace('hidden');
+      let seg: BeadSeg = 'seed';
+      for (let i = 0; i < 4; i += 1) {
+        if (r() < 0.5) round += 1;
+        seg = pick(r, SEGS);
+        t.send(some(round, seg));
+        expect(t.run(1_000), ctx).toBe(0);
+      }
+      t.scene.pace(pick(r, ['front', 'back'] as const));
+      // 不经过「变成 Seed」「收进前几轮」这类过场，第一帧就是现在的样子。
+      expect(t.scene.seg, ctx).toBe(seg);
+      t.run(60);
+      expect(t.scene.seg, ctx).toBe(seg);
+      sane(t.scene, ctx);
+      expect(t.negative, ctx).toEqual([]);
+    }
+  });
+
+  it('属性：焦点在别的窗口时每秒约 30 帧，动画走的时间不变', () => {
+    for (const hz of [60, 120, 144]) {
+      const draws = (screen: 'front' | 'back') => {
+        const t = rig();
+        t.send({ seg: 'reverse', round: 1, target: 340, locked: true });
+        t.scene.pace(screen);
+        t.run(1_000, 1000 / hz);
+        t.send({ seg: 'seed', round: 2, rounds: [{ round: 1 }] });
+        const from = t.painted();
+        t.run(2_400, 1000 / hz);
+        expect(t.scene.seg, `${hz} Hz ${screen}`).toBe('seed');
+        return (t.painted() - from) / 2.4;
+      };
+      expect(draws('front')).toBeGreaterThan(hz * 0.95);
+      const slow = draws('back');
+      expect(slow, `${hz} Hz`).toBeGreaterThan(25);
+      expect(slow, `${hz} Hz`).toBeLessThan(33.5);
+    }
+  });
+
   it('动画帧的时间戳早于唤醒时刻时不倒着走', () => {
     const t = rig();
     t.run(16);
@@ -272,12 +331,12 @@ describe('舞台', () => {
         t.run(2_500);
         expect(t.texts.filter((x) => x.startsWith('目标')), ctx).toEqual([`目标 ${target}`]);
         expect(t.scene.beads.slice(0, BELT).filter((p) => p.r > 6).map((p) => Number(p.label)).sort((a, b) => a - b), ctx).toEqual(Array.from({ length: Math.min(BELT, trigger - cur) }, (_, k) => cur + 1 + k));
-        expect(toned(t.scene, MINT, CORAL), ctx).toHaveLength(layLane({ x: 18, y: 264, w: 400, h: 277.2 }, delay + flash, false).cells);
+        expect(toned(t.scene, MINT, CORAL), ctx).toHaveLength(Math.min(LANE_FIT, Math.max(1, delay + flash)));
       }
     }
   });
 
-  it('属性：撞闪时剩下的珠子等于还没走的帧，改窗口大小或中途打开都不把走过的重飞一遍', () => {
+  it('属性：撞闪时画面上的珠子就是还没走的帧（放不下时是卷到的那一屏），改窗口大小或中途打开都不把走过的重飞一遍', () => {
     for (let seed = 1; seed <= 40; seed += 1) {
       const r = rng(seed), t = rig(), frames = 20 + Math.floor(r() * 300), s = { seg: 'shiny' as const, trigger: 200, target: 200 + frames, delay: frames, locked: true };
       let cur = 200 + Math.floor(r() * frames);
@@ -285,7 +344,7 @@ describe('舞台', () => {
       for (let i = 0; i < 5; i += 1) {
         t.send({ ...s, cur });
         t.run(1_800);
-        expect(toned(t.scene, MINT), `seed ${seed} #${i}`).toHaveLength(200 + frames - cur);
+        expect(toned(t.scene, MINT), `seed ${seed} #${i}`).toHaveLength(Math.min(frames, (laneCol(cur - 200, Math.ceil(frames / LANE_ROWS)) + LANE_COLS) * LANE_ROWS) - (cur - 200));
         if (r() < 0.6) {
           t.box.w += 30;
           t.scene.resize(1000, 720, 1);
@@ -404,6 +463,6 @@ describe('舞台', () => {
       if (seg === 'wait') expect(t.scene.beads.slice(0, BELT).every((p) => Math.abs(p.x - p.tx) < 0.01)).toBe(true);
       if (seg === 'stopShiny') expect(t.inks.at(-1)).toBe(true);
     }
-    expect(BEADS).toBeGreaterThanOrEqual(BELT + LANE_MAX);
+    expect(BEADS).toBeGreaterThanOrEqual(BELT + LANE_FIT);
   });
 });

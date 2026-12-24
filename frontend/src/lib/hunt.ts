@@ -30,9 +30,9 @@ export function normalizeHuntConfig(config: HuntConfigInput): HuntConfig {
 
 /** 预留量单位为 RNG 帧，返回过场边界说明。 */
 export function huntTransitionHint(reserve: number): string {
-  // SPEC-02: 高速过帧先逼近预留边界，进到边界内才切过场，避免过头。
-  if (reserve === 0) return '过场预留为 0 时禁用过场，按普通过帧处理。';
-  return `已选过场脚本且尚未过场时，剩余帧数大于预留（${fmtInt(reserve)} 帧），先过帧推进「剩余帧数 − 预留帧数」，正常校正后再比较；小于或等于预留时运行过场脚本，再做过场校正。`;
+  // SPEC-02: 高速过帧先逼近预留边界，进到边界内才切过场，避免过头。正好等于预留时也过场。
+  if (reserve === 0) return '填 0 就不过场，按普通过帧处理。';
+  return `离目标不超过 ${fmtInt(reserve)} 帧就过场；更远时先用过帧脚本推到这个范围，校正后再过场。`;
 }
 
 export const STARTER_DELAY_LIMIT = 78;

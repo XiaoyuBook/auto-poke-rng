@@ -1265,7 +1265,7 @@ export class SampleBackend implements Backend {
     this.after(100, () => {
       if (this.run !== run) return;
       this.updateRound({ outcome: 'stopped', endedAt: Date.now() });
-      this.finishRun({ runId: run.runId, round: run.round, phase: run.phase, code: 'user', title: '已停止', detail: '静态样例任务已停止。', evidence: [], candidateIds: [], suggestions: [] });
+      this.finishRun({ runId: run.runId, round: run.round, phase: run.phase, code: 'user', title: '已停止', detail: '你点了停止，任务已经收尾。', evidence: [], candidateIds: [], suggestions: [] });
     });
   }
 

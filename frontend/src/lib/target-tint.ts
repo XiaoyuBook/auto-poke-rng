@@ -9,6 +9,20 @@ export interface Tint { h: number; c: number }
 /** 没有目标时用软件图标（谢米）的青绿。 */
 export const BRAND_TINT: Tint = { h: 185, c: 0.75 };
 
+/** 底色专用的色相：黄、橙压暗就是褐色，这一段整体挪到梅紫；其余原样。彩度设下限，灰色精灵也不发灰。 */
+export function baseTint({ h, c }: Tint): Tint {
+  const k = Math.max(0.62, Math.min(1, c));
+  if (h >= 30 && h < 112) return { h: 338 + ((h - 30) / 82) * 10, c: k * 0.92 };
+  if (h >= 112 && h < 135) return { h: 145, c: k };
+  return { h, c: k };
+}
+
+/** 「跟精灵走」的底色：和精灵同一家的深色，并且避开圆片的颜色。金、橙配可可，绿配松林，蓝配深海，红紫配梅。 */
+export const ownBase = (h: number) => (h >= 35 && h < 135 ? { h: 42, k: 0.3, l: -0.022 } : h >= 135 && h < 195 ? { h: 172, k: 0.42, l: -0.02 } : h >= 195 && h < 285 ? { h: 256, k: 0.72, l: 0.02 } : { h: 318, k: 0.62, l: 0.035 });
+
+/** 精灵背后圆片的颜色：按立绘主色取对比色，配置页与运行页共用。 */
+export const plateColor = (hue?: number) => (hue === undefined ? '#ff5f97' : hue >= 35 && hue < 135 ? '#12a67d' : hue >= 195 && hue < 285 ? '#ff9a4d' : '#ff5f97');
+
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 
 /** sRGB（0–255）转 OKLCH。 */

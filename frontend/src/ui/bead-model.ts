@@ -83,28 +83,28 @@ export function layoutKey(seg: BeadSeg | '', s: BeadState): string {
 
 /** 上排显示的珠子数：离启动还差的帧，一颗一帧。 */
 export const BELT = 13;
-/** 下排最多画多少颗，超出时一颗代表多帧，避免珠子小到看不清。 */
-export const LANE_MAX = 360;
-const LANE_ROWS = 8;
+/** 下排固定 8 行 17 列，一颗永远是一帧，大小不随总数变。放不下时像传送带往前走。 */
+export const LANE_ROWS = 8, LANE_COLS = 17, LANE_FIT = LANE_ROWS * LANE_COLS;
 
 export interface Lane {
   /** 上排：间距、半径、中心高度。 */
   p13: number; r13: number; top: number;
-  /** 下排：起始高度、间距、颗数、行列，每颗代表的帧数。 */
-  y0: number; p: number; cells: number; rows: number; cols: number; per: number;
+  /** 下排：起始高度、间距、总帧数、一共多少列。 */
+  y0: number; p: number; n: number; cols: number;
   /** 目标精灵的圆心与半径。 */
   tx: number; ty: number; tr: number;
 }
 
-/** 上排是到启动还差的帧，下排是启动后到目标的帧，右边是目标。全部放在 `b` 之内。 */
+/** 上排是到启动还差的帧，下排是启动后到目标的帧，右边是目标。全部放在 `b` 之内，精灵不越过下排的上沿。 */
 export function layLane(b: Box, frames: number, small: boolean): Lane {
-  const n = Math.max(1, Math.round(frames)), per = Math.ceil(n / LANE_MAX), cells = Math.ceil(n / per);
-  const cols = Math.max(12, Math.ceil(cells / LANE_ROWS));
-  const p13 = b.w / BELT, r13 = Math.min(p13 * 0.45, b.h * 0.1), tr = Math.min(b.w * 0.135, b.h * 0.24);
+  const n = Math.max(1, Math.round(frames)), p13 = b.w / BELT, r13 = Math.min(p13 * 0.45, b.h * 0.1);
   const top = b.y + r13 + 2, y0 = top + r13 + (small ? 10 : 22), h = Math.max(LANE_ROWS, b.y + b.h - y0 - (small ? 20 : 28));
-  const p = Math.min((b.w - tr * 2.35 - 14) / cols, h / LANE_ROWS);
-  return { p13, r13, top, y0, p, cells, rows: LANE_ROWS, cols, per, tr, tx: b.x + b.w - tr * 1.18, ty: y0 + (p * LANE_ROWS) / 2 };
+  const want = Math.min(b.w * 0.135, b.h * 0.24), p = Math.min((b.w - want * 2.35 - 14) / LANE_COLS, h / LANE_ROWS), tr = Math.min(want, (p * LANE_ROWS) / 2);
+  return { p13, r13, top, y0, p, n, cols: Math.ceil(n / LANE_ROWS), tr, tx: b.x + b.w - tr * 1.18, ty: y0 + (p * LANE_ROWS) / 2 };
 }
+
+/** 走过 `gone` 帧后，最左边是第几列。剩下的都放得下时停住，最后一段逐颗数完。 */
+export const laneCol = (gone: number, cols: number) => Math.max(0, Math.min(Math.floor(gone / LANE_ROWS), cols - LANE_COLS));
 
 /**
  * 上排第一颗代表的帧号。等待几千帧时整排像传送带往前走，最后 13 帧停住原地倒数，

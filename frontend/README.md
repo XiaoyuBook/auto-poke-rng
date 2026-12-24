@@ -19,7 +19,7 @@ npm.cmd run dev      # http://127.0.0.1:5173/
 | `npx vitest run src/desktop/log-bench.test.ts` | 测量实时日志 1 千 / 1 万条时的连续增量渲染、引用读取、React 提交和 JS 堆 |
 | `npm run verify:build-order` | 在临时目录检查干净构建、开发后构建、构建后开发再构建及重复构建的所有产物路径和 SHA-256 |
 | `npm run shots` | 验收走查：用本机 Edge 无头浏览器走通关键情形，断言并截图到 `screenshots/`（需先 `npm run dev`；可用 `EDGE=` 指定浏览器路径） |
-| `npm run verify:r2` | 第二轮整改验收：目标弹窗与条件组、眼睛配置弹窗的新增/编辑与框选、搜索选择器、表单对齐、监看栏，截图到 `screenshots/r2/` |
+| `npm run verify:r2` | 第二轮整改验收：目标与条件组、测种配置弹窗的新增/编辑与框选、搜索选择器、表单对齐、监看栏，截图到 `screenshots/r2/` |
 | `npm run verify:video` | 视频画面可复现校验：固定时钟下每个场景截图两次并比较，见下文「制作视频」 |
 
 开发资源由 `node scripts/copy-assets.mjs --dev` 准备，遇到 `public/sample` 中内容不同的同名文件时提示备份。正式构建按清单直接读取 `docs/assets` 中的字体和图标，保留 `public` 中的用户文件。`npm test` 包含用户文件保护及多分块污染反例，仓库根目录的 `.\scripts\test-affected.ps1 -Full` 还会执行四次隔离构建，并检查替换开发图标后发布包内容仍然一致。
@@ -70,7 +70,7 @@ T26 接入后，在合成设备模式连接 `synthetic:live-blink` 与 `VIRTUAL-
 
 点击侧栏左下角「样例数据」可切换场景，切换时释放前一实例的订阅和定时器，重新加载一份快照。也可以通过下表中的 URL 直接打开。
 
-定点任务点击「开始」时，界面将当前配置和本次明确修改的 Delay 一起提交给 `hunt.start`。受理后保存配置，拒绝时保留编辑草稿。浏览器可演示准备、捕获、取消和手动停止。脚本正文供编辑器读写，选择器从目录显示随包参数。普通定点的轮次摘要使用等待场景的固定帧数。等待场景只在收到进度事件时更新 Adv，倒计时沿用界面插值。`shots` 在切页期间回放第二条进度，检查信标和返回后的显示。
+定点任务点击「开始」时，界面先把本次要用的测种配置中改过的参数写回文件，再将当前配置和本次明确修改的 Delay 一起提交给 `hunt.start`。受理后保存配置，拒绝时保留编辑草稿。浏览器可演示准备、捕获、取消和手动停止。脚本正文供编辑器读写，选择器从目录显示随包参数。普通定点的轮次摘要使用等待场景的固定帧数。等待场景只在收到进度事件时更新 Adv，倒计时沿用界面插值。`shots` 在切页期间回放第二条进度，检查信标和返回后的显示。
 
 候选表和 TID 表最多提供 512 行固定数据，支持分页、排序、定位和导出。眼睛和搜图标签画布用本地样例帧做归一化互相关匹配，便于观察框选位置和阈值变化。个体值、OCR、文字标签评分和校准使用固定回执。脚本编译、配置合法性、版本与同步条件、过场时序、判闪、搜索和 Delay 准入与估算由 Rust 回放、桌面合成设备或实机验证。
 
@@ -101,7 +101,7 @@ T26 接入后，在合成设备模式连接 `synthetic:live-blink` 与 `VIRTUAL-
 | `&mode=record` | 隐藏开发用的「样例数据」标记（侧栏和预览窗），游戏切换器不显示规划中的游戏。样例数据不含个人路径和凭据，画面无需另做遮蔽 |
 | `&motion=<倍率>` | 缩放全部动效时长，`0` 关闭动效，`2` 放慢一倍，取值 0–10 |
 
-脚本用 `data-tour` 属性定位讲解对象：侧栏 `shell-game-switcher`、`nav-<页面>`、`device-dock`；监看栏 `monitor-video`、`monitor-log`；定点配置页 `hunt-group-target`、`hunt-group-sync`、`hunt-group-start`、`hunt-group-timing`、`hunt-group-eye`、`hunt-group-scripts`、`hunt-group-extra`、`hunt-actionbar`、`hunt-start`；运行页 `run-hero`、`run-timeline`、`run-locked`、`run-actionbar`。运行页在任何窗口宽度下都把监看栏停在右侧。`run-timeline` 是本轮步骤，`run-hero` 是正在进行的一步（停机后没有），`run-locked` 是写明条件或目标的部分，`run-actionbar` 是页首的停止按钮。
+脚本用 `data-tour` 属性定位讲解对象：侧栏 `shell-game-switcher`、`nav-<页面>`、`device-dock`；监看栏 `monitor-video`、`monitor-log`；定点配置页 `hunt-target`（精灵名与条件）、清单里的 `hunt-item-eye`、`hunt-item-scripts`、`hunt-item-timing`、`hunt-item-more`（从校正开始时另有 `hunt-item-seed`）、`hunt-stage`（点开的那一项，没点时没有）、`hunt-options`（起点与次数）、`hunt-start`；运行页 `run-hero`、`run-timeline`、`run-locked`、`run-actionbar`。运行页在任何窗口宽度下都把监看栏停在右侧。`run-timeline` 是本轮步骤，`run-hero` 是正在进行的一步（停机后没有），`run-locked` 是写明条件或目标的部分，`run-actionbar` 是页首的停止按钮。
 
 时间由 Playwright 的 `page.clock` 在页面外冻结和推进，应用内没有虚拟时钟。`install` 之后时间仍按真实流速走，必须再 `pauseAt` 冻结，之后只用 `runFor` 推进。`npm run verify:video` 在固定时钟下把 6 个场景各截图两次并比较，出片脚本沿用它的做法：
 
@@ -117,7 +117,7 @@ src/
   contract/types.ts   前后端契约（事件、操作、数据结构）—— 对接以此为准
   store.ts            前端状态与事件归约，画布通过 usePreviewFrame 订阅同一快照中的预览帧
   lib/                坐标换算 geometry.ts、格式化 format.ts
-  ui/                 外壳、视频舞台（Canvas 框选）、眼睛配置弹窗、精灵选择、运行组件
+  ui/                 外壳、视频舞台（Canvas 框选）、测种配置的选择与弹窗、精灵选择、底色、运行组件
   pages/              定点乱数、TID、定点数据、轮次记录、工具页
   sample/             开发用场景回放、缺项提示、画布匹配、候选分页与导出
 scripts/shots.mjs     验收走查脚本

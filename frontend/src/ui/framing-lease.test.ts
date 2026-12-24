@@ -4,7 +4,8 @@ import type { Backend, BackendEvent, PreviewFrame, SeedConfig } from '../contrac
 import { mountSurface } from '../desktop/tests/surface';
 import { beginSeedEdit, cancelSeedEdit, captureEyeTemplate, connectBackend, getState, hideSeedEditor, navigate, patchFraming, revertEyeTemplate, saveSeedEdit, setState, updateSeedEdit } from '../store';
 import { FramingWorkspace } from './Framing';
-import { SeedConfigField, eyeVerdict } from './SeedConfigEditor';
+import { eyeVerdict } from './SeedConfigEditor';
+import { SeedPick } from './SeedPick';
 
 const config: SeedConfig = {
   id: 'config_test.json', kind: 'normal', threshold: 0.8, roi: { x: 20, y: 20, w: 200, h: 100 },
@@ -410,7 +411,8 @@ it.each([['旧框晚到', 0], ['新框晚到', 1]] as const)('SPEC-15：连续�
 });
 
 // 弹窗的关闭与保存：误触不丢草稿，没截好的模板不会被当成已保存。
-const card = () => createElement(SeedConfigField, { value: config.id, scope: 'hunt.seed' });
+const pick = (id: string, onPick: (id: string) => void = () => {}) => createElement(SeedPick, { id, list: getState().seedConfigs, scope: 'hunt.seed', testId: 'seed-config', label: '测种配置', onPick });
+const card = () => pick(config.id);
 const escape = () => act(async () => { document.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' })); });
 it('SPEC-03：按 Esc 时有改动先确认，没改动直接关闭并归还快照', async () => {
   const w = await workspace(async () => snap(1), undefined, card);
@@ -467,7 +469,7 @@ it.each(['edit', 'create', '保存失败'] as const)('SPEC-15：保存并试测�
   // 新增后的选择要等保存回执才切换，用会随之更新的父组件还原这一段。
   function Page() {
     const [value, setValue] = useState(config.id);
-    return createElement(SeedConfigField, { value, scope: 'hunt.seed', onChange: next => { selected = next; setValue(next); } });
+    return pick(value, next => { selected = next; setValue(next); });
   }
   const w = await workspace(async () => snap(1), save, Page);
   try {

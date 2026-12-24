@@ -5,25 +5,34 @@ import { chromium } from 'playwright-core';
 const browser = await chromium.launch(process.env.EDGE ? { executablePath: process.env.EDGE } : { channel: 'msedge' });
 const url = process.argv[2] ?? 'http://127.0.0.1:5173/';
 const page = await browser.newPage({ viewport: { width: 1150, height: 900 } });
-const dialog = page.getByRole('dialog');
+const dialog = page.getByRole('dialog').filter({ visible: true });
 const button = (name) => dialog.getByRole('button', { name, exact: true });
 const base = page.locator('#hunt-base-delay');
 const summary = page.getByTestId('delay-btn');
 const preview = page.getByTestId('hunt-delay-preview');
 const toggle = page.getByTestId('starter-toggle').getByRole('checkbox');
-const delayText = (value) => summary.getByText(String(value), { exact: true }).waitFor();
+const show = async (topic) => {
+  const item = page.locator(`[data-testid=stage-list] [data-topic=${topic}]`);
+  if (await item.getAttribute('aria-expanded') !== 'true') await item.click();
+  await page.getByTestId(`stage-${topic}`).waitFor();
+};
+const delayText = async (value) => {
+  await show('timing');
+  await page.waitForFunction((text) => document.querySelector('[data-testid=delay-num]').value === text, String(value));
+};
+const openDelay = async () => { await show('timing'); await summary.click(); };
 const save = async () => {
-  await page.getByRole('button', { name: '保存配置', exact: true }).click();
-  await page.getByText('有未保存的修改', { exact: true }).waitFor({ state: 'hidden' });
+  await page.getByTestId('save-config').click();
+  await page.getByTestId('save-config').waitFor({ state: 'detached' });
 };
 const choose = async (id) => {
   await page.getByTestId('change-target').click();
   await page.getByTestId('species-search').fill(String(id));
   await page.getByTestId('species-search').press('Enter');
-  await page.getByTestId('target-ok').click();
+  await page.getByTestId('stage-done').click();
 };
 const setDelay = async (value) => {
-  await summary.click();
+  await openDelay();
   await base.fill(String(value));
   await button('确定').click();
   await delayText(value);
@@ -32,13 +41,7 @@ const setDelay = async (value) => {
 const reopen = async () => {
   await page.locator('[data-nav=static]').click();
   await page.locator('[data-nav=hunt]').click();
-  await summary.waitFor();
-};
-// 搜索上限和反查窗口收在「搜索与校正」里，重新进入页面后需要再展开一次。
-const expandSearch = async () => {
-  const fold = page.getByTestId('search-fold');
-  if (await fold.getAttribute('aria-expanded') !== 'true') await fold.click();
-  await page.locator('#hunt-search-range').waitFor();
+  await page.getByTestId('target-name').waitFor();
 };
 
 try {
@@ -58,7 +61,7 @@ try {
   await toggle.check();
   await delayText(100);
   await save();
-  await summary.click();
+  await openDelay();
   assert.equal(await base.inputValue(), '100');
   await dialog.getByRole('alert').getByText('当前为 100', { exact: false }).waitFor();
   await base.fill('78');
@@ -69,14 +72,14 @@ try {
   await delayText(72);
 
   await toggle.uncheck();
-  await expandSearch();
+  await show('more');
   await page.locator('#hunt-search-range').fill('1000000000');
   await page.locator('#hunt-search-range').press('Tab');
   await page.locator('#hunt-reverse-window').fill('10000');
   await page.locator('#hunt-reverse-window').press('Tab');
   await save();
   await reopen();
-  await expandSearch();
+  await show('more');
   assert.equal(await page.locator('#hunt-search-range').inputValue(), '1000000000');
   assert.equal(await page.locator('#hunt-reverse-window').inputValue(), '10000');
 
@@ -102,7 +105,7 @@ try {
     };
     return time + 1;
   });
-  await summary.click();
+  await openDelay();
   await dialog.getByText('共 201 轮', { exact: true }).waitFor();
   await button('末页').click();
   const oldest = dialog.getByRole('row').filter({ has: page.getByRole('cell', { name: '41', exact: true }) });
@@ -147,18 +150,19 @@ try {
   assert.equal(savedProfile.denseIntervalWidth, 8);
   assert.equal(savedProfile.multiCandidatePolicy, 'weighted');
 
-  await page.getByTestId('change-target').click();
-  await dialog.getByRole('tab', { name: '非闪', exact: true }).click();
+  await page.getByTestId('target-group').first().click();
+  const panel = page.getByTestId('stage-target');
+  await panel.getByRole('tab', { name: '非闪', exact: true }).click();
   // 特性、性别、个性默认未启用。波加曼没有隐藏特性和无性别，只列出它能出现的取值。
-  for (const key of ['ability', 'gender', 'characteristics']) await dialog.locator(`[data-filter=${key}]`).click();
-  assert.equal(await dialog.getByRole('tab', { name: '隐藏特性', exact: true }).count(), 0);
-  assert.equal(await dialog.getByRole('tab', { name: '无性别', exact: true }).count(), 0);
-  await dialog.getByRole('tab', { name: '特性 2', exact: true }).click();
-  await dialog.getByRole('tab', { name: '雌性', exact: true }).click();
+  for (const key of ['ability', 'gender', 'characteristics']) await panel.locator(`[data-filter=${key}]`).click();
+  assert.equal(await panel.getByRole('tab', { name: '隐藏特性', exact: true }).count(), 0);
+  assert.equal(await panel.getByRole('tab', { name: '无性别', exact: true }).count(), 0);
+  await panel.getByRole('tab', { name: '特性 2', exact: true }).click();
+  await panel.getByRole('tab', { name: '雌性', exact: true }).click();
   const characteristics = page.getByTestId('char-multi');
   await characteristics.getByRole('textbox').fill('爱慕虚荣');
   await characteristics.getByRole('button', { name: '有一点点爱慕虚荣', exact: true }).click();
-  await page.getByTestId('target-ok').click();
+  await page.getByTestId('stage-done').click();
   await save();
   const group = await page.evaluate(async () => (await window.__backend.request('hunt.getConfig', {})).target.groups[0]);
   assert.equal(group.shiny, 'none');

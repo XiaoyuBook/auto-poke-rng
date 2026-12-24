@@ -3,8 +3,8 @@ import { I } from './icons';
 import { isComposing, matchOption, type SSOption } from './SearchSelect';
 
 /**
- * 目标弹窗左侧的精灵选择：按类别分组平铺图标，点一下即选中；输入名称片段或图鉴号筛选，回车选第一个结果；没有输入时回车不改选择。
- * 只回报选择，是否生效由弹窗的「确定」决定。
+ * 精灵选择：按类别分组平铺图标，点一下即选中；输入名称片段或图鉴号筛选，回车选第一个结果；没有输入时回车不改选择。
+ * 只回报选择。定点页点了就写进草稿，火叶的目标弹窗等「确定」才生效。
  */
 export function SpeciesPicker<V extends string | number>({ value, options, onChange, head, label, testId }: {
   value: V;
@@ -37,7 +37,7 @@ export function SpeciesPicker<V extends string | number>({ value, options, onCha
               e.preventDefault();
               if (q.trim() && groups.length) { pick(groups[0][1][0].value); setQ(''); }
             } else if (e.key === 'Escape' && q) {
-              // 第一次 Esc 只清空搜索，再按才关闭弹窗。
+              // 第一次 Esc 只清空搜索，再按才收起或关闭。
               e.preventDefault();
               setQ('');
             }

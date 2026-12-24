@@ -1,27 +1,33 @@
-import { Children, isValidElement, type ReactElement, type ReactNode } from 'react';
+import { Children, cloneElement, createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { BackendEvent, Commands, HuntConfig, PreflightItem, RoundSummary } from '../contract/types';
+import type { BackendEvent, Commands, HuntConfig, PreflightItem, RoundSummary, SeedConfig, TidConfig } from '../contract/types';
 import preflight from '../../../crates/core_scenarios/tests/fixtures/sample-preflight.json';
 import { SampleBackend } from '../sample/backend';
 import { beginSeedEdit, cancelSeedEdit, connectBackend, getState, missingRequired, navigate, saveSaves, saveSeedEdit, setState, updateSeedEdit } from '../store';
 import { DEFAULT_SAVES } from '../lib/saves';
-import { SeedConfigField, SeedEditCard } from '../ui/SeedConfigEditor';
+import { SeedEditCard } from '../ui/SeedConfigEditor';
+import { SeedPick } from '../ui/SeedPick';
 import { SavesModal } from '../ui/Saves';
 import { NumInput, Seg } from '../ui/common';
-import { SearchMulti } from '../ui/SearchSelect';
-import { emptyGroup, fixedReason } from '../lib/target';
-import { SPECIES, isStarter } from '../data/game';
+import { SearchMulti, SearchSelect } from '../ui/SearchSelect';
+import { RULE_TEXT, emptyGroup, fixedReason, normalizeTargetFilter } from '../lib/target';
+import { SPECIES, isStarter, spName } from '../data/game';
 import { OUTCOME } from '../ui/RunFlow';
-import { HuntConfigView, HuntPage, HuntRun, TransitionConfigSlot } from './Hunt';
-import { TargetDialog } from './HuntTarget';
+import { HuntConfigView, HuntPage, HuntRun, runChanges } from './Hunt';
+import { TargetPanel } from './HuntTarget';
 import { SpeciesPicker } from '../ui/SpeciesPicker';
 import { applyHuntDelayUpdates, huntDelayUpdates } from '../lib/hunt';
+import { editSeedDraft } from '../lib/seed-drafts';
 import { HuntDelayModal } from './HuntDelayModal';
+import { SeedParams, cleanSeed } from './HuntStage';
 import { RecordsPage } from './Records';
+import { TidPage } from './Tid';
+import { CapturePage } from './Tools';
 
 // 与页面现有测试一致，驱动真实 JSX 事件与预览请求，无需另加浏览器依赖。
 type Hook = { value: unknown; deps?: readonly unknown[]; cleanup?: void | (() => void) };
 const hooks = vi.hoisted(() => ({ index: 0, slots: [] as Hook[], effects: [] as Array<() => void> }));
+const eyePreview = vi.hoisted(() => vi.fn());
 vi.mock('react', async (load) => ({
   ...await load<typeof import('react')>(),
   useCallback: (fn: unknown) => fn,
@@ -47,8 +53,11 @@ vi.mock('react', async (load) => ({
 }));
 vi.mock('../store', async (load) => {
   const store = await load<typeof import('../store')>();
-  return { ...store, useStore: (select: (state: ReturnType<typeof store.getState>) => unknown) => select(store.getState()) };
+  return { ...store, useEyePreview: eyePreview, useStore: (select: (state: ReturnType<typeof store.getState>) => unknown) => select(store.getState()) };
 });
+// 清单和启动按钮放在右侧栏里，测试里直接当作舞台的内容。
+vi.mock('../ui/handoff', async (load) => ({ ...await load<typeof import('../ui/handoff')>(), useSideSlot: () => ({}) }));
+vi.mock('react-dom', async (load) => ({ ...await load<typeof import('react-dom')>(), createPortal: (children: ReactNode) => children }));
 
 function mount(fn: () => ReactNode) {
   const slots: Hook[] = [];
@@ -63,27 +72,57 @@ function mount(fn: () => ReactNode) {
       Object.assign(hooks, parent);
     }
   };
-  // 切换 TID 子页、折叠过场槽时 React 会卸载整张编辑卡，再次展示时重新创建 Hook。
+  // 切换子页或换一项时 React 会卸载整张编辑卡，再次展示时重新创建 Hook。
   return Object.assign(render, { unmount: () => slots.splice(0).forEach((slot) => slot.cleanup?.()) });
 }
 
 type Node = ReactElement<Record<string, any>>;
 // 运行页的流程把各步结果、展开的步骤和报告放在属性里，查找时一并展开。
-const slotted = (props: Record<string, any>) => [props.active, props.report, props.count, props.facts, props.tile, props.meta, props.lead, props.head, props.notice, props.now, isValidElement(props.delay) && props.delay, ...Object.values(props.results ?? {}) as ReactNode[]];
+const slotted = (props: Record<string, any>) => [props.active, props.report, props.count, props.facts, props.tile, props.meta, props.lead, props.head, props.notice, props.now, isValidElement(props.delay) && props.delay, props.optsEl, props.statusEl, props.startEl, props.modals, ...Object.values(props.results ?? {}) as ReactNode[]];
 function nodes(tree: ReactNode): Node[] {
   return Children.toArray(tree).flatMap((node) => isValidElement<Record<string, any>>(node) ? [node, ...nodes(node.props.children), ...slotted(node.props).flatMap(nodes)] : []);
 }
 const find = (tree: ReactNode, name: string) => nodes(tree).find((node) => node.props['data-testid'] === name)!;
 const text = (tree: ReactNode): string => Children.toArray(tree).map((node) => isValidElement<{ children?: ReactNode }>(node) ? text(node.props.children) : String(node)).join('');
 const button = (tree: ReactNode, name: string) => nodes(tree).find((node) => node.type === 'button' && text(node.props.children) === name)!;
-// 折叠行右侧带当前摘要，按标题开头查找。
-const fold = (tree: ReactNode, name: string) => nodes(tree).find((node) => node.type === 'button' && node.props['aria-expanded'] !== undefined && text(node.props.children).startsWith(name))!;
+// 配置页的内容按所在位置展开，每个子组件各自保管 Hook。点哪一项就只出现哪一项，和页面上看到的一样。
+const PARTS = new Set(['HuntStage', 'EyeStage', 'ScriptStage', 'LoadError', 'TransitionPart', 'TimingStage', 'SeedStage', 'SyncRow', 'SeedPick', 'SeedMatch', 'SeedParams', 'TargetPanel']);
+const stubDocument = () => Object.assign(new EventTarget(), { querySelector: () => null, body: {} });
+interface Part { node: Node; draw: ReturnType<typeof mount> }
+function openStage(props: () => Parameters<typeof HuntConfigView>[0]) {
+  vi.stubGlobal('document', stubDocument());
+  const root = mount(() => HuntConfigView(props()));
+  const parts = new Map<string, Part>();
+  const expand = (tree: ReactNode, at: string, seen: Set<string>): ReactNode[] => Children.toArray(tree).map((node) => {
+    if (!isValidElement<Record<string, any>>(node)) return node;
+    const path = `${at}/${node.key}`;
+    if (typeof node.type !== 'function' || !PARTS.has(node.type.name)) return node.props.children === undefined ? node : cloneElement(node, {}, ...expand(node.props.children, path, seen));
+    const id = path + node.type.name, part: Part = parts.get(id) ?? { node, draw: mount((): ReactNode => (part.node.type as (p: Node['props']) => ReactNode)(part.node.props)) };
+    part.node = node;
+    parts.set(id, part);
+    seen.add(id);
+    return createElement('x-part', { key: node.key }, ...expand(part.draw(), id, seen));
+  });
+  const render = () => {
+    const seen = new Set<string>(), tree = expand(root(), '', seen);
+    for (const [id, part] of parts) if (!seen.has(id)) { part.draw.unmount(); parts.delete(id); }
+    return tree;
+  };
+  // 点击后的状态要经过页面、舞台和子组件几层才落到界面上。
+  const view = () => { render(); render(); return render(); };
+  /** 点清单里的一项，再点一次会收起。 */
+  const go = (topic: string) => { nodes(find(view(), 'stage-list')).find((node) => node.type === 'button' && node.props['data-topic'] === topic)!.props.onClick({ detail: 1 }); return view(); };
+  return Object.assign(view, { go, slot: (name: string) => { nodes(view()).find((node) => node.props['data-slot'] === name)!.props.onClick(); return view(); } });
+}
+const listed = (tree: ReactNode, topic: string) => nodes(find(tree, 'stage-list')).find((node) => node.props['data-topic'] === topic)!;
+const pickOf = (tree: ReactNode, testId: string) => nodes(tree).find((node) => node.type === SearchSelect && node.props.testId === testId)!;
 const initial = getState();
 let disconnect: (() => void) | undefined;
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('Image', class {});
+  vi.stubGlobal('document', stubDocument());
   vi.stubGlobal('window', { setTimeout, setInterval });
 });
 afterEach(() => {
@@ -124,9 +163,8 @@ it.each([
   const cfg = readyHunt(new SampleBackend());
   cfg.correction = { maxAdv: original[0], attempts: original[1], onFail: 'reseed', reseedAttempts: original[2] };
   const setCfg = vi.fn();
-  const view = mount(() => HuntConfigView({ cfg, savedConfig: cfg, setCfg, dirty: false, applySaved: vi.fn() }));
-  // 校正与补救收在「搜索与校正」折叠区里，先展开。
-  fold(view(), '搜索与校正').props.onClick();
+  const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg, dirty: false, applySaved: vi.fn() }));
+  view.go('more');
   nodes(view()).find((node) => node.type === 'button' && text(node).startsWith('上限 '))!.props.onClick();
   const dialog = nodes(view()).find(({ props }) => props.cfg === cfg && props.onClose && props.onChange)!;
   const render = mount(() => (dialog.type as (props: Node['props']) => ReactNode)(dialog.props));
@@ -170,7 +208,7 @@ it.each(['宽度', '高度'].flatMap((axis) => [true, false].map((more) => ({ ax
     expect(find(tree, 'start').props.disabled).toBe(true);
   });
 
-// SPEC-03/05/19：缺撞闪和已移走的脚本均能从两处补齐。过场、逃跑槽在过场与续搜分组里常显，补齐时直接展开对应选择器。
+// SPEC-03/05/19：缺撞闪和已移走的脚本均能从两处补齐。补齐时直接翻到对应的那个脚本，收起后再点另一处仍会翻过去。
 it.each(['shiny', 'transition', 'escape'] as const)('从两个入口重复补齐 %s 脚本', async (slot) => {
   const backend = new SampleBackend();
   const row = preflight[slot];
@@ -181,23 +219,21 @@ it.each(['shiny', 'transition', 'escape'] as const)('从两个入口重复补齐
   cfg.escapeContinue = true;
   cfg.scripts[slot] = slot === 'shiny' ? null : '已移走.txt';
   const setCfg = vi.fn();
-  const view = mount(() => HuntConfigView({ cfg, savedConfig: cfg, dirty: false, setCfg, applySaved: vi.fn() }));
+  const view = openStage(() => ({ cfg, savedConfig: cfg, dirty: false, setCfg, applySaved: vi.fn() }));
   view();
   await vi.advanceTimersByTimeAsync(300);
   expect(text(find(view(), 'preflight'))).toContain('detail' in row ? row.detail : row.why);
   expect(text(find(view(), 'blocker'))).toContain(row.label);
   expect(find(view(), 'start').props.disabled).toBe(true);
-  let seq = 0;
   for (const entry of ['row', 'blocker']) {
-    expect(nodes(view()).some((node) => node.props['data-slot'] === slot)).toBe(true);
+    expect(find(view(), 'stage-scripts')).toBeUndefined();
     const fix = entry === 'row' ? nodes(view()).find((node) => node.props['data-fix'] === slot)! : find(view(), 'blocker-fix');
     fix.props.onClick();
-    view();
-    const pickers = nodes(view()).filter(({ props }) => props.autoOpen);
-    expect(pickers.map(({ props }) => props.category)).toEqual([slot]);
-    expect(pickers[0].props.autoOpen).toBeGreaterThan(seq);
-    seq = pickers[0].props.autoOpen;
+    const at = nodes(find(view(), 'stage-scripts')).filter((node) => node.props['aria-current'] === true);
+    expect(at.map(({ props }) => props['data-slot'])).toEqual([slot]);
+    expect(at[0].props.className).toContain('bad');
     expect(getState().fixRequest).toBeNull();
+    find(view(), 'stage-home').props.onClick();
   }
   expect(setCfg).not.toHaveBeenCalled();
 });
@@ -217,7 +253,7 @@ it.each([387, 390, 393].flatMap((species) => (['fixed', 'last'] as const).map((s
     emit({ type: 'round.started', summary: { runId, kind: 'starter', round: 1, startedAt: 1, outcome: 'running', candidateCount: 0, warnings: [], researchCount: 0,
       frozen: { species, strategy, delay, scriptWaitFrames: 0, target: cfg.target } } });
     const saved = { ...cfg, starterDelaysBySpecies: { [species]: { strategy: 'fixed' as const, base: 73, nextEstimate: 73, window: 5 } } };
-    const view = mount(() => HuntRun({ cfg, saveDelay: async () => saved }));
+    const view = mount(() => HuntRun({ cfg, scripts: cfg.scripts, onConfig: vi.fn(), saveDelay: async () => saved }));
     const card = () => nodes(view()).find((node) => typeof node.type === 'function' && node.type.name === 'FrozenCard')!.props;
     expect(card().nextEstimate).toBe(delay);
     emit({ type: 'delay.estimate', species, starter: true, nextEstimate: 74, reason: 'strategy' });
@@ -250,7 +286,7 @@ it.each([387, 390, 393, 483].flatMap((species) => (['fixed', 'last'] as const).m
     const estimate = (nextEstimate: number, other: Partial<{ species: number; starter: boolean }> = {}) =>
       emit({ type: 'delay.estimate', species, starter, nextEstimate, reason: 'sample', ...other });
     const saved = { ...cfg, delaysBySpecies: { [species]: { strategy, base: 75, nextEstimate: 75, window: 5 } } };
-    const view = mount(() => HuntRun({ cfg, saveDelay: async () => saved }));
+    const view = mount(() => HuntRun({ cfg, scripts: cfg.scripts, onConfig: vi.fn(), saveDelay: async () => saved }));
     const next = () => nodes(view()).find((node) => typeof node.type === 'function' && node.type.name === 'FrozenCard')!.props.nextEstimate;
     const runId = `rounds-${species}-${strategy}`;
     emit({ type: 'run.started', runId, kind, startPoint: 'script', loop: { kind: 'infinite' }, startedAt: 1 });
@@ -331,7 +367,7 @@ it.each([387, 390, 393, 483])('首轮摘要前按物种保留 Delay 估算 %i', 
   const cfg = readyHunt(new SampleBackend());
   cfg.target = { ...cfg.target, species };
   cfg.starterAuto = starter;
-  const view = mount(() => HuntRun({ cfg, saveDelay: vi.fn() }));
+  const view = mount(() => HuntRun({ cfg, scripts: cfg.scripts, onConfig: vi.fn(), saveDelay: vi.fn() }));
   const next = () => nodes(view()).find((node) => typeof node.type === 'function' && node.type.name === 'FrozenCard')!.props.nextEstimate;
   for (const order of [[species, other], [other, species], [species, other, species]]) {
     const runId = order.join('-');
@@ -372,7 +408,7 @@ it.each([387, 390, 393].flatMap((species) => [true, false].map((starter) => ({ s
       emit({ type: 'run.started', runId, kind, startPoint: 'script', loop: cfg.loop, startedAt: 1 });
       emit({ type: 'round.started', summary: { runId, kind, round: 1, startedAt: 1, outcome: 'running', candidateCount: 0, warnings: [], researchCount: 0,
         frozen: { species, strategy: 'last', delay: 66, scriptWaitFrames: 0, target: cfg.target } } });
-      const view = mount(() => HuntRun({ cfg, saveDelay: vi.fn() }));
+      const view = mount(() => HuntRun({ cfg, scripts: cfg.scripts, onConfig: vi.fn(), saveDelay: vi.fn() }));
       return () => nodes(view()).find((node) => typeof node.type === 'function' && node.type.name === 'FrozenCard')!.props.nextEstimate;
     };
     const next = start(starter ? 'starter' : 'hunt');
@@ -491,6 +527,40 @@ it('试测请求失败可恢复且不会静默吞掉失败原因', async () => {
   expect(request.mock.calls.filter(([command]) => command === 'capture.stop')).toHaveLength(2);
 });
 
+// 原反例：打开软件后直接进 TID 页，没有别的页面替它读过列表，选好的测种配置显示成「找不到这份配置」。
+// 后端重启时「会话重建」和「已连上」两个事件在同一拍里到，页面看到的连接状态没变过，也要重读。
+it.each((['定点', 'TID', '测种与校正'] as const).flatMap((name) => ['断开重连', '同一拍重建'].map((how) => ({ name, how }))))('直接打开$name页就能读到测种配置，$how后会再读一次', async ({ name, how }) => {
+  const backend = new SampleBackend(), raw = backend.request.bind(backend);
+  // 样例后端要等示例画面解码完才给列表，测试里没有图片，直接回。
+  const request = vi.spyOn(backend, 'request').mockImplementation(async (command, payload) => (command === 'config.listSeed' ? structuredClone(backend.seedConfigs) as never : raw(command, payload)));
+  let emit!: (event: BackendEvent) => void;
+  disconnect = connectBackend({ request: (command, payload) => backend.request(command, payload), subscribe: (listener) => { emit = listener; return () => {}; } });
+  setState(() => ({ connected: true, seedConfigs: [] }));
+  const page = mount(() => (name === 'TID' ? TidPage() : CapturePage()));
+  if (name === 'TID') { page(); await vi.advanceTimersByTimeAsync(200); }
+  const config = mount(() => { const { type, props } = page() as Node; return (type as (p: Node['props']) => ReactNode)(props); });
+  const seed = mount(() => { const { type, props } = nodes(config()).find((node) => typeof node.type === 'function' && node.type.name === 'TidSeed')!; return (type as (p: Node['props']) => ReactNode)(props); });
+  const cfg = readyHunt(backend);
+  const view = name === '定点' ? openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() })) : name === 'TID' ? seed : page;
+  for (const times of [1, 2]) {
+    view();
+    await vi.advanceTimersByTimeAsync(400);
+    view();
+    expect(request.mock.calls.filter(([command]) => command === 'config.listSeed')).toHaveLength(times);
+    expect(getState().seedConfigs.map((c) => c.id)).toEqual(backend.seedConfigs.map((c) => c.id));
+    if (how === '断开重连') {
+      setState(() => ({ connected: false, seedConfigs: [] }));
+      view();
+      setState(() => ({ connected: true }));
+    } else {
+      emit({ type: 'sync.reset' });
+      emit({ type: 'hello', sample: false } as BackendEvent);
+    }
+  }
+});
+
+const seedPick = (props: Partial<Parameters<typeof SeedPick>[0]>) =>
+  SeedPick({ scope: 'hunt.seed', kinds: ['normal'], list: getState().seedConfigs, testId: 'seed-config', label: '测种配置', onPick: () => {}, ...props });
 // SPEC-03/15：临时隐藏只收起当前卡的匹配框。切回时保留 ROI、阈值和未保存模板，切走后取消才丢弃。
 it.each(['暂时隐藏', '另一个槽已打开'] as const)('Seed 编辑器预览交接 %s', async (step) => {
   const source = new SampleBackend();
@@ -499,8 +569,9 @@ it.each(['暂时隐藏', '另一个槽已打开'] as const)('Seed 编辑器预�
   disconnect = connectBackend({ request, subscribe: () => () => {} });
   setState(() => ({ seedConfigs: source.seedConfigs }));
   let fixedId: string | undefined = cfg.id;
-  const field = mount(() => SeedConfigField({ scope: 'hunt.seed', value: 'config_bebe.json', kinds: ['normal'], fixedId }));
-  await find(field(), 'seed-config-edit').props.onClick();
+  const field = mount(() => seedPick({ id: fixedId ?? 'config_bebe.json', fixed: !!fixedId }));
+  find(field(), 'seed-config-edit').props.onClick();
+  await vi.advanceTimersByTimeAsync(0);
   const roi = { ...cfg.roi, x: cfg.roi.x + 3 };
   updateSeedEdit({ threshold: 0.62, roi });
   setState(({ seedEdit }) => ({ seedEdit: { ...seedEdit!, template: { draftId: 'eye', rect: roi, frameId: 1, url: 'draft/eye' } } }));
@@ -532,6 +603,64 @@ it.each(['暂时隐藏', '另一个槽已打开'] as const)('Seed 编辑器预�
   expect(getState().seedEdit).toBeNull();
 });
 
+// 原反例：点「新增一份」后什么都没改，点右上角的叉却被当成有改动，只能点「放弃修改」才关得掉。
+// 任意一串操作之后：和刚打开时一样就直接关掉；真改过才先问一句，选「继续编辑」改动还在。页面上没保存的参数两种情况都不受影响。
+const CLOSE_CASES = (['create', 'edit'] as const).flatMap((mode) => [false, true].flatMap((carried) => [
+  { mode, carried, seed: 0 }, ...[3, 11, 29, 20261224].map((seed) => ({ mode, carried, seed })),
+]));
+it.each(CLOSE_CASES)('关闭测种配置弹窗：没动过直接关，动过才问 $mode / 带页面草稿 $carried / seed=$seed', async ({ mode, carried, seed }) => {
+  const source = new SampleBackend(), id = 'config_cave.json';
+  const request = vi.fn(async () => undefined as never);
+  disconnect = connectBackend({ request, subscribe: () => () => {} });
+  setState((s) => ({ seedConfigs: source.seedConfigs, ui: { ...s.ui, popover: null } }));
+  const base = source.seedConfigs.find((item) => item.id === id)!;
+  if (carried) editSeedDraft(base, { npc: base.npc + 2, threshold: 0.71 });
+  const drafts = getState().seedDrafts;
+  expect(Object.keys(drafts)).toEqual(carried ? [id] : []);
+  let x = seed;
+  const n = (max: number) => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return (x >>> 8) % max; };
+  const field = mount(() => seedPick({ id }));
+  // 种子 0 就是原反例：打开后什么都不做。
+  for (let round = 0; round < (seed ? 25 : 1); round += 1) {
+    find(field(), mode === 'edit' ? 'seed-config-edit' : 'seed-config-new').props.onClick();
+    await vi.advanceTimersByTimeAsync(0);
+    const opened = structuredClone(getState().seedEdit!.cfg);
+    expect(opened).toMatchObject(carried ? { npc: base.npc + 2, threshold: 0.71 } : { npc: base.npc, threshold: base.threshold });
+    let template = false;
+    for (let i = seed ? n(4) : 0; i > 0; i -= 1) {
+      const cfg = getState().seedEdit!.cfg;
+      const step = [
+        () => updateSeedEdit({ threshold: n(2) ? opened.threshold : 0.42 }),
+        () => updateSeedEdit({ npc: n(2) ? opened.npc : opened.npc + 1 }),
+        () => updateSeedEdit({ roi: n(2) ? { ...opened.roi } : { ...opened.roi, w: opened.roi.w + 1 } }),
+        () => updateSeedEdit({ onePkNpc: !cfg.onePkNpc }),
+        () => updateSeedEdit({ advanced: { ...cfg.advanced, timelineNpc: n(2) ? opened.advanced.timelineNpc : 7 } }),
+        () => { if (mode === 'create') updateSeedEdit({ id: n(2) ? opened.id : 'other.json' }); },
+        () => { template = !!n(2); setState(({ seedEdit }) => ({ seedEdit: { ...seedEdit!, template: template ? { draftId: 'eye', rect: opened.roi, frameId: 1, url: 'draft/eye' } : null } })); },
+      ][n(7)];
+      step();
+    }
+    const now = getState().seedEdit!.cfg, touched = template || JSON.stringify(now) !== JSON.stringify(opened), ctx = `第 ${round} 次`;
+    const editor = mount(() => SeedEditCard({ testId: 'test' }));
+    const close = () => (editor() as Node).props.onClose();
+    expect(text(find(editor(), 'seed-cancel')), ctx).toBe(touched ? '取消' : '关闭');
+    close();
+    expect(getState().seedEdit === null, ctx).toBe(!touched);
+    if (touched) {
+      expect(find(editor(), 'seed-discard'), ctx).toBeDefined();
+      button(editor(), '继续编辑').props.onClick();
+      expect(find(editor(), 'seed-discard'), ctx).toBeUndefined();
+      expect(getState().seedEdit!.cfg, ctx).toBe(now);
+      close();
+      find(editor(), 'seed-discard-ok').props.onClick();
+      expect(getState().seedEdit, ctx).toBeNull();
+    }
+    editor.unmount();
+    expect(getState().seedDrafts, ctx).toBe(drafts);
+  }
+  expect(request).not.toHaveBeenCalledWith('config.saveSeed', expect.anything());
+});
+
 // SPEC-03/15：托管固定配置与普通槽共用选择器，切换方式或更换配置都不能接收先前编辑的回执。
 it.each(['切换后编辑', '托管回执迟到', '普通回执迟到', '普通新增', '重开同槽'] as const)('Seed 绑定隔离 %s', async (step) => {
   const source = new SampleBackend();
@@ -546,16 +675,16 @@ it.each(['切换后编辑', '托管回执迟到', '普通回执迟到', '普通�
     return (payload as { config: unknown }).config as never;
   } });
   setState(() => ({ seedConfigs: source.seedConfigs }));
-  const field = mount(() => SeedConfigField({ scope: 'hunt.seed', value: selected, kinds: ['normal'],
-    fixedId: starter ? fixed : undefined, onChange: (id) => { selected = id; } }));
-  await find(field(), starter ? 'seed-config-edit' : 'seed-config-new').props.onClick();
+  const field = mount(() => seedPick({ id: starter ? fixed : selected, fixed: starter, onPick: (id) => { selected = id; } }));
+  find(field(), starter ? 'seed-config-edit' : 'seed-config-new').props.onClick();
+  await vi.advanceTimersByTimeAsync(0);
   updateSeedEdit({ threshold: 0.62 });
   const draft = getState().seedEdit!.cfg;
   expect(nodes(field()).some((node) => node.type === SeedEditCard)).toBe(true);
   if (step === '切换后编辑') {
     starter = false;
     expect(nodes(field()).some((node) => node.type === SeedEditCard)).toBe(false);
-    expect(find(field(), 'seed-config-select').props.disabled).toBe(false);
+    expect(pickOf(field(), 'seed-config').props.value).toBe(normal);
     return;
   }
   const saved = saveSeedEdit();
@@ -585,44 +714,45 @@ it.each(['direct', 'preflight'] as const)('通过 %s 编辑、取消并重开普
   let config: HuntConfig = initialConfig;
   const setCfg = (next: HuntConfig) => { config = next; };
   const request = vi.spyOn(backend, 'request');
-  const view = mount(() => HuntConfigView({ cfg: config, savedConfig: initialConfig, setCfg, dirty: true, applySaved: vi.fn() }));
-  const renderSlot = (component: typeof SeedConfigField | typeof TransitionConfigSlot) =>
-    mount(() => component(nodes(view()).find((node) => node.type === component)!.props as never));
-  const normal = renderSlot(SeedConfigField);
-  const transition = renderSlot(TransitionConfigSlot);
-  find(normal(), 'seed-config-select').props.onChange({ target: { value: normalId } });
-  nodes(transition()).find((node) => node.type === 'select')!.props.onChange({ target: { value: transitionId } });
-  expect(nodes(transition()).find((node) => node.type === 'select')!.props.value).toBe(transitionId);
-  expect(text(transition())).toContain('当前配置将采集 7 眨');
-  view();
+  const view = openStage(() => ({ cfg: config, savedConfig: initialConfig, setCfg, dirty: true, applySaved: vi.fn() }));
+  pickOf(view.go('eye'), 'seed-config').props.onChange(normalId);
+  view.go('scripts');
+  view.slot('transition');
+  pickOf(view(), 'transition-config').props.onChange(transitionId);
+  expect(pickOf(view(), 'transition-config').props.value).toBe(transitionId);
+  expect(text(find(view(), 'seed-params'))).toContain('过场后有宝可梦走动就打开，改采 20 次眨眼；关着采 7 次');
   await vi.advanceTimersByTimeAsync(300);
 
-  for (const [slot, id, other, check] of [[normal, normalId, transition, 'seedConfig'], [transition, transitionId, normal, 'transitionConfig']] as const) {
-    const open = () => entry === 'preflight'
-      ? nodes(view()).find((node) => node.props['data-fix'] === check)!.props.onClick()
-      : check === 'seedConfig' ? find(slot(), 'seed-config-edit').props.onClick() : button(slot(), '编辑此配置').props.onClick();
-    open();
-    expect(getState().seedEdit).toMatchObject({ scope: check === 'seedConfig' ? 'hunt.seed' : 'hunt.transition', baseId: id });
-    const editorNode = nodes(slot()).find((node) => typeof node.type === 'function' && node.type.name === 'SeedEditCard')!;
-    expect(editorNode).toBeDefined();
-    expect(nodes(other()).some((node) => node.type === editorNode.type)).toBe(false);
-    const editor = mount(() => (editorNode.type as (p: Node['props']) => ReactNode)(editorNode.props));
+  for (const [id, scope, check, testId] of [[normalId, 'hunt.seed', 'seedConfig', 'seed-config'], [transitionId, 'hunt.transition', 'transitionConfig', 'transition-config']] as const) {
+    const open = async () => {
+      if (entry === 'preflight') nodes(view()).find((node) => node.props['data-fix'] === check)!.props.onClick();
+      else {
+        if (!find(view(), testId + '-edit')) view.go(check === 'seedConfig' ? 'eye' : 'scripts');
+        find(view(), testId + '-edit').props.onClick();
+      }
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    if (entry === 'direct' && check === 'transitionConfig') { view.go('scripts'); view.slot('transition'); }
+    await open();
+    expect(getState().seedEdit).toMatchObject({ scope, baseId: id });
+    // 编辑窗只开在发起它的那一处。
+    const editorNode = nodes(view()).filter((node) => node.type === SeedEditCard);
+    expect(editorNode.map((node) => node.props.testId)).toEqual([testId]);
+    const editor = mount(() => SeedEditCard({ testId }));
     find(editor(), 'seed-onepk').props.onChange({ target: { checked: true } });
     find(editor(), 'seed-cancel').props.onClick();
     expect(getState().seedEdit).toBeNull();
     expect(getState().seedConfigs.find((item) => item.id === id)?.onePkNpc).toBe(false);
-    open();
+    await open();
     find(editor(), 'seed-onepk').props.onChange({ target: { checked: true } });
     // 测试无浏览器画布，用一份有效模板代替人工框选并走预览保存流程。
     backend['templates'].set(id, { rect: { x: 0, y: 0, w: 2, h: 2 }, url: '', data: new Float32Array(4), w: 2, h: 2, norm: 1 });
     await settle(find(editor(), 'seed-save').props.onClick());
-    expect(getState().seedSaved?.scope).toBe(check === 'seedConfig' ? 'hunt.seed' : 'hunt.transition');
-    other();
-    slot();
+    expect(getState().seedSaved?.scope).toBe(scope);
+    view();
     expect(config).toMatchObject({ seedConfigId: normalId, transitionConfigId: transitionId });
   }
-  expect(text(transition())).not.toContain('当前配置将采集 7 眨');
-  await settle(button(view(), '保存配置').props.onClick());
+  await settle(find(view(), 'save-config').props.onClick());
   const reopened = await settle(backend.request('hunt.getConfig', {}));
   expect(reopened).toMatchObject({ seedConfigId: normalId, transitionConfigId: transitionId });
   expect(backend.seedConfigs.find((item) => item.id === transitionId)?.onePkNpc).toBe(true);
@@ -655,35 +785,258 @@ it.each(['empty', 'explicit', 'legacy'] as const)('同传旧托管表时按显�
   expect(config.starterDelaysBySpecies?.[387]?.base).toBe(mode === 'legacy' ? 70 : mode === 'empty' ? 72 : 74);
 });
 
-// SPEC-21：搜索上限在「搜索与校正」里，展开后注明从 Seed 第 0 帧起算、含两端。
-it.each([0, 1, 100_000, 1_000_000_000])('搜索上限 %i 从 Seed 第 0 帧起算', (range) => {
+// SPEC-21：搜索上限在「其他」里，清单上直接给出这个数，打开后注明从 Seed 第 0 帧起算、含两端。
+it.each([[0, '搜 0 帧'], [1, '搜 1 帧'], [100_000, '搜 10 万帧'], [1_000_000_000, '搜 100000 万帧']] as const)('搜索上限 %i 从 Seed 第 0 帧起算', (range, shown) => {
   const cfg = { ...readyHunt(new SampleBackend()), range };
-  const view = mount(() => HuntConfigView({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
+  const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
   expect(nodes(view()).some((node) => node.props.id === 'hunt-search-range')).toBe(false);
-  fold(view(), '搜索与校正').props.onClick();
-  const tree = view();
-  expect(fold(tree, '搜索与校正').props['aria-expanded']).toBe(true);
+  expect(text(listed(view(), 'more'))).toContain(shown);
+  const tree = view.go('more');
+  expect(listed(tree, 'more').props['aria-expanded']).toBe(true);
   expect(nodes(tree).find((node) => node.props.id === 'hunt-search-range')!.props.value).toBe(range);
   expect(text(tree)).toContain('搜索上限');
   expect(text(tree)).toContain('从 Seed 第 0 帧起算，包含第 0 帧和上限帧。校正后继续使用这张候选表。');
 });
 
-// 运行参数有误时「搜索与校正」自动展开；参数恢复后回到玩家上次的折叠状态。
+// 检查没过的那一项标在清单里能改它的那一行上，点开就是要改的地方。
+// SPEC-12/19：后端把阈值、范围和次数合成一项「运行参数」，阈值 0 又开着逃跑续搜时要改的是判闪阈值，在「时机」里。
 it.each([
-  { status: 'missing' as const, open: true },
-  { status: 'ok' as const, open: false },
-])('运行参数 $status 时搜索与校正展开 $open', async ({ status, open }) => {
+  { id: 'parameters', threshold: 4, escape: true, bad: 'more' }, { id: 'parameters', threshold: 0, escape: false, bad: 'more' }, { id: 'parameters', threshold: 0, escape: true, bad: 'timing' },
+  { id: 'delay', threshold: 4, escape: false, bad: 'timing' }, { id: 'seedConfig', threshold: 4, escape: false, bad: 'eye' },
+  { id: 'transitionConfig', threshold: 4, escape: false, bad: 'scripts' }, { id: 'reverse', threshold: 4, escape: false, bad: 'scripts' }, { id: 'syncMode', threshold: 4, escape: false, bad: 'target' },
+].flatMap((c) => (['missing', 'ok'] as const).filter((status) => status === 'missing' || c.bad !== 'timing' || c.id === 'delay').map((status) => ({ ...c, status }))))('检查项 $id $status（阈值 $threshold，续搜 $escape）标在 $bad 上', async ({ id, status, threshold, escape, bad }) => {
   const backend = new SampleBackend();
-  replayHuntChecks(backend, () => [{ id: 'parameters', label: '运行参数', group: 'target', required: true, status, why: '请检查起点、范围、循环次数或判闪阈值' }]);
+  replayHuntChecks(backend, () => [{ id, label: id, group: 'target', required: true, status, why: '请检查起点、范围、循环次数或判闪阈值' }]);
+  disconnect = connectBackend(backend);
+  setState(() => ({ connected: true, seedConfigs: backend.seedConfigs }));
+  const cfg: HuntConfig = { ...readyHunt(backend), escapeContinue: escape, shinyThresholdSec: threshold };
+  const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
+  view();
+  await vi.advanceTimersByTimeAsync(300);
+  const marked = ['eye', 'scripts', 'timing', 'more'].filter((topic) => listed(view(), topic).props.className.includes('bad'));
+  if (find(view(), 'change-target').props.className.includes('bad')) marked.push('target');
+  expect(marked).toEqual(status === 'missing' ? [bad] : []);
+  if (bad === 'timing' && id === 'parameters') expect(text(listed(view(), 'timing'))).toContain('逃跑续搜要靠判闪，阈值不能是 0');
+});
+
+// 原反例：选好的脚本文件被移走后，那一格写成「缺测种配置」，标题仍说正在用它。
+it.each(['advance', 'shiny', 'reverse'] as const)('选好的 %s 脚本不能用时写明是哪个文件和原因', async (slot) => {
+  const backend = new SampleBackend(), why = '脚本文件不存在';
+  replayHuntChecks(backend, () => [{ id: slot, label: slot, group: 'script', required: true, status: 'missing', why, detail: '已移走' }]);
   disconnect = connectBackend(backend);
   setState(() => ({ connected: true, seedConfigs: backend.seedConfigs }));
   const cfg = readyHunt(backend);
-  const view = mount(() => HuntConfigView({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
+  for (const picked of [true, false]) {
+    const now: HuntConfig = { ...cfg, scripts: { ...cfg.scripts, [slot]: picked ? '旧脚本.txt' : null } };
+    const view = openStage(() => ({ cfg: now, savedConfig: now, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
+    view();
+    await vi.advanceTimersByTimeAsync(300);
+    view.go('scripts');
+    const tree = view.slot(slot), item = nodes(tree).find((node) => node.props['data-slot'] === slot)!;
+    expect(item.props.className).toContain('bad');
+    expect(text(item)).toContain(picked ? '旧脚本（不能用）' : '还没选');
+    expect(text(item)).not.toContain('测种配置');
+    const title = text(nodes(tree).find((node) => node.type === 'h2')!);
+    expect(title).toContain(picked ? '旧脚本不能用' : '还没选');
+    expect(text(tree).includes('已移走')).toBe(true);
+  }
+});
+
+// SPEC-15：开始只看这次要用的测种配置。原反例：过场脚本已经换成「不用」，过场配置里没填好的时间延迟仍挡住开始，而且看不到是哪里的问题。
+// SPEC-02：预留是 0 时选了脚本也不过场，过场配置同样用不上。
+it.each((['不用', '预留 0', '要过场'] as const).flatMap((via) => ['normal', 'transition', 'unused', ''].map((which) => ({ via, which }))))('过场脚本 $via，$which 的时间延迟没填好', async ({ via, which }) => {
+  const transition = via === '要过场';
+  const backend = new SampleBackend(), order: string[] = [], raw = backend.request.bind(backend);
+  vi.spyOn(backend, 'request').mockImplementation(async (command, payload) => {
+    if (command === 'hunt.preflight') return { items: [], requestId: (payload as { requestId: string }).requestId, configRevision: (payload as { configRevision: number }).configRevision } as never;
+    if (command === 'config.saveSeed') order.push((payload as { config: SeedConfig }).config.id);
+    if (command === 'hunt.start') { order.push(command); return { runId: 'x', config: (payload as { config: HuntConfig }).config } as never; }
+    return raw(command, payload);
+  });
+  disconnect = connectBackend(backend);
+  setState(() => ({ connected: true, seedConfigs: structuredClone(backend.seedConfigs), devices: backend.devices }));
+  const ids: Record<string, string> = { normal: 'config_cave.json', transition: 'config_transition.json', unused: 'config_bebe.json' };
+  const cfg: HuntConfig = { ...readyHunt(backend), seedConfigId: ids.normal, transitionConfigId: ids.transition, transitionReserve: via === '预留 0' ? 0 : 500_000 };
+  cfg.scripts = { ...cfg.scripts, transition: via === '不用' ? null : '达克莱伊过场.txt' };
+  for (const [key, id] of Object.entries(ids)) {
+    const c = getState().seedConfigs.find((item) => item.id === id)!;
+    editSeedDraft(c, key === which ? { advanced: { ...c.advanced, timeDelay: NaN } } : { npc: c.npc + 1 });
+  }
+  const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
   view();
   await vi.advanceTimersByTimeAsync(300);
-  const tree = view();
-  expect(fold(tree, '搜索与校正').props['aria-expanded']).toBe(open);
-  expect(nodes(tree).some((node) => node.props.id === 'hunt-search-range')).toBe(open);
+  const used = ['normal', ...(transition ? ['transition'] : [])], blocked = used.includes(which);
+  expect(find(view(), 'start').props.disabled).toBe(blocked);
+  for (const [key, topic, words] of [['normal', 'eye', '时间延迟没填好'], ['transition', 'scripts', '过场的时间延迟']] as const) {
+    const item = listed(view(), topic), on = blocked && which === key;
+    expect(item.props.className.includes('bad'), topic).toBe(on);
+    expect(text(item).includes(words), topic).toBe(on);
+  }
+  if (blocked) return;
+  await settle(find(view(), 'start').props.onClick());
+  // 只写这次要用的几份，换下来的草稿不动。
+  expect(order).toEqual([...used.map((key) => ids[key]), 'hunt.start']);
+  expect(Object.keys(getState().seedDrafts).sort()).toEqual(Object.keys(ids).filter((key) => !used.includes(key)).map((key) => ids[key]).sort());
+});
+
+// 原反例：收起视频画面后点「测种配置」，匹配分数一直是空的，因为没有人请求预览。
+it('打开「测种配置」时请求识别预览，离开后不再请求', () => {
+  const cfg = readyHunt(new SampleBackend());
+  const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
+  view();
+  eyePreview.mockClear();
+  view.go('eye');
+  expect(eyePreview).toHaveBeenLastCalledWith(true);
+  view.go('eye');
+  eyePreview.mockClear();
+  view();
+  expect(eyePreview).not.toHaveBeenCalled();
+});
+
+// 原反例：粘贴带 0x 或空格的 Seed 时先截到 16 位再去掉多余字符，末尾几位丢了。
+it.each([1, 17, 20261224])('粘贴的 Seed 带前缀、空格或小写时十六位一位不少 seed=%i', (seed) => {
+  let x = seed;
+  const n = (max: number) => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return (x >>> 8) % max; };
+  for (let i = 0; i < 300; i += 1) {
+    const digits = Array.from({ length: i ? n(17) : 16 }, () => '0123456789ABCDEF'[n(16)]).join('');
+    let raw = ['', '0x', '0X'][i ? n(3) : 1];
+    for (const c of digits) raw += (n(5) ? '' : [' ', '\t', '\n', '\u00a0'][n(4)]) + (n(2) ? c.toLowerCase() : c);
+    raw = ' '.repeat(n(3)) + raw + ' '.repeat(n(3));
+    const got = cleanSeed(raw);
+    expect(got, JSON.stringify(raw)).toBe(digits);
+    expect(cleanSeed(got), JSON.stringify(raw)).toBe(got);
+  }
+  expect(cleanSeed('0x1234567890ABCDEF99')).toBe('1234567890ABCDEF');
+});
+
+// 测种脚本只在从它开始时必选。其余槽除了撞闪都能退回「不用」，原反例：测种脚本选过以后清不掉。
+it.each((['seed', 'advance', 'shiny', 'reverse'] as const).flatMap((slot) => (['script', 'capture', 'correction'] as const).map((start) => ({ slot, start }))))('起点 $start 时 $slot 脚本能不能退回「不用」', ({ slot, start }) => {
+  const cfg: HuntConfig = { ...readyHunt(new SampleBackend()), start };
+  cfg.scripts = { ...cfg.scripts, [slot]: '某个脚本.txt' };
+  const setCfg = vi.fn(), view = openStage(() => ({ cfg, savedConfig: cfg, setCfg, dirty: false, applySaved: vi.fn() }));
+  view.go('scripts');
+  const none = button(view.slot(slot), '不用'), free = slot !== 'shiny' && !(slot === 'seed' && start === 'script');
+  expect(!!none).toBe(free);
+  if (!free) return;
+  none.props.onClick();
+  expect(setCfg).toHaveBeenLastCalledWith(expect.objectContaining({ scripts: expect.objectContaining({ [slot]: null }) }));
+});
+
+// 原反例：点进「delay」大数字按 Esc，数值退回了，却给这只精灵留下一条没改过的固定 delay，「保存」亮起。
+it.each(['delay-num', 'shiny-num'].flatMap((id) => [3, 8, 20261224].map((seed) => ({ id, seed }))))('$id 按 Esc 后整份配置和聚焦时一样，没动过不产生改动 seed=$seed', async ({ id, seed }) => {
+  let x = seed;
+  const n = (max: number) => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return (x >>> 8) % max; };
+  vi.stubGlobal('requestAnimationFrame', () => 0);
+  const saved: HuntConfig = { ...readyHunt(new SampleBackend()), shinyThresholdSec: 4.8 };
+  let cfg = saved;
+  const setCfg = vi.fn((next: HuntConfig) => { cfg = next; }), view = openStage(() => ({ cfg, savedConfig: saved, setCfg, dirty: false, applySaved: vi.fn() }));
+  view.go('timing');
+  const num = mount(() => { const { type, props } = nodes(view()).find((node) => node.props.testId === id)!; return (type as (p: Node['props']) => ReactNode)(props); });
+  const field = () => (num() as Node).props;
+  for (let round = 0; round < 30; round += 1) {
+    const before = cfg, shown = field().value, calls = setCfg.mock.calls.length, typed = round ? 1 + n(3) : 0;
+    field().onFocus({ currentTarget: { select() {} } });
+    for (let i = 0; i < typed; i += 1) field().onChange({ target: { value: ['', '5.25', '7', '999', '6.', shown][n(6)] } });
+    const esc = !!n(3) || !typed;
+    field().onKeyDown({ key: esc ? 'Escape' : 'Enter', nativeEvent: {}, preventDefault() {}, stopPropagation() {}, currentTarget: { blur() {} } });
+    field().onBlur();
+    if (!esc) continue;
+    expect(cfg, `第 ${round} 次`).toBe(before);
+    expect(field().value, `第 ${round} 次`).toBe(shown);
+    if (!typed) expect(setCfg, `第 ${round} 次`).toHaveBeenCalledTimes(calls);
+  }
+});
+
+// 原反例：脚本列表还没读回来就写「没有名字里带「」的脚本」，读失败也没有原因和重试。
+it('脚本列表读取中、失败、重试和重新连上时各说各的，每次切到「脚本」都重读', async () => {
+  const backend = new SampleBackend(), raw = backend.request.bind(backend), files = await settle(raw('scripts.list', {}));
+  let mode: 'wait' | 'fail' | 'ok' = 'wait', reads = 0, release = () => {};
+  vi.spyOn(backend, 'request').mockImplementation(async (command, payload) => {
+    if (command !== 'scripts.list') return raw(command, payload);
+    reads += 1;
+    if (mode === 'fail') throw new Error('脚本目录打不开');
+    if (mode === 'wait') await new Promise<void>((resolve) => { release = resolve; });
+    return files as never;
+  });
+  let emit!: (event: BackendEvent) => void;
+  disconnect = connectBackend({ request: (command, payload) => backend.request(command, payload), subscribe: (listener) => { emit = listener; return () => {}; } });
+  setState(() => ({ connected: true, seedConfigs: structuredClone(backend.seedConfigs) }));
+  const cfg = readyHunt(backend), view = openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
+  view.go('scripts');
+  const panel = () => text(find(view(), 'stage-scripts'));
+  expect(panel()).toContain('正在读取脚本…');
+  expect(panel()).not.toContain('没有名字里带');
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(panel()).not.toContain('正在读取脚本…');
+  mode = 'fail';
+  view.go('scripts');
+  const before = reads;
+  view.go('scripts');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(reads).toBeGreaterThan(before);
+  expect(panel()).toContain('脚本列表没读到：脚本目录打不开');
+  // 过场那一格同样给出原因和重试，读不到时不把选好的脚本说成找不到。
+  view.slot('transition');
+  expect(panel()).toContain('脚本列表没读到：脚本目录打不开');
+  expect(JSON.stringify(pickOf(view(), 'pick-transition').props.options)).not.toContain('未找到');
+  mode = 'ok';
+  button(view(), '重试').props.onClick();
+  view();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(panel()).not.toContain('没读到');
+  const again = reads;
+  emit({ type: 'sync.reset' });
+  emit({ type: 'hello', sample: false } as BackendEvent);
+  view();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(reads).toBe(again + 1);
+});
+
+// SPEC-15/22：TID 页的测种参数和任务配置占同一把提交锁。
+// 原反例：先点「保存配置」紧接着点「开始」，开始拿到的是保存那一次的结果，没有发出 tid.start 却切到了运行页。
+it.each((['保存', '开始', '先保存再开始'] as const).flatMap((step) => ['', '参数写不进去', '提交被拒'].map((fail) => ({ step, fail }))))('TID $step：测种参数先写回文件再提交，$fail', async ({ step, fail }) => {
+  const backend = new SampleBackend(), order: string[] = [], gates: Array<() => void> = [];
+  const config: TidConfig = { targets: [123456], seedConfigId: backend.seedConfigs.find((c) => c.kind === 'tid')!.id, range: 10, delay: 2, start: 'capture', loop: { kind: 'once' }, scripts: { naming: 'naming.ecs' } };
+  const request = vi.fn(async (command: string, payload: unknown) => {
+    if (command === 'tid.getConfig') return config;
+    if (command === 'tid.preflight') return { items: [], requestId: (payload as { requestId: string }).requestId, configRevision: (payload as { configRevision: number }).configRevision };
+    if (command === 'config.listSeed') return structuredClone(backend.seedConfigs);
+    if (!['config.saveSeed', 'tid.start', 'tid.saveConfig'].includes(command)) return undefined;
+    order.push(command);
+    await new Promise<void>((resolve) => { gates.push(resolve); });
+    if (command === 'config.saveSeed' ? fail === '参数写不进去' : fail === '提交被拒') throw new Error('模拟失败');
+    return command === 'config.saveSeed' ? (payload as { config: SeedConfig }).config : undefined;
+  });
+  disconnect = connectBackend({ request: request as never, subscribe: () => () => {} });
+  setState(() => ({ connected: true, seedConfigs: structuredClone(backend.seedConfigs), devices: backend.devices }));
+  const page = mount(() => TidPage());
+  page();
+  await vi.advanceTimersByTimeAsync(0);
+  const form = mount(() => { const { type, props } = page() as Node; return (type as (p: Node['props']) => ReactNode)(props); });
+  const base = getState().seedConfigs.find((c) => c.id === config.seedConfigId)!;
+  editSeedDraft(base, { npc: base.npc + 2 });
+  if (step !== '开始') (page() as Node).props.setCfg({ ...config, delay: 9 });
+  form();
+  await vi.advanceTimersByTimeAsync(200);
+  // 两次点击在同一次渲染里发生，按钮还没来得及变灰。
+  const save = find(form(), 'tid-save').props, start = find(form(), 'tid-start').props;
+  expect(start.disabled).toBe(false);
+  if (step !== '开始') save.onClick();
+  if (step !== '保存') void start.onClick();
+  while (gates.length) { gates.shift()!(); await vi.advanceTimersByTimeAsync(0); }
+  const first = step === '开始' ? 'tid.start' : 'tid.saveConfig';
+  expect(order).toEqual(fail === '参数写不进去' ? ['config.saveSeed'] : ['config.saveSeed', first]);
+  expect(Object.keys(getState().seedDrafts)).toEqual(fail === '参数写不进去' ? [base.id] : []);
+  // 没发出开始请求就仍留在配置页，提交锁也已经放开，可以再点一次。
+  const again = find(form(), 'tid-start').props;
+  if (step === '先保存再开始' && !fail) {
+    await vi.advanceTimersByTimeAsync(200);
+    order.length = 0;
+    void find(form(), 'tid-start').props.onClick();
+    while (gates.length) { gates.shift()!(); await vi.advanceTimersByTimeAsync(0); }
+    expect(order).toEqual(['tid.start']);
+  } else expect(again).toBeDefined();
 });
 
 // SPEC-19: 正式网关没有为未选逃跑脚本返回必需项，表单也应提示按反查配置收尾。
@@ -691,10 +1044,45 @@ it.each([false, true])('空逃跑槽不标为必需，反查脚本已选 %s', (r
   const cfg = readyHunt(new SampleBackend());
   cfg.escapeContinue = true;
   cfg.scripts.reverse = reverse ? '捕捉反查脚本.txt' : null;
-  const view = mount(() => HuntConfigView({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
-  expect(text(view())).toContain('逃跑脚本可选');
-  expect(text(view())).toContain('未选择逃跑脚本时按反查配置收尾');
+  const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
+  view.go('scripts');
+  const tree = view.slot('escape');
+  expect(text(tree)).toContain('没选逃跑脚本时，没出闪按反查脚本收尾。');
+  expect(nodes(tree).find((node) => node.props['data-slot'] === 'escape')!.props.className).not.toContain('bad');
+  expect(find(tree, 'start').props.title).toBeUndefined();
 });
+
+// SPEC-09: 两种起始队首都用现有的六个脚本槽，旧版的两个同步槽不显示。队首在条件下面选，托管时整块没有。
+it.each((['off', 'noSync', 'sync'] as const).flatMap((syncMode) => [false, true].flatMap((starterAuto) => [false, true].map((legacy) => ({ syncMode, starterAuto, legacy })))))(
+  '队首 $syncMode、御三家托管 $starterAuto、留有旧槽 $legacy 时按有效模式显示性格', ({ syncMode, starterAuto, legacy }) => {
+    const cfg = readyHunt(new SampleBackend());
+    Object.assign(cfg, { syncMode, starterAuto, target: { ...cfg.target, species: 393 }, scripts: { ...cfg.scripts, ...(legacy ? { sync_switch: 'old-switch.txt', sync_shiny: 'old-shiny.txt' } : {}) } });
+    const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
+    find(view(), 'target-group').props.onClick({ detail: 1 });
+    const tree = view(), words = text(tree), visible = !starterAuto && syncMode !== 'off';
+    expect(nodes(tree).some((node) => node.props.id === 'hunt-sync-mode')).toBe(!starterAuto);
+    expect(nodes(tree).some((node) => node.props['aria-label'] === '同步性格')).toBe(visible);
+    for (const part of ['重开后以此为准', '$精灵切换开关 = 1', '_瞬移精灵槽位']) expect(words.includes(part), part).toBe(!starterAuto);
+    expect(nodes(tree).filter((node) => node.props.className === 'hs-cond').some((node) => text(node).startsWith(syncMode === 'sync' ? '队首同步' : '队首普通精灵，双表'))).toBe(visible);
+    expect(words.includes('旧版的同步脚本还留在配置文件里')).toBe(!starterAuto && legacy);
+    const slots = nodes(view.go('scripts')).flatMap((node) => node.props['data-slot'] ?? []);
+    expect(slots).toEqual(starterAuto ? [] : ['seed', 'advance', 'transition', 'shiny', 'reverse', 'escape']);
+    expect(text(view())).not.toMatch(/old-(switch|shiny)/);
+  });
+
+// SPEC-20: 普通和托管共用一个「出闪自动录像」开关。
+it.each([false, true].flatMap((starterAuto) => [false, true].map((enabled) => ({ starterAuto, enabled }))))(
+  '御三家托管 $starterAuto 时共用一个出闪自动录像开关，状态 $enabled', ({ starterAuto, enabled }) => {
+    const cfg = readyHunt(new SampleBackend());
+    Object.assign(cfg, { starterAuto, autoRecordOnShiny: enabled, target: { ...cfg.target, species: 393 } });
+    const setCfg = vi.fn();
+    const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg, dirty: false, applySaved: vi.fn() }));
+    expect(text(listed(view(), 'more'))).toContain(enabled ? '出闪录像' : '出闪不录像');
+    const inputs = nodes(view.go('more')).filter((node) => node.props.id === 'hunt-auto-record-on-shiny');
+    expect(inputs.map((node) => node.props.checked)).toEqual([enabled]);
+    inputs[0].props.onChange({ target: { checked: !enabled } });
+    expect(setCfg).toHaveBeenCalledWith(expect.objectContaining({ autoRecordOnShiny: !enabled }));
+  });
 
 // SPEC-09: 旧槽字段兼容往返，两种队首状态均只用六个脚本槽通过预检。
 it.each((['sync', 'noSync'] as const).flatMap((mode) => [false, true].map((legacy) => ({ mode, legacy }))))('预检与重开 $mode / 旧槽 $legacy', async ({ mode, legacy }) => {
@@ -723,21 +1111,22 @@ it.each([
   cfg.shinyThresholdSec = 4.5;
   cfg.starterShinyThresholdSec = 5.5;
   const setCfg = vi.fn();
-  const view = mount(() => HuntConfigView({ cfg, savedConfig: cfg, setCfg, dirty: false, applySaved: vi.fn() }));
-  const tree = view();
-  const input = nodes(tree).find((node) => node.props.id === 'hunt-shiny-threshold')!;
+  const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg, dirty: false, applySaved: vi.fn() }));
+  const tree = view.go('timing');
+  const input = nodes(tree).find((node) => node.props.testId === 'shiny-num')!;
   expect(input.props.value).toBe(managed ? 5.5 : 4.5);
   expect(input.props.min).toBe(managed ? 0.05 : 0);
   input.props.onChange(6.5);
   expect(setCfg).toHaveBeenCalledWith(expect.objectContaining({
     shinyThresholdSec: managed ? 4.5 : 6.5, starterShinyThresholdSec: managed ? 6.5 : 5.5,
   }));
-  expect(text(tree)).toContain(battle ? '「去吧/上吧」到战斗按钮' : '「出现了！」到「去吧/上吧」');
-  expect(text(tree)).toContain('间隔达到阈值');
+  expect(text(tree)).toContain(`${battle ? '从放出精灵到出现战斗按钮' : '两段出场文字'}隔满这么久就停机`);
+  expect(text(tree).includes('填 0 不判')).toBe(!managed);
+  expect(text(listed(tree, 'timing'))).toContain(`满 ${managed ? '5.50' : '4.50'} 秒算出闪`);
   if (!managed) {
-    expect(text(tree)).toContain('设为 0 可关闭自动判闪');
     cfg.shinyThresholdSec = 0;
-    expect(text(view())).toContain('自动 OCR 判闪已关闭');
+    expect(text(find(view(), 'stage-timing'))).toContain('不自动判闪');
+    expect(text(listed(view(), 'timing'))).toContain('不自动判闪');
   }
 });
 
@@ -770,14 +1159,44 @@ it.each([
   expect(text(view()).includes(label)).toBe(outcome === 'unknown');
 });
 
+// SPEC-03：原反例：「1 PK NPC 校正」关着、时间延迟空着，补填 2.5 时敲完 2 就算填好，输入框当场收走，写进文件的是 2。
+// 台面和弹窗两处都一样：敲字期间输入框一直在，焦点离开后才收起，存下的是敲完的数。
+it.each((['台面', '弹窗'] as const).flatMap((where) => [2, 11, 20261224].map((seed) => ({ where, seed }))))('$where 关着校正开关补填时间延迟，逐字输入不丢数 seed=$seed', async ({ where, seed }) => {
+  let x = seed;
+  const n = (max: number) => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return (x >>> 8) % max; };
+  const backend = new SampleBackend();
+  disconnect = connectBackend(backend);
+  const base = { ...backend.seedConfigs.find(({ id }) => id === 'config_cave.json')!, onePkNpc: false };
+  setState(() => ({ connected: true, seedConfigs: [base] }));
+  for (let round = 0; round < 12; round += 1) {
+    const typed = round ? `${n(3) ? n(30) : ''}${n(4) ? `.${n(100)}` : ''}` || '0' : '2.5';
+    if (where === '台面') editSeedDraft(base, { advanced: { ...base.advanced, timeDelay: NaN } });
+    else { await beginSeedEdit('edit', base.id, 'hunt.seed'); updateSeedEdit({ advanced: { ...base.advanced, timeDelay: NaN } }); }
+    const draw = mount(() => (where === '台面' ? SeedParams({ c: base }) : SeedEditCard({ testId: 'test' })));
+    const field = () => nodes(draw()).find((node) => node.type === 'input' && (node.props.id === 'seed-time-delay' || node.props['data-testid'] === 'par-time'));
+    field()!.props.onFocus();
+    for (let i = 1; i <= typed.length; i += 1) {
+      const text = typed.slice(0, i);
+      expect(field(), `「${typed}」敲到第 ${i} 个字`).toBeDefined();
+      field()!.props.onChange({ currentTarget: { valueAsNumber: text === '.' ? NaN : Number(text) } });
+    }
+    const saved = () => (where === '台面' ? getState().seedDrafts[base.id] ?? base : getState().seedEdit!.cfg).advanced.timeDelay;
+    expect(saved(), typed).toBe(Number(typed));
+    field()!.props.onBlur();
+    expect(field(), `「${typed}」填好离开后收起`).toBeUndefined();
+    draw.unmount();
+    cancelSeedEdit();
+  }
+});
+
 // SPEC-03/15: 时间延迟只能保存非负有限秒数，Timeline NPC 的 -1 继续表示历史哨兵。
 it.each([-1, -0.01, 0, 0.25, 1000, Number.NaN, Number.POSITIVE_INFINITY])('时间延迟 %s 的输入约束与预览保存一致', async (timeDelay) => {
   const backend = new SampleBackend();
   disconnect = connectBackend(backend);
   const base = backend.seedConfigs.find(({ id }) => id === 'config_transition.json')!;
   const config = { ...base, advanced: { ...base.advanced, timeDelay, timelineNpc: -1 } };
-  setState(() => ({ seedConfigs: backend.seedConfigs, seedEdit: { mode: 'edit', baseId: base.id, cfg: structuredClone(base), page: 'hunt', scope: 'hunt.seed', seq: 1, template: null } }));
-  const field = mount(() => SeedConfigField({ value: base.id, scope: 'hunt.seed' }));
+  setState(() => ({ seedConfigs: backend.seedConfigs, seedEdit: { mode: 'edit', baseId: base.id, cfg: { ...structuredClone(base), onePkNpc: true }, opened: base, page: 'hunt', scope: 'hunt.seed', seq: 1, template: null } }));
+  const field = mount(() => seedPick({ id: base.id, kinds: undefined }));
   const editorNode = nodes(field()).find((node) => typeof node.type === 'function' && node.type.name === 'SeedEditCard')!;
   const editor = mount(() => (editorNode.type as (p: Node['props']) => ReactNode)(editorNode.props));
   const input = nodes(editor()).find((node) => node.props.id === 'seed-time-delay');
@@ -816,7 +1235,7 @@ it.each([
   await vi.advanceTimersByTimeAsync(300);
   expect(request).toHaveBeenCalledWith('hunt.preflight', expect.objectContaining({ config: expect.objectContaining({ profile }) }));
   page().setCfg({ ...page().cfg, range: 54321 });
-  await settle(button(view(), '保存配置').props.onClick());
+  await settle(saveOf(view()).run());
   expect(backend.hunt.profile).toEqual(profile);
   expect(page().dirty).toBe(false);
 });
@@ -856,23 +1275,19 @@ it.each([[387, 390, 393, 493, 387], [393, 493, 390, 387, 393]].map((sequence) =>
     disconnect = connectBackend(backend);
     setState(() => ({ seedConfigs: backend.seedConfigs, connected: true, devices: backend.devices }));
     const applySaved = vi.fn((draft: HuntConfig, _saved: HuntConfig) => draft);
-    const view = mount(() => HuntConfigView({ cfg, savedConfig: saved, setCfg: (next) => { cfg = next; }, dirty: true, applySaved }));
-    const editor = mount(() => {
-      const node = nodes(view()).find(({ type }) => typeof type === 'function' && type.name === 'TargetEditor')!;
-      return (node.type as (props: Node['props']) => ReactNode)(node.props);
-    });
+    const view = openStage(() => ({ cfg, savedConfig: saved, setCfg: (next) => { cfg = next; }, dirty: true, applySaved }));
     for (const species of sequence) {
-      find(editor(), 'change-target').props.onClick();
-      const node = nodes(editor()).find(({ type }) => type === TargetDialog)!;
-      const dialog = mount(() => TargetDialog(node.props as never));
-      nodes(dialog()).find(({ type }) => type === SpeciesPicker)!.props.onChange(species);
-      find((dialog() as Node).props.footer, 'target-ok').props.onClick();
+      find(view(), 'change-target').props.onClick({ detail: 1 });
+      nodes(view()).find(({ type }) => type === SpeciesPicker)!.props.onChange(species);
+      view();
       if (species !== 493) nodes(find(view(), 'starter-toggle')).find((node) => node.type === 'input')!.props.onChange({ target: { checked: true } });
-      nodes(view()).find(({ props }) => props.id === 'hunt-shiny-threshold')!.props.onChange(6.25);
+      const timing = view.go('timing');
+      nodes(timing).find(({ props }) => props.testId === 'shiny-num')!.props.onChange(6.25);
       view();
       await vi.advanceTimersByTimeAsync(160);
-      expect(text(find(view(), 'delay-btn'))).toContain(String(display[species]));
-      await button(view(), '保存配置').props.onClick();
+      expect(nodes(view()).find(({ props }) => props.testId === 'delay-num')!.props.value).toBe(display[species]);
+      expect(text(listed(view(), 'timing'))).toContain(`delay ${display[species]}`);
+      await find(view(), 'save-config').props.onClick();
       const submitted = applySaved.mock.calls.at(-1)![0];
       expect(submitted.target.species).toBe(species);
       expect(submitted.starterAuto).toBe(species !== 493);
@@ -882,6 +1297,8 @@ it.each([[387, 390, 393, 493, 387], [393, 493, 390, 387, 393]].map((sequence) =>
   },
 );
 
+/** 顶栏的保存与放弃，没有改动时为空。 */
+const saveOf = (tree: ReactNode) => (tree as Node).props.save as { run: () => Promise<void>; drop: () => void; off: boolean };
 // SPEC-26/27/9C：每次用全新的 Hook 实例模拟返回定点页，保留真实的跨页草稿。
 async function reopenHunt() {
   const page = mount(() => HuntPage());
@@ -918,7 +1335,7 @@ it.each(([493, 390, 'correction'] as const).flatMap((change) => [false, true].ma
     await vi.advanceTimersByTimeAsync(300);
     expect(request).toHaveBeenCalledWith('hunt.preflight', expect.objectContaining({ config: current().cfg }));
     expect(request.mock.calls.some(([cmd]) => cmd === 'hunt.saveConfig')).toBe(false);
-    button(view(), '放弃修改').props.onClick();
+    saveOf(view()).drop();
     expect(current().cfg).toEqual(current().savedConfig);
   },
 );
@@ -957,8 +1374,8 @@ it.each([false, true].flatMap((starter) => [false, true].map((conflict) => ({ st
     await vi.advanceTimersByTimeAsync(300);
     expect(request).toHaveBeenCalledWith('hunt.preflight', expect.objectContaining({ config: restored().cfg,
       delayUpdates: huntDelayUpdates(expected, restored().savedConfig) }));
-    if (conflict) button(view(), '放弃修改').props.onClick();
-    else await settle(button(view(), '保存配置').props.onClick());
+    if (conflict) saveOf(view()).drop();
+    else await settle(saveOf(view()).run());
     expect(restored().dirty).toBe(false);
     const final = await reopenHunt();
     expect(final().dirty).toBe(false);
@@ -966,6 +1383,76 @@ it.each([false, true].flatMap((starter) => [false, true].map((conflict) => ({ st
     expect(final().cfg[threshold]).toBe(conflict ? 4.8 : 7.5);
   },
 );
+
+// 运行中改配置：每轮只重读同一只精灵的筛选、判闪阈值和 delay，其余在开始时冻结。逐个改一项，说明的生效时机要和后端一致。
+it.each([false, true].flatMap((starter) => [387, 393].map((running) => ({ starter, running }))))('运行中改每一项都归到正确的生效时机 托管=$starter 本次精灵=$running', ({ starter, running }) => {
+  const before = readyHunt(new SampleBackend());
+  Object.assign(before, { target: { species: 387, groups: [{}] }, starterAuto: starter });
+  const same = running === 387, delay = { ...before.delay, strategy: 'fixed' as const, base: 9, nextEstimate: 9 };
+  const cases: [Partial<HuntConfig>, 'next' | 'restart', string][] = [
+    [{ target: { species: 387, groups: [{ shiny: 'star' }] } }, same ? 'next' : 'restart', same ? '目标条件' : '目标精灵'],
+    [{ target: { species: 493, groups: [{}] } }, 'restart', '目标精灵'],
+    [{ shinyThresholdSec: 8 }, starter ? 'restart' : 'next', '判闪阈值'],
+    [{ starterShinyThresholdSec: 8 }, starter ? 'next' : 'restart', '判闪阈值'],
+    [{ delaysBySpecies: { 387: delay } }, same && !starter ? 'next' : 'restart', 'delay'],
+    [{ starterDelaysBySpecies: { 387: delay } }, same && starter ? 'next' : 'restart', 'delay'],
+    [{ scripts: { ...before.scripts, shiny: '别的.txt' } }, 'restart', '脚本'],
+    [{ seedConfigId: 'other.json' }, 'restart', '测种配置'],
+    [{ range: 3 }, 'restart', '搜索与校正'],
+    [{ loop: { kind: 'infinite' } }, 'restart', '循环次数'],
+    [{ escapeContinue: true }, 'restart', '逃跑续搜'],
+    [{ autoRecordOnShiny: false }, 'restart', '出闪录像'],
+  ];
+  expect(runChanges(before, structuredClone(before), running, starter)).toEqual({ next: [], restart: [] });
+  for (const [patch, when, name] of cases) expect(runChanges(before, { ...before, ...patch }, running, starter), JSON.stringify(patch)).toEqual({ next: [], restart: [], [when]: [name] });
+});
+
+// SPEC-19：逃跑续搜要靠判闪结论，运行中把阈值存成 0 会让下一轮直接停机，保存前就要拦住。
+it.each([false, true].flatMap((escape) => [false, true].flatMap((starter) => [0, 4].map((threshold) => ({ escape, starter, threshold })))))(
+  '运行中保存判闪阈值 $threshold，逃跑续搜=$escape 托管=$starter', async ({ escape, starter, threshold }) => {
+    const backend = new SampleBackend(), request = vi.spyOn(backend, 'request');
+    disconnect = connectBackend(backend);
+    setState(() => ({ connected: true, seedConfigs: backend.seedConfigs }));
+    const saved = { ...readyHunt(backend), escapeContinue: escape, starterAuto: starter, shinyThresholdSec: 5 };
+    saved.target = { ...saved.target, species: 387 };
+    const run = { runId: `r-${escape}-${starter}-${threshold}`, kind: starter ? 'starter' : 'hunt', status: 'running', phase: 'search', phaseLabel: '搜索', round: 1 } as never;
+    const applySaved = vi.fn();
+    const view = openStage(() => ({ cfg: { ...saved, shinyThresholdSec: threshold }, savedConfig: saved, dirty: true, setCfg: vi.fn(), applySaved, run }));
+    const blocked = escape && !starter && threshold === 0;
+    expect(find(view(), 'save-config').props.disabled).toBe(blocked);
+    expect(text(view()).includes('这次开着逃跑续搜，判闪阈值不能是 0')).toBe(blocked);
+    await settle(find(view(), 'save-config').props.onClick());
+    expect(request.mock.calls.some(([cmd]) => cmd === 'hunt.saveConfig')).toBe(!blocked);
+    expect(applySaved).toHaveBeenCalledTimes(blocked ? 0 : 1);
+    expect(find(view(), 'start')).toBeUndefined();
+    expect(text(find(view(), 'to-run'))).toContain('回到运行页');
+  });
+
+// SPEC-15/9C：运行读的是磁盘上的测种配置。页面上改过的参数在启动前写回文件；写不进去就不启动，启动被拒时任务配置仍是草稿。
+it.each(['都成功', '参数写不进去', '启动被拒'] as const)('点开始前先写回页面上改过的测种参数：%s', async (step) => {
+  const backend = new SampleBackend(), raw = backend.request.bind(backend), order: string[] = [];
+  vi.spyOn(backend, 'request').mockImplementation(async (command, payload) => {
+    if (command === 'config.saveSeed' || command === 'hunt.start' || command === 'hunt.saveConfig') order.push(command);
+    if (command === 'hunt.preflight') return { items: [], requestId: (payload as { requestId: string }).requestId, configRevision: (payload as { configRevision: number }).configRevision } as never;
+    if (command === 'config.saveSeed' && step === '参数写不进去') throw new Error('磁盘已满');
+    if (command === 'hunt.start') { if (step === '启动被拒') throw new Error('设备被占用'); return { runId: 'x', config: (payload as { config: HuntConfig }).config } as never; }
+    return raw(command, payload);
+  });
+  disconnect = connectBackend(backend);
+  setState(() => ({ connected: true, seedConfigs: structuredClone(backend.seedConfigs), devices: backend.devices }));
+  const cfg = readyHunt(backend), applySaved = vi.fn(), base = getState().seedConfigs.find((c) => c.id === cfg.seedConfigId)!;
+  const view = openStage(() => ({ cfg, savedConfig: cfg, dirty: false, setCfg: vi.fn(), applySaved }));
+  view();
+  editSeedDraft(base, { npc: base.npc + 1 });
+  view();
+  await vi.advanceTimersByTimeAsync(300);
+  expect(find(view(), 'start').props.disabled).toBe(false);
+  await settle(find(view(), 'start').props.onClick());
+  expect(order).toEqual(step === '参数写不进去' ? ['config.saveSeed'] : ['config.saveSeed', 'hunt.start']);
+  expect(applySaved).toHaveBeenCalledTimes(step === '都成功' ? 1 : 0);
+  expect(Object.keys(getState().seedDrafts)).toEqual(step === '参数写不进去' ? [base.id] : []);
+  expect(getState().toasts.at(-1)?.text ?? '').toContain({ 都成功: '', 参数写不进去: '磁盘已满', 启动被拒: '设备被占用' }[step]);
+});
 
 // SPEC-9C：保存期间继续编辑，包括手动改回原值。切页重读到更新的保存后，旧页回执也不得接管新草稿。
 it.each([4, 8])('保存 7.5 秒期间改成 %i 秒，回执到达后保留该编辑', async (later) => {
@@ -1039,26 +1526,31 @@ it.each([387, 390, 393, 493].flatMap((species) => [false, true].flatMap((accept)
     expect(state.dirty).toBe(!accept);
     if (!accept) {
       request.mockClear();
-      await button(view(), '保存配置').props.onClick();
+      await saveOf(view()).run();
       expect(request.mock.calls).toEqual([['hunt.saveConfig', { config: draft, delayUpdates: updates }]]);
       expect((page() as Node).props.dirty).toBe(false);
     }
   },
 );
 
-const dialog = (species: number, groups: HuntConfig['target']['groups'], onChange: (target: HuntConfig['target']) => void = vi.fn()) =>
-  TargetDialog({ value: { species, groups }, onChange, onClose: vi.fn() });
-// SPEC-21/9C：旧档含空白的有效名称仍应选中，打开确认不能把旧译名或编号改写成不限。
+const panel = (species: number, groups: HuntConfig['target']['groups'], onChange: (target: HuntConfig['target']) => void = vi.fn(), at: 'species' | number = 0) =>
+  TargetPanel({ value: { species, groups }, at, onChange });
+// SPEC-21/9C：旧档含空白的有效名称仍应选中，打开看一眼不能把旧译名或编号改写成不限。
 it('定点条件编辑显示实际生效的旧名称，未编辑时保留原值', () => {
   for (const byId of [false, true]) {
     const value = { natures: [' 胆小 '], ...(byId ? { characteristicIds: [15], characteristics: ['无效旧名称'] } : { characteristics: [' 喜欢跑步 '] }) };
     const onChange = vi.fn();
-    const tree = mount(() => dialog(491, [value], onChange))();
+    const render = mount(() => panel(491, [value], onChange)), tree = render();
     const selected = (id: string) => nodes(tree).find((node) => node.props.testId === id)!.props.value;
     expect.soft(selected('nature-multi')).toEqual(['胆小']);
     expect.soft(selected('char-multi')).toEqual(['15']);
-    find((tree as Node).props.footer, 'target-ok').props.onClick();
-    expect(onChange).toHaveBeenCalledWith({ species: 491, groups: [value] });
+    expect(nodes(tree).some((node) => typeof node.type === 'function' && text(node.props.children) === `${RULE_TEXT}。`)).toBe(true);
+    render();
+    expect(onChange).not.toHaveBeenCalled();
+    // 只动别的条件时，旧文字也原样带回去。
+    filterKey(render(), 'shiny').props.onClick();
+    render();
+    expect(onChange).toHaveBeenLastCalledWith({ species: 491, groups: [expect.objectContaining(value)] });
   }
 });
 
@@ -1066,9 +1558,9 @@ it('定点条件编辑显示实际生效的旧名称，未编辑时保留原值'
 const filterKey = (tree: ReactNode, k: string) => nodes(tree).find((node) => node.props['data-filter'] === k)!;
 const filterSection = (tree: ReactNode, k: string) => nodes(tree).find((node) => node.props['data-sec'] === k);
 const inside = (node: Node | undefined, type: unknown) => node && nodes(node.props.children).find((child) => child.type === type);
-it('条件项打开后显示选项，关闭后确认结果里没有这一项', () => {
+it('条件项打开后显示选项，关闭后写回的结果里没有这一项', () => {
   const onChange = vi.fn();
-  const render = mount(() => dialog(393, [{ shiny: 'either', natures: ['胆小'] }], onChange));
+  const render = mount(() => panel(393, [{ shiny: 'either', natures: ['胆小'] }], onChange));
   let tree = render();
   expect(filterKey(tree, 'shiny').props['aria-pressed']).toBe(true);
   expect(filterKey(tree, 'gender').props['aria-pressed']).toBe(false);
@@ -1080,24 +1572,32 @@ it('条件项打开后显示选项，关闭后确认结果里没有这一项', (
   filterKey(tree, 'shiny').props.onClick();
   tree = render();
   expect(filterSection(tree, 'shiny')).toBeUndefined();
-  find((tree as Node).props.footer, 'target-ok').props.onClick();
-  expect(onChange).toHaveBeenCalledWith({ species: 393, groups: [{ natures: ['胆小'], gender: 'male' }] });
+  expect(onChange).toHaveBeenLastCalledWith({ species: 393, groups: [{ natures: ['胆小'], gender: 'male' }] });
 });
 
-// 弹窗里换精灵、增删和修改条件组都只动草稿。随机操作与一份简单模型对照，确定时才一次交回，且至少剩一组。
-it.each([7, 19, 20261223])('目标弹窗的草稿与操作序列一致，确定前不回报 seed=%i', (seed) => {
+// 换精灵、增删和修改条件组都立即写回。随机操作与一份简单模型对照：每次写回的都是当下的样子，没变时不写，传入的对象不动，且至少剩一组。
+it.each([7, 19, 20261223])('目标面板每一步写回的都和操作序列一致 seed=%i', (seed) => {
   let x = seed;
   const n = (max: number) => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return (x >>> 8) % max; };
   const start = [{ natures: ['胆小'] }, { natures: ['内敛'] }];
   const model = { species: 493, groups: structuredClone(start), act: 0 };
+  let last = JSON.stringify({ species: 493, groups: start });
   const onChange = vi.fn();
-  const render = mount(() => dialog(493, start, onChange));
+  const render = mount(() => panel(493, start, onChange, 'species'));
   const pickSpecies = [387, 491, 144, 493];
   const natures = ['固执', '开朗', '慎重'];
   for (let step = 0; step < 60; step++) {
     const tree = render();
+    const tabs = nodes(tree).filter((node) => node.props['data-testid'] === 'group-tab');
+    expect(tabs, `step=${step}`).toHaveLength(model.groups.length);
     switch (n(5)) {
-      case 0: { const id = pickSpecies[n(4)]; nodes(tree).find(({ type }) => type === SpeciesPicker)!.props.onChange(id); model.species = id; break; }
+      case 0: {
+        find(tree, 'tab-species').props.onClick();
+        const id = pickSpecies[n(4)];
+        nodes(render()).find(({ type }) => type === SpeciesPicker)!.props.onChange(id);
+        model.species = id;
+        break;
+      }
       case 1: {
         const multi = nodes(tree).find((node) => node.props.testId === 'nature-multi');
         if (!multi) break;
@@ -1106,42 +1606,46 @@ it.each([7, 19, 20261223])('目标弹窗的草稿与操作序列一致，确定�
         model.groups[model.act] = { ...model.groups[model.act], natures: [name] };
         break;
       }
-      case 2: { const i = n(model.groups.length); nodes(tree).filter((node) => node.props['data-testid'] === 'group-tab')[i].props.onClick(); model.act = i; break; }
+      case 2: { const i = n(model.groups.length); tabs[i].props.onClick(); model.act = i; break; }
       case 3: find(tree, 'add-group').props.onClick(); model.groups.push(emptyGroup(model.species) as never); model.act = model.groups.length - 1; break;
       default: {
         const del = find(tree, 'del-group');
-        expect(!!del, `step=${step}`).toBe(model.groups.length > 1);
+        // 看着精灵墙时没有删除按钮，看着某一组时只要不是最后一组就有。
+        if (del) expect(model.groups.length, `step=${step}`).toBeGreaterThan(1);
+        else if (!nodes(tree).some(({ type }) => type === SpeciesPicker)) expect(model.groups, `step=${step}`).toHaveLength(1);
         if (!del) break;
         del.props.onClick();
         model.groups.splice(model.act, 1);
         model.act = Math.max(0, model.act - 1);
       }
     }
+    const before = onChange.mock.calls.length, now = JSON.stringify({ species: model.species, groups: model.groups.map((g) => normalizeTargetFilter(g)) });
+    render();
+    render();
+    expect(onChange.mock.calls.length - before, `step=${step}`).toBe(now === last ? 0 : 1);
+    if (now !== last) expect(JSON.stringify(onChange.mock.lastCall![0]), `step=${step}`).toBe(now);
+    last = now;
   }
-  expect(onChange).not.toHaveBeenCalled();
   expect(start).toEqual([{ natures: ['胆小'] }, { natures: ['内敛'] }]);
-  find((render() as Node).props.footer, 'target-ok').props.onClick();
-  expect(onChange).toHaveBeenCalledTimes(1);
-  expect(onChange).toHaveBeenCalledWith({ species: model.species, groups: model.groups });
 });
 
 it.each([
   [493, 'gender'], [380, 'gender'], [144, 'ability'], [151, 'ability'], [151, 'shiny'],
 ] as const)('#%i 的%s只有一种可能，开关置灰并说明原因', (species, k) => {
-  const tree = mount(() => dialog(species, [{}]))();
+  const tree = mount(() => panel(species, [{}]))();
   expect(filterKey(tree, k).props.disabled).toBe(true);
   expect(filterKey(tree, k).props.title).toBe(fixedReason(species, k));
 });
 
 it('换精灵后留下的不可能取值仍然显示并标出，可以取消', () => {
   // 达克莱伊保底 3V，只剩 6 种个性；旧条件里的 15（喜欢比谁跑得快）不可能出现。梦幻锁闪，星闪不会满足。
-  const tree = mount(() => dialog(491, [{ characteristicIds: [15] }]))();
+  const tree = mount(() => panel(491, [{ characteristicIds: [15] }]))();
   const multi = inside(filterSection(tree, 'characteristics'), SearchMulti)!;
   expect(multi.props.searchable).toBe(false);
   expect(multi.props.options.map((o: { value: string }) => o.value)).toEqual(['1', '6', '11', '21', '26', '15', '16']);
   expect(multi.props.options.filter((o: { warn?: string }) => o.warn).map((o: { value: string }) => o.value)).toEqual(['15']);
   expect(filterKey(tree, 'characteristics').props.className).toContain('bad');
-  const mew = mount(() => dialog(151, [{ shiny: 'star' }]))();
+  const mew = mount(() => panel(151, [{ shiny: 'star' }]))();
   expect(filterKey(mew, 'shiny').props.disabled).toBe(false);
   const seg = inside(filterSection(mew, 'shiny'), Seg)!;
   expect(seg.props.options.map((o: { v: string; attrs?: object }) => [o.v, !!o.attrs])).toEqual([['none', false], ['star', true]]);
@@ -1168,7 +1672,7 @@ it.each(CHECK_CASES)('启动检查区始终有行，按钮名称含可见文字�
   disconnect = connectBackend(backend);
   setState(() => ({ connected: true, seedConfigs: backend.seedConfigs }));
   const cfg = readyHunt(backend);
-  const view = mount(() => HuntConfigView({ cfg, savedConfig: cfg, dirty: false, setCfg: vi.fn(), applySaved: vi.fn() }));
+  const view = openStage(() => ({ cfg, savedConfig: cfg, dirty: false, setCfg: vi.fn(), applySaved: vi.fn() }));
   view();
   await vi.advanceTimersByTimeAsync(300);
   const tree = view();
@@ -1176,9 +1680,10 @@ it.each(CHECK_CASES)('启动检查区始终有行，按钮名称含可见文字�
   const shown = checks.filter((item) => item.required || item.status !== 'ok');
   expect(rows.length).toBe(Math.max(1, shown.length));
   if (!shown.length) expect(text(rows[0]).length).toBeGreaterThan(0);
-  const editorNode = nodes(tree).find((node) => typeof node.type === 'function' && node.type.name === 'TargetEditor')!;
-  const editor = mount(() => (editorNode.type as (p: Node['props']) => ReactNode)(editorNode.props));
-  expect(find(editor(), 'change-target').props['aria-label']).toBe('修改目标与条件');
+  // 改目标的按钮就是精灵名，读屏念出来的名字要包含看得见的字。
+  const change = find(tree, 'change-target');
+  expect(change.props['aria-label']).toBeUndefined();
+  expect(text(change)).toContain(spName(cfg.target.species));
   const miss = missingRequired(checks);
   const fix = find(tree, 'blocker-fix');
   if (miss.length === 1) {

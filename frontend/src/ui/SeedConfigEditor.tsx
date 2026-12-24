@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Rect, SeedConfig, SeedConfigKind, VideoOverlay } from '../contract/types';
 import {
-  api, beginSeedEdit, cancelSeedEdit, captureEyeTemplate, clearEyeSeed, getState, hideSeedEditor, patchFraming, refreshSeedConfigs, revertEyeTemplate, saveSeedEdit, setEyeSeed, shallow, startSeedTest, stopSeedTest, toast, updateSeedEdit, useStore,
+  api, cancelSeedEdit, captureEyeTemplate, getState, hideSeedEditor, patchFraming, refreshSeedConfigs, revertEyeTemplate, saveSeedEdit, shallow, startSeedTest, stopSeedTest, toast, updateSeedEdit, useStore,
 } from '../store';
 import { I, Spinner } from './icons';
 import { Modal, NumInput, Seed } from './common';
@@ -19,100 +19,11 @@ const NAME_RE = /^[\w\-.\u4e00-\u9fa5]+\.json$/;
 export function useSeedConfigs() {
   const list = useStore((s) => s.seedConfigs);
   const connected = useStore((s) => s.connected);
+  const session = useStore((s) => s.session);
   useEffect(() => {
     if (connected && !list.length) refreshSeedConfigs().catch((err: unknown) => toast(errorText(err), 'error'));
-  }, [connected]);
+  }, [connected, session]);
   return list;
-}
-
-/**
- * Seed 配置选择器 + 新增/编辑。页面上只留选择与摘要，新增和编辑都在一个弹窗里完成，
- * 保存后才写入配置文件。
- */
-export function SeedConfigField({
-  value, onChange, kinds, scope, fixedId, label = 'Seed 配置（眼睛识别）', testId = 'seed-config', layout = 'field',
-}: {
-  value: string;
-  onChange?: (id: string) => void;
-  kinds?: SeedConfigKind[];
-  /** 区分同一页面上的多个选择器 */
-  scope: string;
-  /** 固定使用的配置（例如御三家），不提供切换 */
-  fixedId?: string;
-  label?: string;
-  testId?: string;
-  /** rows：放进分组列表，选择一行、摘要与操作一行 */
-  layout?: 'field' | 'rows';
-}) {
-  const list = useSeedConfigs();
-  const id = fixedId ?? value;
-  const cfg = list.find((c) => c.id === id);
-  const editingHere = useScopedSeedEditor(scope, id, fixedId ? undefined : onChange);
-  // 本页的眼睛识别配置，监看画面的眼睛按钮按它预览已保存的 ROI。
-  useEffect(() => {
-    setEyeSeed(scope, id);
-    return () => clearEyeSeed(scope);
-  }, [scope, id]);
-  const options = list.filter((c) => !kinds || kinds.includes(c.kind));
-  const lockedCfg = !!cfg?.locked?.length;
-
-  const select = fixedId ? null : (
-    <select className={layout === 'rows' ? 'sel soft' : 'sel grow'} style={layout === 'rows' ? undefined : { minWidth: 160 }} value={value} disabled={editingHere} onChange={(e) => onChange?.(e.target.value)} data-testid={testId + '-select'} aria-label={label}>
-      {options.map((c) => (
-        <option key={c.id} value={c.id}>{c.id}{!kinds || kinds.length > 1 ? `（${KIND_TEXT[c.kind]}）` : ''}</option>
-      ))}
-      {!options.some((c) => c.id === value) && <option value={value}>{value}（未找到）</option>}
-    </select>
-  );
-  const newButton = (cls: string) => (
-    <button
-      className={cls}
-      disabled={!cfg || lockedCfg || editingHere}
-      title={lockedCfg ? '御三家专用配置不能作为新配置的起点' : '以当前配置的值为起点，另存为新的配置文件'}
-      onClick={() => beginSeedEdit('create', id, scope)}
-      data-testid={testId + '-new'}
-    >
-      <I.plus s={cls.includes('xs') ? 12 : 14} />{cls.includes('xs') ? '新增' : '新增配置'}
-    </button>
-  );
-  const editButton = (cls: string) => (
-    <button className={cls} disabled={!cfg || editingHere} onClick={() => beginSeedEdit('edit', id, scope)} data-testid={testId + '-edit'}>
-      <I.sliders s={cls.includes('xs') ? 12 : 14} />{cls.includes('xs') ? '编辑' : '编辑配置'}
-    </button>
-  );
-  if (layout === 'rows') {
-    return (
-      <div className="seedf-rows" data-testid={testId}>
-        <div className="lrow">
-          <span className="lrow-k"><span className="lrow-l">{label}{fixedId && <span className="tag warn"><I.lock s={10} />固定</span>}</span></span>
-          {select ?? <span className="inp soft mono seedf-fixed">{fixedId}</span>}
-        </div>
-        <div className="lrow">
-          {cfg ? <SeedSummary c={cfg} compact /> : <span className="lrow-k dim">未找到这份配置</span>}
-          {editButton('btn ghost xs')}
-          {newButton('btn ghost xs')}
-        </div>
-        {editingHere && <SeedEditCard testId={testId} />}
-      </div>
-    );
-  }
-  return (
-    <div className="field seedf" data-testid={testId}>
-      <label>
-        {label}
-        {fixedId && <span className="tag warn"><I.lock s={10} />固定</span>}
-      </label>
-      <div className="row wrap seedf-row">
-        {select ?? <div className="inp grow row mono" style={{ background: 'var(--bg-1)', minWidth: 160 }}>{fixedId}</div>}
-        <span className="row" style={{ gap: 6 }}>
-          {newButton('btn')}
-          {editButton('btn')}
-        </span>
-      </div>
-      {cfg && <SeedSummary c={cfg} />}
-      {editingHere && <SeedEditCard testId={testId} />}
-    </div>
-  );
 }
 
 /** 同步当前槽位的编辑弹窗与保存回执，ID 变化时调用选择回调。 */
@@ -129,26 +40,9 @@ export function useScopedSeedEditor(scope: string, id?: string, onSelect?: (id: 
   return edit?.scope === scope && (edit.baseId === id || (saved?.scope === scope && saved.baseId === id && saved.id === edit.baseId));
 }
 
-function TplThumb({ url, size, h = 26 }: { url?: string; size?: { w: number; h: number }; h?: number }) {
+export function TplThumb({ url, size, h = 26 }: { url?: string; size?: { w: number; h: number }; h?: number }) {
   if (!url) return <span className="tpl-empty" style={{ height: h }}>无模板</span>;
   return <img className="tpl-thumb" src={url} alt="眼睛模板" style={{ height: h }} title={size ? `${size.w}×${size.h}` : undefined} />;
-}
-
-/** 只读摘要：玩家无需打开编辑就能看到这份配置在用什么参数 */
-function SeedSummary({ c, compact }: { c: SeedConfig; compact?: boolean }) {
-  const a = c.advanced;
-  const timing = `Time ${a.timeDelay} · Adv ${a.advanceDelay}/${a.advanceDelay2} · Timeline ${a.timelineNpc} · PK ${a.pokemonNpc}${c.onePkNpc ? ' · 1 PK NPC' : ''}`;
-  // 紧凑摘要只留模板、ROI 和阈值，NPC 与时序参数在悬停提示和编辑卡里。
-  return (
-    <div className={'seed-sum' + (compact ? ' compact' : '')} data-testid="seed-summary" title={compact ? `NPC ${c.npc} · ${timing}` : undefined}>
-      <TplThumb url={c.templateUrl} size={c.templateSize} />
-      <span>ROI <b className="num">{c.roi.w}×{c.roi.h}</b></span>
-      <span>阈值 <b className="num">{c.threshold.toFixed(2)}</b></span>
-      {!compact && <span>NPC <b className="num">{c.npc}</b></span>}
-      {!compact && <span className="dim">{timing}</span>}
-      {c.locked?.length ? <span className="tag warn"><I.lock s={10} />{KIND_TEXT[c.kind]}</span> : null}
-    </div>
-  );
 }
 
 /** 还没有属于当前草稿的匹配结果 */
@@ -266,7 +160,10 @@ export function SeedEditCard({ testId }: { testId: string }) {
 
   const nameErr =
     e.mode !== 'create' ? null : !c.id.trim() ? '请输入配置名' : !NAME_RE.test(c.id) ? '以 .json 结尾，只用字母、数字、中文和 - _ .' : list.some((x) => x.id === c.id) ? '已有同名配置' : null;
-  const dirty = e.mode === 'create' || !!e.template || !!framing?.tplDirty || JSON.stringify({ ...c }) !== JSON.stringify(base ?? {});
+  const reframed = !!e.template || !!framing?.tplDirty;
+  const dirty = e.mode === 'create' || reframed || JSON.stringify({ ...c }) !== JSON.stringify(base ?? {});
+  // 新增的草稿没保存过，页面上带进来的参数也和文件不同，但玩家在弹窗里什么都没动时，关掉不会丢东西。
+  const touched = reframed || JSON.stringify(c) !== JSON.stringify(e.opened);
   const roiChanged = base && rectText(base.roi) !== rectText(c.roi);
   const thChanged = base && base.threshold !== c.threshold;
   const sv = scoreView(match.matchScore, c.threshold, match.matchReason);
@@ -275,7 +172,7 @@ export function SeedEditCard({ testId }: { testId: string }) {
   const tplSize = e.template ? { w: e.template.rect.w, h: e.template.rect.h } : c.templateSize;
 
   // SPEC-03/15: 白屏等待以秒计入校正时钟，拒绝负值和非有限值，Timeline NPC 的 -1 独立保留。
-  const timeDelayError = !lock.has('advanced') && !validSeedTimeDelay(c.advanced.timeDelay);
+  const timeDelayError = !lock.has('advanced') && !validSeedTimeDelay(c.advanced.timeDelay), [timing, setTiming] = useState(false);
   /** 提交草稿并返回保存后的配置；stay 为真时弹窗不关闭。校验或截取没通过时返回 null。 */
   const save = async (stay = false): Promise<SeedConfig | null> => {
     if (nameErr || timeDelayError) {
@@ -325,11 +222,11 @@ export function SeedEditCard({ testId }: { testId: string }) {
   // SPEC-18：重开编辑器时仍可能在等停止终态，不能因本地时间戳丢失而隐藏停止按钮和告警。
   const testResult = testAt !== null && !capture && result && result.at >= testAt ? result : null;
   const busy = saving || startingTest || testing;
-  // Esc、点遮罩和右上角关闭容易误触：有改动时先问一句，正在保存或试测时不关。
+  // Esc、点遮罩和右上角关闭容易误触：在弹窗里改过才先问一句，正在保存或试测时不关。
   const close = () => {
     // 设备浮层盖在弹窗上时，点弹窗外只收起浮层。
     if (busy || getState().ui.popover) return;
-    if (dirty) setDiscard(true);
+    if (touched) setDiscard(true);
     else cancelSeedEdit();
   };
 
@@ -341,7 +238,7 @@ export function SeedEditCard({ testId }: { testId: string }) {
 
   return (
     <Modal className="eyed" width={1180} height="min(780px, 100%)" onClose={close}
-      title={<>{e.mode === 'create' ? '新增眼睛配置' : '编辑眼睛配置'}<span className="mono dim eyed-id">{e.mode === 'create' ? `以 ${e.baseId} 为起点` : c.id}</span><span className="tag">{KIND_TEXT[c.kind]}</span></>}>
+      title={<>{e.mode === 'create' ? '新增测种配置' : '编辑测种配置'}<span className="mono dim eyed-id">{e.mode === 'create' ? `以 ${e.baseId} 为起点` : c.id}</span><span className="tag">{KIND_TEXT[c.kind]}</span></>}>
       <div className="eyed-b" data-testid={testId + '-editor'}>
         <FramingWorkspace disabled={busy} match={match} onShooting={setShooting} />
         <div className="eyed-side">
@@ -413,25 +310,29 @@ export function SeedEditCard({ testId }: { testId: string }) {
             ) : (
               <>
                 {num('NPC 数', c.npc, (v) => updateSeedEdit({ npc: v }), 0, 99)}
-                <div className="lrow">
-                  <label className="lrow-k" htmlFor="seed-time-delay">时间延迟</label>
-                  <span className="eyed-unit">
-                    <input id="seed-time-delay" className="inp num" type="number" min={0} step="any"
-                      value={Number.isFinite(adv.timeDelay) ? adv.timeDelay : ''}
-                      aria-invalid={timeDelayError} aria-describedby={timeDelayError ? 'seed-time-delay-hint' : undefined}
-                      onChange={(ev) => setAdv('timeDelay', ev.currentTarget.valueAsNumber)} />
-                    <i>秒</i>
-                  </span>
-                  {timeDelayError && <small id="seed-time-delay-hint" className="warn-t eyed-full">时间延迟必须为非负有限秒数</small>}
-                </div>
-                {num('帧数延迟', adv.advanceDelay, (v) => setAdv('advanceDelay', v), 0, 9999, '帧')}
-                {num('帧数延迟 2', adv.advanceDelay2, (v) => setAdv('advanceDelay2', v), 0, 9999, '帧')}
-                {num('Timeline NPC 数', adv.timelineNpc, (v) => setAdv('timelineNpc', v), -1, 99)}
-                {num('宝可梦 NPC 数', adv.pokemonNpc, (v) => setAdv('pokemonNpc', v), 0, 99)}
+                {/* SPEC-03：其余五项只在这个开关打开后才参与推算，关着时收起。没填好的时间延迟仍要露出来改，等焦点离开再收，免得敲到一半输入框没了。 */}
                 <label className="lrow">
                   <span className="lrow-k">1 PK NPC 校正<small>场景里有 1 只会走动的宝可梦时打开</small></span>
                   <input type="checkbox" className="switch" checked={c.onePkNpc} onChange={(ev) => updateSeedEdit({ onePkNpc: ev.target.checked })} data-testid="seed-onepk" />
                 </label>
+                {(c.onePkNpc || timeDelayError || timing) && <>
+                  <div className="lrow">
+                    <label className="lrow-k" htmlFor="seed-time-delay">时间延迟</label>
+                    <span className="eyed-unit">
+                      <input id="seed-time-delay" className="inp num" type="number" min={0} step="any"
+                        value={Number.isFinite(adv.timeDelay) ? adv.timeDelay : ''}
+                        aria-invalid={timeDelayError} aria-describedby={timeDelayError ? 'seed-time-delay-hint' : undefined}
+                        onFocus={() => setTiming(true)} onBlur={() => setTiming(false)}
+                        onChange={(ev) => setAdv('timeDelay', ev.currentTarget.valueAsNumber)} />
+                      <i>秒</i>
+                    </span>
+                    {timeDelayError && <small id="seed-time-delay-hint" className="warn-t eyed-full">时间延迟必须为非负有限秒数</small>}
+                  </div>
+                  {num('帧数延迟', adv.advanceDelay, (v) => setAdv('advanceDelay', v), 0, 9999, '帧')}
+                  {num('帧数延迟 2', adv.advanceDelay2, (v) => setAdv('advanceDelay2', v), 0, 9999, '帧')}
+                  {num('Timeline NPC 数', adv.timelineNpc, (v) => setAdv('timelineNpc', v), -1, 99)}
+                  {num('宝可梦 NPC 数', adv.pokemonNpc, (v) => setAdv('pokemonNpc', v), 0, 99)}
+                </>}
               </>
             )}
           </section>
@@ -439,7 +340,7 @@ export function SeedEditCard({ testId }: { testId: string }) {
         </div>
       </div>
 
-      {discard && dirty ? (
+      {discard && touched ? (
         <div className="eyed-f" role="alertdialog" aria-label="放弃修改" data-testid="seed-discard">
           <span className="warn-t">有改动还没保存，要放弃吗？</span>
           <span className="sp" />
@@ -453,7 +354,7 @@ export function SeedEditCard({ testId }: { testId: string }) {
           {testing && <span className="row" style={{ gap: 6 }}><Spinner />测试捕捉：眨眼 {capture!.done}/{capture!.total}</span>}
           {testResult && <span className={'row ' + (testResult.ok ? 'good-t' : 'warn-t')} style={{ gap: 6, fontSize: 12 }} data-testid="seed-test-result">{testResult.ok ? <I.check s={13} /> : <I.warn s={13} />}{testResult.message}</span>}
           <span className="sp" />
-          <button className="btn" disabled={busy} onClick={cancelSeedEdit} data-testid="seed-cancel">{dirty ? '取消' : '关闭'}</button>
+          <button className="btn" disabled={busy} onClick={cancelSeedEdit} data-testid="seed-cancel">{touched ? '取消' : '关闭'}</button>
           {testing
             ? <button className="btn danger" onClick={stopSeedTest}>停止测试</button>
             : <button className="btn" onClick={test} disabled={!canTest} title="用已保存的配置数一段眨眼，看能不能测出 Seed" data-testid="seed-test">{startingTest ? <Spinner /> : <I.eye s={14} />}{dirty ? '保存并试测' : testResult ? '再次试测' : '试测'}</button>}

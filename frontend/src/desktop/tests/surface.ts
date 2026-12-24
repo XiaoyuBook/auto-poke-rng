@@ -55,6 +55,8 @@ export function mountSurface(hash = '') {
     constructor() { images.push(this as unknown as HTMLImageElement); }
   });
   const container = document.createElement('div');
+  // 测种配置弹窗挂在外壳上，测试里外壳就是根容器，事件才走同一条委托。
+  Object.assign(doc, { querySelector: (query: string) => (query === '.shell' ? container : null) });
   // 事件交给 ReactDOM 的委托监听器，目标使用实际挂载的节点。
   function dispatch(target: HTMLElement, type: string, fields: Record<string, unknown> = {}) {
     const event = Object.assign(new Event(type, { bubbles: true }), fields);

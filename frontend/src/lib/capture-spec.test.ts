@@ -8,7 +8,7 @@ import { HuntRun } from '../pages/Hunt';
 import { beadState } from '../ui/bead-model';
 import { CapturePage } from '../pages/Tools';
 import { Monitor, TopBar } from '../ui/Shell';
-import { SeedConfigField } from '../ui/SeedConfigEditor';
+import { SeedEditCard } from '../ui/SeedConfigEditor';
 
 function events() {
   let push: (event: BackendEvent) => void = () => {};
@@ -26,7 +26,7 @@ const config: SeedConfig = {
 };
 
 function editor() {
-  const html = renderToStaticMarkup(createElement(SeedConfigField, { value: config.id, scope: 'test' }));
+  const html = renderToStaticMarkup(createElement(SeedEditCard, { testId: 'seed-config' }));
   return { html, button: html.match(/<button[^>]+data-testid="seed-test"[^>]*>/)?.[0] };
 }
 

@@ -1,84 +1,13 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { TargetTile } from '../ui/handoff';
-import type { HuntConfig, HuntTarget, TargetFilter, TrainerSave } from '../contract/types';
-import { DEFAULT_HUNT_PROFILE } from '../lib/hunt';
-import { VERSION_LABELS, versionConflict } from '../lib/saves';
-import { openSaves } from '../ui/Saves';
-import { HintIcon, Modal, Seg, Sprite } from '../ui/common';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { HuntTarget, TargetFilter, TrainerSave } from '../contract/types';
+import { versionConflict } from '../lib/saves';
+import { HintIcon, Seg } from '../ui/common';
 import { I } from '../ui/icons';
-import { STATS, STATS_SHORT, isStarter, spName, speciesById } from '../data/game';
+import { STATS, STATS_SHORT, spName, speciesById } from '../data/game';
 import { DESKTOP_CHARACTERISTICS } from '../desktop/characteristics';
 import { SearchMulti, natureOptions, speciesOptions } from '../ui/SearchSelect';
 import { SpeciesPicker } from '../ui/SpeciesPicker';
-import { ABILITY_TEXT, FILTER_KEYS, GENDER_TEXT, IV_RANGE, RULE_TEXT, SHINY_TEXT, SIZE_RANGE, STAT_RANGE, activeFields, characteristicName, characteristicOptions, clearFilterField, emptyGroup, filterCharacteristicIds, fixedReason, groupConflicts, groupParts, isShinyFilter, normalizeSizeRange, normalizeTargetFilter, possibleValues, seedFilterField, wantsShiny, type FilterKey } from '../lib/target';
-
-/** 图鉴号、等级、保底与版本限制，目标卡片和弹窗共用。 */
-function speciesMeta(species: number) {
-  const sp = speciesById.get(species);
-  return `#${String(species).padStart(3, '0')}${sp ? ` · Lv.${sp.level} · ${sp.flawless ? `保底 ${sp.flawless}V` : '无保底 V'}` : ''}${sp?.only ? ` · 仅${VERSION_LABELS[sp.only]}` : ''}`;
-}
-
-/** 目标横幅：左半是精灵，右半（children）与下方右列同宽，放御三家托管与队首同步；下面列出当前条件，修改都在弹窗里。 */
-export function TargetEditor({ cfg, set, missing, children }: { cfg: HuntConfig; set: (p: Partial<HuntConfig>) => void; missing?: boolean; children?: ReactNode }) {
-  const [editing, setEditing] = useState(false);
-  const t = cfg.target;
-  const version = (cfg.profile ?? DEFAULT_HUNT_PROFILE).version;
-  const versionNote = versionConflict(t.species, version);
-  return (
-    <>
-      <div className={'grp tgt' + (missing ? ' missing' : '')} data-testid="target-editor">
-        <div className={'tgt-band' + (children ? ' split' : '')}>
-          <div className="lrow tgt-sp">
-            <TargetTile className="tgt-tile" id={t.species} shiny={wantsShiny(t.species, t.groups)} />
-            <div className="lrow-k">
-              <b className="tgt-name" data-testid="target-name">{spName(t.species)}</b>
-              <small className="num">{speciesMeta(t.species)}</small>
-            </div>
-            <button className="btn sm" onClick={() => setEditing(true)} aria-label="修改目标与条件" data-testid="change-target"><I.sliders s={13} />修改</button>
-          </div>
-          {children && <div className="tgt-side" data-tour="hunt-group-sync">{children}</div>}
-        </div>
-        {/* SPEC-32：版本独占目标与当前存档不符时，启动检查会拦下，这里直接给出切换存档的入口。 */}
-        {versionNote && (
-          <div className="lrow tgt-version" role="alert" data-testid="version-conflict">
-            <span className="warn-t"><I.warn s={13} />{versionNote}</span>
-            <button className="btn ghost xs" onClick={openSaves}>切换存档</button>
-          </div>
-        )}
-        <ol className="tgt-groups" data-testid="target-groups">
-          {t.groups.map((g, i) => {
-            // 换精灵后保留的旧条件可能永远满足不了，在摘要里标出来。
-            const bad = groupConflicts(t.species, g);
-            return (
-              <li key={i} className="lrow tgt-g" data-testid="target-group">
-                <span className="tgt-n">{t.groups.length > 1 ? `条件组 ${i + 1}` : '条件'}</span>
-                <span className="tgt-parts">
-                  {groupParts(g).map((p) => (
-                    <span key={p.k} className={'tgt-p ' + (bad.includes(p.k as FilterKey) ? 'bad' : p.k === 'shiny' && isShinyFilter(g.shiny) ? 'gold' : '')}
-                      title={bad.includes(p.k as FilterKey) ? `${spName(t.species)}不会满足这项` : undefined}>
-                      {p.k !== 'shiny' && p.k !== 'natures' && <em>{p.label}</em>}
-                      {p.text}
-                    </span>
-                  ))}
-                  {bad.length > 0 && <span className="tag warn" data-testid="group-conflict">不会命中</span>}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
-      <p className="gnote hint-d">{RULE_TEXT}。一次任务只刷一种宝可梦；换精灵时保留已有条件组。</p>
-      {editing && (
-        <TargetDialog
-          value={t}
-          version={version}
-          onClose={() => setEditing(false)}
-          onChange={(target) => set({ target, starterAuto: isStarter(target.species) ? cfg.starterAuto : false })}
-        />
-      )}
-    </>
-  );
-}
+import { ABILITY_TEXT, FILTER_KEYS, GENDER_TEXT, IV_RANGE, RULE_TEXT, SHINY_TEXT, SIZE_RANGE, STAT_RANGE, activeFields, characteristicName, characteristicOptions, clearFilterField, emptyGroup, filterCharacteristicIds, fixedReason, groupConflicts, normalizeSizeRange, normalizeTargetFilter, possibleValues, seedFilterField, type FilterKey } from '../lib/target';
 
 function RangePair({ lo, hi, min, max, onChange, nullable, label }: { lo: number | null; hi: number | null; min: number; max: number; nullable?: boolean; label: string; onChange: (lo: number | null, hi: number | null) => void }) {
   const cell = (v: number | null, which: 'lo' | 'hi') => {
@@ -108,21 +37,25 @@ function RangePair({ lo, hi, min, max, onChange, nullable, label }: { lo: number
   );
 }
 
-/** 弹窗里的一组条件。on 是打开的条件项：多选和范围项打开后可以先不选，确认时没选的按不限保存。 */
+/** 编辑中的一组条件。on 是打开的条件项：多选和范围项打开后可以先不选，没选的按不限写回。 */
 interface GroupDraft { f: TargetFilter; on: FilterKey[] }
 const groupDraft = (f: TargetFilter): GroupDraft => ({ f, on: activeFields(f) as FilterKey[] });
 
-/** 目标弹窗：左边选精灵，右边设条件，「确定」一次写回，取消不改动。换精灵保留已有条件组。 */
-export function TargetDialog({ value, version, onChange, onClose, characteristics = DESKTOP_CHARACTERISTICS }: {
+/** 目标与条件，铺在舞台上。换精灵和改条件都立即写回草稿，没有确定按钮。换精灵保留已有条件组。 */
+export function TargetPanel({ value, at, version, onChange, characteristics = DESKTOP_CHARACTERISTICS, extra }: {
   value: HuntTarget;
+  /** 打开时先看精灵还是第几组条件。 */
+  at: 'species' | number;
   version?: TrainerSave['version'];
   onChange: (target: HuntTarget) => void;
-  onClose: () => void;
+  /** 放在下方的附加设置，由调用方保管草稿。 */
+  extra?: ReactNode;
   characteristics?: string[][];
 }) {
   const [species, setSpecies] = useState(value.species);
   const [groups, setGroups] = useState<GroupDraft[]>(() => (value.groups.length ? value.groups : [emptyGroup(value.species)]).map(groupDraft));
-  const [act, setAct] = useState(0);
+  const [act, setAct] = useState(typeof at === 'number' ? Math.min(at, groups.length - 1) : 0);
+  const [wall, setWall] = useState(at === 'species');
   const { f, on } = groups[act];
   const update = (patch: Partial<GroupDraft>) => setGroups(groups.map((g, i) => (i === act ? { ...g, ...patch } : g)));
   const setF = (next: TargetFilter) => update({ f: next });
@@ -217,74 +150,58 @@ export function TargetDialog({ value, version, onChange, onClose, characteristic
   };
   const addGroup = () => { setGroups([...groups, groupDraft(emptyGroup(species))]); setAct(groups.length); };
   const removeGroup = () => { setGroups(groups.filter((_, i) => i !== act)); setAct(Math.max(0, act - 1)); };
-  const summary = groups.map((g) => groupParts(g.f).map((p) => p.text).join('、')).join('，或 ');
+  const sent = useRef(JSON.stringify(value));
+  useEffect(() => {
+    // SPEC-09: 写回时清除 0–255 全范围身高/体重，避免旧草稿残留无效体型字段。
+    const next = { species, groups: groups.map((g) => normalizeTargetFilter(g.f)) }, text = JSON.stringify(next);
+    if (text !== sent.current) { sent.current = text; onChange(next); }
+  }, [species, groups]);
+  const tab = (on: boolean, text: ReactNode, go: () => void, id?: string) => <button type="button" role="tab" aria-selected={on} className={on ? 'on' : ''} onClick={go} data-testid={id}>{text}</button>;
   return (
-    <Modal
-      className="tgd"
-      title="目标与条件"
-      onClose={onClose}
-      width={960}
-      height="min(720px, 100%)"
-      footer={
-        <>
-          <span className="dim ellipsis tgd-sum" title={summary}>{summary}</span>
-          <button className="btn ghost" onClick={onClose}>取消</button>
-          {/* SPEC-09: 确认提交时清除 0–255 全范围身高/体重，避免旧草稿残留无效体型字段。 */}
-          <button className="btn primary" onClick={() => { onChange({ species, groups: groups.map((g) => normalizeTargetFilter(g.f)) }); onClose(); }} data-testid="target-ok">确定</button>
-        </>
-      }
-    >
-      <SpeciesPicker value={species} options={opts} onChange={setSpecies} label="目标精灵" testId="species-search" />
-      <div className="tgd-main">
-        <div className="tgd-head">
-          <span className="tgt-tile"><Sprite id={species} shiny={wantsShiny(species, groups.map((g) => g.f))} /></span>
-          <div className="lrow-k">
-            <b className="tgt-name" data-testid="dialog-species">{name}</b>
-            <small className="num">{speciesMeta(species)}</small>
-          </div>
+    <div className="hs-tgt">
+      <div className="hs-tabs">
+        <div className="hs-tabl" role="tablist" aria-label="目标">
+          {tab(wall, '精灵', () => setWall(true), 'tab-species')}
+          {groups.map((g, i) => <span key={i} style={{ display: 'contents' }}>{tab(!wall && i === act, <>第 {i + 1} 组{groupConflicts(species, g.f).length > 0 && <I.warn s={13} className="warn-t" />}</>, () => { setWall(false); setAct(i); }, 'group-tab')}</span>)}
         </div>
-        {versionNote && <div className="callout warn"><I.warn s={14} /><span>{versionNote}</span></div>}
-        <div className="tgd-tabs">
-          <div className="seg" role="tablist" aria-label="条件组">
-            {groups.map((g, i) => (
-              <button key={i} type="button" role="tab" aria-selected={i === act} className={i === act ? 'on' : ''} onClick={() => setAct(i)} data-testid="group-tab">
-                条件组 {i + 1}{groupConflicts(species, g.f).length > 0 && <I.warn s={12} className="warn-t" />}
-              </button>
+        <button type="button" className="btn ghost sm" onClick={() => { addGroup(); setWall(false); }} data-testid="add-group"><I.plus s={13} />加一组</button>
+        <HintIcon>{RULE_TEXT}。</HintIcon>
+        <span className="sp" />
+        {!wall && groups.length > 1 && <button type="button" className="btn ghost sm" onClick={removeGroup} data-testid="del-group">删除这组</button>}
+      </div>
+      {versionNote && <div className="callout warn"><I.warn s={14} /><span>{versionNote}</span></div>}
+      {wall ? <SpeciesPicker value={species} options={opts} onChange={setSpecies} label="目标精灵" testId="species-search" /> : (
+        <div className="hs-fm">
+          <div className="fm" key={act} data-testid="filter-modal">
+            <div className="fm-keys" role="group" aria-label="筛选项">
+              {FILTER_KEYS.map(({ k, label }) => {
+                const active = on.includes(k);
+                const fixed = fixedReason(species, k);
+                return (
+                  <button key={k} type="button" className={'fm-key' + (active ? ' on' : '') + (bad.includes(k) ? ' bad' : '')} aria-pressed={active}
+                    disabled={!active && !!fixed} title={fixed ?? (bad.includes(k) ? `${name}不会满足这项` : undefined)} onClick={() => toggle(k)} data-filter={k}>
+                    {active ? <I.check s={12} /> : <I.plus s={12} />}{label}
+                  </button>
+                );
+              })}
+            </div>
+            {on.length === 0 && <p className="fm-empty">还没有启用条件，这组会命中每一帧。点上方的条件开始筛选。</p>}
+            {FILTER_KEYS.filter(({ k }) => on.includes(k)).map(({ k, label }) => (
+              <div key={k} className={'fm-sec' + (bad.includes(k) ? ' bad' : '')} data-sec={k}>
+                <div className="fm-sec-h">
+                  <b>{k === 'iv' ? '个体值 IV' : label}</b>
+                  {ranges[k] && <span className="fm-hint num">{ranges[k]}</span>}
+                  {hints[k] && <HintIcon>{hints[k]}</HintIcon>}
+                  {bad.includes(k) && <span className="tag warn">{name}不会满足</span>}
+                </div>
+                {hints[k] && <small className="hint-d fm-hint">{hints[k]}</small>}
+                {sections[k]()}
+              </div>
             ))}
           </div>
-          <button type="button" className="btn ghost sm" onClick={addGroup} data-testid="add-group"><I.plus s={13} />加一组</button>
-          <HintIcon>{RULE_TEXT}。</HintIcon>
-          <span className="sp" />
-          {groups.length > 1 && <button type="button" className="btn ghost sm" onClick={removeGroup} data-testid="del-group"><I.x s={13} />删除这组</button>}
         </div>
-      <div className="fm" key={act} data-testid="filter-modal">
-        <div className="fm-keys" role="group" aria-label="筛选项">
-          {FILTER_KEYS.map(({ k, label }) => {
-            const active = on.includes(k);
-            const fixed = fixedReason(species, k);
-            return (
-              <button key={k} type="button" className={'fm-key' + (active ? ' on' : '') + (bad.includes(k) ? ' bad' : '')} aria-pressed={active}
-                disabled={!active && !!fixed} title={fixed ?? (bad.includes(k) ? `${name}不会满足这项` : undefined)} onClick={() => toggle(k)} data-filter={k}>
-                {active ? <I.check s={12} /> : <I.plus s={12} />}{label}
-              </button>
-            );
-          })}
-        </div>
-        {on.length === 0 && <p className="fm-empty">还没有启用条件，这组会命中每一帧。点上方的条件开始筛选。</p>}
-        {FILTER_KEYS.filter(({ k }) => on.includes(k)).map(({ k, label }) => (
-          <div key={k} className={'fm-sec' + (bad.includes(k) ? ' bad' : '')} data-sec={k}>
-            <div className="fm-sec-h">
-              <b>{k === 'iv' ? '个体值 IV' : label}</b>
-              {ranges[k] && <span className="fm-hint num">{ranges[k]}</span>}
-              {hints[k] && <HintIcon>{hints[k]}</HintIcon>}
-              {bad.includes(k) && <span className="tag warn">{name}不会满足</span>}
-            </div>
-            {hints[k] && <small className="hint-d fm-hint">{hints[k]}</small>}
-            {sections[k]()}
-          </div>
-        ))}
-      </div>
-      </div>
-    </Modal>
+      )}
+      {extra}
+    </div>
   );
 }

@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { Commands, OcrRegion, PreviewFrame, Rect, ScriptFile } from '../contract/types';
 import { isStarter } from '../data/game';
 import { gameById } from '../data/games';
-import { api, controllerOccupied, getState, navigate, openVirtualPad, setState, showRecordingPad, setUi, takeRecordedLines, toast, usePreviewFrame, useStore, shallow } from '../store';
+import { api, useEyePreview, clearEyeSeed, setEyeSeed, controllerOccupied, getState, navigate, openVirtualPad, setState, showRecordingPad, setUi, takeRecordedLines, toast, usePreviewFrame, useStore, shallow } from '../store';
 import { I, Spinner } from '../ui/icons';
 import { HintIcon, Modal, Seed, Seg, TargetTint } from '../ui/common';
 import { VideoStage, type StageHandle } from '../ui/VideoStage';
-import { SeedConfigField, useSeedConfigs } from '../ui/SeedConfigEditor';
+import { useSeedConfigs } from '../ui/SeedConfigEditor';
+import { SeedPick } from '../ui/SeedPick';
 import { scoreView } from '../ui/MatchScore';
 import { fmtInt, normSeed, rectText } from '../lib/format';
 import { listScripts } from '../ui/ScriptPicker';
@@ -24,6 +25,10 @@ export function CapturePage() {
   const task = useStore((s) => s.task);
   const cfgs = useSeedConfigs();
   const [cfgId, setCfgId] = useState('config_cave.json');
+  useEffect(() => { setEyeSeed('capture.seed', cfgId); return () => clearEyeSeed('capture.seed'); }, [cfgId]);
+  // 「当前匹配」跟着选中的配置走，不留上一份的分数。
+  useEffect(() => { setUi({ eyeShow: 'score' }); return () => setUi({ eyeShow: false }); }, []);
+  useEyePreview(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const act = async (run: () => Promise<void>) => {
@@ -76,7 +81,8 @@ export function CapturePage() {
   const seedRow = (name: string, value: string, setValue: (next: string) => void) => (
     <label className="lrow"><span className="lrow-k">{name}</span><input className="inp soft mono seed-in" value={value} onChange={(e) => setValue(e.target.value.toUpperCase())} placeholder="16 位十六进制" /></label>
   );
-  const score = scoreView(overlay.matchScore, overlay.threshold, overlay.matchReason);
+  const stale = overlay.matchConfigId !== cfgId;
+  const score = stale ? scoreView(undefined, undefined, undefined) : scoreView(overlay.matchScore, overlay.threshold, overlay.matchReason);
   return (
     <div className="page hunt-cfg capture-page">
       <TargetTint />
@@ -88,10 +94,10 @@ export function CapturePage() {
         <section className="gsec" data-testid="capture-manual">
           <h2 className="gsec-t">捕获<HintIcon>手动捕获 Seed 或 TID/SID Seed。捕获到的 Seed 可以用于校正和定点数据查询。</HintIcon></h2>
           <div className="grp">
-            <SeedConfigField layout="rows" scope="capture.seed" label="Seed 配置" value={cfgId} onChange={setCfgId} testId="capture-config" />
+            <div className="lrow seed-pick"><span className="lrow-k">测种配置</span><SeedPick id={cfgId} list={cfgs} scope="capture.seed" testId="capture-config" label="测种配置" onPick={setCfgId} /></div>
             <div className="lrow">
               <span className="lrow-k">当前匹配</span>
-              <span className="lrow-v"><b className={'num ' + score.cls} title={score.title} data-testid="capture-score">{score.text}</b> / 阈值 {overlay.threshold !== undefined ? overlay.threshold.toFixed(2) : '—'}{overlay.matchConfigId ? ` · ${overlay.matchConfigId}` : ''}</span>
+              <span className="lrow-v"><b className={'num ' + score.cls} title={score.title} data-testid="capture-score">{score.text}</b> / 阈值 {!stale && overlay.threshold !== undefined ? overlay.threshold.toFixed(2) : '—'}</span>
             </div>
             <div className="grp-pad col" style={{ gap: 10 }}>
               {activeCapture && activeCapture.mode !== 'correction' ? renderProgress(activeCapture) : (
@@ -310,7 +316,7 @@ export function ScriptPage() {
               const result = await api().request('scripts.resume', { text });
               if (!result.ok) setResumeError(result.reason ?? '无法继续运行');
             })}><I.play s={12} />继续运行</button>}
-            {executing && <button className="btn sm danger" disabled={!!pending || stopping} onClick={() => act('stop', () => api().request('scripts.stop', {}))}><I.stop s={11} />{stopping ? '正在停止…' : '停止'}</button>}
+            {executing && <button className="btn sm go-stop" disabled={!!pending || stopping} onClick={() => act('stop', () => api().request('scripts.stop', {}))}><I.stop s={11} />{stopping ? '正在停止…' : '停止'}</button>}
             {easycon.status !== 'connected' && <button className="btn sm fix" onClick={() => setUi({ popover: 'easycon' })}>连接伊机控</button>}
           </div>
           {running && st.canPause === false && <div className="callout"><I.info s={14} />当前脚本使用完整执行器，运行时可停止。</div>}

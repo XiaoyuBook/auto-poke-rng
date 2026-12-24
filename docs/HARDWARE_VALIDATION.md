@@ -100,7 +100,7 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 
 **2026-12-09 代码审查，提交 `d4b8ab2`。** 用户确认 `SPEC-LOCK` 要求自动定点、御三家托管、自动 TID 从任务获准启动到停机收尾完成，全程锁住玩家的虚拟手柄。准备、搜索、倒计时等暂时不向伊机控发键的阶段也在锁定范围内。当前状态为待修复、待实机复测。
 
-**最小反例。** 连接伊机控，保持虚拟手柄关闭，启动自动定点。进入撞闪倒计时后，从主窗「伊机控 → 打开虚拟手柄」，轻按默认键盘 `L`（Switch 的 A 键）。开窗入口只检查设备已连接，宿主启用键盘时只检查连接及当前动作租约。倒计时没有动作持有租约时，这条路径允许手动 A 送往串口。[主窗入口](../frontend/src/ui/Shell.tsx#L452)、[`openVirtualPad`](../frontend/src/store.ts#L504)、[`set_keyboard`](../tauri-shell/src/host/host_commands.rs#L798)、[键盘租约检查](../tauri-shell/src/host/keyboard_hook.rs#L1161)、[手动通道](../crates/controller_port/src/controller.rs#L478)
+**最小反例。** 连接伊机控，保持虚拟手柄关闭，启动自动定点。进入撞闪倒计时后，从主窗「伊机控 → 打开虚拟手柄」，轻按默认键盘 `L`（Switch 的 A 键）。开窗入口只检查设备已连接，宿主启用键盘时只检查连接及当前动作租约。倒计时没有动作持有租约时，这条路径允许手动 A 送往串口。[主窗入口](../frontend/src/ui/Shell.tsx#L461)、[`openVirtualPad`](../frontend/src/store.ts#L516)、[`set_keyboard`](../tauri-shell/src/host/host_commands.rs#L798)、[键盘租约检查](../tauri-shell/src/host/keyboard_hook.rs#L1161)、[手动通道](../crates/controller_port/src/controller.rs#L478)
 
 **修复验收。** 保留上述反例，模拟串口应收到 **0 次手动 A**。三类自动任务都应覆盖启动前浮窗已启用、运行中打开或重新启用浮窗的情况。从任务启动到正常结束、取消或故障的收尾完成，手动输入始终无效，自动流程自身的保活及停机保护仍可发键。收尾完成后，玩家主动启用虚拟手柄，再轻按一次 `L` 应发出一次 A。
 
@@ -118,21 +118,21 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 
 **2026-12-09 审查定案，待开发及实机复测。** 自动定点选择的过场配置未勾「1 PK NPC 校正」时，在「编辑此配置」旁提示「当前配置将采集 7 眨。若过场后有宝可梦干扰，请勾选『1 PK NPC 校正』以采集 20 眨。」玩家可保留当前配置并启动。
 
-**最小反例。** 启用过场流程，选择未勾选的模板并直接启动。审查版本 `ffd369f` 的选择框只说明失败后的重试规则，首次过场校正仍强制采 20 眨。验收时应能看到提示并启动，从首校到再校正均采 7 眨。用可解的 7 眨观测回放验证校正成功后按线性时钟撞闪。[过场配置选择入口](../frontend/src/pages/Hunt.tsx#L490)、[`CorrectionKind::settings`](../crates/bdsp_automation/src/hunt/capture.rs#L30)
+**最小反例。** 启用过场流程，选择未勾选的模板并直接启动。审查版本 `ffd369f` 的选择框只说明失败后的重试规则，首次过场校正仍强制采 20 眨。验收时应能看到提示并启动，从首校到再校正均采 7 眨。用可解的 7 眨观测回放验证校正成功后按线性时钟撞闪。[`TransitionPart`](../frontend/src/pages/HuntStage.tsx#L282)、[`CorrectionKind::settings`](../crates/bdsp_automation/src/hunt/capture.rs#L30)
 
-**勾选后的对照。** 勾选并保存，再分别把「宝可梦 NPC 数」设为 0、1、2 启动。首校、再校正均采 20 眨，成功后的撞闪时间线分别按 0、1、2 只计算。白屏等待、固定 NPC 和两段推进补偿均取本次启动时保存的配置。[配置字段](../frontend/src/ui/SeedConfigEditor.tsx#L401)、[`freeze_seed`](../crates/bdsp_core_gateway/src/automation.rs#L657)、[时间线事件](../crates/bdsp_rng/src/blink.rs#L705)
+**勾选后的对照。** 勾选并保存，再分别把「宝可梦 NPC 数」设为 0、1、2 启动。首校、再校正均采 20 眨，成功后的撞闪时间线分别按 0、1、2 只计算。白屏等待、固定 NPC 和两段推进补偿均取本次启动时保存的配置。[配置字段](../frontend/src/ui/SeedConfigEditor.tsx#L298)、[`freeze_seed`](../crates/bdsp_core_gateway/src/automation.rs#L657)、[时间线事件](../crates/bdsp_rng/src/blink.rs#L705)
 
-**2026-12-09 代码修复与离线回归（待实机复测）。** 在[过场配置选择槽](../frontend/src/pages/Hunt.tsx#L25)的「编辑此配置」旁为未勾「1 PK NPC 校正」的配置展示 7 眨/20 眨提示且允许直接启动；[`CorrectionKind::settings`](../crates/bdsp_automation/src/hunt/capture.rs#L30)统一按启动时冻结的 `one_pk_npc` 决定 7 眨 + 线性时钟或 20 眨 + `Timeline`，首校保持 `0..=1,000,000` 全域搜索，`pokemon_npc`（0/1/2）独立控制 `Timeline` 模拟数量。修复前首校强制走 20 眨且界面缺提示；修复后离线回归全部通过（[前端提示属性](../frontend/src/lib/hunt-spec.test.ts#L39)、[`spec03_transition_uses_full_first_search_then_the_template_mode`](../crates/bdsp_automation/src/hunt/tests/timing.rs#L104)、[7 眨线性与 0/1/2 只宝可梦 Timeline 端到端回放](../crates/core_scenarios/tests/hunt.rs#L1612)），**待实机复测（HW-03）**。
+**2026-12-09 代码修复与离线回归（待实机复测）。** 在[`TransitionPart`](../frontend/src/pages/HuntStage.tsx#L282)的「编辑此配置」旁为未勾「1 PK NPC 校正」的配置展示 7 眨/20 眨提示且允许直接启动；[`CorrectionKind::settings`](../crates/bdsp_automation/src/hunt/capture.rs#L30)统一按启动时冻结的 `one_pk_npc` 决定 7 眨 + 线性时钟或 20 眨 + `Timeline`，首校保持 `0..=1,000,000` 全域搜索，`pokemon_npc`（0/1/2）独立控制 `Timeline` 模拟数量。修复前首校强制走 20 眨且界面缺提示；修复后离线回归全部通过（[前端提示属性](../frontend/src/lib/hunt-spec.test.ts#L48)、[`spec03_transition_uses_full_first_search_then_the_template_mode`](../crates/bdsp_automation/src/hunt/tests/timing.rs#L104)、[7 眨线性与 0/1/2 只宝可梦 Timeline 端到端回放](../crates/core_scenarios/tests/hunt.rs#L1612)），**待实机复测（HW-03）**。
 
 <a id="tool-n02-threshold"></a>
 
 ## 判闪校准 · 自定义脚本刷御三家时建议阈值写入托管设置（TOOL-N02）
 
-**2026-12-09 代码审查，待修复及实机复测。** 选择草苗龟，关闭「御三家全自动」，将普通定点判闪阈值设为 4.000 秒。在「OCR 区域 → 判闪计时」用御三家关键词测得 4.000 秒，点击「应用建议阈值」。审查版本 `81ba071` 将建议值 4.800 秒写入托管设置。随后启动自定义脚本，任务仍读取 4.000 秒，遇到 4.500 秒的对话间隔就会以疑似闪光停机。[`applyCalibration`](../frontend/src/pages/Tools.tsx#L451)、[`StoreRoundConfigProvider::freeze`](../crates/bdsp_automation/src/hunt/provider.rs#L55)
+**2026-12-09 代码审查，待修复及实机复测。** 选择草苗龟，关闭「御三家全自动」，将普通定点判闪阈值设为 4.000 秒。在「OCR 区域 → 判闪计时」用御三家关键词测得 4.000 秒，点击「应用建议阈值」。审查版本 `81ba071` 将建议值 4.800 秒写入托管设置。随后启动自定义脚本，任务仍读取 4.000 秒，遇到 4.500 秒的对话间隔就会以疑似闪光停机。[`applyCalibration`](../frontend/src/pages/Tools.tsx#L457)、[`StoreRoundConfigProvider::freeze`](../crates/bdsp_automation/src/hunt/provider.rs#L55)
 
 **修复验收。** 自定义任务应读到 4.800 秒，测得 4.500 秒时按未闪处理。再开启托管，应用另一组校准值并启动，托管任务应读到该值。分别对照默认关键词和手动切换关键词，检查每次只更新当前任务模式使用的阈值。
 
-**2026-12-09 代码修复与离线回归（待实机复测）。** 修正[`applyCalibration`](../frontend/src/pages/Tools.tsx#L451)：校准关键词仍按物种默认并允许手动切换，点击「应用建议阈值」时改为按当前最新「御三家全自动」开关（`starterAuto`）决定写入 `shinyThresholdSec` 或 `starterShinyThresholdSec`，且仅更新对应字段。修复前草苗龟自定义脚本点击应用后普通阈值仍停在 `4.000 s`；修复后通过共享载荷夹具（[校准载荷](../crates/core_scenarios/tests/fixtures/shiny-calibration.json)）贯穿前端点击到后端任务读取与判闪决策，离线回归全部通过（[`托管 $starterAuto / 手动切换 $manual 时按应用时的任务配置写回`](../frontend/src/pages/wave3-tools.test.ts#L269)、[自定义脚本读值判未闪与托管冻结阈值回放](../crates/core_scenarios/tests/spec26_calibration.rs#L18)），**待实机复测（HW-08）**。
+**2026-12-09 代码修复与离线回归（待实机复测）。** 修正[`applyCalibration`](../frontend/src/pages/Tools.tsx#L457)：校准关键词仍按物种默认并允许手动切换，点击「应用建议阈值」时改为按当前最新「御三家全自动」开关（`starterAuto`）决定写入 `shinyThresholdSec` 或 `starterShinyThresholdSec`，且仅更新对应字段。修复前草苗龟自定义脚本点击应用后普通阈值仍停在 `4.000 s`；修复后通过共享载荷夹具（[校准载荷](../crates/core_scenarios/tests/fixtures/shiny-calibration.json)）贯穿前端点击到后端任务读取与判闪决策，离线回归全部通过（[`托管 $starterAuto / 手动切换 $manual 时按应用时的任务配置写回`](../frontend/src/pages/wave3-tools.test.ts#L269)、[自定义脚本读值判未闪与托管冻结阈值回放](../crates/core_scenarios/tests/spec26_calibration.rs#L18)），**待实机复测（HW-08）**。
 
 <a id="hunt-first-dialog-timeout"></a>
 
@@ -148,11 +148,11 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 
 ## 眨眼采集 · 各入口对匹配阈值的限制不同（SPEC-15）
 
-**2026-12-09 审查定案，待修复及实机复测。** 在版本 `4d5b3e8` 加载一份阈值为 `0.35` 的主角眼睛配置。保存后可以开始试测，自动定点预检却要求阈值大于 `0.40`。编辑器可调范围为 `0.50～0.99`，同样的低阈值在小卡比兽试测入口也会被拒绝。[配置存储](../crates/bdsp_config_store/src/seed_config.rs#L625)、[编辑控件](../frontend/src/ui/SeedConfigEditor.tsx#L377)、[试测及手动采集](../crates/bdsp_core_gateway/src/capture.rs#L267)、[自动预检](../crates/bdsp_automation/src/preflight.rs#L606)
+**2026-12-09 审查定案，待修复及实机复测。** 在版本 `4d5b3e8` 加载一份阈值为 `0.35` 的主角眼睛配置。保存后可以开始试测，自动定点预检却要求阈值大于 `0.40`。编辑器可调范围为 `0.50～0.99`，同样的低阈值在小卡比兽试测入口也会被拒绝。[配置存储](../crates/bdsp_config_store/src/seed_config.rs#L625)、[编辑控件](../frontend/src/ui/SeedConfigEditor.tsx#L274)、[试测及手动采集](../crates/bdsp_core_gateway/src/capture.rs#L267)、[自动预检](../crates/bdsp_automation/src/preflight.rs#L606)
 
 **验收按 Project_Xs 的输入范围和识别条件分别核对。** 枚举阈值 `0`、`0.01`、`0.35`、`0.40`、`1`。在其他启动条件满足时，两种模板均可编辑、保存、试测并启动采集，自动预检接受相同的值。固定反例用阈值 `0.35`，在可接收新眨眼时给入匹配分数 `0.20` 的一帧，主角应进入闭眼判定。小卡比兽在该阈值下也能启动，但任何匹配分数都不会计为眨眼。另以分数恰好等于检测下界或等于阈值的帧核对严格比较。[Project_Xs 阈值控件](../third_party/Project_Xs_CHN/src/player_blink_gui.py#L225)、[主角检测](../third_party/Project_Xs_CHN/src/rngtool.py#L87)、[小卡比兽检测](../third_party/Project_Xs_CHN/src/rngtool.py#L251)
 
-**2026-12-09 代码修复与离线回归（待实机复测）。** 统一[Seed 配置编辑器](../frontend/src/ui/SeedConfigEditor.tsx#L377)、[试测与手动采集](../crates/bdsp_core_gateway/src/capture.rs#L267)、[自动预检](../crates/bdsp_automation/src/preflight.rs#L606)及[眨眼采集动作](../crates/bdsp_actions/src/blink.rs#L225)对眼睛匹配阈值的合法区间为闭区间 `[0, 1]`，并将检测下界仅保留在[逐帧闭眼判定](../crates/bdsp_rng/src/blink.rs#L27)的严格比较（主角 `0.01 < score < threshold`，小卡比兽 `0.40 < score < threshold`）。修复前编辑器限制 `0.50～0.99` 且小卡比兽 `0.35` 被 `capture.start` 与预检拒绝；修复后离线回归覆盖 `[0, 0.01, 0.35, 0.40, 1]`、越界与非有限值以及所有严格比较边界（[前端滑块与数值框](../frontend/src/lib/capture-spec.test.ts#L34)、[多入口阈值与越界拒绝](../crates/bdsp_core_gateway/tests/spec_ocr_seed.rs#L417)、[逐帧严格边界枚举](../crates/bdsp_rng/tests/golden.rs#L104)），**待实机复测（HW-12）**。
+**2026-12-09 代码修复与离线回归（待实机复测）。** 统一[Seed 配置编辑器](../frontend/src/ui/SeedConfigEditor.tsx#L274)、[试测与手动采集](../crates/bdsp_core_gateway/src/capture.rs#L267)、[自动预检](../crates/bdsp_automation/src/preflight.rs#L606)及[眨眼采集动作](../crates/bdsp_actions/src/blink.rs#L225)对眼睛匹配阈值的合法区间为闭区间 `[0, 1]`，并将检测下界仅保留在[逐帧闭眼判定](../crates/bdsp_rng/src/blink.rs#L27)的严格比较（主角 `0.01 < score < threshold`，小卡比兽 `0.40 < score < threshold`）。修复前编辑器限制 `0.50～0.99` 且小卡比兽 `0.35` 被 `capture.start` 与预检拒绝；修复后离线回归覆盖 `[0, 0.01, 0.35, 0.40, 1]`、越界与非有限值以及所有严格比较边界（[前端滑块与数值框](../frontend/src/lib/capture-spec.test.ts#L34)、[多入口阈值与越界拒绝](../crates/bdsp_core_gateway/tests/spec_ocr_seed.rs#L417)、[逐帧严格边界枚举](../crates/bdsp_rng/tests/golden.rs#L104)），**待实机复测（HW-12）**。
 
 <a id="pre-hardware-review-2026-12-09"></a>
 
@@ -160,17 +160,17 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 
 针对 2026-12-09 实机前审查记录的 8 项已复现缺陷与 2 项原版差异定案，已完成代码修复、属性回归与规格同步，相关条目均标为**待实机复测**：
 
-1. **普通与过场 Seed 配置编辑隔离（SPEC-03）**：分离 `hunt.seed` 与 `hunt.transition` 编辑与保存回写域，直接编辑与预检「去补齐」均只回写对应字段；离线回归见[`通过 %s 编辑、取消并重开普通与过场配置`](../frontend/src/pages/hunt-review.test.ts#L573)。
+1. **普通与过场 Seed 配置编辑隔离（SPEC-03）**：分离 `hunt.seed` 与 `hunt.transition` 编辑与保存回写域，直接编辑与预检「去补齐」均只回写对应字段；离线回归见[`通过 %s 编辑、取消并重开普通与过场配置`](../frontend/src/pages/hunt-review.test.ts#L704)。
 2. **过场配置显式选择（SPEC-03）**：未选时显示「请选择过场配置」，仅在过场脚本与正预留同时启用时要求有效配置，覆盖 0/1/多份与失效配置；离线回归见[`transition_template_is_required_only_for_an_active_transition`](../crates/core_scenarios/tests/ocr_readiness.rs#L227)。
-3. **恢复原版六槽同步机制（SPEC-09）**：普通定点复用六槽，换队首向 `advance` 副本注入 `$精灵切换开关=1`（成功后翻转）、`481`/`488` 开启同步时向 `shiny` 副本注入 `_瞬移精灵槽位`（`1`/`2`）、仅体型筛选时查另一张表，历史 `sync_switch`/`sync_shiny` 安全忽略；离线回归见[`spec09_both_sync_modes_use_the_bundled_six_slots`](../crates/core_scenarios/tests/hunt.rs#L543)、[`spec09_switch_commits_only_on_success_and_does_not_leak`](../crates/bdsp_automation/src/hunt/tests/timing.rs#L509)、[`spec09_only_sync_roamers_override_teleport_slot_for_each_lead`](../crates/bdsp_automation/src/hunt/tests/timing.rs#L1106)、[`spec09_only_body_filters_search_the_other_lead`](../crates/bdsp_automation/src/hunt/tests/search.rs#L456)、[`预检与重开 $mode / 旧槽 $legacy`](../frontend/src/pages/hunt-review.test.ts#L698)，**待实机复测（HW-07）**。
+3. **恢复原版六槽同步机制（SPEC-09）**：普通定点复用六槽，换队首向 `advance` 副本注入 `$精灵切换开关=1`（成功后翻转）、`481`/`488` 开启同步时向 `shiny` 副本注入 `_瞬移精灵槽位`（`1`/`2`）、仅体型筛选时查另一张表，历史 `sync_switch`/`sync_shiny` 安全忽略；离线回归见[`spec09_both_sync_modes_use_the_bundled_six_slots`](../crates/core_scenarios/tests/hunt.rs#L543)、[`spec09_switch_commits_only_on_success_and_does_not_leak`](../crates/bdsp_automation/src/hunt/tests/timing.rs#L509)、[`spec09_only_sync_roamers_override_teleport_slot_for_each_lead`](../crates/bdsp_automation/src/hunt/tests/timing.rs#L1106)、[`spec09_only_body_filters_search_the_other_lead`](../crates/bdsp_automation/src/hunt/tests/search.rs#L456)、[`预检与重开 $mode / 旧槽 $legacy`](../frontend/src/pages/hunt-review.test.ts#L1088)，**待实机复测（HW-07）**。
 4. **过帧槽 `_目标帧数` 预检拦截（SPEC-05）**：当时允许留空，2026-12-14 起按 HW-04 的最大等待边界验收。选定文件后发键前校验存在、可编译及 `_目标帧数` 声明；离线回归见[`selected_advance_requires_a_compiled_target_parameter`](../crates/bdsp_automation/tests/spec_hunt_flow.rs#L375)、[`invalid_selected_advance_is_rejected_before_any_button`](../crates/core_scenarios/tests/hunt.rs#L30)和[`missing_advance_requires_wait_covering_the_whole_search`](../crates/core_scenarios/tests/hunt.rs#L53)，**待实机复测（HW-04）**。
 5. **全入口眼睛模板与识别框尺寸校验（SPEC-15）**：手动采集、试测与自动预检（含启用过场模板）发键前统一校验模板宽高不超过识别框且识别框在画面内；离线回归见[手动与试测尺寸边界](../crates/bdsp_core_gateway/tests/spec_ocr_seed.rs#L622)、[自动预检尺寸边界](../crates/bdsp_automation/tests/spec_hunt_flow.rs#L314)，**待实机复测（HW-12）**。
-6. **关闭判闪与未识别记为「未判定／待人工核对」（SPEC-12）**：仅明确未闪才记 `notShiny`，关闭判闪（阈值 0 且无反查）或识别失败均记 `unknown`；离线回归见[各轮次策略未判定回放](../crates/core_scenarios/tests/hunt.rs#L567)、[`历史结果 $threshold 秒 / 识别成功 $recognized → $outcome`](../frontend/src/pages/hunt-review.test.ts#L749)，**待实机复测（HW-08）**。
+6. **关闭判闪与未识别记为「未判定／待人工核对」（SPEC-12）**：仅明确未闪才记 `notShiny`，关闭判闪（阈值 0 且无反查）或识别失败均记 `unknown`；离线回归见[各轮次策略未判定回放](../crates/core_scenarios/tests/hunt.rs#L567)、[`历史结果 $threshold 秒 / 识别成功 $recognized → $outcome`](../frontend/src/pages/hunt-review.test.ts#L1140)，**待实机复测（HW-08）**。
 7. **无关损坏 `.IL` 标签隔离（SPEC-30）**：损坏 `.IL` 在打包时记入 `label_errors`，仅在主脚本或其 `IMPORT` 实际引用时编译报错，不阻断 `取名.txt` 等纯按键脚本；离线回归见[`damaged_labels_only_block_scripts_that_reference_them`](../crates/ecs_runtime/tests/script.rs#L654)。
    - **2026-12-15 离线反例，待设备核对。** 无 OCR 引擎时用测试配置新建方法 107 的「对白」标签，在测种脚本中依次写 `B 100`、`$v=@对白`、`A 100`。普通定点关闭判闪和反查，自动 TID 使用脚本起步。`08a7713` 在两种任务中均先按 B 再报错。修复后应在首键前标明「对白」且启动被拒。仅在安全的测试画面恢复引擎核对 B、A 顺序。改为直接捕获，缺引擎时应警告无法重开并保留测种槽。手动运行时将读取放入 `IF FALSE` 应跳过。[网关回放](../crates/core_scenarios/tests/ocr_readiness.rs)使用模拟串口和识别器。
-8. **时间延迟（Time Delay）非负有限约束统一（SPEC-15）**：编辑器输入与后端保存均限制为非负有限秒数（保留小数精度，保留 `timelineNpc = -1` 历史哨兵）；离线回归见[配置存储非负延迟](../crates/bdsp_config_store/tests/migration.rs#L198)、[`时间延迟 %s 的输入约束与预览保存一致`](../frontend/src/pages/hunt-review.test.ts#L772)。
+8. **时间延迟（Time Delay）非负有限约束统一（SPEC-15）**：编辑器输入与后端保存均限制为非负有限秒数（保留小数精度，保留 `timelineNpc = -1` 历史哨兵）；离线回归见[配置存储非负延迟](../crates/bdsp_config_store/tests/migration.rs#L198)、[`时间延迟 %s 的输入约束与预览保存一致`](../frontend/src/pages/hunt-review.test.ts#L1193)。
 9. **临近目标动态缩短 `_闪帧`（SPEC-31，定案对齐原版）**：当撞闪脚本声明正 `_闪帧` 且 `6 <= remaining < _闪帧` 时，按原版 `FINAL_ADJUST` 将执行副本 `_闪帧` 设为 `remaining - 1`、内存 `Adv + 1` 并立即运行；`< 6` 判错过交由 `SPEC-07` 顺延；离线回归见[`spec31_original_final_adjust_and_fixed_wait_boundaries`](../crates/bdsp_automation/src/hunt/tests/timing.rs#L681)，**待实机复测（HW-03）**。
-10. **自动定点玩家存档（SPEC-32，定案对齐原版）**：BDSP 共享存档列表（`BD`/`SP` 与 16 位 `TID`/`SID`，默认 `BD / 12345 / 54321`），定点配置与定点查询使用当前存档，启动冻结、预检拦截版本独占冲突、搜索与反查共用；离线回归见[档案迁移与越界校验](../crates/bdsp_config_store/tests/migration.rs#L113)、[`trainer_saves_property_roundtrip_and_rejects_each_rule_without_rewrite`](../crates/bdsp_config_store/tests/migration.rs#L195)、[版本独占拦截与冻结搜索](../crates/bdsp_core_gateway/tests/spec_ocr_seed.rs#L454)、[`切换到存档 $version/$tid/$sid 后预检、保存都提交该档案`](../frontend/src/pages/hunt-review.test.ts#L800)，**待实机复测（HW-07）**。
+10. **自动定点玩家存档（SPEC-32，定案对齐原版）**：BDSP 共享存档列表（`BD`/`SP` 与 16 位 `TID`/`SID`，默认 `BD / 12345 / 54321`），定点配置与定点查询使用当前存档，启动冻结、预检拦截版本独占冲突、搜索与反查共用；离线回归见[档案迁移与越界校验](../crates/bdsp_config_store/tests/migration.rs#L113)、[`trainer_saves_property_roundtrip_and_rejects_each_rule_without_rewrite`](../crates/bdsp_config_store/tests/migration.rs#L195)、[版本独占拦截与冻结搜索](../crates/bdsp_core_gateway/tests/spec_ocr_seed.rs#L454)、[`切换到存档 $version/$tid/$sid 后预检、保存都提交该档案`](../frontend/src/pages/hunt-review.test.ts#L1221)，**待实机复测（HW-07）**。
 
 <a id="behavior-hardware-checklist"></a>
 
@@ -270,6 +270,20 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 | 15 | 在灯火山红宝石之路 B1F 或 B2F 的楼梯间遇敌 | 种类和等级落在方案页该地点的遭遇表里：B1F 楼梯为小拳石 Lv.34–42 / 熔岩虫 Lv.24–30，B2F 楼梯为小拳石 Lv.40–44 / 熔岩虫 Lv.22–32。对不上时记录楼层、种类和等级 |
 
 分辨率不符时首键前拒绝、HOME_BUFFER 自适应写入工程、低帧方案的运行资格提示，以及生成工程期间的停止、换源和手柄交接，由离线测试覆盖，不需要上机。
+
+<a id="ui-02"></a>
+
+## 定点配置页与底色（UI-02）
+
+**2026-12-24 玩家反馈（浏览器样例）。** 点「+」新增测种配置后直接点 X 关不掉，要点「放弃修改」。预期没改过就直接关闭。已修复并登记为 [X96](DEFECT_REGISTER.md)，以下项目待桌面版和真机核对。
+
+| 项目 | 操作步骤 | 预期结果 | 构建号 / 日期 / 结论 |
+| --- | --- | --- | --- |
+| 弹窗关闭 | 新增和编辑测种配置各开一次，不改动，分别点 X、按 `Esc`、点弹窗外。再改一次阈值重复 | 没改过直接关闭，改过先询问 | 待验 |
+| 测种参数 | 改匹配阈值和 NPC 数后直接点「开始」，停机后重开软件 | 本次运行用新值，配置文件里也是新值 | 待验 |
+| 时序参数 | 切换「1 PK NPC 校正」 | 打开才显示五项时序参数，关着时改 NPC 数仍生效 | 待验 |
+| 看不见时停画 | 运行中最小化、切到别的软件完全盖住、再切回来 | 看不见时占用下降，切回立即是当前进度，流程不受影响。WebView2 最小化时是否通知网页须实测 | 待验 |
+| 底色 | 换几种底色后重开软件，选「跟目标走」再换精灵、切换页面 | 重开后不变，只有换目标时跟着变 | 待验 |
 
 ## 后续反馈模板
 

@@ -3,6 +3,7 @@ import './styles.css';
 import { App } from './App';
 import { readVideoParams } from './lib/video';
 import { setState } from './store';
+import { initBase } from './lib/base-color';
 import { applyHintMode, readHintMode } from './lib/hints';
 import { EYE_INFO_KEY, readFlag } from './lib/ui-prefs';
 
@@ -16,6 +17,7 @@ const video = readVideoParams(window.location.search);
 if (video.motion !== undefined) document.documentElement.style.setProperty('--motion-scale', String(video.motion));
 if (video.record) setState((s) => ({ ui: { ...s.ui, record: true } }));
 
+initBase();
 const hints = readHintMode();
 applyHintMode(hints);
 setState((s) => ({ ui: { ...s.ui, hints, eyeInfo: readFlag(EYE_INFO_KEY, false) } }));

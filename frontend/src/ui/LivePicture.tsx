@@ -1,17 +1,42 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Rect } from '../contract/types';
 import { isBlinkPhase, setUi, shallow, useEyePreview, usePreviewFrame, useStore } from '../store';
 import { fmtInt } from '../lib/format';
 import { EYE_INFO_KEY, saveFlag } from '../lib/ui-prefs';
 import { Seed } from './common';
 import { I } from './icons';
 import { buildEyeOverlayRects, scoreView } from './MatchScore';
-import { VideoStage, type StageRect } from './VideoStage';
+import { VideoStage, type StageFocus, type StageRect } from './VideoStage';
+import { motionScale } from './RunBeads';
 
 const EMPTY_STAGE_RECTS: StageRect[] = [];
+/** 挑眼睛时画面推近到那块范围，离开时再拉回全景。没有要看的范围且没推近过时不干预玩家自己的缩放。 */
+function useCloseUp(roi: Rect | undefined, w: number, h: number) {
+  const key = roi ? [roi.x, roi.y, roi.w, roi.h].join() : '';
+  const [focus, setFocus] = useState<StageFocus>();
+  const cur = useRef<[number, number, number, number, number] | null>(null);
+  useEffect(() => {
+    if (!key && !cur.current) return;
+    const full = [0, 0, w, h, 0], from = cur.current ?? full, to = key ? [...key.split(',').map(Number), 0.9] : full, scale = motionScale(), t0 = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const t = scale ? Math.min(1, (now - t0) / (420 * scale)) : 1, k = 1 - (1 - t) ** 3, v = from.map((a, i) => a + (to[i] - a) * k) as [number, number, number, number, number];
+      cur.current = v;
+      if (t >= 1 && !key) { cur.current = null; setFocus({ rect: { x: 0, y: 0, w: 0, h: 0 }, pad: 0 }); return; }
+      setFocus({ rect: { x: v[0], y: v[1], w: v[2], h: v[3] }, pad: v[4] });
+      if (t < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [key, w, h]);
+  return focus;
+}
+
 /** 游戏实时画面与叠加信息，显示在监看栏里。 */
 export function LivePicture() {
   // 眼睛识别只属于珍钻复刻：其他游戏不显示开关，也不画 ROI 与分数（FR-34）。
-  const { overlay, devices, eyeInfo, eyeAvailable, task, live } = useStore((s) => ({ overlay: s.overlay, devices: s.devices, eyeInfo: s.ui.eyeInfo && s.ui.game === 'bdsp', eyeAvailable: s.ui.game === 'bdsp', task: s.task, live: s.captureLive }), shallow);
+  const { overlay, devices, eyeInfo, eyeShow, eyeAvailable, task, live } = useStore((s) => ({ overlay: s.overlay, devices: s.devices, eyeInfo: s.ui.eyeInfo && s.ui.game === 'bdsp', eyeShow: !!s.ui.eyeShow && s.ui.game === 'bdsp', eyeAvailable: s.ui.game === 'bdsp', task: s.task, live: s.captureLive }), shallow);
+  const closeUp = useStore((s) => s.ui.eyeShow === true && s.ui.game === 'bdsp');
   const frame = usePreviewFrame();
   useEyePreview(true);
   const rng = task?.status === 'running' || !live?.active ? overlay : live;
@@ -19,13 +44,14 @@ export function LivePicture() {
   const sv = scoreView(overlay.matchScore, overlay.threshold, overlay.matchReason);
   // 保持 rects 引用稳定，避免无关状态刷新触发 VideoStage 重复重绘整张画布。
   const rects = useMemo(() => {
-    if (!eyeInfo || !connected || (!overlay.matchRoi && !overlay.matchAt)) return EMPTY_STAGE_RECTS;
+    if (!(eyeInfo || eyeShow) || !connected || (!overlay.matchRoi && !overlay.matchAt)) return EMPTY_STAGE_RECTS;
     return buildEyeOverlayRects(overlay);
-  }, [eyeInfo, connected, overlay.matchRoi, overlay.matchAt, overlay.matchScore, overlay.threshold, overlay.blinking]);
+  }, [eyeInfo, eyeShow, connected, overlay.matchRoi, overlay.matchAt, overlay.matchScore, overlay.threshold, overlay.blinking]);
+  const focus = useCloseUp(closeUp && connected ? overlay.matchRoi : undefined, devices.video.sourceWidth ?? 1920, devices.video.sourceHeight ?? 1080);
   return (
     <>
       {connected ? (
-        <VideoStage frame={frame} sourceWidth={devices.video.sourceWidth} sourceHeight={devices.video.sourceHeight} rects={rects} interactive={false}>
+        <VideoStage frame={frame} sourceWidth={devices.video.sourceWidth} sourceHeight={devices.video.sourceHeight} rects={rects} focus={focus} interactive={false}>
           {eyeInfo && (
             <div className="ovl tl">
               <span className="pill"><span className="dim">Adv</span> <b className="num">{fmtInt(rng.adv)}</b></span>

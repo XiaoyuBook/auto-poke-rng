@@ -41,11 +41,8 @@ export function SavesDock() {
       aria-haspopup="dialog"
       title={current ? `${current.name} · ${VERSION_LABELS[current.version]} · TID ${pad5(current.tid)} · SID ${pad5(current.sid)}` : failed || '玩家存档'}
     >
-      <span className="dock-k"><I.user s={15} /><span className="dock-l">存档</span></span>
-      <span className="dock-v">
-        {current && <VersionMark v={current.version} size={18} />}
-        <b className="dock-s">{value}</b>
-      </span>
+      <I.cart s={20} className='dock-ic' v={current ? current.version : undefined} />
+      <b className='dock-s'>{value}</b>
     </button>
   );
 }
@@ -303,11 +300,8 @@ export function FrlgSavesDock() {
       aria-haspopup="dialog"
       title={current ? `${current.name} · ${frlgGameLabel(current.game)} · TID ${pad5(current.tid)} · SID ${pad5(current.sid)}` : failed || '玩家存档'}
     >
-      <span className="dock-k"><I.user s={15} /><span className="dock-l">存档</span></span>
-      <span className="dock-v">
-        {current && <VersionMark v={frlgSaveVersion(current)} size={18} />}
-        <b className="dock-s">{value}</b>
-      </span>
+      <I.cart s={20} className='dock-ic' v={current ? frlgSaveVersion(current) : undefined} />
+      <b className='dock-s'>{value}</b>
     </button>
   );
 }

@@ -187,11 +187,9 @@ it.each(['monitor', 'preview', 'label', 'ocr', 'framing'] as const)('帧消费�
     if (page === 'framing') {
       // SPEC-15：打开时设备尚无图，首张到达后抓拍。后续推帧和换代均保留已定格的编辑帧。
       const roi = { x: 1, y: 2, w: 120, h: 80 };
-      await act(async () => setState(() => ({ seedEdit: {
-        mode: 'edit', baseId: 'test', page: 'hunt', scope: 'test', seq: 1, template: null,
-        cfg: { id: 'test', kind: 'normal', roi, threshold: 0.8, npc: 0, onePkNpc: false, hasTemplate: true, usedBy: [],
-          advanced: { timeDelay: 0, advanceDelay: 0, advanceDelay2: 0, timelineNpc: 0, pokemonNpc: 0 } },
-      } })));
+      const cfg = { id: 'test', kind: 'normal' as const, roi, threshold: 0.8, npc: 0, onePkNpc: false, hasTemplate: true, usedBy: [],
+        advanced: { timeDelay: 0, advanceDelay: 0, advanceDelay2: 0, timelineNpc: 0, pokemonNpc: 0 } };
+      await act(async () => setState(() => ({ seedEdit: { mode: 'edit', baseId: 'test', page: 'hunt', scope: 'test', seq: 1, template: null, cfg, opened: cfg } })));
     }
     await send({ type: 'devices', devices: devices('7') });
     const first = frame('7', 1);

@@ -1,59 +1,27 @@
 import { errorText } from '../lib/frames';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { HuntConfig, HuntDelayUpdate, HuntScriptSlot, HuntSyncMode, PreflightItem, ScriptFile, SeedConfig, StartPoint, TrainerSave } from '../contract/types';
-import { applyHuntDelayUpdates, DEFAULT_HUNT_PROFILE, huntDelay, huntDelayUpdates, huntShinyThreshold, huntTransitionHint, MAX_HUNT_REVERSE_WINDOW, MAX_HUNT_SEARCH_RANGE, normalizeHuntConfig, shinyThresholdText, STRATEGY, validHuntProfile } from '../lib/hunt';
+import type { HuntConfig, HuntDelayUpdate, HuntScriptSlot, PreflightItem, StartPoint, TrainerSave } from '../contract/types';
+import { applyHuntDelayUpdates, DEFAULT_HUNT_PROFILE, huntDelay, huntDelayUpdates, huntShinyThreshold, MAX_HUNT_REVERSE_WINDOW, MAX_HUNT_SEARCH_RANGE, normalizeHuntConfig, shinyThresholdText, validHuntProfile } from '../lib/hunt';
 import { activeSave, profileOf, sameProfile } from '../lib/saves';
 import { useSaves } from '../ui/Saves';
 import { HuntDelayModal } from './HuntDelayModal';
-import { TargetEditor } from './HuntTarget';
-import { api, beginSeedEdit, clearFix, dismissTask, etaNow, isBlinkPhase, missingRequired, pastTrigger, preflightItems, projectedAdv, targetEtaNow, taskStopping, refreshSaves, requestFix, setState, shallow, toast, useStore, getState, type TaskView } from '../store';
+import { HuntStage } from './HuntStage';
+import { badSeedDrafts, badTimeText, draftsOf, dropSeedDrafts, saveSeedDrafts } from '../lib/seed-drafts';
+import { api, clearEyeSeed, clearFix, setEyeSeed, dismissTask, etaNow, isBlinkPhase, missingRequired, pastTrigger, preflightItems, projectedAdv, targetEtaNow, taskStopping, refreshSaves, requestFix, setState, shallow, toast, useStore, getState, type TaskView } from '../store';
 import { I, Spinner } from '../ui/icons';
-import { HintIcon, Modal, NumInput, Seg, TargetTint, rowKey, useHoverPin, useNow } from '../ui/common';
-import { ScriptPicker } from '../ui/ScriptPicker';
+import { Modal, NumInput, Seed, Seg, TargetTint, rowKey, useHoverPin, useNow } from '../ui/common';
 import { useRunPage } from '../ui/handoff';
 import { ActiveStep, HUNT_FLOW, PhasePace, PhaseTrail, RecentRounds, RunFlow, RunHead, STARTER_FLOW, lastPhaseTime } from '../ui/RunFlow';
 import { BeadCount, RunBeads } from '../ui/RunBeads';
+import { finishedRounds } from '../ui/bead-model';
 import { isStarter, spName } from '../data/game';
 import { natureOptions } from '../ui/SearchSelect';
-import { SeedConfigField, SeedEditCard, useScopedSeedEditor, useSeedConfigs } from '../ui/SeedConfigEditor';
-import { RULE_TEXT, groupParts, isShinyFilter, wantsShiny } from '../lib/target';
+import { useSeedConfigs } from '../ui/SeedConfigEditor';
+import { groupParts, isShinyFilter, wantsShiny } from '../lib/target';
 import { fmtClockSpan, fmtDuration, fmtElapsed, fmtInt, normSeed } from '../lib/format';
 import {
   AdvAxis, BlinkTrack, Elapsed, FrozenCard, LockedTarget, SeedLine, StopReportCard, StoppingNote, phaseName, phaseProgress, reportTone,
 } from '../ui/run';
-
-/** 过场校正配置槽按已保存的 ID 选择。每次补齐序号变化时定位到该槽，缺失的 ID 留给玩家选择。 */
-export function TransitionConfigSlot({ id, configs, onSelect, focusSeq }: { id?: string; configs: SeedConfig[]; onSelect: (id: string) => void; focusSeq?: number }) {
-  const transitions = configs.filter((c) => c.kind === 'transition');
-  const selected = transitions.find((c) => c.id === id);
-  const scope = 'hunt.transition';
-  const editingHere = useScopedSeedEditor(scope, id, onSelect);
-  const select = useRef<HTMLSelectElement>(null);
-  useEffect(() => {
-    // SPEC-03：配置与脚本的补齐入口相邻。模板存在时定位到编辑处，配置缺失时让玩家直接选择。
-    if (!focusSeq) return;
-    select.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    select.current?.focus({ preventScroll: true });
-  }, [focusSeq]);
-  return (
-    <div className="slot">
-      <div className="lbl"><b>过场校正配置</b></div>
-      {/* SPEC-03: 即使只有一份预设也要由玩家显式选择，显示值须与启动时冻结的 ID 一致。 */}
-      <select ref={select} className="sel sm" aria-label="过场校正配置" value={id ?? ''} disabled={editingHere} onChange={(e) => onSelect(e.target.value)}>
-        <option value="">请选择过场配置</option>
-        {id && !selected && <option value={id} disabled>{id}（未找到）</option>}
-        {transitions.map((c) => <option key={c.id} value={c.id}>{c.id}</option>)}
-      </select>
-      {!transitions.length && <span className="why">暂无可用的过场配置</span>}
-      <span className="why">过场后最多校正 2 次，失败直接进入下一轮</span>
-      <button className="btn ghost xs" style={{ alignSelf: 'flex-start' }} disabled={!selected || editingHere}
-        onClick={() => selected && beginSeedEdit('edit', selected.id, scope)}>编辑此配置</button>
-      {/* SPEC-03: 有游走推进干扰的过场适用 20 眨；玩家可按实际场景直接使用 7 眨配置。 */}
-      {selected?.onePkNpc === false && <span className="why">当前配置将采集 7 眨。若过场后有宝可梦干扰，请勾选『1 PK NPC 校正』以采集 20 眨。</span>}
-      {editingHere && <SeedEditCard testId="transition-config" />}
-    </div>
-  );
-}
 
 /** SPEC-26/27/9C：用最近保存的配置承接未提交的编辑。相同字段已被校准或另行保存时采用新值。 */
 function restoreDraft(base: HuntConfig, draft: HuntConfig, saved: HuntConfig) {
@@ -87,7 +55,32 @@ function restoreDraft(base: HuntConfig, draft: HuntConfig, saved: HuntConfig) {
   return JSON.stringify(cfg) === JSON.stringify(saved) ? null : { saved, cfg };
 }
 
+/** 运行中第一次保存配置时，记下这次运行开始时用的那份：脚本、逃跑续搜等在启动时冻结，不随保存改变。 */
+let startedConfig: { runId: string; cfg: HuntConfig } | undefined;
+const configOfRun = (runId: string | undefined, saved: HuntConfig) => (runId !== undefined && startedConfig?.runId === runId ? startedConfig.cfg : saved);
+
+const FIELD_TEXT: Partial<Record<keyof HuntConfig, string>> = {
+  target: '目标条件', shinyThresholdSec: '判闪阈值', starterShinyThresholdSec: '判闪阈值', delay: 'delay', delaysBySpecies: 'delay', starterDelaysBySpecies: 'delay',
+  scripts: '脚本', seedConfigId: '测种配置', transitionConfigId: '过场的测种配置', range: '搜索与校正', maxWait: '搜索与校正', reverseWindow: '搜索与校正', correction: '搜索与校正', transitionReserve: '搜索与校正',
+  start: '起点', existingSeed: '已有 Seed', loop: '循环次数', starterAuto: '御三家托管', autoRecordOnShiny: '出闪录像', wakeBeforeCapture: '唤醒画面', syncMode: '队首同步', syncNature: '同步性格', escapeContinue: '逃跑续搜', profile: '玩家档案',
+};
+/** 运行中改了哪些设置，各自什么时候生效。每轮只重读同一只精灵的筛选、判闪阈值和 delay，其余在开始时冻结。 */
+export function runChanges(before: HuntConfig, after: HuntConfig, species: number, starter: boolean) {
+  const next = new Set<string>(), restart = new Set<string>(), same = after.target.species === species;
+  const live = (key: keyof HuntConfig) => key === 'target' ? same : key === 'delay' ? same && !starter : key === 'delaysBySpecies' ? same && !starter : key === 'starterDelaysBySpecies' ? same && starter : key === (starter ? 'starterShinyThresholdSec' : 'shinyThresholdSec');
+  for (const key of Object.keys(FIELD_TEXT) as (keyof HuntConfig)[]) {
+    if (JSON.stringify(before[key]) === JSON.stringify(after[key])) continue;
+    (live(key) ? next : restart).add(key === 'target' && !same ? '目标精灵' : FIELD_TEXT[key]!);
+  }
+  return { next: [...next], restart: [...restart] };
+}
+
 export function HuntPage() {
+  // 运行中可以随时去看配置。从别的页面进来时先看运行页。
+  const [view, setView] = useState<'run' | 'config'>('run');
+  const seq = useStore((s) => s.nav.seq);
+  const runId = useStore((s) => s.task?.runId);
+  useEffect(() => { setView('run'); }, [seq, runId]);
   const task = useStore((s) => s.task);
   const showRun = task && task.kind !== 'tid';
   const draft = useStore((s) => s.huntDraft);
@@ -141,9 +134,9 @@ export function HuntPage() {
     const saved = await api().request('hunt.saveConfig', { delayUpdate });
     return applySaved(savedConfig, saved);
   };
-  if (showRun) return <HuntRun key={task.runId} cfg={savedConfig} saveDelay={saveDelay} />;
+  if (showRun && view === 'run') return <HuntRun key={task.runId} cfg={savedConfig} scripts={configOfRun(task.runId, savedConfig).scripts} saveDelay={saveDelay} onConfig={() => setView('config')} />;
   const cfg = viewCfg ?? viewSaved;
-  return <HuntConfigView cfg={cfg} savedConfig={viewSaved} setCfg={setCfg} dirty={JSON.stringify(cfg) !== JSON.stringify(viewSaved)} applySaved={applySaved} />;
+  return <HuntConfigView cfg={cfg} savedConfig={viewSaved} setCfg={setCfg} dirty={JSON.stringify(cfg) !== JSON.stringify(viewSaved)} applySaved={applySaved} run={showRun ? task : undefined} onRun={() => setView('run')} />;
 }
 
 /** 用当前存档替换配置里的档案副本；已一致时返回原对象，避免触发重复预检。 */
@@ -153,7 +146,7 @@ function withProfile(config: HuntConfig, save: TrainerSave | undefined): HuntCon
 
 // ════════════════════════════ 配置 ════════════════════════════
 /** 编辑定点草稿。保存或启动成功后将提交版本与网关确认的配置交给 applySaved，失败保留草稿。 */
-export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: { cfg: HuntConfig; savedConfig: HuntConfig; setCfg: (c: HuntConfig) => void; dirty: boolean; applySaved: (submitted: HuntConfig, saved: HuntConfig) => void }) {
+export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved, run, onRun }: { run?: TaskView; onRun?: () => void; cfg: HuntConfig; savedConfig: HuntConfig; setCfg: (c: HuntConfig) => void; dirty: boolean; applySaved: (submitted: HuntConfig, saved: HuntConfig) => void }) {
   const [preflight, setPreflight] = useState<PreflightItem[]>([]);
   const fix = useStore((s) => s.fixRequest);
   const otherTask = useStore((s) => s.activity.mode !== 'normal' || Boolean(s.task && s.task.status !== 'stopped'));
@@ -168,14 +161,16 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: 
   const seedCfgs = useSeedConfigs();
   const [delayOpen, setDelayOpen] = useState(false);
   const [corrOpen, setCorrOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const checks = useHoverPin();
-  const targetsRef = useRef<HTMLDivElement>(null);
-  const seedRef = useRef<HTMLDivElement>(null);
   const framing = useStore((s) => !!s.framing);
 
   const canStarter = isStarter(cfg.target.species);
   const starter = cfg.starterAuto && canStarter;
+  const eyeId = starter ? 'config_starter.json' : cfg.seedConfigId;
+  const seedDrafts = draftsOf('hunt', useStore((s) => s.seedDrafts)), seedDirty = Object.keys(seedDrafts).length > 0;
+  // 本次运行要用的测种配置。换下来的那份改过也不影响开始。SPEC-02：没选过场脚本或预留是 0 时不过场，过场那份同样不管。
+  const usedSeeds = [eyeId, ...(!starter && cfg.scripts.transition && cfg.transitionReserve > 0 && cfg.transitionConfigId ? [cfg.transitionConfigId] : [])];
+  const badTime = badSeedDrafts(seedDrafts).find((id) => usedSeeds.includes(id)), seedError = badTime ? badTimeText(badTime) : '';
   const delayUpdates = useMemo(() => huntDelayUpdates(cfg, savedConfig), [cfg, savedConfig]);
   const previewDelay = delayUpdates.find((update) => update.species === cfg.target.species && update.starter === starter)?.delay
     ?? (starter && !cfg.starterDelaysBySpecies?.[cfg.target.species]
@@ -187,13 +182,6 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: 
   const syncMode = cfg.syncMode ?? 'off';
   // SPEC-09: 两种初始队首状态共用原版脚本槽，旧同步路径保存在配置中以兼容历史数据。
   const syncEnabled = !starter && (syncMode === 'sync' || syncMode === 'noSync');
-  const hasLegacySyncSlots = Boolean(cfg.scripts.sync_switch || cfg.scripts.sync_shiny);
-  const scriptSlots: [HuntScriptSlot, string, ScriptFile['category']][] = [
-    ['seed', '测种脚本', 'seed'],
-    ['advance', '过帧脚本', 'advance'],
-    ['shiny', '撞闪脚本', 'shiny'],
-    ['reverse', '捕捉反查脚本', 'reverse'],
-  ];
 
   // 配置或设备变化 → 请求后端重算启动检查
   useEffect(() => {
@@ -223,9 +211,7 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: 
       // SPEC-03/19：预检行、唯一阻塞项和停机建议共用这条路径，传递本次序号让选择器重新展开。
       setFocusSlot({ slot: a.slot, seq: fix.seq });
     }
-    if (a.kind === 'addTarget') targetsRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    if (a.kind === 'enterSeed') seedRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    if (a.kind === 'addTarget') setTimeout(() => document.querySelector<HTMLButtonElement>('[data-testid=change-target]')?.focus(), 300);
+    if (a.kind === 'addTarget' || a.kind === 'enterSeed' || a.kind === 'openThreshold') setFocusSlot({ slot: a.kind, seq: fix.seq });
     clearFix();
   }, [fix]);
 
@@ -253,6 +239,9 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: 
     if (!profileValid) return;
     setStarting(true);
     try {
+      // SPEC-15：运行读取的是磁盘上的测种配置，页面上改过的参数要先写回去。它和任务配置是两份文件，
+      // 启动被拒绝时参数已经存好，和在弹窗里点保存一样；任务配置仍按 SPEC-9C 留作草稿。
+      if (seedDirty) await saveSeedDrafts('hunt', usedSeeds);
       // SPEC-9C: 设备或脚本可能在预检后失效。只让启动事务提交配置，拒绝时草稿与磁盘均保持原状。
       const started = await api().request('hunt.start', { config: cfg, delayUpdates });
       applySaved(cfg, started.config);
@@ -263,13 +252,22 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: 
       setStarting(false);
     }
   };
+  const active = run && run.status !== 'stopped' ? run : undefined;
+  // SPEC-19：逃跑续搜要靠判闪结论，后端每轮开始时重新检查。运行中存进 0 会让下一轮直接停机，保存前就拦住。
+  const runError = active && dirty && active.kind !== 'starter' && cfg.shinyThresholdSec === 0 && configOfRun(active.runId, savedConfig).escapeContinue
+    ? '这次开着逃跑续搜，判闪阈值不能是 0' : '';
+  const changes = active && dirty ? runChanges(savedConfig, cfg, active.summary?.frozen.species ?? savedConfig.target.species, active.kind === 'starter') : undefined;
   const save = async () => {
-    if (!profileValid) return;
+    if (!profileValid || runError || seedError) return;
     setSaving(true);
     try {
+      const left = seedDirty ? await saveSeedDrafts('hunt') : [];
+      if (left.length) toast(`${badTimeText(left[0])}，这份还没保存`, 'warn', 6000);
+      if (!dirty) return void (left.length < Object.keys(seedDrafts).length && toast(active ? '已保存。测种参数重新开始后生效' : '已保存测种参数', 'good'));
       const saved = await api().request('hunt.saveConfig', { config: cfg, delayUpdates });
+      if (active && startedConfig?.runId !== active.runId) startedConfig = { runId: active.runId, cfg: savedConfig };
       applySaved(cfg, saved);
-      toast('已保存任务配置', 'good');
+      toast(!changes ? '已保存任务配置' : '已保存。' + [changes.next.length && `${changes.next.join('、')}下一轮生效`, changes.restart.length && `${changes.restart.join('、')}重新开始后生效`].filter(Boolean).join('，'), 'good', changes ? 5000 : undefined);
     } catch (error) {
       toast(errorText(error), 'error');
     } finally {
@@ -277,22 +275,12 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: 
     }
   };
 
-  const stepState = (ids: string[]) => {
-    const items = ids.map(byId).filter(Boolean) as PreflightItem[];
-    if (items.some((i) => i.required && i.status === 'missing')) return 'miss';
-    if (items.length && items.every((i) => i.status === 'ok' || !i.required)) return 'ok';
-    return '';
-  };
-
-  const slotMissing = (id: string) => byId(id)?.required && byId(id)?.status === 'missing';
-  const scriptStep = stepState([...scriptSlots.map(([slot]) => slot), 'starterScripts', 'transition', 'escape']);
-
-  const startState = stepState(['existingSeed']);
-  const eyeState = stepState(['seedConfig']);
+  const bad = (...ids: string[]) => ids.some((id) => byId(id)?.required && byId(id)?.status === 'missing');
   const shownChecks = preflight.filter((p) => p.required || p.status !== 'ok');
   const readyCount = preflight.filter((p) => p.required && p.status === 'ok').length;
   const idleStatus = otherTask ? '另一个自动任务正在运行'
     : preflightError ? '启动检查失败'
+      : seedError ? '时间延迟没填好'
       : !profileValid ? '玩家档案有误'
         : checkedConfig !== cfg ? '正在检查启动条件…' : '启动条件已就绪';
 
@@ -302,229 +290,61 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: 
     ['capture', '直接捕获', starter ? '直接捕获 Seed：停在「怎么回事？刚才那两人……」的放大对话，眼睛可见。' : '直接捕获 Seed：角色已站在测种位置，眼睛清晰可见。'],
     ['correction', '从校正开始', '已有 Seed，从校正开始：你已知道 Seed 并推进过一段。程序先校正当前位置再搜索。'],
   ] as Array<[StartPoint, string, string]>).filter(([k]) => !(starter && k === 'correction' && cfg.start !== 'correction'));
-  // 运行参数有误时展开折叠的搜索与校正，玩家不用先找到它在哪。
-  const searchShown = searchOpen || stepState(['parameters']) === 'miss';
   const rank = (p: PreflightItem) => (p.required && p.status === 'missing' ? 0 : p.status !== 'ok' ? 1 : 2);
   const orderedChecks = [...shownChecks].sort((a, b) => rank(a) - rank(b));
   const startLabel = startOptions.find(([k]) => k === cfg.start)?.[1] ?? '';
 
-  return (
-    <div className="page hunt-cfg">
-      <TargetTint id={cfg.target.species} shiny={wantsShiny(cfg.target.species, cfg.target.groups)} />
-      <div className="page-hero">
-        <div className="page-hero-t"><h1>定点乱数</h1></div>
-        <span className="sp" />
-        {dirty && <span className="tag link">有未保存的修改</span>}
-        {/* SPEC-9C：放弃只还原最新已保存的任务配置，独立保存的 OCR 区域和样本不受影响。 */}
-        {dirty && <button className="btn ghost sm" onClick={() => setCfg(savedConfig)} disabled={saving || starting}>放弃修改</button>}
-        <button className="btn sm" onClick={save} disabled={!dirty || saving || starting || !profileValid}><I.save s={13} />保存配置</button>
-      </div>
-      <div className="cfg-cols">
-        {/* 第一排：目标横幅占满整行，右半与下方右列同宽，放怎么遇到它的设置 */}
-        <section className="gsec cfg-wide" ref={targetsRef} data-tour="hunt-group-target">
-          <h2 className="gsec-t">目标<HintIcon>{RULE_TEXT}。一次任务只刷一种宝可梦；换精灵时保留已有条件组。</HintIcon></h2>
-          <TargetEditor cfg={cfg} set={set} missing={stepState(['target']) === 'miss'}>
-            {canStarter && (
-              <label className="lrow" data-testid="starter-toggle">
-                {rowKey('御三家全自动', '程序接管固定对话、光标和精灵选择，自动绑定内置测种与反查脚本；你只需调整眼睛 ROI、匹配阈值、delay 和判闪阈值。')}
-                <input className="switch" type="checkbox" checked={cfg.starterAuto} onChange={(e) => set({ starterAuto: e.target.checked, ...(e.target.checked && cfg.start === 'correction' ? { start: 'capture' } : {}) })} />
-              </label>
-            )}
-            {/* 队首同步 SPEC-09：两种初始队首状态共用原版脚本槽；御三家托管时程序固定队首 */}
-            {!starter && (
-              <div className="lrow">
-                {rowKey(<label htmlFor="hunt-sync-mode">队首同步</label>, syncEnabled ? '选择存档中的队首状态，重开后以此为准。' : undefined)}
-                <select className="sel soft" id="hunt-sync-mode" value={syncMode} onChange={(e) => set({ syncMode: e.target.value as HuntSyncMode })}>
-                  <option value="off">关闭</option>
-                  <option value="noSync">首位普通精灵（双表）</option>
-                  <option value="sync">首位同步精灵（双表）</option>
-                </select>
-              </div>
-            )}
-            {syncEnabled && (
-              <div className="lrow">
-                {rowKey(<label htmlFor="hunt-sync-nature">同步性格</label>, '同步表按队首同步精灵的性格筛选，非同步表继续使用目标筛选中的性格。')}
-                <select className="sel soft" id="hunt-sync-nature" value={cfg.syncNature ?? ''} onChange={(e) => set({ syncNature: e.target.value })}>
-                  <option value="">选择同步性格</option>
-                  {natureOptions().map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
-              </div>
-            )}
-          </TargetEditor>
-        </section>
-
-          {/* 起点在底部操作栏选择；从校正开始时在这里填写已知的 Seed */}
-          {cfg.start === 'correction' && (
-            <section className="gsec cfg-wide" ref={seedRef} data-tour="hunt-group-start">
-              <h2 className="gsec-t">已有 Seed</h2>
-              <div className={'grp grp-pad fields' + (startState === 'miss' ? ' missing' : '')}>
-                <div className="field grow"><label>Seed0</label><input className={'inp mono ' + (slotMissing('existingSeed') ? 'bad' : '')} placeholder="16 位十六进制" value={cfg.existingSeed?.seed0 ?? ''} onChange={(e) => set({ existingSeed: { seed0: e.target.value.toUpperCase(), seed1: cfg.existingSeed?.seed1 ?? '', adv: cfg.existingSeed?.adv ?? 0 } })} /></div>
-                <div className="field grow"><label>Seed1</label><input className="inp mono" placeholder="16 位十六进制" value={cfg.existingSeed?.seed1 ?? ''} onChange={(e) => set({ existingSeed: { seed0: cfg.existingSeed?.seed0 ?? '', seed1: e.target.value.toUpperCase(), adv: cfg.existingSeed?.adv ?? 0 } })} /></div>
-                <div className="field" style={{ width: 130 }}><label>大约已推进 Adv</label><NumInput value={cfg.existingSeed?.adv ?? 0} min={0} onChange={(v) => set({ existingSeed: { seed0: cfg.existingSeed?.seed0 ?? '', seed1: cfg.existingSeed?.seed1 ?? '', adv: v } })} /></div>
-              </div>
-              <p className="gnote hint-d">你已知道 Seed 并推进过一段。程序先校正当前位置再搜索。</p>
-            </section>
-          )}
-
-        {/* 下方两列逐行对齐：时序与判闪对脚本（各 4 行），眼睛识别对过场与续搜（各 2 行） */}
-        <div className="cfg-col">
-          {/* 时序与判闪 */}
-          <section className="gsec" data-tour="hunt-group-timing">
-            <h2 className="gsec-t">时序与判闪</h2>
-            <div className="grp">
-              <div className="lrow">
-                {rowKey('delay 策略', '按物种独立保存，每轮开始时冻结')}
-                <button className="sel soft" onClick={() => setDelayOpen(true)} data-testid="delay-btn">{STRATEGY[delay.strategy]} · 下轮 <b className="num">{delay.nextEstimate}</b></button>
-              </div>
-              <div className="lrow">
-                {/* SPEC-12: 关键词取决于目标物种，阈值来源及能否关闭取决于托管模式。 */}
-                {rowKey(<label htmlFor="hunt-shiny-threshold">判闪阈值</label>, threshold === 0 ? '自动 OCR 判闪已关闭。撞闪脚本和已配置的反查仍会执行。' : <>
-                  {starter ? '御三家：' : '普通定点：'}{canStarter ? '「去吧/上吧」到战斗按钮' : '「出现了！」到「去吧/上吧」'}的间隔达到阈值时提示疑似闪光。{!starter && '设为 0 可关闭自动判闪。'}
-                </>)}
-                <NumInput key={starter ? 'starter' : 'ordinary'} id="hunt-shiny-threshold" className="soft" width={CTL_W} value={threshold} min={starter ? 0.05 : 0} max={300} step={0.05} suffix="秒" onChange={(v) => set(starter ? { starterShinyThresholdSec: v } : { shinyThresholdSec: v })} />
-              </div>
-              {/* SPEC-20: 普通定点和御三家共用开关，出闪时由后端长按截图键 5 秒。 */}
-              <div className="lrow">
-                {rowKey(<label htmlFor="hunt-auto-record-on-shiny">出闪自动录像</label>, '出闪后长按截图键 5 秒，保存过去 30 秒的录像。')}
-                <input id="hunt-auto-record-on-shiny" className="switch" type="checkbox" checked={cfg.autoRecordOnShiny} onChange={(e) => set({ autoRecordOnShiny: e.target.checked })} />
-              </div>
-              {!starter && (
-                <button className="lrow lrow-btn" onClick={() => setSearchOpen(!searchShown)} aria-expanded={searchShown} data-testid="search-fold">
-                  <span className="lrow-k">搜索与校正</span>
-                  {!searchShown && <span className="lrow-v num">{fmtInt(cfg.range)} 帧 · 校正 {cfg.correction.attempts} 次</span>}
-                  <I.chevron s={14} className="lrow-chev" style={{ transform: searchShown ? 'rotate(90deg)' : undefined }} />
-                </button>
-              )}
-              {!starter && searchShown && (
-                <div className="grp-sub">
-                  {/* SPEC-21: 校正只更新当前帧，候选仍从相同 Seed 的原表选取。 */}
-                  <div className="lrow">
-                    {rowKey(<label htmlFor="hunt-search-range">搜索上限</label>, '从 Seed 第 0 帧起算，包含第 0 帧和上限帧。校正后继续使用这张候选表。')}
-                    <NumInput id="hunt-search-range" className="soft" width={CTL_W} value={cfg.range} min={0} max={MAX_HUNT_SEARCH_RANGE} step={10000} suffix="帧" onChange={(v) => set({ range: Math.trunc(v) })} />
-                  </div>
-                  <div className="lrow">
-                    {rowKey(<label htmlFor="hunt-reverse-window">反查窗口</label>, '已配置捕捉反查脚本时使用')}
-                    <NumInput id="hunt-reverse-window" className="soft" width={CTL_W} value={cfg.reverseWindow ?? 500} min={0} max={MAX_HUNT_REVERSE_WINDOW} suffix="帧" onChange={(v) => set({ reverseWindow: Math.trunc(v) })} />
-                  </div>
-                  {/* SPEC-05：触发帧落在等待上限时就能等待，覆盖整个搜索区间才可留空。 */}
-                  <div className="lrow">
-                    {rowKey(<label htmlFor="hunt-max-wait">最大等待</label>, '不选过帧脚本时，最大等待须大于或等于搜索上限。过场前需过帧或换队首时请选脚本')}
-                    <NumInput id="hunt-max-wait" className="soft" width={CTL_W} value={cfg.maxWait} min={0} suffix="帧" onChange={(v) => set({ maxWait: v })} />
-                  </div>
-                  <div className="lrow">
-                    {rowKey('校正与补救', `失败后${cfg.correction.onFail === 'reseed' ? `重测 Seed（${cfg.correction.reseedAttempts} 次）` : '进入下一轮'}`)}
-                    <button className="sel soft" onClick={() => setCorrOpen(true)}>上限 {fmtInt(cfg.correction.maxAdv)} · {cfg.correction.attempts} 次</button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* 眼睛识别 */}
-          <section className="gsec" data-tour="hunt-group-eye">
-            <h2 className="gsec-t">眼睛识别</h2>
-            <div className={'grp' + (eyeState === 'miss' ? ' missing' : '')}>
-              <SeedConfigField
-                layout="rows"
-                scope="hunt.seed"
-                label="Seed 配置"
-                value={cfg.seedConfigId}
-                fixedId={starter ? 'config_starter.json' : undefined}
-                kinds={['normal']}
-                onChange={(id) => set({ seedConfigId: id })}
-              />
-              <div className="lrow">
-                {rowKey(<label htmlFor="hunt-wake-before-capture">采集前唤醒画面</label>, '自动测种和校正前先按一次 L，等 1 秒画面变亮后再识别眼睛，避免暗屏被误判成闭眼。')}
-                <input id="hunt-wake-before-capture" className="switch" type="checkbox" checked={cfg.wakeBeforeCapture !== false} onChange={(e) => set({ wakeBeforeCapture: e.target.checked })} />
-              </div>
-            </div>
-          </section>
-        </div>
-
-        <div className="cfg-col">
-          {/* 脚本 */}
-          <section className="gsec" data-tour="hunt-group-scripts">
-            <h2 className="gsec-t">脚本{starter && <HintIcon>{STARTER_SCRIPTS}</HintIcon>}</h2>
-            <div className={'grp' + (scriptStep === 'miss' ? ' missing' : '')}>
-              {starter ? (
-                <>
-                  {/* 御三家托管：内置脚本只读展示，逐行与左侧时序与判闪对齐，完整说明在标题的说明图标里 */}
-                  <div className="lrow">{rowKey('测种脚本')}<span className="lrow-v starter-v"><I.lock s={12} />内置</span></div>
-                  <div className="lrow">{rowKey('捕捉反查脚本')}<span className="lrow-v starter-v"><I.lock s={12} />内置</span></div>
-                  <div className="lrow">{rowKey('过帧与撞闪脚本')}<span className="lrow-v dim">不需要</span></div>
-                </>
-              ) : (
-                <div className="slots">
-                  {scriptSlots.map(([slot, label, cat]) => {
-                    const it = byId(slot);
-                    const required = it?.required;
-                    const missing = required && it?.status === 'missing';
-                    return (
-                      <div key={slot} className={'slot ' + (missing ? 'missing ' : '') + (focusSlot?.slot === slot ? 'focus' : '')} key-seq={focusSlot?.seq} data-slot={slot}>
-                        {/* 必需是常态，只标出可选和缺少的槽，就绪状态不再逐行重复 */}
-                        <div className="lbl">
-                          <b>{label}</b>
-                          {missing ? <span className="tag warn">缺少</span> : !required && <span className="tag req">可选</span>}
-                        </div>
-                        <ScriptPicker value={cfg.scripts[slot]} onChange={(v) => setScript(slot, v)} category={cat} autoOpen={focusSlot?.slot === slot ? focusSlot.seq : undefined} testId={'pick-' + slot} missing={missing} />
-                        {it?.why && it.status !== 'ok' && <span className="why">{it.why}</span>}
-                        {slot === 'reverse' && !cfg.scripts.reverse && <span className="why warn-t">不选则不出闪时不反查，也不会产生 delay 样本</span>}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* 过场与续搜：低频设置，和左侧眼睛识别逐行对齐。选了过场脚本才需要过场校正配置，开了逃跑续搜才选逃跑脚本。 */}
-          {!starter && (
-            <section className="gsec" data-tour="hunt-group-extra">
-              <h2 className="gsec-t">过场与续搜</h2>
-              <div className="grp">
-                <div className="slots">
-                  <div data-slot="transition" className={'slot ' + (slotMissing('transition') ? 'missing ' : '') + (focusSlot?.slot === 'transition' ? 'focus' : '')}>
-                    <div className="lbl"><b>过场脚本</b>{slotMissing('transition') ? <span className="tag warn">缺少</span> : !byId('transition')?.required && <span className="tag req">可选</span>}</div>
-                    <ScriptPicker value={cfg.scripts.transition} onChange={(v) => setScript('transition', v)} category="transition" autoOpen={focusSlot?.slot === 'transition' ? focusSlot.seq : undefined} missing={slotMissing('transition')} />
-                    <span className="why hint-d">{huntTransitionHint(cfg.transitionReserve)}</span>
-                  </div>
-                  {cfg.scripts.transition && <TransitionConfigSlot id={cfg.transitionConfigId} configs={seedCfgs} focusSeq={focusSlot?.slot === 'transitionConfig' ? focusSlot.seq : undefined} onSelect={(id) => set({ transitionConfigId: id || undefined })} />}
-                  {/* SPEC-19: 未选脚本不触发逃跑，选中后才由正式预检校验脚本。 */}
-                  <label className="lrow">
-                    <span className="lrow-k">
-                      <span className="lrow-l">逃跑续搜<HintIcon>{ESCAPE_HINT}</HintIcon></span>
-                      {threshold === 0 ? <small className="warn-t">开启逃跑续搜需要将判闪阈值设为大于 0。</small> : <small className="hint-d">{ESCAPE_HINT}</small>}
-                    </span>
-                    <input className="switch" type="checkbox" checked={cfg.escapeContinue} onChange={(e) => set({ escapeContinue: e.target.checked })} />
-                  </label>
-                  {cfg.escapeContinue && (
-                    <div data-slot="escape" className={'slot ' + (slotMissing('escape') ? 'missing ' : '') + (focusSlot?.slot === 'escape' ? 'focus' : '')}>
-                      <div className="lbl"><b>逃跑脚本</b>{slotMissing('escape') ? <span className="tag warn">缺少</span> : !byId('escape')?.required && <span className="tag req">可选</span>}</div>
-                      <ScriptPicker value={cfg.scripts.escape} onChange={(v) => setScript('escape', v)} category="escape" autoOpen={focusSlot?.slot === 'escape' ? focusSlot.seq : undefined} missing={slotMissing('escape')} />
-                      {!cfg.scripts.escape && <span className="why">未选择逃跑脚本时按反查配置收尾。</span>}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </section>
-          )}
-          {starter && <p className="gnote hint-d">{STARTER_SCRIPTS}</p>}
-          {/* SPEC-09: 同步切换与特殊遭遇沿用原版槽位和调用参数。 */}
-          {syncEnabled && <p className="gnote hint-d">切换队首时复用过帧脚本并注入 <code>$精灵切换开关 = 1</code>。红圣菇／美梦神共用撞闪脚本，自动注入 <code>_瞬移精灵槽位</code>。</p>}
-          {!starter && hasLegacySyncSlots && <p className="gnote">旧同步槽已保留在配置文件中，运行时使用过帧和撞闪槽。</p>}
-        </div>
-      </div>
-
-      {/* 底部操作栏：起点、运行次数、启动检查、开始 */}
-      <div className="actionbar hunt-bar" data-tour="hunt-actionbar">
-        <div className="ab-opts">
+  const recordRow = <>
+    <div className="lrow">
+      {rowKey(<label htmlFor="hunt-auto-record-on-shiny">出闪自动录像</label>, '出闪后长按截图键 5 秒，保存过去 30 秒的录像。')}
+      <input id="hunt-auto-record-on-shiny" className="switch" type="checkbox" checked={cfg.autoRecordOnShiny} onChange={(e) => set({ autoRecordOnShiny: e.target.checked })} />
+    </div>
+  </>;
+  const searchRows = <>
+    {/* SPEC-21: 校正只更新当前帧，候选仍从相同 Seed 的原表选取。 */}
+    <div className="lrow">
+      {rowKey(<label htmlFor="hunt-search-range">搜索上限</label>, '从 Seed 第 0 帧起算，包含第 0 帧和上限帧。校正后继续使用这张候选表。')}
+      <NumInput id="hunt-search-range" className="soft" width={CTL_W} value={cfg.range} min={0} max={MAX_HUNT_SEARCH_RANGE} step={10000} suffix="帧" onChange={(v) => set({ range: Math.trunc(v) })} />
+    </div>
+    <div className="lrow">
+      {rowKey(<label htmlFor="hunt-reverse-window">反查窗口</label>, '已配置捕捉反查脚本时使用')}
+      <NumInput id="hunt-reverse-window" className="soft" width={CTL_W} value={cfg.reverseWindow ?? 500} min={0} max={MAX_HUNT_REVERSE_WINDOW} suffix="帧" onChange={(v) => set({ reverseWindow: Math.trunc(v) })} />
+    </div>
+    {/* SPEC-05：触发帧落在等待上限时就能等待，覆盖整个搜索区间才可留空。 */}
+    <div className="lrow">
+      {rowKey(<label htmlFor="hunt-max-wait">最大等待</label>, '不选过帧脚本时，最大等待须大于或等于搜索上限。过场前需过帧或换队首时请选脚本')}
+      <NumInput id="hunt-max-wait" className="soft" width={CTL_W} value={cfg.maxWait} min={0} suffix="帧" onChange={(v) => set({ maxWait: v })} />
+    </div>
+    <div className="lrow">
+      {rowKey('校正与补救', `失败后${cfg.correction.onFail === 'reseed' ? `重测 Seed（${cfg.correction.reseedAttempts} 次）` : '进入下一轮'}`)}
+      <button className="sel soft" onClick={() => setCorrOpen(true)}>上限 {fmtInt(cfg.correction.maxAdv)} · {cfg.correction.attempts} 次</button>
+    </div>
+  </>;
+  const wakeRow = <>
+    <div className="lrow">
+      {rowKey(<label htmlFor="hunt-wake-before-capture">采集前唤醒画面</label>, '自动测种和校正前先按一次 L，等 1 秒画面变亮后再识别眼睛，避免暗屏被误判成闭眼。')}
+      <input id="hunt-wake-before-capture" className="switch" type="checkbox" checked={cfg.wakeBeforeCapture !== false} onChange={(e) => set({ wakeBeforeCapture: e.target.checked })} />
+    </div>
+  </>;
+  const editScope = useStore((s) => s.seedEdit?.scope);
+  useEffect(() => {
+    setEyeSeed('hunt.seed', eyeId);
+    return () => clearEyeSeed('hunt.seed');
+  }, [eyeId]);
+  const syncText = !syncEnabled ? '' : syncMode === 'sync' ? `队首${cfg.syncNature ? `${natureOptions().find((o) => o.value === cfg.syncNature)?.label ?? cfg.syncNature}同步` : '同步（还没选性格）'}` : '队首普通精灵，双表';
+  const setDelay = (base: number) => setCfg(applyHuntDelayUpdates(cfg, [{ species: cfg.target.species, starter, delay: { ...delay, strategy: 'fixed', base, nextEstimate: base } }]));
+  const optsEl = <div className="ab-opts">
           {/* SPEC-08/9C：御三家托管不能从校正开始。选项只写怎么进入，完整说明在悬停时显示。 */}
           <Seg label="起点" value={cfg.start} onChange={(k) => set({ start: k })}
             options={startOptions.map(([v, l, tip]) => ({ v, l, tip, attrs: { 'data-start': v } }))} />
           <LoopPicker loop={cfg.loop} onChange={(loop) => set({ loop })} />
-        </div>
-        <span className="sp" />
-        <div className={'ab-check' + (checks.open ? ' open' : '')} onPointerEnter={checks.show} onPointerLeave={checks.hide}
+        </div>;
+  const statusEl = <>{run ? (
+          <span className="ab-status" data-testid="run-status">
+            <span className={'dot ' + (active ? 'sig live' : run.report && reportTone(run.report) === 'bad' ? 'bad' : 'warn')} />
+            <span className="ab-t"><b>{active ? `正在运行${active.round > 0 ? ` · 第 ${active.round} 轮` : ''}` : run.report?.title ?? '已停机'}</b><small>{active ? taskStopping(active) ? '正在停止' : active.phaseLabel : '看过结果后就能重新开始'}</small></span>
+          </span>
+        ) : <div className={'ab-check' + (checks.open ? ' open' : '')} onPointerEnter={checks.show} onPointerLeave={checks.hide}
           onFocus={checks.show} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) checks.hide(); }}>
           {/* 启动检查：悬停浮出清单，移开收起；点击后固定显示，再点或按 Esc 收起。点清单里的补齐按钮也会收起。 */}
           <button type="button" className={'ab-check-btn' + (checks.pinned ? ' on' : '')} aria-expanded={checks.open} aria-controls="hunt-checks" aria-pressed={checks.pinned}
@@ -539,8 +359,8 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: 
               </span>
             ) : (
               <span className="ab-status">
-                <span className={'dot ' + (idleStatus === '启动条件已就绪' ? 'ok' : otherTask || preflightError || !profileValid ? 'warn' : 'busy')} />
-                <span className="ab-t"><b>{idleStatus}</b><small>启动成功后自动保存当前配置</small></span>
+                <span className={'dot ' + (idleStatus === '启动条件已就绪' ? 'ok' : otherTask || preflightError || seedError || !profileValid ? 'warn' : 'busy')} />
+                <span className="ab-t"><b>{idleStatus}</b><small>{seedError && !otherTask && !preflightError ? seedError : '启动成功后自动保存当前配置'}</small></span>
               </span>
             )}
             <I.chevron s={13} className="ab-check-chev" />
@@ -569,19 +389,27 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: 
               {!shownChecks.length && <div className="check"><span className="ic">{checkedConfig !== cfg && !preflightError && profileValid ? <Spinner s={14} /> : <I.info s={14} className="dim" />}</span><span className="t dim">{idleStatus}</span></div>}
             </div>
           </div>
-        </div>
-        <button className="btn primary lg" disabled={miss.length > 0 || starting || saving || checkedConfig !== cfg || !!preflightError || otherTask || !profileValid} onClick={start} data-testid="start" data-tour="hunt-start" title={miss.length ? `还差：${miss.map((m) => m.label).join('、')}` : undefined}>
+        </div>}</>;
+  const startEl = <>{run ? <button className="btn primary lg" onClick={onRun} data-testid="to-run">{active ? '回到运行页' : '查看结果'}<I.chevron s={14} /></button> : <button className="btn primary lg" disabled={miss.length > 0 || !!seedError || starting || saving || checkedConfig !== cfg || !!preflightError || otherTask || !profileValid} onClick={start} data-testid="start" data-tour="hunt-start" title={miss.length ? `还差：${miss.map((m) => m.label).join('、')}` : undefined}>
           {starting ? <Spinner /> : <I.play s={15} />}
           开始{starter ? '御三家全自动' : ''}
-        </button>
-      </div>
-      {delayOpen && <HuntDelayModal delay={delay} species={cfg.target.species} starter={starter} previewDelay={previewDelay}
+        </button>}</>;
+  const modals = <>{delayOpen && <HuntDelayModal delay={delay} species={cfg.target.species} starter={starter} previewDelay={previewDelay}
         onClose={() => setDelayOpen(false)}
         onSamplesChanged={() => setPreflightAttempt((value) => value + 1)}
         onChange={(next) => setCfg(applyHuntDelayUpdates(cfg, [{ species: cfg.target.species, starter, delay: next }]))} />}
-      {corrOpen && <CorrectionModal cfg={cfg} onClose={() => setCorrOpen(false)} onChange={(c) => set({ correction: c.correction, transitionReserve: c.transitionReserve })} />}
-    </div>
-  );
+      {corrOpen && <CorrectionModal cfg={cfg} onClose={() => setCorrOpen(false)} onChange={set} />}</>;
+  const later = seedDirty || !!changes?.restart.length, zeroNeed = threshold === 0 && (starter || cfg.escapeContinue);
+  const saveNote = runError || seedError ? runError || seedError : !active || !(dirty || seedDirty) ? '' : !later ? '保存后下一轮生效' : !changes?.next.length ? '保存后重新开始才生效' : '保存后部分下一轮生效';
+  return <HuntStage cfg={cfg} set={set} setScript={setScript} starter={starter} canStarter={canStarter} syncText={syncText} threshold={threshold} delay={delay} setDelay={setDelay} restore={setCfg}
+    openDelay={() => setDelayOpen(true)} byId={byId} badTime={badTime} eyeId={eyeId} seedCfgs={seedCfgs} focus={focusSlot} editScope={editScope}
+    // 后端把阈值、范围和次数合成一项「运行参数」。SPEC-12/19：阈值 0 只在托管或开着逃跑续搜时不行，标在「时机」上，其余归「其他」。
+    bad={{ target: bad('target', 'syncMode'), eye: bad('seedConfig') || badTime === eyeId, scripts: bad('seed', 'advance', 'shiny', 'reverse', 'starterScripts', 'transition', 'transitionConfig', 'escape') || (!!badTime && badTime !== eyeId),
+      timing: bad('delay') || zeroNeed, more: bad('parameters') && !zeroNeed, seed: bad('existingSeed') }} zeroNeed={zeroNeed}
+    rows={{ record: recordRow, wake: wakeRow, search: searchRows }} starterNote={STARTER_SCRIPTS} escapeHint={ESCAPE_HINT}
+    optsEl={optsEl} statusEl={statusEl} startEl={startEl} modals={modals} saveNote={saveNote}
+    // SPEC-9C：放弃只还原最新已保存的任务配置和测种参数，独立保存的 OCR 区域和样本不受影响。
+    save={dirty || seedDirty ? { run: save, drop: () => { setCfg(savedConfig); dropSeedDrafts(...Object.keys(seedDrafts)); }, busy: saving || starting, off: !profileValid || !!seedError || !!runError } : undefined} />;
 }
 
 /** 控件统一宽度，右侧取值列对齐。宽度由样式变量 --ctl-w 决定，选择框与数字框共用。 */
@@ -674,26 +502,49 @@ function TargetGroups({ target }: { target: HuntConfig['target'] }) {
   );
 }
 
-function CorrectionModal({ cfg, onChange, onClose }: { cfg: HuntConfig; onChange: (c: Pick<HuntConfig, 'correction' | 'transitionReserve'>) => void; onClose: () => void }) {
+function CorrectionModal({ cfg, onChange, onClose }: { cfg: HuntConfig; onChange: (c: Pick<HuntConfig, 'correction'>) => void; onClose: () => void }) {
   const [c, setC] = useState(cfg.correction);
-  const [res, setRes] = useState(cfg.transitionReserve);
   // SPEC-03/10：沿用原版整数输入范围。旧档可能保留更大的校正上限或 0 次，失焦不能改写这些值。
   const attemptsRange = (saved: number) => ({ min: Math.min(1, saved), max: Math.max(2_147_483_647, saved) });
   return (
-    <Modal title="校正与补救" onClose={onClose} width={480} footer={<><button className="btn ghost" onClick={onClose}>取消</button><button className="btn primary" onClick={() => { onChange({ correction: c, transitionReserve: res }); onClose(); }}>确定</button></>}>
+    <Modal title="校正与补救" onClose={onClose} width={480} footer={<><button className="btn ghost" onClick={onClose}>取消</button><button className="btn primary" onClick={() => { onChange({ correction: c }); onClose(); }}>确定</button></>}>
       <div className="col" style={{ gap: 12 }}>
         <div className="field"><label htmlFor="hunt-correction-limit">校正帧数上限</label><NumInput id="hunt-correction-limit" value={c.maxAdv} min={0} max={Math.max(1_000_000, cfg.correction.maxAdv)} step={10000} suffix="帧" onChange={(v) => setC({ ...c, maxAdv: Math.trunc(v) })} /><span className="hint">普通过帧量超过上限时重测 Seed。过场后需补过帧且超限时直接进入下一轮。</span></div>
         <div className="field"><label htmlFor="hunt-correction-attempts">普通校正最多尝试</label><NumInput id="hunt-correction-attempts" value={c.attempts} {...attemptsRange(cfg.correction.attempts)} suffix="次" onChange={(v) => setC({ ...c, attempts: Math.trunc(v) })} /></div>
         <div className="field"><label>连续失败后</label><Seg value={c.onFail} onChange={(v) => setC({ ...c, onFail: v })} options={[{ v: 'reseed', l: '重测 Seed，留在本轮' }, { v: 'nextRound', l: '直接进入下一轮' }]} /></div>
         {c.onFail === 'reseed' && <div className="field"><label htmlFor="hunt-reseed-attempts">重测 Seed 最多</label><NumInput id="hunt-reseed-attempts" value={c.reseedAttempts} {...attemptsRange(cfg.correction.reseedAttempts)} suffix="次" onChange={(v) => setC({ ...c, reseedAttempts: Math.trunc(v) })} /><span className="hint">本轮只补救一次。连续 5 次测种失败仍会停机。</span></div>}
-        <div className="field"><label>过场预留帧数</label><NumInput value={res} min={0} step={10000} suffix="帧" onChange={setRes} /><span className="hint">{huntTransitionHint(res)}</span></div>
       </div>
     </Modal>
   );
 }
 
 // ════════════════════════════ 运行 ════════════════════════════
-export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (update: HuntDelayUpdate) => Promise<HuntConfig> }) {
+/** 停机后的本次小结：跑了多久、跑完几轮、这一轮用的 delay 和目标，都是玩家回来时先要核对的数。 */
+function EndStats({ task }: { task: TaskView }) {
+  const s = task.summary, past = finishedRounds(task);
+  // 停机时刻以轮次记录为准；一轮都没开始就停下时记录为空，按看到停机的时刻算。
+  const [seenAt] = useState(() => Date.now());
+  const ms = Math.max(0, (s?.endedAt ?? seenAt) - task.startedAt), h = Math.floor(ms / 3_600_000);
+  // 停机的这一轮判出结果才算跑完，手动停止和出错的不算。
+  const ran = [...past, ...(s && ['notShiny', 'shiny', 'reverseGuard'].includes(s.outcome) ? [s] : [])];
+  const missed = ran.filter((r) => r.outcome === 'notShiny').length;
+  const took = h ? [`${h}:${String(Math.floor(ms / 60_000) % 60).padStart(2, '0')}`, '小时'] : [fmtClockSpan(ms), ms < 60_000 ? '秒' : '分'];
+  const items: [string, string, string][] = [
+    ['一共运行', took[0], took[1]],
+    [!ran.length ? '第 1 轮没跑完' : missed === ran.length ? '跑完，都没出闪' : '跑完', String(ran.length), '轮'],
+    [s?.actualDelay !== undefined ? `这一轮的 delay，实测 ${s.actualDelay}` : '这一轮的 delay', s ? fmtInt(s.frozen.delay) : '—', s ? '帧' : ''],
+    [s?.lockedAdv !== undefined ? '目标 Adv' : '还没搜到目标', s?.lockedAdv !== undefined ? fmtInt(s.lockedAdv) : '—', ''],
+  ];
+  return (
+    <>
+      <dl className="bd-stats" data-testid="end-stats">{items.map(([l, v, u]) => <div key={l}><dt>{l}</dt><dd className="num">{v}<small>{u}</small></dd></div>)}</dl>
+      {s?.seed0 && <p className="bd-seeds"><span>这一轮的 Seed</span><Seed v={s.seed0} label="Seed0" /><Seed v={s.seed1} label="Seed1" /></p>}
+    </>
+  );
+}
+
+/** `scripts` 是这次运行开始时冻结的脚本，不传时和已保存的相同；`onConfig` 是运行中去看配置。 */
+export function HuntRun({ cfg, scripts = cfg.scripts, saveDelay, onConfig }: { cfg: HuntConfig; scripts?: HuntConfig['scripts']; onConfig?: () => void; saveDelay: (update: HuntDelayUpdate) => Promise<HuntConfig> }) {
   useRunPage();
   const task = useStore((s) => s.task)!;
   const [delayOpen, setDelayOpen] = useState(false);
@@ -715,8 +566,6 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
   const nextReason = current?.reason ?? (est ? '已按最新设置和样本估算，下轮生效' : undefined);
   const delay = { ...profile, nextEstimate };
   const stopped = task.status === 'stopped';
-  // 锁定后按那只个体显示配色，锁定前看条件是否只要闪光。
-  const shiny = task.locked ? task.locked.shiny !== 'none' : wantsShiny(species, target.groups);
   // 过了触发帧后脚本独占流程、后端不再采样：按距目标的预计时间推算当前 Adv，直到判闪结束。
   const past = !stopped && pastTrigger(task);
   useNow(task.progress ? 100 : 500, !stopped);
@@ -727,11 +576,11 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
     if (taskStopping(task)) return { what: '正在停止', sub: '等待任务确认' };
     // 御三家对话推进到倒计时之前，后端逐段说明正在做什么
     if (task.phase === 'starterDialog' && !task.progress) return { what: task.phaseLabel, sub: task.attempt ? `OCR 确认点 ${task.attempt}/${task.of}` : '' };
-    if (task.phase === 'waitTrigger' || task.phase === 'starterDialog') return { what: starter ? '等待选择时机' : '等待触发帧', sub: starter ? `到点自动按 A → 上 → A${task.attempt ? `，OCR 确认点 ${task.attempt}/${task.of}` : ''}` : `到点运行 ${cfg.scripts.shiny ?? '撞闪脚本'}` };
+    if (task.phase === 'waitTrigger' || task.phase === 'starterDialog') return { what: starter ? '等待选择时机' : '等待触发帧', sub: starter ? `到点自动按 A → 上 → A${task.attempt ? `，OCR 确认点 ${task.attempt}/${task.of}` : ''}` : `到点运行 ${scripts.shiny ?? '撞闪脚本'}` };
     if (task.phase === 'capture') return { what: '捕获 Seed', sub: task.capture ? `数满 ${task.capture.total} 次眨眼后算出 Seed` : '' };
     if (task.phase === 'correction') return { what: '校正推进', sub: task.capture ? `数满 ${task.capture.total} 次眨眼后定位当前帧` : task.phaseLabel };
     if (task.phase === 'reseed') return { what: '补救重测 Seed', sub: task.capture ? `数满 ${task.capture.total} 次眨眼后算出 Seed` : '' };
-    const script = (slot: 'seed' | 'advance' | 'transition' | 'shiny' | 'reverse') => starter ? '运行内置流程' : cfg.scripts[slot] ? `运行 ${cfg.scripts[slot]}` : '';
+    const script = (slot: 'seed' | 'advance' | 'transition' | 'shiny' | 'reverse') => starter ? '运行内置流程' : scripts[slot] ? `运行 ${scripts[slot]}` : '';
     const sub: Partial<Record<typeof task.phase, string>> = {
       seedScript: script('seed'), search: `按 ${target.groups.length} 组条件搜索`, advance: script('advance'), transition: script('transition'), shiny: script('shiny'),
       // SPEC-11/12：普通目标看两段出场文字的间隔，御三家的第二段是战斗按钮，托管与否都一样
@@ -741,12 +590,7 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
   })();
 
   const onFix = useCallback((a: any) => {
-    if (a.kind === 'openThreshold') {
-      dismissTask();
-      setTimeout(() => toast('判闪阈值位于「时序与判闪」', 'info'), 100);
-      return;
-    }
-    if (a.kind === 'pickScript' || a.kind === 'addTarget' || a.kind === 'enterSeed') dismissTask();
+    if (['pickScript', 'addTarget', 'enterSeed', 'openThreshold'].includes(a.kind)) dismissTask();
     requestFix(a);
   }, []);
 
@@ -779,6 +623,7 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
   const skipBefore = fromCorrection ? 1 : 0, pending = fromCorrection && !task.locked && !task.searchSnapshot ? ['search'] : [];
   const tone = task.report ? reportTone(task.report) : '';
   const detail = <button className="btn link sm" onClick={() => setDetailOpen(true)} data-testid="run-detail">本轮详情</button>;
+  const toConfig = !stopped && onConfig && <button className="btn link sm" onClick={onConfig} data-testid="to-config">查看配置</button>;
   // 停在这一阶段时后端记下的提醒（重试、保活失败等）要在主画面上看得到，普通经过在详情和日志里。
   const alert = task.timeline.filter((n) => n.phase === task.phase && (n.kind === 'warn' || n.kind === 'error')).at(-1);
   const now = (() => {
@@ -814,8 +659,8 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
 
   return (
     <div className="live-page" data-testid="hunt-run">
-      <TargetTint id={species} shiny={shiny} />
-      <RunBeads task={task} species={species} bad={tone === 'bad'} need={threshold} steps={steps} skipBefore={skipBefore} pending={pending} facts={results.search} now={now}
+      <TargetTint own id={species} shiny={wantsShiny(species, target.groups)} />
+      <RunBeads task={task} species={species} shiny={wantsShiny(species, target.groups)} bad={tone === 'bad'} need={threshold} steps={steps} skipBefore={skipBefore} pending={pending} facts={results.search} now={now}
         head={(
           <RunHead task={task} title={spName(species)}
             meta={<>
@@ -827,7 +672,8 @@ export function HuntRun({ cfg, saveDelay }: { cfg: HuntConfig; saveDelay: (updat
             </>} />
         )}
         notice={!stopped && <StoppingNote task={task} />}
-        delay={<><FrozenCard task={task} nextEstimate={nextEstimate} nextReason={nextReason} onOpenDelay={() => setDelayOpen(true)} />{detail}</>}
+        delay={<><FrozenCard task={task} nextEstimate={nextEstimate} nextReason={nextReason} onOpenDelay={() => setDelayOpen(true)} />{detail}{toConfig}</>}
+        ended={stopped && <EndStats task={task} />}
         report={task.report && <StopReportCard report={task.report} species={species} onBackToConfig={dismissTask} onFix={onFix} />} />
       {/* 主画面只放一眼要看的，每一步的完整结果、帧数刻度和经过都在这里。 */}
       {detailOpen && (

@@ -16,6 +16,15 @@ export const I = {
   history: ({ s, ...p }: P) => (<svg {...base(s, p)}><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4" /><path d="M12 8v4.5l3 1.8" /></svg>),
   video: ({ s, ...p }: P) => (<svg {...base(s, p)}><rect x="2.5" y="6" width="13.5" height="12" rx="2" /><path d="m16 10.5 5.5-3v9l-5.5-3" /></svg>),
   pad: ({ s, ...p }: P) => (<svg {...base(s, p)}><path d="M7 7h10a5 5 0 0 1 4.6 7l-1.1 2.6a2.3 2.3 0 0 1-3.8.6L14.5 15h-5l-2.2 2.2a2.3 2.3 0 0 1-3.8-.6L2.4 14A5 5 0 0 1 7 7z" /><path d="M7.5 10v3M6 11.5h3M15.5 11h.01M17.5 12.5h.01" /></svg>),
+  /** 小电视。接通后屏幕亮起来（.lit 由所在行按状态上色）。 */
+  tv: ({ s, ...p }: P) => (<svg {...base(s, p)}><path d="M8 2.2 12 6l4-3.8" /><rect x="2.4" y="6" width="19.2" height="13.4" rx="3" /><rect className="lit" x="5.4" y="9" width="13.2" height="7.4" rx="1.3" stroke="none" fill="none" /><path d="M8 22h8" /></svg>),
+  /** 手柄。接通后按键亮起来。 */
+  gamepad: ({ s, ...p }: P) => (<svg {...base(s, p)}><path d="M7.2 5.6h9.6a5 5 0 0 1 4.8 3.7l1.1 5.2a3.1 3.1 0 0 1-5.5 2.5L15.4 15H8.6l-1.8 2a3.1 3.1 0 0 1-5.5-2.5l1.1-5.2a5 5 0 0 1 4.8-3.7z" /><path className="lit-l" d="M8.2 8.2v4M6.2 10.2h4" /><circle className="lit" cx="15" cy="11.6" r="1.35" stroke="none" fill="currentColor" /><circle className="lit" cx="17.5" cy="9" r="1.35" stroke="none" fill="currentColor" /></svg>),
+  /** 游戏卡带：一份存档就是一张插着的卡，标签上是版本的标志。 */
+  cart: ({ s, v, ...p }: P & { v?: string }) => (<svg {...base(s, p)}><path d="M6.4 2.4h9.4L19.6 6v13.4a2.2 2.2 0 0 1-2.2 2.2H6.6a2.2 2.2 0 0 1-2.2-2.2V4.4a2 2 0 0 1 2-2z" /><path d="M9 21.4v-2.2M12 21.4v-2.2M15 21.4v-2.2" />
+    {v === 'BD' ? <path d="m12 5.6 4 4.6-4 5-4-5z" fill="#6cc6ff" stroke="none" /> : v ? <circle cx="12" cy="10.4" r="4" fill={v === 'SP' ? '#ffb1cb' : v === 'FR' ? '#ff7b5a' : '#4fe0ab'} stroke="none" /> : <path d="M8.4 7.4h7.2v6H8.4z" />}</svg>),
+  plug: ({ s, ...p }: P) => (<svg {...base(s, p)}><path d="M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4.5" /></svg>),
+  palette: ({ s, ...p }: P) => (<svg {...base(s, p)}><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-.9 2-1.8 0-1.5-1.3-1.7-1.3-3 0-1 .8-1.7 1.9-1.7h2.2c2.4 0 4.2-1.8 4.2-4.2C21 6.300 17 3 12 3z" /><path d="M7.5 12h.01M9.500 8h.01M14 7.200h.01M17.300 10h.01" strokeWidth="2.6" /></svg>),
   bell: ({ s, ...p }: P) => (<svg {...base(s, p)}><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2.2 2.2 0 0 0 4 0" /></svg>),
   help: ({ s, ...p }: P) => (<svg {...base(s, p)}><circle cx="12" cy="12" r="9" /><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6M12 17h.01" /></svg>),
   play: ({ s, ...p }: P) => (<svg {...base(s, p)}><path d="M7 5.5v13l11-6.5z" fill="currentColor" stroke="none" /></svg>),

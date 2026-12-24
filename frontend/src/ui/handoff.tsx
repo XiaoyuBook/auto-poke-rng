@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { setUi } from '../store';
 import { Sprite } from './common';
 
@@ -7,6 +7,12 @@ export const useDomLayoutEffect = typeof window === 'undefined' ? useEffect : us
 
 /** 同名元素上一次卸载时的位置与时刻，供接手的元素从那里展开。 */
 const lastBoxes = new Map<string, { rect: DOMRect; at: number }>();
+
+/** 画布里的东西不在页面元素的位置上时，由画布说出它最后在哪。 */
+export function leaveFrom(name: string, rect: DOMRect) { canvasBoxes.set(name, { rect, at: performance.now() }); }
+const canvasBoxes = new Map<string, { rect: DOMRect; at: number }>();
+/** 刚离开的那个元素的位置，超过 400 毫秒就算没有。 */
+export function recentBox(name: string) { const last = lastBoxes.get(name); return last && performance.now() - last.at < 400 ? last.rect : undefined; }
 
 /**
  * 同一样东西换到另一个位置时，从旧位置平滑移过去。只做一次变换，不改布局尺寸。
@@ -30,7 +36,10 @@ export function useHandoff<T extends HTMLElement>(name: string) {
         { transformOrigin: '0 0', transform: 'none' },
       ], { duration: 420 * scale, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
     }
-    return () => { lastBoxes.set(name, { rect: el.getBoundingClientRect(), at: performance.now() }); };
+    return () => {
+      const drawn = canvasBoxes.get(name), at = performance.now();
+      lastBoxes.set(name, { rect: drawn && at - drawn.at < 60 ? drawn.rect : el.getBoundingClientRect(), at });
+    };
   }, [name]);
   return { ref, 'data-handoff': name };
 }
@@ -46,4 +55,16 @@ export function useRunPage() {
     setUi({ runPage: true });
     return () => setUi({ runPage: false });
   }, []);
+}
+
+/** 监看栏里视频下方的位置，配置页把设置清单放进来。 */
+let side: HTMLElement | null = null;
+const sideWatch = new Set<() => void>();
+export function setSideSlot(el: HTMLElement | null) { side = el; sideWatch.forEach((f) => f()); }
+export function useSideSlot() {
+  useDomLayoutEffect(() => {
+    setUi({ cfgDock: true });
+    return () => setUi({ cfgDock: false });
+  }, []);
+  return useSyncExternalStore((on) => { sideWatch.add(on); return () => sideWatch.delete(on); }, () => side, () => null);
 }

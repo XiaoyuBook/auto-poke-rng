@@ -11,25 +11,40 @@ const open = async () => {
   return page;
 };
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-const configButton = (page) => button(page, '保存配置');
+const saveButton = (page) => page.getByTestId('save-config');
 const toggle = (page) => page.getByTestId('starter-toggle').getByRole('checkbox');
-const delayButton = (page) => page.getByTestId('delay-btn');
-const dialog = (page) => page.getByRole('dialog');
+const dialog = (page) => page.getByRole('dialog').filter({ visible: true });
 const value = (page, id) => page.locator(id).inputValue();
+const threshold = (page) => page.getByTestId('shiny-num');
+const show = async (page, topic) => {
+  const item = page.locator(`[data-testid=stage-list] [data-topic=${topic}]`);
+  if (await item.getAttribute('aria-expanded') !== 'true') await item.click();
+  await page.getByTestId(`stage-${topic}`).waitFor();
+};
+const setNeed = async (page, seconds) => {
+  await show(page, 'timing');
+  await threshold(page).fill(String(seconds));
+  await threshold(page).press('Enter');
+};
+const need = async (page, seconds) => {
+  await show(page, 'timing');
+  await page.waitForFunction((text) => document.querySelector('[data-testid=shiny-num]').value === text, seconds.toFixed(2));
+};
+/** 有改动时才有「保存」，存好以后它自己消失。 */
 const save = async (page) => {
-  await configButton(page).click();
-  await page.waitForFunction(() => [...document.querySelectorAll('button')].some((node) =>
-    node.textContent?.trim() === '保存配置' && node.disabled) && !document.body.textContent?.includes('有未保存的修改'));
+  await saveButton(page).click();
+  await saveButton(page).waitFor({ state: 'detached' });
 };
 const species = async (page, id) => {
   await page.getByTestId('change-target').click();
   await page.getByTestId('species-search').fill(String(id));
   await page.getByTestId('species-search').press('Enter');
-  await page.getByTestId('target-ok').click();
+  await page.getByTestId('stage-done').click();
 };
 const openDelay = async (page, frames) => {
-  await delayButton(page).getByText(String(frames), { exact: true }).waitFor();
-  await delayButton(page).click();
+  await show(page, 'timing');
+  await page.waitForFunction((text) => document.querySelector('[data-testid=delay-num]').value === text, String(frames));
+  await page.getByTestId('delay-btn').click();
   assert.equal(await value(page, '#hunt-base-delay'), String(frames));
 };
 const resetPage = async (page) => {
@@ -80,14 +95,13 @@ try {
       start: 'capture', loop: { kind: 'count', count: 2 }, shinyThresholdSec: 4, starterShinyThresholdSec: 6.5 };
   });
   await resetPage(run);
-  assert.equal(await value(run, '#hunt-shiny-threshold'), '6.5');
+  await need(run, 6.5);
   await toggle(run).uncheck();
-  assert.equal(await value(run, '#hunt-shiny-threshold'), '4');
-  await run.locator('#hunt-shiny-threshold').fill('0');
-  await run.locator('#hunt-shiny-threshold').press('Tab');
+  await need(run, 4);
+  await setNeed(run, 0);
   await toggle(run).check();
   await save(run);
-  assert.equal(await value(run, '#hunt-shiny-threshold'), '6.5');
+  await need(run, 6.5);
   const saved = await run.evaluate(() => window.__backend.request('hunt.getConfig', {}));
   assert.deepEqual([saved.target.species, saved.starterAuto, saved.shinyThresholdSec, saved.starterShinyThresholdSec], [387, true, 0, 6.5]);
   await run.getByTestId('start').click();
@@ -104,63 +118,71 @@ try {
   await openDelay(run, 72);
   await button(dialog(run), '取消').click();
   await toggle(run).uncheck();
-  assert.equal(await value(run, '#hunt-shiny-threshold'), '0');
+  await need(run, 0);
   await save(run);
   await toggle(run).check();
   await openDelay(run, 72);
   await run.close();
-  // 对齐：原反例为 1411 宽（实机 150% 缩放）时数字框比选择框宽、两列标题错开、开始按钮被挤到下一行；
-  // 选「指定次数」后多出的轮数框又把启动检查挤成省略号。目标横幅右半要与下方右列同宽对齐。
-  for (const width of [900, 1150, 1411, 2000, 2600]) {
-    const view = await browser.newPage({ viewport: { width, height: 900 } });
+  // 键盘：回车点开一项后接着按 Tab 就能改，收起后焦点回到原来那一行。原反例：收起后焦点掉回页面开头，要从头按 Tab。
+  const keys = await open();
+  const focused = () => keys.evaluate(() => { const at = document.activeElement; return at.closest('.hs-body') ? '台面' : at.dataset.topic ?? at.dataset.testid ?? at.tagName; });
+  for (const topic of ['eye', 'scripts', 'timing', 'more']) {
+    for (const how of ['Escape', 'done']) {
+      await keys.locator(`[data-topic=${topic}]`).focus();
+      await keys.keyboard.press('Enter');
+      await keys.getByTestId(`stage-${topic}`).waitFor();
+      assert.equal(await focused(), '台面', `${topic} 打开后焦点跟着上台`);
+      if (how === 'Escape') await keys.keyboard.press('Escape');
+      else { await keys.getByTestId('stage-done').focus(); await keys.keyboard.press('Enter'); }
+      await keys.getByTestId(`stage-${topic}`).waitFor({ state: 'detached' });
+      assert.equal(await focused(), topic, `${topic} 用${how === 'done' ? '「完成」' : ' Esc '}收起后焦点回到清单`);
+    }
+  }
+  await keys.getByTestId('change-target').focus();
+  await keys.keyboard.press('Enter');
+  await keys.getByTestId('stage-target').waitFor();
+  assert.equal(await focused(), '台面', '换精灵时焦点在搜索框');
+  await keys.keyboard.press('Escape');
+  await keys.getByTestId('stage-target').waitFor({ state: 'detached' });
+  assert.equal(await focused(), 'change-target', '收起后焦点回到精灵名');
+  await keys.getByTestId('target-group').first().click();
+  await keys.locator('#hunt-sync-mode').selectOption('noSync');
+  await keys.getByTestId('stage-done').click();
+  await keys.getByRole('button', { name: '队首普通精灵，双表' }).focus();
+  await keys.keyboard.press('Enter');
+  await keys.getByTestId('stage-target').waitFor();
+  assert.equal(await focused(), '台面', '从队首打开时焦点也跟着上台');
+  await keys.close();
+  // 排版：每一项都要在窗口里放得下，超出的部分只能在自己的滚动区里滚，开始按钮始终看得见、字不被截断。
+  // 原反例为 1411 宽（实机 150% 缩放）时开始按钮被挤到下一行、选「指定次数」后启动检查挤成省略号。
+  await Promise.all([[854, 480], [1000, 720], [1150, 900], [1411, 900], [2000, 900], [2600, 900]].map(async ([width, height]) => {
+    const view = await browser.newPage({ viewport: { width, height } });
     await view.goto(`${base}?scene=setup&page=hunt`);
     await view.getByTestId('target-name').waitFor();
-    await view.selectOption('#hunt-sync-mode', 'sync');
     await view.getByTestId('loop-btn').click();
     await view.locator('[data-loop=count]').click();
     assert.equal(await view.locator('#hunt-loop-count').evaluate((input) => input === document.activeElement), true, '选「指定次数」后直接输入轮数');
     await view.locator('#hunt-loop-count').press('Enter');
     await view.locator('.ab-loop-pop').waitFor({ state: 'detached' });
-    const layout = await view.evaluate(() => {
-      const box = (el) => el.getBoundingClientRect();
-      const edges = (el) => [Math.round(box(el).left), Math.round(box(el).right)];
-      const cards = [...document.querySelectorAll('.hunt-cfg .cfg-cols .grp')].map((grp) => ({
-        line: Math.round(box(grp).right - 14),
-        controls: [...grp.querySelectorAll('.lrow > .sel, .lrow > .inp, .lrow > .row, .slot > .lbl + *')].filter((el) => box(el).width > 0).map(edges),
-        ends: [...grp.querySelectorAll('.lrow > .switch, .lrow-chev')].map((el) => Math.round(box(el).right)),
-      }));
-      const heads = Object.fromEntries([...document.querySelectorAll('.hunt-cfg .gsec-t')].map((el) => [el.textContent.replace(/[^\u4e00-\u9fa5]/g, '').slice(0, 5), Math.round(box(el).top)]));
-      const cols = [...document.querySelectorAll('.hunt-cfg .cfg-col')].map((el) => [Math.round(box(el).left), Math.round(box(el).bottom)]);
-      const start = box(document.querySelector('[data-testid=start]'));
-      const seg = box(document.querySelector('.hunt-bar .ab-opts'));
-      const cut = [...document.querySelectorAll('.hunt-bar .ab-t b, .hunt-bar .ab-t small')].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent);
-      return {
-        cards, heads, cols, cut,
-        side: [...document.querySelectorAll('.tgt-side .lrow > .sel')].map(edges),
-        script: edges(document.querySelector('[data-slot=seed] > .lbl + *')),
-        start: [Math.round(start.right), Math.round(start.top), Math.round(start.bottom)], seg: [Math.round(seg.top), Math.round(seg.bottom)],
-        save: Math.round(box(document.querySelector('.hunt-cfg .page-hero .btn:last-child')).right), right: Math.round(box(document.querySelector('.hunt-cfg .cfg-cols')).right),
-      };
-    });
-    for (const card of layout.cards) {
-      for (const [, right] of card.controls) assert.ok(Math.abs(right - card.line) <= 1, `${width}: 控件右缘 ${right} 应在 ${card.line}`);
-      assert.equal(new Set(card.controls.map(([left]) => left)).size <= 1, true, `${width}: 同一卡片控件左缘 ${JSON.stringify(card.controls)}`);
-      for (const right of card.ends) assert.ok(Math.abs(right - card.line) <= 1, `${width}: 开关或箭头右缘 ${right} 应在 ${card.line}`);
+    await view.getByTestId('change-target').click();
+    for (const topic of ['target', 'eye', 'scripts', 'timing', 'more']) {
+      if (topic !== 'target') await show(view, topic);
+      await view.waitForTimeout(700);
+      const layout = await view.evaluate(() => {
+        const box = (el) => el.getBoundingClientRect(), shown = (el) => box(el).width > 0 && box(el).height > 0;
+        const scroller = (el) => { for (let at = el.parentElement; at; at = at.parentElement) if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return true; return false; };
+        const outside = (el) => { const r = box(el); return r.left < -1 || r.right > innerWidth + 1 || ((r.top < -1 || r.bottom > innerHeight + 1) && !scroller(el)); };
+        const cut = [...document.querySelectorAll('.hs-go b, .hs-go small, .hs-list b, .ab-opts button')].filter((el) => shown(el) && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent);
+        return {
+          wide: document.documentElement.scrollWidth - innerWidth,
+          outside: [...document.querySelectorAll('.hs button, .hs input, .hs select, .hs-list button, .hs-go button')].filter((el) => shown(el) && !el.closest('[hidden]') && outside(el)).map((el) => el.dataset.testid ?? el.textContent.slice(0, 12)),
+          start: shown(document.querySelector('[data-testid=start]')), cut,
+        };
+      });
+      assert.deepEqual(layout, { wide: layout.wide > 1 ? '不应横向滚动' : layout.wide, outside: [], start: true, cut: [] }, `${width}×${height} ${topic}`);
     }
-    assert.equal(layout.start[0], layout.right, `${width}: 开始按钮右缘对齐卡片`);
-    assert.equal(layout.save, layout.right, `${width}: 保存按钮右缘对齐卡片`);
-    assert.deepEqual(layout.cut, [], `${width}: 启动检查文字不应被截断`);
-    const [left, right] = layout.cols;
-    if (left[0] === right[0]) { await view.close(); continue; }
-    // 两列：时序与判闪对脚本、眼睛识别对过场与续搜，各自标题同高，最后一排的行数不同（眼睛识别含唤醒开关），底边最多差一行。
-    assert.equal(layout.heads['时序与判闪'], layout.heads['脚本'], `${width}: 时序与判闪、脚本标题应同高`);
-    assert.equal(layout.heads['眼睛识别'], layout.heads['过场与续搜'], `${width}: 眼睛识别、过场与续搜标题应同高`);
-    assert.ok(Math.abs(left[1] - right[1]) <= 45, `${width}: 两列底边 ${left[1]} 与 ${right[1]} 最多差一行`);
-    assert.equal(layout.side.length, 2, `${width}: 队首同步与同步性格应在目标横幅右半`);
-    for (const edge of layout.side) for (const k of [0, 1]) assert.ok(Math.abs(edge[k] - layout.script[k]) <= 1, `${width}: 横幅右半控件 ${edge} 应与右列控件 ${layout.script} 对齐`);
-    assert.ok(layout.start[1] < layout.seg[1] && layout.start[2] > layout.seg[0], `${width}: 开始按钮与起点在同一行`);
     await view.close();
-  }
+  }));
   console.log('Hunt UI checks passed.');
 } finally {
   await browser.close();

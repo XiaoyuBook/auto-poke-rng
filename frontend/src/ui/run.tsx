@@ -202,9 +202,9 @@ export function StopReportCard({ report, species, onBackToConfig, onFix }: { rep
         <div className="report-ic"><Ic s={18} /></div>
         <div className="grow">
           <div className="report-m">
-            运行 <span className="mono">{report.runId}</span> · 第 {report.round} 轮 · 停在「{phaseName(report.phase)}」
-            {report.inputsStopped === true && <> · <span>已停止后续输入</span></>}
-            {report.framePath && <> · <span className="gold" title={report.framePath}>已保存停机帧</span></>}
+            <span className="rm-run">运行 <span className="mono">{report.runId}</span> · 第 {report.round} 轮 · 停在「{phaseName(report.phase)}」</span>
+            {report.inputsStopped === true && <span className="rm-n"><i> · </i>已停止后续输入</span>}
+            {report.framePath && <span className="rm-n gold" title={report.framePath}><i> · </i>已保存停机帧</span>}
           </div>
           <h2>{report.title}</h2>
           <p>{report.detail}</p>

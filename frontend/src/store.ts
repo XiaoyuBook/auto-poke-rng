@@ -83,6 +83,8 @@ export interface SeedEdit {
   baseId: string;
   /** 草稿（新增时 id 为玩家输入的新名称） */
   cfg: SeedConfig;
+  /** 打开弹窗那一刻的内容。关闭时和它相同就直接关，不同才问要不要放弃。 */
+  opened: SeedConfig;
   /** 本次截取、尚未保存的模板；null 表示沿用 baseId 的模板 */
   template: TemplateDraft | null;
   /** 发起编辑的页面与控件位置（同一页可有多个选择器） */
@@ -150,6 +152,8 @@ export interface AppState {
   framing: Framing | null;
   /** SPEC-26/27/9C：切页时只在本窗口保留未保存的定点编辑与原始配置，返回后按最新配置复核。 */
   huntDraft: { saved: HuntConfig; cfg: HuntConfig } | null;
+  /** 任务配置页上改了还没保存的测种参数，按配置文件名存放。 */
+  seedDrafts: import('./lib/seed-drafts').SeedDrafts;
   /** 已保存的 Seed 配置（所有选择器共用同一份） */
   seedConfigs: SeedConfig[];
   /** BDSP 玩家存档；未读取时为 null，读取失败时记录原因 */
@@ -166,16 +170,18 @@ export interface AppState {
   frlgSavesError: string;
   /** 火红叶绿存档整表提交进行中，含义同 `savesBusy`。 */
   frlgSavesBusy: boolean;
+  /** 后端会话的序号。会话重建时加一：重置和回放在同一拍里完成，页面看不到断开，靠它重读各自的数据。 */
+  session: number;
   seedEdit: SeedEdit | null;
   /** 最近一次保存的配置，发起编辑的选择器据此选中新项 */
   seedSaved: { scope: string; baseId: string; id: string; seq: number } | null;
   /** 当前页面 Seed 配置选择器选中的配置，监看画面的眼睛按钮按它预览 ROI；没有选择器的页面为 null。 */
   eyeSeed: { scope: string; id: string } | null;
   /** 需要“就地补齐”的配置项，页面据此打开对应控件并高亮 */
-  fixRequest: { action: FixAction; seq: number } | null;
+  fixRequest: { action: PageFix; seq: number } | null;
   ui: {
     videoOpen: boolean;
-    popover: null | 'video' | 'easycon' | 'notify' | 'help' | 'sample' | 'beacon' | 'game';
+    popover: null | 'video' | 'easycon' | 'notify' | 'help' | 'sample' | 'beacon' | 'game' | 'base';
     modal: null | 'log' | 'update' | 'save' | 'saves' | 'scale' | 'guide' | 'keymap' | 'command';
     logContext?: { runId?: string; round?: number; source?: string };
     pad: boolean;
@@ -189,6 +195,10 @@ export interface AppState {
     game: 'bdsp' | 'frlg' | 'swsh';
     /** 正停在某个运行页上，由 useRunPage 登记。 */
     runPage: boolean;
+    /** 配置页占用监看栏：视频在上，下面放设置清单。 */
+    cfgDock?: boolean;
+    /** 正在挑眼睛：监看画面临时亮出识别框，不改本机偏好。 */
+    eyeShow?: boolean | 'score';
   };
   toasts: Toast[];
   notify: { enabled: boolean; qqEnabled?: boolean };
@@ -275,6 +285,7 @@ const initial: AppState = {
   nav: { page: 'hunt', seq: 0 },
   framing: null,
   huntDraft: null,
+  seedDrafts: {},
   seedConfigs: [],
   saves: null,
   savesError: '',
@@ -283,6 +294,7 @@ const initial: AppState = {
   frlgGames: [],
   frlgSavesError: '',
   frlgSavesBusy: false,
+  session: 0,
   seedEdit: null,
   seedSaved: null,
   eyeSeed: null,
@@ -547,8 +559,11 @@ export function openLog(ctx?: AppState['ui']['logContext']) {
   setState((s) => ({ ui: { ...s.ui, modal: 'log', logContext: ctx, popover: null }, unseenWarn: 0 }));
 }
 
+/** 页面能处理的补齐动作：启动检查给出的，加上停机报告里的「调整判闪阈值」。 */
+type PageFix = FixAction | { kind: 'openThreshold' };
+
 /** 处理“去补齐”，itemId 为可选的预检项标识，决定打开哪个配置槽。 */
-export function requestFix(action: FixAction, itemId?: string) {
+export function requestFix(action: PageFix, itemId?: string) {
   if (action.kind === 'connectVideo') return setUi({ popover: 'video' });
   if (action.kind === 'connectEasyCon') return setUi({ popover: 'easycon' });
   if (action.kind === 'openOcr') return navigate('ocr', { region: action.region });
@@ -627,12 +642,16 @@ export async function saveFrlgSaves(next: FrlgSaves) {
 }
 
 // ───────────── Seed 配置：共享列表、编辑草稿、眼睛画布 ─────────────
+/** 读取测种配置列表。并发调用共用一次请求；会话重建或换了后端后，旧请求的结果不再写入。 */
 export function refreshSeedConfigs() {
-  seedConfigRequest ??= api().request('config.listSeed', {}).then((list) => {
-    setState(() => ({ seedConfigs: list }));
+  if (seedConfigRequest) return seedConfigRequest;
+  const from = api(), session = state.session;
+  const pending: Promise<SeedConfig[]> = from.request('config.listSeed', {}).then((list) => {
+    if (backend === from && state.session === session) setState(() => ({ seedConfigs: list }));
     return list;
-  }).finally(() => { seedConfigRequest = null; });
-  return seedConfigRequest;
+  }).finally(() => { if (seedConfigRequest === pending) seedConfigRequest = null; });
+  seedConfigRequest = pending;
+  return pending;
 }
 
 function copyName(id: string, list: SeedConfig[]) {
@@ -643,18 +662,18 @@ function copyName(id: string, list: SeedConfig[]) {
   }
 }
 
-/** 打开配置编辑。新增时以 baseId 的当前值为起点。 */
+/** 打开配置编辑。新增时以 baseId 的当前值为起点。页面上改过、还没保存的参数一起带进弹窗，从哪个入口打开都一样。 */
 export async function beginSeedEdit(mode: 'create' | 'edit', baseId: string, scope?: string) {
   const list = state.seedConfigs.length ? state.seedConfigs : await refreshSeedConfigs();
   const base = list.find((c) => c.id === baseId);
   if (!base) return toast(`找不到配置 ${baseId}`, 'error');
   if (mode === 'create' && base.locked?.length) return toast('御三家专用配置不能作为新配置的起点', 'warn');
-  const cfg: SeedConfig = structuredClone(base);
+  const cfg: SeedConfig = structuredClone({ ...base, ...state.seedDrafts[baseId] });
   if (mode === 'create') {
     cfg.id = copyName(base.id, list);
     cfg.usedBy = [];
   }
-  setState((s) => ({ seedEdit: { mode, baseId, cfg, template: null, page: s.nav.page, scope: scope ?? `${s.nav.page}.seed`, seq: seedEditSeq++ }, framing: null }));
+  setState((s) => ({ seedEdit: { mode, baseId, cfg, opened: cfg, template: null, page: s.nav.page, scope: scope ?? `${s.nav.page}.seed`, seq: seedEditSeq++ }, framing: null }));
 }
 export function updateSeedEdit(patch: Partial<SeedConfig>) {
   setState((s) => ({ seedEdit: s.seedEdit && { ...s.seedEdit, cfg: { ...s.seedEdit.cfg, ...patch } } }));
@@ -717,7 +736,7 @@ export function cancelSeedEdit() {
  * 供「保存并试测」使用（SPEC-15：试测只用已保存的配置）。
  */
 export async function saveSeedEdit(stay = false): Promise<string | null> {
-  const e = state.seedEdit;
+  const e = state.seedEdit, drafts = state.seedDrafts;
   if (!e) return null;
   const saved = await api().request('config.saveSeed', {
     config: e.cfg,
@@ -731,10 +750,12 @@ export async function saveSeedEdit(stay = false): Promise<string | null> {
     seedConfigs: s.seedConfigs.some((config) => config.id === saved.id)
       ? s.seedConfigs.map((config) => config.id === saved.id ? saved : config)
       : [...s.seedConfigs, saved],
-    seedEdit: !own(s) ? s.seedEdit : stay ? { ...e, mode: 'edit' as const, baseId: saved.id, cfg: structuredClone(saved), template: null } : null,
+    seedEdit: !own(s) ? s.seedEdit : stay ? { ...e, mode: 'edit' as const, baseId: saved.id, cfg: structuredClone(saved), opened: saved, template: null } : null,
     framing: own(s) && !stay ? null : s.framing,
     // SPEC-03/15：旧草稿的保存仍更新共享列表。再次打开相同选择器后不能替新草稿选中旧文件。
     seedSaved: own(s) ? { scope: e.scope, baseId: e.baseId, id: saved.id, seq: Date.now() } : s.seedSaved,
+    // 页面上改过的参数已经随弹窗存进这份配置，新增时存进新的那份、起点不变。保存途中又改过的仍留着。
+    seedDrafts: Object.fromEntries(Object.entries(s.seedDrafts).filter(([id, draft]) => (id !== e.baseId && id !== saved.id) || draft !== drafts[id])),
   }));
   if (!state.seedEdit) api().request('config.previewRoi', { clear: true }).catch(() => {});
   return saved.id;
@@ -900,8 +921,11 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
     case 'sync.reset':
       deviceRevision++;
       padClosedRevision++;
+      seedConfigRequest = null;
       return {
-        ...initial, nav: s.nav, toasts: s.toasts, huntDraft: s.huntDraft,
+        ...initial, session: s.session + 1, nav: s.nav, toasts: s.toasts, huntDraft: s.huntDraft, seedDrafts: s.seedDrafts,
+        // 页面还开着，它登记的测种配置照旧，列表读回来后预览自动续上。
+        eyeSeed: s.eyeSeed,
         ui: { ...s.ui, pad: false }, recordsRevision: s.recordsRevision + 1,
         recordedSeq: s.recordedSeq + 1, logSettings: undefined,
       };
@@ -1143,9 +1167,10 @@ export async function refreshCaptureState(active: () => boolean) {
 
 export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
   // SPEC-9C：同一宿主重连可以重新核对草稿；切换样例或换宿主不能把旧窗口的编辑带入另一份配置。
-  if (backend !== b && state.huntDraft) setState(() => ({ huntDraft: null }));
-  // SPEC-32：存档属于后端。换宿主或样例后重新读取，旧后端迟到的结果不再写入。
+  if (backend !== b && (state.huntDraft || Object.keys(state.seedDrafts).length)) setState(() => ({ huntDraft: null, seedDrafts: {} }));
+  // SPEC-32：存档和测种配置都属于后端。换宿主或样例后重新读取，旧后端迟到的结果不再写入。
   if (backend !== b) {
+    seedConfigRequest = null;
     savesRequest = null;
     savesSaveSeq++;
     if (state.saves || state.savesError || state.savesBusy) setState(() => ({ saves: null, savesError: '', savesBusy: false }));
@@ -1238,7 +1263,7 @@ export function clearEyeSeed(scope: string) {
  */
 export function eyePreviewTarget(s: Pick<AppState, 'ui' | 'connected' | 'devices' | 'seedEdit' | 'framing' | 'task' | 'eyeSeed' | 'seedConfigs'>): { configId: string; roi: Rect; threshold: number } | null {
   if (s.ui.game !== 'bdsp') return null;
-  if (!s.ui.eyeInfo || !s.connected || s.devices.video.status !== 'connected') return null;
+  if (!(s.ui.eyeInfo || s.ui.eyeShow) || !s.connected || s.devices.video.status !== 'connected') return null;
   if (s.seedEdit || s.framing || s.task?.status === 'running' || !s.eyeSeed) return null;
   const cfg = s.seedConfigs.find((c) => c.id === s.eyeSeed!.id);
   return cfg ? { configId: cfg.id, roi: cfg.roi, threshold: cfg.threshold } : null;
@@ -1248,6 +1273,7 @@ export function eyePreviewTarget(s: Pick<AppState, 'ui' | 'connected' | 'devices
  * 在监看画面可见时按 eyePreviewTarget 请求或撤下 ROI 预览。目标变化先撤旧再发新；
  * 撤下时若编辑卡或画布已接管预览则不发清除，避免抹掉它们刚发出的草稿预览。
  */
+let eyePreviews = 0;
 export function useEyePreview(enabled: boolean) {
   const key = useStore((s) => {
     const target = enabled ? eyePreviewTarget(s) : null;
@@ -1256,9 +1282,10 @@ export function useEyePreview(enabled: boolean) {
   useEffect(() => {
     if (!key) return;
     const from = backend;
-    from?.request('config.previewRoi', JSON.parse(key)).catch((error: unknown) => toast(`眼睛识别预览失败：${errorText(error)}`, 'error'));
+    // 监看画面和 TID 页可能同时在用同一份预览：先来的发起，最后走的撤下。
+    if (!eyePreviews++) from?.request('config.previewRoi', JSON.parse(key)).catch((error: unknown) => toast(`眼睛识别预览失败：${errorText(error)}`, 'error'));
     return () => {
-      if (backend !== from || state.seedEdit || state.framing) return;
+      if (--eyePreviews || backend !== from || state.seedEdit || state.framing) return;
       from?.request('config.previewRoi', { clear: true, keepDrafts: true }).catch(() => {});
     };
   }, [key]);

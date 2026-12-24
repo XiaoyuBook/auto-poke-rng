@@ -22,6 +22,7 @@ import { IvPage } from './pages/IvTool';
 import { FrlgPage } from './pages/Frlg';
 import { Modal, useMedia } from './ui/common';
 import { VideoStage } from './ui/VideoStage';
+import { TipLayer } from './ui/TipLayer';
 import type { PreviewPreferences } from './contract/types';
 import { errorText } from './lib/frames';
 import { clampMonitorWidth, createZoomCoalescer, monitorWidthBounds, type ZoomShortcutKey } from './lib/workspace-layout';
@@ -149,12 +150,12 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
     refreshCaptureState(() => active).catch((error: unknown) => { if (active) toast(errorText(error), 'warn'); });
     return () => { active = false; };
   }, [connected]);
-  const { page, modal, framing, videoOpen, game, onRunPage } = useStore((s) => ({ page: s.nav.page, modal: s.ui.modal, framing: !!s.framing, videoOpen: s.ui.videoOpen, game: s.ui.game, onRunPage: s.ui.runPage }), shallow);
+  const { page, modal, framing, videoOpen, game, onRunPage, cfgDock } = useStore((s) => ({ page: s.nav.page, modal: s.ui.modal, framing: !!s.framing, videoOpen: s.ui.videoOpen, game: s.ui.game, onRunPage: s.ui.runPage, cfgDock: !!s.ui.cfgDock }), shallow);
   const wide = useMedia('(min-width: 1180px)');
   const collapsed = useStore((s) => s.preferences?.monitorCollapsed ?? false);
   const savedMonitorWidth = useStore((s) => s.preferences?.monitorWidth);
   // 运行时画面和日志是最直接的证据：监看栏在任何窗口宽度下都停在右侧，不用抽屉。
-  const pinned = wide || onRunPage;
+  const pinned = wide || onRunPage || cfgDock;
   const monitorOpen = pinned ? !collapsed : videoOpen;
   const toggleMonitor = (open: boolean) => {
     if (pinned) void savePreferences({ monitorCollapsed: !open });
@@ -170,7 +171,7 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
   // OCR / 搜图标签大画布占用时只保留一份同源画面：监看栏收成日志栏。
   const surface = mainPreviewSurface(page, monitorOpen, framing);
   const canvasBusy = surface === 'ocr' || surface === 'label';
-  const docked = pinned && monitorOpen;
+  const docked = pinned && (monitorOpen || cfgDock);
   const drawer = !pinned && monitorOpen && !canvasBusy;
   // 监看栏收起时，仅有 OCR / 搜图标签页仍显示实时画布。
   useTauriPreview(surface);
@@ -204,8 +205,9 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
   return (
     <div className={'shell' + (isTauri ? ' tauri-shell' : '')}>
       <Rail onScene={onScene} onPreview={openPreview} />
+      <TipLayer />
       <TopBar onPreview={openPreview} monitorOpen={monitorOpen} onToggleMonitor={() => toggleMonitor(!monitorOpen)} />
-      <div ref={bodyRef} className={'body' + (docked ? ' with-mon' : '') + (docked && canvasBusy ? ' canvas-busy' : '') + (docked && onRunPage ? ' run-body' : '')}>
+      <div ref={bodyRef} className={'body' + (docked ? ' with-mon' : '') + (docked && canvasBusy ? ' canvas-busy' : '') + (docked && (onRunPage || cfgDock) ? ' run-body' : '')}>
         <div className="main-wrap">
           <main className="main" id="main">
             <div className="main-layout">
@@ -230,11 +232,11 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
         </div>
         {docked && (
           <div ref={monWrapRef} className="mon-wrap">
-            <MonResizer bodyRef={bodyRef} monWrapRef={monWrapRef} overrideRef={monOverrideRef} savedWidth={savedMonitorWidth} canvasBusy={canvasBusy} runPage={onRunPage} />
-            <Monitor onPreview={openPreview} logOnly={canvasBusy} onCollapse={() => toggleMonitor(false)} />
+            <MonResizer bodyRef={bodyRef} monWrapRef={monWrapRef} overrideRef={monOverrideRef} savedWidth={savedMonitorWidth} canvasBusy={canvasBusy} runPage={onRunPage || cfgDock} />
+            <Monitor onPreview={openPreview} logOnly={canvasBusy} cfg={cfgDock} hideVideo={!monitorOpen} onCollapse={() => toggleMonitor(false)} />
           </div>
         )}
-        {pinned && !monitorOpen && (
+        {pinned && !monitorOpen && !cfgDock && (
           <button className="mon-tab" onClick={() => toggleMonitor(true)} title="展开监看栏（画面与日志）" data-testid="mon-expand">
             <I.video s={15} />
             <span>画面与日志</span>

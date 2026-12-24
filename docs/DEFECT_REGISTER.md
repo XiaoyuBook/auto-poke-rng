@@ -6,7 +6,7 @@
 
 ## 当前离线状态
 
-[稳定性专项验收](records/STABILITY_VALIDATION.md)在候选 `7a9f694` 记录 415 项，其中历史 190 项、专项 225 项，405 项离线关闭、10 项 P2 暂缓。候选之后另登记并离线关闭 X85（测试工具）、X86（日志设置）、X87（Delay 样本）、X88（运行停止事件）、X89（日志保留文案）、X90（WGC 下载中关闭窗口）、X91（编辑原帧）、X92（眼睛快照）。截至 12-17 共 423 项，413 项离线关闭，9 项按契约变更结案，1 项 P2 暂缓。P0、P1 没有已确认且仍未关闭的条目。硬件列有编号的 321 项仍按实机操作单复测。
+[稳定性专项验收](records/STABILITY_VALIDATION.md)在候选 `7a9f694` 记录 415 项，其中历史 190 项、专项 225 项，405 项离线关闭、10 项 P2 暂缓。候选之后另登记并离线关闭 X85（测试工具）、X86（日志设置）、X87（Delay 样本）、X88（运行停止事件）、X89（日志保留文案）、X90（WGC 下载中关闭窗口）、X91（编辑原帧）、X92（眼睛快照）、X96（测种配置弹窗）。截至 12-17 共 423 项，413 项离线关闭，9 项按契约变更结案，1 项 P2 暂缓。P0、P1 没有已确认且仍未关闭的条目。硬件列有编号的 321 项仍按实机操作单复测。
 
 [X56d、i、j、k、l、m、n、o、p](#x56-自定义过帧脚本的兼容边界) 的 9 项历史误拒按 SPEC-05 契约变更结案。X56a～c、e～h 保留原位曾获支持的修复记录，现也要求前移常量声明。仍暂缓的 [X77](records/STABILITY_VALIDATION.md#x77-同步搜索的去重内存) 是双表全命中时去重集合占用随可达键数量增长。X74 已查明归档参考值回绕，游戏实际体型仍待确认。R02 等已撤回或不成立的结论见下文，不计入总数。
 
@@ -296,6 +296,7 @@ X 的首次复核日期为 12-14，跨日复核另注。无另注时基于 `8290
 |X93m|X 12-17 接口清理 / 06 / P3|无调用的 `Clock::use_frame_hook`、`ActionClock::is_virtual` 和恒真钩子开关增加时钟接口分支|回 V5b 未提交|离线关闭。[时钟接口](../crates/arbiter/src/clock.rs)、[动作时钟](../crates/bdsp_actions/src/timing.rs)及回放用例完成清理|—|
 |X94|X 12-17 性能审计 / 06 / P2|网关 `sync_devices_locked`/`devices_wire` 与 `/live` 每 16 ms 调用 `latest()` 强制物化待解码 MJPG，使按需解码在实机应用中失效（30/60 FPS 仍达约 23/20 次解码/秒）|旧 `69a696b`|离线关闭（`5334dee`）。新增 `FrameMeta` 与 250 ms 节流的 `latest_meta`，[sync_devices_does_not_force_decode_every_pending_mjpg_frame](../crates/bdsp_core_gateway/src/devices/bench.rs) 与 [latest_meta_matches_latest_on_valid_frames_and_throttles_like_status](../crates/video_hub/src/hub.rs) 覆盖反例与属性|—|
 |X95|玩家 12-19 构建未知 / P2|COM7 握手后空闲拔线仍显示绿灯。串口线程无限等作业，连接状态未失效|旧 ≤ dcbc5121|离线关闭。空闲查询原句柄，失联按代撤销。[空闲拔线和重连](../crates/controller_port/tests/easycon.rs)覆盖有无租约且无额外写入|HW-14 待验|
+|X96|玩家 12-24 网页预览与 `10eb456f` 同代码 / 15 / P3|点「+」新增测种配置，什么都没改就点 X、按 Esc 或点弹窗外，弹窗不关，只问是否放弃修改。关闭前把「新增」本身当成了改动|回 f3e771dd|离线关闭。改为与打开时的内容比较。[关闭方式与改动组合](../frontend/src/pages/hunt-review.test.ts)修复前 20 例失败 15 例，含原始反例|随桌面版待验|
 |G1|复审 F3 / 27 / P2|连续切换 OCR、搜图和 OCR 时，空闲页的结束回执晚于新页建会话，第三个会话淘汰仍有在途命令的最旧会话|复审 `review-fix.md`|离线关闭。空闲旧会话的 `endFrameEdit` 回执串入同窗建会话链，在途旧会话继续独立保留。[G1：空闲旧会话结束回执先于新会话，在途旧会话不阻塞首帧](../frontend/src/pages/frame-lease.test.ts)与 `third_same_window_session_evicts_the_oldest_session` 覆盖|—|
 |G2|复审 F4 / 27 / P2|`beginFrameEdit` 建立失败和 `endFrameEdit` 结束失败共用异常处理，非白名单 begin 错误误报结束失败|复审 `review-fix.md`|离线关闭。未建立会话时不发送结束请求也不提示，结束请求自身失败仍提示。[F4：beginFrameEdit 成功但 endFrameEdit 失败时提示结束失败](../frontend/src/desktop/live-preview.test.ts)覆盖错误源|—|
 |G3|复审 F1 / 15 / P2|快照释放回归只发布一帧，最新帧路径可掩盖定格槽已被错误释放|复审 `review-fix.md`|离线关闭。静帧 42 推进到 43 后检查定格协议和最终释放。[late_snapshot_release_cannot_release_replaced_snapshot](../crates/bdsp_core_gateway/src/devices/retention_tests.rs)与 `pinned_snapshot_remains_available_after_latest_advances` 覆盖|—|

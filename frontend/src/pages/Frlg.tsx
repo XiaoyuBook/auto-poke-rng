@@ -512,7 +512,7 @@ export function FrlgPage() {
     ]} />;
   return (
     <div className="page hunt-cfg frlg-cfg" data-testid="frlg-page">
-      <TargetTint id={requestId > 0 ? requestId : undefined} shiny={wantShiny} />
+      <TargetTint own id={requestId > 0 ? requestId : undefined} shiny={wantShiny} />
       <div className="page-hero">
         <div className="page-hero-t">
           <h1>一键乱数</h1>
@@ -779,7 +779,7 @@ function FrlgRun({ tint, shiny, tile, title, meta, stopping, stopControl, steps 
   useRunPage();
   return (
     <div className="live-page" data-testid="frlg-page">
-      <TargetTint id={tint} shiny={shiny} />
+      <TargetTint own id={tint} shiny={shiny} />
       <div className="run-view" data-testid="frlg-live">
         <header className={'run-head' + (stopping ? ' stopping' : '')}>
           <div className="run-head-r">{tile}<div className="run-head-t"><h1>{title}</h1><div className="run-meta">{meta}</div></div>{stopControl}</div>

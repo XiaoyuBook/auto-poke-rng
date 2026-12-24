@@ -2,12 +2,14 @@ import { errorText } from '../lib/frames';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { NamingResult, PreflightItem, TidConfig, TidRow } from '../contract/types';
 import { TidIdTable, TidRows, type TidTableSeed } from './TidIdTable';
-import { api, clearFix, dismissTask, missingRequired, preflightItems, taskStopping, requestFix, toast, useStore, shallow, navigate, openLog } from '../store';
+import { api, clearEyeSeed, clearFix, setEyeSeed, setUi, useEyePreview, dismissTask, missingRequired, preflightItems, taskStopping, requestFix, toast, useStore, shallow, navigate, openLog } from '../store';
 import { I, Spinner } from '../ui/icons';
 import { HintIcon, Modal, NumInput, rowKey, Seg, TargetTint, useHoverPin } from '../ui/common';
 import { LoopPicker } from './Hunt';
 import { ScriptPicker } from '../ui/ScriptPicker';
-import { SeedConfigField } from '../ui/SeedConfigEditor';
+import { useSeedConfigs } from '../ui/SeedConfigEditor';
+import { SeedMatch, SeedPick } from '../ui/SeedPick';
+import { draftsOf, dropSeedDrafts, saveSeedDrafts } from '../lib/seed-drafts';
 import { fmtDateTime, fmtDuration, fmtInt, tid6 } from '../lib/format';
 import { useRunPage } from '../ui/handoff';
 import { ActiveStep, PhaseClock, PhasePace, PhaseTrail, RecentRounds, RunFlow, RunHead, TID_FLOW } from '../ui/RunFlow';
@@ -84,13 +86,15 @@ export function TidPage() {
   };
   // SPEC-22/9C：主动保存与启动各提交一次，只有网关确认后才更新已保存快照。
   // 切页再回来仍可等待同一次提交，期间新编辑的草稿继续保留未保存标记。
-  const submit = async (command: 'tid.saveConfig' | 'tid.start', config: TidConfig) => {
-    if (savePending) return savePending;
+  // `before` 是提交前要先写好的测种参数，和提交占同一把锁：写到一半时点别的按钮不能插进来，也不能拿到这一次的结果当成自己的。
+  const submit = async (command: 'tid.saveConfig' | 'tid.start' | null, config: TidConfig, before?: () => Promise<unknown>) => {
+    if (savePending) throw new Error('上一次保存还没完成，请稍候再试。');
     setSaving(true);
-    const pending = api().request(command, { config }).then(() => {
+    const send = () => command ? api().request(command, { config }).then(() => {
       saved = config;
       setPersisted(config);
-    }).finally(() => {
+    }) : Promise.resolve();
+    const pending = (before ? before().then(send) : send()).finally(() => {
       savePending = null;
       setSaving(false);
     });
@@ -111,16 +115,35 @@ export function TidPage() {
     {loadError ? <div className="callout warn" role="alert">{loadError}<button className="btn sm" onClick={() => { setLoadError(''); setAttempt((value) => value + 1); }}>重试</button></div> : <Spinner />}
   </div>;
   return <TidConfigView cfg={cfg} setCfg={updateDraft} tabs={tabs} submit={submit} saving={saving}
-    dirty={cfg !== persisted} onStarted={() => setView('run')} />;
+    dirty={cfg !== persisted} drop={() => persisted && updateDraft(persisted)} onStarted={() => setView('run')} />;
 }
 
-function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty, onStarted }: {
+/** 选测种配置并看它认不认得出。TID 测种固定按小卡比兽眨 64 次推算，后端只用眼睛模板、范围和阈值，所以这里只有阈值可改。 */
+function TidSeed({ id, start, onPick }: { id: string; start: TidConfig['start']; onPick: (id: string) => void }) {
+  // 从别的页面过来或直接打开这一页，都要读得到列表。
+  const list = useSeedConfigs(), base = list.find((c) => c.id === id);
+  const need = useStore((s) => s.seedDrafts[id]?.threshold) ?? base?.threshold ?? 0;
+  useEffect(() => { setEyeSeed('tid.seed', id); return () => clearEyeSeed('tid.seed'); }, [id]);
+  // 只要分数，不推近监看画面：玩家在这一页要看的是游戏停在哪里。
+  useEffect(() => { setUi({ eyeShow: 'score' }); return () => setUi({ eyeShow: false }); }, []);
+  useEyePreview(true);
+  return (
+    <>
+      <div className="lrow seed-pick"><SeedPick id={id} kinds={['tid']} list={list} scope="tid.seed" testId="tid-config" label="测种配置" onPick={onPick} /></div>
+      <div className="lrow"><SeedMatch base={base} id={id} need={need} calm={start === 'script' ? '现在的画面认不出，到小卡比兽眨眼时再看' : undefined} /></div>
+    </>
+  );
+}
+
+function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty: cfgDirty, drop, onStarted }: {
   cfg: TidConfig;
   setCfg: (config: TidConfig) => void;
   tabs: ReactNode;
-  submit: (command: 'tid.saveConfig' | 'tid.start', config: TidConfig) => Promise<void>;
+  submit: (command: 'tid.saveConfig' | 'tid.start' | null, config: TidConfig, before?: () => Promise<unknown>) => Promise<void>;
   saving: boolean;
   dirty: boolean;
+  /** 退回已保存的配置。 */
+  drop: () => void;
   onStarted: () => void;
 }) {
   const [preflight, setPreflight] = useState<PreflightItem[]>([]);
@@ -135,6 +158,7 @@ function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty, onStarted }: 
   const updateInput = (value: string) => { targetInput = value; setInput(value); };
   const activeRun = useStore((s) => s.task?.kind === 'tid' && s.task.status !== 'stopped');
   const seedConfigs = useStore((s) => s.seedConfigs);
+  const drafts = draftsOf('tid', useStore((s) => s.seedDrafts)), seedDirty = Object.keys(drafts).length > 0, dirty = cfgDirty || seedDirty;
   const [focus, setFocus] = useState<{ slot: string; seq: number } | null>(null);
   const [starting, setStarting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -176,7 +200,8 @@ function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty, onStarted }: 
     setStarting(true);
     try {
       // SPEC-LOCK/22：预检通过后键盘接管仍可能失败，不能提前覆盖玩家的目标池和脚本。
-      await submit('tid.start', cfg);
+      // SPEC-15：只写回这次要用的那份测种配置，写不进去就不启动。
+      await submit('tid.start', cfg, seedDirty ? () => saveSeedDrafts('tid', [cfg.seedConfigId]) : undefined);
       onStarted();
     } catch (error) {
       toast(errorText(error), 'error');
@@ -194,9 +219,9 @@ function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty, onStarted }: 
         <div className="page-hero-t"><h1>TID 乱数</h1></div>
         {tabs}
         <span className="sp" />
-        {dirty && <span className="tag link">有未保存的修改</span>}
+        {dirty && <button className="btn ghost sm" data-testid="tid-drop" disabled={saving || starting} onClick={() => { drop(); dropSeedDrafts(...Object.keys(drafts)); }}>放弃</button>}
         <button className="btn sm" data-testid="tid-save" disabled={!dirty || saving || starting} onClick={() => {
-          void submit('tid.saveConfig', cfg).then(() => toast('已保存 TID 配置', 'good')).catch((error: unknown) => toast(errorText(error), 'error'));
+          void submit(cfgDirty ? 'tid.saveConfig' : null, cfg, seedDirty ? () => saveSeedDrafts('tid') : undefined).then(() => toast('已保存 TID 配置', 'good')).catch((error: unknown) => toast(errorText(error), 'error'));
         }}>{saving && !starting ? <Spinner /> : <I.save s={13} />}保存配置</button>
       </div>
       {activeRun && <div className="callout" style={{ marginBottom: 12 }}>当前运行使用启动时冻结的配置。保存的修改将在下次启动时生效。</div>}
@@ -258,9 +283,9 @@ function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty, onStarted }: 
 
         <div className="cfg-col">
           <section className="gsec">
-            <h2 className="gsec-t">眼睛识别</h2>
+            <h2 className="gsec-t">测种配置<HintIcon>TID 测种只用到眼睛模板、眼睛范围和阈值。NPC 数和时序参数只对定点有用，这里不用填。</HintIcon></h2>
             <div className={'grp' + (miss.some((m) => m.id === 'seedConfig') ? ' missing' : '')}>
-              <SeedConfigField layout="rows" scope="tid.seed" label="TID Seed 配置" value={cfg.seedConfigId} kinds={['tid']} onChange={(id) => set({ seedConfigId: id })} testId="tid-config" />
+              <TidSeed id={cfg.seedConfigId} start={cfg.start} onPick={(id) => set({ seedConfigId: id })} />
               <div className="lrow">
                 {rowKey(<label htmlFor="tid-wake">采集前唤醒画面</label>, '自动测种前先按一次 L，等 1 秒画面变亮后再识别眼睛，避免暗屏被误判成闭眼。')}
                 <input id="tid-wake" className="switch" type="checkbox" checked={cfg.wakeBeforeCapture !== false} onChange={(e) => set({ wakeBeforeCapture: e.target.checked })} data-testid="tid-wake-before-capture" />
