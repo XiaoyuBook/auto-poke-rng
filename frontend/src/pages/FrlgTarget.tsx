@@ -1,16 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { TargetTile } from '../ui/handoff';
 import type { FrlgOptions, FrlgPlanRequest } from '../contract/types';
 import { STATS_SHORT } from '../data/game';
-import { Modal, NumInput, Seg, Sprite } from '../ui/common';
+import { NumInput, Seg, Sprite } from '../ui/common';
 import { I } from '../ui/icons';
 import { NATURE_HINT, SearchSelect, type SSOption } from '../ui/SearchSelect';
 import { SpeciesPicker } from '../ui/SpeciesPicker';
 
-/**
- * 火红叶绿一键乱数的目标卡与目标弹窗。版式与珍钻复刻的定点配置相同：
- * 卡片只显示当前精灵与条件，「修改」打开弹窗，一次选好遭遇方式、地点、精灵与条件。
- */
+/** 火红叶绿一键乱数的目标：遭遇方式、地点、精灵与条件，铺在舞台上改，改动立即写回搜索请求。 */
 
 export const STATIC_LABEL: Record<string, string> = {
   Starter: '御三家', Fossil: '化石', Gift: '赠送', GameCorner: '游戏城', Stationary: '定点', Legend: '传说', Event: '配信', Roaming: '游走',
@@ -56,7 +52,7 @@ export function frlgLocationPatch(options: Catalog, ver: 'fr' | 'lg', location: 
 }
 
 /**
- * 目标弹窗里的候选：定点按类别分组列出该版本全部目标；野生列出当前地点各遇敌方式下的宝可梦。
+ * 可选的目标：定点按类别分组列出该版本全部目标；野生列出当前地点各遇敌方式下的宝可梦。
  * 同一宝可梦出现在多个类别时各占一项（值里带类别）。
  */
 export function frlgTargetOptions(options: Pick<FrlgOptions, 'statics' | 'wild' | 'species' | 'speciesZh'>, ver: 'fr' | 'lg', wild: boolean, location: string): SSOption<string>[] {
@@ -130,63 +126,79 @@ function activeKeys(f: FilterFields): FilterKey[] {
   return on;
 }
 
-/** 目标弹窗编辑的全部字段。 */
-type TargetDraft = FilterFields & FrlgTargetPatch;
+/** 目标面板能改的全部字段。 */
+type TargetFields = FilterFields & FrlgTargetPatch;
+
+/** 去掉和现在一样的字段。写回请求会作废已经搜好的方案，点到原来的选项不算改动。 */
+export function changedFields<T extends object>(now: T, patch: Partial<T>): Partial<T> {
+  const same = (a: unknown, b: unknown) => (typeof b === 'boolean' ? !!a === b : JSON.stringify(a) === JSON.stringify(b));
+  return Object.fromEntries(Object.entries(patch).filter(([key, value]) => !same(now[key as keyof T], value))) as Partial<T>;
+}
+
+/** 目标在哪里遇到：定点写类别，野生写地点和遇敌方式。 */
+export function targetPlace(options: Pick<FrlgOptions, 'locationZh'>, t: Pick<FrlgPlanRequest, 'method' | 'location' | 'category'>) {
+  return isWild(t.method) ? `${options.locationZh[t.location] ?? t.location}${WILD_LABEL[t.category] ?? t.category}` : STATIC_LABEL[t.category] ?? t.category;
+}
 
 /**
- * 目标弹窗：左边选遭遇方式、地点与精灵，右边设条件；条件关掉即恢复「不限」。确定时一次写回搜索请求，
- * 取消不改动。只有一组条件（原版搜索只接受一组），全部满足才算命中。
+ * 目标与条件。左页选遭遇方式、地点与精灵，右页设条件；条件关掉即恢复「不限」。
+ * 只有一组条件（原版搜索只接受一组），全部满足才算命中。
  */
-function FrlgTargetDialog({ value, options, ver, natureZh, direct, onChange, onClose }: {
-  value: TargetDraft; options: FrlgOptions; ver: 'fr' | 'lg'; natureZh: Record<string, string>;
-  /** 正在使用指定 Seed 与帧数，此时不能筛三节形态 */
-  direct: boolean;
-  onChange: (patch: TargetDraft) => void; onClose: () => void;
+export function FrlgTargetPanel({ at, setAt, value, options, ver, natureZh, onChange }: {
+  /** 现在看的是精灵还是条件 */
+  at: 'species' | 'conds'; setAt: (at: 'species' | 'conds') => void;
+  value: FrlgPlanRequest; options: FrlgOptions; ver: 'fr' | 'lg'; natureZh: Record<string, string>;
+  /** 只回报真正改动过的字段；没有改动时不调用 */
+  onChange: (patch: Partial<TargetFields>) => void;
 }) {
-  const [f, setF] = useState<TargetDraft>(value);
-  const [on, setOn] = useState<FilterKey[]>(() => activeKeys(value));
-  const wild = isWild(f.method);
-  const zh = (name: string) => options.speciesZh[name] ?? name;
+  // 打开了、还没选值的条件。没选值按「不限」提交，摘要里也不写。
+  const [opened, setOpened] = useState<FilterKey[]>([]);
+  const f = value, wild = isWild(f.method), wall = at === 'species';
+  const active = activeKeys({ ...f, dunsparceThreeSegment: !!f.dunsparceThreeSegment }), on = [...active, ...opened];
   const id = options.species.indexOf(f.pokemon);
   const abilities = id > 0 ? options.abilities[id] ?? [] : [];
-  const dunsparce = wild && f.pokemon === 'Dunsparce' && !direct;
+  // 指定 Seed 与帧数时没有搜索，不能筛三节形态。
+  const dunsparce = wild && f.pokemon === 'Dunsparce' && !f.directMode;
   const targets = useMemo(() => frlgTargetOptions(options, ver, wild, f.location), [options, ver, wild, f.location]);
   const locations = useMemo(() => {
     const seen = new Set<string>();
     return (options.wild[ver] ?? []).filter((row) => !seen.has(row.location) && seen.add(row.location))
       .map((row) => ({ value: row.location, label: options.locationZh[row.location] ?? row.location, hint: row.location, keywords: row.location }));
   }, [options, ver]);
+  const set = (patch: Partial<TargetFields>) => {
+    const diff = changedFields(f, patch);
+    if (Object.keys(diff).length) onChange(diff);
+  };
   const setTarget = (patch: Partial<FrlgTargetPatch>) => {
-    setF({ ...f, ...patch });
-    setOn(on.filter((k) => k !== 'ability' && k !== 'dunsparce'));
+    set(patch);
+    setOpened(opened.filter((k) => k !== 'ability' && k !== 'dunsparce'));
   };
   const keys = FILTER_KEYS.filter(({ k }) => k !== 'dunsparce' || dunsparce);
-  const fresh: Record<FilterKey, Partial<FilterFields>> = {
-    shiny: { shiny: 'Star/Square' }, nature: {}, gender: {}, ability: {}, iv: {}, hiddenType: {}, dunsparce: { dunsparceThreeSegment: true },
-  };
+  const fresh: Partial<Record<FilterKey, Partial<FilterFields>>> = { shiny: { shiny: 'Star/Square' }, dunsparce: { dunsparceThreeSegment: true } };
   const cleared: Record<FilterKey, Partial<FilterFields>> = {
     shiny: { shiny: 'Any' }, nature: { nature: 'Any' }, gender: { gender: 'Any' }, ability: { ability: 'Any' },
     iv: { ivMin: [0, 0, 0, 0, 0, 0], ivMax: [31, 31, 31, 31, 31, 31] }, hiddenType: { hiddenType: 'Any' }, dunsparce: { dunsparceThreeSegment: false },
   };
   const toggle = (k: FilterKey) => {
-    if (on.includes(k)) { setOn(on.filter((x) => x !== k)); setF({ ...f, ...cleared[k] }); }
-    else { setOn([...on, k]); setF({ ...f, ...fresh[k] }); }
+    const close = on.includes(k);
+    setOpened(close ? opened.filter((x) => x !== k) : [...opened, k]);
+    set(close ? cleared[k] : fresh[k] ?? {});
   };
-  const chips = <V extends string>(current: string, values: readonly V[], text: (v: V) => string, set: (v: V) => void, hint?: (v: V) => string | undefined) => (
+  const chips = <V extends string>(current: string, values: readonly V[], text: (v: V) => string, pick: (v: V) => void, hint?: (v: V) => string | undefined) => (
     <div className="row wrap fm-chips">
       {values.map((v) => (
-        <button key={v} type="button" className={'btn xs' + (current === v ? ' on' : '')} aria-pressed={current === v} title={hint?.(v)} onClick={() => set(v)}>{text(v)}</button>
+        <button key={v} type="button" className={'btn xs' + (current === v ? ' on' : '')} aria-pressed={current === v} title={hint?.(v)} onClick={() => pick(v)}>{text(v)}</button>
       ))}
     </div>
   );
-  const setIv = (which: 'ivMin' | 'ivMax', i: number, v: number) => setF({ ...f, [which]: f[which].map((x, j) => (j === i ? v : x)) });
+  const setIv = (which: 'ivMin' | 'ivMax', i: number, v: number) => set({ [which]: f[which].map((x, j) => (j === i ? v : x)) });
   const sections: Record<FilterKey, () => ReactNode> = {
-    shiny: () => <Seg value={f.shiny} onChange={(shiny) => setF({ ...f, shiny })} label="异色"
+    shiny: () => <Seg value={f.shiny} onChange={(shiny) => set({ shiny })} label="异色"
       options={options.shinyFilters.filter((v) => v !== 'Any').map((v) => ({ v, l: SHINY_FILTER_LABEL[v] ?? v }))} />,
-    nature: () => chips(f.nature, options.natures, (v) => natureZh[v] ?? v, (nature) => setF({ ...f, nature }), (v) => NATURE_HINT[natureZh[v]]),
-    gender: () => <Seg value={f.gender} onChange={(gender) => setF({ ...f, gender })} label="性别" options={options.genders.map((v) => ({ v, l: GENDER_LABEL[v] ?? v }))} />,
+    nature: () => chips(f.nature, options.natures, (v) => natureZh[v] ?? v, (nature) => set({ nature }), (v) => NATURE_HINT[natureZh[v]]),
+    gender: () => <Seg value={f.gender} onChange={(gender) => set({ gender })} label="性别" options={options.genders.map((v) => ({ v, l: GENDER_LABEL[v] ?? v }))} />,
     ability: () => abilities.length
-      ? <Seg value={f.ability} onChange={(ability) => setF({ ...f, ability })} label="特性" options={abilities.map((v) => ({ v, l: options.abilityZh[v] ?? v }))} />
+      ? <Seg value={f.ability} onChange={(ability) => set({ ability })} label="特性" options={abilities.map((v) => ({ v, l: options.abilityZh[v] ?? v }))} />
       : <span className="fm-hint">这只宝可梦没有可选的特性。</span>,
     iv: () => (
       <div className="statgrid">
@@ -202,131 +214,57 @@ function FrlgTargetDialog({ value, options, ver, natureZh, direct, onChange, onC
         ))}
       </div>
     ),
-    hiddenType: () => chips(f.hiddenType, options.hiddenTypes, (v) => TYPE_LABEL[v] ?? v, (hiddenType) => setF({ ...f, hiddenType })),
+    hiddenType: () => chips(f.hiddenType, options.hiddenTypes, (v) => TYPE_LABEL[v] ?? v, (hiddenType) => set({ hiddenType })),
     dunsparce: () => <span className="fm-hint">只保留 PID 为 100 的倍数、能进化为三节形态的土龙弟弟。</span>,
   };
   const hints: Partial<Record<FilterKey, string>> = { iv: '每项 0–31', nature: '选一种', hiddenType: '选一种属性' };
-  // 打开了但还没选值的单选项按「不限」处理，摘要与提交保持一致。
-  const preview = frlgFilterParts({ ...f } as FrlgPlanRequest, natureZh, options.abilityZh);
+  const tab = (here: boolean, text: string, go: () => void, test: string) => <button type="button" role="tab" aria-selected={here} className={here ? 'on' : ''} onClick={go} data-testid={test}>{text}</button>;
   return (
-    <Modal
-      className="tgd"
-      title="目标与条件"
-      onClose={onClose}
-      width={960}
-      height="min(720px, 100%)"
-      footer={
-        <>
-          <span className="dim ellipsis tgd-sum" title={preview.map((p) => p.text).join('、')}>{preview.map((p) => p.text).join('、')}</span>
-          <button className="btn ghost" onClick={onClose}>取消</button>
-          <button className="btn primary" disabled={!f.pokemon} onClick={() => { onChange(f); onClose(); }} data-testid="frlg-target-ok">确定</button>
-        </>
-      }
-    >
-      <SpeciesPicker
-        key={`${wild}|${f.location}`}
-        value={targetValue(f.category, f.pokemon)}
-        options={targets}
-        onChange={(v) => setTarget({ ...parseTargetValue(v), ...RESET })}
-        label="目标宝可梦"
-        testId="frlg-pokemon"
-        head={
-          <>
-            <Seg value={wild ? 'wild' : 'static'} onChange={(kind) => { if ((kind === 'wild') !== wild) setTarget(frlgKindPatch(options, ver, kind)); }} options={[{ v: 'static', l: '定点' }, { v: 'wild', l: '野生' }]} label="遭遇方式" />
-            {wild && <div><SearchSelect value={f.location} options={locations} onChange={(location) => setTarget(frlgLocationPatch(options, ver, location))} placeholder="地点名称" testId="frlg-location" ariaLabel="地点" width="100%" /></div>}
-          </>
-        }
-      />
-      <div className="tgd-main">
-        <div className="tgd-head">
-          <span className="tgt-tile">{id > 0 ? <Sprite id={id} label={zh(f.pokemon)} shiny={f.shiny !== 'Any'} /> : <I.target s={18} />}</span>
-          <div className="lrow-k">
-            <b className="tgt-name" data-testid="frlg-dialog-target">{f.pokemon ? zh(f.pokemon) : '未选择目标'}</b>
-            <small className="num">{targetMeta(options, f)}</small>
-          </div>
-        </div>
-      <div className="fm" data-testid="frlg-filter-modal">
-        <div className="fm-keys" role="group" aria-label="筛选项">
-          {keys.map(({ k, label }) => {
-            const active = on.includes(k);
-            return (
-              <button key={k} type="button" className={'fm-key' + (active ? ' on' : '')} aria-pressed={active} onClick={() => toggle(k)} data-filter={k}>
-                {active ? <I.check s={12} /> : <I.plus s={12} />}{label}
-              </button>
-            );
-          })}
-        </div>
-        {on.length === 0 && <p className="fm-empty">还没有启用条件，会搜到范围内最快能到的任意个体。点上方的条件开始筛选。</p>}
-        {keys.filter(({ k }) => on.includes(k)).map(({ k, label }) => (
-          <div key={k} className="fm-sec" data-sec={k}>
-            <div className="fm-sec-h"><b>{label}</b>{hints[k] && <span className="fm-hint num">{hints[k]}</span>}</div>
-            {sections[k]()}
-          </div>
-        ))}
+    <div className="hs-tgt" data-testid="frlg-target">
+      <div className="hs-tabs">
+        <div className="hs-tabl" role="tablist" aria-label="目标">
+          {tab(wall, '精灵', () => setAt('species'), 'frlg-tab-species')}
+          {tab(!wall, '条件', () => setAt('conds'), 'frlg-tab-conds')}
         </div>
       </div>
-    </Modal>
-  );
-}
-
-/** 图鉴号、地点与类别（遇敌方式），目标卡和弹窗共用。 */
-function targetMeta(options: FrlgOptions, t: Pick<FrlgPlanRequest, 'method' | 'pokemon' | 'location' | 'category'>) {
-  const id = options.species.indexOf(t.pokemon);
-  const place = isWild(t.method) ? `${options.locationZh[t.location] ?? t.location} · ${WILD_LABEL[t.category] ?? t.category}` : STATIC_LABEL[t.category] ?? t.category;
-  return `${id > 0 ? `#${String(id).padStart(3, '0')} · ` : ''}${place}`;
-}
-
-/** 目标卡：左半精灵与「修改」，右半当前条件。 */
-export function FrlgTargetEditor({ options, request, ver, natureZh, onChange }: {
-  options: FrlgOptions;
-  request: FrlgPlanRequest;
-  ver: 'fr' | 'lg';
-  natureZh: Record<string, string>;
-  /** 弹窗确定后回报改动过的字段；没有改动时不调用 */
-  onChange: (patch: Partial<TargetDraft>) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const zh = (name: string) => options.speciesZh[name] ?? name;
-  const id = options.species.indexOf(request.pokemon);
-  const parts = frlgFilterParts(request, natureZh, options.abilityZh);
-  const value: TargetDraft = {
-    method: request.method, location: request.location, category: request.category, pokemon: request.pokemon,
-    shiny: request.shiny, nature: request.nature, gender: request.gender, ability: request.ability, hiddenType: request.hiddenType,
-    ivMin: request.ivMin, ivMax: request.ivMax, dunsparceThreeSegment: !!request.dunsparceThreeSegment,
-  };
-  return (
-    <>
-      <div className="grp tgt" data-testid="frlg-target">
-        <div className="tgt-band split">
-          <div className="lrow tgt-sp">
-            {id > 0 ? <TargetTile className="tgt-tile" id={id} label={zh(request.pokemon)} shiny={!request.directMode && request.shiny !== 'Any'} /> : <span className="tgt-tile"><I.target s={18} /></span>}
-            <div className="lrow-k">
-              <b className="tgt-name" data-testid="frlg-target-name">{request.pokemon ? zh(request.pokemon) : '未选择目标'}</b>
-              <small className="num">{targetMeta(options, request)}</small>
+      {wall ? (
+        <SpeciesPicker
+          key={`${wild}|${f.location}`}
+          value={targetValue(f.category, f.pokemon)}
+          options={targets}
+          onChange={(v) => setTarget({ ...parseTargetValue(v), ...RESET })}
+          label="目标宝可梦"
+          testId="frlg-pokemon"
+          head={
+            <div className="fs-where">
+              <Seg value={wild ? 'wild' : 'static'} onChange={(kind) => { if ((kind === 'wild') !== wild) setTarget(frlgKindPatch(options, ver, kind)); }} options={[{ v: 'static', l: '定点' }, { v: 'wild', l: '野生' }]} label="遭遇方式" />
+              {wild && <SearchSelect value={f.location} options={locations} onChange={(location) => setTarget(frlgLocationPatch(options, ver, location))} placeholder="地点名称" testId="frlg-location" ariaLabel="地点" width="100%" />}
             </div>
-            <button className="btn sm" onClick={() => setEditing(true)} aria-label="修改目标与条件" data-testid="frlg-change-target"><I.sliders s={13} />修改</button>
-          </div>
-          <div className="tgt-side">
-            <dl className="tgt-conds" data-testid="frlg-filter">
-              {parts.map((p) => (
-                <div key={p.k}><dt>{p.label}</dt><dd className={p.k === 'shiny' && request.shiny !== 'Any' ? 'gold' : undefined}>{p.k === 'shiny' && request.shiny === 'Any' ? '不限' : p.text}</dd></div>
-              ))}
-            </dl>
+          }
+        />
+      ) : (
+        <div className="hs-fm">
+          <div className="fm" data-testid="frlg-filter">
+            <div className="fm-keys" role="group" aria-label="筛选项">
+              {keys.map(({ k, label }) => {
+                const here = on.includes(k);
+                return (
+                  <button key={k} type="button" className={'fm-key' + (here ? ' on' : '')} aria-pressed={here} onClick={() => toggle(k)} data-filter={k}>
+                    {here ? <I.check s={12} /> : <I.plus s={12} />}{label}
+                  </button>
+                );
+              })}
+            </div>
+            {on.length === 0 && <p className="fm-empty">还没有启用条件，会搜到范围内最快能到的任意个体。点上方的条件开始筛选。</p>}
+            {keys.filter(({ k }) => on.includes(k)).map(({ k, label }) => (
+              <div key={k} className="fm-sec" data-sec={k}>
+                <div className="fm-sec-h"><b>{label}</b>{hints[k] && <span className="fm-hint num">{hints[k]}</span>}</div>
+                {sections[k]()}
+              </div>
+            ))}
           </div>
         </div>
-      </div>
-      {editing && (
-        <FrlgTargetDialog
-          value={value}
-          options={options}
-          ver={ver}
-          natureZh={natureZh}
-          direct={!!request.directMode}
-          // 没有改动时不回报：写回请求会作废已经搜好的方案。
-          onChange={(next) => { if (JSON.stringify(next) !== JSON.stringify(value)) onChange(next); }}
-          onClose={() => setEditing(false)}
-        />
       )}
-    </>
+    </div>
   );
 }

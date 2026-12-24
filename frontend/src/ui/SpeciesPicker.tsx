@@ -4,7 +4,7 @@ import { isComposing, matchOption, type SSOption } from './SearchSelect';
 
 /**
  * 精灵选择：按类别分组平铺图标，点一下即选中；输入名称片段或图鉴号筛选，回车选第一个结果；没有输入时回车不改选择。
- * 只回报选择。定点页点了就写进草稿，火叶的目标弹窗等「确定」才生效。
+ * 只回报选择，由页面立即写进各自的设置。
  */
 export function SpeciesPicker<V extends string | number>({ value, options, onChange, head, label, testId }: {
   value: V;

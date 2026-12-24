@@ -1,34 +1,207 @@
-/* 火红叶绿一键乱数：版式沿用定点配置（.hunt-cfg 的分组列表、取值控件宽度与底部操作栏），这里只放本页独有的部分。 */
-.frlg-cfg > .frlg-live { max-width: 1180px; width: 100%; }
+/* ════════ 火红·叶绿一键乱数 ════════
+   一个页面从头用到尾：左边是目标精灵，右边是名字、几句话和一个按钮；跑起来以后精灵站到场地中央，每轮扔来一颗球。
+   点开一项以后的排法沿用定点配置页的舞台（.hs-*），这里只写火叶自己的部分。尺寸都按主区（容器 live）算，不按窗口。 */
+.fs {
+  --edge: clamp(18px, 5cqw, 56px);
+  --name: clamp(34px, 24px + 2.3cqw, 56px);
+  --say: clamp(16px, 11px + 0.95cqw, 22px);
+}
+.fs :is(.fs-say, .fs-note button) { color: inherit; font: inherit; }
+.fs :is(.gold, .gold *) { color: var(--gold); }
+.fs .no { color: var(--warn-tx); }
 
-/* 方案：空态带搜索按钮；结果先给四个关键数，再给目标个体 */
-.frlg-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px 14px; font-size: 12.5px; line-height: 1.5; }
-.frlg-pad { padding: 10px 14px 12px; }
-.frlg-note { font-size: 12px; line-height: 1.5; }
-.grp .frlg-metrics { border-top: 0; }
-.frlg-metrics .metric dd { font-size: 19px; }
-.grp .frlg-cand > b { display: inline-flex; align-items: center; gap: 8px; }
-.frlg-cand-sp { display: inline-flex; width: 28px; height: 24px; margin: -4px 0 -4px -2px; }
-.frlg-cand-sp .sprite { width: 100%; height: 100%; }
-.frlg-shiny { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; font-weight: 500; }
-.frlg-pid b { font-weight: 400; }
+/* 左上角一直写着现在是哪一幕：配置、第几轮、结果 */
+.fs-top { position: absolute; z-index: 2; left: var(--edge); top: clamp(8px, 3cqh, 30px); display: flex; align-items: center; gap: 12px; min-height: 46px; pointer-events: none; }
+.fs-top h1 { margin: 0; font-size: clamp(24px, 18px + 1.9cqw, 37px); font-weight: 500; line-height: 1.3; }
+.fs-top > .num { align-self: end; margin-bottom: 7px; font-size: 15px; color: var(--tx-3); }
 
-/* 脚本包：目录输入占满标签右侧，「检查」紧跟其后；结果另起一行 */
-.hunt-cfg .lrow.frlg-pkg > .inp.soft { flex: 1; width: auto; min-width: 0; }
-.lrow.frlg-pkg > .lrow-k { flex: none; }
-.lrow.frlg-pkg-ok .lrow-l { display: inline-flex; align-items: center; gap: 6px; color: var(--tx-2); }
+.fs-mon { display: block; }
+.fs-mon .sprite { width: 100%; height: 100%; object-fit: contain; }
 
-/* 条件弹窗：性格与觉醒力量是单选的小按钮 */
+/* ── 平时：精灵在左，名字、三句话和按钮在右，合成一组放在正中 ──
+   精灵有上限，立绘原图约 480 像素，放得更大会糊。
+   文字这一列的宽度和行数都留够有方案时的，搜到方案后精灵、名字和按钮不会挪动。 */
+.hs.fs[data-layout='rest'] {
+  --mon: clamp(170px, min(20px + 42cqw, 54cqh), 440px);
+  grid-template: minmax(0, 1fr) / minmax(14px, 1fr) minmax(130px, var(--mon)) minmax(min-content, calc(var(--say) * 25)) minmax(14px, 1fr);
+}
+.fs-hero { grid-area: 1 / 2; align-self: center; min-width: 0; padding: 0; border: 0; border-radius: 28px; background: none; cursor: pointer; }
+.fs-hero .fs-mon { width: 100%; aspect-ratio: 1; }
+.fs-who { position: relative; z-index: 1; min-width: 0; }
+.hs.fs[data-layout='rest'] .fs-who { grid-area: 1 / 3; align-self: center; padding-left: clamp(12px, 2.6cqw, 40px); font-size: var(--say); }
+.hs.fs[data-layout='rest'] .fs-says { min-height: 7.76em; }
+.hs.fs[data-layout='rest'] .hs-name { font-size: var(--name); }
+.fs-says { display: flex; flex-direction: column; align-items: flex-start; margin-top: 0.5em; }
+.fs-say { max-width: calc(100% + 10px); margin-left: -10px; padding: 0.16em 12px 0.16em 10px; border: 0; border-radius: 12px; background: none; text-align: left; line-height: 1.62; cursor: pointer; transition: background var(--motion-fast), color var(--motion-fast); }
+.fs-say:hover { background: var(--lift); }
+.fs-part { display: inline-block; max-width: 100%; }
+.fs-go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 1.5em; }
+
+/* 主按钮永远是下一步：搜索方案、开始、停止都在同一个位置 */
+.fs .fs-act { height: clamp(48px, 34px + 2.6cqw, 70px); min-width: clamp(130px, 90px + 6cqw, 168px); padding: 0 clamp(24px, 3cqw, 38px); border: 0; border-radius: 18px; font-size: clamp(18px, 13px + 1cqw, 25px); font-weight: 500; box-shadow: none; }
+.fs .fs-act.primary { color: var(--go-tx); }
+.fs .fs-act:disabled { opacity: 1; background: var(--lift-2); color: var(--tx-3); }
+.fs .fs-act.fs-quiet { background: var(--lift-2); color: var(--tx-1); }
+.fs .fs-act.fs-quiet:hover:not(:disabled) { background: var(--bg-4); }
+.fs-note { display: flex; align-items: center; gap: 8px; flex: 1 1 11em; max-width: 24em; margin: 0; font-size: 15px; line-height: 1.5; text-wrap: pretty; color: var(--tx-3); }
+.fs-note.warn { color: var(--warn-tx); }
+.fs-note.bad { color: var(--bad-tx); }
+.fs-note svg { flex: none; }
+.fs-note button { padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; cursor: pointer; }
+
+/* ── 点开一项：精灵缩到左上角，右边让给这一项 ── */
+.fs-home .fs-mon { width: 100%; height: 100%; }
+.hs.fs[data-layout='open'] .fs-who { flex: none; min-height: 124px; margin-left: 112px; padding: 12px 4px 0 var(--px); font-size: 14px; }
+.hs.fs[data-layout='open'] .hs-name { max-width: calc(100% - 200px); overflow: hidden; }
+.hs.fs[data-layout='open'] .fs-says { margin-top: 0; }
+.hs.fs[data-layout='open'] .fs-say { margin-left: -8px; padding: 1px 10px 1px 8px; border-radius: 8px; color: var(--tx-3); }
+.hs.fs[data-layout='open'] .fs-say:is(.on, :hover) { color: var(--tx-1); }
+/* 和名字同一行，不挤占下面几句话 */
+.fs-side { position: absolute; z-index: 3; right: 4px; top: 8px; display: flex; gap: 8px; }
+.fs .fs-side :is(.fs-act, .fs-done) { min-width: 0; height: 36px; padding: 0 18px; border: 0; border-radius: 11px; font-size: 15px; }
+.fs-side .fs-done { background: var(--lift-2); }
+.fs-side .fs-done:hover { background: var(--bg-4); }
+
+.fs-where { display: flex; align-items: center; gap: 12px; }
+.fs-where .ss { flex: 1; min-width: 0; }
 .fm-chips { gap: 4px; }
+.hs-fm .fm-chips { gap: 6px; }
+.hs-fm .fm-chips .btn.xs { height: 32px; padding: 0 12px; border-radius: 999px; background: var(--lift); font-size: 14px; }
+.hs-fm .fm-chips .btn.xs:hover { background: var(--lift-2); }
+.hs-fm .fm-chips .btn.xs.on { background: var(--sig); color: #0a1230; }
 
-/* 占用条：生成工程或别的脚本占用手柄期间固定在页首 */
-.frlg-live { margin-bottom: 22px; }
-.frlg-live .grp { border-color: var(--sig-line); }
-.frlg-live-h { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
-.frlg-live-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.frlg-live-t b { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
-.frlg-live-name { color: var(--tx-2); font-weight: 500; }
-.frlg-live-t small { font-size: 12px; line-height: 1.45; }
+.fs-h { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.fs-plan { flex: none; margin-top: 12px; }
+.fs-plan p { margin: 10px 0 0; font-size: 16px; line-height: 1.55; }
+.fs-plan .fs-one { display: flex; flex-wrap: wrap; gap: 0 1em; }
+.fs-plan p.warn-t, .fs-plan p.dim { font-size: 14px; margin-top: 6px; }
+.fs-big { display: flex; flex-wrap: wrap; gap: 10px clamp(20px, 4cqw, 40px); margin: 0; }
+.fs-big dt { font-size: 13.5px; color: var(--tx-3); }
+.fs-big dd { margin: 0; font-size: clamp(23px, 16px + 1.4cqw, 32px); font-weight: 500; line-height: 1.3; white-space: nowrap; }
+.fs-big dd.mono { font-family: var(--font); letter-spacing: 0.02em; }
+.fs-ivs { list-style: none; display: flex; gap: clamp(12px, 2.4cqw, 26px); margin: 10px 0 0; padding: 0; }
+.fs-ivs li { display: grid; justify-items: center; min-width: 34px; }
+.fs-ivs b { font-size: 23px; font-weight: 500; line-height: 1.25; color: var(--tx-2); }
+.fs-ivs [data-full] b { color: var(--tx-1); font-weight: 600; }
+.fs-ivs small { font-size: 13px; color: var(--tx-3); }
+.at-plan h3 { margin-top: 20px; }
+.hs-body .hs-rows > .lrow.fs-pkg { flex-wrap: nowrap; }
+.fs-pkg > .lrow-k { flex: none; }
+.fs-pkg > .inp { flex: 1; min-width: 0; text-align: left; }
+.fs-pkg > .btn { flex: none; height: 36px; padding: 0 16px; background: var(--lift-2); }
+.fs-pkg-say { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 8px; font-size: 14px; line-height: 1.5; color: var(--tx-2); }
+.fs-pkg-say.dim { margin-top: 12px; color: var(--tx-3); }
+.fs-pkg-say .path { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
 
-.lrow.frlg-pkg > .inp.soft { text-align: left; }
-.frlg-project { padding: 8px 14px 10px; overflow-wrap: anywhere; font-size: 12px; }
+/* ── 运行和结果：精灵站在场地中央 ── */
+.hs.fs[data-layout='field'] {
+  --d: min(56cqw, 80cqh, 660px);
+  display: grid; align-items: center; grid-template: minmax(0, 1fr) / minmax(12px, 1fr) var(--d) minmax(min-content, 400px) minmax(12px, 1fr);
+  /* 窗口矮到放不下时整页可以滚动，停止按钮总能点到 */
+  height: auto; min-height: 100%; overflow: visible;
+}
+.fs-field { grid-area: 1 / 2; position: relative; container: field / size; width: var(--d); aspect-ratio: 1; margin-top: clamp(0px, 5cqh, 34px); }
+.fs-field > i { position: absolute; inset: 0; border-radius: 50%; background: var(--ring, rgba(255, 255, 255, 0.055)); transition: background calc(700ms * var(--motion-scale)); animation: fs-ring calc(520ms * var(--motion-scale)) var(--ease) backwards; }
+.fs-field > i:nth-of-type(2) { inset: 13.5%; animation-delay: calc(60ms * var(--motion-scale)); }
+.fs-field > i:nth-of-type(3) { inset: 26%; animation-delay: calc(120ms * var(--motion-scale)); }
+@keyframes fs-ring { from { opacity: 0; transform: scale(0.72); } }
+.fs-field > .fs-mon { position: absolute; inset: 24%; }
+.fs-field > .fs-nobody { inset: 38%; width: auto; height: auto; opacity: 0.9; }
+.fs-arc { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); opacity: 0; transition: opacity calc(300ms * var(--motion-scale)); }
+.fs-arc[data-on] { opacity: 1; }
+.fs-arc circle { fill: none; stroke: var(--tx-1); stroke-width: 1.35; stroke-linecap: round; stroke-dasharray: 100; transition: stroke-dashoffset 1s linear; }
+/* 等场地展开、精灵站定再出现，不和还没让开的精灵、文字叠在一起 */
+.fs-ways { animation: fs-ways calc(300ms * var(--motion-scale)) calc(400ms * var(--motion-scale)) var(--ease) backwards; }
+@keyframes fs-ways { from { opacity: 0; } }
+.fs-ways span { position: absolute; font-size: 13.5px; line-height: 20px; color: var(--tx-3); white-space: nowrap; }
+/* 左右两个竖着写，紧贴边缘：Seed 对上、只差几帧的球正好落在横轴上，横着写会被压住 */
+.fs-ways span:nth-child(even) { top: 50%; transform: translateY(-50%); writing-mode: vertical-rl; letter-spacing: 0.08em; }
+.fs-ways span:nth-child(odd) { left: 50%; transform: translateX(-50%); }
+.fs-ways span:nth-child(1) { top: 4.2%; }
+.fs-ways span:nth-child(2) { right: 2.6%; }
+.fs-ways span:nth-child(3) { bottom: 4.2%; }
+.fs-ways span:nth-child(4) { left: 2.6%; }
+
+/* 每轮一颗球：最近一轮最大，旧的缩小退后，仍能看出是不是越来越近 */
+.fs-ball { display: block; width: 100%; height: 100%; }
+.fs-drops { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
+.fs-drop { --s: clamp(24px, 7.4cqw, 46px); position: absolute; left: calc(50% + var(--x) * 45%); top: calc(50% + var(--y) * 45%); width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); transition: width calc(500ms * var(--motion-scale)), height calc(500ms * var(--motion-scale)), margin calc(500ms * var(--motion-scale)), opacity calc(500ms * var(--motion-scale)); }
+.fs-drop[data-age='1'] { --s: clamp(19px, 5.5cqw, 34px); opacity: 0.8; }
+.fs-drop[data-age='2'] { --s: clamp(14px, 4cqw, 25px); opacity: 0.55; }
+/* 场地小了，边上的字会和球挤在一起；差多少右边写着。用 visibility 而不是 display：右边的字一变，Chrome 排版途中会临时换个宽度判断这一条，display 会让淡入从头再来 */
+@container field (max-width: 360px) { .fs-ways { visibility: hidden; } }
+.fs-drop > span:first-child, .fs-caught > span { display: block; width: 100%; height: 100%; will-change: transform; }
+.fs-drop .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.fs-caught { position: absolute; z-index: 61; left: 60%; top: 67%; width: 10.5%; aspect-ratio: 1; }
+.fs-pocket { flex: none; width: 36px; height: 36px; transition: opacity var(--motion-fast); animation: fs-pocket calc(420ms * var(--motion-scale)) cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
+.fs-pocket[data-out] { opacity: 0; }
+@keyframes fs-pocket { from { opacity: 0; transform: translateY(-22px) rotate(-120deg); } }
+
+/* 出闪：场地转成金色，精灵旁边亮几颗星 */
+.fs-field[data-gold] > i { background: color-mix(in srgb, #ffb52e 24%, transparent); }
+.fs-field[data-gold] > i:nth-of-type(2) { background: color-mix(in srgb, #ffb52e 62%, transparent); }
+.fs-field[data-gold] > i:nth-of-type(3) { background: #ffd23f; }
+.fs-sparks b { position: absolute; left: calc(50% + 33% * var(--dx)); top: calc(50% + 33% * var(--dy)); width: var(--w); aspect-ratio: 1; margin: calc(var(--w) / -2); background: #fff; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); animation: fs-spark calc(620ms * var(--motion-scale)) calc((260ms + var(--i) * 80ms) * var(--motion-scale)) cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
+@keyframes fs-spark { from { opacity: 0; transform: scale(0) rotate(-60deg); } }
+.fs-sparks b:nth-child(1) { --dx: -0.86; --dy: -0.62; --w: 34px; }
+.fs-sparks b:nth-child(2) { --dx: 0.92; --dy: -0.5; --w: 26px; }
+.fs-sparks b:nth-child(3) { --dx: -1.08; --dy: 0.28; --w: 20px; }
+.fs-sparks b:nth-child(4) { --dx: 0.3; --dy: -1.08; --w: 20px; }
+.fs-sparks b:nth-child(5) { --dx: 1.12; --dy: 0.34; --w: 32px; }
+.fs-sparks b:nth-child(6) { --dx: -0.5; --dy: 0.98; --w: 24px; }
+.fs-sparks b:nth-child(7) { --dx: 0.58; --dy: 1.06; --w: 16px; }
+
+.hs.fs[data-layout='field'] .fs-who { grid-area: 1 / 3; padding-left: clamp(16px, 3.4cqw, 40px); }
+.fs-name2 { font-size: clamp(24px, 17px + 1.6cqw, 34px); font-weight: 500; line-height: 1.3; }
+.fs-frozen { margin-top: 2px; font-size: clamp(14px, 11px + 0.5cqw, 16px); line-height: 1.65; color: var(--tx-2); }
+.fs-frozen p, .fs-end p { margin: 0; }
+.fs-frozen .mono { font-family: var(--font); letter-spacing: 0.02em; }
+.fs-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; margin-top: clamp(18px, 4.5cqh, 44px); }
+.fs-now h2 { margin: 0; font-size: clamp(24px, 17px + 1.6cqw, 34px); font-weight: 500; line-height: 1.35; }
+.fs-now b { font-size: clamp(20px, 15px + 1.1cqw, 27px); font-weight: 500; }
+.fs .fs-steps { margin: 14px 0 0; gap: 6px; }
+.fs-steps li { flex: 1 1 0; font-size: 14px; line-height: 20px; }
+.fs-steps small { font-size: 12.5px; }
+.fs-last { margin: 14px 0 0; font-size: clamp(15px, 12px + 0.5cqw, 17px); line-height: 1.5; color: var(--tx-2); }
+.fs-run .fs-go { margin-top: 26px; }
+.fs-run .fs-act { height: 52px; min-width: 120px; font-size: 18px; }
+
+.fs-end { animation: fs-end calc(420ms * var(--motion-scale)) calc(160ms * var(--motion-scale)) var(--ease) backwards; }
+@keyframes fs-end { from { opacity: 0; transform: translateY(20px); } }
+.fs-end h2 { margin: 0 0 6px; font-size: var(--name); font-weight: 500; line-height: 1.2; }
+.fs-end[data-good] h2 { color: var(--gold); }
+.fs-end > p { font-size: clamp(16px, 12px + 0.75cqw, 20px); line-height: 1.6; }
+.fs-end .fs-name2 { margin-top: clamp(14px, 3cqh, 28px); font-size: clamp(19px, 14px + 1cqw, 24px); }
+
+/* ── 右边：视频下面只有时间和一句话，最新的最亮 ── */
+.fs-log { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.fs-lines { flex: 0 1 auto; min-height: 0; margin: 0; padding: 10px 4px 0; list-style: none; overflow-y: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 22px); mask-image: linear-gradient(transparent, #000 22px); }
+.fs-lines li { display: grid; grid-template-columns: 74px minmax(0, 1fr); padding: 5px 0; font-size: 15px; line-height: 1.5; color: var(--tx-3); transition: color calc(400ms * var(--motion-scale)); overflow-wrap: anywhere; }
+.fs-lines time { color: var(--tx-4); }
+.fs-lines li:nth-last-child(-n + 4) { color: var(--tx-2); }
+.fs-lines li:nth-last-child(-n + 4) time { color: var(--tx-3); }
+.fs-lines li:last-child { color: var(--tx-1); animation: fs-line calc(260ms * var(--motion-scale)) var(--ease); }
+.fs-lines .good > span { color: var(--gold); }
+.fs-lines .warn > span { color: var(--warn-tx); }
+.fs-lines .error > span { color: var(--bad-tx); }
+@keyframes fs-line { from { opacity: 0; transform: translateY(8px); } }
+.fs-log-f { flex: none; display: flex; gap: 16px; margin-top: auto; padding: 6px 4px 8px; }
+.fs-log-f .btn.link { height: 26px; padding: 0; font-size: 13.5px; color: var(--tx-3); }
+.fs-log-f .btn.link:hover { color: var(--tx-1); }
+@media (min-width: 1300px) { .fs-lines li { grid-template-columns: 84px minmax(0, 1fr); padding: 6px 0; font-size: 16.5px; } }
+
+/* 主区很窄（默认窗口就是）：场地在上，文字在下。先给标题和文字留够高度，剩下的才是场地 */
+@container live (max-width: 620px) {
+  .hs.fs[data-layout='field'] { --d: clamp(130px, 100cqh - 392px, min(80cqw, 460px)); grid-template: auto auto / minmax(0, 1fr); align-content: center; justify-items: center; row-gap: 8px; }
+  .fs-field { grid-area: 1 / 1; margin-top: 62px; }
+  .hs.fs[data-layout='field'] .fs-who { grid-area: 2 / 1; width: 100%; padding: 0 var(--px) 12px; }
+  .fs-now { margin-top: 10px; }
+  .fs-run .fs-go { margin-top: 14px; }
+  .fs-end .fs-name2 { margin-top: 12px; }
+}
+/* 又窄又矮（最小的窗口）：场地挪到标题右边，省下的高度留给停止按钮 */
+@container live (max-width: 620px) and (max-height: 480px) {
+  .hs.fs[data-layout='field'] { --d: clamp(104px, 100cqh - 296px, 150px); align-content: start; }
+  .fs-field { justify-self: end; margin: 8px var(--px) 0 0; }
+  .hs.fs[data-layout='field'] .fs-top { flex-wrap: wrap; gap: 0 12px; max-width: calc(100% - var(--edge) - var(--d) - var(--px) - 12px); }
+}

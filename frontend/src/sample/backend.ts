@@ -11,7 +11,7 @@ import type {
 import { isStarter, spName, speciesById } from '../data/game';
 import { SCRIPT_FILES, scriptText } from './scripts';
 import { frlgSavesError, normalizeFrlgSaves } from '../lib/frlg-saves';
-import { SAMPLE_FRLG_SETTINGS, sampleFrlgOptions, sampleFrlgPackage, sampleFrlgPlan } from './frlg';
+import { SAMPLE_FRLG_SETTINGS, sampleFrlgOptions, sampleFrlgPackage, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
 
 import { SampleMatcher, type Template } from './match';
 import { copyText, downloadText, fmtInt, tid6 } from '../lib/format';
@@ -406,6 +406,7 @@ export class SampleBackend implements Backend {
   }
   private frlgSettings: FrlgSettings = structuredClone(SAMPLE_FRLG_SETTINGS);
   private frlgPlanId = 0;
+  private frlgReplay = 0;
   private lastSeed: [string, string] | null = ['52894F4C57C832DD', 'FB09215F46310E06'];
 
   private checkFrame({ frameId, sourceId }: { frameId?: number | string; sourceId?: string }) {
@@ -627,12 +628,13 @@ export class SampleBackend implements Backend {
         return r({ ok: true });
       }
       case 'scripts.stop':
+        this.frlgReplay++;
+        if (this.script.status === 'idle') return r(undefined);
         this.setScript({ status: 'stopping' });
         this.after(400, () => {
-          this.setScript({ status: 'idle', action: undefined, waitLeftMs: undefined });
-          this.devices.easycon.busyBy = null;
-          this.emit({ type: 'devices', devices: { ...this.devices } });
-          this.log('script', '脚本已停止，已释放按键');
+          // 火叶流程停下时桌面端不另写日志，页面自己说明是手动停止的。
+          if (this.script.canPause) this.log('script', '脚本已停止，已释放按键');
+          this.releaseScript();
         });
         return r(undefined);
       case 'scripts.record':
@@ -1026,11 +1028,14 @@ export class SampleBackend implements Backend {
       case 'frlg.run': {
         if (this.devices.easycon.status !== 'connected' || this.devices.video.status !== 'connected') throw new Error('先连接视频源和伊机控');
         if (this.script.status !== 'idle' && this.script.status !== 'error') throw new Error('已有脚本在运行');
+        const id = ++this.frlgReplay;
         await new Promise((resolve) => setTimeout(resolve, 600));
-        const project = 'frlg/runs/样例/工程';
-        this.log('frlg', '已生成工程并开始运行（样例）');
-        this.runScript(`${project}/${p.entry === 'timeline' ? '时间轴版' : '正式版'}.ecs`, '');
-        this.setScript({ canPause: false, action: '等待启动 Seed' });
+        // 与桌面一致：准备期间点了停止就不再启动。
+        if (id !== this.frlgReplay) throw Object.assign(new Error('已停止，本次运行未启动。'), { code: 'STOPPED' });
+        const project = 'frlg/runs/样例/工程', plan = sampleFrlgPlan(p.request, this.frlgPlanId);
+        this.claimScript(`${project}/main.ecs`, '', false);
+        this.log('frlg', `火红叶绿工程已生成：Seed ${plan.initial_seed.seed} 帧数 ${plan.initial_seed.advances} 模式 2`);
+        this.replayFrlg(sampleFrlgRun(plan.runSupport.captureOptions), id);
         return r({ project, plan: null, seedMode: 2 });
       }
       case 'app.rendererReady': return r(undefined);
@@ -1512,13 +1517,40 @@ export class SampleBackend implements Backend {
     this.emit({ type: 'script.state', state: { ...this.script } });
   }
   private runScript(path: string, text: string) {
-    // 中文注释：脚本由桌面后端执行，浏览器样例只展示固定状态，不解释指令。
+    this.log('script', `开始运行 ${path}`);
+    this.claimScript(path, text, true);
+  }
+  /** 占住手柄并把脚本标成运行中。脚本由桌面后端执行，浏览器样例只展示固定状态，不解释指令。 */
+  private claimScript(path: string, text: string, canPause: boolean) {
     this.scriptLines = text.split('\n');
     this.setKeyboard(false);
     this.devices.easycon.busyBy = 'editor';
     this.emit({ type: 'devices', devices: { ...this.devices } });
-    this.log('script', `开始运行 ${path}`);
-    this.setScript({ status: 'running', canPause: true, file: path, source: path, line: 1, action: '静态回放', waitLeftMs: undefined, loop: undefined, error: undefined });
+    this.setScript({ status: 'running', canPause, file: path, source: path, line: 1, action: canPause ? '静态回放' : undefined, waitLeftMs: undefined, loop: undefined, error: undefined });
+  }
+  private releaseScript() {
+    // 与桌面一致：停下以后不再区分是哪种脚本，canPause 恢复为 true。
+    this.setScript({ status: 'idle', canPause: true, action: undefined, waitLeftMs: undefined });
+    this.devices.easycon.busyBy = null;
+    this.emit({ type: 'devices', devices: { ...this.devices } });
+  }
+  /** 逐步放出火叶样例的输出，长等待期间报剩余时间。脚本停了或者又开始了新的一次，剩下的就不放了。 */
+  private replayFrlg([beat, ...rest]: FrlgBeat[], id: number) {
+    if (!beat) { this.releaseScript(); return; }
+    const until = Date.now() + beat.wait;
+    const tick = () => {
+      if (id !== this.frlgReplay || this.script.status !== 'running') return;
+      const left = until - Date.now();
+      if (left > 0) {
+        if (beat.count) this.setScript({ waitLeftMs: left });
+        this.after(Math.min(left, beat.count ? 100 : left), tick);
+        return;
+      }
+      if (beat.count) this.setScript({ waitLeftMs: undefined });
+      for (const text of beat.say) this.log('script', text);
+      this.replayFrlg(rest, id);
+    };
+    tick();
   }
   private recordTimer = 0;
   private record(action: 'start' | 'pause' | 'resume' | 'stop') {

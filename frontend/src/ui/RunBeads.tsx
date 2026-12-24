@@ -20,7 +20,7 @@ const ROUND_W = 76;
 const RoundNo = ({ n }: { n: number }) => <i className="num" style={n > 99 ? { fontSize: n > 999 ? 9.5 : 11.5 } : undefined}>{n}</i>;
 
 /** 换内容时旧的往上走、新的从下面上来。`v` 不变时不动。 */
-function Swap({ v }: { v: string }) {
+export function Swap({ v }: { v: string }) {
   const [pair, setPair] = useState({ now: v, old: '', n: 0 });
   if (pair.now !== v) setPair({ now: v, old: pair.now, n: pair.n + 1 });
   return (

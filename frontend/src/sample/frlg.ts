@@ -66,7 +66,7 @@ export function sampleFrlgPlan(request: FrlgPlanRequest, planId: number): FrlgPl
     ? request.directAdvances ?? 0
     : Math.min(request.maxAdvances, request.minAdvances + (hash % 40000));
   const seed = request.directMode && request.directSeed ? request.directSeed : (hash >>> 16).toString(16).toUpperCase().padStart(4, '0');
-  const seconds = Math.round(advances / 59.7275) + 24;
+  const seconds = Math.round(advances / 59.7275) + 24, two = (n: number) => String(n).padStart(2, '0');
   const iv = (i: number) => Math.min(request.ivMax[i], Math.max(request.ivMin[i], request.ivMax[i] - ((hash >>> (i * 3)) % 3)));
   const id = nameToId.get(request.pokemon) ?? 150;
   const [name, , abilities, gendered] = SPECIES[id] ?? SPECIES[150];
@@ -83,7 +83,7 @@ export function sampleFrlgPlan(request: FrlgPlanRequest, planId: number): FrlgPl
       hidden_type: request.hiddenType !== 'Any' ? request.hiddenType : 'Ice', hidden_power: 70,
       gender: !gendered ? '-' : request.gender !== 'Any' ? request.gender : 'M',
     },
-    initial_seed: { seed, advances, total_frames: advances, total_time: `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`, seed_time: 24, settings: {} },
+    initial_seed: { seed, advances, total_frames: advances, total_time: `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}.000`, seed_time: 24, settings: {} },
     selection: { iv_total: 0, iv_average: 0 },
     route_support: japanese
       ? { level: 'search', summary: '样例方案：日版目前只支持搜索方案。', can_start: false }
@@ -99,6 +99,35 @@ export function sampleFrlgPlan(request: FrlgPlanRequest, planId: number): FrlgPl
       itemRngMode: wild,
     },
   };
+}
+
+/** 样例回放的一步：等多久（毫秒，比实机快得多），再写出这几行脚本输出。`count` 表示像真脚本的长等待那样报剩余时间。 */
+export interface FrlgBeat { wait: number; count?: boolean; say: string[] }
+
+/** 每轮离目标差几个 Seed、几帧：从偏得远调到对上。 */
+const SAMPLE_SHOTS = [[6, -412], [-2, 88], [1, -23], [0, 3], [0, 0]];
+
+/** 样例运行：检查设置、跑几轮、命中后停下。只写页面认得的那几种输出，不含脚本自己的明细。 */
+export function sampleFrlgRun(capture: boolean): FrlgBeat[] {
+  const mark = (kind: 'BEGIN' | 'END', id: string) => `FRLG_STAGE|${kind}|${id}|!`;
+  const rounds = SAMPLE_SHOTS.flatMap(([seed, frame], i): FrlgBeat[] => [
+    { wait: 1500, say: [`第${i + 1}轮开始`, mark('BEGIN', 'shutdown.await_close')] },
+    { wait: 1200, say: [mark('END', 'shutdown.await_close')] },
+    { wait: 1200, say: [mark('BEGIN', 'main.home_buffer')] },
+    { wait: 1000, say: [mark('END', 'main.home_buffer')] },
+    { wait: 7000, count: true, say: [] },
+    { wait: 5600, count: true, say: capture ? [mark('BEGIN', 'capture.wait_ready')] : [mark('BEGIN', 'wild.data.level')] },
+    ...(capture ? [{ wait: 1600, say: [mark('BEGIN', 'capture.ball_result')] }, { wait: 1800, say: [mark('BEGIN', 'wild.data.level')] }] : []),
+    { wait: 2200, say: [`本轮结果: Seed 20E4（偏差 ${seed}），消耗帧 23296（偏差 ${frame}）`] },
+  ]);
+  return [
+    { wait: 300, say: ['运行前确认: 队伍/背包/快捷键已按脚本说明准备'] },
+    { wait: 1800, say: ['启动前检测', '第0轮：检查游戏设置', mark('BEGIN', 'settings.sound')] },
+    { wait: 1800, say: ['游戏设置检查完成', '第0轮：初始化计时'] },
+    { wait: 1200, say: ['固定延迟校准完成'] },
+    ...rounds,
+    { wait: 1400, say: ['已命中目标，脚本停止'] },
+  ];
 }
 
 /** 样例脚本包检查：目录不空即视为可用。 */

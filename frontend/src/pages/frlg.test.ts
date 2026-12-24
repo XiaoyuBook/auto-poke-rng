@@ -364,6 +364,7 @@ describe('火红叶绿表单与启动（FR-41）', () => {
     };
     const findByTestId = (id: string) => nodes.filter((n) => n.getAttribute('data-testid') === id && attached(n)).at(-1)!;
     const findButton = (text: string) => nodes.filter((n) => n.tagName === 'BUTTON' && n.textContent?.trim() === text && attached(n)).at(-1)!;
+    const say = (id: string) => nodes.filter((n) => n.getAttribute('data-say') === id && attached(n)).at(-1)!;
     const isDisabled = (el: HTMLElement) => Boolean(el.getAttribute('disabled') !== null || (el as HTMLButtonElement).disabled);
 
     try {
@@ -388,6 +389,8 @@ describe('火红叶绿表单与启动（FR-41）', () => {
       await act(async () => { eligQueue[0].deferred.resolve({ canRun: true, reason: null }); });
       expect(isDisabled(findByTestId('frlg-run'))).toBe(false);
 
+      // 入口与脚本包在「怎么运行」那句话里改。
+      await act(async () => { dispatch(say('run'), 'click'); });
       await act(async () => { dispatch(findButton('时间轴版'), 'click'); });
       expect(eligQueue).toHaveLength(2);
       expect(eligQueue[1].entry).toBe('timeline');

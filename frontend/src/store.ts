@@ -10,10 +10,20 @@ import type {
 import { defaultFrlgSaves, normalizeFrlgSaves } from './lib/frlg-saves';
 
 // ───────────────────────── 状态形状 ─────────────────────────
-/** 启动时冻结的火红叶绿方案。`pokemon` 是显示名，`pokemonKey` 是后端图鉴键，`seed` 为四位初始 Seed。 */
+/** 启动时冻结的火红叶绿方案。`pokemon` 是显示名，`pokemonKey` 是后端图鉴键，`seed` 为四位初始 Seed。工程生成之前 `project` 为空。 */
 export interface FrlgRunInfo { project: string; pokemon: string; pokemonKey: string; seed: string; advances: number; entry: 'formal' | 'timeline'; save: string;
   /** 启动时方案搜到的个体；指定 Seed 与帧数时 pid 为空 */
-  target?: FrlgPlan['target'] }
+  target?: FrlgPlan['target'];
+  /** 本窗口看到的第几次火叶运行，和 `frlgRuns` 比较就知道它跑起来没有 */
+  no: number;
+  /** 点「开始」那一刻最后一条日志的编号，此后的脚本输出都属于这次运行 */
+  logFrom: number;
+  /** 这个目标要扔球抓；领取的（御三家、赠送、化石、游戏城）没有抓捕 */
+  capture: boolean;
+  /** 是玩家点停止的 */
+  stopped?: boolean;
+  /** 玩家看过结果、回到配置了 */
+  closed?: boolean }
 export type Page = 'hunt' | 'tid' | 'static' | 'capture' | 'iv' | 'script' | 'ocr' | 'label' | 'records' | 'frlg';
 export interface Nav {
   page: Page;
@@ -142,10 +152,14 @@ export interface AppState {
   controllerOutput: ControllerOutput | null;
   updateStatus: UpdateStatus;
   activity: ActivitySnapshot;
-  /** 火红叶绿「生成并运行」的请求已发出、后端尚未登记准备期的那一小段（FR-34）。 */
+  /** 火红叶绿点「开始」后请求已发出、后端尚未登记准备期的那一小段（FR-34）。 */
   frlgStarting: boolean;
-  /** 最近一次成功启动的火红叶绿方案，切页返回后运行页仍能显示正在跑什么。下一次启动时清空。 */
+  /** 最近一次启动的火红叶绿方案，切页返回后运行页仍能显示正在跑什么。没能启动时退回上一次的。 */
   frlgRun: FrlgRunInfo | null;
+  /** 本次会话看到火叶流程跑起来的次数 */
+  frlgRuns: number;
+  /** 最近一次火叶流程出错停下的位置和原因，正常结束或手动停止时为空。再次跑起来时清掉 */
+  frlgError?: ScriptRunState['error'];
   logSettings?: LogSettings;
   staticProgress: Record<string, Extract<BackendEvent, { type: 'static.progress' }>>;
   nav: Nav;
@@ -281,6 +295,8 @@ const initial: AppState = {
   activity: { busy: false, mode: 'normal', blockers: [] },
   frlgStarting: false,
   frlgRun: null,
+  frlgRuns: 0,
+  frlgError: undefined,
   staticProgress: {},
   nav: { page: 'hunt', seq: 0 },
   framing: null,
@@ -450,13 +466,25 @@ export function controllerOccupied(s: AppState) {
 }
 
 /** 火红叶绿流程正在运行。网关只对这类脚本上报 canPause=false（流程按毫秒定 Seed），据此和脚本页启动的普通脚本区分。 */
-export function frlgRunning(s: AppState) {
+export function frlgRunning(s: Pick<AppState, 'script'>) {
   return s.script.canPause === false && s.script.status !== 'idle' && s.script.status !== 'error';
 }
 
 /** 火红叶绿正在生成工程或交接（后端准备期，或本窗口刚发出启动请求）。 */
 export function frlgPreparing(s: AppState) {
   return s.frlgStarting || s.activity.blockers.some((item) => item.kind === 'script' && item.stage === 'preparing');
+}
+
+/** 火叶页面现在显示哪一幕：配置、正在生成工程、运行、跑完后的结果（玩家点返回之前一直留着）。 */
+export type FrlgView = 'config' | 'starting' | 'running' | 'ended';
+export function frlgView(s: AppState): FrlgView {
+  if (frlgRunning(s)) return 'running';
+  if (frlgPreparing(s)) return 'starting';
+  const run = s.frlgRun, busy = s.script.status !== 'idle' && s.script.status !== 'error';
+  // 别的脚本占着手柄时，停止按钮在配置那一幕，不能停在上次的结果上。
+  if (busy || !run || run.closed || s.frlgRuns > run.no) return 'config';
+  // 启动已成功、运行事件还没到时仍算准备中；跑起来过、现在不在跑，就是结束了。
+  return s.frlgRuns < run.no ? 'starting' : 'ended';
 }
 
 /** 控制器被占用或火红叶绿正在准备时不能切换游戏，否则会卸载唯一的停止入口（FR-34）。 */
@@ -1123,8 +1151,18 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
     }
     case 'capture.live':
       return { captureLive: e };
-    case 'script.state':
-      return { script: e.state };
+    case 'script.state': {
+      const flow = frlgRunning({ script: e.state }), was = frlgRunning(s), run = s.frlgRun;
+      return {
+        script: e.state,
+        // 运行事件与启动回执走不同通道，谁先到都可能，还可能一启动就结束。记下跑起来过几次，页面据此分清还没开始和已经结束（R.4）。
+        ...(flow && !was && { frlgRuns: s.frlgRuns + 1, frlgError: undefined }),
+        // 停下以后的状态分不出是哪种脚本。在它停下的这一刻把出错原因记到火叶名下，之后脚本页的脚本出错不会算到它头上。
+        ...(was && !flow && { frlgError: e.state.error }),
+        // 后端只在玩家点停止时报「停止中」，结束后靠它区分是自己停的还是脚本停的。
+        ...(flow && e.state.status === 'stopping' && run && !run.stopped && { frlgRun: { ...run, stopped: true } }),
+      };
+    }
     case 'script.recorded':
       return { recorded: [...s.recorded, ...e.lines], recordedSeq: s.recordedSeq + 1 };
     case 'static.progress':

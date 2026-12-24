@@ -16,6 +16,7 @@ export function recentBox(name: string) { const last = lastBoxes.get(name); retu
 
 /** 从旧位置移到现在的位置。只做一次变换，不改布局尺寸；关掉动效时不动，返回空。 */
 function slide(el: HTMLElement, from: DOMRect | null | undefined, resize = true) {
+  if (typeof el.animate !== 'function') return null;
   const to = el.getBoundingClientRect();
   const scale = Number(getComputedStyle(document.documentElement).getPropertyValue('--motion-scale')) || 0;
   if (!from?.width || !to.width || scale <= 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;

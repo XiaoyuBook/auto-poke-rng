@@ -328,7 +328,7 @@ input[type='range'] { accent-color: var(--sig); }
 .sprite.lg { width: 80px; height: 66px; }
 .sprite.sm { width: 30px; height: 25px; }
 /* 图标格子里的精灵铺满格子，由 Sprite 裁边、整数倍放大并居中。 */
-.run-tile .sprite, .tgt-tile .sprite { width: 100%; height: 100%; }
+.tgt-tile .sprite { width: 100%; height: 100%; }
 
 /* ───────── 弹出层：淡入并从 0.97 放大，不用模糊 ───────── */
 .pop { position: absolute; z-index: 60; background: var(--bg-2); border-radius: 12px; box-shadow: var(--sh-pop); min-width: 240px; animation: pop-in var(--motion-std) var(--ease); }
@@ -430,16 +430,8 @@ table.tbl { border-collapse: separate; border-spacing: 0; width: 100%; font-size
 .lrow-k b { font-weight: 500; }
 .lrow-k small { font-size: 12px; color: var(--tx-3); line-height: 1.45; font-weight: 400; }
 label.lrow { cursor: pointer; }
-.lrow-btn { width: 100%; border: 0; background-color: transparent; text-align: left; cursor: pointer; transition: background-color var(--motion-fast) var(--ease); }
-.lrow-btn:hover { background-color: var(--hover); }
-.lrow-btn:last-child { border-radius: 0 0 var(--r-3) var(--r-3); }
-.lrow-chev { flex: none; color: var(--tx-3); transition: transform var(--motion-fast) var(--ease); }
 .lrow-v { flex: none; color: var(--tx-2); font-size: 12.5px; white-space: nowrap; }
 .lrow-l { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
-/* 折叠区内的子行：略深的底色表示从属 */
-.grp-sub { background: rgba(0, 0, 0, 0.12); }
-.grp-sub > * + * { background-image: linear-gradient(var(--line), var(--line)); background-repeat: no-repeat; background-size: calc(100% - 14px) 1px; background-position: 14px 0; }
-.grp-sub:last-child { border-radius: 0 0 var(--r-3) var(--r-3); }
 
 /* 说明文字：默认简洁，说明收进标签旁的图标，悬停或聚焦时浮出；根元素 data-hints=detailed 时改为在标签下方显示 */
 .hint-i { position: relative; display: inline-flex; flex: none; color: var(--tx-3); cursor: help; border-radius: 50%; outline: none; }
@@ -484,29 +476,10 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 .cfg-wide { grid-column: 1 / -1; }
 /* 横排字段不是列表行，不画行间线 */
 .grp.fields > * + * { background-image: none; }
-/* 目标横幅：上半按下方两列切开（同样的列宽与 24px 间距），右半控件与右列卡片对齐；分隔线落在间距正中 */
-.tgt-band.split { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
-.tgt-band.split::after { content: ''; position: absolute; top: 14px; bottom: 14px; left: 50%; width: 1px; background: var(--line); }
-.tgt-band .tgt-sp { align-self: center; }
-.tgt-side { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
-.tgt-side > * + * { background-image: linear-gradient(var(--line), var(--line)); background-repeat: no-repeat; background-size: calc(100% - 14px) 1px; background-position: 14px 0; }
-@container (max-width: 720px) {
-  .tgt-band.split { grid-template-columns: minmax(0, 1fr); }
-  .tgt-band.split::after { display: none; }
-  .tgt-side { background-image: linear-gradient(var(--line), var(--line)); background-repeat: no-repeat; background-size: calc(100% - 14px) 1px; background-position: 14px 0; }
-}
-
 .grp.tgt { gap: 0; }
-.grp .tgt-sp { border: 0; border-radius: 0; background-color: transparent; padding: 12px 10px 12px 14px; flex-wrap: nowrap; }
 .tgt-tile { width: 48px; height: 48px; border-radius: 12px; background: radial-gradient(circle at 50% 35%, var(--tint-lit), var(--tint-tile)); display: inline-flex; align-items: center; justify-content: center; flex: none; overflow: hidden; }
-.tgt-name { font-size: 15px; font-weight: 600; }
-/* 目标横幅是配置页的主视觉：精灵放大、底色取自它自己，下面的分组都是为它服务的参数 */
+/* 目标一组的底色取自目标自己 */
 .hunt-cfg .grp.tgt { background: linear-gradient(100deg, var(--tint-tile), color-mix(in oklab, var(--tint-tile) 30%, var(--bg-2)) 62%, var(--bg-2)); }
-.hunt-cfg .tgt-band .tgt-sp { gap: 18px; padding-top: 16px; padding-bottom: 16px; }
-.hunt-cfg .tgt-band .tgt-tile { width: 96px; height: 96px; border-radius: 22px; background: radial-gradient(circle at 50% 40%, color-mix(in oklab, var(--tint-lit) 80%, white 8%), transparent 72%); }
-.hunt-cfg .tgt-band .tgt-name { font-size: 26px; line-height: 1.25; }
-.hunt-cfg .tgt-band .tgt-sp .lrow-k { gap: 4px; }
-.hunt-cfg .tgt-band .tgt-sp small { font-size: 13px; color: var(--tx-2); }
 .hunt-cfg .grp.tgt > * + * { background-image: linear-gradient(var(--line-2), var(--line-2)); }
 .hunt-cfg .grp.tgt .sel.soft { background-color: rgba(0, 0, 0, 0.28); }
 /* TID 目标：号码本身就是主视觉，用训练家卡片上的六位写法 */
@@ -599,8 +572,6 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 .hunt-cfg .lrow > .inp.soft, .hunt-cfg .lrow > .sel.soft, .hunt-cfg .lrow > button.sel.soft { width: var(--ctl-w); min-width: 0; max-width: none; flex: none; }
 .hunt-cfg .grp .slot { grid-template-columns: minmax(0, 1fr) var(--ctl-w); }
 .hunt-cfg .lrow > .row { flex: none; }
-/* 行尾的文字按钮让文字右缘落在内容线上，与选择框、开关和箭头对齐。 */
-.hunt-cfg .grp .tgt-sp { padding-right: 14px; }
 .menu-row { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 4px 0 10px; color: var(--tx-1); white-space: nowrap; }
 .menu-row .seg { margin-left: auto; }
 .menu .menu-row .seg button { height: 24px; padding: 0 10px; border-radius: 6px; }
@@ -623,7 +594,6 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 .run-head-r { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .run-head-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .run-head h1 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.25; }
-.run-tile { width: 58px; height: 58px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
 .run-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: 12.5px; color: var(--tx-2); font-variant-numeric: tabular-nums; }
 .dot.live { box-shadow: 0 0 0 3px var(--sig-bg); animation: pulse calc(1.6s * var(--motion-scale)) infinite; }
 
@@ -766,7 +736,6 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 /* 很矮的窗口先收紧页首和展开的一步，流程本身保持可读 */
 @container live (max-height: 560px) {
   .run-head { padding-block: 6px; }
-  .run-tile { width: 40px; height: 40px; }
   .run-head h1 { font-size: 16px; }
   .step { --pad: 2px; }
   .step-r { line-height: 20px; }
@@ -1252,7 +1221,6 @@ html.pad-window-root #root {
 
 /* ───────── 目标：单物种 + 条件组 ───────── */
 .tgt { display: flex; flex-direction: column; gap: 8px; }
-.tgt-sp { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 10px 6px 6px; border-radius: var(--r-2); border: 1px solid var(--line-2); background: var(--bg-0); }
 .tgt-rule { font-size: 11.5px; color: var(--tx-3); display: flex; align-items: center; gap: 5px; }
 .tgt-or { position: absolute; top: -10px; left: 14px; font-size: 10.5px; padding: 0 6px; border-radius: 999px; background: var(--bg-3); color: var(--tx-2); line-height: 16px; }
 .tgt-n { font-size: 12px; color: var(--tx-3); flex: none; min-width: 3.4em; }
@@ -1328,8 +1296,6 @@ body.resizing iframe, body.resizing canvas { pointer-events: none; }
   .rect-keys { display: none; }
 }
 @media (max-width: 860px) {
-  .tgd .modal-b { grid-template-columns: 250px minmax(0, 1fr); }
-  .tgd .spk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .eyed-b { grid-template-columns: minmax(0, 1fr) 290px; }
   .eyec-tip { visibility: hidden; }
   .eyec-stage .coord { display: none; }
@@ -1337,10 +1303,7 @@ body.resizing iframe, body.resizing canvas { pointer-events: none; }
 @media (max-height: 560px) {
   .page { padding-top: 10px; }
   .modal-mask { padding: 8px; }
-  .eyed .modal-h, .tgd .modal-h { padding: 8px 12px; }
-  .tgd .modal-f { padding: 8px 12px; }
-  .tgd-head .tgt-tile { width: 48px; height: 48px; border-radius: 12px; }
-  .tgd .tgd-main { padding: 10px 14px; gap: 10px; }
+  .eyed .modal-h { padding: 8px 12px; }
   .eyec-h { padding: 6px 10px; }
   .rect-inputs { padding: 6px 10px; }
   .eyed-side { padding: 10px 12px; gap: 10px; }
@@ -1418,15 +1381,6 @@ body.resizing iframe, body.resizing canvas { pointer-events: none; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
-/* 目标弹窗：左边选精灵，右边设条件，各自滚动 */
-.tgd .modal-b { padding: 0; display: grid; grid-template-columns: 316px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
-.tgd-main { min-width: 0; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
-.tgd-main > * { flex: none; }
-.tgd-head { display: flex; align-items: center; gap: 14px; }
-.tgd-head .tgt-tile { width: 80px; height: 80px; border-radius: 18px; }
-.tgd-head .tgt-name { font-size: 19px; }
-.tgd-head small { font-size: 12.5px; color: var(--tx-2); }
-.tgd-sum { margin-right: auto; min-width: 0; font-size: 12px; align-self: center; }
 .spk { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 0 0 14px; border-right: 1px solid var(--line); }
 .spk > *:not(.spk-list) { margin-right: 14px; flex: none; min-width: 0; }
 .spk > .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
@@ -1444,13 +1398,6 @@ body.resizing iframe, body.resizing canvas { pointer-events: none; }
 .spk-i:hover { background: var(--hover); color: var(--tx-1); }
 .spk-i:focus-visible { outline: 2px solid var(--sig-line); outline-offset: -1px; }
 .spk-i.on { background: var(--sig-bg); border-color: var(--sig-line); color: var(--tx-1); }
-/* 目标卡右半的条件清单（只有一组条件时） */
-.tgt-conds { margin: 0; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-.tgt-conds > div { display: flex; gap: 14px; }
-.tgt-conds dt { flex: none; width: 4.6em; color: var(--tx-3); }
-.tgt-conds dd { margin: 0; min-width: 0; color: var(--tx-1); }
-.tgt-conds dd.gold { color: var(--gold); }
-
 /* 条件组编辑：顶部是条件开关，未启用为虚线；启用后在下方展开对应选项。 */
 .fm { display: flex; flex-direction: column; gap: 14px; }
 .fm-keys { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1529,9 +1476,6 @@ small.fm-hint { margin-top: -4px; }
 .lrow .inp, .lrow .sel, .grp .slot .sel { font-size: 14.5px; font-weight: 500; }
 .lrow-v { font-size: 14px; color: var(--tx-1); }
 .grp .tgt-p { font-size: 14px; color: var(--tx-1); }
-.hunt-cfg .tgt-band .tgt-name { font-size: 28px; font-weight: 500; color: var(--tx-1); }
-.hunt-cfg .tgt-band .tgt-sp { gap: 12px; }
-.hunt-cfg .tgt-band .tgt-sp small { white-space: nowrap; }
 .hunt-cfg .lrow > button.sel.soft { font-size: 13.5px; }
 .modal-h h2 { font-size: 18px; font-weight: 500; }
 .nav { font-size: 13.5px; }
@@ -1560,11 +1504,7 @@ small.fm-hint { margin-top: -4px; }
 .nav.on { background: rgba(255, 255, 255, 0.14); }
 input.switch:not(:checked) { background: var(--bg-4); }
 
-/* 精灵圆片：与运行页画布里的同一种，直径是格子的 85% */
 .hunt-cfg .grp.tgt { background: var(--bg-2); }
-.hunt-cfg .tgt-band .tgt-tile, .tgd-head .tgt-tile { overflow: visible; border-radius: 0; background: radial-gradient(circle at 50% 46%, var(--plate) 38.6%, transparent 39.4%), radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--plate) 78%, #0a0832) 42%, transparent 43%); }
-.hunt-cfg .tgt-band .tgt-tile { width: 108px; height: 108px; margin: -6px 0; }
-.hunt-cfg .tgt-band .tgt-tile .sprite { transform: translateY(-3.4%); }
 
 /* 脚本页：列表选中用实色，代码区是最深的一块 */
 .editor { border-color: transparent; border-radius: 14px; background: var(--bg-0); font-size: 14px; }
@@ -1580,8 +1520,6 @@ input.switch:not(:checked) { background: var(--bg-4); }
   .page { padding-top: 6px; }
   .page-h h1, .page-hero h1 { font-size: 21px; }
   .page-h, .page-hero { min-height: 32px; margin-bottom: 6px; }
-  .hunt-cfg .tgt-band .tgt-tile { width: 84px; height: 84px; }
-  .hunt-cfg .tgt-band .tgt-name { font-size: 22px; }
   .btn.lg { height: 34px; font-size: 14px; }
   .actionbar { padding-top: 8px; padding-bottom: 8px; }
 }
