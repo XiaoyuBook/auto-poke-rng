@@ -18,10 +18,11 @@ import { I } from '../ui/icons';
 import { listScripts } from '../ui/ScriptPicker';
 import { SearchSelect, natureOptions, type SSOption } from '../ui/SearchSelect';
 import { SeedMatch, SeedPick } from '../ui/SeedPick';
+import { Mark, Target } from '../ui/Target';
 import { TargetPanel } from './HuntTarget';
 
 /**
- * 配置页的舞台。台上只有一个主角：平时是目标精灵，点右边清单里的哪一项，精灵就缩到左上角
+ * 配置页的舞台。台上只有一个主角：平时是站在台子上的目标精灵，点右边清单里的哪一项，精灵就缩到左上角
  * （和运行页同一个位置），那一项占满舞台直接改。改动立即写进草稿，不用确定，也可以直接点开始。
  */
 type Topic = 'target' | 'eye' | 'scripts' | 'timing' | 'more' | 'seed';
@@ -139,7 +140,7 @@ export function HuntStage(p: StageProps) {
     <div className="hs hunt-cfg" data-topic={topic || 'rest'}>
       <TargetTint own id={t.species} shiny={shiny} />
       <header className="hs-head">
-        {topic && <button className="hs-home" onClick={back} aria-label={`回到${spName(t.species)}`} title="收起（Esc）" data-testid="stage-home"><TargetTile className="hs-tile" id={t.species} shiny={shiny} /></button>}
+        {topic && <button className="hs-home" onClick={back} aria-label={`回到${spName(t.species)}`} title="收起（Esc）" data-testid="stage-home"><Mark /><TargetTile className="hs-tile" id={t.species} shiny={shiny} /></button>}
         <Glide of={who} when={!topic} />
         <div ref={who} className="hs-who" data-tour="hunt-target">
           <button ref={name} className={'hs-name' + (p.bad.target ? ' bad' : '')} onClick={(e) => { byKey.current = !e.detail && topic !== 'target'; openTarget('species'); }} title="换精灵" data-testid="change-target"><span data-testid="target-name">{spName(t.species)}</span><I.sliders s={17} /></button>
@@ -167,7 +168,11 @@ export function HuntStage(p: StageProps) {
       </header>
 
       {!topic ? (
-        <button className="hs-hero" onClick={() => openTarget('species')} aria-label="换精灵" tabIndex={-1}><TargetTile className="hs-tile" id={t.species} shiny={shiny} /></button>
+        <div className="hs-scene"><div className="hs-in">
+          <Target species={t.species} starter={starter} delay={p.delay.nextEstimate} onOpen={p.openDelay}>
+            <button className="hs-hero" onClick={() => openTarget('species')} aria-label="换精灵" tabIndex={-1}><TargetTile className="hs-tile" id={t.species} shiny={shiny} /></button>
+          </Target>
+        </div></div>
       ) : (
         <section ref={body} key={topic} tabIndex={-1} className={'hs-body at-' + topic} data-testid={'stage-' + topic} data-tour="hunt-stage">
           {topic === 'target' && (

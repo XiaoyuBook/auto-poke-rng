@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { navigate, type TaskView } from '../store';
+import { api, navigate, type TaskView } from '../store';
 import { fmtElapsed } from '../lib/format';
 import { screenState, watchScreen } from '../lib/screen';
 import { loadArt } from './common';
+import { recentStand } from './Target';
+import { sampleValues } from './stage-art';
 import { leaveFrom, recentBox, TargetTile, useDomLayoutEffect } from './handoff';
 import { OUTCOME, stepStates, type FlowStep } from './RunFlow';
 import { BeadScene } from './bead-scene';
@@ -66,11 +68,11 @@ function BeadSteps({ task, steps, skipBefore, pending, stoppedAt }: { stoppedAt?
   );
 }
 
-/** 跑完的轮次串成一行，最新的在右，后面接着正在跑的这一轮。放不下时只留最近几轮。 */
+/** 跑完的轮次排成一行，最新的在右，后面接着正在跑的这一轮。放不下时只留最近几轮。 */
 function BeadRounds({ task, width }: { task: TaskView; width: number }) {
   const past = finishedRounds(task);
   const last = past.at(-1)?.round ?? 0;
-  // 刚跑完的那一轮等珠子落到位再出现，其余的始终显示。
+  // 刚跑完的那一轮等球落到位再出现，其余的始终显示。
   const [landed, setLanded] = useState(last);
   const shown = past.slice(-Math.max(1, Math.floor(width / ROUND_W) - 1));
   const from = past.length - shown.length;
@@ -98,7 +100,7 @@ function BeadRounds({ task, width }: { task: TaskView; width: number }) {
 }
 
 /**
- * 运行页的数珠舞台：一颗珠子就是一个数得清的东西（一次眨眼、一帧、一轮），同一批珠子贯穿一轮。
+ * 运行页的舞台：同一批精灵球贯穿一轮，搜索选中的那颗由画布一直演到落在台子上，再收进底部那一排。
  * 画布铺满整个窗口、垫在侧栏和监看栏后面，文字和按钮仍是普通页面元素。停机后换成左边报告、右边精灵。
  */
 export function RunBeads({ task, species, shiny, bad, need, steps, skipBefore, pending, head, notice, facts, now, delay, report, ended }: {
@@ -134,7 +136,9 @@ export function RunBeads({ task, species, shiny, bad, need, steps, skipBefore, p
       ink: (dark, light = false) => { shell.classList.toggle('beads-ink', dark); shell.classList.toggle('beads-lit', light); },
     }));
     s.theme(true);
-    const from = recentBox('target'), o = page.getBoundingClientRect();
+    const from = recentBox('target'), o = page.getBoundingClientRect(), stand = recentStand();
+    // 配置页的台子从原处接过来，散成测种那一团球。
+    if (stand && !stopped) s.welcome({ ...stand, x: stand.x - o.left, y: stand.y.map((v) => v - o.top), balls: stand.balls.map((q) => ({ ...q, x: q.x - o.left, y: q.y - o.top })) });
     // 停机版面的精灵靠右停，监看栏出现后还会移位，不能用页面元素按旧宽度算出的入场动画，改由画布飞过去。
     if (from && stopped) page.querySelector('.bd-tile')?.getAnimations().forEach((a) => a.cancel());
     if (from) s.arrive({ x: from.left - o.left, y: from.top - o.top, w: from.width, h: from.height }, !!shiny && task.status !== 'stopped');
@@ -169,6 +173,16 @@ export function RunBeads({ task, species, shiny, bad, need, steps, skipBefore, p
     return () => { alive = false; };
   }, [species, shell]);
 
+  // 台子上以前的落点和配置页是同一份。只取开跑前的，这次跑出来的由舞台按轮次自己加，不会算两遍。
+  useEffect(() => {
+    let alive = true;
+    api().request('hunt.delaySamples', { species, starter: task.kind === 'starter', offset: 0, limit: 60 })
+      .then(({ rows }) => { if (alive && scene.current) scene.current.samples = sampleValues(rows, task.startedAt).reverse(); })
+      // 读不到只是台子上少几颗旧球，运行不受影响。
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [species, shell, task.kind, task.startedAt]);
+
   const state = beadState(task, { bad, need });
   useEffect(() => { scene.current?.update(state, motionScale()); });
 
@@ -185,7 +199,7 @@ export function RunBeads({ task, species, shiny, bad, need, steps, skipBefore, p
       {!stopped && <BeadSteps task={task} steps={steps} skipBefore={skipBefore} pending={pending} />}
       <div ref={field} className="bd-field" />
       {stopped ? (
-        // 出闪和出错时珠子会落满底部，要给它们留地方；其余停机用底部放跑过的轮次，位置和运行时一样。
+        // 出闪和出错时球会落满底部，要给它们留地方；其余停机用底部放跑过的轮次，位置和运行时一样。
         <div className="bd-end" data-end={state.seg === 'stopShiny' ? 'shiny' : state.seg === 'stopGuard' ? 'guard' : undefined} data-pile={state.seg === 'stopShiny' || state.seg === 'stopError'}>
           {report}
           <div className="bd-sum">
@@ -196,7 +210,7 @@ export function RunBeads({ task, species, shiny, bad, need, steps, skipBefore, p
         </div>
       ) : (
         <footer className="bd-foot">
-          <div className="bd-foot-h"><span>{!past.length ? '跑完的轮次会串在这里' : missed === past.length ? `前 ${missed} 轮未出闪` : `已跑完 ${past.length} 轮`}</span>{delay}</div>
+          <div className="bd-foot-h"><span>{!past.length ? '跑完的轮次会排在这里' : missed === past.length ? `前 ${missed} 轮未出闪` : `已跑完 ${past.length} 轮`}</span>{delay}</div>
           {width > 0 && <BeadRounds task={task} width={width} />}
         </footer>
       )}

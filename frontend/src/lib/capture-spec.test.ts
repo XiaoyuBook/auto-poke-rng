@@ -180,7 +180,7 @@ describe('校正与测种眨眼进度属性', () => {
         const monHtml = renderToStaticMarkup(createElement(Monitor, { onPreview: () => {} }));
         const counter = `${done}/${total}`;
         const hasBigCounter = huntHtml.includes(`<span class="sr">${done}</span>`) && huntHtml.includes(`<span class="bd-unit num">/ ${total}</span>`);
-        // 画布按这份数据摆珠子：点亮的颗数是 done，总颗数是 total。
+        // 画布按这份数据让球归位：测到 done 次就归位 done 批，一共 total 批。
         const beads = beadState(getState().task!, { bad: false, need: 5 });
         const hasBeads = beads.seg === 'capture' && beads.done === done && beads.total === total;
         // 正在进行的步骤只能有一个，且就是数眨眼的那一步。

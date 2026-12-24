@@ -631,7 +631,7 @@ export function HuntRun({ cfg, scripts = cfg.scripts, saveDelay, onConfig }: { c
     if (taskStopping(task)) return <BeadCount value="" title={headline.what}><p>{headline.sub}</p>{p && <p>当前 Adv <b className="num" data-testid="cur-adv">{fmtInt(p.currentAdv)}</b></p>}</BeadCount>;
     if (blinking) return (
       <BeadCount value={String(blinking.done)} unit={`/ ${blinking.total}`} roll title={headline.what}>
-        <p>{task.phase === 'capture' ? '每眨一次亮一颗，全亮就能算出 Seed' : headline.sub}</p>{lines}
+        <p>{task.phase === 'capture' ? (blinking.done < blinking.total - 1 ? '每测到一次，就有一批归位' : '差最后一批，用来核对') : headline.sub}</p>{lines}
       </BeadCount>
     );
     if (p && !overdue) return (

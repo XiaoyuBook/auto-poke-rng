@@ -645,7 +645,7 @@ await Promise.all([[1000, 720], [854, 480], [1440, 900]].map(async ([w, h]) => {
   await ctx.close();
 }));
 {
-  // 轮次多到放不下时，每跑完一轮只有新的那颗等珠子落位，其余的一直看得见，键盘焦点也不丢。
+  // 轮次多到放不下时，每跑完一轮只有新的那颗等球落位，其余的一直看得见，键盘焦点也不丢。
   const { ctx, p } = await open(1000, 720, '?scene=waiting&page=hunt');
   const round = (n) => p.evaluate((n) => window.__store.setState((s) => { const base = s.task.summary; return { task: { ...s.task, round: n, summary: { ...base, round: n },
     history: Array.from({ length: n - 1 }, (_, i) => ({ ...base, round: n - 1 - i, outcome: 'notShiny', actualDelay: 100, startedAt: 1, endedAt: 60_000 })) } }; }), n);

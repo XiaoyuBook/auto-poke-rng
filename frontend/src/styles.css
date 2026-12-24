@@ -14,7 +14,6 @@
   --bead-off: oklch(calc(0.385 + var(--l)) calc(0.14 * var(--k)) var(--h));
   --bead-dim: oklch(calc(0.318 + var(--l)) calc(0.12 * var(--k)) var(--h));
   --bead-past: oklch(calc(0.665 + var(--l)) calc(0.14 * var(--k)) var(--h));
-  --bead-edge: oklch(calc(0.57 + var(--l)) calc(0.14 * var(--k)) var(--h));
   --well: oklch(calc(0.155 + var(--l)) calc(0.07 * var(--k)) var(--h) / 0.5);           /* 凹陷：输入框、监看栏 */
   --bg-0: oklch(calc(0.205 + var(--l)) calc(0.076 * var(--k)) var(--h));
   --bg-1: oklch(calc(0.29 + var(--l)) calc(0.1 * var(--k)) var(--h));                    /* 弹窗 */
@@ -866,13 +865,13 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
 @keyframes bd-slide-1 { from { transform: translateX(76px); } }
 .bd-round { flex: 0 0 76px; min-width: 0; padding: 0; border: 0; background: none; color: var(--tx-2); font-size: 12px; line-height: 20px; text-align: left; white-space: nowrap; cursor: pointer; }
 .bd-round > span { display: block; overflow: hidden; text-overflow: ellipsis; padding-right: 6px; }
-.bd-round i { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; background: radial-gradient(ellipse 27% 15% at 35% 25%, rgba(255, 255, 255, 0.4) 96%, transparent), var(--bead-past); box-shadow: inset 0 -3px var(--bead-edge); color: var(--ink); font-style: normal; font-size: 14px; font-weight: 500; }
+.bd-round i { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; --top: var(--bead-past); padding-bottom: 9px; background: linear-gradient(var(--top) 66%, #221a42 66% 75%, #fff 75%); color: var(--ink); font-style: normal; font-size: 14px; font-weight: 500; }
 .bd-round:hover { color: #fff; }
 .bd-round:focus-visible { outline: 2px solid var(--sig); outline-offset: -2px; border-radius: 6px; }
-.bd-round.bad i, .bd-round.warn i { background-color: #ff7b5a; box-shadow: inset 0 -3px #cf5a3d; }
-.bd-round.gold i { background-color: #ffd23f; box-shadow: inset 0 -3px #cfa31e; }
+.bd-round.bad i, .bd-round.warn i { --top: #ff7b5a; }
+.bd-round.gold i { --top: #ffd23f; }
 .bd-round.now { cursor: default; color: #fff; }
-.bd-round.now i { background: var(--ink); box-shadow: inset 0 0 0 3px #ff5f97; color: #fff; }
+.bd-round.now i { --top: #ff5f97; }
 .bd-round.fresh { animation: bd-show calc(200ms * var(--motion-scale)) calc(1200ms * var(--motion-scale)) backwards; }
 
 /* 停机：左边写结果，右边是精灵，珠子落在窗口底部 */
@@ -931,7 +930,7 @@ input.switch:disabled { opacity: 0.4; cursor: not-allowed; }
   .bd-rounds { height: 44px; }
   .bd-rounds::before { top: 10px; height: 4px; }
   .bd-round { font-size: 11.5px; line-height: 18px; }
-  .bd-round i { width: 25px; height: 25px; font-size: 12px; }
+  .bd-round i { width: 25px; height: 25px; padding-bottom: 7px; font-size: 12px; }
   .bd-end { padding-bottom: 58px; }
   .bd-end .ev > dt, .bd-end .ev > dd { display: inline-block; margin: 0 8px 0 0; font-size: 12.5px; }
   .bd-end .report { gap: 6px; }
@@ -1666,14 +1665,57 @@ input.switch:not(:checked) { background: var(--bg-4); }
 .hs-acts .btn:not(.ghost):hover:not(:disabled) { background: var(--bg-4); }
 .hs-acts small { position: absolute; right: 6px; top: 40px; white-space: nowrap; font-size: 12.5px; color: var(--tx-3); }
 
-/* 平时：精灵在左、名字和条件在右，合成一组放在舞台中间，和点开一项后是同一种排法。
-   精灵有上限，窗口再大只多留白：立绘原图约 480 像素，放得更大会糊，也会压过右边的设置。 */
+/* 平时的排法。火叶页（.fs）沿用这几条再改分栏，定点页在下面改成上下排。 */
 .hs[data-topic='rest'] { --mon: clamp(180px, min(60px + 17vw, 46vh), 440px); display: grid; grid-template: minmax(0, 1fr) auto / minmax(12px, 1fr) minmax(180px, var(--mon)) minmax(min-content, max-content) minmax(12px, 1fr); }
-.hs[data-topic='rest'] .hs-head { position: static; grid-area: 1 / 3; align-self: center; min-height: 0; max-height: calc(100% - 140px); padding: 0 0 0 clamp(16px, 2.2vw, 44px); }
 .hs[data-topic='rest'] .hs-who { display: flex; flex-direction: column; align-items: flex-start; max-height: inherit; }
 .hs[data-topic='rest'] .hs-conds { min-height: 0; max-width: calc(100% + 8px); margin-left: -8px; padding-left: 8px; overflow-y: auto; scrollbar-width: none; }
-.hs-hero { grid-area: 1 / 2; align-self: center; min-width: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
-.hs-hero .hs-tile { width: 100%; aspect-ratio: 1; }
+/* 定点页：名字和条件在上，精灵站在下面的台子上。精灵最大 440 像素，立绘原图约 480，放得更大会糊。 */
+.hs.hunt-cfg[data-topic='rest'] { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+.hs.hunt-cfg[data-topic='rest'] .hs-head { grid-area: 1 / 1; min-height: 0; padding: clamp(14px, 3vh, 34px) 4px 0 var(--px); }
+.hs.hunt-cfg[data-topic='rest'] .hs-conds { max-height: 24vh; }
+@media (max-height: 560px) { .hs.hunt-cfg[data-topic='rest'] .hs-conds { max-height: 69px; } }
+.hs.hunt-cfg[data-topic='rest'] .hs-foot { position: relative; grid-area: 3 / 1; }
+.hs-scene { position: relative; grid-area: 2 / 1; min-height: 0; container-type: size; }
+.hs-in { position: absolute; inset: 0; }
+.hs-hero { display: block; width: 100%; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; pointer-events: auto; }
+.hs-hero .hs-tile { width: 100%; aspect-ratio: 1; background: none; }
+.hs-hero .sprite { transform: none; }
+
+/* 台子：一颗躺平的大精灵球，差一帧低一层；以前每一轮是一颗小球，落在实际命中的那一层 */
+.tg { position: absolute; inset: 0; --t1: var(--bead-off); --t2: color-mix(in srgb, var(--bead-off) 76%, var(--base)); --t3: color-mix(in srgb, var(--bead-off) 54%, var(--base)); }
+.tg-svg { position: absolute; inset: 0; overflow: visible; cursor: pointer; }
+.tg-svg.front { pointer-events: none; }
+.tg-svg.front .tg-ball { pointer-events: auto; }
+.tg-tier { --t: var(--t1); animation: tg-rise calc(420ms * var(--motion-scale)) calc(var(--k) * 60ms * var(--motion-scale)) cubic-bezier(0.3, 1.4, 0.5, 1) backwards; }
+.tg-tier.k0 { --t: #4dc8ff; } .tg-tier.k2 { --t: var(--t2); } .tg-tier.k3 { --t: var(--t3); }
+.tg-tier .top { fill: var(--t); }
+.tg-tier .wall { fill: color-mix(in srgb, var(--t) 70%, #0a0832); }
+.tg-tier .band { fill: color-mix(in srgb, var(--t) 62%, #0a0832); }
+:root[data-base='pearl'] .tg-tier:not(.k0) .wall { fill: color-mix(in srgb, var(--t) 86%, #2b3a8c); } :root[data-base='pearl'] .tg-tier .band { fill: color-mix(in srgb, var(--t) 90%, #2b3a8c); }
+.tg-tier .shade { fill: #0a0832; opacity: 0.2; }
+.tg-svg text { font-weight: 500; text-anchor: middle; dominant-baseline: central; fill: var(--tx-1); }
+.tg-svg text.now { fill: #fff; }
+.tg-ball { transform-box: fill-box; animation: tg-drop calc(560ms * var(--motion-scale)) calc((380ms + var(--i) * 34ms) * var(--motion-scale)) backwards; }
+.tg-ball .sh { fill: #0a0832; opacity: 0.24; }
+.tg-ball .lo { fill: #fff; } .tg-ball .up { fill: var(--bead-past); } .tg-ball.hit .up { fill: #ffd23f; }
+.tg-ball .ink { fill: #fff; stroke: #221a42; } .tg-ball .hi { fill: #fff; opacity: 0.45; }
+@keyframes tg-rise { from { opacity: 0; transform: translateY(26px); } }
+@keyframes tg-drop { 0% { opacity: 0; transform: translateY(-130px); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); } 20% { opacity: 1; } 58% { transform: none; animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1); } 74% { transform: translateY(-13px); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.5); } 100% { transform: none; } }
+.tg.again .tg-tier, .tg.again .tg-ball { animation: tg-again calc(260ms * var(--motion-scale)) var(--ease) backwards; }
+@keyframes tg-again { from { opacity: 0; transform: translateY(12px); } }
+.tg-hero { position: absolute; pointer-events: none; }
+.tg-say { position: absolute; left: 50%; transform: translateX(-50%); padding: 2px 14px 4px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-size: 16px; white-space: nowrap; cursor: pointer; }
+.tg-say b { font-size: 24px; font-weight: 500; } .tg-say small { margin-left: 10px; font-size: 13px; color: var(--tx-3); }
+.tg-say:hover { background: var(--lift); }
+
+/* 精灵缩到左上角后身后的印记，和运行页画布上的同一个形状 */
+.em { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; animation: em-in calc(380ms * var(--motion-scale)) calc(130ms * var(--motion-scale)) cubic-bezier(0.3, 1.45, 0.5, 1) backwards; }
+@keyframes em-in { from { opacity: 0; transform: scale(0.3); } }
+.em .a { fill: var(--bead-off); } .em .b { fill: color-mix(in srgb, var(--bead-off) 55%, var(--base)); }
+.hs-home .hs-tile { position: relative; background: none; }
+.hs-home .sprite { transform: none; }
+/* 减少动效时不留延迟，台子、球和刚跑完的那一轮直接出现 */
+@media (prefers-reduced-motion: reduce) { .tg *, .em, .bd-round.fresh { animation-delay: 0s !important; } }
 
 /* 某一项上台 */
 .hs-body { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 8px; padding: 0 4px 0 var(--px); max-width: 780px; width: 100%; animation: hs-in calc(320ms * var(--motion-scale)) calc(70ms * var(--motion-scale)) var(--ease) backwards; }
@@ -1833,7 +1875,7 @@ input.switch:not(:checked) { background: var(--bg-4); }
   --base: #edf1f8; --ink: #fff; --bg-0: #fff; --bg-1: #f7f9fd; --bg-2: #fff; --bg-3: #dfe5f0; --bg-4: #cbd4e4; --well: rgba(24, 38, 78, 0.075);
   --tx-1: #131c36; --tx-2: #39456a; --tx-3: #5a6687; --tx-4: #8590ab; --line: rgba(24, 38, 78, 0.12); --line-2: rgba(24, 38, 78, 0.2);
   --fill: rgba(24, 38, 78, 0.07); --fill-hover: rgba(24, 38, 78, 0.12); --hover: rgba(24, 38, 78, 0.05); --active: rgba(24, 38, 78, 0.1); --lift: rgba(24, 38, 78, 0.06); --lift-2: rgba(24, 38, 78, 0.11);
-  --bead-off: #ccd6e8; --bead-dim: #dbe2ef; --bead-past: #7f95cf; --bead-edge: #5f76b3; --bead-text: #131c36; --bead-ink: #131c36;
+  --bead-off: #ccd6e8; --bead-dim: #dbe2ef; --bead-past: #7f95cf; --bead-text: #131c36; --bead-ink: #131c36;
   --sig: #3fbaf6; --sig-hi: #0a6fae; --link: #0a6fae; --link-tx: #0a6fae; --gold: #9a5d00; --good: #0f9a68; --good-tx: #0b7a52; --warn: #c25a10; --warn-tx: #a84a08; --bad: #cf3344; --bad-tx: #b52435; --coral-tx: #cc4524; --mint-tx: #0b8a5c;
   --go: #16234a; --go-hi: #24366c; --go-tx: #fff; --sh-pop: 0 16px 40px rgba(24, 38, 78, 0.22), 0 0 0 1px rgba(24, 38, 78, 0.08);
 }
@@ -1850,7 +1892,6 @@ input.switch:not(:checked) { background: var(--bg-4); }
 :root[data-base='pearl'] .bd .run-head .btn.danger:hover:not(:disabled) { background: var(--go-hi); color: #fff; }
 :root[data-base='pearl'] .bd-steps .cur small, :root[data-base='pearl'] .bd-steps .cur { color: #0a6fae; }
 :root[data-base='pearl'] .bd-round, :root[data-base='pearl'] .bd-round:hover, :root[data-base='pearl'] .bd-round.now, :root[data-base='pearl'] .bd-round.now i { color: var(--tx-1); }
-:root[data-base='pearl'] .bd-round.now i { background: #fff; }
 :root[data-base='pearl'] .top-ic.on { background: rgba(63, 186, 246, 0.2); color: #0a6fae; }
 :root[data-base='pearl'] :is(.stage, .zoombar) { --tx-1: #fff; --tx-2: #dfe5f5; --tx-3: #b6c0da; --gold: #ffd23f; --good-tx: #4fe0ab; --good: #4fe0ab; --bad: #ff7f8a; color: #fff; }
 :root[data-base='pearl'] .eyed-time :is(.row, .eyed-unit) .inp { background: var(--well); }

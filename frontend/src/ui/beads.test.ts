@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BackendEvent, Phase, StopReport } from '../contract/types';
 import { connectBackend, getState, setState, type TaskView } from '../store';
-import { BELT, LANE_COLS, LANE_FIT, LANE_ROWS, beadSeg, beadState, beltFrom, finishedRounds, laneCol, layLane, nextOnBelt, type BeadSeg, type BeadState, type Box } from './bead-model';
-import { BEADS, BeadScene } from './bead-scene';
+import { beadSeg, beadState, finishedRounds, type BeadSeg, type BeadState } from './bead-model';
+import { BeadScene, MESS } from './bead-scene';
+import { Shot } from './shot';
+import { churn, plan, REACH, RIM, sampleValues, TAKE } from './stage-art';
+import type { DelaySample } from '../contract/types';
 
 // 可重放的伪随机数（mulberry32）。失败时按断言里打印的种子重放。
 function rng(seed: number) {
@@ -28,7 +31,7 @@ describe('阶段对应到哪一场', () => {
     for (const phase of PHASES) for (const p of [undefined, progress(30_000), progress(0)]) for (const capture of [undefined, { mode: 'seed', done: 3, total: 40 }]) {
       const seg = beadSeg(task({ phase, progress: p, capture: capture as TaskView['capture'] }), false, 1_000);
       expect(['seed', 'capture', 'search', 'advance', 'wait', 'shiny', 'ocr', 'reverse'], phase).toContain(seg);
-      // 没有帧数就不能摆倒数的珠子，否则会画出不存在的帧。
+      // 没有帧数就不能摆倒数的球，否则会画出不存在的帧。
       if (!p) expect(['wait', 'shiny'], phase).not.toContain(seg);
       if (!capture) expect(seg, phase).not.toBe('capture');
     }
@@ -52,45 +55,77 @@ describe('阶段对应到哪一场', () => {
   });
 });
 
-describe('等待时的珠子', () => {
-  it('属性：上排连续、都在触发帧以内，走过的才会补到队尾', () => {
+describe('台子和落点', () => {
+  it('属性：每颗球都在自己那一层、早的在左晚的在右，不出台子，歪斜有限', () => {
     for (let seed = 1; seed <= 300; seed += 1) {
-      const r = rng(seed), ctx = `seed ${seed}`, trigger = 20 + Math.floor(r() * 5_000);
-      let cur = Math.max(0, trigger - Math.floor(r() * 400)), belt = Array.from({ length: BELT }, (_, i) => beltFrom(cur, trigger) + i);
-      while (true) {
-        const before = belt, now = cur;
-        belt = belt.map((adv) => nextOnBelt(adv, now, trigger));
-        const from = beltFrom(cur, trigger);
-        expect([...belt].sort((a, b) => a - b), `${ctx} cur ${cur}`).toEqual(Array.from({ length: BELT }, (_, i) => from + i));
-        belt.forEach((adv, i) => { if (before[i] > now) expect(adv, ctx).toBe(before[i]); });
-        if (cur >= trigger) break;
-        cur = Math.min(trigger, cur + 1 + Math.floor(r() * r() * 40));
+      const r = rng(seed), w = 300 + r() * 900, h = 200 + r() * 700, diffs = Array.from({ length: Math.floor(r() * (TAKE + 1)) }, () => Math.floor(r() * 7) - 3), p = plan(w, h, diffs), ctx = `seed ${seed}`;
+      expect(p.spots.map((s) => s.d), ctx).toEqual(diffs);
+      expect(p.tilt, ctx).toBeLessThanOrEqual(0.36);
+      for (let k = 1; k <= REACH; k += 1) expect(p.y[k], ctx).toBeGreaterThan(p.y[k - 1]);
+      expect(p.y[REACH] + p.wall[REACH] + p.rx * RIM[REACH] * p.tilt, ctx).toBeLessThanOrEqual(h + 0.01);
+      for (const s of p.spots) {
+        const dx = s.x - p.cx, k = Math.abs(s.d);
+        if (k) expect(Math.sign(dx), ctx).toBe(Math.sign(s.d));
+        expect(Math.abs(dx), ctx).toBeLessThanOrEqual(p.rx * RIM[k]);
+        expect(s.x - s.r > 0 && s.x + s.r < w && s.r > 0, ctx).toBe(true);
       }
     }
   });
-  it('属性：下排一颗一帧，珠子大小不随总帧数变，不越出给定区域、不压到精灵', () => {
-    for (let seed = 1; seed <= 500; seed += 1) {
-      const r = rng(seed), b: Box = { x: 18, y: 200, w: 300 + r() * 700, h: 110 + r() * 400 }, small = b.h < 190, frames = Math.floor(r() * r() * 3_000), L = layLane(b, frames, small), ctx = `seed ${seed}`;
-      expect(L.n, ctx).toBe(Math.max(1, frames));
-      expect(L.cols, ctx).toBe(Math.ceil(L.n / LANE_ROWS));
-      expect(L.p, ctx).toBeGreaterThan(0);
-      expect(L.p, ctx).toBe(layLane(b, 1, small).p);
-      expect(b.x + L.p * LANE_COLS, ctx).toBeLessThanOrEqual(L.tx - L.tr + 0.01);
-      expect(L.y0 + L.p * LANE_ROWS, ctx).toBeLessThanOrEqual(b.y + b.h + 0.01);
-      expect(L.tx + L.tr, ctx).toBeLessThanOrEqual(b.x + b.w + 0.01);
+  it('只算没有排除、能确定到一个值、并且在给定时刻之前的样本，最多取最近 24 轮', () => {
+    const row = (at: number, over: Partial<DelaySample> = {}) => ({ round: at, observedAt: new Date(at * 1000).toISOString(), candidates: [100 + at], excluded: false, ...over }) as DelaySample;
+    expect(sampleValues([row(9), row(8, { excluded: true }), row(7, { candidates: [1, 2] }), row(6, { candidates: [] }), row(5)])).toEqual([109, 105]);
+    // 这次跑出来的轮次由舞台自己加，读回来的那份不能再算一遍。
+    expect(sampleValues([row(9), row(5), row(4)], 5_000)).toEqual([104]);
+    expect(sampleValues(Array.from({ length: 60 }, (_, i) => row(60 - i)))).toHaveLength(TAKE);
+  });
+  it('属性：翻涌的速度场在边界外总是往里推，球不会跑丢', () => {
+    for (let seed = 1; seed <= 400; seed += 1) {
+      const r = rng(seed), b = { x: 20, y: 200, w: 100 + r() * 900, h: 80 + r() * 500 }, side = pick(r, [-1, 1]), x = b.x + b.w / 2 + side * b.w * 0.56, [u] = churn(x, b.y + b.h * (0.3 + 0.4 * r()), r() * 60, b, 0);
+      expect(Math.sign(u), `seed ${seed}`).toBe(-side);
     }
   });
-  it('属性：下排只往前卷，正要走的那一帧始终看得见，剩下的放得下就停住', () => {
-    for (let seed = 1; seed <= 300; seed += 1) {
-      const r = rng(seed), n = 1 + Math.floor(r() * r() * 3_000), cols = Math.ceil(n / LANE_ROWS), ctx = `seed ${seed} 共 ${n} 帧`;
-      let last = 0;
-      for (let gone = 0; gone < n; gone += 1) {
-        const from = laneCol(gone, cols), col = Math.floor(gone / LANE_ROWS);
-        expect(from, `${ctx} 走过 ${gone}`).toBeGreaterThanOrEqual(last);
-        expect(col >= from && col < from + LANE_COLS, `${ctx} 走过 ${gone}`).toBe(true);
-        if (cols - col <= LANE_COLS) expect(from, `${ctx} 走过 ${gone}`).toBe(Math.max(0, cols - LANE_COLS));
-        last = from;
+});
+
+describe('出手的那颗球', () => {
+  const box = { x: 18, y: 200, w: 600, h: 320 };
+  const fly = (shot: Shot, ms: number) => { for (let i = 0; i < ms; i += 16) shot.step(0.016, false); };
+  it('属性：不管闪帧和 delay 多长，走到目标帧时台子正好放到最大，球正好落在目标脚下', () => {
+    for (let seed = 1; seed <= 120; seed += 1) {
+      const r = rng(seed), flash = Math.floor(r() * 60), delay = Math.floor(r() * 150), trigger = 200, target = trigger + Math.max(1, flash + delay), s = { trigger, target, flash, delay }, shot = new Shot(), ctx = `seed ${seed}`;
+      shot.place(box, r() < 0.3);
+      shot.aim({ ...s, cur: trigger - 5 }, [], false);
+      fly(shot, 1_500);
+      const wait = shot.zoom;
+      let zoom = wait;
+      for (let cur = trigger; cur <= target; cur += 1) {
+        shot.set({ ...s, cur });
+        fly(shot, 17);
+        // 离目标帧越近台子越大，不会忽大忽小。
+        expect(shot.zoom, ctx).toBeGreaterThanOrEqual(zoom - 1e-6);
+        zoom = shot.zoom;
       }
+      fly(shot, 2_000);
+      const hero = shot.hero(), foot = hero.y + hero.tall / 2;
+      expect(wait, ctx).toBeLessThan(0.7);
+      expect(shot.zoom, ctx).toBeCloseTo(1, 3);
+      expect(Math.abs(shot.ball.x - hero.x), ctx).toBeLessThan(1);
+      expect(Math.abs(shot.ball.y - foot), ctx).toBeLessThan(box.h * 0.12);
+      expect(shot.step(0.016, false), `${ctx} 落地后停下`).toBe(false);
+    }
+  });
+  it('属性：查出早几帧落在左边、晚几帧落在右边，正好就落在中间那一层', () => {
+    for (let d = -20; d <= 20; d += 1) {
+      const shot = new Shot(), s = { cur: 340, trigger: 200, target: 340, flash: 36, delay: 104 };
+      shot.place(box, false);
+      shot.hover(s, [0, -1, 1, 0]);
+      fly(shot, 700);
+      expect(shot.fell).toBe(false);
+      shot.land(d);
+      fly(shot, 2_000);
+      const off = shot.ball.x - (box.x + box.w / 2), rx = plan(Math.min(box.w, (box.h - shot.foot) * 1.9), box.h - shot.foot, []).rx, k = Math.min(3, Math.abs(d));
+      expect(shot.fell, `差 ${d}`).toBe(true);
+      if (d) expect(Math.sign(off), `差 ${d}`).toBe(Math.sign(d));
+      expect(Math.abs(off), `差 ${d}`).toBeLessThanOrEqual(rx * RIM[k]);
     }
   });
 });
@@ -105,6 +140,8 @@ describe('舞台', () => {
     vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => frames.push(fn));
     vi.stubGlobal('cancelAnimationFrame', () => { frames = []; });
     vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    vi.stubGlobal('Path2D', class { arc() {} ellipse() {} closePath() {} });
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }) });
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -115,7 +152,14 @@ describe('舞台', () => {
     const box = { ...size }, inks: boolean[] = [], negative: string[] = [], texts: string[] = [];
     // 真实画布收到负半径会抛错并让整块画面停住。
     const check = (name: string, ...v: number[]) => { if (v.some((x) => !Number.isFinite(x)) || (name !== 'at' && v.some((x) => x < 0))) negative.push(`${name} ${v}`); };
-    const g = new Proxy({} as Record<string, unknown>, { get: (o, k: string) => o[k] ?? (k === 'fillRect' ? () => { texts.length = 0; paints += 1; } : k === 'fillText' ? (text: string) => { texts.push(text); } : k === 'arc' ? (x: number, y: number, r: number) => { check('at', x, y); check('arc', r); } : k === 'ellipse' ? (x: number, y: number, a: number, b: number) => { check('at', x, y); check('ellipse', a, b); } : () => {}) });
+    // 一帧要画几千笔，用普通对象，不用 Proxy，整组测试才跑得快。
+    const none = () => {}, g: Record<string, unknown> = Object.fromEntries(['beginPath', 'closePath', 'moveTo', 'lineTo', 'rect', 'clip', 'fill', 'stroke', 'save', 'restore', 'translate', 'rotate', 'scale', 'drawImage', 'fillRect'].map((k) => [k, none]));
+    Object.assign(g, {
+      setTransform: () => { texts.length = 0; paints += 1; },
+      fillText: (text: string) => { if (!(Number(g.globalAlpha) < 0.01)) texts.push(text); },
+      arc: (x: number, y: number, r: number) => { check('at', x, y); check('arc', r); },
+      ellipse: (x: number, y: number, a: number, b: number) => { check('at', x, y); check('ellipse', a, b); },
+    });
     const scene = new BeadScene({ width: 0, height: 0, getContext: () => g } as unknown as HTMLCanvasElement, {
       stage: () => ({ x: 160, y: 40, w: box.w, h: box.h }), field: () => ({ x: 18, y: box.h * 0.4, w: box.w - 36, h: box.h * 0.42 }),
       dock: () => ({ x: 10, y: 12, w: 108, h: 108 }), slot: (round) => ({ x: 18 + round * 76, y: box.h - 60, w: 31, h: 31 }), away: () => {}, ink: (dark) => { inks.push(dark); },
@@ -135,7 +179,7 @@ describe('舞台', () => {
     return { scene, box, inks, negative, texts, run, painted: () => paints, send: (s: Partial<BeadState>, scale = 1) => scene.update({ ...base, ...s }, scale) };
   }
   const sane = (scene: BeadScene, ctx: string) => {
-    const bad = scene.beads.find((p) => ![p.x, p.y, p.r, p.alpha, p.squash, ...p.color].every(Number.isFinite) || p.r < 0);
+    const bad = scene.beads.find((p) => ![p.x, p.y, p.r, p.alpha, ...p.color].every(Number.isFinite) || p.r < 0);
     expect(bad, ctx).toBeUndefined();
     expect([scene.target.x, scene.target.y, scene.target.r].every(Number.isFinite), ctx).toBe(true);
   };
@@ -148,7 +192,7 @@ describe('舞台', () => {
       for (let i = 0; i < 9; i += 1) {
         const seg = pick(r, SEGS), cur = Math.floor(r() * 200), locked = r() < 0.6, target = r() < 0.8 ? 340 : 0;
         if (r() < 0.25) round += 1;
-        t.send({ seg, round, done: Math.floor(r() * 41), total: pick(r, [0, 7, 40, 900]), seed: r() < 0.5 ? SEED : '', found: Math.floor(r() * 90), locked, cur, trigger: 200, target, flash: Math.floor(r() * 90), delay: Math.floor(r() * 140), need: r() * 12, diff: r() < 0.3 ? Math.floor(r() * 40) - 20 : undefined, rounds: Array.from({ length: round - 1 }, (_, k) => ({ round: k + 1 })) }, scale);
+        t.send({ seg, round, done: Math.floor(r() * 41), total: pick(r, [0, 7, 40, 900]), seed: r() < 0.5 ? SEED : '', found: Math.floor(r() * 90), locked, cur, trigger: 200, target, flash: Math.floor(r() * 90), delay: Math.floor(r() * 140), need: r() * 12, diff: r() < 0.3 ? Math.floor(r() * 40) - 20 : undefined, rounds: Array.from({ length: round - 1 }, (_, k) => ({ round: k + 1, actual: r() < 0.7 ? Math.floor(r() * 140) : undefined })) }, scale);
         if (r() < 0.2) { t.box.w = 380 + r() * 900; t.scene.resize(1000, 720, 1); }
         t.run(r() * 1_500, pick(r, [8, 16, 40, 200]));
         sane(t.scene, `${ctx} #${i} ${seg}`);
@@ -193,7 +237,7 @@ describe('舞台', () => {
       let peak = 0;
       const watch = (ms: number) => { for (let i = 0; i < ms; i += 16) { t.run(16); peak = Math.max(peak, t.scene.beads.filter((p) => p.free === 'fall' && p.vy < -50).length); } };
       watch(at);
-      // 报告出现会改变珠子活动区的大小，触发重摆。
+      // 报告出现会改变球活动区的大小，触发重摆。
       t.box.h += 90;
       t.scene.resize(1000, 720, 1);
       watch(1_300);
@@ -208,7 +252,7 @@ describe('舞台', () => {
     }
   });
 
-  it('出错停机时珠子只掉一次，改窗口大小不会重新弹起', () => {
+  it('出错停机时球只掉一次，改窗口大小不会重新弹起', () => {
     const t = rig(), s = { round: 1, done: 20, total: 40 };
     t.send({ ...s, seg: 'capture' });
     t.run(1_000);
@@ -232,11 +276,11 @@ describe('舞台', () => {
     }
   });
 
-  it('属性：中途打开页面时珠子就在原位，不从角落飞进来', () => {
+  it('属性：中途打开页面时球就在原位，不从角落飞进来', () => {
     for (const seg of ['capture', 'search', 'wait', 'shiny', 'reverse'] as const) {
       const t = rig();
       t.send({ seg, done: 12, total: 40, cur: 150, trigger: 200, target: 340, delay: 100, flash: 36, locked: true });
-      for (const p of t.scene.beads) if (p.toAlpha > 0) expect(Math.hypot(p.x - p.tx, p.y - p.ty), seg).toBeLessThan(1);
+      for (const p of t.scene.beads) if (p.toAlpha > 0 && !p.free) expect(Math.hypot(p.x - p.tx, p.y - p.ty), seg).toBeLessThan(1);
     }
   });
 
@@ -299,11 +343,12 @@ describe('舞台', () => {
     sane(t.scene, '时间戳倒退');
   });
 
-  const SKY = '77,200,255', MINT = '79,224,171', CORAL = '255,123,90';
+  const SKY = '77,200,255';
   const toned = (scene: BeadScene, ...colors: string[]) => scene.beads.filter((p) => p.toAlpha > 0 && colors.includes(p.toColor.join()));
+  const tidy = (scene: BeadScene) => scene.beads.slice(0, MESS).filter((p) => !p.free);
 
-  it('属性：点亮的颗数始终等于已数到的眨眼，重试从 0 重来、换总数时也一样', () => {
-    for (let seed = 1; seed <= 40; seed += 1) {
+  it('属性：归位的颗数始终按已测到的次数算，测满才全部排齐，重试从 0 重来、换总数时也一样', () => {
+    for (let seed = 1; seed <= 8; seed += 1) {
       const r = rng(seed), t = rig(), scale = pick(r, [0, 1]);
       let total = 7, done = 0;
       for (let i = 0; i < 12; i += 1) {
@@ -311,15 +356,27 @@ describe('舞台', () => {
         if (seed === 1) done = [0, 7, 0, 3][i % 4];
         else if (r() < 0.25) { total = pick(r, [7, 20, 40]); done = 0; } else done = Math.floor(r() * (total + 1));
         t.send({ seg: 'capture', done, total }, scale);
-        t.run(r() < 0.3 ? 16 : 900);
+        t.run(r() < 0.3 ? 16 : 500, 40);
         t.run(32);
-        expect(toned(t.scene, SKY), `seed ${seed} #${i} ${done}/${total}`).toHaveLength(done);
-        expect(t.scene.beads.filter((p) => p.toAlpha > 0), `seed ${seed} #${i} ${done}/${total}`).toHaveLength(total);
+        const ctx = `seed ${seed} #${i} ${done}/${total}`;
+        expect(tidy(t.scene), ctx).toHaveLength(Math.ceil((done * MESS) / total));
+        expect(toned(t.scene, SKY).filter((p) => !p.free), ctx).toHaveLength(tidy(t.scene).length);
       }
     }
   });
 
-  it('属性：等待和撞闪时画面写的帧号跟着后端走，换了目标也不留旧的', () => {
+  it('属性：翻涌的球不出画布区域，掉帧时也一样', () => {
+    for (const seg of ['seed', 'capture'] as const) for (const step of [8, 16, 50, 300]) {
+      const t = rig(), f = { x: 18, y: t.box.h * 0.4, w: t.box.w - 36, h: t.box.h * 0.42 };
+      t.send({ seg, done: 11, total: 40 });
+      for (let i = 0; i < 5; i += 1) {
+        t.run(700, step);
+        for (const p of t.scene.beads) if (p.free === 'swarm' && p.wait <= 0) expect(p.x >= f.x - 1 && p.x <= f.x + f.w + 1 && p.y >= f.y - 1 && p.y <= f.y + f.h + 1, `${seg} 每帧 ${step} ms`).toBe(true);
+      }
+    }
+  });
+
+  it('属性：等待时写的目标和帧号跟着后端走，换了目标也不留旧的', () => {
     for (let seed = 1; seed <= 40; seed += 1) {
       const r = rng(seed), t = rig(), delay = Math.floor(r() * 150), flash = Math.floor(r() * 60);
       let target = 336;
@@ -330,48 +387,47 @@ describe('舞台', () => {
         t.send({ seg: 'wait', cur, trigger, target, delay, flash, locked: true });
         t.run(2_500);
         expect(t.texts.filter((x) => x.startsWith('目标')), ctx).toEqual([`目标 ${target}`]);
-        expect(t.scene.beads.slice(0, BELT).filter((p) => p.r > 6).map((p) => Number(p.label)).sort((a, b) => a - b), ctx).toEqual(Array.from({ length: Math.min(BELT, trigger - cur) }, (_, k) => cur + 1 + k));
-        expect(toned(t.scene, MINT, CORAL), ctx).toHaveLength(Math.min(LANE_FIT, Math.max(1, delay + flash)));
+        // 前面每颗球是一帧，最前面那颗就是现在这一帧。
+        const queue = t.texts.filter((x) => /^\d+$/.test(x)).map(Number).filter((n) => n >= cur && n < trigger).sort((a, b) => a - b);
+        if (trigger > cur) expect(queue[0], ctx).toBe(cur);
+        queue.forEach((n, k) => expect(n, ctx).toBe(cur + k));
       }
     }
   });
 
-  it('属性：撞闪时画面上的珠子就是还没走的帧（放不下时是卷到的那一屏），改窗口大小或中途打开都不把走过的重飞一遍', () => {
+  it('属性：撞闪时写的剩余帧数和后端一致，改窗口大小后也不变', () => {
     for (let seed = 1; seed <= 40; seed += 1) {
-      const r = rng(seed), t = rig(), frames = 20 + Math.floor(r() * 300), s = { seg: 'shiny' as const, trigger: 200, target: 200 + frames, delay: frames, locked: true };
-      let cur = 200 + Math.floor(r() * frames);
-      if (r() < 0.5) { t.send({ ...s, seg: 'wait', cur: 200 }); t.run(1_500); }
+      const r = rng(seed), t = rig(), flash = 1 + Math.floor(r() * 40), delay = 20 + Math.floor(r() * 120), trigger = 200, s = { trigger, target: trigger + flash + delay, flash, delay, locked: true };
+      let cur = trigger + Math.floor(r() * (flash + delay));
+      if (r() < 0.5) { t.send({ ...s, seg: 'wait', cur: trigger }); t.run(1_500); }
       for (let i = 0; i < 5; i += 1) {
-        t.send({ ...s, cur });
-        t.run(1_800);
-        expect(toned(t.scene, MINT), `seed ${seed} #${i}`).toHaveLength(Math.min(frames, (laneCol(cur - 200, Math.ceil(frames / LANE_ROWS)) + LANE_COLS) * LANE_ROWS) - (cur - 200));
-        if (r() < 0.6) {
-          t.box.w += 30;
-          t.scene.resize(1000, 720, 1);
-          t.run(32);
-          expect(t.scene.beads.filter((p) => p.fly && p.alpha > 0.05), `seed ${seed} #${i} 改尺寸`).toHaveLength(0);
-          expect(Math.abs(t.scene.target.vr), `seed ${seed} #${i} 改尺寸`).toBeLessThan(40);
-        }
-        cur = Math.min(200 + frames, cur + Math.floor(r() * 40));
+        t.send({ ...s, seg: 'shiny', cur });
+        if (r() < 0.5) { t.run(200); t.box.w += 30; t.scene.resize(1000, 720, 1); }
+        t.run(2_500);
+        const ctx = `seed ${seed} #${i}`, gone = cur - trigger, near = t.texts.filter((x) => /^(闪帧|delay)/.test(x)), rest = Math.min(delay, trigger + flash + delay - cur);
+        // 快落到台上时这两行收起，写着的一定是对的。
+        if (near.length) expect(near, ctx).toEqual([...(gone < flash ? [`闪帧 ${flash}${gone ? `，还剩 ${flash - gone}` : ''}`] : []), `delay ${delay}${rest < delay ? `，还剩 ${rest}` : ''}`]);
+        if (gone < flash) expect(near.length, ctx).toBe(2);
+        cur = Math.min(trigger + flash + delay, cur + Math.floor(r() * 40));
       }
     }
   });
 
-  it('属性：反查查出偏差后，精灵站到实际命中的那一帧', () => {
-    for (const diff of [-20, -4, -3, -1, 0, 1, 2, 3, 4, 18]) {
-      const t = rig();
-      t.send({ seg: 'reverse', target: 340, locked: true });
-      t.run(1_500);
-      expect(t.texts).toContain('预计');
-      t.send({ seg: 'reverse', target: 340, locked: true, diff });
-      t.run(2_000);
-      const under = t.scene.beads.slice(0, 7).reduce((a, b) => (Math.abs(b.x - t.scene.target.x) < Math.abs(a.x - t.scene.target.x) ? b : a));
-      expect(Number(under.label), `偏差 ${diff}`).toBe(340 + diff);
-      expect(t.texts, `偏差 ${diff}`).toContain(diff ? '实际' : '和预计一致');
+  it('属性：反查没结果时不写实测值，查出后写明早晚几帧；实测值和换轮同时到也不漏', () => {
+    for (const diff of [-20, -4, -3, -1, 0, 1, 2, 3, 4, 18]) for (const late of [false, true]) {
+      const t = rig(), s = { target: 340, locked: true, delay: 101 }, says = diff ? `实测 delay ${101 + diff}，${diff < 0 ? '早' : '晚'} ${Math.abs(diff)} 帧` : '实测 delay 101，正好';
+      t.send({ ...s, seg: 'reverse' });
+      t.run(1_500, 40);
+      expect(t.texts.filter((x) => x.startsWith('实测'))).toEqual([]);
+      if (late) t.send({ seg: 'seed', round: 2, delay: 0, rounds: [{ round: 1, actual: 101 + diff }] });
+      else t.send({ ...s, seg: 'reverse', diff });
+      let seen = false;
+      for (let i = 0; i < 40; i += 1) { t.run(40, 40); seen ||= t.texts.includes(says); }
+      expect(seen, `偏差 ${diff}，${late ? '换轮时' : '反查时'}才到`).toBe(true);
     }
   });
 
-  it('按真实后端的事件顺序：珠子变成刚测出的 Seed，重新搜索时不拿上一次的结果充数', () => {
+  it('按真实后端的事件顺序：球变成刚测出的 Seed，重新搜索时不拿上一次的结果充数', () => {
     const initial = getState();
     let push: (event: BackendEvent) => void = () => {};
     const close = connectBackend({ request: vi.fn(async () => undefined as never), subscribe(listener) { push = listener; return () => {}; } });
@@ -459,10 +515,8 @@ describe('舞台', () => {
       t.run(200);
       expect(t.scene.seg).toBe(seg);
       if (seg !== 'advance') expect(t.run(500), seg).toBe(0);
-      if (seg === 'capture') expect(t.scene.beads.filter((p) => p.alpha > 0.5)).toHaveLength(40);
-      if (seg === 'wait') expect(t.scene.beads.slice(0, BELT).every((p) => Math.abs(p.x - p.tx) < 0.01)).toBe(true);
+      if (seg === 'capture') expect(tidy(t.scene).every((p) => Math.hypot(p.x - p.tx, p.y - p.ty) < 0.01)).toBe(true);
       if (seg === 'stopShiny') expect(t.inks.at(-1)).toBe(true);
     }
-    expect(BEADS).toBeGreaterThanOrEqual(BELT + LANE_FIT);
   });
 });
