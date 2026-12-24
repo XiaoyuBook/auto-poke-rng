@@ -1,11 +1,10 @@
 import { memo, useEffect, useRef, useState, type KeyboardEvent as KeyPress, type MouseEvent, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import type { FrlgPlanRequest, ScriptRunState } from '../contract/types';
 import { fmtClock, fmtClockSpan, fmtElapsed, fmtInt } from '../lib/format';
 import { FRLG_STEPS, shotText, type FrlgLine, type FrlgProgress, type FrlgStep } from '../lib/frlg-progress';
 import { getState, openLog, setUi, useStore, type FrlgRunInfo, type FrlgView } from '../store';
 import { TargetTint, useNow } from '../ui/common';
-import { Glide, TargetTile, useSideSlot } from '../ui/handoff';
+import { Glide, TargetTile } from '../ui/handoff';
 import { I, Spinner } from '../ui/icons';
 import { Swap } from '../ui/RunBeads';
 import type { RunCheck } from './Frlg';
@@ -170,7 +169,6 @@ function endWords(p: FrlgStageProps): { title: string[]; lines: string[]; good: 
 
 export function FrlgStage(p: FrlgStageProps) {
   const { view, topic, setTopic, progress, run } = p;
-  const side = useSideSlot();
   const live = view === 'running' || view === 'ended', layout = live ? 'field' : topic ? 'open' : 'rest';
   // 精灵和条件是同一个面板的两页，来回切不重新上台。
   const sheet = topic === 'conds' ? 'species' : topic;
@@ -291,7 +289,6 @@ export function FrlgStage(p: FrlgStageProps) {
         {topic && !live && <div className="fs-side" data-testid="frlg-actionbar"><button className="btn fs-done" onClick={back} data-testid="stage-done">完成</button>{button}</div>}
         {topic && !live && <section ref={body} key={sheet} tabIndex={-1} className={'hs-body at-' + sheet} data-testid={'stage-' + sheet} data-tour="hunt-stage">{p.panel}</section>}
       </div>
-      {side && createPortal(<FrlgLog lines={progress.lines} />, side)}
     </div>
   );
 }

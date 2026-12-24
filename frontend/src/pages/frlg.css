@@ -9,6 +9,8 @@
 .fs :is(.fs-say, .fs-note button) { color: inherit; font: inherit; }
 .fs :is(.gold, .gold *) { color: var(--gold); }
 .fs .no { color: var(--warn-tx); }
+/* 选项一般几帧就读完，晚一点再写「读取选项」，免得一闪而过 */
+.frlg > .dim { animation: fs-ways 200ms 250ms both; }
 
 /* 左上角一直写着现在是哪一幕：配置、第几轮、结果 */
 .fs-top { position: absolute; z-index: 2; left: var(--edge); top: clamp(8px, 3cqh, 30px); display: flex; align-items: center; gap: 12px; min-height: 46px; pointer-events: none; }

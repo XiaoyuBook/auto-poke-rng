@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { FrlgEntry, FrlgOptions, FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgRunSupport, FrlgSettings } from '../contract/types';
 import { errorText } from '../lib/frames';
 import { api, frlgView, getState, setState, shallow, toast, useStore } from '../store';
@@ -7,9 +8,10 @@ import { NATURES, spName } from '../data/game';
 import { activeFrlgSave, frlgGameLabel } from '../lib/frlg-saves';
 import { NO_PROGRESS, readFrlg } from '../lib/frlg-progress';
 import { useFrlgSaves } from '../ui/Saves';
+import { useSideSlot } from '../ui/handoff';
 import { frlgFilterParts, FrlgTargetPanel, isWild, targetPlace } from './FrlgTarget';
 import { japanese, ivList, PlanPanel, RunPanel, runWords, SHINY_RESULT_LABEL } from './FrlgPanels';
-import { checkNote, FrlgStage, planWords, rangeWords, type FrlgAct, type FrlgNote, type FrlgTopic, type Word } from './FrlgStage';
+import { checkNote, FrlgLog, FrlgStage, planWords, rangeWords, type FrlgAct, type FrlgNote, type FrlgTopic, type Word } from './FrlgStage';
 import './frlg.css';
 
 /** 火红·叶绿一键乱数：选目标、搜方案，再用用户安装的原版 2.0 脚本包生成工程并运行。这里管状态和请求，界面在 `FrlgStage`。 */
@@ -249,6 +251,8 @@ export function FrlgPage() {
   const starting = view === 'starting';
   const logs = useStore((s) => s.logs);
   const progress = useMemo(() => (latest = readFrlg(latest, logs, launched?.logFrom ?? 0)), [logs, launched?.logFrom]);
+  // 右栏从进页面起就是本页的日志，选项还没读完时也一样。等读完再换，右栏会先闪一下带标题的日志，窄窗口里还会晚一拍才出现。
+  const side = useSideSlot(), log = side && createPortal(<FrlgLog lines={progress.lines} />, side);
   const [topic, setTopic] = useState<FrlgTopic | ''>('');
   const [eligibility, setEligibility] = useState<{ seq: number; key: string; reason: string | null } | null>(null);
   const eligibilityRef = useRef({ key: '', seq: 0 });
@@ -450,6 +454,7 @@ export function FrlgPage() {
           {starting && <span className="dim">正在生成工程，停止后不会启动。</span>}
         </div>
       )}
+      {log}
     </div>
   );
 
@@ -494,19 +499,22 @@ export function FrlgPage() {
   const live = view === 'running' || view === 'ended';
   const shownRun = live && launched && !launched.closed && launched.no === runs ? launched : null;
   return (
-    <FrlgStage
-      view={view} species={live ? (shownRun ? idOf(shownRun.pokemonKey) : 0) : idOf(request.pokemon)} name={request.pokemon ? zhSpecies(request.pokemon) : '还没选目标'}
-      wantShiny={!request.directMode && request.shiny !== 'Any'} topic={topic} setTopic={setTopic} says={says} act={act} note={note}
-      run={shownRun} error={flowError} progress={progress} natureZh={natureZh} dexName={(dex) => zhSpecies(options.species[dex] ?? '') || spName(dex)}
-      stopping={stopping} stop={stop} close={close} again={plan && !blocker ? () => void start() : null}
-      panel={topic === 'species' || topic === 'conds' ? <FrlgTargetPanel at={topic} setAt={setTopic} value={request} options={options} ver={ver} natureZh={natureZh} onChange={edit} />
-        : topic === 'plan' ? <PlanPanel plan={plan} planning={planning} request={request} options={options} natureZh={natureZh} saveText={save ? `「${save.name}」（${frlgGameLabel(save.game)}）` : ''}
-            edit={edit} setDirect={(on) => edit(withDirectMode(request, on))} search={() => void search()} searchBlocked={searchBlocked} />
-        : topic === 'run' ? <RunPanel entry={entry} setEntry={setEntry} locked={starting} packageDir={packageDir} pkg={pkg}
-            setPackageDir={(dir) => { setPackageDir(dir); packageCheck.current += 1; setPkgState(null); }}
-            leaveDir={() => { if (packageDir.trim() !== pkg?.dir) void checkPackage(packageDir); }} check={() => void checkPackage(packageDir, () => true, true)}
-            options={runOptions} opt={opt} support={support} supervision={supervision} setSupervision={setSupervision} project={launched?.project ?? ''} />
-        : null}
-    />
+    <>
+      <FrlgStage
+        view={view} species={live ? (shownRun ? idOf(shownRun.pokemonKey) : 0) : idOf(request.pokemon)} name={request.pokemon ? zhSpecies(request.pokemon) : '还没选目标'}
+        wantShiny={!request.directMode && request.shiny !== 'Any'} topic={topic} setTopic={setTopic} says={says} act={act} note={note}
+        run={shownRun} error={flowError} progress={progress} natureZh={natureZh} dexName={(dex) => zhSpecies(options.species[dex] ?? '') || spName(dex)}
+        stopping={stopping} stop={stop} close={close} again={plan && !blocker ? () => void start() : null}
+        panel={topic === 'species' || topic === 'conds' ? <FrlgTargetPanel at={topic} setAt={setTopic} value={request} options={options} ver={ver} natureZh={natureZh} onChange={edit} />
+          : topic === 'plan' ? <PlanPanel plan={plan} planning={planning} request={request} options={options} natureZh={natureZh} saveText={save ? `「${save.name}」（${frlgGameLabel(save.game)}）` : ''}
+              edit={edit} setDirect={(on) => edit(withDirectMode(request, on))} search={() => void search()} searchBlocked={searchBlocked} />
+          : topic === 'run' ? <RunPanel entry={entry} setEntry={setEntry} locked={starting} packageDir={packageDir} pkg={pkg}
+              setPackageDir={(dir) => { setPackageDir(dir); packageCheck.current += 1; setPkgState(null); }}
+              leaveDir={() => { if (packageDir.trim() !== pkg?.dir) void checkPackage(packageDir); }} check={() => void checkPackage(packageDir, () => true, true)}
+              options={runOptions} opt={opt} support={support} supervision={supervision} setSupervision={setSupervision} project={launched?.project ?? ''} />
+          : null}
+      />
+      {log}
+    </>
   );
 }

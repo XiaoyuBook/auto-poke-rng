@@ -18,8 +18,8 @@ function random(seed: number) {
 /** 主按钮的四种身份。同一时刻只该有一个。 */
 const MAIN = ['frlg-plan', 'frlg-cancel', 'frlg-run', 'frlg-stop'];
 
-/** 真实页面加一个能逐条发事件、能扣住启动回执的后端。 */
-async function open(settings: FrlgSettings = SAMPLE_FRLG_SETTINGS) {
+/** 真实页面加一个能逐条发事件、能扣住启动回执的后端。`options` 是选项的回执，不给就立刻读到。 */
+async function open(settings: FrlgSettings = SAMPLE_FRLG_SETTINGS, options: Promise<unknown> = Promise.resolve(sampleFrlgOptions())) {
   const initial = getState(), { root, nodes, dispatch } = mountSurface();
   // 一段话里夹着别的内容时，文字是单独的节点。
   const loose: Text[] = [], make = document.createTextNode;
@@ -28,7 +28,7 @@ async function open(settings: FrlgSettings = SAMPLE_FRLG_SETTINGS) {
   let send: (event: BackendEvent) => void = () => {}, plans = 0, logs = 0;
   const request = vi.fn((command: string, payload?: unknown): Promise<unknown> => {
     switch (command) {
-      case 'frlg.options': return Promise.resolve(sampleFrlgOptions());
+      case 'frlg.options': return options;
       case 'frlg.settings': return Promise.resolve(settings);
       case 'frlg.package': return Promise.resolve(sampleFrlgPackage((payload as { packageDir: string }).packageDir));
       case 'frlg.plan': return Promise.resolve(sampleFrlgPlan((payload as { request: FrlgPlanRequest }).request, ++plans));
@@ -253,6 +253,30 @@ describe('火叶页面走到哪一幕', () => {
       expect(page.texts()).toEqual(expect.arrayContaining(['正在运行', '脚本正在运行', lost, '第三方版本的一句话']));
       expect(page.main()).toEqual(['frlg-stop']);
     } finally { await page.close(); }
+  });
+
+  it('从进页面到离开，右栏一直是本页的日志：选项没读完、读取失败、配置、运行、结果都一样，不会先换成带标题的那种再换回来', async () => {
+    for (const fail of [false, true]) {
+      let settle: () => void = () => {};
+      const page = await open(SAMPLE_FRLG_SETTINGS, new Promise((resolve, reject) => { settle = () => (fail ? reject(new Error('读不到')) : resolve(sampleFrlgOptions())); }));
+      const same = (when: string) => expect([!!getState().ui.cfgDock, !!page.find('frlg-log')], `${fail ? '读取失败' : '读到了'}，${when}`).toEqual([true, true]);
+      try {
+        expect(page.main(), '选项没读完时还没有主按钮').toEqual([]);
+        same('选项没读完');
+        await act(async () => settle());
+        expect(page.main()).toEqual(fail ? [] : ['frlg-plan']);
+        same('有了结果');
+        if (!fail) {
+          await planned(page);
+          await page.script({ status: 'running', canPause: false });
+          await act(async () => page.runs.pop()!.resolve({ project: 'x' }));
+          same('运行');
+          await page.script({});
+          same('跑完');
+        }
+      } finally { await page.close(); }
+      expect(!!getState().ui.cfgDock, '离开后还给别的页面').toBe(false);
+    }
   });
 
   it('遇到的不是目标的闪光：写出是哪只，不给「再来一次」，免得误点把它丢掉', async () => {
