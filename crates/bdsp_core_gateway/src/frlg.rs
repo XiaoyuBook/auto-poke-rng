@@ -4816,9 +4816,13 @@ $xyz = {name}(1)
         }
         impl arbiter::Clock for GuardStopClock {
             fn now_ms(&self) -> u64 {
-                // prepared_hook 之后：第 1 次在 ScriptRuntime::new，第 2 次在工作线程首轮循环顶部的 guard()，
-                // 第 3 次精确落在首键 EditorGamepad::apply 内部调用 guard() 读钟、视频复核之前。
-                if self.armed.load(Ordering::Acquire) {
+                // prepared_hook 之后只数脚本工作线程（frlg-script）的读钟：第 1 次在 ScriptRuntime::new，
+                // 第 2 次在工作线程首轮循环顶部的 guard()，第 3 次精确落在首键 EditorGamepad::apply 内部
+                // 调用 guard() 读钟、视频复核之前。合成视频源的采集线程按帧读同一时钟，计入它会让置位时刻
+                // 随调度漂移，负载高时甚至落在入口取得租约之后、发布运行态之前，使本该启动的一轮返回 STOPPED。
+                if self.armed.load(Ordering::Acquire)
+                    && std::thread::current().name() == Some("frlg-script")
+                {
                     let call = self.calls_after_prepare.fetch_add(1, Ordering::AcqRel) + 1;
                     if call == 3 {
                         let run = self.target_run.load(Ordering::Acquire);
@@ -4908,6 +4912,19 @@ $xyz = {name}(1)
             t_run.store(run, Ordering::Release);
             c_prep.store(0, Ordering::Release);
             in_w.store(true, Ordering::Release);
+            // 模拟采集线程在交接前连读三次同一时钟（负载高时实际出现的顺序）：
+            // 这些读钟不属于脚本工作线程，不得提前置位停止槽，本轮仍须正常启动。
+            let clock = Arc::clone(&gw.clock);
+            std::thread::Builder::new()
+                .name("video-capture".into())
+                .spawn(move || {
+                    for _ in 0..3 {
+                        clock.now_ms();
+                    }
+                })
+                .unwrap()
+                .join()
+                .unwrap();
         }));
         let started = rig.gateway.request("frlg.run", cmd.clone()).unwrap();
         assert!(started["project"].as_str().is_some());
