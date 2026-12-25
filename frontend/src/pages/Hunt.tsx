@@ -7,7 +7,7 @@ import { openSaves, useSaves } from '../ui/Saves';
 import { HuntDelayModal } from './HuntDelayModal';
 import { api, beginSeedEdit, clearFix, dismissTask, isBlinkPhase, missingRequired, pastTrigger, preflightItems, projectedAdv, taskStopping, refreshSaves, requestFix, setState, shallow, toast, useStore, getState } from '../store';
 import { I, Spinner } from '../ui/icons';
-import { HintIcon, Modal, NumInput, Seg, Sprite, rowKey, useNow } from '../ui/common';
+import { HintIcon, Modal, NumInput, Seg, Sprite, rowKey, useHoverPin, useNow } from '../ui/common';
 import { ScriptPicker } from '../ui/ScriptPicker';
 import { STATS, STATS_SHORT, isStarter, spName, speciesById } from '../data/game';
 import { DESKTOP_CHARACTERISTICS } from '../desktop/characteristics';
@@ -585,30 +585,6 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: 
 
 /** 控件统一宽度，右侧取值列对齐。宽度由样式变量 --ctl-w 决定，选择框与数字框共用。 */
 const CTL_W = 'var(--ctl-w)';
-
-/** 悬停浮出、点击固定的浮层状态：移开时稍等再收起，让指针能穿过按钮与浮层之间的间隙。 */
-function useHoverPin() {
-  const [hover, setHover] = useState(false);
-  const [pinned, setPinned] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const close = () => { clearTimeout(timer.current); setPinned(false); setHover(false); };
-  useEffect(() => {
-    // 悬停展开或点击固定时，Esc 都能收起浮层。
-    if (!hover && !pinned) return;
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    document.addEventListener('keydown', key);
-    return () => document.removeEventListener('keydown', key);
-  }, [hover, pinned]);
-  return {
-    open: hover || pinned,
-    pinned,
-    show: () => { clearTimeout(timer.current); setHover(true); },
-    hide: () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(false), 160); },
-    close,
-    toggle: () => (pinned ? close() : setPinned(true)),
-  };
-}
 
 const STARTER_SCRIPTS = '已绑定内置御三家测种与反查脚本（与脚本库 bdsp-starter-reverse 0.0.5 一致），无需过帧或撞闪脚本。在目标前固定 200 帧启用 Timeline，在目标前 delay 帧按 A → 上 → A 选择。';
 

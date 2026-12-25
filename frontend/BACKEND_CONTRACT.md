@@ -192,7 +192,7 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 | 请求 | 约定 |
 | --- | --- |
 | `frlg.options {}` | 版本、性格、闪光筛选、各物种特性与中文名、定点与野生目标、需要捕捉准备的定点目标 |
-| `frlg.settings {}` / `frlg.saveSettings { settings }` | 读写 `frlg/settings.json`。保存只改出现的字段，`request`、`options` 按子字段合并后整体校验。界面提交的未知字段拒绝；原件有误返回 `CONFIG_INVALID`，请求有误返回 `INVALID_PAYLOAD`，原件都不变。前端按调用顺序逐个保存，脚本入口保存玩家完整的运行选项（不裁剪当前方案隐藏的项） |
+| `frlg.settings {}` / `frlg.saveSettings { settings }` | 读写 `frlg/settings.json`。保存只改出现的字段，`request`、`options` 按子字段合并后整体校验。界面提交的未知字段拒绝；原件有误返回 `CONFIG_INVALID`，请求有误返回 `INVALID_PAYLOAD`，原件都不变。前端按调用顺序逐个保存，脚本入口保存玩家完整的运行选项（不裁剪当前方案隐藏的项）。`saves` 是火红叶绿存档列表 `{ active, saves: [{ id, name, game, tid, sid }] }`，提交时整体替换；1–20 项，编号与名称去除首尾空白后不为空（名称至多 20 字），编号不重复，`game` 为 `frlg.options.games` 中的键，`active` 指向列表中的存档，否则返回 `INVALID_PAYLOAD` 且原件不变。不提供 `saves` 时原件中的存档不变；设置里没有存档时，前端按 `request` 的游戏与 ID 显示缺省的「存档 1」，不写盘 |
 | `frlg.importImages { packageDir }` | 一次性导入本机 `ImgLabel` 或其上级目录。成功返回 `{ labels, images }`（标签数和去重图像数）。空路径返回 `INVALID_PAYLOAD`，导入失败返回 `IMAGES_INVALID` 并保留已有图库 |
 | `frlg.package { packageDir }` | 检查脚本包并按本应用的补丁在内存里生成、编译样例工程，返回 `FrlgPackageInfo`；不可用时 `problem` 给出原因，入口、库及标签必须匹配 0.0.3 |
 | `frlg.plan { request }` / `frlg.cancelPlan {}` | 返回原版结构的方案，另附 `planId`、`seedMode` 与 `runSupport`。新的搜索会取消旧的。错误码 `INVALID_REQUEST`、`INVALID_PAYLOAD`、`SEED_MODE_UNSUPPORTED`、`NO_MATCHING_TARGET`、`NO_REACHABLE_PLAN`、`WORK_LIMIT`、`CANCELLED` |
@@ -204,7 +204,7 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 - **准备期**：请求受理到交给工作线程之间，`app.activity` 有一项 `{ kind: 'script', stage: 'preparing', label: '火红叶绿准备中', cancellable: true }`，控制器显示被编辑器占用。受理即预留手柄，与自动任务相同：伊机控未连接时直接拒绝，准备期间虚拟手柄不能启用。前端在这段时间和本窗口刚发出 `frlg.run` 时锁住游戏切换。`scripts.stop`、宿主紧停、伊机控断开或换代、关窗排空都会取消本次运行，不写串口。
 - **运行态**：与编辑器脚本共用 `script.state` 和 `scripts.stop`，但不能暂停：`canPause` 为 `false`，`scripts.pause` 返回 `NOT_PAUSABLE`。视频须为当前代的 1920×1080 画面，断开、换源或改分辨率时停止。阶段故障与视频问题以 `status: 'error'` 收尾，错误码 `FRLG_STAGE_FAULT` 或视频原因。
 - **日志**：运行中的阶段输出、预校准结果与视频停止原因使用日志来源 `frlg`（界面显示「火叶」），`logs.query` 的 `sources` 可按它筛选。
-- 玩家存档（`saves.*`）与眼睛识别只属于珍钻复刻，火红叶绿页不显示，切到火红叶绿时关闭存档窗。
+- 珍钻复刻的存档接口（`saves.*`）与眼睛识别只属于珍钻复刻；火红叶绿在侧栏提供独立存档入口（读写 `frlg/settings.json` 的 `saves`），切换游戏时自动关闭存档弹窗。
 
 ## 6. 其余后端能力说明
 

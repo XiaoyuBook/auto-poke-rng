@@ -8,7 +8,7 @@ import { mainPreviewSurface, useTauriPreview } from './desktop/live-preview';
 import { CommandPalette, GuideModal, KeymapModal, Monitor, Rail, ScaleModal, TopBar, UpdateModal, VirtualPad } from './ui/Shell';
 import { JoyConPad } from './ui/JoyConPad';
 import { LogModal } from './ui/FullLogModal';
-import { SavesModal } from './ui/Saves';
+import { FrlgSavesModal, SavesModal } from './ui/Saves';
 import { buildEyeOverlayRects, scoreView } from './ui/MatchScore';
 import { I } from './ui/icons';
 import { ControllerNeutralInfo } from './ui/run';
@@ -75,6 +75,8 @@ export function App() {
       unsubscribe = connectBackend(sample);
       const params = new URLSearchParams(location.search);
       const scene = secondary ? 'setup' : selected?.id ?? ((params.get('scene') as SceneId) || 'setup');
+      // 样例地址可用 game=frlg 直接打开火红叶绿（只影响本次会话，不写入本机记住的游戏）。
+      if (!secondary && params.get('game') === 'frlg') setState((s) => ({ ui: { ...s.ui, game: 'frlg' } }));
       setState((s) => ({ nav: { page: s.ui.game === 'frlg' ? 'frlg' : 'hunt', seq: 0 } }));
       sample.boot(scene);
       if (!secondary) {
@@ -147,7 +149,7 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
     refreshCaptureState(() => active).catch((error: unknown) => { if (active) toast(errorText(error), 'warn'); });
     return () => { active = false; };
   }, [connected]);
-  const { page, modal, framing, videoOpen } = useStore((s) => ({ page: s.nav.page, modal: s.ui.modal, framing: s.framing, videoOpen: s.ui.videoOpen }), shallow);
+  const { page, modal, framing, videoOpen, game } = useStore((s) => ({ page: s.nav.page, modal: s.ui.modal, framing: s.framing, videoOpen: s.ui.videoOpen, game: s.ui.game }), shallow);
   const wide = useMedia('(min-width: 1180px)');
   const collapsed = useStore((s) => s.preferences?.monitorCollapsed ?? false);
   const savedMonitorWidth = useStore((s) => s.preferences?.monitorWidth);
@@ -248,7 +250,7 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
       {modal === 'scale' && <ScaleModal />}
       {modal === 'keymap' && <KeymapModal />}
       {modal === 'guide' && <GuideModal />}
-      {modal === 'saves' && <SavesModal />}
+      {modal === 'saves' && (game === 'frlg' ? <FrlgSavesModal /> : <SavesModal />)}
       {deviceFault && <Modal title="设备故障，自动化已停止" onClose={() => setState(() => ({ deviceFault: null }))}>
         {/* SPEC-06: 保留网关故障及 HOME 清理原文，归中状态以回执为准。 */}
         <p role="alert" className="bad-t" style={{ whiteSpace: 'pre-wrap' }}>{deviceFault.detail}</p>

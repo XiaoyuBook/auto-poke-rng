@@ -18,7 +18,7 @@ import { GAMES, findNavMeta, gameById } from '../data/games';
 import { isTauri } from '../desktop/backend';
 import { windowDragStart } from '../desktop/window-chrome';
 import { errorText } from '../lib/frames';
-import { SavesDock } from './Saves';
+import { FrlgSavesDock, SavesDock } from './Saves';
 import { EYE_INFO_KEY, saveFlag } from '../lib/ui-prefs';
 import { probeEasyCon, probeFailureText, quickConnect, quickConnectSummary } from '../lib/device-connect';
 
@@ -127,8 +127,9 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
         ))}
       </nav>
       <div className="rail-dock" data-tour="device-dock">
-        {/* 玩家存档只支持珍钻复刻（BD/SP 与 BDSP 脚本布局），其他游戏不显示。 */}
+        {/* 玩家存档按游戏分开：珍钻复刻（BD/SP 与脚本布局）与火红叶绿（版本、语言、机型）各有一份。 */}
         {game.id === 'bdsp' && <SavesDock />}
+        {game.id === 'frlg' && <FrlgSavesDock />}
         <button
           ref={vRef}
           className={'dock-row ' + (popover === 'video' ? 'open ' : '') + statusTone(v.status)}

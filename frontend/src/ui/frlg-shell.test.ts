@@ -53,13 +53,20 @@ describe('火红叶绿的侧栏与监视器（FR-34）', () => {
     }
   });
 
-  it('存档坞与眼睛识别开关只在珍钻复刻显示', () => {
+  it('两款游戏各自显示自己的存档坞，眼睛识别开关只在珍钻复刻显示', () => {
     for (const game of ['bdsp', 'frlg'] as const) {
       setState((s) => ({
         devices: { ...s.devices, video: { status: 'connected', sourceWidth: 1920, sourceHeight: 1080 } },
+        saves: { active: 'b', saves: [{ id: 'b', name: '钻石档', version: 'BD', tid: 1, sid: 2, layout: {} }] },
+        frlgSaves: { active: 'f', saves: [{ id: 'f', name: '叶绿档', game: 'lg_jpn_nx2', tid: 3, sid: 4 }] },
         ui: { ...s.ui, game, eyeInfo: true },
       }));
-      expect(rail().includes('data-testid="saves-dock"'), game).toBe(game === 'bdsp');
+      const html = rail();
+      expect(html.includes('data-testid="saves-dock"'), game).toBe(true);
+      // 存档按游戏分开：珍钻复刻不显示火红叶绿的存档，反之亦然。
+      expect(html.includes('钻石档'), game).toBe(game === 'bdsp');
+      expect(html.includes('叶绿档'), game).toBe(game === 'frlg');
+      if (game === 'frlg') expect(html).toContain('叶绿 · 日文 · Switch 2');
       const monitor = renderToStaticMarkup(createElement(Monitor, { onPreview: () => {} }));
       expect(monitor.includes('data-testid="mon-eye-info"'), game).toBe(game === 'bdsp');
       expect(monitor.includes('data-testid="mon-score"'), game).toBe(game === 'bdsp');

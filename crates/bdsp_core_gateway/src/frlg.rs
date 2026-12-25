@@ -922,7 +922,103 @@ struct SettingsCommand {
 }
 
 /// 设置文件中由本应用解释的字段。其他字段原样保留（CFG.4）。
-const SETTINGS_FIELDS: [&str; 5] = ["packageDir", "request", "options", "entry", "supervision"];
+const SETTINGS_FIELDS: [&str; 6] = [
+    "packageDir",
+    "request",
+    "options",
+    "entry",
+    "supervision",
+    "saves",
+];
+
+/// 火红叶绿存档数量上限，与珍钻复刻存档相同。
+const SAVE_LIMIT: usize = 20;
+/// 存档名称最多字数（按字符计，去除首尾空白后）。
+const SAVE_NAME_MAX: usize = 20;
+/// 存档编号最多字数。
+const SAVE_ID_MAX: usize = 40;
+/// 存档条目的已知字段；界面提交其他字段时拒绝，磁盘原件中的其他字段忽略。
+const SAVE_FIELDS: [&str; 5] = ["id", "name", "game", "tid", "sid"];
+
+/// 火红叶绿玩家存档。`game` 为 `SUPPORTED_GAMES` 中的游戏键（版本、语言与机型），
+/// `tid` / `sid` 为 16 位游戏 ID。搜索与运行时由前端按当前存档填入请求。
+#[derive(serde::Serialize, Deserialize)]
+struct FrlgSave {
+    id: String,
+    name: String,
+    game: String,
+    tid: u16,
+    sid: u16,
+}
+
+/// 设置中的 `saves`：整份存档列表与当前存档编号。保存时整体替换，不按字段合并。
+///
+/// 校验：1–20 项；编号与名称去除首尾空白后不为空、不超长，编号不重复；游戏键受支持；
+/// `active` 必须指向列表中的存档。条目必须按字段名写成对象（CFG.3）。
+fn parse_saves(value: &Value, origin: Origin) -> Result<Value, String> {
+    let Some(object) = value.as_object() else {
+        return Err("应为对象".into());
+    };
+    if origin == Origin::Client
+        && let Some(key) = object
+            .keys()
+            .find(|key| !matches!(key.as_str(), "active" | "saves"))
+    {
+        return Err(format!("未知字段 {key}"));
+    }
+    let active = object
+        .get("active")
+        .and_then(Value::as_str)
+        .ok_or("active 应为文字")?
+        .trim()
+        .to_owned();
+    let entries = object
+        .get("saves")
+        .and_then(Value::as_array)
+        .ok_or("saves 应为数组")?;
+    if !(1..=SAVE_LIMIT).contains(&entries.len()) {
+        return Err(format!("存档须为 1–{SAVE_LIMIT} 个"));
+    }
+    let mut saves = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let Some(fields) = entry.as_object() else {
+            return Err("存档条目应为对象".into());
+        };
+        if origin == Origin::Client
+            && let Some(key) = fields
+                .keys()
+                .find(|key| !SAVE_FIELDS.contains(&key.as_str()))
+        {
+            return Err(format!("未知字段 saves.{key}"));
+        }
+        let known: Map<String, Value> = fields
+            .iter()
+            .filter(|(key, _)| SAVE_FIELDS.contains(&key.as_str()))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        let mut save: FrlgSave =
+            serde_json::from_value(Value::Object(known)).map_err(|error| error.to_string())?;
+        save.id = save.id.trim().to_owned();
+        save.name = save.name.trim().to_owned();
+        if save.id.is_empty() || save.id.chars().count() > SAVE_ID_MAX {
+            return Err("存档编号无效".into());
+        }
+        if save.name.is_empty() || save.name.chars().count() > SAVE_NAME_MAX {
+            return Err(format!("存档名称须为 1–{SAVE_NAME_MAX} 个字"));
+        }
+        if !SUPPORTED_GAMES.contains(&save.game.as_str()) {
+            return Err(format!("不支持的游戏 {}", save.game));
+        }
+        if saves.iter().any(|other: &FrlgSave| other.id == save.id) {
+            return Err("存档编号重复".into());
+        }
+        saves.push(save);
+    }
+    if !saves.iter().any(|save| save.id == active) {
+        return Err("当前存档不在列表里".into());
+    }
+    Ok(json!({"active": active, "saves": saves}))
+}
 
 /// 界面的最小帧数缺省值（原版 GUI/CLI 显式使用的 3000，见 FR-04）。设置里还没有搜索条件时，
 /// 局部保存以它为底，而不是 API 缺省的 0。
@@ -1097,6 +1193,8 @@ fn settings_field(
                 Ok(normalized)
             })
         }
+        // 存档列表整体替换：一次提交就是玩家确认后的完整列表，不与原件逐项合并。
+        "saves" => parse_saves(value, origin),
         "options" => merged(name, value, base).and_then(|fields| {
             let (options, normalized) = strict::<RunOptions>(name, value, &fields, origin)?;
             options.validate()?;
@@ -4137,6 +4235,86 @@ mod tests {
         }
     }
 
+    /// 存档列表整体替换并去除首尾空白；无效列表整次拒绝、原件不变；其他设置字段不受影响。
+    #[test]
+    fn frlg_saves_replace_whole_list_and_reject_invalid_without_writing() {
+        let rig = Rig::new("frlg-saves", None);
+        let save = |settings: Value| {
+            rig.gateway
+                .request("frlg.saveSettings", json!({"settings": settings}))
+        };
+        let entry = |id: &str, name: &str, game: &str| json!({"id": id, "name": name, "game": game, "tid": 12345, "sid": 54321});
+        save(json!({"packageDir": "D:/2.0"})).unwrap();
+        save(json!({"saves": {"active": " b ", "saves": [entry("a", " 火红 ", "fr_nx"), entry(" b", "叶绿日版", "lg_jpn_nx2")]}})).unwrap();
+        let saved = rig.gateway.request("frlg.settings", json!({})).unwrap();
+        assert_eq!(saved["packageDir"], "D:/2.0");
+        assert_eq!(saved["saves"]["active"], "b");
+        assert_eq!(saved["saves"]["saves"][0]["name"], "火红");
+        assert_eq!(saved["saves"]["saves"][1]["id"], "b");
+        assert_eq!(saved["saves"]["saves"][1]["game"], "lg_jpn_nx2");
+        // 整体替换：只剩一个存档。
+        save(json!({"saves": {"active": "a", "saves": [entry("a", "火红", "fr_nx")]}})).unwrap();
+        let saved = rig.gateway.request("frlg.settings", json!({})).unwrap();
+        assert_eq!(saved["saves"]["saves"].as_array().unwrap().len(), 1);
+
+        let long = "长".repeat(SAVE_NAME_MAX + 1);
+        let invalid = [
+            json!({"active": "a", "saves": []}),
+            json!({"active": "a", "saves": (0..=SAVE_LIMIT).map(|i| entry(&i.to_string(), "x", "fr_nx")).collect::<Vec<_>>()}),
+            json!({"active": "x", "saves": [entry("a", "火红", "fr_nx")]}),
+            json!({"active": "a", "saves": [entry("a", "火红", "emerald")]}),
+            json!({"active": "a", "saves": [entry("a", "  ", "fr_nx")]}),
+            json!({"active": "a", "saves": [entry("a", &long, "fr_nx")]}),
+            json!({"active": "a", "saves": [entry("a", "1", "fr_nx"), entry(" a ", "2", "lg_nx")]}),
+            json!({"active": "a", "saves": [{"id": "a", "name": "火红", "game": "fr_nx", "tid": 65536, "sid": 0}]}),
+            json!({"active": "a", "saves": [{"id": "a", "name": "火红", "game": "fr_nx", "tid": 1.5, "sid": 0}]}),
+            json!({"active": "a", "saves": [{"id": "a", "name": "火红", "game": "fr_nx", "tid": 1}]}),
+            json!({"active": "a", "saves": [{"id": "a", "name": "火红", "game": "fr_nx", "tid": 1, "sid": 2, "extra": 1}]}),
+            json!({"active": "a", "saves": [["a", "火红", "fr_nx", 1, 2]]}),
+            json!({"active": "a", "saves": [entry("a", "火红", "fr_nx")], "extra": 1}),
+            json!({"saves": [entry("a", "火红", "fr_nx")]}),
+            json!([1]),
+            Value::Null,
+        ];
+        for bad in invalid {
+            let error = save(json!({"saves": bad.clone(), "packageDir": "E:/other"})).unwrap_err();
+            assert_eq!(error.code.as_deref(), Some("INVALID_PAYLOAD"), "{bad}");
+            let after = rig.gateway.request("frlg.settings", json!({})).unwrap();
+            assert_eq!(
+                after["saves"]["saves"].as_array().unwrap().len(),
+                1,
+                "{bad}"
+            );
+            assert_eq!(after["packageDir"], "D:/2.0", "{bad}");
+        }
+    }
+
+    /// 磁盘原件中存档条目的未知字段（更新版本写入）不妨碍读取，也不会因保存其他字段而丢失（CFG.4）。
+    #[test]
+    fn frlg_saves_on_disk_tolerate_unknown_entry_fields() {
+        let rig = Rig::new("frlg-saves-disk", None);
+        let path = rig.dir.join("frlg").join("settings.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            json!({"saves": {"active": "a", "future": 1, "saves": [
+                {"id": "a", "name": "火红", "game": "fr_nx", "tid": 1, "sid": 2, "color": "red"}
+            ]}})
+            .to_string(),
+        )
+        .unwrap();
+        rig.gateway
+            .request(
+                "frlg.saveSettings",
+                json!({"settings": {"entry": "timeline"}}),
+            )
+            .unwrap();
+        let saved = rig.gateway.request("frlg.settings", json!({})).unwrap();
+        assert_eq!(saved["saves"]["saves"][0]["color"], "red");
+        assert_eq!(saved["saves"]["future"], 1);
+        assert_eq!(saved["entry"], "timeline");
+    }
+
     /// FR-52：更新反查扩窗同一嵌套对象时保留原件中的扩展字段；更改相邻选项与显式 `null` 语义明确。
     #[test]
     fn fr52_nested_options_merge_preserves_unknown_fields_and_honors_explicit_null() {
@@ -4638,9 +4816,13 @@ $xyz = {name}(1)
         }
         impl arbiter::Clock for GuardStopClock {
             fn now_ms(&self) -> u64 {
-                // prepared_hook 之后：第 1 次在 ScriptRuntime::new，第 2 次在工作线程首轮循环顶部的 guard()，
-                // 第 3 次精确落在首键 EditorGamepad::apply 内部调用 guard() 读钟、视频复核之前。
-                if self.armed.load(Ordering::Acquire) {
+                // prepared_hook 之后只数脚本工作线程（frlg-script）的读钟：第 1 次在 ScriptRuntime::new，
+                // 第 2 次在工作线程首轮循环顶部的 guard()，第 3 次精确落在首键 EditorGamepad::apply 内部
+                // 调用 guard() 读钟、视频复核之前。合成视频源的采集线程按帧读同一时钟，计入它会让置位时刻
+                // 随调度漂移，负载高时甚至落在入口取得租约之后、发布运行态之前，使本该启动的一轮返回 STOPPED。
+                if self.armed.load(Ordering::Acquire)
+                    && std::thread::current().name() == Some("frlg-script")
+                {
                     let call = self.calls_after_prepare.fetch_add(1, Ordering::AcqRel) + 1;
                     if call == 3 {
                         let run = self.target_run.load(Ordering::Acquire);
@@ -4730,6 +4912,19 @@ $xyz = {name}(1)
             t_run.store(run, Ordering::Release);
             c_prep.store(0, Ordering::Release);
             in_w.store(true, Ordering::Release);
+            // 模拟采集线程在交接前连读三次同一时钟（负载高时实际出现的顺序）：
+            // 这些读钟不属于脚本工作线程，不得提前置位停止槽，本轮仍须正常启动。
+            let clock = Arc::clone(&gw.clock);
+            std::thread::Builder::new()
+                .name("video-capture".into())
+                .spawn(move || {
+                    for _ in 0..3 {
+                        clock.now_ms();
+                    }
+                })
+                .unwrap()
+                .join()
+                .unwrap();
         }));
         let started = rig.gateway.request("frlg.run", cmd.clone()).unwrap();
         assert!(started["project"].as_str().is_some());
