@@ -2254,11 +2254,14 @@ mod tests {
     #[test]
     fn stop_during_first_subscription_is_registered() {
         let rig = Rig::new("subscribe-stop", Some(None));
+        // SPEC-LOCK: 重连握手成功后会补发一帧归中，后续被拒绝的准备与启动不得再新增串口写入。
+        let writes = serial_writes(&rig);
         *rig.gateway.frlg.subscribe_hook.lock().unwrap() = Some(Box::new(|gateway| {
             gateway.stop_frlg_current();
         }));
         assert!(rig.gateway.begin_frlg_run().is_err(), "订阅期间的停止丢失");
-        assert_eq!(serial_writes(&rig), 0);
+        assert_eq!(serial_writes(&rig), writes);
+        assert_eq!(rig.presses(), 0);
         assert!(rig.gateway.stoppable_frlg_run().is_none());
     }
 
@@ -2568,6 +2571,8 @@ mod tests {
     #[test]
     fn native_calibration_uses_only_imported_images() {
         let rig = Rig::new("native-images", Some(None));
+        // SPEC-LOCK: 以连接成功后的归中基线为准，校验所有被拒绝路径零新增串口写入。
+        let writes = serial_writes(&rig);
         let command = json!({
             "packageDir":"", "entry":"formal","nativeCalibration":true,
             "request":{
@@ -2594,7 +2599,7 @@ mod tests {
                 .request("frlg.run", command.clone())
                 .unwrap_err();
             assert_eq!(failure.code.as_deref(), Some("IMAGES_INVALID"));
-            assert_eq!(serial_writes(&rig), 0);
+            assert_eq!(serial_writes(&rig), writes);
             assert_eq!(rig.gateway.frlg_busy(), None);
             assert!(!dir.join("native-runs").exists());
         }
@@ -2619,7 +2624,7 @@ mod tests {
                     .as_deref(),
                 Some("ROUTE_UNSUPPORTED")
             );
-            assert_eq!(serial_writes(&rig), 0);
+            assert_eq!(serial_writes(&rig), writes);
         }
         // FRLG-01：只有显式选择的一个原生策略可以自动重开。合法组合进入图库检查，
         // 冲突的组合在检查设备和发出首个游戏键前给出相同拒绝原因。
@@ -2645,7 +2650,7 @@ mod tests {
                     assert_eq!(result["code"], code, "{trial}");
                     let failure = rig.gateway.request("frlg.run", trial).unwrap_err();
                     assert_eq!(failure.code.as_deref(), Some(code));
-                    assert_eq!(serial_writes(&rig), 0);
+                    assert_eq!(serial_writes(&rig), writes);
                 }
             }
         }
@@ -2673,7 +2678,7 @@ mod tests {
             .request("frlg.eligibility", command.clone())
             .unwrap();
         assert_eq!(eligibility["canRun"], true, "{eligibility}");
-        assert_eq!(serial_writes(&rig), 0);
+        assert_eq!(serial_writes(&rig), writes);
         for option in ["verifyCalibration", "continuousCalibration"] {
             let mut trial = command.clone();
             trial[option] = json!(true);
@@ -2696,6 +2701,7 @@ mod tests {
     #[test]
     fn fr71_unknown_script_fingerprint_blocks_both_entries() {
         let rig = Rig::new("init-admission", Some(None));
+        let writes = serial_writes(&rig);
         let package = rig.dir.join("package");
         frlg_automation::testkit::write_synthetic_package(&package).unwrap();
         let mut command = json!({
@@ -2738,7 +2744,7 @@ mod tests {
                         .contains("指纹未登记")
                 );
                 assert!(rig.gateway.request("frlg.run", command.clone()).is_err());
-                assert_eq!(serial_writes(&rig), 0);
+                assert_eq!(serial_writes(&rig), writes);
                 assert_eq!(rig.gateway.frlg_busy(), None);
             }
             fs::write(path, original).unwrap();
@@ -2749,6 +2755,7 @@ mod tests {
     fn fr72_decodable_label_replacement_blocks_both_entries_offline() {
         use frlg_automation::testkit::{SYNTHETIC_MASKED_LABEL, write_synthetic_package};
         let rig = Rig::new("fr72-offline", Some(None));
+        let writes = serial_writes(&rig);
         let package = rig.dir.join("copy");
         write_synthetic_package(&package).unwrap();
         let dir = package.join("ImgLabel");
@@ -2776,7 +2783,7 @@ mod tests {
                 .unwrap();
             assert_eq!(eligibility["code"], "PACKAGE_INVALID");
             assert!(rig.gateway.request("frlg.run", command).is_err());
-            assert_eq!(serial_writes(&rig), 0);
+            assert_eq!(serial_writes(&rig), writes);
         }
     }
 

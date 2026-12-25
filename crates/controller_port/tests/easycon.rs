@@ -1,13 +1,145 @@
 use std::{
-    io, thread,
+    io,
+    sync::{
+        Arc, Condvar, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+    thread,
     time::{Duration, Instant},
 };
 
 use controller_port::{
     ControllerError, ControllerOutput, ControllerOutputSubscription, ControllerPort, HatDir,
     ManualChannelState, ManualInputChange, ManualInputEdge, MockEasyConTransport, NeutralReceipt,
-    StickPos, SwitchButton, SwitchReport,
+    SerialTransport, StickPos, SwitchButton, SwitchReport,
 };
+
+struct FailNeutralTransport {
+    inner: MockEasyConTransport,
+    error_kind: io::ErrorKind,
+    close_count: Arc<AtomicUsize>,
+}
+
+impl FailNeutralTransport {
+    fn new(
+        inner: MockEasyConTransport,
+        error_kind: io::ErrorKind,
+        close_count: Arc<AtomicUsize>,
+    ) -> Self {
+        Self {
+            inner,
+            error_kind,
+            close_count,
+        }
+    }
+}
+
+impl SerialTransport for FailNeutralTransport {
+    fn open(&mut self, port: &str, baud_rate: u32, deadline: Instant) -> io::Result<()> {
+        self.inner.open(port, baud_rate, deadline)
+    }
+
+    fn write_all(&mut self, bytes: &[u8], deadline: Instant) -> io::Result<()> {
+        if bytes == SwitchReport::NEUTRAL.to_easycon_bytes() {
+            return Err(io::Error::new(self.error_kind, "归中失败"));
+        }
+        self.inner.write_all(bytes, deadline)
+    }
+
+    fn read(&mut self, bytes: &mut [u8], deadline: Instant) -> io::Result<usize> {
+        self.inner.read(bytes, deadline)
+    }
+
+    fn clear_input(&mut self, deadline: Instant) -> io::Result<()> {
+        self.inner.clear_input(deadline)
+    }
+
+    fn close(&mut self) {
+        self.close_count.fetch_add(1, Ordering::SeqCst);
+        self.inner.close();
+    }
+
+    fn is_connected(&self) -> bool {
+        self.inner.is_connected()
+    }
+}
+
+#[derive(Default)]
+struct NeutralGate {
+    state: Mutex<(bool, bool)>,
+    changed: Condvar,
+}
+
+impl NeutralGate {
+    fn wait_until_entered(&self, deadline: Instant) -> bool {
+        let state = self.state.lock().unwrap();
+        let (state, _) = self
+            .changed
+            .wait_timeout_while(
+                state,
+                deadline.saturating_duration_since(Instant::now()),
+                |state| !state.0,
+            )
+            .unwrap();
+        state.0
+    }
+
+    fn release(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.1 = true;
+        self.changed.notify_all();
+    }
+}
+
+struct BlockNeutralTransport {
+    inner: MockEasyConTransport,
+    gate: Arc<NeutralGate>,
+    close_count: Arc<AtomicUsize>,
+}
+
+impl SerialTransport for BlockNeutralTransport {
+    fn open(&mut self, port: &str, baud_rate: u32, deadline: Instant) -> io::Result<()> {
+        self.inner.open(port, baud_rate, deadline)
+    }
+
+    fn write_all(&mut self, bytes: &[u8], deadline: Instant) -> io::Result<()> {
+        if bytes == SwitchReport::NEUTRAL.to_easycon_bytes() {
+            let mut state = self.gate.state.lock().unwrap();
+            state.0 = true;
+            self.gate.changed.notify_all();
+            (state, _) = self
+                .gate
+                .changed
+                .wait_timeout_while(
+                    state,
+                    deadline.saturating_duration_since(Instant::now()),
+                    |state| !state.1,
+                )
+                .unwrap();
+            if !state.1 {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+        }
+        self.inner.write_all(bytes, deadline)
+    }
+
+    fn read(&mut self, bytes: &mut [u8], deadline: Instant) -> io::Result<usize> {
+        self.inner.read(bytes, deadline)
+    }
+
+    fn clear_input(&mut self, deadline: Instant) -> io::Result<()> {
+        self.inner.clear_input(deadline)
+    }
+
+    fn close(&mut self) {
+        self.close_count.fetch_add(1, Ordering::SeqCst);
+        self.inner.close();
+    }
+
+    fn is_connected(&self) -> bool {
+        self.inner.is_connected()
+    }
+}
 
 fn limit() -> Instant {
     Instant::now() + Duration::from_secs(2)
@@ -151,7 +283,275 @@ fn handshake_falls_back_after_wrong_reply() {
         mock.opens(),
         [("COM17".into(), 115_200), ("COM17".into(), 9_600)]
     );
-    assert_eq!(mock.writes(), vec![vec![0xA5, 0xA5, 0x81]; 2]);
+    assert_eq!(
+        mock.writes(),
+        [
+            vec![0xA5, 0xA5, 0x81],
+            vec![0xA5, 0xA5, 0x81],
+            SwitchReport::NEUTRAL.to_easycon_bytes().to_vec(),
+        ]
+    );
+}
+
+#[test]
+fn issue7_reconnect_neutralizes_after_failed_release_before_automation_reuses_state() {
+    use SwitchButton::A;
+
+    let (port, mock, generation) = connected();
+    let lease = port.acquire().unwrap();
+    lease.send_report(report(&[A])).unwrap();
+    mock.fail_next_write(io::Error::other("模拟断线"));
+    assert!(matches!(
+        lease.release_with_deadline(limit()),
+        NeutralReceipt::Failed { .. }
+    ));
+
+    let replacement = MockEasyConTransport::new();
+    let replacement_generation = port
+        .connect_with("COM18", Box::new(replacement.clone()))
+        .unwrap();
+    assert!(replacement_generation > generation);
+    let run = port.reserve_for_automation(replacement_generation).unwrap();
+    let action = run.acquire_neutral().unwrap();
+    action.release_neutral().unwrap();
+
+    // SPEC-LOCK: 重连成功后设备端必须已收到归中，不能因主机快照也是中立而省略实机报文。
+    assert_eq!(replacement.reports().last(), Some(&SwitchReport::NEUTRAL));
+}
+
+#[test]
+fn reconnect_neutral_is_a_success_gate_and_failure_is_not_published() {
+    for (error_kind, expected) in [
+        (
+            io::ErrorKind::Other,
+            ControllerError::WriteFailed(String::new()),
+        ),
+        (io::ErrorKind::TimedOut, ControllerError::ControllerLost),
+    ] {
+        let port = ControllerPort::new();
+        let replacement = MockEasyConTransport::new();
+        let close_count = Arc::new(AtomicUsize::new(0));
+        let mut output = port.subscribe_output();
+        let result = port.connect_with(
+            "COM18",
+            Box::new(FailNeutralTransport::new(
+                replacement.clone(),
+                error_kind,
+                Arc::clone(&close_count),
+            )),
+        );
+        match expected {
+            ControllerError::WriteFailed(_) => {
+                assert!(matches!(result, Err(ControllerError::WriteFailed(_))));
+            }
+            ControllerError::ControllerLost => {
+                assert_eq!(result, Err(ControllerError::ControllerLost));
+            }
+            _ => unreachable!(),
+        }
+        assert_eq!(replacement.opens().len(), 1);
+        assert!(close_count.load(Ordering::SeqCst) >= 1);
+        assert_eq!(port.output().baud_rate, None);
+        assert_eq!(replacement.reports(), []);
+        while let Some(snapshot) = output.next_until(limit()) {
+            assert!(snapshot.baud_rate.is_none());
+            if snapshot.connection_generation > 0 {
+                break;
+            }
+        }
+    }
+}
+
+#[test]
+fn reconnect_does_not_publish_stale_generation_after_neutral_write_is_interrupted() {
+    let port = ControllerPort::new();
+    let replacement = MockEasyConTransport::new();
+    let gate = Arc::new(NeutralGate::default());
+    let close_count = Arc::new(AtomicUsize::new(0));
+
+    thread::scope(|scope| {
+        let connecting = scope.spawn(|| {
+            port.connect_with(
+                "COM19",
+                Box::new(BlockNeutralTransport {
+                    inner: replacement.clone(),
+                    gate: Arc::clone(&gate),
+                    close_count: Arc::clone(&close_count),
+                }),
+            )
+        });
+        assert!(gate.wait_until_entered(limit()));
+        port.disconnect();
+        gate.release();
+        assert_eq!(
+            connecting.join().unwrap(),
+            Err(ControllerError::ControllerLost)
+        );
+    });
+    // R.4: 排入同线程清理屏障，等待旧代连接彻底结束并关闭传输端点后再断言。
+    port.disconnect_neutral().unwrap();
+    assert_eq!(port.output().baud_rate, None);
+    assert!(close_count.load(Ordering::SeqCst) >= 1);
+    assert_eq!(replacement.reports().last(), Some(&SwitchReport::NEUTRAL));
+}
+
+#[test]
+fn reconnect_last_report_is_neutral_for_input_and_write_failure_combinations() {
+    use SwitchButton::*;
+
+    let mut reports = Vec::new();
+    for button in [
+        Y, B, A, X, L, R, Zl, Zr, Minus, Plus, LStick, RStick, Home, Capture,
+    ] {
+        reports.push(report(&[button]));
+    }
+    for hat in [
+        HatDir::Up,
+        HatDir::UpRight,
+        HatDir::Right,
+        HatDir::DownRight,
+        HatDir::Down,
+        HatDir::DownLeft,
+        HatDir::Left,
+        HatDir::UpLeft,
+        HatDir::Center,
+    ] {
+        reports.push(SwitchReport {
+            hat,
+            ..SwitchReport::NEUTRAL
+        });
+    }
+    for (left_stick, right_stick) in [
+        (StickPos { x: 0, y: 0 }, StickPos { x: 255, y: 255 }),
+        (StickPos { x: 0, y: 255 }, StickPos { x: 255, y: 0 }),
+        (StickPos::CENTER, StickPos { x: 1, y: 254 }),
+    ] {
+        reports.push(SwitchReport {
+            left_stick,
+            right_stick,
+            hat: HatDir::DownRight,
+            ..SwitchReport::NEUTRAL
+        });
+    }
+    let mut seed = 0x7f4a_7c15_u32;
+    for _ in 0..32 {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let buttons = [
+            Y, B, A, X, L, R, Zl, Zr, Minus, Plus, LStick, RStick, Home, Capture,
+        ]
+        .into_iter()
+        .enumerate()
+        .filter_map(|(bit, button)| ((seed >> (bit % 31)) & 1 != 0).then_some(button))
+        .collect();
+        let hat = [
+            HatDir::Up,
+            HatDir::UpRight,
+            HatDir::Right,
+            HatDir::DownRight,
+            HatDir::Down,
+            HatDir::DownLeft,
+            HatDir::Left,
+            HatDir::UpLeft,
+            HatDir::Center,
+        ][(seed as usize) % 9];
+        reports.push(SwitchReport {
+            buttons,
+            hat,
+            left_stick: StickPos {
+                x: seed as u8,
+                y: (seed >> 8) as u8,
+            },
+            right_stick: StickPos {
+                x: (seed >> 16) as u8,
+                y: (seed >> 24) as u8,
+            },
+        });
+    }
+
+    for (index, held) in reports.into_iter().enumerate() {
+        for fault in [
+            "release-write",
+            "active-write",
+            "disconnect-release",
+            "blocked-disconnect",
+            "idle-unplug",
+        ] {
+            // 空闲探测周期 500 ms；对其抽样覆盖单键、方向帽、摇杆与随机组合边界，其余故障全量覆盖。
+            if fault == "idle-unplug" && !matches!(index, 0 | 13 | 14 | 23 | 26 | 57) {
+                continue;
+            }
+            let (port, mock, generation) = connected();
+            let lease = port.acquire().unwrap();
+            match fault {
+                "release-write" => {
+                    lease.send_report(held.clone()).unwrap();
+                    mock.fail_next_write(io::Error::other("写入失败"));
+                    assert!(matches!(
+                        lease.release_with_deadline(limit()),
+                        NeutralReceipt::Failed { .. }
+                    ));
+                }
+                "active-write" => {
+                    mock.fail_next_write(io::Error::other("活动写失败"));
+                    assert!(matches!(
+                        lease.send_report(held.clone()),
+                        Err(ControllerError::WriteFailed(_))
+                    ));
+                }
+                "disconnect-release" => {
+                    lease.send_report(held.clone()).unwrap();
+                    mock.set_disconnected(true);
+                    assert!(matches!(
+                        lease.release_with_deadline(limit()),
+                        NeutralReceipt::Failed { .. }
+                    ));
+                    mock.set_disconnected(false);
+                }
+                "blocked-disconnect" => {
+                    let gate = mock.block_next_write();
+                    let pending = thread::scope(|scope| {
+                        let pending = scope.spawn(|| lease.send_report(held.clone()));
+                        assert!(gate.wait_until_entered(limit()));
+                        mock.set_disconnected(true);
+                        let result = pending.join().unwrap();
+                        mock.set_disconnected(false);
+                        result
+                    });
+                    assert_eq!(pending, Err(ControllerError::ControllerLost));
+                }
+                "idle-unplug" => {
+                    lease.send_report(held.clone()).unwrap();
+                    mock.set_disconnected(true);
+                    let mut output = port.subscribe_output();
+                    while output
+                        .next_until(limit())
+                        .is_some_and(|snapshot| snapshot.baud_rate.is_some())
+                    {}
+                    mock.set_disconnected(false);
+                }
+                _ => unreachable!(),
+            }
+            drop(lease);
+
+            let replacement = MockEasyConTransport::new();
+            let next_generation = port
+                .connect_with(
+                    &format!("COM{index}-{fault}"),
+                    Box::new(replacement.clone()),
+                )
+                .unwrap();
+            assert!(next_generation > generation);
+            let run = port.reserve_for_automation(next_generation).unwrap();
+            let action = run.acquire_neutral().unwrap();
+            action.release_neutral().unwrap();
+            // SPEC-30: 组合输入和不同 I/O 故障都必须在新端点留下同一份完整中立帧。
+            assert_eq!(
+                replacement.reports().last(),
+                Some(&SwitchReport::NEUTRAL),
+                "seed={index}, fault={fault}, held={held:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -215,7 +615,7 @@ fn keyboard_window_after_slow_write_merges_fields_and_records_only_wire_changes(
         assert_eq!(tap.effective_at_ms, 140);
     }
     assert!(taps.try_recv().is_err());
-    assert_eq!(mock.reports(), [report(&[Home]), combined]);
+    assert_eq!(mock.reports()[1..], [report(&[Home]), combined]);
 }
 
 #[test]
@@ -344,7 +744,7 @@ fn first_keyboard_tap_is_cancellable_before_serial_write() {
                 gate.release();
             }
         }
-        assert!(mock.wait_for_reports(2, limit()));
+        assert!(mock.wait_for_reports(3, limit()));
         if fence == "expire" {
             assert_eq!(port.output().manual_state, Enabled);
         }
@@ -375,7 +775,7 @@ fn keyboard_separated_home_double_tap_writes_each_press_and_release() {
         );
     }
     assert_eq!(
-        mock.reports(),
+        mock.reports()[1..],
         [
             report(&[Home]),
             SwitchReport::NEUTRAL,
@@ -419,10 +819,13 @@ fn superseded_keyboard_age_cannot_poison_or_rejuvenate_another_control() {
             assert_eq!(port.output().manual_state, ManualChannelState::Enabled);
         } else {
             // 新 HOME 不能给另一个键的过期按下续期，必须通过归中释放此前在途的 HOME。
-            assert!(mock.wait_for_reports(2, limit()));
+            assert!(mock.wait_for_reports(3, limit()));
             assert_eq!(port.output().manual_state, ManualChannelState::Enabled);
         }
-        assert_eq!(mock.reports(), [report(&[Home]), SwitchReport::NEUTRAL]);
+        assert_eq!(
+            mock.reports()[1..],
+            [report(&[Home]), SwitchReport::NEUTRAL]
+        );
         assert!(taps.try_recv().is_err());
         let next = button(generation, 5, A, true);
         assert!(submit(next, Duration::ZERO));
@@ -461,15 +864,18 @@ fn keyboard_batch_respects_explicit_page_edges_and_neutral_barriers() {
                 gate.release();
                 acquiring.join().unwrap()
             });
-            assert_eq!(mock.reports(), [report(&[Home]), SwitchReport::NEUTRAL]);
+            assert_eq!(
+                mock.reports()[1..],
+                [report(&[Home]), SwitchReport::NEUTRAL]
+            );
             assert_eq!(taps.try_iter().count(), 1);
             lease.release_neutral().unwrap();
         } else {
             gate.release();
-            assert!(mock.wait_for_reports(4, limit()));
+            assert!(mock.wait_for_reports(5, limit()));
             // B 的显式逐边沿调用封住前一批，不得将其前后的 A 按下/松开跨过去抵消。
             assert_eq!(
-                mock.reports(),
+                mock.reports()[1..],
                 [
                     report(&[Home]),
                     report(&[A, Home]),
@@ -497,7 +903,7 @@ fn explicit_home_double_tap_is_not_coalesced_during_a_slow_write() {
     ];
     assert!(manual.submit(events[0]).unwrap());
     assert!(gate.wait_until_entered(limit()));
-    assert!(mock.reports().is_empty());
+    assert_eq!(mock.reports().len(), 1);
     for event in events[1..].iter().copied() {
         assert!(manual.submit(event).unwrap());
     }
@@ -514,7 +920,7 @@ fn explicit_home_double_tap_is_not_coalesced_during_a_slow_write() {
         assert_eq!(actual.edge, event);
         assert_eq!(&actual.report, expected);
     }
-    assert_eq!(mock.reports(), expected);
+    assert_eq!(mock.reports()[1..], expected);
 }
 
 #[test]
@@ -540,7 +946,7 @@ fn expired_manual_backlog_neutralizes_without_replaying_or_recording_old_actions
     assert!(channel.submit(button(generation, 3, Home, true)).unwrap());
     assert!(channel.submit(button(generation, 4, Home, false)).unwrap());
     gate.release();
-    assert!(mock.wait_for_reports(2, limit()));
+    assert!(mock.wait_for_reports(3, limit()));
     assert_eq!(port.output().manual_state, ManualChannelState::Standby);
     assert_eq!(
         taps.recv_timeout(Duration::from_secs(2)).unwrap().edge,
@@ -555,7 +961,7 @@ fn expired_manual_backlog_neutralizes_without_replaying_or_recording_old_actions
         fresh
     );
     assert_eq!(
-        mock.reports(),
+        mock.reports()[1..],
         [report(&[A]), SwitchReport::NEUTRAL, report(&[Home])]
     );
 }
@@ -587,7 +993,10 @@ fn takeover_discards_queued_edges_and_manual_stays_in_standby() {
         gate.release();
         worker.join().unwrap()
     });
-    assert_eq!(mock.reports(), [report(&[Home]), SwitchReport::NEUTRAL]);
+    assert_eq!(
+        mock.reports()[1..],
+        [report(&[Home]), SwitchReport::NEUTRAL]
+    );
     assert_eq!(
         lease.release_with_deadline(limit()),
         NeutralReceipt::SerialWrite {
@@ -603,9 +1012,9 @@ fn takeover_discards_queued_edges_and_manual_stays_in_standby() {
             .submit(button(generation, 8, Capture, false))
             .unwrap()
     );
-    assert!(mock.wait_for_reports(5, limit()));
+    assert!(mock.wait_for_reports(6, limit()));
     assert_eq!(
-        mock.reports(),
+        mock.reports()[1..],
         [
             report(&[Home]),
             SwitchReport::NEUTRAL,
@@ -705,6 +1114,7 @@ fn interleaved_buttons_hat_and_sticks_are_released_on_standby() {
     until_output(&mut sub, |out| out.report == SwitchReport::NEUTRAL);
     assert!(!manual.submit(button(generation, 6, B, false)).unwrap());
     let reports = mock.reports();
+    let reports = &reports[1..];
     assert_eq!(reports[0..3], [report(&[A]), report(&[B, A]), report(&[B])]);
     assert_eq!(reports[3].hat, HatDir::DownRight);
     assert_eq!(reports[4].right_stick, stick);
@@ -746,9 +1156,9 @@ fn explicit_neutral_fences_manual_frames_queued_during_a_slow_write() {
             .edge_seq,
         3
     );
-    assert!(mock.wait_for_reports(3, limit()));
+    assert!(mock.wait_for_reports(4, limit()));
     assert_eq!(
-        mock.reports(),
+        mock.reports()[1..],
         [report(&[A]), SwitchReport::NEUTRAL, report(&[B])]
     );
 }
@@ -777,7 +1187,7 @@ fn pause_keeps_lease_and_resume_accepts_reports() {
     );
     lease.send_report(report(&[A])).unwrap();
     assert_eq!(
-        mock.reports(),
+        mock.reports()[1..],
         [
             SwitchReport::NEUTRAL,
             report(&[A]),
@@ -821,7 +1231,7 @@ fn concurrent_stop_calls_share_one_successful_receipt() {
     assert!(!port.output().lease_active);
     drop(lease);
     assert_eq!(
-        mock.reports(),
+        mock.reports()[1..],
         [
             SwitchReport::NEUTRAL,
             report(&[SwitchButton::A]),
@@ -852,7 +1262,7 @@ fn stop_deadline_expires_even_while_an_earlier_write_is_blocked() {
             pending.join().unwrap(),
             Err(ControllerError::ControllerLost)
         );
-        assert_eq!(mock.reports(), [SwitchReport::NEUTRAL]);
+        assert_eq!(mock.reports()[1..], [SwitchReport::NEUTRAL]);
         assert!(port.output().connection_generation > generation);
         gate.release();
     });
@@ -893,7 +1303,13 @@ fn old_in_flight_and_queued_requests_never_reach_the_replacement_transport() {
             .iter()
             .all(|frame| !frame.buttons.contains(&SwitchButton::B))
     );
-    assert_eq!(replacement.writes(), [vec![0xA5, 0xA5, 0x81]]);
+    assert_eq!(
+        replacement.writes(),
+        [
+            vec![0xA5, 0xA5, 0x81],
+            SwitchReport::NEUTRAL.to_easycon_bytes().to_vec()
+        ]
+    );
     assert_eq!(
         lease.send_report(report(&[SwitchButton::A])),
         Err(ControllerError::ControllerLost)
@@ -903,7 +1319,13 @@ fn old_in_flight_and_queued_requests_never_reach_the_replacement_transport() {
             .submit(button(generation, 1, SwitchButton::A, true)),
         Err(ControllerError::ControllerLost)
     );
-    assert_eq!(replacement.writes(), [vec![0xA5, 0xA5, 0x81]]);
+    assert_eq!(
+        replacement.writes(),
+        [
+            vec![0xA5, 0xA5, 0x81],
+            SwitchReport::NEUTRAL.to_easycon_bytes().to_vec()
+        ]
+    );
 }
 
 #[test]
@@ -922,7 +1344,7 @@ fn physical_disconnect_while_writing_fails_the_pending_lease() {
     });
     assert_eq!(port.output().connection_generation, generation + 1);
     assert_eq!(port.output().baud_rate, None);
-    assert_eq!(mock.reports(), [SwitchReport::NEUTRAL]);
+    assert_eq!(mock.reports()[1..], [SwitchReport::NEUTRAL]);
 }
 
 #[test]
@@ -941,7 +1363,7 @@ fn driver_timeout_and_windows_disconnect_codes_advance_generation() {
             Err(ControllerError::ControllerLost)
         );
         assert_eq!(port.output().connection_generation, generation + 1);
-        assert_eq!(mock.reports(), [SwitchReport::NEUTRAL]);
+        assert_eq!(mock.reports()[1..], [SwitchReport::NEUTRAL]);
     }
 }
 
@@ -960,7 +1382,7 @@ fn release_write_failure_is_reported_once_and_connection_is_discarded() {
     );
     assert_eq!(lease.release_with_deadline(limit()), failure);
     assert_eq!(port.output().connection_generation, generation + 1);
-    assert_eq!(mock.reports(), [SwitchReport::NEUTRAL]);
+    assert_eq!(mock.reports()[1..], [SwitchReport::NEUTRAL]);
 }
 
 #[test]
@@ -973,7 +1395,7 @@ fn drop_requests_one_fallback_neutral() {
     let output = until_output(&mut sub, |out| !out.lease_active);
     assert_eq!(output.report, SwitchReport::NEUTRAL);
     assert_eq!(
-        mock.reports(),
+        mock.reports()[1..],
         [
             SwitchReport::NEUTRAL,
             report(&[SwitchButton::A]),

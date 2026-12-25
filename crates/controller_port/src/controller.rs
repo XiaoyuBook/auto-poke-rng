@@ -141,7 +141,8 @@ impl ControllerPort {
         self.connect_with(port, Box::new(SystemSerialTransport::new()))
     }
 
-    /// 在串口线程打开注入的端口并握手，成功返回新连接代数。
+    /// 在串口线程打开注入的端口并握手，再写完整中立帧，成功返回新连接代数。
+    /// 归中写失败按连接失败清理端点，不公告已连接。
     /// 先废弃旧代、归中并关闭旧端点，再依次试 `115200` 和 `9600` 位/秒。旧端点归中失败时不打开新端口。
     /// 空端口名直接报错。两档均失败或被并发换代时返回错误，手动通道保持关闭。
     pub fn connect_with(
@@ -1184,26 +1185,58 @@ impl Shared {
                 }) => {
                     close(&mut active);
                     let result = handshake(transport.as_mut(), &port);
-                    let mut state = self.state.lock().unwrap();
-                    if state.output.connection_generation == generation {
-                        match result {
-                            Ok(baud_rate) => {
-                                state.output.baud_rate = Some(baud_rate);
-                                state.bump_revision();
-                                *done.0.lock().unwrap() = Some(Ok(()));
-                                active = Some(transport);
+                    match result {
+                        Ok(baud_rate) => {
+                            let current = self.state.lock().unwrap().output.connection_generation
+                                == generation;
+                            if current {
+                                // SPEC-LOCK: 实机断线重连后端点状态不可由主机内存代替；公告连接前必须让新端点收到完整归中帧。
+                                // SPEC-30: 归中使用完整中立报告，写失败按连接失败隔离端点，不得发布“已连接”。
+                                let neutral_result = transport
+                                    .write_all(
+                                        &SwitchReport::NEUTRAL.to_easycon_bytes(),
+                                        Instant::now() + SERIAL_TIMEOUT,
+                                    )
+                                    .map_err(io_error);
+                                if let Err(error) = neutral_result {
+                                    // 先无锁关闭失效端点再回写错误并唤醒调用方，避免返回失败瞬间旧串口句柄尚未释放。
+                                    transport.close();
+                                    let mut state = self.state.lock().unwrap();
+                                    if state.output.connection_generation == generation {
+                                        *done.0.lock().unwrap() = Some(Err(error));
+                                        state.invalidate();
+                                    }
+                                    self.changed.notify_all();
+                                    continue;
+                                }
+                                let mut state = self.state.lock().unwrap();
+                                if state.output.connection_generation == generation {
+                                    state.output.baud_rate = Some(baud_rate);
+                                    state.output.report = SwitchReport::NEUTRAL;
+                                    state.bump_revision();
+                                    *done.0.lock().unwrap() = Some(Ok(()));
+                                    active = Some(transport);
+                                    self.changed.notify_all();
+                                    continue;
+                                }
+                                drop(state);
+                                transport.close();
                                 self.changed.notify_all();
-                                continue;
+                            } else {
+                                transport.close();
+                                self.changed.notify_all();
                             }
-                            Err(error) => {
+                        }
+                        Err(error) => {
+                            transport.close();
+                            let mut state = self.state.lock().unwrap();
+                            if state.output.connection_generation == generation {
                                 *done.0.lock().unwrap() = Some(Err(error));
                                 state.invalidate();
                             }
+                            self.changed.notify_all();
                         }
                     }
-                    self.changed.notify_all();
-                    drop(state);
-                    transport.close();
                 }
                 Some(Job::Run {
                     generation,
