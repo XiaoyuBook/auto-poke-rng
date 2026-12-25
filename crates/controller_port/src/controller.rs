@@ -1198,41 +1198,43 @@ impl Shared {
                                         Instant::now() + SERIAL_TIMEOUT,
                                     )
                                     .map_err(io_error);
+                                if let Err(error) = neutral_result {
+                                    // 先无锁关闭失效端点再回写错误并唤醒调用方，避免返回失败瞬间旧串口句柄尚未释放。
+                                    transport.close();
+                                    let mut state = self.state.lock().unwrap();
+                                    if state.output.connection_generation == generation {
+                                        *done.0.lock().unwrap() = Some(Err(error));
+                                        state.invalidate();
+                                    }
+                                    self.changed.notify_all();
+                                    continue;
+                                }
                                 let mut state = self.state.lock().unwrap();
                                 if state.output.connection_generation == generation {
-                                    match neutral_result {
-                                        Ok(()) => {
-                                            state.output.baud_rate = Some(baud_rate);
-                                            state.output.report = SwitchReport::NEUTRAL;
-                                            state.bump_revision();
-                                            *done.0.lock().unwrap() = Some(Ok(()));
-                                            active = Some(transport);
-                                            self.changed.notify_all();
-                                            continue;
-                                        }
-                                        Err(error) => {
-                                            *done.0.lock().unwrap() = Some(Err(error));
-                                            state.invalidate();
-                                        }
-                                    }
+                                    state.output.baud_rate = Some(baud_rate);
+                                    state.output.report = SwitchReport::NEUTRAL;
+                                    state.bump_revision();
+                                    *done.0.lock().unwrap() = Some(Ok(()));
+                                    active = Some(transport);
+                                    self.changed.notify_all();
+                                    continue;
                                 }
-                                self.changed.notify_all();
                                 drop(state);
                                 transport.close();
-                            } else {
                                 self.changed.notify_all();
+                            } else {
                                 transport.close();
+                                self.changed.notify_all();
                             }
                         }
                         Err(error) => {
+                            transport.close();
                             let mut state = self.state.lock().unwrap();
                             if state.output.connection_generation == generation {
                                 *done.0.lock().unwrap() = Some(Err(error));
                                 state.invalidate();
                             }
                             self.changed.notify_all();
-                            drop(state);
-                            transport.close();
                         }
                     }
                 }
