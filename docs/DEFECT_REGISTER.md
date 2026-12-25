@@ -474,6 +474,7 @@ G 取自上述 173 个提交中可定位的源码差异和回归。日期取首�
 |FR71|PR5 12-23 / P1|改入口注释仍放行，遗漏原生保护|ee1ec0b0|原测试接受回退，[两入口与零发键](../crates/bdsp_core_gateway/src/frlg.rs)验证拒绝|FRLG-01 待复测|
 |FR72|PR5 12-23 / P1|同名可解码图替换绕过内容检查|c92dee66|只验格式和本机自校验，[原包与导入](../crates/bdsp_core_gateway/src/frlg.rs)同验标签摘要|FRLG-01 待复测|
 |FR73|PR5 12-23 / P1|TV 预校准保存 775 后加上 675，跨路线混用|2530bb99|同源对拍漏算固定推进。[帧作用域](../crates/frlg_automation/src/precalibration.rs)与[证据回放](../crates/bdsp_core_gateway/tests/frlg_shiny_replay.rs)验证仅保存净值|FRLG-01 待复测|
+|FR74|PR5 12-23 / P1|关浮窗后主窗口 Esc 无钩子|c6bf4db5|删除快捷键与说明，[主窗 Esc 与页面停止](../frontend/src/pages/frlg.test.ts)覆盖准备与运行|FRLG-01 待复测|
 |FR75|PR5 12-23 / P1|切页卸载丢失草稿、方案与启动错误|c6bf4db5|只测当前页，[重新挂载与保存](../frontend/src/pages/frlg.test.ts)验证跨页重查|FRLG-01 待复测|
 |FR76|PR5 12-23 / P1|连续校准首次无解直接报错，跳过结果写入|8055a36e|原流程只覆盖有解校正，[模式与连续计数](../crates/bdsp_core_gateway/src/frlg/native.rs)穷举五轮，并用速度 82→83 的反例复核五层搜索、结果和取消|FRLG-01 待复测|
 |FR77|PR5 12-23 / P1|非简中浅色系统无法匹配 HOME 提示|ee1ec0b0|成功样本未覆盖环境提示，[超时提示](../crates/frlg_automation/tests/initialization.rs)检查语言与主题|FRLG-01 待复测|

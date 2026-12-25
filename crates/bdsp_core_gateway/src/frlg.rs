@@ -83,7 +83,7 @@ pub(crate) struct FrlgState {
     #[cfg(test)]
     pub(crate) prepared_hook: Mutex<Option<PreparedHook>>,
     #[cfg(test)]
-    pub(crate) init_match_hook: Mutex<Option<Box<dyn FnOnce(&CancelToken) + Send>>>,
+    pub(crate) init_match_hook: Mutex<Option<CancelHook>>,
     #[cfg(test)]
     pub(crate) init_failure_hook: Mutex<Option<PreparedHook>>,
     #[cfg(test)]
@@ -94,10 +94,16 @@ pub(crate) struct FrlgState {
     pub(crate) subscription_error_hook: Mutex<Option<PreparedHook>>,
     #[cfg(test)]
     pub(crate) init_step_error_hook: Mutex<Option<PreparedHook>>,
+    /// 测试用：`fresh_frame` 完成 `hub.latest` 物化之后、期限检查之前按实例触发一次（FR-86 / R.4）。
+    #[cfg(test)]
+    pub(crate) fresh_frame_hook: Mutex<Option<PreparedHook>>,
 }
 
 #[cfg(test)]
 pub(crate) type PreparedHook = Box<dyn FnOnce(&CoreGateway) + Send>;
+
+#[cfg(test)]
+pub(crate) type CancelHook = Box<dyn FnOnce(&CancelToken) + Send>;
 
 /// 搜索结果按编号保存，内容不再改变。运行时按编号取出并核对请求，避免把自动结果改写成
 /// 手工指定后重新规划而丢失目标个体（FR-09）。
@@ -4584,7 +4590,7 @@ $xyz = {name}(1)
         struct LateStopHost {
             inner: crate::HeadlessHostPorts,
             stop_run: Arc<AtomicU64>,
-            /// >0 时倒数 `frlg_stop_requested` 调用次数；减到 0 的那一次返回 false 并立刻置位同轮停止槽，
+            /// 大于 0 时倒数 `frlg_stop_requested` 调用次数；减到 0 的那一次返回 false 并立刻置位同轮停止槽，
             /// 精确固定「最后一次 `ticket.check()` 读到未停止之后、取得动作租约之前」的顺序。
             arm_after_check_countdown: Arc<AtomicUsize>,
             /// 标记已进入工作线程后计数 `frlg_stop_requested` 调用，供时钟在首键 `guard()` 内精准置位。

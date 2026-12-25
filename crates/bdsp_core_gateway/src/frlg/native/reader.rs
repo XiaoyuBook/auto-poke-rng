@@ -183,7 +183,7 @@ impl Reader {
                 None => return Ok(None),
             },
         };
-        let Some(level) = number("LV", &score)? else {
+        let Some(level) = number("LV", score)? else {
             return Ok(None);
         };
         let area =
