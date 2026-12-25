@@ -8,7 +8,7 @@ use frlg_automation::initialization::{self, Device, Key, Observation, Screen, vi
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::{Duration, Instant},
 };
 use table_and_logs::{LogLevel, LogMessage};
@@ -401,7 +401,7 @@ pub(super) enum FreshFrameError {
 }
 
 #[cfg(test)]
-static TEST_FRESH_FRAME_DELAY: Mutex<Option<Duration>> = Mutex::new(None);
+static TEST_FRESH_FRAME_DELAY: std::sync::Mutex<Option<Duration>> = std::sync::Mutex::new(None);
 
 #[cfg(test)]
 // 测试专用：模拟 MJPG 好帧在物化阶段耗时，验证期限判定不把它升级为视频故障。
