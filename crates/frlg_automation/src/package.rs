@@ -140,7 +140,7 @@ pub const EXPECTED_SCRIPT_FILE_COUNT: usize = 33;
 /// 计入指纹的单个文件上限。0.0.3 最大的文件不到 1 MB；超过上限说明不是脚本包，不再读下去。
 pub const MAX_SCRIPT_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
-/// 已核对的脚本指纹与对应脚本包版本。未登记的指纹与原版一样只警告、仍可运行。
+/// 已核对的脚本指纹与对应脚本包版本。网关拒绝未登记版本及与标签不配套的版本。
 pub const KNOWN_SCRIPT_CORPORA: &[(&str, &str)] = &[(
     "b4bef3a3fe178bb37eb6b66adada6bd1113a8f81d4efb8248143b1a62062f2e7",
     "0.0.3",
@@ -179,9 +179,54 @@ pub fn script_corpus(dir: &Path) -> io::Result<ScriptCorpus> {
             .into_iter()
             .map(|(parts, path)| (format!("lib/{}", parts.join("/")), path)),
     );
+    let (sha256, bytes) = files_digest(&files)?;
+    let version = KNOWN_SCRIPT_CORPORA
+        .iter()
+        .find(|(known, _)| *known == sha256)
+        .map(|(_, version)| *version);
+    // 测试包与真实入口的编译能力不同，仅测试工具链登记完整的固定样本。
+    #[cfg(feature = "testkit")]
+    let version = version.or_else(|| {
+        (sha256 == "832ec9d597833292d56898c17d13a80e153715528f18bb46662c9516c6991bc0")
+            .then_some("testkit")
+    });
+    Ok(ScriptCorpus {
+        count: files.len(),
+        bytes,
+        sha256,
+        version,
+    })
+}
+
+/// FR-72：按固定顺序核对 0.0.3 标签的相对文件名、字节长度和完整内容。
+/// 参数为 ImgLabel 或其上级目录，任意额外、缺失或被替换的标签均拒绝。
+pub fn verify_labels(source: &Path) -> Result<&'static str, String> {
+    let files = image_label_files(source)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|path| {
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or("标签文件名无效")?;
+            Ok((format!("ImgLabel/{name}"), path))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let (digest, _) = files_digest(&files).map_err(|e| e.to_string())?;
+    if digest == "e2ea2537bca62ef97ef27c53a36b82cdb4e144a694ea16836e2e7e853fbc0303" {
+        return Ok("0.0.3");
+    }
+    #[cfg(feature = "testkit")]
+    if digest == "bbc6ce74ffe5f60f40d2a9c6a84de5ff2055048f485391238223ab11388610af" {
+        return Ok("testkit");
+    }
+    Err("ImgLabel 标签内容与 0.0.3 不符，请重新解压完整脚本包".into())
+}
+
+fn files_digest(files: &[(String, PathBuf)]) -> io::Result<(String, u64)> {
     let mut digest = Sha256::new();
     let mut bytes = 0u64;
-    for (name, path) in &files {
+    for (name, path) in files {
         // 边读边算，不把整个文件读进内存；长度先写入，读到的字节数须与之相同（FR-42）。
         let mut file = fs::File::open(path)?;
         let len = file.metadata()?.len();
@@ -213,17 +258,7 @@ pub fn script_corpus(dir: &Path) -> io::Result<ScriptCorpus> {
         }
         bytes += len;
     }
-    let sha256 = crate::hex(&digest.finalize());
-    let version = KNOWN_SCRIPT_CORPORA
-        .iter()
-        .find(|(known, _)| *known == sha256)
-        .map(|(_, version)| *version);
-    Ok(ScriptCorpus {
-        count: files.len(),
-        bytes,
-        sha256,
-        version,
-    })
+    Ok((crate::hex(&digest.finalize()), bytes))
 }
 
 fn collect_files(root: &Path, dir: &Path, out: &mut Vec<(Vec<String>, PathBuf)>) -> io::Result<()> {
@@ -290,6 +325,17 @@ pub fn load_bundle(project_dir: &Path, entry: &str) -> io::Result<ScriptBundle> 
     Ok(bundle)
 }
 
+fn check_file(rel: &Path, path: &Path) -> io::Result<()> {
+    let meta = no_link(path)?;
+    if meta.len() > MAX_SCRIPT_FILE_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("脚本文件过大（{} 字节）：{}", meta.len(), rel.display()),
+        ));
+    }
+    Ok(())
+}
+
 /// 列出运行期实际使用的脚本包文件清单 `(包内相对路径, 源绝对路径)`（FR-66、R.3、CFG.5）：
 /// - 两个入口文件（存在即纳入）；
 /// - `lib/` 下跳过顶层 `seed_backup` 的全部普通文件（与 [`script_corpus`] 口径一致）；
@@ -298,16 +344,6 @@ pub fn load_bundle(project_dir: &Path, entry: &str) -> io::Result<ScriptBundle> 
 /// 逐项执行 [`no_link`] 防护并统一核对 [`MAX_SCRIPT_FILE_BYTES`] 上限，供包检、资格检查与快照共用，
 /// 忽略无关的备份压缩包或子目录。
 pub fn runtime_package_files(dir: &Path) -> io::Result<Vec<(PathBuf, PathBuf)>> {
-    fn check_file(rel: &Path, path: &Path) -> io::Result<()> {
-        let meta = no_link(path)?;
-        if meta.len() > MAX_SCRIPT_FILE_BYTES {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("脚本文件过大（{} 字节）：{}", meta.len(), rel.display()),
-            ));
-        }
-        Ok(())
-    }
     fn collect_lib(
         root: &Path,
         current: &Path,
@@ -357,8 +393,32 @@ pub fn runtime_package_files(dir: &Path) -> io::Result<Vec<(PathBuf, PathBuf)>> 
     }
     collect_lib(&lib, &lib, true, &mut files)?;
 
-    let img_label = dir.join("ImgLabel");
-    if !no_link(&img_label)?.is_dir() {
+    for path in label_files(&dir.join("ImgLabel"))? {
+        let rel = Path::new("ImgLabel").join(path.file_name().expect("图像文件名"));
+        files.push((rel, path));
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(files)
+}
+
+/// 读取 ImgLabel 本身或其上级目录，返回按文件名排序的直接子级 .IL；拒绝链接和超限文件。
+/// 图像导入与运行快照使用同一筛选规则。导入阶段无需脚本入口或库。
+pub fn image_label_files(source: &Path) -> io::Result<Vec<PathBuf>> {
+    no_link(source)?;
+    let img_label = if source
+        .file_name()
+        .is_some_and(|n| n.eq_ignore_ascii_case("ImgLabel"))
+    {
+        source.to_owned()
+    } else {
+        source.join("ImgLabel")
+    };
+    label_files(&img_label)
+}
+
+fn label_files(img_label: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    if !no_link(img_label)?.is_dir() {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
             "脚本包缺少 ImgLabel 目录",
@@ -366,7 +426,7 @@ pub fn runtime_package_files(dir: &Path) -> io::Result<Vec<(PathBuf, PathBuf)>> 
     }
     // FR-66：仅纳入 ImgLabel 直接子级 `.IL` 文件，与 `inspect_package` / `labels_in` 一致；
     // 忽略无关备份压缩包及子目录，但直接子级符号链接仍由 `inspect_package::find_link` 与 `no_link` 拦截。
-    for entry in fs::read_dir(&img_label)? {
+    for entry in fs::read_dir(img_label)? {
         let entry = entry?;
         let path = entry.path();
         let meta = no_link(&path)?;
@@ -378,10 +438,10 @@ pub fn runtime_package_files(dir: &Path) -> io::Result<Vec<(PathBuf, PathBuf)>> 
         {
             let rel = Path::new("ImgLabel").join(entry.file_name());
             check_file(&rel, &path)?;
-            files.push((rel, path));
+            files.push(path);
         }
     }
-    files.sort_by(|a, b| a.0.cmp(&b.0));
+    files.sort();
     Ok(files)
 }
 
@@ -469,6 +529,13 @@ mod tests {
         assert!(script_corpus(&src).is_err());
         let _ = fs::remove_dir_all(&dst);
         assert!(snapshot_package(&src, &dst).is_err());
+        // FRLG-01：原生校准只读取图像，与旁边脚本库是否可用无关。
+        for source in [&src, &src.join("ImgLabel")] {
+            assert_eq!(
+                image_label_files(source).unwrap(),
+                [src.join("ImgLabel/a.IL")]
+            );
+        }
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -503,6 +570,12 @@ mod tests {
             .unwrap()
             .set_len(MAX_SCRIPT_FILE_BYTES + 1)
             .unwrap();
+        for source in [&src, &src.join("ImgLabel")] {
+            assert_eq!(
+                image_label_files(source).unwrap(),
+                [src.join("ImgLabel/a.IL")]
+            );
+        }
         snapshot_package(&src, &dst).unwrap();
         assert!(dst.join("ImgLabel/a.IL").is_file());
         assert!(!dst.join("ImgLabel/labels-backup.zip").exists());
@@ -514,6 +587,9 @@ mod tests {
             .unwrap();
         let _ = fs::remove_dir_all(&dst);
         assert!(snapshot_package(&src, &dst).is_err());
+        for source in [&src, &src.join("ImgLabel")] {
+            assert!(image_label_files(source).is_err());
+        }
         let _ = fs::remove_dir_all(&root);
     }
 }

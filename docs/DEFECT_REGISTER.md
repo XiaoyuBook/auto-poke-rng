@@ -467,6 +467,49 @@ G 取自上述 173 个提交中可定位的源码差异和回归。日期取首�
 
 ## H · 玩家反馈及同次排查的独立反例
 
+|编号|来源 / 级别|最小输入及根因|引入|状态、修复和回归|HW|
+|---|---|---|---|---|---|
+|FR69|PR5 12-23 / P1|炎帝 AADFCEDE 半字颠倒，Static 4 提前跳帧|b62be3ef|同源黄金数据沿用上游错误，增加[逐候选正推](../crates/frlg_rng/tests/compute_reference.rs)|FRLG-01 待复测|
+|FR70|PR5 12-23 / P1|七岛 201 走普通性格循环|b62be3ef|只核对上游普通结果，[四种野生方法与直连](../crates/frlg_rng/tests/planner_reference.rs)检查拒绝|FRLG-01 待复测|
+|FR71|PR5 12-23 / P1|改入口注释仍放行，遗漏原生保护|ee1ec0b0|原测试接受回退，[两入口与零发键](../crates/bdsp_core_gateway/src/frlg.rs)验证拒绝|FRLG-01 待复测|
+|FR72|PR5 12-23 / P1|同名可解码图替换绕过内容检查|c92dee66|只验格式和本机自校验，[原包与导入](../crates/bdsp_core_gateway/src/frlg.rs)同验标签摘要|FRLG-01 待复测|
+|FR73|PR5 12-23 / P1|TV 预校准保存 775 后加上 675，跨路线混用|2530bb99|同源对拍漏算固定推进。[帧作用域](../crates/frlg_automation/src/precalibration.rs)与[证据回放](../crates/bdsp_core_gateway/tests/frlg_shiny_replay.rs)验证仅保存净值|FRLG-01 待复测|
+|FR74|PR5 12-23 / P1|关浮窗后主窗口 Esc 无钩子|c6bf4db5|删除快捷键与说明，[主窗 Esc 与页面停止](../frontend/src/pages/frlg.test.ts)覆盖准备与运行|FRLG-01 待复测|
+|FR75|PR5 12-23 / P1|切页卸载丢失草稿、方案与启动错误|c6bf4db5|只测当前页，[重新挂载与保存](../frontend/src/pages/frlg.test.ts)验证跨页重查|FRLG-01 待复测|
+|FR76|PR5 12-23 / P1|连续校准首次无解直接报错，跳过结果写入|8055a36e|原流程只覆盖有解校正，[模式与连续计数](../crates/bdsp_core_gateway/src/frlg/native.rs)穷举五轮，并用速度 82→83 的反例复核五层搜索、结果和取消|FRLG-01 待复测|
+|FR77|PR5 12-23 / P1|非简中浅色系统无法匹配 HOME 提示|ee1ec0b0|成功样本未覆盖环境提示，[超时提示](../crates/frlg_automation/tests/initialization.rs)检查语言与主题|FRLG-01 待复测|
+|FR78|PR5 12-23 / P1|单帧误判先于稳定检查，MJPG 回退即停|ee1ec0b0|原用例只测持续异常，[过渡帧](../crates/frlg_automation/tests/initialization.rs)与[坏帧等待](../crates/bdsp_core_gateway/src/frlg/init.rs)验证原期限|FRLG-01 待复测|
+|FR79|PR5 12-23 / P1|跳过选人时初始化放行，测量缺少起点|c92dee66|原测试单独跑两个阶段，[缺页拒绝](../crates/frlg_automation/tests/initialization.rs)核对按键|FRLG-01 待复测|
+|FR80|PR5 12-23 / P2|16–235 或 1080p 整体平移 3 像素时 HOME 无法确认|ee1ec0b0|超时核对两处锚点，提示色阶或位置。[四向偏移与限幅回放](../crates/bdsp_core_gateway/src/frlg/init.rs)|FRLG-01 待复测|
+|FR81|PR5 12-23 / P2|野生名称确认晚于 10 秒可能推迟 A，时差判闪效果待确认|c92dee66|记录[首帧与上轮普通遭遇的时差](../crates/bdsp_core_gateway/src/frlg/native.rs)，保留原判闪|待普通与闪光连续录像|
+|FR82|PR5 12-23 / P2|肩键暗转观测失败仅调试可见|c92dee66|记录测量与正式轮的依据和边沿，固定时刻另发警告|FRLG-01 待复测|
+|FR83|PR5 12-23 / P2|最小帧与模式筛选晚于限量，叶绿 AF80 阻挡 9F12|b62be3ef|[单条与十条路线对比](../crates/frlg_rng/tests/planner_reference.rs)及[叶绿原例](../crates/bdsp_core_gateway/tests/frlg.rs)|FRLG-01 待复测|
+|FR84|PR5 12-23 / P2|真值在 21–25 行外层时，首层可能偶然命中|c92dee66|[记录实际窗口与首个命中层级](../crates/bdsp_core_gateway/src/frlg/native.rs)|扩展低等级地图前验证置信度|
+|FR85|PR5 12-23 / P2|重开三次后失败现场被清理，缺少同一时钟下的按键和识图记录|c92dee66|[限量归档与导出](../crates/bdsp_core_gateway/src/frlg/diagnostics.rs)和[迟到停止下的故障导出](../crates/bdsp_core_gateway/src/frlg.rs)|FRLG-01 待复测|
+|H30|H 12-23 / P1|待机 HOME 标题相关度 0.993，游玩提示 0.992，亮度约 50，启动超时|新，ee1ec0b0，复现于 9C9DF41A19D5|仅覆盖游戏内待机。桌面三处标志齐全时按一次 LCLICK 并复核亮屏。[亮度与遮挡](../crates/frlg_automation/src/initialization/vision/tests.rs)、[吞键和延迟](../crates/frlg_automation/tests/initialization.rs)与实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H29|H 12-23 / P1|正式轮 HOME 松键后 12 ms 仍采到游戏帧，桌面尚未显示就报跳行|新，H28 候选 C62A19CC82A8|模拟跳过了切页延迟。已发 HOME 时保留游戏来源，等桌面稳定。[转场与超时](../crates/frlg_automation/tests/initialization.rs)与实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H28|H 12-23 / P1|大嘴蝠战斗启动，画幅有效却等具体页面 60 秒超时|新，069f29fe，原生入口 c92dee66|已知页测试漏掉战斗。新任务从任意游戏画面回 HOME 重开。[两次直采](../crates/bdsp_core_gateway/src/frlg/native/reader.rs)及[起始画面、丢键与切页](../crates/frlg_automation/tests/initialization.rs)覆盖，战斗、能力页实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H27|H 12-23 / P1|短按从串口提交起算，写出耗时 1 ms 会把 50 ms 按键缩为 49 ms，大延迟可吞掉按键|新，原生校准候选 DD68D13195B4|原测量只覆盖正常写入。按确认时刻保持短按，肩键保留绝对松开时刻。[0～160 ms 写入延迟](../crates/bdsp_core_gateway/src/frlg/native.rs)回归通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H26|H 12-23 / P1|按 Wild 1 搜目标后，按同一方法反查实测三合一磁怪漏掉 Wild 4 的 9748 / 25606|新，原生校准候选 DD68D13195B4|样本仅按全部野生方法测试。按 2.0 遭遇组合表查三种方法，[五种目标搜索条件](../crates/frlg_automation/src/grass.rs)均定位到同一只|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H25|H 12-23 / P1|松键时刻 1000 ms，递增帧号来自按键前，解码晚到让两张旧帧也满足稳定间隔|新，原生校准候选 DD68D13195B4，开场校时 069f29fe|重复帧回归未模拟解码积压。以采集时钟与起始帧的较晚者为界，[新旧采集交错](../crates/bdsp_core_gateway/src/frlg/native.rs)通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H24|H 12-23 / P1|原生校准交接失败后存图时按停止，收尾把已经发生的错误改为空闲|新，原生校准开发版，合入前|原用例只测初始化。先锁定原因和故障帧，再存图和归中。[存图时停止](../crates/bdsp_core_gateway/src/frlg.rs)仍为错误且无游戏键|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H23|H 12-23 / P2|首个电视样本偏差 +310 帧，直接全额修正把孤立的 +1 圈也算入，违背 2.0 首轮投票条件|新，原生校准开发版，合入前|整圈和余帧独立，首样本跳过 ±1 圈和 ±1 帧。[半圈边界与整圈余数穷举](../crates/frlg_automation/src/grass.rs)通过，实机保留 54 圈、F2 加 4|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H22|H 12-23 / P1|派拉斯特信息页淡入时已识别性格，选中点只有 169，过早按 RIGHT 被吞|新，原生校准候选 D681AD53DAEE|静态截图缺少淡入帧。按页签和亮度确认两页，[实录和数字](../crates/bdsp_core_gateway/src/frlg/native/reader.rs)与[边界](../crates/frlg_automation/src/initialization/vision/tests.rs)通过，实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H21|H 12-23 / P1|待机电视已唤醒，按 B 后 336 ms 淡出又被当成待机页，流程误停|新，原生校准候选 D681AD53DAEE|亮屏直达地图的用例漏掉淡出。仅起点唤醒，[暗屏电视和过渡帧](../crates/frlg_automation/tests/initialization.rs)通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H20|H 12-23 / P1|测量轮 Y 后 1050 ms 电视仍在淡入，B 被吞，后续方向和确认误进教学节目|旧，2.0 包 0.0.3，原生校准候选 208181C778AA|原测试只检查总时长。确认首屏再取消、复核地图，实测等待从 F2 扣回。[相对和绝对时钟](../crates/bdsp_core_gateway/src/frlg/compute/tests.rs)及两种流程实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H19|H 12-23 / P1|蓝色招式过渡帧匹配百变怪普通 82、闪光 92，误报出闪并长按录像|新，原生校准候选 499E071A2A58|原回贴缺过场。要求野生文字、完整名称和唯一图像同帧通过，[逐字缺失和实录](../crates/bdsp_core_gateway/src/frlg/native/reader.rs)覆盖，普通遭遇实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H18|H 12-23 / P1|待机标题相关度 0.992，峰值 62，按 A 只恢复亮度，进入读档超时|新，标题接续候选版 5496A5BA4896|亮屏回放漏掉待机。按对比度区分，单次 LCLICK 后复核亮屏。[色阶](../crates/frlg_automation/src/initialization/vision/tests.rs)和[丢键](../crates/frlg_automation/tests/initialization.rs)覆盖，实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H17|H 12-23 / P2|9304 的 11936 与 12010 帧同 IV，升级仍有两解，精确 IV 被当作唯一帧|旧，2.0 包 0.0.3|普通草丛六项相同就保留投票并结束升级。[前后能力对照](../crates/frlg_automation/src/scan/tests.rs)和[两入口双解](../crates/bdsp_core_gateway/src/frlg/compute/tests.rs)通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H16|H 12-23 / P1|恢复后约 1422 ms 一看到版权字就按 R，模式 8 实机落到表外，扩窗无解|新，调试候选版 F053CFC6110A|模拟只检出版权字。改为稳定文字后第一次暗转，[慢采集和重复帧](../crates/bdsp_core_gateway/src/frlg/startup.rs)覆盖，R、L 实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H15|H 12-23 / P2|设置检查等片头播完，第 0 轮到标题还等完整目标 Seed|旧，ee1ec0b0 与 2.0 包 0.0.3|识别星光跳过一次。测量轮按标题重算等待和基准。[封面时钟回放](../crates/bdsp_core_gateway/src/frlg/compute/tests.rs)与实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H14|H 12-23 / P2|反查每 512 条指令发布一次位置，长计算挤占窗口更新|旧，924500f6|连续可运行切片每 50 ms 合并位置。[等待和暂停切换属性](../crates/bdsp_core_gateway/src/script.rs)通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H13|H 12-23 / P1|模式 0 派拉斯特 BD96 / 25932，FOR 同名局部遮蔽投票回调的入口变量，取到 −1 帧，校准 −25297，整窗耗时约 399 秒|旧，924500f6 接入 2.0 包 0.0.3|原回归缺真实槽表到投票的链路。原生按物理行、消耗帧和方法续查，显式交给回调。[双入口反例](../crates/bdsp_core_gateway/src/frlg/compute/tests.rs)和[逐步对照](../crates/frlg_automation/src/scan/tests.rs)通过，实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H12|H 12-23 / P1|Switch 2 的 4、6、8 模式固定 4700 ms 按 R，可能错过开场窗口|旧，924500f6 接入 2.0 包 0.0.3|只校验总等待，漏肩键边沿。按归档版提前 1000 ms 并补入保持段。[机型和最短等待边界](../crates/bdsp_core_gateway/src/frlg/compute/tests.rs)通过，画面校时见 H16|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H11|H 12-23 / P1|回忆后地图短暂完整约 800 ms，地名随后滑入，X 被吞|新 ee1ec0b0|原模拟省略地名。开菜单前要求地图连续稳定 1 秒，[地名与丢键](../crates/frlg_automation/tests/initialization.rs)覆盖，实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H10|H 12-22 / P1|PRESS START 双标志 0.998 仍被起点白名单拦截，片头还会超过初始预算|新 ee1ec0b0|模拟仅从地图或 HOME 启动。按当前页面继续，[游戏内入口与系统弹窗](../crates/frlg_automation/tests/initialization.rs)覆盖，标题实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H09|H 12-22 / P1|右侧关闭已选中，直采白底 255、录像约 242，按钮平均误差 10.73 超过 8，边框渐变还会降低相关度。选人提示和 OPTION 行亮度也受色阶影响|新 ee1ec0b0|原回放缺少直采弹窗和色阶拉伸。用左右边线、选人文字对比度及设置行间亮度差判定，发键前分边复核。[两张实机裁片及色阶属性](../crates/frlg_automation/src/initialization/vision/tests.rs)、[提交前换边](../crates/bdsp_core_gateway/src/frlg/init.rs)通过，12 月 23 日实机复测通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+|H08|H 12-22 / P1|退包 1200 ms，750 ms 时第二次 B 落在黑屏。固定按键链假定菜单已关，X 关闭实际仍开的菜单，方向键落到地图|旧，2.0 包 0.0.3，首次引入版本未知|原有对拍只核对脚本和标签，未模拟转场吞键。普通草丛原生路径单次 B 并逐帧确认菜单。[黑屏与丢键回放](../crates/frlg_automation/tests/initialization.rs)覆盖原反例，12 月 23 日普通草丛实机通过，其他 ECS 路径待验|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
+
 [12-07 键盘与浮窗记录](HARDWARE_VALIDATION.md#2026-12-07-实机反馈)中，PAD-01 的初报构建未知。21:17:03、21:32:18、21:40、22:07:52、23:35:16 等构建交付后仍有失败反馈。22:44–22:47 用受控输入经 COM7 验证了 Switch 菜单进出，只覆盖输入分发之后的链路。**12-08 00:07 玩家确认 00:04:26 构建的主窗键盘捕获通过**。该结论只归 H01，不外推到当前候选、其他键位或 PAD-02～04。H01a–i 是同一排查中可分别回放的原因或诊断缺口，H01 不另计一条。键盘操作基准见[原版 EasyCon 与验收入口](HARDWARE_VALIDATION.md#虚拟手柄--windows-tauri-桌面版)。
 
 |编号|来源 / SPEC / 级别|最小输入及根因|引入|状态、修复和回归|HW|

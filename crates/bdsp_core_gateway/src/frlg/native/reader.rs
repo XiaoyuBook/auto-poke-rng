@@ -1,0 +1,603 @@
+//! FRLG-01：在一个采集帧内比较精灵、性格或整页数字。沿用伊机控 1.6.4a 的分数定义。
+use super::super::{
+    images::Images,
+    init::{self, Template, match_template},
+};
+use frlg_automation::initialization::{ROUTE, vision};
+use frlg_rng::{data, stats::stat_value};
+use std::collections::{BTreeMap, BTreeSet};
+use vision_ops::pixel::ImageView;
+
+const STATS: [&str; 6] = ["HP", "ATK", "DEF", "SPA", "SPD", "SPE"];
+const THRESHOLD: i32 = 85;
+
+#[cfg_attr(test, derive(Default))]
+pub(super) struct Reader {
+    labels: BTreeMap<String, Template>,
+    sprites: BTreeMap<u16, String>,
+    // FR-85：只汇总当帧实际计算过的标签，独立于识别判定。
+    scores: std::cell::RefCell<Option<BTreeMap<String, i32>>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Header {
+    pub nature: u8,
+    pub level: u8,
+    pub gender: u8,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Battle {
+    Ordinary(u16),
+    Shiny(u16),
+}
+
+// 图像和配置名称都是固定清单。目录只在导入时读取，运行前一次性验证本路线所需的全部标签。
+fn needed(images: &Images) -> Result<(BTreeSet<String>, BTreeMap<u16, String>), String> {
+    let mut names: BTreeSet<String> = [
+        "HOME_BUFFER正确退出_NS2",
+        "错误退出_NS2",
+        "野生出现",
+        "抓捕就绪",
+        "时差检测",
+        "我方HP",
+        "某一方死了",
+        "野生逃跑",
+        "抓获成功",
+        "晃0下",
+        "晃1下",
+        "晃2下",
+        "晃3下",
+        "公图标",
+        "母图标",
+        "出闪",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    for nature in data::NATURES {
+        names.insert(format!("性格{nature}"));
+    }
+    for stat in STATS.into_iter().chain(["LV"]) {
+        for digit in 0..=9 {
+            names.insert(format!("{stat}_个位_{digit}"));
+            if digit > 0 || stat != "LV" {
+                names.insert(format!("{stat}_十位_{digit}"));
+            }
+        }
+        if stat != "LV" {
+            for digit in 1..=if stat == "HP" { 4 } else { 3 } {
+                names.insert(format!("{stat}_百位_{digit}"));
+            }
+        }
+    }
+    let mut sprites = BTreeMap::new();
+    for id in data::encounter_species(ROUTE.location, ROUTE.category, ROUTE.game) {
+        let prefix = format!("{id:03}_");
+        let mut normal = images
+            .names()
+            .filter(|n| n.starts_with(&prefix) && !n.ends_with("_闪"));
+        let (Some(key), None) = (normal.next(), normal.next()) else {
+            return Err(format!("图鉴 {id} 缺少唯一的普通精灵图"));
+        };
+        sprites.insert(id, key.to_owned());
+        names.insert(key.to_owned());
+        names.insert(format!("{key}_闪"));
+        for (i, ch) in data::species_name(id)
+            .to_ascii_uppercase()
+            .chars()
+            .enumerate()
+        {
+            names.insert(format!("抓捕名称第{:02}位_{ch}", i + 1));
+        }
+    }
+    let missing = names
+        .iter()
+        .map(String::as_str)
+        .find(|key| !images.contains(key))
+        .or_else(|| vision::labels().find(|key| !images.contains(key)));
+    if let Some(key) = missing {
+        return Err(format!("缺少识图资源 {key}"));
+    }
+    Ok((names, sprites))
+}
+
+pub(super) fn validate_images(images: &Images) -> Result<(), String> {
+    needed(images).map(|_| ())
+}
+
+impl Reader {
+    pub(super) fn load(images: &Images) -> Result<Self, String> {
+        let (keys, sprites) = needed(images)?;
+        let labels = keys
+            .into_iter()
+            .map(|name| Ok((name.clone(), images.template(&name)?)))
+            .collect::<Result<_, String>>()?;
+        Ok(Self {
+            labels,
+            sprites,
+            scores: Default::default(),
+        })
+    }
+
+    pub(super) fn begin_scores(&self) {
+        self.scores.replace(Some(BTreeMap::new()));
+    }
+
+    pub(super) fn take_scores(&self) -> BTreeMap<String, i32> {
+        self.scores.take().unwrap_or_default()
+    }
+
+    pub(super) fn score(
+        &self,
+        frame: ImageView<'_>,
+        name: &str,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<i32, String> {
+        let label = self
+            .labels
+            .get(name)
+            .ok_or_else(|| format!("未载入图像 {name}"))?;
+        let score = match_template(frame, label, check)?;
+        if let Some(scores) = self.scores.borrow_mut().as_mut() {
+            scores.insert(name.to_owned(), score);
+        }
+        Ok(score)
+    }
+
+    // FRLG-01：普通或闪光两张图分别保留透明遮罩。精灵胜出仍须核对同帧名称。
+    // 低分或并列时等待下一帧，绝不能把无法识别的精灵归作普通。
+    pub(super) fn battle(
+        &self,
+        frame: ImageView<'_>,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<Option<Battle>, String> {
+        recognize_battle(&self.sprites, |key| self.score(frame, key, &check))
+    }
+
+    pub(super) fn header(
+        &self,
+        frame: ImageView<'_>,
+        id: u16,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<Option<Header>, String> {
+        let score = |name: &str| self.score(frame, name, &check);
+        // H22：淡入中相关度已接近满分，必须在信息页签亮起后才能授权 RIGHT。
+        if vision::summary_page(init::thumbnail(frame)?.bytes()) != Some(vision::SummaryPage::Info)
+        {
+            return Ok(None);
+        }
+        let mut natures = Vec::new();
+        for (index, name) in data::NATURES.iter().enumerate() {
+            natures.push((score(&format!("性格{name}"))?, index as u8));
+        }
+        let Some(nature) = winner(natures) else {
+            return Ok(None);
+        };
+        let gender = match data::personal(id, Some(ROUTE.game)).gender_ratio {
+            255 => 2,
+            0 => 0,
+            254 => 1,
+            _ => match winner([(score("公图标")?, 0), (score("母图标")?, 1)]) {
+                Some(v) => v,
+                None => return Ok(None),
+            },
+        };
+        let Some(level) = number("LV", score)? else {
+            return Ok(None);
+        };
+        let area =
+            data::encounter(ROUTE.location, ROUTE.category, ROUTE.game).ok_or("缺少地点槽表")?;
+        let possible = area.slots.iter().any(|slot| {
+            slot.species == id && (slot.min_level..=slot.max_level).contains(&(level as u8))
+        });
+        Ok(possible.then_some(Header {
+            nature,
+            gender,
+            level: level as u8,
+        }))
+    }
+
+    pub(super) fn stats(
+        &self,
+        frame: ImageView<'_>,
+        id: u16,
+        read: Header,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<Option<[u16; 6]>, String> {
+        if vision::summary_page(init::thumbnail(frame)?.bytes()) != Some(vision::SummaryPage::Stats)
+        {
+            return Ok(None);
+        }
+        let mut result = [0; 6];
+        let personal = data::personal(id, Some(ROUTE.game));
+        for (i, stat) in STATS.iter().enumerate() {
+            let Some(value) = number(stat, |k| self.score(frame, k, &check))? else {
+                return Ok(None);
+            };
+            let valid = (0..=31).any(|iv| {
+                stat_value(
+                    i,
+                    personal.stats[i],
+                    iv,
+                    0,
+                    read.level,
+                    Some(read.nature as usize),
+                ) == value
+            });
+            if !valid {
+                return Ok(None);
+            }
+            result[i] = value;
+        }
+        Ok(Some(result))
+    }
+}
+
+fn recognize_battle(
+    sprites: &BTreeMap<u16, String>,
+    score: impl Fn(&str) -> Result<i32, String>,
+) -> Result<Option<Battle>, String> {
+    // H19：甜甜香气的蓝色过场能让闪光百变怪图达到 92 分。
+    // 只认战斗文字出现且完整物种名与胜出图像一致的帧，普通与闪光都要过此检查。
+    if score("野生出现")? < THRESHOLD {
+        return Ok(None);
+    }
+    let mut matches = Vec::new();
+    for (&id, name) in sprites {
+        let normal = score(name)?;
+        let shiny = score(&format!("{name}_闪"))?;
+        matches.push((normal.max(shiny), (id, normal, shiny)));
+    }
+    let Some((id, normal, shiny)) = winner(matches) else {
+        return Ok(None);
+    };
+    if normal == shiny {
+        return Ok(None);
+    }
+    for (i, ch) in data::species_name(id)
+        .to_ascii_uppercase()
+        .chars()
+        .enumerate()
+    {
+        if score(&format!("抓捕名称第{:02}位_{ch}", i + 1))? < THRESHOLD {
+            return Ok(None);
+        }
+    }
+    Ok(Some(if shiny > normal {
+        Battle::Shiny(id)
+    } else {
+        Battle::Ordinary(id)
+    }))
+}
+
+// 同一项有多个模板超过阈值时取唯一最高分，完全并列时交给下一张新帧。
+fn winner<T>(items: impl IntoIterator<Item = (i32, T)>) -> Option<T> {
+    let mut best = THRESHOLD - 1;
+    let mut selected = None;
+    for (score, value) in items {
+        if score > best {
+            best = score;
+            selected = Some(value)
+        } else if score == best {
+            selected = None
+        }
+    }
+    selected
+}
+
+fn number(stat: &str, score: impl Fn(&str) -> Result<i32, String>) -> Result<Option<u16>, String> {
+    let mut value = 0;
+    for (place, from, to) in [
+        ("百", 1, if stat == "HP" { 4 } else { 3 }),
+        ("十", u16::from(stat == "LV"), 9),
+        ("个", 0, 9),
+    ] {
+        if place == "百" && stat == "LV" {
+            continue;
+        }
+        let mut digits = Vec::new();
+        for digit in from..=to {
+            digits.push((score(&format!("{stat}_{place}位_{digit}"))?, digit));
+        }
+        if place == "百" && digits.iter().all(|&(v, _)| v < THRESHOLD) {
+            continue;
+        }
+        let Some(digit) = winner(digits) else {
+            return Ok(None);
+        };
+        value = value * 10 + digit;
+    }
+    Ok(Some(value))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn imported_reader() -> Reader {
+        let source = std::env::var_os("FRLG_SCRIPT_PACKAGE").expect("需要对应的 ImgLabel");
+        let out = tempfile::tempdir().unwrap();
+        Images::import(std::path::Path::new(&source), out.path()).unwrap();
+        Reader::load(&Images::load(out.path()).unwrap()).unwrap()
+    }
+
+    fn frame_view(image: &vision_ops::pixel::RgbaImage) -> ImageView<'_> {
+        use vision_ops::pixel::{PixelFormat, Plane};
+        assert_eq!((image.width(), image.height()), (1920, 1080));
+        ImageView::new(
+            image.bytes(),
+            1920,
+            1080,
+            PixelFormat::Rgba8,
+            Plane {
+                offset: 0,
+                stride: 1920 * 4,
+            },
+            None,
+        )
+        .unwrap()
+    }
+
+    // H28：两次战斗超时的原始帧分别处于待机和亮屏，均应直接进入回 HOME 流程。
+    #[test]
+    fn recorded_battle_allows_only_the_home_entry() {
+        use frlg_automation::initialization::Screen;
+        use vision_ops::pixel::decode_image;
+
+        let Some(dir) = std::env::var_os("FRLG_START_FIXTURES") else {
+            return;
+        };
+        for file in ["start-1797989707182.png", "start-1797989897301.png"] {
+            let bytes = std::fs::read(std::path::Path::new(&dir).join(file)).unwrap();
+            let image = decode_image(&bytes).unwrap();
+            for (home_only, expected) in [(true, Screen::InGame), (false, Screen::Unknown)] {
+                let page = init::recognize(
+                    frame_view(&image),
+                    &Default::default(),
+                    &mut String::new(),
+                    home_only,
+                    || Ok(()),
+                )
+                .unwrap();
+                assert_eq!(page, expected, "{file}");
+            }
+        }
+    }
+
+    // H30：待机桌面三处标志同时命中，只可唤醒。
+    #[test]
+    fn recorded_idle_home_needs_wakeup() {
+        use frlg_automation::initialization::Screen;
+        use vision_ops::pixel::decode_image;
+
+        let Some(dir) = std::env::var_os("FRLG_START_FIXTURES") else {
+            return;
+        };
+        let bytes =
+            std::fs::read(std::path::Path::new(&dir).join("start-1797990897987.png")).unwrap();
+        let image = decode_image(&bytes).unwrap();
+        let got = init::recognize(
+            frame_view(&image),
+            &Default::default(),
+            &mut String::new(),
+            true,
+            || Ok(()),
+        )
+        .unwrap();
+        assert_eq!(got, Screen::DimHome);
+    }
+
+    // H19：蓝色招式背景的百变怪两张图得 82/92。只要缺一位名称就没有物种结论。
+    #[test]
+    fn missing_or_low_letter_never_confirms_a_sprite() {
+        let known = BTreeMap::from([(132, "百变怪".to_owned())]);
+        for (ordinary, shiny) in [(82, 92), (92, 82), (96, 96), (84, 84), (85, 84), (84, 85)] {
+            for weakest in 0..=100 {
+                for i in 1..=5 {
+                    let prefix = format!("抓捕名称第{i:02}位_");
+                    let result = recognize_battle(&known, |key| {
+                        Ok(match key {
+                            "百变怪" => ordinary,
+                            "百变怪_闪" => shiny,
+                            key if key.starts_with(&prefix) => weakest,
+                            _ => 100,
+                        })
+                    })
+                    .unwrap();
+                    let expected = if weakest < THRESHOLD
+                        || ordinary == shiny
+                        || ordinary.max(shiny) < THRESHOLD
+                    {
+                        None
+                    } else if ordinary > shiny {
+                        Some(Battle::Ordinary(132))
+                    } else {
+                        Some(Battle::Shiny(132))
+                    };
+                    assert_eq!(
+                        result, expected,
+                        "普通 {ordinary} 闪 {shiny} 第 {i} 位 {weakest}"
+                    );
+                }
+            }
+        }
+    }
+
+    // H19：原生单轮必须在同一帧核对战斗文字和精灵，回放可用实际过渡帧与稳定战斗帧。
+    #[test]
+    fn recorded_encounter_requires_visible_species() {
+        use vision_ops::pixel::decode_image;
+        let Some(dir) = std::env::var_os("FRLG_BATTLE_FIXTURES").map(std::path::PathBuf::from)
+        else {
+            return;
+        };
+        let reader = imported_reader();
+        let mut observations = Vec::new();
+        for file in ["transition.png", "parasect.jpg"] {
+            let image = decode_image(&std::fs::read(dir.join(file)).unwrap()).unwrap();
+            let view = frame_view(&image);
+            observations.push(reader.battle(view, || Ok(())).unwrap());
+        }
+        assert_eq!(observations, [None, Some(Battle::Ordinary(47))]);
+        let expected = Header {
+            nature: 6,
+            level: 49,
+            gender: 1,
+        };
+        for (file, header, stats) in [
+            ("info.png", Some(expected), None),
+            ("stats.jpg", None, Some([118, 110, 96, 77, 97, 48])),
+            ("fade.png", None, None),
+        ] {
+            let image = decode_image(&std::fs::read(dir.join(file)).unwrap()).unwrap();
+            let view = frame_view(&image);
+            assert_eq!(
+                reader.header(view, 47, || Ok(())).unwrap(),
+                header,
+                "{file}"
+            );
+            assert_eq!(
+                reader.stats(view, 47, expected, || Ok(())).unwrap(),
+                stats,
+                "{file}"
+            );
+        }
+        use frlg_automation::initialization::Screen;
+        for (file, expected) in [
+            ("tv.png", Screen::TeachyTv),
+            ("tv-dim.jpg", Screen::DimTeachyTv),
+        ] {
+            let image = decode_image(&std::fs::read(dir.join(file)).unwrap()).unwrap();
+            let view = frame_view(&image);
+            let gray = init::thumbnail(view).unwrap();
+            assert_eq!(vision::tv_screen(gray.bytes()), expected);
+            let page =
+                init::recognize(view, &Default::default(), &mut String::new(), false, || {
+                    Ok(())
+                })
+                .unwrap();
+            assert_eq!(page, expected);
+        }
+    }
+
+    // FRLG-01 / AUT.4：实机前三轮只用原始战斗、性格和能力页反算下一轮，
+    // 不借用结果文件里的候选。第四轮的闪光战斗帧已经足够停机，未捕获就没有能力页。
+    #[test]
+    fn recorded_continuous_run_reaches_the_shiny_golbat() {
+        use frlg_automation::grass::{Calibration, Capture, Measurement, Plan};
+        use vision_ops::pixel::decode_image;
+        let Some(dir) = std::env::var_os("FRLG_CONTINUOUS_RUN").map(std::path::PathBuf::from)
+        else {
+            return;
+        };
+        let reader = imported_reader();
+        let read = |page: &str| decode_image(&std::fs::read(dir.join(page)).unwrap()).unwrap();
+        let mut summary = crate::frlg::sample_summary();
+        summary.game = "fr_nx2".into();
+        summary.seed_mode = 8;
+        summary.seed = "B744".into();
+        summary.advances = 11985;
+        let plan = Plan::new(&summary, &Default::default()).unwrap();
+        let measured = Measurement {
+            f1_ms: 3500,
+            f2_ms: 8309,
+        };
+        let mut run = Calibration::new(&plan, measured, 51);
+        let first = run.timing().unwrap();
+        assert_eq!(
+            (first.seed_ms, first.waits.f2, first.waits.menu),
+            (64270, 10361, true)
+        );
+        for (folder, id, seed, delta, applied, wait) in [
+            ("", 47, 0x31A1, (5, 25), (4, 25), (64202, 10450)),
+            ("rounds/2/", 82, 0xFDD8, (1, -16), (4, 9), (64202, 10466)),
+            ("rounds/3/", 47, 0x47C0, (2, 0), (5, 9), (64186, 10466)),
+        ] {
+            let battle = read(&format!("{folder}battle.png"));
+            assert_eq!(
+                reader.battle(frame_view(&battle), || Ok(())).unwrap(),
+                Some(Battle::Ordinary(id))
+            );
+            let info = read(&format!("{folder}summary.png"));
+            let header = reader
+                .header(frame_view(&info), id, || Ok(()))
+                .unwrap()
+                .unwrap();
+            let page = read(&format!("{folder}stats.png"));
+            let stats = reader
+                .stats(frame_view(&page), id, header, || Ok(()))
+                .unwrap()
+                .unwrap();
+            let capture = Capture {
+                species: id,
+                level: header.level,
+                nature: header.nature,
+                gender: header.gender,
+                stats,
+            };
+            let hits = plan.search(capture, || Ok(())).unwrap();
+            let [hit] = hits.as_slice() else {
+                panic!("{folder} 应当反查到唯一普通个体")
+            };
+            let (entry, row, frames) = plan.offsets(hit).unwrap();
+            assert_eq!((entry.value, (row, frames)), (seed, delta));
+            let next = run.observe(&hits, 38448).unwrap().unwrap();
+            assert_eq!(run.applied(), applied);
+            assert_eq!((next.seed_ms, next.waits.f2), wait);
+            assert!(!next.waits.menu);
+        }
+        let battle = read("rounds/4/battle.png");
+        assert_eq!(
+            reader.battle(frame_view(&battle), || Ok(())).unwrap(),
+            Some(Battle::Shiny(plan.target_species))
+        );
+    }
+
+    // H23：同一对草丛实录从战斗文字到两页读数，覆盖自动复测所使用的所有字段。
+    #[test]
+    fn recorded_verification_recognizes_both_stat_pages() {
+        use vision_ops::pixel::decode_image;
+        let Some(dir) = std::env::var_os("FRLG_NATIVE_RUN").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let reader = imported_reader();
+        for (prefix, nature, stats) in [
+            ("", 8, [116, 63, 110, 113, 82, 82]),
+            ("verify-", 2, [122, 72, 101, 137, 75, 74]),
+        ] {
+            let read = |page: &str| {
+                decode_image(&std::fs::read(dir.join(format!("{prefix}{page}.png"))).unwrap())
+                    .unwrap()
+            };
+            let battle = read("battle");
+            assert_eq!(
+                reader.battle(frame_view(&battle), || Ok(())).unwrap(),
+                Some(Battle::Ordinary(82))
+            );
+            let header = Header {
+                nature,
+                level: 49,
+                gender: 2,
+            };
+            let summary = read("summary");
+            assert_eq!(
+                reader.header(frame_view(&summary), 82, || Ok(())).unwrap(),
+                Some(header)
+            );
+            assert!(
+                reader
+                    .score(frame_view(&summary), "出闪", || Ok(()))
+                    .unwrap()
+                    < 85
+            );
+            let page = read("stats");
+            assert_eq!(
+                reader
+                    .stats(frame_view(&page), 82, header, || Ok(()))
+                    .unwrap(),
+                Some(stats)
+            );
+        }
+    }
+}

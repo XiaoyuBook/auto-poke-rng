@@ -978,13 +978,12 @@ mod tests {
         let expected = replay(0, &stop_a, 0);
         assert!(expected.1.iter().map(|e| &e.event).eq(&run_b));
         for extra in [&stop_a, &prepare_b] {
-            for after in 0..run_b.len() {
+            for (after, after_event) in run_b.iter().enumerate() {
                 for repeats in 1..=3 {
                     assert_eq!(
                         replay(after, extra, repeats),
                         expected,
-                        "在 {} 后插入 {extra} × {repeats}",
-                        run_b[after]
+                        "在 {after_event} 后插入 {extra} × {repeats}"
                     );
                 }
             }

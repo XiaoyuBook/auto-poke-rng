@@ -356,6 +356,7 @@ fn precalibration_matches_original_generator() {
         ),
     ];
     let written_by = FrameScope {
+        route: None,
         effective_parity_scheme: 1,
         mystery_gift_enabled: false,
     };
@@ -378,7 +379,15 @@ fn precalibration_matches_original_generator() {
             Some((&context, &scope, loaded.as_ref())),
         )
         .unwrap();
-        assert_eq!(sha(text.as_bytes()), expected, "预校准第 {index} 组");
+        // FR-73：只允许两类命中标记扣除电视首轮固定量，其余仍须逐字节符合原版。
+        let residual = "($消耗帧实际执行修正量 - $TV首轮固定推进帧)";
+        assert_eq!(
+            text.matches(residual).count(),
+            text.matches("|FRAME_PRE=").count()
+        );
+        assert!(text.contains(residual));
+        let original = text.replace(residual, "$消耗帧实际执行修正量");
+        assert_eq!(sha(original.as_bytes()), expected, "预校准第 {index} 组");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

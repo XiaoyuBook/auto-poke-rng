@@ -177,7 +177,10 @@ pub struct RunSupport {
 /// 按方案判断能否运行与有效选项。日版御三家的模式 10 尚未接入，日版方案只开放搜索。
 pub fn run_support(plan: &PlanSummary) -> RunSupport {
     let wild = plan.is_wild();
-    let reason = if plan.game.contains("_jpn_") {
+    // FR-70：对已持有的方案也检查方法支持，防止经其他入口下发。
+    let reason = if let Some(reason) = frlg_rng::planner::species_issue(plan.species_id) {
+        Some(reason.to_owned())
+    } else if plan.game.contains("_jpn_") {
         Some("日版目前只支持搜索方案，自动运行（日版御三家模式 10）尚未接入".to_owned())
     } else if !plan.can_start {
         Some(plan.route_summary.clone())
@@ -500,6 +503,70 @@ fn replace_assignment(
     Ok(pattern
         .replace(text, regex::NoExpand(&replacement))
         .into_owned())
+}
+
+/// 只改本次冻结副本，返回供无设备预检的入口。锚点不唯一时拒绝启动。
+pub fn split_initialization(main: &mut String) -> Result<String, String> {
+    // FRLG-01：调用者已核对 0.0.3 原包指纹。这里只定位应用自身写入方案之后的固定切点。
+    const WAKE: &str = "FOR 5\n    LCLICK 120\n    100\nNEXT";
+    const PAUSE: &str = "    WAIT 10000\nENDIF";
+    const READY: &str = "$F1等待MS = 0\n$TV等待MS = 0\n$F2等待MS = 0";
+    const ORIGIN: &str = "    PRINT \"\"\n    CALL 准备Seed启动原点\n    IF $循环计数 == 0";
+    let lines: Vec<_> = main.split('\n').collect();
+    let unique = |name: &str| {
+        let mut hits = lines.iter().enumerate().filter(|(_, line)| **line == name);
+        match (hits.next(), hits.next()) {
+            (Some((i, _)), None) => Ok(i),
+            _ => Err(format!("初始化需要唯一的脚本锚点 {name}")),
+        }
+    };
+    let field = unique("$第0轮游戏设置检查 = 1")?;
+    let wake = unique("# 唤醒设备")? + 1;
+    let prompt = unique("# 运行前必要要求")?;
+    let pause = unique("    WAIT 10000")?;
+    let ready = unique("$F1等待MS = 0")?;
+    let start = unique("FUNC 执行RNG启动与目标获取(): INT")?;
+    if !(field < wake
+        && wake + 4 <= prompt
+        && prompt < pause
+        && pause + 2 <= ready
+        && ready + 3 <= start)
+        || !lines[..field]
+            .iter()
+            .rev()
+            .find(|s| !s.is_empty() && !s.starts_with('#'))
+            .is_some_and(|line| line.starts_with("$普通帧轴菜单额外推进帧 = "))
+        || lines[wake..wake + 4].join("\n") != WAKE
+        || lines[pause..pause + 2].join("\n") != PAUSE
+        || lines[ready..ready + 3].join("\n") != READY
+    {
+        return Err("初始化入口与 0.0.3 固定切点不符".into());
+    }
+    let mut formal = lines;
+    formal[field] = "$第0轮游戏设置检查 = 0";
+    formal[wake..wake + 4].fill("");
+    let mut probe = formal.clone();
+    formal[prompt..pause + 2].fill("");
+    probe[pause] = "";
+    probe[ready] = "$本轮流程结果 = 执行RNG启动与目标获取()\nRETURN";
+    // 孵蛋入口也调用相同原点，只截断正式启动函数中的那一次。
+    let startup = probe[start..].join("\n");
+    let (before, _) = startup.split_once(ORIGIN).ok_or("初始化缺少正式启动原点")?;
+    let origin = start + before.lines().count() + 1;
+    probe[origin] = "    $游戏设置快捷目标位 = 取当前流程快捷登记目标()\n    PRINT \"FRLG_INIT_OK|\" & $游戏设置快捷目标位\n    RETURN 1";
+    let probe = probe
+        .join("\n")
+        .replace(
+            "队伍/背包/快捷键已按脚本说明准备",
+            "请准备队伍和背包，按要求手动登记快捷道具",
+        )
+        .replace(
+            "第0轮会按当前流程自动检查并切换快捷登记",
+            "第0轮检查快捷登记，登记菜单待验证，请提前手动登记",
+        )
+        .replace("，第0轮自动登记第", "，请手动登记第");
+    *main = formal.join("\n");
+    Ok(probe)
 }
 
 /// 原版 `_apply_seed_mode3_help_start_text`：模式 3 改为 STEREO/HELP/START（手柄 X）。

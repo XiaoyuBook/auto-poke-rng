@@ -15,7 +15,7 @@ cargo clippy -p frlg_rng --all-targets --all-features -- -D warnings
 - `lcrng`：第三世代 PokeRNG（乘数 `0x41C64E6D`、增量 `0x6073`）的步进、回退、按 2 的幂跳表跳跃和两状态间距离。
 - `ivs`：IV 数组顺序为 HP / 攻击 / 防御 / 特攻 / 特防 / 速度。`each_iv` 无总和时按字典序升序枚举；给定总和时前五项降序，末项由余数决定，与参考实现的遍历顺序一致。
 - `reverse::recover_iv_seeds` 按 Method 1/2/4 由 IV 反推 Seed。返回值是“高 16 位等于第一段 IV 字”的状态，每个命中连同最高位翻转的状态一起返回。
-- `search`：`search_static`、`search_wild`、`search_roamer` 与参考的 `tenlines.py` 一一对应，候选顺序、筛选和错误一致。旧版游走 Bug 只允许 Method 1 且必须带闪光筛选，否则返回 `SearchError`。取消回调在每个 IV 组合前检查。
+- `search`：`search_static`、`search_wild`、`search_roamer` 与参考的 `tenlines.py` 一一对应，差异见下文。旧版游走 Bug 只允许 Method 1 且必须带闪光筛选，否则返回 `SearchError`。取消回调在每个 IV 组合前检查。
 - `seed_table`：解析 Switch 启动 Seed 表（`.bin`），NX 格式的时间偏移为 5737，去掉相邻重复和无效项；Switch 表条目多于时刻表或同名设置重复时报错。`SeedTable::bundled` 内置英文、日文两种语言的火红和叶绿表，`nx2` 与 `nx` 共用同一表。
 - `initial_seed`：`frlg_seeds` 按目标状态找可达的启动 Seed 路线，含按键保持偏移和按键模式筛选。取消时返回 `InitialSeedError::Cancelled`，不像参考实现那样返回已得到的部分结果。
 - `seed_mode`：启动设置与 2.0 脚本 `$Seed模式` 0–9 的换算；`initial_seed_results` 把路线换算成总帧数和 `时:分:秒.毫秒`（Switch 2 提前 750 毫秒）；`select_seed_mode` 为指定初始 Seed 选启动等待最短的可达模式，日文版只查模式 0。错误文字与参考实现相同。
@@ -38,6 +38,8 @@ cargo clippy -p frlg_rng --all-targets --all-features -- -D warnings
 | `lg_jpn_nx.bin` | `8c9e582dc7602891c48af34d4d3e943bd3e6629e83b5c010adaf9511695026bf` |
 
 ## 黄金对拍
+
+- FR-69、70、83 与上游的差异。游走按低字、高字、首个 IV 字正推，Static 1 和 4 在游走截断后相同。未知图腾需要字母算法，暂时拒绝。规划按可映射模式和最小帧筛选后再取前 N 条。[正推](tests/compute_reference.rs)与[方案](tests/planner_reference.rs)保留原始夹具并显式核对差异。
 
 `tests/compute_reference.rs` 把结果按参考实现的 JSON 格式序列化后比较 SHA-256，不留浮点容差。两份夹具都可以用原版 frlg-auto-rng 提交 `c99cba4e3e8b` 的代码原样重新生成，结果与归档版逐项相同。
 

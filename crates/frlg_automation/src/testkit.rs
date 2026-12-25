@@ -12,7 +12,8 @@ use crate::{package::EXPECTED_SCRIPT_FILE_COUNT, project::Entry, shiny_policy::L
 /// 生成的入口模板。两个入口相同，只有标题不同。
 fn entry(title: &str) -> String {
     format!(
-        r#"# 合成测试脚本包：{title}（本仓库编写，仅含生成器与补丁需要的结构）
+        r#"A 30
+# 合成测试脚本包：{title}（本仓库编写，仅含生成器与补丁需要的结构）
 $游戏版本文本 = "火红"
 $Seed模式 = 0
 $NX机型 = 1
@@ -52,6 +53,7 @@ $识图阈值 = 90
 $循环计数 = 0
 $本轮物种命中 = 1
 $Seed累计修正索引 = 0
+$TV首轮固定推进帧 = 0
 $消耗帧实际执行修正量 = 0
 $消耗帧本次新增修正量 = 0
 $遭遇类型 = 1

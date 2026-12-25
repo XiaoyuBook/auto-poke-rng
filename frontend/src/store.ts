@@ -3,6 +3,7 @@ import type { HintMode } from './lib/hints';
 import { errorText } from './lib/frames';
 import { appendLog, LOG_LIMIT } from './lib/logs';
 import type {
+  FrlgEntry, FrlgPlan, FrlgPlanRequest, FrlgRunOptions,
   ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, UpdateStatus, Backend, BackendEvent, Candidate, Devices, FixAction, LogEntry, LoopMode, NamingResult, Phase, PreflightItem,
   HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay, FrlgSaves,
 } from './contract/types';
@@ -134,6 +135,19 @@ export interface AppState {
   activity: ActivitySnapshot;
   /** 火红叶绿「生成并运行」的请求已发出、后端尚未登记准备期的那一小段（FR-34）。 */
   frlgStarting: boolean;
+  /** FR-75：即使断开和恢复合并为一次渲染，也须销毁上次连接的资格、方案及在途回执。 */
+  frlgSession: number;
+  /** FR-75：同一连接内保留方案与编辑值，运行资格由页面每次重新获取。 */
+  frlgDraft: {
+    request: FrlgPlanRequest;
+    runOptions: FrlgRunOptions;
+    entry: FrlgEntry | 'native';
+    calibration: 'single' | 'verify' | 'continuous';
+    imageDir: string | null;
+    packageDir: string;
+    supervision: boolean;
+    plan: FrlgPlan | null;
+  } | null;
   logSettings?: LogSettings;
   staticProgress: Record<string, Extract<BackendEvent, { type: 'static.progress' }>>;
   nav: Nav;
@@ -238,6 +252,8 @@ const initial: AppState = {
   updateStatus: { phase: 'idle' },
   activity: { busy: false, mode: 'normal', blockers: [] },
   frlgStarting: false,
+  frlgSession: 0,
+  frlgDraft: null,
   staticProgress: {},
   nav: { page: 'hunt', seq: 0 },
   framing: null,
@@ -476,7 +492,8 @@ export function toggleVirtualPad() {
 
 export function handleVirtualPadShortcut(event: KeyboardEvent) {
   const { ui, framing } = state;
-  if (event.key !== 'Escape' || !ui.pad || event.altKey || event.metaKey || event.shiftKey || event.isComposing) return false;
+  if (event.key !== 'Escape' || event.altKey || event.metaKey || event.shiftKey || event.isComposing) return false;
+  if (!ui.pad) return false;
   if (event.ctrlKey) {
     event.preventDefault();
     if (!event.repeat) closeVirtualPad();
@@ -855,6 +872,8 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
       padClosedRevision++;
       return {
         ...initial, nav: s.nav, toasts: s.toasts, huntDraft: s.huntDraft,
+        frlgSession: s.frlgSession + 1,
+        frlgDraft: s.frlgDraft && { ...s.frlgDraft, plan: null },
         ui: { ...s.ui, pad: false }, recordsRevision: s.recordsRevision + 1,
         recordedSeq: s.recordedSeq + 1, logSettings: undefined,
       };
@@ -1091,6 +1110,7 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
   if (backend !== b && state.huntDraft) setState(() => ({ huntDraft: null }));
   // SPEC-32：存档属于后端。换宿主或样例后重新读取，旧后端迟到的结果不再写入。
   if (backend !== b) {
+    setState((s) => ({ frlgSession: s.frlgSession + 1, frlgDraft: null, frlgStarting: false }));
     savesRequest = null;
     savesSaveSeq++;
     if (state.saves || state.savesError || state.savesBusy) setState(() => ({ saves: null, savesError: '', savesBusy: false }));
