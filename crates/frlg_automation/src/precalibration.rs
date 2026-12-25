@@ -2,7 +2,7 @@
 //! `_apply_regular_precalibration_runtime_text`）。
 //!
 //! 开启后，生成工程时读出同一上下文（版本、机型、Seed 模式、启动方案、入口、流程类型）上次完整命中时的
-//! Seed 累计修正索引，以及同一帧作用域（有效帧奇偶方案、神秘礼物状态）下的消耗帧修正，写进脚本；
+//! Seed 累计修正索引，以及同一帧作用域（路线、有效帧奇偶方案、神秘礼物状态）下的消耗帧修正，写进脚本；
 //! 脚本在完整命中目标时输出 `PRECALIBRATION_UPDATE|…`，宿主在运行正常结束后把它存回记录。
 //!
 //! 记录文件与原版 frlg-auto-rng `c99cba4` 的 schema 2 相同：Seed 值按上下文共享，帧值按作用域分开存放
@@ -95,6 +95,8 @@ fn parse_game(text: &str) -> Option<&'static str> {
 /// 两种方案的帧修正含义不同，只能在相同作用域内沿用。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FrameScope {
+    /// 旧文件与原版输出没有路线；实际运行仅采用相同路线的帧记录。
+    pub route: Option<[u8; 32]>,
     pub effective_parity_scheme: u8,
     pub mystery_gift_enabled: bool,
 }
@@ -110,22 +112,45 @@ impl FrameScope {
             return Err("当前存档开启神秘礼物，生成计划的有效帧奇偶必须为方案 1".into());
         }
         Ok(Self {
+            route: None,
             effective_parity_scheme: requested,
             mystery_gift_enabled: options.mystery_gift_enabled,
         })
     }
 
-    /// 原版 `frame_scope_key`。
+    /// FR-73：帧补偿取决于电视转场、地点和遭遇方式。仅 Seed 仍按机型与模式共享。
+    pub fn for_plan(plan: &PlanSummary, options: &RunOptions) -> Result<Self, String> {
+        let mut scope = Self::for_run(options)?;
+        let television = plan.advances > 14400 && !matches!(plan.species_id, 1 | 4 | 7);
+        let route = json!([
+            plan.game,
+            plan.method,
+            plan.category,
+            plan.location,
+            television,
+            options.item_rng_mode
+        ]);
+        scope.route = Some(crate::content_digest(route.to_string().as_bytes()));
+        Ok(scope)
+    }
+
+    /// 路线缺失时保留原版 `frame_scope_key`，用于读写原版互操作数据。
     pub fn key(&self) -> String {
-        format!(
+        let mut key = format!(
             "parity={};gift={}",
             self.effective_parity_scheme,
             u8::from(self.mystery_gift_enabled)
-        )
+        );
+        if let Some(route) = &self.route {
+            key.push_str(";route=");
+            key.push_str(&crate::hex(route));
+        }
+        key
     }
 
     pub fn to_json(&self) -> Value {
         json!({
+            "route": self.route.map(|route| crate::hex(&route)),
             "effective_parity_scheme": self.effective_parity_scheme,
             "mystery_gift_enabled": self.mystery_gift_enabled,
         })
@@ -688,14 +713,21 @@ impl Store {
         {
             return Err("预校准成功标记的帧开关与本次生成上下文不一致，未更新记录".into());
         }
-        if marker.scope.is_some_and(|marked| marked != *scope) {
+        // FR-73：标记仅携带奇偶与礼物，路线来自本次冻结清单，不信任脚本回传的路径。
+        if marker.scope.is_some_and(|marked| {
+            marked
+                != FrameScope {
+                    route: None,
+                    ..*scope
+                }
+        }) {
             return Err("预校准成功标记的帧作用域与生成清单不一致，未更新记录".into());
         }
         let updates = marker
             .updates(context)
             .ok_or("预校准成功标记与本次生成上下文不一致，未更新记录")?;
         let pairs: Vec<(&str, i64)> = updates.iter().map(|(k, v)| (*k, *v)).collect();
-        self.update(context, marker.scope.as_ref(), &pairs)
+        self.update(context, marker.scope.as_ref().map(|_| scope), &pairs)
             .map(Some)
     }
 }
@@ -860,6 +892,7 @@ pub fn parse_marker(text: &str) -> Option<Marker> {
     }
     let scope = if version == SCHEMA_VERSION {
         Some(FrameScope {
+            route: None,
             effective_parity_scheme: int("PARITY").filter(|n| matches!(n, 0 | 1))? as u8,
             mystery_gift_enabled: int("GIFT").filter(|n| matches!(n, 0 | 1))? == 1,
         })
@@ -1044,7 +1077,7 @@ FUNC 记录目标出闪预校准($来源: INT): INT
     IF 读取获取结果图鉴编号() > 0 and 读取获取结果图鉴编号() != {species_id}
         RETURN 0
     ENDIF
-    PRINT \"{head}\" & $Seed累计修正索引 & \"|FRAME_PRE=\" & $消耗帧实际执行修正量 & \"|FRAME_ENABLED={frame}|TARGET_DEX={species_id}|ROUND=\" & $循环计数 & \"|SHINY_STAGE=\" & $来源 & \"|SHINY_END=1\"
+    PRINT \"{head}\" & $Seed累计修正索引 & \"|FRAME_PRE=\" & ($消耗帧实际执行修正量 - $TV首轮固定推进帧) & \"|FRAME_ENABLED={frame}|TARGET_DEX={species_id}|ROUND=\" & $循环计数 & \"|SHINY_STAGE=\" & $来源 & \"|SHINY_END=1\"
     PRINT 已确认配置目标出闪，记录本轮实际使用的预校准修正
     RETURN 1
 ENDFUNC
@@ -1130,8 +1163,9 @@ pub fn apply_runtime_text(
         "    $消耗帧实际执行修正量 += $消耗帧预校准修正\n    $消耗帧本次新增修正量 += $消耗帧预校准修正\n",
         "2.0 固定延迟函数缺少唯一的等待参数重算入口",
     )?;
+    // FR-73：固定推进可能由路线基线吸收，按脚本实际值扣一次。目标出闪与普通命中同义。
     let marker = format!(
-        "        PRINT \"{}\" & $Seed累计修正索引 & \"|FRAME_PRE=\" & $消耗帧实际执行修正量 & \"|FRAME_ENABLED={}\"\n",
+        "        PRINT \"{}\" & $Seed累计修正索引 & \"|FRAME_PRE=\" & ($消耗帧实际执行修正量 - $TV首轮固定推进帧) & \"|FRAME_ENABLED={}\"\n",
         marker_head(context, scope),
         u8::from(context.frame_enabled()),
     );
@@ -1160,10 +1194,12 @@ mod tests {
     }
 
     const MENU: FrameScope = FrameScope {
+        route: None,
         effective_parity_scheme: 1,
         mystery_gift_enabled: false,
     };
     const F1F2: FrameScope = FrameScope {
+        route: None,
         effective_parity_scheme: 0,
         mystery_gift_enabled: false,
     };
@@ -1173,6 +1209,73 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn fr73_television_marker_only_saves_the_residual() {
+        // 同一份预校准包既有带固定推进的电视路线，也有固定值为零的路线。
+        let text = "$Seed预校准索引_NS2 = 0\n    $Seed预校准索引 = $Seed预校准索引_NS1\n    $Seed预校准索引 = $Seed预校准索引_NS2\nFUNC 记录固定延迟并开始自动乱数(): INT\n    $校准成功 = 重新计算等待参数()\nENDFUNC\nFUNC 执行自动校准与等待更新(): INT\n        PRINT 已命中目标，脚本停止\nENDFUNC\n";
+        let compiled = apply_runtime_text(text, &context(), &MENU, None).unwrap();
+        assert!(compiled.contains("($消耗帧实际执行修正量 - $TV首轮固定推进帧)"));
+    }
+
+    #[test]
+    fn fr73_route_and_legacy_frames_are_isolated() {
+        let plan = PlanSummary {
+            game: "fr_nx".into(),
+            method: "Wild 1".into(),
+            category: "Grass".into(),
+            location: "Cerulean Cave 1F".into(),
+            species_id: 42,
+            seed: "7422".into(),
+            advances: 14401,
+            seed_mode: 0,
+            can_start: true,
+            route_summary: String::new(),
+        };
+        let scope =
+            |plan: &PlanSummary| FrameScope::for_plan(plan, &RunOptions::default()).unwrap();
+        let path = temp("fr73");
+        let store = Store::new(path.join("store.json"));
+        let tv = scope(&plan);
+        store
+            .update(&context(), Some(&MENU), &[("frame_ns1", 775)])
+            .unwrap();
+        assert_eq!(
+            store.read(&context(), &tv).unwrap().unwrap().frame_ns1,
+            None
+        );
+        store
+            .update(&context(), Some(&tv), &[("frame_ns1", 100)])
+            .unwrap();
+        for advances in [14400, 14401, 25296] {
+            for method in ["Wild 1", "Wild 2"] {
+                for location in ["Cerulean Cave 1F", "Mt. Moon 1F"] {
+                    let other = PlanSummary {
+                        advances,
+                        method: method.into(),
+                        location: location.into(),
+                        ..plan.clone()
+                    };
+                    let expected =
+                        (advances > 14400 && method == plan.method && location == plan.location)
+                            .then_some(100);
+                    assert_eq!(
+                        store
+                            .read(&context(), &scope(&other))
+                            .unwrap()
+                            .unwrap()
+                            .frame_ns1,
+                        expected
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            store.read(&context(), &MENU).unwrap().unwrap().frame_ns1,
+            Some(775)
+        );
+        let _ = fs::remove_dir_all(path);
     }
 
     #[test]
@@ -1424,6 +1527,7 @@ mod tests {
         let menu = store.read(&context(), &MENU).unwrap().unwrap();
         assert_eq!((menu.seed_ns1, menu.frame_ns1), (Some(-3), None));
         let gift = FrameScope {
+            route: None,
             effective_parity_scheme: 1,
             mystery_gift_enabled: true,
         };

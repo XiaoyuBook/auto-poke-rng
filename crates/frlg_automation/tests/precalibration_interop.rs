@@ -31,6 +31,7 @@ fn context(value: &Value) -> Context {
 
 fn scope(value: &Value) -> FrameScope {
     FrameScope {
+        route: None,
         effective_parity_scheme: value["parity"].as_u64().unwrap() as u8,
         mystery_gift_enabled: value["gift"].as_bool().unwrap(),
     }
@@ -71,6 +72,7 @@ fn files_written_by_the_python_store_read_the_same_in_rust() {
     // Rust 写回（同一份值）后，各作用域读出的结果不变，格式仍是 schema 2。
     let wild = context(&reads[0]["context"]);
     let menu = FrameScope {
+        route: None,
         effective_parity_scheme: 1,
         mystery_gift_enabled: false,
     };
@@ -100,6 +102,7 @@ fn files_written_by_the_python_store_read_the_same_in_rust() {
     );
     // 标记的作用域与本次生成不一致时不写。
     let f1f2 = FrameScope {
+        route: None,
         effective_parity_scheme: 0,
         mystery_gift_enabled: false,
     };

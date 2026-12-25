@@ -156,13 +156,17 @@ function endWords(p: FrlgStageProps): { title: string[]; lines: string[]; good: 
   const nth = round ? `第 ${fmtInt(round)} 轮` : '';
   const spent = progress.since !== null && progress.until !== null ? `一共用了 ${fmtElapsed(progress.until - progress.since)}` : '';
   const line = (...parts: string[]) => parts.filter(Boolean).join('，');
+  // 原生校准看到闪光就停在战斗里，还没抓。
+  const wild = end?.wild ? '还没抓，画面停在战斗里，接下来由你来抓。' : '记得回游戏里存档。';
   if (end?.kind === 'hit') return { title: ['抓到了'], good: true, lines: [line(nth && `${nth}命中`, spent), '记得回游戏里存档。'] };
-  if (end?.kind === 'shiny') return { title: ['出闪了'], good: true, lines: [line(nth && `${nth}${end.text}`, spent), '记得回游戏里存档。'] };
+  if (end?.kind === 'shiny') return { title: ['出闪了'], good: true, lines: [line(nth && `${nth}${end.text}`, spent), wild] };
+  if (end?.kind === 'maybe') return { title: ['可能出闪了'], good: true, lines: [line(nth, spent), '按存档的 ID 推算它可能是闪光，先看看能力页再决定留不留。'] };
   if (end?.kind === 'other') return { title: ['遇到闪光', end.dex ? p.dexName(end.dex) : ''], good: true, lines: [line(nth, spent), '它不是目标，要不要抓由你决定，画面还停在那里。'] };
   if (end?.kind === 'items') return { title: ['道具都存好了'], good: true, lines: [line(nth && `跑到${nth}`, spent)] };
   const ran = nth ? `停在${nth}` : '还没跑到第 1 轮';
-  if (end) return { title: ['脚本停下来了'], good: false, lines: [`${end.text}。`, ran] };
-  if (error) return { title: ['脚本出错了'], good: false, lines: [error.message, ran], detail: `${error.file}:${error.line}` };
+  if (end?.kind === 'done' && !run?.stopped && !error) return { title: ['校准跑完了'], good: false, lines: [line(nth && `一共跑了 ${fmtInt(round ?? 0)} 轮`, spent)].filter(Boolean) };
+  if (end && end.kind !== 'done') return { title: [run?.entry === 'native' ? '校准停下来了' : '脚本停下来了'], good: false, lines: [`${end.text}。`, ran] };
+  if (error) return { title: [run?.entry === 'native' ? '校准出错了' : '脚本出错了'], good: false, lines: [error.message, ran], detail: `${error.file}:${error.line}` };
   if (run?.stopped) return { title: ['已停止'], good: false, lines: [ran] };
   return { title: ['脚本结束了'], good: false, lines: [progress.tail ? `它最后说：${progress.tail}` : '', ran].filter(Boolean) };
 }
@@ -200,10 +204,10 @@ export function FrlgStage(p: FrlgStageProps) {
 
   const ended = view === 'ended' ? endWords(p) : null;
   const other = progress.end?.kind === 'other' ? progress.end.dex ?? 0 : 0;
-  const gold = !!ended?.good && progress.end?.kind !== 'items';
+  const gold = !!ended?.good && progress.end?.kind !== 'items' && progress.end?.kind !== 'maybe';
   const lastShot = progress.shots.at(-1), thrown = !!lastShot && lastShot.round === progress.round;
   // 两项都对上的那一轮，球停在目标脚边；又开始新的一轮就说明不是它，球收回来。
-  const caught = progress.end?.kind === 'hit' || progress.end?.kind === 'shiny' || (thrown && !lastShot.seed && !lastShot.frame);
+  const caught = progress.end?.kind === 'hit' || (progress.end?.kind === 'shiny' && !progress.end.wild) || (thrown && !lastShot.seed && !lastShot.frame);
   // 场上只站目标；遇到别的闪光时换成遇到的那只。
   const onField = other || p.species;
   const act = p.act;
@@ -298,7 +302,7 @@ export function checkNote(check: RunCheck, go: { topic: (topic: FrlgTopic) => vo
   const base = { text: check.detail, id: 'frlg-blocker' };
   if (check.status === 'pending') return { ...base, tone: 'dim', busy: true };
   if (go.searchOnly) return { ...base, tone: 'warn' };
-  const fix = check.id === 'devices' ? () => setUi({ popover: go.device }) : check.id === 'package' ? () => go.topic('run') : check.id === 'slot' ? undefined : () => go.topic('plan');
+  const fix = check.id === 'devices' ? () => setUi({ popover: go.device }) : check.id === 'package' ? () => go.topic('run') : check.id === 'slot' ? undefined : () => go.topic(check.at ?? 'plan');
   return { ...base, tone: 'warn', fix };
 }
 

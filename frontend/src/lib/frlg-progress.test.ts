@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import source from '../../../crates/bdsp_core_gateway/src/frlg/native.rs?raw';
 import type { LogEntry } from '../contract/types';
 import { DROP_INNER, dropAt, NO_PROGRESS, planSpan, readFrlg, shotText, type FrlgProgress } from './frlg-progress';
 
@@ -221,4 +222,53 @@ it('方案用时：桌面端的时分秒毫秒和分秒两种写法都读得懂�
   expect(planSpan('1:02:03')).toBe(3_723_000);
   expect(planSpan('约七分钟')).toBeNull();
   expect(shotText({ seed: 0, frame: -14 })).toBe('Seed 差 0，帧差 −14');
+});
+
+describe('原生校准的日志', () => {
+  const frlg = (text: string) => entry(text, { source: 'frlg' });
+  const start = (n: number) => `原生第 ${n} 轮，模式 0，Seed 7422，请求 35120 ms`;
+
+  // 页面靠这些话认进度，后端改了措辞要一起改这里。
+  it('每一句都能在后端源码里找到', () => {
+    for (const text of ['原生第 {round} 轮，', '原生反查 {} 个候选', '，索引偏差 {row:+}，帧偏差 {frames:+}，', '精灵和名称一致，{}（{id}）', '原生校准在{where_seen}检测到闪光，保留现场', '"{} 精灵图"', 'shiny("能力页")',
+      '按表里 ID 复算候选含闪光', 'Seed、消耗帧与目标物种一致', 'Seed 和消耗帧已对齐，实际物种与目标不同', '候选有多解', '实测偏差无需调整', '轮反查无解，连续 {} 轮', '原生校准停止，{message}', '完成，结果已写入', '首轮校准', '自动复测', '轮校准',
+      '实测 F1 ', '原生封面 ', '甜甜香气推帧 ', '正在核对野生精灵与名称', '确认普通遭遇', '抓获成功', '已回到地图', '校正后预计等待', '本轮保留当前时序']) expect(source, text).toContain(text);
+  });
+
+  it('性质：随便跑几轮、分几次读，唯一解才有落点，正负号不变；明细不露出来', () => {
+    let many = 0, none = 0;
+    for (let n = 1; n <= 200; n++) {
+      const rng = random(n), rounds = rng.int(1, 8), want: FrlgProgress['shots'] = [], logs = [start(0), '实测 F1 1 ms、F2 2 ms，指令开销 1 ms。正式轮 TV 0，F2 1，菜单 false'];
+      for (let i = 1; i <= rounds; i++) {
+        logs.push(start(i), '甜甜香气推帧 163，固定段实耗 7310 ms', '正在核对野生精灵与名称', '甜甜香气到野生名称出现 5210 ms，比上轮普通遭遇 -3 ms', '精灵和名称一致，Golbat（42）', '抓获成功，等待返回地图', '已回到地图，正在读取捕获个体');
+        const hits = rng.pick([0, 1, 1, 1, 3]);
+        logs.push(`原生反查 ${hits} 个候选，耗时 9 微秒`);
+        for (let h = 0; h < hits; h++) {
+          const seed = rng.int(-30, 30), frame = rng.int(-900, 900), sign = (v: number) => (v < 0 ? '' : '+') + v;
+          logs.push(`反查 Seed 9748 / 25932，索引偏差 ${sign(seed)}，帧偏差 ${sign(frame)}，IV [1, 2, 3, 4, 5, 6]`);
+          if (hits === 1) want.push({ round: i, seed, frame });
+        }
+        if (hits > 1) many++;
+        if (!hits) { none++; logs.push(`第 ${i} 轮反查无解，连续 1 轮`); }
+        logs.push(`第 ${i} 轮校准完成，结果已写入 result.json`);
+      }
+      const all = logs.map(frlg), once = read(all);
+      let bit = NO_PROGRESS;
+      for (let at = 0; at < all.length;) { at = Math.min(all.length, at + rng.int(1, 6)); bit = readFrlg(bit, all.slice(0, at)); }
+      expect(bit, `seed=${n}`).toEqual(once);
+      expect({ shots: once.shots, round: once.round, known: once.known, end: once.end?.kind }).toEqual({ shots: want, round: rounds, known: true, end: 'done' });
+      expect(once.lines.every((l) => !/原生|索引偏差|IV|微秒|写入/.test(l.text)), `seed=${n}`).toBe(true);
+    }
+    expect(Math.min(many, none)).toBeGreaterThan(20);
+  });
+
+  it('别处启动、不知道从哪条开始时，新的第 0 轮清掉上一次的落点和结论', () => {
+    const p = read([start(0), start(1), '原生反查 1 个候选，耗时 9 微秒', '反查 Seed 1 / 2，索引偏差 +1，帧偏差 -2，IV []', 'Seed、消耗帧与目标物种一致，保留现场', '初始化开始 HOME 按 A → 标题', start(0)].map(frlg));
+    expect({ round: p.round, shots: p.shots, end: p.end }).toEqual({ round: 0, shots: [], end: null });
+  });
+
+  it('脚本入口写的初始化明细不显示，也不会被当成已经认出脚本；火叶的警告照常显示', () => {
+    const p = read([frlg('初始化开始 HOME 按 A → 标题'), frlg('初始化结束 HOME 按 A → 标题，标题，9 ms，Ok(())'), frlg('火红叶绿工程已生成：Seed 1'), entry('视频不可用', { source: 'frlg', level: 'warn' })]);
+    expect({ known: p.known, lines: p.lines.map((l) => l.text) }).toEqual({ known: false, lines: ['火红叶绿工程已生成：Seed 1', '视频不可用'] });
+  });
 });

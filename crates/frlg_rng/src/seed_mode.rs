@@ -175,17 +175,38 @@ pub fn initial_seed_results(
     settings: Option<&GameSettings>,
     cancelled: &dyn Fn() -> bool,
 ) -> Option<Result<Vec<InitialSeedResult>, InitialSeedError>> {
+    let filter = settings.map(|s| HashSet::from([s.route_key()]));
+    filtered_seed_results(
+        game,
+        target_seed,
+        result_count,
+        offset,
+        0,
+        filter.as_ref(),
+        cancelled,
+    )
+}
+
+/// FR-83：按最小帧和可用设置筛选后再限量，保留通用查询的偏移语义。
+pub(crate) fn filtered_seed_results(
+    game: &str,
+    target_seed: u32,
+    result_count: usize,
+    offset: i64,
+    min_advances: u32,
+    filter: Option<&HashSet<String>>,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<Result<Vec<InitialSeedResult>, InitialSeedError>> {
     let table = SeedTable::bundled(game)?;
     let console = Console::for_game(game);
-    let filter: Option<HashSet<String>> = settings.map(|s| HashSet::from([s.route_key()]));
     let routes = match frlg_seeds(
         target_seed,
         result_count,
         offset,
         game,
-        0,
+        min_advances,
         table,
-        filter.as_ref(),
+        filter,
         cancelled,
     ) {
         Ok(routes) => routes,

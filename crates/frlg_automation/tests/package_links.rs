@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use frlg_automation::package::{inspect_package, load_bundle, script_corpus};
+use frlg_automation::package::{image_label_files, inspect_package, load_bundle, script_corpus};
 
 struct Temp(PathBuf);
 impl Temp {
@@ -80,7 +80,16 @@ fn links_anywhere_in_the_package_are_rejected_by_check_and_load() {
             info.problem.as_deref().is_some_and(|p| p.contains("链接")),
             "{link}: {info:?}"
         );
-        if link != "ImgLabel/外部.IL" {
+        if link == "ImgLabel/外部.IL" {
+            for source in [&dir.0, &dir.0.join("ImgLabel")] {
+                assert!(
+                    image_label_files(source)
+                        .unwrap_err()
+                        .to_string()
+                        .contains("链接")
+                );
+            }
+        } else {
             let error = script_corpus(&dir.0).unwrap_err();
             assert!(error.to_string().contains("链接"), "{link}: {error}");
         }

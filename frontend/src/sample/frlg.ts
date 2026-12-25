@@ -102,7 +102,7 @@ export function sampleFrlgPlan(request: FrlgPlanRequest, planId: number): FrlgPl
 }
 
 /** 样例回放的一步：等多久（毫秒，比实机快得多），再写出这几行脚本输出。`count` 表示像真脚本的长等待那样报剩余时间。 */
-export interface FrlgBeat { wait: number; count?: boolean; say: string[] }
+export interface FrlgBeat { wait: number; count?: boolean; say: string[]; from?: 'frlg' }
 
 /** 每轮离目标差几个 Seed、几帧：从偏得远调到对上。 */
 const SAMPLE_SHOTS = [[6, -412], [-2, 88], [1, -23], [0, 3], [0, 0]];
@@ -128,6 +128,32 @@ export function sampleFrlgRun(capture: boolean): FrlgBeat[] {
     ...rounds,
     { wait: 1400, say: ['已命中目标，脚本停止'] },
   ];
+}
+
+/** 样例的原生校准：每轮的写法与 `crates/bdsp_core_gateway/src/frlg/native.rs` 一致。单轮、复测一次只跑一两轮，连续跑到对上为止。 */
+export function sampleFrlgNative(mode: 'single' | 'verify' | 'continuous', dex: number, name: string): FrlgBeat[] {
+  const sign = (n: number) => (n < 0 ? '' : '+') + n, count = { single: 1, verify: 2, continuous: SAMPLE_SHOTS.length }[mode];
+  const beats: FrlgBeat[] = [
+    { wait: 300, say: ['初始化开始 游戏画面 按 Home → HOME'] },
+    { wait: 1500, say: ['初始化结束 游戏画面 按 Home → HOME，HOME，1500 ms，Ok(())'] },
+    { wait: 900, say: ['原生第 0 轮，模式 0，Seed 7422，请求 35120 ms'] },
+    { wait: 2400, say: ['实测 F1 1009 ms、F2 7312 ms，指令开销 12 ms。正式轮 TV 52，F2 163，菜单 false'] },
+    ...SAMPLE_SHOTS.slice(0, count).flatMap(([seed, frame], i): FrlgBeat[] => [
+      { wait: 1200, say: [`原生第 ${i + 1} 轮，模式 0，Seed 7422，请求 35120 ms`] },
+      { wait: 2600, say: ['甜甜香气推帧 163，固定段实耗 7310 ms'] },
+      { wait: 2600, say: ['正在核对野生精灵与名称'] },
+      { wait: 1200, say: ['甜甜香气到野生名称出现 5210 ms', `精灵和名称一致，${name}（${dex}）`] },
+      { wait: 900, say: ['确认普通遭遇，使用球袋第一位'] },
+      { wait: 1600, say: ['抓获成功，等待返回地图'] },
+      { wait: 900, say: ['已回到地图，正在读取捕获个体'] },
+      { wait: 1200, say: ['49 级，性格 Modest，性别 公', '能力值 [142, 88, 80, 74, 83, 101]'] },
+      { wait: 600, say: ['原生反查 1 个候选，耗时 812 微秒', `反查 Seed 9748 / 25932，索引偏差 ${sign(seed)}，帧偏差 ${sign(frame)}，IV [31, 20, 14, 7, 25, 30]`,
+        ...(!seed && !frame ? ['Seed、消耗帧与目标物种一致，保留现场'] : mode === 'verify' && i === 1 ? [] : ['校正后预计等待 35104 ms，TV 52，F2 171，菜单 false']),
+        `${mode === 'verify' && i === 1 ? '自动复测' : i ? `第 ${i + 1} 轮校准` : '首轮校准'}完成，结果已写入 ${mode === 'verify' && i === 1 ? 'verification' : 'result'}.json`] },
+    ]),
+    { wait: 1000, say: [] },
+  ];
+  return beats.map((beat) => ({ ...beat, from: 'frlg' }));
 }
 
 /** 样例脚本包检查：目录不空即视为可用。 */

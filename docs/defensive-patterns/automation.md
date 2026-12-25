@@ -19,7 +19,7 @@
 ## AUT.2：手柄由任务独占到收尾结束，发键前复核设备，换端口先归中
 
 **适用**：网关的启动准入与运行线程收尾；虚拟手柄、编辑器和录制等手动输入入口；串口断开、更换端口；新增发游戏键的路径。
-**防止**：`B01`、`G07a`、`AN06a`
+**防止**：`B01`、`G07a`、`AN06a`、`H24`、`H27`
 **评审时问**：
 - 自动任务是否在准入之前就预留手柄（`reserve_automation_controller`），并一直持有到保护、归中和停机排空完成？
 - 任务进行中重开虚拟手柄或按默认键，能否绕过预留把输入混进本轮？
@@ -28,12 +28,12 @@
 
 **验证**：在倒计时、准备和收尾各阶段注入手动输入、视频断流和换端口，断言手动输入计数为零、旧端口最后一帧为中立、视频故障后不再发游戏键并完成归中、HOME 和通知。
 **依据**：R.4、`SPEC-06`、`SPEC-LOCK`
-**现有回归**：[`reopening_virtual_pad_during_hunt_countdown_blocks_default_l`](../../crates/core_scenarios/tests/spec_lock.rs)、[`disconnect_and_replacement_neutralize_a_held_editor_key`](../../crates/core_scenarios/tests/script.rs)、[`source_lost_during_wait_blocks_the_next_game_button`](../../crates/bdsp_automation/tests/spec06_video_fault.rs)、[`video_fault_parks_controller_and_notifies_during_preparation_and_wait`](../../crates/core_scenarios/tests/hunt.rs)、[`video_loss_stops_the_run_before_the_next_key`](../../crates/bdsp_core_gateway/src/frlg.rs)
+**现有回归**：[`reopening_virtual_pad_during_hunt_countdown_blocks_default_l`](../../crates/core_scenarios/tests/spec_lock.rs)、[`disconnect_and_replacement_neutralize_a_held_editor_key`](../../crates/core_scenarios/tests/script.rs)、[`source_lost_during_wait_blocks_the_next_game_button`](../../crates/bdsp_automation/tests/spec06_video_fault.rs)、[`video_fault_parks_controller_and_notifies_during_preparation_and_wait`](../../crates/core_scenarios/tests/hunt.rs)、[`video_loss_stops_the_run_before_the_next_key`](../../crates/bdsp_core_gateway/src/frlg.rs)、[`stop_while_saving_native_failure_preserves_error`](../../crates/bdsp_core_gateway/src/frlg.rs)、[`serial_delay_preserves_pulses_and_absolute_edges`](../../crates/bdsp_core_gateway/src/frlg/native.rs)
 
 ## AUT.3：识别结果绑定采集帧；新鲜度和间隔按采集时刻，等待期限按识别完成时刻
 
 **适用**：后台 OCR 或模板识别线程；“连续 N 次稳定”这类计数；观察阶段切换；判闪对话的间隔与等待期限；识别耗时可能超过一帧的路径。
-**防止**：`G08a`、`G08b`
+**防止**：`G08a`、`G08b`、`H08`、`H09`、`H11`、`H16`、`H18`、`H19`、`H20`、`H21`、`H22`、`H25`、`H28`、`H29`、`H30`、`FR78`、`FR79`、`FR80`、`FR81`、`FR82`
 **评审时问**：
 - 同一帧（视频代数和帧序号相同）是否只计一次，即使跨了观察阶段？
 - 判断结果是否过期、计算两次对话的间隔时，用的是帧的采集时刻，而不是推理结束的时刻？
@@ -42,12 +42,12 @@
 
 **验证**：让视频停在一帧、OCR 延迟返回，断言不会凑出稳定计数；在推理期间切换阶段或视频代数，断言旧结果被丢弃。普通判闪用可控时钟把采集时刻和推理耗时分别放在 30 秒期限两侧，断言间隔按采集时刻、超时按完成时刻。
 **依据**：R.1、R.4、`SPEC-06`、`SPEC-08`、`SPEC-11`
-**现有回归**：[`managed_starter_rejects_one_stopped_frame_with_delayed_ocr`](../../crates/core_scenarios/tests/starter.rs)、[`observer_rejects_stale_generation_and_detaches_blocked_ocr`](../../crates/bdsp_automation/src/starter.rs)、[`spec11_ordinary_hit_uses_two_timeout_origins`](../../crates/bdsp_automation/src/hunt/tests/judgment.rs)
+**现有回归**：[`managed_starter_rejects_one_stopped_frame_with_delayed_ocr`](../../crates/core_scenarios/tests/starter.rs)、[`observer_rejects_stale_generation_and_detaches_blocked_ocr`](../../crates/bdsp_automation/src/starter.rs)、[`spec11_ordinary_hit_uses_two_timeout_origins`](../../crates/bdsp_automation/src/hunt/tests/judgment.rs)、[`signal_needs_fresh_frames_from_one_continuous_interval`](../../crates/bdsp_core_gateway/src/frlg/startup.rs)、[`wait_out_pre_banner_map_after_loading`](../../crates/frlg_automation/tests/initialization.rs)、[`delayed_frames_cannot_authorize_new_input`](../../crates/bdsp_core_gateway/src/frlg/native.rs)、[`recorded_encounter_requires_visible_species`](../../crates/bdsp_core_gateway/src/frlg/native/reader.rs)、[`every_game_page_restarts_from_home_before_inspection`](../../crates/frlg_automation/tests/initialization.rs)、[`submitted_home_waits_through_residual_game_frames`](../../crates/frlg_automation/tests/initialization.rs)、[`dim_home_wakes_once_and_rechecks_the_lit_page`](../../crates/frlg_automation/tests/initialization.rs)
 
 ## AUT.4：重开游戏进入下一轮时，重新读取的参数复用启动时的同一套校验；同轮动作沿用本轮冻结参数
 
 **适用**：多轮流程中每轮从配置读取的参数（判闪阈值、Delay、目标条件）；重开游戏进入下一轮的分支；新增每轮可变的参数；改同轮动作（逃跑续搜、错过首帧顺延、分段过帧、原地补救重测）。
-**防止**：`C04e`、`C04f`
+**防止**：`C04e`、`C04f`、`H23`、`FR76`
 **评审时问**：
 - 下一轮读到的参数是否经过与首轮相同的校验函数（定点流程为 `validate_round`），而不是直接使用？
 - 玩家在运行中把必需条件改成关闭（如判闪阈值改为 0）时，流程是停下并报告，还是带着关闭的条件重开下一轮？
@@ -56,12 +56,12 @@
 
 **验证**：首轮参数合法，第二轮由配置提供非法值，断言在重开前以脚本错误停止；对不要求该条件的模式断言可以继续。
 **依据**：R.3、R.5、`SPEC-LOOP`、`SPEC-12`、`SPEC-19`
-**现有回归**：[`next_round_cannot_disable_judgment_required_at_launch`](../../crates/bdsp_automation/src/hunt/tests/round.rs)、[`escape_stops_before_restarting_with_zero_threshold`](../../crates/bdsp_automation/src/hunt/tests/round.rs)
+**现有回归**：[`next_round_cannot_disable_judgment_required_at_launch`](../../crates/bdsp_automation/src/hunt/tests/round.rs)、[`escape_stops_before_restarting_with_zero_threshold`](../../crates/bdsp_automation/src/hunt/tests/round.rs)、[`verification_uses_a_unique_ordinary_observation`](../../crates/frlg_automation/src/grass.rs)、[`tv_calibration_replays_both_captured_individuals`](../../crates/frlg_automation/src/grass.rs)、[`steady_device_offsets_converge_and_ambiguous_or_shiny_samples_stop`](../../crates/frlg_automation/src/grass.rs)、[`invalid_next_budget_keeps_the_previous_timing`](../../crates/frlg_automation/src/grass.rs)、[`adjacent_votes_use_the_right_seed_and_wait`](../../crates/frlg_automation/src/grass.rs)、[`recorded_continuous_run_reaches_the_shiny_golbat`](../../crates/bdsp_core_gateway/src/frlg/native/reader.rs)
 
 ## AUT.5：冻结的脚本按次复制，注入值覆盖入口全文
 
 **适用**：向冻结脚本注入本次推进量、换队首、地下过帧、瞬移槽位或撞闪帧数，新增注入参数或改脚本运行时的参数覆盖语义。
-**防止**：`G09a`、`AN05b`、`X20`、`X34a`、`X34b`、`X37`、`X44a`、`X70a`、`X70b`
+**防止**：`G09a`、`AN05b`、`X20`、`X34a`、`X34b`、`X37`、`X44a`、`X70a`、`X70b`、`H12`、`H13`、`H20`、`FR71`、`FR72`、`FR73`
 **评审时问**：
 - 是否只对本次模式需要的参数检查固定整数、最外层位置、只读名称冲突及允许的重复写回？预检、换轮筛选与执行复核是否共用冻结结果？
 - 注入是否只改本次执行的副本，原脚本、导入库和下一次执行仍使用冻结时的原值？
@@ -71,4 +71,4 @@
 
 **验证**：非法声明经网关预检和启动均拒绝且零报文。交替执行默认、注入和再次默认的副本，核对时钟、实发按键、归中、队首与源文件。隔离运行跳过声明的副本，验证完成时复核。
 **依据**：R.1、R.3、R.5、`SPEC-05`、`SPEC-09`、`SPEC-31`
-**现有回归**：[`spec05_preflight_and_start_agree_with_zero_reports`](../../crates/core_scenarios/tests/advance_parameters.rs)、[`one_frozen_advance_script_gets_current_frames_and_selects_the_recovery_route`](../../crates/bdsp_automation/src/hunt/tests/timing.rs)、[`spec05_advance_clears_legacy_underground_variable_for_each_post_transition_segment`](../../crates/bdsp_automation/src/hunt/tests/timing.rs)、[`spec05_and_09_every_entry_switch_write_matches_the_actual_lead`](../../crates/bdsp_automation/src/hunt/tests/timing.rs)、[`spec05_and_09_skipped_task_inputs_cannot_finish_as_success`](../../crates/bdsp_automation/src/hunt/tests/timing.rs)、[`spec31_adjusts_flash_in_the_entry_function_before_home`](../../crates/core_scenarios/tests/advance_parameters.rs)
+**现有回归**：[`spec05_preflight_and_start_agree_with_zero_reports`](../../crates/core_scenarios/tests/advance_parameters.rs)、[`one_frozen_advance_script_gets_current_frames_and_selects_the_recovery_route`](../../crates/bdsp_automation/src/hunt/tests/timing.rs)、[`spec05_advance_clears_legacy_underground_variable_for_each_post_transition_segment`](../../crates/bdsp_automation/src/hunt/tests/timing.rs)、[`spec05_and_09_every_entry_switch_write_matches_the_actual_lead`](../../crates/bdsp_automation/src/hunt/tests/timing.rs)、[`spec05_and_09_skipped_task_inputs_cannot_finish_as_success`](../../crates/bdsp_automation/src/hunt/tests/timing.rs)、[`spec31_adjusts_flash_in_the_entry_function_before_home`](../../crates/core_scenarios/tests/advance_parameters.rs)、[`real_entries_vote_on_the_captured_frame_and_seed_index`](../../crates/bdsp_core_gateway/src/frlg/compute/tests.rs)、[`television_timing_keeps_measurement_overhead_out_of_f2`](../../crates/bdsp_core_gateway/src/frlg/compute/tests.rs)

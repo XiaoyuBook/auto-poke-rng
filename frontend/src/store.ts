@@ -3,15 +3,15 @@ import type { HintMode } from './lib/hints';
 import { errorText, frameError, frameIdentity } from './lib/frames';
 import { appendLog, LOG_LIMIT } from './lib/logs';
 import type {
+  FrlgEntry, FrlgPlan, FrlgPlanRequest, FrlgRunOptions,
   ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, UpdateStatus, Backend, BackendEvent, Candidate, Devices, FixAction, LogEntry, LoopMode, NamingResult, Phase, PreflightItem,
   HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay, FrlgSaves,
-  FrlgPlan,
 } from './contract/types';
 import { defaultFrlgSaves, normalizeFrlgSaves } from './lib/frlg-saves';
 
 // ───────────────────────── 状态形状 ─────────────────────────
 /** 启动时冻结的火红叶绿方案。`pokemon` 是显示名，`pokemonKey` 是后端图鉴键，`seed` 为四位初始 Seed。工程生成之前 `project` 为空。 */
-export interface FrlgRunInfo { project: string; pokemon: string; pokemonKey: string; seed: string; advances: number; entry: 'formal' | 'timeline'; save: string;
+export interface FrlgRunInfo { project: string; pokemon: string; pokemonKey: string; seed: string; advances: number; entry: FrlgEntry | 'native'; save: string;
   /** 启动时方案搜到的个体；指定 Seed 与帧数时 pid 为空 */
   target?: FrlgPlan['target'];
   /** 本窗口看到的第几次火叶运行，和 `frlgRuns` 比较就知道它跑起来没有 */
@@ -160,6 +160,19 @@ export interface AppState {
   frlgRuns: number;
   /** 最近一次火叶流程出错停下的位置和原因，正常结束或手动停止时为空。再次跑起来时清掉 */
   frlgError?: ScriptRunState['error'];
+  /** FR-75：即使断开和恢复合并为一次渲染，也须销毁上次连接的资格、方案及在途回执。 */
+  frlgSession: number;
+  /** FR-75：同一连接内保留方案与编辑值，运行资格由页面每次重新获取。 */
+  frlgDraft: {
+    request: FrlgPlanRequest;
+    runOptions: FrlgRunOptions;
+    entry: FrlgEntry | 'native';
+    calibration: 'single' | 'verify' | 'continuous';
+    imageDir: string | null;
+    packageDir: string;
+    supervision: boolean;
+    plan: FrlgPlan | null;
+  } | null;
   logSettings?: LogSettings;
   staticProgress: Record<string, Extract<BackendEvent, { type: 'static.progress' }>>;
   nav: Nav;
@@ -297,6 +310,8 @@ const initial: AppState = {
   frlgRun: null,
   frlgRuns: 0,
   frlgError: undefined,
+  frlgSession: 0,
+  frlgDraft: null,
   staticProgress: {},
   nav: { page: 'hunt', seq: 0 },
   framing: null,
@@ -557,7 +572,8 @@ export function toggleVirtualPad() {
 
 export function handleVirtualPadShortcut(event: KeyboardEvent) {
   const { ui, framing } = state;
-  if (event.key !== 'Escape' || !ui.pad || event.altKey || event.metaKey || event.shiftKey || event.isComposing) return false;
+  if (event.key !== 'Escape' || event.altKey || event.metaKey || event.shiftKey || event.isComposing) return false;
+  if (!ui.pad) return false;
   if (event.ctrlKey) {
     event.preventDefault();
     if (!event.repeat) closeVirtualPad();
@@ -952,6 +968,8 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
       seedConfigRequest = null;
       return {
         ...initial, session: s.session + 1, nav: s.nav, toasts: s.toasts, huntDraft: s.huntDraft, seedDrafts: s.seedDrafts,
+        frlgSession: s.frlgSession + 1,
+        frlgDraft: s.frlgDraft && { ...s.frlgDraft, plan: null },
         // 页面还开着，它登记的测种配置照旧，列表读回来后预览自动续上。
         eyeSeed: s.eyeSeed,
         ui: { ...s.ui, pad: false }, recordsRevision: s.recordsRevision + 1,
@@ -1209,6 +1227,7 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
   // SPEC-32：存档和测种配置都属于后端。换宿主或样例后重新读取，旧后端迟到的结果不再写入。
   if (backend !== b) {
     seedConfigRequest = null;
+    setState((s) => ({ frlgSession: s.frlgSession + 1, frlgDraft: null, frlgStarting: false }));
     savesRequest = null;
     savesSaveSeq++;
     if (state.saves || state.savesError || state.savesBusy) setState(() => ({ saves: null, savesError: '', savesBusy: false }));

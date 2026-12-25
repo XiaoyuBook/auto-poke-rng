@@ -6,15 +6,15 @@ import { api, frlgView, getState, setState, shallow, toast, useStore } from '../
 import { Spinner } from '../ui/icons';
 import { NATURES, spName } from '../data/game';
 import { activeFrlgSave, frlgGameLabel } from '../lib/frlg-saves';
-import { NO_PROGRESS, readFrlg } from '../lib/frlg-progress';
+import { NO_PROGRESS, readFrlg, sortShiny } from '../lib/frlg-progress';
 import { useFrlgSaves } from '../ui/Saves';
 import { useSideSlot } from '../ui/handoff';
 import { frlgFilterParts, FrlgTargetPanel, isWild, targetPlace } from './FrlgTarget';
-import { japanese, ivList, PlanPanel, RunPanel, runWords, SHINY_RESULT_LABEL } from './FrlgPanels';
+import { japanese, ivList, nativeWords, PlanPanel, RunPanel, runWords, SHINY_RESULT_LABEL, type Calibration } from './FrlgPanels';
 import { checkNote, FrlgLog, FrlgStage, planWords, rangeWords, type FrlgAct, type FrlgNote, type FrlgTopic, type Word } from './FrlgStage';
 import './frlg.css';
 
-/** 火红·叶绿一键乱数：选目标、搜方案，再用用户安装的原版 2.0 脚本包生成工程并运行。这里管状态和请求，界面在 `FrlgStage`。 */
+/** 火红·叶绿一键乱数：选目标、搜方案，再用用户安装的原版 2.0 脚本包生成工程并运行，或者用本机识图库做原生校准。这里管状态和请求，界面在 `FrlgStage`。 */
 
 /**
  * 后端按标准顺序（Hardy … Quirky）返回 25 个英文性格名，与 `data/game.ts` 的中文 `NATURES` 同序，按下标对应。
@@ -128,7 +128,9 @@ export function submittedRequest(request: FrlgPlanRequest): FrlgPlanRequest {
 
 /** 启动判定的输入：方案、脚本包检查、入口、资格检查回执与设备、脚本槽状态。 */
 export interface RunCheckInput {
-  plan: FrlgPlan | null; pkg: FrlgPackageInfo | null; entry: FrlgEntry; eligibilityKey: string;
+  plan: FrlgPlan | null; pkg: FrlgPackageInfo | null; entry: FrlgEntry | 'native'; eligibilityKey: string;
+  /** 原生校准正在导入识图资源 */
+  importing?: boolean;
   eligibilitySeq?: number;
   eligibility: { seq?: number; key: string; reason: string | null } | null; devicesReady: boolean; running: boolean;
 }
@@ -140,6 +142,8 @@ export interface RunCheck {
   status: 'ok' | 'missing' | 'pending' | 'idle';
   /** 未满足时是阻塞原因，满足时是简短结论 */
   detail: string;
+  /** 在哪一项里能解决，缺省按 `id` 判断 */
+  at?: FrlgTopic;
 }
 
 /**
@@ -147,14 +151,18 @@ export interface RunCheck {
  * 资格检查还没返回当前序号与组合的结论时算等待，不放行（FR-41、FR-68）。
  */
 export function runChecks(input: RunCheckInput): RunCheck[] {
-  const { plan, pkg, entry, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running } = input;
+  const { plan, pkg, entry, importing, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running } = input;
+  const native = entry === 'native';
   const planCheck: RunCheck = !plan
     ? { id: 'plan', label: '方案', status: 'missing', detail: '先搜索方案' }
     : !plan.runSupport.canRun
       ? { id: 'plan', label: '方案', status: 'missing', detail: plan.runSupport.reason ?? plan.route_support.summary }
       : { id: 'plan', label: '方案', status: 'ok', detail: plan.initial_seed ? `Seed ${plan.initial_seed.seed} · 第 ${plan.initial_seed.advances} 帧` : '可以运行' };
   const entryName = entry === 'formal' ? '正式版' : '时间轴版';
-  const pkgCheck: RunCheck = !pkg || pkg.problem
+  // 原生校准不用脚本包，识图库是否齐全由资格检查一并回答。
+  const pkgCheck: RunCheck = native
+    ? importing ? { id: 'package', label: '识图库', status: 'pending', detail: '正在导入识图资源…' } : { id: 'package', label: '识图库', status: 'ok', detail: '用本机图像' }
+    : !pkg || pkg.problem
     ? { id: 'package', label: '脚本包', status: 'missing', detail: pkg?.problem ?? '先填写并检查脚本包目录' }
     : entry === 'formal' && !pkg.formal
       ? { id: 'package', label: '脚本包', status: 'missing', detail: '脚本包缺少正式版入口' }
@@ -164,13 +172,15 @@ export function runChecks(input: RunCheckInput): RunCheck[] {
   const matched = eligibility?.key === eligibilityKey
     && (eligibilitySeq === undefined || eligibility?.seq === eligibilitySeq);
   const upstreamOk = planCheck.status === 'ok' && pkgCheck.status === 'ok';
-  const eligibilityCheck: RunCheck = eligibilityKey && !matched
-    ? { id: 'eligibility', label: '脚本包能否运行此方案', status: 'pending', detail: '正在检查脚本包能否运行此方案…' }
+  const label = native ? '能否原生校准' : '脚本包能否运行此方案';
+  const eligibilityCheck: RunCheck = eligibilityKey ? !matched
+    ? { id: 'eligibility', label, status: 'pending', detail: native ? '正在检查本机识图库…' : '正在检查脚本包能否运行此方案…' }
     : eligibility?.reason
-      ? { id: 'eligibility', label: '脚本包能否运行此方案', status: 'missing', detail: `所选脚本包不能运行此方案：${eligibility.reason}` }
-      : upstreamOk
-        ? { id: 'eligibility', label: '脚本包能否运行此方案', status: 'ok', detail: '可以运行' }
-        : { id: 'eligibility', label: '脚本包能否运行此方案', status: 'idle', detail: '搜到方案并检查脚本包后自动检查' };
+      ? { id: 'eligibility', label, status: 'missing', at: native ? 'run' : undefined, detail: native ? eligibility.reason : `所选脚本包不能运行此方案：${eligibility.reason}` }
+      : { id: 'eligibility', label, status: 'ok', detail: '可以运行' }
+    : upstreamOk && !native
+      ? { id: 'eligibility', label, status: 'ok', detail: '可以运行' }
+      : { id: 'eligibility', label, status: native && upstreamOk ? 'pending' : 'idle', detail: !native ? '搜到方案并检查脚本包后自动检查' : upstreamOk ? '正在检查本机识图库…' : '搜到方案后自动检查' };
   return [
     planCheck,
     pkgCheck,
@@ -222,6 +232,12 @@ export function startOptions(options: FrlgRunOptions, support: FrlgRunSupport): 
 let latest = NO_PROGRESS;
 
 export function FrlgPage() {
+  // FR-75：换了连接就整页重来，旧连接的资格、方案和在途回执都留在旧的那一份里。
+  const session = useStore((s) => s.frlgSession);
+  return <FrlgForm key={session} session={session} />;
+}
+
+function FrlgForm({ session }: { session: number }) {
   const connected = useStore((s) => s.connected);
   // 剩余等待每秒更新几十次，这里只取会变的几项，免得整页跟着重绘。
   const script = useStore((s) => ({ status: s.script.status, file: s.script.file }), shallow);
@@ -231,15 +247,22 @@ export function FrlgPage() {
   const [loadError, setLoadError] = useState('');
   const frlgSaves = useFrlgSaves();
   const save = activeFrlgSave(frlgSaves);
-  const [request, setRequest] = useState<FrlgPlanRequest>(DEFAULT_REQUEST);
-  const [runOptions, setRunOptions] = useState<FrlgRunOptions>(DEFAULT_OPTIONS);
-  const [entry, setEntry] = useState<FrlgEntry>('formal');
-  const [supervision, setSupervision] = useState(false);
-  const [packageDir, setPackageDir] = useState('');
+  // FR-75：离开页面再回来只恢复编辑内容和同连接的方案。包检与资格均重新发出。
+  const [draft] = useState(() => getState().frlgDraft);
+  const [request, setRequest] = useState<FrlgPlanRequest>(draft?.request ?? DEFAULT_REQUEST);
+  const [runOptions, setRunOptions] = useState<FrlgRunOptions>(draft?.runOptions ?? DEFAULT_OPTIONS);
+  const [entry, setEntry] = useState<FrlgEntry | 'native'>(draft?.entry ?? 'formal');
+  const [calibration, setCalibration] = useState<Calibration>(draft?.calibration ?? 'single');
+  /** 识图来源。没改过时为空值，显示脚本包目录；导入成功后清空 */
+  const [imageDir, setImageDir] = useState<string | null>(draft?.imageDir ?? null);
+  const [importing, setImporting] = useState(false);
+  const [imported, setImported] = useState<{ ok: boolean; text: string } | null>(null);
+  const [supervision, setSupervision] = useState(draft?.supervision ?? false);
+  const [packageDir, setPackageDir] = useState(draft?.packageDir ?? '');
   // FR-68：将包检结果与包检序号存为单一状态（R.1），同目录重查后可触发新一轮资格检查。
   const [pkgState, setPkgState] = useState<{ seq: number; info: FrlgPackageInfo } | null>(null);
   const pkg = pkgState?.info ?? null;
-  const [plan, setPlan] = useState<FrlgPlan | null>(null);
+  const [plan, setPlan] = useState<FrlgPlan | null>(draft?.plan ?? null);
   const [planning, setPlanning] = useState(false);
   const [planError, setPlanError] = useState('');
   /** 上次没能启动的原因 */
@@ -250,9 +273,9 @@ export function FrlgPage() {
   // 从点「开始」到跑起来：正在生成工程，或者启动已经成功、运行状态还在路上。这段时间按钮一直是停止。
   const starting = view === 'starting';
   const logs = useStore((s) => s.logs);
-  const progress = useMemo(() => (latest = readFrlg(latest, logs, launched?.logFrom ?? 0)), [logs, launched?.logFrom]);
+  const read = useMemo(() => (latest = readFrlg(latest, logs, launched?.logFrom ?? 0)), [logs, launched?.logFrom]);
   // 右栏从进页面起就是本页的日志，选项还没读完时也一样。等读完再换，右栏会先闪一下带标题的日志，窄窗口里还会晚一拍才出现。
-  const side = useSideSlot(), log = side && createPortal(<FrlgLog lines={progress.lines} />, side);
+  const side = useSideSlot(), log = side && createPortal(<FrlgLog lines={read.lines} />, side);
   const [topic, setTopic] = useState<FrlgTopic | ''>('');
   const [eligibility, setEligibility] = useState<{ seq: number; key: string; reason: string | null } | null>(null);
   const eligibilityRef = useRef({ key: '', seq: 0 });
@@ -261,18 +284,28 @@ export function FrlgPage() {
   /** 进行中的包检：离开输入框与点「检查」赶在一起时共用同一次请求。 */
   const pendingCheck = useRef<{ dir: string; at: number; result: Promise<FrlgPackageInfo> } | null>(null);
   /** 已保存的设置只在本页第一次读到时填入；重连只刷新选项并作废旧方案，不覆盖正在编辑的草稿。 */
-  const restored = useRef(false);
+  const restored = useRef(!!draft);
   const packageDirNow = useRef(packageDir);
   packageDirNow.current = packageDir;
   const planningNow = useRef(false);
   planningNow.current = planning;
 
+  /** 页面还开着，回执也还属于这次连接。 */
+  const open = useRef(true);
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
+  const current = () => getState().frlgSession === session;
+
   useEffect(() => {
-    if (!connected) return;
-    let active = true;
-    // 连接（含重连）后旧方案编号在后端可能已失效：作废方案并让迟到的搜索结果失效（FR-41）。
+    if (connected && options && current()) {
+      setState(() => ({ frlgDraft: { request, runOptions, entry, calibration, imageDir, packageDir, supervision, plan } }));
+    }
+  }, [session, connected, options, request, runOptions, entry, calibration, imageDir, packageDir, supervision, plan]);
+
+  useEffect(() => {
+    // 连接（含重连）后旧方案编号在后端可能已失效：断开就作废方案并让迟到的搜索结果失效（FR-41）。
     revision.current += 1;
-    setPlan(null);
+    if (!connected) { setPlan(null); return; }
+    let active = true;
     setPlanError('');
     Promise.all([api().request('frlg.options', {}), api().request('frlg.settings', {})]).then(([loaded, settings]) => {
       if (!active) return;
@@ -295,7 +328,7 @@ export function FrlgPage() {
     return () => { active = false; };
   }, [connected]);
   // 离开本页时取消还在进行的搜索，后台不再白算。
-  useEffect(() => () => { if (planningNow.current) void api().request('frlg.cancelPlan', {}).catch(() => {}); }, []);
+  useEffect(() => () => { if (planningNow.current && current()) void api().request('frlg.cancelPlan', {}).catch(() => {}); }, []);
 
   // 只在明确的操作之后保存：成功启动后保存本次启动用的配置，检查通过后保存脚本包目录。失败要让玩家看到。
   const persist = (patch: FrlgSettings) => { void saveSettings(patch); };
@@ -317,7 +350,7 @@ export function FrlgPage() {
       void result.finally(() => { if (pendingCheck.current === check) pendingCheck.current = null; });
     }
     const info = await check.result;
-    if (!alive() || packageCheck.current !== check.at) return;
+    if (!alive() || packageCheck.current !== check.at || !current()) return;
     setPkgState({ seq: check.at, info });
     if (remember && !info.problem) persist({ packageDir: trimmed });
   }
@@ -382,32 +415,65 @@ export function FrlgPage() {
 
   const running = script.status !== 'idle' && script.status !== 'error';
   const devicesReady = devices.easycon.status === 'connected' && devices.video.status === 'connected';
-  // 路线支持来自方案；所选脚本包对该方案的运行资格（如脚本自己的搜索下界）另行检查，与启动用同一判定。
+  const native = entry === 'native';
+  // FR-68：资格检查和启动提交同一份内容。路线支持来自方案；脚本自己的搜索下界、本机识图库是否齐全由资格检查回答。
+  const submitted = plan ? {
+    request: submittedRequest(request), planId: plan.planId,
+    ...(native ? {
+      packageDir: '', entry: 'formal' as const, nativeCalibration: true, verifyCalibration: calibration === 'verify', continuousCalibration: calibration === 'continuous',
+      options: { recordShinyVideo: !!runOptions.recordShinyVideo, debugLogOutput: runOptions.debugLogOutput ?? 1 },
+    } : { packageDir: packageDir.trim(), entry, options: applicableOptions(runOptions, plan.runSupport) }),
+  } : null;
   // FR-68：将包检序号纳入组合键，并在组合变更（含 A→B→A）时同步推进检查序号作废旧结果，仅接收本次序号回执。
-  const eligibilityKey = plan && pkgState && !pkgState.info.problem
-    ? JSON.stringify([plan.planId, pkgState.seq, packageDir.trim(), entry, applicableOptions(runOptions, plan.runSupport)]) : '';
+  // 导入识图资源期间没有键，结束后（含失败）按新序号重查，旧库的回执不会放行新库。
+  const eligibilityKey = submitted && (native ? !importing : pkgState && !pkgState.info.problem)
+    ? JSON.stringify([native ? 'native' : pkgState?.seq, submitted]) : '';
   if (eligibilityRef.current.key !== eligibilityKey) {
     eligibilityRef.current = { key: eligibilityKey, seq: eligibilityRef.current.seq + 1 };
   }
   const eligibilitySeq = eligibilityRef.current.seq;
   useEffect(() => {
-    if (!eligibilityKey || !plan) return;
+    if (!eligibilityKey || !submitted) return;
     let active = true;
     const seq = eligibilitySeq;
-    api().request('frlg.eligibility', {
-      packageDir: packageDir.trim(), entry, request: submittedRequest(request), planId: plan.planId, options: applicableOptions(runOptions, plan.runSupport),
-    }).then((result) => {
-      if (active && eligibilityRef.current.seq === seq) setEligibility({ seq, key: eligibilityKey, reason: result.canRun ? null : result.reason });
+    api().request('frlg.eligibility', submitted).then((result) => {
+      if (!active || eligibilityRef.current.seq !== seq) return;
+      setEligibility({ seq, key: eligibilityKey, reason: result.canRun ? null : result.reason });
+      // 识图库已经能用，来源框就不再默认填脚本包目录；玩家自己填的留着。
+      if (native && result.canRun) setImageDir((dir) => dir ?? '');
     })
       .catch((error: unknown) => {
         if (active && eligibilityRef.current.seq === seq) setEligibility({ seq, key: eligibilityKey, reason: errorText(error) });
       });
     return () => { active = false; };
   }, [eligibilityKey, eligibilitySeq]);
-  const blocker = runBlocker({ plan, pkg, entry, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running });
+  const imagesReady = native && !!eligibilityKey && eligibility?.seq === eligibilitySeq && eligibility.key === eligibilityKey && !eligibility.reason;
+  const imagePath = imageDir ?? packageDir;
+  const importImages = async () => {
+    if (!imagePath.trim() || importing || running || starting) return;
+    setImporting(true);
+    setImported(null);
+    try {
+      const result = await api().request('frlg.importImages', { packageDir: imagePath.trim() });
+      setImageDir('');
+      setImported({ ok: true, text: `已导入 ${result.labels} 个标签，共 ${result.images} 张图像` });
+    } catch (error) {
+      setImported({ ok: false, text: errorText(error) });
+    } finally {
+      setImporting(false);
+    }
+  };
+  const exportDiagnostics = async () => {
+    try {
+      const { file } = await api().request('frlg.exportDiagnostics', {});
+      toast(`诊断已导出至日志目录，文件名 ${file}`, 'good', 6000);
+      await api().request('logs.openFolder', {});
+    } catch (error) { toast(errorText(error), 'error'); }
+  };
+  const blocker = runBlocker({ plan, pkg, entry, importing, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running });
   const stopping = script.status === 'stopping';
   const start = async () => {
-    if (!plan || blocker) return;
+    if (!plan || !submitted || blocker || starting) return;
     // 请求发出到后端登记准备期之间，侧栏锁住游戏切换，切页返回后也据此保留停止按钮（FR-34、FR-57）。
     const now = getState(), previous = now.frlgRun && { ...now.frlgRun, closed: true };
     const pokemonKey = plan.target?.pokemon ?? request.pokemon;
@@ -418,26 +484,28 @@ export function FrlgPage() {
     setTopic('');
     setState(() => ({ frlgStarting: true, frlgRun: run }));
     setRunError(null);
-    const { run: options, saved } = startOptions(runOptions, plan.runSupport);
-    const payloadRequest = submittedRequest(request);
+    const { saved } = startOptions(runOptions, plan.runSupport);
     try {
       // 运行沿用搜索得到的方案（按编号），不改写成指定 Seed 重新规划。
-      const result = await api().request('frlg.run', {
-        packageDir: packageDir.trim(), entry, request: payloadRequest, planId: plan.planId, options, supervision,
-      });
+      const result = await api().request('frlg.run', { ...submitted, supervision: !native && supervision });
+      if (!current()) return;
       // 回执可能晚于运行事件，只补上工程目录，不盖掉期间记下的停止。
       setState((s) => (s.frlgRun?.no === run.no ? { frlgRun: { ...s.frlgRun, project: result.project } } : {}));
-      persist({ packageDir: packageDir.trim(), request: payloadRequest, options: saved, entry, supervision });
+      // FR-75：原生校准只保存实际用到的公共选项，脚本包目录和入口属于另外两个入口。
+      persist(entry === 'native' ? { request: submitted.request, options: submitted.options } : { packageDir: submitted.packageDir, request: submitted.request, options: saved, entry, supervision });
     } catch (error) {
+      if (!current()) return;
       const code = (error as { code?: unknown } | null)?.code;
       // 没能启动时，上次生成的工程路径仍然有效，继续显示。
       setState(() => ({ frlgRun: previous }));
       // 准备期间自己点的停止不当成出错。
       setRunError({ text: errorText(error), tone: code === 'STOPPED' ? 'dim' : 'bad' });
+      // FR-75：请求发出后离开了本页，原因没有地方写，改用全局提示。
+      if (!open.current && code !== 'STOPPED') toast(errorText(error), 'error', 6000);
       // 方案在后端已经过期或对不上：留着它只会每次都启动失败，清掉后主按钮就是重新搜索。
       if (code === 'PLAN_EXPIRED' || code === 'PLAN_STALE') setPlan(null);
     } finally {
-      setState(() => ({ frlgStarting: false }));
+      if (current()) setState(() => ({ frlgStarting: false }));
     }
   };
   const stop = () => { void api().request('scripts.stop', {}).catch((error: unknown) => toast(errorText(error), 'error')); };
@@ -451,7 +519,7 @@ export function FrlgPage() {
       {(running || starting) && (
         <div className="row wrap">
           <button className="btn danger lg" data-testid="frlg-stop" disabled={stopping} onClick={stop}>{stopping ? <><Spinner />正在停止…</> : '停止'}</button>
-          {starting && <span className="dim">正在生成工程，停止后不会启动。</span>}
+          {starting && <span className="dim">正在准备，停止后不会启动。</span>}
         </div>
       )}
       {log}
@@ -462,7 +530,7 @@ export function FrlgPage() {
   // 搜索要等当前存档写入请求，否则会按旧的游戏或 ID 计算。
   const noSeed = !!request.directMode && !request.directSeed?.trim();
   const searchBlocked = !request.pokemon ? '先选择目标' : !saveSynced ? '正在读取存档' : noSeed ? '先填初始 Seed' : '';
-  const checks = runChecks({ plan, pkg, entry, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running });
+  const checks = runChecks({ plan, pkg, entry, importing, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running });
   const waiting = checks.find((check) => check.status === 'missing' || check.status === 'pending');
   const target = plan?.target?.pid ? plan.target : undefined;
 
@@ -471,12 +539,12 @@ export function FrlgPage() {
   const targetSay: Word[] = [targetPlace(options, request), ...conds.flatMap((c, i): Word[] => [i ? '、' : '，',
     c.k === 'shiny' && request.shiny !== 'Any' ? { text: c.text, tone: 'gold' } : c.k === 'iv' || c.k === 'hiddenType' ? `${c.label} ${c.text}` : c.text])];
   const planSay = planning ? [request.directMode ? '正在生成方案' : '正在搜索方案'] : plan ? [...planWords(plan.initial_seed.seed, plan.initial_seed.advances), ...(plan.runSupport.canRun ? [] : ['，', { text: '不能自动运行', tone: 'no' as const }])] : rangeWords(request);
-  const pkgSay: Word[] = pkg?.problem ? [{ text: '脚本包不能用', tone: 'no' }, '，'] : pkg ? [] : packageDir.trim() ? ['正在检查脚本包，'] : [{ text: '还没选脚本包', tone: 'no' }, '，'];
+  const pkgSay: Word[] = native ? [] : pkg?.problem ? [{ text: '脚本包不能用', tone: 'no' }, '，'] : pkg ? [] : packageDir.trim() ? ['正在检查脚本包，'] : [{ text: '还没选脚本包', tone: 'no' }, '，'];
   const says = [
     { id: request.directMode ? 'species' as const : 'conds' as const, words: targetSay },
     { id: 'plan' as const, words: planSay, testId: plan && !planning ? 'frlg-result' : undefined },
     ...(target && !planning ? [{ id: 'plan' as const, words: [{ text: SHINY_RESULT_LABEL[target.shiny] ?? target.shiny, tone: target.shiny === 'None' ? 'dim' : 'gold' }, `、${natureZh[target.nature] ?? target.nature}，${ivList(target.ivs).join(' ')}`] as Word[] }] : []),
-    { id: 'run' as const, words: [...pkgSay, runWords(entry, runOptions, support, supervision).join('，')] },
+    { id: 'run' as const, words: [...pkgSay, (native ? nativeWords(calibration, runOptions) : runWords(entry, runOptions, support, supervision)).join('，')] },
   ];
 
   // 主按钮永远是下一步。脚本活动时（包括别处启动的）只能停止。
@@ -484,7 +552,7 @@ export function FrlgPage() {
     : planning ? { kind: 'cancel', label: request.directMode ? '取消' : '取消搜索', go: cancel }
     : !plan ? { kind: 'search', label: request.directMode ? '生成方案' : '搜索方案', off: !!searchBlocked, why: searchBlocked, go: () => void search() }
     : { kind: 'start', label: '开始', off: !!blocker, why: blocker, go: () => void start() };
-  const note: FrlgNote | null = starting ? { text: '正在生成工程，停止后不会启动。', tone: 'dim', busy: true, id: 'frlg-live' }
+  const note: FrlgNote | null = starting ? { text: `${(launched?.entry ?? entry) === 'native' ? '正在准备校准' : '正在生成工程'}，停止后不会启动。`, tone: 'dim', busy: true, id: 'frlg-live' }
     : running ? { text: `另一个脚本正在运行${script.file ? `：${script.file}` : ''}，停下以后才能开始。`, tone: 'dim', id: 'frlg-live' }
     : planning ? null
     // 现在不能开始的原因排在上次为什么没启动之前，它才说得清按钮为什么点不动。
@@ -498,6 +566,8 @@ export function FrlgPage() {
   // 跑着和跑完时显示启动那一刻的目标；别处启动的运行不知道目标。
   const live = view === 'running' || view === 'ended';
   const shownRun = live && launched && !launched.closed && launched.no === runs ? launched : null;
+  // 原生校准只说在哪里看到闪光，是不是目标要拿这次的目标来比。
+  const progress = sortShiny(read, (name) => options.species.indexOf(name), shownRun ? idOf(shownRun.pokemonKey) : 0);
   return (
     <>
       <FrlgStage
@@ -508,10 +578,11 @@ export function FrlgPage() {
         panel={topic === 'species' || topic === 'conds' ? <FrlgTargetPanel at={topic} setAt={setTopic} value={request} options={options} ver={ver} natureZh={natureZh} onChange={edit} />
           : topic === 'plan' ? <PlanPanel plan={plan} planning={planning} request={request} options={options} natureZh={natureZh} saveText={save ? `「${save.name}」（${frlgGameLabel(save.game)}）` : ''}
               edit={edit} setDirect={(on) => edit(withDirectMode(request, on))} search={() => void search()} searchBlocked={searchBlocked} />
-          : topic === 'run' ? <RunPanel entry={entry} setEntry={setEntry} locked={starting} packageDir={packageDir} pkg={pkg}
+          : topic === 'run' ? <RunPanel entry={entry} setEntry={(next) => { setEntry(next); setRunError(null); }} locked={starting || running || importing} packageDir={packageDir} pkg={pkg}
               setPackageDir={(dir) => { setPackageDir(dir); packageCheck.current += 1; setPkgState(null); }}
               leaveDir={() => { if (packageDir.trim() !== pkg?.dir) void checkPackage(packageDir); }} check={() => void checkPackage(packageDir, () => true, true)}
-              options={runOptions} opt={opt} support={support} supervision={supervision} setSupervision={setSupervision} project={launched?.project ?? ''} />
+              options={runOptions} opt={opt} support={support} supervision={supervision} setSupervision={setSupervision} project={launched?.entry === 'native' ? '' : launched?.project ?? ''}
+              native={{ calibration, setCalibration, dir: imagePath, setDir: (dir) => { setImageDir(dir); setImported(null); }, ready: imagesReady, importing, imported, run: () => void importImages(), tv: (plan?.initial_seed.advances ?? 0) > 14400, exportDiagnostics: () => void exportDiagnostics() }} />
           : null}
       />
       {log}

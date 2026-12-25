@@ -615,7 +615,7 @@ fn target_shiny_stop_saves_the_round_precalibration() {
             format!("$目标全国图鉴编号 = {observed}\nCALL 处理能力页出闪\n$r = 0\n")
         };
         let driver = format!(
-            "$更新预校准 = 1\n$道具乱数模式 = {item}\n$循环计数 = {round}\n$Seed累计修正索引 = -3\n$消耗帧实际执行修正量 = 12\n$本轮物种命中 = {hit}\n$目标全国图鉴编号 = 132\n$p = 设置普通闪光策略(132, 1, 0, 1000)\n{evidence}PRINT \"RESULT|\" & $r\n{record}{action}"
+            "$更新预校准 = 1\n$道具乱数模式 = {item}\n$循环计数 = {round}\n$Seed累计修正索引 = -3\n$TV首轮固定推进帧 = 675\n$消耗帧实际执行修正量 = 687\n$本轮物种命中 = {hit}\n$目标全国图鉴编号 = 132\n$p = 设置普通闪光策略(132, 1, 0, 1000)\n{evidence}PRINT \"RESULT|\" & $r\n{record}{action}"
         );
         let dir = project(&package, true, &driver);
         replay(&dir.0, |_| 0, "")
@@ -747,7 +747,7 @@ fn target_shiny_evidence_compiles_and_saves_for_timeline_and_static_routes() {
                 format!("$目标全国图鉴编号 = {species}\nCALL 处理能力页出闪\n$r = 0\n")
             };
             let driver = format!(
-                "$更新预校准 = 1\n$道具乱数模式 = 0\n$循环计数 = 2\n$Seed累计修正索引 = 4\n$消耗帧实际执行修正量 = -6\n$本轮物种命中 = 1\n$目标全国图鉴编号 = {species}\n$p = 设置普通闪光策略({species}, 1, 0, 1000)\n{evidence}PRINT \"RESULT|\" & $r\n{record}{action}"
+                "$更新预校准 = 1\n$道具乱数模式 = 0\n$循环计数 = 2\n$Seed累计修正索引 = 4\n$TV首轮固定推进帧 = 0\n$消耗帧实际执行修正量 = -6\n$本轮物种命中 = 1\n$目标全国图鉴编号 = {species}\n$p = 设置普通闪光策略({species}, 1, 0, 1000)\n{evidence}PRINT \"RESULT|\" & $r\n{record}{action}"
             );
             let project = if plan.is_wild() {
                 project(&package, true, &driver)

@@ -3,7 +3,7 @@
 //!
 //! 请求字段、校验顺序、错误文字和输出 JSON 与原版 `AutoSearchRequest`、`PlanSearchResult.to_dict()` 一致。
 
-use std::ops::ControlFlow;
+use std::{collections::HashSet, ops::ControlFlow};
 
 use serde_json::{Value, json};
 
@@ -11,12 +11,17 @@ use crate::{
     data::{self, NATURES, SHININESS, TYPES, python_int},
     initial_seed::InitialSeedError,
     seed_mode::{
-        Console, GameSettings, InitialSeedResult, frame_to_ms, initial_seed_results,
+        Console, GameSettings, InitialSeedResult, filtered_seed_results, frame_to_ms,
         ms_to_time_str, seed_mode_settings, select_seed_mode_text, settings_seed_mode,
     },
     seed_table::SeedTable,
     target::{SearcherResult, TargetError, TargetQuery, each_target, python_repr, tier_plan},
 };
+
+/// FR-70：未知图腾按槽位决定字母，普通野生性格循环无法预测，搜索和执行共用此判定。
+pub fn species_issue(species: u16) -> Option<&'static str> {
+    (species == 201).then_some("未知图腾需要按字母生成 PID，暂不支持搜索或运行")
+}
 
 pub const SUPPORTED_GAMES: [&str; 8] = [
     "fr_nx",
@@ -403,6 +408,9 @@ impl PlanRequest {
         let species = data::species_id(&self.pokemon).map_err(PlanError::Value)?;
         if !(1..=386).contains(&species) {
             return Err(value_error("全国图鉴编号必须在 1-386 之间"));
+        }
+        if let Some(reason) = species_issue(species as u16) {
+            return Err(value_error(reason));
         }
         self.check_filters()?;
         // FR-54 / CFG.5：与 validate_basic 共用同一份直连草稿校验，避免搜索放行但保存拒绝。
@@ -791,9 +799,14 @@ fn search_with_tier_limit(
         return direct_plan(request);
     }
     let query = request.query();
-    let requested_settings = request
-        .seed_mode
-        .map(|m| seed_mode_settings(m as u8).expect("已校验"));
+    // FR-83：只让 2.0 可执行且满足最小帧的路线占候选名额。整个搜索复用同一组设置。
+    let allowed: HashSet<_> = (0..=9)
+        .filter(|&mode| request.seed_mode.is_none_or(|m| m == i64::from(mode)))
+        .filter_map(seed_mode_settings)
+        .map(|settings| settings.route_key())
+        .collect();
+    let min_advances = u32::try_from(request.min_advances)
+        .map_err(|_| PlanError::NoReachablePlan("最小 Advance 超出一轮可达范围".into()))?;
     let mut selected: Option<Candidate> = None;
     let (mut matching, mut reachable, mut feasible_routes) = (0usize, 0usize, 0usize);
     let mut searched_work: u64 = 0;
@@ -840,12 +853,13 @@ fn search_with_tier_limit(
             }
             matching += 1;
             let seed = u32::from_str_radix(&target.target_seed, 16).expect("目标为十六进制");
-            let routes = match initial_seed_results(
+            let routes = match filtered_seed_results(
                 &request.game,
                 seed,
                 request.initial_seed_result_count as usize,
                 0,
-                requested_settings.as_ref(),
+                min_advances,
+                Some(&allowed),
                 cancelled,
             )
             .expect("已校验版本")
@@ -855,11 +869,8 @@ fn search_with_tier_limit(
                     failure = Some(PlanError::Cancelled);
                     return ControlFlow::Break(());
                 }
-                Err(InitialSeedError::NoReachableSeed { game }) => {
-                    failure = Some(value_error(format!(
-                        "No reachable initial seed for game/settings: {game}"
-                    )));
-                    return ControlFlow::Break(());
+                Err(InitialSeedError::NoReachableSeed { .. }) => {
+                    return ControlFlow::Continue(());
                 }
             };
             if cancelled() {
@@ -869,15 +880,7 @@ fn search_with_tier_limit(
             reachable += 1;
             let feasible: Vec<InitialSeedResult> = routes
                 .into_iter()
-                .filter(|r| {
-                    (request.min_advances as u64) <= r.advances
-                        && r.advances <= request.max_advances as u64
-                })
-                .filter(|r| {
-                    request
-                        .seed_mode
-                        .is_none_or(|mode| settings_seed_mode(&r.settings) == Some(mode as u8))
-                })
+                .filter(|r| r.advances <= request.max_advances as u64)
                 .collect();
             feasible_routes += feasible.len();
             let Some(best_route) = feasible.into_iter().min_by(|a, b| {

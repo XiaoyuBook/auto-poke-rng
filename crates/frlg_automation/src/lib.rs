@@ -1,8 +1,6 @@
-//! 火红／叶绿自动流程：由方案生成 2.0 运行工程，并在通用脚本运行时中执行。
+//! 火红／叶绿自动流程：按方案执行本机草丛校准或生成 2.0 连续运行工程。
 //!
-//! 流程逻辑沿用原版 frlg-auto-rng 的 2.0 ECS 脚本包（由用户安装，不随仓库分发），
-//! 本模块负责写入参数、组装工程和解析脚本输出；原版流程不变，只在野生闪光策略与目标出闪预校准处
-//! 按已审计的锚点插入本应用自己的判断（见 [`shiny_policy`] 与 [`precalibration`]）。
+//! [`grass`] 按实测耗时校正启动和推帧。[`initialization`] 按新帧确认首轮设置。
 
 #![forbid(unsafe_code)]
 
@@ -13,14 +11,22 @@ pub(crate) fn hex(digest: &[u8]) -> String {
 
 /// 文字 UTF-8 字节的 SHA-256，小写十六进制。
 pub(crate) fn sha256_hex(text: &str) -> String {
-    use sha2::{Digest, Sha256};
-    hex(&Sha256::digest(text.as_bytes()))
+    hex(&content_digest(text.as_bytes()))
 }
 
+/// 对本地模板索引和原图字节生成一致性摘要，供导入写盘与重新加载共用。
+pub fn content_digest(bytes: &[u8]) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes).into()
+}
+
+pub mod grass;
+pub mod initialization;
 pub mod json;
 pub mod package;
 pub mod precalibration;
 pub mod project;
+pub mod scan;
 pub mod shiny_policy;
 pub mod supervisor;
 #[cfg(any(test, feature = "testkit"))]

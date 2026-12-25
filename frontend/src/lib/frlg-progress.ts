@@ -6,6 +6,8 @@ import { fmtInt } from './format';
  * 这里读成页面要用的几项。只认脚本 2.0 的固定格式；认不出时 `known` 为 false，页面退回原始日志。
  *
  * 脚本用 `&` 拼接时会去掉两侧空格，数字前后的空格按可有可无处理。
+ *
+ * 原生校准不跑脚本，由后端自己写进度，来源是 `frlg`，格式见 `crates/bdsp_core_gateway/src/frlg/native.rs`，单独读。
  */
 
 /** 一轮的四步：重开游戏、等目标帧、抓捕、读能力值反查。 */
@@ -15,8 +17,12 @@ export const FRLG_STEPS: readonly FrlgStep[] = ['open', 'wait', 'catch', 'check'
 /** 一轮的结果：离目标差几个 Seed、差几帧。负数是早了、少了，两个都为 0 就是命中。 */
 export interface FrlgShot { round: number; seed: number; frame: number }
 
-/** 脚本自己写明的停止原因。`hit` 命中目标，`shiny` 出闪，`other` 遇到别的闪光（`dex` 是它的图鉴号），`items` 道具数量已够，`stop` 其余。 */
-export interface FrlgEnd { kind: 'hit' | 'shiny' | 'other' | 'items' | 'stop'; text: string; dex?: number }
+/**
+ * 写明的停止原因。`hit` 命中目标，`shiny` 出闪，`other` 遇到别的闪光（`dex` 是它的图鉴号），`items` 道具数量已够，`stop` 其余。
+ * 原生校准另有 `maybe` 按 ID 推算可能是闪光、要玩家自己看，`done` 按选好的轮数跑完了。
+ * `wild` 表示停在战斗里、还没抓；`name` 是只知道英文名、不知道图鉴号时的名字。
+ */
+export interface FrlgEnd { kind: 'hit' | 'shiny' | 'other' | 'items' | 'stop' | 'maybe' | 'done'; text: string; dex?: number; name?: string; wild?: boolean }
 
 /** 右侧日志的一行。 */
 export interface FrlgLine { id: number; ts: number; text: string; tone: 'info' | 'good' | 'warn' | 'error' }
@@ -57,13 +63,15 @@ interface Rest {
   seed: number | null;
   /** 停止原因后面还可能跟几行说明 */
   why: number;
+  /** 原生校准：这一轮反查出几个候选、遇到的是几号 */
+  hits: number; dex: number;
 }
 
 /** 右侧最多保留这么多行，更早的看完整日志。 */
 const LINE_LIMIT = 300;
 
 const RUN = { known: false, since: null, until: null, round: null, step: null, doing: '', shots: [], end: null, tail: '' } as const;
-const REST: Rest = { boot: 0, cut: false, seed: null, why: 0 };
+const REST: Rest = { boot: 0, cut: false, seed: null, why: 0, hits: 0, dex: 0 };
 export const NO_PROGRESS: FrlgProgress = { from: 0, last: 0, lastTs: 0, ...RUN, shots: [], marks: 0, lines: [], rest: REST };
 
 const signed = (n: number) => (n > 0 ? '+' : '') + fmtInt(n);
@@ -153,6 +161,7 @@ function read(p: FrlgProgress, log: LogEntry) {
   const text = log.text.trim();
   const say = (words: string, tone: FrlgLine['tone'] = 'info') => { p.lines.push({ id: log.id, ts: log.ts, text: words, tone }); };
   const alarm = log.level === 'warn' || log.level === 'error' ? log.level : null;
+  if (log.source === 'frlg' && !alarm && native(p, log.ts, text, say)) return;
   if (log.source !== 'script') {
     if (text) say(text, alarm ?? 'info');
     return;
@@ -229,6 +238,89 @@ function reset(p: FrlgProgress) {
   Object.assign(p, RUN, { shots: [] });
   p.marks += 1;
   p.rest = { ...REST, cut: p.rest.cut };
+}
+
+/** 原生校准里只给开发者看的明细。 */
+const NATIVE_NOISE = /^(?:原生校准已启动|初始化(?:开始|结束)|原生开场|HOME_BUFFER 等待|已确认电视首屏|甜甜香气到野生名称出现|能力值|\d+ 级，性格|第 \d+ 轮累计校正|反查 Seed)/;
+
+/** 读原生校准的一行。认得的返回 true，不认得的照其他来源原样显示。 */
+function native(p: FrlgProgress, ts: number, text: string, say: (words: string, tone?: FrlgLine['tone']) => void): boolean {
+  const { rest } = p;
+  const at = (step: FrlgStep, doing: string) => { p.step = p.round ? step : null; p.doing = p.round ? doing : p.doing; p.marks += 1; };
+  // 「跑完了」只是暂时的结论，后面真出了问题时让位给具体原因。
+  const end = (value: FrlgEnd, line: string, tone: FrlgLine['tone']) => { if (!p.end || p.end.kind === 'done') { p.end = value; if (line) say(line, tone); } return true; };
+  const round = /^原生第 (\d+) 轮，/.exec(text);
+  if (round) {
+    const n = Number(round[1]);
+    // 第 0 轮之前如果已经读到过轮次，那是上一次运行的。
+    if (n === 0 && p.round !== null) reset(p);
+    p.known = true;
+    p.marks += 1;
+    p.round = n;
+    p.step = n ? 'open' : null;
+    p.end = null;
+    p.since ??= ts;
+    p.until = ts;
+    rest.boot = 3; rest.why = 0; rest.hits = 0; rest.dex = 0;
+    p.doing = n ? '重开游戏' : '量一次固定延迟';
+    say(n ? `第 ${n} 轮开始` : `开跑前：${p.doing}`);
+    return true;
+  }
+  if (/^初始化开始/.test(text)) { p.since ??= ts; if (p.round === null) p.doing = '从 HOME 重开游戏'; }
+  // 其余的话只有在校准跑起来以后才会出现；脚本入口也会写初始化明细。
+  const found = p.round === null ? NATIVE_NOISE.test(text) || /^原生校准停止，/.test(text) : true;
+  if (!found) return false;
+  if (p.since !== null) p.until = ts;
+
+  const hits = /^原生反查 (\d+) 个候选/.exec(text);
+  if (hits) { rest.hits = Number(hits[1]); return true; }
+  // 行差、帧差都是实际减目标，正数是晚了、多了，与脚本 2.0 的写法同向。候选不止一个时分不清是哪一个，不算落点。
+  const drop = /^反查 Seed .*?，索引偏差 ([+-]\d+)，帧偏差 ([+-]\d+)，/.exec(text);
+  if (drop) {
+    if (rest.hits === 1) {
+      const shot = { round: p.round ?? 0, seed: Number(drop[1]), frame: Number(drop[2]) };
+      p.shots.push(shot);
+      say(`第 ${shot.round} 轮：${shotText(shot)}`, 'good');
+      p.doing = '算下一轮怎么调';
+    }
+    return true;
+  }
+  const met = /^精灵和名称一致，.*（(\d+)）$/.exec(text);
+  if (met) { rest.dex = Number(met[1]); return true; }
+  const shiny = /^原生校准在(.+)检测到闪光，保留现场$/.exec(text);
+  if (shiny) {
+    const where = shiny[1], name = / 精灵图$/.test(where) ? where.replace(/ 精灵图$/, '') : undefined, wild = where !== '能力页';
+    return end({ kind: 'shiny', text: wild ? '在战斗里看到闪光' : '能力页上看到闪光', wild, ...(name ? { name } : { dex: rest.dex }) }, '出闪了，停下来了', 'good');
+  }
+  if (/^按表里 ID 复算候选含闪光/.test(text)) return end({ kind: 'maybe', text: '', dex: rest.dex }, '按存档的 ID 推算可能是闪光，停下来了', 'good');
+  if (/^Seed、消耗帧与目标物种一致/.test(text)) return end({ kind: 'hit', text: '' }, '命中目标，停下来了', 'good');
+  if (/^Seed 和消耗帧已对齐，实际物种与目标不同/.test(text)) return end({ kind: 'stop', text: 'Seed 和帧都对上了，但遇到的不是目标' }, 'Seed 和帧都对上了，但遇到的不是目标，停下来了', 'warn');
+  if (/^候选有多解/.test(text)) return end({ kind: 'stop', text: `反查有 ${rest.hits} 个可能的结果，分不清是哪一个` }, `反查有 ${rest.hits} 个可能的结果，停下来了`, 'warn');
+  if (/^实测偏差无需调整/.test(text)) return end({ kind: 'stop', text: '偏差已经调不动了' }, '偏差已经调不动了，停下来了', 'warn');
+  const miss = /^第 \d+ 轮反查无解，连续 (\d+) 轮$/.exec(text);
+  if (miss) { say(miss[1] === '1' ? '反查没有结果' : `反查没有结果，已经连续 ${miss[1]} 轮`, 'warn'); return true; }
+  const stop = /^原生校准停止，(.+)$/.exec(text);
+  if (stop) { p.known = true; return end({ kind: 'stop', text: bare(stop[1]) }, `停下来了：${bare(stop[1])}`, 'error'); }
+  if (/^(?:首轮校准|第 \d+ 轮校准|自动复测)完成，结果已写入/.test(text)) return end({ kind: 'done', text: '' }, '', 'info');
+
+  if (/^实测 F1 /.test(text)) { say('固定延迟量好了'); return true; }
+  if (/^原生封面 /.test(text)) { if (p.round) at('wait', '等目标帧'); return true; }
+  if (/^甜甜香气推帧 /.test(text)) { at('wait', '等目标帧'); say('游戏已启动，等目标帧'); return true; }
+  if (/^正在核对野生精灵与名称/.test(text)) { at('catch', '看遇到的是谁'); say('遇到了，开始抓捕'); return true; }
+  if (/^确认普通遭遇/.test(text)) { at('catch', '扔球'); return true; }
+  if (/^抓获成功/.test(text)) { at('catch', '回到地图'); return true; }
+  if (/^已回到地图/.test(text)) { at('check', '读能力值'); say('读能力值，反查这一轮'); return true; }
+  if (/^校正后预计等待/.test(text)) { p.doing = '算下一轮怎么调'; return true; }
+  if (/^本轮保留当前时序/.test(text)) { say('先不调整，再采一轮'); return true; }
+  return NATIVE_NOISE.test(text);
+}
+
+/** 原生校准只说看到了闪光。遇到的不是目标时换成「别的闪光」，免得页面说成抓到了目标。`species` 是目标的图鉴号，不知道时为 0。 */
+export function sortShiny(p: FrlgProgress, dexOf: (name: string) => number, species: number): FrlgProgress {
+  const end = p.end;
+  if (end?.kind !== 'shiny' || (!end.name && !end.dex)) return p;
+  const dex = end.dex || Math.max(0, dexOf(end.name!));
+  return dex && dex !== species ? { ...p, end: { ...end, kind: 'other', dex } } : p;
 }
 
 /** 停止原因。先出现的为准：遇到别的闪光之后，脚本还会再说一句流程结束。 */

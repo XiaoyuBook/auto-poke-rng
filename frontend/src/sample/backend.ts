@@ -11,7 +11,7 @@ import type {
 import { isStarter, spName, speciesById } from '../data/game';
 import { SCRIPT_FILES, scriptText } from './scripts';
 import { frlgSavesError, normalizeFrlgSaves } from '../lib/frlg-saves';
-import { SAMPLE_FRLG_SETTINGS, sampleFrlgOptions, sampleFrlgPackage, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
+import { SAMPLE_FRLG_SETTINGS, sampleFrlgOptions, sampleFrlgPackage, sampleFrlgNative, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
 
 import { SampleMatcher, type Template } from './match';
 import { copyText, downloadText, fmtInt, tid6 } from '../lib/format';
@@ -407,6 +407,7 @@ export class SampleBackend implements Backend {
   private frlgSettings: FrlgSettings = structuredClone(SAMPLE_FRLG_SETTINGS);
   private frlgPlanId = 0;
   private frlgReplay = 0;
+  private frlgImages = false;
   private lastSeed: [string, string] | null = ['52894F4C57C832DD', 'FB09215F46310E06'];
 
   private checkFrame({ frameId, sourceId }: { frameId?: number | string; sourceId?: string }) {
@@ -1024,7 +1025,16 @@ export class SampleBackend implements Backend {
         await new Promise((resolve) => setTimeout(resolve, 450));
         return r(sampleFrlgPlan(p.request, ++this.frlgPlanId));
       case 'frlg.cancelPlan': return r(null);
-      case 'frlg.eligibility': return r({ canRun: true, reason: null });
+      case 'frlg.importImages':
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        this.frlgImages = true;
+        return r({ labels: 1154, images: 848 });
+      case 'frlg.exportDiagnostics': throw Object.assign(new Error('还没有失败记录'), { code: 'DIAGNOSTICS_FAILED' });
+      case 'frlg.eligibility': {
+        const route = p.request.game === 'fr_nx2' && p.request.location === 'Cerulean Cave 1F' && p.request.category === 'Grass';
+        const reason = !p.nativeCalibration ? null : !this.frlgImages ? '本机还没有识图库，请先导入识图资源' : route ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛的地图模板';
+        return r({ canRun: !reason, reason });
+      }
       case 'frlg.run': {
         if (this.devices.easycon.status !== 'connected' || this.devices.video.status !== 'connected') throw new Error('先连接视频源和伊机控');
         if (this.script.status !== 'idle' && this.script.status !== 'error') throw new Error('已有脚本在运行');
@@ -1032,7 +1042,13 @@ export class SampleBackend implements Backend {
         await new Promise((resolve) => setTimeout(resolve, 600));
         // 与桌面一致：准备期间点了停止就不再启动。
         if (id !== this.frlgReplay) throw Object.assign(new Error('已停止，本次运行未启动。'), { code: 'STOPPED' });
-        const project = 'frlg/runs/样例/工程', plan = sampleFrlgPlan(p.request, this.frlgPlanId);
+        const plan = sampleFrlgPlan(p.request, this.frlgPlanId);
+        if (p.nativeCalibration) {
+          this.claimScript('原生校准', '', false);
+          this.replayFrlg(sampleFrlgNative(p.continuousCalibration ? 'continuous' : p.verifyCalibration ? 'verify' : 'single', sampleFrlgOptions().species.indexOf(p.request.pokemon), p.request.pokemon), id);
+          return r({ project: 'frlg/native-runs/样例', plan: null, seedMode: 2 });
+        }
+        const project = 'frlg/runs/样例/工程';
         this.claimScript(`${project}/main.ecs`, '', false);
         this.log('frlg', `火红叶绿工程已生成：Seed ${plan.initial_seed.seed} 帧数 ${plan.initial_seed.advances} 模式 2`);
         this.replayFrlg(sampleFrlgRun(plan.runSupport.captureOptions), id);
@@ -1547,7 +1563,7 @@ export class SampleBackend implements Backend {
         return;
       }
       if (beat.count) this.setScript({ waitLeftMs: undefined });
-      for (const text of beat.say) this.log('script', text);
+      for (const text of beat.say) this.log(beat.from ?? 'script', text);
       this.replayFrlg(rest, id);
     };
     tick();

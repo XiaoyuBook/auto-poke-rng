@@ -4,7 +4,7 @@ import { STATS_SHORT } from '../data/game';
 import { fmtElapsed, fmtInt } from '../lib/format';
 import { planSpan } from '../lib/frlg-progress';
 import { HintIcon, NumInput, rowKey, Seg } from '../ui/common';
-import { I } from '../ui/icons';
+import { I, Spinner } from '../ui/icons';
 import { GENDER_LABEL, TYPE_LABEL } from './FrlgTarget';
 
 /** 点「方案」「运行」那两句话以后上台的内容。改动立即写回，没有确定按钮。 */
@@ -95,9 +95,52 @@ export function PlanPanel({ plan, planning, request, options, natureZh, saveText
   );
 }
 
-export function RunPanel({ entry, setEntry, locked, packageDir, setPackageDir, leaveDir, check, pkg, options, opt, support, supervision, setSupervision, project }: {
-  entry: FrlgEntry; setEntry: (entry: FrlgEntry) => void;
-  /** 正在生成工程，入口不能再改 */
+/** 原生校准跑几轮：只跑一轮、按首轮偏差再验一次、一直修正到对上。 */
+export type Calibration = 'single' | 'verify' | 'continuous';
+const CALIBRATION: Record<Calibration, { label: string; say: string }> = {
+  single: { label: '单轮', say: '只试捕一次，量出离目标差多少。' },
+  verify: { label: '复测一次', say: '首轮只有一个普通解且需要修正时，按实测偏差重开再验一次。' },
+  continuous: { label: '连续', say: '每轮按偏差修正再重开，直到对上目标或遇闪。连续三轮反查无解就停。' },
+};
+export interface NativeRun {
+  calibration: Calibration; setCalibration: (mode: Calibration) => void;
+  /** 识图来源：ImgLabel 或它的上一级 */
+  dir: string; setDir: (dir: string) => void;
+  /** 本机识图库能用 */
+  ready: boolean;
+  importing: boolean; imported: { ok: boolean; text: string } | null; run: () => void;
+  /** 目标帧较大，要用教学电视快进 */
+  tv: boolean;
+  exportDiagnostics: () => void;
+}
+
+function NativeRows({ native: n, locked, options, opt }: { native: NativeRun; locked: boolean; options: FrlgRunOptions; opt: (patch: Partial<FrlgRunOptions>) => void }) {
+  return (
+    <>
+      <p className="fs-pkg-say warn-t">开始后会从 HOME 重开游戏，没存档的进度会丢。</p>
+      <p className="fs-pkg-say dim">只适用于英文火红、Switch 2、华蓝洞窟 1F 草丛。队伍留一个空位，队首会甜甜香气，球袋首位放大师球{n.tv ? '，道具首位放神奇糖果，重要道具首位放已登记的 TEACHY TV' : ''}。没抓到就停下。</p>
+      <p className="fs-pkg-say dim">主机的系统语言用简体中文、主题用浅色，并关闭「跳过选择用户」。</p>
+      <div className="lrow fs-pkg">{rowKey('识图来源', '第一次使用时填 0.0.3 脚本包的 ImgLabel 目录或它的上一级。导入后只读本机的，原目录可以移走。')}
+        <input className="inp" aria-label="识图来源" value={n.dir} disabled={locked} onChange={(e) => n.setDir(e.target.value)} placeholder={n.ready ? '本机识图库已就绪' : '第一次使用时填 ImgLabel 目录'} title={n.dir || undefined} />
+        <button className="btn" data-testid="frlg-import" disabled={locked || !n.dir.trim()} onClick={n.run}>{n.importing ? <><Spinner s={13} />正在导入</> : '导入'}</button>
+      </div>
+      {n.imported ? <p className={'fs-pkg-say' + (n.imported.ok ? '' : ' warn-t')} role={n.imported.ok ? 'status' : 'alert'}>{n.imported.ok && <I.check s={13} className="good-t" />}{n.imported.text}</p>
+        : n.ready && <p className="fs-pkg-say"><I.check s={13} className="good-t" />本机识图库已就绪</p>}
+      <div className="lrow">{rowKey('校准方式')}
+        <Seg label="校准方式" value={n.calibration} onChange={n.setCalibration} disabled={locked} options={(Object.keys(CALIBRATION) as Calibration[]).map((v) => ({ v, l: CALIBRATION[v].label }))} />
+      </div>
+      <p className="fs-pkg-say dim">{CALIBRATION[n.calibration].say}</p>
+      <Switch label="出闪自动录像" checked={!!options.recordShinyVideo} onChange={(recordShinyVideo) => opt({ recordShinyVideo })} />
+      <Switch label="完整调试日志" checked={(options.debugLogOutput ?? 1) === 1} onChange={(on) => opt({ debugLogOutput: on ? 1 : 0 })} />
+      <p className="fs-pkg-say"><button className="btn link" onClick={n.exportDiagnostics}>导出最近失败诊断</button></p>
+    </>
+  );
+}
+
+export function RunPanel({ entry, setEntry, locked, packageDir, setPackageDir, leaveDir, check, pkg, options, opt, support, supervision, setSupervision, project, native }: {
+  entry: FrlgEntry | 'native'; setEntry: (entry: FrlgEntry | 'native') => void;
+  native: NativeRun;
+  /** 正在准备、运行或导入，入口不能再改 */
   locked: boolean;
   packageDir: string; setPackageDir: (dir: string) => void;
   /** 离开目录输入框：目录变过就检查一次 */
@@ -117,10 +160,10 @@ export function RunPanel({ entry, setEntry, locked, packageDir, setPackageDir, l
       <div className="hs-tabs">
         <div className="hs-tabl" role="tablist" aria-label="运行设置">
           {tab(!tune, '怎么运行', () => setTune(false), 'frlg-tab-run')}
-          {tab(tune, '校准与调试', () => setTune(true), 'frlg-tab-tune')}
+          {entry !== 'native' && tab(tune, '校准与调试', () => setTune(true), 'frlg-tab-tune')}
         </div>
       </div>
-      {tune ? (
+      {tune && entry !== 'native' ? (
         <div className="hs-rows" data-testid="frlg-tune">
           <div className="lrow">{rowKey('Seed 校准方案', '0 为原版 12 轮众数；1 为实验性的锁定细调。')}
             <Seg value={options.seedCalibrationScheme ?? 0} onChange={(seedCalibrationScheme) => opt({ seedCalibrationScheme })} options={[{ v: 0, l: '原始众数' }, { v: 1, l: '锁定细调' }]} label="Seed 校准方案" />
@@ -139,6 +182,10 @@ export function RunPanel({ entry, setEntry, locked, packageDir, setPackageDir, l
         </div>
       ) : (
         <div className="hs-rows">
+          <div className="lrow">{rowKey('入口', '前两种都按原版流程运行，时间轴版另外输出时间轴。原生校准不用脚本包，由程序自己看画面操作。')}
+            <Seg label="入口" value={entry} onChange={setEntry} disabled={locked} options={[{ v: 'formal', l: '正式版' }, { v: 'timeline', l: '时间轴版' }, { v: 'native', l: '原生校准' }]} />
+          </div>
+          {entry === 'native' ? <NativeRows native={native} locked={locked} options={options} opt={opt} /> : <>
           <div className="lrow fs-pkg">{rowKey('脚本包目录', '原版 2.0 脚本包（含两个入口、lib 和 ImgLabel）所在目录。')}
             <input className="inp" aria-label="脚本包目录" value={packageDir} onChange={(e) => setPackageDir(e.target.value)} onBlur={leaveDir} placeholder="例如 D:\NS火叶全自动一键乱数2.0" title={packageDir || undefined} />
             <button className="btn" onClick={check}>检查</button>
@@ -147,9 +194,6 @@ export function RunPanel({ entry, setEntry, locked, packageDir, setPackageDir, l
             ? <p className="fs-pkg-say warn-t" role="alert">{pkg.problem}</p>
             : <p className="fs-pkg-say"><I.check s={13} className="good-t" />可以使用，版本 {pkg.version ?? '未登记'}，{pkg.libraries} 个库、{pkg.labels} 个标签</p>)}
           {pkg && !pkg.problem && (pkg.warnings ?? []).map((warning) => <p key={warning} className="fs-pkg-say warn-t">{warning}</p>)}
-          <div className="lrow">{rowKey('入口', '两种都按原版流程运行，时间轴版另外输出时间轴。')}
-            <Seg label="入口" value={entry} onChange={setEntry} disabled={locked} options={[{ v: 'formal', l: '正式版' }, { v: 'timeline', l: '时间轴版' }]} />
-          </div>
           <Switch label="遇到别的闪光时停下" checked={options.stopOnNonTargetShiny ?? true} onChange={(stopOnNonTargetShiny) => opt({ stopOnNonTargetShiny })} />
           <Switch label="出闪后继续抓捕" checked={!!options.continueCaptureAfterShiny} onChange={(continueCaptureAfterShiny) => opt({ continueCaptureAfterShiny })} />
           <Switch label="出闪自动录像" checked={!!options.recordShinyVideo} onChange={(recordShinyVideo) => opt({ recordShinyVideo })} />
@@ -162,11 +206,15 @@ export function RunPanel({ entry, setEntry, locked, packageDir, setPackageDir, l
             </div>
           )}
           {project && <p className="fs-pkg-say dim">上次生成的工程<HintIcon>每次开始都另外复制一份脚本包来改，只留最近 3 份，原来的脚本包不动。</HintIcon><span className="path">{project}</span></p>}
+          </>}
         </div>
       )}
     </>
   );
 }
+
+/** 原生校准的那句话。 */
+export const nativeWords = (mode: Calibration, o: FrlgRunOptions): string[] => ['原生校准', CALIBRATION[mode].label, ...(o.recordShinyVideo ? ['出闪录像'] : []), ...(o.debugLogOutput === 0 ? ['精简日志'] : [])];
 
 /** 运行设置写成几个短句：入口在前，后面只点出和默认不同的项。这个目标用不上的不提。 */
 export function runWords(entry: FrlgEntry, o: FrlgRunOptions, support: FrlgRunSupport | null, supervision: boolean): string[] {
