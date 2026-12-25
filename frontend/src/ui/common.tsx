@@ -60,8 +60,8 @@ function loadSprite(url: string) {
   return entry;
 }
 
-/** 精灵图标：裁掉透明边后按整数倍放大并居中，保持像素清晰。 */
-export function Sprite({ id, size }: { id: number; size?: 'sm' | 'lg' }) {
+/** 精灵图标：裁掉透明边后按整数倍放大并居中，保持像素清晰。`label` 为读屏名称，缺省按珍钻复刻图鉴取名。 */
+export function Sprite({ id, size, label }: { id: number; size?: 'sm' | 'lg'; label?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [err, setErr] = useState(false);
   useEffect(() => {
@@ -97,7 +97,7 @@ export function Sprite({ id, size }: { id: number; size?: 'sm' | 'lg' }) {
     return () => { alive = false; ro.disconnect(); };
   }, [id]);
   if (err) return <span className={'sprite ' + (size ?? '')} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tx-4)' }}><I.target s={16} /></span>;
-  return <canvas ref={canvas} className={'sprite ' + (size ?? '')} role="img" aria-label={spName(id)} />;
+  return <canvas ref={canvas} className={'sprite ' + (size ?? '')} role="img" aria-label={label ?? spName(id)} />;
 }
 
 export function Shiny({ v }: { v: string }) {
@@ -282,4 +282,28 @@ export function NumInput({ value, onChange, min, max, step = 1, className, suffi
       {suffix && <span className="dim" style={{ position: 'absolute', right: 9, fontSize: 12, pointerEvents: 'none' }}>{suffix}</span>}
     </span>
   );
+}
+
+/** 悬停浮出、点击固定的浮层状态：移开时稍等再收起，让指针能穿过按钮与浮层之间的间隙。 */
+export function useHoverPin() {
+  const [hover, setHover] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const close = () => { clearTimeout(timer.current); setPinned(false); setHover(false); };
+  useEffect(() => {
+    // 悬停展开或点击固定时，Esc 都能收起浮层。
+    if (!hover && !pinned) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [hover, pinned]);
+  return {
+    open: hover || pinned,
+    pinned,
+    show: () => { clearTimeout(timer.current); setHover(true); },
+    hide: () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(false), 160); },
+    close,
+    toggle: () => (pinned ? close() : setPinned(true)),
+  };
 }

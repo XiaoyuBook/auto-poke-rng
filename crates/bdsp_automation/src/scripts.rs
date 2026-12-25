@@ -96,6 +96,11 @@ impl FrozenScript {
             return Err(WorkflowFailure::script("脚本为空"));
         }
         let program = compile_bundle(bundle).map_err(WorkflowFailure::script)?;
+        // SPEC-05 / FR-48 / FR-59: 珍钻复刻自动流程执行器不安装宿主外部能力（含 `OCR(...)` 内建函数）。
+        // 入口或导入库静态调用时必须在冻结期拒绝，避免发出首键后才报“OCR 没有宿主实现”。
+        program
+            .check_external_capabilities(&[])
+            .map_err(WorkflowFailure::script)?;
         // 如有视觉标签，在启动前报告缺失资产，避免运行中才发现路径有误。
         for label in program.label_references() {
             if !bundle.labels.contains_key(label) {

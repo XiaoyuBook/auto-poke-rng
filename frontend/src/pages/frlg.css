@@ -1,0 +1,37 @@
+/* 火红叶绿一键乱数：版式沿用定点配置（.hunt-cfg 的分组列表、取值控件宽度与底部操作栏），这里只放本页独有的部分。 */
+.frlg-cfg > .frlg-live { max-width: 1180px; width: 100%; }
+
+/* 方案：空态带搜索按钮；结果先给四个关键数，再给目标个体（与运行页「本轮锁定的目标」同样式） */
+.frlg-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px 14px; font-size: 12.5px; line-height: 1.5; }
+.frlg-pad { padding: 10px 14px 12px; }
+.frlg-note { font-size: 12px; line-height: 1.5; }
+.grp .frlg-metrics, .frlg-live .frlg-metrics { border-top: 0; }
+.frlg-metrics .metric dd { font-size: 19px; }
+.grp .frlg-cand > b { display: inline-flex; align-items: center; gap: 8px; }
+.frlg-cand-sp { display: inline-flex; width: 28px; height: 24px; margin: -4px 0 -4px -2px; }
+.frlg-cand-sp .sprite { width: 100%; height: 100%; }
+.frlg-shiny { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; font-weight: 500; }
+.frlg-pid b { font-weight: 400; }
+
+/* 脚本包：目录输入占满标签右侧，「检查」紧跟其后；结果另起一行 */
+.hunt-cfg .lrow.frlg-pkg > .inp.soft { flex: 1; width: auto; min-width: 0; }
+.lrow.frlg-pkg > .lrow-k { flex: none; }
+.lrow.frlg-pkg-ok .lrow-l { display: inline-flex; align-items: center; gap: 6px; color: var(--tx-2); }
+
+/* 条件弹窗：性格与觉醒力量是单选的小按钮 */
+.fm-chips { gap: 4px; }
+
+/* 运行条：运行或准备期间固定在页首，左边是目标精灵 */
+.frlg-live { margin-bottom: 22px; }
+.frlg-live .grp { border-color: var(--sig-line); }
+.frlg-live-h { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.frlg-live-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.frlg-live-t b { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+.frlg-live-name { color: var(--tx-2); font-weight: 500; }
+.frlg-live-t small { font-size: 12px; line-height: 1.45; }
+.frlg-live .grp > .frlg-project { padding: 8px 14px 10px; }
+.frlg-live-save { font-size: 15px !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frlg-pulse { flex: none; animation: blink calc(1.4s * var(--motion-scale)) infinite; }
+
+.frlg-project { overflow-wrap: anywhere; font-size: 12px; }
+.lrow.frlg-pkg > .inp.soft { text-align: left; }

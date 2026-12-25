@@ -183,6 +183,29 @@ Adv 轴按开始等待、触发、目标三处读数定位。若两段都非空�
 
 Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改名内置标签会在覆盖层记录 `.IL.deleted` 标记。已经启动的脚本使用其打包快照，后续运行读取更新后的标签。
 
+## 5e. 火红叶绿一键乱数（`frlg.*`）
+
+脚本入口运行时，符合[原生初始化范围](../crates/frlg_automation/README.md#模块)的方案由网关自动选择路径。`frlg.eligibility` 和 `frlg.run` 共用无设备预检，失败通过 `PROJECT_FAILED` 或 `PACKAGE_INVALID` 返回。启动成功后，初始化与正式轮共用同一个脚本运行编号。初始化失败在运行态 `error` 提示手动处理，步骤和耗时见 `frlg` 日志，详细分数在完整调试或失败时输出。运行副本的校时和反查结果使用同一日志流，见[网关说明](../crates/bdsp_core_gateway/README.md#火红叶绿)。
+
+火红叶绿页搜索方案后，选择本机图像校准或原版 2.0 ECS 连续运行。两种任务共用脚本槽。类型见 `types.ts` 的 `Frlg*`。
+
+| 请求 | 约定 |
+| --- | --- |
+| `frlg.options {}` | 版本、性格、闪光筛选、各物种特性与中文名、定点与野生目标、需要捕捉准备的定点目标 |
+| `frlg.settings {}` / `frlg.saveSettings { settings }` | 读写 `frlg/settings.json`。保存只改出现的字段，`request`、`options` 按子字段合并后整体校验。界面提交的未知字段拒绝；原件有误返回 `CONFIG_INVALID`，请求有误返回 `INVALID_PAYLOAD`，原件都不变。前端按调用顺序逐个保存，脚本入口保存玩家完整的运行选项（不裁剪当前方案隐藏的项）。`saves` 是火红叶绿存档列表 `{ active, saves: [{ id, name, game, tid, sid }] }`，提交时整体替换；1–20 项，编号与名称去除首尾空白后不为空（名称至多 20 字），编号不重复，`game` 为 `frlg.options.games` 中的键，`active` 指向列表中的存档，否则返回 `INVALID_PAYLOAD` 且原件不变。不提供 `saves` 时原件中的存档不变；设置里没有存档时，前端按 `request` 的游戏与 ID 显示缺省的「存档 1」，不写盘 |
+| `frlg.importImages { packageDir }` | 一次性导入本机 `ImgLabel` 或其上级目录。成功返回 `{ labels, images }`（标签数和去重图像数）。空路径返回 `INVALID_PAYLOAD`，导入失败返回 `IMAGES_INVALID` 并保留已有图库 |
+| `frlg.package { packageDir }` | 检查脚本包并按本应用的补丁在内存里生成、编译样例工程，返回 `FrlgPackageInfo`；不可用时 `problem` 给出原因，入口、库及标签必须匹配 0.0.3 |
+| `frlg.plan { request }` / `frlg.cancelPlan {}` | 返回原版结构的方案，另附 `planId`、`seedMode` 与 `runSupport`。新的搜索会取消旧的。错误码 `INVALID_REQUEST`、`INVALID_PAYLOAD`、`SEED_MODE_UNSUPPORTED`、`NO_MATCHING_TARGET`、`NO_REACHABLE_PLAN`、`WORK_LIMIT`、`CANCELLED` |
+| `frlg.eligibility { packageDir, entry, request, planId?, options, nativeCalibration?, verifyCalibration?, continuousCalibration? }` | 与 `frlg.run` 首键前相同的判定，不写盘：`{ canRun, code?, reason }`。返回之前前端不放行启动 |
+| `frlg.exportDiagnostics {}` | 导出最近一次原生失败诊断到日志目录并返回 `{ file }` 文件名。暂无记录、归档过大或读写失败返回 `DIAGNOSTICS_FAILED` |
+| `frlg.run { …同上, supervision }` | 启动任务，返回 `{ project, plan, seedMode }`，`project` 是本次校准目录或工程目录。带 `planId` 时沿用该方案（请求不同 `PLAN_STALE`，编号失效 `PLAN_EXPIRED`）；不带时只接受 `directMode`。其他错误码：`PACKAGE_INVALID`、`ROUTE_UNSUPPORTED`、`PRECALIBRATION_INVALID`、`PROJECT_FAILED`、`VIDEO_UNAVAILABLE`、`CONTROLLER_LOST`、`SCRIPT_BUSY`、`STOPPED` |
+
+- `nativeCalibration`、`verifyCalibration`、`continuousCalibration` 仅作用于本次请求，布尔值缺省为 `false`。启用 `nativeCalibration` 时 UI 发送 `packageDir: ""`、`entry: "formal"`、`supervision: false`，只传 `options.recordShinyVideo` 与 `options.debugLogOutput`。本机图库缺失或损坏返回 `IMAGES_INVALID`。默认单轮，`verifyCalibration` 按[校正条件](../crates/bdsp_core_gateway/README.md#火红叶绿)复测一次，`continuousCalibration` 逐轮修正。两者同时启用、在脚本入口启用任一项或其他不适用的选项都会返回 `ROUTE_UNSUPPORTED`。切换选项、重新导入和重新搜索均作废旧资格。切页保留编辑内容和同连接的方案，回来后重新核对资格。连接重置作废方案与在途回执。原生启动成功后前端仅保存请求、录像和调试选项，原生校正只在本次任务生效。
+- **准备期**：请求受理到交给工作线程之间，`app.activity` 有一项 `{ kind: 'script', stage: 'preparing', label: '火红叶绿准备中', cancellable: true }`，控制器显示被编辑器占用。受理即预留手柄，与自动任务相同：伊机控未连接时直接拒绝，准备期间虚拟手柄不能启用。前端在这段时间和本窗口刚发出 `frlg.run` 时锁住游戏切换。`scripts.stop`、宿主紧停、伊机控断开或换代、关窗排空都会取消本次运行，不写串口。
+- **运行态**：与编辑器脚本共用 `script.state` 和 `scripts.stop`，但不能暂停：`canPause` 为 `false`，`scripts.pause` 返回 `NOT_PAUSABLE`。视频须为当前代的 1920×1080 画面，断开、换源或改分辨率时停止。阶段故障与视频问题以 `status: 'error'` 收尾，错误码 `FRLG_STAGE_FAULT` 或视频原因。
+- **日志**：运行中的阶段输出、预校准结果与视频停止原因使用日志来源 `frlg`（界面显示「火叶」），`logs.query` 的 `sources` 可按它筛选。
+- 珍钻复刻的存档接口（`saves.*`）与眼睛识别只属于珍钻复刻；火红叶绿在侧栏提供独立存档入口（读写 `frlg/settings.json` 的 `saves`），切换游戏时自动关闭存档弹窗。
+
 ## 6. 其余后端能力说明
 
 现有资料里没有下面这些数据，但新界面需要它们：

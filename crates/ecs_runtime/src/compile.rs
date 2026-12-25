@@ -62,6 +62,12 @@ pub(crate) enum Op {
     Array(usize),
     Concat(usize),
     Index,
+    /// 栈上依次为 `depth` 个下标、新值和数组（下标与新值先求值，数组最后读取），
+    /// 替换元素后压回整个数组；复合赋值携带运算符。
+    SetIndex {
+        depth: usize,
+        op: Option<String>,
+    },
     Slice,
     Pop,
     Wait,
@@ -166,6 +172,49 @@ impl ScriptProgram {
     /// 静态出现过的标签名，供自动任务预检使用。手动运行可能不会执行到这些标签。
     pub fn label_references(&self) -> &BTreeSet<String> {
         &self.labels
+    }
+
+    /// 静态出现过的宿主外部能力引用（`@builtin.OCR` 或外部函数 `模块.函数`）及首次出现位置。
+    /// 供未安装 `ScriptExternal` 的入口在首键前拒绝，避免发键后才报缺失宿主实现（FR-48）。
+    pub fn external_references(&self) -> Vec<(String, &ScriptLocation)> {
+        let mut seen = BTreeSet::new();
+        let mut refs = Vec::new();
+        for ins in &self.code {
+            let Op::Call(name, _) = &ins.op else {
+                continue;
+            };
+            let capability = if name.eq_ignore_ascii_case("OCR") {
+                "@builtin.OCR".to_owned()
+            } else if let Some(module) = self
+                .functions
+                .get(name)
+                .and_then(|function| function.external_module.as_deref())
+            {
+                format!("{module}.{name}")
+            } else {
+                continue;
+            };
+            if seen.insert(capability.clone()) {
+                refs.push((capability, &ins.location));
+            }
+        }
+        refs
+    }
+
+    /// 核对程序所需的全部宿主外部能力是否在 `supported` 内（FR-59）。
+    /// 所有执行入口共用同一判定：未绑定实现时在接管手柄或热改生效前返回源位置。
+    pub fn check_external_capabilities(&self, supported: &[&str]) -> Result<(), ScriptError> {
+        for (capability, location) in self.external_references() {
+            if !supported.contains(&capability.as_str()) {
+                let message = if capability == "@builtin.OCR" {
+                    "当前执行入口不支持 OCR 内建函数，请改用文字标签".to_owned()
+                } else {
+                    format!("当前执行入口不支持外部函数 {capability}")
+                };
+                return Err(ScriptError::new("EXTERN_UNSUPPORTED", message, location));
+            }
+        }
+        Ok(())
     }
 
     /// 按编译顺序只读枚举导入库和入口中完整匹配 `name` 的赋值。无匹配时迭代器为空。
@@ -368,6 +417,16 @@ impl ScriptProgram {
                         DynamicInt
                     }
                     "TIME" => DynamicInt,
+                    // FR-24：宿主文字识别不能当成脚本函数查找，坐标须为整数，结果只知是文本。
+                    "OCR" => {
+                        for arg in args.by_ref().take(4) {
+                            if !evaluate(arg)?.integer() {
+                                return None;
+                            }
+                        }
+                        evaluate(args.next()?)?;
+                        Text(None)
+                    }
                     _ => {
                         // SPEC-05：编译器已核对参数个数。与真实调用共用形参类型转换，不能因返回
                         // INT 就跳过必然失败的实参，也不能为预检执行带按键的函数体。
@@ -409,13 +468,102 @@ enum Initial {
     Array(Option<usize>, Rc<Elements>),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+enum IndexTarget {
+    Exact(usize),
+    Range { low: usize, high: usize, step: usize },
+    Any,
+}
+
+impl IndexTarget {
+    fn matches(self, index: usize) -> bool {
+        match self {
+            Self::Exact(pos) => index == pos,
+            Self::Range { low, high, step } => {
+                index >= low && index <= high && (index - low).is_multiple_of(step)
+            }
+            Self::Any => true,
+        }
+    }
+}
+
+#[derive(Clone)]
+enum WriteLeaf {
+    /// 来自实际 `Op::SetIndex` 的写入值（definite 时直接替换，非 definite 时与旧槽合并）。
+    Value(Option<Initial>),
+    /// 循环入口按写入路径预擦除（标量去常量留类型，嵌套数组降为未知元素数组）。
+    Erase,
+}
+
 // SPEC-05/09：预检不能展开 $a = $a + $a，也不能把后半段误当作首元素。
 // 拼接与切片只共享原数组，沿确定下标查找时每层只走一侧。动态切片沿用元素类型。
+// FR-65：Patch 用扁平 BTreeMap 合并连续单点写入（链深恒为 1，避免长循环叠加节点栈溢出）；
+// Region 表示范围或动态下标写入/擦除（仅对数组槽位递归应用，无关标量原样保留）。
+#[derive(Clone)]
 enum Elements {
     Items(Vec<Initial>),
     Join(usize, Initial, Initial),
     Slice(Initial, usize),
     Dynamic(Option<Initial>),
+    Patch(Initial, BTreeMap<usize, Option<Initial>>),
+    Region(Initial, IndexTarget, Box<[IndexTarget]>, WriteLeaf),
+}
+
+impl Elements {
+    fn push_initial_child(val: &mut Initial, stack: &mut Vec<Rc<Self>>) {
+        if let Initial::Array(_, data) = std::mem::replace(val, Initial::DynamicInt) {
+            stack.push(data);
+        }
+    }
+
+    fn take_children(&mut self, stack: &mut Vec<Rc<Self>>) {
+        match self {
+            Self::Items(items) => {
+                for item in items.drain(..) {
+                    if let Initial::Array(_, data) = item {
+                        stack.push(data);
+                    }
+                }
+            }
+            Self::Join(_, a, b) => {
+                Self::push_initial_child(a, stack);
+                Self::push_initial_child(b, stack);
+            }
+            Self::Slice(a, _) => Self::push_initial_child(a, stack),
+            Self::Dynamic(el) => {
+                if let Some(mut v) = el.take() {
+                    Self::push_initial_child(&mut v, stack);
+                }
+            }
+            Self::Patch(base, map) => {
+                Self::push_initial_child(base, stack);
+                for (_, item) in std::mem::take(map) {
+                    if let Some(mut v) = item {
+                        Self::push_initial_child(&mut v, stack);
+                    }
+                }
+            }
+            Self::Region(base, _, _, leaf) => {
+                Self::push_initial_child(base, stack);
+                if let WriteLeaf::Value(Some(mut v)) = std::mem::replace(leaf, WriteLeaf::Erase) {
+                    Self::push_initial_child(&mut v, stack);
+                }
+            }
+        }
+    }
+}
+
+// FR-65：迭代析构共享数组图，防止深层拼接或更新链在 1 MiB 线程栈上递归 Drop 溢出。
+impl Drop for Elements {
+    fn drop(&mut self) {
+        let mut stack = Vec::new();
+        self.take_children(&mut stack);
+        while let Some(node) = stack.pop() {
+            if let Ok(mut inner) = Rc::try_unwrap(node) {
+                inner.take_children(&mut stack);
+            }
+        }
+    }
 }
 
 impl Initial {
@@ -455,21 +603,218 @@ impl Initial {
         }
     }
 
+    // FR-65：擦除常量值并保留顶层类型；嵌套数组因可能整行替换为不同元素类型的数组，降为未知元素数组。
+    fn type_only(&self) -> Self {
+        match self {
+            Self::Known(Value::Int(_)) | Self::DynamicInt => Self::DynamicInt,
+            Self::Known(Value::Bool(_)) | Self::DynamicBool => Self::DynamicBool,
+            Self::Known(Value::Double(_)) | Self::DynamicDouble => Self::DynamicDouble,
+            Self::Known(Value::Text(_)) | Self::Text(_) => Self::Text(None),
+            Self::Known(Value::Array(_)) | Self::Array(..) => {
+                Self::Array(None, Rc::new(Elements::Dynamic(None)))
+            }
+            Self::Known(Value::Void) => Self::Known(Value::Void),
+            Self::Known(Value::Pointer(_)) => Self::Known(Value::Pointer(0)),
+        }
+    }
+
+    // FR-65：将单槽更新合入同一扁平 Patch（仅当外层已是 Patch 时才 Rc::make_mut，不复制大数组 Items）。
+    fn patch_slot(
+        shared: Self,
+        len: Option<usize>,
+        pos: usize,
+        replacement: Option<Self>,
+    ) -> Self {
+        if let Self::Array(_, mut data) = shared {
+            if matches!(data.as_ref(), Elements::Patch(..))
+                && let Elements::Patch(_, map) = Rc::make_mut(&mut data)
+            {
+                map.insert(pos, replacement);
+                return Self::Array(len, data);
+            }
+            return Self::Array(
+                len,
+                Rc::new(Elements::Patch(
+                    Self::Array(len, data),
+                    BTreeMap::from([(pos, replacement)]),
+                )),
+            );
+        }
+        Self::Array(
+            len,
+            Rc::new(Elements::Patch(shared, BTreeMap::from([(pos, replacement)]))),
+        )
+    }
+
+    // SPEC-05：同型数组即使下标运行时才知道，也不会把 BOOL 变成时长。异型拼接则不能拿
+    // 第一项推断实际元素。共享的拼接节点只访问一次，避免 $表=$表+$表 展开成指数个元素。
+    fn common_element(&self) -> Option<Self> {
+        if self.text() {
+            return Some(Self::Text(None));
+        }
+        let mut pending = vec![self];
+        let mut seen = BTreeSet::new();
+        let mut element: Option<Self> = None;
+        let mut merge = |candidate: &Self| -> bool {
+            if element
+                .as_ref()
+                .is_some_and(|prior| !prior.same_type(candidate))
+            {
+                return false;
+            }
+            element = Some(candidate.clone());
+            true
+        };
+        while let Some(part) = pending.pop() {
+            if let Self::Array(_, data) = part {
+                if !seen.insert(Rc::as_ptr(data)) {
+                    continue;
+                }
+                match data.as_ref() {
+                    Elements::Join(_, a, b) => {
+                        pending.extend([a, b]);
+                        continue;
+                    }
+                    Elements::Slice(a, _) | Elements::Region(a, ..) => {
+                        pending.push(a);
+                        continue;
+                    }
+                    Elements::Patch(base, map) => {
+                        for replacement in map.values() {
+                            let replacement = replacement.as_ref()?;
+                            if !merge(replacement) {
+                                return None;
+                            }
+                        }
+                        pending.push(base);
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
+            let first = part.element(0)?;
+            if !merge(&first) {
+                return None;
+            }
+        }
+        element.map(|v| v.type_only())
+    }
+
+    // SPEC-05/30（FR-65）：合并不同路径或非确定写入前后的类型，保留共同类型与相同常量。
+    fn merge_type(left: &Option<Self>, right: &Option<Self>) -> Option<Self> {
+        let (l, r) = (left.as_ref()?, right.as_ref()?);
+        if !l.same_type(r) {
+            return None;
+        }
+        if let (Self::Known(a), Self::Known(b)) = (l, r)
+            && a == b
+        {
+            return Some(l.clone());
+        }
+        if matches!(l, Self::Known(Value::Array(_)) | Self::Array(..)) {
+            let common = l
+                .common_element()
+                .filter(|a| r.common_element().is_some_and(|b| a.same_type(&b)));
+            Some(Self::Array(None, Rc::new(Elements::Dynamic(common))))
+        } else {
+            Some(l.type_only())
+        }
+    }
+
+    // FR-65：按固定下标、有限范围或动态下标统一更新/擦除数组元素类型（支持嵌套数组），
+    // 不展开共享大表，不把嵌套写入波及到无关标量槽位，且单点更新合入同一扁平 Patch。
+    fn update_targets(self, targets: &[IndexTarget], leaf: WriteLeaf, definite: bool) -> Self {
+        let Some((first, rest)) = targets.split_first() else {
+            return match leaf {
+                WriteLeaf::Erase => self.type_only(),
+                WriteLeaf::Value(v) => v.unwrap_or_else(|| self.type_only()),
+            };
+        };
+        if !matches!(self, Self::Array(..) | Self::Known(Value::Array(_))) {
+            return match leaf {
+                WriteLeaf::Erase => self.type_only(),
+                WriteLeaf::Value(_) => Self::Array(None, Rc::new(Elements::Dynamic(None))),
+            };
+        }
+        let shared = self.share_array();
+        let Self::Array(len, _) = &shared else {
+            unreachable!()
+        };
+        let len = *len;
+        if let IndexTarget::Exact(pos) = *first
+            && len.is_none_or(|n| pos < n)
+        {
+            let replacement = if rest.is_empty() {
+                match leaf {
+                    WriteLeaf::Erase => shared.element(pos).map(|v| v.type_only()),
+                    WriteLeaf::Value(v) if definite => v,
+                    WriteLeaf::Value(v) => Self::merge_type(&shared.element(pos), &v),
+                }
+            } else {
+                Some(match shared.element(pos) {
+                    Some(child @ (Self::Array(..) | Self::Known(Value::Array(_)))) => {
+                        child.update_targets(rest, leaf, definite)
+                    }
+                    Some(other) if matches!(leaf, WriteLeaf::Erase) => other,
+                    _ => Self::Array(None, Rc::new(Elements::Dynamic(None))),
+                })
+            };
+            return Self::patch_slot(shared, len, pos, replacement);
+        }
+        let region_leaf = if rest.is_empty() {
+            WriteLeaf::Erase
+        } else {
+            leaf
+        };
+        let target = match *first {
+            IndexTarget::Exact(_) => IndexTarget::Any,
+            other => other,
+        };
+        if let Self::Array(_, data) = &shared
+            && let Elements::Region(_, prev_target, prev_rest, WriteLeaf::Erase) = data.as_ref()
+            && *prev_target == target
+            && prev_rest.as_ref() == rest
+            && matches!(region_leaf, WriteLeaf::Erase)
+        {
+            return shared;
+        }
+        Self::Array(
+            len,
+            Rc::new(Elements::Region(
+                shared,
+                target,
+                rest.to_vec().into_boxed_slice(),
+                region_leaf,
+            )),
+        )
+    }
+
     fn element(&self, mut index: usize) -> Option<Self> {
         let mut source = self;
+        let mut erase_value = false;
+        let finish = |value: Self, erase: bool| if erase { value.type_only() } else { value };
         loop {
             match source {
                 Self::Known(value) => {
-                    return Some(Self::Known(
+                    let item = Self::Known(
                         index_value(value.clone(), index.try_into().ok()?).ok()?,
-                    ));
+                    );
+                    return Some(finish(item, erase_value));
                 }
                 Self::Text(len) => {
-                    return len.is_none_or(|n| index < n).then_some(Self::Text(Some(1)));
+                    return len.is_none_or(|n| index < n).then_some(if erase_value {
+                        Self::Text(None)
+                    } else {
+                        Self::Text(Some(1))
+                    });
                 }
                 Self::Array(len, data) if len.is_none_or(|n| index < n) => match data.as_ref() {
-                    Elements::Items(items) => return items.get(index).cloned(),
-                    Elements::Dynamic(element) => return element.clone(),
+                    Elements::Items(items) => {
+                        return items.get(index).cloned().map(|v| finish(v, erase_value));
+                    }
+                    Elements::Dynamic(element) => {
+                        return element.clone().map(|v| finish(v, erase_value));
+                    }
                     Elements::Join(split, left, right) => {
                         if index < *split {
                             source = left;
@@ -481,6 +826,34 @@ impl Initial {
                     Elements::Slice(array, start) => {
                         index += start;
                         source = array;
+                    }
+                    Elements::Patch(base, map) => {
+                        if let Some(replacement) = map.get(&index) {
+                            return replacement.clone().map(|v| finish(v, erase_value));
+                        }
+                        source = base;
+                    }
+                    Elements::Region(base, first, rest, leaf) => {
+                        if !first.matches(index) {
+                            source = base;
+                        } else if rest.is_empty() {
+                            erase_value = true;
+                            source = base;
+                        } else {
+                            let child = base.element(index)?;
+                            return Some(if erase_value {
+                                child.type_only()
+                            } else if matches!(
+                                child,
+                                Self::Array(..) | Self::Known(Value::Array(_))
+                            ) {
+                                child.update_targets(rest, leaf.clone(), false)
+                            } else {
+                                // FR-65：嵌套元素写入（rest 非空）只能落到数组槽位；
+                                // 成功执行路径上无关标量绝不会被该写入替换或变成数组。
+                                child
+                            });
+                        }
                     }
                 },
                 _ => return None,
@@ -617,6 +990,10 @@ impl Initial {
         match (left, right) {
             (Self::Known(a), Self::Known(b)) => Some(Self::Known(expr::binary(op, a, b).ok()?)),
             _ if matches!(op, "==" | "!=") => Some(Self::DynamicBool),
+            // FR-24：成员判断只对文本子串和数组成立，结果是布尔，不能落入整数运算。
+            (a, b) if op == "in" => (a.text() && b.text()
+                || matches!(b, Self::Array(..) | Self::Known(Value::Array(_))))
+            .then_some(Self::DynamicBool),
             // SPEC-05：有动态值时也须遵守解释器的比较类型，NOT 的布尔结果不能与整数比大小。
             (a, b) if matches!(op, "<" | "<=" | ">" | ">=") => {
                 let number = |v: &Self| {
@@ -739,6 +1116,7 @@ pub fn compile_bundle(bundle: &ScriptBundle) -> Result<ScriptProgram, ScriptErro
                 // SPEC-30: 旧脚本的函数调用形式也要明确报不支持，并保留原始位置。
                 "AMIIBO" => return Err(unsupported_amiibo(&ins.location)),
                 "APPEND" | "BEEP" => Some((2, 2)),
+                "OCR" => Some((5, 5)),
                 _ => builder
                     .program
                     .functions
@@ -920,64 +1298,89 @@ impl Unit<'_, '_> {
         self.cursor += 1;
         Ok(())
     }
+    /// 按后序发出指令。用显式工作栈代替递归，深表达式不会占用调用栈（FR-25）。
     fn lower(&mut self, addr: &Address, loc: &ScriptLocation, expr: Expr) {
-        let op = match expr {
-            Expr::Value(v) => Op::Push(v),
-            Expr::Read(name) => {
-                if let Some(label) = name.strip_prefix('@') {
-                    self.builder.program.labels.insert(label.into());
+        enum Task {
+            Lower(Expr),
+            Emit(Op),
+            // 短路右侧之前：发出待回填的分支。
+            ShortStart(bool),
+            // 短路右侧之后：转布尔、跳过常量并回填两处跳转。
+            ShortEnd(bool),
+        }
+        let mut tasks = vec![Task::Lower(expr)];
+        let mut branches = Vec::new();
+        while let Some(task) = tasks.pop() {
+            let expr = match task {
+                Task::Lower(expr) => expr,
+                Task::Emit(op) => {
+                    self.emit(addr, loc, op);
+                    continue;
                 }
-                Op::Read(name)
-            }
-            Expr::Unary(op, value) => {
-                self.lower(addr, loc, *value);
-                Op::Unary(op)
-            }
-            Expr::Binary(op, left, right) => {
-                self.lower(addr, loc, *left);
-                if matches!(op.as_str(), "and" | "or") {
-                    let truth = op == "or";
-                    let branch = self.emit(addr, loc, Op::Branch { truth, target: 0 });
-                    self.lower(addr, loc, *right);
+                Task::ShortStart(truth) => {
+                    branches.push(self.emit(addr, loc, Op::Branch { truth, target: 0 }));
+                    continue;
+                }
+                Task::ShortEnd(truth) => {
+                    let branch = branches.pop().expect("短路分支成对出现");
                     self.emit(addr, loc, Op::Bool);
                     let jump = self.emit(addr, loc, Op::Jump(0));
                     let skip = self.emit(addr, loc, Op::Push(Value::Bool(truth)));
                     self.patch(branch, skip);
                     let end = self.emit(addr, loc, Op::Mark);
                     self.patch(jump, end);
-                    return;
+                    continue;
                 }
-                self.lower(addr, loc, *right);
-                Op::Binary(op)
-            }
-            Expr::Call(name, values) => {
-                let n = values.len();
-                for value in values {
-                    self.lower(addr, loc, value);
+            };
+            // 子任务逆序压栈，弹出时即为源码求值顺序。
+            match expr {
+                Expr::Value(v) => tasks.push(Task::Emit(Op::Push(v))),
+                Expr::Read(name) => {
+                    if let Some(label) = name.strip_prefix('@') {
+                        self.builder.program.labels.insert(label.into());
+                    }
+                    tasks.push(Task::Emit(Op::Read(name)));
                 }
-                Op::Call(name, n)
-            }
-            Expr::Array(values) => {
-                let n = values.len();
-                for value in values {
-                    self.lower(addr, loc, value);
+                Expr::Unary(op, value) => {
+                    tasks.push(Task::Emit(Op::Unary(op)));
+                    tasks.push(Task::Lower(*value));
                 }
-                Op::Array(n)
-            }
-            Expr::Index(value, index) => {
-                self.lower(addr, loc, *value);
-                self.lower(addr, loc, *index);
-                Op::Index
-            }
-            Expr::Slice(value, start, end) => {
-                self.lower(addr, loc, *value);
-                for boundary in [start, end] {
-                    self.lower(addr, loc, boundary.map_or(Expr::Value(Value::Void), |e| *e));
+                Expr::Binary(op, left, right) if matches!(op.as_str(), "and" | "or") => {
+                    let truth = op == "or";
+                    tasks.push(Task::ShortEnd(truth));
+                    tasks.push(Task::Lower(*right));
+                    tasks.push(Task::ShortStart(truth));
+                    tasks.push(Task::Lower(*left));
                 }
-                Op::Slice
+                Expr::Binary(op, left, right) => {
+                    tasks.push(Task::Emit(Op::Binary(op)));
+                    tasks.push(Task::Lower(*right));
+                    tasks.push(Task::Lower(*left));
+                }
+                Expr::Call(name, values) => {
+                    tasks.push(Task::Emit(Op::Call(name, values.len())));
+                    tasks.extend(values.into_iter().rev().map(Task::Lower));
+                }
+                Expr::Array(values) => {
+                    tasks.push(Task::Emit(Op::Array(values.len())));
+                    tasks.extend(values.into_iter().rev().map(Task::Lower));
+                }
+                Expr::Index(value, index) => {
+                    tasks.push(Task::Emit(Op::Index));
+                    tasks.push(Task::Lower(*index));
+                    tasks.push(Task::Lower(*value));
+                }
+                Expr::Slice(value, start, end) => {
+                    tasks.push(Task::Emit(Op::Slice));
+                    for boundary in [end, start] {
+                        tasks.push(Task::Lower(
+                            boundary.map_or(Expr::Value(Value::Void), |e| *e),
+                        ));
+                    }
+                    tasks.push(Task::Lower(*value));
+                }
             }
-        };
-        self.emit(addr, loc, op);
+        }
     }
     fn expression(
         &mut self,
@@ -1207,6 +1610,13 @@ impl Unit<'_, '_> {
         if !valid_function_name(name) {
             return Err(self.err(loc, "无效函数名"));
         }
+        // 与内建函数或表达式关键字同名的函数永远调不到（调用先落到内建或运算符），定义时就拒绝（FR-43）。
+        if RESERVED_FUNCTION_NAMES
+            .iter()
+            .any(|reserved| reserved.eq_ignore_ascii_case(name))
+        {
+            return Err(self.err(loc, format!("函数名 {name} 与内建函数或关键字同名")));
+        }
         let mut tail = header[split..].trim();
         let mut parameters = Vec::new();
         if let Some(raw) = tail.strip_prefix('(') {
@@ -1304,6 +1714,25 @@ impl Unit<'_, '_> {
         rest: &str,
         text: &str,
     ) -> Result<(), ScriptError> {
+        if let Some((name, indices, assign, value)) = indexed_assignment(text) {
+            for index in &indices {
+                self.expression(addr, loc, index)?;
+            }
+            self.expression(addr, loc, value)?;
+            // FR-32：下标与右值可能调用函数改写同一数组，求值完成后才读取当前数组。
+            self.emit(addr, loc, Op::Read(name.to_owned()));
+            let op = (assign != "=").then(|| assign.trim_end_matches('=').to_owned());
+            self.emit(
+                addr,
+                loc,
+                Op::SetIndex {
+                    depth: indices.len(),
+                    op,
+                },
+            );
+            self.emit(addr, loc, Op::Set(name.into()));
+            return Ok(());
+        }
         if let Some((name, assign, value)) = assignment(text) {
             if assign != "=" {
                 self.emit(addr, loc, Op::Read(name.to_owned()));
@@ -1322,7 +1751,12 @@ impl Unit<'_, '_> {
             "WAIT" => return self.wait(addr, loc, rest),
             "RETURN" => {
                 if !self.in_function {
-                    return Err(self.err(loc, "RETURN 只能用于函数内"));
+                    // 函数外的 RETURN 结束整个脚本（新版伊机控脚本用它提前退出）。
+                    if !rest.is_empty() {
+                        return Err(self.err(loc, "函数外的 RETURN 不能带返回值"));
+                    }
+                    self.emit(addr, loc, Op::Halt);
+                    return Ok(());
                 }
                 if rest.is_empty() {
                     self.emit(addr, loc, Op::Push(Value::Void));
@@ -1361,16 +1795,24 @@ impl Unit<'_, '_> {
             }
             "PRINT" | "ALERT" => {
                 let parts = expr::split(rest, '&');
-                for part in parts {
+                for part in &parts {
+                    // FR-31：引号或括号开头的片段先按表达式求值（如 "hi "+$s、"ab"[0]），
+                    // 只有字符串未闭合时按原文输出，与伊机控一致。
                     let value = if expr::variable(part) || part.starts_with(['\'', '"', '(']) {
-                        expr::parse(part).map_err(|msg| self.err(loc, msg))?
+                        match expr::parse(part) {
+                            Ok(value) => value,
+                            Err(msg) if msg == expr::UNTERMINATED => {
+                                Expr::Value(Value::Text((*part).into()))
+                            }
+                            Err(msg) => return Err(self.err(loc, msg)),
+                        }
                     } else {
-                        Expr::Value(Value::Text(part.into()))
+                        Expr::Value(Value::Text((*part).into()))
                     };
                     self.lower(addr, loc, value);
                 }
                 // 前置空串强制 PRINT 的 & 按文本拼接；变量为数字时也保留十进制表示。
-                self.emit(addr, loc, Op::Concat(expr::split(rest, '&').len()));
+                self.emit(addr, loc, Op::Concat(parts.len()));
                 self.emit(
                     addr,
                     loc,
@@ -1544,6 +1986,60 @@ impl Unit<'_, '_> {
     }
 }
 
+const ASSIGN_OPS: [&str; 12] = [
+    "<<=", ">>=", "+=", "-=", "*=", "/=", "\\=", "%=", "&=", "|=", "^=", "=",
+];
+
+/// `$数组[下标]... 运算符= 值`：返回变量名、各级下标原文、运算符和右值。
+fn indexed_assignment(text: &str) -> Option<(&str, Vec<&str>, &str, &str)> {
+    let end = text.find(|c: char| !expr::name_char(c) && c != '$')?;
+    let name = &text[..end];
+    if !name.starts_with(['$', '_']) || !expr::variable(name) {
+        return None;
+    }
+    let mut rest = text[end..].trim_start();
+    let mut indices = Vec::new();
+    while let Some(inner) = rest.strip_prefix('[') {
+        let mut depth = 1usize;
+        let mut quote: Option<char> = None;
+        let mut escape = false;
+        let mut close = None;
+        for (i, ch) in inner.char_indices() {
+            // 引号内的 `\]`、`\"` 等转义与表达式解析一致，不当作下标结束或引号结束。
+            if escape {
+                escape = false;
+                continue;
+            }
+            match quote {
+                Some(q) if ch == q => quote = None,
+                Some(_) if ch == '\\' => escape = true,
+                Some(_) => {}
+                None if matches!(ch, '\'' | '"') => quote = Some(ch),
+                None if ch == '[' => depth += 1,
+                None if ch == ']' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(i);
+                        break;
+                    }
+                }
+                None => {}
+            }
+        }
+        let close = close?;
+        indices.push(inner[..close].trim());
+        rest = inner[close + 1..].trim_start();
+    }
+    if indices.is_empty() {
+        return None;
+    }
+    let op = ASSIGN_OPS.into_iter().find(|op| rest.starts_with(op))?;
+    if op == "=" && rest.starts_with("==") {
+        return None;
+    }
+    Some((name, indices, op, rest[op.len()..].trim()))
+}
+
 fn assignment(text: &str) -> Option<(&str, &str, &str)> {
     let end = text.find(|c: char| !expr::name_char(c) && c != '$')?;
     let name = &text[..end];
@@ -1595,6 +2091,12 @@ fn split_keyword<'a>(text: &'a str, keyword: &str) -> Option<(&'a str, &'a str)>
     }
     None
 }
+
+/// 调用时优先于用户函数解析的名字：内建函数与表达式里的关键字。
+const RESERVED_FUNCTION_NAMES: &[&str] = &[
+    "WAIT", "PRINT", "RAND", "TIME", "ALERT", "LEN", "AMIIBO", "APPEND", "BEEP", "OCR", "IN",
+    "AND", "OR", "NOT", "TRUE", "FALSE",
+];
 
 fn valid_function_name(name: &str) -> bool {
     name.chars().next().is_some_and(char::is_alphabetic) && name.chars().all(expr::name_char)

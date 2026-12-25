@@ -2,8 +2,8 @@
 //! 不执行指令、读取设备或按玩家的循环次数展开，编辑器仍可保存和检查未完成的脚本。
 
 use super::{
-    Elements, Expr, Function, Initial, Op, ScriptError, ScriptProgram, Value, assignment, expr,
-    head, integer_literal,
+    Elements, Expr, Function, IndexTarget, Initial, Op, ScriptError, ScriptProgram, Value,
+    WriteLeaf, assignment, expr, head, indexed_assignment, integer_literal, loop_range,
 };
 use Initial::{Array, DynamicBool, DynamicDouble, DynamicInt, Known, Text};
 use std::{
@@ -40,43 +40,8 @@ fn declared(ty: &str) -> Initial {
     }
 }
 
-// SPEC-05：同型数组即使下标运行时才知道，也不会把 BOOL 变成时长。异型拼接则不能拿
-// 第一项推断实际元素。共享的拼接节点只访问一次，避免 $表=$表+$表 展开成指数个元素。
 fn common_element(array: &Initial) -> Operand {
-    if array.text() {
-        return Some(Text(None));
-    }
-    let mut pending = vec![array];
-    let mut seen = BTreeSet::new();
-    let mut element = None;
-    while let Some(part) = pending.pop() {
-        if let Array(_, data) = part {
-            if !seen.insert(Rc::as_ptr(data)) {
-                continue;
-            }
-            match data.as_ref() {
-                Elements::Join(_, a, b) => {
-                    pending.extend([a, b]);
-                    continue;
-                }
-                Elements::Slice(a, _) => {
-                    pending.push(a);
-                    continue;
-                }
-                _ => {}
-            }
-        }
-        let first = part.element(0)?;
-        if element
-            .as_ref()
-            .is_some_and(|prior: &Initial| !prior.same_type(&first))
-        {
-            return None;
-        }
-        element = Some(first);
-    }
-    element.as_ref()?;
-    Some(declared(kind(&element)))
+    array.common_element()
 }
 
 // SPEC-05：入口也支持不同数值类型比较、异型数组拼接。未知类型不假定为整数。
@@ -84,7 +49,7 @@ fn binary(op: &str, a: Operand, b: Operand) -> Result<Operand, String> {
     let (left, right) = (kind(&a), kind(&b));
     let numeric = matches!(left, "INT" | "DOUBLE") && matches!(right, "INT" | "DOUBLE");
     // SPEC-05：保留纯常量比较结果。收到设备读数或待注入参数时只能判断类型。
-    if matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=")
+    if matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=" | "in")
         && let (Some(Known(x)), Some(Known(y))) = (&a, &b)
         && let Ok(v) = expr::binary(op, x.clone(), y.clone())
     {
@@ -92,6 +57,13 @@ fn binary(op: &str, a: Operand, b: Operand) -> Result<Operand, String> {
     }
     Ok(Some(match op {
         "==" | "!=" => DynamicBool,
+        // FR-24：成员判断只接受文本子串或数组成员，结果恒为布尔，不能当作整数时长。
+        "in" if matches!(right, "ARRAY" | UNKNOWN)
+            || right == "STRING" && matches!(left, "STRING" | UNKNOWN) =>
+        {
+            DynamicBool
+        }
+        "in" => return Err(format!("IN 需要字符串或数组，实际为 {left} 和 {right}")),
         "&" if left == "STRING" || right == "STRING" => Text(None),
         _ if a.is_none() || b.is_none() => return Ok(None),
         "<" | "<=" | ">" | ">=" if numeric || left == "STRING" && right == left => DynamicBool,
@@ -128,28 +100,8 @@ enum Reach {
 type Key<'a> = (bool, &'a str);
 type Symbol<'a> = (&'a [usize], Key<'a>);
 
-// SPEC-05/30：不同分支与返回路径只能合并共同类型。数组签名不转换元素，不能拿
-// BOOL[] 拒绝真正返回整数的表，也不能把第一条返回路径的整数套到其它分支。
 fn common_type(left: &Operand, right: &Operand) -> Operand {
-    if !left.as_ref()?.same_type(right.as_ref()?) {
-        return None;
-    }
-    if let (Some(Known(a)), Some(Known(b))) = (left, right)
-        && a == b
-    {
-        return left.clone();
-    }
-    if kind(left) == "ARRAY" {
-        let common = left.as_ref().and_then(common_element).filter(|a| {
-            right
-                .as_ref()
-                .and_then(common_element)
-                .is_some_and(|b| a.same_type(&b))
-        });
-        Some(Array(None, Rc::new(Elements::Dynamic(common))))
-    } else {
-        Some(declared(kind(left)))
-    }
+    Initial::merge_type(left, right)
 }
 
 // SPEC-05：已知计数器参与计算动作下标时，按拼接段与步长求交。不按玩家写的
@@ -237,7 +189,12 @@ impl IndexRange {
         let mut pending = vec![(table, self.low, self.high)];
         let mut seen = BTreeSet::new();
         while let Some((part, first, last)) = pending.pop() {
-            let Array(_, data) = part else { continue };
+            let Array(_, data) = part else {
+                if matches!(part, Known(Value::Array(_))) {
+                    found.insert(kind(&part.element(first as usize)));
+                }
+                continue;
+            };
             // SPEC-05：共享节点需要连同实际访问区间去重。右侧只读首项时，
             // 不能把左侧同一张表的第二项也标成已检查。
             if !seen.insert((Rc::as_ptr(data), first, last)) {
@@ -256,6 +213,26 @@ impl IndexRange {
                 }
                 Elements::Slice(a, start) => {
                     pending.push((a, first + *start as i64, last + *start as i64))
+                }
+                Elements::Region(base, ..) => {
+                    pending.push((base, first, last));
+                }
+                Elements::Patch(base, map) => {
+                    let mut cur = first;
+                    for (&pos, replacement) in map.range(first as usize..=last as usize) {
+                        let pos = pos as i64;
+                        if (pos - first) % self.step != 0 {
+                            continue;
+                        }
+                        found.insert(kind(replacement));
+                        if cur < pos {
+                            pending.push((base, cur, pos - self.step));
+                        }
+                        cur = pos + self.step;
+                    }
+                    if cur <= last {
+                        pending.push((base, cur, last));
+                    }
                 }
                 // 字面量本段元素同型。遇到无法证明的元素，保留运行期检查。
                 _ => {
@@ -423,6 +400,9 @@ struct TypeFrame<'a> {
     conditional_call: bool,
     cached_args: Option<Vec<Value>>,
     ranges: BTreeMap<Symbol<'a>, Vec<Indices>>,
+    loop_full_bounds: BTreeMap<Symbol<'a>, IndexRange>,
+    complete_loops: BTreeSet<usize>,
+    loop_site_targets: BTreeMap<usize, Vec<IndexTarget>>,
     guarded: BTreeMap<usize, Vec<Indices>>,
     copies: BTreeMap<Key<'a>, (&'a [usize], Series)>,
 }
@@ -507,7 +487,7 @@ impl ScriptProgram {
         for pc in start..end - 3 {
             let ins = &self.code[pc];
             match ins.op {
-                Op::LoopInit(_) | Op::Return => return,
+                Op::LoopInit(_) | Op::Return | Op::Halt => return,
                 Op::Jump(to) if to <= pc => return,
                 Op::Branch { target, .. } => {
                     // 未知值、短路和其它计数器不可直接代入。保留常规的确定分支检查。
@@ -673,22 +653,44 @@ impl ScriptProgram {
         let mut has_index = false;
         let mut counters = BTreeSet::new();
         let mut assigned = BTreeSet::new();
-        let mut repeated = BTreeSet::new();
+        // FR-65：区分整变量重写（repeated_whole）与仅做元素写入的循环站点（loop_indexed_writes）。
+        // 循环入口处一次性把数组按实际写入目标（常量表达式/不变量/有限计数器范围）预擦除并合入扁平 Patch，
+        // 循环体内不再重复叠加节点，消除 100×100 节点栈溢出并保持等价下标一致性。
+        let mut loop_headers: BTreeMap<usize, &[usize]> = BTreeMap::new();
+        let mut repeated_whole: BTreeSet<(&[usize], Key)> = BTreeSet::new();
+        let mut loop_indexed_writes: BTreeMap<&[usize], BTreeMap<Key, Vec<usize>>> =
+            BTreeMap::new();
         let mut called = BTreeSet::new();
-        for ins in &self.code {
+        for (pc, ins) in self.code.iter().enumerate() {
             match &ins.op {
                 Op::Index => has_index = true,
+                Op::Jump(to) if *to < pc => {
+                    loop_headers.insert(*to, &self.code[*to].address);
+                }
                 Op::Call(name, _) => {
                     called.insert(name);
                 }
                 Op::Set(name) => {
                     let key = self.variable_key(&ins.address, name.as_str());
                     assigned.insert(key);
-                    // SPEC-05：反复改写的下标或数组不能沿用首轮的值，单次 FOR 仍可按顺序推断。
+                    let set_index_pc = pc
+                        .checked_sub(1)
+                        .filter(|&i| matches!(self.code[i].op, Op::SetIndex { .. }));
+                    // SPEC-05 / FR-65：反复改写的下标或整表不能沿用首轮值，单次 FOR 仍可按顺序推断。
                     for depth in (2..ins.address.len()).step_by(2) {
                         let (op, test) = head(&self.signatures[&ins.address[..depth]]);
                         if op == "WHILE" || op == "FOR" && test != "1" {
-                            repeated.insert((&ins.address[..depth], key));
+                            let loop_addr = &ins.address[..depth];
+                            if let Some(site_pc) = set_index_pc {
+                                loop_indexed_writes
+                                    .entry(loop_addr)
+                                    .or_default()
+                                    .entry(key)
+                                    .or_default()
+                                    .push(site_pc);
+                            } else {
+                                repeated_whole.insert((loop_addr, key));
+                            }
                         }
                     }
                 }
@@ -722,6 +724,20 @@ impl ScriptProgram {
                     && (independent.contains(&f.entry) || !self.may_write_variables(name))
             })
         };
+        // FR-65：循环体内含可能修改根变量的函数调用时，循环外根变量不能按不变量求值下标。
+        let mut loop_impure: BTreeSet<&[usize]> = BTreeSet::new();
+        for ins in &self.code {
+            if let Op::Call(name, _) = &ins.op
+                && !preserves_variables(name)
+            {
+                for depth in (2..ins.address.len()).step_by(2) {
+                    let (op, test) = head(&self.signatures[&ins.address[..depth]]);
+                    if op == "WHILE" || op == "FOR" && test != "1" {
+                        loop_impure.insert(&ins.address[..depth]);
+                    }
+                }
+            }
+        }
         // SPEC-05/31：普通程序显式整条替换时，只有入口直接赋值里的调用会消失。
         // IF/ELIF 的条件地址多一层，其中的 `_参数 == 函数()` 必须保留实际调用。
         let replaces_rhs = |addr: &[usize]| {
@@ -835,10 +851,19 @@ impl ScriptProgram {
                     _ => Err(error(format!("需要 {expected} 类型，实际为 {actual}"))),
                 }
             };
-            let in_repeat = |key| {
+            let in_repeat_whole = |key| {
                 (2..addr.len())
                     .step_by(2)
-                    .any(|depth| repeated.contains(&(&addr[..depth], key)))
+                    .any(|depth| repeated_whole.contains(&(&addr[..depth], key)))
+            };
+            let in_repeat_any = |key| {
+                (2..addr.len()).step_by(2).any(|depth| {
+                    let prefix = &addr[..depth];
+                    repeated_whole.contains(&(prefix, key))
+                        || loop_indexed_writes
+                            .get(prefix)
+                            .is_some_and(|vars| vars.contains_key(&key))
+                })
             };
             let binding = |key| {
                 (1..addr.len())
@@ -911,13 +936,13 @@ impl ScriptProgram {
                         series = Some(Series::Indices(proof));
                     }
                     value.and_then(|(owner, v)| {
-                        if in_repeat(key)
+                        if in_repeat_whole(key)
                             || owner.is_empty()
                                 && parents.iter().any(|caller| {
                                     let call = &self.code[caller.code.start - 1].address;
                                     (2..call.len())
                                         .step_by(2)
-                                        .any(|i| repeated.contains(&(&call[..i], key)))
+                                        .any(|i| repeated_whole.contains(&(&call[..i], key)))
                                 })
                         {
                             v.as_ref().map(|_| declared(kind(&v)))
@@ -969,10 +994,19 @@ impl ScriptProgram {
                             let exact = (reach == Reach::Direct || owner.len() == addr.len() - 1)
                                 && !input
                                 && !(owner.is_empty() && frame.conditional_call);
-                            let updated = if exact && in_repeat(key) {
+                            let set_index_depth = match pc.checked_sub(1).map(|i| &self.code[i].op)
+                            {
+                                Some(Op::SetIndex { depth, .. }) => Some(*depth),
+                                _ => None,
+                            };
+                            let updated = if exact && in_repeat_whole(key) {
                                 self.repeated_index(pc, name, &previous)
                                     .or_else(|| Some(declared(before)))
                             } else if exact {
+                                value
+                            } else if set_index_depth.is_some() {
+                                // FR-65：条件分支、条件调用或循环内的 Op::SetIndex 已按非确定写入合并旧槽与新值，
+                                // 未写入槽位在所有可达路径上类型不变，不把整表退化为未知元素 ARRAY。
                                 value
                             } else {
                                 Some(declared(before))
@@ -1013,7 +1047,7 @@ impl ScriptProgram {
                         }
                         let owner = &addr[..if depth == 0 { 0 } else { depth + 1 }];
                         // SPEC-05：只有稳定整数可作为已知下标，不可代入注入前的默认值。
-                        let ty = if in_repeat(key) {
+                        let ty = if in_repeat_whole(key) {
                             value.as_ref().map(|_| declared(kind(&value)))
                         } else if matches!(value, Some(Known(Value::Int(_))))
                             && (input || reach != Reach::Direct)
@@ -1045,8 +1079,10 @@ impl ScriptProgram {
                     }
                     continue;
                 }
-                Op::Mark if reach == Reach::Direct => {
-                    if let Some(vars) = frame.joined.remove(addr) {
+                Op::Mark => {
+                    if reach == Reach::Direct
+                        && let Some(vars) = frame.joined.remove(addr)
+                    {
                         for (key, arms) in vars {
                             let mut last = addr.to_vec();
                             last.push(2 * (arms.len() - 1));
@@ -1064,6 +1100,84 @@ impl ScriptProgram {
                                 } else {
                                     root.insert(key, ty);
                                 }
+                            }
+                        }
+                    }
+                    // FR-65：循环入口处一次性按写入目标（常量表达式/不变量/有限计数器范围）预擦除数组，
+                    // 仅对未做整表重写的数组执行一次扁平合并，既避免循环体内重复叠加导致栈溢出，
+                    // 又保留确定未触及行的内部类型。
+                    if reach != Reach::Skipped
+                        && frame.empty_loop != Some(true)
+                        && let Some(&loop_addr) = loop_headers.get(&pc)
+                        && let Some(var_sites) = loop_indexed_writes.get(loop_addr)
+                    {
+                        let impure = loop_impure.contains(loop_addr);
+                        for (&key, site_pcs) in var_sites {
+                            if repeated_whole.contains(&(loop_addr, key))
+                                || (2..=loop_addr.len())
+                                    .step_by(2)
+                                    .any(|d| repeated_whole.contains(&(&loop_addr[..d], key)))
+                            {
+                                continue;
+                            }
+                            let mut unique_paths: BTreeSet<Vec<IndexTarget>> = BTreeSet::new();
+                            for &site_pc in site_pcs {
+                                let site_addr = self.code[site_pc].address.as_slice();
+                                let Op::SetIndex { depth, .. } = self.code[site_pc].op else {
+                                    continue;
+                                };
+                                let targets = self
+                                    .signatures
+                                    .get(site_addr)
+                                    .and_then(|sig| indexed_assignment(sig))
+                                    .filter(|(_, idxs, _, _)| idxs.len() == depth)
+                                    .map(|(_, idxs, _, _)| {
+                                        idxs.into_iter()
+                                            .map(|idx_text| {
+                                                expr::parse(idx_text).ok().map_or(
+                                                    IndexTarget::Any,
+                                                    |parsed| {
+                                                        self.eval_loop_index_target(
+                                                            &parsed,
+                                                            loop_addr,
+                                                            site_addr,
+                                                            impure,
+                                                            inputs,
+                                                            &repeated_whole,
+                                                            &loop_indexed_writes,
+                                                            &frame.loop_full_bounds,
+                                                            symbols,
+                                                            &root,
+                                                        )
+                                                    },
+                                                )
+                                            })
+                                            .collect::<Vec<_>>()
+                                    })
+                                    .unwrap_or_else(|| vec![IndexTarget::Any; depth]);
+                                frame
+                                    .loop_site_targets
+                                    .entry(site_pc)
+                                    .or_insert_with(|| targets.clone());
+                                unique_paths.insert(targets);
+                            }
+                            // 原地取出数组以保持 Rc 唯一引用，使多个单点擦除就地合并到同一扁平 Patch。
+                            let owner_key = (1..loop_addr.len())
+                                .rev()
+                                .find(|&i| symbols.contains_key(&(&loop_addr[..i], key)))
+                                .map(|i| &loop_addr[..i]);
+                            let slot = match owner_key {
+                                Some(owner) => symbols.get_mut(&(owner, key)),
+                                None => root.get_mut(&key),
+                            };
+                            if let Some(cell) = slot
+                                && matches!(cell, Some(Array(..) | Known(Value::Array(_))))
+                                && let Some(mut val) = cell.take()
+                            {
+                                for path in &unique_paths {
+                                    val = val.update_targets(path, WriteLeaf::Erase, false);
+                                }
+                                *cell = Some(val);
                             }
                         }
                     }
@@ -1158,6 +1272,14 @@ impl ScriptProgram {
                             _ => DynamicInt,
                         }),
                         "TIME" => Some(DynamicInt),
+                        // FR-24：OCR 由宿主识别，前四参是整数坐标，第五参为语言名，返回文本。
+                        "OCR" => {
+                            for arg in &args[..4] {
+                                integer(arg.integer_kind())?;
+                            }
+                            check("STRING", &args[4].value)?;
+                            Some(Text(None))
+                        }
                         "PRINT" | "ALERT" => Some(Known(Value::Void)),
                         "APPEND" => match (&args[0].value, &args[1].value) {
                             (Some(a @ Array(Some(_), _)), Some(v)) => Some(
@@ -1353,6 +1475,100 @@ impl ScriptProgram {
                         common
                     }
                 }
+                Op::SetIndex { depth, op } => {
+                    // FR-24：栈上依次为下标、新值和最后读取的数组。只在类型确定时报错，
+                    // 结果保留长度与共同元素类型，不沿用被覆盖元素的旧值。
+                    let container = stack.pop().unwrap().value;
+                    let value = stack.pop().unwrap();
+                    let indices = stack.split_off(stack.len() - depth);
+                    for index in &indices {
+                        integer(index.integer_kind())?;
+                    }
+                    let mut element = container.clone();
+                    for index in &indices {
+                        if !matches!(kind(&element), "ARRAY" | UNKNOWN) {
+                            return Err(error("数组元素赋值要求数组变量".into()));
+                        }
+                        element = match (&element, &index.value) {
+                            (Some(array), Some(Known(Value::Int(i)))) => usize::try_from(*i)
+                                .ok()
+                                .and_then(|n| array.element(n))
+                                .or_else(|| common_element(array)),
+                            (Some(array), _) => common_element(array),
+                            (None, _) => None,
+                        };
+                    }
+                    let mut new = value.value.clone();
+                    if let Some(op) = op {
+                        new = binary(op, element.clone(), new).map_err(error)?;
+                    }
+                    let (old, new_kind) = (kind(&element), kind(&new));
+                    if old != UNKNOWN
+                        && new_kind != UNKNOWN
+                        && old != new_kind
+                        && !(old == "DOUBLE" && new_kind == "INT")
+                    {
+                        return Err(error("数组元素类型必须一致".into()));
+                    }
+                    // FR-65 / SPEC-05：确定路径上保留可证明的新值（清除旧常量并支持新下标追踪）；
+                    // 非确定路径（条件分支、条件调用或循环内）合并旧槽与新值，保留未写槽位的确定类型。
+                    let definite = if let Some(Op::Set(name)) =
+                        self.code.get(pc + 1).map(|ins| &ins.op)
+                    {
+                        let key = self.variable_key(addr, name.as_str());
+                        let owner_local = binding(key)
+                            .is_some_and(|(owner, _)| owner.len() == addr.len() - 1);
+                        let owner_root = binding(key).is_some_and(|(owner, _)| owner.is_empty());
+                        (reach == Reach::Direct || owner_local)
+                            && !(owner_root && frame.conditional_call)
+                            && !in_repeat_any(key)
+                    } else {
+                        reach == Reach::Direct
+                    };
+                    let leaf = match (old, new_kind, new) {
+                        ("DOUBLE", "INT", _) => Some(DynamicDouble),
+                        (_, "ARRAY", Some(value)) => Some(value.share_array()),
+                        (_, _, Some(value)) => Some(value),
+                        (old, _, None) if old != UNKNOWN => Some(declared(old)),
+                        _ => None,
+                    };
+                    let site_targets = frame.loop_site_targets.get(&pc);
+                    let targets: Vec<IndexTarget> = indices
+                        .iter()
+                        .enumerate()
+                        .map(|(dim, slot)| {
+                            if let Some(Known(Value::Int(i))) = &slot.value {
+                                return usize::try_from(*i)
+                                    .ok()
+                                    .map_or(IndexTarget::Any, IndexTarget::Exact);
+                            }
+                            if let Some(Series::Indices(list)) = &slot.series
+                                && list.len() == 1
+                                && frame.complete_loops.contains(&list[0].owner)
+                                && let Some(r) = list[0].range
+                                && r.low >= 0
+                                && r.high >= r.low
+                                && r.step >= 1
+                            {
+                                return IndexTarget::Range {
+                                    low: r.low as usize,
+                                    high: r.high as usize,
+                                    step: r.step as usize,
+                                };
+                            }
+                            if let Some(&target) = site_targets.and_then(|t| t.get(dim)) {
+                                return target;
+                            }
+                            IndexTarget::Any
+                        })
+                        .collect();
+                    Some(match container {
+                        Some(array @ (Array(..) | Known(Value::Array(_)))) => {
+                            array.update_targets(&targets, WriteLeaf::Value(leaf), definite)
+                        }
+                        _ => declared("ARRAY"),
+                    })
+                }
                 Op::Return if body => {
                     let ty = &frame.function.unwrap().returns;
                     let slot = stack.pop().unwrap();
@@ -1413,6 +1629,20 @@ impl ScriptProgram {
                     });
                     if let Some(name) = counter {
                         let key = (addr, self.variable_key(addr, name.as_str()));
+                        if frame.empty_loop == Some(false)
+                            && let Some((a, b, s)) = bounds
+                        {
+                            let (a, b, s) = (i64::from(a), i64::from(b), i64::from(s));
+                            let full_last = a + (b - a) / s * s;
+                            frame.loop_full_bounds.insert(
+                                key,
+                                IndexRange {
+                                    low: a.min(full_last),
+                                    high: a.max(full_last),
+                                    step: s.abs(),
+                                },
+                            );
+                        }
                         // SPEC-05：只有必经的读取才可使用完整范围。BREAK、CONTINUE、提前返回或可能改写
                         // 根变量的调用会中断证明。普通赋值按实际变量失效，不丢掉无关计数器的范围。
                         // 未使用下标的脚本不需要按计数器拆分分支。
@@ -1435,7 +1665,7 @@ impl ScriptProgram {
                                         complete = false;
                                         guarded = true;
                                     }
-                                    Op::Return => {
+                                    Op::Return | Op::Halt => {
                                         complete = false;
                                         guarded = false;
                                         break;
@@ -1447,6 +1677,9 @@ impl ScriptProgram {
                                     }
                                     _ => {}
                                 }
+                            }
+                            if complete {
+                                frame.complete_loops.insert(pc);
                             }
                             if guarded && reach == Reach::Direct {
                                 self.guarded_reads(&mut frame.guarded, name, target, pc, [a, b, s]);
@@ -1489,4 +1722,263 @@ impl ScriptProgram {
         }
         Ok(())
     }
+
+    /// FR-65：在循环入口用与主类型分析一致的常量折叠、循环不变量与有限计数器范围规则，
+    /// 求取写入下标的目标集合；可变变量、注入参数、可能受函数改写的根变量均退化为 `IndexTarget::Any`。
+    #[allow(clippy::too_many_arguments)]
+    fn eval_loop_index_target<'a>(
+        &'a self,
+        expression: &Expr,
+        loop_addr: &'a [usize],
+        site_addr: &'a [usize],
+        impure: bool,
+        inputs: &[&str],
+        repeated_whole: &BTreeSet<(&'a [usize], Key<'a>)>,
+        loop_indexed_writes: &BTreeMap<&'a [usize], BTreeMap<Key<'a>, Vec<usize>>>,
+        loop_full_bounds: &BTreeMap<Symbol<'a>, IndexRange>,
+        symbols: &BTreeMap<Symbol<'a>, Operand>,
+        root: &BTreeMap<Key<'a>, Operand>,
+    ) -> IndexTarget {
+        match self.eval_loop_index_expr(
+            expression,
+            loop_addr,
+            site_addr,
+            impure,
+            inputs,
+            repeated_whole,
+            loop_indexed_writes,
+            loop_full_bounds,
+            symbols,
+            root,
+            0,
+        ) {
+            LoopIndex::Exact(n) if n >= 0 => IndexTarget::Exact(n as usize),
+            LoopIndex::Range(r) if r.low >= 0 && r.high >= r.low && r.step >= 1 => {
+                IndexTarget::Range {
+                    low: r.low as usize,
+                    high: r.high as usize,
+                    step: r.step as usize,
+                }
+            }
+            _ => IndexTarget::Any,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn eval_loop_index_expr<'a>(
+        &'a self,
+        expression: &Expr,
+        loop_addr: &'a [usize],
+        site_addr: &'a [usize],
+        impure: bool,
+        inputs: &[&str],
+        repeated_whole: &BTreeSet<(&'a [usize], Key<'a>)>,
+        loop_indexed_writes: &BTreeMap<&'a [usize], BTreeMap<Key<'a>, Vec<usize>>>,
+        loop_full_bounds: &BTreeMap<Symbol<'a>, IndexRange>,
+        symbols: &BTreeMap<Symbol<'a>, Operand>,
+        root: &BTreeMap<Key<'a>, Operand>,
+        depth: usize,
+    ) -> LoopIndex {
+        if depth > 64 {
+            return LoopIndex::Any;
+        }
+        let lookup_invariant = |name: &str| -> Option<Initial> {
+            if name.starts_with('@') || name.eq_ignore_ascii_case("$$TIME") {
+                return None;
+            }
+            let var_key = self.variable_key(site_addr, name);
+            if !var_key.0 && inputs.contains(&name) {
+                return None;
+            }
+            // 循环体内（整变量或元素写入）被改写的变量绝不当作循环不变量。
+            if repeated_whole.contains(&(loop_addr, var_key))
+                || loop_indexed_writes
+                    .get(loop_addr)
+                    .is_some_and(|m| m.contains_key(&var_key))
+            {
+                return None;
+            }
+            let found = (1..loop_addr.len())
+                .rev()
+                .find_map(|i| {
+                    let owner = &loop_addr[..i];
+                    symbols.get(&(owner, var_key)).map(|v| (false, v.clone()))
+                })
+                .or_else(|| root.get(&var_key).cloned().map(|v| (true, v)));
+            let (is_root, value) = found?;
+            if is_root && impure {
+                return None;
+            }
+            value
+        };
+        match expression {
+            Expr::Value(Value::Int(n)) => LoopIndex::Exact(*n),
+            Expr::Read(name) => {
+                // 先检查内层至外层的 FOR 计数器范围（含尚未进入的内层 FOR 头），再查循环外不变量。
+                for d in (2..site_addr.len()).step_by(2).rev() {
+                    let prefix = &site_addr[..d];
+                    let var_key = self.variable_key(prefix, name.as_str());
+                    if let Some(&range) = loop_full_bounds.get(&(prefix, var_key)) {
+                        return LoopIndex::Range(range);
+                    }
+                    if d > loop_addr.len()
+                        && let Some(sig) = self.signatures.get(prefix)
+                        && let (op, cond) = head(sig)
+                        && op == "FOR"
+                        && let Some((var, (lo_s, hi_s, step_s))) = loop_range(cond)
+                        && var == name
+                    {
+                        let eval_bound = |s: &str| {
+                            let parsed = expr::parse(s).ok()?;
+                            match self.eval_loop_index_expr(
+                                &parsed,
+                                loop_addr,
+                                prefix,
+                                impure,
+                                inputs,
+                                repeated_whole,
+                                loop_indexed_writes,
+                                loop_full_bounds,
+                                symbols,
+                                root,
+                                depth + 1,
+                            ) {
+                                LoopIndex::Exact(v) => Some(v),
+                                _ => None,
+                            }
+                        };
+                        if let (Some(a), Some(b), Some(s)) =
+                            (eval_bound(lo_s), eval_bound(hi_s), eval_bound(step_s))
+                            && s != 0
+                        {
+                            let (a, b, s) = (i64::from(a), i64::from(b), i64::from(s));
+                            let past = if s > 0 { a > b } else { a < b };
+                            if !past {
+                                let last = a + (b - a) / s * s;
+                                return LoopIndex::Range(IndexRange {
+                                    low: a.min(last),
+                                    high: a.max(last),
+                                    step: s.abs(),
+                                });
+                            }
+                        }
+                        return LoopIndex::Any;
+                    }
+                }
+                match lookup_invariant(name.as_str()) {
+                    Some(Known(Value::Int(n))) => LoopIndex::Exact(n),
+                    _ => LoopIndex::Any,
+                }
+            }
+            Expr::Index(base, idx) => {
+                let Expr::Read(name) = base.as_ref() else {
+                    return LoopIndex::Any;
+                };
+                let Some(arr) = lookup_invariant(name.as_str()) else {
+                    return LoopIndex::Any;
+                };
+                let LoopIndex::Exact(i) = self.eval_loop_index_expr(
+                    idx,
+                    loop_addr,
+                    site_addr,
+                    impure,
+                    inputs,
+                    repeated_whole,
+                    loop_indexed_writes,
+                    loop_full_bounds,
+                    symbols,
+                    root,
+                    depth + 1,
+                ) else {
+                    return LoopIndex::Any;
+                };
+                usize::try_from(i)
+                    .ok()
+                    .and_then(|pos| arr.element(pos))
+                    .and_then(|v| match v {
+                        Known(Value::Int(n)) => Some(LoopIndex::Exact(n)),
+                        _ => None,
+                    })
+                    .unwrap_or(LoopIndex::Any)
+            }
+            Expr::Unary(op, inner) => match self.eval_loop_index_expr(
+                inner,
+                loop_addr,
+                site_addr,
+                impure,
+                inputs,
+                repeated_whole,
+                loop_indexed_writes,
+                loop_full_bounds,
+                symbols,
+                root,
+                depth + 1,
+            ) {
+                LoopIndex::Exact(n) => expr::unary(op, Value::Int(n))
+                    .ok()
+                    .and_then(|v| match v {
+                        Value::Int(x) => Some(LoopIndex::Exact(x)),
+                        _ => None,
+                    })
+                    .unwrap_or(LoopIndex::Any),
+                LoopIndex::Range(r) => match op.as_str() {
+                    "+" => LoopIndex::Range(r),
+                    "-" => r.mapped("-", 0, true).map_or(LoopIndex::Any, LoopIndex::Range),
+                    "~" => r
+                        .mapped("-", -1, true)
+                        .map_or(LoopIndex::Any, LoopIndex::Range),
+                    _ => LoopIndex::Any,
+                },
+                LoopIndex::Any => LoopIndex::Any,
+            },
+            Expr::Binary(op, l, r) => {
+                let left = self.eval_loop_index_expr(
+                    l,
+                    loop_addr,
+                    site_addr,
+                    impure,
+                    inputs,
+                    repeated_whole,
+                    loop_indexed_writes,
+                    loop_full_bounds,
+                    symbols,
+                    root,
+                    depth + 1,
+                );
+                let right = self.eval_loop_index_expr(
+                    r,
+                    loop_addr,
+                    site_addr,
+                    impure,
+                    inputs,
+                    repeated_whole,
+                    loop_indexed_writes,
+                    loop_full_bounds,
+                    symbols,
+                    root,
+                    depth + 1,
+                );
+                match (left, right) {
+                    (LoopIndex::Exact(a), LoopIndex::Exact(b)) => {
+                        index_operation(op, a, b).map_or(LoopIndex::Any, LoopIndex::Exact)
+                    }
+                    (LoopIndex::Range(range), LoopIndex::Exact(n)) => {
+                        range.mapped(op, n, false).map_or(LoopIndex::Any, LoopIndex::Range)
+                    }
+                    (LoopIndex::Exact(n), LoopIndex::Range(range)) => {
+                        range.mapped(op, n, true).map_or(LoopIndex::Any, LoopIndex::Range)
+                    }
+                    _ => LoopIndex::Any,
+                }
+            }
+            _ => LoopIndex::Any,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum LoopIndex {
+    Exact(i32),
+    Range(IndexRange),
+    Any,
 }

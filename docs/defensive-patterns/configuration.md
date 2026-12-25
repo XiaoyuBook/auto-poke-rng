@@ -17,7 +17,7 @@
 
 **验证**：对每个写入口，把原件改成残缺 JSON、重复键、位置数组或错误类型，断言请求失败且原件逐字节不变。有阻塞步骤的，在准备之后、提交之前改坏原件。
 **依据**：R.2、R.3、`SPEC-9C`、`SPEC-22`
-**现有回归**：[`corrupt_tid_file_blocks_cached_drafts_but_readable_legacy_files_still_work`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`prepared_tid_preserves_damage_during_takeover`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`prepared_hunt_and_starter_configs_preserve_damage_during_takeover`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`invalid_documents_cannot_be_hidden_or_replaced_by_any_entry`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`append_checked_revalidates_changed_original_before_commit`](../../crates/bdsp_config_store/src/delay_store.rs)、[`restored_write_time_cannot_hide_replaced_sample_library`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)
+**现有回归**：[`corrupt_tid_file_blocks_cached_drafts_but_readable_legacy_files_still_work`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`prepared_tid_preserves_damage_during_takeover`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`prepared_hunt_and_starter_configs_preserve_damage_during_takeover`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`invalid_documents_cannot_be_hidden_or_replaced_by_any_entry`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`append_checked_revalidates_changed_original_before_commit`](../../crates/bdsp_config_store/src/delay_store.rs)、[`restored_write_time_cannot_hide_replaced_sample_library`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`settings_saves_merge_by_field_and_never_overwrite_a_broken_original`](../../crates/bdsp_core_gateway/tests/frlg.rs)
 
 ## CFG.2：所有可失败步骤成功之后才写盘，且只写一次
 
@@ -54,7 +54,7 @@
 ## CFG.4：写回保留未操作的内容
 
 **适用**：编辑预设、Delay 策略或配置中的一项，再整份写回的代码；把接口类型改为直接序列化到磁盘。
-**防止**：`C02g`、`X65c`
+**防止**：`C02g`、`X65c`、`FR75`
 **评审时问**：
 - 未被本次操作改到的条目，写回的是读到的原始对象，还是接口投影？
 - 承载磁盘内容的结构体是否有 `#[serde(flatten)] extra` 字段，保留新版本或旧版本的未知字段？
@@ -62,12 +62,12 @@
 
 **验证**：原件中放入未知的顶层、嵌套和条目级字段，编辑另一项后重读，断言这些字段原样保留。
 **依据**：R.2、`SPEC-9C`、`SPEC-21`
-**现有回归**：[`unrelated_edits_preserve_nested_extensions`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`spec9c_editing_one_preset_preserves_other_raw_filters`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)
+**现有回归**：[`unrelated_edits_preserve_nested_extensions`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`spec9c_editing_one_preset_preserves_other_raw_filters`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`settings_saves_merge_by_field_and_never_overwrite_a_broken_original`](../../crates/bdsp_core_gateway/tests/frlg.rs)
 
 ## CFG.5：预检、保存和启动共有的草稿校验结论一致
 
 **适用**：新增或修改配置校验（Delay 可达性、阈值范围、字段格式）；新增一种更新请求（如批量 Delay 更新）；改启动专属的业务预检。
-**防止**：`C03c`、`D03`、`X06`、`AN15a`
+**防止**：`C03c`、`D03`、`X06`、`AN15a`、`FR70`
 **评审时问**：
 - 新校验属于哪一类：草稿本身是否合法（格式、范围、可达性），还是只有启动才需要的业务预检（目标池非空、设备与模板就绪）？
 - 草稿校验是否放在预检、保存、启动共用的函数里，而不是只加在其中一个入口？

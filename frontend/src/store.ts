@@ -3,12 +3,14 @@ import type { HintMode } from './lib/hints';
 import { errorText } from './lib/frames';
 import { appendLog, LOG_LIMIT } from './lib/logs';
 import type {
+  FrlgEntry, FrlgPlan, FrlgPlanRequest, FrlgRunOptions,
   ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, UpdateStatus, Backend, BackendEvent, Candidate, Devices, FixAction, LogEntry, LoopMode, NamingResult, Phase, PreflightItem,
-  HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay,
+  HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay, FrlgSaves,
 } from './contract/types';
+import { defaultFrlgSaves, normalizeFrlgSaves } from './lib/frlg-saves';
 
 // ───────────────────────── 状态形状 ─────────────────────────
-export type Page = 'hunt' | 'tid' | 'static' | 'capture' | 'iv' | 'script' | 'ocr' | 'label' | 'records';
+export type Page = 'hunt' | 'tid' | 'static' | 'capture' | 'iv' | 'script' | 'ocr' | 'label' | 'records' | 'frlg';
 export interface Nav {
   page: Page;
   /** 页面参数（例如轮次记录要定位的运行/轮次/候选） */
@@ -131,6 +133,21 @@ export interface AppState {
   controllerOutput: ControllerOutput | null;
   updateStatus: UpdateStatus;
   activity: ActivitySnapshot;
+  /** 火红叶绿「生成并运行」的请求已发出、后端尚未登记准备期的那一小段（FR-34）。 */
+  frlgStarting: boolean;
+  /** FR-75：即使断开和恢复合并为一次渲染，也须销毁上次连接的资格、方案及在途回执。 */
+  frlgSession: number;
+  /** FR-75：同一连接内保留方案与编辑值，运行资格由页面每次重新获取。 */
+  frlgDraft: {
+    request: FrlgPlanRequest;
+    runOptions: FrlgRunOptions;
+    entry: FrlgEntry | 'native';
+    calibration: 'single' | 'verify' | 'continuous';
+    imageDir: string | null;
+    packageDir: string;
+    supervision: boolean;
+    plan: FrlgPlan | null;
+  } | null;
   logSettings?: LogSettings;
   staticProgress: Record<string, Extract<BackendEvent, { type: 'static.progress' }>>;
   nav: Nav;
@@ -144,6 +161,15 @@ export interface AppState {
   savesError: string;
   /** 存档整表提交进行中。全局只允许一次，关掉再打开编辑框也保持只读，避免两次整表提交互相覆盖。 */
   savesBusy: boolean;
+  /**
+   * 火红叶绿玩家存档；未读取时为 null。设置里还没有存档时是按上次请求推出的缺省存档（不写盘）。
+   * `frlgGames` 是后端支持的游戏键，存档编辑框据此校验。
+   */
+  frlgSaves: FrlgSaves | null;
+  frlgGames: string[];
+  frlgSavesError: string;
+  /** 火红叶绿存档整表提交进行中，含义同 `savesBusy`。 */
+  frlgSavesBusy: boolean;
   seedEdit: SeedEdit | null;
   /** 最近一次保存的配置，发起编辑的选择器据此选中新项 */
   seedSaved: { scope: string; baseId: string; id: string; seq: number } | null;
@@ -163,10 +189,37 @@ export interface AppState {
     record: boolean;
     /** 说明文字显示方式，默认简洁（只在标签旁放说明图标）。 */
     hints: HintMode;
+    /** 当前游戏，侧栏和命令面板只显示它的导航。 */
+    game: 'bdsp' | 'frlg' | 'swsh';
   };
   toasts: Toast[];
   notify: { enabled: boolean; qqEnabled?: boolean };
   keymap: Record<string, string> | null;
+}
+
+const GAME_KEY = 'auto-poke.game';
+/** 上次选择的游戏。读不到或不可用时回到珍钻复刻。 */
+function savedGame(): AppState['ui']['game'] {
+  try {
+    return globalThis.localStorage?.getItem(GAME_KEY) === 'frlg' ? 'frlg' : 'bdsp';
+  } catch {
+    return 'bdsp';
+  }
+}
+
+/** 切换游戏并记住选择，跳到该游戏的第一个页面。 */
+export function switchGame(game: AppState['ui']['game'], firstPage: Page) {
+  try {
+    globalThis.localStorage?.setItem(GAME_KEY, game);
+  } catch {
+    // 无法持久化时仍切换本次会话。
+  }
+  // 眼睛预览只属于珍钻复刻：离开时撤下选中的 Seed 配置。存档窗按游戏显示各自的存档，切换时关闭。
+  setState((s) => ({
+    eyeSeed: game === 'bdsp' ? s.eyeSeed : null,
+    ui: { ...s.ui, game, popover: null, modal: s.ui.modal === 'saves' ? null : s.ui.modal },
+  }));
+  navigate(firstPage);
 }
 
 const initial: AppState = {
@@ -198,6 +251,9 @@ const initial: AppState = {
   controllerOutput: null,
   updateStatus: { phase: 'idle' },
   activity: { busy: false, mode: 'normal', blockers: [] },
+  frlgStarting: false,
+  frlgSession: 0,
+  frlgDraft: null,
   staticProgress: {},
   nav: { page: 'hunt', seq: 0 },
   framing: null,
@@ -206,11 +262,15 @@ const initial: AppState = {
   saves: null,
   savesError: '',
   savesBusy: false,
+  frlgSaves: null,
+  frlgGames: [],
+  frlgSavesError: '',
+  frlgSavesBusy: false,
   seedEdit: null,
   seedSaved: null,
   eyeSeed: null,
   fixRequest: null,
-  ui: { videoOpen: false, popover: null, modal: null, pad: false, eyeInfo: false, record: false, hints: 'concise' },
+  ui: { videoOpen: false, popover: null, modal: null, pad: false, eyeInfo: false, record: false, hints: 'concise', game: savedGame() },
   toasts: [],
   notify: { enabled: false },
   keymap: null,
@@ -240,6 +300,8 @@ let seedConfigRequest: Promise<SeedConfig[]> | null = null;
 let savesRequest: Promise<TrainerSaves> | null = null;
 /** 当前存档提交的序号；换后端或新提交后，旧提交结束时不再改动只读状态。 */
 let savesSaveSeq = 0;
+let frlgSavesRequest: Promise<FrlgSaves> | null = null;
+let frlgSavesSaveSeq = 0;
 // SPEC-15/18：试测由整个窗口共享，编辑卡可能在启动 IPC 返回前卸载。用对象身份区分连续两次试测。
 let seedTest: { accepted: boolean; cancelled: boolean; stopping: boolean } | null = null;
 
@@ -355,6 +417,16 @@ export function controllerOccupied(s: AppState) {
     || !!s.devices.easycon.busyBy;
 }
 
+/** 火红叶绿正在生成工程或交接（后端准备期，或本窗口刚发出启动请求）。 */
+export function frlgPreparing(s: AppState) {
+  return s.frlgStarting || s.activity.blockers.some((item) => item.kind === 'script' && item.stage === 'preparing');
+}
+
+/** 控制器被占用或火红叶绿正在准备时不能切换游戏，否则会卸载唯一的停止入口（FR-34）。 */
+export function gameSwitchLocked(s: AppState) {
+  return controllerOccupied(s) || frlgPreparing(s);
+}
+
 export function closeVirtualPad() {
   if (!state.ui.pad) return;
   setUi({ pad: false });
@@ -420,7 +492,8 @@ export function toggleVirtualPad() {
 
 export function handleVirtualPadShortcut(event: KeyboardEvent) {
   const { ui, framing } = state;
-  if (event.key !== 'Escape' || !ui.pad || event.altKey || event.metaKey || event.shiftKey || event.isComposing) return false;
+  if (event.key !== 'Escape' || event.altKey || event.metaKey || event.shiftKey || event.isComposing) return false;
+  if (!ui.pad) return false;
   if (event.ctrlKey) {
     event.preventDefault();
     if (!event.repeat) closeVirtualPad();
@@ -491,6 +564,41 @@ export async function saveSaves(next: TrainerSaves) {
     return saves;
   } finally {
     if (seq === savesSaveSeq) setState(() => ({ savesBusy: false }));
+  }
+}
+
+// ───────────── 玩家存档：火红叶绿 ─────────────
+/**
+ * 读取火红叶绿存档与支持的游戏键。并发调用共用一次请求。设置里没有存档时用上次请求推出缺省存档，
+ * 不写盘；读取失败时记录原因供侧栏提示重试。
+ */
+export function refreshFrlgSaves() {
+  if (frlgSavesRequest) return frlgSavesRequest;
+  const from = api();
+  const pending: Promise<FrlgSaves> = Promise.all([from.request('frlg.settings', {}), from.request('frlg.options', {})]).then(([settings, options]) => {
+    const saves = settings.saves ?? defaultFrlgSaves(settings.request, options.games);
+    if (backend === from) setState(() => ({ frlgSaves: saves, frlgGames: options.games, frlgSavesError: '' }));
+    return saves;
+  }, (error: unknown) => {
+    if (backend === from) setState(() => ({ frlgSavesError: errorText(error) }));
+    throw error;
+  }).finally(() => { if (frlgSavesRequest === pending) frlgSavesRequest = null; });
+  frlgSavesRequest = pending;
+  return pending;
+}
+/** 提交整份火红叶绿存档列表。后端校验通过才替换，失败时保留原列表并抛出原因。 */
+export async function saveFrlgSaves(next: FrlgSaves) {
+  if (state.frlgSavesBusy) throw new Error('上一次存档修改还在保存，请稍候再试。');
+  const from = api();
+  const seq = ++frlgSavesSaveSeq;
+  const saves = normalizeFrlgSaves(next);
+  setState(() => ({ frlgSavesBusy: true }));
+  try {
+    await from.request('frlg.saveSettings', { settings: { saves } });
+    if (backend === from) setState(() => ({ frlgSaves: saves, frlgSavesError: '' }));
+    return saves;
+  } finally {
+    if (seq === frlgSavesSaveSeq) setState(() => ({ frlgSavesBusy: false }));
   }
 }
 
@@ -764,6 +872,8 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
       padClosedRevision++;
       return {
         ...initial, nav: s.nav, toasts: s.toasts, huntDraft: s.huntDraft,
+        frlgSession: s.frlgSession + 1,
+        frlgDraft: s.frlgDraft && { ...s.frlgDraft, plan: null },
         ui: { ...s.ui, pad: false }, recordsRevision: s.recordsRevision + 1,
         recordedSeq: s.recordedSeq + 1, logSettings: undefined,
       };
@@ -1000,9 +1110,13 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
   if (backend !== b && state.huntDraft) setState(() => ({ huntDraft: null }));
   // SPEC-32：存档属于后端。换宿主或样例后重新读取，旧后端迟到的结果不再写入。
   if (backend !== b) {
+    setState((s) => ({ frlgSession: s.frlgSession + 1, frlgDraft: null, frlgStarting: false }));
     savesRequest = null;
     savesSaveSeq++;
     if (state.saves || state.savesError || state.savesBusy) setState(() => ({ saves: null, savesError: '', savesBusy: false }));
+    frlgSavesRequest = null;
+    frlgSavesSaveSeq++;
+    if (state.frlgSaves || state.frlgSavesError || state.frlgSavesBusy) setState(() => ({ frlgSaves: null, frlgSavesError: '', frlgSavesBusy: false }));
   }
   backend = b;
   tauriPadBackend = mainTauriWindow ? b : null;
@@ -1088,6 +1202,7 @@ export function clearEyeSeed(scope: string) {
  * 预览只用已保存的 ROI、阈值和模板，与正式采集一致（SPEC-15）。
  */
 export function eyePreviewTarget(s: Pick<AppState, 'ui' | 'connected' | 'devices' | 'seedEdit' | 'framing' | 'task' | 'eyeSeed' | 'seedConfigs'>): { configId: string; roi: Rect; threshold: number } | null {
+  if (s.ui.game !== 'bdsp') return null;
   if (!s.ui.eyeInfo || !s.connected || s.devices.video.status !== 'connected') return null;
   if (s.seedEdit || s.framing || s.task?.status === 'running' || !s.eyeSeed) return null;
   const cfg = s.seedConfigs.find((c) => c.id === s.eyeSeed!.id);

@@ -894,3 +894,112 @@ fn spec05_one_based_duration_tables_are_checked_before_the_seed_key() {
     }
     replay.shutdown();
 }
+
+/// FR-65（SPEC-05 第 6 条、R.5）：通过真实脚本仓库、`hunt.preflight`、`hunt.start` 与已连接虚拟手柄验证：
+/// 全部数组写入反例均指向 `advance` 与具体错误行，以 `PREFLIGHT_BLOCKED` 拦截且连接设备零报文增量；
+/// 合法脚本对照通过预检并在真实执行路径上发出 A（30 ms）与 B（39 ms）。
+#[test]
+fn fr65_array_write_errors_block_preflight_and_start_with_zero_reports() {
+    use arbiter::Clock;
+    use controller_port::SwitchButton::{A, B, Zl};
+
+    let mut replay = Replay::new(|_, _, _| String::new(), |_| {});
+    let ivs = [31, 22, 31, 25, 27, 31];
+    let config = full_hunt_config(json!({
+        "target":{"species":491,"groups":[{"ivMin":ivs,"ivMax":ivs,"height":[143,143],"weight":[70,70]}]},
+        "wakeBeforeCapture":false,"seedConfigId":"config_hunt_replay.json","start":"script","range":295,"maxWait":1,
+        "delay":{"strategy":"fixed","base":258,"nextEstimate":258,"window":5},"shinyThresholdSec":0,
+        "scripts":{"seed":"seed.txt","advance":"advance.txt","shiny":"shiny.txt"}
+    }));
+
+    for (name, text, line) in [
+        (
+            "直写后读",
+            "_目标帧数=100\n$t=[37]+[true]\n$t[0]=38\nA 30\nB $t[1]\n",
+            5,
+        ),
+        (
+            "FOR循环元素写",
+            "_目标帧数=100\n$t=[37]+[true]\nFOR 2\n$t[0]=38\nNEXT\nA 30\nB $t[1]\n",
+            7,
+        ),
+        (
+            "FOR循环替换整行读未写行",
+            "_目标帧数=100\n$t=[[37],[true]]\nFOR 2\n$t[0]=[38]\nNEXT\nA 30\nB $t[1][0]\n",
+            7,
+        ),
+        (
+            "FOR循环等价表达式下标替换整行",
+            "_目标帧数=100\n$t=[[37],[true]]\nFOR 2\n$t[0+0]=[38]\nNEXT\nA 30\nB $t[1][0]\n",
+            7,
+        ),
+        (
+            "FOR循环外不变量下标替换整行",
+            "_目标帧数=100\n$i=0\n$t=[[37],[true]]\nFOR 2\n$t[$i]=[38]\nNEXT\nA 30\nB $t[1][0]\n",
+            8,
+        ),
+        (
+            "FOR有限计数器范围替换前两行读未写第2行",
+            "_目标帧数=100\n$t=[[37],[38],[true]]\nFOR $i=0 TO 1\n$t[$i]=[40]\nNEXT\nA 30\nB $t[2][0]\n",
+            7,
+        ),
+        (
+            "IF分支写后读",
+            "_目标帧数=100\n$t=[37]+[true]\nIF RAND(2)\n$t[0]=38\nENDIF\nA 30\nB $t[1]\n",
+            7,
+        ),
+        (
+            "动态外层内层局部写",
+            "_目标帧数=100\n$t=[[37]+[true],[43]+[true]]\n$t[RAND(2)][0]=38\nA 30\nB $t[0][1]\n",
+            5,
+        ),
+        (
+            "可证明新下标写后读",
+            "_目标帧数=100\n$t=[37]+[true]\n$i=[0]\n$i[0]=1\nA 30\nB $t[$i[0]]\n",
+            6,
+        ),
+    ] {
+        replay.request("scripts.save", json!({"path":"advance.txt","text":text}));
+        assert_script_blocked(&replay, &config, "advance", &format!("advance.txt:{line}:"));
+        let _ = name;
+    }
+
+    // 合法对照：动态外层内层写后读取无关独立 INT 39 槽，预检通过且真实启动执行 A 30 与 B 39。
+    let valid_text = "_目标帧数=100\n$t=[[37],[38]]+[39]\n$t[RAND(2)][0]=40\nA 30\nB $t[2]\n";
+    replay.request(
+        "scripts.save",
+        json!({"path":"advance.txt","text":valid_text}),
+    );
+    let payload = json!({"config":config});
+    let checks = replay.request("hunt.preflight", payload.clone());
+    let item = checks["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == "advance")
+        .unwrap();
+    assert_eq!(item["status"], "ok", "{item}");
+    replay.request("hunt.start", payload);
+    replay.release_after(0, |r| r.buttons == [Zl]);
+    replay.capture(1, &replay::corpus());
+    assert_eq!(
+        replay.event("target.locked", |_| true)["candidate"]["adv"],
+        295
+    );
+    let a_pressed = replay.pressed_index(replay.capture_fence, |r| r.buttons == [A]);
+    let start = replay.clock.now_ms();
+    replay.clock.tick_to(start + 30);
+    let b_pressed = replay.pressed_index(a_pressed + 1, |r| r.buttons == [B]);
+    assert!(b_pressed > a_pressed);
+    let b_start = replay.clock.now_ms();
+    replay.clock.tick_to(b_start + 39);
+    replay.event("phase", |e| e["phase"] == "correction");
+    let keys: Vec<_> = replay.reports()[replay.capture_fence..]
+        .iter()
+        .flat_map(|r| &r.buttons)
+        .copied()
+        .collect();
+    assert_eq!(keys, [A, B], "合法对照应只发出 A 与 B: {keys:?}");
+    replay.core.emergency_stop();
+    replay.shutdown();
+}
