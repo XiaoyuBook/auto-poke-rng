@@ -75,36 +75,36 @@ function weave<T>(lanes: T[][]): T[][] {
 
 describe('火叶页面走到哪一幕', () => {
   // 启动回执、脚本状态和准备登记走三条不同的通道，谁先到都可能，还可能一启动就结束。
-  it('性质：三路消息任意先后，页面都从准备到运行再到结果，不闪回配置，只要还在忙就停得下来', async () => {
+  // 每种结局各开一页：假 DOM 不回收卸下的节点，全挤在一页里会越跑越慢，在慢机器上超时。
+  it.each([['idle', 180], ['error', 180], ['stopped', 420]] as const)('性质：三路消息任意先后，页面都从准备到运行再到结果（%s），不闪回配置，只要还在忙就停得下来', async (ending, steps) => {
     const page = await open();
     try {
       await page.click('frlg-plan');
       let checked = 0;
-      for (const ending of ['idle', 'error', 'stopped'] as const) {
-        for (const order of weave([['回执'], ['跑起来', ...(ending === 'stopped' ? ['停止中'] : []), '跑完'], ['登记准备', '准备结束']])) {
-          await page.click('frlg-run');
-          let answered = false, preparing = false, ran = false, ended = false;
-          for (const step of ['点开始', ...order]) {
-            if (step === '回执') { answered = true; await act(async () => page.runs.pop()!.resolve({ project: 'x' })); }
-            if (step === '跑起来') { ran = true; await page.script({ status: 'running', canPause: false }); }
-            if (step === '停止中') await page.script({ status: 'stopping', canPause: false });
-            if (step === '跑完') { ended = true; await page.script(ending === 'error' ? { status: 'error', error: { line: 3, file: 'main.ecs', message: '视频断开' } } : {}); }
-            if (step === '登记准备') { preparing = true; await page.preparing(true); }
-            if (step === '准备结束') { preparing = false; await page.preparing(false); }
-            const at = `${ending}：${order.join('→')}，到「${step}」`;
-            const view = ran && !ended ? 'running' : !answered || preparing || !ran ? 'starting' : 'ended';
-            expect(frlgView(getState()), at).toBe(view);
-            expect(page.main(), at).toEqual(view === 'ended' ? [] : ['frlg-stop']);
-            expect(!!page.find('frlg-close'), at).toBe(view === 'ended');
-            checked++;
-          }
-          expect(page.texts()).toContain({ idle: '脚本结束了', error: '脚本出错了', stopped: '已停止' }[ending]);
-          await page.click('frlg-close');
-          expect(frlgView(getState())).toBe('config');
-          expect(page.main()).toEqual(['frlg-run']);
+      for (const order of weave([['回执'], ['跑起来', ...(ending === 'stopped' ? ['停止中'] : []), '跑完'], ['登记准备', '准备结束']])) {
+        await page.click('frlg-run');
+        let answered = false, preparing = false, ran = false, ended = false;
+        for (const step of ['点开始', ...order]) {
+          if (step === '回执') { answered = true; await act(async () => page.runs.pop()!.resolve({ project: 'x' })); }
+          if (step === '跑起来') { ran = true; await page.script({ status: 'running', canPause: false }); }
+          if (step === '停止中') await page.script({ status: 'stopping', canPause: false });
+          if (step === '跑完') { ended = true; await page.script(ending === 'error' ? { status: 'error', error: { line: 3, file: 'main.ecs', message: '视频断开' } } : {}); }
+          if (step === '登记准备') { preparing = true; await page.preparing(true); }
+          if (step === '准备结束') { preparing = false; await page.preparing(false); }
+          const at = `${ending}：${order.join('→')}，到「${step}」`;
+          const view = ran && !ended ? 'running' : !answered || preparing || !ran ? 'starting' : 'ended';
+          expect(frlgView(getState()), at).toBe(view);
+          expect(page.main(), at).toEqual(view === 'ended' ? [] : ['frlg-stop']);
+          expect(!!page.find('frlg-close'), at).toBe(view === 'ended');
+          checked++;
         }
+        expect(page.texts()).toContain({ idle: '脚本结束了', error: '脚本出错了', stopped: '已停止' }[ending]);
+        await page.click('frlg-close');
+        expect(frlgView(getState())).toBe('config');
+        expect(page.main()).toEqual(['frlg-run']);
       }
-      expect(checked).toBeGreaterThan(300);
+      // 每种排法的每一步都看过。
+      expect(checked).toBe(steps);
     } finally { await page.close(); }
   });
 
