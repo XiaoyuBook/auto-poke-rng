@@ -794,7 +794,11 @@ fn disconnect_and_replacement_neutralize_a_held_editor_key() {
         }
         idle(&events);
         assert_eq!(replay.serial.reports().last(), Some(&SwitchReport::NEUTRAL));
-        assert_eq!(new.reports().is_empty(), !replace);
+        if replace {
+            assert_eq!(new.reports(), [SwitchReport::NEUTRAL]);
+        } else {
+            assert!(new.reports().is_empty());
+        }
     }
 }
 

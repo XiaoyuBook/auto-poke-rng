@@ -154,6 +154,7 @@ fn spec05_expressions_block_automatic_advance_but_keep_ordinary_rhs_effects() {
         ("_目标帧数 = [5][$精灵切换开关]", false),
     ] {
         let h = Harness::new();
+        let baseline = h.transport.reports().len();
         let sleep = |duration, _: &arbiter::CancelToken| {
             h.now.advance_by(duration);
         };
@@ -165,7 +166,7 @@ fn spec05_expressions_block_automatic_advance_but_keep_ordinary_rhs_effects() {
             let issue = script.missing_advance_input(false, switch).unwrap();
             assert!(issue.contains("_目标帧数") && issue.contains("固定十进制整数"));
         }
-        assert!(h.transport.reports().is_empty());
+        assert!(h.transport.reports()[baseline..].is_empty());
         for frames in [17, 37] {
             let fence = h.transport.reports().len();
             let start = h.now.now_ms();
@@ -206,6 +207,7 @@ fn spec05_loop_declaration_drives_one_real_advance_press() {
         "$x=0\nFOR $i=1 TO 2\nIF $i==2\nBREAK\nENDIF\n$x=1\nNEXT\nIF $x\n_目标帧数=10\nA _目标帧数\nENDIF",
     ] {
         let h = Harness::new();
+        let baseline = h.transport.reports().len();
         let sleep = |duration, _: &arbiter::CancelToken| {
             h.now.advance_by(duration);
         };
@@ -217,7 +219,7 @@ fn spec05_loop_declaration_drives_one_real_advance_press() {
         let original = compile(text);
         let issue = original.missing_advance_input(false, false).unwrap();
         assert!(issue.contains("主流程最外层"));
-        assert!(h.transport.reports().is_empty());
+        assert!(h.transport.reports()[baseline..].is_empty());
         let body = text.replace("_目标帧数=10\n", "");
         let script = compile(&format!("_目标帧数=10\n{body}"));
         assert_eq!(script.missing_advance_input(false, false), None, "{text}");
@@ -271,6 +273,7 @@ fn spec09_condition_error_cannot_commit_the_lead() {
     let text = "_目标帧数=10\n$精灵切换开关=0\nIF 1/0\n    $精灵切换开关=0\nENDIF\nA _目标帧数";
     for active in [false, true] {
         let h = Harness::new();
+        let baseline = h.transport.reports().len();
         let sleep = |duration, _: &arbiter::CancelToken| {
             h.now.advance_by(duration);
         };
@@ -297,7 +300,7 @@ fn spec09_condition_error_cannot_commit_the_lead() {
             h.transport.reports()
         );
         assert_eq!(
-            h.transport.reports(),
+            &h.transport.reports()[baseline..],
             [bdsp_actions::controller_port::SwitchReport::NEUTRAL]
         );
     }
@@ -1179,6 +1182,7 @@ fn spec09_called_guard_cannot_commit_a_skipped_lead_switch() {
     for active in [false, true] {
         for frames in [37, 100] {
             let h = Harness::new();
+            let baseline = h.transport.reports().len();
             let sleep = |duration, _: &arbiter::CancelToken| {
                 h.now.advance_by(duration);
             };
@@ -1211,7 +1215,7 @@ fn spec09_called_guard_cannot_commit_a_skipped_lead_switch() {
                 h.transport.reports()
             );
             assert!(result.unwrap_err().message.contains("$精灵切换开关"));
-            assert!(h.transport.reports().is_empty());
+            assert!(h.transport.reports()[baseline..].is_empty());
             // SPEC-09：直接驱动实际副本，绕开预检模拟漏判。解释器正常结束时仍须核实切换声明。
             let result = script.run_hunt_advance(&ctx, frames as i32, false, true);
             let keys: Vec<_> = h
@@ -1241,6 +1245,7 @@ fn spec05_and_09_skipped_task_inputs_cannot_finish_as_success() {
         ("IF 0\n_瞬移精灵槽位=1\nENDIF", "_瞬移精灵槽位"),
     ] {
         let h = Harness::new();
+        let baseline = h.transport.reports().len();
         let sleep = |duration, _: &arbiter::CancelToken| {
             h.now.advance_by(duration);
         };
@@ -1263,7 +1268,7 @@ fn spec05_and_09_skipped_task_inputs_cannot_finish_as_success() {
         assert!(err.message.contains(name), "{err:?}");
         // 直接调用已绕过启动预检，普通接管的唯一报文必须是归中，不能再发按键或二次归中。
         assert_eq!(
-            h.transport.reports(),
+            &h.transport.reports()[baseline..],
             [bdsp_actions::controller_port::SwitchReport::NEUTRAL]
         );
     }
@@ -1284,94 +1289,94 @@ fn spec05_bundled_scripts_match_the_frozen_execution_baseline() {
     for ((name, slot, flash), expected) in [
         (
             ("bdsp过帧.txt", "advance", None),
-            (100500, 184, 0xf92e1abcbee8c702),
+            (100500, 185, 0xf92e1abcbee8c702),
         ),
         (
             ("bdsp过帧(优化）.txt", "advance", None),
-            (109100, 192, 0x25f4c27499fcad6c),
+            (109100, 193, 0x25f4c27499fcad6c),
         ),
         (
             ("神奥图鉴过帧.txt", "advance", None),
-            (141300, 200, 0xfa768728ec292cef),
+            (141300, 201, 0xfa768728ec292cef),
         ),
         (
             ("阿尔宙斯.txt", "shiny", Some(1)),
-            (84248, 357, 0x0bc85cc18234afa4),
+            (84248, 358, 0x0bc85cc18234afa4),
         ),
         (
             ("冥王龙.txt", "shiny", Some(10)),
-            (28150, 134, 0x6e80e1b02f84064c),
+            (28150, 135, 0x6e80e1b02f84064c),
         ),
         (
             ("谢米.txt", "shiny", Some(5)),
-            (23170, 419, 0xee21378f912eb232),
+            (23170, 420, 0xee21378f912eb232),
         ),
         (
             ("达克莱伊.txt", "shiny", Some(60)),
-            (83508, 158, 0x67914a41b460e30c),
+            (83508, 159, 0x67914a41b460e30c),
         ),
         (
             ("玫瑰公园.txt", "shiny", Some(60)),
-            (109424, 302, 0x50db7d779b1a71db),
+            (109424, 303, 0x50db7d779b1a71db),
         ),
         (
             ("御三家撞帧.txt", "shiny", Some(5)),
-            (34483, 37, 0xe521d2488691b5b8),
+            (34483, 38, 0xe521d2488691b5b8),
         ),
         (
             ("红圣菇.txt", "shiny", None),
-            (303150, 1865, 0x50622799e87dbf68),
+            (303150, 1866, 0x50622799e87dbf68),
         ),
         (
             ("美梦神.txt", "shiny", None),
-            (271800, 1001, 0x1d7e2535a7dc5591),
+            (271800, 1002, 0x1d7e2535a7dc5591),
         ),
         (
             ("BDSP测种.txt", "seed", None),
-            (36350, 329, 0xc2c2fd6cb9617118),
+            (36350, 330, 0xc2c2fd6cb9617118),
         ),
         (
             ("BDSP地下测种.txt", "seed", None),
-            (50800, 429, 0x1de1d2854c93119d),
+            (50800, 430, 0x1de1d2854c93119d),
         ),
         (
             ("id测种.txt", "seed", None),
-            (46499, 51, 0x94be5e2b8489ebbe),
+            (46499, 52, 0x94be5e2b8489ebbe),
         ),
         (
             ("御三家测种.txt", "seed", None),
-            (61947, 59, 0xa9e71017bc1e7d0f),
+            (61947, 60, 0xa9e71017bc1e7d0f),
         ),
-        (("取名.txt", "naming", None), (9185, 43, 0x29c09df0a7d8cab9)),
+        (("取名.txt", "naming", None), (9185, 44, 0x29c09df0a7d8cab9)),
         (
             ("达克莱伊过场.txt", "transition", None),
-            (20623, 35, 0x441b19b67dd772ee),
+            (20623, 36, 0x441b19b67dd772ee),
         ),
         (
             ("捕捉反查脚本.txt", "reverse", None),
-            (44600, 153, 0x3373ad6f7253523c),
+            (44600, 154, 0x3373ad6f7253523c),
         ),
         (
             ("捕捉反查脚本 游走.txt", "reverse", None),
-            (44600, 153, 0xc61b1a400427d07c),
+            (44600, 154, 0xc61b1a400427d07c),
         ),
         (
             ("玫瑰公园捕捉反查脚本.txt", "reverse", None),
-            (53350, 203, 0xca18b4be7a7fbd36),
+            (53350, 204, 0xca18b4be7a7fbd36),
         ),
         (
             ("达克莱伊捕捉反查.txt", "reverse", None),
-            (63600, 261, 0x0dbc29632f8f44a8),
+            (63600, 262, 0x0dbc29632f8f44a8),
         ),
         (
             ("御三家反查.txt", "reverse", None),
-            (98537, 67, 0xec491f4c1394ce68),
+            (98537, 68, 0xec491f4c1394ce68),
         ),
-        (("录屏.txt", "capture", None), (5000, 3, 0x5e8ff7f8d4233832)),
-        (("seed.ecs", "seed", None), (61947, 59, 0xa9e71017bc1e7d0f)),
+        (("录屏.txt", "capture", None), (5000, 4, 0x5e8ff7f8d4233832)),
+        (("seed.ecs", "seed", None), (61947, 60, 0xa9e71017bc1e7d0f)),
         (
             ("reverse.ecs", "reverse", None),
-            (98537, 67, 0xec491f4c1394ce68),
+            (98537, 68, 0xec491f4c1394ce68),
         ),
     ] {
         let text = if name.ends_with(".ecs") {

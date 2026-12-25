@@ -1,5 +1,10 @@
 use std::{
-    io, thread,
+    io,
+    sync::{
+        Arc, Condvar, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+    thread,
     time::{Duration, Instant},
 };
 
@@ -11,6 +16,22 @@ use controller_port::{
 
 struct FailNeutralTransport {
     inner: MockEasyConTransport,
+    error_kind: io::ErrorKind,
+    close_count: Arc<AtomicUsize>,
+}
+
+impl FailNeutralTransport {
+    fn new(
+        inner: MockEasyConTransport,
+        error_kind: io::ErrorKind,
+        close_count: Arc<AtomicUsize>,
+    ) -> Self {
+        Self {
+            inner,
+            error_kind,
+            close_count,
+        }
+    }
 }
 
 impl SerialTransport for FailNeutralTransport {
@@ -20,7 +41,7 @@ impl SerialTransport for FailNeutralTransport {
 
     fn write_all(&mut self, bytes: &[u8], deadline: Instant) -> io::Result<()> {
         if bytes == SwitchReport::NEUTRAL.to_easycon_bytes() {
-            return Err(io::Error::other("归中失败"));
+            return Err(io::Error::new(self.error_kind, "归中失败"));
         }
         self.inner.write_all(bytes, deadline)
     }
@@ -34,6 +55,84 @@ impl SerialTransport for FailNeutralTransport {
     }
 
     fn close(&mut self) {
+        self.close_count.fetch_add(1, Ordering::SeqCst);
+        self.inner.close();
+    }
+
+    fn is_connected(&self) -> bool {
+        self.inner.is_connected()
+    }
+}
+
+#[derive(Default)]
+struct NeutralGate {
+    state: Mutex<(bool, bool)>,
+    changed: Condvar,
+}
+
+impl NeutralGate {
+    fn wait_until_entered(&self, deadline: Instant) -> bool {
+        let state = self.state.lock().unwrap();
+        let (state, _) = self
+            .changed
+            .wait_timeout_while(
+                state,
+                deadline.saturating_duration_since(Instant::now()),
+                |state| !state.0,
+            )
+            .unwrap();
+        state.0
+    }
+
+    fn release(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.1 = true;
+        self.changed.notify_all();
+    }
+}
+
+struct BlockNeutralTransport {
+    inner: MockEasyConTransport,
+    gate: Arc<NeutralGate>,
+    close_count: Arc<AtomicUsize>,
+}
+
+impl SerialTransport for BlockNeutralTransport {
+    fn open(&mut self, port: &str, baud_rate: u32, deadline: Instant) -> io::Result<()> {
+        self.inner.open(port, baud_rate, deadline)
+    }
+
+    fn write_all(&mut self, bytes: &[u8], deadline: Instant) -> io::Result<()> {
+        if bytes == SwitchReport::NEUTRAL.to_easycon_bytes() {
+            let mut state = self.gate.state.lock().unwrap();
+            state.0 = true;
+            self.gate.changed.notify_all();
+            (state, _) = self
+                .gate
+                .changed
+                .wait_timeout_while(
+                    state,
+                    deadline.saturating_duration_since(Instant::now()),
+                    |state| !state.1,
+                )
+                .unwrap();
+            if !state.1 {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+        }
+        self.inner.write_all(bytes, deadline)
+    }
+
+    fn read(&mut self, bytes: &mut [u8], deadline: Instant) -> io::Result<usize> {
+        self.inner.read(bytes, deadline)
+    }
+
+    fn clear_input(&mut self, deadline: Instant) -> io::Result<()> {
+        self.inner.clear_input(deadline)
+    }
+
+    fn close(&mut self) {
+        self.close_count.fetch_add(1, Ordering::SeqCst);
         self.inner.close();
     }
 
@@ -222,66 +321,229 @@ fn issue7_reconnect_neutralizes_after_failed_release_before_automation_reuses_st
 
 #[test]
 fn reconnect_neutral_is_a_success_gate_and_failure_is_not_published() {
+    for (error_kind, expected) in [
+        (
+            io::ErrorKind::Other,
+            ControllerError::WriteFailed(String::new()),
+        ),
+        (io::ErrorKind::TimedOut, ControllerError::ControllerLost),
+    ] {
+        let port = ControllerPort::new();
+        let replacement = MockEasyConTransport::new();
+        let close_count = Arc::new(AtomicUsize::new(0));
+        let mut output = port.subscribe_output();
+        let result = port.connect_with(
+            "COM18",
+            Box::new(FailNeutralTransport::new(
+                replacement.clone(),
+                error_kind,
+                Arc::clone(&close_count),
+            )),
+        );
+        match expected {
+            ControllerError::WriteFailed(_) => {
+                assert!(matches!(result, Err(ControllerError::WriteFailed(_))));
+            }
+            ControllerError::ControllerLost => {
+                assert_eq!(result, Err(ControllerError::ControllerLost));
+            }
+            _ => unreachable!(),
+        }
+        assert_eq!(replacement.opens().len(), 1);
+        assert!(close_count.load(Ordering::SeqCst) >= 1);
+        assert_eq!(port.output().baud_rate, None);
+        assert_eq!(replacement.reports(), []);
+        while let Some(snapshot) = output.next_until(limit()) {
+            assert!(snapshot.baud_rate.is_none());
+            if snapshot.connection_generation > 0 {
+                break;
+            }
+        }
+    }
+}
+
+#[test]
+fn reconnect_does_not_publish_stale_generation_after_neutral_write_is_interrupted() {
     let port = ControllerPort::new();
     let replacement = MockEasyConTransport::new();
+    let gate = Arc::new(NeutralGate::default());
+    let close_count = Arc::new(AtomicUsize::new(0));
 
-    assert!(matches!(
-        port.connect_with(
-            "COM18",
-            Box::new(FailNeutralTransport {
-                inner: replacement.clone(),
-            })
-        ),
-        Err(ControllerError::WriteFailed(_))
-    ));
+    thread::scope(|scope| {
+        let connecting = scope.spawn(|| {
+            port.connect_with(
+                "COM19",
+                Box::new(BlockNeutralTransport {
+                    inner: replacement.clone(),
+                    gate: Arc::clone(&gate),
+                    close_count: Arc::clone(&close_count),
+                }),
+            )
+        });
+        assert!(gate.wait_until_entered(limit()));
+        port.disconnect();
+        gate.release();
+        assert_eq!(
+            connecting.join().unwrap(),
+            Err(ControllerError::ControllerLost)
+        );
+    });
     assert_eq!(port.output().baud_rate, None);
-    assert_eq!(replacement.reports(), []);
+    assert!(close_count.load(Ordering::SeqCst) >= 1);
+    assert_eq!(replacement.reports().last(), Some(&SwitchReport::NEUTRAL));
 }
 
 #[test]
 fn reconnect_last_report_is_neutral_for_input_and_write_failure_combinations() {
-    use SwitchButton::{A, B, Home};
+    use SwitchButton::*;
 
-    let reports = [
-        report(&[A]),
-        report(&[B, Home]),
-        SwitchReport {
-            left_stick: StickPos { x: 0, y: 255 },
+    let mut reports = Vec::new();
+    for button in [
+        Y, B, A, X, L, R, Zl, Zr, Minus, Plus, LStick, RStick, Home, Capture,
+    ] {
+        reports.push(report(&[button]));
+    }
+    for hat in [
+        HatDir::Up,
+        HatDir::UpRight,
+        HatDir::Right,
+        HatDir::DownRight,
+        HatDir::Down,
+        HatDir::DownLeft,
+        HatDir::Left,
+        HatDir::UpLeft,
+        HatDir::Center,
+    ] {
+        reports.push(SwitchReport {
+            hat,
             ..SwitchReport::NEUTRAL
-        },
-        SwitchReport {
+        });
+    }
+    for (left_stick, right_stick) in [
+        (StickPos { x: 0, y: 0 }, StickPos { x: 255, y: 255 }),
+        (StickPos { x: 0, y: 255 }, StickPos { x: 255, y: 0 }),
+        (StickPos::CENTER, StickPos { x: 1, y: 254 }),
+    ] {
+        reports.push(SwitchReport {
+            left_stick,
+            right_stick,
             hat: HatDir::DownRight,
-            right_stick: StickPos { x: 255, y: 0 },
             ..SwitchReport::NEUTRAL
-        },
-    ];
+        });
+    }
+    let mut seed = 0x7f4a_7c15_u32;
+    for _ in 0..32 {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let buttons = [
+            Y, B, A, X, L, R, Zl, Zr, Minus, Plus, LStick, RStick, Home, Capture,
+        ]
+        .into_iter()
+        .enumerate()
+        .filter_map(|(bit, button)| ((seed >> (bit % 31)) & 1 != 0).then_some(button))
+        .collect();
+        let hat = [
+            HatDir::Up,
+            HatDir::UpRight,
+            HatDir::Right,
+            HatDir::DownRight,
+            HatDir::Down,
+            HatDir::DownLeft,
+            HatDir::Left,
+            HatDir::UpLeft,
+            HatDir::Center,
+        ][(seed as usize) % 9];
+        reports.push(SwitchReport {
+            buttons,
+            hat,
+            left_stick: StickPos {
+                x: seed as u8,
+                y: (seed >> 8) as u8,
+            },
+            right_stick: StickPos {
+                x: (seed >> 16) as u8,
+                y: (seed >> 24) as u8,
+            },
+        });
+    }
 
     for (index, held) in reports.into_iter().enumerate() {
-        for disconnected in [false, true] {
+        for fault in [
+            "release-write",
+            "active-write",
+            "disconnect-release",
+            "blocked-disconnect",
+            "idle-unplug",
+        ] {
             let (port, mock, generation) = connected();
             let lease = port.acquire().unwrap();
-            lease.send_report(held.clone()).unwrap();
-            if disconnected {
-                mock.set_disconnected(true);
-            } else {
-                mock.fail_next_write(io::Error::other("写入失败"));
+            match fault {
+                "release-write" => {
+                    lease.send_report(held.clone()).unwrap();
+                    mock.fail_next_write(io::Error::other("写入失败"));
+                    assert!(matches!(
+                        lease.release_with_deadline(limit()),
+                        NeutralReceipt::Failed { .. }
+                    ));
+                }
+                "active-write" => {
+                    mock.fail_next_write(io::Error::other("活动写失败"));
+                    assert!(matches!(
+                        lease.send_report(held.clone()),
+                        Err(ControllerError::WriteFailed(_))
+                    ));
+                }
+                "disconnect-release" => {
+                    lease.send_report(held.clone()).unwrap();
+                    mock.set_disconnected(true);
+                    assert!(matches!(
+                        lease.release_with_deadline(limit()),
+                        NeutralReceipt::Failed { .. }
+                    ));
+                    mock.set_disconnected(false);
+                }
+                "blocked-disconnect" => {
+                    let gate = mock.block_next_write();
+                    let pending = thread::scope(|scope| {
+                        let pending = scope.spawn(|| lease.send_report(held.clone()));
+                        assert!(gate.wait_until_entered(limit()));
+                        mock.set_disconnected(true);
+                        let result = pending.join().unwrap();
+                        mock.set_disconnected(false);
+                        result
+                    });
+                    assert_eq!(pending, Err(ControllerError::ControllerLost));
+                }
+                "idle-unplug" => {
+                    lease.send_report(held.clone()).unwrap();
+                    mock.set_disconnected(true);
+                    let mut output = port.subscribe_output();
+                    while output
+                        .next_until(limit())
+                        .is_some_and(|snapshot| snapshot.baud_rate.is_some())
+                    {}
+                    mock.set_disconnected(false);
+                }
+                _ => unreachable!(),
             }
-            assert!(matches!(
-                lease.release_with_deadline(limit()),
-                NeutralReceipt::Failed { .. }
-            ));
-            mock.set_disconnected(false);
+            drop(lease);
 
             let replacement = MockEasyConTransport::new();
             let next_generation = port
                 .connect_with(
-                    &format!("COM{index}{disconnected}"),
+                    &format!("COM{index}-{fault}"),
                     Box::new(replacement.clone()),
                 )
                 .unwrap();
             assert!(next_generation > generation);
+            let run = port.reserve_for_automation(next_generation).unwrap();
+            let action = run.acquire_neutral().unwrap();
+            action.release_neutral().unwrap();
             // SPEC-30: 组合输入和不同 I/O 故障都必须在新端点留下同一份完整中立帧。
-            assert_eq!(replacement.reports().last(), Some(&SwitchReport::NEUTRAL));
+            assert_eq!(
+                replacement.reports().last(),
+                Some(&SwitchReport::NEUTRAL),
+                "seed={index}, fault={fault}, held={held:?}"
+            );
         }
     }
 }
