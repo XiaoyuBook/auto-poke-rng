@@ -1184,26 +1184,56 @@ impl Shared {
                 }) => {
                     close(&mut active);
                     let result = handshake(transport.as_mut(), &port);
-                    let mut state = self.state.lock().unwrap();
-                    if state.output.connection_generation == generation {
-                        match result {
-                            Ok(baud_rate) => {
-                                state.output.baud_rate = Some(baud_rate);
-                                state.bump_revision();
-                                *done.0.lock().unwrap() = Some(Ok(()));
-                                active = Some(transport);
+                    match result {
+                        Ok(baud_rate) => {
+                            let current = self.state.lock().unwrap().output.connection_generation
+                                == generation;
+                            if current {
+                                // SPEC-LOCK: 实机断线重连后端点状态不可由主机内存代替；公告连接前必须让新端点收到完整归中帧。
+                                // SPEC-30: 归中使用完整中立报告，写失败按连接失败隔离端点，不得发布“已连接”。
+                                let neutral_result = transport
+                                    .write_all(
+                                        &SwitchReport::NEUTRAL.to_easycon_bytes(),
+                                        Instant::now() + SERIAL_TIMEOUT,
+                                    )
+                                    .map_err(io_error);
+                                let mut state = self.state.lock().unwrap();
+                                if state.output.connection_generation == generation {
+                                    match neutral_result {
+                                        Ok(()) => {
+                                            state.output.baud_rate = Some(baud_rate);
+                                            state.output.report = SwitchReport::NEUTRAL;
+                                            state.bump_revision();
+                                            *done.0.lock().unwrap() = Some(Ok(()));
+                                            active = Some(transport);
+                                            self.changed.notify_all();
+                                            continue;
+                                        }
+                                        Err(error) => {
+                                            *done.0.lock().unwrap() = Some(Err(error));
+                                            state.invalidate();
+                                        }
+                                    }
+                                }
                                 self.changed.notify_all();
-                                continue;
+                                drop(state);
+                                transport.close();
+                            } else {
+                                self.changed.notify_all();
+                                transport.close();
                             }
-                            Err(error) => {
+                        }
+                        Err(error) => {
+                            let mut state = self.state.lock().unwrap();
+                            if state.output.connection_generation == generation {
                                 *done.0.lock().unwrap() = Some(Err(error));
                                 state.invalidate();
                             }
+                            self.changed.notify_all();
+                            drop(state);
+                            transport.close();
                         }
                     }
-                    self.changed.notify_all();
-                    drop(state);
-                    transport.close();
                 }
                 Some(Job::Run {
                     generation,

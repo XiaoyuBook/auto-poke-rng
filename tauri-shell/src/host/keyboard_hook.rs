@@ -3051,7 +3051,7 @@ mod tests {
                 .unwrap();
             assert!(
                 f.transport
-                    .wait_for_reports(1, Instant::now() + Duration::from_secs(2))
+                    .wait_for_reports(2, Instant::now() + Duration::from_secs(2))
             );
             1
         });
@@ -3082,7 +3082,7 @@ mod tests {
                 let channel = port.manual_channel();
                 assert!(f.event(b'L', true, 1, false, BACKGROUND).0);
                 f.report_ends_in(
-                    1,
+                    2,
                     &SwitchReport {
                         buttons: vec![SwitchButton::A],
                         ..SwitchReport::NEUTRAL
@@ -3106,7 +3106,7 @@ mod tests {
                             .submit_keyboard_with_age(edge, MANUAL_INPUT_MAX_AGE)
                             .unwrap()
                     );
-                    f.report_ends_in(2 + n, &SwitchReport::NEUTRAL);
+                    f.report_ends_in(3 + n, &SwitchReport::NEUTRAL);
                 }
                 match handoff {
                     "lease" => {
@@ -3133,7 +3133,7 @@ mod tests {
                 );
                 if active {
                     f.report_ends_in(
-                        2 + repeats,
+                        3 + repeats,
                         &SwitchReport {
                             buttons: vec![SwitchButton::A],
                             ..SwitchReport::NEUTRAL
