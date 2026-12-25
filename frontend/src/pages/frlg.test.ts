@@ -673,7 +673,7 @@ describe('火红叶绿主窗 Esc 与页面停止（FR-74 / FR-87）', () => {
           'div',
           null,
           createElement(FrlgPage),
-          createElement(Modal, { title: '说明弹窗', onClose }, '内容'),
+          createElement(Modal, { title: '说明弹窗', onClose, children: '内容' }),
         )));
         request.mockClear();
         const event = Object.assign(new Event('keydown', { cancelable: true }), {
