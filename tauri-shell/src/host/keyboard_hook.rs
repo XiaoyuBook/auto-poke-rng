@@ -3030,6 +3030,7 @@ mod tests {
     #[test]
     fn keyboard_timeout_between_dispatch_check_and_submission_discards_the_old_key() {
         let mut f = Fixture::new();
+        let base = f.transport.reports().len();
         let port = f.state.port.clone().unwrap();
         let taps = port.subscribe_manual_tap();
         f.queue_key(b'L', true, false, 1, 1);
@@ -3051,7 +3052,7 @@ mod tests {
                 .unwrap();
             assert!(
                 f.transport
-                    .wait_for_reports(1, Instant::now() + Duration::from_secs(2))
+                    .wait_for_reports(base + 1, Instant::now() + Duration::from_secs(2))
             );
             1
         });
@@ -3078,11 +3079,12 @@ mod tests {
         for repeats in 1..=3 {
             for handoff in ["none", "lease", "reconnect", "previous-esc"] {
                 let mut f = Fixture::new();
+                let base = f.transport.reports().len();
                 let port = f.state.port.clone().unwrap();
                 let channel = port.manual_channel();
                 assert!(f.event(b'L', true, 1, false, BACKGROUND).0);
                 f.report_ends_in(
-                    1,
+                    base + 1,
                     &SwitchReport {
                         buttons: vec![SwitchButton::A],
                         ..SwitchReport::NEUTRAL
@@ -3106,7 +3108,7 @@ mod tests {
                             .submit_keyboard_with_age(edge, MANUAL_INPUT_MAX_AGE)
                             .unwrap()
                     );
-                    f.report_ends_in(2 + n, &SwitchReport::NEUTRAL);
+                    f.report_ends_in(base + 2 + n, &SwitchReport::NEUTRAL);
                 }
                 match handoff {
                     "lease" => {
@@ -3133,7 +3135,7 @@ mod tests {
                 );
                 if active {
                     f.report_ends_in(
-                        2 + repeats,
+                        base + 2 + repeats,
                         &SwitchReport {
                             buttons: vec![SwitchButton::A],
                             ..SwitchReport::NEUTRAL
