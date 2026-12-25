@@ -223,3 +223,42 @@ it('原版全部定点预设在目标卡片显示正确的保底 V 数', () => {
     expect(html, `#${species}`).toContain(none.includes(species) ? '无保底 V' : '保底 3V');
   }
 });
+
+// SPEC-02: 过场预留帧数随过场脚本在「过场与续搜」卡片中展开，0 禁用时常显警告，正数时仅在一处展示说明。
+it('过场预留帧数随过场脚本展开，按预留值区分警告与说明且不重复提示', () => {
+  const reserves = [0, 1, 500, 500_000, 2_147_483_647, 4_294_967_295];
+  const scripts = [undefined, null, '', '达克莱伊过场.txt', 'subdir/custom.ecs'] as const;
+  for (const [species, starterAuto] of [[493, false], [393, false], [393, true]] as const) {
+    const managed = starterAuto && species === 393;
+    for (const transition of scripts) {
+      for (const transitionReserve of reserves) {
+        const html = renderConfig({
+          target: { species, groups: [{ shiny: 'either' }] },
+          starterAuto,
+          scripts: transition === undefined ? {} : { transition },
+          transitionReserve,
+        });
+        const shown = !managed && Boolean(transition);
+        const tag = `sp=${species} starter=${starterAuto} script=${String(transition)} reserve=${transitionReserve}`;
+        expect(html.includes('id="hunt-transition-reserve"'), tag).toBe(shown);
+        expect(html.includes('aria-label="过场校正配置"'), tag).toBe(shown);
+        const extra = html.match(/data-tour="hunt-group-extra"[\s\S]*?<\/section>/)?.[0] ?? '';
+        expect(extra.length > 0, tag).toBe(!managed);
+        if (shown) {
+          expect(extra, tag).toContain('id="hunt-transition-reserve"');
+          expect(extra, tag).toContain(`value="${transitionReserve}"`);
+          expect(extra, tag).toContain('过场预留帧数');
+          const hint = huntTransitionHint(transitionReserve);
+          const hintOccurrences = extra.split(hint).length - 1;
+          // 简洁模式 HintIcon（tooltip）与行下说明（warn-t 或 hint-d）各一处，不在过场脚本槽再重复一份。
+          expect(hintOccurrences, tag).toBe(2);
+          expect(extra.includes(`<small class="warn-t">${hint}</small>`), tag).toBe(transitionReserve === 0);
+          expect(extra.includes(`<small class="hint-d">${hint}</small>`), tag).toBe(transitionReserve > 0);
+          expect(extra.includes(`<span class="why hint-d">${hint}</span>`), tag).toBe(false);
+        } else if (!managed) {
+          expect(extra, tag).toContain(`<span class="why hint-d">${huntTransitionHint(transitionReserve)}</span>`);
+        }
+      }
+    }
+  }
+});

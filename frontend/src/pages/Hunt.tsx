@@ -476,7 +476,7 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: 
             </div>
           </section>
 
-          {/* 过场与续搜：低频设置，和左侧眼睛识别逐行对齐。选了过场脚本才需要过场校正配置，开了逃跑续搜才选逃跑脚本。 */}
+          {/* 过场与续搜：低频设置，和左侧眼睛识别逐行对齐。选了过场脚本才展开过场预留帧数和过场校正配置，开了逃跑续搜才选逃跑脚本。 */}
           {!starter && (
             <section className="gsec" data-tour="hunt-group-extra">
               <h2 className="gsec-t">过场与续搜</h2>
@@ -485,9 +485,26 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: 
                   <div data-slot="transition" className={'slot ' + (slotMissing('transition') ? 'missing ' : '') + (focusSlot?.slot === 'transition' ? 'focus' : '')}>
                     <div className="lbl"><b>过场脚本</b>{slotMissing('transition') ? <span className="tag warn">缺少</span> : !byId('transition')?.required && <span className="tag req">可选</span>}</div>
                     <ScriptPicker value={cfg.scripts.transition} onChange={(v) => setScript('transition', v)} category="transition" autoOpen={focusSlot?.slot === 'transition' ? focusSlot.seq : undefined} missing={slotMissing('transition')} />
-                    <span className="why hint-d">{huntTransitionHint(cfg.transitionReserve)}</span>
+                    {!cfg.scripts.transition && <span className="why hint-d">{huntTransitionHint(cfg.transitionReserve)}</span>}
                   </div>
-                  {cfg.scripts.transition && <TransitionConfigSlot id={cfg.transitionConfigId} configs={seedCfgs} focusSeq={focusSlot?.slot === 'transitionConfig' ? focusSlot.seq : undefined} onSelect={(id) => set({ transitionConfigId: id || undefined })} />}
+                  {cfg.scripts.transition && (
+                    <>
+                      {/* SPEC-02: 过场预留帧数决定何时从普通过帧切换进过场脚本，随过场脚本一起在「过场与续搜」展开；0 禁用过场时常显警告。 */}
+                      <div className="lrow">
+                        <span className="lrow-k">
+                          <span className="lrow-l">
+                            <label htmlFor="hunt-transition-reserve">过场预留帧数</label>
+                            <HintIcon>{huntTransitionHint(cfg.transitionReserve)}</HintIcon>
+                          </span>
+                          {cfg.transitionReserve === 0
+                            ? <small className="warn-t">{huntTransitionHint(0)}</small>
+                            : <small className="hint-d">{huntTransitionHint(cfg.transitionReserve)}</small>}
+                        </span>
+                        <NumInput id="hunt-transition-reserve" className="soft" width={CTL_W} value={cfg.transitionReserve} min={0} max={4_294_967_295} step={10000} suffix="帧" onChange={(v) => set({ transitionReserve: Math.trunc(v) })} />
+                      </div>
+                      <TransitionConfigSlot id={cfg.transitionConfigId} configs={seedCfgs} focusSeq={focusSlot?.slot === 'transitionConfig' ? focusSlot.seq : undefined} onSelect={(id) => set({ transitionConfigId: id || undefined })} />
+                    </>
+                  )}
                   {/* SPEC-19: 未选脚本不触发逃跑，选中后才由正式预检校验脚本。 */}
                   <label className="lrow">
                     <span className="lrow-k">
@@ -578,7 +595,7 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved }: 
         onClose={() => setDelayOpen(false)}
         onSamplesChanged={() => setPreflightAttempt((value) => value + 1)}
         onChange={(next) => setCfg(applyHuntDelayUpdates(cfg, [{ species: cfg.target.species, starter, delay: next }]))} />}
-      {corrOpen && <CorrectionModal cfg={cfg} onClose={() => setCorrOpen(false)} onChange={(c) => set({ correction: c.correction, transitionReserve: c.transitionReserve })} />}
+      {corrOpen && <CorrectionModal cfg={cfg} onClose={() => setCorrOpen(false)} onChange={(correction) => set({ correction })} />}
     </div>
   );
 }
@@ -956,19 +973,17 @@ function TargetRunCard({ target, matched }: { target: HuntConfig['target']; matc
   );
 }
 
-function CorrectionModal({ cfg, onChange, onClose }: { cfg: HuntConfig; onChange: (c: Pick<HuntConfig, 'correction' | 'transitionReserve'>) => void; onClose: () => void }) {
+function CorrectionModal({ cfg, onChange, onClose }: { cfg: HuntConfig; onChange: (c: HuntConfig['correction']) => void; onClose: () => void }) {
   const [c, setC] = useState(cfg.correction);
-  const [res, setRes] = useState(cfg.transitionReserve);
   // SPEC-03/10：沿用原版整数输入范围。旧档可能保留更大的校正上限或 0 次，失焦不能改写这些值。
   const attemptsRange = (saved: number) => ({ min: Math.min(1, saved), max: Math.max(2_147_483_647, saved) });
   return (
-    <Modal title="校正与补救" onClose={onClose} width={480} footer={<><button className="btn ghost" onClick={onClose}>取消</button><button className="btn primary" onClick={() => { onChange({ correction: c, transitionReserve: res }); onClose(); }}>确定</button></>}>
+    <Modal title="校正与补救" onClose={onClose} width={480} footer={<><button className="btn ghost" onClick={onClose}>取消</button><button className="btn primary" onClick={() => { onChange(c); onClose(); }}>确定</button></>}>
       <div className="col" style={{ gap: 12 }}>
         <div className="field"><label htmlFor="hunt-correction-limit">校正帧数上限</label><NumInput id="hunt-correction-limit" value={c.maxAdv} min={0} max={Math.max(1_000_000, cfg.correction.maxAdv)} step={10000} suffix="帧" onChange={(v) => setC({ ...c, maxAdv: Math.trunc(v) })} /><span className="hint">普通过帧量超过上限时重测 Seed。过场后需补过帧且超限时直接进入下一轮。</span></div>
         <div className="field"><label htmlFor="hunt-correction-attempts">普通校正最多尝试</label><NumInput id="hunt-correction-attempts" value={c.attempts} {...attemptsRange(cfg.correction.attempts)} suffix="次" onChange={(v) => setC({ ...c, attempts: Math.trunc(v) })} /></div>
         <div className="field"><label>连续失败后</label><Seg value={c.onFail} onChange={(v) => setC({ ...c, onFail: v })} options={[{ v: 'reseed', l: '重测 Seed，留在本轮' }, { v: 'nextRound', l: '直接进入下一轮' }]} /></div>
         {c.onFail === 'reseed' && <div className="field"><label htmlFor="hunt-reseed-attempts">重测 Seed 最多</label><NumInput id="hunt-reseed-attempts" value={c.reseedAttempts} {...attemptsRange(cfg.correction.reseedAttempts)} suffix="次" onChange={(v) => setC({ ...c, reseedAttempts: Math.trunc(v) })} /><span className="hint">本轮只补救一次。连续 5 次测种失败仍会停机。</span></div>}
-        <div className="field"><label>过场预留帧数</label><NumInput value={res} min={0} step={10000} suffix="帧" onChange={setRes} /><span className="hint">{huntTransitionHint(res)}</span></div>
       </div>
     </Modal>
   );
