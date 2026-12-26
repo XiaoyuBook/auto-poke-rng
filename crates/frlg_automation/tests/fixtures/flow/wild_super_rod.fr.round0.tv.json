@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "route": "wild_super_rod",
+  "version": "fr",
+  "round": "round0",
+  "use_tv": true,
+  "wait_ms": {
+    "target_ms": null,
+    "tv_ms": 1000
+  },
+  "script_version": "0.0.3",
+  "corpus_sha256": "b4bef3a3fe178bb37eb6b66adada6bd1113a8f81d4efb8248143b1a62062f2e7",
+  "source_files": [
+    {
+      "path": "NS火叶全自动一键乱数2.0.ecs",
+      "sha256": "7e6b9b5013447bab9794ab9894bbf367c89b7741770cbfbe0837ab9bd802ea5a"
+    },
+    {
+      "path": "lib/15_获取_入口.ecs",
+      "sha256": "f5f97e66f286c2a8dcd00b1942598fab9d1aa69f1b08d453d3a345286d39e4d9"
+    },
+    {
+      "path": "lib/17_获取_野生目标.ecs",
+      "sha256": "12255947c499b75c78d5ac1622e4769267a1e3b4b88f5b292e3c51a7efdc2a93"
+    },
+    {
+      "path": "lib/18_获取_抓捕流程.ecs",
+      "sha256": "695119eff055742f371f7a2c4f4449a1c107b1a26d513dfc30ff531dc6ccb795"
+    },
+    {
+      "path": "lib/19_OCR_GEN3战斗场景名称.ecs",
+      "sha256": "fb689bcbbde84aee617cdba3cc00dafb24862e2fe1cd4aaf9a8bd8258caf0a2b"
+    },
+    {
+      "path": "lib/20_识图_抓捕对象名称识别.ecs",
+      "sha256": "0c16e5a4ffc39cb90769bdff2f537dea11d5fcba542490f7560fb9ba759ae22f"
+    }
+  ],
+  "simulated_inputs": [],
+  "events": [
+    {
+      "kind": "button",
+      "at_ms": 0,
+      "key": "X",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 50,
+      "key": "X",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 3050,
+      "key": "DOWN",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 3100,
+      "key": "DOWN",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 4100,
+      "key": "DOWN",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 4150,
+      "key": "DOWN",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 4650,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 4700,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 8200,
+      "key": "RIGHT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 8250,
+      "key": "RIGHT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 10750,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 10800,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 11300,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 11350,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 12350,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 12400,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 13400,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 13450,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 14450,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 14500,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 15500,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 15550,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 16550,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 16600,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 17600,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 17650,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 18650,
+      "key": "Y",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 18700,
+      "key": "Y",
+      "pressed": false
+    }
+  ]
+}
