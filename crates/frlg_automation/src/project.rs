@@ -216,10 +216,66 @@ impl RunOptions {
         if self.mystery_gift_enabled && self.frame_parity_scheme != 1 {
             return Err("当前存档开启神秘礼物，生成计划的有效帧奇偶必须为方案 1".into());
         }
-        reverse_expansion_values(self)?;
+        self.validate_reverse_expansion()?;
         // 关闭道具乱数时该值不写进脚本，但保存后会在重新开启时生效，所以同样检查（FR-38）。
         if !(1..=5).contains(&self.party_empty_slots) {
             return Err("队伍空位数量必须在 1-5 之间".into());
+        }
+        Ok(())
+    }
+
+    /// 独立校验反查扩窗与波克比窗口取值范围（`0..=i32::MAX`），不依赖脚本字面量类型。
+    fn validate_reverse_expansion(&self) -> Result<(), String> {
+        let check_int = |ecs_name: &str, field: &str, value: i64, neg_label: &str| {
+            if value < 0 {
+                return Err(format!(
+                    "{neg_label}不能为负数（字段 {field}，合法范围 0–{}）",
+                    i32::MAX
+                ));
+            }
+            if value > i64::from(i32::MAX) {
+                return Err(format!(
+                    "参数 ${ecs_name} 的值 {value} 超出脚本整数范围（绝对值不超过 {}）（字段 {field}，合法范围 0–{}）",
+                    i32::MAX,
+                    i32::MAX
+                ));
+            }
+            Ok(())
+        };
+        if let Some(expansion) = self.reverse_expansion {
+            if !(0..=3).contains(&expansion.layers) {
+                return Err(
+                    "反查扩窗层数必须在0-3之间（字段 options.reverseExpansion.layers）".into(),
+                );
+            }
+            const SEED: [&str; 3] = [
+                "扩窗第1层Seed容差",
+                "扩窗第2层Seed容差",
+                "扩窗第3层Seed容差",
+            ];
+            const FRAME: [&str; 3] = ["扩窗第1层帧半宽", "扩窗第2层帧半宽", "扩窗第3层帧半宽"];
+            for i in 0..3 {
+                check_int(
+                    SEED[i],
+                    "options.reverseExpansion.seedTolerances",
+                    expansion.seed_tolerances[i],
+                    "反查扩窗 Seed 容差",
+                )?;
+                check_int(
+                    FRAME[i],
+                    "options.reverseExpansion.frameHalfWidths",
+                    expansion.frame_half_widths[i],
+                    "反查扩窗帧半宽",
+                )?;
+            }
+        }
+        if let Some(width) = self.togepi_seed_reverse_frame_half_width {
+            check_int(
+                "波克比野生反查帧半宽",
+                "options.togepiSeedReverseFrameHalfWidth",
+                width,
+                "波克比 Seed 反查帧半宽",
+            )?;
         }
         Ok(())
     }

@@ -242,8 +242,14 @@ impl GamepadSink for EditorGamepad<'_> {
 
 // FRLG-01：两种工作都由同一个控制器租约和停止槽服务，原生校准不构造脚本或解释器。
 enum Work {
-    Script(Box<(ScriptBundle, ecs_runtime::ScriptProgram)>),
-    Calibration(Box<crate::frlg::native::Calibration>),
+    Script {
+        bundle: Box<(ScriptBundle, ecs_runtime::ScriptProgram)>,
+        frlg: Option<crate::frlg::FrlgScriptHooks>,
+    },
+    Calibration {
+        job: Box<crate::frlg::native::Calibration>,
+        hooks: crate::frlg::FrlgRunHooks,
+    },
 }
 
 enum Control {
@@ -649,15 +655,25 @@ impl CoreGateway {
         }
     }
 
-    /// 在交互工具槽中运行已编译的脚本包。`frlg` 为火红叶绿流程的附加能力：
+    /// 在交互工具槽中运行已编译的脚本包。`frlg` 为火红叶绿脚本流程的附加能力：
     /// `OCR` 内建函数、阶段标记监督，以及不接受热改的恢复；凭据来自 [`Self::begin_frlg_run`]。
     pub(crate) fn start_script_bundle(
         &self,
         bundle: ScriptBundle,
         program: ecs_runtime::ScriptProgram,
-        frlg: Option<(crate::frlg::FrlgRunHooks, FrlgTicket<'_>)>,
+        frlg: Option<(crate::frlg::FrlgScriptHooks, FrlgTicket<'_>)>,
     ) -> Result<(), GatewayError> {
-        self.start_work(Work::Script(Box::new((bundle, program))), frlg)
+        let (hooks, ticket) = match frlg {
+            Some((hooks, ticket)) => (Some(hooks), Some(ticket)),
+            None => (None, None),
+        };
+        self.start_work(
+            Work::Script {
+                bundle: Box::new((bundle, program)),
+                frlg: hooks,
+            },
+            ticket,
+        )
     }
 
     pub(crate) fn start_calibration(
@@ -666,20 +682,19 @@ impl CoreGateway {
         hooks: crate::frlg::FrlgRunHooks,
         ticket: FrlgTicket<'_>,
     ) -> Result<(), GatewayError> {
-        self.start_work(Work::Calibration(Box::new(job)), Some((hooks, ticket)))
+        self.start_work(
+            Work::Calibration {
+                job: Box::new(job),
+                hooks,
+            },
+            Some(ticket),
+        )
     }
 
-    fn start_work(
-        &self,
-        work: Work,
-        frlg: Option<(crate::frlg::FrlgRunHooks, FrlgTicket<'_>)>,
-    ) -> Result<(), GatewayError> {
-        let (frlg, mut ticket) = match frlg {
-            Some((hooks, ticket)) => (Some(hooks), Some(ticket)),
-            None => (None, None),
-        };
+    fn start_work(&self, work: Work, mut ticket: Option<FrlgTicket<'_>>) -> Result<(), GatewayError> {
+        let is_frlg = ticket.is_some();
         let frlg_run = ticket.as_ref().map(|ticket| ticket.run);
-        let pausable = frlg.is_none();
+        let pausable = !is_frlg;
         let (commands, receiver) = mpsc::channel();
         let gateway = self.clone();
         let (permit, lease, generation) = if let Some(ticket) = ticket.as_mut() {
@@ -720,7 +735,7 @@ impl CoreGateway {
             (permit, lease, generation)
         };
         let cancel = permit.cancel_token();
-        let name = if frlg.is_some() {
+        let name = if is_frlg {
             "frlg-script"
         } else {
             "editor-script"
@@ -754,9 +769,20 @@ impl CoreGateway {
             };
             // 入口先发布初始运行态，再允许第一条指令写手柄。
             drop(gateway.script.0.lock().unwrap());
-            gateway.run_editor_script(
-                permit, lease, work, generation, receiver, frlg, frlg_run, video,
-            )
+            match work {
+                Work::Calibration { job, hooks } => gateway.run_frlg_calibration(
+                    permit,
+                    lease,
+                    *job,
+                    hooks,
+                    generation,
+                    frlg_run,
+                    video.expect("火红叶绿已订阅视频"),
+                ),
+                Work::Script { bundle, frlg } => gateway.run_editor_script(
+                    permit, lease, *bundle, generation, receiver, frlg, frlg_run, video,
+                ),
+            }
         })?;
         let subscription = if ticket.is_some() {
             subscribed
@@ -852,15 +878,64 @@ impl CoreGateway {
         self.finish_script_worker(permit, state);
     }
 
+    /// 运行原生火红叶绿校准：只保留停止、手柄连接代与视频有效性检查，不引用脚本专用类型。
+    #[allow(clippy::too_many_arguments)]
+    fn run_frlg_calibration(
+        &self,
+        permit: InteractivePermit,
+        lease: ControllerLease,
+        job: crate::frlg::native::Calibration,
+        hooks: crate::frlg::FrlgRunHooks,
+        video_generation: u64,
+        frlg_run: Option<u64>,
+        video: crate::frlg::VideoWatch,
+    ) {
+        let cancel = permit.cancel_token();
+        let controller_generation = lease.token().connection_generation;
+        let frames = self.frames.as_ref();
+        // SPEC-LOCK：每次发键和识别前复核手柄连接代与当前 1080p 视频状态。
+        let guard = || -> Result<(), AdapterError> {
+            if self.controller.output().connection_generation != controller_generation {
+                let _ = cancel.cancel();
+                return Err(AdapterError {
+                    code: "CONTROLLER_LOST".into(),
+                    message: "伊机控连接已变化".into(),
+                });
+            }
+            if let Err(reason) = video
+                .check()
+                .and_then(|()| crate::frlg::check_video(frames, video_generation))
+            {
+                return Err(AdapterError {
+                    code: "VIDEO_UNAVAILABLE".into(),
+                    message: reason,
+                });
+            }
+            Ok(())
+        };
+        let host_stop = || frlg_run.is_some_and(|run| self.host.frlg_stop_requested(run));
+        let mut pad = LeaseGamepadSink::new(lease);
+        let mut gate = crate::frlg::RunGate::new(&cancel, &guard).with_host_stop(&host_stop);
+        let result = job.run(
+            self,
+            video_generation,
+            &mut gate,
+            &video,
+            &hooks.initialization,
+            &mut pad,
+        );
+        self.finish_frlg_stage(permit, pad, "原生校准", &gate, result);
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn run_editor_script(
         &self,
         permit: InteractivePermit,
         lease: ControllerLease,
-        work: Work,
+        script: (ScriptBundle, ecs_runtime::ScriptProgram),
         video_generation: u64,
         commands: mpsc::Receiver<Control>,
-        frlg: Option<crate::frlg::FrlgRunHooks>,
+        frlg: Option<crate::frlg::FrlgScriptHooks>,
         frlg_run: Option<u64>,
         video: Option<crate::frlg::VideoWatch>,
     ) {
@@ -915,29 +990,19 @@ impl CoreGateway {
         let mut pad = LeaseGamepadSink::new(lease);
         let mut finished_cleanly = false;
         // FR-30 / FR-63：火红叶绿的识图与 OCR 也过停止（含锁外宿主停止槽）与视频关卡，停止后立即中断。
-        let mut gate = crate::frlg::RunGate::new(&cancel, &guard).with_host_stop(&host_stop);
+        let gate = crate::frlg::RunGate::new(&cancel, &guard).with_host_stop(&host_stop);
         // FRLG-01 / SPEC-LOCK：沿用准备期的租约和停止槽。初始化失败独立于可选阶段监督，
         // 只有确认交接画面后才构造正式解释器，避免把初始化耗时计入时间轴。
         let initialization = frlg
             .as_ref()
             .and_then(|hooks| hooks.initialization.as_ref())
             .zip(video.as_ref());
-        let (mut bundle, program) = match work {
-            Work::Script(script) => {
-                if let Some((init, watch)) = initialization
-                    && let Err(error) =
-                        init.run(self, video_generation, &gate, watch, &mut pad, None)
-                {
-                    return self.finish_frlg_stage(permit, pad, "初始化", &gate, Err(error));
-                }
-                *script
-            }
-            Work::Calibration(job) => {
-                let (init, watch) = initialization.expect("校准已准备图像");
-                let result = job.run(self, video_generation, &mut gate, watch, init, &mut pad);
-                return self.finish_frlg_stage(permit, pad, "原生校准", &gate, result);
-            }
-        };
+        if let Some((init, watch)) = initialization
+            && let Err(error) = init.run(self, video_generation, &gate, watch, &mut pad, None)
+        {
+            return self.finish_frlg_stage(permit, pad, "初始化", &gate, Err(error));
+        }
+        let (mut bundle, program) = script;
         let labels = std::mem::take(&mut bundle.labels);
         let mut evaluator =
             VisionLabelEvaluator::new(self.frames.as_ref(), video_generation, &labels);

@@ -1,8 +1,33 @@
 //! FRLG-01：采集卡和主机每次恢复都可能有不同延迟。肩键跟随版权消失后的暗转，测量轮跟随标题。
-use super::{FRAME_HEIGHT, FRAME_WIDTH, FrlgBuiltins, frame_image, init};
+use super::{FRAME_HEIGHT, FRAME_WIDTH, FrlgBuiltins, RunGate, frame_image, init};
 use ecs_runtime::{AdapterError, ScriptValue};
 use frlg_automation::initialization::{Screen, vision};
 use std::time::{Duration, Instant};
+use video_hub::FrameHub;
+
+/// 原生开场与电视画面观察器：只依赖帧源、时钟和运行关卡，不依赖脚本外建接口或 OCR。
+pub(crate) struct StartupObserver<'a> {
+    hub: &'a dyn FrameHub,
+    clock: &'a dyn arbiter::Clock,
+    video_generation: u64,
+    gate: &'a RunGate<'a>,
+}
+
+impl<'a> StartupObserver<'a> {
+    pub(crate) fn new(
+        hub: &'a dyn FrameHub,
+        clock: &'a dyn arbiter::Clock,
+        video_generation: u64,
+        gate: &'a RunGate<'a>,
+    ) -> Self {
+        Self {
+            hub,
+            clock,
+            video_generation,
+            gate,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Signal {
@@ -137,6 +162,18 @@ impl FrlgBuiltins<'_> {
     }
 
     // FRLG-01：原生轮和兼容入口必须对同一采集边沿给出相同结论。
+    pub(super) fn observe_startup(
+        &self,
+        signal: Signal,
+        timeout: u64,
+    ) -> Result<bool, AdapterError> {
+        StartupObserver::new(self.hub, self.clock, self.video_generation, self.gate)
+            .observe_startup(signal, timeout)
+    }
+}
+
+impl StartupObserver<'_> {
+    // FRLG-01：按单调采集时钟等待开场或电视画面，同一帧只计数一次。
     pub(super) fn observe_startup(
         &self,
         signal: Signal,

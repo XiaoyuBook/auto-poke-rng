@@ -143,8 +143,13 @@ impl PlanStore {
     }
 }
 
-/// 运行火红叶绿工程时的附加能力。
+/// 运行原生火红叶绿流程时的附加能力（不含脚本阶段监督和预校准）。
 pub(crate) struct FrlgRunHooks {
+    pub(crate) initialization: init::Initialization,
+}
+
+/// 运行旧版火红叶绿脚本工程时的附加能力。
+pub(crate) struct FrlgScriptHooks {
     pub(crate) initialization: Option<init::Initialization>,
     supervision: bool,
     /// 开启“命中后更新预校准”时的记录文件与本次上下文。
@@ -160,7 +165,7 @@ pub(crate) struct Precalibration {
     pub(crate) target_shiny: Option<u16>,
 }
 
-impl FrlgRunHooks {
+impl FrlgScriptHooks {
     pub(crate) fn session(&self) -> FrlgSession {
         FrlgSession {
             supervisor: StageSupervisor::new(self.supervision),
@@ -827,20 +832,19 @@ struct PackageCommand {
     package_dir: String,
 }
 
-/// 首键前检查解析出的方案与预校准上下文（不读取脚本包目录）。
+/// 首键前检查解析出的方案（不读取脚本包目录和预校准文件）。
 struct PreparedPlan {
     plan: frlg_rng::planner::PlanResult,
     package: PathBuf,
     summary: PlanSummary,
     options: RunOptions,
-    /// 开启“命中后更新预校准”时的记录文件、上下文、作用域与已存记录。
-    precalibration: Option<LoadedPrecalibration>,
 }
 
 /// 通过首键前全部检查与编译的运行材料；`frlg.run` 直接落盘并运行这份已校验快照（FR-49）。
 struct Admission {
     initialization: Option<init::Initialization>,
     prepared: PreparedPlan,
+    precalibration: Option<LoadedPrecalibration>,
     report: PackageReport,
     texts: ProjectTexts,
     bundle: ecs_runtime::ScriptBundle,
@@ -1504,26 +1508,33 @@ impl CoreGateway {
                 ));
             }
         }
-        let precalibration = if options.update_precalibration {
-            let context = Context::for_run(&summary, &options, command.entry)
-                .map_err(|reason| GatewayError::coded("INVALID_REQUEST", reason))?;
-            let scope = FrameScope::for_plan(&summary, &options)
-                .map_err(|reason| GatewayError::coded("INVALID_REQUEST", reason))?;
-            let store = Store::new(self.frlg_dir().join("precalibration.json"));
-            let loaded = store
-                .read(&context, &scope)
-                .map_err(|reason| GatewayError::coded("PRECALIBRATION_INVALID", reason))?;
-            Some((store, context, scope, loaded))
-        } else {
-            None
-        };
         Ok(PreparedPlan {
             plan,
             package: PathBuf::from(&command.package_dir),
             summary,
             options,
-            precalibration,
         })
+    }
+
+    /// 仅脚本入口使用：开启“命中后更新预校准”时读取预校准记录。
+    fn load_precalibration(
+        &self,
+        summary: &PlanSummary,
+        options: &RunOptions,
+        entry: Entry,
+    ) -> Result<Option<LoadedPrecalibration>, GatewayError> {
+        if !options.update_precalibration {
+            return Ok(None);
+        }
+        let context = Context::for_run(summary, options, entry)
+            .map_err(|reason| GatewayError::coded("INVALID_REQUEST", reason))?;
+        let scope = FrameScope::for_plan(summary, options)
+            .map_err(|reason| GatewayError::coded("INVALID_REQUEST", reason))?;
+        let store = Store::new(self.frlg_dir().join("precalibration.json"));
+        let loaded = store
+            .read(&context, &scope)
+            .map_err(|reason| GatewayError::coded("PRECALIBRATION_INVALID", reason))?;
+        Ok(Some((store, context, scope, loaded)))
     }
 
     /// 检查脚本包目录 `root`（资格检查为源目录，`frlg.run` 为本次独占快照目录）并生成、
@@ -1533,6 +1544,7 @@ impl CoreGateway {
         root: &Path,
         entry: Entry,
         prepared: PreparedPlan,
+        precalibration: Option<LoadedPrecalibration>,
         ticket: Option<&crate::script::FrlgTicket<'_>>,
     ) -> Result<Admission, GatewayError> {
         let mut report = check_package(root);
@@ -1557,8 +1569,7 @@ impl CoreGateway {
             entry,
             &prepared.summary,
             &prepared.options,
-            prepared
-                .precalibration
+            precalibration
                 .as_ref()
                 .map(|(_, context, scope, loaded)| (context, scope, loaded.as_ref())),
         )
@@ -1601,6 +1612,7 @@ impl CoreGateway {
         Ok(Admission {
             initialization,
             prepared,
+            precalibration,
             report,
             texts,
             bundle,
@@ -1614,8 +1626,10 @@ impl CoreGateway {
         if command.native_calibration {
             return native::prepare(&prepared).map(|_| ());
         }
+        let precalibration =
+            self.load_precalibration(&prepared.summary, &prepared.options, command.entry)?;
         let package = prepared.package.clone();
-        self.check_and_compile(&package, command.entry, prepared, None)
+        self.check_and_compile(&package, command.entry, prepared, precalibration, None)
             .map(|_| ())
     }
 
@@ -1685,6 +1699,8 @@ impl CoreGateway {
             };
             return self.run_calibration(ticket, prepared, mode);
         }
+        let precalibration =
+            self.load_precalibration(&prepared.summary, &prepared.options, command.entry)?;
         #[cfg(test)]
         if let Some(hook) = self.frlg.read_package_hook.lock().unwrap().take() {
             hook(self);
@@ -1723,13 +1739,19 @@ impl CoreGateway {
                         package,
                         summary,
                         options,
-                        precalibration,
                     },
+                precalibration,
                 report,
                 texts,
                 bundle,
                 program,
-            } = self.check_and_compile(&out, command.entry, prepared, Some(&ticket))?;
+            } = self.check_and_compile(
+                &out,
+                command.entry,
+                prepared,
+                precalibration,
+                Some(&ticket),
+            )?;
             ticket.check_alive()?;
             let plan_json = plan.to_json().map_err(plan_error)?;
             let project = write_frozen_project(
@@ -1752,7 +1774,7 @@ impl CoreGateway {
                 hook(self);
             }
             ticket.check()?;
-            let hooks = FrlgRunHooks {
+            let hooks = FrlgScriptHooks {
                 initialization,
                 supervision: command.supervision,
                 precalibration: precalibration.clone().map(|(store, context, scope, _)| {
@@ -1999,7 +2021,7 @@ mod tests {
         };
         let store = Store::new(dir.join("precalibration.json"));
         let scope = FrameScope::for_run(&RunOptions::default()).unwrap();
-        let hooks = FrlgRunHooks {
+        let hooks = FrlgScriptHooks {
             initialization: None,
             supervision: false,
             precalibration: Some(Precalibration {
@@ -2040,7 +2062,7 @@ mod tests {
                 for video in [false, true] {
                     for clean in [false, true] {
                         for cancelled in [false, true] {
-                            let hooks = FrlgRunHooks {
+                            let hooks = FrlgScriptHooks {
                                 initialization: None,
                                 supervision: true,
                                 precalibration: None,
@@ -2151,7 +2173,7 @@ mod tests {
             Self { dir, gateway }
         }
 
-        fn start(&self, text: &str, hooks: FrlgRunHooks) -> Result<(), GatewayError> {
+        fn start(&self, text: &str, hooks: FrlgScriptHooks) -> Result<(), GatewayError> {
             let project = self.dir.join(format!("p{}", crate::wall_ms()));
             fs::create_dir_all(project.join("lib")).unwrap();
             fs::write(project.join("main.ecs"), text).unwrap();
@@ -2219,8 +2241,8 @@ mod tests {
         }
     }
 
-    fn hooks(supervision: bool) -> FrlgRunHooks {
-        FrlgRunHooks {
+    fn hooks(supervision: bool) -> FrlgScriptHooks {
+        FrlgScriptHooks {
             initialization: None,
             supervision,
             precalibration: None,
@@ -2478,10 +2500,11 @@ mod tests {
                     gateway.stop_frlg_current();
                 }));
             }
-            let mut run = hooks(false);
             let mut init = init::unknown_screen_fixture(&rig.dir);
             init.already_at_map = true;
-            run.initialization = Some(init);
+            let run = FrlgRunHooks {
+                initialization: init,
+            };
             let ticket = rig.gateway.begin_frlg_run().unwrap();
             rig.gateway
                 .start_calibration(native::blocked_launch(&rig.dir), run, ticket)
@@ -3066,7 +3089,7 @@ mod tests {
                 .count();
             rig.start(
                 &text,
-                FrlgRunHooks {
+                FrlgScriptHooks {
                     initialization: None,
                     supervision: true,
                     precalibration: Some(Precalibration {
@@ -3230,7 +3253,7 @@ mod tests {
         })
     }
 
-    fn precalibration_hooks(rig: &Rig, supervision: bool) -> (FrlgRunHooks, Store) {
+    fn precalibration_hooks(rig: &Rig, supervision: bool) -> (FrlgScriptHooks, Store) {
         let store = Store::new(rig.dir.join("precalibration.json"));
         let context = Context {
             game: "fr",
@@ -3240,7 +3263,7 @@ mod tests {
             kind: Kind::Wild,
             seed_startup_scheme: 0,
         };
-        let hooks = FrlgRunHooks {
+        let hooks = FrlgScriptHooks {
             initialization: None,
             supervision,
             precalibration: Some(Precalibration {
