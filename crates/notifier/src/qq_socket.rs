@@ -270,7 +270,7 @@ fn transport_error(error: ureq::Error) -> NotificationError {
 pub(crate) fn binding_timeout() -> NotificationError {
     NotificationError::new(
         "qq_binding_timeout",
-        "绑定超时，请重新绑定并发送当前验证码。",
+        "绑定超时，请重新绑定并发送新的绑定码。",
     )
 }
 

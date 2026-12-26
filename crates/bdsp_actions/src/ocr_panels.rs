@@ -111,15 +111,19 @@ pub enum PanelOcrError {
 impl fmt::Display for PanelOcrError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Cancelled => f.write_str("面板识别已取消"),
-            Self::InvalidRegion(region) => write!(f, "识别区域无效：{region:?}"),
-            Self::Video(error) => write!(f, "读取识别画面失败：{error}"),
-            Self::Image(error) => write!(f, "裁剪识别画面失败：{error}"),
-            Self::Ocr(error) => write!(f, "OCR 失败：{error}"),
-            Self::TimedOut => f.write_str("等待面板画面超时"),
+            Self::Cancelled => f.write_str("识别已取消"),
+            Self::InvalidRegion(region) => write!(
+                f,
+                "识别区域超出画面：左上角 {}, {}，宽 {}，高 {}",
+                region.x, region.y, region.w, region.h
+            ),
+            Self::Video(error) => write!(f, "未能取得识别所需的画面：{error}"),
+            Self::Image(error) => write!(f, "未能裁剪识别画面：{error}"),
+            Self::Ocr(error) => write!(f, "OCR 识别失败：{error}"),
+            Self::TimedOut => f.write_str("等待面板画面超时，请核对游戏停留的页面"),
             Self::StaleFrame => f.write_str("未取得较新的识别画面"),
-            Self::VideoChanged => f.write_str("面板识别期间视频源已改变"),
-            Self::Navigation(error) => write!(f, "切换到能力页失败：{error}"),
+            Self::VideoChanged => f.write_str("识别期间视频源已更换"),
+            Self::Navigation(error) => write!(f, "未能翻至能力页：{error}"),
             Self::StatsUnreadable => f.write_str("连续三次未识别到完整的六项能力值"),
         }
     }

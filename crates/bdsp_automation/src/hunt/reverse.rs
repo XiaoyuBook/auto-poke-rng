@@ -37,7 +37,7 @@ impl HuntRound<'_, '_, '_> {
         let engine = self
             .ctx
             .ocr
-            .ok_or_else(|| WorkflowFailure::script("反查需要 OCR 引擎"))?;
+            .ok_or_else(|| WorkflowFailure::script("反查由 OCR 识别，引擎尚未就绪"))?;
         let cancelled = || self.ctx.check().is_err();
         let panel = PanelOcr::new(engine.as_ref(), OCR_MIN_CONFIDENCE, &cancelled)
             .map_err(WorkflowFailure::script)?;
@@ -77,7 +77,7 @@ impl HuntRound<'_, '_, '_> {
                     Ok(hits) => Ok((!hits.is_empty()).then_some(hits)),
                     Err(error) => {
                         lookup_error =
-                            Some(WorkflowFailure::script(format!("定点反查失败：{error:?}")));
+                            Some(WorkflowFailure::script(format!("反查计算失败：{error}")));
                         Err(PanelOcrError::StatsUnreadable)
                     }
                 }
@@ -97,7 +97,7 @@ impl HuntRound<'_, '_, '_> {
                 Ok((self.apply_reverse(selection, &hits)?, confirmed))
             }
             Err(error) => {
-                self.warning(format!("未读到可反查的双页面板：{error}"))?;
+                self.warning(format!("未能读齐反查所需的两页资料：{error}"))?;
                 Ok((self.apply_reverse(selection, &[])?, false))
             }
         }
@@ -223,13 +223,13 @@ impl HuntRound<'_, '_, '_> {
             return Ok(None);
         }
         if let Err(error) = delay_saved {
-            self.warning(format!("无法保存反查 Delay：{}", error.message))?;
+            self.warning(format!("反查所得 delay 未能保存：{}", error.message))?;
         }
         let mut report = Terminal::new(
             StopCode::ReverseGuard,
             RoundOutcome::ReverseGuard,
-            "反查唯一候选为闪光",
-            "已停止自动流程。请人工确认，并检查 OCR 判闪阈值。",
+            "反查唯一匹配为闪光",
+            "自动流程已停止。请于游戏内确认，并核对判闪阈值。",
         );
         report.candidate_ids = candidate_ids;
         report.candidate_refs = refs;

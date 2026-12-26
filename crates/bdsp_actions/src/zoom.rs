@@ -41,8 +41,8 @@ impl fmt::Display for ZoomError {
         match self {
             Self::Action(err) => err.fmt(f),
             Self::Ocr(err) => err.fmt(f),
-            Self::StillZoomed => f.write_str("双 HOME 后仍检测到缩放模式"),
-            Self::VerificationTimedOut => f.write_str("双 HOME 后未收到缩放复验帧"),
+            Self::StillZoomed => f.write_str("连按两次 HOME 后，画面仍处于放大状态"),
+            Self::VerificationTimedOut => f.write_str("连按两次 HOME 后，未收到用于复核的画面"),
         }
     }
 }

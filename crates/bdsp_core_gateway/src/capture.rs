@@ -91,7 +91,7 @@ impl CaptureConfigRequest {
                 if self.test {
                     save_before_probe_error()
                 } else {
-                    GatewayError::new("请选择 Seed 配置。")
+                    GatewayError::new("请选择测种配置。")
                 }
             })
     }
@@ -170,7 +170,7 @@ impl CoreGateway {
                     parse_seed_word(&request.seed1)?,
                 );
                 if seed == SeedPair64(0, 0) {
-                    return Err(GatewayError::new("Seed 不能全为零。"));
+                    return Err(GatewayError::new("Seed 不可全为零。"));
                 }
                 let npc_mode = if request.config.test {
                     // 试测在读盘后按保存的 onePkNpc 决定眨眼模式。
@@ -267,11 +267,11 @@ impl CoreGateway {
         let template_size = seed.template_size;
         // SPEC-15: 两类模板都允许闭区间配置。匹配分数下界只判闭眼，空区间仍可启动采集。
         if !(0.0..=1.0).contains(&seed.config.threshold) {
-            return Err(GatewayError::new("匹配阈值须在 0 到 1 之间（含端点）。"));
+            return Err(GatewayError::new("匹配阈值须为 0 至 1。"));
         }
         // SPEC-15: 手动采集和试测检查同一份保存尺寸，识别区越界要在申请采集槽或发键前报错。
         if !vision_rect(region).fits(frame.width, frame.height) {
-            return Err(GatewayError::new("识别区域须完整放入当前视频画面"));
+            return Err(GatewayError::new("眼睛范围须完整位于当前画面之内"));
         }
         // SPEC-15: 逐边比较模板与识别区的原始像素，同尺寸恰好可以匹配。
         for (axis, template, search) in [
@@ -280,15 +280,14 @@ impl CoreGateway {
         ] {
             if template > search {
                 return Err(GatewayError::new(format!(
-                    "眼睛模板{axis} {template} 像素大于识别区域{axis} {search} 像素"
+                    "眼睛模板的{axis}（{template} 像素）大于眼睛范围的{axis}（{search} 像素）"
                 )));
             }
         }
         let npc = if matches!(mode, Mode::Tid) {
             0
         } else {
-            u8::try_from(seed.config.npc)
-                .map_err(|_| GatewayError::new("NPC 数必须在 0–255 之间。"))?
+            u8::try_from(seed.config.npc).map_err(|_| GatewayError::new("NPC 数须为 0 至 255。"))?
         };
         let total = match (mode, correction.map(|value| value.npc_mode)) {
             (Mode::Seed, _) => 40,
@@ -341,17 +340,17 @@ impl CoreGateway {
                 self.set_capture_overlay(generation, Some(&seed));
             }
         }
-        let entry = if test { "配置试测" } else { "手动" };
+        let entry = if test { "试测：" } else { "" };
         let action = match mode {
-            Mode::Seed => "主角测种",
-            Mode::Tid => "小卡比兽测种",
+            Mode::Seed => "测种",
+            Mode::Tid => "TID 测种",
             Mode::Correction => "校正",
         };
         let mut log = LogMessage::new(
             wall_ms(),
             LogLevel::Info,
             "capture",
-            format!("{entry}{action}开始（0/{total} 眨）"),
+            format!("{entry}{action}开始，须记录 {total} 次眨眼"),
         );
         log.context = BTreeMap::from([
             ("mode".into(), json!(mode)),
@@ -518,14 +517,14 @@ impl CoreGateway {
             (
                 "stopped",
                 ("cancelled", "停止"),
-                "已停止捕获，保留上次成功的 Seed。".to_owned(),
+                "测种已停止，仍保留上次求得的 Seed。".to_owned(),
                 None,
             )
         } else if self.frames.generation() != generation {
             (
                 "failed",
-                ("sourceChanged", "视频源切换"),
-                "视频源已断开或切换，本次捕获已停止。".to_owned(),
+                ("sourceChanged", "视频源更换"),
+                "视频源已断开或更换，本次测种已停止。".to_owned(),
                 None,
             )
         } else if let Some(error) = virtual_fault() {
@@ -545,9 +544,9 @@ impl CoreGateway {
                         measured_at: wall_ms().saturating_sub(age_ms),
                     };
                     let message = match mode {
-                        Mode::Seed => "Seed 捕获成功".to_owned(),
-                        Mode::Tid => "TID/SID 测种成功".to_owned(),
-                        Mode::Correction => format!("校正成功，当前 Adv {}", anchor.advances),
+                        Mode::Seed => "已求得 Seed".to_owned(),
+                        Mode::Tid => "已求得 Seed".to_owned(),
+                        Mode::Correction => format!("校正完成，当前 Adv {}", anchor.advances),
                     };
                     ("success", ("complete", "完成"), message, Some(accepted))
                 }
@@ -584,7 +583,7 @@ impl CoreGateway {
         } else {
             LogLevel::Info
         };
-        log.summary = format!("{entry}{action}（{stage_label}，{done}/{total} 眨）：{message}");
+        log.summary = format!("{entry}{action}（{stage_label}，{done}/{total}）：{message}");
         log.context.insert("status".into(), json!(status));
         log.context.insert("stage".into(), json!(stage));
         log.context.insert("done".into(), json!(done));
@@ -624,9 +623,9 @@ impl CoreGateway {
         error: &controller_port::ControllerError,
     ) {
         let message = match blink {
-            Some(0) => format!("采集前唤醒画面失败：{error}"),
-            Some(blink) => format!("第 {blink} 眨保活失败：{error}"),
-            None => format!("保活无法占用控制器：{error}"),
+            Some(0) => format!("采集前未能唤醒画面：{error}"),
+            Some(blink) => format!("第 {blink} 次眨眼时保活失败：{error}"),
+            None => format!("保活未能取得手柄控制权：{error}"),
         };
         let mut warning = LogMessage::new(wall_ms(), LogLevel::Warn, "capture", &message);
         warning.context = BTreeMap::from([
@@ -663,7 +662,7 @@ impl CoreGateway {
         let accepted = state
             .accepted
             .filter(|accepted| accepted.generation == self.frames.generation())
-            .ok_or_else(|| GatewayError::new("请先成功测种或校正。"))?;
+            .ok_or_else(|| GatewayError::new("请先完成测种或校正。"))?;
         if state.live.is_some() {
             return Ok(());
         }
@@ -703,7 +702,9 @@ impl CoreGateway {
 pub(crate) fn interactive_admission_error(error: arbiter::AdmissionError) -> GatewayError {
     use arbiter::AdmissionError;
     match error {
-        AdmissionError::Closed => GatewayError::coded("SHUTTING_DOWN", "业务入口正在排空。"),
+        AdmissionError::Closed => {
+            GatewayError::coded("SHUTTING_DOWN", "程序正在关闭，不再接受新的任务。")
+        }
         AdmissionError::AutomationBusy | AdmissionError::InteractiveBusy => {
             GatewayError::coded("TOOL_BUSY", "已有任务正在运行，请停止后重试。")
         }
@@ -725,7 +726,7 @@ fn correction_advance_mode(mode: NpcMode, npc: u8) -> AdvanceMode {
 fn parse_seed_word(value: &str) -> Result<u64, GatewayError> {
     if value.is_empty() || value.len() > 16 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(GatewayError::new(
-            "Seed0 和 Seed1 必须分别是 1–16 位十六进制数。",
+            "Seed0 与 Seed1 均须为 1 至 16 位十六进制数。",
         ));
     }
     u64::from_str_radix(value, 16).map_err(GatewayError::from_error)

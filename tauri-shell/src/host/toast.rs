@@ -35,7 +35,7 @@ impl<R: Runtime> ToastSink for WindowsToastSink<R> {
             .title(&event.title)
             .body(&event.detail)
             .show()
-            .map_err(|_| NotificationError::new("toast_show", "无法提交系统通知。"))
+            .map_err(|_| NotificationError::new("toast_show", "系统通知未能送出。"))
     }
 }
 

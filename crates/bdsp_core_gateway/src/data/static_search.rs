@@ -122,7 +122,7 @@ impl StaticFilter {
                 .map_err(GatewayError::new)?;
         let ability = match filter.ability {
             Some(AbilityFilter::Index(index @ 0..=2)) => Some(index),
-            Some(AbilityFilter::Index(_)) => return Err(GatewayError::new("特性槽超出范围")),
+            Some(AbilityFilter::Index(_)) => return Err(GatewayError::new("特性序号超出范围")),
             _ => None,
         };
         let gender = match filter.gender.unwrap_or(GenderFilter::Any) {
@@ -184,7 +184,7 @@ impl StaticScan {
             || query.offset > 1_000_000
             || query.groups.len() > 32
         {
-            return Err(GatewayError::new("定点范围、Offset 或筛选组数超出上限"));
+            return Err(GatewayError::new("定点数据的范围、偏移或筛选组数超出上限"));
         }
         let seed = seed_pair(&query.seed0, &query.seed1)?;
         let version = match query.profile.version {
@@ -194,7 +194,7 @@ impl StaticScan {
             None => GameVersion::Sp,
         };
         let encounter = *species::encounter(query.species, version)
-            .ok_or_else(|| GatewayError::new("当前游戏版本不包含该定点目标"))?;
+            .ok_or_else(|| GatewayError::new("当前版本没有此宝可梦的定点数据"))?;
         let profile = TrainerProfile {
             version,
             tid: query.profile.tid.unwrap_or(12345),
@@ -206,7 +206,7 @@ impl StaticScan {
             .map(|text| {
                 let text = text.trim();
                 if text.len() != 8 || !text.bytes().all(|ch| ch.is_ascii_hexdigit()) {
-                    return Err(GatewayError::new("精确 PID 必须为 8 位十六进制字符"));
+                    return Err(GatewayError::new("PID 须为 8 位十六进制数"));
                 }
                 let pid = u32::from_str_radix(text, 16).map_err(GatewayError::from_error)?;
                 profile_wire["pid"] = json!(format!("{pid:08X}"));
@@ -222,9 +222,9 @@ impl StaticScan {
             "cuteCharm" => match query.lead_gender.as_deref().unwrap_or("female") {
                 "male" => Lead::CuteCharmMale,
                 "female" => Lead::CuteCharmFemale,
-                _ => return Err(GatewayError::new("迷人之躯领队性别无效")),
+                _ => return Err(GatewayError::new("迷人之躯的队首性别无效")),
             },
-            _ => return Err(GatewayError::new("定点领队选项无效")),
+            _ => return Err(GatewayError::new("队首选项无效")),
         };
         let common = StaticFilter::new(&query.filter)?;
         let groups = query
@@ -531,7 +531,7 @@ impl CoreGateway {
             let rows = match generator::generate_static_prefiltered(&request, prefilter, None) {
                 Ok(rows) => rows,
                 Err(error) => {
-                    failure = Some(format!("定点查询失败：{error:?}"));
+                    failure = Some(format!("定点数据查询失败：{error}"));
                     break;
                 }
             };
@@ -583,7 +583,7 @@ impl CoreGateway {
             } else if overflow {
                 let guidance = "请缩小范围或收紧筛选条件。";
                 event["error"] = json!(format!(
-                    "匹配结果超过 5,000,000 条，本次查询未保留结果。{guidance}"
+                    "候选超过 5,000,000 只，本次结果未予保留。{guidance}"
                 ));
                 event["errorDetails"] = json!({"code": "STATIC_RESULT_CAP_EXCEEDED", "limit": STATIC_LIMIT, "guidance": guidance});
             } else if let Some(error) = failure {

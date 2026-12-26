@@ -241,7 +241,7 @@ fn starter_preflight_distinguishes_77_from_78_and_rejects_bad_filters() {
     };
     assert!(hunt_preflight(&check).ready());
     // SPEC-08：本次提交里其他物种的非法托管更新也要让 Delay 检查项缺失，并原样展示定位说明。
-    let issue = "图鉴 390 的御三家托管 Delay 更新无效";
+    let issue = "编号 390 的御三家 delay 设定无效";
     check.delay_update_issue = Some(issue.into());
     let result = hunt_preflight(&check);
     assert!(result.items.iter().any(|item| item.id == "delay"

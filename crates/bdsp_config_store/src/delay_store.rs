@@ -81,7 +81,9 @@ impl Default for DelayStrategyConfig {
 impl DelayStrategyConfig {
     pub(crate) fn validate(&self) -> Result<(), StoreError> {
         if self.window_size == 0 || !(self.ewma_alpha > 0.0 && self.ewma_alpha <= 1.0) {
-            return Err(invalid("Delay 窗口至少为 1 轮，EMA 系数须在 (0, 1] 内。"));
+            return Err(invalid(
+                "delay 窗口至少为 1 轮，平滑系数须大于 0 且不超过 1。",
+            ));
         }
         Ok(())
     }
@@ -208,7 +210,7 @@ impl DelayStore {
     fn load(path: PathBuf) -> Result<Self, StoreError> {
         let stamp = Self::stamp(&path)?;
         let document = Self::read_document(&path)
-            .map_err(|e| invalid(format!("Delay 校准库无效，请先备份原文件后重新配置：{e}")))?;
+            .map_err(|e| invalid(format!("delay 样本库无效，请先备份原文件后重新配置：{e}")))?;
         Ok(Self {
             path,
             document,
@@ -224,7 +226,7 @@ impl DelayStore {
                 ..Document::default()
             });
         if document.version != 1 {
-            return Err(invalid("不支持此 Delay 校准库版本。"));
+            return Err(invalid("不支持此版本的 delay 样本库。"));
         }
         for (&species, baseline) in &mut document.legacy_baselines {
             validate_species(species)?;
@@ -302,7 +304,7 @@ impl DelayStore {
             .map_or(1, |baseline| baseline.next_round_number);
         let round_number = first
             .checked_add(self.mode_samples(species, mode).len() as u64)
-            .ok_or_else(|| invalid("Delay 校准轮号已超出可表示范围。"))?;
+            .ok_or_else(|| invalid("delay 样本的轮号已超出可表示范围。"))?;
         let mut sample = DelaySample {
             candidates,
             observed_at,
@@ -495,7 +497,7 @@ fn validate_mode(species: u32, mode: &str) -> Result<(), StoreError> {
         || mode.trim() != mode
         || mode.chars().any(char::is_control)
     {
-        return Err(invalid("Delay 模式键为空、过长或包含非法字符。"));
+        return Err(invalid("delay 模式键为空、过长或含非法字符。"));
     }
     Ok(())
 }
@@ -508,7 +510,7 @@ fn normalize_baseline(baseline: &mut LegacyBaseline) -> Result<(), StoreError> {
     let mut previous = 0;
     for sample in &mut baseline.samples {
         if sample.round_number <= previous {
-            return Err(invalid("存量 Delay 样本轮号必须为正整数且严格递增。"));
+            return Err(invalid("已有 delay 样本的轮号须为正整数且严格递增。"));
         }
         sample.normalize()?;
         previous = sample.round_number;
@@ -516,7 +518,7 @@ fn normalize_baseline(baseline: &mut LegacyBaseline) -> Result<(), StoreError> {
     baseline.next_round_number = baseline.next_round_number.max(
         previous
             .checked_add(1)
-            .ok_or_else(|| invalid("存量 Delay 轮号已超出可表示范围。"))?,
+            .ok_or_else(|| invalid("已有 delay 样本的轮号超出可表示范围。"))?,
     );
     Ok(())
 }

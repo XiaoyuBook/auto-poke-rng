@@ -1,6 +1,8 @@
 use super::candidate::{lexicon_index, rng_filter};
 use crate::{
-    ports::WorkflowFailure, preflight::uses_teleport_slot, scripts::FrozenScripts,
+    ports::WorkflowFailure,
+    preflight::uses_teleport_slot,
+    scripts::{FrozenScripts, slot_name},
     starter::ManagedRecipe,
 };
 use bdsp_actions::{
@@ -67,7 +69,7 @@ impl HuntRecipe {
         }
         ManagedRecipe::from_species(config.target.species)
             .map(Self::Managed)
-            .ok_or_else(|| WorkflowFailure::script("当前物种没有可用的托管配方"))
+            .ok_or_else(|| WorkflowFailure::script("此宝可梦不支持全自动流程"))
     }
 
     /// 返回已绑定目标物种的动作实现，自定义脚本无需托管资源。
@@ -114,42 +116,47 @@ impl HuntRunFrozen {
     ) -> Result<Self, WorkflowFailure> {
         let species = u16::try_from(config.target.species).map_err(WorkflowFailure::script)?;
         let encounter = *encounter(species, prepared.profile.version)
-            .ok_or_else(|| WorkflowFailure::script("没有适用于当前版本的定点物种预设"))?;
+            .ok_or_else(|| WorkflowFailure::script("当前版本没有此宝可梦的定点数据"))?;
         let recipe = HuntRecipe::resolve(config)?;
         if let Some(managed) = recipe.managed() {
             if !managed.allows_start(config.start) {
-                return Err(WorkflowFailure::script("托管配方需要从新测种交接"));
+                return Err(WorkflowFailure::script("全自动流程须从测种开始"));
             }
             // SPEC-08：内置资源必须真实冻结，不能由空槽或玩家选择的同名脚本替代。
             for &(slot, _) in managed.spec().scripts {
                 if managed.spec().requires_slot(slot, config.start)
                     && !prepared.scripts.contains_key(slot)
                 {
-                    return Err(WorkflowFailure::script(format!("缺少内置 {slot} 脚本")));
+                    return Err(WorkflowFailure::script(format!(
+                        "缺少内置的{}脚本",
+                        slot_name(slot)
+                    )));
                 }
             }
         } else if !prepared.scripts.contains_key("shiny") {
-            return Err(WorkflowFailure::script("没有配置撞闪脚本"));
+            return Err(WorkflowFailure::script("尚未设定撞闪脚本"));
         }
         if config.start == StartPoint::Script && !prepared.scripts.contains_key("seed") {
-            return Err(WorkflowFailure::script("脚本起点需要测种脚本"));
+            return Err(WorkflowFailure::script("自测种脚本开始，须先设定测种脚本"));
         }
         if config.start == StartPoint::Correction && prepared.existing_seed.is_none() {
-            return Err(WorkflowFailure::script("校正入口需要已有 Seed"));
+            return Err(WorkflowFailure::script("自校正开始，须先填写已有 Seed"));
         }
         if (prepared.scripts.contains_key("reverse")
             || recipe.managed().is_some_and(|r| r.spec().requires_summary))
             && prepared.ocr_regions.summary.is_none()
         {
             return Err(WorkflowFailure::script(
-                "反查脚本需要训练家笔记和能力页 OCR 区域",
+                "反查前须框选训练家笔记与能力页的 OCR 区域",
             ));
         }
         if config.transition_reserve > 0
             && !matches!(recipe, HuntRecipe::Managed(_))
             && prepared.scripts.contains_key("transition") != prepared.transition.is_some()
         {
-            return Err(WorkflowFailure::script("过场脚本和过场模板需要配套设置"));
+            return Err(WorkflowFailure::script(
+                "过场脚本与过场后的测种配置须一并设定",
+            ));
         }
         // SPEC-09: 两种初始队首共用原版撞闪和过帧脚本，历史同步槽不参与运行。
         let sync_lead = match config.sync_mode.as_str() {
@@ -165,7 +172,7 @@ impl HuntRunFrozen {
                 ))
             }
             "off" | "noSync" | "sync" => None,
-            _ => return Err(WorkflowFailure::script("同步模式无效")),
+            _ => return Err(WorkflowFailure::script("同步方式无效")),
         };
         let wait_frames = if matches!(recipe, HuntRecipe::Managed(_)) {
             0
@@ -207,11 +214,11 @@ pub(super) fn validate_round(
             .as_ref()
             .is_some_and(|target| target.species == species && !target.groups.is_empty())
     {
-        return Err(WorkflowFailure::script("本轮缺少与运行物种一致的目标条件"));
+        return Err(WorkflowFailure::script("本轮的目标条件与所选宝可梦不符"));
     }
     if !recipe.valid_threshold(round.shiny_threshold_sec.unwrap_or(0.0), escape) || round.delay < 0
     {
-        return Err(WorkflowFailure::script("Delay 或判闪阈值无效"));
+        return Err(WorkflowFailure::script("delay 或判闪阈值无效"));
     }
     if let Some(managed) = recipe.managed() {
         managed.validate_delay(round.delay)?;

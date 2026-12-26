@@ -381,7 +381,10 @@ impl CoreGateway {
     /// 原生文件对话框等能力通过宿主回调，命令本身可能阻塞，应从工作线程调用。
     pub fn request(&self, command: &str, payload: Value) -> Result<Value, GatewayError> {
         if self.closing.load(Ordering::Acquire) && command != "app.activity" {
-            return Err(GatewayError::coded("SHUTTING_DOWN", "业务入口正在排空"));
+            return Err(GatewayError::coded(
+                "SHUTTING_DOWN",
+                "程序正在关闭，不再接受新的操作",
+            ));
         }
         // SPEC-9C/LOOP：直连网关也应遵守宿主的对象契约。保留旧调用空值代表无参数，
         // 避免 Serde 将位置数组解析为清空样本、删除预设或写入设置的操作。
@@ -742,7 +745,10 @@ impl CoreGateway {
     ) -> Result<(), GatewayError> {
         let mut workers = self.workers.lock().unwrap();
         if self.closing() {
-            return Err(GatewayError::coded("SHUTTING_DOWN", "业务入口正在排空"));
+            return Err(GatewayError::coded(
+                "SHUTTING_DOWN",
+                "程序正在关闭，不再接受新的操作",
+            ));
         }
         workers.retain(|worker| !worker.is_finished());
         let thread = thread::Builder::new()
@@ -809,11 +815,11 @@ impl CoreGateway {
                 // SPEC-LOCK: 紧急停止会先令槽位空闲，在收尾保护真正释放任务预留前仍应保持忙碌状态。
                 // 火红叶绿的控制器预留归脚本项显示（FR-27）。
                 if self.controller.output().automation_reserved && frlg.is_none() {
-                    blockers.push(json!({"id":"automation", "kind":"run", "label":"自动化任务", "stage":"saving", "cancellable":false}));
+                    blockers.push(json!({"id":"automation", "kind":"run", "label":"自动任务", "stage":"saving", "cancellable":false}));
                 }
             }
-            RunSlotState::Preparing => blockers.push(json!({"id":"automation", "kind":"prepare", "label":"正在准备自动化", "stage":"preparing", "cancellable":true})),
-            state => blockers.push(json!({"id":"automation", "kind":"run", "label":"自动化任务", "stage":if state == RunSlotState::Stopping { "saving" } else { "running" }, "cancellable":state == RunSlotState::Running})),
+            RunSlotState::Preparing => blockers.push(json!({"id":"automation", "kind":"prepare", "label":"自动任务准备", "stage":"preparing", "cancellable":true})),
+            state => blockers.push(json!({"id":"automation", "kind":"run", "label":"自动任务", "stage":if state == RunSlotState::Stopping { "saving" } else { "running" }, "cancellable":state == RunSlotState::Running})),
         }
         if self.arbiter.interactive_tools().is_occupied() {
             let script = self.script_runtime_state();
@@ -831,7 +837,7 @@ impl CoreGateway {
             } else if self.active_ocr() {
                 ("ocr", "OCR 识别")
             } else {
-                ("ocr", "交互操作")
+                ("ocr", "当前操作")
             };
             let stage = if preparing { "preparing" } else { "running" };
             blockers.push(json!({"id":"interactive", "kind":kind, "label":label, "stage":stage, "cancellable":true}));
@@ -840,12 +846,12 @@ impl CoreGateway {
             let name = job.kind.to_ascii_lowercase();
             let (kind, label) =
                 if name.contains("tid") && !name.contains("export") && !name.contains("transfer") {
-                    ("tidBuild", "生成 TID 表")
+                    ("tidBuild", "生成 ID 表")
                 } else if name.contains("static")
                     && !name.contains("export")
                     && !name.contains("transfer")
                 {
-                    ("staticQuery", "生成静态表")
+                    ("staticQuery", "生成定点候选")
                 } else {
                     ("export", "导出数据")
                 };

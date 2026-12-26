@@ -1373,7 +1373,7 @@ mod tests {
         let token = arbiter::CancelSource::new().token();
         let gate = RunGate::new(&token, &|| Ok(()));
         let result = fresh_frame(&gateway, generation, 1, &gate, || Ok(100));
-        assert!(matches!(result, Err(FreshFrameError::Failed(reason)) if reason == "NO_FRAMES"));
+        assert!(matches!(result, Err(FreshFrameError::Failed(reason)) if reason == "未收到画面"));
     }
 
     /// FR-86 / R.4：枚举好/坏 MJPG 帧与期限前后相位边界，并验证每实例测试钩子互相隔离，不依赖墙钟竞争。
@@ -1514,7 +1514,7 @@ mod tests {
                     }
                     (FrameKind::PendingBadMjpgNoPrior, _) => {
                         assert!(
-                            matches!(result, Err(FreshFrameError::Failed(ref reason)) if reason == "NO_FRAMES"),
+                            matches!(result, Err(FreshFrameError::Failed(ref reason)) if reason == "未收到画面"),
                             "{kind:?}/{phase:?}: {result:?}"
                         );
                         assert_eq!(hook_hits.load(Ordering::SeqCst), 0, "{kind:?}/{phase:?}");

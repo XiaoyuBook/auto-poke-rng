@@ -34,7 +34,7 @@ impl CoreGateway {
                         }
                         None
                     }
-                    Ok(CaptureStatus::NoFrames) => Some("NO_FRAMES".to_owned()),
+                    Ok(CaptureStatus::NoFrames) => Some(VideoError::NoFrames.to_string()),
                     Ok(CaptureStatus::Failed(error)) | Err(error) => Some(error.to_string()),
                 };
                 if let Some(error) = error {

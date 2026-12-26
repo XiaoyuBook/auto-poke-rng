@@ -74,7 +74,7 @@ fn missing_advance_requires_wait_covering_the_whole_search() {
             assert_eq!(item["status"], "missing");
             let error = replay.core.request("hunt.start", payload).unwrap_err();
             assert_eq!(error.code.as_deref(), Some("PREFLIGHT_BLOCKED"));
-            assert!(error.message.contains("最大等待") && error.message.contains("搜索上限"));
+            assert!(error.message.contains("等待上限") && error.message.contains("搜索上限"));
             assert_eq!(replay.reports().len(), before);
         } else {
             replay.request("hunt.start", payload);
@@ -1076,7 +1076,7 @@ fn run_reverse(
     replay.clock.tick_to(anchor + eta.ceil() as u64);
     let after_shiny = replay.release_after(before, |r| r.buttons == [SwitchButton::A]);
     // 两条新对话相距 300 ms，低于判闪阈值。第二条必须在第一条识别后才发布。
-    replay.event("phase", |event| event["label"] == "读取撞闪结果");
+    replay.event("phase", |event| event["label"] == "识别对话，判断是否出闪");
     replay.next_frame(replay.clock.now_ms() + 20, 4, "定点判闪");
     assert_eq!(read.recv_timeout(replay::WAIT).unwrap().0, OcrPath::DetRec);
     replay.next_frame(replay.clock.now_ms() + 300, 5, "定点判闪");
@@ -1567,7 +1567,7 @@ fn video_fault_parks_controller_and_notifies_during_preparation_and_wait() {
         let stop = replay.event("run.stopped", |_| true);
         let reason = stop["report"]["detail"].as_str().unwrap();
         assert!(
-            reason.starts_with(&format!("视频采集硬故障：{fault}")),
+            reason.starts_with(&format!("视频采集故障：{fault}")),
             "{stop}"
         );
         assert_eq!(stop["report"]["code"], "deviceLost");
@@ -1578,7 +1578,7 @@ fn video_fault_parks_controller_and_notifies_during_preparation_and_wait() {
         // SPEC-06：第 0 轮和已入账轮次的弹窗、通知与重连快照都保留停机结果。串口写出并非设备确认。
         let receipt = &stop["report"]["controllerNeutral"];
         assert_eq!(
-            reason.contains("返回 Switch 桌面失败"),
+            reason.contains("未能返回 Switch 主页"),
             home_fails,
             "{stop}"
         );
@@ -1589,9 +1589,9 @@ fn video_fault_parks_controller_and_notifies_during_preparation_and_wait() {
         );
         assert!(toast.detail.starts_with(reason), "{toast:?}");
         assert!(toast.detail.contains(if home_fails {
-            "归中失败"
+            "手柄未能归中"
         } else {
-            "归中尚未确认"
+            "尚未确认手柄是否归中"
         }));
         let restored = replay.core.snapshot_bundle().events;
         let stops: Vec<_> = restored
@@ -1599,11 +1599,7 @@ fn video_fault_parks_controller_and_notifies_during_preparation_and_wait() {
             .filter(|e| e["type"] == "run.stopped")
             .collect();
         assert_eq!(stops, [&stop]);
-        assert!(
-            toast
-                .detail
-                .starts_with(&format!("视频采集硬故障：{fault}"))
-        );
+        assert!(toast.detail.starts_with(&format!("视频采集故障：{fault}")));
         let reports = replay.reports();
         assert_eq!(
             reports[fence..]
@@ -2241,7 +2237,7 @@ fn spec06_recording_loss_hands_the_neutral_controller_to_home_before_stopping() 
             .clock
             .tick_to(anchor + progress["progress"]["etaMs"].as_f64().unwrap().ceil() as u64);
         let fence = replay.release_after(replay.capture_fence, |r| r.buttons == [SwitchButton::A]);
-        replay.event("phase", |e| e["label"] == "读取撞闪结果");
+        replay.event("phase", |e| e["label"] == "识别对话，判断是否出闪");
         replay.next_frame(replay.clock.now_ms() + 20, 4, "定点判闪");
         reads.recv_timeout(replay::WAIT).unwrap();
         replay.next_frame(replay.clock.now_ms() + 1_000, 5, "定点判闪");
@@ -2324,7 +2320,7 @@ fn spec06_recording_loss_hands_the_neutral_controller_to_home_before_stopping() 
                 stop["report"]["detail"]
                     .as_str()
                     .unwrap()
-                    .contains("SOURCE_LOST")
+                    .contains("视频采集故障：视频源已断开")
             );
         }
         replay.shutdown();

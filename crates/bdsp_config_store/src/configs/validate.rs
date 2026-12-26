@@ -245,7 +245,7 @@ impl HuntConfig {
         validate_hunt_species(self.target.species, false)?;
         // SPEC-08 / SPEC-9C：连目标本身也必须符合当前托管格式，不能用下一次正常保存掩盖旧文件中的非法目标。
         if self.starter_auto && !STARTER_SPECIES.contains(&self.target.species) {
-            return Err(invalid("当前物种没有可用的托管配方"));
+            return Err(invalid("此宝可梦不支持全自动流程"));
         }
         // SPEC-9C：顶层普通设置和两张物种表分别验证，不能让合法表项遮住损坏的草稿。
         if self.extra.contains_key("starterDelay") {
@@ -257,17 +257,17 @@ impl HuntConfig {
         self.delay.strategy_config()?;
         // SPEC-32: 保存无效版本会误放行跨版本独占目标，拒绝后保留已保存档案。
         if !matches!(self.profile.version.as_str(), "BD" | "SP") {
-            return Err(invalid("玩家档案版本须为 BD 或 SP。"));
+            return Err(invalid("玩家存档的版本须为 BD 或 SP。"));
         }
         // SPEC-09/10/9C：错误选项不能被存成有效配置，尤其不能把未知的补救策略静默当作重开。
         if !matches!(self.sync_mode.as_str(), "off" | "sync" | "noSync") {
-            return Err(invalid("同步模式无效。"));
+            return Err(invalid("同步方式无效。"));
         }
         if !matches!(self.correction.on_fail.as_str(), "nextRound" | "reseed") {
             return Err(invalid("校正失败策略须为进入下一轮或重测 Seed。"));
         }
         if self.target.groups.is_empty() {
-            return Err(invalid("定点至少需要一组目标条件。"));
+            return Err(invalid("请至少设定一组目标条件。"));
         }
         // SPEC-9C：逐组校验，不能用另一组的有效匹配掩盖损坏条件。
         for (index, group) in self.target.groups.iter().enumerate() {
@@ -277,7 +277,7 @@ impl HuntConfig {
         if !(0.0..=300.0).contains(&self.shiny_threshold_sec)
             || !(0.0..=300.0).contains(&self.starter_shiny_threshold_sec)
         {
-            return Err(invalid("判闪阈值必须为 0–300 秒。"));
+            return Err(invalid("判闪阈值须为 0 至 300 秒。"));
         }
         validate_loop(self.loop_mode, u32::MAX)?;
         for (&species, delay) in &self.delays_by_species {
@@ -295,14 +295,14 @@ impl HuntConfig {
 impl TidConfig {
     pub(super) fn normalize(mut self) -> Result<Self, StoreError> {
         if self.targets.len() > 1_000_000 || self.targets.iter().any(|target| *target > 999_999) {
-            return Err(invalid("Display TID 必须为 0–999999 的整数。"));
+            return Err(invalid("目标号码须为 0 至 999999 的整数。"));
         }
         if self.range > 1_000_000_000
             || self.delay > 1_000_000_000
             || self.capture_retries > 99
             || self.start == StartPoint::Correction
         {
-            return Err(invalid("TID 范围、Delay、重试次数或起点不合法。"));
+            return Err(invalid("TID 的搜索范围、delay、重试次数或起点无效。"));
         }
         validate_loop(self.loop_mode, 9_999)?;
         let mut seen = BTreeSet::new();
@@ -403,7 +403,7 @@ pub(super) fn request_error(detail: impl std::fmt::Display) -> StoreError {
 /// SPEC-08：校验图鉴号及模式，不支持的组合在策略提交与样本查询时均返回错误。
 pub fn validate_hunt_species(species: u32, starter: bool) -> Result<(), StoreError> {
     if !(1..=493).contains(&species) || (starter && !STARTER_SPECIES.contains(&species)) {
-        return Err(invalid("Delay 配置的物种图鉴号无效。"));
+        return Err(invalid("delay 策略所属的图鉴编号无效。"));
     }
     Ok(())
 }
@@ -412,7 +412,7 @@ fn validate_loop(mode: LoopMode, max: u32) -> Result<(), StoreError> {
     if let LoopMode::Count { count } = mode
         && !(1..=max).contains(&count)
     {
-        return Err(invalid("流程循环次数无效。"));
+        return Err(invalid("运行次数无效。"));
     }
     Ok(())
 }

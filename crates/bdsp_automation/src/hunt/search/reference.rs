@@ -8,7 +8,7 @@ impl HuntRound<'_, '_, '_> {
         position: &Position,
         after_adv: Option<u64>,
     ) -> Result<SearchBatch, WorkflowFailure> {
-        self.phase(Phase::Search, "搜索目标候选")?;
+        self.phase(Phase::Search, "搜索目标")?;
         self.begin_search_snapshot();
         let run = &self.runner.frozen;
         let target = self.frozen.target.as_ref().expect("目标已验证");

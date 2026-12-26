@@ -36,15 +36,15 @@ const DOUBLE: [u8; 4] = [1, 128, 128, 254];
 const SEED: SeedPair64 = SeedPair64(0xe7f4_6499_9a68_b157, 0x862f_9759_b465_07fe);
 const DELAY: u64 = 40;
 const START: &str = "确认起点对话";
-const DOCTOR: &str = "自动推进到博士对话";
-const ANCHOR: &str = "博士对话等待目标前 200 帧";
-const FIRST: &str = "Timeline 第一段倒计时";
-const SECOND_DIALOG: &str = "自动推进到搞什么啊对话";
-const SECOND: &str = "Timeline 第二段倒计时";
-const BALLS: &str = "自动推进到精灵球界面";
-const POSITION: &str = "提前移动到目标精灵球";
-const SELECT: &str = "光标已定位，等待本轮 delay 触发";
-const CONFIRM: &str = "到达选择帧，确认目标精灵球";
+const DOCTOR: &str = "推进至博士对话";
+const ANCHOR: &str = "停留于博士对话，等待目标前 200 帧";
+const FIRST: &str = "第一段倒计时";
+const SECOND_DIALOG: &str = "推进至「搞什么啊」对话";
+const SECOND: &str = "第二段倒计时";
+const BALLS: &str = "推进至精灵球界面";
+const POSITION: &str = "移动光标至目标精灵球";
+const SELECT: &str = "光标已就位，等待触发帧";
+const CONFIRM: &str = "已至触发帧，确认选择";
 
 #[test]
 fn starter_countdown_blocks_buttons_after_sustained_video_outage() {
@@ -302,7 +302,7 @@ impl ReplayClock {
                         let timeline = d.timeline;
                         let jump = match d.phase.as_str() {
                             // SPEC-08: 从末眨时刻算 Adv=243 的 20.360 秒起点，精确压在准备边界两侧。
-                            "搜索目标候选" if self.preparation_elapsed_us > 0 => {
+                            "搜索目标" if self.preparation_elapsed_us > 0 => {
                                 Some(d.measured_ms * 1_000 + self.preparation_elapsed_us)
                             }
                             ANCHOR => timeline.map(|t| t.anchor_us),
@@ -367,7 +367,7 @@ impl ReplayClock {
             }
             if millis && !entered {
                 match d.phase.as_str() {
-                    "采集 40 次眨眼" => {
+                    "记录 40 次眨眼" => {
                         if d.transport
                             .reports()
                             .last()
@@ -538,7 +538,7 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
             core.request("task.stop", json!({"runId":start["runId"]}))
                 .unwrap();
         }
-        if event["label"] == "读取撞闪结果" {
+        if event["label"] == "识别对话，判断是否出闪" {
             clock
                 .waiting_for_result
                 .store(true, std::sync::atomic::Ordering::Relaxed);
@@ -552,7 +552,7 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
             terminal["report"]["detail"]
                 .as_str()
                 .unwrap()
-                .starts_with("视频采集硬故障：连续 5 秒无新帧")
+                .starts_with("视频采集故障：连续 5 秒无新帧")
         );
         let guard = clock.drive.lock().unwrap();
         let (_, _, fence) = guard
@@ -680,7 +680,7 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
                 terminal["report"]["detail"]
                     .as_str()
                     .unwrap()
-                    .contains("视频停帧"),
+                    .contains("画面停滞"),
                 "{terminal}"
             );
             assert!(
@@ -709,9 +709,9 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
                     .all(|(label, _, _)| label != CONFIRM)
             );
             let (boundary, detail) = match case {
-                Case::LateFirst => (FIRST, "第一段倒计时按键超时"),
-                Case::LateSecond => (SECOND, "第二段倒计时按键超时"),
-                Case::LateCursor => (POSITION, "尚未开始光标定位"),
+                Case::LateFirst => (FIRST, "第一段倒计时的按键已迟"),
+                Case::LateSecond => (SECOND, "第二段倒计时的按键已迟"),
+                Case::LateCursor => (POSITION, "光标尚未移动"),
                 _ => unreachable!(),
             };
             assert!(
