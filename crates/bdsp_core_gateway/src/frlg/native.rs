@@ -23,6 +23,7 @@ use std::{
 use video_hub::{FrameHub, RawFrame};
 use vision_ops::pixel::ImageView;
 
+#[cfg(test)]
 pub(super) fn validate_images(images: &Images) -> Result<(), String> {
     reader::validate_images(images)
 }

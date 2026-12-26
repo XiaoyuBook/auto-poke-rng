@@ -99,6 +99,7 @@ fn needed(images: &Images) -> Result<(BTreeSet<String>, BTreeMap<u16, String>), 
     Ok((names, sprites))
 }
 
+#[cfg(test)]
 pub(super) fn validate_images(images: &Images) -> Result<(), String> {
     needed(images).map(|_| ())
 }

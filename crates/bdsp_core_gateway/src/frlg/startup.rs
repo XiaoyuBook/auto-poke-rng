@@ -1,6 +1,6 @@
 //! FRLG-01：采集卡和主机每次恢复都可能有不同延迟。肩键跟随版权消失后的暗转，测量轮跟随标题。
-use super::{FRAME_HEIGHT, FRAME_WIDTH, FrlgBuiltins, RunGate, frame_image, init};
-use ecs_runtime::{AdapterError, ScriptValue};
+use super::{FRAME_HEIGHT, FRAME_WIDTH, RunGate, frame_image, init};
+use ecs_runtime::AdapterError;
 use frlg_automation::initialization::{Screen, vision};
 use std::time::{Duration, Instant};
 use video_hub::FrameHub;
@@ -34,8 +34,6 @@ pub(super) enum Signal {
     Copyright,
     Fade,
     Title,
-    TeachyTv,
-    Map,
 }
 
 // H25 / AUT.3：解码队列可能在松键后送出按键前采集的画面。两种流程都以
@@ -116,7 +114,7 @@ fn shoulder_waits_for_a_fade_after_stable_text() {
             let hit = match window.expected {
                 Signal::Copyright => copyright,
                 Signal::Fade => dark,
-                Signal::Title | Signal::TeachyTv | Signal::Map => panic!(),
+                Signal::Title => panic!(),
             };
             if window.observe(i as u64 + 1, ms + offset, hit) {
                 fired = Some(ms + offset);
@@ -131,44 +129,6 @@ fn invalid(message: impl ToString) -> AdapterError {
     AdapterError {
         code: "FRLG_STARTUP".into(),
         message: message.to_string(),
-    }
-}
-
-impl FrlgBuiltins<'_> {
-    // 1 为版权后的暗转，2 为测量轮标题，3 为电视首屏，4 为退出后的地图。只观察画面。
-    // 启动信号缺失时按计划执行。电视和地图信号缺失时后续键可能落在错误页面，直接停机。
-    pub(super) fn wait_startup(&self, args: &[ScriptValue]) -> Result<ScriptValue, AdapterError> {
-        use ScriptValue::Int;
-        let [Int(signal @ (1..=4)), Int(ms)] = args else {
-            return Err(invalid("无效的开场信号或等待参数"));
-        };
-        let timeout = u64::try_from(*ms).map_err(|_| invalid("开场等待不能为负"))?;
-        let expected = match *signal {
-            1 => Signal::Copyright,
-            2 => Signal::Title,
-            3 => Signal::TeachyTv,
-            _ => Signal::Map,
-        };
-        let hit = self.observe_startup(expected, timeout)?;
-        // H20：电视首屏缺失时继续发 B、X 和方向键可能误进教学节目。
-        if !hit {
-            match expected {
-                Signal::TeachyTv => return Err(invalid("等待 TEACHY TV 首屏超时")),
-                Signal::Map => return Err(invalid("退出 TEACHY TV 后未确认地图")),
-                _ => {}
-            }
-        }
-        Ok(Int(i32::from(hit)))
-    }
-
-    // FRLG-01：原生轮和兼容入口必须对同一采集边沿给出相同结论。
-    pub(super) fn observe_startup(
-        &self,
-        signal: Signal,
-        timeout: u64,
-    ) -> Result<bool, AdapterError> {
-        StartupObserver::new(self.hub, self.clock, self.video_generation, self.gate)
-            .observe_startup(signal, timeout)
     }
 }
 
@@ -232,19 +192,13 @@ impl StartupObserver<'_> {
             let before = window.expected;
             let matched = match before {
                 Signal::Copyright => vision::copyright(gray.bytes()),
-                Signal::TeachyTv => vision::tv_screen(gray.bytes()) == Screen::TeachyTv,
                 // 直采残余黑电平约 6，部分采集卡为 16。过滤孤立的噪点，排除仍有亮字的画面。
                 Signal::Fade => gray.bytes().iter().filter(|&&v| v > 28).take(32).count() < 32,
-                // 标题和地图只读内置画面区域，其他页面的外部标签不能提供肯定结果。
-                Signal::Title | Signal::Map => {
-                    let expected = if before == Signal::Title {
-                        Screen::Title
-                    } else {
-                        Screen::Map
-                    };
+                // 标题只读内置画面区域，其他页面的外部标签不能提供肯定结果。
+                Signal::Title => {
                     vision::recognize(gray.bytes(), |_| Ok(0), &mut String::new())
                         .map_err(invalid)?
-                        == expected
+                        == Screen::Title
                 }
             };
             if let Some(trace) = &self.gate.trace {
