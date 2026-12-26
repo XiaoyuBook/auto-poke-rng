@@ -1,0 +1,234 @@
+{
+  "schema_version": 1,
+  "route": "lapras",
+  "version": "fr",
+  "round": "formal",
+  "use_tv": false,
+  "wait_ms": {
+    "target_ms": 3000,
+    "tv_ms": null
+  },
+  "script_version": "0.0.3",
+  "corpus_sha256": "b4bef3a3fe178bb37eb6b66adada6bd1113a8f81d4efb8248143b1a62062f2e7",
+  "source_files": [
+    {
+      "path": "NS火叶全自动一键乱数2.0.ecs",
+      "sha256": "7e6b9b5013447bab9794ab9894bbf367c89b7741770cbfbe0837ab9bd802ea5a"
+    },
+    {
+      "path": "lib/15_获取_入口.ecs",
+      "sha256": "f5f97e66f286c2a8dcd00b1942598fab9d1aa69f1b08d453d3a345286d39e4d9"
+    },
+    {
+      "path": "lib/16_获取_静态目标.ecs",
+      "sha256": "848c542f4c314395c2e1e184ed4ab893049472ff095b727d1ac8b3c0c1566c0f"
+    }
+  ],
+  "simulated_inputs": [],
+  "events": [
+    {
+      "kind": "button",
+      "at_ms": 0,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 50,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 1350,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 1400,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 2400,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 2450,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 6450,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 6500,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 9500,
+      "key": "DOWN",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 9550,
+      "key": "DOWN",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 10050,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 10100,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 11600,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 11650,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 13150,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 13200,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 14700,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 14750,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 16750,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 16800,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 17300,
+      "key": "X",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 17350,
+      "key": "X",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 17850,
+      "key": "DOWN",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 17900,
+      "key": "DOWN",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 18400,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 18450,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 19950,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 20000,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 20500,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 20550,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 21050,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 21100,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 21600,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 21650,
+      "key": "A",
+      "pressed": false
+    }
+  ]
+}

@@ -1,0 +1,1368 @@
+{
+  "schema_version": 1,
+  "route": "safari_capture_default",
+  "version": "fr",
+  "round": "subflow",
+  "use_tv": false,
+  "wait_ms": {
+    "target_ms": null,
+    "tv_ms": null
+  },
+  "script_version": "0.0.3",
+  "corpus_sha256": "b4bef3a3fe178bb37eb6b66adada6bd1113a8f81d4efb8248143b1a62062f2e7",
+  "source_files": [
+    {
+      "path": "lib/17_获取_野生目标.ecs",
+      "sha256": "12255947c499b75c78d5ac1622e4769267a1e3b4b88f5b292e3c51a7efdc2a93"
+    }
+  ],
+  "simulated_inputs": [
+    "调用 狩猎区抓捕(32, 0, 0)（其余种类 30 球序列）；前 29 步回合结果返回 @抓捕就绪=100，第 30 步返回 @抓获成功=100"
+  ],
+  "events": [
+    {
+      "kind": "button",
+      "at_ms": 0,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 50,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 550,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 600,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 1100,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 1150,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 2650,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 2700,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 3200,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 3250,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 3750,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 3800,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 5300,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 5350,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 5850,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 5900,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 6400,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 6450,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 7950,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 8000,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 8500,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 8550,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 9050,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 9100,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 10600,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 10650,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 11150,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 11200,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 11700,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 11750,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 13250,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 13300,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 13800,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 13850,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 14350,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 14400,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 15900,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 15950,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 16450,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 16500,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 17000,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 17050,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 18550,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 18600,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 19100,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 19150,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 19650,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 19700,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 21200,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 21250,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 21750,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 21800,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 22300,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 22350,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 23850,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 23900,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 24400,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 24450,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 24950,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 25000,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 26500,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 26550,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 27050,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 27100,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 27600,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 27650,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 29150,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 29200,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 29700,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 29750,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 30250,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 30300,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 31800,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 31850,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 32350,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 32400,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 32900,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 32950,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 34450,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 34500,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 35000,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 35050,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 35550,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 35600,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 37100,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 37150,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 37650,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 37700,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 38200,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 38250,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 39750,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 39800,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 40300,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 40350,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 40850,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 40900,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 42400,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 42450,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 42950,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 43000,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 43500,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 43550,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 45050,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 45100,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 45600,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 45650,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 46150,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 46200,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 47700,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 47750,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 48250,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 48300,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 48800,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 48850,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 50350,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 50400,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 50900,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 50950,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 51450,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 51500,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 53000,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 53050,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 53550,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 53600,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 54100,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 54150,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 55650,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 55700,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 56200,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 56250,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 56750,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 56800,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 58300,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 58350,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 58850,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 58900,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 59400,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 59450,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 60950,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 61000,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 61500,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 61550,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 62050,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 62100,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 63600,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 63650,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 64150,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 64200,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 64700,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 64750,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 66250,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 66300,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 66800,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 66850,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 67350,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 67400,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 68900,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 68950,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 69450,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 69500,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 70000,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 70050,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 71550,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 71600,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 72100,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 72150,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 72650,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 72700,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 74200,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 74250,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 74750,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 74800,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 75300,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 75350,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 76850,
+      "key": "LEFT",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 76900,
+      "key": "LEFT",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 77400,
+      "key": "UP",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 77450,
+      "key": "UP",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 77950,
+      "key": "A",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 78000,
+      "key": "A",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 79500,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 79550,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 80050,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 80100,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 80600,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 80650,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 81150,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 81200,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 81700,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 81750,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 82250,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 82300,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 82800,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 82850,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 83350,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 83400,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 83900,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 83950,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 84450,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 84500,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 85000,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 85050,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 85550,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 85600,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 86100,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 86150,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 86650,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 86700,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 87200,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 87250,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 87750,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 87800,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 88300,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 88350,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 88850,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 88900,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 89400,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 89450,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 89950,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 90000,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 90500,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 90550,
+      "key": "B",
+      "pressed": false
+    },
+    {
+      "kind": "button",
+      "at_ms": 91050,
+      "key": "B",
+      "pressed": true
+    },
+    {
+      "kind": "button",
+      "at_ms": 91100,
+      "key": "B",
+      "pressed": false
+    }
+  ]
+}
