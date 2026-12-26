@@ -101,7 +101,7 @@ impl fmt::Display for UpdateError {
         match self {
             Self::AlreadyClaimed => {
                 formatter.write_str("更新已发起过安装。若未成功，请重新启动软件后再试。")
-            },
+            }
             Self::AlreadyDraining => formatter.write_str("程序正在关闭，无法安装更新。"),
             Self::DeadlineElapsed => {
                 formatter.write_str("任务与设备未能在时限内停止，更新未安装。")
