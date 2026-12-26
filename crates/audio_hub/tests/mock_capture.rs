@@ -589,10 +589,9 @@ fn property_repeated_disconnects_and_format_switches_always_recover() {
 
 #[test]
 fn background_capture_isolates_panic_and_stops_cleanly_without_sleep() {
-    // 1. 正常启动并通过 Condvar 等待进入 Connected，随即干净停止。
+    // 1. 正常启动并通过 Condvar 显式等待进入 Connected 且发布首块音量表，随即干净停止（R.4）。
     let clock = Arc::new(ManualClock::new(1_000_000_000));
     let buffer = Arc::new(AudioBuffer::new());
-    let v0 = buffer.status_version();
     let backend = Arc::new(MockBackend::new(vec![OpenPlan::Stream {
         format: AudioFormat {
             sample_rate: 48_000,
@@ -610,13 +609,13 @@ fn background_capture_isolates_panic_and_stops_cleanly_without_sleep() {
     )
     .unwrap();
 
-    let mut status = buffer.status();
-    let mut ver = v0;
-    while !matches!(status, AudioStatus::Connected { .. }) {
-        status = buffer.wait_status_change(ver, Duration::from_secs(2));
-        ver = buffer.status_version();
-    }
-    assert!(capture.latest_level().is_some());
+    let status = buffer.wait_status(
+        |s| matches!(s, AudioStatus::Connected { .. }),
+        Duration::from_secs(2),
+    );
+    assert!(matches!(status, AudioStatus::Connected { .. }));
+    let level = buffer.wait_level(Duration::from_secs(2));
+    assert!(level.is_some(), "首块发布后应可读取实时音量表");
     capture.stop();
     assert_eq!(capture.status(), AudioStatus::Stopped);
 
@@ -642,12 +641,8 @@ fn background_capture_isolates_panic_and_stops_cleanly_without_sleep() {
     )
     .unwrap();
 
-    let mut status = panic_buffer.status();
-    let mut ver = 0;
-    while status != AudioStatus::Stopped {
-        status = panic_buffer.wait_status_change(ver, Duration::from_secs(2));
-        ver = panic_buffer.status_version();
-    }
+    let stopped = panic_buffer.wait_status(|s| *s == AudioStatus::Stopped, Duration::from_secs(2));
+    assert_eq!(stopped, AudioStatus::Stopped);
     let snap = panic_buffer.snapshot_window(1_900_000_000, 2_100_000_000);
     assert!(snap.first_fault_reason().is_some());
     isolated.stop();

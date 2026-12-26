@@ -183,6 +183,29 @@ impl AudioBuffer {
         self.inner.lock().unwrap().status_version
     }
 
+    /// 等待状态满足给定谓词或超时。用于后台线程与测试无忙等、无竞态同步。
+    pub fn wait_status<F>(&self, mut predicate: F, timeout: Duration) -> AudioStatus
+    where
+        F: FnMut(&AudioStatus) -> bool,
+    {
+        let guard = self.inner.lock().unwrap();
+        let (guard, _) = self
+            .changed
+            .wait_timeout_while(guard, timeout, |inner| !predicate(&inner.status))
+            .unwrap();
+        guard.status.clone()
+    }
+
+    /// 等待首个或最新实时音量表读数就绪，最多等待 `timeout`。
+    pub fn wait_level(&self, timeout: Duration) -> Option<AudioLevel> {
+        let guard = self.inner.lock().unwrap();
+        let (guard, _) = self
+            .changed
+            .wait_timeout_while(guard, timeout, |inner| inner.latest_level.is_none())
+            .unwrap();
+        guard.latest_level
+    }
+
     /// 等待状态版本号变化，最多等待 `timeout`。用于后台线程与测试无忙等同步。
     pub fn wait_status_change(&self, since_version: u64, timeout: Duration) -> AudioStatus {
         let guard = self.inner.lock().unwrap();
