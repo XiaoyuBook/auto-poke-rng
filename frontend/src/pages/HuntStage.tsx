@@ -309,7 +309,7 @@ function TransitionPart({ p, files, load }: { p: StageProps; files: ScriptFile[]
     <div className="hs-via" data-testid="transition-part">
       <div className="hs-viar"><span>过场脚本</span><SearchSelect value={value} options={options} onChange={(v) => p.setScript('transition', v || null)} testId="pick-transition" ariaLabel="过场脚本" emptyText="没有这个名字的脚本" /><LoadError load={load} /></div>
       <fieldset disabled={!on}>
-        <div className="hs-viar"><span>剩多少帧时过场</span><NumInput value={keep} min={0} step={10000} suffix="帧" onChange={(v) => p.set({ transitionReserve: Math.trunc(v) })} aria-label="过场预留帧数" data-testid="transition-reserve" />
+        <div className="hs-viar"><span>剩多少帧时过场</span><NumInput value={keep} min={0} max={4_294_967_295} step={10000} suffix="帧" onChange={(v) => p.set({ transitionReserve: Math.trunc(v) })} aria-label="过场预留帧数" data-testid="transition-reserve" />
           <p>{on ? huntTransitionHint(keep) : '选了过场脚本才用得上。'}</p></div>
         <div className="hs-viar"><span>过场后用的测种配置</span>
           <SeedPick id={cfg.transitionConfigId} kinds={['transition']} list={p.seedCfgs} scope="hunt.transition" testId="transition-config" label="过场后用的测种配置" placeholder="请选择过场配置" focusSeq={p.focus?.slot === 'transitionConfig' ? p.focus.seq : undefined} onPick={(id) => p.set({ transitionConfigId: id || undefined })} />
@@ -323,7 +323,7 @@ function TransitionPart({ p, files, load }: { p: StageProps; files: ScriptFile[]
 
 // ───────── 脚本 ─────────
 /** 左边是一轮里先后用到的脚本，一颗珠子一个；右边直接是文件，点一下就换。 */
-function ScriptStage({ p, files, load, slot, setSlot, flash }: { p: StageProps; files: ScriptFile[]; load: Scripts; slot: SlotKey; setSlot: (s: SlotKey) => void; flash: number }) {
+export function ScriptStage({ p, files, load, slot, setSlot, flash }: { p: StageProps; files: ScriptFile[]; load: Scripts; slot: SlotKey; setSlot: (s: SlotKey) => void; flash: number }) {
   const { cfg } = p, [q, setQ] = useState('');
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => { setQ(''); list.current?.scrollTo(0, 0); }, [slot]);

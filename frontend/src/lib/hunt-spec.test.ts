@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { TargetFilter } from '../contract/types';
 import { HuntConfigView } from '../pages/Hunt';
-import { SeedParams } from '../pages/HuntStage';
+import { ScriptStage, SeedParams } from '../pages/HuntStage';
 import { TargetPanel } from '../pages/HuntTarget';
 import { SeedPick } from '../ui/SeedPick';
 import { DEFAULT_HUNT_DELAY, DEFAULT_HUNT_PROFILE, huntTransitionHint, normalizeHuntConfig } from './hunt';
@@ -201,5 +201,59 @@ it('原版全部定点预设在条件里显示正确的保底 V 数', () => {
     const html = renderToStaticMarkup(createElement(TargetPanel, { value, at: 0, onChange: () => {} }));
     const shown = none.includes(species) ? [] : ['保底 3V：至少 3 项为 31。', '保底 3V 的精灵最高个体值为 31，只会出现这 6 种个性。'];
     expect([...new Set(html.match(/保底 \d+V[^。]*。/g) ?? [])].sort(), `#${species}`).toEqual(shown.sort());
+  }
+});
+
+// SPEC-02: 过场预留帧数随过场脚本在舞台「脚本 → 过场」启用，按预留值区分禁用与正数提示且不重复展示。
+it('过场预留帧数随过场脚本启用，按预留值区分禁用与说明且不重复提示', () => {
+  const reserves = [0, 1, 500, 500_000, 2_147_483_647, 4_294_967_295];
+  const scripts = [undefined, null, '', '达克莱伊过场.txt', 'subdir/custom.ecs'] as const;
+  const noopLoad = { files: [], loading: false, error: '', reload: () => {} };
+  for (const [species, starterAuto] of [[493, false], [393, false], [393, true]] as const) {
+    const managed = starterAuto && species === 393;
+    for (const transition of scripts) {
+      for (const transitionReserve of reserves) {
+        const cfg = normalizeHuntConfig({
+          ...base,
+          target: { species, groups: [{ shiny: 'either' }] },
+          starterAuto,
+          scripts: transition === undefined ? {} : { transition },
+          transitionReserve,
+        });
+        const p = {
+          cfg, set: () => {}, setScript: () => {}, starter: managed, canStarter: species === 393, syncText: '',
+          threshold: 4, delay: { ...DEFAULT_HUNT_DELAY, nextEstimate: 100 }, setDelay: () => {},
+          restore: () => {}, openDelay: () => {}, byId: () => undefined, badTime: undefined, eyeId: cfg.seedConfigId,
+          seedCfgs: [], focus: null, editScope: undefined, bad: { target: false, eye: false, scripts: false, timing: false, more: false, seed: false },
+          rows: { record: null, wake: null, search: null },
+          escapeHint: '', starterNote: '御三家全自动使用内置脚本。', optsEl: null, statusEl: null, startEl: null, modals: null,
+          zeroNeed: false, saveNote: '',
+        };
+        const html = renderToStaticMarkup(createElement(ScriptStage, {
+          p, files: [], load: noopLoad, slot: 'transition', setSlot: () => {}, flash: 0,
+        }));
+        const enabled = !managed && Boolean(transition);
+        const tag = `sp=${species} starter=${starterAuto} script=${String(transition)} reserve=${transitionReserve}`;
+        expect(html.includes('data-testid="transition-part"'), tag).toBe(!managed);
+        expect(html.includes('data-testid="transition-reserve"'), tag).toBe(!managed);
+        if (managed) {
+          expect(html, tag).toContain('用内置脚本，不用选');
+          continue;
+        }
+        expect(html.includes('<fieldset disabled="">'), tag).toBe(!enabled);
+        expect(html, tag).toContain(`value="${transitionReserve}"`);
+        expect(html, tag).toContain('aria-label="过场预留帧数"');
+        const hint = huntTransitionHint(transitionReserve);
+        if (enabled) {
+          expect(html.split(hint).length - 1, tag).toBe(1);
+          expect(html.includes('选了过场脚本才用得上。'), tag).toBe(false);
+          expect(html.includes('过场后要靠它重新校正，需要选一份。'), tag).toBe(transitionReserve > 0);
+        } else {
+          expect(html, tag).toContain('选了过场脚本才用得上。');
+          expect(html.includes(hint), tag).toBe(false);
+          expect(html.includes('过场后要靠它重新校正，需要选一份。'), tag).toBe(false);
+        }
+      }
+    }
   }
 });
