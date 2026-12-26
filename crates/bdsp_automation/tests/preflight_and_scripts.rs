@@ -319,6 +319,7 @@ fn advance_integer_declarations_match_the_executed_controller_inputs() {
     let controller_gen = controller
         .connect_with("COM17", Box::new(transport.clone()))
         .unwrap();
+    let report_baseline = transport.reports().len();
     let hub: Arc<dyn FrameHub> = Arc::new(LatestFrameHub::new(NonZeroUsize::MIN));
     let now = Arc::new(VirtualClock::default());
     let clock: Arc<dyn Clock> = now.clone();
@@ -382,7 +383,7 @@ fn advance_integer_declarations_match_the_executed_controller_inputs() {
             assert!(admission.items.iter().any(|item| item.id == "advance"
                 && item.status == ReadinessCheckStatus::Missing
                 && item.why.contains("_目标帧数")));
-            assert!(transport.reports().is_empty());
+            assert!(transport.reports()[report_baseline..].is_empty());
             continue;
         };
         let permit = admission

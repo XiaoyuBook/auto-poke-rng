@@ -19,16 +19,17 @@
 ## AUT.2：手柄由任务独占到收尾结束，发键前复核设备，换端口先归中
 
 **适用**：网关的启动准入与运行线程收尾；虚拟手柄、编辑器和录制等手动输入入口；串口断开、更换端口；新增发游戏键的路径。
-**防止**：`B01`、`G07a`、`AN06a`、`H24`、`H27`
+**防止**：`B01`、`G07a`、`AN06a`、`H24`、`H27`、`X96`
 **评审时问**：
 - 自动任务是否在准入之前就预留手柄（`reserve_automation_controller`），并一直持有到保护、归中和停机排空完成？
 - 任务进行中重开虚拟手柄或按默认键，能否绕过预留把输入混进本轮？
 - 每次发游戏键前，是否复核视频源和手柄的代数与故障状态，而不只是在启动时检查一次？
 - 断开或更换端口时，是否先让旧端点写出中立报告，再关闭？
+- 断线重连握手后，是否在公告已连接前写出归中帧，并在归中写失败时保持未连接？
 
 **验证**：在倒计时、准备和收尾各阶段注入手动输入、视频断流和换端口，断言手动输入计数为零、旧端口最后一帧为中立、视频故障后不再发游戏键并完成归中、HOME 和通知。
 **依据**：R.4、`SPEC-06`、`SPEC-LOCK`
-**现有回归**：[`reopening_virtual_pad_during_hunt_countdown_blocks_default_l`](../../crates/core_scenarios/tests/spec_lock.rs)、[`disconnect_and_replacement_neutralize_a_held_editor_key`](../../crates/core_scenarios/tests/script.rs)、[`source_lost_during_wait_blocks_the_next_game_button`](../../crates/bdsp_automation/tests/spec06_video_fault.rs)、[`video_fault_parks_controller_and_notifies_during_preparation_and_wait`](../../crates/core_scenarios/tests/hunt.rs)、[`video_loss_stops_the_run_before_the_next_key`](../../crates/bdsp_core_gateway/src/frlg.rs)、[`stop_while_saving_native_failure_preserves_error`](../../crates/bdsp_core_gateway/src/frlg.rs)、[`serial_delay_preserves_pulses_and_absolute_edges`](../../crates/bdsp_core_gateway/src/frlg/native.rs)
+**现有回归**：[`reopening_virtual_pad_during_hunt_countdown_blocks_default_l`](../../crates/core_scenarios/tests/spec_lock.rs)、[`disconnect_and_replacement_neutralize_a_held_editor_key`](../../crates/core_scenarios/tests/script.rs)、[`source_lost_during_wait_blocks_the_next_game_button`](../../crates/bdsp_automation/tests/spec06_video_fault.rs)、[`video_fault_parks_controller_and_notifies_during_preparation_and_wait`](../../crates/core_scenarios/tests/hunt.rs)、[`video_loss_stops_the_run_before_the_next_key`](../../crates/bdsp_core_gateway/src/frlg.rs)、[`stop_while_saving_native_failure_preserves_error`](../../crates/bdsp_core_gateway/src/frlg.rs)、[`serial_delay_preserves_pulses_and_absolute_edges`](../../crates/bdsp_core_gateway/src/frlg/native.rs)、[`issue7_reconnect_neutralizes_after_failed_release_before_automation_reuses_state`](../../crates/controller_port/tests/easycon.rs)
 
 ## AUT.3：识别结果绑定采集帧；新鲜度和间隔按采集时刻，等待期限按识别完成时刻
 

@@ -400,15 +400,6 @@ pub(super) enum FreshFrameError {
     Failed(String),
 }
 
-#[cfg(test)]
-static TEST_FRESH_FRAME_DELAY: std::sync::Mutex<Option<Duration>> = std::sync::Mutex::new(None);
-
-#[cfg(test)]
-// 测试专用：模拟 MJPG 好帧在物化阶段耗时，验证期限判定不把它升级为视频故障。
-pub(super) fn delay_next_fresh_frame(delay: Duration) {
-    *TEST_FRESH_FRAME_DELAY.lock().unwrap() = Some(delay);
-}
-
 impl std::fmt::Display for FreshFrameError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -439,9 +430,9 @@ pub(super) fn fresh_frame(
             .latest(generation)
             .map_err(|e| FreshFrameError::Failed(e.to_string()))?;
         #[cfg(test)]
-        // 按需解码在这里完成，延迟发生后仍须由 remaining 区分软期限与真实故障。
-        if let Some(delay) = TEST_FRESH_FRAME_DELAY.lock().unwrap().take() {
-            std::thread::sleep(delay);
+        // FR-86 / R.4：按需解码在此完成，每实例测试钩子只在当前 CoreGateway 上触发，消除并行竞态。
+        if let Some(hook) = gateway.frlg.fresh_frame_hook.lock().unwrap().take() {
+            hook(gateway);
         }
         if frame.video_generation != generation
             || (frame.width, frame.height) != (super::FRAME_WIDTH, super::FRAME_HEIGHT)
@@ -1361,7 +1352,6 @@ mod tests {
         // SPEC-FRLG：按需解码可能在 hub.latest 返回好帧后才越过期限，观察者应结束本窗口，
         // 让捕获后的地图确认继续尝试后续窗口，而不是把正常期限耗尽升级为视频故障。
         let result = fresh_frame(&gateway, generation, 1, &gate, || {
-            std::thread::sleep(Duration::from_millis(20));
             Err(FreshFrameError::Deadline)
         });
         assert!(matches!(result, Err(FreshFrameError::Deadline)));
@@ -1383,5 +1373,182 @@ mod tests {
         let gate = RunGate::new(&token, &|| Ok(()));
         let result = fresh_frame(&gateway, generation, 1, &gate, || Ok(100));
         assert!(matches!(result, Err(FreshFrameError::Failed(reason)) if reason == "NO_FRAMES"));
+    }
+
+    /// FR-86 / R.4：枚举好/坏 MJPG 帧与期限前后相位边界，并验证每实例测试钩子互相隔离，不依赖墙钟竞争。
+    #[test]
+    fn fr86_mjpg_materialization_and_deadline_phase_matrix() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        #[derive(Clone, Copy, Debug)]
+        enum FrameKind {
+            DecodedGood,
+            PendingGoodMjpg,
+            PendingBadMjpgNoPrior,
+            PendingBadMjpgAfterPrior,
+        }
+
+        #[derive(Clone, Copy, Debug)]
+        enum Phase {
+            BeforeDeadline,
+            AtOrAfterDeadline,
+        }
+
+        let good_jpeg = video_hub::LatestFrameHub::encode_test_jpeg(1920, 1080, 17);
+        let bad_jpeg: Arc<[u8]> = Arc::from([1_u8, 2, 3]);
+
+        for kind in [
+            FrameKind::DecodedGood,
+            FrameKind::PendingGoodMjpg,
+            FrameKind::PendingBadMjpgNoPrior,
+            FrameKind::PendingBadMjpgAfterPrior,
+        ] {
+            for phase in [Phase::BeforeDeadline, Phase::AtOrAfterDeadline] {
+                let dir = tempfile::tempdir().unwrap();
+                let gateway = CoreGateway::new(crate::GatewayOptions::new(
+                    dir.path(),
+                    dir.path().join("scripts"),
+                ))
+                .unwrap();
+                let hub = gateway.frames.as_ref();
+                let generation = hub.generation();
+                let expected_seq = match kind {
+                    FrameKind::DecodedGood => {
+                        hub.publish(Arc::new(gray_frame(generation, vec![11; 1920 * 1080])))
+                            .unwrap();
+                        1
+                    }
+                    FrameKind::PendingGoodMjpg => {
+                        hub.publish_pending_jpeg_for_test(
+                            generation,
+                            2,
+                            1920,
+                            1080,
+                            good_jpeg.clone(),
+                            None,
+                        )
+                        .unwrap();
+                        2
+                    }
+                    FrameKind::PendingBadMjpgNoPrior => {
+                        hub.publish_pending_jpeg_for_test(
+                            generation,
+                            1,
+                            1920,
+                            1080,
+                            bad_jpeg.clone(),
+                            None,
+                        )
+                        .unwrap();
+                        1
+                    }
+                    FrameKind::PendingBadMjpgAfterPrior => {
+                        hub.publish(Arc::new(gray_frame(generation, vec![1; 1920 * 1080])))
+                            .unwrap();
+                        hub.publish_pending_jpeg_for_test(
+                            generation,
+                            2,
+                            1920,
+                            1080,
+                            bad_jpeg.clone(),
+                            None,
+                        )
+                        .unwrap();
+                        2
+                    }
+                };
+
+                let hook_hits = Arc::new(AtomicUsize::new(0));
+                let hits_clone = hook_hits.clone();
+                let deadline_crossed = Arc::new(AtomicBool::new(false));
+                let crossed_clone = deadline_crossed.clone();
+                *gateway.frlg.fresh_frame_hook.lock().unwrap() = Some(Box::new(move |_| {
+                    hits_clone.fetch_add(1, Ordering::SeqCst);
+                    if matches!(phase, Phase::AtOrAfterDeadline) {
+                        crossed_clone.store(true, Ordering::SeqCst);
+                    }
+                }));
+
+                let token = arbiter::CancelSource::new().token();
+                let gate = RunGate::new(&token, &|| Ok(()));
+                let recovered = std::cell::Cell::new(false);
+                let result = fresh_frame(&gateway, generation, expected_seq, &gate, || {
+                    if deadline_crossed.load(Ordering::SeqCst) {
+                        return Err(FreshFrameError::Deadline);
+                    }
+                    // FR-78：坏 MJPG 回退到旧帧号且未到期限时，等下一张有效帧到达后恢复。
+                    if matches!(kind, FrameKind::PendingBadMjpgAfterPrior)
+                        && !recovered.replace(true)
+                    {
+                        let mut next = gray_frame(generation, vec![99; 1920 * 1080]);
+                        next.frame_id = 3;
+                        next.frame_seq = 3;
+                        hub.publish(Arc::new(next)).unwrap();
+                    }
+                    Ok(100)
+                });
+
+                match (kind, phase) {
+                    (FrameKind::DecodedGood | FrameKind::PendingGoodMjpg, Phase::BeforeDeadline) => {
+                        let frame = result.expect("期限前有效帧应成功返回");
+                        assert_eq!(frame.frame_seq, expected_seq, "{kind:?}/{phase:?}");
+                        assert_eq!(hook_hits.load(Ordering::SeqCst), 1, "{kind:?}/{phase:?}");
+                    }
+                    (FrameKind::PendingBadMjpgAfterPrior, Phase::BeforeDeadline) => {
+                        let frame = result.expect("期限前坏帧回退后收到新帧应恢复");
+                        assert_eq!(frame.frame_seq, 3, "{kind:?}/{phase:?}");
+                        assert_eq!(hook_hits.load(Ordering::SeqCst), 1, "{kind:?}/{phase:?}");
+                    }
+                    (
+                        FrameKind::DecodedGood
+                        | FrameKind::PendingGoodMjpg
+                        | FrameKind::PendingBadMjpgAfterPrior,
+                        Phase::AtOrAfterDeadline,
+                    ) => {
+                        assert!(
+                            matches!(result, Err(FreshFrameError::Deadline)),
+                            "{kind:?}/{phase:?}: {result:?}"
+                        );
+                        assert_eq!(hook_hits.load(Ordering::SeqCst), 1, "{kind:?}/{phase:?}");
+                    }
+                    (FrameKind::PendingBadMjpgNoPrior, _) => {
+                        assert!(
+                            matches!(result, Err(FreshFrameError::Failed(ref reason)) if reason == "NO_FRAMES"),
+                            "{kind:?}/{phase:?}: {result:?}"
+                        );
+                        assert_eq!(hook_hits.load(Ordering::SeqCst), 0, "{kind:?}/{phase:?}");
+                    }
+                }
+            }
+        }
+
+        // 实例隔离：给 gateway_a 安装的 fresh_frame_hook 不会影响并行/独立的 gateway_b。
+        let dir_a = tempfile::tempdir().unwrap();
+        let dir_b = tempfile::tempdir().unwrap();
+        let gw_a = CoreGateway::new(crate::GatewayOptions::new(
+            dir_a.path(),
+            dir_a.path().join("scripts"),
+        ))
+        .unwrap();
+        let gw_b = CoreGateway::new(crate::GatewayOptions::new(
+            dir_b.path(),
+            dir_b.path().join("scripts"),
+        ))
+        .unwrap();
+        let a_fired = Arc::new(AtomicBool::new(false));
+        let a_flag = a_fired.clone();
+        *gw_a.frlg.fresh_frame_hook.lock().unwrap() = Some(Box::new(move |_| {
+            a_flag.store(true, Ordering::SeqCst);
+        }));
+        let gen_b = gw_b.frames.generation();
+        gw_b.frames
+            .publish(Arc::new(gray_frame(gen_b, vec![7; 1920 * 1080])))
+            .unwrap();
+        let token = arbiter::CancelSource::new().token();
+        let gate = RunGate::new(&token, &|| Ok(()));
+        let frame_b = fresh_frame(&gw_b, gen_b, 1, &gate, || Ok(100)).unwrap();
+        assert_eq!(frame_b.frame_seq, 1);
+        assert!(!a_fired.load(Ordering::SeqCst));
+        assert!(gw_a.frlg.fresh_frame_hook.lock().unwrap().is_some());
     }
 }

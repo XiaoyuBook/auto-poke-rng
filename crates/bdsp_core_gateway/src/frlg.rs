@@ -83,7 +83,7 @@ pub(crate) struct FrlgState {
     #[cfg(test)]
     pub(crate) prepared_hook: Mutex<Option<PreparedHook>>,
     #[cfg(test)]
-    pub(crate) init_match_hook: Mutex<Option<Box<dyn FnOnce(&CancelToken) + Send>>>,
+    pub(crate) init_match_hook: Mutex<Option<CancelHook>>,
     #[cfg(test)]
     pub(crate) init_failure_hook: Mutex<Option<PreparedHook>>,
     #[cfg(test)]
@@ -94,10 +94,16 @@ pub(crate) struct FrlgState {
     pub(crate) subscription_error_hook: Mutex<Option<PreparedHook>>,
     #[cfg(test)]
     pub(crate) init_step_error_hook: Mutex<Option<PreparedHook>>,
+    /// 测试用：`fresh_frame` 完成 `hub.latest` 物化之后、期限检查之前按实例触发一次（FR-86 / R.4）。
+    #[cfg(test)]
+    pub(crate) fresh_frame_hook: Mutex<Option<PreparedHook>>,
 }
 
 #[cfg(test)]
 pub(crate) type PreparedHook = Box<dyn FnOnce(&CoreGateway) + Send>;
+
+#[cfg(test)]
+pub(crate) type CancelHook = Box<dyn FnOnce(&CancelToken) + Send>;
 
 /// 搜索结果按编号保存，内容不再改变。运行时按编号取出并核对请求，避免把自动结果改写成
 /// 手工指定后重新规划而丢失目标个体（FR-09）。
@@ -2248,11 +2254,14 @@ mod tests {
     #[test]
     fn stop_during_first_subscription_is_registered() {
         let rig = Rig::new("subscribe-stop", Some(None));
+        // SPEC-LOCK: 重连握手成功后会补发一帧归中，后续被拒绝的准备与启动不得再新增串口写入。
+        let writes = serial_writes(&rig);
         *rig.gateway.frlg.subscribe_hook.lock().unwrap() = Some(Box::new(|gateway| {
             gateway.stop_frlg_current();
         }));
         assert!(rig.gateway.begin_frlg_run().is_err(), "订阅期间的停止丢失");
-        assert_eq!(serial_writes(&rig), 0);
+        assert_eq!(serial_writes(&rig), writes);
+        assert_eq!(rig.presses(), 0);
         assert!(rig.gateway.stoppable_frlg_run().is_none());
     }
 
@@ -2562,6 +2571,8 @@ mod tests {
     #[test]
     fn native_calibration_uses_only_imported_images() {
         let rig = Rig::new("native-images", Some(None));
+        // SPEC-LOCK: 以连接成功后的归中基线为准，校验所有被拒绝路径零新增串口写入。
+        let writes = serial_writes(&rig);
         let command = json!({
             "packageDir":"", "entry":"formal","nativeCalibration":true,
             "request":{
@@ -2588,7 +2599,7 @@ mod tests {
                 .request("frlg.run", command.clone())
                 .unwrap_err();
             assert_eq!(failure.code.as_deref(), Some("IMAGES_INVALID"));
-            assert_eq!(serial_writes(&rig), 0);
+            assert_eq!(serial_writes(&rig), writes);
             assert_eq!(rig.gateway.frlg_busy(), None);
             assert!(!dir.join("native-runs").exists());
         }
@@ -2613,7 +2624,7 @@ mod tests {
                     .as_deref(),
                 Some("ROUTE_UNSUPPORTED")
             );
-            assert_eq!(serial_writes(&rig), 0);
+            assert_eq!(serial_writes(&rig), writes);
         }
         // FRLG-01：只有显式选择的一个原生策略可以自动重开。合法组合进入图库检查，
         // 冲突的组合在检查设备和发出首个游戏键前给出相同拒绝原因。
@@ -2639,7 +2650,7 @@ mod tests {
                     assert_eq!(result["code"], code, "{trial}");
                     let failure = rig.gateway.request("frlg.run", trial).unwrap_err();
                     assert_eq!(failure.code.as_deref(), Some(code));
-                    assert_eq!(serial_writes(&rig), 0);
+                    assert_eq!(serial_writes(&rig), writes);
                 }
             }
         }
@@ -2667,7 +2678,7 @@ mod tests {
             .request("frlg.eligibility", command.clone())
             .unwrap();
         assert_eq!(eligibility["canRun"], true, "{eligibility}");
-        assert_eq!(serial_writes(&rig), 0);
+        assert_eq!(serial_writes(&rig), writes);
         for option in ["verifyCalibration", "continuousCalibration"] {
             let mut trial = command.clone();
             trial[option] = json!(true);
@@ -2690,6 +2701,7 @@ mod tests {
     #[test]
     fn fr71_unknown_script_fingerprint_blocks_both_entries() {
         let rig = Rig::new("init-admission", Some(None));
+        let writes = serial_writes(&rig);
         let package = rig.dir.join("package");
         frlg_automation::testkit::write_synthetic_package(&package).unwrap();
         let mut command = json!({
@@ -2732,7 +2744,7 @@ mod tests {
                         .contains("指纹未登记")
                 );
                 assert!(rig.gateway.request("frlg.run", command.clone()).is_err());
-                assert_eq!(serial_writes(&rig), 0);
+                assert_eq!(serial_writes(&rig), writes);
                 assert_eq!(rig.gateway.frlg_busy(), None);
             }
             fs::write(path, original).unwrap();
@@ -2743,6 +2755,7 @@ mod tests {
     fn fr72_decodable_label_replacement_blocks_both_entries_offline() {
         use frlg_automation::testkit::{SYNTHETIC_MASKED_LABEL, write_synthetic_package};
         let rig = Rig::new("fr72-offline", Some(None));
+        let writes = serial_writes(&rig);
         let package = rig.dir.join("copy");
         write_synthetic_package(&package).unwrap();
         let dir = package.join("ImgLabel");
@@ -2770,7 +2783,7 @@ mod tests {
                 .unwrap();
             assert_eq!(eligibility["code"], "PACKAGE_INVALID");
             assert!(rig.gateway.request("frlg.run", command).is_err());
-            assert_eq!(serial_writes(&rig), 0);
+            assert_eq!(serial_writes(&rig), writes);
         }
     }
 
@@ -4762,7 +4775,7 @@ $xyz = {name}(1)
         struct LateStopHost {
             inner: crate::HeadlessHostPorts,
             stop_run: Arc<AtomicU64>,
-            /// >0 时倒数 `frlg_stop_requested` 调用次数；减到 0 的那一次返回 false 并立刻置位同轮停止槽，
+            /// 大于 0 时倒数 `frlg_stop_requested` 调用次数；减到 0 的那一次返回 false 并立刻置位同轮停止槽，
             /// 精确固定「最后一次 `ticket.check()` 读到未停止之后、取得动作租约之前」的顺序。
             arm_after_check_countdown: Arc<AtomicUsize>,
             /// 标记已进入工作线程后计数 `frlg_stop_requested` 调用，供时钟在首键 `guard()` 内精准置位。
@@ -4810,9 +4823,13 @@ $xyz = {name}(1)
         }
         impl arbiter::Clock for GuardStopClock {
             fn now_ms(&self) -> u64 {
-                // prepared_hook 之后：第 1 次在 ScriptRuntime::new，第 2 次在工作线程首轮循环顶部的 guard()，
-                // 第 3 次精确落在首键 EditorGamepad::apply 内部调用 guard() 读钟、视频复核之前。
-                if self.armed.load(Ordering::Acquire) {
+                // prepared_hook 之后只数脚本工作线程（frlg-script）的读钟：第 1 次在 ScriptRuntime::new，
+                // 第 2 次在工作线程首轮循环顶部的 guard()，第 3 次精确落在首键 EditorGamepad::apply 内部
+                // 调用 guard() 读钟、视频复核之前。合成视频源的采集线程按帧读同一时钟，计入它会让置位时刻
+                // 随调度漂移，负载高时甚至落在入口取得租约之后、发布运行态之前，使本该启动的一轮返回 STOPPED。
+                if self.armed.load(Ordering::Acquire)
+                    && std::thread::current().name() == Some("frlg-script")
+                {
                     let call = self.calls_after_prepare.fetch_add(1, Ordering::AcqRel) + 1;
                     if call == 3 {
                         let run = self.target_run.load(Ordering::Acquire);
@@ -4902,6 +4919,19 @@ $xyz = {name}(1)
             t_run.store(run, Ordering::Release);
             c_prep.store(0, Ordering::Release);
             in_w.store(true, Ordering::Release);
+            // 模拟采集线程在交接前连读三次同一时钟（负载高时实际出现的顺序）：
+            // 这些读钟不属于脚本工作线程，不得提前置位停止槽，本轮仍须正常启动。
+            let clock = Arc::clone(&gw.clock);
+            std::thread::Builder::new()
+                .name("video-capture".into())
+                .spawn(move || {
+                    for _ in 0..3 {
+                        clock.now_ms();
+                    }
+                })
+                .unwrap()
+                .join()
+                .unwrap();
         }));
         let started = rig.gateway.request("frlg.run", cmd.clone()).unwrap();
         assert!(started["project"].as_str().is_some());
