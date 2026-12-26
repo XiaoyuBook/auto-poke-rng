@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import type { StaticPage as StaticPageResponse, StaticQuery, StaticSort, StaticSortKey } from '../contract/types';
-import { api, getState, setState, useStore, toast } from '../store';
+import type { Backend, StaticPage as StaticPageResponse, StaticQuery, StaticSort, StaticSortKey } from '../contract/types';
+import { currentBackend, getState, setState, useStore, toast } from '../store';
 import { isTauri } from '../desktop/backend';
 import { errorText } from '../lib/frames';
 import { I, Spinner } from '../ui/icons';
@@ -53,6 +53,10 @@ function loadQuery(): StaticQuery {
   }
 }
 
+/** 核对当前仍处于发起请求时的同一后端实例与会话代次，防止切后端或重连后迟到回执串写新会话（R.4）。 */
+const isSameConnection = (reqBackend: Backend, reqSession: number) =>
+  currentBackend() === reqBackend && getState().session === reqSession;
+
 const inRange = (value: number, max: number) => Number.isInteger(value) && value >= 0 && value <= max;
 
 export function StaticPage() {
@@ -95,7 +99,7 @@ export function StaticPage() {
   const runningJobRef = useRef<string | undefined>(undefined);
   const viewRevision = useRef(0);
   const findRevision = useRef(0);
-  const cancellation = useRef<{ jobId: string; promise: Promise<void> } | null>(null);
+  const cancellation = useRef<{ backend: Backend; session: number; jobId: string; promise: Promise<void> } | null>(null);
   const tableBody = useRef<HTMLTableSectionElement>(null);
   const ivBarRef = useRef<HTMLDivElement>(null);
   const scrollTarget = useRef<number | null>(null);
@@ -137,40 +141,46 @@ export function StaticPage() {
   const versionNote = current ? versionConflict(q.species, current.version) : null;
   const ready = s0ok && s1ok && validRange && !!current && !versionNote;
 
-  function requestCancel(jobId: string) {
-    if (cancellation.current?.jobId === jobId) return cancellation.current.promise;
+  function requestCancel(jobId: string, reqBackend: Backend, reqSession: number) {
+    if (cancellation.current?.backend === reqBackend && cancellation.current.session === reqSession && cancellation.current.jobId === jobId) {
+      return cancellation.current.promise;
+    }
     setCancellingJob(jobId);
-    const promise = api().request('static.cancel', { jobId }).finally(() => {
-      if (cancellation.current?.jobId === jobId) {
+    const promise = reqBackend.request('static.cancel', { jobId }).finally(() => {
+      if (cancellation.current?.backend === reqBackend && cancellation.current.session === reqSession && cancellation.current.jobId === jobId) {
         cancellation.current = null;
-        if (mounted.current) setCancellingJob((currentJob) => (currentJob === jobId ? null : currentJob));
+        if (mounted.current && isSameConnection(reqBackend, reqSession)) {
+          setCancellingJob((currentJob) => (currentJob === jobId ? null : currentJob));
+        }
       }
     });
-    cancellation.current = { jobId, promise };
+    cancellation.current = { backend: reqBackend, session: reqSession, jobId, promise };
     return promise;
   }
 
   const cancel = async () => {
-    if (!job) return;
+    const reqBackend = currentBackend();
+    if (!job || !reqBackend) return;
     const targetJob = job;
-    const reqSession = session;
+    const reqSession = getState().session;
     setActionError(null);
     setCancelError((currentErr) => (currentErr?.jobId === targetJob ? null : currentErr));
     const revision = viewRevision.current;
     try {
-      await requestCancel(targetJob);
+      await requestCancel(targetJob, reqBackend, reqSession);
     } catch (error) {
-      // R.4：仅当页面仍绑定在原作业与原会话时展示取消失败，避免旧作业迟到报错污染新查询。
-      if (mounted.current && revision === viewRevision.current && activeJobRef.current === targetJob && getState().session === reqSession) {
+      // R.4：仅当页面仍绑定在原作业、原后端与原会话时展示取消失败，避免旧作业迟到报错污染新查询。
+      if (mounted.current && revision === viewRevision.current && activeJobRef.current === targetJob && isSameConnection(reqBackend, reqSession)) {
         setCancelError({ jobId: targetJob, message: `取消失败：${errorText(error)}` });
       }
     }
   };
 
   const run = async () => {
+    const reqBackend = currentBackend();
     const reqSession = getState().session;
     const currentBinding = getState().staticBinding;
-    if (!ready || (currentBinding?.session === reqSession && currentBinding.submitting)) return;
+    if (!ready || !reqBackend || (currentBinding?.session === reqSession && currentBinding.submitting)) return;
     const reqKey = queryKeyOf(q);
     const seq = ++submitSeq;
     const previousRunning = runningJobRef.current ?? (job && !getState().staticProgress[job]?.done ? job : undefined);
@@ -190,23 +200,36 @@ export function StaticPage() {
       const query = { ...q, seed0: normSeed(q.seed0), seed1: normSeed(q.seed1), profile: current ? profileOf(current) : undefined };
       if (previousRunning && !getState().staticProgress[previousRunning]?.done) {
         runningJobRef.current = previousRunning;
-        await requestCancel(previousRunning);
+        await requestCancel(previousRunning, reqBackend, reqSession);
         if (runningJobRef.current === previousRunning) runningJobRef.current = undefined;
       } else if (runningJobRef.current === previousRunning) {
         runningJobRef.current = undefined;
       }
-      if (seq !== submitSeq || getState().session !== reqSession) return;
-      const response = await api().request('static.generate', { query });
+      if (seq !== submitSeq || !isSameConnection(reqBackend, reqSession)) return;
+      const response = await reqBackend.request('static.generate', { query });
+      if (seq !== submitSeq || !isSameConnection(reqBackend, reqSession)) return;
       try { localStorage.setItem('static.q', JSON.stringify(q)); } catch { /* 查询不依赖本机存储。 */ }
-      if (seq !== submitSeq || getState().session !== reqSession) return;
       setState(() => ({ staticBinding: { session: reqSession, jobId: response.jobId, queryKey: reqKey, submitting: false } }));
       if (mounted.current) back();
     } catch (error) {
-      if (seq === submitSeq && getState().session === reqSession) {
+      if (seq === submitSeq && isSameConnection(reqBackend, reqSession)) {
         setState(() => ({ staticBinding: { session: reqSession, jobId: null, queryKey: reqKey, submitting: false, submitError: `生成失败：${errorText(error)}` } }));
       }
     }
   };
+
+  useEffect(() => {
+    // R.1/R.4：会话或后端切换时重置本页局部异步状态，防止旧连接的表格、报错或进行中按钮残留。
+    runningJobRef.current = undefined;
+    cancellation.current = null;
+    setResult(null);
+    setCancellingJob(null);
+    setCancelError(null);
+    setActionError(null);
+    setCopying(false);
+    setExporting(false);
+    setTransferId(undefined);
+  }, [session]);
 
   useEffect(() => {
     viewRevision.current += 1;
@@ -218,19 +241,20 @@ export function StaticPage() {
   }, [session, job]);
 
   useEffect(() => {
-    if (!job || !hasProgress || progressError || starting || (isTauri && !progressDone)) return;
+    const reqBackend = currentBackend();
+    if (!reqBackend || !job || !hasProgress || progressError || starting || (isTauri && !progressDone)) return;
     let active = true;
     const revision = viewRevision.current;
     const targetJob = job;
     const reqSession = session;
     const reqKey = tableKey;
-    api().request('static.page', { jobId: targetJob, offset: page * PAGE_SIZE, limit: PAGE_SIZE, sort: requestSort }).then((data) => {
-      // R.4：丢弃切作业、翻页、重排或换会话后迟到的旧分页回执。
-      if (!mounted.current || !active || revision !== viewRevision.current || activeJobRef.current !== targetJob || getState().session !== reqSession || data.jobId !== targetJob) return;
+    reqBackend.request('static.page', { jobId: targetJob, offset: page * PAGE_SIZE, limit: PAGE_SIZE, sort: requestSort }).then((data) => {
+      // R.4：丢弃切作业、翻页、重排或换后端/会话后迟到的旧分页回执。
+      if (!mounted.current || !active || revision !== viewRevision.current || activeJobRef.current !== targetJob || !isSameConnection(reqBackend, reqSession) || data.jobId !== targetJob) return;
       setResult({ session: reqSession, key: reqKey, data });
       setPageError(null);
     }).catch((error: unknown) => {
-      if (mounted.current && active && revision === viewRevision.current && activeJobRef.current === targetJob && getState().session === reqSession) {
+      if (mounted.current && active && revision === viewRevision.current && activeJobRef.current === targetJob && isSameConnection(reqBackend, reqSession)) {
         setPageError({ key: reqKey, message: `读取结果失败：${errorText(error)}` });
       }
     });
@@ -248,16 +272,17 @@ export function StaticPage() {
   useEffect(() => { if (sel === null && sameResultJob && result?.key === tableKey && result.data.rows.length) setSel(page * PAGE_SIZE); }, [sameResultJob, result, tableKey, sel, page]);
 
   const doFind = async () => {
+    const reqBackend = currentBackend();
     const prefix = find.trim();
-    if (!job || !prefix || !canSort) return;
+    if (!reqBackend || !job || !prefix || !canSort) return;
     const revision = ++findRevision.current;
     const targetJob = job;
-    const reqSession = session;
+    const reqSession = getState().session;
     setActionError(null);
     try {
-      const response = await api().request('static.page', { jobId: targetJob, offset: 0, limit: 0, sort: requestSort, findPrefix: prefix });
-      // R.4：丢弃切作业、改查询或新查找后迟到的定位回执。
-      if (!mounted.current || revision !== findRevision.current || activeJobRef.current !== targetJob || getState().session !== reqSession || response.jobId !== targetJob) return;
+      const response = await reqBackend.request('static.page', { jobId: targetJob, offset: 0, limit: 0, sort: requestSort, findPrefix: prefix });
+      // R.4：丢弃切作业、改查询或换后端/会话后迟到的定位回执。
+      if (!mounted.current || revision !== findRevision.current || activeJobRef.current !== targetJob || !isSameConnection(reqBackend, reqSession) || response.jobId !== targetJob) return;
       if (response.foundIndex === undefined) {
         toast(`没有以 ${prefix} 开头的 Adv、PID 或 EC`, 'warn');
         return;
@@ -268,51 +293,53 @@ export function StaticPage() {
       setPage(nextPage);
       setSel(response.foundIndex);
     } catch (error) {
-      if (mounted.current && revision === findRevision.current && activeJobRef.current === targetJob && getState().session === reqSession) {
+      if (mounted.current && revision === findRevision.current && activeJobRef.current === targetJob && isSameConnection(reqBackend, reqSession)) {
         setActionError({ session: reqSession, jobId: targetJob, message: `查找失败：${errorText(error)}` });
       }
     }
   };
 
   const doCopy = async (adv?: number) => {
-    if (!job || !canSort || copying || exporting) return;
+    const reqBackend = currentBackend();
+    if (!reqBackend || !job || !canSort || copying || exporting) return;
     const targetJob = job;
-    const reqSession = session;
+    const reqSession = getState().session;
     setCopying(true);
     setActionError(null);
     try {
-      const response = await api().request('static.copy', { jobId: targetJob, adv });
-      if (mounted.current && activeJobRef.current === targetJob && getState().session === reqSession && !response.cancelled) {
+      const response = await reqBackend.request('static.copy', { jobId: targetJob, adv });
+      if (mounted.current && activeJobRef.current === targetJob && isSameConnection(reqBackend, reqSession) && !response.cancelled) {
         toast(`已复制 ${fmtInt(response.rows)} 条`, 'good');
       }
     } catch (error) {
-      if (mounted.current && activeJobRef.current === targetJob && getState().session === reqSession) {
+      if (mounted.current && activeJobRef.current === targetJob && isSameConnection(reqBackend, reqSession)) {
         setActionError({ session: reqSession, jobId: targetJob, message: `复制失败：${errorText(error)}` });
       }
     } finally {
-      if (mounted.current) setCopying(false);
+      if (mounted.current && isSameConnection(reqBackend, reqSession)) setCopying(false);
     }
   };
 
   const doExport = async (format: 'csv' | 'txt') => {
-    if (!job || !canSort || exporting || activity.mode !== 'normal') return;
+    const reqBackend = currentBackend();
+    if (!reqBackend || !job || !canSort || exporting || activity.mode !== 'normal') return;
     const targetJob = job;
-    const reqSession = session;
+    const reqSession = getState().session;
     const operationId = crypto.randomUUID();
     setTransferId(operationId);
     setExporting(true);
     setActionError(null);
     try {
-      const response = await api().request('static.export', { jobId: targetJob, format, operationId });
-      if (mounted.current && activeJobRef.current === targetJob && getState().session === reqSession && 'path' in response) {
+      const response = await reqBackend.request('static.export', { jobId: targetJob, format, operationId });
+      if (mounted.current && activeJobRef.current === targetJob && isSameConnection(reqBackend, reqSession) && 'path' in response) {
         toast(`已导出 ${fmtInt(response.rows)} 条至 ${response.path}`, 'good', 5000);
       }
     } catch (error) {
-      if (mounted.current && activeJobRef.current === targetJob && getState().session === reqSession) {
+      if (mounted.current && activeJobRef.current === targetJob && isSameConnection(reqBackend, reqSession)) {
         setActionError({ session: reqSession, jobId: targetJob, message: `导出失败：${errorText(error)}` });
       }
     } finally {
-      if (mounted.current) { setExporting(false); setTransferId(undefined); }
+      if (mounted.current && isSameConnection(reqBackend, reqSession)) { setExporting(false); setTransferId(undefined); }
     }
   };
 
@@ -537,7 +564,15 @@ export function StaticPage() {
             <Pager page={page} size={PAGE_SIZE} total={total} onPage={changePage} unit="只" counted />
             <span className="sp" />
             {exporting && (saving ? <span role="status" className="dim">正在保存…</span> : transferId && <button className="btn ghost" onClick={() => {
-              void api().request('transfer.cancel', { operationId: transferId }).catch((err: unknown) => setActionError({ session, jobId: job ?? null, message: errorText(err) }));
+              const reqBackend = currentBackend();
+              const reqSession = getState().session;
+              const targetJob = job ?? null;
+              if (!reqBackend) return;
+              void reqBackend.request('transfer.cancel', { operationId: transferId }).catch((err: unknown) => {
+                if (mounted.current && isSameConnection(reqBackend, reqSession)) {
+                  setActionError({ session: reqSession, jobId: targetJob, message: errorText(err) });
+                }
+              });
             }}><Spinner s={13} />取消导出</button>)}
             <button className="btn ghost" disabled={!total || !canSort || copying || exporting} onClick={() => void doCopy()}>{copying && <Spinner s={13} />}复制全部</button>
             <button className="btn ghost" disabled={!canSort || prog?.cancelled || locked} onClick={() => doExport('txt')}>导出 TXT</button>

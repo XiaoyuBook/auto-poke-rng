@@ -439,6 +439,11 @@ export function api(): Backend {
   return backend;
 }
 
+/** 返回当前已连接的后端实例（未连接时为 null），供页面在异步回执到达时核对后端身份（R.4）。 */
+export function currentBackend(): Backend | null {
+  return backend;
+}
+
 export async function refreshDevices(captureApi?: VideoState['api']) {
   const revision = deviceRevision;
   const devices = await api().request('devices.list', { api: captureApi });
@@ -1244,7 +1249,16 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
   // SPEC-32：存档和测种配置都属于后端。换宿主或样例后重新读取，旧后端迟到的结果不再写入。
   if (backend !== b) {
     seedConfigRequest = null;
-    setState((s) => ({ frlgSession: s.frlgSession + 1, frlgDraft: null, frlgStarting: false, staticBinding: null }));
+    // R.1/R.4：切换后端时即使新后端尚未发出 sync.reset（如 Tauri 首帧快照），也须递增会话代次并清空旧定点进度与绑定，
+    // 防止桌面端经 latestJob 恢复旧作业，或让旧后端在途回执写入新连接。
+    setState((s) => ({
+      session: s.session + 1,
+      frlgSession: s.frlgSession + 1,
+      frlgDraft: null,
+      frlgStarting: false,
+      staticProgress: {},
+      staticBinding: null,
+    }));
     savesRequest = null;
     savesSaveSeq++;
     if (state.saves || state.savesError || state.savesBusy) setState(() => ({ saves: null, savesError: '', savesBusy: false }));
@@ -1255,6 +1269,8 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
   backend = b;
   tauriPadBackend = mainTauriWindow ? b : null;
   const stopBackend = b.subscribe((e) => {
+    // R.4：已被新连接替换的旧后端若仍在推事件，直接丢弃，避免污染当前连接的作业进度与状态。
+    if (backend !== b) return;
     // SPEC-15/18：终态或会话重建让旧启动回执失效。若进度先抵达，立即兑现编辑器卸载时的取消请求。
     if (e.type === 'sync.reset' || (e.type === 'capture.result' && e.test)) seedTest = null;
     setState((s) => reduce(s, e));
@@ -1263,8 +1279,12 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
   return () => {
     stopBackend();
     if (eyeSnapshot?.backend === b) releaseEyeSnapshot(eyeSnapshot.seq);
-    // 断开后清除全局后端引用，避免异步页面回调继续写入已卸载窗口。
-    if (backend === b) { backend = null; seedTest = null; }
+    // 断开后清除全局后端引用并推进会话代次，清理定点进度与绑定，避免旧连接在途回调或重连窗口回退旧作业（R.1/R.4）。
+    if (backend === b) {
+      backend = null;
+      seedTest = null;
+      setState((s) => ({ session: s.session + 1, staticProgress: {}, staticBinding: null }));
+    }
     if (tauriPadBackend === b) {
       tauriPadBackend = null;
       padClosedRevision++;

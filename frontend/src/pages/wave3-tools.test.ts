@@ -39,13 +39,15 @@ vi.mock('react', async (load) => ({
 }));
 vi.mock('../store', async (load) => {
   const actual = await load<typeof import('../store')>();
+  const mockBackend = { request: wire.request };
   return {
     ...actual,
     getState: () => wire.state ?? actual.getState(),
     setState: (fn: (s: AppState) => Partial<AppState> | AppState) => {
       wire.state = { ...wire.state, ...fn(wire.state) };
     },
-    api: () => ({ request: wire.request }),
+    api: () => mockBackend,
+    currentBackend: () => mockBackend,
     useStore: (select: (state: AppState) => unknown) => select(wire.state),
     usePreviewFrame: (enabled = true) => enabled ? wire.state.frame : null,
   };
