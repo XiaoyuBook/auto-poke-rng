@@ -17,21 +17,58 @@ pub const MIN_RETENTION_NS: u64 = 30_000_000_000;
 /// 默认缓存保留时长（35 秒，单位纳秒），为 30 秒以上长窗口留足尾部余量。
 pub const DEFAULT_RETENTION_NS: u64 = 35_000_000_000;
 
-/// 默认缓存最大字节数（64 MiB，足以容纳 48～192 kHz 双声道 35 秒历史）。
+/// 默认缓存基础字节下限（64 MiB）；高采样率或多声道格式按实际速率自动扩展以保底覆盖保留时长。
 pub const DEFAULT_MAX_BYTES: usize = 64 * 1024 * 1024;
 
-/// 默认缓存最大块数（8,192 块；10 ms 一块时 35 秒约 3,500 块）。
+/// 默认缓存基础块数下限（8,192 块）；短块流按实际平均块时长自动扩展（受 `HARD_MAX_BLOCKS` 封顶）。
 pub const DEFAULT_MAX_BLOCKS: usize = 8_192;
+
+/// 极端碎片包的块数硬上限（262,144 块，足以支撑 0.2 ms 极短块保留 35 秒，同时防止单样本包元数据失控）。
+pub const HARD_MAX_BLOCKS: usize = 262_144;
 
 /// 环形缓存淘汰边界配置。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BufferLimits {
-    /// 保留时长（纳秒）。生产默认至少 30 秒。
+    /// 保留时长（纳秒）。构造缓存时强制不低于 [`MIN_RETENTION_NS`]（30 秒）。
     pub retention_ns: u64,
-    /// 总 PCM 样本字节上限。
+    /// 基础 PCM 样本字节下限；实际淘汰上限按当前音频格式动态向上保底以完整覆盖 `retention_ns`。
     pub max_bytes: usize,
-    /// 最大缓存块数。
+    /// 基础缓存块数下限；实际淘汰上限按已缓存块的平均时长动态向上保底（不超过 [`HARD_MAX_BLOCKS`]）。
     pub max_blocks: usize,
+}
+
+impl BufferLimits {
+    /// 规范化配置，强制执行至少保留 30 秒的保底约束。
+    pub fn normalized(mut self) -> Self {
+        self.retention_ns = self.retention_ns.max(MIN_RETENTION_NS);
+        self
+    }
+
+    /// 计算在给定采样率与声道数下完整覆盖 `retention_ns` 所需的有效字节上限（含 1 块缓冲余量）。
+    pub fn effective_max_bytes(
+        &self,
+        sample_rate: u32,
+        channels: u32,
+        extra_block_bytes: usize,
+    ) -> usize {
+        let retention_ns = self.retention_ns.max(MIN_RETENTION_NS) as u128;
+        let bytes_per_sec =
+            (sample_rate as u128) * (channels as u128) * (std::mem::size_of::<f32>() as u128);
+        let required = (bytes_per_sec * retention_ns)
+            .div_ceil(1_000_000_000)
+            .saturating_add(extra_block_bytes as u128);
+        let required_usize = required.min(usize::MAX as u128) as usize;
+        self.max_bytes.max(required_usize)
+    }
+
+    /// 计算在给定平均块时长（纳秒）下完整覆盖 `retention_ns` 所需的有效块数上限（受 `HARD_MAX_BLOCKS` 封顶）。
+    pub fn effective_max_blocks(&self, avg_block_duration_ns: u64) -> usize {
+        let retention_ns = self.retention_ns.max(MIN_RETENTION_NS) as u128;
+        let dur = avg_block_duration_ns.max(1) as u128;
+        let required = retention_ns.div_ceil(dur).saturating_add(2);
+        let required_usize = required.min(HARD_MAX_BLOCKS as u128) as usize;
+        self.max_blocks.max(required_usize).min(HARD_MAX_BLOCKS)
+    }
 }
 
 impl Default for BufferLimits {
@@ -79,14 +116,19 @@ impl AudioBlock {
         }
     }
 
-    /// 返回本块末尾时间戳（纳秒）。
-    pub fn end_ns(&self) -> u64 {
+    /// 返回本块对应的音频帧时长（纳秒）。
+    pub fn duration_ns(&self) -> u64 {
         if self.sample_rate == 0 || self.channels == 0 {
-            return self.timestamp_ns;
+            return 0;
         }
         let duration =
             (self.frames() as u128 * 1_000_000_000_u128) / (self.sample_rate as u128);
-        self.timestamp_ns.saturating_add(duration.min(u64::MAX as u128) as u64)
+        duration.min(u64::MAX as u128) as u64
+    }
+
+    /// 返回本块末尾时间戳（纳秒）。
+    pub fn end_ns(&self) -> u64 {
+        self.timestamp_ns.saturating_add(self.duration_ns())
     }
 
     fn pcm_bytes(&self) -> usize {
@@ -136,6 +178,7 @@ struct Inner {
     blocks: VecDeque<Arc<AudioBlock>>,
     faults: VecDeque<FaultEvent>,
     bytes: usize,
+    total_duration_ns: u128,
     current_session_id: u64,
     session_sequence: u64,
     status: AudioStatus,
@@ -155,14 +198,15 @@ impl AudioBuffer {
         Self::with_limits(BufferLimits::default())
     }
 
-    /// 按指定上限创建缓存。
+    /// 按指定上限创建缓存；强制执行 `retention_ns >= MIN_RETENTION_NS`（30 秒）保底。
     pub fn with_limits(limits: BufferLimits) -> Self {
         Self {
             inner: Mutex::new(Inner {
-                limits,
+                limits: limits.normalized(),
                 blocks: VecDeque::new(),
                 faults: VecDeque::new(),
                 bytes: 0,
+                total_duration_ns: 0,
                 current_session_id: 0,
                 session_sequence: 0,
                 status: AudioStatus::Idle,
@@ -254,14 +298,29 @@ impl AudioBuffer {
         self.changed.notify_all();
     }
 
-    /// 校验并发布一个音频块，按时长、字节与块数上限淘汰最旧块。
+    /// 校验并发布一个音频块，按当前格式动态预算与保留时长淘汰最旧块（至少保留 30 秒）。
+    ///
+    /// 若样本中出现非有限数（NaN / Inf），自动归零清洗并将该块标记为 `discontinuity = true`，
+    /// 避免坏数据被下游误当作正常音频。
     pub fn publish(
         &self,
         session_id: u64,
-        raw: RawAudioPacket,
+        mut raw: RawAudioPacket,
         received_ns: u64,
     ) -> Result<Arc<AudioBlock>, AudioError> {
         validate_block_params(raw.sample_rate, raw.channels, raw.samples.len())?;
+
+        // 兜底清洗任意后端直接送入的非有限样本，同步置 discontinuity 通知下游。
+        let mut had_non_finite = false;
+        for sample in &mut raw.samples {
+            if !sample.is_finite() {
+                *sample = 0.0;
+                had_non_finite = true;
+            }
+        }
+        if had_non_finite {
+            raw.discontinuity = true;
+        }
 
         let mut inner = self.inner.lock().unwrap();
         if inner.current_session_id != session_id {
@@ -291,22 +350,34 @@ impl AudioBuffer {
             samples: raw.samples,
         });
 
-        inner.bytes += block.pcm_bytes();
+        let block_bytes = block.pcm_bytes();
+        let block_duration = block.duration_ns() as u128;
+        inner.bytes += block_bytes;
+        inner.total_duration_ns += block_duration;
         inner.blocks.push_back(Arc::clone(&block));
         inner.latest_level = Some(level);
 
-        // 按接收时间窗淘汰最旧块，避免个别 timestamp_error 块的异常时间戳误清整条历史。
+        // 按接收时间窗与当前格式动态预算淘汰最旧块，保证所有受支持格式与短块流都能保留至少 30 秒，
+        // 同时避免个别 timestamp_error 块的异常时间戳误清整条历史。
         let limits = inner.limits;
+        let effective_max_bytes =
+            limits.effective_max_bytes(block.sample_rate, block.channels, block_bytes);
         while inner.blocks.len() > 1 {
+            let avg_duration_ns =
+                (inner.total_duration_ns / (inner.blocks.len() as u128)).max(1) as u64;
+            let effective_max_blocks = limits.effective_max_blocks(avg_duration_ns);
             let front = inner.blocks.front().unwrap();
-            let over_count = inner.blocks.len() > limits.max_blocks;
-            let over_bytes = inner.bytes > limits.max_bytes;
+            let over_count = inner.blocks.len() > effective_max_blocks;
+            let over_bytes = inner.bytes > effective_max_bytes;
             let over_time = received_ns.saturating_sub(front.received_ns) > limits.retention_ns;
             if !(over_count || over_bytes || over_time) {
                 break;
             }
             let evicted = inner.blocks.pop_front().unwrap();
             inner.bytes -= evicted.pcm_bytes();
+            inner.total_duration_ns = inner
+                .total_duration_ns
+                .saturating_sub(evicted.duration_ns() as u128);
         }
 
         // 同步清理已滑出保留窗口的旧故障记录。

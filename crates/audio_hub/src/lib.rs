@@ -14,12 +14,12 @@ pub mod wasapi;
 
 pub use buffer::{
     AudioBlock, AudioBuffer, AudioRead, BufferLimits, DEFAULT_MAX_BLOCKS, DEFAULT_MAX_BYTES,
-    DEFAULT_RETENTION_NS, FaultEvent, MIN_RETENTION_NS, WindowSnapshot,
+    DEFAULT_RETENTION_NS, FaultEvent, HARD_MAX_BLOCKS, MIN_RETENTION_NS, WindowSnapshot,
 };
 pub use capture::AudioCapture;
 pub use pcm::{
-    MAX_BLOCK_BYTES, MAX_CHANNELS, MAX_SAMPLE_RATE, MIN_CHANNELS, MIN_SAMPLE_RATE, SampleFormat,
-    compute_level, decode_pcm, validate_block_params,
+    DecodedPcm, MAX_BLOCK_BYTES, MAX_CHANNELS, MAX_SAMPLE_RATE, MIN_CHANNELS, MIN_SAMPLE_RATE,
+    SampleFormat, compute_level, decode_pcm, decode_pcm_checked, validate_block_params,
 };
 pub use session::{
     AudioSession, CaptureConfig, DEFAULT_POLL_INTERVAL_NS, DEFAULT_RECONNECT_INITIAL_NS,

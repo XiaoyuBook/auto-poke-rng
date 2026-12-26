@@ -94,21 +94,37 @@ pub fn validate_block_params(
     Ok(())
 }
 
-/// 将原生采样字节解码为交错 `f32` PCM（范围 `[-1.0, 1.0]`）。
+/// PCM 解码结果，同时报告是否检测到非有限浮点样本（NaN / Inf）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecodedPcm {
+    /// 已解码并清洗为有限值的交错 `f32` 样本（范围 `[-1.0, 1.0]`）。
+    pub samples: Vec<f32>,
+    /// 解码过程中是否出现过 NaN 或 Inf；为 `true` 时对应样本已归零，调用方应同步将块标为 `discontinuity`。
+    pub had_non_finite: bool,
+}
+
+/// 将原生采样字节解码为交错 `f32` PCM（范围 `[-1.0, 1.0]`），并报告是否清洗过非有限样本。
 ///
 /// - 当 `silent` 为 `true` 时直接产出全零样本，兼容 WASAPI 静音块返回空指针的约定。
-/// - 非有限浮点值（NaN / Inf）归零，越界浮点值钳制到 `[-1.0, 1.0]`。
-pub fn decode_pcm(
+/// - 非有限浮点值（NaN / Inf）归零并置 `had_non_finite = true`，避免损坏样本被下游误当正常静音。
+/// - 越界有限浮点值钳制到 `[-1.0, 1.0]`。
+pub fn decode_pcm_checked(
     data: Option<&[u8]>,
     sample_count: usize,
     format: SampleFormat,
     silent: bool,
-) -> Result<Vec<f32>, AudioError> {
+) -> Result<DecodedPcm, AudioError> {
     if silent {
-        return Ok(vec![0.0_f32; sample_count]);
+        return Ok(DecodedPcm {
+            samples: vec![0.0_f32; sample_count],
+            had_non_finite: false,
+        });
     }
     if sample_count == 0 {
-        return Ok(Vec::new());
+        return Ok(DecodedPcm {
+            samples: Vec::new(),
+            had_non_finite: false,
+        });
     }
     let raw = data.ok_or_else(|| AudioError::UnsupportedFormat("音频缓冲区为空".into()))?;
     let stride = format.bytes_per_sample();
@@ -123,6 +139,7 @@ pub fn decode_pcm(
     }
 
     let mut output = Vec::with_capacity(sample_count);
+    let mut had_non_finite = false;
     for chunk in raw[..required].chunks_exact(stride) {
         let value = match format {
             SampleFormat::U8 => (chunk[0] as i32 - 128) as f32 / 128.0_f32,
@@ -141,13 +158,27 @@ pub fn decode_pcm(
             }
             SampleFormat::F32 => f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]),
         };
-        output.push(if value.is_finite() {
-            value.clamp(-1.0_f32, 1.0_f32)
+        if value.is_finite() {
+            output.push(value.clamp(-1.0_f32, 1.0_f32));
         } else {
-            0.0_f32
-        });
+            had_non_finite = true;
+            output.push(0.0_f32);
+        }
     }
-    Ok(output)
+    Ok(DecodedPcm {
+        samples: output,
+        had_non_finite,
+    })
+}
+
+/// 将原生采样字节解码为交错 `f32` PCM（范围 `[-1.0, 1.0]`）。
+pub fn decode_pcm(
+    data: Option<&[u8]>,
+    sample_count: usize,
+    format: SampleFormat,
+    silent: bool,
+) -> Result<Vec<f32>, AudioError> {
+    decode_pcm_checked(data, sample_count, format, silent).map(|decoded| decoded.samples)
 }
 
 /// 根据单个音频块计算实时音量表读数。

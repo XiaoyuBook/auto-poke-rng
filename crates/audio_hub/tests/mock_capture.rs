@@ -7,7 +7,7 @@
 use audio_hub::{
     AudioBackend, AudioBuffer, AudioCapture, AudioClock, AudioDeviceInfo, AudioError, AudioFormat,
     AudioSession, AudioStatus, AudioStream, BufferLimits, CaptureConfig, MIN_RETENTION_NS,
-    RawAudioPacket, ReadPoll, SampleFormat, SystemClock, decode_pcm,
+    RawAudioPacket, ReadPoll, SampleFormat, SystemClock, decode_pcm, decode_pcm_checked,
 };
 use std::{
     collections::VecDeque,
@@ -115,13 +115,18 @@ enum OpenPlan {
         format: AudioFormat,
         device_name: String,
         steps: VecDeque<ScriptStep>,
+        open_delay_ns: u64,
     },
-    Fail(AudioError),
+    Fail {
+        error: AudioError,
+        open_delay_ns: u64,
+    },
 }
 
 struct MockBackend {
     plans: Mutex<VecDeque<OpenPlan>>,
     open_calls: AtomicU64,
+    clock: Option<Arc<ManualClock>>,
 }
 
 impl MockBackend {
@@ -129,6 +134,15 @@ impl MockBackend {
         Self {
             plans: Mutex::new(plans.into()),
             open_calls: AtomicU64::new(0),
+            clock: None,
+        }
+    }
+
+    fn with_clock(plans: Vec<OpenPlan>, clock: Arc<ManualClock>) -> Self {
+        Self {
+            plans: Mutex::new(plans.into()),
+            open_calls: AtomicU64::new(0),
+            clock: Some(clock),
         }
     }
 
@@ -156,12 +170,30 @@ impl AudioBackend for MockBackend {
                 format,
                 device_name,
                 steps,
-            }) => Ok(Box::new(MockStream {
-                format,
-                device_name,
-                steps,
-            })),
-            Some(OpenPlan::Fail(err)) => Err(err),
+                open_delay_ns,
+            }) => {
+                if open_delay_ns > 0
+                    && let Some(clock) = &self.clock
+                {
+                    clock.advance_ns(open_delay_ns);
+                }
+                Ok(Box::new(MockStream {
+                    format,
+                    device_name,
+                    steps,
+                }))
+            }
+            Some(OpenPlan::Fail {
+                error,
+                open_delay_ns,
+            }) => {
+                if open_delay_ns > 0
+                    && let Some(clock) = &self.clock
+                {
+                    clock.advance_ns(open_delay_ns);
+                }
+                Err(error)
+            }
             None => Err(AudioError::DeviceRemoved("设备未插入".into())),
         }
     }
@@ -346,12 +378,17 @@ fn mock_disconnect_triggers_backoff_reconnect_and_next_window_recovers() {
             format,
             device_name: "模拟采集卡".into(),
             steps: first_steps,
+            open_delay_ns: 0,
         },
-        OpenPlan::Fail(AudioError::DeviceRemoved("设备尚未重新连接".into())),
+        OpenPlan::Fail {
+            error: AudioError::DeviceRemoved("设备尚未重新连接".into()),
+            open_delay_ns: 0,
+        },
         OpenPlan::Stream {
             format,
             device_name: "模拟采集卡".into(),
             steps: recovered_steps,
+            open_delay_ns: 0,
         },
     ]));
 
@@ -453,11 +490,13 @@ fn stall_timeout_and_format_change_recover_on_next_window() {
             format: old_fmt,
             device_name: "采集卡".into(),
             steps: first_steps,
+            open_delay_ns: 0,
         },
         OpenPlan::Stream {
             format: new_fmt,
             device_name: "采集卡".into(),
             steps: second_steps,
+            open_delay_ns: 0,
         },
     ]));
 
@@ -549,6 +588,7 @@ fn property_repeated_disconnects_and_format_switches_always_recover() {
             format: fmt,
             device_name: format!("模拟设备-{round}"),
             steps,
+            open_delay_ns: 0,
         });
     }
 
@@ -599,6 +639,7 @@ fn background_capture_isolates_panic_and_stops_cleanly_without_sleep() {
         },
         device_name: "后台模拟设备".into(),
         steps: make_continuous_steps(1_000_000_000, 3, 48_000, 2, 0.5),
+        open_delay_ns: 0,
     }]));
 
     let mut capture = AudioCapture::start_with(
@@ -631,6 +672,7 @@ fn background_capture_isolates_panic_and_stops_cleanly_without_sleep() {
         },
         device_name: "崩溃模拟设备".into(),
         steps,
+        open_delay_ns: 0,
     }]));
 
     let mut isolated = AudioCapture::start_with(
@@ -656,4 +698,354 @@ fn specta_feature_exports_public_audio_types() {
     assert_specta_type::<AudioFormat>();
     assert_specta_type::<audio_hub::AudioLevel>();
     assert_specta_type::<AudioStatus>();
+}
+
+/// P2-1 反例与属性测试：
+/// 无论 `open_stream` 自身耗时多久（含 >= 3 秒断流超时），成功返回后首读 `Empty` 仍必须保持 `Connected`，
+/// 断流计时与失败退避起点均须从 `open_stream` 返回时刻起算。
+#[test]
+fn property_slow_open_stream_does_not_immediately_stall_or_eat_backoff() {
+    let format = AudioFormat {
+        sample_rate: 48_000,
+        channels: 2,
+    };
+
+    // 枚举不同打开耗时（含 0ms、临界 3000ms、超过断流阈值的 3500ms 与 8000ms）。
+    for open_delay_ms in [0u64, 500, 2_999, 3_000, 3_500, 8_000] {
+        // 1) 成功路径：open_stream 返回后首次读取 Empty，必须保持 Connected 且后续能收到数据。
+        let start_ns = 1_000_000_000_u64;
+        let clock = Arc::new(ManualClock::new(start_ns));
+        let buffer = Arc::new(AudioBuffer::new());
+
+        let mut steps = VecDeque::new();
+        steps.push_back(ScriptStep::Packet {
+            timestamp_ns: Some(start_ns + (open_delay_ms + 100) * 1_000_000),
+            sample_rate: 48_000,
+            channels: 2,
+            frames: 480,
+            amplitude: 0.3,
+            silent: false,
+            discontinuity: false,
+            timestamp_error: false,
+        });
+        // 构造一个先返回 Empty、下一次返回数据包的流。
+        struct DelayedFirstPacketStream {
+            format: AudioFormat,
+            yielded_empty: bool,
+            next_steps: VecDeque<ScriptStep>,
+        }
+        impl AudioStream for DelayedFirstPacketStream {
+            fn format(&self) -> AudioFormat {
+                self.format
+            }
+            fn device_name(&self) -> &str {
+                "慢启动设备"
+            }
+            fn read_packet(&mut self, clock: &dyn AudioClock) -> Result<ReadPoll, AudioError> {
+                if !self.yielded_empty {
+                    self.yielded_empty = true;
+                    return Ok(ReadPoll::Empty);
+                }
+                match self.next_steps.pop_front() {
+                    None => Ok(ReadPoll::Empty),
+                    Some(ScriptStep::Packet {
+                        timestamp_ns,
+                        sample_rate,
+                        channels,
+                        frames,
+                        amplitude,
+                        silent,
+                        discontinuity,
+                        timestamp_error,
+                    }) => Ok(ReadPoll::Packet(RawAudioPacket {
+                        timestamp_ns: timestamp_ns.unwrap_or_else(|| clock.now_ns()),
+                        sample_rate,
+                        channels,
+                        silent,
+                        discontinuity,
+                        timestamp_error,
+                        samples: vec![amplitude; frames * channels as usize],
+                    })),
+                    _ => unreachable!(),
+                }
+            }
+        }
+        struct SlowOpenSuccessBackend {
+            clock: Arc<ManualClock>,
+            delay_ns: u64,
+            format: AudioFormat,
+            steps: Mutex<Option<VecDeque<ScriptStep>>>,
+        }
+        impl AudioBackend for SlowOpenSuccessBackend {
+            fn list_devices(&self) -> Result<Vec<AudioDeviceInfo>, AudioError> {
+                Ok(vec![])
+            }
+            fn open_stream(
+                &self,
+                _device_id: &str,
+                _clock: &dyn AudioClock,
+            ) -> Result<Box<dyn AudioStream>, AudioError> {
+                self.clock.advance_ns(self.delay_ns);
+                Ok(Box::new(DelayedFirstPacketStream {
+                    format: self.format,
+                    yielded_empty: false,
+                    next_steps: self.steps.lock().unwrap().take().unwrap_or_default(),
+                }))
+            }
+        }
+
+        let backend = Arc::new(SlowOpenSuccessBackend {
+            clock: Arc::clone(&clock),
+            delay_ns: open_delay_ms * 1_000_000,
+            format,
+            steps: Mutex::new(Some(steps)),
+        });
+        let mut session = AudioSession::new(
+            backend,
+            Arc::clone(&clock) as Arc<dyn AudioClock>,
+            Arc::clone(&buffer),
+            CaptureConfig::new("slow-mic"),
+        )
+        .unwrap();
+
+        let _ = session.step();
+        assert_eq!(
+            buffer.status(),
+            AudioStatus::Connected {
+                device_id: "slow-mic".into(),
+                device_name: "慢启动设备".into(),
+                session_id: 1,
+                format,
+            },
+            "open_delay_ms={open_delay_ms}: 打开后首读 Empty 不应误判断流"
+        );
+
+        // 推进 100ms 后应能正常收到该流的音频块，会话代数不变。
+        clock.advance_ms(100);
+        let _ = session.step();
+        assert_eq!(session.session_id(), 1);
+        let reads = buffer.read_after(1, 0, 10);
+        assert_eq!(reads.len(), 1, "open_delay_ms={open_delay_ms}: 应正常收到音频块");
+
+        // 2) 失败路径：open_stream 慢失败时，退避必须从返回时刻起算（完整 200ms，不被打开耗时吃掉）。
+        let fail_clock = Arc::new(ManualClock::new(start_ns));
+        let fail_buffer = Arc::new(AudioBuffer::new());
+        let fail_backend = Arc::new(MockBackend::with_clock(
+            vec![OpenPlan::Fail {
+                error: AudioError::DeviceRemoved("打开超时失败".into()),
+                open_delay_ns: open_delay_ms * 1_000_000,
+            }],
+            Arc::clone(&fail_clock),
+        ));
+        let mut fail_session = AudioSession::new(
+            fail_backend,
+            Arc::clone(&fail_clock) as Arc<dyn AudioClock>,
+            Arc::clone(&fail_buffer),
+            CaptureConfig::new("slow-mic"),
+        )
+        .unwrap();
+
+        let hint = fail_session.step();
+        let returned_at = start_ns + open_delay_ms * 1_000_000;
+        assert_eq!(
+            hint.wait_ns, 200_000_000,
+            "open_delay_ms={open_delay_ms}: 退避等待不应被 open_stream 耗时消耗"
+        );
+        assert_eq!(
+            fail_buffer.status(),
+            AudioStatus::Reconnecting {
+                device_id: "slow-mic".into(),
+                attempt: 1,
+                last_error: "打开超时失败".into(),
+                next_retry_at_ns: returned_at + 200_000_000,
+            }
+        );
+    }
+}
+
+/// P2-2 反例与属性测试：
+/// 所有受支持的高采样率、多声道、短块流以及显式小于 30 秒的 limits 配置都必须至少保留最近 30 秒。
+#[test]
+fn property_buffer_retains_30s_across_high_rate_multichannel_short_packets_and_floor() {
+    // 1. with_limits 即使传入小于 30 秒的 retention_ns，也必须强制执行 MIN_RETENTION_NS 保底。
+    let tiny_limits_buf = AudioBuffer::with_limits(BufferLimits {
+        retention_ns: 5_000_000_000,
+        max_bytes: 1024,
+        max_blocks: 10,
+    });
+    let base_start = 10_000_000_000_u64;
+    for i in 0..320u64 {
+        let ts = base_start + i * 100_000_000;
+        tiny_limits_buf
+            .publish(
+                1,
+                RawAudioPacket {
+                    timestamp_ns: ts,
+                    sample_rate: 48_000,
+                    channels: 2,
+                    silent: false,
+                    discontinuity: false,
+                    timestamp_error: false,
+                    samples: vec![0.1; 4_800 * 2],
+                },
+                ts,
+            )
+            .unwrap();
+    }
+    let latest_end = base_start + 32_000_000_000;
+    let snap = tiny_limits_buf.snapshot_window(latest_end - MIN_RETENTION_NS, latest_end);
+    assert_eq!(
+        snap.blocks.len(),
+        300,
+        "with_limits 传入小于 30 秒参数时仍须执行 30 秒强制保底"
+    );
+
+    // 2. 高采样率与多声道格式（原 64 MiB 固定上限会导致仅剩 11~22 秒）必须完整保留最近 30 秒。
+    let heavy_formats: &[(u32, u32, u64)] = &[
+        (96_000, 8, 100),  // 3.072 MB/s -> 原 64 MiB 仅留 ~22s
+        (384_000, 2, 100), // 3.072 MB/s -> 原 64 MiB 仅留 ~22s
+        (48_000, 32, 100), // 6.144 MB/s -> 原 64 MiB 仅留 ~11s
+    ];
+    for &(rate, channels, packet_ms) in heavy_formats {
+        let buf = AudioBuffer::new();
+        let frames = (rate as u64 * packet_ms / 1000) as usize;
+        let packets_for_31s = (31_000 / packet_ms) as u64;
+        for i in 0..packets_for_31s {
+            let ts = base_start + i * packet_ms * 1_000_000;
+            buf.publish(
+                1,
+                RawAudioPacket {
+                    timestamp_ns: ts,
+                    sample_rate: rate,
+                    channels,
+                    silent: false,
+                    discontinuity: false,
+                    timestamp_error: false,
+                    samples: vec![0.05; frames * channels as usize],
+                },
+                ts,
+            )
+            .unwrap();
+        }
+        let end = base_start + packets_for_31s * packet_ms * 1_000_000;
+        let snap = buf.snapshot_window(end - MIN_RETENTION_NS, end);
+        let expected_packets = (30_000 / packet_ms) as usize;
+        assert_eq!(
+            snap.blocks.len(),
+            expected_packets,
+            "格式 {rate}Hz/{channels}ch 必须完整保留最近 30 秒（期望 {expected_packets} 块，实际 {} 块）",
+            snap.blocks.len()
+        );
+    }
+
+    // 3. 短块（2 ms / 块，30 秒需 15,000 块，远超原 8,192 块上限）必须完整保留最近 30 秒。
+    let short_buf = AudioBuffer::new();
+    let packet_ms = 2u64;
+    let frames = (48_000 * packet_ms / 1000) as usize; // 96 帧
+    let total_packets = 15_500u64; // 31 秒
+    for i in 0..total_packets {
+        let ts = base_start + i * packet_ms * 1_000_000;
+        short_buf
+            .publish(
+                1,
+                RawAudioPacket {
+                    timestamp_ns: ts,
+                    sample_rate: 48_000,
+                    channels: 2,
+                    silent: false,
+                    discontinuity: false,
+                    timestamp_error: false,
+                    samples: vec![0.1; frames * 2],
+                },
+                ts,
+            )
+            .unwrap();
+    }
+    let end = base_start + total_packets * packet_ms * 1_000_000;
+    let snap = short_buf.snapshot_window(end - MIN_RETENTION_NS, end);
+    assert_eq!(
+        snap.blocks.len(),
+        15_000,
+        "2 ms 短块必须完整保留最近 30 秒（15,000 块）"
+    );
+    // 4. 全受支持格式网格（含极端 384 kHz × 32 ch 与 0.5 ms 极短块）动态预算属性检查。
+    let limits = BufferLimits::default();
+    for rate in [8_000_u32, 44_100, 48_000, 96_000, 192_000, 384_000] {
+        for channels in [1_u32, 2, 8, 16, 32] {
+            let bytes_for_30s = (rate as u128) * (channels as u128) * 4 * 30;
+            let one_10ms_block_bytes = ((rate / 100) * channels * 4) as usize;
+            let budget = limits.effective_max_bytes(rate, channels, one_10ms_block_bytes) as u128;
+            assert!(
+                budget >= bytes_for_30s,
+                "{rate}Hz/{channels}ch 字节预算 {budget} 不足 30 秒需求 {bytes_for_30s}"
+            );
+        }
+    }
+    for packet_us in [500_u64, 1_000, 2_000, 5_000, 10_000, 100_000] {
+        let block_dur_ns = packet_us * 1_000;
+        let blocks_for_30s = (MIN_RETENTION_NS as u128).div_ceil(block_dur_ns as u128) as usize;
+        let budget = limits.effective_max_blocks(block_dur_ns);
+        assert!(
+            budget >= blocks_for_30s,
+            "块长 {packet_us}us 的块数预算 {budget} 不足 30 秒需求 {blocks_for_30s}"
+        );
+    }
+}
+
+/// P3 反例与属性测试：
+/// 采集流中出现 NaN / +Inf / -Inf 样本时，归零清洗的同时必须将该块标记为 `discontinuity = true`，
+/// 防止损坏数据被下游误当作正常静音或未出闪。
+#[test]
+fn property_non_finite_samples_are_zeroed_and_marked_discontinuity() {
+    // 1. decode_pcm_checked 对非有限浮点样本报告 had_non_finite=true，对正常样本报告 false。
+    let mut clean_raw = Vec::new();
+    for v in [0.25_f32, -0.5, 1.5, -2.0] {
+        clean_raw.extend_from_slice(&v.to_le_bytes());
+    }
+    let clean = decode_pcm_checked(Some(&clean_raw), 4, SampleFormat::F32, false).unwrap();
+    assert!(!clean.had_non_finite);
+    assert_eq!(clean.samples, vec![0.25, -0.5, 1.0, -1.0]);
+
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let mut raw = Vec::new();
+        for v in [0.25_f32, bad] {
+            raw.extend_from_slice(&v.to_le_bytes());
+        }
+        let decoded = decode_pcm_checked(Some(&raw), 2, SampleFormat::F32, false).unwrap();
+        assert!(decoded.had_non_finite, "{bad:?} 必须触发 had_non_finite=true");
+        assert_eq!(decoded.samples, vec![0.25, 0.0]);
+    }
+
+    // 2. AudioBuffer::publish 同样对直接送入的非有限样本归零清洗并置 discontinuity=true。
+    let buffer = AudioBuffer::new();
+    for (idx, bad) in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY]
+        .into_iter()
+        .enumerate()
+    {
+        let ts = 5_000_000_000 + (idx as u64) * 10_000_000;
+        let block = buffer
+            .publish(
+                1,
+                RawAudioPacket {
+                    timestamp_ns: ts,
+                    sample_rate: 48_000,
+                    channels: 2,
+                    silent: false,
+                    discontinuity: false,
+                    timestamp_error: false,
+                    samples: vec![0.25, bad, -0.5, 0.1],
+                },
+                ts,
+            )
+            .unwrap();
+        assert!(
+            block.discontinuity,
+            "含非有限样本 {bad:?} 的音频块必须标记 discontinuity=true"
+        );
+        assert!(
+            block.samples.iter().all(|v| v.is_finite()),
+            "发布后的样本必须全部归零清洗为有限数"
+        );
+        assert_eq!(block.samples[1], 0.0);
+    }
 }

@@ -5,7 +5,7 @@
 
 use crate::{
     AudioBackend, AudioClock, AudioDeviceInfo, AudioError, AudioFormat, AudioStream,
-    RawAudioPacket, ReadPoll, SampleFormat, decode_pcm,
+    RawAudioPacket, ReadPoll, SampleFormat, decode_pcm, decode_pcm_checked,
 };
 use std::ffi::c_void;
 use windows::{
@@ -434,7 +434,9 @@ impl AudioStream for WasapiStream {
             Some(unsafe { std::slice::from_raw_parts(data_ptr, byte_len) })
         };
 
-        let samples = decode_pcm(raw_slice, sample_count, self.sample_format, silent)?;
+        let decoded = decode_pcm_checked(raw_slice, sample_count, self.sample_format, silent)?;
+        // 若驱动输出了 NaN/Inf 浮点样本，在归零清洗的同时置 `discontinuity`，防止损坏数据被下游误判为正常静音。
+        let discontinuity = discontinuity || decoded.had_non_finite;
         Ok(ReadPoll::Packet(RawAudioPacket {
             timestamp_ns,
             sample_rate: self.format.sample_rate,
@@ -442,7 +444,7 @@ impl AudioStream for WasapiStream {
             silent,
             discontinuity,
             timestamp_error,
-            samples,
+            samples: decoded.samples,
         }))
     }
 }

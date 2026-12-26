@@ -136,7 +136,7 @@ impl AudioSession {
                     stopped: false,
                 };
             }
-            self.try_connect(now);
+            self.try_connect();
             if self.active_stream.is_none() {
                 let wait = self.next_retry_at_ns.saturating_sub(self.clock.now_ns());
                 return StepHint {
@@ -170,17 +170,21 @@ impl AudioSession {
         &self.buffer
     }
 
-    fn try_connect(&mut self, now: u64) {
-        match self.backend.open_stream(&self.config.device_id, &*self.clock) {
+    fn try_connect(&mut self) {
+        let open_result = self.backend.open_stream(&self.config.device_id, &*self.clock);
+        // 打开设备本身可能耗时数秒（例如驱动唤醒或热插拔枚举），成功后的断流计时与失败后的
+        // 重连退避均必须以 `open_stream` 返回时刻为起点，避免首读 `Empty` 立刻误判断流或吞掉退避。
+        let finished_at = self.clock.now_ns();
+        match open_result {
             Ok(stream) => {
                 let format = stream.format();
                 if let Err(err) = format.validate() {
-                    self.schedule_reconnect(now, err.to_string());
+                    self.schedule_reconnect(finished_at, err.to_string());
                     return;
                 }
                 let device_name = stream.device_name().to_string();
                 self.session_id += 1;
-                self.last_data_ns = now;
+                self.last_data_ns = finished_at;
                 self.reconnect_attempt = 0;
                 self.active_format = Some(format);
                 self.active_device_name = device_name.clone();
@@ -193,7 +197,7 @@ impl AudioSession {
                 });
             }
             Err(err) => {
-                self.schedule_reconnect(now, err.to_string());
+                self.schedule_reconnect(finished_at, err.to_string());
             }
         }
     }
