@@ -960,3 +960,340 @@ fn fr64_mt_ember_stairs_plan_and_real_package_encounters_align() {
     }
     core.shutdown_drain().unwrap();
 }
+
+/// Issue #10 P5：真实格式的旧设置（含全部已删除脚本字段与脚本入口）与旧方案目录可照常读取、
+/// 不丢失其余设置、不删除用户目录中的旧文件；旧方案的脚本入口与显式脚本运行请求必须返回中文错误，
+/// 不能悄悄改跑原生流程。
+#[test]
+fn legacy_settings_and_saved_script_plans_remain_readable_and_never_fallback_to_native() {
+    let dir = Temp::new();
+    let frlg_dir = dir.0.join("frlg");
+    let legacy_run_dir = frlg_dir.join("runs").join("20261220-120000");
+    fs::create_dir_all(&legacy_run_dir).unwrap();
+
+    // 1. 写入真实格式的旧版用户目录文件：precalibration.json（schema 2）、images.frlg、runs/*/plan.json 与 main.ecs。
+    let legacy_precal = json!({
+        "schema": 2,
+        "entries": {
+            "fr_nx2|All Wild Methods|Grass|Cerulean Cave 1F|8": {
+                "seed_ns1": 0,
+                "seed_ns2": -3,
+                "frame_ns1": 0,
+                "frame_ns2": 12
+            }
+        }
+    })
+    .to_string();
+    let legacy_images = b"FRLGIMG1-legacy-do-not-delete".to_vec();
+    let legacy_main_ecs = b"# legacy script main.ecs\nWAIT 1000\n".to_vec();
+    let legacy_plan_manifest = json!({
+        "schema": "frlg-run-project/v1",
+        "source": "D:/frlg-auto-rng/files",
+        "template": "NS火叶全自动一键乱数2.0.ecs",
+        "plan": {
+            "request": {
+                "game": "fr_nx2",
+                "tid": 12345,
+                "sid": 38448,
+                "method": "All Wild Methods",
+                "category": "Grass",
+                "location": "Cerulean Cave 1F",
+                "pokemon": "Golbat",
+                "maxAdvances": 100000,
+                "minAdvances": 3000,
+                "ivMin": [0, 0, 0, 0, 0, 0],
+                "ivMax": [31, 31, 31, 31, 31, 31],
+                "shiny": "Star/Square",
+                "nature": "Any",
+                "gender": "Any",
+                "ability": "Any",
+                "hiddenType": "Any",
+                "initialSeedResultCount": 10,
+                "maxIvCombinations": 5000000,
+                "seedMode": null,
+                "directMode": true,
+                "directSeed": "7422",
+                "directAdvances": 25296,
+                "dunsparceThreeSegment": false
+            },
+            "initial_seed": {
+                "seed": "7422",
+                "advances": 25296
+            }
+        },
+        "user_values": {
+            "游戏版本": 1,
+            "麻痹": 1,
+            "点到为止": 1,
+            "出闪后继续抓捕": 1,
+            "道具乱数模式": 0
+        },
+        "advanced_values": {
+            "帧奇偶修正方案": 1,
+            "非目标闪光停止": 1
+        },
+        "precalibration": {
+            "enabled": true,
+            "context_key": "fr_nx2|8",
+            "frame_enabled": true
+        },
+        "runtime_overrides": {
+            "non_target_shiny": {
+                "policy": "non_target_shiny_v1",
+                "routes": "wild",
+                "origin": "application_authored"
+            }
+        }
+    })
+    .to_string();
+
+    let precal_path = frlg_dir.join("precalibration.json");
+    let images_path = frlg_dir.join("images.frlg");
+    let old_plan_path = legacy_run_dir.join("plan.json");
+    let old_main_path = legacy_run_dir.join("main.ecs");
+    fs::write(&precal_path, &legacy_precal).unwrap();
+    fs::write(&images_path, &legacy_images).unwrap();
+    fs::write(&old_plan_path, &legacy_plan_manifest).unwrap();
+    fs::write(&old_main_path, &legacy_main_ecs).unwrap();
+
+    // 2. 写入真实格式的旧版 settings.json（含全部 18 项原选项、packageDir、entry、supervision、request 与 saves）。
+    let make_legacy_settings = |entry_name: &str| {
+        json!({
+            "packageDir": "D:/frlg-auto-rng/files",
+            "entry": entry_name,
+            "supervision": true,
+            "request": {
+                "game": "fr_nx2",
+                "tid": 12345,
+                "sid": 38448,
+                "method": "All Wild Methods",
+                "category": "Grass",
+                "location": "Cerulean Cave 1F",
+                "pokemon": "Golbat",
+                "maxAdvances": 100000,
+                "minAdvances": 3000,
+                "ivMin": [0, 0, 0, 0, 0, 0],
+                "ivMax": [31, 31, 31, 31, 31, 31],
+                "shiny": "Star/Square",
+                "nature": "Any",
+                "gender": "Any",
+                "ability": "Any",
+                "hiddenType": "Any",
+                "initialSeedResultCount": 10,
+                "maxIvCombinations": 5000000,
+                "seedMode": null,
+                "directMode": true,
+                "directSeed": "7422",
+                "directAdvances": 25296,
+                "dunsparceThreeSegment": false
+            },
+            "options": {
+                "nxModel": 2,
+                "paralysis": true,
+                "falseSwipe": true,
+                "continueCaptureAfterShiny": true,
+                "homeBufferAdaptiveThreshold": true,
+                "seedStartupScheme": 1,
+                "japaneseStarter": false,
+                "seedCalibrationScheme": 0,
+                "updatePrecalibration": true,
+                "itemRngMode": true,
+                "partyEmptySlots": 2,
+                "debugLogOutput": 0,
+                "frameParityScheme": 0,
+                "mysteryGiftEnabled": true,
+                "reverseExpansion": {
+                    "layers": 3,
+                    "seedTolerances": [20, 25, 30],
+                    "frameHalfWidths": [500, 1000, 3000]
+                },
+                "togepiSeedReverseFrameHalfWidth": 1200,
+                "recordShinyVideo": true,
+                "stopOnNonTargetShiny": true
+            },
+            "saves": {
+                "active": "main",
+                "saves": [
+                    {"id": "main", "name": "英文火红", "game": "fr_nx2", "tid": 12345, "sid": 38448}
+                ]
+            }
+        })
+    };
+
+    let core = gateway_with_easycon(&dir);
+    request(
+        &core,
+        "devices.connectVideo",
+        json!({"api": "auto", "device": SYNTHETIC_VIDEO_ID}),
+    );
+
+    let settings_path = frlg_dir.join("settings.json");
+    for entry_name in ["formal", "timeline"] {
+        fs::write(&settings_path, make_legacy_settings(entry_name).to_string()).unwrap();
+
+        // 照常读取旧设置，不报错、不丢失其余设置，也不悄悄把脚本入口改写成原生。
+        let loaded = request(&core, "frlg.settings", json!({}));
+        assert_eq!(loaded["entry"], entry_name);
+        assert_eq!(loaded["packageDir"], "D:/frlg-auto-rng/files");
+        assert_eq!(loaded["supervision"], true);
+        assert_eq!(loaded["request"]["game"], "fr_nx2");
+        assert_eq!(loaded["request"]["sid"], 38448);
+        assert_eq!(loaded["options"]["debugLogOutput"], 0);
+        assert_eq!(loaded["options"]["mysteryGiftEnabled"], true);
+        assert_eq!(loaded["options"]["recordShinyVideo"], true);
+        assert_eq!(loaded["options"]["continueCaptureAfterShiny"], true);
+        assert_eq!(loaded["saves"]["active"], "main");
+        assert_eq!(loaded["saves"]["saves"][0]["tid"], 12345);
+
+        // 更新保留选项后，其他保留设置与磁盘旧字段均不丢失。
+        request(
+            &core,
+            "frlg.saveSettings",
+            json!({"settings": {"options": {"recordShinyVideo": false}}}),
+        );
+        let after_save = request(&core, "frlg.settings", json!({}));
+        assert_eq!(after_save["options"]["recordShinyVideo"], false);
+        assert_eq!(after_save["options"]["debugLogOutput"], 0);
+        assert_eq!(after_save["options"]["mysteryGiftEnabled"], true);
+        assert_eq!(after_save["request"]["pokemon"], "Golbat");
+        assert_eq!(after_save["saves"]["saves"][0]["name"], "英文火红");
+        assert_eq!(after_save["entry"], entry_name);
+        assert_eq!(after_save["options"]["falseSwipe"], true);
+
+        // 读取旧方案的 request 仍可正常规划。
+        let old_manifest: Value =
+            serde_json::from_str(&fs::read_to_string(&old_plan_path).unwrap()).unwrap();
+        assert_eq!(old_manifest["template"], "NS火叶全自动一键乱数2.0.ecs");
+        let planned = request(
+            &core,
+            "frlg.plan",
+            json!({"request": old_manifest["plan"]["request"]}),
+        );
+        assert_eq!(planned["initial_seed"]["seed"], "7422");
+        assert_eq!(planned["initial_seed"]["advances"], 25296);
+
+        // 把旧设置中保存的脚本入口原样提交到资格与运行，必须返回明确中文错误且零按键，不悄悄改跑原生。
+        let script_req = json!({
+            "packageDir": loaded["packageDir"],
+            "entry": loaded["entry"],
+            "supervision": loaded["supervision"],
+            "request": loaded["request"],
+            "planId": planned["planId"],
+            "options": loaded["options"],
+        });
+        let elig = request(&core, "frlg.eligibility", script_req.clone());
+        assert_eq!(elig["canRun"], false, "{elig}");
+        assert_eq!(elig["code"], "ROUTE_UNSUPPORTED", "{elig}");
+        assert!(
+            elig["reason"]
+                .as_str()
+                .unwrap()
+                .contains("已移除 2.0 脚本入口"),
+            "{elig}"
+        );
+        let run_err = serde_json::to_value(
+            core.request("frlg.run", script_req)
+                .expect_err("旧脚本入口不得改跑原生流程"),
+        )
+        .unwrap();
+        assert_eq!(run_err["code"], "ROUTE_UNSUPPORTED", "{run_err}");
+        assert_eq!(run_err["message"], elig["reason"], "{run_err}");
+    }
+
+    // 3. 枚举所有显式脚本入口变体：一律返回明确中文错误、零按键、不建原生运行目录。
+    let native_req = json!({
+        "game": "fr_nx2",
+        "tid": 12345,
+        "sid": 38448,
+        "method": "All Wild Methods",
+        "category": "Grass",
+        "location": "Cerulean Cave 1F",
+        "pokemon": "Golbat",
+        "minAdvances": 3000,
+        "directMode": true,
+        "directSeed": "7422",
+        "directAdvances": 25296,
+    });
+    for payload in [
+        json!({"entry": "formal", "request": native_req, "options": {}}),
+        json!({"entry": "timeline", "request": native_req, "options": {}}),
+        json!({"nativeCalibration": false, "request": native_req, "options": {}}),
+        json!({"supervision": true, "request": native_req, "options": {}}),
+        json!({"packageDir": "D:/2.0", "request": native_req, "options": {}}),
+    ] {
+        let elig = request(&core, "frlg.eligibility", payload.clone());
+        assert_eq!(elig["canRun"], false, "{payload}: {elig}");
+        assert_eq!(elig["code"], "ROUTE_UNSUPPORTED", "{payload}: {elig}");
+        assert!(
+            elig["reason"].as_str().unwrap().contains("不再"),
+            "{payload}: {elig}"
+        );
+        let run_err = serde_json::to_value(
+            core.request("frlg.run", payload.clone())
+                .expect_err("显式脚本入口必须拒绝"),
+        )
+        .unwrap();
+        assert_eq!(run_err["code"], "ROUTE_UNSUPPORTED", "{payload}: {run_err}");
+        assert_eq!(run_err["message"], elig["reason"], "{payload}: {run_err}");
+    }
+
+    // 4. 拍板第 7 条移除的脚本专用功能开关提交给运行或资格时必须拒绝，不得静默忽略。
+    for removed_opt in [
+        json!({"continueCaptureAfterShiny": true}),
+        json!({"paralysis": true}),
+        json!({"falseSwipe": true}),
+        json!({"itemRngMode": true}),
+        json!({"stopOnNonTargetShiny": false}),
+    ] {
+        for cmd in ["frlg.eligibility", "frlg.run"] {
+            assert_eq!(
+                error_code(
+                    &core,
+                    cmd,
+                    json!({"request": native_req, "options": removed_opt})
+                ),
+                "INVALID_PAYLOAD",
+                "{cmd} {removed_opt}"
+            );
+        }
+    }
+
+    // 截至目前所有脚本入口均被拒绝，未产生任何非归中按键，也未创建任何原生运行目录。
+    let native_runs = frlg_dir.join("native-runs");
+    assert!(!native_runs.exists());
+    let logs = request(&core, "logs.query", json!({"sources": ["easycon"]}));
+    assert!(
+        logs.as_array().unwrap().iter().all(|row| row["text"]
+            .as_str()
+            .unwrap_or("")
+            .ends_with("00 00 01 08 04 02 01 80")),
+        "{logs}"
+    );
+
+    // 5. 正向对照：纯原生请求照常通过资格并可启动，且用户目录中的旧文件一个不删。
+    let ok_elig = request(
+        &core,
+        "frlg.eligibility",
+        json!({"request": native_req, "options": {"recordShinyVideo": true, "debugLogOutput": 1}}),
+    );
+    assert_eq!(ok_elig, json!({"canRun": true, "reason": null}));
+    let rx = core.subscribe_events();
+    let started = request(
+        &core,
+        "frlg.run",
+        json!({"request": native_req, "options": {"recordShinyVideo": true, "debugLogOutput": 1}}),
+    );
+    assert!(started["project"].as_str().is_some());
+    request(&core, "scripts.stop", json!({}));
+    wait_for(&rx, |event| {
+        event["type"] == "script.state"
+            && (event["state"]["status"] == "idle" || event["state"]["status"] == "error")
+    });
+
+    // 用户目录里的旧文件逐字节保持不变。
+    assert_eq!(fs::read_to_string(&precal_path).unwrap(), legacy_precal);
+    assert_eq!(fs::read(&images_path).unwrap(), legacy_images);
+    assert_eq!(fs::read_to_string(&old_plan_path).unwrap(), legacy_plan_manifest);
+    assert_eq!(fs::read(&old_main_path).unwrap(), legacy_main_ecs);
+    core.shutdown_drain().unwrap();
+}

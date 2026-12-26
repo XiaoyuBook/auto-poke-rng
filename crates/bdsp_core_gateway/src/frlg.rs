@@ -741,6 +741,7 @@ impl CoreGateway {
                 Ok(Value::Null)
             }
             "frlg.eligibility" => {
+                check_command_shape(&payload)?;
                 if let Err(error) = reject_removed_script_entry(&payload) {
                     if error.code.as_deref() == Some("ROUTE_UNSUPPORTED") {
                         return Ok(json!({
@@ -751,7 +752,6 @@ impl CoreGateway {
                     }
                     return Err(error);
                 }
-                check_command_shape(&payload)?;
                 self.frlg_eligibility(decode(payload)?)
             }
             "frlg.exportDiagnostics" => {
@@ -761,8 +761,8 @@ impl CoreGateway {
             }
             "frlg.run" => {
                 // FR-75：页面卸载后失败也必须能从运行日志定位。
-                reject_removed_script_entry(&payload)
-                    .and_then(|()| check_command_shape(&payload))
+                check_command_shape(&payload)
+                    .and_then(|()| reject_removed_script_entry(&payload))
                     .and_then(|()| self.frlg_run(decode(payload)?))
                     .inspect_err(|error| {
                         self.publish_frlg_warning(format!("火叶启动失败，{error}"))
