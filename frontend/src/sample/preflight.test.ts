@@ -121,6 +121,45 @@ it('独立表按总和跨页定位，复制与导出使用同一份查询结果'
   expect(lines.some((line) => line.includes(row.ec))).toBe(true);
 });
 
+// 最小反例（P2 #2）：同一毫秒内连续或跨实例发起多次 static.generate / tid.table.generate，
+// 编号必须严格唯一，且各自结果与 progress 互不覆盖。
+it('同毫秒连续发起多次定点查询与 ID 表生成时编号严格唯一且互不覆盖', async () => {
+  vi.setSystemTime(1_700_000_000_000);
+  const a = new SampleBackend();
+  const b = new SampleBackend();
+  const events: BackendEvent[] = [];
+  a.subscribe((event) => { if (event.type === 'static.progress') events.push(event); });
+
+  const base = { seed0: '1', seed1: '2', initialAdv: 0, extraAdv: 15, offset: 0, lead: 'none' as const, filter: {} };
+  const generated: Array<{ jobId: string; version: 'BD' | 'SP'; tid: number }> = [];
+  for (let i = 0; i < 6; i += 1) {
+    const version = i % 2 === 0 ? 'BD' as const : 'SP' as const;
+    const tid = 1000 + i;
+    const { jobId } = await a.request('static.generate', {
+      query: { ...base, species: version === 'BD' ? 483 : 484, profile: { version, tid, sid: 2000 + i } },
+    });
+    generated.push({ jobId, version, tid });
+  }
+  const crossInstance = await b.request('static.generate', { query: { ...base, species: 493 } });
+  const allStaticIds = [...generated.map((item) => item.jobId), crossInstance.jobId];
+  expect(new Set(allStaticIds).size).toBe(allStaticIds.length);
+
+  // 同毫秒连续生成多张 ID 表亦须编号严格唯一。
+  const tableIds = await Promise.all(
+    Array.from({ length: 4 }, (_, i) => a.request('tid.table.generate', { seed0: '1', seed1: '2', range: 10 + i, targets: [123] })),
+  );
+  expect(new Set(tableIds.map((item) => item.tableId)).size).toBe(tableIds.length);
+
+  // 逐一读取每个 jobId 的分页结果，确认各自 appliedProfile 未被同毫秒的后续作业覆盖。
+  for (const { jobId, version, tid } of generated) {
+    const page = await a.request('static.page', { jobId, offset: 0, limit: 20 });
+    expect(page.jobId).toBe(jobId);
+    expect(page.appliedProfile).toMatchObject({ version, tid });
+  }
+  const progressIds = events.map((event) => (event as Extract<BackendEvent, { type: 'static.progress' }>).jobId);
+  expect(new Set(progressIds).size).toBe(generated.length);
+});
+
 // SPEC-05/09/22/31：正文仅供编辑。各场景只回显本次选择和修订，预检不能保存草稿或启动任务。
 it.each(['setup', 'fresh', 'capture', 'waiting', 'shiny', 'ocr', 'guard', 'starter', 'starterUnknown', 'tid', 'tidDone'] as const)(
   '%s 预检关联本次请求，脚本内容不改变回执', async (scene) => {

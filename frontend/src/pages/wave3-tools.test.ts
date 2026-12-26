@@ -42,6 +42,9 @@ vi.mock('../store', async (load) => {
   return {
     ...actual,
     getState: () => wire.state ?? actual.getState(),
+    setState: (fn: (s: AppState) => Partial<AppState> | AppState) => {
+      wire.state = { ...wire.state, ...fn(wire.state) };
+    },
     api: () => ({ request: wire.request }),
     useStore: (select: (state: AppState) => unknown) => select(wire.state),
     usePreviewFrame: (enabled = true) => enabled ? wire.state.frame : null,
@@ -73,10 +76,15 @@ function mount(component: () => ReactNode) {
     parts.set(path, slots);
     return createElement('x-part', { key: node.key }, ...expand(draw(slots, runEffects, () => (type as (props: Element['props']) => ReactNode)(node.props)), path, runEffects));
   });
-  return (runEffects = true): ReactNode => {
+  return Object.assign((runEffects = true): ReactNode => {
     const tree = expand(draw(root, runEffects, component), '', runEffects);
     return tree.length === 1 ? tree[0] : createElement(Fragment, null, ...tree);
-  };
+  }, {
+    unmount() {
+      for (const slot of root) slot.cleanup?.();
+      for (const slots of parts.values()) for (const slot of slots) slot.cleanup?.();
+    },
+  });
 }
 
 type Element = ReactElement<Record<string, any>>;
@@ -776,14 +784,15 @@ describe('定点数据', () => {
       if (completedOk) {
         expect(tableText, ctx).toContain(boundJob.tag);
         expect(specimen?.props.row?.pid, ctx).toBe(boundJob.tag);
-        expect(copyBtn?.props.disabled, ctx).toBe(false);
-        expect(exportBtn?.props.disabled, ctx).toBe(false);
+        // 条件已偏离已绑定作业时（stale），必须禁用排序/复制/导出，防止在未匹配条件下误操作旧结果。
+        expect(copyBtn?.props.disabled, ctx).toBe(stale);
+        expect(exportBtn?.props.disabled, ctx).toBe(stale);
         copyTargets.length = 0;
         exportTargets.length = 0;
         await copyBtn!.props.onClick();
         await exportBtn!.props.onClick();
-        expect(copyTargets, ctx).toEqual([boundJob.id]);
-        expect(exportTargets, ctx).toEqual([boundJob.id]);
+        expect(copyTargets, ctx).toEqual(stale ? [] : [boundJob.id]);
+        expect(exportTargets, ctx).toEqual(stale ? [] : [boundJob.id]);
       } else {
         expect(tableText, ctx).not.toContain('PID');
         expect(specimen, ctx).toBeUndefined();
@@ -804,6 +813,226 @@ describe('定点数据', () => {
         else expect(statusText, ctx).toBe('候选已生成');
       }
     }
+  });
+
+  // 最小反例（P1 复审）：A 完成后改条件启动 B（含已拿 jobId 但首条 progress 未到、提交中未返 jobId、失败/取消/提交失败），
+  // 此时切页卸载再重挂载 StaticPage，绝不得回退到旧作业 A 或允许对 A 排序/复制/导出。
+  it.each(['awaitingProgress', 'submitting', 'error', 'cancelled', 'submitError'] as const)(
+    '最小反例（跨切页重挂载）：启动 B（%s）后卸载重挂，绝不回退加载或操作旧作业 A', async (phase) => {
+      const rowA = staticRow(100, 'AAAAAAAA', 'EC00000A', 493);
+      const rowB = staticRow(200, 'BBBBBBBB', 'EC00000B', 493);
+      const pageJobsAfterRemount: string[] = [];
+      const copyCalls: unknown[] = [];
+      const exportCalls: unknown[] = [];
+      let remounted = false;
+      let genCount = 0;
+      let resolveSubmitB!: (v: { jobId: string }) => void;
+      const put = (jobId: string, patch: Partial<Extract<import('../contract/types').BackendEvent, { type: 'static.progress' }>>) => {
+        wire.state = {
+          ...wire.state,
+          staticProgress: {
+            ...wire.state.staticProgress,
+            [jobId]: { type: 'static.progress', jobId, scanned: 40, range: 100, matched: 0, done: false, ...patch },
+          },
+        };
+      };
+      wire.state = { ...wire.state, saves: { ...DEFAULT_SAVES }, staticProgress: {} };
+      wire.request.mockImplementation(async (command, payload) => {
+        if (command === 'static.generate') {
+          genCount += 1;
+          if (genCount === 1) {
+            put('job-A', { scanned: 100, matched: 1, done: true });
+            return { jobId: 'job-A' };
+          }
+          if (phase === 'submitError') throw new Error('后端拒绝');
+          if (phase === 'submitting') {
+            return new Promise<{ jobId: string }>((resolve) => { resolveSubmitB = resolve; });
+          }
+          if (phase === 'error') {
+            put('job-B', { scanned: 40, matched: 0, done: true, error: '推算失败' });
+          } else if (phase === 'cancelled') {
+            put('job-B', { scanned: 40, matched: 0, done: true, cancelled: true });
+          }
+          // awaitingProgress 场景刻意不推送 job-B 的任何 static.progress，staticProgress 仍只有 job-A。
+          return { jobId: 'job-B' };
+        }
+        if (command === 'static.page') {
+          if (remounted) pageJobsAfterRemount.push(payload.jobId);
+          if (payload.jobId === 'job-A') return { jobId: 'job-A', total: 1, scanned: 100, offset: 0, rows: [rowA] };
+          const prog = wire.state.staticProgress[payload.jobId];
+          if (!prog || prog.cancelled || prog.error || !prog.matched) {
+            return { jobId: payload.jobId, total: 0, scanned: prog?.scanned ?? 0, offset: 0, rows: [] };
+          }
+          return { jobId: payload.jobId, total: 1, scanned: 100, offset: 0, rows: [rowB] };
+        }
+        if (command === 'static.copy') { copyCalls.push(payload); return { rows: 1 }; }
+        if (command === 'static.export') { exportCalls.push(payload); return { path: 'a.csv', rows: 1 }; }
+        throw new Error(`未预期的请求 ${command}`);
+      });
+
+      const first = mount(StaticPage);
+      const settle = async (r: () => ReactNode) => { for (let i = 0; i < 6; i += 1) { r(); await flush(); } };
+      const byId = (r: () => ReactNode, id: string) => nodes(r()).find((node) => node.props['data-testid'] === id);
+
+      // 1. A 完成并展示。
+      byId(first, 'seed0')!.props.onChange({ target: { value: 'A' } });
+      byId(first, 'seed1')!.props.onChange({ target: { value: '1' } });
+      await byId(first, 'generate')!.props.onClick();
+      await settle(first);
+      expect(text(byId(first, 'static-table'))).toContain('AAAAAAAA');
+
+      // 2. 修改条件并启动 B。
+      byId(first, 'seed1')!.props.onChange({ target: { value: '2' } });
+      const pendingRun = byId(first, 'generate')!.props.onClick();
+      if (phase !== 'submitting') await pendingRun;
+      await settle(first);
+
+      // 3. 模拟切页（卸载）再返回定点数据页（重新挂载）。
+      first.unmount();
+      remounted = true;
+      const second = mount(StaticPage);
+      await settle(second);
+
+      const tree = second();
+      const tableNode = nodes(tree).find((node) => node.props['data-testid'] === 'static-table');
+      const specimen = nodes(tree).find((node) => node.props.testId === 'static-one');
+      const copyBtn = button(tree, '复制全部');
+      const exportCsv = nodes(tree).find((node) => node.props['data-testid'] === 'export-csv');
+      const statusText = text(nodes(byId(second, 'static-status')).find((node) => node.props.className === 't'));
+
+      // 核心不变式：重挂载后绝不请求、展示或操作旧作业 A。
+      expect(pageJobsAfterRemount).not.toContain('job-A');
+      expect(tableNode ? text(tableNode) : '').not.toContain('AAAAAAAA');
+      expect(tableNode ? text(tableNode) : '').not.toContain('EC00000A');
+      expect(specimen).toBeUndefined();
+      expect(text(tree)).not.toContain('共 1 只候选');
+      if (copyBtn) expect(copyBtn.props.disabled).toBe(true);
+      if (exportCsv) expect(exportCsv.props.disabled).toBe(true);
+      await copyBtn?.props.onClick?.();
+      await exportCsv?.props.onClick?.();
+      expect(copyCalls).toEqual([]);
+      expect(exportCalls).toEqual([]);
+
+      if (phase === 'submitting') {
+        expect(statusText).toContain('正在提交');
+        expect(byId(second, 'generate')?.props.disabled).toBe(true);
+        // B 的 static.generate 返回后仍无进度，依旧不得回退到 A；直到 B 进度完成才展示 B。
+        resolveSubmitB({ jobId: 'job-B' });
+        await pendingRun;
+        await settle(second);
+        expect(pageJobsAfterRemount).not.toContain('job-A');
+        expect(text(second())).not.toContain('AAAAAAAA');
+        put('job-B', { scanned: 100, matched: 1, done: true });
+        await settle(second);
+        expect(text(byId(second, 'static-table'))).toContain('BBBBBBBB');
+      } else if (phase === 'awaitingProgress') {
+        expect(statusText).toContain('推算');
+        put('job-B', { scanned: 100, matched: 1, done: true });
+        await settle(second);
+        expect(text(byId(second, 'static-table'))).toContain('BBBBBBBB');
+      } else if (phase === 'error') {
+        expect(statusText).toBe('推算失败');
+      } else if (phase === 'submitError') {
+        expect(statusText).toBe('生成失败：后端拒绝');
+      }
+      second.unmount();
+    },
+  );
+
+  // 属性测试（R.1 / R.4）：跨切页重挂载与会话重建随机序列下，启动新查询后绝不泄露旧作业，换会话自动解除旧绑定。
+  it.each([11, 97, 20261227])('属性：跨切页重挂载与会话切换序列下绑定严格隔离 seed=%i', async (seed) => {
+    const n = seeded(seed);
+    let seq = 0;
+    const jobs = new Map<string, { tag: string; done: boolean; error?: string }>();
+    const put = (jobId: string, patch: Partial<Extract<import('../contract/types').BackendEvent, { type: 'static.progress' }>>) => {
+      wire.state = {
+        ...wire.state,
+        staticProgress: {
+          ...wire.state.staticProgress,
+          [jobId]: { type: 'static.progress', jobId, scanned: 50, range: 100, matched: 1, done: false, ...patch },
+        },
+      };
+    };
+    const copyTargets: string[] = [];
+    wire.state = { ...wire.state, saves: { ...DEFAULT_SAVES }, staticProgress: {} };
+    wire.request.mockImplementation(async (command, payload) => {
+      if (command === 'static.generate') {
+        const id = `m-${seed}-${++seq}`;
+        const tag = `MPID${seed}_${seq}`;
+        jobs.set(id, { tag, done: false });
+        return { jobId: id };
+      }
+      if (command === 'static.page') {
+        const job = jobs.get(payload.jobId);
+        return { jobId: payload.jobId, total: job?.done && !job.error ? 1 : 0, scanned: 100, offset: 0,
+          rows: job?.done && !job.error ? [staticRow(10, job.tag, `EC${job.tag}`, 493)] : [] };
+      }
+      if (command === 'static.cancel') return undefined;
+      if (command === 'static.copy') { copyTargets.push(payload.jobId); return { rows: 1 }; }
+      throw new Error(`未预期的请求 ${command}`);
+    });
+
+    let page = mount(StaticPage);
+    const settle = async () => { for (let i = 0; i < 4; i += 1) { page(); await flush(); } };
+    const byId = (id: string) => nodes(page()).find((node) => node.props['data-testid'] === id);
+    let currentJobId: string | null = null;
+    let seed1 = '1';
+    const fillSeeds = () => {
+      byId('seed0')!.props.onChange({ target: { value: 'A' } });
+      byId('seed1')!.props.onChange({ target: { value: seed1 } });
+    };
+    fillSeeds();
+
+    for (let step = 0; step < 30; step += 1) {
+      const op = step === 0 ? 0 : n(5);
+      const ctx = `seed=${seed} step=${step} op=${op}`;
+      if (op === 0) {
+        // 发起新查询（先不发 progress，直接测试等待态与跨挂载）。
+        seed1 = String(1 + (step % 4));
+        fillSeeds();
+        await byId('generate')!.props.onClick();
+        currentJobId = `m-${seed}-${seq}`;
+      } else if (op === 1 && currentJobId) {
+        // 让当前绑定作业完成或报错。
+        const job = jobs.get(currentJobId)!;
+        job.done = true;
+        if (n(3) === 0) job.error = '推算中断';
+        put(currentJobId, { scanned: 100, matched: job.error ? 0 : 1, done: true, error: job.error });
+      } else if (op === 2) {
+        // 切页卸载再重挂载。
+        page.unmount();
+        page = mount(StaticPage);
+        fillSeeds();
+      } else if (op === 3) {
+        // 仅修改条件不重生成（触发 stale）。
+        seed1 = String(10 + (step % 4));
+        fillSeeds();
+      } else if (op === 4) {
+        // 会话重置：递增 session 并清空 staticProgress，旧会话绑定必须立即失效。
+        wire.state = { ...wire.state, session: wire.state.session + 1, staticProgress: {} };
+        currentJobId = null;
+      }
+      await settle();
+
+      const tree = page();
+      const tbody = nodes(tree).find((node) => node.type === 'tbody');
+      const tableText = tbody ? text(tbody) : '';
+      for (const [id, info] of jobs) {
+        if (id !== currentJobId) {
+          expect(tableText, `${ctx} 不得泄露旧作业 ${id}`).not.toContain(info.tag);
+        }
+      }
+      if (currentJobId) {
+        const cur = jobs.get(currentJobId)!;
+        if (!cur.done || cur.error) {
+          expect(tableText, ctx).not.toContain('MPID');
+          copyTargets.length = 0;
+          await button(tree, '复制全部')?.props.onClick?.();
+          expect(copyTargets, ctx).toEqual([]);
+        }
+      }
+    }
+    page.unmount();
   });
 
   it('所示 PID 依存档换算，结果用的是另一份存档时在表格上方注明', async () => {

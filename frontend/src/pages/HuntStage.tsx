@@ -135,7 +135,7 @@ export function HuntStage(p: StageProps) {
 
       {!topic ? (
         <div className="hs-scene"><div className="hs-in">
-          <Target species={t.species} starter={starter} delay={p.delay.nextEstimate} onOpen={p.openDelay}>
+          <Target species={t.species} shiny={shiny} starter={starter} delay={p.delay.nextEstimate} onOpen={p.openDelay}>
             <button className="hs-hero" onClick={() => openTarget('species')} aria-label="更换目标" tabIndex={-1}><TargetTile className="hs-tile" id={t.species} shiny={shiny} /></button>
           </Target>
         </div></div>

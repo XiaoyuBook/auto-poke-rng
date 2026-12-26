@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { StaticPage as StaticPageResponse, StaticQuery, StaticSort, StaticSortKey } from '../contract/types';
-import { api, getState, useStore, toast } from '../store';
+import { api, getState, setState, useStore, toast } from '../store';
 import { isTauri } from '../desktop/backend';
 import { errorText } from '../lib/frames';
 import { I, Spinner } from '../ui/icons';
@@ -25,8 +25,8 @@ const PAGE_SIZE = 200;
 const IV_COLUMNS = [['iv0', 'HP'], ['iv1', '攻'], ['iv2', '防'], ['iv3', '特攻'], ['iv4', '特防'], ['iv5', '速']] as const;
 /** 清单里点得开的几项。Seed 直接在右侧填写。 */
 type StaticTopic = 'species' | 'range' | 'lead' | 'filter';
-/** 本页发起的查询绑定：记录所属会话、作业编号（提交中为 null）及冻结的条件快照键（R.1）。 */
-type StaticBinding = { session: number; jobId: string | null; queryKey: string };
+/** 跨卸载单调递增的提交序号，防止旧挂载实例迟到的 static.generate 回执覆盖更新的查询绑定（R.4）。 */
+let submitSeq = 0;
 /** 按提交给后端的规范化形式生成查询条件键，用于判断当前表单是否偏离已绑定的查询（R.1/R.3）。 */
 function queryKeyOf(q: StaticQuery): string {
   return JSON.stringify({
@@ -35,8 +35,6 @@ function queryKeyOf(q: StaticQuery): string {
     seed1: SEED_RE.test(q.seed1) ? normSeed(q.seed1) : q.seed1.trim().toUpperCase(),
   });
 }
-/** 跨切页重挂载时按作业编号记住提交条件键，便于桌面端恢复作业后仍可判定条件是否已变更。 */
-const asked = new Map<string, string>();
 const DEFAULT_SORT: StaticSort = { key: 'adv', dir: 1 };
 const ADV_MAX = isTauri ? 10_000_000 : Number.MAX_SAFE_INTEGER;
 const EXTRA_MAX = isTauri ? 1_000_000_000 : 50_000_000;
@@ -60,16 +58,18 @@ const inRange = (value: number, max: number) => Number.isInteger(value) && value
 export function StaticPage() {
   const [q, setQ] = useState(loadQuery);
   const session = useStore((s) => s.session);
-  const [binding, setBinding] = useState<StaticBinding | null>(null);
+  const storedBinding = useStore((s) => s.staticBinding);
   const latestJob = useStore((s) => {
     if (!isTauri) return undefined;
     const ids = Object.keys(s.staticProgress);
     return ids[ids.length - 1];
   });
-  // R.1：本页一旦发起查询，展示作业严格绑定到当前查询及其条件快照，
-  // 运行中、失败、取消或提交失败均不静默回退到旧的已完成作业；仅在尚未发起查询且处于桌面端时恢复最新作业。
-  const activeBinding = binding?.session === session ? binding : null;
+  // R.1/R.4：本页提交的查询绑定保存在会话级 store 中，跨切页卸载重挂载仍优先锚定当前绑定；
+  // 无论提交中、等待首条进度、运行中、失败、取消或提交失败，均绝不静默回退到旧作业；
+  // 仅在本会话尚未发起过查询且处于桌面端时恢复最新作业。
+  const activeBinding = storedBinding?.session === session ? storedBinding : null;
   const job = activeBinding ? (activeBinding.jobId ?? undefined) : latestJob;
+  const starting = !!activeBinding?.submitting;
   const activity = useStore((s) => s.activity);
   const [transferId, setTransferId] = useState<string>();
   const saving = activity.blockers.some((item) => item.id === transferId && item.stage === 'saving');
@@ -82,7 +82,6 @@ export function StaticPage() {
   const [sel, setSel] = useState<number | null>(null);
   const [find, setFind] = useState('');
   const stage = useTopic<StaticTopic>(), { topic, setTopic, back } = stage;
-  const [starting, setStarting] = useState(false);
   const [cancellingJob, setCancellingJob] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [copying, setCopying] = useState(false);
@@ -91,8 +90,6 @@ export function StaticPage() {
   const [cancelError, setCancelError] = useState<{ jobId: string; message: string } | null>(null);
   const [pageError, setPageError] = useState<{ key: string; message: string } | null>(null);
   const mounted = useRef(false);
-  const startingRef = useRef(false);
-  const requestSeq = useRef(0);
   const activeJobRef = useRef<string | undefined>(undefined);
   activeJobRef.current = job;
   const runningJobRef = useRef<string | undefined>(undefined);
@@ -112,7 +109,13 @@ export function StaticPage() {
   const progressDone = prog?.done;
   const progressError = prog?.error;
   const cancelling = !!job && cancellingJob === job;
-  const canSort = !starting && !!job && !!prog?.done && !prog.error && !prog.cancelled;
+  const awaitingProgress = !!activeBinding?.jobId && !prog;
+  const busy = starting || awaitingProgress || (!!job && !!prog && !prog.done);
+  const currentQueryKey = queryKeyOf(q);
+  const boundQueryKey = activeBinding?.queryKey;
+  const stale = !!boundQueryKey && boundQueryKey !== currentQueryKey;
+  // R.1：条件已偏离当前绑定作业（stale）时禁用排序、查找、复制与导出，防止在未匹配条件下误操作旧结果。
+  const canSort = !starting && !stale && !!job && !!prog?.done && !prog.error && !prog.cancelled;
 
   useEffect(() => {
     mounted.current = true;
@@ -165,22 +168,22 @@ export function StaticPage() {
   };
 
   const run = async () => {
-    if (!ready || startingRef.current) return;
-    startingRef.current = true;
     const reqSession = getState().session;
+    const currentBinding = getState().staticBinding;
+    if (!ready || (currentBinding?.session === reqSession && currentBinding.submitting)) return;
     const reqKey = queryKeyOf(q);
-    const seq = ++requestSeq.current;
+    const seq = ++submitSeq;
     const previousRunning = runningJobRef.current ?? (job && !getState().staticProgress[job]?.done ? job : undefined);
     viewRevision.current += 1;
     findRevision.current += 1;
     scrollTarget.current = null;
-    // R.1/R.4：发起新查询时立刻切换绑定并清空旧表与选中项，防止提交中或提交失败时仍展示/操作旧作业结果。
-    setBinding({ session: reqSession, jobId: null, queryKey: reqKey });
+    // R.1/R.4：发起新查询时立刻在会话 store 中切入提交中绑定并清空旧表与选中项，
+    // 即使在提交完成前或首条 progress 到达前切页重挂载，也绝不回退展示或操作旧作业结果。
+    setState(() => ({ staticBinding: { session: reqSession, jobId: null, queryKey: reqKey, submitting: true } }));
     setResult(null);
     setPage(0);
     setSel(null);
     setPageError(null);
-    setStarting(true);
     setActionError(null);
     setCancelError(null);
     try {
@@ -192,21 +195,15 @@ export function StaticPage() {
       } else if (runningJobRef.current === previousRunning) {
         runningJobRef.current = undefined;
       }
-      if (!mounted.current || seq !== requestSeq.current || getState().session !== reqSession) return;
+      if (seq !== submitSeq || getState().session !== reqSession) return;
       const response = await api().request('static.generate', { query });
       try { localStorage.setItem('static.q', JSON.stringify(q)); } catch { /* 查询不依赖本机存储。 */ }
-      if (!mounted.current || seq !== requestSeq.current || getState().session !== reqSession) return;
-      asked.set(response.jobId, reqKey);
-      setBinding({ session: reqSession, jobId: response.jobId, queryKey: reqKey });
-      back();
+      if (seq !== submitSeq || getState().session !== reqSession) return;
+      setState(() => ({ staticBinding: { session: reqSession, jobId: response.jobId, queryKey: reqKey, submitting: false } }));
+      if (mounted.current) back();
     } catch (error) {
-      if (mounted.current && seq === requestSeq.current && getState().session === reqSession) {
-        setActionError({ session: reqSession, jobId: null, message: `生成失败：${errorText(error)}` });
-      }
-    } finally {
-      if (seq === requestSeq.current) {
-        startingRef.current = false;
-        if (mounted.current) setStarting(false);
+      if (seq === submitSeq && getState().session === reqSession) {
+        setState(() => ({ staticBinding: { session: reqSession, jobId: null, queryKey: reqKey, submitting: false, submitError: `生成失败：${errorText(error)}` } }));
       }
     }
   };
@@ -343,12 +340,8 @@ export function StaticPage() {
   // 右栏已写明当前存档；只有这份结果用的是另一份存档时，才在表格上方另行注明。
   // 存档的 TID 与 SID 只用来换算所示的 PID，是否异色由这一帧的随机数自行决定。
   const basis = profile && (!current || profile.version !== current.version || profile.tid !== current.tid || profile.sid !== current.sid) ? profile : null;
-  const awaitingProgress = !!activeBinding?.jobId && !prog;
-  const busy = starting || awaitingProgress || (!!job && !!prog && !prog.done);
-  const currentQueryKey = queryKeyOf(q);
-  const boundQueryKey = activeBinding ? activeBinding.queryKey : (job ? asked.get(job) : undefined);
-  const stale = !!boundQueryKey && boundQueryKey !== currentQueryKey;
-  const activeActionError = actionError && actionError.session === session && actionError.jobId === (job ?? null) ? actionError.message : '';
+  const submitError = activeBinding?.jobId === null ? (activeBinding.submitError ?? '') : '';
+  const activeActionError = submitError || (actionError && actionError.session === session && actionError.jobId === (job ?? null) ? actionError.message : '');
   const activeCancelError = busy && cancelError && cancelError.jobId === job ? cancelError.message : '';
   const failed = activeActionError || activeCancelError;
   const error = failed || prog?.errorDetails?.guidance || prog?.error || (pageError?.key === tableKey ? pageError.message : '');

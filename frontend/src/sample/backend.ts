@@ -79,7 +79,9 @@ const EYE_TEMPLATE: Rect = { x: 884, y: 426, w: 156, h: 63 };
 
 import { PHASE_LABEL } from '../lib/phase';
 
-const rid = () => 'R' + Date.now().toString(36).slice(-5).toUpperCase();
+/** 单调递增序号，保证同毫秒内连续或跨实例创建的样例任务、ID 表与定点查询编号严格唯一。 */
+let ridSeq = 0;
+const rid = () => `R${Date.now().toString(36).slice(-5).toUpperCase()}_${(++ridSeq).toString(36).toUpperCase()}`;
 
 export class SampleBackend implements Backend {
   private disposed = false;

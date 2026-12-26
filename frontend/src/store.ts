@@ -122,6 +122,15 @@ export interface Framing {
 
 export interface Toast { id: number; tone: 'info' | 'warn' | 'error' | 'good'; text: string }
 
+/** 定点数据页当前会话最后一次发起的查询绑定（R.1：随会话重建或切换后端自动失效，跨切页保留）。 */
+export interface StaticBinding {
+  session: number;
+  jobId: string | null;
+  queryKey: string;
+  submitting?: boolean;
+  submitError?: string;
+}
+
 export interface AppState {
   connected: boolean;
   sample: boolean;
@@ -175,6 +184,8 @@ export interface AppState {
   } | null;
   logSettings?: LogSettings;
   staticProgress: Record<string, Extract<BackendEvent, { type: 'static.progress' }>>;
+  /** 定点数据页本会话最后一次提交的查询绑定，跨切页卸载重挂载仍锚定当前查询，不回退旧作业（R.1/R.4）。 */
+  staticBinding: StaticBinding | null;
   nav: Nav;
   framing: Framing | null;
   /** SPEC-26/27/9C：切页时只在本窗口保留未保存的定点编辑与原始配置，返回后按最新配置复核。 */
@@ -313,6 +324,7 @@ const initial: AppState = {
   frlgSession: 0,
   frlgDraft: null,
   staticProgress: {},
+  staticBinding: null,
   nav: { page: 'hunt', seq: 0 },
   framing: null,
   huntDraft: null,
@@ -1232,7 +1244,7 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
   // SPEC-32：存档和测种配置都属于后端。换宿主或样例后重新读取，旧后端迟到的结果不再写入。
   if (backend !== b) {
     seedConfigRequest = null;
-    setState((s) => ({ frlgSession: s.frlgSession + 1, frlgDraft: null, frlgStarting: false }));
+    setState((s) => ({ frlgSession: s.frlgSession + 1, frlgDraft: null, frlgStarting: false, staticBinding: null }));
     savesRequest = null;
     savesSaveSeq++;
     if (state.saves || state.savesError || state.savesBusy) setState(() => ({ saves: null, savesError: '', savesBusy: false }));
