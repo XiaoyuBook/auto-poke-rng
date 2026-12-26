@@ -61,10 +61,9 @@ try {
   for (const path of ['fonts', 'pokemon', 'app-icon.png']) {
     cpSync(resolve(project, '../docs/assets', path), resolve(sandbox, 'docs/assets', path), { recursive: true });
   }
-  // tsc 同时检查前端测试，校准和预检回执与 Rust 场景共用。
-  for (const name of ['shiny-calibration.json', 'sample-preflight.json']) {
-    const fixture = `crates/core_scenarios/tests/fixtures/${name}`;
-    cpSync(resolve(project, '..', fixture), resolve(sandbox, fixture));
+  // tsc 同时检查前端测试，校准、预检回执和随机数向量与 Rust 测试共用。
+  for (const fixture of ['core_scenarios/tests/fixtures/shiny-calibration.json', 'core_scenarios/tests/fixtures/sample-preflight.json', 'test_corpus/rng/pokefinder_vectors.json']) {
+    cpSync(resolve(project, '../crates', fixture), resolve(sandbox, 'crates', fixture));
   }
   symlinkSync(resolve(project, 'node_modules'), resolve(root, 'node_modules'), 'junction');
   build('clean → build');

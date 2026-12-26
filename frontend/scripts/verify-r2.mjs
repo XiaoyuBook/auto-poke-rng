@@ -35,7 +35,7 @@ const inView = async (p, sel) =>
 const noHScroll = (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
 const shot = (p, name) => p.screenshot({ path: `${OUT}/${name}.png` });
 const state = (p, f) => p.evaluate(f);
-/** 定点配置页：把清单里的一项请上台。 */
+/** 清单在右侧栏里：把其中一项请上台。 */
 const stage = async (p, topic) => {
   const item = p.locator(`[data-testid=stage-list] [data-topic=${topic}]`);
   if (await item.getAttribute('aria-expanded') !== 'true') await item.click();
@@ -59,7 +59,7 @@ const pickSeed = async (p, id, name) => {
   // 个体值和能力值默认未启用，先打开这两项。
   await p.locator('[data-filter=iv]').click();
   await p.locator('[data-filter=stat]').click();
-  check('条件编辑区分 IV 与能力值范围', (await modal.innerText()).includes('个体值 IV') && (await modal.innerText()).includes('每项 0–31') && (await modal.innerText()).includes('1–999'));
+  check('条件编辑区分 IV 与能力值范围', (await modal.innerText()).includes('个体值 IV') && (await modal.innerText()).includes('各项 0 至 31') && (await modal.innerText()).includes('各项 1 至 999'));
   await p.getByLabel('速度 IV最小').fill('31');
   await p.getByLabel('速度 能力值最小').fill('300');
   await p.locator('[data-testid=nature-multi] input').fill('胆');
@@ -77,7 +77,7 @@ const pickSeed = async (p, id, name) => {
   check('台上仍为 2 组', (await p.locator('[data-testid=target-group]').count()) === 2);
   await p.waitForTimeout(500);
   const pre = await p.locator('[data-testid=preflight]').innerText();
-  check('启动提示使用同一套摘要', pre.includes('阿尔宙斯 · 2 组条件'), pre.split('\n').slice(0, 3).join(' | '));
+  check('启动提示使用同一套摘要', pre.includes('阿尔宙斯，2 组条件'), pre.split('\n').slice(0, 3).join(' | '));
   await shot(p, '02-target-groups');
 
   // 换精灵：搜索「帕路」→ 回车 → 完成
@@ -105,15 +105,38 @@ const pickSeed = async (p, id, name) => {
   await p.locator('[data-testid=stage-done]').click();
   check('点图标选中帕路奇亚', (await p.locator('[data-testid=target-name]').innerText()).includes('帕路奇亚'));
 
-  // TID 对齐
+  // TID 对齐：号码逐行左缘对齐、球一样大；其他设置里各行控件右缘对齐
   await p.evaluate(() => window.__store.setState(() => ({ nav: { page: 'tid', seq: Date.now() } })));
   await p.waitForTimeout(700);
-  const tops = await p.evaluate(() => {
-    return ['tid-range', 'tid-delay'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return { right: r.right, w: r.width, h: r.height }; });
-  });
-  check('TID 搜索范围与 delay 输入框左右缘对齐', tops.length === 2 && Math.abs(tops[0].right - tops[1].right) <= 1 && Math.abs(tops[0].w - tops[1].w) <= 1 && Math.abs(tops[0].h - tops[1].h) <= 1, JSON.stringify(tops));
-  await p.locator('.tid-add').first().scrollIntoViewIfNeeded();
+  const rows = await p.locator('[data-testid=tid-pool] .tid-row .nb').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, w: r.width, h: r.height }; }));
+  check('TID 号码各行左缘与大小一致', rows.length >= 3 && rows.every((r) => ['left', 'w', 'h'].every((k) => Math.abs(r[k] - rows[0][k]) <= 1)), JSON.stringify(rows));
   await shot(p, '03-tid-align');
+  await stage(p, 'more');
+  const ends = await p.locator('#tid-range, #tid-wake').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().right));
+  check('TID 其他设置的控件右缘对齐', ends.length === 2 && Math.abs(ends[0] - ends[1]) <= 1, JSON.stringify(ends));
+  await p.locator('[data-testid=stage-done]').click();
+  // 号码再多、窗口再小，号码池都不横向溢出，从首行到录入行都看得到，移除按钮没有被裁掉
+  for (const [width, height] of [[1000, 720], [854, 480]]) {
+    await p.setViewportSize({ width, height });
+    await p.waitForTimeout(200);
+    for (const n of [6, 24]) {
+      const entry = p.locator('[data-testid=tid-input]');
+      for (let have = await p.locator('.tid-pool .tid-no').count(); have < n; have += 1) { await entry.fill(String(200000 + have * 7919)); await entry.press('Enter'); }
+      // 新号码滑到位约需 0.4 秒，到位后再量
+      await p.waitForTimeout(500);
+      const seen = await p.locator('.tid-cfg .hs-in').evaluate((box) => {
+        const r = box.getBoundingClientRect(), pool = box.querySelector('.tid-pool'), rowsOf = () => [...pool.children].map((el) => el.getBoundingClientRect());
+        const right = Math.max(...[...pool.querySelectorAll('.tid-balls, .tid-x, .tid-hint')].map((el) => el.getBoundingClientRect().right));
+        box.scrollTop = 0; const top = rowsOf()[0].top - r.top;
+        box.scrollTop = box.scrollHeight; const bottom = r.bottom - rowsOf().at(-1).bottom;
+        return { rows: pool.children.length - 1, over: box.scrollWidth - box.clientWidth, right: Math.round(r.right - right), top: Math.round(top), bottom: Math.round(bottom) };
+      });
+      check(`${width}×${height} 放 ${n} 个目标号码，号码池不横向溢出，首尾可达`, seen.rows === n && seen.over <= 0 && seen.right >= 0 && seen.top >= 0 && seen.bottom >= 0, JSON.stringify(seen));
+    }
+    await p.locator('[data-testid=tid-drop]').click();
+  }
+  await shot(p, '03-tid-pool-854');
+  await p.setViewportSize({ width: 1150, height: 900 });
 
   // 个体值计算：性格搜索 + IME
   await p.evaluate(() => window.__store.setState(() => ({ nav: { page: 'iv', seq: Date.now() } })));
@@ -142,7 +165,7 @@ const pickSeed = async (p, id, name) => {
   await p.keyboard.type('未知');
   await p.keyboard.press('Enter');
   await p.waitForTimeout(80);
-  check('保留「未知性格」选项', (await nat.inputValue()) === '未知性格');
+  check('保留「未知」选项', (await nat.inputValue()) === '未知');
   const sp = p.locator('[data-testid=iv-species]');
   await sp.click();
   await p.keyboard.press('ArrowDown');
@@ -154,19 +177,22 @@ const pickSeed = async (p, id, name) => {
   // 定点数据：同步性格与筛选性格
   await p.evaluate(() => window.__store.setState(() => ({ nav: { page: 'static', seq: Date.now() } })));
   await p.waitForTimeout(500);
-  const sn = p.locator('[data-testid=static-nature]');
-  check('筛选性格默认「不限」', (await sn.inputValue()) === '不限');
+  await stage(p, 'filter');
+  check('筛选性格默认「不限」', (await p.locator('[data-testid=static-nature]').inputValue()) === '不限');
+  await stage(p, 'species');
   await p.locator('[data-testid=static-species]').click();
   await p.keyboard.type('骑拉');
   await p.keyboard.press('Enter');
-  await p.locator('select.sel.grow').filter({ hasText: '同步' }).selectOption('synchronize');
-  await p.waitForTimeout(150);
-  check('同步性格使用搜索选择器', (await p.locator('[data-testid=static-sync]').count()) === 1);
-  const st = await p.evaluate(() => {
-    const row = [...document.querySelectorAll('.fields')][1];
-    return [...row.querySelectorAll(':scope > .field')].map((f) => Math.round(f.querySelector('input,select,.seg')?.getBoundingClientRect().top ?? -1));
-  });
-  check('定点数据第二行控件顶边对齐', new Set(st).size === 1, JSON.stringify(st));
+  check('定点数据更换目标（中文片段 + 回车）', (await p.locator('[data-testid=stage-list] [data-topic=species]').innerText()).includes('骑拉帝纳'));
+  await stage(p, 'lead');
+  await p.locator('[data-lead=synchronize]').click();
+  await p.locator('[data-testid=static-sync]').click();
+  await p.keyboard.type('冷');
+  await p.keyboard.press('Enter');
+  check('同步性格使用搜索选择器', (await p.locator('[data-testid=stage-list] [data-topic=lead]').innerText()).includes('冷静'));
+  await stage(p, 'range');
+  const st = await p.locator('#st-from, #st-extra, #st-offset').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.right].map(Math.round).join(); }));
+  check('定点数据的范围三项左右缘对齐', st.length === 3 && new Set(st).size === 1, JSON.stringify(st));
   await shot(p, '05-static-align');
   check('1150×900 无横向溢出', await noHScroll(p));
   await ctx.close();
@@ -192,7 +218,7 @@ const pickSeed = async (p, id, name) => {
   check('画布显示有效源像素区域', await p.evaluate(() => { const v = window.__framingStage.current.view(); const c = document.querySelector('[data-testid=framing] canvas').getBoundingClientRect(); return v.scale > 0 && c.width > 100 && c.height > 100; }));
   // 拖出新的 ROI
   await p.locator('[data-testid=mode-roi]').click();
-  await p.locator('[data-testid=framing] button[title^=完整画面]').click();
+  await p.locator('[data-testid=zoom-fit]').click();
   const fitted = await p.evaluate(() => {
     const view = window.__framingStage.current.view();
     const rect = document.querySelector('[data-testid=framing] canvas').getBoundingClientRect();
@@ -282,7 +308,7 @@ const pickSeed = async (p, id, name) => {
   await p.locator('[data-testid=seed-config-edit]').click();
   await p.waitForFunction(roiFocused, undefined, { timeout: 5000 });
   await p.locator('[data-testid=mode-roi]').click();
-  await p.locator('[data-testid=framing] button[title^=完整画面]').click();
+  await p.locator('[data-testid=zoom-fit]').click();
   const m2 = await p.evaluate(() => { const st = window.__framingStage.current; return [st.screenOf({ x: 700, y: 300 }), st.screenOf({ x: 1000, y: 500 })]; });
   await p.mouse.move(m2[0].x, m2[0].y);
   await p.mouse.down();
@@ -307,24 +333,27 @@ const pickSeed = async (p, id, name) => {
   await p.locator('[data-testid=toggle-monitor]').click();
   await p.waitForTimeout(250);
   check('配置页收起画面后清单和开始按钮还在，再点一次画面回来', JSON.stringify(bare) === '[0,true,true]' && (await p.locator('.mon-video').count()) === 1, JSON.stringify(bare));
-  await p.evaluate(() => window.__store.setState(() => ({ nav: { page: 'static', seq: Date.now() } })));
-  await p.locator('[data-testid=mon-collapse]').click();
-  await p.waitForTimeout(250);
-  check('监看栏可收起', (await p.locator('.mon-wrap').count()) === 0 && (await p.locator('[data-testid=mon-expand]').count()) === 1);
-  await shot(p, '15-mon-collapsed');
-  await p.locator('[data-testid=mon-expand]').click();
-  await p.waitForTimeout(250);
-  const w3 = await p.locator('.mon-wrap').evaluate((el) => el.getBoundingClientRect().width);
-  check('展开后恢复上次宽度', Math.abs(w3 - w1) <= 1);
-  // OCR 页：只保留一份画面，保持侧栏宽度与可拖拽分隔线，日志顶栏单行不折行
+  // OCR 页：画面已在主区铺开，右侧整栏留给设置，不再放第二份画面；栏宽和分隔线与别的页一致。
   await p.evaluate(() => window.__store.setState(() => ({ nav: { page: 'ocr', seq: Date.now() } })));
+  await p.locator('[data-testid=mon-side-only]').waitFor();
   await p.waitForTimeout(400);
   const wOcr = await p.locator('.mon-wrap').evaluate((el) => el.getBoundingClientRect().width);
-  const logTitleH = await p.locator('.mon-log-h b').evaluate((el) => el.getBoundingClientRect().height);
-  check('OCR 大画布时监看栏仅日志且保留提示条与拖拽', (await p.locator('[data-testid=mon-log-only]').count()) === 1 && (await p.locator('[data-testid=mon-canvas-note]').count()) === 1 && (await p.locator('[data-testid=mon-resizer]').count()) === 1);
-  check('OCR 大画布切页保持监看栏宽度且日志标题不折行', Math.abs(wOcr - w1) <= 1 && logTitleH <= 24, `width=${Math.round(wOcr)}px, titleH=${Math.round(logTitleH)}px`);
-  await shot(p, '16-ocr-log-only');
+  check('OCR 大画布时只有一份画面，右侧栏留给设置并可拖拽', (await p.locator('.mon-video').count()) === 0 && (await p.locator('.cv-frame canvas').count()) >= 1 && await p.locator('.mon-side [data-testid=ocr-status]').isVisible() && (await p.locator('[data-testid=mon-resizer]').count()) === 1);
+  check('OCR 大画布切页保持监看栏宽度', Math.abs(wOcr - w1) <= 1, `width=${Math.round(wOcr)}px`);
+  await shot(p, '16-ocr-side-only');
   check('1920×1080 无横向溢出', await noHScroll(p));
+  // 运行页的右侧栏只有画面和日志，没有设置要留着，可以整栏收起。
+  await p.goto(BASE + '?scene=waiting&page=hunt');
+  await p.locator('[data-testid=mon-collapse]').click();
+  await p.locator('[data-testid=mon-expand]').waitFor();
+  check('运行页的监看栏可整栏收起', (await p.locator('.mon-wrap').count()) === 0);
+  await shot(p, '15-mon-collapsed');
+  await p.locator('[data-testid=mon-expand]').click();
+  await p.waitForTimeout(700);
+  const w3 = await p.locator('.mon-wrap').evaluate((el) => el.getBoundingClientRect().width);
+  check('展开后恢复上次宽度', Math.abs(w3 - w1) <= 1, `${Math.round(w1)} → ${Math.round(w3)}`);
+  const logTitleH = await p.locator('.mon-log-h b').evaluate((el) => el.getBoundingClientRect().height);
+  check('日志标题不折行', logTitleH <= 24, `${Math.round(logTitleH)}px`);
   await ctx.close();
 }
 
@@ -436,7 +465,7 @@ const pickSeed = async (p, id, name) => {
   await stage(p, 'eye');
   await p.locator('[data-testid=seed-config-new]').click();
   await p.waitForFunction(roiFocused, undefined, { timeout: 5000 });
-  for (const [label, id] of [['保存', 'seed-save'], ['取消', 'seed-cancel'], ['重拍一帧', 'framing-retake'], ['框范围', 'mode-roi']]) check(`小窗：「${label}」在视口内`, await inView(p, `[data-testid=${id}]`));
+  for (const [label, id] of [['保存', 'seed-save'], ['取消', 'seed-cancel'], ['重拍一帧', 'framing-retake'], ['框选范围', 'mode-roi']]) check(`小窗：「${label}」在视口内`, await inView(p, `[data-testid=${id}]`));
   const small = await p.locator('[data-testid=framing] canvas').boundingBox();
   check('小窗：画布仍有可用尺寸', small.width > 400 && small.height > 220, `${Math.round(small.width)}×${Math.round(small.height)}`);
   check('854×480 无横向溢出（眼睛弹窗）', await noHScroll(p));
@@ -444,8 +473,7 @@ const pickSeed = async (p, id, name) => {
   await p.locator('[data-testid=seed-cancel]').click();
   await p.evaluate(() => window.__store.setState(() => ({ nav: { page: 'tid', seq: Date.now() } })));
   await p.waitForTimeout(500);
-  await p.locator('.tid-add').first().scrollIntoViewIfNeeded();
-  check('854×480 TID 页无横向溢出', await noHScroll(p));
+  check('854×480 TID 页无横向溢出，空位与「开始」在视口内', await noHScroll(p) && await inView(p, '[data-testid=tid-input]') && await inView(p, '[data-testid=tid-start]'));
   await shot(p, '33-small-tid');
   await ctx.close();
 }
@@ -494,7 +522,7 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
 // ═══════════ 6c. 换轮与停机后的运行页 ═══════════
 {
   const { ctx, p } = await open(1000, 720, '?scene=tid&page=tid');
-  await p.getByRole('button', { name: '完整 ID 表' }).click();
+  await p.getByTestId('round-table').click();
   const opened = await p.getByRole('dialog').count();
   // 循环模式进入下一轮：旧表关掉，新表到了也不自己弹出来盖住倒计时和停止按钮。
   await p.evaluate(() => {
@@ -503,18 +531,18 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
     b.emit({ type: 'round.started', summary: { ...summary, round: 3, outcome: 'running', endedAt: undefined, lockedAdv: undefined } });
     b.emit({ type: 'tid.rows', runId, round: 3, total: 1, matches: [511] });
   });
-  await p.getByRole('button', { name: '完整 ID 表' }).waitFor();
+  await p.getByTestId('round-table').waitFor();
   await p.waitForTimeout(200);
-  check('TID 换轮后完整 ID 表不自动弹出', opened === 1 && await p.getByRole('dialog').count() === 0);
+  check('TID 换轮后本轮 ID 表不自动弹出', opened === 1 && await p.getByRole('dialog').count() === 0);
   await ctx.close();
 }
 {
-  // 其他窗口启动的火叶流程没有方案快照，不能说成「按指定的 Seed 运行」。
+  // 其他窗口启动的火叶流程没有方案快照，不能写成某个 Seed 与帧。
   const { ctx, p } = await open(1000, 720, '?scene=setup&page=frlg&game=frlg');
   await p.evaluate(() => window.__store.setState((s) => ({ task: null, frlgRun: null, nav: { page: 'frlg', seq: Date.now() }, ui: { ...s.ui, game: 'frlg' }, script: { status: 'running', canPause: false, recording: 'off', frlg: true } })));
   await p.waitForTimeout(500);
   const t = await p.locator('[data-tour=run-locked]').innerText().catch(() => '');
-  check('火叶没有方案快照时如实说明', t.includes('没有方案信息') && !t.includes('指定的 Seed'), t);
+  check('火叶没有方案快照时如实说明', t.includes('故无方案信息') && !/Seed|第 [\d\s]+ 帧/.test(t), t);
   await ctx.close();
 }
 
@@ -522,25 +550,32 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
 {
   const { ctx, p } = await open(1000, 720, '?scene=tid&page=tid');
   await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, status: 'stopped', progress: undefined, naming: undefined,
-    report: { runId: s.task.runId, round: s.task.round, suggestions: [], code: 'noCandidate', outcome: 'noCandidate', title: '没有可达目标', detail: '', phase: 'search', candidateIds: [], evidence: [] } } })));
+    report: { runId: s.task.runId, round: s.task.round, suggestions: [], code: 'noCandidate', outcome: 'noCandidate', title: '未找到可达的目标号码', detail: 'Adv 0 至 100 万之内，没有可及时触发的目标号码。', phase: 'search', candidateIds: [], evidence: [] } } })));
   await p.waitForTimeout(300);
-  check('TID 停在搜索时仍能打开完整 ID 表', await p.getByRole('button', { name: '完整 ID 表' }).isVisible());
+  await p.getByTestId('round-table').click();
+  check('TID 停在搜索时仍能打开本轮 ID 表', await p.getByRole('dialog').filter({ hasText: '第 2 轮的 ID 表' }).isVisible());
   await ctx.close();
 }
 {
   const { ctx, p } = await open(1000, 720, '?scene=capture&page=hunt');
-  await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, phase: 'idle', capture: undefined } })));
-  check('任务已开始、阶段未到时说明正在准备', await p.locator('.bd').getByText('正在准备').first().isVisible());
+  await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, phase: 'idle', phaseLabel: '准备中', capture: undefined } })));
+  check('任务已开始、阶段未到时说明正在准备', await p.locator('.bd').getByText('准备中').first().isVisible()
+    && await p.locator('.bd').getByText('正在核对脚本、设备与画面').first().isVisible());
   // 首轮从校正开始时先定位再搜索：搜索不能提前打勾，也不能说成跳过；第二轮起测种照常执行。
   const states = async (round, phase, locked) => { await p.evaluate(([round, phase, locked]) => window.__store.setState((s) => ({ task: { ...s.task, startPoint: 'correction', round, phase, searchSnapshot: undefined, locked: locked ? { id: '1', adv: 5, species: 493, shiny: 'square', nature: '内敛', ivs: [1, 1, 1, 1, 1, 1] } : undefined } })), [round, phase, locked]); await p.waitForTimeout(60); return p.locator('.bd-steps > li').evaluateAll((els) => els.slice(0, 3).map((e) => e.classList[0]).join()); };
   const got = [await states(1, 'correction', false), await states(1, 'search', false), await states(1, 'waitTrigger', true), await states(2, 'waitTrigger', true)];
   check('从校正开始的流程如实标出各步', got.join(' ') === 'skip,todo,cur skip,cur,todo skip,done,done done,done,done', got.join(' '));
   await ctx.close();
 }
-// 展开式流程是 TID 的主画面，换步动画在那里验证。换步动画只是表现：阶段连着到来、中途打断后，最终画面必须和关掉动效时逐像素位置一致，不留影子和撑高。
+// 展开式流程在「本轮详情」里，换步动画在那里验证。换步动画只是表现：阶段连着到来、中途打断后，最终画面必须和关掉动效时逐像素位置一致，不留影子和撑高。
+const openFlow = async (p) => {
+  await p.click('[data-testid=run-detail]');
+  await p.waitForFunction(() => { const m = document.querySelector('.run-detail'); return m && m.getAnimations({ subtree: true }).every((a) => a.playState !== 'running' || a.effect.getComputedTiming().iterations === Infinity); });
+};
 {
   const final = async (motion, gaps) => {
     const { ctx, p } = await open(1000, 720, `?scene=tid&page=tid&motion=${motion}`);
+    await openFlow(p);
     const phases = ['search', 'advance', 'waitTrigger', 'naming', 'seedScript', 'search'];
     let ghosts = 0;
     for (const [i, phase] of phases.entries()) {
@@ -560,21 +595,23 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
 }
 {
   const { ctx, p } = await open(1000, 720, '?scene=tid&page=tid&motion=3');
+  await openFlow(p);
   const phase = (phase, more = {}) => p.evaluate(([phase, more]) => window.__store.setState((s) => ({ task: { ...s.task, phase, phaseLabel: `阶段 ${phase}`, capture: undefined, progress: undefined, ...more } })), [phase, more]);
-  // 同一步里换阶段、停机：淡出的是旧内容。React 会复用节点改写文字，影子留晚了就成了新内容。
+  // 同一步里换阶段、走到下一步：淡出的是旧内容。React 会复用节点改写文字，影子留晚了就成了新内容。
   await phase('seedScript');
   await p.waitForTimeout(2600);
   await phase('capture');
   const first = await p.locator('.step-ghost').textContent().catch(() => '');
   await p.waitForTimeout(2600);
-  await phase('idle', { status: 'stopped', report: { runId: 'x', round: 4, suggestions: [], code: 'user', title: '已停止', detail: '', phase: 'capture', candidateIds: [], evidence: [] } });
+  await phase('search');
   const second = await p.locator('.step-ghost').textContent().catch(() => '');
-  check('换步时淡出的是旧内容', first.includes('阶段 seedScript') && !first.includes('捕获') && second.includes('阶段 capture') && !second.includes('已停止'), JSON.stringify({ first, second }));
+  check('换步时淡出的是旧内容', first.includes('阶段 seedScript') && !first.includes('阶段 capture') && second.includes('阶段 capture') && !second.includes('阶段 search'), JSON.stringify({ first, second }));
   await ctx.close();
 }
 {
   // 后端先报等待触发，紧接着才给首份倒计时：卡片要一路长到最终高度，不能播完再跳一截。
   const { ctx, p } = await open(1000, 720, '?scene=tid&page=tid&motion=2');
+  await openFlow(p);
   const jump = await p.evaluate(async () => {
     const st = window.__store, progress = st.getState().task.progress;
     const set = (patch) => st.setState((s) => ({ task: { ...s.task, ...patch } }));
@@ -599,7 +636,7 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
 {
   const { ctx, p } = await open(1000, 720, '?scene=ocr&page=hunt');
   await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, status: 'stopped', phase: 'idle', progress: undefined,
-    report: { runId: s.task.runId, round: 4, suggestions: [], code: 'shinyUnknown', outcome: 'unknown', title: '未能完成自动判闪', detail: '', phase: 'ocr', candidateIds: [], evidence: [] } } })));
+    report: { runId: s.task.runId, round: 4, suggestions: [], code: 'shinyUnknown', outcome: 'unknown', title: '未能完成自动判闪', detail: '请核对当前游戏画面。', phase: 'ocr', candidateIds: [], evidence: [] } } })));
   await p.waitForTimeout(200);
   await p.click('[data-testid=run-detail]');
   check('判定未知停机时仍列出判闪阈值', /阈值 \d/.test(await p.locator('.run-detail [data-step=ocr]').innerText()));
@@ -609,8 +646,8 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
   const { ctx, p } = await open(854, 480, '?scene=tid&page=tid');
   // 样例的 TID 只跑过一轮，补足前几轮让页面长到需要滚动。
   await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, round: 9, history: Array.from({ length: 8 }, (_, i) => ({ runId: s.task.runId, round: 8 - i, kind: 'tid', outcome: 'notShiny', startedAt: 1, endedAt: 60_000, frozen: { delay: 50, strategy: 'fixed', scriptWaitFrames: 0 }, warnings: [], candidateCount: 0, researchCount: 0 })) } })));
-  await p.waitForTimeout(200);
-  const page = p.locator('.live-page');
+  await openFlow(p);
+  const page = p.locator('.run-detail .modal-b');
   const step = (phase) => p.evaluate((phase) => window.__store.setState((s) => ({ task: { ...s.task, phase } })), phase).then(() => p.waitForTimeout(150));
   const top = () => page.evaluate((el) => Math.round(el.scrollTop));
   await page.evaluate((el) => { el.scrollTop = el.scrollHeight; });
@@ -621,6 +658,19 @@ for (const [name, art] of [['有立绘', true], ['没有立绘', false]]) {
   await step('waitTrigger');
   const followed = await page.evaluate((el) => { const r = el.querySelector('.step.cur').getBoundingClientRect(), b = el.getBoundingClientRect(); return r.top >= b.top && r.bottom <= b.bottom + 1; });
   check('换步时跟随当前一步，翻到前几轮时不打断', away > 60 && kept > 0 && followed, JSON.stringify({ away, kept, followed }));
+  // 跟到下一步时滚动立刻到位，由整条流程反向位移接住：换步的当下看上去还在原处，再平滑移过去。
+  // 各步都留下几条经过，流程长到最后一步要滚动才看得见。
+  await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, phase: 'seedScript',
+    timeline: ['seedScript', 'search', 'waitTrigger'].flatMap((phase, k) => [1, 2].map((i) => ({ id: 900 + k * 2 + i, runId: s.task.runId, round: s.task.round, ts: Date.now(), phase, text: `经过 ${i}`, kind: 'info' }))) } })));
+  await p.waitForTimeout(900);
+  const glide = await page.evaluate(async (el) => {
+    el.scrollTop = 0;
+    const top = () => el.querySelector('.step-dot').getBoundingClientRect().top, was = top();
+    window.__store.setState((s) => ({ task: { ...s.task, phase: 'naming' } }));
+    for (let i = 0; i < 5 && !el.scrollTop; i++) await null;
+    return { scrolled: Math.round(el.scrollTop), jump: Math.round(top() - was) };
+  });
+  check('跟到下一步时画面不跳', glide.scrolled > 10 && Math.abs(glide.jump) <= 2, JSON.stringify(glide));
   await ctx.close();
 }
 {
@@ -655,8 +705,11 @@ await Promise.all([[1000, 720], [854, 480], [1440, 900]].map(async ([w, h]) => {
   const got = [await seen()];
   await p.locator('.bd-round[data-round="8"]').focus();
   for (const n of [10, 11]) { await round(n); await p.waitForTimeout(300); got.push(await seen()); await p.waitForTimeout(2000); }
-  got.push(await seen(), await p.evaluate(() => document.activeElement?.getAttribute('data-round')));
-  check('换轮时前几轮不闪空', got.join('|') === '4:1 5:1 6:1 7:1 8:1|5:1 6:1 7:1 8:1 9:0|6:1 7:1 8:1 9:1 10:0|6:1 7:1 8:1 9:1 10:1|8', got.join(' | '));
+  got.push(await seen());
+  const focus = await p.evaluate(() => document.activeElement?.getAttribute('data-round'));
+  // 摆得下几轮由窗口宽度决定。各轮编号相连、以刚跑完的一轮结尾；换轮的当下只有它还没出现。
+  const steady = got.every((line, k) => { const row = line.split(' '), last = [8, 9, 10, 10][k], fresh = k === 1 || k === 2; return row.length >= 3 && row.join(' ') === row.map((_, i) => { const n = last - row.length + 1 + i; return `${n}:${n === last && fresh ? 0 : 1}`; }).join(' '); });
+  check('换轮时前几轮不闪空，键盘焦点还在原来那一轮', steady && focus === '8', `${got.join(' | ')}；焦点 ${focus}`);
   await ctx.close();
 }
 {
@@ -665,7 +718,7 @@ await Promise.all([[1000, 720], [854, 480], [1440, 900]].map(async ([w, h]) => {
   await p.click('[data-testid=run-detail]');
   const opened = await p.locator('.run-detail').count();
   await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, status: 'stopped', progress: undefined,
-    report: { runId: s.task.runId, round: 4, suggestions: [], code: 'shinyFound', outcome: 'shiny', title: '出闪了！', detail: '两段出场文字间隔达到阈值。', phase: 'ocr', candidateIds: [], evidence: Array.from({ length: 6 }, (_, i) => ({ label: `证据 ${i}`, value: '1' })) } } })));
+    report: { runId: s.task.runId, round: 4, suggestions: [], code: 'shinyFound', outcome: 'shiny', title: '检测到疑似闪光', detail: '对话间隔已达阈值，请于游戏内核对。', phase: 'ocr', candidateIds: [], evidence: Array.from({ length: 6 }, (_, i) => ({ label: `证据 ${i}`, value: '1' })) } } })));
   await p.waitForTimeout(1500);
   const got = await p.evaluate(() => { const box = document.querySelector('.live-page').getBoundingClientRect(), r = document.querySelector('.report-f .btn.primary').getBoundingClientRect(); return { open: document.querySelectorAll('.run-detail').length, back: r.top >= box.top && r.bottom <= box.bottom, shiny: !!document.querySelector('.bd-end[data-end=shiny]') }; });
   check('停机时本轮详情自动关闭，返回按钮在画面内', opened === 1 && got.open === 0 && got.back && got.shiny, JSON.stringify(got));
@@ -698,15 +751,20 @@ await Promise.all([[1440, 900], [1150, 700], [1100, 720], [1000, 620], [900, 600
   // SPEC-24：错过触发帧停机时，取名结果卡和停机报告同时出现，是内容最高的组合。
   await p.evaluate(() => window.__store.setState((s) => ({ task: { ...s.task, status: 'stopped',
     naming: { round: 1, status: 'skippedLate', targetTid: 123, triggerAdv: 393, actualAdv: 400, targetAdv: 511, waitedMs: 1000 },
-    report: { runId: s.task.runId, round: 1, suggestions: [], code: 'error', title: '错过触发帧', detail: '本轮已跳过取名动作。', phase: 'naming', candidateIds: [],
-      evidence: ['计划触发帧', '实际观察 Adv', '目标 Adv', 'Delay'].map((label) => ({ label, value: '1' })) } } })));
+    report: { runId: s.task.runId, round: 1, suggestions: [], code: 'error', title: '已错过触发帧', detail: '已错过触发帧 393，实际 Adv 400。', phase: 'naming', candidateIds: [],
+      evidence: ['计划触发帧', '实际 Adv', '目标 Adv', 'delay'].map((label) => ({ label, value: '1' })) } } })));
   await p.waitForTimeout(400);
   const got = await p.evaluate(() => {
-    const main = document.querySelector('.run-view');
-    const box = document.querySelector('.live-page').getBoundingClientRect();
-    // 停机时自动滚到报告；报告比窗口高时，返回按钮仍贴在可见区域内。
+    const main = document.querySelector('.live-page');
+    const box = main.getBoundingClientRect();
+    // 报告比窗口高时，返回按钮仍贴在可见区域内。
     const back = [...main.querySelectorAll('.report-f .btn')].some((el) => { const r = el.getBoundingClientRect(); return r.top >= box.top && r.bottom <= box.bottom + 1; });
-    const over = Math.round(document.querySelector('.flow').getBoundingClientRect().bottom - document.querySelector('.past').getBoundingClientRect().top);
+    // 页首、号码、报告和小结依次排开，任意两块都不相叠。
+    const parts = ['.run-head', '.bd-no', '.report', '.bd-sum'].map((q) => [q, document.querySelector(q)?.getBoundingClientRect()]);
+    const over = parts.filter(([, r]) => !r).map(([q]) => `缺${q}`);
+    parts.forEach(([a, r], i) => parts.slice(i + 1).forEach(([b, s]) => {
+      if (r && s && Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 1) over.push(`${a}×${b}`);
+    }));
     const hit = [...main.querySelectorAll('button')].filter((el) => el.offsetParent).filter((el) => {
       el.scrollIntoView({ block: 'center' });
       const r = el.getBoundingClientRect();
@@ -714,7 +772,7 @@ await Promise.all([[1440, 900], [1150, 700], [1100, 720], [1000, 620], [900, 600
     }).map((el) => el.textContent);
     return { over, back, hit, stage: Math.round(document.querySelector('.mon-video .stage').getBoundingClientRect().height) };
   });
-  check(`${w}×${h} 运行页内容不遮挡、画面不被压没`, got.over <= 1 && got.back && !got.hit.length && got.stage >= 149, JSON.stringify(got));
+  check(`${w}×${h} 运行页内容不遮挡、画面不被压没`, !got.over.length && got.back && !got.hit.length && got.stage >= 149, JSON.stringify(got));
   await shot(p, `50-run-${w}x${h}`);
   // 火叶流程的日志：打开时停在最新一条，之后继续跟随。窗口再小，停止按钮也不用滚动就能点到。
   await p.evaluate(() => window.__store.setState((s) => ({ task: null, nav: { page: 'frlg', seq: Date.now() }, ui: { ...s.ui, game: 'frlg' },
