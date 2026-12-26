@@ -28,7 +28,7 @@ export const draftsOf = (page: 'tid' | 'hunt', drafts: SeedDrafts): SeedDrafts =
 
 /** 时间延迟没填好的那几份，写进文件会被后端拒绝。 */
 export const badSeedDrafts = (drafts: SeedDrafts) => Object.keys(drafts).filter((id) => !validSeedTimeDelay(drafts[id].advanced.timeDelay));
-export const badTimeText = (id: string) => `${id.replace(/\.json$/i, '')} 的时间延迟要填 0 或更大的秒数`;
+export const badTimeText = (id: string) => `「${id.replace(/\.json$/i, '')}」的时间延迟须为不小于 0 的秒数`;
 
 /**
  * 逐份写回文件，保存期间又改过的那几项仍留作草稿。`only` 是本次运行要用的几份：开始时只写它们，

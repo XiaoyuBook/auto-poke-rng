@@ -11,6 +11,9 @@ export function fmtInt(n: number | undefined | null): string {
   return (neg ? '−' : '') + out;
 }
 
+/** 帧数。能写尽时以万、亿为单位，读起来比一串零快；写不尽的照实写全，不作四舍五入。 */
+export const fmtFrames = (n: number) => (n >= 1e8 && n % 1e6 === 0 ? `${+(n / 1e8).toFixed(2)} 亿帧` : n >= 1e4 && n % 100 === 0 ? `${+(n / 1e4).toFixed(2)} 万帧` : `${fmtInt(n)} 帧`);
+
 export function fmtSigned(n: number) {
   return (n > 0 ? '+' : n < 0 ? '' : '±') + fmtInt(n);
 }
@@ -68,7 +71,7 @@ export function fmtDateTime(ts: number) {
 }
 
 export function rectText(r: { x: number; y: number; w: number; h: number }) {
-  return `${r.x}, ${r.y} · ${r.w}×${r.h}`;
+  return `位于 ${r.x}, ${r.y}，大小 ${r.w}×${r.h}`;
 }
 
 export async function copyText(text: string) {
@@ -97,3 +100,6 @@ export function downloadText(name: string, text: string, mime = 'text/csv;charse
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
+
+/** 去掉扩展名的文件名：界面上称呼脚本与配置时用。 */
+export const fileName = (name?: string | null) => name?.replace(/\.(txt|json|ecs)$/i, '') ?? '';

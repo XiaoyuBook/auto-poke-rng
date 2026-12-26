@@ -49,9 +49,9 @@ it('样例仅提示版本独占和同步限制，缺过场配置仍能补齐', a
     scripts: { ...saved.scripts, advance: null, shiny: '达克莱伊.txt', transition: '达克莱伊过场.txt' } };
   const items = rows(await backend.request('hunt.preflight', { config }));
   expect(missingRequired(items)).toEqual([]);
-  expect(items).toContainEqual(expect.objectContaining({ status: 'warn', detail: '样例仅演示操作，实际检查以桌面端为准' }));
+  expect(items).toContainEqual(expect.objectContaining({ status: 'warn', why: '样例仅演示操作，实际检查以桌面端为准' }));
   const missing = rows(await backend.request('hunt.preflight', { config: { ...config, transitionConfigId: undefined } }));
-  expect(missingRequired(missing)).toMatchObject([{ id: 'transitionConfig', detail: '请选择过场配置' }]);
+  expect(missingRequired(missing)).toMatchObject([{ id: 'transitionConfig', why: '尚无眼睛模板，或当前画面不可用' }]);
 });
 
 // SPEC-08/09/26：样例只回显显式修改的 Delay，普通与托管的同物种策略、其他物种及校准阈值各自保存。
@@ -89,7 +89,7 @@ it('文字标签的固定回执与期望文字无关，保留帧和模板草稿�
   await expect(backend.request('labels.test', { label, frameId, sourceId: '过期' })).rejects.toThrow('FRAME_EXPIRED');
   await expect(backend.request('labels.test', { label, frameId: 2, sourceId })).rejects.toThrow('FRAME_EXPIRED');
   const before = await backend.request('labels.list', {});
-  await expect(backend.request('labels.save', { label, mode: 'create', templateDraftId: '过期' })).rejects.toThrow('模板草稿已失效');
+  await expect(backend.request('labels.save', { label, mode: 'create', templateDraftId: '过期' })).rejects.toThrow('所截模板已失效');
   expect(await backend.request('labels.list', {})).toEqual(before);
 });
 
@@ -107,7 +107,10 @@ it('独立表按总和跨页定位，复制与导出使用同一份查询结果'
   expect(last.rows).toHaveLength(112);
   const row = last.rows.at(-1)!;
   const first = await backend.request('static.page', { ...query, offset: 0, findPrefix: row.ec });
-  expect(first.foundIndex).toBe(last.total - 1);
+  // 相邻帧共用抽样序列，某一帧的 EC 也会是前面某帧的 PID，查找落在排序后最先符合的一行。
+  const all = [first, await backend.request('static.page', { ...query, offset: 200 }), last].flatMap((page) => page.rows);
+  expect(all).toHaveLength(last.total);
+  expect(first.foundIndex).toBe(all.findIndex((item) => [String(item.adv), item.pid, item.ec].some((value) => value.startsWith(row.ec))));
   const sum = (values: number[]) => values.reduce((a, b) => a + b);
   expect(sum(first.rows[0].ivs)).toBeGreaterThan(sum(row.ivs));
   expect(await backend.request('static.copy', { jobId, adv: row.adv })).toEqual({ rows: 1 });
@@ -146,8 +149,16 @@ it.each(['setup', 'fresh', 'capture', 'waiting', 'shiny', 'ocr', 'guard', 'start
         expect(check).toMatchObject(meta);
         expect(missingRequired(rows(check)).map((item) => item.id)).toEqual(scene === 'fresh' ? ['video', 'easycon'] : []);
         expect(rows(check)).toContainEqual(expect.objectContaining({
-          required: false, status: 'warn', detail: '样例仅演示操作，实际检查以桌面端为准',
+          required: false, status: 'warn', why: '样例仅演示操作，实际检查以桌面端为准',
         }));
+        // 与网关的回执同构：已就绪的只写「已就绪」，当前取值由页面补上；未就绪的必有原因，可就地处理的才带补齐入口。
+        for (const item of rows(check)) {
+          expect(item, item.id).not.toHaveProperty('detail');
+          if (item.status === 'ok') expect(item, item.id).toMatchObject({ why: '已就绪' });
+          else expect(item.why, item.id).not.toMatch(/^$|已就绪$/);
+          if (item.status === 'ok') expect(item, item.id).not.toHaveProperty('fix');
+          expect(item.status, item.id).toBe(item.status === 'ok' ? 'ok' : item.required ? 'missing' : 'warn');
+        }
       }
       expect(events).toEqual([
         { type: 'preflight', task: 'hunt', ...meta, items: rows(checks[0]) },
@@ -161,6 +172,27 @@ it.each(['setup', 'fresh', 'capture', 'waiting', 'shiny', 'ocr', 'guard', 'start
     backend.dispose();
   },
 );
+
+// 制作视频时画面与玩家的软件一致：不列样例说明，也没有样例自己写的开场日志，其余检查项不变。
+it.each(['setup', 'waiting', 'tid'] as const)('%s 制作视频时不出现样例字样', async (scene) => {
+  const [plain, filmed] = [new SampleBackend(), new SampleBackend()];
+  filmed.filming = true;
+  const read = async (backend: SampleBackend) => {
+    const logs: string[] = [];
+    backend.subscribe((event) => { if (event.type === 'log') logs.push(event.entry.text); });
+    backend.boot(scene);
+    const checks = [
+      ...rows(await backend.request('hunt.preflight', { config: await backend.request('hunt.getConfig', {}) })),
+      ...rows(await backend.request('tid.preflight', { config: await backend.request('tid.getConfig', {}) })),
+    ];
+    return { logs, checks };
+  };
+  const [a, b] = [await read(plain), await read(filmed)];
+  expect(a.logs.some((text) => text.includes('样例'))).toBe(true);
+  expect(b.logs.filter((text) => text.includes('样例'))).toEqual([]);
+  expect(b.checks).toEqual(a.checks.filter((item) => item.id !== 'sample'));
+  for (const backend of [plain, filmed]) backend.dispose();
+});
 
 // SPEC-03/05/22：场景刷新和编辑页请求提供相同的补齐动作。连接后只剩未选的撞闪脚本。
 it.each(['setup', 'fresh'] as const)('%s 刷新与主动预检一致，缺项可就地补齐', async (scene) => {
@@ -196,7 +228,7 @@ it.each(['hunt', 'starter', 'tid'] as const)('%s 补齐后可启动和停止，�
   const tid = await backend.request('tid.getConfig', {});
   const draft = { ...saved, range: 12345 };
   const delayUpdates = [{ species: saved.target.species, starter: false, delay: { ...saved.delay, base: 72 } }];
-  await expect(backend.request('hunt.start', { config: draft, delayUpdates })).rejects.toThrow('启动条件未满足');
+  await expect(backend.request('hunt.start', { config: draft, delayUpdates })).rejects.toThrow('启动条件尚未齐备');
   expect(await backend.request('hunt.getConfig', {})).toEqual(saved);
   const config = kind === 'starter'
     ? { ...saved, starterAuto: true, target: { species: 387, groups: [{}] } }
@@ -296,7 +328,7 @@ it.each(['legacy', 'mixed'] as const)('%s 目标列表可重开，空条件草�
   const config = { ...saved, target: { species: target.species, groups: [] }, scripts: { ...saved.scripts, shiny: '阿尔宙斯.txt' } };
   const checks = rows(await backend.request('hunt.preflight', { config }));
   expect(missingRequired(checks)).toMatchObject([{ id: 'target', fix: { kind: 'addTarget' } }]);
-  await expect(backend.request('hunt.start', { config })).rejects.toThrow('启动条件未满足');
+  await expect(backend.request('hunt.start', { config })).rejects.toThrow('启动条件尚未齐备');
   expect(await backend.request('hunt.getConfig', {})).toEqual(saved);
 });
 

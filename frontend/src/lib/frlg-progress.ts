@@ -75,8 +75,8 @@ const REST: Rest = { boot: 0, cut: false, seed: null, why: 0, hits: 0, dex: 0 };
 export const NO_PROGRESS: FrlgProgress = { from: 0, last: 0, lastTs: 0, ...RUN, shots: [], marks: 0, lines: [], rest: REST };
 
 const signed = (n: number) => (n > 0 ? '+' : '') + fmtInt(n);
-/** 「Seed 差 +2，帧差 −14」。两个都对上时直接说对上了。 */
-export const shotText = (s: Pick<FrlgShot, 'seed' | 'frame'>) => (s.seed === 0 && s.frame === 0 ? 'Seed 和帧都对上了' : `Seed 差 ${signed(s.seed)}，帧差 ${signed(s.frame)}`);
+/** 「Seed 差 +2，帧差 −14」。两个都为零时直接说命中。 */
+export const shotText = (s: Pick<FrlgShot, 'seed' | 'frame'>) => (s.seed === 0 && s.frame === 0 ? 'Seed 与帧均命中' : `Seed 差 ${signed(s.seed)}，帧差 ${signed(s.frame)}`);
 
 /** 阶段编号 → 属于哪一步、正在做什么。按前缀匹配，先写的优先。 */
 const STAGES: ReadonlyArray<[prefix: string, step: FrlgStep, doing: string]> = [
@@ -84,28 +84,28 @@ const STAGES: ReadonlyArray<[prefix: string, step: FrlgStep, doing: string]> = [
   ['settings.shortcut', 'open', '登记快捷道具'],
   ['settings.', 'open', '检查游戏设置'],
   ['main.home_buffer', 'open', '启动游戏'],
-  ['wild.name', 'catch', '看遇到的是谁'],
-  ['wild.unown', 'catch', '看遇到的是谁'],
-  ['capture.wait_ready', 'catch', '等战斗画面'],
-  ['capture.paralysis', 'catch', '先让它麻痹'],
-  ['capture.false_swipe', 'catch', '用点到为止削血'],
-  ['capture.', 'catch', '扔球'],
-  ['safari.', 'catch', '在狩猎区扔球'],
-  ['wild.data', 'check', '读能力值'],
-  ['main.jp', 'check', '读能力值'],
+  ['wild.name', 'catch', '核对遭遇的宝可梦'],
+  ['wild.unown', 'catch', '核对遭遇的宝可梦'],
+  ['capture.wait_ready', 'catch', '等待战斗画面'],
+  ['capture.paralysis', 'catch', '使其麻痹'],
+  ['capture.false_swipe', 'catch', '以点到为止削减 HP'],
+  ['capture.', 'catch', '投掷精灵球'],
+  ['safari.', 'catch', '于狩猎地带投球'],
+  ['wild.data', 'check', '读取能力值'],
+  ['main.jp', 'check', '读取能力值'],
 ];
 /** 一个阶段做完以后接着做什么。没有列出的仍显示原来那句。 */
-const AFTER: Record<string, [FrlgStep, string]> = { 'shutdown.await_close': ['open', '启动游戏'], 'main.home_buffer': ['wait', '等目标帧'] };
+const AFTER: Record<string, [FrlgStep, string]> = { 'shutdown.await_close': ['open', '启动游戏'], 'main.home_buffer': ['wait', '等待目标帧'] };
 
 /** 不停机、只是重来或做完一件事的提示。 */
 const NOTES: ReadonlyArray<[RegExp, string, FrlgLine['tone']]> = [
-  [/^目标获取未完成，重启本轮/, '这次没拿到，重来', 'warn'],
-  [/^目标在抓捕前逃跑/, '它逃走了，重来', 'warn'],
-  [/^首次反查\/识图失败/, '再试一轮，还不行就停', 'warn'],
-  [/^御三家有界反查无结果/, '反查没有结果，下一轮再试', 'warn'],
-  [/^Seed与消耗帧精确命中，但/, 'Seed 和帧都对上了，但遇到的不是目标', 'warn'],
-  [/^游戏设置检查完成/, '游戏设置检查好了', 'info'],
-  [/^固定延迟校准完成/, '固定延迟量好了', 'info'],
+  [/^目标获取未完成，重启本轮/, '本次未能取得，重新开始本轮', 'warn'],
+  [/^目标在抓捕前逃跑/, '宝可梦已逃走，重新开始本轮', 'warn'],
+  [/^首次反查\/识图失败/, '再试一轮，若仍失败即停止', 'warn'],
+  [/^御三家有界反查无结果/, '反查无解，下一轮再试', 'warn'],
+  [/^Seed与消耗帧精确命中，但/, 'Seed 与帧均命中，但遇到的并非目标', 'warn'],
+  [/^游戏设置检查完成/, '游戏设置检查完毕', 'info'],
+  [/^固定延迟校准完成/, '固定延迟测量完毕', 'info'],
   [/^道具目标已存档/, '道具目标已存档，继续下一个', 'good'],
   [/^闪光录像[：:]/, '已保存最近 30 秒的录像', 'info'],
 ];
@@ -146,7 +146,7 @@ export function readFrlg(prev: FrlgProgress, logs: LogEntry[], from = 0): FrlgPr
     if (logs[at].id > from) cut();
     read(next, logs[at]);
   }
-  // 后端先报运行、再写日志。这次的第一条还没来也要先清掉上一次的，不然刚开始就出错会显示成上次的「抓到了」。
+  // 后端先报运行、再写日志。这次的第一条还没来也要先清掉上一次的，不然刚开始就出错会显示成上次的「命中目标」。
   if (next.last >= from) cut();
   if (next.lines.length === base.lines.length) next.lines = base.lines;
   else if (next.lines.length > LINE_LIMIT) next.lines = next.lines.slice(-LINE_LIMIT);
@@ -173,11 +173,11 @@ function read(p: FrlgProgress, log: LogEntry) {
     if (!p.rest.boot || boot <= p.rest.boot) reset(p);
     p.rest.boot = boot;
     p.known = true;
-    p.doing = boot === 1 ? '核对队伍和背包' : '检查脚本设置';
+    p.doing = boot === 1 ? '核对队伍与背包' : '检查脚本设置';
   }
   p.since ??= log.ts;
   p.until = log.ts;
-  if (boot) { if (boot === 1) say('开跑前先核对队伍和背包'); return; }
+  if (boot) { if (boot === 1) say('请先核对队伍与背包'); return; }
 
   if (text.startsWith('FRLG_STAGE|')) { stage(p, text, say); return; }
   if (blank(text)) return;
@@ -194,8 +194,8 @@ function read(p: FrlgProgress, log: LogEntry) {
     p.step = round ? 'open' : null;
     p.end = null;
     rest.boot = 3; rest.seed = null; rest.why = 0;
-    p.doing = zero ? (/设置/.test(zero[1]) ? '检查游戏设置' : '量一次固定延迟') : '重开游戏';
-    say(zero ? `开跑前：${p.doing}` : `第 ${round} 轮${again ? '重新' : ''}开始`);
+    p.doing = zero ? (/设置/.test(zero[1]) ? '检查游戏设置' : '测量固定延迟') : '重启游戏';
+    say(zero ? `准备阶段：${p.doing}` : `第 ${round} 轮${again ? '重新' : ''}开始`);
     return;
   }
 
@@ -218,18 +218,18 @@ function read(p: FrlgProgress, log: LogEntry) {
     p.known = true;
     p.shots.push(shot);
     p.step = 'check';
-    p.doing = '算下一轮怎么调';
+    p.doing = '推算下一轮的修正';
     say(`${shot.round ? `第 ${shot.round} 轮：` : ''}${shotText(shot)}`, 'good');
     return;
   }
 
   if (finish(p, text, before, say)) return;
   const failed = /^本轮反查\/识图错误\s*[：:]\s*(.+)$/.exec(text);
-  if (failed) { say(`反查没成功：${failed[1]}`, 'warn'); return; }
+  if (failed) { say(`反查未成功：${failed[1]}`, 'warn'); return; }
   const note = NOTES.find(([pattern]) => pattern.test(text));
   if (note) { say(note[1], note[2]); return; }
 
-  // 认出脚本以后，没认出来的都是给开发者看的明细，只留警告、错误和开跑前要玩家核对的事项。
+  // 认出脚本以后，没认出来的都是给开发者看的明细，只留警告、错误和启动前要玩家核对的事项。
   if (alarm) say(text, alarm);
   else if (!p.known || rest.boot === 1) say(text);
 }
@@ -247,7 +247,7 @@ const NATIVE_NOISE = /^(?:原生校准已启动|初始化(?:开始|结束)|原�
 function native(p: FrlgProgress, ts: number, text: string, say: (words: string, tone?: FrlgLine['tone']) => void): boolean {
   const { rest } = p;
   const at = (step: FrlgStep, doing: string) => { p.step = p.round ? step : null; p.doing = p.round ? doing : p.doing; p.marks += 1; };
-  // 「跑完了」只是暂时的结论，后面真出了问题时让位给具体原因。
+  // 「已完成」只是暂时的结论，后面真出了问题时让位给具体原因。
   const end = (value: FrlgEnd, line: string, tone: FrlgLine['tone']) => { if (!p.end || p.end.kind === 'done') { p.end = value; if (line) say(line, tone); } return true; };
   const round = /^原生第 (\d+) 轮，/.exec(text);
   if (round) {
@@ -262,11 +262,11 @@ function native(p: FrlgProgress, ts: number, text: string, say: (words: string, 
     p.since ??= ts;
     p.until = ts;
     rest.boot = 3; rest.why = 0; rest.hits = 0; rest.dex = 0;
-    p.doing = n ? '重开游戏' : '量一次固定延迟';
-    say(n ? `第 ${n} 轮开始` : `开跑前：${p.doing}`);
+    p.doing = n ? '重启游戏' : '测量固定延迟';
+    say(n ? `第 ${n} 轮开始` : `准备阶段：${p.doing}`);
     return true;
   }
-  if (/^初始化开始/.test(text)) { p.since ??= ts; if (p.round === null) p.doing = '从 HOME 重开游戏'; }
+  if (/^初始化开始/.test(text)) { p.since ??= ts; if (p.round === null) p.doing = '自 HOME 重启游戏'; }
   // 其余的话只有在校准跑起来以后才会出现；脚本入口也会写初始化明细。
   const found = p.round === null ? NATIVE_NOISE.test(text) || /^原生校准停止，/.test(text) : true;
   if (!found) return false;
@@ -281,7 +281,7 @@ function native(p: FrlgProgress, ts: number, text: string, say: (words: string, 
       const shot = { round: p.round ?? 0, seed: Number(drop[1]), frame: Number(drop[2]) };
       p.shots.push(shot);
       say(`第 ${shot.round} 轮：${shotText(shot)}`, 'good');
-      p.doing = '算下一轮怎么调';
+      p.doing = '推算下一轮的修正';
     }
     return true;
   }
@@ -290,28 +290,28 @@ function native(p: FrlgProgress, ts: number, text: string, say: (words: string, 
   const shiny = /^原生校准在(.+)检测到闪光，保留现场$/.exec(text);
   if (shiny) {
     const where = shiny[1], name = / 精灵图$/.test(where) ? where.replace(/ 精灵图$/, '') : undefined, wild = where !== '能力页';
-    return end({ kind: 'shiny', text: wild ? '在战斗里看到闪光' : '能力页上看到闪光', wild, ...(name ? { name } : { dex: rest.dex }) }, '出闪了，停下来了', 'good');
+    return end({ kind: 'shiny', text: wild ? '于战斗中出闪' : '于能力页确认闪光', wild, ...(name ? { name } : { dex: rest.dex }) }, '出闪，已停止', 'good');
   }
-  if (/^按表里 ID 复算候选含闪光/.test(text)) return end({ kind: 'maybe', text: '', dex: rest.dex }, '按存档的 ID 推算可能是闪光，停下来了', 'good');
-  if (/^Seed、消耗帧与目标物种一致/.test(text)) return end({ kind: 'hit', text: '' }, '命中目标，停下来了', 'good');
-  if (/^Seed 和消耗帧已对齐，实际物种与目标不同/.test(text)) return end({ kind: 'stop', text: 'Seed 和帧都对上了，但遇到的不是目标' }, 'Seed 和帧都对上了，但遇到的不是目标，停下来了', 'warn');
-  if (/^候选有多解/.test(text)) return end({ kind: 'stop', text: `反查有 ${rest.hits} 个可能的结果，分不清是哪一个` }, `反查有 ${rest.hits} 个可能的结果，停下来了`, 'warn');
-  if (/^实测偏差无需调整/.test(text)) return end({ kind: 'stop', text: '偏差已经调不动了' }, '偏差已经调不动了，停下来了', 'warn');
+  if (/^按表里 ID 复算候选含闪光/.test(text)) return end({ kind: 'maybe', text: '', dex: rest.dex }, '依存档的 ID 推算，或为闪光，已停止', 'good');
+  if (/^Seed、消耗帧与目标物种一致/.test(text)) return end({ kind: 'hit', text: '' }, '命中目标，已停止', 'good');
+  if (/^Seed 和消耗帧已对齐，实际物种与目标不同/.test(text)) return end({ kind: 'stop', text: 'Seed 与帧均命中，但遇到的并非目标' }, 'Seed 与帧均命中，但遇到的并非目标，已停止', 'warn');
+  if (/^候选有多解/.test(text)) return end({ kind: 'stop', text: `反查得 ${rest.hits} 个候选，无法确定唯一结果` }, `反查得 ${rest.hits} 个候选，无法确定唯一结果，已停止`, 'warn');
+  if (/^实测偏差无需调整/.test(text)) return end({ kind: 'stop', text: '偏差已无可调整' }, '偏差已无可调整，已停止', 'warn');
   const miss = /^第 \d+ 轮反查无解，连续 (\d+) 轮$/.exec(text);
-  if (miss) { say(miss[1] === '1' ? '反查没有结果' : `反查没有结果，已经连续 ${miss[1]} 轮`, 'warn'); return true; }
+  if (miss) { say(miss[1] === '1' ? '反查无解' : `反查无解，已连续 ${miss[1]} 轮`, 'warn'); return true; }
   const stop = /^原生校准停止，(.+)$/.exec(text);
-  if (stop) { p.known = true; return end({ kind: 'stop', text: bare(stop[1]) }, `停下来了：${bare(stop[1])}`, 'error'); }
+  if (stop) { p.known = true; return end({ kind: 'stop', text: bare(stop[1]) }, `已停止：${bare(stop[1])}`, 'error'); }
   if (/^(?:首轮校准|第 \d+ 轮校准|自动复测)完成，结果已写入/.test(text)) return end({ kind: 'done', text: '' }, '', 'info');
 
-  if (/^实测 F1 /.test(text)) { say('固定延迟量好了'); return true; }
-  if (/^原生封面 /.test(text)) { if (p.round) at('wait', '等目标帧'); return true; }
-  if (/^甜甜香气推帧 /.test(text)) { at('wait', '等目标帧'); say('游戏已启动，等目标帧'); return true; }
-  if (/^正在核对野生精灵与名称/.test(text)) { at('catch', '看遇到的是谁'); say('遇到了，开始抓捕'); return true; }
-  if (/^确认普通遭遇/.test(text)) { at('catch', '扔球'); return true; }
-  if (/^抓获成功/.test(text)) { at('catch', '回到地图'); return true; }
-  if (/^已回到地图/.test(text)) { at('check', '读能力值'); say('读能力值，反查这一轮'); return true; }
-  if (/^校正后预计等待/.test(text)) { p.doing = '算下一轮怎么调'; return true; }
-  if (/^本轮保留当前时序/.test(text)) { say('先不调整，再采一轮'); return true; }
+  if (/^实测 F1 /.test(text)) { say('固定延迟测量完毕'); return true; }
+  if (/^原生封面 /.test(text)) { if (p.round) at('wait', '等待目标帧'); return true; }
+  if (/^甜甜香气推帧 /.test(text)) { at('wait', '等待目标帧'); say('游戏已启动，等待目标帧'); return true; }
+  if (/^正在核对野生精灵与名称/.test(text)) { at('catch', '核对遭遇的宝可梦'); say('遭遇宝可梦，开始捕捉'); return true; }
+  if (/^确认普通遭遇/.test(text)) { at('catch', '投掷精灵球'); return true; }
+  if (/^抓获成功/.test(text)) { at('catch', '返回地图'); return true; }
+  if (/^已回到地图/.test(text)) { at('check', '读取能力值'); say('读取能力值，反查本轮'); return true; }
+  if (/^校正后预计等待/.test(text)) { p.doing = '推算下一轮的修正'; return true; }
+  if (/^本轮保留当前时序/.test(text)) { say('暂不调整，再采集一轮'); return true; }
   return NATIVE_NOISE.test(text);
 }
 
@@ -330,20 +330,20 @@ function finish(p: FrlgProgress, text: string, before: string, say: (words: stri
     p.known = true;
     return true;
   };
-  if (/^已命中目标，脚本停止/.test(text)) return end({ kind: 'hit', text: '' }, '命中目标，停下来了', 'good');
-  if (/^已识别到出闪，脚本停止/.test(text)) return end({ kind: 'shiny', text: '能力页上看到闪光' }, '出闪了，停下来了', 'good');
-  if (/^狩猎区闪光抓获成功/.test(text)) return end({ kind: 'shiny', text: '在狩猎区抓到了' }, '狩猎区抓到闪光，停下来了', 'good');
-  if (/^道具乱数目标数量已完成/.test(text)) return end({ kind: 'items', text: '' }, '道具目标都存好了，停下来了', 'good');
+  if (/^已命中目标，脚本停止/.test(text)) return end({ kind: 'hit', text: '' }, '命中目标，已停止', 'good');
+  if (/^已识别到出闪，脚本停止/.test(text)) return end({ kind: 'shiny', text: '于能力页确认闪光' }, '出闪，已停止', 'good');
+  if (/^狩猎区闪光抓获成功/.test(text)) return end({ kind: 'shiny', text: '于狩猎地带捕获' }, '于狩猎地带捕获闪光，已停止', 'good');
+  if (/^道具乱数目标数量已完成/.test(text)) return end({ kind: 'items', text: '' }, '道具目标均已保存，已停止', 'good');
   const other = /^遇到非目标闪光\s*[：:]\s*图鉴\s*(\d+)/.exec(text);
-  if (other) return end({ kind: 'other', text: '', dex: Number(other[1]) }, '遇到别的闪光，停下来了', 'good');
+  if (other) return end({ kind: 'other', text: '', dex: Number(other[1]) }, '遇到其他闪光，已停止', 'good');
   if (/^结果\s*[：:]\s*失败/.test(text)) {
     const first = !p.end;
-    end({ kind: 'stop', text: before ? bare(before) : '脚本的检查没通过' }, '脚本的检查没通过，停下来了', 'error');
+    end({ kind: 'stop', text: before ? bare(before) : '脚本检查未通过' }, '脚本检查未通过，已停止', 'error');
     if (first) p.rest.why = 2;
     return true;
   }
   const stop = /^(.+?)[，,；;]\s*(?:停止脚本|脚本停止)(?:并保留当前画面)?$/.exec(text);
-  return stop ? end({ kind: 'stop', text: stop[1] }, `停下来了：${stop[1]}`, 'error') : false;
+  return stop ? end({ kind: 'stop', text: stop[1] }, `已停止：${stop[1]}`, 'error') : false;
 }
 
 function stage(p: FrlgProgress, text: string, say: (words: string) => void) {
@@ -356,9 +356,9 @@ function stage(p: FrlgProgress, text: string, say: (words: string) => void) {
   if (!p.round) { if (id.startsWith('settings.')) p.doing = found[2]; return; }
   const [step, doing] = (kind === 'END' && AFTER[id]) || [found[1], found[2]];
   if (step !== p.step) {
-    if (step === 'wait') say('游戏已启动，等目标帧');
-    if (step === 'catch') say('遇到了，开始抓捕');
-    if (step === 'check') say('读能力值，反查这一轮');
+    if (step === 'wait') say('游戏已启动，等待目标帧');
+    if (step === 'catch') say('遭遇宝可梦，开始捕捉');
+    if (step === 'check') say('读取能力值，反查本轮');
   }
   p.step = step;
   p.doing = doing;

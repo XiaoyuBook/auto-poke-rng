@@ -72,7 +72,7 @@ it.each([1, 42, 20261218])('合法存档列表往返不变，任一违规都被�
     const [name, broken] = BREAKS[n % BREAKS.length];
     const bad = broken(saved, next);
     expect(savesError(bad), `${name} ${JSON.stringify(bad)}`).not.toBeNull();
-    await expect(backend.request('saves.save', { saves: bad }), name).rejects.toThrow('原存档未修改');
+    await expect(backend.request('saves.save', { saves: bad }), name).rejects.toThrow('原有内容未作改动');
     expect(await backend.request('saves.get', {})).toEqual(saved);
   }
 });
@@ -163,7 +163,7 @@ it.each([5, 20261220])('存档表单的脚本设置只改所选项，按脚本�
       expect(Object.values(layout).includes(undefined as never), label).toBe(false);
       expect(layoutError(layout), label).toBeNull();
     }
-    const ball = all.find((e) => e.type === Seg && e.props.label === '大师球在扔球界面的位置')!;
+    const ball = all.find((e) => e.type === Seg && e.props.label === '大师球在投球界面的位置')!;
     expect(ball.props.value, label).toBe(draft.layout.masterBall === undefined ? 'script' : 'set');
     expect(ball.props.disabled, label).toBe(busy);
     ball.props.onChange('script');

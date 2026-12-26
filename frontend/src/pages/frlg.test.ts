@@ -98,8 +98,8 @@ describe('火红叶绿表单与启动（FR-41）', () => {
     // 同 key 不同 seq（A→B→A 切回后新请求尚未返回）也必须继续阻塞（FR-68）。
     expect(runBlocker({ ...ready, eligibilityKey: 'k2', eligibilitySeq: 3, eligibility: { seq: 1, key: 'k2', reason: null } })).toBe('正在检查脚本包能否运行此方案…');
     expect(runBlocker({ ...ready, eligibilityKey: 'k2', eligibilitySeq: 3, eligibility: { seq: 3, key: 'k2', reason: null } })).toBe('');
-    expect(runBlocker({ ...ready, eligibilityKey: 'k2', eligibilitySeq: 3, eligibility: { seq: 3, key: 'k2', reason: '目标帧低于 100' } })).toBe('所选脚本包不能运行此方案：目标帧低于 100');
-    expect(runBlocker({ ...ready, plan: null, eligibilityKey: '', eligibilitySeq: 0, eligibility: null })).toBe('先搜索方案');
+    expect(runBlocker({ ...ready, eligibilityKey: 'k2', eligibilitySeq: 3, eligibility: { seq: 3, key: 'k2', reason: '目标帧低于 100' } })).toBe('所选脚本包无法运行此方案：目标帧低于 100');
+    expect(runBlocker({ ...ready, plan: null, eligibilityKey: '', eligibilitySeq: 0, eligibility: null })).toBe('请先搜索方案');
   });
 
   it('启动提交适用的选项，保存的是玩家完整的选择', () => {
@@ -614,7 +614,7 @@ describe('火红叶绿表单与启动（FR-41）', () => {
         expect(isDisabled(findByTestId('frlg-run'))).toBe(false);
         await act(async () => { dispatch(say('run'), 'click'); });
       }
-      await act(async () => { dispatch(findButton('导出最近失败诊断'), 'click'); });
+      await act(async () => { dispatch(findButton('导出最近一次失败诊断'), 'click'); });
       expect(backendRequest.mock.calls.slice(-2).map(([key]) => key)).toEqual(['frlg.exportDiagnostics', 'logs.openFolder']);
       // FR-75：请求已经发出，切页卸载后才收到错误，仍应全局可见并释放准备态。
       const failure = defer<void>();

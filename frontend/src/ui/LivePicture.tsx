@@ -7,7 +7,7 @@ import { Seed } from './common';
 import { I } from './icons';
 import { buildEyeOverlayRects, scoreView } from './MatchScore';
 import { VideoStage, type StageFocus, type StageRect } from './VideoStage';
-import { motionScale } from './RunBeads';
+import { motionScale } from '../lib/motion';
 
 const EMPTY_STAGE_RECTS: StageRect[] = [];
 /** 挑眼睛时画面推近到那块范围，离开时再拉回全景。没有要看的范围且没推近过时不干预玩家自己的缩放。 */
@@ -56,7 +56,7 @@ export function LivePicture() {
             <div className="ovl tl">
               <span className="pill"><span className="dim">Adv</span> <b className="num">{fmtInt(rng.adv)}</b></span>
               {rng.seed0 && !(task?.phase === 'capture') && (
-                <div style={{ marginTop: 4 }}><span className="pill" style={{ fontSize: 11 }}><Seed v={rng.seed0} label="Seed0" /></span><br /><span className="pill" style={{ fontSize: 11, marginTop: 2 }}><Seed v={rng.seed1} label="Seed1" /></span></div>
+                <div style={{ marginTop: 4 }}><span className="pill" ><Seed v={rng.seed0} label="Seed0" /></span><br /><span className="pill" style={{ marginTop: 2 }}><Seed v={rng.seed1} label="Seed1" /></span></div>
               )}
             </div>
           )}
@@ -73,7 +73,7 @@ export function LivePicture() {
               className={'stage-eye' + (eyeInfo ? ' on' : '')}
               aria-pressed={eyeInfo}
               aria-label={eyeInfo ? '隐藏眼睛识别信息' : '显示眼睛识别信息'}
-              title={eyeInfo ? '隐藏眼睛识别信息' : '显示眼睛识别信息：ROI 外框、匹配框、分数与 Adv。空闲时按当前页面的 Seed 配置预览'}
+              title={eyeInfo ? '隐藏眼睛识别信息' : '显示眼睛识别信息：识别范围、匹配框、分数与 Adv。空闲时依当前页面的测种配置预览'}
               data-testid="mon-eye-info"
               onClick={() => { saveFlag(EYE_INFO_KEY, !eyeInfo); setUi({ eyeInfo: !eyeInfo }); }}
             >

@@ -1,0 +1,83 @@
+/* ════════ TID 页：主角是目标号码，一个号码一串球 ════════ */
+
+/* 带数字的球。线从球后面穿过去，两头各露出一截，看得出六颗是一串。 */
+.nb { display: block; width: 100%; overflow: visible; }
+.nb-line { fill: var(--bead-off); transition: fill var(--motion-std); }
+.nb text { font: 500 58px var(--font); font-feature-settings: 'tnum' 1; text-anchor: middle; fill: #221a42; transform-box: fill-box; transform-origin: 50% 60%; animation: nb-pop calc(240ms * var(--motion-scale)) var(--ease); }
+@keyframes nb-pop { from { opacity: 0; transform: translateY(26%) scale(0.7); } }
+.nb-b { fill: var(--ball-low); }
+.nb .off .nb-b { fill: var(--bead-off); }
+.nb .off .nb-t, .nb .off .nb-w { fill: none; }
+.nb .off text { fill: var(--bead-dim); }
+
+.tid-cfg .dk-title { padding-right: 130px; }
+.tid-cfg:not([data-topic='rest']) .hs-who { margin-left: 0; }
+.tid-cfg:not([data-topic='rest']) .hs-head { min-height: 96px; }
+
+/* 收到页首的号码：点一下回到台上 */
+.tid-mini { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 30px; margin: 8px 0 0 -10px; padding: 6px 14px 6px 16px; border: 0; border-radius: 12px; background: none; color: var(--tx-2); font: inherit; font-size: 14px; cursor: pointer; }
+.tid-mini:hover { background: var(--lift); }
+.tid-mini .tid-balls { width: 166px; }
+
+/* 台上的号码池。球的大小由行数和宽度一起决定，行多了就缩小，再多排成两列。 */
+.tid-cfg .hs-in { display: grid; align-items: start; padding: 8px 4px 8px calc(var(--px) + 14px); overflow-y: auto; }
+/* 列数、球径 --d 和每行右侧的留白 --side 由 poolLayout 按舞台大小算出。留白固定，提示换字时球串不会左右挪动。
+   竖直方向用自动外边距居中：放不下时从第一行排起，滚动就能看到全部号码。 */
+.tid-pool { display: grid; grid-template-columns: repeat(var(--cols), calc(var(--d) * 6.998 + var(--side))); gap: calc(var(--d) * 0.32) calc(var(--d) * 0.5); justify-content: center; margin-block: auto; padding-left: clamp(0px, (100cqw - 820px) * 0.3, var(--side)); }
+.tid-pool:not([data-cols='1']) { padding-left: 0; }
+.tid-pool:not([data-cols='1']) > .entry:last-child { grid-column: 1 / -1; }
+.tid-row { display: flex; align-items: center; gap: calc(var(--d) * 0.36); min-width: 0; animation: tid-in calc(380ms * var(--motion-scale)) var(--ease) backwards; }
+@keyframes tid-in { from { opacity: 0; transform: translateX(-18px); } }
+.tid-pool .tid-balls, .tid-in { position: relative; display: block; flex: none; width: calc(var(--d) * 6.638); }
+.tid-no { padding: 0; border: 0; border-radius: 999px; background: none; cursor: pointer; }
+.tid-no:hover .nb-line { fill: var(--bead-past); }
+.tid-no:focus-visible { outline: 3px solid var(--sig); outline-offset: 7px; }
+/* 按钮不高过球，行高才始终等于球径 */
+.tid-x { display: grid; place-items: center; width: min(34px, var(--d)); height: min(34px, var(--d)); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--tx-3); cursor: pointer; opacity: 0.55; transition: opacity var(--motion-fast), background var(--motion-fast); }
+.tid-x:hover, .tid-x:focus-visible { opacity: 1; background: var(--lift-2); color: var(--tx-1); }
+
+/* 录入行：透明的输入框盖在球上，光标由最右边空位的亮边代替 */
+.tid-in { cursor: text; border-radius: 999px; }
+.tid-in input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: transparent; caret-color: transparent; outline: none; font-size: 16px; cursor: text; }
+.tid-in input::selection { background: transparent; }
+.tid-in:hover .nb-line { fill: var(--bead-past); }
+.tid-in:focus-within .nb-line { fill: var(--sig); }
+.tid-in:focus-within .off:last-of-type .nb-b { stroke: var(--sig); stroke-width: 6; animation: tid-caret calc(1.1s * var(--motion-scale)) steps(2, jump-none) infinite; }
+@keyframes tid-caret { to { stroke-opacity: 0.25; } }
+.tid-hint { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; color: var(--tx-3); white-space: nowrap; }
+.tid-row.entry.has .tid-hint { color: var(--tx-1); }
+.tid-hint.warn { color: var(--warn-tx); }
+/* 一个号码都没有时，录入行就是整页的主角，说明写在球的正下方 */
+.tid-pool[data-empty] .tid-row { flex-direction: column; gap: calc(var(--d) * 0.42); }
+.tid-pool[data-empty] { padding-left: 0; }
+.tid-pool[data-empty] .tid-hint { font-size: 17px; }
+
+/* ── 运行页 ── */
+.tid-hit p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; margin: 0; }
+.tid-hit b { font-weight: 500; font-size: 1.12em; }
+.tid-hit [data-testid='tid-target'] { font-size: 1.35em; letter-spacing: 0.06em; }
+.tid-seek { min-height: 34px; gap: 4px 26px !important; }
+.tid-seek .tid-balls { width: 138px; }
+/* 停机报告最上面一行留给目标号码，球由画布从台子上方送过来 */
+.bd-no { flex: none; width: min(100% - var(--px) - 44px, 500px); aspect-ratio: 6.638; margin: clamp(14px, 4cqh, 44px) 0 clamp(16px, 4cqh, 36px) 22px; pointer-events: none; }
+.tid-run .bd-end .report { flex: none; min-height: 0; }
+/* 出错时球堆占去底部，号码缩小让位 */
+.tid-run .bd-end[data-pile='true'] .bd-no { width: min(100% - var(--px) - 44px, 380px); margin-block: 10px 16px; }
+.tid-run .bd-end .report > * { max-width: none; }
+.bd-end .tid-ev { display: flex !important; flex-wrap: wrap; gap: 4px 34px; }
+.bd-end .tid-ev .ev { padding: 0 !important; }
+@container live (max-height: 620px) { .bd-no { margin-block: 8px 12px; } }
+
+@media (max-height: 560px) {
+  .tid-cfg:not([data-topic='rest']) .hs-head { min-height: 62px; }
+  .tid-mini { margin-top: 2px; padding-block: 3px; font-size: 13px; } .tid-mini .tid-balls { width: 132px; }
+}
+
+/* ── 独立 ID 表 ── */
+.idt-col { width: min(400px, 78%); display: grid; gap: 13px; -webkit-mask: linear-gradient(#000 12%, transparent 96%); mask: linear-gradient(#000 12%, transparent 96%); }
+.idt-col.busy .nb-t { animation: idt-lit calc(1.6s * var(--motion-scale)) infinite; }
+.idt-col.busy .nb:nth-child(2) .nb-t { animation-delay: calc(140ms * var(--motion-scale)); } .idt-col.busy .nb:nth-child(3) .nb-t { animation-delay: calc(280ms * var(--motion-scale)); } .idt-col.busy .nb:nth-child(4) .nb-t { animation-delay: calc(420ms * var(--motion-scale)); }
+@keyframes idt-lit { 0%, 60%, 100% { fill: transparent; } 26% { fill: #4dc8ff; } }
+.idt-no { position: relative; letter-spacing: 0.08em; font-size: 16px; }
+.idt-no .nb { width: 138px; margin: 0 0 0 -4px; display: block; }
+.idt-no .nb text { animation: none; }

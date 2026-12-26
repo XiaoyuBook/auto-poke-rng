@@ -36,18 +36,18 @@ const viaConfig = {
 describe('定点配置行为规格', () => {
   // SPEC-02: 零禁用，任意正数预留都在包含等号的近端进入过场。
   it('预留为 0 时只走普通过帧', () => {
-    expect(huntTransitionHint(0)).toBe('填 0 就不过场，按普通过帧处理。');
+    expect(huntTransitionHint(0)).toBe('设为 0 时不过场，按普通过帧处理。');
   });
 
   it.each([1, 500, 100_000, 500_000])('预留 %i 帧时，先过帧逼近预留，再进过场', (reserve) => {
     const hint = huntTransitionHint(reserve);
-    expect(hint).toBe(`离目标不超过 ${fmtInt(reserve)} 帧就过场；更远时先用过帧脚本推到这个范围，校正后再过场。`);
+    expect(hint).toBe(`距目标 ${fmtInt(reserve)} 帧以内即过场；更远时先以过帧脚本推进至此范围，校正后再过场。`);
   });
 
   // SPEC-03: 过场配置开着和关着都能编辑、能用，两种采法各写明采几眨。
-  it.each([false, true])('过场配置写明两种采法各采几眨，开关可改（%s）', (onePkNpc) => {
+  it.each([false, true])('过场配置写明两种采法各记录几次眨眼，开关可改（%s）', (onePkNpc) => {
     const html = renderToStaticMarkup(createElement(SeedParams, { c: { ...viaConfig, onePkNpc } }));
-    expect(html).toContain('过场后有宝可梦走动就打开，改采 20 次眨眼；关着采 7 次');
+    expect(html).toContain('过场后有宝可梦走动时开启，记录 20 次眨眼；关闭时记录 7 次');
     const toggle = html.match(/<input[^>]*data-testid="par-onepk"[^>]*>/)![0];
     expect(toggle.includes('checked=""')).toBe(onePkNpc);
     expect(toggle).not.toContain('disabled');
@@ -64,7 +64,7 @@ describe('定点配置行为规格', () => {
       expect(html).toContain('NPC 数');
       expect(html).toContain('1 PK NPC 校正');
       for (const label of ['时间延迟', '帧数延迟', '帧数延迟 2', 'Timeline NPC 数', '宝可梦 NPC 数']) expect(html.includes(`<span>${label}</span>`), label).toBe(onePkNpc || bad);
-      expect(html.includes('时间延迟要填 0 或更大的秒数')).toBe(bad);
+      expect(html.includes('时间延迟须为不小于 0 的秒数')).toBe(bad);
       expect(/<input/.test(html)).toBe(!locked);
     });
 
@@ -183,11 +183,11 @@ describe('定点配置行为规格', () => {
 });
 
 // SPEC-21/32：原版 5d926c9 的 _STATIC_TEMPLATE_ROWS 独立列出保底数。目标提示必须与生成预设一致。
-it('目标条件只在条件组不可能满足时提示不会命中', () => {
+it('目标条件只在条件组不可能满足时提示无法命中', () => {
   for (const sp of SPECIES) {
     for (const group of [emptyGroup(sp.id), { shiny: 'star' as const }, { gender: 'genderless' as const }]) {
       const html = renderConfig({ target: { species: sp.id, groups: [group] } });
-      expect(html.includes('不会命中'), `#${sp.id} ${JSON.stringify(group)}`).toBe(groupConflicts(sp.id, group).length > 0);
+      expect(html.includes('无法命中'), `#${sp.id} ${JSON.stringify(group)}`).toBe(groupConflicts(sp.id, group).length > 0);
     }
   }
 });
@@ -199,7 +199,7 @@ it('原版全部定点预设在条件里显示正确的保底 V 数', () => {
   for (const species of [...none, ...three]) {
     const value = { species, groups: [{ ivMin: [31, 0, 0, 0, 0, 0], characteristicIds: [1] }] };
     const html = renderToStaticMarkup(createElement(TargetPanel, { value, at: 0, onChange: () => {} }));
-    const shown = none.includes(species) ? [] : ['保底 3V：至少 3 项为 31。', '保底 3V 的精灵最高个体值为 31，只会出现这 6 种个性。'];
+    const shown = none.includes(species) ? [] : ['保底 3V，即至少 3 项为 31。', '保底 3V 的宝可梦最高个体值必为 31，仅会出现以下 6 种个性，符合其一即可。'];
     expect([...new Set(html.match(/保底 \d+V[^。]*。/g) ?? [])].sort(), `#${species}`).toEqual(shown.sort());
   }
 });
@@ -230,14 +230,14 @@ it('过场预留帧数随过场脚本启用，按预留值区分禁用与说明�
           zeroNeed: false, saveNote: '',
         };
         const html = renderToStaticMarkup(createElement(ScriptStage, {
-          p, files: [], load: noopLoad, slot: 'transition', setSlot: () => {}, flash: 0,
+          p, load: noopLoad, slot: 'transition', setSlot: () => {}, flash: 0,
         }));
         const enabled = !managed && Boolean(transition);
         const tag = `sp=${species} starter=${starterAuto} script=${String(transition)} reserve=${transitionReserve}`;
         expect(html.includes('data-testid="transition-part"'), tag).toBe(!managed);
         expect(html.includes('data-testid="transition-reserve"'), tag).toBe(!managed);
         if (managed) {
-          expect(html, tag).toContain('用内置脚本，不用选');
+          expect(html, tag).toContain('沿用内置脚本');
           continue;
         }
         expect(html.includes('<fieldset disabled="">'), tag).toBe(!enabled);
@@ -246,12 +246,12 @@ it('过场预留帧数随过场脚本启用，按预留值区分禁用与说明�
         const hint = huntTransitionHint(transitionReserve);
         if (enabled) {
           expect(html.split(hint).length - 1, tag).toBe(1);
-          expect(html.includes('选了过场脚本才用得上。'), tag).toBe(false);
-          expect(html.includes('过场后要靠它重新校正，需要选一份。'), tag).toBe(transitionReserve > 0);
+          expect(html.includes('选定过场脚本后生效。'), tag).toBe(false);
+          expect(html.includes('过场后须据此重新校正，请选择一份。'), tag).toBe(transitionReserve > 0);
         } else {
-          expect(html, tag).toContain('选了过场脚本才用得上。');
+          expect(html, tag).toContain('选定过场脚本后生效。');
           expect(html.includes(hint), tag).toBe(false);
-          expect(html.includes('过场后要靠它重新校正，需要选一份。'), tag).toBe(false);
+          expect(html.includes('过场后须据此重新校正，请选择一份。'), tag).toBe(false);
         }
       }
     }

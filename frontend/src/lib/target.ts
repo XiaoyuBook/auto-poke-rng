@@ -11,7 +11,7 @@ export const IV_RANGE = { min: 0, max: 31 } as const;
 export const STAT_RANGE = { min: 1, max: 999 } as const;
 export const SIZE_RANGE = { min: 0, max: 255 } as const;
 
-export const RULE_TEXT = '同组条件全部满足，任一组满足即可';
+export const RULE_TEXT = '同组条件须全部满足，各组之间满足其一即可';
 
 export const SHINY_TEXT: Record<NonNullable<TargetFilter['shiny']>, string> = {
   any: '异色不限',
@@ -94,9 +94,9 @@ export function possibleValues(species: number) {
 export function fixedReason(species: number, k: FilterKey): string | undefined {
   const sp = speciesById.get(species);
   const can = possibleValues(species);
-  if (k === 'shiny' && sp?.shinyRule === 'locked') return '这只精灵锁闪，只会是非闪';
-  if (k === 'ability' && can.ability.length === 1) return `这只精灵的特性固定为${ABILITY_TEXT[can.ability[0]]}`;
-  if (k === 'gender' && can.gender.length === 1) return `这只精灵只会是${GENDER_TEXT[can.gender[0]]}`;
+  if (k === 'shiny' && sp?.shinyRule === 'locked') return '此宝可梦锁闪，仅会以非闪出现';
+  if (k === 'ability' && can.ability.length === 1) return `此宝可梦的特性固定为${ABILITY_TEXT[can.ability[0]]}`;
+  if (k === 'gender' && can.gender.length === 1) return can.gender[0] === 'genderless' ? '此宝可梦无性别' : `此宝可梦仅有${GENDER_TEXT[can.gender[0]]}`;
   return undefined;
 }
 

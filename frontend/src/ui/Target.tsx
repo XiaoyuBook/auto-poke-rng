@@ -15,7 +15,7 @@ const Ball = ({ s, delay, wait }: { s: Spot; delay: number; wait: number }) => {
   const { x, y, r, d } = s;
   return (
     <g className={'tg-ball' + (d ? '' : ' hit')} style={{ ['--i' as string]: wait }}>
-      <title>{`实测 delay ${delay + d}${d ? `，${d < 0 ? '早' : '晚'} ${Math.abs(d)} 帧` : '，正好'}`}</title>
+      <title>{`实测 delay ${delay + d}${d ? `，${d < 0 ? '早' : '晚'} ${Math.abs(d)} 帧` : '，恰好命中'}`}</title>
       <ellipse className="sh" cx={x} cy={y + r * 0.8} rx={r * 0.95} ry={r * 0.36} />
       <g transform={`rotate(${s.tilt} ${x} ${y})`}>
         <circle className="lo" cx={x} cy={y} r={r} />
@@ -114,8 +114,8 @@ export function Target({ species, starter, delay, onOpen, children }: { species:
           <div className="tg-hero" style={{ width: size, height: size, left: p.cx - size / 2, top: p.y[0] + p.rx * 0.03 - size * (1 - shape.low) }}>{children}</div>
           <svg className="tg-svg front" width={box.w} height={box.h} aria-hidden="true" onClick={onOpen}>{values && balls((s) => s.z >= 0)}</svg>
           {values && (
-            <button className="tg-say" style={{ top: p.low + 6 }} onClick={onOpen} title="看策略和样本" data-testid="landings">
-              {all.length ? <>最近 {all.length} 轮，<b>{hit}</b> 轮正好是 {delay}{far > 0 && <small>{far} 轮差得更远</small>}</> : '还没有实测 delay，跑完的轮次会落在这里'}
+            <button className="tg-say" style={{ top: p.low + 6 }} onClick={onOpen} title="查看策略与样本" data-testid="landings">
+              {all.length ? <>最近 {all.length} 轮，<b>{hit}</b> 轮恰为 {delay}{far > 0 && <small>另有 {far} 轮偏差更大</small>}</> : '尚无实测 delay，每轮落点将标于此处'}
             </button>
           )}
         </>

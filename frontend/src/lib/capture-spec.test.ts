@@ -113,7 +113,7 @@ it.each([false, true])('恢复最近成功 Seed 时尊重新事件（%s）', asy
 it.each([0, 1, 20])('即使没收到启动事件，轮 %s 的故障仍可见', (round) => {
   const { push, close } = events();
   const report: StopReport = { runId: 'run', round, phase: 'idle', code: 'deviceLost', title: '异常结束',
-    detail: '视频采集结束：返回 Switch 桌面失败', evidence: [], candidateIds: [], suggestions: [],
+    detail: '视频源已断开或更换。未能返回 Switch 主页：手柄未能归中', evidence: [], candidateIds: [], suggestions: [],
     controllerNeutral: { status: 'failed', reason: '归中未收到回执' } };
   push({ type: 'run.stopped', report });
   expect(getState().deviceFault).toEqual(report);
@@ -186,7 +186,7 @@ describe('校正与测种眨眼进度属性', () => {
         // 正在进行的步骤只能有一个，且就是数眨眼的那一步。
         const current = [...huntHtml.matchAll(/<li class="cur[^"]*" data-step="([^"]+)"/g)].map((m) => m[1]);
         const hasStepBlink = hasBigCounter && current.length === 1 && current[0] === (phase === 'correction' ? 'advance' : 'seed');
-        const hasBeaconCounter = topHtml.includes(`<span class="cd mono">${counter}</span>`);
+        const hasBeaconCounter = topHtml.includes(`<span class="cd num">${counter}</span>`);
         const hasMonitorPill = monHtml.includes(`眨眼 <b class="num">${counter}</b>`);
 
         expect({ phase, done, total, hasBigCounter, hasBeads, hasStepBlink, hasBeaconCounter, hasMonitorPill }).toEqual({
@@ -245,7 +245,7 @@ describe('校正与测种眨眼进度属性', () => {
     { mode: 'correction' as const, done: 4, total: 7, test: false },
     { mode: 'correction' as const, done: 10, total: 20, test: false },
     { mode: 'correction' as const, done: 5, total: 20, test: true },
-  ])('手动测种与校正页进度条归属对应卡片（mode=$mode done=$done/$total test=$test）', ({ mode, done, total, test }) => {
+  ])('手动测种与校正页按当前方式显示进度，配置试测不占用台面（mode=$mode done=$done/$total test=$test）', ({ mode, done, total, test }) => {
     const { push, close } = events();
     setState(() => ({
       ...initial,
@@ -254,13 +254,17 @@ describe('校正与测种眨眼进度属性', () => {
     }));
     push({ type: 'capture.progress', mode, done, total, ...(test ? { test: true } : {}) });
     const html = renderToStaticMarkup(createElement(CapturePage));
-    const captureCard = html.match(/data-testid=\"capture-manual\"[\s\S]*?(?=data-testid=\"capture-correct\")/)?.[0] ?? '';
-    const correctionCard = html.match(/data-testid=\"capture-correct\"[\s\S]*?(?=data-testid=\"capture-status\")/)?.[0] ?? '';
-
-    const inCapture = captureCard.includes(`眨眼 <b class="num">${done}/${total}</b>`);
-    const inCorrection = correctionCard.includes(`眨眼 <b class="num">${done}/${total}</b>`);
-    expect(inCapture).toBe(!test && mode !== 'correction');
-    expect(inCorrection).toBe(!test && mode === 'correction');
+    // SPEC-15：试测的进度只写在配置弹窗里，台上仍是未开始的主角测种。
+    const shown = test ? { mode: 'seed', state: 'idle', done: 0, total: 40 } : { mode, state: 'run', done, total };
+    const [, stageMode, state] = html.match(/data-mode="([^"]+)" data-testid="capture-stage" data-state="([^"]+)"/) ?? [];
+    expect({ mode: stageMode, state }).toEqual({ mode: shown.mode, state: shown.state });
+    expect(html).toContain(`<span class="sr">${shown.done}</span>`);
+    expect(html).toContain(`<span class="bd-unit num">/ ${shown.total}</span>`);
+    // 一次眨眼对应一颗珠子：记录几次就亮几颗，记录期间标出下一颗。
+    const beads = [...html.matchAll(/<b(?: class="(on|next)")? style="--i:\d+">/g)].map((m) => m[1]);
+    expect(beads).toHaveLength(shown.total);
+    expect(beads.filter((state) => state === 'on')).toHaveLength(shown.done);
+    expect(beads.filter((state) => state === 'next')).toHaveLength(shown.state === 'run' ? 1 : 0);
     close();
   });
 });

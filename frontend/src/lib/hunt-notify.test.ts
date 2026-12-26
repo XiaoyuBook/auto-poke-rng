@@ -119,7 +119,7 @@ describe('定点任务配置', () => {
     expect(reopened.syncNature).toBe('固执');
     expect(reopened.target.groups[0].natures).toEqual(['胆小']);
     expect(huntShinyThreshold(reopened, true)).toBe(6.25);
-    expect(shinyThresholdText(huntShinyThreshold(reopened, false))).toBe('自动 OCR 判闪已关闭');
+    expect(shinyThresholdText(huntShinyThreshold(reopened, false))).toBe('自动判闪已关闭');
   });
 });
 

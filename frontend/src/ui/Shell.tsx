@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { recentLogs } from '../lib/logs';
 import type { Commands, ControllerStick, LinkStatus, LogEntry, LogSource, VideoState } from '../contract/types';
 import { switchGame, api, closeVirtualPad, frlgPreparing, frlgRunning, controllerOccupied, etaNow, gameSwitchLocked, handleVirtualPadShortcut, isBlinkPhase, navigate, openLog, refreshDevices, savePreferences, setUi, syncControllerKeyboard, taskStopping, shallow, toast, toggleVirtualPad, useStore, getState, setState, type AppState, pastTrigger, targetEtaNow } from '../store';
@@ -18,6 +18,7 @@ import { GAMES, findNavMeta, gameById } from '../data/games';
 import { isTauri } from '../desktop/backend';
 import { windowDragStart } from '../desktop/window-chrome';
 import { errorText } from '../lib/frames';
+import { stepZoomFactor, ZOOM_MAX, ZOOM_MIN, type ZoomShortcutKey } from '../lib/workspace-layout';
 import { FrlgSavesDock, SavesDock } from './Saves';
 import { probeEasyCon, probeFailureText, quickConnect, quickConnectSummary } from '../lib/device-connect';
 
@@ -55,7 +56,7 @@ function GameSwitcher() {
       </button>
       <Popover open={open} onClose={close} anchorRef={ref} className="game-pop">
         <div className="menu game-menu" role="dialog" aria-label="切换游戏" data-testid="game-menu">
-          {busy && <div className="dim game-lock" role="status" data-testid="game-locked">正在运行或准备，停止后才能切换游戏</div>}
+          {busy && <div className="game-lock" role="status" data-testid="game-locked">任务运行或准备期间不可切换游戏</div>}
           {GAMES.filter((game) => !record || game.available).map((game) => {
             const current = game.id === currentGame.id;
             const pick = () => {
@@ -63,9 +64,9 @@ function GameSwitcher() {
               switchGame(game.id, game.nav[0].items[0].p);
             };
             return (
-              <button key={game.id} type="button" className={current ? 'on' : ''} disabled={!game.available || (busy && !current)} aria-current={current ? 'true' : undefined} onClick={pick} title={!current && busy && game.available ? '运行中不能切换游戏' : undefined} data-game={game.id}>
+              <button key={game.id} type="button" className={current ? 'on' : ''} disabled={!game.available || (busy && !current)} aria-current={current ? 'true' : undefined} onClick={pick} title={!current && busy && game.available ? '任务运行或准备期间不可切换游戏' : undefined} data-game={game.id}>
                 <span className="game-l"><b>{game.name}</b><small>{game.sub}</small></span>
-                {current ? <I.check s={15} className="sig" /> : !game.available && <span className="game-soon">规划中</span>}
+                {current ? <I.check s={17} className="sig" /> : !game.available && <span className="game-soon">规划中</span>}
               </button>
             );
           })}
@@ -164,29 +165,29 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
       <div className="rail-foot">
         {import.meta.env.DEV && sample && onScene && !record && (
           <div className="rail-sample">
-            <button ref={sRef} className="sample-badge" onClick={() => setUi({ popover: popover === 'sample' ? null : 'sample' })} title="当前为开发预览：所有数据来自本地样例与事件回放" data-testid="sample-badge">
+            <button ref={sRef} className="sample-badge" onClick={() => setUi({ popover: popover === 'sample' ? null : 'sample' })} title="开发预览：所有数据取自本地样例" data-testid="sample-badge">
               样例数据
             </button>
             <Popover open={popover === 'sample'} onClose={close} anchorRef={sRef} className="sample-pop">
-              <div className="pop-h">开发预览 · 场景回放</div>
+              <div className="pop-h">场景回放</div>
+              <div className="pop-b"><p>数据取自本地样例，仅见于开发预览，桌面版不显示此菜单。</p></div>
               <div className="menu">
                 {[
-                  ['setup', '配置任务：缺一个撞闪脚本'],
-                  ['capture', '定点：捕获 Seed'],
-                  ['waiting', '定点：等待触发帧（第 4 轮）'],
+                  ['setup', '定点：尚缺撞闪脚本'],
+                  ['capture', '定点：测种'],
+                  ['waiting', '定点：第 4 轮，等待触发帧'],
                   ['shiny', '定点：撞闪脚本运行中'],
                   ['ocr', '定点：OCR 判闪'],
                   ['guard', '定点：反查保护停机'],
-                  ['starter', '御三家全自动：对话推进中'],
-                  ['starterUnknown', '御三家：判定未知停机'],
-                  ['tid', 'TID：等待取名触发帧'],
+                  ['starter', '御三家：推进对话'],
+                  ['starterUnknown', '御三家：未判定停机'],
+                  ['tid', 'TID：等待触发帧'],
                   ['tidDone', 'TID：取名脚本已执行'],
                   ['fresh', '首次使用：设备未连接'],
                 ].map(([id, l]) => (
                   <button key={id} onClick={() => { close(); onScene(id); }} data-scene={id}>{l}</button>
                 ))}
               </div>
-              <div className="pop-b dim" style={{ fontSize: 11.5, borderTop: '1px solid var(--line)' }}>真实后端接入后此标记与菜单消失；业务结果以实际事件为准。</div>
             </Popover>
           </div>
         )}
@@ -217,12 +218,12 @@ export function TopBar({ onPreview, monitorOpen, onToggleMonitor }: { onPreview:
           <button
             className="cmd-trigger"
             onClick={() => setUi({ modal: 'command', popover: null })}
-            title="快速跳转页面、设备或工具（Ctrl+K）"
+            title="跳转至页面、设备或操作（Ctrl+K）"
             data-testid="cmd-trigger"
           >
             <span className="cmd-l">
               <I.search s={13} />
-              <span className="ellipsis">搜索页面和操作</span>
+              <span className="ellipsis">搜索页面与操作</span>
             </span>
             <kbd>Ctrl K</kbd>
           </button>
@@ -235,28 +236,28 @@ export function TopBar({ onPreview, monitorOpen, onToggleMonitor }: { onPreview:
             <I.ext s={15} />
           </button>
         )}
-        <button className={'btn icon top-ic ' + (monitorOpen ? 'on' : 'ghost')} title="视频与日志（监视栏）" aria-label="视频与日志" onClick={onToggleMonitor} data-testid="toggle-monitor">
+        <button className={'btn icon top-ic ' + (monitorOpen ? 'on' : 'ghost')} title="视频与日志" aria-label="视频与日志" onClick={onToggleMonitor} data-testid="toggle-monitor">
           <I.layout s={15} />
         </button>
         <button ref={bRef} className="btn ghost icon top-ic" title="底色" aria-label="底色" aria-expanded={popover === 'base'} onClick={() => setUi({ popover: popover === 'base' ? null : 'base' })} data-testid="btn-base">
           <I.palette s={15} />
         </button>
         <button ref={nRef} className="btn ghost icon top-ic" title="通知" aria-label="通知" aria-expanded={popover === 'notify'} onClick={() => setUi({ popover: popover === 'notify' ? null : 'notify' })} style={{ position: 'relative' }}>
-          <I.bell s={15} />{(notify.enabled || notify.qqEnabled) && <span className="dot ok" style={{ position: 'absolute', top: 5, right: 5, width: 6, height: 6 }} />}
+          <I.bell s={15} />{(notify.enabled || notify.qqEnabled) && <i className="top-dot" />}
         </button>
         <button ref={hRef} className="btn ghost icon top-ic" title="帮助、日志与更新" aria-label="帮助、日志与更新" onClick={() => setUi({ popover: popover === 'help' ? null : 'help' })} style={{ position: 'relative' }}>
-          <I.help s={15} />{unseenWarn > 0 && <span className="tag warn" style={{ position: 'absolute', top: -2, right: -6, height: 16, padding: '0 5px', fontSize: 10 }}>{unseenWarn}</span>}
+          <I.help s={15} />{unseenWarn > 0 && <b className="top-n num">{unseenWarn > 99 ? '99+' : unseenWarn}</b>}
         </button>
         {isTauri && <span className="top-sep" aria-hidden="true" />}
         {isTauri && <WindowControls />}
-        <Popover open={popover === 'notify'} onClose={close} anchorRef={nRef} className="top-pop" style={{ width: 'min(390px, calc(100vw - 24px))', maxHeight: 'calc(100vh - 56px)', overflowY: 'auto' }}>
+        <Popover open={popover === 'notify'} onClose={close} anchorRef={nRef} className="top-pop scroll" style={{ width: 'min(420px, calc(100vw - 24px))' }}>
           <DesktopNotifyPanel />
           <QqNotifyPanel desktop={isTauri} />
         </Popover>
-        <Popover open={popover === 'base'} onClose={close} anchorRef={bRef} className="top-pop" style={{ width: 'min(344px, calc(100vw - 24px))', maxHeight: 'calc(100vh - 56px)', overflowY: 'auto' }}>
+        <Popover open={popover === 'base'} onClose={close} anchorRef={bRef} className="top-pop scroll" style={{ width: 'min(400px, calc(100vw - 24px))' }}>
           <BaseColorPanel />
         </Popover>
-        <Popover open={popover === 'help'} onClose={close} anchorRef={hRef} className="top-pop" style={{ width: 260 }}>
+        <Popover open={popover === 'help'} onClose={close} anchorRef={hRef} className="top-pop" style={{ width: 300 }}>
           <HelpMenu />
         </Popover>
       </div>
@@ -278,20 +279,20 @@ function RunBeacon() {
   const total = p ? Math.max(1, p.triggerAdv - p.waitStartAdv) : 1;
   const done = past ? 1 : p ? Math.min(1, Math.max(0, (p.currentAdv - p.waitStartAdv) / total)) : 0;
   const cls = taskStopping(task) ? 'stopping' : task.status === 'stopped' ? 'stopped' : '';
-  const label = taskStopping(task) ? '正在停止…' : task.status === 'preparing' ? '正在准备…' : task.status === 'stopped' ? task.report?.title ?? '已停止' : `第 ${task.round} 轮 · ${task.phaseLabel}`;
+  const label = taskStopping(task) ? '正在停止…' : task.status === 'preparing' ? '正在准备…' : task.status === 'stopped' ? task.report?.title ?? '已停止' : `第 ${task.round} 轮，${task.phaseLabel}`;
   return (
-    <button className={'beacon ' + cls} onClick={() => navigate(pageOfTask)} title="回到任务" data-testid="beacon">
+    <button className={'beacon ' + cls} onClick={() => navigate(pageOfTask)} title="返回任务页" data-testid="beacon" data-tour="shell-beacon">
       {task.status === 'running' ? <span className="dot sig" style={{ animation: 'blink calc(1.4s * var(--motion-scale)) infinite' }} /> : taskStopping(task) || task.status === 'preparing' ? <Spinner s={12} /> : <I.warn s={14} className="gold" />}
-      <span className="ph-t">{task.kind === 'tid' ? 'TID' : task.kind === 'starter' ? '御三家' : '定点'} · {label}</span>
-      {p && task.status === 'running' && <span className="cd mono">{fmtDuration(eta)}</span>}
-      {task.status === 'running' && task.capture && isBlinkPhase(task.phase) && <span className="cd mono">{task.capture.done}/{task.capture.total}</span>}
+      <span className="ph-t"><b>{task.kind === 'tid' ? 'TID' : task.kind === 'starter' ? '御三家' : '定点'}</b>{label}</span>
+      {p && task.status === 'running' && <span className="cd num">{fmtDuration(eta)}</span>}
+      {task.status === 'running' && task.capture && isBlinkPhase(task.phase) && <span className="cd num">{task.capture.done}/{task.capture.total}</span>}
       <I.chevron s={14} className="dim" />
       {p && <span className="bfill" style={{ width: `${done * 100}%` }} />}
     </button>
   );
 }
 
-const LINK_LABEL: Record<LinkStatus, string> = { disconnected: '未连接', connecting: '连接中', connected: '已连接', error: '连接错误' };
+const LINK_LABEL: Record<LinkStatus, string> = { disconnected: '未连接', connecting: '连接中', connected: '已连接', error: '连接异常' };
 
 /**
  * 无边框主窗的最小化 / 最大化 / 关闭。只在 Tauri 宿主渲染。
@@ -346,8 +347,8 @@ function QuickConnect() {
   const busy = pending || video === 'connecting' || easycon === 'connecting', all = video === 'connected' && easycon === 'connected';
   return (
     <button type="button" className={'dock-link' + (all ? ' all' : '')} disabled={busy || all} data-testid="dock-quick-connect"
-      title={all ? '视频源和伊机控都已连上' : '连接上次使用的视频源和伊机控；上次的串口连不上时自动查找伊机控'} aria-label={all ? '设备已连上' : '连接上次设备'} onClick={() => act(runQuickConnect)}>
-      {busy ? <Spinner s={14} /> : all ? <I.check s={14} /> : <I.plug s={14} />}<span>{busy ? '连接中' : all ? '已连上' : '快速连接'}</span>
+      title={all ? '视频源与伊机控均已连接' : '连接上次使用的视频源与伊机控；原串口无应答时，自动查找伊机控'} aria-label={all ? '设备均已连接' : '连接上次设备'} onClick={() => act(runQuickConnect)}>
+      {busy ? <Spinner s={14} /> : all ? <I.check s={14} /> : <I.plug s={14} />}<span>{busy ? '连接中' : all ? '均已连接' : '快速连接'}</span>
     </button>
   );
 }
@@ -373,8 +374,9 @@ function useDeviceAction() {
   return { pending, error, act };
 }
 
-function DeviceTag({ status }: { status: LinkStatus }) {
-  return <span className={'tag ' + (status === 'connected' ? 'good' : status === 'error' ? 'bad' : '')}>{LINK_LABEL[status]}</span>;
+/** 面板标题右侧的连接状态。 */
+function LinkState({ status }: { status: LinkStatus }) {
+  return <small><i className={'dot ' + (status === 'connected' ? 'ok' : status === 'error' ? 'bad' : status === 'connecting' ? 'busy' : '')} />{LINK_LABEL[status]}</small>;
 }
 
 function VideoPanel({ onPreview }: { onPreview: () => void }) {
@@ -390,27 +392,31 @@ function VideoPanel({ onPreview }: { onPreview: () => void }) {
   const message = error || video.error;
   return (
     <>
-      <div className="pop-h"><I.video s={15} />视频源<span className="sp" /><DeviceTag status={video.status} /></div>
-      <div className="pop-b col" style={{ gap: 10 }}>
-        {connected && <div className="dim" style={{ fontSize: 12 }}>{[video.device, video.sourceWidth && video.sourceHeight ? `${video.sourceWidth}×${video.sourceHeight}` : '', video.fps ? `${video.fps}fps` : ''].filter(Boolean).join(' · ')}</div>}
+      <div className="pop-h" data-tour="video-panel">视频源<LinkState status={video.status} /></div>
+      <div className="pop-b col">
+        {connected && <p className="num">{[
+          changed && video.device ? `当前使用 ${video.device}` : '',
+          video.sourceWidth && video.sourceHeight ? `画面 ${video.sourceWidth}×${video.sourceHeight}` : '',
+          video.fps ? `每秒 ${video.fps} 帧` : '',
+        ].filter(Boolean).join('，')}</p>}
         {message && <div className="callout warn" role="alert">{message}</div>}
         <div className="field"><label htmlFor="video-device">采集设备</label>
           <div className="row"><select id="video-device" className="sel grow" value={device} disabled={busy || !cameras.length} onChange={(e) => setSelected(e.target.value)}>
             {!cameras.length && <option value="">{apiSel === 'obs' ? '未发现 OBS 投影窗口' : '未发现视频设备'}</option>}
             {cameras.map((camera) => <option key={camera} value={camera}>{camera}</option>)}
-          </select><button className="btn sm" disabled={pending} onClick={() => act(() => refreshDevices(apiSel))}>刷新</button></div>
+          </select><button className="btn icon" title="刷新设备列表" aria-label="刷新设备列表" disabled={pending} onClick={() => act(() => refreshDevices(apiSel))}><I.refresh s={16} /></button></div>
         </div>
         <div className="field"><label>采集方式</label>
-          <Seg value={apiSel} onChange={(next) => { setApi(next); act(() => refreshDevices(next)); }} options={[
-            { v: 'mf', l: 'MF' }, { v: 'dshow', l: 'DirectShow' }, { v: 'auto', l: '自动' }, { v: 'obs', l: 'OBS 投影 (WGC)' },
+          <Seg label="采集方式" value={apiSel} onChange={(next) => { setApi(next); act(() => refreshDevices(next)); }} options={[
+            { v: 'mf', l: 'MF', title: 'Media Foundation' }, { v: 'dshow', l: 'DirectShow' }, { v: 'auto', l: '自动' }, { v: 'obs', l: 'OBS 投影', title: '以 Windows 图形捕获（WGC）读取 OBS 投影窗口' },
           ]} />
         </div>
-        <div className="row wrap">
+        <div className="row wrap pop-acts">
           {connected ? <button className="btn danger" disabled={pending} onClick={() => act(() => api().request('devices.disconnectVideo', {}))}>断开</button>
             : <button className="btn primary" disabled={busy || !device} onClick={() => act(() => api().request('devices.connectVideo', { device, api: apiSel }))}>{busy && <Spinner />}连接</button>}
-          {(connected || video.device || video.status === 'error') && <button className="btn" disabled={busy || (!device && !video.device)} onClick={() => act(() => api().request('devices.reconnectVideo', device && changed ? { device, api: apiSel } : {}))}>{connected && changed && device ? '切换视频源' : '重连'}</button>}
+          {(connected || video.device || video.status === 'error') && <button className="btn" disabled={busy || (!device && !video.device)} onClick={() => act(() => api().request('devices.reconnectVideo', device && changed ? { device, api: apiSel } : {}))}>{connected && changed && device ? '切换视频源' : '重新连接'}</button>}
           <span className="sp" />
-          <button className="btn ghost sm" onClick={() => { setUi({ popover: null }); onPreview(); }}>独立预览 <I.ext s={13} /></button>
+          <button className="btn ghost" onClick={() => { setUi({ popover: null }); onPreview(); }}>独立预览<I.ext s={15} /></button>
         </div>
       </div>
     </>
@@ -431,37 +437,39 @@ function EasyConPanel() {
   const message = error || easycon.error;
   return (
     <>
-      <div className="pop-h"><I.pad s={15} />伊机控<span className="sp" /><DeviceTag status={easycon.status} /></div>
-      <div className="pop-b col" style={{ gap: 10 }}>
+      <div className="pop-h" data-tour="easycon-panel">伊机控<LinkState status={easycon.status} /></div>
+      <div className="pop-b col">
         {message && <div className="callout warn" role="alert">{message}</div>}
-        <div className="row">
-          <select className="sel grow" aria-label="串口" value={port} disabled={busy || !ports.length} onChange={(ev) => setSelected(ev.target.value)}>
-            {!ports.length && <option value="">未发现串口</option>}
-            {ports.map((p) => <option key={p} value={p}>{p}</option>)}
-          </select>
-          <button className="btn sm" disabled={pending} onClick={() => act(() => refreshDevices())}>刷新</button>
+        <div className="field"><label htmlFor="easycon-port">串口</label>
+          <div className="row">
+            <select id="easycon-port" className="sel grow" value={port} disabled={busy || !ports.length} onChange={(ev) => setSelected(ev.target.value)}>
+              {!ports.length && <option value="">未发现串口</option>}
+              {ports.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+            <button className="btn icon" title="刷新串口列表" aria-label="刷新串口列表" disabled={pending} onClick={() => act(() => refreshDevices())}><I.refresh s={16} /></button>
+          </div>
         </div>
-        <div className="row wrap">
+        <div className="row wrap pop-acts">
           {connected ? <button className="btn danger" disabled={pending} onClick={() => act(() => api().request('devices.disconnectEasyCon', {}))}>断开</button>
             : <button className="btn primary" disabled={busy || !port} onClick={() => act(() => api().request('devices.connectEasyCon', { port }))}>{busy && <Spinner />}连接</button>}
-          {(connected || easycon.port || easycon.status === 'error') && <button className="btn" disabled={busy || (!port && !easycon.port)} onClick={() => act(() => api().request('devices.reconnectEasyCon', port && changed ? { port } : {}))}>{connected && changed && port ? '切换串口' : '重连'}</button>}
+          {(connected || easycon.port || easycon.status === 'error') && <button className="btn" disabled={busy || (!port && !easycon.port)} onClick={() => act(() => api().request('devices.reconnectEasyCon', port && changed ? { port } : {}))}>{connected && changed && port ? '切换串口' : '重新连接'}</button>}
           {!connected && (
-            <button className="btn" disabled={busy || !ports.length} title="不知道哪个是伊机控时用：逐个串口尝试握手，连上第一个应答的" onClick={() => act(async () => {
+            <button className="btn" disabled={busy || !ports.length} title="不确定伊机控位于哪个串口时使用：逐一尝试，连接首个应答的串口" onClick={() => act(async () => {
               const latest = await refreshDevices();
               const result = await probeEasyCon(api(), latest.ports, latest.easycon.port);
               if (!result.port) throw new Error(probeFailureText(result));
               toast(`已自动连接伊机控：${result.port}`, 'good');
-            })}>自动连接</button>
+            })}>自动查找</button>
           )}
         </div>
-        {isTauri && connected && <small className="dim">启用后，其他软件中的映射键也会控制手柄。左键点浮窗可暂停，按 Esc 可退出控制。</small>}
-        {easycon.busyBy && <div className="callout"><I.info s={14} />正在运行{easycon.busyBy === 'editor' ? '脚本页的脚本' : easycon.busyBy === 'hunt' ? '定点任务脚本' : '任务脚本'}</div>}
+        {easycon.busyBy && <div className="callout" role="status">{easycon.busyBy === 'editor' ? '脚本页的脚本正在运行' : easycon.busyBy === 'hunt' ? '定点任务的脚本正在运行' : '任务脚本正在运行'}</div>}
+        {isTauri && connected && <p>启用虚拟手柄后，在其他软件中按下映射键亦会操控手柄。单击浮窗可转入待机，按 Esc 则关闭。</p>}
       </div>
-      <div className="menu" style={{ borderTop: '1px solid var(--line)' }}>
-        <button disabled={!connected} onClick={() => { setUi({ popover: null }); toggleVirtualPad(); }}><I.pad s={15} />{pad ? '关闭虚拟手柄' : '打开虚拟手柄'}<small>{isTauri ? '全局映射键' : 'Esc 切换'}</small></button>
-        <button onClick={() => setUi({ modal: 'keymap', popover: null })}><I.sliders s={15} />按键映射</button>
-        {recording !== 'off' && <button disabled={pending} onClick={() => act(() => api().request('scripts.record', { action: 'stop' }))}><I.rec s={12} className="bad-t" />停止录制</button>}
-        <button onClick={() => navigate('script')}><I.code s={15} />打开脚本</button>
+      <div className="menu">
+        <button disabled={!connected} onClick={() => { setUi({ popover: null }); toggleVirtualPad(); }}><I.pad s={18} />{pad ? '关闭虚拟手柄' : '打开虚拟手柄'}{!isTauri && <small>Esc 切换</small>}</button>
+        <button onClick={() => setUi({ modal: 'keymap', popover: null })}><I.sliders s={18} />按键映射</button>
+        {recording !== 'off' && <button disabled={pending} onClick={() => act(() => api().request('scripts.record', { action: 'stop' }))}><I.rec s={15} className="bad-t" />停止录制</button>}
+        <button onClick={() => navigate('script')}><I.code s={18} />前往脚本页</button>
       </div>
     </>
   );
@@ -477,21 +485,21 @@ function DesktopNotifyPanel() {
     });
   }, []);
   return <>
-    <div className="pop-h"><I.bell s={15} />系统通知</div>
-    <div className="pop-b col" style={{ gap: 10 }}>
+    <div className="pop-h" data-tour="notify-panel">系统通知</div>
+    <div className="pop-b col">
       {error && <div className="callout warn" role="alert">{error}</div>}
-      <label className="chk"><input type="checkbox" checked={enabled} disabled={pending} onChange={(event) => {
+      <label className="pop-sw"><span>任务结束时发送系统通知</span><input type="checkbox" className="switch" checked={enabled} disabled={pending} onChange={(event) => {
         const next = event.target.checked;
         act(async () => {
           const settings = await api().request('notify.saveSettings', { enabled: next });
           setState((state) => ({ notify: { ...state.notify, enabled: settings.enabled } }));
         });
-      }} />任务结束时发送系统通知</label>
-      <button className="btn sm" disabled={pending} onClick={() => act(async () => {
+      }} /></label>
+      <div className="row"><button className="btn" disabled={pending} onClick={() => act(async () => {
         const result = await api().request('notify.test', {});
         if (!result.ok) throw new Error(result.error ?? '无法发送系统通知');
-        toast('已发送系统测试通知', 'good');
-      })}>发送系统测试</button>
+        toast('测试通知已发送', 'good');
+      })}>发送测试通知</button></div>
     </div>
   </>;
 }
@@ -505,32 +513,32 @@ function HelpMenu() {
     setUi({ hints: mode });
   };
   return (
-    <div className="menu">
-      <button onClick={() => openLog()}><I.log s={15} />完整日志{unseen > 0 && <span className="tag warn" style={{ marginLeft: 'auto' }}>{unseen} 条警告</span>}</button>
+    <div className="menu" data-tour="help-menu">
+      <button onClick={() => openLog()}><I.log s={18} />完整日志{unseen > 0 && <small className="warn-t">{unseen} 条警告</small>}</button>
       <button onClick={() => {
         if (isTauri) api().request('app.openLogs', {}).catch((err: unknown) => toast(errorText(err), 'error'));
         else toast('样例：将打开 logs/ 目录');
         setUi({ popover: null });
-      }}><I.folder s={15} />打开日志目录</button>
+      }}><I.folder s={18} />打开日志目录</button>
       <hr />
-      <button onClick={() => setUi({ modal: 'update', popover: null })}><I.update s={15} />检查更新…</button>
-      <button onClick={() => setUi({ modal: 'scale', popover: null })}><I.fit s={15} />界面缩放<small>Ctrl ± / 0</small></button>
+      <button onClick={() => setUi({ modal: 'update', popover: null })}><I.update s={18} />检查更新…</button>
+      <button onClick={() => setUi({ modal: 'scale', popover: null })}><I.fit s={18} />界面缩放</button>
       <div className="menu-row" data-testid="hint-mode">
-        <I.info s={15} />说明文字
-        <Seg size="sm" label="说明文字" value={hints} onChange={setHints} options={[{ v: 'concise', l: '简洁', title: '说明收进标签旁的图标，悬停查看' }, { v: 'detailed', l: '详细', title: '说明直接显示在每项下方' }]} />
+        <I.info s={18} />说明文字
+        <Seg label="说明文字" value={hints} onChange={setHints} options={[{ v: 'concise', l: '简洁', title: '说明收于标签旁的图标，悬停可见' }, { v: 'detailed', l: '详细', title: '说明直接列于各项之下' }]} />
       </div>
       <hr />
       <button onClick={() => {
         if (isTauri) api().request('app.openGuide', {}).catch((err: unknown) => toast(errorText(err), 'error'));
         else window.open('https://github.com/XiaoyuBook/auto-bdsp-rng/blob/main/docs/USAGE.md', '_blank');
-      }}><I.help s={15} />使用指南<I.ext s={12} style={{ marginLeft: 'auto' }} /></button>
-      {!isTauri && <button onClick={() => setUi({ modal: 'guide', popover: null })}><I.bell s={15} />QQ 通知教程</button>}
+      }}><I.help s={18} />使用指南<small><I.ext s={14} /></small></button>
+      {!isTauri && <button onClick={() => setUi({ modal: 'guide', popover: null })}><I.bell s={18} />QQ 通知教程</button>}
     </div>
   );
 }
 
 // ───────────────────────── 监视栏：视频 + 日志 ─────────────────────────
-export function Monitor({ logOnly, onCollapse, onPreview, cfg, hideVideo }: { cfg?: boolean; hideVideo?: boolean; logOnly?: boolean; onCollapse?: () => void; onPreview: () => void }) {
+export function Monitor({ sideOnly, onCollapse, onPreview, cfg, hideVideo }: { cfg?: boolean; hideVideo?: boolean; /** 画面已在主区展开（OCR、搜图标签），这里整栏留给设置。 */ sideOnly?: boolean; onCollapse?: () => void; onPreview: () => void }) {
   const collapse = onCollapse && (
     <button className="btn ghost xs mon-collapse-btn" title="收起监看栏（右侧边缘可再展开）" aria-label="收起监看栏" onClick={onCollapse} data-testid="mon-collapse">
       <I.chevron s={13} />
@@ -539,36 +547,7 @@ export function Monitor({ logOnly, onCollapse, onPreview, cfg, hideVideo }: { cf
   const { devices, stoppedPreserved } = useStore((s) => ({ devices: s.devices, stoppedPreserved: s.task?.status === 'stopped' && s.task.report?.framePreserved }), shallow);
   const video = devices.video;
   const connected = video.status === 'connected';
-  if (logOnly) {
-    const dotTone = connected ? 'ok' : video.status === 'connecting' ? 'busy' : video.status === 'error' ? 'bad' : '';
-    const resText = connected && video.sourceWidth && video.sourceHeight ? ` · ${video.sourceWidth}×${video.sourceHeight}` : '';
-    const stageText = connected
-      ? `画面已在主画布展开${resText}`
-      : video.status === 'connecting'
-        ? '正在连接视频源 · 主画布显示'
-        : video.status === 'error'
-          ? '视频源连接异常 · 主画布显示'
-          : '画面位于左侧主画布 · 未连接';
-    return (
-      <aside className="mon log-only" aria-label="日志" data-testid="mon-log-only">
-        <LiveLog
-          trailing={collapse}
-          banner={(
-            <div className="mon-canvas-note" data-testid="mon-canvas-note">
-              <span className="mon-note-status" title={stageText}>
-                <span className={'dot ' + dotTone} />
-                <span className="ellipsis num">{stageText}</span>
-              </span>
-              <button type="button" className="btn link mon-note-link" onClick={onPreview} title="打开独立预览窗口">
-                <span>独立预览</span>
-                <I.ext s={11} />
-              </button>
-            </div>
-          )}
-        />
-      </aside>
-    );
-  }
+  if (sideOnly) return <aside className="mon side-only" aria-label="设置" data-testid="mon-side-only"><div className="mon-side" ref={setSideSlot} /></aside>;
   return (
     <aside className="mon" aria-label="视频与日志" data-testid="monitor">
       {!(cfg && hideVideo) && <div className="mon-video" style={{ aspectRatio: '16 / 9' }} data-tour="monitor-video">
@@ -586,7 +565,7 @@ export function Monitor({ logOnly, onCollapse, onPreview, cfg, hideVideo }: { cf
   );
 }
 
-export function LiveLog({ trailing, banner }: { trailing?: ReactNode; banner?: ReactNode } = {}) {
+export function LiveLog() {
   const logs = useStore((s) => s.logs);
   const task = useStore((s) => (s.task ? { runId: s.task.runId, round: s.task.round } : null), (a, b) => a?.runId === b?.runId && a?.round === b?.round);
   const [src, setSrc] = useState<'all' | LogSource>('all');
@@ -607,26 +586,23 @@ export function LiveLog({ trailing, banner }: { trailing?: ReactNode; banner?: R
   return (
     <div className="mon-log" data-tour="monitor-log">
       <div className="mon-h mon-log-h">
-        <I.log s={15} className="dim mon-log-ic" />
         <b>实时日志</b>
         <select className="sel sm mon-log-sel" aria-label="日志来源" value={src} onChange={(e) => setSrc(e.target.value as any)}>
           <option value="all">全部来源</option>
           {Object.entries(SRC_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
         <div className="mon-h-end">
-          <label className="chk" style={{ fontSize: 12 }}><input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />跟随</label>
-          <button className="btn ghost xs" onClick={() => openLog(task ? { runId: task.runId, round: task.round } : src !== 'all' ? { source: src } : undefined)} title={task ? '查看本轮完整日志' : '查看完整日志'}>完整 <I.ext s={12} /></button>
-          {trailing}
+          <label className="chk"><input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />跟随</label>
+          <button className="btn ghost xs" onClick={() => openLog(task ? { runId: task.runId, round: task.round } : src !== 'all' ? { source: src } : undefined)} title={task ? '查看本轮的完整日志' : '查看完整日志'}>完整<I.ext s={13} /></button>
         </div>
       </div>
-      {banner}
       <div className="log-list" ref={list} onScroll={(e) => {
         const el = e.currentTarget;
         const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 12;
         if (!atBottom && follow) setFollow(false);
       }}>
         {shown.map((l) => <LiveLogLine key={l.id} l={l} offsetMinutes={new Date(l.ts).getTimezoneOffset()} />)}
-        {!shown.length && <div className="empty">暂无日志</div>}
+        {!shown.length && <div className="empty">{src === 'all' ? '尚无日志' : `尚无${SRC_LABEL[src]}日志`}</div>}
       </div>
     </div>
   );
@@ -649,7 +625,7 @@ export function LogLine({ l, withRound }: { l: LogEntry; withRound?: boolean }) 
 // ───────────────────────── 弹窗 ─────────────────────────
 const UPDATE_LABELS = {
   idle: '', checking: '正在检查版本', downloading: '正在下载', verifying: '正在校验',
-  staged: '校验通过，等待重启', installing: '正在重启并替换程序', trialChecking: '正在验证新版运行环境', updated: '新版启动已确认', rolledBack: '已回滚到旧版', error: '更新失败',
+  staged: '校验通过，重启后安装', installing: '正在重启并替换程序', trialChecking: '正在验证新版运行环境', updated: '新版已成功启动', rolledBack: '已回退至旧版', error: '更新失败',
 };
 
 export function UpdateModal() {
@@ -681,62 +657,61 @@ export function UpdateModal() {
   const stage = (mode: 'auto' | 'full') => act('download', async () => { await api().request('app.stageUpdate', { mode }); });
   const mayDownload = result?.hasUpdate && result.canInstall;
   return (
-    <Modal title="程序更新" onClose={() => setUi({ modal: null })} width={490}
-      footer={<div className="row wrap">
-        <button className="btn" disabled={busy} onClick={check}>检查更新</button>
-        {mayDownload && status.phase !== 'staged' && <button className="btn primary" disabled={busy} onClick={() => stage('auto')}>下载更新</button>}
+    <Modal title="程序更新" onClose={() => setUi({ modal: null })} width={500}
+      footer={<>
+        {result?.hasUpdate && <button className="btn ghost" style={{ marginRight: 'auto' }} onClick={() => act('release', async () => { await api().request('app.openRelease', {}); })}>查看发布页<I.ext s={15} /></button>}
+        <button className="btn" disabled={busy} onClick={check}>{pending === 'check' && <Spinner />}检查更新</button>
         {mayDownload && (status.phase !== 'staged' || status.mode !== 'full') && <button className="btn" disabled={busy} onClick={() => stage('full')}>下载完整 ZIP</button>}
+        {mayDownload && status.phase !== 'staged' && <button className="btn primary" disabled={busy} onClick={() => stage('auto')}>下载更新</button>}
         {status.phase === 'staged' && <button className="btn primary" disabled={busy || activity.busy} onClick={() => act('install', async () => {
           const response = await api().request('app.installUpdate', {});
-          if (response.cancelled) toast('已取消重启，可稍后安装');
-          else if (!response.ok) setError('未能启动更新安装。');
+          if (response.cancelled) toast('已取消重启，可稍后再行安装');
+          else if (!response.ok) setError('未能开始安装更新。');
         })}>重启并安装</button>}
-      </div>}>
-      <div className="col" style={{ gap: 12 }}>
-        <label className="chk"><input type="checkbox" checked={autoCheck ?? false} disabled={autoCheck === null || !!pending} onChange={(event) => {
-          const enabled = event.currentTarget.checked;
-          void act('settings', async () => setAutoCheck((await api().request('app.saveUpdateSettings', { autoCheck: enabled })).autoCheck));
-        }} />启动时自动检查更新</label>
+      </>}>
+      <div className="col upd" data-tour="update">
+        {result && !result.error && <>
+          <h3>{result.hasUpdate ? <>新版本 <b className="num">{result.latest}</b></> : <>已是最新版本 <b className="num">{result.current}</b></>}</h3>
+          {result.hasUpdate && <p className="dim">当前版本 {result.current}{!result.canInstall && '。新版本未附可自动安装的更新包，请前往发布页下载。'}</p>}
+          {result.notes && <pre>{result.notes}</pre>}
+        </>}
         {status.phase !== 'idle' && <div className={'callout ' + (status.phase === 'error' || status.phase === 'rolledBack' ? 'warn' : '')} role="status">
-          {busy && <Spinner />}<div className="col"><b>{UPDATE_LABELS[status.phase]}{status.latest && ` · ${status.latest}`}</b>
-          {status.mode && <span>{status.mode === 'full' ? '完整 ZIP' : '增量更新'}</span>}
+          {busy && <Spinner />}<div className="col"><b>{UPDATE_LABELS[status.phase]}{status.latest && ` ${status.latest}`}{status.mode && `（${status.mode === 'full' ? '完整 ZIP' : '增量更新'}）`}</b>
           {status.progress !== undefined && <progress max={1} value={status.progress} aria-label="下载进度" />}
           {status.message && <span>{status.message}</span>}</div>
         </div>}
         {activity.blockers.length > 0 && <div className="callout" role="status">
-          <div className="col"><b>等待当前操作完成</b>{activity.blockers.map((item) => <span key={item.id}>
-            {item.label} · {item.stage === 'saving' ? '保存中' : item.stage === 'preparing' ? '准备中' : '运行中'}{item.cancellable ? ' · 可取消' : ''}
+          <div className="col"><b>安装前须待以下操作结束</b>{activity.blockers.map((item) => <span key={item.id}>
+            {item.label}，{item.stage === 'saving' ? '正在保存' : item.stage === 'preparing' ? '正在准备' : '正在运行'}{item.cancellable ? '，可取消' : ''}
           </span>)}</div>
         </div>}
         {(error || (pending === '' && result?.error)) && <div className="callout warn" role="alert">{error || result?.error}</div>}
-        {result && !result.error && <>
-          <div>当前 <b className="mono">{result.current}</b> · 最新 <b className="mono">{result.latest}</b>{!result.hasUpdate && ' · 已是最新版本'}</div>
-          {result.notes && <pre className="callout" style={{ margin: 0, whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}>{result.notes}</pre>}
-          {result.hasUpdate && !result.canInstall && <span className="dim">该版本的发布页暂无可自动安装的桌面更新包。</span>}
-          {result.hasUpdate && <button className="btn" onClick={() => act('release', async () => { await api().request('app.openRelease', {}); })}>查看发布页</button>}
-        </>}
+        <label className="pop-sw"><span>启动时自动检查更新</span><input type="checkbox" className="switch" checked={autoCheck ?? false} disabled={autoCheck === null || !!pending} onChange={(event) => {
+          const enabled = event.currentTarget.checked;
+          void act('settings', async () => setAutoCheck((await api().request('app.saveUpdateSettings', { autoCheck: enabled })).autoCheck));
+        }} /></label>
       </div>
     </Modal>
   );
 }
 
+/** 界面缩放：在系统显示缩放之上再调整。没有保存过比例时宿主按 100% 显示。 */
 export function ScaleModal() {
-  const value = useStore((s) => s.preferences?.zoomFactor ?? 'auto');
+  const value = useStore((s) => s.preferences?.zoomFactor ?? 1);
   const [saving, setSaving] = useState(false);
-  const scale = async (zoomFactor: number | null) => {
+  const scale = async (key: ZoomShortcutKey) => {
     setSaving(true);
-    try { await savePreferences({ zoomFactor }); } finally { setSaving(false); }
+    try { await savePreferences({ zoomFactor: stepZoomFactor(value, key) }); } finally { setSaving(false); }
   };
   return (
-    <Modal title="界面缩放" onClose={() => setUi({ modal: null })} width={420}>
-      <div className="col">
-        <label htmlFor="ui-scale">界面缩放比例</label>
-        <select id="ui-scale" className="sel" disabled={saving} value={value} onChange={(event) => scale(event.currentTarget.value === 'auto' ? null : Number(event.currentTarget.value))}>
-          <option value="auto">自动</option>
-          {[0.5, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1, 1.05, 1.10, 1.15, 1.20, 1.25].map((scale) => <option key={scale} value={scale}>{Math.round(scale * 100)}%</option>)}
-        </select>
-        <div className="dim" style={{ fontSize: 12 }}><kbd>Ctrl</kbd>+<kbd>-</kbd>/<kbd>+</kbd> 以 5% 调整，<kbd>Ctrl</kbd>+<kbd>0</kbd> 恢复 100%。</div>
+    <Modal title="界面缩放" onClose={() => setUi({ modal: null })} width={420}
+      footer={<button className="btn" disabled={saving || value === 1} onClick={() => scale('0')}>恢复 100%</button>}>
+      <div className="zoom" role="group" aria-label="界面缩放比例" data-tour="scale">
+        <button className="btn icon" aria-label="缩小" title="缩小 5%" disabled={saving || value <= ZOOM_MIN} onClick={() => scale('-')}><I.minus s={20} /></button>
+        <output className="num" aria-live="polite" data-testid="scale-value">{Math.round(value * 100)}<small>%</small></output>
+        <button className="btn icon" aria-label="放大" title="放大 5%" disabled={saving || value >= ZOOM_MAX} onClick={() => scale('+')}><I.plus s={20} /></button>
       </div>
+      <p className="zoom-k">在系统显示缩放之上另行调整，可取 {ZOOM_MIN * 100}% 至 {ZOOM_MAX * 100}%。<br /><kbd>Ctrl</kbd> 加 <kbd>+</kbd> 或 <kbd>−</kbd> 逐级调整，加 <kbd>0</kbd> 复原。</p>
     </Modal>
   );
 }
@@ -801,8 +776,8 @@ export function KeymapModal() {
   const active = useStore(s => s.controllerKeyboard?.enabled === true);
   if (isTauri && active) {
     return <Modal title="按键映射" onClose={() => setUi({ modal: null })} width={500}>
-      <p>虚拟手柄正在使用键盘。切换到待机后即可修改映射。</p>
-      <button className="btn primary" aria-label="切换到待机" onClick={() => syncControllerKeyboard(false).catch((err: unknown) => toast(errorText(err), 'error'))}>切换到待机</button>
+      <p>虚拟手柄正在占用键盘，转入待机后方可修改映射。</p>
+      <button className="btn primary" style={{ marginTop: 16 }} aria-label="转入待机" onClick={() => syncControllerKeyboard(false).catch((err: unknown) => toast(errorText(err), 'error'))}>转入待机</button>
     </Modal>;
   }
   return isTauri ? <DesktopKeymapModal /> : <SampleKeymapModal />;
@@ -853,7 +828,7 @@ function DesktopKeymapModal() {
       }}>恢复默认</button>
       <button className="btn primary" disabled={!mapping || saving} onClick={save}>保存映射</button>
     </>}>
-    <p className="dim" style={{ marginTop: 0 }}>选择手柄位置，再按要绑定的键盘键。绑定时按 Esc 清除所选映射。</p>
+    <p className="keymap-tip">先选定手柄上的按键，再按下要绑定的键盘按键；按 Esc 清除所选映射。</p>
     {error && <div className="callout warn" role="alert">{error}</div>}
     {mapping && <div className="keymap-diagram" role="group" aria-label="手柄按键位置" onKeyDownCapture={(event) => {
       if (!selected || saving || event.ctrlKey || event.altKey || event.metaKey) return;
@@ -889,28 +864,28 @@ function SampleKeymapModal() {
     ['L', 'G'], ['R', 'T'], ['ZL', 'F'], ['ZR', 'R'],
     ['左摇杆按下', 'Q'], ['右摇杆按下', 'E'],
     ['左摇杆', 'W A S D'], ['右摇杆', '↑ ↓ ← →'],
-    ['+', '小键盘 +'], ['−', '小键盘 −'], ['截图', 'Z'], ['HOME', 'C'],
-    ['十字键', '默认未绑定'],
+    ['+', '小键盘+'], ['−', '小键盘−'], ['截图', 'Z'], ['HOME', 'C'],
+    ['十字键', ''],
   ];
   return (
-    <Modal title="按键映射" onClose={() => setUi({ modal: null })} width={460}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 18px' }}>
-        {keys.map(([a, b]) => <div key={a} className="row" style={{ borderBottom: '1px dashed var(--line)', padding: '4px 0' }}><span className="grow">{a}</span><kbd>{b}</kbd></div>)}
-      </div>
-      <div className="dim" style={{ fontSize: 12, marginTop: 10 }}><kbd>Esc</kbd> 在启用与待机间切换，<kbd>Ctrl</kbd>+<kbd>Esc</kbd> 彻底关闭手柄。</div>
+    <Modal title="按键映射" onClose={() => setUi({ modal: null })} width={560}>
+      <dl className="keys">
+        {keys.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b === '' ? <span className="dim">尚未绑定</span> : b.split(' ').map((k) => <kbd key={k}>{k.replace('小键盘', '小键盘 ')}</kbd>)}</dd></div>)}
+      </dl>
+      <p className="keymap-tip"><kbd>Esc</kbd> 切换控制与待机，<kbd>Ctrl</kbd> 与 <kbd>Esc</kbd> 关闭虚拟手柄</p>
     </Modal>
   );
 }
 
 export function GuideModal() {
   return (
-    <Modal title="QQ 通知：注册与绑定" onClose={() => setUi({ modal: null })} width={520}>
-      <ol style={{ margin: 0, paddingLeft: 18, lineHeight: 1.9 }}>
-        <li>在 QQ 开放平台注册机器人并获取 AppID 与 AppSecret。</li>
-        <li>在通知面板保存并验证凭据，然后选择绑定私聊或群聊。</li>
-        <li>按提示向机器人发送绑定码，绑定后回到通知面板发送测试。</li>
+    <Modal title="QQ 通知：注册与绑定" onClose={() => setUi({ modal: null })} width={560}>
+      <ol className="guide">
+        <li>于 QQ 开放平台注册机器人，取得 AppID 与 AppSecret。</li>
+        <li>在通知面板保存并验证凭据，再选择绑定私聊或群聊。</li>
+        <li>依提示向机器人发送绑定码，绑定后回到通知面板发送测试。</li>
       </ol>
-      <div className="dim" style={{ fontSize: 12, marginTop: 10 }}>完整图文教程沿用现有版本内容，由后端提供页面资源。</div>
+      <p className="dim">桌面版在此打开完整的图文教程。</p>
     </Modal>
   );
 }
@@ -1043,7 +1018,7 @@ export function VirtualPad() {
       style={{ left: pos.x, top: pos.y }}
       role="application"
       aria-label="虚拟手柄"
-      title="左键：控制 / 待机；右键拖动，单击复位；中键或 Ctrl+Esc 关闭；Esc 切换控制 / 待机"
+      title="左键或 Esc 切换控制与待机；右键拖动，单击复位；中键或 Ctrl+Esc 关闭"
       {...gestures}
     >
       <JoyConPad output={output ?? { buttons: demoPressed, sticks: demoSticks }} running={deviceConnected && running} active={active} />
@@ -1057,6 +1032,7 @@ export function CommandPalette() {
   const game = gameById(useStore((s) => s.ui.game));
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
   const close = () => setUi({ modal: null });
   useEffect(() => {
     if (open) { setQ(''); setI(0); }
@@ -1071,10 +1047,12 @@ export function CommandPalette() {
     document.addEventListener('keydown', k);
     return () => document.removeEventListener('keydown', k);
   }, []);
+  // 用方向键选到面板外的一项时跟着滚动。
+  useEffect(() => { list.current?.querySelector('.act')?.scrollIntoView({ block: 'nearest' }); }, [i, q]);
   const items: Array<{ l: string; k: string; go: () => void }> = [
     ...game.nav.flatMap((g) => g.items.map((it) => ({ l: it.l, k: g.g, go: () => navigate(it.p) }))),
-    { l: '连接视频源', k: '设备', go: () => setUi({ popover: 'video' }) },
-    { l: '连接伊机控', k: '设备', go: () => setUi({ popover: 'easycon' }) },
+    { l: '视频源', k: '设备', go: () => setUi({ popover: 'video' }) },
+    { l: '伊机控', k: '设备', go: () => setUi({ popover: 'easycon' }) },
     { l: '连接上次设备', k: '设备', go: () => { void runQuickConnect().catch((err: unknown) => toast(errorText(err), 'error')); } },
     { l: '虚拟手柄', k: '设备', go: toggleVirtualPad },
     { l: '完整日志', k: '帮助', go: () => openLog() },
@@ -1084,21 +1062,22 @@ export function CommandPalette() {
   const shown = items.filter((x) => !q || x.l.includes(q) || x.k.includes(q));
   if (!open) return null;
   return (
-    <div className="modal-mask" style={{ alignItems: 'flex-start', paddingTop: '12vh' }} onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="modal" style={{ width: 440 }}>
-        <input autoFocus className="inp" style={{ border: 0, height: 44, borderBottom: '1px solid var(--line)', borderRadius: '12px 12px 0 0', background: 'transparent', fontSize: 14, boxShadow: 'none' }} placeholder="跳转到…" value={q}
+    <div className="modal-mask cmd-mask" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="modal cmd" role="dialog" aria-modal="true" aria-label="搜索页面与操作" data-tour="command">
+        <label className="cmd-in"><I.search s={19} /><input autoFocus placeholder="搜索页面与操作" aria-label="搜索页面与操作" value={q}
           onChange={(e) => { setQ(e.target.value); setI(0); }}
           onKeyDown={(e) => {
             // 面板可能盖在弹窗上，标记已处理后同一次 Esc 不会再关下面的弹窗。
             if (e.key === 'Escape') { e.preventDefault(); close(); }
-            if (e.key === 'ArrowDown') setI((n) => Math.min(shown.length - 1, n + 1));
-            if (e.key === 'ArrowUp') setI((n) => Math.max(0, n - 1));
+            if (e.key === 'ArrowDown') { e.preventDefault(); setI((n) => Math.min(shown.length - 1, n + 1)); }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setI((n) => Math.max(0, n - 1)); }
             if (e.key === 'Enter' && shown[i]) { close(); shown[i].go(); }
-          }} />
-        <div className="menu" style={{ maxHeight: 340, overflow: 'auto' }}>
+          }} /></label>
+        <div className="menu" ref={list}>
           {shown.map((x, n) => (
-            <button key={x.l} style={n === i ? { background: 'var(--bg-3)' } : undefined} onMouseEnter={() => setI(n)} onClick={() => { close(); x.go(); }}>{x.l}<small>{x.k}</small></button>
+            <button key={x.l} className={n === i ? 'act' : ''} onMouseEnter={() => setI(n)} onClick={() => { close(); x.go(); }}>{x.l}<small>{x.k}</small></button>
           ))}
+          {!shown.length && <p className="cmd-none">没有名为「{q}」的页面或操作</p>}
         </div>
       </div>
     </div>

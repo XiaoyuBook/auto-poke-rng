@@ -7,7 +7,7 @@ import { api, setState, setUi } from '../store';
 import { Spinner } from './icons';
 
 const recipientKinds = ['user', 'group'] as const;
-const eventLabels = { onCompleted: '出闪或任务完成', onFailed: '异常停机', onStopped: '手动停止', attachImage: '附带图片' } as const;
+const eventLabels = { onCompleted: '出闪或任务完成', onFailed: '异常停机', onStopped: '手动停止', attachImage: '附带截图' } as const;
 
 function updateIndicator(settings: QqSettings) {
   setState((state) => ({ notify: { ...state.notify, qqEnabled: settings.enabled } }));
@@ -51,7 +51,7 @@ export function QqNotifyPanel({ desktop }: { desktop: boolean }) {
     setBinding(status);
     if (settings) {
       load(settings);
-      setFeedback({ ok: true, text: 'QQ 接收方已绑定。' });
+      setFeedback({ ok: true, text: '接收方已绑定。' });
     }
   };
 
@@ -99,7 +99,7 @@ export function QqNotifyPanel({ desktop }: { desktop: boolean }) {
   const runTest = (method: 'notify.testQq' | 'notify.verifyQq') => act(async () => {
     const result = await api().request(method, {});
     const sending = method === 'notify.testQq';
-    setFeedback({ ok: result.ok, text: qqResultText(result, sending ? 'QQ 测试通知已发送。' : '机器人凭据验证成功。', sending ? 'QQ 测试通知发送失败。' : '凭据验证失败。') });
+    setFeedback({ ok: result.ok, text: qqResultText(result, sending ? '测试通知已发送至 QQ。' : '机器人凭据验证通过。', sending ? '测试通知发送失败。' : '机器人凭据验证失败。') });
   });
   const openGuide = () => {
     if (!desktop) return setUi({ modal: 'guide', popover: null });
@@ -109,58 +109,62 @@ export function QqNotifyPanel({ desktop }: { desktop: boolean }) {
     });
   };
 
+  const locked = busy || pendingBinding;
   return <>
-    <div className="pop-h">QQ 机器人通知</div>
-    <div className="pop-b col" style={{ gap: 10 }} data-testid="qq-notify-panel">
+    <div className="pop-h" data-tour="notify-qq">QQ 机器人通知</div>
+    <div className="pop-b col" data-testid="qq-notify-panel">
       {draft && saved ? <>
-        <label className="chk"><input type="checkbox" checked={draft.enabled} disabled={busy || pendingBinding} onChange={(e) => set({ enabled: e.target.checked })} />启用 QQ 远程通知</label>
-        <div className="field"><label htmlFor="qq-app-id">机器人 AppID</label><input className="inp" id="qq-app-id" autoComplete="off" value={draft.appId} onChange={(e) => set({ appId: e.target.value })} disabled={busy || pendingBinding} /></div>
-        <div className="field"><label htmlFor="qq-app-secret">机器人 AppSecret</label><input className="inp" id="qq-app-secret" type="password" autoComplete="new-password" value={draft.secret ?? ''} placeholder={saved.hasSecret ? '已设置，留空保留' : '填写机器人密钥'} onChange={(e) => set({ secret: e.target.value })} disabled={busy || pendingBinding} /></div>
-        <label className="chk"><input type="checkbox" checked={draft.rememberSecret} disabled={busy || pendingBinding} onChange={(e) => set({ rememberSecret: e.target.checked })} />记住密钥</label>
-        <div className="row wrap">
-          <button className="btn sm" disabled={busy || pendingBinding || !dirty} onClick={() => void act(async () => {
-            const { secret, ...input } = draft;
-            const settings = await api().request('notify.saveQqSettings', { ...input, ...(secret?.trim() ? { secret: secret.trim() } : {}) });
-            load(settings);
-            setFeedback({ ok: true, text: '已保存 QQ 通知配置。' });
-          })}>保存 QQ 配置</button>
-          <button className="btn sm" disabled={busy || pendingBinding || dirty || !saved.appId || !saved.hasSecret} onClick={() => void runTest('notify.verifyQq')}>验证凭据</button>
-          <button className="btn link sm" disabled={busy} onClick={openGuide}>注册与绑定教程</button>
+        <label className="pop-sw"><span>启用 QQ 远程通知</span><input type="checkbox" className="switch" checked={draft.enabled} disabled={locked} onChange={(e) => set({ enabled: e.target.checked })} /></label>
+        <div className="qq-cred">
+        <div className="field"><label htmlFor="qq-app-id">机器人 AppID</label><input className="inp num" id="qq-app-id" autoComplete="off" value={draft.appId} onChange={(e) => set({ appId: e.target.value })} disabled={locked} /></div>
+        <div className="field"><label htmlFor="qq-app-secret">机器人 AppSecret</label><input className="inp" id="qq-app-secret" type="password" autoComplete="new-password" value={draft.secret ?? ''} placeholder={saved.hasSecret ? '已设置，留空则沿用' : '尚未设置'} onChange={(e) => set({ secret: e.target.value })} disabled={locked} /></div>
         </div>
+        <label className="pop-sw"><span>记住 AppSecret</span><input type="checkbox" className="switch" checked={draft.rememberSecret} disabled={locked} onChange={(e) => set({ rememberSecret: e.target.checked })} /></label>
+        <h4>接收方</h4>
         {recipientKinds.map((kind) => {
           const bound = kind === 'user' ? saved.userBound : saved.groupBound;
           const key = kind === 'user' ? 'userEnabled' : 'groupEnabled';
           const label = qqRecipientLabel[kind];
-          return <div className="row wrap" key={kind}>
-            <label className="chk"><input type="checkbox" checked={draft[key]} disabled={busy || pendingBinding || !bound} onChange={(e) => set({ [key]: e.target.checked })} />接收{label}通知</label>
-            <span className="dim" style={{ fontSize: 12 }}>{bound ? '已绑定' : '未绑定'}{kind === 'group' && saved.groupOpenidCount > 0 ? `（附加群 ${saved.groupOpenidCount}）` : ''}</span>
-            <span className="sp" />
-            <button className="btn sm" disabled={busy || pendingBinding || dirty || !saved.appId || !saved.hasSecret} onClick={() => void startBinding(kind)}>{bound ? '重新绑定' : '绑定'}{label}</button>
+          return <div className="qq-to" key={kind}>
+            <label className="chk"><input type="checkbox" checked={draft[key]} disabled={locked || !bound} onChange={(e) => set({ [key]: e.target.checked })} />{label}</label>
+            <span className="dim">{bound ? '已绑定' : '尚未绑定'}{kind === 'group' && saved.groupOpenidCount > 0 ? `，另有 ${saved.groupOpenidCount} 个群` : ''}</span>
+            <button className="btn" disabled={locked || dirty || !saved.appId || !saved.hasSecret} onClick={() => void startBinding(kind)} aria-label={`${bound ? '重新绑定' : '绑定'}${label}`}>{bound ? '重新绑定' : '绑定'}</button>
           </div>;
         })}
         {pendingBinding && <div className="callout col" role="status">
           {bindingCode ? <>
-            <span>{bindingCode.kind === 'group' ? '在目标群中 @ 机器人并发送绑定码。' : '向机器人私聊发送绑定码。'}</span>
-            {bindingCode.renewed && <span className="hint">绑定码已更新，请发送当前绑定码。</span>}
-            <div className="row wrap"><strong className="mono">{bindingCode.code}</strong><span className="dim">剩余 {bindingCode.remainingSeconds} 秒</span>
-              <button className="btn sm" disabled={busy} onClick={() => void act(async () => {
-                if (!await copyText(bindingCode.code)) throw new Error('无法复制绑定码，请手动选择复制。');
-                setFeedback({ ok: true, text: '已复制绑定码。' });
+            <span>{bindingCode.kind === 'group' ? '请在目标群中 @ 机器人，并发送以下绑定码。' : '请向机器人私聊发送以下绑定码。'}</span>
+            {bindingCode.renewed && <span>绑定码已更新，请以此码为准。</span>}
+            <div className="row wrap"><strong className="num qq-code">{bindingCode.code}</strong><span className="dim">余 {bindingCode.remainingSeconds} 秒</span>
+              <button className="btn" disabled={busy} onClick={() => void act(async () => {
+                if (!await copyText(bindingCode.code)) throw new Error('无法复制绑定码，请手动选取复制。');
+                setFeedback({ ok: true, text: '绑定码已复制。' });
               })}>复制</button></div>
           </> : <span>{binding.status === 'connecting' ? '正在连接 QQ 机器人…' : '正在读取当前绑定码…'}</span>}
-          <button className="btn sm" disabled={busy} onClick={() => void cancelBinding()}>取消绑定</button>
+          <button className="btn" disabled={busy} onClick={() => void cancelBinding()}>取消绑定</button>
         </div>}
-        <div className="row wrap">{Object.entries(eventLabels).map(([key, label]) => {
+        <h4>通知时机与内容</h4>
+        <div className="qq-when">{Object.entries(eventLabels).map(([key, label]) => {
           const field = key as keyof typeof eventLabels;
-          return <label className="chk" key={field}><input type="checkbox" checked={draft[field]} disabled={busy || pendingBinding} onChange={(e) => set({ [field]: e.target.checked })} />{label}</label>;
+          return <label className="chk" key={field}><input type="checkbox" checked={draft[field]} disabled={locked} onChange={(e) => set({ [field]: e.target.checked })} />{label}</label>;
         })}</div>
-        <button className="btn sm" disabled={busy || pendingBinding || dirty || !(saved.userEnabled && saved.userBound || saved.groupEnabled && saved.groupBound)} onClick={() => void runTest('notify.testQq')}>{busy && <Spinner />}发送 QQ 测试</button>
-        {dirty && <span className="hint">保存修改后即可验证、绑定或发送测试。</span>}
+        <div className="row wrap pop-acts">
+          <button className={'btn' + (dirty ? ' primary' : '')} disabled={locked || !dirty} onClick={() => void act(async () => {
+            const { secret, ...input } = draft;
+            const settings = await api().request('notify.saveQqSettings', { ...input, ...(secret?.trim() ? { secret: secret.trim() } : {}) });
+            load(settings);
+            setFeedback({ ok: true, text: 'QQ 通知配置已保存。' });
+          })}>保存</button>
+          <button className="btn" disabled={locked || dirty || !saved.appId || !saved.hasSecret} onClick={() => void runTest('notify.verifyQq')}>验证凭据</button>
+          <button className="btn" disabled={locked || dirty || !(saved.userEnabled && saved.userBound || saved.groupEnabled && saved.groupBound)} onClick={() => void runTest('notify.testQq')}>{busy && <Spinner />}发送测试</button>
+        </div>
+        {dirty && <p>修改须先保存，方可验证、绑定或发送测试。</p>}
         {binding?.status === 'failed' && <div className="callout warn" role="alert">{binding.error || 'QQ 绑定失败。'}</div>}
-        {binding?.status === 'cancelled' && !feedback && <span className="hint" role="status">已取消 QQ 绑定。</span>}
+        {binding?.status === 'cancelled' && !feedback && <p role="status">QQ 绑定已取消。</p>}
         {!feedback && saved.lastError && <div className="callout warn" role="alert">{saved.lastError}</div>}
-      </> : feedback ? <button className="btn sm" onClick={() => { setFeedback(null); setReload((value) => value + 1); }}>重试加载 QQ 配置</button> : <Spinner />}
-      {feedback && <div className={'callout ' + (feedback.ok ? 'good-t' : 'warn')} role={feedback.ok ? 'status' : 'alert'}>{feedback.text}</div>}
+        <button className="btn link" style={{ alignSelf: 'start' }} disabled={busy} onClick={openGuide}>注册与绑定教程</button>
+      </> : feedback ? <button className="btn" onClick={() => { setFeedback(null); setReload((value) => value + 1); }}>重新读取 QQ 配置</button> : <Spinner />}
+      {feedback && <div className={'callout ' + (feedback.ok ? 'good' : 'warn')} role={feedback.ok ? 'status' : 'alert'}>{feedback.text}</div>}
     </div>
   </>;
 }

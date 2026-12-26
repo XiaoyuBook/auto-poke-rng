@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 /** 底色：own 跟着定点目标走，mine 是玩家自己调的，其余是配好的几种。 */
 export const BASES = [
-  { id: 'own', name: '跟目标走' }, { id: 'navy', name: '深海蓝' }, { id: 'steel', name: '雾蓝' }, { id: 'cobalt', name: '钴蓝' }, { id: 'pine', name: '松林绿' },
+  { id: 'own', name: '随目标' }, { id: 'navy', name: '深海蓝' }, { id: 'steel', name: '雾蓝' }, { id: 'cobalt', name: '钴蓝' }, { id: 'pine', name: '松林绿' },
   { id: 'cocoa', name: '可可' }, { id: 'plum', name: '梅紫' }, { id: 'ink', name: '墨黑' }, { id: 'pearl', name: '珍珠白' },
 ] as const;
 export type BaseId = (typeof BASES)[number]['id'] | 'mine';

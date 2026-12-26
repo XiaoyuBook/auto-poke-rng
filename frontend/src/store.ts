@@ -520,7 +520,7 @@ async function showVirtualPad(enable: boolean) {
     const previous = state.controllerKeyboard;
     const closedRevision = padClosedRevision;
     const result = await source.request('controller.openGamepad', { enableKeyboard: enable });
-    if (!result.open) throw new Error('未能打开手柄窗口。');
+    if (!result.open) throw new Error('虚拟手柄未能打开。');
     // 用户可在浮窗刚显示时按 Esc；关闭事件优先于此前发出的开窗回执。
     if (tauriPadBackend === source && padClosedRevision === closedRevision) {
       setState(s => ({ ui: { ...s.ui, pad: true },
@@ -539,7 +539,7 @@ async function showVirtualPad(enable: boolean) {
   let opened = false;
   try {
     const result = await source.request('controller.openGamepad', {});
-    if (!result.open) throw new Error('未能打开手柄窗口。');
+    if (!result.open) throw new Error('虚拟手柄未能打开。');
     opened = true;
     if (backend !== source) return;
     const keyboard = result.keyboard ?? state.controllerKeyboard;
@@ -606,7 +606,7 @@ export function openLog(ctx?: AppState['ui']['logContext']) {
 /** 页面能处理的补齐动作：启动检查给出的，加上停机报告里的「调整判闪阈值」。 */
 type PageFix = FixAction | { kind: 'openThreshold' };
 
-/** 处理“去补齐”，itemId 为可选的预检项标识，决定打开哪个配置槽。 */
+/** 处理启动检查的「补齐」，itemId 为可选的预检项标识，决定打开哪个配置槽。 */
 export function requestFix(action: PageFix, itemId?: string) {
   if (action.kind === 'connectVideo') return setUi({ popover: 'video' });
   if (action.kind === 'connectEasyCon') return setUi({ popover: 'easycon' });
@@ -637,7 +637,7 @@ export function refreshSaves() {
 }
 /** 提交整份存档列表。后端校验通过才替换，失败时保留原列表并抛出原因。 */
 export async function saveSaves(next: TrainerSaves) {
-  if (state.savesBusy) throw new Error('上一次存档修改还在保存，请稍候再试。');
+  if (state.savesBusy) throw new Error('上次修改尚在保存，请稍候再试。');
   const from = api();
   const seq = ++savesSaveSeq;
   setState(() => ({ savesBusy: true }));
@@ -671,7 +671,7 @@ export function refreshFrlgSaves() {
 }
 /** 提交整份火红叶绿存档列表。后端校验通过才替换，失败时保留原列表并抛出原因。 */
 export async function saveFrlgSaves(next: FrlgSaves) {
-  if (state.frlgSavesBusy) throw new Error('上一次存档修改还在保存，请稍候再试。');
+  if (state.frlgSavesBusy) throw new Error('上次修改尚在保存，请稍候再试。');
   const from = api();
   const seq = ++frlgSavesSaveSeq;
   const saves = normalizeFrlgSaves(next);
@@ -706,12 +706,12 @@ function copyName(id: string, list: SeedConfig[]) {
   }
 }
 
-/** 打开配置编辑。新增时以 baseId 的当前值为起点。页面上改过、还没保存的参数一起带进弹窗，从哪个入口打开都一样。 */
+/** 打开配置编辑。新建时以 baseId 的当前值为蓝本。页面上改过、还没保存的参数一起带进弹窗，从哪个入口打开都一样。 */
 export async function beginSeedEdit(mode: 'create' | 'edit', baseId: string, scope?: string) {
   const list = state.seedConfigs.length ? state.seedConfigs : await refreshSeedConfigs();
   const base = list.find((c) => c.id === baseId);
-  if (!base) return toast(`找不到配置 ${baseId}`, 'error');
-  if (mode === 'create' && base.locked?.length) return toast('御三家专用配置不能作为新配置的起点', 'warn');
+  if (!base) return toast(`配置文件「${baseId}」不存在`, 'error');
+  if (mode === 'create' && base.locked?.length) return toast('御三家专用配置不可用作新配置的蓝本', 'warn');
   const cfg: SeedConfig = structuredClone({ ...base, ...state.seedDrafts[baseId] });
   if (mode === 'create') {
     cfg.id = copyName(base.id, list);
@@ -837,7 +837,7 @@ function releaseSnapshot(source: Backend, frame: PreviewFrame) {
     ? { snapshotId, frameId, sourceId }
     : { frameId, sourceId };
   void source.request('devices.releaseSnapshot', payload)
-    .catch(error => toast(`无法释放眼睛快照：${errorText(error)}`, 'error'));
+    .catch(error => toast(`眼睛快照释放失败：${errorText(error)}`, 'error'));
 }
 
 /** 卸载与关窗可先后发生。仅当前画布的第一次清理会向原连接归还快照。 */

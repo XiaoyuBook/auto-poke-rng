@@ -86,7 +86,7 @@ const find = (tree: ReactNode, name: string) => nodes(tree).find((node) => node.
 const text = (tree: ReactNode): string => Children.toArray(tree).map((node) => isValidElement<{ children?: ReactNode }>(node) ? text(node.props.children) : String(node)).join('');
 const button = (tree: ReactNode, name: string) => nodes(tree).find((node) => node.type === 'button' && text(node.props.children) === name)!;
 // 配置页的内容按所在位置展开，每个子组件各自保管 Hook。点哪一项就只出现哪一项，和页面上看到的一样。
-const PARTS = new Set(['HuntStage', 'EyeStage', 'ScriptStage', 'LoadError', 'TransitionPart', 'TimingStage', 'SeedStage', 'SyncRow', 'Sentence', 'SeedPick', 'SeedMatch', 'SeedParams', 'TargetPanel']);
+const PARTS = new Set(['HuntStage', 'StageSide', 'LaunchCheck', 'EyeStage', 'ScriptStage', 'SlotString', 'ScriptFiles', 'LoadError', 'TransitionPart', 'TimingStage', 'SeedStage', 'SyncRow', 'Sentence', 'SeedPick', 'SeedMatch', 'SeedParams', 'TargetPanel']);
 const stubDocument = () => Object.assign(new EventTarget(), { querySelector: () => null, body: {} });
 interface Part { node: Node; draw: ReturnType<typeof mount> }
 function openStage(props: () => Parameters<typeof HuntConfigView>[0]) {
@@ -187,24 +187,24 @@ it.each(['宽度', '高度'].flatMap((axis) => [true, false].map((more) => ({ ax
     disconnect = connectBackend(backend);
     setState(() => ({ connected: true, seedConfigs: backend.seedConfigs }));
     const cfg = readyHunt(backend);
-    const why = `眼睛模板${axis} 16 像素大于识别区域${axis} 15 像素`;
+    const why = `眼睛模板的${axis}（16 像素）大于眼睛范围的${axis}（15 像素）`;
     const checks: PreflightItem[] = [
-      { id: 'seedConfig', label: 'Seed 配置', group: 'seed', required: true, status: 'missing', why,
+      { id: 'video', label: '视频源', group: 'device', required: true, status: 'ok', why: '视频源未就绪，或已更换' },
+      { id: 'seedConfig', label: '测种配置', group: 'seed', required: true, status: 'missing', why,
         fix: { kind: 'editSeedConfig', configId: cfg.seedConfigId } },
-      { id: 'video', label: '画面', group: 'device', required: true, status: 'ok', why: '视频未就绪或已经换代' },
     ];
-    if (more) checks.push({ id: 'shiny', label: '撞闪脚本', group: 'script', required: true, status: 'missing', why: '需要脚本', detail: '脚本第一行无效' });
+    if (more) checks.push({ id: 'shiny', label: '撞闪脚本', group: 'script', required: true, status: 'missing', why: '脚本未选定或无法编译', detail: '脚本第一行无效' });
     replayHuntChecks(backend, () => checks);
-    const view = mount(() => HuntConfigView({ cfg, savedConfig: cfg, dirty: false, setCfg: vi.fn(), applySaved: vi.fn() }));
+    const view = openStage(() => ({ cfg, savedConfig: cfg, dirty: false, setCfg: vi.fn(), applySaved: vi.fn() }));
     view();
     await vi.advanceTimersByTimeAsync(300);
     const tree = view();
     const panel = find(tree, 'preflight');
     expect(text(panel)).toContain(why);
-    expect(text(panel)).not.toContain('视频未就绪');
+    expect(text(panel)).not.toContain('视频源未就绪');
     if (more) expect(text(panel)).toContain('脚本第一行无效');
     expect(text(find(tree, 'blocker'))).not.toContain(why);
-    expect(nodes(panel).find((node) => node.props['data-fix'] === 'seedConfig')?.props.children).toBe('去补齐');
+    expect(nodes(panel).find((node) => node.props['data-fix'] === 'seedConfig')?.props.children).toBe('补齐');
     expect(find(tree, 'start').props.disabled).toBe(true);
   });
 
@@ -457,7 +457,7 @@ it.each((['tid', 'transition'] as const).flatMap((kind) =>
       { configId: cfg.id, test: true, ...(kind === 'tid' ? { mode } : { seed0: 'A', seed1: 'B' }) });
     if (step === '切子页' || step === '取消' || step === '已结束') {
       push(progress);
-      expect(button(editor(), '停止测试')).toBeDefined();
+      expect(button(editor(), '停止试测')).toBeDefined();
     }
     const late = step === '迟到开始' || step === '先到进度' || step === '已结束';
     if (!late) { accept(); await pending; }
@@ -479,7 +479,7 @@ it.each((['tid', 'transition'] as const).flatMap((kind) =>
     if (stops()) expect(request).toHaveBeenCalledWith('capture.stop', { test: true });
     if (step === '切子页') {
       // 未收到终态前再切回来仍能停止，且不会把旧试测当作可取消的普通草稿。
-      expect(button(editor(), '停止测试')).toBeDefined();
+      expect(button(editor(), '停止试测')).toBeDefined();
       expect(find(editor(), 'seed-cancel').props.disabled).toBe(true);
     }
     push(step === '已结束' ? { type: 'capture.result', mode: 'seed', ok: false, message: '已停止' } : terminal);
@@ -520,14 +520,14 @@ it('试测请求失败可恢复且不会静默吞掉失败原因', async () => {
   expect(request.mock.calls.filter(([command]) => command === 'capture.start')).toHaveLength(2);
   push({ type: 'capture.progress', test: true, mode: 'seed', done: 0, total: 40 });
   request.mockRejectedValueOnce(new Error('模拟停止失败'));
-  button(editor(), '停止测试').props.onClick();
+  button(editor(), '停止试测').props.onClick();
   await vi.advanceTimersByTimeAsync(0);
   expect(getState().toasts.at(-1)?.text).toContain('模拟停止失败');
-  button(editor(), '停止测试').props.onClick();
+  button(editor(), '停止试测').props.onClick();
   expect(request.mock.calls.filter(([command]) => command === 'capture.stop')).toHaveLength(2);
 });
 
-// 原反例：打开软件后直接进 TID 页，没有别的页面替它读过列表，选好的测种配置显示成「找不到这份配置」。
+// 原反例：打开软件后直接进 TID 页，没有别的页面替它读过列表，选好的测种配置显示成「配置文件不存在」。
 // 后端重启时「会话重建」和「已连上」两个事件在同一拍里到，页面看到的连接状态没变过，也要重读。
 it.each((['定点', 'TID', '测种与校正'] as const).flatMap((name) => ['断开重连', '同一拍重建'].map((how) => ({ name, how }))))('直接打开$name页就能读到测种配置，$how后会再读一次', async ({ name, how }) => {
   const backend = new SampleBackend(), raw = backend.request.bind(backend);
@@ -539,9 +539,8 @@ it.each((['定点', 'TID', '测种与校正'] as const).flatMap((name) => ['断�
   const page = mount(() => (name === 'TID' ? TidPage() : CapturePage()));
   if (name === 'TID') { page(); await vi.advanceTimersByTimeAsync(200); }
   const config = mount(() => { const { type, props } = page() as Node; return (type as (p: Node['props']) => ReactNode)(props); });
-  const seed = mount(() => { const { type, props } = nodes(config()).find((node) => typeof node.type === 'function' && node.type.name === 'TidSeed')!; return (type as (p: Node['props']) => ReactNode)(props); });
   const cfg = readyHunt(backend);
-  const view = name === '定点' ? openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() })) : name === 'TID' ? seed : page;
+  const view = name === '定点' ? openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() })) : name === 'TID' ? config : page;
   for (const times of [1, 2]) {
     view();
     await vi.advanceTimersByTimeAsync(400);
@@ -720,7 +719,7 @@ it.each(['direct', 'preflight'] as const)('通过 %s 编辑、取消并重开普
   view.slot('transition');
   pickOf(view(), 'transition-config').props.onChange(transitionId);
   expect(pickOf(view(), 'transition-config').props.value).toBe(transitionId);
-  expect(text(find(view(), 'seed-params'))).toContain('过场后有宝可梦走动就打开，改采 20 次眨眼；关着采 7 次');
+  expect(text(find(view(), 'seed-params'))).toContain('过场后有宝可梦走动时开启，记录 20 次眨眼；关闭时记录 7 次');
   await vi.advanceTimersByTimeAsync(300);
 
   for (const [id, scope, check, testId] of [[normalId, 'hunt.seed', 'seedConfig', 'seed-config'], [transitionId, 'hunt.transition', 'transitionConfig', 'transition-config']] as const) {
@@ -763,7 +762,10 @@ it.each(['direct', 'preflight'] as const)('通过 %s 编辑、取消并重开普
   expect(missingRequired(items)).toEqual([]);
   view();
   await vi.advanceTimersByTimeAsync(300);
-  expect(text(find(view(), 'preflight'))).toContain('样例仅演示操作，实际检查以桌面端为准');
+  // 已就绪的两项写出各自选用的配置，启动前不必逐项点开核对。
+  for (const [id, name] of [['seedConfig', 'config_cave'], ['transitionConfig', 'config_transition']]) {
+    expect(text(nodes(find(view(), 'preflight')).find((node) => node.key?.endsWith(id))!)).toContain(name);
+  }
   expect(find(view(), 'start').props.disabled).toBe(false);
   const started = find(view(), 'start').props.onClick();
   await vi.advanceTimersByTimeAsync(350);
@@ -786,7 +788,7 @@ it.each(['empty', 'explicit', 'legacy'] as const)('同传旧托管表时按显�
 });
 
 // SPEC-21：搜索上限在「其他」里，清单上直接给出这个数，打开后注明从 Seed 第 0 帧起算、含两端。
-it.each([[0, '搜 0 帧'], [1, '搜 1 帧'], [100_000, '搜 10 万帧'], [1_000_000_000, '搜 100000 万帧']] as const)('搜索上限 %i 从 Seed 第 0 帧起算', (range, shown) => {
+it.each([[0, '搜索上限 0 帧'], [1, '搜索上限 1 帧'], [100_000, '搜索上限 10 万帧'], [1_000_000_000, '搜索上限 10 亿帧']] as const)('搜索上限 %i 从 Seed 第 0 帧起算', (range, shown) => {
   const cfg = { ...readyHunt(new SampleBackend()), range };
   const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
   expect(nodes(view()).some((node) => node.props.id === 'hunt-search-range')).toBe(false);
@@ -795,7 +797,7 @@ it.each([[0, '搜 0 帧'], [1, '搜 1 帧'], [100_000, '搜 10 万帧'], [1_000_
   expect(listed(tree, 'more').props['aria-expanded']).toBe(true);
   expect(nodes(tree).find((node) => node.props.id === 'hunt-search-range')!.props.value).toBe(range);
   expect(text(tree)).toContain('搜索上限');
-  expect(text(tree)).toContain('从 Seed 第 0 帧起算，包含第 0 帧和上限帧。校正后继续使用这张候选表。');
+  expect(text(tree)).toContain('自 Seed 第 0 帧起算，含首尾两帧。校正后沿用同一份候选表。');
 });
 
 // 检查没过的那一项标在清单里能改它的那一行上，点开就是要改的地方。
@@ -806,7 +808,7 @@ it.each([
   { id: 'transitionConfig', threshold: 4, escape: false, bad: 'scripts' }, { id: 'reverse', threshold: 4, escape: false, bad: 'scripts' }, { id: 'syncMode', threshold: 4, escape: false, bad: 'target' },
 ].flatMap((c) => (['missing', 'ok'] as const).filter((status) => status === 'missing' || c.bad !== 'timing' || c.id === 'delay').map((status) => ({ ...c, status }))))('检查项 $id $status（阈值 $threshold，续搜 $escape）标在 $bad 上', async ({ id, status, threshold, escape, bad }) => {
   const backend = new SampleBackend();
-  replayHuntChecks(backend, () => [{ id, label: id, group: 'target', required: true, status, why: '请检查起点、范围、循环次数或判闪阈值' }]);
+  replayHuntChecks(backend, () => [{ id, label: id, group: 'target', required: true, status, why: '请核对起点、搜索范围、运行次数与判闪阈值' }]);
   disconnect = connectBackend(backend);
   setState(() => ({ connected: true, seedConfigs: backend.seedConfigs }));
   const cfg: HuntConfig = { ...readyHunt(backend), escapeContinue: escape, shinyThresholdSec: threshold };
@@ -816,14 +818,14 @@ it.each([
   const marked = ['eye', 'scripts', 'timing', 'more'].filter((topic) => listed(view(), topic).props.className.includes('bad'));
   if (find(view(), 'change-target').props.className.includes('bad')) marked.push('target');
   expect(marked).toEqual(status === 'missing' ? [bad] : []);
-  if (bad === 'timing' && id === 'parameters') expect(text(listed(view(), 'timing'))).toContain('判闪阈值不能是 0');
+  if (bad === 'timing' && id === 'parameters') expect(text(listed(view(), 'timing'))).toContain('判闪阈值须大于 0');
 });
 
 // 清单里一项是一句话：缺的那半句单独标橙，没缺的只说例外，过场和逃跑续搜用了才提。
 it.each(Array.from({ length: 64 }, (_, i) => i))('「脚本」那句话和选了哪些脚本一致 组合 %i', async (mask) => {
   const backend = new SampleBackend(), on = (bit: number) => !!(mask & (1 << bit));
   const picked = { seed: on(0), advance: on(1), reverse: on(2), shiny: on(3), transition: on(4) }, escape = on(5);
-  replayHuntChecks(backend, () => (['seed', 'shiny'] as const).map((id) => ({ id, label: id, group: 'script' as const, required: true, status: picked[id] ? 'ok' as const : 'missing' as const, why: '还没选' })));
+  replayHuntChecks(backend, () => (['seed', 'shiny'] as const).map((id) => ({ id, label: id, group: 'script' as const, required: true, status: picked[id] ? 'ok' as const : 'missing' as const, why: '脚本未选定或无法编译' })));
   disconnect = connectBackend(backend);
   setState(() => ({ connected: true, seedConfigs: backend.seedConfigs }));
   const base = readyHunt(backend), cfg: HuntConfig = { ...base, escapeContinue: escape };
@@ -831,13 +833,13 @@ it.each(Array.from({ length: 64 }, (_, i) => i))('「脚本」那句话和选了
   const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
   view();
   await vi.advanceTimersByTimeAsync(300);
-  const item = listed(view(), 'scripts'), lost = [!picked.seed && '测种', !picked.shiny && '撞闪'].filter(Boolean);
+  const item = listed(view(), 'scripts'), lost = [!picked.seed && '测种脚本', !picked.shiny && '撞闪脚本'].filter(Boolean);
   const off = [!picked.advance && '过帧', !picked.reverse && '反查'].filter(Boolean);
-  expect(text(item)).toBe('脚本' + [lost.length && `还缺${lost.join('、')}`, picked.shiny && '撞闪用shiny用', off.length ? `没选${off.join('、')}` : '其余已选好', picked.transition && '有过场', escape && '逃跑续搜'].filter(Boolean).join('，'));
-  expect(nodes(item).filter((node) => node.props.className === 'no').map((node) => text(node).replace('，', ''))).toEqual(lost.length ? [`还缺${lost.join('、')}`] : []);
+  expect(text(item)).toBe('脚本' + [lost.length && `尚缺${lost.join('、')}`, picked.shiny && '撞闪「shiny用」', off.length ? `未启用${off.join('、')}` : '其余均已就绪', picked.transition && '含过场', escape && '逃跑续搜'].filter(Boolean).join('，'));
+  expect(nodes(item).filter((node) => node.props.className === 'no').map((node) => text(node).replace('，', ''))).toEqual(lost.length ? [`尚缺${lost.join('、')}`] : []);
 });
 
-// 原反例：选好的脚本文件被移走后，那一格写成「缺测种配置」，标题仍说正在用它。
+// 原反例：选好的脚本文件被移走后，那一格写成「尚缺测种配置」，标题仍说正在用它。
 it.each(['advance', 'shiny', 'reverse'] as const)('选好的 %s 脚本不能用时写明是哪个文件和原因', async (slot) => {
   const backend = new SampleBackend(), why = '脚本文件不存在';
   replayHuntChecks(backend, () => [{ id: slot, label: slot, group: 'script', required: true, status: 'missing', why, detail: '已移走' }]);
@@ -852,17 +854,17 @@ it.each(['advance', 'shiny', 'reverse'] as const)('选好的 %s 脚本不能用�
     view.go('scripts');
     const tree = view.slot(slot), item = nodes(tree).find((node) => node.props['data-slot'] === slot)!;
     expect(item.props.className).toContain('bad');
-    expect(text(item)).toContain(picked ? '旧脚本（不能用）' : '还没选');
+    expect(text(item)).toContain(picked ? '旧脚本（不可用）' : '尚未选择');
     expect(text(item)).not.toContain('测种配置');
     const title = text(nodes(tree).find((node) => node.type === 'h2')!);
-    expect(title).toContain(picked ? '旧脚本不能用' : '还没选');
+    expect(title).toContain(picked ? '「旧脚本」不可用' : '尚未选择');
     expect(text(tree).includes('已移走')).toBe(true);
   }
 });
 
-// SPEC-15：开始只看这次要用的测种配置。原反例：过场脚本已经换成「不用」，过场配置里没填好的时间延迟仍挡住开始，而且看不到是哪里的问题。
+// SPEC-15：开始只看这次要用的测种配置。原反例：过场脚本已经换成「不使用」，过场配置里没填好的时间延迟仍挡住开始，而且看不到是哪里的问题。
 // SPEC-02：预留是 0 时选了脚本也不过场，过场配置同样用不上。
-it.each((['不用', '预留 0', '要过场'] as const).flatMap((via) => ['normal', 'transition', 'unused', ''].map((which) => ({ via, which }))))('过场脚本 $via，$which 的时间延迟没填好', async ({ via, which }) => {
+it.each((['不使用', '预留 0', '要过场'] as const).flatMap((via) => ['normal', 'transition', 'unused', ''].map((which) => ({ via, which }))))('过场脚本 $via，$which 的时间延迟没填好', async ({ via, which }) => {
   const transition = via === '要过场';
   const backend = new SampleBackend(), order: string[] = [], raw = backend.request.bind(backend);
   vi.spyOn(backend, 'request').mockImplementation(async (command, payload) => {
@@ -875,7 +877,7 @@ it.each((['不用', '预留 0', '要过场'] as const).flatMap((via) => ['normal
   setState(() => ({ connected: true, seedConfigs: structuredClone(backend.seedConfigs), devices: backend.devices }));
   const ids: Record<string, string> = { normal: 'config_cave.json', transition: 'config_transition.json', unused: 'config_bebe.json' };
   const cfg: HuntConfig = { ...readyHunt(backend), seedConfigId: ids.normal, transitionConfigId: ids.transition, transitionReserve: via === '预留 0' ? 0 : 500_000 };
-  cfg.scripts = { ...cfg.scripts, transition: via === '不用' ? null : '达克莱伊过场.txt' };
+  cfg.scripts = { ...cfg.scripts, transition: via === '不使用' ? null : '达克莱伊过场.txt' };
   for (const [key, id] of Object.entries(ids)) {
     const c = getState().seedConfigs.find((item) => item.id === id)!;
     editSeedDraft(c, key === which ? { advanced: { ...c.advanced, timeDelay: NaN } } : { npc: c.npc + 1 });
@@ -885,7 +887,7 @@ it.each((['不用', '预留 0', '要过场'] as const).flatMap((via) => ['normal
   await vi.advanceTimersByTimeAsync(300);
   const used = ['normal', ...(transition ? ['transition'] : [])], blocked = used.includes(which);
   expect(find(view(), 'start').props.disabled).toBe(blocked);
-  for (const [key, topic, words] of [['normal', 'eye', '时间延迟没填好'], ['transition', 'scripts', '过场的时间延迟']] as const) {
+  for (const [key, topic, words] of [['normal', 'eye', '时间延迟无效'], ['transition', 'scripts', '过场的时间延迟']] as const) {
     const item = listed(view(), topic), on = blocked && which === key;
     expect(item.props.className.includes('bad'), topic).toBe(on);
     expect(text(item).includes(words), topic).toBe(on);
@@ -927,13 +929,13 @@ it.each([1, 17, 20261224])('粘贴的 Seed 带前缀、空格或小写时十六�
   expect(cleanSeed('0x1234567890ABCDEF99')).toBe('1234567890ABCDEF');
 });
 
-// 测种脚本只在从它开始时必选。其余槽除了撞闪都能退回「不用」，原反例：测种脚本选过以后清不掉。
-it.each((['seed', 'advance', 'shiny', 'reverse'] as const).flatMap((slot) => (['script', 'capture', 'correction'] as const).map((start) => ({ slot, start }))))('起点 $start 时 $slot 脚本能不能退回「不用」', ({ slot, start }) => {
+// 测种脚本只在从它开始时必选。其余槽除了撞闪都能退回「不使用」，原反例：测种脚本选过以后清不掉。
+it.each((['seed', 'advance', 'shiny', 'reverse'] as const).flatMap((slot) => (['script', 'capture', 'correction'] as const).map((start) => ({ slot, start }))))('起点 $start 时 $slot 脚本能不能退回「不使用」', ({ slot, start }) => {
   const cfg: HuntConfig = { ...readyHunt(new SampleBackend()), start };
   cfg.scripts = { ...cfg.scripts, [slot]: '某个脚本.txt' };
   const setCfg = vi.fn(), view = openStage(() => ({ cfg, savedConfig: cfg, setCfg, dirty: false, applySaved: vi.fn() }));
   view.go('scripts');
-  const none = button(view.slot(slot), '不用'), free = slot !== 'shiny' && !(slot === 'seed' && start === 'script');
+  const none = button(view.slot(slot), '不使用'), free = slot !== 'shiny' && !(slot === 'seed' && start === 'script');
   expect(!!none).toBe(free);
   if (!free) return;
   none.props.onClick();
@@ -965,7 +967,7 @@ it.each(['delay-num', 'shiny-num'].flatMap((id) => [3, 8, 20261224].map((seed) =
   }
 });
 
-// 原反例：脚本列表还没读回来就写「没有名字里带「」的脚本」，读失败也没有原因和重试。
+// 原反例：脚本列表还没读回来就写「没有名称含「」的脚本」，读失败也没有原因和重试。
 it('脚本列表读取中、失败、重试和重新连上时各说各的，每次切到「脚本」都重读', async () => {
   const backend = new SampleBackend(), raw = backend.request.bind(backend), files = await settle(raw('scripts.list', {}));
   let mode: 'wait' | 'fail' | 'ok' = 'wait', reads = 0, release = () => {};
@@ -983,7 +985,7 @@ it('脚本列表读取中、失败、重试和重新连上时各说各的，每�
   view.go('scripts');
   const panel = () => text(find(view(), 'stage-scripts'));
   expect(panel()).toContain('正在读取脚本…');
-  expect(panel()).not.toContain('没有名字里带');
+  expect(panel()).not.toContain('没有名称含');
   release();
   await vi.advanceTimersByTimeAsync(0);
   expect(panel()).not.toContain('正在读取脚本…');
@@ -993,16 +995,16 @@ it('脚本列表读取中、失败、重试和重新连上时各说各的，每�
   view.go('scripts');
   await vi.advanceTimersByTimeAsync(0);
   expect(reads).toBeGreaterThan(before);
-  expect(panel()).toContain('脚本列表没读到：脚本目录打不开');
+  expect(panel()).toContain('脚本列表读取失败：脚本目录打不开');
   // 过场那一格同样给出原因和重试，读不到时不把选好的脚本说成找不到。
   view.slot('transition');
-  expect(panel()).toContain('脚本列表没读到：脚本目录打不开');
+  expect(panel()).toContain('脚本列表读取失败：脚本目录打不开');
   expect(JSON.stringify(pickOf(view(), 'pick-transition').props.options)).not.toContain('未找到');
   mode = 'ok';
   button(view(), '重试').props.onClick();
   view();
   await vi.advanceTimersByTimeAsync(0);
-  expect(panel()).not.toContain('没读到');
+  expect(panel()).not.toContain('读取失败');
   const again = reads;
   emit({ type: 'sync.reset' });
   emit({ type: 'hello', sample: false } as BackendEvent);
@@ -1065,7 +1067,7 @@ it.each([false, true])('空逃跑槽不标为必需，反查脚本已选 %s', (r
   const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
   view.go('scripts');
   const tree = view.slot('escape');
-  expect(text(tree)).toContain('没选逃跑脚本时，没出闪按反查脚本收尾。');
+  expect(text(tree)).toContain('不选则未出闪时以反查脚本收尾。');
   expect(nodes(tree).find((node) => node.props['data-slot'] === 'escape')!.props.className).not.toContain('bad');
   expect(find(tree, 'start').props.title).toBeUndefined();
 });
@@ -1080,9 +1082,9 @@ it.each((['off', 'noSync', 'sync'] as const).flatMap((syncMode) => [false, true]
     const tree = view(), words = text(tree), visible = !starterAuto && syncMode !== 'off';
     expect(nodes(tree).some((node) => node.props.id === 'hunt-sync-mode')).toBe(!starterAuto);
     expect(nodes(tree).some((node) => node.props['aria-label'] === '同步性格')).toBe(visible);
-    for (const part of ['重开后以此为准', '$精灵切换开关 = 1', '_瞬移精灵槽位']) expect(words.includes(part), part).toBe(!starterAuto);
-    expect(nodes(tree).filter((node) => node.props.className === 'hs-cond').some((node) => text(node).startsWith(syncMode === 'sync' ? '队首同步' : '队首普通精灵，双表'))).toBe(visible);
-    expect(words.includes('旧版的同步脚本还留在配置文件里')).toBe(!starterAuto && legacy);
+    for (const part of ['游戏重开后以此为准', '$精灵切换开关 = 1', '_瞬移精灵槽位']) expect(words.includes(part), part).toBe(!starterAuto);
+    expect(nodes(tree).filter((node) => node.props.className === 'hs-cond').some((node) => text(node).startsWith(syncMode === 'sync' ? '队首同步特性（尚未选择性格）' : '队首为普通特性，双表查询'))).toBe(visible);
+    expect(words.includes('配置文件中仍留有旧版同步脚本')).toBe(!starterAuto && legacy);
     const slots = nodes(view.go('scripts')).flatMap((node) => node.props['data-slot'] ?? []);
     expect(slots).toEqual(starterAuto ? [] : ['seed', 'advance', 'transition', 'shiny', 'reverse', 'escape']);
     expect(text(view())).not.toMatch(/old-(switch|shiny)/);
@@ -1095,7 +1097,7 @@ it.each([false, true].flatMap((starterAuto) => [false, true].map((enabled) => ({
     Object.assign(cfg, { starterAuto, autoRecordOnShiny: enabled, target: { ...cfg.target, species: 393 } });
     const setCfg = vi.fn();
     const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg, dirty: false, applySaved: vi.fn() }));
-    expect(text(listed(view(), 'more'))).toContain(enabled ? '出闪录像' : '出闪不录像');
+    expect(text(listed(view(), 'more'))).toContain(enabled ? '出闪自动录像' : '出闪不录像');
     const inputs = nodes(view.go('more')).filter((node) => node.props.id === 'hunt-auto-record-on-shiny');
     expect(inputs.map((node) => node.props.checked)).toEqual([enabled]);
     inputs[0].props.onChange({ target: { checked: !enabled } });
@@ -1138,13 +1140,13 @@ it.each([
   expect(setCfg).toHaveBeenCalledWith(expect.objectContaining({
     shinyThresholdSec: managed ? 4.5 : 6.5, starterShinyThresholdSec: managed ? 6.5 : 5.5,
   }));
-  expect(text(tree)).toContain(`${battle ? '从放出精灵到出现战斗按钮' : '两段出场文字'}隔满这么久就停机`);
-  expect(text(tree).includes('填 0 不判')).toBe(!managed);
-  expect(text(listed(tree, 'timing'))).toContain(`满 ${managed ? '5.50' : '4.50'} 秒算出闪`);
+  expect(text(tree)).toContain(`${battle ? '自放出宝可梦至战斗按钮出现' : '两段出场文字'}的间隔达到此值即停机`);
+  expect(text(tree).includes('设为 0 则关闭')).toBe(!managed);
+  expect(text(listed(tree, 'timing'))).toContain(`判闪阈值 ${managed ? '5.50' : '4.50'} 秒`);
   if (!managed) {
     cfg.shinyThresholdSec = 0;
-    expect(text(find(view(), 'stage-timing'))).toContain('不自动判闪');
-    expect(text(listed(view(), 'timing'))).toContain('不自动判闪');
+    expect(text(find(view(), 'stage-timing'))).toContain('自动判闪已关闭');
+    expect(text(listed(view(), 'timing'))).toContain('自动判闪已关闭');
   }
 });
 
@@ -1164,7 +1166,7 @@ it.each([
   const request = vi.fn(async (command: string) => command === 'records.rounds' ? [record] : []);
   disconnect = connectBackend({ request: request as never, subscribe: () => () => {} });
   setState(() => ({ connected: true }));
-  const label = outcome === 'unknown' ? '未判定／待人工核对' : '未出闪';
+  const label = outcome === 'unknown' ? '未判定，待人工核对' : '未出闪';
   expect(OUTCOME[outcome].l).toBe(label);
   expect(OUTCOME.unknown.tone).not.toBe(OUTCOME.notShiny.tone);
   const page = RecordsPage() as Node;
@@ -1225,7 +1227,7 @@ it.each([-1, -0.01, 0, 0.25, 1000, Number.NaN, Number.POSITIVE_INFINITY])('时�
   expect(getState().seedEdit?.cfg.advanced).toMatchObject({ timeDelay, timelineNpc: base.advanced.timelineNpc });
   const request = backend.request('config.saveSeed', { config, mode: 'update' });
   const check = valid ? expect(request).resolves.toMatchObject({ advanced: { timeDelay, timelineNpc: -1 } })
-    : expect(request).rejects.toThrow('时间延迟必须为非负有限秒数');
+    : expect(request).rejects.toThrow('时间延迟须为不小于 0 的秒数。');
   await vi.advanceTimersByTimeAsync(160);
   await check;
 });
@@ -1287,7 +1289,7 @@ it.each([[387, 390, 393, 493, 387], [393, 493, 390, 387, 393]].map((sequence) =>
     const display: Record<number, number> = { 387: 71, 390: 73, 393: 77, 493: 101 };
     // 夹具刻意让有效估算与配置默认值不同，检查表单实际消费预检响应。
     replayHuntChecks(backend, (config) => [{
-      id: 'delay', group: 'target', label: 'Delay 策略', status: 'ok', required: true,
+      id: 'delay', group: 'target', label: 'delay 策略', status: 'ok', required: true,
       delay: { ...saved.delay, strategy: 'last', nextEstimate: display[config.target.species] },
     }]);
     disconnect = connectBackend(backend);
@@ -1408,8 +1410,8 @@ it.each([false, true].flatMap((starter) => [387, 393].map((running) => ({ starte
   Object.assign(before, { target: { species: 387, groups: [{}] }, starterAuto: starter });
   const same = running === 387, delay = { ...before.delay, strategy: 'fixed' as const, base: 9, nextEstimate: 9 };
   const cases: [Partial<HuntConfig>, 'next' | 'restart', string][] = [
-    [{ target: { species: 387, groups: [{ shiny: 'star' }] } }, same ? 'next' : 'restart', same ? '目标条件' : '目标精灵'],
-    [{ target: { species: 493, groups: [{}] } }, 'restart', '目标精灵'],
+    [{ target: { species: 387, groups: [{ shiny: 'star' }] } }, same ? 'next' : 'restart', same ? '目标条件' : '目标宝可梦'],
+    [{ target: { species: 493, groups: [{}] } }, 'restart', '目标宝可梦'],
     [{ shinyThresholdSec: 8 }, starter ? 'restart' : 'next', '判闪阈值'],
     [{ starterShinyThresholdSec: 8 }, starter ? 'next' : 'restart', '判闪阈值'],
     [{ delaysBySpecies: { 387: delay } }, same && !starter ? 'next' : 'restart', 'delay'],
@@ -1417,7 +1419,7 @@ it.each([false, true].flatMap((starter) => [387, 393].map((running) => ({ starte
     [{ scripts: { ...before.scripts, shiny: '别的.txt' } }, 'restart', '脚本'],
     [{ seedConfigId: 'other.json' }, 'restart', '测种配置'],
     [{ range: 3 }, 'restart', '搜索与校正'],
-    [{ loop: { kind: 'infinite' } }, 'restart', '循环次数'],
+    [{ loop: { kind: 'infinite' } }, 'restart', '运行次数'],
     [{ escapeContinue: true }, 'restart', '逃跑续搜'],
     [{ autoRecordOnShiny: false }, 'restart', '出闪录像'],
   ];
@@ -1438,12 +1440,12 @@ it.each([false, true].flatMap((escape) => [false, true].flatMap((starter) => [0,
     const view = openStage(() => ({ cfg: { ...saved, shinyThresholdSec: threshold }, savedConfig: saved, dirty: true, setCfg: vi.fn(), applySaved, run }));
     const blocked = escape && !starter && threshold === 0;
     expect(find(view(), 'save-config').props.disabled).toBe(blocked);
-    expect(text(view()).includes('这次开着逃跑续搜，判闪阈值不能是 0')).toBe(blocked);
+    expect(text(view()).includes('本次运行已开启逃跑续搜，判闪阈值须大于 0')).toBe(blocked);
     await settle(find(view(), 'save-config').props.onClick());
     expect(request.mock.calls.some(([cmd]) => cmd === 'hunt.saveConfig')).toBe(!blocked);
     expect(applySaved).toHaveBeenCalledTimes(blocked ? 0 : 1);
     expect(find(view(), 'start')).toBeUndefined();
-    expect(text(find(view(), 'to-run'))).toContain('回到运行页');
+    expect(text(find(view(), 'to-run'))).toContain('返回运行页');
   });
 
 // SPEC-15/9C：运行读的是磁盘上的测种配置。页面上改过的参数在启动前写回文件；写不进去就不启动，启动被拒时任务配置仍是草稿。
@@ -1674,7 +1676,7 @@ it('换精灵后留下的不可能取值仍然显示并标出，可以取消', (
 const CHECK_CASES = [5, 17, 20261218].flatMap((seed) => {
   let x = seed;
   const r = () => (x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 2 ** 32;
-  const labels = ['撞闪脚本', 'Seed 配置', '画面', '伊机控', '测种脚本'];
+  const labels = ['撞闪脚本', '测种配置', '视频源', '伊机控', '测种脚本'];
   return Array.from({ length: 8 }, (_, i) => ({
     seed, i,
     checks: Array.from({ length: i === 0 ? 0 : Math.floor(r() * 5) }, (_, k): PreflightItem => {
@@ -1705,7 +1707,7 @@ it.each(CHECK_CASES)('启动检查区始终有行，按钮名称含可见文字�
   const miss = missingRequired(checks);
   const fix = find(tree, 'blocker-fix');
   if (miss.length === 1) {
-    expect(fix.props['aria-label']).toBe(`去补齐：${miss[0].label}`);
+    expect(fix.props['aria-label']).toBe(`补齐：${miss[0].label}`);
     expect(fix.props['aria-label']).toContain(text(fix.props.children));
   } else expect(fix).toBeUndefined();
 });
@@ -1727,15 +1729,13 @@ it('起点按钮组总包含当前起点，托管时只在已选中时列出「�
 
 // 启动检查浮层无论悬停展开还是点击固定，Esc 都能收起。原反例：只靠悬停展开时按 Esc 没有反应。
 it.each([{ ways: ['hover'] }, { ways: ['pin'] }, { ways: ['hover', 'pin'] }])('启动检查浮层经 $ways 展开后按 Esc 收起', ({ ways }) => {
-  const doc = new EventTarget();
-  vi.stubGlobal('document', doc);
   const cfg = readyHunt(new SampleBackend());
-  const view = mount(() => HuntConfigView({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
+  const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
   const check = () => find(view(), 'launch-check').props;
   if (ways.includes('hover')) nodes(view()).find((node) => node.props.onPointerEnter && String(node.props.className).startsWith('ab-check'))!.props.onPointerEnter();
   if (ways.includes('pin')) check().onClick();
   expect(check()['aria-expanded']).toBe(true);
-  doc.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+  document.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
   expect(check()['aria-expanded']).toBe(false);
   expect(check()['aria-pressed']).toBe(false);
 });

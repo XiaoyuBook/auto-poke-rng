@@ -195,7 +195,7 @@ it.each([true, false])('Tauri 切换页面、浮层与框选时保留键盘状�
 });
 
 it.each([true, false].flatMap(tauri => [true, false].map(enabled => ({ tauri, enabled }))))(
-  '改键面板仅在 Tauri 控制态需要玩家显式切换到待机 tauri=$tauri enabled=$enabled', async ({ tauri, enabled }) => {
+  '改键面板仅在 Tauri 控制态需要玩家显式转入待机 tauri=$tauri enabled=$enabled', async ({ tauri, enabled }) => {
     const original = getState();
     hooks.tauri = tauri;
     hooks.mounting = false;
@@ -204,7 +204,7 @@ it.each([true, false].flatMap(tauri => [true, false].map(enabled => ({ tauri, en
     const off = connectBackend({ request, subscribe: () => () => {} }, { mainTauriWindow: tauri });
     try {
       setState(s => ({ connected: true, controllerKeyboard: { enabled, available: true }, ui: { ...s.ui, modal: 'keymap' } }));
-      const standby = () => findNode(KeymapModal(), props => props['aria-label'] === '切换到待机');
+      const standby = () => findNode(KeymapModal(), props => props['aria-label'] === '转入待机');
       const button = standby();
       expect(Boolean(button)).toBe(tauri && enabled);
       expect(request).not.toHaveBeenCalled();

@@ -73,7 +73,7 @@ describe('任务受理与取消', () => {
     await first;
     const draft = { ...original, targets: stage === 'busy' ? [456789] : [] };
     const failed = expect(backend.request('tid.start', { config: draft })).rejects.toThrow(
-      stage === 'busy' ? '已有任务正在运行' : '启动条件未满足',
+      stage === 'busy' ? '已有任务正在运行' : '启动条件尚未齐备',
     );
     await Promise.all([failed, vi.advanceTimersByTimeAsync(150)]);
     expect(backend.tid).toEqual(original);

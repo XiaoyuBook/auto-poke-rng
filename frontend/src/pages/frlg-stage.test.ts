@@ -104,7 +104,7 @@ describe('火叶页面走到哪一幕', () => {
           expect(!!page.find('frlg-close'), at).toBe(view === 'ended');
           checked++;
         }
-        expect(page.texts()).toContain({ idle: '脚本结束了', error: '脚本出错了', stopped: '已停止' }[ending]);
+        expect(page.texts()).toContain({ idle: '脚本已结束', error: '脚本出错', stopped: '已停止' }[ending]);
         await page.click('frlg-close');
         expect(frlgView(getState())).toBe('config');
         expect(page.main()).toEqual(['frlg-run']);
@@ -146,7 +146,7 @@ describe('火叶页面走到哪一幕', () => {
       expect(page.texts()).toContain(seed);
       await page.script({ status: 'running', canPause: false });
       expect(page.texts()).not.toContain(seed);
-      expect(page.texts()).toContain('这次运行不是在这里启动的，没有方案信息。');
+      expect(page.texts()).toContain('本次运行并非由此页启动，故无方案信息。');
       expect(page.main()).toEqual(['frlg-stop']);
     } finally { await page.close(); }
   });
@@ -216,7 +216,7 @@ describe('火叶页面走到哪一幕', () => {
       }
       expect([...steps]).toEqual(['open', 'wait', 'catch', 'check']);
       await page.script({});
-      expect(page.texts()).toEqual(expect.arrayContaining(['抓到了', '第 5 轮：Seed 和帧都对上了', '命中目标，停下来了']));
+      expect(page.texts()).toEqual(expect.arrayContaining(['命中目标', '第 5 轮：Seed 与帧均命中', '命中目标，已停止']));
       expect(page.find('frlg-again')).toBeUndefined();
       expect(page.texts().some((t) => t.includes('FRLG_STAGE'))).toBe(false);
       await page.click('frlg-close');
@@ -224,8 +224,8 @@ describe('火叶页面走到哪一幕', () => {
     } finally { await page.close(); }
   });
 
-  it('再次开始、脚本还没说话时按开跑前显示：不带出上一次的轮次和结果，也不说认不出进度；真说了读不懂的话才退回看日志', async () => {
-    const page = await open(), lost = '认不出脚本的进度，看右边的日志。';
+  it('再次开始、脚本尚无日志时按准备阶段显示：不带出上一次的轮次和结果，也不说未能识别进度；真有读不懂的日志才退回看日志', async () => {
+    const page = await open(), lost = '未能识别脚本进度，请查看右侧日志。';
     const go = async () => {
       await page.click('frlg-run');
       await page.script({ status: 'running', canPause: false });
@@ -238,20 +238,20 @@ describe('火叶页面走到哪一幕', () => {
       for (const beat of sampleFrlgRun(true)) if (beat.say.length) await page.say(...beat.say);
       expect(page.count('data-age')).toBeGreaterThan(0);
       await page.script({});
-      expect(page.texts()).toContain('抓到了');
+      expect(page.texts()).toContain('命中目标');
       await page.click('frlg-close');
 
       await go();
-      // 脚本开头先打空行和分隔线，不算说话。
+      // 脚本开头先打空行和分隔线，不算日志。
       for (const text of [undefined, '', '========================']) {
         if (text !== undefined) await page.say(text);
-        expect(page.texts(), text).toContain('开跑前');
+        expect(page.texts(), text).toContain('准备阶段');
         expect(page.texts(), text).not.toContain(lost);
         expect(page.count('data-age'), text).toBe(0);
       }
       await page.script({ status: 'error', error: { line: 1, file: 'main.ecs', message: '视频断开' } });
-      expect(page.texts()).toEqual(expect.arrayContaining(['脚本出错了', '视频断开', '还没跑到第 1 轮']));
-      expect(page.texts()).not.toContain('抓到了');
+      expect(page.texts()).toEqual(expect.arrayContaining(['脚本出错', '视频断开', '尚未进入第 1 轮']));
+      expect(page.texts()).not.toContain('命中目标');
       await page.click('frlg-close');
 
       await go();
@@ -285,6 +285,67 @@ describe('火叶页面走到哪一幕', () => {
     }
   });
 
+  it('选项读取失败可重新读取：每次只发一次请求，读到后即可搜索', async () => {
+    const page = await open(SAMPLE_FRLG_SETTINGS, Promise.reject(new Error('资源包不完整')));
+    // 存档列表也要读一次选项，只看按下以后多出来的。
+    const asked = () => page.request.mock.calls.filter(([command]) => command === 'frlg.options').length;
+    try {
+      for (const n of [1, 2, 3]) {
+        const before = asked();
+        expect(page.texts()).toEqual(expect.arrayContaining(['资源包不完整', '重新读取']));
+        expect(page.main()).toEqual([]);
+        if (n === 3) page.request.mockImplementation((command: string) => Promise.resolve(command === 'frlg.options' ? sampleFrlgOptions() : command === 'frlg.settings' ? SAMPLE_FRLG_SETTINGS : {}));
+        await page.press('重新读取');
+        expect(asked()).toBe(before + 1);
+      }
+      expect(page.texts()).not.toContain('重新读取');
+      expect(page.main()).toEqual(['frlg-plan']);
+    } finally { await page.close(); }
+  });
+
+  // 后端把不能运行的原因同时写进路线、运行支持和提醒；原文是给开发者看的说法。
+  it.each([
+    ['2.0 主脚本明确暂不支持碎岩；只允许搜索，不开放自动运行。', '碎岩遭遇仅能搜索方案，暂不能自动运行。'],
+    ['2.0 未把狩猎区冲浪列入已声明范围；只允许生成计划，不开放运行。', '狩猎区冲浪仅能生成方案，暂不能自动运行。'],
+    ['后端新增的一句说明', '后端新增的一句说明'],
+  ])('方案面板与主按钮下方都用界面用语，同一个原因只写一遍：%s', async (raw, said) => {
+    const page = await open(), usual = page.request.getMockImplementation()!;
+    page.request.mockImplementation(async (command, payload) => {
+      const reply = await usual(command, payload);
+      if (command !== 'frlg.plan') return reply;
+      const plan = reply as ReturnType<typeof sampleFrlgPlan>;
+      return { ...plan, route_support: { level: 'unsupported', summary: raw, can_start: false }, runSupport: { ...plan.runSupport, canRun: false, reason: raw }, warnings: [raw, ...plan.warnings] };
+    });
+    try {
+      await page.click('frlg-plan');
+      expect(page.texts().filter((text) => text === said), '主按钮下方').toHaveLength(1);
+      await page.pick('plan');
+      expect(page.texts().filter((text) => text === said), '方案面板').toHaveLength(1);
+      if (raw !== said) expect(page.texts().join('\n')).not.toContain(raw);
+      expect(page.texts().join('\n')).toContain('已自动选定 Seed 模式 2。');
+    } finally { await page.close(); }
+  });
+
+  it('搜索、启动和运行出错的说明都用界面用语', async () => {
+    const page = await open(), usual = page.request.getMockImplementation()!;
+    try {
+      page.request.mockImplementation((command, payload) => (command === 'frlg.plan' ? Promise.reject(new Error('找到了 1204 个个体结果，但没有初始 Seed 方案落在 Advance 3000-50000')) : usual(command, payload)));
+      await page.click('frlg-plan');
+      expect(page.texts()).toContain('符合条件的个体共 1\u2009204 个，但第 3\u2009000 至 50\u2009000 帧之内均无法抵达，请放宽帧数范围后重新搜索。');
+      page.request.mockImplementation(usual);
+      await page.click('frlg-plan');
+      await page.click('frlg-run');
+      await act(async () => page.runs.pop()!.reject(new Error('目标帧低于反查下界 100')));
+      expect(page.texts()).toContain('目标帧低于 100，无法反查，请调高最小帧数后重新搜索。');
+      await page.click('frlg-run');
+      await page.script({ status: 'running', canPause: false });
+      await act(async () => page.runs.pop()!.resolve({ project: 'x' }));
+      await page.script({ status: 'error', error: { line: 1, file: 'main.ecs', message: '当前设备实测固定耗时超过目标帧预算' } });
+      // 结果页的长句按分句折行，文字分在几个节点里。
+      expect(page.texts().join('')).toContain('按本机实测，固定操作的用时已超出目标帧，请选择更靠后的目标帧。');
+    } finally { await page.close(); }
+  });
+
   /** 原生校准的一段输出，来源是火叶。 */
   const nativeSay = async (page: Page, ...texts: string[]) => page.say(...texts.map((text) => ({ text, source: 'frlg' as const })));
   const nativeRun = async () => {
@@ -298,7 +359,7 @@ describe('火叶页面走到哪一幕', () => {
     return page;
   };
 
-  it('原生校准连续跑到对上：四步都走到，每轮一颗球，最后是抓到了；不给「再来一次」', async () => {
+  it('原生校准连续运行至命中：四步都走到，每轮一颗球，最后是命中目标；不给「再次运行」', async () => {
     const page = await nativeRun();
     try {
       expect(page.request.mock.calls.filter(([name]) => name === 'frlg.run').at(-1)![1]).toMatchObject({ nativeCalibration: true, packageDir: '' });
@@ -310,20 +371,20 @@ describe('火叶页面走到哪一幕', () => {
       expect([...steps]).toEqual(['open', 'wait', 'catch', 'check']);
       expect(page.count('data-age')).toBe(4);
       await page.script({});
-      expect(page.texts()).toEqual(expect.arrayContaining(['抓到了', '第 5 轮：Seed 和帧都对上了']));
+      expect(page.texts()).toEqual(expect.arrayContaining(['命中目标', '第 5 轮：Seed 与帧均命中']));
       expect(page.find('frlg-again')).toBeUndefined();
       expect(page.texts().some((t) => /原生第|初始化|索引偏差|能力值 \[/.test(t))).toBe(false);
     } finally { await page.close(); }
   });
 
-  // 闪光还在战斗里时，「再来一次」会从 HOME 重开，把它丢掉。
+  // 闪光还在战斗里时，「再次运行」会从 HOME 重启游戏，把它丢掉。
   it.each([
-    ['目标在战斗里', ['原生校准在Mewtwo 精灵图检测到闪光，保留现场'], ['出闪了', '接下来由你来抓。'], ['抓到了']],
-    ['别的精灵在战斗里', ['原生校准在Rattata 精灵图检测到闪光，保留现场'], ['遇到闪光', '小拉达'], ['出闪了', '抓到了']],
-    ['别的精灵，只看时差', ['精灵和名称一致，Rattata（19）', '原生校准在战斗时差检测到闪光，保留现场'], ['遇到闪光', '小拉达'], ['出闪了']],
-    ['目标在能力页', ['精灵和名称一致，Mewtwo（150）', '原生校准在能力页检测到闪光，保留现场'], ['出闪了', '记得回游戏里存档。'], ['接下来由你来抓。']],
-    ['按 ID 推算', ['精灵和名称一致，Mewtwo（150）', '按表里 ID 复算候选含闪光，保留现场', '首轮校准完成，结果已写入 result.json'], ['可能出闪了'], ['抓到了', '校准跑完了']],
-  ])('原生校准遇闪：%s，说清是谁、抓没抓，不给「再来一次」', async (_, say, shown, hidden) => {
+    ['目标在战斗里', ['原生校准在Mewtwo 精灵图检测到闪光，保留现场'], ['出闪', '请自行捕捉。'], ['命中目标']],
+    ['别的宝可梦在战斗里', ['原生校准在Rattata 精灵图检测到闪光，保留现场'], ['遇到闪光', '小拉达'], ['出闪', '命中目标']],
+    ['别的宝可梦，只看时差', ['精灵和名称一致，Rattata（19）', '原生校准在战斗时差检测到闪光，保留现场'], ['遇到闪光', '小拉达'], ['出闪']],
+    ['目标在能力页', ['精灵和名称一致，Mewtwo（150）', '原生校准在能力页检测到闪光，保留现场'], ['出闪', '请于游戏内保存进度。'], ['请自行捕捉。']],
+    ['按 ID 推算', ['精灵和名称一致，Mewtwo（150）', '按表里 ID 复算候选含闪光，保留现场', '首轮校准完成，结果已写入 result.json'], ['疑似出闪'], ['命中目标', '校准已完成']],
+  ])('原生校准遇闪：%s，说清是谁、是否已捕捉，不给「再次运行」', async (_, say, shown, hidden) => {
     const page = await nativeRun();
     try {
       await nativeSay(page, '原生第 0 轮，模式 0，Seed 7422，请求 1 ms', '原生第 1 轮，模式 0，Seed 7422，请求 1 ms', ...say);
@@ -335,14 +396,14 @@ describe('火叶页面走到哪一幕', () => {
     } finally { await page.close(); }
   });
 
-  it('原生校准按选好的轮数跑完、反查有多解、出错和手动停止，各说各的，都能再来一次', async () => {
+  it('原生校准按选好的轮数跑完、反查有多解、出错和手动停止，各有说明，都能再次运行', async () => {
     const rounds = ['原生第 0 轮，模式 0，Seed 7422，请求 1 ms', '原生第 1 轮，模式 0，Seed 7422，请求 1 ms'], done = '首轮校准完成，结果已写入 result.json';
     const drop = '反查 Seed 9748 / 25932，索引偏差 -2，帧偏差 +14，IV [1, 2, 3, 4, 5, 6]';
     for (const [say, stopping, title] of [
-      [['原生反查 1 个候选，耗时 9 微秒', drop, '校正后预计等待 1 ms，TV 0，F2 1，菜单 false', done], false, '校准跑完了'],
+      [['原生反查 1 个候选，耗时 9 微秒', drop, '校正后预计等待 1 ms，TV 0，F2 1，菜单 false', done], false, '校准已完成'],
       [['原生反查 1 个候选，耗时 9 微秒', drop, done], true, '已停止'],
-      [['原生反查 2 个候选，耗时 9 微秒', drop, drop, '候选有多解，保留全部帧位', done], false, '校准停下来了'],
-      [['第 1 轮反查无解，连续 1 轮', done, '原生校准停止，本轮反查无解，已保留现场'], false, '校准停下来了'],
+      [['原生反查 2 个候选，耗时 9 微秒', drop, drop, '候选有多解，保留全部帧位', done], false, '校准已停止'],
+      [['第 1 轮反查无解，连续 1 轮', done, '原生校准停止，本轮反查无解，已保留现场'], false, '校准已停止'],
     ] as const) {
       const page = await nativeRun();
       try {
@@ -356,7 +417,7 @@ describe('火叶页面走到哪一幕', () => {
     }
   });
 
-  it('遇到的不是目标的闪光：写出是哪只，不给「再来一次」，免得误点把它丢掉', async () => {
+  it('遇到的不是目标的闪光：写出是哪只，不给「再次运行」，免得误点把它丢掉', async () => {
     const page = await open();
     try {
       await planned(page);
@@ -377,7 +438,7 @@ describe('火叶指定 Seed 与帧数', () => {
       const page = await open(direct(seed));
       try {
         expect({ main: page.main(), off: page.disabled('frlg-plan') }).toEqual({ main: ['frlg-plan'], off: true });
-        expect(page.texts()).toContain('先填初始 Seed');
+        expect(page.texts()).toContain('请先填写初始 Seed');
         await page.click('frlg-plan');
         expect(page.request.mock.calls.filter(([command]) => command === 'frlg.plan')).toHaveLength(0);
       } finally { await page.close(); }
@@ -409,7 +470,7 @@ describe('火叶的几句话', () => {
     }
   });
 
-  it('性质：运行设置只点出改过的项，改得多就写另有几项；这个目标用不上的不提', () => {
+  it('性质：运行设置只点出调整过的项，调整得多就写另有几项；这个目标用不上的不提', () => {
     const changes: { patch?: Partial<FrlgRunOptions>; supervision?: boolean; needs?: 'captureOptions' | 'itemRngMode' }[] = [
       { patch: { stopOnNonTargetShiny: false } }, { patch: { continueCaptureAfterShiny: true } }, { patch: { recordShinyVideo: true } },
       { patch: { paralysis: true }, needs: 'captureOptions' }, { patch: { falseSwipe: true }, needs: 'captureOptions' }, { patch: { itemRngMode: true }, needs: 'itemRngMode' },
@@ -423,9 +484,9 @@ describe('火叶的几句话', () => {
       const words = runWords(entry, Object.assign({}, ...chosen.map((c) => c.patch ?? {})) as FrlgRunOptions, support, chosen.some((c) => c.supervision));
       const count = chosen.filter((c) => !c.needs || support[c.needs]).length;
       expect(words[0]).toBe(entry === 'formal' ? '正式版' : '时间轴版');
-      if (!count) expect(words, `seed=${seed}`).toEqual([words[0], '其余用默认设置']);
+      if (!count) expect(words, `seed=${seed}`).toEqual([words[0], '其余为默认设置']);
       else if (count <= 4) expect(words, `seed=${seed}`).toHaveLength(1 + count);
-      else { expect(words, `seed=${seed}`).toHaveLength(5); expect(words[4]).toBe(`另有 ${count - 3} 项改过`); }
+      else { expect(words, `seed=${seed}`).toHaveLength(5); expect(words[4]).toBe(`另有 ${count - 3} 项已调整`); }
     }
   });
 });

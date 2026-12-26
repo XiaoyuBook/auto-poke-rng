@@ -1,7 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { Phase, RoundSummary, TimelineItem } from '../contract/types';
 import { navigate, openLog, stopTask, taskStopping, type TaskView } from '../store';
-import { fmtClock, fmtDuration, fmtElapsed, fmtInt } from '../lib/format';
+import { fmtClock, fmtElapsed, fmtInt } from '../lib/format';
 import { phaseLabel } from '../lib/phase';
 import { I, Spinner } from './icons';
 import { FlowMotion } from './flow-motion';
@@ -25,7 +25,7 @@ export const HUNT_FLOW: FlowStep[] = [
 export const STARTER_FLOW: FlowStep[] = [
   SEED, SEARCH,
   { key: 'wait', label: '对话推进', phases: ['starterDialog', 'waitTrigger'] },
-  { key: 'shiny', label: '选择精灵', phases: ['shiny'] },
+  { key: 'shiny', label: '选择宝可梦', phases: ['shiny'] },
   OCR, REVERSE,
 ];
 export const TID_FLOW: FlowStep[] = [
@@ -63,7 +63,7 @@ export function RunFlow({ steps, phase, stopped, tone = '', skipBefore, pending 
     <>
       {/* 准备阶段就停下时没有对应的步骤，报告放在最前面。 */}
       {stopped && current < 0 && report}
-      <FlowMotion stage={`${current}:${phase}:${stopped ? 'stopped' : ''}`} current={current} stopped={!!stopped}>
+      <FlowMotion stage={`${current}:${phase}:${stopped ? 'stopped' : ''}`} current={current}>
         {steps.map((s, i) => {
           const state = states[i];
           // 其中有一段不知道多久时整步不写，不能拿剩下的几段当全程。
@@ -91,11 +91,11 @@ export function RunFlow({ steps, phase, stopped, tone = '', skipBefore, pending 
                 <div className="step-r">
                   {!body && <span className="step-l">{s.label}{state === 'skip' && <small>已跳过</small>}</span>}
                   {results[s.key] && <div className="step-v">{results[s.key]}</div>}
-                  {!body && took >= 1000 && <span className="step-t num" title="这一步在本轮的用时">{fmtElapsed(took)}</span>}
+                  {!body && took >= 1000 && <span className="step-t num" title="此步在本轮的用时">{fmtElapsed(took)}</span>}
                 </div>
                 {own.length > 0 && (
                   <ul className="step-n">
-                    {own.length > NOTE_LIMIT && <li><button className="btn link" onClick={() => openLog({ runId: own[0].runId, round: own[0].round })}>更早的 {own.length - NOTE_LIMIT} 条在本轮日志里</button></li>}
+                    {own.length > NOTE_LIMIT && <li><button className="btn link" onClick={() => openLog({ runId: own[0].runId, round: own[0].round })}>更早的 {own.length - NOTE_LIMIT} 条见本轮日志</button></li>}
                     {own.slice(-NOTE_LIMIT).map((n) => <li key={n.id} className={n.kind}><time>{fmtClock(n.ts)}</time><span>{n.text}</span></li>)}
                   </ul>
                 )}
@@ -133,7 +133,7 @@ export function RunHead({ task, tile, title, meta, lead }: { task: TaskView; til
 /** 正在进行的一步：标题、说明、右侧大数字，下面放进度。一步里先后有几个阶段时，`trail` 列出已走过的。 */
 export function ActiveStep({ title, sub, count, facts, trail, children }: { title: ReactNode; sub?: ReactNode; count?: ReactNode; facts?: ReactNode; trail?: ReactNode; children?: ReactNode }) {
   return (
-    <section className="now" data-tour="run-hero">
+    <section className="step-now" data-tour="run-hero">
       <div className="now-h">
         <div className="now-t"><h2 data-testid="headline">{title}</h2>{sub && <p>{sub}</p>}{facts}</div>
         {count}
@@ -166,11 +166,6 @@ export function phasePace(elapsed: number, last?: number): { fill: number; mark?
 const VARIES: ReadonlySet<Phase> = new Set(['advance']);
 /** 本次运行里上次走当前阶段的用时，单位毫秒。没有走过或不能比时为空。 */
 export const lastPhaseTime = (task: Pick<TaskView, 'phase' | 'lastPhaseTimes'>) => (VARIES.has(task.phase) ? undefined : task.lastPhaseTimes?.[task.phase]);
-export function PhaseClock({ since }: { since?: number | null }) {
-  useNow(250, typeof since === 'number');
-  if (typeof since !== 'number') return null;
-  return <div className="big mono"><small>已用</small>{fmtDuration(Math.max(0, Date.now() - since), false)}</div>;
-}
 export function PhasePace({ task }: { task: TaskView }) {
   const since = task.phaseSince, last = lastPhaseTime(task);
   useNow(250, typeof since === 'number');
@@ -196,12 +191,14 @@ export const OUTCOME: Record<RoundSummary['outcome'], { l: string; tone: string 
   scriptError: { l: '脚本失败', tone: 'bad' },
   missed: { l: '未命中', tone: 'warn' },
   // SPEC-11/12: 没有判闪证据时提醒人工核对，保留与明确未闪不同的视觉状态。
-  unknown: { l: '未判定／待人工核对', tone: 'warn' },
+  unknown: { l: '未判定，待人工核对', tone: 'warn' },
   stopped: { l: '已停止', tone: '' },
   reverseGuard: { l: '反查保护', tone: 'gold' },
   named: { l: '已取名', tone: 'good' },
   starterMissed: { l: '错过选择时机', tone: 'warn' },
 };
+/** 一轮的结果怎么写。自动 TID 没有候选，搜不到时说「未命中」；认不出的结果照写原文。 */
+export const outcomeOf = (r: Pick<RoundSummary, 'kind' | 'outcome'>) => (r.kind === 'tid' && r.outcome === 'noCandidate' ? OUTCOME.missed : OUTCOME[r.outcome] ?? { l: r.outcome, tone: '' });
 
 /** 结果直接说明走到哪一步的轮次。 */
 const END_STEP: Partial<Record<RoundSummary['outcome'], string>> = {
@@ -236,13 +233,13 @@ export function RecentRounds({ task, steps }: { task: TaskView; steps: FlowStep[
   const shown = all ? past : past.slice(0, ROUND_LIMIT);
   return (
     <section className="past" data-testid="past-rounds">
-      <h2>前几轮<button className="btn link sm" onClick={() => navigate('records', { runId: task.runId })}>全部记录</button></h2>
-      {!past.length && <p className="dim">跑完一轮后在这里列出结果。</p>}
+      <h2>往轮记录<button className="btn link sm" onClick={() => navigate('records', { runId: task.runId })}>全部记录</button></h2>
+      {!past.length && <p className="dim">每轮结束后，结果列于此处。</p>}
       {shown.map((r) => {
-        const o = OUTCOME[r.outcome];
+        const o = outcomeOf(r);
         const end = endStep(r, steps);
         const time = fmtElapsed(Math.max(0, (r.endedAt ?? r.startedAt) - r.startedAt));
-        const where = `${end.exact ? '走到' : '至少走到'}「${steps[end.index].label}」`;
+        const where = `${end.exact ? '止于' : '至少进行至'}「${steps[end.index].label}」`;
         return (
           <button key={r.round} className={'round' + (r.round > opened ? ' fresh' : '')} onClick={() => navigate('records', { runId: r.runId, round: r.round })}
             title={[`第 ${r.round} 轮：${o.l}，${where}`, `用时 ${time}`, ...r.warnings].join('\n')}>
@@ -252,14 +249,14 @@ export function RecentRounds({ task, steps }: { task: TaskView; steps: FlowStep[
             </span>
             <span className={'round-o ' + o.tone}>{o.l}</span>
             <span className="round-d ellipsis num">
-              {r.actualDelay !== undefined ? `实测 delay ${r.actualDelay}` : r.lockedAdv !== undefined ? `Adv ${fmtInt(r.lockedAdv)}` : r.seed0 ? '没有锁定目标' : '没有测出 Seed'}
+              {r.actualDelay !== undefined ? `实测 delay ${r.actualDelay}` : r.lockedAdv !== undefined ? `Adv ${fmtInt(r.lockedAdv)}` : r.seed0 ? '未锁定目标' : '未测得 Seed'}
             </span>
             {r.warnings.length > 0 && <I.warn s={12} className="warn-t" />}
             <span className="round-t dim num">{time}</span>
           </button>
         );
       })}
-      {past.length > shown.length && <button className="btn link sm past-more" onClick={() => setAll(true)}>再列出更早的 {past.length - shown.length} 轮</button>}
+      {past.length > shown.length && <button className="btn link sm past-more" onClick={() => setAll(true)}>显示更早的 {past.length - shown.length} 轮</button>}
     </section>
   );
 }
