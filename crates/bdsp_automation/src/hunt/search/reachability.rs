@@ -69,7 +69,7 @@ impl HuntRound<'_, '_, '_> {
     ) -> Result<SearchResult, WorkflowFailure> {
         let run = &self.runner.frozen;
         let current = project_adv(&position.anchor, now_sec)
-            .ok_or_else(|| WorkflowFailure::script("无法计算当前 RNG 推进"))?;
+            .ok_or_else(|| WorkflowFailure::script("无法推算当前帧"))?;
         let step = tracking_search_step(position, run);
         // SPEC-03/21：批内按 Adv 排序，两表共用固定偏移。逐候选沿同一事件序向前，不从末眨重算。
         let mut timeline = TimelineClock::new(&position.anchor);

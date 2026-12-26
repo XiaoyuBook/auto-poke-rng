@@ -49,7 +49,7 @@ it('命令面板里的 Esc 标记为已处理，下面的弹窗不会一起关�
   const s = mountSurface();
   setState((v) => ({ ui: { ...v.ui, modal: 'command' } }));
   await act(async () => s.root.render(createElement(CommandPalette)));
-  const input = s.nodes.find((n) => n.getAttribute('placeholder') === '跳转到…')!;
+  const input = s.nodes.find((n) => n.nodeName.toLowerCase() === 'input')!;
   const preventDefault = vi.fn();
   await act(async () => s.dispatch(input, 'keydown', { key: 'Escape', preventDefault }));
   expect(getState().ui.modal).toBeNull();

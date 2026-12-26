@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState, type KeyboardEvent as KeyPress, type
 import type { FrlgPlanRequest, ScriptRunState } from '../contract/types';
 import { fmtClock, fmtClockSpan, fmtElapsed, fmtInt } from '../lib/format';
 import { FRLG_STEPS, shotText, type FrlgLine, type FrlgProgress, type FrlgStep } from '../lib/frlg-progress';
+import { frlgSay } from '../lib/frlg-words';
 import { getState, openLog, setUi, useStore, type FrlgRunInfo, type FrlgView } from '../store';
 import { TargetTint, useNow } from '../ui/common';
 import { Glide, TargetTile } from '../ui/handoff';
@@ -54,7 +55,7 @@ const once = (go: () => void) => ({
 /** 停止只忽略紧跟着「开始」的那一下，急着连点时第三下就会停。 */
 const halt = (go: () => void) => ({ onClick: (e: MouseEvent) => { if (e.detail !== 2) go(); }, onKeyDown: once(go).onKeyDown });
 
-const STEP_TEXT: Record<FrlgStep, string> = { open: '重开游戏', wait: '等目标帧', catch: '抓捕', check: '反查' };
+const STEP_TEXT: Record<FrlgStep, string> = { open: '重启游戏', wait: '等待目标帧', catch: '捕捉', check: '反查' };
 
 /** 把一句话在逗号、顿号后面切开。写不下时整段换行，不会把「第 12,345 帧」拆成两行，标点也不会跑到行首。 */
 export function clauses(words: Word[]): Word[][] {
@@ -130,7 +131,7 @@ function PlanLines({ run, natureZh }: { run: FrlgRunInfo | null; natureZh: Recor
   const t = run?.target?.pid ? run.target : undefined;
   return (
     <div className="fs-frozen num" data-tour="run-locked">
-      {run ? <p>Seed <span className="mono">{run.seed}</span>，第 {fmtInt(run.advances)} 帧</p> : <p>这次运行不是在这里启动的，没有方案信息。</p>}
+      {run ? <p>Seed {run.seed}，第 {fmtInt(run.advances)} 帧</p> : <p>本次运行并非由此页启动，故无方案信息。</p>}
       {t && <p><span className={t.shiny === 'None' ? undefined : 'gold'}>{SHINY_RESULT_LABEL[t.shiny] ?? t.shiny}</span>、{natureZh[t.nature] ?? t.nature}，{ivList(t.ivs).join(' ')}</p>}
     </div>
   );
@@ -140,7 +141,7 @@ function PlanLines({ run, natureZh }: { run: FrlgRunInfo | null; natureZh: Recor
 function Steps({ step, capture }: { step: FrlgStep | null; capture: boolean }) {
   const at = step ? FRLG_STEPS.indexOf(step) : -1;
   return (
-    <ol className="bd-steps fs-steps" data-tour="run-timeline" aria-label="这一轮的步骤">
+    <ol className="bd-steps fs-steps" data-tour="run-timeline" aria-label="本轮步骤">
       {FRLG_STEPS.map((s, i) => (
         <li key={s} className={i < at ? 'done' : i === at ? 'cur' : i === at + 1 ? 'next' : ''} data-step={s} aria-current={i === at ? 'step' : undefined}>
           <span>{s === 'catch' && !capture ? '领取' : STEP_TEXT[s]}</span><small>{i === at ? '进行中' : i === at + 1 ? '下一步' : ''}</small>
@@ -154,21 +155,21 @@ function Steps({ step, capture }: { step: FrlgStep | null; capture: boolean }) {
 function endWords(p: FrlgStageProps): { title: string[]; lines: string[]; good: boolean; detail?: string } {
   const { run, progress, error } = p, { end, round } = progress;
   const nth = round ? `第 ${fmtInt(round)} 轮` : '';
-  const spent = progress.since !== null && progress.until !== null ? `一共用了 ${fmtElapsed(progress.until - progress.since)}` : '';
+  const spent = progress.since !== null && progress.until !== null ? `总计用时 ${fmtElapsed(progress.until - progress.since)}` : '';
   const line = (...parts: string[]) => parts.filter(Boolean).join('，');
   // 原生校准看到闪光就停在战斗里，还没抓。
-  const wild = end?.wild ? '还没抓，画面停在战斗里，接下来由你来抓。' : '记得回游戏里存档。';
-  if (end?.kind === 'hit') return { title: ['抓到了'], good: true, lines: [line(nth && `${nth}命中`, spent), '记得回游戏里存档。'] };
-  if (end?.kind === 'shiny') return { title: ['出闪了'], good: true, lines: [line(nth && `${nth}${end.text}`, spent), wild] };
-  if (end?.kind === 'maybe') return { title: ['可能出闪了'], good: true, lines: [line(nth, spent), '按存档的 ID 推算它可能是闪光，先看看能力页再决定留不留。'] };
-  if (end?.kind === 'other') return { title: ['遇到闪光', end.dex ? p.dexName(end.dex) : ''], good: true, lines: [line(nth, spent), '它不是目标，要不要抓由你决定，画面还停在那里。'] };
-  if (end?.kind === 'items') return { title: ['道具都存好了'], good: true, lines: [line(nth && `跑到${nth}`, spent)] };
-  const ran = nth ? `停在${nth}` : '还没跑到第 1 轮';
-  if (end?.kind === 'done' && !run?.stopped && !error) return { title: ['校准跑完了'], good: false, lines: [line(nth && `一共跑了 ${fmtInt(round ?? 0)} 轮`, spent)].filter(Boolean) };
-  if (end && end.kind !== 'done') return { title: [run?.entry === 'native' ? '校准停下来了' : '脚本停下来了'], good: false, lines: [`${end.text}。`, ran] };
-  if (error) return { title: [run?.entry === 'native' ? '校准出错了' : '脚本出错了'], good: false, lines: [error.message, ran], detail: `${error.file}:${error.line}` };
+  const wild = end?.wild ? '尚未捕捉，画面停于战斗之中，请自行捕捉。' : '请于游戏内保存进度。';
+  if (end?.kind === 'hit') return { title: ['命中目标'], good: true, lines: [line(nth && `于${nth}达成`, spent), '请于游戏内保存进度。'] };
+  if (end?.kind === 'shiny') return { title: ['出闪'], good: true, lines: [line(nth && `${nth}${end.text}`, spent), wild] };
+  if (end?.kind === 'maybe') return { title: ['疑似出闪'], good: true, lines: [line(nth, spent), '依存档的 ID 推算，此宝可梦或为闪光。请先查看能力页，再决定去留。'] };
+  if (end?.kind === 'other') return { title: ['遇到闪光', end.dex ? p.dexName(end.dex) : ''], good: true, lines: [line(nth, spent), '并非目标宝可梦，画面已停于原处，是否捕捉由你决定。'] };
+  if (end?.kind === 'items') return { title: ['道具均已保存'], good: true, lines: [line(nth && `进行至${nth}`, spent)] };
+  const ran = nth ? `止于${nth}` : '尚未进入第 1 轮';
+  if (end?.kind === 'done' && !run?.stopped && !error) return { title: ['校准已完成'], good: false, lines: [line(nth && `共运行 ${fmtInt(round ?? 0)} 轮`, spent)].filter(Boolean) };
+  if (end && end.kind !== 'done') return { title: [run?.entry === 'native' ? '校准已停止' : '脚本已停止'], good: false, lines: [`${end.text}。`, ran] };
+  if (error) return { title: [run?.entry === 'native' ? '校准出错' : '脚本出错'], good: false, lines: [frlgSay(error.message), ran], detail: `${error.file}:${error.line}` };
   if (run?.stopped) return { title: ['已停止'], good: false, lines: [ran] };
-  return { title: ['脚本结束了'], good: false, lines: [progress.tail ? `它最后说：${progress.tail}` : '', ran].filter(Boolean) };
+  return { title: ['脚本已结束'], good: false, lines: [progress.tail ? `最后一条日志：${progress.tail}` : '', ran].filter(Boolean) };
 }
 
 export function FrlgStage(p: FrlgStageProps) {
@@ -178,7 +179,7 @@ export function FrlgStage(p: FrlgStageProps) {
   const sheet = topic === 'conds' ? 'species' : topic;
   const who = useRef<HTMLDivElement>(null), body = useRef<HTMLElement>(null);
   const wait = useWait(view === 'running'), step = useStep(progress, wait?.total ?? 0);
-  // 脚本说过话、却没有一句读得懂，才请玩家看日志。刚启动还没说话的，按开跑前显示。
+  // 脚本写过日志、却没有一句读得懂，才请玩家看日志。刚启动还没写日志的，按准备阶段显示。
   const lost = !progress.known && !!progress.tail;
   const back = () => setTopic('');
 
@@ -232,7 +233,7 @@ export function FrlgStage(p: FrlgStageProps) {
         {(!topic || live) && (
           <header className="fs-top">
             {view === 'running' && <span className="fs-pocket" data-out={thrown || undefined} key={progress.round ?? 'boot'}><Ball className={BALL_IN_HAND} /></span>}
-            <h1>{live ? <Swap v={ended ? '结果' : progress.round ? `第 ${fmtInt(progress.round)} 轮` : lost ? '正在运行' : '开跑前'} /> : '配置'}</h1>
+            <h1>{live ? <Swap v={ended ? '结果' : progress.round ? `第 ${fmtInt(progress.round)} 轮` : lost ? '正在运行' : '准备阶段'} /> : '配置'}</h1>
             {view === 'running' && progress.since !== null && <span className="num">已运行 <Elapsed since={progress.since} /></span>}
           </header>
         )}
@@ -242,11 +243,11 @@ export function FrlgStage(p: FrlgStageProps) {
             {onField ? <TargetTile key={`field${other}`} className="fs-mon" id={onField} shiny={gold} /> : <Ball className="fs-mon fs-nobody" />}
           </FrlgField>
         ) : topic ? (
-          <button className="hs-home fs-home" onClick={back} aria-label={`回到${p.name}`} title="收起（Esc）" data-testid="stage-home">
+          <button className="hs-home fs-home" onClick={back} aria-label={`返回${p.name}`} title="收起（Esc）" data-testid="stage-home">
             {p.species ? <TargetTile key="home" className="fs-mon" id={p.species} shiny={p.wantShiny} /> : <I.target s={30} />}
           </button>
         ) : (
-          <button className="fs-hero" onClick={open('species')} aria-label="换精灵" tabIndex={-1}>
+          <button className="fs-hero" onClick={open('species')} aria-label="更换目标" tabIndex={-1}>
             {p.species ? <TargetTile key="rest" className="fs-mon" id={p.species} shiny={p.wantShiny} /> : <I.target s={64} />}
           </button>
         )}
@@ -254,14 +255,14 @@ export function FrlgStage(p: FrlgStageProps) {
         <div ref={who} className="fs-who">
           {live ? (
             ended ? (
-              <section className="fs-end" data-good={ended.good || undefined} aria-live="polite" data-testid="frlg-end">
+              <section className="fs-end" data-good={ended.good || undefined} aria-live="polite" data-testid="frlg-end" data-tour="run-report">
                 <h2>{ended.title.map((part) => <span key={part} className="fs-part">{part}</span>)}</h2>
                 {ended.lines.map((text) => <p key={text} title={ended.detail}><Words words={[text]} /></p>)}
                 {!ended.good && lastShot && <p className="dim">最近一轮 {shotText(lastShot)}</p>}
                 {(run || p.species > 0) && <div className="fs-name2">{run?.pokemon ?? p.name}</div>}
                 <PlanLines run={run} natureZh={p.natureZh} />
                 <div className="fs-go">
-                  {p.again && !ended.good && <button className="btn fs-act primary" {...once(p.again)} data-testid="frlg-again">再来一次</button>}
+                  {p.again && !ended.good && <button className="btn fs-act primary" {...once(p.again)} data-testid="frlg-again">再次运行</button>}
                   <button className={'btn fs-act ' + (p.again && !ended.good ? 'fs-quiet' : 'primary')} {...once(p.close)} data-testid="frlg-close">{ended.good ? '完成' : '返回'}</button>
                 </div>
               </section>
@@ -270,27 +271,27 @@ export function FrlgStage(p: FrlgStageProps) {
                 <div className="fs-name2">{run?.pokemon ?? '一键乱数'}</div>
                 <PlanLines run={run} natureZh={p.natureZh} />
                 <div className="fs-now" data-tour="run-hero" aria-live="polite">
-                  <h2><Swap v={p.stopping ? '正在停止' : lost ? '脚本正在运行' : step === 'wait' && progress.step === 'open' ? '等目标帧' : progress.doing || '脚本已启动'} /></h2>
-                  {wait && !p.stopping && <span className="num" title="这一段等待还剩多久"><b>{wait.left < 60 ? `${wait.left} 秒` : fmtClockSpan(wait.left * 1000)}</b></span>}
+                  <h2><Swap v={p.stopping ? '正在停止' : lost ? '脚本正在运行' : step === 'wait' && progress.step === 'open' ? '等待目标帧' : progress.doing || '脚本已启动'} /></h2>
+                  {wait && !p.stopping && <span className="num" title="本段等待的剩余时间"><b>{wait.left < 60 ? `${wait.left} 秒` : fmtClockSpan(wait.left * 1000)}</b></span>}
                 </div>
                 {!lost && <Steps step={step} capture={run?.capture ?? true} />}
-                <p className="fs-last num">{lastShot ? `上一轮 ${shotText(lastShot)}` : lost ? '认不出脚本的进度，看右边的日志。' : progress.round ? '跑完这一轮就知道离目标差多少' : '检查完就开始第 1 轮'}</p>
-                <div className="fs-go"><button className="btn fs-act fs-quiet" data-testid="frlg-stop" disabled={p.stopping} {...halt(p.stop)}>{p.stopping ? <><Spinner />正在停止</> : '停止'}</button></div>
+                <p className="fs-last num">{lastShot ? `上一轮 ${shotText(lastShot)}` : lost ? '未能识别脚本进度，请查看右侧日志。' : progress.round ? '本轮结束后，即知与目标的偏差' : '检查完毕，即进入第 1 轮'}</p>
+                <div className="fs-go" data-tour="run-actionbar"><button className="btn fs-act fs-quiet" data-testid="frlg-stop" disabled={p.stopping} {...halt(p.stop)}>{p.stopping ? <><Spinner />正在停止</> : '停止'}</button></div>
               </section>
             )
           ) : (
             <>
-              <button className="hs-name" onClick={open('species')} title="换精灵" data-testid="frlg-change-target" data-say="species"><span data-testid="frlg-target-name">{p.name}</span><I.sliders s={17} /></button>
+              <button className="hs-name" onClick={open('species')} title="更换目标" data-testid="frlg-change-target" data-say="species" data-tour="frlg-species"><span data-testid="frlg-target-name">{p.name}</span><I.sliders s={17} /></button>
               <div className="fs-says" data-tour="hunt-target">
                 {p.says.map((say, i) => (
-                  <button key={i} className={'fs-say' + (topic === say.id ? ' on' : '')} onClick={(e) => (topic === say.id ? back() : open(say.id)(e))} data-say={say.id} data-testid={say.testId} aria-expanded={topic === say.id}><Words words={say.words} /></button>
+                  <button key={i} className={'fs-say' + (topic === say.id ? ' on' : '')} onClick={(e) => (topic === say.id ? back() : open(say.id)(e))} data-say={say.id} data-tour={`frlg-${say.id}`} data-testid={say.testId} aria-expanded={topic === say.id}><Words words={say.words} /></button>
                 ))}
               </div>
-              {!topic && <div className="fs-go" data-testid="frlg-actionbar">{button}{note}</div>}
+              {!topic && <div className="fs-go" data-testid="frlg-actionbar" data-tour="hunt-start">{button}{note}</div>}
             </>
           )}
         </div>
-        {topic && !live && <div className="fs-side" data-testid="frlg-actionbar"><button className="btn fs-done" onClick={back} data-testid="stage-done">完成</button>{button}</div>}
+        {topic && !live && <div className="fs-side" data-testid="frlg-actionbar" data-tour="hunt-start"><button className="btn fs-done" onClick={back} data-testid="stage-done">完成</button>{button}</div>}
         {topic && !live && <section ref={body} key={sheet} tabIndex={-1} className={'hs-body at-' + sheet} data-testid={'stage-' + sheet} data-tour="hunt-stage">{p.panel}</section>}
       </div>
     </div>
@@ -306,10 +307,10 @@ export function checkNote(check: RunCheck, go: { topic: (topic: FrlgTopic) => vo
   return { ...base, tone: 'warn', fix };
 }
 
-/** 方案写成一句话；没有方案时说明会在哪里找，或者直接用哪个 Seed。 */
+/** 方案写成一句话；没有方案时写搜索范围，或者指定的 Seed。 */
 export const planWords = (seed: string, advances: number): Word[] => [`Seed ${seed}，第 ${fmtInt(advances)} 帧`];
 export function rangeWords(r: FrlgPlanRequest): Word[] {
-  if (!r.directMode) return [`在 ${fmtInt(r.minAdvances)} 到 ${fmtInt(r.maxAdvances)} 帧里找${r.seedMode == null ? '' : `，Seed 模式 ${r.seedMode}`}`];
+  if (!r.directMode) return [`搜索范围 ${fmtInt(r.minAdvances)} 至 ${fmtInt(r.maxAdvances)} 帧${r.seedMode == null ? '' : `，Seed 模式 ${r.seedMode}`}`];
   const seed = r.directSeed?.trim();
-  return seed ? [`直接用 Seed ${seed}，第 ${fmtInt(r.directAdvances ?? 0)} 帧`] : ['直接指定 Seed，', { text: '还没填', tone: 'no' }];
+  return seed ? [`指定 Seed ${seed}，第 ${fmtInt(r.directAdvances ?? 0)} 帧`] : ['指定 Seed，', { text: '尚未填写', tone: 'no' }];
 }

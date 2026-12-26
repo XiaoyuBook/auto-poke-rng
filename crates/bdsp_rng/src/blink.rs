@@ -244,6 +244,18 @@ pub enum BlinkError {
     Inconsistent,
 }
 
+/// 面向玩家的说明，直接显示在测种结果与停机报告中，不含类型名。
+impl std::fmt::Display for BlinkError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::InvalidObservation => "记录的次数或间隔超出可用范围",
+            Self::Underdetermined => "记录不足以确定唯一结果",
+            Self::Inconsistent => "记录前后不符，可能有漏记或误记",
+        })
+    }
+}
+impl std::error::Error for BlinkError {}
+
 pub(crate) struct Equations([Option<(u128, bool)>; 128]);
 
 impl Equations {

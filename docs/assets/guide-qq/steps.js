@@ -93,7 +93,7 @@ const QQ_STEPS = [
     "title": "复制新密钥，回到通知设置", "phase": "获取接入凭据",
     "image": "images/step-11.png", "size": [1240, 1013], "crop": [300, 95, 905, 210],
     "actions": ["点击 AppSecret 右侧的复制按钮，将新密钥填入 QQ 通知设置的 AppSecret 输入框。"],
-    "detail": "AppSecret 是机器人鉴权密钥，请自行保存。接收通知的人不需要拿到这份密钥。未勾选「记住密钥」时，软件只在当前会话中使用它。",
+    "detail": "AppSecret 是机器人鉴权密钥，请自行保存。接收通知的人不需要拿到这份密钥。未打开「记住 AppSecret」时，软件只在当前会话中使用它。",
     "result": "AppID 和 AppSecret 已准备好，可以验证凭据并绑定接收方。",
     "focus": [[1138, 219, 47, 43]]
   }

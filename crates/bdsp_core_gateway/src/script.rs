@@ -490,7 +490,7 @@ impl CoreGateway {
             if session.active.is_some() || session.preparing.is_some() {
                 return Err(GatewayError::coded(
                     "SCRIPT_BUSY",
-                    "已有脚本在运行或准备中，请先停止。",
+                    "已有脚本正在运行或准备，请先停止。",
                 ));
             }
         }
@@ -510,7 +510,7 @@ impl CoreGateway {
         if session.active.is_some() || session.preparing.is_some() {
             return Err(GatewayError::coded(
                 "SCRIPT_BUSY",
-                "已有脚本在运行或准备中，请先停止。",
+                "已有脚本正在运行或准备，请先停止。",
             ));
         }
         session.next_frlg_run += 1;
@@ -1392,7 +1392,9 @@ impl CoreGateway {
                 let output = self.controller.output();
                 // SPEC-LOCK/29：自动流程在倒计时和两段脚本之间没有动作租约，任务预留仍然生效。
                 if output.baud_rate.is_none() || session.active.is_some() || output.input_locked() {
-                    return Err(GatewayError::new("请连接伊机控并结束自动脚本后再录制。"));
+                    return Err(GatewayError::new(
+                        "请先连接伊机控，并待自动脚本结束后再行录制。",
+                    ));
                 }
                 // SPEC-29: 同毫秒恢复时，暂停期间产生的迟到边沿也不能进入新录制段。
                 let started_edge = self.host.next_manual_edge();

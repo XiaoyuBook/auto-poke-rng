@@ -91,7 +91,7 @@ impl EyeTemplate {
         // SPEC-15 / SPEC-LOCK: 捕获与预检共用像素边界，模板恰好放入时仍可匹配。
         if !region.fits(video_size.0, video_size.1) {
             return Err(BlinkActionError::InvalidRegion(
-                "识别区域须完整放入当前视频画面".into(),
+                "眼睛范围须完整位于当前画面之内".into(),
             ));
         }
         for (axis, template, region) in [
@@ -100,7 +100,7 @@ impl EyeTemplate {
         ] {
             if template > region {
                 return Err(BlinkActionError::InvalidRegion(format!(
-                    "眼睛模板{axis} {template} 像素大于识别区域{axis} {region} 像素"
+                    "眼睛模板的{axis}（{template} 像素）大于眼睛范围的{axis}（{region} 像素）"
                 )));
             }
         }
@@ -178,10 +178,10 @@ impl fmt::Display for BlinkActionError {
         match self {
             Self::Action(err) => err.fmt(f),
             Self::Template(err) => err.fmt(f),
-            Self::Solver(err) => write!(f, "眨眼求解失败：{err:?}"),
+            Self::Solver(err) => write!(f, "眨眼求解失败：{err}"),
             Self::InvalidConfig => f.write_str("眨眼采集参数无效"),
             Self::InvalidRegion(reason) => f.write_str(reason),
-            Self::ReidentifyNotFound => f.write_str("未找到匹配的推进位置"),
+            Self::ReidentifyNotFound => f.write_str("未能在校正范围内找到当前帧"),
         }
     }
 }

@@ -4,20 +4,23 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ImageLabel, LabelTestResult, PreviewFrame, Rect, TemplateDraft } from '../contract/types';
-import { api, navigate, setUi, toast, usePreviewFrame, useStore } from '../store';
+import { api, navigate, toast, usePreviewFrame, useStore } from '../store';
 import { I, Spinner } from '../ui/icons';
-import { Modal, NumInput, Seg } from '../ui/common';
+import { Modal, NumInput } from '../ui/common';
+import { CanvasFrame, Desk, DeskSide, FindBox, GoStatus, Row, TextIn } from '../ui/desk';
 import { VideoStage, type StageFocus, type StageHandle, type StageRect } from '../ui/VideoStage';
 import { copyText, rectText } from '../lib/format';
+import './tools.css';
 import { errorText, frameError, frameIdentity } from '../lib/frames';
 import { holdFrame } from '../lib/frame-edit';
-import { LABEL_METHODS, OCR_METHOD, contains, emptyLabel, labelDirty, labelProblems, methodInfo, nameProblem, padRange } from '../lib/labels';
+import { LABEL_METHODS, OCR_METHOD, emptyLabel, labelDirty, labelProblems, methodInfo, nameProblem, padRange } from '../lib/labels';
 import { PALETTE } from '../ui/palette';
 
 type EditTarget = 'target' | 'range';
 /** 列表中的新建条目 */
 const NEW = '\u0000new';
 const COLORS = { target: PALETTE.sig, range: PALETTE.warn, match: PALETTE.good };
+const SIDES = [['x', 'X'], ['y', 'Y'], ['w', '宽'], ['h', '高']] as const;
 const hasArea = (r: Rect) => r.w > 0 && r.h > 0;
 const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
@@ -47,6 +50,9 @@ export function LabelPage() {
   const stage = useRef<StageHandle>(null);
   const [focus, setFocus] = useState<StageFocus>();
   const operation = useRef(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  // 清单较长时，从脚本页跳来或新建之后，选中的那一份也要看得见。
+  useEffect(() => { listRef.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }); }, [sel, loaded]);
 
   const saved = sel && sel !== NEW ? labels.find((l) => l.name === sel) : undefined;
   const isNew = sel === NEW;
@@ -89,6 +95,7 @@ export function LabelPage() {
     setMode('target');
     // 选择可能早于首个非零画布尺寸。只保留最后一次选择，新建空标签取消待聚焦的旧范围。
     setFocus(label && hasArea(label.range) ? { rect: label.range, pad: 0.8 } : undefined);
+    if (!label) stage.current?.fit();
   };
   const select = (name: string) => {
     if (busy || name === sel) return;
@@ -109,7 +116,7 @@ export function LabelPage() {
   };
 
   const capture = (rect: Rect, origin: PreviewFrame | null) => {
-    if (!origin) { setError('等待当前视频画面显示后再截取。'); return; }
+    if (!origin) { setError('画面尚未显示，请待画面出现后再截取'); return; }
     return act('capture', '请在当前画面重新截取。', async () => {
       setDraft(await api().request('labels.captureTemplate', { rect, ...frameIdentity(origin) }));
       setResult(null);
@@ -128,8 +135,8 @@ export function LabelPage() {
   };
   const test = () => {
     const origin = stage.current?.displayedFrame();
-    if (!edit || !origin) { setError('等待当前视频画面显示后再测试。'); return; }
-    return act('test', '请用当前画面重新测试。', async () => {
+    if (!edit || !origin) { setError('画面尚未显示，请待画面出现后再测试'); return; }
+    return act('test', '请以当前画面重新测试。', async () => {
       // 尚未保存改名时，旧模板仍以已保存的文件名读取。
       const label = !ocr && !draft && saved ? { ...edit, name: saved.name } : edit;
       setResult(await api().request('labels.test', { label, templateDraftId: draft?.draftId, ...frameIdentity(origin) }));
@@ -183,185 +190,135 @@ export function LabelPage() {
   }, [labels, query]);
   const method = edit ? methodInfo(edit.method) : undefined;
   const snippet = edit?.name ? `$1 = @${edit.name}\nIF $1 >= ${threshold}\n  # ${ocr ? `识别到「${edit.text ?? ''}」` : '画面中找到目标'}\nENDIF` : '';
-  const scoreTone = (s: number) => (s >= threshold ? 'good' : s >= threshold - 15 ? 'warn' : 'bad');
+  const areaName = ocr ? '文字区域' : '目标区域', modeName = mode === 'target' ? areaName : '搜索范围';
+  const passed = result?.score !== undefined && result.score >= threshold;
+  const status = error ? { tone: 'bad', text: error } as const
+    : busy === 'save' ? { tone: 'busy', text: '正在保存…' } as const
+      : !edit ? { tone: '', text: loaded ? '尚未选定标签' : '正在读取标签…' } as const
+        : dirty && problems.length ? { tone: 'warn', text: problems[0].replace(/。$/, '') } as const
+          : dirty ? { tone: 'warn', text: saved && edit.name !== saved.name ? `保存后由「${saved.name}」更名为「${edit.name}」` : '已修改，尚未保存' } as const
+            : { tone: 'ok', text: `已保存为 ${edit.name}.IL` } as const;
+  const template = draft?.url ?? saved?.templateUrl;
 
   return (
-    <div className="page wide label-page" style={{ height: '100%', display: 'flex', flexDirection: 'column', paddingBottom: 12 }}>
-      <div className="page-h">
-        <h1>搜图标签</h1>
-        <span className="sub">框选目标并截取模板，保存为 .IL 后在脚本里用 <code className="mono">@名称</code> 读取匹配度。</span>
-        <span className="sp" />
-        <button className="btn sm" onClick={() => navigate('script')}><I.code s={14} />打开脚本</button>
-      </div>
-      {error && <div className="callout warn" role="alert" style={{ marginBottom: 8 }}>{error}</div>}
-      <div className="label-workspace">
-        {/* ── 画面 ── */}
-        <div className="card label-stage">
-          <VideoStage ref={stage} focus={focus} frame={frame} sourceWidth={video.sourceWidth} sourceHeight={video.sourceHeight}
-            rects={rects} drawable={!!edit && !busy} interactive={!!edit}
-            onRectCancel={(sourceLost) => {
-              setLive(null);
-              if (sourceLost) setError('原始帧已过期。请在当前画面重新框选。');
-            }}
-            onRectChange={(id, rect, final, origin) => {
-              if (id !== 'target' && id !== 'range') return;
-              if (final) return commitRect(id, rect, origin);
-              else setLive({ id, rect });
-            }} ariaLabel="搜图标签框选画面" />
-          {!frame && <div className="stage" style={{ position: 'absolute', inset: 0 }}><div className="no-video"><I.video s={24} /><span>{videoConnected ? '正在等待视频帧…' : '视频源未连接'}</span>{!videoConnected && <button className="btn sm" onClick={() => setUi({ popover: 'video' })}>连接视频源</button>}</div></div>}
-          {edit && (
-            <div className="label-tools" data-no-drag>
-              <Seg size="sm" value={mode} onChange={(next) => { setMode(next); setLive(null); }} options={[
-                { v: 'target', l: <span className="row" style={{ gap: 5 }}><i className="swatch" style={{ background: COLORS.target }} />{ocr ? '文字区域' : '目标区域'}</span>, title: ocr ? '框选要识别文字的区域' : '框选要截取为模板的图像' },
-                { v: 'range', l: <span className="row" style={{ gap: 5 }}><i className="swatch dashed" style={{ borderColor: COLORS.range }} />搜索范围</span>, title: '只在这个范围内寻找目标，范围越小越快越稳' },
-              ]} />
-              {result?.at && <span className="row label-tools-hint" style={{ gap: 5 }}><i className="swatch" style={{ background: COLORS.match }} />匹配位置</span>}
-              <span className="label-tools-hint">{live ? `${live.rect.w}×${live.rect.h}` : `在画面上拖动框选${mode === 'target' ? (ocr ? '文字区域' : '目标') : '搜索范围'}`}</span>
+    <Desk title="搜图标签" className="cv" testId="labels" lead={<>框出目标并截取模板，脚本中即可用 <b>@{edit?.name || '名称'}</b> 读取匹配度</>}
+      acts={<button className="btn" onClick={() => navigate('script')}><I.code s={15} />打开脚本</button>}>
+      <CanvasFrame frame={!!frame} connected={videoConnected} w={bounds.w} h={bounds.h}
+        lead={edit && <div className="lb-modes" role="radiogroup" aria-label="框选对象">
+          {([['target', areaName, ocr ? '框选需要识别的文字' : '框选需要截取为模板的图像'], ['range', '搜索范围', '仅在此范围内寻找目标，范围越小，匹配越快越稳']] as const).map(([v, l, title]) => (
+            <button type="button" key={v} role="radio" aria-checked={mode === v} className={mode === v ? 'on' : undefined} title={title} onClick={() => { setMode(v); setLive(null); }}><i className={'swatch' + (v === 'range' ? ' dashed' : '')} style={{ color: COLORS[v] }} />{l}</button>
+          ))}
+        </div>}
+        hint={live ? `${live.rect.w}×${live.rect.h}` : edit && <i>在画面上拖动，框出{modeName}</i>}
+        tools={<><button className="btn" onClick={() => stage.current?.fit()}><I.fit s={15} />全图</button><button className="btn" disabled={!edit || !hasArea(edit.range)} onClick={() => edit && stage.current?.zoomTo(edit.range, 0.8)}><I.target s={15} />放大范围</button></>}>
+        <VideoStage ref={stage} focus={focus} frame={frame} sourceWidth={video.sourceWidth} sourceHeight={video.sourceHeight}
+          rects={rects} drawable={!!edit && !busy} interactive={!!edit}
+          onRectCancel={(sourceLost) => {
+            setLive(null);
+            if (sourceLost) setError('原始帧已过期，请在当前画面重新框选');
+          }}
+          onRectChange={(id, rect, final, origin) => {
+            if (id !== 'target' && id !== 'range') return;
+            if (final) return commitRect(id, rect, origin);
+            else setLive({ id, rect });
+          }} ariaLabel="搜图标签框选画面" />
+      </CanvasFrame>
+      {edit && <div className="lb-below">
+        <section className="lb-test" aria-label="测试" data-tour="label-test">
+          <div className="lb-score" role="status">
+            {result?.score !== undefined && <b className={'num ' + (passed ? 'yes' : 'no')}>{result.score.toFixed(1)}</b>}
+            <span className="num">
+              {result?.score !== undefined ? `匹配度，${passed ? '已达' : '未达'}阈值` : <strong>{result ? '未能得出匹配度' : '尚未测试'}</strong>}
+              {result?.reason ? <small className="warn-t">{result.reason}</small>
+                : result?.text !== undefined ? <small>识别为「{result.text || '无内容'}」</small>
+                  : result?.at ? <small title={rectText(result.at)}><i className="swatch" style={{ color: COLORS.match }} />位于 {result.at.x}, {result.at.y}{result.elapsedMs !== undefined && `，用时 ${result.elapsedMs} 毫秒`}</small>
+                    : <small>按当前参数在画面中试行匹配，不会保存</small>}
+            </span>
+          </div>
+          <div className="lb-line" style={{ ['--at' as string]: `${threshold}%`, ['--score' as string]: `${Math.max(0, Math.min(100, result?.score ?? 0))}%` }} aria-hidden><i className={passed ? 'yes' : 'no'} /><u /></div>
+          <div className="row">
+            <label className="row lb-pass">阈值<NumInput value={threshold} min={1} max={100} width={58} onChange={setThreshold} aria-label="参考阈值" /></label>
+            <button className="btn" disabled={!frame || !!busy || !hasArea(edit.range) || (!ocr && !hasTemplate)} onClick={test}>
+              {busy === 'test' ? <Spinner s={14} /> : <I.play s={13} />}测试当前画面
+            </button>
+          </div>
+        </section>
+        {snippet && <section className="lb-use" aria-label="脚本用法" data-tour="label-use">
+          <pre>{snippet}</pre>
+          <button className="btn icon" title="复制" aria-label="复制脚本用法" onClick={() => copyText(snippet).then(() => toast('已复制'))}><I.copy s={15} /></button>
+          {!!saved?.usedBy?.length && <p>已用于{saved.usedBy.map((name) => `「${name.replace(/\.txt$/i, '')}」`).join('')}</p>}
+        </section>}
+      </div>}
+      <DeskSide go={<>
+        <GoStatus tone={status.tone} testId="label-status" alert={!!error} action={dirty ? <button className="btn" disabled={!!busy} onClick={revert}>{isNew ? '取消' : '还原'}</button> : undefined}><span title={problems.join('\n') || undefined}>{status.text}</span></GoStatus>
+        <button className="btn primary lg" disabled={!edit || !dirty || problems.length > 0 || !!busy} onClick={save} data-tour="label-save">{busy === 'save' ? <Spinner /> : <I.save s={16} />}保存</button>
+      </>}>
+        <div className="lb-find">
+          <FindBox value={query} onChange={setQuery} onFind={() => {}} placeholder="查找标签" label="查找标签" />
+          <button className="btn" disabled={!!busy} onClick={() => select(NEW)} data-tour="label-new"><I.plus s={14} />新建</button>
+        </div>
+        <div className="lb-list" ref={listRef} role="listbox" aria-label="标签列表" data-tour="label-list">
+          {isNew && <div role="option" aria-selected className="on"><Thumb glyph={<I.plus s={14} />} /><b>{edit?.name || '新标签'}</b><small>尚未保存</small></div>}
+          {visible.map((l) => (
+            <div key={l.name} role="option" aria-selected={l.name === sel} className={l.name === sel ? 'on' : undefined} onClick={() => select(l.name)}>
+              <Thumb url={l.templateUrl} glyph={l.method === OCR_METHOD ? '文' : '?'} />
+              <b>{l.name}{l.name === sel && dirty && <i className="dirty-dot" title="已修改，尚未保存" />}</b>
+              {!!l.usedBy?.length && <small className="num">{l.usedBy.length} 个脚本</small>}
             </div>
-          )}
-          <div className="zoombar">
-            <button className="btn ghost sm" onClick={() => stage.current?.fit()}><I.fit s={14} />全图</button>
-            {edit && hasArea(edit.range) && <button className="btn ghost sm" onClick={() => stage.current?.zoomTo(edit.range, 0.8)}><I.target s={14} />范围</button>}
-          </div>
+          ))}
+          {loaded && !labels.length && !isNew && <p>尚无搜图标签</p>}
+          {loaded && labels.length > 0 && !visible.length && <p>没有名称含「{query}」的标签</p>}
         </div>
 
-        {/* ── 列表 + 属性 ── */}
-        <div className="card label-panel">
-          <div className="card-h">
-            <h3>标签</h3><span className="dim" style={{ fontSize: 12 }}>{loaded ? labels.length : ''}</span><span className="sp" />
-            <button className="btn xs" disabled={!!busy} onClick={() => select(NEW)}><I.plus s={12} />新建</button>
-          </div>
-          <div className="label-search">
-            <I.search s={13} />
-            <input className="inp sm" placeholder="搜索标签名" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="搜索标签" />
-          </div>
-          <div className="label-list" role="listbox" aria-label="标签列表">
-            {isNew && (
-              <div className="list-i on label-item" role="option" aria-selected>
-                <span className="label-thumb empty"><I.plus s={12} /></span>
-                <div className="label-item-b"><b>{edit?.name || '新标签'}</b><span className="dim">未保存</span></div>
-              </div>
-            )}
-            {visible.map((l) => (
-              <div key={l.name} role="option" aria-selected={l.name === sel} className={'list-i label-item ' + (l.name === sel ? 'on' : '')} onClick={() => select(l.name)}>
-                {l.method === OCR_METHOD ? <span className="label-thumb empty">文</span>
-                  : l.templateUrl ? <img className="label-thumb" src={l.templateUrl} alt="" /> : <span className="label-thumb empty">?</span>}
-                <div className="label-item-b">
-                  <b>{l.name}{l.name === sel && dirty && <i className="dirty-dot" title="有未保存的修改" />}</b>
-                  <span className="dim">{methodInfo(l.method)?.name ?? `方法 ${l.method}`}{l.usedBy?.length ? ` · ${l.usedBy.length} 个脚本` : ''}</span>
-                </div>
-              </div>
-            ))}
-            {loaded && !labels.length && !isNew && <div className="empty-s">还没有搜图标签。<button className="btn link" onClick={() => select(NEW)}>新建一个</button></div>}
-            {loaded && labels.length > 0 && !visible.length && <div className="empty-s">没有匹配「{query}」的标签</div>}
-          </div>
-
-          {edit ? (
-            <>
-              <div className="label-form">
-                <div className="field">
-                  <label htmlFor="label-name">标签名</label>
-                  <input id="label-name" className={'inp' + (nameError ? ' bad' : '')} value={edit.name} placeholder="例如 宝可表" disabled={!!busy}
-                    onChange={(e) => patch({ name: e.target.value })} />
-                  {nameError ? <span className="warn-t hint">{nameError}</span>
-                    : <span className="hint">保存为 ImgLabel/{edit.name || '名称'}.IL{saved && edit.name !== saved.name ? `，原文件 ${saved.name}.IL 将改名` : ''}</span>}
-                </div>
-                <div className="field">
-                  <label htmlFor="label-method">搜索方法</label>
-                  <select id="label-method" className="sel" value={edit.method} disabled={!!busy} onChange={(e) => { patch({ method: Number(e.target.value) }); setResult(null); }}>
-                    <optgroup label="图像匹配">{LABEL_METHODS.filter((m) => m.supported && m.id !== OCR_METHOD).map((m) => <option key={m.id} value={m.id}>{m.name}（{m.id}）</option>)}</optgroup>
-                    <optgroup label="文字"><option value={OCR_METHOD}>文字识别（{OCR_METHOD}）</option></optgroup>
-                    <optgroup label="兼容模式不可用">{LABEL_METHODS.filter((m) => !m.supported).map((m) => <option key={m.id} value={m.id} disabled={m.id !== edit.method}>{m.name}（{m.id}）</option>)}</optgroup>
-                  </select>
-                  {method && <span className={'hint' + (method.supported ? '' : ' warn-t')}>{method.hint}</span>}
-                </div>
-
-                {ocr ? (
-                  <div className="field">
-                    <label htmlFor="label-text">期望文字</label>
-                    <input id="label-text" className="inp" value={edit.text ?? ''} placeholder="例如 野生的阿尔宙斯出现了" disabled={!!busy} onChange={(e) => patch({ text: e.target.value })} />
-                    <span className="hint">分数 = 与期望文字的相似度 × 识别置信度 × 100。</span>
-                  </div>
-                ) : (
-                  <div className="field">
-                    <label>模板</label>
-                    <div className="label-tpl">
-                      {(saved || !draft) && <TplBox title="已保存" url={saved?.templateUrl} size={saved?.templateSize} muted={!!draft} />}
-                      {draft && <>{saved && <I.chevron s={13} />}<TplBox title="新截取" url={draft.url} size={draft.rect} fresh /></>}
-                      <span className="sp" />
-                      <button className="btn sm" disabled={!frame || !!busy || !hasArea(edit.target)} title={hasArea(edit.target) ? '从当前画面的目标区域截取模板' : '先在画面上框选目标区域'}
-                        onClick={() => capture(edit.target, stage.current?.displayedFrame() ?? null)}>
-                        {busy === 'capture' ? <Spinner s={12} /> : <I.crop s={13} />}{draft || saved?.templateUrl ? '重新截取' : '截取'}
-                      </button>
-                    </div>
-                    {templateStale && <span className="warn-t hint">目标区域已改动，模板仍是旧位置的画面，建议重新截取。</span>}
-                    {!draft && !saved?.templateUrl && <span className="hint">框选目标区域后会自动从该帧截取模板。</span>}
-                  </div>
-                )}
-
-                <RectField label={ocr ? '文字区域' : '目标区域'} color={COLORS.target} value={edit.target} bounds={bounds} disabled={!!busy}
-                  active={mode === 'target'} onFocus={() => setMode('target')} onChange={(target) => patch({ target })} />
-                <RectField label="搜索范围" color={COLORS.range} dashed value={edit.range} bounds={bounds} disabled={!!busy}
-                  active={mode === 'range'} onFocus={() => setMode('range')} onChange={(range) => patch({ range })}
-                  extra={<span className="row" style={{ gap: 4 }}>
-                    <span className="dim" style={{ fontSize: 11.5 }}>四周</span>
-                    <NumInput value={pad} min={0} max={400} width={54} className="sm" onChange={setPad} aria-label="扩展像素" />
-                    <button className="btn xs" disabled={!hasArea(edit.target) || !!busy} onClick={() => patch({ range: padRange(edit.target, pad, bounds) })} title="以目标区域为中心向四周扩展，生成搜索范围">按目标生成</button>
-                  </span>} />
-                {hasArea(edit.range) && hasArea(edit.target) && !contains(edit.range, edit.target) && <span className="warn-t hint" style={{ marginTop: -6 }}>目标区域超出了搜索范围。</span>}
-
-                {snippet && (
-                  <div className="field">
-                    <label>脚本用法<span className="sp" /><button className="btn ghost xs" onClick={() => copyText(snippet).then(() => toast('已复制'))}><I.copy s={12} />复制</button></label>
-                    <pre className="label-snippet mono">{snippet}</pre>
-                    {saved?.usedBy?.length ? <span className="hint">已被 {saved.usedBy.join('、')} 使用</span> : null}
-                  </div>
-                )}
-              </div>
-              <div className="label-test" aria-label="测试">
-                <div className="row">
-                  <b className="lbl" style={{ fontSize: 12 }}>测试</b><span className="sp" />
-                  <span className="row dim" style={{ gap: 4, fontSize: 11.5 }}>及格线<NumInput value={threshold} min={1} max={100} width={50} className="sm" onChange={setThreshold} aria-label="参考阈值" /></span>
-                  <button className="btn sm" disabled={!frame || !!busy || !hasArea(edit.range) || (!ocr && !hasTemplate)} onClick={test}>
-                    {busy === 'test' ? <Spinner s={12} /> : <I.play s={12} />}测试当前画面
-                  </button>
-                </div>
-                {result ? (
-                  <div className="label-result" role="status">
-                    {result.score !== undefined
-                      ? <span className={'label-score ' + scoreTone(result.score)}>{result.score.toFixed(1)}</span>
-                      : <span className="label-score muted">—</span>}
-                    <div className="label-result-d">
-                      {result.text !== undefined && <span>识别到「{result.text || '无内容'}」</span>}
-                      {result.at && <span className="mono dim">位置 {rectText(result.at)}</span>}
-                      {result.reason && <span className="warn-t">{result.reason}</span>}
-                      {result.elapsedMs !== undefined && <span className="dim">用时 {result.elapsedMs} ms</span>}
-                    </div>
-                  </div>
-                ) : <span className="hint dim">用编辑中的参数在当前画面试匹配，不会保存。</span>}
-              </div>
-
-              <div className="label-foot">
-                {problems.length > 0 && dirty ? <span className="warn-t label-problem" title={problems.join('\n')}><I.warn s={13} />{problems[0]}</span>
-                  : dirty ? <span className="dim label-problem">有未保存的修改</span> : <span className="dim label-problem">已保存</span>}
-                <span className="sp" />
-                {saved && <button className="btn ghost sm icon" disabled={!!busy} onClick={() => setConfirmDelete(true)} title="删除标签" aria-label="删除标签"><I.x s={14} /></button>}
-                <button className="btn sm" disabled={!dirty || !!busy} onClick={revert}>{isNew ? '取消' : '还原'}</button>
-                <button className="btn sm primary" disabled={!dirty || problems.length > 0 || !!busy} onClick={save}>{busy === 'save' ? <Spinner s={12} /> : <I.save s={13} />}保存</button>
-              </div>
-            </>
+        {edit && <div className="lb-form">
+          <Row label="名称" tour="label-name" bad={!!nameError}>
+            <TextIn id="label-name" value={edit.name} placeholder="如「宝可表」" disabled={!!busy} aria-label="标签名称" aria-invalid={!!nameError} onChange={(e) => patch({ name: e.target.value })} />
+            {saved && <button className="btn icon" disabled={!!busy} onClick={() => setConfirmDelete(true)} title="删除标签" aria-label="删除标签"><I.trash s={16} /></button>}
+          </Row>
+          {nameError && <p className="dk-note bad">{nameError}</p>}
+          <Row label="方法" tour="label-method">
+            <select id="label-method" className="sel" aria-label="匹配方法" title={method?.hint} value={edit.method} disabled={!!busy} onChange={(e) => { patch({ method: Number(e.target.value) }); setResult(null); }}>
+              <optgroup label="图像匹配">{LABEL_METHODS.filter((m) => m.supported && m.id !== OCR_METHOD).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</optgroup>
+              <optgroup label="文字"><option value={OCR_METHOD}>文字识别</option></optgroup>
+              <optgroup label="兼容模式下不可用">{LABEL_METHODS.filter((m) => !m.supported).map((m) => <option key={m.id} value={m.id} disabled={m.id !== edit.method}>{m.name}</option>)}</optgroup>
+            </select>
+          </Row>
+          {method && <p className={'dk-note lb-hint' + (method.supported ? '' : ' bad')}>{method.hint}</p>}
+          {ocr ? (
+            <Row label="文字" tour="label-text"><TextIn id="label-text" value={edit.text ?? ''} placeholder="期望识别到的文字" disabled={!!busy} aria-label="期望文字" onChange={(e) => patch({ text: e.target.value })} /></Row>
           ) : (
-            <div className="empty-s" style={{ flex: 1 }}>{loaded ? '选择左侧标签，或新建一个。' : <Spinner s={16} />}</div>
+            <>
+              <Row label="模板" tour="label-template">
+                {template ? <span className="lb-tpl">
+                  {draft && saved?.templateUrl && <img className="old" src={saved.templateUrl} alt="原模板" title="原模板" />}
+                  <img className={draft ? 'new' : undefined} src={template} alt={draft ? '新截取的模板' : '模板'} />
+                </span> : <span className="dim">{hasArea(edit.target) ? '尚未截取' : '框出目标后自动截取'}</span>}
+                <button className="btn" disabled={!frame || !!busy || !hasArea(edit.target)} title={hasArea(edit.target) ? '自当前画面的目标区域截取' : '请先在画面上框出目标区域'}
+                  onClick={() => capture(edit.target, stage.current?.displayedFrame() ?? null)}>
+                  {busy === 'capture' ? <Spinner s={14} /> : <I.crop s={14} />}{template ? '重新截取' : '截取'}
+                </button>
+              </Row>
+              {templateStale && <p className="dk-note bad">目标区域已改动，而模板仍取自旧位置，宜重新截取。</p>}
+            </>
           )}
-        </div>
-      </div>
+          <div className="lb-axes" aria-hidden>{SIDES.map(([k, l]) => <span key={k}>{l}</span>)}</div>
+          <RectRow label={ocr ? '文字' : '目标'} name={areaName} color={COLORS.target} value={edit.target} bounds={bounds} disabled={!!busy}
+            active={mode === 'target'} onFocus={() => setMode('target')} onChange={(target) => patch({ target })} />
+          <RectRow label="范围" name="搜索范围" color={COLORS.range} dashed value={edit.range} bounds={bounds} disabled={!!busy}
+            active={mode === 'range'} onFocus={() => setMode('range')} onChange={(range) => patch({ range })} />
+          <div className="lb-pad">
+            <span>四周留</span><NumInput value={pad} min={0} max={400} width={50} onChange={setPad} aria-label="四周留出的像素" /><span>像素</span>
+            <button className="btn" disabled={!hasArea(edit.target) || !!busy} onClick={() => patch({ range: padRange(edit.target, pad, bounds) })} title="以目标区域为中心向四周扩展，得出搜索范围">生成范围</button>
+          </div>
+        </div>}
+      </DeskSide>
 
       {pendingSelect !== null && (
         <Modal title="放弃未保存的修改？" width={420} onClose={() => setPendingSelect(null)} footer={<>
           <button className="btn" onClick={() => setPendingSelect(null)}>继续编辑</button>
           <button className="btn danger" onClick={() => { const name = pendingSelect; setPendingSelect(null); open(name === NEW ? null : labels.find((l) => l.name === name) ?? null); }}>放弃修改</button>
         </>}>
-          <p style={{ margin: 0 }}>「{edit?.name || '新标签'}」有未保存的修改，切换后这些修改会丢失。</p>
+          <p style={{ margin: 0 }}>「{edit?.name || '新标签'}」的修改尚未保存，切换后将不予保留。</p>
         </Modal>
       )}
       {confirmDelete && saved && (
@@ -370,27 +327,20 @@ export function LabelPage() {
           <button className="btn danger" disabled={!!busy} onClick={remove}>{busy === 'delete' && <Spinner s={12} />}删除</button>
         </>}>
           {saved.usedBy?.length
-            ? <div className="callout warn"><I.warn s={15} /><span>以下脚本引用了 <code>@{saved.name}</code>，删除后运行到该行会报错：{saved.usedBy.join('、')}</span></div>
-            : <p style={{ margin: 0 }}>删除后无法恢复，没有脚本引用这个标签。</p>}
+            ? <div className="callout warn"><I.warn s={15} /><span>下列脚本引用了 @{saved.name}，删除后运行至该行即会报错：{saved.usedBy.join('、')}</span></div>
+            : <p style={{ margin: 0 }}>没有脚本引用此标签，删除后无法恢复。</p>}
         </Modal>
       )}
-    </div>
+    </Desk>
   );
 }
 
-function TplBox({ title, url, size, muted, fresh }: { title: string; url?: string; size?: { w: number; h: number }; muted?: boolean; fresh?: boolean }) {
-  return (
-    <figure className={'label-tpl-box' + (muted ? ' muted' : '') + (fresh ? ' fresh' : '')}>
-      {url ? <img src={url} alt={title + '模板'} /> : <span className="dim">无</span>}
-      <figcaption>{title}{size ? ` ${size.w}×${size.h}` : ''}</figcaption>
-    </figure>
-  );
-}
+const Thumb = ({ url, glyph }: { url?: string; glyph: React.ReactNode }) => (url ? <img src={url} alt="" /> : <span className="glyph">{glyph}</span>);
 
-/** 源像素矩形的数值编辑；输入会被限制在画面范围内。 */
-function RectField({ label, color, dashed, value, bounds, onChange, disabled, active, onFocus, extra }: {
-  label: string; color: string; dashed?: boolean; value: Rect; bounds: { w: number; h: number };
-  onChange: (r: Rect) => void; disabled?: boolean; active?: boolean; onFocus?: () => void; extra?: React.ReactNode;
+/** 源像素矩形的一行：四个数值直接改，超出画面的部分自动收回。焦点落在哪一行，画面上就编辑哪一个框。 */
+function RectRow({ label, name, color, dashed, value, bounds, onChange, disabled, active, onFocus }: {
+  label: string; name: string; color: string; dashed?: boolean; value: Rect; bounds: { w: number; h: number };
+  onChange: (r: Rect) => void; disabled?: boolean; active?: boolean; onFocus?: () => void;
 }) {
   const set = (k: keyof Rect, v: number) => {
     const next = { ...value, [k]: v };
@@ -401,13 +351,9 @@ function RectField({ label, color, dashed, value, bounds, onChange, disabled, ac
     onChange(next);
   };
   return (
-    <div className={'field label-rect' + (active ? ' on' : '')} onFocusCapture={onFocus}>
-      <label><i className={'swatch' + (dashed ? ' dashed' : '')} style={dashed ? { borderColor: color } : { background: color }} />{label}<span className="sp" />{extra}</label>
-      <div className="rect-inputs">
-        {(['x', 'y', 'w', 'h'] as const).map((k) => (
-          <label key={k}>{k.toUpperCase()}<NumInput className="sm" value={value[k]} min={0} max={k === 'x' || k === 'w' ? bounds.w : bounds.h} disabled={disabled} onChange={(v) => set(k, Math.round(v))} /></label>
-        ))}
-      </div>
+    <div className={'dk-row lb-rect' + (active ? ' on' : '')} onFocusCapture={onFocus} role="group" aria-label={name}>
+      <span className="k"><i className={'swatch' + (dashed ? ' dashed' : '')} style={{ color }} />{label}</span>
+      <span className="v">{SIDES.map(([k, l]) => <NumInput key={k} value={value[k]} min={0} max={k === 'x' || k === 'w' ? bounds.w : bounds.h} disabled={disabled} aria-label={`${name} ${l}`} onChange={(v) => set(k, Math.round(v))} />)}</span>
     </div>
   );
 }

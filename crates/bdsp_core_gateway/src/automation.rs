@@ -198,13 +198,13 @@ impl CoreGateway {
                 validate_trainer_save_layout_request(&payload).map_err(|error| {
                     GatewayError::coded(
                         "CONFIG_INVALID",
-                        format!("玩家存档提交失败，原配置未修改。{error}"),
+                        format!("玩家存档未能保存，原有内容未作改动。{error}"),
                     )
                 })?;
                 let request: SaveTrainerSavesRequest = decode(payload).map_err(|error| {
                     GatewayError::coded(
                         "CONFIG_INVALID",
-                        format!("玩家存档提交失败，原配置未修改。{error}"),
+                        format!("玩家存档未能保存，原有内容未作改动。{error}"),
                     )
                 })?;
                 self.config
@@ -212,7 +212,7 @@ impl CoreGateway {
                     .map_err(|error| {
                         GatewayError::coded(
                             "CONFIG_INVALID",
-                            format!("玩家存档提交失败，原配置未修改。{error}"),
+                            format!("玩家存档未能保存，原有内容未作改动。{error}"),
                         )
                     })
                     .and_then(encode)
@@ -256,13 +256,13 @@ impl CoreGateway {
                         .any(|k| payload.get(k).is_some())
                     {
                         return Err(config_payload_error(GatewayError::new(
-                            "单项 Delay 更新不能混用全量或批量请求",
+                            "单项 delay 更新不能混用全量或批量请求",
                         )));
                     }
                     // SPEC-09/9C：物种、模式与策略须按名称提交，不能按数组下标推断要修改的桶。
                     if !single.is_object() {
                         return Err(config_payload_error(GatewayError::new(
-                            "定点 Delay 更新格式无效",
+                            "定点 delay 更新格式无效",
                         )));
                     }
                     let update: HuntDelayUpdate =
@@ -308,7 +308,7 @@ impl CoreGateway {
                     .map_err(|err| {
                         GatewayError::coded(
                             "CONFIG_INVALID",
-                            format!("TID 配置提交失败，原配置未修改。{err}"),
+                            format!("TID 任务配置未能保存，原有内容未作改动。{err}"),
                         )
                     })?;
                 if command == "tid.saveConfig" {
@@ -398,10 +398,10 @@ impl CoreGateway {
             }
             let policy = &pending.config().starter_delays_by_species[&species];
             let recipe = ManagedRecipe::from_species(species)
-                .ok_or_else(|| GatewayError::new("当前物种没有可用的托管配方"))?;
+                .ok_or_else(|| GatewayError::new("此宝可梦不支持全自动流程"))?;
             if let Err(failure) = recipe.validate_delay(i64::from(estimate(species, policy)?)) {
                 return Ok(Some(format!(
-                    "图鉴 {species} 的御三家托管 Delay 更新无效：{}",
+                    "编号 {species} 的御三家 delay 设定无效：{}",
                     failure.message
                 )));
             }
@@ -488,7 +488,7 @@ impl CoreGateway {
             {
                 return Err(GatewayError::coded(
                     "DELAY_SAMPLE_NOT_EDITABLE",
-                    "该轮样本已清除或属于只读旧版基线",
+                    "此轮样本已清除，或属于只读的旧版数据",
                 ));
             }
             starter
@@ -528,7 +528,7 @@ impl CoreGateway {
         });
         match result {
             Ok((next, revision))=>self.emit(json!({"type":"delay.estimate","species":species,"starter":starter,"nextEstimate":next,"reason":reason,"delayRevision":revision})),
-            Err(e)=>{self.logs.publish(LogMessage::new(wall_ms(),LogLevel::Warn,"app",format!("样本已保存，刷新 Delay 估算失败：{e}")));}
+            Err(e)=>{self.logs.publish(LogMessage::new(wall_ms(),LogLevel::Warn,"app",format!("样本已保存，但 delay 估算未能更新：{e}")));}
         }
     }
 
@@ -776,7 +776,7 @@ impl CoreGateway {
             version: match config.profile.version.as_str() {
                 "BD" => GameVersion::Bd,
                 "SP" => GameVersion::Sp,
-                _ => return Err(GatewayError::new("玩家档案版本须为 BD 或 SP。")),
+                _ => return Err(GatewayError::new("玩家存档的版本须为 BD 或 SP。")),
             },
             tid: config.profile.tid,
             sid: config.profile.sid,
@@ -803,10 +803,10 @@ impl CoreGateway {
         {
             result.items.push(ReadinessCheckItem {
                 id: "reverseOcr".into(),
-                label: "反查 OCR".into(),
+                label: "反查所需区域".into(),
                 required: true,
                 status: ReadinessCheckStatus::Missing,
-                why: "请标定性格、个性和六项能力区域".into(),
+                why: "请框选性格、个性与六项能力值所在的区域".into(),
                 fix: Some("openOcr".into()),
             });
         }
@@ -844,7 +844,7 @@ impl CoreGateway {
                 scripts: admitted_scripts(assets.scripts, &result),
                 seed: assets
                     .seed
-                    .ok_or_else(|| GatewayError::new("缺少测种模板"))?
+                    .ok_or_else(|| GatewayError::new("尚无眼睛模板"))?
                     .1,
                 transition: assets.transition.map(|(_, template)| template),
                 profile,
@@ -926,11 +926,11 @@ impl CoreGateway {
         let prepared = (|| {
             // SPEC-22：冻结和写盘共用去重后的目标池与规范化脚本槽，接管失败时丢弃候选。
             let pending = self.config.prepare_tid(config).map_err(error)?;
-            let (_, seed) = seed.ok_or_else(|| GatewayError::new("缺少 TID 测种模板"))?;
+            let (_, seed) = seed.ok_or_else(|| GatewayError::new("尚无眼睛模板"))?;
             let mut scripts = admitted_scripts(scripts, &result);
             let naming = scripts
                 .remove("naming")
-                .ok_or_else(|| GatewayError::new("缺少取名脚本"))?;
+                .ok_or_else(|| GatewayError::new("尚未设定取名脚本"))?;
             let frozen = TidRunFrozen::new(
                 pending.config().clone(),
                 seed.template,
@@ -1023,7 +1023,7 @@ impl CoreGateway {
 
     fn require_idle_automation(&self) -> Result<(), GatewayError> {
         if self.automation.active.lock().unwrap().is_some() || self.stopping() {
-            return Err(GatewayError::coded("RUN_BUSY", "自动化仍在运行或收尾"));
+            return Err(GatewayError::coded("RUN_BUSY", "自动任务仍在运行或收尾"));
         }
         Ok(())
     }
@@ -1073,8 +1073,10 @@ impl CoreGateway {
             match catch_unwind(AssertUnwindSafe(|| run(&gateway, &context))) {
                 Ok(Ok(())) => {}
                 Ok(Err(err)) => gateway.automation_failed(&context, err),
-                Err(_) => gateway
-                    .automation_failed(&context, WorkflowFailure::script("自动化工作线程异常终止")),
+                Err(_) => gateway.automation_failed(
+                    &context,
+                    WorkflowFailure::script("自动任务的工作线程异常终止"),
+                ),
             }
             gateway.drain_automation_permit(&worker_permit);
             // SPEC-LOCK: 保活、保护和停机排空均已完成，才能允许玩家重新接管。
@@ -1093,16 +1095,19 @@ impl CoreGateway {
         // 在准备阶段执行归中、退 HOME 和通知，不能把取不到新帧当成普通预检失败。
         let output = controller.output();
         let result = if self.closing() {
-            Err(GatewayError::coded("SHUTTING_DOWN", "业务入口正在排空"))
+            Err(GatewayError::coded(
+                "SHUTTING_DOWN",
+                "程序正在关闭，不再接受新的任务",
+            ))
         } else if permit.cancel_token().is_cancelled() {
-            Err(GatewayError::new("已取消自动任务启动，原配置未修改"))
+            Err(GatewayError::new("启动已取消，原有配置未作改动"))
         } else if self.frames.generation() != generation.video
             || output.connection_generation != generation.controller
             || output.baud_rate.is_none()
         {
             Err(GatewayError::coded(
                 "PREFLIGHT_BLOCKED",
-                "启动时设备已断开或切换，原配置未修改",
+                "启动时设备已断开或更换，原有配置未作改动",
             ))
         } else {
             commit()
@@ -1280,7 +1285,7 @@ fn decode_hunt(payload: Value) -> Result<HuntRequest, GatewayError> {
             .is_some_and(|u| !u.is_object())
     {
         return Err(config_payload_error(GatewayError::new(
-            "定点 Delay 更新格式无效",
+            "定点 delay 更新格式无效",
         )));
     }
     decode(payload).map_err(config_payload_error)
@@ -1412,7 +1417,7 @@ fn admission(decision: ReadinessDecision) -> Result<RunPermit, GatewayError> {
             missing_required(&decision.items, &BTreeMap::new())
         }
         arbiter::ReadinessRejection::Admission(err) => {
-            GatewayError::coded("RUN_BUSY", format!("无法取得自动化槽位：{err:?}"))
+            GatewayError::coded("RUN_BUSY", format!("无法启动自动任务：{err}"))
         }
     })
 }
@@ -1891,7 +1896,7 @@ mod tests {
         let result = core.request("hunt.saveConfig", json!({ "config": config }));
         let error = result.unwrap_err();
         assert!(
-            error.message.contains("Delay 校准库版本"),
+            error.message.contains("不支持此版本的 delay 样本库"),
             "{}",
             error.message
         );
@@ -1929,7 +1934,7 @@ mod tests {
                 json!({"config": config, "starterDelayUpdates": {"387": fixed(78)}}),
             )
             .unwrap_err();
-        assert!(error.message.contains("200 帧窗口"), "{}", error.message);
+        assert!(error.message.contains("小于 78 帧"), "{}", error.message);
         assert_eq!(std::fs::read(path).unwrap(), before);
 
         // 合法边界 0、1、66、77 仍可提交，普通模式的显式 100 不受影响。
@@ -1968,7 +1973,7 @@ mod tests {
 
         // SPEC-08 / SPEC-32：托管物种未注册时必须明确拒绝，不能降级写成自定义流程。
         assert!(
-            error.message.contains("没有可用的托管配方"),
+            error.message.contains("不支持全自动流程"),
             "{}",
             error.message
         );

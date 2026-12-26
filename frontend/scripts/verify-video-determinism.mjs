@@ -1,83 +1,84 @@
-// 视频画面的可复现校验：同一场景在相同的固定时钟下截图两次，字节必须一致。
+// 视频画面的可复现校验：同一画面在相同的固定时钟下截图两次，字节必须一致；出片要用的讲解锚点必须在画面里。
 // 先运行 npm run dev，再执行 npm run verify:video；地址可由参数或 BASE 指定，EDGE 指定 Chromium 路径，
-// 不一致时两张截图写入 SCREENSHOT_DIR（默认 screenshots/）下的 video-determinism/。
-// 时钟由 Playwright 的 page.clock 从外部冻结（Date、performance.now、定时器与动画帧），应用内不做虚拟时钟。
+// ONLY 只跑名称含某段文字的画面。不一致时两张截图写入 SCREENSHOT_DIR（默认 screenshots/）下的 video-determinism/。
+// 时钟的冻结与推进见 stage-clock.mjs，出片脚本用同一份。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { openStage, STAGE_ARGS } from './stage-clock.mjs';
 
 const base = process.argv[2] ?? process.env.BASE ?? 'http://127.0.0.1:5173/';
 const edge = process.env.EDGE ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const out = join(process.env.SCREENSHOT_DIR ?? fileURLToPath(new URL('../screenshots/', import.meta.url)), 'video-determinism');
-const START = new Date('2026-01-01T09:30:00+08:00');
-const SCENES = ['setup', 'waiting', 'starter', 'guard', 'tid', 'tidDone'];
+const SEED = 'seed0=52894F4C57C832DD&seed1=FB09215F46310E06';
+
+/**
+ * 每个画面：地址参数，要点的东西（选择器，依次点），点完再放多久（毫秒），画面里要有的锚点。
+ * 锚点清单与 README「制作视频」一致，改版时在这里一并核对。带 `motion` 的按正常动效回放，其余关闭动效。
+ */
+const HUNT = 'hunt-target hunt-options hunt-item-eye hunt-item-scripts hunt-item-timing hunt-item-more hunt-start';
+const RUN = 'run-hero run-locked run-timeline run-rounds run-actionbar monitor-video monitor-log';
+const RECORDS = 'records-filter records-rounds records-export record-log';
+const VIEWS = {
+  '定点配置': { q: 'scene=setup', tour: `shell-game-switcher nav-hunt nav-tid nav-static nav-capture nav-iv nav-ocr nav-label nav-script nav-records device-dock monitor-video ${HUNT}` },
+  '定点配置，点开测种配置': { q: 'scene=setup', click: ['[data-topic=eye]'], tour: `${HUNT} hunt-stage` },
+  '测种配置弹窗': { q: 'scene=setup', click: ['[data-topic=eye]', '[data-testid=seed-config-edit]'], tour: 'seed-editor seed-score seed-threshold seed-timing' },
+  '定点等待触发': { q: 'scene=waiting', tour: RUN },
+  '运行时翻看其他页': { q: 'scene=waiting&page=static', tour: 'shell-beacon' },
+  '定点停机报告': { q: 'scene=guard', tour: 'run-report run-timeline run-stats run-rounds' },
+  '御三家等待选择': { q: 'scene=starter', tour: RUN },
+  'TID 配置': { q: 'scene=setup&page=tid', tour: 'tid-target tid-pool tid-options tid-item-eye tid-item-scripts tid-item-timing tid-item-more tid-start' },
+  'TID 等待取名': { q: 'scene=tid', tour: RUN },
+  'TID 取名完成': { q: 'scene=tidDone', tour: 'tid-result run-report run-timeline run-stats' },
+  '独立 ID 表': { q: `scene=setup&page=tid&view=id-table&${SEED}`, click: ['[data-testid=tid-table-generate]'], after: 1500, tour: 'idt-seed idt-range idt-targets idt-generate idt-rows' },
+  '定点数据': { q: `scene=setup&page=static&${SEED}`, click: ['[data-testid=generate]'], after: 1500, tour: 'static-seed static-save static-item-species static-item-range static-item-lead static-item-filter static-generate static-one static-rows' },
+  '测种': { q: 'scene=setup&page=capture', tour: 'capture-beads capture-config capture-score capture-go' },
+  '个体值计算': { q: 'scene=setup&page=iv', tour: 'iv-species iv-levels iv-abacus iv-nature iv-characteristic iv-hidden-power iv-calculate' },
+  '脚本': { q: 'scene=setup&page=script', tour: 'script-name script-edit script-code script-go' },
+  'OCR 区域': { q: 'scene=setup&page=ocr', tour: 'canvas ocr-now ocr-regions ocr-go' },
+  '搜图标签': { q: 'scene=setup&page=label', tour: 'canvas label-list label-name label-template label-method label-test label-save label-new label-use' },
+  '轮次记录': { q: 'scene=guard&page=records', tour: `${RECORDS} record-summary record-steps record-numbers record-seed record-report` },
+  '候选快照': { q: 'scene=guard&page=records&view=cands', tour: `${RECORDS} record-one record-rows` },
+  '火叶一键乱数': { q: 'scene=setup&page=frlg&game=frlg', tour: 'nav-frlg frlg-species frlg-conds frlg-plan frlg-run hunt-start' },
+  '回放：点「开始」起演': { q: 'scene=setup&play=shiny', click: ['[data-testid=start]'], motion: 1, after: 2000, tour: RUN },
+  '回放：出闪停机': { q: 'scene=setup&play=shiny&from=ocr', motion: 1, after: 5000, tour: 'run-report run-timeline' },
+  '回放：手动测种': { q: 'scene=setup&page=capture&play=solved', click: ['[data-testid=capture-seed]'], motion: 1, after: 3000, tour: 'capture-beads capture-go' },
+};
 
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ executablePath: edge });
+const browser = await chromium.launch({ executablePath: edge, args: STAGE_ARGS });
 let failed = 0;
 
-// 页面时钟冻结后，懒加载模块、样例画面和字体分片仍按真实网络到达。每推进一小段虚拟时间，
-// 都先等在途请求全部结束、页面处理完回调，再继续推进，使总推进量固定、结果与网络快慢无关。
-async function settle(page, inflight) {
-  for (let i = 0; inflight.size && i < 400; i++) await page.waitForTimeout(25);
-  if (inflight.size) throw new Error(`请求 10 秒未结束：${[...inflight].map((r) => r.url()).join(', ')}`);
-  await page.evaluate(async () => { document.body.getBoundingClientRect(); await document.fonts.ready; });
-}
-
-async function capture(scene) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
-  const page = await context.newPage();
-  const errors = [];
-  const inflight = new Set();
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('request', (request) => inflight.add(request));
-  // 字体、帧图加载失败时两次截图可能一样地缺内容，必须算作失败而不是一致。
-  page.on('requestfinished', async (request) => {
-    const status = (await request.response())?.status() ?? 0;
-    if (status >= 400) errors.push(`${status} ${request.url()}`);
-    inflight.delete(request);
-  });
-  page.on('requestfailed', (request) => {
-    errors.push(`${request.failure()?.errorText ?? '请求失败'} ${request.url()}`);
-    inflight.delete(request);
-  });
-  // install 之后时间仍按真实流速走，必须 pauseAt 冻结；之后只由 runFor 推进。
-  await page.clock.install({ time: START });
-  await page.clock.pauseAt(new Date(START.getTime() + 1000));
-  await page.goto(`${base}?scene=${scene}&mode=record&motion=0`);
-  // 画面上的匹配分数画在 canvas 上，不会触发网页字体加载，字体到达后也不重画。Windows 有 Cascadia Mono/Consolas，
-  // 其他系统会回退到 MiSans：先加载好字体，等帧图解码（图片 onload，不是定时器）后再重发一次叠加层让 canvas 重画。
-  await page.evaluate(() => Promise.all(['400 11px MiSans', '500 11px MiSans'].map((font) => document.fonts.load(font))));
-  // 时钟已冻结，不能用按动画帧轮询的 waitForFunction；在 Node 侧有限次轮询。
-  for (let i = 0; i < 400 && !(await page.evaluate(() => !!window.__backend)); i++) await page.waitForTimeout(25);
-  if (!(await page.evaluate(() => !!window.__backend))) throw new Error(`${scene}：样例后端 10 秒未就绪`);
-  await page.evaluate(async () => { await window.__backend.matcher.ready; window.__backend.pushOverlay(); });
-  await settle(page, inflight);
-  for (let step = 0; step < 28; step++) {
-    await page.clock.runFor(100);
-    await settle(page, inflight);
-  }
-  // React 在定时器回调之后另起任务渲染，读到的时刻取决于真实调度先后。最后 200 ms 按 1 ms 推进，
-  // 让每个定时器都恰好落在步末，倒计时无论何时渲染都读到同一时刻。
-  for (let step = 0; step < 200; step++) {
-    await page.clock.runFor(1);
-    await settle(page, inflight);
-  }
-  const state = await page.evaluate(() => ({
-    badge: document.querySelectorAll('[data-testid=sample-badge]').length,
+async function capture({ q, click = [], after = 0, motion = 0, tour }) {
+  const stage = await openStage(browser, `${base}?${q}&mode=record&motion=${motion}`);
+  // 关闭动效时只看最终画面，大步快进；按正常动效回放时逐帧走。
+  const step = motion ? 16 : 100;
+  await stage.advance(2800, step);
+  for (const selector of click) { await stage.click(selector); await stage.advance(600, step); }
+  await stage.advance(after, step);
+  // 最后 200 ms 按 1 ms 推进，让每个定时器都恰好落在步末，倒计时无论何时渲染都读到同一时刻。
+  await stage.advance(200, 1);
+  const lost = [];
+  for (const name of tour.split(' ')) if (!(await stage.locate(name))) lost.push(name);
+  const state = await stage.page.evaluate(() => ({
+    // 成片里不能出现「样例」字样，包括悬停提示和读屏文字。
+    sample: [...document.querySelectorAll('.shell, .shell *')].flatMap((el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).concat(el.getAttribute('title') ?? '', el.getAttribute('aria-label') ?? '')).filter((text) => text.includes('样例')),
     motion: document.documentElement.style.getPropertyValue('--motion-scale'),
   }));
-  const shot = await page.screenshot({ animations: 'disabled', caret: 'hide' });
-  await context.close();
-  return { shot, state, errors };
+  const shot = await stage.shot();
+  await stage.close();
+  return { shot, state, lost, errors: stage.errors };
 }
 
-// 顶栏信标的倒计时末位偶尔以不同的亚像素位置栅格化（同一数字，边缘十几个像素差几个色阶），肉眼不可见；
-// 换一个数字、文字或位置变化会有数百个像素差上百个色阶，远超这个范围。
+// 同一段文字偶尔以不同的亚像素位置栅格化（多见于吸顶表头和倒计时），肉眼不可见，单个像素却能差上百个色阶。
+// 半个像素的错位只在笔画边上搬动亮度，5×5 的平均值差不过二十几；换一个数字、挪动一个像素都在 45 以上。
+// 它也只沿着笔画边缘出现，连不成片：只要有一块 7×7 的方块全都变了，就是颜色或亮度不同，差得再少也不放过。
+const NOISE = 32, PATCH = 7;
+const alike = (diff) => diff.mean <= NOISE && !diff.solid;
 async function pixelDiff(a, b) {
   const page = await browser.newPage();
-  const result = await page.evaluate(async ([a, b]) => {
+  const result = await page.evaluate(async ([a, b, patch]) => {
     const load = async (base64) => {
       const img = new Image();
       img.src = `data:image/png;base64,${base64}`;
@@ -85,18 +86,37 @@ async function pixelDiff(a, b) {
       const canvas = new OffscreenCanvas(img.width, img.height);
       const g = canvas.getContext('2d');
       g.drawImage(img, 0, 0);
-      return g.getImageData(0, 0, img.width, img.height).data;
+      return { w: img.width, h: img.height, d: g.getImageData(0, 0, img.width, img.height).data };
     };
-    const [da, db] = await Promise.all([load(a), load(b)]);
-    if (da.length !== db.length) return { changed: Infinity, max: 255 };
-    let changed = 0;
-    let max = 0;
-    for (let i = 0; i < da.length; i += 4) {
-      const d = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2]));
-      if (d) { changed++; max = Math.max(max, d); }
+    const [p, q] = await Promise.all([load(a), load(b)]);
+    if (p.w !== q.w || p.h !== q.h) return { changed: Infinity, mean: Infinity, solid: true };
+    let changed = 0, mean = 0;
+    const mark = new Uint8Array(p.w * p.h);
+    for (let i = 0; i < p.d.length; i += 4) {
+      if (p.d[i] === q.d[i] && p.d[i + 1] === q.d[i + 1] && p.d[i + 2] === q.d[i + 2]) continue;
+      changed++;
+      mark[i / 4] = 1;
+      const x = (i / 4) % p.w, y = Math.floor(i / 4 / p.w);
+      for (let c = 0; c < 3; c++) {
+        let sum = 0, n = 0;
+        for (let v = Math.max(0, y - 2); v <= Math.min(p.h - 1, y + 2); v++) for (let u = Math.max(0, x - 2); u <= Math.min(p.w - 1, x + 2); u++) {
+          const k = (v * p.w + u) * 4 + c;
+          sum += p.d[k] - q.d[k];
+          n++;
+        }
+        mean = Math.max(mean, Math.abs(sum / n));
+      }
     }
-    return { changed, max };
-  }, [a.toString('base64'), b.toString('base64')]);
+    // 以每个像素为右下角的全变方块最大能有多大，够到 patch 就是连成了片。
+    const side = new Uint16Array(p.w * p.h);
+    let solid = false;
+    for (let y = 0, k = 0; y < p.h && !solid; y++) for (let x = 0; x < p.w; x++, k++) {
+      if (!mark[k]) continue;
+      side[k] = x && y ? 1 + Math.min(side[k - 1], side[k - p.w], side[k - p.w - 1]) : 1;
+      if (side[k] >= patch) { solid = true; break; }
+    }
+    return { changed, mean: Math.round(mean), solid };
+  }, [a.toString('base64'), b.toString('base64'), PATCH]);
   await page.close();
   return result;
 }
@@ -106,28 +126,57 @@ function check(name, ok, detail = '') {
   if (!ok) failed++;
 }
 
-try {
-  for (const scene of SCENES) {
-    const a = await capture(scene);
-    const b = await capture(scene);
-    check(`${scene} 视频参数生效（隐藏样例标记、动效倍率 0）`, a.state.badge === 0 && a.state.motion === '0', JSON.stringify(a.state));
-    check(`${scene} 无页面脚本错误，资源全部加载`, !a.errors.length && !b.errors.length, [...a.errors, ...b.errors].join(' | '));
-    if (a.shot.equals(b.shot)) {
-      check(`${scene} 两次截图一致`, true, `字节相同，${a.shot.length} 字节`);
-      continue;
-    }
-    const diff = await pixelDiff(a.shot, b.shot);
-    const noise = diff.max <= 16 && diff.changed <= 64;
-    if (!noise) {
-      writeFileSync(join(out, `${scene}-a.png`), a.shot);
-      writeFileSync(join(out, `${scene}-b.png`), b.shot);
-    }
-    check(`${scene} 两次截图一致`, noise, noise
-      ? `仅抗锯齿差异：${diff.changed} 个像素最多差 ${diff.max} 个色阶`
-      : `${diff.changed} 个像素不同、最多差 ${diff.max}，已保存到 ${join(out, scene)}-a.png 与 -b.png`);
+async function verify(name, view) {
+  const a = await capture(view), b = await capture(view);
+  const { sample, motion } = a.state, { lost } = a;
+  check(`${name} 视频参数生效，锚点齐全`, !sample.length && motion === String(view.motion ?? 0) && !lost.length,
+    [sample.length && `出现样例字样：${sample.join('、')}`, lost.length && `画面里没有 ${lost.join('、')}`, `动效倍率 ${motion}`].filter(Boolean).join('；'));
+  check(`${name} 无页面脚本错误，资源全部加载`, !a.errors.length && !b.errors.length, [...a.errors, ...b.errors].join(' | '));
+  if (a.shot.equals(b.shot)) return check(`${name} 两次截图一致`, true, `字节相同，${a.shot.length} 字节`);
+  const diff = await pixelDiff(a.shot, b.shot);
+  const same = alike(diff);
+  if (!same) {
+    writeFileSync(join(out, `${name}-a.png`), a.shot);
+    writeFileSync(join(out, `${name}-b.png`), b.shot);
   }
+  check(`${name} 两次截图一致`, same, same
+    ? `仅有亚像素栅格差别，${diff.changed} 个像素，局部平均最多差 ${diff.mean}`
+    : `${diff.changed} 个像素不同，局部平均最多差 ${diff.mean}${diff.solid ? '，已连成片' : ''}，已保存到 ${join(out, name)}-a.png 与 -b.png`);
+}
+
+/**
+ * 校验本身也要可信：倒计时末位差 100 毫秒、一小块地方略微变色，都必须认得出来；
+ * 文字只错开不到半个像素则属栅格差别，不能误报。
+ */
+async function selfCheck() {
+  const stage = await openStage(browser, `${base}?scene=waiting&mode=record&motion=0`);
+  await stage.advance(1000, 100);
+  await stage.advance(200, 1);
+  const was = await stage.shot();
+  const against = async (style) => {
+    const tag = await stage.page.addStyleTag({ content: style });
+    const diff = await pixelDiff(was, await stage.shot());
+    await tag.evaluate((el) => el.remove());
+    return diff;
+  };
+  const tint = await against('body::after { content: ""; position: fixed; left: 40%; top: 40%; width: 24px; height: 24px; background: rgba(255, 255, 255, 0.02); z-index: 99; }');
+  check('一小块地方略微变色认得出不同', tint.changed > 0 && !alike(tint), `${tint.changed} 个像素，局部平均最多差 ${tint.mean}`);
+  const nudge = await against('.run-meta { transform: translateX(0.3px); }');
+  check('文字错开不到半个像素仍视为一致', nudge.changed > 0 && alike(nudge), `${nudge.changed} 个像素，局部平均最多差 ${nudge.mean}`);
+  await stage.advance(100, 1);
+  const later = await pixelDiff(was, await stage.shot());
+  await stage.close();
+  check('相差 100 毫秒的两帧认得出不同', !alike(later), `局部平均最多差 ${later.mean}`);
+}
+
+const views = Object.entries(VIEWS).filter(([name]) => name.includes(process.env.ONLY ?? ''));
+try {
+  // 各画面的时钟彼此独立，几个一起跑不影响结果。
+  const queue = [...views];
+  await selfCheck();
+  await Promise.all(Array.from({ length: 6 }, async () => { for (let next = queue.shift(); next; next = queue.shift()) await verify(...next); }));
 } finally {
   await browser.close();
 }
-console.log(failed ? `\n${failed} 项未通过` : `\n${SCENES.length} 个场景全部可复现`);
+console.log(failed ? `\n${failed} 项未通过` : `\n${views.length} 个画面全部可复现`);
 process.exit(failed ? 1 : 0);

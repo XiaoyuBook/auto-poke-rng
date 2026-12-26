@@ -14,7 +14,7 @@ use std::{
 /// 御三家托管流程的唯一保留配置名，匹配时忽略大小写。
 pub const STARTER_ID: &str = "config_starter.json";
 const STARTER_REASON: &str =
-    "御三家使用固定 NPC 与流程时序。请自行截取眼睛模板，并设置眼睛 ROI 和匹配阈值。";
+    "御三家的 NPC 数与流程时序均已固定，请自行截取眼睛模板，并设定眼睛范围与匹配阈值。";
 const MAX_TEMPLATE_EDGE: u32 = 512;
 const MAX_PNG_BYTES: u64 = 1_125_000;
 const MAX_DRAFTS: usize = 16;
@@ -369,23 +369,25 @@ impl SeedStore {
         let previous = self.record(&key)?;
         match (mode, previous.as_ref()) {
             (SaveMode::Create, Some(_)) => {
-                return Err(io::Error::new(io::ErrorKind::AlreadyExists, "配置已存在。").into());
+                return Err(
+                    io::Error::new(io::ErrorKind::AlreadyExists, "同名配置已存在。").into(),
+                );
             }
             (SaveMode::Update, None) => {
-                return Err(io::Error::new(io::ErrorKind::NotFound, "找不到要更新的配置。").into());
+                return Err(io::Error::new(io::ErrorKind::NotFound, "待更新的配置不存在。").into());
             }
             _ => {}
         }
         validate_roi(config.roi, config.threshold)?;
         let starter = key == STARTER_ID;
         if !starter && config.kind == SeedKind::Starter {
-            return Err(invalid("御三家类型仅能使用保留配置名。"));
+            return Err(invalid("御三家类型仅可使用保留的配置名称。"));
         }
         // SPEC-03: 普通和过场的时间延迟以非负有限秒数保存，御三家的锁定值由内置配置提供。
         if !starter
             && !(config.advanced.time_delay >= 0.0 && config.advanced.time_delay.is_finite())
         {
-            return Err(invalid("时间延迟必须为非负有限秒数。"));
+            return Err(invalid("时间延迟须为不小于 0 的秒数。"));
         }
 
         // 草稿最高优先级，只有未提交草稿时才解析复制源。
@@ -393,7 +395,7 @@ impl SeedStore {
             copy_template_from
                 .map(|source| {
                     self.record(&config_key(source)?)?
-                        .ok_or_else(|| invalid("找不到要复制模板的配置。"))
+                        .ok_or_else(|| invalid("作为蓝本的配置不存在。"))
                 })
                 .transpose()?
         } else {
@@ -401,12 +403,12 @@ impl SeedStore {
         };
         let image = if let Some(draft) = template_draft_id {
             if mode == SaveMode::Update && self.drafts.config_key.as_deref() != Some(&key) {
-                return Err(invalid("草稿不属于要更新的配置，请重新截图。"));
+                return Err(invalid("所截模板不属于此配置，请重新截取。"));
             }
             Some(
                 self.drafts
                     .image(draft)
-                    .ok_or_else(|| invalid("模板草稿已失效，请重新截图。"))?,
+                    .ok_or_else(|| invalid("所截模板已失效，请重新截取。"))?,
             )
         } else if let Some(source) = &copied {
             source.image.as_ref()
@@ -569,7 +571,7 @@ fn find_file(dir: &Path, key: &str) -> Result<Option<PathBuf>, StoreError> {
         }
     }
     if paths.len() > 1 {
-        return Err(invalid(format!("存在多个同名 Seed 配置 {key}。")));
+        return Err(invalid(format!("存在多份同名的测种配置「{key}」。")));
     }
     Ok(paths.pop())
 }
@@ -578,7 +580,7 @@ fn config_key(id: &str) -> Result<String, StoreError> {
     let id = id.trim().to_lowercase();
     let stem = id
         .strip_suffix(".json")
-        .ok_or_else(|| invalid("配置名必须以 .json 结尾。"))?;
+        .ok_or_else(|| invalid("配置文件名须以 .json 结尾。"))?;
     let first = stem.split('.').next().unwrap_or_default();
     let reserved = matches!(first, "con" | "prn" | "aux" | "nul")
         || ["com", "lpt"].into_iter().any(|prefix| {
@@ -596,7 +598,7 @@ fn config_key(id: &str) -> Result<String, StoreError> {
             .all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '-' | '.'))
     {
         return Err(invalid(
-            "配置名仅允许字母、汉字、数字及 - _ .，并须避开系统保留名。",
+            "配置名称仅可包含字母、汉字、数字与 - _ .，且不可使用系统保留名。",
         ));
     }
     Ok(id)
@@ -624,10 +626,10 @@ fn rect_array(Rect { x, y, w, h }: Rect) -> [u32; 4] {
 
 fn validate_roi(roi: Rect, threshold: f64) -> Result<(), StoreError> {
     if !roi.fits(u32::MAX, u32::MAX) {
-        return Err(invalid("眼睛 ROI 需要非负坐标及正宽高。"));
+        return Err(invalid("眼睛范围的坐标不可为负，宽高须大于 0。"));
     }
     if !(0.0..=1.0).contains(&threshold) {
-        return Err(invalid("眼睛匹配阈值须在 [0, 1] 内。"));
+        return Err(invalid("匹配阈值须为 0 至 1。"));
     }
     Ok(())
 }
@@ -658,18 +660,18 @@ fn visible(
         }
     };
     let mut roi =
-        rectangle(field(raw, "view")?.ok_or_else(|| invalid("配置缺少 Project_Xs view 矩形。"))?);
+        rectangle(field(raw, "view")?.ok_or_else(|| invalid("配置中缺少眼睛范围（view）。"))?);
     if let Some(array) = field(raw, "crop")? {
         let crop = rectangle(array);
         if crop.w > 0 && crop.h > 0 {
             roi.x = roi
                 .x
                 .checked_add(crop.x)
-                .ok_or_else(|| invalid("眼睛 ROI 横坐标溢出。"))?;
+                .ok_or_else(|| invalid("眼睛范围的横坐标超出限度。"))?;
             roi.y = roi
                 .y
                 .checked_add(crop.y)
-                .ok_or_else(|| invalid("眼睛 ROI 纵坐标溢出。"))?;
+                .ok_or_else(|| invalid("眼睛范围的纵坐标超出限度。"))?;
         }
     }
     let threshold = field(raw, "thresh")?.unwrap_or(0.9);
@@ -695,7 +697,7 @@ fn visible(
             pokemon_npc: field(raw, "pokemon_npc")?.unwrap_or_default(),
         };
         if advanced.time_delay < 0.0 {
-            return Err(invalid("时间延迟必须为非负秒数。"));
+            return Err(invalid("时间延迟须为不小于 0 的秒数。"));
         }
         (
             advanced,
@@ -706,7 +708,7 @@ fn visible(
     let tasks: &[&str] = match kind {
         SeedKind::Starter => &["御三家全自动"],
         SeedKind::Tid => &["TID 乱数"],
-        SeedKind::Transition => &["定点乱数 · 过场"],
+        SeedKind::Transition => &["定点乱数（过场后）"],
         SeedKind::Normal if key == "config_cave.json" => &["定点乱数", "手动测种"],
         SeedKind::Normal => &[],
     };
@@ -779,7 +781,9 @@ fn crop_png(frame: &SourceFrame<'_>, rect: Rect) -> Result<Image, StoreError> {
         || !(2..=MAX_TEMPLATE_EDGE).contains(&rect.h)
         || !rect.fits(frame.width, frame.height)
     {
-        return Err(invalid("截图范围须完全在画面内，宽和高均为 2–512 像素。"));
+        return Err(invalid(
+            "截取范围须完整位于画面之内，宽高均为 2 至 512 像素。",
+        ));
     }
     let row_bytes = (frame.width as usize).checked_mul(3);
     let required = (frame.height as usize).checked_mul(frame.stride);
@@ -787,7 +791,7 @@ fn crop_png(frame: &SourceFrame<'_>, rect: Rect) -> Result<Image, StoreError> {
         || row_bytes.is_none_or(|width| width > frame.stride)
         || required.is_none_or(|size| size > frame.pixels.len())
     {
-        return Err(invalid("原始画面失效或像素布局无效，请换用最新帧。"));
+        return Err(invalid("原始画面已失效，请换用最新画面。"));
     }
     let mut rgb = Vec::with_capacity(rect.w as usize * rect.h as usize * 3);
     for row in rect.y..rect.y + rect.h {
@@ -841,7 +845,7 @@ fn png_size(bytes: &[u8]) -> Result<TemplateSize, StoreError> {
     let header = decoder.read_header_info().map_err(error)?;
     let (w, h) = (header.width, header.height);
     if !(2..=MAX_TEMPLATE_EDGE).contains(&w) || !(2..=MAX_TEMPLATE_EDGE).contains(&h) {
-        return Err(invalid("眼睛模板尺寸须为 2–512 像素。"));
+        return Err(invalid("眼睛模板的宽高均须为 2 至 512 像素。"));
     }
     let mut reader = decoder.read_info().map_err(error)?;
     let mut pixels = vec![

@@ -102,7 +102,7 @@ fn test_all_reads_only_the_saved_notes_boxes_without_a_controller() {
                 .request("ocr.testAll", json!({}))
                 .unwrap_err()
                 .message
-                .contains("至少 1 个")
+                .contains("尚未框选任何一项")
         );
         for id in fields {
             fixture.request(
@@ -168,7 +168,7 @@ fn probe_rejects_missing_config_or_unsaved_changes_before_looking_for_video() {
     ] {
         let error = fixture.core.request("capture.start", payload).unwrap_err();
         assert!(
-            error.to_string().contains("请先保存 Seed 配置后再试测"),
+            error.to_string().contains("请先保存测种配置，再行试测"),
             "{error}"
         );
     }
@@ -691,10 +691,9 @@ fn automatic_preflight_reports_both_template_edges_in_the_missing_item() {
                 .unwrap();
             assert_eq!(item["status"], "missing", "{reply}");
             assert!(
-                item["why"]
-                    .as_str()
-                    .unwrap()
-                    .contains(&format!("眼睛模板{axis} 16 像素大于识别区域{axis} 15 像素")),
+                item["why"].as_str().unwrap().contains(&format!(
+                    "眼睛模板的{axis}（16 像素）大于眼睛范围的{axis}（15 像素）"
+                )),
                 "{item}"
             );
             assert_eq!(item["fix"]["kind"], "editSeedConfig");
@@ -727,18 +726,18 @@ fn manual_capture_and_probe_validate_both_template_edges_before_any_input() {
     for (rect, reason) in [
         (
             roi(0, 0, 8, 8),
-            Some("眼睛模板宽度 16 像素大于识别区域宽度 8 像素"),
+            Some("眼睛模板的宽度（16 像素）大于眼睛范围的宽度（8 像素）"),
         ),
         (
             roi(0, 0, 15, 16),
-            Some("眼睛模板宽度 16 像素大于识别区域宽度 15 像素"),
+            Some("眼睛模板的宽度（16 像素）大于眼睛范围的宽度（15 像素）"),
         ),
         (
             roi(0, 0, 16, 15),
-            Some("眼睛模板高度 16 像素大于识别区域高度 15 像素"),
+            Some("眼睛模板的高度（16 像素）大于眼睛范围的高度（15 像素）"),
         ),
-        (roi(49, 48, 16, 16), Some("识别区域须完整放入当前视频画面")),
-        (roi(48, 49, 16, 16), Some("识别区域须完整放入当前视频画面")),
+        (roi(49, 48, 16, 16), Some("眼睛范围须完整位于当前画面之内")),
+        (roi(48, 49, 16, 16), Some("眼睛范围须完整位于当前画面之内")),
         (roi(48, 48, 16, 16), None),
     ] {
         config["roi"] = rect;
@@ -944,7 +943,7 @@ fn spec06_manual_capture_rejects_a_queued_tenth_blink_on_window_close() {
         }
         let result = wait_event(&rx, |e| e["type"] == "capture.result");
         assert_eq!(result["ok"], false);
-        assert_eq!(result["message"], "VIDEO_WINDOW_CLOSED");
+        assert_eq!(result["message"], "所选窗口已关闭");
         assert_eq!(
             mock.reports()
                 .iter()

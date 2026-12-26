@@ -17,7 +17,7 @@ use tauri_plugin_clipboard_manager::Clipboard;
 use tauri_plugin_dialog::{Dialog, FileDialogBuilder};
 use tauri_plugin_opener::Opener;
 
-pub(crate) const UPDATE_UNAVAILABLE: &str = "此 Tauri 构建尚未配置经签名的更新源，请前往发行页。";
+pub(crate) const UPDATE_UNAVAILABLE: &str = "此版本未配置更新来源，请前往发行页下载。";
 
 /// 更新 IPC 的展示状态。发行包接入前，安装请求返回明确错误，不触发排空。
 #[derive(Default)]
@@ -99,28 +99,29 @@ pub enum UpdateError {
 impl fmt::Display for UpdateError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::AlreadyClaimed => formatter.write_str("此进程已经请求安装更新。"),
-            Self::AlreadyDraining => formatter.write_str("应用正在执行其他停机流程。"),
-            Self::DeadlineElapsed => formatter.write_str("安装更新前的排空已超时。"),
+            Self::AlreadyClaimed => {
+                formatter.write_str("更新已发起过安装。若未成功，请重新启动软件后再试。")
+            },
+            Self::AlreadyDraining => formatter.write_str("程序正在关闭，无法安装更新。"),
+            Self::DeadlineElapsed => {
+                formatter.write_str("任务与设备未能在时限内停止，更新未安装。")
+            }
             Self::DrainBlocked(outcome) => {
                 if outcome.report.timed_out {
-                    formatter.write_str("安装更新前的排空已超时。")?;
+                    formatter.write_str("任务与设备未能在时限内停止，更新未安装。")?;
                 } else {
-                    formatter.write_str("安装更新前的排空失败。")?;
+                    formatter.write_str("退出前的收尾未能完成，更新未安装。")?;
                 }
                 for failure in &outcome.report.failures {
                     write!(formatter, " {}（{}）", failure.message, failure.resource)?;
                 }
                 Ok(())
             }
-            Self::MissingNeutralReceipt {
-                connection_generation,
-            } => write!(
-                formatter,
-                "未取得连接代数 {connection_generation} 的归中回执。"
-            ),
-            Self::Install(error) => write!(formatter, "安装更新失败。{error}"),
-            Self::Restart(error) => write!(formatter, "请求重启失败。{error}"),
+            Self::MissingNeutralReceipt { .. } => {
+                formatter.write_str("尚未确认手柄是否归中，更新未安装。")
+            }
+            Self::Install(error) => write!(formatter, "更新未能安装。{error}"),
+            Self::Restart(error) => write!(formatter, "更新已安装，但软件未能重新启动。{error}"),
         }
     }
 }

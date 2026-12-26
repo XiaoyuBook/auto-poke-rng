@@ -611,7 +611,7 @@ fn skipped_ocr_branch_makes_zero_label_requests_and_zero_frame_reads() {
         failed["error"]["message"]
             .as_str()
             .unwrap()
-            .contains("NO_FRAMES"),
+            .contains("未收到画面"),
         "{failed}"
     );
     idle(&rx);

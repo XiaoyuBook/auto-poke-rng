@@ -9,12 +9,12 @@ import { homeUrl, spName, spriteUrl, SHINY_LABEL } from '../data/game';
 import { alphaBounds, fitPixelArt, type Bounds } from '../lib/pixel-sprite';
 import { baseTint, BRAND_TINT, dominantTint, ownBase, plateColor, type Tint } from '../lib/target-tint';
 
-export function Seed({ v, label }: { v?: string; label?: string }) {
-  const g = seedGroups(v);
+export function Seed({ v, label, parts }: { v?: string; label?: string; /** 另行指定分段，默认每四位一段 */ parts?: string[] }) {
+  const g = parts ?? seedGroups(v);
   return (
     <span
       className="seed"
-      title={v ? `点击复制 ${label ?? 'Seed'}` : undefined}
+      title={v ? `点按复制 ${label ?? 'Seed'}` : undefined}
       onClick={() => v && copyText(v).then(() => toast(`已复制 ${label ?? 'Seed'}：${v}`, 'good', 2000))}
     >
       {g.map((x, i) => (
@@ -171,9 +171,9 @@ export function IvCell({ v }: { v: number }) {
   return <span className={v === 31 ? 'iv31' : v === 0 ? 'iv0' : ''}>{v}</span>;
 }
 
-export function Seg<T extends string | number>({ value, options, onChange, size, label, disabled }: { value: T; options: Array<{ v: T; l: ReactNode; title?: string; tip?: string; attrs?: Record<string, string> }>; onChange: (v: T) => void; size?: 'sm'; label?: string; disabled?: boolean }) {
+export function Seg<T extends string | number>({ value, options, onChange, label, disabled }: { value: T; options: Array<{ v: T; l: ReactNode; title?: string; tip?: string; attrs?: Record<string, string> }>; onChange: (v: T) => void; label?: string; disabled?: boolean }) {
   return (
-    <div className="seg" role="tablist" aria-label={label} style={size === 'sm' ? { fontSize: 12 } : undefined}>
+    <div className="seg" role="tablist" aria-label={label}>
       {options.map((o) => (
         <button key={String(o.v)} role="tab" aria-selected={o.v === value} className={(o.v === value ? 'on' : '') + (o.tip ? ' tipped' : '')} title={o.title} data-tip={o.tip} aria-description={o.tip} disabled={disabled} onClick={() => onChange(o.v)} {...o.attrs}>
           {o.l}
@@ -364,7 +364,7 @@ export function NumInput({ value, onChange, min, max, step = 1, className, suffi
         }}
         onWheel={(e) => (e.target as HTMLInputElement).blur()}
       />
-      {suffix && <span className="dim" style={{ position: 'absolute', right: 9, fontSize: 12, pointerEvents: 'none' }}>{suffix}</span>}
+      {suffix && <span className="dim" style={{ position: 'absolute', right: 9, fontSize: 13, pointerEvents: 'none' }}>{suffix}</span>}
     </span>
   );
 }

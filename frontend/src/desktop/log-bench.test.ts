@@ -4,7 +4,7 @@ import type { Backend, BackendEvent, LogEntry, LogSource } from '../contract/typ
 import * as format from '../lib/format';
 import { appendLog, recentLogs } from '../lib/logs';
 import { connectBackend, getState, setState } from '../store';
-import { Monitor } from '../ui/Shell';
+import { LiveLog } from '../ui/Shell';
 import { mountSurface } from './tests/surface';
 
 function entry(id: number): LogEntry {
@@ -63,7 +63,7 @@ it.each([1000, 10_000])('bench_log_render 起始 %i 条，连续增量', async s
   try {
     await act(async () => {
       root.render(createElement(Profiler, { id: 'log', onRender: () => { commits++; } },
-        createElement(Monitor, { logOnly: true, onPreview() {} })));
+        createElement(LiveLog)));
     });
     const list = nodes.find(el => el.getAttribute('class') === 'log-list')!;
     expect(list.scrollTop).toBe(list.scrollHeight);
@@ -178,7 +178,7 @@ it('跟随滚动在手动向上浏览时暂停，重置与相同 id 的新内容
   const clock = vi.spyOn(format, 'fmtClock');
   try {
     send({ type: 'log.reset', entries: [entry(1), entry(2)] });
-    await act(async () => root.render(createElement(Monitor, { logOnly: true, onPreview() {} })));
+    await act(async () => root.render(createElement(LiveLog)));
     const list = nodes.find(el => el.getAttribute('class') === 'log-list')!;
     expect(list.scrollTop).toBe(list.scrollHeight);
     list.scrollTop = 5;
@@ -216,7 +216,7 @@ it('时区切换后逐行按原时间戳刷新，包含当前偏移相同而夏�
   try {
     const rows = [{ ...entry(1), ts: winter }, { ...entry(2), ts: summer }];
     send({ type: 'log.reset', entries: rows.slice() });
-    await act(async () => root.render(createElement(Monitor, { logOnly: true, onPreview() {} })));
+    await act(async () => root.render(createElement(LiveLog)));
     for (offsets of [[-480, -480], [-480, -540], [330, 330], [330, 330], [0, 0]]) {
       const next = { ...entry(rows.length + 1), ts: winter };
       rows.push(next);

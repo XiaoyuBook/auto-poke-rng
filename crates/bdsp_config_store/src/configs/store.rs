@@ -254,7 +254,7 @@ impl ConfigStore {
             validate_hunt_species(update.species, update.starter)?;
             update.delay.strategy_config()?;
             if !seen.insert((update.species, update.starter)) {
-                return Err(invalid("同一物种与模式不能重复提交 Delay 策略。"));
+                return Err(invalid("同一宝可梦与模式的 delay 策略不可重复提交。"));
             }
             updated.insert((update.species, update.starter));
             let table = if update.starter {
@@ -436,7 +436,7 @@ impl ConfigStore {
 
 fn normalize_trainer_saves(mut value: TrainerSaves) -> Result<TrainerSaves, StoreError> {
     if !(1..=20).contains(&value.saves.len()) {
-        return Err(invalid("玩家存档数量须为 1–20 个。"));
+        return Err(invalid("玩家存档数量须为 1 至 20 个。"));
     }
     let mut ids = BTreeSet::new();
     for save in &mut value.saves {
@@ -449,7 +449,7 @@ fn normalize_trainer_saves(mut value: TrainerSaves) -> Result<TrainerSaves, Stor
         }
         save.name = save.name.trim().to_owned();
         if save.name.is_empty() || save.name.chars().count() > 20 {
-            return Err(invalid("存档名称去首尾空白后须为 1–20 个字符。"));
+            return Err(invalid("存档名称去除首尾空白后，须为 1 至 20 个字符。"));
         }
         if !matches!(save.version.as_str(), "BD" | "SP") {
             return Err(invalid("存档版本须为 BD 或 SP。"));
@@ -457,7 +457,7 @@ fn normalize_trainer_saves(mut value: TrainerSaves) -> Result<TrainerSaves, Stor
         if let Some(master_ball) = save.layout.master_ball
             && !(1..=30).contains(&master_ball)
         {
-            return Err(invalid("大师球位置须为 1–30。"));
+            return Err(invalid("大师球位置须为 1 至 30。"));
         }
     }
     value.active = value.active.trim().to_owned();

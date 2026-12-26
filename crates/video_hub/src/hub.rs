@@ -40,7 +40,7 @@ pub enum CaptureStatus {
     Idle,
     WaitingForFirstFrame,
     Live,
-    /// 首帧超时，或已运行的源连续 1 秒无新帧。告警码为 `NO_FRAMES`。
+    /// 首帧超时，或已运行的源连续 1 秒无新帧。说明取自 `VideoError::NoFrames`。
     NoFrames,
     Failed(VideoError),
 }

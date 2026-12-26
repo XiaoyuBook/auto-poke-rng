@@ -32,7 +32,7 @@ export function layoutError(layout: SaveLayout | undefined): string | null {
   if (layout.rod !== undefined && !isDirection(layout.rod)) return '钓鱼竿方向无效。';
   if (layout.bike !== undefined && !isDirection(layout.bike)) return '自行车方向无效。';
   const ball = layout.masterBall;
-  if (ball !== undefined && !(Number.isInteger(ball) && ball >= 1 && ball <= MASTER_BALL_MAX)) return `大师球位置须为 1–${MASTER_BALL_MAX} 的整数。`;
+  if (ball !== undefined && !(Number.isInteger(ball) && ball >= 1 && ball <= MASTER_BALL_MAX)) return `大师球位置须为 1 至 ${MASTER_BALL_MAX} 的整数。`;
   return null;
 }
 
@@ -45,15 +45,15 @@ export function normalizeLayout({ rod, bike, masterBall }: SaveLayout): SaveLayo
 export function saveError(save: TrainerSave): string | null {
   const name = save.name.trim();
   if (!name) return '请填写存档名称。';
-  if ([...name].length > SAVE_NAME_MAX) return `存档名称最多 ${SAVE_NAME_MAX} 个字。`;
+  if ([...name].length > SAVE_NAME_MAX) return `存档名称不得超过 ${SAVE_NAME_MAX} 个字。`;
   if (save.version !== 'BD' && save.version !== 'SP') return '请选择晶灿钻石或明亮珍珠。';
-  if (!validId(save.tid) || !validId(save.sid)) return '表 ID 和里 ID 须为 0–65535 的整数。';
+  if (!validId(save.tid) || !validId(save.sid)) return 'TID 与 SID 须为 0 至 65535 的整数。';
   return layoutError(save.layout);
 }
 
 /** 整个列表的问题，没有问题返回 null。 */
 export function savesError(value: TrainerSaves): string | null {
-  if (!value.saves.length || value.saves.length > SAVE_LIMIT) return `存档须为 1–${SAVE_LIMIT} 个。`;
+  if (!value.saves.length || value.saves.length > SAVE_LIMIT) return `存档数量须为 1 至 ${SAVE_LIMIT} 个。`;
   const ids = value.saves.map((save) => save.id.trim());
   if (ids.some((id) => !id || [...id].length > SAVE_ID_MAX)) return '存档编号无效。';
   if (new Set(ids).size !== ids.length) return '存档编号重复。';
@@ -61,7 +61,7 @@ export function savesError(value: TrainerSaves): string | null {
     const error = saveError(save);
     if (error) return `${save.name.trim() || '未命名存档'}：${error}`;
   }
-  if (!ids.includes(value.active.trim())) return '当前存档不在列表里。';
+  if (!ids.includes(value.active.trim())) return '当前存档不在列表之中。';
   return null;
 }
 
@@ -99,5 +99,5 @@ export function newSave(value: TrainerSaves): TrainerSave {
 export function versionConflict(species: number, version: TrainerProfile['version']): string | null {
   const only = speciesById.get(species)?.only;
   if (!only || only === version) return null;
-  return `只在${VERSION_LABELS[only]}出现，当前存档是${VERSION_LABELS[version]}。`;
+  return `仅见于${VERSION_LABELS[only]}，当前存档为${VERSION_LABELS[version]}。`;
 }

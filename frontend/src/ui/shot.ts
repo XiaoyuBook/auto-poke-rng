@@ -1,4 +1,5 @@
 import type { Box } from './bead-model';
+import { fmtInt } from '../lib/format';
 import { back, clamp, css, ease, isLight, lerp, mix, slide, type RGB, type Theme } from './paint';
 import { drawPokeball } from './pokeball';
 import { drawBead, drawStand, plan, RIM, type Stand } from './stage-art';
@@ -17,7 +18,9 @@ const FAR = 0.44, FAR_SMALL = 0.62;
 const QUEUE = 10.4, RINGS = 13;
 
 export interface ShotState { cur: number; trigger: number; target: number; flash: number; delay: number }
-type Mode = 'off' | 'pick' | 'flow' | 'aim' | 'hit' | 'hover' | 'land' | 'slot';
+type Mode = 'off' | 'pick' | 'flow' | 'aim' | 'launch' | 'hit' | 'hover' | 'land' | 'slot';
+/** 后端不报还剩几帧时，从出手飞到台子上方用几秒。 */
+const LAUNCH = 1.9;
 
 export class Shot {
   mode: Mode = 'off';
@@ -43,6 +46,8 @@ export class Shot {
   /** 等待时离出手还差几帧开始亮出前面的圈。 */
   private near = 0;
 
+  /** 台子上不标每一层差几帧：自动 TID 不反查实测值，标出来没有意义。 */
+  plain = false;
   /** 台子下面给说明文字留的高度。 */
   foot = 30;
   place(box: Box, small: boolean) { this.box = box; this.foot = small ? 18 : 30; this.far = small ? FAR_SMALL : FAR; }
@@ -88,6 +93,14 @@ export class Shot {
     this.go('aim');
   }
   set(s: ShotState) { this.s = s; }
+  /** 脚本已经启动，但后端不报还剩几帧：飞到台子上方绕着圈等结果，不落下来，免得看成已经命中。 */
+  launch(s: ShotState) {
+    this.s = s; this.past = []; this.staged = true; this.diff = undefined;
+    if (this.mode === 'launch' || this.mode === 'hover') return;
+    if (this.mode === 'off') { this.hover(s, []); return; }
+    this.pos = Math.min(this.pos, s.trigger); this.v = 0;
+    this.go('launch');
+  }
   /** 到达目标帧：球落在台子正中，弹开。 */
   hit(s: ShotState, past: number[]) {
     this.s = s; this.past = past; this.staged = true; this.diff = undefined;
@@ -103,10 +116,14 @@ export class Shot {
     this.diff = undefined;
     if (this.mode === 'off') this.show = 1;
     this.pos = s.target;
-    this.go('hover');
+    this.circle(true);
+  }
+  /** 开始绕圈。`fresh` 时在圈上冒出来，否则从现在的位置接过去。 */
+  private circle(fresh: boolean) {
     this.t = 0;
     const p = this.orbit(0);
-    Object.assign(this.ball, { x: p.x, y: p.y, r: 0 }); Object.assign(this.from, { x: p.x, y: p.y, r: 0 });
+    if (fresh) Object.assign(this.ball, { x: p.x, y: p.y, r: 0 });
+    this.go('hover');
   }
   /** 查出来差几帧，落到那一层。 */
   land(diff: number) {
@@ -153,6 +170,8 @@ export class Shot {
     const b = this.box, { p, k, x, y } = this.here, size = Math.min((b.w * 0.84) / this.shape.w, (p.y[0] - 8) / this.shape.h, 440) * k, tall = size * this.shape.h;
     return { x, y: y + p.rx * 0.03 * k - tall / 2, size, tall, k };
   }
+  /** 台面正中在哪、台子缩到了几成。号码按它摆在台子上方。 */
+  perch() { const { p, k, x, y } = this.here; return { x, y, k, room: p.y[0] }; }
   /** 出手位置，没算升高。 */
   private get pad() { const b = this.box; return { x: b.x + b.w * 0.27, y: b.y + b.h * 0.8 }; }
   /** 第 `e` 帧之后的那个点在哪，`u` 是现在出手了多少帧。`e` 为 0 就是球自己。 */
@@ -189,9 +208,14 @@ export class Shot {
       }
       if (Math.abs(s.cur - this.pos) < 0.004 && Math.abs(this.v) < 0.02) { this.pos = s.cur; this.v = 0; }
     }
-    const left = s.trigger - this.pos;
-    this.rail = slide(this.rail, this.mode === 'aim' && this.u < 5 ? 1 : 0, d, 0.35, snap);
-    this.near = slide(this.near, this.mode === 'aim' && left < 6 ? 1 : 0, d, 0.7, snap);
+    if (this.mode === 'launch') {
+      // 慢慢离手，越飞越快；最后一帧不走完，停在台子前面再绕上去。
+      this.pos = lerp(s.trigger, s.target, clamp(this.mt / LAUNCH) ** 1.5);
+      if (snap || this.mt >= LAUNCH) { this.pos = s.target; this.circle(snap); }
+    }
+    const left = s.trigger - this.pos, going = this.mode === 'aim' || this.mode === 'launch';
+    this.rail = slide(this.rail, going && this.u < 5 ? 1 : 0, d, 0.35, snap);
+    this.near = slide(this.near, going && left < 6 ? 1 : 0, d, 0.7, snap);
     const o = this.ball, blend = (to: { x: number; y: number; r: number }, sec: number, hop = 0) => {
       const f = clamp(this.mt / sec), e = 1 - (1 - f) ** 3;
       o.x = lerp(this.from.x, to.x, e); o.y = lerp(this.from.y, to.y, e) - Math.sin(f * Math.PI) * hop; o.r = lerp(this.from.r, to.r, e);
@@ -200,13 +224,13 @@ export class Shot {
     let live = this.show > 0 && this.show < 1;
     if (this.mode === 'pick') { const f = clamp(this.mt / 0.42); o.r = lerp(this.from.r, this.to.r, back(f)); live = f < 1; }
     else if (this.mode === 'flow') { live = blend(this.to, 0.5, 26); o.turn -= snap ? 0 : d * 3.4; }
-    else if (this.mode === 'aim') {
+    else if (going) {
       const q = this.u <= 0 ? this.queue(Math.min(QUEUE, Math.max(0, left))) : this.at(0, this.u), was = o.x;
       live = blend(q, 0.55) || this.v !== 0 || (this.near > 0 && this.near < 1) || (this.rail > 0 && this.rail < 1);
       // 滚着往前，出手后飞转，快落地时慢下来。
       if (!snap) o.turn += this.u <= 0 ? (o.x - was) / Math.max(6, o.r) : d * lerp(8.5, 3, this.at(0, this.u).end);
     } else if (this.mode === 'hit') { o.y -= d * 260; o.r = this.big * 0.4 * (1 - clamp(this.mt / 0.12)); live = this.mt < 0.2 || this.hitAt < 0.8; }
-    else if (this.mode === 'hover') { const p = this.orbit(this.t), f = back(clamp(this.mt / 0.4)); Object.assign(o, { x: p.x, y: p.y, r: p.r * f }); o.turn += snap ? 0 : d * 4; live = true; }
+    else if (this.mode === 'hover') { blend(this.orbit(this.t), 0.45); if (!this.from.r) o.r = this.orbit(this.t).r * back(clamp(this.mt / 0.4)); o.turn += snap ? 0 : d * 4; live = true; }
     else if (this.mode === 'land') {
       const q = this.spot, f = clamp(this.mt / 0.52), g1 = clamp((this.mt - 0.52) / 0.28), g2 = clamp((this.mt - 0.8) / 0.18);
       o.x = lerp(this.from.x, q.x, ease(f)); o.y = lerp(this.from.y, q.y, f ** 2.2) - Math.sin(f * Math.PI) * 34 * (1 - f) - Math.sin(g1 * Math.PI) * 24 - Math.sin(g2 * Math.PI) * 8;
@@ -242,14 +266,14 @@ export class Shot {
     if (this.show > 0.01) {
       const wave = (i: number) => Math.sin(clamp((this.hitAt - i * 0.075) / 0.34) * Math.PI) * 0.85;
       g.save(); g.translate(0, sink);
-      drawStand(g, c, stand, { alpha: this.show, text: clamp((k - 0.62) / 0.2), mark: fell > 0.5 ? this.s.delay + diff! : undefined, hot: (i) => Math.max(wave(i), fell && Math.abs(diff!) === i ? fell * (i ? 0.38 : 0.3) : 0), after: (i) => { if (this.show > 0.6) spots(true, i); } });
+      drawStand(g, c, stand, { alpha: this.show, text: this.plain ? 0 : clamp((k - 0.62) / 0.2), mark: fell > 0.5 ? this.s.delay + diff! : undefined, hot: (i) => Math.max(wave(i), fell && Math.abs(diff!) === i ? fell * (i ? 0.38 : 0.3) : 0), after: (i) => { if (this.show > 0.6) spots(true, i); } });
       if (this.mode === 'hover' || (this.mode === 'land' && this.mt < 0.5)) this.shadow(g, stand, o.x, this.mode === 'hover' ? this.orbit(this.t).a : 0);
       g.restore();
     }
     if (behind) mine();
     target();
     if (this.show > 0.6 && this.staged) spots(false);
-    if (this.mode === 'aim' || this.rail > 0) {
+    if (this.mode === 'aim' || this.mode === 'launch' || this.rail > 0) {
       fence();
       if (this.near > 0 || this.u > 0) this.rings(g, c, true);
       if (this.rail > 0) this.ramp(g, c, low);
@@ -304,7 +328,11 @@ export class Shot {
       g.globalAlpha = this.rail * fade;
       g.fillStyle = css(BLACK, 0.2); g.beginPath(); g.ellipse(q.x, q.y + q.r * 0.94, q.r * 0.86, q.r * 0.26, 0, 0, 7); if (e > -0.3) g.fill();
       drawBead(g, q.x, q.y, q.r, c.lit, (q.x - a.x) / Math.max(5, q.r) - e * 1.6, low);
-      if (q.s > 0.55 && e > -0.4) say(String(f), q, c.text, q.r * 1.62, Math.max(10, R * 0.5 * q.s), clamp((q.s - 0.55) / 0.12) * clamp(1 + e * 2.4));
+      if (q.s <= 0.55 || e <= -0.4) continue;
+      const no = fmtInt(f), size = Math.max(10, R * 0.5 * q.s);
+      g.font = `500 ${size.toFixed(1)}px MiSans, sans-serif`;
+      // 帧号位数多、窗口又小时写不下，只留近处的，不叠在一起。
+      if (e < 0.6 || g.measureText(no).width * 1.08 + 4 < q.x - this.queue(e - 1).x) say(no, q, c.text, q.r * 1.62, size, clamp((q.s - 0.55) / 0.12) * clamp(1 + e * 2.4));
     }
     if (u <= 0) {
       const q = this.queue(gold);

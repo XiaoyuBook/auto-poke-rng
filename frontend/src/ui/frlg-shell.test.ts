@@ -66,7 +66,7 @@ describe('火红叶绿的侧栏与监视器（FR-34）', () => {
       // 存档按游戏分开：珍钻复刻不显示火红叶绿的存档，反之亦然。
       expect(html.includes('钻石档'), game).toBe(game === 'bdsp');
       expect(html.includes('叶绿档'), game).toBe(game === 'frlg');
-      if (game === 'frlg') expect(html).toContain('叶绿 · 日文 · Switch 2');
+      if (game === 'frlg') expect(html).toContain('叶绿日文版，Switch 2');
       const monitor = renderToStaticMarkup(createElement(Monitor, { onPreview: () => {} }));
       expect(monitor.includes('data-testid="mon-eye-info"'), game).toBe(game === 'bdsp');
       expect(monitor.includes('data-testid="mon-score"'), game).toBe(game === 'bdsp');

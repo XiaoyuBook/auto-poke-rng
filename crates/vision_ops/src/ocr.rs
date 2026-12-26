@@ -84,10 +84,10 @@ impl std::fmt::Display for OcrError {
             Self::Runtime(message) => write!(f, "OCR 运行时初始化失败：{message}"),
             Self::Inference(message) => write!(f, "OCR 推理失败：{message}"),
             Self::InvalidOptions => f.write_str("OCR 选项无效"),
-            Self::Unreadable => f.write_str("文字为空、置信度不足或不满足读取约束"),
+            Self::Unreadable => f.write_str("未识别到符合要求的文字"),
             Self::Cancelled => f.write_str("OCR 预热已取消"),
-            Self::Busy => f.write_str("OCR 队列已满"),
-            Self::WorkerStopped => f.write_str("OCR 工作线程已停止"),
+            Self::Busy => f.write_str("OCR 识别任务过多，请稍候再试"),
+            Self::WorkerStopped => f.write_str("OCR 引擎已停止"),
         }
     }
 }

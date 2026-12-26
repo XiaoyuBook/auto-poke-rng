@@ -534,18 +534,18 @@ fn keepalive_lease_failures_are_reported_before_capture() {
         (
             KeepaliveFault::LeaseTimeout,
             StopCode::DeviceLost,
-            "CONTROLLER_LOST",
+            "伊机控已断开或更换",
         ),
         (
             KeepaliveFault::LeaseBusy,
             StopCode::ScriptError,
-            "CONTROLLER_BUSY",
+            "手柄正被占用",
         ),
     ] {
         let result = run_lease_fault(fault);
         assert_eq!(result.report.code, code);
         assert_eq!(result.report.detail, reason);
-        assert_keepalive_warning(&result, "保活租约失败", reason);
+        assert_keepalive_warning(&result, "保活未能取得手柄控制权", reason);
     }
 }
 
@@ -606,10 +606,10 @@ fn assert_keepalive_failure_is_reported(blink: u32) {
         KeepaliveFault::Blink(blink),
     );
     assert_eq!(result.report.code, StopCode::DeviceLost);
-    assert_eq!(result.report.detail, "控制器已经断开或换代");
+    assert_eq!(result.report.detail, "伊机控已断开或更换");
     assert_keepalive_warning(
         &result,
-        &format!("第 {blink} 眨保活失败"),
+        &format!("第 {blink} 次眨眼时保活失败"),
         KEEPALIVE_WRITE_ERROR,
     );
     let last_blink = result

@@ -194,6 +194,17 @@ pub enum ScanError {
     Cancelled,
 }
 
+/// 面向玩家的说明，随搜索与反查的失败原因一同显示，不含类型名。
+impl std::fmt::Display for ScanError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::InvalidRequest => "搜索范围、偏移、宝可梦或队首设置无效",
+            Self::Cancelled => "已取消",
+        })
+    }
+}
+impl std::error::Error for ScanError {}
+
 fn check_cancel(cancel: Option<&AtomicBool>) -> Result<(), ScanError> {
     if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
         Err(ScanError::Cancelled)

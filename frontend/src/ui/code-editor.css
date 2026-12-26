@@ -1,0 +1,16 @@
+/* ════════ 脚本编辑器 ════════ */
+.ed { --word: #c3a6ff; --name: #ffd166; --label: #6fd3ff; --num: #7fe3bd; --text: #ffb199; flex: 1; min-height: 0; display: grid; grid-template-columns: auto 1fr; overflow: auto; border-radius: 14px; background: var(--bg-0); font: 14.5px/22px var(--mono); }
+:root[data-base='pearl'] .ed { --word: #6b3fc9; --name: #96600a; --label: #0a6fae; --num: #0f7a52; --text: #b4431f; }
+.ed[hidden] { display: none; }
+.ed-nums { position: sticky; left: 0; z-index: 2; padding: 12px 0; background: var(--bg-0); text-align: right; font-size: 13px; color: var(--tx-4); user-select: none; }
+.ed-nums div { height: 22px; padding: 0 12px 0 16px; }
+.ed-nums .exec { color: var(--on-sig); background: var(--sig); border-radius: 0 6px 6px 0; } .ed-nums .err { color: #fff; background: var(--bad); border-radius: 0 6px 6px 0; }
+.ed-code { position: relative; }
+.ed-code pre, .ed-code textarea { margin: 0; padding: 12px 20px 40px 8px; border: 0; font: inherit; letter-spacing: 0; white-space: pre; tab-size: 4; }
+.ed-code pre { position: relative; min-width: 100%; min-height: 100%; box-sizing: border-box; color: var(--tx-1); pointer-events: none; }
+.ed-code pre div { height: 22px; } .ed-code .past { opacity: 0.45; }
+.ed-code textarea { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; outline: none; resize: none; overflow: hidden; background: none; color: transparent; caret-color: var(--tx-1); }
+.ed-code textarea::selection { background: color-mix(in srgb, var(--sig) 38%, transparent); }
+.ed-code .note { color: var(--tx-3); } .ed-code .word { color: var(--word); } .ed-code .name { color: var(--name); } .ed-code .label { color: var(--label); } .ed-code .num { color: var(--num); } .ed-code .text { color: var(--text); }
+.ed-now { position: absolute; left: 0; right: 0; height: 22px; background: color-mix(in srgb, var(--sig) 20%, transparent); pointer-events: none; }
+.ed:focus-within { box-shadow: 0 0 0 2px var(--sig-line); }

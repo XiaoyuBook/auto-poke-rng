@@ -35,11 +35,11 @@ export function frlgGameParts(game: string): FrlgGameParts | null {
 /** 存档的版本，键无效时按火红。 */
 export const frlgSaveVersion = (save: Pick<FrlgSave, 'game'>): FrlgVersion => frlgGameParts(save.game)?.version ?? 'FR';
 
-/** 「火红 · 英文 · Switch 2」形式的游戏说明，未知的键原样返回。 */
+/** 「火红英文版，Switch 2」形式的游戏说明，未知的键原样返回。 */
 export function frlgGameLabel(game: string): string {
   const parts = frlgGameParts(game);
   if (!parts) return game;
-  return `${FRLG_VERSION_LABELS[parts.version]} · ${FRLG_LANGUAGE_LABELS[parts.language]} · ${FRLG_CONSOLE_LABELS[parts.console]}`;
+  return `${FRLG_VERSION_LABELS[parts.version]}${FRLG_LANGUAGE_LABELS[parts.language]}版，${FRLG_CONSOLE_LABELS[parts.console]}`;
 }
 
 const validId = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= MAX_ID;
@@ -48,15 +48,15 @@ const validId = (value: unknown) => Number.isInteger(value) && (value as number)
 export function frlgSaveError(save: FrlgSave, games: readonly string[]): string | null {
   const name = save.name.trim();
   if (!name) return '请填写存档名称。';
-  if ([...name].length > SAVE_NAME_MAX) return `存档名称最多 ${SAVE_NAME_MAX} 个字。`;
-  if (!games.includes(save.game)) return '请选择支持的版本、语言和机型。';
-  if (!validId(save.tid) || !validId(save.sid)) return '表 ID 和里 ID 须为 0–65535 的整数。';
+  if ([...name].length > SAVE_NAME_MAX) return `存档名称不得超过 ${SAVE_NAME_MAX} 个字。`;
+  if (!games.includes(save.game)) return '尚不支持此版本、语言与机型的组合。';
+  if (!validId(save.tid) || !validId(save.sid)) return 'TID 与 SID 须为 0 至 65535 的整数。';
   return null;
 }
 
 /** 整个列表的问题，没有问题返回 null。 */
 export function frlgSavesError(value: FrlgSaves, games: readonly string[]): string | null {
-  if (!value.saves.length || value.saves.length > SAVE_LIMIT) return `存档须为 1–${SAVE_LIMIT} 个。`;
+  if (!value.saves.length || value.saves.length > SAVE_LIMIT) return `存档数量须为 1 至 ${SAVE_LIMIT} 个。`;
   const ids = value.saves.map((save) => save.id.trim());
   if (ids.some((id) => !id || [...id].length > SAVE_ID_MAX)) return '存档编号无效。';
   if (new Set(ids).size !== ids.length) return '存档编号重复。';
@@ -64,7 +64,7 @@ export function frlgSavesError(value: FrlgSaves, games: readonly string[]): stri
     const error = frlgSaveError(save, games);
     if (error) return `${save.name.trim() || '未命名存档'}：${error}`;
   }
-  if (!ids.includes(value.active.trim())) return '当前存档不在列表里。';
+  if (!ids.includes(value.active.trim())) return '当前存档不在列表之中。';
   return null;
 }
 

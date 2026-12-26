@@ -407,7 +407,7 @@ fn fault_during_wait(
     assert!(
         report
             .detail
-            .starts_with(&format!("视频采集硬故障：{diagnostic}"))
+            .starts_with(&format!("视频采集故障：{diagnostic}"))
     );
     assert_eq!(report.code, StopCode::DeviceLost);
     assert_eq!(report.inputs_stopped, Some(true));

@@ -104,7 +104,7 @@ fn spec_9c_rejects_unsupported_starter_species_without_filtering_or_rewrite() {
                 error.contains("备份") && error.contains("重新配置"),
                 "{error}"
             );
-            assert!(error.contains("物种"), "{error}");
+            assert!(error.contains("图鉴编号"), "{error}");
         }
     }
 }
@@ -184,7 +184,7 @@ fn persisted_hunt_profile_migrates_only_legacy_bdsp_without_rewrite() {
                 }
                 _ => {
                     let error = result.unwrap_err().to_string();
-                    assert!(error.contains("玩家档案版本须为 BD 或 SP"), "{error}");
+                    assert!(error.contains("玩家存档的版本须为 BD 或 SP"), "{error}");
                 }
             }
         }
@@ -433,7 +433,7 @@ fn seed_delay_only_saves_nonnegative_finite_seconds() {
                 previous = delay;
             } else {
                 let error = result.unwrap_err();
-                assert!(error.to_string().contains("时间延迟必须为非负有限秒数"));
+                assert!(error.to_string().contains("时间延迟须为不小于 0 的秒数"));
             }
             let loaded = SeedStore::new(dir.path(), None)
                 .get(&config.id)

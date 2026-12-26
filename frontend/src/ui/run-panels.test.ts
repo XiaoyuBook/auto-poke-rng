@@ -6,6 +6,7 @@ import { SPECIES } from '../data/game';
 import { wantsShiny } from '../lib/target';
 import { connectBackend, getState, setState, type TaskView } from '../store';
 import { HUNT_FLOW, OUTCOME, RecentRounds, RunFlow } from './RunFlow';
+import { StopReportCard } from './run';
 
 /** 可重放的伪随机数（mulberry32），失败时按种子复现。 */
 const rng = (seed: number) => () => {
@@ -48,15 +49,27 @@ describe('运行页「前几轮」', () => {
     }
   });
 
-  it('有实测 delay 写 delay，只有锁定目标写帧数；都没有时分清是没测出 Seed 还是没锁定', () => {
+  it('有实测 delay 写 delay，只锁定目标的写帧数；两者皆无时分清是未测得 Seed 还是未锁定目标', () => {
     const [measured, locked, unlocked, seedless] = rows([
       round(1), round(2, { seed0: 'A' }), round(3, { seed0: 'A', lockedAdv: 1491 }), round(4, { seed0: 'A', lockedAdv: 1491, actualDelay: 81 }),
     ], round(5, { outcome: 'running', endedAt: undefined }));
-    expect(seedless).toContain('没有测出 Seed');
-    expect(unlocked).toContain('没有锁定目标');
+    expect(seedless).toContain('未测得 Seed');
+    expect(unlocked).toContain('未锁定目标');
     expect(locked).toMatch(/Adv 1\D?491/);
     expect(measured).toContain('实测 delay 81');
   });
+});
+
+it('停机报告的实测值与阈值：数字和单位之间隔开，与其余页面同一写法', () => {
+  const next = rng(20261227);
+  for (let i = 0; i < 100; i += 1) {
+    const [measured, threshold] = [next() * 20, next() * 20].map((value) => Number(value.toFixed(2))), unit = ['秒', '帧', '毫秒'][i % 3];
+    const html = renderToStaticMarkup(createElement(StopReportCard, { onBackToConfig: () => {}, report: { runId: 'r', round: 1, phase: 'ocr', code: 'shinyFound', title: '', detail: '', candidateIds: [], suggestions: [],
+      evidence: [{ label: '对话间隔', value: '', compare: { measured, threshold, unit, higherMeans: '高于阈值即为疑似闪光' } }] } }));
+    const said = html.replace(/<!-- -->/g, '');
+    expect(said).toContain(`测得 ${measured} ${unit}<`);
+    expect(said).toContain(`阈值 ${threshold} ${unit}，高于阈值即为疑似闪光`);
+  }
 });
 
 it('只有每组条件都要求异色、且精灵不锁闪时才显示闪光配色', () => {

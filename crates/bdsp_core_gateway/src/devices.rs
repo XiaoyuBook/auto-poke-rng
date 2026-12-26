@@ -302,7 +302,10 @@ impl CoreGateway {
         let _transition = self.devices.transition.lock().unwrap();
         let mut state = self.devices.state.lock().unwrap();
         if self.closing() {
-            return Err(GatewayError::coded("SHUTTING_DOWN", "正在关闭设备"));
+            return Err(GatewayError::coded(
+                "SHUTTING_DOWN",
+                "程序正在关闭，设备即将断开",
+            ));
         }
         if self.frames.generation() != generation || self.frames.hard_fault(generation).is_some() {
             return Err(video_error(VideoError::FrameExpired));
@@ -426,7 +429,10 @@ impl CoreGateway {
     ) -> Result<Value, GatewayError> {
         let _transition = self.devices.transition.lock().unwrap();
         if self.closing() {
-            return Err(GatewayError::coded("SHUTTING_DOWN", "正在关闭设备"));
+            return Err(GatewayError::coded(
+                "SHUTTING_DOWN",
+                "程序正在关闭，设备即将断开",
+            ));
         }
         // 连接或枚举在返回错误前也可能已更改状态，必须在进入请求前失效缓存。
         self.devices.state.lock().unwrap().status_cache = None;
@@ -637,7 +643,7 @@ impl CoreGateway {
                 .cloned()
         }
         .ok_or_else(|| {
-            GatewayError::coded("VIDEO_DEVICE_MISSING", "找不到所选视频设备或 OBS 投影")
+            GatewayError::coded("VIDEO_DEVICE_MISSING", "未找到所选的视频设备或 OBS 投影")
         })?;
         self.disconnect_video()?;
         let current = VideoPreference {
@@ -900,7 +906,9 @@ impl CoreGateway {
                     },
                     Err(_) => VideoWireState::LiveWithoutMeta,
                 },
-                Ok(CaptureStatus::NoFrames) => VideoWireState::Error("NO_FRAMES".to_owned()),
+                Ok(CaptureStatus::NoFrames) => {
+                    VideoWireState::Error(VideoError::NoFrames.to_string())
+                }
                 Ok(CaptureStatus::Failed(error)) | Err(error) => {
                     VideoWireState::Error(error.to_string())
                 }

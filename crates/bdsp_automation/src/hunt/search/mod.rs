@@ -156,7 +156,7 @@ impl HuntRound<'_, '_, '_> {
         position: &Position,
         after_adv: Option<u64>,
     ) -> Result<SearchBatch, WorkflowFailure> {
-        self.phase(Phase::Search, "搜索目标候选")?;
+        self.phase(Phase::Search, "搜索目标")?;
         self.begin_search_snapshot();
         let run = &self.runner.frozen;
         let target = self.frozen.target.as_ref().expect("目标已验证");
@@ -350,7 +350,7 @@ impl HuntRound<'_, '_, '_> {
             view.preferred = None;
             let now = self.ctx.now_sec();
             let current = project_adv(&position.anchor, now)
-                .ok_or_else(|| WorkflowFailure::script("无法计算当前 RNG 推进"))?;
+                .ok_or_else(|| WorkflowFailure::script("无法推算当前帧"))?;
             self.advance_search_clock(position, batch, after_adv, &mut view, now, current)?;
             view
         } else {
@@ -417,7 +417,7 @@ impl HuntRound<'_, '_, '_> {
             self.ctx.check()?;
             let latest = self.ctx.now_sec();
             let current = project_adv(&position.anchor, latest)
-                .ok_or_else(|| WorkflowFailure::script("无法计算当前 RNG 推进"))?;
+                .ok_or_else(|| WorkflowFailure::script("无法推算当前帧"))?;
             // SPEC-03/07/08：临时首行即使仍准点，也可能有其他行刚被跳过、旧锁恢复或换队首
             // 提示过期。托管还要独立核对 19.190 秒准备余量，不能只比较整帧。
             let expired = self.runner.frozen.recipe.managed().is_some_and(|recipe| {
@@ -507,7 +507,7 @@ impl HuntRound<'_, '_, '_> {
     ) -> Result<Vec<(StaticRow, Lead)>, WorkflowFailure> {
         let target = self.frozen.target.as_ref().expect("目标已验证");
         let rows = generate_static(&self.request(seed, range, lead), filters, None)
-            .map_err(|error| WorkflowFailure::script(format!("定点搜索失败：{error:?}")))?;
+            .map_err(|error| WorkflowFailure::script(format!("定点搜索失败：{error}")))?;
         let mut out = Vec::with_capacity(rows.len());
         for mut row in rows {
             let mut groups = std::mem::take(&mut row.matched_groups);
@@ -566,7 +566,7 @@ impl HuntRound<'_, '_, '_> {
             |i, ability, gender| matches_extra_fields(&target.groups[i], ability, gender),
             None,
         )
-        .map_err(|error| WorkflowFailure::script(format!("定点搜索失败：{error:?}")))?;
+        .map_err(|error| WorkflowFailure::script(format!("定点搜索失败：{error}")))?;
         Ok(keys
             .into_iter()
             .map(|key| (key.advances as u32, lead, key.pid, key.ec))

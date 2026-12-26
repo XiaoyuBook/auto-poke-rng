@@ -33,6 +33,12 @@ async function open(scene, size = [1150, 900], page = null) {
 const shot = (p, name) => p.screenshot({ path: resolve(OUT, name + '.png') });
 const text = (p, sel) => p.locator(sel).first().innerText();
 const num = (s) => Number(String(s).replace(/[^\d]/g, ''));
+/** 清单在右侧栏里：把其中一项请上台。 */
+const stage = async (p, topic) => {
+  const item = p.locator(`[data-testid=stage-list] [data-topic=${topic}]`);
+  if (await item.getAttribute('aria-expanded') !== 'true') await item.click();
+  await p.locator(`[data-testid=stage-${topic}]`).waitFor();
+};
 async function noHScroll(p, label) {
   const r = await p.evaluate(() => {
     const m = document.querySelector('#main');
@@ -46,30 +52,32 @@ async function noHScroll(p, label) {
   const p = await open('setup', [1150, 900], 'static');
   await p.fill('[data-testid=seed0]', '52894F4C57C832DD');
   await p.fill('[data-testid=seed1]', 'FB09215F46310E06');
-  await p.locator('.field', { hasText: '追加帧数' }).locator('input').fill('2000000');
-  await p.locator('.field', { hasText: '追加帧数' }).locator('input').press('Enter');
-  await p.locator('.seg button', { hasText: '闪光' }).click();
+  await stage(p, 'range');
+  await p.getByLabel('追加帧数').fill('2000000');
+  await p.getByLabel('追加帧数').press('Enter');
+  await stage(p, 'filter');
+  await p.getByRole('tablist', { name: '异色' }).getByRole('tab', { name: '闪光', exact: true }).click();
   await shot(p, '01a-static-query');
   await p.click('[data-testid=generate]');
   await p.waitForTimeout(400);
   await shot(p, '01b-static-generating');
   await p.waitForSelector('[data-testid=result-count]', { timeout: 30000 });
   const count = num(await text(p, '[data-testid=result-count]'));
-  check('离线生成：得到候选并自动收起条件', count > 200, `共 ${count} 条（跨 ${Math.ceil(count / 200)} 页）`);
+  check('离线生成：得到候选并自动收起条件', count > 200 && await p.locator('.hs-body').count() === 0, `共 ${count} 只（跨 ${Math.ceil(count / 200)} 页）`);
   await p.locator('th', { hasText: '总和' }).click();
   const table = p.locator('[data-testid=static-table] tbody');
   await p.waitForFunction(() => document.querySelectorAll('[data-testid=static-table] tbody tr').length === 200);
-  const sums = await table.locator('tr').evaluateAll((rows) => rows.map((row) => Number(row.cells[10].innerText)));
+  const sums = await table.locator('tr').evaluateAll((rows) => rows.map((row) => Number(row.cells[14].innerText)));
   check('点击总和后按整列排序', new Set(sums).size > 1 && [1, -1].some((dir) => sums.every((n, i) => !i || (n - sums[i - 1]) * dir >= 0)));
   await shot(p, '01c-static-results');
   await p.getByRole('button', { name: '末页' }).click();
   const lastRow = table.locator(`tr[data-i="${count - 1}"]`);
   await lastRow.click();
-  const ec = await lastRow.locator('td').nth(14).innerText();
+  const ec = await lastRow.locator('td').nth(12).innerText();
   check('末页可选中最后一个候选', await lastRow.getAttribute('aria-selected') === 'true' && (await table.locator('tr').count()) === count % 200);
   await p.getByRole('button', { name: '首页' }).click();
   await table.locator('tr[data-i="0"]').waitFor();
-  const find = p.getByPlaceholder('Adv / PID / EC 前缀');
+  const find = p.getByLabel('查找 Adv、PID 或 EC');
   await find.fill(ec);
   await find.press('Enter');
   await lastRow.waitFor();
@@ -87,7 +95,7 @@ async function noHScroll(p, label) {
 {
   const p = await open('setup');
   const blocker = await text(p, '[data-testid=blocker]');
-  check('配置页：明确指出唯一缺项', blocker.includes('还差 1 项') && blocker.includes('撞闪脚本'), blocker.split('\n')[0]);
+  check('配置页：明确指出唯一缺项', blocker.includes('尚缺 1 项') && blocker.includes('撞闪脚本'), blocker.split('\n')[0]);
   check('缺项时开始按钮禁用', await p.locator('[data-testid=start]').isDisabled());
   await shot(p, '02a-setup-missing-one');
   // 补齐按钮在启动检查浮层里，悬停按钮后浮层出现。
@@ -103,7 +111,7 @@ async function noHScroll(p, label) {
   const picked = await text(p, '.hs-file[aria-selected=true]');
   // SPEC-31：直接核对随包脚本，防止样例与截图断言共同沿用错误等待帧数。
   const flash = readFileSync(resolve(root, '../script/阿尔宙斯.txt'), 'utf8').match(/^\s*_闪帧\s*=\s*(\d+)/m)?.[1];
-  check('去补齐直接停在撞闪，选中后显示闪帧', slot.includes('撞闪') && flash && picked.includes('阿尔宙斯') && picked.match(/闪帧\s+(\d+)/)?.[1] === flash, picked.replace(/\n/g, ' '));
+  check('「补齐」直接停在撞闪，选中后显示闪帧', slot.includes('撞闪') && flash && picked.includes('阿尔宙斯') && picked.match(/闪帧\s+(\d+)/)?.[1] === flash, picked.replace(/\n/g, ' '));
   check('补齐后开始按钮可用', await p.locator('[data-testid=start]').isEnabled());
   // SPEC-9C: 启动请求必须携带草稿，拒绝时不能提前执行一次独立保存。
   await p.evaluate(() => {
@@ -135,13 +143,13 @@ async function noHScroll(p, label) {
   await p.waitForFunction(() => ['cancelling', 'releasing'].includes(window.__store.getState().task?.status), undefined, { timeout: 1000 });
   const stopping = await p.locator('[data-testid=stopping]').isVisible();
   const prematureStopped = await p.locator('[data-testid=stop-report]').count();
-  check('点击停止：先显示“正在停止”，不提前显示已停止', stopping && prematureStopped === 0);
+  check('点击停止：先显示「正在停止」，不提前显示已停止', stopping && prematureStopped === 0);
   await shot(p, '02d-stopping');
   await p.clock.runFor(100);
   await p.clock.resume();
   await p.waitForSelector('[data-testid=stop-report]', { timeout: 6000 });
   const rep = await text(p, '[data-testid=stop-report] h2');
-  check('收到停止确认后显示“已停止”', rep.includes('已停止'), rep);
+  check('收到停止确认后显示「已停止」', rep.includes('已停止'), rep);
   await p.context().close();
 }
 
@@ -169,17 +177,17 @@ async function noHScroll(p, label) {
   await p.click('[data-testid=run-detail]');
   const tl = await text(p, '.run-detail [aria-current=step]');
   check('返回任务页：当前 Adv 已推进、倒计时已减少', adv0 === 2180 && adv1 === 2260 && adv1 > adv0 && /\d\d:\d\d\.\d/.test(cd1) && cd1.slice(-7) < cd0.slice(-7), `Adv ${adv0} → ${adv1}；倒计时 ${cd0.split('\n').pop()} → ${cd1.split('\n').pop()}`);
-  check('返回任务页：本轮经过完整保留（含同轮重搜）', tl.includes('同轮重新搜索') && tl.includes('等待触发帧'), tl.replace(/\s+/g, ' '));
+  check('返回任务页：本轮经过完整保留（含同轮重搜）', tl.includes('继续搜索同一 Seed') && tl.includes('等待触发帧'), tl.replace(/\s+/g, ' '));
   await shot(p, '03e-round-detail');
   await p.context().close();
 }
 
 // SPEC-03/07/14：触发点可能紧邻起点，也可能与起点或目标重合。直接核对两端和触发
 // 数字、标签的实际位置及条带宽度。能看到进度轴并不代表它显示了正确的等待区间。
-for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '运行取名脚本']]) {
+for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '启动取名脚本']]) {
   const p = await open(scene, [854, 480]);
-  // 定点运行页的进度轴在本轮详情里。
-  if (scene === 'waiting') await p.click('[data-testid=run-detail]');
+  // 进度轴在本轮详情里。
+  await p.click('[data-testid=run-detail]');
   const axis = p.getByTestId('adv-axis');
   await axis.waitFor();
   const failures = [];
@@ -211,7 +219,7 @@ for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '运行
     const expected = gap && delay ? [start, trigger, target] : [start, target];
     if (!marks.separated || !marks.below || (marks.delayWidth > 0) !== (delay > 0)
       || marks.adv.join() !== expected.join() || !marks.text.includes(label)
-      || marks.legend !== (delay ? `delay ${delay}（${scene === 'tid' ? '取名脚本提前触发的帧数' : '按键到遭遇的延迟'}）` : '')) failures.push({ start, trigger, target, marks });
+      || marks.legend !== (delay ? `delay ${delay}，${scene === 'tid' ? '取名脚本提前于目标的帧数' : '自按键至遭遇的延迟'}` : '')) failures.push({ start, trigger, target, marks });
   }
   check(`${scene} 短等待与同帧标记无重叠，延迟图例匹配任务且零值不画条带`, !failures.length, JSON.stringify(failures));
   await p.context().close();
@@ -224,13 +232,13 @@ for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '运行
   await p.waitForSelector('[data-testid=guard-candidate]');
   const h = await text(p, '[data-testid=stop-report] h2');
   const cand = await text(p, '[data-testid=guard-candidate]');
-  check('停机报告：标题说明触发保护的原因', h.includes('反查保护'), h);
-  check('停机报告：直接列出唯一匹配的星闪候选', cand.includes('星闪'), cand.replace(/\n/g, ' '));
+  check('停机报告：标题说明触发保护的原因', h.includes('反查唯一匹配为闪光'), h);
+  check('停机报告：直接列出唯一匹配的闪光候选', cand.includes('方闪'), cand.replace(/\n/g, ' '));
   await shot(p, '04a-guard-report');
   await p.locator('[data-testid=guard-candidate] button').click();
-  await p.waitForSelector('[data-testid=record-cands] tr.sel');
-  const row = await text(p, '[data-testid=record-cands] tr.sel');
-  check('一键定位到本轮候选快照中的同一个体', row.includes('反查唯一匹配') && row.includes('星闪'), row.replace(/\s+/g, ' '));
+  await p.waitForSelector('[data-testid=record-cands] tr[aria-selected=true]');
+  const row = await text(p, '[data-testid=record-cands] tr[aria-selected=true]');
+  check('一键定位到本轮候选快照中的同一个体', row.includes('反查唯一匹配') && row.includes('方闪'), row.replace(/\s+/g, ' '));
   await p.waitForTimeout(600);
   await shot(p, '04b-guard-candidate-in-records');
   await p.click('[data-testid=record-log]');
@@ -238,7 +246,7 @@ for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '运行
   await p.waitForTimeout(400);
   const logs = await text(p, '[data-testid=log-modal-list]');
   const lines = logs.split('\n').filter((l) => /\d\d:\d\d:\d\d/.test(l));
-  check('本轮日志：只显示该运行该轮且包含停机原因', logs.includes('反查保护') && !logs.includes('第 1 轮结束'), `${lines.length} 条`);
+  check('本轮日志：只显示该运行该轮且包含停机原因', logs.includes('反查唯一匹配为闪光') && !logs.includes('第 1 轮'), `${lines.length} 条`);
   await shot(p, '04c-guard-round-log');
   await p.context().close();
 }
@@ -260,11 +268,11 @@ for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '运行
   check('延后显示的眼睛画布按原始 ROI 放大并居中', await p.evaluate(roiFocused), JSON.stringify(await p.evaluate(() => window.__framingStage.current.view())));
   await p.getByTestId('seed-cancel').click();
   // 搜图同用源像素画布。在隐藏时连选两个标签，显示后只应对最后一次选择聚焦。
-  const hideLabel = await p.addStyleTag({ content: '.label-stage .stage { display: none !important }' });
+  const hideLabel = await p.addStyleTag({ content: '.cv-frame .stage { display: none !important }' });
   await p.evaluate(() => {
     const draw = CanvasRenderingContext2D.prototype.drawImage;
     CanvasRenderingContext2D.prototype.drawImage = function (img, ...args) {
-      if (this.canvas.closest('.label-stage') && args.length === 4) window.labelImage = args;
+      if (this.canvas.closest('.cv-frame') && args.length === 4) window.labelImage = args;
       return draw.call(this, img, ...args);
     };
   });
@@ -277,7 +285,7 @@ for (const [scene, label] of [['waiting', '启动撞闪脚本'], ['tid', '运行
   await p.waitForFunction(() => !!window.labelImage);
   const label = await p.evaluate(() => {
     const [x, y, width] = window.labelImage;
-    const c = document.querySelector('.label-stage canvas');
+    const c = document.querySelector('.cv-frame canvas');
     // 样例搜索范围 (872,305,177,105)，每侧留 80%，该范围未触及图像边界。
     const scale = width / 1920;
     return [Math.min(c.width - 177 * 2.6 * scale, c.height - 105 * 2.6 * scale),
@@ -410,8 +418,8 @@ for (const [w, h] of [
   if (w === 1150) {
     const t = await text(p, '[data-testid=tid-target]');
     check('TID：目标号码按六位显示', /^\d{6}$/.test(t.trim()), t);
-    const m = await p.locator('[data-tour=run-hero]').innerText();
-    check('TID：当前 Adv / 目标 Adv / 取名触发帧 / 预计到达分开呈现', ['当前 Adv', '目标 Adv', '运行取名脚本', '预计到达'].every((k) => m.includes(k)));
+    const m = await p.locator('[data-tour=run-hero]').innerText(), locked = await p.locator('[data-tour=run-locked]').innerText();
+    check('TID：距触发帧、当前 Adv、目标 Adv 与到达时刻分开呈现', ['帧后启动取名', '当前 Adv', '预计', '将于'].every((k) => m.includes(k)) && locked.includes('目标 Adv'), `${m} ${locked}`.replace(/\s+/g, ' '));
   }
   await shot(p, `06-${tag}-tid-wait`);
   await p.context().close();
@@ -426,18 +434,18 @@ for (const [w, h] of [
   let p = await open('tidDone');
   await p.waitForSelector('[data-testid=naming-result]');
   const t = await text(p, '[data-testid=naming-result]');
-  check('TID：取名脚本完成后显示已确认的执行结果', t.includes('已执行完毕') && t.includes('实际触发 Adv'));
+  check('TID：取名脚本完成后显示已确认的执行结果', t.includes('已执行完毕') && t.includes('实际触发') && t.includes('核对'));
   await shot(p, '07-tid-named');
   await p.context().close();
 
   p = await open('starter');
   await p.waitForSelector('[data-testid=hunt-run]');
   await p.locator('[data-testid=countdown]').waitFor();
-  check('御三家正在运行并显示选择倒计时', (await text(p, '[data-testid=headline]')).includes('帧后选择精灵') && await p.locator('[data-testid=countdown]').isVisible());
+  check('御三家正在运行并显示选择倒计时', (await text(p, '[data-testid=headline]')).includes('帧后选择宝可梦') && await p.locator('[data-testid=countdown]').isVisible());
   await shot(p, '07-starter-running');
   await p.context().close();
 
-  for (const [scene, selector, expected] of [['capture', '[data-tour=run-hero]', '/ 40'], ['ocr', '[data-testid=headline]', 'OCR 判闪'], ['starterUnknown', '[data-testid=stop-report]', '未识别到战斗按钮']]) {
+  for (const [scene, selector, expected] of [['capture', '[data-tour=run-hero]', '/ 40'], ['ocr', '[data-testid=headline]', '判断是否出闪'], ['starterUnknown', '[data-testid=stop-report]', '未能完成自动判闪']]) {
     p = await open(scene);
     const value = await text(p, selector);
     check(`场景 ${scene} 显示${expected}`, value.includes(expected));
@@ -496,7 +504,7 @@ for (const [w, h] of [
     });
     const blocked = from === 'waiting' || from === 'fresh';
     check(`切换前 ${from} 录制${blocked ? '被拒且无计时器' : '已启动并计时'}`, blocked
-      ? recording.error === '请连接伊机控并结束自动脚本后再录制。' && !recording.active && recording.status === 'off'
+      ? recording.error === '请先连接伊机控，并待自动脚本结束后再行录制。' && !recording.active && recording.status === 'off'
       : !recording.error && recording.active && recording.status === 'on', JSON.stringify(recording));
     await p.locator('[data-testid=sample-badge]').click();
     await p.locator(`[data-scene="${scene}"]`).click();

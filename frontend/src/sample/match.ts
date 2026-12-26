@@ -85,13 +85,13 @@ export class SampleMatcher {
 
   /** 返回 ROI 内最佳匹配分数与位置（源像素）。无法计算时 score 缺省并给出原因 */
   match(roi: Rect, t: Template | null | undefined): { score?: number; at?: Rect; reason?: string } {
-    if (!this.gray) return { reason: '等待视频首帧' };
+    if (!this.gray) return { reason: '正在等待画面' };
     if (!t) return { reason: '尚未截取眼睛模板' };
     const rx = Math.max(0, Math.floor(roi.x / DS));
     const ry = Math.max(0, Math.floor(roi.y / DS));
     const rw = Math.min(this.gw - rx, Math.floor(roi.w / DS));
     const rh = Math.min(this.gh - ry, Math.floor(roi.h / DS));
-    if (rw < t.w || rh < t.h) return { reason: 'ROI 比眼睛模板小，无法匹配' };
+    if (rw < t.w || rh < t.h) return { reason: '眼睛范围小于眼睛模板，无法匹配' };
     const step = (rw - t.w) * (rh - t.h) > 40000 ? 2 : 1;
     let best = -1;
     let bx = 0;

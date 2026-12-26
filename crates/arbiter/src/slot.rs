@@ -26,6 +26,19 @@ pub enum AdmissionError {
     IdExhausted,
 }
 
+/// 面向玩家的说明，不含类型名。
+impl std::fmt::Display for AdmissionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Closed => "程序正在关闭，不再接受新的任务",
+            Self::AutomationBusy => "另有自动任务正在运行或收尾",
+            Self::InteractiveBusy => "测种、校正、识别或脚本尚未结束",
+            Self::IdExhausted => "任务编号已用尽，请重新启动软件",
+        })
+    }
+}
+impl std::error::Error for AdmissionError {}
+
 #[derive(Default)]
 pub(crate) struct Shared {
     pub(crate) state: Mutex<State>,

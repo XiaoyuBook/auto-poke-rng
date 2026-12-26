@@ -247,7 +247,7 @@ fn check_starter_dialog(
         let before = replay.reports().len();
         replay.clock.tick_to(anchor + eta.ceil() as u64);
         replay.release_after(before, |r| r.buttons == [SwitchButton::A]);
-        replay.event("phase", |event| event["label"] == "读取撞闪结果");
+        replay.event("phase", |event| event["label"] == "识别对话，判断是否出闪");
         let first = replay.clock.now_ms() + 20;
         replay.next_frame(first, 4, "定点判闪");
         assert_eq!(reads.recv_timeout(replay::WAIT).unwrap(), (opening, 10, 4));

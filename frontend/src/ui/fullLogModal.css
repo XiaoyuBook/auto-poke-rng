@@ -1,28 +1,21 @@
-.full-log-body {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  gap: 10px;
-}
-.full-log-filters { align-items: flex-end; }
-.full-log-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-.full-log-filters input { min-width: 0; }
-.full-log-keyword { flex: 1 1 170px; }
-.full-log-run { flex: 1 1 140px; }
-.full-log-round input { width: 66px; }
-.full-log-tools { gap: 6px 12px; }
-.full-log-list { flex: 1; min-height: 80px; padding: 4px 0; }
-.full-log-list .log-li { grid-template-columns: 123px 86px minmax(0, 1fr); }
+.full-log .modal-b { display: flex; padding-bottom: 14px; overflow: hidden; }
+.full-log-body { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.full-log-filters { flex: none; display: grid; grid-template-columns: 118px 128px minmax(0, 1.6fr) minmax(0, 1fr) 84px; gap: 10px; }
+.full-log-tools { flex: none; gap: 6px 20px; min-height: 28px; font-size: 14px; }
+.full-log-tools .btn.link { font-size: 14px; }
+.full-log-body > .callout { flex: none; align-items: center; }
+/* 列表是弹窗里最深的一块，日志从左到右依次为时间、级别、来源与内容 */
+.full-log-list { flex: 1; min-height: 80px; margin: 0 -10px; padding: 8px 4px; overflow: auto; border-radius: 14px; background: var(--well); font-size: 14px; }
+.full-log-list .log-li { grid-template-columns: 154px 34px 52px minmax(0, 1fr); gap: 10px; padding: 3px 12px; }
+.full-log-list .lv { color: var(--tx-3); }
+.full-log-list :is(.warn, .error) .lv { color: inherit; }
+.full-log-list .log-li :is(time, .src) { font-size: 13.5px; }
 .full-log-list .log-li .txt { white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
-.full-log-footer { width: 100%; }
-.full-log-context {
-  max-width: 100%;
-  display: inline-block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  vertical-align: middle;
-}
-@media (max-width: 650px) {
-  .full-log-list .log-li { grid-template-columns: 128px minmax(0, 1fr); }
+.full-log-list .txt .dim { margin-left: 10px; font-size: 13px; }
+.full-log-footer { width: 100%; gap: 10px; }
+.full-log-context { margin-left: 14px; font-size: 14.5px; font-weight: 400; color: var(--tx-3); }
+@media (max-width: 760px) {
+  .full-log-filters { grid-template-columns: 1fr 1fr 84px; } .full-log-keyword { grid-column: 1 / -1; }
+  .full-log-list .log-li { grid-template-columns: 154px 34px minmax(0, 1fr); }
   .full-log-list .log-li .txt { grid-column: 1 / -1; }
 }

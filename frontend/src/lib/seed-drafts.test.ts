@@ -110,7 +110,7 @@ it.each(CASES)('时间延迟 $timeDelay：本次用到填好的 $useGood、没�
   editSeedDraft(bad, { advanced: { ...bad.advanced, timeDelay } });
   expect(badSeedDrafts(getState().seedDrafts)).toEqual([bad.id]);
   const drafts = getState().seedDrafts, start = saveSeedDrafts('hunt', [useGood && good.id, useBad && bad.id].filter((id): id is string => !!id));
-  if (useBad) await expect(start).rejects.toThrow(`${bad.id.replace('.json', '')} 的时间延迟要填 0 或更大的秒数`);
+  if (useBad) await expect(start).rejects.toThrow(`「${bad.id.replace('.json', '')}」的时间延迟须为不小于 0 的秒数`);
   else await start;
   // 用到的里面有没填好的就一份都不写；否则写了的才不再是草稿，没用到的原样留着。
   const wrote = useGood && !useBad;
@@ -146,7 +146,7 @@ it.each([false, true])('会话重建时草稿留着，会话号前进，旧会�
   expect(getState().seedDrafts).toEqual({});
 });
 
-// SPEC-03/15：原反例：从启动检查的「去补齐」打开弹窗时看不到页面上改过的参数，保存后又把它们丢掉。
+// SPEC-03/15：原反例：从启动检查的「补齐」打开弹窗时看不到页面上改过的参数，保存后又把它们丢掉。
 it.each((['edit', 'create'] as const).flatMap((mode) => [false, true].map((again) => ({ mode, again }))))('弹窗 $mode 带着页面上改过的参数打开，存进去后不再是草稿，途中又改过 $again', async ({ mode, again }) => {
   const [a, other] = list.filter((c) => c.kind === 'normal');
   editSeedDraft(a, { npc: 7 });
