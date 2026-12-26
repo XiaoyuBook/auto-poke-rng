@@ -1608,11 +1608,11 @@ impl CoreGateway {
         })
     }
 
-    /// AUT.1：两条入口始终从同一已选方案准备。原生校准只检查本机图像，脚本路径仍复核运行快照。
+    /// AUT.1：两条入口始终从同一已选方案准备。原生校准直接使用内置识图库，脚本路径仍复核运行快照。
     fn frlg_admission(&self, command: &RunCommand) -> Result<(), GatewayError> {
         let prepared = self.prepare_plan(command)?;
         if command.native_calibration {
-            return native::prepare(&self.frlg_dir(), &prepared).map(|_| ());
+            return native::prepare(&prepared).map(|_| ());
         }
         let package = prepared.package.clone();
         self.check_and_compile(&package, command.entry, prepared, None)
@@ -1625,7 +1625,7 @@ impl CoreGateway {
         prepared: PreparedPlan,
         mode: native::Mode,
     ) -> Result<Value, GatewayError> {
-        let trial = native::prepare(&self.frlg_dir(), &prepared)?;
+        let trial = native::prepare(&prepared)?;
         ticket.check()?;
         let plan = prepared.plan.to_json().map_err(plan_error)?;
         let runs = self.frlg_dir().join("native-runs");
@@ -2567,11 +2567,12 @@ mod tests {
         assert!(std::time::Instant::now() < deadline);
     }
 
-    // FRLG-01：导入只要求图像目录。两次准入使用同一条命令，失败均在手柄和运行目录之前。
+    // FRLG-01 / Issue #10 P2：原生校准直接使用内置图库，全新空目录或磁盘残损 images.frlg 均不影响准入与启动；
+    // 冲突组合仍在首个按键前返回 ROUTE_UNSUPPORTED，旧导入接口遇坏包仍返回 IMAGES_INVALID 并保留原快照。
     #[test]
     fn native_calibration_uses_only_imported_images() {
         let rig = Rig::new("native-images", Some(None));
-        // SPEC-LOCK: 以连接成功后的归中基线为准，校验所有被拒绝路径零新增串口写入。
+        // SPEC-LOCK: 以连接成功后的归中基线为准，校验所有资格检查与被拒绝路径零新增串口写入。
         let writes = serial_writes(&rig);
         let command = json!({
             "packageDir":"", "entry":"formal","nativeCalibration":true,
@@ -2584,6 +2585,7 @@ mod tests {
         });
         let dir = rig.gateway.frlg_dir();
         let library = dir.join(images::FILE);
+        // 即使没有外部脚本包、没有导入过 images.frlg 或磁盘已有损坏快照，内置图库都直接就绪。
         for data in [None, Some(b"".as_slice()), Some(b"broken".as_slice())] {
             if let Some(bytes) = data {
                 fs::create_dir_all(&dir).unwrap();
@@ -2593,16 +2595,24 @@ mod tests {
                 .gateway
                 .request("frlg.eligibility", command.clone())
                 .unwrap();
-            assert_eq!(eligibility["code"], "IMAGES_INVALID", "{eligibility}");
-            let failure = rig
-                .gateway
-                .request("frlg.run", command.clone())
-                .unwrap_err();
-            assert_eq!(failure.code.as_deref(), Some("IMAGES_INVALID"));
+            assert_eq!(eligibility["canRun"], true, "{eligibility}");
             assert_eq!(serial_writes(&rig), writes);
             assert_eq!(rig.gateway.frlg_busy(), None);
             assert!(!dir.join("native-runs").exists());
         }
+        // 旧导入接口收到坏包仍返回 IMAGES_INVALID 且不破坏磁盘已有快照。
+        let before_bad_import = fs::read(&library).unwrap();
+        let bad = rig.dir.join("ImgLabel");
+        fs::create_dir(&bad).unwrap();
+        fs::write(bad.join("broken.IL"), b"{}").unwrap();
+        let error = rig
+            .gateway
+            .request("frlg.importImages", json!({"packageDir":bad}))
+            .unwrap_err();
+        assert_eq!(error.code.as_deref(), Some("IMAGES_INVALID"));
+        assert_eq!(fs::read(&library).unwrap(), before_bad_import);
+        let _ = fs::remove_file(&library);
+
         for (field, value) in [
             ("supervision", json!(true)),
             ("entry", json!("timeline")),
@@ -2626,7 +2636,7 @@ mod tests {
             );
             assert_eq!(serial_writes(&rig), writes);
         }
-        // FRLG-01：只有显式选择的一个原生策略可以自动重开。合法组合进入图库检查，
+        // FRLG-01：只有显式选择的一个原生策略可以自动重开。合法组合直接通过内置图库资格检查，
         // 冲突的组合在检查设备和发出首个游戏键前给出相同拒绝原因。
         for native in [false, true] {
             for verify in [false, true] {
@@ -2638,50 +2648,51 @@ mod tests {
                     trial["nativeCalibration"] = json!(native);
                     trial["verifyCalibration"] = json!(verify);
                     trial["continuousCalibration"] = json!(continuous);
-                    let code = if native && !(verify && continuous) {
-                        "IMAGES_INVALID"
-                    } else {
-                        "ROUTE_UNSUPPORTED"
-                    };
                     let result = rig
                         .gateway
                         .request("frlg.eligibility", trial.clone())
                         .unwrap();
-                    assert_eq!(result["code"], code, "{trial}");
-                    let failure = rig.gateway.request("frlg.run", trial).unwrap_err();
-                    assert_eq!(failure.code.as_deref(), Some(code));
+                    if native && !(verify && continuous) {
+                        assert_eq!(result["canRun"], true, "{trial}");
+                    } else {
+                        assert_eq!(result["code"], "ROUTE_UNSUPPORTED", "{trial}");
+                        let failure = rig.gateway.request("frlg.run", trial).unwrap_err();
+                        assert_eq!(failure.code.as_deref(), Some("ROUTE_UNSUPPORTED"));
+                    }
                     assert_eq!(serial_writes(&rig), writes);
                 }
             }
         }
-        let Some(source) = std::env::var_os("FRLG_SCRIPT_PACKAGE") else {
-            return;
-        };
-        let label_dir = PathBuf::from(source).join("ImgLabel");
-        let report = rig
+        // R.5 / Issue #10 P2：凤王（250）在 native::prepare 与网关入口均于首个控制器输入前明确拒绝。
+        let mut ho_oh = command.clone();
+        ho_oh["request"] = json!({
+            "game":"fr_nx2","sid":38448,"method":"Static 1",
+            "category":"Event","location":"","pokemon":"Ho-Oh",
+            "minAdvances":3000,"directMode":true,"directSeed":"7422","directAdvances":25296
+        });
+        let ho_oh_elig = rig
             .gateway
-            .request("frlg.importImages", json!({"packageDir": label_dir}))
+            .request("frlg.eligibility", ho_oh.clone())
             .unwrap();
-        assert_eq!(report, json!({"labels":1154,"images":848}));
-        let original = fs::read(&library).unwrap();
-        let bad = rig.dir.join("ImgLabel");
-        fs::create_dir(&bad).unwrap();
-        fs::write(bad.join("broken.IL"), b"{}").unwrap();
-        let error = rig
-            .gateway
-            .request("frlg.importImages", json!({"packageDir":bad}))
-            .unwrap_err();
-        assert_eq!(error.code.as_deref(), Some("IMAGES_INVALID"));
-        assert_eq!(fs::read(&library).unwrap(), original);
-        let eligibility = rig
-            .gateway
-            .request("frlg.eligibility", command.clone())
-            .unwrap();
-        assert_eq!(eligibility["canRun"], true, "{eligibility}");
+        assert_eq!(ho_oh_elig["canRun"], false, "{ho_oh_elig}");
+        assert_eq!(ho_oh_elig["code"], "PROJECT_FAILED", "{ho_oh_elig}");
+        assert!(
+            ho_oh_elig["reason"]
+                .as_str()
+                .is_some_and(|r| r.contains("Ho-Oh") && r.contains("250")),
+            "{ho_oh_elig}"
+        );
+        let ho_oh_run = rig.gateway.request("frlg.run", ho_oh).unwrap_err();
+        assert_eq!(ho_oh_run.code.as_deref(), Some("PROJECT_FAILED"));
+        assert!(ho_oh_run.message.contains("Ho-Oh") && ho_oh_run.message.contains("250"));
         assert_eq!(serial_writes(&rig), writes);
-        for option in ["verifyCalibration", "continuousCalibration"] {
+
+        // 零外部脚本包、零导入快照下直接启动并停止原生单轮 / 复测一次 / 连续三种模式。
+        for option in [None, Some("verifyCalibration"), Some("continuousCalibration")] {
             let mut trial = command.clone();
-            trial[option] = json!(true);
+            if let Some(key) = option {
+                trial[key] = json!(true);
+            }
             let check = rig
                 .gateway
                 .request("frlg.eligibility", trial.clone())
@@ -3300,7 +3311,8 @@ mod tests {
             "FRLG_STAGE|PROGRESS|g|!",
             "FRLG_STAGE|BEGIN|t|h|15000|f|e|p|q|OR;y.IL:>:95|!",
         ] {
-            for (step, expired) in [(14_990, false), (15_001, true)] {
+            // R.4：预留 5 秒真实调度余量，避免并行测试下仅 10 ms 余量误触发超时；精确 1 ms 边界由监督单测覆盖。
+            for (step, expired) in [(10_000, false), (15_001, true)] {
                 let rig = slow_ocr_rig("late", step);
                 let (hooks, store) = precalibration_hooks(&rig, true);
                 let script = format!(

@@ -109,8 +109,9 @@ fn verify(
         .ok_or_else(|| project_error(format!("启动前合法性检测失败，最后输出：{last}")))
 }
 
+#[derive(Clone)]
 pub(super) struct Template {
-    image: RgbaImage,
+    image: Arc<RgbaImage>,
     range: Rect,
     method: SearchMethod,
 }
@@ -132,7 +133,7 @@ impl Template {
             height: label.range_height as u32,
         };
         Ok(Self {
-            image,
+            image: Arc::new(image),
             range,
             method,
         })
@@ -1156,7 +1157,7 @@ mod tests {
         .unwrap();
         let template = Template {
             range: Rect::full(256, 128),
-            image: RgbaImage::new(19, 17, vec![80; 19 * 17 * 4]).unwrap(),
+            image: Arc::new(RgbaImage::new(19, 17, vec![80; 19 * 17 * 4]).unwrap()),
             method: SearchMethod::CcoeffNormed,
         };
         let checks = std::cell::Cell::new(0);

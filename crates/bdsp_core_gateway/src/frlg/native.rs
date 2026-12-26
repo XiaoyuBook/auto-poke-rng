@@ -1,4 +1,4 @@
-//! FRLG-01：用内置游戏数据和本机导入的图像做草丛校准。
+//! FRLG-01：用内置游戏数据和内置纯 PNG 识图库做草丛校准。
 //! 与连续流程共用停止槽、设备租约、视频代、初始化、启动识别和反查。
 mod reader;
 
@@ -90,11 +90,15 @@ pub(super) struct Prepared {
     debug: bool,
 }
 
-pub(super) fn prepare(directory: &Path, input: &PreparedPlan) -> Result<Prepared, GatewayError> {
+pub(super) fn prepare(input: &PreparedPlan) -> Result<Prepared, GatewayError> {
     let options = &input.options;
     let invalid = |reason: String| GatewayError::coded("PROJECT_FAILED", reason);
+    // R.5 / Issue #10 P2：先于任何控制器输入校验物种内置识图支持（如拒绝 250 凤王）。
+    frlg_automation::builtin_images::is_supported_species(input.summary.species_id)
+        .map_err(invalid)?;
     let plan = Plan::new(&input.summary, options).map_err(invalid)?;
-    let images = Images::load(directory)?;
+    // Issue #10 P2：原生校准直接使用编译内置的去重 PNG 图库，运行期不再读磁盘 images.frlg。
+    let images = Images::embedded()?;
     let templates = vision::labels()
         .map(|key| Ok((key, images.template(key)?)))
         .collect::<Result<_, String>>()

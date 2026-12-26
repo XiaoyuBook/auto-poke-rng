@@ -20,6 +20,7 @@ pub fn content_digest(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()
 }
 
+pub mod builtin_images;
 pub mod grass;
 pub mod initialization;
 pub mod json;
