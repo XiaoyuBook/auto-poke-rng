@@ -3,8 +3,8 @@
 mod reader;
 
 use super::{
-    CoreGateway, FrlgBuiltins, FrlgRunHooks, GatewayError, PreparedPlan, RunGate, VideoWatch,
-    frame_image, images::Images, init, startup::Signal,
+    CoreGateway, FrlgRunHooks, GatewayError, PreparedPlan, RunGate, VideoWatch, frame_image,
+    images::Images, init, startup::{Signal, StartupObserver},
 };
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 use frlg_automation::{
@@ -23,6 +23,7 @@ use std::{
 use video_hub::{FrameHub, RawFrame};
 use vision_ops::pixel::ImageView;
 
+#[cfg(test)]
 pub(super) fn validate_images(images: &Images) -> Result<(), String> {
     reader::validate_images(images)
 }
@@ -141,9 +142,7 @@ impl Prepared {
             self.debug,
         );
         let hooks = FrlgRunHooks {
-            initialization: Some(init),
-            supervision: false,
-            precalibration: None,
+            initialization: init,
         };
         (
             Calibration {
@@ -520,11 +519,10 @@ impl Run<'_> {
         if request <= 0 || (self.job.plan.shoulder.is_some() && request < Plan::RELEASE_MS) {
             return Err("校正后的启动时限不足".into());
         }
-        let startup = FrlgBuiltins::new(
+        let startup = StartupObserver::new(
             self.gateway.frames.as_ref(),
             self.gateway.clock.as_ref(),
             self.generation,
-            None,
             self.gate,
         );
         let started = Instant::now();
@@ -1228,7 +1226,7 @@ fn delayed_frames_cannot_authorize_new_input() {
         let token = arbiter::CancelSource::new().token();
         let gate = RunGate::new(&token, &publish);
         if startup {
-            let decoder = FrlgBuiltins::new(hub, gateway.clock.as_ref(), generation, None, &gate);
+            let decoder = StartupObserver::new(hub, gateway.clock.as_ref(), generation, &gate);
             assert!(decoder.observe_startup(Signal::Fade, 2000).unwrap());
             assert!(receipt.get() > 1100, "开场使用了松键前的暗转帧");
         } else {

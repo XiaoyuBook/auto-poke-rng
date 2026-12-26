@@ -22,16 +22,13 @@ pub const ROUTE: Route = Route {
     method: 199,
 };
 
-/// 只接管英文火红 Switch 2 普通草丛，叶绿标题及狩猎地带的专用路线沿用 ECS 检查。
+/// 只接管英文火红 Switch 2 普通草丛（未开启神秘礼物），其余路线待后续批次扩充。
 pub fn applies(plan: &PlanSummary, options: &RunOptions) -> bool {
     plan.game == ROUTE.game
         && plan.is_wild()
         && plan.category == ROUTE.category
         && !frlg_rng::data::location_to_en(&plan.location).contains("Safari Zone")
-        && !options.item_rng_mode
         && !options.mystery_gift_enabled
-        && !options.japanese_starter
-        && options.nx_model != Some(1)
 }
 
 /// 已确认的画面。菜单行从零起，设置值是各行标签组中唯一达标项的下标。

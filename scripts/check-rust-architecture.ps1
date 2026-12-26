@@ -21,7 +21,7 @@ $expected = @{
     bdsp_actions = @('bdsp_rng', 'vision_ops', 'video_hub', 'controller_port', 'ecs_runtime')
     bdsp_automation = @('bdsp_actions', 'bdsp_rng', 'bdsp_config_store', 'bdsp_ledger', 'ecs_runtime', 'arbiter')
     bdsp_core_gateway = $gatewayProduction + $frlgDomain
-    frlg_automation = @('frlg_rng', 'ecs_assets')
+    frlg_automation = @('frlg_rng')
     core_scenarios = $gatewayProduction + 'bdsp_core_gateway'
 }
 
@@ -66,4 +66,32 @@ if ($matchesFound) {
     $matchesFound | ForEach-Object { Write-Host "${_}" }
     throw 'Game-specific vocabulary found in a generic crate.'
 }
-Write-Host 'Architecture OK (18 workspace members, 9 generic crates, approved Cargo topology, no GUI dependencies or forbidden vocabulary).'
+
+# 火红叶绿运行时不编译也不执行任何脚本（见 docs/decisions/2026-12-26-frlg-no-runtime-scripts.md）。
+# 仅给将来 P11「导出复现脚本」保留写明位置的导出模块例外，其余火叶源码与测试一律禁止脚本编译、加载和执行。
+$frlgScriptExportAllowlist = @(
+    'crates/frlg_automation/src/export_script.rs',
+    'crates/bdsp_core_gateway/src/frlg/export_script.rs'
+)
+$frlgScriptForbidden = '\b(compile_bundle|compile_script|ScriptRuntime|ScriptBundle|ScriptProgram|ScriptExternal|ScriptRepository|ScriptProgress|ScriptRecorder|TextDocument|start_script_bundle|run_editor_script)\b|ecs_runtime::(?:compile|runtime)'
+$frlgPaths = @(
+    'crates/frlg_rng/',
+    'crates/frlg_automation/',
+    'crates/bdsp_core_gateway/src/frlg.rs',
+    'crates/bdsp_core_gateway/src/frlg/',
+    'crates/bdsp_core_gateway/tests/frlg.rs'
+)
+$frlgFiles = & git -C $root -c core.quotepath=false ls-files --cached --others --exclude-standard -- @frlgPaths
+if ($LASTEXITCODE -ne 0) { throw 'Git could not list FRLG source files.' }
+$frlgScriptMatches = foreach ($file in ($frlgFiles | Sort-Object -Unique)) {
+    if ($file -in $frlgScriptExportAllowlist) { continue }
+    $path = Join-Path $root $file
+    if ((Test-Path -LiteralPath $path -PathType Leaf) -and $file -match '\.rs$') {
+        Select-String -LiteralPath $path -Encoding UTF8 -Pattern $frlgScriptForbidden
+    }
+}
+if ($frlgScriptMatches) {
+    $frlgScriptMatches | ForEach-Object { Write-Host "${_}" }
+    throw 'Script compilation or execution found in FRLG code (only the P11 export_script allowlist may emit replay scripts).'
+}
+Write-Host 'Architecture OK (18 workspace members, 9 generic crates, approved Cargo topology, no GUI dependencies, forbidden vocabulary, or FRLG runtime scripts).'

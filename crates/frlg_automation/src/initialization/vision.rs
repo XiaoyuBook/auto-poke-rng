@@ -495,12 +495,10 @@ fn threshold_and_ties() {
 }
 
 // 仅拼出识别所需的灰度块，用于亮度、像素格式及交接前换页反例。
-#[cfg(any(test, feature = "testkit"))]
 pub fn map_fixture() -> Vec<u8> {
     fixture(&["trainer", "top", "bottom"])
 }
 
-#[cfg(any(test, feature = "testkit"))]
 /// 合成给定名称的灰度锚点，供设备端回放缩放和色阶反例。
 pub fn fixture(names: &[&str]) -> Vec<u8> {
     let mut image = vec![0; 320 * 180];

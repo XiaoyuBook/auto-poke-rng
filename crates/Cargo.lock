@@ -1012,10 +1012,8 @@ dependencies = [
 name = "frlg_automation"
 version = "0.1.0"
 dependencies = [
- "ecs_assets",
  "flate2",
  "frlg_rng",
- "regex",
  "rustfft",
  "serde",
  "serde_json",

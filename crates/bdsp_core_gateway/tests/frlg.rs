@@ -1,11 +1,9 @@
-//! 火红叶绿命令：选项、设置、方案、脚本包检查与运行。
-//! 运行用例需要用户安装的 2.0 脚本包，设置 `FRLG_SCRIPT_PACKAGE` 指向包内 `files` 目录才执行。
+//! 火红叶绿命令：选项、设置、方案、方法 14 对照、遭遇表对照与原生运行。
 
 use std::{
     fs,
     path::PathBuf,
     sync::mpsc,
-    thread,
     time::{Duration, Instant},
 };
 
@@ -92,10 +90,10 @@ fn options_settings_plan_and_package_checks() {
     assert_eq!(options["speciesZh"]["Golbat"], "大嘴蝠");
 
     assert_eq!(request(&core, "frlg.settings", json!({})), json!({}));
-    let settings = json!({"packageDir":"D:/2.0", "request":{"game":"lg_nx2"}});
+    let settings = json!({"options":{"recordShinyVideo":true}, "request":{"game":"lg_nx2"}});
     request(&core, "frlg.saveSettings", json!({"settings":settings}));
     let saved = request(&core, "frlg.settings", json!({}));
-    assert_eq!(saved["packageDir"], "D:/2.0");
+    assert_eq!(saved["options"]["recordShinyVideo"], true);
     // 请求按字段解析后保存完整形式。
     assert_eq!(saved["request"]["game"], "lg_nx2");
     assert_eq!(saved["request"]["maxAdvances"], 100000);
@@ -122,24 +120,9 @@ fn options_settings_plan_and_package_checks() {
         "INVALID_PAYLOAD"
     );
     request(&core, "frlg.cancelPlan", json!({}));
-
-    let empty = dir.0.join("empty-package");
-    fs::create_dir_all(&empty).unwrap();
-    let info = request(
-        &core,
-        "frlg.package",
-        json!({"packageDir": empty.display().to_string()}),
-    );
-    assert_eq!(info["formal"], false);
-    assert_eq!(info["problem"], "目录中没有 2.0 入口脚本");
-    assert_eq!(
-        error_code(
-            &core,
-            "frlg.run",
-            json!({"packageDir": empty.display().to_string(), "request": golbat()})
-        ),
-        "PACKAGE_INVALID"
-    );
+    // 已移除的脚本包命令与图像导入命令不可调用。
+    assert!(core.request("frlg.package", json!({"packageDir": ""})).is_err());
+    assert!(core.request("frlg.importImages", json!({"packageDir": ""})).is_err());
     core.shutdown_drain().unwrap();
 }
 
@@ -160,80 +143,8 @@ fn wait_for(
     }
 }
 
-/// 用户安装的脚本包；没有设置 `FRLG_SCRIPT_PACKAGE` 时在 `dir` 下写一份合成包（FR-45），
-/// 第二项表示是否为真实包。只核对原版行为的断言（版本、指纹、具体标签）才需要真实包。
-fn package_or_synthetic(dir: &std::path::Path) -> (PathBuf, bool) {
-    match std::env::var_os("FRLG_SCRIPT_PACKAGE") {
-        Some(package) => (PathBuf::from(package), true),
-        None => {
-            let package = dir.join("synthetic-package");
-            frlg_automation::testkit::write_synthetic_package(&package).unwrap();
-            (package, false)
-        }
-    }
-}
-
-#[test]
-fn installed_package_runs_on_the_script_runtime_until_stopped() {
-    let Some(package) = std::env::var_os("FRLG_SCRIPT_PACKAGE") else {
-        eprintln!("未设置 FRLG_SCRIPT_PACKAGE，跳过 2.0 工程运行");
-        return;
-    };
-    let dir = Temp::new();
-    let mut options = GatewayOptions::new(&dir.0, dir.0.join("scripts"));
-    options.synthetic.enabled = true;
-    let core = CoreGateway::new(options).unwrap();
-    let rx = core.subscribe_events();
-    request(
-        &core,
-        "devices.connectEasyCon",
-        json!({"port":VIRTUAL_EASYCON_PORT}),
-    );
-    request(
-        &core,
-        "devices.connectVideo",
-        json!({"api":"auto", "device":SYNTHETIC_VIDEO_ID}),
-    );
-    let started = request(
-        &core,
-        "frlg.run",
-        json!({
-            "packageDir": PathBuf::from(&package).display().to_string(),
-            "entry": "formal",
-            "request": golbat(),
-            "options": {"debugLogOutput": 1},
-        }),
-    );
-    let project = PathBuf::from(started["project"].as_str().unwrap());
-    assert!(project.join("main.ecs").is_file());
-    assert!(project.join("plan.json").is_file());
-    wait_for(&rx, |event| {
-        event["type"] == "script.state" && event["state"]["status"] == "running"
-    });
-    // 运行前检查和 Seed 表查找都在库函数里完成，能打印出目标 SeedMS 说明库全局量与入口已连通。
-    let deadline = Instant::now() + Duration::from_secs(30);
-    loop {
-        let logs = request(&core, "logs.query", json!({"limit":500, "q":"目标SeedMS"}));
-        if logs
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|entry| entry["text"].as_str().unwrap_or("").contains("67503 ms"))
-        {
-            break;
-        }
-        assert!(Instant::now() < deadline, "脚本没有输出目标 SeedMS");
-        thread::sleep(Duration::from_millis(200));
-    }
-    request(&core, "scripts.stop", json!({}));
-    wait_for(&rx, |event| {
-        event["type"] == "script.state" && event["state"]["status"] == "idle"
-    });
-    core.shutdown_drain().unwrap();
-}
-
-/// FR-01：0.0.3 包中全部方法 14 标签回贴到 1080p 黑底帧，本标签与普通／闪光配对标签的分数
-/// 和原版 `label_matcher.py`（OpenCV 4.12）逐个一致。夹具只含分数，标签图像来自用户安装的脚本包。
+/// FR-01：内置识图库中全部方法 14 精灵标签回贴到 1080p 黑底帧，本标签与普通／闪光配对标签的分数
+/// 和原版 `label_matcher.py`（OpenCV 4.12）逐个一致；不依赖外部脚本包。
 #[test]
 fn installed_method_14_labels_score_like_the_original_matcher() {
     use base64::{Engine, engine::general_purpose::STANDARD};
@@ -243,36 +154,54 @@ fn installed_method_14_labels_score_like_the_original_matcher() {
     use video_hub::{FrameHub, LatestFrameHub, PixelFormat, PlaneLayout, RawFrame};
     use vision_ops::{image_label::LabelDialect, pixel::decode_image};
 
-    let Some(package) = std::env::var_os("FRLG_SCRIPT_PACKAGE") else {
-        eprintln!("未设置 FRLG_SCRIPT_PACKAGE，跳过方法 14 标签对拍");
-        return;
-    };
     let fixture: Value =
         serde_json::from_str(include_str!("fixtures/frlg-method14-original.json")).unwrap();
-    let dir = PathBuf::from(package).join("ImgLabel");
     let mut labels = BTreeMap::new();
-    for row in fixture["rows"].as_array().unwrap() {
-        let name = row["label"].as_str().unwrap();
-        let mut label = ImageLabel::read(dir.join(format!("{name}.IL"))).unwrap();
-        label.name = name.to_owned();
-        labels.insert(name.to_owned(), label);
+    for item in frlg_automation::builtin_images::builtin_labels() {
+        if item.method != 14 {
+            continue;
+        }
+        let [rx, ry, rw, rh] = item.area;
+        labels.insert(
+            item.name.to_owned(),
+            ImageLabel {
+                name: item.name.to_owned(),
+                search_method: item.method,
+                image_base64: STANDARD.encode(item.bytes),
+                range_x: rx,
+                range_y: ry,
+                range_width: rw,
+                range_height: rh,
+                target_x: rx,
+                target_y: ry,
+                target_width: rw,
+                target_height: rh,
+                extra: Default::default(),
+            },
+        );
     }
     let hub = LatestFrameHub::new(NonZeroUsize::MIN);
     let at = ScriptLocation {
-        file: "lib/20.ecs".into(),
+        file: "builtin".into(),
         line: 1,
     };
     let (mut checked, mut swapped) = (0, 0);
     for (index, row) in fixture["rows"].as_array().unwrap().iter().enumerate() {
         let name = row["label"].as_str().unwrap();
-        let label = &labels[name];
+        let Some(label) = labels.get(name) else {
+            continue;
+        };
         let template = decode_image(&STANDARD.decode(&label.image_base64).unwrap()).unwrap();
-        // 原图连同透明处的颜色一起贴回，其余为黑色。
+        // 原图连同透明处的颜色一起回贴到搜索框居中位置（原版 target 相对 range 缩进 1 px），其余为黑色。
+        let paste_x = label.range_x as usize
+            + (label.range_width as usize).saturating_sub(template.width() as usize) / 2;
+        let paste_y = label.range_y as usize
+            + (label.range_height as usize).saturating_sub(template.height() as usize) / 2;
         let mut bytes = vec![0u8; 1920 * 1080 * 4];
         bytes.chunks_exact_mut(4).for_each(|p| p[3] = 255);
         for y in 0..template.height() as usize {
             for x in 0..template.width() as usize {
-                let s = ((label.target_y as usize + y) * 1920 + label.target_x as usize + x) * 4;
+                let s = ((paste_y + y) * 1920 + paste_x + x) * 4;
                 let t = (y * template.width() as usize + x) * 4;
                 bytes[s..s + 3].copy_from_slice(&template.bytes()[t..t + 3]);
             }
@@ -303,7 +232,9 @@ fn installed_method_14_labels_score_like_the_original_matcher() {
             "{name}: {own} 对原版 {expected}"
         );
         checked += 1;
-        if let Some(pair) = row["pair"].as_str() {
+        if let Some(pair) = row["pair"].as_str()
+            && labels.contains_key(pair)
+        {
             let score = evaluator.evaluate(pair, &at).unwrap();
             let expected = row["pair_score"].as_f64().unwrap();
             assert!(
@@ -316,377 +247,12 @@ fn installed_method_14_labels_score_like_the_original_matcher() {
         let mut classic = VisionLabelEvaluator::new(&hub, hub.generation(), &labels);
         assert_eq!(classic.evaluate(name, &at).unwrap(), 0);
     }
-    assert_eq!(checked, 354);
-    assert!(swapped > 300, "配对标签 {swapped}");
+    assert_eq!(checked, 276, "内置 138 物种普通/闪光共 276 张方法 14 标签应全部核对");
+    assert_eq!(swapped, 276, "276 张精灵图均有对应普通/闪光配对");
 }
 
-/// FR-01：原版 20 号库的名称确认与判闪函数在回贴的普通／闪光大嘴蝠帧上走对分支：
-/// 闪光时记录出闪、按配置长按截图录像并对非目标闪光返回停止；普通个体不录像、不判闪。
-#[test]
-fn installed_shiny_check_records_and_stops_on_a_non_target_shiny() {
-    use base64::{Engine, engine::general_purpose::STANDARD};
-    use bdsp_actions::script_bridge::VisionLabelEvaluator;
-    use ecs_runtime::{
-        AdapterError, GamepadSink, ScriptInput, ScriptLocation, ScriptOutput, ScriptProgress,
-        ScriptRuntime, VirtualClock, compile_bundle,
-    };
-    use std::{num::NonZeroUsize, sync::Arc};
-    use video_hub::{FrameHub, LatestFrameHub, PixelFormat, PlaneLayout, RawFrame};
-    use vision_ops::{image_label::LabelDialect, pixel::decode_image};
-
-    let Some(package) = std::env::var_os("FRLG_SCRIPT_PACKAGE") else {
-        eprintln!("未设置 FRLG_SCRIPT_PACKAGE，跳过判闪分支");
-        return;
-    };
-    let package = PathBuf::from(package);
-    let dir = Temp::new();
-    for sub in ["lib", "ImgLabel"] {
-        fs::create_dir_all(dir.0.join(sub)).unwrap();
-        for entry in fs::read_dir(package.join(sub)).unwrap() {
-            let entry = entry.unwrap();
-            fs::copy(entry.path(), dir.0.join(sub).join(entry.file_name())).unwrap();
-        }
-    }
-    struct Pad(Vec<ScriptInput>);
-    impl GamepadSink for Pad {
-        fn apply(&mut self, input: &ScriptInput) -> Result<(), AdapterError> {
-            self.0.push(input.clone());
-            Ok(())
-        }
-        fn neutral_for_pause(&mut self) -> Result<(), AdapterError> {
-            Ok(())
-        }
-        fn release_after_run(&mut self, _: bool, _: bool) -> Result<(), AdapterError> {
-            Ok(())
-        }
-    }
-    struct Out(Vec<String>);
-    impl ScriptOutput for Out {
-        fn print(&mut self, m: &str, _: &ScriptLocation) -> Result<(), AdapterError> {
-            self.0.push(m.to_owned());
-            Ok(())
-        }
-        fn alert(&mut self, _: &str, _: &ScriptLocation) -> Result<(), AdapterError> {
-            Ok(())
-        }
-    }
-    let run = |label: &str, target: i32, stop: i32, record: i32| {
-        let dex: i32 = label[..3].parse().unwrap();
-        fs::write(
-            dir.0.join("main.ecs"),
-            format!(
-                "$p = 设置普通闪光策略({target}, {stop}, {record}, 1000)\n$c = OCR名称闪光匹配度确认({dex}, 95)\n$s = CheckCaptureShiny({dex}, 95)\nPRINT \"RESULT|\" & $c & \"|\" & $s\n"
-            ),
-        )
-        .unwrap();
-        let bundle = frlg_automation::package::load_bundle(&dir.0, "main.ecs").unwrap();
-        let program = compile_bundle(&bundle).unwrap();
-        let il = &bundle.labels[label];
-        let template = decode_image(&STANDARD.decode(&il.image_base64).unwrap()).unwrap();
-        let mut bytes = vec![0u8; 1920 * 1080 * 4];
-        for y in 0..template.height() as usize {
-            for x in 0..template.width() as usize {
-                let s = ((il.target_y as usize + y) * 1920 + il.target_x as usize + x) * 4;
-                let t = (y * template.width() as usize + x) * 4;
-                bytes[s..s + 3].copy_from_slice(&template.bytes()[t..t + 3]);
-            }
-        }
-        let hub = LatestFrameHub::new(NonZeroUsize::MIN);
-        hub.publish(Arc::new(RawFrame {
-            source_id: "shiny".into(),
-            frame_id: 1,
-            frame_seq: 1,
-            video_generation: hub.generation(),
-            captured_at_ms: 0,
-            width: 1920,
-            height: 1080,
-            pixel_format: PixelFormat::Rgba8,
-            planes: vec![PlaneLayout {
-                offset: 0,
-                stride: 1920 * 4,
-            }],
-            bytes: Arc::new(bytes),
-        }))
-        .unwrap();
-        let mut labels = VisionLabelEvaluator::new(&hub, hub.generation(), &bundle.labels)
-            .with_dialect(LabelDialect::EasyCon164a);
-        let (mut pad, mut out, clock) = (Pad(Vec::new()), Out(Vec::new()), VirtualClock::default());
-        let mut runtime =
-            ScriptRuntime::new("shiny", program, clock.clone(), &mut pad, &mut labels)
-                .with_output(&mut out);
-        loop {
-            match runtime.poll(10_000).unwrap() {
-                ScriptProgress::Waiting(ms) => {
-                    clock.advance(u64::from(ms));
-                }
-                ScriptProgress::Finished => break,
-                _ => {}
-            }
-        }
-        drop(runtime);
-        let result = out
-            .0
-            .iter()
-            .find(|l| l.starts_with("RESULT|"))
-            .unwrap()
-            .clone();
-        let captured = pad
-            .0
-            .iter()
-            .any(|i| matches!(i, ScriptInput::Button { key, pressed: true } if key == "CAPTURE"));
-        (result, captured)
-    };
-    // 闪光、目标是超梦：非目标闪光，录像后返回 2（停机）。
-    assert_eq!(run("042_大嘴蝠_闪", 150, 1, 1), ("RESULT|1|2".into(), true));
-    // 关闭非目标停止：20 号库只报告「闪光、按策略不停机」（返回 1），是否继续抓捕由调用方决定。
-    // 0.0.3 的调用方还要求「出闪后继续抓捕」开启，非目标闪光仍会退出；生成的工程用
-    // `普通闪光继续抓捕` 补上这一判断，完整流程见 `tests/frlg_shiny_replay.rs`（FR-19）。关闭录像不发截图键。
-    assert_eq!(
-        run("042_大嘴蝠_闪", 150, 0, 0),
-        ("RESULT|1|1".into(), false)
-    );
-    // 目标就是大嘴蝠时同样返回 1。
-    assert_eq!(run("042_大嘴蝠_闪", 42, 1, 1), ("RESULT|1|1".into(), true));
-    // 普通个体：名称确认通过，不判闪、不录像。
-    assert_eq!(run("042_大嘴蝠", 150, 1, 1), ("RESULT|1|0".into(), false));
-    // 保留样本：嘎啦嘎啦普通与闪光模板对彼此的帧都得 100 分（原版 Python 约 99.02 / 100.00，取整后同分）。
-    // 两套参考都用严格大于判闪，同分判为普通、不误报普通个体；这里保持原版行为，不改为大于等于。
-    // 精灵图漏判的闪光仍由 18 号库的时差检测与能力页「出闪」标签复核（见 HARDWARE_VALIDATION FRLG-01）。
-    assert_eq!(run("105_嘎啦嘎啦", 150, 1, 1), ("RESULT|1|0".into(), false));
-    assert_eq!(
-        run("105_嘎啦嘎啦_闪", 150, 1, 1),
-        ("RESULT|1|0".into(), false)
-    );
-}
-
-fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let target = to.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            fs::copy(entry.path(), target).unwrap();
-        }
-    }
-}
-
-/// 架构（R.3）：脚本包检查与启动共用一套兼容性判定。已安装的 0.0.3 包通过且指纹已登记；
-/// 逐项破坏后两者给出同一个原因，启动在首键前拒绝且不留工程目录。
-#[test]
-fn installed_package_check_and_run_share_one_compatibility_rule() {
-    use base64::{Engine, engine::general_purpose::STANDARD};
-
-    let dir = Temp::new();
-    let (package, real) = package_or_synthetic(&dir.0);
-    let mut options = GatewayOptions::new(&dir.0, dir.0.join("scripts"));
-    options.synthetic.enabled = true;
-    let core = CoreGateway::new(options).unwrap();
-    request(
-        &core,
-        "devices.connectEasyCon",
-        json!({"port":VIRTUAL_EASYCON_PORT}),
-    );
-    request(
-        &core,
-        "devices.connectVideo",
-        json!({"api":"auto", "device":SYNTHETIC_VIDEO_ID}),
-    );
-    let began = Instant::now();
-    let info = request(
-        &core,
-        "frlg.package",
-        json!({"packageDir": package.display().to_string()}),
-    );
-    eprintln!("脚本包检查耗时 {:?}", began.elapsed());
-    assert_eq!(info["problem"], Value::Null, "{info}");
-    if real {
-        assert_eq!(info["version"], "0.0.3");
-        assert_eq!(
-            info["fingerprint"],
-            "b4bef3a3fe178bb37eb6b66adada6bd1113a8f81d4efb8248143b1a62062f2e7"
-        );
-        assert_eq!(info["warnings"], json!([]));
-    } else {
-        // 仅测试工具链登记合成包本身。编辑后的副本必须拒绝。
-        assert_eq!(info["version"], "testkit");
-        assert_eq!(info["warnings"], json!([]));
-    }
-
-    // 取一个被引用的方法 14 标签来破坏。
-    let masked = if real {
-        "042_大嘴蝠_闪"
-    } else {
-        "出闪遮罩"
-    };
-    let original: Value = {
-        let text =
-            fs::read_to_string(package.join("ImgLabel").join(format!("{masked}.IL"))).unwrap();
-        serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap()
-    };
-    assert_eq!(original["searchMethod"], 14);
-    let read = move |_: &str| original.clone();
-    let opaque_png = {
-        let bytes = STANDARD
-            .decode(read(masked)["ImgBase64"].as_str().unwrap())
-            .unwrap();
-        let image = vision_ops::pixel::decode_image(&bytes).unwrap();
-        let mut out = Vec::new();
-        let mut encoder = png::Encoder::new(&mut out, image.width(), image.height());
-        encoder.set_color(png::ColorType::Rgb);
-        let rgb: Vec<u8> = image
-            .bytes()
-            .chunks(4)
-            .flat_map(|px| [px[0], px[1], px[2]])
-            .collect();
-        encoder
-            .write_header()
-            .unwrap()
-            .write_image_data(&rgb)
-            .unwrap();
-        STANDARD.encode(out)
-    };
-    let formal = "NS火叶全自动一键乱数2.0.ecs";
-    let write_label = |root: &std::path::Path, label: &Value| {
-        fs::write(
-            root.join("ImgLabel").join(format!("{masked}.IL")),
-            label.to_string(),
-        )
-        .unwrap();
-    };
-    let mutate = |name: &str, root: &std::path::Path| match name {
-        "缺透明通道" => {
-            let mut label = read(masked);
-            label["ImgBase64"] = json!(opaque_png);
-            write_label(root, &label);
-        }
-        "坐标越界" => {
-            let mut label = read(masked);
-            label["RangeX"] = json!(1900);
-            write_label(root, &label);
-        }
-        "无算子方法" => {
-            // 方法 6 在运行时的兼容模式下恒为零分（FR-23）。
-            let mut label = read(masked);
-            label["searchMethod"] = json!(6);
-            write_label(root, &label);
-        }
-        "OCR目标越界" => {
-            // 方法 107 按目标矩形裁剪；搜索范围合法，目标从 1919 起越出画面。
-            let mut label = read(masked);
-            label["searchMethod"] = json!(107);
-            label["TargetX"] = json!(1919);
-            write_label(root, &label);
-        }
-        "缺标签" => {
-            fs::remove_file(root.join("ImgLabel").join(format!("{masked}.IL"))).unwrap();
-        }
-        "参数重复" => {
-            let path = root.join(formal);
-            let text = fs::read_to_string(&path).unwrap();
-            fs::write(&path, text.replacen("$麻痹 = 0", "$麻痹 = 0\n$麻痹 = 0", 1)).unwrap();
-        }
-        "文件数不符" => {
-            fs::write(root.join("lib").join("99_多余.ecs"), "# 空\n").unwrap();
-        }
-        "补丁锚点" => {
-            // FR-37：语义不变地改写 18 号库的选球判断，未登记指纹仍“可运行”，但本应用的补丁锚点不在了。
-            let path = root.join("lib").join("18_获取_抓捕流程.ecs");
-            let text = fs::read_to_string(&path).unwrap();
-            let changed = text.replacen(
-                "IF $移动到抓捕球种 == 1 and $出闪检测结果 == 0",
-                "IF $移动到抓捕球种 == 1 and $出闪检测结果 != 1",
-                1,
-            );
-            assert_ne!(changed, text);
-            fs::write(&path, changed).unwrap();
-        }
-        _ => unreachable!(),
-    };
-    let cases = [
-        ("缺透明通道", "模板缺少透明通道"),
-        ("坐标越界", "超出 1920×1080"),
-        ("无算子方法", "方法 6 在当前运行器中没有算子"),
-        ("OCR目标越界", "OCR 目标"),
-        ("缺标签", "缺少标签"),
-        ("参数重复", "应出现 1 次"),
-        ("文件数不符", "应为 33 个"),
-        ("补丁锚点", "与本应用的补丁不匹配"),
-    ];
-    for (name, reason) in cases {
-        let copy = dir.0.join(format!("pkg-{name}"));
-        copy_tree(&package, &copy);
-        mutate(name, &copy);
-        let info = request(
-            &core,
-            "frlg.package",
-            json!({"packageDir": copy.display().to_string()}),
-        );
-        let problem = info["problem"].as_str().unwrap_or_default().to_owned();
-        assert!(problem.contains(reason), "{name}: {info}");
-        let error = core
-            .request(
-                "frlg.run",
-                json!({"packageDir": copy.display().to_string(), "request": golbat()}),
-            )
-            .expect_err(name);
-        let wire = serde_json::to_value(&error).unwrap();
-        assert_eq!(wire["code"], "PACKAGE_INVALID", "{name}");
-        assert_eq!(wire["message"], problem.as_str(), "{name}");
-    }
-    // FR-37：开启预校准而记录文件损坏时，运行资格与启动给出同一原因，不再先报“可运行”。
-    fs::create_dir_all(dir.0.join("frlg")).unwrap();
-    fs::write(
-        dir.0.join("frlg").join("precalibration.json"),
-        b"{\"schema\":",
-    )
-    .unwrap();
-    let command = json!({"packageDir": package.display().to_string(), "request": golbat(),
-                         "options": {"updatePrecalibration": true}});
-    let eligibility = request(&core, "frlg.eligibility", command.clone());
-    assert_eq!(eligibility["canRun"], false, "{eligibility}");
-    assert_eq!(
-        eligibility["code"], "PRECALIBRATION_INVALID",
-        "{eligibility}"
-    );
-    assert_eq!(
-        error_code(&core, "frlg.run", command),
-        "PRECALIBRATION_INVALID"
-    );
-    fs::remove_file(dir.0.join("frlg").join("precalibration.json")).unwrap();
-    // FR-71：只改注释也必须重新核对指纹，拒绝缺少修正的运行。
-    let edited = dir.0.join("pkg-edited");
-    copy_tree(&package, &edited);
-    let lib = fs::read_dir(edited.join("lib"))
-        .unwrap()
-        .next()
-        .unwrap()
-        .unwrap()
-        .path();
-    let text = fs::read_to_string(&lib).unwrap();
-    fs::write(&lib, format!("{text}\n# 本地注释\n")).unwrap();
-    let info = request(
-        &core,
-        "frlg.package",
-        json!({"packageDir": edited.display().to_string()}),
-    );
-    assert!(
-        info["problem"].as_str().unwrap().contains("指纹未登记"),
-        "{info}"
-    );
-    assert_eq!(info["version"], Value::Null);
-    assert!(
-        info["warnings"][0].as_str().unwrap().contains("指纹未登记"),
-        "{info}"
-    );
-    // 所有被拒绝的启动都没有留下运行工程。
-    let runs = dir.0.join("frlg").join("runs");
-    assert!(!runs.exists() || fs::read_dir(&runs).unwrap().next().is_none());
-    core.shutdown_drain().unwrap();
-}
-
-/// FR-04：下限 0 时自动方案选出 19 帧，启动在首键前以具体原因拒绝；默认下限 3000 与原版一致选 F478 / 32325 / 模式 2。
+/// FR-04：下限 0 时自动方案选出 19 帧，原生启动在首键前以具体原因拒绝低于反查下界 100 的方案；
+/// 默认下限 3000 与原版一致选 F478 / 32325 / 模式 2。
 #[test]
 fn low_advance_plans_are_rejected_before_the_first_key() {
     let dir = Temp::new();
@@ -707,7 +273,6 @@ fn low_advance_plans_are_rejected_before_the_first_key() {
         (&json!("06FF"), &json!(19), &json!(8)),
         "{low}"
     );
-    // 路线本身可启动；所选脚本包能否执行由 `frlg.eligibility` 另行给出（见下方）。
     assert_eq!(low["runSupport"]["canRun"], true, "{low}");
     let default = request(&core, "frlg.plan", json!({"request": mewtwo(3000)}));
     assert_eq!(
@@ -719,7 +284,6 @@ fn low_advance_plans_are_rejected_before_the_first_key() {
         (&json!("F478"), &json!(32325), &json!(2)),
         "{default}"
     );
-    let (package, _) = package_or_synthetic(&dir.0);
     request(
         &core,
         "devices.connectEasyCon",
@@ -730,46 +294,53 @@ fn low_advance_plans_are_rejected_before_the_first_key() {
         "devices.connectVideo",
         json!({"api":"auto", "device":SYNTHETIC_VIDEO_ID}),
     );
-    let package = package.display().to_string();
-    for entry in ["formal", "timeline"] {
-        // 运行资格与启动用同一判定，页面据此在点击前显示原因。
-        let eligibility = request(
-            &core,
-            "frlg.eligibility",
-            json!({"packageDir": package, "entry": entry, "request": mewtwo(0), "planId": low["planId"]}),
-        );
-        assert_eq!(eligibility["canRun"], false, "{eligibility}");
-        assert_eq!(eligibility["code"], "PROJECT_FAILED", "{eligibility}");
-        assert!(
-            eligibility["reason"]
-                .as_str()
-                .unwrap()
-                .contains("目标帧数 19 小于 100"),
-            "{eligibility}"
-        );
-        let fine = request(
-            &core,
-            "frlg.eligibility",
-            json!({"packageDir": package, "entry": entry, "request": mewtwo(3000), "planId": default["planId"]}),
-        );
-        assert_eq!(fine, json!({"canRun": true, "reason": null}));
-        let error = core
-            .request(
-                "frlg.run",
-                json!({"packageDir": package, "entry": entry, "request": mewtwo(0), "planId": low["planId"]}),
-            )
-            .expect_err(entry);
-        let wire = serde_json::to_value(&error).unwrap();
-        assert_eq!(wire["code"], "PROJECT_FAILED", "{wire}");
-        assert!(
-            wire["message"]
-                .as_str()
-                .unwrap()
-                .contains("目标帧数 19 小于 100"),
-            "{wire}"
-        );
-    }
-    let runs = dir.0.join("frlg").join("runs");
+    // 原生校准同样在首键前以同一判定拒绝低于反查下界 100 的目标帧。
+    let native_req = |advances: i64| {
+        json!({
+            "game": "fr_nx2", "sid": 38448, "method": "All Wild Methods",
+            "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
+            "minAdvances": 0, "directMode": true, "directSeed": "7422",
+            "directAdvances": advances,
+        })
+    };
+    let low_native = request(&core, "frlg.plan", json!({"request": native_req(19)}));
+    let ok_native = request(&core, "frlg.plan", json!({"request": native_req(25296)}));
+    let eligibility = request(
+        &core,
+        "frlg.eligibility",
+        json!({"request": native_req(19), "planId": low_native["planId"]}),
+    );
+    assert_eq!(eligibility["canRun"], false, "{eligibility}");
+    assert_eq!(eligibility["code"], "PROJECT_FAILED", "{eligibility}");
+    assert!(
+        eligibility["reason"]
+            .as_str()
+            .unwrap()
+            .contains("目标帧低于反查下界 100"),
+        "{eligibility}"
+    );
+    let fine = request(
+        &core,
+        "frlg.eligibility",
+        json!({"request": native_req(25296), "planId": ok_native["planId"]}),
+    );
+    assert_eq!(fine, json!({"canRun": true, "reason": null}));
+    let error = core
+        .request(
+            "frlg.run",
+            json!({"request": native_req(19), "planId": low_native["planId"]}),
+        )
+        .expect_err("低于 100 帧必须拒绝");
+    let wire = serde_json::to_value(&error).unwrap();
+    assert_eq!(wire["code"], "PROJECT_FAILED", "{wire}");
+    assert!(
+        wire["message"]
+            .as_str()
+            .unwrap()
+            .contains("目标帧低于反查下界 100"),
+        "{wire}"
+    );
+    let runs = dir.0.join("frlg").join("native-runs");
     assert!(!runs.exists() || fs::read_dir(&runs).unwrap().next().is_none());
     let presses = request(&core, "logs.query", json!({"sources":["easycon"]}));
     assert!(
@@ -787,22 +358,20 @@ fn low_advance_plans_are_rejected_before_the_first_key() {
 fn runs_use_the_searched_plan_by_id() {
     let dir = Temp::new();
     let core = gateway_with_easycon(&dir);
-    let bulbasaur = json!({"game":"fr_nx","tid":0,"sid":38448,"method":"Static 1",
-        "category":"Starter","pokemon":"Bulbasaur","minAdvances":3000,"maxAdvances":100000});
-    let plan = request(&core, "frlg.plan", json!({"request": bulbasaur}));
-    assert_eq!(plan["initial_seed"]["seed"], "7422", "{plan}");
-    assert_eq!(plan["initial_seed"]["advances"], 25359);
-    assert_eq!(plan["target"]["pid"], "EE2F781E");
+    let native_golbat = json!({
+        "game": "fr_nx2", "tid": 0, "sid": 38448, "method": "All Wild Methods",
+        "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
+        "minAdvances": 3000, "maxAdvances": 100000,
+    });
+    let plan = request(&core, "frlg.plan", json!({"request": native_golbat}));
     let id = plan["planId"].as_u64().unwrap();
-    let empty = dir.0.join("empty");
-    fs::create_dir_all(&empty).unwrap();
-    let mut changed = bulbasaur.clone();
+    let mut changed = native_golbat.clone();
     changed["sid"] = json!(38449);
     assert_eq!(
         error_code(
             &core,
             "frlg.run",
-            json!({"packageDir": empty.display().to_string(), "request": changed, "planId": id})
+            json!({"request": changed, "planId": id})
         ),
         "PLAN_STALE"
     );
@@ -810,20 +379,10 @@ fn runs_use_the_searched_plan_by_id() {
         error_code(
             &core,
             "frlg.run",
-            json!({"packageDir": empty.display().to_string(), "request": bulbasaur, "planId": id + 99})
+            json!({"request": native_golbat, "planId": id + 99})
         ),
         "PLAN_EXPIRED"
     );
-    // 编号有效时进入后续检查（这里是空目录）。
-    assert_eq!(
-        error_code(
-            &core,
-            "frlg.run",
-            json!({"packageDir": empty.display().to_string(), "request": bulbasaur, "planId": id})
-        ),
-        "PACKAGE_INVALID"
-    );
-    let (package, _) = package_or_synthetic(&dir.0);
     let rx = core.subscribe_events();
     request(
         &core,
@@ -833,8 +392,7 @@ fn runs_use_the_searched_plan_by_id() {
     let started = request(
         &core,
         "frlg.run",
-        json!({"packageDir": package.display().to_string(),
-               "request": bulbasaur, "planId": id}),
+        json!({"request": native_golbat, "planId": id}),
     );
     request(&core, "scripts.stop", json!({}));
     wait_for(&rx, |event| {
@@ -842,7 +400,7 @@ fn runs_use_the_searched_plan_by_id() {
             && (event["state"]["status"] == "idle" || event["state"]["status"] == "error")
     });
     let project = PathBuf::from(started["project"].as_str().unwrap());
-    let manifest: Value =
+    let saved_plan: Value =
         serde_json::from_str(&fs::read_to_string(project.join("plan.json")).unwrap()).unwrap();
     for (field, value) in [
         ("pid", plan["target"]["pid"].clone()),
@@ -851,10 +409,9 @@ fn runs_use_the_searched_plan_by_id() {
     ] {
         // FR-45：键名写错时两边都是 null，断言形同虚设；先确认搜索结果里真有这一项。
         assert!(!value.is_null(), "{field}");
-        assert_eq!(manifest["plan"]["target"][field], value, "{field}");
+        assert_eq!(saved_plan["target"][field], value, "{field}");
     }
-    assert_eq!(manifest["plan"]["target"]["pid"], "EE2F781E");
-    assert_eq!(manifest["plan"]["initial_seed"], plan["initial_seed"]);
+    assert_eq!(saved_plan["initial_seed"], plan["initial_seed"]);
     assert_eq!(started["plan"]["target"], plan["target"]);
     core.shutdown_drain().unwrap();
 }
@@ -869,7 +426,7 @@ fn settings_saves_merge_by_field_and_never_overwrite_a_broken_original() {
     request(
         &core,
         "frlg.saveSettings",
-        json!({"settings": {"packageDir": "D:/2.0", "entry": "timeline", "supervision": true}}),
+        json!({"settings": {"options": {"debugLogOutput": 0, "recordShinyVideo": true}}}),
     );
     // 原件带未知扩展字段：保存另一项后保留。
     let mut original: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -878,24 +435,22 @@ fn settings_saves_merge_by_field_and_never_overwrite_a_broken_original() {
     request(
         &core,
         "frlg.saveSettings",
-        json!({"settings": {"packageDir": "E:/pkg"}}),
+        json!({"settings": {"options": {"mysteryGiftEnabled": true}}}),
     );
     let saved = request(&core, "frlg.settings", json!({}));
-    assert_eq!(saved["packageDir"], "E:/pkg");
-    assert_eq!(saved["entry"], "timeline");
-    assert_eq!(saved["supervision"], true);
+    assert_eq!(saved["options"]["debugLogOutput"], 0);
+    assert_eq!(saved["options"]["recordShinyVideo"], true);
+    assert_eq!(saved["options"]["mysteryGiftEnabled"], true);
     assert_eq!(saved["future"], json!({"nested": [1, {"x": null}]}));
 
-    let broken: [&[u8]; 9] = [
-        b"{\"packageDir\":",
+    let broken: [&[u8]; 7] = [
+        b"{\"options\":",
         b"[1,2]",
-        b"{\"entry\":\"formal\",\"entry\":\"timeline\"}",
+        b"{\"options\":{},\"options\":{}}",
         b"{\"request\":{\"sid\":1,\"sid\":2}}",
-        b"{\"packageDir\":1}",
-        b"{\"supervision\":\"yes\"}",
-        b"{\"entry\":\"other\"}",
+        b"{\"options\":1}",
         b"{\"request\":[\"fr_nx\"]}",
-        b"{\"options\":{\"paralysis\":\"yes\"}}",
+        b"{\"options\":{\"recordShinyVideo\":\"yes\"}}",
     ];
     for bytes in broken {
         fs::write(&path, bytes).unwrap();
@@ -905,7 +460,7 @@ fn settings_saves_merge_by_field_and_never_overwrite_a_broken_original() {
             "{}",
             String::from_utf8_lossy(bytes)
         );
-        for patch in [json!({}), json!({"packageDir": "F:/x"})] {
+        for patch in [json!({}), json!({"options": {"recordShinyVideo": false}})] {
             assert_eq!(
                 error_code(&core, "frlg.saveSettings", json!({"settings": patch})),
                 "CONFIG_INVALID",
@@ -916,36 +471,40 @@ fn settings_saves_merge_by_field_and_never_overwrite_a_broken_original() {
         }
     }
 
-    // 请求本身无效：未知字段、null、类型错误都拒绝，原件不变。
-    fs::write(&path, b"{\"packageDir\":\"D:/2.0\"}").unwrap();
+    // 请求本身无效：未知字段、已删除脚本字段、null、类型错误都拒绝，原件不变。
+    fs::write(&path, b"{\"options\":{\"debugLogOutput\":1}}").unwrap();
     for patch in [
         json!({"unknown": 1}),
-        json!({"packageDir": null}),
-        json!({"entry": 3}),
+        json!({"packageDir": "D:/2.0"}),
+        json!({"entry": "formal"}),
+        json!({"supervision": true}),
+        json!({"options": null}),
         json!({"request": {"game": "fr_nx", "extra": 1}}),
-        json!({"options": {"partyEmptySlots": "two"}}),
+        json!({"options": {"debugLogOutput": "full"}}),
     ] {
         assert_eq!(
             error_code(&core, "frlg.saveSettings", json!({"settings": patch})),
             "INVALID_PAYLOAD",
             "{patch}"
         );
-        assert_eq!(fs::read(&path).unwrap(), b"{\"packageDir\":\"D:/2.0\"}");
+        assert_eq!(
+            fs::read(&path).unwrap(),
+            b"{\"options\":{\"debugLogOutput\":1}}"
+        );
     }
 
-    // FR-21：对象字段只改提交的子字段，合并后整体校验。叶绿 Switch 2、SID 38448、最小帧 3000、
-    // 录像开、非目标停机关；只提交 TID 与点到为止，其余保持原值。空对象不改动任何子字段。
+    // FR-21：对象字段只改提交的子字段，合并后整体校验。空对象不改动任何子字段。
     fs::write(&path, b"{}").unwrap();
     request(
         &core,
         "frlg.saveSettings",
         json!({"settings": {
             "request": {"game": "lg_nx2", "sid": 38448, "minAdvances": 3000},
-            "options": {"recordShinyVideo": true, "stopOnNonTargetShiny": false},
+            "options": {"recordShinyVideo": true, "debugLogOutput": 0},
         }}),
     );
     for patch in [
-        json!({"request": {"tid": 17}, "options": {"falseSwipe": true}}),
+        json!({"request": {"tid": 17}, "options": {"mysteryGiftEnabled": true}}),
         json!({"request": {}, "options": {}}),
     ] {
         request(&core, "frlg.saveSettings", json!({"settings": patch}));
@@ -964,26 +523,24 @@ fn settings_saves_merge_by_field_and_never_overwrite_a_broken_original() {
         assert_eq!(
             (
                 &options["recordShinyVideo"],
-                &options["stopOnNonTargetShiny"],
-                &options["falseSwipe"]
+                &options["debugLogOutput"],
+                &options["mysteryGiftEnabled"]
             ),
-            (&json!(true), &json!(false), &json!(true)),
+            (&json!(true), &json!(0), &json!(true)),
             "{patch}"
         );
     }
-    // 只收文字的枚举、按字段名的嵌套对象、与规划相同的范围：违反任一项整次拒绝，原件逐字节不变。
+    // 违反取值范围或提交已移除字段时整次拒绝，原件逐字节不变。
     let before = fs::read(&path).unwrap();
     for patch in [
-        json!({"entry": {"timeline": null}}),
-        json!({"options": {"reverseExpansion": [2, [1, 2, 3], [10, 20, 30]]}}),
-        json!({"options": {"reverseExpansion": {"layers": 4, "seedTolerances": [1, 2, 3], "frameHalfWidths": [1, 2, 3]}}}),
+        json!({"options": {"debugLogOutput": 2}}),
         json!({"options": {"nxModel": 3}}),
         json!({"options": {"framParityScheme": 1}}),
         json!({"request": {"sid": 65536}}),
         json!({"request": {"ivMin": [0]}}),
         json!({"request": {"ivMax": [31, 31, 31, 31, 31, 32]}}),
         json!({"request": {"seedMode": 10}}),
-        json!({"packageDir": "G:/ok", "request": {"tid": -1}}),
+        json!({"options": {"recordShinyVideo": false}, "request": {"tid": -1}}),
     ] {
         assert_eq!(
             error_code(&core, "frlg.saveSettings", json!({"settings": patch})),
@@ -998,21 +555,19 @@ fn settings_saves_merge_by_field_and_never_overwrite_a_broken_original() {
         for index in 0..8 {
             let core = &core;
             scope.spawn(move || {
-                let patch = match index % 4 {
-                    0 => json!({"packageDir": format!("P{index}")}),
-                    1 => json!({"entry": "formal"}),
-                    2 => json!({"supervision": false}),
-                    _ => json!({"options": {"paralysis": true}}),
+                let patch = match index % 3 {
+                    0 => json!({"request": {"tid": 100 + index}}),
+                    1 => json!({"options": {"debugLogOutput": 1}}),
+                    _ => json!({"options": {"recordShinyVideo": true}}),
                 };
                 request(core, "frlg.saveSettings", json!({"settings": patch}));
             });
         }
     });
     let saved = request(&core, "frlg.settings", json!({}));
-    assert!(saved["packageDir"].as_str().unwrap().starts_with('P'));
-    assert_eq!(saved["entry"], "formal");
-    assert_eq!(saved["supervision"], false);
-    assert_eq!(saved["options"]["paralysis"], true);
+    assert!(saved["request"]["tid"].as_u64().unwrap() >= 100);
+    assert_eq!(saved["options"]["debugLogOutput"], 1);
+    assert_eq!(saved["options"]["recordShinyVideo"], true);
     let files: Vec<_> = fs::read_dir(path.parent().unwrap())
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
@@ -1047,7 +602,7 @@ fn fr83_automatic_mode_skips_unmappable_routes() {
     core.shutdown_drain().unwrap();
 }
 
-/// FR-11 / FR-12：方案带出有效选项与能否运行；隐藏的旧选项不写进脚本；闪光筛选给出原版的四项。
+/// FR-11 / FR-12：方案带出能否运行与原因；日版只开放搜索；闪光筛选给出原版的四项。
 #[test]
 fn plans_report_run_support_and_hidden_options_never_reach_the_script() {
     let dir = Temp::new();
@@ -1061,24 +616,15 @@ fn plans_report_run_support_and_hidden_options_never_reach_the_script() {
     );
     assert_eq!(catalog["abilities"][42], json!(["Inner Focus"]));
     assert_eq!(catalog["abilityZh"]["Inner Focus"], "精神力");
-    assert_eq!(catalog["captureSpecies"][3], 150);
+    assert!(catalog.get("captureSpecies").is_none());
+    assert!(catalog.get("entries").is_none());
 
     let support =
         |req: Value| request(&core, "frlg.plan", json!({"request": req}))["runSupport"].clone();
-    let wild = support(golbat());
-    assert_eq!(
-        wild,
-        json!({"canRun": true, "reason": null, "captureOptions": true, "itemRngMode": true})
-    );
+    assert_eq!(support(golbat()), json!({"canRun": true, "reason": null}));
     let starter = json!({"game":"fr_nx","sid":38448,"method":"Static 1","category":"Starter",
         "pokemon":"Charmander","minAdvances":3000,"directMode":true,"directSeed":"7422","directAdvances":25296});
-    assert_eq!(
-        support(starter.clone()),
-        json!({"canRun": true, "reason": null, "captureOptions": false, "itemRngMode": false})
-    );
-    let mewtwo = json!({"game":"fr_nx","sid":38448,"method":"Static 1","category":"Legend",
-        "pokemon":"Mewtwo","minAdvances":3000,"directMode":true,"directSeed":"7422","directAdvances":25296});
-    assert_eq!(support(mewtwo)["captureOptions"], true);
+    assert_eq!(support(starter), json!({"canRun": true, "reason": null}));
     let japanese = json!({"game":"fr_jpn_nx","sid":38448,"method":"Static 1","category":"Starter",
         "pokemon":"Bulbasaur","minAdvances":3000,"maxAdvances":100000});
     let jp_plan = request(&core, "frlg.plan", json!({"request": japanese.clone()}));
@@ -1091,9 +637,6 @@ fn plans_report_run_support_and_hidden_options_never_reach_the_script() {
             .contains("日版目前只支持搜索")
     );
 
-    let (package, _) = package_or_synthetic(&dir.0);
-    let package = package.display().to_string();
-    let rx = core.subscribe_events();
     request(
         &core,
         "devices.connectEasyCon",
@@ -1108,38 +651,15 @@ fn plans_report_run_support_and_hidden_options_never_reach_the_script() {
         error_code(
             &core,
             "frlg.run",
-            json!({"packageDir": package, "request": japanese, "planId": jp_plan["planId"]})
+            json!({"request": japanese, "planId": jp_plan["planId"]})
         ),
         "ROUTE_UNSUPPORTED"
     );
-    // 从野生切到御三家后，页面隐藏的麻痹、点到为止和道具乱数仍是开的。
-    let started = request(
-        &core,
-        "frlg.run",
-        json!({"packageDir": package, "request": starter,
-               "options": {"paralysis": true, "falseSwipe": true, "itemRngMode": true, "partyEmptySlots": 3}}),
-    );
-    request(&core, "scripts.stop", json!({}));
-    wait_for(&rx, |event| {
-        event["type"] == "script.state"
-            && (event["state"]["status"] == "idle" || event["state"]["status"] == "error")
-    });
-    let main =
-        fs::read_to_string(PathBuf::from(started["project"].as_str().unwrap()).join("main.ecs"))
-            .unwrap();
-    for line in [
-        "$麻痹 = 0",
-        "$点到为止 = 0",
-        "$道具乱数模式 = 0",
-        "$队伍空位数量 = 1",
-    ] {
-        assert!(main.lines().any(|l| l == line), "{line}");
-    }
     core.shutdown_drain().unwrap();
 }
 
-/// FR-38：界面提交的设置与 `frlg.*` 命令统一校验未知键（含嵌套）、纯文字枚举、具名对象与取值范围；
-/// 空设置局部保存搜索条件时以界面缺省的最小帧 3000 为底；原件里新版本写入的嵌套扩展字段可读且保留。
+/// FR-38：界面提交的设置与 `frlg.*` 命令统一校验未知键、具名对象与取值范围；
+/// 空设置局部保存搜索条件时以界面缺省的最小帧 3000 为底；原件里新版本或旧版写入的未知扩展字段可读且保留。
 #[test]
 fn settings_and_commands_validate_nested_keys_enums_and_ranges() {
     let dir = Temp::new();
@@ -1159,7 +679,6 @@ fn settings_and_commands_validate_nested_keys_enums_and_ranges() {
 
     let before = fs::read(&path).unwrap();
     for patch in [
-        json!({"options": {"reverseExpansion": {"layers": 1, "seedTolerances": [1, 2, 3], "frameHalfWidths": [1, 2, 3], "extra": 1}}}),
         json!({"request": {"game": "ruby"}}),
         json!({"request": {"method": "Fishing"}}),
         json!({"request": {"shiny": "Rainbow"}}),
@@ -1171,6 +690,7 @@ fn settings_and_commands_validate_nested_keys_enums_and_ranges() {
         json!({"request": {"directAdvances": -1}}),
         json!({"request": {"directMode": true}}),
         json!({"request": {"maxIvCombinations": 25_000_001}}),
+        json!({"options": {"debugLogOutput": 9}}),
         json!({"options": {"partyEmptySlots": 9}}),
         json!({"options": {"japaneseStarter": true}}),
     ] {
@@ -1185,7 +705,7 @@ fn settings_and_commands_validate_nested_keys_enums_and_ranges() {
     // 原件里本版不认识的嵌套字段：读取不报错，保存其他子字段时原样保留（CFG.4）。
     let mut original: Value = serde_json::from_slice(&before).unwrap();
     original["options"] = json!({
-        "falseSwipe": false,
+        "recordShinyVideo": false,
         "future": {"x": 1},
         "reverseExpansion": {"layers": 1, "seedTolerances": [1, 2, 3], "frameHalfWidths": [4, 5, 6], "future": true},
     });
@@ -1196,10 +716,10 @@ fn settings_and_commands_validate_nested_keys_enums_and_ranges() {
     request(
         &core,
         "frlg.saveSettings",
-        json!({"settings": {"options": {"falseSwipe": true}, "request": {"tid": 2}}}),
+        json!({"settings": {"options": {"recordShinyVideo": true}, "request": {"tid": 2}}}),
     );
     let saved = request(&core, "frlg.settings", json!({}));
-    assert_eq!(saved["options"]["falseSwipe"], true);
+    assert_eq!(saved["options"]["recordShinyVideo"], true);
     assert_eq!(saved["options"]["future"], json!({"x": 1}));
     assert_eq!(saved["options"]["reverseExpansion"]["future"], true);
     assert_eq!(
@@ -1209,13 +729,13 @@ fn settings_and_commands_validate_nested_keys_enums_and_ranges() {
     assert_eq!(saved["request"]["future"], "v2");
     assert_eq!(saved["request"]["tid"], 2);
 
-    // 命令：外部标记枚举、按位置写的结构体、子对象未知键都拒绝。
+    // 命令：按位置写的结构体、子对象未知键与非文字 entry 都拒绝。
     let mut golbat = golbat();
     golbat["directMode"] = json!(true);
     golbat["directSeed"] = json!("7422");
     golbat["directAdvances"] = json!(25296);
     let command = |patch: Value| {
-        let mut command = json!({"packageDir": dir.0.join("无包").to_string_lossy(), "entry": "formal", "request": golbat.clone(), "options": {}});
+        let mut command = json!({"request": golbat.clone(), "options": {}});
         for (key, value) in patch.as_object().unwrap() {
             command[key] = value.clone();
         }
@@ -1226,9 +746,8 @@ fn settings_and_commands_validate_nested_keys_enums_and_ranges() {
             json!({"entry": {"timeline": null}}),
             json!({"request": ["fr_nx", 0, 38448]}),
             json!({"options": [false, true]}),
-            json!({"options": {"reverseExpansion": [1, [1, 2, 3], [1, 2, 3]]}}),
-            json!({"options": {"reverseExpansion": {"layers": 1, "seedTolerances": [1, 2, 3], "frameHalfWidths": [1, 2, 3], "x": 0}}}),
             json!({"options": {"unknownOption": 1}}),
+            json!({"options": {"falseSwipe": true}}),
         ] {
             assert_eq!(
                 error_code(&core, name, command(patch.clone())),
@@ -1248,7 +767,7 @@ fn settings_and_commands_validate_nested_keys_enums_and_ranges() {
         "INVALID_PAYLOAD"
     );
 
-    // validate()：特性名不属于该物种、直接指定的野生遭遇不存在，都在规划时拒绝，不会写进脚本。
+    // validate()：特性名不属于该物种、直接指定的野生遭遇不存在，都在规划时拒绝。
     let mut wrong = golbat.clone();
     wrong["ability"] = json!("Levitate");
     assert_eq!(
@@ -1335,146 +854,8 @@ fn fr54_plan_and_save_share_direct_draft_validation_when_direct_mode_is_off() {
     core.shutdown_drain().unwrap();
 }
 
-/// FR-67：反查扩窗与波克比帧半宽在保存、读取、资格与工程生成入口复用同一 ECS 32 位整数范围校验；
-/// 新增越界请求拒绝且原件不变，已有越界磁盘原件返回可操作的 `CONFIG_INVALID` 且保留扩展字段。
-#[test]
-fn fr67_reverse_expansion_and_togepi_width_enforce_ecs_i32_bounds_consistently() {
-    let dir = Temp::new();
-    let core = gateway_with_easycon(&dir);
-    let path = dir.0.join("frlg").join("settings.json");
-    let (package, _) = package_or_synthetic(&dir.0);
-    let package = package.display().to_string();
-    let mut wild = golbat();
-    wild["directMode"] = json!(true);
-    wild["directSeed"] = json!("7422");
-    wild["directAdvances"] = json!(25296);
-
-    // 写入含未知扩展字段的合法基线原件。
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(
-        &path,
-        json!({
-            "options": {
-                "falseSwipe": false,
-                "future": {"keep": "yes"}
-            }
-        })
-        .to_string(),
-    )
-    .unwrap();
-    let before = fs::read(&path).unwrap();
-
-    // 最小反例与全字段边界穷举：[2147483648, -1, i64::MAX] 在保存、资格与运行检查均一致拒绝且原件不变。
-    let bad_values = [i64::from(i32::MAX) + 1, -1_i64, i64::MAX];
-    for value in bad_values {
-        let cases = [
-            (
-                json!({"togepiSeedReverseFrameHalfWidth": value}),
-                "togepiSeedReverseFrameHalfWidth",
-            ),
-            (
-                json!({"reverseExpansion": {"layers": 3, "seedTolerances": [value, 0, 0], "frameHalfWidths": [0, 0, 0]}}),
-                "reverseExpansion.seedTolerances",
-            ),
-            (
-                json!({"reverseExpansion": {"layers": 3, "seedTolerances": [0, 0, value], "frameHalfWidths": [0, 0, 0]}}),
-                "reverseExpansion.seedTolerances",
-            ),
-            (
-                json!({"reverseExpansion": {"layers": 3, "seedTolerances": [0, 0, 0], "frameHalfWidths": [0, value, 0]}}),
-                "reverseExpansion.frameHalfWidths",
-            ),
-        ];
-        for (opts, field) in cases {
-            let err = core
-                .request("frlg.saveSettings", json!({"settings": {"options": opts}}))
-                .expect_err("越界设置必须被 saveSettings 拒绝");
-            let wire = serde_json::to_value(&err).unwrap();
-            assert_eq!(wire["code"], "INVALID_PAYLOAD", "{opts}: {wire}");
-            assert!(
-                wire["message"].as_str().unwrap().contains(field),
-                "错误消息应包含可定位字段 {field}: {wire}"
-            );
-            assert_eq!(fs::read(&path).unwrap(), before, "原件应逐字节不变");
-
-            let elig = request(
-                &core,
-                "frlg.eligibility",
-                json!({"packageDir": package, "entry": "formal", "request": wild, "options": opts}),
-            );
-            assert_eq!(elig["canRun"], false, "{opts}: {elig}");
-
-            let run_err = core
-                .request(
-                    "frlg.run",
-                    json!({"packageDir": package, "entry": "formal", "request": wild, "options": opts}),
-                )
-                .expect_err("越界选项在 frlg.run 同样必须拒绝");
-            assert_eq!(
-                serde_json::to_value(&run_err).unwrap()["code"],
-                "PROJECT_FAILED"
-            );
-            assert_eq!(fs::read(&path).unwrap(), before, "frlg.run 拒绝不应修改原件");
-        }
-    }
-
-    // 边界值 0 与 i32::MAX（2147483647）在保存、读取与资格检查均一致通过，且保留未知扩展字段。
-    for boundary in [0_i64, i64::from(i32::MAX)] {
-        let opts = json!({
-            "togepiSeedReverseFrameHalfWidth": boundary,
-            "reverseExpansion": {
-                "layers": 3,
-                "seedTolerances": [boundary, 0, boundary],
-                "frameHalfWidths": [0, boundary, 0]
-            }
-        });
-        request(
-            &core,
-            "frlg.saveSettings",
-            json!({"settings": {"options": opts}}),
-        );
-        let saved = request(&core, "frlg.settings", json!({}));
-        assert_eq!(saved["options"]["togepiSeedReverseFrameHalfWidth"], boundary);
-        assert_eq!(saved["options"]["future"], json!({"keep": "yes"}));
-        let elig = request(
-            &core,
-            "frlg.eligibility",
-            json!({"packageDir": package, "entry": "formal", "request": wild, "options": opts}),
-        );
-        assert_eq!(elig["canRun"], true, "{boundary}: {elig}");
-    }
-
-    // 磁盘已有越界原件：读取与保存均返回含字段名与范围的可操作 CONFIG_INVALID，且原件与未知扩展零改动。
-    let broken_disk = json!({
-        "options": {
-            "togepiSeedReverseFrameHalfWidth": 2147483648_i64,
-            "future": {"keep": "disk"}
-        }
-    })
-    .to_string();
-    fs::write(&path, &broken_disk).unwrap();
-    for (cmd, payload) in [
-        ("frlg.settings", json!({})),
-        (
-            "frlg.saveSettings",
-            json!({"settings": {"options": {"falseSwipe": true}}}),
-        ),
-    ] {
-        let err = core.request(cmd, payload).expect_err("损坏原件应报 CONFIG_INVALID");
-        let wire = serde_json::to_value(&err).unwrap();
-        assert_eq!(wire["code"], "CONFIG_INVALID", "{cmd}: {wire}");
-        let msg = wire["message"].as_str().unwrap();
-        assert!(
-            msg.contains("togepiSeedReverseFrameHalfWidth") && msg.contains("2147483647"),
-            "{cmd}: {msg}"
-        );
-        assert_eq!(fs::read_to_string(&path).unwrap(), broken_disk);
-    }
-    core.shutdown_drain().unwrap();
-}
-
-/// FR-64：灯火山红宝石之路两层楼梯的规划结果与 0.0.3 脚本包 `lib/10_输入_遭遇地点.ecs` +
-/// `lib/26_数据_野生遇敌槽.ecs` 逐槽一致（无错位、不产出超上限 Lv.44 小拳石）。
+/// FR-64：灯火山红宝石之路两层楼梯的规划结果与入库的 0.0.3 遭遇表数据逐槽一致
+/// （无错位、不产出超上限 Lv.44 小拳石）。
 #[test]
 fn fr64_mt_ember_stairs_plan_and_real_package_encounters_align() {
     let dir = Temp::new();
@@ -1519,87 +900,400 @@ fn fr64_mt_ember_stairs_plan_and_real_package_encounters_align() {
     assert_eq!(b2f_stairs_plan["target"], b2f_plan["target"]);
     assert_eq!(b2f_stairs_plan["initial_seed"], b2f_plan["initial_seed"]);
 
-    // 2. 当环境提供真实 0.0.3 脚本包时，直接解析 10 号库分支对应的 RETURN 编码，再与 26 号库对拍火红/叶绿全部 12+5 槽位。
-    if let Some(pkg) = std::env::var_os("FRLG_SCRIPT_PACKAGE") {
-        let pkg = PathBuf::from(pkg);
-        let loc_src = fs::read_to_string(pkg.join("lib").join("10_输入_遭遇地点.ecs")).unwrap();
-        let loc_lines: Vec<&str> = loc_src.lines().map(str::trim).collect();
-        let parse_loc_return = |zh_name: &str| -> u32 {
-            let needle = format!("$宝可梦遭遇地点 == \"{zh_name}\"");
-            let pos = loc_lines
-                .iter()
-                .position(|line| line.contains(&needle))
-                .unwrap_or_else(|| panic!("10 号库缺少地点分支 {zh_name}"));
-            let ret_line = loc_lines[pos + 1..]
-                .iter()
-                .find(|line| !line.is_empty() && !line.starts_with('#'))
-                .unwrap_or_else(|| panic!("10 号库 {zh_name} 分支后缺少 RETURN"));
-            ret_line
-                .strip_prefix("RETURN ")
-                .unwrap_or_else(|| panic!("10 号库 {zh_name} 分支期望 RETURN，实际：{ret_line}"))
-                .trim()
-                .parse::<u32>()
-                .unwrap_or_else(|e| panic!("10 号库 {zh_name} 返回码非整数（{ret_line}）：{e}"))
-        };
-        let b1f_code = parse_loc_return("灯火山（红宝石之路）B1F");
-        let b1f_stairs_code = parse_loc_return("灯火山（红宝石之路）B1F楼梯");
-        let b2f_code = parse_loc_return("灯火山（红宝石之路）B2F");
-        let b2f_stairs_code = parse_loc_return("灯火山（红宝石之路）B2F楼梯");
-        assert_eq!((b1f_code, b1f_stairs_code), (111, 111));
-        assert_eq!((b2f_code, b2f_stairs_code), (112, 112));
-        let enc_src = fs::read_to_string(pkg.join("lib").join("26_数据_野生遇敌槽.ecs")).unwrap();
-        let parse_array = |name: &str| -> Vec<u32> {
-            let prefix = format!("${name} = [");
-            let line = enc_src
-                .lines()
-                .find(|l| l.starts_with(&prefix))
-                .unwrap_or_else(|| panic!("缺少数组 {name}"));
-            let inner = line
-                .strip_prefix(&prefix)
-                .unwrap()
-                .trim_end()
-                .strip_suffix(']')
-                .unwrap();
-            inner
-                .split(',')
-                .filter(|s| !s.trim().is_empty())
-                .map(|s| s.trim().parse::<u32>().unwrap())
-                .collect()
-        };
-        let keys = parse_array("野生遇敌表键");
-        let mut packed = Vec::new();
-        for chunk in 0..=8 {
-            packed.extend(parse_array(&format!("野生遇敌槽打包表{chunk}")));
-        }
-        for (game, game_code) in [("fr_nx", 1u32), ("lg_nx", 2u32)] {
-            for (category, method_code, expected_slots) in [("Grass", 101u32, 12usize), ("RockSmash", 103u32, 5usize)] {
-                for (location, loc_code) in [
-                    ("Mt Ember Ruby Path B1F", b1f_code),
-                    ("Mt Ember Ruby Path B1F Stairs", b1f_stairs_code),
-                    ("Mt Ember Ruby Path B2F", b2f_code),
-                    ("Mt Ember Ruby Path B2F Stairs", b2f_stairs_code),
-                ] {
-                    let key = (game_code * 256 + method_code) * 256 + loc_code;
-                    let table_idx = keys
-                        .iter()
-                        .position(|&k| k == key)
-                        .unwrap_or_else(|| panic!("0.0.3 缺少遇敌表键 {key} ({game} {category} {location})"));
-                    let rust_enc = frlg_rng::data::encounter(location, category, game).unwrap();
-                    assert_eq!(rust_enc.slots.len(), expected_slots);
-                    for (slot_idx, slot) in rust_enc.slots.iter().enumerate() {
-                        let raw = packed[table_idx * 12 + slot_idx];
-                        let ecs_species = (raw & 511) as u16;
-                        let ecs_min = ((raw >> 9) & 127) as u8;
-                        let ecs_max = (raw >> 16) as u8;
-                        assert_eq!(
-                            (slot.species, slot.min_level, slot.max_level),
-                            (ecs_species, ecs_min, ecs_max),
-                            "0.0.3 对拍不符：{game} {category} {location} slot {slot_idx}"
-                        );
-                    }
+    // 2. 直接读取入库的 0.0.3 遭遇表数据（原 10 号库地点码与 26 号库打包槽位），离线对拍火红/叶绿全部 12+5 槽位。
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/frlg-encounters-0.0.3.json")).unwrap();
+    let loc_code = |zh_name: &str| -> u32 {
+        fixture["location_codes"][zh_name]
+            .as_u64()
+            .unwrap_or_else(|| panic!("遭遇表数据缺少地点码 {zh_name}")) as u32
+    };
+    let b1f_code = loc_code("灯火山（红宝石之路）B1F");
+    let b1f_stairs_code = loc_code("灯火山（红宝石之路）B1F楼梯");
+    let b2f_code = loc_code("灯火山（红宝石之路）B2F");
+    let b2f_stairs_code = loc_code("灯火山（红宝石之路）B2F楼梯");
+    assert_eq!((b1f_code, b1f_stairs_code), (111, 111));
+    assert_eq!((b2f_code, b2f_stairs_code), (112, 112));
+    let keys: Vec<u32> = fixture["keys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_u64().unwrap() as u32)
+        .collect();
+    let packed: Vec<u32> = fixture["packed_slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_u64().unwrap() as u32)
+        .collect();
+    for (game, game_code) in [("fr_nx", 1u32), ("lg_nx", 2u32)] {
+        for (category, method_code, expected_slots) in [
+            ("Grass", 101u32, 12usize),
+            ("RockSmash", 103u32, 5usize),
+        ] {
+            for (location, loc_code) in [
+                ("Mt Ember Ruby Path B1F", b1f_code),
+                ("Mt Ember Ruby Path B1F Stairs", b1f_stairs_code),
+                ("Mt Ember Ruby Path B2F", b2f_code),
+                ("Mt Ember Ruby Path B2F Stairs", b2f_stairs_code),
+            ] {
+                let key = (game_code * 256 + method_code) * 256 + loc_code;
+                let table_idx = keys
+                    .iter()
+                    .position(|&k| k == key)
+                    .unwrap_or_else(|| panic!("0.0.3 缺少遇敌表键 {key} ({game} {category} {location})"));
+                let rust_enc = frlg_rng::data::encounter(location, category, game).unwrap();
+                assert_eq!(rust_enc.slots.len(), expected_slots);
+                for (slot_idx, slot) in rust_enc.slots.iter().enumerate() {
+                    let raw = packed[table_idx * 12 + slot_idx];
+                    let ecs_species = (raw & 511) as u16;
+                    let ecs_min = ((raw >> 9) & 127) as u8;
+                    let ecs_max = (raw >> 16) as u8;
+                    assert_eq!(
+                        (slot.species, slot.min_level, slot.max_level),
+                        (ecs_species, ecs_min, ecs_max),
+                        "0.0.3 对拍不符：{game} {category} {location} slot {slot_idx}"
+                    );
                 }
             }
         }
     }
+    core.shutdown_drain().unwrap();
+}
+
+/// Issue #10 P5：真实格式的旧设置（含全部已删除脚本字段与脚本入口）与旧方案目录可照常读取、
+/// 不丢失其余设置、不删除用户目录中的旧文件；旧方案的脚本入口与显式脚本运行请求必须返回中文错误，
+/// 不能悄悄改跑原生流程。
+#[test]
+fn legacy_settings_and_saved_script_plans_remain_readable_and_never_fallback_to_native() {
+    let dir = Temp::new();
+    let frlg_dir = dir.0.join("frlg");
+    let legacy_run_dir = frlg_dir.join("runs").join("20261220-120000");
+    fs::create_dir_all(&legacy_run_dir).unwrap();
+
+    // 1. 写入真实格式的旧版用户目录文件：precalibration.json（schema 2）、images.frlg、runs/*/plan.json 与 main.ecs。
+    let legacy_precal = json!({
+        "schema": 2,
+        "entries": {
+            "fr_nx2|All Wild Methods|Grass|Cerulean Cave 1F|8": {
+                "seed_ns1": 0,
+                "seed_ns2": -3,
+                "frame_ns1": 0,
+                "frame_ns2": 12
+            }
+        }
+    })
+    .to_string();
+    let legacy_images = b"FRLGIMG1-legacy-do-not-delete".to_vec();
+    let legacy_main_ecs = b"# legacy script main.ecs\nWAIT 1000\n".to_vec();
+    let legacy_plan_manifest = json!({
+        "schema": "frlg-run-project/v1",
+        "source": "D:/frlg-auto-rng/files",
+        "template": "NS火叶全自动一键乱数2.0.ecs",
+        "plan": {
+            "request": {
+                "game": "fr_nx2",
+                "tid": 12345,
+                "sid": 38448,
+                "method": "All Wild Methods",
+                "category": "Grass",
+                "location": "Cerulean Cave 1F",
+                "pokemon": "Golbat",
+                "maxAdvances": 100000,
+                "minAdvances": 3000,
+                "ivMin": [0, 0, 0, 0, 0, 0],
+                "ivMax": [31, 31, 31, 31, 31, 31],
+                "shiny": "Star/Square",
+                "nature": "Any",
+                "gender": "Any",
+                "ability": "Any",
+                "hiddenType": "Any",
+                "initialSeedResultCount": 10,
+                "maxIvCombinations": 5000000,
+                "seedMode": null,
+                "directMode": true,
+                "directSeed": "7422",
+                "directAdvances": 25296,
+                "dunsparceThreeSegment": false
+            },
+            "initial_seed": {
+                "seed": "7422",
+                "advances": 25296
+            }
+        },
+        "user_values": {
+            "游戏版本": 1,
+            "麻痹": 1,
+            "点到为止": 1,
+            "出闪后继续抓捕": 1,
+            "道具乱数模式": 0
+        },
+        "advanced_values": {
+            "帧奇偶修正方案": 1,
+            "非目标闪光停止": 1
+        },
+        "precalibration": {
+            "enabled": true,
+            "context_key": "fr_nx2|8",
+            "frame_enabled": true
+        },
+        "runtime_overrides": {
+            "non_target_shiny": {
+                "policy": "non_target_shiny_v1",
+                "routes": "wild",
+                "origin": "application_authored"
+            }
+        }
+    })
+    .to_string();
+
+    let precal_path = frlg_dir.join("precalibration.json");
+    let images_path = frlg_dir.join("images.frlg");
+    let old_plan_path = legacy_run_dir.join("plan.json");
+    let old_main_path = legacy_run_dir.join("main.ecs");
+    fs::write(&precal_path, &legacy_precal).unwrap();
+    fs::write(&images_path, &legacy_images).unwrap();
+    fs::write(&old_plan_path, &legacy_plan_manifest).unwrap();
+    fs::write(&old_main_path, &legacy_main_ecs).unwrap();
+
+    // 2. 写入真实格式的旧版 settings.json（含全部 18 项原选项、packageDir、entry、supervision、request 与 saves）。
+    let make_legacy_settings = |entry_name: &str| {
+        json!({
+            "packageDir": "D:/frlg-auto-rng/files",
+            "entry": entry_name,
+            "supervision": true,
+            "request": {
+                "game": "fr_nx2",
+                "tid": 12345,
+                "sid": 38448,
+                "method": "All Wild Methods",
+                "category": "Grass",
+                "location": "Cerulean Cave 1F",
+                "pokemon": "Golbat",
+                "maxAdvances": 100000,
+                "minAdvances": 3000,
+                "ivMin": [0, 0, 0, 0, 0, 0],
+                "ivMax": [31, 31, 31, 31, 31, 31],
+                "shiny": "Star/Square",
+                "nature": "Any",
+                "gender": "Any",
+                "ability": "Any",
+                "hiddenType": "Any",
+                "initialSeedResultCount": 10,
+                "maxIvCombinations": 5000000,
+                "seedMode": null,
+                "directMode": true,
+                "directSeed": "7422",
+                "directAdvances": 25296,
+                "dunsparceThreeSegment": false
+            },
+            "options": {
+                "nxModel": 2,
+                "paralysis": true,
+                "falseSwipe": true,
+                "continueCaptureAfterShiny": true,
+                "homeBufferAdaptiveThreshold": true,
+                "seedStartupScheme": 1,
+                "japaneseStarter": false,
+                "seedCalibrationScheme": 0,
+                "updatePrecalibration": true,
+                "itemRngMode": true,
+                "partyEmptySlots": 2,
+                "debugLogOutput": 0,
+                "frameParityScheme": 0,
+                "mysteryGiftEnabled": true,
+                "reverseExpansion": {
+                    "layers": 3,
+                    "seedTolerances": [20, 25, 30],
+                    "frameHalfWidths": [500, 1000, 3000]
+                },
+                "togepiSeedReverseFrameHalfWidth": 1200,
+                "recordShinyVideo": true,
+                "stopOnNonTargetShiny": true
+            },
+            "saves": {
+                "active": "main",
+                "saves": [
+                    {"id": "main", "name": "英文火红", "game": "fr_nx2", "tid": 12345, "sid": 38448}
+                ]
+            }
+        })
+    };
+
+    let core = gateway_with_easycon(&dir);
+    request(
+        &core,
+        "devices.connectVideo",
+        json!({"api": "auto", "device": SYNTHETIC_VIDEO_ID}),
+    );
+
+    let settings_path = frlg_dir.join("settings.json");
+    for entry_name in ["formal", "timeline"] {
+        fs::write(&settings_path, make_legacy_settings(entry_name).to_string()).unwrap();
+
+        // 照常读取旧设置，不报错、不丢失其余设置，也不悄悄把脚本入口改写成原生。
+        let loaded = request(&core, "frlg.settings", json!({}));
+        assert_eq!(loaded["entry"], entry_name);
+        assert_eq!(loaded["packageDir"], "D:/frlg-auto-rng/files");
+        assert_eq!(loaded["supervision"], true);
+        assert_eq!(loaded["request"]["game"], "fr_nx2");
+        assert_eq!(loaded["request"]["sid"], 38448);
+        assert_eq!(loaded["options"]["debugLogOutput"], 0);
+        assert_eq!(loaded["options"]["mysteryGiftEnabled"], true);
+        assert_eq!(loaded["options"]["recordShinyVideo"], true);
+        assert_eq!(loaded["options"]["continueCaptureAfterShiny"], true);
+        assert_eq!(loaded["saves"]["active"], "main");
+        assert_eq!(loaded["saves"]["saves"][0]["tid"], 12345);
+
+        // 更新保留选项后，其他保留设置与磁盘旧字段均不丢失。
+        request(
+            &core,
+            "frlg.saveSettings",
+            json!({"settings": {"options": {"recordShinyVideo": false}}}),
+        );
+        let after_save = request(&core, "frlg.settings", json!({}));
+        assert_eq!(after_save["options"]["recordShinyVideo"], false);
+        assert_eq!(after_save["options"]["debugLogOutput"], 0);
+        assert_eq!(after_save["options"]["mysteryGiftEnabled"], true);
+        assert_eq!(after_save["request"]["pokemon"], "Golbat");
+        assert_eq!(after_save["saves"]["saves"][0]["name"], "英文火红");
+        assert_eq!(after_save["entry"], entry_name);
+        assert_eq!(after_save["options"]["falseSwipe"], true);
+
+        // 读取旧方案的 request 仍可正常规划。
+        let old_manifest: Value =
+            serde_json::from_str(&fs::read_to_string(&old_plan_path).unwrap()).unwrap();
+        assert_eq!(old_manifest["template"], "NS火叶全自动一键乱数2.0.ecs");
+        let planned = request(
+            &core,
+            "frlg.plan",
+            json!({"request": old_manifest["plan"]["request"]}),
+        );
+        assert_eq!(planned["initial_seed"]["seed"], "7422");
+        assert_eq!(planned["initial_seed"]["advances"], 25296);
+
+        // 把旧设置中保存的脚本入口原样提交到资格与运行，必须返回明确中文错误且零按键，不悄悄改跑原生。
+        let script_req = json!({
+            "packageDir": loaded["packageDir"],
+            "entry": loaded["entry"],
+            "supervision": loaded["supervision"],
+            "request": loaded["request"],
+            "planId": planned["planId"],
+            "options": loaded["options"],
+        });
+        let elig = request(&core, "frlg.eligibility", script_req.clone());
+        assert_eq!(elig["canRun"], false, "{elig}");
+        assert_eq!(elig["code"], "ROUTE_UNSUPPORTED", "{elig}");
+        assert!(
+            elig["reason"]
+                .as_str()
+                .unwrap()
+                .contains("已移除 2.0 脚本入口"),
+            "{elig}"
+        );
+        let run_err = serde_json::to_value(
+            core.request("frlg.run", script_req)
+                .expect_err("旧脚本入口不得改跑原生流程"),
+        )
+        .unwrap();
+        assert_eq!(run_err["code"], "ROUTE_UNSUPPORTED", "{run_err}");
+        assert_eq!(run_err["message"], elig["reason"], "{run_err}");
+    }
+
+    // 3. 枚举所有显式脚本入口变体：一律返回明确中文错误、零按键、不建原生运行目录。
+    let native_req = json!({
+        "game": "fr_nx2",
+        "tid": 12345,
+        "sid": 38448,
+        "method": "All Wild Methods",
+        "category": "Grass",
+        "location": "Cerulean Cave 1F",
+        "pokemon": "Golbat",
+        "minAdvances": 3000,
+        "directMode": true,
+        "directSeed": "7422",
+        "directAdvances": 25296,
+    });
+    for payload in [
+        json!({"entry": "formal", "request": native_req, "options": {}}),
+        json!({"entry": "timeline", "request": native_req, "options": {}}),
+        json!({"nativeCalibration": false, "request": native_req, "options": {}}),
+        json!({"supervision": true, "request": native_req, "options": {}}),
+        json!({"packageDir": "D:/2.0", "request": native_req, "options": {}}),
+    ] {
+        let elig = request(&core, "frlg.eligibility", payload.clone());
+        assert_eq!(elig["canRun"], false, "{payload}: {elig}");
+        assert_eq!(elig["code"], "ROUTE_UNSUPPORTED", "{payload}: {elig}");
+        assert!(
+            elig["reason"].as_str().unwrap().contains("不再"),
+            "{payload}: {elig}"
+        );
+        let run_err = serde_json::to_value(
+            core.request("frlg.run", payload.clone())
+                .expect_err("显式脚本入口必须拒绝"),
+        )
+        .unwrap();
+        assert_eq!(run_err["code"], "ROUTE_UNSUPPORTED", "{payload}: {run_err}");
+        assert_eq!(run_err["message"], elig["reason"], "{payload}: {run_err}");
+    }
+
+    // 4. 拍板第 7 条移除的脚本专用功能开关提交给运行或资格时必须拒绝，不得静默忽略。
+    for removed_opt in [
+        json!({"continueCaptureAfterShiny": true}),
+        json!({"paralysis": true}),
+        json!({"falseSwipe": true}),
+        json!({"itemRngMode": true}),
+        json!({"stopOnNonTargetShiny": false}),
+    ] {
+        for cmd in ["frlg.eligibility", "frlg.run"] {
+            assert_eq!(
+                error_code(
+                    &core,
+                    cmd,
+                    json!({"request": native_req, "options": removed_opt})
+                ),
+                "INVALID_PAYLOAD",
+                "{cmd} {removed_opt}"
+            );
+        }
+    }
+
+    // 截至目前所有脚本入口均被拒绝，未产生任何非归中按键，也未创建任何原生运行目录。
+    let native_runs = frlg_dir.join("native-runs");
+    assert!(!native_runs.exists());
+    let logs = request(&core, "logs.query", json!({"sources": ["easycon"]}));
+    assert!(
+        logs.as_array().unwrap().iter().all(|row| row["text"]
+            .as_str()
+            .unwrap_or("")
+            .ends_with("00 00 01 08 04 02 01 80")),
+        "{logs}"
+    );
+
+    // 5. 正向对照：纯原生请求照常通过资格并可启动，且用户目录中的旧文件一个不删。
+    let ok_elig = request(
+        &core,
+        "frlg.eligibility",
+        json!({"request": native_req, "options": {"recordShinyVideo": true, "debugLogOutput": 1}}),
+    );
+    assert_eq!(ok_elig, json!({"canRun": true, "reason": null}));
+    let rx = core.subscribe_events();
+    let started = request(
+        &core,
+        "frlg.run",
+        json!({"request": native_req, "options": {"recordShinyVideo": true, "debugLogOutput": 1}}),
+    );
+    assert!(started["project"].as_str().is_some());
+    request(&core, "scripts.stop", json!({}));
+    wait_for(&rx, |event| {
+        event["type"] == "script.state"
+            && (event["state"]["status"] == "idle" || event["state"]["status"] == "error")
+    });
+
+    // 用户目录里的旧文件逐字节保持不变。
+    assert_eq!(fs::read_to_string(&precal_path).unwrap(), legacy_precal);
+    assert_eq!(fs::read(&images_path).unwrap(), legacy_images);
+    assert_eq!(fs::read_to_string(&old_plan_path).unwrap(), legacy_plan_manifest);
+    assert_eq!(fs::read(&old_main_path).unwrap(), legacy_main_ecs);
     core.shutdown_drain().unwrap();
 }

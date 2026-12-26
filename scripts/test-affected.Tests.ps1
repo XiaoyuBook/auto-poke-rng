@@ -129,6 +129,15 @@ Assert-Plan 'audio hub implementation' @{ ChangedFiles = @('crates/audio_hub/src
     $architecture
     "$coreTest -p audio_hub"
 )
+# 火红叶绿模块不再依赖 ecs_assets：修改 ecs_assets 公开入口不再选测 frlg_automation。
+Assert-Plan 'ECS assets public API' @{ ChangedFiles = @('crates/ecs_assets/src/lib.rs') } @(
+    $architecture
+    "$coreTest -p ecs_assets"
+    "$coreTest -p ecs_runtime"
+    "$coreTest -p bdsp_core_gateway --features specta"
+    "$coreTest -p core_scenarios --test ocr_readiness"
+    "$coreTest -p core_scenarios --test script"
+)
 # 火红叶绿模块只由网关接入：公开入口变化测自身、下游与网关，内部实现只测自身，均无无头场景。
 Assert-Plan 'FRLG RNG public API' @{ ChangedFiles = @('crates/frlg_rng/src/lib.rs') } @(
     $architecture
