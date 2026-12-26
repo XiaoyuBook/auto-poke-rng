@@ -498,7 +498,7 @@ mod tests {
         let first = run.timing().unwrap();
         assert_eq!(
             (first.seed_ms, first.waits.f2, first.waits.menu),
-            (64270, 10361, true)
+            (64270, 10344, true)
         );
         for (folder, id, seed, delta, applied, wait) in [
             ("", 47, 0x31A1, (5, 25), (4, 25), (64202, 10450)),

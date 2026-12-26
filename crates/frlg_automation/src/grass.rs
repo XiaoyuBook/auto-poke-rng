@@ -17,6 +17,10 @@ pub use calibration::Calibration;
 /// 电视冷启动用两圈和 47 帧补偿。分配等待和还原绝对落点共用同一个基准。
 const TV_INITIAL: i64 = 2 * 314 + 47;
 
+/// FRLG-01：开关一次菜单的实测额外消耗帧数（199 对相邻轮次与固定段实测差约 1100 ms ≈ 132 帧，
+/// 奇偶翻转取奇数 131；附录 C.7 292 轮离线重放将 ±4 帧命中率由 45.5% 提升至 83.9%）。
+const MENU_COST: i64 = 131;
+
 // FRLG-01：只限制第一次靠近的幅度。后续按累计行数反查真实等待。
 fn first_step(row: i32) -> i32 {
     row.clamp(-4, 4)
@@ -163,22 +167,39 @@ impl Plan {
     }
 
     /// 根据第 0 轮实际用时和实测消耗帧偏差，生成当前方案的菜单、电视和甜甜香气等待。
-    /// 菜单占用 114 帧，不足时从 TV 借一圈。等待无法执行时停止。
+    /// 菜单占用 131 帧，不足时从 TV 借一圈。等待无法执行时停止。
     pub fn waits(&self, elapsed: Measurement, delta: i32) -> Result<Waits, String> {
         let correction = calibration::Frames::default().record(self.tv(), 0, delta);
         self.allocate(elapsed, correction)
     }
 
     fn allocate(&self, elapsed: Measurement, correction: i64) -> Result<Waits, String> {
+        self.allocate_with_menu_cost(elapsed, correction, MENU_COST)
+    }
+
+    fn allocate_with_menu_cost(
+        &self,
+        elapsed: Measurement,
+        correction: i64,
+        menu_cost: i64,
+    ) -> Result<Waits, String> {
         // FRLG-01：F1 按 60 Hz，F2 按 120 Hz。普通草丛姿态补偿 303，电视转场 5558，
         // 冷启动先补 2 圈和 47 相位，和正式脚本的第一轮测量口径一致。
+        // 先拦截负测量并用 checked_sub 链在除法/取模前拦截溢出与负预算，防止负余数或算术 panic。
+        if elapsed.f1_ms < 0 || elapsed.f2_ms < 0 {
+            return Err("当前设备实测固定耗时超过目标帧预算".into());
+        }
         let tv = self.tv();
         let fixed = i64::from(elapsed.f1_ms) * 3 / 50 + i64::from(elapsed.f2_ms) * 3 / 25;
         let available = i64::from(self.advances)
-            - fixed
-            - 303
-            - correction
-            - if tv { 5558 + TV_INITIAL } else { 0 };
+            .checked_sub(fixed)
+            .and_then(|v| v.checked_sub(303))
+            .and_then(|v| v.checked_sub(correction))
+            .and_then(|v| v.checked_sub(if tv { 5558 + TV_INITIAL } else { 0 }))
+            .ok_or_else(|| "当前设备实测固定耗时超过目标帧预算".to_owned())?;
+        if available < 0 {
+            return Err("当前设备实测固定耗时超过目标帧预算".into());
+        }
         let (mut cycles, mut f2) = if tv {
             (available / 314, available % 314)
         } else {
@@ -186,13 +207,17 @@ impl Plan {
         };
         let menu = f2 % 2 != 0;
         if menu {
-            f2 -= 114;
+            f2 = f2
+                .checked_sub(menu_cost)
+                .ok_or_else(|| "当前设备实测固定耗时超过目标帧预算".to_owned())?;
             if f2 < 0 && cycles > 0 {
                 cycles -= 1;
-                f2 += 314;
+                f2 = f2
+                    .checked_add(314)
+                    .ok_or_else(|| "当前设备实测固定耗时超过目标帧预算".to_owned())?;
             }
         }
-        if elapsed.f1_ms < 0 || elapsed.f2_ms < 0 || cycles < 0 || f2 < 0 {
+        if cycles < 0 || f2 < 0 {
             return Err("当前设备实测固定耗时超过目标帧预算".into());
         }
         Ok(Waits {
@@ -391,7 +416,7 @@ mod tests {
                 },
                 Waits {
                     tv: 54,
-                    f2: 171,
+                    f2: 154,
                     menu: true,
                 },
                 0xED95,
@@ -413,7 +438,7 @@ mod tests {
                 },
                 Waits {
                     tv: 0,
-                    f2: 10361,
+                    f2: 10344,
                     menu: true,
                 },
                 0x7F1B,
@@ -435,7 +460,7 @@ mod tests {
                 },
                 Waits {
                     tv: 0,
-                    f2: 10361,
+                    f2: 10344,
                     menu: true,
                 },
                 0x9304,
@@ -857,16 +882,343 @@ mod tests {
                             - correction
                             - 303
                             - if plan.tv() { 5558 + 675 } else { 0 };
-                        let reserve = if budget % 2 != 0 { 114 } else { 0 };
+                        let reserve = if budget % 2 != 0 { 131 } else { 0 };
                         let waits = plan.allocate(time, i64::from(correction));
                         assert_eq!(waits.is_ok(), budget >= reserve);
                         if let Ok(w) = waits {
-                            assert_eq!(w.tv * 314 + w.f2 + if w.menu { 114 } else { 0 }, budget);
+                            assert_eq!(w.tv * 314 + w.f2 + if w.menu { 131 } else { 0 }, budget);
+                            assert_eq!(w.f2 % 2, 0);
+                            assert_eq!(w.menu, budget % 2 != 0);
                             assert!(w.f2 >= 0 && w.tv >= 0 && (!plan.tv() || w.f2 < 314));
                         }
                     }
                 }
             }
+        }
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct C7Fixture {
+        source: String,
+        warmup_rounds_per_run: usize,
+        runs: Vec<C7Run>,
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct C7Run {
+        run_id: usize,
+        initial_odd: bool,
+        rounds: Vec<[i32; 2]>,
+    }
+
+    #[derive(Debug)]
+    struct C7Summary {
+        total: usize,
+        within4: usize,
+        exact: usize,
+        per_run: Vec<(usize, usize, usize, usize)>,
+    }
+
+    /// 逐场独立重放附录 C.7 的 11 场真实数据，并每轮实际调用 `Plan::allocate` / `allocate_with_menu_cost`。
+    fn replay_c7(menu_cost: i64, use_production_allocate: bool) -> C7Summary {
+        let fixture: C7Fixture =
+            serde_json::from_str(include_str!("../tests/fixtures/grass/c7-runs.json"))
+                .expect("c7-runs.json 必须是合法夹具");
+        assert_eq!(fixture.source, "GitHub Issue #10 Appendix C.7");
+        assert_eq!(fixture.warmup_rounds_per_run, 3);
+        assert_eq!(fixture.runs.len(), 11);
+
+        let measured = Measurement { f1_ms: 0, f2_ms: 0 };
+        let mut total = 0usize;
+        let mut within4 = 0usize;
+        let mut exact = 0usize;
+        let mut per_run = Vec::with_capacity(fixture.runs.len());
+
+        for run in &fixture.runs {
+            // 每场独立构造非 TV Plan（advances 10304 扣 303 后余 10001 为奇，10303 余 10000 为偶），
+            // 严禁跨场复用 calibration::Frames 或 applied。
+            let base_advances = if run.initial_odd { 10_304 } else { 10_303 };
+            let summary = PlanSummary {
+                game: "fr_nx2".into(),
+                method: "All Wild Methods".into(),
+                category: "Grass".into(),
+                location: "Cerulean Cave 1F".into(),
+                species_id: 42,
+                seed: "B744".into(),
+                advances: base_advances,
+                seed_mode: 8,
+                can_start: true,
+                route_summary: String::new(),
+            };
+            let run_plan = Plan::new(&summary, &RunOptions::default()).unwrap();
+            assert!(!run_plan.tv());
+            let base_avail = i64::try_from(base_advances).unwrap() - 303;
+            let mut frames = calibration::Frames::default();
+            let mut applied = 0i64;
+            let mut run_total = 0usize;
+            let mut run_within4 = 0usize;
+            let mut run_exact = 0usize;
+
+            for (round_idx, &[natural_err, seed_delta]) in run.rounds.iter().enumerate() {
+                let waits = if use_production_allocate {
+                    run_plan.allocate(measured, applied)
+                } else {
+                    run_plan.allocate_with_menu_cost(measured, applied, menu_cost)
+                }
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "run={} round={} odd={} applied={} 分配失败：{e}",
+                        run.run_id,
+                        round_idx + 1,
+                        run.initial_odd,
+                        applied
+                    )
+                });
+                let expected_avail = base_avail - applied;
+                assert_eq!(waits.tv, 0);
+                assert!(waits.f2 >= 0);
+                assert_eq!(waits.menu, expected_avail % 2 != 0);
+                let effective_cost = if use_production_allocate {
+                    MENU_COST
+                } else {
+                    menu_cost
+                };
+                assert_eq!(
+                    i64::from(waits.f2) + if waits.menu { effective_cost } else { 0 },
+                    expected_avail,
+                    "run={} round={} odd={} applied={} waits={waits:?} 帧数不守恒",
+                    run.run_id,
+                    round_idx + 1,
+                    run.initial_odd,
+                    applied
+                );
+                if effective_cost % 2 != 0 {
+                    assert_eq!(
+                        waits.f2 % 2,
+                        0,
+                        "run={} round={} waits={waits:?} 扣菜单后剩余等待必须为偶数",
+                        run.run_id,
+                        round_idx + 1
+                    );
+                }
+
+                // C.7 口径：前 3 轮预热与后续统计轮按同一误差公式喂给 Frames::record。
+                let observed_err = natural_err - i32::try_from(applied).unwrap()
+                    + if waits.menu {
+                        i32::try_from(131 - effective_cost).unwrap()
+                    } else {
+                        0
+                    };
+                if round_idx >= fixture.warmup_rounds_per_run {
+                    run_total += 1;
+                    total += 1;
+                    if observed_err.abs() <= 4 {
+                        run_within4 += 1;
+                        within4 += 1;
+                    }
+                    if observed_err == 0 {
+                        run_exact += 1;
+                        exact += 1;
+                    }
+                }
+                applied = frames.record(false, seed_delta, observed_err);
+            }
+            per_run.push((run.run_id, run_total, run_within4, run_exact));
+        }
+
+        C7Summary {
+            total,
+            within4,
+            exact,
+            per_run,
+        }
+    }
+
+    // FRLG-01 / Issue #10 P3：附录 C.7 真实 11 场（325 轮、去每场前 3 轮共 292 轮）先红后绿重放。
+    // 114 帧旧代价在 ±4 帧内仅 133/292（45.55% < 80%），131 帧修正后达到 245/292（83.90% ≥ 80%，精确 31/292）。
+    #[test]
+    fn appendix_c7_replay_calls_allocate_and_proves_131_fixes_114() {
+        let old_114 = replay_c7(114, false);
+        assert_eq!(old_114.total, 292, "{old_114:?}");
+        assert_eq!(
+            old_114.within4, 133,
+            "旧 114 反例命中数偏离预期：{old_114:?}"
+        );
+        assert_eq!(
+            old_114.exact, 13,
+            "旧 114 反例精确命中数偏离预期：{old_114:?}"
+        );
+        assert!(old_114.within4 * 100 < old_114.total * 80, "{old_114:?}");
+
+        let prod = replay_c7(MENU_COST, true);
+        assert_eq!(prod.total, 292, "{prod:?}");
+        assert_eq!(
+            prod.within4, 245,
+            "生产 Plan::allocate 命中数未达预期：{prod:?}"
+        );
+        assert_eq!(
+            prod.exact, 31,
+            "生产 Plan::allocate 精确命中数未达预期：{prod:?}"
+        );
+        assert!(prod.within4 * 100 >= prod.total * 80, "{prod:?}");
+    }
+
+    // 属性测试：在非 TV 与 TV 模式下遍历全部奇偶/借圈边界与确定性伪随机组合，
+    // 验证帧数守恒、剩余等待恒为偶数、TV 范围约束，以及负测量/负预算/i64 极值安全拒绝。
+    #[test]
+    fn allocate_properties_hold_across_boundaries_tv_and_overflow() {
+        let boundary_avails: [i64; 16] = [
+            0, 1, 2, 129, 130, 131, 132, 133, 312, 313, 314, 315, 443, 444, 445, 446,
+        ];
+        let assert_invariants =
+            |p: &Plan, elapsed: Measurement, correction: i64, available: i64| {
+                let result = p.allocate(elapsed, correction);
+                let min_required = if available % 2 != 0 { MENU_COST } else { 0 };
+                let should_ok =
+                    elapsed.f1_ms >= 0 && elapsed.f2_ms >= 0 && available >= min_required;
+                assert_eq!(
+                    result.is_ok(),
+                    should_ok,
+                    "tv={} elapsed={elapsed:?} corr={correction} avail={available} got={result:?}",
+                    p.tv()
+                );
+                if let Ok(w) = result {
+                    assert_eq!(
+                        i64::from(w.tv) * 314 + i64::from(w.f2) + if w.menu { 131 } else { 0 },
+                        available,
+                        "帧数守恒违反：tv={} avail={available} waits={w:?}",
+                        p.tv()
+                    );
+                    assert!(w.tv >= 0 && w.f2 >= 0, "等待为负：{w:?}");
+                    assert_eq!(
+                        w.f2 % 2,
+                        0,
+                        "扣菜单代价后剩余等待必须恒为偶数：tv={} avail={available} waits={w:?}",
+                        p.tv()
+                    );
+                    if p.tv() {
+                        assert!(w.f2 < 314, "TV 模式剩余等待应小于一圈 314：{w:?}");
+                    } else {
+                        assert_eq!(w.tv, 0, "非 TV 模式 tv 圈数必须为 0：{w:?}");
+                    }
+                    assert_eq!(w.menu, available % 2 != 0, "菜单开关必须与奇偶一致：{w:?}");
+                }
+            };
+
+        // 1. 精确边界集合（覆盖非 TV 与 TV 模式，含 -1/-131/-314 负预算）
+        for mode in [0u8, 8u8] {
+            let p = plan(mode);
+            let zero_time = Measurement { f1_ms: 0, f2_ms: 0 };
+            let base = i64::from(p.advances) - 303 - if p.tv() { 5558 + TV_INITIAL } else { 0 };
+            for avail in boundary_avails
+                .into_iter()
+                .chain([-10_000, -314, -131, -2, -1])
+            {
+                let correction = base - avail;
+                assert_invariants(&p, zero_time, correction, avail);
+            }
+        }
+
+        // 2. 确定性伪随机组合（覆盖非 TV 与 TV 模式、不同 advances 与实测耗时）
+        let mut seed = 0x5EED_C0DE_131u64;
+        let mut next_u64 = || {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            seed
+        };
+        for _ in 0..2_000 {
+            let mode = if next_u64() & 1 == 0 { 0 } else { 8 };
+            let advances = if mode == 0 {
+                14_401 + (next_u64() % 40_000) as i32
+            } else {
+                100 + (next_u64() % 14_300) as i32
+            };
+            let summary = PlanSummary {
+                game: "fr_nx2".into(),
+                method: "All Wild Methods".into(),
+                category: "Grass".into(),
+                location: "Cerulean Cave 1F".into(),
+                species_id: 42,
+                seed: if mode == 0 { "7422" } else { "B744" }.into(),
+                advances: u64::try_from(advances).unwrap(),
+                seed_mode: mode,
+                can_start: true,
+                route_summary: String::new(),
+            };
+            let p = Plan::new(&summary, &RunOptions::default()).unwrap();
+            let f1_ms = (next_u64() % 8_000) as i32;
+            let f2_ms = (next_u64() % 20_000) as i32;
+            let correction = ((next_u64() % 20_000) as i64) - 10_000;
+            let elapsed = Measurement { f1_ms, f2_ms };
+            let fixed = i64::from(f1_ms) * 3 / 50 + i64::from(f2_ms) * 3 / 25;
+            let avail = i64::from(advances)
+                - fixed
+                - 303
+                - correction
+                - if p.tv() { 5558 + TV_INITIAL } else { 0 };
+            assert_invariants(&p, elapsed, correction, avail);
+        }
+
+        // 3. 负测量、极端 i64 溢出边界安全拒绝且不污染 Calibration 状态
+        for mode in [0u8, 8u8] {
+            let p = plan(mode);
+            for bad_elapsed in [
+                Measurement {
+                    f1_ms: -1,
+                    f2_ms: 0,
+                },
+                Measurement {
+                    f1_ms: 0,
+                    f2_ms: -1,
+                },
+                Measurement {
+                    f1_ms: i32::MIN,
+                    f2_ms: 0,
+                },
+                Measurement {
+                    f1_ms: 0,
+                    f2_ms: i32::MIN,
+                },
+            ] {
+                assert!(p.allocate(bad_elapsed, 0).is_err(), "{bad_elapsed:?}");
+            }
+            for extreme in [i64::MIN, i64::MIN + 1, i64::MAX - 1, i64::MAX] {
+                assert!(
+                    p.allocate(
+                        Measurement {
+                            f1_ms: 3500,
+                            f2_ms: 8308
+                        },
+                        extreme
+                    )
+                    .is_err(),
+                    "mode={mode} extreme={extreme}"
+                );
+            }
+            let valid = Measurement {
+                f1_ms: 3500,
+                f2_ms: if mode == 0 { 10908 } else { 8308 },
+            };
+            let mut cal = Calibration::new(&p, valid, 50);
+            let before_applied = cal.applied();
+            let before_timing = cal.timing().unwrap();
+            let overflow_hit = Candidate {
+                position: crate::scan::Position {
+                    row: p.target,
+                    advances: u32::MAX,
+                    method: 101,
+                },
+                pid: 8,
+                attempts: 1,
+                gender: 0,
+                ivs: [0; 6],
+            };
+            assert!(cal.observe(&[overflow_hit], 0).is_err());
+            assert_eq!(cal.applied(), before_applied);
+            assert_eq!(cal.timing().unwrap(), before_timing);
         }
     }
 }
