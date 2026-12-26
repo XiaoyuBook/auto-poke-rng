@@ -6,7 +6,7 @@
 
 ## 当前离线状态
 
-[稳定性专项验收](records/STABILITY_VALIDATION.md)在候选 `7a9f694` 记录 415 项，其中历史 190 项、专项 225 项，405 项离线关闭、10 项 P2 暂缓。候选之后另登记并离线关闭 X85（测试工具）、X86（日志设置）、X87（Delay 样本）、X88（运行停止事件）、X89（日志保留文案）、X90（WGC 下载中关闭窗口）、X91（编辑原帧）、X92（眼睛快照）、X96（测种配置弹窗）。截至 12-17 共 423 项，413 项离线关闭，9 项按契约变更结案，1 项 P2 暂缓。P0、P1 没有已确认且仍未关闭的条目。硬件列有编号的 321 项仍按实机操作单复测。
+[稳定性专项验收](records/STABILITY_VALIDATION.md)在候选 `7a9f694` 记录 415 项，其中历史 190 项、专项 225 项，405 项离线关闭、10 项 P2 暂缓。候选之后另登记并离线关闭 X85（测试工具）、X86（日志设置）、X87（Delay 样本）、X88（运行停止事件）、X89（日志保留文案）、X90（WGC 下载中关闭窗口）、X91（编辑原帧）、X92（眼睛快照）、X96（重连归中）、X97（测种配置弹窗）。截至 12-17 共 423 项，413 项离线关闭，9 项按契约变更结案，1 项 P2 暂缓。P0、P1 没有已确认且仍未关闭的条目。硬件列有编号的 321 项仍按实机操作单复测。
 
 [X56d、i、j、k、l、m、n、o、p](#x56-自定义过帧脚本的兼容边界) 的 9 项历史误拒按 SPEC-05 契约变更结案。X56a～c、e～h 保留原位曾获支持的修复记录，现也要求前移常量声明。仍暂缓的 [X77](records/STABILITY_VALIDATION.md#x77-同步搜索的去重内存) 是双表全命中时去重集合占用随可达键数量增长。X74 已查明归档参考值回绕，游戏实际体型仍待确认。R02 等已撤回或不成立的结论见下文，不计入总数。
 
@@ -296,7 +296,8 @@ X 的首次复核日期为 12-14，跨日复核另注。无另注时基于 `8290
 |X93m|X 12-17 接口清理 / 06 / P3|无调用的 `Clock::use_frame_hook`、`ActionClock::is_virtual` 和恒真钩子开关增加时钟接口分支|回 V5b 未提交|离线关闭。[时钟接口](../crates/arbiter/src/clock.rs)、[动作时钟](../crates/bdsp_actions/src/timing.rs)及回放用例完成清理|—|
 |X94|X 12-17 性能审计 / 06 / P2|网关 `sync_devices_locked`/`devices_wire` 与 `/live` 每 16 ms 调用 `latest()` 强制物化待解码 MJPG，使按需解码在实机应用中失效（30/60 FPS 仍达约 23/20 次解码/秒）|旧 `69a696b`|离线关闭（`5334dee`）。新增 `FrameMeta` 与 250 ms 节流的 `latest_meta`，[sync_devices_does_not_force_decode_every_pending_mjpg_frame](../crates/bdsp_core_gateway/src/devices/bench.rs) 与 [latest_meta_matches_latest_on_valid_frames_and_throttles_like_status](../crates/video_hub/src/hub.rs) 覆盖反例与属性|—|
 |X95|玩家 12-19 构建未知 / P2|COM7 握手后空闲拔线仍显示绿灯。串口线程无限等作业，连接状态未失效|旧 ≤ dcbc5121|离线关闭。空闲查询原句柄，失联按代撤销。[空闲拔线和重连](../crates/controller_port/tests/easycon.rs)覆盖有无租约且无额外写入|HW-14 待验|
-|X96|玩家 12-24 网页预览与 `10eb456f` 同代码 / 15 / P3|点「+」新增测种配置，什么都没改就点 X、按 Esc 或点弹窗外，弹窗不关，只问是否放弃修改。关闭前把「新增」本身当成了改动|回 f3e771dd|离线关闭。改为与打开时的内容比较。[关闭方式与改动组合](../frontend/src/pages/hunt-review.test.ts)修复前 20 例失败 15 例，含原始反例|随桌面版待验|
+|X96|Issue #7 第 1 步 / LOCK、30 / P1|按住输入写入失败后重连只做握手；主机快照已是中立，`reserve_for_automation` 与 `acquire_neutral` 跳过写入，设备端仍保持旧按键|旧 ≤ d7f012d0|离线关闭。已有重连测试只断言握手写入或主机快照，未覆盖释放失败重连后再走 `acquire_neutral` 的设备端末帧；补上握手后归中写成功门槛、归中失败清理、并发换代与组合属性防线。固定回归 [`issue7_reconnect_neutralizes_after_failed_release_before_automation_reuses_state`](../crates/controller_port/tests/easycon.rs)，属性 [`reconnect_last_report_is_neutral_for_input_and_write_failure_combinations`](../crates/controller_port/tests/easycon.rs)覆盖按键/摇杆组合、写入失败与断线|HW-14 待验|
+|X97|玩家 12-24 网页预览与 `10eb456f` 同代码 / 15 / P3|点「+」新增测种配置，什么都没改就点 X、按 Esc 或点弹窗外，弹窗不关，只问是否放弃修改。关闭前把「新增」本身当成了改动|回 f3e771dd|离线关闭。改为与打开时的内容比较。[关闭方式与改动组合](../frontend/src/pages/hunt-review.test.ts)修复前 20 例失败 15 例，含原始反例|随桌面版待验|
 |G1|复审 F3 / 27 / P2|连续切换 OCR、搜图和 OCR 时，空闲页的结束回执晚于新页建会话，第三个会话淘汰仍有在途命令的最旧会话|复审 `review-fix.md`|离线关闭。空闲旧会话的 `endFrameEdit` 回执串入同窗建会话链，在途旧会话继续独立保留。[G1：空闲旧会话结束回执先于新会话，在途旧会话不阻塞首帧](../frontend/src/pages/frame-lease.test.ts)与 `third_same_window_session_evicts_the_oldest_session` 覆盖|—|
 |G2|复审 F4 / 27 / P2|`beginFrameEdit` 建立失败和 `endFrameEdit` 结束失败共用异常处理，非白名单 begin 错误误报结束失败|复审 `review-fix.md`|离线关闭。未建立会话时不发送结束请求也不提示，结束请求自身失败仍提示。[F4：beginFrameEdit 成功但 endFrameEdit 失败时提示结束失败](../frontend/src/desktop/live-preview.test.ts)覆盖错误源|—|
 |G3|复审 F1 / 15 / P2|快照释放回归只发布一帧，最新帧路径可掩盖定格槽已被错误释放|复审 `review-fix.md`|离线关闭。静帧 42 推进到 43 后检查定格协议和最终释放。[late_snapshot_release_cannot_release_replaced_snapshot](../crates/bdsp_core_gateway/src/devices/retention_tests.rs)与 `pinned_snapshot_remains_available_after_latest_advances` 覆盖|—|
@@ -475,6 +476,7 @@ G 取自上述 173 个提交中可定位的源码差异和回归。日期取首�
 |FR71|PR5 12-23 / P1|改入口注释仍放行，遗漏原生保护|ee1ec0b0|原测试接受回退，[两入口与零发键](../crates/bdsp_core_gateway/src/frlg.rs)验证拒绝|FRLG-01 待复测|
 |FR72|PR5 12-23 / P1|同名可解码图替换绕过内容检查|c92dee66|只验格式和本机自校验，[原包与导入](../crates/bdsp_core_gateway/src/frlg.rs)同验标签摘要|FRLG-01 待复测|
 |FR73|PR5 12-23 / P1|TV 预校准保存 775 后加上 675，跨路线混用|2530bb99|同源对拍漏算固定推进。[帧作用域](../crates/frlg_automation/src/precalibration.rs)与[证据回放](../crates/bdsp_core_gateway/tests/frlg_shiny_replay.rs)验证仅保存净值|FRLG-01 待复测|
+|FR74|PR5 12-23 / P1|关浮窗后主窗口 Esc 无钩子|c6bf4db5|删除快捷键与说明，[主窗 Esc 与页面停止](../frontend/src/pages/frlg.test.ts)覆盖准备与运行|FRLG-01 待复测|
 |FR75|PR5 12-23 / P1|切页卸载丢失草稿、方案与启动错误|c6bf4db5|只测当前页，[重新挂载与保存](../frontend/src/pages/frlg.test.ts)验证跨页重查|FRLG-01 待复测|
 |FR76|PR5 12-23 / P1|连续校准首次无解直接报错，跳过结果写入|8055a36e|原流程只覆盖有解校正，[模式与连续计数](../crates/bdsp_core_gateway/src/frlg/native.rs)穷举五轮，并用速度 82→83 的反例复核五层搜索、结果和取消|FRLG-01 待复测|
 |FR77|PR5 12-23 / P1|非简中浅色系统无法匹配 HOME 提示|ee1ec0b0|成功样本未覆盖环境提示，[超时提示](../crates/frlg_automation/tests/initialization.rs)检查语言与主题|FRLG-01 待复测|
@@ -486,6 +488,7 @@ G 取自上述 173 个提交中可定位的源码差异和回归。日期取首�
 |FR83|PR5 12-23 / P2|最小帧与模式筛选晚于限量，叶绿 AF80 阻挡 9F12|b62be3ef|[单条与十条路线对比](../crates/frlg_rng/tests/planner_reference.rs)及[叶绿原例](../crates/bdsp_core_gateway/tests/frlg.rs)|FRLG-01 待复测|
 |FR84|PR5 12-23 / P2|真值在 21–25 行外层时，首层可能偶然命中|c92dee66|[记录实际窗口与首个命中层级](../crates/bdsp_core_gateway/src/frlg/native.rs)|扩展低等级地图前验证置信度|
 |FR85|PR5 12-23 / P2|重开三次后失败现场被清理，缺少同一时钟下的按键和识图记录|c92dee66|[限量归档与导出](../crates/bdsp_core_gateway/src/frlg/diagnostics.rs)和[迟到停止下的故障导出](../crates/bdsp_core_gateway/src/frlg.rs)|FRLG-01 待复测|
+|FR89|Issue #10 P3 12-26 / P1|原生校准遇到奇数可用帧开关一次菜单调奇偶，`allocate` 按 114 帧扣除，实测多走 17 帧（131 帧），归档 11 场 292 轮重放 ±4 帧内仅 45.55%|c92dee66|已有单测沿用写死的 114 预期，未对照真实连续日志重放。改为 131 帧，补[appendix_c7_replay_calls_allocate_and_proves_131_fixes_114](../crates/frlg_automation/src/grass.rs)验 114 失败（133/292）与 131 通过（245/292），并由[allocate_properties_hold_across_boundaries_tv_and_overflow](../crates/frlg_automation/src/grass.rs)守恒帧数与偶数余量|FRLG-01 待复测|
 |H30|H 12-23 / P1|待机 HOME 标题相关度 0.993，游玩提示 0.992，亮度约 50，启动超时|新，ee1ec0b0，复现于 9C9DF41A19D5|仅覆盖游戏内待机。桌面三处标志齐全时按一次 LCLICK 并复核亮屏。[亮度与遮挡](../crates/frlg_automation/src/initialization/vision/tests.rs)、[吞键和延迟](../crates/frlg_automation/tests/initialization.rs)与实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
 |H29|H 12-23 / P1|正式轮 HOME 松键后 12 ms 仍采到游戏帧，桌面尚未显示就报跳行|新，H28 候选 C62A19CC82A8|模拟跳过了切页延迟。已发 HOME 时保留游戏来源，等桌面稳定。[转场与超时](../crates/frlg_automation/tests/initialization.rs)与实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|
 |H28|H 12-23 / P1|大嘴蝠战斗启动，画幅有效却等具体页面 60 秒超时|新，069f29fe，原生入口 c92dee66|已知页测试漏掉战斗。新任务从任意游戏画面回 HOME 重开。[两次直采](../crates/bdsp_core_gateway/src/frlg/native/reader.rs)及[起始画面、丢键与切页](../crates/frlg_automation/tests/initialization.rs)覆盖，战斗、能力页实机通过|[FRLG-01](HARDWARE_VALIDATION.md#火红叶绿--一键乱数首次实机验收frlg-01)|

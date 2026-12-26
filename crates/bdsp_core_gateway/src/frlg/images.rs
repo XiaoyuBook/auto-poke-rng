@@ -9,6 +9,7 @@ use std::{
     fs,
     io::Read,
     path::Path,
+    sync::OnceLock,
 };
 
 const SIGNATURE: &[u8] = b"FRLG-IMAGES-1\n";
@@ -25,9 +26,43 @@ struct Entry {
     end: usize,
 }
 
-pub(super) struct Images {
-    index: BTreeMap<String, Entry>,
-    data: Vec<u8>,
+struct EmbeddedLibrary {
+    // R.1 例外：仅缓存编译期不可变 0.0.3 内置标签的解码结果；单一所有者按需初始化，删掉只损失耗时。
+    decoded: Vec<OnceLock<Result<Template, String>>>,
+}
+
+enum Library {
+    Embedded(&'static EmbeddedLibrary),
+    Owned {
+        index: BTreeMap<String, Entry>,
+        data: Vec<u8>,
+    },
+}
+
+pub(super) struct Images(Library);
+
+fn decode_template(
+    name: &str,
+    method: i32,
+    area: [i32; 4],
+    bytes: &[u8],
+) -> Result<Template, String> {
+    let [x, y, w, h] = area;
+    let label = ImageLabel {
+        name: name.to_string(),
+        search_method: method,
+        image_base64: String::new(),
+        range_x: x,
+        range_y: y,
+        range_width: w,
+        range_height: h,
+        target_x: x,
+        target_y: y,
+        target_width: w,
+        target_height: h,
+        extra: Default::default(),
+    };
+    Template::from_label(name, &label, Some(bytes))
 }
 
 fn invalid(reason: impl ToString) -> GatewayError {
@@ -48,6 +83,49 @@ fn verified_library(digest: &[u8]) -> Result<(), GatewayError> {
 }
 
 impl Images {
+    /// 从编译内置的纯 PNG 静态表构造识图库，不读取磁盘或外部脚本包，零别名、零 `.IL` 解码。
+    pub(super) fn embedded() -> Result<Self, GatewayError> {
+        static CACHE: OnceLock<Result<EmbeddedLibrary, String>> = OnceLock::new();
+        let library = CACHE
+            .get_or_init(|| {
+                let labels = frlg_automation::builtin_images::builtin_labels();
+                if labels.is_empty() {
+                    return Err("内置识图库为空".into());
+                }
+                let mut unique = HashMap::new();
+                let mut total_bytes: u64 = 0;
+                let mut prev: Option<&str> = None;
+                for item in labels {
+                    if item.bytes.is_empty() {
+                        return Err(format!("内置图像 {} 为空", item.name));
+                    }
+                    if let Some(last) = prev {
+                        match last.cmp(item.name) {
+                            std::cmp::Ordering::Equal => {
+                                return Err(format!("内置图像名重复：{}", item.name));
+                            }
+                            std::cmp::Ordering::Greater => {
+                                return Err(format!("内置图像顺序无效：{}", item.name));
+                            }
+                            std::cmp::Ordering::Less => {}
+                        }
+                    }
+                    prev = Some(item.name);
+                    if unique.insert(item.image_sha256, ()).is_none() {
+                        total_bytes += item.bytes.len() as u64;
+                        if total_bytes > MAX_LIBRARY {
+                            return Err("内置识图库超过 128 MiB".into());
+                        }
+                    }
+                }
+                let decoded = (0..labels.len()).map(|_| OnceLock::new()).collect();
+                Ok(EmbeddedLibrary { decoded })
+            })
+            .as_ref()
+            .map_err(|reason| invalid(reason.as_str()))?;
+        Ok(Self(Library::Embedded(library)))
+    }
+
     // FR-66：仅列出 ImgLabel 直接子级。文件名是流程使用的标识，内部 name 可能是别名。
     pub(super) fn import(source: &Path, directory: &Path) -> Result<(usize, usize), GatewayError> {
         frlg_automation::package::verify_labels(source).map_err(invalid)?;
@@ -111,15 +189,18 @@ impl Images {
         if index.is_empty() {
             return Err(invalid("请指定含有 .IL 文件的 ImgLabel 目录或其上级目录"));
         }
-        let images = Self { index, data };
+        let images = Self(Library::Owned { index, data });
         // CFG.2：完成全量解码和所用路线的名称检查之后才原子替换。运行中的图像独立于磁盘。
         super::native::validate_images(&images).map_err(invalid)?;
+        let Self(Library::Owned { index, data }) = images else {
+            unreachable!()
+        };
         let mut encoded = SIGNATURE.to_vec();
         let start = encoded.len() + 32;
         encoded.resize(start, 0);
-        serde_json::to_writer(&mut encoded, &images.index).map_err(invalid)?;
+        serde_json::to_writer(&mut encoded, &index).map_err(invalid)?;
         encoded.push(b'\n');
-        encoded.extend_from_slice(&images.data);
+        encoded.extend_from_slice(&data);
         if encoded.len() as u64 > MAX_LIBRARY {
             return Err(invalid("本机识图库超过 128 MiB"));
         }
@@ -129,9 +210,11 @@ impl Images {
         encoded[SIGNATURE.len()..start].copy_from_slice(&digest);
         fs::create_dir_all(directory).map_err(invalid)?;
         atomic_write_bytes(directory.join(FILE), &encoded).map_err(invalid)?;
-        Ok((images.index.len(), unique.len()))
+        Ok((index.len(), unique.len()))
     }
 
+    // 保留旧本机磁盘快照读取逻辑待 P5 随 frlg.importImages 统一移除。
+    #[allow(dead_code)]
     pub(super) fn load(directory: &Path) -> Result<Self, GatewayError> {
         let path = directory.join(FILE);
         let meta = fs::symlink_metadata(&path).map_err(|e| {
@@ -158,6 +241,7 @@ impl Images {
         Ok(images)
     }
 
+    #[allow(dead_code)]
     fn decode(encoded: &[u8]) -> Result<Self, String> {
         let invalid = "识图库格式有误，请重新导入";
         let payload = encoded.strip_prefix(SIGNATURE).ok_or(invalid)?;
@@ -178,41 +262,54 @@ impl Images {
         {
             return Err(invalid.into());
         }
-        Ok(Self {
+        Ok(Self(Library::Owned {
             index,
             data: data.to_vec(),
-        })
+        }))
     }
 
     pub(super) fn contains(&self, key: &str) -> bool {
-        self.index.contains_key(key)
+        match &self.0 {
+            Library::Embedded(_) => frlg_automation::builtin_images::find_label(key).is_some(),
+            Library::Owned { index, .. } => index.contains_key(key),
+        }
     }
 
-    pub(super) fn names(&self) -> impl Iterator<Item = &str> {
-        self.index.keys().map(String::as_str)
+    pub(super) fn names(&self) -> Box<dyn Iterator<Item = &str> + '_> {
+        match &self.0 {
+            Library::Embedded(_) => Box::new(
+                frlg_automation::builtin_images::builtin_labels()
+                    .iter()
+                    .map(|item| item.name),
+            ),
+            Library::Owned { index, .. } => Box::new(index.keys().map(String::as_str)),
+        }
     }
 
     pub(super) fn template(&self, name: &str) -> Result<Template, String> {
-        let entry = self
-            .index
-            .get(name)
-            .ok_or_else(|| format!("识图库缺少 {name}"))?;
-        let [x, y, w, h] = entry.area;
-        let label = ImageLabel {
-            name: name.to_string(),
-            search_method: entry.method,
-            image_base64: String::new(),
-            range_x: x,
-            range_y: y,
-            range_width: w,
-            range_height: h,
-            target_x: x,
-            target_y: y,
-            target_width: w,
-            target_height: h,
-            extra: Default::default(),
-        };
-        Template::from_label(name, &label, Some(&self.data[entry.start..entry.end]))
+        match &self.0 {
+            Library::Embedded(lib) => {
+                let labels = frlg_automation::builtin_images::builtin_labels();
+                let pos = labels
+                    .binary_search_by_key(&name, |item| item.name)
+                    .map_err(|_| format!("识图库缺少 {name}"))?;
+                let item = &labels[pos];
+                lib.decoded[pos]
+                    .get_or_init(|| decode_template(item.name, item.method, item.area, item.bytes))
+                    .clone()
+            }
+            Library::Owned { index, data } => {
+                let entry = index
+                    .get(name)
+                    .ok_or_else(|| format!("识图库缺少 {name}"))?;
+                decode_template(
+                    name,
+                    entry.method,
+                    entry.area,
+                    &data[entry.start..entry.end],
+                )
+            }
+        }
     }
 }
 
@@ -278,6 +375,48 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    // Issue #10 P2：无脚本包、无外部导入文件时，内置 780 条标签全部通过 Template::from_label
+    // （含 1920×1080 边界、方法编号与方法 14 非空透明遮罩），且关键标签绝非占位副本。
+    #[test]
+    fn embedded_decodes_all_780_templates_without_external_package() {
+        let images = Images::embedded().unwrap();
+        let names: Vec<String> = images.names().map(str::to_owned).collect();
+        assert_eq!(
+            names.len(),
+            frlg_automation::builtin_images::TOTAL_LABEL_COUNT
+        );
+        for name in &names {
+            let _tpl = images
+                .template(name)
+                .unwrap_or_else(|e| panic!("内置标签 {name} 解码失败：{e}"));
+        }
+        // 核实原生初始化与原生草丛读取器在零外部文件下均可完整加载。
+        super::super::native::validate_images(&images).unwrap();
+        for key in frlg_automation::initialization::vision::labels() {
+            images.template(key).unwrap();
+        }
+        let decode_raw = |key: &str| {
+            let item = frlg_automation::builtin_images::find_label(key).unwrap();
+            vision_ops::pixel::decode_image(item.bytes).unwrap()
+        };
+        let base = decode_raw("001_妙蛙种子");
+        for other in [
+            "时差检测",
+            "野生出现",
+            "HOME_BUFFER正确退出_NS2",
+            "性格Brave",
+            "HP_个位_0",
+            "001_妙蛙种子_闪",
+        ] {
+            let decoded = decode_raw(other);
+            assert_ne!(
+                decoded.bytes(),
+                base.bytes(),
+                "{other} 像素不得等同于 001_妙蛙种子"
+            );
         }
     }
 }

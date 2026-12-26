@@ -1784,3 +1784,68 @@ it.each([0, 1, 2])('存档提交进行中关闭再打开编辑框，第 %i 个�
   expect(getState().saves?.active).toBe('1');
   expect(nodes(reopened()).find((node) => node.props.className === 'save-pick' && !node.props['aria-pressed'])!.props.disabled).toBe(false);
 });
+
+// SPEC-02：选中过场脚本后直接在舞台「脚本 → 过场」编辑过场预留帧数，不再藏进「校正与补救」弹窗；两端编辑互不串改。
+// 原反例：选了过场脚本后预留帧数未限制 u32 上界（5000000000 不截断）或被藏进校正弹窗底部。
+it('选了过场脚本后直接在过场页编辑预留帧数，校正弹窗不再重复显示也不覆盖预留值', () => {
+  const cases = [
+    { initial: 500_000, raw: '0', expected: 0 },
+    { initial: 500_000, raw: '1', expected: 1 },
+    { initial: 0, raw: '500000', expected: 500_000 },
+    { initial: 500_000, raw: '12345.9', expected: 12_345 },
+    { initial: 500_000, raw: '-50', expected: 0 },
+    { initial: 500_000, raw: '4294967295', expected: 4_294_967_295 },
+    { initial: 500_000, raw: '5000000000', expected: 4_294_967_295 },
+  ];
+  for (const { initial, raw, expected } of cases) {
+    const cfg = readyHunt(new SampleBackend());
+    cfg.scripts = { ...cfg.scripts, transition: '达克莱伊过场.txt' };
+    cfg.transitionReserve = initial;
+    const setCfg = vi.fn();
+    const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg, dirty: false, applySaved: vi.fn() }));
+    view.go('scripts');
+    view.slot('transition');
+    const part = find(view(), 'transition-part');
+    expect(part, `raw=${raw}`).toBeDefined();
+    expect(nodes(part).find((node) => node.type === 'fieldset')!.props.disabled, `raw=${raw}`).toBe(false);
+    const reserveField = nodes(part).find((node) => node.type === NumInput && node.props['data-testid'] === 'transition-reserve');
+    expect(reserveField, `raw=${raw}`).toBeDefined();
+    const control = mount(() => NumInput(reserveField!.props as Parameters<typeof NumInput>[0]));
+    const input = () => nodes(control()).find(({ type }) => type === 'input')!.props;
+    input().onChange({ target: { value: raw } });
+    input().onBlur({});
+    expect(setCfg, `raw=${raw}`).toHaveBeenCalledTimes(1);
+    expect(setCfg.mock.calls[0][0].transitionReserve, `raw=${raw}`).toBe(expected);
+    expect(setCfg.mock.calls[0][0].correction, `raw=${raw}`).toEqual(cfg.correction);
+  }
+
+  // 未选过场脚本时，过场预留与过场测种配置所在的 fieldset 保持禁用。
+  {
+    const cfg = readyHunt(new SampleBackend());
+    cfg.scripts = { ...cfg.scripts, transition: null };
+    const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
+    view.go('scripts');
+    view.slot('transition');
+    const part = find(view(), 'transition-part');
+    expect(nodes(part).find((node) => node.type === 'fieldset')!.props.disabled).toBe(true);
+  }
+
+  // 验证「校正与补救」弹窗不再包含过场预留帧数，确认校正设置时保持原 transitionReserve 不变。
+  for (const onFail of ['nextRound', 'reseed'] as const) {
+    const cfg = readyHunt(new SampleBackend());
+    cfg.scripts = { ...cfg.scripts, transition: '达克莱伊过场.txt' };
+    cfg.transitionReserve = 123_456;
+    cfg.correction = { maxAdv: 900_000, attempts: 2, onFail, reseedAttempts: 1 };
+    const setCfg = vi.fn();
+    const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg, dirty: false, applySaved: vi.fn() }));
+    view.go('more');
+    nodes(view()).find((node) => node.type === 'button' && text(node).startsWith('上限 '))!.props.onClick();
+    const dialog = nodes(view()).find(({ props }) => props.cfg === cfg && props.onClose && props.onChange)!;
+    const render = mount(() => (dialog.type as (props: Node['props']) => ReactNode)(dialog.props));
+    expect(text(render()), onFail).not.toContain('过场预留');
+    expect(nodes(render()).filter(({ type }) => type === NumInput), onFail).toHaveLength(onFail === 'reseed' ? 3 : 2);
+    button((render() as Node).props.footer, '确定').props.onClick();
+    expect(setCfg.mock.calls[0][0].transitionReserve, onFail).toBe(123_456);
+    expect(setCfg.mock.calls[0][0].correction, onFail).toEqual(cfg.correction);
+  }
+});

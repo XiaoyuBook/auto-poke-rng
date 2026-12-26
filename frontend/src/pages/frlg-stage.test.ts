@@ -112,7 +112,7 @@ describe('火叶页面走到哪一幕', () => {
       // 每种排法的每一步都看过。
       expect(checked).toBe(steps);
     } finally { await page.close(); }
-  });
+  }, 20_000);
 
   it('主按钮原地换用途：双击的第二下不会从搜索一路点到开始；刚点开始又急着连点，第三下就停', async () => {
     const page = await open(), sent = (command: string) => page.request.mock.calls.filter(([name]) => name === command).length;

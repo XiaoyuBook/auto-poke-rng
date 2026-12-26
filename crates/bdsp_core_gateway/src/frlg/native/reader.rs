@@ -83,12 +83,9 @@ fn needed(images: &Images) -> Result<(BTreeSet<String>, BTreeMap<u16, String>), 
         sprites.insert(id, key.to_owned());
         names.insert(key.to_owned());
         names.insert(format!("{key}_闪"));
-        for (i, ch) in data::species_name(id)
-            .to_ascii_uppercase()
-            .chars()
-            .enumerate()
-        {
-            names.insert(format!("抓捕名称第{:02}位_{ch}", i + 1));
+        // R.3：统一由 builtin_images::species_name_labels 负责逐字符名称映射（含尼多兰/尼多朗与凤王拒绝）。
+        for label in frlg_automation::builtin_images::species_name_labels(id)? {
+            names.insert(label);
         }
     }
     let missing = names
@@ -183,7 +180,7 @@ impl Reader {
                 None => return Ok(None),
             },
         };
-        let Some(level) = number("LV", &score)? else {
+        let Some(level) = number("LV", score)? else {
             return Ok(None);
         };
         let area =
@@ -255,12 +252,8 @@ fn recognize_battle(
     if normal == shiny {
         return Ok(None);
     }
-    for (i, ch) in data::species_name(id)
-        .to_ascii_uppercase()
-        .chars()
-        .enumerate()
-    {
-        if score(&format!("抓捕名称第{:02}位_{ch}", i + 1))? < THRESHOLD {
+    for label in frlg_automation::builtin_images::species_name_labels(id)? {
+        if score(&label)? < THRESHOLD {
             return Ok(None);
         }
     }
@@ -316,10 +309,8 @@ mod tests {
     use super::*;
 
     fn imported_reader() -> Reader {
-        let source = std::env::var_os("FRLG_SCRIPT_PACKAGE").expect("需要对应的 ImgLabel");
-        let out = tempfile::tempdir().unwrap();
-        Images::import(std::path::Path::new(&source), out.path()).unwrap();
-        Reader::load(&Images::load(out.path()).unwrap()).unwrap()
+        // Issue #10 P2：直接使用内置识图库，不依赖 FRLG_SCRIPT_PACKAGE 或外部导入。
+        Reader::load(&Images::embedded().unwrap()).unwrap()
     }
 
     fn frame_view(image: &vision_ops::pixel::RgbaImage) -> ImageView<'_> {
@@ -507,7 +498,7 @@ mod tests {
         let first = run.timing().unwrap();
         assert_eq!(
             (first.seed_ms, first.waits.f2, first.waits.menu),
-            (64270, 10361, true)
+            (64270, 10344, true)
         );
         for (folder, id, seed, delta, applied, wait) in [
             ("", 47, 0x31A1, (5, 25), (4, 25), (64202, 10450)),

@@ -761,10 +761,10 @@ mod tests {
             let mut groups = Vec::with_capacity(group_count);
             for _ in 0..group_count {
                 let mut g = json!({"shiny": SHINY_OPTIONS[(rng.next_u32() % 5) as usize]});
-                if rng.next_u32() % 3 == 0 {
+                if rng.next_u32().is_multiple_of(3) {
                     g["natures"] = json!([NATURES[(rng.next_u32() % 25) as usize]]);
                 }
-                if rng.next_u32() % 3 == 0 {
+                if rng.next_u32().is_multiple_of(3) {
                     g["ability"] = json!(rng.next_u32() % 2);
                 }
                 groups.push(g);

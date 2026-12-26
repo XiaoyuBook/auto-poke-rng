@@ -2,7 +2,8 @@ import { act, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Backend, FrlgOptions, FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgSettings } from '../contract/types';
 import { mountSurface } from '../desktop/tests/surface';
-import { frlgRunning, connectBackend, getState, setState } from '../store';
+import { frlgRunning, connectBackend, getState, handleVirtualPadShortcut, setState } from '../store';
+import { Modal } from '../ui/common';
 import { applicableOptions, FrlgPage, localRunSupport, restoredOptions, restoredRequest, runBlocker, serialSaver, startOptions, submittedRequest, withDirectMode, withGame } from './Frlg';
 
 const request: FrlgPlanRequest = {
@@ -648,6 +649,136 @@ describe('火红叶绿表单与启动（FR-41）', () => {
       await act(async () => root.render(null));
       disconnect();
       setState(() => initial);
+    }
+  });
+});
+
+describe('火红叶绿主窗 Esc 与页面停止（FR-74 / FR-87）', () => {
+  const fullOptions: FrlgOptions = {
+    games: ['fr_nx'], methods: ['Static 1'], natures: ['Hardy'], shinyFilters: ['Any', 'Star', 'Square', 'Star/Square'],
+    shininess: ['Star', 'Square'], abilities: [[], ['Pressure']], abilityZh: {}, captureSpecies: [150],
+    genders: ['-'], hiddenTypes: ['Dragon'], statics: { fr: { Legend: ['Mewtwo'] }, lg: {} }, wild: { fr: [], lg: [] },
+    species: ['', 'Bulbasaur'], speciesZh: {}, locationZh: {},
+  };
+
+  function phaseState(initial: ReturnType<typeof getState>, phase: 'preparing' | 'running') {
+    if (phase === 'preparing') {
+      return {
+        connected: true,
+        ui: { ...initial.ui, pad: false, game: 'frlg' as const },
+        frlgStarting: true,
+        script: { ...initial.script, status: 'idle' as const, canPause: false },
+        activity: { busy: true, mode: 'normal' as const, blockers: [{ id: 'interactive', kind: 'script' as const, label: '火红叶绿准备中', stage: 'preparing' as const, cancellable: true }] },
+      };
+    }
+    return {
+      connected: true,
+      ui: { ...initial.ui, pad: false, game: 'frlg' as const },
+      frlgStarting: false,
+      script: { ...initial.script, status: 'running' as const, canPause: false },
+      activity: { busy: true, mode: 'normal' as const, blockers: [{ id: 'interactive', kind: 'script' as const, label: '火红叶绿运行中', stage: 'running' as const, cancellable: true }] },
+    };
+  }
+
+  it('浮窗关闭时，火叶准备期与运行期在主窗口按 Esc 均不发送停止命令', async () => {
+    const initial = getState();
+    for (const phase of ['preparing', 'running'] as const) {
+      const { root } = mountSurface();
+      const req = vi.fn((command: string) => {
+        if (command === 'frlg.settings') return Promise.resolve({});
+        if (command === 'frlg.options') return Promise.resolve(fullOptions);
+        return Promise.resolve({});
+      });
+      const disconnect = connectBackend({ request: req, subscribe: () => () => {} } as unknown as Backend);
+      try {
+        setState(() => phaseState(initial, phase));
+        await act(async () => root.render(createElement(FrlgPage)));
+        req.mockClear();
+        for (const repeat of [false, true]) {
+          const event = Object.assign(new Event('keydown', { cancelable: true }), {
+            key: 'Escape', repeat, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, isComposing: false,
+          }) as unknown as KeyboardEvent;
+          expect(handleVirtualPadShortcut(event), `${phase}/${repeat}`).toBe(false);
+          await act(async () => { document.dispatchEvent(event as unknown as Event); });
+        }
+        const stopCalls = req.mock.calls.filter(([cmd]) => cmd === 'frlg.stop' || cmd === 'scripts.stop');
+        expect(stopCalls, phase).toEqual([]);
+      } finally {
+        await act(async () => root.render(null));
+        disconnect();
+        setState(() => initial);
+      }
+    }
+  });
+
+  it('准备期与运行期打开弹窗时按 Esc 仅关闭弹窗，不发送停止命令', async () => {
+    const initial = getState();
+    for (const phase of ['preparing', 'running'] as const) {
+      const { root } = mountSurface();
+      const req = vi.fn((command: string) => {
+        if (command === 'frlg.settings') return Promise.resolve({});
+        if (command === 'frlg.options') return Promise.resolve(fullOptions);
+        return Promise.resolve({});
+      });
+      const onClose = vi.fn();
+      const disconnect = connectBackend({ request: req, subscribe: () => () => {} } as unknown as Backend);
+      try {
+        setState(() => phaseState(initial, phase));
+        await act(async () => root.render(createElement(
+          'div',
+          null,
+          createElement(FrlgPage),
+          createElement(Modal, { title: '说明弹窗', onClose, children: '内容' }),
+        )));
+        req.mockClear();
+        const event = Object.assign(new Event('keydown', { cancelable: true }), {
+          key: 'Escape', repeat: false, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, isComposing: false,
+        }) as unknown as KeyboardEvent;
+        expect(handleVirtualPadShortcut(event), phase).toBe(false);
+        await act(async () => { document.dispatchEvent(event as unknown as Event); });
+        expect(onClose, phase).toHaveBeenCalledTimes(1);
+        const stopCalls = req.mock.calls.filter(([cmd]) => cmd === 'frlg.stop' || cmd === 'scripts.stop');
+        expect(stopCalls, phase).toEqual([]);
+      } finally {
+        await act(async () => root.render(null));
+        disconnect();
+        setState(() => initial);
+      }
+    }
+  });
+
+  it('页面「停止」按钮在准备期与运行期均发送 scripts.stop', async () => {
+    const initial = getState();
+    for (const phase of ['preparing', 'running'] as const) {
+      const { root, nodes, dispatch } = mountSurface();
+      const stopped: string[] = [];
+      const req = vi.fn((command: string) => {
+        if (command === 'scripts.stop') {
+          stopped.push(command);
+          return Promise.resolve(null);
+        }
+        if (command === 'frlg.settings') return Promise.resolve({});
+        if (command === 'frlg.options') return Promise.resolve(fullOptions);
+        return Promise.resolve({});
+      });
+      const disconnect = connectBackend({ request: req, subscribe: () => () => {} } as unknown as Backend);
+      try {
+        setState(() => phaseState(initial, phase));
+        await act(async () => root.render(createElement(FrlgPage)));
+        const attached = (node: HTMLElement) => {
+          let cur: ParentNode | null | undefined = node;
+          while (cur && cur.parentNode) cur = cur.parentNode;
+          return cur?.parentNode !== null;
+        };
+        const stopBtn = nodes.filter((node) => node.getAttribute('data-testid') === 'frlg-stop' && attached(node)).at(-1);
+        expect(stopBtn, phase).toBeTruthy();
+        await act(async () => { dispatch(stopBtn!, 'click'); });
+        expect(stopped, phase).toEqual(['scripts.stop']);
+      } finally {
+        await act(async () => root.render(null));
+        disconnect();
+        setState(() => initial);
+      }
     }
   });
 });

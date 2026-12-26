@@ -1,4 +1,4 @@
-//! FRLG-01：用内置游戏数据和本机导入的图像做草丛校准。
+//! FRLG-01：用内置游戏数据和内置纯 PNG 识图库做草丛校准。
 //! 与连续流程共用停止槽、设备租约、视频代、初始化、启动识别和反查。
 mod reader;
 
@@ -90,11 +90,15 @@ pub(super) struct Prepared {
     debug: bool,
 }
 
-pub(super) fn prepare(directory: &Path, input: &PreparedPlan) -> Result<Prepared, GatewayError> {
+pub(super) fn prepare(input: &PreparedPlan) -> Result<Prepared, GatewayError> {
     let options = &input.options;
     let invalid = |reason: String| GatewayError::coded("PROJECT_FAILED", reason);
+    // R.5 / Issue #10 P2：先于任何控制器输入校验物种内置识图支持（如拒绝 250 凤王）。
+    frlg_automation::builtin_images::is_supported_species(input.summary.species_id)
+        .map_err(invalid)?;
     let plan = Plan::new(&input.summary, options).map_err(invalid)?;
-    let images = Images::load(directory)?;
+    // Issue #10 P2：原生校准直接使用编译内置的去重 PNG 图库，运行期不再读磁盘 images.frlg。
+    let images = Images::embedded()?;
     let templates = vision::labels()
         .map(|key| Ok((key, images.template(key)?)))
         .collect::<Result<_, String>>()
@@ -1256,7 +1260,8 @@ fn delayed_frames_cannot_authorize_new_input() {
 
 #[test]
 fn delayed_good_frame_returns_none_then_a_later_map_window_can_match() {
-    use std::thread;
+    use std::cell::Cell;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use video_hub::{PixelFormat, PlaneLayout};
 
     let dir = tempfile::tempdir().unwrap();
@@ -1268,7 +1273,13 @@ fn delayed_good_frame_returns_none_then_a_later_map_window_can_match() {
     let hub = gateway.frame_hub();
     let generation = hub.generation();
     let bytes = Arc::new(vec![0; 1920 * 1080]);
-    let publish = |seq: u64, captured_at_ms: u64| {
+    let next_seq = Cell::new(1u64);
+    let next_ms = Cell::new(video_hub::monotonic_ms() + 1000);
+    let publish_next = || {
+        let seq = next_seq.get();
+        let captured_at_ms = next_ms.get();
+        next_seq.set(seq + 1);
+        next_ms.set(captured_at_ms + 100);
         hub.publish(Arc::new(RawFrame {
             source_id: "解码延迟回放".into(),
             frame_seq: seq,
@@ -1285,12 +1296,15 @@ fn delayed_good_frame_returns_none_then_a_later_map_window_can_match() {
             bytes: bytes.clone(),
         }))
         .unwrap();
+        Ok(())
     };
-    let first_capture = video_hub::monotonic_ms();
-    publish(1, first_capture);
+    // 初始帧：observe_timed 进入循环前会记住它的 seq 与 captured_at_ms。
+    publish_next().unwrap();
+
     let cancel = arbiter::CancelSource::new();
     let token = cancel.token();
-    let gate = RunGate::new(&token, &|| Ok(()));
+    // R.4：通过 RunGate 同步推进新帧，避免后台线程与 sleep(5ms) 竞争调度。
+    let gate = RunGate::new(&token, &publish_next);
     let job = blocked_launch(dir.path());
     let init = init::unknown_screen_fixture(dir.path());
     let mut sink = init::Offline;
@@ -1308,63 +1322,45 @@ fn delayed_good_frame_returns_none_then_a_later_map_window_can_match() {
         shoulder: None,
     };
 
-    // SPEC-FRLG：抓获后地图确认允许前一个窗口耗尽，后续 B 窗口仍要继续等图。
-    init::delay_next_fresh_frame(Duration::from_millis(150));
-    let first_hub = hub.clone();
-    let first_bytes = bytes.clone();
-    let first = thread::spawn(move || {
-        thread::sleep(Duration::from_millis(5));
-        first_hub
-            .publish(Arc::new(RawFrame {
-                source_id: "解码延迟回放".into(),
-                frame_seq: 2,
-                frame_id: 2,
-                video_generation: generation,
-                captured_at_ms: video_hub::monotonic_ms(),
-                width: 1920,
-                height: 1080,
-                pixel_format: PixelFormat::Gray8,
-                planes: vec![PlaneLayout {
-                    offset: 0,
-                    stride: 1920,
-                }],
-                bytes: first_bytes,
-            }))
+    // SPEC-FRLG：抓获后地图确认允许连续多个窗口因物化越过期限而返回 Ok(None)，
+    // 后续 B 窗口仍要继续等图。通过每实例 fresh_frame_hook 确认真正命中了 Deadline 分支。
+    for window in 0..2 {
+        let hook_fired = Arc::new(AtomicBool::new(false));
+        let flag = hook_fired.clone();
+        let budget_ms = 25u64;
+        let overshoot = Instant::now() + Duration::from_millis(budget_ms + 25);
+        *gateway.frlg.fresh_frame_hook.lock().unwrap() = Some(Box::new(move |_| {
+            flag.store(true, Ordering::SeqCst);
+            let now = Instant::now();
+            if overshoot > now {
+                std::thread::sleep(overshoot - now);
+            }
+        }));
+        let read_calls = Cell::new(0usize);
+        let result = run
+            .observe_timed("", budget_ms, |_| {
+                read_calls.set(read_calls.get() + 1);
+                Ok(Some(()))
+            })
             .unwrap();
-    });
-    assert_eq!(run.observe_timed("", 100, |_| Ok(Some(()))).unwrap(), None);
-    first.join().unwrap();
-    init::delay_next_fresh_frame(Duration::ZERO);
+        assert_eq!(result, None, "window {window} 应在 fresh_frame 期限耗尽后返回 None");
+        assert!(
+            hook_fired.load(Ordering::SeqCst),
+            "window {window} 必须真正进入 fresh_frame 并触发每实例钩子"
+        );
+        assert_eq!(
+            read_calls.get(),
+            0,
+            "window {window} 越过期限的帧不得进入 read 识别回调"
+        );
+    }
 
-    let base = video_hub::monotonic_ms() + 1000;
-    let second_hub = hub.clone();
-    let second = thread::spawn(move || {
-        thread::sleep(Duration::from_millis(5));
-        let frame = |seq, captured_at_ms| RawFrame {
-            source_id: "地图窗口回放".into(),
-            frame_seq: seq,
-            frame_id: seq,
-            video_generation: generation,
-            captured_at_ms,
-            width: 1920,
-            height: 1080,
-            pixel_format: PixelFormat::Gray8,
-            planes: vec![PlaneLayout {
-                offset: 0,
-                stride: 1920,
-            }],
-            bytes: Arc::new(vec![0; 1920 * 1080]),
-        };
-        second_hub.publish(Arc::new(frame(3, base + 1))).unwrap();
-        thread::sleep(Duration::from_millis(100));
-        second_hub.publish(Arc::new(frame(4, base + 101))).unwrap();
-    });
+    // 后续地图窗口无物化超时，RunGate 同步发布间隔 100 ms 的新帧，应立即命中返回 Some。
     assert!(
         run.observe_timed("", 500, |_| Ok(Some(())))
             .unwrap()
             .is_some()
     );
-    second.join().unwrap();
 }
 
 #[test]

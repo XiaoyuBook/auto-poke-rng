@@ -39,3 +39,6 @@ start_latest_app.cmd
 /.local-archive/
 /.tmp_*
 /font-test*.png
+
+# Vitest 缓存
+/.vite/
