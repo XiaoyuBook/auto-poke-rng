@@ -7,7 +7,7 @@
 
 use std::{
     cell::RefCell,
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     rc::Rc,
@@ -1005,6 +1005,15 @@ struct FlowReferenceFixture {
     events: Vec<InputEvent>,
 }
 
+/// 全部对照数据文件的 SHA-256 清单，防止任意单毫秒或单字节误改绕过结构检查。
+#[derive(Serialize)]
+struct FlowReferenceManifest {
+    schema_version: u32,
+    script_version: String,
+    corpus_sha256: String,
+    files: BTreeMap<String, String>,
+}
+
 /// 校验环境变量 `FRLG_SCRIPT_PACKAGE` 指向完整的 0.0.3 脚本包；未设置、空值或版本不符均显式报错。
 fn require_verified_package_from(raw: Option<std::ffi::OsString>) -> Result<(PathBuf, String), String> {
     let raw = raw.filter(|value| !value.is_empty()).ok_or_else(|| {
@@ -1062,8 +1071,53 @@ fn extract_main_function(main_text: &str, name: &str) -> String {
     rest[..end_rel].replace("\r\n", "\n")
 }
 
-/// 取出主脚本里的看电视、打开能力页与喂糖收尾函数，保留原样与 `lib/` 一起编译。
-fn extract_main_helpers(package: &Path) -> String {
+/// 从主脚本按唯一起止标记截取原句片段（含起标记、不含止标记）；截取不到或不唯一时报错。
+fn extract_main_snippet(
+    main_text: &str,
+    label: &str,
+    start_marker: &str,
+    end_marker: &str,
+) -> Result<String, String> {
+    let normalized = main_text.replace("\r\n", "\n");
+    let start_matches: Vec<usize> = normalized
+        .match_indices(start_marker)
+        .map(|(idx, _)| idx)
+        .collect();
+    if start_matches.len() != 1 {
+        return Err(format!(
+            "主脚本片段 `{label}` 起始标记匹配 {} 次（期望恰好 1 次）：{start_marker:?}",
+            start_matches.len()
+        ));
+    }
+    let end_matches: Vec<usize> = normalized
+        .match_indices(end_marker)
+        .map(|(idx, _)| idx)
+        .collect();
+    if end_matches.len() != 1 {
+        return Err(format!(
+            "主脚本片段 `{label}` 结束标记匹配 {} 次（期望恰好 1 次）：{end_marker:?}",
+            end_matches.len()
+        ));
+    }
+    let start = start_matches[0];
+    let end = end_matches[0];
+    if start >= end {
+        return Err(format!(
+            "主脚本片段 `{label}` 起始位置 ({start}) 不早于结束位置 ({end})"
+        ));
+    }
+    Ok(normalized[start..end].to_owned())
+}
+
+struct MainExtracts {
+    helpers: String,
+    load_save_snippet: String,
+    parity_menu_snippet: String,
+}
+
+/// 取出主脚本里的看电视、打开能力页、喂糖收尾、御三家菜单剩余等待函数，以及读档/调整奇偶原句片段，
+/// 保留原样与 `lib/` 一起编译。
+fn extract_main_sources(package: &Path) -> MainExtracts {
     let main_path = package.join(Entry::Formal.file_name());
     let main_doc = TextDocument::read(&main_path)
         .unwrap_or_else(|err| panic!("读取主脚本失败：{} ({err})", main_path.display()));
@@ -1077,21 +1131,44 @@ fn extract_main_helpers(package: &Path) -> String {
         "孵蛋流程_选择队伍槽",
         "孵蛋流程_打开指定槽能力页",
         "孵蛋流程_喂糖后打开蛋能力页",
+        "御三家计算菜单剩余等待",
     ];
-    let mut out = String::new();
+    let mut helpers = String::new();
     for name in names {
-        out.push_str(&extract_main_function(&main_text, name));
-        out.push('\n');
+        helpers.push_str(&extract_main_function(main_text, name));
+        helpers.push('\n');
     }
-    out
+    let load_save_snippet = extract_main_snippet(
+        main_text,
+        "读档",
+        "    A DOWN#进入存档",
+        "\n\n    IF $循环计数 == 0 and $第0轮游戏设置检查 == 1 and $游戏设置检查完成 == 0",
+    )
+    .unwrap_or_else(|err| panic!("{err}"));
+    let parity_menu_snippet = extract_main_snippet(
+        main_text,
+        "调整奇偶",
+        "    $御三家F2执行等待MS = $F2等待MS",
+        "\n\n    # 从背包启动Teachy TV时",
+    )
+    .unwrap_or_else(|err| panic!("{err}"));
+    MainExtracts {
+        helpers,
+        load_save_snippet,
+        parity_menu_snippet,
+    }
+}
+
+fn sha256_bytes_hex(bytes: &[u8]) -> String {
+    content_digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 fn sha256_file_hex(path: &Path) -> String {
     let bytes = fs::read(path).unwrap_or_else(|err| panic!("读取 {} 失败：{err}", path.display()));
-    content_digest(&bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    sha256_bytes_hex(&bytes)
 }
 
 fn source_hashes(package: &Path, rel_paths: &[&str]) -> Vec<SourceFileHash> {
@@ -2013,22 +2090,223 @@ fn record_route_fixture(
     (file_name, fixture)
 }
 
-/// 录制子流程：喂糖、游走补喷雾与逃跑续寻、波克比骑车、狩猎地带四类抓捕序列与逃跑。
+/// 录制子流程与附录 A.2 内联片段：读档、调整奇偶（普通目标与御三家）、喂糖、游走补喷雾与逃跑续寻、波克比骑车、狩猎地带四类抓捕序列与逃跑。
 fn record_subflow_fixtures(
     work_dir: &Path,
     package: &Path,
     corpus_sha256: &str,
-    main_helpers: &str,
+    extracts: &MainExtracts,
 ) -> Vec<(String, FlowReferenceFixture)> {
+    let main_helpers = extracts.helpers.as_str();
     const MAIN: &str = "NS火叶全自动一键乱数2.0.ecs";
+    const L15: &str = "lib/15_获取_入口.ecs";
     const L16: &str = "lib/16_获取_静态目标.ecs";
     const L17: &str = "lib/17_获取_野生目标.ecs";
     const L18: &str = "lib/18_获取_抓捕流程.ecs";
+    const L19: &str = "lib/19_OCR_GEN3战斗场景名称.ecs";
     const L20: &str = "lib/20_识图_抓捕对象名称识别.ecs";
     const L22: &str = "lib/22_反查_神奇糖果.ecs";
     const L27: &str = "lib/27_孵蛋测试流程.ecs";
 
     let mut out = Vec::new();
+
+    // 0. 附录 A.2 内联片段：读档、开关菜单调整奇偶（普通目标草丛正式轮 + 御三家正式轮）。
+    // 将从主脚本按唯一起止标记截取的原句直接包入 FUNC 编译执行，保留原缩进与 RETURN 语义。
+    {
+        let driver = format!(
+            "\
+PRINT \"FLOW_RECORD_BEGIN\"
+$r = 录制读档()
+PRINT \"FLOW_RECORD_END\"
+PRINT \"RESULT|\" & $r
+FUNC 录制读档(): INT
+{snippet}
+    RETURN 1
+ENDFUNC
+{main_helpers}",
+            snippet = extracts.load_save_snippet,
+        );
+        fs::write(work_dir.join("main.ecs"), &driver).unwrap();
+        let run = replay_with_ocr(work_dir, |_| 0, |_| String::new(), false);
+        assert_eq!(run.result(), "1", "load_save 应返回 1");
+        assert!(run.ignored_redundant_releases.is_empty());
+        out.push((
+            "load_save.fr.subflow.no_tv.json".to_owned(),
+            FlowReferenceFixture {
+                schema_version: 1,
+                route: "load_save".to_owned(),
+                version: "fr".to_owned(),
+                round: "subflow".to_owned(),
+                use_tv: false,
+                wait_ms: WaitSpec {
+                    target_ms: None,
+                    tv_ms: None,
+                },
+                script_version: "0.0.3".to_owned(),
+                corpus_sha256: corpus_sha256.to_owned(),
+                source_files: source_hashes(package, &[MAIN]),
+                simulated_inputs: Vec::new(),
+                events: run.events,
+            },
+        ));
+    }
+
+    // 普通目标（草丛）开启开关菜单奇偶修正正式轮：开关菜单后 F2 等待不扣除菜单实耗，保持完整 3000 ms。
+    {
+        let driver = format!(
+            "\
+$目标全国图鉴编号 = 42
+$遭遇类型 = 2
+$遭遇方法 = 101
+$遭遇地点 = 10
+$游戏版本 = 1
+$进入TV = 0
+$刚进入TV = 0
+$刚使用神奇糖果 = 0
+$道具乱数模式 = 0
+$队伍空位数量 = 1
+$道具乱数命中数量 = 0
+$波克比Seed复核已抓野生 = 0
+$调试日志输出 = 0
+$帧奇偶修正方案 = 1
+$帧轴菜单奇偶开关 = 1
+$F2等待MS = {f2}
+$识图阈值 = {threshold}
+$钓鱼最长时间 = {fish_max}
+$循环计数 = 0
+$p = 设置普通闪光策略(42, 0, 0, 1000)
+$q = 麻痹点到为止配置(0, 0)
+$warmup = 执行目标获取(42, 101, 10, 0, 0, {fish_max}, 0, {threshold}, 0, 0, 1, 0)
+$循环计数 = 1
+PRINT \"FLOW_RECORD_BEGIN\"
+$exec_f2 = 录制奇偶菜单()
+$r = 执行目标获取(42, 101, 10, $exec_f2, 0, {fish_max}, 0, {threshold}, 1, 0, 1, 0)
+CALL 打开能力值识图页面
+PRINT \"FLOW_RECORD_END\"
+PRINT \"RESULT|\" & $exec_f2 & \"|\" & $r
+FUNC 录制奇偶菜单(): INT
+{snippet}
+    RETURN $御三家F2执行等待MS
+ENDFUNC
+{main_helpers}",
+            f2 = RECORD_TARGET_WAIT_MS,
+            threshold = RECORD_THRESHOLD,
+            fish_max = RECORD_FISHING_MAX_MS,
+            snippet = extracts.parity_menu_snippet,
+        );
+        fs::write(work_dir.join("main.ecs"), &driver).unwrap();
+        let run = replay_with_ocr(
+            work_dir,
+            |label| match label {
+                "042_大嘴蝠" => 80,
+                "抓捕就绪" | "我方HP" | "抓获成功" => 100,
+                _ => 0,
+            },
+            |_| "GOLBAT".into(),
+            false,
+        );
+        assert_eq!(
+            run.result(),
+            format!("{RECORD_TARGET_WAIT_MS}|1"),
+            "普通目标开关菜单不应从 F2 扣除菜单耗时"
+        );
+        assert!(run.ignored_redundant_releases.is_empty());
+        out.push((
+            "parity_menu_wild_grass.fr.formal.no_tv.json".to_owned(),
+            FlowReferenceFixture {
+                schema_version: 1,
+                route: "parity_menu_wild_grass".to_owned(),
+                version: "fr".to_owned(),
+                round: "formal".to_owned(),
+                use_tv: false,
+                wait_ms: WaitSpec {
+                    target_ms: Some(RECORD_TARGET_WAIT_MS),
+                    tv_ms: None,
+                },
+                script_version: "0.0.3".to_owned(),
+                corpus_sha256: corpus_sha256.to_owned(),
+                source_files: source_hashes(package, &[MAIN, L15, L17, L18, L19, L20]),
+                simulated_inputs: vec![
+                    "开启 $帧奇偶修正方案=1、$帧轴菜单奇偶开关=1；OCR(frlg_battle)=\"GOLBAT\"，@042_大嘴蝠=80（普通个体），@抓捕就绪=100，@我方HP=100，@抓获成功=100".into(),
+                ],
+                events: run.events,
+            },
+        ));
+    }
+
+    // 御三家开启开关菜单奇偶修正正式轮：脚本通过 `御三家计算菜单剩余等待` 从 3000 ms 中扣掉菜单实耗 1100 ms，剩余 1900 ms。
+    {
+        let driver = format!(
+            "\
+$目标全国图鉴编号 = 4
+$遭遇类型 = 1
+$遭遇方法 = 1
+$遭遇地点 = 1
+$游戏版本 = 1
+$进入TV = 0
+$刚进入TV = 0
+$刚使用神奇糖果 = 0
+$道具乱数模式 = 0
+$队伍空位数量 = 1
+$道具乱数命中数量 = 0
+$波克比Seed复核已抓野生 = 0
+$调试日志输出 = 0
+$帧奇偶修正方案 = 1
+$帧轴菜单奇偶开关 = 1
+$F2等待MS = {f2}
+$识图阈值 = {threshold}
+$钓鱼最长时间 = {fish_max}
+$循环计数 = 0
+$p = 设置普通闪光策略(4, 0, 0, 1000)
+$q = 麻痹点到为止配置(0, 0)
+$warmup = 执行目标获取(4, 1, 1, 0, 0, {fish_max}, 0, {threshold}, 0, 0, 1, 0)
+$循环计数 = 1
+PRINT \"FLOW_RECORD_BEGIN\"
+$exec_f2 = 录制奇偶菜单()
+$r = 执行目标获取(4, 1, 1, $exec_f2, 0, {fish_max}, 0, {threshold}, 1, 0, 1, 0)
+CALL 打开能力值识图页面
+PRINT \"FLOW_RECORD_END\"
+PRINT \"RESULT|\" & $exec_f2 & \"|\" & $r
+FUNC 录制奇偶菜单(): INT
+{snippet}
+    RETURN $御三家F2执行等待MS
+ENDFUNC
+{main_helpers}",
+            f2 = RECORD_TARGET_WAIT_MS,
+            threshold = RECORD_THRESHOLD,
+            fish_max = RECORD_FISHING_MAX_MS,
+            snippet = extracts.parity_menu_snippet,
+        );
+        fs::write(work_dir.join("main.ecs"), &driver).unwrap();
+        let run = replay_with_ocr(work_dir, |_| 0, |_| String::new(), false);
+        assert_eq!(
+            run.result(),
+            "1900|1",
+            "御三家开关菜单应从 3000 ms 中扣除 1100 ms 实耗，剩余 1900 ms"
+        );
+        assert!(run.ignored_redundant_releases.is_empty());
+        out.push((
+            "parity_menu_starter.fr.formal.no_tv.json".to_owned(),
+            FlowReferenceFixture {
+                schema_version: 1,
+                route: "parity_menu_starter".to_owned(),
+                version: "fr".to_owned(),
+                round: "formal".to_owned(),
+                use_tv: false,
+                wait_ms: WaitSpec {
+                    target_ms: Some(RECORD_TARGET_WAIT_MS),
+                    tv_ms: None,
+                },
+                script_version: "0.0.3".to_owned(),
+                corpus_sha256: corpus_sha256.to_owned(),
+                source_files: source_hashes(package, &[MAIN, L15, L16]),
+                simulated_inputs: vec![
+                    "开启 $帧奇偶修正方案=1、$帧轴菜单奇偶开关=1；御三家由主脚本扣减菜单实耗 1100 ms 后实际执行 1900 ms 目标等待".into(),
+                ],
+                events: run.events,
+            },
+        ));
+    }
 
     // 1. 喂糖（A.9）：常规、学招式、替换招式、进化取消，以及波克比第 5 槽喂糖与收尾重开能力页。
     let candy_cases = [
@@ -2509,12 +2787,26 @@ fn require_verified_package_rejects_missing_or_empty_path() {
     assert!(empty.contains("FRLG_SCRIPT_PACKAGE"), "{empty}");
 }
 
-/// 手动录制 0.0.3 全部流程对照数据并写入 `crates/frlg_automation/tests/fixtures/flow/`。
+/// 片段截取守卫：起止标记缺失、重复或倒序时必须显式报错，避免静默截错或截空。
+#[test]
+fn extract_main_snippet_rejects_missing_duplicate_or_inverted_markers() {
+    let text = "header\nSTART\nbody\nEND\ntrailer\n";
+    assert_eq!(
+        extract_main_snippet(text, "示例", "START", "\nEND").unwrap(),
+        "START\nbody"
+    );
+    assert!(extract_main_snippet(text, "示例", "MISSING", "\nEND").is_err());
+    assert!(extract_main_snippet(text, "示例", "START", "MISSING").is_err());
+    assert!(extract_main_snippet("START\nSTART\nEND", "示例", "START", "END").is_err());
+    assert!(extract_main_snippet("END\nSTART", "示例", "START", "END").is_err());
+}
+
+/// 手动录制 0.0.3 全部流程对照数据并写入 `crates/frlg_automation/tests/fixtures/flow/`（含 `manifest.json` 哈希清单）。
 ///
 /// 重录命令（在 `crates/` 目录执行）：
 /// ```powershell
 /// $env:FRLG_SCRIPT_PACKAGE = '<auto-poke-rng-scripts 检出目录>\bundles\frlg-automation\files'
-/// cargo test -p bdsp_core_gateway --test frlg_shiny_replay record_flow_reference_fixtures -- --ignored --exact --nocapture
+/// cargo test --release -p bdsp_core_gateway --test frlg_shiny_replay record_flow_reference_fixtures -- --ignored --exact --nocapture
 /// ```
 #[test]
 #[ignore = "手动录制 0.0.3 流程对照数据，需设置 FRLG_SCRIPT_PACKAGE"]
@@ -2522,7 +2814,7 @@ fn record_flow_reference_fixtures() {
     let (package, corpus_sha256) =
         require_verified_package_from(std::env::var_os("FRLG_SCRIPT_PACKAGE"))
             .unwrap_or_else(|err| panic!("{err}"));
-    let main_helpers = extract_main_helpers(&package);
+    let extracts = extract_main_sources(&package);
 
     // 复用同一临时工程目录（原样 0.0.3 的 lib 与 ImgLabel），逐条改写 main.ecs 编译执行。
     let work = Temp::new("flow-record");
@@ -2541,7 +2833,17 @@ fn record_flow_reference_fixtures() {
         }
     }
 
-    let mut written = 0usize;
+    let mut manifest_files = BTreeMap::new();
+    let mut write_fixture = |file_name: String, fixture: FlowReferenceFixture| {
+        let mut text = serde_json::to_string_pretty(&fixture).unwrap();
+        text.push('\n');
+        let bytes = text.as_bytes();
+        let digest = sha256_bytes_hex(bytes);
+        fs::write(out_dir.join(&file_name), bytes).unwrap();
+        let duplicate = manifest_files.insert(file_name.clone(), digest);
+        assert!(duplicate.is_none(), "重复写入对照文件：{file_name}");
+    };
+
     for spec in route_specs() {
         let tv_options: &[bool] = match spec.tv_kind {
             TvKind::None => &[false],
@@ -2553,25 +2855,34 @@ fn record_flow_reference_fixtures() {
                     &work.0,
                     &package,
                     &corpus_sha256,
-                    &main_helpers,
+                    &extracts.helpers,
                     &spec,
                     formal,
                     use_tv,
                 );
-                let mut text = serde_json::to_string_pretty(&fixture).unwrap();
-                text.push('\n');
-                fs::write(out_dir.join(&file_name), text).unwrap();
-                written += 1;
+                write_fixture(file_name, fixture);
             }
         }
     }
 
-    for (file_name, fixture) in record_subflow_fixtures(&work.0, &package, &corpus_sha256, &main_helpers) {
-        let mut text = serde_json::to_string_pretty(&fixture).unwrap();
-        text.push('\n');
-        fs::write(out_dir.join(&file_name), text).unwrap();
-        written += 1;
+    for (file_name, fixture) in record_subflow_fixtures(&work.0, &package, &corpus_sha256, &extracts)
+    {
+        write_fixture(file_name, fixture);
     }
 
-    println!("已录制 {written} 份 0.0.3 流程对照数据到 {}", out_dir.display());
+    let manifest = FlowReferenceManifest {
+        schema_version: 1,
+        script_version: "0.0.3".to_owned(),
+        corpus_sha256,
+        files: manifest_files,
+    };
+    let mut manifest_text = serde_json::to_string_pretty(&manifest).unwrap();
+    manifest_text.push('\n');
+    fs::write(out_dir.join("manifest.json"), manifest_text.as_bytes()).unwrap();
+
+    println!(
+        "已录制 {} 份 0.0.3 流程对照数据及 manifest.json 到 {}",
+        manifest.files.len(),
+        out_dir.display()
+    );
 }

@@ -2,9 +2,11 @@
 //!
 //! 不依赖 `FRLG_SCRIPT_PACKAGE`，随常规 `cargo test -p frlg_automation` 运行：
 //! - 严格校验 `tests/fixtures/flow/*.json` 的字段格式、版本、来源哈希与无脚本原文；
+//! - 核对 `tests/fixtures/flow/manifest.json` 中每份对照文件的 SHA-256，防止任意 +1 ms 误改绕过结构检查；
 //! - 校验每份数据的虚拟时钟时刻单调不倒退、按键按下/松开严格成对、摇杆最终回中；
-//! - 校验附录 A 全部定点、草丛/冲浪/三种钓竿、狩猎地带四区草丛与钓鱼、喂糖/游走补喷雾/波克比骑车/狩猎抓捕一份不缺；
-//! - 校验第 0 轮与正式轮前缀时刻、同源路线一致性及关键变体差异，并附带负向测试确认篡改时刻或删文件会被拦住。
+//! - 校验附录 A 全部定点、草丛/冲浪/三种钓竿、狩猎地带四区草丛与钓鱼、读档、调整奇偶（普通与御三家）、
+//!   喂糖/游走补喷雾/波克比骑车/狩猎抓捕一份不缺；
+//! - 校验第 0 轮与正式轮前缀时刻、同源路线一致性及关键变体差异，并附带负向测试确认篡改时刻（含保持顺序配对合法的 +1 ms 偏移）或删文件会被拦住。
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -12,8 +14,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use frlg_automation::content_digest;
 use serde::Deserialize;
 
+const MANIFEST_FILE: &str = "manifest.json";
 const EXPECTED_CORPUS_SHA256: &str =
     "b4bef3a3fe178bb37eb6b66adada6bd1113a8f81d4efb8248143b1a62062f2e7";
 const EXPECTED_TARGET_WAIT_MS: u32 = 3000;
@@ -100,6 +104,15 @@ struct FlowReferenceFixture {
     events: Vec<InputEvent>,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FlowReferenceManifest {
+    schema_version: u32,
+    script_version: String,
+    corpus_sha256: String,
+    files: BTreeMap<String, String>,
+}
+
 /// 附录 A 要求覆盖的全部对照文件清单（文件名为 `{route}.{version}.{round}.{tv}.json`）。
 fn expected_fixture_files() -> BTreeSet<String> {
     let mut files = BTreeSet::new();
@@ -178,8 +191,11 @@ fn expected_fixture_files() -> BTreeSet<String> {
         add_route(route, "fr", true);
     }
 
-    // 子流程：喂糖、游走补喷雾与逃跑续寻、波克比骑车、狩猎地带四类抓捕序列与逃跑
+    // A.2 读档/调整奇偶，以及喂糖、游走补喷雾与逃跑续寻、波克比骑车、狩猎地带四类抓捕序列与逃跑
     for file in [
+        "load_save.fr.subflow.no_tv.json",
+        "parity_menu_wild_grass.fr.formal.no_tv.json",
+        "parity_menu_starter.fr.formal.no_tv.json",
         "rare_candy_normal.fr.subflow.no_tv.json",
         "rare_candy_learn_move.fr.subflow.no_tv.json",
         "rare_candy_replace_move.fr.subflow.no_tv.json",
@@ -231,6 +247,13 @@ fn allows_empty_events(fixture: &FlowReferenceFixture) -> bool {
 
 fn is_hex64(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn sha256_bytes_hex(bytes: &[u8]) -> String {
+    content_digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 fn validate_fixture(file_name: &str, raw: &str) -> Result<FlowReferenceFixture, String> {
@@ -387,8 +410,61 @@ fn validate_fixture(file_name: &str, raw: &str) -> Result<FlowReferenceFixture, 
     Ok(fixture)
 }
 
+fn load_and_validate_manifest(
+    dir: &Path,
+    expected: &BTreeSet<String>,
+) -> Result<FlowReferenceManifest, String> {
+    let manifest_path = dir.join(MANIFEST_FILE);
+    let raw = fs::read_to_string(&manifest_path)
+        .map_err(|err| format!("读取 {MANIFEST_FILE} 失败：{err}"))?;
+    let manifest: FlowReferenceManifest = serde_json::from_str(&raw)
+        .map_err(|err| format!("{MANIFEST_FILE} JSON 解析失败：{err}"))?;
+    if manifest.schema_version != 1 {
+        return Err(format!(
+            "{MANIFEST_FILE} schema_version 异常：{}",
+            manifest.schema_version
+        ));
+    }
+    if manifest.script_version != "0.0.3" {
+        return Err(format!(
+            "{MANIFEST_FILE} script_version 异常：{}",
+            manifest.script_version
+        ));
+    }
+    if manifest.corpus_sha256 != EXPECTED_CORPUS_SHA256 {
+        return Err(format!(
+            "{MANIFEST_FILE} corpus_sha256 不符：{}",
+            manifest.corpus_sha256
+        ));
+    }
+    let manifest_keys: BTreeSet<String> = manifest.files.keys().cloned().collect();
+    let missing_in_manifest: Vec<_> = expected.difference(&manifest_keys).cloned().collect();
+    if !missing_in_manifest.is_empty() {
+        return Err(format!(
+            "{MANIFEST_FILE} 缺少 {} 条文件摘要（首批：{:?}）",
+            missing_in_manifest.len(),
+            &missing_in_manifest[..missing_in_manifest.len().min(5)]
+        ));
+    }
+    let extra_in_manifest: Vec<_> = manifest_keys.difference(expected).cloned().collect();
+    if !extra_in_manifest.is_empty() {
+        return Err(format!(
+            "{MANIFEST_FILE} 包含 {} 条未登记的多余摘要：{:?}",
+            extra_in_manifest.len(),
+            extra_in_manifest
+        ));
+    }
+    for (name, digest) in &manifest.files {
+        if !is_hex64(digest) {
+            return Err(format!("{MANIFEST_FILE} 中 {name} 的 SHA-256 格式无效：{digest}"));
+        }
+    }
+    Ok(manifest)
+}
+
 fn load_and_validate_dir(dir: &Path) -> Result<BTreeMap<String, FlowReferenceFixture>, String> {
     let expected = expected_fixture_files();
+    let manifest = load_and_validate_manifest(dir, &expected)?;
     let mut actual_files = BTreeSet::new();
     let mut parsed = BTreeMap::new();
 
@@ -403,9 +479,24 @@ fn load_and_validate_dir(dir: &Path) -> Result<BTreeMap<String, FlowReferenceFix
             .and_then(|n| n.to_str())
             .ok_or_else(|| format!("无效文件名：{}", path.display()))?
             .to_owned();
-        let raw = fs::read_to_string(&path)
-            .map_err(|err| format!("读取 {} 失败：{err}", path.display()))?;
-        let fixture = validate_fixture(&name, &raw)?;
+        if name == MANIFEST_FILE {
+            continue;
+        }
+        let bytes =
+            fs::read(&path).map_err(|err| format!("读取 {} 失败：{err}", path.display()))?;
+        let raw = std::str::from_utf8(&bytes)
+            .map_err(|err| format!("{} 不是合法 UTF-8：{err}", path.display()))?;
+        let fixture = validate_fixture(&name, raw)?;
+        let expected_digest = manifest
+            .files
+            .get(&name)
+            .ok_or_else(|| format!("{MANIFEST_FILE} 未登记文件：{name}"))?;
+        let actual_digest = sha256_bytes_hex(&bytes);
+        if &actual_digest != expected_digest {
+            return Err(format!(
+                "{name} SHA-256 与 {MANIFEST_FILE} 不符：实际 {actual_digest}，期望 {expected_digest}"
+            ));
+        }
         actual_files.insert(name.clone());
         parsed.insert(name, fixture);
     }
@@ -434,12 +525,12 @@ fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/flow")
 }
 
-/// 离线校验全部 0.0.3 对照数据：格式、时刻、配对、路线完整性以及跨文件结构一致性。
+/// 离线校验全部 0.0.3 对照数据：格式、清单 SHA-256、时刻、配对、路线完整性以及跨文件结构一致性。
 #[test]
 fn flow_reference_fixtures_are_complete_and_valid() {
     let fixtures =
         load_and_validate_dir(&fixtures_dir()).unwrap_or_else(|err| panic!("{err}"));
-    assert_eq!(fixtures.len(), 157);
+    assert_eq!(fixtures.len(), 160);
 
     // 1. 第 0 轮事件必须与正式轮前缀逐毫秒一致（Y 键看电视时第 0 轮等待 0 ms、正式轮等待 1000 ms，
     //    故 Y 释放之后事件整体平移 +1000 ms；背包电视与无电视则零平移）。
@@ -535,13 +626,85 @@ fn flow_reference_fixtures_are_complete_and_valid() {
             pressed: true
         } if key == "UP"
     ));
+
+    // 6. 附录 A.2 读档（A 长按 1000 ms、等 500 ms、B 点按 50 ms）与调整奇偶（X,500 B,500 共 1100 ms）：
+    //    普通目标草丛整体延后 1100 ms；御三家从 3000 ms 中扣除 1100 ms，触发键及后续时刻与不开菜单一致。
+    let load_save = &fixtures["load_save.fr.subflow.no_tv.json"];
+    assert_eq!(
+        load_save.events,
+        vec![
+            InputEvent::Button {
+                at_ms: 0,
+                key: "A".into(),
+                pressed: true,
+            },
+            InputEvent::Button {
+                at_ms: 1000,
+                key: "A".into(),
+                pressed: false,
+            },
+            InputEvent::Button {
+                at_ms: 1500,
+                key: "B".into(),
+                pressed: true,
+            },
+            InputEvent::Button {
+                at_ms: 1550,
+                key: "B".into(),
+                pressed: false,
+            },
+        ]
+    );
+
+    let parity_prefix = vec![
+        InputEvent::Button {
+            at_ms: 0,
+            key: "X".into(),
+            pressed: true,
+        },
+        InputEvent::Button {
+            at_ms: 50,
+            key: "X".into(),
+            pressed: false,
+        },
+        InputEvent::Button {
+            at_ms: 550,
+            key: "B".into(),
+            pressed: true,
+        },
+        InputEvent::Button {
+            at_ms: 600,
+            key: "B".into(),
+            pressed: false,
+        },
+    ];
+
+    let wild_grass = &fixtures["wild_grass.fr.formal.no_tv.json"];
+    let parity_grass = &fixtures["parity_menu_wild_grass.fr.formal.no_tv.json"];
+    assert_eq!(parity_grass.events[..4], parity_prefix);
+    let shifted_grass: Vec<_> = wild_grass.events.iter().map(|e| e.shifted(1100)).collect();
+    assert_eq!(parity_grass.events[4..], shifted_grass);
+
+    let starter_r0 = &fixtures["starter.fr.round0.no_tv.json"];
+    let starter = &fixtures["starter.fr.formal.no_tv.json"];
+    let parity_starter = &fixtures["parity_menu_starter.fr.formal.no_tv.json"];
+    assert_eq!(parity_starter.events[..4], parity_prefix);
+    let pre_len = starter_r0.events.len();
+    let shifted_pre: Vec<_> = starter.events[..pre_len]
+        .iter()
+        .map(|e| e.shifted(1100))
+        .collect();
+    assert_eq!(parity_starter.events[4..4 + pre_len], shifted_pre);
+    // 御三家触发键 ★A（7150 ms）及后续全部按键时刻与不开菜单完全相同。
+    assert_eq!(parity_starter.events[4 + pre_len..], starter.events[pre_len..]);
 }
 
-/// 属性与反例检查：篡改单个事件时刻、破坏按键配对、摇杆未回中或删掉任意文件时，校验必须失败。
+/// 属性与反例检查：篡改单个事件时刻（含倒退与保持顺序配对合法的 +1 ms 偏移）、破坏按键配对、
+/// 摇杆未回中或删掉任意文件时，校验必须失败。
 #[test]
-fn validator_rejects_backwards_timestamp_unpaired_events_and_missing_file() {
+fn validator_rejects_backwards_timestamp_plus_one_ms_shift_unpaired_events_and_missing_file() {
     let dir = fixtures_dir();
-    let sample_name = "starter.fr.round0.no_tv.json";
+    let sample_name = "starter.fr.formal.no_tv.json";
     let sample_raw = fs::read_to_string(dir.join(sample_name)).unwrap();
 
     // 反例 1：故意把一个时刻改小导致倒退。
@@ -560,7 +723,7 @@ fn validator_rejects_backwards_timestamp_unpaired_events_and_missing_file() {
     let mut val: serde_json::Value = serde_json::from_str(&sample_raw).unwrap();
     val["events"].as_array_mut().unwrap().push(serde_json::json!({
         "kind": "button",
-        "at_ms": 9999,
+        "at_ms": 99999,
         "key": "B",
         "pressed": false
     }));
@@ -571,7 +734,7 @@ fn validator_rejects_backwards_timestamp_unpaired_events_and_missing_file() {
     let mut val: serde_json::Value = serde_json::from_str(&sample_raw).unwrap();
     val["events"].as_array_mut().unwrap().push(serde_json::json!({
         "kind": "stick",
-        "at_ms": 9999,
+        "at_ms": 99999,
         "side": "left",
         "x": 128,
         "y": 0
@@ -579,26 +742,44 @@ fn validator_rejects_backwards_timestamp_unpaired_events_and_missing_file() {
     let err = validate_fixture(sample_name, &val.to_string()).unwrap_err();
     assert!(err.contains("摇杆未回中"), "{err}");
 
-    // 反例 5：复制全部文件到临时目录后删除其中一份，确认完整性校验失败。
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let temp = std::env::temp_dir().join(format!(
-        "frlg-flow-ref-missing-{}-{nanos}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&temp).unwrap();
-    for entry in fs::read_dir(&dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().and_then(|e| e.to_str()) == Some("json") {
-            let name = path.file_name().unwrap();
-            if name != sample_name {
-                fs::copy(&path, temp.join(name)).unwrap();
+    // 复制全部文件（含 manifest.json）到临时目录，测试清单级反例。
+    let copy_all = |tag: &str| {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let temp = std::env::temp_dir().join(format!(
+            "frlg-flow-ref-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&temp).unwrap();
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|e| e.to_str()) == Some("json") {
+                fs::copy(&path, temp.join(path.file_name().unwrap())).unwrap();
             }
         }
-    }
-    let err = load_and_validate_dir(&temp).unwrap_err();
-    let _ = fs::remove_dir_all(&temp);
+        temp
+    };
+
+    // 反例 5（P2-1）：把单个事件往后改 1 ms（1550 -> 1551），顺序与配对均仍合法，
+    // 仅结构检查会放行，但 manifest.json SHA-256 校验必须拦住。
+    let temp_shift = copy_all("plus1ms");
+    let shifted_raw = sample_raw.replacen("\"at_ms\": 1550", "\"at_ms\": 1551", 1);
+    assert_ne!(shifted_raw, sample_raw, "反例样本应包含 at_ms: 1550");
+    assert!(
+        validate_fixture(sample_name, &shifted_raw).is_ok(),
+        "+1 ms 偏移保持顺序与配对合法，单文件结构检查本身会通过"
+    );
+    fs::write(temp_shift.join(sample_name), shifted_raw.as_bytes()).unwrap();
+    let err = load_and_validate_dir(&temp_shift).unwrap_err();
+    let _ = fs::remove_dir_all(&temp_shift);
+    assert!(err.contains("SHA-256"), "{err}");
+
+    // 反例 6：删除其中一份对照文件，确认完整性校验失败。
+    let temp_missing = copy_all("missing");
+    fs::remove_file(temp_missing.join(sample_name)).unwrap();
+    let err = load_and_validate_dir(&temp_missing).unwrap_err();
+    let _ = fs::remove_dir_all(&temp_missing);
     assert!(err.contains("缺少 1 份"), "{err}");
 }
