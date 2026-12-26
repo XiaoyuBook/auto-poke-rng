@@ -13,7 +13,8 @@ $root = Split-Path -Parent $PSScriptRoot
 # 场景名称必须与 crates/core_scenarios/tests/*.rs 的 Cargo target 同名。
 # 这些映射覆盖公共模块入口触及的场景，避免只跑旧的分组别名。
 $contracts = [ordered]@{
-    video_hub = @{ Consumers = @('vision_ops', 'bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'script', 'spec_lock', 'starter', 'tid') }
+    video_hub = @{ Consumers = @('audio_hub', 'vision_ops', 'bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'script', 'spec_lock', 'starter', 'tid') }
+    audio_hub = @{ Consumers = @(); Scenarios = @() }
     controller_port = @{ Consumers = @('bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'script', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
     vision_ops = @{ Consumers = @('bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('hunt', 'ocr_readiness', 'script', 'spec26_calibration', 'starter', 'tid') }
     ecs_assets = @{ Consumers = @('ecs_runtime', 'bdsp_core_gateway', 'frlg_automation'); Scenarios = @('ocr_readiness', 'script') }

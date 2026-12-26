@@ -7,19 +7,22 @@ $manifest = Join-Path $root 'crates/Cargo.toml'
 $cargoArgs = @('--manifest-path', $manifest, '--locked', '--all-features')
 if ($Offline) { $cargoArgs += '--offline' }
 
-$generic = @('video_hub', 'controller_port', 'vision_ops', 'ecs_assets', 'table_and_logs', 'arbiter', 'ecs_runtime', 'notifier')
+$generic = @('video_hub', 'audio_hub', 'controller_port', 'vision_ops', 'ecs_assets', 'table_and_logs', 'arbiter', 'ecs_runtime', 'notifier')
 $domain = @('bdsp_rng', 'bdsp_config_store', 'bdsp_actions', 'bdsp_automation', 'bdsp_ledger')
 $production = $generic + $domain
 # 火红叶绿领域模块与 BDSP 领域并列，只依赖通用底座，只由网关接入，不被 BDSP 模块依赖。
 $frlgDomain = @('frlg_rng', 'frlg_automation')
+# audio_hub 为跨游戏通用录音底座，共用 video_hub 的单调时钟；P10 接入流程前暂不引入网关与 BDSP 场景套件依赖。
+$gatewayProduction = @($production | Where-Object { $_ -ne 'audio_hub' })
 $expected = @{
+    audio_hub = @('video_hub')
     ecs_runtime = @('ecs_assets')
     bdsp_ledger = @('table_and_logs')
     bdsp_actions = @('bdsp_rng', 'vision_ops', 'video_hub', 'controller_port', 'ecs_runtime')
     bdsp_automation = @('bdsp_actions', 'bdsp_rng', 'bdsp_config_store', 'bdsp_ledger', 'ecs_runtime', 'arbiter')
-    bdsp_core_gateway = $production + $frlgDomain
+    bdsp_core_gateway = $gatewayProduction + $frlgDomain
     frlg_automation = @('frlg_rng', 'ecs_assets')
-    core_scenarios = $production + 'bdsp_core_gateway'
+    core_scenarios = $gatewayProduction + 'bdsp_core_gateway'
 }
 
 # 以 Cargo 实际可解析的依赖为准，包含目标特定、构建及测试依赖。
@@ -29,7 +32,7 @@ $metadata = ($json -join "`n") | ConvertFrom-Json
 $members = @($metadata.packages | Where-Object { $_.id -in $metadata.workspace_members })
 $expectedMembers = $production + @('bdsp_core_gateway', 'core_scenarios') + $frlgDomain
 if ((@($members.name | Sort-Object) -join ',') -ne (($expectedMembers | Sort-Object) -join ',')) {
-    throw 'The Rust workspace must contain the 17 architecture members.'
+    throw 'The Rust workspace must contain the 18 architecture members.'
 }
 foreach ($member in $members) {
     $local = @($member.dependencies | Where-Object { $_.path } | ForEach-Object name | Sort-Object -Unique)
@@ -63,4 +66,4 @@ if ($matchesFound) {
     $matchesFound | ForEach-Object { Write-Host "${_}" }
     throw 'Game-specific vocabulary found in a generic crate.'
 }
-Write-Host 'Architecture OK (17 workspace members, 8 generic crates, approved Cargo topology, no GUI dependencies or forbidden vocabulary).'
+Write-Host 'Architecture OK (18 workspace members, 9 generic crates, approved Cargo topology, no GUI dependencies or forbidden vocabulary).'

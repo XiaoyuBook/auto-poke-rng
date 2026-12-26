@@ -91,6 +91,7 @@ flowchart TD
         ASSET["ecs_assets (.ecs/.txt 多编码无损读写 + 内存 ScriptBundle + .IL 读写)"]
         VIS["vision_ops (裁剪编解码 / NCC 模板匹配 / .IL 兼容评分与扩展算子 / 进程内 ort 双路径 OCR)"]
         VID["video_hub (MSMF / DShow / WGC OBS / Synthetic + FrameHub + PinnedFrames)"]
+        AUD["audio_hub (WASAPI 共享录音 / 同源时钟 / >=30s 缓存 / 自动重连)"]
         CTRL["controller_port (EasyCon 串口协议 / 抢占式 Lease / 有界释放与归中回执)"]
         TBL["table_and_logs (列式分页大表 / 两阶段可取消导出 / 结构化环形日志总线)"]
         NTF["notifier (旁路终态通知 + QQ 机器人带图推送 + ToastSink/SecretCipher 窄接口)"]
@@ -135,6 +136,7 @@ flowchart TD
     ACT --> ECS
 
     ECS --> ASSET
+    AUD --> VID
     ECS -.->|"LabelEvaluator"| VIS
     ECS -.->|"GamepadSink"| CTRL
     LEDGER --> TBL
@@ -142,15 +144,16 @@ flowchart TD
 
 脚本运行时定义 `GamepadSink` 和 `LabelEvaluator` 两个窄接口。图中从 `ecs_runtime` 出发的虚线表示运行时调用。组装时将手柄写入接到 `controller_port`，将标签求值接到帧源和 `vision_ops`。`vision_ops` 只处理传入的图像。
 
-### 3.2 全量模块总表（共 16 个功能模块 + 1 个全链路场景测试套件）
+### 3.2 全量模块总表（共 19 个功能模块 + 1 个全链路场景测试套件）
 
-为避免按讨论批次合并造成歧义，全工程实际物理拆分为 **2 个外层展示/宿主模块 + 8 个跨游戏通用基础 Crate + 6 个 BDSP 专属领域 Crate + 1 个端到端回归测试 Crate**，与早期初稿的映射关系如下：
+全工程物理拆分为 **2 个外层展示/宿主模块 + 9 个跨游戏通用基础 Crate + 6 个 BDSP 专属领域 Crate + 2 个火红叶绿领域 Crate + 1 个端到端回归测试 Crate**：
 
 | 序号 | 模块 / Crate 名称 | 所属分层 | 复用属性 | 核心主权（一句话定位） |
 | :--- | :--- | :--- | :--- | :--- |
 | **01** | `frontend/` | 外层展示 | 桌面 UI | 页面路由、画布坐标换算、未保存草稿、倒计时插值、手柄状态浮窗和图示改键 |
 | **02** | `tauri-shell/` | 外层宿主 | 通用宿主 | 三窗口管理、`bdsp-preview://` 协议、系统文件框/剪贴板/DPAPI、进程内唯一 `WH_KEYBOARD_LL` 键盘钩子 |
 | **03** | `video_hub` | L0 硬件与采集 | **跨游戏通用** | `msmf / dshow / wgc / synthetic` 四路采集、零拷贝 `FrameHub`、带代数保护的 `PinnedFrames` |
+| **03b** | `audio_hub` | L0 硬件与采集 | **跨游戏通用** | [WASAPI 共享录音、同源时钟、>=30 秒缓存与自动重连](../crates/audio_hub/README.md) |
 | **04** | `controller_port` | L0 硬件与控制 | **跨游戏通用** | EasyCon 串口握手协议、高低两级抢占租约 `ControllerLease`、有界释放与归中回执 |
 | **05** | `vision_ops` | L0 视觉与推理 | **跨游戏通用** | 裁剪编解码、HSV 掩码、`NCC` 模板匹配、`.IL` 兼容评分与扩展算子、进程内 `ort` 双路径 OCR |
 | **06** | `bdsp_rng` | L0 纯数学计算 | BDSP 专属 | `Xorshift/Xoroshiro`、眨眼时序还原与小卡比兽计数器、静态/ID 生成、IV 反推、8 种 Delay 算法 |
