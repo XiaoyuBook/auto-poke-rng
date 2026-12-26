@@ -7,6 +7,6 @@
     "docs/defensive-patterns/configuration.md": 8000,
     "docs/defensive-patterns/automation.md": 8000,
     "docs/BEHAVIOR_SPEC.md": 59500,
-    "docs/RUST_TAURI_ARCHITECTURE.md": 51000
+    "docs/RUST_TAURI_ARCHITECTURE.md": 51200
   }
 }

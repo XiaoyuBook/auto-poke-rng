@@ -120,6 +120,15 @@ Assert-Plan 'shared filter names' @{ ChangedFiles = @('crates/filter_names.rs') 
     "$coreTest -p core_scenarios --test starter"
     "$coreTest -p core_scenarios --test tid"
 )
+# 音频采集底座当前尚未接入网关，公开入口与内部实现均独立运行本模块测试。
+Assert-Plan 'audio hub public API' @{ ChangedFiles = @('crates/audio_hub/src/lib.rs') } @(
+    $architecture
+    "$coreTest -p audio_hub"
+)
+Assert-Plan 'audio hub implementation' @{ ChangedFiles = @('crates/audio_hub/src/session.rs') } @(
+    $architecture
+    "$coreTest -p audio_hub"
+)
 # 火红叶绿模块只由网关接入：公开入口变化测自身、下游与网关，内部实现只测自身，均无无头场景。
 Assert-Plan 'FRLG RNG public API' @{ ChangedFiles = @('crates/frlg_rng/src/lib.rs') } @(
     $architecture

@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "video_hub",
+    "audio_hub",
     "controller_port",
     "vision_ops",
     "ecs_assets",

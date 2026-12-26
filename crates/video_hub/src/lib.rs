@@ -70,12 +70,17 @@ pub fn monotonic_ms() -> u64 {
 
 /// 与视频采集同一原点的单调微秒数，超过 `u64` 时饱和。不会改变已采集帧的毫秒时间戳。
 pub fn monotonic_us() -> u64 {
+    monotonic_ns() / 1_000
+}
+
+/// 与视频采集同一原点的单调纳秒数，超过 `u64` 时饱和。供同进程音频等采集模块共用时钟。
+pub fn monotonic_ns() -> u64 {
     // SPEC-08/14：同一毫秒内可能已过选球或取名时机，不能从截断后的采集毫秒反推微秒。
     static ORIGIN: OnceLock<Instant> = OnceLock::new();
     ORIGIN
         .get_or_init(Instant::now)
         .elapsed()
-        .as_micros()
+        .as_nanos()
         .try_into()
         .unwrap_or(u64::MAX)
 }
