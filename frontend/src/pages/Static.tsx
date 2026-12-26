@@ -25,7 +25,17 @@ const PAGE_SIZE = 200;
 const IV_COLUMNS = [['iv0', 'HP'], ['iv1', '攻'], ['iv2', '防'], ['iv3', '特攻'], ['iv4', '特防'], ['iv5', '速']] as const;
 /** 清单里点得开的几项。Seed 直接在右侧填写。 */
 type StaticTopic = 'species' | 'range' | 'lead' | 'filter';
-/** 每次推算提交时的条件。后一次取消或失败时会退回展示前一次的结果，须与那一次的条件比较，才知道是否已经过时。 */
+/** 本页发起的查询绑定：记录所属会话、作业编号（提交中为 null）及冻结的条件快照键（R.1）。 */
+type StaticBinding = { session: number; jobId: string | null; queryKey: string };
+/** 按提交给后端的规范化形式生成查询条件键，用于判断当前表单是否偏离已绑定的查询（R.1/R.3）。 */
+function queryKeyOf(q: StaticQuery): string {
+  return JSON.stringify({
+    ...q,
+    seed0: SEED_RE.test(q.seed0) ? normSeed(q.seed0) : q.seed0.trim().toUpperCase(),
+    seed1: SEED_RE.test(q.seed1) ? normSeed(q.seed1) : q.seed1.trim().toUpperCase(),
+  });
+}
+/** 跨切页重挂载时按作业编号记住提交条件键，便于桌面端恢复作业后仍可判定条件是否已变更。 */
 const asked = new Map<string, string>();
 const DEFAULT_SORT: StaticSort = { key: 'adv', dir: 1 };
 const ADV_MAX = isTauri ? 10_000_000 : Number.MAX_SAFE_INTEGER;
@@ -49,52 +59,60 @@ const inRange = (value: number, max: number) => Number.isInteger(value) && value
 
 export function StaticPage() {
   const [q, setQ] = useState(loadQuery);
-  const [requestedJob, setRequestedJob] = useState<string | null>(null);
+  const session = useStore((s) => s.session);
+  const [binding, setBinding] = useState<StaticBinding | null>(null);
   const latestJob = useStore((s) => {
     if (!isTauri) return undefined;
     const ids = Object.keys(s.staticProgress);
     return ids[ids.length - 1];
   });
-  const queryJob = requestedJob ?? latestJob;
-  const queryProgress = useStore((s) => queryJob ? s.staticProgress[queryJob] : undefined);
-  const completedJob = useStore((s) => Object.values(s.staticProgress).reverse().find((item) => item.done && !item.cancelled && !item.error)?.jobId);
-  const job = completedJob ?? queryJob;
+  // R.1：本页一旦发起查询，展示作业严格绑定到当前查询及其条件快照，
+  // 运行中、失败、取消或提交失败均不静默回退到旧的已完成作业；仅在尚未发起查询且处于桌面端时恢复最新作业。
+  const activeBinding = binding?.session === session ? binding : null;
+  const job = activeBinding ? (activeBinding.jobId ?? undefined) : latestJob;
   const activity = useStore((s) => s.activity);
   const [transferId, setTransferId] = useState<string>();
   const saving = activity.blockers.some((item) => item.id === transferId && item.stage === 'saving');
   const prog = useStore((s) => (job ? s.staticProgress[job] : undefined));
   const lastSeed = useStore((s) => s.captureResult);
   const nav = useStore((s) => s.nav);
-  const [result, setResult] = useState<{ key: string; data: StaticPageResponse } | null>(null);
+  const [result, setResult] = useState<{ session: number; key: string; data: StaticPageResponse } | null>(null);
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<StaticSort>(DEFAULT_SORT);
   const [sel, setSel] = useState<number | null>(null);
   const [find, setFind] = useState('');
   const stage = useTopic<StaticTopic>(), { topic, setTopic, back } = stage;
   const [starting, setStarting] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
+  const [cancellingJob, setCancellingJob] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [copying, setCopying] = useState(false);
-  const [actionError, setActionError] = useState('');
-  /** 取消失败的原因。推算结束后就无须再提。 */
-  const [cancelError, setCancelError] = useState('');
+  const [actionError, setActionError] = useState<{ session: number; jobId: string | null; message: string } | null>(null);
+  /** 取消失败的原因（按作业编号隔离，推算结束后或切换作业自动失效，R.1）。 */
+  const [cancelError, setCancelError] = useState<{ jobId: string; message: string } | null>(null);
   const [pageError, setPageError] = useState<{ key: string; message: string } | null>(null);
   const mounted = useRef(false);
   const startingRef = useRef(false);
+  const requestSeq = useRef(0);
+  const activeJobRef = useRef<string | undefined>(undefined);
+  activeJobRef.current = job;
+  const runningJobRef = useRef<string | undefined>(undefined);
   const viewRevision = useRef(0);
   const findRevision = useRef(0);
   const cancellation = useRef<{ jobId: string; promise: Promise<void> } | null>(null);
   const tableBody = useRef<HTMLTableSectionElement>(null);
   const ivBarRef = useRef<HTMLDivElement>(null);
   const scrollTarget = useRef<number | null>(null);
-  const tableKey = `${job}:${page}:${sort.key}:${sort.dir}`;
-  const rows = !prog?.error && result?.key === tableKey ? result.data.rows : [];
-  const total = result?.data.jobId === job ? result?.data.total ?? 0 : 0;
+  const tableKey = `${session}:${job ?? ''}:${page}:${sort.key}:${sort.dir}`;
+  const sameResultJob = !starting && !!job && !prog?.error && result?.session === session && result.data.jobId === job;
+  const rows = sameResultJob && result?.key === tableKey ? result.data.rows : [];
+  const total = sameResultJob ? result?.data.total ?? 0 : 0;
   const requestSort = sort.key === 'adv' && sort.dir === 1 ? undefined : sort;
   const hasProgress = !!prog;
   const progressMatched = prog?.matched;
   const progressDone = prog?.done;
   const progressError = prog?.error;
+  const cancelling = !!job && cancellingJob === job;
+  const canSort = !starting && !!job && !!prog?.done && !prog.error && !prog.cancelled;
 
   useEffect(() => {
     mounted.current = true;
@@ -118,11 +136,11 @@ export function StaticPage() {
 
   function requestCancel(jobId: string) {
     if (cancellation.current?.jobId === jobId) return cancellation.current.promise;
-    setCancelling(true);
+    setCancellingJob(jobId);
     const promise = api().request('static.cancel', { jobId }).finally(() => {
       if (cancellation.current?.jobId === jobId) {
         cancellation.current = null;
-        if (mounted.current) setCancelling(false);
+        if (mounted.current) setCancellingJob((currentJob) => (currentJob === jobId ? null : currentJob));
       }
     });
     cancellation.current = { jobId, promise };
@@ -130,41 +148,66 @@ export function StaticPage() {
   }
 
   const cancel = async () => {
-    if (!queryJob) return;
-    setActionError('');
-    setCancelError('');
+    if (!job) return;
+    const targetJob = job;
+    const reqSession = session;
+    setActionError(null);
+    setCancelError((currentErr) => (currentErr?.jobId === targetJob ? null : currentErr));
     const revision = viewRevision.current;
     try {
-      await requestCancel(queryJob);
+      await requestCancel(targetJob);
     } catch (error) {
-      if (mounted.current && revision === viewRevision.current) setCancelError(`取消失败：${errorText(error)}`);
+      // R.4：仅当页面仍绑定在原作业与原会话时展示取消失败，避免旧作业迟到报错污染新查询。
+      if (mounted.current && revision === viewRevision.current && activeJobRef.current === targetJob && getState().session === reqSession) {
+        setCancelError({ jobId: targetJob, message: `取消失败：${errorText(error)}` });
+      }
     }
   };
 
   const run = async () => {
     if (!ready || startingRef.current) return;
     startingRef.current = true;
+    const reqSession = getState().session;
+    const reqKey = queryKeyOf(q);
+    const seq = ++requestSeq.current;
+    const previousRunning = runningJobRef.current ?? (job && !getState().staticProgress[job]?.done ? job : undefined);
     viewRevision.current += 1;
     findRevision.current += 1;
     scrollTarget.current = null;
+    // R.1/R.4：发起新查询时立刻切换绑定并清空旧表与选中项，防止提交中或提交失败时仍展示/操作旧作业结果。
+    setBinding({ session: reqSession, jobId: null, queryKey: reqKey });
+    setResult(null);
+    setPage(0);
+    setSel(null);
+    setPageError(null);
     setStarting(true);
-    setActionError('');
-    setCancelError('');
+    setActionError(null);
+    setCancelError(null);
     try {
       const query = { ...q, seed0: normSeed(q.seed0), seed1: normSeed(q.seed1), profile: current ? profileOf(current) : undefined };
-      if (queryJob && !getState().staticProgress[queryJob]?.done) await requestCancel(queryJob);
-      if (!mounted.current) return;
+      if (previousRunning && !getState().staticProgress[previousRunning]?.done) {
+        runningJobRef.current = previousRunning;
+        await requestCancel(previousRunning);
+        if (runningJobRef.current === previousRunning) runningJobRef.current = undefined;
+      } else if (runningJobRef.current === previousRunning) {
+        runningJobRef.current = undefined;
+      }
+      if (!mounted.current || seq !== requestSeq.current || getState().session !== reqSession) return;
       const response = await api().request('static.generate', { query });
       try { localStorage.setItem('static.q', JSON.stringify(q)); } catch { /* 查询不依赖本机存储。 */ }
-      asked.set(response.jobId, JSON.stringify(q));
-      if (!mounted.current) return;
-      setRequestedJob(response.jobId);
+      if (!mounted.current || seq !== requestSeq.current || getState().session !== reqSession) return;
+      asked.set(response.jobId, reqKey);
+      setBinding({ session: reqSession, jobId: response.jobId, queryKey: reqKey });
       back();
     } catch (error) {
-      if (mounted.current) setActionError(`生成失败：${errorText(error)}`);
+      if (mounted.current && seq === requestSeq.current && getState().session === reqSession) {
+        setActionError({ session: reqSession, jobId: null, message: `生成失败：${errorText(error)}` });
+      }
     } finally {
-      startingRef.current = false;
-      if (mounted.current) setStarting(false);
+      if (seq === requestSeq.current) {
+        startingRef.current = false;
+        if (mounted.current) setStarting(false);
+      }
     }
   };
 
@@ -175,21 +218,27 @@ export function StaticPage() {
     setPage(0);
     setSel(null);
     setPageError(null);
-  }, [job]);
+  }, [session, job]);
 
   useEffect(() => {
     if (!job || !hasProgress || progressError || starting || (isTauri && !progressDone)) return;
-    let current = true;
+    let active = true;
     const revision = viewRevision.current;
-    api().request('static.page', { jobId: job, offset: page * PAGE_SIZE, limit: PAGE_SIZE, sort: requestSort }).then((data) => {
-      if (!current || revision !== viewRevision.current || data.jobId !== job) return;
-      setResult({ key: tableKey, data });
+    const targetJob = job;
+    const reqSession = session;
+    const reqKey = tableKey;
+    api().request('static.page', { jobId: targetJob, offset: page * PAGE_SIZE, limit: PAGE_SIZE, sort: requestSort }).then((data) => {
+      // R.4：丢弃切作业、翻页、重排或换会话后迟到的旧分页回执。
+      if (!mounted.current || !active || revision !== viewRevision.current || activeJobRef.current !== targetJob || getState().session !== reqSession || data.jobId !== targetJob) return;
+      setResult({ session: reqSession, key: reqKey, data });
       setPageError(null);
     }).catch((error: unknown) => {
-      if (current && revision === viewRevision.current) setPageError({ key: tableKey, message: `读取结果失败：${errorText(error)}` });
+      if (mounted.current && active && revision === viewRevision.current && activeJobRef.current === targetJob && getState().session === reqSession) {
+        setPageError({ key: reqKey, message: `读取结果失败：${errorText(error)}` });
+      }
     });
-    return () => { current = false; };
-  }, [job, page, hasProgress, isTauri ? undefined : progressMatched, progressDone, progressError, requestSort, starting, tableKey]);
+    return () => { active = false; };
+  }, [session, job, page, hasProgress, isTauri ? undefined : progressMatched, progressDone, progressError, requestSort, starting, tableKey]);
 
   useEffect(() => {
     if (scrollTarget.current === null || result?.key !== tableKey) return;
@@ -199,16 +248,19 @@ export function StaticPage() {
     scrollTarget.current = null;
   }, [result, tableKey, sel]);
   // 结果一到就先看这一页的第一只，上方的详情不必空着等人去点。
-  useEffect(() => { if (sel === null && result?.key === tableKey && result.data.rows.length) setSel(page * PAGE_SIZE); }, [result, tableKey, sel, page]);
+  useEffect(() => { if (sel === null && sameResultJob && result?.key === tableKey && result.data.rows.length) setSel(page * PAGE_SIZE); }, [sameResultJob, result, tableKey, sel, page]);
 
   const doFind = async () => {
     const prefix = find.trim();
-    if (!job || !prefix || !prog?.done || prog.error || starting) return;
+    if (!job || !prefix || !canSort) return;
     const revision = ++findRevision.current;
-    setActionError('');
+    const targetJob = job;
+    const reqSession = session;
+    setActionError(null);
     try {
-      const response = await api().request('static.page', { jobId: job, offset: 0, limit: 0, sort: requestSort, findPrefix: prefix });
-      if (!mounted.current || revision !== findRevision.current || response.jobId !== job) return;
+      const response = await api().request('static.page', { jobId: targetJob, offset: 0, limit: 0, sort: requestSort, findPrefix: prefix });
+      // R.4：丢弃切作业、改查询或新查找后迟到的定位回执。
+      if (!mounted.current || revision !== findRevision.current || activeJobRef.current !== targetJob || getState().session !== reqSession || response.jobId !== targetJob) return;
       if (response.foundIndex === undefined) {
         toast(`没有以 ${prefix} 开头的 Adv、PID 或 EC`, 'warn');
         return;
@@ -219,35 +271,49 @@ export function StaticPage() {
       setPage(nextPage);
       setSel(response.foundIndex);
     } catch (error) {
-      if (mounted.current && revision === findRevision.current) setActionError(`查找失败：${errorText(error)}`);
+      if (mounted.current && revision === findRevision.current && activeJobRef.current === targetJob && getState().session === reqSession) {
+        setActionError({ session: reqSession, jobId: targetJob, message: `查找失败：${errorText(error)}` });
+      }
     }
   };
 
   const doCopy = async (adv?: number) => {
-    if (!job || copying || exporting) return;
+    if (!job || !canSort || copying || exporting) return;
+    const targetJob = job;
+    const reqSession = session;
     setCopying(true);
-    setActionError('');
+    setActionError(null);
     try {
-      const response = await api().request('static.copy', { jobId: job, adv });
-      if (mounted.current && !response.cancelled) toast(`已复制 ${fmtInt(response.rows)} 条`, 'good');
+      const response = await api().request('static.copy', { jobId: targetJob, adv });
+      if (mounted.current && activeJobRef.current === targetJob && getState().session === reqSession && !response.cancelled) {
+        toast(`已复制 ${fmtInt(response.rows)} 条`, 'good');
+      }
     } catch (error) {
-      if (mounted.current) setActionError(`复制失败：${errorText(error)}`);
+      if (mounted.current && activeJobRef.current === targetJob && getState().session === reqSession) {
+        setActionError({ session: reqSession, jobId: targetJob, message: `复制失败：${errorText(error)}` });
+      }
     } finally {
       if (mounted.current) setCopying(false);
     }
   };
 
   const doExport = async (format: 'csv' | 'txt') => {
-    if (!job || exporting || activity.mode !== 'normal') return;
+    if (!job || !canSort || exporting || activity.mode !== 'normal') return;
+    const targetJob = job;
+    const reqSession = session;
     const operationId = crypto.randomUUID();
     setTransferId(operationId);
     setExporting(true);
-    setActionError('');
+    setActionError(null);
     try {
-      const response = await api().request('static.export', { jobId: job, format, operationId });
-      if (mounted.current && 'path' in response) toast(`已导出 ${fmtInt(response.rows)} 条至 ${response.path}`, 'good', 5000);
+      const response = await api().request('static.export', { jobId: targetJob, format, operationId });
+      if (mounted.current && activeJobRef.current === targetJob && getState().session === reqSession && 'path' in response) {
+        toast(`已导出 ${fmtInt(response.rows)} 条至 ${response.path}`, 'good', 5000);
+      }
     } catch (error) {
-      if (mounted.current) setActionError(`导出失败：${errorText(error)}`);
+      if (mounted.current && activeJobRef.current === targetJob && getState().session === reqSession) {
+        setActionError({ session: reqSession, jobId: targetJob, message: `导出失败：${errorText(error)}` });
+      }
     } finally {
       if (mounted.current) { setExporting(false); setTransferId(undefined); }
     }
@@ -261,7 +327,6 @@ export function StaticPage() {
     setPage(next);
   };
 
-  const canSort = !!prog?.done && !prog.error && !prog.cancelled;
   const th = (key: StaticSortKey, label: string, cls?: string) => (
     <th key={key} className={cls} aria-sort={sort.key === key ? sort.dir === 1 ? 'ascending' : 'descending' : 'none'}>
       <button disabled={!canSort} onClick={() => {
@@ -273,14 +338,20 @@ export function StaticPage() {
     </th>
   );
 
-  const pct = queryProgress && queryProgress.range > 0 ? Math.min(100, (queryProgress.scanned / queryProgress.range) * 100) : 0;
-  const profile = result?.data.jobId === job ? result?.data.appliedProfile ?? prog?.appliedProfile : prog?.appliedProfile;
+  const pct = prog && prog.range > 0 ? Math.min(100, (prog.scanned / prog.range) * 100) : 0;
+  const profile = sameResultJob ? result?.data.appliedProfile ?? prog?.appliedProfile : prog?.appliedProfile;
   // 右栏已写明当前存档；只有这份结果用的是另一份存档时，才在表格上方另行注明。
   // 存档的 TID 与 SID 只用来换算所示的 PID，是否异色由这一帧的随机数自行决定。
   const basis = profile && (!current || profile.version !== current.version || profile.tid !== current.tid || profile.sid !== current.sid) ? profile : null;
-  const busy = starting || (!!queryJob && !!queryProgress && !queryProgress.done), stale = !!job && asked.has(job) && asked.get(job) !== JSON.stringify(q);
-  const failed = actionError || (busy ? cancelError : '');
-  const error = failed || queryProgress?.errorDetails?.guidance || queryProgress?.error || progressError || (pageError?.key === tableKey ? pageError.message : '');
+  const awaitingProgress = !!activeBinding?.jobId && !prog;
+  const busy = starting || awaitingProgress || (!!job && !!prog && !prog.done);
+  const currentQueryKey = queryKeyOf(q);
+  const boundQueryKey = activeBinding ? activeBinding.queryKey : (job ? asked.get(job) : undefined);
+  const stale = !!boundQueryKey && boundQueryKey !== currentQueryKey;
+  const activeActionError = actionError && actionError.session === session && actionError.jobId === (job ?? null) ? actionError.message : '';
+  const activeCancelError = busy && cancelError && cancelError.jobId === job ? cancelError.message : '';
+  const failed = activeActionError || activeCancelError;
+  const error = failed || prog?.errorDetails?.guidance || prog?.error || (pageError?.key === tableKey ? pageError.message : '');
   const selectedRow = sel === null ? undefined : rows[sel - page * PAGE_SIZE];
   const ivMin = q.filter.ivMin ?? [0, 0, 0, 0, 0, 0];
   const ivMax = q.filter.ivMax ?? [31, 31, 31, 31, 31, 31];
@@ -342,9 +413,12 @@ export function StaticPage() {
   const wrong: Record<StaticTopic, boolean> = { species: !!versionNote, range: !validRange, lead: false, filter: false };
   for (const item of items) { item.bad = wrong[item.id]; item.tour = `static-item-${item.id}`; }
   // 操作失败须立刻看到：取消、复制或导出失败时推算可能仍在继续，不能被进度盖住。
+  // 推算途中若表单条件已被改动，须同步提示条件已变更，同时保留取消入口。
   const status = failed || (error && !busy) ? { tone: 'bad', text: error } as const
-    : starting ? { tone: 'busy', text: '正在提交…' } as const
-      : busy ? { tone: 'busy', text: `正在推算 ${pct.toFixed(0)}%，已得 ${fmtInt(queryProgress?.matched ?? 0)} 只` } as const
+    : starting ? { tone: 'busy', text: stale ? '条件已变更，正在提交上一组条件…' : '正在提交…' } as const
+      : busy ? stale
+        ? { tone: 'warn', text: `条件已变更，当前仍在推算旧条件（${pct.toFixed(0)}%，已得 ${fmtInt(prog?.matched ?? 0)} 只）` } as const
+        : { tone: 'busy', text: `正在推算 ${pct.toFixed(0)}%，已得 ${fmtInt(prog?.matched ?? 0)} 只` } as const
         : !current ? { tone: 'warn', text: '尚缺玩家存档' } as const
           : versionNote ? { tone: 'warn', text: versionNote } as const
             : !validRange ? { tone: 'warn', text: '范围须为整数，且不超过上限' } as const
@@ -470,7 +544,7 @@ export function StaticPage() {
             <Pager page={page} size={PAGE_SIZE} total={total} onPage={changePage} unit="只" counted />
             <span className="sp" />
             {exporting && (saving ? <span role="status" className="dim">正在保存…</span> : transferId && <button className="btn ghost" onClick={() => {
-              void api().request('transfer.cancel', { operationId: transferId }).catch((err: unknown) => setActionError(errorText(err)));
+              void api().request('transfer.cancel', { operationId: transferId }).catch((err: unknown) => setActionError({ session, jobId: job ?? null, message: errorText(err) }));
             }}><Spinner s={13} />取消导出</button>)}
             <button className="btn ghost" disabled={!total || !canSort || copying || exporting} onClick={() => void doCopy()}>{copying && <Spinner s={13} />}复制全部</button>
             <button className="btn ghost" disabled={!canSort || prog?.cancelled || locked} onClick={() => doExport('txt')}>导出 TXT</button>

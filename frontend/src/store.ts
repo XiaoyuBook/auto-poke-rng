@@ -1183,8 +1183,13 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
     }
     case 'script.recorded':
       return { recorded: [...s.recorded, ...e.lines], recordedSeq: s.recordedSeq + 1 };
-    case 'static.progress':
+    case 'static.progress': {
+      const prev = s.staticProgress[e.jobId];
+      // R.4：同一作业进入终态后忽略迟到的进行中进度，进行中也不允许已推算帧数倒退。
+      if (prev?.done && !e.done) return {};
+      if (prev && !prev.done && !e.done && e.scanned < prev.scanned) return {};
       return { staticProgress: { ...s.staticProgress, [e.jobId]: e } };
+    }
     case 'delay.estimate': {
       // SPEC-08/09: 另一窗口更新不同样本桶时，保留当前轮已经收到的下轮估算。旧事件沿用任务模式。
       const task = s.task;

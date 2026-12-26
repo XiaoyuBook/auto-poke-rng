@@ -88,3 +88,15 @@ it('显示 IPC 序列化的中文错误和容量操作提示', () => {
   expect(errorText({ message: '超限。请按 Adv 排序。', guidance: '请按 Adv 排序。' })).toBe('超限。请按 Adv 排序。');
   expect(errorText(new Error('关闭失败'))).toBe('关闭失败');
 });
+
+it('R.4：定点查询终态后忽略同一作业迟到的进行中进度，进行中不接受已扫帧数倒退', () => {
+  let push: (event: BackendEvent) => void = () => {};
+  const off = connectBackend({ request: vi.fn(async () => undefined as never), subscribe(listener) { push = listener; return () => {}; } });
+  push({ type: 'static.progress', jobId: 'job-1', scanned: 60, range: 100, matched: 2, done: false });
+  push({ type: 'static.progress', jobId: 'job-1', scanned: 20, range: 100, matched: 1, done: false });
+  expect(getState().staticProgress['job-1']).toMatchObject({ scanned: 60, matched: 2, done: false });
+  push({ type: 'static.progress', jobId: 'job-1', scanned: 100, range: 100, matched: 3, done: true });
+  push({ type: 'static.progress', jobId: 'job-1', scanned: 80, range: 100, matched: 2, done: false });
+  expect(getState().staticProgress['job-1']).toMatchObject({ scanned: 100, matched: 3, done: true });
+  off();
+});

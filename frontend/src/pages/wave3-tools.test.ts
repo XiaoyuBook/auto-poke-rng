@@ -407,55 +407,402 @@ describe('脚本', () => {
 });
 
 describe('定点数据', () => {
-  // 右侧那一行状态只有一句话的位置：操作失败最要紧，其次是进度，再次是条件是否改过。
-  // 原反例：推算途中取消失败，那一行仍写着进度，玩家看不到原因；后一次取消后退回前一次的结果，也不提示条件已经改过。
-  it.each([0, 13, 77, 20261227])('属性：操作失败不被进度盖住；展示哪一次的结果，就与哪一次的条件比较 seed=%i', async (seed) => {
-    let x = seed;
-    const n = (max: number) => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return (x >>> 8) % max; };
-    type Job = { id: string; seed1: string; done: boolean; cancelled: boolean };
-    const jobs: Job[] = [];
-    let refuse = false;
-    const put = (job: Job) => { wire.state = { ...wire.state, staticProgress: { ...wire.state.staticProgress, [job.id]: { type: 'static.progress', jobId: job.id, scanned: 50, range: 100, matched: 3, done: job.done, cancelled: job.cancelled } } }; };
+  const staticRow = (adv: number, pid: string, ec: string, species = 493) => ({
+    adv, species, shiny: 'star' as const, nature: '胆小', characteristic: '喜欢胡闹',
+    ivs: [31, 0, 31, 31, 31, 31], ability: 0 as const, gender: 'genderless' as const,
+    ec, pid, height: 128, weight: 128, stats: [381, 248, 276, 276, 276, 303],
+  });
+
+  // 最小反例（P1）：A 完成后改条件启动 B，在 B 运行中/失败/取消/提交失败时，
+  // 页面表格、选中标本、表头计数及复制/导出目标绝不得静默回退到旧作业 A。
+  it.each(['running', 'error', 'cancelled', 'submitError'] as const)(
+    '最小反例：A 完成后改条件启动 B（%s），绝不展示或操作旧作业 A 的结果', async (outcome) => {
+      const rowA = staticRow(100, 'AAAAAAAA', 'EC00000A', 493);
+      const copyCalls: unknown[] = [];
+      const exportCalls: unknown[] = [];
+      let next = 0;
+      const put = (jobId: string, patch: Partial<Extract<import('../contract/types').BackendEvent, { type: 'static.progress' }>>) => {
+        wire.state = {
+          ...wire.state,
+          staticProgress: {
+            ...wire.state.staticProgress,
+            [jobId]: { type: 'static.progress', jobId, scanned: 40, range: 100, matched: 0, done: false, ...patch },
+          },
+        };
+      };
+      wire.state = { ...wire.state, saves: { ...DEFAULT_SAVES }, staticProgress: {} };
+      wire.request.mockImplementation(async (command, payload) => {
+        if (command === 'static.generate') {
+          next += 1;
+          if (next === 1) {
+            put('job-A', { scanned: 100, matched: 1, done: true });
+            return { jobId: 'job-A' };
+          }
+          if (outcome === 'submitError') throw new Error('后端拒绝');
+          if (outcome === 'error') {
+            put('job-B', {
+              scanned: 40, matched: 0, done: true,
+              error: '候选超过 5,000,000 只，本次结果未予保留。请缩小范围或收紧筛选条件。',
+              errorDetails: { code: 'STATIC_RESULT_CAP_EXCEEDED', limit: 5_000_000, guidance: '请缩小范围或收紧筛选条件。' },
+            });
+          } else {
+            put('job-B', { scanned: 40, matched: 0, done: false });
+          }
+          return { jobId: 'job-B' };
+        }
+        if (command === 'static.page') {
+          return payload.jobId === 'job-A'
+            ? { jobId: 'job-A', total: 1, scanned: 100, offset: 0, rows: [rowA] }
+            : { jobId: payload.jobId, total: 0, scanned: 40, offset: 0, rows: [] };
+        }
+        if (command === 'static.cancel') {
+          put(payload.jobId, { scanned: 40, matched: 0, done: true, cancelled: true });
+          return undefined;
+        }
+        if (command === 'static.copy') { copyCalls.push(payload); return { rows: 1 }; }
+        if (command === 'static.export') { exportCalls.push(payload); return { path: 'a.csv', rows: 1 }; }
+        throw new Error(`未预期的请求 ${command}`);
+      });
+
+      const render = mount(StaticPage);
+      const byId = (id: string) => nodes(render()).find((node) => node.props['data-testid'] === id);
+      const settle = async () => { for (let i = 0; i < 6; i += 1) { render(); await flush(); } };
+      byId('seed0')!.props.onChange({ target: { value: 'A' } });
+      byId('seed1')!.props.onChange({ target: { value: '1' } });
+      await byId('generate')!.props.onClick();
+      await settle();
+
+      // 先确认 A 已完整展示且可复制/导出。
+      expect(text(byId('static-table'))).toContain('AAAAAAAA');
+      expect(nodes(render()).find((node) => node.props.testId === 'static-one')?.props.row?.pid).toBe('AAAAAAAA');
+      expect(button(render(), '复制全部')?.props.disabled).toBe(false);
+      expect(byId('export-csv')?.props.disabled).toBe(false);
+
+      // 修改条件并启动查询 B。
+      byId('seed1')!.props.onChange({ target: { value: '2' } });
+      await settle();
+      expect(text(nodes(byId('static-status')).find((node) => node.props.className === 't'))).toBe('条件已变更，请重新生成');
+      await byId('generate')!.props.onClick();
+      await settle();
+      if (outcome === 'cancelled') {
+        await button(byId('static-status'), '取消')!.props.onClick();
+        await settle();
+      }
+
+      const tree = render();
+      const tableNode = nodes(tree).find((node) => node.props['data-testid'] === 'static-table');
+      const specimen = nodes(tree).find((node) => node.props.testId === 'static-one');
+      const statusText = text(nodes(byId('static-status')).find((node) => node.props.className === 't'));
+      // 核心不变式：绝不展示 A 的行、A 的标本或 A 的计数；复制与导出不得指向 A。
+      expect(tableNode ? text(tableNode) : '').not.toContain('AAAAAAAA');
+      expect(tableNode ? text(tableNode) : '').not.toContain('EC00000A');
+      expect(specimen).toBeUndefined();
+      expect(text(tree)).not.toContain('共 1 只候选');
+      const copyBtn = button(tree, '复制全部');
+      const exportCsv = nodes(tree).find((node) => node.props['data-testid'] === 'export-csv');
+      if (copyBtn) expect(copyBtn.props.disabled).toBe(true);
+      if (exportCsv) expect(exportCsv.props.disabled).toBe(true);
+      await copyBtn?.props.onClick?.();
+      await exportCsv?.props.onClick?.();
+      expect(copyCalls).toEqual([]);
+      expect(exportCalls).toEqual([]);
+
+      const expectedStatus = {
+        running: '正在推算 40%，已得 0 只',
+        error: '请缩小范围或收紧筛选条件。',
+        cancelled: '已取消，仅列出已得部分',
+        submitError: '生成失败：后端拒绝',
+      }[outcome];
+      expect(statusText).toBe(expectedStatus);
+    },
+  );
+
+  // R.4：连续发起两次查询且旧请求的 static.page、static.find 与 static.progress 乱序晚到，
+  // 绝不能覆盖新查询 B 的表格、选中项、页码、状态或复制/导出目标。
+  it.each(['resolve', 'reject'] as const)('连续两次查询与乱序回执（旧请求迟到 %s）不得污染新查询状态', async (lateMode) => {
+    const rowA = staticRow(10, 'AAAAAAAA', 'EC00000A', 493);
+    const rowB = staticRow(20, 'BBBBBBBB', 'EC00000B', 493);
+    let resolveLatePage!: (v: unknown) => void;
+    let rejectLatePage!: (e: Error) => void;
+    let resolveLateFind!: (v: unknown) => void;
+    let rejectLateFind!: (e: Error) => void;
+    let pageCallsA = 0;
+    const copyCalls: unknown[] = [];
+    const exportCalls: unknown[] = [];
+    let genCount = 0;
+    const put = (jobId: string, patch: Partial<Extract<import('../contract/types').BackendEvent, { type: 'static.progress' }>>) => {
+      wire.state = {
+        ...wire.state,
+        staticProgress: {
+          ...wire.state.staticProgress,
+          [jobId]: { type: 'static.progress', jobId, scanned: 100, range: 100, matched: 1, done: true, ...patch },
+        },
+      };
+    };
     wire.state = { ...wire.state, saves: { ...DEFAULT_SAVES }, staticProgress: {} };
     wire.request.mockImplementation(async (command, payload) => {
-      if (command === 'static.page') return { jobId: payload.jobId, total: 3, rows: [] };
-      if (command === 'static.generate') { const job = { id: `${seed}-${jobs.length}`, seed1: payload.query.seed1, done: false, cancelled: false }; jobs.push(job); put(job); return { jobId: job.id }; }
-      if (command === 'static.cancel') {
-        if (refuse) throw new Error('网关没有响应');
-        const job = jobs.find((item) => item.id === payload.jobId)!;
-        if (!job.done) { job.done = job.cancelled = true; put(job); }
+      if (command === 'static.generate') {
+        genCount += 1;
+        const jobId = genCount === 1 ? 'ord-A' : 'ord-B';
+        put(jobId, { matched: 1, done: true });
+        return { jobId };
       }
+      if (command === 'static.page') {
+        if (payload.jobId === 'ord-A' && payload.findPrefix) {
+          return new Promise((resolve, reject) => { resolveLateFind = resolve; rejectLateFind = reject; });
+        }
+        if (payload.jobId === 'ord-A') {
+          pageCallsA += 1;
+          if (pageCallsA === 1) return { jobId: 'ord-A', total: 1, scanned: 100, offset: 0, rows: [rowA] };
+          return new Promise((resolve, reject) => { resolveLatePage = resolve; rejectLatePage = reject; });
+        }
+        return { jobId: 'ord-B', total: 1, scanned: 100, offset: 0, rows: [rowB] };
+      }
+      if (command === 'static.copy') { copyCalls.push(payload); return { rows: 1 }; }
+      if (command === 'static.export') { exportCalls.push(payload); return { path: 'b.csv', rows: 1 }; }
+      throw new Error(`未预期的请求 ${command}`);
     });
+
     const render = mount(StaticPage);
     const byId = (id: string) => nodes(render()).find((node) => node.props['data-testid'] === id)!;
-    const status = () => byId('static-status');
-    const type = (value: string) => byId('seed1').props.onChange({ target: { value } });
-    const settle = async () => { for (let i = 0; i < 8; i += 1) { render(); await flush(); } };
-    let seed1 = '1';
+    const settle = async () => { for (let i = 0; i < 6; i += 1) { render(); await flush(); } };
     byId('seed0').props.onChange({ target: { value: 'A' } });
-    type(seed1);
-    let failed = false;
-    // 种子 0 重放原反例：生成并完成 A，改条件后生成 B，取消先失败一次，再取消成功。
-    const script = [0, 1, 2, 0, 3, 4];
-    for (let round = 0; round < (seed ? 90 : script.length); round += 1) {
-      const op = seed ? n(5) : script[round], last = jobs.at(-1), ctx = `第 ${round} 步 操作 ${op}`;
-      if (op === 0) { refuse = false; failed = false; await byId('generate').props.onClick(); }
-      if (op === 1 && last && !last.done) { last.done = true; put(last); }
-      if (op === 2) { seed1 = String(1 + n(3)); if (!seed) seed1 = '2'; type(seed1); }
-      if (op >= 3 && last && !last.done) {
-        refuse = op === 3;
+    byId('seed1').props.onChange({ target: { value: '1' } });
+    await byId('generate')!.props.onClick();
+    await settle();
+    expect(text(byId('static-table'))).toContain('AAAAAAAA');
+
+    // 在 A 上触发一次尚未返回的查找和一次尚未返回的排序分页请求。
+    const findBox = nodes(render()).find((node) => node.props.label === '查找 Adv、PID 或 EC')!;
+    findBox.props.onChange('EC');
+    render();
+    const pendingFind = nodes(render()).find((node) => node.props.label === '查找 Adv、PID 或 EC')!.props.onFind();
+    button(render(), '总和')!.props.onClick();
+    render();
+
+    // 未等 A 的查找与分页返回，立刻改条件发起查询 B 并完成。
+    byId('seed1').props.onChange({ target: { value: '2' } });
+    await byId('generate').props.onClick();
+    await settle();
+    expect(text(byId('static-table'))).toContain('BBBBBBBB');
+
+    // 迟到的 A 的 static.page、static.find 与 static.progress 乱序抵达。
+    if (lateMode === 'resolve') {
+      resolveLatePage({ jobId: 'ord-A', total: 500, scanned: 100, offset: 0, rows: [rowA] });
+      resolveLateFind({ jobId: 'ord-A', total: 500, scanned: 100, offset: 0, rows: [], foundIndex: 405 });
+    } else {
+      rejectLatePage(new Error('旧分页失败'));
+      rejectLateFind(new Error('旧查找失败'));
+    }
+    await pendingFind;
+    put('ord-A', { matched: 99, error: '旧作业迟到报错', done: true });
+    await settle();
+
+    // B 的展示、选中标本、状态及复制/导出均不受 A 的迟到回执影响。
+    expect(text(byId('static-table'))).toContain('BBBBBBBB');
+    expect(text(byId('static-table'))).not.toContain('AAAAAAAA');
+    expect(nodes(render()).find((node) => node.props.testId === 'static-one')?.props.row?.pid).toBe('BBBBBBBB');
+    const statusText = text(nodes(byId('static-status')).find((node) => node.props.className === 't'));
+    expect(statusText).toBe('候选已生成');
+    await button(render(), '复制全部')!.props.onClick();
+    await byId('export-csv').props.onClick();
+    expect(copyCalls).toEqual([{ jobId: 'ord-B', adv: undefined }]);
+    expect(exportCalls).toEqual([expect.objectContaining({ jobId: 'ord-B', format: 'csv' })]);
+  });
+
+  // R.1 / R.4：状态优先级与结果-条件绑定属性测试。
+  // 覆盖多组条件（seed1、species、extraAdv、shiny）、运行中改条件、取消失败、失败、取消、提交失败等操作序列。
+  it.each([0, 13, 77, 20261227])('属性：页面结果、选中项、复制导出与状态始终与所绑定查询一致 seed=%i', async (seed) => {
+    vi.stubGlobal('document', new EventTarget());
+    let x = seed;
+    const n = (max: number) => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return (x >>> 8) % max; };
+    type Job = { id: string; tag: string; condKey: string; done: boolean; cancelled: boolean; error?: string };
+    const jobs: Job[] = [];
+    let refuseCancel = false;
+    let refuseSubmit = false;
+    let submitFailed = false;
+    const put = (job: Job) => {
+      wire.state = {
+        ...wire.state,
+        staticProgress: {
+          ...wire.state.staticProgress,
+          [job.id]: {
+            type: 'static.progress', jobId: job.id, scanned: 50, range: 100, matched: job.error ? 0 : 3,
+            done: job.done, cancelled: job.cancelled, error: job.error,
+          },
+        },
+      };
+    };
+    const copyTargets: string[] = [];
+    const exportTargets: string[] = [];
+    wire.state = { ...wire.state, saves: { ...DEFAULT_SAVES }, staticProgress: {} };
+    wire.request.mockImplementation(async (command, payload) => {
+      if (command === 'static.page') {
+        const job = jobs.find((item) => item.id === payload.jobId);
+        if (!job || !job.done || job.cancelled || job.error) return { jobId: payload.jobId, total: 0, scanned: 50, offset: 0, rows: [] };
+        return { jobId: job.id, total: 3, scanned: 100, offset: 0, rows: [staticRow(100, job.tag, `EC${job.tag}`, 493)] };
+      }
+      if (command === 'static.generate') {
+        if (refuseSubmit) throw new Error('提交被拒');
+        const id = `p-${seed}-${jobs.length}`;
+        const tag = `PID${seed}_${jobs.length}`;
+        const condKey = `${payload.query.seed1}|${payload.query.species}|${payload.query.extraAdv}|${payload.query.filter.shiny}`;
+        const job: Job = { id, tag, condKey, done: false, cancelled: false };
+        jobs.push(job);
+        put(job);
+        return { jobId: job.id };
+      }
+      if (command === 'static.cancel') {
+        if (refuseCancel) throw new Error('网关没有响应');
+        const job = jobs.find((item) => item.id === payload.jobId)!;
+        if (!job.done) { job.done = job.cancelled = true; put(job); }
+        return undefined;
+      }
+      if (command === 'static.copy') { copyTargets.push(payload.jobId); return { rows: 3 }; }
+      if (command === 'static.export') { exportTargets.push(payload.jobId); return { path: 'x.csv', rows: 3 }; }
+      throw new Error(`未预期的请求 ${command}`);
+    });
+
+    const render = mount(StaticPage);
+    const byId = (id: string) => nodes(render()).find((node) => node.props['data-testid'] === id);
+    const status = () => byId('static-status')!;
+    const settle = async () => { for (let i = 0; i < 6; i += 1) { render(); await flush(); } };
+
+    let seed1 = '1';
+    let species = 493;
+    let extraAdv = 100000;
+    let shiny: 'any' | 'either' | 'square' = 'any';
+    const currentKey = () => `${seed1.padStart(16, '0')}|${species}|${extraAdv}|${shiny}`;
+
+    byId('seed0')!.props.onChange({ target: { value: 'A' } });
+    byId('seed1')!.props.onChange({ target: { value: seed1 } });
+
+    const editCondition = (which: number) => {
+      if (which === 0) {
+        seed1 = String(1 + (seed ? n(3) : (seed1 === '1' ? 1 : 2)));
+        byId('seed1')!.props.onChange({ target: { value: seed1 } });
+      } else if (which === 1) {
+        species = species === 493 ? 483 : 493;
+        const item = nodes(render()).find((node) => node.props['data-topic'] === 'species' && node.type === 'button')!;
+        item.props.onClick({ detail: 1 });
+        nodes(render()).find((node) => node.props.testId === 'static-species')!.props.onChange(species);
+        byId('stage-done')!.props.onClick();
+      } else if (which === 2) {
+        extraAdv = extraAdv === 100000 ? 200000 : 100000;
+        const item = nodes(render()).find((node) => node.props['data-topic'] === 'range' && node.type === 'button')!;
+        item.props.onClick({ detail: 1 });
+        nodes(render()).find((node) => node.props.id === 'st-extra')!.props.onChange(extraAdv);
+        byId('stage-done')!.props.onClick();
+      } else {
+        shiny = shiny === 'any' ? 'either' : shiny === 'either' ? 'square' : 'any';
+        const item = nodes(render()).find((node) => node.props['data-topic'] === 'filter' && node.type === 'button')!;
+        item.props.onClick({ detail: 1 });
+        nodes(render()).find((node) => node.props.label === '异色')!.props.onChange(shiny);
+        byId('stage-done')!.props.onClick();
+      }
+    };
+
+    let cancelFailed = false;
+    let boundJob: Job | null = null;
+    // 种子 0 重放关键序列：A 生成并完成 → 改条件 → B 生成 → 运行中再改条件 → 取消 B 失败 → 取消 B 成功 → C 生成并失败 → D 提交失败。
+    const script = [0, 1, 3, 0, 3, 4, 5, 0, 2, 6];
+    const rounds = seed ? 60 : script.length;
+    for (let round = 0; round < rounds; round += 1) {
+      const op = seed ? n(7) : script[round];
+      const ctx = `第 ${round} 步 操作 ${op}`;
+      if (op === 0) {
+        refuseCancel = false;
+        refuseSubmit = false;
+        cancelFailed = false;
+        submitFailed = false;
+        await byId('generate')!.props.onClick();
+        boundJob = jobs.at(-1) ?? null;
+      } else if (op === 1 && boundJob && !boundJob.done) {
+        boundJob.done = true;
+        cancelFailed = false;
+        put(boundJob);
+      } else if (op === 2 && boundJob && !boundJob.done) {
+        boundJob.done = true;
+        boundJob.error = '推算发生错误';
+        cancelFailed = false;
+        put(boundJob);
+      } else if (op === 3) {
+        editCondition(seed ? n(4) : (round === 2 ? 0 : 1));
+      } else if ((op === 4 || op === 5) && boundJob && !boundJob.done) {
+        refuseCancel = op === 4;
         await button(status(), '取消')!.props.onClick();
-        failed = refuse;
+        cancelFailed = refuseCancel;
+      } else if (op === 6) {
+        refuseCancel = false;
+        refuseSubmit = true;
+        cancelFailed = false;
+        await byId('generate')!.props.onClick();
+        submitFailed = true;
+        boundJob = null;
+        refuseSubmit = false;
       }
       await settle();
-      const now = jobs.at(-1);
-      if (!now) continue;
-      const shown = [...jobs].reverse().find((job) => job.done && !job.cancelled) ?? now;
-      const want = !now.done ? failed ? '取消失败：网关没有响应' : '正在推算 50%，已得 3 只'
-        : shown.seed1 !== seed1.padStart(16, '0') ? '条件已变更，请重新生成' : shown.cancelled ? '已取消，仅列出已得部分' : '候选已生成';
-      expect(text(nodes(status()).find((node) => node.props.className === 't')), ctx).toBe(want);
-      // 失败后推算仍在继续，须能再次取消。
-      expect(!!button(status(), '取消'), ctx).toBe(!now.done);
+
+      const tree = render();
+      const tableNode = nodes(tree).find((node) => node.props['data-testid'] === 'static-table');
+      const tbodyNode = tableNode ? nodes(tableNode).find((node) => node.type === 'tbody') : undefined;
+      const tableText = tbodyNode ? text(tbodyNode) : '';
+      const specimen = nodes(tree).find((node) => node.props.testId === 'static-one');
+      const statusText = text(nodes(status()).find((node) => node.props.className === 't'));
+      const copyBtn = button(tree, '复制全部');
+      const exportBtn = nodes(tree).find((node) => node.props['data-testid'] === 'export-csv');
+
+      if (submitFailed) {
+        expect(statusText, ctx).toBe('生成失败：提交被拒');
+        expect(tableText, ctx).toBe('');
+        expect(specimen, ctx).toBeUndefined();
+        expect(copyBtn, ctx).toBeUndefined();
+        expect(exportBtn, ctx).toBeUndefined();
+        continue;
+      }
+      if (!boundJob) continue;
+
+      const stale = boundJob.condKey !== currentKey();
+      const completedOk = boundJob.done && !boundJob.cancelled && !boundJob.error;
+
+      // 任何历史作业的行都绝不能出现在当前表格或标本中。
+      for (const old of jobs) {
+        if (old.id !== boundJob.id) {
+          expect(tableText, `${ctx} 不得包含旧作业 ${old.id}`).not.toContain(old.tag);
+          expect(specimen?.props.row?.pid, `${ctx} 标本不得属于旧作业 ${old.id}`).not.toBe(old.tag);
+        }
+      }
+
+      if (completedOk) {
+        expect(tableText, ctx).toContain(boundJob.tag);
+        expect(specimen?.props.row?.pid, ctx).toBe(boundJob.tag);
+        expect(copyBtn?.props.disabled, ctx).toBe(false);
+        expect(exportBtn?.props.disabled, ctx).toBe(false);
+        copyTargets.length = 0;
+        exportTargets.length = 0;
+        await copyBtn!.props.onClick();
+        await exportBtn!.props.onClick();
+        expect(copyTargets, ctx).toEqual([boundJob.id]);
+        expect(exportTargets, ctx).toEqual([boundJob.id]);
+      } else {
+        expect(tableText, ctx).not.toContain('PID');
+        expect(specimen, ctx).toBeUndefined();
+        if (copyBtn) expect(copyBtn.props.disabled, ctx).toBe(true);
+        if (exportBtn) expect(exportBtn.props.disabled, ctx).toBe(true);
+      }
+
+      if (!boundJob.done) {
+        if (cancelFailed) expect(statusText, ctx).toBe('取消失败：网关没有响应');
+        else if (stale) expect(statusText, ctx).toContain('条件已变更');
+        else expect(statusText, ctx).toBe('正在推算 50%，已得 3 只');
+        expect(!!button(status(), '取消'), ctx).toBe(true);
+      } else {
+        expect(!!button(status(), '取消'), ctx).toBe(false);
+        if (boundJob.error) expect(statusText, ctx).toBe(boundJob.error);
+        else if (stale) expect(statusText, ctx).toBe('条件已变更，请重新生成');
+        else if (boundJob.cancelled) expect(statusText, ctx).toBe('已取消，仅列出已得部分');
+        else expect(statusText, ctx).toBe('候选已生成');
+      }
     }
   });
 

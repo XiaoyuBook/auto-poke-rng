@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import reference from '../../../crates/frlg_rng/tests/fixtures/planner-reference.json';
 import planner from '../../../crates/frlg_rng/src/planner.rs?raw';
+import seedMode from '../../../crates/frlg_rng/src/seed_mode.rs?raw';
 import target from '../../../crates/frlg_rng/src/target.rs?raw';
 import project from '../../../crates/frlg_automation/src/project.rs?raw';
 import grass from '../../../crates/frlg_automation/src/grass.rs?raw';
@@ -68,6 +69,22 @@ describe('火叶说明的界面用语', () => {
       expect(sources, text).toContain(text);
       expect(frlgSay(text), text).not.toBe(text);
       expect(frlgSay(text), text).not.toMatch(INTERNAL);
+    }
+  });
+
+  it('后端无效指定 Seed 原文如实改写为 1 至 4 位十六进制（可带 0x 前缀）', () => {
+    const expected = '初始 Seed 须为 1 至 4 位十六进制数（可带 0x 前缀），范围 0000 至 FFFF。';
+    const cases: Array<[string, string]> = [
+      ['指定 Seed 必须是十六进制数', planner],
+      ['指定 Seed 必须在 0000-FFFF 范围内', planner],
+      ['指定 Seed 必须是 0000-FFFF 的十六进制数', seedMode],
+    ];
+    for (const [raw, source] of cases) {
+      expect(source, raw).toContain(raw);
+      const said = frlgSay(raw);
+      expect(said, raw).toBe(expected);
+      expect(said, raw).not.toContain('四位十六进制数');
+      expect(said, raw).not.toMatch(INTERNAL);
     }
   });
 
