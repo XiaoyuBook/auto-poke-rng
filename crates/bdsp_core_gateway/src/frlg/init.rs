@@ -842,31 +842,11 @@ fn recorded_package_and_frames() {
         eprintln!("缺少 FRLG_INIT_FIXTURES，跳过实录素材回放");
         return;
     };
-    let mut bundle = frlg_automation::package::load_bundle(&dir.join("pkg"), "main.ecs").unwrap();
-    let mut main = bundle.main.text().replace("\r\n", "\n");
-    let probe = frlg_automation::project::split_initialization(&mut main).unwrap();
-    assert!(main.contains("$第0轮游戏设置检查 = 0"));
-    assert!(
-        probe.contains("手动登记")
-            && !probe.contains("自动登记")
-            && !probe.contains("切换快捷登记")
-    );
-    assert!(!main.contains("    WAIT 10000\n"));
-    bundle.main.replace_text(&main);
-    compile_bundle(&bundle).unwrap();
-    let temp = tempfile::tempdir().unwrap();
-    let gateway = CoreGateway::new(crate::GatewayOptions::new(
-        temp.path(),
-        temp.path().join("scripts"),
-    ))
-    .unwrap();
-    assert_eq!(
-        verify(&gateway, &mut bundle, probe.clone(), None).unwrap(),
-        1
-    );
-    let invalid = probe.replace("$目标Seed = \"7422\"", "$目标Seed = \"ZZZZ\"");
-    assert!(verify(&gateway, &mut bundle, invalid, None).is_err());
-    let templates = templates(&bundle).unwrap();
+    let images = super::images::Images::embedded().unwrap();
+    let templates: Templates = vision::labels()
+        .map(|key| Ok((key, images.template(key)?)))
+        .collect::<Result<_, String>>()
+        .unwrap();
     // 直采和预览逐帧核对地图，包括地名遮挡、淡入、开菜单、滚动等相邻反例。
     let check_map = |source: &str, i: usize, gray: &[u8], expected: bool| {
         for shift in [-1, 0, 1] {

@@ -232,8 +232,8 @@ fn installed_package_runs_on_the_script_runtime_until_stopped() {
     core.shutdown_drain().unwrap();
 }
 
-/// FR-01：0.0.3 包中全部方法 14 标签回贴到 1080p 黑底帧，本标签与普通／闪光配对标签的分数
-/// 和原版 `label_matcher.py`（OpenCV 4.12）逐个一致。夹具只含分数，标签图像来自用户安装的脚本包。
+/// FR-01：内置识图库中全部方法 14 精灵标签回贴到 1080p 黑底帧，本标签与普通／闪光配对标签的分数
+/// 和原版 `label_matcher.py`（OpenCV 4.12）逐个一致；不依赖外部脚本包。
 #[test]
 fn installed_method_14_labels_score_like_the_original_matcher() {
     use base64::{Engine, engine::general_purpose::STANDARD};
@@ -243,36 +243,54 @@ fn installed_method_14_labels_score_like_the_original_matcher() {
     use video_hub::{FrameHub, LatestFrameHub, PixelFormat, PlaneLayout, RawFrame};
     use vision_ops::{image_label::LabelDialect, pixel::decode_image};
 
-    let Some(package) = std::env::var_os("FRLG_SCRIPT_PACKAGE") else {
-        eprintln!("未设置 FRLG_SCRIPT_PACKAGE，跳过方法 14 标签对拍");
-        return;
-    };
     let fixture: Value =
         serde_json::from_str(include_str!("fixtures/frlg-method14-original.json")).unwrap();
-    let dir = PathBuf::from(package).join("ImgLabel");
     let mut labels = BTreeMap::new();
-    for row in fixture["rows"].as_array().unwrap() {
-        let name = row["label"].as_str().unwrap();
-        let mut label = ImageLabel::read(dir.join(format!("{name}.IL"))).unwrap();
-        label.name = name.to_owned();
-        labels.insert(name.to_owned(), label);
+    for item in frlg_automation::builtin_images::builtin_labels() {
+        if item.method != 14 {
+            continue;
+        }
+        let [rx, ry, rw, rh] = item.area;
+        labels.insert(
+            item.name.to_owned(),
+            ImageLabel {
+                name: item.name.to_owned(),
+                search_method: item.method,
+                image_base64: STANDARD.encode(item.bytes),
+                range_x: rx,
+                range_y: ry,
+                range_width: rw,
+                range_height: rh,
+                target_x: rx,
+                target_y: ry,
+                target_width: rw,
+                target_height: rh,
+                extra: Default::default(),
+            },
+        );
     }
     let hub = LatestFrameHub::new(NonZeroUsize::MIN);
     let at = ScriptLocation {
-        file: "lib/20.ecs".into(),
+        file: "builtin".into(),
         line: 1,
     };
     let (mut checked, mut swapped) = (0, 0);
     for (index, row) in fixture["rows"].as_array().unwrap().iter().enumerate() {
         let name = row["label"].as_str().unwrap();
-        let label = &labels[name];
+        let Some(label) = labels.get(name) else {
+            continue;
+        };
         let template = decode_image(&STANDARD.decode(&label.image_base64).unwrap()).unwrap();
-        // 原图连同透明处的颜色一起贴回，其余为黑色。
+        // 原图连同透明处的颜色一起回贴到搜索框居中位置（原版 target 相对 range 缩进 1 px），其余为黑色。
+        let paste_x = label.range_x as usize
+            + (label.range_width as usize).saturating_sub(template.width() as usize) / 2;
+        let paste_y = label.range_y as usize
+            + (label.range_height as usize).saturating_sub(template.height() as usize) / 2;
         let mut bytes = vec![0u8; 1920 * 1080 * 4];
         bytes.chunks_exact_mut(4).for_each(|p| p[3] = 255);
         for y in 0..template.height() as usize {
             for x in 0..template.width() as usize {
-                let s = ((label.target_y as usize + y) * 1920 + label.target_x as usize + x) * 4;
+                let s = ((paste_y + y) * 1920 + paste_x + x) * 4;
                 let t = (y * template.width() as usize + x) * 4;
                 bytes[s..s + 3].copy_from_slice(&template.bytes()[t..t + 3]);
             }
@@ -303,7 +321,9 @@ fn installed_method_14_labels_score_like_the_original_matcher() {
             "{name}: {own} 对原版 {expected}"
         );
         checked += 1;
-        if let Some(pair) = row["pair"].as_str() {
+        if let Some(pair) = row["pair"].as_str()
+            && labels.contains_key(pair)
+        {
             let score = evaluator.evaluate(pair, &at).unwrap();
             let expected = row["pair_score"].as_f64().unwrap();
             assert!(
@@ -316,8 +336,8 @@ fn installed_method_14_labels_score_like_the_original_matcher() {
         let mut classic = VisionLabelEvaluator::new(&hub, hub.generation(), &labels);
         assert_eq!(classic.evaluate(name, &at).unwrap(), 0);
     }
-    assert_eq!(checked, 354);
-    assert!(swapped > 300, "配对标签 {swapped}");
+    assert_eq!(checked, 276, "内置 138 物种普通/闪光共 276 张方法 14 标签应全部核对");
+    assert_eq!(swapped, 276, "276 张精灵图均有对应普通/闪光配对");
 }
 
 /// FR-01：原版 20 号库的名称确认与判闪函数在回贴的普通／闪光大嘴蝠帧上走对分支：
@@ -686,7 +706,8 @@ fn installed_package_check_and_run_share_one_compatibility_rule() {
     core.shutdown_drain().unwrap();
 }
 
-/// FR-04：下限 0 时自动方案选出 19 帧，启动在首键前以具体原因拒绝；默认下限 3000 与原版一致选 F478 / 32325 / 模式 2。
+/// FR-04：下限 0 时自动方案选出 19 帧，原生启动在首键前以具体原因拒绝低于反查下界 100 的方案；
+/// 默认下限 3000 与原版一致选 F478 / 32325 / 模式 2。
 #[test]
 fn low_advance_plans_are_rejected_before_the_first_key() {
     let dir = Temp::new();
@@ -707,7 +728,6 @@ fn low_advance_plans_are_rejected_before_the_first_key() {
         (&json!("06FF"), &json!(19), &json!(8)),
         "{low}"
     );
-    // 路线本身可启动；所选脚本包能否执行由 `frlg.eligibility` 另行给出（见下方）。
     assert_eq!(low["runSupport"]["canRun"], true, "{low}");
     let default = request(&core, "frlg.plan", json!({"request": mewtwo(3000)}));
     assert_eq!(
@@ -719,7 +739,6 @@ fn low_advance_plans_are_rejected_before_the_first_key() {
         (&json!("F478"), &json!(32325), &json!(2)),
         "{default}"
     );
-    let (package, _) = package_or_synthetic(&dir.0);
     request(
         &core,
         "devices.connectEasyCon",
@@ -730,46 +749,53 @@ fn low_advance_plans_are_rejected_before_the_first_key() {
         "devices.connectVideo",
         json!({"api":"auto", "device":SYNTHETIC_VIDEO_ID}),
     );
-    let package = package.display().to_string();
-    for entry in ["formal", "timeline"] {
-        // 运行资格与启动用同一判定，页面据此在点击前显示原因。
-        let eligibility = request(
-            &core,
-            "frlg.eligibility",
-            json!({"packageDir": package, "entry": entry, "request": mewtwo(0), "planId": low["planId"]}),
-        );
-        assert_eq!(eligibility["canRun"], false, "{eligibility}");
-        assert_eq!(eligibility["code"], "PROJECT_FAILED", "{eligibility}");
-        assert!(
-            eligibility["reason"]
-                .as_str()
-                .unwrap()
-                .contains("目标帧数 19 小于 100"),
-            "{eligibility}"
-        );
-        let fine = request(
-            &core,
-            "frlg.eligibility",
-            json!({"packageDir": package, "entry": entry, "request": mewtwo(3000), "planId": default["planId"]}),
-        );
-        assert_eq!(fine, json!({"canRun": true, "reason": null}));
-        let error = core
-            .request(
-                "frlg.run",
-                json!({"packageDir": package, "entry": entry, "request": mewtwo(0), "planId": low["planId"]}),
-            )
-            .expect_err(entry);
-        let wire = serde_json::to_value(&error).unwrap();
-        assert_eq!(wire["code"], "PROJECT_FAILED", "{wire}");
-        assert!(
-            wire["message"]
-                .as_str()
-                .unwrap()
-                .contains("目标帧数 19 小于 100"),
-            "{wire}"
-        );
-    }
-    let runs = dir.0.join("frlg").join("runs");
+    // 原生校准同样在首键前以同一判定拒绝低于反查下界 100 的目标帧。
+    let native_req = |advances: i64| {
+        json!({
+            "game": "fr_nx2", "sid": 38448, "method": "All Wild Methods",
+            "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
+            "minAdvances": 0, "directMode": true, "directSeed": "7422",
+            "directAdvances": advances,
+        })
+    };
+    let low_native = request(&core, "frlg.plan", json!({"request": native_req(19)}));
+    let ok_native = request(&core, "frlg.plan", json!({"request": native_req(25296)}));
+    let eligibility = request(
+        &core,
+        "frlg.eligibility",
+        json!({"packageDir": "", "nativeCalibration": true, "request": native_req(19), "planId": low_native["planId"]}),
+    );
+    assert_eq!(eligibility["canRun"], false, "{eligibility}");
+    assert_eq!(eligibility["code"], "PROJECT_FAILED", "{eligibility}");
+    assert!(
+        eligibility["reason"]
+            .as_str()
+            .unwrap()
+            .contains("目标帧低于反查下界 100"),
+        "{eligibility}"
+    );
+    let fine = request(
+        &core,
+        "frlg.eligibility",
+        json!({"packageDir": "", "nativeCalibration": true, "request": native_req(25296), "planId": ok_native["planId"]}),
+    );
+    assert_eq!(fine, json!({"canRun": true, "reason": null}));
+    let error = core
+        .request(
+            "frlg.run",
+            json!({"packageDir": "", "nativeCalibration": true, "request": native_req(19), "planId": low_native["planId"]}),
+        )
+        .expect_err("低于 100 帧必须拒绝");
+    let wire = serde_json::to_value(&error).unwrap();
+    assert_eq!(wire["code"], "PROJECT_FAILED", "{wire}");
+    assert!(
+        wire["message"]
+            .as_str()
+            .unwrap()
+            .contains("目标帧低于反查下界 100"),
+        "{wire}"
+    );
+    let runs = dir.0.join("frlg").join("native-runs");
     assert!(!runs.exists() || fs::read_dir(&runs).unwrap().next().is_none());
     let presses = request(&core, "logs.query", json!({"sources":["easycon"]}));
     assert!(
@@ -787,22 +813,20 @@ fn low_advance_plans_are_rejected_before_the_first_key() {
 fn runs_use_the_searched_plan_by_id() {
     let dir = Temp::new();
     let core = gateway_with_easycon(&dir);
-    let bulbasaur = json!({"game":"fr_nx","tid":0,"sid":38448,"method":"Static 1",
-        "category":"Starter","pokemon":"Bulbasaur","minAdvances":3000,"maxAdvances":100000});
-    let plan = request(&core, "frlg.plan", json!({"request": bulbasaur}));
-    assert_eq!(plan["initial_seed"]["seed"], "7422", "{plan}");
-    assert_eq!(plan["initial_seed"]["advances"], 25359);
-    assert_eq!(plan["target"]["pid"], "EE2F781E");
+    let native_golbat = json!({
+        "game": "fr_nx2", "tid": 0, "sid": 38448, "method": "All Wild Methods",
+        "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
+        "minAdvances": 3000, "maxAdvances": 100000,
+    });
+    let plan = request(&core, "frlg.plan", json!({"request": native_golbat}));
     let id = plan["planId"].as_u64().unwrap();
-    let empty = dir.0.join("empty");
-    fs::create_dir_all(&empty).unwrap();
-    let mut changed = bulbasaur.clone();
+    let mut changed = native_golbat.clone();
     changed["sid"] = json!(38449);
     assert_eq!(
         error_code(
             &core,
             "frlg.run",
-            json!({"packageDir": empty.display().to_string(), "request": changed, "planId": id})
+            json!({"packageDir": "", "nativeCalibration": true, "request": changed, "planId": id})
         ),
         "PLAN_STALE"
     );
@@ -810,20 +834,10 @@ fn runs_use_the_searched_plan_by_id() {
         error_code(
             &core,
             "frlg.run",
-            json!({"packageDir": empty.display().to_string(), "request": bulbasaur, "planId": id + 99})
+            json!({"packageDir": "", "nativeCalibration": true, "request": native_golbat, "planId": id + 99})
         ),
         "PLAN_EXPIRED"
     );
-    // 编号有效时进入后续检查（这里是空目录）。
-    assert_eq!(
-        error_code(
-            &core,
-            "frlg.run",
-            json!({"packageDir": empty.display().to_string(), "request": bulbasaur, "planId": id})
-        ),
-        "PACKAGE_INVALID"
-    );
-    let (package, _) = package_or_synthetic(&dir.0);
     let rx = core.subscribe_events();
     request(
         &core,
@@ -833,8 +847,7 @@ fn runs_use_the_searched_plan_by_id() {
     let started = request(
         &core,
         "frlg.run",
-        json!({"packageDir": package.display().to_string(),
-               "request": bulbasaur, "planId": id}),
+        json!({"packageDir": "", "nativeCalibration": true, "request": native_golbat, "planId": id}),
     );
     request(&core, "scripts.stop", json!({}));
     wait_for(&rx, |event| {
@@ -842,7 +855,7 @@ fn runs_use_the_searched_plan_by_id() {
             && (event["state"]["status"] == "idle" || event["state"]["status"] == "error")
     });
     let project = PathBuf::from(started["project"].as_str().unwrap());
-    let manifest: Value =
+    let saved_plan: Value =
         serde_json::from_str(&fs::read_to_string(project.join("plan.json")).unwrap()).unwrap();
     for (field, value) in [
         ("pid", plan["target"]["pid"].clone()),
@@ -851,10 +864,9 @@ fn runs_use_the_searched_plan_by_id() {
     ] {
         // FR-45：键名写错时两边都是 null，断言形同虚设；先确认搜索结果里真有这一项。
         assert!(!value.is_null(), "{field}");
-        assert_eq!(manifest["plan"]["target"][field], value, "{field}");
+        assert_eq!(saved_plan["target"][field], value, "{field}");
     }
-    assert_eq!(manifest["plan"]["target"]["pid"], "EE2F781E");
-    assert_eq!(manifest["plan"]["initial_seed"], plan["initial_seed"]);
+    assert_eq!(saved_plan["initial_seed"], plan["initial_seed"]);
     assert_eq!(started["plan"]["target"], plan["target"]);
     core.shutdown_drain().unwrap();
 }
@@ -1519,84 +1531,60 @@ fn fr64_mt_ember_stairs_plan_and_real_package_encounters_align() {
     assert_eq!(b2f_stairs_plan["target"], b2f_plan["target"]);
     assert_eq!(b2f_stairs_plan["initial_seed"], b2f_plan["initial_seed"]);
 
-    // 2. 当环境提供真实 0.0.3 脚本包时，直接解析 10 号库分支对应的 RETURN 编码，再与 26 号库对拍火红/叶绿全部 12+5 槽位。
-    if let Some(pkg) = std::env::var_os("FRLG_SCRIPT_PACKAGE") {
-        let pkg = PathBuf::from(pkg);
-        let loc_src = fs::read_to_string(pkg.join("lib").join("10_输入_遭遇地点.ecs")).unwrap();
-        let loc_lines: Vec<&str> = loc_src.lines().map(str::trim).collect();
-        let parse_loc_return = |zh_name: &str| -> u32 {
-            let needle = format!("$宝可梦遭遇地点 == \"{zh_name}\"");
-            let pos = loc_lines
-                .iter()
-                .position(|line| line.contains(&needle))
-                .unwrap_or_else(|| panic!("10 号库缺少地点分支 {zh_name}"));
-            let ret_line = loc_lines[pos + 1..]
-                .iter()
-                .find(|line| !line.is_empty() && !line.starts_with('#'))
-                .unwrap_or_else(|| panic!("10 号库 {zh_name} 分支后缺少 RETURN"));
-            ret_line
-                .strip_prefix("RETURN ")
-                .unwrap_or_else(|| panic!("10 号库 {zh_name} 分支期望 RETURN，实际：{ret_line}"))
-                .trim()
-                .parse::<u32>()
-                .unwrap_or_else(|e| panic!("10 号库 {zh_name} 返回码非整数（{ret_line}）：{e}"))
-        };
-        let b1f_code = parse_loc_return("灯火山（红宝石之路）B1F");
-        let b1f_stairs_code = parse_loc_return("灯火山（红宝石之路）B1F楼梯");
-        let b2f_code = parse_loc_return("灯火山（红宝石之路）B2F");
-        let b2f_stairs_code = parse_loc_return("灯火山（红宝石之路）B2F楼梯");
-        assert_eq!((b1f_code, b1f_stairs_code), (111, 111));
-        assert_eq!((b2f_code, b2f_stairs_code), (112, 112));
-        let enc_src = fs::read_to_string(pkg.join("lib").join("26_数据_野生遇敌槽.ecs")).unwrap();
-        let parse_array = |name: &str| -> Vec<u32> {
-            let prefix = format!("${name} = [");
-            let line = enc_src
-                .lines()
-                .find(|l| l.starts_with(&prefix))
-                .unwrap_or_else(|| panic!("缺少数组 {name}"));
-            let inner = line
-                .strip_prefix(&prefix)
-                .unwrap()
-                .trim_end()
-                .strip_suffix(']')
-                .unwrap();
-            inner
-                .split(',')
-                .filter(|s| !s.trim().is_empty())
-                .map(|s| s.trim().parse::<u32>().unwrap())
-                .collect()
-        };
-        let keys = parse_array("野生遇敌表键");
-        let mut packed = Vec::new();
-        for chunk in 0..=8 {
-            packed.extend(parse_array(&format!("野生遇敌槽打包表{chunk}")));
-        }
-        for (game, game_code) in [("fr_nx", 1u32), ("lg_nx", 2u32)] {
-            for (category, method_code, expected_slots) in [("Grass", 101u32, 12usize), ("RockSmash", 103u32, 5usize)] {
-                for (location, loc_code) in [
-                    ("Mt Ember Ruby Path B1F", b1f_code),
-                    ("Mt Ember Ruby Path B1F Stairs", b1f_stairs_code),
-                    ("Mt Ember Ruby Path B2F", b2f_code),
-                    ("Mt Ember Ruby Path B2F Stairs", b2f_stairs_code),
-                ] {
-                    let key = (game_code * 256 + method_code) * 256 + loc_code;
-                    let table_idx = keys
-                        .iter()
-                        .position(|&k| k == key)
-                        .unwrap_or_else(|| panic!("0.0.3 缺少遇敌表键 {key} ({game} {category} {location})"));
-                    let rust_enc = frlg_rng::data::encounter(location, category, game).unwrap();
-                    assert_eq!(rust_enc.slots.len(), expected_slots);
-                    for (slot_idx, slot) in rust_enc.slots.iter().enumerate() {
-                        let raw = packed[table_idx * 12 + slot_idx];
-                        let ecs_species = (raw & 511) as u16;
-                        let ecs_min = ((raw >> 9) & 127) as u8;
-                        let ecs_max = (raw >> 16) as u8;
-                        assert_eq!(
-                            (slot.species, slot.min_level, slot.max_level),
-                            (ecs_species, ecs_min, ecs_max),
-                            "0.0.3 对拍不符：{game} {category} {location} slot {slot_idx}"
-                        );
-                    }
+    // 2. 直接读取入库的 0.0.3 遭遇表数据（原 10 号库地点码与 26 号库打包槽位），离线对拍火红/叶绿全部 12+5 槽位。
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/frlg-encounters-0.0.3.json")).unwrap();
+    let loc_code = |zh_name: &str| -> u32 {
+        fixture["location_codes"][zh_name]
+            .as_u64()
+            .unwrap_or_else(|| panic!("遭遇表数据缺少地点码 {zh_name}")) as u32
+    };
+    let b1f_code = loc_code("灯火山（红宝石之路）B1F");
+    let b1f_stairs_code = loc_code("灯火山（红宝石之路）B1F楼梯");
+    let b2f_code = loc_code("灯火山（红宝石之路）B2F");
+    let b2f_stairs_code = loc_code("灯火山（红宝石之路）B2F楼梯");
+    assert_eq!((b1f_code, b1f_stairs_code), (111, 111));
+    assert_eq!((b2f_code, b2f_stairs_code), (112, 112));
+    let keys: Vec<u32> = fixture["keys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_u64().unwrap() as u32)
+        .collect();
+    let packed: Vec<u32> = fixture["packed_slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_u64().unwrap() as u32)
+        .collect();
+    for (game, game_code) in [("fr_nx", 1u32), ("lg_nx", 2u32)] {
+        for (category, method_code, expected_slots) in [
+            ("Grass", 101u32, 12usize),
+            ("RockSmash", 103u32, 5usize),
+        ] {
+            for (location, loc_code) in [
+                ("Mt Ember Ruby Path B1F", b1f_code),
+                ("Mt Ember Ruby Path B1F Stairs", b1f_stairs_code),
+                ("Mt Ember Ruby Path B2F", b2f_code),
+                ("Mt Ember Ruby Path B2F Stairs", b2f_stairs_code),
+            ] {
+                let key = (game_code * 256 + method_code) * 256 + loc_code;
+                let table_idx = keys
+                    .iter()
+                    .position(|&k| k == key)
+                    .unwrap_or_else(|| panic!("0.0.3 缺少遇敌表键 {key} ({game} {category} {location})"));
+                let rust_enc = frlg_rng::data::encounter(location, category, game).unwrap();
+                assert_eq!(rust_enc.slots.len(), expected_slots);
+                for (slot_idx, slot) in rust_enc.slots.iter().enumerate() {
+                    let raw = packed[table_idx * 12 + slot_idx];
+                    let ecs_species = (raw & 511) as u16;
+                    let ecs_min = ((raw >> 9) & 127) as u8;
+                    let ecs_max = (raw >> 16) as u8;
+                    assert_eq!(
+                        (slot.species, slot.min_level, slot.max_level),
+                        (ecs_species, ecs_min, ecs_max),
+                        "0.0.3 对拍不符：{game} {category} {location} slot {slot_idx}"
+                    );
                 }
             }
         }

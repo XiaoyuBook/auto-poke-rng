@@ -1639,6 +1639,11 @@ impl CoreGateway {
         prepared: PreparedPlan,
         mode: native::Mode,
     ) -> Result<Value, GatewayError> {
+        #[cfg(test)]
+        if let Some(hook) = self.frlg.read_package_hook.lock().unwrap().take() {
+            hook(self);
+        }
+        ticket.check_alive()?;
         let trial = native::prepare(&prepared)?;
         ticket.check()?;
         let plan = prepared.plan.to_json().map_err(plan_error)?;
@@ -1649,6 +1654,11 @@ impl CoreGateway {
             ecs_assets::atomic_write_bytes(out.join("plan.json"), &bytes)
                 .map_err(GatewayError::from_error)?;
             let (job, hooks) = trial.bind(&out, mode);
+            ticket.check()?;
+            #[cfg(test)]
+            if let Some(hook) = self.frlg.prepared_hook.lock().unwrap().take() {
+                hook(self);
+            }
             ticket.check()?;
             self.start_calibration(job, hooks, ticket)
         })();
@@ -2173,6 +2183,32 @@ mod tests {
             Self { dir, gateway }
         }
 
+        fn native_cmd(&self) -> Value {
+            json!({
+                "packageDir": "",
+                "entry": "formal",
+                "nativeCalibration": true,
+                "request": {
+                    "game": "fr_nx2", "sid": 38448, "method": "All Wild Methods",
+                    "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
+                    "minAdvances": 3000, "directMode": true, "directSeed": "7422",
+                    "directAdvances": 25296,
+                },
+                "options": {},
+            })
+        }
+
+        fn start_native(&self, init: init::Initialization) -> Result<(), GatewayError> {
+            let ticket = self.gateway.begin_frlg_run()?;
+            self.gateway.start_calibration(
+                native::blocked_launch(&self.dir),
+                FrlgRunHooks {
+                    initialization: init,
+                },
+                ticket,
+            )
+        }
+
         fn start(&self, text: &str, hooks: FrlgScriptHooks) -> Result<(), GatewayError> {
             let project = self.dir.join(format!("p{}", crate::wall_ms()));
             fs::create_dir_all(project.join("lib")).unwrap();
@@ -2300,7 +2336,8 @@ mod tests {
                 // 取得租约时的归中已写出，回执尚未返回，停止须能取得会话锁。
                 let slow = serial.block_next_write_completion();
                 std::thread::scope(|scope| {
-                    let pending = scope.spawn(|| rig.start("A 30\n", hooks(false)));
+                    let pending =
+                        scope.spawn(|| rig.start_native(init::unknown_screen_fixture(&rig.dir)));
                     assert!(
                         slow.wait_until_entered(std::time::Instant::now() + Duration::from_secs(5))
                     );
@@ -2311,7 +2348,7 @@ mod tests {
             } else {
                 *rig.gateway.frlg.resubscribe_hook.lock().unwrap() =
                     Some(Box::new(|gateway| gateway.stop_frlg_current()));
-                rig.start("A 30\n", hooks(false))
+                rig.start_native(init::unknown_screen_fixture(&rig.dir))
             };
             assert_eq!(
                 serde_json::to_value(result.unwrap_err()).unwrap()["code"],
@@ -2354,7 +2391,7 @@ mod tests {
                 .unwrap();
             }));
         std::thread::scope(|scope| {
-            let result = scope.spawn(|| rig.start("A 30\n", hooks(false)));
+            let result = scope.spawn(|| rig.start_native(init::unknown_screen_fixture(&rig.dir)));
             let slow = rx.recv_timeout(Duration::from_secs(5)).unwrap();
             assert!(slow.wait_until_entered(std::time::Instant::now() + Duration::from_secs(2)));
             slow.release();
@@ -2381,9 +2418,8 @@ mod tests {
                 + 1000;
             publish_screen(gateway, seq, 1280, 720);
         }));
-        let mut run = hooks(false);
-        run.initialization = Some(init::unknown_screen_fixture(&rig.dir));
-        rig.start("A 30\n", run).unwrap();
+        rig.start_native(init::unknown_screen_fixture(&rig.dir))
+            .unwrap();
         let state = rig.wait_idle();
         assert!(
             state["error"]["message"].as_str().unwrap().contains("超时"),
@@ -2473,9 +2509,8 @@ mod tests {
             publish_screen(&gateway, seq, 1280, 720);
             publish_screen(&gateway, seq + 1, 1920, 1080);
         }));
-        let mut run = hooks(false);
-        run.initialization = Some(init::unknown_screen_fixture(&rig.dir));
-        rig.start("A 30\n", run).unwrap();
+        rig.start_native(init::unknown_screen_fixture(&rig.dir))
+            .unwrap();
         let state = rig.wait_idle();
         assert_eq!(rig.presses(), 0);
         let png =
@@ -2553,9 +2588,8 @@ mod tests {
         *rig.gateway.frlg.init_failure_hook.lock().unwrap() = Some(Box::new(|gateway| {
             gateway.stop_frlg_current();
         }));
-        let mut run = hooks(false);
-        run.initialization = Some(init::unknown_screen_fixture(&rig.dir));
-        rig.start("A 30\n", run).unwrap();
+        rig.start_native(init::unknown_screen_fixture(&rig.dir))
+            .unwrap();
         let state = rig.wait_idle();
         assert_eq!(state["status"], "error", "{state}");
         assert!(
@@ -2577,9 +2611,8 @@ mod tests {
             cancel.wait_cancelled_until(std::time::Instant::now() + Duration::from_secs(5));
             finished.send(cancel.is_cancelled()).unwrap();
         }));
-        let mut run = hooks(false);
-        run.initialization = Some(init::unknown_screen_fixture(&rig.dir));
-        rig.start("A 30\n", run).unwrap();
+        rig.start_native(init::unknown_screen_fixture(&rig.dir))
+            .unwrap();
         ready.recv_timeout(Duration::from_secs(5)).unwrap();
         let deadline = std::time::Instant::now() + Duration::from_secs(2);
         rig.gateway.stop_frlg_current();
@@ -2852,9 +2885,8 @@ mod tests {
     #[test]
     fn initialization_unknown_frame_stops_without_supervision_and_keeps_png() {
         let rig = Rig::new("init-screen", Some(None));
-        let mut run = hooks(false);
-        run.initialization = Some(init::unknown_screen_fixture(&rig.dir));
-        rig.start("A 30\n", run).unwrap();
+        rig.start_native(init::unknown_screen_fixture(&rig.dir))
+            .unwrap();
         let state = rig.wait_idle();
         assert_eq!(state["status"], "error", "{state}");
         assert!(
@@ -2885,7 +2917,7 @@ mod tests {
             ("1080p", Some(None), None),
         ] {
             let rig = Rig::new(name, video);
-            match (rig.start(script, hooks(false)), rejected) {
+            match (rig.gateway.request("frlg.run", rig.native_cmd()), rejected) {
                 (Err(error), Some(reason)) => {
                     let wire = serde_json::to_value(&error).unwrap();
                     assert_eq!(wire["code"], "VIDEO_UNAVAILABLE", "{name}");
@@ -2898,17 +2930,18 @@ mod tests {
                     rig.wait_idle();
                     assert_eq!(rig.presses(), 1, "{name}");
                 }
-                (Ok(()), None) => {
+                (Ok(_), None) => {
+                    rig.gateway.request("scripts.stop", json!({})).unwrap();
                     rig.wait_idle();
-                    assert_eq!(rig.presses(), 1);
+                    assert_eq!(rig.presses(), 0);
                 }
                 (result, _) => panic!("{name}: {:?}", result.err()),
             }
         }
     }
 
-    /// FR-02 / FR-55：运行中视频断开、换源或短暂改尺寸，用 OCR 同步关卡停在 A 与 X 之间，
-    /// 下一次发键前必须停止、无 X/Y、只留归中，并报告一次原因。
+    /// FR-02 / FR-55：原生运行中视频断开、换源或短暂改尺寸，在识图同步关卡处触发，
+    /// 下一次发键前必须停止、零游戏键、只留归中，并报告一次原因。
     #[test]
     fn video_loss_stops_the_run_before_the_next_key() {
         for command in [
@@ -2916,15 +2949,18 @@ mod tests {
             "devices.reconnectVideo",
             "同代短暂改尺寸",
         ] {
-            let (rig, seen, go) = blocking_ocr_rig("loss");
+            let rig = Rig::new("loss", Some(None));
             let gen_before = rig.gateway.frames.generation();
-            rig.start(
-                "A 30\n$sync = OCR(310, 141, 360, 53, \"frlg_battle\")\nX 30\nWAIT 30\nY 30\n",
-                hooks(false),
-            )
-            .unwrap();
-            seen.recv_timeout(Duration::from_secs(10)).unwrap();
-            assert_eq!(rig.presses(), 1, "{command}: {:?}", rig.trail());
+            let (seen_tx, seen_rx) = std::sync::mpsc::channel();
+            let (go_tx, go_rx) = std::sync::mpsc::channel();
+            *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |_| {
+                let _ = seen_tx.send(());
+                let _ = go_rx.recv();
+            }));
+            rig.start_native(init::unknown_screen_fixture(&rig.dir))
+                .unwrap();
+            seen_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            assert_eq!(rig.presses(), 0, "{command}: {:?}", rig.trail());
             let payload = if command == "devices.reconnectVideo" {
                 json!({"api": "auto", "device": crate::SYNTHETIC_VIDEO_ID})
             } else {
@@ -2949,9 +2985,9 @@ mod tests {
                     "{command}: 视频代应已前进"
                 );
             }
-            go.send(()).unwrap();
+            go_tx.send(()).unwrap();
             let state = rig.wait_idle();
-            assert_eq!(rig.presses(), 1, "{command}: {:?}", rig.trail());
+            assert_eq!(rig.presses(), 0, "{command}: {:?}", rig.trail());
             assert!(
                 state["error"]["message"]
                     .as_str()
@@ -2974,7 +3010,7 @@ mod tests {
             assert_eq!(
                 trail
                     .iter()
-                    .filter(|row| row.starts_with("视频不可用，已停止运行"))
+                    .filter(|row| row.starts_with("原生校准停止：") && row.contains("视频"))
                     .count(),
                 1,
                 "{command}: {trail:?}"
@@ -2989,32 +3025,67 @@ mod tests {
         }
     }
 
-    /// FR-40：按住键时阶段故障停机，清理松键不被同一故障拦下：错误信息只有故障原因，
-    /// 不再拼入“释放失败”，按住的键确实松开（最后一帧是中立）。
+    /// FR-40：按住键或摇杆时原生流程因视频故障停机，清理松键归中不被同一故障拦下：
+    /// 错误信息只包含故障原因、不拼入“归中失败”，按住的输入确实归中（最后一帧为中立）。
     #[test]
     fn fault_while_holding_a_key_releases_it_without_a_release_error() {
-        const BEGIN: &str = "FRLG_STAGE|BEGIN|s|g|0|f|d|p|q|OR;x.IL:>=:90|!";
-        for (hold, release) in [("A DOWN", "A UP"), ("LS DOWN", "LS RESET")] {
+        use ecs_runtime::{GamepadSink, ScriptInput, StickSide};
+        for input in [
+            ScriptInput::Button {
+                key: "A".into(),
+                pressed: true,
+            },
+            ScriptInput::Stick {
+                side: StickSide::Left,
+                x: 128,
+                y: 255,
+            },
+        ] {
             let rig = Rig::new("fr40-hold", Some(None));
-            rig.start(
-                &format!(
-                    "PRINT {BEGIN}\n{hold}\nWAIT 30\nPRINT FRLG_STAGE|FAIL|s|快捷登记失败|!\n{release}\n"
-                ),
-                hooks(true),
-            )
-            .unwrap();
+            let permit = rig
+                .gateway
+                .arbiter
+                .interactive_tools()
+                .try_acquire()
+                .unwrap();
+            let lease = rig.gateway.controller.acquire().unwrap();
+            let mut pad = bdsp_actions::script_bridge::LeaseGamepadSink::new(lease);
+            pad.apply(&input).unwrap();
+            assert_eq!(rig.presses(), 1, "{input:?}");
+            // 触发视频断开后进入收尾归中，不能被视频故障拦住释放。
+            rig.gateway
+                .request("devices.disconnectVideo", json!({}))
+                .unwrap();
+            let cancel = permit.cancel_token();
+            let guard = || -> Result<(), AdapterError> {
+                Err(AdapterError {
+                    code: "VIDEO_UNAVAILABLE".into(),
+                    message: "视频已断开或换源".into(),
+                })
+            };
+            let gate = RunGate::new(&cancel, &guard);
+            rig.gateway.finish_frlg_stage(
+                permit,
+                pad,
+                "原生校准",
+                &gate,
+                Err(AdapterError {
+                    code: "VIDEO_UNAVAILABLE".into(),
+                    message: "视频已断开或换源".into(),
+                }),
+            );
             let state = rig.wait_idle();
-            assert_eq!(state["status"], "error", "{hold}: {state}");
+            assert_eq!(state["status"], "error", "{input:?}: {state}");
             let message = state["error"]["message"].as_str().unwrap();
-            assert!(message.ends_with("快捷登记失败"), "{hold}: {message}");
-            assert!(!message.contains("释放"), "{hold}: {message}");
+            assert_eq!(message, "视频已断开或换源", "{input:?}: {message}");
+            assert!(!message.contains("归中失败"), "{input:?}: {message}");
             let trail = rig.trail();
             let last = trail
                 .iter()
                 .rev()
                 .find(|row| row.starts_with("VIRTUAL-EASYCON:"))
                 .unwrap();
-            assert!(last.ends_with(NEUTRAL), "{hold}: {trail:?}");
+            assert!(last.ends_with(NEUTRAL), "{input:?}: {trail:?}");
         }
     }
 
@@ -3129,11 +3200,19 @@ mod tests {
         }
     }
 
-    /// FR-13：火红叶绿运行不可暂停，界面据此隐藏暂停按钮；监督计时因此不会在“暂停”中误判超时。
+    /// FR-13：火红叶绿原生运行不可暂停，界面据此隐藏暂停按钮；编辑器脚本仍可暂停。
     #[test]
     fn frlg_runs_cannot_be_paused() {
         let rig = Rig::new("pause", Some(None));
-        rig.start("WAIT 5000\n", hooks(true)).unwrap();
+        let (seen_tx, seen_rx) = std::sync::mpsc::channel();
+        let (go_tx, go_rx) = std::sync::mpsc::channel();
+        *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |cancel| {
+            let _ = seen_tx.send(());
+            cancel.wait_cancelled_until(std::time::Instant::now() + Duration::from_secs(5));
+            let _ = go_rx.try_recv();
+        }));
+        rig.gateway.request("frlg.run", rig.native_cmd()).unwrap();
+        seen_rx.recv_timeout(Duration::from_secs(10)).unwrap();
         assert_eq!(
             rig.gateway.script_snapshot_event()["state"]["canPause"],
             false
@@ -3148,6 +3227,7 @@ mod tests {
             "running"
         );
         rig.gateway.request("scripts.stop", json!({})).unwrap();
+        let _ = go_tx.send(());
         rig.wait_idle();
         // 编辑器脚本仍可暂停。
         rig.gateway
@@ -3388,57 +3468,49 @@ mod tests {
         }
     }
 
-    /// FR-18：最后一批识图期间断开视频，之后不发键直接输出命中标记并 RETURN，也不算正常结束：
-    /// 报告一次视频原因，不保存预校准。对照组在同样位置多一条 B，由发键保护拦下，结果相同。
+    /// FR-18：原生校准收尾前视频断开，不能认定为正常结束：状态直接变为 error 并报告视频原因，
+    /// 收尾前不发布无错的空闲态。
     #[test]
     fn video_lost_during_the_last_batch_is_not_a_completed_run() {
-        for (name, tail) in [("return", ""), ("press", "B 30\n")] {
-            let (seen_tx, seen_rx) = std::sync::mpsc::channel::<()>();
-            let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
-            let gate = std::sync::Mutex::new((seen_tx, go_rx));
-            let rig = Rig::with(name, Some(None), move |options| {
-                options.ocr = Some(std::sync::Arc::new(vision_ops::ocr::MockOcrEngine::new(
-                    move |_, _| {
-                        let gate = gate.lock().unwrap();
-                        gate.0.send(()).unwrap();
-                        gate.1.recv().unwrap();
-                        Ok(("GOLBAT".into(), 1.0))
-                    },
-                )));
-            });
-            let (hooks, _) = precalibration_hooks(&rig, false);
-            let script = format!(
-                "$n = OCR(310, 141, 360, 53, \"frlg_battle\")\n{tail}PRINT {HIT}\nRETURN\n"
-            );
+        for command in ["devices.disconnectVideo", "devices.reconnectVideo"] {
+            let rig = Rig::new("fr18-loss", Some(None));
             let events = rig.gateway.subscribe_events();
-            rig.start(&script, hooks).unwrap();
-            seen_rx.recv_timeout(Duration::from_secs(10)).unwrap();
-            rig.gateway
-                .request("devices.disconnectVideo", json!({}))
+            let (seen_tx, seen_rx) = std::sync::mpsc::channel();
+            let (go_tx, go_rx) = std::sync::mpsc::channel();
+            *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |_| {
+                let _ = seen_tx.send(());
+                let _ = go_rx.recv();
+            }));
+            rig.start_native(init::unknown_screen_fixture(&rig.dir))
                 .unwrap();
+            seen_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            let payload = if command == "devices.reconnectVideo" {
+                json!({"api": "auto", "device": crate::SYNTHETIC_VIDEO_ID})
+            } else {
+                json!({})
+            };
+            rig.gateway.request(command, payload).unwrap();
             go_tx.send(()).unwrap();
             let state = rig.wait_idle();
             let trail = rig.trail();
-            assert_eq!(rig.presses(), 0, "{name}: {trail:?}");
+            assert_eq!(rig.presses(), 0, "{command}: {trail:?}");
             assert!(
                 state["error"]["message"]
                     .as_str()
                     .unwrap_or_default()
                     .contains("视频"),
-                "{name}: {state}"
+                "{command}: {state}"
             );
             // FR-28：故障收尾的状态是 error，不是带错误的 idle。
-            assert_eq!(state["status"], "error", "{name}: {state}");
+            assert_eq!(state["status"], "error", "{command}: {state}");
             assert_eq!(
                 trail
                     .iter()
-                    .filter(|row| row.starts_with("视频不可用，已停止运行"))
+                    .filter(|row| row.starts_with("原生校准停止：") && row.contains("视频"))
                     .count(),
                 1,
-                "{name}: {trail:?}"
+                "{command}: {trail:?}"
             );
-            assert!(!trail.iter().any(|row| row == "预校准已更新。"), "{name}");
-            assert!(!rig.dir.join("precalibration.json").exists(), "{name}");
             // FR-28：收尾前不发布无错的空闲态（否则界面会先解锁启动按钮）。
             let states: Vec<_> = events
                 .try_iter()
@@ -3450,9 +3522,9 @@ mod tests {
                 !states
                     .iter()
                     .any(|state| state["status"] == "idle" && state["error"].is_null()),
-                "{name}: {states:?}"
+                "{command}: {states:?}"
             );
-            assert_eq!(states.last().unwrap()["status"], "error", "{name}");
+            assert_eq!(states.last().unwrap()["status"], "error", "{command}");
         }
     }
 
@@ -3513,10 +3585,15 @@ mod tests {
         // 宿主 Esc 走 emergency_stop。
         rig.gateway.emergency_stop();
         let writes = serial_writes(&rig);
-        let (bundle, program) = prepared_bundle(&rig, "A 30\n");
         let error = rig
             .gateway
-            .start_script_bundle(bundle, program, Some((hooks(false), ticket)))
+            .start_calibration(
+                native::blocked_launch(&rig.dir),
+                FrlgRunHooks {
+                    initialization: init::unknown_screen_fixture(&rig.dir),
+                },
+                ticket,
+            )
             .unwrap_err();
         assert_eq!(serde_json::to_value(&error).unwrap()["code"], "STOPPED");
         assert_eq!(serial_writes(&rig), writes, "{:?}", rig.trail());
@@ -3554,10 +3631,15 @@ mod tests {
                     .unwrap();
                 None
             };
-            let (bundle, program) = prepared_bundle(&rig, "A 30\nB 30\n");
             let error = rig
                 .gateway
-                .start_script_bundle(bundle, program, Some((hooks(false), ticket)))
+                .start_calibration(
+                    native::blocked_launch(&rig.dir),
+                    FrlgRunHooks {
+                        initialization: init::unknown_screen_fixture(&rig.dir),
+                    },
+                    ticket,
+                )
                 .unwrap_err();
             let code = serde_json::to_value(&error).unwrap()["code"].clone();
             assert!(
@@ -3576,10 +3658,15 @@ mod tests {
         let rig = Rig::new("fr27-check", Some(None));
         let mut ticket = rig.gateway.begin_frlg_run().unwrap();
         ticket.controller_generation += 1;
-        let (bundle, program) = prepared_bundle(&rig, "A 30\n");
         let error = rig
             .gateway
-            .start_script_bundle(bundle, program, Some((hooks(false), ticket)))
+            .start_calibration(
+                native::blocked_launch(&rig.dir),
+                FrlgRunHooks {
+                    initialization: init::unknown_screen_fixture(&rig.dir),
+                },
+                ticket,
+            )
             .unwrap_err();
         assert_eq!(
             serde_json::to_value(&error).unwrap()["code"],
@@ -3588,38 +3675,23 @@ mod tests {
         assert_eq!(rig.presses(), 0);
     }
 
-    /// AUT.2：`frlg.run` 受理即流程开始。伊机控未连接时直接拒绝、不登记不读包；
-    /// 已连接时受理后立刻预留手柄，读包失败（空目录、缺入口）也随凭据撤销预留，
+    /// AUT.2：`frlg.run` 受理即流程开始。伊机控未连接时直接拒绝、不登记不准备；
+    /// 已连接时受理后立刻预留手柄，准备失败（如目标帧低于下界）也随凭据撤销预留，
     /// 之后手动通道可以重新启用，全程零游戏键。
     #[test]
     fn frlg_run_locks_the_controller_from_admission_and_releases_it_on_any_failure() {
         let rig = Rig::new("lock-admission", Some(None));
-        let empty = rig.dir.join("empty-package");
-        fs::create_dir_all(&empty).unwrap();
-        let run = |dir: &Path| {
-            rig.gateway.request(
-                "frlg.run",
-                json!({
-                    "packageDir": dir.to_string_lossy(),
-                    "entry": "formal",
-                    "request": {
-                        "game": "fr_nx", "sid": 38448, "method": "All Wild Methods",
-                        "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
-                        "minAdvances": 3000, "directMode": true, "directSeed": "7422",
-                        "directAdvances": 25296,
-                    },
-                    "options": {},
-                }),
-            )
-        };
+        let mut low_adv = rig.native_cmd();
+        low_adv["request"]["minAdvances"] = json!(0);
+        low_adv["request"]["directAdvances"] = json!(19);
         // 1. 未连接伊机控：受理前拒绝，不登记准备态。
         rig.gateway
             .request("devices.disconnectEasyCon", json!({}))
             .unwrap();
-        let error = run(&empty).unwrap_err();
+        let error = rig.gateway.request("frlg.run", low_adv.clone()).unwrap_err();
         assert!(error.to_string().contains("请先连接伊机控"), "{error:?}");
         assert_eq!(rig.gateway.frlg_busy(), None);
-        // 2. 已连接：读包期间手柄已被预留；读包失败后预留随凭据撤销。
+        // 2. 已连接：准备期间手柄已被预留；准备失败后预留随凭据撤销。
         rig.gateway
             .request(
                 "devices.connectEasyCon",
@@ -3633,12 +3705,12 @@ mod tests {
                 let output = gateway.controller.output();
                 *seen.lock().unwrap() = Some(output.automation_reserved && output.input_locked());
             }));
-        let error = run(&empty).unwrap_err();
+        let error = rig.gateway.request("frlg.run", low_adv).unwrap_err();
         assert_eq!(
             serde_json::to_value(&error).unwrap()["code"],
-            "PACKAGE_INVALID"
+            "PROJECT_FAILED"
         );
-        assert_eq!(*locked.lock().unwrap(), Some(true), "读包时应已预留手柄");
+        assert_eq!(*locked.lock().unwrap(), Some(true), "准备期间应已预留手柄");
         let output = rig.gateway.controller.output();
         assert!(!output.automation_reserved && !output.input_locked());
         assert_eq!(rig.gateway.frlg_busy(), None);
@@ -3650,99 +3722,69 @@ mod tests {
         assert_eq!(rig.presses(), 0, "{:?}", rig.trail());
     }
 
-    /// FR-30：识图阻塞时停止，放行后同一批后续的 OCR、标签与 PRINT 都不再执行，按停止收尾。
+    /// FR-30：原生识图阻塞时停止，放行后立即中断、不发键，按停止（idle）收尾而非报错。
     #[test]
     fn fr30_stop_interrupts_the_rest_of_the_batch_after_a_blocked_ocr() {
-        let (rig, seen, go) = blocking_ocr_rig("fr30-batch");
-        rig.start(
-            "$a = OCR(310, 141, 360, 53, \"frlg_battle\")\nPRINT 第二次之前\n\
-             $b = OCR(310, 141, 360, 53, \"frlg_battle\")\nPRINT 不应出现\nA 30\n",
-            hooks(false),
-        )
-        .unwrap();
-        seen.recv_timeout(Duration::from_secs(10)).unwrap();
+        let rig = Rig::new("fr30-batch", Some(None));
+        let (seen_tx, seen_rx) = std::sync::mpsc::channel();
+        let (go_tx, go_rx) = std::sync::mpsc::channel();
+        *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |_| {
+            let _ = seen_tx.send(());
+            let _ = go_rx.recv();
+        }));
+        rig.start_native(init::unknown_screen_fixture(&rig.dir))
+            .unwrap();
+        seen_rx.recv_timeout(Duration::from_secs(10)).unwrap();
         rig.gateway.request("scripts.stop", json!({})).unwrap();
-        go.send(()).unwrap();
+        go_tx.send(()).unwrap();
         let state = rig.wait_idle();
-        let trail = rig.trail();
-        assert!(
-            !trail.iter().any(|row| row.contains("第二次之前")),
-            "{trail:?}"
-        );
-        assert!(
-            !trail.iter().any(|row| row.contains("不应出现")),
-            "{trail:?}"
-        );
         assert_eq!(rig.presses(), 0);
         // 停止不是错误。
         assert_eq!(state["status"], "idle", "{state}");
         assert!(state["error"].is_null(), "{state}");
     }
 
-    /// FR-30：同一视频代改成 1280×720 时，OCR 与识图都按视频问题停止并登记，不在错位像素上识别。
+    /// FR-30：同一视频代改成 1280×720 时，开场观察器与原生初始化都按视频问题停止并登记，
+    /// 不在错位像素上继续识别。
     #[test]
     fn fr30_same_generation_resolution_change_stops_ocr_and_labels() {
-        for line in [
-            "$a = OCR(310, 141, 360, 53, \"frlg_battle\")",
-            "IF @闪光 > 90\nA 30\nENDIF",
-        ] {
-            let rig = Rig::new("fr30-720", Some(Some((1280, 720))));
-            let video_generation = rig.gateway.frames.generation();
-            let hub = rig.gateway.frames.as_ref();
-            // 同一视频代里的画面是 720p（WGC 同代改分辨率时的情形）。
-            assert!(check_video(hub, video_generation).is_err());
-            let cancel = arbiter::CancelSource::new().token();
-            let lost = std::cell::RefCell::new(Vec::new());
-            let guard = || {
-                check_video(hub, video_generation).map_err(|reason| {
-                    lost.borrow_mut().push(reason.clone());
-                    AdapterError {
-                        code: "VIDEO_UNAVAILABLE".into(),
-                        message: reason,
-                    }
-                })
-            };
-            let gate = RunGate::new(&cancel, &guard);
-            let at = ScriptLocation {
-                file: "main.ecs".into(),
-                line: 1,
-            };
-            if line.starts_with("$a") {
-                let ocr = vision_ops::ocr::MockOcrEngine::new(|_, _| Ok(("X".into(), 1.0)));
-                let mut builtins = FrlgBuiltins::new(
-                    hub,
-                    rig.gateway.clock.as_ref(),
-                    video_generation,
-                    Some(&ocr),
-                    &gate,
-                );
-                let args = [310, 141, 360, 53]
-                    .map(ScriptValue::Int)
-                    .into_iter()
-                    .chain([ScriptValue::Text("frlg_battle".into())])
-                    .collect::<Vec<_>>();
-                let error = builtins.call("@builtin", "OCR", &args, &at).unwrap_err();
-                assert_eq!(error.code, "VIDEO_UNAVAILABLE", "{line}");
-            } else {
-                struct Never;
-                impl LabelEvaluator for Never {
-                    fn evaluate(
-                        &mut self,
-                        _: &str,
-                        _: &ScriptLocation,
-                    ) -> Result<i32, AdapterError> {
-                        panic!("不应在 720p 画面上识图");
-                    }
+        let rig = Rig::new("fr30-720", Some(Some((1280, 720))));
+        let video_generation = rig.gateway.frames.generation();
+        let hub = rig.gateway.frames.as_ref();
+        // 同一视频代里的画面是 720p（WGC 同代改分辨率时的情形）。
+        assert!(check_video(hub, video_generation).is_err());
+        let cancel = arbiter::CancelSource::new().token();
+        let lost = std::cell::RefCell::new(Vec::new());
+        let guard = || {
+            check_video(hub, video_generation).map_err(|reason| {
+                lost.borrow_mut().push(reason.clone());
+                AdapterError {
+                    code: "VIDEO_UNAVAILABLE".into(),
+                    message: reason,
                 }
-                let mut labels = GatedLabels {
-                    inner: Never,
-                    gate: &gate,
-                };
-                let error = labels.evaluate("闪光", &at).unwrap_err();
-                assert_eq!(error.code, "VIDEO_UNAVAILABLE", "{line}");
-            }
-            assert!(lost.borrow()[0].contains("1280×720"), "{line}");
-        }
+            })
+        };
+        let gate = RunGate::new(&cancel, &guard);
+        let observer = startup::StartupObserver::new(
+            hub,
+            rig.gateway.clock.as_ref(),
+            video_generation,
+            &gate,
+        );
+        let error = observer
+            .observe_startup(startup::Signal::Title, 500)
+            .unwrap_err();
+        assert_eq!(error.code, "VIDEO_UNAVAILABLE");
+        assert!(lost.borrow()[0].contains("1280×720"));
+
+        // 原生初始化关卡同样拒绝同代 720p 画面。
+        let init = init::unknown_screen_fixture(&rig.dir);
+        let video = VideoWatch::default();
+        let mut sink = init::Offline;
+        let error = init
+            .run(&rig.gateway, video_generation, &gate, &video, &mut sink, None)
+            .unwrap_err();
+        assert!(error.message.contains("1280×720"), "{error:?}");
     }
 
     /// FR-33：没有 planId 的非直接指定请求不跑不可取消的完整搜索，立即拒绝。
@@ -3809,95 +3851,72 @@ mod tests {
         (rig, seen_rx, go_tx)
     }
 
-    /// FR-15：宿主紧停（与 Esc 同一入口 `emergency_stop`）取消发起时的火红叶绿运行：
-    /// 阻塞识图后不再发 B、不保存命中；准备中的请求不再启动；运行中的下一键不再发出。
+    /// FR-15：宿主紧停（与 Esc 同一入口 `emergency_stop`）取消发起时的火红叶绿原生运行：
+    /// 阻塞识图后不再发键；准备中的请求不再启动；运行中立即停机归中。
     /// 旧会话的停止不影响随后的新运行。
     #[test]
     fn emergency_stop_cancels_the_frlg_run_it_finds() {
-        // 阻塞识图：放行后 B 与命中标记都不生效。
-        let (rig, seen, go) = blocking_ocr_rig("esc-ocr");
-        let (precal, _) = precalibration_hooks(&rig, false);
-        rig.start(
-            &format!("$n = OCR(310, 141, 360, 53, \"frlg_battle\")\nB 30\nPRINT {HIT}\nRETURN\n"),
-            precal,
-        )
-        .unwrap();
-        seen.recv_timeout(Duration::from_secs(10)).unwrap();
+        // 1. 阻塞识图：放行后不发键、以 idle 收尾；同一网关下一次运行不受旧停止影响。
+        let rig = Rig::new("esc-match", Some(None));
+        let (seen_tx, seen_rx) = std::sync::mpsc::channel();
+        let (go_tx, go_rx) = std::sync::mpsc::channel();
+        *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |_| {
+            let _ = seen_tx.send(());
+            let _ = go_rx.recv();
+        }));
+        rig.start_native(init::unknown_screen_fixture(&rig.dir))
+            .unwrap();
+        seen_rx.recv_timeout(Duration::from_secs(10)).unwrap();
         rig.gateway.emergency_stop();
-        go.send(()).unwrap();
-        rig.wait_idle();
+        go_tx.send(()).unwrap();
+        let state = rig.wait_idle();
+        assert_eq!(state["status"], "idle", "{state}");
         assert_eq!(rig.presses(), 0, "{:?}", rig.trail());
-        assert!(!rig.dir.join("precalibration.json").exists());
-        // 同一网关上的下一次运行不受旧停止影响。
-        let _ = go.send(());
-        rig.start("A 30\nWAIT 30\n", hooks(false)).unwrap();
+        rig.gateway.request("frlg.run", rig.native_cmd()).unwrap();
+        rig.gateway.request("scripts.stop", json!({})).unwrap();
         rig.wait_idle();
-        assert_eq!(rig.presses(), 1);
 
-        // 准备中：紧停之后交接被拒绝，零按键；准备登记撤销后可以重新开始。
+        // 2. 准备中：紧停之后交接被拒绝，零按键；准备登记撤销后可以重新开始。
         let rig = Rig::new("esc-prepare", Some(None));
         let ticket = rig.gateway.begin_frlg_run().unwrap();
         rig.gateway.emergency_stop();
-        let project = rig.dir.join("prepared");
-        fs::create_dir_all(project.join("lib")).unwrap();
-        fs::write(project.join("main.ecs"), "A 30\n").unwrap();
-        let bundle = load_bundle(&project, "main.ecs").unwrap();
-        let program = compile_bundle(&bundle).unwrap();
         let error = rig
             .gateway
-            .start_script_bundle(bundle, program, Some((hooks(false), ticket)))
+            .start_calibration(
+                native::blocked_launch(&rig.dir),
+                FrlgRunHooks {
+                    initialization: init::unknown_screen_fixture(&rig.dir),
+                },
+                ticket,
+            )
             .unwrap_err();
         assert_eq!(serde_json::to_value(&error).unwrap()["code"], "STOPPED");
         assert_eq!(rig.presses(), 0);
-        rig.start("A 30\nWAIT 30\n", hooks(false)).unwrap();
+        rig.gateway.request("frlg.run", rig.native_cmd()).unwrap();
+        rig.gateway.request("scripts.stop", json!({})).unwrap();
         rig.wait_idle();
-        assert_eq!(rig.presses(), 1);
 
-        // 运行中：第一键之后紧停，第二键不再发出。
+        // 3. 运行中：原生校准进入运行后紧停，立即安全结束且零误键。
         let rig = Rig::new("esc-run", Some(None));
-        rig.start("A 30\nWAIT 600\nB 30\n", hooks(false)).unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        while rig.presses() == 0 {
-            assert!(std::time::Instant::now() < deadline);
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        let (seen_tx, seen_rx) = std::sync::mpsc::channel();
+        *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |cancel| {
+            let _ = seen_tx.send(());
+            cancel.wait_cancelled_until(std::time::Instant::now() + Duration::from_secs(5));
+        }));
+        rig.gateway.request("frlg.run", rig.native_cmd()).unwrap();
+        seen_rx.recv_timeout(Duration::from_secs(10)).unwrap();
         rig.gateway.emergency_stop();
-        rig.wait_idle();
-        assert_eq!(rig.presses(), 1, "{:?}", rig.trail());
+        let state = rig.wait_idle();
+        assert_eq!(state["status"], "idle", "{state}");
+        assert_eq!(rig.presses(), 0, "{:?}", rig.trail());
     }
 
-    /// FR-16：工程已写好、`frlg.run` 尚未返回时停止或换源：零按键、回收未启动的工程目录，
-    /// 之后的新请求仍可启动。没有设置 `FRLG_SCRIPT_PACKAGE` 时用合成脚本包（FR-45）。
+    /// FR-16：原生运行目录已写好、`frlg.run` 尚未返回时停止或换源：零按键、回收未启动的目录，
+    /// 之后的新请求仍可启动。
     #[test]
     fn stop_or_new_video_during_preparation_never_starts_the_run() {
-        let synthetic =
-            std::env::temp_dir().join(format!("frlg-prepare-pkg-{}", std::process::id()));
-        let package = match std::env::var_os("FRLG_SCRIPT_PACKAGE") {
-            Some(package) => PathBuf::from(package),
-            None => {
-                let _ = fs::remove_dir_all(&synthetic);
-                frlg_automation::testkit::write_synthetic_package(&synthetic).unwrap();
-                synthetic.clone()
-            }
-        };
-        let run = |rig: &Rig| {
-            rig.gateway.request(
-                "frlg.run",
-                json!({
-                    "packageDir": package.to_string_lossy(),
-                    "entry": "formal",
-                    "request": {
-                        "game": "fr_nx", "sid": 38448, "method": "All Wild Methods",
-                        "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
-                        "minAdvances": 3000, "directMode": true, "directSeed": "7422",
-                        "directAdvances": 25296,
-                    },
-                    "options": {},
-                }),
-            )
-        };
         let projects = |rig: &Rig| {
-            fs::read_dir(rig.dir.join("frlg").join("runs"))
+            fs::read_dir(rig.dir.join("frlg").join("native-runs"))
                 .map(|entries| entries.count())
                 .unwrap_or(0)
         };
@@ -3910,7 +3929,6 @@ mod tests {
             let seen = observed.clone();
             *rig.gateway.frlg.prepared_hook.lock().unwrap() =
                 Some(Box::new(move |gateway: &CoreGateway| {
-                    // 工程已写好：停止或换源都要得到成功响应。
                     let payload = if command == "devices.reconnectVideo" {
                         json!({"api": "auto", "device": crate::SYNTHETIC_VIDEO_ID})
                     } else {
@@ -3919,7 +3937,7 @@ mod tests {
                     gateway.request(command, payload).unwrap();
                     *seen.lock().unwrap() = true;
                 }));
-            let error = run(&rig).unwrap_err();
+            let error = rig.gateway.request("frlg.run", rig.native_cmd()).unwrap_err();
             assert!(*observed.lock().unwrap(), "{command}");
             assert_eq!(
                 serde_json::to_value(&error).unwrap()["code"],
@@ -3927,7 +3945,7 @@ mod tests {
                 "{command}"
             );
             assert_eq!(rig.presses(), 0, "{command}: {:?}", rig.trail());
-            assert_eq!(projects(&rig), 0, "{command}：未启动的工程应回收");
+            assert_eq!(projects(&rig), 0, "{command}：未启动的目录应回收");
             assert!(!rig.gateway.script_active());
             // 换源后等新一代出画面，再发起新请求。
             let deadline = std::time::Instant::now() + Duration::from_secs(10);
@@ -3940,46 +3958,20 @@ mod tests {
                 assert!(std::time::Instant::now() < deadline);
                 std::thread::sleep(Duration::from_millis(10));
             }
-            run(&rig).unwrap();
+            rig.gateway.request("frlg.run", rig.native_cmd()).unwrap();
             assert_eq!(projects(&rig), 1, "{command}");
             rig.gateway.request("scripts.stop", json!({})).unwrap();
             rig.wait_idle();
         }
-        let _ = fs::remove_dir_all(&synthetic);
     }
 
-    /// FR-46：受理后预留前（接管）、读包、交接三个阶段分别执行停止、紧停、换视频、换伊机控：
-    /// 准备态从首次读包前就已登记（`app.activity.busy=true`），读包与交接时手柄已被预留（AUT.2），
-    /// 停止或换代后零游戏键、不留工程并释放预留，下一次独立请求仍可正常启动。
+    /// FR-46：受理后预留前（接管）、准备、交接三个阶段分别执行停止、紧停、换视频、换伊机控：
+    /// 准备态从受理起就已登记（`app.activity.busy=true`），准备与交接时手柄已被预留（AUT.2），
+    /// 停止或换代后零游戏键、不留目录并释放预留，下一次独立请求仍可正常启动。
     #[test]
     fn fr46_stop_or_device_change_in_every_preparation_stage_never_starts() {
-        let synthetic = std::env::temp_dir().join(format!("frlg-fr46-pkg-{}", std::process::id()));
-        let package = match std::env::var_os("FRLG_SCRIPT_PACKAGE") {
-            Some(package) => PathBuf::from(package),
-            None => {
-                let _ = fs::remove_dir_all(&synthetic);
-                frlg_automation::testkit::write_synthetic_package(&synthetic).unwrap();
-                synthetic.clone()
-            }
-        };
-        let run = |rig: &Rig| {
-            rig.gateway.request(
-                "frlg.run",
-                json!({
-                    "packageDir": package.to_string_lossy(),
-                    "entry": "formal",
-                    "request": {
-                        "game": "fr_nx", "sid": 38448, "method": "All Wild Methods",
-                        "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
-                        "minAdvances": 3000, "directMode": true, "directSeed": "7422",
-                        "directAdvances": 25296,
-                    },
-                    "options": {},
-                }),
-            )
-        };
         let projects = |rig: &Rig| {
-            fs::read_dir(rig.dir.join("frlg").join("runs"))
+            fs::read_dir(rig.dir.join("frlg").join("native-runs"))
                 .map(|entries| entries.count())
                 .unwrap_or(0)
         };
@@ -3995,7 +3987,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(10));
             }
         };
-        for stage in ["read_package", "takeover", "prepared"] {
+        for stage in ["prepare", "takeover", "prepared"] {
             for (action, code) in [
                 ("scripts.stop", "STOPPED"),
                 ("emergency_stop", "STOPPED"),
@@ -4010,7 +4002,7 @@ mod tests {
                     assert_eq!(activity["busy"], true, "{stage}/{action}: {activity}");
                     assert_eq!(gateway.frlg_busy(), Some("preparing"), "{stage}/{action}");
                     if stage != "takeover" {
-                        // AUT.2：受理即流程开始，读包与交接前手柄都已被本次运行独占，
+                        // AUT.2：受理即流程开始，准备与交接前手柄都已被本次运行独占，
                         // 手动通道不能重新启用。
                         let output = gateway.controller.output();
                         assert!(
@@ -4048,13 +4040,11 @@ mod tests {
                     *mark.lock().unwrap() = true;
                 });
                 match stage {
-                    "read_package" => {
-                        *rig.gateway.frlg.read_package_hook.lock().unwrap() = Some(hook)
-                    }
+                    "prepare" => *rig.gateway.frlg.read_package_hook.lock().unwrap() = Some(hook),
                     "takeover" => *rig.gateway.frlg.takeover_hook.lock().unwrap() = Some(hook),
                     _ => *rig.gateway.frlg.prepared_hook.lock().unwrap() = Some(hook),
                 }
-                let error = run(&rig).unwrap_err();
+                let error = rig.gateway.request("frlg.run", rig.native_cmd()).unwrap_err();
                 assert!(*seen.lock().unwrap(), "{stage}/{action}");
                 assert_eq!(
                     serde_json::to_value(&error).unwrap()["code"],
@@ -4069,13 +4059,12 @@ mod tests {
                     "{stage}/{action}"
                 );
                 wait_video(&rig);
-                run(&rig).unwrap();
+                rig.gateway.request("frlg.run", rig.native_cmd()).unwrap();
                 assert_eq!(projects(&rig), 1, "{stage}/{action}");
                 rig.gateway.request("scripts.stop", json!({})).unwrap();
                 rig.wait_idle();
             }
         }
-        let _ = fs::remove_dir_all(&synthetic);
     }
 
     /// FR-49：源包在读取前被改成无效方法 6 时拒绝且零发键；在快照完成后被改坏时，
@@ -4185,96 +4174,63 @@ mod tests {
         }
     }
 
-    /// FR-50：方法 14 全透明模板（空遮罩）在包检、资格与启动时拒绝并指出标签；
-    /// 仅含一个 alpha=1 的像素则通过边界检查。
+    /// FR-50：方法 14 全透明模板（空遮罩）、越界区域与过大模板在原生识图校验时拒绝并指出标签；
+    /// 仅含一个 alpha=1 的像素通过边界检查；内置全部方法 14 标签均满足非空遮罩与区域约束。
     #[test]
     fn fr50_empty_alpha_mask_is_rejected_and_single_opaque_pixel_is_accepted() {
-        use base64::{Engine, engine::general_purpose::STANDARD};
-        let encode_png = |bytes: [u8; 64]| -> String {
+        let make_label = |name: &str, method: i32, area: [i32; 4]| ecs_assets::ImageLabel {
+            name: name.into(),
+            search_method: method,
+            image_base64: String::new(),
+            range_x: area[0],
+            range_y: area[1],
+            range_width: area[2],
+            range_height: area[3],
+            target_x: area[0],
+            target_y: area[1],
+            target_width: area[2],
+            target_height: area[3],
+            extra: Default::default(),
+        };
+        let encode = |bytes: [u8; 64]| -> Vec<u8> {
             let image = vision_ops::pixel::RgbaImage::new(4, 4, bytes.to_vec()).unwrap();
-            let png = vision_ops::pixel::encode_png(&image).unwrap();
-            STANDARD.encode(png)
+            vision_ops::pixel::encode_png(&image).unwrap()
         };
         let empty = [0u8; 64];
         let mut one = [0u8; 64];
         one[3] = 1;
-        let synthetic = std::env::temp_dir().join(format!("frlg-fr50-src-{}", std::process::id()));
-        let (source, label_stem) = match std::env::var_os("FRLG_SCRIPT_PACKAGE") {
-            Some(package) => (PathBuf::from(package), "042_大嘴蝠_闪"),
-            None => {
-                let _ = fs::remove_dir_all(&synthetic);
-                frlg_automation::testkit::write_synthetic_package(&synthetic).unwrap();
-                (
-                    synthetic.clone(),
-                    frlg_automation::testkit::SYNTHETIC_MASKED_LABEL,
-                )
-            }
-        };
-        let pkg = std::env::temp_dir().join(format!("frlg-fr50-pkg-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&pkg);
-        snapshot_package(&source, &pkg).unwrap();
-        let label_path = pkg.join("ImgLabel").join(format!("{label_stem}.IL"));
-        let write_template = |encoded: &str| {
-            let mut label: Value = serde_json::from_slice(&fs::read(&label_path).unwrap()).unwrap();
-            label["searchMethod"] = json!(14);
-            label["ImgBase64"] = json!(encoded);
-            fs::write(&label_path, serde_json::to_vec(&label).unwrap()).unwrap();
-        };
-        let rig = Rig::new("fr50", Some(None));
-        let cmd = json!({
-            "packageDir": pkg.to_string_lossy(),
-            "entry": "formal",
-            "request": {
-                "game": "fr_nx", "sid": 38448, "method": "All Wild Methods",
-                "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
-                "minAdvances": 3000, "directMode": true, "directSeed": "7422",
-                "directAdvances": 25296,
-            },
-            "options": {},
-        });
-        // 反例：全透明模板在包检、资格和启动均应拒绝并指出标签名。
-        write_template(&encode_png(empty));
-        let report = rig
-            .gateway
-            .request("frlg.package", json!({"packageDir": pkg.to_string_lossy()}))
-            .unwrap();
+        let label = make_label("042_大嘴蝠_闪", 14, [0, 0, 4, 4]);
+
+        // 反例 1：全透明模板必须拒绝并指出标签名与原因。
+        let err = check_label_bytes("042_大嘴蝠_闪", &label, Some(&encode(empty))).unwrap_err();
         assert!(
-            report["problem"]
-                .as_str()
-                .is_some_and(|p| p.contains(label_stem) && p.contains("不透明像素")),
-            "{report}"
+            err.contains("042_大嘴蝠_闪") && err.contains("不透明像素"),
+            "{err}"
         );
-        let elig = rig
-            .gateway
-            .request("frlg.eligibility", cmd.clone())
-            .unwrap();
-        assert_eq!(elig["canRun"], false, "{elig}");
-        assert_eq!(elig["code"], "PACKAGE_INVALID", "{elig}");
-        let err = rig.gateway.request("frlg.run", cmd.clone()).unwrap_err();
-        assert_eq!(
-            serde_json::to_value(&err).unwrap()["code"],
-            "PACKAGE_INVALID"
-        );
-        assert_eq!(rig.presses(), 0);
         // 边界：仅 1 个 alpha=1 的像素视为有效模板。
-        write_template(&encode_png(one));
-        let report = rig
-            .gateway
-            .request("frlg.package", json!({"packageDir": pkg.to_string_lossy()}))
-            .unwrap();
-        // FR-72：单个非零像素满足遮罩边界，但被换过的有效图也不能通过来源检查。
-        let label = ecs_assets::ImageLabel::decode(&fs::read(&label_path).unwrap()).unwrap();
-        assert!(check_label_bytes(label_stem, &label, None).is_ok());
-        assert!(
-            report["problem"].as_str().unwrap().contains("标签内容"),
-            "{report}"
-        );
-        let elig = rig.gateway.request("frlg.eligibility", cmd).unwrap();
-        assert_eq!(elig["canRun"], false, "{elig}");
-        let _ = fs::remove_dir_all(&pkg);
-        if std::env::var_os("FRLG_SCRIPT_PACKAGE").is_none() {
-            let _ = fs::remove_dir_all(&synthetic);
+        assert!(check_label_bytes("042_大嘴蝠_闪", &label, Some(&encode(one))).is_ok());
+
+        // 反例 2：模板大于搜索范围、区域超出 1920×1080 画面均拒绝。
+        let too_small = make_label("042_大嘴蝠_闪", 14, [0, 0, 3, 4]);
+        let err = check_label_bytes("042_大嘴蝠_闪", &too_small, Some(&encode(one))).unwrap_err();
+        assert!(err.contains("模板大于搜索范围"), "{err}");
+        let out_of_bounds = make_label("042_大嘴蝠_闪", 14, [1917, 0, 4, 4]);
+        assert!(check_label_bytes("042_大嘴蝠_闪", &out_of_bounds, Some(&encode(one))).is_err());
+
+        // 全部内置方法 14 标签均通过同一区域与不透明像素校验。
+        let mut checked = 0usize;
+        for item in frlg_automation::builtin_images::builtin_labels() {
+            if item.method != 14 {
+                continue;
+            }
+            let lbl = make_label(item.name, item.method, item.area);
+            let tpl = check_label_bytes(item.name, &lbl, Some(item.bytes))
+                .unwrap_or_else(|e| panic!("内置标签 {} 校验失败：{e}", item.name))
+                .expect("方法 14 应返回图像模板");
+            assert!(vision_ops::image_label::has_opaque_mask_pixel(&tpl));
+            checked += 1;
         }
+        assert_eq!(checked, 276);
     }
 
     /// 存档列表整体替换并去除首尾空白；无效列表整次拒绝、原件不变；其他设置字段不受影响。
@@ -4726,15 +4682,6 @@ $xyz = {name}(1)
             }
         }
 
-        let synthetic = std::env::temp_dir().join(format!("frlg-fr63-src-{}", std::process::id()));
-        let source = match std::env::var_os("FRLG_SCRIPT_PACKAGE") {
-            Some(package) => PathBuf::from(package),
-            None => {
-                let _ = fs::remove_dir_all(&synthetic);
-                frlg_automation::testkit::write_synthetic_package(&synthetic).unwrap();
-                synthetic.clone()
-            }
-        };
         let stop_run = Arc::new(AtomicU64::new(0));
         let slot_for_host = Arc::clone(&stop_run);
         let rig = Rig::with("fr63", Some(None), move |opts| {
@@ -4743,19 +4690,9 @@ $xyz = {name}(1)
                 stop_run: slot_for_host,
             });
         });
-        let cmd = json!({
-            "packageDir": source.to_string_lossy(),
-            "entry": "formal",
-            "request": {
-                "game": "fr_nx", "sid": 38448, "method": "All Wild Methods",
-                "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
-                "minAdvances": 3000, "directMode": true, "directSeed": "7422",
-                "directAdvances": 25296,
-            },
-            "options": {},
-        });
+        let cmd = rig.native_cmd();
 
-        // 1. 交错 A：读包准备期（手柄已预留、尚未交接）收到绑定本次运行的 Esc 停止请求 -> STOPPED、零按键。
+        // 1. 交错 A：准备期（手柄已预留、尚未交接）收到绑定本次运行的 Esc 停止请求 -> STOPPED、零按键。
         let slot_a = Arc::clone(&stop_run);
         let captured_run1 = Arc::new(AtomicU64::new(0));
         let cap1 = Arc::clone(&captured_run1);
@@ -4793,19 +4730,16 @@ $xyz = {name}(1)
         assert!(started["project"].as_str().is_some());
         rig.gateway.request("scripts.stop", json!({})).unwrap();
         rig.wait_idle();
-        if std::env::var_os("FRLG_SCRIPT_PACKAGE").is_none() {
-            let _ = fs::remove_dir_all(&synthetic);
-        }
     }
 
     /// FR-63（R.4、AUT.1/2）：补测两个靠后检查点——
     /// 1) 最后一次 `ticket.check()` 返回未停止后、取得动作租约并发布运行态前置位同轮宿主停止槽，
     ///    `frlg.run` 必须释放租约与预留并返回 `STOPPED`，零游戏键且下一轮可正常启动；
-    /// 2) 首键 `EditorGamepad::apply` 进入 `guard()` 读钟时、视频检查前置位同轮宿主停止槽，
-    ///    必须拦下非中立报文、零游戏键并安全归中，对照组无停止时确实发出首键 A。
+    /// 2) 原生工作线程进入首次识图关卡前置位同轮宿主停止槽，
+    ///    必须立即拦截、零游戏键并安全归中，对照组无同轮停止（保留旧轮残留）仍正常启动。
     #[test]
     fn fr63_late_host_stop_between_check_acquire_and_first_key_guard_sends_zero_keys() {
-        use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+        use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
         struct LateStopHost {
             inner: crate::HeadlessHostPorts,
@@ -4813,9 +4747,6 @@ $xyz = {name}(1)
             /// 大于 0 时倒数 `frlg_stop_requested` 调用次数；减到 0 的那一次返回 false 并立刻置位同轮停止槽，
             /// 精确固定「最后一次 `ticket.check()` 读到未停止之后、取得动作租约之前」的顺序。
             arm_after_check_countdown: Arc<AtomicUsize>,
-            /// 标记已进入工作线程后计数 `frlg_stop_requested` 调用，供时钟在首键 `guard()` 内精准置位。
-            in_worker: Arc<AtomicBool>,
-            worker_stop_checks: Arc<AtomicUsize>,
         }
         impl crate::GatewayHostPorts for LateStopHost {
             fn write_clipboard(&self, text: &str) -> Result<(), GatewayError> {
@@ -4831,9 +4762,6 @@ $xyz = {name}(1)
                 self.inner.secret_cipher()
             }
             fn frlg_stop_requested(&self, run: u64) -> bool {
-                if self.in_worker.load(Ordering::Acquire) {
-                    self.worker_stop_checks.fetch_add(1, Ordering::AcqRel);
-                }
                 if run != 0 && self.stop_run.load(Ordering::Acquire) == run {
                     return true;
                 }
@@ -4849,76 +4777,19 @@ $xyz = {name}(1)
             }
         }
 
-        struct GuardStopClock {
-            base: std::time::Instant,
-            armed: Arc<AtomicBool>,
-            calls_after_prepare: Arc<AtomicUsize>,
-            target_run: Arc<AtomicU64>,
-            stop_run: Arc<AtomicU64>,
-        }
-        impl arbiter::Clock for GuardStopClock {
-            fn now_ms(&self) -> u64 {
-                // prepared_hook 之后只数脚本工作线程（frlg-script）的读钟：第 1 次在 ScriptRuntime::new，
-                // 第 2 次在工作线程首轮循环顶部的 guard()，第 3 次精确落在首键 EditorGamepad::apply 内部
-                // 调用 guard() 读钟、视频复核之前。合成视频源的采集线程按帧读同一时钟，计入它会让置位时刻
-                // 随调度漂移，负载高时甚至落在入口取得租约之后、发布运行态之前，使本该启动的一轮返回 STOPPED。
-                if self.armed.load(Ordering::Acquire)
-                    && std::thread::current().name() == Some("frlg-script")
-                {
-                    let call = self.calls_after_prepare.fetch_add(1, Ordering::AcqRel) + 1;
-                    if call == 3 {
-                        let run = self.target_run.load(Ordering::Acquire);
-                        if run != 0 {
-                            self.stop_run.store(run, Ordering::Release);
-                        }
-                    }
-                }
-                self.base.elapsed().as_millis() as u64
-            }
-        }
-
-        let pkg = std::env::temp_dir().join(format!("frlg-fr63-late-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&pkg);
-        frlg_automation::testkit::write_synthetic_package(&pkg).unwrap();
-        // FR-63：已登记的合成包首行发 A 30，无停止时必须产生非中立报文。
-
         let stop_run = Arc::new(AtomicU64::new(0));
         let countdown = Arc::new(AtomicUsize::new(0));
-        let in_worker = Arc::new(AtomicBool::new(false));
-        let calls_after_prepare = Arc::new(AtomicUsize::new(0));
-        let target_run = Arc::new(AtomicU64::new(0));
-
         let host = Arc::new(LateStopHost {
             inner: crate::HeadlessHostPorts::default(),
             stop_run: Arc::clone(&stop_run),
             arm_after_check_countdown: Arc::clone(&countdown),
-            in_worker: Arc::clone(&in_worker),
-            worker_stop_checks: Arc::new(AtomicUsize::new(0)),
-        });
-        let clock = Arc::new(GuardStopClock {
-            base: std::time::Instant::now(),
-            armed: Arc::clone(&in_worker),
-            calls_after_prepare: Arc::clone(&calls_after_prepare),
-            target_run: Arc::clone(&target_run),
-            stop_run: Arc::clone(&stop_run),
         });
         let rig = Rig::with("fr63-late", Some(None), move |opts| {
             opts.host = host;
-            opts.clock = Some(clock);
         });
-        let cmd = json!({
-            "packageDir": pkg.to_string_lossy(),
-            "entry": "formal",
-            "request": {
-                "game": "fr_nx", "sid": 38448, "method": "All Wild Methods",
-                "category": "Grass", "location": "Cerulean Cave 1F", "pokemon": "Golbat",
-                "minAdvances": 3000, "directMode": true, "directSeed": "7422",
-                "directAdvances": 25296,
-            },
-            "options": {},
-        });
+        let cmd = rig.native_cmd();
 
-        // 检查点 1：prepared_hook 之后有两次 ticket.check()（frlg_run 与 start_script_bundle 租约前），
+        // 检查点 1：prepared_hook 之后有两次 ticket.check()（run_calibration 与 start_work 租约前），
         // 在第 2 次读到 false 后、取得动作租约前置位同轮停止槽，必须返回 STOPPED、零按键且释放预留。
         let cd1 = Arc::clone(&countdown);
         *rig.gateway.frlg.prepared_hook.lock().unwrap() = Some(Box::new(move |_| {
@@ -4943,35 +4814,23 @@ $xyz = {name}(1)
         assert!(run1_stopped > 0);
         let presses_before_cp2 = rig.presses();
 
-        // 检查点 2：首键 `EditorGamepad::apply` 进入 `guard()` 读钟时置位同轮停止槽，
-        // 不得下发非中立报文，最后归中结束且不误杀下一轮。
-        let in_w = Arc::clone(&in_worker);
-        let t_run = Arc::clone(&target_run);
-        let c_prep = Arc::clone(&calls_after_prepare);
+        // 检查点 2：原生工作线程进入首帧识别时置位同轮宿主停止槽，必须立刻停止、零游戏键并归中。
+        let run2 = Arc::new(AtomicU64::new(0));
+        let run2_set = Arc::clone(&run2);
+        let stop_for_worker = Arc::clone(&stop_run);
         *rig.gateway.frlg.prepared_hook.lock().unwrap() = Some(Box::new(move |gw| {
             let run = gw.stoppable_frlg_run().expect("应有运行编号");
             assert!(run > run1_stopped);
-            t_run.store(run, Ordering::Release);
-            c_prep.store(0, Ordering::Release);
-            in_w.store(true, Ordering::Release);
-            // 模拟采集线程在交接前连读三次同一时钟（负载高时实际出现的顺序）：
-            // 这些读钟不属于脚本工作线程，不得提前置位停止槽，本轮仍须正常启动。
-            let clock = Arc::clone(&gw.clock);
-            std::thread::Builder::new()
-                .name("video-capture".into())
-                .spawn(move || {
-                    for _ in 0..3 {
-                        clock.now_ms();
-                    }
-                })
-                .unwrap()
-                .join()
-                .unwrap();
+            run2_set.store(run, Ordering::Release);
+        }));
+        *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |_| {
+            let run = run2.load(Ordering::Acquire);
+            assert!(run > run1_stopped);
+            stop_for_worker.store(run, Ordering::Release);
         }));
         let started = rig.gateway.request("frlg.run", cmd.clone()).unwrap();
         assert!(started["project"].as_str().is_some());
         let state = rig.wait_idle();
-        in_worker.store(false, Ordering::Release);
         assert_eq!(state["status"], "idle", "{state}");
         assert!(state["error"].is_null(), "{state}");
         let cp2_presses = rig.presses() - presses_before_cp2;
@@ -4982,28 +4841,23 @@ $xyz = {name}(1)
             .find(|row| row.starts_with("VIRTUAL-EASYCON:"))
             .unwrap();
         assert!(last.ends_with(NEUTRAL), "收尾应归中: {last}");
-
-        // 统一断言两个检查点，便于修复前一次观察到两处缺口。
         assert!(
             checkpoint1_ok && cp2_presses == 0,
             "checkpoint1_stopped={checkpoint1_ok}, cp2_presses={cp2_presses}, trail={:?}",
             rig.trail()
         );
 
-        // 对照：新的一轮无同轮停止（且保留旧轮 stop_run 残留）应正常启动并实际发出首键 A。
-        target_run.store(0, Ordering::Release);
-        let presses_before_ctrl = rig.presses();
+        // 对照：新的一轮无同轮停止（保留旧轮 stop_run 残留）应正常进入识图而不被误杀。
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |cancel| {
+            let _ = entered_tx.send(());
+            cancel.wait_cancelled_until(std::time::Instant::now() + Duration::from_secs(5));
+        }));
         let started = rig.gateway.request("frlg.run", cmd).unwrap();
         assert!(started["project"].as_str().is_some());
+        entered_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        rig.gateway.request("scripts.stop", json!({})).unwrap();
         rig.wait_idle();
-        assert_eq!(
-            rig.presses() - presses_before_ctrl,
-            1,
-            "无同轮停止的对照轮应正常发出首键 A: {:?}",
-            rig.trail()
-        );
-
-        let _ = fs::remove_dir_all(&pkg);
     }
 
     /// FR-66：ImgLabel 下无关超限备份（ZIP/子目录）不阻断包检、资格与运行且不复制到运行快照；

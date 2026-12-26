@@ -850,7 +850,7 @@ impl CoreGateway {
 
     // SPEC-LOCK / FR-40：交接失败和原生校准都要等手柄归中，再向界面发布终态。
     // 存图时到达的停止与已经发生的故障分开处理，归中失败始终上报。
-    fn finish_frlg_stage(
+    pub(crate) fn finish_frlg_stage(
         &self,
         permit: InteractivePermit,
         mut pad: LeaseGamepadSink,
