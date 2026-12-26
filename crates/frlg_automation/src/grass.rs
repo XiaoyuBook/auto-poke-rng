@@ -1041,6 +1041,7 @@ mod tests {
     #[test]
     fn appendix_c7_replay_calls_allocate_and_proves_131_fixes_114() {
         let old_114 = replay_c7(114, false);
+        assert_eq!(old_114.per_run.len(), 11, "{old_114:?}");
         assert_eq!(old_114.total, 292, "{old_114:?}");
         assert_eq!(
             old_114.within4, 133,
@@ -1053,6 +1054,7 @@ mod tests {
         assert!(old_114.within4 * 100 < old_114.total * 80, "{old_114:?}");
 
         let prod = replay_c7(MENU_COST, true);
+        assert_eq!(prod.per_run.len(), 11, "{prod:?}");
         assert_eq!(prod.total, 292, "{prod:?}");
         assert_eq!(
             prod.within4, 245,
@@ -1122,7 +1124,7 @@ mod tests {
         }
 
         // 2. 确定性伪随机组合（覆盖非 TV 与 TV 模式、不同 advances 与实测耗时）
-        let mut seed = 0x5EED_C0DE_131u64;
+        let mut seed = 0x05EE_DC0D_E131u64;
         let mut next_u64 = || {
             seed = seed
                 .wrapping_mul(6_364_136_223_846_793_005)

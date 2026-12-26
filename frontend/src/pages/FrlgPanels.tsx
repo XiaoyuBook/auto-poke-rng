@@ -120,8 +120,8 @@ function NativeRows({ native: n, locked, options, opt }: { native: NativeRun; lo
       <p className="fs-pkg-say warn-t">开始后会从 HOME 重开游戏，没存档的进度会丢。</p>
       <p className="fs-pkg-say dim">只适用于英文火红、Switch 2、华蓝洞窟 1F 草丛。队伍留一个空位，队首会甜甜香气，球袋首位放大师球{n.tv ? '，道具首位放神奇糖果，重要道具首位放已登记的 TEACHY TV' : ''}。没抓到就停下。</p>
       <p className="fs-pkg-say dim">主机的系统语言用简体中文、主题用浅色，并关闭「跳过选择用户」。</p>
-      <div className="lrow fs-pkg">{rowKey('识图来源', '第一次使用时填 0.0.3 脚本包的 ImgLabel 目录或它的上一级。导入后只读本机的，原目录可以移走。')}
-        <input className="inp" aria-label="识图来源" value={n.dir} disabled={locked} onChange={(e) => n.setDir(e.target.value)} placeholder={n.ready ? '本机识图库已就绪' : '第一次使用时填 ImgLabel 目录'} title={n.dir || undefined} />
+      <div className="lrow fs-pkg">{rowKey('识图来源', '识图库已随程序内置，原生校准无需导入外部图片；此处导入入口将在后续版本移除。')}
+        <input className="inp" aria-label="识图来源" value={n.dir} disabled={locked} onChange={(e) => n.setDir(e.target.value)} placeholder="已使用程序内置识图库，无需导入" title={n.dir || undefined} />
         <button className="btn" data-testid="frlg-import" disabled={locked || !n.dir.trim()} onClick={n.run}>{n.importing ? <><Spinner s={13} />正在导入</> : '导入'}</button>
       </div>
       {n.imported ? <p className={'fs-pkg-say' + (n.imported.ok ? '' : ' warn-t')} role={n.imported.ok ? 'status' : 'alert'}>{n.imported.ok && <I.check s={13} className="good-t" />}{n.imported.text}</p>

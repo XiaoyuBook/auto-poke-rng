@@ -2570,7 +2570,7 @@ mod tests {
     // FRLG-01 / Issue #10 P2：原生校准直接使用内置图库，全新空目录或磁盘残损 images.frlg 均不影响准入与启动；
     // 冲突组合仍在首个按键前返回 ROUTE_UNSUPPORTED，旧导入接口遇坏包仍返回 IMAGES_INVALID 并保留原快照。
     #[test]
-    fn native_calibration_uses_only_imported_images() {
+    fn native_calibration_uses_embedded_images_without_import() {
         let rig = Rig::new("native-images", Some(None));
         // SPEC-LOCK: 以连接成功后的归中基线为准，校验所有资格检查与被拒绝路径零新增串口写入。
         let writes = serial_writes(&rig);
