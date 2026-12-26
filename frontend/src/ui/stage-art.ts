@@ -12,6 +12,33 @@ export const RIM = [0.42, 0.62, 0.82, 1.02];
 
 export interface Spot { x: number; y: number; r: number; z: number; d: number; i: number; tilt: number }
 export interface Plan { cx: number; rx: number; /** 俯视的压扁程度。 */ tilt: number; /** 各层台面中心的高度，和最下沿。 */ y: number[]; low: number; wall: number[]; band: number; spots: Spot[] }
+/** 精灵在正方形画框里的实际占比与底部留白。 */
+export interface ArtShape { w: number; h: number; low: number }
+
+/**
+ * 计算精灵在正方形画框里的实际占比与底部留白。
+ * 像素图标由 PixelSprite 先裁去透明边再按 0.92 倍居中绘制，须按裁后比例计算；
+ * 若按原始 68×56 整图算，会把画框放大两倍多，导致低矮窗口下精灵压住标题与条件。
+ */
+export function artShape(bounds: { y: number; w: number; h: number }, naturalW: number, naturalH: number, pixel = false): ArtShape {
+  if (pixel) {
+    const n = Math.max(bounds.w, bounds.h, 1);
+    const w = (0.92 * bounds.w) / n, h = (0.92 * bounds.h) / n;
+    return { w, h, low: (1 - h) / 2 };
+  }
+  const n = Math.max(naturalW, naturalH, 1);
+  return { w: bounds.w / n, h: bounds.h / n, low: 0.5 + (naturalH / 2 - bounds.y - bounds.h) / n };
+}
+
+/** 计算台子上精灵画框的尺寸与整体上移量，确保精灵和点击热区在任意窗口比例下都不压到上方标题与条件。 */
+export function heroLayout(boxW: number, y0: number, shape: ArtShape) {
+  const room = Math.max(0, y0 - 6);
+  // 可见高度按 shape.h 计，画框透明顶边最多允许向上探出 10%，避免扁平精灵的热区盖住标题与条件。
+  const effH = Math.max(shape.h, 1 - shape.low - 0.1);
+  const size = Math.min((boxW * 0.84) / shape.w, room / effH, 440);
+  const up = Math.max(0, room - size * effH) * 0.46;
+  return { size, up };
+}
 
 /** 摆好台子和球。`diffs` 是每一轮的实测减去这次要用的。 */
 export function plan(w: number, h: number, diffs: number[]): Plan {

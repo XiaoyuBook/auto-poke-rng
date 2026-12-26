@@ -32,6 +32,10 @@ function installPin() {
 export async function openStage(browser, url, { width = 1440, height = 900, scale = 1, start = '2026-01-01T09:30:00+08:00' } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
   const page = await context.newPage();
+  // 并发页面同时请求同一本地静态资源时，Windows Edge 的 HTTP 缓存偶发 ERR_CACHE_WRITE_FAILURE 导致图标丢失；
+  // 禁用该页缓存后始终直连本地服务，避免并发写缓存竞态。
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
   const errors = [], inflight = new Set();
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('request', (request) => inflight.add(request));

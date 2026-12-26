@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { api, useStore } from '../store';
 import { loadArt } from './common';
 import { useDomLayoutEffect } from './handoff';
-import { plan, REACH, RIM, sampleValues, type Spot, type Stand } from './stage-art';
+import { artShape, heroLayout, plan, REACH, RIM, sampleValues, type ArtShape, type Spot, type Stand } from './stage-art';
 
 /** 台子刚离开时摆在哪（窗口坐标），运行页开场从这里接手。超过 400 毫秒就算没有。 */
 let left: { at: number; stand: Stand } | undefined;
@@ -29,7 +29,7 @@ const Ball = ({ s, delay, wait }: { s: Spot; delay: number; wait: number }) => {
 };
 
 /** 立绘里精灵实际占的范围，以图的长边计：左右、上下各占多少，下面留白多少。记住上一次的，换页回来时不跳。 */
-const shapes = new Map<number, { w: number; h: number; low: number }>();
+const shapes = new Map<number, ArtShape>();
 
 /**
  * 配置页左边的台子：一颗躺平的大精灵球。目标站在中间的钮上，那里就是这次要用的 delay，
@@ -52,8 +52,7 @@ export function Target({ species, starter, delay, onOpen, children }: { species:
     let live = true;
     void loadArt(species).then((art) => {
       if (!art || shapes.has(species)) return;
-      const { bounds: b, image: m } = art, n = Math.max(m.naturalWidth, m.naturalHeight);
-      shapes.set(species, { w: b.w / n, h: b.h / n, low: 0.5 + (m.naturalHeight / 2 - b.y - b.h) / n });
+      shapes.set(species, artShape(art.bounds, art.image.naturalWidth, art.image.naturalHeight, !!art.pixel));
       if (live) seen((v) => v + 1);
     });
     return () => { live = false; };
@@ -66,10 +65,8 @@ export function Target({ species, starter, delay, onOpen, children }: { species:
   }, []);
   const all = values ?? [], near = all.map((v) => v - delay).filter((d) => Math.abs(d) <= REACH), far = all.length - near.length, hit = near.filter((d) => !d).length;
   const p = plan(box.w, Math.max(0, box.h - 42), near), shape = shapes.get(species) ?? { w: 0.9, h: 0.92, low: 0.04 };
-  // 精灵按它实际占的范围放大：矮胖的往宽里撑，瘦高的不碰到上面的名字。
-  const size = Math.min((box.w * 0.84) / shape.w, (p.y[0] - 6) / shape.h, 440), deep = (k: number) => RIM[k] * p.rx * p.tilt;
-  // 精灵矮或者窗口很大时会空出一截，整组往上挪到中间。
-  const up = Math.max(0, p.y[0] - 6 - size * shape.h) * 0.46;
+  // 精灵按实际渲染占比放大，确保精灵与点击热区不压住上方标题与条件；矮或窗口大时整体上移居中。
+  const { size, up } = heroLayout(box.w, p.y[0], shape), deep = (k: number) => RIM[k] * p.rx * p.tilt;
   const balls = (on: (s: Spot) => boolean) => p.spots.filter(on).sort((a, b) => a.z - b.z || b.y - a.y).map((s) => <Ball key={s.i} s={s} delay={delay} wait={near.length - 1 - s.i} />);
   const now = useRef<Stand | null>(null), sign = values && `${species}/${starter}/${delay}/${values}`, [again] = useState(() => dropped);
   now.current = { x: p.cx, y: p.y.map((v) => v - up), rx: RIM.map((v) => v * p.rx), wall: p.wall, band: p.band, tilt: p.tilt, delay, balls: p.spots.map((s) => ({ x: s.x, y: s.y - up, r: s.r, hit: !s.d })) };

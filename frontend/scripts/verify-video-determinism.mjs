@@ -91,11 +91,19 @@ async function pixelDiff(a, b) {
     const [p, q] = await Promise.all([load(a), load(b)]);
     if (p.w !== q.w || p.h !== q.h) return { changed: Infinity, mean: Infinity, solid: true };
     let changed = 0, mean = 0;
-    const mark = new Uint8Array(p.w * p.h);
+    // 记录每个像素在各 RGB 通道的增减方向（6 位掩码）：同向变化连成 patch×patch 才算成片变色，
+    // 汉字亚像素微移时笔画左右边缘正负交替，不会形成同向方块，但整块微弱变色仍会触发。
+    const signs = new Uint8Array(p.w * p.h);
     for (let i = 0; i < p.d.length; i += 4) {
       if (p.d[i] === q.d[i] && p.d[i + 1] === q.d[i + 1] && p.d[i + 2] === q.d[i + 2]) continue;
       changed++;
-      mark[i / 4] = 1;
+      let bits = 0;
+      for (let c = 0; c < 3; c++) {
+        const d = p.d[i + c] - q.d[i + c];
+        if (d > 0) bits |= 1 << (c * 2);
+        else if (d < 0) bits |= 1 << (c * 2 + 1);
+      }
+      signs[i / 4] = bits;
       const x = (i / 4) % p.w, y = Math.floor(i / 4 / p.w);
       for (let c = 0; c < 3; c++) {
         let sum = 0, n = 0;
@@ -107,13 +115,15 @@ async function pixelDiff(a, b) {
         mean = Math.max(mean, Math.abs(sum / n));
       }
     }
-    // 以每个像素为右下角的全变方块最大能有多大，够到 patch 就是连成了片。
-    const side = new Uint16Array(p.w * p.h);
+    // 以每个像素为右下角的同向全变方块最大能有多大，任一通道方向够到 patch 就是连成了片。
     let solid = false;
-    for (let y = 0, k = 0; y < p.h && !solid; y++) for (let x = 0; x < p.w; x++, k++) {
-      if (!mark[k]) continue;
-      side[k] = x && y ? 1 + Math.min(side[k - 1], side[k - p.w], side[k - p.w - 1]) : 1;
-      if (side[k] >= patch) { solid = true; break; }
+    for (let bit = 1; bit < 64 && !solid; bit <<= 1) {
+      const side = new Uint16Array(p.w * p.h);
+      for (let y = 0, k = 0; y < p.h && !solid; y++) for (let x = 0; x < p.w; x++, k++) {
+        if (!(signs[k] & bit)) continue;
+        side[k] = x && y ? 1 + Math.min(side[k - 1], side[k - p.w], side[k - p.w - 1]) : 1;
+        if (side[k] >= patch) { solid = true; break; }
+      }
     }
     return { changed, mean: Math.round(mean), solid };
   }, [a.toString('base64'), b.toString('base64'), PATCH]);
