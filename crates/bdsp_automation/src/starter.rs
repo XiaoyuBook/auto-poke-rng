@@ -8,8 +8,8 @@ use std::{
 
 use arbiter::{CancelToken, Clock};
 use bdsp_actions::{
-    controller_port::{ControllerLease, HatDir, SwitchButton, SwitchReport},
-    timing::{DialogStage, frame_image},
+    controller_port::{ControllerError, ControllerLease, HatDir, SwitchButton, SwitchReport},
+    timing::{ActionError, DialogStage, frame_image},
     video_hub::{FrameHub, RawFrame, VideoError},
     vision_ops::{
         ocr::{OcrConstraint, OcrEngine, OcrError, OcrPath},
@@ -810,6 +810,13 @@ trait StarterIo {
     fn now_sec(&self) -> f64;
     fn wait_ms(&mut self, ms: u64) -> Result<(), WorkflowFailure>;
     fn tap(&mut self, report: SwitchReport, hold_ms: u64) -> Result<(), WorkflowFailure>;
+    /// 与 `tap` 相同，但按下须在 `ends_at`（共享单调秒）之前写出。已到该时刻时不写任何报文，返回 `false`。
+    fn tap_before(
+        &mut self,
+        report: SwitchReport,
+        hold_ms: u64,
+        ends_at: f64,
+    ) -> Result<bool, WorkflowFailure>;
     fn latest_dialog(&mut self) -> Result<Option<String>, WorkflowFailure>;
     fn observe(&mut self, enabled: bool);
     fn stage_changed(&mut self, stage: Stage) -> Result<(), WorkflowFailure>;
@@ -844,6 +851,27 @@ impl StarterIo for LiveStarterIo<'_, '_> {
             .tap_report(self.lease, report, hold_ms);
         self.ctx.check()?;
         result.map_err(WorkflowFailure::from)
+    }
+
+    fn tap_before(
+        &mut self,
+        report: SwitchReport,
+        hold_ms: u64,
+        ends_at: f64,
+    ) -> Result<bool, WorkflowFailure> {
+        self.ctx.check()?;
+        let result = self.ctx.action_context().tap_report_checked(
+            self.lease,
+            report,
+            hold_ms,
+            self.ctx.write_before(ends_at),
+        );
+        // SPEC-06：交接期间取消或设备换代时按真实原因停机，优先于错过时机。
+        self.ctx.check()?;
+        match result {
+            Err(ActionError::Controller(ControllerError::Withheld)) => Ok(false),
+            result => result.map(|()| true).map_err(WorkflowFailure::from),
+        }
     }
 
     fn latest_dialog(&mut self) -> Result<Option<String>, WorkflowFailure> {
@@ -1079,7 +1107,11 @@ impl StarterFlow {
         if self.clock.update(io.now_sec()) != self.select_at {
             return Err(missed("已错过选择帧，本轮不作选择"));
         }
-        tap_a(io, 50)?;
+        // SPEC-08：首个 A 由串口线程写出，交接时被抢占也可能跨过选择帧，写出前按同一时钟再复核。
+        // 被拒时不写报文、不留按住的键，与上面的迟到同样放弃本轮。
+        if !io.tap_before(press_a(), 50, self.clock.next_at())? {
+            return Err(missed("已错过选择帧，本轮不作选择"));
+        }
         io.wait_ms(800)?;
         tap_hat(io, HatDir::Up, 50)?;
         io.wait_ms(100)?;
@@ -1087,14 +1119,15 @@ impl StarterFlow {
     }
 }
 
+fn press_a() -> SwitchReport {
+    SwitchReport {
+        buttons: vec![SwitchButton::A],
+        ..SwitchReport::NEUTRAL
+    }
+}
+
 fn tap_a(io: &mut impl StarterIo, hold_ms: u64) -> Result<(), WorkflowFailure> {
-    io.tap(
-        SwitchReport {
-            buttons: vec![SwitchButton::A],
-            ..SwitchReport::NEUTRAL
-        },
-        hold_ms,
-    )
+    io.tap(press_a(), hold_ms)
 }
 
 fn tap_hat(io: &mut impl StarterIo, hat: HatDir, hold_ms: u64) -> Result<(), WorkflowFailure> {
@@ -1197,6 +1230,8 @@ mod tests {
         late_zero: Option<(u64, u64)>,
         cursor_lag: Option<(bool, u64)>,
         withhold: Option<Stage>,
+        /// 选球首键交给串口线程后、写出前停顿的微秒数。
+        handoff_us: u64,
     }
 
     impl Replay<'_> {
@@ -1239,6 +1274,25 @@ mod tests {
                 assert!(self.clock.advance_to(until));
             }
             Ok(())
+        }
+
+        fn tap_before(
+            &mut self,
+            report: SwitchReport,
+            hold_ms: u64,
+            ends_at: f64,
+        ) -> Result<bool, WorkflowFailure> {
+            let now_us = self.clock.now_us() + self.handoff_us;
+            assert!(self.clock.advance_to_us(now_us));
+            let check = Box::new(move || now_us as f64 / 1_000_000.0 + 1e-9 < ends_at);
+            match self.lease.send_report_checked(report.clone(), check) {
+                Err(ControllerError::Withheld) => return Ok(false),
+                sent => sent?,
+            }
+            self.commands.push((self.now_ms(), report, hold_ms));
+            self.wait_ms(hold_ms)?;
+            self.lease.send_report(SwitchReport::NEUTRAL)?;
+            Ok(true)
         }
 
         fn latest_dialog(&mut self) -> Result<Option<String>, WorkflowFailure> {
@@ -1289,6 +1343,7 @@ mod tests {
             late_zero: None,
             cursor_lag: None,
             withhold: None,
+            handoff_us: 0,
         };
         test(&mut replay);
         lease.release_neutral().unwrap();
@@ -1474,6 +1529,43 @@ mod tests {
                         .any(|(stage, _)| *stage == Stage::Confirm)
                 );
             });
+        }
+    }
+
+    #[test]
+    fn spec08_confirm_handoff_boundary_matches_the_selection_clock() {
+        // SPEC-08：写出时刻换算的 Adv 必须等于选择帧，跨过后零报文并按错过时机结束。
+        // 用独立推进的同一归档时钟求选择帧的首尾微秒，三只御三家的首个确认键共用边界。
+        for species in [387, 390, 393] {
+            for past in [0_u64, 1, 10_000_000] {
+                with_replay(|replay| {
+                    let select = u64::from(TARGET - 40);
+                    let mut clock = StarterClock::new(captured_seed(species));
+                    clock.update(100.782);
+                    clock.remaining_ticks = Some(11);
+                    let at = |us: u64| us as f64 / 1_000_000.0;
+                    // 选择帧首个整毫秒，与流程按整毫秒等待的唤醒时刻一致。
+                    let begin_us = 301_934_000;
+                    assert_eq!(clock.update(at(begin_us)), select);
+                    let end_us = (clock.next_at() * 1_000_000.0).ceil() as u64;
+                    replay.handoff_us = end_us - 1 + past - begin_us;
+                    let result = run_replay(replay, species, 40);
+                    let cursor = usize::from((species - 387) / 3);
+                    let before_confirm = 12 + cursor;
+                    if past == 0 {
+                        result.unwrap();
+                        assert_eq!(clock.update(at(end_us - 1)), select);
+                        assert_eq!(replay.commands.len(), before_confirm + 3);
+                        assert_eq!(replay.commands[before_confirm].0, (end_us - 1) / 1_000);
+                    } else {
+                        assert!(clock.update(at(end_us - 1 + past)) > select);
+                        let error = result.unwrap_err();
+                        assert_eq!(error.code, StopCode::MissedTrigger);
+                        assert!(error.message.contains("已错过选择帧"));
+                        assert_eq!(replay.commands.len(), before_confirm);
+                    }
+                });
+            }
         }
     }
 

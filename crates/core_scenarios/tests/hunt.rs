@@ -696,7 +696,7 @@ fn observe_dense_window(
             Some("timeline")
                 if e["item"]["text"]
                     .as_str()
-                    .is_some_and(|text| text.contains("继续搜索同 Seed")) =>
+                    .is_some_and(|text| text.contains("继续搜索同一 Seed")) =>
             {
                 missed += 1;
                 return missed == 3;
@@ -758,6 +758,28 @@ fn dense_window_observer_drains_queued_trigger_after_press() {
             observe_dense_window(&events, &reports, Instant::now() + Duration::from_secs(1));
         assert_eq!(found, (1, 1, Some(9), Some(9_000)));
     }
+}
+
+#[test]
+fn dense_window_observer_stops_after_three_missed_locks() {
+    // SPEC-07：连续错过三次即停止观察，文字取自产品的错过提示。此后的按下不再配对。
+    let (event_tx, events) = mpsc::channel();
+    let (report_tx, reports) = mpsc::channel::<u64>();
+    for adv in [4, 9, 12] {
+        let text = format!("已错过第 {adv} 帧的目标，继续搜索同一 Seed");
+        event_tx
+            .send(
+                serde_json::from_value(json!({"sessionEpoch":"replay",
+                    "event":{"type":"timeline", "item":{"text":text}}}))
+                .unwrap(),
+            )
+            .unwrap();
+    }
+    let started = Instant::now();
+    let found = observe_dense_window(&events, &reports, started + Duration::from_secs(30));
+    assert_eq!(found, (0, 0, None, None));
+    assert!(started.elapsed() < Duration::from_secs(30));
+    drop((event_tx, report_tx));
 }
 
 #[test]

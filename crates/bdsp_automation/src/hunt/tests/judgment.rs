@@ -781,3 +781,95 @@ fn spec_lock_starter_observer_failure_returns_the_neutral_lease_before_stop() {
         &[SwitchReport::NEUTRAL; 2]
     );
 }
+
+#[test]
+fn spec12_unknown_during_handoff_is_not_a_missed_frame() {
+    use bdsp_actions::vision_ops::ocr::{MockOcrEngine, OcrEngine, OcrError};
+    use std::{cell::Cell, time::Duration};
+
+    // SPEC-12：首键交给串口线程后，判闪线程以“未知”结束，写出前复核又恰好跨帧。
+    // 两者同时发生时保留现场停机，不能按迟到顺延到下一候选继续发键。
+    // 判闪线程退出时释放唯一发送端，串口线程据此确认结论已经给出，不靠调度延时猜测。
+    thread_local! {
+        static OBSERVER: Cell<Option<mpsc::Sender<()>>> = const { Cell::new(None) };
+    }
+    let mut h = Harness::new();
+    assert!(h.now.advance_to(2_036));
+    let mut frame = (*h.hub.latest(1).unwrap()).clone();
+    frame.captured_at_ms = 2_036;
+    frame.frame_seq += 1;
+    frame.frame_id += 1;
+    h.hub.publish(Arc::new(frame)).unwrap();
+    let (handed_off, started) = mpsc::channel();
+    let (alive, exited) = mpsc::channel::<()>();
+    let now = h.now.clone();
+    h.clock = HandoffClock::new(&h.now, move || {
+        handed_off.send(()).unwrap();
+        assert_eq!(
+            exited.recv_timeout(Duration::from_secs(3)),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
+        now.advance_by(Duration::from_millis(1_018));
+    });
+    let first = Mutex::new(Some((alive, started)));
+    let engine: Arc<dyn OcrEngine> = Arc::new(MockOcrEngine::new(move |_, _| {
+        if let Some((alive, started)) = first.lock().unwrap().take() {
+            OBSERVER.set(Some(alive));
+            started.recv_timeout(Duration::from_secs(3)).unwrap();
+        }
+        Err(OcrError::WorkerStopped)
+    }));
+    let sleep = |duration, _: &arbiter::CancelToken| {
+        if !h.judge_waits_for_runner() {
+            h.now.advance_by(duration);
+        }
+    };
+    let mut ctx = h.context(&sleep);
+    ctx.ocr = Some(&engine);
+    let mut run = fixture_run(
+        ctx.expected_video_gen,
+        ctx.expected_controller_gen,
+        LoopMode::Once,
+    );
+    run.config.range = 40;
+    run.prepared.first_round.delay = 0;
+    run.prepared.first_round.script_wait_frames = 0;
+    run.prepared.first_round.shiny_threshold_sec = Some(1.1);
+    run.prepared.ocr_regions.dialog = Some(RectPx {
+        x: 0,
+        y: 0,
+        w: 32,
+        h: 16,
+    });
+    run.prepared.scripts.insert(
+        "shiny".into(),
+        FrozenScript::compile(&ScriptBundle::standalone("撞闪.ecs", "A 50")).unwrap(),
+    );
+    let provider = Provider::default();
+    let runner = HuntRunner::new(run, &provider);
+    let key = RoundKey::new(ctx.permit.run_id(), 1);
+    let mut round = start_search(&runner, &ctx, &key);
+    let before = h.transport.reports().len();
+    let seed = SeedPair64(1, 2);
+    let flow = round
+        .hunt(
+            Position {
+                seed,
+                anchor: AdvAnchor {
+                    state: seed.into(),
+                    advances: 0,
+                    measured_at_sec: 0.0,
+                    mode: AdvanceMode::Tracking { npc: 0 },
+                },
+            },
+            &mut HuntGuard::default(),
+        )
+        .unwrap();
+    assert_eq!(h.transport.reports().len(), before, "未知保护前不得发键");
+    let RoundFlow::Stop(end) = flow else {
+        panic!("判闪未知必须停机保留现场");
+    };
+    assert_eq!(end.outcome, RoundOutcome::Unknown);
+    assert_eq!(end.title, "未能完成自动判闪");
+    assert!(!h.controller.output().lease_active);
+}

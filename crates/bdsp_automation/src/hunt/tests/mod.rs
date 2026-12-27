@@ -294,6 +294,40 @@ impl Harness {
     }
 }
 
+/// 串口线程首次读钟时先执行一次 `on_handoff`，固定“运行线程复核通过后、串口线程写出前被抢占”
+/// 这一交错。其余读数与底层虚拟时钟一致。
+struct HandoffClock {
+    now: Arc<VirtualClock>,
+    on_handoff: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+impl HandoffClock {
+    fn new(now: &Arc<VirtualClock>, on_handoff: impl FnOnce() + Send + 'static) -> Arc<Self> {
+        Arc::new(Self {
+            now: now.clone(),
+            on_handoff: Mutex::new(Some(Box::new(on_handoff))),
+        })
+    }
+}
+
+impl Clock for HandoffClock {
+    fn now_ms(&self) -> u64 {
+        self.now_us() / 1_000
+    }
+    fn now_us(&self) -> u64 {
+        if thread::current().name() == Some("easycon-serial") {
+            let hook = self.on_handoff.lock().unwrap().take();
+            if let Some(hook) = hook {
+                hook();
+            }
+        }
+        self.now.now_us()
+    }
+    fn now_instant(&self) -> std::time::Instant {
+        self.now.now_instant()
+    }
+}
+
 fn test_candidate(round: &HuntRound<'_, '_, '_>, seed: SeedPair64) -> Candidate {
     let row = generate_static(
         &round.request(

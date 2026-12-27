@@ -142,7 +142,41 @@ struct Lag {
     first_input_ms: u64,
     // SPEC-14：指定取名解释器完成准备时距第 64 眨的微秒数，消除采样轮询误差。
     ready_us: Option<u64>,
+    // SPEC-14：首键交给串口线程后、写出前停顿的微秒数。
+    handoff_us: u64,
     compare_rows: bool,
+}
+
+/// 串口线程写出取名首键前读钟时先走过 `stall_us`，固定“复核通过后、写出前被抢占”的交错。
+/// 取名脚本开始时才装填，采集期的保活写入不受影响，其余读数与虚拟时钟一致。
+struct HandoffClock {
+    now: Arc<VirtualClock>,
+    stall_us: AtomicU64,
+}
+
+impl Clock for HandoffClock {
+    fn is_virtual(&self) -> bool {
+        self.now.is_virtual()
+    }
+    fn peek_ms(&self) -> u64 {
+        self.now.peek_ms()
+    }
+    fn now_ms(&self) -> u64 {
+        self.now.now_ms()
+    }
+    fn now_us(&self) -> u64 {
+        if std::thread::current().name() == Some("easycon-serial") {
+            let stall = self.stall_us.swap(0, Relaxed);
+            assert!(self.now.advance_to_us(self.now.now_us() + stall));
+        }
+        self.now.now_us()
+    }
+    fn now_instant(&self) -> Instant {
+        self.now.now_instant()
+    }
+    fn advance_signal(&self) -> Option<(u64, CancelToken)> {
+        self.now.advance_signal()
+    }
 }
 
 // 记录阶段、事件码、轮次和玩家可见说明，供回放比较失败顺序。
@@ -156,6 +190,7 @@ type ReplayLog = (
 
 struct Events<'a> {
     replay: &'a Replay,
+    handoff: &'a HandoffClock,
     mock: &'a MockEasyConTransport,
     lag: &'a Lag,
     fail_keepalive_at: Option<u32>,
@@ -258,6 +293,7 @@ impl AutomationSink for Events<'_> {
     ) {
         if message == "tid-naming-start" {
             self.naming_started.store(true, Relaxed);
+            self.handoff.stall_us.store(self.lag.handoff_us, Relaxed);
             if let Some(offset) = self.lag.ready_us {
                 assert!(
                     self.replay
@@ -318,6 +354,7 @@ struct ResultWire {
     lock_us: u64,
     retained: allocations::Stats,
     naming_started: bool,
+    pressed_us: u64,
 }
 
 impl ResultWire {
@@ -412,8 +449,24 @@ fn run_with_keepalive_fault(
     };
     let zoom = Arc::new(AtomicUsize::new(0));
     let ocr_calls = Arc::new(AtomicUsize::new(0));
+    let handoff = Arc::new(HandoffClock {
+        now: clock.clone(),
+        stall_us: 0.into(),
+    });
+    // 记录取名首键实际写出的时刻（微秒）。读钟发生在串口线程，未复核的写出同样会走过停顿。
+    let pressed_us = Arc::new(AtomicU64::new(0));
+    if matches!(fault, KeepaliveFault::None) {
+        let (at, clock) = (pressed_us.clone(), handoff.clone());
+        mock.observe_reports(move |report| {
+            let now = clock.now_us();
+            if report.buttons == [SwitchButton::A] {
+                at.store(now, Relaxed);
+            }
+        });
+    }
     let sink = Events {
         replay: &replay,
+        handoff: &handoff,
         mock: &mock,
         lag: &lag,
         fail_keepalive_at,
@@ -439,7 +492,7 @@ fn run_with_keepalive_fault(
             Ok(("065781".to_owned(), 0.99))
         }
     }));
-    let runtime_clock: Arc<dyn Clock> = clock.clone();
+    let runtime_clock: Arc<dyn Clock> = handoff.clone();
     let hub: Arc<dyn FrameHub> = replay.clone();
     let ledger = RunLedger::new();
     let search_polls = AtomicUsize::new(0);
@@ -506,6 +559,7 @@ fn run_with_keepalive_fault(
         lock_us: sink.lock_us.load(Relaxed),
         retained: allocations::sample(),
         naming_started: sink.naming_started.load(Relaxed),
+        pressed_us: pressed_us.load(Relaxed),
     }
 }
 
@@ -937,6 +991,54 @@ fn measured_at_last_blink_is_shared_by_both_late_fences() {
             assert_eq!(naming.status, NamingStatus::SkippedLate);
             assert!(naming.actual_adv > 0);
             assert_eq!(result.writes_after_search, 0);
+        }
+    }
+}
+
+#[test]
+fn spec14_serial_handoff_never_names_past_the_trigger() {
+    // SPEC-14：首键由串口线程写出。运行线程在触发 Adv 0 内复核通过后，写出前停顿若越过
+    // 下一眨（7482802.448 μs），不得写任何字节，按已错过触发帧结束，且报告跨帧后的实际 Adv。
+    for (stall_us, late) in [
+        (0, false),
+        (802, false),
+        (803, true),
+        (18_000, true),
+        (13_000_000, true),
+    ] {
+        let mut settings = config(vec![757060]);
+        settings.range = 0;
+        settings.delay = 0;
+        let result = run(
+            settings,
+            false,
+            &[Capture::Good],
+            Lag {
+                ready_us: Some(7_482_000),
+                handoff_us: stall_us,
+                ..Lag::default()
+            },
+        );
+        let naming = result.naming();
+        assert!(result.naming_started);
+        if late {
+            assert_eq!(result.report.code, StopCode::MissedTrigger, "{stall_us} μs");
+            assert_eq!(result.writes_after_search, 0, "{stall_us} μs");
+            assert_eq!(naming.status, NamingStatus::SkippedLate);
+            assert!(naming.actual_adv > 0);
+            assert_eq!(
+                result.report.detail,
+                format!("已错过触发帧 0，实际 Adv {}。", naming.actual_adv)
+            );
+        } else {
+            assert_eq!(result.report.code, StopCode::Completed, "{stall_us} μs");
+            assert_eq!(result.writes_after_search, 2);
+            assert_eq!(naming.actual_adv, 0);
+            // 停顿不影响复核本身：未跨帧时在停顿结束的同一微秒写出。
+            assert_eq!(
+                result.pressed_us,
+                result.measured_at * 1_000 + 7_482_000 + stall_us
+            );
         }
     }
 }

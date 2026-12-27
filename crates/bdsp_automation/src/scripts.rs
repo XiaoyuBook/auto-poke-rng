@@ -416,6 +416,11 @@ impl FrozenScript {
                 }
                 Err(error) => {
                     ctx.check()?;
+                    // SPEC-12：首键交接期间判闪已给出结论，写出前复核又恰好跨帧。首键没有写出，
+                    // 但未知结论须保护现场，按判闪叫停返回，不能误报为迟到而顺延到下一候选。
+                    if error.code == "MISSED_TRIGGER" && stopped() {
+                        return Ok(());
+                    }
                     let code = match error.code.as_str() {
                         "MISSED_TRIGGER" => StopCode::MissedTrigger,
                         "DEVICE_LOST" | "CONTROLLER_LOST" | "LEASE_EXPIRED" => StopCode::DeviceLost,
