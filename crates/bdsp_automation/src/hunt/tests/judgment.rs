@@ -1167,3 +1167,71 @@ fn spec08_confirm_handoff_boundary_matches_the_selection_clock() {
         }
     }
 }
+
+#[test]
+fn spec07_ordinary_miss_with_judgment_enabled_is_not_an_unknown_result() {
+    use bdsp_actions::vision_ops::ocr::{MockOcrEngine, OcrEngine};
+    use std::time::Duration;
+
+    // SPEC-07/12：开启判闪、画面没有任何对话时跨帧。判闪线程因错过而被主动取消，这个取消不是
+    // 判闪结论，须顺延到下一候选照常发键，不能误报未知而停机。
+    let mut h = Harness::new();
+    assert!(h.now.advance_to(2_036));
+    let now = h.now.clone();
+    h.clock = HandoffClock::new(&h.now, move || {
+        now.advance_by(Duration::from_millis(1_018));
+    });
+    let engine: Arc<dyn OcrEngine> = Arc::new(MockOcrEngine::new(|_, _| Ok((String::new(), 0.99))));
+    let sleep = |duration, _: &arbiter::CancelToken| {
+        if !h.judge_waits_for_runner() {
+            h.now.advance_by(duration);
+        }
+    };
+    let mut ctx = h.context(&sleep);
+    ctx.ocr = Some(&engine);
+    let mut run = fixture_run(
+        ctx.expected_video_gen,
+        ctx.expected_controller_gen,
+        LoopMode::Once,
+    );
+    run.config.range = 40;
+    run.prepared.first_round.delay = 0;
+    run.prepared.first_round.script_wait_frames = 0;
+    run.prepared.first_round.shiny_threshold_sec = Some(1.1);
+    run.prepared.scripts.insert(
+        "shiny".into(),
+        FrozenScript::compile(&ScriptBundle::standalone("撞闪.ecs", "A 50")).unwrap(),
+    );
+    let provider = Provider::default();
+    let runner = HuntRunner::new(run, &provider);
+    let key = RoundKey::new(ctx.permit.run_id(), 1);
+    let mut round = start_search(&runner, &ctx, &key);
+    let seed = SeedPair64(1, 2);
+    round
+        .hunt(
+            Position {
+                seed,
+                anchor: AdvAnchor {
+                    state: seed.into(),
+                    advances: 0,
+                    measured_at_sec: 0.0,
+                    mode: AdvanceMode::Tracking { npc: 0 },
+                },
+            },
+            &mut HuntGuard::default(),
+        )
+        .unwrap();
+    let presses = h
+        .transport
+        .reports()
+        .iter()
+        .filter(|report| report.buttons == [SwitchButton::A])
+        .count();
+    assert_eq!(presses, 1);
+    let events = h.sink.0.lock().unwrap();
+    let missed = events.iter().filter(|event| {
+        matches!(event, WorkflowEvent::TimelineAppended { item }
+            if item.text.contains("继续搜索同一 Seed"))
+    });
+    assert_eq!(missed.count(), 1);
+}
