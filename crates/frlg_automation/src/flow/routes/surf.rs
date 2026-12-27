@@ -1,11 +1,14 @@
-//! 英文火红 Switch 2 的冲浪，共 45 个地点。
+//! 英文火红和叶绿 Switch 2 的冲浪，每个版本 45 个地点。
 //!
 //! 按键、触发键和补偿与普通草丛完全相同，对照数据见 `tests/fixtures/flow/wild_surf.*`。
 //! 存档时要已经在水面上，流程不会自己上水。狩猎地带冲浪不做，不在这里。
 //!
 //! 站位和朝向在对照脚本里没有记录，只能实机确认。只写地点的行不能运行；确认后在地点后面补上站位说明：
 //! `surf!("Route 19", "19号水路 …")`，并把实机结果写进 `docs/HARDWARE_VALIDATION.md`。
-use super::{Kind, Need, PartySlot, Route, Target, Tv, UNCONFIRMED, grass::sweet_scent};
+use super::{
+    FIRE_RED, Kind, Need, PartySlot, Route, Target, Tv, UNCONFIRMED, grass::sweet_scent,
+    wild_on_leaf_green,
+};
 use crate::{
     flow::Key,
     map_reference::{FallbackReason, LearnOutcome},
@@ -21,7 +24,7 @@ macro_rules! surf {
     };
     (@row $location:literal, $blocked:expr, $($standing:expr,)?) => {
         Route {
-            game: "fr_nx2",
+            game: FIRE_RED,
             target: Target::Wild {
                 location: $location,
                 category: "Surfing",
@@ -96,6 +99,10 @@ pub(super) const ROUTES: &[Route] = &[
     surf!("Vermilion City"),
     surf!("Viridian City"),
 ];
+
+/// 叶绿的同一批地点，按键和补偿与火红相同。
+pub(super) const LEAF_GREEN_ROUTES: &[Route] =
+    &wild_on_leaf_green::<{ ROUTES.len() }>(ROUTES, surf!("Cerulean Cave 1F"));
 
 impl Route {
     /// 首轮检查学到的地图参照能否用于这条路线，不能用时换成固定等待。

@@ -16,6 +16,8 @@ pub const STOPPED: &str = "玩家已停止";
 
 pub struct Virtual {
     pub world: World,
+    /// 方案的版本，取种族值用。
+    pub game: &'static str,
     pub mode: Mode,
     /// 之后的归中是否全部失败。
     pub stuck: bool,
@@ -51,6 +53,7 @@ impl Virtual {
     pub fn new(world: World, mode: Mode) -> Self {
         Self {
             world,
+            game: "fr_nx2",
             mode,
             stuck: false,
             copyright: VecDeque::new(),
@@ -264,7 +267,7 @@ impl Port for Virtual {
             Some(stats) if self.stored => stats,
             _ => self.world.game.mon().stats,
         };
-        let base = data::personal(species, Some("fr_nx2")).stats;
+        let base = data::personal(species, Some(self.game)).stats;
         let (level, nature) = (header.level, Some(usize::from(header.nature)));
         let valid = (0..6)
             .all(|i| (0..=31).any(|iv| stat_value(i, base[i], iv, 0, level, nature) == stats[i]));
@@ -521,6 +524,7 @@ pub fn run_job(
     edit: impl FnOnce(&mut Virtual),
 ) -> (Result<(), String>, Virtual) {
     let mut device = Virtual::new(World::new(case.setup, 5000), job.mode);
+    device.game = job.plan.route().game;
     edit(&mut device);
     let map = device.map;
     let result = Flow::new(&mut device, job, map).run();

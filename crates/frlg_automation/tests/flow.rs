@@ -10,6 +10,8 @@ mod game;
 mod gift;
 #[path = "flow/grass.rs"]
 mod grass;
+#[path = "flow/leaf_green.rs"]
+mod leaf_green;
 #[path = "flow/stationary.rs"]
 mod stationary;
 #[path = "flow/surf.rs"]
@@ -677,11 +679,13 @@ fn only_routes_in_the_table_get_a_plan() {
                     plan.method = method.into();
                     plan.category = category.into();
                     plan.location = location;
-                    let listed = game == "fr_nx2"
+                    let listed = ["fr_nx2", "lg_nx2"].contains(&game)
                         && method != "Static 1"
                         && ["Grass", "Surfing"].contains(&category);
-                    let expected =
-                        listed && category == "Grass" && plan.location == "Cerulean Cave 1F";
+                    let expected = listed
+                        && game == "fr_nx2"
+                        && category == "Grass"
+                        && plan.location == "Cerulean Cave 1F";
                     // 普通草丛的其他地点和全部冲浪地点已在表里，站位还没有实机确认。
                     let waiting = listed
                         && !expected
@@ -695,7 +699,9 @@ fn only_routes_in_the_table_get_a_plan() {
                         assert_eq!(found.is_ok(), expected && !gift, "{plan:?} {gift}");
                         if let Err(reason) = found {
                             // 前端按这段开头换成自己的用语。
-                            let start = if waiting {
+                            let start = if waiting && game == "lg_nx2" {
+                                "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位"
+                            } else if waiting {
                                 "待实机确认站位"
                             } else {
                                 "原生校准使用英文火红"
