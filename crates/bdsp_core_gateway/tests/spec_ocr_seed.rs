@@ -1,4 +1,5 @@
 use std::{
+    cell::Cell,
     fs,
     path::PathBuf,
     sync::{Arc, mpsc},
@@ -6,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use arbiter::{Clock, VirtualClock};
+use arbiter::{CancelToken, Clock, VirtualClock};
 use bdsp_config_store::{
     Rect,
     configs::{ConfigStore, HuntConfig, OcrRegion},
@@ -17,9 +18,45 @@ use serde_json::{Value, json};
 use video_hub::{FrameHub, PinnedFrames};
 use vision_ops::ocr::MockOcrEngine;
 
+/// 转发虚拟时钟，并在每条手动采集线程首次读到毫秒数后发一次回执。
+/// 采集线程第一次读钟就是取采集起点，收到回执后发布的帧必定落在起点之后。
+struct CaptureStartClock {
+    clock: Arc<VirtualClock>,
+    started: mpsc::Sender<()>,
+}
+
+impl Clock for CaptureStartClock {
+    fn now_ms(&self) -> u64 {
+        thread_local!(static STARTED: Cell<bool> = const { Cell::new(false) });
+        let now = self.clock.now_ms();
+        // SPEC-06：先取得读数再发回执，测试线程随后推进时钟不会改变已定的起点。
+        if thread::current().name() == Some("manual-capture") && !STARTED.replace(true) {
+            // 夹具收尾时接收端可能已释放，此时无人等待回执。
+            let _ = self.started.send(());
+        }
+        now
+    }
+    fn peek_ms(&self) -> u64 {
+        self.clock.peek_ms()
+    }
+    fn now_us(&self) -> u64 {
+        self.clock.now_us()
+    }
+    fn now_instant(&self) -> Instant {
+        self.clock.now_instant()
+    }
+    fn is_virtual(&self) -> bool {
+        self.clock.is_virtual()
+    }
+    fn advance_signal(&self) -> Option<(u64, CancelToken)> {
+        self.clock.advance_signal()
+    }
+}
+
 struct Fixture {
     core: CoreGateway,
     clock: Arc<VirtualClock>,
+    capture_started: mpsc::Receiver<()>,
     dir: PathBuf,
 }
 
@@ -47,7 +84,11 @@ impl Fixture {
         fs::create_dir_all(dir.join("scripts")).unwrap();
         let clock = Arc::new(VirtualClock::default());
         let mut options = GatewayOptions::new(&dir, dir.join("scripts"));
-        options.clock = Some(clock.clone());
+        let (started, capture_started) = mpsc::channel();
+        options.clock = Some(Arc::new(CaptureStartClock {
+            clock: clock.clone(),
+            started,
+        }));
         options.ocr = Some(Arc::new(ocr));
         if let Some(pad) = controller.cloned() {
             let clock = clock.clone();
@@ -70,13 +111,31 @@ impl Fixture {
                 .connect_with("COM20", Box::new(pad.clone()))
                 .unwrap();
         }
-        Self { core, clock, dir }
+        Self {
+            core,
+            clock,
+            capture_started,
+            dir,
+        }
     }
 
     fn request(&self, command: &str, payload: Value) -> Value {
         self.core
             .request(command, payload)
             .unwrap_or_else(|error| panic!("{command}: {error:?}"))
+    }
+
+    /// 启动手动采集或校正，等采集线程取得起点后返回。
+    #[track_caller]
+    fn start_capture(&self, command: &str, payload: Value) {
+        // 清掉未经本方法启动的采集留下的回执，只等本次启动。
+        while self.capture_started.try_recv().is_ok() {}
+        self.request(command, payload);
+        // SPEC-15：采集开始前，扫描线程也会按本次采集的识别框发布内容相同的覆盖层，它不能证明采集已起步。
+        // 起点未定就发布首眨并推进时钟，这一帧会早于起点而被丢弃，计眨进度永远不来。
+        self.capture_started
+            .recv_timeout(Duration::from_secs(5))
+            .expect("采集线程未取得起点");
     }
 }
 
@@ -805,7 +864,7 @@ fn keepalive_lease_and_write_errors_are_visible_in_manual_and_probe() {
         let rx = fixture.core.subscribe_events();
         let mock = mock_controller(&fixture);
         let lease = busy.then(|| fixture.core.controller_port().acquire().unwrap());
-        fixture.request(
+        fixture.start_capture(
             "capture.start",
             json!({"seedConfigId":SEED_CONFIG_ID,"mode":"seed","test":test}),
         );
@@ -852,7 +911,7 @@ fn spec06_manual_capture_rejects_a_queued_tenth_blink_on_window_close() {
     use video_hub::{CaptureSource, RawFrame, VideoError};
 
     struct BlockedClock {
-        clock: Arc<VirtualClock>,
+        clock: Arc<dyn Clock>,
         entered: mpsc::Sender<()>,
         resume: Mutex<mpsc::Receiver<()>>,
     }
@@ -885,12 +944,12 @@ fn spec06_manual_capture_rejects_a_queued_tenth_blink_on_window_close() {
     for (test, holding) in [(false, true), (true, true), (false, false), (true, false)] {
         let (entered, blocked) = mpsc::channel();
         let (release, resume) = mpsc::channel();
-        let fixture = Fixture::configured(MockOcrEngine::fixed("", 0.99), None, |opts, clock| {
+        let fixture = Fixture::configured(MockOcrEngine::fixed("", 0.99), None, |opts, _| {
             if holding {
                 return;
             }
             opts.clock = Some(Arc::new(BlockedClock {
-                clock: clock.clone(),
+                clock: opts.clock.take().unwrap(),
                 entered,
                 resume: Mutex::new(resume),
             }));
@@ -898,7 +957,7 @@ fn spec06_manual_capture_rejects_a_queued_tenth_blink_on_window_close() {
         saved_seed(&fixture, "normal", 0, false);
         let rx = fixture.core.subscribe_events();
         let mock = mock_controller(&fixture);
-        fixture.request(
+        fixture.start_capture(
             "capture.start",
             json!({"seedConfigId":SEED_CONFIG_ID,"mode":"seed","test":test}),
         );
@@ -1036,7 +1095,7 @@ fn probe_and_manual_seed_capture_share_recent_success_and_use_saved_parameters()
     ] {
         // 上次播放的轮询时钟已越过末帧时间。每次启动前提供一张符合新起点的独立帧。
         publish_gray(&fixture, fixture.clock.now_ms() + 1, 2, 2, &OPEN_EYE);
-        fixture.request("capture.start", json!({"seedConfigId":SEED_CONFIG_ID,"mode":"seed","test":test,"npc":61,"threshold":1.0}));
+        fixture.start_capture("capture.start", json!({"seedConfigId":SEED_CONFIG_ID,"mode":"seed","test":test,"npc":61,"threshold":1.0}));
         let (at, _) = drive_blinks(&fixture, &rx, pair, 0, 40, None);
         let recent = wait_event(&rx, |e| e["type"] == "capture.lastSuccessfulSeed");
         let result = wait_event(&rx, |e| e["type"] == "capture.result");
@@ -1047,6 +1106,11 @@ fn probe_and_manual_seed_capture_share_recent_success_and_use_saved_parameters()
         assert_eq!(state["lastSuccessfulSeed"], expected);
         if test {
             assert!(state["accepted"].is_null());
+            // SPEC-15：采集线程先发结果，放锁后才把覆盖层换回编辑草稿。等到草稿框再启动下一次，
+            // 否则新采集的首个睁眼样本与上次末帧内容相同，会被事件中心去重，等不到回执。
+            wait_event(&rx, |e| {
+                e["type"] == "overlay" && e["overlay"]["matchPreview"] == true
+            });
         } else {
             wait_event(&rx, |e| e["type"] == "capture.live");
             // 同一 Adv 的走表事件会被去重，1.017 s 只检查未提前走表。
@@ -1079,7 +1143,7 @@ fn twenty_blink_correction_searches_through_one_million_and_starts_timeline() {
     saved_seed(&fixture, "normal", 0, false);
     let rx = fixture.core.subscribe_events();
     let seed = SeedPair64(0x1234_5678_9ABC_DEF0, 0x1234_FEDC_BA98_7654);
-    fixture.request("capture.correct", json!({"configId":SEED_CONFIG_ID,"seed0":format!("{:016X}",seed.0),"seed1":format!("{:016X}",seed.1),"npcMode":"onePkNpc","maxAdv":1}));
+    fixture.start_capture("capture.correct", json!({"configId":SEED_CONFIG_ID,"seed0":format!("{:016X}",seed.0),"seed1":format!("{:016X}",seed.1),"npcMode":"onePkNpc","maxAdv":1}));
     let (at, located) = drive_blinks(&fixture, &rx, seed, 999_450, 20, None);
     let result = wait_event(&rx, |e| e["type"] == "capture.result");
     assert_eq!(result["ok"], true, "{result}");
@@ -1144,7 +1208,7 @@ fn consecutive_manual_capture_stops_match_live_events_and_reconnect() {
     for done in [1, 0, 0] {
         let at = fixture.clock.now_ms() + 1;
         publish_gray(&fixture, at, 2, 2, &OPEN_EYE);
-        fixture.request(
+        fixture.start_capture(
             "capture.start",
             json!({"seedConfigId":SEED_CONFIG_ID,"mode":"seed"}),
         );
@@ -1190,7 +1254,7 @@ fn manual_and_probe_capture_emit_live_eye_overlay_and_clear_on_stop() {
         let fixture = Fixture::new(MockOcrEngine::fixed("", 0.99));
         saved_seed(&fixture, "normal", 0, false);
         let rx = fixture.core.subscribe_events();
-        fixture.request(
+        fixture.start_capture(
             "capture.start",
             json!({"seedConfigId":SEED_CONFIG_ID,"mode":"seed","test":test}),
         );

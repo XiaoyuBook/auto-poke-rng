@@ -142,6 +142,7 @@ impl Calibration {
             "game":route.game, "location":location, "category":category,
         });
         gate.trace = Some(super::diagnostics::Trace::new(self.dir.clone(), plan));
+        *gateway.frlg.recording.lock().unwrap() = Some((self.dir.clone(), 0));
         let mut pad = super::diagnostics::TracedPad {
             gateway,
             sink,
@@ -478,6 +479,8 @@ impl Port for Device<'_> {
     fn enter_round(&mut self, round: u64) -> Result<(), String> {
         self.round = round;
         self.gate.outcome.settled.set(false);
+        // SPEC-FRLG：每轮的按键单独存盘。此时还没有发出下一轮的 HOME，写盘不占用定 Seed 的时间。
+        self.gate.next_round(self.gateway, round, self.output_dir());
         if self.job.job.mode == Mode::Continuous && round > 1 {
             let out = self.output_dir();
             fs::create_dir_all(&out).map_err(|e| e.to_string())?;
@@ -532,6 +535,11 @@ impl Port for Device<'_> {
                         json!({"ms":ms,"seq":frame.seq,"capturedMs":frame.captured_ms,
                         "stage":stage,"matched":matched,"scores":self.job.reader.take_scores()}),
                     );
+                }
+            }
+            Event::Timing(timing) => {
+                if let Some(trace) = &self.gate.trace {
+                    trace.keys.timing(timing);
                 }
             }
             Event::Search(read) => {
@@ -841,18 +849,44 @@ fn a_failed_release_is_reported_even_when_stopped() {
 // 用真实的总线、手柄和文件写入跑完一个虚拟场景，返回含结束原因的逐条记录。
 #[cfg(test)]
 fn play(dir: &Path, case: super::sim::game::Case) -> super::sim::game::World {
+    play_until(dir, case, Interrupt::None)
+}
+
+/// 虚拟场景中途怎样被打断。
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Interrupt {
+    None,
+    /// 到该毫秒时按停止。
+    Stop(u64),
+    /// 首轮结果写完后画面离开能力页，重开前的复核因此失败。
+    LeavePage,
+}
+
+/// 同 [`play`]，按 `interrupt` 打断。结束后总是归档一份诊断。
+#[cfg(test)]
+pub(super) fn play_until(
+    dir: &Path,
+    case: super::sim::game::Case,
+    interrupt: Interrupt,
+) -> super::sim::game::World {
     let mut summary = super::sample_summary();
     summary.game = "fr_nx2".into();
     summary.seed = case.seed.into();
     summary.seed_mode = case.seed_mode;
     summary.advances = case.advances;
     let plan = Plan::new(&summary, &Default::default()).unwrap();
-    play_plan(dir, case, plan)
+    play_plan(dir, case, plan, interrupt)
 }
 
-// 同 play，方案由调用方给出，用来跑还不能运行的路线。
+// 同 play_until，方案由调用方给出，用来跑还不能运行的路线。
 #[cfg(test)]
-fn play_plan(dir: &Path, case: super::sim::game::Case, plan: Plan) -> super::sim::game::World {
+fn play_plan(
+    dir: &Path,
+    case: super::sim::game::Case,
+    plan: Plan,
+    interrupt: Interrupt,
+) -> super::sim::game::World {
     use super::sim::{self, game};
     let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
     options.clock = Some(Arc::new(sim::SimClock));
@@ -875,16 +909,37 @@ fn play_plan(dir: &Path, case: super::sim::game::Case, plan: Plan) -> super::sim
     let token = cancel.token();
     let guard = || Ok(());
     let mut gate = RunGate::new(&token, &guard);
-    gate.trace = Some(super::diagnostics::Trace::default());
-    sim::start(&gateway, &token, game::World::new(case.setup, 5000));
+    let route = job.job.plan.route();
+    let Target::Wild { location, .. } = route.target;
+    let plan = json!({"targetSpecies":job.job.plan.target_species, "targetSeed":case.seed,
+        "advances":case.advances, "game":route.game, "location":location});
+    gate.trace = Some(super::diagnostics::Trace::new(dir.to_owned(), plan));
+    let mut sink = sim::Pad::default();
+    let mut pad = super::diagnostics::TracedPad {
+        gateway: &gateway,
+        sink: &mut sink,
+        trace: gate.trace.as_ref().unwrap(),
+    };
+    let mut world = game::World::new(case.setup, 5000);
+    if let Interrupt::Stop(at) = interrupt {
+        world.stop_at = Some(at);
+    }
+    sim::start(&gateway, &token, world);
+    if matches!(interrupt, Interrupt::LeavePage) {
+        sim::leave_page_after_result();
+    }
     let result = job.run_rounds(
         &gateway,
         gateway.frames.generation(),
         &gate,
         &VideoWatch::default(),
         (&init::unknown_screen_fixture(dir), game::learned()),
-        &mut sim::Pad::default(),
+        &mut pad,
     );
+    let failure = result.as_ref().err().filter(|e| e.code != "SCRIPT_STOPPED");
+    let failure = failure.map(|e| e.message.as_str());
+    gate.close_round(&gateway, failure, result.is_ok(), Ok(()));
+    gate.archive_failure(&gateway, failure.unwrap_or_default());
     let mut world = sim::finish();
     world.note(match result {
         Ok(()) => "正常结束".into(),
@@ -964,7 +1019,7 @@ fn voided_rounds_never_push_out_the_recorded_ones() {
         case.setup.bites.push(Bite::Hooked(6000));
     }
     let plan = Plan::for_route(route, &summary).unwrap();
-    let world = play_plan(dir.path(), case, plan);
+    let world = play_plan(dir.path(), case, plan, Interrupt::None);
     let (_, end) = world.trace.last().unwrap();
     assert!(end.contains("连续三轮反查无解"), "{end}");
     let voids = world
@@ -979,6 +1034,17 @@ fn voided_rounds_never_push_out_the_recorded_ones() {
             (&saved["round"], &saved["consecutiveMisses"]),
             (&json!(round), &json!(round))
         );
+        // 每次重来都重新记录按键，导出的一轮只有最后一次抛竿，不含前面作废的 8 次。
+        let keys = dir.path().join(folder).join(format!("keys-{round}.json"));
+        let keys: Value = serde_json::from_slice(&fs::read(keys).unwrap()).unwrap();
+        let count = |key: &str| {
+            let rows = keys["keys"].as_array().unwrap().iter();
+            rows.filter(|row| row["key"] == key && row["pressed"] == true)
+                .count()
+        };
+        assert_eq!(count("Y"), 1, "{round}");
+        assert_eq!(keys["result"]["round"], round);
+        assert!(keys["timing"].is_object());
     }
     assert_eq!(fs::read_dir(dir.path().join("rounds")).unwrap().count(), 2);
 }

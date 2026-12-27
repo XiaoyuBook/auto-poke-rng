@@ -166,6 +166,7 @@ impl Flow<'_> {
         self.enter_round(1)?;
         let mut previous_ms = None;
         loop {
+            self.port.log(Event::Timing(timing));
             let actual = self.start(Some(timing))?;
             if let Some(reason) = self.trigger(timing, actual.0)? {
                 // Issue #41 / SPEC-FRLG：触发键没有按下，也就没有遇到宝可梦，不存在错过闪光的可能。
@@ -173,6 +174,9 @@ impl Flow<'_> {
                 // 轮次编号不变：各轮目录只保留最近几份，作废的不能把有读数的挤掉。
                 job.mode.check_void(reason)?;
                 self.say(format!("第 {} 轮作废，{reason}", self.round));
+                // 以同一编号重新进入，本轮的按键记录从头开始，不把几次抛竿混在一起。
+                self.port.check()?;
+                self.enter_round(self.round)?;
                 continue;
             }
             let Some((id, encounter_ms)) = self.obtain(previous_ms)? else {

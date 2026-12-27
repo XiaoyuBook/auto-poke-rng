@@ -1069,6 +1069,8 @@ export class SampleBackend implements Backend {
         return r(sampleFrlgPlan(p.request, ++this.frlgPlanId));
       case 'frlg.cancelPlan': return r(null);
       case 'frlg.exportDiagnostics': throw Object.assign(new Error('暂无原生校准失败记录'), { code: 'DIAGNOSTICS_FAILED' });
+      case 'frlg.runs': return r([]);
+      case 'frlg.exportScript': throw Object.assign(new Error('暂无可导出的运行'), { code: 'SCRIPT_EXPORT_FAILED' });
       case 'frlg.eligibility': {
         // 与桌面一致：普通草丛和三种钓竿都在路线表里，其中只有华蓝洞窟 1F 草丛有实测站位，且存档须未开启神秘礼物。
         const grass = p.request.game === 'fr_nx2' && p.request.category === 'Grass';

@@ -1,5 +1,9 @@
 //! FR-85：一轮原生任务共用采集单调时钟，在内存中限量记录，失败时独立落盘。
-use super::{CoreGateway, frame_image};
+use super::{
+    CoreGateway,
+    export_script::{Control, KeyLog, Receipt},
+    frame_image,
+};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 use serde_json::{Value, json};
@@ -24,6 +28,8 @@ pub(super) struct Trace {
     events: RefCell<VecDeque<Value>>,
     frames: RefCell<VecDeque<(u64, u64, Vec<u8>)>>,
     rounds: RefCell<VecDeque<Value>>,
+    /// 当前轮的完整按键，不受事件条数限制。
+    pub(super) keys: KeyLog,
 }
 
 fn retain_latest<T>(queue: &RefCell<VecDeque<T>>, value: T, limit: usize) {
@@ -37,6 +43,7 @@ fn retain_latest<T>(queue: &RefCell<VecDeque<T>>, value: T, limit: usize) {
 impl Trace {
     pub(super) fn new(run: PathBuf, plan: Value) -> Self {
         Self {
+            keys: KeyLog::new(run.clone(), plan.clone()),
             run,
             plan,
             ..Self::default()
@@ -49,6 +56,7 @@ impl Trace {
 
     pub(super) fn round(&self, value: &Value) {
         retain_latest(&self.rounds, value.clone(), 3);
+        self.keys.result(value);
     }
 
     // 仅在已有识图采样点按秒抽取 160×90 灰度预览，避免为诊断单独解码或写盘。
@@ -94,12 +102,13 @@ impl Trace {
             .map(|(time, seq, gray)| json!({"ms": time, "seq":seq, "gray8":STANDARD.encode(gray)}))
             .collect();
         let report = json!({
-            "version":1, "failure":error, "failedMs":ms,
+            "version":2, "failure":error, "failedMs":ms,
             "run":self.run.file_name().and_then(|name| name.to_str()), "plan":self.plan,
             "failurePng":self.failure_png.borrow().as_deref().map(|bytes| STANDARD.encode(bytes)),
             "events":self.events.borrow().iter().collect::<Vec<_>>(),
             "frames":samples, "width":160, "height":90,
-            "rounds":self.rounds.borrow().iter().collect::<Vec<_>>()
+            "rounds":self.rounds.borrow().iter().collect::<Vec<_>>(),
+            "replay":self.keys.replay(self.run.file_name().and_then(|name| name.to_str()).unwrap_or_default()),
         });
         let bytes = serde_json::to_vec(&report)?;
         if bytes.len() as u64 > LIMIT {
@@ -201,8 +210,16 @@ impl TracedPad<'_> {
         result: &Result<(), AdapterError>,
     ) {
         let receipt = self.gateway.clock.now_ms();
-        self.trace.event(json!({"ms":submitted, "input":input.map_or_else(||"归中".to_owned(),|i|format!("{i:?}")),
-            "writtenMs":result.is_ok().then_some(receipt), "error":result.as_ref().err().map(|e|&e.message)}));
+        let at = Receipt {
+            ms: submitted,
+            written_ms: result.is_ok().then_some(receipt),
+            error: result.as_ref().err().map(|e| e.message.clone()),
+        };
+        self.trace.event(
+            json!({"ms":at.ms, "writtenMs":at.written_ms, "error":at.error,
+            "input":input.map_or_else(|| json!("归中"), |i| json!(Control::from(i)))}),
+        );
+        self.trace.keys.record(at, input);
     }
 }
 
