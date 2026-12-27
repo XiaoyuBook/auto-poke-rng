@@ -431,6 +431,18 @@ mod tests {
             .join(format!("bdsp-session-v1-{number}.jsonl"))
     }
 
+    /// 打开自动保存关闭的网关，并在返回前执行一轮观察线程的落盘。
+    /// 启动告警不会写入会话文件，调用方启用自动保存后只保存自己发布的日志。
+    fn open_with_saving_disabled(root: &Path) -> CoreGateway {
+        // R.4：缺少 logs.json 时默认保存，观察线程首轮就会写出启动告警、新建段并清理旧段。
+        // 关闭设置须在构造前落盘，构造后再请求关闭会与首轮落盘竞争。
+        fs::write(root.join("logs.json"), r#"{"autoSave":false}"#).unwrap();
+        let core = CoreGateway::new(crate::GatewayOptions::new(root, root)).unwrap();
+        // 固定最不利的调度：调用方启用保存之前，首轮落盘已经执行。
+        core.persist_logs();
+        core
+    }
+
     // 参照原写端，直接向文件顺序写入 JSON 和 LF。
     fn write_reference(mut writer: impl Write, entries: &[Arc<LogEntry>]) {
         for entry in entries {
@@ -515,9 +527,7 @@ mod tests {
         }
 
         for (number, ts) in [(108, 100), (109, 100), (110, 50)] {
-            let core = CoreGateway::new(crate::GatewayOptions::new(root, root)).unwrap();
-            core.request("logs.saveSettings", json!({"autoSave": false}))
-                .unwrap();
+            let core = open_with_saving_disabled(root);
             core.request("logs.saveSettings", json!({"autoSave": true}))
                 .unwrap();
             let entry = core
@@ -788,9 +798,7 @@ mod tests {
     fn log_rotation_open_error_allows_shutdown_to_retry_only_unwritten_rows() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        let core = CoreGateway::new(crate::GatewayOptions::new(root, root)).unwrap();
-        core.request("logs.saveSettings", json!({"autoSave": false}))
-            .unwrap();
+        let core = open_with_saving_disabled(root);
         core.request("logs.saveSettings", json!({"autoSave": true}))
             .unwrap();
         let first = core
@@ -839,9 +847,7 @@ mod tests {
         for queued in [1, 2, 7] {
             let dir = tempfile::tempdir().unwrap();
             let root = dir.path();
-            let core = CoreGateway::new(crate::GatewayOptions::new(root, root)).unwrap();
-            core.request("logs.saveSettings", json!({"autoSave": false}))
-                .unwrap();
+            let core = open_with_saving_disabled(root);
             core.request("logs.saveSettings", json!({"autoSave": true}))
                 .unwrap();
             let first = core
@@ -899,9 +905,7 @@ mod tests {
             for id in 1..=8 {
                 fs::write(segment(root, id), b"other").unwrap();
             }
-            let core = CoreGateway::new(crate::GatewayOptions::new(root, root)).unwrap();
-            core.request("logs.saveSettings", json!({"autoSave": false}))
-                .unwrap();
+            let core = open_with_saving_disabled(root);
             core.request("logs.saveSettings", json!({"autoSave": true}))
                 .unwrap();
             let previous = {
@@ -939,9 +943,7 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        let core = CoreGateway::new(crate::GatewayOptions::new(root, root)).unwrap();
-        core.request("logs.saveSettings", json!({"autoSave": false}))
-            .unwrap();
+        let core = open_with_saving_disabled(root);
         core.request("logs.saveSettings", json!({"autoSave": true}))
             .unwrap();
         // 排空后观察线程已经退出，只能靠本次 flush_logs 写出换段时新产生的告警。
@@ -984,9 +986,7 @@ mod tests {
             .share_mode(1)
             .open(segment(root, 1))
             .unwrap();
-        let core = CoreGateway::new(crate::GatewayOptions::new(root, root)).unwrap();
-        core.request("logs.saveSettings", json!({"autoSave": false}))
-            .unwrap();
+        let core = open_with_saving_disabled(root);
         core.request("logs.saveSettings", json!({"autoSave": true}))
             .unwrap();
         let first = core
@@ -1069,7 +1069,7 @@ mod tests {
     #[test]
     fn explicit_false_log_settings_disable_persistence() {
         let dir = tempfile::tempdir().unwrap();
-        let core = CoreGateway::new(crate::GatewayOptions::new(dir.path(), dir.path())).unwrap();
+        let core = open_with_saving_disabled(dir.path());
         core.request("logs.saveSettings", json!({"autoSave": false}))
             .unwrap();
         core.logs
