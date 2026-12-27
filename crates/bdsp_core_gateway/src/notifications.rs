@@ -1,9 +1,9 @@
-//! 通知配置、宿主原生提示与终态订阅。通知失败只写日志，不影响运行账本。
+//! 通知配置、宿主原生提示与运行终态订阅。通知失败只写日志，不影响运行账本。
 
 use std::{
     sync::{
         Arc, Mutex,
-        mpsc::{Receiver, RecvTimeoutError},
+        mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel},
     },
     time::Duration,
 };
@@ -21,7 +21,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use table_and_logs::{LogLevel, LogMessage};
 
-use crate::{CoreGateway, GatewayError, GatewayHostPorts, decode, encode, wall_ms};
+use crate::{
+    CoreGateway, GatewayError, GatewayHostPorts, decode, encode, runs::RunTerminal, wall_ms,
+};
 
 const TEST_MESSAGE: &str = "QQ 通知测试：请确认同时收到本条文字和测试图片，以验证通知是否正常。";
 const TEST_PNG: &[u8] = include_bytes!("../../../docs/assets/app-icon.png");
@@ -102,12 +104,54 @@ impl ToastSink for HostToast {
 }
 
 impl CoreGateway {
-    /// 在准入前先登记订阅，再读取最新终态以覆盖组装前已经提交的记录。
+    /// 启动通知线程和账本桥接。须在开放准入前调用，两者都先登记订阅再启动，不会漏掉终态。
+    /// 通知只认与游戏无关的运行终态；珍钻账本的终态由桥接换成同一种事件。
     pub(crate) fn start_terminal_bridge(&self) -> Result<(), GatewayError> {
+        let terminals = self.subscribe_run_terminal();
+        let (finished, bridge) = channel();
+        self.start_ledger_bridge(finished)?;
+        let weak = Arc::downgrade(&self.inner);
+        self.spawn("run-terminal-notifier", move || {
+            loop {
+                match terminals.recv_timeout(Duration::from_millis(100)) {
+                    Ok(terminal) => {
+                        let Some(inner) = weak.upgrade() else { break };
+                        CoreGateway { inner }.dispatch_notification(terminal);
+                    }
+                    Err(RecvTimeoutError::Disconnected) => break,
+                    Err(RecvTimeoutError::Timeout) => {
+                        let Some(inner) = weak.upgrade() else { break };
+                        let gateway = CoreGateway { inner };
+                        {
+                            let mut settings = gateway.notifications.inner.lock().unwrap();
+                            // SPEC-16: 面板关闭后仍保存已回传的接收方，排空时取消仍活跃的监听。
+                            if matches!(settings.binding, Binding::Listening(_)) {
+                                gateway.binding_snapshot(&mut settings, gateway.closing());
+                            }
+                        }
+                        // 运行在清除登记前发布终态，桥接退出前转完账本。两者都结束后队列不再增长。
+                        if gateway.stopping()
+                            && !gateway.run_active()
+                            && matches!(bridge.try_recv(), Err(TryRecvError::Disconnected))
+                        {
+                            while let Ok(terminal) = terminals.try_recv() {
+                                gateway.dispatch_notification(terminal);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        })
+    }
+
+    /// 把珍钻账本已提交的终态转成运行终态。`finished` 随线程退出而关闭，表示不会再有新的终态。
+    fn start_ledger_bridge(&self, finished: Sender<()>) -> Result<(), GatewayError> {
         let incoming = self.ledger.subscribe_terminal();
         let initial = self.ledger.snapshot().last_terminal().cloned();
         let weak = Arc::downgrade(&self.inner);
-        self.spawn("ledger-to-notifier-bridge", move || {
+        self.spawn("ledger-terminal-bridge", move || {
+            let _finished = finished;
             let mut last = None;
             let mut forward = |event: &LedgerTerminalEvent| {
                 if last.is_some_and(|seq| event.seq <= seq) {
@@ -115,7 +159,7 @@ impl CoreGateway {
                 }
                 last = Some(event.seq);
                 if let Some(inner) = weak.upgrade() {
-                    CoreGateway { inner }.dispatch_terminal(event);
+                    CoreGateway { inner }.publish_run_terminal(run_terminal(event));
                 }
             };
             // 订阅和快照之间可能收到多个终态。先按顺序消费其中不晚于快照的提交，
@@ -134,14 +178,7 @@ impl CoreGateway {
                     Err(RecvTimeoutError::Timeout) => {
                         let Some(inner) = weak.upgrade() else { break };
                         let gateway = CoreGateway { inner };
-                        {
-                            let mut settings = gateway.notifications.inner.lock().unwrap();
-                            // SPEC-16: 面板关闭后仍保存已回传的接收方，排空时取消仍活跃的监听。
-                            if matches!(settings.binding, Binding::Listening(_)) {
-                                gateway.binding_snapshot(&mut settings, gateway.closing());
-                            }
-                        }
-                        if gateway.stopping() && !gateway.automation_active() {
+                        if gateway.stopping() && !gateway.run_active() {
                             // 处理最后一个超时检查与停止之间已提交的终态。
                             while let Ok(event) = incoming.try_recv() {
                                 forward(&event);
@@ -460,22 +497,19 @@ impl CoreGateway {
         Ok(result.unwrap_or_else(|error| json!({"ok": false, "error": error.message})))
     }
 
-    fn dispatch_terminal(&self, event: &LedgerTerminalEvent) {
-        // SPEC-06: Toast 和 QQ 使用同一个已提交终态，视频断流原因在两处都保留。
-        let terminal = terminal_for(event);
-        let image = event
-            .frame
-            .as_ref()
-            .map(|snapshot| NotificationImage::new(ImageFormat::Png, snapshot.png()));
-        self.dispatch_notification(terminal, image);
+    /// 准备阶段尚未建轮，账本没有终态，由任务直接发布设备故障；无可保留的轮次截图。
+    pub(crate) fn publish_preparation_device_fault(&self, report: &StopReport) {
+        self.publish_run_terminal(RunTerminal {
+            event: project_terminal(report),
+            image: None,
+        });
     }
 
-    /// 准备阶段尚未建轮，沿正常终态通知渠道派发设备故障；无可保留的轮次截图。
-    pub(crate) fn dispatch_preparation_device_fault(&self, report: &StopReport) {
-        self.dispatch_notification(project_terminal(report), None);
-    }
-
-    fn dispatch_notification(&self, terminal: TerminalEvent, image: Option<NotificationImage>) {
+    fn dispatch_notification(&self, terminal: RunTerminal) {
+        let RunTerminal {
+            event: terminal,
+            image,
+        } = terminal;
         let mut settings = self.notifications.inner.lock().unwrap();
         match self.toast_enabled() {
             Ok(true) => {
@@ -651,6 +685,17 @@ fn drain_before_snapshot(
         forward(&event);
     }
     None
+}
+
+fn run_terminal(event: &LedgerTerminalEvent) -> RunTerminal {
+    // SPEC-06: Toast 和 QQ 使用同一个已提交终态，视频断流原因在两处都保留。
+    RunTerminal {
+        event: terminal_for(event),
+        image: event
+            .frame
+            .as_ref()
+            .map(|snapshot| NotificationImage::new(ImageFormat::Png, snapshot.png())),
+    }
 }
 
 pub(crate) fn terminal_for(event: &LedgerTerminalEvent) -> TerminalEvent {

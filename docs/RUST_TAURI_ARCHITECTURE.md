@@ -165,7 +165,7 @@ flowchart TD
 | **13** | `bdsp_automation` | L3 自动化工作流 | BDSP 专属 | `HuntRunner`（`Custom` 与 `bdsp-starter` 双线程时钟配方、两级参数冻结、`reverseGuard` 唯一闪保护）与 `TidRunner` |
 | **14** | `bdsp_ledger` | L3 同源事实账本 | BDSP 专属 | 纯内存会话级实时进度/历史轮次、`StopReport` 结构化对比证据与现场锁帧快照的唯一事实源 |
 | **15** | `notifier` | L3 旁路异步通知 | **跨游戏通用** | 接收终态通知事件，QQ 官方机器人 WSS 绑定与 HTTPS 带图推送，系统 Toast 与凭据加解密经窄 Trait 由宿主注入 |
-| **16** | `bdsp_core_gateway` | L4 无状态门面 | BDSP 专属 | 聚合各模块水位线 `State Slices`、桥接 `bdsp_ledger -> notifier` 终态事件、`specta` 自动生成前端 TS 契约 |
+| **16** | `bdsp_core_gateway` | L4 无状态门面 | BDSP 专属 | 聚合各模块水位线 `State Slices`、各游戏自动运行共用的登记、按编号停止与[终态事件](../crates/bdsp_core_gateway/src/runs.rs)（账本终态也转成它再交 `notifier`）、`specta` 自动生成前端 TS 契约 |
 | **17** | `frlg_rng` | L0 纯数学计算 | 火红叶绿专属 | 第三世代 LCRNG、Switch 移植版初始 Seed 表与自动方案搜索（对齐原版 frlg-auto-rng 的请求与输出结构），无 IO |
 | **18** | `frlg_automation` | L3 自动流程 | 火红叶绿专属 | [流程与路线表、首轮识图、内置识图库、草丛计时、原生反查与声音判闪](../crates/frlg_automation/README.md#模块)，只经 `Port` 用设备，只依赖 `frlg_rng`，不编译或执行脚本（见[禁脚本决策](decisions/2026-12-26-frlg-no-runtime-scripts.md)）。网关用同一手柄和视频租约实现它，归中后独立保存[原生失败诊断](../crates/bdsp_core_gateway/src/frlg/diagnostics.rs) |
 | **T1** | `core_scenarios` | 顶层集成测试 | 测试套件 | 中间层零 Mock 的端到端固定业务剧本回放与全挂起点（Await-Point）故障/取消注入测试套件 |
@@ -299,7 +299,7 @@ flowchart TD
 ### 4.10 `arbiter`（跨游戏通用并发仲裁、预检框架与安全停机排空）
 
 提纯 `pyside6` `automation_lifecycle.py`、`start_readiness.py` 与 `main_window.py` 的防撞规则，收拢为纯状态机：
-1. **`AutomationRunSlot`（主自动化槽，最多 1 个活跃会话）** 按 `Preparing -> Running -> Stopping -> Idle` 流转。停止时锁定按钮，等本次释放操作的回执和待写数据收尾后回到 `Idle`，报告保留失败原因。
+1. **`AutomationRunSlot`（主自动化槽，最多 1 个活跃会话）** 按 `Preparing -> Running -> Stopping -> Idle` 流转。停止时锁定按钮，等本次释放操作的回执和待写数据收尾后回到 `Idle`，报告保留失败原因。珍钻任务与火红叶绿原生流程从受理起共用此槽，宿主只按运行编号停止。
 2. **`InteractiveToolSlot`（交互式硬件/校准短动作槽）**：承接手动测种/校正、闪光间隔校准、带翻页的全套 OCR 测试，与主自动化槽双向互斥；但不碰手柄的纯静态单框 OCR 试算与模板预览无锁并发。
 3. **`BackgroundJobRegistry`（非阻塞后台计算/导出表）**：管理静态搜索、TID 搜索、大表导出（统一 `jobId` 与 `job.cancel`），零硬件锁占用。
 4. **可插拔 `ReadinessChecker` 启动前检查门禁**：按任务与启动入口执行只读检查，返回结构化 `Ok / Blocked` 列表，全过才原子签发运行令牌。

@@ -181,7 +181,7 @@ fn bench_last_blink_to_input() {
         replay.capture(1, &corpus());
         replay.event("phase", |e| e["phase"] == "search");
         let start = Instant::now();
-        replay.core.emergency_stop();
+        core_scenarios::press_esc(&replay.core);
         let stop = replay.event("run.stopped", |_| true);
         *time = start.elapsed();
         assert_eq!(stop["report"]["inputsStopped"], true);

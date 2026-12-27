@@ -14,6 +14,7 @@ powershell -ExecutionPolicy Bypass -File scripts/check-rust-architecture.ps1 -Of
 | 普通测种与重连 | `blink` | `test_corpus/rng/blink_40_seed.json` 和 `test_corpus/actions/first_blink_entry_diff.json` |
 | B · 自动定点与托管御三家 | `hunt`、`advance_parameters`、`starter` | `test_corpus/scenarios/tid_and_hunt_golden.json` |
 | C · TID | `tid` | `test_corpus/rng/blink_64_munchlax.json` 和 `test_corpus/scenarios/tid_and_hunt_golden.json` |
+| 火红叶绿终态通知 | `frlg_notifications` | 合成视频中途断开，弹窗与本机回环 QQ 各收到一次 |
 | D · 脚本 | `script` | `test_corpus/scripts/ecs_and_il_vectors.json` |
 
 反查保护回放的通知只发往本机临时回环端口。无鉴权头、无正文的根路径 GET 和 HEAD 返回 404，不进入通知队列。测试仍核对鉴权、消息和上传的请求方法、路径、顺序、内容和重复投递。

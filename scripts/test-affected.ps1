@@ -19,15 +19,15 @@ $contracts = [ordered]@{
     vision_ops = @{ Consumers = @('bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('hunt', 'ocr_readiness', 'player_text', 'script', 'spec26_calibration', 'starter', 'tid') }
     ecs_assets = @{ Consumers = @('ecs_runtime', 'bdsp_core_gateway'); Scenarios = @('ocr_readiness', 'script') }
     table_and_logs = @{ Consumers = @('bdsp_ledger', 'bdsp_core_gateway'); Scenarios = @('hunt', 'tid') }
-    arbiter = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'player_text', 'script', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
+    arbiter = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'frlg_notifications', 'hunt', 'player_text', 'script', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
     ecs_runtime = @{ Consumers = @('bdsp_actions', 'bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('advance_parameters', 'ocr_readiness', 'script') }
-    notifier = @{ Consumers = @('bdsp_core_gateway'); Scenarios = @('blink', 'script') }
+    notifier = @{ Consumers = @('bdsp_core_gateway'); Scenarios = @('blink', 'frlg_notifications', 'script') }
     bdsp_rng = @{ Consumers = @('bdsp_actions', 'bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('hunt', 'player_text', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
     bdsp_config_store = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('starter') }
     bdsp_actions = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('ocr_readiness', 'player_text', 'script') }
     bdsp_automation = @{ Consumers = @('bdsp_core_gateway'); Scenarios = @('advance_parameters', 'hunt', 'ocr_readiness', 'tid') }
     bdsp_ledger = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('hunt', 'tid') }
-    bdsp_core_gateway = @{ Consumers = @(); Scenarios = @('a_core', 'advance_parameters', 'blink', 'hunt', 'ocr_readiness', 'script', 'spec_lock', 'starter', 'tid') }
+    bdsp_core_gateway = @{ Consumers = @(); Scenarios = @('a_core', 'advance_parameters', 'blink', 'frlg_notifications', 'hunt', 'ocr_readiness', 'script', 'spec_lock', 'starter', 'tid') }
     core_scenarios = @{ Consumers = @(); Scenarios = @() }
     # 火红叶绿模块只由网关接入，没有无头场景。
     frlg_rng = @{ Consumers = @('frlg_automation', 'bdsp_core_gateway'); Scenarios = @() }
@@ -38,6 +38,8 @@ $names = [ordered]@{
     a_core = 'A-core'
     advance_parameters = 'Advance parameters'
     blink = 'Blink'
+    # SPEC-16：火红叶绿运行终态经网关和通知模块送达弹窗与 QQ。
+    frlg_notifications = 'FRLG notifications'
     hunt = 'Hunt'
     # SPEC-24/30：自动启动验文字标签，手动脚本按实际分支取帧。
     ocr_readiness = 'OCR readiness'

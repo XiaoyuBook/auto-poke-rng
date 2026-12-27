@@ -80,7 +80,7 @@ fn missing_advance_requires_wait_covering_the_whole_search() {
             replay.request("hunt.start", payload);
             replay.capture(1, &samples);
             replay.event("phase", |e| e["phase"] == "waitTrigger");
-            replay.core.emergency_stop();
+            core_scenarios::press_esc(&replay.core);
         }
         replay.shutdown();
     }
@@ -574,7 +574,7 @@ fn spec09_both_sync_modes_use_the_bundled_six_slots() {
         replay.event("phase", |event| event["phase"] == "shiny");
         // 红圣菇的首个物理输入是 HOME。到首键即停止回放，实机路线仍由玩家复测。
         replay.release_after(fence, |report| report.buttons == [SwitchButton::Home]);
-        replay.core.emergency_stop();
+        core_scenarios::press_esc(&replay.core);
         replay.shutdown();
     }
 }
@@ -603,7 +603,7 @@ fn disabled_judgment_records_unknown_with_each_round_policy() {
             assert_eq!(stop["report"]["code"], "completed");
         } else {
             replay.event("round.started", |event| event["summary"]["round"] == 2);
-            replay.core.emergency_stop();
+            core_scenarios::press_esc(&replay.core);
         }
         let rows = replay.request("records.rounds", json!({"runId":run["runId"]}));
         let first = rows
@@ -661,7 +661,7 @@ fn dense_window(range: u64, mode: &str, both: bool) {
     let deadline = Instant::now() + Duration::from_secs(90);
     let (scans, snapshot_count, trigger, pressed_at) =
         observe_dense_window(&events, &report_rx, deadline);
-    replay.core.emergency_stop();
+    core_scenarios::press_esc(&replay.core);
     replay.shutdown();
     let presses = replay
         .reports()
@@ -2158,7 +2158,7 @@ fn spec05_post_transition_resets_signed_underground_before_the_first_advance_pre
             .flat_map(|r| r.buttons.iter().copied())
             .collect();
         assert_eq!(buttons, [SwitchButton::B, SwitchButton::X], "{initial}");
-        replay.core.emergency_stop();
+        core_scenarios::press_esc(&replay.core);
         replay.shutdown();
     }
 }

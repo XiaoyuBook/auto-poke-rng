@@ -61,7 +61,7 @@ impl GatewayHostPorts for WindowsGatewayPorts {
         self.app.state::<HostState>().standby_keyboard(&self.app)
     }
 
-    fn frlg_stop_requested(&self, run: u64) -> bool {
-        self.app.state::<HostState>().frlg_stop_requested(run)
+    fn stop_requested(&self, run: u64) -> bool {
+        self.app.state::<HostState>().stop_requested(run)
     }
 }

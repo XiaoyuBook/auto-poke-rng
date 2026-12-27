@@ -8,15 +8,15 @@
 **防止**：`G06a`、`G06b`、`AN07b`、`AN08`、`X85`、`X104`、`X106`、`X107`
 **评审时问**：
 - 可达性是在取得手柄（`acquire_neutral`，会等旧写结算）之后才读时钟判断的吗？
-- 首键只能落在单独一帧内时（未声明 `_闪帧` 的撞闪、TID 取名、御三家选球），串口线程写出前是否用同一时钟再复核一次（`AutomationContext::write_before`）？带 150 ms 容差的两段倒计时、声明了 `_闪帧` 的撞闪、手动与编辑器脚本不适用。
-- 写出前复核被拒与判闪给出未知结论同时发生时，是否先按未知保护停机，而不是当作错过顺延？
+- 首键只能落在一帧内时（撞闪、TID 取名、御三家选球），串口线程写出前是否用同一时钟再复核（`write_before`）？声明 `_闪帧` 的撞闪、有 150 ms 容差的倒计时和手动脚本不适用。
+- 首键被拒时判闪恰好未知，是否按未知停机而不顺延？
 - 判断“还来得及”时用的是此刻的时钟，而不是更早算出的余量或扫描开始时的帧号？
 - 已经迟到时，是只释放手柄，还是会额外写出归中报文或读取视频？
 - 余量比较是否严格计入准备耗时（如御三家的首拍已在测量时消耗）？
 
 **验证**：用可控时钟让交接或扫描恰好跨过目标帧，断言窗口内串口零字节、报告为迟到；再把时钟拨回边界内一帧，断言正常发键。可控时钟同一时刻只能由一个线程推进：判闪等后台线程在运行线程执行脚本时只等待（见 `Harness::judge_waits_for_runner`），否则推进量取决于调度，用例会偶发判迟到。
 **依据**：R.4、`SPEC-07`、`SPEC-08`、`SPEC-14`、`SPEC-LOCK`
-**现有回归**：[`naming_slow_handoff_crosses_frame_without_sending_any_bytes_in_window`](../../crates/core_scenarios/tests/tid.rs)、[`first_input_guard_releases_without_extra_report_or_video_access`](../../crates/bdsp_automation/tests/preflight_and_scripts.rs)、[`spec07_and_17_search_results_follow_the_clock_at_the_end_of_the_window`](../../crates/bdsp_automation/src/hunt/tests/search_clock.rs)、[`nineteenth_tick_is_late_from_starter_adv_one`](../../crates/bdsp_automation/tests/spec08_starter.rs)、[`spec04_escape_restores_tracking_and_normal_template_before_second_transition`](../../crates/bdsp_automation/src/hunt/tests/round.rs)、[`spec07_serial_handoff_never_writes_the_first_key_past_the_trigger_frame`](../../crates/bdsp_automation/src/hunt/tests/search.rs)、[`spec14_serial_handoff_never_names_past_the_trigger`](../../crates/bdsp_automation/tests/spec_tid_flow.rs)、[`managed_starter_never_confirms_past_the_selection_frame`](../../crates/core_scenarios/tests/starter.rs)、[`spec12_unknown_during_handoff_is_not_a_missed_frame`](../../crates/bdsp_automation/src/hunt/tests/judgment.rs)
+**现有回归**：[`naming_slow_handoff_crosses_frame_without_sending_any_bytes_in_window`](../../crates/core_scenarios/tests/tid.rs)、[`first_input_guard_releases_without_extra_report_or_video_access`](../../crates/bdsp_automation/tests/preflight_and_scripts.rs)、[`spec07_and_17_search_results_follow_the_clock_at_the_end_of_the_window`](../../crates/bdsp_automation/src/hunt/tests/search_clock.rs)、[`nineteenth_tick_is_late_from_starter_adv_one`](../../crates/bdsp_automation/tests/spec08_starter.rs)、[`spec04_escape_restores_tracking_and_normal_template_before_second_transition`](../../crates/bdsp_automation/src/hunt/tests/round.rs)、[`spec07_serial_handoff_never_writes_the_first_key_past_the_trigger_frame`](../../crates/bdsp_automation/src/hunt/tests/search.rs)、[`spec12_unknown_during_handoff_is_not_a_missed_frame`](../../crates/bdsp_automation/src/hunt/tests/judgment.rs)
 
 ## AUT.2：手柄由任务独占到收尾结束，发键前复核设备，换端口先归中
 
@@ -27,11 +27,12 @@
 - 任务进行中重开虚拟手柄或按默认键，能否绕过预留把输入混进本轮？
 - 每次发游戏键前，是否复核视频源和手柄的代数与故障状态，而不只是在启动时检查一次？
 - 断开或更换端口时，是否先让旧端点写出中立报告，再关闭？
+- 停止请求是否绑定运行编号，准备期与运行期都只结束那一次？归中之前能否混入下一次运行？火叶等归中后才出回执、空出运行槽；珍钻的运行槽先空出，靠手柄预留和运行登记挡住。
 - 断线重连握手后，是否在公告已连接前写出归中帧，并在归中写失败时保持未连接？
 
 **验证**：在倒计时、准备和收尾各阶段注入手动输入、视频断流和换端口，断言手动输入计数为零、旧端口最后一帧为中立、视频故障后不再发游戏键并完成归中、HOME 和通知。
 **依据**：R.4、`SPEC-06`、`SPEC-LOCK`
-**现有回归**：[`reopening_virtual_pad_during_hunt_countdown_blocks_default_l`](../../crates/core_scenarios/tests/spec_lock.rs)、[`disconnect_and_replacement_neutralize_a_held_editor_key`](../../crates/core_scenarios/tests/script.rs)、[`source_lost_during_wait_blocks_the_next_game_button`](../../crates/bdsp_automation/tests/spec06_video_fault.rs)、[`video_fault_parks_controller_and_notifies_during_preparation_and_wait`](../../crates/core_scenarios/tests/hunt.rs)、[`video_loss_stops_the_run_before_the_next_key`](../../crates/bdsp_core_gateway/src/frlg.rs)、[`stop_while_saving_native_failure_preserves_error`](../../crates/bdsp_core_gateway/src/frlg.rs)、[`slow_writes_keep_full_pulses_and_absolute_releases`](../../crates/frlg_automation/tests/flow.rs)、[`stopping_at_any_moment_releases_everything_and_sends_no_more_keys`](../../crates/frlg_automation/tests/flow.rs)、[`issue7_reconnect_neutralizes_after_failed_release_before_automation_reuses_state`](../../crates/controller_port/tests/easycon.rs)
+**现有回归**：[`reopening_virtual_pad_during_hunt_countdown_blocks_default_l`](../../crates/core_scenarios/tests/spec_lock.rs)、[`disconnect_and_replacement_neutralize_a_held_editor_key`](../../crates/core_scenarios/tests/script.rs)、[`source_lost_during_wait_blocks_the_next_game_button`](../../crates/bdsp_automation/tests/spec06_video_fault.rs)、[`video_fault_parks_controller_and_notifies_during_preparation_and_wait`](../../crates/core_scenarios/tests/hunt.rs)、[`video_loss_stops_the_run_before_the_next_key`](../../crates/bdsp_core_gateway/src/frlg.rs)、[`stop_while_saving_native_failure_preserves_error`](../../crates/bdsp_core_gateway/src/frlg.rs)、[`stopping_at_any_check_ends_only_that_run_and_leaves_a_receipt`](../../crates/bdsp_core_gateway/src/frlg/tests/lifecycle.rs)、[`numbered_escape_stops_only_the_bound_task`](../../crates/bdsp_core_gateway/src/automation.rs)、[`slow_writes_keep_full_pulses_and_absolute_releases`](../../crates/frlg_automation/tests/flow.rs)、[`stopping_at_any_moment_releases_everything_and_sends_no_more_keys`](../../crates/frlg_automation/tests/flow.rs)、[`issue7_reconnect_neutralizes_after_failed_release_before_automation_reuses_state`](../../crates/controller_port/tests/easycon.rs)
 
 ## AUT.3：识别结果绑定采集帧；新鲜度和间隔按采集时刻，等待期限按识别完成时刻
 
