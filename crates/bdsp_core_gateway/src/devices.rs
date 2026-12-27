@@ -17,6 +17,7 @@ use video_hub::{
 
 use crate::{
     CoreGateway, GatewayError, PREVIEW_ORIGIN, SyntheticOptions, decode,
+    events::{SampleKind, SampleTicket},
     synthetic::{
         LoggingMock, SYNTHETIC_VIDEO_ID, SYNTHETIC_VIDEO_NAME, VIRTUAL_EASYCON_PORT, open_synthetic,
     },
@@ -1012,13 +1013,30 @@ impl CoreGateway {
             .ok_or_else(|| video_error(video_hub::VideoError::FrameExpired))
     }
 
+    /// 读取并广播当前手柄输出，只影响界面显示。返回时，调用前已完成的输出变化
+    /// 都已反映在最后一次手柄输出广播中。
     pub(crate) fn sync_controller(&self) {
-        let report = self.controller.output().report;
+        self.publish_controller(self.sample_controller_with(|| self.controller.output().report));
+    }
+
+    /// 登记序号后执行 `read`，后者返回当前手柄报告。
+    fn sample_controller_with(&self, read: impl FnOnce() -> SwitchReport) -> ControllerSample {
+        // SPEC-LOCK：序号必须先于手柄报告取得。读完再登记时，读取后被抢占的线程会拿到
+        // 比归中后那次读取更大的序号，旧的按下仍会盖住已发布的归中。
+        let order = self.events.begin_sample(SampleKind::Controller);
+        ControllerSample {
+            order,
+            report: read(),
+        }
+    }
+
+    fn publish_controller(&self, sample: ControllerSample) {
+        let ControllerSample { order, report } = sample;
         if report == SwitchReport::NEUTRAL {
             static NEUTRAL: OnceLock<Value> = OnceLock::new();
-            self.emit_stable(&NEUTRAL, None, || controller_wire(&report));
+            self.emit_stable(&NEUTRAL, order, || controller_wire(&report));
         } else {
-            self.emit(controller_wire(&report));
+            self.emit_sampled(controller_wire(&report), order);
         }
     }
 
@@ -1185,6 +1203,12 @@ fn video_error(error: video_hub::VideoError) -> GatewayError {
         _ => "VIDEO_ERROR",
     };
     GatewayError::coded(code, error.to_string())
+}
+
+/// 一次手柄输出读取的结果。`order` 在读取报告之前取得，用于丢弃迟到的发布。
+struct ControllerSample {
+    order: SampleTicket,
+    report: SwitchReport,
 }
 
 fn controller_wire(report: &SwitchReport) -> Value {
@@ -1381,6 +1405,9 @@ fn open_camera(_: Camera, _: u64) -> Result<Box<dyn CaptureSource>, GatewayError
 
 #[cfg(test)]
 mod bench;
+
+#[cfg(test)]
+mod output_order_tests;
 
 #[cfg(test)]
 mod retention_tests;

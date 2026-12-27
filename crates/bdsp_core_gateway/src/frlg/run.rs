@@ -9,7 +9,7 @@ use std::{
     time::Instant,
 };
 
-use arbiter::{ReadinessChecker, ReadinessRejection, RunPermit, RunSlotState};
+use arbiter::{AdmissionError, ReadinessChecker, ReadinessRejection, RunPermit, RunSlotState};
 use bdsp_actions::script_bridge::LeaseGamepadSink;
 use controller_port::{ControllerLease, ControllerPort, NeutralReceipt, SERIAL_TIMEOUT};
 use ecs_runtime::{AdapterError, GamepadSink, ScriptRunState, ScriptStatus};
@@ -26,6 +26,10 @@ const STOPPED: &str = "SCRIPT_STOPPED";
 
 fn stopped() -> GatewayError {
     GatewayError::coded("STOPPED", "已停止，本次运行未启动。")
+}
+
+fn run_busy() -> GatewayError {
+    GatewayError::coded("RUN_BUSY", "已有自动任务正在准备、运行或收尾，请先停止。")
 }
 
 /// 准备中的火红叶绿运行（FR-16、FR-27、AUT.2）：运行令牌、受理时的视频代与控制器连接代，以及手柄预留。
@@ -206,7 +210,9 @@ impl PreparingRun<'_> {
         let checked = subscription.and_then(|()| self.check()).and_then(|()| {
             let gateway = self.gateway;
             gateway
-                .begin_flow(|| gateway.arbiter.mark_running(&self.permit))
+                .begin_flow(self.run_number(), || {
+                    gateway.arbiter.mark_running(&self.permit)
+                })
                 .then_some(())
                 .ok_or_else(stopped)
         });
@@ -276,10 +282,7 @@ impl CoreGateway {
             // 占槽与登记之间不放停止请求进来，停止因此总能认出这是火红叶绿运行。
             let _boundary = self.runs.boundary();
             if self.run_active() {
-                return Err(GatewayError::coded(
-                    "RUN_BUSY",
-                    "已有自动任务正在准备、运行或收尾，请先停止。",
-                ));
+                return Err(run_busy());
             }
             // AUT.2：预留需要当前连接；未连接时在受理前拒绝，不登记、不做准备。
             if self.controller.output().baud_rate.is_none() {
@@ -289,6 +292,8 @@ impl CoreGateway {
                 .check_and_prepare(&(), &self.arbiter, receipt.stop_plan())
                 .admission
                 .map_err(|rejection| match rejection {
+                    // 珍钻任务占槽之后、登记之前也算另有自动任务，与上面的登记检查同一结论（R.3）。
+                    ReadinessRejection::Admission(AdmissionError::AutomationBusy) => run_busy(),
                     ReadinessRejection::Admission(error) => {
                         crate::capture::interactive_admission_error(error)
                     }
@@ -458,8 +463,10 @@ impl CoreGateway {
             },
             image: None,
         });
-        self.runs.unregister(run.permit.run_id());
-        self.finish_flow(state);
+        // SPEC-LOCK：交还登记与发布终态在同一把锁内完成。分开做时，两步之间启动的下一次运行
+        // 会被本线程的终态改成空闲，界面随之失去停止按钮。
+        self.runs
+            .unregister_after(run.permit.run_id(), || self.finish_flow(state));
         self.sync_activity();
     }
 }

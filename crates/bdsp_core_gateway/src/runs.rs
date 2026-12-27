@@ -56,6 +56,12 @@ impl RunState {
         self.active().as_ref().map(|(permit, _)| permit.clone())
     }
 
+    /// 测试用：登记此刻是否已对外交还。正被持有时返回假，可在持锁线程上调用。
+    #[cfg(test)]
+    pub(crate) fn released(&self) -> bool {
+        self.active.try_lock().is_ok_and(|active| active.is_none())
+    }
+
     /// 收尾完毕后交还编号为 `run_id` 的登记。调用前须已排空运行槽并释放手柄预留。
     /// 登记已空或属于另一次运行时不作改动，旧线程因此不会清掉期间启动的下一次运行。
     pub(crate) fn unregister(&self, run_id: &str) {
@@ -185,7 +191,7 @@ impl CoreGateway {
         }
         self.arbiter.request_stop(&permit, deadline);
         if kind == RunKind::Frlg {
-            self.publish_flow_stopping();
+            self.publish_flow_stopping(permit.run_number());
         }
         self.sync_activity();
     }

@@ -38,7 +38,7 @@ impl ScriptState {
             pad_open_reported: false,
             pad_dom: [0; 4],
             taps,
-            flow: false,
+            flow: None,
         }))
     }
 }
@@ -55,9 +55,9 @@ struct ScriptSession {
     // 主窗/浮窗各两类；只累计验收观察，不保存输入内容。
     pad_dom: [u32; 4],
     taps: mpsc::Receiver<ManualTap>,
-    /// `runtime` 此刻描述的是自动流程而不是编辑器脚本。只由流程在交接与收尾时写入，
+    /// `runtime` 此刻描述的是编号为该值的自动流程，空则属于编辑器脚本。只由流程在交接与收尾时写入，
     /// 期间交互工具槽被运行槽挡住，`active` 必为空。
-    flow: bool,
+    flow: Option<u64>,
 }
 
 struct ScriptWorker {
@@ -207,7 +207,7 @@ impl CoreGateway {
             "scripts.pause" => {
                 let mut session = self.script.0.lock().unwrap();
                 // FR-13：流程按毫秒定 Seed，暂停会让整轮落点作废。
-                if session.flow {
+                if session.flow.is_some() {
                     return Err(GatewayError::coded(
                         "NOT_PAUSABLE",
                         "火红叶绿流程按毫秒定 Seed，运行中不能暂停，只能停止。",
@@ -278,14 +278,15 @@ impl CoreGateway {
     #[cfg(test)]
     pub(crate) fn script_active(&self) -> bool {
         let session = self.script.0.lock().unwrap();
-        session.active.is_some() || session.flow
+        session.active.is_some() || session.flow.is_some()
     }
 
     /// 同一把锁下检查是否已空闲并读取终态快照，避免两次加锁之间线程退出返回陈旧 `running`（FR-55）。
     #[cfg(test)]
     pub(crate) fn script_state_if_idle(&self) -> Option<Value> {
         let session = self.script.0.lock().unwrap();
-        (session.active.is_none() && !session.flow).then(|| session.event()["state"].clone())
+        (session.active.is_none() && session.flow.is_none())
+            .then(|| session.event()["state"].clone())
     }
 
     pub(crate) fn script_snapshot_event(&self) -> Value {
@@ -317,12 +318,12 @@ impl CoreGateway {
 
     /// 自动流程交接：在会话锁内执行 `commit`（把运行槽推进到 `Running`），成功才发布运行态。
     /// 停止请求先取消令牌再取会话锁，因此要么让 `commit` 失败，要么看到运行态并改为“停止中”。
-    pub(crate) fn begin_flow(&self, commit: impl FnOnce() -> bool) -> bool {
+    pub(crate) fn begin_flow(&self, run: u64, commit: impl FnOnce() -> bool) -> bool {
         let mut session = self.script.0.lock().unwrap();
         if !commit() {
             return false;
         }
-        session.flow = true;
+        session.flow = Some(run);
         session.runtime = ScriptRunState {
             status: ScriptStatus::Running,
             ..ScriptRunState::default()
@@ -331,20 +332,25 @@ impl CoreGateway {
         true
     }
 
-    /// 自动流程正在运行时发布“停止中”。准备期没有运行态可改，重复停止不重复发布。
-    pub(crate) fn publish_flow_stopping(&self) {
+    /// 编号为 `run` 的自动流程正在运行时发布“停止中”。准备期没有运行态可改，重复停止不重复发布，
+    /// 上一轮迟到的停止也不能改写新一轮的状态。
+    pub(crate) fn publish_flow_stopping(&self, run: u64) {
         let mut session = self.script.0.lock().unwrap();
-        if session.flow && session.runtime.status == ScriptStatus::Running {
+        if session.flow == Some(run) && session.runtime.status == ScriptStatus::Running {
             session.runtime.status = ScriptStatus::Stopping;
             self.emit(session.event());
         }
     }
 
-    /// SPEC-LOCK / FR-55：自动流程收尾的最后一步。运行槽、手柄预留和登记都已释放才发布终态，
+    /// SPEC-LOCK / FR-55：自动流程收尾的最后一步。运行槽和手柄预留已释放，并与交还登记同时生效，
     /// 界面据此解锁启动按钮后可以立即开始下一次。
     pub(crate) fn finish_flow(&self, state: ScriptRunState) {
+        #[cfg(test)]
+        if let Some(hook) = self.frlg.finish_hook.lock().unwrap().take() {
+            hook(self);
+        }
         let mut session = self.script.0.lock().unwrap();
-        session.flow = false;
+        session.flow = None;
         session.runtime = state;
         self.emit(session.event());
     }
@@ -924,7 +930,7 @@ fn pad_log(
 
 impl ScriptSession {
     fn event(&self) -> Value {
-        let can_pause = !self.flow;
+        let can_pause = self.flow.is_none();
         let mut state = json!({"status":self.runtime.status,"canPause":can_pause,"recording":match self.recording {
             Recording::Off => "off",
             Recording::On(_) => "on",

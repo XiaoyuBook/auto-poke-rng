@@ -32,6 +32,26 @@ fn assert_released(rig: &Rig, context: &str) {
     assert_eq!(rig.gateway.frlg_busy(), None, "{context}");
 }
 
+/// 等本次运行收尾。每次复核都会推进虚拟时钟，只有 20 秒内没有任何推进才判定为卡住，
+/// 因此测试机繁忙、识图变慢不算失败（R.4）。
+fn wait_by_progress(stage: &Stage) -> Value {
+    let mut last = (
+        arbiter::Clock::now_ms(&*stage.clock),
+        std::time::Instant::now(),
+    );
+    loop {
+        if let Some(state) = stage.rig.gateway.script_state_if_idle() {
+            return state;
+        }
+        let now = arbiter::Clock::now_ms(&*stage.clock);
+        if now != last.0 {
+            last = (now, std::time::Instant::now());
+        }
+        assert!(last.1.elapsed() < Duration::from_secs(20), "运行不再推进");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Stop {
     /// 宿主键盘分发线程送达的 Esc。
@@ -67,7 +87,7 @@ fn stopping_at_any_check_ends_only_that_run_and_leaves_a_receipt() {
         false
     });
     stage.start();
-    stage.rig.wait_idle();
+    wait_by_progress(&stage);
     let (total, preparing) = (
         total.load(Ordering::Acquire),
         preparing.load(Ordering::Acquire),
@@ -134,7 +154,7 @@ fn stopping_at_any_check_ends_only_that_run_and_leaves_a_receipt() {
         match started {
             Err(error) => assert_eq!(error.code.as_deref(), Some("STOPPED"), "{context}"),
             Ok(()) => {
-                let state = stage.rig.wait_idle();
+                let state = wait_by_progress(&stage);
                 assert_eq!(state["status"], "idle", "{context}: {state}");
                 assert!(state["error"].is_null(), "{context}: {state}");
             }
@@ -358,4 +378,71 @@ fn the_completion_text_keeps_the_conclusion_of_the_round() {
         outcome.text.take().as_deref(),
         Some("原生校准在能力页检测到闪光，保留现场")
     );
+}
+
+/// 让本轮立即正常结束的流程，画面从地图开始。
+fn finish_at_once(rig: &Rig) -> init::Initialization {
+    *rig.gateway.frlg.cycle_hook.lock().unwrap() = Some(Box::new(|_| Ok(())));
+    let mut init = init::unknown_screen_fixture(&rig.dir);
+    init.already_at_map = true;
+    init
+}
+
+/// SPEC-LOCK：登记一交还就能启动下一次，此刻上一次的终态必须已经发布，旧线程不会再改写状态。
+/// 上一轮迟到的“停止中”同样不能落到新一轮上。
+#[test]
+fn a_released_registration_already_shows_the_final_state() {
+    let rig = Rig::new("release-order", Some(None));
+    let (seen, released) = mpsc::channel();
+    *rig.gateway.frlg.finish_hook.lock().unwrap() = Some(Box::new(move |gateway| {
+        seen.send(gateway.runs.released()).unwrap();
+    }));
+    rig.start_native(finish_at_once(&rig)).unwrap();
+    assert_eq!(rig.wait_idle()["status"], "idle");
+    assert!(!released.recv().unwrap(), "发布终态之前登记已经交还");
+    assert!(!rig.gateway.run_active());
+    let run = 7;
+    assert!(rig.gateway.begin_flow(run, || true));
+    let status = || rig.gateway.script_snapshot_event()["state"]["status"].clone();
+    rig.gateway.publish_flow_stopping(run - 1);
+    assert_eq!(status(), "running");
+    rig.gateway.publish_flow_stopping(run);
+    assert_eq!(status(), "stopping");
+    rig.gateway.finish_flow(Default::default());
+}
+
+/// FR-63：订阅画面期间只有宿主停止槽收到 Esc，启动请求须返回 `STOPPED`，不能先报启动成功再停下。
+#[test]
+fn a_host_stop_during_the_final_subscription_rejects_the_start() {
+    let stage = Stage::new("subscribe-slot");
+    let pressed = Arc::new(AtomicBool::new(false));
+    let slot = pressed.clone();
+    stage.play(move |_, _| slot.load(Ordering::Acquire));
+    *stage.rig.gateway.frlg.resubscribe_hook.lock().unwrap() =
+        Some(Box::new(move |_| pressed.store(true, Ordering::Release)));
+    let error = stage
+        .rig
+        .start_native(init::playing_fixture(&stage.rig.dir))
+        .unwrap_err();
+    assert_eq!(error.code.as_deref(), Some("STOPPED"));
+    assert_eq!(stage.rig.presses(), 0);
+    assert_released(&stage.rig, "订阅期间停止");
+}
+
+/// 珍钻任务先占运行槽、写盘后才登记。这段时间启动火叶也按“另有自动任务”拒绝，且不碰手柄。
+#[test]
+fn an_unregistered_task_in_the_slot_reports_run_busy() {
+    let rig = Rig::new("slot-busy", Some(None));
+    let permit = arbiter::ReadinessChecker::default()
+        .check_and_prepare(&(), &rig.gateway.arbiter, arbiter::StopPlan::default())
+        .admission
+        .unwrap();
+    assert!(!rig.gateway.run_active());
+    let error = rig
+        .gateway
+        .request("frlg.run", rig.native_cmd())
+        .unwrap_err();
+    assert_eq!(error.code.as_deref(), Some("RUN_BUSY"));
+    assert!(!permit.cancel_token().is_cancelled());
+    rig.gateway.drain_run(&permit);
 }

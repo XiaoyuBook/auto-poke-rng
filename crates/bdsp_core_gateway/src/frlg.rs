@@ -76,6 +76,9 @@ pub(crate) struct FrlgState {
     /// 测试用：`fresh_frame` 完成 `hub.latest` 物化之后、期限检查之前按实例触发一次（FR-86 / R.4）。
     #[cfg(test)]
     pub(crate) fresh_frame_hook: Mutex<Option<PreparedHook>>,
+    /// 测试用：发布流程终态的前一刻在运行线程上触发，核对登记尚未对外交还。
+    #[cfg(test)]
+    pub(crate) finish_hook: Mutex<Option<PreparedHook>>,
     /// 测试用：代替原生校准的整轮流程，直接在运行线程上驱动发键与收尾（FR-18、FR-40）。
     #[cfg(test)]
     cycle_hook: Mutex<Option<CycleHook>>,
