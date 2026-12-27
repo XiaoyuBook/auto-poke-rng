@@ -1,8 +1,8 @@
 import { act, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import type { Backend, BackendEvent, FrlgPlanRequest, FrlgRunOptions, FrlgSettings, ScriptRunState } from '../contract/types';
+import type { Backend, BackendEvent, FrlgPlanRequest, FrlgSettings, ScriptRunState } from '../contract/types';
 import { mountSurface } from '../desktop/tests/surface';
-import { sampleFrlgNative, sampleFrlgOptions, sampleFrlgPackage, sampleFrlgPlan, sampleFrlgRun, SAMPLE_FRLG_SETTINGS } from '../sample/frlg';
+import { sampleFrlgOptions, sampleFrlgPlan, sampleFrlgRun, SAMPLE_FRLG_SETTINGS } from '../sample/frlg';
 import { connectBackend, frlgView, getState, setState } from '../store';
 import { setSideSlot } from '../ui/handoff';
 import { FrlgPage } from './Frlg';
@@ -33,7 +33,6 @@ async function open(settings: FrlgSettings = SAMPLE_FRLG_SETTINGS, options: Prom
     switch (command) {
       case 'frlg.options': return options;
       case 'frlg.settings': return Promise.resolve(settings);
-      case 'frlg.package': return Promise.resolve(sampleFrlgPackage((payload as { packageDir: string }).packageDir));
       case 'frlg.plan': return Promise.resolve(sampleFrlgPlan((payload as { request: FrlgPlanRequest }).request, ++plans));
       case 'frlg.eligibility': return Promise.resolve({ canRun: true, reason: null });
       case 'frlg.run': return new Promise((resolve, reject) => runs.push({ resolve, reject }));
@@ -58,7 +57,8 @@ async function open(settings: FrlgSettings = SAMPLE_FRLG_SETTINGS, options: Prom
     count: (attr: string) => nodes.filter((n) => n.getAttribute(attr) !== null && attached(n)).length,
     script: (state: Partial<ScriptRunState>) => act(async () => send({ type: 'script.state', state: { status: 'idle', canPause: true, recording: 'off', ...state } })),
     preparing: (on: boolean) => act(async () => setState(() => ({ activity: { busy: on, mode: 'normal', blockers: on ? [{ id: 'frlg', kind: 'script', label: '火红叶绿准备中', stage: 'preparing', cancellable: true }] : [] } }))),
-    say: (...texts: (string | { text: string; source: 'frlg' })[]) => act(async () => { for (const line of texts) send({ type: 'log', entry: { id: ++logs, ts: logs * 1000, level: 'info', ...(typeof line === 'string' ? { source: 'script', text: line } : line) } }); }),
+    warn: (text: string) => act(async () => send({ type: 'log', entry: { id: ++logs, ts: logs * 1000, level: 'warn', source: 'frlg', text } })),
+    say: (...texts: string[]) => act(async () => { for (const text of texts) send({ type: 'log', entry: { id: ++logs, ts: logs * 1000, level: 'info', source: 'frlg', text } }); }),
     /** 点一句话，让那一项上台 */
     pick: (id: string) => act(async () => dispatch(find(id, 'data-say')!, 'click', { detail: 1 })),
     press: (text: string) => act(async () => dispatch(nodes.filter((n) => n.tagName === 'BUTTON' && n.textContent?.trim() === text && attached(n)).at(-1)!, 'click', { detail: 1 })),
@@ -71,6 +71,14 @@ async function open(settings: FrlgSettings = SAMPLE_FRLG_SETTINGS, options: Prom
 }
 type Page = Awaited<ReturnType<typeof open>>;
 const planned = async (page: Page) => { await page.click('frlg-plan'); await page.click('frlg-run'); };
+/** 启动已受理，流程跑起来了。 */
+const begun = async (page: Page) => {
+  await page.script({ status: 'running', canPause: false });
+  await act(async () => page.runs.pop()!.resolve({ project: 'x' }));
+};
+const live = async () => { const page = await open(); await planned(page); await begun(page); return page; };
+const golbat = () => sampleFrlgRun('continuous', 42, 'Golbat');
+const turn = (n: number) => `原生第 ${n} 轮，模式 0，Seed 7422，请求 1 ms`;
 
 /** 几路各自有先后的消息，任意穿插的全部排法。 */
 function weave<T>(lanes: T[][]): T[][] {
@@ -94,7 +102,7 @@ describe('火叶页面走到哪一幕', () => {
           if (step === '回执') { answered = true; await act(async () => page.runs.pop()!.resolve({ project: 'x' })); }
           if (step === '跑起来') { ran = true; await page.script({ status: 'running', canPause: false }); }
           if (step === '停止中') await page.script({ status: 'stopping', canPause: false });
-          if (step === '跑完') { ended = true; await page.script(ending === 'error' ? { status: 'error', error: { line: 3, file: 'main.ecs', message: '视频断开' } } : {}); }
+          if (step === '跑完') { ended = true; await page.script(ending === 'error' ? { status: 'error', error: { line: 0, file: '', message: '视频断开' } } : {}); }
           if (step === '登记准备') { preparing = true; await page.preparing(true); }
           if (step === '准备结束') { preparing = false; await page.preparing(false); }
           const at = `${ending}：${order.join('→')}，到「${step}」`;
@@ -104,7 +112,7 @@ describe('火叶页面走到哪一幕', () => {
           expect(!!page.find('frlg-close'), at).toBe(view === 'ended');
           checked++;
         }
-        expect(page.texts()).toContain({ idle: '脚本已结束', error: '脚本出错', stopped: '已停止' }[ending]);
+        expect(page.texts()).toContain({ idle: '校准已结束', error: '校准出错', stopped: '已停止' }[ending]);
         await page.click('frlg-close');
         expect(frlgView(getState())).toBe('config');
         expect(page.main()).toEqual(['frlg-run']);
@@ -159,7 +167,7 @@ describe('火叶页面走到哪一幕', () => {
       await act(async () => page.runs.pop()!.resolve({ project: 'x' }));
       let last = 0;
       for (const rounds of [3, 20, 60]) {
-        for (; last < rounds;) { last++; await page.say(`第${last}轮开始`, `本轮结果: Seed 20E4（偏差 ${last % 7 + 1}），消耗帧 23296（偏差 ${last % 5}）`); }
+        for (; last < rounds;) { last++; await page.say(turn(last), '原生反查 1 个候选，耗时 9 微秒', `反查 Seed 9748 / 25932，索引偏差 +${last % 7 + 1}，帧偏差 +${last % 5}，IV []`); }
         expect(page.count('data-age')).toBe(Math.min(rounds, 24));
         expect(page.find('0', 'data-age')!.getAttribute('title')).toContain(`第 ${rounds} 轮`);
       }
@@ -172,7 +180,7 @@ describe('火叶页面走到哪一幕', () => {
       await planned(page);
       await page.script({ status: 'running', canPause: false });
       await act(async () => page.runs.pop()!.resolve({ project: 'x' }));
-      await page.script({ status: 'error', error: { line: 7, file: 'lib/tv.ecs', message: '标签读不到' } });
+      await page.script({ status: 'error', error: { line: 0, file: '', message: '标签读不到' } });
       expect(page.texts()).toContain('标签读不到');
       await page.script({ status: 'running', canPause: true, file: '过帧.txt' });
       expect(frlgView(getState())).toBe('config');
@@ -203,60 +211,50 @@ describe('火叶页面走到哪一幕', () => {
     }
   });
 
-  it('样例回放走完五轮并命中，每一步都有名字；命中后只剩「完成」', async () => {
-    const page = await open();
+  it('连续校准的样例走到命中：四步都走到，每轮一颗球，内部说法不露出来；命中后只剩「完成」', async () => {
+    const page = await live();
     try {
-      await planned(page);
-      await page.script({ status: 'running', canPause: false });
-      await act(async () => page.runs.pop()!.resolve({ project: 'x' }));
       const steps = new Set<string>();
-      for (const beat of sampleFrlgRun(true)) {
+      for (const beat of golbat()) {
         if (beat.say.length) await page.say(...beat.say);
         for (const step of ['open', 'wait', 'catch', 'check']) if (page.find(step, 'data-step')?.getAttribute('aria-current') === 'step') steps.add(step);
       }
       expect([...steps]).toEqual(['open', 'wait', 'catch', 'check']);
+      expect(page.count('data-age')).toBe(4);
       await page.script({});
       expect(page.texts()).toEqual(expect.arrayContaining(['命中目标', '第 5 轮：Seed 与帧均命中', '命中目标，已停止']));
+      expect(page.texts().some((t) => /原生第|初始化|索引偏差|能力值 \[/.test(t))).toBe(false);
       expect(page.find('frlg-again')).toBeUndefined();
-      expect(page.texts().some((t) => t.includes('FRLG_STAGE'))).toBe(false);
       await page.click('frlg-close');
       expect(page.main()).toEqual(['frlg-run']);
     } finally { await page.close(); }
   });
 
-  it('再次开始、脚本尚无日志时按准备阶段显示：不带出上一次的轮次和结果，也不说未能识别进度；真有读不懂的日志才退回看日志', async () => {
-    const page = await open(), lost = '未能识别脚本进度，请查看右侧日志。';
-    const go = async () => {
-      await page.click('frlg-run');
-      await page.script({ status: 'running', canPause: false });
-      await act(async () => page.runs.pop()!.resolve({ project: 'x' }));
-    };
+  it('再次开始、尚无日志时按准备阶段显示，不带出上一次的轮次和结果；读不懂的日志照原样显示', async () => {
+    const page = await live();
     try {
-      await page.click('frlg-plan');
-      await go();
-      expect(page.texts()).not.toContain(lost);
-      for (const beat of sampleFrlgRun(true)) if (beat.say.length) await page.say(...beat.say);
+      for (const beat of golbat()) if (beat.say.length) await page.say(...beat.say);
       expect(page.count('data-age')).toBeGreaterThan(0);
       await page.script({});
       expect(page.texts()).toContain('命中目标');
       await page.click('frlg-close');
 
-      await go();
-      // 脚本开头先打空行和分隔线，不算日志。
-      for (const text of [undefined, '', '========================']) {
+      await page.click('frlg-run');
+      await begun(page);
+      for (const text of [undefined, '', '初始化开始 游戏画面 按 Home → HOME']) {
         if (text !== undefined) await page.say(text);
         expect(page.texts(), text).toContain('准备阶段');
-        expect(page.texts(), text).not.toContain(lost);
         expect(page.count('data-age'), text).toBe(0);
       }
-      await page.script({ status: 'error', error: { line: 1, file: 'main.ecs', message: '视频断开' } });
-      expect(page.texts()).toEqual(expect.arrayContaining(['脚本出错', '视频断开', '尚未进入第 1 轮']));
+      await page.script({ status: 'error', error: { line: 0, file: '', message: '视频断开' } });
+      expect(page.texts()).toEqual(expect.arrayContaining(['校准出错', '视频断开', '尚未进入第 1 轮']));
       expect(page.texts()).not.toContain('命中目标');
       await page.click('frlg-close');
 
-      await go();
-      await page.say('第三方版本的一句话');
-      expect(page.texts()).toEqual(expect.arrayContaining(['正在运行', '脚本正在运行', lost, '第三方版本的一句话']));
+      await page.click('frlg-run');
+      await begun(page);
+      await page.say('后端新增的一句话');
+      expect(page.texts()).toEqual(expect.arrayContaining(['准备阶段', '校准已启动', '后端新增的一句话']));
       expect(page.main()).toEqual(['frlg-stop']);
     } finally { await page.close(); }
   });
@@ -340,54 +338,29 @@ describe('火叶页面走到哪一幕', () => {
       await page.click('frlg-run');
       await page.script({ status: 'running', canPause: false });
       await act(async () => page.runs.pop()!.resolve({ project: 'x' }));
-      await page.script({ status: 'error', error: { line: 1, file: 'main.ecs', message: '当前设备实测固定耗时超过目标帧预算' } });
+      // 与后端的先后一致：流程写一次、收尾再警告一次，最后是错误状态。
+      await page.say(turn(0), '原生校准停止，当前设备实测固定耗时超过目标帧预算');
+      await page.warn('原生校准停止：当前设备实测固定耗时超过目标帧预算');
+      await page.script({ status: 'error', error: { line: 0, file: '', message: '当前设备实测固定耗时超过目标帧预算' } });
+      expect(page.texts().join('')).not.toContain('当前设备实测固定耗时超过目标帧预算');
+      expect(page.texts().filter((t) => t.startsWith('已停止：'))).toHaveLength(1);
+      expect(page.texts()).not.toContain(':0');
       // 结果页的长句按分句折行，文字分在几个节点里。
       expect(page.texts().join('')).toContain('按本机实测，固定操作的用时已超出目标帧，请选择更靠后的目标帧。');
     } finally { await page.close(); }
   });
 
-  /** 原生校准的一段输出，来源是火叶。 */
-  const nativeSay = async (page: Page, ...texts: string[]) => page.say(...texts.map((text) => ({ text, source: 'frlg' as const })));
-  const nativeRun = async () => {
-    const page = await open();
-    await page.click('frlg-plan');
-    await page.pick('run');
-    await page.press('原生校准');
-    await page.click('frlg-run');
-    await page.script({ status: 'running', canPause: false });
-    await act(async () => page.runs.pop()!.resolve({ project: 'x' }));
-    return page;
-  };
-
-  it('原生校准连续运行至命中：四步都走到，每轮一颗球，最后是命中目标；不给「再次运行」', async () => {
-    const page = await nativeRun();
-    try {
-      expect(page.request.mock.calls.filter(([name]) => name === 'frlg.run').at(-1)![1]).toMatchObject({ nativeCalibration: true, packageDir: '' });
-      const steps = new Set<string>();
-      for (const beat of sampleFrlgNative('continuous', 150, 'Mewtwo')) {
-        if (beat.say.length) await nativeSay(page, ...beat.say);
-        for (const step of ['open', 'wait', 'catch', 'check']) if (page.find(step, 'data-step')?.getAttribute('aria-current') === 'step') steps.add(step);
-      }
-      expect([...steps]).toEqual(['open', 'wait', 'catch', 'check']);
-      expect(page.count('data-age')).toBe(4);
-      await page.script({});
-      expect(page.texts()).toEqual(expect.arrayContaining(['命中目标', '第 5 轮：Seed 与帧均命中']));
-      expect(page.find('frlg-again')).toBeUndefined();
-      expect(page.texts().some((t) => /原生第|初始化|索引偏差|能力值 \[/.test(t))).toBe(false);
-    } finally { await page.close(); }
-  });
-
   // 闪光还在战斗里时，「再次运行」会从 HOME 重启游戏，把它丢掉。
   it.each([
-    ['目标在战斗里', ['原生校准在Mewtwo 精灵图检测到闪光，保留现场'], ['出闪', '请自行捕捉。'], ['命中目标']],
+    ['目标在战斗里', ['原生校准在Golbat 精灵图检测到闪光，保留现场'], ['出闪', '请自行捕捉。'], ['命中目标']],
     ['别的宝可梦在战斗里', ['原生校准在Rattata 精灵图检测到闪光，保留现场'], ['遇到闪光', '小拉达'], ['出闪', '命中目标']],
     ['别的宝可梦，只看时差', ['精灵和名称一致，Rattata（19）', '原生校准在战斗时差检测到闪光，保留现场'], ['遇到闪光', '小拉达'], ['出闪']],
-    ['目标在能力页', ['精灵和名称一致，Mewtwo（150）', '原生校准在能力页检测到闪光，保留现场'], ['出闪', '请于游戏内保存进度。'], ['请自行捕捉。']],
-    ['按 ID 推算', ['精灵和名称一致，Mewtwo（150）', '按表里 ID 复算候选含闪光，保留现场', '首轮校准完成，结果已写入 result.json'], ['疑似出闪'], ['命中目标', '校准已完成']],
-  ])('原生校准遇闪：%s，说清是谁、是否已捕捉，不给「再次运行」', async (_, say, shown, hidden) => {
-    const page = await nativeRun();
+    ['目标在能力页', ['精灵和名称一致，Golbat（42）', '原生校准在能力页检测到闪光，保留现场'], ['出闪', '请于游戏内保存进度。'], ['请自行捕捉。']],
+    ['按 ID 推算', ['精灵和名称一致，Golbat（42）', '按表里 ID 复算候选含闪光，保留现场', '首轮校准完成，结果已写入 result.json'], ['疑似出闪'], ['命中目标', '校准已完成']],
+  ])('遇闪：%s，说清是谁、是否已捕捉，不给「再次运行」', async (_, say, shown, hidden) => {
+    const page = await live();
     try {
-      await nativeSay(page, '原生第 0 轮，模式 0，Seed 7422，请求 1 ms', '原生第 1 轮，模式 0，Seed 7422，请求 1 ms', ...say);
+      await page.say(turn(0), turn(1), ...say);
       await page.script({});
       const all = page.texts();
       for (const text of shown) expect(all, text).toContain(text);
@@ -396,8 +369,8 @@ describe('火叶页面走到哪一幕', () => {
     } finally { await page.close(); }
   });
 
-  it('原生校准按选好的轮数跑完、反查有多解、出错和手动停止，各有说明，都能再次运行', async () => {
-    const rounds = ['原生第 0 轮，模式 0，Seed 7422，请求 1 ms', '原生第 1 轮，模式 0，Seed 7422，请求 1 ms'], done = '首轮校准完成，结果已写入 result.json';
+  it('按选好的轮数跑完、反查有多解、出错和手动停止，各有说明，都能再次运行', async () => {
+    const rounds = [turn(0), turn(1)], done = '首轮校准完成，结果已写入 result.json';
     const drop = '反查 Seed 9748 / 25932，索引偏差 -2，帧偏差 +14，IV [1, 2, 3, 4, 5, 6]';
     for (const [say, stopping, title] of [
       [['原生反查 1 个候选，耗时 9 微秒', drop, '校正后预计等待 1 ms，TV 0，F2 1，菜单 false', done], false, '校准已完成'],
@@ -405,9 +378,9 @@ describe('火叶页面走到哪一幕', () => {
       [['原生反查 2 个候选，耗时 9 微秒', drop, drop, '候选有多解，保留全部帧位', done], false, '校准已停止'],
       [['第 1 轮反查无解，连续 1 轮', done, '原生校准停止，本轮反查无解，已保留现场'], false, '校准已停止'],
     ] as const) {
-      const page = await nativeRun();
+      const page = await live();
       try {
-        await nativeSay(page, ...rounds, ...say);
+        await page.say(...rounds, ...say);
         if (stopping) await page.script({ status: 'stopping', canPause: false });
         await page.script({});
         expect(page.texts()).toContain(title);
@@ -415,19 +388,6 @@ describe('火叶页面走到哪一幕', () => {
         expect(!!page.find('frlg-again')).toBe(true);
       } finally { await page.close(); }
     }
-  });
-
-  it('遇到的不是目标的闪光：写出是哪只，不给「再次运行」，免得误点把它丢掉', async () => {
-    const page = await open();
-    try {
-      await planned(page);
-      await page.script({ status: 'running', canPause: false });
-      await act(async () => page.runs.pop()!.resolve({ project: 'x' }));
-      await page.say('启动前检测', '第1轮', '遇到非目标闪光：图鉴19，目标150；按配置停止脚本');
-      await page.script({});
-      expect(page.texts()).toEqual(expect.arrayContaining(['遇到闪光', '小拉达']));
-      expect({ again: !!page.find('frlg-again'), close: !!page.find('frlg-close') }).toEqual({ again: false, close: true });
-    } finally { await page.close(); }
   });
 });
 
@@ -470,23 +430,10 @@ describe('火叶的几句话', () => {
     }
   });
 
-  it('性质：运行设置只点出调整过的项，调整得多就写另有几项；这个目标用不上的不提', () => {
-    const changes: { patch?: Partial<FrlgRunOptions>; supervision?: boolean; needs?: 'captureOptions' | 'itemRngMode' }[] = [
-      { patch: { stopOnNonTargetShiny: false } }, { patch: { continueCaptureAfterShiny: true } }, { patch: { recordShinyVideo: true } },
-      { patch: { paralysis: true }, needs: 'captureOptions' }, { patch: { falseSwipe: true }, needs: 'captureOptions' }, { patch: { itemRngMode: true }, needs: 'itemRngMode' },
-      { patch: { seedCalibrationScheme: 1 } }, { patch: { seedStartupScheme: 1 } }, { patch: { frameParityScheme: 0 } }, { patch: { homeBufferAdaptiveThreshold: true } },
-      { patch: { updatePrecalibration: true } }, { patch: { debugLogOutput: 0 } }, { supervision: true },
-    ];
-    for (let seed = 1; seed <= 300; seed++) {
-      const pick = random(seed), entry = pick(2) ? 'formal' as const : 'timeline' as const;
-      const support = { canRun: true, reason: null, captureOptions: !!pick(2), itemRngMode: !!pick(2) };
-      const chosen = changes.filter(() => pick(seed % 2 ? 2 : 6) === 0);
-      const words = runWords(entry, Object.assign({}, ...chosen.map((c) => c.patch ?? {})) as FrlgRunOptions, support, chosen.some((c) => c.supervision));
-      const count = chosen.filter((c) => !c.needs || support[c.needs]).length;
-      expect(words[0]).toBe(entry === 'formal' ? '正式版' : '时间轴版');
-      if (!count) expect(words, `seed=${seed}`).toEqual([words[0], '其余为默认设置']);
-      else if (count <= 4) expect(words, `seed=${seed}`).toHaveLength(1 + count);
-      else { expect(words, `seed=${seed}`).toHaveLength(5); expect(words[4]).toBe(`另有 ${count - 3} 项已调整`); }
+  it('运行方式的那句话：校准方式在前，后面只点出与默认不同的项', () => {
+    for (const mode of ['single', 'verify', 'continuous'] as const) for (const gift of [true, false]) for (const video of [true, false]) for (const debug of [0, 1]) {
+      const words = runWords(mode, { mysteryGiftEnabled: gift, recordShinyVideo: video, debugLogOutput: debug });
+      expect(words).toEqual([{ single: '单轮校准', verify: '校准后复测一次', continuous: '连续校准' }[mode], ...(gift ? ['已开启神秘礼物'] : []), ...(video ? ['出闪录像'] : []), ...(debug ? [] : ['精简日志'])]);
     }
   });
 });

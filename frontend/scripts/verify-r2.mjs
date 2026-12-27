@@ -777,11 +777,11 @@ await Promise.all([[1440, 900], [1150, 700], [1100, 720], [1000, 620], [900, 600
   // 火叶流程的日志：打开时停在最新一条，之后继续跟随。窗口再小，停止按钮也不用滚动就能点到。
   await p.evaluate(() => window.__store.setState((s) => ({ task: null, nav: { page: 'frlg', seq: Date.now() }, ui: { ...s.ui, game: 'frlg' },
     script: { status: 'running', canPause: false, recording: 'off' },
-    logs: Array.from({ length: 300 }, (_, i) => ({ id: 90000 + i, ts: Date.now(), level: 'info', source: 'script', text: `日志 ${i}` })) })));
+    logs: Array.from({ length: 300 }, (_, i) => ({ id: 90000 + i, ts: Date.now(), level: 'info', source: 'frlg', text: `日志 ${i}` })) })));
   await p.waitForTimeout(900);
   const log = () => p.evaluate(() => { const el = document.querySelector('.mon-wrap .fs-lines'); return { gap: Math.round(el.scrollHeight - el.scrollTop - el.clientHeight), h: el.clientHeight }; });
   const opened = await log();
-  await p.evaluate(() => window.__store.setState((s) => ({ logs: [...s.logs, { id: 99999, ts: Date.now(), level: 'info', source: 'script', text: '最新' }] })));
+  await p.evaluate(() => window.__store.setState((s) => ({ logs: [...s.logs, { id: 99999, ts: Date.now(), level: 'info', source: 'frlg', text: '最新' }] })));
   await p.waitForTimeout(200);
   const after = await log();
   check(`${w}×${h} 火叶日志有界并停在最新一条`, opened.gap <= 2 && after.gap <= 2 && after.h > 100 && after.h < h, JSON.stringify({ opened, after }));
@@ -790,11 +790,11 @@ await Promise.all([[1440, 900], [1150, 700], [1100, 720], [1000, 620], [900, 600
     const names = [];
     document.querySelector('.fs-field').addEventListener('animationcancel', (e) => names.push(e.animationName));
     for (const [i, text] of lines.entries()) {
-      window.__store.setState((s) => ({ logs: [...s.logs, { id: 100000 + i, ts: Date.now(), level: 'info', source: 'script', text }] }));
+      window.__store.setState((s) => ({ logs: [...s.logs, { id: 100000 + i, ts: Date.now(), level: 'info', source: 'frlg', text }] }));
       await new Promise((done) => setTimeout(done, 150));
     }
     return names;
-  }, ['启动前检测', '第1轮开始', 'FRLG_STAGE|BEGIN|shutdown.await_close|!', 'FRLG_STAGE|BEGIN|main.home_buffer|!', 'FRLG_STAGE|END|main.home_buffer|!', 'FRLG_STAGE|BEGIN|capture.ball_result|!']);
+  }, ['原生第 0 轮，模式 0，Seed 7422，请求 1 ms', '实测 F1 1 ms、F2 2 ms', '原生第 1 轮，模式 0，Seed 7422，请求 1 ms', '甜甜香气推帧 163，固定段实耗 1 ms', '正在核对野生精灵与名称', '确认普通遭遇，使用球袋第一位']);
   check(`${w}×${h} 火叶运行页的字变化时场地不重播动画`, !replayed.length, replayed.join('、'));
   check(`${w}×${h} 火叶停止按钮不用滚动就能看到`, await inView(p, '[data-testid=frlg-stop]'), JSON.stringify(await p.locator('[data-testid=frlg-stop]').boundingBox()));
   await shot(p, `51-frlg-${w}x${h}`);
