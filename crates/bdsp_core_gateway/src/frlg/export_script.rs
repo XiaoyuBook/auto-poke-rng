@@ -17,6 +17,8 @@ use std::{
 };
 
 const VERSION: u32 = 1;
+/// 启动时写进运行目录，说明这次运行会保存按键。缺了某一轮的记录时，据此区分旧版本和保存失败。
+const MARKER: &str = "keys.json";
 
 /// 按键或摇杆的一次变化。摇杆坐标 0～255，128 为中立。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,6 +137,15 @@ pub(super) struct RoundKeys {
     pub keys: Vec<Edge>,
 }
 
+impl RoundKeys {
+    /// 是否有按键真正按下过。没有时脚本是空的，不值得保存或导出。
+    fn played(&self) -> bool {
+        self.keys
+            .iter()
+            .any(|edge| edge.at.written_ms.is_some() && !edge.control.released())
+    }
+}
+
 /// 正在进行的一轮。写盘失败只告警，不影响流程。
 #[derive(Default)]
 pub(super) struct KeyLog(RefCell<Active>);
@@ -144,6 +155,8 @@ struct Active {
     dir: PathBuf,
     now: RoundKeys,
     held: Vec<Control>,
+    /// 最近一个按过键的旧轮次和它的目录。
+    previous: Option<(PathBuf, RoundKeys)>,
 }
 
 impl KeyLog {
@@ -157,6 +170,7 @@ impl KeyLog {
                 ..RoundKeys::default()
             },
             held: Vec::new(),
+            previous: None,
         }))
     }
 
@@ -203,36 +217,73 @@ impl KeyLog {
         };
         let saved = self.save(ended);
         let mut active = self.0.borrow_mut();
-        let plan = std::mem::take(&mut active.now.plan);
-        active.now = RoundKeys {
+        let next = RoundKeys {
             version: VERSION,
             round,
-            plan,
+            plan: active.now.plan.clone(),
             ..RoundKeys::default()
         };
-        active.dir = dir;
+        let old = (
+            std::mem::replace(&mut active.dir, dir),
+            std::mem::replace(&mut active.now, next),
+        );
+        if old.1.played() {
+            active.previous = Some(old);
+        }
         saved
     }
 
+    // SPEC-FRLG：换轮之后先复核能力页再发 HOME。在这段时间停下时新一轮还没有按键，
+    // 结束原因记到刚跑完的那一轮，不留下空的一轮。
     fn save(&self, ended: &str) -> Result<(), String> {
-        let mut active = self.0.borrow_mut();
-        active.now.ended = ended.to_owned();
-        let bytes = serde_json::to_vec(&active.now).map_err(|e| e.to_string())?;
-        let file = active.dir.join(format!("keys-{}.json", active.now.round));
+        let active = &mut *self.0.borrow_mut();
+        let (dir, round) = if active.now.played() {
+            (&active.dir, &mut active.now)
+        } else if let Some((dir, round)) = &mut active.previous {
+            (&*dir, round)
+        } else {
+            return Ok(());
+        };
+        round.ended = ended.to_owned();
+        let bytes = serde_json::to_vec(round).map_err(|e| e.to_string())?;
+        let file = dir.join(format!("keys-{}.json", round.round));
         ecs_assets::atomic_write_bytes(file, &bytes).map_err(|e| e.to_string())
     }
 
-    /// 诊断包附带的最后一轮，含脚本正文。生成失败时写明原因。
+    /// 诊断包附带最后一个按过键的轮次，含脚本正文。没有按键或生成失败时写明原因。
     pub(super) fn replay(&self, run: &str) -> Value {
         let active = self.0.borrow();
-        match script(&active.now, run) {
-            Ok(text) => json!({"round":active.now.round, "script":text}),
-            Err(error) => json!({"round":active.now.round, "error":error}),
+        let round = match &active.previous {
+            Some((_, previous)) if !active.now.played() => previous,
+            _ => &active.now,
+        };
+        let text = if round.played() {
+            script(round, run)
+        } else {
+            Err(NO_KEYS.into())
+        };
+        match text {
+            Ok(text) => json!({"round":round.round, "script":text}),
+            Err(error) => json!({"round":round.round, "error":error}),
         }
     }
 }
 
+const NO_KEYS: &str = "没有发出按键，不能导出复现脚本";
+
 impl RunGate<'_> {
+    /// 保存当前轮，之后的按键归第 `round` 轮，存到 `dir`。写盘失败只告警。
+    pub(super) fn next_round(&self, gateway: &CoreGateway, round: u64, dir: PathBuf) {
+        let Some(trace) = &self.trace else { return };
+        if let Err(cause) = trace.keys.next_round(round, dir) {
+            gateway.publish_frlg_warning(format!("上一轮按键记录保存失败，{cause}"));
+        }
+        // 先写盘再换轮次，查询因此不会把保存中的一轮说成保存失败。
+        if let Some((_, current)) = &mut *gateway.frlg.recording.lock().unwrap() {
+            *current = round;
+        }
+    }
+
     /// 运行结束后保存最后一轮，正常结束和手动停止也保存。须在手柄归中之后、发布终态之前调用，
     /// 界面看到运行结束时最近一轮已经可以导出。`released` 是收尾归中的结果。
     pub(super) fn close_round(
@@ -257,9 +308,14 @@ impl RunGate<'_> {
             None if completed => noted.unwrap_or_else(|| "正常结束".into()),
             None => "手动停止".into(),
         };
+        #[cfg(test)]
+        if let Some(hook) = gateway.frlg.record_hook.lock().unwrap().take() {
+            hook(gateway);
+        }
         if let Err(cause) = trace.keys.save(&ended) {
             gateway.publish_frlg_warning(format!("本轮按键记录保存失败，{cause}"));
         }
+        gateway.frlg.recording.lock().unwrap().take();
     }
 }
 
@@ -366,10 +422,9 @@ fn header(round: &RoundKeys, run: &str) -> Vec<String> {
     lines.push(format!("结束：{}", round.ended));
     lines.push(format!("起点：{from}。从第一次按键开始计时。"));
     let failed = round.keys.iter().filter(|edge| edge.at.error.is_some());
-    match (round.keys.is_empty(), failed.count()) {
-        (true, _) => lines.push("本轮没有发出按键。".into()),
-        (_, 0) => {}
-        (_, n) => lines.push(format!("另有 {n} 次按键写入失败，未收入。")),
+    match failed.count() {
+        0 => {}
+        n => lines.push(format!("另有 {n} 次按键写入失败，未收入。")),
     }
     lines
 }
@@ -382,11 +437,13 @@ fn species(id: u64) -> String {
     }
 }
 
-/// 运行历史里的一轮。`recorded` 为假表示旧版本留下的结果，没有按键记录，不能导出。
+/// 运行历史里的一轮。没有按键记录时 `recorded` 为假，`reason` 是不能导出的原因。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub(super) struct Round {
     pub round: u64,
     pub recorded: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<&'static str>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -417,8 +474,10 @@ fn names(dir: &Path) -> io::Result<Vec<String>> {
     }
 }
 
-/// 现存的运行历史，由旧到新。旧版本的运行按结果文件列出轮次。
-pub(super) fn history(runs: &Path) -> io::Result<Vec<Run>> {
+/// 现存的运行历史，由旧到新。没有按键记录的轮次按结果文件列出。
+/// `recording` 是正在记录的运行目录和轮次，须在调用前取得：先取状态再看文件，
+/// 期间刚好存完的一轮最多说成进行中，不会说成保存失败。
+fn history(runs: &Path, recording: Option<(PathBuf, u64)>) -> io::Result<Vec<Run>> {
     let mut dirs: Vec<_> = names(runs)?
         .into_iter()
         .filter_map(|name| Some((run_dir_order(&name)?, name)))
@@ -456,9 +515,22 @@ pub(super) fn history(runs: &Path) -> io::Result<Vec<Run>> {
             found.dedup();
             let rounds = found
                 .into_iter()
-                .map(|round| Round {
-                    round,
-                    recorded: keys_file(&dir, round).is_some(),
+                .map(|round| {
+                    let recorded = keys_file(&dir, round).is_some();
+                    let reason = if recorded {
+                        None
+                    } else if recording.as_ref() == Some(&(dir.clone(), round)) {
+                        Some("这一轮还在进行，结束后才能导出")
+                    } else if dir.join(MARKER).is_file() {
+                        Some("这一轮的按键记录保存失败，不能导出")
+                    } else {
+                        Some("旧版本的运行没有按键记录，不能导出")
+                    };
+                    Round {
+                        round,
+                        recorded,
+                        reason,
+                    }
                 })
                 .collect();
             Ok(Run { run, rounds })
@@ -466,7 +538,7 @@ pub(super) fn history(runs: &Path) -> io::Result<Vec<Run>> {
         .collect()
 }
 
-/// 两项都省略时导出最近一轮。只给运行编号时导出该次运行的最后一轮。
+/// 省略轮次时取最近一个可用的轮次，跳过没有记录、损坏或没有按键的。给出运行编号时只在该次运行里找。
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ExportCommand {
@@ -479,8 +551,19 @@ impl CoreGateway {
         self.frlg_dir().join("native-runs")
     }
 
+    /// 在运行目录里写明这次运行会保存按键。在首键之前调用，失败则不启动。
+    pub(super) fn mark_recorded(dir: &Path) -> io::Result<()> {
+        let marker = json!({"version":VERSION}).to_string();
+        ecs_assets::atomic_write_bytes(dir.join(MARKER), marker.as_bytes())
+    }
+
+    fn native_history(&self) -> io::Result<Vec<Run>> {
+        let recording = self.frlg.recording.lock().unwrap().clone();
+        history(&self.native_runs(), recording)
+    }
+
     pub(super) fn frlg_history(&self) -> Result<Value, GatewayError> {
-        let runs = history(&self.native_runs()).map_err(GatewayError::from_error)?;
+        let runs = self.native_history().map_err(GatewayError::from_error)?;
         serde_json::to_value(runs).map_err(GatewayError::from_error)
     }
 
@@ -493,45 +576,69 @@ impl CoreGateway {
                 "指定轮次时须同时指定运行编号",
             ));
         }
-        let runs = self.native_runs();
-        let all = history(&runs).map_err(|e| failed(e.to_string()))?;
+        let all = self.native_history().map_err(|e| failed(e.to_string()))?;
         // 编号只用来在现有目录里查找，不直接拼进路径。
         let picked = all
             .iter()
             .rev()
             .filter(|run| command.run.as_ref().is_none_or(|name| *name == run.run))
             .flat_map(|run| run.rounds.iter().rev().map(move |round| (&run.run, *round)))
-            .filter(|(_, round)| command.round.is_none_or(|n| n == round.round))
-            .collect::<Vec<_>>();
-        let (run, Round { round, .. }) = *picked
-            .iter()
-            .find(|(_, round)| round.recorded)
-            .ok_or_else(|| {
-                failed(
-                    match (picked.is_empty(), command.run.is_some()) {
-                        (false, _) => "旧版本的运行没有按键记录，不能导出复现脚本",
-                        (true, true) => "这一轮不存在或已被清理",
-                        (true, false) => "暂无可导出的运行",
+            .filter(|(_, round)| command.round.is_none_or(|n| n == round.round));
+        // 最近的一份读不出来时退到上一份，否则界面上唯一的入口会一直被它挡住。
+        let mut problem = None;
+        let mut found = None;
+        for (run, round) in picked {
+            match self.replay_script(run, round) {
+                Ok(text) => {
+                    found = Some((run, round.round, text));
+                    break;
+                }
+                Err(reason) => {
+                    if round.recorded {
+                        self.publish_frlg_warning(format!(
+                            "运行 {run} 第 {} 轮未能导出，{reason}",
+                            round.round
+                        ));
                     }
-                    .into(),
-                )
-            })?;
-        let file = keys_file(&runs.join(run), round)
-            .ok_or_else(|| failed("这一轮不存在或已被清理".into()))?;
-        let bytes = fs::read(file).map_err(|e| failed(e.to_string()))?;
-        let keys: RoundKeys = serde_json::from_slice(&bytes)
-            .map_err(|error| failed(format!("按键记录无法读取，{error}")))?;
-        if keys.version != VERSION {
-            return Err(failed("按键记录来自其他版本，请用对应版本导出".into()));
+                    problem.get_or_insert(reason);
+                }
+            }
         }
-        let text = script(&keys, run).map_err(failed)?;
+        let (run, round, text) = found.ok_or_else(|| {
+            failed(problem.unwrap_or_else(|| {
+                if command.run.is_some() {
+                    "这一轮不存在或已被清理".into()
+                } else {
+                    "暂无可导出的运行".into()
+                }
+            }))
+        })?;
         let path = self
             .save_replay(&format!("火叶复现-{run}-第{round}轮"), &text)
             .map_err(|e| failed(e.to_string()))?;
         Ok(json!({"path":path, "run":run, "round":round}))
     }
 
-    // 玩家可能在脚本页改过上次导出的脚本。内容相同则沿用，不同则另取编号，不覆盖。
+    fn replay_script(&self, run: &str, round: Round) -> Result<String, String> {
+        if let Some(reason) = round.reason {
+            return Err(reason.into());
+        }
+        let file = keys_file(&self.native_runs().join(run), round.round)
+            .ok_or("这一轮不存在或已被清理")?;
+        let bytes = fs::read(file).map_err(|e| e.to_string())?;
+        let keys: RoundKeys =
+            serde_json::from_slice(&bytes).map_err(|error| format!("按键记录无法读取，{error}"))?;
+        if keys.version != VERSION {
+            return Err("按键记录来自其他版本，请用对应版本导出".into());
+        }
+        if !keys.played() {
+            return Err(NO_KEYS.into());
+        }
+        script(&keys, run)
+    }
+
+    // 玩家可能在脚本页改过上次导出的脚本。内容相同则沿用，不同则另取编号。
+    // 查看之后、写入之前玩家也可能保存同名脚本，因此只在文件不存在时创建，绝不覆盖。
     fn save_replay(&self, stem: &str, text: &str) -> io::Result<String> {
         let library = self.script_repository();
         for copy in 1u32.. {
@@ -543,8 +650,11 @@ impl CoreGateway {
                 Ok(saved) if saved.text() == text => return Ok(path),
                 Ok(_) => {}
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                    library.save(&path, &TextDocument::new(text))?;
-                    return Ok(path);
+                    match library.create(&path, &TextDocument::new(text)) {
+                        Ok(()) => return Ok(path),
+                        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                        Err(error) => return Err(error),
+                    }
                 }
                 // 同名文件不是可读的脚本时也不覆盖。
                 Err(error) if error.kind() == io::ErrorKind::InvalidData => {}
@@ -659,7 +769,11 @@ mod tests {
         for (case, stop) in cases.into_iter().zip(stops) {
             let dir = tempfile::tempdir().unwrap();
             let context = format!("{} {stop:?}", case.name);
-            let world = native::play_until(dir.path(), case, stop);
+            let world = native::play_until(
+                dir.path(),
+                case,
+                stop.map_or(native::Interrupt::None, native::Interrupt::Stop),
+            );
             let rounds = read(dir.path());
             let mut all = Vec::new();
             for (index, round) in rounds.iter().enumerate() {
@@ -680,7 +794,11 @@ mod tests {
                 all.extend(written);
             }
             assert_eq!(all, received(&world), "{context}");
-            let last = rounds.last().unwrap();
+            // 第一次按键之前就停下时没有可保存的轮次，上面已核对游戏确实没有收到按键。
+            let Some(last) = rounds.last() else {
+                assert_eq!(stop, Some(5000), "{context}");
+                continue;
+            };
             if stop.is_some_and(|at| world.now < at + 1000) {
                 assert_eq!(last.ended, "手动停止", "{context}");
             }
@@ -802,6 +920,7 @@ mod tests {
         log.record(at(60, false), None);
         log.next_round(1, dir.path().to_owned()).unwrap();
         log.record(at(70, true), None);
+        log.record(at(80, true), Some(&button("B", true).input()));
         log.save("手动停止").unwrap();
         let rounds = read(dir.path());
         assert_eq!(rounds[1].keys[0].control, button("A", false));
@@ -815,7 +934,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut case = game::cases().remove(0);
         case.mode = "单轮";
-        native::play_until(dir.path(), case, None);
+        native::play_until(dir.path(), case, native::Interrupt::None);
         let mut round = read(dir.path()).remove(1);
         round.ended = "识别失败\nA 100\r\nHOME".into();
         let text = script(&round, "1766000000000").unwrap();
@@ -837,9 +956,74 @@ mod tests {
         ] {
             assert!(head.contains(part), "缺少「{part}」\n{head}");
         }
-        // 没有按键的一轮也能打开，说明写明没有发键。
-        let empty = script(&RoundKeys::default(), "1").unwrap();
-        assert!(empty.contains("本轮没有发出按键"));
-        assert_eq!(play_script(&empty), []);
+    }
+    /// SPEC-FRLG：换轮之后、下一次 HOME 之前停下，或复核能力页失败停机时，新一轮还没有按键。
+    /// 不留下空的一轮：最后一份记录和诊断附带的脚本都是刚跑完的那一轮，并写明真正的结束原因。
+    #[test]
+    fn stopping_between_rounds_keeps_the_round_just_played() {
+        use native::Interrupt;
+        let case = || game::cases().remove(3);
+        let dir = tempfile::tempdir().unwrap();
+        let whole = native::play_until(dir.path(), case(), Interrupt::None);
+        // 第一轮结果写完到下一次按 HOME 之间的每一毫秒附近都可能停下。
+        let stored = whole.trace.iter().position(|(_, t)| t.starts_with("结果 "));
+        let after = &whole.trace[stored.unwrap()..];
+        let home = after.iter().find(|(_, t)| t == "按下 HOME").unwrap().0;
+        let step = (home - after[0].0) / 12 + 1;
+        let mut plays: Vec<_> = (after[0].0 + 1..home)
+            .step_by(step as usize)
+            .map(|at| (Interrupt::Stop(at), "手动停止"))
+            .collect();
+        assert!(plays.len() > 5, "窗口 {}～{home}", after[0].0);
+        plays.push((Interrupt::LeavePage, "重开前未能重新确认本次捕获的能力页"));
+        for (interrupt, ended) in plays {
+            let dir = tempfile::tempdir().unwrap();
+            native::play_until(dir.path(), case(), interrupt);
+            let rounds = read(dir.path());
+            assert_eq!(rounds.len(), 2, "{interrupt:?}");
+            assert!(
+                rounds[1].ended.contains(ended),
+                "{interrupt:?} {}",
+                rounds[1].ended
+            );
+            assert!(rounds[1].result.is_some(), "{interrupt:?}");
+            let failures = dir.path().join("frlg/failures");
+            let report = fs::read_dir(failures).unwrap().next().unwrap().unwrap();
+            let report: Value = serde_json::from_slice(&fs::read(report.path()).unwrap()).unwrap();
+            assert_eq!(report["replay"]["round"], 1, "{interrupt:?}");
+            let text = report["replay"]["script"].as_str().unwrap();
+            assert_eq!(
+                play_script(text).len(),
+                rounds[1].keys.len(),
+                "{interrupt:?}"
+            );
+        }
+    }
+
+    /// 同时导出内容不同的同名脚本时，每一份都留下来，不互相覆盖。
+    #[test]
+    fn concurrent_exports_never_overwrite_each_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = crate::GatewayOptions::new(dir.path(), dir.path().join("scripts"));
+        let gateway = CoreGateway::new(options).unwrap();
+        let start = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            let made: Vec<_> = (0..8)
+                .map(|n| {
+                    let (gateway, start) = (&gateway, &start);
+                    scope.spawn(move || {
+                        let text = format!("# 第 {n} 份\n");
+                        start.wait();
+                        (gateway.save_replay("火叶复现", &text).unwrap(), text)
+                    })
+                })
+                .collect();
+            for (path, text) in made.into_iter().map(|made| made.join().unwrap()) {
+                assert_eq!(
+                    gateway.script_repository().read(&path).unwrap().text(),
+                    text
+                );
+            }
+        });
     }
 }

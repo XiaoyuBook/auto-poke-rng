@@ -131,7 +131,10 @@ fn old_history_and_diagnostics_still_open() {
     };
     write(&runs.join("1999/keys-0.json"), &keys(0));
     write(&runs.join("1999/rounds/12/keys-12.json"), &keys(12));
-    let old = |round| json!({"round":round, "recorded":false});
+    let old = |round| {
+        json!({"round":round, "recorded":false,
+        "reason":"旧版本的运行没有按键记录，不能导出"})
+    };
     let new = |round| json!({"round":round, "recorded":true});
     assert_eq!(
         rig.gateway.request("frlg.runs", json!({})).unwrap(),
@@ -173,9 +176,21 @@ fn old_history_and_diagnostics_still_open() {
         &runs.join("2002/keys-0.json"),
         &keys(0).replace("\"version\":1", "\"version\":9"),
     );
-    let (code_name, reason) = code(json!({}));
+    let (code_name, reason) = code(json!({"run":"2002"}));
     assert_eq!(code_name, "SCRIPT_EXPORT_FAILED");
     assert!(reason.contains("其他版本"), "{reason}");
+    // 最近几份损坏、来自其他版本或没有按键时，缺省导出退到上一份可用的。
+    write(&runs.join("2003/keys-0.json"), "{");
+    let mut empty: Value = serde_json::from_str(&keys(0)).unwrap();
+    empty["keys"] = json!([]);
+    write(&runs.join("2004/keys-0.json"), &empty.to_string());
+    assert_eq!(export(&rig, json!({})).unwrap()["path"], made["path"]);
+    assert!(
+        code(json!({"run":"2003", "round":0}))
+            .1
+            .contains("无法读取")
+    );
+    assert!(code(json!({"run":"2004"})).1.contains("没有发出按键"));
 
     let report =
         r#"{"version":1,"events":[{"ms":1,"input":"Button { key: \"A\", pressed: true }"}]}"#;
@@ -186,4 +201,75 @@ fn old_history_and_diagnostics_still_open() {
         .unwrap();
     let file = rig.dir.join("logs").join(file["file"].as_str().unwrap());
     assert_eq!(fs::read_to_string(file).unwrap(), report);
+}
+
+/// 没有按键记录的三种情形各报各的原因：还在进行、保存失败、旧版本。列表与导出的说法一致。
+#[test]
+fn a_missing_record_names_the_actual_reason() {
+    let rig = Rig::new("export-reasons", None);
+    let runs = rig.dir.join("frlg").join("native-runs");
+    for run in ["3000", "3001"] {
+        write(&runs.join(run).join("result.json"), "{}");
+        write(&runs.join(run).join("rounds/2/result.json"), "{}");
+    }
+    CoreGateway::mark_recorded(&runs.join("3001")).unwrap();
+    *rig.gateway.frlg.recording.lock().unwrap() = Some((runs.join("3001"), 2));
+    let listed = rig.gateway.request("frlg.runs", json!({})).unwrap();
+    for (run, name, round, said) in [
+        (0, "3000", 1, "旧版本"),
+        (0, "3000", 2, "旧版本"),
+        (1, "3001", 1, "保存失败"),
+        (1, "3001", 2, "还在进行"),
+    ] {
+        let row = &listed[run]["rounds"][round - 1];
+        assert_eq!(
+            (&row["round"], &row["recorded"]),
+            (&json!(round), &json!(false))
+        );
+        let reason = row["reason"].as_str().unwrap();
+        assert!(reason.contains(said), "{run} {round} {reason}");
+        let error = export(&rig, json!({"run":name, "round":round})).unwrap_err();
+        assert_eq!(error.message, reason);
+    }
+}
+
+/// SPEC-LOCK：最后一轮在手柄归中、动作租约释放之后才写盘，慢盘不会推迟松开按键。
+/// 完整启动的运行目录带有按键标记，运行结束后不再算进行中。
+#[test]
+fn the_last_round_is_written_after_the_controller_is_released() {
+    let rig = Rig::new("export-order", Some(None));
+    for ending in ["完成", "故障", "停止"] {
+        *rig.gateway.frlg.cycle_hook.lock().unwrap() = Some(Box::new({
+            let gateway = rig.gateway.clone();
+            move |flow| {
+                flow.tap(frlg_automation::flow::Key::A, 0)?;
+                match ending {
+                    "故障" => return Err("未找到菜单".into()),
+                    "停止" => gateway.stop_current_run(),
+                    _ => {}
+                }
+                Ok(())
+            }
+        }));
+        let (sent, seen) = std::sync::mpsc::channel();
+        *rig.gateway.frlg.record_hook.lock().unwrap() = Some(Box::new(move |gateway| {
+            let output = gateway.controller.output();
+            let recording = gateway.frlg.recording.lock().unwrap().clone();
+            sent.send((output.lease_active, output.report, recording.map(|r| r.1)))
+                .unwrap();
+        }));
+        let mut init = init::unknown_screen_fixture(&rig.dir);
+        init.already_at_map = true;
+        rig.start_native(init).unwrap();
+        rig.wait_idle();
+        assert_eq!(
+            seen.try_recv().unwrap(),
+            (false, controller_port::SwitchReport::NEUTRAL, Some(0)),
+            "{ending}"
+        );
+        assert!(
+            rig.gateway.frlg.recording.lock().unwrap().is_none(),
+            "{ending}"
+        );
+    }
 }

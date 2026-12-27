@@ -142,6 +142,7 @@ impl Calibration {
             "game":route.game, "location":location, "category":category,
         });
         gate.trace = Some(super::diagnostics::Trace::new(self.dir.clone(), plan));
+        *gateway.frlg.recording.lock().unwrap() = Some((self.dir.clone(), 0));
         let mut pad = super::diagnostics::TracedPad {
             gateway,
             sink,
@@ -479,12 +480,7 @@ impl Port for Device<'_> {
         self.round = round;
         self.gate.outcome.settled.set(false);
         // SPEC-FRLG：每轮的按键单独存盘。此时还没有发出下一轮的 HOME，写盘不占用定 Seed 的时间。
-        if let Some(trace) = &self.gate.trace
-            && let Err(cause) = trace.keys.next_round(round, self.output_dir())
-        {
-            self.gateway
-                .publish_frlg_warning(format!("上一轮按键记录保存失败，{cause}"));
-        }
+        self.gate.next_round(self.gateway, round, self.output_dir());
         if self.job.job.mode == Mode::Continuous && round > 1 {
             let out = self.output_dir();
             fs::create_dir_all(&out).map_err(|e| e.to_string())?;
@@ -853,15 +849,26 @@ fn a_failed_release_is_reported_even_when_stopped() {
 // 用真实的总线、手柄和文件写入跑完一个虚拟场景，返回含结束原因的逐条记录。
 #[cfg(test)]
 fn play(dir: &Path, case: super::sim::game::Case) -> super::sim::game::World {
-    play_until(dir, case, None)
+    play_until(dir, case, Interrupt::None)
 }
 
-/// 同 [`play`]，到 `stop_at` 毫秒时按停止。
+/// 虚拟场景中途怎样被打断。
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Interrupt {
+    None,
+    /// 到该毫秒时按停止。
+    Stop(u64),
+    /// 首轮结果写完后画面离开能力页，重开前的复核因此失败。
+    LeavePage,
+}
+
+/// 同 [`play`]，按 `interrupt` 打断。结束后总是归档一份诊断。
 #[cfg(test)]
 pub(super) fn play_until(
     dir: &Path,
     case: super::sim::game::Case,
-    stop_at: Option<u64>,
+    interrupt: Interrupt,
 ) -> super::sim::game::World {
     use super::sim::{self, game};
     let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
@@ -900,8 +907,13 @@ pub(super) fn play_until(
         trace: gate.trace.as_ref().unwrap(),
     };
     let mut world = game::World::new(case.setup, 5000);
-    world.stop_at = stop_at;
+    if let Interrupt::Stop(at) = interrupt {
+        world.stop_at = Some(at);
+    }
     sim::start(&gateway, &token, world);
+    if matches!(interrupt, Interrupt::LeavePage) {
+        sim::leave_page_after_result();
+    }
     let result = job.run_rounds(
         &gateway,
         gateway.frames.generation(),
@@ -913,6 +925,7 @@ pub(super) fn play_until(
     let failure = result.as_ref().err().filter(|e| e.code != "SCRIPT_STOPPED");
     let failure = failure.map(|e| e.message.as_str());
     gate.close_round(&gateway, failure, result.is_ok(), Ok(()));
+    gate.archive_failure(&gateway, failure.unwrap_or_default());
     let mut world = sim::finish();
     world.note(match result {
         Ok(()) => "正常结束".into(),

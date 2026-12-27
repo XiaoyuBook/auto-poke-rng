@@ -194,8 +194,8 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 | `frlg.plan { request }` / `frlg.cancelPlan {}` | 返回原版结构的方案，另附 `planId`、`seedMode` 与 `runSupport: { canRun, reason }`（已移除 `captureOptions`、`itemRngMode`）。新的搜索会取消旧的。错误码 `INVALID_REQUEST`、`INVALID_PAYLOAD`、`SEED_MODE_UNSUPPORTED`、`NO_MATCHING_TARGET`、`NO_REACHABLE_PLAN`、`WORK_LIMIT`、`CANCELLED` |
 | `frlg.eligibility { request, planId?, options?, verifyCalibration?, continuousCalibration? }` | 与 `frlg.run` 首键前相同的原生判定，不写盘：`{ canRun, code?, reason }`。带已删除脚本入口参数时返回 `{ canRun: false, code: "ROUTE_UNSUPPORTED", reason }`；返回之前前端不放行启动 |
 | `frlg.exportDiagnostics {}` | 导出最近一次原生失败诊断到日志目录并返回 `{ file }` 文件名。暂无记录、归档过大或读写失败返回 `DIAGNOSTICS_FAILED` |
-| `frlg.runs {}` | 现存的运行历史，由旧到新：`[{ run, rounds: [{ round, recorded }] }]`。`run` 是 `native-runs` 下的目录名，第 0 轮是测量轮。`recorded` 为假的是旧版本留下的轮次，没有按键记录 |
-| `frlg.exportScript { run?, round? }` | 把一轮的按键导出成 `.ecs` 存进脚本库，返回 `{ path, run, round }`，`path` 可在脚本页打开。都不提供时取最近一个有按键记录的轮次，只提供 `run` 时取该次运行的最后一轮，只提供 `round` 返回 `INVALID_PAYLOAD`。内容相同时沿用已有文件，同名文件被改过时另取编号。没有记录、已被清理或读写失败返回 `SCRIPT_EXPORT_FAILED` |
+| `frlg.runs {}` | 现存的运行历史，由旧到新：`[{ run, rounds: [{ round, recorded, reason? }] }]`。`run` 是 `native-runs` 下的目录名，第 0 轮是测量轮。`recorded` 为假时没有按键记录，`reason` 是原因：这一轮还在进行、按键记录保存失败，或由旧版本留下。没有发出按键的一轮不保存，也不列出 |
+| `frlg.exportScript { run?, round? }` | 把一轮的按键导出成 `.ecs` 存进脚本库，返回 `{ path, run, round }`，`path` 可在脚本页打开。都不提供时取最近一个可用的轮次，只提供 `run` 时取该次运行里最近一个可用的，两者都跳过没有记录、记录损坏或没有按键的轮次，跳过损坏的会写一条 `frlg` 警告。只提供 `round` 返回 `INVALID_PAYLOAD`。内容相同时沿用已有文件，同名文件被改过时另取编号。没有记录、已被清理或读写失败返回 `SCRIPT_EXPORT_FAILED` |
 | `frlg.run { request, planId?, options?, verifyCalibration?, continuousCalibration? }` | 启动原生流程，返回 `{ runId, project, plan, seedMode }`，`runId` 是本次运行编号，`project` 是本次运行目录（`frlg/native-runs/<编号>`）。带 `planId` 时沿用该方案（请求不同 `PLAN_STALE`，编号失效 `PLAN_EXPIRED`）；不带时只接受 `directMode`。其他错误码：`ROUTE_UNSUPPORTED`、`PROJECT_FAILED`、`IMAGES_INVALID`、`VIDEO_UNAVAILABLE`、`CONTROLLER_LOST`、`SCRIPT_BUSY`（编辑器脚本占用）、`RUN_BUSY`（另有自动任务在准备、运行或收尾）、`TOOL_BUSY`（测种、校正或识别占用）、`STOPPED` |
 
 - 已移除 `frlg.importImages` 与 `frlg.package` 两个命令（调用返回未知命令错误）。

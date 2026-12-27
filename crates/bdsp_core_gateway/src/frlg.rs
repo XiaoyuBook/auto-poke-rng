@@ -54,6 +54,8 @@ pub(crate) struct FrlgState {
     plans: Mutex<PlanStore>,
     /// 串行化设置文件的读改写。
     settings: Mutex<()>,
+    /// 正在记录按键的运行目录和轮次，运行收尾存完最后一轮后清空。
+    recording: Mutex<Option<(PathBuf, u64)>>,
     /// 测试用：受理登记后预留手柄之前（`takeover_hook`）、载入内置图库之前（`read_package_hook`）、
     /// 运行目录写好而尚未交接时（`prepared_hook`）各调用一次，模拟准备期间的停止与换源。
     #[cfg(test)]
@@ -80,6 +82,9 @@ pub(crate) struct FrlgState {
     /// 测试用：发布流程终态的前一刻在运行线程上触发，核对登记尚未对外交还。
     #[cfg(test)]
     pub(crate) finish_hook: Mutex<Option<PreparedHook>>,
+    /// 测试用：收尾保存最后一轮按键的前一刻在运行线程上触发，核对手柄已经归中。
+    #[cfg(test)]
+    pub(crate) record_hook: Mutex<Option<PreparedHook>>,
     /// 测试用：代替原生校准的整轮流程，直接在运行线程上驱动发键与收尾（FR-18、FR-40）。
     #[cfg(test)]
     cycle_hook: Mutex<Option<CycleHook>>,
@@ -977,6 +982,7 @@ impl CoreGateway {
             let bytes = serde_json::to_vec_pretty(&plan).map_err(GatewayError::from_error)?;
             ecs_assets::atomic_write_bytes(out.join("plan.json"), &bytes)
                 .map_err(GatewayError::from_error)?;
+            Self::mark_recorded(&out).map_err(GatewayError::from_error)?;
             let (job, hooks) = trial.bind(&out, mode);
             run.check()?;
             #[cfg(test)]
@@ -2047,6 +2053,8 @@ mod tests {
             let out = Path::new(result["project"].as_str().unwrap());
             assert!(out.join("plan.json").is_file());
             assert!(!out.join("main.ecs").exists());
+            // SPEC-FRLG：启动时写明会保存按键，之后缺记录才能与旧版本区分。
+            assert!(out.join("keys.json").is_file());
             rig.gateway.request("scripts.stop", json!({})).unwrap();
             rig.wait_idle();
             assert_eq!(rig.presses(), 0);

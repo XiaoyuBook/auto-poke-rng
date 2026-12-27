@@ -847,9 +847,9 @@ export interface Commands {
   'frlg.cancelPlan': { req: {}; res: null };
   /** 导出最近一次原生校准失败的诊断文件至日志目录。 */
   'frlg.exportDiagnostics': { req: {}; res: { file: string } };
-  /** 现存的运行历史，由旧到新。`recorded` 为假的是旧版本留下的轮次，没有按键记录，不能导出。 */
-  'frlg.runs': { req: {}; res: { run: string; rounds: { round: number; recorded: boolean }[] }[] };
-  /** 把一轮的按键导出成复现脚本，存进脚本库。都不填时取最近一轮，只填 `run` 时取该次运行的最后一轮。`path` 可在脚本页打开。 */
+  /** 现存的运行历史，由旧到新。`recorded` 为假时没有按键记录，不能导出，`reason` 是原因（还在进行、保存失败或旧版本留下）。 */
+  'frlg.runs': { req: {}; res: { run: string; rounds: { round: number; recorded: boolean; reason?: string }[] }[] };
+  /** 把一轮的按键导出成复现脚本，存进脚本库。都不填时取最近一个可用的轮次，只填 `run` 时取该次运行里最近一个可用的，跳过没有记录或损坏的。`path` 可在脚本页打开。 */
   'frlg.exportScript': { req: { run?: string; round?: number }; res: { path: string; run: string; round: number } };
   /** 方案与选项能否运行（与 `frlg.run` 首键前检查相同，不写盘）。路线支持见 `FrlgPlan.runSupport`。 */
   'frlg.eligibility': { req: FrlgRunRequest; res: { canRun: boolean; code?: string; reason: string | null } };

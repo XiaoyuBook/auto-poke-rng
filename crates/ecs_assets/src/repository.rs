@@ -12,15 +12,7 @@ use crate::{ImageLabel, TextDocument, strip_comment};
 /// 保证读者看到完整文件，掉电后目录项是否持久化依操作系统与文件系统而定。
 pub fn atomic_write_bytes(path: impl AsRef<Path>, bytes: &[u8]) -> io::Result<()> {
     let path = path.as_ref();
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let mut temp = tempfile::Builder::new()
-        .prefix(".script-")
-        .tempfile_in(parent)?;
-    temp.write_all(bytes)?;
-    temp.as_file().sync_all()?;
+    let mut temp = synced_temp(path, bytes)?;
     for attempt in 0..=3 {
         match temp.persist(path) {
             Ok(_) => return Ok(()),
@@ -36,6 +28,20 @@ pub fn atomic_write_bytes(path: impl AsRef<Path>, bytes: &[u8]) -> io::Result<()
         }
     }
     unreachable!()
+}
+
+// 与目标同目录、内容已同步的临时文件。
+fn synced_temp(path: &Path, bytes: &[u8]) -> io::Result<tempfile::NamedTempFile> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut temp = tempfile::Builder::new()
+        .prefix(".script-")
+        .tempfile_in(parent)?;
+    temp.write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    Ok(temp)
 }
 
 /// 以无 BOM 的 UTF-8 原子替换目标，原样写入换行。保留原编码请用 `TextDocument::write`。
@@ -285,6 +291,15 @@ impl ScriptRepository {
     pub fn save(&self, name: &str, doc: &TextDocument) -> io::Result<()> {
         let name = validate_asset_path(name)?;
         doc.write(checked(&self.overrides, &name, true)?)
+    }
+
+    /// 仅当用户目录中没有同名文件时原子创建，否则返回 `AlreadyExists` 且原文件不变。
+    pub fn create(&self, name: &str, doc: &TextDocument) -> io::Result<()> {
+        let path = checked(&self.overrides, &validate_asset_path(name)?, true)?;
+        synced_temp(&path, &doc.encode()?)?
+            .persist_noclobber(&path)
+            .map(|_| ())
+            .map_err(|error| error.error)
     }
 
     /// 删除用户覆盖。返回 `false` 表示并无覆盖；内置文件始终保持原样。
