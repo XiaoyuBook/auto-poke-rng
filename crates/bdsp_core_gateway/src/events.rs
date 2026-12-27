@@ -217,7 +217,7 @@ impl EventHub {
         let mut state = self.state.lock().unwrap();
         if let Some(sample) = activity_sample {
             // SPEC-LOCK：观察线程与请求线程各自读取状态后再发布，两步之间可能被抢占。
-            // 释放前读到的忙碌不能盖住释放后已发布的空闲，否则界面在任务结束后仍被锁住。
+            // 释放前读到的忙碌不能盖住释放后已发布的空闲，否则界面在下次扫描（约 16 ms）前仍显示忙碌。
             if sample < state.activity_published {
                 return;
             }

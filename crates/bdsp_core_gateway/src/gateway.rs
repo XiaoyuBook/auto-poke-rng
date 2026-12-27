@@ -802,11 +802,19 @@ impl CoreGateway {
     }
 
     fn sample_activity(&self) -> ActivitySample {
+        self.sample_activity_with(|| (self.activity_blockers(), self.closing()))
+    }
+
+    /// 登记序号后执行 `read`，后者依次返回占用项和是否正在关窗。
+    fn sample_activity_with(&self, read: impl FnOnce() -> (Vec<Value>, bool)) -> ActivitySample {
+        // SPEC-LOCK：序号必须先于各项状态取得。读完再登记时，读取后被抢占的线程会拿到
+        // 比释放后那次读取更大的序号，旧的忙碌仍会盖住已发布的空闲。
+        let order = self.events.begin_activity_sample();
+        let (blockers, closing) = read();
         ActivitySample {
-            // SPEC-LOCK：序号先于各项状态取得，发布时才能据此判断先后。
-            order: self.events.begin_activity_sample(),
-            blockers: self.activity_blockers(),
-            closing: self.closing(),
+            order,
+            blockers,
+            closing,
         }
     }
 
@@ -1095,6 +1103,25 @@ mod activity_tests {
             .map(|e| e.event["activity"]["busy"].clone())
             .collect();
         assert_eq!(busy, [json!(true), json!(false)]);
+        assert_eq!(snapshot_busy(&gateway), false);
+    }
+
+    #[test]
+    fn release_during_activity_read_keeps_the_later_idle_broadcast() {
+        // SPEC-LOCK：读到忙碌后、读取返回前，另一方释放占用并广播空闲。序号若在读完后才登记，
+        // 旧的忙碌会排在空闲之后。
+        let dir = tempfile::tempdir().unwrap();
+        let gateway = gateway(dir.path());
+        let permit = gateway.arbiter.interactive_tools().try_acquire().unwrap();
+        gateway.sync_activity();
+        let stale = gateway.sample_activity_with(|| {
+            let read = (gateway.activity_blockers(), gateway.closing());
+            permit.complete();
+            gateway.sync_activity();
+            read
+        });
+        assert!(!stale.blockers.is_empty(), "反例须先读到忙碌");
+        gateway.publish_activity(stale);
         assert_eq!(snapshot_busy(&gateway), false);
     }
 
