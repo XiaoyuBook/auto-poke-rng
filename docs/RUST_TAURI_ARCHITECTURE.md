@@ -86,7 +86,7 @@ flowchart TD
     end
 
     subgraph Generic_Base["跨游戏通用基础 Crates (零 BDSP 概念，可直接复用于火红叶绿/绿宝石)"]
-        KIT["run_kit (动作时钟与可取消等待 / 帧游标 / 手柄与视觉的脚本适配)"]
+        KIT["run_kit (动作时钟与可取消等待 / 帧游标 / 手柄与视觉的脚本适配 / 脚本执行循环)"]
         ARB["arbiter (四维并发槽位 / Readiness 预检门禁 / DrainGate 安全停机排空)"]
         ECS["ecs_runtime (全语法统一 .ecs 编译与可暂停/热改解释器 + 录制器)"]
         ASSET["ecs_assets (.ecs/.txt 多编码无损读写 + 内存 ScriptBundle + .IL 读写)"]
@@ -170,7 +170,7 @@ flowchart TD
 | **09** | `table_and_logs` | L1 数据与日志 | **跨游戏通用** | 统一列式内存分页大表 `ColumnarTable`、两阶段可取消 CSV/TSV 导出、结构化环形日志总线 `LogHub` |
 | **10** | `arbiter` | L2 并发与生命周期 | **跨游戏通用** | 主自动槽、交互校准槽、后台非阻塞任务表、`Readiness` 启动预检框架、`DrainGate` 关窗安全排空 |
 | **11** | `ecs_runtime` | L2 脚本执行引擎 | **跨游戏通用** | 全语法统一 `.ecs` AST 编译器与解释器、可中断 `WAIT` 暂停/恢复、运行中热修改（Live Edit）、手动录制器 |
-| **11b** | `run_kit` | L2 通用运行件 | **跨游戏通用** | [动作时钟、可取消等待、帧游标，以及脚本的手柄与视觉标签适配](../crates/run_kit/README.md) |
+| **11b** | `run_kit` | L2 通用运行件 | **跨游戏通用** | [动作时钟、可取消等待、帧游标、脚本的手柄与视觉标签适配，以及编辑器与自动任务共用的脚本执行循环](../crates/run_kit/README.md) |
 | **12** | `bdsp_actions` | L2 单步业务动作 | BDSP 专属 | 按入口采集眨眼并保活、双页面板 OCR、两阶段对话计时、双帧确认放大自愈、实时探针 |
 | **13** | `bdsp_automation` | L3 自动化工作流 | BDSP 专属 | `HuntRunner`（`Custom` 与 `bdsp-starter` 双线程时钟配方、两级参数冻结、`reverseGuard` 唯一闪保护）与 `TidRunner` |
 | **14** | `bdsp_ledger` | L3 同源事实账本 | BDSP 专属 | 纯内存会话级实时进度/历史轮次、`StopReport` 结构化对比证据与现场锁帧快照的唯一事实源 |

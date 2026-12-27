@@ -6,4 +6,5 @@
 
 pub mod clock;
 pub mod script_bridge;
+pub mod script_loop;
 pub mod timing;

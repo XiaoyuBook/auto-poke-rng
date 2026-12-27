@@ -14,6 +14,10 @@
 - `script_bridge::LeaseGamepadSink` 将脚本按键写入同一租约。WAIT 暂停时发送中立状态并保留租约，恢复时重放保持键。首键被门禁或写出前复核拒绝时，静默释放已中立的租约。`VisionLabelEvaluator` 仅在脚本实际执行视觉求值时读取 `FrameHub`。
 - `script_bridge::check_label_executable` 判断标签在指定运行器版本、扩展模式和画面尺寸下能否执行，运行前检查与运行时共用同一结论。
 
+## 脚本循环
+
+`script_loop::drive_script` 是编辑器脚本和自动任务脚本共用的执行循环，固定次序为“轮询前检查、轮询、轮询后检查、等待”，叫停时停止解释器并交还租约。各入口实现 `ScriptHost`，决定每次轮询的语句数、停止条件、控制命令和等待方式，并自行记录叫停原因。运行时不执行脚本的流程不能使用它，由架构门禁检查。
+
 ## 验证
 
 ```powershell

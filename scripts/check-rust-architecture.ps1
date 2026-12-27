@@ -75,7 +75,7 @@ $frlgScriptExportAllowlist = @(
     'crates/bdsp_core_gateway/src/frlg/export_script.rs'
 )
 # 花括号导入可以跨行，所以对整份源码匹配，不逐行匹配。
-$frlgScriptForbidden = '(?i)\b(?:compile_bundle|compile_script|compile_text|ScriptRuntime|ScriptBundle|ScriptProgram|ScriptExternal|ScriptRepository|script_repository|ScriptProgress|ScriptRecorder|TextDocument|FrozenScripts?|start_script_bundle|run_editor_script)\b|ecs_runtime::(?:\{[^}]*?\b)?(?:compile|runtime)'
+$frlgScriptForbidden = '(?i)\b(?:compile_bundle|compile_script|compile_text|ScriptRuntime|ScriptBundle|ScriptProgram|ScriptExternal|ScriptRepository|script_repository|ScriptProgress|ScriptRecorder|TextDocument|FrozenScripts?|start_script_bundle|run_editor_script|drive_script|ScriptHost)\b|ecs_runtime::(?:\{[^}]*?\b)?(?:compile|runtime)'
 $frlgScriptCommand = '(?i)"scripts\.(?:run|resume)"'
 # 单元测试要用编辑器命令核对它与火叶运行互斥，因此命令名只查 `mod tests` 之前的代码，其余词全文检查。
 function Find-FrlgScriptUse([string]$Text) {
@@ -94,6 +94,7 @@ foreach ($bad in @(
     "use ecs_runtime::{`n    AdapterError,`n    runtime::Interpreter,`n};"
     'use ecs_runtime::{compile::Compiler, GamepadSink};'
     'let doc = self.script_repository().read(path)?;'
+    'use run_kit::script_loop::drive_script;'
     'gateway.request("scripts.run", payload)?;'
     'gateway.request("scripts.resume", payload)?;'
     "gateway.request(`"scripts.run`", payload)?;`n#[cfg(test)]`nmod tests {`n}"
@@ -103,6 +104,7 @@ foreach ($bad in @(
 }
 foreach ($good in @(
     'use ecs_runtime::{AdapterError, GamepadSink, ScriptInput, StickSide};'
+    'use run_kit::script_bridge::LeaseGamepadSink;'
     'gateway.request("scripts.stop", json!({}))?;'
     "#[cfg(test)]`nmod tests {`n    rig.gateway.request(`"scripts.run`", editor);`n}"
 )) {

@@ -14,10 +14,11 @@ use controller_port::{
 };
 use ecs_assets::{ScriptRepository, TextDocument};
 use ecs_runtime::{
-    AdapterError, GamepadSink, RuntimeClock, ScriptBundle, ScriptInput, ScriptProgress,
+    AdapterError, GamepadSink, ScriptBundle, ScriptError, ScriptInput, ScriptProgress,
     ScriptRecorder, ScriptRunState, ScriptRuntime, ScriptStatus, StickSide, compile_bundle,
 };
 use run_kit::script_bridge::{LeaseGamepadSink, VisionLabelEvaluator};
+use run_kit::script_loop::{HostedRuntime, ScriptClock, ScriptHost, drive_script};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use table_and_logs::{LogLevel, LogMessage};
@@ -94,6 +95,108 @@ enum Control {
     Resume(String, mpsc::SyncSender<Value>),
 }
 
+/// 编辑器脚本的循环配合：接受暂停、热改和恢复，并逐条语句发布运行状态。
+struct EditorHost<'a> {
+    gateway: &'a CoreGateway,
+    cancel: &'a CancelToken,
+    controller_generation: u64,
+    bundle: ScriptBundle,
+    commands: mpsc::Receiver<Control>,
+    /// 等待期间收到、留到下次轮询前处理的命令。
+    pending: Option<Control>,
+}
+
+impl EditorHost<'_> {
+    /// 热改并恢复。返回 `false` 表示恢复期间已停止。
+    fn resume(
+        &mut self,
+        runtime: &mut HostedRuntime<'_, '_>,
+        text: &str,
+        reply: &mpsc::SyncSender<Value>,
+    ) -> bool {
+        // 热改沿用启动时冻结的依赖、标签和租约。解释器拒绝已执行语句的变化。
+        let previous = self.bundle.main.clone();
+        self.bundle.main.replace_text(text);
+        let result = compile_bundle(&self.bundle).and_then(|program| {
+            // FR-59：热改恢复前同样检查宿主外部能力，拒绝引入未绑定的 OCR/外部函数。
+            program.check_external_capabilities(&[])?;
+            runtime.live_edit(program)
+        });
+        let result = match result {
+            Ok(()) if !self.cancel.is_cancelled() => runtime.resume(),
+            Ok(()) => Ok(()),
+            Err(error) => {
+                self.bundle.main = previous;
+                Err(error)
+            }
+        };
+        // SPEC-LOCK：恢复首个按键在串口中等待时也可能停止，不能回复已恢复或继续解释。
+        if self.cancel.is_cancelled() {
+            let _ = reply.send(resume_failure("脚本已停止。"));
+            return false;
+        }
+        self.gateway.publish_script_state(runtime.state());
+        let wire = result.map_or_else(
+            |error| resume_failure(error.to_string()),
+            |_| json!({"ok":true}),
+        );
+        let _ = reply.send(wire);
+        true
+    }
+}
+
+impl ScriptHost for EditorHost<'_> {
+    // H14：每执行一条语句就发布位置，热改后也能看到当前行。
+    const POLL_STEPS: usize = 1;
+
+    fn before_poll(&mut self, runtime: &mut HostedRuntime<'_, '_>) -> bool {
+        if self.cancel.is_cancelled()
+            || self.gateway.controller.output().connection_generation != self.controller_generation
+        {
+            return false;
+        }
+        match self
+            .pending
+            .take()
+            .or_else(|| self.commands.try_recv().ok())
+        {
+            Some(Control::Pause) => {
+                let _ = runtime.pause();
+                true
+            }
+            Some(Control::Resume(text, reply)) => self.resume(runtime, &text, &reply),
+            None => true,
+        }
+    }
+
+    fn after_poll(
+        &mut self,
+        runtime: &HostedRuntime<'_, '_>,
+        progress: &Result<ScriptProgress, ScriptError>,
+    ) -> bool {
+        if self.cancel.is_cancelled() {
+            return false;
+        }
+        // FR-28：结束或出错的状态留到收尾核对后统一发布，不能先闪发一个无错的空闲态。
+        if let Ok(current) = progress
+            && publish_progress(*current)
+        {
+            self.gateway.publish_script_state(runtime.state());
+        }
+        true
+    }
+
+    fn wait(&mut self, remaining_ms: Option<u32>) -> bool {
+        // 最多 25 ms 醒来一次以刷新剩余等待，控制命令会立即打断。
+        let delay = remaining_ms.map_or(25, |ms| u64::from(ms.clamp(1, 25)));
+        self.pending = self
+            .commands
+            .recv_timeout(Duration::from_millis(delay))
+            .ok();
+        true
+    }
+}
+
 #[derive(Default)]
 enum Recording {
     #[default]
@@ -136,14 +239,6 @@ struct EditRequest {
 #[derive(Deserialize)]
 struct RecordRequest {
     action: String,
-}
-
-struct ScriptClock<'a>(&'a dyn arbiter::Clock);
-
-impl RuntimeClock for ScriptClock<'_> {
-    fn now_ms(&self) -> u64 {
-        self.0.now_ms()
-    }
 }
 
 impl CoreGateway {
@@ -434,72 +529,16 @@ impl CoreGateway {
             &mut evaluator,
         )
         .with_output(&mut output);
-        let mut pending = None;
-        loop {
-            if cancel.is_cancelled()
-                || self.controller.output().connection_generation != controller_generation
-            {
-                let _ = runtime.stop();
-                break;
-            }
-            if let Some(command) = pending.take().or_else(|| commands.try_recv().ok()) {
-                match command {
-                    Control::Pause => {
-                        let _ = runtime.pause();
-                    }
-                    Control::Resume(text, reply) => {
-                        // 热改沿用启动时冻结的依赖、标签和租约。解释器拒绝已执行语句的变化。
-                        let previous = bundle.main.clone();
-                        bundle.main.replace_text(&text);
-                        let result = compile_bundle(&bundle).and_then(|program| {
-                            // FR-59：热改恢复前同样检查宿主外部能力，拒绝引入未绑定的 OCR/外部函数。
-                            program.check_external_capabilities(&[])?;
-                            runtime.live_edit(program)
-                        });
-                        let result = match result {
-                            Ok(()) if !cancel.is_cancelled() => runtime.resume(),
-                            Ok(()) => {
-                                let _ = reply.send(resume_failure("脚本已停止。"));
-                                continue;
-                            }
-                            Err(error) => {
-                                bundle.main = previous;
-                                Err(error)
-                            }
-                        };
-                        // SPEC-LOCK：恢复首个按键在串口中等待时也可能停止，不能回复已恢复或继续解释。
-                        if cancel.is_cancelled() {
-                            let _ = reply.send(resume_failure("脚本已停止。"));
-                            continue;
-                        }
-                        self.publish_script_state(runtime.state());
-                        let wire = result.map_or_else(
-                            |error| resume_failure(error.to_string()),
-                            |_| json!({"ok":true}),
-                        );
-                        let _ = reply.send(wire);
-                    }
-                }
-            }
-            let progress = runtime.poll(1);
-            if cancel.is_cancelled() {
-                let _ = runtime.stop();
-                break;
-            }
-            // FR-28：结束或出错的状态留到收尾核对后统一发布，不能先闪发一个无错的空闲态。
-            if let Ok(current) = progress
-                && publish_progress(current)
-            {
-                self.publish_script_state(runtime.state());
-            }
-            let delay = match progress {
-                Ok(ScriptProgress::Runnable) => continue,
-                Ok(ScriptProgress::Waiting(ms)) => u64::from(ms.clamp(1, 25)),
-                Ok(ScriptProgress::Paused) => 25,
-                Ok(ScriptProgress::Finished) | Err(_) => break,
-            };
-            pending = commands.recv_timeout(Duration::from_millis(delay)).ok();
-        }
+        let mut host = EditorHost {
+            gateway: self,
+            cancel: &cancel,
+            controller_generation,
+            bundle,
+            commands,
+            pending: None,
+        };
+        // 正常结束、停止和出错都由解释器终态描述，统一在收尾时发布。
+        let _ = drive_script(&mut runtime, &mut host);
         let state = runtime.state();
         drop(runtime);
         drop(sink);
