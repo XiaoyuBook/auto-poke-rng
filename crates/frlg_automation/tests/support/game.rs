@@ -50,6 +50,21 @@ pub enum Scene {
     Close,
     Closed,
     User,
+    /// 刚退出能力页的队伍页，还留着个体的选项框。
+    PartyBox,
+    /// 选项框关闭后的队伍页，再按 B 退回主菜单。
+    PartyLeaving,
+    /// 背包的一页：第几页（0 为道具）和光标行。
+    Pocket(u8, u8),
+    UseBox,
+    UseParty,
+    /// 等级提升的提示和能力变化。
+    Grew,
+    Learned,
+    WantsToLearn,
+    Evolving,
+    /// 进化完成或被取消后的提示。
+    EvolutionEnd,
     /// 地图上弹出对话框。
     Dialog,
     /// 中毒或进战斗时整屏泛红。
@@ -98,6 +113,30 @@ pub struct Encounter {
     pub level: u8,
     pub stats: [u16; 6],
     pub ending: Ending,
+    /// 每喂一颗糖后的样子。
+    pub grown: &'static [Grown],
+}
+
+/// 喂一颗糖后的等级、能力和升级途中出现的画面。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Grown {
+    pub level: u8,
+    pub stats: [u16; 6],
+    pub learn: Option<Learn>,
+    pub evolves: bool,
+    /// 喂糖后信息页读到的性格和性别，用来模拟选错了宝可梦。
+    pub other: Option<(u8, u8)>,
+    /// 喂糖后信息页才看清闪光标志。
+    pub shiny: bool,
+}
+
+/// 升级学招式的两种提示。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Learn {
+    /// 有空位，直接学会。
+    Learned,
+    /// 四招已满，询问是否替换。
+    Wants,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +165,10 @@ pub struct Setup {
     pub summary_cursor: u8,
     /// 按 Y 后多久亮出电视首屏。
     pub tv_ms: u64,
+    /// 道具页首行的神奇糖果数量，0 表示首行不是糖。
+    pub candies: usize,
+    /// 每次读档后背包停在的页和行。
+    pub pocket: (u8, u8),
     /// 站在哪一处地图。
     pub place: u64,
     /// 触发点所在的地图，与 `place` 不同表示路上走过去了。
@@ -148,6 +191,10 @@ pub struct Setup {
 const BALL: [&str; 7] = ["RIGHT", "UP", "A", "RIGHT", "RIGHT", "A", "A"];
 const VIEW: [&str; 4] = ["UP", "UP", "A", "A"];
 const SCENT: [&str; 3] = ["A", "DOWN", "A"];
+/// 喂糖的固定按键。
+const FEED: [&str; 3] = ["UP", "UP", "A"];
+const GREW: [&str; 4] = ["B", "B", "B", "B"];
+const KEEP_MOVES: [&str; 5] = ["B", "B", "B", "A", "B"];
 
 pub struct Game {
     setup: Setup,
@@ -160,6 +207,9 @@ pub struct Game {
     closing: u8,
     booted: Option<u64>,
     seen: usize,
+    /// 本次读档后喂过的糖数和背包位置。不存档，重开后复原。
+    pub fed: usize,
+    pocket: (u8, u8),
     /// 走到触发点、画面亮起的时刻。
     walked: Option<u64>,
 }
@@ -168,6 +218,7 @@ impl Game {
     pub fn new(setup: Setup) -> Self {
         Self {
             cursor: setup.cursor,
+            pocket: setup.pocket,
             setup,
             timeline: vec![(0, Scene::Map)],
             pressed: 0,
@@ -176,6 +227,7 @@ impl Game {
             closing: 0,
             booted: None,
             seen: 0,
+            fed: 0,
             walked: None,
         }
     }
@@ -199,10 +251,58 @@ impl Game {
         self.step = 0;
     }
 
-    /// 当前或刚结束的遭遇。
+    /// 当前或刚结束的遭遇，等级和能力是喂糖后的。
     pub fn mon(&self) -> Encounter {
         let last = self.setup.encounters.len() - 1;
-        self.setup.encounters[self.seen.saturating_sub(1).min(last)]
+        let mon = self.setup.encounters[self.seen.saturating_sub(1).min(last)];
+        match self.grown() {
+            Some(grown) => {
+                let (nature, gender) = grown.other.unwrap_or((mon.nature, mon.gender));
+                Encounter {
+                    level: grown.level,
+                    stats: grown.stats,
+                    nature,
+                    gender,
+                    ending: if grown.shiny {
+                        Ending::SummaryShiny
+                    } else {
+                        mon.ending
+                    },
+                    ..mon
+                }
+            }
+            None => mon,
+        }
+    }
+
+    // 最近一颗糖的结果。
+    fn grown(&self) -> Option<Grown> {
+        let last = self.setup.encounters.len() - 1;
+        let mon = self.setup.encounters[self.seen.saturating_sub(1).min(last)];
+        Some(mon.grown[self.fed.checked_sub(1)?])
+    }
+
+    fn candy_first(&self) -> bool {
+        self.fed < self.setup.candies
+    }
+
+    // 升级提示看完后：先学招式，再进化，最后回到背包。
+    fn after_growth(&mut self, now: u64, learned: bool) {
+        let grown = self.grown().unwrap();
+        match grown.learn {
+            Some(Learn::Learned) if !learned => self.turn(now, &[(300, Scene::Learned)]),
+            Some(Learn::Wants) if !learned => self.turn(now, &[(300, Scene::WantsToLearn)]),
+            _ if grown.evolves => self.turn(now, &[(100, Scene::Black), (1200, Scene::Evolving)]),
+            _ => self.open_pocket(now, 1000),
+        }
+    }
+
+    fn open_pocket(&mut self, now: u64, after: u64) {
+        let (page, row) = self.pocket;
+        self.turn(
+            now,
+            &[(100, Scene::Black), (after, Scene::Pocket(page, row))],
+        );
     }
 
     // 走进新区域 300 ms 后弹出地名牌，2400 ms 后收起。
@@ -262,6 +362,10 @@ impl Game {
             "某一方死了" => shown == Scene::Fainted,
             "抓获成功" => shown == Scene::Caught,
             "晃2下" => shown == Scene::Broke,
+            "神奇糖果" => shown == Scene::Pocket(0, 0) && self.candy_first(),
+            "学习招式" => shown == Scene::Learned,
+            "想要学习招式" => shown == Scene::WantsToLearn,
+            "正在进化" => shown == Scene::Evolving,
             "出闪" => shown == Scene::Info && self.mon().ending == Ending::SummaryShiny,
             _ => false,
         };
@@ -308,6 +412,8 @@ impl Game {
             (HomeBuffer, "A") => {
                 self.cursor = self.setup.cursor;
                 self.caught = false;
+                self.fed = 0;
+                self.pocket = self.setup.pocket;
                 self.walked = None;
                 self.closing = 0;
                 let text = if self.setup.copyright {
@@ -349,8 +455,12 @@ impl Game {
                 self.turn(now, &[(40, Menu(self.cursor))]);
             }
             (Menu(1), "A") => self.turn(now, &[(100, Black), (900, Party)]),
+            (Menu(2), "A") => self.open_pocket(now, 900),
             // 在其他行确认会进错页面，之后的步骤都对不上。
             (Menu(_), "A") => self.turn(now, &[(0, Black)]),
+            (PartyLeaving, "B") => {
+                self.turn(now, &[(100, Black), (900, Menu(self.cursor))]);
+            }
             (Party, _) => {
                 let chain: &[&str] = if self.caught { &VIEW } else { &SCENT };
                 if self.follow(now, key, chain) {
@@ -393,6 +503,41 @@ impl Game {
                 }
             }
             (Info, "RIGHT") => self.turn(now, &[(250, Stats)]),
+            (Stats, "B") => self.turn(now, &[(100, Black), (1100, PartyBox)]),
+            (PartyBox, "B") => self.turn(now, &[(100, PartyLeaving)]),
+            (Pocket(page, row), "LEFT" | "RIGHT" | "UP" | "DOWN") => {
+                self.pocket = match key {
+                    "LEFT" => (page.saturating_sub(1), 0),
+                    "RIGHT" => ((page + 1).min(2), 0),
+                    "UP" => (page, row.saturating_sub(1)),
+                    _ => (page, row + 1),
+                };
+                let (page, row) = self.pocket;
+                self.turn(now, &[(200, Pocket(page, row))]);
+            }
+            (Pocket(0, 0), "A") if self.candy_first() => self.turn(now, &[(100, UseBox)]),
+            (Pocket(..), "A") => panic!("对着别的道具按了 A"),
+            (Pocket(..), "B") => self.turn(now, &[(100, Black), (900, Menu(self.cursor))]),
+            (UseBox, "A") => self.turn(now, &[(100, Black), (1000, UseParty)]),
+            (UseParty, _) => {
+                if self.follow(now, key, &FEED) {
+                    self.fed += 1;
+                    self.turn(now, &[(400, Grew)]);
+                }
+            }
+            (Grew, _) => {
+                if self.follow(now, key, &GREW) {
+                    self.after_growth(now, false);
+                }
+            }
+            (Learned, "B") => self.after_growth(now, true),
+            (WantsToLearn, _) => {
+                if self.follow(now, key, &KEEP_MOVES) {
+                    self.after_growth(now, true);
+                }
+            }
+            (Evolving, "B") => self.turn(now, &[(100, Black), (2000, EvolutionEnd)]),
+            (EvolutionEnd, "B") => self.open_pocket(now, 1200),
             _ => {}
         }
     }
@@ -507,6 +652,7 @@ pub fn cases() -> Vec<Case> {
         level,
         stats,
         ending: Ending::Caught,
+        grown: &[],
     };
     let first = mon(47, 7, 1, 49, [121, 105, 100, 74, 95, 36]);
     let second = mon(47, 15, 0, 49, [128, 97, 90, 70, 84, 43]);
@@ -532,6 +678,8 @@ pub fn cases() -> Vec<Case> {
             cursor: 0,
             summary_cursor: 1,
             tv_ms: 1150,
+            candies: 0,
+            pocket: (1, 1),
             place: 0,
             spot: 0,
             walk_ms: 400,
@@ -619,4 +767,29 @@ pub fn cases() -> Vec<Case> {
             c.setup.swallowed = vec![16]
         }),
     ]
+}
+
+/// 需要喂一颗糖的场景：两只大嘴蝠在 46 级能力相同，47 级的防御差 1 点。
+/// 不在 [`cases`] 里，因为搬迁前的流程没有这一步，没有对照数据。
+pub fn candy_case() -> Case {
+    let mut case = cases().remove(0);
+    case.name = "candy";
+    case.setup.candies = 1;
+    case.setup.encounters = vec![Encounter {
+        species: 42,
+        nature: 1,
+        gender: 0,
+        level: 46,
+        stats: [132, 100, 69, 71, 81, 94],
+        ending: Ending::Caught,
+        grown: &[Grown {
+            level: 47,
+            stats: [135, 102, 71, 72, 83, 96],
+            learn: None,
+            evolves: false,
+            other: None,
+            shiny: false,
+        }],
+    }];
+    case
 }

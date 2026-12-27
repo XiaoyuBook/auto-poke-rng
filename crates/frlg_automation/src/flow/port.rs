@@ -19,6 +19,7 @@ pub enum Key {
     R,
     Up,
     Down,
+    Left,
     Right,
 }
 
@@ -35,6 +36,7 @@ impl fmt::Display for Key {
             Self::R => "R",
             Self::Up => "UP",
             Self::Down => "DOWN",
+            Self::Left => "LEFT",
             Self::Right => "RIGHT",
         })
     }
@@ -130,9 +132,9 @@ pub trait Port {
     fn score(&self, label: &str) -> Result<i32, String>;
     /// 当前帧的战斗文字、名称和精灵图是否一致。
     fn battle(&self) -> Result<Option<Battle>, String>;
-    /// 从当前帧读信息页签。
-    fn header(&self, species: u16) -> Result<Option<Header>, String>;
-    /// 从当前帧读六项能力。
+    /// 从当前帧读信息页签。`fed` 为假时等级须在该物种的遭遇表内，喂过糖的个体不受此限制。
+    fn header(&self, species: u16, fed: bool) -> Result<Option<Header>, String>;
+    /// 从当前帧读六项能力。任一项不符合该物种在此等级的取值范围时返回 `None`。
     fn stats(&self, species: u16, header: Header) -> Result<Option<[u16; 6]>, String>;
     /// 在 `within` 内等开场信号，返回是否看到。
     fn startup(&mut self, signal: Startup, within: Duration) -> Result<bool, String>;

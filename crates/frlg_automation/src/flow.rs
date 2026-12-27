@@ -3,10 +3,12 @@
 //! 流程只通过 [`Port`] 按键、看画面、听声音和取时间，因此能在虚拟时钟上完整测试。
 //! 目标之间的差别都在路线表 [`ROUTES`] 里。首轮设置检查见 [`crate::initialization`]。
 use crate::{
+    candy::{CandyBranches, InvalidReason, StepOutcome},
     grass::{Calibration as Tracker, Capture, Measurement, Plan, Timing},
     map_reference::LearnOutcome,
+    scan::Candidate,
 };
-use frlg_rng::data;
+use frlg_rng::{data, pokemon::shiny};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -17,7 +19,7 @@ pub use port::{Battle, Event, Frame, Header, Heard, Key, Port, Startup};
 pub use routes::{Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
 
 /// 流程直接按标签识别的提示图。R.5：设备在第一次按键之前据此载入，缺一张就不能启动。
-pub const LABELS: [&str; 13] = [
+pub const LABELS: [&str; 17] = [
     "HOME_BUFFER正确退出_NS2",
     "错误退出_NS2",
     "抓捕就绪",
@@ -31,6 +33,10 @@ pub const LABELS: [&str; 13] = [
     "晃2下",
     "晃3下",
     "出闪",
+    "神奇糖果",
+    "学习招式",
+    "想要学习招式",
+    "正在进化",
 ];
 
 /// FRLG-01：重开策略只在本次运行中生效。连续校准允许保留相同参数再采一票，
@@ -163,7 +169,7 @@ impl Flow<'_> {
                 encounter_ms,
                 previous_ms,
             };
-            let Some(next) =
+            let Some((next, shown)) =
                 self.resolve(trial, timing, &mut history, measurement_shoulder.as_ref())?
             else {
                 break;
@@ -175,14 +181,15 @@ impl Flow<'_> {
             self.port.check()?;
             self.enter_round(self.round + 1)?;
             // AUT.3：写盘和反查期间画面可能切换。每次重开前重新取样核对六项能力。
+            // 喂过糖时能力页停在最后一次读数上。
             let header = Header {
-                level: read.level,
-                nature: read.nature,
-                gender: read.gender,
+                level: shown.level,
+                nature: shown.nature,
+                gender: shown.gender,
             };
             self.observe("", 2000, |port| {
-                let stats = port.stats(read.species, header)?;
-                Ok((stats == Some(read.stats)).then_some(()))
+                let stats = port.stats(shown.species, header)?;
+                Ok((stats == Some(shown.stats)).then_some(()))
             })?
             .ok_or("重开前未能重新确认本次捕获的能力页，已保留现场")?;
             let (rows, frames) = history.applied();
@@ -201,13 +208,14 @@ impl Flow<'_> {
     }
 
     // SPEC-FRLG：用已确认的六项能力反查并先保存现场，只有成功返回的时序可以进入重开复核。
+    // 同时返回能力页当前显示的读数。
     fn resolve(
         &mut self,
         trial: Trial,
         timing: Timing,
         history: &mut Tracker<'_>,
         measurement_shoulder: Option<&Value>,
-    ) -> Result<Option<Timing>, String> {
+    ) -> Result<Option<(Timing, Capture)>, String> {
         let Trial {
             read,
             baseline: (measured, cost),
@@ -224,7 +232,7 @@ impl Flow<'_> {
             &json!({"species":read.species,"level":read.level,"gender":read.gender,
             "nature":read.nature,"stats":read.stats}),
         ));
-        let hits = plan.search_with_windows(
+        let mut hits = plan.search_with_windows(
             read,
             || self.port.check(),
             |rows, frames| {
@@ -236,6 +244,8 @@ impl Flow<'_> {
             "原生反查 {} 个候选，耗时 {micros} 微秒",
             hits.len()
         ));
+        let mut fed = Vec::new();
+        let narrowed = self.narrow(read, &mut hits, &mut windows, &mut fed);
         let status = job.mode.check_search(hits.len(), &mut self.misses);
         let mut candidates = Vec::new();
         for hit in &hits {
@@ -257,7 +267,10 @@ impl Flow<'_> {
         let is_verification = job.mode == Mode::Verify && self.round > 1;
         // 当前捕获已完成。即使设备预算容不下校正后的时序，也先保留本轮实测值。
         // SPEC-FRLG：空候选不进入校正历史，写完现场再报告错误或走相同的能力页复核。
-        let estimate = if hits.is_empty() {
+        // 附录 C.4：喂糖中断或读数对不上的一轮不用于校准。先写完本轮结果再报告原因，玩家停止时不写。
+        let estimate = if let Err(reason) = &narrowed {
+            Err(reason.clone())
+        } else if hits.is_empty() {
             status.map(|()| Some(timing))
         } else if is_verification {
             Ok(None)
@@ -270,15 +283,14 @@ impl Flow<'_> {
             .copied()
             .flatten()
             .filter(|new| *new != timing || job.mode == Mode::Continuous);
-        if hits.is_empty() {
+        if narrowed.is_err() {
+            // 原因随停机上报，不能先报成多解。
+        } else if hits.is_empty() {
             self.say(format!(
                 "第 {} 轮反查无解，连续 {} 轮",
                 self.round, self.misses
             ));
-        } else if hits
-            .iter()
-            .any(|h| frlg_rng::pokemon::shiny(h.pid, job.tsv) != 0)
-        {
+        } else if hits.iter().any(|h| shiny(h.pid, job.tsv) != 0) {
             self.say("按表里 ID 复算候选含闪光，保留现场");
         } else if hits.len() > 1 {
             self.say("候选有多解，保留全部帧位");
@@ -309,7 +321,7 @@ impl Flow<'_> {
                 "menu": t.waits.menu,
             })
         };
-        let result = json!({
+        let mut result = json!({
             "round": self.round,
             "appliedRows": rows,
             "appliedFrames": frames,
@@ -338,6 +350,9 @@ impl Flow<'_> {
             "actualF2Ms": actual.f2_ms,
             "searchUs": micros,
         });
+        if !fed.is_empty() {
+            result["candies"] = fed.into();
+        }
         let stage = if is_verification {
             "自动复测".to_owned()
         } else if self.round == 1 {
@@ -349,7 +364,106 @@ impl Flow<'_> {
         self.say(format!("{stage}完成，结果已写入 {file}"));
         estimate?;
         self.port.check()?;
-        Ok(next)
+        Ok(next.zip(narrowed.ok()))
+    }
+
+    // SPEC-FRLG / 附录 C.4：候选多于一只时逐颗喂神奇糖果，用每一级的能力收紧个体值，直到只剩一只。
+    // 停下时仍有多只则按多解停机。`hits` 换成剩余候选，`windows` 是得到它们的搜索范围，
+    // `fed` 记录每颗糖后的读数。返回能力页当前显示的读数，出错时 `hits` 仍是上一步的候选。
+    fn narrow(
+        &mut self,
+        read: Capture,
+        hits: &mut Vec<Candidate>,
+        windows: &mut Vec<Value>,
+        fed: &mut Vec<Value>,
+    ) -> Result<Capture, String> {
+        let job = self.job;
+        if hits.len() < 2 {
+            return Ok(read);
+        }
+        let game = job.plan.route().game;
+        let mut session = CandyBranches::new(
+            game,
+            read.species,
+            read.nature,
+            read.level,
+            read.stats,
+            hits.clone(),
+            job.tsv,
+        );
+        let mut shown = read;
+        loop {
+            let reason = match session.outcome() {
+                StepOutcome::FeedMore => None,
+                // 任一候选可能是闪光时保留现场，不动这只宝可梦，由反查结果说明原因。
+                StepOutcome::Unique(_) | StepOutcome::PossiblyShiny => return Ok(shown),
+                StepOutcome::IdenticalIvs => Some("个体值完全相同，喂糖无法区分"),
+                StepOutcome::NoCandy => Some("道具页首行没有神奇糖果"),
+                StepOutcome::MaxLevel => Some("已到 100 级"),
+                StepOutcome::IncompleteCandidates => Some("候选列表不完整"),
+                StepOutcome::Invalid(reason) => return Err(invalid(reason)),
+            };
+            if let Some(reason) = reason {
+                self.say(format!("停止喂糖，{reason}"));
+                return Ok(shown);
+            }
+            let count = fed.len() + 1;
+            self.say(format!(
+                "喂第 {count} 颗神奇糖果，区分 {} 个候选",
+                hits.len()
+            ));
+            let Some(evolving) = self.feed_candy()? else {
+                session.mark_no_candy();
+                continue;
+            };
+            let Some(page) = self.read_page(&session.species(evolving), Some(count))? else {
+                return Ok(shown);
+            };
+            if (page.nature, page.gender) != (read.nature, read.gender) {
+                return Err("喂糖后的性格或性别与捕获时不同，请核对队伍".into());
+            }
+            shown = page;
+            let entry = json!({"candy":count,"species":page.species,"level":page.level,
+                "stats":page.stats,"evolving":evolving});
+            self.port.log(Event::Search(&entry));
+            fed.push(entry);
+            let mut outcome = session.apply(evolving, page.level, page.stats);
+            if outcome == StepOutcome::Invalid(InvalidReason::NoCandidates) {
+                // 首个有解窗口里的候选都不是它，按收紧后的范围重新逐层扩窗。
+                windows.clear();
+                outcome = session.search_again(|min, max| {
+                    job.plan.search_in_range(
+                        read,
+                        (min, max),
+                        || self.port.check(),
+                        |rows, frames| windows.push(json!({"rows":rows,"frames":frames})),
+                    )
+                })?;
+                // 读数合法而全部窗口无解，与首次反查无解同样处理。
+                if outcome == StepOutcome::Invalid(InvalidReason::NoCandidates) {
+                    hits.clear();
+                    return Ok(shown);
+                }
+            }
+            if let StepOutcome::Invalid(reason) = outcome {
+                return Err(invalid(reason));
+            }
+            *hits = session.candidates();
+            self.say(format!("喂糖后剩 {} 个候选", hits.len()));
+        }
+    }
+}
+
+// 附录 C.4：读数对不上时的停机原因。
+fn invalid(reason: InvalidReason) -> String {
+    match reason {
+        InvalidReason::LevelStepMismatch { previous, actual } => {
+            format!(
+                "喂糖后等级应为 {}，实际读到 {actual}，本轮不用于校准",
+                previous + 1
+            )
+        }
+        _ => "喂糖前后的能力值互相矛盾，本轮不用于校准".into(),
     }
 }
 
