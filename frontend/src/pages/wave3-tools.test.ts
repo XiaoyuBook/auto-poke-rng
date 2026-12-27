@@ -10,6 +10,8 @@ import { TidIdTable, TidRows } from './TidIdTable';
 import { CapturePage, OcrPage, ScriptPage } from './Tools';
 import { LabelPage } from './LabelEditor';
 import { ScriptFiles } from '../ui/stage';
+import { Pager } from '../ui/desk';
+import { TargetTile } from '../ui/handoff';
 import { emptyLabel } from '../lib/labels';
 import { DEFAULT_SAVES } from '../lib/saves';
 import calibrationCases from '../../../crates/core_scenarios/tests/fixtures/shiny-calibration.json';
@@ -351,28 +353,29 @@ describe('脚本', () => {
   const file = (path: string, category: ScriptFile['category'] = 'seed'): ScriptFile => ({ path, category, builtin: true, params: {} } as unknown as ScriptFile);
   // 换脚本只靠键盘也要能完成：键入后先指着第一个结果，上下键移动，回车选中所指的一项。
   it.each([4, 31, 20261227])('属性：查找脚本时回车选中的，正是上下键所指的那一项 seed=%i', (seed) => {
-    const n = seeded(seed), files = ['测种甲', '测种乙', '过帧甲', '过帧乙', '取名甲'].map((name, i) => file(`${name}.txt`, i < 2 ? 'seed' : i < 4 ? 'advance' : 'naming'));
-    for (const none of [true, false]) {
+    const n = seeded(seed), full = ['测种甲', '测种乙', '过帧甲', '过帧乙', '取名甲'].map((name, i) => file(`${name}.txt`, i < 2 ? 'seed' : i < 4 ? 'advance' : 'naming'));
+    for (const files of [full, [] as ScriptFile[]]) for (const none of [true, false]) {
       let value: string | null = null;
       const pick = vi.fn((path: string | null) => { value = path; });
       const render = mount(() => ScriptFiles({ load: { files, loading: false, error: '', reload() {} }, value, category: 'advance', label: '过帧脚本', none, onPick: pick }));
       const input = () => nodes(render()).find((node) => node.type === 'input')!.props;
       const options = () => nodes(render()).filter((node) => node.props.role === 'option');
-      const names = (query: string) => ['过帧甲', '过帧乙', '测种甲', '测种乙', '取名甲'].filter((name) => name.includes(query)).map((name) => `${name}.txt` as string | null);
+      const names = (query: string) => (files.length ? ['过帧甲', '过帧乙', '测种甲', '测种乙', '取名甲'] : []).filter((name) => name.includes(query)).map((name) => `${name}.txt` as string | null);
       let query = '', at = -1;
       for (let round = 0; round < 80; round += 1) {
-        const op = n(6), list = [...(!query && none ? [null] : []), ...names(query)], ctx = `第 ${round} 步 操作 ${op}`;
+        const op = n(6), list = [...(!query && none ? [null] : []), ...names(query)], ctx = `files=${files.length} none=${none} 第 ${round} 步 操作 ${op}`;
         const key = (name: string, isComposing = false) => input().onKeyDown({ key: name, nativeEvent: { isComposing }, preventDefault() {}, stopPropagation() {} });
         pick.mockClear();
         if (op === 0) { query = ['', '甲', '过帧', '没有'][n(4)]; at = query ? 0 : -1; input().onChange({ target: { value: query } }); }
-        if (op === 1) { key('ArrowDown'); at = Math.max(0, Math.min(list.length - 1, at + 1)); }
-        if (op === 2) { key('ArrowUp'); at = Math.max(0, at - 1); }
+        if (op === 1) { key('ArrowDown'); at = list.length > 0 ? Math.max(0, Math.min(list.length - 1, at + 1)) : -1; }
+        if (op === 2) { key('ArrowUp'); at = list.length > 0 ? Math.max(0, Math.min(list.length - 1, at - 1)) : -1; }
         if (op === 3) { key('Escape'); if (query) { query = ''; at = -1; } }
         // 输入法选字时的回车不算数。
         if (op === 4) { key('Enter', true); expect(pick, ctx).not.toHaveBeenCalled(); }
         if (op === 5) {
           key('Enter');
-          if (names(query).length) expect(pick.mock.calls, ctx).toEqual([[at in list ? list[at] : names(query)[0]]]);
+          const matched = names(query);
+          if (list.length > 0) expect(pick.mock.calls, ctx).toEqual([[at in list ? list[at] : matched.length > 0 ? matched[0] : list[0]]]);
           else expect(pick, ctx).not.toHaveBeenCalled();
         }
         const shown = options(), marked = shown.filter((node) => node.props.className.split(' ').includes('at'));
@@ -382,6 +385,39 @@ describe('脚本', () => {
         expect(input()['aria-activedescendant'], ctx).toBe(at in now ? `script-${at}` : undefined);
       }
     }
+  });
+
+  // 最小反例（P3-4）：脚本目录为空且允许「不使用」时，方向键高亮「不使用」后回车须生效；
+  // 列表完全为空（shown = []）时方向键不得把高亮下标越界置为 0。
+  it('最小反例：空脚本列表下「不使用」可用键盘确认，空展示列表方向键不越界', () => {
+    const pick = vi.fn();
+    let files: ScriptFile[] = [];
+    const keyEvent = (name: string) => ({ key: name, nativeEvent: { isComposing: false }, preventDefault() {}, stopPropagation() {} });
+
+    // 1. files = [] 且 none = true：ArrowDown 高亮「不使用」后 Enter 选中 null；未按方向键直接 Enter 也选中 null。
+    const withNone = mount(() => ScriptFiles({ load: { files: [], loading: false, error: '', reload() {} }, value: '旧脚本.txt', category: 'advance', label: '过帧脚本', none: true, onPick: pick }));
+    const noneInput = () => nodes(withNone()).find((node) => node.type === 'input')!.props;
+    noneInput().onKeyDown(keyEvent('ArrowDown'));
+    expect(noneInput()['aria-activedescendant']).toBe('script-0');
+    noneInput().onKeyDown(keyEvent('Enter'));
+    expect(pick).toHaveBeenLastCalledWith(null);
+    pick.mockClear();
+    noneInput().onBlur();
+    noneInput().onKeyDown(keyEvent('Enter'));
+    expect(pick).toHaveBeenLastCalledWith(null);
+
+    // 2. files = [] 且 none = false（shown = []）：方向键不越界，后续加载出脚本时不会莫名高亮第 0 项。
+    pick.mockClear();
+    const empty = mount(() => ScriptFiles({ load: { files, loading: false, error: '', reload() {} }, value: null, category: 'advance', label: '过帧脚本', none: false, onPick: pick }));
+    const emptyInput = () => nodes(empty()).find((node) => node.type === 'input')!.props;
+    emptyInput().onKeyDown(keyEvent('ArrowDown'));
+    emptyInput().onKeyDown(keyEvent('ArrowUp'));
+    emptyInput().onKeyDown(keyEvent('Enter'));
+    expect(emptyInput()['aria-activedescendant']).toBeUndefined();
+    expect(pick).not.toHaveBeenCalled();
+    files = [file('过帧甲.txt', 'advance')];
+    expect(emptyInput()['aria-activedescendant']).toBeUndefined();
+    expect(nodes(empty()).filter((node) => node.props.role === 'option' && node.props.className.split(' ').includes('at'))).toEqual([]);
   });
 
   it('读取失败时说明原因并可重新读取；展开脚本清单时编辑器只是收起，内容与撤销记录都留着', async () => {
@@ -631,6 +667,7 @@ describe('定点数据', () => {
     let refuseCancel = false;
     let refuseSubmit = false;
     let submitFailed = false;
+    let submitFailedKey = '';
     const put = (job: Job) => {
       wire.state = {
         ...wire.state,
@@ -748,6 +785,7 @@ describe('定点数据', () => {
         cancelFailed = false;
         await byId('generate')!.props.onClick();
         submitFailed = true;
+        submitFailedKey = currentKey();
         boundJob = null;
         refuseSubmit = false;
       }
@@ -763,7 +801,7 @@ describe('定点数据', () => {
       const exportBtn = nodes(tree).find((node) => node.props['data-testid'] === 'export-csv');
 
       if (submitFailed) {
-        expect(statusText, ctx).toBe('生成失败：提交被拒');
+        expect(statusText, ctx).toBe(currentKey() === submitFailedKey ? '生成失败：提交被拒' : '条件已变更，请重新生成');
         expect(tableText, ctx).toBe('');
         expect(specimen, ctx).toBeUndefined();
         expect(copyBtn, ctx).toBeUndefined();
@@ -1048,6 +1086,279 @@ describe('定点数据', () => {
     expect(shown).toContain('PID 依 明亮珍珠 1 / 2 换算');
     // 是否异色由这一帧的随机数决定，与存档无关。
     expect(shown).not.toContain('异色按');
+  });
+
+  // 最小反例（P2-1）：存在旧 localStorage["static.q"] = q1 时，改条件为 q2 提交并在 cancel 或 generate 在途时切页重挂载，
+  // 挂载必须优先恢复 activeBinding.query（q2），绝不回退读 q1 导致新作业永久锁定 stale；同时保留 nav.params 覆盖行为。
+  it.each(['duringGenerate', 'duringCancel'] as const)(
+    '最小反例（P2-1）：提交在途（%s）切页重挂载时恢复已提交条件 q2，不永久锁定 stale', async (inflight) => {
+      vi.stubGlobal('document', new EventTarget());
+      const storage = new Map<string, string>();
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, val: string) => { storage.set(key, val); },
+        removeItem: (key: string) => { storage.delete(key); },
+      });
+      const q1 = {
+        seed0: 'AAAA', seed1: '1111', initialAdv: 0, extraAdv: 100000, offset: 0,
+        species: 493, lead: 'none', filter: { shiny: 'any' },
+      };
+      storage.set('static.q', JSON.stringify(q1));
+
+      let resolveCancel!: () => void;
+      let resolveGenerate!: (value: { jobId: string }) => void;
+      let genCalls = 0;
+      const put = (jobId: string, patch: Partial<Extract<import('../contract/types').BackendEvent, { type: 'static.progress' }>>) => {
+        wire.state = {
+          ...wire.state,
+          staticProgress: {
+            ...wire.state.staticProgress,
+            [jobId]: { type: 'static.progress', jobId, scanned: 50, range: 100, matched: 1, done: false, ...patch },
+          },
+        };
+      };
+      wire.state = { ...wire.state, saves: { ...DEFAULT_SAVES }, staticProgress: {}, staticBinding: null };
+      wire.request.mockImplementation(async (command, payload) => {
+        if (command === 'static.generate') {
+          genCalls += 1;
+          if (inflight === 'duringCancel' && genCalls === 1) {
+            put('job-1', { scanned: 20, matched: 0, done: false });
+            return { jobId: 'job-1' };
+          }
+          if (inflight === 'duringGenerate') {
+            return new Promise((resolve) => { resolveGenerate = resolve; });
+          }
+          return { jobId: 'job-2' };
+        }
+        if (command === 'static.cancel') {
+          return new Promise<void>((resolve) => { resolveCancel = resolve; });
+        }
+        if (command === 'static.page') {
+          return { jobId: payload.jobId, total: 1, scanned: 100, offset: 0, rows: [staticRow(200, '22222222', 'EC000002', 483)] };
+        }
+        if (command === 'static.copy') return { rows: 1 };
+        if (command === 'static.export') return { path: 'q2.csv', rows: 1 };
+        throw new Error(`未预期的请求 ${command}`);
+      });
+
+      const first = mount(StaticPage);
+      const settle = async (r: () => ReactNode) => { for (let i = 0; i < 6; i += 1) { r(); await flush(); } };
+      const byId = (r: () => ReactNode, id: string) => nodes(r()).find((node) => node.props['data-testid'] === id);
+
+      if (inflight === 'duringCancel') {
+        await byId(first, 'generate')!.props.onClick();
+        await settle(first);
+      }
+
+      // 将条件从 q1 修改为 q2（改 seed1、物种 493 → 483、筛选异色）。
+      byId(first, 'seed1')!.props.onChange({ target: { value: '2222' } });
+      nodes(first()).find((node) => node.props['data-topic'] === 'species' && node.type === 'button')!.props.onClick({ detail: 1 });
+      nodes(first()).find((node) => node.props.testId === 'static-species')!.props.onChange(483);
+      byId(first, 'stage-done')!.props.onClick();
+      nodes(first()).find((node) => node.props['data-topic'] === 'filter' && node.type === 'button')!.props.onClick({ detail: 1 });
+      nodes(first()).find((node) => node.props.label === '异色')!.props.onChange('either');
+      byId(first, 'stage-done')!.props.onClick();
+
+      // 发起提交但不等待完成，立刻卸载再重挂载模拟切页返回。
+      const pendingRun = byId(first, 'generate')!.props.onClick();
+      await flush();
+      first.unmount();
+
+      const second = mount(StaticPage);
+      await settle(second);
+
+      // 兑现在途请求并推送 job-2 完成进度。
+      if (inflight === 'duringCancel') {
+        put('job-1', { scanned: 20, matched: 0, done: true, cancelled: true });
+        resolveCancel();
+      } else {
+        resolveGenerate({ jobId: 'job-2' });
+      }
+      await pendingRun;
+      put('job-2', { scanned: 100, matched: 1, done: true });
+      await settle(second);
+
+      const tree = second();
+      expect(byId(second, 'seed0')?.props.value).toBe('AAAA');
+      expect(byId(second, 'seed1')?.props.value).toBe('2222');
+      expect(text(nodes(byId(second, 'static-status')).find((node) => node.props.className === 't'))).toBe('候选已生成');
+      expect(text(byId(second, 'static-table'))).toContain('22222222');
+      // 排序、查找、复制、导出按钮均应解锁可用。
+      expect(button(tree, 'Adv')?.props.disabled).toBe(false);
+      expect(nodes(tree).find((node) => node.props.label === '查找 Adv、PID 或 EC')?.props.disabled).toBe(false);
+      expect(button(tree, '复制全部')?.props.disabled).toBe(false);
+      expect(byId(second, 'export-csv')?.props.disabled).toBe(false);
+      expect(button(tree, '导出 TXT')?.props.disabled).toBe(false);
+
+      // 验证测种页带 Seed 跳转（nav.seq 变化）仍正常覆盖 Seed，且不污染已保存的 binding.query 快照。
+      wire.state = { ...wire.state, nav: { page: 'static', params: { seed0: 'CAFE', seed1: 'BEEF' }, seq: wire.state.nav.seq + 1 } };
+      await settle(second);
+      expect(byId(second, 'seed0')?.props.value).toBe('CAFE');
+      expect(byId(second, 'seed1')?.props.value).toBe('BEEF');
+      expect(wire.state.staticBinding?.query.seed1).toBe('2222');
+      second.unmount();
+    },
+  );
+
+  // 最小反例（P2-3）：提交失败（submitError）或旧作业操作失败（actionError）后，
+  // 修改表单为无效或有效新条件时，旧失败文案须退让，不再遮蔽当前表单校验或变更提示；改回原条件时恢复如实展示。
+  it('最小反例（P2-3）：submitError 与 actionError 在条件变更后退让给当前状态提示', async () => {
+    vi.stubGlobal('document', new EventTarget());
+    let failMode: 'submit' | 'copy' | 'none' = 'submit';
+    const put = (jobId: string) => {
+      wire.state = {
+        ...wire.state,
+        staticProgress: {
+          ...wire.state.staticProgress,
+          [jobId]: { type: 'static.progress', jobId, scanned: 100, range: 100, matched: 1, done: true },
+        },
+      };
+    };
+    wire.state = { ...wire.state, saves: { ...DEFAULT_SAVES }, staticProgress: {}, staticBinding: null };
+    wire.request.mockImplementation(async (command, payload) => {
+      if (command === 'static.generate') {
+        if (failMode === 'submit') throw new Error('后端拒绝');
+        put('job-ok');
+        return { jobId: 'job-ok' };
+      }
+      if (command === 'static.page') {
+        return { jobId: payload.jobId, total: 1, scanned: 100, offset: 0, rows: [staticRow(10, 'AAAAAAAA', 'EC00000A', 493)] };
+      }
+      if (command === 'static.copy') {
+        if (failMode === 'copy') throw new Error('剪贴板不可用');
+        return { rows: 1 };
+      }
+      throw new Error(`未预期的请求 ${command}`);
+    });
+
+    const render = mount(StaticPage);
+    const byId = (id: string) => nodes(render()).find((node) => node.props['data-testid'] === id);
+    const statusText = () => text(nodes(byId('static-status')).find((node) => node.props.className === 't'));
+    const settle = async () => { for (let i = 0; i < 6; i += 1) { render(); await flush(); } };
+
+    // 1. 触发 submitError。
+    byId('seed0')!.props.onChange({ target: { value: 'A' } });
+    byId('seed1')!.props.onChange({ target: { value: '1' } });
+    await byId('generate')!.props.onClick();
+    await settle();
+    expect(statusText()).toBe('生成失败：后端拒绝');
+
+    const verifyYield = async (expectedWhenRestored: string) => {
+      // 清空 Seed → 尚缺 Seed
+      byId('seed0')!.props.onChange({ target: { value: '' } });
+      await settle();
+      expect(statusText()).toBe('尚缺 Seed');
+      byId('seed0')!.props.onChange({ target: { value: 'A' } });
+
+      // 版本冲突（BD 存档下选珍珠独占 484）→ 与存档版本不符提示
+      nodes(render()).find((node) => node.props['data-topic'] === 'species' && node.type === 'button')!.props.onClick({ detail: 1 });
+      nodes(render()).find((node) => node.props.testId === 'static-species')!.props.onChange(484);
+      byId('stage-done')!.props.onClick();
+      await settle();
+      expect(statusText()).toContain('明亮珍珠');
+      expect(statusText()).not.toContain(expectedWhenRestored);
+      nodes(render()).find((node) => node.props['data-topic'] === 'species' && node.type === 'button')!.props.onClick({ detail: 1 });
+      nodes(render()).find((node) => node.props.testId === 'static-species')!.props.onChange(493);
+      byId('stage-done')!.props.onClick();
+
+      // 范围越界 → 范围须为整数，且不超过上限
+      nodes(render()).find((node) => node.props['data-topic'] === 'range' && node.type === 'button')!.props.onClick({ detail: 1 });
+      nodes(render()).find((node) => node.props.id === 'st-extra')!.props.onChange(-1);
+      byId('stage-done')!.props.onClick();
+      await settle();
+      expect(statusText()).toBe('范围须为整数，且不超过上限');
+      nodes(render()).find((node) => node.props['data-topic'] === 'range' && node.type === 'button')!.props.onClick({ detail: 1 });
+      nodes(render()).find((node) => node.props.id === 'st-extra')!.props.onChange(100000);
+      byId('stage-done')!.props.onClick();
+
+      // 有效新条件 q2 → 条件已变更，请重新生成
+      byId('seed1')!.props.onChange({ target: { value: '2' } });
+      await settle();
+      expect(statusText()).toBe('条件已变更，请重新生成');
+
+      // 改回原条件 q1（stale === false）→ 如实恢复该条件的失败文案
+      byId('seed1')!.props.onChange({ target: { value: '1' } });
+      await settle();
+      expect(statusText()).toBe(expectedWhenRestored);
+    };
+
+    await verifyYield('生成失败：后端拒绝');
+
+    // 2. 触发已绑定作业上的 actionError（复制失败），同样验证改条件后退让。
+    failMode = 'copy';
+    await byId('generate')!.props.onClick();
+    await settle();
+    await button(render(), '复制全部')!.props.onClick();
+    await settle();
+    expect(statusText()).toBe('复制失败：剪贴板不可用');
+    await verifyYield('复制失败：剪贴板不可用');
+    render.unmount();
+  });
+
+  // 最小反例（P3-1）：stale 状态下 <Pager> 须禁用且不发出翻页请求；
+  // 非编辑态修改目标物种后，页首 <TargetTile> 物种须与选中标本保持一致，进入编辑态才显示新物种。
+  it('最小反例（P3-1）：stale 下分页禁用且页首立绘物种与选中标本一致', async () => {
+    vi.stubGlobal('document', new EventTarget());
+    const pageOffsets: number[] = [];
+    wire.state = { ...wire.state, saves: { ...DEFAULT_SAVES }, staticProgress: {}, staticBinding: null };
+    wire.request.mockImplementation(async (command, payload) => {
+      if (command === 'static.generate') {
+        wire.state = {
+          ...wire.state,
+          staticProgress: {
+            'job-p3': { type: 'static.progress', jobId: 'job-p3', scanned: 500, range: 500, matched: 500, done: true },
+          },
+        };
+        return { jobId: 'job-p3' };
+      }
+      if (command === 'static.page') {
+        pageOffsets.push(payload.offset);
+        return {
+          jobId: payload.jobId, total: 500, scanned: 500, offset: payload.offset,
+          rows: [staticRow(100 + payload.offset, `PID_${payload.offset}`, `EC_${payload.offset}`, 493)],
+        };
+      }
+      throw new Error(`未预期的请求 ${command}`);
+    });
+
+    const render = mount(StaticPage);
+    const byId = (id: string) => nodes(render()).find((node) => node.props['data-testid'] === id);
+    const settle = async () => { for (let i = 0; i < 6; i += 1) { render(); await flush(); } };
+    const pagerEl = () => nodes(render()).find((node) => node.type === Pager)!;
+    const pagerButtons = () => nodes(Pager(pagerEl().props as Parameters<typeof Pager>[0])).filter((node) => node.type === 'button');
+    const tileEl = () => nodes(render()).find((node) => node.type === TargetTile)!;
+
+    byId('seed0')!.props.onChange({ target: { value: 'A' } });
+    byId('seed1')!.props.onChange({ target: { value: '1' } });
+    await byId('generate')!.props.onClick();
+    await settle();
+
+    // 1. 非 stale 状态：分页可用，点击下一页触发 static.page(offset: 200)，页首立绘为 493（闪光）。
+    expect(pagerEl().props.busy).toBe(false);
+    const nextBtn = pagerButtons().find((node) => node.props['aria-label'] === '下一页')!;
+    expect(nextBtn.props.disabled).toBe(false);
+    expect(tileEl().props).toMatchObject({ id: 493, shiny: true });
+    nextBtn.props.onClick();
+    await settle();
+    expect(pageOffsets).toContain(200);
+
+    // 2. 切目标物种 493 → 483（不重新生成 → stale）：
+    //    编辑态时立绘预览新物种 483；收起后展示旧标本（493），立绘必须仍为 493，且分页全部禁用不再发请求。
+    nodes(render()).find((node) => node.props['data-topic'] === 'species' && node.type === 'button')!.props.onClick({ detail: 1 });
+    nodes(render()).find((node) => node.props.testId === 'static-species')!.props.onChange(483);
+    expect(tileEl().props).toMatchObject({ id: 483, shiny: false });
+    byId('stage-done')!.props.onClick();
+    await settle();
+
+    expect(nodes(render()).find((node) => node.props.testId === 'static-one')?.props.row?.species).toBe(493);
+    expect(tileEl().props).toMatchObject({ id: 493, shiny: true });
+    expect(pagerEl().props.busy).toBe(true);
+    expect(pagerButtons().every((node) => node.props.disabled === true)).toBe(true);
+    const beforeCalls = pageOffsets.length;
+    pagerEl().props.onPage(0);
+    await settle();
+    expect(pageOffsets.length).toBe(beforeCalls);
+    render.unmount();
   });
 });
 

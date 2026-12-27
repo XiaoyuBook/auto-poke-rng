@@ -396,3 +396,50 @@ it('错误选框和残缺任务保留可重开的样例数据', async () => {
   expect(await backend.request('ocr.regions', {})).toEqual(regions);
   expect(await backend.request('tid.getConfig', {})).toEqual(tid);
 });
+
+// 最小反例（P3-2）：大范围 static.generate 的分段定时器必须独立纳管，dispose() 与 static.cancel 后立即清空，
+// 不得在后台继续空转或留下悬空定时器，也不与 clearRunTimers() 相互干扰。
+it('大范围定点推算在 dispose 与 static.cancel 后立即停止并清理定时器，且不与运行定时器混清', async () => {
+  const query = { species: 493, seed0: '1', seed1: '2', initialAdv: 0, extraAdv: 200_000, offset: 0, lead: 'none' as const, filter: {} };
+
+  // 1. 发起大范围查询后立即 dispose()：定时器立刻归零，推进时钟不再扫描或增长行数。
+  const disposedBackend = new SampleBackend();
+  const disposedEvents: BackendEvent[] = [];
+  disposedBackend.subscribe((event) => { if (event.type === 'static.progress') disposedEvents.push(event); });
+  const { jobId: disposedJob } = await disposedBackend.request('static.generate', { query });
+  expect(vi.getTimerCount()).toBeGreaterThan(0);
+  const pageBeforeDispose = await disposedBackend.request('static.page', { jobId: disposedJob, offset: 0, limit: 1 });
+  const eventsBeforeDispose = disposedEvents.length;
+  disposedBackend.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(vi.getTimerCount()).toBe(0);
+  expect(disposedEvents).toHaveLength(eventsBeforeDispose);
+  const pageAfterDispose = await disposedBackend.request('static.page', { jobId: disposedJob, offset: 0, limit: 1 });
+  expect(pageAfterDispose.total).toBe(pageBeforeDispose.total);
+
+  // 2. 发起两个并行大范围查询：取消其一立刻停表并上报取消终态；clearRunTimers 不误清另一查询；最终 dispose 全清。
+  const backend = new SampleBackend();
+  const events: Array<Extract<BackendEvent, { type: 'static.progress' }>> = [];
+  backend.subscribe((event) => { if (event.type === 'static.progress') events.push(event); });
+  const { jobId: cancelledJob } = await backend.request('static.generate', { query });
+  const { jobId: runningJob } = await backend.request('static.generate', { query });
+  expect(vi.getTimerCount()).toBe(2);
+
+  await backend.request('static.cancel', { jobId: cancelledJob });
+  expect(vi.getTimerCount()).toBe(1);
+  expect(events.filter((e) => e.jobId === cancelledJob).at(-1)).toMatchObject({ done: true, cancelled: true });
+  const cancelledEventsCount = events.filter((e) => e.jobId === cancelledJob).length;
+
+  // 切换场景会调用 clearRunTimers()，不能误清定点推算定时器；另一作业继续推进直到 dispose。
+  backend.boot('setup');
+  await vi.advanceTimersByTimeAsync(20);
+  expect(events.filter((e) => e.jobId === cancelledJob)).toHaveLength(cancelledEventsCount);
+  expect(events.filter((e) => e.jobId === runningJob).length).toBeGreaterThan(1);
+
+  backend.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+  const runningEventsAtDispose = events.filter((e) => e.jobId === runningJob).length;
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(events.filter((e) => e.jobId === runningJob)).toHaveLength(runningEventsAtDispose);
+});

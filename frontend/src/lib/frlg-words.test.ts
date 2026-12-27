@@ -23,7 +23,7 @@ function corpus() {
   return [...texts];
 }
 // 语料特意构造的非法请求，界面的下拉框和数字框给不出这样的值。
-const UNREACHABLE = /^(?:Unknown |TID|SID|最[小大] Advance|初始 Seed 候选数|搜索工作量上限|Seed 模式必须|个体值范围必须|每项个体值|全国图鉴|土龙弟弟三节|不支持的|首版只支持)/;
+const UNREACHABLE = /^(?:Unknown |TID|SID|最[小大] Advance 不能为负数|初始 Seed 候选数|搜索工作量上限|Seed 模式必须|个体值范围必须|全国图鉴|土龙弟弟三节|不支持的|首版只支持)/;
 // 开发者的说法、内部代码，以及界面上没有的操作。
 const INTERNAL = /Ten Lines|Advance|首版|命令行|白名单|RNG|2\.0|mono|stereo|[fl][rg]_|-/;
 const numbers = (text: string) => (text.replace(/[\u2009,]/g, '').match(/\d+/g) ?? []).sort();
@@ -50,6 +50,7 @@ describe('火叶说明的界面用语', () => {
       for (const [text, want] of [
         [`找到了 ${count} 个个体结果，但没有初始 Seed 方案落在 Advance ${min}-${max}`, [count, min, max]],
         [`指定 Seed 在 ${mode} 个模式中可达；已按启动等待最短选择 Seed 模式 ${mode}（${ms} ms）。`, [mode, mode, ms]],
+        [`指定 Seed 在 1 个模式中可达；已按启动等待最短选择 Seed 模式 10（日版 mono_h_a）（${ms} ms）。`, ['1', '10', ms]],
         [`已自动选择 Seed 模式 ${mode}；运行前必须确认游戏内 SOUND/BUTTON MODE 与该模式一致。`, [mode]],
         [`目标帧数 ${min} 小于 ${count}：2.0 脚本普通路线以“目标帧数 − ${count}”作为搜索下界，下界为负会在唤醒游戏后拒绝运行。请把最小帧数调到 ${count} 以上（原版界面默认 3000）后重新搜索`, [min, count, count]],
       ] as const) expect(numbers(frlgSay(text)), text).toEqual([...want].sort());
@@ -65,11 +66,21 @@ describe('火叶说明的界面用语', () => {
       '野生搜索必须选择遭遇地点', '游走搜索必须选择星形闪光、方形闪光或星形/方形闪光', '游走兽的攻击个体值只能是 0-7，请降低攻击最低值', '游走兽的防御、特攻、特防和速度个体值固定为 0',
       '日版目前只支持搜索方案，自动运行（日版御三家模式 10）尚未接入', '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛的地图模板', '目标帧低于反查下界 100', '当前启动方式的表内没有该 Seed',
       '目标 Seed 时间不足以完成肩键启动', '当前设备实测固定耗时超过目标帧预算',
+      '最小 Advance 不能大于最大 Advance', '每项个体值必须满足 0 <= 最小值 <= 最大值 <= 31',
     ]) {
       expect(sources, text).toContain(text);
       expect(frlgSay(text), text).not.toBe(text);
       expect(frlgSay(text), text).not.toMatch(INTERNAL);
+      expect(frlgSay(text), text).toMatch(/。$/);
     }
+  });
+
+  it('日版指定 Seed 提醒（含日版 mono_h_a 分组）正确改写且不露内部字段', () => {
+    expect(planner).toContain('10（日版 mono_h_a）');
+    const said = frlgSay('指定 Seed 在 1 个模式中可达；已按启动等待最短选择 Seed 模式 10（日版 mono_h_a）（30775 ms）。');
+    expect(said).toBe('指定的 Seed 可由 1 种模式得到，已选启动等待最短的模式 10（30\u2009775 毫秒）。');
+    expect(said).not.toMatch(INTERNAL);
+    expect(said).toMatch(/。$/);
   });
 
   it('后端无效指定 Seed 原文如实改写为 1 至 4 位十六进制（可带 0x 前缀）', () => {

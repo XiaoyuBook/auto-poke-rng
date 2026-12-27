@@ -233,7 +233,9 @@ export class SampleBackend implements Backend {
     return { name: name as string, method: 1, range: rect(range), target: rect(target), matchDegree: 101, usedBy: usedBy as string[] };
   });
   private labelTemplates = new Map<string, Template>();
-  private staticJobs = new Map<string, { rows: StaticRow[]; appliedProfile: AppliedStaticProfile; done: boolean; cancelled?: boolean }>();
+  private staticJobs = new Map<string, { rows: StaticRow[]; appliedProfile: AppliedStaticProfile; scanned: number; range: number; done: boolean; cancelled?: boolean }>();
+  /** 定点数据分段扫描的独立定时器表，按 jobId 纳管并在 dispose 或 static.cancel 时清理，不与运行定时器混清（R.4）。 */
+  private staticTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor() {
     this.matcher.ready.then(() => {
@@ -252,16 +254,21 @@ export class SampleBackend implements Backend {
       this.pushOverlay();
     });
   }
-  /** 中文注释：窗口卸载时释放样例订阅、运行定时器和录制定时器，避免 StrictMode 重挂载串入旧场景。 */
+  /** 中文注释：窗口卸载时释放样例订阅、运行定时器、定点扫描定时器和录制定时器，避免 StrictMode 重挂载串入旧场景。 */
   dispose() {
     this.disposed = true;
     this.snapshot = undefined;
     this.clearRunTimers();
+    this.clearStaticTimers();
     clearInterval(this.recordTimer);
     this.recordTimer = 0;
     this.listeners.clear();
     this.preparing = undefined;
     this.run = null;
+  }
+  private clearStaticTimers() {
+    for (const timer of this.staticTimers.values()) globalThis.clearTimeout(timer);
+    this.staticTimers.clear();
   }
   private attachLabelTemplate(label: ImageLabel, t: Template) {
     this.labelTemplates.set(label.name, t);
@@ -908,7 +915,25 @@ export class SampleBackend implements Backend {
         return r({ jobId: this.staticGenerate(p.query) });
       case 'static.cancel': {
         const j = this.staticJobs.get(p.jobId);
-        if (j) j.cancelled = true;
+        const timer = this.staticTimers.get(p.jobId);
+        if (timer !== undefined) {
+          globalThis.clearTimeout(timer);
+          this.staticTimers.delete(p.jobId);
+        }
+        if (j && !j.done) {
+          j.cancelled = true;
+          j.done = true;
+          this.emit({
+            type: 'static.progress',
+            jobId: p.jobId,
+            scanned: j.scanned,
+            range: j.range,
+            matched: j.rows.length,
+            done: true,
+            cancelled: true,
+            appliedProfile: j.appliedProfile,
+          });
+        }
         return r(undefined);
       }
       case 'static.page':
@@ -1470,15 +1495,23 @@ export class SampleBackend implements Backend {
     const jobId = 'J' + rid();
     const profile: AppliedStaticProfile = { version: q.profile?.version ?? 'BD', tid: q.profile?.tid ?? 12345, sid: q.profile?.sid ?? 54321, pid: q.pid?.toUpperCase() };
     const rows: StaticRow[] = [], work = sampleStatic(q, profile), step = 40_000;
-    const job: { rows: StaticRow[]; appliedProfile: AppliedStaticProfile; done: boolean; cancelled?: boolean } = { rows, appliedProfile: profile, done: false };
+    const job: { rows: StaticRow[]; appliedProfile: AppliedStaticProfile; scanned: number; range: number; done: boolean; cancelled?: boolean } = {
+      rows, appliedProfile: profile, scanned: 0, range: work.total, done: false,
+    };
     this.staticJobs.set(jobId, job);
     // 与网关一样分段推算、逐段上报；第一段立即给出，小范围一次就算完。
     const scan = (from: number) => {
+      this.staticTimers.delete(jobId);
+      if (this.disposed || job.done || job.cancelled) return;
       for (const row of work.scan(from, step)) rows.push(row);
       const scanned = Math.min(work.total, from + step);
+      job.scanned = scanned;
       job.done = scanned >= work.total || !!job.cancelled;
       this.emit({ type: 'static.progress', jobId, scanned, range: work.total, matched: rows.length, done: job.done, cancelled: job.cancelled, appliedProfile: profile });
-      if (!job.done) setTimeout(() => scan(from + step), 16);
+      if (!job.done && !this.disposed) {
+        const timer = globalThis.setTimeout(() => scan(from + step), 16);
+        this.staticTimers.set(jobId, timer);
+      }
     };
     scan(0);
     return jobId;

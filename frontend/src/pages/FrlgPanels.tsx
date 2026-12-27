@@ -74,7 +74,7 @@ export function PlanPanel({ plan, planning, request, options, natureZh, saveText
         {direct ? (
           <div className="lrow">{rowKey('初始 Seed 与帧数')}
             <span className="row">
-              <input className="inp num" aria-label="初始 Seed" placeholder="四位十六进制" style={{ width: 116 }} value={request.directSeed ?? ''} onChange={(e) => edit({ directSeed: e.target.value.toUpperCase() })} />
+              <input className="inp num" aria-label="初始 Seed" placeholder="0000–FFFF" style={{ width: 116 }} value={request.directSeed ?? ''} onChange={(e) => edit({ directSeed: e.target.value.toUpperCase() })} />
               <NumInput aria-label="目标帧数" value={request.directAdvances ?? 0} min={0} max={10000000} width={104} onChange={(directAdvances) => edit({ directAdvances })} />
             </span>
           </div>

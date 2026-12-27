@@ -53,6 +53,26 @@ function loadQuery(): StaticQuery {
   }
 }
 
+/** 复制查询条件及筛选子对象，防止外部引用修改污染已保存的查询绑定快照（R.1）。 */
+function cloneQuery(q: StaticQuery): StaticQuery {
+  const { filter } = q;
+  return {
+    ...q,
+    filter: {
+      ...filter,
+      ...(filter.natures ? { natures: [...filter.natures] } : {}),
+      ...(filter.characteristics ? { characteristics: [...filter.characteristics] } : {}),
+      ...(filter.characteristicIds ? { characteristicIds: [...filter.characteristicIds] } : {}),
+      ...(filter.ivMin ? { ivMin: [...filter.ivMin] } : {}),
+      ...(filter.ivMax ? { ivMax: [...filter.ivMax] } : {}),
+      ...(filter.statMin ? { statMin: [...filter.statMin] } : {}),
+      ...(filter.statMax ? { statMax: [...filter.statMax] } : {}),
+      ...(filter.height ? { height: [...filter.height] as [number, number] } : {}),
+      ...(filter.weight ? { weight: [...filter.weight] as [number, number] } : {}),
+    },
+  };
+}
+
 /** 核对当前仍处于发起请求时的同一后端实例与会话代次，防止切后端或重连后迟到回执串写新会话（R.4）。 */
 const isSameConnection = (reqBackend: Backend, reqSession: number) =>
   currentBackend() === reqBackend && getState().session === reqSession;
@@ -60,7 +80,6 @@ const isSameConnection = (reqBackend: Backend, reqSession: number) =>
 const inRange = (value: number, max: number) => Number.isInteger(value) && value >= 0 && value <= max;
 
 export function StaticPage() {
-  const [q, setQ] = useState(loadQuery);
   const session = useStore((s) => s.session);
   const storedBinding = useStore((s) => s.staticBinding);
   const latestJob = useStore((s) => {
@@ -72,6 +91,8 @@ export function StaticPage() {
   // 无论提交中、等待首条进度、运行中、失败、取消或提交失败，均绝不静默回退到旧作业；
   // 仅在本会话尚未发起过查询且处于桌面端时恢复最新作业。
   const activeBinding = storedBinding?.session === session ? storedBinding : null;
+  // R.1/R.4：若本会话已有查询绑定（含提交在途），重挂载优先以绑定快照初始化表单，避免回读旧本机存储导致永久 stale。
+  const [q, setQ] = useState<StaticQuery>(() => (activeBinding ? cloneQuery(activeBinding.query) : loadQuery()));
   const job = activeBinding ? (activeBinding.jobId ?? undefined) : latestJob;
   const starting = !!activeBinding?.submitting;
   const activity = useStore((s) => s.activity);
@@ -118,7 +139,7 @@ export function StaticPage() {
   const currentQueryKey = queryKeyOf(q);
   const boundQueryKey = activeBinding?.queryKey;
   const stale = !!boundQueryKey && boundQueryKey !== currentQueryKey;
-  // R.1：条件已偏离当前绑定作业（stale）时禁用排序、查找、复制与导出，防止在未匹配条件下误操作旧结果。
+  // R.1：条件已偏离当前绑定作业（stale）时禁用排序、查找、翻页、复制与导出，防止在未匹配条件下误操作旧结果。
   const canSort = !starting && !stale && !!job && !!prog?.done && !prog.error && !prog.cancelled;
 
   useEffect(() => {
@@ -182,14 +203,15 @@ export function StaticPage() {
     const currentBinding = getState().staticBinding;
     if (!ready || !reqBackend || (currentBinding?.session === reqSession && currentBinding.submitting)) return;
     const reqKey = queryKeyOf(q);
+    const submittedQuery = cloneQuery(q);
     const seq = ++submitSeq;
     const previousRunning = runningJobRef.current ?? (job && !getState().staticProgress[job]?.done ? job : undefined);
     viewRevision.current += 1;
     findRevision.current += 1;
     scrollTarget.current = null;
-    // R.1/R.4：发起新查询时立刻在会话 store 中切入提交中绑定并清空旧表与选中项，
-    // 即使在提交完成前或首条 progress 到达前切页重挂载，也绝不回退展示或操作旧作业结果。
-    setState(() => ({ staticBinding: { session: reqSession, jobId: null, queryKey: reqKey, submitting: true } }));
+    // R.1/R.4：发起新查询时立刻在会话 store 中切入提交中绑定与条件快照并清空旧表与选中项，
+    // 即使在提交完成前或首条 progress 到达前切页重挂载，也绝不回退展示旧作业或回读旧表单条件。
+    setState(() => ({ staticBinding: { session: reqSession, jobId: null, queryKey: reqKey, query: submittedQuery, submitting: true } }));
     setResult(null);
     setPage(0);
     setSel(null);
@@ -197,7 +219,7 @@ export function StaticPage() {
     setActionError(null);
     setCancelError(null);
     try {
-      const query = { ...q, seed0: normSeed(q.seed0), seed1: normSeed(q.seed1), profile: current ? profileOf(current) : undefined };
+      const query = { ...submittedQuery, seed0: normSeed(submittedQuery.seed0), seed1: normSeed(submittedQuery.seed1), profile: current ? profileOf(current) : undefined };
       if (previousRunning && !getState().staticProgress[previousRunning]?.done) {
         runningJobRef.current = previousRunning;
         await requestCancel(previousRunning, reqBackend, reqSession);
@@ -208,12 +230,12 @@ export function StaticPage() {
       if (seq !== submitSeq || !isSameConnection(reqBackend, reqSession)) return;
       const response = await reqBackend.request('static.generate', { query });
       if (seq !== submitSeq || !isSameConnection(reqBackend, reqSession)) return;
-      try { localStorage.setItem('static.q', JSON.stringify(q)); } catch { /* 查询不依赖本机存储。 */ }
-      setState(() => ({ staticBinding: { session: reqSession, jobId: response.jobId, queryKey: reqKey, submitting: false } }));
+      try { localStorage.setItem('static.q', JSON.stringify(submittedQuery)); } catch { /* 查询不依赖本机存储。 */ }
+      setState(() => ({ staticBinding: { session: reqSession, jobId: response.jobId, queryKey: reqKey, query: submittedQuery, submitting: false } }));
       if (mounted.current) back();
     } catch (error) {
       if (seq === submitSeq && isSameConnection(reqBackend, reqSession)) {
-        setState(() => ({ staticBinding: { session: reqSession, jobId: null, queryKey: reqKey, submitting: false, submitError: `生成失败：${errorText(error)}` } }));
+        setState(() => ({ staticBinding: { session: reqSession, jobId: null, queryKey: reqKey, query: submittedQuery, submitting: false, submitError: `生成失败：${errorText(error)}` } }));
       }
     }
   };
@@ -344,6 +366,7 @@ export function StaticPage() {
   };
 
   const changePage = (next: number) => {
+    if (!canSort) return;
     viewRevision.current += 1;
     findRevision.current += 1;
     scrollTarget.current = null;
@@ -367,8 +390,9 @@ export function StaticPage() {
   // 右栏已写明当前存档；只有这份结果用的是另一份存档时，才在表格上方另行注明。
   // 存档的 TID 与 SID 只用来换算所示的 PID，是否异色由这一帧的随机数自行决定。
   const basis = profile && (!current || profile.version !== current.version || profile.tid !== current.tid || profile.sid !== current.sid) ? profile : null;
-  const submitError = activeBinding?.jobId === null ? (activeBinding.submitError ?? '') : '';
-  const activeActionError = submitError || (actionError && actionError.session === session && actionError.jobId === (job ?? null) ? actionError.message : '');
+  // R.1：提交失败与旧作业操作失败只属于发起时的条件快照；表单已偏离绑定条件（stale）时退让给当前条件的校验或变更提示。
+  const submitError = !stale && activeBinding?.jobId === null ? (activeBinding.submitError ?? '') : '';
+  const activeActionError = submitError || (!stale && actionError && actionError.session === session && actionError.jobId === (job ?? null) ? actionError.message : '');
   const activeCancelError = busy && cancelError && cancelError.jobId === job ? cancelError.message : '';
   const failed = activeActionError || activeCancelError;
   const error = failed || prog?.errorDetails?.guidance || prog?.error || (pageError?.key === tableKey ? pageError.message : '');
@@ -446,11 +470,14 @@ export function StaticPage() {
                 : stale ? { tone: 'warn', text: '条件已变更，请重新生成' } as const
                   : prog?.done ? { tone: 'ok', text: prog.cancelled ? '已取消，仅列出已得部分' : '候选已生成' } as const : { tone: 'ok', text: '条件已齐备' } as const;
 
+  // R.1：非编辑态展示旧作业选中标本时，页首立绘物种与该标本保持一致，避免修改目标未重算时头像与标本脱节。
+  const tileSpecies = !topic && selectedRow ? (selectedRow.species || activeBinding?.query.species || q.species) : q.species;
+
   return (
     <div className={'dk st' + (!topic && job ? ' one' : '')} data-topic={topic || (job ? 'rows' : 'rest')}>
       <TargetTint id={q.species} />
       <header className="dk-head">
-        {(topic || job) && <button className="dk-tile" onClick={() => (topic ? back() : setTopic('species'))} aria-label={topic ? '收起' : '更换目标'} title={topic ? '收起（Esc）' : '更换目标'}><Mark /><TargetTile className="hs-tile" id={q.species} shiny={!topic && !!selectedRow && selectedRow.shiny !== 'none'} /></button>}
+        {(topic || job) && <button className="dk-tile" onClick={() => (topic ? back() : setTopic('species'))} aria-label={topic ? '收起' : '更换目标'} title={topic ? '收起（Esc）' : '更换目标'}><Mark /><TargetTile className="hs-tile" id={tileSpecies} shiny={!topic && !!selectedRow && selectedRow.shiny !== 'none'} /></button>}
         <div className="dk-title"><h1>定点数据</h1></div>
         {topic && <div className="hs-acts"><button className="btn hs-done" onClick={back} data-testid="stage-done">完成</button></div>}
         {topic ? <p className="dk-lead">{spName(q.species)}</p>
@@ -561,7 +588,7 @@ export function StaticPage() {
             {result?.key === tableKey && !rows.length && prog?.done && !prog.cancelled && !prog.error && <p className="sh-none">范围内没有符合条件的候选。可放宽筛选，或增加追加帧数。</p>}
           </div>
           <footer className="sh-foot">
-            <Pager page={page} size={PAGE_SIZE} total={total} onPage={changePage} unit="只" counted />
+            <Pager page={page} size={PAGE_SIZE} total={total} onPage={changePage} unit="只" counted busy={!canSort} />
             <span className="sp" />
             {exporting && (saving ? <span role="status" className="dim">正在保存…</span> : transferId && <button className="btn ghost" onClick={() => {
               const reqBackend = currentBackend();

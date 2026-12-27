@@ -5,7 +5,7 @@ import { appendLog, LOG_LIMIT } from './lib/logs';
 import type {
   FrlgEntry, FrlgPlan, FrlgPlanRequest, FrlgRunOptions,
   ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, UpdateStatus, Backend, BackendEvent, Candidate, Devices, FixAction, LogEntry, LoopMode, NamingResult, Phase, PreflightItem,
-  HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay, FrlgSaves,
+  HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, StaticQuery, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay, FrlgSaves,
 } from './contract/types';
 import { defaultFrlgSaves, normalizeFrlgSaves } from './lib/frlg-saves';
 
@@ -127,6 +127,8 @@ export interface StaticBinding {
   session: number;
   jobId: string | null;
   queryKey: string;
+  /** 发起本次提交时的表单条件快照，用于提交在途或结果存在期间切页重挂载时恢复表单条件（R.1/R.4）。 */
+  query: StaticQuery;
   submitting?: boolean;
   submitError?: string;
 }

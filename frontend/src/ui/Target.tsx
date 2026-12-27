@@ -55,14 +55,16 @@ export function Target({ species, shiny, starter, delay, onOpen, children }: { s
   }, [species, starter, estimate, connected]);
   useEffect(() => {
     let live = true;
+    // R.4：记录本帧渲染实际读取的缓存形状；快速 A→B→A 切换且共享在途 Promise 时，
+    // 失活回调可能先写入缓存并跳过重绘，活跃回调须对照本帧已渲染形状决定是否重绘。
+    const rendered = shapes.get(shapeKey);
     void loadArt(species, wantShiny).then((art) => {
       // 加载失败时不写入缓存，保留默认占位以便后续重试或切换后正常更新。
       if (!art) return;
       const next = artShape(art.bounds, art.image.naturalWidth, art.image.naturalHeight, !!art.pixel);
-      const prev = shapes.get(shapeKey);
-      if (!prev || prev.w !== next.w || prev.h !== next.h || prev.low !== next.low) {
-        shapes.set(shapeKey, next);
-        if (live) seen((v) => v + 1);
+      shapes.set(shapeKey, next);
+      if (live && (!rendered || rendered.w !== next.w || rendered.h !== next.h || rendered.low !== next.low)) {
+        seen((v) => v + 1);
       }
     });
     return () => { live = false; };

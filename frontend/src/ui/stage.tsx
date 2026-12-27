@@ -223,8 +223,15 @@ export function ScriptFiles({ load, value, category, label, none, onPick }: { lo
         onChange={(e) => { setQ(e.target.value); setAt(e.target.value.trim() ? 0 : -1); }} onBlur={() => setAt(-1)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setAt(Math.max(0, Math.min(shown.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))); }
-          if (e.key === 'Enter' && found.length) onPick(at in shown ? shown[at] : (mine[0] ?? rest[0]).path);
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            // 展示列表为空时保持未选中下标 -1，避免算出越界下标 0。
+            setAt(shown.length > 0 ? Math.max(0, Math.min(shown.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))) : -1);
+          }
+          if (e.key === 'Enter' && shown.length > 0) {
+            // 有高亮项直接确认该项；未高亮时有匹配脚本沿用首个匹配脚本，仅含「不使用」时确认该项。
+            onPick(at in shown ? shown[at] : found.length > 0 ? (mine[0] ?? rest[0]).path : shown[0]);
+          }
           if (e.key === 'Escape' && q) { e.preventDefault(); e.stopPropagation(); setQ(''); setAt(-1); }
         }} /></label>
       <div className="hs-filel" ref={list} id="script-list" role="listbox" aria-label={label}>

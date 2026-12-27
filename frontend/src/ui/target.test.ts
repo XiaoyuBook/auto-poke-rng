@@ -4,14 +4,20 @@ import type { LoadedSprite } from './common';
 import { artShape, heroLayout, plan } from './stage-art';
 
 type Slot = { value: unknown; deps?: readonly unknown[]; cleanup?: void | (() => void) };
-const hooks = vi.hoisted(() => ({ index: 0, slots: [] as Slot[], effects: [] as Array<() => void> }));
+const hooks = vi.hoisted(() => ({ index: 0, slots: [] as Slot[], effects: [] as Array<() => void>, onUpdate: null as null | (() => void) }));
 const art = vi.hoisted(() => ({ loadArt: vi.fn<(id: number, shiny?: boolean) => Promise<LoadedSprite | null>>() }));
 
 vi.mock('react', async (load) => ({
   ...await load<typeof import('react')>(),
   useState: (initial: unknown) => {
     const slot = hooks.slots[hooks.index++] ??= { value: typeof initial === 'function' ? initial() : initial };
-    return [slot.value, (next: unknown) => { slot.value = typeof next === 'function' ? next(slot.value) : next; }];
+    return [slot.value, (next: unknown) => {
+      const resolved = typeof next === 'function' ? next(slot.value) : next;
+      if (!Object.is(slot.value, resolved)) {
+        slot.value = resolved;
+        hooks.onUpdate?.();
+      }
+    }];
   },
   useRef: (current: unknown) => (hooks.slots[hooks.index++] ??= { value: { current } }).value,
   useId: () => 'tg-id',
@@ -70,7 +76,56 @@ function mountTarget(box: { w: number; h: number }) {
   };
 }
 
+function mountReactiveTarget(box: { w: number; h: number }) {
+  const slots: Slot[] = [];
+  const host = { clientWidth: box.w, clientHeight: box.h, parentElement: { getBoundingClientRect: () => ({ left: 0, top: 0 }) } };
+  let lastProps: { species: number; shiny?: boolean; starter?: boolean; delay?: number } | null = null;
+  let lastTree: ReactNode = null;
+  let inRender = false;
+  let layoutDirty = false;
+  let asyncRerenders = 0;
+  let active = true;
+
+  const commit = (props: { species: number; shiny?: boolean; starter?: boolean; delay?: number }) => {
+    lastProps = props;
+    inRender = true;
+    layoutDirty = false;
+    hooks.onUpdate = () => {
+      if (!active) return;
+      if (inRender) { layoutDirty = true; return; }
+      asyncRerenders += 1;
+      if (lastProps) commit(lastProps);
+    };
+    hooks.index = 0;
+    hooks.slots = slots;
+    hooks.effects = [];
+    const tree = Target({ species: props.species, shiny: props.shiny, starter: props.starter ?? false, delay: props.delay ?? 100, onOpen: () => {}, children: createElement('i') });
+    const root = tree as Element & { ref?: { current: unknown } };
+    if (root?.ref && !root.ref.current) root.ref.current = host;
+    lastTree = tree;
+    const pending = hooks.effects;
+    hooks.effects = [];
+    pending.forEach((effect) => effect());
+    inRender = false;
+    if (layoutDirty && lastProps) commit(lastProps);
+    return lastTree;
+  };
+
+  return {
+    render: commit,
+    get tree() { return lastTree; },
+    get asyncRerenders() { return asyncRerenders; },
+    resetRerenders() { asyncRerenders = 0; },
+    unmount() {
+      active = false;
+      hooks.onUpdate = null;
+      for (const slot of slots) slot.cleanup?.();
+    },
+  };
+}
+
 beforeEach(() => {
+  hooks.onUpdate = null;
   art.loadArt.mockReset();
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
@@ -156,6 +211,113 @@ describe('Target 精灵形状缓存隔离（R.1）', () => {
       const shape = artShape(loaded.bounds, loaded.image.naturalWidth, loaded.image.naturalHeight, !!loaded.pixel);
       const expected = heroLayout(box.w, p.y[0], shape);
       expect(style.width, `${species}:${shiny}`).toBeCloseTo(expected.size, 6);
+    }
+    mounted.unmount();
+  });
+
+  // 最小反例（P2-2）：A 首次加载未完成时快速切换 A → B → A（共享同一 pending Promise），
+  // 失活的 effect #1 先写入缓存并跳过重绘后，活跃的 effect #3 必须对照本帧已渲染形状触发重绘，
+  // 不得被缓存相等判断吞掉；已命中缓存且未变化时则不得触发多余重绘。
+  it('最小反例（P2-2）：A → B → A 快速切换共享 pending Promise 后仍触发重绘，命中缓存不重复重绘', async () => {
+    const box = { w: 1000, h: 400 };
+    const p = plan(box.w, Math.max(0, box.h - 42), []);
+    const heroOf = (tree: ReactNode) => nodes(tree).find((n) => n.props.className === 'tg-hero')!.props.style as { width: number; height: number; top: number };
+    const spriteA = sprite(68, 56, { x: 20, y: 27, w: 28, h: 27 }, true);
+    const spriteB = sprite(512, 512, { x: 180, y: 120, w: 152, h: 200 }, false);
+    let resolveA!: (value: LoadedSprite | null) => void;
+    let resolveB!: (value: LoadedSprite | null) => void;
+    const sharedA = new Promise<LoadedSprite | null>((resolve) => { resolveA = resolve; });
+    const sharedB = new Promise<LoadedSprite | null>((resolve) => { resolveB = resolve; });
+    art.loadArt.mockImplementation((id, shiny) => {
+      if (id === 150 && !shiny) return sharedA;
+      if (id === 150 && shiny) return sharedB;
+      return Promise.resolve(null);
+    });
+
+    const mounted = mountReactiveTarget(box);
+    // 1. 首次渲染 A，尚未命中缓存，展示默认占位尺寸。
+    mounted.render({ species: 150, shiny: false });
+    const defaultSize = heroLayout(box.w, p.y[0], { w: 0.9, h: 0.92, low: 0.04 }).size;
+    expect(heroOf(mounted.tree).width).toBeCloseTo(defaultSize, 6);
+
+    // 2. 加载完成前快速切到 B 再切回 A（effect #1 失活，effect #3 活跃，共享 sharedA）。
+    mounted.render({ species: 150, shiny: true });
+    mounted.render({ species: 150, shiny: false });
+    expect(heroOf(mounted.tree).width).toBeCloseTo(defaultSize, 6);
+
+    // 3. sharedA 兑现：活跃的 effect #3 必须触发重绘并收敛到真实 artShape。
+    mounted.resetRerenders();
+    resolveA(spriteA);
+    await flush();
+    const expectedA = heroLayout(box.w, p.y[0], artShape(spriteA.bounds, 68, 56, true));
+    expect(mounted.asyncRerenders).toBe(1);
+    expect(heroOf(mounted.tree).width).toBeCloseTo(expectedA.size, 6);
+
+    // 4. B 随后解析不得污染当前激活的 A；已命中缓存后再切 B → A 时不得触发多余重绘。
+    resolveB(spriteB);
+    await flush();
+    expect(heroOf(mounted.tree).width).toBeCloseTo(expectedA.size, 6);
+    mounted.render({ species: 150, shiny: true });
+    mounted.render({ species: 150, shiny: false });
+    mounted.resetRerenders();
+    await flush();
+    expect(mounted.asyncRerenders).toBe(0);
+    expect(heroOf(mounted.tree).width).toBeCloseTo(expectedA.size, 6);
+    mounted.unmount();
+  });
+
+  // 属性测试（P2-2）：多物种/闪光快速折返切换（含跨物种 A → B → A、多跳 A → B → C → A）与任意兑现顺序下，
+  // 最终激活变体必定以真实形状完成重绘，且缓存命中后再次访问不产生多余重绘。
+  it('属性（P2-2）：任意共享 Promise 折返切换序列下最终均以真实形状重绘且缓存命中不冗余重绘', async () => {
+    const box = { w: 960, h: 420 };
+    const p = plan(box.w, Math.max(0, box.h - 42), []);
+    const heroOf = (tree: ReactNode) => nodes(tree).find((n) => n.props.className === 'tg-hero')!.props.style as { width: number; height: number; top: number };
+    const cases: Array<{ key: string; species: number; shiny: boolean; loaded: LoadedSprite }> = [
+      { key: '151:0', species: 151, shiny: false, loaded: sprite(68, 56, { x: 16, y: 22, w: 32, h: 28 }, true) },
+      { key: '151:1', species: 151, shiny: true, loaded: sprite(512, 512, { x: 120, y: 100, w: 260, h: 290 }, false) },
+      { key: '250:0', species: 250, shiny: false, loaded: sprite(68, 56, { x: 12, y: 18, w: 40, h: 30 }, true) },
+      { key: '250:1', species: 250, shiny: true, loaded: sprite(512, 512, { x: 80, y: 60, w: 340, h: 370 }, false) },
+    ];
+    const resolvers = new Map<string, (value: LoadedSprite | null) => void>();
+    const pending = new Map<string, Promise<LoadedSprite | null>>();
+    for (const item of cases) {
+      pending.set(item.key, new Promise<LoadedSprite | null>((resolve) => { resolvers.set(item.key, resolve); }));
+    }
+    art.loadArt.mockImplementation((id, shiny) => pending.get(`${id}:${shiny ? 1 : 0}`) ?? Promise.resolve(null));
+
+    const mounted = mountReactiveTarget(box);
+    // 快速往返序列：151:0 → 250:0 → 151:1 → 151:0 → 250:1 → 151:0（151:0 多次进出均在兑现前）
+    for (const idx of [0, 2, 1, 0, 3, 0]) {
+      mounted.render({ species: cases[idx].species, shiny: cases[idx].shiny });
+    }
+    mounted.resetRerenders();
+    // 先兑现非当前激活项，再兑现当前激活项 151:0。
+    resolvers.get('250:0')!(cases[2].loaded);
+    resolvers.get('151:1')!(cases[1].loaded);
+    await flush();
+    expect(mounted.asyncRerenders).toBe(0);
+
+    resolvers.get('151:0')!(cases[0].loaded);
+    await flush();
+    const expected0 = heroLayout(box.w, p.y[0], artShape(cases[0].loaded.bounds, 68, 56, true));
+    expect(mounted.asyncRerenders).toBe(1);
+    expect(heroOf(mounted.tree).width).toBeCloseTo(expected0.size, 6);
+
+    // 切到仍未兑现的 250:1（此前已进出过一次），再兑现 250:1，也必须触发重绘。
+    mounted.render({ species: 250, shiny: true });
+    mounted.resetRerenders();
+    resolvers.get('250:1')!(cases[3].loaded);
+    await flush();
+    const expected3 = heroLayout(box.w, p.y[0], artShape(cases[3].loaded.bounds, 512, 512, false));
+    expect(mounted.asyncRerenders).toBe(1);
+    expect(heroOf(mounted.tree).width).toBeCloseTo(expected3.size, 6);
+
+    // 全部已缓存后再遍历切换，均不应触发额外异步重绘。
+    for (const item of cases) {
+      mounted.render({ species: item.species, shiny: item.shiny });
+      mounted.resetRerenders();
+      await flush();
+      expect(mounted.asyncRerenders, item.key).toBe(0);
     }
     mounted.unmount();
   });
