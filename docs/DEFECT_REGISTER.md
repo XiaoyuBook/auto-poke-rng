@@ -6,7 +6,7 @@
 
 ## 当前离线状态
 
-[稳定性专项验收](records/STABILITY_VALIDATION.md)在候选 `7a9f694` 记录 415 项，其中历史 190 项、专项 225 项，405 项离线关闭、10 项 P2 暂缓。候选之后另登记并离线关闭 X85（测试工具）、X86（日志设置）、X87（Delay 样本）、X88（运行停止事件）、X89（日志保留文案）、X90（WGC 下载中关闭窗口）、X91（编辑原帧）、X92（眼睛快照）、X96（重连归中）、X97（测种配置弹窗）、X98（失败原因文字）、X99（帧数缩写）、X100（帧号标注）、X101（停机后立即再启动）。截至 12-17 共 423 项，413 项离线关闭，9 项按契约变更结案，1 项 P2 暂缓。P0、P1 没有已确认且仍未关闭的条目。硬件列有编号的 321 项仍按实机操作单复测。
+[稳定性专项验收](records/STABILITY_VALIDATION.md)在候选 `7a9f694` 记录 415 项，其中历史 190 项、专项 225 项，405 项离线关闭、10 项 P2 暂缓。候选之后另登记并离线关闭 X85（测试工具）、X86（日志设置）、X87（Delay 样本）、X88（运行停止事件）、X89（日志保留文案）、X90（WGC 下载中关闭窗口）、X91（编辑原帧）、X92（眼睛快照）、X96（重连归中）、X97（测种配置弹窗）、X98（失败原因文字）、X99（帧数缩写）、X100（帧号标注）、X102（停机后立即再启动）。截至 12-17 共 423 项，413 项离线关闭，9 项按契约变更结案，1 项 P2 暂缓。P0、P1 没有已确认且仍未关闭的条目。硬件列有编号的 321 项仍按实机操作单复测。
 
 [X56d、i、j、k、l、m、n、o、p](#x56-自定义过帧脚本的兼容边界) 的 9 项历史误拒按 SPEC-05 契约变更结案。X56a～c、e～h 保留原位曾获支持的修复记录，现也要求前移常量声明。仍暂缓的 [X77](records/STABILITY_VALIDATION.md#x77-同步搜索的去重内存) 是双表全命中时去重集合占用随可达键数量增长。X74 已查明归档参考值回绕，游戏实际体型仍待确认。R02 等已撤回或不成立的结论见下文，不计入总数。
 
@@ -301,7 +301,7 @@ X 的首次复核日期为 12-14，跨日复核另注。无另注时基于 `8290
 |X98|界面文字审查 12-26 / 06、10 / P3|测种求解失败时停机报告写着「眨眼求解失败：Inconsistent」，视频断流、保活时手柄被占用等也直接显示内部英文名或错误码。底层错误的说明沿用调试写法，经上层拼接后原样上屏|旧 ≤8703e40b|离线关闭。底层错误逐一写明中文原因，机器可读代码仍由 `code` 携带。[`every_failure_reason_is_readable_and_distinct_chinese_text`](../crates/core_scenarios/tests/player_text.rs#L123) 逐一检查各层错误，`reasons_stay_readable_after_each_layer_wraps_them` 检查上层拼接后的说明，`the_check_itself_rejects_codes_and_debug_output` 确认旧文案会被拦下|随桌面版待验|
 |X99|界面文字审查 12-26 / P3|搜索上限填 123,456 时清单写「12.35 万帧」，填 10 亿写「100000 万帧」。缩写时四舍五入，且只有「万」一档|回 ec175852|离线关闭。能写尽时才用万、亿，否则写全。[帧数写成万或亿后读回来分毫不差](../frontend/src/lib/format.test.ts)含两份原始反例|随桌面版待验|
 |X100|小窗口走查 12-27 / P3|窗口 1000×620、当前 Adv 1,234,567 时，等待画面里排队的帧号相互叠字。标注只看球的大小，不看文字宽度|回 ddd5c1a3|离线关闭。写不下时只留近处的帧号，眼前这一帧始终显示。[排队的帧号互不重叠](../frontend/src/ui/beads.test.ts)修复前首例即失败|随桌面版待验|
-|X101|议题 #23，12-27 `fccbf744` 的 Windows CI / LOCK / P2|任务 A 停止，收到 `run.stopped` 后立即 `hunt.start`，偶发 `RUN_BUSY`“自动任务仍在运行或收尾”。终态发布时手柄预留和运行槽已释放，运行登记却要等工作线程返回后才清空，启动入口据此误拒|旧 e9cba5a2|离线关闭。发布 `run.stopped` 与交还登记持同一把锁，旧线程收尾只清自己的登记。[`run_stopped_admits_the_next_start_before_the_old_worker_exits`](../crates/bdsp_core_gateway/src/automation.rs) 让旧线程停在终态之后，修复前必现|—|
+|X102|议题 #23，12-27 `fccbf744` 的 Windows CI / LOCK / P2|任务 A 停止，收到 `run.stopped` 后立即 `hunt.start`，偶发 `RUN_BUSY`“自动任务仍在运行或收尾”。终态发布时手柄预留和运行槽已释放，运行登记却要等工作线程返回后才清空，启动入口据此误拒|旧 e9cba5a2|离线关闭。发布 `run.stopped` 与交还登记持同一把锁，旧线程收尾只清自己的登记。[`run_stopped_admits_the_next_start_before_the_old_worker_exits`](../crates/bdsp_core_gateway/src/automation.rs) 让旧线程停在终态之后，修复前必现|—|
 |G1|复审 F3 / 27 / P2|连续切换 OCR、搜图和 OCR 时，空闲页的结束回执晚于新页建会话，第三个会话淘汰仍有在途命令的最旧会话|复审 `review-fix.md`|离线关闭。空闲旧会话的 `endFrameEdit` 回执串入同窗建会话链，在途旧会话继续独立保留。[G1：空闲旧会话结束回执先于新会话，在途旧会话不阻塞首帧](../frontend/src/pages/frame-lease.test.ts)与 `third_same_window_session_evicts_the_oldest_session` 覆盖|—|
 |G2|复审 F4 / 27 / P2|`beginFrameEdit` 建立失败和 `endFrameEdit` 结束失败共用异常处理，非白名单 begin 错误误报结束失败|复审 `review-fix.md`|离线关闭。未建立会话时不发送结束请求也不提示，结束请求自身失败仍提示。[F4：beginFrameEdit 成功但 endFrameEdit 失败时提示结束失败](../frontend/src/desktop/live-preview.test.ts)覆盖错误源|—|
 |G3|复审 F1 / 15 / P2|快照释放回归只发布一帧，最新帧路径可掩盖定格槽已被错误释放|复审 `review-fix.md`|离线关闭。静帧 42 推进到 43 后检查定格协议和最终释放。[late_snapshot_release_cannot_release_replaced_snapshot](../crates/bdsp_core_gateway/src/devices/retention_tests.rs)与 `pinned_snapshot_remains_available_after_latest_advances` 覆盖|—|
