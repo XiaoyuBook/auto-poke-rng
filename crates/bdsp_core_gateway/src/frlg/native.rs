@@ -839,12 +839,22 @@ fn a_failed_release_is_reported_even_when_stopped() {
 // 用真实的总线、手柄和文件写入跑完一个虚拟场景，返回含结束原因的逐条记录。
 #[cfg(test)]
 fn play(dir: &Path, case: super::sim::game::Case) -> super::sim::game::World {
+    let mut summary = super::sample_summary();
+    summary.game = "fr_nx2".into();
+    play_target(dir, case, summary)
+}
+
+// 同 play，目标的版本、方法、类别和物种由调用方给出，Seed 与帧数取自场景。
+#[cfg(test)]
+fn play_target(
+    dir: &Path,
+    case: super::sim::game::Case,
+    mut summary: frlg_automation::project::PlanSummary,
+) -> super::sim::game::World {
     use super::sim::{self, game};
     let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
     options.clock = Some(Arc::new(sim::SimClock));
     let gateway = CoreGateway::new(options).unwrap();
-    let mut summary = super::sample_summary();
-    summary.game = "fr_nx2".into();
     summary.seed = case.seed.into();
     summary.seed_mode = case.seed_mode;
     summary.advances = case.advances;
@@ -917,6 +927,67 @@ fn flow_matches_the_recorded_baseline() {
             let saved = fs::read(dir.path().join(folder).join(name)).unwrap();
             let saved: Value = serde_json::from_slice(&saved).unwrap();
             assert_eq!(saved, serde_json::from_str::<Value>(value).unwrap());
+        }
+    }
+}
+
+// #39：领取类整条流程经过真实网关。普通个体照常写结果，出闪后不按截图键，没领到时不反查。
+#[test]
+fn a_gift_runs_through_the_gateway() {
+    use super::sim::game::{self, Encounter, Ending, Talk};
+    let eevee = Encounter {
+        species: 133,
+        nature: 0,
+        gender: 0,
+        level: 25,
+        // 六项个体值都是 15 的伊布，25 级，性格无修正。
+        stats: [66, 36, 33, 31, 41, 36],
+        ending: Ending::Caught,
+        grown: &[],
+    };
+    for (shiny, refused) in [(false, false), (true, false), (false, true)] {
+        let mut case = game::cases().remove(0);
+        case.record = true;
+        case.setup.summary_cursor = 0;
+        case.setup.encounters = vec![Encounter {
+            ending: if shiny {
+                Ending::SummaryShiny
+            } else {
+                Ending::Caught
+            },
+            ..eevee
+        }];
+        case.setup.talk = Some(Talk {
+            keys: vec!["A".into(), "B".into()],
+            trigger: 0,
+            last: Encounter { level: 26, ..eevee },
+            refused,
+        });
+        let mut summary = super::sample_summary();
+        summary.game = "fr_nx2".into();
+        summary.method = "Static 1".into();
+        summary.category = "Gift".into();
+        summary.location = String::new();
+        summary.species_id = 133;
+        let dir = tempfile::tempdir().unwrap();
+        let world = play_target(dir.path(), case, summary);
+        let count = |text: &str| {
+            let rows = world.trace.iter().filter(|(_, row)| row.contains(text));
+            rows.count()
+        };
+        assert_eq!(count("按下 CAPTURE"), 0);
+        assert_eq!(count("在能力页检测到闪光"), usize::from(shiny));
+        // 停机原因在日志和结束原因里各有一次。
+        assert_eq!(count("请确认已领到宝可梦") > 0, refused);
+        let ordinary = !shiny && !refused;
+        // 只有普通个体翻到能力页并写结果。
+        assert_eq!(count("按下 RIGHT"), usize::from(ordinary));
+        assert_eq!(dir.path().join("result.json").exists(), ordinary);
+        if ordinary {
+            let saved = fs::read(dir.path().join("result.json")).unwrap();
+            let saved: Value = serde_json::from_slice(&saved).unwrap();
+            assert_eq!((&saved["species"], &saved["level"]), (&json!(133), &json!(25)));
+            assert_eq!(saved["encounterNameMs"], Value::Null);
         }
     }
 }

@@ -331,7 +331,7 @@ fn every_gift_matches_the_script_reference() {
     }
 }
 
-// SPEC-FRLG / #39：能力页判出闪光就停机，之后没有任何按键，开了录像也不按截图键。
+// #39：能力页判出闪光就停机，之后没有任何按键，开了录像也不按截图键。
 #[test]
 fn a_shiny_on_the_stats_page_stops_without_another_key() {
     for index in 0..TARGETS.len() {
@@ -533,11 +533,11 @@ fn a_swallowed_key_stops_the_run() {
 // 对话走完却没给宝可梦（代币不足、已经领过），和对着伊布的触发键被吞、人还在地图上，都走这里。
 #[test]
 fn another_party_member_is_never_used() {
-    for index in 0..TARGETS.len() {
+    for (index, target) in TARGETS.iter().enumerate() {
         for mode in ["单轮", "复测一次", "连续校准"] {
             for swallowed in [false, true] {
                 // 只有伊布在第一键就触发，吞掉它才会留在地图上。
-                if swallowed && TARGETS[index].0 != 133 {
+                if swallowed && target.0 != 133 {
                     continue;
                 }
                 let (mut case, _) = scene(index, false);

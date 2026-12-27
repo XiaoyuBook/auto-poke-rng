@@ -328,6 +328,7 @@ fn number(stat: &str, score: impl Fn(&str) -> Result<i32, String>) -> Result<Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+    use frlg_automation::flow::Target;
 
     fn imported_reader() -> Reader {
         // Issue #10 P2：直接使用内置识图库，不依赖 FRLG_SCRIPT_PACKAGE 或外部导入。
@@ -346,6 +347,27 @@ mod tests {
             let reader = Reader::load(&images, route).unwrap();
             for label in LABELS {
                 assert!(reader.labels.contains_key(label), "{label}");
+            }
+            // 战斗里可能遇到该地点的任何一种，普通、闪光和名字的每一位都要载入。
+            for (id, sprite) in &reader.sprites {
+                let names = frlg_automation::builtin_images::species_name_labels(*id).unwrap();
+                for label in names
+                    .into_iter()
+                    .chain([sprite.clone(), format!("{sprite}_闪")])
+                {
+                    assert!(reader.labels.contains_key(&label), "{label}");
+                }
+            }
+            match route.target {
+                Target::Wild {
+                    location, category, ..
+                } => {
+                    let species = data::encounter_species(location, category, route.game);
+                    assert!(!species.is_empty(), "{location}");
+                    assert!(reader.sprites.keys().eq(&species), "{location}");
+                }
+                // 没有战斗，不需要精灵图。
+                Target::Gift { species, .. } => assert!(reader.sprites.is_empty(), "{species}"),
             }
         }
     }

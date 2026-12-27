@@ -596,7 +596,7 @@ impl Flow<'_> {
                 let Some(header) = port.header(species[0])? else {
                     return Ok(None);
                 };
-                // SPEC-FRLG：领取没有战斗画面可核对，没领到或送进电脑时末位是别的队员，
+                // #39：领取没有战斗画面可核对，没领到或送进电脑时末位是别的队员，
                 // 靠等级拦住，不能拿它反查、喂糖或重开。喂糖后的等级由喂糖步骤核对正好加 1。
                 if fed.is_none() && !route.target.allows(route.game, species[0], header.level) {
                     return Ok(None);

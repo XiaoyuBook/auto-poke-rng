@@ -2,7 +2,8 @@
 //!
 //! 没有战斗，领到后直接开菜单看能力页，因此只有能力页判闪。按键与等待取自 0.0.3 对照数据，
 //! 由 `tests/flow/gift.rs` 逐键逐毫秒核对。这里只有火红的目标。
-use super::{Event, Flow, Key, Kind, Need, PartySlot, Route, Target, Tv};
+use super::{Kind, Need, PartySlot, Route, Target, Tv};
+use crate::flow::{Event, Flow, Key};
 
 /// 触发后等领取提示放完的毫秒数。
 const RECEIVED_MS: u64 = 3000;
@@ -44,6 +45,8 @@ const fn gift(
         offset,
         party: PartySlot::Last,
         needs,
+        // 站位只差面向哪里，能照准备项摆好，留给实机验收确认。
+        blocked: None,
     }
 }
 
@@ -112,12 +115,18 @@ macro_rules! prize {
     };
 }
 
-pub(super) const OMANYTE: Route = fossil!(138, "贝壳化石");
-pub(super) const KABUTO: Route = fossil!(140, "甲壳化石");
-pub(super) const AERODACTYL: Route = fossil!(142, "秘密琥珀");
-pub(super) const HITMONLEE: Route = dojo!(106, "飞腿郎");
-pub(super) const HITMONCHAN: Route = dojo!(107, "快拳郎");
-pub(super) const MAGIKARP: Route = gift(
+/// 火红的领取类定点。
+pub(super) const ROUTES: &[Route] = &[
+    OMANYTE, KABUTO, AERODACTYL, HITMONLEE, HITMONCHAN, MAGIKARP, LAPRAS, EEVEE, ABRA, CLEFAIRY,
+    DRATINI, SCYTHER, PORYGON,
+];
+
+const OMANYTE: Route = fossil!(138, "贝壳化石");
+const KABUTO: Route = fossil!(140, "甲壳化石");
+const AERODACTYL: Route = fossil!(142, "秘密琥珀");
+const HITMONLEE: Route = dojo!(106, "飞腿郎");
+const HITMONCHAN: Route = dojo!(107, "快拳郎");
+const MAGIKARP: Route = gift(
     "Gift",
     (129, 5),
     161,
@@ -127,7 +136,7 @@ pub(super) const MAGIKARP: Route = gift(
         "至少带 500 元，还没有买过"
     ),
 );
-pub(super) const LAPRAS: Route = Route {
+const LAPRAS: Route = Route {
     kind: Kind::Gift { after: LAPRAS_TALK },
     ..gift(
         "Gift",
@@ -140,7 +149,7 @@ pub(super) const LAPRAS: Route = Route {
         ),
     )
 };
-pub(super) const EEVEE: Route = gift(
+const EEVEE: Route = gift(
     "Gift",
     (133, 25),
     169,
@@ -148,18 +157,18 @@ pub(super) const EEVEE: Route = gift(
     |_| Ok(()),
     needs!("玉虹公寓顶楼房间里的精灵球", "还没有领取"),
 );
-pub(super) const ABRA: Route = prize!(63, 9, 180, &[]);
-pub(super) const CLEFAIRY: Route = prize!(35, 8, 500, &[(Key::Down, 500)]);
+const ABRA: Route = prize!(63, 9, 180, &[]);
+const CLEFAIRY: Route = prize!(35, 8, 500, &[(Key::Down, 500)]);
 // 迷你龙与飞天螳螂的行号只适用于火红，叶绿的排列不同。
-pub(super) const DRATINI: Route = prize!(147, 18, 2800, &[(Key::Down, 500), (Key::Down, 500)]);
-pub(super) const SCYTHER: Route = prize!(
+const DRATINI: Route = prize!(147, 18, 2800, &[(Key::Down, 500), (Key::Down, 500)]);
+const SCYTHER: Route = prize!(
     123,
     25,
     5500,
     &[(Key::Down, 500), (Key::Down, 500), (Key::Down, 500)]
 );
 // 上移一行到末行的「不换」，再上移一行是多边兽。
-pub(super) const PORYGON: Route = prize!(137, 26, 9999, &[(Key::Up, 500), (Key::Up, 500)]);
+const PORYGON: Route = prize!(137, 26, 9999, &[(Key::Up, 500), (Key::Up, 500)]);
 
 impl Flow<'_> {
     fn taps(&mut self, keys: &[(Key, u64)]) -> Result<(), String> {
@@ -170,15 +179,15 @@ impl Flow<'_> {
     /// 按下触发键之后等领取提示，关掉余下的对话回到地图。
     ///
     /// 这里不看画面：紧接着按 X 看到主菜单就是确认，对话没有关完时照常超时停机。
-    pub(super) fn receive(&mut self, after: &[(Key, u64)]) -> Result<(), String> {
+    pub(in crate::flow) fn receive(&mut self, after: &[(Key, u64)]) -> Result<(), String> {
         self.say("已领取，等待对话结束");
         self.wait(RECEIVED_MS)?;
         self.taps(after)
     }
 
-    // SPEC-FRLG / #39：领取类目标只靠能力页判闪，判出后不再按任何键，截图键也不例外。
+    // #39：领取类目标只靠能力页判闪，判出后不再按任何键，截图键也不例外。
     // 玩家开了录像时写明没有录，避免以为已经保存。
-    pub(super) fn keep_gift(&mut self) {
+    pub(in crate::flow) fn keep_gift(&mut self) {
         if self.job.record {
             self.port.log(Event::Warning(
                 "领取类目标出闪后不再按任何键，没有自动录像，请自行保存",

@@ -12,7 +12,6 @@ use frlg_rng::{data, pokemon::shiny};
 use serde_json::{Value, json};
 use std::time::Duration;
 
-mod gift;
 mod port;
 mod routes;
 mod steps;

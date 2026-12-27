@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import native from '../../../crates/bdsp_core_gateway/src/frlg/native.rs?raw';
 import flow from '../../../crates/frlg_automation/src/flow.rs?raw';
-import gift from '../../../crates/frlg_automation/src/flow/gift.rs?raw';
+import gift from '../../../crates/frlg_automation/src/flow/routes/gift.rs?raw';
 import steps from '../../../crates/frlg_automation/src/flow/steps.rs?raw';
 import type { LogEntry } from '../contract/types';
 import { frlgSay } from './frlg-words';
