@@ -20,6 +20,7 @@ pub mod builtin_images;
 pub mod grass;
 pub mod initialization;
 pub mod json;
+pub mod map_reference;
 pub mod project;
 pub mod scan;
 pub mod sound;
