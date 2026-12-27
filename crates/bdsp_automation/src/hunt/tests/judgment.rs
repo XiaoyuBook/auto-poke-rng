@@ -1235,3 +1235,65 @@ fn spec07_ordinary_miss_with_judgment_enabled_is_not_an_unknown_result() {
     });
     assert_eq!(missed.count(), 1);
 }
+
+#[test]
+fn spec07_stop_and_finish_in_one_poll_without_a_key_counts_as_missed() {
+    // SPEC-07/12：叫停可以落在脚本的最后一次轮询内，脚本随即正常结束，不再经过叫停分支。
+    // 做首键复核的脚本此时仍没有落键，须按错过返回，交由判闪结论区分；没有叫停时仍按完成处理。
+    struct StopOnPrint(Sink, Option<arbiter::CancelToken>);
+    impl crate::ports::AutomationSink for StopOnPrint {
+        fn on_event(&self, event: WorkflowEvent) {
+            self.0.on_event(event);
+        }
+        fn on_log(
+            &self,
+            _: Phase,
+            _: &'static str,
+            _: Option<&RoundKey>,
+            _: crate::ports::AutomationLogLevel,
+            _: String,
+        ) {
+        }
+        fn on_script_output(
+            &self,
+            _: bool,
+            _: &str,
+            _: &ecs_runtime::ScriptLocation,
+            _: Option<&RoundKey>,
+        ) {
+            if let Some(stop) = &self.1 {
+                stop.cancel();
+            }
+        }
+    }
+    for (stops, checked) in [(true, true), (true, false), (false, true)] {
+        let h = Harness::new();
+        let sleep = |duration, _: &arbiter::CancelToken| {
+            h.now.advance_by(duration);
+        };
+        let stop = h.permit.cancel_token().child_token();
+        let sink = StopOnPrint(Sink::default(), stops.then(|| stop.clone()));
+        let mut ctx = h.context(&sleep);
+        ctx.sink = &sink;
+        let before = h.transport.reports().len();
+        let mut check = |_: &ecs_runtime::ScriptLocation| Ok(None);
+        let result = FrozenScript::compile(&ScriptBundle::standalone("撞闪.ecs", "PRINT '叫停'"))
+            .unwrap()
+            .run_hunt_hit(
+                &ctx,
+                None,
+                checked.then_some(&mut check as &mut crate::scripts::FirstInputCheck<'_>),
+                None,
+                (None, None),
+                &stop,
+            );
+        assert_eq!(stop.is_cancelled(), stops);
+        if stops && checked {
+            assert_eq!(result.unwrap_err().code, StopCode::MissedTrigger);
+            assert_eq!(h.transport.reports().len(), before);
+        } else {
+            result.unwrap();
+        }
+        assert!(!h.controller.output().lease_active);
+    }
+}
