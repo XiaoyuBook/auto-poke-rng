@@ -49,6 +49,8 @@ impl LeaseGamepadSink {
 
     /// 为首条报文附上写出前复核，由串口线程在写出前执行，只用一次。
     /// 复核未通过时 `apply` 返回 `MISSED_TRIGGER`，此后不再写出任何报文，终态静默释放租约。
+    /// 只能用于刚以中立状态接管、尚未写出报文的租约。已有按住的键时静默释放会报
+    /// `CONTROLLER_BUSY`，归中要等租约析构补发。
     pub fn set_first_write_check(&mut self, check: Option<WriteCheck>) {
         self.first_write_check = check;
     }

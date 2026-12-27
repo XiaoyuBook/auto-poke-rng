@@ -397,3 +397,43 @@ fn stale_controller_cannot_emit_or_release_new_generations_lease() {
     assert!(port.output().lease_active);
     assert_eq!(new_mock.writes(), baseline);
 }
+
+#[test]
+fn spec08_withheld_tap_writes_neither_press_nor_release() {
+    use bdsp_actions::timing::{ActionContext, ActionError, ClockFns};
+    use std::{sync::Mutex, time::Duration};
+
+    // SPEC-08/LOCK：写出前复核被拒时按下没有写出，也不能补写松开；租约保持中立可静默交还。
+    // 通过时与普通点按一致，按下和松开各一次并保持约定时长。
+    for pass in [false, true] {
+        let (port, mock) = connected();
+        let lease = port.acquire().unwrap();
+        let before = mock.reports().len();
+        let slept = Mutex::new(Duration::ZERO);
+        let clock = ClockFns {
+            now_ms: || slept.lock().unwrap().as_millis() as u64,
+            sleep: |duration| *slept.lock().unwrap() += duration,
+        };
+        let running = || false;
+        let pressed = report(&[SwitchButton::A], StickPos::CENTER);
+        let result = ActionContext::new(&clock, &running).tap_report_checked(
+            &lease,
+            pressed.clone(),
+            50,
+            Box::new(move || pass),
+        );
+        if pass {
+            result.unwrap();
+            assert_eq!(mock.reports()[before..], [pressed, SwitchReport::NEUTRAL]);
+            assert_eq!(*slept.lock().unwrap(), Duration::from_millis(50));
+        } else {
+            assert_eq!(
+                result,
+                Err(ActionError::Controller(ControllerError::Withheld))
+            );
+            assert_eq!(mock.reports().len(), before);
+        }
+        lease.release_neutral().unwrap();
+        assert!(!port.output().lease_active);
+    }
+}

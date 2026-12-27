@@ -60,6 +60,8 @@ enum Case {
     CancelSelection,
     SingleStaleBalls,
     VideoOutage,
+    HandoffInFrame,
+    HandoffPastFrame,
 }
 
 struct FixtureDir(PathBuf);
@@ -217,6 +219,8 @@ struct Timeline {
     first_us: u64,
     second_us: u64,
     select_us: u64,
+    /// 选择帧之后首个推进事件的微秒，此刻起已不是选择帧。
+    select_ends_us: u64,
 }
 
 impl Timeline {
@@ -259,6 +263,7 @@ impl Timeline {
             first_us,
             second_us,
             select_us,
+            select_ends_us: (next[0].min(next[1]) * 1_000_000.0).ceil() as u64,
         }
     }
 }
@@ -280,11 +285,20 @@ struct ReplayClock {
     case: Case,
     preparation_elapsed_us: u64,
     waiting_for_result: std::sync::atomic::AtomicBool,
+    /// 串口线程下次读钟前要走到的微秒，零为不停顿。进入确认阶段时装填，只作用于选球首键。
+    handoff_until_us: std::sync::atomic::AtomicU64,
     drive: Mutex<Option<Drive>>,
 }
 
 impl ReplayClock {
     fn read(&self, millis: bool) -> u64 {
+        if thread::current().name() == Some("easycon-serial") {
+            // SPEC-08：固定“运行线程复核通过后、串口线程写出前被抢占”的交错。
+            let until = self
+                .handoff_until_us
+                .swap(0, std::sync::atomic::Ordering::Relaxed);
+            assert!(until == 0 || self.time.advance_to_us(until));
+        }
         // 仅自动化线程驱动时间。观察线程只读同一时钟，阶段跳点与真实串口写入同序。
         if thread::current().name() == Some("automation-run") {
             let mut guard = self.drive.lock().unwrap();
@@ -337,6 +351,16 @@ impl ReplayClock {
                                 assert!(Instant::now() < deadline, "托管倒计时未收到断流故障");
                                 thread::sleep(Duration::from_millis(10));
                             }
+                        }
+                        if d.phase == CONFIRM
+                            && let Some(until) = timeline.and_then(|t| match self.case {
+                                Case::HandoffInFrame => Some(t.select_ends_us - 1),
+                                Case::HandoffPastFrame => Some(t.select_ends_us),
+                                _ => None,
+                            })
+                        {
+                            self.handoff_until_us
+                                .store(until, std::sync::atomic::Ordering::Relaxed);
                         }
                         if let Some(jump) = jump {
                             assert!(
@@ -450,6 +474,7 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
         case,
         preparation_elapsed_us,
         waiting_for_result: Default::default(),
+        handoff_until_us: Default::default(),
         drive: Mutex::new(None),
     });
     let mut options = GatewayOptions::new(dir.0.join("config"), dir.0.join("scripts"));
@@ -480,6 +505,11 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
     core.controller_port()
         .connect_with("COM19", Box::new(transport.clone()))
         .unwrap();
+    // 每条报告写出的微秒，下标从已有报告数起算。读钟发生在串口线程，未复核的写出同样会走过停顿。
+    let first_logged = transport.reports().len();
+    let written_us = Arc::new(Mutex::new(Vec::new()));
+    let (log, log_clock) = (written_us.clone(), clock.clone());
+    transport.observe_reports(move |_| log.lock().unwrap().push(log_clock.now_us()));
     if case == Case::VideoOutage {
         let generation = core.frame_hub().generation();
         let source = SyntheticSource::color_bars(
@@ -664,6 +694,30 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
             // SPEC-11/12：选球时并发监听，回放未提供判闪文本，必须按未知停机。
             assert_eq!(terminal["report"]["code"], "starterUnknown", "{terminal}");
         }
+        Case::HandoffInFrame => {
+            // SPEC-08：选择帧的最后一微秒仍须照常确认，写出前复核不能提前拒绝。
+            let confirm = stage(CONFIRM).2;
+            assert_eq!(pressed(confirm, raw.len()), [a.clone(), up, a]);
+            assert_eq!(
+                written_us.lock().unwrap()[confirm - first_logged],
+                timeline.select_ends_us - 1
+            );
+        }
+        Case::HandoffPastFrame => {
+            // SPEC-08：复核通过后、写出前跨过选择帧，与准备阶段迟到同样按错过时机结束，不发确认键。
+            assert_eq!(terminal["report"]["code"], "missedTrigger", "{terminal}");
+            assert!(
+                terminal["report"]["detail"]
+                    .as_str()
+                    .unwrap()
+                    .contains("已错过选择帧"),
+                "{terminal}"
+            );
+            assert!(seen.iter().any(|e| e["type"] == "round.updated"
+                && e["summary"]["runId"] == start["runId"]
+                && e["summary"]["outcome"] == "starterMissed"));
+            assert!(pressed(stage(CONFIRM).2, raw.len()).is_empty());
+        }
         Case::CancelSelection => {
             // SPEC-08/LOCK：光标已定位，取消后不得再发第一个确认 A 或进入判闪。
             assert_eq!(terminal["report"]["code"], "userStopped", "{terminal}");
@@ -753,6 +807,14 @@ fn managed_starter_skips_when_countdown_is_over_150_ms_late() {
 #[test]
 fn managed_starter_skips_when_cursor_reaches_selection_frame() {
     run(Case::LateCursor, 0, 390);
+}
+
+#[test]
+fn managed_starter_never_confirms_past_the_selection_frame() {
+    for species in [387, 390, 393] {
+        run(Case::HandoffInFrame, 0, species);
+        run(Case::HandoffPastFrame, 0, species);
+    }
 }
 
 #[test]

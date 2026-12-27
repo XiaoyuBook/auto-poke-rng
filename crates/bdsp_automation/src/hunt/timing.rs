@@ -4,7 +4,6 @@ use crate::{
     preflight::uses_teleport_slot,
     scripts::FrozenScript,
 };
-use bdsp_actions::controller_port::WriteCheck;
 #[cfg(test)]
 use bdsp_ledger::RoundFrozen;
 use bdsp_ledger::{Phase, Progress, StopCode};
@@ -12,7 +11,6 @@ use bdsp_rng::{
     blink::{AdvanceMode, TRACKING_PERIOD_SEC, TimelineClock, project_adv, time_to_adv_sec},
     prng::Xorshift128,
 };
-use std::sync::Arc;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum AdvanceRecovery {
@@ -143,8 +141,12 @@ impl HuntRound<'_, '_, '_> {
     ) -> Result<bool, WorkflowFailure> {
         let script = self.get_script("shiny")?.clone();
         let now = self.ctx.now_sec();
-        let current = project_adv(&position.anchor, now)
-            .ok_or_else(|| WorkflowFailure::script("无法推算撞闪时刻"))?;
+        let mut timeline = TimelineClock::new(&position.anchor);
+        let current = match &mut timeline {
+            Some(clock) => clock.project(now),
+            None => project_adv(&position.anchor, now),
+        }
+        .ok_or_else(|| WorkflowFailure::script("无法推算撞闪时刻"))?;
         let Some(remaining) = selection.trigger.checked_sub(current) else {
             return Ok(false);
         };
@@ -152,14 +154,15 @@ impl HuntRound<'_, '_, '_> {
         let mut flash_frames = None;
         let mut latest_start = selection.trigger;
         // SPEC-07/25：触发帧结束即下一帧开始的时刻。复核在运行线程，写出在串口线程，交接时被抢占
-        // 就可能跨帧，因此串口线程写出前还要对照同一单调时钟。Timeline 反解要重放事件，
-        // 须在等待触发帧之前算好，不能推迟首键。声明了 `_闪帧` 的脚本不按启动帧判首键，无须计算。
+        // 就可能跨帧，因此串口线程写出前还要对照同一单调时钟。Timeline 从上面推算当前帧的位置继续
+        // 推进，已在触发帧内时只看下一个事件，不从锚点重放而推迟首键；尚未到达时在等待之前算好。
+        // 声明了 `_闪帧` 的脚本不按启动帧判首键，无须计算。
         let trigger_ends_at = if timing != FinalTiming::Missed && script.script_wait_frames == 0 {
-            due_sec(
-                self.ctx,
-                &position.anchor,
-                selection.trigger.saturating_add(1),
-            )?
+            let next = selection.trigger.saturating_add(1);
+            match &mut timeline {
+                Some(clock) => clock.seek(next, || self.ctx.check())?.map(|(at, _)| at),
+                None => time_to_adv_sec(&position.anchor, next),
+            }
         } else {
             None
         };
@@ -240,11 +243,7 @@ impl HuntRound<'_, '_, '_> {
                 code: "MISSED_TRIGGER".into(),
                 message: error.message,
             })?;
-            Ok(trigger_ends_at.map(|ends_at| {
-                let clock = Arc::clone(ctx.clock);
-                // 与 `project_adv` 的线性推算同取 1 ns 容差，整帧边界上两处结论一致。
-                Box::new(move || clock.now_us() as f64 / 1_000_000.0 + 1e-9 < ends_at) as WriteCheck
-            }))
+            Ok(trigger_ends_at.map(|ends_at| ctx.write_before(ends_at)))
         };
         let first_input = checks_first_input
             .then_some(&mut before_first_input as &mut crate::scripts::FirstInputCheck<'_>);
