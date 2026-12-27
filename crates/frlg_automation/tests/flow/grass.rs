@@ -104,9 +104,10 @@ fn places_without_a_confirmed_standing_never_get_a_plan() {
                         ..Default::default()
                     };
                     let found = Plan::new(&plan, &options).err();
-                    if !route.confirmed() {
+                    if route.blocked.is_some() {
                         // 前端按原文换成自己的用语。
-                        assert_eq!(found.as_deref(), Some("待实机确认站位"), "{name}");
+                        assert_eq!(route.blocked, Some("待实机确认站位"), "{name}");
+                        assert_eq!(found.as_deref(), route.blocked, "{name}");
                     } else {
                         assert_eq!(found.is_some(), gift, "{name} {found:?}");
                     }

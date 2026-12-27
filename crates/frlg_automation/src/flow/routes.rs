@@ -8,7 +8,7 @@ use frlg_rng::{data, pokemon::EncounterType};
 
 mod grass;
 
-/// 一条路线。准备项里没有 [`Need::Standing`] 的还不能运行，见 [`Route::find`]。
+/// 一条路线。列入表里不代表能运行，见 [`Route::blocked`]。
 #[derive(Clone, Copy)]
 pub struct Route {
     /// 版本、语言和机型。
@@ -26,6 +26,9 @@ pub struct Route {
     pub party: PartySlot,
     /// 开跑前玩家要准备好的事项，不含全部路线共用的系统设置。
     pub needs: &'static [Need],
+    /// 还不能运行的原因，`None` 表示可以运行。能否运行只看这一项，不从准备项推断。
+    /// 资格检查、启动和界面都原样取用，前端按原文换成自己的用语。
+    pub blocked: Option<&'static str>,
 }
 
 #[derive(Clone, Copy)]
@@ -74,7 +77,7 @@ impl PartySlot {
 /// 开跑前准备项。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Need {
-    /// 存档时站在实测站位。只有实机确认过站位的路线才写这一项。
+    /// 存档时站在实测站位。
     Standing(&'static str),
     FreePartySlot,
     SweetScentLead,
@@ -134,27 +137,20 @@ const fn join<const N: usize>(groups: &[&[Route]]) -> [Route; N] {
 /// 路线表里没有该方案时的说明。界面按开头几个字换成自己的用语，改动须与前端对照表同步。
 const UNSUPPORTED: &str = "原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛";
 
-/// 路线表里有这个目标、但站位还没有实机确认时的说明。前端同样按原文对照。
+/// 站位还没有实机确认的路线填在 [`Route::blocked`] 里的原因，与前端对照表同步。
 const UNCONFIRMED: &str = "待实机确认站位";
 
 impl Route {
-    /// 站位是否已经实机确认。
-    pub fn confirmed(&self) -> bool {
-        self.needs
-            .iter()
-            .any(|need| matches!(need, Need::Standing(_)))
-    }
-
     /// 找出方案对应的路线。R.5：资格检查和启动准备都经过这里，不支持的方案在第一次按键之前拒绝。
     pub fn find(plan: &PlanSummary, options: &RunOptions) -> Result<&'static Self, String> {
         let route = ROUTES
             .iter()
             .find(|route| route.game == plan.game && route.target.matches(plan))
             .ok_or(UNSUPPORTED)?;
-        // SPEC-FRLG：只放行实测过的站位。对照脚本没有记录站位和朝向，离线数据再全也不能代替实机确认。
+        // SPEC-FRLG：只放行实测过的路线，离线数据再全也不能代替实机确认。
         // 改别的设置也不能让它运行，所以先于其他条件说明。
-        if !route.confirmed() {
-            return Err(UNCONFIRMED.into());
+        if let Some(reason) = route.blocked {
+            return Err(reason.into());
         }
         // 开启过神秘礼物的存档，继续菜单会多一行，尚未实录。
         if options.mystery_gift_enabled {

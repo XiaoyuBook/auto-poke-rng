@@ -721,6 +721,28 @@ fn the_route_table_is_consistent() {
     }
 }
 
+// R.3 / R.5：每一行要么写明不能运行的原因，要么能拿到方案。原因只取自 `blocked`，不改写也不另行推断。
+#[test]
+fn every_row_is_either_blocked_with_a_reason_or_gets_a_plan() {
+    for route in ROUTES {
+        let Target::Wild {
+            location, category, ..
+        } = route.target;
+        for species in frlg_rng::data::encounter_species(location, category, route.game) {
+            let mut plan = summary(&case("single"));
+            plan.game = route.game.into();
+            plan.category = category.into();
+            plan.location = location.into();
+            plan.species_id = species;
+            let refused = Plan::new(&plan, &RunOptions::default()).err();
+            assert_eq!(refused.as_deref(), route.blocked, "{location} {species}");
+        }
+        if let Some(reason) = route.blocked {
+            assert!(!reason.trim().is_empty(), "{location}");
+        }
+    }
+}
+
 fn unstable() -> LearnOutcome {
     LearnOutcome::Fallback(FallbackReason::Unstable {
         longest_stable_ms: 200,
@@ -847,28 +869,9 @@ fn walk_then_scent(flow: &mut Flow<'_>) -> Result<(), String> {
 }
 
 fn walking_job(name: &str) -> frlg_automation::flow::Job {
-    let Route { game, target, .. } = &ROUTES[0];
-    let Target::Wild {
-        location,
-        category,
-        encounter,
-        method,
-    } = *target;
     let route = Box::leak(Box::new(Route {
-        game,
-        target: Target::Wild {
-            location,
-            category,
-            encounter,
-            method,
-        },
         approach: walk_then_scent,
-        trigger: ROUTES[0].trigger,
-        kind: ROUTES[0].kind,
-        tv: ROUTES[0].tv,
-        offset: ROUTES[0].offset,
-        party: ROUTES[0].party,
-        needs: ROUTES[0].needs,
+        ..ROUTES[0]
     }));
     let case = case(name);
     let mut job = device::job(&case);
