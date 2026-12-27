@@ -1081,7 +1081,12 @@ impl CoreGateway {
             gateway.drain_automation_permit(&worker_permit);
             // SPEC-LOCK: 保活、保护和停机排空均已完成，才能允许玩家重新接管。
             drop(worker_controller);
-            gateway.automation.active.lock().unwrap().take();
+            // SPEC-LOCK：正常停机已在发布 run.stopped 时交还登记，此处兜底终态未能发布的异常路径。
+            // 只清理本次运行，期间启动的下一次任务不受旧线程影响。
+            clear_active_run(
+                &mut gateway.automation.active.lock().unwrap(),
+                worker_permit.run_id(),
+            );
             gateway.sync_activity();
         }) {
             self.drain_automation_permit(&permit);
@@ -1250,6 +1255,16 @@ impl CoreGateway {
                 .request_stop(&permit, Instant::now() + STOP_TIMEOUT);
             self.sync_activity();
         }
+    }
+}
+
+/// 交还 `run_id` 的运行登记。登记已空或属于另一次运行时不作改动。
+fn clear_active_run(active: &mut Option<(RunPermit, TaskKind)>, run_id: &str) {
+    if active
+        .as_ref()
+        .is_some_and(|(permit, _)| permit.run_id() == run_id)
+    {
+        *active = None;
     }
 }
 
@@ -1644,7 +1659,19 @@ impl AutomationSink for CoreGateway {
                 "run.preparing" | "run.started" | "run.stopping" | "run.releasing" | "run.stopped"
             )
         );
-        self.emit(wire);
+        if wire["type"] == "run.stopped" {
+            // SPEC-LOCK：玩家看到 run.stopped 即可再次启动，此时手柄预留和运行槽均已释放，
+            // 运行登记也必须同时交还，否则紧接着的启动会被误拒为 RUN_BUSY。持锁发布使两者对外
+            // 同时生效：收到事件后的启动必定看到空闲，看到空闲的一方也必定能取到该事件。
+            let mut active = self.automation.active.lock().unwrap();
+            let run_id = wire["report"]["runId"].as_str().map(str::to_owned);
+            self.emit(wire);
+            if let Some(run_id) = run_id {
+                clear_active_run(&mut active, &run_id);
+            }
+        } else {
+            self.emit(wire);
+        }
         if activity {
             self.sync_activity();
         }
@@ -2395,6 +2422,108 @@ mod tests {
         };
         let first = run(None);
         run(Some(&first));
+        core.shutdown_drain().unwrap();
+    }
+
+    #[test]
+    fn run_stopped_admits_the_next_start_before_the_old_worker_exits() {
+        use std::sync::mpsc;
+
+        // SPEC-LOCK：玩家看到 run.stopped 就可以再次启动，此时旧工作线程可能还没退出。
+        // 让旧线程停在终态事件之后，固定“新任务先启动、旧线程后收尾”的交错顺序。
+        let dir = tempfile::tempdir().unwrap();
+        let core = CoreGateway::new(crate::GatewayOptions::new(dir.path(), dir.path())).unwrap();
+        core.controller_port()
+            .connect_with(
+                "COM17",
+                Box::new(controller_port::MockEasyConTransport::new()),
+            )
+            .unwrap();
+        let events = core.subscribe_events();
+        let start = || {
+            // 与两个启动入口相同的准入顺序：先查占用，再预留手柄和运行槽。
+            core.require_idle_automation().unwrap();
+            let generation = core.automation_devices().generation;
+            let controller = core
+                .reserve_automation_controller(generation.controller)
+                .unwrap();
+            let permit = arbiter::ReadinessChecker::default()
+                .check_and_prepare(&(), &core.arbiter, StopPlan::default())
+                .admission
+                .unwrap();
+            let cancel = permit.cancel_token();
+            let config = TidConfig::default();
+            let (stop, stopping) = mpsc::channel::<()>();
+            let (exit, exiting) = mpsc::channel::<()>();
+            let receipt = core
+                .launch_automation(
+                    permit,
+                    generation,
+                    controller,
+                    RunInfo {
+                        kind: TaskKind::Tid,
+                        start_point: config.start,
+                        loop_mode: config.loop_mode,
+                        started_at: wall_ms(),
+                    },
+                    || Ok(None),
+                    move |gateway, context| {
+                        let _ = stopping.recv();
+                        gateway.automation_failed(context, WorkflowFailure::script("测试停机"));
+                        let _ = exiting.recv();
+                        Ok(())
+                    },
+                )
+                .unwrap();
+            (receipt["runId"].clone(), cancel, stop, exit)
+        };
+        let wait_stopped = |run: &Value| {
+            let deadline = Instant::now() + STOP_TIMEOUT;
+            loop {
+                let event = events
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .expect("未收到停机事件")
+                    .event;
+                if event["type"] == "run.stopped" && event["report"]["runId"] == *run {
+                    break;
+                }
+            }
+        };
+        let running_workers = || {
+            core.workers
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|w| w.thread().name() == Some("automation-run") && !w.is_finished())
+                .count()
+        };
+
+        let (first, _, stop_first, exit_first) = start();
+        stop_first.send(()).unwrap();
+        wait_stopped(&first);
+        let (second, cancel, stop_second, exit_second) = start();
+        assert_ne!(first, second);
+        assert_eq!(running_workers(), 2, "旧线程必须仍停在终态事件之后");
+
+        // 旧线程的收尾只能结算自己的登记，不能清掉或取消已经启动的新任务。
+        exit_first.send(()).unwrap();
+        let deadline = Instant::now() + STOP_TIMEOUT;
+        while running_workers() != 1 {
+            assert!(Instant::now() < deadline, "旧线程未退出");
+            std::thread::yield_now();
+        }
+        assert!(core.automation_active());
+        assert_eq!(
+            core.require_idle_automation().unwrap_err().code.as_deref(),
+            Some("RUN_BUSY")
+        );
+        assert!(!cancel.is_cancelled());
+        assert!(core.controller_port().output().automation_reserved);
+
+        stop_second.send(()).unwrap();
+        wait_stopped(&second);
+        core.require_idle_automation().unwrap();
+        exit_second.send(()).unwrap();
         core.shutdown_drain().unwrap();
     }
 }
