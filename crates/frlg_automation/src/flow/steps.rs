@@ -443,6 +443,7 @@ impl Flow<'_> {
             Kind::Battle => format!("甜甜香气推帧 {f2}，固定段实耗 {f2_ms} ms"),
             Kind::Fishing => format!("收竿推帧 {f2}，固定段实耗 {f2_ms} ms"),
             Kind::Stationary(_) => format!("定点推帧 {f2}，固定段实耗 {f2_ms} ms"),
+            Kind::Gift { .. } => format!("领取前推帧 {f2}，固定段实耗 {f2_ms} ms"),
         });
         if route.kind == Kind::Fishing
             && let Some(reason) = self.await_bite(target)?
@@ -456,25 +457,36 @@ impl Flow<'_> {
 
     fn shiny(&mut self, where_seen: &str) -> Result<(), String> {
         self.say(format!("原生校准在{where_seen}检测到闪光，保留现场"));
-        if self.job.record {
-            self.hold(Key::Capture, Hold::Pulse(1500))?;
+        match self.job.plan.route().kind {
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) if self.job.record => {
+                self.hold(Key::Capture, Hold::Pulse(1500))?
+            }
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) => {}
+            Kind::Gift { .. } => self.keep_gift(),
         }
         Ok(())
     }
 
-    // 触发之后得到个体，返回物种和遭遇耗时。遇闪时保留现场并返回 None。
+    // 触发之后得到个体，返回物种和遭遇耗时，没有战斗时没有耗时。遇闪时保留现场并返回 None。
     pub(super) fn obtain(
         &mut self,
         previous_ms: Option<u64>,
-    ) -> Result<Option<(u16, u64)>, String> {
-        match self.job.plan.route().kind {
-            Kind::Battle | Kind::Fishing | Kind::Stationary(_) => self.capture(previous_ms),
+    ) -> Result<Option<(u16, Option<u64>)>, String> {
+        let plan = &self.job.plan;
+        match plan.route().kind {
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) => Ok(self
+                .capture(previous_ms)?
+                .map(|(id, elapsed)| (id, Some(elapsed)))),
+            Kind::Gift { after } => {
+                self.receive(after)?;
+                Ok(Some((plan.target_species, None)))
+            }
         }
     }
 
     fn capture(&mut self, previous_ms: Option<u64>) -> Result<Option<(u16, u64)>, String> {
         let kind = self.job.plan.route().kind;
-        let script = kind.encounter();
+        let script = kind.encounter().ok_or("该目标没有战斗")?;
         let encounter = self.port.now();
         self.say("正在核对野生精灵与名称");
         // 三神鸟和超梦触发后先叫一声，关掉那句话才进入战斗。个体在触发键按下时已定，
@@ -502,7 +514,9 @@ impl Flow<'_> {
         self.say(match kind {
             Kind::Battle => format!("甜甜香气到野生名称出现 {elapsed} ms{delta}"),
             Kind::Fishing => format!("收竿到野生名称出现 {elapsed} ms{delta}"),
-            Kind::Stationary(_) => format!("定点到野生名称出现 {elapsed} ms{delta}"),
+            Kind::Stationary(_) | Kind::Gift { .. } => {
+                format!("定点到野生名称出现 {elapsed} ms{delta}")
+            }
         });
         let id = match battle {
             Battle::Shiny(id) => {
@@ -603,9 +617,13 @@ impl Flow<'_> {
     }
 
     pub(super) fn summary(&mut self, id: u16) -> Result<Option<Capture>, String> {
-        self.say("已回到地图，正在读取捕获个体");
         let plan = &self.job.plan;
-        self.select_menu(plan.route().kind.usual_row(plan.tv()), 1)?;
+        let (kind, tv) = (plan.route().kind, plan.tv());
+        self.say(match kind {
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) => "已回到地图，正在读取捕获个体",
+            Kind::Gift { .. } => "对话结束，正在读取领到的个体",
+        });
+        self.select_menu(kind.usual_row(tv), 1)?;
         self.read_page(&[id], None)
     }
 
@@ -624,14 +642,27 @@ impl Flow<'_> {
         self.pick_party()?;
         self.tap(Key::A, 500)?;
         self.tap(Key::A, 0)?;
+        let route = self.job.plan.route();
         let header = self
             .see(&page("summary"), 6500, |port| {
-                let Some(header) = port.header(species[0], fed.is_some())? else {
+                let Some(header) = port.header(species[0])? else {
                     return Ok(None);
                 };
+                // #39：领取没有战斗画面可核对，没领到或送进电脑时末位是别的队员，
+                // 靠等级拦住，不能拿它反查、喂糖或重开。喂糖后的等级由喂糖步骤核对正好加 1。
+                if fed.is_none() && !route.target.allows(route.game, species[0], header.level) {
+                    return Ok(None);
+                }
                 Ok(Some((port.score("出闪")? < 85).then_some(header)))
             })?
-            .ok_or("性格、等级或性别未能一致识别")?;
+            .ok_or(match route.kind {
+                Kind::Battle | Kind::Fishing | Kind::Stationary(_) => {
+                    "性格、等级或性别未能一致识别"
+                }
+                Kind::Gift { .. } => {
+                    "性格、等级或性别未能一致识别，请确认已领到宝可梦且领取前队伍有空位"
+                }
+            })?;
         let Some(header) = header else {
             self.shiny("能力页")?;
             return Ok(None);

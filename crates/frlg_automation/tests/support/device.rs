@@ -249,7 +249,7 @@ impl Port for Virtual {
         })
     }
 
-    fn header(&self, _: u16, _: bool) -> Result<Option<Header>, String> {
+    fn header(&self, _: u16) -> Result<Option<Header>, String> {
         let mon = self.world.game.mon();
         Ok((self.shown() == Scene::Info).then_some(Header {
             nature: mon.nature,

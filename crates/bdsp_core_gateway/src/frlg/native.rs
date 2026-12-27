@@ -432,10 +432,10 @@ impl Port for Device<'_> {
         self.job.reader.battle(self.view()?, || self.check())
     }
 
-    fn header(&self, species: u16, fed: bool) -> Result<Option<Header>, String> {
+    fn header(&self, species: u16) -> Result<Option<Header>, String> {
         self.job
             .reader
-            .header(self.view()?, species, fed, || self.check())
+            .header(self.view()?, species, || self.check())
     }
 
     fn stats(&self, species: u16, header: Header) -> Result<Option<[u16; 6]>, String> {
@@ -1009,11 +1009,19 @@ fn voided_rounds_never_push_out_the_recorded_ones() {
         .iter()
         .find(|route| route.target.place() == ("SuperRod", Some("Cerulean Cave 1F")))
         .unwrap();
+    // 等级和能力都合法、但各层窗口里都没有的一只，流程因此反查无解。
+    let area = frlg_rng::data::encounter("Cerulean Cave 1F", "SuperRod", "fr_nx2").unwrap();
+    let slot = area.slots.iter().max_by_key(|slot| slot.max_level).unwrap();
+    let base = frlg_rng::data::personal(slot.species, Some("fr_nx2")).stats;
+    let mon = &mut case.setup.encounters[0];
+    (mon.species, mon.level, mon.nature, mon.gender) = (slot.species, slot.max_level, 0, 0);
+    mon.stats = std::array::from_fn(|i| {
+        frlg_rng::stats::stat_value(i, base[i], 31, 0, slot.max_level, Some(0))
+    });
     let mut summary = super::sample_summary();
     summary.game = "fr_nx2".into();
     summary.category = "SuperRod".into();
-    summary.species_id =
-        frlg_rng::data::encounter_species("Cerulean Cave 1F", "SuperRod", "fr_nx2")[0];
+    summary.species_id = slot.species;
     summary.seed = case.seed.into();
     summary.seed_mode = case.seed_mode;
     summary.advances = case.advances;
@@ -1052,6 +1060,69 @@ fn voided_rounds_never_push_out_the_recorded_ones() {
         assert!(keys["timing"].is_object());
     }
     assert_eq!(fs::read_dir(dir.path().join("rounds")).unwrap().count(), 2);
+}
+
+// #39：领取类整条流程经过真实网关。普通个体照常写结果，出闪后不按截图键，没领到时不反查。
+#[test]
+fn a_gift_runs_through_the_gateway() {
+    use super::sim::game::{self, Encounter, Ending, Talk};
+    let eevee = Encounter {
+        species: 133,
+        nature: 0,
+        gender: 0,
+        level: 25,
+        // 六项个体值都是 15 的伊布，25 级，性格无修正。
+        stats: [66, 36, 33, 31, 41, 36],
+        ending: Ending::Caught,
+        grown: &[],
+    };
+    for (shiny, refused) in [(false, false), (true, false), (false, true)] {
+        let mut case = game::cases().remove(0);
+        case.record = true;
+        case.setup.summary_cursor = 0;
+        case.setup.encounters = vec![Encounter {
+            ending: if shiny {
+                Ending::SummaryShiny
+            } else {
+                Ending::Caught
+            },
+            ..eevee
+        }];
+        case.setup.talk = Some(Talk {
+            keys: vec!["A".into(), "B".into()],
+            trigger: 0,
+            last: Encounter { level: 26, ..eevee },
+            refused,
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let world = play_target(dir.path(), case, Interrupt::None, |plan| {
+            plan.method = "Static 1".into();
+            plan.category = "Gift".into();
+            plan.location = String::new();
+            plan.species_id = 133;
+        });
+        let count = |text: &str| {
+            let rows = world.trace.iter().filter(|(_, row)| row.contains(text));
+            rows.count()
+        };
+        assert_eq!(count("按下 CAPTURE"), 0);
+        assert_eq!(count("在能力页检测到闪光"), usize::from(shiny));
+        // 停机原因在日志和结束原因里各有一次。
+        assert_eq!(count("请确认已领到宝可梦") > 0, refused);
+        let ordinary = !shiny && !refused;
+        // 只有普通个体翻到能力页并写结果。
+        assert_eq!(count("按下 RIGHT"), usize::from(ordinary));
+        assert_eq!(dir.path().join("result.json").exists(), ordinary);
+        if ordinary {
+            let saved = fs::read(dir.path().join("result.json")).unwrap();
+            let saved: Value = serde_json::from_slice(&saved).unwrap();
+            assert_eq!(
+                (&saved["species"], &saved["level"]),
+                (&json!(133), &json!(25))
+            );
+            assert_eq!(saved["encounterNameMs"], Value::Null);
+        }
+    }
 }
 
 // SPEC-FRLG：喂糖经过真实网关时，方向键、每颗糖后的截图和本轮结果都照常写出。

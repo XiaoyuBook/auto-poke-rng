@@ -113,7 +113,8 @@ struct Trial {
     read: Capture,
     baseline: (Measurement, i32),
     actual: (Measurement, i32),
-    encounter_ms: u64,
+    /// 触发到认出野生名称的毫秒数，没有战斗时为 `None`。
+    encounter_ms: Option<u64>,
     previous_ms: Option<u64>,
 }
 
@@ -198,7 +199,7 @@ impl Flow<'_> {
             else {
                 break;
             };
-            previous_ms = Some(encounter_ms);
+            previous_ms = encounter_ms;
             if !job.mode.restart(self.round, next != timing) {
                 break;
             }
