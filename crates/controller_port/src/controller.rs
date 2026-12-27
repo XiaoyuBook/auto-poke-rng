@@ -83,6 +83,10 @@ impl ControllerOutputSubscription {
     }
 }
 
+/// 报告写出前在串口线程执行一次的复核，返回 `false` 时不写任何字节。
+/// 复核时不持有仲裁锁，应立即返回，不能重入控制器。
+pub type WriteCheck = Box<dyn FnOnce() -> bool + Send>;
+
 /// 生产手柄入口。克隆共享一条独占串口线程及其仲裁状态，使用同一连接代数。
 #[derive(Clone)]
 pub struct ControllerPort {
@@ -492,7 +496,8 @@ impl ManualChannel {
             let first = state.first_keyboard_seq;
             // 归中慢写或线程尚未调度时，队尾仍可能是首按。让松开进入下一发送窗口。
             if let Some(Job::Run {
-                operation: Operation::Report(pending_report, Some(ManualFrame::Keyboard(edges))),
+                operation:
+                    Operation::Report(pending_report, Some(ManualFrame::Keyboard(edges)), None),
                 ..
             }) = state.jobs.back_mut()
                 && !edges
@@ -511,7 +516,7 @@ impl ManualChannel {
         };
         state.jobs.push_back(Job::Run {
             generation,
-            operation: Operation::Report(report, Some(frame)),
+            operation: Operation::Report(report, Some(frame), None),
             done: None,
         });
         shared.changed.notify_all();
@@ -535,7 +540,18 @@ impl ControllerLease {
     /// 同步写出一次完整报告，成功表示主机写完串口。掉线或换代返回 `ControllerLost`。
     /// 已释放或正在停止后返回 `LeaseExpired`，暂停归中清掉的排队写返回 `Busy`。
     pub fn send_report(&self, report: SwitchReport) -> Result<(), ControllerError> {
-        self.execute(Operation::Report(report, None))
+        self.execute(Operation::Report(report, None, None))
+    }
+
+    /// 与 [`Self::send_report`] 相同，但由串口线程在写出前执行 `check`。
+    /// 用于必须赶在某一时刻前写出的按键：线程交接和排队的耗时都计入复核。
+    /// `check` 返回 `false` 时返回 `Withheld`，不写任何字节，租约继续有效。
+    pub fn send_report_checked(
+        &self,
+        report: SwitchReport,
+        check: WriteCheck,
+    ) -> Result<(), ControllerError> {
+        self.execute(Operation::Report(report, None, Some(check)))
     }
 
     /// 封住此前排队的自动输入并等待中立帧写入。成功后仍持有原租约，手动输入继续拦截。
@@ -593,7 +609,7 @@ impl ControllerLease {
                 job,
                 Job::Run {
                     generation: g,
-                    operation: Operation::Report(_, None) | Operation::Neutral(_),
+                    operation: Operation::Report(_, None, _) | Operation::Neutral(_),
                     ..
                 } if *g == generation
             )
@@ -773,7 +789,7 @@ impl ManualFrame {
 }
 
 enum Operation {
-    Report(SwitchReport, Option<ManualFrame>),
+    Report(SwitchReport, Option<ManualFrame>, Option<WriteCheck>),
     Neutral(Option<Arc<LeaseState>>),
 }
 
@@ -931,7 +947,7 @@ impl State {
     /// 返回队首键盘帧的下一次唤醒时间。先到期就先归中，控制权切换可直接唤醒并删除待发帧。
     fn keyboard_wakeup(&self) -> Option<Instant> {
         let Job::Run {
-            operation: Operation::Report(_, Some(frame @ ManualFrame::Keyboard(_))),
+            operation: Operation::Report(_, Some(frame @ ManualFrame::Keyboard(_)), _),
             ..
         } = self.jobs.front()?
         else {
@@ -945,7 +961,7 @@ impl State {
         let job = self.jobs.pop_front()?;
         if let Job::Run {
             generation,
-            operation: Operation::Report(_, Some(frame)),
+            operation: Operation::Report(_, Some(frame), _),
             ..
         } = &job
             && now >= frame.expires()
@@ -981,7 +997,7 @@ impl State {
             !matches!(
                 job,
                 Job::Run {
-                    operation: Operation::Report(_, Some(_)),
+                    operation: Operation::Report(_, Some(_), _),
                     ..
                 }
             )
@@ -991,7 +1007,7 @@ impl State {
     fn cancel_actions(&mut self, error: ControllerError) {
         self.jobs.retain(|job| {
             if let Job::Run {
-                operation: Operation::Report(_, None),
+                operation: Operation::Report(_, None, _),
                 done,
                 ..
             } = job
@@ -1253,10 +1269,14 @@ impl Shared {
     fn run_operation(
         &self,
         generation: u64,
-        operation: Operation,
+        mut operation: Operation,
         done: Option<&Completion>,
         active: &mut Option<Box<dyn SerialTransport>>,
     ) {
+        let check = match &mut operation {
+            Operation::Report(_, _, check) => check.take(),
+            Operation::Neutral(_) => None,
+        };
         let release = match &operation {
             Operation::Neutral(Some(release)) => Some(release),
             _ => None,
@@ -1280,15 +1300,20 @@ impl Shared {
         };
         // SPEC-30: 写入作业只发送手柄报告，归中也是完整的中立报告。
         let report = match &operation {
-            Operation::Report(report, _) => report,
+            Operation::Report(report, _, _) => report,
             Operation::Neutral(_) => &SwitchReport::NEUTRAL,
         };
         let mut result = if release_deadline.is_some_and(|expires| Instant::now() >= expires) {
             Err(ControllerError::TimedOut)
         } else if let Some(transport) = active.as_deref_mut() {
-            transport
-                .write_all(&report.to_easycon_bytes(), deadline)
-                .map_err(io_error)
+            // SPEC-07：排队和线程交接都可能耗时，复核必须紧贴写出，之间不再取锁或等待。
+            if check.is_some_and(|check| !check()) {
+                Err(ControllerError::Withheld)
+            } else {
+                transport
+                    .write_all(&report.to_easycon_bytes(), deadline)
+                    .map_err(io_error)
+            }
         } else {
             Err(ControllerError::ControllerLost)
         };
@@ -1307,11 +1332,14 @@ impl Shared {
         if result.is_ok() {
             let previous = std::mem::replace(&mut state.output.report, report.clone());
             state.bump_revision();
-            if let Operation::Report(_, Some(frame)) = &operation {
+            if let Operation::Report(_, Some(frame), _) = &operation {
                 state.publish_manual(frame, previous, finished);
             }
         }
-        let failed = result.is_err();
+        // 未写出的报告没有改变设备状态，不能按写入失败隔离连接。
+        let failed = result
+            .as_ref()
+            .is_err_and(|error| *error != ControllerError::Withheld);
         if let Some(done) = done {
             *done.0.lock().unwrap() = Some(result.clone());
         }

@@ -5,14 +5,14 @@ mod device;
 #[path = "support/game.rs"]
 mod game;
 
-use device::{STOPPED, Virtual, run, summary};
+use device::{STOPPED, Virtual, run, run_job, summary};
 use frlg_automation::{
     flow::{Flow, Heard, Key, Mode, Need, Port, ROUTES, Route, Target, Tv},
     grass::Plan,
-    initialization::Screen,
+    map_reference::{FallbackReason, LearnOutcome},
     project::RunOptions,
 };
-use game::{Case, Scene, Sound, World, cases};
+use game::{Case, Scene, Sound, World, cases, learned, learned_at};
 use serde_json::{Value, json};
 use std::{fs, path::Path, time::Duration};
 
@@ -143,7 +143,7 @@ fn a_stop_noticed_just_before_a_press_sends_nothing() {
     let job = device::job(&case("single"));
     let mut device = Virtual::new(World::new(case("single").setup, 5000), Mode::Single);
     device.world.stop_at = Some(5000);
-    let result = Flow::new(&mut device, &job).tap(Key::A, 0);
+    let result = Flow::new(&mut device, &job, learned()).tap(Key::A, 0);
     assert_eq!(result, Err(STOPPED.into()));
     assert!(device.world.trace.is_empty(), "{:?}", device.world.trace);
 }
@@ -168,7 +168,9 @@ fn a_failed_release_ends_the_run_with_its_own_reason() {
     let mut device = Virtual::new(World::new(case("single").setup, 5000), Mode::Single);
     device.stuck = true;
     device.world.stop_at = Some(5020);
-    let error = Flow::new(&mut device, &job).tap(Key::A, 0).unwrap_err();
+    let error = Flow::new(&mut device, &job, learned())
+        .tap(Key::A, 0)
+        .unwrap_err();
     assert!(error.contains("归中失败"), "{error}");
 }
 
@@ -439,9 +441,9 @@ fn observation_follows_any_screen_schedule() {
             let scene = [Scene::Map, Scene::Black][random.below(2) as usize];
             device.world.game.show(at, scene);
         }
-        let seen = Flow::new(&mut device, &job)
+        let seen = Flow::new(&mut device, &job, learned())
             .observe("", 1000, |port| {
-                Ok((port.screen()? == Screen::Map).then_some(()))
+                Ok(learned().is_map(&port.luma()?).then_some(()))
             })
             .unwrap();
         // 采集每 17 ms 一帧，6 ms 后可读，再花 3 ms 识别。
@@ -476,9 +478,9 @@ fn a_result_finished_after_the_deadline_is_dropped() {
         for budget in (10..500).step_by(7) {
             let mut device = Virtual::new(World::new(case("single").setup, 5000), Mode::Single);
             device.judge_ms = judge_ms;
-            let seen = Flow::new(&mut device, &job)
+            let seen = Flow::new(&mut device, &job, learned())
                 .observe("", budget, |port| {
-                    Ok((port.screen()? == Screen::Map).then_some(()))
+                    Ok(learned().is_map(&port.luma()?).then_some(()))
                 })
                 .unwrap();
             if seen.is_some() {
@@ -695,6 +697,297 @@ fn the_route_table_is_consistent() {
         assert!(route.needs.contains(&Need::TeachyTvOnY));
         for need in route.needs {
             assert!(!need.describe().is_empty());
+        }
+    }
+}
+
+fn unstable() -> LearnOutcome {
+    LearnOutcome::Fallback(FallbackReason::Unstable {
+        longest_stable_ms: 200,
+        frames_observed: 800,
+    })
+}
+
+// Issue #32：退出电视和抓捕结束后，只有与参照相符的画面才算回到地图。
+#[test]
+fn nothing_but_the_map_confirms_a_return() {
+    let mut scenes = vec![
+        Scene::Dialog,
+        Scene::RedFlash,
+        Scene::Black,
+        Scene::Party,
+        Scene::Caught,
+        Scene::Title,
+        Scene::Battle {
+            species: 47,
+            shiny: false,
+        },
+    ];
+    scenes.extend((0..7).map(Scene::Menu));
+    scenes.extend((0..=90).step_by(5).map(Scene::Fade));
+    for scene in scenes {
+        let mut tv = case("single_tv");
+        tv.setup.after_tv = scene;
+        let (result, device) = run(tv, |_| {});
+        assert_eq!(
+            result,
+            Err("TEACHY TV 退出后未确认地图".into()),
+            "{scene:?}"
+        );
+        assert_eq!(presses(&device.world).last().unwrap().1, "B", "{scene:?}");
+
+        // 抓完后连按的 B 会正常关掉菜单、回到地图，这种画面只在上面的单次退出里核对。
+        if matches!(scene, Scene::Menu(_)) {
+            continue;
+        }
+        let mut caught = case("single");
+        caught.setup.after_catch = scene;
+        let (result, device) = run(caught, |_| {});
+        assert_eq!(result, Err("捕获后未确认静止地图".into()), "{scene:?}");
+        assert_eq!(presses(&device.world).last().unwrap().1, "B", "{scene:?}");
+    }
+}
+
+// Issue #32：换地点只换参照，按键和时刻逐条不变。拿别处的参照则认不出，不能继续。
+#[test]
+fn any_place_works_with_its_own_reference() {
+    for name in ["single", "single_tv", "continuous_tv"] {
+        let (_, usual) = run(case(name), |_| {});
+        for place in 1..12 {
+            let at_place = || {
+                let mut case = case(name);
+                (case.setup.place, case.setup.spot) = (place, place);
+                case
+            };
+            let (result, device) = run(at_place(), |device| device.map = learned_at(place));
+            assert_eq!(result, Ok(()), "{name} {place}");
+            assert_eq!(device.world.trace, usual.world.trace, "{name} {place}");
+            let (result, _) = run(at_place(), |_| {});
+            assert!(result.is_err(), "{name} {place}");
+        }
+    }
+}
+
+// Issue #32：学不到参照时退回固定等待。触发键及之前每一键的时刻与有参照时完全相同，
+// 抓获后固定连按 22 次 B，再由 X 打开的菜单确认已回到地图。
+#[test]
+fn without_a_reference_the_trigger_time_is_unchanged() {
+    for name in ["single", "single_tv", "tv_menu", "single_l"] {
+        for afloat in [false, true] {
+            // single_l 的读数本来就反查无解，结论也要与有参照时相同。
+            let (expected, usual) = run(case(name), |_| {});
+            let mut case = case(name);
+            case.setup.afloat = afloat;
+            let (result, device) = run(case, |device| device.map = unstable());
+            assert_eq!(result, expected, "{name} {afloat}");
+            let (usual_rows, rows) = (presses(&usual.world), presses(&device.world));
+            let ball = trigger(&rows) + 9;
+            assert_eq!(rows[..ball], usual_rows[..ball], "{name} {afloat}");
+            let closing = &rows[ball..ball + 23];
+            assert!(closing[..22].iter().all(|(_, key, _)| *key == "B"));
+            assert_eq!(closing[22].1, "X");
+            for pair in closing.windows(2) {
+                assert_eq!(pair[1].0 - pair[0].2, 501, "{name} {afloat}");
+            }
+            for field in ["f1Ms", "f2Ms", "actualF2Ms", "executed", "stats"] {
+                assert_eq!(
+                    results(&device.world)[0][field],
+                    results(&usual.world)[0][field]
+                );
+            }
+        }
+    }
+}
+
+// Issue #32：没有参照时菜单就是唯一的确认。看不到菜单必须停机，不能接着按 A。
+#[test]
+fn without_a_reference_a_missing_menu_stops_the_run() {
+    for (name, tv) in [("single", false), ("single_tv", true)] {
+        for scene in [Scene::Black, Scene::Dialog, Scene::Title] {
+            let mut case = case(name);
+            if tv {
+                case.setup.after_tv = scene;
+            } else {
+                case.setup.after_catch = scene;
+            }
+            let (result, device) = run(case, |device| device.map = unstable());
+            let error = result.unwrap_err();
+            // 对话框和标题画面不会打开菜单，标题会响应 X 而离开。
+            assert!(error.contains("菜单光标未到"), "{name} {scene:?}：{error}");
+            assert_eq!(presses(&device.world).last().unwrap().1, "X");
+        }
+    }
+}
+
+// 走一段路再触发的路线。读档站位与触发点是两处地图。
+fn walk_then_scent(flow: &mut Flow<'_>) -> Result<(), String> {
+    flow.tap(Key::Right, 700)?;
+    flow.learn_spot()?;
+    (ROUTES[0].approach)(flow)
+}
+
+fn walking_job(name: &str) -> frlg_automation::flow::Job {
+    let Route { game, target, .. } = &ROUTES[0];
+    let Target::Wild {
+        location,
+        category,
+        encounter,
+        method,
+    } = *target;
+    let route = Box::leak(Box::new(Route {
+        game,
+        target: Target::Wild {
+            location,
+            category,
+            encounter,
+            method,
+        },
+        approach: walk_then_scent,
+        trigger: ROUTES[0].trigger,
+        kind: ROUTES[0].kind,
+        tv: ROUTES[0].tv,
+        offset: ROUTES[0].offset,
+        party: ROUTES[0].party,
+        needs: ROUTES[0].needs,
+    }));
+    let case = case(name);
+    let mut job = device::job(&case);
+    job.plan = Plan::for_route(route, &summary(&case)).unwrap();
+    job
+}
+
+// Issue #32：走到触发点后重新学一张。看电视退出时仍在读档站位，抓完返回时在触发点。
+// 学习只在第 0 轮进行，用时不计入固定耗时，两轮的固定段因此一致。
+#[test]
+fn walking_routes_learn_the_trigger_spot_once() {
+    for name in ["single", "single_tv", "continuous_tv"] {
+        let mut case = case(name);
+        case.setup.spot = 7;
+        let (result, device) = run_job(case, &walking_job(name), |_| {});
+        assert_eq!(result, Ok(()), "{name}");
+        let trace = &device.world.trace;
+        let notes = trace
+            .iter()
+            .filter(|(_, text)| text.contains("触发点：已学到"));
+        assert_eq!(notes.count(), 1, "{name}");
+        for result in results(&device.world) {
+            let menu = if result["executed"]["menu"] == true {
+                1104
+            } else {
+                0
+            };
+            let extra = result["actualF2Ms"].as_i64().unwrap() - result["f2Ms"].as_i64().unwrap();
+            assert_eq!(extra, menu, "{name}");
+        }
+        // 第 0 轮走路后多出 X、B 两键，正式轮没有。
+        let rows = presses(&device.world);
+        let walks: Vec<_> = rows
+            .windows(3)
+            .filter(|keys| keys[0].1 == "RIGHT" && keys[1].1 == "X")
+            .map(|keys| keys[2].1)
+            .collect();
+        assert_eq!(walks[0], "B", "{name}");
+        assert!(
+            walks[1..].iter().all(|key| *key == "DOWN"),
+            "{name} {walks:?}"
+        );
+    }
+}
+
+// Issue #32：触发点学不到就对触发点退回固定等待，不能拿读档站位的参照充数。
+#[test]
+fn a_spot_that_cannot_be_learned_uses_the_fixed_wait() {
+    for swallowed in [false, true] {
+        let mut case = case("single");
+        case.setup.spot = 7;
+        case.setup.afloat = !swallowed;
+        let (_, usual) = run_job(case, &walking_job("single"), |_| {});
+        let mut case = self::case("single");
+        case.setup.spot = 7;
+        case.setup.afloat = !swallowed;
+        if swallowed {
+            // 吞掉学习时的 X，之后的 X 照常打开菜单。
+            let rows = presses(&usual.world);
+            let walk = rows.iter().position(|(_, key, _)| *key == "RIGHT").unwrap();
+            case.setup.swallowed = vec![walk + 1];
+        }
+        let (result, device) = run_job(case, &walking_job("single"), |device| {
+            if !swallowed {
+                device.map = unstable();
+            }
+        });
+        assert_eq!(result, Ok(()), "{swallowed}");
+        let trace = &device.world.trace;
+        let reason = if swallowed {
+            "没有看到菜单"
+        } else {
+            "只稳定"
+        };
+        assert!(
+            trace
+                .iter()
+                .any(|(_, text)| text.contains("触发点：没有学到") && text.contains(reason)),
+            "{swallowed}"
+        );
+        let rows = presses(&device.world);
+        let ball = trigger(&rows) + 9;
+        assert!(rows[ball..ball + 22].iter().all(|(_, key, _)| *key == "B"));
+        let result = &results(&device.world)[0];
+        assert_eq!(
+            result["f2Ms"].as_i64().unwrap() + 1104,
+            result["actualF2Ms"].as_i64().unwrap()
+        );
+    }
+}
+
+// SPEC-LOCK：学习触发点期间的任意时刻停止，之后不再按键并已归中。
+#[test]
+fn stopping_while_learning_the_spot_releases_everything() {
+    let start = |stop| {
+        let mut case = case("single");
+        case.setup.spot = 7;
+        run_job(case, &walking_job("single"), |device| {
+            device.world.stop_at = stop
+        })
+    };
+    let (_, whole) = start(None);
+    let rows = presses(&whole.world);
+    let walk = rows.iter().position(|(_, key, _)| *key == "RIGHT").unwrap();
+    for stop in (rows[walk].0..rows[walk + 3].2).step_by(13) {
+        let (result, device) = start(Some(stop));
+        assert_eq!(result, Err(STOPPED.into()), "{stop}");
+        assert!(presses(&device.world).iter().all(|(down, ..)| *down < stop));
+        assert!(device.world.now <= stop + 10, "{stop}");
+    }
+}
+
+// Issue #32：走进新区域时可能先黑屏，亮起后还会弹出地名牌并吞掉 X，两者都要等过去才学。
+// 学完关掉菜单后留足 500 ms，下一次开菜单才不会被吞。
+#[test]
+fn learning_the_spot_waits_out_black_screens_and_nameplates() {
+    for walk_ms in [400, 2500, 5000] {
+        for plate in [false, true] {
+            let mut case = case("single");
+            (case.setup.spot, case.setup.walk_ms, case.setup.plate) = (7, walk_ms, plate);
+            // 只看第 0 轮：正式轮没有学习，走路的固定等待由路线自己留够。
+            let mut device = Virtual::new(World::new(case.setup, 5000), Mode::Single);
+            let job = walking_job("single");
+            let mut flow = Flow::new(&mut device, &job, learned());
+            flow.tap(Key::Right, 0).unwrap();
+            flow.learn_spot().unwrap();
+            let ended = device.world.now;
+            let trace = &device.world.trace;
+            assert!(
+                trace
+                    .iter()
+                    .any(|(_, text)| text.contains("触发点：已学到")),
+                "{walk_ms} {plate}：{trace:?}"
+            );
+            let rows = presses(&device.world);
+            let keys: Vec<_> = rows.iter().map(|(_, key, _)| *key).collect();
+            assert_eq!(keys, ["RIGHT", "X", "B"], "{walk_ms} {plate}");
+            assert!(rows[1].0 >= rows[0].0 + walk_ms + if plate { 2700 } else { 1000 });
+            assert!(ended >= rows[2].2 + 500);
         }
     }
 }

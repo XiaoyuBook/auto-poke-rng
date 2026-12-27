@@ -1,9 +1,7 @@
 //! 英文 1080p 画面缩到 320×180 后定位页面，设置和快捷仍按原尺寸的包内标签打分。
 use super::Screen;
+use crate::map_reference::LumaGrid;
 use std::fmt::Write;
-
-/// 当前地图上下景物与玩家朝向取自华蓝洞窟 1F 的实测站位。
-pub const MAP_LOCATION: &str = "Cerulean Cave 1F";
 
 /// FRLG-01：取消、关闭按钮上沿的矩形，单位为 320×180 缩略图像素。发键前分别复核。
 pub const CLOSE_EDGES: [[u32; 4]; 2] = [[74, 116, 72, 1], [164, 116, 72, 1]];
@@ -32,7 +30,7 @@ pub fn labels() -> impl Iterator<Item = &'static str> {
 }
 
 // 按下表顺序紧密排列的灰度样本，矩形单位为缩小后的像素。系统页只取标题、提示和操作按钮。
-const PATCHES: [(&str, usize, usize, usize, usize); 29] = [
+const PATCHES: [(&str, usize, usize, usize, usize); 26] = [
     ("home", 4, 38, 112, 10),
     ("online", 61, 134, 12, 12),
     ("play", 220, 163, 93, 13),
@@ -46,9 +44,6 @@ const PATCHES: [(&str, usize, usize, usize, usize); 29] = [
     ("badges", 54, 81, 52, 16),
     ("new", 54, 117, 60, 14),
     ("recap", 30, 2, 134, 15),
-    ("trainer", 148, 71, 23, 26),
-    ("top", 32, 3, 68, 14),
-    ("bottom", 32, 145, 66, 20),
     ("bag", 229, 42, 24, 15),
     ("option", 229, 90, 40, 16),
     ("items", 39, 11, 77, 15),
@@ -296,6 +291,7 @@ fn winner(scores: &[i32], name: &str) -> Result<Option<u8>, String> {
 }
 
 /// 传入 320×180 灰度及同一帧的原尺寸标签求值器。转场和低分等待新帧，多命中立即失败。
+/// 地图因地点而异，这里一律返回 `Unknown`，由 [`with_map`] 对照本次学到的参照。
 /// `log` 记录该帧候选分数，供失败截图核对。
 pub fn recognize(
     gray: &[u8],
@@ -321,9 +317,6 @@ pub fn recognize(
         badges,
         new_game,
         recap,
-        trainer,
-        top,
-        bottom,
         bag,
         option,
         items,
@@ -428,19 +421,6 @@ pub fn recognize(
         let arrows = (0u8..7).filter(|&i| mean(gray, 222, 12 + 16 * usize::from(i), 8, 9) < 210.);
         return Ok(unique(arrows, "菜单光标")?.map_or(Unknown, Menu));
     }
-    // 已验证洞窟的静止朝向及上下景物，排除地名、对话、菜单和回忆层。
-    // FRLG-01：录制预览比直采对比度更高。用均值下方半个标准差衡量暗部，
-    // 给直采约 3 级灰度余量，同时排除淡入帧和待机暗屏。
-    if trainer.hit
-        && trainer.mean - 0.5 * trainer.deviation > 115.
-        && top.hit
-        && top.mean > 140.
-        && bottom.hit
-        && !bag.hit
-        && !recap.hit
-    {
-        return Ok(Map);
-    }
     if items.hit && candy.hit && candy.mean > 195. {
         return Ok(Items);
     }
@@ -494,9 +474,27 @@ fn threshold_and_ties() {
     }
 }
 
-// 仅拼出识别所需的灰度块，用于亮度、像素格式及交接前换页反例。
+/// 其他页面都不符时，与地图参照相符的画面就是地图。`luma` 只在需要比对时求值。
+pub fn with_map(
+    screen: Screen,
+    map: Option<&LumaGrid>,
+    luma: impl FnOnce() -> Result<LumaGrid, String>,
+) -> Result<Screen, String> {
+    match map {
+        Some(map) if screen == Screen::Unknown && map.compare(&luma()?).is_map() => Ok(Screen::Map),
+        _ => Ok(screen),
+    }
+}
+
+/// 合成一处地图的 320×180 灰度图，用于亮度、像素格式及交接前换页反例。
 pub fn map_fixture() -> Vec<u8> {
-    fixture(&["trainer", "top", "bottom"])
+    let mut image = vec![0; 320 * 180];
+    for (y, row) in image.chunks_exact_mut(320).enumerate() {
+        for (x, v) in row[25..295].iter_mut().enumerate() {
+            *v = 90 + ((x / 18 * 7 + y / 18 * 5) % 12 * 10) as u8;
+        }
+    }
+    image
 }
 
 /// 合成给定名称的灰度锚点，供设备端回放缩放和色阶反例。
@@ -518,12 +516,16 @@ pub fn fixture(names: &[&str]) -> Vec<u8> {
 
 #[test]
 fn map_accepts_small_luma_offsets_but_rejects_fades() {
+    let grid = |gray: &[u8]| LumaGrid::from_gray(gray, 320, 180).map_err(|e| e.to_string());
+    let map = grid(&map_fixture()).unwrap();
     for shift in [0, -1, 1, -2, 2, -3, 3, -20, -50] {
         let gray = map_fixture()
             .into_iter()
             .map(|v| v.saturating_add_signed(shift))
             .collect::<Vec<_>>();
-        let got = recognize(&gray, |_| panic!(), &mut String::new()).unwrap();
+        let page = recognize(&gray, |_| panic!(), &mut String::new()).unwrap();
+        assert_eq!(page, Screen::Unknown, "没有参照就不能认地图");
+        let got = with_map(page, Some(&map), || grid(&gray)).unwrap();
         assert_eq!(got == Screen::Map, shift >= -3, "亮度偏移 {shift}");
     }
 }
