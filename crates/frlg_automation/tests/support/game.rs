@@ -57,6 +57,8 @@ pub enum Scene {
     /// 背包的一页：第几页（0 为道具）和光标行。
     Pocket(u8, u8),
     UseBox,
+    /// 选中 TEACHY TV 后的选项框。
+    UseTv,
     UseParty,
     /// 等级提升的提示和能力变化。
     Grew,
@@ -67,6 +69,12 @@ pub enum Scene {
     EvolutionEnd,
     /// 地图上弹出对话框。
     Dialog,
+    /// 抛竿后等鱼上钩。
+    Casting,
+    /// 有鱼上钩，提示停到按 A 收竿。
+    Hooked,
+    /// 没有鱼上钩的提示。
+    NoBite,
     /// 引梦貘人剧情结束后所在的游戏厅，可以打开菜单。
     GameCorner,
     /// 中毒或进战斗时整屏泛红。
@@ -151,6 +159,15 @@ pub enum Ending {
     Broke,
 }
 
+/// 一次抛竿的结果，毫秒数从按下 Y 算起。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bite {
+    Hooked(u64),
+    Nothing(u64),
+    /// 一直没有提示，例如没有面向水面。
+    Never,
+}
+
 /// 领取的对话：从地图按第一键开始，按到触发键领到个体，再按完余下的键回到地图。
 #[derive(Clone, Debug)]
 pub struct Talk {
@@ -193,6 +210,8 @@ pub const HYPNO: Stationary = Stationary {
 /// 设备差异与故障。
 #[derive(Clone, Debug)]
 pub struct Setup {
+    /// 每次抛竿的结果，用完后重复最后一个。非空表示 Y 登记的是钓竿，电视在重要道具页首行。
+    pub bites: Vec<Bite>,
     pub encounters: Vec<Encounter>,
     /// 从选人确认起，多久以内按 HOME 算命中 HOME_BUFFER。
     pub buffer_ms: u64,
@@ -259,6 +278,8 @@ pub struct Game {
     pocket: (u8, u8),
     /// 走到触发点、画面亮起的时刻。
     walked: Option<u64>,
+    /// 抛过几次竿，含第 0 轮。
+    casts: usize,
     /// 与固定目标或领取对象的对话进行到第几键。固定目标抓获后重新计数。
     talked: usize,
 }
@@ -278,6 +299,7 @@ impl Game {
             seen: 0,
             fed: 0,
             walked: None,
+            casts: 0,
             talked: 0,
         }
     }
@@ -424,11 +446,23 @@ impl Game {
             "学习招式" => shown == Scene::Learned,
             "想要学习招式" => shown == Scene::WantsToLearn,
             "正在进化" => shown == Scene::Evolving,
+            "钓鱼咬钩" => shown == Scene::Hooked,
+            "钓鱼没咬钩" => shown == Scene::NoBite,
             "引梦游戏厅" => shown == Scene::GameCorner,
             "出闪" => shown == Scene::Info && self.mon().ending == Ending::SummaryShiny,
             _ => false,
         };
         if hit { 100 } else { 40 }
+    }
+
+    fn meet(&mut self, now: u64, named_ms: u64) {
+        self.seen += 1;
+        let mon = self.mon();
+        let battle = Scene::Battle {
+            species: mon.species,
+            shiny: mon.ending == Ending::SpriteShiny,
+        };
+        self.turn(now, &[(200, Scene::Black), (named_ms, battle)]);
     }
 
     // 固定按键链走对一步才前进，走完返回 true。
@@ -592,7 +626,27 @@ impl Game {
                 self.walked = Some(now + arrive);
                 self.turn(now, &[(0, Black), (arrive, Map)]);
             }
+            (Map, "Y") if !self.setup.bites.is_empty() => {
+                let last = self.setup.bites.len() - 1;
+                let (after, shown) = match self.setup.bites[self.casts.min(last)] {
+                    Bite::Hooked(after) => (after, Hooked),
+                    Bite::Nothing(after) => (after, NoBite),
+                    Bite::Never => (100, Casting),
+                };
+                self.casts += 1;
+                // 提示出现之前按键无效，只记到抛竿画面。
+                self.turn(now, &[(100, Casting), (after, shown)]);
+            }
+            (Hooked, "A") => self.meet(now, 4300),
+            (NoBite, "A" | "B") => self.turn(now, &[(300, Map)]),
             (Map, "Y") => self.turn(now, &[(100, Black), (self.setup.tv_ms, Tv)]),
+            (Pocket(1, 0), "A") if !self.setup.bites.is_empty() => {
+                self.turn(now, &[(100, UseTv)]);
+            }
+            (UseTv, "A") => self.turn(now, &[(100, Black), (self.setup.tv_ms, Tv)]),
+            (Tv, "B") if !self.setup.bites.is_empty() => {
+                self.turn(now, &[(100, Black), (850, Pocket(1, 0))]);
+            }
             (Tv, "B") => self.turn(now, &[(100, Black), (850, self.setup.after_tv)]),
             (Menu(_), "B") => self.turn(now, &[(90, Map)]),
             (Menu(row), "DOWN" | "UP") => {
@@ -616,13 +670,7 @@ impl Game {
                     if self.views_summary() {
                         self.turn(now, &[(100, Black), (1300, Info)]);
                     } else {
-                        self.seen += 1;
-                        let mon = self.mon();
-                        let battle = Battle {
-                            species: mon.species,
-                            shiny: mon.ending == Ending::SpriteShiny,
-                        };
-                        self.turn(now, &[(200, Black), (7400, battle)]);
+                        self.meet(now, 7400);
                     }
                 }
             }
@@ -827,6 +875,7 @@ pub fn cases() -> Vec<Case> {
         record: false,
         debug: false,
         setup: Setup {
+            bites: Vec::new(),
             encounters: encounters.to_vec(),
             buffer_ms: 1210,
             copyright: true,

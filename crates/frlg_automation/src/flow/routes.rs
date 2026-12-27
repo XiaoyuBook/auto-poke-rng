@@ -8,6 +8,7 @@ use frlg_rng::{data, pokemon::EncounterType};
 
 mod gift;
 mod grass;
+mod rods;
 mod stationary;
 mod surf;
 pub use stationary::Encounter;
@@ -61,6 +62,8 @@ pub enum Target {
 pub enum Kind {
     /// 甜甜香气引出野生战斗，判闪后用大师球抓捕。
     Battle,
+    /// 抛竿后等咬钩，收竿进入战斗。没咬钩的一轮作废。判闪与抓捕同 [`Self::Battle`]。
+    Fishing,
     /// 与固定目标开战，触发前后的对话因目标而异。判闪与抓捕同 [`Self::Battle`]。
     Stationary(&'static Encounter),
     /// 领取，没有战斗，只靠能力页判闪。`after` 是领取提示放完后回到地图的按键和等待毫秒。
@@ -72,18 +75,30 @@ impl Kind {
     pub(super) fn encounter(self) -> Option<&'static Encounter> {
         match self {
             Self::Battle => Some(&stationary::SWEET_SCENT),
+            Self::Fishing => Some(&rods::HOOKED),
             Self::Stationary(encounter) => Some(encounter),
             Self::Gift { .. } => None,
         }
     }
 
+    /// 走法函数结束后，到目标等待开始之前还要固定等的毫秒数，计入固定耗时。
+    pub(super) fn lead_ms(self) -> u64 {
+        match self {
+            Self::Battle | Self::Stationary(_) | Self::Gift { .. } => 0,
+            Self::Fishing => rods::REEL_MS,
+        }
+    }
+
     /// 抓获或领到后第一次打开菜单时，光标通常在哪一行。只用于说明，实际行以画面为准。
-    pub(super) fn usual_row(self) -> u8 {
+    /// `tv` 表示本次看了电视。
+    pub(super) fn usual_row(self, tv: bool) -> u8 {
         match self {
             // 触发前从 POKéMON 进入招式，游戏会记住这一行。
             Self::Battle => 1,
+            // 电视从背包打开，光标留在 BAG。
+            Self::Fishing if tv => 2,
             // 触发前没有进过菜单的任何一项，读档后停在首行。
-            Self::Stationary(_) | Self::Gift { .. } => 0,
+            Self::Fishing | Self::Stationary(_) | Self::Gift { .. } => 0,
         }
     }
 }
@@ -93,6 +108,17 @@ impl Kind {
 pub enum Tv {
     /// 登记到 Y。`offset` 是使用电视时再加到可用帧数上的补偿。
     Registered { offset: i32 },
+    /// 快捷键留给钓竿，从背包的重要道具页首行打开。`offset` 同上。
+    Bag { offset: i32 },
+}
+
+impl Tv {
+    /// 使用电视时再加到可用帧数上的补偿。
+    pub(crate) fn offset(self) -> i32 {
+        match self {
+            Self::Registered { offset } | Self::Bag { offset } => offset,
+        }
+    }
 }
 
 /// 抓到或领到的个体在队伍哪一格。
@@ -131,6 +157,10 @@ pub enum Need {
     MasterBallFirst,
     /// 只在目标帧需要看电视时检查。
     TeachyTvOnY,
+    /// 只在目标帧需要看电视时检查。快捷键不归电视用。
+    TeachyTvInBag,
+    /// 要用的钓竿，登记到 Y。
+    RodOnY(&'static str),
     /// 只在反查出多只时用到，没有糖则按多解停机。
     RareCandyFirst,
 }
@@ -151,6 +181,10 @@ impl Need {
             Self::SweetScentLead => "队首带甜甜香气".into(),
             Self::MasterBallFirst => "球袋首位放大师球".into(),
             Self::RareCandyFirst => "道具页首行放神奇糖果，反查出多只时用来区分".into(),
+            Self::RodOnY(rod) => format!("重要道具页第三行放{rod}，并登记到 Y"),
+            Self::TeachyTvInBag => {
+                "需要看电视推帧时，重要道具页首行放 TEACHY TV，不要登记到 Y".into()
+            }
             Self::TeachyTvOnY => {
                 "需要看电视推帧时，道具页首行放神奇糖果，重要道具页首行放已登记的 TEACHY TV".into()
             }
@@ -164,6 +198,7 @@ const GROUPS: &[&[Route]] = &[
     stationary::ROUTES,
     gift::ROUTES,
     surf::ROUTES,
+    rods::ROUTES,
 ];
 
 /// 路线表，由各批目标依次相接。
@@ -221,7 +256,7 @@ impl Route {
     /// 触发后可能在战斗里遇到的物种。领取类没有战斗，为空，不需要精灵图和名称标签。
     pub fn battle_species(&self) -> Vec<u16> {
         match self.kind {
-            Kind::Battle | Kind::Stationary(_) => self.target.species(self.game),
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) => self.target.species(self.game),
             Kind::Gift { .. } => Vec::new(),
         }
     }
