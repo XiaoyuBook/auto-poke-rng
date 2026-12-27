@@ -133,13 +133,14 @@ impl Calibration {
     ) -> Result<(), AdapterError> {
         let plan = &self.job.plan;
         let route = plan.route();
-        let (location, category) = route.target.place();
+        let (category, location) = route.target.place();
         let plan = json!({
             "mode":self.job.mode.name(), "targetSpecies":plan.target_species, "seedMode":plan.mode,
             "targetSeed":format!("{:04X}", plan.target_seed().value), "advances":plan.target_advances(),
             "game":route.game, "location":location, "category":category,
         });
         gate.trace = Some(super::diagnostics::Trace::new(self.dir.clone(), plan));
+        *gateway.frlg.recording.lock().unwrap() = Some((self.dir.clone(), 0));
         let mut pad = super::diagnostics::TracedPad {
             gateway,
             sink,
@@ -476,6 +477,8 @@ impl Port for Device<'_> {
     fn enter_round(&mut self, round: u64) -> Result<(), String> {
         self.round = round;
         self.gate.outcome.settled.set(false);
+        // SPEC-FRLG：每轮的按键单独存盘。此时还没有发出下一轮的 HOME，写盘不占用定 Seed 的时间。
+        self.gate.next_round(self.gateway, round, self.output_dir());
         if self.job.job.mode == Mode::Continuous && round > 1 {
             let out = self.output_dir();
             fs::create_dir_all(&out).map_err(|e| e.to_string())?;
@@ -530,6 +533,11 @@ impl Port for Device<'_> {
                         json!({"ms":ms,"seq":frame.seq,"capturedMs":frame.captured_ms,
                         "stage":stage,"matched":matched,"scores":self.job.reader.take_scores()}),
                     );
+                }
+            }
+            Event::Timing(timing) => {
+                if let Some(trace) = &self.gate.trace {
+                    trace.keys.timing(timing);
                 }
             }
             Event::Search(read) => {
@@ -839,25 +847,48 @@ fn a_failed_release_is_reported_even_when_stopped() {
 // 用真实的总线、手柄和文件写入跑完一个虚拟场景，返回含结束原因的逐条记录。
 #[cfg(test)]
 fn play(dir: &Path, case: super::sim::game::Case) -> super::sim::game::World {
-    let mut summary = super::sample_summary();
-    summary.game = "fr_nx2".into();
-    play_target(dir, case, summary)
+    play_until(dir, case, Interrupt::None)
 }
 
-// 同 play，目标的版本、方法、类别和物种由调用方给出，Seed 与帧数取自场景。
+/// 虚拟场景中途怎样被打断。
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Interrupt {
+    None,
+    /// 到该毫秒时按停止。
+    Stop(u64),
+    /// 首轮结果写完后画面离开能力页，重开前的复核因此失败。
+    LeavePage,
+}
+
+/// 同 [`play`]，按 `interrupt` 打断。结束后总是归档一份诊断。
+#[cfg(test)]
+pub(super) fn play_until(
+    dir: &Path,
+    case: super::sim::game::Case,
+    interrupt: Interrupt,
+) -> super::sim::game::World {
+    play_target(dir, case, interrupt, |_| {})
+}
+
+// 同 play_until，`target` 可把方案换成别的目标，默认是华蓝洞窟草丛的大嘴蝠。
 #[cfg(test)]
 fn play_target(
     dir: &Path,
     case: super::sim::game::Case,
-    mut summary: frlg_automation::project::PlanSummary,
+    interrupt: Interrupt,
+    target: impl FnOnce(&mut super::PlanSummary),
 ) -> super::sim::game::World {
     use super::sim::{self, game};
     let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
     options.clock = Some(Arc::new(sim::SimClock));
     let gateway = CoreGateway::new(options).unwrap();
+    let mut summary = super::sample_summary();
+    summary.game = "fr_nx2".into();
     summary.seed = case.seed.into();
     summary.seed_mode = case.seed_mode;
     summary.advances = case.advances;
+    target(&mut summary);
     let job = Calibration {
         reader: Reader::default(),
         dir: dir.to_owned(),
@@ -876,16 +907,35 @@ fn play_target(
     let token = cancel.token();
     let guard = || Ok(());
     let mut gate = RunGate::new(&token, &guard);
-    gate.trace = Some(super::diagnostics::Trace::default());
-    sim::start(&gateway, &token, game::World::new(case.setup, 5000));
+    let plan = json!({"targetSpecies":job.job.plan.target_species, "targetSeed":case.seed,
+        "advances":case.advances, "game":summary.game, "location":summary.location});
+    gate.trace = Some(super::diagnostics::Trace::new(dir.to_owned(), plan));
+    let mut sink = sim::Pad::default();
+    let mut pad = super::diagnostics::TracedPad {
+        gateway: &gateway,
+        sink: &mut sink,
+        trace: gate.trace.as_ref().unwrap(),
+    };
+    let mut world = game::World::new(case.setup, 5000);
+    if let Interrupt::Stop(at) = interrupt {
+        world.stop_at = Some(at);
+    }
+    sim::start(&gateway, &token, world);
+    if matches!(interrupt, Interrupt::LeavePage) {
+        sim::leave_page_after_result();
+    }
     let result = job.run_rounds(
         &gateway,
         gateway.frames.generation(),
         &gate,
         &VideoWatch::default(),
         (&init::unknown_screen_fixture(dir), game::learned()),
-        &mut sim::Pad::default(),
+        &mut pad,
     );
+    let failure = result.as_ref().err().filter(|e| e.code != "SCRIPT_STOPPED");
+    let failure = failure.map(|e| e.message.as_str());
+    gate.close_round(&gateway, failure, result.is_ok(), Ok(()));
+    gate.archive_failure(&gateway, failure.unwrap_or_default());
     let mut world = sim::finish();
     world.note(match result {
         Ok(()) => "正常结束".into(),
@@ -963,14 +1013,13 @@ fn a_gift_runs_through_the_gateway() {
             last: Encounter { level: 26, ..eevee },
             refused,
         });
-        let mut summary = super::sample_summary();
-        summary.game = "fr_nx2".into();
-        summary.method = "Static 1".into();
-        summary.category = "Gift".into();
-        summary.location = String::new();
-        summary.species_id = 133;
         let dir = tempfile::tempdir().unwrap();
-        let world = play_target(dir.path(), case, summary);
+        let world = play_target(dir.path(), case, Interrupt::None, |plan| {
+            plan.method = "Static 1".into();
+            plan.category = "Gift".into();
+            plan.location = String::new();
+            plan.species_id = 133;
+        });
         let count = |text: &str| {
             let rows = world.trace.iter().filter(|(_, row)| row.contains(text));
             rows.count()
@@ -1007,4 +1056,33 @@ fn candies_run_through_the_gateway() {
     assert_eq!(saved["candidates"].as_array().unwrap().len(), 1);
     assert_eq!(saved["candies"][0]["level"], 47);
     assert!(saved["estimate"].is_object());
+}
+
+// Issue #40：战斗类定点经过真实网关时，触发前后的对话、抓获后的剧情和结果文件都照常。
+#[test]
+fn stationary_targets_run_through_the_gateway() {
+    let dir = tempfile::tempdir().unwrap();
+    let world = play_target(
+        dir.path(),
+        super::sim::game::hypno_case(),
+        Interrupt::None,
+        |plan| {
+            plan.method = "Static 1".into();
+            plan.category = "Stationary".into();
+            plan.location = String::new();
+            plan.species_id = 97;
+        },
+    );
+    let count = |text: &str| world.trace.iter().filter(|(_, row)| row == text).count();
+    assert_eq!(count("正常结束"), 1, "{:?}", world.trace.last());
+    assert_eq!(count("截图 stats"), 1);
+    let saved: Value =
+        serde_json::from_slice(&fs::read(dir.path().join("result.json")).unwrap()).unwrap();
+    assert_eq!(saved["species"], 97);
+    let hits = saved["candidates"].as_array().unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(
+        (&hits[0]["rowDelta"], &hits[0]["frameDelta"]),
+        (&json!(3), &json!(12))
+    );
 }

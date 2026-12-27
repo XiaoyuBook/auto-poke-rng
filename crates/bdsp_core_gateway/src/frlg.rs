@@ -4,6 +4,7 @@
 
 mod clock;
 mod diagnostics;
+mod export_script;
 mod images;
 mod init;
 mod native;
@@ -53,6 +54,8 @@ pub(crate) struct FrlgState {
     plans: Mutex<PlanStore>,
     /// 串行化设置文件的读改写。
     settings: Mutex<()>,
+    /// 正在记录按键的运行目录和轮次，运行收尾存完最后一轮后清空。
+    recording: Mutex<Option<(PathBuf, u64)>>,
     /// 测试用：受理登记后预留手柄之前（`takeover_hook`）、载入内置图库之前（`read_package_hook`）、
     /// 运行目录写好而尚未交接时（`prepared_hook`）各调用一次，模拟准备期间的停止与换源。
     #[cfg(test)]
@@ -79,6 +82,9 @@ pub(crate) struct FrlgState {
     /// 测试用：发布流程终态的前一刻在运行线程上触发，核对登记尚未对外交还。
     #[cfg(test)]
     pub(crate) finish_hook: Mutex<Option<PreparedHook>>,
+    /// 测试用：收尾保存最后一轮按键的前一刻在运行线程上触发，核对手柄已经归中。
+    #[cfg(test)]
+    pub(crate) record_hook: Mutex<Option<PreparedHook>>,
     /// 测试用：代替原生校准的整轮流程，直接在运行线程上驱动发键与收尾（FR-18、FR-40）。
     #[cfg(test)]
     cycle_hook: Mutex<Option<CycleHook>>,
@@ -790,6 +796,8 @@ impl CoreGateway {
                     .map_err(|reason| GatewayError::coded("DIAGNOSTICS_FAILED", reason))?;
                 Ok(json!({"file": file}))
             }
+            "frlg.runs" => self.frlg_history(),
+            "frlg.exportScript" => self.export_frlg_script(decode(payload)?),
             "frlg.run" => {
                 // FR-75：页面卸载后失败也必须能从运行日志定位。
                 check_command_shape(&payload)
@@ -974,6 +982,7 @@ impl CoreGateway {
             let bytes = serde_json::to_vec_pretty(&plan).map_err(GatewayError::from_error)?;
             ecs_assets::atomic_write_bytes(out.join("plan.json"), &bytes)
                 .map_err(GatewayError::from_error)?;
+            Self::mark_recorded(&out).map_err(GatewayError::from_error)?;
             let (job, hooks) = trial.bind(&out, mode);
             run.check()?;
             #[cfg(test)]
@@ -1198,6 +1207,7 @@ mod tests {
 
     use super::*;
     mod lifecycle;
+    mod replay;
     use crate::GatewayOptions;
     use std::time::Duration;
 
@@ -2063,6 +2073,25 @@ mod tests {
         let refused = rig.gateway.request("frlg.eligibility", togepi).unwrap();
         assert_eq!(refused["canRun"], false, "{refused}");
         assert_eq!(serial_writes(&rig), writes);
+        // Issue #40：洛奇亚和代欧奇希斯缺存档画面，两个入口给出同一原因，手柄没有动作。
+        // 开没开神秘礼物都一样，改设置不能让它们运行。
+        for (name, gift) in [("Lugia", false), ("Lugia", true), ("Deoxys", false), ("Deoxys", true)] {
+            let mut blocked = command.clone();
+            blocked["request"] = json!({
+                "game":"fr_nx2","sid":38448,"method":"Static 1",
+                "category":"Event","location":"","pokemon":name,
+                "minAdvances":3000,"directMode":true,"directSeed":"7422","directAdvances":25296
+            });
+            blocked["options"] = json!({"mysteryGiftEnabled": gift});
+            let reply = rig.gateway.request("frlg.eligibility", blocked.clone()).unwrap();
+            assert_eq!(reply["canRun"], false, "{reply}");
+            assert_eq!(reply["code"], "PROJECT_FAILED", "{reply}");
+            assert_eq!(reply["reason"], "待实机确认存档画面", "{reply}");
+            let error = rig.gateway.request("frlg.run", blocked).unwrap_err();
+            assert_eq!(error.code.as_deref(), Some("PROJECT_FAILED"));
+            assert_eq!(error.message, "待实机确认存档画面");
+            assert_eq!(serial_writes(&rig), writes);
+        }
 
         // 零外部脚本包、零导入快照下直接启动并停止原生单轮 / 复测一次 / 连续三种模式。
         for option in [
@@ -2083,6 +2112,8 @@ mod tests {
             let out = Path::new(result["project"].as_str().unwrap());
             assert!(out.join("plan.json").is_file());
             assert!(!out.join("main.ecs").exists());
+            // SPEC-FRLG：启动时写明会保存按键，之后缺记录才能与旧版本区分。
+            assert!(out.join("keys.json").is_file());
             rig.gateway.request("scripts.stop", json!({})).unwrap();
             rig.wait_idle();
             assert_eq!(rig.presses(), 0);

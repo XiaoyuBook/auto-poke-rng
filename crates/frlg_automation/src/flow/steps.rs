@@ -1,5 +1,5 @@
 //! 各路线共用的步骤：按键与观察、进档与封面、看电视、菜单、判闪抓捕和读能力。
-use super::{Battle, Event, Flow, Key, Kind, Port, Startup, Tv};
+use super::{Battle, Event, Flow, Key, Kind, Port, Startup, Tv, routes::Ending};
 use crate::{
     grass::{Capture, Measurement, Plan, Timing, Waits},
     initialization::{LEARN_MARGIN_MS, Loading, Screen},
@@ -9,7 +9,7 @@ use frlg_rng::data;
 use serde_json::json;
 use std::time::Duration;
 
-const fn ms(value: u64) -> Duration {
+pub(super) const fn ms(value: u64) -> Duration {
     Duration::from_millis(value)
 }
 
@@ -119,7 +119,7 @@ impl Flow<'_> {
         }
     }
 
-    fn see<T: Eq + Copy>(
+    pub(super) fn see<T: Eq + Copy>(
         &mut self,
         name: &str,
         budget_ms: u64,
@@ -414,11 +414,11 @@ impl Flow<'_> {
         }
         if !measure {
             let target = self.port.now() + ms(wait.f2 as u64 * 100 / 12);
-            let pushed = match route.kind {
-                Kind::Battle => format!("甜甜香气推帧 {}，", wait.f2),
-                Kind::Gift { .. } => format!("领取前推帧 {}，", wait.f2),
-            };
-            self.say(format!("{pushed}固定段实耗 {f2_ms} ms"));
+            self.say(match route.kind {
+                Kind::Battle => format!("甜甜香气推帧 {}，固定段实耗 {f2_ms} ms", wait.f2),
+                Kind::Stationary(_) => format!("定点推帧 {}，固定段实耗 {f2_ms} ms", wait.f2),
+                Kind::Gift { .. } => format!("领取前推帧 {}，固定段实耗 {f2_ms} ms", wait.f2),
+            });
             self.port.wait_until(target)?;
             self.tap(route.trigger, 0)?;
         }
@@ -428,8 +428,10 @@ impl Flow<'_> {
     fn shiny(&mut self, where_seen: &str) -> Result<(), String> {
         self.say(format!("原生校准在{where_seen}检测到闪光，保留现场"));
         match self.job.plan.route().kind {
-            Kind::Battle if self.job.record => self.hold(Key::Capture, Hold::Pulse(1500))?,
-            Kind::Battle => {}
+            Kind::Battle | Kind::Stationary(_) if self.job.record => {
+                self.hold(Key::Capture, Hold::Pulse(1500))?
+            }
+            Kind::Battle | Kind::Stationary(_) => {}
             Kind::Gift { .. } => self.keep_gift(),
         }
         Ok(())
@@ -442,7 +444,7 @@ impl Flow<'_> {
     ) -> Result<Option<(u16, Option<u64>)>, String> {
         let plan = &self.job.plan;
         match plan.route().kind {
-            Kind::Battle => Ok(self
+            Kind::Battle | Kind::Stationary(_) => Ok(self
                 .capture(previous_ms)?
                 .map(|(id, elapsed)| (id, Some(elapsed)))),
             Kind::Gift { after } => {
@@ -453,10 +455,20 @@ impl Flow<'_> {
     }
 
     fn capture(&mut self, previous_ms: Option<u64>) -> Result<Option<(u16, u64)>, String> {
+        let kind = self.job.plan.route().kind;
+        let script = kind.encounter().ok_or("该目标没有战斗")?;
         let encounter = self.port.now();
         self.say("正在核对野生精灵与名称");
+        // 三神鸟和超梦触发后先叫一声，关掉那句话才进入战斗。个体在触发键按下时已定，
+        // 这里的用时不影响落点。
+        let mut closed = encounter;
+        for &(wait, key) in script.dialogue {
+            self.port.wait_until(closed + ms(wait))?;
+            self.tap(key, 0)?;
+            closed = self.port.now();
+        }
         let (battle, named_ms) = self
-            .observe("battle", 20000, |port| port.battle())?
+            .observe("battle", script.named_ms + 10000, |port| port.battle())?
             .ok_or("未能同时确认野生名称和精灵图，请检查当前画面")?;
         // FR-81：以完整名称和精灵同帧出现为可重复测量的时点，和同任务上一轮普通个体比较。
         // 录像尚不足以确定判闪阈值，差值仅用于复核，精灵图、时差和能力页仍各自判闪。
@@ -469,7 +481,12 @@ impl Flow<'_> {
                 )
             })
             .unwrap_or_default();
-        self.say(format!("甜甜香气到野生名称出现 {elapsed} ms{delta}"));
+        self.say(match kind {
+            Kind::Battle => format!("甜甜香气到野生名称出现 {elapsed} ms{delta}"),
+            Kind::Stationary(_) | Kind::Gift { .. } => {
+                format!("定点到野生名称出现 {elapsed} ms{delta}")
+            }
+        });
         let id = match battle {
             Battle::Shiny(id) => {
                 self.shiny(&format!("{} 精灵图", data::species_name(id)))?;
@@ -481,9 +498,11 @@ impl Flow<'_> {
             "精灵和名称一致，{}（{id}）",
             data::species_name(id)
         ));
-        // 2.0 的时差判闪相对甜甜香气与确认键取样。先到达名称页时也要保留时差基准。
-        self.port.wait_until(encounter + ms(10000))?;
-        self.tap(Key::A, 3000)?;
+        // #10 附录 A.4：认清名称并排除闪光之后才让自己的宝可梦出场。
+        // 2.0 的时差判闪相对触发与确认键取样。先到达名称页时也要保留时差基准。
+        self.port.wait_until(closed + ms(script.named_ms))?;
+        let (key, after) = script.send_out;
+        self.tap(key, after)?;
         let ready_deadline = self.port.now() + ms(15000);
         let ready = self
             .see("ready", 15000, |port| {
@@ -539,12 +558,20 @@ impl Flow<'_> {
             return Err("未捕获，请确认球袋首位是大师球，已保留当前画面".into());
         }
         self.say("抓获成功，等待返回地图");
-        let map = self.spot.as_ref().unwrap_or(&self.loaded).map_reference();
+        let map = match script.ending {
+            Ending::SameMap => self.spot.as_ref().unwrap_or(&self.loaded).map_reference(),
+            // 参照里还站着目标，抓走之后那几格必然不符。体型大的目标可能超过允许的不符格数，
+            // 抓到了却认不出地图，所以不拿它比对，按没有参照处理。
+            Ending::TargetGone | Ending::GameCorner => None,
+        };
         let Some(map) = map.copied() else {
             // SPEC-FRLG：没有参照时按 0.0.3 脚本固定连按 22 次 B，随后打开菜单读能力即为确认。
             // 对话没有关完就看不到菜单，照常超时停机。
             for _ in 0..22 {
                 self.tap(Key::B, 500)?;
+            }
+            if script.ending == Ending::GameCorner {
+                self.leave_for_game_corner()?;
             }
             return Ok(Some((id, elapsed)));
         };
@@ -559,19 +586,12 @@ impl Flow<'_> {
     }
 
     pub(super) fn summary(&mut self, id: u16) -> Result<Option<Capture>, String> {
-        let usual = match self.job.plan.route().kind {
-            Kind::Battle => {
-                self.say("已回到地图，正在读取捕获个体");
-                // 触发前从 POKéMON 进入招式，游戏会记住这一行。
-                1
-            }
-            Kind::Gift { .. } => {
-                self.say("对话结束，正在读取领到的个体");
-                // 本次读档后没有进过菜单项，光标还在首行。
-                0
-            }
-        };
-        self.select_menu(usual, 1)?;
+        let kind = self.job.plan.route().kind;
+        self.say(match kind {
+            Kind::Battle | Kind::Stationary(_) => "已回到地图，正在读取捕获个体",
+            Kind::Gift { .. } => "对话结束，正在读取领到的个体",
+        });
+        self.select_menu(kind.usual_row(), 1)?;
         self.read_page(&[id], None)
     }
 
@@ -604,7 +624,7 @@ impl Flow<'_> {
                 Ok(Some((port.score("出闪")? < 85).then_some(header)))
             })?
             .ok_or(match route.kind {
-                Kind::Battle => "性格、等级或性别未能一致识别",
+                Kind::Battle | Kind::Stationary(_) => "性格、等级或性别未能一致识别",
                 Kind::Gift { .. } => {
                     "性格、等级或性别未能一致识别，请确认已领到宝可梦且领取前队伍有空位"
                 }

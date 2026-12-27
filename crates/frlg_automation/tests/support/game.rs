@@ -67,6 +67,8 @@ pub enum Scene {
     EvolutionEnd,
     /// 地图上弹出对话框。
     Dialog,
+    /// 引梦貘人剧情结束后所在的游戏厅，可以打开菜单。
+    GameCorner,
     /// 中毒或进战斗时整屏泛红。
     RedFlash,
     /// 地图淡入淡出，亮度为原来的百分之几。
@@ -161,6 +163,33 @@ pub struct Talk {
     pub refused: bool,
 }
 
+/// 固定位置的目标：站在地图上依次按这些键就会开战。
+#[derive(Clone, Copy, Debug)]
+pub struct Stationary {
+    /// 从第一次按键到进入战斗的全部按键，含触发键。
+    pub talk: &'static [&'static str],
+    /// 其中第几个是触发键。
+    pub trigger: usize,
+    /// 每一句话多久之后才能关掉。
+    pub talk_ms: &'static [u64],
+    /// 最后一键之后多久看清名称。
+    pub appear_ms: u64,
+    /// 让自己的宝可梦出场的按键。
+    pub send_out: &'static str,
+    /// 抓获后关掉几句话才来到游戏厅，0 表示直接回到地图。
+    pub farewell: usize,
+}
+
+/// 引梦貘人的对话，画面都比脚本的固定等待早到 200 ms 左右。
+pub const HYPNO: Stationary = Stationary {
+    talk: &["A", "B", "B", "B", "B", "B", "A"],
+    trigger: 6,
+    talk_ms: &[800, 1300, 800, 1300, 1800, 800],
+    appear_ms: 6700,
+    send_out: "B",
+    farewell: 12,
+};
+
 /// 设备差异与故障。
 #[derive(Clone, Debug)]
 pub struct Setup {
@@ -199,6 +228,8 @@ pub struct Setup {
     pub talk: Option<Talk>,
     /// 被游戏吞掉的按键序号（从 0 起，含 HOME 等全部按键）。
     pub swallowed: Vec<usize>,
+    /// 面前站着的固定目标。没有则只能用甜甜香气遇敌。
+    pub stationary: Option<Stationary>,
 }
 
 /// 抓捕与查看能力的固定按键。次序不对时画面停在黑屏，流程会超时。
@@ -224,10 +255,10 @@ pub struct Game {
     /// 本次读档后喂过的糖数和背包位置。不存档，重开后复原。
     pub fed: usize,
     pocket: (u8, u8),
-    /// 本次读档后领取对话按对的键数。
-    talked: usize,
     /// 走到触发点、画面亮起的时刻。
     walked: Option<u64>,
+    /// 与固定目标或领取对象的对话进行到第几键。固定目标抓获后重新计数。
+    talked: usize,
 }
 
 impl Game {
@@ -244,8 +275,8 @@ impl Game {
             booted: None,
             seen: 0,
             fed: 0,
-            talked: 0,
             walked: None,
+            talked: 0,
         }
     }
 
@@ -392,6 +423,7 @@ impl Game {
             "学习招式" => shown == Scene::Learned,
             "想要学习招式" => shown == Scene::WantsToLearn,
             "正在进化" => shown == Scene::Evolving,
+            "引梦游戏厅" => shown == Scene::GameCorner,
             "出闪" => shown == Scene::Info && self.mon().ending == Ending::SummaryShiny,
             _ => false,
         };
@@ -447,6 +479,53 @@ impl Game {
         true
     }
 
+    // 与固定目标有关的按键，不属于这里的返回 false。次序不对时停在黑屏，流程会超时。
+    fn stationary_key(&mut self, now: u64, key: &str) -> bool {
+        let Some(target) = self.setup.stationary else {
+            return false;
+        };
+        match (self.scene(now), key) {
+            (Scene::Battle { .. }, key) if key != target.send_out => {
+                self.turn(now, &[(0, Scene::Black)]);
+            }
+            (Scene::Battle { .. }, _) => return false,
+            (Scene::Dialog, _) if self.caught => {
+                self.talked += 1;
+                if self.talked == target.farewell {
+                    self.turn(now, &[(100, Scene::Black), (1100, Scene::GameCorner)]);
+                }
+            }
+            (Scene::GameCorner, "X") => {
+                self.turn(now, &[(self.setup.menu_ms, Scene::Menu(self.cursor))]);
+            }
+            (Scene::Map, "A" | "UP") if self.caught => {}
+            (Scene::Map, key) if self.talked == 0 && key != target.talk[0] => return false,
+            (Scene::Map | Scene::Dialog, key) => {
+                if target.talk.get(self.talked) != Some(&key) {
+                    self.turn(now, &[(0, Scene::Black)]);
+                    return true;
+                }
+                if self.talked == target.trigger {
+                    self.seen += 1;
+                }
+                self.talked += 1;
+                if self.talked < target.talk.len() {
+                    let ready = target.talk_ms[self.talked - 1];
+                    self.turn(now, &[(100, Scene::Black), (ready, Scene::Dialog)]);
+                } else {
+                    let mon = self.mon();
+                    let battle = Scene::Battle {
+                        species: mon.species,
+                        shiny: mon.ending == Ending::SpriteShiny,
+                    };
+                    self.turn(now, &[(200, Scene::Black), (target.appear_ms, battle)]);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
     /// 在 now 写完一次按下。转场途中的按键无效，HOME 除外。
     pub fn key(&mut self, now: u64, key: &str) {
         use Scene::*;
@@ -466,7 +545,7 @@ impl Game {
         if self.timeline.last().unwrap().0 > now {
             return;
         }
-        if self.talk(now, key) {
+        if self.talk(now, key) || self.stationary_key(now, key) {
             return;
         }
         match (self.scene(now), key) {
@@ -481,9 +560,9 @@ impl Game {
                 self.cursor = self.setup.cursor;
                 self.caught = false;
                 self.fed = 0;
-                self.talked = 0;
                 self.pocket = self.setup.pocket;
                 self.walked = None;
+                self.talked = 0;
                 self.closing = 0;
                 let text = if self.setup.copyright {
                     Copyright
@@ -546,13 +625,19 @@ impl Game {
                     }
                 }
             }
-            (Battle { .. }, "A") => {
+            (Battle { .. }, _) if self.setup.stationary.is_some() || key == "A" => {
                 let next = match self.mon().ending {
                     Ending::LateShiny => LateReady,
                     Ending::Fainted => Fainted,
                     _ => Ready,
                 };
-                self.turn(now, &[(100, Black), (3600, next)]);
+                // 定点的出场等待最短 3000 ms，画面要更早就绪才看得出流程有没有等满。
+                let ready = if self.setup.stationary.is_some() {
+                    2800
+                } else {
+                    3600
+                };
+                self.turn(now, &[(100, Black), (ready, next)]);
             }
             (Ready, _) => {
                 if self.follow(now, key, &BALL) {
@@ -567,6 +652,7 @@ impl Game {
                 self.closing += 1;
                 if self.closing == 3 {
                     self.caught = true;
+                    self.talked = 0;
                     self.cursor = self.setup.summary_cursor;
                     self.turn(now, &[(100, Black), (1700, self.setup.after_catch)]);
                 }
@@ -758,6 +844,7 @@ pub fn cases() -> Vec<Case> {
             after_catch: Scene::Map,
             talk: None,
             swallowed: Vec::new(),
+            stationary: None,
         },
     };
     let tv = |mut case: Case| {
@@ -860,6 +947,25 @@ pub fn candy_case() -> Case {
             other: None,
             shiny: false,
         }],
+    }];
+    case
+}
+
+/// 引梦貘人：触发前要对话，抓获后被剧情带到游戏厅。个体在目标后 3 行、12 帧处。
+pub fn hypno_case() -> Case {
+    let mut case = cases().remove(0);
+    case.name = "hypno";
+    case.setup.stationary = Some(HYPNO);
+    case.setup.summary_cursor = 0;
+    case.setup.after_catch = Scene::Dialog;
+    case.setup.encounters = vec![Encounter {
+        species: 97,
+        nature: 18,
+        gender: 1,
+        level: 30,
+        stats: [92, 49, 50, 54, 77, 53],
+        ending: Ending::Caught,
+        grown: &[],
     }];
     case
 }

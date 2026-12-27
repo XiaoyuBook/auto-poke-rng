@@ -31,7 +31,7 @@ const fn gift(
 ) -> Route {
     Route {
         game: "fr_nx2",
-        target: Target::Gift {
+        target: Target::Static {
             category,
             species,
             level,

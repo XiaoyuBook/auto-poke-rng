@@ -36,8 +36,9 @@ impl Default for Reader {
 }
 
 // 图像和配置名称都是固定清单。目录只在导入时读取，运行前一次性验证本路线所需的全部标签。
+// available 是图库里的全部标签名。
 fn needed(
-    images: &Images,
+    available: &BTreeSet<&str>,
     route: &Route,
 ) -> Result<(BTreeSet<String>, BTreeMap<u16, String>), String> {
     let mut names: BTreeSet<String> = LABELS
@@ -62,10 +63,11 @@ fn needed(
         }
     }
     let mut sprites = BTreeMap::new();
-    for id in route.target.battle_species(route.game) {
+    for id in route.battle_species() {
         let prefix = format!("{id:03}_");
-        let mut normal = images
-            .names()
+        let mut normal = available
+            .iter()
+            .copied()
             .filter(|n| n.starts_with(&prefix) && !n.ends_with("_闪"));
         let (Some(key), None) = (normal.next(), normal.next()) else {
             return Err(format!("图鉴 {id} 缺少唯一的普通精灵图"));
@@ -81,8 +83,8 @@ fn needed(
     let missing = names
         .iter()
         .map(String::as_str)
-        .find(|key| !images.contains(key))
-        .or_else(|| vision::labels().find(|key| !images.contains(key)));
+        .find(|key| !available.contains(key))
+        .or_else(|| vision::labels().find(|key| !available.contains(key)));
     if let Some(key) = missing {
         return Err(format!("缺少识图资源 {key}"));
     }
@@ -91,14 +93,17 @@ fn needed(
 
 #[cfg(test)]
 pub(super) fn validate_images(images: &Images) -> Result<(), String> {
+    let available = images.names().collect();
     frlg_automation::flow::ROUTES
         .iter()
-        .try_for_each(|route| needed(images, route).map(|_| ()))
+        // 凤王缺精灵图和名称图片，启动前即被拒绝，见 each_target_needs_every_one_of_its_labels。
+        .filter(|route| route.target.species(route.game) != [250])
+        .try_for_each(|route| needed(&available, route).map(|_| ()))
 }
 
 impl Reader {
     pub(super) fn load(images: &Images, route: &'static Route) -> Result<Self, String> {
-        let (keys, sprites) = needed(images, route)?;
+        let (keys, sprites) = needed(&images.names().collect(), route)?;
         let labels = keys
             .into_iter()
             .map(|name| Ok((name.clone(), images.template(&name)?)))
@@ -328,7 +333,6 @@ fn number(stat: &str, score: impl Fn(&str) -> Result<i32, String>) -> Result<Opt
 #[cfg(test)]
 mod tests {
     use super::*;
-    use frlg_automation::flow::Target;
 
     fn imported_reader() -> Reader {
         // Issue #10 P2：直接使用内置识图库，不依赖 FRLG_SCRIPT_PACKAGE 或外部导入。
@@ -342,8 +346,14 @@ mod tests {
     // R.5：流程中途才发现缺模板就已经按过键了，每条路线启动前必须载入流程用到的全部标签。
     #[test]
     fn every_route_loads_all_labels_used_by_the_flow() {
+        use frlg_automation::flow::Target;
         let images = Images::embedded().unwrap();
         for route in frlg_automation::flow::ROUTES {
+            // 凤王缺图，启动前即被拒绝，见 each_target_needs_every_one_of_its_labels。
+            if route.target.species(route.game) == [250] {
+                assert!(Reader::load(&images, route).is_err());
+                continue;
+            }
             let reader = Reader::load(&images, route).unwrap();
             for label in LABELS {
                 assert!(reader.labels.contains_key(label), "{label}");
@@ -358,17 +368,122 @@ mod tests {
                     assert!(reader.labels.contains_key(&label), "{label}");
                 }
             }
-            match route.target {
+            let place = route.target.place();
+            let species = match route.target {
                 Target::Wild {
                     location, category, ..
-                } => {
-                    let species = data::encounter_species(location, category, route.game);
-                    assert!(!species.is_empty(), "{location}");
-                    assert!(reader.sprites.keys().eq(&species), "{location}");
-                }
-                // 没有战斗，不需要精灵图。
-                Target::Gift { species, .. } => assert!(reader.sprites.is_empty(), "{species}"),
+                } => data::encounter_species(location, category, route.game),
+                Target::Static { species, .. } => vec![species],
+            };
+            assert!(!species.is_empty(), "{place:?}");
+            // 领取类没有战斗，不需要精灵图。
+            if matches!(route.kind, frlg_automation::flow::Kind::Gift { .. }) {
+                assert!(reader.sprites.is_empty(), "{place:?}");
+                continue;
             }
+            assert!(reader.sprites.keys().eq(&species), "{place:?}");
+        }
+    }
+
+    // R.5 / Issue #40：逐个定点列出识别要用的标签，图库里缺任何一张都要在启动前失败。
+    // 清单不从 needed 推出，漏加或改名都会在这里暴露。
+    #[test]
+    fn each_target_needs_every_one_of_its_labels() {
+        use frlg_automation::flow::{ROUTES, Target};
+        let images = Images::embedded().unwrap();
+        let available: BTreeSet<&str> = images.names().collect();
+        let mut shared: BTreeSet<String> = [
+            "HOME_BUFFER正确退出_NS2",
+            "错误退出_NS2",
+            "野生出现",
+            "抓捕就绪",
+            "时差检测",
+            "我方HP",
+            "某一方死了",
+            "野生逃跑",
+            "抓获成功",
+            "晃0下",
+            "晃1下",
+            "晃2下",
+            "晃3下",
+            "出闪",
+            "公图标",
+            "母图标",
+            "神奇糖果",
+            "学习招式",
+            "想要学习招式",
+            "正在进化",
+            "引梦游戏厅",
+            "LV_个位_空",
+            "LV_个位_0",
+            "LV_十位_3",
+            "LV_十位_5",
+            "LV_十位_7",
+            "HP_百位_4",
+            "SPE_个位_9",
+            "SPA_十位_0",
+            "性格Hardy",
+            "性格Quirky",
+        ]
+        .map(str::to_owned)
+        .into();
+        shared.extend(vision::labels().map(str::to_owned));
+        let targets = [
+            (97, "097_引梦貘人", "HYPNO"),
+            (101, "101_顽皮雷弹", "ELECTRODE"),
+            (143, "143_卡比兽", "SNORLAX"),
+            (144, "144_急冻鸟", "ARTICUNO"),
+            (145, "145_闪电鸟", "ZAPDOS"),
+            (146, "146_火焰鸟", "MOLTRES"),
+            (150, "150_超梦", "MEWTWO"),
+            (249, "249_洛奇亚", "LUGIA"),
+            (386, "386_代欧奇希斯", "DEOXYS"),
+        ];
+        let find = |id: u16| {
+            let same = |route: &&Route| matches!(route.target, Target::Static { species, .. } if species == id);
+            ROUTES.iter().find(same).unwrap()
+        };
+        for (id, sprite, name) in targets {
+            let route = find(id);
+            let reader = Reader::load(&images, route).unwrap();
+            let mut labels = shared.clone();
+            labels.extend([sprite.to_owned(), format!("{sprite}_闪")]);
+            for (index, letter) in name.chars().enumerate() {
+                labels.insert(format!("抓捕名称第{:02}位_{letter}", index + 1));
+            }
+            assert!(needed(&available, route).is_ok());
+            for label in &labels {
+                let known = vision::labels().any(|key| key == label);
+                assert!(known || reader.labels.contains_key(label), "{name} {label}");
+                let mut fewer = available.clone();
+                assert!(fewer.remove(label.as_str()), "图库没有 {label}");
+                assert!(needed(&fewer, route).is_err(), "{name} 缺 {label} 仍能启动");
+            }
+        }
+        // 凤王缺普通和闪光精灵图，也缺名称里的连字符。三张补齐后把它移进上面的清单，
+        // 并去掉 validate_images 的排除。
+        assert!(!available.iter().any(|name| name.starts_with("250_")));
+        assert!(needed(&available, find(250)).is_err());
+        let error = frlg_automation::builtin_images::species_name_labels(250).unwrap_err();
+        assert!(error.contains("Ho-Oh") && error.contains("'-'"), "{error}");
+    }
+
+    // 定点没有遭遇表：刚捕获时只接受固定等级，读错一位就等下一帧。
+    #[test]
+    fn stationary_targets_accept_only_their_own_level() {
+        use frlg_automation::flow::{ROUTES, Target};
+        for route in ROUTES {
+            let Target::Static { species, level, .. } = route.target else {
+                continue;
+            };
+            assert_eq!(route.target.species(route.game), [species]);
+            for read in 0..=100 {
+                assert_eq!(
+                    route.target.allows(route.game, species, read),
+                    read == level
+                );
+            }
+            assert!(!route.target.allows(route.game, species + 1, level));
         }
     }
 

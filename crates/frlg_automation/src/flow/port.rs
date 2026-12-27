@@ -1,5 +1,6 @@
 //! 流程能用的全部设备动作。网关接真实设备，测试接虚拟设备。
 use crate::{
+    grass::Timing,
     initialization::Screen,
     map_reference::{LearnOutcome, LumaGrid},
 };
@@ -94,6 +95,8 @@ pub enum Event<'a> {
         frame: Frame,
         matched: bool,
     },
+    /// 正式轮的各段等待，在本轮第一次按键之前给出。
+    Timing(Timing),
     /// 反查开始前的读数，中断后据此复查。
     Search(&'a Value),
 }

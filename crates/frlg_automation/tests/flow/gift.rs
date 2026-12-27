@@ -196,7 +196,7 @@ fn every_gift_target_has_a_route() {
         let route: &Route = Route::find(&plan, &RunOptions::default()).unwrap();
         assert!(matches!(
             route.target,
-            Target::Gift { species: id, level: at, .. } if (id, at) == (species, level)
+            Target::Static { species: id, level: at, .. } if (id, at) == (species, level)
         ));
         assert_eq!((route.offset, route.trigger), (offset, Key::A), "{species}");
         assert!(route.needs.contains(&Need::FreePartySlot), "{species}");
@@ -241,7 +241,7 @@ fn unsupported_gifts_are_rejected_before_any_key() {
         for method in ["Static 2", "Static 4"] {
             let mut plan = good.clone();
             plan.method = method.into();
-            refuse(&plan, &options, "领取类定点请用 Static 1");
+            refuse(&plan, &options, "定点目标请用 Static 1");
         }
         let mut plan = good.clone();
         plan.category = "Starter".into();
