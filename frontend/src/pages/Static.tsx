@@ -139,8 +139,10 @@ export function StaticPage() {
   const currentQueryKey = queryKeyOf(q);
   const boundQueryKey = activeBinding?.queryKey;
   const stale = !!boundQueryKey && boundQueryKey !== currentQueryKey;
-  // R.1：条件已偏离当前绑定作业（stale）时禁用排序、查找、翻页、复制与导出，防止在未匹配条件下误操作旧结果。
-  const canSort = !starting && !stale && !!job && !!prog?.done && !prog.error && !prog.cancelled;
+  // R.1：条件已偏离当前绑定作业（stale）时禁用翻页、排序、查找、复制与导出；
+  // 已取消且保留部分结果的作业在条件未变时仍允许翻页浏览，仅禁用排序、查找、复制与导出。
+  const canPage = !starting && !stale && !!job && !!prog?.done && !prog.error;
+  const canSort = canPage && !prog.cancelled;
 
   useEffect(() => {
     mounted.current = true;
@@ -366,7 +368,7 @@ export function StaticPage() {
   };
 
   const changePage = (next: number) => {
-    if (!canSort) return;
+    if (!canPage) return;
     viewRevision.current += 1;
     findRevision.current += 1;
     scrollTarget.current = null;
@@ -377,6 +379,7 @@ export function StaticPage() {
   const th = (key: StaticSortKey, label: string, cls?: string) => (
     <th key={key} className={cls} aria-sort={sort.key === key ? sort.dir === 1 ? 'ascending' : 'descending' : 'none'}>
       <button disabled={!canSort} onClick={() => {
+        if (!canSort) return;
         changePage(0);
         setSort((current) => ({ key, dir: current.key === key ? (current.dir === 1 ? -1 : 1) : key === 'adv' ? 1 : -1 }));
       }}>
@@ -588,7 +591,7 @@ export function StaticPage() {
             {result?.key === tableKey && !rows.length && prog?.done && !prog.cancelled && !prog.error && <p className="sh-none">范围内没有符合条件的候选。可放宽筛选，或增加追加帧数。</p>}
           </div>
           <footer className="sh-foot">
-            <Pager page={page} size={PAGE_SIZE} total={total} onPage={changePage} unit="只" counted busy={!canSort} />
+            <Pager page={page} size={PAGE_SIZE} total={total} onPage={changePage} unit="只" counted busy={!canPage} />
             <span className="sp" />
             {exporting && (saving ? <span role="status" className="dim">正在保存…</span> : transferId && <button className="btn ghost" onClick={() => {
               const reqBackend = currentBackend();

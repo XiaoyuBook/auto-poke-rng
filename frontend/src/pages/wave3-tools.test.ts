@@ -1360,6 +1360,86 @@ describe('定点数据', () => {
     expect(pageOffsets.length).toBe(beforeCalls);
     render.unmount();
   });
+
+  // 最小反例（P2-A）：已取消且保留部分结果（total > 200）的作业，未改条件时允许翻阅已得页，
+  // 排序/查找/复制/导出仍保持禁用；改条件进入 stale 后分页立即禁用且不再发翻页请求。
+  it.each([400, 40_000])('最小反例（P2-A）：已取消作业保留 %i 条部分结果时未改条件可翻页，stale 后禁用', async (partialTotal) => {
+    const pageOffsets: number[] = [];
+    wire.state = { ...wire.state, saves: { ...DEFAULT_SAVES }, staticProgress: {}, staticBinding: null };
+    wire.request.mockImplementation(async (command, payload) => {
+      if (command === 'static.generate') {
+        wire.state = {
+          ...wire.state,
+          staticProgress: {
+            'job-cancelled': {
+              type: 'static.progress', jobId: 'job-cancelled',
+              scanned: partialTotal, range: 200_000, matched: partialTotal, done: true, cancelled: true,
+            },
+          },
+        };
+        return { jobId: 'job-cancelled' };
+      }
+      if (command === 'static.page') {
+        pageOffsets.push(payload.offset);
+        return {
+          jobId: payload.jobId, total: partialTotal, scanned: partialTotal, offset: payload.offset,
+          rows: [staticRow(100 + payload.offset, `CPID_${payload.offset}`, `CEC_${payload.offset}`, 493)],
+        };
+      }
+      throw new Error(`未预期的请求 ${command}`);
+    });
+
+    const render = mount(StaticPage);
+    const byId = (id: string) => nodes(render()).find((node) => node.props['data-testid'] === id);
+    const settle = async () => { for (let i = 0; i < 6; i += 1) { render(); await flush(); } };
+    const pagerEl = () => nodes(render()).find((node) => node.type === Pager)!;
+    const pagerButtons = () => nodes(Pager(pagerEl().props as Parameters<typeof Pager>[0])).filter((node) => node.type === 'button');
+    const statusText = () => text(nodes(byId('static-status')).find((node) => node.props.className === 't'));
+
+    byId('seed0')!.props.onChange({ target: { value: 'A' } });
+    byId('seed1')!.props.onChange({ target: { value: '1' } });
+    await byId('generate')!.props.onClick();
+    await settle();
+
+    // 1. 未改条件（stale === false）：提示已取消但仍可翻阅已得页，排序/查找/复制/导出保持禁用。
+    expect(statusText()).toBe('已取消，仅列出已得部分');
+    expect(text(byId('static-table'))).toContain('CPID_0');
+    expect(pagerEl().props.busy).toBe(false);
+    const nextBtn = pagerButtons().find((node) => node.props['aria-label'] === '下一页')!;
+    expect(nextBtn.props.disabled).toBe(false);
+    expect(button(render(), 'Adv')?.props.disabled).toBe(true);
+    expect(nodes(render()).find((node) => node.props.label === '查找 Adv、PID 或 EC')?.props.disabled).toBe(true);
+    expect(button(render(), '复制全部')?.props.disabled).toBe(true);
+    expect(button(render(), '导出 TXT')?.props.disabled).toBe(true);
+    expect(byId('export-csv')?.props.disabled).toBe(true);
+
+    // 翻至第 2 页：发起 static.page(offset: 200) 并展示新页内容。
+    nextBtn.props.onClick();
+    await settle();
+    expect(pageOffsets).toContain(200);
+    expect(text(byId('static-table'))).toContain('CPID_200');
+
+    // 2. 改条件进入 stale：分页按钮全部禁用，changePage 不再发起请求。
+    byId('seed1')!.props.onChange({ target: { value: '2' } });
+    await settle();
+    expect(statusText()).toBe('条件已变更，请重新生成');
+    expect(pagerEl().props.busy).toBe(true);
+    expect(pagerButtons().every((node) => node.props.disabled === true)).toBe(true);
+    const callsBeforeStalePage = pageOffsets.length;
+    pagerEl().props.onPage(0);
+    await settle();
+    expect(pageOffsets.length).toBe(callsBeforeStalePage);
+
+    // 3. 改回原条件（stale === false）：恢复允许翻回首页。
+    byId('seed1')!.props.onChange({ target: { value: '1' } });
+    await settle();
+    expect(pagerEl().props.busy).toBe(false);
+    pagerButtons().find((node) => node.props['aria-label'] === '首页')!.props.onClick();
+    await settle();
+    expect(pageOffsets.at(-1)).toBe(0);
+    expect(text(byId('static-table'))).toContain('CPID_0');
+    render.unmount();
+  });
 });
 
 describe('SPEC-22/24/28 自动 TID 与记录', () => {

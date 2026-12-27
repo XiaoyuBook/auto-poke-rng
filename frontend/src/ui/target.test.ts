@@ -4,7 +4,13 @@ import type { LoadedSprite } from './common';
 import { artShape, heroLayout, plan } from './stage-art';
 
 type Slot = { value: unknown; deps?: readonly unknown[]; cleanup?: void | (() => void) };
-const hooks = vi.hoisted(() => ({ index: 0, slots: [] as Slot[], effects: [] as Array<() => void>, onUpdate: null as null | (() => void) }));
+const hooks = vi.hoisted(() => ({
+  index: 0,
+  slots: [] as Slot[],
+  layoutEffects: [] as Array<() => void>,
+  passiveEffects: [] as Array<() => void>,
+  onUpdate: null as null | (() => void),
+}));
 const art = vi.hoisted(() => ({ loadArt: vi.fn<(id: number, shiny?: boolean) => Promise<LoadedSprite | null>>() }));
 
 vi.mock('react', async (load) => ({
@@ -25,13 +31,13 @@ vi.mock('react', async (load) => ({
     const slot = hooks.slots[hooks.index++] ??= { value: null };
     if (deps && slot.deps && deps.length === slot.deps.length && deps.every((dep, i) => Object.is(dep, slot.deps?.[i]))) return;
     slot.deps = deps;
-    hooks.effects.push(() => { slot.cleanup?.(); slot.cleanup = effect(); });
+    hooks.layoutEffects.push(() => { slot.cleanup?.(); slot.cleanup = effect(); });
   },
   useEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => {
     const slot = hooks.slots[hooks.index++] ??= { value: null };
     if (deps && slot.deps && deps.length === slot.deps.length && deps.every((dep, i) => Object.is(dep, slot.deps?.[i]))) return;
     slot.deps = deps;
-    hooks.effects.push(() => { slot.cleanup?.(); slot.cleanup = effect(); });
+    hooks.passiveEffects.push(() => { slot.cleanup?.(); slot.cleanup = effect(); });
   },
 }));
 vi.mock('./common', () => ({ loadArt: art.loadArt }));
@@ -63,11 +69,13 @@ function mountTarget(box: { w: number; h: number }) {
     render(props: { species: number; shiny?: boolean; starter?: boolean; delay?: number }) {
       hooks.index = 0;
       hooks.slots = slots;
-      hooks.effects = [];
+      hooks.layoutEffects = [];
+      hooks.passiveEffects = [];
       const tree = Target({ species: props.species, shiny: props.shiny, starter: props.starter ?? false, delay: props.delay ?? 100, onOpen: () => {}, children: createElement('i') });
       const root = tree as Element & { ref?: { current: unknown } };
       if (root?.ref && !root.ref.current) root.ref.current = host;
-      hooks.effects.forEach((effect) => effect());
+      hooks.layoutEffects.forEach((effect) => effect());
+      hooks.passiveEffects.forEach((effect) => effect());
       return tree;
     },
     unmount() {
@@ -85,8 +93,17 @@ function mountReactiveTarget(box: { w: number; h: number }) {
   let layoutDirty = false;
   let asyncRerenders = 0;
   let active = true;
+  let pendingPassive: Array<() => void> = [];
 
-  const commit = (props: { species: number; shiny?: boolean; starter?: boolean; delay?: number }) => {
+  const flushPassive = () => {
+    while (pendingPassive.length > 0) {
+      const batch = pendingPassive;
+      pendingPassive = [];
+      batch.forEach((effect) => effect());
+    }
+  };
+
+  const commit = (props: { species: number; shiny?: boolean; starter?: boolean; delay?: number }, options?: { deferPassive?: boolean }) => {
     lastProps = props;
     inRender = true;
     layoutDirty = false;
@@ -98,26 +115,33 @@ function mountReactiveTarget(box: { w: number; h: number }) {
     };
     hooks.index = 0;
     hooks.slots = slots;
-    hooks.effects = [];
+    hooks.layoutEffects = [];
+    hooks.passiveEffects = [];
     const tree = Target({ species: props.species, shiny: props.shiny, starter: props.starter ?? false, delay: props.delay ?? 100, onOpen: () => {}, children: createElement('i') });
     const root = tree as Element & { ref?: { current: unknown } };
     if (root?.ref && !root.ref.current) root.ref.current = host;
     lastTree = tree;
-    const pending = hooks.effects;
-    hooks.effects = [];
-    pending.forEach((effect) => effect());
+    const layouts = hooks.layoutEffects;
+    const passives = hooks.passiveEffects;
+    hooks.layoutEffects = [];
+    hooks.passiveEffects = [];
+    layouts.forEach((effect) => effect());
+    pendingPassive.push(...passives);
     inRender = false;
-    if (layoutDirty && lastProps) commit(lastProps);
+    if (layoutDirty && lastProps) return commit(lastProps, options);
+    if (!options?.deferPassive) flushPassive();
     return lastTree;
   };
 
   return {
     render: commit,
+    flushPassive,
     get tree() { return lastTree; },
     get asyncRerenders() { return asyncRerenders; },
     resetRerenders() { asyncRerenders = 0; },
     unmount() {
       active = false;
+      pendingPassive = [];
       hooks.onUpdate = null;
       for (const slot of slots) slot.cleanup?.();
     },
@@ -321,4 +345,129 @@ describe('Target 精灵形状缓存隔离（R.1）', () => {
     }
     mounted.unmount();
   });
+
+  // 最小反例（P2-B）：React 18 被动 useEffect 在提交后异步执行。
+  // 渲染 #3（A）已按默认占位提交 DOM 后、被动 effect #3 执行前，失活回调 cb1 兑现并写入缓存；
+  // 随后执行 effect #3 仍必须对照渲染 #3 提交时的视图快照触发重绘，收敛到真实 artShape。
+  it('最小反例（P2-B）：渲染 #3 提交后、被动 effect #3 执行前失活回调写入缓存，仍须触发重绘', async () => {
+    const box = { w: 1000, h: 400 };
+    const p = plan(box.w, Math.max(0, box.h - 42), []);
+    const heroOf = (tree: ReactNode) => nodes(tree).find((n) => n.props.className === 'tg-hero')!.props.style as { width: number; height: number; top: number };
+    const spriteA = sprite(68, 56, { x: 20, y: 27, w: 28, h: 27 }, true);
+    const spriteB = sprite(512, 512, { x: 180, y: 120, w: 152, h: 200 }, false);
+    let resolveA!: (value: LoadedSprite | null) => void;
+    let resolveB!: (value: LoadedSprite | null) => void;
+    const sharedA = new Promise<LoadedSprite | null>((resolve) => { resolveA = resolve; });
+    const sharedB = new Promise<LoadedSprite | null>((resolve) => { resolveB = resolve; });
+    art.loadArt.mockImplementation((id, shiny) => {
+      if (id === 249 && !shiny) return sharedA;
+      if (id === 249 && shiny) return sharedB;
+      return Promise.resolve(null);
+    });
+
+    const mounted = mountReactiveTarget(box);
+    const defaultSize = heroLayout(box.w, p.y[0], { w: 0.9, h: 0.92, low: 0.04 }).size;
+
+    // 1. 渲染 #1（A）→ 渲染 #2（B），effect #1 失活但 cb1 挂在 sharedA 上。
+    mounted.render({ species: 249, shiny: false });
+    mounted.render({ species: 249, shiny: true });
+
+    // 2. 渲染 #3（A）提交占位 DOM，但延迟执行被动 effect #3（模拟 React 18 提交与被动 effect 间隙）。
+    mounted.render({ species: 249, shiny: false }, { deferPassive: true });
+    expect(heroOf(mounted.tree).width).toBeCloseTo(defaultSize, 6);
+
+    // 3. 在被动 effect #3 执行前，sharedA 兑现，失活回调 cb1 写入 shapes.set('249:0', nextA) 并跳过 seen()。
+    mounted.resetRerenders();
+    resolveA(spriteA);
+    await flush();
+    expect(mounted.asyncRerenders).toBe(0);
+    expect(heroOf(mounted.tree).width).toBeCloseTo(defaultSize, 6);
+
+    // 4. 随后被动 effect #3 执行：必须依据渲染 #3 捕获的未命中快照触发重绘并收敛到真实尺寸。
+    mounted.flushPassive();
+    await flush();
+    const expectedA = heroLayout(box.w, p.y[0], artShape(spriteA.bounds, 68, 56, true));
+    expect(mounted.asyncRerenders).toBe(1);
+    expect(heroOf(mounted.tree).width).toBeCloseTo(expectedA.size, 6);
+
+    // 5. 缓存已命中后再次经延迟被动 effect 切回 A，不应触发多余重绘。
+    resolveB(spriteB);
+    await flush();
+    mounted.render({ species: 249, shiny: true });
+    mounted.render({ species: 249, shiny: false }, { deferPassive: true });
+    mounted.resetRerenders();
+    mounted.flushPassive();
+    await flush();
+    expect(mounted.asyncRerenders).toBe(0);
+    expect(heroOf(mounted.tree).width).toBeCloseTo(expectedA.size, 6);
+    mounted.unmount();
+  });
+
+  // 属性测试（P2-B）：任意物种/闪光在“提交前兑现 / 提交后被动 effect 前兑现 / 被动 effect 后兑现”三种时序下，
+  // 最终布局均收敛到真实 artShape，且提交时已命中缓存时不触发多余重绘。
+  it.each(['beforeCommit', 'betweenCommitAndPassive', 'afterPassive'] as const)(
+    '属性（P2-B）：A → B → A 在时序 %s 下均收敛到真实形状且无多余重绘', async (timing) => {
+      const box = { w: 960, h: 420 };
+      const p = plan(box.w, Math.max(0, box.h - 42), []);
+      const heroOf = (tree: ReactNode) => nodes(tree).find((n) => n.props.className === 'tg-hero')!.props.style as { width: number; height: number; top: number };
+      const baseSpecies = timing === 'beforeCommit' ? 380 : timing === 'betweenCommitAndPassive' ? 381 : 382;
+      const variants: Array<{ shiny: boolean; loaded: LoadedSprite }> = [
+        { shiny: false, loaded: sprite(68, 56, { x: 14, y: 20, w: 34, h: 28 }, true) },
+        { shiny: true, loaded: sprite(512, 512, { x: 90, y: 70, w: 330, h: 360 }, false) },
+      ];
+      for (const idx of [0, 1] as const) {
+        const other = (1 - idx) as 0 | 1;
+        const species = baseSpecies + idx * 10;
+        let resolveMain!: (value: LoadedSprite | null) => void;
+        const mainPromise = new Promise<LoadedSprite | null>((resolve) => { resolveMain = resolve; });
+        const otherPromise = new Promise<LoadedSprite | null>(() => {});
+        art.loadArt.mockImplementation((id, shiny) => {
+          if (id === species && !!shiny === variants[idx].shiny) return mainPromise;
+          return otherPromise;
+        });
+
+        const mounted = mountReactiveTarget(box);
+        const expected = heroLayout(
+          box.w,
+          p.y[0],
+          artShape(variants[idx].loaded.bounds, variants[idx].loaded.image.naturalWidth, variants[idx].loaded.image.naturalHeight, !!variants[idx].loaded.pixel),
+        );
+
+        // A → B
+        mounted.render({ species, shiny: variants[idx].shiny });
+        mounted.render({ species, shiny: variants[other].shiny });
+
+        if (timing === 'beforeCommit') {
+          // 失活回调在渲染 #3 之前已写入缓存：渲染 #3 直接以真实形状提交，被动 effect 不应多余重绘。
+          resolveMain(variants[idx].loaded);
+          await flush();
+          mounted.resetRerenders();
+          mounted.render({ species, shiny: variants[idx].shiny }, { deferPassive: true });
+          expect(heroOf(mounted.tree).width).toBeCloseTo(expected.size, 6);
+          mounted.flushPassive();
+          await flush();
+          expect(mounted.asyncRerenders).toBe(0);
+        } else if (timing === 'betweenCommitAndPassive') {
+          // 渲染 #3 以占位提交 → 失活回调在被动 effect 前写缓存 → 被动 effect 必须补发 1 次重绘。
+          mounted.render({ species, shiny: variants[idx].shiny }, { deferPassive: true });
+          mounted.resetRerenders();
+          resolveMain(variants[idx].loaded);
+          await flush();
+          mounted.flushPassive();
+          await flush();
+          expect(mounted.asyncRerenders).toBe(1);
+          expect(heroOf(mounted.tree).width).toBeCloseTo(expected.size, 6);
+        } else {
+          // 渲染 #3 提交并运行被动 effect → 之后 Promise 兑现，触发 1 次重绘。
+          mounted.render({ species, shiny: variants[idx].shiny });
+          mounted.resetRerenders();
+          resolveMain(variants[idx].loaded);
+          await flush();
+          expect(mounted.asyncRerenders).toBe(1);
+          expect(heroOf(mounted.tree).width).toBeCloseTo(expected.size, 6);
+        }
+        mounted.unmount();
+      }
+    },
+  );
 });

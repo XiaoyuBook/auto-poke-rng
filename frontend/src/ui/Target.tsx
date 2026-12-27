@@ -44,6 +44,9 @@ export function Target({ species, shiny, starter, delay, onOpen, children }: { s
   const host = useRef<HTMLDivElement>(null), id = useId(), [box, setBox] = useState({ w: 0, h: 0 }), [, seen] = useState(0);
   const wantShiny = !!shiny;
   const shapeKey = `${species}:${wantShiny ? 1 : 0}`;
+  // R.1/R.4：在渲染体读取本次提交实际使用的缓存形状并与下方布局共用；
+  // 即使失活回调在 DOM 提交后、被动 useEffect 执行前写入缓存，本帧闭包仍持有提交时的真实视图快照。
+  const cachedShape = shapes.get(shapeKey);
   useEffect(() => {
     if (!connected) return;
     let live = true;
@@ -55,15 +58,12 @@ export function Target({ species, shiny, starter, delay, onOpen, children }: { s
   }, [species, starter, estimate, connected]);
   useEffect(() => {
     let live = true;
-    // R.4：记录本帧渲染实际读取的缓存形状；快速 A→B→A 切换且共享在途 Promise 时，
-    // 失活回调可能先写入缓存并跳过重绘，活跃回调须对照本帧已渲染形状决定是否重绘。
-    const rendered = shapes.get(shapeKey);
     void loadArt(species, wantShiny).then((art) => {
       // 加载失败时不写入缓存，保留默认占位以便后续重试或切换后正常更新。
       if (!art) return;
       const next = artShape(art.bounds, art.image.naturalWidth, art.image.naturalHeight, !!art.pixel);
       shapes.set(shapeKey, next);
-      if (live && (!rendered || rendered.w !== next.w || rendered.h !== next.h || rendered.low !== next.low)) {
+      if (live && (!cachedShape || cachedShape.w !== next.w || cachedShape.h !== next.h || cachedShape.low !== next.low)) {
         seen((v) => v + 1);
       }
     });
@@ -76,7 +76,7 @@ export function Target({ species, shiny, starter, delay, onOpen, children }: { s
     return () => o.disconnect();
   }, []);
   const all = values ?? [], near = all.map((v) => v - delay).filter((d) => Math.abs(d) <= REACH), far = all.length - near.length, hit = near.filter((d) => !d).length;
-  const p = plan(box.w, Math.max(0, box.h - 42), near), shape = shapes.get(shapeKey) ?? { w: 0.9, h: 0.92, low: 0.04 };
+  const p = plan(box.w, Math.max(0, box.h - 42), near), shape = cachedShape ?? { w: 0.9, h: 0.92, low: 0.04 };
   // 精灵按实际渲染占比放大，确保精灵与点击热区不压住上方标题与条件；矮或窗口大时整体上移居中。
   const { size, up } = heroLayout(box.w, p.y[0], shape), deep = (k: number) => RIM[k] * p.rx * p.tilt;
   const balls = (on: (s: Spot) => boolean) => p.spots.filter(on).sort((a, b) => a.z - b.z || b.y - a.y).map((s) => <Ball key={s.i} s={s} delay={delay} wait={near.length - 1 - s.i} />);
