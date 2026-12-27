@@ -14,6 +14,7 @@ use frlg_automation::{
     flow::{Battle, Event, Frame, Header, Heard, Job, Key, Port, Startup, Target},
     grass::Plan,
     initialization::{Screen, vision},
+    map_reference::{LearnOutcome, LumaGrid},
 };
 use reader::Reader;
 use serde_json::{Value, json};
@@ -146,8 +147,8 @@ impl Calibration {
             sink,
             trace: gate.trace.as_ref().unwrap(),
         };
-        init.run(gateway, generation, gate, video, &mut pad)?;
-        self.run_rounds(gateway, generation, gate, video, init, &mut pad)
+        let map = init.run(gateway, generation, gate, video, &mut pad)?;
+        self.run_rounds(gateway, generation, gate, video, (init, map), &mut pad)
     }
 
     // H24 / FR-40：取到失败的同时确定结果和截图，再执行可能阻塞的日志及磁盘写入。
@@ -158,7 +159,7 @@ impl Calibration {
         generation: u64,
         gate: &RunGate<'_>,
         video: &VideoWatch,
-        init: &init::Initialization,
+        (init, map): (&init::Initialization, LearnOutcome),
         sink: &mut dyn GamepadSink,
     ) -> Result<(), AdapterError> {
         let mut device = Device {
@@ -172,7 +173,7 @@ impl Calibration {
             round: 0,
             frame: None,
         };
-        let mut flow = Flow::new(&mut device, &self.job);
+        let mut flow = Flow::new(&mut device, &self.job, map);
         // 测试用：以给定动作代替整轮识图，仍经过真实的发键保护、收尾关卡与归中。
         #[cfg(test)]
         let hook = gateway.frlg.cycle_hook.lock().unwrap().take();
@@ -411,6 +412,10 @@ impl Port for Device<'_> {
         self.init.screen(self.view()?, || self.check())
     }
 
+    fn luma(&self) -> Result<LumaGrid, String> {
+        init::luma(self.view()?)
+    }
+
     fn teachy_tv(&self) -> Result<bool, String> {
         #[cfg(test)]
         if let Some(shown) = super::sim::tv() {
@@ -459,7 +464,7 @@ impl Port for Device<'_> {
         Ok(Heard::Unclear("原生流程尚未接入游戏声音".into()))
     }
 
-    fn launch(&mut self, from_map: bool) -> Result<(), String> {
+    fn launch(&mut self, from_map: Option<&LearnOutcome>) -> Result<(), String> {
         self.init.launch(
             self.gateway,
             self.generation,
@@ -602,7 +607,7 @@ fn delayed_frames_cannot_authorize_new_input() {
                 round: 0,
                 frame: None,
             };
-            let seen = Flow::new(&mut device, &job.job)
+            let seen = Flow::new(&mut device, &job.job, super::sim::game::learned())
                 .observe("", 2000, |_| {
                     assert!(receipt.get() > 1100, "校准使用了松键前的画面");
                     Ok(Some(()))
@@ -742,7 +747,7 @@ fn delayed_good_frame_returns_none_then_a_later_map_window_can_match() {
         round: 0,
         frame: None,
     };
-    let mut flow = Flow::new(&mut device, &job.job);
+    let mut flow = Flow::new(&mut device, &job.job, super::sim::game::learned());
 
     // SPEC-FRLG：抓获后地图确认允许连续多个窗口因物化越过期限而返回 Ok(None)，
     // 后续 B 窗口仍要继续等图。通过每实例 fresh_frame_hook 确认真正命中了 Deadline 分支。
@@ -813,7 +818,7 @@ fn a_failed_release_is_reported_even_when_stopped() {
             gateway.frames.generation(),
             &gate,
             &video,
-            &init::unknown_screen_fixture(dir.path()),
+            (&init::unknown_screen_fixture(dir.path()), game::learned()),
             &mut sim::Pad { failing: 1 },
         );
         let world = sim::finish();
@@ -873,7 +878,7 @@ fn flow_matches_the_recorded_baseline() {
             gateway.frames.generation(),
             &gate,
             &VideoWatch::default(),
-            &init::unknown_screen_fixture(dir.path()),
+            (&init::unknown_screen_fixture(dir.path()), game::learned()),
             &mut sim::Pad::default(),
         );
         let mut world = sim::finish();

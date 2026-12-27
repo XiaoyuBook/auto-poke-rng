@@ -1,7 +1,10 @@
 //! FRLG-01：火红／叶绿原生流程的首轮设置检查与内置模板匹配，在工作线程原租约上执行。
 use super::{CoreGateway, RunGate, check_label_bytes, clock, frame_image};
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput, StickSide};
-use frlg_automation::initialization::{self, Device, Key, Observation, Screen, vision};
+use frlg_automation::{
+    initialization::{self, Device, Key, Observation, Screen, vision},
+    map_reference::{LearnOutcome, LumaGrid},
+};
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
 use table_and_logs::{LogLevel, LogMessage};
 use video_hub::{FrameHub, RawFrame};
@@ -160,9 +163,24 @@ pub(super) fn thumbnail(view: ImageView<'_>) -> Result<vision_ops::pixel::GrayIm
         .map_err(|e| e.to_string())
 }
 
+/// 一帧的地图比对网格。学参照和之后的比对都从 320×180 缩略图计算，口径一致（R.3）。
+pub(super) fn luma(view: ImageView<'_>) -> Result<LumaGrid, String> {
+    #[cfg(test)]
+    if let Some(luma) = super::sim::luma() {
+        return Ok(luma);
+    }
+    grid(&thumbnail(view)?)
+}
+
+fn grid(gray: &vision_ops::pixel::GrayImage) -> Result<LumaGrid, String> {
+    LumaGrid::from_gray(gray.bytes(), 320, 180).map_err(|e| e.to_string())
+}
+
+/// `map` 是本次运行学到的地图参照，没有就不会返回 `Map`。
 pub(super) fn recognize(
     view: ImageView<'_>,
     templates: &Templates,
+    map: Option<&LumaGrid>,
     scores: &mut String,
     home_only: bool,
     check: impl Fn() -> Result<(), String>,
@@ -171,7 +189,7 @@ pub(super) fn recognize(
     #[cfg(test)]
     if let Some(screen) = super::sim::screen(home_only) {
         scores.push_str(" 虚拟画面");
-        return Ok(screen);
+        return vision::with_map(screen, map, || luma(view));
     }
     let gray = thumbnail(view)?;
     check()?;
@@ -181,11 +199,12 @@ pub(super) fn recognize(
         return Ok(Screen::InGame);
     }
     // AUT.3：同一张原帧同时求完一组候选，避免移动高亮时混入下一帧。
-    vision::recognize(
+    let screen = vision::recognize(
         gray.bytes(),
         |name| match_template(view, &templates[name], &check),
         scores,
-    )
+    )?;
+    vision::with_map(screen, map, || grid(&gray))
 }
 
 // FRLG-01：关键区域使用 320×180 参考坐标。逐行光标单独比较，不能让背景稀释跳行差异。
@@ -242,13 +261,6 @@ fn same_regions(source: Screen, basis: &RawFrame, current: &RawFrame) -> Result<
         Continue => &[[54, 13, 59, 15], [54, 81, 52, 16], [54, 117, 60, 14]],
         Recap => &[[30, 2, 134, 15]],
         TeachyTv | DimTeachyTv => &[[32, 20, 8, 20], [62, 125, 210, 2], [66, 136, 185, 20]],
-        Map => &[
-            [148, 71, 23, 26],
-            [32, 3, 68, 14],
-            [32, 145, 66, 20],
-            [229, 42, 24, 15],
-            [229, 90, 40, 16],
-        ],
         Menu(row) => &[
             [229, 10 + 16 * u32::from(row), 50, 15],
             [229, 42, 24, 15],
@@ -263,7 +275,8 @@ fn same_regions(source: Screen, basis: &RawFrame, current: &RawFrame) -> Result<
             [185, 107, 42, 12],
             [185, 121, 42, 12],
         ],
-        Unknown | InGame => return Ok(false),
+        // 地图对照参照、游戏画幅对照黑边，都不在这里比较。
+        Unknown | InGame | Map | Field => return Ok(false),
     };
     for &area in areas {
         if !same(area)? {
@@ -282,6 +295,7 @@ struct Port<'a> {
     debug: bool,
     video: &'a super::VideoWatch,
     frame: Option<Arc<RawFrame>>,
+    map: Option<LumaGrid>,
     scores: String,
 }
 
@@ -395,6 +409,7 @@ impl Port<'_> {
         let result = recognize(
             frame_image(&frame).map_err(|e| e.to_string())?,
             self.templates,
+            self.map.as_ref(),
             &mut scores,
             home_only,
             || {
@@ -491,6 +506,15 @@ impl Device for Port<'_> {
         self.analyze(frame, deadline, home_only)
     }
 
+    fn luma(&self) -> Result<LumaGrid, String> {
+        let frame = self.frame.as_ref().ok_or("尚未取得画面")?;
+        luma(frame_image(frame).map_err(|e| e.to_string())?)
+    }
+
+    fn set_map(&mut self, map: LumaGrid) {
+        self.map = Some(map);
+    }
+
     fn agrees(&mut self, source: Screen, deadline: u64) -> Result<bool, String> {
         let Some(basis) = self.frame.as_ref() else {
             return Ok(false);
@@ -510,10 +534,15 @@ impl Device for Port<'_> {
             return Ok(same);
         }
         // H28：战斗和动画每帧都可能变化，提交 HOME 前只复核画幅，防止已切到系统页。
-        let same = if source == Screen::InGame {
-            game_visible(thumbnail(frame_image(&current).map_err(|e| e.to_string())?)?.bytes())
-        } else {
-            same_regions(source, basis, &current)?
+        // SPEC-FRLG：学不到参照的地图同样只复核画幅，之后由菜单出现确认。
+        let view = || frame_image(&current).map_err(|e| e.to_string());
+        let same = match source {
+            Screen::InGame | Screen::Field => game_visible(thumbnail(view()?)?.bytes()),
+            Screen::Map => match &self.map {
+                Some(map) => map.compare(&luma(view()?)?).is_map(),
+                None => false,
+            },
+            _ => same_regions(source, basis, &current)?,
         };
         self.gate.check_stop().map_err(|e| e.message)?;
         Ok(same)
@@ -631,7 +660,14 @@ impl Initialization {
         view: ImageView<'_>,
         check: impl Fn() -> Result<(), String>,
     ) -> Result<Screen, String> {
-        recognize(view, &self.templates, &mut String::new(), false, check)
+        recognize(
+            view,
+            &self.templates,
+            None,
+            &mut String::new(),
+            false,
+            check,
+        )
     }
 
     pub(super) fn launch(
@@ -641,7 +677,7 @@ impl Initialization {
         gate: &RunGate<'_>,
         video: &super::VideoWatch,
         sink: &mut dyn GamepadSink,
-        from_map: bool,
+        from_map: Option<&LearnOutcome>,
     ) -> Result<(), String> {
         let mut port = Port {
             gateway,
@@ -652,12 +688,13 @@ impl Initialization {
             templates: &self.templates,
             debug: self.debug,
             frame: None,
+            map: None,
             scores: String::new(),
         };
         initialization::launch_for_measurement(&mut port, from_map)
     }
 
-    /// 执行首轮设置检查，成功时停在静止地图。失败登记并保存触发帧，停止按 `SCRIPT_STOPPED` 返回。
+    /// 执行首轮设置检查，成功时停在静止地图，返回途中学到的地图参照。失败登记并保存触发帧，停止按 `SCRIPT_STOPPED` 返回。
     pub(crate) fn run(
         &self,
         gateway: &CoreGateway,
@@ -665,11 +702,11 @@ impl Initialization {
         gate: &RunGate<'_>,
         video: &super::VideoWatch,
         sink: &mut dyn GamepadSink,
-    ) -> Result<(), AdapterError> {
+    ) -> Result<LearnOutcome, AdapterError> {
         // 交接测试从初始化刚确认地图的断点开始，之后的测量轮首键仍须读取实际总线。
         #[cfg(test)]
         if self.already_at_map {
-            return Ok(());
+            return Ok(super::sim::game::learned());
         }
         let mut port = Port {
             gateway,
@@ -680,11 +717,22 @@ impl Initialization {
             templates: &self.templates,
             debug: self.debug,
             frame: None,
+            map: None,
             scores: String::new(),
         };
-        let Err(reason) = initialization::initialize(&mut port, self.shortcut, self.seed_mode)
-        else {
-            return Ok(());
+        let reason = match initialization::initialize(&mut port, self.shortcut, self.seed_mode) {
+            Ok(map) => {
+                // 学到了只供排查，界面按「初始化结束」开头略过；学不到要让玩家看到原因。
+                log(
+                    gateway,
+                    match map {
+                        LearnOutcome::Adopted(_) => format!("初始化结束，{map}"),
+                        LearnOutcome::Fallback(_) => map.to_string(),
+                    },
+                );
+                return Ok(map);
+            }
+            Err(reason) => reason,
         };
         // FR-40：在存图前确定结束原因。存图或归中期间收到的停止不能抹去已登记故障。
         if gate.interrupted() {
@@ -729,6 +777,38 @@ impl Initialization {
     }
 }
 
+/// 与参照的差别只有左上角的地名牌。淡入淡出也会改变左上角，但同时压暗其余各格：最后一级
+/// （原亮度的 15/16）已让常见亮度差 6 以上，而盖着地名牌的静止地图只剩 1～2 级采集误差。
+#[cfg(test)]
+fn only_nameplate_differs(map: &LumaGrid, frame: &LumaGrid) -> bool {
+    map.nameplate_differs(frame) && map.compare(frame).max_cell_diff <= 2
+}
+
+// 实录回放放行地名牌遮挡的帧，不能连带放行淡入。最后一级淡入仍在 8 级容差内，会被认成地图。
+#[test]
+fn the_nameplate_exception_rejects_fades() {
+    let cells = |scale: u16, corner: u8| {
+        LumaGrid::from_cells(std::array::from_fn(|i| {
+            let plate = frlg_automation::map_reference::is_excluded_cell(i % 15, i / 15);
+            let full = if plate { corner } else { [100, 118][i % 2] };
+            (u16::from(full) * scale / 16) as u8
+        }))
+    };
+    let map = cells(16, 160);
+    assert!(only_nameplate_differs(&map, &cells(16, 240)));
+    assert!(!only_nameplate_differs(&map, &map));
+    let fade = cells(15, 160);
+    assert!(map.compare(&fade).is_map() && map.nameplate_differs(&fade));
+    for corner in [160, 240] {
+        for scale in 0..16 {
+            assert!(
+                !only_nameplate_differs(&map, &cells(scale, corner)),
+                "{scale}/16"
+            );
+        }
+    }
+}
+
 #[test]
 fn recorded_package_and_frames() {
     use Screen::*;
@@ -742,24 +822,28 @@ fn recorded_package_and_frames() {
         .map(|key| Ok((key, images.template(key)?)))
         .collect::<Result<_, String>>()
         .unwrap();
-    // 直采和预览逐帧核对地图，包括地名遮挡、淡入、开菜单、滚动等相邻反例。
-    let check_map = |source: &str, i: usize, gray: &[u8], expected: bool| {
+    let grid = |gray: &[u8]| LumaGrid::from_gray(gray, 320, 180).unwrap();
+    // 直采和预览各取自己的一张静止地图作参照，逐帧核对淡入、开菜单、滚动等相邻反例。
+    // 地名牌不参与比对：不在清单里却相符的帧，只能是其余画面全亮、左上角被地名牌盖住的地图。
+    let check_map = |source: &str, i: usize, map: &LumaGrid, gray: &[u8], expected: bool| {
         for shift in [-1, 0, 1] {
             let shifted = gray
                 .iter()
                 .map(|v| v.saturating_add_signed(shift))
                 .collect::<Vec<_>>();
             let mut scores = String::new();
-            let got = vision::recognize(&shifted, |_| Ok(0), &mut scores);
-            assert_eq!(
-                got == Ok(Map),
-                expected,
+            let got = vision::recognize(&shifted, |_| Ok(0), &mut scores)
+                .and_then(|page| vision::with_map(page, Some(map), || Ok(grid(&shifted))));
+            let plate = only_nameplate_differs(map, &grid(gray));
+            assert!(
+                (got == Ok(Map)) == expected || !expected && plate,
                 "{source}{i} 偏移={shift} {got:?} {scores}"
             );
         }
     };
     let raw = std::fs::read(dir.join("gray320.raw")).unwrap();
     assert_eq!(raw.len(), 3130 * 320 * 180);
+    let map = grid(&raw[1650 * 320 * 180..][..320 * 180]);
     for (i, gray) in raw.chunks_exact(320 * 180).enumerate() {
         // H12：两次启动标识可以重叠，四行文字完全亮起的任一帧都能授时。
         if (625..=720).contains(&i) || !(590..=750).contains(&i) {
@@ -772,6 +856,7 @@ fn recorded_package_and_frames() {
         check_map(
             "F",
             i,
+            &map,
             gray,
             matches!(i,1621..=1660|1663..=1677|2925..=3129),
         );
@@ -780,6 +865,11 @@ fn recorded_package_and_frames() {
     // 相邻稳定帧序号不同也要放行。退包后转地图、OPTION 转 SAVE 须丢弃依据。
     let mut samples = BTreeMap::new();
     let mut errors = vec![];
+    let open = |i: usize| {
+        let file = format!("frames/s{}/{:03}.png", i / 65, i % 65 + 1);
+        decode_image(&std::fs::read(dir.join(file)).unwrap()).unwrap()
+    };
+    let map = grid(open(137).resize_box(320, 180).unwrap().to_gray().bytes());
     for i in 0..260 {
         let expected = match i {
             15..=19 => Playing,
@@ -803,10 +893,7 @@ fn recorded_package_and_frames() {
             225..=236 => Options(1 + ((i - 225) / 2) as u8, [0; 4]),
             _ => Unknown,
         };
-        let image = decode_image(
-            &std::fs::read(dir.join(format!("frames/s{}/{:03}.png", i / 65, i % 65 + 1))).unwrap(),
-        )
-        .unwrap();
+        let image = open(i);
         let view = ImageView::new(
             image.bytes(),
             1920,
@@ -820,13 +907,13 @@ fn recorded_package_and_frames() {
         )
         .unwrap();
         let mut log = String::new();
-        let got = recognize(view, &templates, &mut log, false, || Ok(())).unwrap();
+        let got = recognize(view, &templates, Some(&map), &mut log, false, || Ok(())).unwrap();
         if matches!(
             expected,
             Intro | Title | Continue | Recap | Map | Items | Keys
         ) {
             assert_eq!(
-                recognize(view, &templates, &mut String::new(), true, || Ok(())).unwrap(),
+                recognize(view, &templates, None, &mut String::new(), true, || Ok(())).unwrap(),
                 InGame,
                 "P{i} 应有游戏画幅"
             );
@@ -839,8 +926,10 @@ fn recorded_package_and_frames() {
                 "版权 P{i}"
             );
         }
-        check_map("P", i, gray.bytes(), expected == Map);
-        if got != expected {
+        check_map("P", i, &map, gray.bytes(), expected == Map);
+        let plate =
+            expected == Unknown && got == Map && only_nameplate_differs(&map, &grid(gray.bytes()));
+        if got != expected && !plate {
             if errors.len() < 4 {
                 println!("P{i} {log}");
             }
@@ -874,7 +963,7 @@ fn recorded_package_and_frames() {
     // 软件预览经过缩放，只核验退包黑屏、菜单和地图，不能用于 1080p 包内标签。
     println!("PNG 260 帧，静止地图 21 帧");
     for (prefix, count) in [("all", 124), ("tail", 300)] {
-        for i in 1..=count {
+        let preview = |i: usize| {
             let image = decode_image(
                 &std::fs::read(dir.join(format!("fail/{prefix}_{i:04}.jpg"))).unwrap(),
             )
@@ -899,12 +988,16 @@ fn recorded_package_and_frames() {
                     height: 587,
                 })
                 .unwrap();
-            let gray = preview.resize_box(320, 180).unwrap().to_gray();
-            let map = match prefix {
+            preview.resize_box(320, 180).unwrap().to_gray()
+        };
+        let map = grid(preview(if prefix == "all" { 18 } else { 140 }).bytes());
+        for i in 1..=count {
+            let gray = preview(i);
+            let expected = match prefix {
                 "all" => matches!(i, 13..=24 | 109),
                 _ => matches!(i,138..=143|147..=148|204..=208),
             };
-            check_map(prefix, i, gray.bytes(), map);
+            check_map(prefix, i, &map, gray.bytes(), expected);
             if prefix != "tail" || !(187..=208).contains(&i) {
                 continue;
             }
@@ -915,6 +1008,7 @@ fn recorded_package_and_frames() {
             };
             let mut log = String::new();
             let got = vision::recognize(gray.bytes(), |_| panic!("预览不能读包内标签"), &mut log)
+                .and_then(|page| vision::with_map(page, Some(&map), || Ok(grid(gray.bytes()))))
                 .unwrap();
             assert_eq!(got, expected, "T{i} {log}");
         }
@@ -1017,6 +1111,7 @@ mod tests {
     #[test]
     fn map_uses_rgb_even_when_capture_alpha_is_zero() {
         let gray = vision::map_fixture();
+        let map = LumaGrid::from_gray(&gray, 320, 180).unwrap();
         for alpha in [255, 0, 1, 127] {
             let mut bytes = Vec::with_capacity(1920 * 1080 * 4);
             for y in 0..1080 {
@@ -1041,6 +1136,7 @@ mod tests {
                 recognize(
                     view,
                     &Templates::new(),
+                    Some(&map),
                     &mut String::new(),
                     false,
                     || Ok(())
@@ -1049,6 +1145,7 @@ mod tests {
                 Screen::Map,
                 "alpha={alpha}"
             );
+            assert_eq!(luma(view).unwrap(), map, "alpha={alpha}");
         }
     }
 
@@ -1068,9 +1165,14 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            recognize(view, &Templates::new(), &mut String::new(), false, || Err(
-                "已超时".into()
-            ))
+            recognize(
+                view,
+                &Templates::new(),
+                None,
+                &mut String::new(),
+                false,
+                || Err("已超时".into())
+            )
             .unwrap_err(),
             "已超时"
         );
@@ -1183,12 +1285,14 @@ mod tests {
                     debug: false,
                     video: &video,
                     frame: Some(Arc::new(gray_frame(1, pixels))),
+                    map: None,
                     scores: String::new(),
                 };
                 let frame = port.frame.as_ref().unwrap();
                 let screen = recognize(
                     frame_image(frame).unwrap(),
                     port.templates,
+                    None,
                     &mut String::new(),
                     true,
                     || Ok(()),
@@ -1198,6 +1302,72 @@ mod tests {
                 port.fail("第 0 轮等待 HOME 超时");
                 let error = &video.0.get().unwrap().reason;
                 assert!(error.contains(expected), "{prompt} {dx} {dy} {error}");
+            }
+        }
+    }
+
+    // SPEC-FRLG / AUT.3：发键前按最新一帧复核。有参照时必须仍是那处地图，菜单和对话框盖上来就不算；
+    // 没有参照时只要求游戏画幅还在，之后由菜单出现确认。
+    #[test]
+    fn the_map_is_rechecked_against_its_reference() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = crate::GatewayOptions::new(dir.path(), dir.path().join("scripts"));
+        let gateway = CoreGateway::new(options).unwrap();
+        let hub = gateway.frames.as_ref();
+        let generation = hub.generation();
+        let token = arbiter::CancelSource::new().token();
+        let gate = RunGate::new(&token, &|| Ok(()));
+        let clean = vision::map_fixture();
+        let covered = |[x, y, w, h]: [usize; 4]| {
+            let mut gray = clean.clone();
+            for row in gray.chunks_exact_mut(320).skip(y).take(h) {
+                row[x..x + w].fill(248);
+            }
+            gray
+        };
+        let map = LumaGrid::from_gray(&clean, 320, 180).unwrap();
+        let mut seq = 0;
+        for (name, gray, on_map, on_field) in [
+            ("地图", clean.clone(), true, true),
+            ("地名牌", covered([25, 0, 144, 36]), true, true),
+            ("菜单", covered([214, 6, 80, 130]), false, true),
+            ("对话框", covered([25, 130, 270, 50]), false, true),
+            ("黑屏", vec![0; 320 * 180], false, false),
+        ] {
+            for (source, known, expected) in [
+                (Screen::Map, Some(map), on_map),
+                (Screen::Map, None, false),
+                (Screen::Field, None, on_field),
+            ] {
+                let mut publish = |gray: &[u8]| {
+                    seq += 1;
+                    let mut frame = gray_frame(generation, enlarge(gray));
+                    (frame.frame_seq, frame.frame_id) = (seq, seq);
+                    let frame = Arc::new(frame);
+                    hub.publish(frame.clone()).unwrap();
+                    frame
+                };
+                let basis = publish(&clean);
+                publish(&gray);
+                let mut port = Port {
+                    gateway: &gateway,
+                    generation,
+                    gate: &gate,
+                    sink: &mut Offline,
+                    templates: &Templates::new(),
+                    debug: false,
+                    video: &super::super::VideoWatch::default(),
+                    frame: Some(basis),
+                    map: known,
+                    scores: String::new(),
+                };
+                let deadline = port.now_ms() + 60_000;
+                assert_eq!(
+                    port.agrees(source, deadline),
+                    Ok(expected),
+                    "{name} {source:?} 参照={}",
+                    known.is_some()
+                );
             }
         }
     }
@@ -1231,6 +1401,7 @@ mod tests {
             debug: false,
             video: &super::super::VideoWatch::default(),
             frame: Some(old),
+            map: None,
             scores: String::new(),
         };
         let deadline = port.now_ms() + 120;

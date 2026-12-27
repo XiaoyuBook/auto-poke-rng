@@ -1072,7 +1072,7 @@ export class SampleBackend implements Backend {
       case 'frlg.eligibility': {
         // 与桌面一致：只有这一条实测路线，且存档未开启神秘礼物。
         const route = p.request.game === 'fr_nx2' && p.request.location === 'Cerulean Cave 1F' && p.request.category === 'Grass' && !p.options?.mysteryGiftEnabled;
-        const reason = route ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛的地图模板';
+        const reason = route ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛';
         return r({ canRun: !reason, reason });
       }
       case 'frlg.run': {
