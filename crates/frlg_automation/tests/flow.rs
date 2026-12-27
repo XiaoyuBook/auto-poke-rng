@@ -6,6 +6,8 @@ mod candy;
 mod device;
 #[path = "support/game.rs"]
 mod game;
+#[path = "flow/gift.rs"]
+mod gift;
 #[path = "flow/grass.rs"]
 mod grass;
 #[path = "flow/stationary.rs"]

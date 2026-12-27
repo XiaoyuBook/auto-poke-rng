@@ -5,7 +5,7 @@ use crate::game::{
     Case, Encounter, Ending, Grown, HYPNO, Scene, Stationary, World, cases, hypno_case,
 };
 use frlg_automation::{
-    flow::{Job, Key, Mode, Need, ROUTES, Route, Target, Tv},
+    flow::{Job, Key, Kind, Mode, Need, ROUTES, Route, Target, Tv},
     grass::{Capture, Measurement, Plan},
     project::{PlanSummary, RunOptions},
     scan,
@@ -213,7 +213,7 @@ fn relative<K: ToString>(rows: &[(u64, K, u64)], origin: u64) -> Vec<(u64, Strin
 fn the_table_has_every_target_with_its_own_values() {
     let listed = ROUTES
         .iter()
-        .filter(|route| matches!(route.target, Target::Static { .. }));
+        .filter(|route| matches!(route.kind, Kind::Stationary(_)));
     assert_eq!(listed.count(), ROWS.len());
     for row in &ROWS {
         let route = row.route();

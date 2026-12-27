@@ -2034,6 +2034,45 @@ mod tests {
         assert!(ho_oh_run.message.contains("Ho-Oh") && ho_oh_run.message.contains("250"));
         assert_eq!(serial_writes(&rig), writes);
 
+        // #39：火红的 13 个领取类定点都能通过资格检查，Switch 1、波克比和其他方法在按键前拒绝。
+        for (category, names) in [
+            ("Fossil", &["Omanyte", "Kabuto", "Aerodactyl"][..]),
+            (
+                "Gift",
+                &["Hitmonlee", "Hitmonchan", "Magikarp", "Lapras", "Eevee"],
+            ),
+            (
+                "GameCorner",
+                &["Abra", "Clefairy", "Dratini", "Scyther", "Porygon"],
+            ),
+        ] {
+            for name in names {
+                let ask = |edit: Option<(&str, &str)>| {
+                    let mut gift = command.clone();
+                    gift["request"] = json!({
+                        "game":"fr_nx2","sid":38448,"method":"Static 1",
+                        "category":category,"location":"","pokemon":name,
+                        "minAdvances":3000,"directMode":true,"directSeed":"7422","directAdvances":25296
+                    });
+                    if let Some((key, value)) = edit {
+                        gift["request"][key] = json!(value);
+                    }
+                    rig.gateway.request("frlg.eligibility", gift).unwrap()["canRun"] == true
+                };
+                assert!(ask(None), "{name}");
+                assert!(!ask(Some(("method", "Static 4"))), "{name}");
+                assert!(!ask(Some(("game", "fr_nx"))), "{name}");
+            }
+        }
+        let mut togepi = command.clone();
+        togepi["request"] = json!({
+            "game":"fr_nx2","sid":38448,"method":"Static 1",
+            "category":"Gift","location":"","pokemon":"Togepi",
+            "minAdvances":3000,"directMode":true,"directSeed":"7422","directAdvances":25296
+        });
+        let refused = rig.gateway.request("frlg.eligibility", togepi).unwrap();
+        assert_eq!(refused["canRun"], false, "{refused}");
+        assert_eq!(serial_writes(&rig), writes);
         // Issue #40：洛奇亚和代欧奇希斯缺存档画面，两个入口给出同一原因，手柄没有动作。
         // 开没开神秘礼物都一样，改设置不能让它们运行。
         for (name, gift) in [("Lugia", false), ("Lugia", true), ("Deoxys", false), ("Deoxys", true)] {

@@ -151,6 +151,18 @@ pub enum Ending {
     Broke,
 }
 
+/// 领取的对话：从地图按第一键开始，按到触发键领到个体，再按完余下的键回到地图。
+#[derive(Clone, Debug)]
+pub struct Talk {
+    pub keys: Vec<String>,
+    /// 触发键是第几个键，从 0 起。
+    pub trigger: usize,
+    /// 领取之前队伍末位的宝可梦。没领到时能力页显示的是它。
+    pub last: Encounter,
+    /// 代币不足或已经领过：对话照常走完，但没有给宝可梦。
+    pub refused: bool,
+}
+
 /// 固定位置的目标：站在地图上依次按这些键就会开战。
 #[derive(Clone, Copy, Debug)]
 pub struct Stationary {
@@ -212,6 +224,8 @@ pub struct Setup {
     pub after_tv: Scene,
     /// 抓捕结束后停留的画面，正常为地图。
     pub after_catch: Scene,
+    /// 站在可以领取宝可梦的人或物前面，此时没有野生遭遇。
+    pub talk: Option<Talk>,
     /// 被游戏吞掉的按键序号（从 0 起，含 HOME 等全部按键）。
     pub swallowed: Vec<usize>,
     /// 面前站着的固定目标。没有则只能用甜甜香气遇敌。
@@ -243,7 +257,7 @@ pub struct Game {
     pocket: (u8, u8),
     /// 走到触发点、画面亮起的时刻。
     walked: Option<u64>,
-    /// 与固定目标的对话进行到第几键，抓获后重新计数。
+    /// 与固定目标或领取对象的对话进行到第几键。固定目标抓获后重新计数。
     talked: usize,
 }
 
@@ -285,8 +299,17 @@ impl Game {
         self.step = 0;
     }
 
+    // 站在领取处但本次读档后还没有领到。
+    fn empty_handed(&self) -> Option<Encounter> {
+        let talk = self.setup.talk.as_ref()?;
+        (talk.refused || self.talked <= talk.trigger).then_some(talk.last)
+    }
+
     /// 当前或刚结束的遭遇，等级和能力是喂糖后的。
     pub fn mon(&self) -> Encounter {
+        if let Some(last) = self.empty_handed() {
+            return last;
+        }
         let last = self.setup.encounters.len() - 1;
         let mon = self.setup.encounters[self.seen.saturating_sub(1).min(last)];
         match self.grown() {
@@ -417,6 +440,45 @@ impl Game {
         self.step == chain.len()
     }
 
+    // 队伍页接下来是看能力还是用甜甜香气。领取路线不用甜甜香气。
+    fn views_summary(&self) -> bool {
+        self.caught || self.setup.talk.is_some()
+    }
+
+    // 领取对话的一键。只有地图上的第一键能开始对话，按错就离开，之后的画面都对不上。
+    // 返回 false 表示这一键与对话无关。
+    fn talk(&mut self, now: u64, key: &str) -> bool {
+        let Some(talk) = &self.setup.talk else {
+            return false;
+        };
+        let (total, trigger) = (talk.keys.len(), talk.trigger);
+        let right = talk.keys.get(self.talked).is_some_and(|next| next == key);
+        match self.scene(now) {
+            Scene::Map if self.talked == 0 && right => {}
+            Scene::Dialog => {}
+            _ => return false,
+        }
+        if !right {
+            self.turn(now, &[(0, Scene::Black)]);
+            return true;
+        }
+        self.talked += 1;
+        if self.talked == trigger + 1 {
+            self.seen += 1;
+        }
+        // 每句话要放一会儿，期间按键无效，等待比对照数据短就会漏键。
+        let (after, next) = if self.talked == total {
+            self.caught = true;
+            (400, Scene::Map)
+        } else if self.talked == trigger + 1 {
+            (2900, Scene::Dialog)
+        } else {
+            (400, Scene::Dialog)
+        };
+        self.turn(now, &[(0, Scene::Dialog), (after, next)]);
+        true
+    }
+
     // 与固定目标有关的按键，不属于这里的返回 false。次序不对时停在黑屏，流程会超时。
     fn stationary_key(&mut self, now: u64, key: &str) -> bool {
         let Some(target) = self.setup.stationary else {
@@ -483,7 +545,7 @@ impl Game {
         if self.timeline.last().unwrap().0 > now {
             return;
         }
-        if self.stationary_key(now, key) {
+        if self.talk(now, key) || self.stationary_key(now, key) {
             return;
         }
         match (self.scene(now), key) {
@@ -548,9 +610,9 @@ impl Game {
                 self.turn(now, &[(100, Black), (900, Menu(self.cursor))]);
             }
             (Party, _) => {
-                let chain: &[&str] = if self.caught { &VIEW } else { &SCENT };
+                let chain: &[&str] = if self.views_summary() { &VIEW } else { &SCENT };
                 if self.follow(now, key, chain) {
-                    if self.caught {
+                    if self.views_summary() {
                         self.turn(now, &[(100, Black), (1300, Info)]);
                     } else {
                         self.seen += 1;
@@ -780,6 +842,7 @@ pub fn cases() -> Vec<Case> {
             afloat: false,
             after_tv: Scene::Map,
             after_catch: Scene::Map,
+            talk: None,
             swallowed: Vec::new(),
             stationary: None,
         },

@@ -11,6 +11,7 @@ import type {
 import { BASE_STATS, isStarter, spName, speciesById } from '../data/game';
 import { SCRIPT_FILES, scriptText } from './scripts';
 import { sampleIvs, samplePool, sampleStatic, sampleTidRows, Xorshift128 } from './rng';
+import { frlgGift } from '../lib/frlg-gift';
 import { frlgSavesError, normalizeFrlgSaves } from '../lib/frlg-saves';
 import { SAMPLE_FRLG_SETTINGS, sampleFrlgOptions, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
 
@@ -1072,14 +1073,14 @@ export class SampleBackend implements Backend {
       case 'frlg.runs': return r([]);
       case 'frlg.exportScript': throw Object.assign(new Error('暂无可导出的运行'), { code: 'SCRIPT_EXPORT_FAILED' });
       case 'frlg.eligibility': {
-        // 与桌面一致：普通草丛和战斗类定点都在路线表里。草丛只有华蓝洞窟 1F 有实测站位，
+        // 与桌面一致：普通草丛、战斗类和领取类定点都在路线表里。草丛只有华蓝洞窟 1F 有实测站位，
         // 洛奇亚和代欧奇希斯缺存档画面，凤王缺图，其余定点可用。存档须未开启神秘礼物。
         const fire = p.request.game === 'fr_nx2', grass = fire && p.request.category === 'Grass';
         const still = fire && p.request.method === 'Static 1' && ['Stationary', 'Legend', 'Event'].includes(p.request.category);
         const reason = p.request.pokemon === 'Ho-Oh' ? "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签"
           : grass && p.request.location !== 'Cerulean Cave 1F' ? '待实机确认站位'
           : still && p.request.category === 'Event' ? '待实机确认存档画面'
-          : (grass || still) && !p.options?.mysteryGiftEnabled ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛或战斗类定点';
+          : (grass || still || (fire && frlgGift(p.request))) && !p.options?.mysteryGiftEnabled ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛、战斗类或领取类定点';
         return r({ canRun: !reason, reason });
       }
       case 'frlg.run': {

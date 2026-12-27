@@ -28,8 +28,6 @@ fn grass_routes() -> Vec<(&'static Route, &'static str)> {
             category: "Grass",
             ..
         } => Some((route, location)),
-        // 其他批次加入新的目标类型后才会走到。
-        #[allow(unreachable_patterns)]
         _ => None,
     });
     // 狩猎地带也属草丛类别，但走法和抓捕都不同。

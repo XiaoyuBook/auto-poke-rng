@@ -6,6 +6,7 @@ use super::{Flow, Key};
 use crate::project::{PlanSummary, RunOptions};
 use frlg_rng::{data, pokemon::EncounterType};
 
+mod gift;
 mod grass;
 mod stationary;
 pub use stationary::Encounter;
@@ -61,23 +62,27 @@ pub enum Kind {
     Battle,
     /// 与固定目标开战，触发前后的对话因目标而异。判闪与抓捕同 [`Self::Battle`]。
     Stationary(&'static Encounter),
+    /// 领取，没有战斗，只靠能力页判闪。`after` 是领取提示放完后回到地图的按键和等待毫秒。
+    Gift { after: &'static [(Key, u64)] },
 }
 
 impl Kind {
-    pub(super) fn encounter(self) -> &'static Encounter {
+    /// 触发之后的战斗，领取类没有。
+    pub(super) fn encounter(self) -> Option<&'static Encounter> {
         match self {
-            Self::Battle => &stationary::SWEET_SCENT,
-            Self::Stationary(encounter) => encounter,
+            Self::Battle => Some(&stationary::SWEET_SCENT),
+            Self::Stationary(encounter) => Some(encounter),
+            Self::Gift { .. } => None,
         }
     }
 
-    /// 抓获后第一次打开菜单时，光标通常在哪一行。只用于说明，实际行以画面为准。
+    /// 抓获或领到后第一次打开菜单时，光标通常在哪一行。只用于说明，实际行以画面为准。
     pub(super) fn usual_row(self) -> u8 {
         match self {
             // 触发前从 POKéMON 进入招式，游戏会记住这一行。
             Self::Battle => 1,
             // 触发前没有进过菜单的任何一项，读档后停在首行。
-            Self::Stationary(_) => 0,
+            Self::Stationary(_) | Self::Gift { .. } => 0,
         }
     }
 }
@@ -114,6 +119,10 @@ pub enum Need {
     FacingTarget,
     /// 存档时再向上走一步就会触发。
     OneStepUp,
+    /// 存档时面向的人或物。站位还没有实测。
+    Facing(&'static str),
+    /// 剧情进度、道具、钱或代币。
+    Ready(&'static str),
     FreePartySlot,
     SweetScentLead,
     MasterBallFirst,
@@ -132,6 +141,8 @@ impl Need {
                 "紧挨目标、面朝它存档，按一次 A 就能开始对话或战斗，机关和前置剧情须已完成".into()
             }
             Self::OneStepUp => "在触发位置正下方存档，面朝上，向上走一步就会开始战斗".into(),
+            Self::Facing(what) => format!("面向{what}存档，具体站位待实机确认"),
+            Self::Ready(what) => what.into(),
             Self::FreePartySlot => "队伍至少留一个空位".into(),
             Self::SweetScentLead => "队首带甜甜香气".into(),
             Self::MasterBallFirst => "球袋首位放大师球".into(),
@@ -144,7 +155,7 @@ impl Need {
 }
 
 /// 各批目标的路线，每个子模块一张表。
-const GROUPS: &[&[Route]] = &[grass::ROUTES, stationary::ROUTES];
+const GROUPS: &[&[Route]] = &[grass::ROUTES, stationary::ROUTES, gift::ROUTES];
 
 /// 路线表，由各批目标依次相接。
 pub static ROUTES: &[Route] = &join::<{ count(GROUPS) }>(GROUPS);
@@ -174,7 +185,7 @@ const fn join<const N: usize>(groups: &[&[Route]]) -> [Route; N] {
 }
 
 /// 路线表里没有该方案时的说明。界面按开头几个字换成自己的用语，改动须与前端对照表同步。
-const UNSUPPORTED: &str = "原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛或战斗类定点";
+const UNSUPPORTED: &str = "原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛、战斗类或领取类定点";
 
 /// 站位还没有实机确认的路线填在 [`Route::blocked`] 里的原因，与前端对照表同步。
 const UNCONFIRMED: &str = "待实机确认站位";
@@ -196,6 +207,14 @@ impl Route {
             return Err(UNSUPPORTED.into());
         }
         Ok(route)
+    }
+
+    /// 触发后可能在战斗里遇到的物种。领取类没有战斗，为空，不需要精灵图和名称标签。
+    pub fn battle_species(&self) -> Vec<u16> {
+        match self.kind {
+            Kind::Battle | Kind::Stationary(_) => self.target.species(self.game),
+            Kind::Gift { .. } => Vec::new(),
+        }
     }
 }
 

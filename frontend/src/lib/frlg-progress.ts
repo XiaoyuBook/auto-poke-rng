@@ -194,11 +194,12 @@ function flow(p: FrlgProgress, ts: number, text: string, say: (words: string, to
 
   if (/^实测 F1 /.test(text)) { say('固定延迟测量完毕'); return true; }
   if (/^原生封面 /.test(text)) { if (p.round) at('wait', '等待目标帧'); return true; }
-  if (/^(?:甜甜香气|定点)推帧 /.test(text)) { at('wait', '等待目标帧'); say('游戏已启动，等待目标帧'); return true; }
+  if (/^(?:甜甜香气|定点|领取前)推帧 /.test(text)) { at('wait', '等待目标帧'); say('游戏已启动，等待目标帧'); return true; }
+  if (/^已领取，等待对话结束/.test(text)) { at('catch', '等待对话结束'); say('已领取，等待对话结束'); return true; }
   if (/^正在核对野生精灵与名称/.test(text)) { at('catch', '核对遭遇的宝可梦'); say('遭遇宝可梦，开始捕捉'); return true; }
   if (/^确认普通遭遇/.test(text)) { at('catch', '投掷精灵球'); return true; }
   if (/^抓获成功/.test(text)) { at('catch', '返回地图'); return true; }
-  if (/^已回到地图/.test(text)) { at('check', '读取能力值'); say('读取能力值，反查本轮'); return true; }
+  if (/^(?:已回到地图|对话结束)，/.test(text)) { at('check', '读取能力值'); say('读取能力值，反查本轮'); return true; }
   if (/^校正后预计等待/.test(text)) { p.doing = '推算下一轮的修正'; return true; }
   if (/^本轮保留当前时序/.test(text)) { say('暂不调整，再采集一轮'); return true; }
   return NOISE.test(text);
