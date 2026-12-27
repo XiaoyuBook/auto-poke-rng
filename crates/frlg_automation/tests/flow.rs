@@ -10,6 +10,8 @@ mod game;
 mod gift;
 #[path = "flow/grass.rs"]
 mod grass;
+#[path = "flow/rods.rs"]
+mod rods;
 #[path = "flow/stationary.rs"]
 mod stationary;
 #[path = "flow/surf.rs"]
@@ -677,17 +679,15 @@ fn only_routes_in_the_table_get_a_plan() {
                     plan.method = method.into();
                     plan.category = category.into();
                     plan.location = location;
-                    let listed = game == "fr_nx2"
-                        && method != "Static 1"
-                        && ["Grass", "Surfing"].contains(&category);
-                    let expected =
-                        listed && category == "Grass" && plan.location == "Cerulean Cave 1F";
-                    // 普通草丛的其他地点和全部冲浪地点已在表里，站位还没有实机确认。
+                    let grass = category == "Grass";
+                    let listed = game == "fr_nx2" && method != "Static 1" && category != "Starter";
+                    let expected = listed && grass && plan.location == "Cerulean Cave 1F";
+                    // 普通草丛的其他地点、全部冲浪地点和三种钓竿已在表里，站位还没有实机确认。
                     let waiting = listed
                         && !expected
                         && !plan.location.starts_with("Safari Zone")
-                        // 未知图腾石室只有草丛，遗迹外的水面是普通冲浪地点。
-                        && (category == "Surfing" || !plan.location.contains("Tanoby Ruins"));
+                        // 未知图腾石室只有草丛，遗迹外的水面照常能冲浪和钓鱼。
+                        && !(grass && plan.location.contains("Tanoby Ruins"));
                     let mut options = RunOptions::default();
                     for gift in [false, true] {
                         options.mystery_gift_enabled = gift;
@@ -729,14 +729,28 @@ fn the_route_table_is_consistent() {
         } = route.target
         {
             assert!(frlg_rng::data::encounter(location, category, route.game).is_some());
-            assert!(route.offset < 0);
+            // 附录 A.5：草丛和冲浪的补偿为负，三种钓竿为正。
+            assert_eq!(route.offset < 0, !category.ends_with("Rod"));
+            assert_ne!(route.offset, 0);
         }
         for other in &ROUTES[index + 1..] {
             assert_ne!(key(route), key(other));
         }
-        let Tv::Registered { offset } = route.tv;
-        assert!(offset < 0);
-        assert!(route.needs.contains(&Need::TeachyTvOnY));
+        // 登记在 Y 的电视和留给钓竿的 Y 只能二选一，准备项要与走法一致。
+        let bag = match route.tv {
+            Tv::Registered { offset } => {
+                assert!(offset < 0);
+                false
+            }
+            Tv::Bag { offset } => {
+                assert!(offset < 0);
+                true
+            }
+        };
+        assert_eq!(route.needs.contains(&Need::TeachyTvOnY), !bag);
+        assert_eq!(route.needs.contains(&Need::TeachyTvInBag), bag);
+        let rod = |need: &Need| matches!(need, Need::RodOnY(_));
+        assert_eq!(route.needs.iter().any(rod), bag);
         assert!(route.needs.contains(&Need::RareCandyFirst));
         for need in route.needs {
             assert!(!need.describe().is_empty());
