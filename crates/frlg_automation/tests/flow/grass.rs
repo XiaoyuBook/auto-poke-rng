@@ -73,6 +73,20 @@ fn the_table_has_every_ordinary_grass_place() {
     assert_eq!(actual.len(), 75);
 }
 
+// 附录 A.5：各地点的触发键和补偿都与华蓝洞窟 1F 相同。对照数据用例会扣掉实际执行的等待，
+// 看不出补偿写错，所以在这里逐行核对。
+#[test]
+fn every_place_shares_the_measured_offsets() {
+    let first = &ROUTES[0];
+    for (route, location) in grass_routes() {
+        assert_eq!(route.offset, first.offset, "{location}");
+        assert_eq!(route.tv, first.tv, "{location}");
+        assert_eq!(route.trigger, first.trigger, "{location}");
+        assert_eq!(route.kind, first.kind, "{location}");
+        assert_eq!(route.party, first.party, "{location}");
+    }
+}
+
 // R.5 / SPEC-FRLG：没有站位的地点说明原因并拒绝，与神秘礼物和目标物种无关。中英文地点名结论相同。
 #[test]
 fn places_without_a_confirmed_standing_never_get_a_plan() {
@@ -117,6 +131,13 @@ fn every_label_needed_by_a_grass_target_is_built_in() {
         common.extend((0..=9).map(|digit| format!("{stat}_个位_{digit}")));
         let first = u8::from(stat == "LV");
         common.extend((first..=9).map(|digit| format!("{stat}_十位_{digit}")));
+        // 能力值可以到三位数，喂糖后更常见。HP 最高 4 开头，其余 3 开头。
+        let hundreds = match stat {
+            "LV" => 0,
+            "HP" => 4,
+            _ => 3,
+        };
+        common.extend((1..=hundreds).map(|digit| format!("{stat}_百位_{digit}")));
     }
     for label in &common {
         assert!(known(label), "缺少 {label}");
