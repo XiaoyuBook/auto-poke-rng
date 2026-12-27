@@ -38,8 +38,6 @@
     "docs/BEHAVIOR_SPEC.md -> crates/bdsp_rng/src/blink.rs :: 逐帧闭眼判定",
     "docs/BEHAVIOR_SPEC.md -> crates/bdsp_rng/tests/spec03_25_blink.rs :: 时间线逐帧、双表重复查询与补偿",
     "docs/BEHAVIOR_SPEC.md -> crates/controller_port/src/controller.rs :: 任务级预留与锁门禁",
-    "docs/BEHAVIOR_SPEC.md -> crates/core_scenarios/tests/hunt.rs :: 150 万帧",
-    "docs/BEHAVIOR_SPEC.md -> crates/core_scenarios/tests/hunt.rs :: 500 万帧",
     "docs/BEHAVIOR_SPEC.md -> crates/core_scenarios/tests/hunt.rs :: 反查保护与筛选冻结",
     "docs/BEHAVIOR_SPEC.md -> crates/ecs_assets/src/repository.rs :: 损坏标签隔离",
     "docs/BEHAVIOR_SPEC.md -> crates/ecs_runtime/src/recorder.rs :: 裁剪录制",

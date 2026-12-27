@@ -4,6 +4,7 @@ use crate::{
     preflight::uses_teleport_slot,
     scripts::FrozenScript,
 };
+use bdsp_actions::controller_port::WriteCheck;
 #[cfg(test)]
 use bdsp_ledger::RoundFrozen;
 use bdsp_ledger::{Phase, Progress, StopCode};
@@ -11,6 +12,7 @@ use bdsp_rng::{
     blink::{AdvanceMode, TRACKING_PERIOD_SEC, TimelineClock, project_adv, time_to_adv_sec},
     prng::Xorshift128,
 };
+use std::sync::Arc;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum AdvanceRecovery {
@@ -149,6 +151,18 @@ impl HuntRound<'_, '_, '_> {
         let timing = final_timing(remaining, script.declared_flash_frames);
         let mut flash_frames = None;
         let mut latest_start = selection.trigger;
+        // SPEC-07/25：触发帧结束即下一帧开始的时刻。复核在运行线程，写出在串口线程，交接时被抢占
+        // 就可能跨帧，因此串口线程写出前还要对照同一单调时钟。Timeline 反解要重放事件，
+        // 须在等待触发帧之前算好，不能推迟首键。声明了 `_闪帧` 的脚本不按启动帧判首键，无须计算。
+        let trigger_ends_at = if timing != FinalTiming::Missed && script.script_wait_frames == 0 {
+            due_sec(
+                self.ctx,
+                &position.anchor,
+                selection.trigger.saturating_add(1),
+            )?
+        } else {
+            None
+        };
         match timing {
             FinalTiming::Missed => return Ok(false),
             FinalTiming::Wait => {
@@ -219,14 +233,20 @@ impl HuntRound<'_, '_, '_> {
             }
             Ok(())
         };
+        // SPEC-07: `_闪帧` 是脚本计划内的等待，不能在首键时按脚本启动帧判迟到。
+        let checks_first_input = flash_frames.is_none() && script.script_wait_frames == 0;
         let mut before_first_input = |_: &ecs_runtime::ScriptLocation| {
             check().map_err(|error| ecs_runtime::AdapterError {
                 code: "MISSED_TRIGGER".into(),
                 message: error.message,
-            })
+            })?;
+            Ok(trigger_ends_at.map(|ends_at| {
+                let clock = Arc::clone(ctx.clock);
+                // 与 `project_adv` 的线性推算同取 1 ns 容差，整帧边界上两处结论一致。
+                Box::new(move || clock.now_us() as f64 / 1_000_000.0 + 1e-9 < ends_at) as WriteCheck
+            }))
         };
-        // SPEC-07: `_闪帧` 是脚本计划内的等待，不能在首键时按脚本启动帧判迟到。
-        let first_input = (flash_frames.is_none() && script.script_wait_frames == 0)
+        let first_input = checks_first_input
             .then_some(&mut before_first_input as &mut crate::scripts::FirstInputCheck<'_>);
         let result = if roamer {
             let mut on_battle = |label: &str, score| {

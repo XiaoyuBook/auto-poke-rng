@@ -9,7 +9,7 @@ mod serial;
 
 pub use controller::{
     ControllerLease, ControllerOutput, ControllerOutputSubscription, ControllerPort, ManualChannel,
-    ManualTap,
+    ManualTap, WriteCheck,
 };
 pub use mock::{MockEasyConTransport, MockWriteGate};
 pub use serial::{SERIAL_TIMEOUT, SerialTransport, SystemSerialTransport};
@@ -176,6 +176,8 @@ pub enum ControllerError {
     Busy,
     /// 调用方设定的归中截止时间到期。
     TimedOut,
+    /// 写出前的复核未通过，报告没有写出。连接、租约和已写出的状态均不变。
+    Withheld,
     /// 参数无效、端口操作失败，或驱动返回未归类的写入错误。字符串保留诊断详情。
     WriteFailed(String),
 }
@@ -187,6 +189,7 @@ impl fmt::Display for ControllerError {
             Self::LeaseExpired => f.write_str("手柄控制权已收回"),
             Self::Busy => f.write_str("手柄正被占用"),
             Self::TimedOut => f.write_str("手柄操作超时"),
+            Self::Withheld => f.write_str("手柄指令已过时机，未写出"),
             Self::WriteFailed(message) => write!(f, "手柄指令未能写入（{message}）"),
         }
     }
