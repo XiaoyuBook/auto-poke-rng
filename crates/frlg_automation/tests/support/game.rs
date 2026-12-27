@@ -130,6 +130,10 @@ pub struct Setup {
     pub place: u64,
     /// 触发点所在的地图，与 `place` 不同表示路上走过去了。
     pub spot: u64,
+    /// 走到触发点时的换区黑屏时长。
+    pub walk_ms: u64,
+    /// 走到触发点后是否弹出地名牌。
+    pub plate: bool,
     /// 画面持续浮动（如冲浪），永远站不稳。
     pub afloat: bool,
     /// 退出电视后停留的画面，正常为地图。
@@ -156,7 +160,8 @@ pub struct Game {
     closing: u8,
     booted: Option<u64>,
     seen: usize,
-    walked: bool,
+    /// 走到触发点、画面亮起的时刻。
+    walked: Option<u64>,
 }
 
 impl Game {
@@ -171,7 +176,7 @@ impl Game {
             closing: 0,
             booted: None,
             seen: 0,
-            walked: false,
+            walked: None,
         }
     }
 
@@ -200,9 +205,17 @@ impl Game {
         self.setup.encounters[self.seen.saturating_sub(1).min(last)]
     }
 
+    // 走进新区域 300 ms 后弹出地名牌，2400 ms 后收起。
+    fn plate(&self, at: u64) -> bool {
+        self.setup.plate
+            && self
+                .walked
+                .is_some_and(|since| (since + 300..since + 2700).contains(&at))
+    }
+
     /// 该画面的亮度网格，`at` 为采集毫秒。菜单、对话框和泛红都叠在当前地图上。
     pub fn luma(&self, shown: Scene, at: u64) -> LumaGrid {
-        let place = if self.walked {
+        let place = if self.walked.is_some() {
             self.setup.spot
         } else {
             self.setup.place
@@ -221,6 +234,7 @@ impl Game {
             }
         };
         match shown {
+            Scene::Map if self.plate(at) => fill(0..8, 0..2),
             Scene::Map => {}
             Scene::Menu(_) => fill(10..GRID_COLS, 0..8),
             Scene::Dialog => fill(0..GRID_COLS, 7..GRID_ROWS),
@@ -294,7 +308,7 @@ impl Game {
             (HomeBuffer, "A") => {
                 self.cursor = self.setup.cursor;
                 self.caught = false;
-                self.walked = false;
+                self.walked = None;
                 self.closing = 0;
                 let text = if self.setup.copyright {
                     Copyright
@@ -315,10 +329,13 @@ impl Game {
             (Title, "A" | "X") => self.turn(now, &[(1200, Black), (2600, Continue)]),
             (Continue, "A") => self.turn(now, &[(100, Black), (700, Recap)]),
             (Recap, "B") => self.turn(now, &[(100, Black), (900, Map)]),
+            // 地名牌弹出到收起期间，X 会被吞掉。
+            (Map, "X") if self.plate(now) => {}
             (Map, "X") => self.turn(now, &[(self.setup.menu_ms, Menu(self.cursor))]),
             (Map, "RIGHT") => {
-                self.walked = true;
-                self.turn(now, &[(0, Black), (400, Map)]);
+                let arrive = self.setup.walk_ms;
+                self.walked = Some(now + arrive);
+                self.turn(now, &[(0, Black), (arrive, Map)]);
             }
             (Map, "Y") => self.turn(now, &[(100, Black), (self.setup.tv_ms, Tv)]),
             (Tv, "B") => self.turn(now, &[(100, Black), (850, self.setup.after_tv)]),
@@ -517,6 +534,8 @@ pub fn cases() -> Vec<Case> {
             tv_ms: 1150,
             place: 0,
             spot: 0,
+            walk_ms: 400,
+            plate: false,
             afloat: false,
             after_tv: Scene::Map,
             after_catch: Scene::Map,

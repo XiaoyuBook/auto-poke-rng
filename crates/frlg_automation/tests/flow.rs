@@ -960,3 +960,34 @@ fn stopping_while_learning_the_spot_releases_everything() {
         assert!(device.world.now <= stop + 10, "{stop}");
     }
 }
+
+// Issue #32：走进新区域时可能先黑屏，亮起后还会弹出地名牌并吞掉 X，两者都要等过去才学。
+// 学完关掉菜单后留足 500 ms，下一次开菜单才不会被吞。
+#[test]
+fn learning_the_spot_waits_out_black_screens_and_nameplates() {
+    for walk_ms in [400, 2500, 5000] {
+        for plate in [false, true] {
+            let mut case = case("single");
+            (case.setup.spot, case.setup.walk_ms, case.setup.plate) = (7, walk_ms, plate);
+            // 只看第 0 轮：正式轮没有学习，走路的固定等待由路线自己留够。
+            let mut device = Virtual::new(World::new(case.setup, 5000), Mode::Single);
+            let job = walking_job("single");
+            let mut flow = Flow::new(&mut device, &job, learned());
+            flow.tap(Key::Right, 0).unwrap();
+            flow.learn_spot().unwrap();
+            let ended = device.world.now;
+            let trace = &device.world.trace;
+            assert!(
+                trace
+                    .iter()
+                    .any(|(_, text)| text.contains("触发点：已学到")),
+                "{walk_ms} {plate}：{trace:?}"
+            );
+            let rows = presses(&device.world);
+            let keys: Vec<_> = rows.iter().map(|(_, key, _)| *key).collect();
+            assert_eq!(keys, ["RIGHT", "X", "B"], "{walk_ms} {plate}");
+            assert!(rows[1].0 >= rows[0].0 + walk_ms + if plate { 2700 } else { 1000 });
+            assert!(ended >= rows[2].2 + 500);
+        }
+    }
+}

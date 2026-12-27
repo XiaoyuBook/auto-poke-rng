@@ -2,8 +2,8 @@
 use super::{Battle, Event, Flow, Key, Kind, Port, Startup, Tv};
 use crate::{
     grass::{Capture, Measurement, Plan, Timing, Waits},
-    initialization::Screen,
-    map_reference::{LearnOutcome, MapReference, MenuCheck, StabilityTracker},
+    initialization::{LEARN_MARGIN_MS, Loading, Screen},
+    map_reference::{LearnOutcome, MapReference, MenuCheck},
 };
 use frlg_rng::data;
 use serde_json::json;
@@ -153,19 +153,17 @@ impl Flow<'_> {
     fn learn(&mut self) -> Result<LearnOutcome, String> {
         let deadline = self.port.now() + ms(LEARN_MS);
         let mut frame = self.port.floor()?;
-        let mut tracker = StabilityTracker::new();
+        let mut loading = Loading::default();
         let candidate = loop {
             let Some(next) = self.port.next_frame(frame, deadline)? else {
-                return Ok(tracker.into_fallback());
+                return Ok(loading.tracker.into_fallback());
             };
             frame = next;
             let luma = self.port.luma()?;
             self.port.check()?;
-            let stable = tracker
-                .push(frame.captured_ms, luma)
-                .map_err(|e| e.to_string())?;
-            // 走路换区的黑屏也会站定，不能拿它当参照。
-            if let Some(map) = stable.filter(|map| !map.is_solid()) {
+            // 换区的黑屏不算站定，地名牌期间按 X 可能被吞，都由 Loading 排除。
+            let last = ms(frame.captured_ms + LEARN_MARGIN_MS) >= deadline;
+            if let Some(map) = loading.push(frame.captured_ms, luma, last)? {
                 break map;
             }
         };

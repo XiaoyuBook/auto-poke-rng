@@ -777,6 +777,38 @@ impl Initialization {
     }
 }
 
+/// 与参照的差别只有左上角的地名牌。淡入淡出也会改变左上角，但同时压暗其余各格：最后一级
+/// （原亮度的 15/16）已让常见亮度差 6 以上，而盖着地名牌的静止地图只剩 1～2 级采集误差。
+#[cfg(test)]
+fn only_nameplate_differs(map: &LumaGrid, frame: &LumaGrid) -> bool {
+    map.nameplate_differs(frame) && map.compare(frame).max_cell_diff <= 2
+}
+
+// 实录回放放行地名牌遮挡的帧，不能连带放行淡入。最后一级淡入仍在 8 级容差内，会被认成地图。
+#[test]
+fn the_nameplate_exception_rejects_fades() {
+    let cells = |scale: u16, corner: u8| {
+        LumaGrid::from_cells(std::array::from_fn(|i| {
+            let plate = frlg_automation::map_reference::is_excluded_cell(i % 15, i / 15);
+            let full = if plate { corner } else { [100, 118][i % 2] };
+            (u16::from(full) * scale / 16) as u8
+        }))
+    };
+    let map = cells(16, 160);
+    assert!(only_nameplate_differs(&map, &cells(16, 240)));
+    assert!(!only_nameplate_differs(&map, &map));
+    let fade = cells(15, 160);
+    assert!(map.compare(&fade).is_map() && map.nameplate_differs(&fade));
+    for corner in [160, 240] {
+        for scale in 0..16 {
+            assert!(
+                !only_nameplate_differs(&map, &cells(scale, corner)),
+                "{scale}/16"
+            );
+        }
+    }
+}
+
 #[test]
 fn recorded_package_and_frames() {
     use Screen::*;
@@ -792,7 +824,7 @@ fn recorded_package_and_frames() {
         .unwrap();
     let grid = |gray: &[u8]| LumaGrid::from_gray(gray, 320, 180).unwrap();
     // 直采和预览各取自己的一张静止地图作参照，逐帧核对淡入、开菜单、滚动等相邻反例。
-    // 地名牌不参与比对：不在清单里却相符的帧，只能是左上角被地名牌盖住的地图。
+    // 地名牌不参与比对：不在清单里却相符的帧，只能是其余画面全亮、左上角被地名牌盖住的地图。
     let check_map = |source: &str, i: usize, map: &LumaGrid, gray: &[u8], expected: bool| {
         for shift in [-1, 0, 1] {
             let shifted = gray
@@ -802,7 +834,7 @@ fn recorded_package_and_frames() {
             let mut scores = String::new();
             let got = vision::recognize(&shifted, |_| Ok(0), &mut scores)
                 .and_then(|page| vision::with_map(page, Some(map), || Ok(grid(&shifted))));
-            let plate = map.nameplate_differs(&grid(gray));
+            let plate = only_nameplate_differs(map, &grid(gray));
             assert!(
                 (got == Ok(Map)) == expected || !expected && plate,
                 "{source}{i} 偏移={shift} {got:?} {scores}"
@@ -895,7 +927,8 @@ fn recorded_package_and_frames() {
             );
         }
         check_map("P", i, &map, gray.bytes(), expected == Map);
-        let plate = expected == Unknown && got == Map && map.nameplate_differs(&grid(gray.bytes()));
+        let plate =
+            expected == Unknown && got == Map && only_nameplate_differs(&map, &grid(gray.bytes()));
         if got != expected && !plate {
             if errors.len() < 4 {
                 println!("P{i} {log}");

@@ -55,6 +55,8 @@ struct Game {
     shown: LumaGrid,
     /// 从回忆或继续菜单读档的黑屏时长。
     load: u64,
+    /// 按 B 关菜单后仍送来旧菜单画面的时长。
+    residue: u64,
     /// 地图一直浮动，站不稳。
     afloat: bool,
     /// 地名牌区域一直有动画。
@@ -102,6 +104,7 @@ impl Game {
             known: None,
             shown: LumaGrid::from_cells([0; GRID_CELLS]),
             load: 100,
+            residue: 0,
             afloat: false,
             busy_corner: false,
             changed_after_menu: false,
@@ -220,6 +223,10 @@ impl Game {
             }
             _ => return,
         };
+        if self.residue > 0 && next == Map && matches!(source, Menu(_)) {
+            self.pending = Some((ms + self.residue, next));
+            return;
+        }
         self.screen = Unknown;
         self.pending = Some((
             ms + if matches!(source, Keys | TeachyTv) {
@@ -940,10 +947,11 @@ fn a_map_that_never_settles_falls_back_to_the_menu() {
         .iter()
         .position(|pair| *pair == (Map, Key::X))
         .unwrap();
-    for direct in [false, true] {
+    for (direct, residue) in [(false, 0), (true, 0), (false, 100), (true, 100)] {
         let mut game = Game::new(Continue, 1200);
         game.afloat = true;
         game.direct = direct;
+        game.residue = residue;
         let outcome = initialize(&mut game, 1, 0).unwrap();
         assert!(
             matches!(

@@ -9,7 +9,7 @@ pub mod vision;
 /// 地名牌区域保持不变多久才算没有地名牌。地名牌从弹出到收起约 2.4 秒，其间按 X 可能被吞。
 const PLATE_MS: u64 = 2500;
 /// 等地图的步骤在截止前留出的毫秒数。到这一刻仍认不出地图就不再比对，改为按 X 试开菜单。
-const LEARN_MARGIN_MS: u64 = 1000;
+pub(crate) const LEARN_MARGIN_MS: u64 = 1000;
 
 /// 已确认的画面。菜单行从零起，设置值是各行标签组中唯一达标项的下标。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,10 +162,10 @@ struct Run<'a> {
     candidate: Option<StableCandidate>,
 }
 
-/// 读档后等地图站定。地名牌不参与比对，单独计时。
+/// 读档或走进新区域后等地图站定，首轮检查与触发点学习共用（R.3）。地名牌不参与比对，单独计时。
 #[derive(Default)]
-struct Loading {
-    tracker: StabilityTracker,
+pub(crate) struct Loading {
+    pub(crate) tracker: StabilityTracker,
     /// 地名牌区域当前样子的首帧采集毫秒和亮度。
     plate: Option<(u64, LumaGrid)>,
 }
@@ -174,7 +174,7 @@ impl Loading {
     // H11 / FRLG-01：读档先露出约 800 ms 的完整地图，随后才滑入地名牌，此时游戏会吞 X。
     // 地图参照不看地名牌，所以要另等该区域保持 PLATE_MS 不变。`last` 表示等待即将用完：
     // 左上角一直有动画时不再等它，其余画面站定即可。
-    fn push(
+    pub(crate) fn push(
         &mut self,
         at: u64,
         luma: LumaGrid,
@@ -270,7 +270,8 @@ impl<'a> Run<'a> {
                         return Ok(());
                     }
                     screen = seen;
-                } else {
+                } else if matches!(self.screen, Screen::Continue | Screen::Recap) {
+                    // 只在读档途中重计。关菜单后还可能采到旧菜单，那时要保留学不到的原因。
                     self.loading = Loading::default();
                 }
             }
