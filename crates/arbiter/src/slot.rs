@@ -63,6 +63,7 @@ pub(crate) struct ActiveRun {
 
 pub(crate) struct RunSession {
     group: Weak<Shared>,
+    pub number: u64,
     pub id: String,
     pub epoch: u64,
     pub cancel: CancelToken,
@@ -85,6 +86,11 @@ impl RunPermit {
     /// 进程内唯一运行编号，可用于关联事件或写入报告。
     pub fn run_id(&self) -> &str {
         &self.0.id
+    }
+
+    /// [`Self::run_id`] 的数值形式，从 1 起算，进程内不复用。0 可安全表示“没有运行”。
+    pub fn run_number(&self) -> u64 {
+        self.0.number
     }
 
     /// 同一准入组内严格递增的会话代数，从 1 起算。
@@ -131,6 +137,15 @@ impl AutomationRunSlot {
             .map_or(RunSlotState::Idle, |run| run.state)
     }
 
+    /// 返回当前会话的运行编号与状态，空闲时为 `None`。编号与状态取自同一次加锁。
+    pub fn current_run(&self) -> Option<(u64, RunSlotState)> {
+        let state = self.0.state.lock().unwrap();
+        state
+            .run
+            .as_ref()
+            .map(|run| (run.session.number, run.state))
+    }
+
     /// 取得与该主槽双向互斥的交互工具槽。
     pub fn interactive_tools(&self) -> InteractiveToolSlot {
         InteractiveToolSlot(self.0.clone())
@@ -159,6 +174,7 @@ impl AutomationRunSlot {
             + 1;
         let session = Arc::new(RunSession {
             group: Arc::downgrade(&self.0),
+            number: id,
             id: id.to_string(),
             epoch,
             cancel: CancelToken::default(),
@@ -200,6 +216,23 @@ impl AutomationRunSlot {
     /// 原子选中当前会话并停止。空闲时返回 `None`，重复请求沿用首个停止请求的截止时间。
     pub fn request_stop_current(&self, deadline: Instant) -> Option<StopTicket> {
         self.stop_matching(None, deadline)
+    }
+
+    /// 按运行编号停止当前会话，准备期与运行期均可。编号不是当前会话时返回 `None`，不产生副作用，
+    /// 供只持有编号的调用方（如键盘钩子）使用：迟到的请求不能误停后来的会话。
+    pub fn request_stop_run(&self, number: u64, deadline: Instant) -> Option<StopTicket> {
+        // 核对编号与取走停止计划在同一次加锁内完成，两者之间不会换成另一会话。
+        let mut state = self.0.state.lock().unwrap();
+        state
+            .run
+            .as_ref()
+            .filter(|run| run.session.number == number)?;
+        let (ticket, plan) = state.begin_stop()?;
+        drop(state);
+        if let Some(plan) = plan {
+            finish_stop(self.0.clone(), ticket.clone(), plan, deadline);
+        }
+        Some(ticket)
     }
 
     fn stop_matching(&self, permit: Option<&RunPermit>, deadline: Instant) -> Option<StopTicket> {

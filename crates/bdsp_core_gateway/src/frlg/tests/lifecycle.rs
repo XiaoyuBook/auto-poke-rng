@@ -1,0 +1,448 @@
+//! 运行生命周期：任意时刻停止、停机回执与运行终态。
+
+use super::*;
+use crate::runs::RunTerminal;
+use arbiter::{RunPermit, RunSlotState, StopOutcome};
+use notifier::TerminalStatus;
+use std::sync::{atomic::AtomicUsize, mpsc};
+
+/// 一次运行登记后的令牌，用来在结束后取回它的停机回执。
+fn receipt(gateway: &CoreGateway, permit: &RunPermit) -> Arc<StopOutcome> {
+    gateway
+        .arbiter
+        .request_stop(permit, std::time::Instant::now())
+        .expect("运行已结束或仍是当前运行")
+        .try_outcome()
+        .expect("运行收尾后回执已经发布")
+}
+
+fn assert_released(rig: &Rig, context: &str) {
+    let output = rig.gateway.controller.output();
+    assert!(
+        !output.lease_active && !output.automation_reserved,
+        "{context}"
+    );
+    assert_eq!(
+        output.report,
+        controller_port::SwitchReport::NEUTRAL,
+        "{context}"
+    );
+    assert_eq!(rig.gateway.arbiter.state(), RunSlotState::Idle, "{context}");
+    assert!(rig.gateway.stoppable_run().is_none(), "{context}");
+    assert_eq!(rig.gateway.frlg_busy(), None, "{context}");
+}
+
+/// 等本次运行收尾。每次复核都会推进虚拟时钟，只有 20 秒内没有任何推进才判定为卡住，
+/// 因此测试机繁忙、识图变慢不算失败（R.4）。
+fn wait_by_progress(stage: &Stage) -> Value {
+    let mut last = (
+        arbiter::Clock::now_ms(&*stage.clock),
+        std::time::Instant::now(),
+    );
+    loop {
+        if let Some(state) = stage.rig.gateway.script_state_if_idle() {
+            return state;
+        }
+        let now = arbiter::Clock::now_ms(&*stage.clock);
+        if now != last.0 {
+            last = (now, std::time::Instant::now());
+        }
+        assert!(last.1.elapsed() < Duration::from_secs(20), "运行不再推进");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Stop {
+    /// 宿主键盘分发线程送达的 Esc。
+    Numbered,
+    /// 钩子已收下 Esc、分发线程尚未送达，只有原子槽知道。
+    HostSlot,
+    /// 页面上的停止按钮。
+    Script,
+    /// 前端按 `runId` 停止。
+    Task,
+}
+
+/// SPEC-LOCK / FR-15、16、30、63 性质：准备期与运行期共用同一串复核。停止在任意一次复核到达，都只结束
+/// 这一次运行：之后不再按新键、手柄归中、槽位与预留释放，并留下归中成功的停机回执。
+/// 每次运行全程都在重放上一轮的迟到停止，它若误伤本轮，本轮就到不了选定的那一次复核。
+#[test]
+fn stopping_at_any_check_ends_only_that_run_and_leaves_a_receipt() {
+    let stage = Stage::new("any-check");
+    let gateway = stage.rig.gateway.clone();
+    // 先不停止地走到第二个键，数出准备期与全程各有几次复核。画面和时钟只随复核推进，次数每次相同。
+    let total = Arc::new(AtomicUsize::new(0));
+    let preparing = Arc::new(AtomicUsize::new(0));
+    let (all, before) = (total.clone(), preparing.clone());
+    let keys = stage.keys.clone();
+    stage.play(move |gateway, _| {
+        all.fetch_add(1, Ordering::AcqRel);
+        if gateway.frlg_busy() == Some("preparing") {
+            before.fetch_add(1, Ordering::AcqRel);
+        }
+        if keys.lock().unwrap().len() == 2 {
+            gateway.press_esc();
+        }
+        false
+    });
+    stage.start();
+    wait_by_progress(&stage);
+    let (total, preparing) = (
+        total.load(Ordering::Acquire),
+        preparing.load(Ordering::Acquire),
+    );
+    assert!(
+        preparing >= 4 && total > preparing + 20,
+        "{preparing}/{total}"
+    );
+
+    // 准备期每一次复核都试，运行期随机取样。
+    let mut seed = 0x9e37_79b9_u64;
+    let mut random = move |limit: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % limit as u64) as usize
+    };
+    let moments: Vec<usize> = (1..=preparing)
+        .chain((0..12).map(|_| preparing + 1 + random(total - preparing)))
+        .collect();
+    let mut previous = None::<RunPermit>;
+    for (case, target) in moments.into_iter().enumerate() {
+        let how = [Stop::Numbered, Stop::HostSlot, Stop::Script, Stop::Task][case % 4];
+        let context = format!("第 {case} 例 第 {target}/{total} 次复核 {how:?}");
+        let presses = stage.rig.presses();
+        let checks = Arc::new(AtomicUsize::new(0));
+        let stopped = Arc::new(Mutex::new(None::<(RunPermit, usize)>));
+        let (count, seen, stale) = (checks.clone(), stopped.clone(), previous.take());
+        let keys = stage.keys.clone();
+        stage.play(move |gateway, moment| {
+            if let Some(stale) = &stale {
+                assert!(stale.run_number() < moment.run);
+                gateway.stop_run(stale.run_number());
+                let id = json!({"runId": stale.run_id()});
+                gateway.request("task.stop", id).unwrap();
+            }
+            let at = count.fetch_add(1, Ordering::AcqRel) + 1;
+            if at < target {
+                return false;
+            }
+            if at == target {
+                let permit = gateway.runs.permit().expect("复核期间必有登记");
+                assert_eq!(permit.run_number(), moment.run);
+                let held = keys.lock().unwrap().len();
+                *seen.lock().unwrap() = Some((permit.clone(), held));
+                match how {
+                    Stop::Numbered => gateway.stop_run(moment.run),
+                    Stop::HostSlot => {}
+                    Stop::Script => {
+                        gateway.request("scripts.stop", json!({})).unwrap();
+                    }
+                    Stop::Task => {
+                        let id = json!({"runId": permit.run_id()});
+                        gateway.request("task.stop", id).unwrap();
+                    }
+                }
+            }
+            matches!(how, Stop::HostSlot)
+        });
+        let started = stage
+            .rig
+            .start_native(init::playing_fixture(&stage.rig.dir));
+        assert_eq!(started.is_err(), target <= preparing, "{context}");
+        match started {
+            Err(error) => assert_eq!(error.code.as_deref(), Some("STOPPED"), "{context}"),
+            Ok(()) => {
+                let state = wait_by_progress(&stage);
+                assert_eq!(state["status"], "idle", "{context}: {state}");
+                assert!(state["error"].is_null(), "{context}: {state}");
+            }
+        }
+        let (permit, pressed) = stopped.lock().unwrap().take().expect(&context);
+        assert_eq!(
+            stage.rig.presses() - presses,
+            pressed,
+            "{context}：停止后又按了键"
+        );
+        assert_released(&stage.rig, &context);
+        let outcome = receipt(&gateway, &permit);
+        assert!(outcome.report.failures.is_empty(), "{context}: {outcome:?}");
+        assert_eq!(outcome.flush.len(), 1, "{context}: {outcome:?}");
+        assert_eq!(outcome.flush[0].resource, "controller", "{context}");
+        previous = Some(permit);
+    }
+}
+
+/// SPEC-LOCK / FR-16、63 性质：停止来自另一线程，落在受理、预留、归中、订阅、交接和首次识图之间的任意位置，
+/// 包括两次复核之间。结果只有“未启动”或“已停止”两种，都不发游戏键，并留下归中成功的回执。
+#[test]
+fn a_concurrent_stop_never_slips_through_the_handoff() {
+    let rig = Rig::new("race-stop", Some(None));
+    let mut rejected = 0;
+    for case in 0..60_u64 {
+        let gateway = rig.gateway.clone();
+        let (armed, ready) = mpsc::channel();
+        let stopper = std::thread::spawn(move || {
+            armed.send(()).unwrap();
+            let run = loop {
+                if let Some(run) = gateway.stoppable_run() {
+                    break run;
+                }
+                std::hint::spin_loop();
+            };
+            // 延迟只用来改变落点，断言不依赖它落在哪一步。
+            let until = std::time::Instant::now() + Duration::from_micros(case * case * 2);
+            while std::time::Instant::now() < until {
+                std::hint::spin_loop();
+            }
+            let permit = gateway.runs.permit();
+            gateway.stop_run(run);
+            permit
+        });
+        ready.recv().unwrap();
+        let started = rig.start_native(init::unknown_screen_fixture(&rig.dir));
+        let permit = stopper.join().unwrap();
+        let state = rig.wait_idle();
+        match started {
+            Err(error) => {
+                rejected += 1;
+                assert_eq!(error.code.as_deref(), Some("STOPPED"), "{case}: {error}");
+            }
+            Ok(()) => assert_eq!(state["status"], "idle", "{case}: {state}"),
+        }
+        assert!(state["error"].is_null(), "{case}: {state}");
+        assert_eq!(rig.presses(), 0, "{case}");
+        assert_released(&rig, &case.to_string());
+        if let Some(permit) = permit {
+            let outcome = receipt(&rig.gateway, &permit);
+            assert!(outcome.report.failures.is_empty(), "{case}: {outcome:?}");
+        }
+    }
+    assert!(rejected > 0, "至少要有一次落在准备期");
+}
+
+/// SPEC-LOCK：停止后运行线程仍卡在识图时，槽位保持 `Stopping` 且没有回执，其他任务不能插进来；
+/// 归中之后回执才发布。归中失败写进回执，不能报成已归中。
+#[test]
+fn the_receipt_waits_for_the_controller_and_reports_a_failed_release() {
+    for fail in [false, true] {
+        let rig = Rig::new("receipt", Some(None));
+        let (seen_tx, seen) = mpsc::channel();
+        let (go, wait) = mpsc::channel::<()>();
+        *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |_| {
+            seen_tx.send(()).unwrap();
+            let _ = wait.recv();
+        }));
+        rig.start_native(init::unknown_screen_fixture(&rig.dir))
+            .unwrap();
+        seen.recv_timeout(Duration::from_secs(10)).unwrap();
+        let permit = rig.gateway.runs.permit().unwrap();
+        rig.gateway.stop_run(permit.run_number());
+        let ticket = rig
+            .gateway
+            .arbiter
+            .request_stop(&permit, std::time::Instant::now())
+            .unwrap();
+        assert!(ticket.try_outcome().is_none());
+        assert_eq!(rig.gateway.arbiter.state(), RunSlotState::Stopping);
+        assert_eq!(
+            rig.gateway.script_snapshot_event()["state"]["status"],
+            "stopping"
+        );
+        let error = rig.gateway.admit_checked().err().unwrap();
+        assert_eq!(error.code.as_deref(), Some("RUN_BUSY"));
+        // 编辑器脚本、测种和识别都从交互工具槽准入。
+        let tools = rig.gateway.arbiter.interactive_tools();
+        assert_eq!(
+            tools.try_acquire().err(),
+            Some(arbiter::AdmissionError::AutomationBusy)
+        );
+        if fail {
+            inject(&rig.gateway, "devices.reconnectEasyCon");
+        }
+        go.send(()).unwrap();
+        let state = rig.wait_idle();
+        let outcome = ticket.try_outcome().expect("收尾后必有回执");
+        if fail {
+            assert_eq!(state["status"], "error", "{state}");
+            assert_eq!(outcome.report.failures.len(), 1, "{outcome:?}");
+            let failure = &outcome.report.failures[0];
+            assert_eq!(failure.code, "neutral_failed", "{outcome:?}");
+        } else {
+            assert_eq!(state["status"], "idle", "{state}");
+            assert!(outcome.report.failures.is_empty(), "{outcome:?}");
+        }
+        assert_eq!(rig.presses(), 0);
+        assert_released(&rig, &format!("归中失败={fail}"));
+    }
+}
+
+/// 记录弹窗内容的宿主。
+struct ToastHost {
+    inner: crate::HeadlessHostPorts,
+    shown: mpsc::Sender<notifier::TerminalEvent>,
+}
+
+impl crate::GatewayHostPorts for ToastHost {
+    fn write_clipboard(&self, text: &str) -> Result<(), GatewayError> {
+        self.inner.write_clipboard(text)
+    }
+    fn save_path(&self, suggested_name: &str) -> Result<Option<PathBuf>, GatewayError> {
+        self.inner.save_path(suggested_name)
+    }
+    fn toast(&self, event: &notifier::TerminalEvent) -> Result<(), GatewayError> {
+        self.shown
+            .send(event.clone())
+            .map_err(GatewayError::from_error)
+    }
+    fn secret_cipher(&self) -> Arc<dyn notifier::SecretCipher> {
+        self.inner.secret_cipher()
+    }
+}
+
+/// SPEC-16：成功、失败、线程异常和停止各发布一次终态，编号与登记的运行一致。成功和失败都弹窗，
+/// 手动停止按既有默认不弹。任何一种结束之后都能立即开始下一次。
+#[test]
+fn every_ending_publishes_one_terminal_and_success_and_failure_show_a_toast() {
+    let (shown, toasts) = mpsc::channel();
+    let rig = Rig::with("terminal", Some(None), move |options| {
+        options.host = Arc::new(ToastHost {
+            inner: crate::HeadlessHostPorts::default(),
+            shown,
+        });
+    });
+    rig.gateway
+        .request("notify.saveSettings", json!({"enabled": true}))
+        .unwrap();
+    let terminals = rig.gateway.subscribe_run_terminal();
+    let endings: [(&str, TerminalStatus, &str); 4] = [
+        ("完成", TerminalStatus::Completed, "本次运行已完成"),
+        ("故障", TerminalStatus::Failed, "未找到菜单"),
+        ("异常", TerminalStatus::Failed, "运行线程异常终止"),
+        ("停止", TerminalStatus::Stopped, "已按请求停止"),
+    ];
+    for (ending, status, detail) in endings {
+        *rig.gateway.frlg.cycle_hook.lock().unwrap() = Some(Box::new({
+            let gateway = rig.gateway.clone();
+            move |_| match ending {
+                "故障" => Err("未找到菜单".into()),
+                "异常" => panic!("测试用的运行线程异常"),
+                "停止" => {
+                    gateway.press_esc();
+                    Ok(())
+                }
+                _ => Ok(()),
+            }
+        }));
+        let mut init = init::unknown_screen_fixture(&rig.dir);
+        init.already_at_map = true;
+        let run = rig.gateway.admit_checked().unwrap();
+        let id = run.run_number().to_string();
+        let hooks = FrlgRunHooks {
+            initialization: init,
+        };
+        run.start(native::blocked_launch(&rig.dir), hooks).unwrap();
+        rig.wait_idle();
+        assert_released(&rig, ending);
+        // 终态先于空闲发布，此时必已在队列中，且只有一条。
+        let published: Vec<RunTerminal> = terminals.try_iter().collect();
+        assert_eq!(published.len(), 1, "{ending}");
+        let event = &published[0].event;
+        assert_eq!((event.run_id.as_str(), event.status), (id.as_str(), status));
+        assert!(event.detail.contains(detail), "{ending}: {event:?}");
+        if status != TerminalStatus::Stopped {
+            let toast = toasts.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert_eq!(&toast, event, "{ending}");
+        }
+    }
+    rig.gateway.shutdown_drain().unwrap();
+    assert!(toasts.try_recv().is_err(), "手动停止默认不弹窗");
+}
+
+/// 正常结束的说明取流程写下的结论，不被其后的“结果已写入”盖掉；下一轮重新记录。
+#[test]
+fn the_completion_text_keeps_the_conclusion_of_the_round() {
+    let outcome = Outcome::default();
+    outcome.note("正在核对");
+    outcome.note("Seed、消耗帧与目标物种一致，保留现场");
+    outcome.settled.set(true);
+    outcome.note("首轮校准完成，结果已写入 result.json");
+    assert_eq!(
+        outcome.text.borrow().as_deref(),
+        Some("Seed、消耗帧与目标物种一致，保留现场")
+    );
+    outcome.settled.set(false);
+    outcome.note("原生校准在能力页检测到闪光，保留现场");
+    assert_eq!(
+        outcome.text.take().as_deref(),
+        Some("原生校准在能力页检测到闪光，保留现场")
+    );
+}
+
+/// 让本轮立即正常结束的流程，画面从地图开始。
+fn finish_at_once(rig: &Rig) -> init::Initialization {
+    *rig.gateway.frlg.cycle_hook.lock().unwrap() = Some(Box::new(|_| Ok(())));
+    let mut init = init::unknown_screen_fixture(&rig.dir);
+    init.already_at_map = true;
+    init
+}
+
+/// SPEC-LOCK：登记一交还就能启动下一次，此刻上一次的终态必须已经发布，旧线程不会再改写状态。
+/// 上一轮迟到的“停止中”同样不能落到新一轮上。
+#[test]
+fn a_released_registration_already_shows_the_final_state() {
+    let rig = Rig::new("release-order", Some(None));
+    let (seen, released) = mpsc::channel();
+    *rig.gateway.frlg.finish_hook.lock().unwrap() = Some(Box::new(move |gateway| {
+        seen.send(gateway.runs.released()).unwrap();
+    }));
+    rig.start_native(finish_at_once(&rig)).unwrap();
+    assert_eq!(rig.wait_idle()["status"], "idle");
+    assert!(!released.recv().unwrap(), "发布终态之前登记已经交还");
+    assert!(!rig.gateway.run_active());
+    let run = 7;
+    assert!(rig.gateway.begin_flow(run, || true));
+    let status = || rig.gateway.script_snapshot_event()["state"]["status"].clone();
+    rig.gateway.publish_flow_stopping(run - 1);
+    assert_eq!(status(), "running");
+    rig.gateway.publish_flow_stopping(run);
+    assert_eq!(status(), "stopping");
+    rig.gateway.finish_flow(Default::default());
+}
+
+/// FR-63：订阅画面期间只有宿主停止槽收到 Esc，启动请求须返回 `STOPPED`，不能先报启动成功再停下。
+#[test]
+fn a_host_stop_during_the_final_subscription_rejects_the_start() {
+    let stage = Stage::new("subscribe-slot");
+    let pressed = Arc::new(AtomicBool::new(false));
+    let slot = pressed.clone();
+    stage.play(move |_, _| slot.load(Ordering::Acquire));
+    *stage.rig.gateway.frlg.resubscribe_hook.lock().unwrap() =
+        Some(Box::new(move |_| pressed.store(true, Ordering::Release)));
+    let error = stage
+        .rig
+        .start_native(init::playing_fixture(&stage.rig.dir))
+        .unwrap_err();
+    assert_eq!(error.code.as_deref(), Some("STOPPED"));
+    assert_eq!(stage.rig.presses(), 0);
+    assert_released(&stage.rig, "订阅期间停止");
+}
+
+/// 珍钻任务先占运行槽、写盘后才登记。这段时间启动火叶也按“另有自动任务”拒绝，且不碰手柄。
+#[test]
+fn an_unregistered_task_in_the_slot_reports_run_busy() {
+    let rig = Rig::new("slot-busy", Some(None));
+    let permit = arbiter::ReadinessChecker::default()
+        .check_and_prepare(&(), &rig.gateway.arbiter, arbiter::StopPlan::default())
+        .admission
+        .unwrap();
+    assert!(!rig.gateway.run_active());
+    let error = rig
+        .gateway
+        .request("frlg.run", rig.native_cmd())
+        .unwrap_err();
+    assert_eq!(error.code.as_deref(), Some("RUN_BUSY"));
+    assert!(!permit.cancel_token().is_cancelled());
+    rig.gateway.drain_run(&permit);
+}
