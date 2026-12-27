@@ -125,7 +125,7 @@ function reset(p: FrlgProgress) {
 }
 
 /** 只给开发者看的明细。 */
-const NOISE = /^(?:原生校准已启动|初始化(?:开始|结束)|原生开场|HOME_BUFFER 等待|已确认电视首屏|甜甜香气到野生名称出现|能力值|\d+ 级，性格|升级学会了新招式|招式已满，放弃新招式|升级触发进化|第 \d+ 轮累计校正|反查 Seed)/;
+const NOISE = /^(?:原生校准已启动|初始化(?:开始|结束)|原生开场|HOME_BUFFER 等待|已确认电视首屏|(?:甜甜香气|定点)到野生名称出现|能力值|\d+ 级，性格|升级学会了新招式|招式已满，放弃新招式|升级触发进化|第 \d+ 轮累计校正|反查 Seed)/;
 
 /** 读流程写的一行。认得的返回 true，不认得的照其他来源原样显示。 */
 function flow(p: FrlgProgress, ts: number, text: string, say: (words: string, tone?: FrlgLine['tone']) => void): boolean {
@@ -194,7 +194,7 @@ function flow(p: FrlgProgress, ts: number, text: string, say: (words: string, to
 
   if (/^实测 F1 /.test(text)) { say('固定延迟测量完毕'); return true; }
   if (/^原生封面 /.test(text)) { if (p.round) at('wait', '等待目标帧'); return true; }
-  if (/^甜甜香气推帧 /.test(text)) { at('wait', '等待目标帧'); say('游戏已启动，等待目标帧'); return true; }
+  if (/^(?:甜甜香气|定点)推帧 /.test(text)) { at('wait', '等待目标帧'); say('游戏已启动，等待目标帧'); return true; }
   if (/^正在核对野生精灵与名称/.test(text)) { at('catch', '核对遭遇的宝可梦'); say('遭遇宝可梦，开始捕捉'); return true; }
   if (/^确认普通遭遇/.test(text)) { at('catch', '投掷精灵球'); return true; }
   if (/^抓获成功/.test(text)) { at('catch', '返回地图'); return true; }

@@ -11,7 +11,7 @@ use super::{
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 pub(super) use frlg_automation::flow::{Flow, Mode};
 use frlg_automation::{
-    flow::{Battle, Event, Frame, Header, Heard, Job, Key, Port, Startup, Target},
+    flow::{Battle, Event, Frame, Header, Heard, Job, Key, Port, Startup},
     grass::Plan,
     initialization::{Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
@@ -133,9 +133,7 @@ impl Calibration {
     ) -> Result<(), AdapterError> {
         let plan = &self.job.plan;
         let route = plan.route();
-        let Target::Wild {
-            location, category, ..
-        } = route.target;
+        let (category, location) = route.target.place();
         let plan = json!({
             "mode":self.job.mode.name(), "targetSpecies":plan.target_species, "seedMode":plan.mode,
             "targetSeed":format!("{:04X}", plan.target_seed().value), "advances":plan.target_advances(),
@@ -838,6 +836,16 @@ fn a_failed_release_is_reported_even_when_stopped() {
 // 用真实的总线、手柄和文件写入跑完一个虚拟场景，返回含结束原因的逐条记录。
 #[cfg(test)]
 fn play(dir: &Path, case: super::sim::game::Case) -> super::sim::game::World {
+    play_target(dir, case, |_| {})
+}
+
+// 同 play，`target` 可把方案换成别的目标，默认是华蓝洞窟草丛的大嘴蝠。
+#[cfg(test)]
+fn play_target(
+    dir: &Path,
+    case: super::sim::game::Case,
+    target: impl FnOnce(&mut super::PlanSummary),
+) -> super::sim::game::World {
     use super::sim::{self, game};
     let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
     options.clock = Some(Arc::new(sim::SimClock));
@@ -847,6 +855,7 @@ fn play(dir: &Path, case: super::sim::game::Case) -> super::sim::game::World {
     summary.seed = case.seed.into();
     summary.seed_mode = case.seed_mode;
     summary.advances = case.advances;
+    target(&mut summary);
     let job = Calibration {
         reader: Reader::default(),
         dir: dir.to_owned(),
@@ -935,4 +944,28 @@ fn candies_run_through_the_gateway() {
     assert_eq!(saved["candidates"].as_array().unwrap().len(), 1);
     assert_eq!(saved["candies"][0]["level"], 47);
     assert!(saved["estimate"].is_object());
+}
+
+// Issue #40：战斗类定点经过真实网关时，触发前后的对话、抓获后的剧情和结果文件都照常。
+#[test]
+fn stationary_targets_run_through_the_gateway() {
+    let dir = tempfile::tempdir().unwrap();
+    let world = play_target(dir.path(), super::sim::game::hypno_case(), |plan| {
+        plan.method = "Static 1".into();
+        plan.category = "Stationary".into();
+        plan.location = String::new();
+        plan.species_id = 97;
+    });
+    let count = |text: &str| world.trace.iter().filter(|(_, row)| row == text).count();
+    assert_eq!(count("正常结束"), 1, "{:?}", world.trace.last());
+    assert_eq!(count("截图 stats"), 1);
+    let saved: Value =
+        serde_json::from_slice(&fs::read(dir.path().join("result.json")).unwrap()).unwrap();
+    assert_eq!(saved["species"], 97);
+    let hits = saved["candidates"].as_array().unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(
+        (&hits[0]["rowDelta"], &hits[0]["frameDelta"]),
+        (&json!(3), &json!(12))
+    );
 }

@@ -14,12 +14,14 @@ use std::time::Duration;
 
 mod port;
 mod routes;
+mod stationary;
 mod steps;
 pub use port::{Battle, Event, Frame, Header, Heard, Key, Port, Startup};
 pub use routes::{Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
+pub use stationary::Encounter;
 
 /// 流程直接按标签识别的提示图。R.5：设备在第一次按键之前据此载入，缺一张就不能启动。
-pub const LABELS: [&str; 17] = [
+pub const LABELS: [&str; 18] = [
     "HOME_BUFFER正确退出_NS2",
     "错误退出_NS2",
     "抓捕就绪",
@@ -37,6 +39,7 @@ pub const LABELS: [&str; 17] = [
     "学习招式",
     "想要学习招式",
     "正在进化",
+    "引梦游戏厅",
 ];
 
 /// FRLG-01：重开策略只在本次运行中生效。连续校准允许保留相同参数再采一票，
