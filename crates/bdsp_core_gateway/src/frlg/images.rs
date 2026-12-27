@@ -85,10 +85,6 @@ impl Images {
         Ok(Self(library))
     }
 
-    pub(super) fn contains(&self, key: &str) -> bool {
-        frlg_automation::builtin_images::find_label(key).is_some()
-    }
-
     pub(super) fn names(&self) -> impl Iterator<Item = &str> {
         frlg_automation::builtin_images::builtin_labels()
             .iter()

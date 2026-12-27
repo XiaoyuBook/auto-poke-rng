@@ -16,10 +16,10 @@ mod port;
 mod routes;
 mod steps;
 pub use port::{Battle, Event, Frame, Header, Heard, Key, Port, Startup};
-pub use routes::{Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
+pub use routes::{Encounter, Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
 
 /// 流程直接按标签识别的提示图。R.5：设备在第一次按键之前据此载入，缺一张就不能启动。
-pub const LABELS: [&str; 17] = [
+pub const LABELS: [&str; 18] = [
     "HOME_BUFFER正确退出_NS2",
     "错误退出_NS2",
     "抓捕就绪",
@@ -37,6 +37,7 @@ pub const LABELS: [&str; 17] = [
     "学习招式",
     "想要学习招式",
     "正在进化",
+    "引梦游戏厅",
 ];
 
 /// FRLG-01：重开策略只在本次运行中生效。连续校准允许保留相同参数再采一票，
@@ -101,7 +102,8 @@ struct Trial {
     read: Capture,
     baseline: (Measurement, i32),
     actual: (Measurement, i32),
-    encounter_ms: u64,
+    /// 触发到认出野生名称的毫秒数，没有战斗时为 `None`。
+    encounter_ms: Option<u64>,
     previous_ms: Option<u64>,
 }
 
@@ -175,7 +177,7 @@ impl Flow<'_> {
             else {
                 break;
             };
-            previous_ms = Some(encounter_ms);
+            previous_ms = encounter_ms;
             if !job.mode.restart(self.round, next != timing) {
                 break;
             }
