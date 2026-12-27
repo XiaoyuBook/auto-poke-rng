@@ -7,6 +7,9 @@ license.workspace = true
 publish.workspace = true
 
 [features]
+default = ["ocr"]
+# 文字识别引擎（`ocr` 模块）及其 ONNX 推理依赖。关闭后只保留像素处理、模板匹配与标签评分。
+ocr = ["dep:oar-ocr", "dep:ort"]
 specta = [
     "dep:specta",
 ]
@@ -14,14 +17,14 @@ specta = [
 [dependencies]
 fast_image_resize = "6.2.0"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png"] }
-oar-ocr = { version = "0.11.2", default-features = false, features = ["simd"] }
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
+oar-ocr = { version = "0.11.2", default-features = false, features = ["simd"], optional = true }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"], optional = true }
 rustfft = "6.4.1"
 yuv = "0.8.21"
 zune-jpeg = "0.5.15"
 
 [target.'cfg(windows)'.dependencies]
-oar-ocr = { version = "0.11.2", default-features = false, features = ["directml"] }
+oar-ocr = { version = "0.11.2", default-features = false, features = ["directml"], optional = true }
 
 [dependencies.serde]
 workspace = true
