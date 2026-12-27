@@ -1,6 +1,10 @@
 //! 准备阶段编译脚本和 `.IL`，运行阶段只读取冻结资产。
 
-use std::{cell::RefCell, collections::BTreeMap, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    sync::Arc,
+};
 
 use arbiter::CancelToken;
 use bdsp_actions::controller_port::WriteCheck;
@@ -245,6 +249,7 @@ impl FrozenScript {
 
     /// 运行撞闪副本，按本轮槽位和等待帧数注入参数，转发游走标签分值。
     /// 判闪单独叫停副本时仍须归中，失败与整轮取消均按原错误返回。
+    /// 传入首键复核而叫停早于首键写出时返回 `MissedTrigger`，此时零按键。
     pub(crate) fn run_hunt_hit(
         &self,
         ctx: &AutomationContext<'_>,
@@ -332,11 +337,26 @@ impl FrozenScript {
         } else {
             Some(LeaseGamepadSink::new(ctx.lease()?))
         });
+        let sent = Cell::new(false);
         let mut gamepad = GuardedGamepad {
             ctx,
             inner: &lease,
             stop_hit,
+            sent: &sent,
         };
+        // SPEC-07/12：判闪可能在首键写出前就叫停。需要首键复核的脚本此时没有落键，
+        // 统一按错过返回，由 `with_judgment` 根据结论区分未知停机与顺延。
+        let unsent = |checked: bool| {
+            if checked && !sent.get() {
+                Err(WorkflowFailure::new(
+                    StopCode::MissedTrigger,
+                    "首键写出前判闪已叫停脚本",
+                ))
+            } else {
+                Ok(())
+            }
+        };
+        let checked = before_first_input.is_some();
         let snapshot = ctx.ledger.snapshot();
         let key = snapshot
             .active()
@@ -364,7 +384,7 @@ impl FrozenScript {
                     .acquire_neutral()
                     .map_err(|error| adapter_failure(error.into()))?;
                 *lease.borrow_mut() = Some(LeaseGamepadSink::new(acquired));
-                // SPEC-12：接管等待中判闪已失败时只释放，不把未知保护误报为迟到顺延。
+                // SPEC-12：接管等待中判闪已叫停时只释放，不再复核时刻或写出首键。
                 if !stopped() {
                     let write_check = check(location)?;
                     if let Some(sink) = lease.borrow_mut().as_mut() {
@@ -385,7 +405,8 @@ impl FrozenScript {
             if stopped() {
                 let released = runtime.stop();
                 ctx.check()?;
-                return released.map_err(WorkflowFailure::script);
+                released.map_err(WorkflowFailure::script)?;
+                return unsent(checked);
             }
             match runtime.poll(64) {
                 Ok(ScriptProgress::Finished) => {
@@ -399,7 +420,7 @@ impl FrozenScript {
                             "脚本未执行 {name} 的入口赋值"
                         )));
                     }
-                    return Ok(());
+                    return if stopped() { unsent(checked) } else { Ok(()) };
                 }
                 Ok(ScriptProgress::Waiting(millis)) => {
                     if let Err(error) = action.wait_ms(u64::from(millis))
@@ -484,6 +505,8 @@ struct GuardedGamepad<'a, 'ctx> {
     ctx: &'a AutomationContext<'ctx>,
     inner: &'a RefCell<Option<LeaseGamepadSink>>,
     stop_hit: Option<&'a CancelToken>,
+    /// 是否已有输入成功写出。
+    sent: &'a Cell<bool>,
 }
 
 fn adapter_failure(error: WorkflowFailure) -> AdapterError {
@@ -511,7 +534,9 @@ impl GamepadSink for GuardedGamepad<'_, '_> {
             .borrow_mut()
             .as_mut()
             .expect("首键门禁已接管")
-            .apply(input)
+            .apply(input)?;
+        self.sent.set(true);
+        Ok(())
     }
 
     fn neutral_for_pause(&mut self) -> Result<(), AdapterError> {

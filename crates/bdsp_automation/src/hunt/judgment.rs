@@ -89,13 +89,17 @@ impl HuntRound<'_, '_, '_> {
                 Ok(landed)
             });
             drop(signal);
+            // 须在下面主动取消之前读取：此刻已取消，说明判闪线程自己给出了结论。
+            let concluded = cancel.is_cancelled();
             if !matches!(landed, Ok(true)) {
                 cancel.cancel();
             }
             let measurement = monitor
                 .join()
                 .map_err(|_| WorkflowFailure::script("判闪线程异常结束"))?;
-            let landed = landed?;
+            // SPEC-07/12：没有落键时，未知结论仍要停机保护现场。明确未闪不属于本次撞闪，
+            // 按错过顺延，不能记成未出闪，也不能接着反查或逃跑。整轮取消由 `judge_shiny` 先行复核。
+            let landed = landed? || (concluded && matches!(measurement, Some(Err(_))));
             Ok((
                 landed,
                 landed.then(|| {

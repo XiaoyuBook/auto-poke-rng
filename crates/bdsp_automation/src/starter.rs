@@ -8,8 +8,8 @@ use std::{
 
 use arbiter::{CancelToken, Clock};
 use bdsp_actions::{
-    controller_port::{ControllerLease, HatDir, SwitchButton, SwitchReport},
-    timing::{DialogStage, frame_image},
+    controller_port::{ControllerError, ControllerLease, HatDir, SwitchButton, SwitchReport},
+    timing::{ActionError, DialogStage, frame_image},
     video_hub::{FrameHub, RawFrame, VideoError},
     vision_ops::{
         ocr::{OcrConstraint, OcrEngine, OcrError, OcrPath},
@@ -434,6 +434,46 @@ impl StarterRecipe {
     }
 }
 
+/// SPEC-08：从选择帧起经产品的写出路径执行确认，供回放在串口交接处制造停顿。
+/// 固定用归档黄金语料的 Seed、目标 401 和 Delay 40，`on_ready` 收到选择帧结束的单调秒。
+#[cfg(test)]
+pub(crate) fn confirm_at_selection(
+    ctx: &AutomationContext<'_>,
+    key: &RoundKey,
+    lease: &ControllerLease,
+    species: u16,
+    on_ready: &mut dyn FnMut(f64),
+) -> Result<(), WorkflowFailure> {
+    let mut flow = StarterFlow::new(
+        StarterRecipe::new(species, 40)?,
+        StarterSeed {
+            seed: SeedPair64(0x12345678_9abcdef0, 0x11111111_22222222),
+            base_adv: STARTER_INITIAL_ADV,
+            measured_at_sec: 0.0,
+            menu_close: true,
+        },
+        401,
+    )?;
+    assert_eq!(flow.clock.update(100.782), flow.anchor);
+    flow.clock.remaining_ticks = Some(11);
+    assert_eq!(flow.clock.update(ctx.now_sec()), flow.select_at);
+    on_ready(flow.clock.next_at());
+    let observer = DialogObserver::spawn(
+        Arc::clone(ctx.clock),
+        Arc::clone(ctx.frame_hub),
+        Arc::clone(ctx.ocr.expect("用例须提供 OCR 引擎")),
+        ctx.expected_video_gen,
+        ctx.permit.cancel_token().child_token(),
+    )?;
+    flow.confirm(&mut LiveStarterIo {
+        ctx,
+        key,
+        lease,
+        observer,
+        start_judgment: &mut || {},
+    })
+}
+
 struct ObserverState {
     enabled: bool,
     generation: u64,
@@ -810,6 +850,13 @@ trait StarterIo {
     fn now_sec(&self) -> f64;
     fn wait_ms(&mut self, ms: u64) -> Result<(), WorkflowFailure>;
     fn tap(&mut self, report: SwitchReport, hold_ms: u64) -> Result<(), WorkflowFailure>;
+    /// 与 `tap` 相同，但按下须在 `ends_at`（共享单调秒）之前写出。已到该时刻时不写任何报文，返回 `false`。
+    fn tap_before(
+        &mut self,
+        report: SwitchReport,
+        hold_ms: u64,
+        ends_at: f64,
+    ) -> Result<bool, WorkflowFailure>;
     fn latest_dialog(&mut self) -> Result<Option<String>, WorkflowFailure>;
     fn observe(&mut self, enabled: bool);
     fn stage_changed(&mut self, stage: Stage) -> Result<(), WorkflowFailure>;
@@ -844,6 +891,27 @@ impl StarterIo for LiveStarterIo<'_, '_> {
             .tap_report(self.lease, report, hold_ms);
         self.ctx.check()?;
         result.map_err(WorkflowFailure::from)
+    }
+
+    fn tap_before(
+        &mut self,
+        report: SwitchReport,
+        hold_ms: u64,
+        ends_at: f64,
+    ) -> Result<bool, WorkflowFailure> {
+        self.ctx.check()?;
+        let result = self.ctx.action_context().tap_report_checked(
+            self.lease,
+            report,
+            hold_ms,
+            self.ctx.write_before(ends_at),
+        );
+        // SPEC-06：交接期间取消或设备换代时按真实原因停机，优先于错过时机。
+        self.ctx.check()?;
+        match result {
+            Err(ActionError::Controller(ControllerError::Withheld)) => Ok(false),
+            result => result.map(|()| true).map_err(WorkflowFailure::from),
+        }
     }
 
     fn latest_dialog(&mut self) -> Result<Option<String>, WorkflowFailure> {
@@ -1079,7 +1147,11 @@ impl StarterFlow {
         if self.clock.update(io.now_sec()) != self.select_at {
             return Err(missed("已错过选择帧，本轮不作选择"));
         }
-        tap_a(io, 50)?;
+        // SPEC-08：首个 A 由串口线程写出，交接时被抢占也可能跨过选择帧，写出前按同一时钟再复核。
+        // 被拒时不写报文、不留按住的键，与上面的迟到同样放弃本轮。
+        if !io.tap_before(press_a(), 50, self.clock.next_at())? {
+            return Err(missed("已错过选择帧，本轮不作选择"));
+        }
         io.wait_ms(800)?;
         tap_hat(io, HatDir::Up, 50)?;
         io.wait_ms(100)?;
@@ -1087,14 +1159,15 @@ impl StarterFlow {
     }
 }
 
+fn press_a() -> SwitchReport {
+    SwitchReport {
+        buttons: vec![SwitchButton::A],
+        ..SwitchReport::NEUTRAL
+    }
+}
+
 fn tap_a(io: &mut impl StarterIo, hold_ms: u64) -> Result<(), WorkflowFailure> {
-    io.tap(
-        SwitchReport {
-            buttons: vec![SwitchButton::A],
-            ..SwitchReport::NEUTRAL
-        },
-        hold_ms,
-    )
+    io.tap(press_a(), hold_ms)
 }
 
 fn tap_hat(io: &mut impl StarterIo, hat: HatDir, hold_ms: u64) -> Result<(), WorkflowFailure> {
@@ -1239,6 +1312,18 @@ mod tests {
                 assert!(self.clock.advance_to(until));
             }
             Ok(())
+        }
+
+        fn tap_before(
+            &mut self,
+            report: SwitchReport,
+            hold_ms: u64,
+            ends_at: f64,
+        ) -> Result<bool, WorkflowFailure> {
+            // 此替身只核对阶段与按键间隔。写出前跨帧由经过产品写出路径的用例覆盖。
+            assert!(self.now_sec() < ends_at);
+            self.tap(report, hold_ms)?;
+            Ok(true)
         }
 
         fn latest_dialog(&mut self) -> Result<Option<String>, WorkflowFailure> {

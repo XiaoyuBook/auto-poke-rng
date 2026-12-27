@@ -1429,6 +1429,10 @@ fn spec19_only_runs_reverse_ocr_when_escape_is_unavailable_and_slot_exists() {
         let image = h.hub.latest(1).unwrap();
         let playback = Mutex::new(0);
         let sleep = |duration, _: &arbiter::CancelToken| {
+            // SPEC-11：时钟只由运行线程推进，否则判闪会在首键写出前就把时钟推过触发帧。
+            if h.judge_waits_for_runner() {
+                return;
+            }
             let mut seq = playback.lock().unwrap();
             h.now.advance_by(duration);
             *seq += 1;
