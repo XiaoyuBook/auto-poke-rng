@@ -232,8 +232,12 @@ fn the_receipt_waits_for_the_controller_and_reports_a_failed_release() {
         );
         let error = rig.gateway.admit_checked().err().unwrap();
         assert_eq!(error.code.as_deref(), Some("RUN_BUSY"));
-        let script = json!({"path": "p.ecs", "text": "A 30\n"});
-        assert!(rig.gateway.request("scripts.run", script).is_err());
+        // 编辑器脚本、测种和识别都从交互工具槽准入。
+        let tools = rig.gateway.arbiter.interactive_tools();
+        assert_eq!(
+            tools.try_acquire().err(),
+            Some(arbiter::AdmissionError::AutomationBusy)
+        );
         if fail {
             inject(&rig.gateway, "devices.reconnectEasyCon");
         }
