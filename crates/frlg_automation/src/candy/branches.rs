@@ -1,7 +1,7 @@
 //! 喂糖期间物种可能变化时的候选缩小。
 use super::{CandySession, InvalidReason, StatReading, StepOutcome, judge};
 use crate::scan::Candidate;
-use frlg_rng::{Ivs, data};
+use frlg_rng::{Ivs, data, pokemon::shiny};
 
 /// 升级或亲密度进化的去向，只收火红叶绿能抓到或领到的物种。石头和交换进化不会由喂糖触发，
 /// 伊布的昼夜进化在火红叶绿里不会发生。
@@ -109,11 +109,15 @@ pub fn evolutions(species: u16) -> &'static [u16] {
 /// 喂糖期间按可能的物种分支缩小候选。
 ///
 /// 能力页没有可用的物种识别。看到进化画面后，进化可能完成，也可能被 B 键取消，两种情况都保留，
-/// 各自按该物种的种族值收紧，由读数淘汰不成立的分支。剩余候选取全部分支的并集，
-/// 因此真实个体不会因为猜错物种被排除。
+/// 各自按该物种的种族值收紧，由读数淘汰不成立的分支，剩余候选取全部分支的并集。
+///
+/// 真实个体在首次反查的候选里时，不会因为猜错物种被排除。它若在更远的窗口里，正确物种的分支可能先被排空，
+/// 而另一物种恰好还有说得通的候选，这时正确的分支会被丢掉。
 #[derive(Clone, Debug)]
 pub struct CandyBranches {
     game: &'static str,
+    /// 表 ID 与里 ID 的异或，用于按候选 PID 复算闪光。
+    tsv: u16,
     // 至少一个。只要有成立的分支，就不留失效的分支。
     branches: Vec<(u16, CandySession)>,
 }
@@ -127,11 +131,13 @@ impl CandyBranches {
         level: u8,
         stats: [u16; 6],
         candidates: Vec<Candidate>,
+        tsv: u16,
     ) -> Self {
         let capture = reading(game, species, level, stats);
         let session = CandySession::new(candidates, true, nature, capture);
         Self {
             game,
+            tsv,
             branches: vec![(species, session)],
         }
     }
@@ -216,6 +222,11 @@ impl CandyBranches {
             return StepOutcome::Invalid(reason);
         }
         let candidates = self.candidates();
+        // SPEC-FRLG：可能是闪光时保留现场，优先于其他判定。重新扩窗会换入新候选，
+        // 放在这里才能保证每次喂糖之前都查过全部剩余候选。
+        if candidates.iter().any(|c| shiny(c.pid, self.tsv) != 0) {
+            return StepOutcome::PossiblyShiny;
+        }
         judge(&candidates, first.complete, first.level, first.out_of_candy)
     }
 
@@ -246,6 +257,8 @@ mod tests {
     use frlg_rng::stats::stat_value;
 
     const GAME: &str = "fr_nx2";
+    // 测试候选的 PID 都很小，与它异或后不会是闪光。
+    const TSV: u16 = 0x8000;
 
     fn grown(species: u16, ivs: Ivs, level: u8, nature: u8) -> [u16; 6] {
         let base = data::personal(species, Some(GAME)).stats;
@@ -327,7 +340,7 @@ mod tests {
             if grown(species, near, start, nature) == read {
                 all.push(candidate(1000, near));
             }
-            let mut fed = CandyBranches::new(GAME, species, nature, start, read, all);
+            let mut fed = CandyBranches::new(GAME, species, nature, start, read, all, TSV);
             for level in start + 1..=(start + 25).min(100) {
                 if fed.outcome() != StepOutcome::FeedMore {
                     break;
@@ -379,7 +392,8 @@ mod tests {
                 let evolved = candidate(1, std::array::from_fn(|i| pairs[i].0));
                 let kept = candidate(2, std::array::from_fn(|i| pairs[i].1));
                 let read = grown(from, kept.ivs, start, 0);
-                let mut fed = CandyBranches::new(GAME, from, 0, start, read, vec![kept, evolved]);
+                let mut fed =
+                    CandyBranches::new(GAME, from, 0, start, read, vec![kept, evolved], TSV);
                 fed.apply(true, start + 1, grown(to, evolved.ivs, start + 1, 0));
                 assert!(fed.species(false).contains(&to), "{from} {start}");
                 assert!(fed.candidates().contains(&kept), "{from} {start}");
@@ -398,7 +412,7 @@ mod tests {
         assert_eq!(read, grown(16, b, 5, 0));
         for level in [5, 7, 4] {
             let all = vec![candidate(1, a), candidate(2, b)];
-            let mut fed = CandyBranches::new(GAME, 16, 0, 5, read, all);
+            let mut fed = CandyBranches::new(GAME, 16, 0, 5, read, all, TSV);
             assert_eq!(fed.outcome(), StepOutcome::FeedMore);
             let wrong = StepOutcome::Invalid(InvalidReason::LevelStepMismatch {
                 previous: 5,
@@ -425,7 +439,7 @@ mod tests {
         };
         let start = (2..50).find(|&level| same(level)).unwrap();
         let read = grown(16, truth.ivs, start, nature);
-        let mut fed = CandyBranches::new(GAME, 16, nature, start, read, near.to_vec());
+        let mut fed = CandyBranches::new(GAME, 16, nature, start, read, near.to_vec(), TSV);
         let mut level = start;
         while fed.outcome() == StepOutcome::FeedMore
             || matches!(fed.outcome(), StepOutcome::Unique(_))
@@ -444,5 +458,50 @@ mod tests {
             Ok::<_, ()>(vec![near[0], truth])
         });
         assert_eq!(found, Ok(StepOutcome::Unique(truth)));
+    }
+
+    // SPEC-FRLG：重新扩窗换入的候选也要查闪光。真实个体与闪光候选还分不开时停下，不能再喂。
+    #[test]
+    fn a_possibly_shiny_candidate_found_by_the_wider_search_stops_feeding() {
+        let nature = 0;
+        let near = [
+            candidate(1, [20, 19, 20, 20, 20, 20]),
+            candidate(2, [20, 18, 20, 20, 20, 20]),
+        ];
+        let truth = candidate(9000, [20; 6]);
+        let level = |ivs: Ivs, level| grown(16, ivs, level, nature);
+        let mut checked = 0;
+        for start in 2..60 {
+            // 近处两只到下一级都被排除，远处两只这时仍分不开。
+            let far = (21..32).map(|iv| candidate(9001, [20, iv, 20, 20, 20, 20]));
+            let same = |c: &Candidate, at| level(c.ivs, at) == level(truth.ivs, at);
+            let Some(twin) = far
+                .into_iter()
+                .find(|c| same(c, start) && same(c, start + 1))
+            else {
+                continue;
+            };
+            if !near.iter().all(|c| same(c, start) && !same(c, start + 1)) {
+                continue;
+            }
+            for twin_shiny in [false, true] {
+                let pid = if twin_shiny { u32::from(TSV) } else { twin.pid };
+                let twin = Candidate { pid, ..twin };
+                let read = level(truth.ivs, start);
+                let mut fed = CandyBranches::new(GAME, 16, nature, start, read, near.to_vec(), TSV);
+                assert_eq!(fed.outcome(), StepOutcome::FeedMore);
+                fed.apply(false, start + 1, level(truth.ivs, start + 1));
+                let found = fed.search_again(|_, _| Ok::<_, ()>(vec![truth, twin]));
+                let expected = if twin_shiny {
+                    StepOutcome::PossiblyShiny
+                } else {
+                    StepOutcome::FeedMore
+                };
+                assert_eq!(found, Ok(expected), "{start}");
+                assert_eq!(fed.candidates(), [truth, twin]);
+                checked += 1;
+            }
+        }
+        assert!(checked > 0);
     }
 }

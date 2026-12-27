@@ -367,8 +367,7 @@ impl Flow<'_> {
         fed: &mut Vec<Value>,
     ) -> Result<Capture, String> {
         let job = self.job;
-        // 任一候选可能是闪光时保留现场，不动这只宝可梦。
-        if hits.len() < 2 || hits.iter().any(|h| shiny(h.pid, job.tsv) != 0) {
+        if hits.len() < 2 {
             return Ok(read);
         }
         let game = job.plan.route().game;
@@ -379,12 +378,14 @@ impl Flow<'_> {
             read.level,
             read.stats,
             hits.clone(),
+            job.tsv,
         );
         let mut shown = read;
         loop {
             let reason = match session.outcome() {
                 StepOutcome::FeedMore => None,
-                StepOutcome::Unique(_) => return Ok(shown),
+                // 任一候选可能是闪光时保留现场，不动这只宝可梦，由反查结果说明原因。
+                StepOutcome::Unique(_) | StepOutcome::PossiblyShiny => return Ok(shown),
                 StepOutcome::IdenticalIvs => Some("个体值完全相同，喂糖无法区分"),
                 StepOutcome::NoCandy => Some("道具页首行没有神奇糖果"),
                 StepOutcome::MaxLevel => Some("已到 100 级"),

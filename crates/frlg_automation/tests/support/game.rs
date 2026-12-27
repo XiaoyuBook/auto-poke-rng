@@ -81,6 +81,10 @@ pub struct Grown {
     pub stats: [u16; 6],
     pub learn: Option<Learn>,
     pub evolves: bool,
+    /// 喂糖后信息页读到的性格和性别，用来模拟选错了宝可梦。
+    pub other: Option<(u8, u8)>,
+    /// 喂糖后信息页才看清闪光标志。
+    pub shiny: bool,
 }
 
 /// 升级学招式的两种提示。
@@ -192,11 +196,21 @@ impl Game {
         let last = self.setup.encounters.len() - 1;
         let mon = self.setup.encounters[self.seen.saturating_sub(1).min(last)];
         match self.grown() {
-            Some(Grown { level, stats, .. }) => Encounter {
-                level,
-                stats,
-                ..mon
-            },
+            Some(grown) => {
+                let (nature, gender) = grown.other.unwrap_or((mon.nature, mon.gender));
+                Encounter {
+                    level: grown.level,
+                    stats: grown.stats,
+                    nature,
+                    gender,
+                    ending: if grown.shiny {
+                        Ending::SummaryShiny
+                    } else {
+                        mon.ending
+                    },
+                    ..mon
+                }
+            }
             None => mon,
         }
     }
@@ -652,6 +666,8 @@ pub fn candy_case() -> Case {
             stats: [135, 102, 71, 72, 83, 96],
             learn: None,
             evolves: false,
+            other: None,
+            shiny: false,
         }],
     }];
     case

@@ -60,6 +60,8 @@ pub enum StepOutcome {
     NoCandy,
     /// 已到 100 级无法继续喂糖，仍有多只；停止喂糖。
     MaxLevel,
+    /// 剩余候选里有按表里 ID 为闪光的，停止喂糖并保留现场。只由 [`CandyBranches`] 给出。
+    PossiblyShiny,
     /// 等级没有正好加 1、个体值范围为空或候选全被排除，本轮读数不能用于校准。
     Invalid(InvalidReason),
 }

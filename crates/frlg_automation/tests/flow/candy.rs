@@ -85,6 +85,8 @@ impl Lookalikes {
                 stats: grown(mon.species, mon.nature, self.hits[index].ivs, level),
                 learn: None,
                 evolves: false,
+                other: None,
+                shiny: false,
             };
             shape(step, &mut grown);
             grown
@@ -320,6 +322,79 @@ fn excluding_every_candidate_searches_wider_and_counts_as_a_miss() {
             assert_eq!(result["executed"], results[0]["executed"]);
         }
     }
+}
+
+// 附录 C.4：真实个体在首个有解窗口之外。近处两只喂一颗后都被排除，重新扩窗找回它并照常校准。
+#[test]
+fn the_wider_search_recovers_an_individual_outside_the_first_window() {
+    let mut case = super::case("single");
+    (case.seed, case.seed_mode, case.advances) = ("486F", 8, 47218);
+    let mut found = Lookalikes::new(case, 42, 3, 0, 46, [128, 100, 78, 67, 86, 101]);
+    let near: Vec<_> = found.hits.iter().map(|hit| hit.ivs).collect();
+    assert_eq!(near, [[7, 29, 20, 24, 28, 30], [7, 27, 20, 24, 27, 29]]);
+    let truth = [8, 28, 20, 24, 27, 30];
+    found.hits[0].ivs = truth;
+    let (result, device) = run(found.play(0, plain), |_| {});
+    assert_eq!(result, Ok(()));
+    let results = results(&device.world);
+    assert_eq!(left(&results[0]), [json!(truth)]);
+    let hit = &results[0]["candidates"][0];
+    assert_eq!(
+        (&hit["seed"], &hit["advances"]),
+        (&json!("F957"), &json!(48737))
+    );
+    assert_eq!(
+        (&hit["rowDelta"], &hit["frameDelta"]),
+        (&json!(26), &json!(1519))
+    );
+    assert_eq!(results[0]["candies"].as_array().unwrap().len(), 1);
+    // 命中层级按重新扩窗后的搜索计算。
+    assert_eq!(results[0]["hitWindow"], 4);
+    assert_eq!(results[0]["searchWindows"].as_array().unwrap().len(), 4);
+    assert!(results[0]["estimate"].is_object());
+}
+
+// 喂糖后读到的性格或性别变了，说明打开的不是同一只，不能用它的读数。
+#[test]
+fn a_different_individual_after_feeding_stops_the_run() {
+    let found = Lookalikes::golbat();
+    // 换成的性格对防御和速度的影响不同，但这组能力值仍然合法，只能靠核对性格发现。
+    let ivs = found.hits[0].ivs;
+    let valid = |nature: u8| {
+        let stats = grown(42, 1, ivs, 47);
+        (0..6).all(|i| (0..32).any(|iv| grown(42, nature, [iv; 6], 47)[i] == stats[i]))
+    };
+    let nature = (0..25)
+        .find(|&nature| nature != 1 && valid(nature))
+        .unwrap();
+    for other in [(nature, 0), (1, 1)] {
+        let mut case = found.play(0, |_, step| step.other = Some(other));
+        case.mode = "连续校准";
+        let (result, device) = run(case, |_| {});
+        let error = result.unwrap_err();
+        assert!(
+            error.contains("性格或性别与捕获时不同"),
+            "{other:?}：{error}"
+        );
+        let results = results(&device.world);
+        assert_eq!(results[0]["estimate"], Value::Null);
+        assert_eq!(results[0].get("candies"), None);
+        assert!(later(&device.world).iter().all(|row| row.1 != "HOME"));
+    }
+}
+
+// SPEC-FRLG：喂糖后重开能力页仍要判闪，看到就保留现场，按选项录像，不再喂糖也不重开。
+#[test]
+fn a_shiny_mark_seen_after_feeding_keeps_the_scene() {
+    let found = Lookalikes::magneton();
+    let mut case = found.play(0, |_, step| step.shiny = true);
+    (case.mode, case.record) = ("连续校准", true);
+    let (result, device) = run(case, |_| {});
+    assert_eq!(result, Ok(()));
+    assert_eq!(said(&device.world, "原生校准在能力页检测到闪光"), 1);
+    assert_eq!(said(&device.world, "颗神奇糖果，"), 1);
+    assert_eq!(later(&device.world).last().unwrap().1, "CAPTURE");
+    assert_eq!(results(&device.world)[0]["estimate"], Value::Null);
 }
 
 // SPEC-LOCK：喂糖途中任何时刻停止都立即归中，不再按键，也不写成一轮结果。
