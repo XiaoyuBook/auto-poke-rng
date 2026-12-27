@@ -5,7 +5,7 @@
 use crate::{
     candy::{CandyBranches, InvalidReason, StepOutcome},
     grass::{Calibration as Tracker, Capture, Measurement, Plan, Timing},
-    map_reference::LearnOutcome,
+    map_reference::{FallbackReason, LearnOutcome},
     scan::Candidate,
 };
 use frlg_rng::{data, pokemon::shiny};
@@ -124,7 +124,8 @@ pub struct Flow<'a> {
 }
 
 impl<'a> Flow<'a> {
-    /// 从静止地图开始的新流程。首轮设置检查须已通过，`map` 是它学到的地图参照。
+    /// 从静止地图开始的新流程。首轮设置检查须已通过，`map` 是它学到的地图参照，
+    /// 水面路线不采用，见 [`Route::usable_map`]。
     pub fn new(port: &'a mut dyn Port, job: &'a Job, map: LearnOutcome) -> Self {
         Self {
             port,
@@ -133,7 +134,7 @@ impl<'a> Flow<'a> {
             buffer_ms: None,
             misses: 0,
             shoulder: None,
-            loaded: map,
+            loaded: job.plan.route().usable_map(map),
             spot: None,
             learning: Duration::ZERO,
         }
@@ -146,6 +147,10 @@ impl Flow<'_> {
     /// 跑完整个任务。正常结束和遇闪停机都返回 `Ok`，其余返回停下的原因。
     pub fn run(&mut self) -> Result<(), String> {
         let job = self.job;
+        // 首轮检查可能刚写过“已学到地图参照”，不采用时要说明。
+        if matches!(self.loaded, LearnOutcome::Fallback(FallbackReason::Afloat)) {
+            self.say(self.loaded.to_string());
+        }
         let (measured, cost) = self.start(None)?;
         let measurement_shoulder = self.shoulder.take();
         let mut history = Tracker::new(&job.plan, measured, cost);

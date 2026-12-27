@@ -59,6 +59,8 @@ struct Game {
     residue: u64,
     /// 地图一直浮动，站不稳。
     afloat: bool,
+    /// 浮动时每个明暗档停留的毫秒数，共四档。
+    wave_ms: u64,
     /// 地名牌区域一直有动画。
     busy_corner: bool,
     /// 关闭菜单后地图变成另一个样子。
@@ -106,6 +108,7 @@ impl Game {
             load: 100,
             residue: 0,
             afloat: false,
+            wave_ms: 200,
             busy_corner: false,
             changed_after_menu: false,
         }
@@ -149,7 +152,7 @@ impl Game {
         let corner = plate || self.busy_corner && (self.now / 200).is_multiple_of(2);
         let mut cells = *map_luma(corner).cells();
         let wave = if self.afloat {
-            (self.now / 200 % 4) as u8 * 12
+            (self.now / self.wave_ms % 4) as u8 * 12
         } else if self.changed_after_menu && self.keys.last() == Some(&(Menu(5), Key::B)) {
             20
         } else {
@@ -986,6 +989,24 @@ fn a_map_that_never_settles_falls_back_to_the_menu() {
     lost.drop_mask = 1 << open;
     assert!(initialize(&mut lost, 1, 0).unwrap_err().contains("主菜单"));
     assert_eq!(lost.keys.last(), Some(&(Map, Key::X)));
+}
+
+// Issue #38：水面起伏快慢不同，有时能站稳 1 秒而学到参照，有时学不到。两种结论下检查都要走完，按键相同。
+#[test]
+fn any_floating_rhythm_finishes_the_inspection() {
+    let mut usual = Game::new(Continue, 1200);
+    initialize(&mut usual, 1, 0).unwrap();
+    let mut learned = [0, 0];
+    for wave_ms in (50..4000).step_by(37) {
+        let mut game = Game::new(Continue, 1200);
+        game.afloat = true;
+        game.wave_ms = wave_ms;
+        let outcome = initialize(&mut game, 1, 0).unwrap_or_else(|e| panic!("{wave_ms}：{e}"));
+        learned[usize::from(outcome.map_reference().is_some())] += 1;
+        assert_eq!(game.keys, usual.keys, "{wave_ms}");
+        assert!(!game.held);
+    }
+    assert!(learned.iter().all(|&count| count > 0), "{learned:?}");
 }
 
 // Issue #32：没有参照也能从地图重开。只要求游戏画幅还在，黑屏时不发 HOME。

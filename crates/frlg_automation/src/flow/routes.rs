@@ -9,6 +9,7 @@ use frlg_rng::{data, pokemon::EncounterType};
 mod gift;
 mod grass;
 mod stationary;
+mod surf;
 pub use stationary::Encounter;
 pub(super) use stationary::Ending;
 
@@ -115,6 +116,8 @@ impl PartySlot {
 pub enum Need {
     /// 存档时站在实测站位。
     Standing(&'static str),
+    /// 存档时已经在水面上，流程不会自己上水。
+    OnWater,
     /// 存档时面朝目标，按一次 A 就开始对话或战斗。
     FacingTarget,
     /// 存档时再向上走一步就会触发。
@@ -137,6 +140,7 @@ impl Need {
     pub fn describe(self) -> String {
         match self {
             Self::Standing(place) => format!("在{place}的实测站位存档"),
+            Self::OnWater => "先冲浪到水面上再存档".into(),
             Self::FacingTarget => {
                 "紧挨目标、面朝它存档，按一次 A 就能开始对话或战斗，机关和前置剧情须已完成".into()
             }
@@ -155,7 +159,12 @@ impl Need {
 }
 
 /// 各批目标的路线，每个子模块一张表。
-const GROUPS: &[&[Route]] = &[grass::ROUTES, stationary::ROUTES, gift::ROUTES];
+const GROUPS: &[&[Route]] = &[
+    grass::ROUTES,
+    stationary::ROUTES,
+    gift::ROUTES,
+    surf::ROUTES,
+];
 
 /// 路线表，由各批目标依次相接。
 pub static ROUTES: &[Route] = &join::<{ count(GROUPS) }>(GROUPS);

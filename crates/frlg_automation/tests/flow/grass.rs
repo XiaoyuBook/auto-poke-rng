@@ -5,7 +5,7 @@
 //! 确认站位后，把地点加进 `only_routes_in_the_table_get_a_plan` 的放行名单，这里的用例不用改。
 use super::{Random, device, matches_the_script, presses, results};
 use crate::device::{run_job, summary};
-use crate::game::{Case, Encounter, Ending, Grown};
+use crate::game::{Case, Encounter, Ending, Grown, World};
 use frlg_automation::{
     builtin_images::{find_label, species_name_labels},
     flow::{Job, ROUTES, Route, Target},
@@ -19,15 +19,18 @@ use frlg_rng::{
 };
 use serde_json::json;
 
-const GAME: &str = "fr_nx2";
+pub(super) const GAME: &str = "fr_nx2";
 
 fn grass_routes() -> Vec<(&'static Route, &'static str)> {
+    wild_routes("Grass")
+}
+
+/// 该遭遇方式的全部路线和地点，与冲浪用例共用。
+pub(super) fn wild_routes(wanted: &str) -> Vec<(&'static Route, &'static str)> {
     let rows = ROUTES.iter().filter_map(|route| match route.target {
         Target::Wild {
-            location,
-            category: "Grass",
-            ..
-        } => Some((route, location)),
+            location, category, ..
+        } if category == wanted => Some((route, location)),
         _ => None,
     });
     // 狩猎地带也属草丛类别，但走法和抓捕都不同。
@@ -35,16 +38,23 @@ fn grass_routes() -> Vec<(&'static Route, &'static str)> {
         .collect()
 }
 
-fn plan_at(case: &Case, location: &str, species: u16) -> PlanSummary {
+pub(super) fn plan_at(case: &Case, category: &str, location: &str, species: u16) -> PlanSummary {
     PlanSummary {
+        category: category.into(),
         location: location.into(),
         species_id: species,
         ..summary(case)
     }
 }
 
-fn job_at(case: &Case, route: &'static Route, location: &str, species: u16) -> Job {
-    let plan = Plan::for_route(route, &plan_at(case, location, species));
+pub(super) fn job_at(case: &Case, route: &'static Route, species: u16) -> Job {
+    let Target::Wild {
+        location, category, ..
+    } = route.target
+    else {
+        panic!("不是野生遭遇");
+    };
+    let plan = Plan::for_route(route, &plan_at(case, category, location, species));
     Job {
         plan: plan.unwrap(),
         ..device::job(case)
@@ -96,7 +106,7 @@ fn places_without_a_confirmed_standing_never_get_a_plan() {
         for species in data::encounter_species(location, "Grass", GAME) {
             for name in [location, zh] {
                 for gift in [false, true] {
-                    let plan = plan_at(&case, name, species);
+                    let plan = plan_at(&case, "Grass", name, species);
                     let options = RunOptions {
                         mystery_gift_enabled: gift,
                         ..Default::default()
@@ -141,8 +151,13 @@ fn every_label_needed_by_a_grass_target_is_built_in() {
     for label in &common {
         assert!(known(label), "缺少 {label}");
     }
-    for (_, location) in grass_routes() {
-        for id in data::encounter_species(location, "Grass", GAME) {
+    species_labels_are_built_in("Grass");
+}
+
+/// 该遭遇方式各地点每种宝可梦的精灵图和名字标签都已内置。
+pub(super) fn species_labels_are_built_in(category: &str) {
+    for (_, location) in wild_routes(category) {
+        for id in data::encounter_species(location, category, GAME) {
             let prefix = format!("{id:03}_");
             let sprites: Vec<_> = frlg_automation::builtin_images::builtin_labels()
                 .iter()
@@ -154,15 +169,18 @@ fn every_label_needed_by_a_grass_target_is_built_in() {
             };
             assert_eq!(format!("{normal}_闪"), bright, "{location}");
             for label in species_name_labels(id).unwrap() {
-                assert!(known(&label), "{location} 图鉴 {id} 缺少 {label}");
+                assert!(
+                    find_label(&label).is_some(),
+                    "{location} 图鉴 {id} 缺少 {label}"
+                );
             }
         }
     }
 }
 
 /// 甜甜香气在某一帧生成的个体。这里按生成顺序正推，与流程里的反查互相独立。
-struct Wild {
-    species: u16,
+pub(super) struct Wild {
+    pub species: u16,
     level: u8,
     nature: u8,
     gender: u8,
@@ -171,11 +189,15 @@ struct Wild {
 }
 
 /// `method` 为 1、2 或 4，区别在两个个体值字的取法。
-fn wild(location: &str, seed: u16, advances: u32, method: u8) -> Wild {
-    let area = data::encounter(location, "Grass", GAME).unwrap();
+pub(super) fn wild(category: &str, location: &str, seed: u16, advances: u32, method: u8) -> Wild {
+    let area = data::encounter(location, category, GAME).unwrap();
+    let kind = match category {
+        "Surfing" => EncounterType::Surfing,
+        _ => EncounterType::Grass,
+    };
     let mut state = lcrng::jump(u32::from(seed), advances);
     let mut next = || u32::from(lcrng::next_u16(&mut state));
-    let slot = &area.slots[encounter_slot(next(), EncounterType::Grass)];
+    let slot = &area.slots[encounter_slot(next(), kind)];
     let span = u32::from(slot.max_level - slot.min_level) + 1;
     let level = slot.min_level + (next() % span) as u8;
     let nature = next() % 25;
@@ -219,7 +241,7 @@ impl Wild {
     }
 
     /// 虚拟游戏里的这一只，糖足够喂到 100 级。
-    fn encounter(&self) -> Encounter {
+    pub(super) fn encounter(&self) -> Encounter {
         let grown: Vec<_> = (self.level + 1..=100)
             .map(|level| Grown {
                 level,
@@ -246,9 +268,20 @@ impl Wild {
 // 等级低时会先反查出多只，喂糖后必须剩下真实的那一只。按键时刻与草丛对照数据一致。
 #[test]
 fn every_place_follows_the_script_and_finds_the_true_individual() {
-    let mut random = Random(37);
+    let fed = follows_the_script_everywhere("Grass", Random(37), |_, _| {}, |_, _| {});
+    assert!(fed > 0, "没有一次走到喂糖");
+}
+
+/// 该遭遇方式的每个地点各跑看电视和不看电视两种，返回走到喂糖的次数。
+/// `edit` 按序号改场景，`check` 在每次跑完后追加核对。
+pub(super) fn follows_the_script_everywhere(
+    category: &str,
+    mut random: Random,
+    edit: impl Fn(usize, &mut Case),
+    check: impl Fn(&World, &str),
+) -> usize {
     let mut fed = 0;
-    for (route, location) in grass_routes() {
+    for (index, (route, location)) in wild_routes(category).into_iter().enumerate() {
         for (name, tv) in [("single", "no_tv"), ("single_tv", "tv")] {
             let mut case = super::case(name);
             case.debug = false;
@@ -256,7 +289,7 @@ fn every_place_follows_the_script_and_finds_the_true_individual() {
             let method = [1, 2, 4][random.below(3) as usize];
             let (advances, mon) = loop {
                 let at = case.advances as u32 + random.below(180) as u32 - 90;
-                let mon = wild(location, seed, at, method);
+                let mon = wild(category, location, seed, at, method);
                 // 真正的闪光另有停机用例。
                 if shiny(mon.pid, case.tsv) == 0 {
                     break (at, mon);
@@ -265,7 +298,8 @@ fn every_place_follows_the_script_and_finds_the_true_individual() {
             let encounter = mon.encounter();
             case.setup.candies = encounter.grown.len();
             case.setup.encounters = vec![encounter];
-            let job = job_at(&case, route, location, mon.species);
+            edit(index, &mut case);
+            let job = job_at(&case, route, mon.species);
             let world = matches_the_script(case, &job, tv);
             let result = &results(&world)[0];
             let context = format!("{location} {tv} {advances} 方法 {method}：{result}");
@@ -284,9 +318,10 @@ fn every_place_follows_the_script_and_finds_the_true_individual() {
                 candidates.len() == 1 || candidates.iter().all(|hit| &hit["ivs"] == first),
                 "{context}"
             );
+            check(&world, &context);
         }
     }
-    assert!(fed > 0, "没有一次走到喂糖");
+    fed
 }
 
 // SPEC-LOCK：新地点同样在任意时刻停止后归中，之后没有按键。
@@ -297,11 +332,11 @@ fn stopping_at_a_new_place_releases_everything() {
     for _ in 0..60 {
         let (route, location) = routes[random.below(routes.len() as u64) as usize];
         let mut case = super::case("single");
-        let mon = wild(location, 0xB744, case.advances as u32 + 5, 1);
+        let mon = wild("Grass", location, 0xB744, case.advances as u32 + 5, 1);
         let encounter = mon.encounter();
         case.setup.candies = encounter.grown.len();
         case.setup.encounters = vec![encounter];
-        let job = job_at(&case, route, location, mon.species);
+        let job = job_at(&case, route, mon.species);
         let stop = 5000 + random.below(200_000);
         let (result, device) = run_job(case, &job, |device| device.world.stop_at = Some(stop));
         if let Err(reason) = &result {
