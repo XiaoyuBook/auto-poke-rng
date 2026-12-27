@@ -679,7 +679,7 @@ fn tid_start_commits_only_after_takeover_and_worker_admission() {
                     .unwrap()
             });
             match case {
-                "cancel" => core.emergency_stop(),
+                "cancel" => core_scenarios::press_esc(core),
                 // SPEC-22/9C：接管可阻塞。预检之后才损坏的原件也不能被准备好的草稿覆盖。
                 "corrupt" => fs::write(&file, "[[654321]]").unwrap(),
                 "video" => {

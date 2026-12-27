@@ -459,7 +459,7 @@ impl CoreGateway {
                     .controller
                     .disconnect_neutral()
                     .map_err(GatewayError::from_error);
-                self.stop_automation_current();
+                self.stop_current_run();
                 self.cancel_editor_script();
                 let mut state = self.devices.state.lock().unwrap();
                 state.port = None;
@@ -752,7 +752,7 @@ impl CoreGateway {
             self.controller.connect(&port)
         };
         if replacing {
-            self.stop_automation_current();
+            self.stop_current_run();
             self.cancel_editor_script();
         }
         let mut state = self.devices.state.lock().unwrap();
