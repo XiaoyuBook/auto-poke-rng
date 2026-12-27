@@ -2429,101 +2429,133 @@ mod tests {
     fn run_stopped_admits_the_next_start_before_the_old_worker_exits() {
         use std::sync::mpsc;
 
+        use bdsp_ledger::{DelayStrategy, RoundFrozen};
+
         // SPEC-LOCK：玩家看到 run.stopped 就可以再次启动，此时旧工作线程可能还没退出。
         // 让旧线程停在终态事件之后，固定“新任务先启动、旧线程后收尾”的交错顺序。
-        let dir = tempfile::tempdir().unwrap();
-        let core = CoreGateway::new(crate::GatewayOptions::new(dir.path(), dir.path())).unwrap();
-        core.controller_port()
-            .connect_with(
-                "COM17",
-                Box::new(controller_port::MockEasyConTransport::new()),
-            )
-            .unwrap();
-        let events = core.subscribe_events();
-        let start = || {
-            // 与两个启动入口相同的准入顺序：先查占用，再预留手柄和运行槽。
-            core.require_idle_automation().unwrap();
-            let generation = core.automation_devices().generation;
-            let controller = core
-                .reserve_automation_controller(generation.controller)
+        // 第 0 轮由网关直接发布终态，已建轮由运行器的 finish_run 发布，两条路径都要覆盖。
+        for round in [0, 1] {
+            let dir = tempfile::tempdir().unwrap();
+            let core =
+                CoreGateway::new(crate::GatewayOptions::new(dir.path(), dir.path())).unwrap();
+            let serial = controller_port::MockEasyConTransport::new();
+            core.controller_port()
+                .connect_with("COM17", Box::new(serial.clone()))
                 .unwrap();
-            let permit = arbiter::ReadinessChecker::default()
-                .check_and_prepare(&(), &core.arbiter, StopPlan::default())
-                .admission
-                .unwrap();
-            let cancel = permit.cancel_token();
-            let config = TidConfig::default();
-            let (stop, stopping) = mpsc::channel::<()>();
-            let (exit, exiting) = mpsc::channel::<()>();
-            let receipt = core
-                .launch_automation(
-                    permit,
-                    generation,
-                    controller,
-                    RunInfo {
-                        kind: TaskKind::Tid,
-                        start_point: config.start,
-                        loop_mode: config.loop_mode,
-                        started_at: wall_ms(),
-                    },
-                    || Ok(None),
-                    move |gateway, context| {
-                        let _ = stopping.recv();
-                        gateway.automation_failed(context, WorkflowFailure::script("测试停机"));
-                        let _ = exiting.recv();
-                        Ok(())
-                    },
-                )
-                .unwrap();
-            (receipt["runId"].clone(), cancel, stop, exit)
-        };
-        let wait_stopped = |run: &Value| {
-            let deadline = Instant::now() + STOP_TIMEOUT;
-            loop {
-                let event = events
-                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-                    .expect("未收到停机事件")
-                    .event;
-                if event["type"] == "run.stopped" && event["report"]["runId"] == *run {
-                    break;
+            let events = core.subscribe_events();
+            let start = || {
+                // 与两个启动入口相同的准入顺序：先查占用，再预留手柄和运行槽。
+                core.require_idle_automation().unwrap();
+                let generation = core.automation_devices().generation;
+                let controller = core
+                    .reserve_automation_controller(generation.controller)
+                    .unwrap();
+                let permit = arbiter::ReadinessChecker::default()
+                    .check_and_prepare(&(), &core.arbiter, StopPlan::default())
+                    .admission
+                    .unwrap();
+                let cancel = permit.cancel_token();
+                let config = TidConfig::default();
+                let info = RunInfo {
+                    kind: TaskKind::Tid,
+                    start_point: config.start,
+                    loop_mode: config.loop_mode,
+                    started_at: wall_ms(),
+                };
+                let (ready, running) = mpsc::channel();
+                let (stop, stopping) = mpsc::channel::<()>();
+                let (exit, exiting) = mpsc::channel::<()>();
+                let receipt = core
+                    .launch_automation(
+                        permit,
+                        generation,
+                        controller,
+                        info,
+                        || Ok(None),
+                        move |gateway, context| {
+                            context.start_run(info)?;
+                            if round > 0 {
+                                let key = RoundKey::new(context.permit.run_id(), round);
+                                let frozen = RoundFrozen {
+                                    delay: i64::from(config.delay),
+                                    delay_revision: None,
+                                    strategy: DelayStrategy::Fixed,
+                                    species: 0,
+                                    target: None,
+                                    script_wait_frames: 0,
+                                    shiny_threshold_sec: None,
+                                };
+                                context.start_round(&key, info.kind, Phase::WaitTrigger, frozen)?;
+                            }
+                            ready.send(()).unwrap();
+                            let _ = stopping.recv();
+                            gateway.automation_failed(context, WorkflowFailure::script("测试停机"));
+                            let _ = exiting.recv();
+                            Ok(())
+                        },
+                    )
+                    .unwrap();
+                running.recv_timeout(STOP_TIMEOUT).unwrap();
+                (receipt["runId"].clone(), cancel, stop, exit)
+            };
+            let wait_stopped = |run: &Value| {
+                let deadline = Instant::now() + STOP_TIMEOUT;
+                loop {
+                    let event = events
+                        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                        .expect("未收到停机事件")
+                        .event;
+                    if event["type"] == "run.stopped" && event["report"]["runId"] == *run {
+                        assert_eq!(event["report"]["round"], round);
+                        break;
+                    }
                 }
+            };
+            let running_workers = || {
+                core.workers
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|w| w.thread().name() == Some("automation-run") && !w.is_finished())
+                    .count()
+            };
+            let assert_second_owns_run = |second: &Value| {
+                let active = core.automation.active.lock().unwrap();
+                let (permit, _) = active.as_ref().expect("新任务的登记被清掉");
+                assert_eq!(permit.run_id(), second.as_str().unwrap());
+                assert_eq!(core.arbiter.state(), arbiter::RunSlotState::Running);
+            };
+
+            let (first, _, stop_first, exit_first) = start();
+            stop_first.send(()).unwrap();
+            wait_stopped(&first);
+            let (second, cancel, stop_second, exit_second) = start();
+            assert_ne!(first, second);
+            assert_eq!(running_workers(), 2, "旧线程必须仍停在终态事件之后");
+            assert_second_owns_run(&second);
+            let writes = serial.writes().len();
+
+            // 旧线程的收尾只能结算自己的登记，不能清掉或取消已经启动的新任务，也不能再写串口。
+            exit_first.send(()).unwrap();
+            let deadline = Instant::now() + STOP_TIMEOUT;
+            while running_workers() != 1 {
+                assert!(Instant::now() < deadline, "旧线程未退出");
+                std::thread::yield_now();
             }
-        };
-        let running_workers = || {
-            core.workers
-                .lock()
-                .unwrap()
-                .iter()
-                .filter(|w| w.thread().name() == Some("automation-run") && !w.is_finished())
-                .count()
-        };
+            assert_eq!(serial.writes().len(), writes, "旧线程收尾不能写串口");
+            assert_second_owns_run(&second);
+            assert_eq!(
+                core.require_idle_automation().unwrap_err().code.as_deref(),
+                Some("RUN_BUSY")
+            );
+            assert!(!cancel.is_cancelled());
+            assert!(core.controller_port().output().automation_reserved);
 
-        let (first, _, stop_first, exit_first) = start();
-        stop_first.send(()).unwrap();
-        wait_stopped(&first);
-        let (second, cancel, stop_second, exit_second) = start();
-        assert_ne!(first, second);
-        assert_eq!(running_workers(), 2, "旧线程必须仍停在终态事件之后");
-
-        // 旧线程的收尾只能结算自己的登记，不能清掉或取消已经启动的新任务。
-        exit_first.send(()).unwrap();
-        let deadline = Instant::now() + STOP_TIMEOUT;
-        while running_workers() != 1 {
-            assert!(Instant::now() < deadline, "旧线程未退出");
-            std::thread::yield_now();
+            stop_second.send(()).unwrap();
+            wait_stopped(&second);
+            core.require_idle_automation().unwrap();
+            exit_second.send(()).unwrap();
+            core.shutdown_drain().unwrap();
         }
-        assert!(core.automation_active());
-        assert_eq!(
-            core.require_idle_automation().unwrap_err().code.as_deref(),
-            Some("RUN_BUSY")
-        );
-        assert!(!cancel.is_cancelled());
-        assert!(core.controller_port().output().automation_reserved);
-
-        stop_second.send(()).unwrap();
-        wait_stopped(&second);
-        core.require_idle_automation().unwrap();
-        exit_second.send(()).unwrap();
-        core.shutdown_drain().unwrap();
     }
 }
