@@ -3,7 +3,7 @@ import { I } from './icons';
 import { isComposing, matchOption, type SSOption } from './SearchSelect';
 
 /**
- * 精灵选择：按类别分组平铺图标，点一下即选中；输入名称片段或图鉴号筛选，回车选第一个结果；没有输入时回车不改选择。
+ * 宝可梦选择：按类别分组平铺图标，点一下即选中；输入名称片段或图鉴号筛选，回车选第一个结果；没有输入时回车不改选择。
  * 只回报选择，由页面立即写进各自的设置。
  */
 export function SpeciesPicker<V extends string | number>({ value, options, onChange, head, label, testId }: {
@@ -29,7 +29,7 @@ export function SpeciesPicker<V extends string | number>({ value, options, onCha
       {head}
       <label className="spk-q">
         <I.search s={13} />
-        <input value={q} autoFocus placeholder="名称片段或图鉴号" aria-label={label} spellCheck={false} data-testid={testId}
+        <input value={q} autoFocus placeholder="按名称或图鉴号查找" aria-label={label} spellCheck={false} data-testid={testId}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
             if (isComposing(e)) return;
@@ -58,7 +58,7 @@ export function SpeciesPicker<V extends string | number>({ value, options, onCha
             </div>
           </div>
         ))}
-        {!groups.length && <p className="fm-empty">{options.length ? '没有匹配的精灵。' : '这里没有可选的精灵。'}</p>}
+        {!groups.length && <p className="fm-empty">{options.length ? '没有相符的宝可梦。' : '此处没有可选的宝可梦。'}</p>}
       </div>
     </div>
   );

@@ -660,7 +660,7 @@ mod tests {
         let rx = hub.subscribe();
         let start = json!({"type":"capture.progress","mode":"seed","done":0,"total":40});
         let one = json!({"type":"capture.progress","mode":"seed","done":1,"total":40});
-        let stop = json!({"type":"capture.result","mode":"seed","ok":false,"message":"已停止捕获，保留上次成功的 Seed。"});
+        let stop = json!({"type":"capture.result","mode":"seed","ok":false,"message":"测种已停止，仍保留上次求得的 Seed。"});
         let expected = [&start, &one, &stop, &start, &stop, &start, &stop];
         for event in expected {
             hub.emit(event.clone(), 0);
@@ -680,7 +680,7 @@ mod tests {
         // SPEC-18：两次测种都拿不到手柄时，每次都要显示保活告警，即使原因和眨次完全相同。
         let hub = EventHub::new().unwrap();
         let rx = hub.subscribe();
-        let warning = json!({"type":"capture.warning","mode":"seed","test":false,"blink":null,"message":"保活无法占用控制器"});
+        let warning = json!({"type":"capture.warning","mode":"seed","test":false,"blink":null,"message":"保活未能取得手柄控制权"});
         for _ in 0..2 {
             hub.emit(
                 json!({"type":"capture.progress","mode":"seed","done":0,"total":40}),

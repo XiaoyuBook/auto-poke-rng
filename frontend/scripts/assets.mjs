@@ -31,8 +31,8 @@ export function localArt(root) {
 
 // 每次构建后立即检查所有分块，防止只检查最后一次 dist 丢失前序污染证据。
 export function checkRelease(dist, paths) {
-  const forbidden = ['SampleBackend', 'estimateHuntDelay', 'fixtureCandidates', 'SampleMatcher', 'fixedTidRows',
-    '__backend', '__store', '__framingStage', '开发预览 · 场景回放', '静态样例', ...demoFiles];
+  const forbidden = ['SampleBackend', 'estimateHuntDelay', 'fixtureCandidates', 'SampleMatcher', 'computeTid',
+    '__backend', '__store', '__director', '__framingStage', '开发预览 · 场景回放', '静态样例', ...demoFiles];
   for (const path of paths) {
     if (/(^|\/)sample(\/|$)/i.test(path) || demoFiles.some((name) => path.endsWith(name))) {
       throw new Error(`正式包包含开发资源 ${path}`);

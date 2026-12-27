@@ -154,7 +154,7 @@ impl CoreGateway {
                 .is_some_and(|at| !(0.0..=now + 2.0).contains(&at))
             || query.targets.iter().any(|id| *id >= 1_000_000)
         {
-            return Err(GatewayError::new("TID 范围、目标或计时起点无效"));
+            return Err(GatewayError::new("ID 表的范围、目标或计时起点无效"));
         }
         let permit = {
             let mut state = self.data.tid.lock().unwrap();
@@ -204,7 +204,7 @@ impl CoreGateway {
         for adv in 0..total {
             if adv % CHUNK as usize == 0 {
                 if cancel.is_cancelled() {
-                    return Err(GatewayError::coded("CANCELLED", "TID 表生成已取消"));
+                    return Err(GatewayError::coded("CANCELLED", "ID 表的生成已取消"));
                 }
                 permit.set_progress(JobProgress {
                     completed: adv as u64,
@@ -228,7 +228,7 @@ impl CoreGateway {
         let mut state = self.data.tid.lock().unwrap();
         // 替换或取消与发布共用锁，旧作业在最后一个块结束后可能刚好收到取消。
         if cancel.is_cancelled() || state.generating != Some(id) {
-            return Err(GatewayError::coded("CANCELLED", "TID 表生成已取消"));
+            return Err(GatewayError::coded("CANCELLED", "ID 表的生成已取消"));
         }
         let rows = if let Some(columns) = columns {
             let table = TidTable::new(columns).map_err(GatewayError::from_error)?;
@@ -311,10 +311,10 @@ impl CoreGateway {
         let total = view.total();
         let non_adv = sort.filter(|(key, _)| *key != TidSortKey::Adv);
         if non_adv.is_some() && total > TID_SORT_LIMIT {
-            let guidance = "请按 Adv 排序、切换到仅目标，或直接导出 CSV。";
+            let guidance = "请改按 Adv 排序、仅列目标，或直接导出 CSV。";
             let mut error = GatewayError::coded(
                 "TID_NON_ADV_SORT_CAP_EXCEEDED",
-                format!("非 Adv 排序最多支持 2,000,000 条。{guidance}"),
+                format!("按其他列排序至多支持 2,000,000 行。{guidance}"),
             );
             error.limit = Some(TID_SORT_LIMIT);
             error.view_total = Some(total);

@@ -39,7 +39,7 @@ export function SavesDock() {
       data-testid="saves-dock"
       aria-label={current ? `玩家存档：${current.name}，${VERSION_LABELS[current.version]}` : '玩家存档'}
       aria-haspopup="dialog"
-      title={current ? `${current.name} · ${VERSION_LABELS[current.version]} · TID ${pad5(current.tid)} · SID ${pad5(current.sid)}` : failed || '玩家存档'}
+      title={current ? `${current.name}，${VERSION_LABELS[current.version]}，TID ${pad5(current.tid)}，SID ${pad5(current.sid)}` : failed || '玩家存档'}
     >
       <I.cart s={20} className='dock-ic' v={current ? current.version : undefined} />
       <b className='dock-s'>{value}</b>
@@ -48,6 +48,7 @@ export function SavesDock() {
 }
 
 const SCRIPT_DEFAULT = 'script';
+const SCRIPT_NOTE = '运行脚本前，以此处的设置替换脚本中的 _钓竿方向、_单车方向与 _大师球位置。选「按脚本」则沿用脚本原值；脚本未用到的项不生效。';
 const DIRECTION_OPTIONS = [{ v: SCRIPT_DEFAULT, l: '按脚本' }, ...SHORTCUT_DIRECTIONS] as const;
 
 /** 快捷道具方向的一行。选「按脚本」时清除该项，运行时沿用脚本里写的默认值。 */
@@ -57,7 +58,7 @@ function DirectionRow({ label, name, value, onChange, disabled }: {
   return (
     <div className="save-form-row">
       <span className="save-form-l">{label}</span>
-      <Seg<string> size="sm" label={`快捷道具里${name}的方向`} value={value ?? SCRIPT_DEFAULT} disabled={disabled}
+      <Seg<string> label={`快捷道具中${name}的方向`} value={value ?? SCRIPT_DEFAULT} disabled={disabled}
         onChange={(v) => onChange(v === SCRIPT_DEFAULT ? undefined : (v as ShortcutDirection))}
         options={DIRECTION_OPTIONS.map(({ v, l }) => ({ v, l }))} />
     </div>
@@ -75,45 +76,45 @@ export function SaveForm({ draft, onChange, onDone, onCancel, busy, isNew }: {
     <div className="save-form" data-testid="save-form">
       <div className="save-form-row">
         <label htmlFor="save-name">名称</label>
-        <input id="save-name" className="inp sm" value={draft.name} autoFocus maxLength={SAVE_NAME_MAX * 2} disabled={busy}
+        <input id="save-name" className="inp" value={draft.name} autoFocus maxLength={SAVE_NAME_MAX * 2} disabled={busy}
           onChange={(e) => onChange({ ...draft, name: e.target.value })}
           onKeyDown={(e) => { if (e.key === 'Enter' && !problem && !busy) onDone(); }} />
       </div>
       <div className="save-form-row">
         <span className="save-form-l">版本</span>
-        <Seg size="sm" label="游戏版本" value={draft.version} disabled={busy} onChange={(version) => onChange({ ...draft, version })}
-          options={(['BD', 'SP'] as const).map((v) => ({ v, l: <><VersionMark v={v} size={15} />{VERSION_LABELS[v]}</> }))} />
+        <Seg label="游戏版本" value={draft.version} disabled={busy} onChange={(version) => onChange({ ...draft, version })}
+          options={(['BD', 'SP'] as const).map((v) => ({ v, l: <><VersionMark v={v} size={18} />{VERSION_LABELS[v]}</> }))} />
       </div>
       <div className="save-form-row">
-        <label htmlFor="save-tid">表 ID</label>
-        <NumInput id="save-tid" className="sm" width={120} value={draft.tid} min={0} max={65535} disabled={busy} onChange={(tid) => onChange({ ...draft, tid })} />
-        <label htmlFor="save-sid" className="save-form-l2">里 ID</label>
-        <NumInput id="save-sid" className="sm" width={120} value={draft.sid} min={0} max={65535} disabled={busy} onChange={(sid) => onChange({ ...draft, sid })} />
+        <label htmlFor="save-tid" title="表 ID">TID</label>
+        <NumInput id="save-tid" width={120} value={draft.tid} min={0} max={65535} disabled={busy} onChange={(tid) => onChange({ ...draft, tid })} />
+        <label htmlFor="save-sid" className="save-form-l2" title="里 ID">SID</label>
+        <NumInput id="save-sid" width={120} value={draft.sid} min={0} max={65535} disabled={busy} onChange={(sid) => onChange({ ...draft, sid })} />
       </div>
       <div className="save-form-sec">
         <span>脚本设置</span>
-        <HintIcon>运行脚本前，用这里的设置替换脚本里的 _钓竿方向、_单车方向、_大师球位置。选「按脚本」时沿用脚本自己写的值；脚本没有用到的项不起作用。</HintIcon>
+        <HintIcon>{SCRIPT_NOTE}</HintIcon>
       </div>
       <DirectionRow label="钓鱼竿" name="钓鱼竿" value={draft.layout.rod} disabled={busy} onChange={(rod) => setLayout({ rod })} />
       <DirectionRow label="自行车" name="自行车" value={draft.layout.bike} disabled={busy} onChange={(bike) => setLayout({ bike })} />
       <div className="save-form-row">
         <span className="save-form-l">大师球</span>
-        <Seg<string> size="sm" label="大师球在扔球界面的位置" value={ball === undefined ? SCRIPT_DEFAULT : 'set'} disabled={busy}
+        <Seg<string> label="大师球在投球界面的位置" value={ball === undefined ? SCRIPT_DEFAULT : 'set'} disabled={busy}
           onChange={(v) => setLayout({ masterBall: v === SCRIPT_DEFAULT ? undefined : ball ?? 1 })}
           options={[{ v: SCRIPT_DEFAULT, l: '按脚本' }, { v: 'set', l: '指定' }]} />
         {ball !== undefined && (
           <span className="save-form-ball">
-            第<NumInput className="sm" width={56} value={ball} min={1} max={MASTER_BALL_MAX} disabled={busy}
-              aria-label="大师球是扔球界面的第几个" onChange={(masterBall) => setLayout({ masterBall })} />个
+            第<NumInput width={60} value={ball} min={1} max={MASTER_BALL_MAX} disabled={busy}
+              aria-label="大师球在投球界面的序位" onChange={(masterBall) => setLayout({ masterBall })} />个
           </span>
         )}
       </div>
-      <small className="hint-d save-form-note">运行脚本前，用这里的设置替换脚本里的 _钓竿方向、_单车方向、_大师球位置。选「按脚本」时沿用脚本自己写的值；脚本没有用到的项不起作用。</small>
+      <small className="hint-d save-form-note">{SCRIPT_NOTE}</small>
       <div className="save-form-f">
         {problem && <span className="bad-t">{problem}</span>}
         <span className="sp" />
-        <button className="btn ghost sm" onClick={onCancel} disabled={busy}>取消</button>
-        <button className="btn primary sm" onClick={onDone} disabled={busy || !!problem} data-testid="save-done">{busy ? <Spinner /> : null}{isNew ? '添加' : '完成'}</button>
+        <button className="btn ghost" onClick={onCancel} disabled={busy}>取消</button>
+        <button className="btn primary" onClick={onDone} disabled={busy || !!problem} data-testid="save-done">{busy ? <Spinner /> : null}{isNew ? '添加' : '完成'}</button>
       </div>
     </div>
   );
@@ -128,7 +129,7 @@ interface SaveList<S extends SaveItem> { active: string; saves: S[] }
  * 失败时列表保持原样并显示原因。珍钻复刻与火红叶绿共用，表单、版本标记与摘要由调用方提供。
  * 以 Hook 形式在各游戏的弹窗组件里调用，编辑与确认状态属于调用它的弹窗。
  */
-function useSaveListModal<S extends SaveItem>({ title, note, saves, loadError, busy, onRetry, validate, submit, newSave, mark, sub, form, width = 480 }: {
+function useSaveListModal<S extends SaveItem>({ title, note, saves, loadError, busy, onRetry, validate, submit, newSave, mark, sub, form, width = 580 }: {
   title: ReactNode;
   /** 弹窗宽度（像素），摘要较长的游戏可加宽。 */
   width?: number;
@@ -179,10 +180,11 @@ function useSaveListModal<S extends SaveItem>({ title, note, saves, loadError, b
   let body;
   if (!saves) {
     body = loadError
-      ? <div className="callout warn" role="alert">存档读取失败：{loadError}<button className="btn sm" onClick={onRetry}>重试</button></div>
+      ? <div className="callout warn" role="alert"><span className="grow">存档读取失败：{loadError}</span><button className="btn sm" onClick={onRetry}>重新读取</button></div>
       : <div className="save-loading"><Spinner /></div>;
   } else {
-    const rows = editing?.isNew ? [...saves.saves, editing.draft] : saves.saves;
+    // 新存档提交成功后先出现在列表里，随后才退出编辑，此间只画一行。
+    const rows = editing?.isNew && !saves.saves.some((save) => save.id === editing.draft.id) ? [...saves.saves, editing.draft] : saves.saves;
     body = (
       <>
         <ul className="save-list" data-testid="save-list">
@@ -203,25 +205,24 @@ function useSaveListModal<S extends SaveItem>({ title, note, saves, loadError, b
               return (
                 <li key={save.id} className="save-row confirm" data-testid="save-confirm">
                   <span className="save-main"><b>删除「{save.name}」？</b><small>删除后无法恢复。</small></span>
-                  <button className="btn ghost xs" onClick={() => setConfirming(null)} disabled={busy}>取消</button>
-                  <button className="btn xs danger" onClick={() => remove(saves, save.id)} disabled={busy} data-testid="save-delete-confirm">删除</button>
+                  <button className="btn ghost" onClick={() => setConfirming(null)} disabled={busy}>取消</button>
+                  <button className="btn danger" onClick={() => remove(saves, save.id)} disabled={busy} data-testid="save-delete-confirm">删除</button>
                 </li>
               );
             }
             return (
               <li key={save.id} className={'save-row' + (active ? ' on' : '')} data-save={save.id}>
                 <button className="save-pick" aria-pressed={active} disabled={busy || !!editing}
-                  onClick={() => { if (!active) commit({ ...saves, active: save.id }); }} title={active ? '当前存档' : '切换到这个存档'}>
-                  <span className="save-radio" aria-hidden="true">{active && <I.check s={12} />}</span>
+                  onClick={() => { if (!active) commit({ ...saves, active: save.id }); }} title={active ? '当前存档' : '切换至此存档'}>
                   {mark(save)}
                   <span className="save-main">
-                    <b>{save.name}</b>
+                    <b>{save.name}{active && <em><I.check s={14} />使用中</em>}</b>
                     <small className="num">{sub(save)}</small>
                   </span>
                 </button>
-                <button className="btn ghost xs" disabled={busy || !!editing} onClick={() => { setProblem(''); setEditing({ draft: { ...save }, isNew: false }); }} aria-label={`编辑：${save.name}`}>编辑</button>
-                <button className="btn ghost xs" disabled={busy || !!editing || saves.saves.length <= 1}
-                  title={saves.saves.length <= 1 ? '至少保留 1 个存档' : undefined}
+                <button className="btn ghost" disabled={busy || !!editing} onClick={() => { setProblem(''); setEditing({ draft: { ...save }, isNew: false }); }} aria-label={`编辑：${save.name}`}>编辑</button>
+                <button className="btn ghost" disabled={busy || !!editing || saves.saves.length <= 1}
+                  title={saves.saves.length <= 1 ? '至少须保留一个存档' : undefined}
                   onClick={() => { setProblem(''); setConfirming(save.id); }} aria-label={`删除：${save.name}`}>删除</button>
               </li>
             );
@@ -233,14 +234,14 @@ function useSaveListModal<S extends SaveItem>({ title, note, saves, loadError, b
   }
   return (
     <Modal
-      title={<span className="row" style={{ gap: 6 }}>{title}<HintIcon>{note}</HintIcon></span>}
+      title={<span className="row">{title}<HintIcon>{note}</HintIcon></span>}
       onClose={close}
       width={width}
-      footer={
+      footer={editing ? undefined :
         <>
-          <button className="btn ghost" style={{ marginRight: 'auto' }} disabled={!saves || busy || !!editing || saves.saves.length >= SAVE_LIMIT}
+          <button className="btn ghost" style={{ margin: '0 auto 0 -14px' }} disabled={!saves || busy || saves.saves.length >= SAVE_LIMIT}
             onClick={() => { if (saves) { setProblem(''); setConfirming(null); setEditing({ draft: newSave(saves), isNew: true }); } }} data-testid="save-add">
-            <I.plus s={14} />新增存档
+            <I.plus s={16} />新建存档
           </button>
           <button className="btn primary" onClick={close}>完成</button>
         </>
@@ -259,14 +260,14 @@ export function SavesModal() {
   const busy = useStore((s) => s.savesBusy);
   return useSaveListModal<TrainerSave>({
     title: '玩家存档',
-    note: '晶灿钻石和明亮珍珠的独占定点不同，启动定点时按当前存档的版本检查目标。表 ID / 里 ID 只影响展示的 PID。',
+    note: '两个版本的独占定点各不相同，启动时依当前存档的版本核对目标。TID 与 SID 仅影响所示的 PID。',
     saves, loadError, busy,
     onRetry: () => refreshSaves().catch(() => undefined),
     validate: savesError,
     submit: (next) => saveSaves(normalizeSaves(next)),
     newSave,
-    mark: (save) => <VersionMark v={save.version} size={24} />,
-    sub: (save) => `${VERSION_LABELS[save.version]} · TID ${pad5(save.tid)} · SID ${pad5(save.sid)}`,
+    mark: (save) => <VersionMark v={save.version} size={40} />,
+    sub: (save) => `${VERSION_LABELS[save.version]}，TID ${pad5(save.tid)}，SID ${pad5(save.sid)}`,
     form: (props) => <SaveForm {...props} />,
   });
 }
@@ -298,7 +299,7 @@ export function FrlgSavesDock() {
       data-testid="saves-dock"
       aria-label={current ? `玩家存档：${current.name}，${frlgGameLabel(current.game)}` : '玩家存档'}
       aria-haspopup="dialog"
-      title={current ? `${current.name} · ${frlgGameLabel(current.game)} · TID ${pad5(current.tid)} · SID ${pad5(current.sid)}` : failed || '玩家存档'}
+      title={current ? `${current.name}，${frlgGameLabel(current.game)}，TID ${pad5(current.tid)}，SID ${pad5(current.sid)}` : failed || '玩家存档'}
     >
       <I.cart s={20} className='dock-ic' v={current ? frlgSaveVersion(current) : undefined} />
       <b className='dock-s'>{value}</b>
@@ -317,36 +318,36 @@ export function FrlgSaveForm({ draft, onChange, onDone, onCancel, busy, isNew, g
     <div className="save-form" data-testid="save-form">
       <div className="save-form-row">
         <label htmlFor="save-name">名称</label>
-        <input id="save-name" className="inp sm" value={draft.name} autoFocus maxLength={SAVE_NAME_MAX * 2} disabled={busy}
+        <input id="save-name" className="inp" value={draft.name} autoFocus maxLength={SAVE_NAME_MAX * 2} disabled={busy}
           onChange={(e) => onChange({ ...draft, name: e.target.value })}
           onKeyDown={(e) => { if (e.key === 'Enter' && !problem && !busy) onDone(); }} />
       </div>
       <div className="save-form-row">
         <span className="save-form-l">版本</span>
-        <Seg<FrlgVersion> size="sm" label="游戏版本" value={parts.version} disabled={busy} onChange={(version) => setPart({ version })}
-          options={(['FR', 'LG'] as const).map((v) => ({ v, l: <><VersionMark v={v} size={15} />{FRLG_VERSION_LABELS[v]}</> }))} />
+        <Seg<FrlgVersion> label="游戏版本" value={parts.version} disabled={busy} onChange={(version) => setPart({ version })}
+          options={(['FR', 'LG'] as const).map((v) => ({ v, l: <><VersionMark v={v} size={18} />{FRLG_VERSION_LABELS[v]}</> }))} />
       </div>
       <div className="save-form-row">
         <span className="save-form-l">语言</span>
-        <Seg<FrlgLanguage> size="sm" label="游戏语言" value={parts.language} disabled={busy} onChange={(language) => setPart({ language })}
+        <Seg<FrlgLanguage> label="游戏语言" value={parts.language} disabled={busy} onChange={(language) => setPart({ language })}
           options={(['en', 'ja'] as const).map((v) => ({ v, l: FRLG_LANGUAGE_LABELS[v] }))} />
       </div>
       <div className="save-form-row">
         <span className="save-form-l">机型</span>
-        <Seg<FrlgConsole> size="sm" label="主机机型" value={parts.console} disabled={busy} onChange={(console) => setPart({ console })}
+        <Seg<FrlgConsole> label="主机机型" value={parts.console} disabled={busy} onChange={(console) => setPart({ console })}
           options={(['nx', 'nx2'] as const).map((v) => ({ v, l: FRLG_CONSOLE_LABELS[v] }))} />
       </div>
       <div className="save-form-row">
-        <label htmlFor="save-tid">表 ID</label>
-        <NumInput id="save-tid" className="sm" width={120} value={draft.tid} min={0} max={65535} disabled={busy} onChange={(tid) => onChange({ ...draft, tid })} />
-        <label htmlFor="save-sid" className="save-form-l2">里 ID</label>
-        <NumInput id="save-sid" className="sm" width={120} value={draft.sid} min={0} max={65535} disabled={busy} onChange={(sid) => onChange({ ...draft, sid })} />
+        <label htmlFor="save-tid" title="表 ID">TID</label>
+        <NumInput id="save-tid" width={120} value={draft.tid} min={0} max={65535} disabled={busy} onChange={(tid) => onChange({ ...draft, tid })} />
+        <label htmlFor="save-sid" className="save-form-l2" title="里 ID">SID</label>
+        <NumInput id="save-sid" width={120} value={draft.sid} min={0} max={65535} disabled={busy} onChange={(sid) => onChange({ ...draft, sid })} />
       </div>
       <div className="save-form-f">
         {problem && <span className="bad-t">{problem}</span>}
         <span className="sp" />
-        <button className="btn ghost sm" onClick={onCancel} disabled={busy}>取消</button>
-        <button className="btn primary sm" onClick={onDone} disabled={busy || !!problem} data-testid="save-done">{busy ? <Spinner /> : null}{isNew ? '添加' : '完成'}</button>
+        <button className="btn ghost" onClick={onCancel} disabled={busy}>取消</button>
+        <button className="btn primary" onClick={onDone} disabled={busy || !!problem} data-testid="save-done">{busy ? <Spinner /> : null}{isNew ? '添加' : '完成'}</button>
       </div>
     </div>
   );
@@ -360,15 +361,15 @@ export function FrlgSavesModal() {
   const games = useStore((s) => s.frlgGames);
   return useSaveListModal<FrlgSave>({
     title: '玩家存档',
-    note: '搜索方案按当前存档的版本、语言和机型计算初始 Seed，按表 ID / 里 ID 判定是否闪光。切换存档后需要重新搜索方案。',
+    note: '搜索方案时，依当前存档的版本、语言与机型推算初始 Seed，依 TID 与 SID 判定闪光。切换存档后须重新搜索。',
     saves, loadError, busy,
     onRetry: () => refreshFrlgSaves().catch(() => undefined),
     validate: (next) => frlgSavesError(next, games),
     submit: saveFrlgSaves,
     newSave: newFrlgSave,
-    mark: (save) => <VersionMark v={frlgSaveVersion(save)} size={24} />,
-    sub: (save) => `${frlgGameLabel(save.game)} · TID ${pad5(save.tid)} · SID ${pad5(save.sid)}`,
+    mark: (save) => <VersionMark v={frlgSaveVersion(save)} size={40} />,
+    sub: (save) => `${frlgGameLabel(save.game)}，TID ${pad5(save.tid)}，SID ${pad5(save.sid)}`,
     form: (props) => <FrlgSaveForm {...props} games={games} />,
-    width: 540,
+    width: 600,
   });
 }

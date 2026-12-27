@@ -49,8 +49,8 @@ export async function probeEasyCon(
 
 /** 没找到伊机控时给用户看的说明。 */
 export function probeFailureText(result: ProbeResult): string {
-  if (!result.failed.length) return '没有发现可用串口，请确认伊机控已插好后点「刷新」。';
-  return `没有找到伊机控：已尝试 ${result.failed.map((item) => item.port).join('、')}，都没有握手应答。`;
+  if (!result.failed.length) return '未发现可用串口，请确认伊机控已接妥，再刷新串口列表。';
+  return `未找到伊机控：已尝试 ${result.failed.map((item) => item.port).join('、')}，均无握手应答。`;
 }
 
 export interface QuickConnectResult {

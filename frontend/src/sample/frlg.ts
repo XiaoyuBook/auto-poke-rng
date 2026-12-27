@@ -72,7 +72,7 @@ export function sampleFrlgPlan(request: FrlgPlanRequest, planId: number): FrlgPl
   const [name, , abilities, gendered] = SPECIES[id] ?? SPECIES[150];
   const shiny = request.shiny === 'Square' ? 'Square' : request.shiny === 'Any' ? 'None' : 'Star';
   const wild = request.method.includes('Wild');
-  const japanese = request.game.includes('_jpn_');
+  const japanese = request.game.includes('_jpn_'), seedMode = request.seedMode ?? (japanese ? 0 : 2);
   return {
     target: {
       target_seed: seed, method: request.method, pokemon: name, level: wild ? 49 : 70,
@@ -85,12 +85,12 @@ export function sampleFrlgPlan(request: FrlgPlanRequest, planId: number): FrlgPl
     },
     initial_seed: { seed, advances, total_frames: advances, total_time: `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}.000`, seed_time: 24, settings: {} },
     selection: { iv_total: 0, iv_average: 0 },
-    route_support: japanese
-      ? { level: 'search', summary: '样例方案：日版目前只支持搜索方案。', can_start: false }
-      : { level: 'full', summary: '样例方案：这条路线可以自动运行。', can_start: true },
-    warnings: [],
+    // 说明照后端的原文给，界面才会显示与真实运行相同的文字。
+    route_support: { level: 'baseline_118', summary: wild ? '2.0 普通野生流程基线；自动路线按现有支持白名单判定。' : '2.0 定点流程基线；仍需按具体目标完成实机验收。', can_start: true },
+    warnings: request.directMode ? ['指定 Seed/帧数模式未执行筛选搜索，直接使用用户输入的目标参数。']
+      : request.seedMode == null ? [`已自动选择 Seed 模式 ${seedMode}；运行前必须确认游戏内 SOUND/BUTTON MODE 与该模式一致。`] : [],
     search_summary: { matching_outcomes: 12, reachable_outcomes: 3, feasible_routes: 1 },
-    seedMode: request.seedMode ?? (japanese ? 0 : 2),
+    seedMode,
     planId,
     runSupport: {
       canRun: !japanese,
@@ -159,7 +159,7 @@ export function sampleFrlgNative(mode: 'single' | 'verify' | 'continuous', dex: 
 /** 样例脚本包检查：目录不空即视为可用。 */
 export function sampleFrlgPackage(dir: string): FrlgPackageInfo {
   const trimmed = dir.trim();
-  if (!trimmed) return { dir: trimmed, formal: false, timeline: false, libraries: 0, labels: 0, problem: '先填写脚本包目录' };
+  if (!trimmed) return { dir: trimmed, formal: false, timeline: false, libraries: 0, labels: 0, problem: '请先填写脚本包目录' };
   return { dir: trimmed, formal: true, timeline: true, libraries: 31, labels: 10, problem: null, version: '2.0（样例）' };
 }
 

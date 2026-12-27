@@ -215,7 +215,7 @@ impl CoreGateway {
             let ocr = self
                 .ocr
                 .as_ref()
-                .ok_or_else(|| invalid("OCR 引擎未就绪。"))?;
+                .ok_or_else(|| invalid("OCR 引擎尚未就绪。"))?;
             let (score, text) =
                 match ocr.recognize(&image, OcrPath::DetRec, OcrConstraint::FreeText, 0.0) {
                     Ok(reading) => {
@@ -270,7 +270,7 @@ impl CoreGateway {
     fn label_draft(&self, id: &str) -> Result<Arc<[u8]>, GatewayError> {
         self.labels
             .draft_png(id)
-            .ok_or_else(|| invalid("模板草稿已失效，请重新截取。"))
+            .ok_or_else(|| invalid("所截模板已失效，请重新截取。"))
     }
 
     fn save_label(&self, request: SaveRequest) -> Result<Value, GatewayError> {
@@ -334,7 +334,7 @@ fn validate_name(name: &str) -> Result<(), GatewayError> {
         LazyLock::new(|| Regex::new(r"\A[\p{L}\p{N}_]+\z").expect("固定标签名表达式"));
     if !NAME.is_match(name) || name.encode_utf16().count() > 40 {
         return Err(invalid(
-            "标签名只能包含文字、数字和下划线，且长度须为 1–40。",
+            "标签名称只能包含文字、数字与下划线，且须为 1 至 40 个字符。",
         ));
     }
     Ok(())
@@ -358,7 +358,7 @@ fn validate_geometry(label: &LabelInput) -> Result<SearchMethod, GatewayError> {
         || target.x + target.w > range.x + range.w
         || target.y + target.h > range.y + range.h
     {
-        return Err(invalid("目标区域必须位于搜索范围内。"));
+        return Err(invalid("目标区域须位于搜索范围之内。"));
     }
     Ok(method)
 }
@@ -425,7 +425,7 @@ fn label_wire(label: &ImageLabel, template: Option<&RgbaImage>) -> Result<Value,
 }
 
 fn missing_template() -> GatewayError {
-    invalid("请从当前画面截取模板。")
+    invalid("请自当前画面截取模板。")
 }
 
 fn invalid(message: impl Into<String>) -> GatewayError {

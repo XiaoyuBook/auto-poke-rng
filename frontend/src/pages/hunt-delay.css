@@ -1,9 +1,31 @@
-.hunt-delay { gap: 14px; }
-.hunt-delay-foot { align-self: center; margin-right: auto; font-size: 12px; }
-.hunt-delay-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(142px, 1fr)); gap: 10px; }
-.hunt-delay-estimate { display: flex; gap: 24px; margin: 0; padding: 8px 12px; background: var(--bg-0); border: 1px solid var(--line); border-radius: var(--r-2); }
-.hunt-delay-estimate dt { color: var(--tx-2); font-size: 12px; }
-.hunt-delay-estimate dd { margin: 2px 0 0; font-size: 19px; }
-.hunt-delay-candidates { max-width: 170px; white-space: normal; overflow-wrap: anywhere; }
-.hunt-delay-excluded .hunt-delay-candidates { text-decoration: line-through; color: var(--tx-2); }
-.hunt-delay-pagination { justify-content: flex-end; }
+/* delay 策略弹窗：上面选策略，中间左边是下轮预计、右边是参数，下面是反查样本。 */
+.hd { display: grid; gap: 22px; padding-top: 6px; }
+.hd > * { min-width: 0; }
+.hd-ways { display: flex; flex-wrap: wrap; gap: 6px; margin-left: -2px; }
+.hd-ways button { height: 34px; padding: 0 12.5px; border: 0; border-radius: 999px; background: var(--lift); color: var(--tx-1); font: inherit; font-size: 14.5px; cursor: pointer; transition: background var(--motion-fast) var(--ease); }
+.hd-ways button:hover:not(:disabled, .on) { background: var(--lift-2); }
+.hd-ways button.on { background: var(--sig); color: #0a1230; font-weight: 500; }
+.hd-ways button:focus-visible { outline: 2px solid var(--sig-line); outline-offset: 2px; }
+.hd .hd-note { margin: 14px 0 0; min-height: 1.6em; font-size: 15px; line-height: 1.6; color: var(--tx-2); }
+.hd-set { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 30px; align-items: start; }
+.hd-next { display: grid; gap: 2px; font-size: 14.5px; color: var(--tx-2); }
+.hd-next p { display: flex; align-items: baseline; gap: 8px; margin: 0; }
+.hd-next p b { font-size: 60px; font-weight: 500; line-height: 1.15; letter-spacing: -0.02em; color: var(--mint-tx); }
+.hd-next p i { font-style: normal; font-size: 16px; }
+.hd-next small { font-size: 14px; } .hd-next small b { font-weight: 500; color: var(--tx-1); }
+.hd-h { display: flex; align-items: center; gap: 12px; min-height: 34px; font-size: 14px; color: var(--tx-3); }
+.hd-h h3 { margin: 0; font-size: 17px; font-weight: 500; color: var(--tx-1); }
+.hd-clear { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 2px 0 10px; font-size: 14.5px; }
+.hd .hd-none { margin: 4px 0 0; font-size: 14.5px; color: var(--tx-3); }
+.hd-samples table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.hd-samples th { padding: 4px 12px 6px 0; text-align: left; font-size: 13px; font-weight: 400; color: var(--tx-3); }
+.hd-samples td { padding: 5px 12px 5px 0; color: var(--tx-2); white-space: nowrap; }
+.hd-samples td:last-child, .hd-samples th:last-child { padding-right: 0; text-align: right; }
+.hd-samples td:first-child { color: var(--tx-1); max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+.hd-samples .hd-vals { width: 34%; white-space: normal; overflow-wrap: anywhere; font-size: 16px; font-weight: 500; color: var(--tx-1); }
+.hd-dot { display: inline-block; width: 9px; height: 9px; margin-right: 10px; border-radius: 50%; background: var(--lift-2); }
+.hd-samples tr.used .hd-dot { background: var(--mint-tx); }
+.hd-samples tr.off .hd-vals { font-weight: 400; color: var(--tx-3); text-decoration: line-through; }
+.hunt-delay .hunt-delay-foot { margin-right: auto; font-size: 13.5px; color: var(--tx-3); }
+@media (max-width: 720px) { .hd-set { grid-template-columns: minmax(0, 1fr); gap: 10px; } }
+@media (max-height: 560px) { .hd { gap: 12px; } .hd-next p b { font-size: 40px; } }

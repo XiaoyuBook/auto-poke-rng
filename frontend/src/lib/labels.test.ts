@@ -15,13 +15,13 @@ describe('搜图标签规则', () => {
   it('模板方法缺模板、目标超出范围时阻止保存', () => {
     const label = { ...emptyLabel('宝可表'), range: { x: 1850, y: 170, w: 60, h: 150 }, target: { x: 1864, y: 199, w: 31, h: 76 } };
     expect(labelProblems(label, { hasTemplate: true })).toEqual([]);
-    expect(labelProblems(label, { hasTemplate: false })).toContain('请从当前画面截取模板。');
-    expect(labelProblems({ ...label, target: { x: 1800, y: 199, w: 31, h: 76 } }, { hasTemplate: true })).toContain('目标区域必须位于搜索范围内。');
+    expect(labelProblems(label, { hasTemplate: false })).toContain('请自当前画面截取模板。');
+    expect(labelProblems({ ...label, target: { x: 1800, y: 199, w: 31, h: 76 } }, { hasTemplate: true })).toContain('目标区域须位于搜索范围之内。');
   });
 
   it('文字识别不需要模板，但需要期望文字', () => {
     const label = { ...emptyLabel('对话'), method: 107, range: { x: 0, y: 0, w: 100, h: 50 }, target: { x: 10, y: 10, w: 50, h: 20 } };
-    expect(labelProblems(label, { hasTemplate: false })).toEqual(['请填写期望识别的文字。']);
+    expect(labelProblems(label, { hasTemplate: false })).toEqual(['请填写期望识别到的文字。']);
     expect(labelProblems({ ...label, text: '出现了' }, { hasTemplate: false })).toEqual([]);
   });
 

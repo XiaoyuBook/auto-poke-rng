@@ -294,7 +294,7 @@ fn spec18_only_failed_controller_takeover_warns_about_the_blink_lease() {
             .collect::<Vec<_>>();
         assert_eq!(warnings.len(), usize::from(!cancel), "{warnings:?}");
         if !cancel {
-            assert!(warnings[0].contains("CONTROLLER_BUSY"));
+            assert!(warnings[0].contains("手柄正被占用"));
         }
         assert!(h.transport.reports().iter().all(|r| r.buttons.is_empty()));
     }
@@ -802,7 +802,7 @@ fn spec17_three_same_seed_rounds_stop_when_filtered_rows_are_all_unreachable() {
                         .iter()
                         .filter(|e| matches!(e, WorkflowEvent::PhaseChanged {
                     phase: Phase::Search, label, ..
-                } if label == "搜索目标候选"))
+                } if label == "搜索目标"))
                         .count(),
                     1
                 );
@@ -1014,7 +1014,7 @@ fn spec04_escape_restores_tracking_and_normal_template_before_second_transition(
             .unwrap();
         let events = h.sink.0.lock().unwrap();
         assert!(
-            matches!(flow, RoundFlow::Next(result) if result.detail == "过场校正连续两次失败，结束本轮")
+            matches!(flow, RoundFlow::Next(result) if result.detail == "过场后连续两次校正失败，本轮结束")
         );
         let resets = events
             .iter()

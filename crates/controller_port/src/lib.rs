@@ -165,7 +165,7 @@ impl NeutralReceipt {
     }
 }
 
-/// 控制器传输或控制权操作失败的原因。
+/// 控制器传输或控制权操作失败的原因。`Display` 是写给玩家的说明，机器可读的代码由脚本桥等边界另行给出。
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ControllerError {
     /// I/O 掉线或请求绑定了旧连接代数。不得向新连接重试旧动作。
@@ -183,11 +183,11 @@ pub enum ControllerError {
 impl fmt::Display for ControllerError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ControllerLost => f.write_str("CONTROLLER_LOST"),
-            Self::LeaseExpired => f.write_str("LEASE_EXPIRED"),
-            Self::Busy => f.write_str("CONTROLLER_BUSY"),
-            Self::TimedOut => f.write_str("CONTROLLER_TIMEOUT"),
-            Self::WriteFailed(message) => write!(f, "CONTROLLER_WRITE_FAILED: {message}"),
+            Self::ControllerLost => f.write_str("伊机控已断开或更换"),
+            Self::LeaseExpired => f.write_str("手柄控制权已收回"),
+            Self::Busy => f.write_str("手柄正被占用"),
+            Self::TimedOut => f.write_str("手柄操作超时"),
+            Self::WriteFailed(message) => write!(f, "手柄指令未能写入（{message}）"),
         }
     }
 }

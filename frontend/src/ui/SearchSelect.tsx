@@ -32,7 +32,7 @@ export function matchOption<V>(o: SSOption<V>, q: string) {
  * - 没有匹配项、取消或失焦时保留原值。
  */
 export function SearchSelect<V extends string | number>({
-  value, options, onChange, placeholder, width, testId, size, autoOpen, onClose, ariaLabel, emptyText = '没有匹配项，按 Esc 保留原值',
+  value, options, onChange, placeholder, width, testId, size, autoOpen, onClose, ariaLabel, emptyText = '没有相符的选项，按 Esc 保留原值',
 }: {
   value: V;
   options: SSOption<V>[];
@@ -211,7 +211,7 @@ export function SearchMulti({ value, options, onChange, placeholder, testId, emp
         <span className="ss grow">
           <input
             className="inp sm"
-            placeholder={placeholder ?? '输入名称片段筛选'}
+            placeholder={placeholder ?? '按名称查找'}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
@@ -228,7 +228,7 @@ export function SearchMulti({ value, options, onChange, placeholder, testId, emp
             }}
           />
         </span>
-        <span className="dim nowrap" style={{ fontSize: 12 }}>{value.length ? `已选 ${value.length}` : emptyLabel}</span>
+        <span className="dim nowrap smulti-n">{value.length ? `已选 ${value.length} 项` : emptyLabel}</span>
         {value.length > 0 && <button className="btn ghost xs" onClick={() => onChange([])}>清空</button>}
       </div>}
       {groups.map((g) => (
@@ -241,7 +241,7 @@ export function SearchMulti({ value, options, onChange, placeholder, testId, emp
           </div>
         </div>
       ))}
-      {!shown.length && <span className="dim" style={{ fontSize: 12 }}>没有匹配项</span>}
+      {!shown.length && <span className="dim smulti-none">没有相符的选项</span>}
     </div>
   );
 }
@@ -252,7 +252,7 @@ export function speciesOptions(filter?: (s: (typeof SPECIES)[number]) => boolean
     value: s.id,
     label: s.name,
     group: s.group,
-    hint: `#${String(s.id).padStart(3, '0')} · Lv.${s.level}${s.only ? ` · 仅${s.only === 'BD' ? '晶灿钻石' : '明亮珍珠'}` : ''}`,
+    hint: `#${String(s.id).padStart(3, '0')}，${s.level} 级${s.only ? `，仅见于${s.only === 'BD' ? '晶灿钻石' : '明亮珍珠'}` : ''}`,
     keywords: `${s.id} #${s.id} ${String(s.id).padStart(3, '0')} ${s.group}`,
     icon: <Sprite id={s.id} size="sm" />,
   }));

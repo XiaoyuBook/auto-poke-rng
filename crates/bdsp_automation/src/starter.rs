@@ -90,7 +90,7 @@ static STARTER_SPEC: ManagedRecipeSpec = ManagedRecipeSpec {
     initial_adv: STARTER_INITIAL_ADV,
     tracking_npc: 1,
     preparation_ms: STARTER_PREPARATION_MS,
-    action: (Phase::StarterDialog, "御三家对话推进"),
+    action: (Phase::StarterDialog, "推进御三家对话"),
 };
 
 /// SPEC-12：对话由目标物种决定，自定义脚本也必须沿用同一关键词、战斗框和停机码。
@@ -220,10 +220,10 @@ impl ManagedRecipe {
     pub(crate) fn recovery(self, code: StopCode) -> Option<(RoundOutcome, &'static str, bool)> {
         match (self, code) {
             (Self::Starter { .. }, StopCode::MissedTrigger) => {
-                Some((RoundOutcome::StarterMissed, "错过御三家选择时机", true))
+                Some((RoundOutcome::StarterMissed, "已错过选择时机", true))
             }
             (Self::Starter { .. }, StopCode::StarterUnknown) => {
-                Some((RoundOutcome::Unknown, "御三家流程需要人工确认", false))
+                Some((RoundOutcome::Unknown, "御三家流程须人工确认", false))
             }
             _ => None,
         }
@@ -297,7 +297,7 @@ pub fn validate_starter_delay(delay: i64) -> Result<(), WorkflowFailure> {
         Err(WorkflowFailure::new(
             StopCode::ScriptError,
             format!(
-                "御三家本轮 delay 为 {delay} 帧，固定 200 帧窗口要求 0 ≤ delay < {limit}，请检查 delay 策略"
+                "御三家全自动要求 delay 不小于 0 且小于 {limit} 帧，当前为 {delay} 帧，请调整 delay 策略"
             ),
         ))
     }
@@ -367,7 +367,7 @@ impl StarterRecipe {
             _ => {
                 return Err(WorkflowFailure::new(
                     StopCode::ScriptError,
-                    "御三家全自动目标无效",
+                    "所选宝可梦并非御三家，无法全自动运行",
                 ));
             }
         };
@@ -401,7 +401,9 @@ impl StarterRecipe {
     ) -> Result<(), WorkflowFailure> {
         let flow = StarterFlow::new(*self, seed, target_adv)?;
         ctx.check()?;
-        let ocr = ctx.ocr.ok_or_else(|| unknown("御三家托管流程需要 OCR"))?;
+        let ocr = ctx
+            .ocr
+            .ok_or_else(|| unknown("御三家对话由 OCR 识别，引擎尚未就绪"))?;
         // SPEC-01 / SPEC-08: 直接捕获期间保留放大画面，交接给白底对话 OCR 前才退出放大。
         ctx.recover_zoom()?;
         let lease = ctx.lease()?;
@@ -461,7 +463,7 @@ impl DialogObserver {
     ) -> Result<Self, WorkflowFailure> {
         #[cfg(test)]
         if FAIL_DIALOG_SPAWN.take() {
-            return Err(unknown("无法启动御三家对话观察：模拟线程创建失败"));
+            return Err(unknown("未能开始识别御三家对话：模拟线程创建失败"));
         }
         let state = Arc::new(Mutex::new(ObserverState {
             enabled: false,
@@ -477,7 +479,7 @@ impl DialogObserver {
                 .spawn(move || {
                     observe_dialogs(&state, &cancel, &*clock, &*hub, &*ocr, video_gen);
                 })
-                .map_err(|err| unknown(format!("无法启动御三家对话观察：{err}")))?
+                .map_err(|err| unknown(format!("未能开始识别御三家对话：{err}")))?
         };
         // OCR 可在停止后才返回。线程只持有独立 Arc，释放 JoinHandle 无需等待。
         Ok(Self {
@@ -783,15 +785,15 @@ impl Stage {
     fn label(self) -> &'static str {
         match self {
             Self::Start => "确认起点对话",
-            Self::Doctor => "自动推进到博士对话",
-            Self::Anchor => "博士对话等待目标前 200 帧",
-            Self::FirstCountdown => "Timeline 第一段倒计时",
-            Self::Second => "自动推进到搞什么啊对话",
-            Self::SecondCountdown => "Timeline 第二段倒计时",
-            Self::Balls => "自动推进到精灵球界面",
-            Self::Position => "提前移动到目标精灵球",
-            Self::Selection => "光标已定位，等待本轮 delay 触发",
-            Self::Confirm => "到达选择帧，确认目标精灵球",
+            Self::Doctor => "推进至博士对话",
+            Self::Anchor => "停留于博士对话，等待目标前 200 帧",
+            Self::FirstCountdown => "第一段倒计时",
+            Self::Second => "推进至「搞什么啊」对话",
+            Self::SecondCountdown => "第二段倒计时",
+            Self::Balls => "推进至精灵球界面",
+            Self::Position => "移动光标至目标精灵球",
+            Self::Selection => "光标已就位，等待触发帧",
+            Self::Confirm => "已至触发帧，确认选择",
         }
     }
 
@@ -850,7 +852,7 @@ impl StarterIo for LiveStarterIo<'_, '_> {
         if now.saturating_sub(live.captured_at_ms) > OBSERVATION_TTL_MS {
             return Err(WorkflowFailure::new(
                 StopCode::DeviceLost,
-                "御三家视频停帧超过 2 秒，已停止对话推进",
+                "画面停滞超过 2 秒，已停止推进对话",
             ));
         }
         self.observer.latest(now)
@@ -901,15 +903,12 @@ impl StarterFlow {
         target_adv: u32,
     ) -> Result<Self, WorkflowFailure> {
         if !seed.measured_at_sec.is_finite() || seed.measured_at_sec < 0.0 {
-            return Err(WorkflowFailure::new(
-                StopCode::ScriptError,
-                "御三家测种时刻无效",
-            ));
+            return Err(WorkflowFailure::new(StopCode::ScriptError, "测种时刻无效"));
         }
         // 归档流程以原始目标为 Timeline 锚点。delay 只提前最终选球。
         let anchor = target_adv
             .checked_sub(TIMELINE_BUFFER)
-            .ok_or_else(|| missed("御三家目标过近，无法预留固定 200 帧窗口"))?;
+            .ok_or_else(|| missed("目标过近，不足以预留固定的 200 帧"))?;
         Ok(Self {
             recipe,
             clock: StarterClock::new(seed),
@@ -933,11 +932,11 @@ impl StarterFlow {
             let now = io.now_sec();
             let adv = self.clock.update(now);
             if adv >= self.select_at && !matches!(stage, Stage::Position | Stage::Selection) {
-                return Err(missed("到达选择帧时尚未完成精灵球界面准备，本轮不选精灵"));
+                return Err(missed("已至选择帧，精灵球界面仍未就绪，本轮不作选择"));
             }
             if matches!(stage, Stage::Start | Stage::Doctor | Stage::Anchor) && adv > self.anchor {
                 return Err(missed(format!(
-                    "御三家未及时进入博士对话，错过固定启动帧 {}",
+                    "未及时进入博士对话，已错过启动帧 {}",
                     self.anchor
                 )));
             }
@@ -946,7 +945,7 @@ impl StarterFlow {
             }
             if stage == Stage::Second && self.clock.second_zero_at.is_some() {
                 return Err(missed(
-                    "第二段 Timer 归零前未进入搞什么啊对话，本轮不选精灵",
+                    "第二段倒计时结束前未进入「搞什么啊」对话，本轮不作选择",
                 ));
             }
 
@@ -981,7 +980,7 @@ impl StarterFlow {
                         Stage::Anchor
                     }
                     Stage::Doctor if second_dialog(&text) || balls_dialog(&text) => {
-                        return Err(unknown("御三家起点之后未识别到博士对话，已停止"));
+                        return Err(unknown("起点之后未识别到博士对话，已停止"));
                     }
                     Stage::Anchor if adv == self.anchor => {
                         self.clock.remaining_ticks = Some(11);
@@ -996,7 +995,7 @@ impl StarterFlow {
                             || text.contains("是精灵球")
                             || text.contains("是精靈球") =>
                     {
-                        return Err(missed("未确认第二段对话就进入精灵球界面，本轮不选精灵"));
+                        return Err(missed("第二段对话未经确认即进入精灵球界面，本轮不作选择"));
                     }
                     Stage::Second if second_dialog(&text) => {
                         io.observe(false);
@@ -1050,9 +1049,7 @@ impl StarterFlow {
         if let Some((zero_at, section)) = zero
             && started - zero_at > ZERO_LATENESS_SEC + CLOCK_EPSILON_SEC
         {
-            return Err(missed(format!(
-                "御三家{section}倒计时按键超时，本轮不选精灵"
-            )));
+            return Err(missed(format!("{section}倒计时的按键已迟，本轮不作选择")));
         }
         tap_a(io, hold_ms)?;
         self.fixed = FixedPresses::after(intervals, started, io.now_sec(), hold_ms);
@@ -1062,7 +1059,7 @@ impl StarterFlow {
     fn position(&mut self, io: &mut impl StarterIo) -> Result<(), WorkflowFailure> {
         io.check()?;
         if self.clock.update(io.now_sec()) >= self.select_at {
-            return Err(missed("到达选择帧时尚未开始光标定位，本轮不选精灵"));
+            return Err(missed("已至选择帧，光标尚未移动，本轮不作选择"));
         }
         for _ in 0..self.recipe.slot {
             tap_hat(io, HatDir::Right, 100)?;
@@ -1070,7 +1067,7 @@ impl StarterFlow {
         }
         io.check()?;
         if self.clock.update(io.now_sec()) >= self.select_at {
-            return Err(missed("光标定位未在选择帧前完成，本轮不选精灵"));
+            return Err(missed("选择帧之前光标未能就位，本轮不作选择"));
         }
         Ok(())
     }
@@ -1080,7 +1077,7 @@ impl StarterFlow {
         io.stage_changed(Stage::Confirm)?;
         io.check()?;
         if self.clock.update(io.now_sec()) != self.select_at {
-            return Err(missed("御三家已错过选择帧，本轮不选精灵"));
+            return Err(missed("已错过选择帧，本轮不作选择"));
         }
         tap_a(io, 50)?;
         io.wait_ms(800)?;
@@ -1356,7 +1353,7 @@ mod tests {
                 if case["status"] == "missed" {
                     let error = result.unwrap_err();
                     assert_eq!(error.code, StopCode::MissedTrigger);
-                    assert!(error.message.contains("倒计时按键超时"));
+                    assert!(error.message.contains("倒计时的按键已迟"));
                     assert_eq!(replay.commands.len(), timed_presses.len());
                     return;
                 }

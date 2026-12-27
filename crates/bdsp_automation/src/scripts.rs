@@ -17,6 +17,20 @@ use crate::ports::{AutomationContext, WorkflowFailure};
 /// 槽位名到已编译脚本的映射。缺失项由流程的预检规则决定是否阻塞。
 pub type FrozenScripts = BTreeMap<String, FrozenScript>;
 
+/// 脚本槽位在界面上的名称，供玩家可见的说明使用。未知槽位原样返回。
+pub(crate) fn slot_name(slot: &str) -> &str {
+    match slot {
+        "seed" => "测种",
+        "advance" => "过帧",
+        "transition" => "过场",
+        "shiny" => "撞闪",
+        "reverse" => "捕捉反查",
+        "escape" => "逃跑",
+        "naming" => "取名",
+        other => other,
+    }
+}
+
 // 图像标签返回脚本所读的原始分数。
 type LabelObserver<'a> = &'a mut dyn FnMut(&str, i32);
 
@@ -93,7 +107,7 @@ impl FrozenScript {
     pub fn compile_for_slot(bundle: &ScriptBundle, slot: &str) -> Result<Self, WorkflowFailure> {
         let text = bundle.main.text();
         if text.trim().is_empty() {
-            return Err(WorkflowFailure::script("脚本为空"));
+            return Err(WorkflowFailure::script("脚本内容为空"));
         }
         let program = compile_bundle(bundle).map_err(WorkflowFailure::script)?;
         // SPEC-05 / FR-48 / FR-59: 珍钻复刻自动流程执行器不安装宿主外部能力（含 `OCR(...)` 内建函数）。
@@ -104,7 +118,9 @@ impl FrozenScript {
         // 如有视觉标签，在启动前报告缺失资产，避免运行中才发现路径有误。
         for label in program.label_references() {
             if !bundle.labels.contains_key(label) {
-                return Err(WorkflowFailure::script(format!("脚本缺少标签 {label}")));
+                return Err(WorkflowFailure::script(format!(
+                    "缺少脚本所用的搜图标签「{label}」"
+                )));
             }
         }
         // SPEC-14/31：取名依据第 64 眨定时，测种等槽也不扣撞闪等待。只有撞闪入口全文
@@ -178,7 +194,7 @@ impl FrozenScript {
             .label_references()
             .iter()
             .find(|name| self.labels[*name].search_method == SearchMethod::TesserDetect as i32)
-            .map(|name| format!("未配置 OCR 引擎，无法读取文字标签「{name}」"))
+            .map(|name| format!("OCR 引擎尚未就绪，无法识别文字标签「{name}」"))
     }
 
     /// SPEC-05/09：过帧量始终必需，过场和换队首各自启用时才检查对应开关。返回首个问题。
@@ -389,7 +405,7 @@ impl FrozenScript {
                 Ok(ScriptProgress::Runnable) => {}
                 Ok(ScriptProgress::Paused) => {
                     let _ = runtime.stop();
-                    return Err(WorkflowFailure::script("自动流程中的脚本不可独立暂停"));
+                    return Err(WorkflowFailure::script("自动任务中的脚本不可单独暂停"));
                 }
                 Err(error) => {
                     ctx.check()?;

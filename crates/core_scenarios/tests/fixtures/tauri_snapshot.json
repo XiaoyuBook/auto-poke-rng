@@ -130,7 +130,7 @@
                        "type":  "round.started"
                    },
                    {
-                       "label":  "运行 TID 测种脚本",
+                       "label":  "运行测种脚本",
                        "phase":  "seedScript",
                        "round":  1,
                        "runId":  "1",
@@ -163,7 +163,7 @@
                                       "suggestions":  [
 
                                                       ],
-                                      "title":  "自动 TID 已停止"
+                                      "title":  "TID 任务已停止"
                                   },
                        "type":  "run.stopped"
                    },

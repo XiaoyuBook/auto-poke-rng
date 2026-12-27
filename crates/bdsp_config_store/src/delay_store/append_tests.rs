@@ -24,7 +24,7 @@ impl DelayStore {
             .map_or(1, |baseline| baseline.next_round_number);
         let round_number = first
             .checked_add(self.mode_samples(species, mode).len() as u64)
-            .ok_or_else(|| invalid("Delay 校准轮号已超出可表示范围。"))?;
+            .ok_or_else(|| invalid("delay 样本的轮号已超出可表示范围。"))?;
         let mut sample = DelaySample {
             candidates,
             observed_at,

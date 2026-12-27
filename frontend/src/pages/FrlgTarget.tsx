@@ -199,7 +199,7 @@ export function FrlgTargetPanel({ at, setAt, value, options, ver, natureZh, onCh
     gender: () => <Seg value={f.gender} onChange={(gender) => set({ gender })} label="性别" options={options.genders.map((v) => ({ v, l: GENDER_LABEL[v] ?? v }))} />,
     ability: () => abilities.length
       ? <Seg value={f.ability} onChange={(ability) => set({ ability })} label="特性" options={abilities.map((v) => ({ v, l: options.abilityZh[v] ?? v }))} />
-      : <span className="fm-hint">这只宝可梦没有可选的特性。</span>,
+      : <span className="fm-hint">此宝可梦没有可供选择的特性。</span>,
     iv: () => (
       <div className="statgrid">
         {STATS_SHORT.map((name, i) => (
@@ -215,15 +215,15 @@ export function FrlgTargetPanel({ at, setAt, value, options, ver, natureZh, onCh
       </div>
     ),
     hiddenType: () => chips(f.hiddenType, options.hiddenTypes, (v) => TYPE_LABEL[v] ?? v, (hiddenType) => set({ hiddenType })),
-    dunsparce: () => <span className="fm-hint">只保留 PID 为 100 的倍数、能进化为三节形态的土龙弟弟。</span>,
+    dunsparce: () => <span className="fm-hint">仅保留 PID 为 100 的倍数、可进化为三节形态的土龙弟弟。</span>,
   };
-  const hints: Partial<Record<FilterKey, string>> = { iv: '每项 0–31', nature: '选一种', hiddenType: '选一种属性' };
+  const hints: Partial<Record<FilterKey, string>> = { iv: '各项 0 至 31', nature: '单选', hiddenType: '单选' };
   const tab = (here: boolean, text: string, go: () => void, test: string) => <button type="button" role="tab" aria-selected={here} className={here ? 'on' : ''} onClick={go} data-testid={test}>{text}</button>;
   return (
     <div className="hs-tgt" data-testid="frlg-target">
       <div className="hs-tabs">
         <div className="hs-tabl" role="tablist" aria-label="目标">
-          {tab(wall, '精灵', () => setAt('species'), 'frlg-tab-species')}
+          {tab(wall, '宝可梦', () => setAt('species'), 'frlg-tab-species')}
           {tab(!wall, '条件', () => setAt('conds'), 'frlg-tab-conds')}
         </div>
       </div>
@@ -238,7 +238,7 @@ export function FrlgTargetPanel({ at, setAt, value, options, ver, natureZh, onCh
           head={
             <div className="fs-where">
               <Seg value={wild ? 'wild' : 'static'} onChange={(kind) => { if ((kind === 'wild') !== wild) setTarget(frlgKindPatch(options, ver, kind)); }} options={[{ v: 'static', l: '定点' }, { v: 'wild', l: '野生' }]} label="遭遇方式" />
-              {wild && <SearchSelect value={f.location} options={locations} onChange={(location) => setTarget(frlgLocationPatch(options, ver, location))} placeholder="地点名称" testId="frlg-location" ariaLabel="地点" width="100%" />}
+              {wild && <SearchSelect value={f.location} options={locations} onChange={(location) => setTarget(frlgLocationPatch(options, ver, location))} placeholder="按地点名称查找" testId="frlg-location" ariaLabel="地点" width="100%" />}
             </div>
           }
         />
@@ -255,7 +255,7 @@ export function FrlgTargetPanel({ at, setAt, value, options, ver, natureZh, onCh
                 );
               })}
             </div>
-            {on.length === 0 && <p className="fm-empty">还没有启用条件，会搜到范围内最快能到的任意个体。点上方的条件开始筛选。</p>}
+            {on.length === 0 && <p className="fm-empty">尚未启用任何条件，将取范围内最快抵达的任意个体。请点选上方条件，开始筛选。</p>}
             {keys.filter(({ k }) => on.includes(k)).map(({ k, label }) => (
               <div key={k} className="fm-sec" data-sec={k}>
                 <div className="fm-sec-h"><b>{label}</b>{hints[k] && <span className="fm-hint num">{hints[k]}</span>}</div>

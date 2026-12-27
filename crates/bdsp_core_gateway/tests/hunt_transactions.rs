@@ -146,7 +146,7 @@ fn tid_drafts_cannot_reset_saved_targets_or_scripts() {
             assert_eq!(fs::read(&file).unwrap(), before, "{command} {payload}");
             let err = result.unwrap_err();
             assert_eq!(err.code.as_deref(), Some("CONFIG_INVALID"), "{err:?}");
-            assert!(err.message.contains("原配置未修改"), "{err:?}");
+            assert!(err.message.contains("原有内容未作改动"), "{err:?}");
         }
     }
     assert_eq!(
@@ -1285,7 +1285,7 @@ fn explicit_update_lists_never_turn_stale_draft_delays_into_slots() {
                 for command in ["hunt.saveConfig", "hunt.preflight", "hunt.start"] {
                     let error = g.request(command, invalid.clone()).unwrap_err();
                     assert!(
-                        error.message.contains("Delay 更新格式无效"),
+                        error.message.contains("delay 更新格式无效"),
                         "{command} {field}"
                     );
                     assert!(!root.join("automation/hunt.json").exists());
@@ -1392,7 +1392,7 @@ fn preflight_save_and_start_reject_the_same_explicit_delay_updates() {
                 }
                 let message = saved.unwrap_err().message;
                 assert!(
-                    message.contains("390") && message.contains("托管"),
+                    message.contains("390") && message.contains("御三家"),
                     "{message}"
                 );
                 assert_eq!(item["why"], message, "{label}");

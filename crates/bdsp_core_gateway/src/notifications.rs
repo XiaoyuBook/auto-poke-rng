@@ -249,7 +249,7 @@ impl CoreGateway {
             let result = snapshot
                 .openid
                 .take()
-                .ok_or_else(|| GatewayError::new("QQ 绑定未返回接收方。"))
+                .ok_or_else(|| GatewayError::new("QQ 绑定未返回接收方信息。"))
                 .and_then(|openid| {
                     let loaded = self.qq_settings(settings);
                     let mut persisted = loaded.persisted.clone();
@@ -264,7 +264,7 @@ impl CoreGateway {
                 snapshot.status = QqBindingStatus::Failed;
                 snapshot.error = Some(NotificationError::new(
                     "qq_binding_save",
-                    "无法保存 QQ 接收方，请检查配置目录后重新绑定。",
+                    "QQ 接收方未能保存，请检查配置目录后重新绑定。",
                 ));
             }
         }
@@ -316,7 +316,7 @@ impl CoreGateway {
         match read {
             Ok(persisted) => loaded.persisted = persisted,
             Err(_) => {
-                loaded.last_error = Some("无法读取 QQ 通知设置。".into());
+                loaded.last_error = Some("QQ 通知设置读取失败。".into());
                 return loaded;
             }
         }
@@ -454,7 +454,7 @@ impl CoreGateway {
                 Ok(json!({"ok": ok, "deliveries": deliveries}))
             } else {
                 client.test_connection()?;
-                Ok(json!({"ok": true, "message": "凭据验证成功。"}))
+                Ok(json!({"ok": true, "message": "凭据验证通过。"}))
             }
         });
         Ok(result.unwrap_or_else(|error| json!({"ok": false, "error": error.message})))
@@ -568,7 +568,7 @@ impl LoadedQq {
         if self.persisted.app_id.is_empty() || self.secret.is_none() {
             return Err(NotificationError::new(
                 "qq_credentials",
-                "请填写 AppID 和 AppSecret。",
+                "请填写 AppID 与 AppSecret。",
             ));
         }
         Ok(())
@@ -597,7 +597,7 @@ impl LoadedQq {
         {
             return Err(NotificationError::new(
                 "qq_target",
-                "请先绑定勾选的接收方。",
+                "请先绑定所勾选的接收方。",
             ));
         }
         Ok(())
@@ -680,8 +680,8 @@ fn project_terminal(report: &StopReport) -> TerminalEvent {
     let mut detail = report.detail.clone();
     if let Some(neutral) = &report.controller_neutral {
         let warning = match neutral.status {
-            NeutralStatus::Failed => "伊机控归中失败，请检查手柄连接和按键状态。",
-            NeutralStatus::Unconfirmed => "伊机控归中尚未确认，请检查按键状态。",
+            NeutralStatus::Failed => "手柄未能归中，请检查连接与按键状态。",
+            NeutralStatus::Unconfirmed => "尚未确认手柄是否归中，请检查按键状态。",
             _ => "",
         };
         if !warning.is_empty() {
@@ -774,7 +774,7 @@ mod tests {
         let terminal = terminal_for(&submit(&ledger, "protected", StopCode::ReverseGuard));
         assert_eq!(terminal.status, TerminalStatus::ProtectedStop);
         assert_eq!(terminal.code, "reverseGuard");
-        assert!(terminal.detail.contains("伊机控归中尚未确认"));
+        assert!(terminal.detail.contains("尚未确认手柄是否归中"));
 
         let terminal = terminal_for(&submit(&ledger, "cancelled", StopCode::UserStopped));
         assert_eq!(terminal.status, TerminalStatus::Stopped);
@@ -798,11 +798,11 @@ mod tests {
                 NeutralStatus::Unconfirmed,
                 NeutralStatus::Failed,
             ] {
-                report.title = "视频采集硬故障".into();
+                report.title = "视频采集故障".into();
                 report.detail = reason.into();
                 report.controller_neutral.as_mut().unwrap().status = neutral;
                 let terminal = project_terminal(&report);
-                assert_eq!(terminal.title, "视频采集硬故障");
+                assert_eq!(terminal.title, "视频采集故障");
                 assert_eq!(terminal.status, TerminalStatus::Failed);
                 assert_eq!(terminal.code, "deviceLost");
                 assert_eq!(terminal.detail.lines().next(), Some(reason));

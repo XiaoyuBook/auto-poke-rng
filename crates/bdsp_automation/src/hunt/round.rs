@@ -9,7 +9,7 @@ use crate::{
     loop_policy::allows_next,
     ports::{AutomationContext, RunInfo, SearchSnapshotKind, WorkflowEvent, WorkflowFailure},
     preflight::needs_transition_advance,
-    scripts::FrozenScript,
+    scripts::{FrozenScript, slot_name},
 };
 use bdsp_actions::vision_ops::ocr::OcrError;
 use bdsp_config_store::configs::StartPoint;
@@ -52,7 +52,7 @@ impl<'a> HuntRunner<'a> {
         {
             return Err(WorkflowFailure::new(
                 StopCode::DeviceLost,
-                "定点设备代数与准备阶段不一致",
+                "设备在准备期间已断开或更换",
             ));
         }
         ctx.start_run(RunInfo {
@@ -97,7 +97,7 @@ impl<'a> HuntRunner<'a> {
                     && needs_transition_advance(config, frozen.delay, frozen.script_wait_frames)
                 {
                     return Err(WorkflowFailure::script(
-                        "最晚触发帧超过过场预留，请选择过帧脚本",
+                        "最晚触发帧超出过场预留，请选择过帧脚本",
                     ));
                 }
                 Ok(frozen)
@@ -183,12 +183,12 @@ impl<'a> HuntRunner<'a> {
             Err(OcrError::Cancelled) => {
                 return Err(WorkflowFailure::new(
                     StopCode::UserStopped,
-                    "OCR DetRec 预热已取消",
+                    "OCR 引擎预热已取消",
                 ));
             }
             Err(error) => {
                 return Err(WorkflowFailure::script(format!(
-                    "OCR DetRec 预热失败：{error}"
+                    "OCR 引擎预热失败：{error}"
                 )));
             }
         }
@@ -199,17 +199,14 @@ impl<'a> HuntRunner<'a> {
 fn completed_battle(confirmed_not_shiny: bool) -> RoundFlow {
     // SPEC-LOOP / SPEC-19: 任务完成只说明脚本跑完；对话或反查确认后才能记为未闪。
     let (outcome, detail) = if confirmed_not_shiny {
-        (RoundOutcome::NotShiny, "本轮已判定为未闪。")
+        (RoundOutcome::NotShiny, "已判定本轮未出闪。")
     } else {
-        (
-            RoundOutcome::Unknown,
-            "本轮未取得自动判闪结果，请人工核对。",
-        )
+        (RoundOutcome::Unknown, "本轮未取得判闪结果，请人工核对。")
     };
     RoundFlow::Next(Terminal::new(
         StopCode::Completed,
         outcome,
-        "定点轮次结束",
+        "本轮结束",
         detail,
     ))
 }
@@ -218,7 +215,7 @@ fn missed(message: &str) -> RoundFlow {
     RoundFlow::Next(Terminal::new(
         StopCode::MissedTrigger,
         RoundOutcome::Missed,
-        "未能执行目标",
+        "未能抵达目标帧",
         message,
     ))
 }
@@ -266,11 +263,11 @@ impl Terminal {
     }
     fn failure(error: WorkflowFailure) -> Self {
         let (outcome, title) = match error.code {
-            StopCode::User | StopCode::UserStopped => (RoundOutcome::UserStopped, "已停止自动定点"),
-            StopCode::DeviceLost => (RoundOutcome::DeviceLost, "定点设备连接已变化"),
+            StopCode::User | StopCode::UserStopped => (RoundOutcome::UserStopped, "定点任务已停止"),
+            StopCode::DeviceLost => (RoundOutcome::DeviceLost, "设备连接已中断"),
             StopCode::CaptureExhausted => (RoundOutcome::CaptureExhausted, "连续测种失败"),
-            StopCode::MissedTrigger => (RoundOutcome::MissedTrigger, "已错过目标时机"),
-            _ => (RoundOutcome::ScriptError, "自动定点执行失败"),
+            StopCode::MissedTrigger => (RoundOutcome::MissedTrigger, "已错过触发帧"),
+            _ => (RoundOutcome::ScriptError, "定点任务执行出错"),
         };
         Self::new(error.code, outcome, title, error.message)
     }
@@ -327,14 +324,14 @@ impl HuntRound<'_, '_, '_> {
             if start == StartPoint::Correction {
                 return match self.reseed(guard)? {
                     Some(position) => self.hunt(position, guard),
-                    None => Ok(missed("校正失败，未能重新定位 Seed")),
+                    None => Ok(missed("校正失败，未能确定当前帧")),
                 };
             }
             return Ok(RoundFlow::Next(Terminal::new(
                 StopCode::CaptureExhausted,
                 RoundOutcome::Missed,
                 "测种未成功",
-                "本轮未恢复 Seed，请核对模板、捕获时机与眼睛区域。",
+                "本轮未能求得 Seed，请核对眼睛模板、眼睛范围与测种时机。",
             )));
         };
         self.hunt(position, guard)
@@ -361,7 +358,7 @@ impl HuntRound<'_, '_, '_> {
             }) {
                 guard.batch = Some(self.prepare_search(&position, after_adv)?);
             } else if self.snapshot_id.is_none() {
-                self.phase(Phase::Search, "复用 Seed 候选表")?;
+                self.phase(Phase::Search, "沿用此 Seed 的候选表")?;
                 self.begin_search_snapshot();
             }
             let batch = guard.batch.as_ref().expect("已准备搜索批次");
@@ -376,11 +373,11 @@ impl HuntRound<'_, '_, '_> {
                     return Ok(RoundFlow::Stop(Terminal::new(
                         StopCode::SameSeedNoCandidate,
                         RoundOutcome::NoCandidate,
-                        "连续三轮同 Seed 无候选",
+                        "连续三轮 Seed 相同，均无候选",
                         if blocked_switch {
-                            "请确认测种脚本已重启游戏。当前可达目标均需换队首，请选择支持换队首的过帧脚本。"
+                            "请确认测种脚本确已重启游戏。当前可达的目标均须更换队首，请选择支持更换队首的过帧脚本。"
                         } else {
-                            "请确认测种脚本成功重启游戏，并核对搜索与筛选设置。"
+                            "请确认测种脚本确已重启游戏，并核对搜索上限与目标条件。"
                         },
                     )));
                 }
@@ -389,17 +386,17 @@ impl HuntRound<'_, '_, '_> {
                     return Ok(completed_battle(true));
                 }
                 if missed_before_hit {
-                    return Ok(missed("已错过锁定目标，当前 Seed 没有更晚的可达触发帧"));
+                    return Ok(missed("已错过锁定的目标，此 Seed 之后再无可达的目标"));
                 }
                 return Ok(RoundFlow::Next(Terminal::new(
                     StopCode::NoCandidate,
                     RoundOutcome::NoCandidate,
-                    "本轮没有可达目标",
+                    "本轮无可达目标",
                     // SPEC-09/17：仅当另一队首本可执行时提示补脚本。迟到、逃跑耗尽仍沿用各自的结论。
                     if blocked_switch {
-                        "当前可达目标均需换队首，请选择支持换队首的过帧脚本。"
+                        "当前可达的目标均须更换队首，请选择支持更换队首的过帧脚本。"
                     } else {
-                        "当前 Seed 在搜索范围内没有可执行的目标。"
+                        "此 Seed 在搜索范围内没有可达的目标。"
                     },
                 )));
             };
@@ -444,7 +441,7 @@ impl HuntRound<'_, '_, '_> {
                 }
                 AdvancePlan::Advance(frames) => {
                     if !run.prepared.scripts.contains_key("advance") {
-                        return Ok(missed("剩余推进超过等待或过场预留，请配置过帧脚本"));
+                        return Ok(missed("剩余帧数超出等待上限或过场预留，请设定过帧脚本"));
                     }
                     self.phase(Phase::Advance, "运行过帧脚本")?;
                     // SPEC-05: 普通过帧仍可重测；预留前与过场后都保持原 Seed 校正。
@@ -489,7 +486,7 @@ impl HuntRound<'_, '_, '_> {
                     }
                 }
                 AdvancePlan::Restart => {
-                    return Ok(missed("过场后需补过帧量超过重测阈值，结束本轮"));
+                    return Ok(missed("过场后仍须过帧，且超出上限，本轮结束"));
                 }
                 // SPEC-03/10：原地补救和逃跑后重测即使得到同一 Seed，40 眨也只会给出线性起点。
                 // 以当前锚点为准，只有成功的噪声校正才能提供撞闪所需的 Timeline。
@@ -515,7 +512,7 @@ impl HuntRound<'_, '_, '_> {
                     position = next;
                 } else if passed_transition {
                     // SPEC-10: 过场画面已换模板，连败两次直接重开，不能拿起点模板原地测种。
-                    return Ok(missed("过场校正连续两次失败，结束本轮"));
+                    return Ok(missed("过场后连续两次校正失败，本轮结束"));
                 } else if let Some(next) = self.reseed(guard)? {
                     if position.seed != next.seed {
                         search_kind = SearchSnapshotKind::Reseed;
@@ -524,7 +521,7 @@ impl HuntRound<'_, '_, '_> {
                     }
                     position = next;
                 } else {
-                    return Ok(missed("过帧后未能校正推进"));
+                    return Ok(missed("过帧后未能校正当前帧"));
                 }
                 // SPEC-05: 同一 Seed 反复校正，直到进入等待窗口或确定目标已经错过。
                 continue;
@@ -612,7 +609,7 @@ impl HuntRound<'_, '_, '_> {
                     }
                     position = next;
                 } else {
-                    return Ok(missed("逃跑后未能校正推进"));
+                    return Ok(missed("逃跑后未能校正当前帧"));
                 }
                 continue;
             }
@@ -628,7 +625,7 @@ impl HuntRound<'_, '_, '_> {
 
     fn mark_missed(&self, selection: &Selection) -> Result<(), WorkflowFailure> {
         self.warning(format!(
-            "已错过 {} 帧撞闪目标，继续搜索同 Seed",
+            "已错过第 {} 帧的目标，继续搜索同一 Seed",
             selection.candidate.adv
         ))
     }
@@ -654,7 +651,7 @@ impl HuntRound<'_, '_, '_> {
             .prepared
             .scripts
             .get(slot)
-            .ok_or_else(|| WorkflowFailure::script(format!("未配置 {slot} 脚本")))
+            .ok_or_else(|| WorkflowFailure::script(format!("尚未设定{}脚本", slot_name(slot))))
     }
 
     pub(super) fn warning(&self, text: String) -> Result<(), WorkflowFailure> {
@@ -698,7 +695,7 @@ impl HuntRound<'_, '_, '_> {
         report.frame_preserved = Some(match self.ctx.preserve_frame(self.key) {
             Ok(()) => true,
             Err(error) => {
-                self.warning(format!("无法保存现场画面：{}", error.message))?;
+                self.warning(format!("现场画面未能保存：{}", error.message))?;
                 false
             }
         });

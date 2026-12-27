@@ -393,7 +393,10 @@ impl HostState {
                 || (command != "window.close" && self.drain_failed.load(Ordering::Acquire))
                 || self.updates.is_installing())
         {
-            return Err(GatewayError::coded("SHUTTING_DOWN", "宿主正在排空。"));
+            return Err(GatewayError::coded(
+                "SHUTTING_DOWN",
+                "程序正在关闭，不再接受新的操作。",
+            ));
         }
         Ok(())
     }
@@ -567,7 +570,7 @@ impl HostState {
             -> Result<KeyboardHook, super::keyboard_hook::KeyboardHookError>,
     ) -> Result<KeyboardStatus, String> {
         if self.closing.load(Ordering::Acquire) {
-            return Err("应用正在关闭。".into());
+            return Err("程序正在关闭。".into());
         }
         let new_session = self.keyboard.lock().unwrap().is_none();
         let generation = if new_session {
@@ -686,12 +689,12 @@ impl HostState {
         }
         let activated = {
             let keyboard = self.keyboard.lock().unwrap();
-            let hook = keyboard.as_ref().ok_or("虚拟手柄键盘尚未准备好。")?;
+            let hook = keyboard.as_ref().ok_or("虚拟手柄的键盘监听尚未就绪。")?;
             hook.start_probe();
             let activated = enable_keyboard && hook.mode() != ManualChannelState::Enabled;
             if enable_keyboard {
                 hook.set_mode(ManualChannelState::Enabled).map_err(|err| {
-                    format!("无法启用虚拟手柄，请确认伊机控已连接且没有任务占用。{err}")
+                    format!("无法启用虚拟手柄，请确认伊机控已连接，且未被任务占用。{err}")
                 })?;
             }
             activated
@@ -712,7 +715,7 @@ impl HostState {
         if self.pad_generation.load(Ordering::Acquire) != generation
             || self.keyboard.lock().unwrap().is_none()
         {
-            return Err("创建期间手柄窗口已经关闭或重开。".into());
+            return Err("手柄窗口在打开过程中已被关闭。".into());
         }
         show(pad);
         Ok(())

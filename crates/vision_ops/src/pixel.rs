@@ -19,7 +19,7 @@ impl std::fmt::Display for PixelError {
         match self {
             Self::InvalidLayout => f.write_str("图像尺寸、步长或缓冲区无效"),
             Self::InvalidRegion => f.write_str("裁剪区域为空或超出图像"),
-            Self::InvalidHsvRange => f.write_str("HSV 阈值区间无效"),
+            Self::InvalidHsvRange => f.write_str("颜色阈值区间无效"),
             Self::Conversion(message) | Self::Codec(message) => f.write_str(message),
         }
     }

@@ -1,0 +1,23 @@
+/* ════════ 定点数据：没有结果时主角是目标，有了结果主角是选中的那一只 ════════ */
+.st .dk-head { min-height: 62px; }
+.st-hero .hs-tile { position: relative; width: 100%; height: 100%; background: none; }
+.st-hero .sprite { transform: none; }
+
+/* 还没有结果：目标立在正中，与定点页一样有上限，避免放大后发虚 */
+.st-rest { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 0 0 4cqh; animation: hs-in calc(420ms * var(--motion-scale)) var(--ease) backwards; }
+.st-hero { position: relative; flex: 0 1 auto; height: min(56cqh, 62cqw, 400px); aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.st-rest .hs-name { margin: 0; font-size: clamp(26px, 20px + 0.8vw, 38px); }
+
+/* 队首与筛选 */
+.st-leads { display: grid; gap: 2px; margin: 12px 0 0 -10px; }
+.st-leads button { display: flex; align-items: center; gap: 14px; padding: 10px 14px 10px 10px; border: 0; border-radius: 14px; background: none; color: var(--tx-1); font: inherit; text-align: left; cursor: pointer; }
+.st-leads button:hover { background: var(--lift); } .st-leads button.on { background: var(--lift-2); }
+.st-leads i { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--bead-off); box-shadow: inset 0 -3px color-mix(in srgb, var(--bead-off) 78%, #0a0832); }
+.st-leads .on i { background: radial-gradient(ellipse 27% 15% at 35% 25%, rgba(255, 255, 255, 0.42) 96%, transparent), #4dc8ff; box-shadow: inset 0 -3px #3c98cc; }
+.st-leads span { display: grid; } .st-leads b { font-size: 17px; font-weight: 500; line-height: 1.45; } .st-leads small { font-size: 14px; color: var(--tx-3); }
+.st-extra { margin-top: 14px; }
+.st-filter { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; margin-top: 8px; padding-right: 8px; }
+.st-filter .lrow, .st-extra { min-height: 46px; padding-left: 0; }
+.st-ivh { display: flex; align-items: baseline; gap: 12px; margin: 14px 0 12px; font-size: 17px; font-weight: 500; }
+.st-ivh small { font-size: 13.5px; font-weight: 400; color: var(--tx-3); }
+.st .hs-body .seg { height: 36px; } .st .hs-body .seg button { height: 30px; padding: 0 14px; font-size: 14px; }

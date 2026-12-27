@@ -139,7 +139,7 @@ try {
   await dialog.getByText('共 201 轮', { exact: true }).waitFor();
   await button('清空样本').click();
   await button('确认清空').click();
-  await dialog.getByText('当前物种暂无反查样本。', { exact: true }).waitFor();
+  await dialog.getByText('尚无反查样本。', { exact: false }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.delayActions.filter(([cmd]) => cmd === 'hunt.clearDelaySamples')),
     [['hunt.clearDelaySamples', { species: 393 }]]);
   await button('确定').click();

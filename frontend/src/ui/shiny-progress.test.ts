@@ -76,7 +76,7 @@ describe('过了触发帧后继续显示距目标', () => {
     expect(html).not.toContain('帧后启动撞闪');
     expect(metric(html, 'countdown')).toMatch(/^00:(29\.\d|30\.0)$/);
     const top = renderToStaticMarkup(createElement(TopBar, { onPreview: () => {}, monitorOpen: false, onToggleMonitor: () => {} }));
-    expect(top).toMatch(/<span class="cd mono">00:(29\.\d|30\.0)</);
+    expect(top).toMatch(/<span class="cd num">00:(29\.\d|30\.0)</);
     close();
   });
 
@@ -150,7 +150,7 @@ describe('过了触发帧后继续显示距目标', () => {
       const html = renderToStaticMarkup(createElement(HuntRun, { cfg: huntCfg, saveDelay: async () => huntCfg }));
       // 到达目标后大数字改报这一步已用的时间，目标已到写在说明里。
       if (left) expect(metric(html, 'count'), `elapsed ${elapsed}`).toBe(fmtInt(left));
-      else expect(html, `elapsed ${elapsed}`).toContain('预计已到目标');
+      else expect(html, `elapsed ${elapsed}`).toContain('预计已到达目标');
       expect(metric(html, 'cur-adv'), `elapsed ${elapsed}`).toBe(fmtInt(760 - left));
       vi.restoreAllMocks();
       close();

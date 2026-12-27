@@ -1,37 +1,78 @@
-.records-page {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  padding-bottom: 12px;
-}
-.records-heading { flex-wrap: wrap; }
-.records-split { flex: 1; min-height: 0; }
-.records-sidebar { display: flex; flex-direction: column; min-height: 0; }
-.records-rounds { overflow: auto; padding: 6px; }
-.records-round {
-  width: 100%;
-  color: inherit;
-  font: inherit;
-  background: transparent;
-  text-align: left;
-}
-.records-detail { min-width: 0; min-height: 0; overflow: auto; gap: 12px; }
-.records-seed { margin: 0; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); }
-/* 停机证据是档案而不是提示，用中性底色，不和真正需要处理的提醒抢颜色 */
-.records-stop { margin-top: 10px; padding: 12px 14px; overflow-wrap: anywhere; background: var(--bg-1); color: var(--tx-1); }
-.records-stop > svg { margin-top: 2px; color: var(--tx-3); }
-.records-table-card { display: flex; flex-direction: column; }
-.records-table { border: 0; border-radius: 0; max-height: 420px; }
-.records-table tbody tr { cursor: pointer; }
-.records-table td { white-space: nowrap; }
-.records-table td:first-child input { cursor: pointer; accent-color: var(--sig); }
-.records-table td .tag + .tag { margin-left: 4px; }
-.records-pager { padding: 8px 14px; }
-@media (max-width: 900px) {
-  .records-split { display: flex; flex-direction: column; overflow: auto; }
-  .records-sidebar { min-height: 120px; max-height: 220px; }
-  .records-detail { flex-shrink: 0; overflow: visible; }
-}
-@media (max-width: 560px) {
-  .records-seed { grid-template-columns: auto minmax(0, 1fr); }
-}
+/* ════════ 轮次记录：左边一轮的来龙去脉，右边一串轮次 ════════ */
+.rec .dk-lead { gap: 0 14px; }
+.rec-out { font-weight: 500; }
+.rec-out.gold, .rec-tags .gold, .rec .dk-one p .gold { color: var(--gold); } .rec-out.warn { color: var(--warn-tx); } .rec-out.bad { color: var(--coral-tx); }
+.rec-out.good { color: var(--mint-tx); } .rec-out.sig, .rec-tags .sig, .rec .dk-one p .sig { color: var(--sig-hi); }
+.dk-one.wait { min-height: clamp(120px, 23cqh, 150px); }
+.rec-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 6px 8px 0; animation: hs-in calc(320ms * var(--motion-scale)) var(--ease) backwards; }
+
+/* ── 步骤串：走过的点亮，止步处按结果着色 ── */
+.rec-steps { --bead: clamp(18px, 3.4cqw, 26px); position: relative; list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: clamp(10px, 3cqh, 30px) 0 0 -8px; padding: 0; }
+.rec-steps li { position: relative; display: grid; justify-items: center; align-content: start; min-height: 74px; font-size: 14.5px; line-height: 1.5; color: var(--tx-4); white-space: nowrap; }
+/* 线从第一颗珠子的圆心起，到最后一颗的圆心止 */
+.rec-steps li:not(:first-child)::before { content: ''; position: absolute; top: calc(var(--bead) / 2 + 2px); left: -50%; width: 100%; height: 4px; background: var(--bead-off); }
+.rec-steps li:is(.done, .end)::before { background: var(--bead-past); }
+/* 珠子压在线上面 */
+.rec-steps i { position: relative; z-index: 1; width: var(--bead); height: var(--bead); margin: 4px 0 7px; border-radius: 50%; background: var(--bead-off); }
+.rec-steps :is(.done, .end) i { --c: #4dc8ff; background: radial-gradient(ellipse 27% 15% at 35% 25%, rgba(255, 255, 255, 0.42) 96%, transparent), radial-gradient(circle at 50% 44%, var(--c) 62%, color-mix(in srgb, var(--c) 78%, #0a0832) 64%); animation: rec-bead calc(300ms * var(--motion-scale)) calc(var(--i) * 55ms * var(--motion-scale)) cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
+.rec-steps .end i { --c: #c9cdf2; transform: scale(1.34); }
+.rec-steps .end.sig i { --c: #ff5f97; } .rec-steps .end.good i { --c: #4fe0ab; } .rec-steps .end.gold i { --c: #ffd23f; } .rec-steps .end:is(.warn, .bad) i { --c: #ff7b5a; }
+.rec-steps .done { color: var(--tx-2); } .rec-steps .end { color: var(--tx-1); font-weight: 500; }
+.rec-steps small { font-size: 13px; font-weight: 400; color: var(--tx-2); }
+@keyframes rec-bead { from { transform: scale(0); } }
+
+/* ── 数字 ── */
+.rec-nums { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 26px; margin: clamp(10px, 3cqh, 30px) 8px 0 0; }
+.rec-nums dt, .rec-seeds dt { font-size: 14px; line-height: 1.5; color: var(--tx-3); }
+.rec-nums dd { margin: 0; font-size: clamp(28px, 6cqw, 50px); font-weight: 500; line-height: 1.15; letter-spacing: -0.015em; white-space: nowrap; }
+.rec-nums small { margin-left: 5px; font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--tx-2); }
+.rec-nums .took dd { font-size: clamp(20px, 3.8cqw, 32px); line-height: clamp(32px, 6.9cqw, 57px); letter-spacing: 0; }
+.rec-seeds { display: flex; flex-wrap: wrap; gap: 6px 36px; margin: clamp(10px, 2.6cqh, 24px) 0 0; }
+.rec-seeds dd { margin: 0; font-size: clamp(19px, 3.5cqw, 29px); font-weight: 500; line-height: 1.4; }
+.rec-seeds dd .seed { margin-left: -2px; }
+.rec-body .callout { margin: 16px 0 0; }
+
+/* ── 停机证据与经过 ── */
+.rec-body h2 { margin: 0; font-size: 19px; font-weight: 500; line-height: 1.5; }
+.rec-report, .rec-past { margin-top: clamp(16px, 3.6cqh, 34px); }
+.rec-report p { margin: 2px 0 8px; font-size: 15px; line-height: 1.6; color: var(--tx-2); overflow-wrap: anywhere; }
+.rec-report dl { display: flex; flex-wrap: wrap; gap: 6px 34px; margin: 0; }
+.rec-report dt { font-size: 13.5px; color: var(--tx-3); } .rec-report dd { margin: 0; font-size: 15.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.rec-report .row { gap: 8px; margin-top: 12px; } .rec-report .btn { height: 34px; padding: 0 16px; font-size: 14px; }
+.rec-past .tl { max-height: none; margin-top: 4px; padding: 0; overflow: visible; }
+.rec-past .tl li { grid-template-columns: 66px 14px minmax(0, 1fr); gap: 8px; padding: 5px 0; font-size: 15px; line-height: 1.55; }
+.rec-past .tl time { padding-top: 1px; font-family: inherit; font-size: 14px; font-variant-numeric: tabular-nums; }
+.rec-past .tl .bul { width: 9px; height: 9px; margin-top: 8px; }
+
+/* ── 候选 ── */
+.rec-snap { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-height: 32px; font-size: 14px; color: var(--tx-2); }
+.rec-snap .btn { height: 28px; padding: 0 2px; font-size: 14px; white-space: nowrap; } .rec-snap .btn[aria-pressed='true'] { color: var(--tx-1); }
+.rec .sh-bar .sel { flex: 0 1 auto; min-width: 0; height: 32px; font-size: 14px; }
+.rec-tags > span + span { margin-left: 10px; }
+
+/* ── 右栏：一轮一颗，串在一根线上 ── */
+.rec-filter { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 42px; padding: 0 12px 0 8px; font-size: 14px; color: var(--tx-3); }
+.rec-filter .seg { height: 34px; } .rec-filter .seg button { height: 28px; padding: 0 14px; font-size: 14px; }
+.rec-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 0 6px; }
+.dk-side:has(> .rec-list) { flex: 1; overflow: hidden; }
+.rec-list h3 { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; gap: 10px; margin: 0; padding: 8px 12px 6px; background: var(--base); font-size: 15px; font-weight: 500; }
+.rec-list h3 small { font-size: 13.5px; font-weight: 400; color: var(--tx-3); }
+.rec-string { position: relative; }
+.rec-string::before { content: ''; position: absolute; left: 25px; top: 20px; bottom: 20px; width: 5px; border-radius: 3px; background: var(--bead-off); }
+.rec-round { position: relative; display: grid; grid-template-columns: 31px minmax(0, 1fr) auto auto; align-items: center; gap: 0 12px; width: 100%; height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--tx-1); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+.rec-round:hover { background: var(--lift); } .rec-round.on { background: var(--lift-2); }
+.rec-round:focus-visible { outline: 2px solid var(--sig-line); outline-offset: -2px; }
+.rec-round i { --top: var(--bead-past); display: grid; place-items: center; width: 31px; height: 31px; padding-bottom: 9px; border-radius: 50%; background: linear-gradient(var(--top) 66%, #221a42 66% 75%, var(--ball-low) 75%); color: #221a42; font-style: normal; font-size: 14px; font-weight: 500; }
+.rec-round i[data-long] { font-size: 11px; }
+.rec-round.sig i { --top: #ff5f97; } .rec-round.good i { --top: #4fe0ab; } .rec-round.gold i { --top: #ffd23f; } .rec-round:is(.warn, .bad) i { --top: #ff7b5a; }
+.rec-round :is(small, time) { font-size: 14px; color: var(--tx-3); }
+.rec-none { margin: 0; padding: 18px 12px; font-size: 15px; color: var(--tx-3); }
+.rec-ask { margin: 0 0 8px; font-size: 15px; line-height: 1.7; } .rec-ask.dim { font-size: 14px; }
+
+/* ── 尚无记录 ── */
+.rec-thread { position: relative; display: flex; gap: 14px; }
+.rec-thread::before { content: ''; position: absolute; left: 10px; right: 10px; top: 50%; height: 4px; margin-top: -2px; background: var(--bead-off); }
+.rec-thread i { position: relative; width: 26px; height: 26px; border-radius: 50%; background: var(--bead-off); box-shadow: inset 0 -3px color-mix(in srgb, var(--bead-off) 78%, #0a0832); }
+
+@media (max-height: 640px) { .rec-steps li { min-height: 62px; font-size: 13.5px; } .rec-round { height: 38px; font-size: 15px; } .rec-round i { width: 27px; height: 27px; padding-bottom: 8px; font-size: 13px; } .rec-string::before { left: 23px; } }
+@container desk (max-width: 560px) { .rec-steps li { font-size: 13px; } .rec-steps small { font-size: 12.5px; } .rec-snap { gap: 2px 10px; font-size: 13px; } .rec-snap .btn { font-size: 13px; } }

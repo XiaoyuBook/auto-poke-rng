@@ -141,8 +141,8 @@ fn manual_capture_and_probe_share_pixel_boundaries() {
         (48, 48, 16, 16, ""),
         (48, 48, 15, 16, "宽度"),
         (48, 48, 16, 15, "高度"),
-        (49, 48, 16, 16, "当前视频画面"),
-        (48, 49, 16, 16, "当前视频画面"),
+        (49, 48, 16, 16, "当前画面"),
+        (48, 49, 16, 16, "当前画面"),
     ] {
         let mut capture = replay.capture(BlinkEntryMode::ManualOrConfigTest, None, 10);
         capture.template = &template;

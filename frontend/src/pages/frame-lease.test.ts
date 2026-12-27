@@ -5,6 +5,7 @@ import { mountSurface } from '../desktop/tests/surface';
 import { editSession, startLivePreview } from '../desktop/live-preview';
 import { emptyLabel } from '../lib/labels';
 import { connectBackend, getState, navigate, setState } from '../store';
+import { setSideSlot } from '../ui/handoff';
 import { LabelPage } from './LabelEditor';
 import { OcrPage } from './Tools';
 
@@ -146,6 +147,8 @@ async function editor(page: 'ocr' | 'label', method = 1, uniqueSessions = false)
   setState(s => ({ connected: true, nav: { page, seq: 1 }, devices: { ...s.devices, video: source },
     frame: { ...frame(100), frameSequence: '100' } }));
   let stop: (() => void) | undefined;
+  // 主按钮和状态都在右栏。测试里外壳就是根容器，右栏也挂在这里，事件才走同一条委托。
+  setSideSlot(document.querySelector<HTMLElement>('.shell'));
   await act(async () => {
     stop = startLivePreview(page, source);
     root.render(createElement(page === 'ocr' ? OcrPage : LabelPage));
@@ -171,6 +174,7 @@ async function editor(page: 'ocr' | 'label', method = 1, uniqueSessions = false)
   const leave = () => act(async () => { stop?.(); root.render(null); });
   const close = async () => {
     await act(async () => { finish(); stop?.(); root.unmount(); });
+    setSideSlot(null);
     stopBackend();
     setState(() => initial);
     vi.unstubAllGlobals();
@@ -207,7 +211,7 @@ it('SPEC-27：按钮与拖动共用一张图，取消手势后仍保留识别的
   try {
     await e.next(1);
     await e.pointer('pointerdown', 10);
-    const all = e.nodes.find(n => n.getAttribute('title') === '识别已保存的笔记框')!;
+    const all = e.nodes.find(n => n.getAttribute('data-tour') === 'ocr-go')!;
     await act(async () => e.dispatch(all, 'click'));
     expect(e.request).toHaveBeenCalledWith('ocr.testAll', { sourceId: '7', frameId: '1' });
     await e.pointer('pointercancel', 10);
@@ -449,7 +453,7 @@ it.each(['range', 'ocr107', 'busy'] as const)('搜图 %s 松手无截取请求�
   try {
     await e.next(1);
     if (mode === 'range') {
-      const range = e.nodes.find(n => n.getAttribute('title') === '只在这个范围内寻找目标，范围越小越快越稳')!;
+      const range = e.nodes.find(n => n.getAttribute('title') === '仅在此范围内寻找目标，范围越小，匹配越快越稳')!;
       await act(async () => e.dispatch(range, 'click'));
     }
     if (mode === 'busy') {

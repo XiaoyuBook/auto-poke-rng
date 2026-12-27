@@ -148,7 +148,7 @@ try {
   await keys.getByTestId('target-group').first().click();
   await keys.locator('#hunt-sync-mode').selectOption('noSync');
   await keys.getByTestId('stage-done').click();
-  await keys.getByRole('button', { name: '队首普通精灵，双表' }).focus();
+  await keys.getByRole('button', { name: '队首为普通特性，双表查询' }).focus();
   await keys.keyboard.press('Enter');
   await keys.getByTestId('stage-target').waitFor();
   assert.equal(await focused(), '台面', '从队首打开时焦点也跟着上台');

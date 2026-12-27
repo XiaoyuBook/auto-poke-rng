@@ -179,67 +179,67 @@ function LogView({ initialRun, initialRound, initialSource }: { initialRun?: str
     }
   };
 
-  return <Modal title={<>完整日志 {query.runId && <span className="tag sig full-log-context" title={query.runId}>运行 {query.runId}{query.round !== undefined && ` · 第 ${query.round} 轮`}</span>}</>}
-    onClose={() => setUi({ modal: null })} width={860} height="82vh"
+  return <Modal title={<>完整日志{query.runId && <small className="full-log-context" title={query.runId}>运行 {query.runId}{query.round !== undefined && `，第 ${query.round} 轮`}</small>}</>}
+    onClose={() => setUi({ modal: null })} width={940} height="86vh" className="full-log"
     footer={<div className="row wrap full-log-footer">
-      <span className="dim" role="status">{showingQuery ? `${fmtInt(rows.length)} 条日志` : queryError ? '查询失败' : '正在查询…'}</span>
+      <span className="dim num" role="status">{showingQuery ? `共 ${fmtInt(rows.length)} 条` : queryError ? '查询失败' : '正在查询…'}</span>
+      {pageCount > 1 && <div className="sh-turn">
+        <button className="btn ghost icon" aria-label="最早一页" title="最早" disabled={safePage === 0} onClick={() => changePage(0)}><I.first s={17} /></button>
+        <button className="btn ghost icon" aria-label="上一页" title="上一页" disabled={safePage === 0} onClick={() => changePage(safePage - 1)}><I.chevron s={17} style={{ transform: 'scaleX(-1)' }} /></button>
+        <span className="num">{safePage + 1} / {pageCount}</span>
+        <button className="btn ghost icon" aria-label="下一页" title="下一页" disabled={safePage === pageCount - 1} onClick={() => changePage(safePage + 1)}><I.chevron s={17} /></button>
+        <button className="btn ghost icon" aria-label="最新一页" title="最新" disabled={safePage === pageCount - 1} onClick={() => changePage(pageCount - 1)}><I.last s={17} /></button>
+      </div>}
       <span className="sp" />
-      <button className="btn sm" disabled={!showingQuery || !rows.length || pending} onClick={() => void copyLogs()}><I.copy s={13} />复制筛选结果</button>
-      <button className="btn sm" disabled={!showingQuery || !rows.length || pending || activity.mode !== 'normal'} onClick={() => void exportLogs()}><I.download s={13} />导出筛选结果</button>
-      {exportId && (savingExport ? <span role="status">保存中</span> : <button className="btn sm" onClick={() => {
+      <button className="btn" disabled={!showingQuery || !rows.length || pending} onClick={() => void copyLogs()}><I.copy s={16} />复制筛选结果</button>
+      {exportId && (savingExport ? <span role="status">正在保存…</span> : <button className="btn" onClick={() => {
         void api().request('logs.cancelTransfer', { operationId: exportId }).catch((err: unknown) => setError(errorText(err)));
-      }}>取消准备</button>)}
+      }}>取消导出</button>)}
+      <button className="btn primary" disabled={!showingQuery || !rows.length || pending || activity.mode !== 'normal'} onClick={() => void exportLogs()}><I.download s={16} />导出筛选结果</button>
     </div>}>
-    <div className="full-log-body">
-      <div className="row wrap full-log-filters">
-        <label>来源<select className="sel sm" aria-label="日志来源" value={source} onChange={(event) => { setSource(event.target.value as LogSource | ''); setPage(0); }}>
+    <div className="full-log-body" data-tour="full-log">
+      <div className="full-log-filters">
+        <select className="sel" aria-label="日志来源" value={source} onChange={(event) => { setSource(event.target.value as LogSource | ''); setPage(0); }}>
           <option value="">全部来源</option>
           {Object.entries(SOURCES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select></label>
-        <label>级别<select className="sel sm" aria-label="日志级别" value={level} onChange={(event) => { setLevel(event.target.value as LogLevel); setPage(0); }}>
+        </select>
+        <select className="sel" aria-label="日志级别" value={level} onChange={(event) => { setLevel(event.target.value as LogLevel); setPage(0); }}>
           <option value="">全部级别</option>
           {Object.entries(LEVELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          <option value="warnAndError">警告和错误</option>
-        </select></label>
-        <label className="full-log-keyword">关键词<input className="inp sm" aria-label="日志关键词" placeholder="搜索日志关键词" value={q}
-          onChange={(event) => { setQ(event.target.value); setPage(0); }} /></label>
-        <label className="full-log-run">运行 ID<input className="inp sm mono" aria-label="日志运行 ID" placeholder="全部运行" value={runId}
-          onChange={(event) => { setRunId(event.target.value); setPage(0); }} /></label>
-        <label className="full-log-round">轮次<input className="inp sm" aria-label="日志轮次" inputMode="numeric" placeholder="全部" value={round}
-          onChange={(event) => { if (/^\d*$/.test(event.target.value)) { setRound(event.target.value); setPage(0); } }} /></label>
+          <option value="warnAndError">警告与错误</option>
+        </select>
+        <input className="inp full-log-keyword" aria-label="日志关键词" placeholder="关键词" value={q}
+          onChange={(event) => { setQ(event.target.value); setPage(0); }} />
+        <input className="inp num full-log-run" aria-label="日志运行 ID" placeholder="运行 ID" value={runId}
+          onChange={(event) => { setRunId(event.target.value); setPage(0); }} />
+        <input className="inp num full-log-round" aria-label="日志轮次" inputMode="numeric" placeholder="轮次" value={round}
+          onChange={(event) => { if (/^\d*$/.test(event.target.value)) { setRound(event.target.value); setPage(0); } }} />
       </div>
       <div className="row wrap full-log-tools">
-        <label className="chk"><input type="checkbox" checked={autoFollow} onChange={(event) => setFollow(event.target.checked)} />自动跟随</label>
+        <label className="chk"><input type="checkbox" checked={autoFollow} onChange={(event) => setFollow(event.target.checked)} />跟随最新</label>
         {isTauri && <>
-          <label className="chk" title="所有会话合计最多保留最近 8 段，另行保留旧版 session-*.jsonl 文件。">
+          <label className="chk" title="所有会话合计至多保留最近 8 段，另行保留旧版 session-*.jsonl 文件。">
             <input type="checkbox" checked={settings?.autoSave ?? false} disabled={!settings || savingSettings}
               onChange={(event) => void saveAuto(event.target.checked)} />自动保存（保留最近 8 段，每段 32 MiB）</label>
-          <button className="btn sm" title={settings?.logDirectory} onClick={() => {
+          <button className="btn link" title={settings?.logDirectory} onClick={() => {
             setError('');
             api().request('logs.openFolder', {}).catch((err: unknown) => setError(errorText(err)));
-          }}><I.folder s={13} />打开日志目录</button>
+          }}>打开日志目录</button>
         </>}
         <span className="sp" />
-        <button className="btn sm" onClick={resetSearch}>重置筛选</button>
-        {afterId !== undefined && <button className="btn sm" onClick={() => { setAfterId(undefined); setPage(0); }}>恢复显示</button>}
-        <button className="btn sm" disabled={pending} title="只清空当前窗口的显示" onClick={() => void clearView()}>清空视图</button>
+        <button className="btn link" disabled={!(runId || round || source || level || q)} onClick={resetSearch}>重置筛选</button>
+        {afterId !== undefined && <button className="btn link" onClick={() => { setAfterId(undefined); setPage(0); }}>恢复显示</button>}
+        <button className="btn link" disabled={pending} title="仅清空此窗口的显示，日志仍予保留" onClick={() => void clearView()}>清空显示</button>
       </div>
       {(error || queryError) && <div className="callout warn" role="alert">{error || queryError}</div>}
       {(settings?.writeError || settings?.error) && <div className="callout warn" role="alert">
-        {settings.writeError ?? settings.error}<button className="btn xs" disabled={savingSettings} onClick={() => void saveAuto(true)}>恢复自动保存</button>
+        {settings.writeError ?? settings.error}<button className="btn sm" disabled={savingSettings} onClick={() => void saveAuto(true)}>恢复自动保存</button>
       </div>}
       {settings?.retentionWarning && <div className="callout warn" role="status">{settings.retentionWarning}{settings.autoSave && '。当日日志仍正常写入。'}</div>}
-      <div className="tbl-wrap full-log-list" ref={list} data-testid="log-modal-list">
+      <div className="full-log-list" ref={list} data-testid="log-modal-list">
         {visible.map((entry) => <FullLogLine key={entry.id} entry={entry} />)}
-        {showingQuery && !visible.length && <div className="empty">{afterId !== undefined ? '没有符合条件的新日志' : '没有符合条件的日志'}</div>}
+        {showingQuery && !visible.length && <div className="empty">{afterId !== undefined ? '尚无符合条件的新日志' : '没有符合条件的日志'}</div>}
       </div>
-      {pageCount > 1 && <div className="pager">
-        <button className="btn xs" disabled={safePage === 0} onClick={() => changePage(0)}>最早</button>
-        <button className="btn xs" disabled={safePage === 0} onClick={() => changePage(safePage - 1)}>上一页</button>
-        <span className="num">{safePage + 1} / {pageCount}</span>
-        <button className="btn xs" disabled={safePage === pageCount - 1} onClick={() => changePage(safePage + 1)}>下一页</button>
-        <button className="btn xs" disabled={safePage === pageCount - 1} onClick={() => changePage(pageCount - 1)}>最新</button>
-      </div>}
     </div>
   </Modal>;
 }
@@ -249,10 +249,11 @@ function FullLogLine({ entry }: { entry: LogEntry }) {
   const source = SOURCES[entry.source] ?? entry.source;
   return <div className={`log-li ${entry.level}`}>
     <time dateTime={new Date(entry.ts).toISOString()}>{timestamp}</time>
-    <span className="src">{LEVELS[entry.level] ?? entry.level} · {source}</span>
+    <span className="lv">{LEVELS[entry.level] ?? entry.level}</span>
+    <span className="src">{source}</span>
     <span className="txt">
-      {entry.runId && <span className="dim mono">[{entry.runId}{entry.round !== undefined && ` #${entry.round}`}] </span>}
       <span>{entry.text}</span>
+      {entry.runId && <span className="dim num" title={`运行 ${entry.runId}`}>{entry.round !== undefined ? `第 ${entry.round} 轮` : entry.runId}</span>}
     </span>
   </div>;
 }

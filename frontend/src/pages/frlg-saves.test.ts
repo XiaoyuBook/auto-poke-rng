@@ -29,7 +29,7 @@ describe('火红叶绿存档：游戏键与校验', () => {
     }
     expect([...keys].sort()).toEqual([...GAMES].sort());
     expect(frlgGameParts('emerald')).toBeNull();
-    expect(frlgGameLabel('lg_jpn_nx2')).toBe('叶绿 · 日文 · Switch 2');
+    expect(frlgGameLabel('lg_jpn_nx2')).toBe('叶绿日文版，Switch 2');
   });
 
   // 与 Rust `frlg_saves_replace_whole_list_and_reject_invalid_without_writing` 使用同一组反例，两端结论一致。
@@ -73,7 +73,7 @@ describe('火红叶绿存档：游戏键与校验', () => {
       expect(new Set(list.saves.map((s) => s.name)).size).toBe(list.saves.length);
       expect(frlgSavesError(list, GAMES)).toBeNull();
     }
-    expect(frlgSavesError({ ...list, saves: [...list.saves, newFrlgSave(list)] }, GAMES)).toContain('1–20');
+    expect(frlgSavesError({ ...list, saves: [...list.saves, newFrlgSave(list)] }, GAMES)).toContain('1 至 20');
   });
 });
 
