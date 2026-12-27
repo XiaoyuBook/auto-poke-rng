@@ -95,7 +95,7 @@ impl Prepared {
     pub(super) fn bind(self, dir: &Path, mode: Mode) -> (Calibration, FrlgRunHooks) {
         let init = init::Initialization::from_images(
             dir.to_owned(),
-            u8::from(self.plan.tv()),
+            self.plan.shortcut(),
             self.plan.mode,
             self.templates,
             self.debug,
@@ -881,21 +881,33 @@ fn play_target(
     interrupt: Interrupt,
     target: impl FnOnce(&mut super::PlanSummary),
 ) -> super::sim::game::World {
-    use super::sim::{self, game};
-    let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
-    options.clock = Some(Arc::new(sim::SimClock));
-    let gateway = CoreGateway::new(options).unwrap();
     let mut summary = super::sample_summary();
     summary.game = "fr_nx2".into();
     summary.seed = case.seed.into();
     summary.seed_mode = case.seed_mode;
     summary.advances = case.advances;
     target(&mut summary);
+    let plan = Plan::new(&summary, &Default::default()).unwrap();
+    play_plan(dir, case, plan, interrupt)
+}
+
+// 同 play_target，方案由调用方给出，用来跑还不能运行的路线。
+#[cfg(test)]
+fn play_plan(
+    dir: &Path,
+    case: super::sim::game::Case,
+    plan: Plan,
+    interrupt: Interrupt,
+) -> super::sim::game::World {
+    use super::sim::{self, game};
+    let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
+    options.clock = Some(Arc::new(sim::SimClock));
+    let gateway = CoreGateway::new(options).unwrap();
     let job = Calibration {
         reader: Reader::default(),
         dir: dir.to_owned(),
         job: Job {
-            plan: Plan::new(&summary, &Default::default()).unwrap(),
+            plan,
             record: case.record,
             debug: case.debug,
             tsv: case.tsv,
@@ -909,8 +921,10 @@ fn play_target(
     let token = cancel.token();
     let guard = || Ok(());
     let mut gate = RunGate::new(&token, &guard);
+    let route = job.job.plan.route();
+    let (_, location) = route.target.place();
     let plan = json!({"targetSpecies":job.job.plan.target_species, "targetSeed":case.seed,
-        "advances":case.advances, "game":summary.game, "location":summary.location});
+        "advances":case.advances, "game":route.game, "location":location});
     gate.trace = Some(super::diagnostics::Trace::new(dir.to_owned(), plan));
     let mut sink = sim::Pad::default();
     let mut pad = super::diagnostics::TracedPad {
@@ -983,6 +997,76 @@ fn flow_matches_the_recorded_baseline() {
     }
 }
 
+// SPEC-FRLG：连续三轮无解要留存三轮的读数。中间夹着任意多次没咬钩的作废，也不能把它们挤掉，
+// 作废的轮次本身不建目录、不写结果。
+#[test]
+fn voided_rounds_never_push_out_the_recorded_ones() {
+    use super::sim::game::{self, Bite};
+    let dir = tempfile::tempdir().unwrap();
+    let mut case = game::cases()
+        .into_iter()
+        .find(|case| case.name == "three_misses")
+        .unwrap();
+    let route = frlg_automation::flow::ROUTES
+        .iter()
+        .find(|route| route.target.place() == ("SuperRod", Some("Cerulean Cave 1F")))
+        .unwrap();
+    // 等级和能力都合法、但各层窗口里都没有的一只，流程因此反查无解。
+    let area = frlg_rng::data::encounter("Cerulean Cave 1F", "SuperRod", "fr_nx2").unwrap();
+    let slot = area.slots.iter().max_by_key(|slot| slot.max_level).unwrap();
+    let base = frlg_rng::data::personal(slot.species, Some("fr_nx2")).stats;
+    let mon = &mut case.setup.encounters[0];
+    (mon.species, mon.level, mon.nature, mon.gender) = (slot.species, slot.max_level, 0, 0);
+    mon.stats = std::array::from_fn(|i| {
+        frlg_rng::stats::stat_value(i, base[i], 31, 0, slot.max_level, Some(0))
+    });
+    let mut summary = super::sample_summary();
+    summary.game = "fr_nx2".into();
+    summary.category = "SuperRod".into();
+    summary.species_id = slot.species;
+    summary.seed = case.seed.into();
+    summary.seed_mode = case.seed_mode;
+    summary.advances = case.advances;
+    let void = [Bite::Nothing(6000), Bite::Never];
+    case.setup.bites = vec![Bite::Hooked(6000)];
+    for _ in 0..3 {
+        case.setup.bites.extend(void.repeat(4));
+        case.setup.bites.push(Bite::Hooked(6000));
+    }
+    let plan = Plan::for_route(route, &summary).unwrap();
+    // 认不出咬钩时会一直作废，到这一刻强行停止，用例才会失败而不是卡住。
+    let world = play_plan(dir.path(), case, plan, Interrupt::Stop(20_000_000));
+    let (_, end) = world.trace.last().unwrap();
+    assert!(end.contains("连续三轮反查无解"), "{end}");
+    let voids = world
+        .trace
+        .iter()
+        .filter(|(_, text)| text.contains("轮作废，"));
+    assert_eq!(voids.count(), 24);
+    for (round, folder) in [(1, ""), (2, "rounds/2"), (3, "rounds/3")] {
+        let saved = fs::read(dir.path().join(folder).join("result.json")).unwrap();
+        let saved: Value = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(
+            (&saved["round"], &saved["consecutiveMisses"]),
+            (&json!(round), &json!(round))
+        );
+        // 每次重来都重新记录按键，导出的一轮只有最后一次抛竿，不含前面作废的 8 次。
+        let keys = dir.path().join(folder).join(format!("keys-{round}.json"));
+        let keys: Value = serde_json::from_slice(&fs::read(keys).unwrap()).unwrap();
+        let count = |key: &str| {
+            let rows = keys["keys"].as_array().unwrap().iter();
+            rows.filter(|row| row["key"] == key && row["pressed"] == true)
+                .count()
+        };
+        assert_eq!(count("Y"), 1, "{round}");
+        assert_eq!(keys["result"]["round"], round);
+        assert!(keys["timing"].is_object());
+        // 导出的脚本据此写明从哪个画面开始。
+        assert_eq!(keys["retried"], true);
+    }
+    assert_eq!(fs::read_dir(dir.path().join("rounds")).unwrap().count(), 2);
+}
+
 // #39：领取类整条流程经过真实网关。普通个体照常写结果，出闪后不按截图键，没领到时不反查。
 #[test]
 fn a_gift_runs_through_the_gateway() {
@@ -1037,7 +1121,10 @@ fn a_gift_runs_through_the_gateway() {
         if ordinary {
             let saved = fs::read(dir.path().join("result.json")).unwrap();
             let saved: Value = serde_json::from_slice(&saved).unwrap();
-            assert_eq!((&saved["species"], &saved["level"]), (&json!(133), &json!(25)));
+            assert_eq!(
+                (&saved["species"], &saved["level"]),
+                (&json!(133), &json!(25))
+            );
             assert_eq!(saved["encounterNameMs"], Value::Null);
         }
     }

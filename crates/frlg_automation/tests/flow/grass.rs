@@ -227,8 +227,8 @@ pub(super) struct Wild {
     level: u8,
     nature: u8,
     gender: u8,
-    pid: u32,
-    ivs: Ivs,
+    pub(super) pid: u32,
+    pub(super) ivs: Ivs,
 }
 
 /// `method` 为 1、2 或 4，区别在两个个体值字的取法。
@@ -241,10 +241,7 @@ pub(super) fn wild(
     let game = route.game;
     let (category, _) = route.target.place();
     let area = data::encounter(location, category, game).unwrap();
-    let kind = match category {
-        "Surfing" => EncounterType::Surfing,
-        _ => EncounterType::Grass,
-    };
+    let kind = EncounterType::from_name(category);
     let mut state = lcrng::jump(u32::from(seed), advances);
     let mut next = || u32::from(lcrng::next_u16(&mut state));
     let slot = &area.slots[encounter_slot(next(), kind)];

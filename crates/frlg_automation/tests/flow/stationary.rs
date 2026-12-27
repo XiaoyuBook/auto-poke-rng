@@ -240,7 +240,9 @@ fn the_table_has_every_target_with_its_own_values() {
             (row.version, row.category, row.species, row.level)
         );
         assert_eq!(route.offset, row.offset, "{species}");
-        let Tv::Registered { offset } = route.tv;
+        let Tv::Registered { offset } = route.tv else {
+            panic!("定点的电视应登记到 Y");
+        };
         assert_eq!(offset, row.tv, "{species}");
         let up = species == HO_OH;
         assert_eq!(route.trigger, if up { Key::Up } else { Key::A });

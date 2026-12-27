@@ -381,6 +381,14 @@ fn leaf_green_places_are_refused_before_the_first_key() {
     refuses_places_without_a_standing("lg_nx2", "Surfing", 45);
 }
 
+/// Issue #45 / R.5：叶绿的三种钓竿同样在第一次按键之前拒绝。
+#[test]
+fn leaf_green_fishing_places_are_refused_before_the_first_key() {
+    for category in ["OldRod", "GoodRod", "SuperRod"] {
+        refuses_places_without_a_standing("lg_nx2", category, 45);
+    }
+}
+
 /// Issue #45 / R.5：叶绿的定点两个入口给出同一原因。目标只属于另一个版本时，搜索和启动都拒绝。
 /// 全程不写手柄，也不建运行目录。
 #[test]
@@ -504,6 +512,51 @@ fn refuses_places_without_a_standing(game: &str, category: &str, count: usize) {
         refused += 1;
     }
     assert_eq!(refused, count);
+    assert_eq!(presses(), before, "被拒的启动不能写手柄");
+    assert!(!dir.0.join("frlg").join("native-runs").exists());
+    core.shutdown_drain().unwrap();
+}
+
+/// Issue #41 / R.5：三种钓竿的站位都没有实机确认，资格检查和启动都在第一次按键之前以同一原因拒绝。
+#[test]
+fn fishing_places_without_a_standing_are_refused_before_the_first_key() {
+    let dir = Temp::new();
+    let core = gateway_with_easycon(&dir);
+    request(
+        &core,
+        "devices.connectVideo",
+        json!({"api":"auto", "device":SYNTHETIC_VIDEO_ID}),
+    );
+    let presses = || request(&core, "logs.query", json!({"sources":["easycon"]}));
+    let before = presses();
+    let options = request(&core, "frlg.options", json!({}));
+    let mut refused = 0;
+    for row in options["wild"]["fr"].as_array().unwrap() {
+        let location = row["location"].as_str().unwrap();
+        let category = row["category"].as_str().unwrap();
+        if !category.ends_with("Rod") || location.starts_with("Safari Zone") {
+            continue;
+        }
+        let species = row["species"][0].as_u64().unwrap() as usize;
+        let mut wanted = golbat();
+        wanted["game"] = json!("fr_nx2");
+        wanted["category"] = json!(category);
+        wanted["location"] = json!(location);
+        wanted["pokemon"] = options["species"][species].clone();
+        let plan = request(&core, "frlg.plan", json!({"request": wanted}));
+        let run = json!({"request": wanted, "planId": plan["planId"]});
+        assert_eq!(
+            request(&core, "frlg.eligibility", run.clone()),
+            json!({"canRun": false, "code": "PROJECT_FAILED", "reason": "待实机确认站位"}),
+            "{category} {location}"
+        );
+        let error = core.request("frlg.run", run).expect_err(location);
+        let wire = serde_json::to_value(&error).unwrap();
+        assert_eq!(wire["code"], "PROJECT_FAILED", "{location} {wire}");
+        assert_eq!(wire["message"], "待实机确认站位", "{location}");
+        refused += 1;
+    }
+    assert_eq!(refused, 135);
     assert_eq!(presses(), before, "被拒的启动不能写手柄");
     assert!(!dir.0.join("frlg").join("native-runs").exists());
     core.shutdown_drain().unwrap();

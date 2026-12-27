@@ -81,6 +81,7 @@ it.each([
   ['fr_nx2', 'Grass', 'Cerulean Cave 1F', null], ['fr_nx2', 'Grass', 'Route 1', '待实机确认站位'], ['fr_nx2', 'Surfing', 'Cerulean Cave 1F', '待实机确认站位'],
   // #45：叶绿连华蓝洞窟 1F 也不能运行。
   ['lg_nx2', 'Grass', 'Cerulean Cave 1F', '缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位'],
+  ['lg_nx2', 'SuperRod', 'Cerulean Cave 1F', '缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位'],
   ['lg_nx2', 'Surfing', 'Cerulean Cave 1F', '缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位'],
 ])('样例资格检查：%s %s %s', async (game, category, location, reason) => {
   // 测试环境没有样例帧，走图片加载失败的就绪路径。
