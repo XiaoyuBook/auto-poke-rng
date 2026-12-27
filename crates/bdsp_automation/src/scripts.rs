@@ -558,3 +558,6 @@ impl GamepadSink for GuardedGamepad<'_, '_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

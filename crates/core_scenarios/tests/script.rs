@@ -925,3 +925,138 @@ fn archive_raw_image_scores_drive_both_ecs_button_branches() {
         .collect();
     assert_eq!(buttons, [vec![SwitchButton::A], vec![SwitchButton::B]]);
 }
+
+/// 编辑器脚本回放的一步。时钟只在 `To` 推进，每次推进前先等脚本停在已知的等待上。
+#[derive(Clone, Copy, Debug)]
+enum Step {
+    /// 等到脚本在指定行剩余指定毫秒，参数为行号和剩余毫秒。
+    Waiting(u64, u64),
+    /// 把虚拟时钟推进到指定毫秒。
+    To(u64),
+    Pause,
+    /// 暂停的归中写不出去，脚本直接结束。
+    PauseFails,
+    /// 以给定文本恢复，参数为文本和是否应被接受。
+    Resume(&'static str, bool),
+    Stop,
+    /// 断开伊机控。
+    Disconnect,
+    /// 下一次串口写入失败。
+    FailWrite,
+}
+
+/// 报文写成“按键+摇杆”，中立为 `-`。
+fn keys_of(report: &SwitchReport) -> String {
+    let mut parts: Vec<_> = report.buttons.iter().map(|b| format!("{b:?}")).collect();
+    if report.hat != HatDir::Center {
+        parts.push(format!("{:?}", report.hat));
+    }
+    if report.left_stick != SwitchReport::NEUTRAL.left_stick {
+        parts.push(format!(
+            "LS({},{})",
+            report.left_stick.x, report.left_stick.y
+        ));
+    }
+    if parts.is_empty() {
+        "-".into()
+    } else {
+        parts.join("+")
+    }
+}
+
+/// 返回“毫秒 报文”序列、去重后的状态序列（状态:行:剩余等待）和最后的错误文字。
+fn replay_editor(text: &str, steps: &[Step]) -> (String, String, String) {
+    let replay = Replay::new(None);
+    let keys = Arc::new(std::sync::Mutex::new(Vec::new()));
+    replay.serial.observe_reports({
+        let (clock, keys) = (replay.clock.clone(), keys.clone());
+        move |report| {
+            let line = format!("{} {}", clock.now_ms(), keys_of(report));
+            keys.lock().unwrap().push(line);
+        }
+    });
+    let all = replay.core.subscribe_events();
+    let rx = replay.core.subscribe_events();
+    replay.start_script(text);
+    for step in steps {
+        match *step {
+            Step::Waiting(line, left) => {
+                script_state(&rx, |s| {
+                    s["status"] == "running" && s["line"] == line && s["waitLeftMs"] == left
+                });
+            }
+            Step::To(ms) => assert!(replay.clock.advance_to(ms)),
+            Step::Pause => {
+                replay.request("scripts.pause", Value::Null);
+                script_state(&rx, |s| s["status"] == "paused");
+            }
+            Step::PauseFails => drop(replay.request("scripts.pause", Value::Null)),
+            Step::Resume(text, ok) => assert_eq!(
+                replay.request("scripts.resume", json!({"text":text}))["ok"],
+                ok
+            ),
+            Step::Stop => drop(replay.request("scripts.stop", Value::Null)),
+            Step::Disconnect => {
+                replay.request("devices.disconnectEasyCon", Value::Null);
+            }
+            Step::FailWrite => replay.serial.fail_next_write(std::io::Error::other("拔线")),
+        }
+    }
+    idle(&rx);
+    assert!(!replay.core.controller_port().output().lease_active);
+    let mut states = Vec::new();
+    let mut error = String::new();
+    for event in all.try_iter().filter(|e| e.event["type"] == "script.state") {
+        let state = &event.event["state"];
+        let line = format!(
+            "{}:{}:{}",
+            state["status"].as_str().unwrap(),
+            state["line"].as_u64().map_or("-".into(), |n| n.to_string()),
+            state["waitLeftMs"]
+                .as_u64()
+                .map_or("-".into(), |n| n.to_string())
+        );
+        // 发布时重新读钟：时钟恰在轮询与发布之间推进时会多出一条剩余 0 毫秒的状态，与循环行为无关。
+        if states.last() != Some(&line) && state["waitLeftMs"] != 0 {
+            states.push(line);
+        }
+        error = state["error"]["message"].as_str().unwrap_or("").to_owned();
+    }
+    let keys = keys.lock().unwrap().join(", ");
+    (keys, states.join(" "), error)
+}
+
+const EDITOR_HOLD: &str = "A DOWN\nWAIT 100\nB 50\nA UP\nX 30";
+
+#[test]
+fn spec_lock_editor_script_loop_keeps_keys_times_and_states() {
+    use Step::*;
+    // 每行：名称、脚本、步骤、报文、界面状态、错误。逐条语句发布的状态同时固定了每次轮询只执行一条。
+    #[rustfmt::skip]
+    let cases: &[(&str, &str, &[Step], &str, &str, &str)] = &[
+        ("正常", EDITOR_HOLD, &[Waiting(2, 100), To(100), Waiting(3, 50), To(150), Waiting(5, 30), To(180)], "0 -, 0 A, 100 B+A, 150 A, 150 -, 150 X, 180 -", "running:-:- running:1:- running:2:- running:2:100 running:3:- running:3:50 running:4:- running:5:- running:5:30 idle:-:-", ""),
+        ("推迟到点", EDITOR_HOLD, &[Waiting(2, 100), To(130), Waiting(3, 50), To(185), Waiting(5, 30), To(215)], "0 -, 0 A, 130 B+A, 185 A, 185 -, 185 X, 215 -", "running:-:- running:1:- running:2:- running:2:100 running:3:- running:3:50 running:4:- running:5:- running:5:30 idle:-:-", ""),
+        ("组合与摇杆", "LS UP\nWAIT 15\nUP DOWN\nRIGHT DOWN\nWAIT 7\nUP UP\nLS RESET\nWAIT 3\nRIGHT UP", &[Waiting(2, 15), To(15), Waiting(5, 7), To(22), Waiting(8, 3), To(25)], "0 -, 0 LS(128,0), 15 Up+LS(128,0), 15 UpRight+LS(128,0), 22 Right+LS(128,0), 22 Right, 25 -", "running:-:- running:1:- running:2:- running:2:15 running:3:- running:4:- running:5:- running:5:7 running:6:- running:7:- running:8:- running:8:3 running:9:- idle:-:-", ""),
+        ("无等待循环", "FOR 3\n$a = $a + 1\nNEXT\nA 10\nB 10", &[Waiting(4, 10), To(10), Waiting(5, 10), To(20)], "0 -, 0 A, 10 -, 10 B, 20 -", "running:-:- running:1:- running:2:- running:1:- running:2:- running:1:- running:2:- running:1:- running:4:- running:4:10 running:5:- running:5:10 idle:-:-", ""),
+        ("等待中停止", EDITOR_HOLD, &[Waiting(2, 100), To(40), Waiting(2, 60), Stop], "0 -, 0 A, 40 -", "running:-:- running:1:- running:2:- running:2:100 running:2:60 stopping:2:60 idle:-:-", ""),
+        ("首键前停止", "WAIT 20\nA 50", &[Waiting(1, 20), To(10), Waiting(1, 10), Stop], "0 -", "running:-:- running:1:- running:1:20 running:1:10 stopping:1:10 idle:-:-", ""),
+        ("暂停后停止", EDITOR_HOLD, &[Waiting(2, 100), To(40), Waiting(2, 60), Pause, To(500), Stop], "0 -, 0 A, 40 -", "running:-:- running:1:- running:2:- running:2:100 running:2:60 pausing:2:60 paused:2:60 stopping:2:60 idle:-:-", ""),
+        ("暂停再恢复", EDITOR_HOLD, &[Waiting(2, 100), To(40), Waiting(2, 60), Pause, To(500), Resume(EDITOR_HOLD, true), Waiting(2, 60), To(560), Waiting(3, 50), To(610), Waiting(5, 30), To(640)], "0 -, 0 A, 40 -, 500 A, 560 B+A, 610 A, 610 -, 610 X, 640 -", "running:-:- running:1:- running:2:- running:2:100 running:2:60 pausing:2:60 paused:2:60 running:2:60 running:3:- running:3:50 running:4:- running:5:- running:5:30 idle:-:-", ""),
+        ("首键前暂停", "WAIT 20\nA 50", &[Waiting(1, 20), To(5), Waiting(1, 15), Pause, To(100), Resume("WAIT 20\nA 10", true), Waiting(1, 15), To(115), Waiting(2, 10), To(125)], "0 -, 115 A, 125 -", "running:-:- running:1:- running:1:20 running:1:15 pausing:1:15 paused:1:15 running:1:15 running:2:- running:2:10 idle:-:-", ""),
+        ("热改被拒后仍可恢复", EDITOR_HOLD, &[Waiting(2, 100), To(40), Waiting(2, 60), Pause, Resume("Y DOWN\nWAIT 100", false), Resume("A DOWN\nWAIT 100\nA UP", true), Waiting(2, 60), To(100)], "0 -, 0 A, 40 -, 40 A, 100 -", "running:-:- running:1:- running:2:- running:2:100 running:2:60 pausing:2:60 paused:2:60 running:2:60 running:3:- idle:-:-", ""),
+        ("等待后写入失败", EDITOR_HOLD, &[Waiting(2, 100), FailWrite, To(100)], "0 -, 0 A", "running:-:- running:1:- running:2:- running:2:100 running:3:- error:3:-", "场景 回放.ecs:3: 手柄指令未能写入（拔线）；释放失败：伊机控已断开或更换"),
+        ("首键写入失败", "WAIT 20\nA 50", &[Waiting(1, 20), FailWrite, To(20)], "0 -", "running:-:- running:1:- running:1:20 running:2:- error:2:-", "场景 回放.ecs:2: 手柄指令未能写入（拔线）；释放失败：伊机控已断开或更换"),
+        ("暂停归中失败", EDITOR_HOLD, &[Waiting(2, 100), FailWrite, PauseFails], "0 -, 0 A", "running:-:- running:1:- running:2:- running:2:100 pausing:2:100 error:2:-", "场景 回放.ecs:2: 手柄指令未能写入（拔线）；释放失败：伊机控已断开或更换"),
+        ("恢复写入失败", EDITOR_HOLD, &[Waiting(2, 100), To(40), Waiting(2, 60), Pause, FailWrite, Resume(EDITOR_HOLD, false)], "0 -, 0 A, 40 -", "running:-:- running:1:- running:2:- running:2:100 running:2:60 pausing:2:60 paused:2:60 error:2:-", "场景 回放.ecs:2: 手柄指令未能写入（拔线）；释放失败：伊机控已断开或更换"),
+        ("等待中断开", EDITOR_HOLD, &[Waiting(2, 100), To(40), Waiting(2, 60), Disconnect], "0 -, 0 A, 40 -", "running:-:- running:1:- running:2:- running:2:100 running:2:60 error:2:-", "场景 回放.ecs:2: 伊机控已断开或更换"),
+        ("运行时报错", "A DOWN\nWAIT 10\n$b = 0\n$a = 1 / $b\nB DOWN", &[Waiting(2, 10), To(10)], "0 -, 0 A, 10 -", "running:-:- running:1:- running:2:- running:2:10 running:3:- running:4:- error:4:-", "场景 回放.ecs:4: 除数不能为 0"),
+    ];
+    for &(name, text, steps, keys, states, error) in cases {
+        let actual = replay_editor(text, steps);
+        assert_eq!(
+            (actual.0.as_str(), actual.1.as_str(), actual.2.as_str()),
+            (keys, states, error),
+            "{name}"
+        );
+    }
+}
