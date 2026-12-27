@@ -73,13 +73,46 @@ $frlgScriptExportAllowlist = @(
     'crates/frlg_automation/src/export_script.rs',
     'crates/bdsp_core_gateway/src/frlg/export_script.rs'
 )
-$frlgScriptForbidden = '\b(compile_bundle|compile_script|ScriptRuntime|ScriptBundle|ScriptProgram|ScriptExternal|ScriptRepository|ScriptProgress|ScriptRecorder|TextDocument|start_script_bundle|run_editor_script)\b|ecs_runtime::(?:compile|runtime)'
+# 花括号导入可以跨行，所以对整份源码匹配，不逐行匹配。
+$frlgScriptForbidden = '(?i)\b(?:compile_bundle|compile_script|compile_text|ScriptRuntime|ScriptBundle|ScriptProgram|ScriptExternal|ScriptRepository|script_repository|ScriptProgress|ScriptRecorder|TextDocument|FrozenScripts?|start_script_bundle|run_editor_script)\b|ecs_runtime::(?:\{[^}]*?\b)?(?:compile|runtime)'
+$frlgScriptCommand = '(?i)"scripts\.(?:run|resume)"'
+# 单元测试要用编辑器命令核对它与火叶运行互斥，因此命令名只查 `mod tests` 之前的代码，其余词全文检查。
+function Find-FrlgScriptUse([string]$Text) {
+    $production = ($Text -split '(?m)^#\[cfg\(test\)\]\s*^mod tests \{', 2)[0]
+    foreach ($hit in @([regex]::Matches($Text, $frlgScriptForbidden)) + @([regex]::Matches($production, $frlgScriptCommand))) {
+        $line = $Text.Substring(0, $hit.Index).Split("`n").Count
+        '{0}: {1}' -f $line, ($hit.Value -replace '\s+', ' ')
+    }
+}
+# R.6：每次检查先用反例证明门禁会命中，再用正例证明它不误伤原生流程仍在使用的写法。
+foreach ($bad in @(
+    'use bdsp_automation::scripts::FrozenScript;'
+    'use bdsp_automation::scripts::{replace_save_layout, FrozenScripts};'
+    'let program = ecs_runtime::compile_text("a.ecs", text)?;'
+    "use ecs_runtime::{`n    AdapterError,`n    compile_text,`n};"
+    "use ecs_runtime::{`n    AdapterError,`n    runtime::Interpreter,`n};"
+    'use ecs_runtime::{compile::Compiler, GamepadSink};'
+    'let doc = self.script_repository().read(path)?;'
+    'gateway.request("scripts.run", payload)?;'
+    'gateway.request("scripts.resume", payload)?;'
+    "gateway.request(`"scripts.run`", payload)?;`n#[cfg(test)]`nmod tests {`n}"
+    "#[cfg(test)]`nmod tests {`n    use ecs_runtime::compile_bundle;`n}"
+)) {
+    if (-not (Find-FrlgScriptUse $bad)) { throw "FRLG script gate missed a known violation: $bad" }
+}
+foreach ($good in @(
+    'use ecs_runtime::{AdapterError, GamepadSink, ScriptInput, StickSide};'
+    'gateway.request("scripts.stop", json!({}))?;'
+    "#[cfg(test)]`nmod tests {`n    rig.gateway.request(`"scripts.run`", editor);`n}"
+)) {
+    if (Find-FrlgScriptUse $good) { throw "FRLG script gate rejected allowed code: $good" }
+}
 $frlgPaths = @(
     'crates/frlg_rng/',
     'crates/frlg_automation/',
     'crates/bdsp_core_gateway/src/frlg.rs',
     'crates/bdsp_core_gateway/src/frlg/',
-    'crates/bdsp_core_gateway/tests/frlg.rs'
+    'crates/bdsp_core_gateway/tests/frlg*'
 )
 $frlgFiles = & git -C $root -c core.quotepath=false ls-files --cached --others --exclude-standard -- @frlgPaths
 if ($LASTEXITCODE -ne 0) { throw 'Git could not list FRLG source files.' }
@@ -87,7 +120,7 @@ $frlgScriptMatches = foreach ($file in ($frlgFiles | Sort-Object -Unique)) {
     if ($file -in $frlgScriptExportAllowlist) { continue }
     $path = Join-Path $root $file
     if ((Test-Path -LiteralPath $path -PathType Leaf) -and $file -match '\.rs$') {
-        Select-String -LiteralPath $path -Encoding UTF8 -Pattern $frlgScriptForbidden
+        Find-FrlgScriptUse (Get-Content -LiteralPath $path -Raw -Encoding UTF8) | ForEach-Object { "${file}:$_" }
     }
 }
 if ($frlgScriptMatches) {

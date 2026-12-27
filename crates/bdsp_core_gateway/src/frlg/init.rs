@@ -648,7 +648,7 @@ impl Initialization {
         initialization::launch_for_measurement(&mut port, from_map)
     }
 
-    /// 首键为空时执行初始化，交接后用同一提交闸门发送 ECS 首键。失败保留触发帧。
+    /// 执行首轮设置检查，成功时停在静止地图。失败登记并保存触发帧，停止按 `SCRIPT_STOPPED` 返回。
     pub(crate) fn run(
         &self,
         gateway: &CoreGateway,
@@ -656,11 +656,10 @@ impl Initialization {
         gate: &RunGate<'_>,
         video: &super::VideoWatch,
         sink: &mut dyn GamepadSink,
-        first_input: Option<&ScriptInput>,
     ) -> Result<(), AdapterError> {
-        // 交接测试从初始化刚确认地图的断点开始，正式脚本首键仍须读取实际总线。
+        // 交接测试从初始化刚确认地图的断点开始，之后的测量轮首键仍须读取实际总线。
         #[cfg(test)]
-        if self.already_at_map && first_input.is_none() {
+        if self.already_at_map {
             return Ok(());
         }
         let mut port = Port {
@@ -674,12 +673,10 @@ impl Initialization {
             frame: None,
             scores: String::new(),
         };
-        let result = if let Some(input) = first_input {
-            port.submit(Screen::Map, input, port.now_ms() + 4000)
-        } else {
-            initialization::initialize(&mut port, self.shortcut, self.seed_mode)
+        let Err(reason) = initialization::initialize(&mut port, self.shortcut, self.seed_mode)
+        else {
+            return Ok(());
         };
-        let Err(reason) = result else { return Ok(()) };
         // FR-40：在存图前确定结束原因。存图或归中期间收到的停止不能抹去已登记故障。
         if gate.interrupted() {
             return Err(AdapterError {
@@ -927,6 +924,67 @@ pub(super) fn unknown_screen_fixture(dir: &std::path::Path) -> Initialization {
         templates: Templates::new(),
         debug: false,
     }
+}
+
+/// 把 320×180 灰度图按 6 倍放大成 1080p 灰度像素，缩回后与原图逐像素相同。
+#[cfg(test)]
+pub(super) fn enlarge(gray: &[u8]) -> Vec<u8> {
+    (0..1920 * 1080)
+        .map(|i| gray[i / 1920 / 6 * 320 + i % 1920 / 6])
+        .collect()
+}
+
+/// 两侧留黑、中间够亮的游戏画面。初始化据此认定可以按 HOME（H28）。
+#[cfg(test)]
+pub(super) fn game_picture() -> Vec<u8> {
+    let mut gray = vec![0; 320 * 180];
+    for row in gray.chunks_exact_mut(320) {
+        row[25..295].fill(60);
+    }
+    gray
+}
+
+/// 「HOME 正在游玩」画面，与 [`playing_fixture`] 的图库配套。
+#[cfg(test)]
+pub(super) fn playing_picture() -> Vec<u8> {
+    vision::fixture(&["home", "online", "play"])
+}
+
+/// 能认出 [`playing_picture`] 的最小图库：主页与正常退出标签取自该画面本身，
+/// 其余标签取反色而不会命中。HOME 之后的流程因此能真的走到下一键。
+#[cfg(test)]
+pub(super) fn playing_fixture(dir: &std::path::Path) -> Initialization {
+    let picture = playing_picture();
+    let range = Rect {
+        x: 4 * 6,
+        y: 38 * 6,
+        width: 112 * 6,
+        height: 10 * 6,
+    };
+    let template = |invert: bool| {
+        let mut bytes = Vec::new();
+        for y in range.y..range.y + range.height {
+            for x in range.x..range.x + range.width {
+                let value = picture[(y / 6 * 320 + x / 6) as usize];
+                let value = if invert { 255 - value } else { value };
+                bytes.extend_from_slice(&[value, value, value, 255]);
+            }
+        }
+        Template {
+            image: Arc::new(RgbaImage::new(range.width, range.height, bytes).unwrap()),
+            range,
+            method: SearchMethod::CcoeffNormed,
+        }
+    };
+    let (hit, miss) = (template(false), template(true));
+    let mut init = unknown_screen_fixture(dir);
+    init.templates = vision::labels()
+        .map(|name| {
+            let shown = matches!(name, "主页_NS2" | "正确退出_NS2");
+            (name, if shown { hit.clone() } else { miss.clone() })
+        })
+        .collect();
+    init
 }
 
 #[cfg(test)]

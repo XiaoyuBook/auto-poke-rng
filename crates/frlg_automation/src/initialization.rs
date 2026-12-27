@@ -139,7 +139,7 @@ pub trait Device {
     fn log(&self, message: &str);
 }
 
-/// FRLG-01：初始化与正式首键共用提交复核。帧变更但关键区域一致时可直接提交，
+/// FRLG-01：初始化与测量轮重开共用提交复核。帧变更但关键区域一致时可直接提交，
 /// 区域变化则丢弃旧依据，限时重新识别。禁止依靠帧号不变等待 60fps 视频静止。
 pub fn confirm(device: &mut dyn Device, source: Screen, deadline: u64) -> Result<(), String> {
     loop {

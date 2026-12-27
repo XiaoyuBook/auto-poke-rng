@@ -75,7 +75,7 @@ pub(crate) struct FrlgTicket<'a> {
 }
 
 impl FrlgTicket<'_> {
-    /// 读包与检查期间的轻量复核（FR-46）：未被停止、视频与伊机控的代数均未变化。
+    /// 准备期间的轻量复核（FR-46）：未被停止、视频与伊机控的代数均未变化。
     /// 尚未连接设备时不会提前报缺少设备，由 [`Self::check`] 在接管前统一核对。
     pub(crate) fn check_alive(&self) -> Result<(), GatewayError> {
         let stopped = || GatewayError::coded("STOPPED", "已停止，本次运行未启动。");
@@ -181,7 +181,7 @@ struct ScriptSession {
 struct ScriptWorker {
     cancel: CancelToken,
     commands: mpsc::Sender<Control>,
-    /// 火红叶绿流程按毫秒定 Seed，阶段监督也按宿主时钟计时，运行中只能停止不能暂停。
+    /// 火红叶绿流程按毫秒定 Seed，运行中只能停止不能暂停。
     pausable: bool,
     /// 火红叶绿运行编号（与准备期 `Preparing::run` 共用同一单调编号，FR-15、FR-63）。
     frlg_run: Option<u64>,
@@ -454,9 +454,9 @@ impl CoreGateway {
     /// 受理一次火红叶绿运行：首次阻塞操作前登记可取消的启动请求及请求时的设备代，
     /// 随即接管手动输入并按当前连接代预留控制器（FR-46、AUT.1、AUT.2、SPEC-LOCK 同口径）。
     ///
-    /// 受理即视为流程开始：读包、快照、补丁与编译期间手柄已被本次运行独占，虚拟手柄、
+    /// 受理即视为流程开始：核对方案与载入内置图库期间手柄已被本次运行独占，虚拟手柄、
     /// 编辑器脚本与录制都不能插入按键，宿主键盘按自动任务的锁定态处理 Esc。
-    /// 伊机控未连接时直接拒绝，不读包；视频画面在交接前由 [`FrlgTicket::check`] 复核。
+    /// 伊机控未连接时直接拒绝，不做准备；视频画面在交接前由 [`FrlgTicket::check`] 复核。
     /// 失败或凭据未交接就被丢弃时，准备登记、工具槽和预留随凭据一起撤销。
     pub(crate) fn begin_frlg_prepare(&self) -> Result<FrlgTicket<'_>, GatewayError> {
         {
@@ -468,7 +468,7 @@ impl CoreGateway {
                 ));
             }
         }
-        // AUT.2：预留需要当前连接；未连接时在受理前拒绝，不登记、不读包。
+        // AUT.2：预留需要当前连接；未连接时在受理前拒绝，不登记、不做准备。
         if self.controller.output().baud_rate.is_none() {
             return Err(GatewayError::new("请先连接伊机控。"));
         }
@@ -554,7 +554,7 @@ impl CoreGateway {
     }
 
     /// 测试用：受理一次火红叶绿运行并立即做交接前复核（视频须有 1920×1080 画面），
-    /// 相当于读包与编译瞬间完成的 `frlg.run` 准备阶段（FR-16、FR-27）。
+    /// 相当于瞬间完成的 `frlg.run` 准备阶段（FR-16、FR-27）。
     #[cfg(test)]
     pub(crate) fn begin_frlg_run(&self) -> Result<FrlgTicket<'_>, GatewayError> {
         let ticket = self.begin_frlg_prepare()?;
@@ -893,7 +893,6 @@ impl CoreGateway {
     ) {
         let cancel = permit.cancel_token();
         let controller_generation = lease.token().connection_generation;
-        let clock = self.clock.as_ref();
         let (mut bundle, program) = script;
         let labels = std::mem::take(&mut bundle.labels);
         let mut evaluator =
@@ -918,7 +917,6 @@ impl CoreGateway {
         )
         .with_output(&mut output);
         let mut pending = None;
-        let mut last_progress = None;
         loop {
             if cancel.is_cancelled()
                 || self.controller.output().connection_generation != controller_generation
@@ -972,7 +970,7 @@ impl CoreGateway {
             }
             // FR-28：结束或出错的状态留到收尾核对后统一发布，不能先闪发一个无错的空闲态。
             if let Ok(current) = progress
-                && publish_progress(true, current, clock.now_ms(), &mut last_progress)
+                && publish_progress(current)
             {
                 self.publish_script_state(runtime.state());
             }
@@ -1514,22 +1512,9 @@ fn hat_key(hat: HatDir) -> Option<&'static str> {
     })
 }
 
-// H14：纯计算每 512 条指令仍处理停止与设备故障，仅合并连续切片的界面位置。
-// 进入或退出等待立即发状态，错误与结束由收尾在归中后发布。
-fn publish_progress(
-    hot_edit: bool,
-    progress: ScriptProgress,
-    now_ms: u64,
-    last: &mut Option<u64>,
-) -> bool {
-    if !hot_edit && progress == ScriptProgress::Runnable {
-        if last.is_some_and(|at| now_ms.saturating_sub(at) < 50) {
-            return false;
-        }
-        *last = Some(now_ms);
-        return true;
-    }
-    *last = None;
+// H14 / FR-28：编辑器脚本每执行一步都立即发布位置，热改后也能看到当前行。
+// 错误与结束由收尾在归中后发布。
+fn publish_progress(progress: ScriptProgress) -> bool {
     progress != ScriptProgress::Finished
 }
 
@@ -1537,37 +1522,14 @@ fn publish_progress(
 mod tests {
     use super::*;
 
-    // H14：相邻计算切片可成千上万次到达，不能把位置逐条堆到窗口队列里。
-    // 进入等待、结束等待、暂停、编辑器热改都应当立即可见。
+    // H14 / FR-28：运行、等待与暂停都立即可见，只有结束留给收尾发布。
     #[test]
-    fn frlg_compute_progress_follows_clock_without_delaying_transitions() {
+    fn editor_progress_is_published_immediately_except_the_end() {
         use ScriptProgress::*;
-        for step_ms in [0, 1, 2, 10, 49, 50, 51, 200] {
-            let mut last = None;
-            let mut expected = None;
-            for i in 0..1000 {
-                let now = i * step_ms;
-                let due = expected.is_none_or(|then| now - then >= 50);
-                assert_eq!(
-                    publish_progress(false, Runnable, now, &mut last),
-                    due,
-                    "步长 {step_ms} 切片 {i}"
-                );
-                if due {
-                    expected = Some(now);
-                }
-            }
-            let now = 1000 * step_ms;
-            for transition in [Waiting(10), Waiting(1), Paused] {
-                assert!(publish_progress(false, transition, now, &mut last));
-                assert!(publish_progress(false, Runnable, now, &mut last));
-                assert!(!publish_progress(false, Runnable, now, &mut last));
-            }
-            for _ in 0..2 {
-                assert!(publish_progress(true, Runnable, now, &mut last));
-            }
-            assert!(!publish_progress(false, Finished, now, &mut last));
+        for visible in [Runnable, Waiting(10), Waiting(1), Paused] {
+            assert!(publish_progress(visible), "{visible:?}");
         }
+        assert!(!publish_progress(Finished));
     }
 
     #[test]

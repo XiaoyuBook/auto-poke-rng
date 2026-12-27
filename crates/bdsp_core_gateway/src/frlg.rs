@@ -49,8 +49,8 @@ pub(crate) struct FrlgState {
     plans: Mutex<PlanStore>,
     /// 串行化设置文件的读改写。
     settings: Mutex<()>,
-    /// 测试用：受理登记后预留手柄之前（`takeover_hook`）、首次读包之前、工程写好交接之前各调用一次，
-    /// 模拟准备期间的停止、换源与改包。
+    /// 测试用：受理登记后预留手柄之前（`takeover_hook`）、载入内置图库之前（`read_package_hook`）、
+    /// 运行目录写好而尚未交接时（`prepared_hook`）各调用一次，模拟准备期间的停止与换源。
     #[cfg(test)]
     pub(crate) read_package_hook: Mutex<Option<PreparedHook>>,
     #[cfg(test)]
@@ -72,6 +72,9 @@ pub(crate) struct FrlgState {
     /// 测试用：`fresh_frame` 完成 `hub.latest` 物化之后、期限检查之前按实例触发一次（FR-86 / R.4）。
     #[cfg(test)]
     pub(crate) fresh_frame_hook: Mutex<Option<PreparedHook>>,
+    /// 测试用：代替原生校准的整轮流程，直接在运行线程上驱动发键与收尾（FR-18、FR-40）。
+    #[cfg(test)]
+    cycle_hook: Mutex<Option<CycleHook>>,
 }
 
 #[cfg(test)]
@@ -79,6 +82,9 @@ pub(crate) type PreparedHook = Box<dyn FnOnce(&CoreGateway) + Send>;
 
 #[cfg(test)]
 pub(crate) type CancelHook = Box<dyn FnOnce(&CancelToken) + Send>;
+
+#[cfg(test)]
+type CycleHook = Box<dyn FnOnce(&mut native::Run<'_>) -> Result<(), String> + Send>;
 
 /// 搜索结果按编号保存，内容不再改变。运行时按编号取出并核对请求，避免把自动结果改写成
 /// 手工指定后重新规划而丢失目标个体（FR-09）。
@@ -186,8 +192,8 @@ pub(crate) fn check_video(hub: &dyn FrameHub, generation: u64) -> Result<(), Str
     }
 }
 
-/// 火红叶绿运行在每次识图与 OCR 前后的关卡（FR-30）：已停止时立即以错误中断当前这批指令，
-/// 否则复核阶段故障与视频（当前代、仍是 1920×1080，失败时登记视频问题）。
+/// 火红叶绿运行在每次识图前后与发键、按住期间的关卡（FR-30）：已停止时立即以错误中断流程，
+/// 否则复核手柄连接代与视频（当前代、仍是 1920×1080）。
 pub(crate) struct RunGate<'a> {
     cancel: &'a CancelToken,
     guard: &'a dyn Fn() -> Result<(), AdapterError>,
@@ -1337,6 +1343,254 @@ mod tests {
             .unwrap();
     }
 
+    /// 宿主停止查询是每次关卡复核的必经点，并在运行线程上同步执行。测试借它推进画面、时钟和故障：
+    /// 触发点由流程自身的进度决定，不与另一线程抢时机（R.4）。返回真即宿主已收到本次运行的 Esc。
+    type Probe = Box<dyn FnMut(u64) -> bool + Send>;
+
+    struct ProbeHost {
+        inner: crate::HeadlessHostPorts,
+        probe: Arc<Mutex<Option<Probe>>>,
+    }
+
+    impl crate::GatewayHostPorts for ProbeHost {
+        fn write_clipboard(&self, text: &str) -> Result<(), GatewayError> {
+            self.inner.write_clipboard(text)
+        }
+        fn save_path(&self, suggested_name: &str) -> Result<Option<PathBuf>, GatewayError> {
+            self.inner.save_path(suggested_name)
+        }
+        fn toast(&self, event: &notifier::TerminalEvent) -> Result<(), GatewayError> {
+            self.inner.toast(event)
+        }
+        fn secret_cipher(&self) -> Arc<dyn notifier::SecretCipher> {
+            self.inner.secret_cipher()
+        }
+        fn frlg_stop_requested(&self, run: u64) -> bool {
+            let mut probe = self.probe.lock().unwrap();
+            probe.as_mut().is_some_and(|probe| probe(run))
+        }
+    }
+
+    struct StepClock(std::sync::atomic::AtomicU64);
+
+    impl arbiter::Clock for StepClock {
+        fn now_ms(&self) -> u64 {
+            self.0.load(Ordering::Acquire)
+        }
+    }
+
+    /// 游戏画面与「HOME 正在游玩」画面。各用例共用同一份 1080p 像素，避免重复放大占满测试机。
+    static PICTURES: std::sync::LazyLock<[Arc<Vec<u8>>; 2]> = std::sync::LazyLock::new(|| {
+        [init::game_picture(), init::playing_picture()].map(|gray| Arc::new(init::enlarge(&gray)))
+    });
+
+    /// 一次关卡复核时的进度：运行编号，以及当前是否有键按住。
+    struct Moment {
+        run: u64,
+        held: bool,
+    }
+
+    /// 连着真实合成采集卡与虚拟伊机控，画面内容由测试决定的运行现场。
+    struct Stage {
+        rig: Rig,
+        probe: Arc<Mutex<Option<Probe>>>,
+        clock: Arc<StepClock>,
+        keys: Arc<Mutex<Vec<controller_port::SwitchButton>>>,
+    }
+
+    impl Stage {
+        fn new(name: &str) -> Self {
+            let probe = Arc::new(Mutex::new(None));
+            let clock = Arc::new(StepClock(1000.into()));
+            let (host_probe, host_clock) = (probe.clone(), clock.clone());
+            let rig = Rig::with(name, Some(None), move |options| {
+                options.clock = Some(host_clock);
+                options.host = Arc::new(ProbeHost {
+                    inner: crate::HeadlessHostPorts::default(),
+                    probe: host_probe,
+                });
+            });
+            Self {
+                rig,
+                probe,
+                clock,
+                keys: Arc::default(),
+            }
+        }
+
+        /// 首键之前显示游戏画面，按下首键后显示「HOME 正在游玩」。每次关卡复核推进 4 ms 并发布一帧新画面，
+        /// 再调用 `on_check`。因此首键之后只要漏掉一处保护，流程就会继续按下关闭游戏的 X。
+        fn play(&self, mut on_check: impl FnMut(&CoreGateway, &Moment) -> bool + Send + 'static) {
+            let gateway = self.rig.gateway.clone();
+            let clock = self.clock.clone();
+            let keys = self.keys.clone();
+            keys.lock().unwrap().clear();
+            let [game, playing] = PICTURES.clone();
+            let generation = gateway.frames.generation();
+            // 帧序号远超采集卡自己的帧，之后只有这里发布的画面有效，设备连接仍是真的。
+            let mut seq = gateway.frames.latest_meta(generation).unwrap().frame_seq + 1_000_000;
+            let mut held = false;
+            let mut advance = move |run: u64| {
+                let report = gateway.controller.output().report;
+                let down = report != controller_port::SwitchReport::NEUTRAL;
+                let mut keys = keys.lock().unwrap();
+                if down && !held {
+                    keys.extend(report.buttons);
+                }
+                held = down;
+                seq += 1;
+                let now = clock.0.fetch_add(4, Ordering::AcqRel) + 4;
+                let picture = if keys.is_empty() { &game } else { &playing };
+                // 注入断流或改尺寸后本代不再接收，发布失败即故障已经生效。
+                let _ = gateway.frames.publish(Arc::new(video_hub::RawFrame {
+                    source_id: "可控画面".into(),
+                    frame_id: seq,
+                    frame_seq: seq,
+                    video_generation: generation,
+                    captured_at_ms: now,
+                    width: 1920,
+                    height: 1080,
+                    pixel_format: video_hub::PixelFormat::Gray8,
+                    planes: vec![video_hub::PlaneLayout {
+                        offset: 0,
+                        stride: 1920,
+                    }],
+                    bytes: picture.clone(),
+                }));
+                drop(keys);
+                run != 0 && on_check(&gateway, &Moment { run, held })
+            };
+            advance(0);
+            *self.probe.lock().unwrap() = Some(Box::new(advance));
+        }
+
+        /// 首次按住按键时注入一次故障。返回的标志确认故障确实在按住期间触发。
+        fn play_with_fault_while_held(&self, fault: &'static str) -> Arc<AtomicBool> {
+            let fired = Arc::new(AtomicBool::new(false));
+            let mark = fired.clone();
+            self.play(move |gateway, moment| {
+                if moment.held && !mark.swap(true, Ordering::AcqRel) {
+                    inject(gateway, fault);
+                }
+                false
+            });
+            fired
+        }
+
+        fn start(&self) {
+            self.rig
+                .start_native(init::playing_fixture(&self.rig.dir))
+                .unwrap();
+        }
+
+        /// 已按下的键，按先后排列。
+        fn keys(&self) -> Vec<controller_port::SwitchButton> {
+            self.keys.lock().unwrap().clone()
+        }
+
+        /// 恰好写出一次 HOME，紧接着归中，此后只有归中。
+        fn assert_only_home(&self, context: &str) {
+            assert_eq!(
+                self.keys(),
+                [controller_port::SwitchButton::Home],
+                "{context}"
+            );
+            let trail = self.rig.trail();
+            assert_eq!(self.rig.presses(), 1, "{context}: {trail:?}");
+            let last = trail
+                .iter()
+                .rev()
+                .find(|row| row.starts_with("VIRTUAL-EASYCON:"))
+                .unwrap();
+            assert!(last.ends_with(NEUTRAL), "{context}: {trail:?}");
+        }
+    }
+
+    impl Drop for Stage {
+        fn drop(&mut self) {
+            // 探针持有网关，先解除再排空，避免循环引用。
+            *self.probe.lock().unwrap() = None;
+        }
+    }
+
+    const RESIZE: &str = "同代短暂改尺寸";
+    const VIDEO_FAULTS: [(&str, &str); 3] = [
+        ("devices.disconnectVideo", "视频已断开或换源"),
+        ("devices.reconnectVideo", "视频已断开或换源"),
+        (RESIZE, "1280×720"),
+    ];
+
+    /// 在调用线程上执行一次玩家操作或设备故障。
+    fn inject(gateway: &CoreGateway, fault: &str) {
+        let payload = match fault {
+            "emergency_stop" => return gateway.emergency_stop(),
+            RESIZE => {
+                let meta = gateway.frames.latest_meta(gateway.frames.generation());
+                let seq = meta.unwrap().frame_seq + 1000;
+                publish_screen(gateway, seq, 1280, 720);
+                return publish_screen(gateway, seq + 1, 1920, 1080);
+            }
+            "devices.reconnectVideo" => {
+                json!({"api": "auto", "device": crate::SYNTHETIC_VIDEO_ID})
+            }
+            "devices.reconnectEasyCon" => json!({"port": crate::VIRTUAL_EASYCON_PORT}),
+            _ => json!({}),
+        };
+        gateway.request(fault, payload).unwrap();
+    }
+
+    /// 对照：没有故障时，同一套画面会让流程按 HOME、确认游玩状态并继续按 X 关闭游戏。
+    /// 下面各用例的“没有新键”因此来自保护，而不是画面走不下去。
+    #[test]
+    fn without_faults_home_is_followed_by_the_next_key() {
+        use controller_port::SwitchButton::{Home, X};
+        let stage = Stage::new("hold-control");
+        let keys = stage.keys.clone();
+        stage.play(move |gateway, moment| {
+            if moment.held && keys.lock().unwrap().len() == 2 {
+                inject(gateway, "scripts.stop");
+            }
+            false
+        });
+        stage.start();
+        let state = stage.rig.wait_idle();
+        assert_eq!(stage.keys(), [Home, X], "{state}");
+        assert_eq!(state["status"], "idle", "{state}");
+        assert!(state["error"].is_null(), "{state}");
+    }
+
+    /// FR-30 / SPEC-LOCK：按住 HOME 期间用户停止，立即归中并以无错的 idle 收尾，不再按下一键。
+    #[test]
+    fn stop_while_holding_home_ends_idle_without_another_key() {
+        let stage = Stage::new("hold-stop");
+        let fired = stage.play_with_fault_while_held("scripts.stop");
+        stage.start();
+        let state = stage.rig.wait_idle();
+        assert!(fired.load(Ordering::Acquire), "停止须在按住期间到达");
+        stage.assert_only_home("scripts.stop");
+        assert_eq!(state["status"], "idle", "{state}");
+        assert!(state["error"].is_null(), "{state}");
+    }
+
+    /// AUT.2 / SPEC-LOCK：按住 HOME 期间更换或断开伊机控，旧端点写出归中后才关闭，
+    /// 新连接不会收到本次运行的任何按键，终态说明手柄已断开或更换。
+    #[test]
+    fn controller_change_while_holding_home_neutralizes_and_stops() {
+        for fault in ["devices.reconnectEasyCon", "devices.disconnectEasyCon"] {
+            let stage = Stage::new("hold-easycon");
+            let fired = stage.play_with_fault_while_held(fault);
+            stage.start();
+            let state = stage.rig.wait_idle();
+            assert!(fired.load(Ordering::Acquire), "{fault}");
+            stage.assert_only_home(fault);
+            assert_eq!(state["status"], "error", "{fault}: {state}");
+            assert_eq!(
+                state["error"]["message"], "归中失败：伊机控已断开或更换",
+                "{fault}"
+            );
+        }
+    }
+
     #[test]
     fn stop_during_first_subscription_is_registered() {
         let rig = Rig::new("subscribe-stop", Some(None));
@@ -1796,152 +2050,115 @@ mod tests {
         }
     }
 
-    /// FR-02 / FR-55：原生运行中视频断开、换源或短暂改尺寸，在识图同步关卡处触发，
-    /// 下一次发键前必须停止、零游戏键、只留归中，并报告一次原因。
+    /// FR-02 / FR-55：原生运行中视频断开、换源或短暂改尺寸，下一次发键前必须停止、归中，
+    /// 并报告一次原因。分别在首次识图时（尚未发键）和按住 HOME 期间（已发一键）触发。
     #[test]
     fn video_loss_stops_the_run_before_the_next_key() {
-        for command in [
-            "devices.disconnectVideo",
-            "devices.reconnectVideo",
-            "同代短暂改尺寸",
-        ] {
-            let rig = Rig::new("loss", Some(None));
-            let gen_before = rig.gateway.frames.generation();
-            let (seen_tx, seen_rx) = std::sync::mpsc::channel();
-            let (go_tx, go_rx) = std::sync::mpsc::channel();
-            *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |_| {
-                let _ = seen_tx.send(());
-                let _ = go_rx.recv();
-            }));
-            rig.start_native(init::unknown_screen_fixture(&rig.dir))
-                .unwrap();
-            seen_rx.recv_timeout(Duration::from_secs(10)).unwrap();
-            assert_eq!(rig.presses(), 0, "{command}: {:?}", rig.trail());
-            let payload = if command == "devices.reconnectVideo" {
-                json!({"api": "auto", "device": crate::SYNTHETIC_VIDEO_ID})
-            } else {
-                json!({})
-            };
-            if command == "同代短暂改尺寸" {
-                let seq = rig
-                    .gateway
-                    .frames
-                    .latest_meta(gen_before)
-                    .unwrap()
-                    .frame_seq
-                    + 1000;
-                publish_screen(&rig.gateway, seq, 1280, 720);
-                publish_screen(&rig.gateway, seq + 1, 1920, 1080);
-            } else {
-                rig.gateway.request(command, payload).unwrap();
-            }
-            if command == "devices.reconnectVideo" {
-                assert!(
-                    rig.gateway.frames.generation() > gen_before,
-                    "{command}: 视频代应已前进"
+        for (fault, reason) in VIDEO_FAULTS {
+            for held in [false, true] {
+                let stage = Stage::new("loss");
+                let rig = &stage.rig;
+                let fired = if held {
+                    stage.play_with_fault_while_held(fault)
+                } else {
+                    stage.play(|_, _| false);
+                    let fired = Arc::new(AtomicBool::new(false));
+                    let (mark, gateway) = (fired.clone(), rig.gateway.clone());
+                    *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |_| {
+                        inject(&gateway, fault);
+                        mark.store(true, Ordering::Release);
+                    }));
+                    fired
+                };
+                stage.start();
+                let state = rig.wait_idle();
+                let context = format!("{fault} 按住={held}");
+                assert!(fired.load(Ordering::Acquire), "{context}");
+                if held {
+                    stage.assert_only_home(&context);
+                } else {
+                    assert_eq!(rig.presses(), 0, "{context}: {:?}", rig.trail());
+                }
+                // FR-28：故障收尾的状态是 error，不是带错误的 idle。
+                assert_eq!(state["status"], "error", "{context}: {state}");
+                let message = state["error"]["message"].as_str().unwrap();
+                assert!(message.contains(reason), "{context}: {message}");
+                assert!(!message.contains("归中失败"), "{context}: {message}");
+                let trail = rig.trail();
+                assert_eq!(
+                    trail
+                        .iter()
+                        .filter(|row| row.starts_with("原生校准停止：") && row.contains(reason))
+                        .count(),
+                    1,
+                    "{context}: {trail:?}"
                 );
-            }
-            go_tx.send(()).unwrap();
-            let state = rig.wait_idle();
-            assert_eq!(rig.presses(), 0, "{command}: {:?}", rig.trail());
-            assert!(
-                state["error"]["message"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .contains("视频"),
-                "{command}: {state}"
-            );
-            if command == "同代短暂改尺寸" {
-                assert!(
-                    state["error"]["message"]
-                        .as_str()
-                        .unwrap()
-                        .contains("1280×720"),
-                    "{state}"
-                );
-            }
-            // FR-28：故障收尾的状态是 error，不是带错误的 idle。
-            assert_eq!(state["status"], "error", "{command}: {state}");
-            let trail = rig.trail();
-            assert_eq!(
-                trail
+                let last = trail
                     .iter()
-                    .filter(|row| row.starts_with("原生校准停止：") && row.contains("视频"))
-                    .count(),
-                1,
-                "{command}: {trail:?}"
-            );
-            // 停止后最后一份串口报告是归中。
-            let last = trail
-                .iter()
-                .rev()
-                .find(|row| row.starts_with("VIRTUAL-EASYCON:"))
-                .unwrap();
-            assert!(last.ends_with(NEUTRAL), "{command}: {last}");
+                    .rev()
+                    .find(|row| row.starts_with("VIRTUAL-EASYCON:"))
+                    .unwrap();
+                assert!(last.ends_with(NEUTRAL), "{context}: {last}");
+            }
         }
     }
 
-    /// FR-40：按住键或摇杆时原生流程因视频故障停机，清理松键归中不被同一故障拦下：
-    /// 错误信息只包含故障原因、不拼入“归中失败”，按住的输入确实归中（最后一帧为中立）。
+    /// FR-40 / SPEC-LOCK：正式校准按住按键期间视频故障或停止，当次按键立即归中，同一故障不拦下松键：
+    /// 错误只写故障原因、不拼入“归中失败”，后续按键在写出前被拒绝。无故障时两键都写出，作为对照。
     #[test]
     fn fault_while_holding_a_key_releases_it_without_a_release_error() {
-        use ecs_runtime::{GamepadSink, ScriptInput, StickSide};
-        for input in [
-            ScriptInput::Button {
-                key: "A".into(),
-                pressed: true,
-            },
-            ScriptInput::Stick {
-                side: StickSide::Left,
-                x: 128,
-                y: 255,
-            },
-        ] {
-            let rig = Rig::new("fr40-hold", Some(None));
-            let permit = rig
-                .gateway
-                .arbiter
-                .interactive_tools()
-                .try_acquire()
-                .unwrap();
-            let lease = rig.gateway.controller.acquire().unwrap();
-            let mut pad = bdsp_actions::script_bridge::LeaseGamepadSink::new(lease);
-            pad.apply(&input).unwrap();
-            assert_eq!(rig.presses(), 1, "{input:?}");
-            // 触发视频断开后进入收尾归中，不能被视频故障拦住释放。
-            rig.gateway
-                .request("devices.disconnectVideo", json!({}))
-                .unwrap();
-            let cancel = permit.cancel_token();
-            let guard = || -> Result<(), AdapterError> {
-                Err(AdapterError {
-                    code: "VIDEO_UNAVAILABLE".into(),
-                    message: "视频已断开或换源".into(),
-                })
+        use controller_port::SwitchButton::{A, Home};
+        for (fault, reason) in [(None, None), (Some("scripts.stop"), None)]
+            .into_iter()
+            .chain(VIDEO_FAULTS.map(|(fault, reason)| (Some(fault), Some(reason))))
+        {
+            let stage = Stage::new("fr40-hold");
+            let fired = match fault {
+                Some(fault) => stage.play_with_fault_while_held(fault),
+                None => {
+                    stage.play(|_, _| false);
+                    Arc::new(AtomicBool::new(true))
+                }
             };
-            let gate = RunGate::new(&cancel, &guard);
-            rig.gateway.finish_frlg_stage(
-                permit,
-                pad,
-                "原生校准",
-                &gate,
-                Err(AdapterError {
-                    code: "VIDEO_UNAVAILABLE".into(),
-                    message: "视频已断开或换源".into(),
-                }),
+            let released = Arc::new(AtomicBool::new(false));
+            let (mark, gateway) = (released.clone(), stage.rig.gateway.clone());
+            *stage.rig.gateway.frlg.cycle_hook.lock().unwrap() = Some(Box::new(move |run| {
+                let first = run.tap("HOME", 0);
+                // 归中须由本次按键自己完成，不能留到整轮收尾。
+                let report = gateway.controller.output().report;
+                mark.store(
+                    report == controller_port::SwitchReport::NEUTRAL,
+                    Ordering::Release,
+                );
+                let second = run.tap("A", 0);
+                first.and(second)
+            }));
+            let mut init = init::playing_fixture(&stage.rig.dir);
+            init.already_at_map = true;
+            stage.rig.start_native(init).unwrap();
+            let state = stage.rig.wait_idle();
+            assert!(fired.load(Ordering::Acquire), "{fault:?}");
+            assert!(
+                released.load(Ordering::Acquire),
+                "{fault:?}：按键返回时未归中"
             );
-            let state = rig.wait_idle();
-            assert_eq!(state["status"], "error", "{input:?}: {state}");
-            let message = state["error"]["message"].as_str().unwrap();
-            assert_eq!(message, "视频已断开或换源", "{input:?}: {message}");
-            assert!(!message.contains("归中失败"), "{input:?}: {message}");
-            let trail = rig.trail();
-            let last = trail
-                .iter()
-                .rev()
-                .find(|row| row.starts_with("VIRTUAL-EASYCON:"))
-                .unwrap();
-            assert!(last.ends_with(NEUTRAL), "{input:?}: {trail:?}");
+            if fault.is_none() {
+                assert_eq!(stage.keys(), [Home, A]);
+            } else {
+                stage.assert_only_home(&format!("{fault:?}"));
+            }
+            match reason {
+                None => {
+                    assert_eq!(state["status"], "idle", "{fault:?}: {state}");
+                    assert!(state["error"].is_null(), "{fault:?}: {state}");
+                }
+                Some(reason) => {
+                    assert_eq!(state["status"], "error", "{fault:?}: {state}");
+                    let message = state["error"]["message"].as_str().unwrap();
+                    assert!(message.contains(reason), "{fault:?}: {message}");
+                    assert!(!message.contains("归中失败"), "{fault:?}: {message}");
+                }
+            }
         }
     }
 
@@ -1990,48 +2207,48 @@ mod tests {
         rig.wait_idle();
     }
 
-    /// FR-18：原生校准收尾前视频断开，不能认定为正常结束：状态直接变为 error 并报告视频原因，
-    /// 收尾前不发布无错的空闲态。
+    /// FR-18：最后一批动作已正常完成、收尾前视频断开，不能认定为正常结束：状态直接变为 error
+    /// 并报告视频原因，收尾前不发布无错的空闲态。视频正常时同一收尾以无错的 idle 结束。
     #[test]
     fn video_lost_during_the_last_batch_is_not_a_completed_run() {
-        for command in ["devices.disconnectVideo", "devices.reconnectVideo"] {
+        for fault in [
+            None,
+            Some("devices.disconnectVideo"),
+            Some("devices.reconnectVideo"),
+        ] {
             let rig = Rig::new("fr18-loss", Some(None));
             let events = rig.gateway.subscribe_events();
-            let (seen_tx, seen_rx) = std::sync::mpsc::channel();
-            let (go_tx, go_rx) = std::sync::mpsc::channel();
-            *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |_| {
-                let _ = seen_tx.send(());
-                let _ = go_rx.recv();
+            let gateway = rig.gateway.clone();
+            *rig.gateway.frlg.cycle_hook.lock().unwrap() = Some(Box::new(move |_| {
+                if let Some(fault) = fault {
+                    inject(&gateway, fault);
+                }
+                Ok(())
             }));
-            rig.start_native(init::unknown_screen_fixture(&rig.dir))
-                .unwrap();
-            seen_rx.recv_timeout(Duration::from_secs(10)).unwrap();
-            let payload = if command == "devices.reconnectVideo" {
-                json!({"api": "auto", "device": crate::SYNTHETIC_VIDEO_ID})
-            } else {
-                json!({})
-            };
-            rig.gateway.request(command, payload).unwrap();
-            go_tx.send(()).unwrap();
+            let mut init = init::unknown_screen_fixture(&rig.dir);
+            init.already_at_map = true;
+            rig.start_native(init).unwrap();
             let state = rig.wait_idle();
             let trail = rig.trail();
-            assert_eq!(rig.presses(), 0, "{command}: {trail:?}");
-            assert!(
-                state["error"]["message"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .contains("视频"),
-                "{command}: {state}"
-            );
+            assert_eq!(rig.presses(), 0, "{fault:?}: {trail:?}");
+            if fault.is_none() {
+                assert_eq!(state["status"], "idle", "{state}");
+                assert!(state["error"].is_null(), "{state}");
+                continue;
+            }
             // FR-28：故障收尾的状态是 error，不是带错误的 idle。
-            assert_eq!(state["status"], "error", "{command}: {state}");
+            assert_eq!(state["status"], "error", "{fault:?}: {state}");
+            assert_eq!(
+                state["error"]["message"], "视频已断开或换源",
+                "{fault:?}: {state}"
+            );
             assert_eq!(
                 trail
                     .iter()
                     .filter(|row| row.starts_with("原生校准停止：") && row.contains("视频"))
                     .count(),
                 1,
-                "{command}: {trail:?}"
+                "{fault:?}: {trail:?}"
             );
             // FR-28：收尾前不发布无错的空闲态（否则界面会先解锁启动按钮）。
             let states: Vec<_> = events
@@ -2044,9 +2261,9 @@ mod tests {
                 !states
                     .iter()
                     .any(|state| state["status"] == "idle" && state["error"].is_null()),
-                "{command}: {states:?}"
+                "{fault:?}: {states:?}"
             );
-            assert_eq!(states.last().unwrap()["status"], "error", "{command}");
+            assert_eq!(states.last().unwrap()["status"], "error", "{fault:?}");
         }
     }
 
@@ -2232,23 +2449,25 @@ mod tests {
         assert_eq!(rig.presses(), 0, "{:?}", rig.trail());
     }
 
-    /// FR-30：原生识图阻塞时停止，放行后立即中断、不发键，按停止（idle）收尾而非报错。
+    /// FR-30：识图阻塞时停止，放行后立即中断：画面本可授权 HOME，但不再发出，
+    /// 并按停止（idle）收尾而非报错。
     #[test]
-    fn fr30_stop_interrupts_the_rest_of_the_batch_after_a_blocked_ocr() {
-        let rig = Rig::new("fr30-batch", Some(None));
+    fn fr30_stop_during_blocked_recognition_withholds_the_pending_home() {
+        let stage = Stage::new("fr30-match");
+        stage.play(|_, _| false);
+        let rig = &stage.rig;
         let (seen_tx, seen_rx) = std::sync::mpsc::channel();
         let (go_tx, go_rx) = std::sync::mpsc::channel();
         *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |_| {
             let _ = seen_tx.send(());
             let _ = go_rx.recv();
         }));
-        rig.start_native(init::unknown_screen_fixture(&rig.dir))
-            .unwrap();
+        stage.start();
         seen_rx.recv_timeout(Duration::from_secs(10)).unwrap();
         rig.gateway.request("scripts.stop", json!({})).unwrap();
         go_tx.send(()).unwrap();
         let state = rig.wait_idle();
-        assert_eq!(rig.presses(), 0);
+        assert_eq!(rig.presses(), 0, "{:?}", rig.trail());
         // 停止不是错误。
         assert_eq!(state["status"], "idle", "{state}");
         assert!(state["error"].is_null(), "{state}");
@@ -2292,7 +2511,7 @@ mod tests {
         let video = VideoWatch::default();
         let mut sink = init::Offline;
         let error = init
-            .run(&rig.gateway, video_generation, &gate, &video, &mut sink, None)
+            .run(&rig.gateway, video_generation, &gate, &video, &mut sink)
             .unwrap_err();
         assert!(error.message.contains("1280×720"), "{error:?}");
     }
@@ -2341,16 +2560,17 @@ mod tests {
     /// 旧会话的停止不影响随后的新运行。
     #[test]
     fn emergency_stop_cancels_the_frlg_run_it_finds() {
-        // 1. 阻塞识图：放行后不发键、以 idle 收尾；同一网关下一次运行不受旧停止影响。
-        let rig = Rig::new("esc-match", Some(None));
+        // 1. 阻塞识图：画面本可授权 HOME，放行后不发键、以 idle 收尾；同一网关下一次运行不受旧停止影响。
+        let stage = Stage::new("esc-match");
+        stage.play(|_, _| false);
+        let rig = &stage.rig;
         let (seen_tx, seen_rx) = std::sync::mpsc::channel();
         let (go_tx, go_rx) = std::sync::mpsc::channel();
         *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |_| {
             let _ = seen_tx.send(());
             let _ = go_rx.recv();
         }));
-        rig.start_native(init::unknown_screen_fixture(&rig.dir))
-            .unwrap();
+        stage.start();
         seen_rx.recv_timeout(Duration::from_secs(10)).unwrap();
         rig.gateway.emergency_stop();
         go_tx.send(()).unwrap();
@@ -2381,19 +2601,15 @@ mod tests {
         rig.gateway.request("scripts.stop", json!({})).unwrap();
         rig.wait_idle();
 
-        // 3. 运行中：原生校准进入运行后紧停，立即安全结束且零误键。
-        let rig = Rig::new("esc-run", Some(None));
-        let (seen_tx, seen_rx) = std::sync::mpsc::channel();
-        *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |cancel| {
-            let _ = seen_tx.send(());
-            cancel.wait_cancelled_until(std::time::Instant::now() + Duration::from_secs(5));
-        }));
-        rig.gateway.request("frlg.run", rig.native_cmd()).unwrap();
-        seen_rx.recv_timeout(Duration::from_secs(10)).unwrap();
-        rig.gateway.emergency_stop();
-        let state = rig.wait_idle();
+        // 3. 运行中：按住 HOME 期间紧停，立即归中并以无错的 idle 收尾，不再按下一键。
+        let stage = Stage::new("esc-run");
+        let fired = stage.play_with_fault_while_held("emergency_stop");
+        stage.start();
+        let state = stage.rig.wait_idle();
+        assert!(fired.load(Ordering::Acquire), "紧停须在按住期间到达");
+        stage.assert_only_home("emergency_stop");
         assert_eq!(state["status"], "idle", "{state}");
-        assert_eq!(rig.presses(), 0, "{:?}", rig.trail());
+        assert!(state["error"].is_null(), "{state}");
     }
 
     /// FR-16：原生运行目录已写好、`frlg.run` 尚未返回时停止或换源：零按键、回收未启动的目录，
@@ -2913,8 +3129,8 @@ mod tests {
     /// FR-63（R.4、AUT.1/2）：补测两个靠后检查点——
     /// 1) 最后一次 `ticket.check()` 返回未停止后、取得动作租约并发布运行态前置位同轮宿主停止槽，
     ///    `frlg.run` 必须释放租约与预留并返回 `STOPPED`，零游戏键且下一轮可正常启动；
-    /// 2) 原生工作线程进入首次识图关卡前置位同轮宿主停止槽，
-    ///    必须立即拦截、零游戏键并安全归中，对照组无同轮停止（保留旧轮残留）仍正常启动。
+    /// 2) 首键写出前的最后一次关卡复核才读到同轮宿主停止槽，必须拦截、零游戏键并安全归中；
+    ///    停止槽只残留旧轮编号时首键照常发出。
     #[test]
     fn fr63_late_host_stop_between_check_acquire_and_first_key_guard_sends_zero_keys() {
         use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -2973,68 +3189,66 @@ mod tests {
         *rig.gateway.frlg.prepared_hook.lock().unwrap() = Some(Box::new(move |_| {
             cd1.store(2, Ordering::Release);
         }));
-        let checkpoint1 = rig.gateway.request("frlg.run", cmd.clone());
-        let checkpoint1_ok = match checkpoint1 {
-            Err(err) => {
-                assert_eq!(serde_json::to_value(&err).unwrap()["code"], "STOPPED");
-                assert_eq!(rig.presses(), 0, "检查点 1 不得发出游戏键: {:?}", rig.trail());
-                assert!(rig.gateway.stoppable_frlg_run().is_none());
-                assert!(!rig.gateway.controller.output().automation_reserved);
-                assert!(!rig.gateway.controller.output().lease_active);
-                true
-            }
-            Ok(_) => {
-                rig.wait_idle();
-                false
-            }
-        };
-        let run1_stopped = stop_run.load(Ordering::Acquire);
-        assert!(run1_stopped > 0);
-        let presses_before_cp2 = rig.presses();
-
-        // 检查点 2：原生工作线程进入首帧识别时置位同轮宿主停止槽，必须立刻停止、零游戏键并归中。
-        let run2 = Arc::new(AtomicU64::new(0));
-        let run2_set = Arc::clone(&run2);
-        let stop_for_worker = Arc::clone(&stop_run);
-        *rig.gateway.frlg.prepared_hook.lock().unwrap() = Some(Box::new(move |gw| {
-            let run = gw.stoppable_frlg_run().expect("应有运行编号");
-            assert!(run > run1_stopped);
-            run2_set.store(run, Ordering::Release);
-        }));
-        *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |_| {
-            let run = run2.load(Ordering::Acquire);
-            assert!(run > run1_stopped);
-            stop_for_worker.store(run, Ordering::Release);
-        }));
-        let started = rig.gateway.request("frlg.run", cmd.clone()).unwrap();
-        assert!(started["project"].as_str().is_some());
-        let state = rig.wait_idle();
-        assert_eq!(state["status"], "idle", "{state}");
-        assert!(state["error"].is_null(), "{state}");
-        let cp2_presses = rig.presses() - presses_before_cp2;
-        let last = rig
-            .trail()
-            .into_iter()
-            .rev()
-            .find(|row| row.starts_with("VIRTUAL-EASYCON:"))
-            .unwrap();
-        assert!(last.ends_with(NEUTRAL), "收尾应归中: {last}");
-        assert!(
-            checkpoint1_ok && cp2_presses == 0,
-            "checkpoint1_stopped={checkpoint1_ok}, cp2_presses={cp2_presses}, trail={:?}",
+        let err = rig.gateway.request("frlg.run", cmd).unwrap_err();
+        assert_eq!(serde_json::to_value(&err).unwrap()["code"], "STOPPED");
+        assert_eq!(
+            rig.presses(),
+            0,
+            "检查点 1 不得发出游戏键: {:?}",
             rig.trail()
         );
+        assert!(rig.gateway.stoppable_frlg_run().is_none());
+        assert!(!rig.gateway.controller.output().automation_reserved);
+        assert!(!rig.gateway.controller.output().lease_active);
+        assert!(stop_run.load(Ordering::Acquire) > 0);
 
-        // 对照：新的一轮无同轮停止（保留旧轮 stop_run 残留）应正常进入识图而不被误杀。
-        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
-        *rig.gateway.frlg.init_match_hook.lock().unwrap() = Some(Box::new(move |cancel| {
-            let _ = entered_tx.send(());
-            cancel.wait_cancelled_until(std::time::Instant::now() + Duration::from_secs(5));
-        }));
-        let started = rig.gateway.request("frlg.run", cmd).unwrap();
-        assert!(started["project"].as_str().is_some());
-        entered_rx.recv_timeout(Duration::from_secs(10)).unwrap();
-        rig.gateway.request("scripts.stop", json!({})).unwrap();
-        rig.wait_idle();
+        // 检查点 2：先完整跑到按住首键，数出此前共有几次关卡复核。画面和时钟只随复核推进，
+        // 同一现场重跑的次数相同，因此可以让停止恰好在首键前的最后一次复核到达。
+        let stage = Stage::new("fr63-first-key");
+        let before_key = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&before_key);
+        let mut pressed = false;
+        stage.play(move |_, moment| {
+            // 按住首键后由宿主停止槽结束本轮，计数到此为止。
+            pressed |= moment.held;
+            if !pressed {
+                counter.fetch_add(1, Ordering::AcqRel);
+            }
+            pressed
+        });
+        stage.start();
+        assert_eq!(stage.rig.wait_idle()["status"], "idle");
+        stage.assert_only_home("计数轮");
+        let last_check = before_key.load(Ordering::Acquire);
+
+        let stopped = Arc::new(AtomicU64::new(0));
+        let (slot, checks) = (Arc::clone(&stopped), AtomicUsize::new(0));
+        stage.play(move |_, moment| {
+            if checks.fetch_add(1, Ordering::AcqRel) + 1 == last_check {
+                slot.store(moment.run, Ordering::Release);
+            }
+            slot.load(Ordering::Acquire) == moment.run
+        });
+        stage.start();
+        let state = stage.rig.wait_idle();
+        assert!(stopped.load(Ordering::Acquire) > 0, "停止应在首键前到达");
+        assert_eq!(state["status"], "idle", "{state}");
+        assert!(state["error"].is_null(), "{state}");
+        assert!(stage.keys().is_empty(), "{:?}", stage.keys());
+        // 只有计数轮的那一次 HOME。
+        assert_eq!(stage.rig.presses(), 1, "{:?}", stage.rig.trail());
+
+        // 对照：停止槽残留旧轮编号，新一轮照常发出首键。
+        let stale = Arc::clone(&stopped);
+        stage.play(move |gateway, moment| {
+            assert_ne!(stale.load(Ordering::Acquire), moment.run);
+            if moment.held {
+                inject(gateway, "scripts.stop");
+            }
+            stale.load(Ordering::Acquire) == moment.run
+        });
+        stage.start();
+        stage.rig.wait_idle();
+        assert_eq!(stage.keys(), [controller_port::SwitchButton::Home]);
     }
 }

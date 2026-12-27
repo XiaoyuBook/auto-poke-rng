@@ -1297,3 +1297,47 @@ fn legacy_settings_and_saved_script_plans_remain_readable_and_never_fallback_to_
     assert_eq!(fs::read(&old_main_path).unwrap(), legacy_main_ecs);
     core.shutdown_drain().unwrap();
 }
+
+/// CFG.4：旧脚本字段已不参与解释，磁盘上即使类型不对也不能让整份设置读不出来；
+/// 保存其他项时逐个原样保留，不改写也不丢弃。
+#[test]
+fn legacy_script_fields_with_wrong_types_are_readable_and_kept_on_save() {
+    let dir = Temp::new();
+    let core = gateway_with_easycon(&dir);
+    let path = dir.0.join("frlg").join("settings.json");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let odd = [
+        json!(null),
+        json!(1),
+        json!("other"),
+        json!("yes"),
+        json!([1]),
+        json!({"a": 1}),
+    ];
+    // 首项是原始反例，其后让每个旧字段轮流取到各种类型。
+    let cases = std::iter::once([json!(1), json!("other"), json!("yes")])
+        .chain((0..odd.len()).map(|i| [0, 1, 2].map(|k| odd[(i + k) % odd.len()].clone())));
+    for [package, entry, paralysis] in cases {
+        let original = json!({
+            "packageDir": package,
+            "entry": entry,
+            "supervision": entry,
+            "request": golbat(),
+            "options": {"paralysis": paralysis, "recordShinyVideo": false},
+        });
+        fs::write(&path, original.to_string()).unwrap();
+        assert_eq!(request(&core, "frlg.settings", json!({})), original);
+        request(
+            &core,
+            "frlg.saveSettings",
+            json!({"settings": {"options": {"recordShinyVideo": true}}}),
+        );
+        let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        for key in ["packageDir", "entry", "supervision", "request"] {
+            assert_eq!(saved[key], original[key], "{key}: {original}");
+        }
+        assert_eq!(saved["options"]["paralysis"], paralysis, "{original}");
+        assert_eq!(saved["options"]["recordShinyVideo"], true, "{original}");
+    }
+    core.shutdown_drain().unwrap();
+}
