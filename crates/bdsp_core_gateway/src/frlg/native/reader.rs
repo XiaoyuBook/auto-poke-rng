@@ -362,6 +362,22 @@ mod tests {
             for label in LABELS {
                 assert!(reader.labels.contains_key(label), "{label}");
             }
+            // 战斗里可能遇到该地点的任何一种，普通、闪光和名字的每一位都要载入。
+            for (id, sprite) in &reader.sprites {
+                let names = frlg_automation::builtin_images::species_name_labels(*id).unwrap();
+                for label in names
+                    .into_iter()
+                    .chain([sprite.clone(), format!("{sprite}_闪")])
+                {
+                    assert!(reader.labels.contains_key(&label), "{label}");
+                }
+            }
+            let Target::Wild {
+                location, category, ..
+            } = route.target;
+            let species = data::encounter_species(location, category, route.game);
+            assert!(!species.is_empty(), "{location}");
+            assert!(reader.sprites.keys().eq(&species), "{location}");
         }
     }
 
