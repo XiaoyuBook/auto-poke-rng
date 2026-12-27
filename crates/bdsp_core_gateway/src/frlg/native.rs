@@ -433,10 +433,10 @@ impl Port for Device<'_> {
         self.job.reader.battle(self.view()?, || self.check())
     }
 
-    fn header(&self, species: u16) -> Result<Option<Header>, String> {
+    fn header(&self, species: u16, fed: bool) -> Result<Option<Header>, String> {
         self.job
             .reader
-            .header(self.view()?, species, || self.check())
+            .header(self.view()?, species, fed, || self.check())
     }
 
     fn stats(&self, species: u16, header: Header) -> Result<Option<[u16; 6]>, String> {
@@ -477,6 +477,7 @@ impl Port for Device<'_> {
 
     fn enter_round(&mut self, round: u64) -> Result<(), String> {
         self.round = round;
+        self.gate.outcome.settled.set(false);
         if self.job.job.mode == Mode::Continuous && round > 1 {
             let out = self.output_dir();
             fs::create_dir_all(&out).map_err(|e| e.to_string())?;
@@ -493,6 +494,7 @@ impl Port for Device<'_> {
         if let Some(trace) = &self.gate.trace {
             trace.round(result);
         }
+        self.gate.outcome.settled.set(true);
         let file = if self.verifying() {
             "verification.json"
         } else {
@@ -510,6 +512,7 @@ impl Port for Device<'_> {
         let ms = self.gateway.clock.now_ms();
         match event {
             Event::State(text) => {
+                self.gate.outcome.note(text);
                 if let Some(trace) = &self.gate.trace {
                     trace.event(json!({"ms":ms,"round":self.round,"state":text}));
                 }
@@ -835,54 +838,63 @@ fn a_failed_release_is_reported_even_when_stopped() {
     }
 }
 
+// 用真实的总线、手柄和文件写入跑完一个虚拟场景，返回含结束原因的逐条记录。
+#[cfg(test)]
+fn play(dir: &Path, case: super::sim::game::Case) -> super::sim::game::World {
+    use super::sim::{self, game};
+    let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
+    options.clock = Some(Arc::new(sim::SimClock));
+    let gateway = CoreGateway::new(options).unwrap();
+    let mut summary = super::sample_summary();
+    summary.game = "fr_nx2".into();
+    summary.seed = case.seed.into();
+    summary.seed_mode = case.seed_mode;
+    summary.advances = case.advances;
+    let job = Calibration {
+        reader: Reader::default(),
+        dir: dir.to_owned(),
+        job: Job {
+            plan: Plan::new(&summary, &Default::default()).unwrap(),
+            record: case.record,
+            debug: case.debug,
+            tsv: case.tsv,
+            mode: [Mode::Single, Mode::Verify, Mode::Continuous]
+                .into_iter()
+                .find(|mode| mode.name() == case.mode)
+                .unwrap(),
+        },
+    };
+    let cancel = arbiter::CancelSource::new();
+    let token = cancel.token();
+    let guard = || Ok(());
+    let mut gate = RunGate::new(&token, &guard);
+    gate.trace = Some(super::diagnostics::Trace::default());
+    sim::start(&gateway, &token, game::World::new(case.setup, 5000));
+    let result = job.run_rounds(
+        &gateway,
+        gateway.frames.generation(),
+        &gate,
+        &VideoWatch::default(),
+        (&init::unknown_screen_fixture(dir), game::learned()),
+        &mut sim::Pad::default(),
+    );
+    let mut world = sim::finish();
+    world.note(match result {
+        Ok(()) => "正常结束".into(),
+        Err(e) => format!("{} {}", e.code, e.message),
+    });
+    world
+}
+
 // Issue #10 P6：真实网关接虚拟游戏，按键、归中、日志、截图和结果逐条、逐毫秒与基线一致。
 // 基线来自流程迁入 frlg_automation 之前的实现，不能用现有流程重新生成。
 #[test]
 fn flow_matches_the_recorded_baseline() {
-    use super::sim::{self, game};
+    use super::sim::game;
     for case in game::cases() {
         let dir = tempfile::tempdir().unwrap();
-        let mut options = crate::GatewayOptions::new(dir.path(), dir.path().join("scripts"));
-        options.clock = Some(Arc::new(sim::SimClock));
-        let gateway = CoreGateway::new(options).unwrap();
-        let mut summary = super::sample_summary();
-        summary.game = "fr_nx2".into();
-        summary.seed = case.seed.into();
-        summary.seed_mode = case.seed_mode;
-        summary.advances = case.advances;
-        let job = Calibration {
-            reader: Reader::default(),
-            dir: dir.path().to_owned(),
-            job: Job {
-                plan: Plan::new(&summary, &Default::default()).unwrap(),
-                record: case.record,
-                debug: case.debug,
-                tsv: case.tsv,
-                mode: [Mode::Single, Mode::Verify, Mode::Continuous]
-                    .into_iter()
-                    .find(|mode| mode.name() == case.mode)
-                    .unwrap(),
-            },
-        };
-        let cancel = arbiter::CancelSource::new();
-        let token = cancel.token();
-        let guard = || Ok(());
-        let mut gate = RunGate::new(&token, &guard);
-        gate.trace = Some(super::diagnostics::Trace::default());
-        sim::start(&gateway, &token, game::World::new(case.setup, 5000));
-        let result = job.run_rounds(
-            &gateway,
-            gateway.frames.generation(),
-            &gate,
-            &VideoWatch::default(),
-            (&init::unknown_screen_fixture(dir.path()), game::learned()),
-            &mut sim::Pad::default(),
-        );
-        let mut world = sim::finish();
-        world.note(match result {
-            Ok(()) => "正常结束".into(),
-            Err(e) => format!("{} {}", e.code, e.message),
-        });
+        let (name, mode) = (case.name, case.mode);
+        let world = play(dir.path(), case);
         let text = world
             .trace
             .iter()
@@ -890,9 +902,9 @@ fn flow_matches_the_recorded_baseline() {
             .collect::<String>();
         let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
             "../frlg_automation/tests/fixtures/native_baseline/{}.txt",
-            case.name
+            name
         ));
-        assert_eq!(fs::read_to_string(&file).unwrap(), text, "{}", case.name);
+        assert_eq!(fs::read_to_string(&file).unwrap(), text, "{}", name);
         // 每轮结果要落在该轮自己的目录，内容与记录一致。连续校准从第 2 轮起分目录。
         let results = world
             .trace
@@ -901,7 +913,7 @@ fn flow_matches_the_recorded_baseline() {
         for (index, row) in results.enumerate() {
             let (name, value) = row.split_once(' ').unwrap();
             let folder = match index {
-                1.. if case.mode == "连续校准" => format!("rounds/{}", index + 1),
+                1.. if mode == "连续校准" => format!("rounds/{}", index + 1),
                 _ => String::new(),
             };
             let saved = fs::read(dir.path().join(folder).join(name)).unwrap();
@@ -909,4 +921,21 @@ fn flow_matches_the_recorded_baseline() {
             assert_eq!(saved, serde_json::from_str::<Value>(value).unwrap());
         }
     }
+}
+
+// SPEC-FRLG：喂糖经过真实网关时，方向键、每颗糖后的截图和本轮结果都照常写出。
+#[test]
+fn candies_run_through_the_gateway() {
+    let dir = tempfile::tempdir().unwrap();
+    let world = play(dir.path(), super::sim::game::candy_case());
+    let count = |text: &str| world.trace.iter().filter(|(_, row)| row == text).count();
+    assert_eq!(count("按下 LEFT"), 2);
+    assert_eq!(count("截图 stats"), 1);
+    assert_eq!(count("截图 stats-candy1"), 1);
+    assert_eq!(count("正常结束"), 1);
+    let saved: Value =
+        serde_json::from_slice(&fs::read(dir.path().join("result.json")).unwrap()).unwrap();
+    assert_eq!(saved["candidates"].as_array().unwrap().len(), 1);
+    assert_eq!(saved["candies"][0]["level"], 47);
+    assert!(saved["estimate"].is_object());
 }

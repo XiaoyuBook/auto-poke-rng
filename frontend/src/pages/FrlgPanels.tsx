@@ -119,6 +119,7 @@ export function RunPanel({ calibration, setCalibration, locked, options, opt, tv
       <p className="fs-tip warn-t">开始后将自 HOME 重启游戏，未保存的进度会丢失。</p>
       <div className="hs-rows" data-testid="frlg-run-rows">
         <p className="fs-tip dim">目前仅支持英文版火红、Switch 2、华蓝洞窟 1F 草丛。队伍须留一个空位，队首须会甜甜香气，球袋首位须为大师球{tv ? '，道具首位须为神奇糖果，重要道具首位须为已登记的 TEACHY TV' : ''}。未能捕获即停止。</p>
+        <p className="fs-tip dim">反查出多个候选时，将使用道具首位的神奇糖果逐级区分；没有糖则停止。</p>
         <p className="fs-tip dim">主机的系统语言须为简体中文，主题须为浅色，并关闭「跳过选择用户」。</p>
         <div className="lrow">{rowKey('校准方式')}
           <Seg label="校准方式" value={calibration} onChange={setCalibration} disabled={locked} options={(Object.keys(CALIBRATION) as Calibration[]).map((v) => ({ v, l: CALIBRATION[v].label }))} />

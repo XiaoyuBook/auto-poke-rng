@@ -51,7 +51,8 @@ describe('读火叶流程的日志', () => {
   it('每一句都能在后端源码里找到', () => {
     for (const text of ['原生第 {round} 轮，', '原生反查 {} 个候选', '，索引偏差 {row:+}，帧偏差 {frames:+}，', '精灵和名称一致，{}（{id}）', '原生校准在{where_seen}检测到闪光，保留现场', '"{} 精灵图"', 'shiny("能力页")',
       '按表里 ID 复算候选含闪光', 'Seed、消耗帧与目标物种一致', 'Seed 和消耗帧已对齐，实际物种与目标不同', '候选有多解', '实测偏差无需调整', '轮反查无解，连续 {} 轮', '原生校准停止，{message}', '完成，结果已写入', '首轮校准', '自动复测', '轮校准',
-      '实测 F1 ', '原生封面 ', '甜甜香气推帧 ', '正在核对野生精灵与名称', '确认普通遭遇', '抓获成功', '已回到地图', '校正后预计等待', '本轮保留当前时序']) expect(source, text).toContain(text);
+      '实测 F1 ', '原生封面 ', '甜甜香气推帧 ', '正在核对野生精灵与名称', '确认普通遭遇', '抓获成功', '已回到地图', '校正后预计等待', '本轮保留当前时序',
+      '喂第 {count} 颗神奇糖果，区分 {} 个候选', '喂糖后剩 {} 个候选', '停止喂糖，{reason}', '升级学会了新招式', '招式已满，放弃新招式', '升级触发进化']) expect(source, text).toContain(text);
   });
 
   it('读出轮次、步骤、每轮差多少和停止原因', () => {
@@ -60,6 +61,25 @@ describe('读火叶流程的日志', () => {
     expect(story(p)).toEqual({ round: 3, step: 'check', end: 'hit', shots: [{ round: 1, seed: 3, frame: -314 }, { round: 2, seed: -1, frame: 14 }, { round: 3, seed: 0, frame: 0 }] });
     expect(p.lines.map((l) => l.text)).toEqual(expect.arrayContaining(['第 2 轮开始', '第 1 轮：Seed 差 +3，帧差 −314', '第 3 轮：Seed 与帧均命中', '命中目标，已停止']));
     expect(p.lines.filter((l) => l.tone === 'good')).toHaveLength(4);
+  });
+
+  it('喂糖后剩一个才算落点，分不清时照剩下的个数说明', () => {
+    const round = run([one(2, -14)]).filter((t) => !/^(?:原生反查|反查 Seed)/.test(t));
+    const feed = (n: number, hits: number, left: number) => [`喂第 ${n} 颗神奇糖果，区分 ${hits} 个候选`, '47 级，性格 Modest，性别 公', '升级学会了新招式', '升级触发进化，等待画面结束', '能力值 [142, 88, 80, 74, 83, 101]', `喂糖后剩 ${left} 个候选`];
+    const drop = (seed: number) => `反查 Seed 9748 / 25932，索引偏差 ${signed(seed)}，帧偏差 -14，IV [1, 2, 3, 4, 5, 6]`;
+    const asked = [...round, '原生反查 5 个候选，耗时 9 微秒', ...feed(1, 5, 3)];
+    ids = 0;
+    const busy = read(asked.map((t) => entry(t)));
+    expect([busy.step, busy.doing, busy.shots]).toEqual(['check', '喂第 1 颗神奇糖果', []]);
+    ids = 0;
+    const solved = read([...asked, ...feed(2, 3, 1), drop(2), DONE].map((t) => entry(t)));
+    expect(story(solved)).toEqual({ round: 1, step: 'check', end: 'done', shots: [{ round: 1, seed: 2, frame: -14 }] });
+    expect(solved.lines.filter((l) => /神奇糖果/.test(l.text))).toHaveLength(2);
+    expect(solved.lines.map((l) => l.text).join()).not.toMatch(/性格|能力值 \[|新招式|进化|喂糖后剩/);
+    ids = 0;
+    const stuck = read([...asked, '停止喂糖，道具页首行没有神奇糖果', drop(1), drop(2), drop(3), '候选有多解，保留全部帧位', DONE].map((t) => entry(t)));
+    expect([stuck.shots, stuck.end]).toEqual([[], { kind: 'stop', text: '反查得 3 个候选，无法确定唯一结果' }]);
+    expect(stuck.lines.map((l) => l.text)).toContain('停止喂糖：道具页首行没有神奇糖果');
   });
 
   it('性质：随便跑几轮、夹杂多少明细、分几次读，结果都一样；唯一解才有落点，正负号不变，明细不露出来', () => {

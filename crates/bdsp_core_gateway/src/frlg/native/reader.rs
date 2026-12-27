@@ -42,7 +42,7 @@ fn needed(
 ) -> Result<(BTreeSet<String>, BTreeMap<u16, String>), String> {
     let mut names: BTreeSet<String> = LABELS
         .into_iter()
-        .chain(["野生出现", "公图标", "母图标"])
+        .chain(["野生出现", "公图标", "母图标", "LV_个位_空"])
         .map(str::to_owned)
         .collect();
     for nature in data::NATURES {
@@ -161,6 +161,7 @@ impl Reader {
         &self,
         frame: ImageView<'_>,
         id: u16,
+        fed: bool,
         check: impl Fn() -> Result<(), String>,
     ) -> Result<Option<Header>, String> {
         #[cfg(test)]
@@ -192,18 +193,23 @@ impl Reader {
         let Some(level) = number("LV", score)? else {
             return Ok(None);
         };
+        let header = Header {
+            nature,
+            gender,
+            level: level as u8,
+        };
+        // SPEC-FRLG：喂糖后的等级可以超出遭遇表，是否正好加 1 由流程核对。
+        if fed {
+            return Ok(Some(header));
+        }
         let Target::Wild {
             location, category, ..
         } = self.route.target;
         let area = data::encounter(location, category, self.route.game).ok_or("缺少地点槽表")?;
         let possible = area.slots.iter().any(|slot| {
-            slot.species == id && (slot.min_level..=slot.max_level).contains(&(level as u8))
+            slot.species == id && (slot.min_level..=slot.max_level).contains(&header.level)
         });
-        Ok(possible.then_some(Header {
-            nature,
-            gender,
-            level: level as u8,
-        }))
+        Ok(possible.then_some(header))
     }
 
     pub(super) fn stats(
@@ -294,29 +300,44 @@ fn winner<T>(items: impl IntoIterator<Item = (i32, T)>) -> Option<T> {
     selected
 }
 
+// 等级从左排，最左一格是首位：个位数等级只占这一格，右边一格空白。
+// 能力值从右排，不足三位时左边的格子空白。空白只在整组数字都不达标时成立，
+// 读错一位得到的数值由等级范围和种族值范围另行排除。
 fn number(stat: &str, score: impl Fn(&str) -> Result<i32, String>) -> Result<Option<u16>, String> {
-    let mut value = 0;
-    for (place, from, to) in [
-        ("百", 1, if stat == "HP" { 4 } else { 3 }),
-        ("十", u16::from(stat == "LV"), 9),
-        ("个", 0, 9),
-    ] {
-        if place == "百" && stat == "LV" {
-            continue;
-        }
-        let mut digits = Vec::new();
-        for digit in from..=to {
-            digits.push((score(&format!("{stat}_{place}位_{digit}"))?, digit));
-        }
-        if place == "百" && digits.iter().all(|&(v, _)| v < THRESHOLD) {
-            continue;
-        }
-        let Some(digit) = winner(digits) else {
+    let digits = |place: &str, from: u16, to: u16| -> Result<Vec<_>, String> {
+        (from..=to)
+            .map(|digit| Ok((score(&format!("{stat}_{place}位_{digit}"))?, digit)))
+            .collect()
+    };
+    let blank = |group: &[(i32, u16)]| group.iter().all(|&(v, _)| v < THRESHOLD);
+    if stat == "LV" {
+        let Some(first) = winner(digits("十", 1, 9)?) else {
             return Ok(None);
         };
+        let ones = digits("个", 0, 9)?;
+        if blank(&ones) {
+            return Ok((score("LV_个位_空")? >= THRESHOLD).then_some(first));
+        }
+        return Ok(winner(ones).map(|digit| first * 10 + digit));
+    }
+    let hundreds = digits("百", 1, if stat == "HP" { 4 } else { 3 })?;
+    let tens = digits("十", 0, 9)?;
+    let mut value = 0;
+    for group in [hundreds, tens] {
+        // 百位有数字时十位不会空白，读不出就等下一帧。
+        if value == 0 && blank(&group) {
+            continue;
+        }
+        let Some(digit) = winner(group) else {
+            return Ok(None);
+        };
+        // 首位不显示 0。
+        if value == 0 && digit == 0 {
+            return Ok(None);
+        }
         value = value * 10 + digit;
     }
-    Ok(Some(value))
+    Ok(winner(digits("个", 0, 9)?).map(|digit| value * 10 + digit))
 }
 
 #[cfg(test)]
@@ -477,7 +498,7 @@ mod tests {
             let image = decode_image(&std::fs::read(dir.join(file)).unwrap()).unwrap();
             let view = frame_view(&image);
             assert_eq!(
-                reader.header(view, 47, || Ok(())).unwrap(),
+                reader.header(view, 47, false, || Ok(())).unwrap(),
                 header,
                 "{file}"
             );
@@ -549,7 +570,7 @@ mod tests {
             );
             let info = read(&format!("{folder}summary.png"));
             let header = reader
-                .header(frame_view(&info), id, || Ok(()))
+                .header(frame_view(&info), id, false, || Ok(()))
                 .unwrap()
                 .unwrap();
             let page = read(&format!("{folder}stats.png"));
@@ -610,7 +631,9 @@ mod tests {
             };
             let summary = read("summary");
             assert_eq!(
-                reader.header(frame_view(&summary), 82, || Ok(())).unwrap(),
+                reader
+                    .header(frame_view(&summary), 82, false, || Ok(()))
+                    .unwrap(),
                 Some(header)
             );
             assert!(
@@ -626,6 +649,68 @@ mod tests {
                     .unwrap(),
                 Some(stats)
             );
+        }
+    }
+
+    // 把内置数字图按各自的识别区域贴到同底色的画面上，经真实模板匹配读回。
+    // 覆盖个位数等级和一到三位的能力值，空白格不会被当成数字，数字也不会被当成空白。
+    #[test]
+    fn short_numbers_are_read_from_the_embedded_digits() {
+        use frlg_automation::builtin_images::find_label;
+        use vision_ops::pixel::decode_image;
+        let reader = imported_reader();
+        let decode = |name: &str| decode_image(find_label(name).unwrap().bytes).unwrap();
+        // 能力页数字底色取自数字图的角落，等级底色取自空白标签。
+        let blank = |stat: &str| {
+            let sample = match stat {
+                "LV" => "LV_个位_空".to_owned(),
+                _ => format!("{stat}_个位_1"),
+            };
+            decode(&sample).bytes()[..4].repeat(1920 * 1080)
+        };
+        // 只读识别区域里的像素，整张底图可以重复使用。
+        let read_on = |base: &[u8], stat: &str, digits: &[(&str, u16)]| {
+            let mut frame = base.to_vec();
+            for (place, digit) in digits {
+                let name = format!("{stat}_{place}位_{digit}");
+                let [x, y, aw, ah] = find_label(&name).unwrap().area.map(|v| v as usize);
+                let image = decode(&name);
+                let (w, h) = (image.width() as usize, image.height() as usize);
+                let (x, y) = (x + (aw - w) / 2, y + (ah - h) / 2);
+                for (row, line) in image.bytes().chunks_exact(w * 4).enumerate() {
+                    let at = ((y + row) * 1920 + x) * 4;
+                    frame[at..at + w * 4].copy_from_slice(line);
+                }
+            }
+            let image = vision_ops::pixel::RgbaImage::new(1920, 1080, frame).unwrap();
+            number(stat, |key| reader.score(frame_view(&image), key, || Ok(()))).unwrap()
+        };
+        let base = blank("LV");
+        let read = |stat: &str, digits: &[(&str, u16)]| read_on(&base, stat, digits);
+        for level in (1..=11u16).chain([24, 35, 46, 58, 67, 79, 80, 93]) {
+            let digits = match level {
+                1..=9 => vec![("十", level)],
+                _ => vec![("十", level / 10), ("个", level % 10)],
+            };
+            assert_eq!(read("LV", &digits), Some(level), "{level} 级");
+        }
+        assert_eq!(read("LV", &[]), None);
+        assert_eq!(read("LV", &[("个", 5)]), None);
+        for stat in STATS {
+            let base = blank(stat);
+            let read = |stat: &str, digits: &[(&str, u16)]| read_on(&base, stat, digits);
+            for value in [1, 4, 8, 9, 10, 23, 57, 106, 239] {
+                let mut digits = vec![("个", value % 10)];
+                if value >= 10 {
+                    digits.push(("十", value / 10 % 10));
+                }
+                if value >= 100 {
+                    digits.push(("百", value / 100));
+                }
+                assert_eq!(read(stat, &digits), Some(value), "{stat} {value}");
+            }
+            assert_eq!(read(stat, &[]), None);
+            assert_eq!(read(stat, &[("百", 1), ("个", 5)]), None);
         }
     }
 }

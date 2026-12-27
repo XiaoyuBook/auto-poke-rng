@@ -10,6 +10,7 @@ mod gateway;
 mod labels;
 mod notifications;
 mod ocr;
+mod runs;
 mod script;
 mod seed;
 mod synthetic;

@@ -32,7 +32,7 @@ if ($coreScenarioTargets.Count -eq 0) { throw 'Cargo metadata returned no core_s
 # SPEC-24/30：标签解析、引用、评分和自动准入的公开契约变化，都要跑文字标签的真实网关回放。
 # 主要公共入口的场景组合属性。每个被选出的目标必须存在，且模块变更不能漏掉其覆盖场景。
 $scenarioCases = [ordered]@{
-    'crates/bdsp_core_gateway/src/lib.rs' = @('a_core', 'advance_parameters', 'blink', 'hunt', 'ocr_readiness', 'script', 'spec_lock', 'starter', 'tid')
+    'crates/bdsp_core_gateway/src/lib.rs' = @('a_core', 'advance_parameters', 'blink', 'frlg_notifications', 'hunt', 'ocr_readiness', 'script', 'spec_lock', 'starter', 'tid')
     # SPEC-05/09/31：可注入性和真实首键跨越脚本编译、运行器与网关，任一公开契约改变均需复验。
     'crates/ecs_runtime/src/lib.rs' = @('advance_parameters', 'ocr_readiness', 'script')
     'crates/bdsp_automation/src/lib.rs' = @('advance_parameters', 'hunt', 'ocr_readiness', 'tid')
@@ -41,7 +41,8 @@ $scenarioCases = [ordered]@{
     'crates/vision_ops/src/lib.rs' = @('hunt', 'ocr_readiness', 'player_text', 'script', 'spec26_calibration', 'starter', 'tid')
     'crates/ecs_assets/src/lib.rs' = @('ocr_readiness', 'script')
     'crates/bdsp_actions/src/lib.rs' = @('ocr_readiness', 'player_text', 'script')
-    'crates/arbiter/src/lib.rs' = @('player_text')
+    'crates/arbiter/src/lib.rs' = @('frlg_notifications', 'player_text')
+    'crates/notifier/src/lib.rs' = @('frlg_notifications')
     'crates/controller_port/src/lib.rs' = @('player_text')
     'crates/video_hub/src/lib.rs' = @('player_text')
 }
