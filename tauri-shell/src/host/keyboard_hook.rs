@@ -94,10 +94,8 @@ pub enum InputBlock {
 /// 回调在输入分发线程调用。回调应迅速转交给宿主事件循环，尤其不能同步关闭或销毁钩子。
 #[derive(Clone)]
 pub struct KeyboardActions {
-    /// 独占控制中本应用前台收到显式停止请求（未绑定火红叶绿运行号，例如 BDSP 租约紧停）。
-    pub emergency_stop: Arc<dyn Fn() + Send + Sync>,
-    /// 绑定火红叶绿运行编号的停止请求（FR-63）；编号不匹配时网关侧忽略，避免误杀新一轮。
-    pub stop_frlg_run: Arc<dyn Fn(u64) + Send + Sync>,
+    /// 本应用前台的 Esc 绑定到运行编号后的停止请求（FR-63）。编号不匹配时网关侧忽略，避免误杀新一轮。
+    pub stop_run: Arc<dyn Fn(u64) + Send + Sync>,
     /// Esc 已将手动通道置为关闭，由宿主执行浮窗与录制清理并销毁钩子。
     pub close: Arc<dyn Fn() + Send + Sync>,
     /// 用户可见的持久模式变化。本应用的显式模态抑制不改变此模式。
@@ -106,17 +104,16 @@ pub struct KeyboardActions {
     pub pad_input: Arc<dyn Fn(&'static str) + Send + Sync>,
     /// 类别在同一前台类型中首次出现时报告，不携带按键值。
     pub hook_probe: Arc<dyn Fn(&'static str, &'static str) + Send + Sync>,
-    /// 当前可被 Esc 取消的火红叶绿运行编号（准备期与运行期共用同一单调编号，FR-56、FR-63）。
+    /// 当前可被 Esc 取消的运行编号（准备期与运行期共用同一单调编号，FR-56、FR-63）。
     pub stoppable_run: Arc<dyn Fn() -> Option<u64> + Send + Sync>,
-    /// 与宿主共享的无锁原子槽：记录 Win32 回调已接收 Esc 停止请求的火红叶绿运行编号（FR-63）。
+    /// 与宿主共享的无锁原子槽：记录 Win32 回调已接收 Esc 停止请求的运行编号（FR-63）。
     pub stop_requested_run: Arc<AtomicU64>,
 }
 
 impl Default for KeyboardActions {
     fn default() -> Self {
         Self {
-            emergency_stop: Arc::new(|| {}),
-            stop_frlg_run: Arc::new(|_| {}),
+            stop_run: Arc::new(|_| {}),
             close: Arc::new(|| {}),
             mode_changed: Arc::new(|_| {}),
             pad_input: Arc::new(|_| {}),
@@ -321,7 +318,7 @@ struct Edge {
     down: bool,
     shifted: bool,
     ctrl: bool,
-    // FR-63：绑定火红叶绿运行编号的非零停止请求；0 表示普通边沿或未绑定运行号。
+    // FR-63：绑定运行编号的非零停止请求；0 表示普通边沿或未绑定运行号。
     stop_run: u64,
 }
 
@@ -454,9 +451,9 @@ struct HookGate {
     block: AtomicU8,
     mode: AtomicU8,
     epoch: AtomicU64,
-    // FR-63：当前可被 Esc 取消的火红叶绿运行编号（0 表示无），由 reconcile 在 mode 之前 Release 写入。
+    // FR-63：当前可被 Esc 取消的运行编号（0 表示无），由 reconcile 在 mode 之前 Release 写入。
     stoppable_run: AtomicU64,
-    // FR-63：已接收 Esc 停止请求的火红叶绿运行编号，供网关在交接与首键前无锁复核。
+    // FR-63：已接收 Esc 停止请求的运行编号，供网关在交接与首键前无锁复核。
     stop_requested_run: Arc<AtomicU64>,
     vk_mask: [[AtomicU64; 4]; 2],
     // 安装或换图时已经按住的映射键，由 Win32 回调在实际松开时清除。
@@ -613,7 +610,7 @@ impl Producer {
         let epoch = self.gate.epoch.load(Acquire);
         let mode = self.gate.mode.load(Acquire);
         // FR-63：先读 mode 再读 stoppable_run，与 reconcile 先写 stoppable_run 再写 mode 配对，
-        // 把准备期与运行期收到的普通 Esc 绑定到本次火红叶绿运行编号。
+        // 把准备期与运行期收到的普通 Esc 绑定到本次运行编号。
         let stop_run = if key.vk == ESC && key.down && !key.ctrl && mode == LEASED_SHORTCUTS {
             self.gate.stoppable_run.load(Acquire)
         } else {
@@ -1035,7 +1032,8 @@ impl From<ControllerOutput> for PortStamp {
 
 #[derive(Debug, PartialEq, Eq)]
 enum Action {
-    Stop(Option<u64>),
+    /// 停止编号所指的运行。
+    Stop(u64),
     Close,
 }
 
@@ -1056,10 +1054,7 @@ struct Dispatch {
 }
 
 impl Dispatch {
-    fn new(
-        gate: Arc<HookGate>,
-        stoppable_run: Arc<dyn Fn() -> Option<u64> + Send + Sync>,
-    ) -> Self {
+    fn new(gate: Arc<HookGate>, stoppable_run: Arc<dyn Fn() -> Option<u64> + Send + Sync>) -> Self {
         let map = Keymap::default();
         gate.publish_mapping(&map);
         Self {
@@ -1080,11 +1075,6 @@ impl Dispatch {
 
     fn stoppable_run_id(&self) -> Option<u64> {
         (self.stoppable_run)()
-    }
-
-    /// 待机时能否用普通 Esc 取消当前任务：已预留手柄，或存在可取消的火红叶绿任务（FR-56、FR-63）。
-    fn stoppable(&self) -> bool {
-        self.stamp.is_some_and(|stamp| stamp.leased) || self.stoppable_run_id().is_some()
     }
 
     fn fence(&mut self) {
@@ -1191,7 +1181,7 @@ impl Dispatch {
         }
         let current_run = self.stoppable_run_id().unwrap_or(0);
         if self.last_stoppable_run != 0 && self.last_stoppable_run != current_run {
-            // FR-63：上一次火红叶绿运行结束或切换到新一轮时封存输入代数，隔离旧按键与上轮 Esc。
+            // FR-63：上一次运行结束或切换到新一轮时封存输入代数，隔离旧按键与上轮 Esc。
             self.fence();
         }
         self.last_stoppable_run = current_run;
@@ -1278,13 +1268,13 @@ impl Dispatch {
             if !edge.down {
                 return None;
             }
-            // FR-63：绑定了火红叶绿运行编号的普通 Esc 在同次运行预留手柄触发 fence 后仍须生效，
+            // FR-63：绑定了运行编号的普通 Esc 在同次运行预留手柄触发 fence 后仍须生效，
             // 但上轮已结束或已切新一轮（运行编号不同）时一律丢弃，不误杀新一轮。
             if edge.stop_run != 0 {
                 return (!edge.ctrl
                     && self.mode == Standby
                     && self.stoppable_run_id() == Some(edge.stop_run))
-                .then_some(Action::Stop(Some(edge.stop_run)));
+                .then_some(Action::Stop(edge.stop_run));
             }
             if edge.epoch < self.first_shortcut_epoch {
                 return None;
@@ -1298,7 +1288,9 @@ impl Dispatch {
                     let _ = self.set_mode(Closed, foreground);
                     Some(Action::Close)
                 }
-                Standby if self.stoppable() => Some(Action::Stop(None)),
+                // 占用手柄的运行在按键之后才公布编号（任务先预留手柄再占运行槽）。同一次占用期间没有
+                // 封存过输入代数，此刻的编号就是按键时的那一次。没有编号说明占用者是编辑器脚本，不停止。
+                Standby => self.stoppable_run_id().map(Action::Stop),
                 _ => None,
             };
         }
@@ -1475,8 +1467,7 @@ fn run_dispatch(gate: Arc<HookGate>, dispatch: Arc<Mutex<Dispatch>>, actions: Ke
             reported = snapshot;
         }
         match action {
-            Some(Action::Stop(Some(run))) => (actions.stop_frlg_run)(run),
-            Some(Action::Stop(None)) => (actions.emergency_stop)(),
+            Some(Action::Stop(run)) => (actions.stop_run)(run),
             Some(Action::Close) => (actions.close)(),
             None => {}
         }
@@ -2850,6 +2841,7 @@ mod tests {
     #[test]
     fn lease_allows_only_app_escape_to_request_stop() {
         let mut f = Fixture::new();
+        f.state.stoppable_run = Arc::new(|| Some(7));
         let port = f.state.port.clone().unwrap();
         let _lease = port.acquire().unwrap();
         for vk in [b'C', ESC] {
@@ -2857,7 +2849,7 @@ mod tests {
             assert!(!f.event(vk, false, 2, false, APP + 1).0);
         }
         let (consumed, action) = f.event(ESC, true, 3, false, APP);
-        assert!(consumed && action == Some(Action::Stop(None)));
+        assert!(consumed && action == Some(Action::Stop(7)));
         assert!(f.event(ESC, true, 4, false, APP).1.is_none());
         assert_eq!(f.state.mode, Standby);
     }
@@ -2921,7 +2913,7 @@ mod tests {
         assert_eq!(send(ESC, false, 5, false, APP + 1), (false, None));
         assert_eq!(
             send(ESC, true, 6, false, APP),
-            (true, Some(Action::Stop(Some(1))))
+            (true, Some(Action::Stop(1)))
         );
         assert_eq!(send(ESC, false, 7, false, APP), (false, None));
         assert!(
@@ -2930,15 +2922,16 @@ mod tests {
                 .iter()
                 .all(|report| *report == SwitchReport::NEUTRAL)
         );
-        // 3. 交接并预留手柄（BDSP 租约态，无火红叶绿运行号）：仍映射为 Stop(None)。
-        preparing.store(0, Release);
+        // 3. 运行已占用手柄（珍钻任务同样如此）：仍绑定当前运行编号。
+        preparing.store(5, Release);
         let lease = port.acquire().unwrap();
         assert_eq!(
             send(ESC, true, 8, false, APP),
-            (true, Some(Action::Stop(None)))
+            (true, Some(Action::Stop(5)))
         );
         assert_eq!(send(ESC, false, 9, false, APP), (false, None));
         // 4. 结束后恢复空闲：不再拦截普通 Esc；下一次准备态再次可停。
+        preparing.store(0, Release);
         lease.release_neutral().unwrap();
         assert!(!port.output().input_locked());
         assert!(!send(ESC, true, 10, false, APP).0);
@@ -2946,10 +2939,49 @@ mod tests {
         preparing.store(2, Release);
         assert_eq!(
             send(ESC, true, 12, false, APP),
-            (true, Some(Action::Stop(Some(2))))
+            (true, Some(Action::Stop(2)))
         );
         assert_eq!(send(ESC, false, 13, false, APP), (false, None));
         assert_eq!(state.mode, Standby);
+    }
+
+    /// SPEC-LOCK / FR-63：手柄已占用而编号尚未公布时按下的 Esc（珍钻任务先预留手柄再占运行槽），
+    /// 分发时按同一次占用的编号停止；占用已换手的旧 Esc 一律丢弃，编辑器脚本没有编号、不受影响。
+    #[test]
+    fn unnumbered_escape_binds_only_to_the_run_of_the_same_lease() {
+        for (after, swap, expected) in [
+            (0, false, None),
+            (8, false, Some(Action::Stop(8))),
+            (8, true, None),
+        ] {
+            let run = Arc::new(AtomicU64::new(0));
+            let mut f = Fixture::new();
+            let shared = Arc::clone(&run);
+            f.state.stoppable_run =
+                Arc::new(move || Some(shared.load(Acquire)).filter(|run| *run != 0));
+            let port = f.state.port.clone().unwrap();
+            let lease = port.acquire().unwrap();
+            f.state.reconcile(APP);
+            assert!(f.input.offer(NativeKey {
+                remapped: false,
+                vk: ESC,
+                down: true,
+                at_ms: 1,
+                event_tick_ms: 1,
+                ctrl: false,
+                shifted: false,
+                foreground: APP,
+            }));
+            let edge = f.state.gate.edges.pop().unwrap();
+            let mut held = Some(lease);
+            if swap {
+                held.take().unwrap().release_neutral().unwrap();
+                held = Some(port.acquire().unwrap());
+            }
+            run.store(after, Release);
+            assert_eq!(f.state.process(edge, APP, || 2), expected, "{after}/{swap}");
+            drop(held);
+        }
     }
 
     /// FR-63：准备期接收的 Esc 绑定本次运行，在交接预留手柄触发 fence 后仍生效并同步写入原子停止槽；
@@ -3000,10 +3032,7 @@ mod tests {
             .reserve_for_automation(port.output().connection_generation)
             .unwrap();
         let edge = gate.edges.pop().unwrap();
-        assert_eq!(
-            state.process(edge, APP, || 11),
-            Some(Action::Stop(Some(1)))
-        );
+        assert_eq!(state.process(edge, APP, || 11), Some(Action::Stop(1)));
         assert!(!input.offer(key(ESC, false, 12)));
         drop(reserved);
 
@@ -3023,10 +3052,7 @@ mod tests {
         assert!(input.offer(key(ESC, true, 30)));
         assert_eq!(stop_slot.load(Acquire), 3);
         let run3_esc = gate.edges.pop().unwrap();
-        assert_eq!(
-            state.process(run3_esc, APP, || 31),
-            Some(Action::Stop(Some(3)))
-        );
+        assert_eq!(state.process(run3_esc, APP, || 31), Some(Action::Stop(3)));
         assert!(!input.offer(key(ESC, false, 32)));
         assert!(
             transport

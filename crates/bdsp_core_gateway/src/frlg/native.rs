@@ -477,6 +477,7 @@ impl Port for Device<'_> {
 
     fn enter_round(&mut self, round: u64) -> Result<(), String> {
         self.round = round;
+        self.gate.outcome.settled.set(false);
         if self.job.job.mode == Mode::Continuous && round > 1 {
             let out = self.output_dir();
             fs::create_dir_all(&out).map_err(|e| e.to_string())?;
@@ -493,6 +494,7 @@ impl Port for Device<'_> {
         if let Some(trace) = &self.gate.trace {
             trace.round(result);
         }
+        self.gate.outcome.settled.set(true);
         let file = if self.verifying() {
             "verification.json"
         } else {
@@ -510,6 +512,7 @@ impl Port for Device<'_> {
         let ms = self.gateway.clock.now_ms();
         match event {
             Event::State(text) => {
+                self.gate.outcome.note(text);
                 if let Some(trace) = &self.gate.trace {
                     trace.event(json!({"ms":ms,"round":self.round,"state":text}));
                 }

@@ -97,6 +97,37 @@ fn parent_cancel_wakes_async_and_sync_descendants() {
     assert!(!CancelToken::default().is_cancelled());
 }
 
+// SPEC-LOCK：按编号停止在准备期与运行期都有效；已结束的编号、0 和未签发的编号都不能停止当前会话。
+#[test]
+fn numbered_stop_reaches_only_the_run_with_that_number() {
+    let slot = AutomationRunSlot::default();
+    assert_eq!(slot.current_run(), None);
+    let mut last = 0;
+    for running in [false, true, false, true] {
+        let permit = prepare(&slot, StopPlan::default());
+        let number = permit.run_number();
+        assert_eq!(permit.run_id(), number.to_string());
+        assert!(number > last);
+        let state = if running {
+            assert!(slot.mark_running(&permit));
+            RunSlotState::Running
+        } else {
+            RunSlotState::Preparing
+        };
+        for stale in [0, last, number + 1] {
+            assert!(slot.request_stop_run(stale, deadline()).is_none());
+            assert!(!permit.cancel_token().is_cancelled());
+            assert_eq!(slot.current_run(), Some((number, state)));
+        }
+        let outcome = slot.request_stop_run(number, deadline()).unwrap().wait();
+        assert_eq!(outcome.session_epoch, permit.session_epoch());
+        assert!(permit.cancel_token().is_cancelled());
+        assert_eq!(slot.current_run(), None);
+        assert!(slot.request_stop_run(number, deadline()).is_none());
+        last = number;
+    }
+}
+
 #[test]
 fn run_goes_through_four_states_and_excludes_interactive_both_ways() {
     let slot = AutomationRunSlot::default();
