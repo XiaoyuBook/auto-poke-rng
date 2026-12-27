@@ -243,7 +243,7 @@ flowchart TD
 3. **EasyCon `.IL` 兼容评分与扩展算子**
    - 归档枚举有 13 个图像方法值。旧包实际执行编号 `0–5` 的六种模板匹配，以及 `11`（XY 边缘）与 `12`（Laplacian）。合法模板使用 `6–9` 或 `13` 时沿用位置 `(-1, -1)`、得分 `0`。完整实现 `STRICT_MATCH`、`STRICT_MATCH_RANDOM`、`OPACITY_DIFF`、`SIMILAR_MATCH` 与 `EDGE_DETECT_CANNY` 后，通过显式扩展模式开放。
    - 文字标签 `TESSER_DETECT (107)` 的脚本值为 `trunc(归一化编辑相似度 × OCR 置信度 × 100)`。期望“皮卡丘”，读出“皮卡”、置信度 `0.75` 时得 `50`。接入 `ort` 后用同一批真实帧检查识别文本、脚本整数值及阈值两侧实际发出的按键，记录模型差异。[旧版方法映射](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/easycon/native/image_labels.py#L148) · [旧版文字评分用例](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/tests/automation/test_easycon_image_labels.py#L81)
-4. **进程内双路径 `ort` OCR 推理池**
+4. **进程内双路径 `ort` OCR 推理池**（默认开启的 `ocr` feature）
    - 保留单行 `rec-only` 和多行 `det + rec`，支持 `DigitsOnly { min_len, max_len }`、`DictionaryFuzzy { candidates }`、`FreeText`。
    - DirectML 的每个推理会话同时执行一个 `Run`，并行推理使用不同会话。用真实游戏画面分别测 CPU 与 DirectML，记录排队与推理耗时，同时验证御三家定拍线程能按时送出输入。[ONNX Runtime 的 DirectML 配置约束](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html#configuration-options)
 

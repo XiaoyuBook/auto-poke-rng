@@ -10,6 +10,8 @@
 
 ## OCR 接入
 
+`ocr` feature 默认开启，提供 `ocr` 模块并引入 `oar-ocr` 与 `ort`。用不到文字识别的使用方可写 `default-features = false`，此时不导出 `ocr` 模块，引用它会在编译期报错；像素处理、模板匹配和 `image_label`（含只做文本比对的 `score_text_label`）不受影响。Cargo 会合并同一次构建里的 feature，只要依赖树上还有一处启用 `ocr`，这两个依赖就仍在。
+
 用 `OrtPaddleOcrEngine::open(model_dir, runtime_library, preferred_backend)` 打开 `det.onnx`、`rec.onnx` 及同版本 UTF-8 字典 `dict.txt`。`ort` 动态加载 ONNX Runtime API 24，Windows x64 的 `onnxruntime.dll` 应支持该 API。启用 DirectML 时提供支持 DirectML 的运行时和配套 `DirectML.dll`。工作线程串行接收 ROI，DirectML 探测或推理失败时切换到 CPU。读数中的 `backend` 显示选用的执行提供程序，`timing` 分别记录排队及推理时间。`RecOnly` 适用于已定位的单行，`DetRec` 处理多行区域。第一次 `DetRec` 推理包含管线初始化时间。
 
 通过 `OcrEngine::recognize` 传入置信度下限与约束。比如六位数字使用 `DigitsOnly { min_len: 6, max_len: 6 }`，数字读数保留前导零。识别内容不满足约束时返回 `Unreadable`。`MockOcrEngine` 可用于离线执行相同的约束和评分。
@@ -21,6 +23,7 @@
 ```powershell
 cargo test -p vision_ops --all-features
 cargo clippy -p vision_ops --all-features -- -D warnings
+cargo test -p vision_ops --no-default-features
 ```
 
 真实模型测试可在提供模型和两张 PNG/JPEG ROI 后运行。用换行符分隔多行期望文本。

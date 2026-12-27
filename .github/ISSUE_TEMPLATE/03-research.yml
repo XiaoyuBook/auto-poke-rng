@@ -1,0 +1,26 @@
+name: 技术调研 · Research
+description: 用资料或对照试验回答影响决策的技术问题
+title: "[调研] "
+labels: ["research"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: 问题与判据
+      description: 要回答的问题，以及什么结果算回答了它。
+    validations:
+      required: true
+  - type: textarea
+    id: method
+    attributes:
+      label: 对照与方法
+      description: 对照对象、试验或查证方法。
+    validations:
+      required: false
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 证据、结论与下一步
+      description: 证据出处、结论，以及据此要做什么。
+    validations:
+      required: false

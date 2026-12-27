@@ -38,6 +38,19 @@
 - 常设文档超过 `scripts/doc-budgets.json` 的上限时，先把不属于这一层的内容移走或精简；确需扩容时，在同一提交中提高上限并写明理由。
 - 可选的提交前检查：`git config core.hooksPath .githooks`。
 
+## 协作
+
+- 议题是任务、范围和进度的唯一真相源。新建议题用[议题表单](.github/ISSUE_TEMPLATE/)，PR 按 [PR 模板](.github/PULL_REQUEST_TEMPLATE.md)填写。
+- 标签分三组：
+  - 类型：`tracking`（跟踪）、`feature`（需求）、`research`（调研）、`decision`（选型）、`bug`（缺陷）。
+  - 模块：`module:*`，标明涉及的模块。
+  - 执行态，至多一个：`status:ready`（可派发）、`status:in-progress`（已派发）、`status:integrated`（已合入 `ui-next`、离线验收完成）、`status:needs-hardware`（已合入 `ui-next`、等实机验证）。
+- 依赖用 GitHub 原生的 blocked_by。上游议题带 `status:integrated` 或 `status:needs-hardware` 即视为解除阻塞。
+- 开发任务由总控派发，开发会话不改标签、不抢单；只有 `status:needs-hardware` 的实机验证沿用认领。
+- 开发基线是 `ui-next`，PR 也以它为目标。PR 正文默认写 `Refs #N`；只有合入默认分支即满足全部关闭条件时才写 `Closes`。议题在 `ui-next` 合回 `main` 时统一关闭。
+- 云端会话里 GitHub GraphQL 不可用，只用 REST（`gh api repos/...`）。
+- 仅讨论时不修改远端议题、PR 或仓库设置；远端变更与合并须获维护者授权。
+
 ## 项目约束
 
 - 目标平台为 Windows：项目脚本使用 PowerShell，Windows 环境下优先使用 PowerShell 命令和 Windows 路径。跨 WSL 与 Windows 运行的门禁用 Node 编写。

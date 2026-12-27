@@ -1,6 +1,8 @@
 //! 使用独立 OpenCV 4.10 样本和已知布局验证公共契约。
 
-use vision_ops::{image_label::*, ocr::*, pixel::*, template::*};
+#[cfg(feature = "ocr")]
+use vision_ops::ocr::*;
+use vision_ops::{image_label::*, pixel::*, template::*};
 
 fn rect(x: u32, y: u32, width: u32, height: u32) -> Rect {
     Rect {
@@ -375,7 +377,7 @@ fn image_label_matches_opencv_reference_coordinates_and_scores() {
 }
 
 #[test]
-fn ocr_constraints_and_text_label_107() {
+fn text_label_107() {
     assert_eq!(
         score_text_label("皮卡丘", " 皮卡\n", 0.75)
             .unwrap()
@@ -390,6 +392,11 @@ fn ocr_constraints_and_text_label_107() {
         score_text_label("x", "x", f64::NAN),
         Err(LabelError::InvalidConfidence)
     );
+}
+
+#[cfg(feature = "ocr")]
+#[test]
+fn ocr_constraints() {
     let img = rgba(1, 1, &[0]);
     let digits = OcrConstraint::DigitsOnly {
         min_len: 6,
@@ -438,6 +445,7 @@ fn ocr_constraints_and_text_label_107() {
     );
 }
 
+#[cfg(feature = "ocr")]
 #[test]
 fn detrec_warmup_callback_observes_cancellation_and_success() {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -457,6 +465,7 @@ fn detrec_warmup_callback_observes_cancellation_and_success() {
     assert_eq!(calls.load(Ordering::Relaxed), 2);
 }
 
+#[cfg(feature = "ocr")]
 #[test]
 fn owned_ocr_submission_preserves_reading_and_measures_copy_savings() {
     use std::{hint::black_box, time::Instant};
@@ -544,6 +553,7 @@ fn owned_ocr_submission_preserves_reading_and_measures_copy_savings() {
         optimized_samples[rounds - 1]
     );
 }
+#[cfg(feature = "ocr")]
 #[test]
 fn missing_models_report_path_before_loading_runtime() {
     let unique = std::env::temp_dir().join(format!("不存在的 OCR 模型 {}", std::process::id()));
@@ -553,6 +563,7 @@ fn missing_models_report_path_before_loading_runtime() {
     );
 }
 
+#[cfg(feature = "ocr")]
 #[test]
 #[ignore = "需要真实 PP-OCR 模型、运行时和 ROI 图像"]
 fn real_onnx_inference() {

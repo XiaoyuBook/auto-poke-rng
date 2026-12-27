@@ -127,4 +127,9 @@ if ($frlgScriptMatches) {
     $frlgScriptMatches | ForEach-Object { Write-Host "${_}" }
     throw 'Script compilation or execution found in FRLG code (only the P11 export_script allowlist may emit replay scripts).'
 }
+# vision_ops 的 ocr feature 默认开启，工作区里的下游成员也会启用它；只单独选中该包才能发现关闭后的编译错误。
+$noOcrArgs = @('check', '--manifest-path', $manifest, '--locked', '-p', 'vision_ops', '--no-default-features', '--all-targets')
+if ($Offline) { $noOcrArgs += '--offline' }
+& cargo @noOcrArgs
+if ($LASTEXITCODE -ne 0) { throw 'vision_ops does not compile without the ocr feature.' }
 Write-Host 'Architecture OK (18 workspace members, 9 generic crates, approved Cargo topology, no GUI dependencies, forbidden vocabulary, or FRLG runtime scripts).'
