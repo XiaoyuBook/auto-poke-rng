@@ -1,0 +1,604 @@
+//! Issue #10 P6：在虚拟时钟上运行整条流程，约束按键序列、时刻、停止与归中。
+//! 虚拟游戏和场景与网关的 `flow_matches_the_recorded_baseline` 共用。
+#[path = "support/device.rs"]
+mod device;
+#[path = "support/game.rs"]
+mod game;
+
+use device::{STOPPED, Virtual, run, summary};
+use frlg_automation::{
+    flow::{Flow, Heard, Key, Mode, Need, Port, ROUTES, Route, Target, Tv},
+    grass::Plan,
+    initialization::Screen,
+    project::RunOptions,
+};
+use game::{Case, Scene, Sound, World, cases};
+use serde_json::{Value, json};
+use std::{fs, path::Path, time::Duration};
+
+fn case(name: &str) -> Case {
+    cases().into_iter().find(|case| case.name == name).unwrap()
+}
+
+// 固定种子的伪随机数，失败时按打印的参数即可重现（R.4）。
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, limit: u64) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (self.0 >> 33) % limit
+    }
+}
+
+/// 按下的写出时刻、键名和随后归中的写出时刻。按下与归中必须一一交替。
+fn presses(world: &World) -> Vec<(u64, &str, u64)> {
+    let mut rows = Vec::new();
+    let mut held = None;
+    for (at, text) in &world.trace {
+        if let Some(key) = text.strip_prefix("按下 ") {
+            assert_eq!(held.replace((*at, key)), None, "{at} ms 未归中就再次按键");
+        } else if text == "归中"
+            && let Some((down, key)) = held.take()
+        {
+            rows.push((down, key, *at));
+        }
+    }
+    assert_eq!(held, None, "最后一次按键没有归中");
+    rows
+}
+
+fn results(world: &World) -> Vec<Value> {
+    world
+        .trace
+        .iter()
+        .filter_map(|(_, text)| text.strip_prefix("结果 "))
+        .map(|text| serde_json::from_str(text.split_once(' ').unwrap().1).unwrap())
+        .collect()
+}
+
+fn fixture(path: &str) -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    fs::read_to_string(root.join(path)).unwrap()
+}
+
+// 基线由流程迁入本库之前的实现录下。网关自己的日志（首轮检查的步骤、停机日志和故障截图）不属于流程。
+#[test]
+fn every_case_matches_the_recorded_baseline() {
+    for case in cases() {
+        let name = case.name;
+        let text = fixture(&format!("native_baseline/{name}.txt"));
+        let expected: Vec<_> = text
+            .lines()
+            .filter(|row| {
+                let text = row.split_once(' ').unwrap().1;
+                !["日志 初始化", "日志 原生校准停止", "截图 failure"]
+                    .iter()
+                    .any(|own| text.starts_with(own))
+            })
+            .map(|row| row.replace(" FRLG_CALIBRATION ", " "))
+            .collect();
+        let (result, mut device) = run(case, |_| {});
+        device.world.note(match result {
+            Ok(()) => "正常结束".into(),
+            Err(reason) => reason,
+        });
+        let actual: Vec<_> = device
+            .world
+            .trace
+            .iter()
+            .map(|(at, text)| format!("{at} {text}"))
+            .collect();
+        for (index, (expected, actual)) in expected.iter().zip(&actual).enumerate() {
+            assert_eq!(expected, actual, "{name} 第 {index} 条");
+        }
+        assert_eq!(expected.len(), actual.len(), "{name} 的记录条数");
+    }
+}
+
+// SPEC-LOCK：停止可以落在任何一步。之后不再按键，已按下的键必须松开。
+#[test]
+fn stopping_at_any_moment_releases_everything_and_sends_no_more_keys() {
+    let check = |name: &str, stop: u64, natural_end: u64| {
+        let (result, device) = run(case(name), |device| device.world.stop_at = Some(stop));
+        let rows = presses(&device.world);
+        for (down, key, _) in &rows {
+            assert!(*down < stop, "{name} 在 {stop} ms 停止后仍按下 {key}");
+        }
+        if stop < natural_end {
+            let reason = result.unwrap_err();
+            assert!(reason.contains(STOPPED), "{name} 停在 {stop} ms：{reason}");
+            // 停止后只剩收尾的写出和取帧，不能继续等待原来的步骤。
+            assert!(device.world.now <= stop + 10, "{name} 停在 {stop} ms");
+        }
+    };
+    let mut random = Random(20261227);
+    for name in [
+        "single",
+        "single_tv",
+        "verify",
+        "shiny_sprite",
+        "late_buffer",
+        "no_buffer",
+    ] {
+        let (_, whole) = run(case(name), |_| {});
+        let end = whole.world.now;
+        for _ in 0..80 {
+            check(name, 5000 + random.below(end - 5000), end);
+        }
+        // 每次按下和归中的前后 1 ms 是交接边界。
+        for (down, _, up) in presses(&whole.world) {
+            for stop in [down, down + 1, up, up + 1] {
+                check(name, stop, end);
+            }
+        }
+    }
+}
+
+// 停止也可能落在写日志、存图或反查期间，那时没有等待会先发现它。按键前必须再核对一次。
+#[test]
+fn a_stop_noticed_just_before_a_press_sends_nothing() {
+    let job = device::job(&case("single"));
+    let mut device = Virtual::new(World::new(case("single").setup, 5000), Mode::Single);
+    device.world.stop_at = Some(5000);
+    let result = Flow::new(&mut device, &job).tap(Key::A, 0);
+    assert_eq!(result, Err(STOPPED.into()));
+    assert!(device.world.trace.is_empty(), "{:?}", device.world.trace);
+}
+
+// SPEC-LOCK：归中失败时手柄状态未知，必须报告设备故障并立即结束，停止不能盖过它。
+#[test]
+fn a_failed_release_ends_the_run_with_its_own_reason() {
+    for stop in [None, Some(5020)] {
+        let (result, device) = run(case("single"), |device| {
+            device.stuck = true;
+            device.world.stop_at = stop;
+        });
+        assert!(result.unwrap_err().contains("归中失败"), "{stop:?}");
+        let downs = device
+            .world
+            .trace
+            .iter()
+            .filter(|(_, text)| text.starts_with("按下"));
+        assert_eq!(downs.count(), 1, "{stop:?}");
+    }
+    let job = device::job(&case("single"));
+    let mut device = Virtual::new(World::new(case("single").setup, 5000), Mode::Single);
+    device.stuck = true;
+    device.world.stop_at = Some(5020);
+    let error = Flow::new(&mut device, &job).tap(Key::A, 0).unwrap_err();
+    assert!(error.contains("归中失败"), "{error}");
+}
+
+// 光标可以停在任意一行：先认当前行，再逐行移到 POKéMON，每一行都确认到位才按下一键。
+#[test]
+fn menus_start_from_any_row() {
+    for name in ["single", "single_tv"] {
+        for before in 0..7 {
+            for after in 0..7 {
+                let mut case = case(name);
+                case.setup.cursor = before;
+                case.setup.summary_cursor = after;
+                let (result, device) = run(case, |_| {});
+                assert_eq!(result, Ok(()), "{name} {before} {after}");
+                let rows = presses(&device.world);
+                // 能力页之前最后一次开菜单到确认之间，只按移到第 2 行所需的方向键。
+                let last = rows.iter().rposition(|(_, key, _)| *key == "X").unwrap();
+                let moves: Vec<_> = rows[last + 1..]
+                    .iter()
+                    .map(|(_, key, _)| *key)
+                    .take_while(|key| *key != "A")
+                    .collect();
+                let expected = match after {
+                    0 => vec!["DOWN"],
+                    row => vec!["UP"; usize::from(row) - 1],
+                };
+                assert_eq!(moves, expected, "{name} {after}");
+                let unusual = device
+                    .world
+                    .trace
+                    .iter()
+                    .filter(|(_, text)| text.contains("不在通常的"))
+                    .count();
+                assert_eq!(unusual == 0, before == 0 && after == 1, "{before} {after}");
+            }
+        }
+    }
+}
+
+// 触发键之前识图与固定等待并行：识图变慢时，触发前各键的间隔不变。
+#[test]
+fn recognition_time_never_moves_the_keys_before_the_trigger() {
+    let approach = |read_ms| {
+        let (result, device) = run(case("single"), |device| device.world.read_ms = read_ms);
+        assert_eq!(result, Ok(()), "识图 {read_ms} ms");
+        let result = &results(&device.world)[0];
+        assert_eq!(result["f1Ms"], 3500, "识图 {read_ms} ms");
+        assert_eq!(result["f2Ms"], 8313, "识图 {read_ms} ms");
+        assert_eq!(
+            result["actualF2Ms"],
+            result["f2Ms"].as_i64().unwrap() + 1104
+        );
+        let rows = presses(&device.world);
+        let trigger = trigger(&rows);
+        rows[trigger - 5..trigger]
+            .windows(2)
+            .map(|pair| pair[1].0 - pair[0].0)
+            .collect::<Vec<_>>()
+    };
+    let usual = approach(3);
+    for read_ms in [0, 1, 10, 30, 60, 120] {
+        assert_eq!(approach(read_ms), usual, "识图 {read_ms} ms");
+    }
+}
+
+// 正式轮的触发键：抓捕链开头的 RIGHT 之前依次是进抓捕菜单的 A 和触发的 A。
+fn trigger(rows: &[(u64, &str, u64)]) -> usize {
+    rows.windows(2)
+        .position(|pair| pair[0].1 == "RIGHT" && pair[1].1 == "UP")
+        .unwrap()
+        - 2
+}
+
+// 设备不耗时的情况下与 0.0.3 脚本逐键对照。只比较两边都是固定等待的部分：
+// 触发前的走法、触发后到第一次确认，以及投球的固定按键。
+// 其后脚本固定连按 22 次 B，本流程看到地图就停，按搬迁前的行为为准。
+#[test]
+fn approach_and_ball_match_the_script_reference() {
+    for (name, tv) in [("single", "no_tv"), ("single_tv", "tv")] {
+        let reference = |round: &str| {
+            let text = fixture(&format!("flow/wild_grass.fr.{round}.{tv}.json"));
+            let value: Value = serde_json::from_str(&text).unwrap();
+            let rows: Vec<_> = value["events"]
+                .as_array()
+                .unwrap()
+                .chunks(2)
+                .map(|pair| {
+                    let at = |index: usize| pair[index]["at_ms"].as_u64().unwrap();
+                    assert_eq!(pair[1]["pressed"], false);
+                    (at(0), pair[0]["key"].as_str().unwrap().to_owned(), at(1))
+                })
+                .collect();
+            let wait = |field: &str| value["wait_ms"][field].as_u64().unwrap_or(0);
+            (rows, wait("tv_ms"), wait("target_ms"))
+        };
+        let (result, device) = run(case(name), |device| {
+            device.world.write_ms = 0;
+            device.world.read_ms = 0;
+            device.world.game = {
+                let mut setup = case(name).setup;
+                // 脚本不看首屏。让首屏早于固定的 1000 ms 出现，两边等待才可比。
+                setup.tv_ms = 300;
+                game::Game::new(setup)
+            };
+        });
+        assert_eq!(result, Ok(()), "{name}");
+        let rows = presses(&device.world);
+        let trigger = trigger(&rows);
+        let (round0, tv0, _) = reference("round0");
+        let (formal, tv_wait, target_wait) = reference("formal");
+        let steps = round0.len();
+        // 把两边各自的电视和目标等待扣掉，剩下的固定时刻必须相同。
+        let fixed = |rows: &[(u64, &str, u64)], tv_wait: u64, target_wait: u64| {
+            let start = rows[0].0;
+            rows.iter()
+                .enumerate()
+                .map(|(index, &(down, key, up))| {
+                    let mut wait = start;
+                    if tv == "tv" && index >= 1 {
+                        wait += tv_wait;
+                    }
+                    if index >= steps {
+                        wait += target_wait;
+                    }
+                    (down - wait, key.to_owned(), up - wait)
+                })
+                .collect::<Vec<_>>()
+        };
+        let borrow = |rows: &[(u64, String, u64)]| -> Vec<(u64, &'static str, u64)> {
+            rows.iter()
+                .map(|(down, key, up)| (*down, &*key.clone().leak(), *up))
+                .collect()
+        };
+        // 测量轮停在触发键之前，随后按 HOME 重开。
+        let home = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.1 == "HOME")
+            .map(|(index, _)| index)
+            .find(|&index| index > 0 && rows[index - 1].1 == "DOWN")
+            .unwrap();
+        assert_eq!(
+            fixed(&rows[home - steps..home], 0, 0),
+            fixed(&borrow(&round0), tv0, 0),
+            "{name} 测量轮"
+        );
+        let executed = &results(&device.world)[0]["executed"];
+        let ticks = |field: &str| executed[field].as_u64().unwrap();
+        assert_eq!(
+            fixed(
+                &rows[trigger - steps..trigger + 2],
+                ticks("tv") * 100 / 6,
+                ticks("f2") * 100 / 12
+            ),
+            fixed(&borrow(&formal)[..steps + 2], tv_wait, target_wait),
+            "{name} 正式轮"
+        );
+        let ball = |rows: &[(u64, &str, u64)]| fixed(rows, 0, 0);
+        assert_eq!(
+            ball(&rows[trigger + 2..trigger + 9]),
+            ball(&borrow(&formal)[steps + 2..steps + 9]),
+            "{name} 投球"
+        );
+    }
+}
+
+// H27：写出耗时不能挤掉短按的有效脉宽。肩键松开对齐绝对时刻，不随写出耗时后移。
+#[test]
+fn slow_writes_keep_full_pulses_and_absolute_releases() {
+    for write in [0, 1, 16, 49, 50, 80, 100, 160] {
+        let mut case = case("shiny_sprite");
+        // 写出慢会晚到选人确认之后，放宽命中窗口只为走完整条流程。
+        case.setup.buffer_ms = 2000;
+        let (result, device) = run(case, |device| device.world.write_ms = write);
+        assert_eq!(result, Ok(()), "写出 {write} ms");
+        let rows = presses(&device.world);
+        let mut shoulders = 0;
+        let mut index = 0;
+        while index < rows.len() {
+            let (down, key, up) = rows[index];
+            let pulse = match key {
+                "HOME" => 100,
+                "CAPTURE" => 1500,
+                "R" => {
+                    // 肩键松开、封面键和开场 A 都对齐绝对时刻，写出耗时从保持段扣除。
+                    shoulders += 1;
+                    let origin = rows[index - 1].2 + write;
+                    assert_eq!(up, origin + Plan::RELEASE_MS as u64, "写出 {write} ms");
+                    let (cover, start) = (rows[index + 1], rows[index + 2]);
+                    assert_eq!((cover.1, cover.2 - cover.0), ("X", 3000));
+                    assert_eq!((start.1, start.2 - start.0), ("A", 1000));
+                    assert_eq!(start.0 - cover.0, 3500, "写出 {write} ms");
+                    index += 3;
+                    continue;
+                }
+                _ => 50,
+            };
+            assert_eq!(up - down - write, pulse, "写出 {write} ms，{key}");
+            index += 1;
+        }
+        assert_eq!(shoulders, 2);
+        assert_eq!(rows.last().unwrap().1, "CAPTURE");
+    }
+}
+
+// FR-76 / FR-82：合法但全窗无解的读数。连续模式最多三轮，期间沿用原时序，每轮都留下完整结果。
+#[test]
+fn empty_searches_keep_the_timing_and_record_each_attempt() {
+    for mode in ["单轮", "复测一次", "连续校准"] {
+        let mut case = case("no_match");
+        case.mode = mode;
+        let stats = case.setup.encounters[0].stats;
+        // 测量轮看到版权页暗转，之后各轮没有看到，两组记录必须可以区分。
+        let (result, device) = run(case, |device| {
+            device.copyright = [true, false, false, false].into();
+        });
+        let error = result.unwrap_err();
+        let values = results(&device.world);
+        let rounds = if mode == "连续校准" { 3 } else { 1 };
+        assert_eq!(values.len(), rounds, "{mode}");
+        assert_eq!(error.contains("连续三轮反查无解"), rounds == 3, "{error}");
+        for (index, value) in values.iter().enumerate() {
+            assert_eq!(value["round"], index + 1);
+            assert_eq!(value["candidates"], json!([]));
+            assert_eq!(value["stats"], json!(stats));
+            assert_eq!(value["searchWindows"].as_array().unwrap().len(), 5);
+            assert_eq!(value["hitWindow"], Value::Null);
+            assert_eq!(value["consecutiveMisses"], index + 1);
+            assert_eq!(value["measurementShoulder"]["observed"], true);
+            assert_eq!(value["shoulder"]["key"], "R");
+            assert_eq!(value["shoulder"]["observed"], false);
+            assert_eq!(value["shoulder"]["downMs"], 3700);
+            assert_eq!(value["appliedRows"], 0);
+            assert_eq!(value["appliedFrames"], 0);
+            assert_eq!(value["executed"], values[0]["executed"]);
+            if index + 1 < rounds {
+                assert_eq!(value["estimate"], value["executed"]);
+                assert_eq!(value["estimateError"], Value::Null);
+            } else {
+                assert_eq!(value["estimateError"], error);
+            }
+        }
+        // 最后一次反查之后不再按键。
+        let last = |prefix: &str| {
+            let trace = &device.world.trace;
+            trace
+                .iter()
+                .rposition(|(_, text)| text.starts_with(prefix))
+                .unwrap()
+        };
+        assert!(last("按下") < last("日志 原生反查"), "{mode}");
+    }
+}
+
+// AUT.3：只有连续新帧跨过 100 ms 才算确认，返回该段首帧的采集时刻。
+// 画面按随机时间表切换，结论与逐帧推算的结果一致。
+#[test]
+fn observation_follows_any_screen_schedule() {
+    let job = device::job(&case("single"));
+    let mut random = Random(7);
+    let mut confirmed = 0;
+    for round in 0..400 {
+        let mut device = Virtual::new(World::new(case("single").setup, 5000), Mode::Single);
+        device.world.game.show(5000, Scene::Black);
+        let mut at = 5000;
+        for _ in 0..12 {
+            at += 10 + random.below(90);
+            let scene = [Scene::Map, Scene::Black][random.below(2) as usize];
+            device.world.game.show(at, scene);
+        }
+        let seen = Flow::new(&mut device, &job)
+            .observe("", 1000, |port| {
+                Ok((port.screen()? == Screen::Map).then_some(()))
+            })
+            .unwrap();
+        // 采集每 17 ms 一帧，6 ms 后可读，再花 3 ms 识别。
+        let mut since = None;
+        let mut expected = None;
+        for captured in (0..6000).step_by(17).filter(|at| *at > 5000) {
+            if captured + 6 + 3 >= 6000 {
+                break;
+            }
+            if device.world.game.scene(captured) != Scene::Map {
+                since = None;
+            } else if captured - *since.get_or_insert(captured) >= 100 {
+                expected = since;
+                break;
+            }
+        }
+        assert_eq!(seen.map(|(_, first)| first), expected, "第 {round} 组");
+        confirmed += u32::from(seen.is_some());
+    }
+    assert!(
+        (50..350).contains(&confirmed),
+        "两种结论都要覆盖：{confirmed}"
+    );
+}
+
+// AUT.3：识别在期限之后才完成的结果必须丢弃，不能用它授权下一次按键。
+#[test]
+fn a_result_finished_after_the_deadline_is_dropped() {
+    let job = device::job(&case("single"));
+    let mut outcomes = [0, 0];
+    for judge_ms in [0, 20, 60] {
+        for budget in (10..500).step_by(7) {
+            let mut device = Virtual::new(World::new(case("single").setup, 5000), Mode::Single);
+            device.judge_ms = judge_ms;
+            let seen = Flow::new(&mut device, &job)
+                .observe("", budget, |port| {
+                    Ok((port.screen()? == Screen::Map).then_some(()))
+                })
+                .unwrap();
+            if seen.is_some() {
+                assert!(device.world.now < 5000 + budget, "{judge_ms} {budget}");
+            }
+            outcomes[usize::from(seen.is_some())] += 1;
+        }
+    }
+    assert!(outcomes.iter().all(|&count| count > 20), "{outcomes:?}");
+}
+
+// AUT.3：反查和写盘期间画面可能切换。重开前认不出本次捕获的能力页就停下，不能按 HOME。
+#[test]
+fn restarting_needs_the_same_stats_page() {
+    for name in ["verify", "continuous"] {
+        let (result, device) = run(case(name), |device| device.after_store = Some(Scene::Map));
+        let error = result.unwrap_err();
+        assert!(error.contains("重开前未能重新确认"), "{name}：{error}");
+        assert_eq!(results(&device.world).len(), 1);
+        let rows = presses(&device.world);
+        assert_eq!(rows.last().unwrap().1, "RIGHT", "{name}");
+    }
+}
+
+// 声音按时间表给出。没听清与没有出闪必须分开，停止时立即返回。
+#[test]
+fn listening_follows_the_sound_schedule() {
+    let listen = |sounds: &[(u64, u64, Sound)], stop| {
+        let mut world = World::new(case("single").setup, 1000);
+        world.sounds = sounds.to_vec();
+        world.stop_at = stop;
+        let mut device = Virtual::new(world, Mode::Single);
+        let ms = Duration::from_millis;
+        let heard = Port::listen(&mut device, ms(2000), ms(4000));
+        (heard, device.world.now)
+    };
+    let shiny = (3000, 3600, Sound::Shiny);
+    let lost = (2500, 2600, Sound::Lost);
+    assert_eq!(listen(&[], None), (Ok(Heard::Nothing), 4000));
+    assert_eq!(listen(&[shiny], None), (Ok(Heard::Shiny), 4000));
+    assert_eq!(listen(&[lost, shiny], None), (Ok(Heard::Shiny), 4000));
+    let unclear = Heard::Unclear("采集中断".into());
+    assert_eq!(listen(&[lost], None), (Ok(unclear), 4000));
+    let outside = [(1000, 2000, Sound::Shiny), (4000, 4500, Sound::Lost)];
+    assert_eq!(listen(&outside, None), (Ok(Heard::Nothing), 4000));
+    for stop in [1500, 3200] {
+        assert_eq!(listen(&[shiny], Some(stop)), (Err(STOPPED.into()), stop));
+    }
+}
+
+// R.5：只放行有实录的英文火红 Switch 2 华蓝洞窟 1F 草丛。没有方案就没有流程，也就不会按键。
+#[test]
+fn only_routes_in_the_table_get_a_plan() {
+    let locations = |game: &str, category: &str| -> Vec<String> {
+        frlg_rng::data::encounter_keys(game)
+            .into_iter()
+            .filter(|(_, kind)| kind == category)
+            .map(|(location, _)| location)
+            .collect()
+    };
+    let mut accepted = 0;
+    for game in frlg_rng::planner::SUPPORTED_GAMES {
+        for method in ["All Wild Methods", "Wild 1", "Static 1"] {
+            for category in [
+                "Grass", "OldRod", "GoodRod", "SuperRod", "Surfing", "Starter",
+            ] {
+                let mut names = locations(game, category);
+                assert_eq!(names.is_empty(), category == "Starter", "{game} {category}");
+                names.push("Cerulean Cave 1F".into());
+                names.push("Safari Zone Center".into());
+                for location in names {
+                    let mut plan = summary(&case("single_tv"));
+                    plan.game = game.to_string();
+                    plan.method = method.into();
+                    plan.category = category.into();
+                    plan.location = location;
+                    let expected = game == "fr_nx2"
+                        && method != "Static 1"
+                        && category == "Grass"
+                        && plan.location == "Cerulean Cave 1F";
+                    let mut options = RunOptions::default();
+                    for gift in [false, true] {
+                        options.mystery_gift_enabled = gift;
+                        let found = Route::find(&plan, &options);
+                        assert_eq!(found.is_ok(), expected && !gift, "{plan:?} {gift}");
+                        if let Err(reason) = found {
+                            // 前端按这段开头换成自己的用语。
+                            assert!(reason.starts_with("原生校准使用英文火红"), "{reason}");
+                            assert_eq!(Plan::new(&plan, &options).err(), Some(reason));
+                        }
+                    }
+                    accepted += u32::from(expected);
+                }
+            }
+        }
+    }
+    assert!(accepted >= 2);
+}
+
+// 路线表自检：目标不重复，遭遇表存在，登记电视的路线要提醒玩家放好电视。
+#[test]
+fn the_route_table_is_consistent() {
+    for (index, route) in ROUTES.iter().enumerate() {
+        let Target::Wild {
+            location, category, ..
+        } = route.target;
+        assert!(frlg_rng::data::encounter(location, category, route.game).is_some());
+        for other in &ROUTES[index + 1..] {
+            let Target::Wild {
+                location: place,
+                category: kind,
+                ..
+            } = other.target;
+            assert_ne!((route.game, location, category), (other.game, place, kind));
+        }
+        let Tv::Registered { offset } = route.tv;
+        assert!(offset < 0 && route.offset < 0);
+        assert!(route.needs.contains(&Need::TeachyTvOnY));
+        for need in route.needs {
+            assert!(!need.describe().is_empty());
+        }
+    }
+}

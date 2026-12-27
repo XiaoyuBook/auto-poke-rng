@@ -1,5 +1,6 @@
 //! 火红／叶绿纯代码自动流程：草丛校准、首轮识图初始化、内置识图库、能力反查与声音判闪。
 //!
+//! [`flow`] 按路线表执行整个流程，只通过设备接口按键、看画面和取时间。
 //! [`grass`] 按实测耗时校正启动和推帧。[`initialization`] 按新帧确认首轮设置。
 
 #![forbid(unsafe_code)]
@@ -17,6 +18,7 @@ pub fn content_digest(bytes: &[u8]) -> [u8; 32] {
 }
 
 pub mod builtin_images;
+pub mod flow;
 pub mod grass;
 pub mod initialization;
 pub mod json;

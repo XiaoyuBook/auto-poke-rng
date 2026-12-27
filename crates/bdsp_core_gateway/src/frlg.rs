@@ -87,7 +87,7 @@ pub(crate) type PreparedHook = Box<dyn FnOnce(&CoreGateway) + Send>;
 pub(crate) type CancelHook = Box<dyn FnOnce(&CancelToken) + Send>;
 
 #[cfg(test)]
-type CycleHook = Box<dyn FnOnce(&mut native::Run<'_>) -> Result<(), String> + Send>;
+type CycleHook = Box<dyn FnOnce(&mut native::Flow<'_>) -> Result<(), String> + Send>;
 
 /// 搜索结果按编号保存，内容不再改变。运行时按编号取出并核对请求，避免把自动结果改写成
 /// 手工指定后重新规划而丢失目标个体（FR-09）。
@@ -2113,6 +2113,7 @@ mod tests {
     #[test]
     fn fault_while_holding_a_key_releases_it_without_a_release_error() {
         use controller_port::SwitchButton::{A, Home};
+        use frlg_automation::flow::Key;
         for (fault, reason) in [(None, None), (Some("scripts.stop"), None)]
             .into_iter()
             .chain(VIDEO_FAULTS.map(|(fault, reason)| (Some(fault), Some(reason))))
@@ -2128,14 +2129,14 @@ mod tests {
             let released = Arc::new(AtomicBool::new(false));
             let (mark, gateway) = (released.clone(), stage.rig.gateway.clone());
             *stage.rig.gateway.frlg.cycle_hook.lock().unwrap() = Some(Box::new(move |run| {
-                let first = run.tap("HOME", 0);
+                let first = run.tap(Key::Home, 0);
                 // 归中须由本次按键自己完成，不能留到整轮收尾。
                 let report = gateway.controller.output().report;
                 mark.store(
                     report == controller_port::SwitchReport::NEUTRAL,
                     Ordering::Release,
                 );
-                let second = run.tap("A", 0);
+                let second = run.tap(Key::A, 0);
                 first.and(second)
             }));
             let mut init = init::playing_fixture(&stage.rig.dir);

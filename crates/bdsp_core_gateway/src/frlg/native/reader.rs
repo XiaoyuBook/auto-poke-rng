@@ -3,7 +3,10 @@ use super::super::{
     images::Images,
     init::{self, Template, match_template},
 };
-use frlg_automation::initialization::{ROUTE, vision};
+use frlg_automation::{
+    flow::{Battle, Header, LABELS, Route, Target},
+    initialization::vision,
+};
 use frlg_rng::{data, stats::stat_value};
 use std::collections::{BTreeMap, BTreeSet};
 use vision_ops::pixel::ImageView;
@@ -11,50 +14,37 @@ use vision_ops::pixel::ImageView;
 const STATS: [&str; 6] = ["HP", "ATK", "DEF", "SPA", "SPD", "SPE"];
 const THRESHOLD: i32 = 85;
 
-#[cfg_attr(test, derive(Default))]
 pub(super) struct Reader {
+    route: &'static Route,
     labels: BTreeMap<String, Template>,
     sprites: BTreeMap<u16, String>,
     // FR-85：只汇总当帧实际计算过的标签，独立于识别判定。
     scores: std::cell::RefCell<Option<BTreeMap<String, i32>>>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::frlg) struct Header {
-    pub nature: u8,
-    pub level: u8,
-    pub gender: u8,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::frlg) enum Battle {
-    Ordinary(u16),
-    Shiny(u16),
+// 测试用虚拟识图时不载入模板，其余路径都经过 load。
+#[cfg(test)]
+impl Default for Reader {
+    fn default() -> Self {
+        Self {
+            route: &frlg_automation::flow::ROUTES[0],
+            labels: Default::default(),
+            sprites: Default::default(),
+            scores: Default::default(),
+        }
+    }
 }
 
 // 图像和配置名称都是固定清单。目录只在导入时读取，运行前一次性验证本路线所需的全部标签。
-fn needed(images: &Images) -> Result<(BTreeSet<String>, BTreeMap<u16, String>), String> {
-    let mut names: BTreeSet<String> = [
-        "HOME_BUFFER正确退出_NS2",
-        "错误退出_NS2",
-        "野生出现",
-        "抓捕就绪",
-        "时差检测",
-        "我方HP",
-        "某一方死了",
-        "野生逃跑",
-        "抓获成功",
-        "晃0下",
-        "晃1下",
-        "晃2下",
-        "晃3下",
-        "公图标",
-        "母图标",
-        "出闪",
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect();
+fn needed(
+    images: &Images,
+    route: &Route,
+) -> Result<(BTreeSet<String>, BTreeMap<u16, String>), String> {
+    let mut names: BTreeSet<String> = LABELS
+        .into_iter()
+        .chain(["野生出现", "公图标", "母图标"])
+        .map(str::to_owned)
+        .collect();
     for nature in data::NATURES {
         names.insert(format!("性格{nature}"));
     }
@@ -72,7 +62,10 @@ fn needed(images: &Images) -> Result<(BTreeSet<String>, BTreeMap<u16, String>), 
         }
     }
     let mut sprites = BTreeMap::new();
-    for id in data::encounter_species(ROUTE.location, ROUTE.category, ROUTE.game) {
+    let Target::Wild {
+        location, category, ..
+    } = route.target;
+    for id in data::encounter_species(location, category, route.game) {
         let prefix = format!("{id:03}_");
         let mut normal = images
             .names()
@@ -101,17 +94,20 @@ fn needed(images: &Images) -> Result<(BTreeSet<String>, BTreeMap<u16, String>), 
 
 #[cfg(test)]
 pub(super) fn validate_images(images: &Images) -> Result<(), String> {
-    needed(images).map(|_| ())
+    frlg_automation::flow::ROUTES
+        .iter()
+        .try_for_each(|route| needed(images, route).map(|_| ()))
 }
 
 impl Reader {
-    pub(super) fn load(images: &Images) -> Result<Self, String> {
-        let (keys, sprites) = needed(images)?;
+    pub(super) fn load(images: &Images, route: &'static Route) -> Result<Self, String> {
+        let (keys, sprites) = needed(images, route)?;
         let labels = keys
             .into_iter()
             .map(|name| Ok((name.clone(), images.template(&name)?)))
             .collect::<Result<_, String>>()?;
         Ok(Self {
+            route,
             labels,
             sprites,
             scores: Default::default(),
@@ -184,7 +180,7 @@ impl Reader {
         let Some(nature) = winner(natures) else {
             return Ok(None);
         };
-        let gender = match data::personal(id, Some(ROUTE.game)).gender_ratio {
+        let gender = match data::personal(id, Some(self.route.game)).gender_ratio {
             255 => 2,
             0 => 0,
             254 => 1,
@@ -196,8 +192,10 @@ impl Reader {
         let Some(level) = number("LV", score)? else {
             return Ok(None);
         };
-        let area =
-            data::encounter(ROUTE.location, ROUTE.category, ROUTE.game).ok_or("缺少地点槽表")?;
+        let Target::Wild {
+            location, category, ..
+        } = self.route.target;
+        let area = data::encounter(location, category, self.route.game).ok_or("缺少地点槽表")?;
         let possible = area.slots.iter().any(|slot| {
             slot.species == id && (slot.min_level..=slot.max_level).contains(&(level as u8))
         });
@@ -224,7 +222,7 @@ impl Reader {
             return Ok(None);
         }
         let mut result = [0; 6];
-        let personal = data::personal(id, Some(ROUTE.game));
+        let personal = data::personal(id, Some(self.route.game));
         for (i, stat) in STATS.iter().enumerate() {
             let Some(value) = number(stat, |k| self.score(frame, k, &check))? else {
                 return Ok(None);
@@ -327,7 +325,23 @@ mod tests {
 
     fn imported_reader() -> Reader {
         // Issue #10 P2：直接使用内置识图库，不依赖 FRLG_SCRIPT_PACKAGE 或外部导入。
-        Reader::load(&Images::embedded().unwrap()).unwrap()
+        Reader::load(
+            &Images::embedded().unwrap(),
+            &frlg_automation::flow::ROUTES[0],
+        )
+        .unwrap()
+    }
+
+    // R.5：流程中途才发现缺模板就已经按过键了，每条路线启动前必须载入流程用到的全部标签。
+    #[test]
+    fn every_route_loads_all_labels_used_by_the_flow() {
+        let images = Images::embedded().unwrap();
+        for route in frlg_automation::flow::ROUTES {
+            let reader = Reader::load(&images, route).unwrap();
+            for label in LABELS {
+                assert!(reader.labels.contains_key(label), "{label}");
+            }
+        }
     }
 
     fn frame_view(image: &vision_ops::pixel::RgbaImage) -> ImageView<'_> {

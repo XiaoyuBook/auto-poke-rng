@@ -1,13 +1,12 @@
 //! 虚拟时钟上的火红叶绿设备，只供测试使用。真实的网关流程、总线和手柄端口照常运行，
 //! 只把本线程的时间、画面来源和识图结论换成 `game.rs` 的虚拟游戏。
-use super::{
-    CoreGateway,
-    native::reader::{Battle, Header},
-    startup::Signal,
-};
+use super::{CoreGateway, startup::Signal};
 use arbiter::CancelToken;
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
-use frlg_automation::initialization::Screen;
+use frlg_automation::{
+    flow::{Battle, Header},
+    initialization::Screen,
+};
 use std::{
     cell::RefCell,
     sync::Arc,
@@ -17,7 +16,7 @@ use video_hub::{FrameHub, PixelFormat, PlaneLayout, RawFrame};
 
 #[path = "../../../frlg_automation/tests/support/game.rs"]
 pub(super) mod game;
-use game::{READ_MS, Scene, World};
+use game::{Scene, World};
 
 struct Sim {
     world: World,
@@ -103,6 +102,10 @@ pub(super) fn now() -> Option<Instant> {
     with(|sim| sim.base + Duration::from_millis(sim.world.now))
 }
 
+pub(super) fn uptime() -> Option<Duration> {
+    with(|sim| Duration::from_millis(sim.world.now))
+}
+
 /// 推进虚拟时间，未启用时返回 false。
 pub(super) fn wait(duration: Duration) -> bool {
     with(|sim| {
@@ -130,7 +133,7 @@ pub(super) fn note(text: impl FnOnce() -> String) -> bool {
 /// 取出一帧：占用识别时间，并以采集时刻的画面作为后续识图结论的来源。
 pub(super) fn read(frame: &RawFrame) {
     with(|sim| {
-        sim.world.spend(READ_MS);
+        sim.world.spend(sim.world.read_ms);
         sim.settle();
         sim.shown = sim.world.game.scene(frame.captured_at_ms);
     });

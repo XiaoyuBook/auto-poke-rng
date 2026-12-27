@@ -1,14 +1,10 @@
 //! 虚拟的 Switch 2 与英文火红：按整数毫秒推进，对按键作出反应，按时间表给画面和声音。
 //!
 //! 流程测试与网关的设备测试共用这一份，两边得到的按键和时刻才能逐条比较。
-//! 设备开销是固定值：写一次手柄 1 ms，取一帧并识别 3 ms，画面每 17 ms 一帧、6 ms 后可读。
+//! 设备开销是固定值：写一次手柄默认 1 ms，取一帧并识别默认 3 ms，画面每 17 ms 一帧、6 ms 后可读。
 //! 这些开销让多识一次图、少归中一次都会改变后面全部时刻。
 #![allow(dead_code)]
 
-/// 写出一次手柄报告的耗时。
-pub const WRITE_MS: u64 = 1;
-/// 取出并识别一帧的耗时。
-pub const READ_MS: u64 = 3;
 /// 采集间隔。
 const FRAME_MS: u64 = 17;
 /// 从采集到可读的延迟。
@@ -81,6 +77,10 @@ pub struct Setup {
     pub menu_ms: u64,
     /// 每次读档后第一次开菜单时光标所在行。
     pub cursor: u8,
+    /// 抓捕后第一次开菜单时光标所在行。游戏通常记住触发前进入的那一行。
+    pub summary_cursor: u8,
+    /// 按 Y 后多久亮出电视首屏。
+    pub tv_ms: u64,
     /// 被游戏吞掉的按键序号（从 0 起，含 HOME 等全部按键）。
     pub swallowed: Vec<usize>,
 }
@@ -219,7 +219,7 @@ impl Game {
             (Continue, "A") => self.turn(now, &[(100, Black), (700, Recap)]),
             (Recap, "B") => self.turn(now, &[(100, Black), (900, Map)]),
             (Map, "X") => self.turn(now, &[(self.setup.menu_ms, Menu(self.cursor))]),
-            (Map, "Y") => self.turn(now, &[(100, Black), (1150, Tv)]),
+            (Map, "Y") => self.turn(now, &[(100, Black), (self.setup.tv_ms, Tv)]),
             (Tv, "B") => self.turn(now, &[(100, Black), (850, Map)]),
             (Menu(_), "B") => self.turn(now, &[(90, Map)]),
             (Menu(row), "DOWN" | "UP") => {
@@ -231,6 +231,8 @@ impl Game {
                 self.turn(now, &[(40, Menu(self.cursor))]);
             }
             (Menu(1), "A") => self.turn(now, &[(100, Black), (900, Party)]),
+            // 在其他行确认会进错页面，之后的步骤都对不上。
+            (Menu(_), "A") => self.turn(now, &[(0, Black)]),
             (Party, _) => {
                 let chain: &[&str] = if self.caught { &VIEW } else { &SCENT };
                 if self.follow(now, key, chain) {
@@ -268,6 +270,7 @@ impl Game {
                 self.closing += 1;
                 if self.closing == 3 {
                     self.caught = true;
+                    self.cursor = self.setup.summary_cursor;
                     self.turn(now, &[(100, Black), (1700, Map)]);
                 }
             }
@@ -285,6 +288,21 @@ pub struct World {
     pub trace: Vec<(u64, String)>,
     /// 到达该时刻即视为玩家按下停止。
     pub stop_at: Option<u64>,
+    /// 写出一次手柄报告的耗时。
+    pub write_ms: u64,
+    /// 取出并识别一帧的耗时。
+    pub read_ms: u64,
+    /// 声音时间表：起、止毫秒和内容，未列出的时段是正常的安静背景。
+    pub sounds: Vec<(u64, u64, Sound)>,
+}
+
+/// 声音时间表的一段。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sound {
+    /// 出闪音效。
+    Shiny,
+    /// 采集中断，这段时间没有可用数据。
+    Lost,
 }
 
 impl World {
@@ -295,6 +313,9 @@ impl World {
             game: Game::new(setup),
             trace: Vec::new(),
             stop_at: None,
+            write_ms: 1,
+            read_ms: 3,
+            sounds: Vec::new(),
         }
     }
 
@@ -323,13 +344,13 @@ impl World {
 
     pub fn down(&mut self, key: &str) {
         self.note(format!("按下 {key}"));
-        self.spend(WRITE_MS);
+        self.spend(self.write_ms);
         self.game.key(self.now, key);
     }
 
     pub fn neutral(&mut self) {
         self.note("归中");
-        self.spend(WRITE_MS);
+        self.spend(self.write_ms);
     }
 
     /// 此刻可读的最新帧：序号和采集毫秒。
@@ -391,6 +412,8 @@ pub fn cases() -> Vec<Case> {
             copyright: true,
             menu_ms: 90,
             cursor: 0,
+            summary_cursor: 1,
+            tv_ms: 1150,
             swallowed: Vec::new(),
         },
     };

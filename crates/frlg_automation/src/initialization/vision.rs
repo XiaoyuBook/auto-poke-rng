@@ -3,7 +3,7 @@ use super::Screen;
 use std::fmt::Write;
 
 /// 当前地图上下景物与玩家朝向取自华蓝洞窟 1F 的实测站位。
-pub const MAP_LOCATION: &str = super::ROUTE.location;
+pub const MAP_LOCATION: &str = "Cerulean Cave 1F";
 
 /// FRLG-01：取消、关闭按钮上沿的矩形，单位为 320×180 缩略图像素。发键前分别复核。
 pub const CLOSE_EDGES: [[u32; 4]; 2] = [[74, 116, 72, 1], [164, 116, 72, 1]];

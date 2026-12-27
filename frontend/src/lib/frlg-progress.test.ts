@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import source from '../../../crates/bdsp_core_gateway/src/frlg/native.rs?raw';
+import native from '../../../crates/bdsp_core_gateway/src/frlg/native.rs?raw';
+import flow from '../../../crates/frlg_automation/src/flow.rs?raw';
+import steps from '../../../crates/frlg_automation/src/flow/steps.rs?raw';
 import type { LogEntry } from '../contract/types';
 import { frlgSay } from './frlg-words';
 import { DROP_INNER, dropAt, NO_PROGRESS, planSpan, readFrlg, shotText, type FrlgProgress } from './frlg-progress';
@@ -11,6 +13,9 @@ function random(seed: number) {
   return { next, int: (lo: number, hi: number) => lo + Math.floor(next() * (hi - lo + 1)), pick: <T,>(items: readonly T[]) => items[Math.floor(next() * items.length)] };
 }
 type Rng = ReturnType<typeof random>;
+
+/** 写运行日志的后端源码：流程、共用步骤和网关收尾。 */
+const source = [flow, steps, native].join('\n');
 
 let ids = 0;
 const entry = (text: string, extra: Partial<LogEntry> = {}): LogEntry => ({ id: ++ids, ts: 1_700_000_000_000 + ids * 1000, level: 'info', source: 'frlg', text, ...extra });
