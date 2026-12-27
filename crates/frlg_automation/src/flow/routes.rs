@@ -1,15 +1,18 @@
 //! 路线表：每个目标是一行数据，加上从读完档走到触发键之前的一个小函数。
 //!
-//! 加目标时写好走法函数，在 [`ROUTES`] 里加一行。新的类型、电视用法或队伍位置先给对应枚举加一项，
-//! 编译器会指出流程里所有需要处理它的地方。
-use super::{
-    Flow, Key,
-    stationary::{self, Encounter},
-};
+//! 每一批目标一个子模块，写好走法函数和各行数据后，把它的表列进 [`GROUPS`]。
+//! 新的类型、电视用法或队伍位置先给对应枚举加一项，编译器会指出流程里所有需要处理它的地方。
+use super::{Flow, Key};
 use crate::project::{PlanSummary, RunOptions};
 use frlg_rng::{data, pokemon::EncounterType};
 
-/// 一条能自动运行的路线。
+mod grass;
+mod stationary;
+pub use stationary::Encounter;
+pub(super) use stationary::Ending;
+
+/// 一条路线。列入表里不代表能运行，见 [`Route::blocked`]。
+#[derive(Clone, Copy)]
 pub struct Route {
     /// 版本、语言和机型。
     pub game: &'static str,
@@ -26,8 +29,12 @@ pub struct Route {
     pub party: PartySlot,
     /// 开跑前玩家要准备好的事项，不含全部路线共用的系统设置。
     pub needs: &'static [Need],
+    /// 还不能运行的原因，`None` 表示可以运行。能否运行只看这一项，不从准备项推断。
+    /// 资格检查、启动和界面都原样取用，前端按原文换成自己的用语。
+    pub blocked: Option<&'static str>,
 }
 
+#[derive(Clone, Copy)]
 pub enum Target {
     /// 野生遭遇，物种由该地点的遭遇表决定。
     Wild {
@@ -107,8 +114,6 @@ pub enum Need {
     FacingTarget,
     /// 存档时再向上走一步就会触发。
     OneStepUp,
-    /// 需要特定存档，读档画面还没有实录。带这一项的路线不能运行，确认后删掉它。
-    UnrecordedSave,
     FreePartySlot,
     SweetScentLead,
     MasterBallFirst,
@@ -127,9 +132,6 @@ impl Need {
                 "紧挨目标、面朝它存档，按一次 A 就能开始对话或战斗，机关和前置剧情须已完成".into()
             }
             Self::OneStepUp => "在触发位置正下方存档，面朝上，向上走一步就会开始战斗".into(),
-            Self::UnrecordedSave => {
-                "需要能遇到它的特定存档。这类存档通常开启过神秘礼物，读档画面待实机确认".into()
-            }
             Self::FreePartySlot => "队伍至少留一个空位".into(),
             Self::SweetScentLead => "队首带甜甜香气".into(),
             Self::MasterBallFirst => "球袋首位放大师球".into(),
@@ -141,66 +143,59 @@ impl Need {
     }
 }
 
-const CERULEAN_CAVE_GRASS: Route = Route {
-    game: "fr_nx2",
-    target: Target::Wild {
-        location: "Cerulean Cave 1F",
-        category: "Grass",
-        encounter: EncounterType::Grass,
-        // H26：三种普通野生方法在 2.0 的此地点共用组合 199，依次核对 101、102、104。
-        method: 199,
-    },
-    approach: sweet_scent,
-    trigger: Key::A,
-    kind: Kind::Battle,
-    tv: Tv::Registered { offset: -5558 },
-    offset: -303,
-    party: PartySlot::Last,
-    needs: &[
-        Need::Standing("华蓝洞窟 1F 草丛"),
-        Need::FreePartySlot,
-        Need::SweetScentLead,
-        Need::MasterBallFirst,
-        Need::TeachyTvOnY,
-        Need::RareCandyFirst,
-    ],
-};
+/// 各批目标的路线，每个子模块一张表。
+const GROUPS: &[&[Route]] = &[grass::ROUTES, stationary::ROUTES];
 
-pub static ROUTES: &[Route] = &[
-    CERULEAN_CAVE_GRASS,
-    stationary::HYPNO,
-    stationary::ELECTRODE,
-    stationary::SNORLAX,
-    stationary::ARTICUNO,
-    stationary::ZAPDOS,
-    stationary::MOLTRES,
-    stationary::MEWTWO,
-    stationary::LUGIA,
-    stationary::HO_OH,
-    stationary::DEOXYS,
-];
+/// 路线表，由各批目标依次相接。
+pub static ROUTES: &[Route] = &join::<{ count(GROUPS) }>(GROUPS);
+
+const fn count(groups: &[&[Route]]) -> usize {
+    let (mut total, mut group) = (0, 0);
+    while group < groups.len() {
+        total += groups[group].len();
+        group += 1;
+    }
+    total
+}
+
+const fn join<const N: usize>(groups: &[&[Route]]) -> [Route; N] {
+    let mut all = [groups[0][0]; N];
+    let (mut at, mut group) = (0, 0);
+    while group < groups.len() {
+        let mut row = 0;
+        while row < groups[group].len() {
+            all[at] = groups[group][row];
+            at += 1;
+            row += 1;
+        }
+        group += 1;
+    }
+    all
+}
 
 /// 路线表里没有该方案时的说明。界面按开头几个字换成自己的用语，改动须与前端对照表同步。
 const UNSUPPORTED: &str = "原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛或战斗类定点";
 
-/// 路线已写好、但所需存档的画面还没有实录时的说明。前端按原文对照。
-const UNRECORDED: &str = "待实机确认存档画面";
+/// 站位还没有实机确认的路线填在 [`Route::blocked`] 里的原因，与前端对照表同步。
+const UNCONFIRMED: &str = "待实机确认站位";
 
 impl Route {
     /// 找出方案对应的路线。R.5：资格检查和启动准备都经过这里，不支持的方案在第一次按键之前拒绝。
     pub fn find(plan: &PlanSummary, options: &RunOptions) -> Result<&'static Self, String> {
         let route = ROUTES
             .iter()
-            .find(|route| route.game == plan.game && route.target.matches(plan));
-        // SPEC-FRLG：没见过的读档画面不能靠离线数据放行。改别的设置也不能让它运行，所以先说明。
-        if route.is_some_and(|route| route.needs.contains(&Need::UnrecordedSave)) {
-            return Err(UNRECORDED.into());
+            .find(|route| route.game == plan.game && route.target.matches(plan))
+            .ok_or(UNSUPPORTED)?;
+        // R.5：写了原因的路线一律不放行，离线数据再全也不能代替缺少的站位、画面或图片。
+        // 改别的设置也不能让它运行，所以先于其他条件说明。
+        if let Some(reason) = route.blocked {
+            return Err(reason.into());
         }
         // 开启过神秘礼物的存档，继续菜单会多一行，尚未实录。
         if options.mystery_gift_enabled {
             return Err(UNSUPPORTED.into());
         }
-        route.ok_or_else(|| UNSUPPORTED.into())
+        Ok(route)
     }
 }
 
@@ -257,12 +252,4 @@ impl Target {
             Self::Static { category, .. } => (category, None),
         }
     }
-}
-
-// 草丛：菜单选 POKéMON，打开队首的招式菜单，停在甜甜香气的确认上。
-fn sweet_scent(flow: &mut Flow<'_>) -> Result<(), String> {
-    flow.select_menu(0, 1)?;
-    flow.tap(Key::A, 1500)?;
-    flow.tap(Key::A, 1000)?;
-    flow.tap(Key::Down, 500)
 }

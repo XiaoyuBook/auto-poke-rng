@@ -6,6 +6,8 @@ mod candy;
 mod device;
 #[path = "support/game.rs"]
 mod game;
+#[path = "flow/grass.rs"]
+mod grass;
 #[path = "flow/stationary.rs"]
 mod stationary;
 
@@ -254,91 +256,98 @@ fn trigger(rows: &[(u64, &str, u64)]) -> usize {
 #[test]
 fn approach_and_ball_match_the_script_reference() {
     for (name, tv) in [("single", "no_tv"), ("single_tv", "tv")] {
-        let reference = |round: &str| {
-            let text = fixture(&format!("flow/wild_grass.fr.{round}.{tv}.json"));
-            let value: Value = serde_json::from_str(&text).unwrap();
-            let rows: Vec<_> = value["events"]
-                .as_array()
-                .unwrap()
-                .chunks(2)
-                .map(|pair| {
-                    let at = |index: usize| pair[index]["at_ms"].as_u64().unwrap();
-                    assert_eq!(pair[1]["pressed"], false);
-                    (at(0), pair[0]["key"].as_str().unwrap().to_owned(), at(1))
-                })
-                .collect();
-            let wait = |field: &str| value["wait_ms"][field].as_u64().unwrap_or(0);
-            (rows, wait("tv_ms"), wait("target_ms"))
-        };
-        let (result, device) = run(case(name), |device| {
-            device.world.write_ms = 0;
-            device.world.read_ms = 0;
-            device.world.game = {
-                let mut setup = case(name).setup;
-                // 脚本不看首屏。让首屏早于固定的 1000 ms 出现，两边等待才可比。
-                setup.tv_ms = 300;
-                game::Game::new(setup)
-            };
-        });
-        assert_eq!(result, Ok(()), "{name}");
-        let rows = presses(&device.world);
-        let trigger = trigger(&rows);
-        let (round0, tv0, _) = reference("round0");
-        let (formal, tv_wait, target_wait) = reference("formal");
-        let steps = round0.len();
-        // 把两边各自的电视和目标等待扣掉，剩下的固定时刻必须相同。
-        let fixed = |rows: &[(u64, &str, u64)], tv_wait: u64, target_wait: u64| {
-            let start = rows[0].0;
-            rows.iter()
-                .enumerate()
-                .map(|(index, &(down, key, up))| {
-                    let mut wait = start;
-                    if tv == "tv" && index >= 1 {
-                        wait += tv_wait;
-                    }
-                    if index >= steps {
-                        wait += target_wait;
-                    }
-                    (down - wait, key.to_owned(), up - wait)
-                })
-                .collect::<Vec<_>>()
-        };
-        let borrow = |rows: &[(u64, String, u64)]| -> Vec<(u64, &'static str, u64)> {
-            rows.iter()
-                .map(|(down, key, up)| (*down, &*key.clone().leak(), *up))
-                .collect()
-        };
-        // 测量轮停在触发键之前，随后按 HOME 重开。
-        let home = rows
-            .iter()
-            .enumerate()
-            .filter(|(_, row)| row.1 == "HOME")
-            .map(|(index, _)| index)
-            .find(|&index| index > 0 && rows[index - 1].1 == "DOWN")
-            .unwrap();
-        assert_eq!(
-            fixed(&rows[home - steps..home], 0, 0),
-            fixed(&borrow(&round0), tv0, 0),
-            "{name} 测量轮"
-        );
-        let executed = &results(&device.world)[0]["executed"];
-        let ticks = |field: &str| executed[field].as_u64().unwrap();
-        assert_eq!(
-            fixed(
-                &rows[trigger - steps..trigger + 2],
-                ticks("tv") * 100 / 6,
-                ticks("f2") * 100 / 12
-            ),
-            fixed(&borrow(&formal)[..steps + 2], tv_wait, target_wait),
-            "{name} 正式轮"
-        );
-        let ball = |rows: &[(u64, &str, u64)]| fixed(rows, 0, 0);
-        assert_eq!(
-            ball(&rows[trigger + 2..trigger + 9]),
-            ball(&borrow(&formal)[steps + 2..steps + 9]),
-            "{name} 投球"
-        );
+        matches_the_script(case(name), &device::job(&case(name)), tv);
     }
+}
+
+/// 跑完一轮并与 `wild_grass` 的一份对照数据比较，返回全部记录。场景须能正常结束。
+fn matches_the_script(case: Case, job: &frlg_automation::flow::Job, tv: &str) -> World {
+    let name = case.name;
+    let reference = |round: &str| {
+        let text = fixture(&format!("flow/wild_grass.fr.{round}.{tv}.json"));
+        let value: Value = serde_json::from_str(&text).unwrap();
+        let rows: Vec<_> = value["events"]
+            .as_array()
+            .unwrap()
+            .chunks(2)
+            .map(|pair| {
+                let at = |index: usize| pair[index]["at_ms"].as_u64().unwrap();
+                assert_eq!(pair[1]["pressed"], false);
+                (at(0), pair[0]["key"].as_str().unwrap().to_owned(), at(1))
+            })
+            .collect();
+        let wait = |field: &str| value["wait_ms"][field].as_u64().unwrap_or(0);
+        (rows, wait("tv_ms"), wait("target_ms"))
+    };
+    let mut setup = case.setup.clone();
+    let (result, device) = run_job(case, job, |device| {
+        device.world.write_ms = 0;
+        device.world.read_ms = 0;
+        device.world.game = {
+            // 脚本不看首屏。让首屏早于固定的 1000 ms 出现，两边等待才可比。
+            setup.tv_ms = 300;
+            game::Game::new(setup)
+        };
+    });
+    assert_eq!(result, Ok(()), "{name}");
+    let rows = presses(&device.world);
+    let trigger = trigger(&rows);
+    let (round0, tv0, _) = reference("round0");
+    let (formal, tv_wait, target_wait) = reference("formal");
+    let steps = round0.len();
+    // 把两边各自的电视和目标等待扣掉，剩下的固定时刻必须相同。
+    let fixed = |rows: &[(u64, &str, u64)], tv_wait: u64, target_wait: u64| {
+        let start = rows[0].0;
+        rows.iter()
+            .enumerate()
+            .map(|(index, &(down, key, up))| {
+                let mut wait = start;
+                if tv == "tv" && index >= 1 {
+                    wait += tv_wait;
+                }
+                if index >= steps {
+                    wait += target_wait;
+                }
+                (down - wait, key.to_owned(), up - wait)
+            })
+            .collect::<Vec<_>>()
+    };
+    let borrow = |rows: &[(u64, String, u64)]| -> Vec<(u64, &'static str, u64)> {
+        rows.iter()
+            .map(|(down, key, up)| (*down, &*key.clone().leak(), *up))
+            .collect()
+    };
+    // 测量轮停在触发键之前，随后按 HOME 重开。
+    let home = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row.1 == "HOME")
+        .map(|(index, _)| index)
+        .find(|&index| index > 0 && rows[index - 1].1 == "DOWN")
+        .unwrap();
+    assert_eq!(
+        fixed(&rows[home - steps..home], 0, 0),
+        fixed(&borrow(&round0), tv0, 0),
+        "{name} 测量轮"
+    );
+    let executed = &results(&device.world)[0]["executed"];
+    let ticks = |field: &str| executed[field].as_u64().unwrap();
+    assert_eq!(
+        fixed(
+            &rows[trigger - steps..trigger + 2],
+            ticks("tv") * 100 / 6,
+            ticks("f2") * 100 / 12
+        ),
+        fixed(&borrow(&formal)[..steps + 2], tv_wait, target_wait),
+        "{name} 正式轮"
+    );
+    let ball = |rows: &[(u64, &str, u64)]| fixed(rows, 0, 0);
+    assert_eq!(
+        ball(&rows[trigger + 2..trigger + 9]),
+        ball(&borrow(&formal)[steps + 2..steps + 9]),
+        "{name} 投球"
+    );
+    device.world
 }
 
 // H27：写出耗时不能挤掉短按的有效脉宽。肩键松开对齐绝对时刻，不随写出耗时后移。
@@ -657,10 +666,13 @@ fn only_routes_in_the_table_get_a_plan() {
                     plan.method = method.into();
                     plan.category = category.into();
                     plan.location = location;
-                    let expected = game == "fr_nx2"
-                        && method != "Static 1"
-                        && category == "Grass"
-                        && plan.location == "Cerulean Cave 1F";
+                    let listed = game == "fr_nx2" && method != "Static 1" && category == "Grass";
+                    let expected = listed && plan.location == "Cerulean Cave 1F";
+                    // 普通草丛的其他地点已在表里，站位还没有实机确认。
+                    let waiting = listed
+                        && !expected
+                        && !plan.location.starts_with("Safari Zone")
+                        && !plan.location.contains("Tanoby Ruins");
                     let mut options = RunOptions::default();
                     for gift in [false, true] {
                         options.mystery_gift_enabled = gift;
@@ -668,7 +680,12 @@ fn only_routes_in_the_table_get_a_plan() {
                         assert_eq!(found.is_ok(), expected && !gift, "{plan:?} {gift}");
                         if let Err(reason) = found {
                             // 前端按这段开头换成自己的用语。
-                            assert!(reason.starts_with("原生校准使用英文火红"), "{reason}");
+                            let start = if waiting {
+                                "待实机确认站位"
+                            } else {
+                                "原生校准使用英文火红"
+                            };
+                            assert!(reason.starts_with(start), "{plan:?} {reason}");
                             assert_eq!(Plan::new(&plan, &options).err(), Some(reason));
                         }
                     }
@@ -708,6 +725,29 @@ fn the_route_table_is_consistent() {
         assert!(route.needs.contains(&Need::RareCandyFirst));
         for need in route.needs {
             assert!(!need.describe().is_empty());
+        }
+    }
+}
+
+// R.3 / R.5：每一行要么写明不能运行的原因，要么能拿到方案。原因只取自 `blocked`，不改写也不另行推断。
+#[test]
+fn every_row_is_either_blocked_with_a_reason_or_gets_a_plan() {
+    for route in ROUTES {
+        let (category, location) = route.target.place();
+        for species in route.target.species(route.game) {
+            let mut plan = summary(&case("single"));
+            plan.game = route.game.into();
+            if location.is_none() {
+                plan.method = "Static 1".into();
+            }
+            plan.category = category.into();
+            plan.location = location.unwrap_or_default().into();
+            plan.species_id = species;
+            let refused = Plan::new(&plan, &RunOptions::default()).err();
+            assert_eq!(refused.as_deref(), route.blocked, "{location:?} {species}");
+        }
+        if let Some(reason) = route.blocked {
+            assert!(!reason.trim().is_empty(), "{location:?}");
         }
     }
 }
@@ -838,31 +878,9 @@ fn walk_then_scent(flow: &mut Flow<'_>) -> Result<(), String> {
 }
 
 fn walking_job(name: &str) -> frlg_automation::flow::Job {
-    let Route { game, target, .. } = &ROUTES[0];
-    let Target::Wild {
-        location,
-        category,
-        encounter,
-        method,
-    } = *target
-    else {
-        unreachable!("第一行是华蓝洞窟草丛")
-    };
     let route = Box::leak(Box::new(Route {
-        game,
-        target: Target::Wild {
-            location,
-            category,
-            encounter,
-            method,
-        },
         approach: walk_then_scent,
-        trigger: ROUTES[0].trigger,
-        kind: ROUTES[0].kind,
-        tv: ROUTES[0].tv,
-        offset: ROUTES[0].offset,
-        party: ROUTES[0].party,
-        needs: ROUTES[0].needs,
+        ..ROUTES[0]
     }));
     let case = case(name);
     let mut job = device::job(&case);

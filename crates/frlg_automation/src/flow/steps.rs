@@ -1,5 +1,5 @@
 //! 各路线共用的步骤：按键与观察、进档与封面、看电视、菜单、判闪抓捕和读能力。
-use super::{Battle, Event, Flow, Key, Kind, Port, Startup, Tv, stationary::Ending};
+use super::{Battle, Event, Flow, Key, Kind, Port, Startup, Tv, routes::Ending};
 use crate::{
     grass::{Capture, Measurement, Plan, Timing, Waits},
     initialization::{LEARN_MARGIN_MS, Loading, Screen},
@@ -484,7 +484,7 @@ impl Flow<'_> {
             "精灵和名称一致，{}（{id}）",
             data::species_name(id)
         ));
-        // SPEC-FRLG：认清名称并排除闪光之后才让自己的宝可梦出场。
+        // #10 附录 A.4：认清名称并排除闪光之后才让自己的宝可梦出场。
         // 2.0 的时差判闪相对触发与确认键取样。先到达名称页时也要保留时差基准。
         self.port.wait_until(closed + ms(script.named_ms))?;
         let (key, after) = script.send_out;

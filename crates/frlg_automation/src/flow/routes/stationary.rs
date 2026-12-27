@@ -2,23 +2,24 @@
 //!
 //! 按键和等待与 0.0.3 对照数据（`tests/fixtures/flow/`）一致，补偿见 Issue #10 附录 A.4。
 //! 站位和朝向没有实录，准备项只写按键能推出的要求。
-use super::{Flow, Key, Kind, Need, PartySlot, Route, Target, Tv, steps::ms};
+use super::{Kind, Need, PartySlot, Route, Target, Tv};
+use crate::flow::{Flow, Key, steps::ms};
 
 /// 触发键之后的一场固定遭遇。
 #[derive(Debug, PartialEq, Eq)]
 pub struct Encounter {
     /// 触发后、进入战斗前还要关掉的对话：距上一键松开的毫秒数和按键。
-    pub(super) dialogue: &'static [(u64, Key)],
+    pub(in crate::flow) dialogue: &'static [(u64, Key)],
     /// 最后一键松开后，到让自己的宝可梦出场为止的毫秒数。识别名称与判闪在此期间进行。
-    pub(super) named_ms: u64,
+    pub(in crate::flow) named_ms: u64,
     /// 让自己的宝可梦出场的按键，及松开后的等待毫秒数。
-    pub(super) send_out: (Key, u64),
-    pub(super) ending: Ending,
+    pub(in crate::flow) send_out: (Key, u64),
+    pub(in crate::flow) ending: Ending,
 }
 
 /// 抓获之后怎样确认可以打开菜单。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Ending {
+pub(in crate::flow) enum Ending {
     /// 回到触发前的画面，与地图参照比对。
     SameMap,
     /// 目标已从地图上消失，读档时学的参照不再可靠，固定连按 B 后由菜单确认。
@@ -83,6 +84,7 @@ const fn route(
         offset,
         party: PartySlot::Last,
         needs,
+        blocked: None,
     }
 }
 
@@ -95,33 +97,31 @@ const NEEDS: &[Need] = &[
     Need::RareCandyFirst,
 ];
 
-/// 活动目标另需特定存档，在实机确认读档画面之前不能运行。
-const EVENT_NEEDS: &[Need] = &[
-    Need::UnrecordedSave,
-    Need::FacingTarget,
-    Need::FreePartySlot,
-    Need::MasterBallFirst,
-    Need::TeachyTvOnY,
-    Need::RareCandyFirst,
-];
-
-pub(super) const HYPNO: Route = Route {
+const HYPNO: Route = Route {
     approach: hypno,
     ..route("Stationary", 97, 30, &HYPNO_BATTLE, 2, NEEDS)
 };
-pub(super) const ELECTRODE: Route = route("Stationary", 101, 34, &ELECTRODE_BATTLE, 165, NEEDS);
-pub(super) const SNORLAX: Route = Route {
+const ELECTRODE: Route = route("Stationary", 101, 34, &ELECTRODE_BATTLE, 165, NEEDS);
+const SNORLAX: Route = Route {
     approach: snorlax,
     ..route("Stationary", 143, 30, &SNORLAX_BATTLE, 169, NEEDS)
 };
-pub(super) const ARTICUNO: Route = route("Legend", 144, 50, &BIRD_BATTLE, 61, NEEDS);
-pub(super) const ZAPDOS: Route = route("Legend", 145, 50, &BIRD_BATTLE, 61, NEEDS);
-pub(super) const MOLTRES: Route = route("Legend", 146, 50, &BIRD_BATTLE, 61, NEEDS);
-pub(super) const MEWTWO: Route = route("Legend", 150, 70, &MEWTWO_BATTLE, -201, NEEDS);
-pub(super) const LUGIA: Route = route("Event", 249, 70, &NAVEL_ROCK_BATTLE, -384, EVENT_NEEDS);
-/// R.5：图库里没有它的精灵图和名称里的连字符，`Plan::new` 按名称在第一次按键之前拒绝，补图前不能运行。
-pub(super) const HO_OH: Route = Route {
+const ARTICUNO: Route = route("Legend", 144, 50, &BIRD_BATTLE, 61, NEEDS);
+const ZAPDOS: Route = route("Legend", 145, 50, &BIRD_BATTLE, 61, NEEDS);
+const MOLTRES: Route = route("Legend", 146, 50, &BIRD_BATTLE, 61, NEEDS);
+const MEWTWO: Route = route("Legend", 150, 70, &MEWTWO_BATTLE, -201, NEEDS);
+/// 需要特定存档，这类存档通常开启过神秘礼物，读档画面没有实录。与前端对照表同步。
+const UNRECORDED: &str = "待实机确认存档画面";
+
+const LUGIA: Route = Route {
+    blocked: Some(UNRECORDED),
+    ..route("Event", 249, 70, &NAVEL_ROCK_BATTLE, -384, NEEDS)
+};
+/// 图库里没有它的精灵图和名称里的连字符，存档画面也没有实录。原因与
+/// [`is_supported_species`](crate::builtin_images::is_supported_species) 相同，各入口才说法一致。
+const HO_OH: Route = Route {
     trigger: Key::Up,
+    blocked: Some("物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签"),
     ..route(
         "Event",
         250,
@@ -129,7 +129,6 @@ pub(super) const HO_OH: Route = Route {
         &NAVEL_ROCK_BATTLE,
         -587,
         &[
-            Need::UnrecordedSave,
             Need::OneStepUp,
             Need::FreePartySlot,
             Need::MasterBallFirst,
@@ -138,10 +137,15 @@ pub(super) const HO_OH: Route = Route {
         ],
     )
 };
-pub(super) const DEOXYS: Route = Route {
+const DEOXYS: Route = Route {
     tv: Tv::Registered { offset: -6187 },
-    ..route("Event", 386, 30, &DEOXYS_BATTLE, -837, EVENT_NEEDS)
+    blocked: Some(UNRECORDED),
+    ..route("Event", 386, 30, &DEOXYS_BATTLE, -837, NEEDS)
 };
+
+pub(super) const ROUTES: &[Route] = &[
+    HYPNO, ELECTRODE, SNORLAX, ARTICUNO, ZAPDOS, MOLTRES, MEWTWO, LUGIA, HO_OH, DEOXYS,
+];
 
 // 触发键就是第一次按键，读档后原地等待。
 fn ready(_: &mut Flow<'_>) -> Result<(), String> {
@@ -166,13 +170,13 @@ fn snorlax(flow: &mut Flow<'_>) -> Result<(), String> {
 
 impl Flow<'_> {
     /// 抓获引梦貘人之后的剧情：看完对话并被带到引梦游戏厅，认到画面才返回。
-    pub(super) fn leave_for_game_corner(&mut self) -> Result<(), String> {
+    pub(in crate::flow) fn leave_for_game_corner(&mut self) -> Result<(), String> {
         for after in [
             1000, 1000, 1500, 1500, 1000, 1500, 1000, 2500, 1500, 1500, 1500, 1500,
         ] {
             self.tap(Key::B, after)?;
         }
-        // SPEC-FRLG：剧情长短随文字速度变化，认到游戏厅前继续按 B。0.0.3 脚本在这里没有上限，
+        // #10 附录 A.4：剧情长短随文字速度变化，认到游戏厅前继续按 B。0.0.3 脚本在这里没有上限，
         // 按键被吞或走错画面时会一直按下去，所以最多再按 20 次（约 31 秒）就停机。
         // AUT.3：只看每次等待的末尾，转场途中的画面不算。
         for _ in 0..20 {

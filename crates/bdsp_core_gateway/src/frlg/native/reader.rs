@@ -352,6 +352,7 @@ mod tests {
     // R.5：流程中途才发现缺模板就已经按过键了，每条路线启动前必须载入流程用到的全部标签。
     #[test]
     fn every_route_loads_all_labels_used_by_the_flow() {
+        use frlg_automation::flow::Target;
         let images = Images::embedded().unwrap();
         for route in frlg_automation::flow::ROUTES {
             // 凤王缺图，启动前即被拒绝，见 each_target_needs_every_one_of_its_labels。
@@ -363,6 +364,25 @@ mod tests {
             for label in LABELS {
                 assert!(reader.labels.contains_key(label), "{label}");
             }
+            // 战斗里可能遇到该地点的任何一种，普通、闪光和名字的每一位都要载入。
+            for (id, sprite) in &reader.sprites {
+                let names = frlg_automation::builtin_images::species_name_labels(*id).unwrap();
+                for label in names
+                    .into_iter()
+                    .chain([sprite.clone(), format!("{sprite}_闪")])
+                {
+                    assert!(reader.labels.contains_key(&label), "{label}");
+                }
+            }
+            let place = route.target.place();
+            let species = match route.target {
+                Target::Wild {
+                    location, category, ..
+                } => data::encounter_species(location, category, route.game),
+                Target::Static { species, .. } => vec![species],
+            };
+            assert!(!species.is_empty(), "{place:?}");
+            assert!(reader.sprites.keys().eq(&species), "{place:?}");
         }
     }
 

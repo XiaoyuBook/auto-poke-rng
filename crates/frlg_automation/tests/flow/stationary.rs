@@ -1,15 +1,17 @@
 //! Issue #40：战斗类定点。按键与等待对照 0.0.3 数据，反查用由目标 Seed 附近生成的真实个体。
 use super::{Random, fixture, presses, results};
 use crate::device::{STOPPED, Virtual, run_job};
-use crate::game::{Case, Encounter, Ending, HYPNO, Scene, Stationary, World, cases, hypno_case};
+use crate::game::{
+    Case, Encounter, Ending, Grown, HYPNO, Scene, Stationary, World, cases, hypno_case,
+};
 use frlg_automation::{
     flow::{Job, Key, Mode, Need, ROUTES, Route, Target, Tv},
-    grass::{Measurement, Plan},
+    grass::{Capture, Measurement, Plan},
     project::{PlanSummary, RunOptions},
     scan,
 };
 use frlg_rng::{data, lcrng, pokemon, stats::stat_value};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// 附录 A.4 的一行，独立于路线表抄录，另加虚拟游戏的反应。
 struct Row {
@@ -392,6 +394,53 @@ fn the_shared_case_uses_the_generated_individual() {
     assert_eq!(fields(&shared), fields(&mon));
 }
 
+// SPEC-FRLG：定点反查出多只时照常喂糖，等级超出固定等级也能继续，剩一只后得到真实个体。
+#[test]
+fn a_tie_is_broken_by_feeding_candies() {
+    let row = row("electrode");
+    let job = row.job(true, Mode::Single);
+    // 目标 Seed 晚 136 帧的这一只，34 级时与窗口内另一只的能力完全相同。
+    let mon = row.mon(true, 0, 136);
+    let read = Capture {
+        species: mon.species,
+        nature: mon.nature,
+        gender: mon.gender,
+        level: mon.level,
+        stats: mon.stats,
+    };
+    let hits = job.plan.search(read, || Ok(())).unwrap();
+    assert_eq!(hits.len(), 2);
+    assert_ne!(hits[0].ivs, hits[1].ivs);
+    let base = data::personal(mon.species, Some("fr_nx2")).stats;
+    for hit in &hits {
+        let grown = (1..=20).map(|step| {
+            let level = mon.level + step;
+            let nature = Some(mon.nature.into());
+            Grown {
+                level,
+                stats: std::array::from_fn(|i| {
+                    stat_value(i, base[i], hit.ivs[i], 0, level, nature)
+                }),
+                learn: None,
+                evolves: false,
+                other: None,
+                shiny: false,
+            }
+        });
+        let mut mon = mon;
+        mon.grown = Vec::leak(grown.collect());
+        let mut case = row.case(true, vec![mon]);
+        case.setup.candies = 20;
+        let (result, device) = run_job(case, &job, |_| {});
+        assert_eq!(result, Ok(()));
+        let value = &results(&device.world)[0];
+        assert!(!value["candies"].as_array().unwrap().is_empty());
+        let left = value["candidates"].as_array().unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0]["ivs"], json!(hit.ivs));
+    }
+}
+
 // 菜单调奇偶、连续校准都沿用共用流程：第二轮重新读档、再次对话，仍按同一张按键表。
 #[test]
 fn continuous_rounds_repeat_the_same_dialogue() {
@@ -536,7 +585,7 @@ fn only_recognizable_targets_get_a_plan() {
         let summary = row.summary(false);
         let plan = Plan::new(&summary, &options);
         let event = row.category == "Event";
-        assert_eq!(row.route().needs.contains(&Need::UnrecordedSave), event);
+        assert_eq!(row.route().blocked.is_some(), event);
         if row.species == HO_OH {
             let reason = plan.err().unwrap();
             assert!(

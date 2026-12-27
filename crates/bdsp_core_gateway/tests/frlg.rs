@@ -353,6 +353,55 @@ fn low_advance_plans_are_rejected_before_the_first_key() {
     core.shutdown_drain().unwrap();
 }
 
+/// Issue #37 / R.5：草丛地点没有实机确认的站位时，资格检查和启动都在第一次按键之前以同一原因拒绝。
+/// 搜索方案不受影响。
+#[test]
+fn grass_places_without_a_standing_are_refused_before_the_first_key() {
+    let dir = Temp::new();
+    let core = gateway_with_easycon(&dir);
+    request(
+        &core,
+        "devices.connectVideo",
+        json!({"api":"auto", "device":SYNTHETIC_VIDEO_ID}),
+    );
+    let presses = || request(&core, "logs.query", json!({"sources":["easycon"]}));
+    let before = presses();
+    let options = request(&core, "frlg.options", json!({}));
+    let mut refused = 0;
+    for row in options["wild"]["fr"].as_array().unwrap() {
+        let location = row["location"].as_str().unwrap();
+        // 这几处另有不能运行的原因，或已有实测站位。
+        if row["category"] != "Grass"
+            || location == "Cerulean Cave 1F"
+            || location.starts_with("Safari Zone")
+            || location.contains("Tanoby Ruins")
+        {
+            continue;
+        }
+        let species = row["species"][0].as_u64().unwrap() as usize;
+        let mut wanted = golbat();
+        wanted["game"] = json!("fr_nx2");
+        wanted["location"] = json!(location);
+        wanted["pokemon"] = options["species"][species].clone();
+        let plan = request(&core, "frlg.plan", json!({"request": wanted}));
+        let run = json!({"request": wanted, "planId": plan["planId"]});
+        assert_eq!(
+            request(&core, "frlg.eligibility", run.clone()),
+            json!({"canRun": false, "code": "PROJECT_FAILED", "reason": "待实机确认站位"}),
+            "{location}"
+        );
+        let error = core.request("frlg.run", run).expect_err(location);
+        let wire = serde_json::to_value(&error).unwrap();
+        assert_eq!(wire["code"], "PROJECT_FAILED", "{location} {wire}");
+        assert_eq!(wire["message"], "待实机确认站位", "{location}");
+        refused += 1;
+    }
+    assert_eq!(refused, 74);
+    assert_eq!(presses(), before, "被拒的启动不能写手柄");
+    assert!(!dir.0.join("frlg").join("native-runs").exists());
+    core.shutdown_drain().unwrap();
+}
+
 /// FR-09：运行按方案编号取用搜索结果，清单里的目标个体与页面所见一致；条件改动或编号失效时拒绝。
 #[test]
 fn runs_use_the_searched_plan_by_id() {
