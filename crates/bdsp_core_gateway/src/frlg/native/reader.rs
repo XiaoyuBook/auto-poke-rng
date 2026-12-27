@@ -398,6 +398,7 @@ mod tests {
                 let page = init::recognize(
                     frame_view(&image),
                     &Default::default(),
+                    None,
                     &mut String::new(),
                     home_only,
                     || Ok(()),
@@ -423,6 +424,7 @@ mod tests {
         let got = init::recognize(
             frame_view(&image),
             &Default::default(),
+            None,
             &mut String::new(),
             true,
             || Ok(()),
@@ -515,11 +517,15 @@ mod tests {
             let view = frame_view(&image);
             let gray = init::thumbnail(view).unwrap();
             assert_eq!(vision::tv_screen(gray.bytes()), expected);
-            let page =
-                init::recognize(view, &Default::default(), &mut String::new(), false, || {
-                    Ok(())
-                })
-                .unwrap();
+            let page = init::recognize(
+                view,
+                &Default::default(),
+                None,
+                &mut String::new(),
+                false,
+                || Ok(()),
+            )
+            .unwrap();
             assert_eq!(page, expected);
         }
     }

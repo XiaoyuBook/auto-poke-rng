@@ -5,6 +5,10 @@
 //! 这些开销让多识一次图、少归中一次都会改变后面全部时刻。
 #![allow(dead_code)]
 
+use frlg_automation::map_reference::{
+    GRID_CELLS, GRID_COLS, GRID_ROWS, LearnOutcome, LumaGrid, MenuCheck, StabilityTracker,
+};
+
 /// 采集间隔。
 const FRAME_MS: u64 = 17;
 /// 从采集到可读的延迟。
@@ -48,6 +52,8 @@ pub enum Scene {
     User,
     /// 刚退出能力页的队伍页，还留着个体的选项框。
     PartyBox,
+    /// 选项框关闭后的队伍页，再按 B 退回主菜单。
+    PartyLeaving,
     /// 背包的一页：第几页（0 为道具）和光标行。
     Pocket(u8, u8),
     UseBox,
@@ -59,6 +65,43 @@ pub enum Scene {
     Evolving,
     /// 进化完成或被取消后的提示。
     EvolutionEnd,
+    /// 地图上弹出对话框。
+    Dialog,
+    /// 中毒或进战斗时整屏泛红。
+    RedFlash,
+    /// 地图淡入淡出，亮度为原来的百分之几。
+    Fade(u8),
+}
+
+/// 第 `place` 处地图的亮度网格。相邻格有明暗差，不同地点互不相符。
+pub fn map_luma(place: u64) -> LumaGrid {
+    let mut cells = [0; GRID_CELLS];
+    for (index, cell) in cells.iter_mut().enumerate() {
+        let mut mixed = (index as u64 + 1 + place * 1000).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        *cell = 60 + ((mixed >> 32) % 160) as u8;
+    }
+    LumaGrid::from_cells(cells)
+}
+
+/// 首轮设置检查在第 0 处地图学到的参照。
+pub fn learned() -> LearnOutcome {
+    learned_at(0)
+}
+
+/// 首轮设置检查在第 `place` 处地图学到的参照。
+pub fn learned_at(place: u64) -> LearnOutcome {
+    let map = map_luma(place);
+    let mut tracker = StabilityTracker::new();
+    let candidate = (0..=1000)
+        .step_by(100)
+        .find_map(|at| tracker.push(at, map).unwrap());
+    let after_close = map;
+    let outcome = candidate
+        .unwrap()
+        .confirm_menu_roundtrip(MenuCheck::Closed { after_close });
+    assert!(outcome.map_reference().is_some());
+    outcome
 }
 
 /// 一次遭遇的个体和结局。每次甜甜香气取下一个，用完后重复最后一个。
@@ -126,6 +169,20 @@ pub struct Setup {
     pub candies: usize,
     /// 每次读档后背包停在的页和行。
     pub pocket: (u8, u8),
+    /// 站在哪一处地图。
+    pub place: u64,
+    /// 触发点所在的地图，与 `place` 不同表示路上走过去了。
+    pub spot: u64,
+    /// 走到触发点时的换区黑屏时长。
+    pub walk_ms: u64,
+    /// 走到触发点后是否弹出地名牌。
+    pub plate: bool,
+    /// 画面持续浮动（如冲浪），永远站不稳。
+    pub afloat: bool,
+    /// 退出电视后停留的画面，正常为地图。
+    pub after_tv: Scene,
+    /// 抓捕结束后停留的画面，正常为地图。
+    pub after_catch: Scene,
     /// 被游戏吞掉的按键序号（从 0 起，含 HOME 等全部按键）。
     pub swallowed: Vec<usize>,
 }
@@ -153,6 +210,8 @@ pub struct Game {
     /// 本次读档后喂过的糖数和背包位置。不存档，重开后复原。
     pub fed: usize,
     pocket: (u8, u8),
+    /// 走到触发点、画面亮起的时刻。
+    walked: Option<u64>,
 }
 
 impl Game {
@@ -169,6 +228,7 @@ impl Game {
             booted: None,
             seen: 0,
             fed: 0,
+            walked: None,
         }
     }
 
@@ -245,6 +305,53 @@ impl Game {
         );
     }
 
+    // 走进新区域 300 ms 后弹出地名牌，2400 ms 后收起。
+    fn plate(&self, at: u64) -> bool {
+        self.setup.plate
+            && self
+                .walked
+                .is_some_and(|since| (since + 300..since + 2700).contains(&at))
+    }
+
+    /// 该画面的亮度网格，`at` 为采集毫秒。菜单、对话框和泛红都叠在当前地图上。
+    pub fn luma(&self, shown: Scene, at: u64) -> LumaGrid {
+        let place = if self.walked.is_some() {
+            self.setup.spot
+        } else {
+            self.setup.place
+        };
+        let mut cells = *map_luma(place).cells();
+        if self.setup.afloat {
+            // 每 100 ms 整屏明暗起伏一次。
+            let wave = (at / 100 % 4) as u8 * 12;
+            cells.iter_mut().for_each(|cell| *cell += wave);
+        }
+        let mut fill = |cols: std::ops::Range<usize>, rows: std::ops::Range<usize>| {
+            for row in rows {
+                for col in cols.clone() {
+                    cells[row * GRID_COLS + col] = 248;
+                }
+            }
+        };
+        match shown {
+            Scene::Map if self.plate(at) => fill(0..8, 0..2),
+            Scene::Map => {}
+            Scene::Menu(_) => fill(10..GRID_COLS, 0..8),
+            Scene::Dialog => fill(0..GRID_COLS, 7..GRID_ROWS),
+            Scene::RedFlash => cells.iter_mut().for_each(|cell| *cell = *cell / 4 + 76),
+            Scene::Fade(percent) => cells
+                .iter_mut()
+                .for_each(|cell| *cell = (u16::from(*cell) * u16::from(percent) / 100) as u8),
+            Scene::Black => cells.fill(0),
+            // 其余都是与地图无关的整页画面，用不同的编号代表。
+            Scene::Battle { .. } => cells = *map_luma(900).cells(),
+            Scene::Tv => cells = *map_luma(901).cells(),
+            Scene::Caught => cells = *map_luma(902).cells(),
+            _ => cells = *map_luma(903).cells(),
+        }
+        LumaGrid::from_cells(cells)
+    }
+
     /// 识图标签在该画面上的分数。普通 HOME 上正常退出标志仍有中等相关度。
     pub fn score(&self, shown: Scene, label: &str) -> i32 {
         let hit = match label {
@@ -307,6 +414,7 @@ impl Game {
                 self.caught = false;
                 self.fed = 0;
                 self.pocket = self.setup.pocket;
+                self.walked = None;
                 self.closing = 0;
                 let text = if self.setup.copyright {
                     Copyright
@@ -327,9 +435,16 @@ impl Game {
             (Title, "A" | "X") => self.turn(now, &[(1200, Black), (2600, Continue)]),
             (Continue, "A") => self.turn(now, &[(100, Black), (700, Recap)]),
             (Recap, "B") => self.turn(now, &[(100, Black), (900, Map)]),
+            // 地名牌弹出到收起期间，X 会被吞掉。
+            (Map, "X") if self.plate(now) => {}
             (Map, "X") => self.turn(now, &[(self.setup.menu_ms, Menu(self.cursor))]),
+            (Map, "RIGHT") => {
+                let arrive = self.setup.walk_ms;
+                self.walked = Some(now + arrive);
+                self.turn(now, &[(0, Black), (arrive, Map)]);
+            }
             (Map, "Y") => self.turn(now, &[(100, Black), (self.setup.tv_ms, Tv)]),
-            (Tv, "B") => self.turn(now, &[(100, Black), (850, Map)]),
+            (Tv, "B") => self.turn(now, &[(100, Black), (850, self.setup.after_tv)]),
             (Menu(_), "B") => self.turn(now, &[(90, Map)]),
             (Menu(row), "DOWN" | "UP") => {
                 self.cursor = if key == "UP" {
@@ -343,8 +458,7 @@ impl Game {
             (Menu(2), "A") => self.open_pocket(now, 900),
             // 在其他行确认会进错页面，之后的步骤都对不上。
             (Menu(_), "A") => self.turn(now, &[(0, Black)]),
-            // 抓捕后还没移动光标时按 B 退回主菜单。
-            (Party, "B") if self.caught && self.step == 0 => {
+            (PartyLeaving, "B") => {
                 self.turn(now, &[(100, Black), (900, Menu(self.cursor))]);
             }
             (Party, _) => {
@@ -385,12 +499,12 @@ impl Game {
                 if self.closing == 3 {
                     self.caught = true;
                     self.cursor = self.setup.summary_cursor;
-                    self.turn(now, &[(100, Black), (1700, Map)]);
+                    self.turn(now, &[(100, Black), (1700, self.setup.after_catch)]);
                 }
             }
             (Info, "RIGHT") => self.turn(now, &[(250, Stats)]),
             (Stats, "B") => self.turn(now, &[(100, Black), (1100, PartyBox)]),
-            (PartyBox, "B") => self.turn(now, &[(100, Party)]),
+            (PartyBox, "B") => self.turn(now, &[(100, PartyLeaving)]),
             (Pocket(page, row), "LEFT" | "RIGHT" | "UP" | "DOWN") => {
                 self.pocket = match key {
                     "LEFT" => (page.saturating_sub(1), 0),
@@ -566,6 +680,13 @@ pub fn cases() -> Vec<Case> {
             tv_ms: 1150,
             candies: 0,
             pocket: (1, 1),
+            place: 0,
+            spot: 0,
+            walk_ms: 400,
+            plate: false,
+            afloat: false,
+            after_tv: Scene::Map,
+            after_catch: Scene::Map,
             swallowed: Vec::new(),
         },
     };

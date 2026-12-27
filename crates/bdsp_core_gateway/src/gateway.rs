@@ -26,9 +26,17 @@ use vision_ops::ocr::{OcrBackend, OcrEngine, OrtPaddleOcrEngine};
 
 use crate::{
     ControllerSnapshot, CoreSnapshot, GatewayEventEnvelope, GatewaySnapshotBundle, SliceEnvelope,
-    SyntheticOptions, VideoSnapshot, automation::AutomationState, capture::CaptureState,
-    data::DataState, devices::DeviceState, events::EventHub, labels::LabelState,
-    notifications::NotificationState, ocr::OcrState, script::ScriptState, seed::SeedState,
+    SyntheticOptions, VideoSnapshot,
+    automation::AutomationState,
+    capture::CaptureState,
+    data::DataState,
+    devices::DeviceState,
+    events::{EventHub, SampleKind, SampleTicket},
+    labels::LabelState,
+    notifications::NotificationState,
+    ocr::OcrState,
+    script::ScriptState,
+    seed::SeedState,
 };
 
 /// Windows WebView2 自定义协议的 HTTP 源。源代数和帧号均以十进制编码。
@@ -270,8 +278,8 @@ pub struct GatewayInner {
     pub(crate) capture: CaptureState,
     pub(crate) ocr_state: OcrState,
     pub(crate) frlg: crate::frlg::FrlgState,
-    events: EventHub,
-    workers: Mutex<Vec<JoinHandle<()>>>,
+    pub(crate) events: EventHub,
+    pub(crate) workers: Mutex<Vec<JoinHandle<()>>>,
     shutdown: Mutex<Option<ShutdownState>>,
     closing: AtomicBool,
     stopped: AtomicBool,
@@ -685,11 +693,11 @@ impl CoreGateway {
     }
 
     /// 只复用同一输入的状态正文。是否重发仍由事件中心根据当前快照判定。
-    /// `activity_sample` 只用于活动状态，含义见 [`EventHub::emit_sampled`]，其他状态传 `None`。
+    /// `sample` 是读取该状态前登记的凭据，含义见 [`EventHub::emit_sampled`]。
     pub(crate) fn emit_stable(
         &self,
         slot: &OnceLock<Value>,
-        activity_sample: Option<u64>,
+        sample: SampleTicket,
         build: impl FnOnce() -> Value,
     ) {
         #[cfg(all(test, windows))]
@@ -709,7 +717,18 @@ impl CoreGateway {
         self.events.emit_sampled(
             std::borrow::Cow::Borrowed(event),
             self.ledger.snapshot().epoch(),
-            activity_sample,
+            Some(sample),
+        );
+    }
+
+    /// 发布一次先登记后读取的状态，迟到的结果由事件中心丢弃。
+    pub(crate) fn emit_sampled(&self, event: Value, sample: SampleTicket) {
+        #[cfg(all(test, windows))]
+        bench::count_status(&event);
+        self.events.emit_sampled(
+            std::borrow::Cow::Owned(event),
+            self.ledger.snapshot().epoch(),
+            Some(sample),
         );
     }
 
@@ -809,7 +828,7 @@ impl CoreGateway {
     fn sample_activity_with(&self, read: impl FnOnce() -> (Vec<Value>, bool)) -> ActivitySample {
         // SPEC-LOCK：序号必须先于各项状态取得。读完再登记时，读取后被抢占的线程会拿到
         // 比释放后那次读取更大的序号，旧的忙碌仍会盖住已发布的空闲。
-        let order = self.events.begin_activity_sample();
+        let order = self.events.begin_sample(SampleKind::Activity);
         let (blockers, closing) = read();
         ActivitySample {
             order,
@@ -829,16 +848,9 @@ impl CoreGateway {
         if idle {
             // SPEC-LOCK：只有预留、租约对应的阻塞项和后台作业均已清空，且未关窗时才复用。
             static IDLE: OnceLock<Value> = OnceLock::new();
-            self.emit_stable(&IDLE, Some(order), build);
+            self.emit_stable(&IDLE, order, build);
         } else {
-            let event = build();
-            #[cfg(all(test, windows))]
-            bench::count_status(&event);
-            self.events.emit_sampled(
-                std::borrow::Cow::Owned(event),
-                self.ledger.snapshot().epoch(),
-                Some(order),
-            );
+            self.emit_sampled(build(), order);
         }
     }
 
@@ -902,7 +914,7 @@ impl CoreGateway {
 
 /// 一次活动状态读取的结果。`order` 在读取其余字段之前取得，用于丢弃迟到的发布。
 struct ActivitySample {
-    order: u64,
+    order: SampleTicket,
     blockers: Vec<Value>,
     closing: bool,
 }

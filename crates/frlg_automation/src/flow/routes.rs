@@ -3,10 +3,7 @@
 //! 加目标时写好走法函数，在 [`ROUTES`] 里加一行。新的类型、电视用法或队伍位置先给对应枚举加一项，
 //! 编译器会指出流程里所有需要处理它的地方。
 use super::{Flow, Key};
-use crate::{
-    initialization::vision::MAP_LOCATION,
-    project::{PlanSummary, RunOptions},
-};
+use crate::project::{PlanSummary, RunOptions};
 use frlg_rng::{data, pokemon::EncounterType};
 
 /// 一条能自动运行的路线。
@@ -15,6 +12,7 @@ pub struct Route {
     pub game: &'static str,
     pub target: Target,
     /// 从地图走到触发键之前。固定等待和识图同时进行，用时计入第 0 轮测出的固定耗时。
+    /// 需要走路的路线，站到触发点后先调用 [`Flow::learn_spot`]。
     pub approach: fn(&mut Flow<'_>) -> Result<(), String>,
     /// 决定个体的那一下按键。
     pub trigger: Key,
@@ -102,8 +100,7 @@ impl Need {
 pub static ROUTES: &[Route] = &[Route {
     game: "fr_nx2",
     target: Target::Wild {
-        // 地图确认只有这个站位的实录，路线与它共用同一地点。
-        location: MAP_LOCATION,
+        location: "Cerulean Cave 1F",
         category: "Grass",
         encounter: EncounterType::Grass,
         // H26：三种普通野生方法在 2.0 的此地点共用组合 199，依次核对 101、102、104。
@@ -126,7 +123,7 @@ pub static ROUTES: &[Route] = &[Route {
 }];
 
 /// 路线表里没有该方案时的说明。界面按开头几个字换成自己的用语，改动须与前端对照表同步。
-const UNSUPPORTED: &str = "原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛的地图模板";
+const UNSUPPORTED: &str = "原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛";
 
 impl Route {
     /// 找出方案对应的路线。R.5：资格检查和启动准备都经过这里，不支持的方案在第一次按键之前拒绝。

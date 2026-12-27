@@ -2,7 +2,8 @@
 use super::{Battle, Event, Flow, Key, Kind, Port, Startup, Tv};
 use crate::{
     grass::{Capture, Measurement, Plan, Timing, Waits},
-    initialization::Screen,
+    initialization::{LEARN_MARGIN_MS, Loading, Screen},
+    map_reference::{LearnOutcome, MapReference, MenuCheck},
 };
 use frlg_rng::data;
 use serde_json::json;
@@ -11,6 +12,9 @@ use std::time::Duration;
 const fn ms(value: u64) -> Duration {
     Duration::from_millis(value)
 }
+
+/// 在触发点学参照时，等画面站定的毫秒数。
+const LEARN_MS: u64 = 10_000;
 
 // 两个时刻相差的整毫秒，先后颠倒时为 0。
 fn between(from: Duration, to: Duration) -> i32 {
@@ -124,10 +128,64 @@ impl Flow<'_> {
         Ok(self.observe(name, budget_ms, read)?.map(|(value, _)| value))
     }
 
-    fn see_map(&mut self, budget_ms: u64) -> Result<Option<()>, String> {
+    fn see_map(&mut self, map: &MapReference, budget_ms: u64) -> Result<Option<()>, String> {
         self.see("", budget_ms, |port| {
-            Ok((port.screen()? == Screen::Map).then_some(()))
+            Ok(map.is_map(&port.luma()?).then_some(()))
         })
+    }
+
+    /// 走路的路线在到达触发点后调用。第 0 轮重新学一张参照，之后抓完返回时与它比对。
+    /// 正式轮不按键也不等待。第 0 轮学习的用时从固定耗时里扣除，两边的触发时刻才一致。
+    pub fn learn_spot(&mut self) -> Result<(), String> {
+        if self.round > 0 {
+            return Ok(());
+        }
+        let started = self.port.now();
+        let outcome = self.learn()?;
+        self.say(format!("触发点：{outcome}"));
+        self.spot = Some(outcome);
+        self.learning += self.port.now().saturating_sub(started);
+        Ok(())
+    }
+
+    // 站定满 1 秒、按 X 看到菜单、按 B 后画面不变，三项都满足才采用。
+    // 学不到不是错误：之后按 X 仍会核对菜单，按键被吞照常超时停机。
+    fn learn(&mut self) -> Result<LearnOutcome, String> {
+        let deadline = self.port.now() + ms(LEARN_MS);
+        let mut frame = self.port.floor()?;
+        let mut loading = Loading::default();
+        let candidate = loop {
+            let Some(next) = self.port.next_frame(frame, deadline)? else {
+                return Ok(loading.tracker.into_fallback());
+            };
+            frame = next;
+            let luma = self.port.luma()?;
+            self.port.check()?;
+            // 换区的黑屏不算站定，地名牌期间按 X 可能被吞，都由 Loading 排除。
+            let last = ms(frame.captured_ms + LEARN_MARGIN_MS) >= deadline;
+            if let Some(map) = loading.push(frame.captured_ms, luma, last)? {
+                break map;
+            }
+        };
+        self.tap(Key::X, 0)?;
+        let menu = self.see("", 2000, |port| {
+            Ok(matches!(port.screen()?, Screen::Menu(_)).then_some(()))
+        })?;
+        if menu.is_none() {
+            return Ok(candidate.confirm_menu_roundtrip(MenuCheck::MenuDidNotOpen));
+        }
+        self.tap(Key::B, 0)?;
+        self.see("", 4000, |port| {
+            Ok(candidate
+                .grid()
+                .compare(&port.luma()?)
+                .is_map()
+                .then_some(()))
+        })?;
+        // 等到相符或超时，最后看到的那一帧都是关闭菜单后的画面，由核验决定是否采用。
+        let after_close = self.port.luma()?;
+        self.wait(500)?;
+        Ok(candidate.confirm_menu_roundtrip(MenuCheck::Closed { after_close }))
     }
 
     // 每一键之后先确认光标，再按下一键。识别和 500 ms 固定等待共用同一段时间，
@@ -261,7 +319,11 @@ impl Flow<'_> {
         let variable = between(fixed, self.port.now());
         self.tap(Key::B, 0)?;
         let exit = self.port.now() + ms(1500);
-        self.see_map(4000)?.ok_or("TEACHY TV 退出后未确认地图")?;
+        // SPEC-FRLG：没有参照时只等固定的 1500 ms，紧接着的开菜单就是确认。两种情况用时相同。
+        if let Some(map) = self.loaded.map_reference().copied() {
+            self.see_map(&map, 4000)?
+                .ok_or("TEACHY TV 退出后未确认地图")?;
+        }
         self.port.wait_until(exit)?;
         Ok(variable)
     }
@@ -274,7 +336,8 @@ impl Flow<'_> {
         }
         let mut misses = 0;
         while let Some(delay) = buffer_delay(self.buffer_ms, misses) {
-            self.port.launch(from_map && misses == 0)?;
+            self.port
+                .launch((from_map && misses == 0).then_some(&self.loaded))?;
             self.wait(delay)?;
             self.tap(Key::Home, 0)?;
             let confirmed = self
@@ -327,6 +390,7 @@ impl Flow<'_> {
         self.hold(Key::A, Hold::Until(f1 + ms(1000)))?;
         self.wait(500)?;
         self.tap(Key::B, 2500)?;
+        self.learning = Duration::ZERO;
         let wait = timing.map(|t| t.waits).unwrap_or(Waits {
             tv: 0,
             f2: 0,
@@ -342,7 +406,7 @@ impl Flow<'_> {
             0
         };
         (route.approach)(self)?;
-        let f2_ms = between(f1, self.port.now()) - variable;
+        let f2_ms = between(f1 + self.learning, self.port.now()) - variable;
         if measure && plan.tv() {
             self.say(format!(
                 "已确认电视首屏并返回地图，扣除 {variable} ms 电视等待"
@@ -462,10 +526,19 @@ impl Flow<'_> {
             return Err("未捕获，请确认球袋首位是大师球，已保留当前画面".into());
         }
         self.say("抓获成功，等待返回地图");
+        let map = self.spot.as_ref().unwrap_or(&self.loaded).map_reference();
+        let Some(map) = map.copied() else {
+            // SPEC-FRLG：没有参照时按 0.0.3 脚本固定连按 22 次 B，随后打开菜单读能力即为确认。
+            // 对话没有关完就看不到菜单，照常超时停机。
+            for _ in 0..22 {
+                self.tap(Key::B, 500)?;
+            }
+            return Ok(Some((id, elapsed)));
+        };
         // 试捕后从收到的地图帧立即结束对话，避免固定连按把等待读档时间算入捕获。
         for _ in 0..22 {
             self.tap(Key::B, 0)?;
-            if self.see_map(500)?.is_some() {
+            if self.see_map(&map, 500)?.is_some() {
                 return Ok(Some((id, elapsed)));
             }
         }

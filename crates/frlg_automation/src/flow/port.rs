@@ -1,5 +1,8 @@
 //! 流程能用的全部设备动作。网关接真实设备，测试接虚拟设备。
-use crate::initialization::Screen;
+use crate::{
+    initialization::Screen,
+    map_reference::{LearnOutcome, LumaGrid},
+};
 use serde_json::Value;
 use std::{fmt, time::Duration};
 
@@ -119,8 +122,10 @@ pub trait Port {
     fn next_frame(&mut self, after: Frame, until: Duration) -> Result<Option<Frame>, String>;
     /// 重新取当前最新帧，允许与上次相同。`until` 前取不到则返回 `None`。
     fn current_frame(&mut self, until: Duration) -> Result<Option<Frame>, String>;
-    /// 当前帧是哪个已知画面。
+    /// 当前帧是哪个已知画面。地图因地点而异，不在其列，用 [`luma`](Self::luma) 与参照比对。
     fn screen(&self) -> Result<Screen, String>;
+    /// 当前帧的亮度网格，与学习参照时同一口径。
+    fn luma(&self) -> Result<LumaGrid, String>;
     /// 当前帧是否为亮起的 TEACHY TV 首屏。
     fn teachy_tv(&self) -> Result<bool, String>;
     /// 标签在当前帧上的分数，0～100。流程只用 [`LABELS`](super::LABELS) 里的标签。
@@ -137,8 +142,9 @@ pub trait Port {
     fn listen(&mut self, from: Duration, until: Duration) -> Result<Heard, String>;
 
     /// 从地图或已发 HOME 的游戏关闭并重开，停在刚确认用户的时刻。
+    /// `from_map` 有值表示仍停在地图上，尚未按 HOME。
     /// 实现方转交 [`launch_for_measurement`](crate::initialization::launch_for_measurement)。
-    fn launch(&mut self, from_map: bool) -> Result<(), String>;
+    fn launch(&mut self, from_map: Option<&LearnOutcome>) -> Result<(), String>;
 
     /// 进入第 `round` 轮（从 1 起），之后的截图和结果归这一轮。
     fn enter_round(&mut self, round: u64) -> Result<(), String>;

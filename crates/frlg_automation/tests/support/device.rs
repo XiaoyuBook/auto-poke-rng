@@ -1,10 +1,11 @@
 //! 流程测试用的虚拟设备：把 [`World`] 接到流程的 [`Port`] 和首轮检查的 [`Device`]。
 //! 取帧、稳定判断和等待分段与网关一致，同一场景在两边得到相同的时刻。
-use crate::game::{Case, Scene, Sound, World};
+use crate::game::{Case, Scene, Sound, World, learned};
 use frlg_automation::{
     flow::{Battle, Event, Flow, Frame, Header, Heard, Job, Key, Mode, Port, Startup},
     grass::Plan,
-    initialization::{self, Device, Observation, Screen},
+    initialization::{self, Device, Observation, Screen, vision},
+    map_reference::{LearnOutcome, LumaGrid},
     project::PlanSummary,
 };
 use frlg_rng::{data, stats::stat_value};
@@ -38,6 +39,10 @@ pub struct Virtual {
     pub judge_ms: u64,
     // 识图方法只读设备，耗时先记在这里，随后计入时钟。
     pending: Cell<u64>,
+    /// 开跑时首轮检查学到的结果。
+    pub map: LearnOutcome,
+    // 重开时登记的地图参照。
+    known: Option<LumaGrid>,
     round: u64,
     basis: Frame,
 }
@@ -59,6 +64,8 @@ impl Virtual {
             stored: false,
             judge_ms: 0,
             pending: Cell::new(0),
+            map: learned(),
+            known: None,
             round: 0,
             basis: Frame {
                 seq: 0,
@@ -71,7 +78,17 @@ impl Virtual {
         self.world.game.scene(self.basis.captured_ms)
     }
 
+    fn grid(&self) -> LumaGrid {
+        self.world.game.luma(self.shown(), self.basis.captured_ms)
+    }
+
+    // 与网关一致：地图不在已知画面里，只有登记过参照才认得。
     fn classify(&self, home_only: bool) -> Screen {
+        let screen = self.page(home_only);
+        vision::with_map(screen, self.known.as_ref(), || Ok(self.grid())).unwrap()
+    }
+
+    fn page(&self, home_only: bool) -> Screen {
         match self.shown() {
             Scene::Home | Scene::HomeBuffer => Screen::Playing,
             Scene::Close => Screen::Close,
@@ -79,7 +96,6 @@ impl Virtual {
             Scene::User => Screen::User,
             Scene::Black => Screen::Unknown,
             _ if home_only => Screen::InGame,
-            Scene::Map => Screen::Map,
             Scene::Menu(row) => Screen::Menu(row),
             Scene::Tv => Screen::TeachyTv,
             _ => Screen::Unknown,
@@ -192,7 +208,12 @@ impl Port for Virtual {
 
     fn screen(&self) -> Result<Screen, String> {
         self.pending.set(self.pending.get() + self.judge_ms);
-        Ok(self.classify(false))
+        Ok(self.page(false))
+    }
+
+    fn luma(&self) -> Result<LumaGrid, String> {
+        self.pending.set(self.pending.get() + self.judge_ms);
+        Ok(self.grid())
     }
 
     fn teachy_tv(&self) -> Result<bool, String> {
@@ -322,11 +343,12 @@ impl Port for Virtual {
         })
     }
 
-    fn launch(&mut self, from_map: bool) -> Result<(), String> {
+    fn launch(&mut self, from_map: Option<&LearnOutcome>) -> Result<(), String> {
         self.basis = Frame {
             seq: 0,
             captured_ms: 0,
         };
+        self.known = None;
         initialization::launch_for_measurement(self, from_map)
     }
 
@@ -402,6 +424,14 @@ impl Device for Virtual {
         self.basis = self.read();
         self.remaining(deadline)?;
         Ok(self.classify(home_only))
+    }
+
+    fn luma(&self) -> Result<LumaGrid, String> {
+        Ok(self.grid())
+    }
+
+    fn set_map(&mut self, map: LumaGrid) {
+        self.known = Some(map);
     }
 
     fn agrees(&mut self, _: Screen, deadline: u64) -> Result<bool, String> {
@@ -481,8 +511,18 @@ pub fn job(case: &Case) -> Job {
 /// 在虚拟设备上跑完一个场景。`edit` 可在开跑前改设备开销、停止时刻或时间表。
 pub fn run(case: Case, edit: impl FnOnce(&mut Virtual)) -> (Result<(), String>, Virtual) {
     let job = job(&case);
+    run_job(case, &job, edit)
+}
+
+/// 同 [`run`]，但由调用方给出方案，用来跑路线表以外的走法。
+pub fn run_job(
+    case: Case,
+    job: &Job,
+    edit: impl FnOnce(&mut Virtual),
+) -> (Result<(), String>, Virtual) {
     let mut device = Virtual::new(World::new(case.setup, 5000), job.mode);
     edit(&mut device);
-    let result = Flow::new(&mut device, &job).run();
+    let map = device.map;
+    let result = Flow::new(&mut device, job, map).run();
     (result, device)
 }

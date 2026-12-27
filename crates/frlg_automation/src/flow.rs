@@ -5,10 +5,12 @@
 use crate::{
     candy::{CandyBranches, InvalidReason, StepOutcome},
     grass::{Calibration as Tracker, Capture, Measurement, Plan, Timing},
+    map_reference::LearnOutcome,
     scan::Candidate,
 };
 use frlg_rng::{data, pokemon::shiny};
 use serde_json::{Value, json};
+use std::time::Duration;
 
 mod port;
 mod routes;
@@ -111,11 +113,17 @@ pub struct Flow<'a> {
     buffer_ms: Option<u64>,
     misses: u8,
     shoulder: Option<Value>,
+    /// 读档站位的地图参照。
+    loaded: LearnOutcome,
+    /// 走到触发点后重新学的参照。`None` 表示这条路线不走路，触发点就是读档站位。
+    spot: Option<LearnOutcome>,
+    /// 本轮花在学参照上的时间，不计入固定耗时。
+    learning: Duration,
 }
 
 impl<'a> Flow<'a> {
-    /// 从静止地图开始的新流程。首轮设置检查须已通过。
-    pub fn new(port: &'a mut dyn Port, job: &'a Job) -> Self {
+    /// 从静止地图开始的新流程。首轮设置检查须已通过，`map` 是它学到的地图参照。
+    pub fn new(port: &'a mut dyn Port, job: &'a Job, map: LearnOutcome) -> Self {
         Self {
             port,
             job,
@@ -123,6 +131,9 @@ impl<'a> Flow<'a> {
             buffer_ms: None,
             misses: 0,
             shoulder: None,
+            loaded: map,
+            spot: None,
+            learning: Duration::ZERO,
         }
     }
 }

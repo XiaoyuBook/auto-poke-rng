@@ -210,9 +210,9 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 
 **2026-12-10 玩家反馈。** 运行自动定点（如红圣菇艾姆利多）产生搜索快照后，无论任务仍在运行还是已停止，点击侧栏「轮次记录」整个窗口立即黑屏（仅剩深色背景，界面全部消失）。
 
-**根因与最小反例。** 网关推送与缓存 `WorkflowEvent::SearchSnapshotPublished` 时（[`on_event`](../crates/bdsp_core_gateway/src/automation.rs#L1497)）仅写入顶层 `seed0` / `seed1`，未写入 `SearchSnapshot` 契约要求的嵌套 `seed: { seed0, seed1 }` 对象；「轮次记录」页（[Records.tsx](../frontend/src/pages/Records.tsx#L432)）渲染快照时直接访问 `snapshot.seed.seed0`，抛出未捕获 `TypeError: Cannot read properties of undefined (reading 'seed0')` 导致整棵 React 树卸载。
+**根因与最小反例。** 网关推送与缓存 `WorkflowEvent::SearchSnapshotPublished` 时（[`on_event`](../crates/bdsp_core_gateway/src/automation.rs#L1512)）仅写入顶层 `seed0` / `seed1`，未写入 `SearchSnapshot` 契约要求的嵌套 `seed: { seed0, seed1 }` 对象；「轮次记录」页（[Records.tsx](../frontend/src/pages/Records.tsx#L432)）渲染快照时直接访问 `snapshot.seed.seed0`，抛出未捕获 `TypeError: Cannot read properties of undefined (reading 'seed0')` 导致整棵 React 树卸载。
 
-**2026-12-10 代码修复与离线回归（待实机复测）。** 网关发布并缓存搜索快照时补齐规范化大写的 `seed: { seed0, seed1 }` 与 `searchId`（同时保留顶层 `seed0`/`seed1` 兼容既有消费者），前端「轮次记录」同步兼容嵌套 `seed` 与顶层/缺省回退；修复前属性测试在后端快照断言与前端 `Records.tsx:350` 均精确复现崩溃，修复后离线回归全部通过（[`search_snapshot_wire_and_records_snapshots_always_include_seed_object`](../crates/bdsp_core_gateway/src/automation.rs#L2041)、[`轮次记录在 $outcome / 快照形态 $shape 下安全渲染不崩溃`](../frontend/src/pages/wave3-tools.test.ts#L1694)），**待实机复测**。
+**2026-12-10 代码修复与离线回归（待实机复测）。** 网关发布并缓存搜索快照时补齐规范化大写的 `seed: { seed0, seed1 }` 与 `searchId`（同时保留顶层 `seed0`/`seed1` 兼容既有消费者），前端「轮次记录」同步兼容嵌套 `seed` 与顶层/缺省回退；修复前属性测试在后端快照断言与前端 `Records.tsx:350` 均精确复现崩溃，修复后离线回归全部通过（[`search_snapshot_wire_and_records_snapshots_always_include_seed_object`](../crates/bdsp_core_gateway/src/automation.rs#L2068)、[`轮次记录在 $outcome / 快照形态 $shape 下安全渲染不崩溃`](../frontend/src/pages/wave3-tools.test.ts#L1694)），**待实机复测**。
 
 ## 2026-12-13 第三轮候选复测安排
 
@@ -340,6 +340,8 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 | 6 | 运行中按 Esc（浮窗待机、应用在前台），另一次点页面上的「停止」 | 手柄立即归中，之后不再出现按键报告；随后再点运行可正常开始 |
 | 7 | 运行中拔掉采集卡或在设备页断开视频 | 下一次发键前停止，手柄归中，日志含「原生校准停止」和视频断开、换源或尺寸变化的原因。重新连接后需要重新点运行 |
 | 8 | 失败后点「导出最近一次失败诊断」 | 导出 JSON 到日志目录，包含故障截图、抽样画面、按键／识图时间线及最近三轮反查结果 |
+| 12 | 华蓝洞窟 1F 草丛跑单轮，低于和高于 14400 帧各一次（#32） | 日志有「初始化结束，已学到地图参照」。退出电视、抓完返回都能继续。「固定段实耗」与此前同一主机、同一目标的记录相差在平时抖动内。另从录像量出读档后地名牌静止多久：程序按 2.5 秒判断它已收起，超过就会吞掉 X 并超时停机 |
+| 13 | 用 `export_map_luma` 录下冲浪和有动画的户外（花、水边、有人走动）读档后、开关菜单、抓完返回的画面（#32） | 记录能否学到参照。学不到时日志写明原因，读档后等约 14 秒再按 X，抓获后固定按 22 次 B，流程仍能走完 |
 
 **遇到再记**：不专门去凑，碰到时记录。
 

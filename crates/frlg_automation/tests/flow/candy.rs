@@ -354,6 +354,42 @@ fn the_wider_search_recovers_an_individual_outside_the_first_window() {
     assert!(results[0]["estimate"].is_object());
 }
 
+// 没学到地图参照时，抓获后改用固定连按返回。喂糖只看菜单和标签，按键、结果和重开都不受影响。
+#[test]
+fn feeding_works_without_a_map_reference() {
+    for found in [Lookalikes::golbat(), Lookalikes::magneton()] {
+        let play = || {
+            let mut case = found.play(1, |_, step| {
+                step.learn = Some(Learn::Learned);
+                step.evolves = true;
+            });
+            case.mode = "连续校准";
+            let end = Encounter {
+                ending: Ending::SpriteShiny,
+                ..case.setup.encounters[0]
+            };
+            case.setup.encounters.push(end);
+            case
+        };
+        let (_, usual) = run(play(), |_| {});
+        let mut case = play();
+        case.setup.afloat = true;
+        let (result, device) = run(case, |device| device.map = super::unstable());
+        assert_eq!(result, Ok(()));
+        assert_eq!(said(&device.world, "原生第 2 轮"), 1);
+        let (usual_results, results) = (results(&usual.world), results(&device.world));
+        for field in ["candidates", "candies", "estimate"] {
+            assert_eq!(results[0][field], usual_results[0][field], "{field}");
+        }
+        assert_eq!(left(&results[0]), [found.json(1)]);
+        let keys = |world| -> Vec<String> {
+            let rows = later(world);
+            rows.iter().map(|row| row.1.to_owned()).collect()
+        };
+        assert_eq!(keys(&device.world), keys(&usual.world));
+    }
+}
+
 // 喂糖后读到的性格或性别变了，说明打开的不是同一只，不能用它的读数。
 #[test]
 fn a_different_individual_after_feeding_stops_the_run() {
