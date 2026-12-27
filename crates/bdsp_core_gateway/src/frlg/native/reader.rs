@@ -158,7 +158,6 @@ impl Reader {
         &self,
         frame: ImageView<'_>,
         id: u16,
-        fed: bool,
         check: impl Fn() -> Result<(), String>,
     ) -> Result<Option<Header>, String> {
         #[cfg(test)]
@@ -190,15 +189,12 @@ impl Reader {
         let Some(level) = number("LV", score)? else {
             return Ok(None);
         };
-        let header = Header {
+        // 等级是否属于刚得到的个体由流程核对，见 `Flow::read_page`。
+        Ok(Some(Header {
             nature,
             gender,
             level: level as u8,
-        };
-        // SPEC-FRLG：喂糖后的等级可以超出遭遇表，是否正好加 1 由流程核对。
-        let route = self.route;
-        let possible = fed || route.target.allows(route.game, id, header.level);
-        Ok(possible.then_some(header))
+        }))
     }
 
     pub(super) fn stats(
@@ -487,7 +483,7 @@ mod tests {
             let image = decode_image(&std::fs::read(dir.join(file)).unwrap()).unwrap();
             let view = frame_view(&image);
             assert_eq!(
-                reader.header(view, 47, false, || Ok(())).unwrap(),
+                reader.header(view, 47, || Ok(())).unwrap(),
                 header,
                 "{file}"
             );
@@ -559,7 +555,7 @@ mod tests {
             );
             let info = read(&format!("{folder}summary.png"));
             let header = reader
-                .header(frame_view(&info), id, false, || Ok(()))
+                .header(frame_view(&info), id, || Ok(()))
                 .unwrap()
                 .unwrap();
             let page = read(&format!("{folder}stats.png"));
@@ -621,7 +617,7 @@ mod tests {
             let summary = read("summary");
             assert_eq!(
                 reader
-                    .header(frame_view(&summary), 82, false, || Ok(()))
+                    .header(frame_view(&summary), 82, || Ok(()))
                     .unwrap(),
                 Some(header)
             );

@@ -46,14 +46,19 @@ fn reference(name: &str, round: &str, tv: bool) -> Vec<(u64, String, u64)> {
 }
 
 // 从触发键往前数第 0 轮的键数，往后到开菜单的 X 为止，都是对话。
-fn talk(name: &str) -> Talk {
+fn talk(name: &str, last: Encounter) -> Talk {
     let trigger = reference(name, "round0", false).len();
     let keys = reference(name, "formal", false)
         .into_iter()
         .map(|(_, key, _)| key)
         .take_while(|key| key != "X")
         .collect();
-    Talk { keys, trigger }
+    Talk {
+        keys,
+        trigger,
+        last,
+        refused: false,
+    }
 }
 
 fn grown(species: u16, nature: u8, ivs: Ivs, level: u8) -> [u16; 6] {
@@ -124,7 +129,9 @@ fn scene(index: usize, tv: bool) -> (Case, Ivs) {
     let (mon, ivs) = born(&case, species, level, 2, 6);
     case.setup.encounters = vec![mon];
     case.setup.summary_cursor = 0;
-    case.setup.talk = Some(talk(name));
+    // 末位原来是同一物种，只差 1 级：能力值范围拦不住它，只有等级核对能拦。
+    let (last, _) = born(&case, species, level + 1, 2, 6);
+    case.setup.talk = Some(talk(name, last));
     (case, ivs)
 }
 
@@ -518,6 +525,49 @@ fn a_swallowed_key_stops_the_run() {
             let rows = presses(&device.world);
             let again = rows.iter().filter(|row| row.1 == "HOME").count();
             assert_eq!(again, homes, "{index} {lost}");
+        }
+    }
+}
+
+// 没领到时末位是别的队员。等级不符就停在能力页，不能喂糖、反查或重开。
+// 对话走完却没给宝可梦（代币不足、已经领过），和对着伊布的触发键被吞、人还在地图上，都走这里。
+#[test]
+fn another_party_member_is_never_used() {
+    for index in 0..TARGETS.len() {
+        for mode in ["单轮", "复测一次", "连续校准"] {
+            for swallowed in [false, true] {
+                // 只有伊布在第一键就触发，吞掉它才会留在地图上。
+                if swallowed && TARGETS[index].0 != 133 {
+                    continue;
+                }
+                let (mut case, _) = scene(index, false);
+                (case.mode, case.setup.candies) = (mode, 40);
+                if swallowed {
+                    let (whole, _) = scene(index, false);
+                    let talk = whole.setup.talk.clone().unwrap();
+                    let (_, usual) = play(whole, index, |_| {});
+                    let lost = trigger(&presses(&usual.world), &talk);
+                    case.setup.swallowed = vec![lost];
+                } else {
+                    case.setup.talk.as_mut().unwrap().refused = true;
+                }
+                let (result, device) = play(case, index, |_| {});
+                let error = result.unwrap_err();
+                assert!(
+                    error.contains("请确认已领到宝可梦"),
+                    "{index} {mode}：{error}"
+                );
+                assert!(results(&device.world).is_empty(), "{index} {mode}");
+                // 停在概览页：选人的 UP、UP 和打开概览的两个 A 之后没有按键。
+                let rows = presses(&device.world);
+                let keys: Vec<_> = rows.iter().map(|row| row.1).collect();
+                assert!(
+                    keys.ends_with(&["DOWN", "A", "UP", "UP", "A", "A"]),
+                    "{index} {mode}"
+                );
+                let trace = &device.world.trace;
+                assert!(!trace.iter().any(|(_, text)| text.contains("神奇糖果")));
+            }
         }
     }
 }

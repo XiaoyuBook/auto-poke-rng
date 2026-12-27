@@ -431,10 +431,10 @@ impl Port for Device<'_> {
         self.job.reader.battle(self.view()?, || self.check())
     }
 
-    fn header(&self, species: u16, fed: bool) -> Result<Option<Header>, String> {
+    fn header(&self, species: u16) -> Result<Option<Header>, String> {
         self.job
             .reader
-            .header(self.view()?, species, fed, || self.check())
+            .header(self.view()?, species, || self.check())
     }
 
     fn stats(&self, species: u16, header: Header) -> Result<Option<[u16; 6]>, String> {

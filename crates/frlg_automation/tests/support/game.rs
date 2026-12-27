@@ -155,6 +155,10 @@ pub struct Talk {
     pub keys: Vec<String>,
     /// 触发键是第几个键，从 0 起。
     pub trigger: usize,
+    /// 领取之前队伍末位的宝可梦。没领到时能力页显示的是它。
+    pub last: Encounter,
+    /// 代币不足或已经领过：对话照常走完，但没有给宝可梦。
+    pub refused: bool,
 }
 
 /// 设备差异与故障。
@@ -264,8 +268,17 @@ impl Game {
         self.step = 0;
     }
 
+    // 站在领取处但本次读档后还没有领到。
+    fn empty_handed(&self) -> Option<Encounter> {
+        let talk = self.setup.talk.as_ref()?;
+        (talk.refused || self.talked <= talk.trigger).then_some(talk.last)
+    }
+
     /// 当前或刚结束的遭遇，等级和能力是喂糖后的。
     pub fn mon(&self) -> Encounter {
+        if let Some(last) = self.empty_handed() {
+            return last;
+        }
         let last = self.setup.encounters.len() - 1;
         let mon = self.setup.encounters[self.seen.saturating_sub(1).min(last)];
         match self.grown() {
@@ -395,6 +408,11 @@ impl Game {
         self.step == chain.len()
     }
 
+    // 队伍页接下来是看能力还是用甜甜香气。领取路线不用甜甜香气。
+    fn views_summary(&self) -> bool {
+        self.caught || self.setup.talk.is_some()
+    }
+
     // 领取对话的一键。只有地图上的第一键能开始对话，按错就离开，之后的画面都对不上。
     // 返回 false 表示这一键与对话无关。
     fn talk(&mut self, now: u64, key: &str) -> bool {
@@ -513,9 +531,9 @@ impl Game {
                 self.turn(now, &[(100, Black), (900, Menu(self.cursor))]);
             }
             (Party, _) => {
-                let chain: &[&str] = if self.caught { &VIEW } else { &SCENT };
+                let chain: &[&str] = if self.views_summary() { &VIEW } else { &SCENT };
                 if self.follow(now, key, chain) {
-                    if self.caught {
+                    if self.views_summary() {
                         self.turn(now, &[(100, Black), (1300, Info)]);
                     } else {
                         self.seen += 1;

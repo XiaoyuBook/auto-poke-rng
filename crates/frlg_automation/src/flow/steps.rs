@@ -590,14 +590,20 @@ impl Flow<'_> {
         self.pick_party()?;
         self.tap(Key::A, 500)?;
         self.tap(Key::A, 0)?;
+        let route = self.job.plan.route();
         let header = self
             .see(&page("summary"), 6500, |port| {
-                let Some(header) = port.header(species[0], fed.is_some())? else {
+                let Some(header) = port.header(species[0])? else {
                     return Ok(None);
                 };
+                // SPEC-FRLG：领取没有战斗画面可核对，没领到或送进电脑时末位是别的队员，
+                // 靠等级拦住，不能拿它反查、喂糖或重开。喂糖后的等级由喂糖步骤核对正好加 1。
+                if fed.is_none() && !route.target.allows(route.game, species[0], header.level) {
+                    return Ok(None);
+                }
                 Ok(Some((port.score("出闪")? < 85).then_some(header)))
             })?
-            .ok_or(match self.job.plan.route().kind {
+            .ok_or(match route.kind {
                 Kind::Battle => "性格、等级或性别未能一致识别",
                 Kind::Gift { .. } => {
                     "性格、等级或性别未能一致识别，请确认已领到宝可梦且领取前队伍有空位"

@@ -54,6 +54,8 @@ macro_rules! needs {
             Need::Facing($place),
             Need::Ready($ready),
             Need::FreePartySlot,
+            // 能力页认不出物种，只靠等级区分刚领到的和原来的队员。
+            Need::Ready("队伍末位不要放与目标同种、同等级的宝可梦"),
             Need::TeachyTvOnY,
             Need::RareCandyFirst,
         ]
