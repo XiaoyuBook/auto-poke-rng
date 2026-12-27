@@ -1,6 +1,21 @@
 //! 12 月 22 日 T184–228：以退包第一键为零点，黑屏吞掉第二次 B。
 use Screen::*;
-use frlg_automation::initialization::{Device, Key, Observation, Screen, initialize};
+use frlg_automation::{
+    initialization::{Device, Key, Observation, Screen, initialize, vision},
+    map_reference::{FallbackReason, GRID_CELLS, LearnOutcome, LumaGrid, is_excluded_cell},
+};
+
+/// 一处地图。相邻格有明暗差，`plate` 时左上角盖着地名牌。
+fn map_luma(plate: bool) -> LumaGrid {
+    let mut cells = [0; GRID_CELLS];
+    for (index, cell) in cells.iter_mut().enumerate() {
+        *cell = 60 + (index * 37 % 160) as u8;
+        if plate && is_excluded_cell(index % 15, index / 15) {
+            *cell = 240;
+        }
+    }
+    LumaGrid::from_cells(cells)
+}
 
 struct Game {
     now: u64,
@@ -36,6 +51,16 @@ struct Game {
     moving: bool,
     switch_at: Option<(u64, Screen)>,
     pressed_at: Vec<u64>,
+    known: Option<LumaGrid>,
+    shown: LumaGrid,
+    /// 从回忆或继续菜单读档的黑屏时长。
+    load: u64,
+    /// 地图一直浮动，站不稳。
+    afloat: bool,
+    /// 地名牌区域一直有动画。
+    busy_corner: bool,
+    /// 关闭菜单后地图变成另一个样子。
+    changed_after_menu: bool,
 }
 
 impl Game {
@@ -74,6 +99,12 @@ impl Game {
             moving: false,
             switch_at: None,
             pressed_at: vec![],
+            known: None,
+            shown: LumaGrid::from_cells([0; GRID_CELLS]),
+            load: 100,
+            afloat: false,
+            busy_corner: false,
+            changed_after_menu: false,
         }
     }
 
@@ -106,12 +137,36 @@ impl Game {
         self.screen
     }
 
+    // 画面的亮度网格。地名牌只盖住左上角，其余仍是完整的地图。
+    fn luma_of(&self, screen: Screen) -> LumaGrid {
+        let plate = self.banner_end > self.now && self.now >= self.banner_end - 2400;
+        if screen != Map && !plate {
+            return LumaGrid::from_cells([0; GRID_CELLS]);
+        }
+        let corner = plate || self.busy_corner && (self.now / 200).is_multiple_of(2);
+        let mut cells = *map_luma(corner).cells();
+        let wave = if self.afloat {
+            (self.now / 200 % 4) as u8 * 12
+        } else if self.changed_after_menu && self.keys.last() == Some(&(Menu(5), Key::B)) {
+            20
+        } else {
+            0
+        };
+        cells
+            .iter_mut()
+            .for_each(|cell| *cell += wave.min(255 - *cell));
+        LumaGrid::from_cells(cells)
+    }
+
     // H28：模拟采集只在起步阶段将游戏画幅归为同一类，保留真实页面核对首键。
     fn classify(&self, screen: Screen, home_only: bool) -> Screen {
         match screen {
             DimHome | Playing | Closed | Close | User => screen,
             Unknown if !self.game_visible => Unknown,
             _ if home_only => InGame,
+            Map => {
+                vision::with_map(Unknown, self.known.as_ref(), || Ok(self.luma_of(Map))).unwrap()
+            }
             _ => screen,
         }
     }
@@ -169,12 +224,21 @@ impl Game {
         self.pending = Some((
             ms + if matches!(source, Keys | TeachyTv) {
                 self.delay
+            } else if next == Map && matches!(source, Continue | Recap) {
+                self.load
             } else {
                 100
             },
             next,
         ));
     }
+}
+
+/// 正常存档走完检查学到的参照。
+fn learned() -> LearnOutcome {
+    let map = initialize(&mut Game::new(Playing, 1200), 1, 0).unwrap();
+    assert!(map.map_reference().is_some());
+    map
 }
 
 // H28：战斗停在 Wild GOLBAT appeared!，游戏画幅有效，但具体页面未知。
@@ -262,7 +326,8 @@ impl Device for Game {
         self.now += self.capture_ms;
         if !self.frozen || self.seq == 0 {
             self.seq += 1;
-            if screen != Unknown {
+            self.shown = self.luma_of(page);
+            if screen != Unknown || page == Map {
                 self.stable += 1;
                 self.stable_since.get_or_insert(captured);
                 self.last_capture = captured;
@@ -288,12 +353,25 @@ impl Device for Game {
         let visible = self.frame(now - self.capture_ms);
         self.now = now;
         self.check()?;
+        if source == Field {
+            return Ok(visible == Map);
+        }
         Ok(!self.moving && self.classify(visible, source == InGame) == source)
+    }
+    fn luma(&self) -> Result<LumaGrid, String> {
+        Ok(self.shown)
+    }
+    fn set_map(&mut self, map: LumaGrid) {
+        self.known = Some(map);
     }
     fn fail(&self, _: &str) {}
     fn press(&mut self, source: Screen, key: Key, ms: u64, deadline: u64) -> Result<(), String> {
         frlg_automation::initialization::confirm(self, source, deadline)?;
-        assert_eq!(source, self.classify(self.screen, source == InGame));
+        if source == Field {
+            assert_eq!(self.screen, Map);
+        } else {
+            assert_eq!(source, self.classify(self.screen, source == InGame));
+        }
         self.frame(self.now);
         assert!(
             self.last_capture - self.stable_since.unwrap() >= 100,
@@ -311,7 +389,7 @@ impl Device for Game {
                 (InGame, Key::Home)
                     | (DimHome, Key::LClick)
                     | (Close | User, Key::B)
-                    | (Map, Key::Home | Key::X)
+                    | (Map | Field, Key::Home | Key::X)
                     | (Playing, Key::X)
                     | (
                         Close | Closed | User | Intro | Title | Continue | Menu(2 | 5),
@@ -455,7 +533,7 @@ fn submitted_home_waits_through_residual_game_frames() {
             let mut game = Game::new(page, 1200);
             game.game_visible = true;
             game.switch_at = Some((delay, Playing));
-            let result = launch_for_measurement(&mut game, false);
+            let result = launch_for_measurement(&mut game, None);
             if delay >= 6000 {
                 assert!(result.is_err() && game.keys.is_empty());
             } else {
@@ -494,7 +572,8 @@ fn calibrated_restart_waits_for_the_correct_user_and_close_focus() {
                 if dropped + 1 < keys.len() {
                     game.drop_mask = 1 << dropped;
                 }
-                let outcome = launch_for_measurement(&mut game, from_map);
+                let map = learned();
+                let outcome = launch_for_measurement(&mut game, from_map.then_some(&map));
                 assert_eq!(outcome.is_ok(), dropped + 1 == keys.len(), "{outcome:?}");
                 assert_eq!(game.keys, keys[..=dropped]);
                 assert!(!game.held);
@@ -704,7 +783,10 @@ fn transition_loss_stop_and_budget_properties() {
             assert!(!game.held && game.map_moves == 0 && game.now < 70000);
         }
     }
-    for stop in 0..7500 {
+    let mut whole = Game::new(Map, 1200);
+    initialize(&mut whole, 1, 0).unwrap();
+    // 一直覆盖到检查正常结束之后，两种结论都要出现。
+    for stop in 0..whole.now + 100 {
         let mut game = Game::new(Map, 1200);
         game.stop = stop;
         let result = initialize(&mut game, 1, 0);
@@ -803,4 +885,116 @@ fn fr77_to_79_initialization_requires_a_stable_screen_and_user_selection() {
     let error = initialize(&mut game, 1, 0).unwrap_err();
     assert!(error.contains("简体中文") && error.contains("浅色"));
     assert!(game.keys.is_empty());
+}
+
+// Issue #32：读档后顺带学参照，不多按键。采用的是关闭菜单后的画面，地名牌不影响结论。
+#[test]
+fn the_settings_check_learns_the_map_on_the_way() {
+    for start in [Continue, Recap] {
+        for lead in [0, 300, 800] {
+            let mut game = Game::new(start, 1200);
+            game.banner_lead = lead;
+            let outcome = initialize(&mut game, 1, 0).unwrap();
+            let map = outcome.map_reference().expect("应学到参照");
+            assert_eq!(map.grid(), &map_luma(false));
+            assert!(map.is_map(&map_luma(true)));
+            assert!(!map.is_map(&LumaGrid::from_cells([0; GRID_CELLS])));
+        }
+    }
+}
+
+// Issue #32：读档黑屏同样一动不动。黑屏再久也不能当成站定的地图去按 X，更不能学成参照。
+#[test]
+fn a_long_black_screen_is_not_a_settled_map() {
+    for direct in [false, true] {
+        for load in [100, 1500, 4000, 8000] {
+            let mut game = Game::new(Continue, 1200);
+            (game.direct, game.load) = (direct, load);
+            let outcome = initialize(&mut game, 1, 0).unwrap();
+            let map = outcome.map_reference().expect("应学到参照");
+            assert_eq!(map.grid(), &map_luma(false));
+            let open = (game.keys.iter().position(|pair| *pair == (Map, Key::X))).unwrap();
+            let waited = game.pressed_at[open] - game.pressed_at[open - 1];
+            assert!(waited >= load + 1000, "{direct} {load}：{waited}");
+        }
+    }
+}
+
+// Issue #32：左上角一直有动画（花、水面）时不参与比对，等待用完前仍要学到参照。
+#[test]
+fn an_animated_corner_does_not_prevent_learning() {
+    let mut game = Game::new(Continue, 1200);
+    game.busy_corner = true;
+    let outcome = initialize(&mut game, 1, 0).unwrap();
+    assert!(outcome.map_reference().is_some());
+}
+
+// Issue #32：画面一直浮动（冲浪）或关菜单后变了样，都退回固定等待并说明原因。
+// 按键与正常存档相同，按 X 看到菜单就是确认；X 被吞仍停机。
+#[test]
+fn a_map_that_never_settles_falls_back_to_the_menu() {
+    let mut usual = Game::new(Continue, 1200);
+    initialize(&mut usual, 1, 0).unwrap();
+    let open = usual
+        .keys
+        .iter()
+        .position(|pair| *pair == (Map, Key::X))
+        .unwrap();
+    for direct in [false, true] {
+        let mut game = Game::new(Continue, 1200);
+        game.afloat = true;
+        game.direct = direct;
+        let outcome = initialize(&mut game, 1, 0).unwrap();
+        assert!(
+            matches!(
+                outcome,
+                LearnOutcome::Fallback(FallbackReason::Unstable { .. })
+            ),
+            "{outcome:?}"
+        );
+        let expected: Vec<_> = usual
+            .keys
+            .iter()
+            .filter(|pair| !direct || **pair != (Recap, Key::B))
+            .copied()
+            .collect();
+        assert_eq!(game.keys, expected);
+        assert_eq!(game.screen, Map);
+        assert!(!game.held);
+    }
+    let mut game = Game::new(Continue, 1200);
+    game.changed_after_menu = true;
+    let outcome = initialize(&mut game, 1, 0).unwrap();
+    assert!(
+        matches!(
+            outcome,
+            LearnOutcome::Fallback(FallbackReason::ChangedAfterMenuClose { .. })
+        ),
+        "{outcome:?}"
+    );
+    assert_eq!(game.keys, usual.keys);
+    let mut lost = Game::new(Continue, 1200);
+    lost.afloat = true;
+    lost.drop_mask = 1 << open;
+    assert!(initialize(&mut lost, 1, 0).unwrap_err().contains("主菜单"));
+    assert_eq!(lost.keys.last(), Some(&(Map, Key::X)));
+}
+
+// Issue #32：没有参照也能从地图重开。只要求游戏画幅还在，黑屏时不发 HOME。
+#[test]
+fn restarting_without_a_reference_only_needs_the_game_picture() {
+    use frlg_automation::initialization::launch_for_measurement;
+    let none = LearnOutcome::Fallback(FallbackReason::NoFrames);
+    for (screen, allowed) in [(Map, true), (Unknown, false)] {
+        let mut game = Game::new(screen, 1200);
+        game.afloat = true;
+        game.review_ms = 7;
+        for _ in 0..6 {
+            game.observe(0, 4000, false).unwrap();
+        }
+        let result = launch_for_measurement(&mut game, Some(&none));
+        assert_eq!(result.is_ok(), allowed, "{result:?}");
+        assert_eq!(game.keys.first() == Some(&(Map, Key::Home)), allowed);
+        assert!(!game.held);
+    }
 }

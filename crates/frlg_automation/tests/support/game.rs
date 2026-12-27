@@ -5,6 +5,10 @@
 //! 这些开销让多识一次图、少归中一次都会改变后面全部时刻。
 #![allow(dead_code)]
 
+use frlg_automation::map_reference::{
+    GRID_CELLS, GRID_COLS, GRID_ROWS, LearnOutcome, LumaGrid, MenuCheck, StabilityTracker,
+};
+
 /// 采集间隔。
 const FRAME_MS: u64 = 17;
 /// 从采集到可读的延迟。
@@ -46,6 +50,43 @@ pub enum Scene {
     Close,
     Closed,
     User,
+    /// 地图上弹出对话框。
+    Dialog,
+    /// 中毒或进战斗时整屏泛红。
+    RedFlash,
+    /// 地图淡入淡出，亮度为原来的百分之几。
+    Fade(u8),
+}
+
+/// 第 `place` 处地图的亮度网格。相邻格有明暗差，不同地点互不相符。
+pub fn map_luma(place: u64) -> LumaGrid {
+    let mut cells = [0; GRID_CELLS];
+    for (index, cell) in cells.iter_mut().enumerate() {
+        let mut mixed = (index as u64 + 1 + place * 1000).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        *cell = 60 + ((mixed >> 32) % 160) as u8;
+    }
+    LumaGrid::from_cells(cells)
+}
+
+/// 首轮设置检查在第 0 处地图学到的参照。
+pub fn learned() -> LearnOutcome {
+    learned_at(0)
+}
+
+/// 首轮设置检查在第 `place` 处地图学到的参照。
+pub fn learned_at(place: u64) -> LearnOutcome {
+    let map = map_luma(place);
+    let mut tracker = StabilityTracker::new();
+    let candidate = (0..=1000)
+        .step_by(100)
+        .find_map(|at| tracker.push(at, map).unwrap());
+    let after_close = map;
+    let outcome = candidate
+        .unwrap()
+        .confirm_menu_roundtrip(MenuCheck::Closed { after_close });
+    assert!(outcome.map_reference().is_some());
+    outcome
 }
 
 /// 一次遭遇的个体和结局。每次甜甜香气取下一个，用完后重复最后一个。
@@ -85,6 +126,16 @@ pub struct Setup {
     pub summary_cursor: u8,
     /// 按 Y 后多久亮出电视首屏。
     pub tv_ms: u64,
+    /// 站在哪一处地图。
+    pub place: u64,
+    /// 触发点所在的地图，与 `place` 不同表示路上走过去了。
+    pub spot: u64,
+    /// 画面持续浮动（如冲浪），永远站不稳。
+    pub afloat: bool,
+    /// 退出电视后停留的画面，正常为地图。
+    pub after_tv: Scene,
+    /// 抓捕结束后停留的画面，正常为地图。
+    pub after_catch: Scene,
     /// 被游戏吞掉的按键序号（从 0 起，含 HOME 等全部按键）。
     pub swallowed: Vec<usize>,
 }
@@ -105,6 +156,7 @@ pub struct Game {
     closing: u8,
     booted: Option<u64>,
     seen: usize,
+    walked: bool,
 }
 
 impl Game {
@@ -119,6 +171,7 @@ impl Game {
             closing: 0,
             booted: None,
             seen: 0,
+            walked: false,
         }
     }
 
@@ -145,6 +198,44 @@ impl Game {
     pub fn mon(&self) -> Encounter {
         let last = self.setup.encounters.len() - 1;
         self.setup.encounters[self.seen.saturating_sub(1).min(last)]
+    }
+
+    /// 该画面的亮度网格，`at` 为采集毫秒。菜单、对话框和泛红都叠在当前地图上。
+    pub fn luma(&self, shown: Scene, at: u64) -> LumaGrid {
+        let place = if self.walked {
+            self.setup.spot
+        } else {
+            self.setup.place
+        };
+        let mut cells = *map_luma(place).cells();
+        if self.setup.afloat {
+            // 每 100 ms 整屏明暗起伏一次。
+            let wave = (at / 100 % 4) as u8 * 12;
+            cells.iter_mut().for_each(|cell| *cell += wave);
+        }
+        let mut fill = |cols: std::ops::Range<usize>, rows: std::ops::Range<usize>| {
+            for row in rows {
+                for col in cols.clone() {
+                    cells[row * GRID_COLS + col] = 248;
+                }
+            }
+        };
+        match shown {
+            Scene::Map => {}
+            Scene::Menu(_) => fill(10..GRID_COLS, 0..8),
+            Scene::Dialog => fill(0..GRID_COLS, 7..GRID_ROWS),
+            Scene::RedFlash => cells.iter_mut().for_each(|cell| *cell = *cell / 4 + 76),
+            Scene::Fade(percent) => cells
+                .iter_mut()
+                .for_each(|cell| *cell = (u16::from(*cell) * u16::from(percent) / 100) as u8),
+            Scene::Black => cells.fill(0),
+            // 其余都是与地图无关的整页画面，用不同的编号代表。
+            Scene::Battle { .. } => cells = *map_luma(900).cells(),
+            Scene::Tv => cells = *map_luma(901).cells(),
+            Scene::Caught => cells = *map_luma(902).cells(),
+            _ => cells = *map_luma(903).cells(),
+        }
+        LumaGrid::from_cells(cells)
     }
 
     /// 识图标签在该画面上的分数。普通 HOME 上正常退出标志仍有中等相关度。
@@ -203,6 +294,7 @@ impl Game {
             (HomeBuffer, "A") => {
                 self.cursor = self.setup.cursor;
                 self.caught = false;
+                self.walked = false;
                 self.closing = 0;
                 let text = if self.setup.copyright {
                     Copyright
@@ -224,8 +316,12 @@ impl Game {
             (Continue, "A") => self.turn(now, &[(100, Black), (700, Recap)]),
             (Recap, "B") => self.turn(now, &[(100, Black), (900, Map)]),
             (Map, "X") => self.turn(now, &[(self.setup.menu_ms, Menu(self.cursor))]),
+            (Map, "RIGHT") => {
+                self.walked = true;
+                self.turn(now, &[(0, Black), (400, Map)]);
+            }
             (Map, "Y") => self.turn(now, &[(100, Black), (self.setup.tv_ms, Tv)]),
-            (Tv, "B") => self.turn(now, &[(100, Black), (850, Map)]),
+            (Tv, "B") => self.turn(now, &[(100, Black), (850, self.setup.after_tv)]),
             (Menu(_), "B") => self.turn(now, &[(90, Map)]),
             (Menu(row), "DOWN" | "UP") => {
                 self.cursor = if key == "UP" {
@@ -276,7 +372,7 @@ impl Game {
                 if self.closing == 3 {
                     self.caught = true;
                     self.cursor = self.setup.summary_cursor;
-                    self.turn(now, &[(100, Black), (1700, Map)]);
+                    self.turn(now, &[(100, Black), (1700, self.setup.after_catch)]);
                 }
             }
             (Info, "RIGHT") => self.turn(now, &[(250, Stats)]),
@@ -419,6 +515,11 @@ pub fn cases() -> Vec<Case> {
             cursor: 0,
             summary_cursor: 1,
             tv_ms: 1150,
+            place: 0,
+            spot: 0,
+            afloat: false,
+            after_tv: Scene::Map,
+            after_catch: Scene::Map,
             swallowed: Vec::new(),
         },
     };

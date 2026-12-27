@@ -1,6 +1,15 @@
 //! FRLG-01：普通草丛路线的首轮设置检查。所有动作由同一次运行的设备执行。
+//!
+//! 检查本来就要在读档后站定、按 X 开菜单、最后按 B 回到地图，因此顺带学下这个存档的
+//! [地图参照](crate::map_reference)，不为此多按一个键。
+use crate::map_reference::{LearnOutcome, LumaGrid, MenuCheck, StabilityTracker, StableCandidate};
 
 pub mod vision;
+
+/// 地名牌区域保持不变多久才算没有地名牌。地名牌从弹出到收起约 2.4 秒，其间按 X 可能被吞。
+const PLATE_MS: u64 = 2500;
+/// 等地图的步骤在截止前留出的毫秒数。到这一刻仍认不出地图就不再比对，改为按 X 试开菜单。
+const LEARN_MARGIN_MS: u64 = 1000;
 
 /// 已确认的画面。菜单行从零起，设置值是各行标签组中唯一达标项的下标。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,7 +29,10 @@ pub enum Screen {
     Recap,
     TeachyTv,
     DimTeachyTv,
+    /// 与本次学到的地图参照相符。
     Map,
+    /// 学不到参照时读档后的游戏画面。只授权按 X 试开菜单和按 HOME，由菜单出现作为确认。
+    Field,
     Menu(u8),
     Items,
     Keys,
@@ -50,6 +62,7 @@ impl Screen {
             Self::Title => "PRESS START".into(),
             Self::Continue => "CONTINUE 高亮".into(),
             Self::Map => "静止地图".into(),
+            Self::Field => "未比对的地图".into(),
             Self::User => "选择用户".into(),
             Self::Recap => "回忆".into(),
             Self::DimTeachyTv => "待机 TEACHY TV 首项".into(),
@@ -98,6 +111,11 @@ pub trait Device {
     ) -> Result<Observation, String>;
     /// 在绝对毫秒期限内复核来源，允许同帧。home_only 与原判定使用相同的画幅规则。
     fn latest(&mut self, deadline: u64, home_only: bool) -> Result<Screen, String>;
+    /// 最近一次 observe 所判断那一帧的亮度网格。
+    fn luma(&self) -> Result<LumaGrid, String>;
+    /// 登记地图参照。此后其他页面都不符、但与它相符的画面识别为 `Map`，
+    /// 实现方转交 [`vision::with_map`]。
+    fn set_map(&mut self, map: LumaGrid);
     /// 最后取帧时，仅比对决定所依据的关键区域。缺少依据或区域变化时返回 false。
     fn agrees(&mut self, source: Screen, deadline: u64) -> Result<bool, String>;
     /// 通过提交复核后按下并可取消地保持指定毫秒，deadline 为绝对毫秒期限。
@@ -125,7 +143,8 @@ pub fn confirm(device: &mut dyn Device, source: Screen, deadline: u64) -> Result
             return Ok(());
         }
         let current = device.latest(deadline, source == Screen::InGame)?;
-        if current != source {
+        // 没有参照时设备只能报告未知画面，是否可发键仍由下一次 agrees 决定。
+        if current != source && (source, current) != (Screen::Field, Screen::Unknown) {
             return Err(format!(
                 "发键前预期 {}，实际 {}，请手动检查",
                 source.name(),
@@ -139,9 +158,80 @@ struct Run<'a> {
     device: &'a mut dyn Device,
     seq: u64,
     screen: Screen,
+    loading: Loading,
+    candidate: Option<StableCandidate>,
 }
 
-impl Run<'_> {
+/// 读档后等地图站定。地名牌不参与比对，单独计时。
+#[derive(Default)]
+struct Loading {
+    tracker: StabilityTracker,
+    /// 地名牌区域当前样子的首帧采集毫秒和亮度。
+    plate: Option<(u64, LumaGrid)>,
+}
+
+impl Loading {
+    // H11 / FRLG-01：读档先露出约 800 ms 的完整地图，随后才滑入地名牌，此时游戏会吞 X。
+    // 地图参照不看地名牌，所以要另等该区域保持 PLATE_MS 不变。`last` 表示等待即将用完：
+    // 左上角一直有动画时不再等它，其余画面站定即可。
+    fn push(
+        &mut self,
+        at: u64,
+        luma: LumaGrid,
+        last: bool,
+    ) -> Result<Option<StableCandidate>, String> {
+        let since = match &self.plate {
+            Some((since, old)) if !old.nameplate_differs(&luma) => *since,
+            _ => {
+                self.plate = Some((at, luma));
+                at
+            }
+        };
+        let stable = self.tracker.push(at, luma).map_err(|e| e.to_string())?;
+        Ok(stable.filter(|map| (last || at - since >= PLATE_MS) && !map.is_solid()))
+    }
+}
+
+impl<'a> Run<'a> {
+    fn new(device: &'a mut dyn Device, screen: Screen) -> Self {
+        Self {
+            device,
+            seq: 0,
+            screen,
+            loading: Loading::default(),
+            candidate: None,
+        }
+    }
+
+    // SPEC-FRLG：未知画面在等地图的步骤里意味着什么。返回画面，以及是否已经不必再等 100 ms 稳定。
+    // 读档时要先站定满 1 秒，学不到就在截止前改按 X；关菜单后没有参照可比，菜单消失即可。
+    fn sight(&mut self, at: u64, last: bool) -> Result<(Screen, bool), String> {
+        if matches!(self.screen, Screen::Continue | Screen::Recap) {
+            let luma = self.device.luma()?;
+            if let Some(map) = self.loading.push(at, luma, last)? {
+                self.device.set_map(*map.grid());
+                self.candidate = Some(map);
+                return Ok((Screen::Map, true));
+            }
+        } else if self.candidate.is_none() {
+            return Ok((Screen::Field, false));
+        }
+        Ok(if last {
+            (Screen::Field, true)
+        } else {
+            (Screen::Unknown, false)
+        })
+    }
+
+    // 关闭菜单后的那一帧才是采用的参照。
+    fn learned(self) -> Result<LearnOutcome, String> {
+        let after_close = self.device.luma()?;
+        Ok(match self.candidate {
+            Some(map) => map.confirm_menu_roundtrip(MenuCheck::Closed { after_close }),
+            None => self.loading.tracker.into_fallback(),
+        })
+    }
+
     // AUT.3：按键回执之后采集的不同帧才计稳定次数。识别耗时占用等待预算。
     fn wait(
         &mut self,
@@ -170,7 +260,20 @@ impl Run<'_> {
             if frame.captured_ms <= after {
                 continue;
             }
-            let screen = frame.screen;
+            let mut screen = frame.screen;
+            if accepts(Screen::Field) {
+                if screen == Screen::Unknown {
+                    let last = frame.captured_ms + LEARN_MARGIN_MS >= deadline;
+                    let (seen, settled) = self.sight(frame.captured_ms, last)?;
+                    if settled {
+                        self.screen = seen;
+                        return Ok(());
+                    }
+                    screen = seen;
+                } else {
+                    self.loading = Loading::default();
+                }
+            }
             // H28：首键只认画幅，回桌面途中忽略仍在播放的游戏。重开后的淡入需等全亮。
             if matches!(
                 screen,
@@ -196,16 +299,7 @@ impl Run<'_> {
             }
             // HOME 关闭动画可能暂时遮住游玩标志，必须同时满足前景判据并连续三帧。
             // FRLG-01：采集和串口各有延迟。目标页连续稳定至少 100 ms 才能提交下一键。
-            // H11 / FRLG-01：读档先露出约 800 ms 的完整地图，随后才滑入地名。此时游戏会吞 X。
-            // 要求开菜单前的地图连续覆盖该空档，遮挡即重计；退出菜单交接沿用常规跨度。
-            let stable_ms = if screen == Screen::Map
-                && matches!(self.screen, Screen::Continue | Screen::Recap)
-            {
-                1000
-            } else {
-                100
-            };
-            if frame.captured_ms.saturating_sub(since) >= stable_ms
+            if frame.captured_ms.saturating_sub(since) >= 100
                 && count >= if screen == Screen::Closed { 3 } else { 2 }
             {
                 self.screen = screen;
@@ -268,6 +362,13 @@ impl Run<'_> {
         self.step(Some(key), &target.name(), budget, |s| s == target)
     }
 
+    // 按 B 回到地图。SPEC-FRLG：学不到参照时停在 Field，由下一次开菜单确认。
+    fn to_map(&mut self, budget: u64) -> Result<(), String> {
+        self.step(Some(Key::B), &Screen::Map.name(), budget, |s| {
+            matches!(s, Screen::Map | Screen::Field)
+        })
+    }
+
     fn close_game(&mut self) -> Result<(), String> {
         self.to(Key::X, Screen::Close, 4000)?;
         self.to(Key::A, Screen::Closed, 60000)
@@ -319,13 +420,13 @@ impl Run<'_> {
         }
         if self.screen == Continue {
             self.step(Some(Key::A), "回忆或静止地图", 15000, |s| {
-                matches!(s, Recap | Map)
+                matches!(s, Recap | Map | Field)
             })?;
         }
         if self.screen == Recap {
-            self.to(Key::B, Map, 15000)?;
+            self.to_map(15000)?;
         }
-        if self.screen == Map {
+        if matches!(self.screen, Map | Field) {
             self.step(Some(Key::X), "主菜单", 4000, |s| {
                 matches!(s, Menu(0..=6))
             })?;
@@ -406,23 +507,32 @@ impl Run<'_> {
             self.to(Key::A, Options(0, target), 4000)?;
             return Err("设置已校正并复核，保存及覆盖提示画面待验证，请手动存档后重启".into());
         }
-        self.to(Key::B, Map, 4000)
+        self.to_map(4000)
     }
 }
 
 /// FRLG-01：从已确认的地图或已发 HOME 的测量轮进入选人页。每次重开均核对
 /// 关闭焦点和用户提示，确认当前用户并归中后返回。失败直接中断，交给工作线程归中。
-pub fn launch_for_measurement(device: &mut dyn Device, from_map: bool) -> Result<(), String> {
+///
+/// `from_map` 是 [`initialize`] 学到的结果，表示仍停在地图上，由这里按 HOME。`None` 表示已发 HOME。
+pub fn launch_for_measurement(
+    device: &mut dyn Device,
+    from_map: Option<&LearnOutcome>,
+) -> Result<(), String> {
     use Screen::*;
-    let mut run = Run {
-        device,
-        seq: 0,
+    let source = match from_map.map(LearnOutcome::map_reference) {
+        Some(Some(map)) => {
+            device.set_map(*map.grid());
+            Map
+        }
+        Some(None) => Field,
         // H29 / AUT.3：正式轮已发 HOME，采集卡仍可能送来游戏帧。视作来源页，
         // 直到新帧确认 HOME 正在游玩才发 X，避免把残留画面当成新的启动请求。
-        screen: if from_map { Map } else { InGame },
+        None => InGame,
     };
+    let mut run = Run::new(device, source);
     run.step(
-        from_map.then_some(Key::Home),
+        from_map.map(|_| Key::Home),
         "HOME 正在游玩",
         6000,
         |s| s == Playing,
@@ -447,16 +557,18 @@ pub fn needs_tv(shortcut: u8) -> Result<bool, String> {
 }
 
 /// 用快捷目标与 Seed 模式从 HOME 重开并检查存档。仅合格且回到地图才允许正式运行。
-pub fn initialize(device: &mut dyn Device, shortcut: u8, seed_mode: u8) -> Result<(), String> {
+/// 返回途中学到的地图参照，学不到时带原因，流程据此退回固定等待。
+pub fn initialize(
+    device: &mut dyn Device,
+    shortcut: u8,
+    seed_mode: u8,
+) -> Result<LearnOutcome, String> {
     let settings =
         frlg_rng::seed_mode::seed_mode_settings(seed_mode).ok_or("不支持的 Seed 模式")?;
     let tv = needs_tv(shortcut)?;
-    let mut run = Run {
-        device,
-        seq: 0,
-        screen: Screen::Unknown,
-    };
+    let mut run = Run::new(device, Screen::Unknown);
     run.start()?;
     run.inspect(tv, settings.sound == "stereo")?;
-    run.device.check()
+    run.device.check()?;
+    run.learned()
 }
