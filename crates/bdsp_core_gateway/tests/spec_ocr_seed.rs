@@ -1235,8 +1235,13 @@ fn automation_sink_live_blink_overlay_respects_generation_state_flip_and_cleanup
     use bdsp_automation::ports::AutomationSink;
 
     let fixture = Fixture::new(MockOcrEngine::fixed("", 0.99));
-    saved_seed(&fixture, "normal", 0, false);
+    // SPEC-15：后台扫描线程会公告 saved_seed 发布的首帧，这是正常的 frame 事件，时机由调度决定。
+    // 先订阅再发布，并等到该公告，之后同一帧不会重复公告，下面“没有任何事件”的断言才只检验采样。
     let rx = fixture.core.subscribe_events();
+    saved_seed(&fixture, "normal", 0, false);
+    wait_event(&rx, |e| e["type"] == "frame");
+    // saved_seed 的请求在本线程同步推送事件，此时已全部入队，清掉后只剩采样产生的事件。
+    rx.try_iter().for_each(drop);
     let video_gen = fixture.core.frame_hub().generation();
     let sample = |score: f64, blinking: bool| BlinkSample {
         roi: VisionRect {
@@ -1318,6 +1323,48 @@ fn automation_sink_live_blink_overlay_respects_generation_state_flip_and_cleanup
     });
     assert_eq!(restored["overlay"]["matchConfigId"], SEED_CONFIG_ID);
     assert_eq!(restored["overlay"]["blinking"], false);
+}
+
+// SPEC-15：同状态采样的 33 ms 限频按网关时钟计时。虚拟时间不动就不推送，与两次采样之间的真实耗时无关。
+#[test]
+fn live_blink_overlay_throttle_follows_the_gateway_clock() {
+    use bdsp_actions::{blink::BlinkSample, vision_ops::pixel::Rect as VisionRect};
+    use bdsp_automation::ports::AutomationSink;
+
+    let fixture = Fixture::new(MockOcrEngine::fixed("", 0.99));
+    let rx = fixture.core.subscribe_events();
+    let video_gen = fixture.core.frame_hub().generation();
+    let start = fixture.clock.now_ms();
+    // 采样事件由本线程同步推送，返回时已入队，不必等待。
+    let scores_at = |elapsed_ms: u64, score: f64| {
+        fixture.clock.advance_to(start + elapsed_ms);
+        let rect = VisionRect {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 2,
+        };
+        fixture.core.on_blink_sample(
+            video_gen,
+            Some(BlinkSample {
+                roi: rect,
+                hit: rect,
+                score,
+                threshold: 0.85,
+                blinking: false,
+            }),
+        );
+        rx.try_iter()
+            .filter(|e| e.event["type"] == "overlay")
+            .map(|e| e.event["overlay"]["matchScore"].as_f64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(scores_at(0, 0.91), [0.91]);
+    assert!(scores_at(32, 0.92).is_empty(), "未满 33 ms 应限频");
+    assert_eq!(scores_at(33, 0.93), [0.93]);
+    // 间隔从上一次实际推送算起。
+    assert!(scores_at(65, 0.94).is_empty(), "重新计时未满 33 ms 应限频");
+    assert_eq!(scores_at(66, 0.95), [0.95]);
 }
 
 #[test]

@@ -329,7 +329,8 @@ impl CoreGateway {
         if self.frames.generation() != generation {
             return;
         }
-        let now = Instant::now();
+        // SPEC-15：限频按网关时钟计时，使虚拟时间下的推送次数不受线程调度影响；正式运行为真实单调时钟。
+        let now = self.clock.now_instant();
         let should_emit = {
             let mut session = self.seed.0.lock().unwrap();
             let prev = session
