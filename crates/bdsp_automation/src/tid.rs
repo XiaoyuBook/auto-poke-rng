@@ -633,7 +633,7 @@ fn wait_and_name(
                 actual_adv,
                 waited_ms: ((now - anchor.measured_at_sec) * 1000.0).max(0.0),
             });
-            Ok(())
+            Ok(None)
         }),
     )?;
     ctx.check()?;

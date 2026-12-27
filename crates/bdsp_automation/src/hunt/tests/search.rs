@@ -954,10 +954,7 @@ fn prop_lazy_candidate_columns_match_legacy_serialization_and_lookup() {
         state
     };
 
-    for (round, snapshot_id, count) in [
-        (1u32, "run:1:1", 64usize),
-        (42u32, "run:42:3", 128usize),
-    ] {
+    for (round, snapshot_id, count) in [(1u32, "run:1:1", 64usize), (42u32, "run:42:3", 128usize)] {
         let mut legacy_rows = Vec::with_capacity(count);
         let mut lazy_columns = CandidateColumns::with_capacity(count);
         for i in 0..count {
@@ -1210,5 +1207,129 @@ fn spec21_lightweight_key_scan_matches_full_scan_and_residues() {
             }
             assert_eq!(light_res, full_res, "case={case} step={step}");
         }
+    }
+}
+
+/// 串口线程首次读钟前先走过 `stall_ms` 的时钟，固定“运行线程复核通过后、串口线程写出前被抢占”
+/// 这一交错。其余读数与底层虚拟时钟一致。
+struct StalledHandoffClock {
+    now: Arc<VirtualClock>,
+    stall_ms: AtomicU64,
+}
+
+impl Clock for StalledHandoffClock {
+    fn now_ms(&self) -> u64 {
+        self.now_us() / 1_000
+    }
+    fn now_us(&self) -> u64 {
+        if thread::current().name() == Some("easycon-serial") {
+            let stall = self.stall_ms.swap(0, Ordering::SeqCst);
+            assert!(self.now.advance_to(self.now.now_ms() + stall));
+        }
+        self.now.now_us()
+    }
+    fn now_instant(&self) -> std::time::Instant {
+        self.now.now_instant()
+    }
+}
+
+#[test]
+fn spec07_serial_handoff_never_writes_the_first_key_past_the_trigger_frame() {
+    // SPEC-07：首键由串口线程写出。复核通过后线程交接仍可能跨帧，写出时刻换算的帧必须等于
+    // 本次锁定的触发帧；跨帧的那次不写任何报文，在同一窗口顺延到下一候选。
+    // 线性时钟一帧 1018 ms，从帧首起停 1017 ms 仍在帧内，1018 ms 起越界。
+    // Timeline 走独立的事件时钟，边界由推算函数给出，两种锚点共用同一断言。
+    let timeline = AdvanceMode::TimelineWithDelay(TimelineConfig {
+        pokemon_npc: 1,
+        ..TimelineConfig::default()
+    });
+    for mode in [AdvanceMode::Tracking { npc: 0 }, timeline] {
+        let mut retries = 0;
+        for stall_ms in [0, 1, 500, 1_017, 1_018, 1_500] {
+            let mut h = Harness::new();
+            h.clock = Arc::new(StalledHandoffClock {
+                now: h.now.clone(),
+                stall_ms: AtomicU64::new(stall_ms),
+            });
+            let anchor = AdvAnchor {
+                state: SeedPair64(1, 2).into(),
+                advances: 0,
+                measured_at_sec: 0.0,
+                mode,
+            };
+            let written = Arc::new(Mutex::new(Vec::new()));
+            let (log, clock) = (written.clone(), h.clock.clone());
+            h.transport.observe_reports(move |report| {
+                let at = clock.now_us() as f64 / 1_000_000.0;
+                log.lock()
+                    .unwrap()
+                    .push((report.buttons.clone(), project_adv(&anchor, at).unwrap()));
+            });
+            let sleep = |duration, _: &arbiter::CancelToken| {
+                h.now.advance_by(duration);
+            };
+            let ctx = h.context(&sleep);
+            let mut run = fixture_run(
+                ctx.expected_video_gen,
+                ctx.expected_controller_gen,
+                LoopMode::Once,
+            );
+            run.config.range = 40;
+            run.prepared.first_round.delay = 0;
+            run.prepared.first_round.script_wait_frames = 0;
+            run.prepared.first_round.target.as_mut().unwrap().groups =
+                vec![TargetFilter::default()];
+            run.prepared.scripts.insert(
+                "shiny".into(),
+                FrozenScript::compile(&ScriptBundle::standalone("撞闪.ecs", "A 50")).unwrap(),
+            );
+            // 线性时钟第 2 帧的帧首，全命中的窗口会直接锁定当前帧。
+            assert!(h.now.advance_to(2_036));
+            let provider = Provider::default();
+            let runner = HuntRunner::new(run, &provider);
+            let key = RoundKey::new(ctx.permit.run_id(), 1);
+            let mut round = start_search(&runner, &ctx, &key);
+            let before = h.transport.reports().len();
+            round
+                .hunt(
+                    Position {
+                        seed: SeedPair64(1, 2),
+                        anchor,
+                    },
+                    &mut HuntGuard::default(),
+                )
+                .unwrap();
+            let triggers: Vec<_> = h
+                .sink
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .filter_map(|event| match event {
+                    WorkflowEvent::ProgressUpdated { progress } => {
+                        Some(progress.trigger_adv as u64)
+                    }
+                    _ => None,
+                })
+                .collect();
+            let written = written.lock().unwrap();
+            assert_eq!(
+                written[0],
+                (vec![SwitchButton::A], *triggers.last().unwrap()),
+                "{mode:?} 停顿 {stall_ms} ms"
+            );
+            // 被拒绝的那次既不补发归中，也不占用手柄；随后只有一次按下和一次松开。
+            assert_eq!(h.transport.reports().len() - before, 2);
+            assert_eq!(written.len(), 2);
+            assert!(written[1].0.is_empty());
+            let retried = triggers.iter().any(|adv| adv != triggers.last().unwrap());
+            retries += usize::from(retried);
+            if mode == (AdvanceMode::Tracking { npc: 0 }) {
+                assert_eq!(retried, stall_ms >= 1_018, "停顿 {stall_ms} ms");
+            }
+            assert!(h.controller.output().baud_rate.is_some());
+            assert!(!h.controller.output().lease_active);
+        }
+        assert!(retries > 0, "{mode:?} 没有覆盖到跨帧");
     }
 }

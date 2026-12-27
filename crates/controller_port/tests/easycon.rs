@@ -1453,3 +1453,52 @@ fn idle_unplug_invalidates_only_the_current_connection() {
         assert!(port.output().baud_rate.is_some());
     }
 }
+
+#[test]
+fn withheld_report_writes_nothing_and_keeps_the_lease_usable() {
+    // SPEC-07/LOCK：写出前复核在串口线程执行。未通过时零字节，连接、租约和代数不变，
+    // 可以静默释放，也可以继续发送；通过时与普通报告一致。
+    let (port, mock, generation) = connected();
+    let lease = port.acquire().unwrap();
+    let before = mock.writes().len();
+    let (seen, checked_on) = std::sync::mpsc::channel();
+    let check = |pass: bool| {
+        let seen = seen.clone();
+        Box::new(move || {
+            seen.send(thread::current().name().map(str::to_owned))
+                .unwrap();
+            pass
+        })
+    };
+    assert_eq!(
+        lease.send_report_checked(report(&[SwitchButton::A]), check(false)),
+        Err(ControllerError::Withheld)
+    );
+    assert_eq!(mock.writes().len(), before);
+    let output = port.output();
+    assert_eq!(output.connection_generation, generation);
+    assert!(output.lease_active && output.baud_rate.is_some());
+    assert_eq!(output.report, SwitchReport::NEUTRAL);
+
+    lease
+        .send_report_checked(report(&[SwitchButton::B]), check(true))
+        .unwrap();
+    lease.send_report(SwitchReport::NEUTRAL).unwrap();
+    assert_eq!(
+        mock.reports()[mock.reports().len() - 2..],
+        [report(&[SwitchButton::B]), SwitchReport::NEUTRAL]
+    );
+    let written = mock.writes().len();
+    assert_eq!(
+        lease.send_report_checked(report(&[SwitchButton::A]), check(false)),
+        Err(ControllerError::Withheld)
+    );
+    lease.release_neutral().unwrap();
+    drop(lease);
+    assert_eq!(mock.writes().len(), written);
+    assert!(!port.output().lease_active);
+    assert_eq!(
+        checked_on.try_iter().collect::<Vec<_>>(),
+        vec![Some("easycon-serial".to_owned()); 3]
+    );
+}

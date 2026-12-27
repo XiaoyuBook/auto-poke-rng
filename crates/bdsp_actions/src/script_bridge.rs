@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, sync::Arc, time::Instant};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use controller_port::{
     ControllerError, ControllerLease, HatDir, NeutralReceipt, SERIAL_TIMEOUT, StickPos,
-    SwitchButton, SwitchReport,
+    SwitchButton, SwitchReport, WriteCheck,
 };
 use ecs_runtime::{
     AdapterError, GamepadSink, ImageLabel, LabelEvaluator, ScriptInput, ScriptLocation, StickSide,
@@ -29,6 +29,8 @@ pub struct LeaseGamepadSink {
     report: SwitchReport,
     directions: u8,
     report_confirmed: bool,
+    first_write_check: Option<WriteCheck>,
+    withheld: bool,
 }
 
 impl LeaseGamepadSink {
@@ -40,12 +42,24 @@ impl LeaseGamepadSink {
             report: SwitchReport::NEUTRAL,
             directions: 0,
             report_confirmed: true,
+            first_write_check: None,
+            withheld: false,
         }
+    }
+
+    /// 为首条报文附上写出前复核，由串口线程在写出前执行，只用一次。
+    /// 复核未通过时 `apply` 返回 `MISSED_TRIGGER`，此后不再写出任何报文，终态静默释放租约。
+    pub fn set_first_write_check(&mut self, check: Option<WriteCheck>) {
+        self.first_write_check = check;
     }
 }
 
 impl GamepadSink for LeaseGamepadSink {
     fn apply(&mut self, input: &ScriptInput) -> Result<(), AdapterError> {
+        // SPEC-07：首键没有写出，解释器收尾补发的抬键也不能写出。
+        if self.withheld {
+            return Ok(());
+        }
         let mut report = self.report.clone();
         match input {
             ScriptInput::Button { key, pressed } => {
@@ -81,9 +95,12 @@ impl GamepadSink for LeaseGamepadSink {
         }
         // 即使状态相同也发送。未确认的写入可能已到设备，终态须等待归中确认。
         self.report_confirmed = false;
-        self.lease
-            .send_report(report.clone())
-            .map_err(controller_error)?;
+        let sent = match self.first_write_check.take() {
+            Some(check) => self.lease.send_report_checked(report.clone(), check),
+            None => self.lease.send_report(report.clone()),
+        };
+        self.withheld = sent == Err(ControllerError::Withheld);
+        sent.map_err(controller_error)?;
         self.report = report;
         self.report_confirmed = true;
         Ok(())
@@ -104,7 +121,7 @@ impl GamepadSink for LeaseGamepadSink {
         attempted_input: bool,
         neutral: bool,
     ) -> Result<(), AdapterError> {
-        if !attempted_input {
+        if !attempted_input || self.withheld {
             // 首键门禁拒绝时没有写入，静默释放也会封存旧租约，Drop 不再补发归中。
             return self.lease.release_neutral().map_err(controller_error);
         }
@@ -169,6 +186,7 @@ fn controller_error(error: ControllerError) -> AdapterError {
         ControllerError::LeaseExpired => "LEASE_EXPIRED",
         ControllerError::Busy => "CONTROLLER_BUSY",
         ControllerError::TimedOut => "CONTROLLER_TIMEOUT",
+        ControllerError::Withheld => "MISSED_TRIGGER",
         ControllerError::WriteFailed(_) => "CONTROLLER_WRITE_FAILED",
     };
     adapter_error(code, error.to_string())
