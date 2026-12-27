@@ -434,6 +434,46 @@ impl StarterRecipe {
     }
 }
 
+/// SPEC-08：从选择帧起经产品的写出路径执行确认，供回放在串口交接处制造停顿。
+/// 固定用归档黄金语料的 Seed、目标 401 和 Delay 40，`on_ready` 收到选择帧结束的单调秒。
+#[cfg(test)]
+pub(crate) fn confirm_at_selection(
+    ctx: &AutomationContext<'_>,
+    key: &RoundKey,
+    lease: &ControllerLease,
+    species: u16,
+    on_ready: &mut dyn FnMut(f64),
+) -> Result<(), WorkflowFailure> {
+    let mut flow = StarterFlow::new(
+        StarterRecipe::new(species, 40)?,
+        StarterSeed {
+            seed: SeedPair64(0x12345678_9abcdef0, 0x11111111_22222222),
+            base_adv: STARTER_INITIAL_ADV,
+            measured_at_sec: 0.0,
+            menu_close: true,
+        },
+        401,
+    )?;
+    assert_eq!(flow.clock.update(100.782), flow.anchor);
+    flow.clock.remaining_ticks = Some(11);
+    assert_eq!(flow.clock.update(ctx.now_sec()), flow.select_at);
+    on_ready(flow.clock.next_at());
+    let observer = DialogObserver::spawn(
+        Arc::clone(ctx.clock),
+        Arc::clone(ctx.frame_hub),
+        Arc::clone(ctx.ocr.expect("用例须提供 OCR 引擎")),
+        ctx.expected_video_gen,
+        ctx.permit.cancel_token().child_token(),
+    )?;
+    flow.confirm(&mut LiveStarterIo {
+        ctx,
+        key,
+        lease,
+        observer,
+        start_judgment: &mut || {},
+    })
+}
+
 struct ObserverState {
     enabled: bool,
     generation: u64,
@@ -1230,8 +1270,6 @@ mod tests {
         late_zero: Option<(u64, u64)>,
         cursor_lag: Option<(bool, u64)>,
         withhold: Option<Stage>,
-        /// 选球首键交给串口线程后、写出前停顿的微秒数。
-        handoff_us: u64,
     }
 
     impl Replay<'_> {
@@ -1282,16 +1320,9 @@ mod tests {
             hold_ms: u64,
             ends_at: f64,
         ) -> Result<bool, WorkflowFailure> {
-            let now_us = self.clock.now_us() + self.handoff_us;
-            assert!(self.clock.advance_to_us(now_us));
-            let check = Box::new(move || now_us as f64 / 1_000_000.0 + 1e-9 < ends_at);
-            match self.lease.send_report_checked(report.clone(), check) {
-                Err(ControllerError::Withheld) => return Ok(false),
-                sent => sent?,
-            }
-            self.commands.push((self.now_ms(), report, hold_ms));
-            self.wait_ms(hold_ms)?;
-            self.lease.send_report(SwitchReport::NEUTRAL)?;
+            // 此替身只核对阶段与按键间隔。写出前跨帧由经过产品写出路径的用例覆盖。
+            assert!(self.now_sec() < ends_at);
+            self.tap(report, hold_ms)?;
             Ok(true)
         }
 
@@ -1343,7 +1374,6 @@ mod tests {
             late_zero: None,
             cursor_lag: None,
             withhold: None,
-            handoff_us: 0,
         };
         test(&mut replay);
         lease.release_neutral().unwrap();
@@ -1529,43 +1559,6 @@ mod tests {
                         .any(|(stage, _)| *stage == Stage::Confirm)
                 );
             });
-        }
-    }
-
-    #[test]
-    fn spec08_confirm_handoff_boundary_matches_the_selection_clock() {
-        // SPEC-08：写出时刻换算的 Adv 必须等于选择帧，跨过后零报文并按错过时机结束。
-        // 用独立推进的同一归档时钟求选择帧的首尾微秒，三只御三家的首个确认键共用边界。
-        for species in [387, 390, 393] {
-            for past in [0_u64, 1, 10_000_000] {
-                with_replay(|replay| {
-                    let select = u64::from(TARGET - 40);
-                    let mut clock = StarterClock::new(captured_seed(species));
-                    clock.update(100.782);
-                    clock.remaining_ticks = Some(11);
-                    let at = |us: u64| us as f64 / 1_000_000.0;
-                    // 选择帧首个整毫秒，与流程按整毫秒等待的唤醒时刻一致。
-                    let begin_us = 301_934_000;
-                    assert_eq!(clock.update(at(begin_us)), select);
-                    let end_us = (clock.next_at() * 1_000_000.0).ceil() as u64;
-                    replay.handoff_us = end_us - 1 + past - begin_us;
-                    let result = run_replay(replay, species, 40);
-                    let cursor = usize::from((species - 387) / 3);
-                    let before_confirm = 12 + cursor;
-                    if past == 0 {
-                        result.unwrap();
-                        assert_eq!(clock.update(at(end_us - 1)), select);
-                        assert_eq!(replay.commands.len(), before_confirm + 3);
-                        assert_eq!(replay.commands[before_confirm].0, (end_us - 1) / 1_000);
-                    } else {
-                        assert!(clock.update(at(end_us - 1 + past)) > select);
-                        let error = result.unwrap_err();
-                        assert_eq!(error.code, StopCode::MissedTrigger);
-                        assert!(error.message.contains("已错过选择帧"));
-                        assert_eq!(replay.commands.len(), before_confirm);
-                    }
-                });
-            }
         }
     }
 
