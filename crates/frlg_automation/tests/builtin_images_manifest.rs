@@ -213,6 +213,67 @@ fn manifest_disk_pngs_and_builtin_table_are_strict_one_to_one() {
     assert_eq!(sha_to_file.len(), UNIQUE_IMAGE_COUNT);
 }
 
+fn verify_builtin_checksums(
+    manifest_labels: &[ManifestLabel],
+    compiled_labels: &[(&str, &str, &[u8])],
+) -> Result<(), String> {
+    if manifest_labels.len() != compiled_labels.len() {
+        return Err(format!(
+            "清单条数 {} 与内置编译表 {} 不一致",
+            manifest_labels.len(),
+            compiled_labels.len()
+        ));
+    }
+    for (entry, &(name, image_sha256, bytes)) in manifest_labels.iter().zip(compiled_labels.iter()) {
+        if entry.name != name {
+            return Err(format!("标签名不一致：清单 {} vs 内置 {name}", entry.name));
+        }
+        if entry.image_sha256 != image_sha256 {
+            return Err(format!("标签 {name} 的元数据校验码与清单不符"));
+        }
+        let actual = sha256_hex(bytes);
+        if actual != entry.image_sha256 {
+            return Err(format!(
+                "标签 {name} 的字节校验码不符：实际 {actual}，清单 {}",
+                entry.image_sha256
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// FR-49 / FR-72：内置图片字节与 `manifest.json` 的 SHA-256 校验码逐项一致；
+/// 任意单字节篡改或将同名图片替换为另一张有效图片都会被校验拒绝。
+#[test]
+fn fr49_and_fr72_builtin_images_match_manifest_checksums() {
+    let dir = images_dir();
+    let manifest: Manifest =
+        serde_json::from_str(&fs::read_to_string(dir.join("manifest.json")).unwrap()).unwrap();
+    let compiled: Vec<(&str, &str, &[u8])> = builtin_labels()
+        .iter()
+        .map(|item| (item.name, item.image_sha256, item.bytes))
+        .collect();
+    verify_builtin_checksums(&manifest.labels, &compiled).unwrap();
+
+    // FR-49 反例：单字节篡改必须被检验出。
+    let mut tampered_bytes = compiled[0].2.to_vec();
+    tampered_bytes[0] ^= 0x01;
+    let mut tampered = compiled.clone();
+    tampered[0].2 = &tampered_bytes;
+    let err = verify_builtin_checksums(&manifest.labels, &tampered).unwrap_err();
+    assert!(err.contains(compiled[0].0) && err.contains("校验码"), "{err}");
+
+    // FR-72 反例：将一张图替换为同库另一张有效 PNG（保留原标签名）必须被校验码拒绝。
+    let other_idx = compiled
+        .iter()
+        .position(|item| item.1 != compiled[0].1)
+        .expect("内置库至少存在两张不同图片");
+    let mut swapped = compiled.clone();
+    swapped[0].2 = compiled[other_idx].2;
+    let err = verify_builtin_checksums(&manifest.labels, &swapped).unwrap_err();
+    assert!(err.contains(compiled[0].0) && err.contains("校验码"), "{err}");
+}
+
 /// 反造假专项断言：关键流程、系统、性格、数值与闪光精灵图的字节摘要必须与 `001_妙蛙种子` 互不相同。
 #[test]
 fn critical_labels_have_distinct_non_placeholder_png_digests() {

@@ -3,23 +3,21 @@ import type { HintMode } from './lib/hints';
 import { errorText, frameError, frameIdentity } from './lib/frames';
 import { appendLog, LOG_LIMIT } from './lib/logs';
 import type {
-  FrlgEntry, FrlgPlan, FrlgPlanRequest, FrlgRunOptions,
+  FrlgPlan, FrlgPlanRequest, FrlgRunOptions,
   ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, UpdateStatus, Backend, BackendEvent, Candidate, Devices, FixAction, LogEntry, LoopMode, NamingResult, Phase, PreflightItem,
   HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, StaticQuery, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay, FrlgSaves,
 } from './contract/types';
 import { defaultFrlgSaves, normalizeFrlgSaves } from './lib/frlg-saves';
 
 // ───────────────────────── 状态形状 ─────────────────────────
-/** 启动时冻结的火红叶绿方案。`pokemon` 是显示名，`pokemonKey` 是后端图鉴键，`seed` 为四位初始 Seed。工程生成之前 `project` 为空。 */
-export interface FrlgRunInfo { project: string; pokemon: string; pokemonKey: string; seed: string; advances: number; entry: FrlgEntry | 'native'; save: string;
+/** 启动时冻结的火红叶绿方案。`pokemon` 是显示名，`pokemonKey` 是后端图鉴键，`seed` 为四位初始 Seed。 */
+export interface FrlgRunInfo { pokemon: string; pokemonKey: string; seed: string; advances: number; save: string;
   /** 启动时方案搜到的个体；指定 Seed 与帧数时 pid 为空 */
   target?: FrlgPlan['target'];
   /** 本窗口看到的第几次火叶运行，和 `frlgRuns` 比较就知道它跑起来没有 */
   no: number;
-  /** 点「开始」那一刻最后一条日志的编号，此后的脚本输出都属于这次运行 */
+  /** 点「开始」那一刻最后一条日志的编号，此后的输出都属于这次运行 */
   logFrom: number;
-  /** 这个目标要扔球抓；领取的（御三家、赠送、化石、游戏城）没有抓捕 */
-  capture: boolean;
   /** 是玩家点停止的 */
   stopped?: boolean;
   /** 玩家看过结果、回到配置了 */
@@ -177,11 +175,7 @@ export interface AppState {
   frlgDraft: {
     request: FrlgPlanRequest;
     runOptions: FrlgRunOptions;
-    entry: FrlgEntry | 'native';
     calibration: 'single' | 'verify' | 'continuous';
-    imageDir: string | null;
-    packageDir: string;
-    supervision: boolean;
     plan: FrlgPlan | null;
   } | null;
   logSettings?: LogSettings;
@@ -504,12 +498,12 @@ export function frlgRunning(s: Pick<AppState, 'script'>) {
   return s.script.canPause === false && s.script.status !== 'idle' && s.script.status !== 'error';
 }
 
-/** 火红叶绿正在生成工程或交接（后端准备期，或本窗口刚发出启动请求）。 */
+/** 火红叶绿正在准备或交接（后端准备期，或本窗口刚发出启动请求）。 */
 export function frlgPreparing(s: AppState) {
   return s.frlgStarting || s.activity.blockers.some((item) => item.kind === 'script' && item.stage === 'preparing');
 }
 
-/** 火叶页面现在显示哪一幕：配置、正在生成工程、运行、跑完后的结果（玩家点返回之前一直留着）。 */
+/** 火叶页面现在显示哪一幕：配置、准备、运行、跑完后的结果（玩家点返回之前一直留着）。 */
 export type FrlgView = 'config' | 'starting' | 'running' | 'ended';
 export function frlgView(s: AppState): FrlgView {
   if (frlgRunning(s)) return 'running';

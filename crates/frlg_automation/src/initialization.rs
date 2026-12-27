@@ -22,16 +22,13 @@ pub const ROUTE: Route = Route {
     method: 199,
 };
 
-/// 只接管英文火红 Switch 2 普通草丛，叶绿标题及狩猎地带的专用路线沿用 ECS 检查。
+/// 只接管英文火红 Switch 2 普通草丛（未开启神秘礼物），其余路线待后续批次扩充。
 pub fn applies(plan: &PlanSummary, options: &RunOptions) -> bool {
     plan.game == ROUTE.game
         && plan.is_wild()
         && plan.category == ROUTE.category
         && !frlg_rng::data::location_to_en(&plan.location).contains("Safari Zone")
-        && !options.item_rng_mode
         && !options.mystery_gift_enabled
-        && !options.japanese_starter
-        && options.nx_model != Some(1)
 }
 
 /// 已确认的画面。菜单行从零起，设置值是各行标签组中唯一达标项的下标。
@@ -142,7 +139,7 @@ pub trait Device {
     fn log(&self, message: &str);
 }
 
-/// FRLG-01：初始化与正式首键共用提交复核。帧变更但关键区域一致时可直接提交，
+/// FRLG-01：初始化与测量轮重开共用提交复核。帧变更但关键区域一致时可直接提交，
 /// 区域变化则丢弃旧依据，限时重新识别。禁止依靠帧号不变等待 60fps 视频静止。
 pub fn confirm(device: &mut dyn Device, source: Screen, deadline: u64) -> Result<(), String> {
     loop {

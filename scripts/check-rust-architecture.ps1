@@ -21,7 +21,7 @@ $expected = @{
     bdsp_actions = @('bdsp_rng', 'vision_ops', 'video_hub', 'controller_port', 'ecs_runtime')
     bdsp_automation = @('bdsp_actions', 'bdsp_rng', 'bdsp_config_store', 'bdsp_ledger', 'ecs_runtime', 'arbiter')
     bdsp_core_gateway = $gatewayProduction + $frlgDomain
-    frlg_automation = @('frlg_rng', 'ecs_assets')
+    frlg_automation = @('frlg_rng')
     core_scenarios = $gatewayProduction + 'bdsp_core_gateway'
 }
 
@@ -66,4 +66,65 @@ if ($matchesFound) {
     $matchesFound | ForEach-Object { Write-Host "${_}" }
     throw 'Game-specific vocabulary found in a generic crate.'
 }
-Write-Host 'Architecture OK (18 workspace members, 9 generic crates, approved Cargo topology, no GUI dependencies or forbidden vocabulary).'
+
+# 火红叶绿运行时不编译也不执行任何脚本（见 docs/decisions/2026-12-26-frlg-no-runtime-scripts.md）。
+# 仅给将来 P11「导出复现脚本」保留写明位置的导出模块例外，其余火叶源码与测试一律禁止脚本编译、加载和执行。
+$frlgScriptExportAllowlist = @(
+    'crates/frlg_automation/src/export_script.rs',
+    'crates/bdsp_core_gateway/src/frlg/export_script.rs'
+)
+# 花括号导入可以跨行，所以对整份源码匹配，不逐行匹配。
+$frlgScriptForbidden = '(?i)\b(?:compile_bundle|compile_script|compile_text|ScriptRuntime|ScriptBundle|ScriptProgram|ScriptExternal|ScriptRepository|script_repository|ScriptProgress|ScriptRecorder|TextDocument|FrozenScripts?|start_script_bundle|run_editor_script)\b|ecs_runtime::(?:\{[^}]*?\b)?(?:compile|runtime)'
+$frlgScriptCommand = '(?i)"scripts\.(?:run|resume)"'
+# 单元测试要用编辑器命令核对它与火叶运行互斥，因此命令名只查 `mod tests` 之前的代码，其余词全文检查。
+function Find-FrlgScriptUse([string]$Text) {
+    $production = ($Text -split '(?m)^#\[cfg\(test\)\]\s*^mod tests \{', 2)[0]
+    foreach ($hit in @([regex]::Matches($Text, $frlgScriptForbidden)) + @([regex]::Matches($production, $frlgScriptCommand))) {
+        $line = $Text.Substring(0, $hit.Index).Split("`n").Count
+        '{0}: {1}' -f $line, ($hit.Value -replace '\s+', ' ')
+    }
+}
+# R.6：每次检查先用反例证明门禁会命中，再用正例证明它不误伤原生流程仍在使用的写法。
+foreach ($bad in @(
+    'use bdsp_automation::scripts::FrozenScript;'
+    'use bdsp_automation::scripts::{replace_save_layout, FrozenScripts};'
+    'let program = ecs_runtime::compile_text("a.ecs", text)?;'
+    "use ecs_runtime::{`n    AdapterError,`n    compile_text,`n};"
+    "use ecs_runtime::{`n    AdapterError,`n    runtime::Interpreter,`n};"
+    'use ecs_runtime::{compile::Compiler, GamepadSink};'
+    'let doc = self.script_repository().read(path)?;'
+    'gateway.request("scripts.run", payload)?;'
+    'gateway.request("scripts.resume", payload)?;'
+    "gateway.request(`"scripts.run`", payload)?;`n#[cfg(test)]`nmod tests {`n}"
+    "#[cfg(test)]`nmod tests {`n    use ecs_runtime::compile_bundle;`n}"
+)) {
+    if (-not (Find-FrlgScriptUse $bad)) { throw "FRLG script gate missed a known violation: $bad" }
+}
+foreach ($good in @(
+    'use ecs_runtime::{AdapterError, GamepadSink, ScriptInput, StickSide};'
+    'gateway.request("scripts.stop", json!({}))?;'
+    "#[cfg(test)]`nmod tests {`n    rig.gateway.request(`"scripts.run`", editor);`n}"
+)) {
+    if (Find-FrlgScriptUse $good) { throw "FRLG script gate rejected allowed code: $good" }
+}
+$frlgPaths = @(
+    'crates/frlg_rng/',
+    'crates/frlg_automation/',
+    'crates/bdsp_core_gateway/src/frlg.rs',
+    'crates/bdsp_core_gateway/src/frlg/',
+    'crates/bdsp_core_gateway/tests/frlg*'
+)
+$frlgFiles = & git -C $root -c core.quotepath=false ls-files --cached --others --exclude-standard -- @frlgPaths
+if ($LASTEXITCODE -ne 0) { throw 'Git could not list FRLG source files.' }
+$frlgScriptMatches = foreach ($file in ($frlgFiles | Sort-Object -Unique)) {
+    if ($file -in $frlgScriptExportAllowlist) { continue }
+    $path = Join-Path $root $file
+    if ((Test-Path -LiteralPath $path -PathType Leaf) -and $file -match '\.rs$') {
+        Find-FrlgScriptUse (Get-Content -LiteralPath $path -Raw -Encoding UTF8) | ForEach-Object { "${file}:$_" }
+    }
+}
+if ($frlgScriptMatches) {
+    $frlgScriptMatches | ForEach-Object { Write-Host "${_}" }
+    throw 'Script compilation or execution found in FRLG code (only the P11 export_script allowlist may emit replay scripts).'
+}
+Write-Host 'Architecture OK (18 workspace members, 9 generic crates, approved Cargo topology, no GUI dependencies, forbidden vocabulary, or FRLG runtime scripts).'

@@ -1683,9 +1683,7 @@ dependencies = [
 name = "frlg_automation"
 version = "0.1.0"
 dependencies = [
- "ecs_assets",
  "frlg_rng",
- "regex",
  "rustfft",
  "serde",
  "serde_json",

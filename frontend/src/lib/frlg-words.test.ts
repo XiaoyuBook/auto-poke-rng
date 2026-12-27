@@ -5,6 +5,8 @@ import seedMode from '../../../crates/frlg_rng/src/seed_mode.rs?raw';
 import target from '../../../crates/frlg_rng/src/target.rs?raw';
 import project from '../../../crates/frlg_automation/src/project.rs?raw';
 import grass from '../../../crates/frlg_automation/src/grass.rs?raw';
+import applicable from '../../../crates/frlg_automation/src/initialization.rs?raw';
+import images from '../../../crates/frlg_automation/src/builtin_images.rs?raw';
 import gateway from '../../../crates/bdsp_core_gateway/src/frlg.rs?raw';
 import { frlgSay } from './frlg-words';
 
@@ -52,7 +54,6 @@ describe('火叶说明的界面用语', () => {
         [`指定 Seed 在 ${mode} 个模式中可达；已按启动等待最短选择 Seed 模式 ${mode}（${ms} ms）。`, [mode, mode, ms]],
         [`指定 Seed 在 1 个模式中可达；已按启动等待最短选择 Seed 模式 10（日版 mono_h_a）（${ms} ms）。`, ['1', '10', ms]],
         [`已自动选择 Seed 模式 ${mode}；运行前必须确认游戏内 SOUND/BUTTON MODE 与该模式一致。`, [mode]],
-        [`目标帧数 ${min} 小于 ${count}：2.0 脚本普通路线以“目标帧数 − ${count}”作为搜索下界，下界为负会在唤醒游戏后拒绝运行。请把最小帧数调到 ${count} 以上（原版界面默认 3000）后重新搜索`, [min, count, count]],
       ] as const) expect(numbers(frlgSay(text)), text).toEqual([...want].sort());
       expect(frlgSay(`指定 Seed ${target} 不在 fr_nx2 的 Seed 表/模式 ${mode} 中`)).toBe(`模式 ${mode} 的 Seed 表中没有 ${target}，请更换 Seed 或模式。`);
     }
@@ -64,7 +65,7 @@ describe('火叶说明的界面用语', () => {
       '该游戏版本、静态类别与宝可梦组合不在 2.0 支持白名单中。', '2.0 主脚本明确暂不支持碎岩；只允许搜索，不开放自动运行。', '2.0 未把狩猎区冲浪列入已声明范围；只允许生成计划，不开放运行。',
       '该狩猎区地点与遭遇方式目前没有可验证的自动路线。', '该狩猎区路线会进入 Teachy TV 长流程；启动前确认游戏内钓竿/道具快捷键设置。', '日版当前只支持静态御三家（妙蛙种子/小火龙/杰尼龟）',
       '野生搜索必须选择遭遇地点', '游走搜索必须选择星形闪光、方形闪光或星形/方形闪光', '游走兽的攻击个体值只能是 0-7，请降低攻击最低值', '游走兽的防御、特攻、特防和速度个体值固定为 0',
-      '日版目前只支持搜索方案，自动运行（日版御三家模式 10）尚未接入', '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛的地图模板', '目标帧低于反查下界 100', '当前启动方式的表内没有该 Seed',
+      '日版目前只支持搜索方案，自动运行暂未接入', '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛的地图模板', '目标帧低于反查下界 100', '当前启动方式的表内没有该 Seed',
       '目标 Seed 时间不足以完成肩键启动', '当前设备实测固定耗时超过目标帧预算',
       '最小 Advance 不能大于最大 Advance', '每项个体值必须满足 0 <= 最小值 <= 最大值 <= 31',
     ]) {
@@ -99,12 +100,29 @@ describe('火叶说明的界面用语', () => {
     }
   });
 
+  it('自动选出的启动设置没有对应模式时，说明原因并指出去哪里改', () => {
+    expect(gateway).toMatch(/自动搜索选中的启动设置（.+）没有对应的 Seed 模式，/);
+    const said = frlgSay('自动搜索选中的启动设置（声音 stereo、按键模式 l=a、Seed 按键 a、附加键 none，Seed 20E4 帧数 5120）没有对应的 Seed 模式，流程无法执行。这是原版自动搜索也有的限制。');
+    expect(said).toBe('自动选出的启动设置没有对应的 Seed 模式，无法自动运行。请在「Seed 模式」中指定 0 至 9 之一后重新搜索。');
+  });
+
+  it('资格不符的说明列全适用范围，包括未开启神秘礼物', () => {
+    expect(applicable).toContain('!options.mystery_gift_enabled');
+    for (const word of ['英文版火红', 'Switch 2', '华蓝洞窟 1F 草丛', '未开启神秘礼物']) expect(frlgSay('原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛的地图模板')).toContain(word);
+  });
+
+  it('名称无法识别的宝可梦不露图鉴编号与标签', () => {
+    expect(images).toContain('暂不支持：缺少字符');
+    const said = frlgSay("物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签");
+    expect(said).toBe('尚无法识别此宝可梦的名称，暂不能自动运行。');
+  });
+
   it('搜索被拒与不能运行是两回事，说法不同', () => {
     expect(frlgSay('2.0 不支持该版本的静态组合: Legends / Mew')).toBe('暂不支持此版本与宝可梦的组合，请另选目标。');
     expect(frlgSay('该游戏版本、静态类别与宝可梦组合不在 2.0 支持白名单中。')).toBe('此版本与宝可梦的组合暂不支持自动运行。');
   });
 
   it('认不出的说明原样显示', () => {
-    for (const text of ['', '方案已过期，请重新搜索。', '脚本包缺少 lib 目录或其中没有 .ecs', '请先搜索方案']) expect(frlgSay(text)).toBe(text);
+    for (const text of ['', '方案已过期，请重新搜索。', '请先搜索方案']) expect(frlgSay(text)).toBe(text);
   });
 });

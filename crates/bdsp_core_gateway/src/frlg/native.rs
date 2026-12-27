@@ -3,8 +3,8 @@
 mod reader;
 
 use super::{
-    CoreGateway, FrlgBuiltins, FrlgRunHooks, GatewayError, PreparedPlan, RunGate, VideoWatch,
-    frame_image, images::Images, init, startup::Signal,
+    CoreGateway, FrlgRunHooks, GatewayError, PreparedPlan, RunGate, VideoWatch, frame_image,
+    images::Images, init, startup::{Signal, StartupObserver},
 };
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 use frlg_automation::{
@@ -23,6 +23,7 @@ use std::{
 use video_hub::{FrameHub, RawFrame};
 use vision_ops::pixel::ImageView;
 
+#[cfg(test)]
 pub(super) fn validate_images(images: &Images) -> Result<(), String> {
     reader::validate_images(images)
 }
@@ -141,9 +142,7 @@ impl Prepared {
             self.debug,
         );
         let hooks = FrlgRunHooks {
-            initialization: Some(init),
-            supervision: false,
-            precalibration: None,
+            initialization: init,
         };
         (
             Calibration {
@@ -170,7 +169,7 @@ struct Trial {
 }
 
 // 单次校准的图像观察都使用本次交接取得的设备，不另建采集会话。
-struct Run<'a> {
+pub(super) struct Run<'a> {
     job: &'a Calibration,
     gateway: &'a CoreGateway,
     generation: u64,
@@ -206,7 +205,7 @@ impl Calibration {
             sink,
             trace: gate.trace.as_ref().unwrap(),
         };
-        init.run(gateway, generation, gate, video, &mut pad, None)?;
+        init.run(gateway, generation, gate, video, &mut pad)?;
         self.run_rounds(gateway, generation, gate, video, init, &mut pad)
     }
 
@@ -402,7 +401,7 @@ impl Run<'_> {
         elapsed
     }
 
-    fn tap(&mut self, key: &str, after_ms: u64) -> Result<(), String> {
+    pub(super) fn tap(&mut self, key: &str, after_ms: u64) -> Result<(), String> {
         let pulse = if key == "HOME" { 100 } else { 50 };
         self.hold(key, Hold::Pulse(pulse))?;
         self.wait(after_ms)
@@ -520,11 +519,10 @@ impl Run<'_> {
         if request <= 0 || (self.job.plan.shoulder.is_some() && request < Plan::RELEASE_MS) {
             return Err("校正后的启动时限不足".into());
         }
-        let startup = FrlgBuiltins::new(
+        let startup = StartupObserver::new(
             self.gateway.frames.as_ref(),
             self.gateway.clock.as_ref(),
             self.generation,
-            None,
             self.gate,
         );
         let started = Instant::now();
@@ -877,6 +875,11 @@ impl Run<'_> {
     // FRLG-01 / AUT.4：固定测量基准和方案只属于本次任务。用实际执行的行数和帧数
     // 还原每次试捕的落点。多解、遇闪或对齐时保留现场。无解按 SPEC-FRLG 处理。
     fn cycle(&mut self) -> Result<(), String> {
+        // 测试用：以给定动作代替整轮识图，仍经过真实的发键保护、收尾关卡与归中。
+        #[cfg(test)]
+        if let Some(hook) = self.gateway.frlg.cycle_hook.lock().unwrap().take() {
+            return hook(self);
+        }
         let (measured, cost) = self.start(None)?;
         let measurement_shoulder = self.shoulder.take();
         let mut history = Tracker::new(&self.job.plan, measured, cost);
@@ -1228,7 +1231,7 @@ fn delayed_frames_cannot_authorize_new_input() {
         let token = arbiter::CancelSource::new().token();
         let gate = RunGate::new(&token, &publish);
         if startup {
-            let decoder = FrlgBuiltins::new(hub, gateway.clock.as_ref(), generation, None, &gate);
+            let decoder = StartupObserver::new(hub, gateway.clock.as_ref(), generation, &gate);
             assert!(decoder.observe_startup(Signal::Fade, 2000).unwrap());
             assert!(receipt.get() > 1100, "开场使用了松键前的暗转帧");
         } else {

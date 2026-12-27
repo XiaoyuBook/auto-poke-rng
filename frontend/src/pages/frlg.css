@@ -84,13 +84,8 @@
 .fs-ivs [data-full] b { color: var(--tx-1); font-weight: 600; }
 .fs-ivs small { font-size: 13px; color: var(--tx-3); }
 .at-plan h3 { margin-top: 20px; }
-.hs-body .hs-rows > .lrow.fs-pkg { flex-wrap: nowrap; }
-.fs-pkg > .lrow-k { flex: none; }
-.fs-pkg > .inp { flex: 1; min-width: 0; text-align: left; }
-.fs-pkg > .btn { flex: none; height: 36px; padding: 0 16px; background: var(--lift-2); }
-.fs-pkg-say { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 8px; font-size: 14px; line-height: 1.5; color: var(--tx-2); }
-.fs-pkg-say.dim { margin-top: 12px; color: var(--tx-3); }
-.fs-pkg-say .path { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.fs-tip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 8px; font-size: 14px; line-height: 1.5; color: var(--tx-2); }
+.fs-tip.dim { margin-top: 12px; color: var(--tx-3); }
 
 /* ── 运行和结果：精灵站在场地中央 ── */
 .hs.fs[data-layout='field'] {
@@ -106,9 +101,6 @@
 @keyframes fs-ring { from { opacity: 0; transform: scale(0.72); } }
 .fs-field > .fs-mon { position: absolute; inset: 24%; }
 .fs-field > .fs-nobody { inset: 38%; width: auto; height: auto; opacity: 0.9; }
-.fs-arc { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); opacity: 0; transition: opacity calc(300ms * var(--motion-scale)); }
-.fs-arc[data-on] { opacity: 1; }
-.fs-arc circle { fill: none; stroke: var(--tx-1); stroke-width: 1.35; stroke-linecap: round; stroke-dasharray: 100; transition: stroke-dashoffset 1s linear; }
 /* 等场地展开、精灵站定再出现，不和还没让开的精灵、文字叠在一起 */
 .fs-ways { animation: fs-ways calc(300ms * var(--motion-scale)) calc(400ms * var(--motion-scale)) var(--ease) backwards; }
 @keyframes fs-ways { from { opacity: 0; } }

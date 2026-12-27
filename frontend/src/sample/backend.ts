@@ -12,7 +12,7 @@ import { BASE_STATS, isStarter, spName, speciesById } from '../data/game';
 import { SCRIPT_FILES, scriptText } from './scripts';
 import { sampleIvs, samplePool, sampleStatic, sampleTidRows, Xorshift128 } from './rng';
 import { frlgSavesError, normalizeFrlgSaves } from '../lib/frlg-saves';
-import { SAMPLE_FRLG_SETTINGS, sampleFrlgOptions, sampleFrlgPackage, sampleFrlgNative, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
+import { SAMPLE_FRLG_SETTINGS, sampleFrlgOptions, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
 
 import { SampleMatcher, type Template } from './match';
 import { copyText, downloadText, tid6 } from '../lib/format';
@@ -435,7 +435,6 @@ export class SampleBackend implements Backend {
   private frlgSettings: FrlgSettings = structuredClone(SAMPLE_FRLG_SETTINGS);
   private frlgPlanId = 0;
   private frlgReplay = 0;
-  private frlgImages = false;
   private lastSeed: [string, string] | null = ['52894F4C57C832DD', 'FB09215F46310E06'];
 
   private checkFrame({ frameId, sourceId }: { frameId?: number | string; sourceId?: string }) {
@@ -1050,7 +1049,7 @@ export class SampleBackend implements Backend {
         return r({ busy: Boolean(id), mode: 'normal', blockers: id ? [{ id, label: this.preparing ? '自动任务准备' : '自动任务',
           kind: this.preparing ? 'prepare' : 'run', stage: this.preparing ? 'preparing' : 'running', cancellable: true }] : [] });
       }
-      // 火红叶绿：样例只给演示数据，运行沿用脚本槽的静态回放，不解释 ECS 脚本。
+      // 火红叶绿：样例只给演示数据，运行沿用脚本槽的静态回放。
       case 'frlg.options': return r(sampleFrlgOptions());
       case 'frlg.settings': return r(structuredClone(this.frlgSettings));
       case 'frlg.saveSettings': {
@@ -1065,19 +1064,15 @@ export class SampleBackend implements Backend {
         this.frlgSettings = { ...this.frlgSettings, ...p.settings, ...(saves && { saves: normalizeFrlgSaves(saves) }) };
         return r(null);
       }
-      case 'frlg.package': return r(sampleFrlgPackage(String(p.packageDir ?? '')));
       case 'frlg.plan':
         await new Promise((resolve) => setTimeout(resolve, 450));
         return r(sampleFrlgPlan(p.request, ++this.frlgPlanId));
       case 'frlg.cancelPlan': return r(null);
-      case 'frlg.importImages':
-        await new Promise((resolve) => setTimeout(resolve, 700));
-        this.frlgImages = true;
-        return r({ labels: 1154, images: 848 });
       case 'frlg.exportDiagnostics': throw Object.assign(new Error('暂无原生校准失败记录'), { code: 'DIAGNOSTICS_FAILED' });
       case 'frlg.eligibility': {
-        const route = p.request.game === 'fr_nx2' && p.request.location === 'Cerulean Cave 1F' && p.request.category === 'Grass';
-        const reason = !p.nativeCalibration ? null : !this.frlgImages ? '本机尚无识图库，请先导入识图资源' : route ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛的地图模板';
+        // 与桌面一致：只有这一条实测路线，且存档未开启神秘礼物。
+        const route = p.request.game === 'fr_nx2' && p.request.location === 'Cerulean Cave 1F' && p.request.category === 'Grass' && !p.options?.mysteryGiftEnabled;
+        const reason = route ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛的地图模板';
         return r({ canRun: !reason, reason });
       }
       case 'frlg.run': {
@@ -1087,17 +1082,9 @@ export class SampleBackend implements Backend {
         await new Promise((resolve) => setTimeout(resolve, 600));
         // 与桌面一致：准备期间点了停止就不再启动。
         if (id !== this.frlgReplay) throw Object.assign(new Error('已停止，本次运行未启动。'), { code: 'STOPPED' });
-        const plan = sampleFrlgPlan(p.request, this.frlgPlanId);
-        if (p.nativeCalibration) {
-          this.claimScript('原生校准', '', false);
-          this.replayFrlg(sampleFrlgNative(p.continuousCalibration ? 'continuous' : p.verifyCalibration ? 'verify' : 'single', sampleFrlgOptions().species.indexOf(p.request.pokemon), p.request.pokemon), id);
-          return r({ project: 'frlg/native-runs/样例', plan: null, seedMode: 2 });
-        }
-        const project = 'frlg/runs/样例/工程';
-        this.claimScript(`${project}/main.ecs`, '', false);
-        this.log('frlg', `火红叶绿工程已生成：Seed ${plan.initial_seed.seed} 帧数 ${plan.initial_seed.advances} 模式 2`);
-        this.replayFrlg(sampleFrlgRun(plan.runSupport.captureOptions), id);
-        return r({ project, plan: null, seedMode: 2 });
+        this.claimScript('火红叶绿', '', false);
+        this.replayFrlg(sampleFrlgRun(p.continuousCalibration ? 'continuous' : p.verifyCalibration ? 'verify' : 'single', sampleFrlgOptions().species.indexOf(p.request.pokemon), p.request.pokemon), id);
+        return r({ project: 'frlg/native-runs/样例', plan: null, seedMode: 2 });
       }
       case 'app.rendererReady': return r(undefined);
       case 'transfer.cancel':
@@ -1641,7 +1628,7 @@ export class SampleBackend implements Backend {
     this.log('script', '脚本运行完毕');
     this.releaseScript();
   }
-  /** 占住手柄并把脚本标成运行中。 */
+  /** 占住手柄并把脚本标成运行中。火叶流程没有脚本正文，也不能暂停。 */
   private claimScript(path: string, text: string, canPause: boolean) {
     this.scriptLines = text.split('\n');
     this.setKeyboard(false);
@@ -1655,23 +1642,14 @@ export class SampleBackend implements Backend {
     this.devices.easycon.busyBy = null;
     this.emit({ type: 'devices', devices: { ...this.devices } });
   }
-  /** 逐步放出火叶样例的输出，长等待期间报剩余时间。脚本停了或者又开始了新的一次，剩下的就不放了。 */
+  /** 逐步放出火叶样例的日志。停止或者又开始了新的一次，剩下的就不放了。 */
   private replayFrlg([beat, ...rest]: FrlgBeat[], id: number) {
     if (!beat) { this.releaseScript(); return; }
-    const until = Date.now() + beat.wait;
-    const tick = () => {
+    this.after(beat.wait, () => {
       if (id !== this.frlgReplay || this.script.status !== 'running') return;
-      const left = until - Date.now();
-      if (left > 0) {
-        if (beat.count) this.setScript({ waitLeftMs: left });
-        this.after(Math.min(left, beat.count ? 100 : left), tick);
-        return;
-      }
-      if (beat.count) this.setScript({ waitLeftMs: undefined });
-      for (const text of beat.say) this.log(beat.from ?? 'script', text);
+      for (const text of beat.say) this.log('frlg', text);
       this.replayFrlg(rest, id);
-    };
-    tick();
+    });
   }
   private recordTimer = 0;
   private record(action: 'start' | 'pause' | 'resume' | 'stop') {

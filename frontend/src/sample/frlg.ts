@@ -1,8 +1,8 @@
 /**
- * 浏览器样例的火红叶绿数据：选项目录、方案和脚本包检查都是固定或按请求推出的演示值，
- * 只为在开发服务器里走通一键乱数页的界面。真实搜索、脚本包补丁与运行资格由 Rust 网关完成。
+ * 浏览器样例的火红叶绿数据：选项目录和方案都是固定或按请求推出的演示值，
+ * 只为在开发服务器里走通一键乱数页的界面。真实搜索与运行资格由 Rust 网关完成。
  */
-import type { FrlgOptions, FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgSettings } from '../contract/types';
+import type { FrlgOptions, FrlgPlan, FrlgPlanRequest, FrlgSettings } from '../contract/types';
 
 const NATURES = [
   'Hardy', 'Lonely', 'Brave', 'Adamant', 'Naughty', 'Bold', 'Docile', 'Relaxed', 'Impish', 'Lax',
@@ -47,7 +47,6 @@ export function sampleFrlgOptions(): FrlgOptions {
     shininess: ['None', 'Star', 'Square', 'Star/Square'],
     abilities: Array.from({ length: 387 }, (_, id) => SPECIES[id]?.[2] ?? []),
     abilityZh: ABILITY_ZH,
-    captureSpecies: [143, 144, 145, 146, 150],
     genders: ['M', 'F', '-'],
     hiddenTypes: TYPES,
     statics: { fr: STATICS, lg: STATICS },
@@ -92,48 +91,20 @@ export function sampleFrlgPlan(request: FrlgPlanRequest, planId: number): FrlgPl
     search_summary: { matching_outcomes: 12, reachable_outcomes: 3, feasible_routes: 1 },
     seedMode,
     planId,
-    runSupport: {
-      canRun: !japanese,
-      reason: japanese ? '日版目前只支持搜索方案，自动运行（日版御三家模式 10）尚未接入' : null,
-      captureOptions: wild || [143, 144, 145, 146, 150].includes(id),
-      itemRngMode: wild,
-    },
+    runSupport: { canRun: !japanese, reason: japanese ? '日版目前只支持搜索方案，自动运行暂未接入' : null },
   };
 }
 
-/** 样例回放的一步：等多久（毫秒，比实机快得多），再写出这几行脚本输出。`count` 表示像真脚本的长等待那样报剩余时间。 */
-export interface FrlgBeat { wait: number; count?: boolean; say: string[]; from?: 'frlg' }
+/** 样例回放的一步：等多久（毫秒，比实机快得多），再写出这几行日志。 */
+export interface FrlgBeat { wait: number; say: string[] }
 
 /** 每轮离目标差几个 Seed、几帧：从偏得远调到对上。 */
 const SAMPLE_SHOTS = [[6, -412], [-2, 88], [1, -23], [0, 3], [0, 0]];
 
-/** 样例运行：检查设置、跑几轮、命中后停下。只写页面认得的那几种输出，不含脚本自己的明细。 */
-export function sampleFrlgRun(capture: boolean): FrlgBeat[] {
-  const mark = (kind: 'BEGIN' | 'END', id: string) => `FRLG_STAGE|${kind}|${id}|!`;
-  const rounds = SAMPLE_SHOTS.flatMap(([seed, frame], i): FrlgBeat[] => [
-    { wait: 1500, say: [`第${i + 1}轮开始`, mark('BEGIN', 'shutdown.await_close')] },
-    { wait: 1200, say: [mark('END', 'shutdown.await_close')] },
-    { wait: 1200, say: [mark('BEGIN', 'main.home_buffer')] },
-    { wait: 1000, say: [mark('END', 'main.home_buffer')] },
-    { wait: 7000, count: true, say: [] },
-    { wait: 5600, count: true, say: capture ? [mark('BEGIN', 'capture.wait_ready')] : [mark('BEGIN', 'wild.data.level')] },
-    ...(capture ? [{ wait: 1600, say: [mark('BEGIN', 'capture.ball_result')] }, { wait: 1800, say: [mark('BEGIN', 'wild.data.level')] }] : []),
-    { wait: 2200, say: [`本轮结果: Seed 20E4（偏差 ${seed}），消耗帧 23296（偏差 ${frame}）`] },
-  ]);
-  return [
-    { wait: 300, say: ['运行前确认: 队伍/背包/快捷键已按脚本说明准备'] },
-    { wait: 1800, say: ['启动前检测', '第0轮：检查游戏设置', mark('BEGIN', 'settings.sound')] },
-    { wait: 1800, say: ['游戏设置检查完成', '第0轮：初始化计时'] },
-    { wait: 1200, say: ['固定延迟校准完成'] },
-    ...rounds,
-    { wait: 1400, say: ['已命中目标，脚本停止'] },
-  ];
-}
-
-/** 样例的原生校准：每轮的写法与 `crates/bdsp_core_gateway/src/frlg/native.rs` 一致。单轮、复测一次只跑一两轮，连续跑到对上为止。 */
-export function sampleFrlgNative(mode: 'single' | 'verify' | 'continuous', dex: number, name: string): FrlgBeat[] {
+/** 样例运行：每轮的写法与 `crates/bdsp_core_gateway/src/frlg/native.rs` 一致。单轮、复测一次只跑一两轮，连续跑到对上为止。 */
+export function sampleFrlgRun(mode: 'single' | 'verify' | 'continuous', dex: number, name: string): FrlgBeat[] {
   const sign = (n: number) => (n < 0 ? '' : '+') + n, count = { single: 1, verify: 2, continuous: SAMPLE_SHOTS.length }[mode];
-  const beats: FrlgBeat[] = [
+  return [
     { wait: 300, say: ['初始化开始 游戏画面 按 Home → HOME'] },
     { wait: 1500, say: ['初始化结束 游戏画面 按 Home → HOME，HOME，1500 ms，Ok(())'] },
     { wait: 900, say: ['原生第 0 轮，模式 0，Seed 7422，请求 35120 ms'] },
@@ -153,19 +124,11 @@ export function sampleFrlgNative(mode: 'single' | 'verify' | 'continuous', dex: 
     ]),
     { wait: 1000, say: [] },
   ];
-  return beats.map((beat) => ({ ...beat, from: 'frlg' }));
 }
 
-/** 样例脚本包检查：目录不空即视为可用。 */
-export function sampleFrlgPackage(dir: string): FrlgPackageInfo {
-  const trimmed = dir.trim();
-  if (!trimmed) return { dir: trimmed, formal: false, timeline: false, libraries: 0, labels: 0, problem: '请先填写脚本包目录' };
-  return { dir: trimmed, formal: true, timeline: true, libraries: 31, labels: 10, problem: null, version: '2.0（样例）' };
-}
-
-/** 样例的已保存设置：预填脚本包目录与两个存档，打开页面即可看到检查通过的状态。 */
+/** 样例的已保存设置：选好目前能自动运行的目标，另有两个存档，打开页面即可从搜索一路走到运行。 */
 export const SAMPLE_FRLG_SETTINGS: FrlgSettings = {
-  packageDir: 'D:\\NS火叶全自动一键乱数2.0',
+  request: { method: 'All Wild Methods', category: 'Grass', location: 'Cerulean Cave 1F', pokemon: 'Golbat' },
   saves: {
     active: '1',
     saves: [

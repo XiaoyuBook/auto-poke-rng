@@ -801,94 +801,17 @@ fn only_english_fire_red_switch_two_grass_uses_native_initialization() {
                 };
                 let expected = game == "fr_nx2" && method != "Static 1" && category == "Grass";
                 assert_eq!(applies(&plan, &RunOptions::default()), expected, "{plan:?}");
-                for options in [
-                    RunOptions {
-                        nx_model: Some(1),
-                        ..Default::default()
-                    },
-                    RunOptions {
-                        item_rng_mode: true,
-                        ..Default::default()
-                    },
-                    RunOptions {
-                        mystery_gift_enabled: true,
-                        ..Default::default()
-                    },
-                ] {
-                    assert!(!applies(&plan, &options), "{plan:?} {options:?}");
-                }
+                let with_gift = RunOptions {
+                    mystery_gift_enabled: true,
+                    ..Default::default()
+                };
+                assert!(!applies(&plan, &with_gift), "{plan:?} {with_gift:?}");
                 for location in ["Safari Zone West", "Safari Zone Center"] {
                     plan.location = location.into();
                     assert!(!applies(&plan, &RunOptions::default()), "{plan:?}");
                 }
             }
         }
-    }
-}
-
-const ENTRY: &str = r#"$普通帧轴菜单额外推进帧 = 114
-# 第0轮游戏设置检查：
-$第0轮游戏设置检查 = 1
-$孵蛋使用绝对时间轴 = 0
-# ============================进阶设置============================
-# 唤醒设备
-FOR 5
-    LCLICK 120
-    100
-NEXT
-
-# 运行前必要要求
-IF $目标全国图鉴编号 != 1 and $目标全国图鉴编号 != 4 and $目标全国图鉴编号 != 7
-    PRINT 第0轮会按当前流程自动检查并切换快捷登记
-    PRINT 重要道具第1项放Teachy TV，第0轮自动登记第1项
-    WAIT 10000
-ENDIF
-
-$执行睡眠麻痹点到为止配置 = 麻痹点到为止配置($麻痹, $点到为止)
-$预检结果 = 启动前合法性与支持检测()
-
-$SeedMS = $目标SeedMS - $SeedMS实际执行修正量 + $Seed基础补偿 + $Seed精细修正MS
-
-$F1等待MS = 0
-$TV等待MS = 0
-$F2等待MS = 0
-FUNC 执行RNG启动与目标获取(): INT
-    PRINT ""
-    CALL 准备Seed启动原点
-    IF $循环计数 == 0
-        $第0轮Seed等待请求 = $SeedMS
-    ENDIF
-ENDFUNC
-"#;
-
-#[test]
-fn probe_prompts_manual_registration() {
-    let probe = frlg_automation::project::split_initialization(&mut ENTRY.to_owned()).unwrap();
-    assert!(probe.contains("手动登记"));
-    assert!(!probe.contains("自动登记") && !probe.contains("切换快捷登记"));
-}
-
-#[test]
-fn ambiguous_or_misplaced_initialization_anchors_fail_closed() {
-    use frlg_automation::project::split_initialization;
-    let field = "$第0轮游戏设置检查 = 1";
-    let mut good = ENTRY.to_owned();
-    split_initialization(&mut good).unwrap();
-    assert!(good.contains("$第0轮游戏设置检查 = 0"));
-    for mut bad in [
-        ENTRY.replace(field, "$第0轮游戏设置检查 == 1"),
-        ENTRY.replace(field, "$第0轮游戏设置检查 = 1 + 1"),
-        ENTRY.replace(field, &format!("IF 1\n{field}\nENDIF")),
-        ENTRY.replace(field, &format!("FUNC 错位()\n{field}\nENDFUNC")),
-        ENTRY.replace(field, &format!("{field}\n{field}")),
-        format!("$F1等待MS = 0\n\n{ENTRY}"),
-        format!("\n    WAIT 10000\nENDIF\n{ENTRY}"),
-        ENTRY.replace("    PRINT \"\"", "ENDFUNC\nFUNC 错位()"),
-        ENTRY.replace("$TV等待MS = 0", "A"),
-    ] {
-        let before = bad.clone();
-        assert!(split_initialization(&mut bad).is_err(), "误接受：{before}");
-        assert_eq!(bad, before);
     }
 }
 

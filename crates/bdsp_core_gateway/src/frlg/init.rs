@@ -1,13 +1,10 @@
-//! FRLG-01：无设备执行冻结副本中的合法性检测，工作线程在原租约上按画面初始化。
-use super::{CoreGateway, GatewayError, PlanSummary, RunGate, check_label_bytes, frame_image};
-use ecs_runtime::{
-    AdapterError, GamepadSink, LabelEvaluator, ScriptBundle, ScriptInput, ScriptLocation,
-    ScriptProgress, ScriptRuntime, StickSide, compile_bundle,
-};
+//! FRLG-01：火红／叶绿原生流程的首轮设置检查与内置模板匹配，在工作线程原租约上执行。
+use super::{CoreGateway, RunGate, check_label_bytes, frame_image};
+use ecs_runtime::{AdapterError, GamepadSink, ScriptInput, StickSide};
 use frlg_automation::initialization::{self, Device, Key, Observation, Screen, vision};
 use std::{
     collections::BTreeMap,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -18,27 +15,24 @@ use vision_ops::{
     pixel::{ImageView, Rect, RgbaImage, encode_png},
 };
 
-// 预检解释器没有设备引用，包内若在检查完成前尝试输入、等待或读屏，一律拒绝。
+// 测试用空设备实现：若在无设备路径上误触发按键，立即返回错误。
+#[cfg(test)]
 pub(super) struct Offline;
 
+#[cfg(test)]
 fn unexpected() -> AdapterError {
     AdapterError {
         code: "PROJECT_FAILED".into(),
-        message: "合法性预检期间出现设备操作".into(),
+        message: "无设备上下文中出现意外控制器操作".into(),
     }
 }
 
+#[cfg(test)]
 impl GamepadSink for Offline {
     fn apply(&mut self, _: &ScriptInput) -> Result<(), AdapterError> {
         Err(unexpected())
     }
     fn neutral_for_pause(&mut self) -> Result<(), AdapterError> {
-        Err(unexpected())
-    }
-}
-
-impl LabelEvaluator for Offline {
-    fn evaluate(&mut self, _: &str, _: &ScriptLocation) -> Result<i32, AdapterError> {
         Err(unexpected())
     }
 }
@@ -51,62 +45,6 @@ pub(super) fn log(gateway: &CoreGateway, text: String) {
         text,
     ));
     gateway.sync_logs();
-}
-
-fn project_error(reason: impl Into<String>) -> GatewayError {
-    GatewayError::coded("PROJECT_FAILED", reason.into())
-}
-
-fn verify(
-    gateway: &CoreGateway,
-    bundle: &mut ScriptBundle,
-    probe: String,
-    ticket: Option<&crate::script::FrlgTicket<'_>>,
-) -> Result<u8, GatewayError> {
-    let main = std::mem::replace(&mut bundle.main, ecs_assets::TextDocument::new(probe));
-    let compiled = compile_bundle(bundle);
-    bundle.main = main;
-    let program = compiled.map_err(|e| project_error(e.to_string()))?;
-    let mut last = String::new();
-    let mut output = |alert, message: &str, location: &ScriptLocation| {
-        if ticket.is_some() {
-            gateway.publish_script_output(alert, message, location, None);
-        }
-        if !message.trim().is_empty() {
-            last = message.to_owned();
-        }
-        Ok(())
-    };
-    let (mut pad, mut labels) = (Offline, Offline);
-    let mut runtime = ScriptRuntime::new(
-        "frlg-check",
-        program,
-        ecs_runtime::MonotonicClock::default(),
-        &mut pad,
-        &mut labels,
-    )
-    .with_output(&mut output);
-    let start = Instant::now();
-    loop {
-        if let Some(ticket) = ticket {
-            ticket.check_alive()?;
-        }
-        let progress = runtime
-            .poll(super::POLL_BUDGET)
-            .map_err(|e| project_error(e.to_string()))?;
-        if start.elapsed() >= Duration::from_secs(15) {
-            return Err(project_error("启动前合法性检测超时"));
-        }
-        match progress {
-            ScriptProgress::Runnable => continue,
-            ScriptProgress::Finished => break,
-            _ => return Err(project_error("合法性预检期间出现等待或暂停")),
-        }
-    }
-    drop(runtime);
-    last.strip_prefix("FRLG_INIT_OK|")
-        .and_then(|value| value.parse().ok())
-        .ok_or_else(|| project_error(format!("启动前合法性检测失败，最后输出：{last}")))
 }
 
 #[derive(Clone)]
@@ -142,18 +80,6 @@ impl Template {
 
 pub(super) type Templates = BTreeMap<&'static str, Template>;
 
-fn templates(bundle: &ScriptBundle) -> Result<Templates, String> {
-    vision::labels()
-        .map(|name| {
-            let label = bundle
-                .labels
-                .get(name)
-                .ok_or_else(|| format!("初始化缺少标签 {name}"))?;
-            Ok((name, Template::from_label(name, label, None)?))
-        })
-        .collect()
-}
-
 pub(crate) struct Initialization {
     dir: PathBuf,
     shortcut: u8,
@@ -162,43 +88,6 @@ pub(crate) struct Initialization {
     debug: bool,
     #[cfg(test)]
     pub(super) already_at_map: bool,
-}
-
-pub(super) fn prepare(
-    gateway: &CoreGateway,
-    root: &Path,
-    plan: &PlanSummary,
-    debug: bool,
-    bundle: &mut ScriptBundle,
-    probe: String,
-    ticket: Option<&crate::script::FrlgTicket<'_>>,
-) -> Result<Initialization, GatewayError> {
-    let start = Instant::now();
-    if ticket.is_some() {
-        log(gateway, "初始化开始：启动前合法性检测".into());
-    }
-    let result = verify(gateway, bundle, probe, ticket);
-    if ticket.is_some() {
-        log(
-            gateway,
-            format!(
-                "初始化结束：启动前合法性检测，{} ms，{result:?}",
-                start.elapsed().as_millis()
-            ),
-        );
-    }
-    let shortcut = result?;
-    initialization::needs_tv(shortcut).map_err(project_error)?;
-    Ok(Initialization {
-        #[cfg(test)]
-        already_at_map: false,
-        dir: root.to_owned(),
-        shortcut,
-        seed_mode: plan.seed_mode,
-        debug,
-        templates: templates(bundle)
-            .map_err(|reason| GatewayError::coded("PACKAGE_INVALID", reason))?,
-    })
 }
 
 // BGRA 采集卡可能把第四字节留零。缩放与存图均按不透明视频处理，保留原始 RGB。
@@ -759,7 +648,7 @@ impl Initialization {
         initialization::launch_for_measurement(&mut port, from_map)
     }
 
-    /// 首键为空时执行初始化，交接后用同一提交闸门发送 ECS 首键。失败保留触发帧。
+    /// 执行首轮设置检查，成功时停在静止地图。失败登记并保存触发帧，停止按 `SCRIPT_STOPPED` 返回。
     pub(crate) fn run(
         &self,
         gateway: &CoreGateway,
@@ -767,11 +656,10 @@ impl Initialization {
         gate: &RunGate<'_>,
         video: &super::VideoWatch,
         sink: &mut dyn GamepadSink,
-        first_input: Option<&ScriptInput>,
     ) -> Result<(), AdapterError> {
-        // 交接测试从初始化刚确认地图的断点开始，正式脚本首键仍须读取实际总线。
+        // 交接测试从初始化刚确认地图的断点开始，之后的测量轮首键仍须读取实际总线。
         #[cfg(test)]
-        if self.already_at_map && first_input.is_none() {
+        if self.already_at_map {
             return Ok(());
         }
         let mut port = Port {
@@ -785,12 +673,10 @@ impl Initialization {
             frame: None,
             scores: String::new(),
         };
-        let result = if let Some(input) = first_input {
-            port.submit(Screen::Map, input, port.now_ms() + 4000)
-        } else {
-            initialization::initialize(&mut port, self.shortcut, self.seed_mode)
+        let Err(reason) = initialization::initialize(&mut port, self.shortcut, self.seed_mode)
+        else {
+            return Ok(());
         };
-        let Err(reason) = result else { return Ok(()) };
         // FR-40：在存图前确定结束原因。存图或归中期间收到的停止不能抹去已登记故障。
         if gate.interrupted() {
             return Err(AdapterError {
@@ -842,31 +728,11 @@ fn recorded_package_and_frames() {
         eprintln!("缺少 FRLG_INIT_FIXTURES，跳过实录素材回放");
         return;
     };
-    let mut bundle = frlg_automation::package::load_bundle(&dir.join("pkg"), "main.ecs").unwrap();
-    let mut main = bundle.main.text().replace("\r\n", "\n");
-    let probe = frlg_automation::project::split_initialization(&mut main).unwrap();
-    assert!(main.contains("$第0轮游戏设置检查 = 0"));
-    assert!(
-        probe.contains("手动登记")
-            && !probe.contains("自动登记")
-            && !probe.contains("切换快捷登记")
-    );
-    assert!(!main.contains("    WAIT 10000\n"));
-    bundle.main.replace_text(&main);
-    compile_bundle(&bundle).unwrap();
-    let temp = tempfile::tempdir().unwrap();
-    let gateway = CoreGateway::new(crate::GatewayOptions::new(
-        temp.path(),
-        temp.path().join("scripts"),
-    ))
-    .unwrap();
-    assert_eq!(
-        verify(&gateway, &mut bundle, probe.clone(), None).unwrap(),
-        1
-    );
-    let invalid = probe.replace("$目标Seed = \"7422\"", "$目标Seed = \"ZZZZ\"");
-    assert!(verify(&gateway, &mut bundle, invalid, None).is_err());
-    let templates = templates(&bundle).unwrap();
+    let images = super::images::Images::embedded().unwrap();
+    let templates: Templates = vision::labels()
+        .map(|key| Ok((key, images.template(key)?)))
+        .collect::<Result<_, String>>()
+        .unwrap();
     // 直采和预览逐帧核对地图，包括地名遮挡、淡入、开菜单、滚动等相邻反例。
     let check_map = |source: &str, i: usize, gray: &[u8], expected: bool| {
         for shift in [-1, 0, 1] {
@@ -1049,7 +915,7 @@ fn recorded_package_and_frames() {
 
 // 合成彩条不会进入任何需要 1080p 候选标签的已识别页面。
 #[cfg(test)]
-pub(super) fn unknown_screen_fixture(dir: &Path) -> Initialization {
+pub(super) fn unknown_screen_fixture(dir: &std::path::Path) -> Initialization {
     Initialization {
         already_at_map: false,
         dir: dir.to_owned(),
@@ -1058,6 +924,67 @@ pub(super) fn unknown_screen_fixture(dir: &Path) -> Initialization {
         templates: Templates::new(),
         debug: false,
     }
+}
+
+/// 把 320×180 灰度图按 6 倍放大成 1080p 灰度像素，缩回后与原图逐像素相同。
+#[cfg(test)]
+pub(super) fn enlarge(gray: &[u8]) -> Vec<u8> {
+    (0..1920 * 1080)
+        .map(|i| gray[i / 1920 / 6 * 320 + i % 1920 / 6])
+        .collect()
+}
+
+/// 两侧留黑、中间够亮的游戏画面。初始化据此认定可以按 HOME（H28）。
+#[cfg(test)]
+pub(super) fn game_picture() -> Vec<u8> {
+    let mut gray = vec![0; 320 * 180];
+    for row in gray.chunks_exact_mut(320) {
+        row[25..295].fill(60);
+    }
+    gray
+}
+
+/// 「HOME 正在游玩」画面，与 [`playing_fixture`] 的图库配套。
+#[cfg(test)]
+pub(super) fn playing_picture() -> Vec<u8> {
+    vision::fixture(&["home", "online", "play"])
+}
+
+/// 能认出 [`playing_picture`] 的最小图库：主页与正常退出标签取自该画面本身，
+/// 其余标签取反色而不会命中。HOME 之后的流程因此能真的走到下一键。
+#[cfg(test)]
+pub(super) fn playing_fixture(dir: &std::path::Path) -> Initialization {
+    let picture = playing_picture();
+    let range = Rect {
+        x: 4 * 6,
+        y: 38 * 6,
+        width: 112 * 6,
+        height: 10 * 6,
+    };
+    let template = |invert: bool| {
+        let mut bytes = Vec::new();
+        for y in range.y..range.y + range.height {
+            for x in range.x..range.x + range.width {
+                let value = picture[(y / 6 * 320 + x / 6) as usize];
+                let value = if invert { 255 - value } else { value };
+                bytes.extend_from_slice(&[value, value, value, 255]);
+            }
+        }
+        Template {
+            image: Arc::new(RgbaImage::new(range.width, range.height, bytes).unwrap()),
+            range,
+            method: SearchMethod::CcoeffNormed,
+        }
+    };
+    let (hit, miss) = (template(false), template(true));
+    let mut init = unknown_screen_fixture(dir);
+    init.templates = vision::labels()
+        .map(|name| {
+            let shown = matches!(name, "主页_NS2" | "正确退出_NS2");
+            (name, if shown { hit.clone() } else { miss.clone() })
+        })
+        .collect();
+    init
 }
 
 #[cfg(test)]

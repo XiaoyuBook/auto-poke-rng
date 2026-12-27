@@ -6,7 +6,7 @@ import { useDomLayoutEffect } from '../ui/handoff';
 
 /**
  * 运行时的场地。目标站在正中，每跑一轮扔出一颗球：落在右边是帧多了，左边是帧少了，上面是 Seed 早了，下面是 Seed 晚了，
- * 离目标越近就差得越少。方向与脚本自己打印的 BINGO 表一致。
+ * 离目标越近就差得越少。
  */
 
 /** 一颗精灵球。 */
@@ -65,15 +65,13 @@ const Drop = memo(function Drop({ shot, age, fresh }: { shot: FrlgShot; age: num
   );
 });
 
-export function FrlgField({ shots, caught, gold, left, words, children }: {
+export function FrlgField({ shots, caught, gold, words, children }: {
   /** 没对上的每一轮，旧的在前 */
   shots: FrlgShot[];
   /** 对上了或者抓到了：这一轮的球停在目标脚边 */
   caught: boolean;
   /** 出闪或命中，场地转成金色 */
   gold: boolean;
-  /** 当前这段等待还剩几成，1 到 0。不在等时为 null */
-  left: number | null;
   /** 场地边上写明四个方向的意思 */
   words: boolean;
   /** 站在正中的目标 */
@@ -85,9 +83,6 @@ export function FrlgField({ shots, caught, gold, left, words, children }: {
   return (
     <div className="fs-field" data-gold={gold || undefined}>
       <i /><i /><i />
-      <svg className="fs-arc" viewBox="0 0 100 100" aria-hidden="true" data-on={left !== null || undefined}>
-        <circle cx="50" cy="50" r="48.6" pathLength="100" style={{ strokeDashoffset: 100 - (left ?? 0) * 100 }} />
-      </svg>
       {words && <div className="fs-ways" aria-hidden="true"><span>Seed 偏早</span><span>帧偏多</span><span>Seed 偏晚</span><span>帧偏少</span></div>}
       {children}
       <ol className="fs-drops" aria-label="各轮与目标的偏差">
