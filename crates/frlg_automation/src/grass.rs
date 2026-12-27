@@ -75,9 +75,13 @@ pub struct Capture {
 impl Plan {
     /// 复核物种、地点、Seed 表和肩键最短时长。失败时返回原因，设备尚未发键。
     pub fn new(summary: &PlanSummary, options: &RunOptions) -> Result<Self, String> {
+        Self::for_route(Route::find(summary, options)?, summary)
+    }
+
+    /// 同 [`new`](Self::new)，路线由调用方给出，不查路线表。
+    pub fn for_route(route: &'static Route, summary: &PlanSummary) -> Result<Self, String> {
         // R.5 / Issue #10 P2：先拒绝缺内置名称字符的物种（例如 250 凤王），确保首个控制器输入前明确报错。
         crate::builtin_images::is_supported_species(summary.species_id)?;
-        let route = Route::find(summary, options)?;
         if !matches!(
             summary.method.as_str(),
             "Wild" | "Wild 1" | "Wild 2" | "Wild 4" | "All Wild Methods"

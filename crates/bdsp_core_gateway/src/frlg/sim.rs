@@ -6,6 +6,7 @@ use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 use frlg_automation::{
     flow::{Battle, Header},
     initialization::Screen,
+    map_reference::LumaGrid,
 };
 use std::{
     cell::RefCell,
@@ -28,6 +29,7 @@ struct Sim {
     bytes: Arc<Vec<u8>>,
     /// 最近取出的一帧实际显示的画面，全部识图结论都来自它。
     shown: Scene,
+    shown_at: u64,
 }
 
 thread_local! {
@@ -58,6 +60,7 @@ pub(super) fn start(gateway: &CoreGateway, cancel: &CancelToken, world: World) {
         published: 0,
         bytes: Arc::new(vec![0; 1920 * 1080]),
         shown: Scene::Black,
+        shown_at: 0,
     };
     SIM.set(Some(sim));
     with(Sim::settle);
@@ -136,6 +139,7 @@ pub(super) fn read(frame: &RawFrame) {
         sim.world.spend(sim.world.read_ms);
         sim.settle();
         sim.shown = sim.world.game.scene(frame.captured_at_ms);
+        sim.shown_at = frame.captured_at_ms;
     });
 }
 
@@ -158,7 +162,6 @@ fn screen_of(scene: Scene, home_only: bool) -> Screen {
         Scene::User => Screen::User,
         Scene::Black => Screen::Unknown,
         _ if home_only => Screen::InGame,
-        Scene::Map => Screen::Map,
         Scene::Menu(row) => Screen::Menu(row),
         Scene::Tv => Screen::TeachyTv,
         Scene::Title => Screen::Title,
@@ -167,6 +170,10 @@ fn screen_of(scene: Scene, home_only: bool) -> Screen {
         Scene::Stars => Screen::Intro,
         _ => Screen::Unknown,
     }
+}
+
+pub(super) fn luma() -> Option<LumaGrid> {
+    with(|sim| sim.world.game.luma(sim.shown, sim.shown_at))
 }
 
 pub(super) fn tv() -> Option<bool> {

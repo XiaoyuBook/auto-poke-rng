@@ -400,6 +400,18 @@ impl LumaGrid {
     }
 }
 
+impl LumaGrid {
+    /// 左上角地名牌区域是否有任一格亮度差超过 [`MAX_CELL_DIFF`]。
+    ///
+    /// 该区域不参与认地图，只用来判断地名牌是否正在弹出或收起。
+    pub fn nameplate_differs(&self, other: &LumaGrid) -> bool {
+        (0..GRID_CELLS).any(|index| {
+            is_excluded_cell(index % GRID_COLS, index / GRID_COLS)
+                && self.cells[index].abs_diff(other.cells[index]) > MAX_CELL_DIFF
+        })
+    }
+}
+
 /// 检查网格是否会与任意纯色画面（`0..=255`，含黑屏 `0`、红闪约 `76`、全白 `255`）混淆。
 ///
 /// 复用 [`LumaGrid::compare`]（R.3），确保任何被采用的 [`MapReference`] 对全部纯色画面必返回 `false`。
@@ -512,6 +524,25 @@ pub enum FallbackReason {
     },
 }
 
+impl fmt::Display for FallbackReason {
+    /// 写进运行日志的原因，玩家可见。
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoFrames => f.write_str("没有收到画面"),
+            Self::Unstable {
+                longest_stable_ms, ..
+            } => write!(f, "没有等到可用的静止画面，最长只稳定 {longest_stable_ms} ms"),
+            Self::MenuDidNotOpen => f.write_str("按 X 后没有看到菜单"),
+            Self::ChangedAfterMenuClose { compare } => write!(
+                f,
+                "关闭菜单后画面与之前不同，{} 格不符",
+                compare.mismatched_cells
+            ),
+            Self::IndistinguishableFromSolid { .. } => f.write_str("画面过暗或过于单调"),
+        }
+    }
+}
+
 /// 学习地图参照的最终结果。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LearnOutcome {
@@ -519,6 +550,19 @@ pub enum LearnOutcome {
     Adopted(MapReference),
     /// 未学到可靠参照，调用方应退回固定等待 + 按 X 验菜单的兜底流程。
     Fallback(FallbackReason),
+}
+
+impl fmt::Display for LearnOutcome {
+    /// 写进运行日志的结论，玩家可见。
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Adopted(_) => f.write_str("已学到地图参照"),
+            Self::Fallback(reason) => write!(
+                f,
+                "没有学到地图参照，回到地图时改用固定等待，再按 X 确认菜单。原因：{reason}"
+            ),
+        }
+    }
 }
 
 impl LearnOutcome {
@@ -552,6 +596,11 @@ impl StableCandidate {
     /// 候选参照在稳定段首的锚点亮度网格。
     pub const fn grid(&self) -> &LumaGrid {
         &self.grid
+    }
+
+    /// 候选是否会与某个纯色画面混淆。读档黑屏也能稳定很久，等地图时应跳过这种候选。
+    pub fn is_solid(&self) -> bool {
+        first_matching_solid_luma(&self.grid).is_some()
     }
 
     /// 本段稳定窗口的起始时间戳（毫秒）。

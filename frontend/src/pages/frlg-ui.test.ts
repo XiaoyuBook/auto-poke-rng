@@ -48,7 +48,7 @@ describe('火红叶绿启动检查清单', () => {
     ['当前启动方式的表内没有该 Seed', 'plan', '所选 Seed 模式的表中没有该 Seed，请重新搜索方案。'],
     ['目标 Seed 时间不足以完成肩键启动', 'plan', '该 Seed 的启动等待过短，来不及完成肩键操作，请改选其他 Seed 模式。'],
     ['物种 Ho-Oh 暂不支持：缺少字符 -', 'species', '尚无法识别此宝可梦的名称，暂不能自动运行。'],
-    ['原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛的地图模板', 'run', '目前仅支持英文版火红、Switch 2、华蓝洞窟 1F 草丛，且存档须未开启神秘礼物。'],
+    ['原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛', 'run', '目前仅支持英文版火红、Switch 2、华蓝洞窟 1F 草丛，且存档须未开启神秘礼物。'],
   ])('资格不通过时原因用界面用语，点过去是能解决它的那一项：%s', (reason, at, detail) => {
     expect(runChecks({ ...ready, eligibility: { seq: 1, key: 'k', reason } })[1]).toMatchObject({ status: 'missing', at, detail });
   });
