@@ -10,7 +10,7 @@
     "label": "逃跑脚本",
     "required": true,
     "status": "missing",
-    "why": "脚本未选择或编译失败"
+    "why": "脚本未选定或无法编译"
   },
   "shiny": {
     "fix": {
@@ -22,7 +22,7 @@
     "label": "撞闪脚本",
     "required": true,
     "status": "missing",
-    "why": "撞闪脚本未选择或编译失败"
+    "why": "撞闪脚本未选定或无法编译"
   },
   "targets": {
     "fix": {
@@ -30,10 +30,10 @@
     },
     "group": "target",
     "id": "targets",
-    "label": "目标 Display TID",
+    "label": "目标号码",
     "required": true,
     "status": "missing",
-    "why": "至少需要一个 0 至 999999 的目标号码"
+    "why": "请至少设定一个目标号码（0 至 999999）"
   },
   "transition": {
     "detail": "脚本文件不存在：已移走.txt",
@@ -46,6 +46,6 @@
     "label": "过场脚本",
     "required": true,
     "status": "missing",
-    "why": "脚本未选择或编译失败"
+    "why": "脚本未选定或无法编译"
   }
 }

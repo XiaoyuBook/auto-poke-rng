@@ -75,7 +75,7 @@ try {
             ? [{ snapshotId, evidenceId: `${snapshotId}:reverse`, matchKind: 'unique', rows: [hit] }] : [];
           case 'records.timeline': return [];
           case 'records.stopReport': return { runId: payload.runId, round: payload.round, phase: 'reverse',
-            code: payload.round === 2 ? 'reverseGuard' : 'completed', title: '停止证据', detail: '测试停机证据', evidence: [],
+            code: payload.round === 2 ? 'reverseGuard' : 'completed', title: '本轮已保留', detail: '反查唯一匹配为闪光。', evidence: [],
             framePath: payload.round === 2 ? 'D:\\test\\evidence.png' : undefined, inputsStopped: true,
             candidateRefs: payload.round === 3 ? [{ snapshotId, rowId: hit.rowId }] : undefined,
             candidateIds: payload.round === 3 ? [hit.id] : payload.round === 2 ? ['2:18'] : ['1:4', '1:204'], suggestions: [] };
@@ -119,57 +119,63 @@ try {
     return scope;
   };
   const button = (name) => page.getByRole('button', { name, exact: true });
+  const show = (view) => page.locator(`[data-view=${view}]`).click();
+  const picked = (row) => row.getAttribute('aria-selected');
   const candidate = (id) => page.getByTestId('record-cands').locator(`[data-cid="${id}"]`);
 
   await page.goto(base);
   await page.locator('[data-nav=records]').click();
+  assert.match(await page.getByTestId('record-report').innerText(), /后续输入\s+已停止\s+停机帧\s+未保存/);
+  await show('cands');
   await candidate('1:4').waitFor();
   assert.match(await candidate('1:4').innerText(), /反查匹配/);
   assert.doesNotMatch(await candidate('1:4').innerText(), /唯一/);
-  assert.match(await page.getByTestId('record-report').innerText(), /已停止后续输入\s+停机帧\s+无保存记录/);
-  await page.getByRole('textbox', { name: '搜索本轮全部候选' }).fill('000100cc');
+  await page.getByRole('textbox', { name: '查找本轮候选' }).fill('000100cc');
   await candidate('1:204').waitFor();
   assert.match(await candidate('1:204').innerText(), /反查匹配/);
   assert.match(await candidate('1:204').innerText(), /1、3\s+同步/);
   assert.equal(await page.getByTestId('record-cands').locator('tbody tr').count(), 1);
-  await candidate('1:204').getByRole('radio').check();
+  await candidate('1:204').click();
   await button('复制所选').click();
   assert.deepEqual(await transferScope('records.copy'), { runId: 'test-run', round: 1, candidateId: '1:204' });
-  await button('导出整轮').click();
+  await button('导出本轮').click();
   assert.deepEqual(await transferScope('records.export'), { runId: 'test-run', round: 1, scope: 'round' });
-  await button('复制会话').click();
+  await button('复制全部记录').click();
   assert.deepEqual(await transferScope('records.copy'), { scope: 'session' });
-  await button('定位候选 1:204').click();
+  await show('sum');
+  await button('查看候选 1:204').click();
   await candidate('1:204').waitFor();
   await page.getByText('3 / 3', { exact: true }).waitFor();
-  assert.equal(await candidate('1:204').getByRole('radio').isChecked(), true);
+  assert.equal(await picked(candidate('1:204')), 'true');
 
   // SPEC-19：证据按钮与停机报告先定位反查页，不能把所选操作交给同 Adv 的普通候选。
-  await page.getByTestId('round-list').getByRole('button', { name: /#3/ }).click();
-  const evidence = button('Adv 20 · PID 00010014');
+  await page.getByTestId('round-list').getByRole('button', { name: /^第 3 轮/ }).click();
+  const evidence = button('反查唯一匹配');
   const hit = candidate('reverse:0:20');
   const scope = { runId: 'test-run', round: 3, snapshotId: 'test-run:3:1', scope: 'snapshot' };
-  for (const entry of [evidence, button('定位反查候选 1')]) {
-    await candidate('3:20').getByRole('radio').check();
+  for (const from of ['快照', '停机报告']) {
+    await candidate('3:20').click();
     await button('复制所选').click();
     assert.deepEqual(await transferScope('records.copy'), { ...scope, rowId: '3:20' });
-    await entry.click();
+    if (from === '停机报告') { await show('sum'); await button('查看反查候选').click(); } else await evidence.click();
     await page.getByText('2 / 2', { exact: true }).waitFor();
+    assert.equal(await evidence.getAttribute('title'), 'Adv 20，PID 00010014');
     assert.match(await hit.innerText(), /反查唯一匹配/);
-    assert.equal(await hit.getByRole('radio').isChecked(), true);
+    assert.equal(await picked(hit), 'true');
     assert.equal(await evidence.getAttribute('aria-pressed'), 'true');
     await hit.click();
     await button('导出所选').click();
     assert.deepEqual(await transferScope('records.export'), { ...scope, rowId: 'reverse:0:20' });
-    await button('定位锁定目标 · Adv 20').click();
+    await button('锁定目标').click();
     await candidate('3:20').waitFor();
-    assert.equal(await candidate('3:20').getByRole('radio').isChecked(), true);
+    assert.equal(await picked(candidate('3:20')), 'true');
     assert.equal(await evidence.getAttribute('aria-pressed'), 'false');
   }
-  await page.getByTestId('round-list').getByRole('button', { name: /#2/ }).click();
+  await page.getByTestId('round-list').getByRole('button', { name: /^第 2 轮/ }).click();
   await candidate('2:18').waitFor();
   assert.match(await candidate('2:18').innerText(), /反查唯一匹配/);
-  assert.match(await page.getByTestId('record-report').innerText(), /已保存 D:\\test\\evidence\.png/);
+  await show('sum');
+  assert.match(await page.getByTestId('record-report').innerText(), /已保存至 D:\\test\\evidence\.png/);
 
   await page.getByTestId('record-log').click();
   const list = page.getByTestId('log-modal-list');
@@ -178,8 +184,8 @@ try {
   assert.equal(await dialog.getByRole('textbox', { name: '日志运行 ID' }).inputValue(), 'test-run');
   assert.equal(await dialog.getByRole('textbox', { name: '日志轮次' }).inputValue(), '2');
   await button('重置筛选').click();
-  await dialog.getByText(/10\s?000 条日志/).waitFor();
-  await button('最早').click();
+  await dialog.getByText(/^共 10\s?000 条$/).waitFor();
+  await button('最早一页').click();
   await list.getByText('fixture keyword 1', { exact: true }).waitFor();
   assert.equal(await list.locator('.log-li').count(), 200);
 
@@ -188,7 +194,7 @@ try {
   await dialog.getByRole('textbox', { name: '日志关键词' }).fill('keyword');
   await dialog.getByRole('textbox', { name: '日志运行 ID' }).fill('test-run');
   await dialog.getByRole('textbox', { name: '日志轮次' }).fill('1');
-  await dialog.getByText('2 条日志', { exact: true }).waitFor();
+  await dialog.getByText('共 2 条', { exact: true }).waitFor();
   assert.match(await list.innerText(), /fixture keyword 1/);
   assert.match(await list.innerText(), /fixture keyword 31/);
   await button('复制筛选结果').click();
@@ -203,8 +209,8 @@ try {
   await button('打开日志目录').click();
   assert.deepEqual(await lastPayload('logs.openFolder'), {});
 
-  await button('清空视图').click();
-  await list.getByText('没有符合条件的新日志').waitFor();
+  await button('清空显示').click();
+  await list.getByText('尚无符合条件的新日志').waitFor();
   await button('重置筛选').click();
   await page.waitForFunction(() => {
     const payload = window.recordsLogsFixture.calls.findLast(({ command }) => command === 'logs.query')?.payload;
@@ -212,9 +218,9 @@ try {
   });
   assert.deepEqual(await lastPayload('logs.query'), { afterId: 10000, limit: 10000 });
   await button('恢复显示').click();
-  await dialog.getByText(/10\s?000 条日志/).waitFor();
-  await button('清空视图').click();
-  await list.getByText('没有符合条件的新日志').waitFor();
+  await dialog.getByText(/^共 10\s?000 条$/).waitFor();
+  await button('清空显示').click();
+  await list.getByText('尚无符合条件的新日志').waitFor();
   await page.evaluate(() => window.recordsLogsFixture.pushLog());
   await list.getByText('after clear', { exact: true }).waitFor();
   assert.deepEqual(await lastPayload('logs.query'), { limit: 10000, afterId: 10000 });

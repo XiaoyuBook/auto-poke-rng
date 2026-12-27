@@ -41,10 +41,10 @@ function RangePair({ lo, hi, min, max, onChange, nullable, label }: { lo: number
 interface GroupDraft { f: TargetFilter; on: FilterKey[] }
 const groupDraft = (f: TargetFilter): GroupDraft => ({ f, on: activeFields(f) as FilterKey[] });
 
-/** 目标与条件，铺在舞台上。换精灵和改条件都立即写回草稿，没有确定按钮。换精灵保留已有条件组。 */
+/** 目标与条件，铺在舞台上。更换目标和改条件都立即写回草稿，没有确定按钮。更换目标时保留已有条件组。 */
 export function TargetPanel({ value, at, version, onChange, characteristics = DESKTOP_CHARACTERISTICS, extra }: {
   value: HuntTarget;
-  /** 打开时先看精灵还是第几组条件。 */
+  /** 打开时先看宝可梦还是第几组条件。 */
   at: 'species' | number;
   version?: TrainerSave['version'];
   onChange: (target: HuntTarget) => void;
@@ -78,9 +78,9 @@ export function TargetPanel({ value, at, version, onChange, characteristics = DE
   const chOpts = characteristicOptions(characteristics)
     .filter(({ id }) => can.characteristicIds.includes(id) || chosenIds.includes(id))
     .map(({ id, label, stat }) => ({
-      value: String(id), label: fewChars ? `${STATS_SHORT[stat]} · ${label}` : label,
+      value: String(id), label: fewChars ? `${STATS_SHORT[stat]}：${label}` : label,
       group: fewChars ? undefined : STATS[stat],
-      warn: can.characteristicIds.includes(id) ? undefined : `${name}不会出现这种个性`,
+      warn: can.characteristicIds.includes(id) ? undefined : `${name}不会出现此种个性`,
     }));
   const setAt = <T,>(arr: T[], i: number, v: T) => arr.map((x, j) => (j === i ? v : x));
   const toggle = (k: FilterKey) => {
@@ -104,13 +104,13 @@ export function TargetPanel({ value, at, version, onChange, characteristics = DE
     gender: () => single(f.gender === 'any' ? undefined : f.gender, can.gender, (v) => GENDER_TEXT[v], (v) => setF({ ...f, gender: v })),
     natures: () => (
       // SPEC-21：与自动搜索按相同的性格名勾选，未改动该项时保留旧档原文。
-      <SearchMulti value={f.natures?.map((name) => name.trim()) ?? []} options={natOpts} onChange={(v) => setF({ ...f, natures: v })} placeholder="输入性格片段，例如「胆」" emptyLabel="未选" testId="nature-multi" />
+      <SearchMulti value={f.natures?.map((name) => name.trim()) ?? []} options={natOpts} onChange={(v) => setF({ ...f, natures: v })} placeholder="按名称查找，如「胆」" emptyLabel="尚未选择" testId="nature-multi" />
     ),
     characteristics: () => (
-      <SearchMulti value={chosenIds.map(String)} options={chOpts} searchable={!fewChars} emptyLabel="未选" onChange={(values) => {
+      <SearchMulti value={chosenIds.map(String)} options={chOpts} searchable={!fewChars} emptyLabel="尚未选择" onChange={(values) => {
         const ids = values.map(Number);
         setF({ ...f, characteristicIds: ids, characteristics: ids.flatMap((id) => characteristicName(id) ?? []) });
-      }} placeholder="输入个性片段，例如「喜欢」" testId="char-multi" />
+      }} placeholder="按名称查找，如「喜欢」" testId="char-multi" />
     ),
     iv: () => (
       <div className="statgrid">
@@ -138,15 +138,15 @@ export function TargetPanel({ value, at, version, onChange, characteristics = DE
   };
   // range 是取值范围，始终显示；hint 是解释，跟随「说明文字」设置。
   const ranges: Partial<Record<FilterKey, string>> = {
-    iv: `每项 ${IV_RANGE.min}–${IV_RANGE.max}`, stat: `${STAT_RANGE.min}–${STAT_RANGE.max}`,
-    height: `${SIZE_RANGE.min}–${SIZE_RANGE.max}`, weight: `${SIZE_RANGE.min}–${SIZE_RANGE.max}`,
+    iv: `各项 ${IV_RANGE.min} 至 ${IV_RANGE.max}`, stat: `各项 ${STAT_RANGE.min} 至 ${STAT_RANGE.max}`,
+    height: `${SIZE_RANGE.min} 至 ${SIZE_RANGE.max}`, weight: `${SIZE_RANGE.min} 至 ${SIZE_RANGE.max}`,
   };
   const hints: Partial<Record<FilterKey, string>> = {
-    shiny: sp?.shinyRule === 'fateful' ? '命运相遇的精灵出闪时一律为方闪。' : undefined,
-    natures: '选中任一即可。',
-    characteristics: can.flawless > 0 ? `保底 ${can.flawless}V 的精灵最高个体值为 31，只会出现这 6 种个性。选中任一即可。` : '由最高个体值决定，选中任一即可。',
-    iv: can.flawless > 0 ? `保底 ${can.flawless}V：至少 ${can.flawless} 项为 31。` : undefined,
-    stat: `按 Lv.${sp?.level ?? '?'}、努力值 0 和性格修正计算实际数值；留空表示不限。`,
+    shiny: sp?.shinyRule === 'fateful' ? '命运相遇的宝可梦，出闪必为方闪。' : undefined,
+    natures: '符合其一即可。',
+    characteristics: can.flawless > 0 ? `保底 ${can.flawless}V 的宝可梦最高个体值必为 31，仅会出现以下 6 种个性，符合其一即可。` : '个性由最高的个体值决定，符合其一即可。',
+    iv: can.flawless > 0 ? `保底 ${can.flawless}V，即至少 ${can.flawless} 项为 31。` : undefined,
+    stat: `以 ${sp?.level ?? '?'} 级、努力值为 0 并计入性格修正推算，留空即不作限定。`,
   };
   const addGroup = () => { setGroups([...groups, groupDraft(emptyGroup(species))]); setAct(groups.length); };
   const removeGroup = () => { setGroups(groups.filter((_, i) => i !== act)); setAct(Math.max(0, act - 1)); };
@@ -161,16 +161,16 @@ export function TargetPanel({ value, at, version, onChange, characteristics = DE
     <div className="hs-tgt">
       <div className="hs-tabs">
         <div className="hs-tabl" role="tablist" aria-label="目标">
-          {tab(wall, '精灵', () => setWall(true), 'tab-species')}
+          {tab(wall, '宝可梦', () => setWall(true), 'tab-species')}
           {groups.map((g, i) => <span key={i} style={{ display: 'contents' }}>{tab(!wall && i === act, <>第 {i + 1} 组{groupConflicts(species, g.f).length > 0 && <I.warn s={13} className="warn-t" />}</>, () => { setWall(false); setAct(i); }, 'group-tab')}</span>)}
         </div>
-        <button type="button" className="btn ghost sm" onClick={() => { addGroup(); setWall(false); }} data-testid="add-group"><I.plus s={13} />加一组</button>
+        <button type="button" className="btn ghost sm" onClick={() => { addGroup(); setWall(false); }} data-testid="add-group"><I.plus s={13} />新增一组</button>
         <HintIcon>{RULE_TEXT}。</HintIcon>
         <span className="sp" />
-        {!wall && groups.length > 1 && <button type="button" className="btn ghost sm" onClick={removeGroup} data-testid="del-group">删除这组</button>}
+        {!wall && groups.length > 1 && <button type="button" className="btn ghost sm" onClick={removeGroup} data-testid="del-group">删除本组</button>}
       </div>
       {versionNote && <div className="callout warn"><I.warn s={14} /><span>{versionNote}</span></div>}
-      {wall ? <SpeciesPicker value={species} options={opts} onChange={setSpecies} label="目标精灵" testId="species-search" /> : (
+      {wall ? <SpeciesPicker value={species} options={opts} onChange={setSpecies} label="目标宝可梦" testId="species-search" /> : (
         <div className="hs-fm">
           <div className="fm" key={act} data-testid="filter-modal">
             <div className="fm-keys" role="group" aria-label="筛选项">
@@ -179,20 +179,20 @@ export function TargetPanel({ value, at, version, onChange, characteristics = DE
                 const fixed = fixedReason(species, k);
                 return (
                   <button key={k} type="button" className={'fm-key' + (active ? ' on' : '') + (bad.includes(k) ? ' bad' : '')} aria-pressed={active}
-                    disabled={!active && !!fixed} title={fixed ?? (bad.includes(k) ? `${name}不会满足这项` : undefined)} onClick={() => toggle(k)} data-filter={k}>
+                    disabled={!active && !!fixed} title={fixed ?? (bad.includes(k) ? `${name}无法满足此项` : undefined)} onClick={() => toggle(k)} data-filter={k}>
                     {active ? <I.check s={12} /> : <I.plus s={12} />}{label}
                   </button>
                 );
               })}
             </div>
-            {on.length === 0 && <p className="fm-empty">还没有启用条件，这组会命中每一帧。点上方的条件开始筛选。</p>}
+            {on.length === 0 && <p className="fm-empty">尚未启用任何条件，本组将命中每一帧。请点选上方条件，开始筛选。</p>}
             {FILTER_KEYS.filter(({ k }) => on.includes(k)).map(({ k, label }) => (
               <div key={k} className={'fm-sec' + (bad.includes(k) ? ' bad' : '')} data-sec={k}>
                 <div className="fm-sec-h">
                   <b>{k === 'iv' ? '个体值 IV' : label}</b>
                   {ranges[k] && <span className="fm-hint num">{ranges[k]}</span>}
                   {hints[k] && <HintIcon>{hints[k]}</HintIcon>}
-                  {bad.includes(k) && <span className="tag warn">{name}不会满足</span>}
+                  {bad.includes(k) && <span className="tag warn">{name}无法满足</span>}
                 </div>
                 {hints[k] && <small className="hint-d fm-hint">{hints[k]}</small>}
                 {sections[k]()}

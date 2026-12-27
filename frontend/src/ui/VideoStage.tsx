@@ -13,8 +13,10 @@ export interface StageRect {
   label?: string;
   /** 标签底色；缺省时沿用框体颜色 color */
   labelColor?: string;
-  /** 标签使用等宽数字字体，避免实时置信度刷新时宽度抖动 */
+  /** 标签是实时刷新的数字，按固定宽度留位，避免宽度抖动 */
   labelMono?: boolean;
+  /** 标签写在框的左侧。框上下排得很密时用它，标签不会盖住相邻的框。 */
+  labelSide?: 'left';
   dashed?: boolean;
   fill?: string;
   /** true：主编辑框，可画、移动和调整；'edges'：只能拖边角调整 */
@@ -62,6 +64,7 @@ interface Props {
 
 type DecodedFrame = { frame: PreviewFrame; image: HTMLImageElement };
 
+const LABEL_FONT = '500 12.5px MiSans, "Microsoft YaHei UI", sans-serif';
 const CURSORS: Record<string, string> = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', ne: 'nesw-resize', sw: 'nesw-resize', nw: 'nwse-resize', se: 'nwse-resize', move: 'move' };
 
 export const VideoStage = forwardRef<StageHandle, Props>(function VideoStage(
@@ -259,23 +262,25 @@ export const VideoStage = forwardRef<StageHandle, Props>(function VideoStage(
         g.setLineDash([]);
       }
       if (r.label) {
-        g.font = r.labelMono
-          ? '500 11px "Cascadia Mono", Consolas, MiSans, monospace'
-          : '500 11px MiSans, "Microsoft YaHei UI", sans-serif';
-        const tw = g.measureText(r.label).width + 10;
-        const o = r.editable && interactive ? 1 : (r.lineWidth ?? (r.thin ? 1 : 1.5)) / 2;
-        const lx = Math.max(2, Math.min(size.w - tw - 2, s.x - o));
-        const ly = s.y - 18 < 2 ? s.y + s.h + 2 : s.y - 18;
+        g.font = LABEL_FONT;
+        const tw = g.measureText(r.labelMono ? r.label.replace(/\d/g, '0') : r.label).width + 12;
+        const o = r.editable && interactive ? 1 : (r.lineWidth ?? (r.thin ? 1 : 1.5)) / 2, beside = r.labelSide === 'left' && s.x - tw - 5 >= 2;
+        const lx = beside ? s.x - tw - 5 : Math.max(2, Math.min(size.w - tw - 2, s.x - o));
+        const ly = beside ? s.y + s.h / 2 - 9 : s.y - 21 < 2 ? s.y + s.h + 3 : s.y - 21;
         g.fillStyle = r.labelColor ?? r.color;
-        g.fillRect(lx, ly, tw, 16);
+        g.beginPath();
+        if (g.roundRect) g.roundRect(lx, ly, tw, 18, 5); else g.rect(lx, ly, tw, 18);
+        g.fill();
         g.fillStyle = '#05070a';
-        g.fillText(r.label, lx + 5, ly + 12);
+        g.fillText(r.label, lx + 6, ly + 13.5);
       }
     }
   }, [size.w, size.h, hasFrame, frameSource, sw, sh, dim, interactive]);
 
   // 解码期间可能调整视图。只向回调暴露已提交的帧与绘制函数，拖拽时仍由 draw 优先使用定格图。
   useStageLayoutEffect(() => { drawTarget.current = { frame, draw }; }, [frame, draw]);
+  // 画布不会等字体，首次绘制可能用了替代字体。字体到位后补画一次，静止画面上的标签也才正确。
+  useEffect(() => { void document.fonts?.load(LABEL_FONT, '性格').then(() => drawTarget.current?.draw(), () => {}); }, []);
   useStageLayoutEffect(() => {
     // SPEC-15/27：换源或尺寸改变后原坐标系失效，即使松手前恢复原尺寸也不得提交。
     const d = drag.current;

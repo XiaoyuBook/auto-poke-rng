@@ -120,13 +120,13 @@ impl HuntRound<'_, '_, '_> {
             return Ok(None);
         }
         if let Err(error) = delay_saved {
-            self.warning(format!("无法保存反查 Delay：{}", error.message))?;
+            self.warning(format!("反查所得 delay 未能保存：{}", error.message))?;
         }
         let mut report = Terminal::new(
             StopCode::ReverseGuard,
             RoundOutcome::ReverseGuard,
-            "反查唯一候选为闪光",
-            "已停止自动流程。请人工确认，并检查 OCR 判闪阈值。",
+            "反查唯一匹配为闪光",
+            "自动流程已停止。请于游戏内确认，并核对判闪阈值。",
         );
         report.candidate_ids = candidate_ids;
         report.candidate_refs = refs;

@@ -31,7 +31,7 @@ try {
     const stage = page.locator('.hs'), current = page.locator('.hs-slots [aria-current=true]'), row = page.locator(`[data-fix=${slot}]`);
     const opened = async () => {
       await page.getByTestId('stage-scripts').waitFor();
-      assert.equal(await current.getAttribute('data-slot'), slot, '去补齐要停在缺的那个脚本上');
+      assert.equal(await current.getAttribute('data-slot'), slot, '「补齐」要停在缺的那个脚本上');
       assert.equal(await current.getByText('已移走').isVisible(), true);
     };
     const pick = () => (slot === 'transition' ? page.getByTestId('pick-transition').click().then(() => page.getByRole('option').filter({ hasText: '达克莱伊过场' }).click())
@@ -41,7 +41,7 @@ try {
     // 停机建议也会在配置页挂载前发起补齐，须等到舞台挂载后再消费。
     await row.waitFor({ state: 'attached' });
     await page.evaluate((slot) => {
-      const report = { runId: 'repair', round: 1, phase: 'idle', code: 'scriptError', title: '脚本失效', detail: '脚本文件不存在',
+      const report = { runId: 'repair', round: 1, phase: 'idle', code: 'scriptError', title: '脚本执行出错', detail: '脚本文件不存在：已移走.txt',
         evidence: [], candidateIds: [], suggestions: [{ label: '重选脚本', action: { kind: 'pickScript', slot } }] };
       window.__store.setState(() => ({ task: { runId: report.runId, kind: 'hunt', round: 1, status: 'stopped', phase: 'idle',
         loop: { kind: 'once' }, timeline: [], history: [], report } }));

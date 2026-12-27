@@ -236,7 +236,7 @@ impl CoreGateway {
         let engine = self
             .ocr
             .as_ref()
-            .ok_or_else(|| GatewayError::coded("OCR_UNAVAILABLE", "OCR 引擎未就绪。"))?;
+            .ok_or_else(|| GatewayError::coded("OCR_UNAVAILABLE", "OCR 引擎尚未就绪。"))?;
         let (rect, image, path, constraint) = self.prepare_ocr_image(frame, region, id)?;
         let result =
             self.inspect_ocr_image(frame, engine.as_ref(), image, path, constraint, token)?;
@@ -259,7 +259,7 @@ impl CoreGateway {
         let engine = self
             .ocr
             .as_ref()
-            .ok_or_else(|| GatewayError::coded("OCR_UNAVAILABLE", "OCR 引擎未就绪。"))?;
+            .ok_or_else(|| GatewayError::coded("OCR_UNAVAILABLE", "OCR 引擎尚未就绪。"))?;
         let (rect, image, path, constraint) = self.prepare_ocr_image(frame, region, id)?;
         if cache.should_skip(
             frame.video_generation,
@@ -299,9 +299,7 @@ impl CoreGateway {
         id: &str,
     ) -> Result<(RectPx, RgbaImage, OcrPath, OcrConstraint<'static>), GatewayError> {
         if region.rect.w == 0 || region.rect.h == 0 {
-            return Err(GatewayError::new(format!(
-                "请先框选并保存 OCR 区域（{id}）。"
-            )));
+            return Err(GatewayError::new(format!("此项尚未框选（{id}）。")));
         }
         let rect = RectPx {
             x: region.rect.x,
@@ -410,15 +408,15 @@ impl CoreGateway {
             && requested_notes.characteristic.is_none()
             && !read_stats
         {
-            return Err(GatewayError::new("请先框选并保存至少 1 个 OCR 区域。"));
+            return Err(GatewayError::new("尚未框选任何一项。"));
         }
         if read_stats && self.controller.output().baud_rate.is_none() {
-            return Err(GatewayError::new("请先连接伊机控，以便翻到能力值页。"));
+            return Err(GatewayError::new("能力页须由伊机控翻页，请先连接。"));
         }
         let engine = self
             .ocr
             .as_deref()
-            .ok_or_else(|| GatewayError::coded("OCR_UNAVAILABLE", "OCR 引擎未就绪。"))?;
+            .ok_or_else(|| GatewayError::coded("OCR_UNAVAILABLE", "OCR 引擎尚未就绪。"))?;
         let cancelled = || self.ensure_ocr_current(generation, Some(token)).is_err();
         let panel = PanelOcr::new(engine, 0.5, &cancelled).map_err(GatewayError::from_error)?;
         let panel_error = |error| {
@@ -453,7 +451,7 @@ impl CoreGateway {
             if (stats.source_id.as_str(), stats.width, stats.height)
                 != (notes.source_id.as_str(), notes.width, notes.height)
             {
-                return Err(GatewayError::coded("VIDEO_CHANGED", "视频源已断开或切换。"));
+                return Err(GatewayError::coded("VIDEO_CHANGED", "视频源已断开或更换。"));
             }
             // SPEC-27: 部分能力框也须走原框、+12%、+24% 扩框与掉位防呆。
             let values = panel
@@ -546,9 +544,7 @@ impl CoreGateway {
     ) -> Result<Value, GatewayError> {
         let timeout_ms = request.timeout_ms.unwrap_or(45_000);
         if !(100..=120_000).contains(&timeout_ms) {
-            return Err(GatewayError::new(
-                "闪光校准的超时时间必须在 100–120000 毫秒之间。",
-            ));
+            return Err(GatewayError::new("校准时限须为 100 至 120000 毫秒。"));
         }
         let mut frame = self.ocr_frame(request.frame)?;
         let (_, regions) = self.ocr_regions_at(&frame)?;
@@ -621,10 +617,10 @@ impl CoreGateway {
         token: Option<&CancelToken>,
     ) -> Result<(), GatewayError> {
         if token.is_some_and(CancelToken::is_cancelled) || self.stopping() {
-            return Err(GatewayError::coded("OCR_CANCELLED", "OCR 已取消。"));
+            return Err(GatewayError::coded("OCR_CANCELLED", "识别已取消。"));
         }
         if self.frames.generation() != generation {
-            return Err(GatewayError::coded("VIDEO_CHANGED", "视频源已断开或切换。"));
+            return Err(GatewayError::coded("VIDEO_CHANGED", "视频源已断开或更换。"));
         }
         Ok(())
     }
@@ -633,11 +629,11 @@ impl CoreGateway {
         let engine = self
             .ocr
             .as_ref()
-            .ok_or_else(|| GatewayError::coded("OCR_UNAVAILABLE", "OCR 引擎未就绪。"))?;
+            .ok_or_else(|| GatewayError::coded("OCR_UNAVAILABLE", "OCR 引擎尚未就绪。"))?;
         let cancelled = || token.is_cancelled() || self.stopping();
         match engine.warm_up_det_rec(&cancelled) {
             Ok(()) => Ok(()),
-            Err(OcrError::Cancelled) => Err(GatewayError::coded("OCR_CANCELLED", "OCR 已取消。")),
+            Err(OcrError::Cancelled) => Err(GatewayError::coded("OCR_CANCELLED", "识别已取消。")),
             Err(error) => Err(GatewayError::from_error(error)),
         }
     }
@@ -674,10 +670,7 @@ impl CoreGateway {
 }
 
 fn calibration_timeout() -> GatewayError {
-    GatewayError::coded(
-        "OCR_CALIBRATION_TIMEOUT",
-        "未在限时内收到符合要求的新画面。",
-    )
+    GatewayError::coded("OCR_CALIBRATION_TIMEOUT", "时限之内未收到合用的新画面。")
 }
 
 fn text_result(text: String) -> Value {

@@ -6,7 +6,7 @@ export function mountSurface(hash = '') {
   const drawImage = vi.fn();
   const context = {
     setTransform: vi.fn(), clearRect: vi.fn(), fillRect() {}, drawImage,
-    beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, strokeRect() {}, setLineDash() {},
+    beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {}, rect() {}, roundRect() {}, strokeRect() {}, setLineDash() {},
     fillText() {}, measureText: (text: string) => ({ width: 7 * text.length }),
   };
   const doc = Object.assign(new EventTarget(), { hidden: false });

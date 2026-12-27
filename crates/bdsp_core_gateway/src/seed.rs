@@ -166,7 +166,7 @@ impl CoreGateway {
                 let frame =
                     self.lookup_frame(Some(request.frame_id.0), request.source_id.as_deref())?;
                 if !(2..=512).contains(&request.rect.w) || !(2..=512).contains(&request.rect.h) {
-                    return Err(GatewayError::new("眼睛模板的宽和高必须在 2–512 像素之间。"));
+                    return Err(GatewayError::new("眼睛模板的宽高均须为 2 至 512 像素。"));
                 }
                 let rgba = crop_template_pixels(&frame, request.rect)?;
                 NccTemplate::new(rgba.to_gray()).map_err(GatewayError::from_error)?;
@@ -215,7 +215,7 @@ impl CoreGateway {
                     crate::gateway::check_object(&payload, &["roi"], &[])?;
                     let request: PreviewRequest = decode(payload)?;
                     if !(0.0..=1.0).contains(&request.threshold) {
-                        return Err(GatewayError::new("匹配阈值必须在 0–1 之间。"));
+                        return Err(GatewayError::new("匹配阈值须为 0 至 1。"));
                     }
                     session
                         .store
@@ -251,7 +251,7 @@ impl CoreGateway {
                 self.publish_current_overlay();
                 Ok(Value::Null)
             }
-            _ => Err(GatewayError::new("未知的 Seed 配置命令。")),
+            _ => Err(GatewayError::new("未知的测种配置命令。")),
         }
     }
 
@@ -267,7 +267,7 @@ impl CoreGateway {
                 if probe {
                     save_before_probe_error()
                 } else {
-                    GatewayError::new("找不到 Seed 配置。")
+                    GatewayError::new("测种配置不存在。")
                 }
             })?;
         if probe && config.needs_template_capture {
@@ -476,14 +476,14 @@ impl CoreGateway {
 }
 
 pub(crate) fn save_before_probe_error() -> GatewayError {
-    GatewayError::coded("SEED_CONFIG_SAVE_REQUIRED", "请先保存 Seed 配置后再试测。")
+    GatewayError::coded("SEED_CONFIG_SAVE_REQUIRED", "请先保存测种配置，再行试测。")
 }
 
 fn saved(store: &SeedStore, id: &str) -> Result<SeedConfig, GatewayError> {
     store
         .get(id)
         .map_err(GatewayError::from_error)?
-        .ok_or_else(|| GatewayError::new("找不到 Seed 配置。"))
+        .ok_or_else(|| GatewayError::new("测种配置不存在。"))
 }
 
 fn seed_image(store: &SeedStore, id: &str, draft: Option<&str>) -> Result<GrayImage, GatewayError> {
@@ -492,7 +492,7 @@ fn seed_image(store: &SeedStore, id: &str, draft: Option<&str>) -> Result<GrayIm
             store
                 .drafts()
                 .png(draft)
-                .ok_or_else(|| GatewayError::new("模板草稿已失效，请重新截图。"))?,
+                .ok_or_else(|| GatewayError::new("所截模板已失效，请重新截取。"))?,
         );
     }
     saved_seed_image(&saved(store, id)?)
@@ -514,7 +514,7 @@ fn decode_template(bytes: &[u8]) -> Result<GrayImage, GatewayError> {
     let mut reader = decoder.read_info().map_err(GatewayError::from_error)?;
     let (width, height) = reader.info().size();
     if !(2..=512).contains(&width) || !(2..=512).contains(&height) {
-        return Err(GatewayError::new("眼睛模板的宽和高必须在 2–512 像素之间。"));
+        return Err(GatewayError::new("眼睛模板的宽高均须为 2 至 512 像素。"));
     }
     let mut data = vec![
         0;

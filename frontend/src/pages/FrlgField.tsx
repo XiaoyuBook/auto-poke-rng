@@ -1,7 +1,7 @@
 import { memo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { dropAt, shotText, type FrlgShot } from '../lib/frlg-progress';
 import { fmtInt } from '../lib/format';
-import { motionScale } from '../ui/RunBeads';
+import { motionScale } from '../lib/motion';
 import { useDomLayoutEffect } from '../ui/handoff';
 
 /**
@@ -88,9 +88,9 @@ export function FrlgField({ shots, caught, gold, left, words, children }: {
       <svg className="fs-arc" viewBox="0 0 100 100" aria-hidden="true" data-on={left !== null || undefined}>
         <circle cx="50" cy="50" r="48.6" pathLength="100" style={{ strokeDashoffset: 100 - (left ?? 0) * 100 }} />
       </svg>
-      {words && <div className="fs-ways" aria-hidden="true"><span>Seed 早了</span><span>帧多了</span><span>Seed 晚了</span><span>帧少了</span></div>}
+      {words && <div className="fs-ways" aria-hidden="true"><span>Seed 偏早</span><span>帧偏多</span><span>Seed 偏晚</span><span>帧偏少</span></div>}
       {children}
-      <ol className="fs-drops" aria-label="每一轮离目标差多少">
+      <ol className="fs-drops" aria-label="各轮与目标的偏差">
         {shots.slice(from).map((shot, i) => <Drop key={from + i} shot={shot} age={shots.length - 1 - from - i} fresh={from + i >= seen.shots} />)}
       </ol>
       {caught && <div className="fs-caught"><Thrown fresh={!seen.caught} /></div>}

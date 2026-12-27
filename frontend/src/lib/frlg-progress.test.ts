@@ -62,7 +62,7 @@ describe('读火叶脚本的日志', () => {
       const p = read(script(rounds, full, ['已命中目标，脚本停止']).map((t) => entry(t)));
       expect(story(p), String(full)).toEqual({ round: 3, step: 'check', known: true, end: 'hit',
         shots: [{ round: 1, seed: 3, frame: -314 }, { round: 2, seed: -1, frame: 14 }, { round: 3, seed: 0, frame: 0 }] });
-      expect(p.lines.map((l) => l.text)).toEqual(expect.arrayContaining(['第 2 轮重新开始', '第 1 轮：Seed 差 +3，帧差 −314', '第 3 轮：Seed 和帧都对上了', '命中目标，停下来了']));
+      expect(p.lines.map((l) => l.text)).toEqual(expect.arrayContaining(['第 2 轮重新开始', '第 1 轮：Seed 差 +3，帧差 −314', '第 3 轮：Seed 与帧均命中', '命中目标，已停止']));
       expect(p.lines.filter((l) => l.tone === 'good')).toHaveLength(4);
     }
   });
@@ -112,7 +112,7 @@ describe('读火叶脚本的日志', () => {
     const logs = [...first, ...second].map((t) => entry(t));
     const p = read(logs);
     expect({ round: p.round, shots: p.shots, end: p.end }).toEqual({ round: 0, shots: [], end: null });
-    expect(p.lines.map((l) => l.text)).toContain('停下来了：自动校准结束');
+    expect(p.lines.map((l) => l.text)).toContain('已停止：自动校准结束');
     // 手动停掉的没有结束语；停在开跑前又重开的，也从新的这一次算起。
     for (const cut of [2, 5, 9, 20]) {
       ids = 0;

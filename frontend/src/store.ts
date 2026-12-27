@@ -5,7 +5,7 @@ import { appendLog, LOG_LIMIT } from './lib/logs';
 import type {
   FrlgEntry, FrlgPlan, FrlgPlanRequest, FrlgRunOptions,
   ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, UpdateStatus, Backend, BackendEvent, Candidate, Devices, FixAction, LogEntry, LoopMode, NamingResult, Phase, PreflightItem,
-  HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay, FrlgSaves,
+  HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, StaticQuery, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay, FrlgSaves,
 } from './contract/types';
 import { defaultFrlgSaves, normalizeFrlgSaves } from './lib/frlg-saves';
 
@@ -122,6 +122,17 @@ export interface Framing {
 
 export interface Toast { id: number; tone: 'info' | 'warn' | 'error' | 'good'; text: string }
 
+/** 定点数据页当前会话最后一次发起的查询绑定（R.1：随会话重建或切换后端自动失效，跨切页保留）。 */
+export interface StaticBinding {
+  session: number;
+  jobId: string | null;
+  queryKey: string;
+  /** 发起本次提交时的表单条件快照，用于提交在途或结果存在期间切页重挂载时恢复表单条件（R.1/R.4）。 */
+  query: StaticQuery;
+  submitting?: boolean;
+  submitError?: string;
+}
+
 export interface AppState {
   connected: boolean;
   sample: boolean;
@@ -175,6 +186,8 @@ export interface AppState {
   } | null;
   logSettings?: LogSettings;
   staticProgress: Record<string, Extract<BackendEvent, { type: 'static.progress' }>>;
+  /** 定点数据页本会话最后一次提交的查询绑定，跨切页卸载重挂载仍锚定当前查询，不回退旧作业（R.1/R.4）。 */
+  staticBinding: StaticBinding | null;
   nav: Nav;
   framing: Framing | null;
   /** SPEC-26/27/9C：切页时只在本窗口保留未保存的定点编辑与原始配置，返回后按最新配置复核。 */
@@ -313,6 +326,7 @@ const initial: AppState = {
   frlgSession: 0,
   frlgDraft: null,
   staticProgress: {},
+  staticBinding: null,
   nav: { page: 'hunt', seq: 0 },
   framing: null,
   huntDraft: null,
@@ -427,6 +441,11 @@ export function api(): Backend {
   return backend;
 }
 
+/** 返回当前已连接的后端实例（未连接时为 null），供页面在异步回执到达时核对后端身份（R.4）。 */
+export function currentBackend(): Backend | null {
+  return backend;
+}
+
 export async function refreshDevices(captureApi?: VideoState['api']) {
   const revision = deviceRevision;
   const devices = await api().request('devices.list', { api: captureApi });
@@ -520,7 +539,7 @@ async function showVirtualPad(enable: boolean) {
     const previous = state.controllerKeyboard;
     const closedRevision = padClosedRevision;
     const result = await source.request('controller.openGamepad', { enableKeyboard: enable });
-    if (!result.open) throw new Error('未能打开手柄窗口。');
+    if (!result.open) throw new Error('虚拟手柄未能打开。');
     // 用户可在浮窗刚显示时按 Esc；关闭事件优先于此前发出的开窗回执。
     if (tauriPadBackend === source && padClosedRevision === closedRevision) {
       setState(s => ({ ui: { ...s.ui, pad: true },
@@ -539,7 +558,7 @@ async function showVirtualPad(enable: boolean) {
   let opened = false;
   try {
     const result = await source.request('controller.openGamepad', {});
-    if (!result.open) throw new Error('未能打开手柄窗口。');
+    if (!result.open) throw new Error('虚拟手柄未能打开。');
     opened = true;
     if (backend !== source) return;
     const keyboard = result.keyboard ?? state.controllerKeyboard;
@@ -606,7 +625,7 @@ export function openLog(ctx?: AppState['ui']['logContext']) {
 /** 页面能处理的补齐动作：启动检查给出的，加上停机报告里的「调整判闪阈值」。 */
 type PageFix = FixAction | { kind: 'openThreshold' };
 
-/** 处理“去补齐”，itemId 为可选的预检项标识，决定打开哪个配置槽。 */
+/** 处理启动检查的「补齐」，itemId 为可选的预检项标识，决定打开哪个配置槽。 */
 export function requestFix(action: PageFix, itemId?: string) {
   if (action.kind === 'connectVideo') return setUi({ popover: 'video' });
   if (action.kind === 'connectEasyCon') return setUi({ popover: 'easycon' });
@@ -637,7 +656,7 @@ export function refreshSaves() {
 }
 /** 提交整份存档列表。后端校验通过才替换，失败时保留原列表并抛出原因。 */
 export async function saveSaves(next: TrainerSaves) {
-  if (state.savesBusy) throw new Error('上一次存档修改还在保存，请稍候再试。');
+  if (state.savesBusy) throw new Error('上次修改尚在保存，请稍候再试。');
   const from = api();
   const seq = ++savesSaveSeq;
   setState(() => ({ savesBusy: true }));
@@ -671,7 +690,7 @@ export function refreshFrlgSaves() {
 }
 /** 提交整份火红叶绿存档列表。后端校验通过才替换，失败时保留原列表并抛出原因。 */
 export async function saveFrlgSaves(next: FrlgSaves) {
-  if (state.frlgSavesBusy) throw new Error('上一次存档修改还在保存，请稍候再试。');
+  if (state.frlgSavesBusy) throw new Error('上次修改尚在保存，请稍候再试。');
   const from = api();
   const seq = ++frlgSavesSaveSeq;
   const saves = normalizeFrlgSaves(next);
@@ -706,12 +725,12 @@ function copyName(id: string, list: SeedConfig[]) {
   }
 }
 
-/** 打开配置编辑。新增时以 baseId 的当前值为起点。页面上改过、还没保存的参数一起带进弹窗，从哪个入口打开都一样。 */
+/** 打开配置编辑。新建时以 baseId 的当前值为蓝本。页面上改过、还没保存的参数一起带进弹窗，从哪个入口打开都一样。 */
 export async function beginSeedEdit(mode: 'create' | 'edit', baseId: string, scope?: string) {
   const list = state.seedConfigs.length ? state.seedConfigs : await refreshSeedConfigs();
   const base = list.find((c) => c.id === baseId);
-  if (!base) return toast(`找不到配置 ${baseId}`, 'error');
-  if (mode === 'create' && base.locked?.length) return toast('御三家专用配置不能作为新配置的起点', 'warn');
+  if (!base) return toast(`配置文件「${baseId}」不存在`, 'error');
+  if (mode === 'create' && base.locked?.length) return toast('御三家专用配置不可用作新配置的蓝本', 'warn');
   const cfg: SeedConfig = structuredClone({ ...base, ...state.seedDrafts[baseId] });
   if (mode === 'create') {
     cfg.id = copyName(base.id, list);
@@ -837,7 +856,7 @@ function releaseSnapshot(source: Backend, frame: PreviewFrame) {
     ? { snapshotId, frameId, sourceId }
     : { frameId, sourceId };
   void source.request('devices.releaseSnapshot', payload)
-    .catch(error => toast(`无法释放眼睛快照：${errorText(error)}`, 'error'));
+    .catch(error => toast(`眼睛快照释放失败：${errorText(error)}`, 'error'));
 }
 
 /** 卸载与关窗可先后发生。仅当前画布的第一次清理会向原连接归还快照。 */
@@ -1183,8 +1202,13 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
     }
     case 'script.recorded':
       return { recorded: [...s.recorded, ...e.lines], recordedSeq: s.recordedSeq + 1 };
-    case 'static.progress':
+    case 'static.progress': {
+      const prev = s.staticProgress[e.jobId];
+      // R.4：同一作业进入终态后忽略迟到的进行中进度，进行中也不允许已推算帧数倒退。
+      if (prev?.done && !e.done) return {};
+      if (prev && !prev.done && !e.done && e.scanned < prev.scanned) return {};
       return { staticProgress: { ...s.staticProgress, [e.jobId]: e } };
+    }
     case 'delay.estimate': {
       // SPEC-08/09: 另一窗口更新不同样本桶时，保留当前轮已经收到的下轮估算。旧事件沿用任务模式。
       const task = s.task;
@@ -1227,7 +1251,16 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
   // SPEC-32：存档和测种配置都属于后端。换宿主或样例后重新读取，旧后端迟到的结果不再写入。
   if (backend !== b) {
     seedConfigRequest = null;
-    setState((s) => ({ frlgSession: s.frlgSession + 1, frlgDraft: null, frlgStarting: false }));
+    // R.1/R.4：切换后端时即使新后端尚未发出 sync.reset（如 Tauri 首帧快照），也须递增会话代次并清空旧定点进度与绑定，
+    // 防止桌面端经 latestJob 恢复旧作业，或让旧后端在途回执写入新连接。
+    setState((s) => ({
+      session: s.session + 1,
+      frlgSession: s.frlgSession + 1,
+      frlgDraft: null,
+      frlgStarting: false,
+      staticProgress: {},
+      staticBinding: null,
+    }));
     savesRequest = null;
     savesSaveSeq++;
     if (state.saves || state.savesError || state.savesBusy) setState(() => ({ saves: null, savesError: '', savesBusy: false }));
@@ -1238,6 +1271,8 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
   backend = b;
   tauriPadBackend = mainTauriWindow ? b : null;
   const stopBackend = b.subscribe((e) => {
+    // R.4：已被新连接替换的旧后端若仍在推事件，直接丢弃，避免污染当前连接的作业进度与状态。
+    if (backend !== b) return;
     // SPEC-15/18：终态或会话重建让旧启动回执失效。若进度先抵达，立即兑现编辑器卸载时的取消请求。
     if (e.type === 'sync.reset' || (e.type === 'capture.result' && e.test)) seedTest = null;
     setState((s) => reduce(s, e));
@@ -1246,8 +1281,12 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
   return () => {
     stopBackend();
     if (eyeSnapshot?.backend === b) releaseEyeSnapshot(eyeSnapshot.seq);
-    // 断开后清除全局后端引用，避免异步页面回调继续写入已卸载窗口。
-    if (backend === b) { backend = null; seedTest = null; }
+    // 断开后清除全局后端引用并推进会话代次，清理定点进度与绑定，避免旧连接在途回调或重连窗口回退旧作业（R.1/R.4）。
+    if (backend === b) {
+      backend = null;
+      seedTest = null;
+      setState((s) => ({ session: s.session + 1, staticProgress: {}, staticBinding: null }));
+    }
     if (tauriPadBackend === b) {
       tauriPadBackend = null;
       padClosedRevision++;

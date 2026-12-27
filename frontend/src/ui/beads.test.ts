@@ -5,6 +5,7 @@ import { beadSeg, beadState, finishedRounds, type BeadSeg, type BeadState } from
 import { BeadScene, MESS } from './bead-scene';
 import { Shot } from './shot';
 import { churn, plan, REACH, RIM, sampleValues, TAKE } from './stage-art';
+import { fmtInt } from '../lib/format';
 import type { DelaySample } from '../contract/types';
 
 // 可重放的伪随机数（mulberry32）。失败时按断言里打印的种子重放。
@@ -20,7 +21,7 @@ function rng(seed: number) {
 }
 const pick = <T,>(r: () => number, list: readonly T[]) => list[Math.floor(r() * list.length)];
 
-const PHASES: Phase[] = ['idle', 'seedScript', 'capture', 'reseed', 'search', 'advance', 'correction', 'waitTrigger', 'starterDialog', 'shiny', 'ocr', 'reverse', 'escape'];
+const PHASES: Phase[] = ['idle', 'seedScript', 'capture', 'reseed', 'search', 'advance', 'correction', 'waitTrigger', 'starterDialog', 'shiny', 'naming', 'ocr', 'reverse', 'escape'];
 const progress = (left: number) => ({
   runId: 'r', round: 1, at: 1_000, receivedAt: 1_000, currentAdv: 700, baseAdv: 0, targetAdv: 760, triggerAdv: 700, waitStartAdv: 600, etaMs: 0, targetEtaMs: left,
 }) as unknown as TaskView['progress'];
@@ -30,7 +31,7 @@ describe('阶段对应到哪一场', () => {
   it('属性：任何阶段在有无眨眼和帧数时都有对应的一场，不会自己走到过场', () => {
     for (const phase of PHASES) for (const p of [undefined, progress(30_000), progress(0)]) for (const capture of [undefined, { mode: 'seed', done: 3, total: 40 }]) {
       const seg = beadSeg(task({ phase, progress: p, capture: capture as TaskView['capture'] }), false, 1_000);
-      expect(['seed', 'capture', 'search', 'advance', 'wait', 'shiny', 'ocr', 'reverse'], phase).toContain(seg);
+      expect(['seed', 'capture', 'search', 'advance', 'wait', 'shiny', 'naming', 'ocr', 'reverse'], phase).toContain(seg);
       // 没有帧数就不能摆倒数的球，否则会画出不存在的帧。
       if (!p) expect(['wait', 'shiny'], phase).not.toContain(seg);
       if (!capture) expect(seg, phase).not.toBe('capture');
@@ -39,6 +40,18 @@ describe('阶段对应到哪一场', () => {
   it('判闪先于目标开始时先走完剩余的帧', () => {
     expect(beadSeg(task({ phase: 'ocr', progress: progress(30_000) }), false, 1_000)).toBe('shiny');
     expect(beadSeg(task({ phase: 'ocr', progress: progress(30_000) }), false, 32_000)).toBe('ocr');
+  });
+  it('SPEC-24：取名脚本运行期间只表示正在进行，预计时间过了、停机后都不当作命中', () => {
+    for (const p of [undefined, progress(30_000), progress(0)]) for (const now of [1_000, 32_000]) expect(beadSeg(task({ kind: 'tid', phase: 'naming', progress: p }), false, now)).toBe('naming');
+    for (const code of ['tidNamed', 'noCandidate', 'roundDone']) expect(beadSeg(task({ kind: 'tid', status: 'stopped', phase: 'naming', report: { code } as StopReport }), false)).toBe('stopOther');
+  });
+  it('SPEC-22：自动 TID 只上报锁定的 Adv 时已算锁定，号码随后查到再补上；重新搜索期间不沿用上一次的', () => {
+    const summary = { round: 1, lockedAdv: 340, frozen: {} } as TaskView['summary'], tid = task({ kind: 'tid', round: 1, phase: 'waitTrigger', summary, history: [] });
+    expect(beadState(tid, { bad: false, need: 0 })).toMatchObject({ locked: true, number: '', target: 340 });
+    expect(beadState(tid, { bad: false, need: 0, number: '000123' })).toMatchObject({ locked: true, number: '000123' });
+    expect(beadState({ ...tid, summary: { ...summary, lockedAdv: undefined } as TaskView['summary'] }, { bad: false, need: 0 }).locked).toBe(false);
+    const again = { ...tid, phase: 'search', searchFrom: 'one', searchSnapshot: { snapshotId: 'one', rawCount: 6 } } as TaskView;
+    expect(beadState(again, { bad: false, need: 0 })).toMatchObject({ locked: false, found: 0 });
   });
   it('停机只按报告代码区分，出闪优先于好坏配色', () => {
     const stop = (code: string, bad: boolean) => beadSeg(task({ status: 'stopped', phase: 'ocr', report: { code } as StopReport }), bad);
@@ -113,6 +126,23 @@ describe('出手的那颗球', () => {
       expect(shot.step(0.016, false), `${ctx} 落地后停下`).toBe(false);
     }
   });
+  it('SPEC-24：取名期间后端不报剩余帧数，球飞到台子上方后绕着转，一直不落下', () => {
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const r = rng(seed), trigger = 200, delay = Math.floor(r() * 200), shot = new Shot(), s = { trigger, target: trigger + delay, flash: 0, delay, cur: trigger }, ctx = `seed ${seed}`;
+      shot.place(box, r() < 0.3);
+      // 一半从等待接过来，一半是中途打开页面。
+      if (r() < 0.5) { shot.aim({ ...s, cur: trigger - 5 }, [], false); fly(shot, 1_500); }
+      shot.launch(s);
+      fly(shot, 3_000);
+      for (let i = 0; i < 5; i += 1) {
+        fly(shot, 700);
+        const foot = shot.hero();
+        expect(shot.mode, ctx).toBe('hover');
+        expect(shot.landed || shot.fell, ctx).toBe(false);
+        expect(shot.ball.y, ctx).toBeLessThan(foot.y + foot.tall / 2);
+      }
+    }
+  });
   it('属性：查出早几帧落在左边、晚几帧落在右边，正好就落在中间那一层', () => {
     for (let d = -20; d <= 20; d += 1) {
       const shot = new Shot(), s = { cur: 340, trigger: 200, target: 340, flash: 36, delay: 104 };
@@ -145,18 +175,21 @@ describe('舞台', () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-  const base: BeadState = { seg: 'seed', round: 1, done: 0, total: 0, seed: '', found: 0, locked: false, cur: 0, trigger: 0, target: 0, flash: 0, delay: 0, need: 5, rounds: [] };
+  const base: BeadState = { seg: 'seed', round: 1, done: 0, total: 0, seed: '', found: 0, locked: false, number: '', cur: 0, trigger: 0, target: 0, flash: 0, delay: 0, need: 5, rounds: [] };
   const SEED = '52894F4C57C832DDFB09215F46310E06';
   function rig(size = { w: 436, h: 660 }) {
     let paints = 0;
-    const box = { ...size }, inks: boolean[] = [], negative: string[] = [], texts: string[] = [];
+    const box = { ...size }, inks: boolean[] = [], negative: string[] = [], texts: string[] = [], placed: { text: string; x: number; w: number }[] = [];
+    // 数字约占字号的六成宽，窄空格约两成。
+    const wide = (text: string) => [...text].reduce((sum, c) => sum + (c === '\u2009' ? 0.2 : 0.6), 0) * Number(/([\d.]+)px/.exec(String(g.font))![1]);
     // 真实画布收到负半径会抛错并让整块画面停住。
     const check = (name: string, ...v: number[]) => { if (v.some((x) => !Number.isFinite(x)) || (name !== 'at' && v.some((x) => x < 0))) negative.push(`${name} ${v}`); };
     // 一帧要画几千笔，用普通对象，不用 Proxy，整组测试才跑得快。
     const none = () => {}, g: Record<string, unknown> = Object.fromEntries(['beginPath', 'closePath', 'moveTo', 'lineTo', 'rect', 'clip', 'fill', 'stroke', 'save', 'restore', 'translate', 'rotate', 'scale', 'drawImage', 'fillRect'].map((k) => [k, none]));
     Object.assign(g, {
-      setTransform: () => { texts.length = 0; paints += 1; },
-      fillText: (text: string) => { if (!(Number(g.globalAlpha) < 0.01)) texts.push(text); },
+      setTransform: () => { texts.length = 0; placed.length = 0; paints += 1; },
+      measureText: (text: string) => ({ width: wide(text) }),
+      fillText: (text: string, x: number) => { if (!(Number(g.globalAlpha) < 0.01)) { texts.push(text); placed.push({ text, x, w: wide(text) }); } },
       arc: (x: number, y: number, r: number) => { check('at', x, y); check('arc', r); },
       ellipse: (x: number, y: number, a: number, b: number) => { check('at', x, y); check('ellipse', a, b); },
     });
@@ -176,7 +209,7 @@ describe('舞台', () => {
       return drawn;
     };
     scene.resize(1000, 720, 1);
-    return { scene, box, inks, negative, texts, run, painted: () => paints, send: (s: Partial<BeadState>, scale = 1) => scene.update({ ...base, ...s }, scale) };
+    return { scene, box, inks, negative, texts, placed, run, painted: () => paints, send: (s: Partial<BeadState>, scale = 1) => scene.update({ ...base, ...s }, scale) };
   }
   const sane = (scene: BeadScene, ctx: string) => {
     const bad = scene.beads.find((p) => ![p.x, p.y, p.r, p.alpha, ...p.color].every(Number.isFinite) || p.r < 0);
@@ -184,7 +217,7 @@ describe('舞台', () => {
     expect([scene.target.x, scene.target.y, scene.target.r].every(Number.isFinite), ctx).toBe(true);
   };
 
-  const SEGS: BeadSeg[] = ['seed', 'capture', 'search', 'advance', 'wait', 'shiny', 'ocr', 'reverse', 'stopShiny', 'stopGuard', 'stopError', 'stopOther'];
+  const SEGS: BeadSeg[] = ['seed', 'capture', 'search', 'advance', 'wait', 'shiny', 'naming', 'ocr', 'reverse', 'stopShiny', 'stopGuard', 'stopError', 'stopOther'];
   it('属性：任意顺序的阶段、尺寸和动效倍率下，画面数值有效，并在 4 秒内追上后端', () => {
     for (let seed = 1; seed <= 24; seed += 1) {
       const r = rng(seed), ctx = `seed ${seed}`, t = rig({ w: 380 + r() * 900, h: 400 + r() * 700 }), scale = pick(r, [0, 1, 1, 2]);
@@ -192,7 +225,7 @@ describe('舞台', () => {
       for (let i = 0; i < 9; i += 1) {
         const seg = pick(r, SEGS), cur = Math.floor(r() * 200), locked = r() < 0.6, target = r() < 0.8 ? 340 : 0;
         if (r() < 0.25) round += 1;
-        t.send({ seg, round, done: Math.floor(r() * 41), total: pick(r, [0, 7, 40, 900]), seed: r() < 0.5 ? SEED : '', found: Math.floor(r() * 90), locked, cur, trigger: 200, target, flash: Math.floor(r() * 90), delay: Math.floor(r() * 140), need: r() * 12, diff: r() < 0.3 ? Math.floor(r() * 40) - 20 : undefined, rounds: Array.from({ length: round - 1 }, (_, k) => ({ round: k + 1, actual: r() < 0.7 ? Math.floor(r() * 140) : undefined })) }, scale);
+        t.send({ seg, round, done: Math.floor(r() * 41), total: pick(r, [0, 7, 40, 900]), seed: r() < 0.5 ? SEED : '', found: Math.floor(r() * 90), locked, number: r() < 0.3 ? String(Math.floor(r() * 1e6)).padStart(6, '0') : '', cur, trigger: 200, target, flash: Math.floor(r() * 90), delay: Math.floor(r() * 140), need: r() * 12, diff: r() < 0.3 ? Math.floor(r() * 40) - 20 : undefined, rounds: Array.from({ length: round - 1 }, (_, k) => ({ round: k + 1, actual: r() < 0.7 ? Math.floor(r() * 140) : undefined })) }, scale);
         if (r() < 0.2) { t.box.w = 380 + r() * 900; t.scene.resize(1000, 720, 1); }
         t.run(r() * 1_500, pick(r, [8, 16, 40, 200]));
         sane(t.scene, `${ctx} #${i} ${seg}`);
@@ -386,12 +419,46 @@ describe('舞台', () => {
         const trigger = target - delay - flash, cur = Math.max(0, trigger - Math.floor(r() * 60)), ctx = `seed ${seed} #${i}`;
         t.send({ seg: 'wait', cur, trigger, target, delay, flash, locked: true });
         t.run(2_500);
-        expect(t.texts.filter((x) => x.startsWith('目标')), ctx).toEqual([`目标 ${target}`]);
+        expect(t.texts.filter((x) => x.startsWith('目标')), ctx).toEqual([`目标 ${fmtInt(target)}`]);
         // 前面每颗球是一帧，最前面那颗就是现在这一帧。
-        const queue = t.texts.filter((x) => /^\d+$/.test(x)).map(Number).filter((n) => n >= cur && n < trigger).sort((a, b) => a - b);
+        const queue = t.texts.filter((x) => /^[\d\u2009]+$/.test(x)).map((x) => Number(x.replace(/\u2009/g, ''))).filter((n) => n >= cur && n < trigger).sort((a, b) => a - b);
         if (trigger > cur) expect(queue[0], ctx).toBe(cur);
         queue.forEach((n, k) => expect(n, ctx).toBe(cur + k));
       }
+    }
+  });
+
+  it('属性：排队的帧号互不重叠，位数多、窗口小时只留近处的，眼前这一帧总在', () => {
+    for (let seed = 1; seed <= 60; seed += 1) {
+      // 第一份是实测会叠字的情形：1000×620 的窗口，七位帧号。
+      const r = rng(seed), first = seed === 1, t = rig(first ? { w: 460, h: 560 } : { w: 380 + r() * 900, h: 360 + r() * 760 });
+      const cur = first ? 1_234_567 : Math.floor(10 ** (r() * 8)), trigger = cur + 1 + Math.floor(r() * 300), ctx = `seed ${seed}`;
+      t.send({ seg: 'wait', cur, trigger, target: trigger + 116, delay: 80, flash: 36, locked: true });
+      t.run(2_500);
+      const row = t.placed.filter((p) => /^[\d\u2009]+$/.test(p.text)).map((p) => ({ ...p, n: Number(p.text.replace(/\u2009/g, '')) })).filter((p) => p.n >= cur && p.n < trigger).sort((a, b) => a.x - b.x);
+      expect(row[0].n, ctx).toBe(cur);
+      row.slice(1).forEach((p, i) => expect(p.x - row[i].x, `${ctx} ${row[i].text}|${p.text}`).toBeGreaterThanOrEqual((p.w + row[i].w) / 2));
+    }
+  });
+
+  it('属性：锁定的六位号码逐位写在台子上方，换了号码跟着换；还没查到号码、或停机后没有地方放时收起', () => {
+    for (let seed = 1; seed <= 16; seed += 1) {
+      const r = rng(seed), t = rig(), s = { trigger: 200, target: 300, delay: 100, locked: true }, ctx = `seed ${seed}`;
+      const some = () => String(Math.floor(r() * 1e6)).padStart(6, '0'), shown = () => t.scene.digits.filter((p) => p.toAlpha > 0);
+      t.send({ ...s, seg: 'wait', cur: 150 });
+      t.run(1_500);
+      expect(shown(), ctx).toEqual([]);
+      for (const seg of ['wait', 'naming', pick(r, ['wait', 'naming'] as const)] as const) {
+        const number = some();
+        t.send({ ...s, seg, cur: 150 + Math.floor(r() * 50), number });
+        t.run(1_800);
+        expect(shown().map((p) => p.label).join(''), ctx).toBe(number);
+        for (let i = 1; i < 6; i += 1) expect(t.scene.digits[i].x, `${ctx} 第 ${i} 位`).toBeGreaterThan(t.scene.digits[i - 1].x + t.scene.digits[i].r);
+        for (const p of t.scene.digits) expect(p.x - p.r > 0 && p.x + p.r < t.box.w && p.y > 0, ctx).toBe(true);
+      }
+      t.send({ ...s, seg: pick(r, ['stopOther', 'stopError'] as const), cur: 200, number: some() });
+      t.run(2_000);
+      expect(shown(), ctx).toEqual([]);
     }
   });
 
@@ -406,7 +473,7 @@ describe('舞台', () => {
         t.run(2_500);
         const ctx = `seed ${seed} #${i}`, gone = cur - trigger, near = t.texts.filter((x) => /^(闪帧|delay)/.test(x)), rest = Math.min(delay, trigger + flash + delay - cur);
         // 快落到台上时这两行收起，写着的一定是对的。
-        if (near.length) expect(near, ctx).toEqual([...(gone < flash ? [`闪帧 ${flash}${gone ? `，还剩 ${flash - gone}` : ''}`] : []), `delay ${delay}${rest < delay ? `，还剩 ${rest}` : ''}`]);
+        if (near.length) expect(near, ctx).toEqual([...(gone < flash ? [`闪帧 ${flash}${gone ? `，尚余 ${flash - gone}` : ''}`] : []), `delay ${delay}${rest < delay ? `，尚余 ${rest}` : ''}`]);
         if (gone < flash) expect(near.length, ctx).toBe(2);
         cur = Math.min(trigger + flash + delay, cur + Math.floor(r() * 40));
       }
@@ -415,7 +482,7 @@ describe('舞台', () => {
 
   it('属性：反查没结果时不写实测值，查出后写明早晚几帧；实测值和换轮同时到也不漏', () => {
     for (const diff of [-20, -4, -3, -1, 0, 1, 2, 3, 4, 18]) for (const late of [false, true]) {
-      const t = rig(), s = { target: 340, locked: true, delay: 101 }, says = diff ? `实测 delay ${101 + diff}，${diff < 0 ? '早' : '晚'} ${Math.abs(diff)} 帧` : '实测 delay 101，正好';
+      const t = rig(), s = { target: 340, locked: true, delay: 101 }, says = diff ? `实测 delay ${101 + diff}，${diff < 0 ? '早' : '晚'} ${Math.abs(diff)} 帧` : '实测 delay 101，恰好命中';
       t.send({ ...s, seg: 'reverse' });
       t.run(1_500, 40);
       expect(t.texts.filter((x) => x.startsWith('实测'))).toEqual([]);

@@ -94,7 +94,7 @@ pub(super) fn tid_targets<'de, D: serde::Deserializer<'de>>(
                 return text.parse().map_err(D::Error::custom);
             }
             Err(D::Error::custom(
-                "Display TID 必须为整数或由 1–6 位数字组成。",
+                "目标号码须为整数，或由 1 至 6 位数字组成。",
             ))
         })
         .collect()

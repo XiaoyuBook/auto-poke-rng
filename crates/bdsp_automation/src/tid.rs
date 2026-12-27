@@ -80,7 +80,7 @@ impl TidRunFrozen {
             return Err(WorkflowFailure::script("TID 启动参数无效"));
         }
         if config.start == StartPoint::Script && seed.is_none() {
-            return Err(WorkflowFailure::script("缺少 TID 重开脚本"));
+            return Err(WorkflowFailure::script("尚未设定测种脚本"));
         }
         let mut target_pool = vec![false; DISPLAY_TID_COUNT];
         for &target in &config.targets {
@@ -189,12 +189,12 @@ fn run_round(
     ctx.check()?;
     // SPEC-01: 仅在测种脚本前恢复缩放；首轮直接捕获要保留玩家框选的画面。
     if use_seed_script {
-        ctx.phase(key, Phase::SeedScript, "运行 TID 测种脚本")?;
+        ctx.phase(key, Phase::SeedScript, "运行测种脚本")?;
         ctx.recover_zoom()?;
         let script = frozen
             .seed
             .as_ref()
-            .ok_or_else(|| WorkflowFailure::script("缺少 TID 重开脚本"))?;
+            .ok_or_else(|| WorkflowFailure::script("尚未设定测种脚本"))?;
         script.run(ctx, None)?;
     }
     let captured = capture(ctx, key, frozen)?;
@@ -211,11 +211,11 @@ fn run_round(
         ctx,
         key,
         TimelineKind::Result,
-        format!("TID/SID 测种成功，起点 Adv {}。", captured.anchor.advances),
+        format!("测种成功，起点 Adv {}。", captured.anchor.advances),
         BTreeMap::new(),
     )?;
 
-    ctx.phase(key, Phase::Search, "搜索目标 Display TID")?;
+    ctx.phase(key, Phase::Search, "搜索目标号码")?;
     let searched = search_rows(ctx, frozen, &captured)?;
     let total = searched.table.len();
     ctx.ledger.set_tid_rows(key, searched.table)?;
@@ -225,7 +225,7 @@ fn run_round(
             key,
             TimelineKind::Info,
             format!(
-                "搜索范围 Adv 0–{}；行表仅预览首块与锁定目标。",
+                "搜索范围 Adv 0 至 {}，ID 表仅列出开头一段与锁定的目标。",
                 frozen.config.range
             ),
             BTreeMap::new(),
@@ -241,9 +241,9 @@ fn run_round(
             StopCode::NoCandidate,
             RoundOutcome::NoCandidate,
             TidOutcome::NoCandidate,
-            "未找到可达的 Display TID",
+            "未找到可达的目标号码",
             format!(
-                "Adv 0–{} 内没有满足触发 Delay 的目标。",
+                "Adv 0 至 {} 之内，没有可及时触发的目标号码。",
                 frozen.config.range
             ),
             true,
@@ -289,11 +289,11 @@ fn run_round(
                         TimelineValue::Number(sample.actual_adv as f64),
                     ),
                     (
-                        "最近调度滞后 (ms)".to_owned(),
+                        "最近一次滞后（毫秒）".to_owned(),
                         TimelineValue::Number(counter.last_tick_lag() * 1000.0),
                     ),
                     (
-                        "最大调度滞后 (ms)".to_owned(),
+                        "最大滞后（毫秒）".to_owned(),
                         TimelineValue::Number(counter.max_tick_lag() * 1000.0),
                     ),
                 ]
@@ -319,7 +319,7 @@ fn capture(
     key: &RoundKey,
     frozen: &TidRunFrozen,
 ) -> Result<MunchlaxSeedCapture, WorkflowFailure> {
-    ctx.phase(key, Phase::Capture, "TID/SID 测种")?;
+    ctx.phase(key, Phase::Capture, "记录 64 次眨眼")?;
     let warn_keepalive = |text: String| {
         ctx.sink.on_log(
             Phase::Capture,
@@ -333,7 +333,7 @@ fn capture(
     // SPEC-13: 单轮只执行一次 64 眨采集并求解，旧 captureRetries 不参与轮次策略。
     // SPEC-18：占锁或接管归中失败时尚未开始测种，没有眨次可报。保留原停机原因并单独告警。
     let lease = ctx.lease_with_warning(|error| {
-        warn_keepalive(format!("眨眼保活租约失败：{error}"));
+        warn_keepalive(format!("保活未能取得手柄控制权：{error}"));
     })?;
     let action = BlinkCapture {
         ctx: ctx.action_context(),
@@ -362,7 +362,7 @@ fn capture(
             "tid",
             Some(key),
             AutomationLogLevel::Debug,
-            format!("眨眼采集跳帧 {skipped_frames}，环溢出 {ring_overflows}"),
+            format!("眨眼采集跳过 {skipped_frames} 帧，缓冲溢出 {ring_overflows} 次"),
         ),
         BlinkEvent::Progress(value) => progress(value.done as u32),
         BlinkEvent::Sample(sample) => {
@@ -372,9 +372,9 @@ fn capture(
         BlinkEvent::KeepAliveFailed { blink, error } => {
             // SPEC-18: 先保留失败眨次和串口原因，再由设备检查决定继续采集或停机。
             if blink == 0 {
-                warn_keepalive(format!("采集前唤醒画面失败：{error}"));
+                warn_keepalive(format!("采集前未能唤醒画面：{error}"));
             } else {
-                warn_keepalive(format!("第 {blink} 眨保活失败：{error}"));
+                warn_keepalive(format!("第 {blink} 次眨眼时保活失败：{error}"));
             }
         }
     });
@@ -396,7 +396,7 @@ fn capture(
         }
         Err(error) => {
             released?;
-            let detail = format!("TID/SID 测种失败：{error}");
+            let detail = format!("测种失败：{error}");
             note(
                 ctx,
                 key,
@@ -420,7 +420,7 @@ struct Target {
 impl Target {
     fn evidence(self) -> Vec<EvidenceItem> {
         vec![
-            evidence("目标 Display TID", format!("{:06}", self.display)),
+            evidence("目标号码", format!("{:06}", self.display)),
             evidence("目标 Adv", self.adv.to_string()),
             evidence("触发 Adv", self.trigger.to_string()),
         ]
@@ -466,7 +466,7 @@ fn search_rows(
             },
             None,
         )
-        .map_err(|err| WorkflowFailure::script(format!("TID 行表生成失败：{err:?}")))?;
+        .map_err(|err| WorkflowFailure::script(format!("ID 表生成失败：{err}")))?;
         for row in rows {
             let adv = row.advances + anchor.advances;
             let arrive_at = schedule.last_tick_at().unwrap_or(anchor.measured_at_sec);
@@ -540,19 +540,19 @@ fn trigger_time(
         ctx.check()?;
         let at = counter
             .estimate_target_at(counter.current_advances() + 100_000)
-            .ok_or_else(|| WorkflowFailure::script("无法估算小卡比兽触发时刻"))?;
+            .ok_or_else(|| WorkflowFailure::script("无法推算触发时刻"))?;
         advance(&mut counter, at)?;
     }
     counter
         .estimate_target_at(trigger)
-        .ok_or_else(|| WorkflowFailure::script("无法估算小卡比兽触发时刻"))
+        .ok_or_else(|| WorkflowFailure::script("无法推算触发时刻"))
 }
 
 fn advance(counter: &mut MunchlaxAdvanceCounter, now: f64) -> Result<(), WorkflowFailure> {
     counter
         .advance_to(now)
         .map(|_| ())
-        .ok_or_else(|| WorkflowFailure::script("小卡比兽推进时钟无效"))
+        .ok_or_else(|| WorkflowFailure::script("小卡比兽的推进时钟无效"))
 }
 
 #[derive(Clone, Copy)]
@@ -582,7 +582,7 @@ fn wait_and_name(
     anchor: AdvAnchor,
     counter: &mut MunchlaxAdvanceCounter,
 ) -> Result<TimingSample, WorkflowFailure> {
-    ctx.phase(key, Phase::WaitTrigger, "等待取名帧")?;
+    ctx.phase(key, Phase::WaitTrigger, "等待触发帧")?;
     loop {
         let now = ctx.now_sec();
         let current_adv = check_trigger(ctx, counter, target.trigger)?;
@@ -606,7 +606,7 @@ fn wait_and_name(
         }
         ctx.wait_ms((eta_ms.ceil() as u64).clamp(1, WAIT_POLL_MS))?;
     }
-    ctx.phase(key, Phase::Naming, "执行取名脚本")?;
+    ctx.phase(key, Phase::Naming, "运行取名脚本")?;
     let counter = RefCell::new(counter);
     let mut first = None;
     naming.run_with_checks(
@@ -637,7 +637,7 @@ fn wait_and_name(
         }),
     )?;
     ctx.check()?;
-    first.ok_or_else(|| WorkflowFailure::script("取名脚本未执行任何手柄输入"))
+    first.ok_or_else(|| WorkflowFailure::script("取名脚本未产生任何按键"))
 }
 
 fn check_trigger(
@@ -660,7 +660,7 @@ fn check_trigger_at(
     if actual > trigger {
         return Err(WorkflowFailure::new(
             StopCode::MissedTrigger,
-            format!("已超过取名触发帧 {trigger}，实际 Adv {actual}。"),
+            format!("已错过触发帧 {trigger}，实际 Adv {actual}。"),
         ));
     }
     Ok(actual)
@@ -679,7 +679,7 @@ fn complete_naming(
         RoundOutcome::Named,
         TidOutcome::Named,
         "取名脚本已执行完毕",
-        "请在游戏中核对训练家卡片上的 Display TID。".to_owned(),
+        "请于游戏内核对训练家卡片上的号码。".to_owned(),
         false,
     );
     end.evidence = target.evidence();
@@ -778,7 +778,7 @@ impl RoundEnd {
             StopCode::User | StopCode::UserStopped => (
                 RoundOutcome::UserStopped,
                 TidOutcome::UserStopped,
-                "自动 TID 已停止",
+                "TID 任务已停止",
                 false,
             ),
             StopCode::DeviceLost => (
@@ -791,19 +791,19 @@ impl RoundEnd {
             StopCode::CaptureExhausted => (
                 RoundOutcome::CaptureExhausted,
                 TidOutcome::CaptureExhausted,
-                "TID/SID 测种失败",
+                "测种失败",
                 true,
             ),
             StopCode::MissedTrigger => (
                 RoundOutcome::MissedTrigger,
                 TidOutcome::MissedTrigger,
-                "已错过取名触发帧",
+                "已错过触发帧",
                 true,
             ),
             _ => (
                 RoundOutcome::ScriptError,
                 TidOutcome::ScriptError,
-                "自动 TID 执行失败",
+                "TID 任务执行出错",
                 false,
             ),
         };

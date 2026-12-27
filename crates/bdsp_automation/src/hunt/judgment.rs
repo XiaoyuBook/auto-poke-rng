@@ -84,7 +84,7 @@ impl HuntRound<'_, '_, '_> {
                     if let Some(deadline) = script_deadline {
                         start_first_timeout(ctx, deadline);
                     }
-                    self.phase(Phase::Ocr, "读取撞闪结果")?;
+                    self.phase(Phase::Ocr, "识别对话，判断是否出闪")?;
                 }
                 Ok(landed)
             });
@@ -94,13 +94,13 @@ impl HuntRound<'_, '_, '_> {
             }
             let measurement = monitor
                 .join()
-                .map_err(|_| WorkflowFailure::script("判闪观察线程异常结束"))?;
+                .map_err(|_| WorkflowFailure::script("判闪线程异常结束"))?;
             let landed = landed?;
             Ok((
                 landed,
                 landed.then(|| {
                     measurement.unwrap_or_else(|| {
-                        Err(WorkflowFailure::script("游走撞闪脚本结束前未确认进战"))
+                        Err(WorkflowFailure::script("撞闪脚本已结束，仍未确认进入战斗"))
                     })
                 }),
             ))
@@ -128,7 +128,7 @@ impl HuntRound<'_, '_, '_> {
                     judgment.unknown,
                     RoundOutcome::Unknown,
                     "未能完成自动判闪",
-                    "请人工核对当前游戏画面。",
+                    "请核对当前游戏画面。",
                 );
                 self.preserve(&mut report)?;
                 return Ok(Some(report));
@@ -141,7 +141,7 @@ impl HuntRound<'_, '_, '_> {
             judgment.shiny,
             RoundOutcome::Shiny,
             "检测到疑似闪光",
-            "对话间隔已达到阈值，请人工核对当前游戏画面。",
+            "对话间隔已达阈值，请于游戏内核对。",
         );
         report
             .candidate_ids
@@ -155,7 +155,7 @@ impl HuntRound<'_, '_, '_> {
                 threshold,
                 unit: "秒".into(),
                 // SPEC-12：等于阈值也停机，仍须由玩家核对。
-                higher_means: "达到阈值提示疑似闪光".into(),
+                higher_means: "达到即视为疑似闪光".into(),
             }),
         });
         // SPEC-20: 定点和托管统一按住 Capture 5000 毫秒；失败仍停在闪光现场。
@@ -192,7 +192,7 @@ impl HuntRound<'_, '_, '_> {
     ) -> Result<f64, WorkflowFailure> {
         let engine = ctx
             .ocr
-            .ok_or_else(|| WorkflowFailure::script("判闪需要 OCR 引擎"))?;
+            .ok_or_else(|| WorkflowFailure::script("判闪由 OCR 识别，引擎尚未就绪"))?;
         let cancelled = || cancel.is_cancelled() || ctx.check().is_err();
         let panel = PanelOcr::new(engine.as_ref(), OCR_MIN_CONFIDENCE, &cancelled)
             .map_err(WorkflowFailure::script)?;

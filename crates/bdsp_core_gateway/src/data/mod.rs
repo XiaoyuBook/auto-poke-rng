@@ -47,7 +47,7 @@ fn wire<T: Serialize>(item: &T) -> Value {
 
 fn hex_seed(text: &str) -> Result<u64, GatewayError> {
     if text.is_empty() || text.len() > 16 || !text.bytes().all(|ch| ch.is_ascii_hexdigit()) {
-        return Err(GatewayError::new("Seed 需要 1 至 16 位十六进制字符"));
+        return Err(GatewayError::new("Seed 须为 1 至 16 位十六进制数"));
     }
     u64::from_str_radix(text, 16).map_err(GatewayError::from_error)
 }
@@ -55,7 +55,7 @@ fn hex_seed(text: &str) -> Result<u64, GatewayError> {
 fn seed_pair(seed0: &str, seed1: &str) -> Result<SeedPair64, GatewayError> {
     let seed = SeedPair64(hex_seed(seed0)?, hex_seed(seed1)?);
     if seed == SeedPair64(0, 0) {
-        return Err(GatewayError::new("两个 Seed 不能同时为 0"));
+        return Err(GatewayError::new("两个 Seed 不可同时为 0"));
     }
     Ok(seed)
 }
@@ -130,7 +130,7 @@ struct PageSort<K> {
 fn job_admission(error: arbiter::AdmissionError) -> GatewayError {
     GatewayError::coded(
         "BACKGROUND_JOB_REJECTED",
-        format!("无法登记后台作业：{error:?}"),
+        format!("后台作业未能开始：{error}"),
     )
 }
 fn direction(dir: i8) -> Result<SortDirection, GatewayError> {

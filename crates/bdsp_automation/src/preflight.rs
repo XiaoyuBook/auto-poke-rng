@@ -170,11 +170,11 @@ pub fn decode_target(
     let species = u16::try_from(config.species)
         .ok()
         .filter(|species| *species != 0)
-        .ok_or_else(|| WorkflowFailure::script("请选择有效的定点物种"))?;
+        .ok_or_else(|| WorkflowFailure::script("请选择定点宝可梦"))?;
     // SPEC-08/21：普通定点与托管按列表冻结并记录所有命中组。原版的展示行数和
     // 独立定点表的 32 位掩码均不限制自动任务，非空时须逐组校验至最后一组。
     if config.groups.is_empty() {
-        return Err(WorkflowFailure::script("请至少设置一组目标条件"));
+        return Err(WorkflowFailure::script("请至少设定一组目标条件"));
     }
     let groups = config
         .groups
@@ -207,7 +207,7 @@ pub fn decode_target(
                     .any(|name| !NATURES.contains(&name.trim()))
                 || matches!(filter.ability, Some(AbilityFilter::Index(3..)))
             {
-                return Err(WorkflowFailure::script("目标条件包含无效索引或区间"));
+                return Err(WorkflowFailure::script("目标条件含无效的取值或区间"));
             }
             Ok(filter)
         })
@@ -229,13 +229,13 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
             if found && valid_recipe {
                 Ok(())
             } else {
-                Err(WorkflowFailure::script("所选版本或配方不支持该物种"))
+                Err(WorkflowFailure::script("当前版本或流程不支持此宝可梦"))
             }
         });
         let issue = target.err().map(|error| error.message);
         Some(check_item(
             "target",
-            "目标精灵",
+            "目标宝可梦",
             true,
             issue,
             "添加目标条件",
@@ -262,7 +262,7 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
             "运行参数",
             true,
             valid,
-            "请检查起点、范围、循环次数或判闪阈值",
+            "请核对起点、搜索范围、运行次数与判闪阈值",
             "调整运行参数",
         ))
     });
@@ -274,14 +274,14 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
                 Some(delay) if delay >= 0 => managed
                     .and_then(|r| r.validate_delay(delay).err())
                     .map(|e| e.message),
-                _ => Some("Delay 估算不可用".to_owned()),
+                _ => Some("delay 尚无法估算".to_owned()),
             });
         Some(check_item(
             "delay",
-            "Delay 策略",
+            "delay 策略",
             true,
             issue,
-            "调整 Delay 策略",
+            "调整 delay 策略",
         ))
     });
     checker.register(move |ctx| Some(video_item(ctx.request, ctx.devices)));
@@ -294,15 +294,15 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
                 true,
                 ctx.existing_seed
                     .is_some_and(|(seed, _)| seed != SeedPair64(0, 0)),
-                "校正需要非全零的已有 Seed",
-                "输入已有 Seed",
+                "请填写已有 Seed，且不可全为零",
+                "填写已有 Seed",
             )
         })
     });
     checker.register(move |ctx| {
         Some(template_item(
             "seedConfig",
-            "Seed 配置",
+            "测种配置",
             ctx.template,
             ctx.devices,
             spec.map_or(SeedKind::Normal, |spec| spec.seed.1),
@@ -312,7 +312,7 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
         transition_configured(ctx, custom).then(|| {
             template_item(
                 "transitionConfig",
-                "过场 Seed 配置",
+                "过场后的测种配置",
                 ctx.transition_template,
                 ctx.devices,
                 SeedKind::Transition,
@@ -333,7 +333,7 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
     checker.register(move |ctx| {
         custom.then(|| {
             let issue = match ctx.scripts.get("shiny") {
-                None => Some("撞闪脚本未选择或编译失败".into()),
+                None => Some("撞闪脚本未选定或无法编译".into()),
                 // SPEC-09：只有两种游走精灵启用同步时才按实际队首选择瞬移手。
                 Some(script) => script
                     .teleport_issue()
@@ -367,13 +367,13 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
                 );
             let required = chosen || ctx.config.max_wait < ctx.config.range || transition_advance;
             let issue = match script {
-                None if chosen => Some("过帧脚本文件不存在或编译失败".into()),
-                None if transition_advance => Some("最晚触发帧超过过场预留，请选择过帧脚本".into()),
+                None if chosen => Some("过帧脚本不存在或无法编译".into()),
+                None if transition_advance => Some("最晚触发帧超出过场预留，请选择过帧脚本".into()),
                 None if required => Some(format!(
-                    "请选择过帧脚本，或将最大等待调至不低于搜索上限（{} 帧）",
+                    "请选择过帧脚本，或将等待上限调至不低于搜索上限（{} 帧）",
                     ctx.config.range
                 )),
-                None => Some("最大等待已覆盖搜索上限，可原地等待".into()),
+                None => Some("等待上限已覆盖搜索上限，可原地等待".into()),
                 Some(script) => {
                     // SPEC-05/09：体型筛选才可能锁定另一表。只有实际会被改写的开关参与准入，
                     // 预留为零时不能因残留过场路径误拒普通脚本。
@@ -438,10 +438,10 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
         // SPEC-09: 两种初始队首状态都要验证同步性格，曾保存的独立同步槽不参与准入。
         Some(condition(
             "syncMode",
-            "同步模式",
+            "队首",
             true,
             valid,
-            "请选择有效的同步模式和性格",
+            "请选择队首特性与同步性格",
             "调整同步设置",
         ))
     });
@@ -454,7 +454,7 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
                 "OCR 引擎",
                 true,
                 ctx.devices.ocr_ready,
-                "判闪、反查或御三家对话需要 OCR",
+                "判闪、反查与御三家对话均由 OCR 识别，引擎尚未就绪",
                 "配置 OCR 引擎",
             )
         })
@@ -474,7 +474,7 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
             label,
             true,
             ready,
-            "内置测种或反查脚本编译失败",
+            "内置的测种或反查脚本无法编译",
             "检查内置脚本资源",
         ))
     });
@@ -486,10 +486,10 @@ fn tid_checker<'a>() -> ReadinessChecker<TidPreflight<'a>> {
     checker.register(|ctx| {
         Some(condition(
             "targets",
-            "目标 Display TID",
+            "目标号码",
             true,
             !ctx.config.targets.is_empty() && ctx.config.targets.iter().all(|tid| *tid <= 999_999),
-            "至少需要一个 0 至 999999 的目标号码",
+            "请至少设定一个目标号码（0 至 999999）",
             "添加目标号码",
         ))
     });
@@ -504,7 +504,7 @@ fn tid_checker<'a>() -> ReadinessChecker<TidPreflight<'a>> {
                 && ctx.config.range <= crate::tid::TID_SEARCH_LIMIT
                 && ctx.config.delay <= 1_000_000_000
                 && !matches!(ctx.config.loop_mode, LoopMode::Count { count } if !(1..=9_999).contains(&count)),
-            "请检查起点、范围（最多 10 亿帧）、循环次数或重试次数",
+            "请核对起点、搜索范围（至多 10 亿帧）、运行次数与重试次数",
             "调整运行参数",
         ))
     });
@@ -513,7 +513,7 @@ fn tid_checker<'a>() -> ReadinessChecker<TidPreflight<'a>> {
     checker.register(|ctx| {
         Some(template_item(
             "seedConfig",
-            "TID Seed 配置",
+            "测种配置",
             ctx.template,
             ctx.devices,
             SeedKind::Tid,
@@ -524,7 +524,7 @@ fn tid_checker<'a>() -> ReadinessChecker<TidPreflight<'a>> {
             ctx.scripts.get("seed"),
             ctx.devices,
             "tidSeed",
-            "TID 测种脚本",
+            "测种脚本",
             // SPEC-13: 直接捕获可先完成首轮；未配测种脚本时只禁止启动下一轮。
             ctx.config.start == StartPoint::Script,
         ))
@@ -569,7 +569,7 @@ fn video_item(request: &PreflightRequest, devices: PreflightDevices) -> Readines
         "视频源",
         true,
         same_gen && devices.video_size.is_some_and(|(w, h)| w >= 2 && h >= 2),
-        "视频未就绪或已经换代",
+        "视频源未就绪，或已更换",
         "连接视频源并等待画面",
     )
 }
@@ -583,7 +583,7 @@ fn controller_item(request: &PreflightRequest, devices: PreflightDevices) -> Rea
         "伊机控",
         true,
         same_gen && devices.controller_ready,
-        "伊机控未就绪或已换代",
+        "伊机控未就绪，或已更换",
         "连接伊机控并停止占用手柄的任务",
     )
 }
@@ -600,7 +600,7 @@ fn template_item(
             let cfg = seed.capture;
             // SPEC-15: 预检与手动采集同用闭区间及源像素边界，避免发键后才发现无法匹配。
             if seed.kind != kind || !(0.0..=1.0).contains(&cfg.threshold) || cfg.timeout_ms == 0 {
-                Some("模板类型、阈值或采集超时无效".into())
+                Some("配置的类型、匹配阈值或采集时限无效".into())
             } else {
                 seed.template
                     .validate_region(cfg.region, size)
@@ -608,9 +608,9 @@ fn template_item(
                     .map(|error| error.to_string())
             }
         }
-        _ => Some("模板或当前视频尺寸不可用".into()),
+        _ => Some("尚无眼睛模板，或当前画面不可用".into()),
     };
-    check_item(id, label, true, issue, "编辑当前用途的 Seed 配置")
+    check_item(id, label, true, issue, "编辑测种配置")
 }
 
 fn script_item(
@@ -623,11 +623,11 @@ fn script_item(
     // SPEC-10/13/24/30：缺少文字识别能力沿用该槽的必选或可选规则。直接捕获时
     // 测种槽只警告，不能因为下一轮重开的资源不足而拒绝玩家当前画面。
     let issue = match script {
-        None => Some("脚本未选择或编译失败".into()),
+        None => Some("脚本未选定或无法编译".into()),
         Some(script) => script
             .missing_ocr(devices.ocr_ready)
             .map(|reason| match (required, id) {
-                (false, "seed" | "tidSeed") => format!("{reason}，本次只能运行首轮"),
+                (false, "seed" | "tidSeed") => format!("{reason}，本次仅可运行首轮"),
                 _ => reason,
             }),
     };

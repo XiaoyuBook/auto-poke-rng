@@ -23,9 +23,9 @@ pub enum TemplateError {
 impl std::fmt::Display for TemplateError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::LowTexture { variance } => write!(f, "模板纹理不足，灰度方差为 {variance}"),
-            Self::TemplateTooLarge => f.write_str("模板大于搜索区域"),
-            Self::ImageTooLarge => f.write_str("积分图尺寸超出可表示范围"),
+            Self::LowTexture { .. } => f.write_str("模板画面过于单一，难以匹配，请重新截取"),
+            Self::TemplateTooLarge => f.write_str("模板大于搜索范围"),
+            Self::ImageTooLarge => f.write_str("画面尺寸超出可处理的范围"),
         }
     }
 }

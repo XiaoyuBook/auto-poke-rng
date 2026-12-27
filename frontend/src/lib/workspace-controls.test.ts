@@ -32,7 +32,7 @@ it('预览两个开关可独立保存，并在新窗口恢复', async () => {
   const preview = new SampleBackend();
   await expect(request(preview, 'preview.prefs.set', { showOverlay: false })).resolves.toEqual({ alwaysOnTop: false, showOverlay: false });
   await expect(request(preview, 'preview.prefs.set', { alwaysOnTop: true })).resolves.toEqual({ alwaysOnTop: true, showOverlay: false });
-  await expect(request(preview, 'preview.prefs.set', { zoomFactor: 0.8 } as never)).rejects.toThrow('预览展示偏好无效');
+  await expect(request(preview, 'preview.prefs.set', { zoomFactor: 0.8 } as never)).rejects.toThrow('预览设置无效');
   await expect(request(new SampleBackend(), 'preview.prefs.get', {})).resolves.toEqual({ alwaysOnTop: true, showOverlay: false });
 });
 
@@ -233,17 +233,18 @@ it('脚本样例只回放状态，暂停和停止会保持租约一致', async (
   backend.subscribe((event) => events.push(event));
   const script = () => events.filter((event) => event.type === 'script.state').at(-1)?.state;
   const path = '我的/高级.txt';
+  // 前两行瞬间执行完，状态停在正在等待的第 3 行。
   const source = 'PRINT "native"\nA DOWN\nWAIT 20000\n';
 
   await request(backend, 'controller.setKeyboard', { enabled: true });
   await request(backend, 'scripts.run', { path, text: source });
-  expect(script()).toMatchObject({ status: 'running', canPause: true, line: 1, source: path });
+  expect(script()).toMatchObject({ status: 'running', canPause: true, line: 3, source: path });
   expect(events).toContainEqual(expect.objectContaining({ type: 'controller.keyboard', state: { enabled: false, available: true } }));
   expect(backend.devices.easycon.busyBy).toBe('editor');
 
   await request(backend, 'scripts.pause', {});
   await vi.advanceTimersByTimeAsync(400);
-  expect(script()).toMatchObject({ status: 'paused', canPause: true, line: 1, source: path });
+  expect(script()).toMatchObject({ status: 'paused', canPause: true, line: 3, source: path });
   await expect(request(backend, 'scripts.resume', { text: 'PRINT "invalid' })).resolves.toMatchObject({ ok: false });
   expect(script()?.status).toBe('paused');
   await expect(request(backend, 'scripts.resume', { text: source })).resolves.toEqual({ ok: true });
@@ -403,29 +404,32 @@ it('清空只卸载已停止且轮次匹配的自动 TID 行表，保留活跃�
   }
 });
 
-// SPEC-09：预览的样本号取自毫秒时间。两个模式的相同轮号不能共享划除标记，旧调用优先唯一匹配。
+// SPEC-09：样本轮号按物种与模式各自递增，两个模式必然出现相同的轮号。重号不能共享划除标记，旧调用只有一条相符时直接选中。
 it.each([false, true])('样例划除只影响指定的模式，重号时旧调用使用已保存模式 %s', async (saved) => {
   const backend = new SampleBackend();
   backend.applyScene('starterUnknown');
   const species = 387;
   const samples = async (starter: boolean) => (await request(backend, 'hunt.delaySamples', { species, starter, offset: 0, limit: 10 })).rows;
   const [latest, earlier] = await samples(true);
-  // 同一时间再回放普通反查。只有已知读数来自夹具，读写全部走实际命令。
-  vi.setSystemTime(latest.round);
+  // 再回放一轮普通反查，轮号同样从 1 起。只有已知读数来自夹具，读写全部走实际命令。
   backend.hunt.starterAuto = false;
   backend['startHuntRun']('ordinary');
   backend['updateRound']({ actualDelay: 68 });
   backend.hunt.starterAuto = saved;
-  const change = { species, round: latest.round, excluded: true };
+  expect((await samples(false)).map((row) => row.round)).toEqual([earlier.round]);
+  expect(latest.round).toBeGreaterThan(earlier.round);
+  const change = { species, round: earlier.round, excluded: true };
+  const excluded = async (starter: boolean) => (await samples(starter)).find((row) => row.round === earlier.round)!.excluded;
   for (const starter of [false, true]) {
     await request(backend, 'hunt.setDelaySampleExcluded', { ...change, starter });
-    expect((await samples(starter))[0].excluded).toBe(true);
-    expect((await samples(!starter))[0].excluded).toBe(false);
+    expect(await excluded(starter)).toBe(true);
+    expect(await excluded(!starter)).toBe(false);
     await request(backend, 'hunt.setDelaySampleExcluded', { ...change, starter, excluded: false });
   }
+  // 重号的一轮按已保存的模式判断，只在一个模式里出现的轮号直接选中。
   await request(backend, 'hunt.setDelaySampleExcluded', change);
-  await request(backend, 'hunt.setDelaySampleExcluded', { ...change, round: earlier.round });
-  expect((await samples(true)).map((row) => row.excluded)).toEqual([saved, true]);
+  await request(backend, 'hunt.setDelaySampleExcluded', { ...change, round: latest.round });
+  expect((await samples(true)).map((row) => row.excluded)).toEqual([true, saved]);
   expect((await samples(false)).map((row) => row.excluded)).toEqual([!saved]);
   await request(backend, 'hunt.clearDelaySamples', { species });
   expect(await samples(false)).toEqual([]);

@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Candidate, ControllerNeutral, StopReport, TimelineItem } from '../contract/types';
-import { api, etaNow, isBlinkPhase, navigate, openLog, pastTrigger, projectedAdv, targetEtaNow, taskStopping, type TaskView } from '../store';
+import { api, isBlinkPhase, navigate, openLog, pastTrigger, projectedAdv, taskStopping, type TaskView } from '../store';
 import { errorText } from '../lib/frames';
-import { fmtClock, fmtDuration, fmtElapsed, fmtInt, tid6 } from '../lib/format';
+import { fmtClock, fmtElapsed, fmtInt, tid6 } from '../lib/format';
 import { I, Spinner } from './icons';
 import { IvCell, Seed, Shiny, Sprite, useNow } from './common';
 import { NATURES, STATS_SHORT } from '../data/game';
@@ -25,7 +25,7 @@ export function phaseProgress(task: Pick<TaskView, 'phase' | 'capture' | 'progre
 // ───────── Adv 轴 ─────────
 // SPEC-03/07/14：进度轴只显示后台上报的帧数。放大短区间只影响绘图，不改倒计时和触发帧。
 // SPEC-14：取名按目标 Adv 提前启动，不涉及宝可梦遭遇。条带说明和配置页使用相同含义。
-export function AdvAxis({ p, delay, waitFrames, delayLabel = '按键到遭遇的延迟', triggerLabel = '触发帧', targetLabel = '目标 Adv' }: { p: NonNullable<TaskView['progress']>; delay: number; waitFrames: number; delayLabel?: string; triggerLabel?: string; targetLabel?: string }) {
+export function AdvAxis({ p, delay, waitFrames, delayLabel = '自按键至遭遇的延迟', triggerLabel = '触发帧', targetLabel = '目标 Adv' }: { p: NonNullable<TaskView['progress']>; delay: number; waitFrames: number; delayLabel?: string; triggerLabel?: string; targetLabel?: string }) {
   const start = p.waitStartAdv;
   // SPEC-07/14：顺延后可能只等一帧。两个非空区间各留至少 28% 放标签（最窄窗口也不相碰），
   // 同帧的触发点与端点合并，不能为了显示宽度画出不存在的 delay。
@@ -41,17 +41,17 @@ export function AdvAxis({ p, delay, waitFrames, delayLabel = '按键到遭遇的
   return (
     <div className="ruler">
       {/* SPEC-14：两段用不同比例绘制时说明一声，避免把条带长短当成等待长短。 */}
-      <div className="axis" data-testid="adv-axis" title={lead > 0 && tail > 0 && trigger !== share ? `${trigger > share ? '等待段' : '末段'}已放大显示，长短不代表实际帧数` : undefined}>
+      <div className="axis" data-testid="adv-axis" title={lead > 0 && tail > 0 && trigger !== share ? `${trigger > share ? '等待段' : '末段'}已放大显示，长度不代表实际帧数` : undefined}>
         <div className="axis-track">
           {/* 刻度按真实帧数取整步长，放大过的区间刻度自然更疏，一眼能看出两段比例不同。 */}
           <span className="axis-ticks" style={{ left: 0, width: pct(trigger), ...tickSize(lead) }} />
           <span className="axis-ticks" style={{ left: pct(trigger), right: 0, ...tickSize(tail) }} />
-          {waitFrames > 0 && <div className="axis-seg wait" style={{ left: pct(trigger), width: pct(pos(p.triggerAdv + waitFrames) - trigger) }} title={`撞闪脚本内部等待 _闪帧 ${waitFrames}`}><span>_闪帧 {waitFrames}</span></div>}
-          {delay > 0 && <div className="axis-seg delay" style={{ left: pct(pos(p.triggerAdv + waitFrames)), width: pct(1 - pos(p.triggerAdv + waitFrames)) }} title={`delay ${delay}（${delayLabel}）`}><span>delay {delay}</span></div>}
+          {waitFrames > 0 && <div className="axis-seg wait" style={{ left: pct(trigger), width: pct(pos(p.triggerAdv + waitFrames) - trigger) }} title={`撞闪脚本自身的等待，_闪帧 ${waitFrames}`}><span>_闪帧 {waitFrames}</span></div>}
+          {delay > 0 && <div className="axis-seg delay" style={{ left: pct(pos(p.triggerAdv + waitFrames)), width: pct(1 - pos(p.triggerAdv + waitFrames)) }} title={`delay ${delay}，${delayLabel}`}><span>delay {delay}</span></div>}
           <div className="axis-fill" style={{ width: pct(cur) }} />
-          <div className="axis-mark bottom" style={{ left: 0, transform: 'none', alignItems: 'flex-start' }}><span className="num">{fmtInt(start)}</span><span className="dim">{trigger === 0 ? `开始等待 · ${triggerLabel}` : '开始等待'}</span></div>
+          <div className="axis-mark bottom" style={{ left: 0, transform: 'none', alignItems: 'flex-start' }}><span className="num">{fmtInt(start)}</span><span className="dim">{trigger === 0 ? `起点，即刻${triggerLabel}` : '开始等待'}</span></div>
           {lead > 0 && tail > 0 && <div className="axis-mark trig bottom" style={{ left: pct(trigger) }}><span className="num">{fmtInt(p.triggerAdv)}</span><span>{triggerLabel}</span></div>}
-          <div className="axis-mark tgt bottom" style={{ left: '100%', transform: 'translateX(-100%)', alignItems: 'flex-end' }}><span className="num">{fmtInt(p.targetAdv)}</span><span>{tail === 0 ? `${triggerLabel} · ${targetLabel}` : targetLabel}</span></div>
+          <div className="axis-mark tgt bottom" style={{ left: '100%', transform: 'translateX(-100%)', alignItems: 'flex-end' }}><span className="num">{fmtInt(p.targetAdv)}</span><span>{tail === 0 ? `${targetLabel}，同时${triggerLabel}` : targetLabel}</span></div>
           <span className="axis-goal" />
           <span className="axis-needle" style={{ left: pct(cur) }} />
         </div>
@@ -73,22 +73,6 @@ export function BlinkTrack({ done, total }: { done: number; total: number }) {
   return (
     <div className="blinks" role="img" aria-label={`眨眼 ${done}/${total}`} style={{ gridTemplateColumns: `repeat(${Math.max(1, total)}, minmax(0, 1fr))` }}>
       {Array.from({ length: total }, (_, i) => <span key={i} className={i < done ? 'on' : i === done ? 'next' : ''} />)}
-    </div>
-  );
-}
-
-// ───────── 倒计时 ─────────
-/** 大号倒计时；下方的帧数等数据（`Metrics`）由页面另放。 */
-export function Countdown({ task, label, toTarget }: { task: TaskView; label: string; toTarget?: boolean }) {
-  // SPEC-03/14：定时器只触发重绘，首份进度和后续采样都要在渲染时读钟。
-  useNow(100, !!task.progress && task.status === 'running');
-  const eta = toTarget ? targetEtaNow(task.progress) : etaNow(task.progress);
-  // 最后 10 秒点亮，提醒马上要动作
-  const soon = !!task.progress && task.status === 'running' && eta < 10_000;
-  return (
-    <div className={'big mono' + (soon ? ' soon' : '')} data-testid="countdown">
-      <small>{label}</small>
-      {task.progress ? fmtDuration(eta) : '—'}
     </div>
   );
 }
@@ -144,9 +128,9 @@ export function FrozenCard({ task, nextEstimate, nextReason, onOpenDelay }: { ta
   if (!s) return null;
   return (
     <div className="step-facts" data-testid="frozen">
-      <span title="轮次开始时冻结，本轮重搜、续搜、补救测种都沿用此值">本轮 delay <b className="num">{s.frozen.delay}</b></span>
-      <span title={nextReason ?? '新反查样本只影响下轮'}>下轮预计 <b className={'num' + (nextEstimate !== undefined && nextEstimate !== s.frozen.delay ? ' link-t' : '')}>{nextEstimate ?? '—'}</b></span>
-      {onOpenDelay && <button className="btn link sm" onClick={onOpenDelay} title="调整 delay 策略，下轮生效">调整 delay</button>}
+      <span title="轮次开始时冻结，本轮内重搜、续搜与补救测种均沿用此值">本轮 delay <b className="num">{s.frozen.delay}</b></span>
+      <span title={nextReason ?? '新的反查样本仅影响下一轮'}>下轮预计 <b className={'num' + (nextEstimate !== undefined && nextEstimate !== s.frozen.delay ? ' link-t' : '')}>{nextEstimate ?? '—'}</b></span>
+      {onOpenDelay && <button className="btn link sm" onClick={onOpenDelay} title="调整 delay 策略，自下一轮起生效">调整 delay</button>}
     </div>
   );
 }
@@ -162,10 +146,10 @@ const TONE: Record<string, string> = { reverseGuard: 'warn', shinyFound: 'warn',
 
 export function ControllerNeutralInfo({ receipt }: { receipt?: ControllerNeutral }) {
   if (!receipt || receipt.status === 'notNeeded') return null;
-  const label = { pending: '正在确认控制器释放', confirmed: '已确认控制器回到中性',
-    unconfirmed: '控制器中性状态未确认', failed: '控制器释放失败' }[receipt.status];
+  const label = { pending: '正在确认手柄是否归中', confirmed: '手柄已归中，按键均已松开',
+    unconfirmed: '尚未确认手柄是否归中', failed: '手柄未能归中' }[receipt.status];
   const warn = receipt.status === 'unconfirmed' || receipt.status === 'failed';
-  return <div className={warn ? 'callout warn' : 'dim'} role={warn ? 'status' : undefined}>
+  return <div className={'neutral' + (warn ? ' callout warn' : ' dim')} role={warn ? 'status' : undefined}>
     <b>{label}</b>{receipt.reason && <div>{receipt.reason}</div>}
     {receipt.cleanupError && <div>{receipt.cleanupError}</div>}
     {receipt.guidance && <div>{receipt.guidance}</div>}
@@ -197,21 +181,21 @@ export function StopReportCard({ report, species, onBackToConfig, onFix }: { rep
   const tone = reportTone(report);
   const Ic = TONE_ICON[tone];
   return (
-    <section className={'report ' + tone} data-testid="stop-report" aria-live="polite">
+    <section className={'report ' + tone} data-testid="stop-report" data-tour="run-report" aria-live="polite">
       <div className="report-h">
         <div className="report-ic"><Ic s={18} /></div>
         <div className="grow">
           <div className="report-m">
-            <span className="rm-run">运行 <span className="mono">{report.runId}</span> · 第 {report.round} 轮 · 停在「{phaseName(report.phase)}」</span>
-            {report.inputsStopped === true && <span className="rm-n"><i> · </i>已停止后续输入</span>}
-            {report.framePath && <span className="rm-n gold" title={report.framePath}><i> · </i>已保存停机帧</span>}
+            <span className="rm-run">运行 <span className="num">{report.runId}</span>，第 {report.round} 轮，止于「{phaseName(report.phase)}」</span>
+            {report.inputsStopped === true && <span className="rm-n"><i>，</i>已停止后续输入</span>}
+            {report.framePath && <span className="rm-n gold" title={report.framePath}><i>，</i>已保存停机帧</span>}
           </div>
           <h2>{report.title}</h2>
           <p>{report.detail}</p>
         </div>
       </div>
       <ControllerNeutralInfo receipt={report.controllerNeutral} />
-      {(report.outcome === 'named' || report.code === 'named') && <div className="callout">请在游戏中核对实际 TID。</div>}
+      {(report.outcome === 'named' || report.code === 'named') && <div className="callout">请于游戏内核对实际 ID。</div>}
       {report.evidence.length > 0 && (
         <dl className="evidence" style={{ margin: 0 }}>
           {report.evidence.map((e) => (
@@ -234,8 +218,8 @@ export function StopReportCard({ report, species, onBackToConfig, onFix }: { rep
               <Shiny v={c.shiny} />
               <span>{c.nature}</span>
               <span className="dim">{c.characteristic}</span>
-              <span className="mono" style={{ fontSize: 12 }}>{c.ivs.join(' / ')}</span>
-              <span className="dim mono" style={{ fontSize: 11.5 }}>PID {c.pid}</span>
+              <span className="num">{c.ivs.join(' / ')}</span>
+              <span className="dim num">PID {c.pid}</span>
               <span className="sp" />
               <button className="btn sm" onClick={() => navigate('records', { runId: report.runId, round: report.round, candidate: c.rowId ?? c.id, snapshotId: c.snapshotId })}>在本轮候选中查看</button>
             </div>
@@ -269,8 +253,8 @@ function Compare({ c }: { c: NonNullable<StopReport['evidence'][number]['compare
         <div className="me" />
       </div>
       <div className="cmp-l">
-        <span>测得 {c.measured}{c.unit}</span>
-        <span className="gold">阈值 {c.threshold}{c.unit} · {c.higherMeans}</span>
+        <span>测得 {c.measured} {c.unit}</span>
+        <span className="gold">阈值 {c.threshold} {c.unit}，{c.higherMeans}</span>
       </div>
     </div>
   );
@@ -280,16 +264,16 @@ const PH: Record<string, string> = { seedScript: '测种脚本', capture: '捕�
 export const phaseName = (p: string) => PH[p] ?? p;
 
 // ───────── 运行头部 ─────────
+/** 首个阶段到来之前：接管设备、预热识别引擎、检查画面缩放，都写成这一句。 */
+export const PREPARING_SUB = '正在核对脚本、设备与画面';
 export function StoppingNote({ task }: { task: TaskView }) {
-  // 任务已开始、第一个阶段还没到时（首轮 OCR 预热、缩放检查），流程里还没有正在进行的一步
-  if (task.status === 'preparing' || (task.status === 'running' && task.phase === 'idle')) return <div className="callout" role="status"><Spinner />正在准备</div>;
   if (!taskStopping(task)) return null;
   const now = Date.now();
   return (
     <div className="callout warn" data-testid="stopping">
       <Spinner />
       <span>
-        {task.status === 'releasing' ? '正在释放控制器和其他资源…' : '正在取消，等待任务确认…'}
+        {task.status === 'releasing' ? '正在释放手柄及其他资源…' : '正在停止，等待任务确认…'}
         {task.stopRequestedAt && <span className="dim"> 已等待 {((now - task.stopRequestedAt) / 1000).toFixed(0)} 秒</span>}
       </span>
     </div>
@@ -297,7 +281,7 @@ export function StoppingNote({ task }: { task: TaskView }) {
 }
 
 export function SeedLine({ s0, s1 }: { s0?: string; s1?: string }) {
-  if (!s0) return <span className="dim">尚未捕获</span>;
+  if (!s0) return <span className="dim">尚未测得</span>;
   return (
     <span className="seed-line">
       <Seed v={s0} label="Seed0" />

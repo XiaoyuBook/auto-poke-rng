@@ -13,18 +13,18 @@ $root = Split-Path -Parent $PSScriptRoot
 # 场景名称必须与 crates/core_scenarios/tests/*.rs 的 Cargo target 同名。
 # 这些映射覆盖公共模块入口触及的场景，避免只跑旧的分组别名。
 $contracts = [ordered]@{
-    video_hub = @{ Consumers = @('audio_hub', 'vision_ops', 'bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'script', 'spec_lock', 'starter', 'tid') }
+    video_hub = @{ Consumers = @('audio_hub', 'vision_ops', 'bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'player_text', 'script', 'spec_lock', 'starter', 'tid') }
     audio_hub = @{ Consumers = @(); Scenarios = @() }
-    controller_port = @{ Consumers = @('bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'script', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
-    vision_ops = @{ Consumers = @('bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('hunt', 'ocr_readiness', 'script', 'spec26_calibration', 'starter', 'tid') }
+    controller_port = @{ Consumers = @('bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'player_text', 'script', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
+    vision_ops = @{ Consumers = @('bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('hunt', 'ocr_readiness', 'player_text', 'script', 'spec26_calibration', 'starter', 'tid') }
     ecs_assets = @{ Consumers = @('ecs_runtime', 'bdsp_core_gateway', 'frlg_automation'); Scenarios = @('ocr_readiness', 'script') }
     table_and_logs = @{ Consumers = @('bdsp_ledger', 'bdsp_core_gateway'); Scenarios = @('hunt', 'tid') }
-    arbiter = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'script', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
+    arbiter = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'player_text', 'script', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
     ecs_runtime = @{ Consumers = @('bdsp_actions', 'bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('advance_parameters', 'ocr_readiness', 'script') }
     notifier = @{ Consumers = @('bdsp_core_gateway'); Scenarios = @('blink', 'script') }
-    bdsp_rng = @{ Consumers = @('bdsp_actions', 'bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('hunt', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
+    bdsp_rng = @{ Consumers = @('bdsp_actions', 'bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('hunt', 'player_text', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
     bdsp_config_store = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('starter') }
-    bdsp_actions = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('ocr_readiness', 'script') }
+    bdsp_actions = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('ocr_readiness', 'player_text', 'script') }
     bdsp_automation = @{ Consumers = @('bdsp_core_gateway'); Scenarios = @('advance_parameters', 'hunt', 'ocr_readiness', 'tid') }
     bdsp_ledger = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('hunt', 'tid') }
     bdsp_core_gateway = @{ Consumers = @(); Scenarios = @('a_core', 'advance_parameters', 'blink', 'hunt', 'ocr_readiness', 'script', 'spec_lock', 'starter', 'tid') }
@@ -41,6 +41,8 @@ $names = [ordered]@{
     hunt = 'Hunt'
     # SPEC-24/30：自动启动验文字标签，手动脚本按实际分支取帧。
     ocr_readiness = 'OCR readiness'
+    # 各层错误的说明会原样写进停机报告，任何一层的公开错误变化都要复验玩家看到的文字。
+    player_text = 'Player text'
     script = 'Script'
     spec26_calibration = 'Spec26 calibration'
     spec_lock = 'Spec lock'

@@ -100,7 +100,7 @@ pub(super) fn final_timing(remaining: u64, declared_flash: Option<u64>) -> Final
 impl HuntRound<'_, '_, '_> {
     pub(super) fn current(&self, position: &Position) -> Result<u64, WorkflowFailure> {
         project_adv(&position.anchor, self.ctx.now_sec())
-            .ok_or_else(|| WorkflowFailure::script("无法计算当前 RNG 推进"))
+            .ok_or_else(|| WorkflowFailure::script("无法推算当前帧"))
     }
 
     pub(super) fn advance(
@@ -142,7 +142,7 @@ impl HuntRound<'_, '_, '_> {
         let script = self.get_script("shiny")?.clone();
         let now = self.ctx.now_sec();
         let current = project_adv(&position.anchor, now)
-            .ok_or_else(|| WorkflowFailure::script("无法计算撞闪时机"))?;
+            .ok_or_else(|| WorkflowFailure::script("无法推算撞闪时刻"))?;
         let Some(remaining) = selection.trigger.checked_sub(current) else {
             return Ok(false);
         };
@@ -214,7 +214,7 @@ impl HuntRound<'_, '_, '_> {
             }) {
                 return Err(WorkflowFailure::new(
                     StopCode::MissedTrigger,
-                    "撞闪脚本准备期间已越过触发帧",
+                    "撞闪脚本准备期间已错过触发帧",
                 ));
             }
             Ok(())
@@ -285,7 +285,7 @@ impl HuntRound<'_, '_, '_> {
         selection: &Selection,
         target_due_sec: Option<f64>,
     ) -> Result<bool, WorkflowFailure> {
-        self.phase(Phase::WaitTrigger, "等待撞闪触发帧")?;
+        self.phase(Phase::WaitTrigger, "等待触发帧")?;
         // SPEC-03: 时间线的推进包含野生宝可梦随机跳帧，必须共用时间线反解而非线性估计。
         let due_sec = match TimelineClock::new(&position.anchor) {
             Some(mut clock) if selection.trigger > position.anchor.advances => clock
@@ -293,7 +293,7 @@ impl HuntRound<'_, '_, '_> {
                 .map(|(at, _)| at),
             _ => time_to_adv_sec(&position.anchor, selection.trigger),
         }
-        .ok_or_else(|| WorkflowFailure::script("无法计算撞闪时刻"))?;
+        .ok_or_else(|| WorkflowFailure::script("无法推算撞闪时刻"))?;
         // SPEC-03：进度采样按单调秒向前，不能每半秒重新排一次全部历史事件。
         let mut timeline = TimelineClock::new(&position.anchor);
         let adv_per_sec = match position.anchor.mode {
@@ -309,7 +309,7 @@ impl HuntRound<'_, '_, '_> {
             let current = match &mut timeline {
                 Some(clock) => clock
                     .project(now)
-                    .ok_or_else(|| WorkflowFailure::script("无法计算撞闪时机"))?,
+                    .ok_or_else(|| WorkflowFailure::script("无法推算撞闪时刻"))?,
                 None => self.current(position)?,
             };
             let eta_ms = (due_sec - now) * 1000.0;

@@ -36,11 +36,14 @@ $scenarioCases = [ordered]@{
     # SPEC-05/09/31：可注入性和真实首键跨越脚本编译、运行器与网关，任一公开契约改变均需复验。
     'crates/ecs_runtime/src/lib.rs' = @('advance_parameters', 'ocr_readiness', 'script')
     'crates/bdsp_automation/src/lib.rs' = @('advance_parameters', 'hunt', 'ocr_readiness', 'tid')
-    'crates/bdsp_rng/src/lib.rs' = @('hunt', 'spec26_calibration', 'spec_lock', 'starter', 'tid')
+    'crates/bdsp_rng/src/lib.rs' = @('hunt', 'player_text', 'spec26_calibration', 'spec_lock', 'starter', 'tid')
     'crates/bdsp_config_store/src/lib.rs' = @('starter')
-    'crates/vision_ops/src/lib.rs' = @('hunt', 'ocr_readiness', 'script', 'spec26_calibration', 'starter', 'tid')
+    'crates/vision_ops/src/lib.rs' = @('hunt', 'ocr_readiness', 'player_text', 'script', 'spec26_calibration', 'starter', 'tid')
     'crates/ecs_assets/src/lib.rs' = @('ocr_readiness', 'script')
-    'crates/bdsp_actions/src/lib.rs' = @('ocr_readiness', 'script')
+    'crates/bdsp_actions/src/lib.rs' = @('ocr_readiness', 'player_text', 'script')
+    'crates/arbiter/src/lib.rs' = @('player_text')
+    'crates/controller_port/src/lib.rs' = @('player_text')
+    'crates/video_hub/src/lib.rs' = @('player_text')
 }
 foreach ($case in $scenarioCases.GetEnumerator()) {
     $lines = @(& $selector -DryRun -ChangedFiles $case.Key 6>&1 | ForEach-Object { $_.ToString() })
@@ -101,6 +104,7 @@ Assert-Plan 'RNG public API' @{ ChangedFiles = @('crates/bdsp_rng/src/lib.rs') }
     "$coreTest -p bdsp_automation"
     "$coreTest -p bdsp_core_gateway --features specta"
     "$coreTest -p core_scenarios --test hunt"
+    "$coreTest -p core_scenarios --test player_text"
     "$coreTest -p core_scenarios --test spec26_calibration"
     "$coreTest -p core_scenarios --test spec_lock"
     "$coreTest -p core_scenarios --test starter"
@@ -115,6 +119,7 @@ Assert-Plan 'shared filter names' @{ ChangedFiles = @('crates/filter_names.rs') 
     "$coreTest -p bdsp_automation"
     "$coreTest -p bdsp_core_gateway --features specta"
     "$coreTest -p core_scenarios --test hunt"
+    "$coreTest -p core_scenarios --test player_text"
     "$coreTest -p core_scenarios --test spec26_calibration"
     "$coreTest -p core_scenarios --test spec_lock"
     "$coreTest -p core_scenarios --test starter"

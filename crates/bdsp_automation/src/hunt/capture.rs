@@ -82,7 +82,7 @@ impl HuntRound<'_, '_, '_> {
             if reseed {
                 "补救重测 Seed"
             } else {
-                "采集 40 次眨眼"
+                "记录 40 次眨眼"
             },
         )?;
         let template = &self.runner.frozen.prepared.seed;
@@ -136,7 +136,7 @@ impl HuntRound<'_, '_, '_> {
     ) -> Result<bdsp_actions::controller_port::ControllerLease, WorkflowFailure> {
         // SPEC-18: 占锁与实际保活写入失败都需留下告警供玩家排障。
         self.ctx.lease_with_warning(|err| {
-            let _ = self.warning(format!("眨眼保活租约失败：{err}"));
+            let _ = self.warning(format!("保活未能取得手柄控制权：{err}"));
         })
     }
 
@@ -177,7 +177,7 @@ impl HuntRound<'_, '_, '_> {
                 "hunt",
                 Some(self.key),
                 crate::ports::AutomationLogLevel::Debug,
-                format!("眨眼采集跳帧 {skipped_frames}，环溢出 {ring_overflows}"),
+                format!("眨眼采集跳过 {skipped_frames} 帧，缓冲溢出 {ring_overflows} 次"),
             ),
             BlinkEvent::Progress(progress) => {
                 self.emit_capture_progress(progress.done as u32, progress.total as u32, mode);
@@ -190,9 +190,9 @@ impl HuntRound<'_, '_, '_> {
             // SPEC-18: 保活失败不会打断采集，但用户必须看到日志和账本告警。
             BlinkEvent::KeepAliveFailed { blink, error } => {
                 let message = if blink == 0 {
-                    format!("采集前唤醒画面失败：{error}")
+                    format!("采集前未能唤醒画面：{error}")
                 } else {
-                    format!("第 {blink} 眨保活失败：{error}")
+                    format!("第 {blink} 次眨眼时保活失败：{error}")
                 };
                 let _ = self.warning(message);
             }
@@ -220,7 +220,7 @@ impl HuntRound<'_, '_, '_> {
         if attempts == 0 {
             return Ok(None);
         }
-        self.phase(Phase::Correction, "重新定位 Seed 推进位置")?;
+        self.phase(Phase::Correction, "校正当前帧")?;
         let limit = u64::from(self.runner.frozen.config.correction.max_adv);
         let (mode, hint, limit, clock) = kind.settings(template, hint, limit);
         let total = match mode {

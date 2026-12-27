@@ -19,7 +19,7 @@ describe('火红叶绿启动检查清单', () => {
     const checks = runChecks(ready);
     expect(checks.map((check) => check.id)).toEqual(['plan', 'package', 'eligibility', 'devices', 'slot']);
     expect(checks.every((check) => check.status === 'ok')).toBe(true);
-    expect(checks[0].detail).toBe('Seed 7422 · 第 25296 帧');
+    expect(checks[0].detail).toBe('Seed 7422，第 25296 帧');
     expect(runBlocker(ready)).toBe('');
   });
 

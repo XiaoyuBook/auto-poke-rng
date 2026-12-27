@@ -163,7 +163,7 @@ impl BindingState {
             Err(_) => {
                 self.fail(NotificationError::new(
                     "qq_binding_random",
-                    "无法生成 QQ 绑定验证码。",
+                    "无法生成 QQ 绑定码。",
                 ));
                 return;
             }

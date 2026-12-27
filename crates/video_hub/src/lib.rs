@@ -364,7 +364,7 @@ pub trait PinnedFrames: Send + Sync {
     fn release(&self, key: FrameKey);
 }
 
-/// 视频读取、发布及释放的失败结果。`Display` 返回可记录的状态码或后端详情。
+/// 视频读取、发布及释放的失败结果。`Display` 是写给玩家的说明，机器可读的代码由各边界另行给出。
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum VideoError {
     FrameExpired,
@@ -385,15 +385,15 @@ pub enum VideoError {
 impl fmt::Display for VideoError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::FrameExpired => f.write_str("FRAME_EXPIRED"),
-            Self::StaleFrame => f.write_str("STALE_FRAME"),
-            Self::InvalidFrame => f.write_str("INVALID_FRAME"),
-            Self::NoFrames => f.write_str("NO_FRAMES"),
+            Self::FrameExpired => f.write_str("原始帧已过期"),
+            Self::StaleFrame => f.write_str("画面编号未递增"),
+            Self::InvalidFrame => f.write_str("画面数据无效"),
+            Self::NoFrames => f.write_str("未收到画面"),
             Self::NoFramesTimeout(seconds) => write!(f, "连续 {seconds} 秒无新帧"),
-            Self::SourceLost => f.write_str("SOURCE_LOST"),
-            Self::WindowMinimized => f.write_str("VIDEO_WINDOW_MINIMIZED"),
-            Self::WindowClosed => f.write_str("VIDEO_WINDOW_CLOSED"),
-            Self::StopTimedOut => f.write_str("VIDEO_STOP_TIMEOUT"),
+            Self::SourceLost => f.write_str("视频源已断开"),
+            Self::WindowMinimized => f.write_str("所选窗口已最小化"),
+            Self::WindowClosed => f.write_str("所选窗口已关闭"),
+            Self::StopTimedOut => f.write_str("视频源未能及时停止"),
             Self::Backend(message) => f.write_str(message),
         }
     }

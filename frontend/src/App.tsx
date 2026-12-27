@@ -31,7 +31,7 @@ const desktopBackend = createDesktopBackend();
 function openPreview() {
   if (desktopBackend) {
     desktopBackend.openPreview().catch((error: unknown) =>
-      toast(`无法打开独立预览：${error instanceof Error ? error.message : String(error)}`, 'error'),
+      toast(`独立预览未能打开：${error instanceof Error ? error.message : String(error)}`, 'error'),
     );
   } else {
     window.open(location.href.split('#')[0] + '#/preview', 'preview', 'width=800,height=480');
@@ -68,9 +68,10 @@ export function App() {
     }
     let sample: SampleBackend | undefined;
     // 异步加载完成后才会建立样例订阅，清理函数必须覆盖这段竞态。
-    void import('./sample/backend').then(({ SampleBackend }) => {
+    void Promise.all([import('./sample/backend'), import('./sample/director')]).then(([{ SampleBackend }, { Director, cutFor }]) => {
       if (!active) return;
       sample = new SampleBackend();
+      sample.filming = getState().ui.record;
       (window as any).__backend = sample;
       (window as any).__store = { getState, setState };
       unsubscribe = connectBackend(sample);
@@ -80,10 +81,18 @@ export function App() {
       if (!secondary && params.get('game') === 'frlg') setState((s) => ({ ui: { ...s.ui, game: 'frlg' } }));
       setState((s) => ({ nav: { page: s.ui.game === 'frlg' ? 'frlg' : 'hunt', seq: 0 } }));
       sample.boot(scene);
+      const director = new Director(sample), cut = secondary ? undefined : cutFor(params.get('play'), params.get('from'), params.get('page'));
+      (window as any).__director = director;
+      if (cut?.from) void director.play(cut);
+      else if (cut) director.arm(cut);
       if (!secondary) {
-        const page = selected ? null : params.get('page');
-        if (page) setState(() => ({ nav: { page: page as any, seq: 99 } }));
+        // 其余参数原样交给页面，例如 page=label&name=…、page=ocr&region=…、page=static&seed0=…&seed1=…、page=records&runId=…&round=3。
+        const page = selected ? null : params.get('page'), round = params.get('round');
+        if (page) setState(() => ({ nav: { page: page as any, seq: 99, params: { ...Object.fromEntries(params), ...(round ? { round: +round } : {}) } } }));
         else if (scene === 'tid' || scene === 'tidDone') setState(() => ({ nav: { page: 'tid', seq: 99 } }));
+        // modal=update、popover=video 直接打开对应的弹窗或浮层，出片和核对界面时不必先找入口。
+        const open = Object.fromEntries(['modal', 'popover'].flatMap((key) => (params.get(key) ? [[key, params.get(key)]] : [])));
+        if (!selected) setState((s) => ({ ui: { ...s.ui, ...open } }));
       }
       setBooted(true);
     }).catch((error: unknown) => {
@@ -101,6 +110,7 @@ export function App() {
       if (sample && (window as any).__backend === sample) {
         delete (window as any).__backend;
         delete (window as any).__store;
+        delete (window as any).__director;
       }
     };
   }, [secondary, selected]);
@@ -113,7 +123,7 @@ export function App() {
         setState((state) => state.preferences === original ? { preferences } : {});
         setPreferencesLoaded(true);
       }
-    }).catch((error: unknown) => { if (active) toast(`无法读取窗口偏好：${error instanceof Error ? error.message : String(error)}`, 'error'); });
+    }).catch((error: unknown) => { if (active) toast(`窗口偏好读取失败：${error instanceof Error ? error.message : String(error)}`, 'error'); });
     return () => { active = false; };
   }, [booted, secondary]);
   useEffect(() => {
@@ -135,7 +145,7 @@ function RuntimeStatus() {
   return (
     <div className={`callout${error ? ' warn' : ''}`} role={error ? 'alert' : 'status'} style={{ margin: '12px 12px 0', flexShrink: 0 }}>
       <I.info s={15} />
-      {error ? <span>运行时不可用：{error}</span> : <span>正在连接桌面服务…</span>}
+      {error ? <span>桌面服务不可用：{error}</span> : <span>正在连接桌面服务…</span>}
     </div>
   );
 }
@@ -233,13 +243,13 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
         {docked && (
           <div ref={monWrapRef} className="mon-wrap">
             <MonResizer bodyRef={bodyRef} monWrapRef={monWrapRef} overrideRef={monOverrideRef} savedWidth={savedMonitorWidth} canvasBusy={canvasBusy} runPage={onRunPage || cfgDock} />
-            <Monitor onPreview={openPreview} logOnly={canvasBusy} cfg={cfgDock} hideVideo={!monitorOpen} onCollapse={() => toggleMonitor(false)} />
+            <Monitor onPreview={openPreview} sideOnly={canvasBusy} cfg={cfgDock} hideVideo={!monitorOpen} onCollapse={() => toggleMonitor(false)} />
           </div>
         )}
         {pinned && !monitorOpen && !cfgDock && (
-          <button className="mon-tab" onClick={() => toggleMonitor(true)} title="展开监看栏（画面与日志）" data-testid="mon-expand">
+          <button className="mon-tab" onClick={() => toggleMonitor(true)} title="展开监看栏" data-testid="mon-expand">
             <I.video s={15} />
-            <span>画面与日志</span>
+            <span>视频与日志</span>
           </button>
         )}
         {drawer && (
@@ -255,9 +265,10 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
       {modal === 'keymap' && <KeymapModal />}
       {modal === 'guide' && <GuideModal />}
       {modal === 'saves' && (game === 'frlg' ? <FrlgSavesModal /> : <SavesModal />)}
-      {deviceFault && <Modal title="设备故障，自动化已停止" onClose={() => setState(() => ({ deviceFault: null }))}>
+      {deviceFault && <Modal title="设备故障，自动任务已停止" className="fault" width={540} onClose={() => setState(() => ({ deviceFault: null }))}
+        footer={<button className="btn primary" onClick={() => setState(() => ({ deviceFault: null }))}>知悉</button>}>
         {/* SPEC-06: 保留网关故障及 HOME 清理原文，归中状态以回执为准。 */}
-        <p role="alert" className="bad-t" style={{ whiteSpace: 'pre-wrap' }}>{deviceFault.detail}</p>
+        <p role="alert" data-tour="device-fault">{deviceFault.detail}</p>
         <ControllerNeutralInfo receipt={deviceFault.controllerNeutral} />
       </Modal>}
       <VirtualPad />
@@ -307,7 +318,7 @@ function PadOverlayWindow() {
       data-testid="pad-overlay"
       data-active={active}
       data-occupied={occupied}
-      title={`${active ? '全局键盘控制已启用' : '键盘控制待机'}。左键切换，右键拖动或单击复位，中键关闭。控制时按 Esc 关闭。`}
+      title={`${active ? '键盘控制已启用' : '键盘控制待机中'}。左键切换，右键拖动、单击复位，中键关闭；控制状态下按 Esc 亦可关闭。`}
       {...gestures}
     >
       <JoyConPad output={connected ? output : null} running={connected && running} active={active} />
@@ -334,7 +345,7 @@ function PreviewWindow() {
     api().request('preview.prefs.get', {}).then((value) => {
       if (active) setPreferences(value);
     }).catch((error: unknown) => {
-      if (active) toast(`无法读取预览偏好：${errorText(error)}`, 'error');
+      if (active) toast(`预览设置读取失败：${errorText(error)}`, 'error');
     });
     return () => { active = false; };
   }, [connected]);
@@ -345,7 +356,7 @@ function PreviewWindow() {
     try {
       setPreferences(await api().request('preview.prefs.set', { [key]: !preferences[key] }));
     } catch (error) {
-      toast(`无法保存预览偏好：${errorText(error)}`, 'error');
+      toast(`预览设置保存失败：${errorText(error)}`, 'error');
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -375,7 +386,7 @@ function PreviewWindow() {
 
 // ───────────── 通知与监看栏拖动（直接驱动 CSS 变量，避免拖动或缩放触发整页重渲染） ─────────────
 function Toasts() {
-  return useStore((state) => state.toasts).map((item) => <div key={item.id} className={'toast ' + item.tone}>{item.text}</div>);
+  return useStore((state) => state.toasts).map((item) => <div key={item.id} className={'toast ' + item.tone}><i className={'dot ' + ({ good: 'ok', warn: 'warn', error: 'bad' }[item.tone as string] ?? 'sig')} />{item.text}</div>);
 }
 
 function MonResizer({

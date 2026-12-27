@@ -128,11 +128,11 @@ impl CoreGateway {
             RunSlotState::Idle => {
                 // SPEC-LOCK: 紧急停止会先令槽位空闲，在收尾保护真正释放任务预留前仍应保持忙碌状态。
                 if self.controller.output().automation_reserved {
-                    blockers.push(json!({"id":"automation", "kind":"run", "label":"自动化任务", "stage":"saving", "cancellable":false}));
+                    blockers.push(json!({"id":"automation", "kind":"run", "label":"自动任务", "stage":"saving", "cancellable":false}));
                 }
             }
-            RunSlotState::Preparing => blockers.push(json!({"id":"automation", "kind":"prepare", "label":"正在准备自动化", "stage":"preparing", "cancellable":true})),
-            state => blockers.push(json!({"id":"automation", "kind":"run", "label":"自动化任务", "stage":if state == RunSlotState::Stopping { "saving" } else { "running" }, "cancellable":state == RunSlotState::Running})),
+            RunSlotState::Preparing => blockers.push(json!({"id":"automation", "kind":"prepare", "label":"自动任务准备", "stage":"preparing", "cancellable":true})),
+            state => blockers.push(json!({"id":"automation", "kind":"run", "label":"自动任务", "stage":if state == RunSlotState::Stopping { "saving" } else { "running" }, "cancellable":state == RunSlotState::Running})),
         }
         if self.arbiter.interactive_tools().is_occupied() {
             let script = self.script_runtime_state();
@@ -146,7 +146,7 @@ impl CoreGateway {
             } else if self.active_ocr() {
                 ("ocr", "OCR 识别")
             } else {
-                ("ocr", "交互操作")
+                ("ocr", "当前操作")
             };
             blockers.push(json!({"id":"interactive", "kind":kind, "label":label, "stage":"running", "cancellable":true}));
         }
@@ -154,12 +154,12 @@ impl CoreGateway {
             let name = job.kind.to_ascii_lowercase();
             let (kind, label) =
                 if name.contains("tid") && !name.contains("export") && !name.contains("transfer") {
-                    ("tidBuild", "生成 TID 表")
+                    ("tidBuild", "生成 ID 表")
                 } else if name.contains("static")
                     && !name.contains("export")
                     && !name.contains("transfer")
                 {
-                    ("staticQuery", "生成静态表")
+                    ("staticQuery", "生成定点候选")
                 } else {
                     ("export", "导出数据")
                 };

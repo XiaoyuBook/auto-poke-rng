@@ -76,7 +76,7 @@ export function FramingWorkspace({ disabled, match, onShooting }: {
       }
     } catch (error: unknown) {
       // SPEC-15：实时预览图未经原图定格，不能作为模板抓拍失败时的备选。
-      if (op === operation.current) patchFraming({ error: `${errorText(error)} 请确认视频源已连接后点「重拍一帧」。` });
+      if (op === operation.current) patchFraming({ error: `${errorText(error)} 请确认视频源已连接，再点「重拍一帧」。` });
     } finally {
       if (op === operation.current) {
         setCapturingStill(false);
@@ -126,7 +126,7 @@ export function FramingWorkspace({ disabled, match, onShooting }: {
   const setRect = (id: string, rect: Rect) => {
     if (id === 'roi') return updateSeedEdit({ roi: rect });
     // 误拖出的细条截不出模板。保留原来的框和范围，并说明原因。
-    if (rect.w < 2 || rect.h < 2) return patchFraming({ error: '眼睛框太小，宽高至少各 2 像素。请重新框住眼睛。' });
+    if (rect.w < 2 || rect.h < 2) return patchFraming({ error: '选框过小，宽高均须不少于 2 像素，请重新框选眼睛。' });
     patchFraming({ tplRect: rect, tplDirty: true, error: '' });
     const roi = followRange(cfg.roi, rect, sw, sh);
     if (roi !== cfg.roi) updateSeedEdit({ roi });
@@ -145,20 +145,20 @@ export function FramingWorkspace({ disabled, match, onShooting }: {
   return (
     <div className="eyec" aria-label="框选眼睛" role="group" data-testid="framing" data-mode={mode}>
       <div className="eyec-h">
-        <div className="seg" role="tablist" aria-label="拖动时画哪个框">
+        <div className="seg" role="tablist" aria-label="拖动时绘制的选框">
           <button role="tab" aria-selected={mode === 'template'} className={mode === 'template' ? 'on' : ''} disabled={f.locked}
-            title={f.locked ? '这份配置使用内置眼睛模板，不能替换' : '在画面上拖一个框，框住睁开的眼睛'}
+            title={f.locked ? '此配置使用内置眼睛模板，不可更换' : '在画面上拖出选框，框住睁开的眼睛'}
             onClick={() => patchFraming({ mode: 'template' })} data-testid="mode-template">
-            {f.locked ? <I.lock s={11} /> : <i className="eyec-key tpl" />}框眼睛
+            {f.locked ? <I.lock s={14} /> : <i className="eyec-key tpl" />}框选眼睛
           </button>
           <button role="tab" aria-selected={mode === 'roi'} className={mode === 'roi' ? 'on' : ''}
-            title="程序只在这个范围里找眼睛" onClick={() => patchFraming({ mode: 'roi' })} data-testid="mode-roi">
-            <i className="eyec-key roi" />框范围
+            title="程序仅在此范围内寻找眼睛" onClick={() => patchFraming({ mode: 'roi' })} data-testid="mode-roi">
+            <i className="eyec-key roi" />框选范围
           </button>
         </div>
-        <span className="eyec-tip ellipsis">{mode === 'template' ? '框住睁开的眼睛，松手就截好' : '框住眼睛会出现的地方，四周留点余量'}</span>
-        <button className="btn sm" disabled={capturingStill || disabled || !videoConnected} onClick={retake} title="重新定格当前画面，刚好拍到眨眼时用" data-testid="framing-retake">
-          {capturingStill ? <Spinner s={12} /> : <I.refresh s={13} />}重拍一帧
+        <span className="eyec-tip ellipsis">{mode === 'template' ? '框住睁开的眼睛，松手即截取' : '框住眼睛可能出现之处，四周略留余量'}</span>
+        <button className="btn" disabled={capturingStill || disabled || !videoConnected} onClick={retake} title="重新定格当前画面，恰逢眨眼时使用" data-testid="framing-retake">
+          {capturingStill ? <Spinner s={15} /> : <I.refresh s={15} />}重拍一帧
         </button>
       </div>
 
@@ -192,14 +192,14 @@ export function FramingWorkspace({ disabled, match, onShooting }: {
           </div>
         )}
         <div className="zoombar">
-          <button className="btn ghost icon sm" title="缩小" aria-label="缩小" onClick={() => stage.current?.zoomBy(1 / 1.5)}><I.zoomout s={14} /></button>
-          <span className="num dim" style={{ width: 40, textAlign: 'center', fontSize: 11.5 }}>{Math.round(zoom * 100)}%</span>
-          <button className="btn ghost icon sm" title="放大" aria-label="放大" onClick={() => stage.current?.zoomBy(1.5)}><I.zoomin s={14} /></button>
-          <button className="btn ghost xs" title="完整画面（双击画面）" onClick={() => stage.current?.fit()}><I.fit s={12} />全图</button>
-          <button className="btn ghost xs" title="放大居中到当前的框" onClick={() => stage.current?.zoomTo(active.w ? active : cfg.roi, mode === 'template' && active.w ? 1.2 : 0.5)} data-testid="zoom-sel"><I.target s={12} />选框</button>
+          <button className="btn ghost icon sm" title="缩小" aria-label="缩小" onClick={() => stage.current?.zoomBy(1 / 1.5)}><I.zoomout s={16} /></button>
+          <span className="num zoom-n">{Math.round(zoom * 100)}%</span>
+          <button className="btn ghost icon sm" title="放大" aria-label="放大" onClick={() => stage.current?.zoomBy(1.5)}><I.zoomin s={16} /></button>
+          <button className="btn ghost sm" title="显示完整画面，双击画面亦可" onClick={() => stage.current?.fit()} data-testid="zoom-fit">全图</button>
+          <button className="btn ghost sm" title="放大并居中至当前选框" onClick={() => stage.current?.zoomTo(active.w ? active : cfg.roi, mode === 'template' && active.w ? 1.2 : 0.5)} data-testid="zoom-sel">选框</button>
         </div>
         <div className="coord" data-testid="coord">
-          {cursor ? `${Math.floor(cursor.x)}, ${Math.floor(cursor.y)}` : '—'} · {sw}×{sh}
+          {cursor && `${Math.floor(cursor.x)}, ${Math.floor(cursor.y)}，`}{sw}×{sh}
         </div>
       </div>
       {(f.error || sourceLost) && <div className="callout warn eyec-err" role="alert">{f.error || SOURCE_LOST}</div>}
@@ -212,7 +212,7 @@ function RectInputs({ r, sw, sh, disabled, onChange }: { r: Rect; sw: number; sh
   const f = (k: keyof Rect, label: string, max: number) => (
     <label>
       {label}
-      <NumInput value={r[k]} min={k === 'w' || k === 'h' ? 2 : 0} max={max} disabled={disabled} onChange={(v) => onChange({ ...r, [k]: v })} className="sm mono" />
+      <NumInput value={r[k]} min={k === 'w' || k === 'h' ? 2 : 0} max={max} disabled={disabled} onChange={(v) => onChange({ ...r, [k]: v })} className="sm" />
     </label>
   );
   return (
@@ -221,7 +221,7 @@ function RectInputs({ r, sw, sh, disabled, onChange }: { r: Rect; sw: number; sh
       {f('y', 'Y', Math.max(0, sh - r.h))}
       {f('w', '宽', Math.max(2, sw - r.x))}
       {f('h', '高', Math.max(2, sh - r.y))}
-      <span className="rect-keys dim">滚轮缩放，右键拖动画面，方向键移 1 像素（<kbd>Shift</kbd> 10 像素，<kbd>Alt</kbd> 改大小）</span>
+      <span className="rect-keys" title="方向键每次移动 1 像素，按住 Shift 为 10 像素，按住 Alt 则调整大小">滚轮缩放，右键拖动，方向键微调</span>
     </div>
   );
 }

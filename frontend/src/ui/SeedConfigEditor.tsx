@@ -7,12 +7,13 @@ import { I, Spinner } from './icons';
 import { Modal, NumInput, Seed } from './common';
 import { FramingWorkspace } from './Framing';
 import { scoreView } from './MatchScore';
-import { rectText } from '../lib/format';
+import { fileName, rectText } from '../lib/format';
 import { coverage } from '../lib/geometry';
 import { errorText } from '../lib/frames';
 import { validSeedTimeDelay } from '../lib/seedConfig';
 
 const KIND_TEXT: Record<SeedConfigKind, string> = { normal: '普通', tid: 'TID', transition: '过场', starter: '御三家专用' };
+const BAD_TIME = '时间延迟须为不小于 0 的秒数';
 const NAME_RE = /^[\w\-.\u4e00-\u9fa5]+\.json$/;
 
 /** 所有选择器共用的已保存配置列表 */
@@ -41,7 +42,7 @@ export function useScopedSeedEditor(scope: string, id?: string, onSelect?: (id: 
 }
 
 export function TplThumb({ url, size, h = 26 }: { url?: string; size?: { w: number; h: number }; h?: number }) {
-  if (!url) return <span className="tpl-empty" style={{ height: h }}>无模板</span>;
+  if (!url) return <span className="tpl-empty" style={{ height: h }}>尚无模板</span>;
   return <img className="tpl-thumb" src={url} alt="眼睛模板" style={{ height: h }} title={size ? `${size.w}×${size.h}` : undefined} />;
 }
 
@@ -76,7 +77,7 @@ function ScoreTrace({ samples, threshold }: { samples: EyeSample[]; threshold: n
   const points = shown.map((item) => `${(W - (end - item.t) / TRACE_MS * W).toFixed(1)},${y(item.score).toFixed(1)}`).join(' ');
   const line = y(threshold);
   return (
-    <svg className="eye-trace" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`最近几秒的匹配分数，横线是阈值 ${threshold.toFixed(2)}`} data-testid="eye-trace">
+    <svg className="eye-trace" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`最近数秒的匹配分数，横线为阈值 ${threshold.toFixed(2)}`} data-testid="eye-trace">
       <rect x={0} y={line} width={W} height={H - line} className="low" />
       <line x1={0} x2={W} y1={line} y2={line} className="th" />
       {shown.length > 0 && <polyline points={points} />}
@@ -88,22 +89,22 @@ function ScoreTrace({ samples, threshold }: { samples: EyeSample[]; threshold: n
 export function eyeVerdict({ connected, waiting, overlay, roi, threshold, samples }: {
   connected: boolean; waiting: boolean; overlay: VideoOverlay; roi: Rect; threshold: number; samples: EyeSample[];
 }): { tone: 'ok' | 'warn' | 'bad' | 'wait'; text: string } {
-  if (!connected) return { tone: 'warn', text: '视频源未连接，连接后才能框选和匹配。' };
-  if (waiting) return { tone: 'wait', text: '正在按当前的框匹配…' };
+  if (!connected) return { tone: 'warn', text: '视频源未连接，接入后方可框选与匹配。' };
+  if (waiting) return { tone: 'wait', text: '正在以当前选框匹配…' };
   const now = overlay.matchScore;
-  if (now === undefined) return { tone: 'warn', text: overlay.matchReason ?? '还没有匹配分数。先框住睁开的眼睛。' };
+  if (now === undefined) return { tone: 'warn', text: overlay.matchReason ?? '尚无匹配分数，请先框住睁开的眼睛。' };
   const end = samples.at(-1)?.t ?? 0;
   const score = Math.max(now, ...samples.filter((item) => end - item.t < 1200).map((item) => item.score));
-  if (score < threshold) return { tone: 'bad', text: `低于阈值 ${threshold.toFixed(2)}。请重新框眼睛，或调低阈值。` };
-  if (now >= threshold && overlay.matchAt && coverage(overlay.matchAt, roi) < 0.999) return { tone: 'warn', text: '匹配位置贴着范围边缘，眼睛可能被截断。把范围四周放宽一些。' };
+  if (score < threshold) return { tone: 'bad', text: `低于阈值 ${threshold.toFixed(2)}，请重新框选眼睛，或调低阈值。` };
+  if (now >= threshold && overlay.matchAt && coverage(overlay.matchAt, roi) < 0.999) return { tone: 'warn', text: '匹配处紧贴范围边缘，眼睛或被截断，请将范围四周放宽。' };
   const margin = score - threshold;
   return margin < 0.04
-    ? { tone: 'warn', text: `能匹配，但只比阈值高 ${margin.toFixed(3)}，光线变化时可能丢帧。` }
-    : { tone: 'ok', text: `匹配稳定，比阈值高 ${margin.toFixed(3)}。` };
+    ? { tone: 'warn', text: `可以匹配，但仅高出阈值 ${margin.toFixed(3)}，光线变化时匹配或会中断。` }
+    : { tone: 'ok', text: `匹配稳定，高出阈值 ${margin.toFixed(3)}。` };
 }
 
 /**
- * 眼睛识别配置弹窗：左侧定格画面上框眼睛和范围，右侧看匹配、调阈值与时序，一次保存。
+ * 测种配置弹窗：左侧定格画面上框眼睛和范围，右侧看匹配、调阈值与时序，一次保存。
  * 只编辑草稿，保存或放弃都会关闭；「保存并试测」保存后留在弹窗里看结果。
  */
 export function SeedEditCard({ testId }: { testId: string }) {
@@ -159,7 +160,7 @@ export function SeedEditCard({ testId }: { testId: string }) {
   }, [c.roi, c.threshold, e.template, previewId]);
 
   const nameErr =
-    e.mode !== 'create' ? null : !c.id.trim() ? '请输入配置名' : !NAME_RE.test(c.id) ? '以 .json 结尾，只用字母、数字、中文和 - _ .' : list.some((x) => x.id === c.id) ? '已有同名配置' : null;
+    e.mode !== 'create' ? null : !c.id.trim() ? '请填写配置名称' : !NAME_RE.test(c.id) ? '须以 .json 结尾，可用中文、字母、数字与 - _ .' : list.some((x) => x.id === c.id) ? '同名配置已存在' : null;
   const reframed = !!e.template || !!framing?.tplDirty;
   const dirty = e.mode === 'create' || reframed || JSON.stringify({ ...c }) !== JSON.stringify(base ?? {});
   // 新增的草稿没保存过，页面上带进来的参数也和文件不同，但玩家在弹窗里什么都没动时，关掉不会丢东西。
@@ -176,20 +177,20 @@ export function SeedEditCard({ testId }: { testId: string }) {
   /** 提交草稿并返回保存后的配置；stay 为真时弹窗不关闭。校验或截取没通过时返回 null。 */
   const save = async (stay = false): Promise<SeedConfig | null> => {
     if (nameErr || timeDelayError) {
-      toast(nameErr ?? '时间延迟必须为非负有限秒数', 'warn');
+      toast(nameErr ?? BAD_TIME, 'warn');
       return null;
     }
     setSaving(true);
     try {
       // SPEC-15：松手时的截取可能还在途或失败过。模板必须来自当前框和定格原图，没截好就不保存。
       if (getState().framing?.tplDirty && !(await captureEyeTemplate())) {
-        toast(alive.current ? '眼睛模板还没截好，配置未保存。请看画布下方的提示' : '离开时眼睛模板还没截好，配置未保存', 'warn');
+        toast(alive.current ? '眼睛模板未能截取，配置尚未保存，原因见画面下方' : '离开时眼睛模板尚未截取完毕，配置未保存', 'warn');
         return null;
       }
       if (getState().seedEdit?.seq !== e.seq) return null;
       const usedBy = base?.usedBy ?? [];
       const id = await saveSeedEdit(stay);
-      toast(`${e.mode === 'create' ? (alive.current || !stay ? '已新建并选中' : '已新建') : '已保存'} ${id}${e.mode === 'edit' && usedBy.length > 1 ? `（影响：${usedBy.join('、')}）` : ''}`, 'good');
+      toast(`${e.mode === 'create' ? (alive.current || !stay ? '已新建并选用' : '已新建') : '已保存'}「${fileName(id)}」${e.mode === 'edit' && usedBy.length > 1 ? `，同时用于${usedBy.join('、')}` : ''}`, 'good');
       return getState().seedConfigs.find((item) => item.id === id) ?? null;
     } catch (err) {
       toast(String((err as Error).message ?? err), 'error');
@@ -235,74 +236,71 @@ export function SeedEditCard({ testId }: { testId: string }) {
   const num = (label: string, v: number, on: (n: number) => void, min = -10, max = 999, unit?: string) => (
     <label className="lrow"><span className="lrow-k">{label}</span><NumInput value={v} min={min} max={max} onChange={on} suffix={unit} width={104} /></label>
   );
+  const revert = <button className="btn link" disabled={busy || !base} onClick={() => base && revertEyeTemplate(base)} title={e.template ? '沿用已保存的模板' : '放弃此次框选，沿用已保存的模板'}>还原</button>;
 
   return (
-    <Modal className="eyed" width={1180} height="min(780px, 100%)" onClose={close}
-      title={<>{e.mode === 'create' ? '新增测种配置' : '编辑测种配置'}<span className="mono dim eyed-id">{e.mode === 'create' ? `以 ${e.baseId} 为起点` : c.id}</span><span className="tag">{KIND_TEXT[c.kind]}</span></>}>
-      <div className="eyed-b" data-testid={testId + '-editor'}>
+    <Modal className="eyed" width={1200} height="min(800px, 100%)" onClose={close}
+      title={<>{e.mode === 'create' ? '新建测种配置' : '编辑测种配置'}<small>{e.mode === 'create' ? `以「${fileName(e.baseId)}」为蓝本` : fileName(c.id)}，{KIND_TEXT[c.kind]}</small></>}>
+      <div className="eyed-b" data-testid={testId + '-editor'} data-tour="seed-editor">
         <FramingWorkspace disabled={busy} match={match} onShooting={setShooting} />
         <div className="eyed-side">
           {/* 保存期间不接受改动：回执会用写盘的内容替换草稿。 */}
           <fieldset className="eyed-set" disabled={saving}>
           {e.mode === 'create' && (
             <div className="field">
-              <label htmlFor="seed-name">新配置名</label>
-              <input id="seed-name" className={'inp mono ' + (nameErr ? 'bad' : '')} value={c.id} onChange={(ev) => updateSeedEdit({ id: ev.target.value.trim() })} data-testid="seed-name" spellCheck={false} />
+              <label htmlFor="seed-name">配置名称</label>
+              <input id="seed-name" className={'inp ' + (nameErr ? 'bad' : '')} value={c.id} onChange={(ev) => updateSeedEdit({ id: ev.target.value.trim() })} data-testid="seed-name" spellCheck={false} />
               {nameErr && <span className="hint warn-t">{nameErr}</span>}
             </div>
           )}
           {lock.size > 0 && (
-            <div className="callout warn" data-testid="seed-locked-note">
-              <I.lock s={14} />
-              <span>{c.lockedReason ?? '此配置的部分参数由程序固定。'}可以调整眼睛范围和匹配阈值{!lock.has('template') && '，也可以自行截取眼睛模板'}。</span>
+            <div className="callout" data-testid="seed-locked-note">
+              <span>{c.lockedReason ?? '此配置的部分参数由程序固定。'}眼睛范围{!lock.has('template') && '、眼睛模板'}与匹配阈值仍可调整。</span>
             </div>
           )}
-          {needsTemplate && <div className="callout warn" role="status" data-testid="seed-needs-template">
-            <I.warn s={14} />这份配置还没有眼睛模板。在左边画面上框住睁开的眼睛，再保存。
-          </div>}
+          {needsTemplate && <div className="callout warn" role="status" data-testid="seed-needs-template">此配置尚无眼睛模板，请在左侧画面框住睁开的眼睛，再行保存。</div>}
 
-          <section className="eyed-sec">
+          <section className="eyed-top" data-tour="seed-score">
             <div className="eyed-score">
               <b className={'num ' + sv.cls} title={sv.title} data-testid="seed-score">{sv.text}</b>
-              <span className="dim">匹配分数</span>
-              <span className="sp" />
-              <label className="row" style={{ gap: 8 }}>阈值{thChanged && <span className="tag link">已改</span>}
-                <NumInput value={c.threshold} min={0} max={1} step={0.01} onChange={(v) => updateSeedEdit({ threshold: Math.round(v * 100) / 100 })} width={72} aria-label="匹配阈值" data-testid="seed-threshold" />
-              </label>
+              {previewError
+                ? <p className="verdict bad" role="alert">{previewError}</p>
+                : <p className={'verdict ' + verdict.tone} data-testid="verdict">{verdict.text}</p>}
             </div>
             <ScoreTrace samples={samples} threshold={c.threshold} />
             {/* SPEC-15: 两种控件均允许完整配置范围，闭眼检测的下界不会限制阈值编辑。 */}
-            <input type="range" min={0} max={1} step={0.01} value={c.threshold} onChange={(ev) => updateSeedEdit({ threshold: +ev.target.value })} aria-label="匹配阈值滑块" />
-            {previewError
-              ? <div className="callout warn" role="alert">{previewError}</div>
-              : <div className={'verdict ' + verdict.tone} data-testid="verdict">{verdict.tone === 'ok' ? <I.check s={14} /> : verdict.tone === 'wait' ? <Spinner s={14} /> : <I.warn s={14} />}<span>{verdict.text}</span></div>}
+            <div className="eyed-th" data-tour="seed-threshold">
+              <span className={thChanged ? 'edited' : ''}>匹配阈值</span>
+              <input type="range" min={0} max={1} step={0.01} value={c.threshold} onChange={(ev) => updateSeedEdit({ threshold: +ev.target.value })} aria-label="匹配阈值滑块" />
+              <NumInput value={c.threshold} min={0} max={1} step={0.01} onChange={(v) => updateSeedEdit({ threshold: Math.round(v * 100) / 100 })} width={68} aria-label="匹配阈值" data-testid="seed-threshold" />
+            </div>
           </section>
 
-          <section className="eyed-sec grp">
+          <section className="eyed-rows">
             <div className="lrow">
-              <span className="lrow-k"><span className="lrow-l"><i className="eyec-key tpl" />眼睛模板</span></span>
-              <TplThumb url={tplUrl} size={tplSize} h={30} />
+              <span className="lrow-k"><i className="eyec-key tpl" />眼睛模板</span>
+              <TplThumb url={tplUrl} size={tplSize} h={32} />
               {tplSize && <span className="num dim">{tplSize.w}×{tplSize.h}</span>}
-              {lock.has('template') ? <span className="tag warn" title="内置模板，固定不变"><I.lock s={10} />内置</span>
-                : e.template ? <><span className="tag link" data-testid="tpl-draft">已换</span><button className="btn ghost xs" disabled={busy || !base} onClick={() => base && revertEyeTemplate(base)} title="沿用已保存的模板">还原</button></>
-                  : framing?.tplDirty && framing.error ? <><span className="tag warn">没截到</span><button className="btn ghost xs" disabled={busy || !base} onClick={() => base && revertEyeTemplate(base)} title="放弃这次框选，沿用已保存的模板">还原</button></>
-                  : <button className="btn ghost xs" disabled={busy || shooting || !framing?.tplRect} onClick={() => { patchFraming({ tplDirty: true }); void captureEyeTemplate(); }} title="不改位置，用定格画面里金色框内的内容换掉模板" data-testid="tpl-capture">截取框内</button>}
+              {lock.has('template') ? <span className="dim" title="内置模板，固定不变">内置</span>
+                : e.template ? <><span className="edited" data-testid="tpl-draft">已更换</span>{revert}</>
+                  : framing?.tplDirty && framing.error ? <><span className="warn-t">未能截取</span>{revert}</>
+                  : <button className="btn link" disabled={busy || shooting || !framing?.tplRect} onClick={() => { patchFraming({ tplDirty: true }); void captureEyeTemplate(); }} title="位置不变，以定格画面中金框内的图像更换模板" data-testid="tpl-capture">截取框内</button>}
             </div>
             <div className="lrow">
-              <span className="lrow-k"><span className="lrow-l"><i className="eyec-key roi" />眼睛范围</span></span>
-              <span className="num" title={`左上角 ${c.roi.x},${c.roi.y}`} data-testid="seed-roi">{c.roi.w}×{c.roi.h}</span>
-              {roiChanged && <><span className="tag link">已改</span><button className="btn ghost xs" disabled={busy} onClick={() => updateSeedEdit({ roi: base.roi })} title="恢复已保存的范围">还原</button></>}
+              <span className="lrow-k"><i className="eyec-key roi" />眼睛范围</span>
+              <span className="num" title={`左上角 ${c.roi.x}, ${c.roi.y}`} data-testid="seed-roi">{c.roi.w}×{c.roi.h}</span>
+              {roiChanged && <><span className="edited">已调整</span><button className="btn link" disabled={busy} onClick={() => updateSeedEdit({ roi: base.roi })} title="恢复已保存的范围">还原</button></>}
             </div>
           </section>
 
-          <section className="eyed-sec grp eyed-time">
-            <div className="lrow eyed-t"><b>时序参数</b>{lock.has('advanced') && <span className="tag warn"><I.lock s={10} />固定</span>}</div>
+          <section className="eyed-rows eyed-time" data-tour="seed-timing">
+            <h3>时序参数{lock.has('advanced') && <small>由程序固定</small>}</h3>
             {lock.has('advanced') || lock.has('npc') ? (
               <dl className="kv lock-kv" data-testid="seed-locked-values">
                 <dt>NPC 数</dt><dd className="num">{c.npc}</dd>
-                <dt>时间延迟</dt><dd className="num">{adv.timeDelay}</dd>
-                <dt>帧数延迟</dt><dd className="num">{adv.advanceDelay}</dd>
-                <dt>帧数延迟 2</dt><dd className="num">{adv.advanceDelay2}</dd>
+                <dt>时间延迟</dt><dd className="num">{adv.timeDelay} 秒</dd>
+                <dt>帧数延迟</dt><dd className="num">{adv.advanceDelay} 帧</dd>
+                <dt>帧数延迟 2</dt><dd className="num">{adv.advanceDelay2} 帧</dd>
                 <dt>Timeline NPC 数</dt><dd className="num">{adv.timelineNpc}</dd>
                 <dt>宝可梦 NPC 数</dt><dd className="num">{adv.pokemonNpc}</dd>
                 <dt>1 PK NPC 校正</dt><dd>{c.onePkNpc ? '开启' : '关闭'}</dd>
@@ -312,7 +310,7 @@ export function SeedEditCard({ testId }: { testId: string }) {
                 {num('NPC 数', c.npc, (v) => updateSeedEdit({ npc: v }), 0, 99)}
                 {/* SPEC-03：其余五项只在这个开关打开后才参与推算，关着时收起。没填好的时间延迟仍要露出来改，等焦点离开再收，免得敲到一半输入框没了。 */}
                 <label className="lrow">
-                  <span className="lrow-k">1 PK NPC 校正<small>场景里有 1 只会走动的宝可梦时打开</small></span>
+                  <span className="lrow-k">1 PK NPC 校正<small>场景内有 1 只走动的宝可梦时开启</small></span>
                   <input type="checkbox" className="switch" checked={c.onePkNpc} onChange={(ev) => updateSeedEdit({ onePkNpc: ev.target.checked })} data-testid="seed-onepk" />
                 </label>
                 {(c.onePkNpc || timeDelayError || timing) && <>
@@ -326,7 +324,7 @@ export function SeedEditCard({ testId }: { testId: string }) {
                         onChange={(ev) => setAdv('timeDelay', ev.currentTarget.valueAsNumber)} />
                       <i>秒</i>
                     </span>
-                    {timeDelayError && <small id="seed-time-delay-hint" className="warn-t eyed-full">时间延迟必须为非负有限秒数</small>}
+                    {timeDelayError && <small id="seed-time-delay-hint" className="warn-t eyed-full">{BAD_TIME}</small>}
                   </div>
                   {num('帧数延迟', adv.advanceDelay, (v) => setAdv('advanceDelay', v), 0, 9999, '帧')}
                   {num('帧数延迟 2', adv.advanceDelay2, (v) => setAdv('advanceDelay2', v), 0, 9999, '帧')}
@@ -342,23 +340,23 @@ export function SeedEditCard({ testId }: { testId: string }) {
 
       {discard && touched ? (
         <div className="eyed-f" role="alertdialog" aria-label="放弃修改" data-testid="seed-discard">
-          <span className="warn-t">有改动还没保存，要放弃吗？</span>
+          <span className="warn-t">修改尚未保存，是否放弃？</span>
           <span className="sp" />
           <button className="btn" onClick={() => setDiscard(false)}>继续编辑</button>
           <button className="btn danger" onClick={cancelSeedEdit} data-testid="seed-discard-ok">放弃修改</button>
         </div>
       ) : (
         <div className="eyed-f">
-          {c.kind === 'transition' && <span className="row wrap hint">最近成功 Seed：{recent ? <><Seed v={recent.seed0} label="Seed0" /><Seed v={recent.seed1} label="Seed1" /></> : '暂无，请先测种'}</span>}
+          {c.kind === 'transition' && <span className="row wrap eyed-last">最近 Seed：{recent ? <><Seed v={recent.seed0} label="Seed0" /><Seed v={recent.seed1} label="Seed1" /></> : '尚无，请先测种'}</span>}
           {(testing || testAt !== null) && warning?.test && <span className="warn-t" role="status">{warning.message}</span>}
-          {testing && <span className="row" style={{ gap: 6 }}><Spinner />测试捕捉：眨眼 {capture!.done}/{capture!.total}</span>}
-          {testResult && <span className={'row ' + (testResult.ok ? 'good-t' : 'warn-t')} style={{ gap: 6, fontSize: 12 }} data-testid="seed-test-result">{testResult.ok ? <I.check s={13} /> : <I.warn s={13} />}{testResult.message}</span>}
+          {testing && <span className="row"><Spinner />试测中，已记录眨眼 {capture!.done}/{capture!.total}</span>}
+          {testResult && <span className={'row ' + (testResult.ok ? 'good-t' : 'warn-t')} data-testid="seed-test-result">{testResult.ok ? <I.check s={16} /> : <I.warn s={16} />}{testResult.message}</span>}
           <span className="sp" />
           <button className="btn" disabled={busy} onClick={cancelSeedEdit} data-testid="seed-cancel">{touched ? '取消' : '关闭'}</button>
           {testing
-            ? <button className="btn danger" onClick={stopSeedTest}>停止测试</button>
-            : <button className="btn" onClick={test} disabled={!canTest} title="用已保存的配置数一段眨眼，看能不能测出 Seed" data-testid="seed-test">{startingTest ? <Spinner /> : <I.eye s={14} />}{dirty ? '保存并试测' : testResult ? '再次试测' : '试测'}</button>}
-          <button className="btn primary" disabled={busy || retaking || !dirty || !!nameErr || timeDelayError} onClick={() => save()} data-testid="seed-save">{saving ? <Spinner /> : <I.save s={14} />}保存</button>
+            ? <button className="btn danger" onClick={stopSeedTest}>停止试测</button>
+            : <button className="btn" onClick={test} disabled={!canTest} title="以已保存的配置记录一段眨眼，检验能否求得 Seed" data-testid="seed-test">{startingTest && <Spinner />}{dirty ? '保存并试测' : testResult ? '再次试测' : '试测'}</button>}
+          <button className="btn primary" disabled={busy || retaking || !dirty || !!nameErr || timeDelayError} onClick={() => save()} data-testid="seed-save">{saving && <Spinner />}保存</button>
         </div>
       )}
     </Modal>

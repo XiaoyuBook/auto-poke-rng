@@ -434,9 +434,10 @@ impl AutomationContext<'_> {
             ));
         }
         if (self.video_generation)() != self.expected_video_gen {
+            // SPEC-06：与掉线的「视频采集故障」分开写，玩家据此判断是自己改了视频源还是线路出了问题。
             return Err(WorkflowFailure::new(
                 StopCode::DeviceLost,
-                "视频主动断开或已切换采集源",
+                "视频源已在软件中断开或更换",
             ));
         }
         let controller = self.controller.output();
@@ -445,7 +446,7 @@ impl AutomationContext<'_> {
         {
             return Err(WorkflowFailure::new(
                 StopCode::DeviceLost,
-                "控制器已经断开或换代",
+                "伊机控已断开或更换",
             ));
         }
         Ok(())
@@ -490,7 +491,7 @@ impl AutomationContext<'_> {
             let _ = lease.release_neutral();
             return Err(WorkflowFailure::new(
                 StopCode::DeviceLost,
-                "控制器接管期间换代",
+                "接管手柄期间，伊机控已断开或更换",
             ));
         }
         if let Err(error) = self.check() {
@@ -729,14 +730,14 @@ impl AutomationContext<'_> {
         let (warning, neutral) = match operation() {
             Ok((Ok(None), neutral)) => (None, neutral),
             Ok((Ok(Some(error)), neutral)) => (
-                Some(format!("末帧缩放识别失败，已尝试单次 HOME：{error}")),
+                Some(format!("未能识别画面是否放大，已按一次 HOME：{error}")),
                 neutral,
             ),
-            Ok((Err(error), neutral)) => (Some(format!("返回 Switch 桌面失败：{error}")), neutral),
+            Ok((Err(error), neutral)) => (Some(format!("未能返回 Switch 主页：{error}")), neutral),
             Err(error) => {
                 let message = error.to_string();
                 (
-                    Some(format!("无法取得原控制器执行停机保护：{message}")),
+                    Some(format!("未能返回 Switch 主页：{message}")),
                     neutral_status(
                         NeutralStatus::Failed,
                         Some(message),
@@ -772,7 +773,7 @@ impl AutomationContext<'_> {
         // SPEC-06: 在释放运行槽位前完成保护，避免用户手柄输入与退回桌面的串口动作争抢。
         if let Some(error) = self.video_fault_at_stop(report.code) {
             let (detail, neutral) = self.protect_after_video_fault(report.phase, key, &error);
-            report.title = "视频采集硬故障".into();
+            report.title = "视频采集故障".into();
             report.detail = detail;
             report.code = StopCode::DeviceLost;
             report.controller_neutral = Some(neutral);
@@ -864,7 +865,7 @@ impl AutomationContext<'_> {
 
 /// 保留视频后端的具体原因，供日志与停机报告使用。
 fn video_fault_detail(error: &VideoError) -> String {
-    format!("视频采集硬故障：{error}")
+    format!("视频采集故障：{error}")
 }
 
 fn neutral_status(

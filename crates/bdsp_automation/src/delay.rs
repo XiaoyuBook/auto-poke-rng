@@ -66,7 +66,7 @@ pub fn estimate_delay(
         policy.recommended_base.map(u64::from),
     )
     .and_then(|result| u32::try_from(result.value).ok())
-    .ok_or_else(|| WorkflowFailure::script("Delay 估算失败"))
+    .ok_or_else(|| WorkflowFailure::script("delay 估算失败"))
 }
 
 /// 按已通过估算的策略返回总轮数和最新在前的样本及状态。翻页应在此迭代器上跳过行，

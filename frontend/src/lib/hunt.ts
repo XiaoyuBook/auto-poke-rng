@@ -10,7 +10,7 @@ type HuntConfigInput = Omit<HuntConfig, 'autoRecordOnShiny' | 'scripts'> & {
 export const DEFAULT_HUNT_PROFILE: Readonly<TrainerProfile> = { version: 'BD', tid: 12345, sid: 54321 };
 export const HUNT_VERSION_LABELS: Record<TrainerProfile['version'], string> = { BD: '晶灿钻石', SP: '明亮珍珠' };
 export const MAX_HUNT_TRAINER_ID = 65535;
-export const HUNT_PROFILE_ERROR = '请选择有效游戏版本，表 ID 和里 ID 须为 0–65535 的整数。';
+export const HUNT_PROFILE_ERROR = '请选择有效的游戏版本；TID 与 SID 须为 0 至 65535 的整数。';
 
 /** SPEC-32: 检查档案的版本和两个 16 位 ID，超界或非整数均返回 false。 */
 export function validHuntProfile(profile: TrainerProfile): boolean {
@@ -31,8 +31,8 @@ export function normalizeHuntConfig(config: HuntConfigInput): HuntConfig {
 /** 预留量单位为 RNG 帧，返回过场边界说明。 */
 export function huntTransitionHint(reserve: number): string {
   // SPEC-02: 高速过帧先逼近预留边界，进到边界内才切过场，避免过头。正好等于预留时也过场。
-  if (reserve === 0) return '填 0 就不过场，按普通过帧处理。';
-  return `离目标不超过 ${fmtInt(reserve)} 帧就过场；更远时先用过帧脚本推到这个范围，校正后再过场。`;
+  if (reserve === 0) return '设为 0 时不过场，按普通过帧处理。';
+  return `距目标 ${fmtInt(reserve)} 帧以内即过场；更远时先以过帧脚本推进至此范围，校正后再过场。`;
 }
 
 export const STARTER_DELAY_LIMIT = 78;
@@ -91,5 +91,5 @@ export function huntShinyThreshold(config: HuntConfig, starter: boolean): number
 }
 
 export function shinyThresholdText(seconds: number): string {
-  return seconds === 0 ? '自动 OCR 判闪已关闭' : `${seconds.toFixed(2)} 秒`;
+  return seconds === 0 ? '自动判闪已关闭' : `${seconds.toFixed(2)} 秒`;
 }

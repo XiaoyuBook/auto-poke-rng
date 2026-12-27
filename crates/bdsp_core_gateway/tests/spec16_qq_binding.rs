@@ -277,7 +277,7 @@ fn credentials_start_a_real_listener() {
         not_configured["error"]
             .as_str()
             .unwrap()
-            .contains("AppID 和 AppSecret")
+            .contains("AppID 与 AppSecret")
     );
 }
 

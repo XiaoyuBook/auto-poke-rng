@@ -15,7 +15,7 @@ const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 const MOVE = 460;
 /** 高度变化期间裁掉多出的内容。四周留一点余量，标题先于高度移动时不会被切掉。 */
 const clip = { overflow: 'clip', overflowClipMargin: '3px', borderRadius: '14px' };
-/** 一步在滚动区里露出多少像素才算玩家正看着它（要高过固定的页首）。 */
+/** 一步在滚动区里露出多少像素才算玩家正看着它。 */
 const PEEK = 120;
 
 const part = (li: Element, name: string) => li.querySelector<HTMLElement>(name);
@@ -48,19 +48,18 @@ function ghostOf(content: HTMLElement, width: number) {
 /**
  * 流程的换步动画。`stage` 变化时，走完的一步收回成一行、标题缩回标签位置、连线流到下一步，下一步从那一行展开。
  * 只播放表现，不推迟也不改动真实状态：几个阶段连着到来时，从当前画面的位置接着走。
- * `--motion-scale` 为 0 或系统要求减少动效时直接到位，滚动跟随照常。
+ * `--motion-scale` 为 0 或系统要求减少动效时直接到位，滚动跟随照常。停机时详情弹窗随即关闭，这里不为停机另做动画。
  */
-export class FlowMotion extends Component<{ stage: string; current: number; stopped: boolean; children: ReactNode }> {
+export class FlowMotion extends Component<{ stage: string; current: number; children: ReactNode }> {
   private list = createRef<HTMLOListElement>();
   private running: Animation[] = [];
   /** 各步正在播放的高度动画，以及最近一次量到的自然高度。 */
   private growing = new Map<Element, Animation>();
   private targets: number[] = [];
   private ghosts: HTMLElement[] = [];
-  private watch?: ResizeObserver;
 
   private step(i: number) { return this.list.current?.children[i] as HTMLElement | undefined; }
-  private page() { return this.list.current?.closest('.live-page') ?? undefined; }
+  private page() { return this.list.current?.closest('.modal-b') ?? undefined; }
   private scale() {
     if (typeof document === 'undefined' || matchMedia('(prefers-reduced-motion: reduce)').matches) return 0;
     return Number(getComputedStyle(document.documentElement).getPropertyValue('--motion-scale')) || 0;
@@ -78,25 +77,12 @@ export class FlowMotion extends Component<{ stage: string; current: number; stop
   private finish() {
     const batch = [...this.running];
     void Promise.allSettled(batch.map((a) => a.finished)).then(() => {
-      if (this.running.length !== batch.length || this.running.some((a, i) => a !== batch[i])) return;
-      this.settle();
-      this.follow();
+      if (this.running.length === batch.length && this.running.every((a, i) => a === batch[i])) this.settle();
     });
   }
-  /** 停机候选是另行读取的，读到后报告变高，再对齐一次。 */
-  private follow() {
-    this.watch?.disconnect();
-    const now = this.step(this.props.current);
-    if (!now || !this.props.stopped || typeof ResizeObserver === 'undefined') return;
-    this.watch = new ResizeObserver(() => now.scrollIntoView({ block: 'nearest' }));
-    this.watch.observe(now);
-  }
 
-  componentDidMount() {
-    this.step(this.props.current)?.scrollIntoView({ block: 'nearest' });
-    this.follow();
-  }
-  componentWillUnmount() { this.watch?.disconnect(); this.settle(); }
+  componentDidMount() { this.step(this.props.current)?.scrollIntoView({ block: 'nearest' }); }
+  componentWillUnmount() { this.settle(); }
 
   getSnapshotBeforeUpdate(prev: FlowMotion['props']): Snapshot | null {
     const list = this.list.current;
@@ -104,10 +90,8 @@ export class FlowMotion extends Component<{ stage: string; current: number; stop
     // 同一阶段里内容也会变高变矮（首份倒计时、锁定目标），只记当前高度。
     if (prev.stage === this.props.stage) return { heights: this.heights() };
     const page = this.page()?.getBoundingClientRect(), was = this.step(prev.current)?.getBoundingClientRect();
-    // 玩家正看着当前一步时才跟到下一步，翻去看前几轮时不打断。停机总要带到报告处。
-    // 同一步里换阶段不动滚动位置。
-    const moved = prev.current !== this.props.current || prev.stopped !== this.props.stopped;
-    const watching = moved && (this.props.stopped || !was || !page || (was.bottom > page.top + PEEK && was.top < page.bottom - PEEK));
+    // 玩家正看着当前一步时才跟到下一步，翻去看前几轮时不打断。同一步里换阶段不动滚动位置。
+    const watching = prev.current !== this.props.current && (!was || !page || (was.bottom > page.top + PEEK && was.top < page.bottom - PEEK));
     // 同一步换阶段时 React 会复用节点改写内容，影子要赶在改写之前留好。
     const shots = [...list.children].map((li) => { const shot = shoot(li); return { ...shot, ghost: shot.content && ghostOf(shot.content, shot.body.width) }; });
     return { shots, watching };
@@ -118,13 +102,12 @@ export class FlowMotion extends Component<{ stage: string; current: number; stop
     if (!list || !snap) return;
     if (!snap.shots) { this.resize(snap.heights!); return; }
     const { shots } = snap;
-    this.watch?.disconnect();
     this.settle();
     const page = this.page();
     const scrolled = page?.scrollTop ?? 0;
     if (snap.watching) this.step(this.props.current)?.scrollIntoView({ block: 'nearest' });
     const k = this.scale();
-    if (!(k > 0) || typeof list.animate !== 'function') { this.follow(); return; }
+    if (!(k > 0) || typeof list.animate !== 'function') return;
 
     const steps = [...list.children] as HTMLElement[];
     const now = steps.map(shoot);
@@ -167,7 +150,7 @@ export class FlowMotion extends Component<{ stage: string; current: number; stop
       }
       // 新展开的内容按从上到下的顺序出现；标题先到位。
       if (to.content) {
-        const items = to.content.querySelectorAll('.now-t > :not(h2), .now .big, .now > :not(.now-h), .report-ic, .report-m, .report-h p, .report > :not(.report-h)');
+        const items = to.content.querySelectorAll('.now-t > :not(h2), .step-now > :not(.now-h)');
         items.forEach((el, n) => play(el, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 320, 140 + Math.min(n, 7) * 45));
         // 同一步里换阶段，新旧内容在同一位置：等旧的淡得差不多，整块再出现，随后才到的计数也包在里面。
         if (ghost && from.title?.size === to.title?.size) play(to.content, [{ opacity: 0 }, { opacity: 1 }], 260, 130);
@@ -183,11 +166,6 @@ export class FlowMotion extends Component<{ stage: string; current: number; stop
         if (time) play(time, [{ opacity: 0 }, { opacity: 1 }], 260, 420);
         play(li, [{ backgroundSize: '100% 0%' }, { backgroundSize: '100% 100%' }], 300, 160, '::after');
         if (steps[i + 1]) play(steps[i + 1], [{ backgroundSize: '100% 0%' }, { backgroundSize: '100% 100%' }], 120, 420, '::before');
-      } else if (this.props.stopped && i === this.props.current && (li.classList.contains('warn') || li.classList.contains('good'))) {
-        // 出闪、反查保护、取名完成：一道光扫过报告，节点亮一下。
-        play(body, [{ transform: 'translateX(-110%)', opacity: 1 }, { transform: 'translateX(110%)', opacity: 1 }], 1100, 260, '::after');
-        const glow = li.classList.contains('good') ? '50, 209, 88' : '242, 193, 78';
-        play(dot, [{ boxShadow: `0 0 0 0 rgba(${glow}, 0.7)` }, { boxShadow: `0 0 0 16px rgba(${glow}, 0)` }], 900, 200);
       } else if (to.value && !from.value) {
         const value = part(li, '.step-v');
         if (value) play(value, [{ opacity: 0 }, { opacity: 1 }], 260, 160);
@@ -198,7 +176,7 @@ export class FlowMotion extends Component<{ stage: string; current: number; stop
 
   /**
    * 同一阶段内内容变高变矮时从当前高度平滑过去，下面的步骤不跳。进入等待触发后首份倒计时紧跟着到，
-   * 展开动画还没播完，要把它的终点改到新高度。停机后的高度变化交给 `follow` 对齐。
+   * 展开动画还没播完，要把它的终点改到新高度。
    */
   private resize(before: number[]) {
     const steps = [...this.list.current!.children] as HTMLElement[];
@@ -206,7 +184,7 @@ export class FlowMotion extends Component<{ stage: string; current: number; stop
     const last = this.targets.length === after.length ? this.targets : before;
     this.targets = after;
     const k = this.scale();
-    if (this.props.stopped || !(k > 0) || typeof this.list.current!.animate !== 'function') return;
+    if (!(k > 0) || typeof this.list.current!.animate !== 'function') return;
     let added = false;
     steps.forEach((li, i) => {
       if (Math.abs(after[i] - last[i]) <= 4) return;

@@ -4,7 +4,7 @@
 
 ## 宿主接线
 
-1. 实现 `ToastSink` 及 `SecretCipher`。宿主可以在保存设置时用 `ProtectedAppSecret::protect` 获得密文，并在重新加载时用 `ProtectedAppSecret::from_ciphertext` 恢复配置。勾选「记住密钥」时由宿主保存 `ciphertext()`，会话凭据仅需在内存中保留。`MemorySecretCipher` 是测试桩，其句柄随实例销毁而失效。
+1. 实现 `ToastSink` 及 `SecretCipher`。宿主可以在保存设置时用 `ProtectedAppSecret::protect` 获得密文，并在重新加载时用 `ProtectedAppSecret::from_ciphertext` 恢复配置。打开「记住 AppSecret」时由宿主保存 `ciphertext()`，会话凭据仅需在内存中保留。`MemorySecretCipher` 是测试桩，其句柄随实例销毁而失效。
 2. 启用 QQ 时构造 `QqClient`，为每个勾选的接收方填写对应 OpenID。生产默认鉴权根地址为 `https://bots.qq.com`，消息根地址为 `https://api.sgroup.qq.com`。端点覆盖适用于可信部署或本地回环测试，客户端为根地址追加协议路径。TLS 使用 `rustls` 和 `ring`，通过 WebPKI 根证书验证服务器。
 3. 按应用生命周期持有 `NotificationDispatcher`。提交终态后，把 `TerminalEvent` 和已有的 `Option<NotificationImage>` 交给 `dispatch`。图片可以使用共享 `Arc<[u8]>` 包装。宿主如需在没有缓存帧时附上 Logo，应传入已有的 Logo 字节。
 4. `DispatchOutcome::Queued` 表示已入队。可以丢弃收据，或在后台等待报告。`Duplicate` 表示当前派发器已接受该 `run_id`，包括此前的发送失败。队列默认等待至多 20 项，满时立即返回 `QueueFull`。派发器销毁时，已入队工作继续异步处理，进程退出前的等待策略由宿主决定。

@@ -53,7 +53,7 @@ interface Backend {
 
 **停机报告 `StopReport`** 包含 `runId`、`round`、`phase`（停在哪个阶段）、`code`（原因类型）、`title`/`detail`（中文说明）、`evidence[]`、`candidateIds[]` 和 `suggestions[]`。
 
-- `evidence[].compare = { measured, threshold, unit, higherMeans }`：前端据此画出对比条，例如「判闪间隔 4.71 秒，阈值 5 秒，超过阈值判为出闪」。
+- `evidence[].compare = { measured, threshold, unit, higherMeans }`：前端据此画出对比条，两端写明测得值与阈值，`higherMeans` 接在阈值后面，例如「阈值 5 秒，达到即视为疑似闪光」。
 - `deviceLost` 在任意页面打开停机提示，准备阶段第 0 轮也适用。提示展示 `detail` 原文中的故障和 HOME 清理信息，以及 `controllerNeutral` 回执（SPEC-06）。第 0 轮和出闪录像期间的同代视频硬故障同样提供 `inputsStopped` 和保护回执。录像中断时先松开截图键，完成保护后报告实际输入停止状态。仅写出串口时为 `unconfirmed`，保护归中失败时为 `failed`，重连及通知保留同一停机原因。
 - `candidateIds`：与停机相关的候选。以反查保护为例，这里放唯一匹配的那个星闪或方闪个体。
 - 前端用 `records.candidates { runId, round, offset, limit }` 取本轮候选快照，并按 id 定位高亮。用 `logs.query { runId, round }` 取**只属于本轮**的日志。后端需要保存每轮的候选快照，至少保留到对应记录被删除。
@@ -99,7 +99,7 @@ Adv 轴按开始等待、触发、目标三处读数定位。若两段都非空�
 - `status`：`ok`、`missing` 或 `warn`。`why` 写给玩家看，说明为什么需要这一项。
 - `fix`：补齐动作，例如 `pickScript { slot }`、`connectVideo`、`editSeedConfig`、`openOcr`、`enterSeed`。前端会据此显示「补齐」按钮，并就地打开对应的选择器或面板。
 
-前端以必需且缺失的项判断能否启动；只缺 1 项时显示「还差 1 项：xxx」。
+前端以必需且缺失的项判断能否启动；启动检查写明缺几项，例如「尚缺 1 项：撞闪脚本」。
 
 开发样例根据设备连接、模板、脚本选择和目标池生成补齐动作，并用 `status: "warn"` 的非必需项提示「样例仅演示操作，实际检查以桌面端为准」。带请求编号的检查在响应和事件中回显请求编号、配置修订及传入的设备代次。脚本失效等网关错误通过测试夹具回放。下列配置校验、编译、启动准入和持久化约定适用于桌面端。详见[样例场景](./README.md#样例场景)。
 
@@ -114,7 +114,7 @@ Adv 轴按开始等待、触发、目标三处读数定位。若两段都非空�
 - 定点配置逐组校验上述数组的类型、长度、整数区间、上下界和选项。能力值、IV 和体型可以整项缺省或为 `null`。错误草稿在保存、预检、启动时返回 `CONFIG_INVALID`，原配置不变。磁盘配置损坏时提示先备份，单项 Delay 更新也不会改写文件。独立定点生成、保存预设时同时检查公共条件与每个附加组。
 - `characteristicIds` 非空时只按 PokeFinder 原始编号 0–29 筛选，`characteristics` 是兼容文字，不能扩大命中集合。编号为空或未提供时，按名称匹配，兼容前端既有八个旧译名。自动定点和托管匹配性格及个性时忽略首尾空白，独立表性格按原文比对，个性同自动定点。生效编号或名称无效时，读取或提交自动配置、生成独立表和读写预设均拒绝。已有预设中的公共条件或任一附加组损坏时，保存或删除其他方案也会保留原件。
 - 实际能力值按目标等级、努力值 0 和性格修正计算（与「个体值计算」一致）。前端用同一公式显示提示，但**是否命中以后端判断为准**。
-- `Candidate.matchedGroups`：候选命中的组序号（从 0 开始）。运行页和记录页据此标出「命中第 n 组」。
+- `Candidate.matchedGroups`：候选命中的组序号（从 0 开始）。运行页和记录页据此写明满足第几组条件。
 - `round.started.summary.frozen.target`（`RoundFrozen.target`）：本轮开始时冻结的目标。运行中修改条件只影响下一轮。
 - TID 目标池仍是多个 Display TID，不受影响。
 - `hunt.preflight` 与 `tid.preflight` 各项在 `status: "missing"` 时直接显示 `detail`，没有详情时显示 `why`，例如眼睛模板与识别区两边的像素数。`ok` 项不显示备用的失败原因。
@@ -124,7 +124,7 @@ Adv 轴按开始等待、触发、目标三处读数定位。若两段都非空�
 - Seed 配置、`advanced`、源像素矩形、搜图标签、独立定点查询及其档案、筛选组与预设项均为具名对象。`mode`、`kind` 及筛选枚举按接口值提交，不能用带同名键的对象代替。错误形状返回 `INVALID_PAYLOAD`。磁盘中的 Project_Xs `view` 和 `crop` 继续按原数组读取。
 - 自动定点、托管和 TID 的 `start` 必须是字符串，`loop` 必须是含 `kind` 的对象。位置数组无效。定点 `target` 为对象，`syncMode` 为 `off`、`sync` 或 `noSync`，`correction.onFail` 为 `nextRound` 或 `reseed`。Delay 策略与多候选策略以字符串表示，旧策略别名仍可读取。
 - `tid.saveConfig`、`tid.preflight`、`tid.start` 接受对象 `config`。已有 `tid.json` 时先按读取规则校验原件，顶层必须是对象，位置数组和重复的目标字段都无效。损坏时拒绝缓存草稿并提示备份后重配。可读的旧版文件仍兼容。已有文件时提交必须带齐 `targets`、`seedConfigId`、`range`、`delay`、`start`、`loop`、`scripts`。缺字段或类型错误返回 `CONFIG_INVALID`，原文件不变。首次建档沿用缺省值。显式传 `targets: []` 或 `scripts: {}` 可以保存，启动仍需通过业务预检（SPEC-22、SPEC-24）。页面启动只发 `tid.start`。接管、创建工作线程、核对取消及设备代数后才原子保存规范化草稿，返回 `{ runId }`。受理前失败保留原文件，受理后停止任务不回滚已保存的配置。自动定点、托管和 TID 均在实际提交前再次确认磁盘配置可读，接管时文件损坏则不发布准备事件。
-- `saves.get {}` 返回 BDSP 共享的玩家存档 `TrainerSaves { active, saves }`，文件不存在时返回默认的「存档 1 / BD / 12345 / 54321」。每个存档含可选 `layout { rod, bike, masterBall }`，方向取值为 `up`、`right`、`down`、`left`，`masterBall` 为 1–30 的整数，省略项沿用脚本默认值。`saves.save { saves }` 整表替换并返回规范化结果（名称和 ID 去首尾空白），每个存档都必须提供 `layout` 对象（可以是 `{}`）：1–20 个存档，ID 唯一且 1–40 字符，名称 1–20 字，版本为 `BD` 或 `SP`，`active` 须在列表中。存档内容不合规返回 `CONFIG_INVALID`，消息含「原配置未修改」，文件不变；载荷为数组、文字或数字时与其他命令一样返回 `INVALID_PAYLOAD`。同一时间只提交一次，前一次返回前编辑框保持只读。前端把当前存档复制进 `HuntConfig.profile` 再预检、保存和启动，`static.generate` 的 `query.profile` 也取当前存档（SPEC-32）。
+- `saves.get {}` 返回 BDSP 共享的玩家存档 `TrainerSaves { active, saves }`，文件不存在时返回默认的「存档 1 / BD / 12345 / 54321」。每个存档含可选 `layout { rod, bike, masterBall }`，方向取值为 `up`、`right`、`down`、`left`，`masterBall` 为 1–30 的整数，省略项沿用脚本默认值。`saves.save { saves }` 整表替换并返回规范化结果（名称和 ID 去首尾空白），每个存档都必须提供 `layout` 对象（可以是 `{}`）：1–20 个存档，ID 唯一且 1–40 字符，名称 1–20 字，版本为 `BD` 或 `SP`，`active` 须在列表中。存档内容不合规返回 `CONFIG_INVALID`，消息含「原有内容未作改动」，文件不变；载荷为数组、文字或数字时与其他命令一样返回 `INVALID_PAYLOAD`。同一时间只提交一次，前一次返回前编辑框保持只读。前端把当前存档复制进 `HuntConfig.profile` 再预检、保存和启动，`static.generate` 的 `query.profile` 也取当前存档（SPEC-32）。
 - `hunt.getConfig` 和 `hunt.saveConfig` 返回规范化的 `HuntConfig`。磁盘中的 `correction` 允许整体缺省，存在时必须带齐 `maxAdv`、`attempts`、`onFail`、`reseedAttempts`，否则拒绝读写，含单项 Delay 提交。普通 `shinyThresholdSec` 允许为 `0`，托管读 `starterShinyThresholdSec`。已有文件缺少现行托管字段或含退役 `starterDelay` 时拒绝读写，提示备份后重配（SPEC-9C）。
 - `hunt.saveConfig`、`hunt.preflight`、`hunt.start` 的 `config` 必须是对象。已有 `hunt.json` 时还必须带齐 `HuntConfig` 的必填字段（`target`、`seedConfigId`、`range`、`maxWait`、`start`、`loop`、`delay`、`scripts`、`starterAuto`、`shinyThresholdSec`、`escapeContinue`、`correction`、`transitionReserve`）。空对象、`null`、错误类型或缺字段的草稿返回 `CONFIG_INVALID`，消息含「已拒绝本次提交，原配置未修改」，两个文件和内存均不变。已有配置时，已提供的 profile 和 correction 必须带齐其内部字段；旧客户端可省略 `profile`、`autoRecordOnShiny`、`starterShinyThresholdSec`、`reverseWindow`、`syncMode`、`syncNature`，此时沿用已保存值。首次创建时缺省字段取默认值（SPEC-32、SPEC-9C）。
 - `correction.maxAdv` 以帧为单位，编辑范围为 0 到 1,000,000，`attempts` 和 `reseedAttempts` 分别为普通校正和重测次数，按原版可填 1 到 2,147,483,647。打开已有配置时输入框兼容原有的更高上限和零次数，失焦保留该值。过场校正固定两次，连续五次测种失败停机和普通校正失败后每轮仅补救一次分别由运行器控制（SPEC-03、05、10）。
@@ -149,9 +149,9 @@ Adv 轴按开始等待、触发、目标三处读数定位。若两段都非空�
 | `config.listSeed` | 返回完整列表。手动测种、定点、TID 选择器共用这一份 |
 | `SeedConfig` 新字段 | `onePkNpc`（1 PK NPC 校正）、`templateUrl`（已保存模板的原始像素缩略图）、`templateSize`、`locked[]`（不可编辑的字段：`template`/`npc`/`advanced`/`onePkNpc`）、`lockedReason`（显示给玩家的锁定原因）。锁定字段**也要返回实际值**，前端以只读方式展示 |
 | `config.saveSeed { config, mode, templateDraftId?, copyTemplateFrom? }` | `create`：`config.id` 是新文件名，已存在时报错，前端会提示玩家改名；`update`：覆盖同名文件。后端忽略 `locked` 中的字段。模板优先级：`templateDraftId` ＞ `copyTemplateFrom`（新建时复制起点配置的模板）＞ 原有模板。返回保存后的配置，前端会自动选中它 |
-| `config.captureTemplate { configId, rect, frameId, sourceId }` | 从对应来源的原始帧截取 `rect`（源像素），返回 `TemplateDraft { draftId, frameId, sourceId, rect, url }`。提交 `config.saveSeed` 后才更新保存的配置。帧已过期时，提示「换最新帧」 |
+| `config.captureTemplate { configId, rect, frameId, sourceId }` | 从对应来源的原始帧截取 `rect`（源像素），返回 `TemplateDraft { draftId, frameId, sourceId, rect, url }`。提交 `config.saveSeed` 后才更新保存的配置。帧已过期时，提示在当前画面重新框选 |
 | `config.previewRoi` | `{ configId, roi, threshold, templateDraftId? }`：编辑期临时套用草稿（不落盘），按草稿推送一次 overlay 后再返回，之后持续按草稿出分。前端据此区分新旧草稿的结果；`{ clear: true }`：结束编辑或取消，恢复当前生效配置。暂时收起编辑弹窗用 `{ clear: true, keepDrafts: true }`，仅撤下预览，保留待保存的模板 |
-| overlay | `matchScore`（**没有有效分数时省略**，不要发 0。前端会显示「待匹配」）、`threshold`（实际使用的阈值）、`matchAt`、`matchRoi`、`matchConfigId`、`matchPreview`（是否来自草稿）、`matchReason`（没有分数的原因，例如「ROI 比模板小」）。分数确实为 0 时照常发送 0 |
+| overlay | `matchScore`（**没有有效分数时省略**，不要发 0。前端会显示「待匹配」）、`threshold`（实际使用的阈值）、`matchAt`、`matchRoi`、`matchConfigId`、`matchPreview`（是否来自草稿）、`matchReason`（没有分数的原因，例如「模板大于搜索范围」）。分数确实为 0 时照常发送 0 |
 
 御三家专用配置返回 `locked: ['npc','advanced','onePkNpc']`，可标定眼睛模板、ROI 和匹配阈值。固定时序参数在采集时临时套用，不写回文件。
 

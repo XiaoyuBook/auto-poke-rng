@@ -19,21 +19,21 @@ export interface LabelMethod {
 export const OCR_METHOD = 107;
 
 export const LABEL_METHODS: LabelMethod[] = [
-  { id: 1, name: '平方差（归一化）', hint: '伊机控默认方法，适合大部分固定图标与文字框。', supported: true, score: '越像越接近 100' },
-  { id: 5, name: '相关系数（归一化）', hint: '对亮度整体变化更稳，适合画面明暗会变化的场景。', supported: true, score: '越像越接近 100' },
-  { id: 3, name: '互相关（归一化）', hint: '对亮色区域敏感，适合高亮图标。', supported: true, score: '越像越接近 100' },
-  { id: 0, name: '平方差', hint: '未归一化，分数随模板大小变化，一般不推荐。', supported: true, score: '依模板大小而定' },
-  { id: 2, name: '互相关', hint: '未归一化，一般不推荐。', supported: true, score: '依模板大小而定' },
-  { id: 4, name: '相关系数', hint: '未归一化，一般不推荐。', supported: true, score: '依模板大小而定' },
-  { id: 11, name: '边缘检测 XY', hint: '先提取 Sobel 边缘再匹配，适合轮廓明显、颜色多变的目标。', supported: true, score: '越像越接近 100' },
+  { id: 1, name: '平方差（归一化）', hint: '伊机控的默认方法，适用于多数固定图标与文字框。', supported: true, score: '越像越接近 100' },
+  { id: 5, name: '相关系数（归一化）', hint: '不受整体明暗影响，适用于亮度不定的画面。', supported: true, score: '越像越接近 100' },
+  { id: 3, name: '互相关（归一化）', hint: '对亮色区域敏感，适用于高亮图标。', supported: true, score: '越像越接近 100' },
+  { id: 0, name: '平方差', hint: '未作归一化，分数随模板大小而变，通常不建议使用。', supported: true, score: '依模板大小而定' },
+  { id: 2, name: '互相关', hint: '未作归一化，通常不建议使用。', supported: true, score: '依模板大小而定' },
+  { id: 4, name: '相关系数', hint: '未作归一化，通常不建议使用。', supported: true, score: '依模板大小而定' },
+  { id: 11, name: '边缘检测 XY', hint: '先提取 Sobel 边缘再匹配，适用于轮廓分明而颜色多变的目标。', supported: true, score: '越像越接近 100' },
   { id: 12, name: '边缘检测 Laplacian', hint: '先提取拉普拉斯边缘再匹配。', supported: true, score: '越像越接近 100' },
-  { id: OCR_METHOD, name: '文字识别', hint: '识别目标区域内的文字，按与期望文字的相似度乘以识别置信度打分。', supported: true, score: '完全一致且置信度高时接近 100' },
-  { id: 6, name: '严格匹配', hint: '扩展模式方法，兼容模式下始终返回 0。', supported: false, score: '—' },
-  { id: 7, name: '随机严格匹配', hint: '扩展模式方法，兼容模式下始终返回 0。', supported: false, score: '—' },
-  { id: 8, name: '透明度差异', hint: '扩展模式方法，兼容模式下始终返回 0。', supported: false, score: '—' },
-  { id: 9, name: '相似匹配', hint: '扩展模式方法，兼容模式下始终返回 0。', supported: false, score: '—' },
-  { id: 13, name: '边缘检测 Canny', hint: '扩展模式方法，兼容模式下始终返回 0。', supported: false, score: '—' },
-  { id: 14, name: '保留方法 14', hint: '兼容旧标签的编号，始终返回 0。', supported: false, score: '—' },
+  { id: OCR_METHOD, name: '文字识别', hint: '识别区域内的文字，以其与期望文字的相似度乘以识别置信度计分。', supported: true, score: '完全一致且置信度高时接近 100' },
+  { id: 6, name: '严格匹配', hint: '仅扩展模式可用，兼容模式下恒为 0。', supported: false, score: '—' },
+  { id: 7, name: '随机严格匹配', hint: '仅扩展模式可用，兼容模式下恒为 0。', supported: false, score: '—' },
+  { id: 8, name: '透明度差异', hint: '仅扩展模式可用，兼容模式下恒为 0。', supported: false, score: '—' },
+  { id: 9, name: '相似匹配', hint: '仅扩展模式可用，兼容模式下恒为 0。', supported: false, score: '—' },
+  { id: 13, name: '边缘检测 Canny', hint: '仅扩展模式可用，兼容模式下恒为 0。', supported: false, score: '—' },
+  { id: 14, name: '保留方法 14', hint: '为兼容旧标签而保留的编号，恒为 0。', supported: false, score: '—' },
 ];
 
 export const methodInfo = (id: number) => LABEL_METHODS.find((m) => m.id === id);
@@ -43,11 +43,11 @@ const NAME_RE = /^[\p{L}\p{N}_]+$/u;
 
 export function nameProblem(name: string, others: string[] = []): string | null {
   const value = name.trim();
-  if (!value) return '请填写标签名。';
-  if (value !== name) return '标签名首尾不能有空格。';
-  if (!NAME_RE.test(value)) return '标签名只能包含文字、数字和下划线。';
-  if (value.length > 40) return '标签名不能超过 40 个字符。';
-  if (others.includes(value)) return `已存在名为「${value}」的标签。`;
+  if (!value) return '请填写标签名称。';
+  if (value !== name) return '标签名称首尾不能有空格。';
+  if (!NAME_RE.test(value)) return '标签名称只能包含文字、数字与下划线。';
+  if (value.length > 40) return '标签名称不得超过 40 个字符。';
+  if (others.includes(value)) return `名为「${value}」的标签已存在。`;
   return null;
 }
 
@@ -60,13 +60,13 @@ export function labelProblems(label: ImageLabel, opts: { hasTemplate: boolean; o
   const out: string[] = [];
   const name = nameProblem(label.name, opts.others);
   if (name) out.push(name);
-  if (!methodInfo(label.method)) out.push('未知的搜索方法。');
-  if (!hasArea(label.range)) out.push('请框选搜索范围。');
-  if (!hasArea(label.target)) out.push(label.method === OCR_METHOD ? '请框选文字区域。' : '请框选目标区域。');
-  else if (hasArea(label.range) && !contains(label.range, label.target)) out.push('目标区域必须位于搜索范围内。');
+  if (!methodInfo(label.method)) out.push('匹配方法无法识别。');
+  if (!hasArea(label.range)) out.push('请框出搜索范围。');
+  if (!hasArea(label.target)) out.push(label.method === OCR_METHOD ? '请框出文字区域。' : '请框出目标区域。');
+  else if (hasArea(label.range) && !contains(label.range, label.target)) out.push('目标区域须位于搜索范围之内。');
   if (label.method === OCR_METHOD) {
-    if (!label.text?.trim()) out.push('请填写期望识别的文字。');
-  } else if (!opts.hasTemplate) out.push('请从当前画面截取模板。');
+    if (!label.text?.trim()) out.push('请填写期望识别到的文字。');
+  } else if (!opts.hasTemplate) out.push('请自当前画面截取模板。');
   return out;
 }
 

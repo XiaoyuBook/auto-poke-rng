@@ -281,7 +281,7 @@ it('G5/F2：1280×720 静帧框选按静帧原图尺寸换算坐标', async () =
   try {
     const image = w.images.find(i => i.src === 'pinned:1')!;
     await act(async () => { image.onload!(new Event('load')); });
-    const fit = w.nodes.find(node => node.getAttribute('title') === '完整画面（双击画面）')!;
+    const fit = w.nodes.find(node => node.getAttribute('data-testid') === 'zoom-fit')!;
     await act(async () => w.dispatch(fit, 'click'));
     const stage = w.nodes.find(node => node.getAttribute('class')?.startsWith('stage '))!;
     await act(async () => w.dispatch(stage, 'pointerdown', { pointerId: 1, button: 0, clientX: 100, clientY: 100 }));
@@ -302,7 +302,7 @@ it('H3：拖动超出静帧边界时夹紧到 1280×720', async () => {
   try {
     const image = w.images.find(i => i.src === 'pinned:1')!;
     await act(async () => { image.onload!(new Event('load')); });
-    const fit = w.nodes.find(node => node.getAttribute('title') === '完整画面（双击画面）')!;
+    const fit = w.nodes.find(node => node.getAttribute('data-testid') === 'zoom-fit')!;
     await act(async () => w.dispatch(fit, 'click'));
     const stage = w.nodes.find(node => node.getAttribute('class')?.startsWith('stage '))!;
     await act(async () => w.dispatch(stage, 'pointerdown', { pointerId: 1, button: 0, clientX: 100, clientY: 100 }));
@@ -352,7 +352,7 @@ it('SPEC-15：框眼睛时可以直接拖范围框的边，画出范围外的眼
   const w = await workspace(async () => ({ ...snap(1), sourceWidth: 384, sourceHeight: 216 }));
   try {
     await act(async () => { w.images.find(i => i.src === 'pinned:1')!.onload!(new Event('load')); });
-    await act(async () => w.dispatch(w.nodes.find(node => node.getAttribute('title') === '完整画面（双击画面）')!, 'click'));
+    await act(async () => w.dispatch(w.nodes.find(node => node.getAttribute('data-testid') === 'zoom-fit')!, 'click'));
     const stage = w.nodes.find(node => node.getAttribute('class')?.startsWith('stage '))!;
     // 画布与源图同为 384×216，屏幕坐标即源像素。
     const drag = async (from: [number, number], to: [number, number]) => {
@@ -512,12 +512,12 @@ it.each(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '细条'])('SPEC-15�
   const w = await workspace(async () => ({ ...snap(1), sourceWidth: 384, sourceHeight: 216 }));
   try {
     await act(async () => { w.images.find(i => i.src === 'pinned:1')!.onload!(new Event('load')); });
-    await act(async () => w.dispatch(w.nodes.find(node => node.getAttribute('title') === '完整画面（双击画面）')!, 'click'));
+    await act(async () => w.dispatch(w.nodes.find(node => node.getAttribute('data-testid') === 'zoom-fit')!, 'click'));
     const stage = w.nodes.find(node => node.getAttribute('class')?.startsWith('stage '))!;
     if (input === '细条') {
       await act(async () => w.dispatch(stage, 'pointerdown', { pointerId: 1, button: 0, clientX: 300, clientY: 150 }));
       await act(async () => w.dispatch(stage, 'pointerup', { pointerId: 1, button: 0, clientX: 304, clientY: 150.4 }));
-      expect(getState().framing?.error).toContain('眼睛框太小');
+      expect(getState().framing?.error).toContain('选框过小');
     } else {
       for (const altKey of [false, true]) await act(async () => w.dispatch(stage, 'keydown', { key: input, altKey, preventDefault() {} }));
     }

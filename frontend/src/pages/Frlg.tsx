@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { FrlgEntry, FrlgOptions, FrlgPackageInfo, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgRunSupport, FrlgSettings } from '../contract/types';
+import { fileName } from '../lib/format';
 import { errorText } from '../lib/frames';
+import { frlgSay } from '../lib/frlg-words';
 import { api, frlgView, getState, setState, shallow, toast, useStore } from '../store';
 import { Spinner } from '../ui/icons';
+import { DeskPending } from '../ui/desk';
 import { NATURES, spName } from '../data/game';
 import { activeFrlgSave, frlgGameLabel } from '../lib/frlg-saves';
 import { NO_PROGRESS, readFrlg, sortShiny } from '../lib/frlg-progress';
@@ -154,21 +157,21 @@ export function runChecks(input: RunCheckInput): RunCheck[] {
   const { plan, pkg, entry, importing, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running } = input;
   const native = entry === 'native';
   const planCheck: RunCheck = !plan
-    ? { id: 'plan', label: '方案', status: 'missing', detail: '先搜索方案' }
+    ? { id: 'plan', label: '方案', status: 'missing', detail: '请先搜索方案' }
     : !plan.runSupport.canRun
-      ? { id: 'plan', label: '方案', status: 'missing', detail: plan.runSupport.reason ?? plan.route_support.summary }
-      : { id: 'plan', label: '方案', status: 'ok', detail: plan.initial_seed ? `Seed ${plan.initial_seed.seed} · 第 ${plan.initial_seed.advances} 帧` : '可以运行' };
+      ? { id: 'plan', label: '方案', status: 'missing', detail: frlgSay(plan.runSupport.reason ?? plan.route_support.summary) }
+      : { id: 'plan', label: '方案', status: 'ok', detail: plan.initial_seed ? `Seed ${plan.initial_seed.seed}，第 ${plan.initial_seed.advances} 帧` : '可以运行' };
   const entryName = entry === 'formal' ? '正式版' : '时间轴版';
   // 原生校准不用脚本包，识图库是否齐全由资格检查一并回答。
   const pkgCheck: RunCheck = native
-    ? importing ? { id: 'package', label: '识图库', status: 'pending', detail: '正在导入识图资源…' } : { id: 'package', label: '识图库', status: 'ok', detail: '用本机图像' }
+    ? importing ? { id: 'package', label: '识图库', status: 'pending', detail: '正在导入识图资源…' } : { id: 'package', label: '识图库', status: 'ok', detail: '采用本机图像' }
     : !pkg || pkg.problem
-    ? { id: 'package', label: '脚本包', status: 'missing', detail: pkg?.problem ?? '先填写并检查脚本包目录' }
+    ? { id: 'package', label: '脚本包', status: 'missing', detail: pkg?.problem ?? '请填写脚本包目录并加以检查' }
     : entry === 'formal' && !pkg.formal
       ? { id: 'package', label: '脚本包', status: 'missing', detail: '脚本包缺少正式版入口' }
       : entry === 'timeline' && !pkg.timeline
         ? { id: 'package', label: '脚本包', status: 'missing', detail: '脚本包缺少时间轴版入口' }
-        : { id: 'package', label: '脚本包', status: 'ok', detail: `${pkg.version ?? '未登记版本'} · ${entryName}` };
+        : { id: 'package', label: '脚本包', status: 'ok', detail: `${pkg.version ?? '未登记版本'}，${entryName}` };
   const matched = eligibility?.key === eligibilityKey
     && (eligibilitySeq === undefined || eligibility?.seq === eligibilitySeq);
   const upstreamOk = planCheck.status === 'ok' && pkgCheck.status === 'ok';
@@ -176,20 +179,20 @@ export function runChecks(input: RunCheckInput): RunCheck[] {
   const eligibilityCheck: RunCheck = eligibilityKey ? !matched
     ? { id: 'eligibility', label, status: 'pending', detail: native ? '正在检查本机识图库…' : '正在检查脚本包能否运行此方案…' }
     : eligibility?.reason
-      ? { id: 'eligibility', label, status: 'missing', at: native ? 'run' : undefined, detail: native ? eligibility.reason : `所选脚本包不能运行此方案：${eligibility.reason}` }
+      ? { id: 'eligibility', label, status: 'missing', at: native ? 'run' : undefined, detail: (native ? '' : '所选脚本包无法运行此方案：') + frlgSay(eligibility.reason) }
       : { id: 'eligibility', label, status: 'ok', detail: '可以运行' }
     : upstreamOk && !native
       ? { id: 'eligibility', label, status: 'ok', detail: '可以运行' }
-      : { id: 'eligibility', label, status: native && upstreamOk ? 'pending' : 'idle', detail: !native ? '搜到方案并检查脚本包后自动检查' : upstreamOk ? '正在检查本机识图库…' : '搜到方案后自动检查' };
+      : { id: 'eligibility', label, status: native && upstreamOk ? 'pending' : 'idle', detail: !native ? '取得方案并检查脚本包后自动检查' : upstreamOk ? '正在检查本机识图库…' : '取得方案后自动检查' };
   return [
     planCheck,
     pkgCheck,
     eligibilityCheck,
     devicesReady
       ? { id: 'devices', label: '视频源与伊机控', status: 'ok', detail: '已连接' }
-      : { id: 'devices', label: '视频源与伊机控', status: 'missing', detail: '先连接视频源和伊机控' },
+      : { id: 'devices', label: '视频源与伊机控', status: 'missing', detail: '请先连接视频源与伊机控' },
     running
-      ? { id: 'slot', label: '脚本槽', status: 'missing', detail: '已有脚本在运行' }
+      ? { id: 'slot', label: '脚本槽', status: 'missing', detail: '已有脚本正在运行' }
       : { id: 'slot', label: '脚本槽', status: 'ok', detail: '空闲' },
   ];
 }
@@ -209,7 +212,7 @@ export function serialSaver(send: (patch: FrlgSettings) => Promise<unknown>, onE
 }
 const saveSettings = serialSaver(
   (settings) => api().request('frlg.saveSettings', { settings }),
-  (error) => toast(`设置未保存：${errorText(error)}`, 'error', 6000),
+  (error) => toast(`设置保存失败：${errorText(error)}`, 'error', 6000),
 );
 
 /** 去掉对该方案无效的选项与未知字段，界面隐藏的旧值或磁盘扩展不随运行提交（FR-51）。 */
@@ -245,6 +248,7 @@ function FrlgForm({ session }: { session: number }) {
   const devices = useStore((s) => s.devices);
   const [options, setOptions] = useState<FrlgOptions | null>(null);
   const [loadError, setLoadError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const frlgSaves = useFrlgSaves();
   const save = activeFrlgSave(frlgSaves);
   // FR-75：离开页面再回来只恢复编辑内容和同连接的方案。包检与资格均重新发出。
@@ -326,7 +330,7 @@ function FrlgForm({ session }: { session: number }) {
       }
     }).catch((error: unknown) => { if (active) setLoadError(errorText(error)); });
     return () => { active = false; };
-  }, [connected]);
+  }, [connected, attempt]);
   // 离开本页时取消还在进行的搜索，后台不再白算。
   useEffect(() => () => { if (planningNow.current && current()) void api().request('frlg.cancelPlan', {}).catch(() => {}); }, []);
 
@@ -406,7 +410,7 @@ function FrlgForm({ session }: { session: number }) {
       const result = await api().request('frlg.plan', { request: submittedRequest(request) });
       if (revision.current === at) setPlan(result);
     } catch (error) {
-      if (revision.current === at) setPlanError(errorText(error));
+      if (revision.current === at) setPlanError(frlgSay(errorText(error)));
     } finally {
       setPlanning(false);
     }
@@ -466,7 +470,7 @@ function FrlgForm({ session }: { session: number }) {
   const exportDiagnostics = async () => {
     try {
       const { file } = await api().request('frlg.exportDiagnostics', {});
-      toast(`诊断已导出至日志目录，文件名 ${file}`, 'good', 6000);
+      toast(`诊断已导出至日志目录：${file}`, 'good', 6000);
       await api().request('logs.openFolder', {});
     } catch (error) { toast(errorText(error), 'error'); }
   };
@@ -499,9 +503,10 @@ function FrlgForm({ session }: { session: number }) {
       // 没能启动时，上次生成的工程路径仍然有效，继续显示。
       setState(() => ({ frlgRun: previous }));
       // 准备期间自己点的停止不当成出错。
-      setRunError({ text: errorText(error), tone: code === 'STOPPED' ? 'dim' : 'bad' });
+      const text = frlgSay(errorText(error));
+      setRunError({ text, tone: code === 'STOPPED' ? 'dim' : 'bad' });
       // FR-75：请求发出后离开了本页，原因没有地方写，改用全局提示。
-      if (!open.current && code !== 'STOPPED') toast(errorText(error), 'error', 6000);
+      if (!open.current && code !== 'STOPPED') toast(text, 'error', 6000);
       // 方案在后端已经过期或对不上：留着它只会每次都启动失败，清掉后主按钮就是重新搜索。
       if (code === 'PLAN_EXPIRED' || code === 'PLAN_STALE') setPlan(null);
     } finally {
@@ -514,32 +519,33 @@ function FrlgForm({ session }: { session: number }) {
 
   // FR-57：准备中切页返回，即使选项仍在加载或读取失败，也要保留可点击的停止入口。
   if (loadError || !options) return (
-    <div className="page frlg">
-      {loadError ? <div className="callout warn" role="alert">读取火红叶绿选项失败：{loadError}</div> : <div className="row dim"><Spinner />读取选项…</div>}
-      {(running || starting) && (
-        <div className="row wrap">
-          <button className="btn danger lg" data-testid="frlg-stop" disabled={stopping} onClick={stop}>{stopping ? <><Spinner />正在停止…</> : '停止'}</button>
-          {starting && <span className="dim">正在准备，停止后不会启动。</span>}
-        </div>
-      )}
+    <>
+      <DeskPending title="一键乱数" what="火红叶绿选项" error={loadError} onRetry={() => { setLoadError(''); setAttempt((value) => value + 1); }}>
+        {(running || starting) && (
+          <>
+            {starting && <span className="dim">正在准备，此时停止则不会启动。</span>}
+            <button className="btn danger lg" data-testid="frlg-stop" disabled={stopping} onClick={stop}>{stopping ? <><Spinner />正在停止…</> : '停止'}</button>
+          </>
+        )}
+      </DeskPending>
       {log}
-    </div>
+    </>
   );
 
   const idOf = (name: string) => Math.max(0, options.species.indexOf(name));
   // 搜索要等当前存档写入请求，否则会按旧的游戏或 ID 计算。
   const noSeed = !!request.directMode && !request.directSeed?.trim();
-  const searchBlocked = !request.pokemon ? '先选择目标' : !saveSynced ? '正在读取存档' : noSeed ? '先填初始 Seed' : '';
+  const searchBlocked = !request.pokemon ? '请先选择目标' : !saveSynced ? '正在读取存档…' : noSeed ? '请先填写初始 Seed' : '';
   const checks = runChecks({ plan, pkg, entry, importing, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running });
   const waiting = checks.find((check) => check.status === 'missing' || check.status === 'pending');
   const target = plan?.target?.pid ? plan.target : undefined;
 
-  // 三句话：目标与条件、方案、怎么运行。只有出问题的半句标橙。
+  // 三句话：目标与条件、方案、运行方式。只有出问题的半句标橙。
   const conds = request.directMode ? [] : frlgFilterParts(request, natureZh, options.abilityZh);
   const targetSay: Word[] = [targetPlace(options, request), ...conds.flatMap((c, i): Word[] => [i ? '、' : '，',
     c.k === 'shiny' && request.shiny !== 'Any' ? { text: c.text, tone: 'gold' } : c.k === 'iv' || c.k === 'hiddenType' ? `${c.label} ${c.text}` : c.text])];
-  const planSay = planning ? [request.directMode ? '正在生成方案' : '正在搜索方案'] : plan ? [...planWords(plan.initial_seed.seed, plan.initial_seed.advances), ...(plan.runSupport.canRun ? [] : ['，', { text: '不能自动运行', tone: 'no' as const }])] : rangeWords(request);
-  const pkgSay: Word[] = native ? [] : pkg?.problem ? [{ text: '脚本包不能用', tone: 'no' }, '，'] : pkg ? [] : packageDir.trim() ? ['正在检查脚本包，'] : [{ text: '还没选脚本包', tone: 'no' }, '，'];
+  const planSay = planning ? [request.directMode ? '正在生成方案' : '正在搜索方案'] : plan ? [...planWords(plan.initial_seed.seed, plan.initial_seed.advances), ...(plan.runSupport.canRun ? [] : ['，', { text: '无法自动运行', tone: 'no' as const }])] : rangeWords(request);
+  const pkgSay: Word[] = native ? [] : pkg?.problem ? [{ text: '脚本包不可用', tone: 'no' }, '，'] : pkg ? [] : packageDir.trim() ? ['正在检查脚本包，'] : [{ text: '尚未选择脚本包', tone: 'no' }, '，'];
   const says = [
     { id: request.directMode ? 'species' as const : 'conds' as const, words: targetSay },
     { id: 'plan' as const, words: planSay, testId: plan && !planning ? 'frlg-result' : undefined },
@@ -552,8 +558,8 @@ function FrlgForm({ session }: { session: number }) {
     : planning ? { kind: 'cancel', label: request.directMode ? '取消' : '取消搜索', go: cancel }
     : !plan ? { kind: 'search', label: request.directMode ? '生成方案' : '搜索方案', off: !!searchBlocked, why: searchBlocked, go: () => void search() }
     : { kind: 'start', label: '开始', off: !!blocker, why: blocker, go: () => void start() };
-  const note: FrlgNote | null = starting ? { text: `${(launched?.entry ?? entry) === 'native' ? '正在准备校准' : '正在生成工程'}，停止后不会启动。`, tone: 'dim', busy: true, id: 'frlg-live' }
-    : running ? { text: `另一个脚本正在运行${script.file ? `：${script.file}` : ''}，停下以后才能开始。`, tone: 'dim', id: 'frlg-live' }
+  const note: FrlgNote | null = starting ? { text: `${(launched?.entry ?? entry) === 'native' ? '正在准备校准' : '正在生成工程'}，此时停止则不会启动。`, tone: 'dim', busy: true, id: 'frlg-live' }
+    : running ? { text: `另有脚本${script.file ? `「${fileName(script.file)}」` : ''}正在运行，停止后方可开始。`, tone: 'dim', id: 'frlg-live' }
     : planning ? null
     // 现在不能开始的原因排在上次为什么没启动之前，它才说得清按钮为什么点不动。
     : plan && waiting ? checkNote(waiting, { topic: setTopic, device: devices.video.status === 'connected' ? 'easycon' : 'video', searchOnly: japanese(request.game) })
@@ -561,7 +567,7 @@ function FrlgForm({ session }: { session: number }) {
     : planError ? { text: planError, tone: 'bad' }
     : searchBlocked ? { text: searchBlocked, tone: 'dim', fix: noSeed ? () => setTopic('plan') : undefined }
     // 别处启动的火叶流程出错时，本窗口没有结果页可看，写在这里。
-    : flowError && !launched ? { text: flowError.message, tone: 'bad', detail: `${flowError.file}:${flowError.line}` } : null;
+    : flowError && !launched ? { text: frlgSay(flowError.message), tone: 'bad', detail: `${flowError.file}:${flowError.line}` } : null;
 
   // 跑着和跑完时显示启动那一刻的目标；别处启动的运行不知道目标。
   const live = view === 'running' || view === 'ended';
@@ -571,7 +577,7 @@ function FrlgForm({ session }: { session: number }) {
   return (
     <>
       <FrlgStage
-        view={view} species={live ? (shownRun ? idOf(shownRun.pokemonKey) : 0) : idOf(request.pokemon)} name={request.pokemon ? zhSpecies(request.pokemon) : '还没选目标'}
+        view={view} species={live ? (shownRun ? idOf(shownRun.pokemonKey) : 0) : idOf(request.pokemon)} name={request.pokemon ? zhSpecies(request.pokemon) : '尚未选择目标'}
         wantShiny={!request.directMode && request.shiny !== 'Any'} topic={topic} setTopic={setTopic} says={says} act={act} note={note}
         run={shownRun} error={flowError} progress={progress} natureZh={natureZh} dexName={(dex) => zhSpecies(options.species[dex] ?? '') || spName(dex)}
         stopping={stopping} stop={stop} close={close} again={plan && !blocker ? () => void start() : null}

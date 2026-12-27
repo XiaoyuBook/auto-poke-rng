@@ -980,8 +980,8 @@ fn tid_preparation_keeps_video_and_neutral_failures_in_the_round_zero_report() {
     let detail = report["detail"].as_str().unwrap();
     assert_eq!(report["round"], 0);
     assert_eq!(report["code"], "deviceLost");
-    assert!(detail.starts_with("视频采集硬故障：连续 5 秒无新帧"));
-    assert!(detail.contains("返回 Switch 桌面失败"), "{report}");
+    assert!(detail.starts_with("视频采集故障：连续 5 秒无新帧"));
+    assert!(detail.contains("未能返回 Switch 主页"), "{report}");
     assert_eq!(report["controllerNeutral"]["status"], "failed");
     assert_eq!(report["controllerNeutral"]["errorCode"], "neutral_failed");
     assert_eq!(report["inputsStopped"], true);
@@ -1003,7 +1003,7 @@ fn tid_countdown_blocks_naming_after_sustained_video_outage() {
         stop["report"]["detail"]
             .as_str()
             .unwrap()
-            .starts_with("视频采集硬故障：连续 5 秒无新帧")
+            .starts_with("视频采集故障：连续 5 秒无新帧")
     );
     let fence = fixture.observations.lock().unwrap().writes_at_search[0];
     let writes = fixture.transport.writes();

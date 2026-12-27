@@ -1,11 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
-import type { Candidate, RecordScope, ReverseEvidence, RoundSummary, SearchSnapshot, StopReport, TimelineItem } from '../contract/types';
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import type { Candidate, Phase, RecordScope, ReverseEvidence, RoundSummary, SearchSnapshot, StopReport, TaskKind, TimelineItem } from '../contract/types';
 import { api, getState, openLog, toast, useStore } from '../store';
 import { I } from '../ui/icons';
-import { IvCell, Seed, Seg, Shiny, Sprite, TargetTint } from '../ui/common';
+import { IvCell, Modal, Seed, Seg, Shiny, TargetTint, useNow } from '../ui/common';
+import { Blank, Desk, DeskSide, FindBox, GoStatus, Pager } from '../ui/desk';
+import { TargetTile } from '../ui/handoff';
 import { ControllerNeutralInfo, Timeline, phaseName } from '../ui/run';
-import { OUTCOME } from '../ui/RunFlow';
-import { fmtClock, fmtInt } from '../lib/format';
+import { endStep, HUNT_FLOW, outcomeOf, STARTER_FLOW, TID_FLOW } from '../ui/RunFlow';
+import { Specimen } from '../ui/Specimen';
+import { ViewTabs } from '../ui/stage';
+import { Mark } from '../ui/Target';
+import { ABILITY_TEXT, GENDER_TEXT } from '../lib/target';
+import { fmtClock, fmtElapsed, fmtInt } from '../lib/format';
 import { errorText } from '../lib/frames';
 import { spName } from '../data/game';
 import './records.css';
@@ -13,8 +19,15 @@ import './records.css';
 const PER_PAGE = 100;
 
 type RoundKey = Pick<RoundSummary, 'runId' | 'round'>;
-const SNAPSHOT_LABELS = { initial: '首次搜索', refilter: '重新筛选', reseed: '换 Seed', legacy: '本轮候选' };
-const REVERSE_LABELS = { none: '无匹配', unique: '唯一匹配', multiple: '多重匹配' };
+/** 一轮的两个视图：结果与经过，或候选表。自动 TID 没有候选。 */
+type View = 'sum' | 'cands';
+const SNAPSHOT_LABELS = { initial: '首次搜索', refilter: '重新筛选', reseed: '更换 Seed 后', legacy: '本轮候选' };
+const REVERSE_LABELS = { none: '反查无匹配', unique: '反查唯一匹配', multiple: '反查多重匹配' };
+const KIND_LABELS: Record<TaskKind, string> = { hunt: '定点乱数', starter: '御三家', tid: 'TID 乱数' };
+/** 如常结束的结果，不列入「需关注」。 */
+const USUAL: ReadonlySet<string> = new Set(['notShiny', 'running', 'named']);
+
+const titleOf = ({ kind, frozen }: RoundSummary) => (kind === 'tid' || !frozen.species ? KIND_LABELS[kind] : spName(frozen.species));
 
 // SPEC-19：反查和锁定行可能同 Adv。有快照时用行号，旧轮次和缺省行号兼容候选 ID。
 function recordRowKey(row: Candidate, snapshotId?: string) {
@@ -23,13 +36,14 @@ function recordRowKey(row: Candidate, snapshotId?: string) {
 
 export function RecordsPage() {
   const nav = useStore((s) => s.nav);
-  const { runId, round, candidate, snapshotId } = nav.params ?? {};
+  const { runId, round, candidate, snapshotId, view } = nav.params ?? {};
   return <RecordsView key={nav.seq} initialRun={typeof runId === 'string' ? runId : undefined}
-    initialRound={typeof round === 'number' ? round : undefined} initialSnapshot={typeof snapshotId === 'string' ? snapshotId : undefined} initialCandidate={typeof candidate === 'string' ? candidate : undefined} />;
+    initialRound={typeof round === 'number' ? round : undefined} initialSnapshot={typeof snapshotId === 'string' ? snapshotId : undefined}
+    initialCandidate={typeof candidate === 'string' ? candidate : undefined} initialView={view === 'cands' || typeof candidate === 'string' ? 'cands' : 'sum'} />;
 }
 
-function RecordsView({ initialRun, initialRound, initialCandidate, initialSnapshot }: { initialRun?: string; initialRound?: number; initialCandidate?: string; initialSnapshot?: string }) {
-  const task = useStore((s) => s.task, (a, b) => a?.status === b?.status && a?.summary === b?.summary && a?.locked === b?.locked && a?.searchSnapshot === b?.searchSnapshot);
+function RecordsView({ initialRun, initialRound, initialCandidate, initialSnapshot, initialView }: { initialRun?: string; initialRound?: number; initialCandidate?: string; initialSnapshot?: string; initialView: View }) {
+  const task = useStore((s) => s.task, (a, b) => a?.status === b?.status && a?.summary === b?.summary && a?.locked === b?.locked && a?.searchSnapshot === b?.searchSnapshot && a?.phase === b?.phase);
   const connected = useStore((s) => s.connected);
   const hasStoppedTidRows = useStore((s) => s.task?.kind === 'tid' && s.task.status === 'stopped' && s.task.tidMatches !== undefined);
   const recordsRevision = useStore((s) => s.recordsRevision);
@@ -39,19 +53,22 @@ function RecordsView({ initialRun, initialRound, initialCandidate, initialSnapsh
   const [picked, setPicked] = useState<RoundKey | undefined>(
     initialRun !== undefined && initialRound !== undefined ? { runId: initialRun, round: initialRound } : undefined,
   );
+  // 换一轮时视图不变，便于逐轮对照同一处。
+  const [view, setView] = useState<View>(initialView);
   const [filter, setFilter] = useState<'all' | 'issue'>('all');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [asking, setAsking] = useState(false);
   const clearRevision = useRef(0);
   const activity = useStore((s) => s.activity);
   const [operationId, setOperationId] = useState<string>();
   const saving = activity.blockers.some((item) => item.id === operationId && item.stage === 'saving');
   const pickedRound = rounds.find(({ runId, round }) => runId === picked?.runId && round === picked?.round);
   const current = pickedRound ?? (picked ? undefined : rounds.find((r) => r.runId === initialRun) ?? rounds[0]);
-  const visibleRounds = filter === 'all' ? rounds : rounds.filter((r) => !['notShiny', 'running', 'named'].includes(r.outcome));
+  const visibleRounds = filter === 'all' ? rounds : rounds.filter((r) => !USUAL.has(r.outcome));
   const groupedRounds = new Map<string, RoundSummary[]>();
   for (const row of visibleRounds) {
     const group = groupedRounds.get(row.runId) ?? [];
@@ -79,6 +96,7 @@ function RecordsView({ initialRun, initialRound, initialCandidate, initialSnapsh
     setOperationId(id);
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       const result = await api().request(kind === 'copy' ? 'records.copy' : 'records.export', { ...scope, operationId: id });
       if (!result.cancelled) toast(`已${kind === 'copy' ? '复制' : '导出'} ${fmtInt(result.rows)} 条记录`, 'good');
@@ -92,7 +110,8 @@ function RecordsView({ initialRun, initialRound, initialCandidate, initialSnapsh
 
   const clearRecords = async () => {
     // SPEC-LOOP：清理范围是整个会话的已结束轮次，筛选条件不缩小范围，运行中的一轮仍需反查和停机保护。
-    if (busy || !confirm('将清空本次会话中所有已结束轮次的历史记录、候选和自动 TID 行表。正在执行的轮次、独立 ID 表和已进入保存阶段的导出会保留。')) return;
+    setAsking(false);
+    if (busy) return;
     setBusy(true);
     setClearing(true);
     setError('');
@@ -102,7 +121,7 @@ function RecordsView({ initialRun, initialRound, initialCandidate, initialSnapsh
       clearRevision.current++;
       setRoundList(undefined);
       setPicked(undefined);
-      setNotice(`已清空 ${fmtInt(result.cleared)} 轮历史记录`);
+      setNotice(`已清空 ${fmtInt(result.cleared)} 轮`);
       setRefresh((value) => value + 1);
     } catch (err) {
       setError(errorText(err));
@@ -112,88 +131,123 @@ function RecordsView({ initialRun, initialRound, initialCandidate, initialSnapsh
     }
   };
 
+  const locked = busy || !rounds.length || activity.mode !== 'normal';
+  // SPEC-LOOP/9C：进入保存阶段的导出不能再取消，此时只说明进度。
+  const status = saving ? { tone: 'busy', text: '正在保存…' } as const
+    : clearing ? { tone: 'busy', text: '正在清空…' } as const
+      : operationId ? { tone: 'busy', text: '正在整理记录…' } as const
+        : error ? { tone: 'bad', text: error } as const
+          : notice ? { tone: 'ok', text: notice } as const
+            : { tone: rounds.length ? 'ok' : '', text: rounds.length ? `本次会话共 ${fmtInt(rounds.length)} 轮` : '尚无轮次记录' } as const;
   return (
-    <div className="page wide records-page">
+    <>
       <TargetTint id={current?.frozen.species || undefined} />
-      <div className="page-h records-heading">
-        <h1>轮次记录</h1>
-        <span className="sub">当前会话的 Seed、候选和结果。</span>
-        <span className="sp" />
-        <div className="row wrap">
-          <TransferButtons scope={{ scope: 'session' }} label="会话" disabled={busy || !rounds.length || activity.mode !== 'normal'} transfer={transfer} />
-          {operationId && (saving ? <span role="status">保存中</span> : <button className="btn sm" onClick={() => {
-            void api().request('records.cancelTransfer', { operationId }).catch((err: unknown) => setError(errorText(err)));
-          }}>取消准备</button>)}
-          <button className="btn danger sm" disabled={busy || (!rounds.length && !hasStoppedTidRows)} onClick={clearRecords}>清空历史记录</button>
-        </div>
-      </div>
-      {notice && <div className="dim" role="status">{notice}</div>}
-      {error && <div className="callout warn" role="alert">{error}</div>}
-      <div className="split records-split">
-        <div className="card records-sidebar">
-          <div className="card-h">
-            <Seg value={filter} onChange={setFilter} options={[{ v: 'all', l: '全部' }, { v: 'issue', l: '需关注' }]} />
-            <span className="sp" /><span className="dim num">{visibleRounds.length} 轮</span>
-          </div>
-          <div className="list records-rounds" data-testid="round-list">
-            {[...groupedRounds].map(([runId, rows]) => (
-              <div key={runId}>
-                <div className="picker-g">运行 <span className="mono">{runId}</span></div>
+      {current ? <RoundDetails key={JSON.stringify([refresh, recordsRevision, current.runId, current.round])} round={current} taskStatus={task?.status} taskPhase={task?.phase}
+        activeSummary={task?.summary} activeSnapshot={task?.searchSnapshot} busy={busy || activity.mode !== 'normal'} transfer={transfer} view={view} setView={setView}
+        initialSnapshot={!refresh && recordsRevision === initialRevision.current && current.runId === initialRun && current.round === initialRound ? initialSnapshot : undefined}
+        initialCandidate={!refresh && recordsRevision === initialRevision.current && current.runId === initialRun && current.round === initialRound ? initialCandidate : undefined} />
+        : <Desk title="轮次记录" className="rec" testId="records">
+          {picked && rounds.length ? <Blank art={<Thread />} title="此轮记录已清除">请于右侧另选一轮。</Blank>
+            : <Blank art={<Thread />} title="尚无轮次记录">定点乱数与 TID 乱数每运行一轮，Seed、候选与结果皆列于此处。</Blank>}
+        </Desk>}
+      <DeskSide go={<>
+        <GoStatus tone={status.tone} alert={status.tone === 'bad'} testId="records-status" action={operationId ? !saving && <button className="btn" onClick={() => {
+          void api().request('records.cancelTransfer', { operationId }).catch((err: unknown) => setError(errorText(err)));
+        }}>取消</button> : <>
+          <button className="btn" disabled={locked} onClick={() => transfer('copy', { scope: 'session' })} aria-label="复制全部记录" title="复制本次会话的全部轮次">复制</button>
+          <button className="btn" disabled={busy || (!rounds.length && !hasStoppedTidRows)} onClick={() => setAsking(true)} aria-label="清空轮次记录" title="清除已结束的全部轮次">清空</button>
+        </>}>{status.text}</GoStatus>
+        <button className="btn primary lg" disabled={locked} onClick={() => transfer('export', { scope: 'session' })} data-testid="records-export" data-tour="records-export"><I.download s={16} />导出全部记录</button>
+      </>}>
+        {rounds.length > 0 && <div className="rec-filter" data-tour="records-filter">
+          <Seg value={filter} onChange={setFilter} label="轮次筛选" options={[{ v: 'all', l: '全部' }, { v: 'issue', l: '需关注' }]} />
+          {filter === 'issue' && visibleRounds.length > 0 && <span className="num">{fmtInt(visibleRounds.length)} 轮</span>}
+        </div>}
+        <div className="rec-list" data-testid="round-list" data-tour="records-rounds">
+          {[...groupedRounds].map(([runId, rows]) => (
+            <section key={runId}>
+              <h3 className="num" title={`运行 ${runId}`}>{titleOf(rows[0])}<small>{fmtClock(rows[rows.length - 1].startedAt, false)} 起</small></h3>
+              <div className="rec-string">
                 {rows.map((r) => {
-                  const outcome = OUTCOME[r.outcome] ?? { l: r.outcome, tone: '' };
-                  const selected = current?.runId === r.runId && current.round === r.round;
+                  const outcome = outcomeOf(r), selected = current?.runId === r.runId && current.round === r.round, time = fmtClock(r.startedAt, false);
                   return (
-                    <button key={r.round} type="button" className={'list-i records-round' + (selected ? ' on' : '')}
-                      aria-pressed={selected} onClick={() => setPicked({ runId: r.runId, round: r.round })}>
-                      {r.frozen.species ? <Sprite id={r.frozen.species} size="sm" /> : <I.tid s={16} className="dim" />}
-                      <span className="num">#{r.round}</span>
-                      <span className="dim num" style={{ fontSize: 11.5 }}>{fmtClock(r.startedAt, false)}</span>
-                      <span className="sp" />
-                      <span className={'tag ' + outcome.tone}>{outcome.l}</span>
+                    <button key={r.round} type="button" className={'rec-round' + (outcome.tone ? ` ${outcome.tone}` : '') + (selected ? ' on' : '')} aria-pressed={selected} title={r.warnings.join('\n') || undefined}
+                      aria-label={`第 ${r.round} 轮，${outcome.l}，${time}`} onClick={() => setPicked({ runId: r.runId, round: r.round })} onKeyDown={stepRow}>
+                      <i className="num" data-long={r.round > 99 || undefined}>{r.round}</i><span className="ellipsis">{outcome.l}</span>
+                      <small className="num">{r.kind !== 'tid' && r.actualDelay !== undefined ? `实测 ${r.actualDelay}` : ''}</small><time className="num">{time}</time>
                     </button>
                   );
                 })}
               </div>
-            ))}
-            {!visibleRounds.length && <div className="empty">{rounds.length ? '没有需关注的轮次' : '还没有轮次记录'}</div>}
-          </div>
+            </section>
+          ))}
+          {rounds.length > 0 && !visibleRounds.length && <p className="rec-none">各轮均如常结束</p>}
         </div>
-        {current ? <RoundDetails key={JSON.stringify([refresh, recordsRevision, current.runId, current.round])} round={current} taskStatus={task?.status}
-          activeSummary={task?.summary} activeSnapshot={task?.searchSnapshot} busy={busy || activity.mode !== 'normal'} transfer={transfer}
-          initialSnapshot={!refresh && recordsRevision === initialRevision.current && current.runId === initialRun && current.round === initialRound ? initialSnapshot : undefined}
-          initialCandidate={!refresh && recordsRevision === initialRevision.current && current.runId === initialRun && current.round === initialRound ? initialCandidate : undefined} />
-          : <div className="empty">{picked && rounds.length ? '该轮次已不在历史记录中' : '选择左侧的轮次'}</div>}
-      </div>
-    </div>
+      </DeskSide>
+      {asking && <Modal title="清空轮次记录" width={440} onClose={() => setAsking(false)}
+        footer={<><span className="sp" /><button className="btn" onClick={() => setAsking(false)}>保留</button><button className="btn danger" onClick={() => void clearRecords()} data-testid="records-clear">清空</button></>}>
+        <p className="rec-ask">本次会话中已结束的全部轮次，连同候选、经过与自动 TID 的号码表，将一并清除。</p>
+        <p className="rec-ask dim">正在进行的一轮、独立生成的 ID 表，以及已进入保存阶段的导出不受影响。</p>
+      </Modal>}
+    </>
   );
 }
 
-interface TransferProps {
-  transfer: (kind: 'copy' | 'export', scope: RecordScope) => void;
-  disabled: boolean;
+/** 上下键在相邻两行之间移动。 */
+function stepRow(event: KeyboardEvent<HTMLElement>) {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  const near = event.key === 'ArrowDown' ? event.currentTarget.nextElementSibling : event.currentTarget.previousElementSibling;
+  event.preventDefault();
+  (near as HTMLElement | null)?.focus();
+  (near as HTMLElement | null)?.click();
 }
 
-function TransferButtons({ scope, label, disabled, transfer }: TransferProps & { scope: RecordScope; label: string }) {
-  return <>
-    <button className="btn sm" disabled={disabled} onClick={() => transfer('copy', scope)}><I.copy s={13} />复制{label}</button>
-    <button className="btn sm" disabled={disabled} onClick={() => transfer('export', scope)}><I.download s={13} />导出{label}</button>
-  </>;
+/** 尚无记录时的小图：一串还没点亮的珠子。 */
+const Thread = () => <div className="rec-thread" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <i key={i} />)}</div>;
+
+/** 这一轮花了多久。进行中的一轮每秒走一次，只重绘这几个字。 */
+function Took({ since, until }: { since: number; until?: number }) {
+  useNow(1000, until === undefined);
+  return <>{fmtElapsed(Math.max(0, (until ?? Date.now()) - since))}</>;
 }
 
-function RoundDetails({ round, taskStatus, activeSummary, activeSnapshot, initialCandidate, initialSnapshot, busy, transfer }: {
+/** 一轮的步骤串成一线：走过的点亮，止步处按结果着色。 */
+function RoundSteps({ round, phase, live }: { round: RoundSummary; /** 停机报告或正在运行的任务给出的确切阶段。 */ phase?: Phase; live: boolean }) {
+  // 关掉判闪的一轮没有这一步，与运行页一致。
+  const flow = round.kind === 'tid' ? TID_FLOW : round.kind === 'starter' ? STARTER_FLOW : round.frozen.shinyThresholdSec === 0 ? HUNT_FLOW.filter((step) => step.key !== 'ocr') : HUNT_FLOW;
+  const at = phase ? flow.findIndex((step) => step.phases.includes(phase)) : -1, end = at >= 0 ? { index: at, exact: true } : endStep(round, flow);
+  const { tone } = outcomeOf(round), note = live ? '进行中' : end.exact ? '止于此步' : '至少进行至此';
+  return (
+    <ol className="rec-steps" aria-label="本轮步骤" data-tour="record-steps">
+      {flow.map((step, i) => (
+        <li key={step.key} data-step={step.key} className={i < end.index ? 'done' : i === end.index ? `end ${tone}` : undefined} style={{ '--i': i } as CSSProperties} aria-current={i === end.index ? 'step' : undefined}>
+          <i /><span>{step.label}</span>{i === end.index && <small>{note}</small>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** 实测与本轮所用 delay 的差距。 */
+const drift = (used: number, seen: number) => (seen === used ? '恰合' : `${seen > used ? '迟' : '早'} ${fmtInt(Math.abs(seen - used))} 帧`);
+
+function RoundDetails({ round, taskStatus, taskPhase, activeSummary, activeSnapshot, initialCandidate, initialSnapshot, busy, transfer, view: asked, setView }: {
   round: RoundSummary;
   taskStatus?: string;
+  taskPhase?: Phase;
   activeSummary?: RoundSummary;
   activeSnapshot?: SearchSnapshot;
   initialCandidate?: string;
   initialSnapshot?: string;
   busy: boolean;
-  transfer: TransferProps['transfer'];
+  transfer: (kind: 'copy' | 'export', scope: RecordScope) => void;
+  view: View;
+  setView: (view: View) => void;
 }) {
   const { runId, round: roundNumber } = round;
   const active = activeSummary?.runId === runId && activeSummary.round === roundNumber;
   const activeRevision = active ? activeSummary : undefined;
-  const [timeline, setTimeline] = useState<TimelineItem[]>([]);
+  const [timeline, setTimeline] = useState<TimelineItem[]>();
   const [report, setReport] = useState<StopReport | null>(null);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
@@ -214,10 +268,17 @@ function RoundDetails({ round, taskStatus, activeSummary, activeSnapshot, initia
   const table = useRef<HTMLTableElement>(null);
   const resultKey = JSON.stringify([snapshotId, query.trim(), page]);
   const visibleRows = loadedKey === resultKey ? results.rows : [];
-  const outcome = OUTCOME[round.outcome] ?? { l: round.outcome, tone: '' };
+  const view = round.kind === 'tid' ? 'sum' : asked;
+  // 尚未点选时先看锁定目标，它不在这一页就看第一只。页首写的、表里亮着的、复制与导出的始终是同一只。
+  const shown = visibleRows.find((row) => recordRowKey(row, snapshotId) === selection) ?? visibleRows.find((row) => row.tags?.includes('locked')) ?? visibleRows[0];
+  const shownKey = shown && recordRowKey(shown, snapshotId);
+  // 翻页和查找期间页首保留上一只，不闪回标题。
+  const held = useRef<Candidate>();
+  if (shown) held.current = shown;
+  const outcome = outcomeOf(round);
   const key = { runId, round: roundNumber };
   const snapshotScope: RecordScope = snapshotId ? { ...key, snapshotId, scope: 'snapshot' } : key;
-  const selectedScope = snapshotId ? { ...snapshotScope, rowId: selection } : { ...key, candidateId: selection };
+  const selectedScope = snapshotId ? { ...snapshotScope, rowId: shownKey } : { ...key, candidateId: shownKey };
 
   useEffect(() => {
     if (round.kind === 'tid') return;
@@ -241,7 +302,7 @@ function RoundDetails({ round, taskStatus, activeSummary, activeSnapshot, initia
     let current = true;
     const payload = { runId, round: roundNumber };
     api().request('records.timeline', payload).then((entries) => { if (current) setTimeline(entries); })
-      .catch((err: unknown) => { if (current) setError(errorText(err)); });
+      .catch((err: unknown) => { if (current) { setError(errorText(err)); setTimeline((was) => was ?? []); } });
     api().request('records.stopReport', payload).then((value) => { if (current) setReport(value); })
       .catch((err: unknown) => { if (current) setError(errorText(err)); });
     return () => { current = false; };
@@ -291,152 +352,159 @@ function RoundDetails({ round, taskStatus, activeSummary, activeSnapshot, initia
     if (!target) return;
     target.scrollIntoView({ block: 'center', behavior: 'smooth' });
     setScrollTarget(undefined);
-  }, [scrollTarget, loadedKey, resultKey, results]);
+  }, [scrollTarget, loadedKey, resultKey, results, view]);
 
-  const chooseEvidence = (candidateId: string, candidateSnapshot?: string) => {
+  const showCandidate = (candidateId: string, candidateSnapshot?: string) => {
     if (candidateSnapshot) setPickedSnapshot(candidateSnapshot);
     setQuery('');
     setSelection(candidateId);
     setLocate(candidateId);
     setError('');
+    setView('cands');
+  };
+  const pending = loading || !!locate || loadedKey !== resultKey, one = shown ?? (pending ? held.current : undefined);
+  const isTid = round.kind === 'tid';
+  // 提醒多半也写进了经过，那里带有时刻，只补上经过里没有的几条。
+  const warnings = timeline ? round.warnings.filter((text) => !timeline.some((item) => item.text === text)) : [];
+  const tabs = !isTid && <ViewTabs value={view} onChange={setView} label="查看本轮的" options={[{ v: 'sum', l: '概要' }, { v: 'cands', l: '候选' }]} />;
+  const tile = !!round.frozen.species && <div className="dk-tile"><Mark /><TargetTile className="hs-tile" id={round.frozen.species} shiny={view === 'cands' ? !!one && one.shiny !== 'none' : round.outcome === 'shiny'} /></div>;
+  const tags = (row?: Candidate) => {
+    if (!row?.tags?.length) return undefined;
+    // SPEC-19：桌面端唯一命中只带 unique，多重命中才带 matched。
+    const unique = row.tags?.includes('unique'), matched = unique || row.tags?.includes('matched'), lock = row.tags?.includes('locked');
+    return <>{matched && <span className={unique ? 'gold' : 'sig'}>{unique ? '反查唯一匹配' : '反查匹配'}</span>}{lock && <span className="sig">锁定目标</span>}</>;
   };
 
-  return <div className="col records-detail">
-    {error && <div className="callout warn" role="alert">{error}</div>}
-    <section className="card">
-      <div className="card-h">
-        <h3 data-testid="record-round">运行 {runId} · 第 {roundNumber} 轮 · {round.kind === 'tid' ? 'TID' : spName(round.frozen.species)}</h3>
-        <span className={'tag ' + outcome.tone}>{outcome.l}</span>
-        {round.researchCount > 0 && <span className="tag link">同轮重搜 ×{round.researchCount}</span>}
+  return (
+    <Desk className="rec" testId="records" tile={tile} tabs={tabs || undefined}
+      title={<span data-testid="record-round" title={`运行 ${runId}`}>第 {roundNumber} 轮</span>}
+      acts={<button className="btn" onClick={() => openLog(key)} data-testid="record-log" data-tour="record-log"><I.log s={14} />本轮日志</button>}
+      one={view !== 'cands' ? undefined : one ? <Specimen row={one} note={tags(one)} testId="record-one" tour="record-one" acts={<>
+        <button className="btn ghost icon" disabled={busy || !shown} onClick={() => transfer('copy', selectedScope)} aria-label="复制所选" title="复制此行"><I.copy s={15} /></button>
+        <button className="btn ghost icon" disabled={busy || !shown} onClick={() => transfer('export', selectedScope)} aria-label="导出所选" title="导出此行"><I.download s={15} /></button>
+      </>} /> : pending ? <div className="dk-one wait" /> : undefined}
+      lead={<><b className={'rec-out ' + outcome.tone}>{outcome.l}</b><span>{titleOf(round)}</span><span>{fmtClock(round.startedAt)} 开始</span>{round.researchCount > 0 && <span>同轮重搜 {round.researchCount} 次</span>}</>}>
+      {error && <div className="callout warn" role="alert">{error}</div>}
+      {view === 'sum' ? (
+        <div className="rec-body" data-tour="record-summary">
+          <RoundSteps round={round} phase={report?.phase ?? (active && round.outcome === 'running' ? taskPhase : undefined)} live={active && round.outcome === 'running'} />
+          <dl className="rec-nums num" data-tour="record-numbers">
+            <div><dt>目标 Adv</dt><dd>{fmtInt(round.lockedAdv)}</dd></div>
+            <div><dt>本轮 delay</dt><dd>{fmtInt(round.frozen.delay)}<small>帧</small></dd></div>
+            {!isTid && round.actualDelay !== undefined && <div><dt>实测 delay</dt><dd>{fmtInt(round.actualDelay)}<small>{drift(round.frozen.delay, round.actualDelay)}</small></dd></div>}
+            <div><dt>{isTid ? '表内命中' : '候选'}</dt><dd>{fmtInt(round.candidateCount)}<small>{isTid ? '处' : '只'}</small></dd></div>
+            <div className="took"><dt>历时</dt><dd><Took since={round.startedAt} until={round.endedAt} /></dd></div>
+          </dl>
+          <dl className="rec-seeds" data-tour="record-seed">
+            <div><dt>Seed0</dt><dd><Seed v={round.seed0} label="Seed0" /></dd></div>
+            <div><dt>Seed1</dt><dd><Seed v={round.seed1} label="Seed1" /></dd></div>
+          </dl>
+          {/* SPEC-24: 轮次没有停机报告时也要提醒玩家核对训练家卡片。 */}
+          {isTid && round.outcome === 'named' && !report && <div className="callout">取名脚本已执行完毕，请于游戏内核对训练家卡片上的号码。</div>}
+          {warnings.length > 0 && <div className="callout warn"><I.warn s={14} />{warnings.join('；')}</div>}
+          {report && <RecordStopEvidence report={report} showCandidate={showCandidate} />}
+          {!!timeline?.length && <section className="rec-past" data-tour="record-timeline"><h2>经过</h2><Timeline items={timeline} /></section>}
+        </div>
+      ) : (
+        <section className="sh sh-cand" data-tour="record-rows" aria-label="候选快照">
+          <div className="sh-bar">
+            <b className="num">{pending ? '正在查找…' : `共 ${fmtInt(results.total)} 只候选`}</b>
+            {snapshot && <span className="dim num">可触发 {fmtInt(snapshot.reachableCount)} 只</span>}
+            <span className="sp" />
+            {snapshots.length > 0 && <select className="sel sm" aria-label="候选快照" title="每次搜索各留一份候选" value={snapshotId ?? ''} onChange={(event) => {
+              setPickedSnapshot(event.target.value);
+              setPage(0);
+              setSelection(undefined);
+              setLocate(undefined);
+              setScrollTarget(undefined);
+            }}>
+              {snapshots.map((item, index) => <option key={item.snapshotId} value={item.snapshotId}>{snapshots.length > 1 ? `${index + 1}. ` : ''}{SNAPSHOT_LABELS[item.kind] ?? item.kind}，{fmtInt(item.rawCount)} 只</option>)}
+            </select>}
+            <FindBox value={query} label="查找本轮候选" placeholder="Adv、PID 或性格" busy={!!query && pending} onFind={() => {}} onChange={(value) => {
+              setQuery(value);
+              setPage(0);
+              setLocate(undefined);
+              setScrollTarget(undefined);
+              setError('');
+            }} />
+          </div>
+          {snapshot && <div className="rec-snap">
+            {/* 兼容嵌套 seed 对象与历史顶层 seed0/seed1，避免快照结构缺省时触发渲染异常导致黑屏。 */}
+            <Seed label="Seed0" v={snapshot.seed?.seed0 ?? snapshot.seed0} /><Seed label="Seed1" v={snapshot.seed?.seed1 ?? snapshot.seed1} />
+            <span className="sp" />
+            {snapshot.lockedRowId && <button className="btn link" aria-pressed={shownKey === snapshot.lockedRowId} title={snapshot.lockedAdv !== undefined ? `Adv ${fmtInt(snapshot.lockedAdv)}` : undefined} onClick={() => showCandidate(snapshot.lockedRowId!, snapshotId)}>锁定目标</button>}
+            {evidenceRows?.map((item) => <Fragment key={item.evidenceId}>
+              {!item.rows?.length && <span className="dim">{REVERSE_LABELS[item.matchKind] ?? item.matchKind}</span>}
+              {item.rows?.map((row) => {
+                const id = recordRowKey(row, snapshotId);
+                return <button className="btn link" key={id} aria-pressed={shownKey === id} title={`Adv ${fmtInt(row.adv)}，PID ${row.pid}`}
+                  onClick={() => showCandidate(id, item.snapshotId)}>{REVERSE_LABELS[item.matchKind] ?? item.matchKind}{item.rows!.length > 1 ? ` Adv ${fmtInt(row.adv)}` : ''}</button>;
+              })}
+            </Fragment>)}
+          </div>}
+          <div className="sh-wrap">
+            <table data-testid="record-cands" ref={table}>
+              <thead><tr><th>Adv</th><th>异色</th><th>标记</th><th>性格</th>
+                {['HP', '攻', '防', '特攻', '特防', '速'].map((name) => <th key={name} className="r">{name}</th>)}
+                <th>特性</th><th>性别</th><th>PID</th><th>EC</th><th>个性</th><th>条件组</th><th>来源</th>
+              </tr></thead>
+              <tbody>{visibleRows.map((candidate) => {
+                const id = recordRowKey(candidate, snapshotId);
+                return <tr key={id} data-cid={id} tabIndex={0} aria-selected={shownKey === id} className={candidate.shiny !== 'none' ? 'hl-gold' : undefined} onClick={() => setSelection(id)}
+                  onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelection(id); } else stepRow(event); }}>
+                  <td>{fmtInt(candidate.adv)}</td><td><Shiny v={candidate.shiny} /></td><td className="rec-tags">{tags(candidate)}</td>
+                  <td>{candidate.nature}</td>
+                  {candidate.ivs.map((v, i) => <td key={i} className="r"><IvCell v={v} /></td>)}
+                  <td>{ABILITY_TEXT[candidate.ability]}</td><td>{GENDER_TEXT[candidate.gender]}</td><td>{candidate.pid}</td><td>{candidate.ec}</td>
+                  <td>{candidate.characteristic}</td>
+                  <td>{candidate.matchedGroups?.map((index) => index + 1).join('、') || '—'}</td>
+                  <td>{sourceOf(candidate)}</td>
+                </tr>;
+              })}</tbody>
+            </table>
+            {!pending && !visibleRows.length && <p className="sh-none">{query.trim() ? `没有与「${query.trim()}」相符的候选` : '本轮未搜得候选'}</p>}
+          </div>
+        </section>
+      )}
+      <footer className="sh-foot">
+        {view === 'cands' && !pending && results.total > PER_PAGE && <Pager page={page} size={PER_PAGE} total={results.total} onPage={setPage} unit="只" counted />}
         <span className="sp" />
-        <button className="btn sm" onClick={() => openLog(key)} data-testid="record-log"><I.log s={13} />查看本轮日志</button>
-        <TransferButtons scope={{ ...key, scope: 'round' }} label="整轮" disabled={busy} transfer={transfer} />
-      </div>
-      <div className="card-b">
-        <dl className="kv records-seed">
-          <dt>Seed0</dt><dd><Seed v={round.seed0} label="Seed0" /></dd>
-          <dt>本轮 delay</dt><dd className="num">{round.frozen.delay}{round.kind !== 'tid' && round.actualDelay !== undefined && <span className="dim">（反查实际 {round.actualDelay}）</span>}</dd>
-          <dt>Seed1</dt><dd><Seed v={round.seed1} label="Seed1" /></dd>
-          <dt>锁定 Adv</dt><dd className="num">{fmtInt(round.lockedAdv)}</dd>
-          <dt>开始</dt><dd className="num">{fmtClock(round.startedAt)}</dd>
-          <dt>候选</dt><dd className="num">{fmtInt(round.candidateCount)}</dd>
-        </dl>
-        {/* SPEC-24: 轮次没有停机报告时也要提醒玩家核对训练家卡片。 */}
-        {round.kind === 'tid' && round.outcome === 'named' && !report && <div className="callout">请在游戏中核对实际 TID。</div>}
-        {report && <RecordStopEvidence report={report} showCandidate={chooseEvidence} />}
-        {round.warnings.length > 0 && <div className="callout warn" style={{ marginTop: 10 }}><I.warn s={14} />{round.warnings.join('；')}</div>}
-      </div>
-    </section>
-    <section className="card">
-      <div className="card-h"><h3>经过</h3></div>
-      <Timeline items={timeline} emptyText="此轮没有记录事件" />
-    </section>
-    {round.kind !== 'tid' && <section className="card records-table-card">
-      <div className="card-h">
-        <h3>候选快照</h3>
-        {snapshots.length > 0 && <label className="row">
-          <span className="sr-only">搜索快照</span><select className="sel sm" aria-label="搜索快照" value={snapshotId ?? ''} onChange={(event) => {
-            setPickedSnapshot(event.target.value);
-            setPage(0);
-            setSelection(undefined);
-            setLocate(undefined);
-            setScrollTarget(undefined);
-          }}>
-            {snapshots.map((item, index) => <option key={item.snapshotId} value={item.snapshotId}>{SNAPSHOT_LABELS[item.kind] ?? item.kind} · {index + 1} · {fmtInt(item.rawCount)} 条</option>)}
-          </select>
-        </label>}
-        <span className="dim num" style={{ fontSize: 12 }}>{loading || locate || loadedKey !== resultKey ? '查询中…' : `${fmtInt(results.total)} 条`}</span>
-        <span className="sp" />
-        <input className="inp sm" style={{ width: 160 }} aria-label="搜索本轮全部候选" placeholder="Adv / 性格 / PID" value={query} onChange={(e) => {
-          setQuery(e.target.value);
-          setPage(0);
-          setLocate(undefined);
-          setScrollTarget(undefined);
-          setError('');
-        }} />
-        {snapshotId && <TransferButtons scope={snapshotScope} label="快照" disabled={busy} transfer={transfer} />}
-        <TransferButtons scope={selectedScope} label="所选" disabled={busy || !selection} transfer={transfer} />
-      </div>
-      {snapshot && <div className="row wrap card-b">
-        {/* 兼容嵌套 seed 对象与历史顶层 seed0/seed1，避免快照结构缺省时触发渲染异常导致黑屏。 */}
-        <Seed label="Seed0" v={snapshot.seed?.seed0 ?? snapshot.seed0} /><Seed label="Seed1" v={snapshot.seed?.seed1 ?? snapshot.seed1} />
-        <span>候选 {fmtInt(snapshot.rawCount)} · 可触发 {fmtInt(snapshot.reachableCount)}</span>
-        {snapshot.lockedRowId && <button className="btn xs" onClick={() => chooseEvidence(snapshot.lockedRowId!, snapshotId)}>定位锁定目标{snapshot.lockedAdv !== undefined ? ` · Adv ${fmtInt(snapshot.lockedAdv)}` : ''}</button>}
-      </div>}
-      {evidenceRows?.length ? <div className="card-b col">
-        {evidenceRows.map((item) => <div className="row wrap" key={item.evidenceId}>
-          <span className="tag sig">反查 · {REVERSE_LABELS[item.matchKind] ?? item.matchKind}</span>
-          {item.rows?.map((row) => {
-            const id = recordRowKey(row, snapshotId);
-            return <button className="btn xs" key={id} aria-pressed={selection === id}
-              onClick={() => chooseEvidence(id, item.snapshotId)}>Adv {fmtInt(row.adv)} · PID {row.pid}</button>;
-          })}
-        </div>)}
-      </div> : null}
-      <div className="tbl-wrap records-table">
-        <table className="tbl" data-testid="record-cands" ref={table}>
-          <thead><tr><th scope="col">选择</th><th scope="col">状态</th><th scope="col" className="r">Adv</th><th scope="col">异色</th><th scope="col">性格</th><th scope="col">个性</th>
-            {['HP', '攻', '防', '特攻', '特防', '速'].map((name) => <th key={name} scope="col" className="r">{name}</th>)}
-            <th scope="col" className="c">特性</th><th scope="col">PID</th><th scope="col">EC</th><th scope="col">命中条件组</th><th scope="col">同步来源</th>
-          </tr></thead>
-          <tbody>{visibleRows.map((candidate) => {
-            // SPEC-19：桌面端唯一命中只带 unique，多重命中才带 matched。
-            const unique = candidate.tags?.includes('unique');
-            const matched = unique || candidate.tags?.includes('matched');
-            const locked = candidate.tags?.includes('locked');
-            const syncLabel = candidate.syncSource === 'sync' || candidate.tags?.includes('synced') ? '同步' : candidate.source === 'reverse' ? '反查' : candidate.syncSource === 'no_sync' || candidate.source === 'normal' ? '未同步' : '—';
-            const id = recordRowKey(candidate, snapshotId);
-            const selected = selection === id;
-            return <tr key={id} data-cid={id}
-              className={`${selected ? 'sel ' : ''}${candidate.shiny !== 'none' ? 'hl-gold' : locked ? 'hl' : ''}`}
-              onClick={() => setSelection(id)}>
-              <td><input type="radio" name="record-selection" aria-label={`选择 Adv ${candidate.adv}`} checked={selected} onChange={() => setSelection(id)} /></td>
-              <td>
-                {matched && <span className={'tag ' + (unique ? 'gold' : 'sig')}>{unique ? '反查唯一匹配' : '反查匹配'}</span>}
-                {locked && <span className="tag sig">锁定目标</span>}
-              </td>
-              <td className="r num">{fmtInt(candidate.adv)}</td><td><Shiny v={candidate.shiny} /></td>
-              <td>{candidate.nature}</td><td className="dim">{candidate.characteristic}</td>
-              {candidate.ivs.map((v, i) => <td key={i} className="r"><IvCell v={v} /></td>)}
-              <td className="c">{candidate.ability}</td><td className="mono">{candidate.pid}</td><td className="mono">{candidate.ec}</td>
-              <td>{candidate.matchedGroups?.map((index) => index + 1).join('、') || '—'}</td>
-              <td>{syncLabel}</td>
-            </tr>;
-          })}</tbody>
-        </table>
-        {!loading && !locate && loadedKey === resultKey && !visibleRows.length && <div className="empty">{query.trim() ? '没有符合条件的候选' : '本轮没有候选'}</div>}
-      </div>
-      {loadedKey === resultKey && results.total > PER_PAGE && <div className="pager records-pager">
-        <button className="btn xs" disabled={page === 0 || loading} onClick={() => setPage((value) => value - 1)}>上一页</button>
-        <span className="num">{page + 1} / {Math.ceil(results.total / PER_PAGE)}</span>
-        <button className="btn xs" disabled={(page + 1) * PER_PAGE >= results.total || loading} onClick={() => setPage((value) => value + 1)}>下一页</button>
-      </div>}
-    </section>}
-  </div>;
+        {view === 'cands' && snapshotId
+          ? <TransferButtons scope={snapshotScope} label="快照" disabled={busy} transfer={transfer} />
+          : <TransferButtons scope={{ ...key, scope: 'round' }} label="本轮" disabled={busy} transfer={transfer} />}
+      </footer>
+    </Desk>
+  );
 }
 
+const sourceOf = ({ syncSource, tags, source }: Candidate) => (syncSource === 'sync' || tags?.includes('synced') ? '同步' : source === 'reverse' ? '反查' : syncSource === 'no_sync' || source === 'normal' ? '未同步' : '—');
+
+function TransferButtons({ scope, label, disabled, transfer }: { transfer: (kind: 'copy' | 'export', scope: RecordScope) => void; disabled: boolean; scope: RecordScope; label: string }) {
+  return <>
+    <button className="btn" disabled={disabled} onClick={() => transfer('copy', scope)}>复制{label}</button>
+    <button className="btn" disabled={disabled} onClick={() => transfer('export', scope)}>导出{label}</button>
+  </>;
+}
+
+/** 停机时留下的证据。它是档案，不是提示，不用警示色。 */
 function RecordStopEvidence({ report, showCandidate }: { report: StopReport; showCandidate: (id: string, snapshotId?: string) => void }) {
-  return <section className="callout records-stop" data-testid="record-report">
-    <I.info s={14} />
-    <div className="col" style={{ gap: 5 }}>
-      <b>{report.title}</b>
-      <div>{report.detail}</div>
-      <dl className="kv" style={{ margin: 0 }}>
-        <dt>停止阶段</dt><dd>{phaseName(report.phase)}</dd>
-        <dt>后续输入</dt><dd>{report.inputsStopped === true ? '已停止后续输入' : report.inputsStopped === false ? '停止未确认' : '无确认记录'}</dd>
-        <dt>停机帧</dt><dd>{report.framePath ? <>已保存 <span className="mono">{report.framePath}</span></> : '无保存记录'}</dd>
-        {report.evidence.map((item, index) => <EvidencePair key={index} label={item.label} value={item.value} />)}
-      </dl>
+  const facts: [string, ReactNode][] = [
+    ['停止阶段', phaseName(report.phase)],
+    ['后续输入', report.inputsStopped === true ? '已停止' : report.inputsStopped === false ? '未能确认停止' : '未留记录'],
+    ['停机帧', report.framePath ? <>已保存至 {report.framePath}</> : '未保存'],
+    ...report.evidence.map((item): [string, ReactNode] => [item.label, item.value]),
+  ];
+  return (
+    <section className="rec-report" data-testid="record-report" data-tour="record-report">
+      <h2>{report.title}</h2>
+      <p>{report.detail}</p>
+      <dl>{facts.map(([label, value], i) => <div key={i}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       <ControllerNeutralInfo receipt={report.controllerNeutral} />
       {report.candidateRefs?.length ? <div className="row wrap">
-        {report.candidateRefs.map((ref, index) => <button key={ref.rowId} className="btn xs" onClick={() => showCandidate(ref.rowId, ref.snapshotId)}>定位反查候选 {index + 1}</button>)}
+        {report.candidateRefs.map((ref, index) => <button key={ref.rowId} className="btn" onClick={() => showCandidate(ref.rowId, ref.snapshotId)}>查看反查候选{report.candidateRefs!.length > 1 ? ` ${index + 1}` : ''}</button>)}
       </div> : report.candidateIds.length > 0 && <div className="row wrap">
-        {report.candidateIds.map((id) => <button key={id} className="btn xs" onClick={() => showCandidate(id)}>定位候选 {id}</button>)}
+        {report.candidateIds.map((id) => <button key={id} className="btn" onClick={() => showCandidate(id)}>查看候选 {id}</button>)}
       </div>}
-    </div>
-  </section>;
-}
-
-function EvidencePair({ label, value }: { label: string; value: string }) {
-  return <><dt>{label}</dt><dd>{value}</dd></>;
+    </section>
+  );
 }
