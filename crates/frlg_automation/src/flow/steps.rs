@@ -201,16 +201,17 @@ impl Flow<'_> {
         Ok(candidate.confirm_menu_roundtrip(MenuCheck::Closed { after_close }))
     }
 
-    // 每一键之后先确认光标，再按下一键。识别和 500 ms 固定等待共用同一段时间，
+    // 每一键之后先确认光标，再按下一键。识别和 `after_ms` 固定等待共用同一段时间，
     // 正常识图开销不叠加到推帧上：触发键之前每多花 8 ms，落点就晚 1 帧。
-    fn menu_key(
+    pub(super) fn menu_key(
         &mut self,
         key: Key,
+        after_ms: u64,
         expected: u8,
         accepts: impl Fn(u8) -> bool,
     ) -> Result<u8, String> {
         self.tap(key, 0)?;
-        let due = self.port.now() + ms(500);
+        let due = self.port.now() + ms(after_ms);
         let row = self
             .see("", 2000, |port| {
                 Ok(match port.screen()? {
@@ -225,7 +226,7 @@ impl Flow<'_> {
 
     /// 按 X 打开主菜单，返回光标实际所在行。`usual` 是游戏通常记住的行，只用于说明。
     pub(super) fn open_menu(&mut self, usual: u8) -> Result<u8, String> {
-        let row = self.menu_key(Key::X, usual, |_| true)?;
+        let row = self.menu_key(Key::X, 500, usual, |_| true)?;
         if row != usual {
             self.say(format!(
                 "菜单光标在第 {} 行，不在通常的第 {} 行",
@@ -251,7 +252,7 @@ impl Flow<'_> {
             } else {
                 (Key::Up, row - 1)
             };
-            row = self.menu_key(key, next, |seen| seen == next)?;
+            row = self.menu_key(key, 500, next, |seen| seen == next)?;
         }
         Ok(())
     }
@@ -321,18 +322,30 @@ impl Flow<'_> {
     // H20：读档动画、采集和串口延迟都会影响电视可操作时刻。识图跟计划等待并行，
     // 第 0 轮里超出原固定段的时间从 F2 扣回。确认回到地图后才允许 X。
     fn television(&mut self, ticks: i32) -> Result<i32, String> {
-        match self.job.plan.route().tv {
-            Tv::Registered { .. } => self.tap(Key::Y, 0)?,
-        }
+        // 退出时按 B 的次数和最后一次之后的等待。从背包打开的要逐层退回地图，多按的几次在地图上无效。
+        let (exits, settle) = match self.job.plan.route().tv {
+            Tv::Registered { .. } => {
+                self.tap(Key::Y, 0)?;
+                (1, 1500)
+            }
+            Tv::Bag { .. } => {
+                self.open_tv_from_bag()?;
+                (6, 1000)
+            }
+        };
         let fixed = self.port.now() + ms(1000);
         let planned = fixed + ms(ticks as u64 * 100 / 6);
         self.see("", 4000, |port| Ok(port.teachy_tv()?.then_some(())))?
             .ok_or("未确认 TEACHY TV 首屏")?;
         self.port.wait_until(planned)?;
         let variable = between(fixed, self.port.now());
+        for _ in 1..exits {
+            self.tap(Key::B, 1000)?;
+        }
         self.tap(Key::B, 0)?;
-        let exit = self.port.now() + ms(1500);
-        // SPEC-FRLG：没有参照时只等固定的 1500 ms，紧接着的开菜单就是确认。两种情况用时相同。
+        let exit = self.port.now() + ms(settle);
+        // SPEC-FRLG：没有参照时只等固定时间，紧接着的开菜单就是确认，钓鱼则由咬钩提示确认。
+        // 两种情况用时相同。
         if let Some(map) = self.loaded.map_reference().copied() {
             self.see_map(&map, 4000)?
                 .ok_or("TEACHY TV 退出后未确认地图")?;
@@ -383,7 +396,7 @@ impl Flow<'_> {
         Err("HOME_BUFFER 只有普通退出，已达尝试次数或延迟下限".into())
     }
 
-    // 进档并走到触发点。没有给出时序的是测量轮，停在触发键之前。
+    // 进档并走到触发点，停在触发键之前。没有给出时序的是测量轮，此后按 HOME 重开。
     pub(super) fn start(&mut self, timing: Option<Timing>) -> Result<(Measurement, i32), String> {
         let plan = &self.job.plan;
         let route = plan.route();
@@ -419,35 +432,53 @@ impl Flow<'_> {
             0
         };
         (route.approach)(self)?;
-        let f2_ms = between(f1 + self.learning, self.port.now()) - variable;
+        let lead = route.kind.lead_ms() as i32;
+        let f2_ms = between(f1 + self.learning, self.port.now()) + lead - variable;
         if measure && plan.tv() {
             self.say(format!(
                 "已确认电视首屏并返回地图，扣除 {variable} ms 电视等待"
             ));
         }
-        if !measure {
-            let target = self.port.now() + ms(wait.f2 as u64 * 100 / 12);
-            self.say(match route.kind {
-                Kind::Battle => format!("甜甜香气推帧 {}，固定段实耗 {f2_ms} ms", wait.f2),
-                Kind::Stationary(_) => format!("定点推帧 {}，固定段实耗 {f2_ms} ms", wait.f2),
-                Kind::Roaming => format!("定点推帧 {}，固定段实耗 {f2_ms} ms", wait.f2),
-                Kind::Gift { .. } | Kind::Egg => {
-                    format!("领取前推帧 {}，固定段实耗 {f2_ms} ms", wait.f2)
-                }
-            });
-            self.port.wait_until(target)?;
-            self.tap(route.trigger, 0)?;
-        }
         Ok((Measurement { f1_ms, f2_ms }, cost))
+    }
+
+    // 紧接正式轮的 `start`，等到目标帧按下触发键。钓鱼没有上钩时不按键，返回本轮作废的原因。
+    pub(super) fn trigger(
+        &mut self,
+        timing: Timing,
+        measured: Measurement,
+    ) -> Result<Option<&'static str>, String> {
+        let route = self.job.plan.route();
+        let f2 = timing.waits.f2;
+        let target = self.port.now() + ms(route.kind.lead_ms() + f2 as u64 * 100 / 12);
+        let f2_ms = measured.f2_ms;
+        self.say(match route.kind {
+            Kind::Battle => format!("甜甜香气推帧 {f2}，固定段实耗 {f2_ms} ms"),
+            Kind::Fishing => format!("收竿推帧 {f2}，固定段实耗 {f2_ms} ms"),
+            Kind::Stationary(_) | Kind::Roaming => format!("定点推帧 {f2}，固定段实耗 {f2_ms} ms"),
+            Kind::Gift { .. } | Kind::Egg => {
+                format!("领取前推帧 {f2}，固定段实耗 {f2_ms} ms")
+            }
+        });
+        if route.kind == Kind::Fishing
+            && let Some(reason) = self.await_bite(target)?
+        {
+            return Ok(Some(reason));
+        }
+        self.port.wait_until(target)?;
+        self.tap(route.trigger, 0)?;
+        Ok(None)
     }
 
     pub(super) fn shiny(&mut self, where_seen: &str) -> Result<(), String> {
         self.say(format!("原生校准在{where_seen}检测到闪光，保留现场"));
         match self.job.plan.route().kind {
-            Kind::Battle | Kind::Stationary(_) | Kind::Roaming | Kind::Egg if self.job.record => {
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Roaming | Kind::Egg
+                if self.job.record =>
+            {
                 self.hold(Key::Capture, Hold::Pulse(1500))?
             }
-            Kind::Battle | Kind::Stationary(_) | Kind::Roaming | Kind::Egg => {}
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Roaming | Kind::Egg => {}
             Kind::Gift { .. } => self.keep_gift(),
         }
         Ok(())
@@ -488,6 +519,7 @@ impl Flow<'_> {
             .unwrap_or_default();
         self.say(match kind {
             Kind::Battle | Kind::Egg => format!("甜甜香气到野生名称出现 {elapsed} ms{delta}"),
+            Kind::Fishing => format!("收竿到野生名称出现 {elapsed} ms{delta}"),
             Kind::Stationary(_) | Kind::Roaming | Kind::Gift { .. } => {
                 format!("定点到野生名称出现 {elapsed} ms{delta}")
             }
@@ -621,19 +653,16 @@ impl Flow<'_> {
     }
 
     pub(super) fn summary(&mut self, id: u16) -> Result<Option<Capture>, String> {
-        let kind = self.job.plan.route().kind;
+        let plan = &self.job.plan;
+        let (kind, tv) = (plan.route().kind, plan.tv());
         self.say(match kind {
-            Kind::Battle | Kind::Stationary(_) | Kind::Roaming => "已回到地图，正在读取捕获个体",
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Roaming => {
+                "已回到地图，正在读取捕获个体"
+            }
             Kind::Egg => "已回到地图，正在读取孵出的个体",
             Kind::Gift { .. } => "对话结束，正在读取领到的个体",
         });
-        // 看电视时自行车从背包拿出，菜单光标留在 BAG。
-        let usual = if kind == Kind::Egg && self.job.plan.tv() {
-            2
-        } else {
-            kind.usual_row()
-        };
-        self.select_menu(usual, 1)?;
+        self.select_menu(kind.usual_row(tv), 1)?;
         self.read_page(&[id], None)
     }
 
@@ -668,7 +697,7 @@ impl Flow<'_> {
                 Ok(Some((port.score("出闪")? < 85).then_some(header)))
             })?
             .ok_or(match route.kind {
-                Kind::Battle | Kind::Stationary(_) | Kind::Roaming | Kind::Egg => {
+                Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Roaming | Kind::Egg => {
                     "性格、等级或性别未能一致识别"
                 }
                 Kind::Gift { .. } => {

@@ -184,17 +184,14 @@ pub(super) struct Wild {
     level: u8,
     nature: u8,
     gender: u8,
-    pub pid: u32,
-    ivs: Ivs,
+    pub(super) pid: u32,
+    pub(super) ivs: Ivs,
 }
 
 /// `method` 为 1、2 或 4，区别在两个个体值字的取法。
 pub(super) fn wild(category: &str, location: &str, seed: u16, advances: u32, method: u8) -> Wild {
     let area = data::encounter(location, category, GAME).unwrap();
-    let kind = match category {
-        "Surfing" => EncounterType::Surfing,
-        _ => EncounterType::Grass,
-    };
+    let kind = EncounterType::from_name(category);
     let mut state = lcrng::jump(u32::from(seed), advances);
     let mut next = || u32::from(lcrng::next_u16(&mut state));
     let slot = &area.slots[encounter_slot(next(), kind)];

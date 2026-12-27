@@ -127,6 +127,9 @@ pub(super) struct RoundKeys {
     pub version: u32,
     /// 0 为测量轮，正式轮从 1 起。
     pub round: u64,
+    /// 作废后以同一编号重来的一次，从作废时的画面开始，而不是上一轮的结尾。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retried: bool,
     pub plan: Value,
     /// 正式轮的各段等待，见 [`Timing`]。
     pub timing: Option<Value>,
@@ -208,9 +211,13 @@ impl KeyLog {
         self.0.borrow_mut().now.result = Some(result.clone());
     }
 
-    /// 结束当前轮并写盘，之后的按键归第 `round` 轮，存到 `dir`。写盘失败返回原因，记录照常切换。
+    /// 结束当前轮并写盘，之后的按键归第 `round` 轮，存到 `dir`。编号可以与当前轮相同。写盘失败返回原因，记录照常切换。
     pub(super) fn next_round(&self, round: u64, dir: PathBuf) -> Result<(), String> {
-        let ended = if round == 1 {
+        // 编号不变表示本轮作废重来，下一次的记录会覆盖这一份。
+        let again = self.0.borrow().now.round == round;
+        let ended = if again {
+            "本轮作废重来"
+        } else if round == 1 {
             "测量完成"
         } else {
             "已重开下一轮"
@@ -220,6 +227,7 @@ impl KeyLog {
         let next = RoundKeys {
             version: VERSION,
             round,
+            retried: again,
             plan: active.now.plan.clone(),
             ..RoundKeys::default()
         };
@@ -376,6 +384,7 @@ fn header(round: &RoundKeys, run: &str) -> Vec<String> {
         n => format!("第 {n} 轮"),
     };
     let from = match round.round {
+        _ if round.retried => "上一次作废时的画面",
         0 => "点「开始」时的画面",
         1 => "测量轮结束时的地图",
         _ => "上一轮结束时的能力页",

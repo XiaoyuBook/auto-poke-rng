@@ -159,11 +159,19 @@ impl Plan {
         self.route
     }
 
-    /// 超过 14400 帧时通过登记的 TEACHY TV 推帧。
+    /// 超过 14400 帧时通过 TEACHY TV 推帧。
     pub fn tv(&self) -> bool {
         match self.route.tv {
-            Tv::Registered { .. } => self.advances > 14400,
+            Tv::Registered { .. } | Tv::Bag { .. } => self.advances > 14400,
         }
+    }
+
+    /// 首轮设置检查要核对登记的重要道具在第几行，0 表示不核对。
+    ///
+    /// 只有登记在首行的 TEACHY TV 有实录画面。钓鱼登记的是第三行的钓竿，按电视的标准核对会被误拒，
+    /// 所以不核对：放错时看不到电视首屏会停机，看不到咬钩提示则本轮作废。
+    pub fn shortcut(&self) -> u8 {
+        u8::from(self.tv() && matches!(self.route.tv, Tv::Registered { .. }))
     }
 
     /// 方案的目标消耗帧数，供诊断还原反查中心。
@@ -215,9 +223,10 @@ impl Plan {
             return Err("当前设备实测固定耗时超过目标帧预算".into());
         }
         let tv = self.tv();
-        let tv_offset = match self.route.tv {
-            Tv::Registered { offset } if tv => i64::from(offset) - TV_INITIAL,
-            Tv::Registered { .. } => 0,
+        let tv_offset = if tv {
+            i64::from(self.route.tv.offset()) - TV_INITIAL
+        } else {
+            0
         };
         let fixed = i64::from(elapsed.f1_ms) * 3 / 50 + i64::from(elapsed.f2_ms) * 3 / 25;
         let available = i64::from(self.advances)

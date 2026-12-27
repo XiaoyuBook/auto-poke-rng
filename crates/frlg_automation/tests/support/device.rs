@@ -39,6 +39,8 @@ pub struct Virtual {
     stored: bool,
     /// 判断一次画面类型的额外耗时。
     pub judge_ms: u64,
+    /// 保存一张截图的耗时。
+    pub save_ms: u64,
     // 识图方法只读设备，耗时先记在这里，随后计入时钟。
     pending: Cell<u64>,
     /// 开跑时首轮检查学到的结果。
@@ -66,6 +68,7 @@ impl Virtual {
             checks_left: Cell::new(None),
             stored: false,
             judge_ms: 0,
+            save_ms: 0,
             pending: Cell::new(0),
             map: learned(),
             known: None,
@@ -373,6 +376,7 @@ impl Port for Virtual {
 
     fn save_frame(&mut self, name: &str) -> Result<(), String> {
         self.world.note(format!("截图 {name}"));
+        self.world.spend(self.save_ms);
         Ok(())
     }
 

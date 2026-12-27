@@ -20,7 +20,7 @@ pub use routes::{Encounter, Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
 use steps::Fight;
 
 /// 流程直接按标签识别的提示图。R.5：设备在第一次按键之前据此载入，缺一张就不能启动。
-pub const LABELS: [&str; 18] = [
+pub const LABELS: [&str; 20] = [
     "HOME_BUFFER正确退出_NS2",
     "错误退出_NS2",
     "抓捕就绪",
@@ -39,6 +39,8 @@ pub const LABELS: [&str; 18] = [
     "想要学习招式",
     "正在进化",
     "引梦游戏厅",
+    "钓鱼咬钩",
+    "钓鱼没咬钩",
 ];
 
 /// FRLG-01：重开策略只在本次运行中生效。连续校准允许保留相同参数再采一票，
@@ -77,7 +79,7 @@ impl Mode {
         Ok(())
     }
 
-    // #44 / SPEC-LOOP：没有得到读数的一轮作废。连续校准重来，附录 A.7 没有写次数上限，由玩家停止；
+    // Issue #41、#44 / SPEC-LOOP：没有读数的一轮作废。连续校准重来，不设次数上限，由玩家停止；
     // 单轮和复测一次按已有的轮次策略报告原因并结束，不自行多开一轮。
     fn check_void(self, reason: &str) -> Result<(), String> {
         match self {
@@ -189,16 +191,17 @@ impl Flow<'_> {
         loop {
             self.port.log(Event::Timing(timing));
             let actual = self.start(Some(timing))?;
+            if let Some(reason) = self.trigger(timing, actual.0)? {
+                // Issue #41 / SPEC-FRLG：触发键没有按下，也就没有遇到宝可梦，不存在错过闪光的可能。
+                self.retry(reason)?;
+                continue;
+            }
             let (next, shown) = match self.obtain(previous_ms, timing, &mut history)? {
                 Obtained::Kept => break,
                 Obtained::Reseed(next, shown) => (next, shown),
+                // #44：走路途中作废，此时还没有遇到目标。
                 Obtained::Void(reason) => {
-                    // 这一轮没有读数，不写结果，不动校正历史和无解连计，沿用同一组时序重来。
-                    // 轮次编号不变：各轮目录只保留最近几份，作废的不能把有读数的挤掉。
-                    job.mode.check_void(reason)?;
-                    self.say(format!("第 {} 轮作废，{reason}", self.round));
-                    self.port.check()?;
-                    self.enter_round(self.round)?;
+                    self.retry(reason)?;
                     continue;
                 }
                 Obtained::Mon(id, encounter_ms) => {
@@ -248,6 +251,16 @@ impl Flow<'_> {
         Ok(())
     }
 
+    // 本轮作废，沿用同一组时序重来。这一轮没有读数，不写结果，不动校正历史、无解连计和遭遇耗时。
+    // 轮次编号不变：各轮目录只保留最近几份，作废的不能把有读数的挤掉。
+    fn retry(&mut self, reason: &str) -> Result<(), String> {
+        self.job.mode.check_void(reason)?;
+        self.say(format!("第 {} 轮作废，{reason}", self.round));
+        // 以同一编号重新进入，本轮的按键记录从头开始，不把几次重来混在一起。
+        self.port.check()?;
+        self.enter_round(self.round)
+    }
+
     // 触发之后得到个体。遇闪时保留现场。
     fn obtain(
         &mut self,
@@ -258,7 +271,7 @@ impl Flow<'_> {
         let plan = &self.job.plan;
         let kind = plan.route().kind;
         match kind {
-            Kind::Battle | Kind::Stationary(_) => {
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) => {
                 let script = kind.encounter().ok_or("该目标没有战斗")?;
                 Ok(match self.fight(script, previous_ms)? {
                     Fight::Caught(id, elapsed) => Obtained::Mon(id, Some(elapsed)),
