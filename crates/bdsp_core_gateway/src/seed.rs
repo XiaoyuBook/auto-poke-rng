@@ -28,7 +28,10 @@ use vision_ops::{
     template::NccTemplate,
 };
 
-use crate::{CoreGateway, GatewayError, decode, encode};
+use crate::{
+    CoreGateway, GatewayError, decode, encode,
+    events::{SampleKind, SampleTicket},
+};
 
 /// 采集期实时识别框推送间隔（~30 fps，与前端实时预览帧率对齐）；闭眼状态切换不受此限频延迟。
 const LIVE_OVERLAY_INTERVAL: Duration = Duration::from_millis(33);
@@ -48,6 +51,12 @@ struct LiveSampleOverlay {
     config_id: Option<String>,
     sample: BlinkSample,
     emitted_at: Instant,
+}
+
+/// 一次覆盖层读取的结果。`order` 在读取草稿和采集状态之前取得，用于丢弃迟到的发布。
+pub(crate) struct OverlaySample {
+    order: SampleTicket,
+    event: Value,
 }
 
 #[derive(Clone)]
@@ -326,42 +335,72 @@ impl CoreGateway {
         config_id: Option<&str>,
         sample: BlinkSample,
     ) {
+        if let Some(overlay) = self.record_blink_sample(generation, config_id, sample) {
+            self.publish_overlay(overlay);
+        }
+    }
+
+    /// 记下最新的眼睛匹配。需要推送时返回待发布的覆盖层，视频代已变或被限频时返回 `None`。
+    fn record_blink_sample(
+        &self,
+        generation: u64,
+        config_id: Option<&str>,
+        sample: BlinkSample,
+    ) -> Option<OverlaySample> {
         if self.frames.generation() != generation {
-            return;
+            return None;
         }
         // SPEC-15：限频按网关时钟计时，使虚拟时间下的推送次数不受线程调度影响；正式运行为真实单调时钟。
         let now = self.clock.now_instant();
-        let should_emit = {
-            let mut session = self.seed.0.lock().unwrap();
-            let prev = session
-                .live_sample
-                .as_ref()
-                .filter(|live| live.generation == generation);
-            // SPEC-15: 闭眼切换立即推送，常规帧限频 ~30 fps，既不漏掉短促闭眼又不淹没事件通道。
-            let emit = match prev {
-                None => true,
-                Some(live) => {
-                    live.sample.blinking != sample.blinking
-                        || live.sample.roi != sample.roi
-                        || (live.sample.threshold - sample.threshold).abs() > f64::EPSILON
-                        || now.saturating_duration_since(live.emitted_at) >= LIVE_OVERLAY_INTERVAL
-                }
-            };
-            if emit {
-                session.live_sample = Some(LiveSampleOverlay {
-                    generation,
-                    config_id: config_id.map(str::to_owned),
-                    sample,
-                    emitted_at: now,
-                });
-            } else if let Some(live) = session.live_sample.as_mut() {
+        let mut session = self.seed.0.lock().unwrap();
+        let prev = session
+            .live_sample
+            .as_ref()
+            .filter(|live| live.generation == generation);
+        // SPEC-15: 闭眼切换立即推送，常规帧限频 ~30 fps，既不漏掉短促闭眼又不淹没事件通道。
+        let emit = match prev {
+            None => true,
+            Some(live) => {
+                live.sample.blinking != sample.blinking
+                    || live.sample.roi != sample.roi
+                    || (live.sample.threshold - sample.threshold).abs() > f64::EPSILON
+                    || now.saturating_duration_since(live.emitted_at) >= LIVE_OVERLAY_INTERVAL
+            }
+        };
+        if !emit {
+            if let Some(live) = session.live_sample.as_mut() {
                 live.sample = sample;
             }
-            emit
-        };
-        if should_emit {
-            self.emit(blink_sample_overlay_wire(config_id, sample));
+            return None;
         }
+        session.live_sample = Some(LiveSampleOverlay {
+            generation,
+            config_id: config_id.map(str::to_owned),
+            sample,
+            emitted_at: now,
+        });
+        // SPEC-15：序号须在写入实时匹配的同一把锁内登记。提前登记会让写入前的清除排到后面，
+        // 误丢这次匹配；放锁后再登记，则停止后的清除会排到前面，旧识别框又盖回画面。
+        Some(OverlaySample {
+            order: self.events.begin_sample(SampleKind::Overlay),
+            event: blink_sample_overlay_wire(config_id, sample),
+        })
+    }
+
+    /// 登记序号后执行 `read`，后者返回当前应显示的覆盖层事件，无需更新时返回 `None`。
+    pub(crate) fn sample_overlay_with(
+        &self,
+        read: impl FnOnce() -> Option<Value>,
+    ) -> Option<OverlaySample> {
+        // SPEC-15：序号必须先于草稿和采集状态取得。读完再登记时，匹配计算期间收起编辑卡，
+        // 旧草稿框会拿到比空覆盖层更大的序号，仍会盖回画面。
+        let order = self.events.begin_sample(SampleKind::Overlay);
+        read().map(|event| OverlaySample { order, event })
+    }
+
+    /// 发布覆盖层。已有更晚读取的覆盖层发布时，本次结果不发送。
+    pub(crate) fn publish_overlay(&self, sample: OverlaySample) {
+        self.emit_sampled(sample.event, sample.order);
     }
 
     /// 清除采集期实时眼睛覆盖层并立即回退到草稿预览或空覆盖层。
@@ -381,7 +420,14 @@ impl CoreGateway {
         }
     }
 
+    /// 读取并广播当前覆盖层，没有草稿和采集时广播空覆盖层。
     pub(crate) fn publish_current_overlay(&self) {
+        if let Some(overlay) = self.sample_overlay_with(|| Some(self.current_overlay())) {
+            self.publish_overlay(overlay);
+        }
+    }
+
+    fn current_overlay(&self) -> Value {
         let current_gen = self.frames.generation();
         let live_event = {
             let session = self.seed.0.lock().unwrap();
@@ -391,13 +437,12 @@ impl CoreGateway {
                 .filter(|live| live.generation == current_gen)
                 .map(|live| blink_sample_overlay_wire(live.config_id.as_deref(), live.sample))
         };
-        let event = live_event.unwrap_or_else(|| {
+        live_event.unwrap_or_else(|| {
             self.lookup_frame(None, None)
                 .ok()
                 .and_then(|frame| self.frame_overlay(&frame))
                 .unwrap_or_else(|| json!({"type":"overlay","overlay":{}}))
-        });
-        self.emit(event);
+        })
     }
 
     /// 判断指定视频代当前是否需要计算眼睛匹配覆盖层，避免无覆盖层时提前物化待解码帧。
@@ -595,3 +640,6 @@ fn blink_sample_overlay_wire(config_id: Option<&str>, sample: BlinkSample) -> Va
     }
     json!({"type": "overlay", "overlay": overlay})
 }
+
+#[cfg(test)]
+mod overlay_order_tests;
