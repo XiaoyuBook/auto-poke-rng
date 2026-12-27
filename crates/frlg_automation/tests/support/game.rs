@@ -1,0 +1,502 @@
+//! 虚拟的 Switch 2 与英文火红：按整数毫秒推进，对按键作出反应，按时间表给画面和声音。
+//!
+//! 流程测试与网关的设备测试共用这一份，两边得到的按键和时刻才能逐条比较。
+//! 设备开销是固定值：写一次手柄默认 1 ms，取一帧并识别默认 3 ms，画面每 17 ms 一帧、6 ms 后可读。
+//! 这些开销让多识一次图、少归中一次都会改变后面全部时刻。
+#![allow(dead_code)]
+
+/// 采集间隔。
+const FRAME_MS: u64 = 17;
+/// 从采集到可读的延迟。
+const LAG_MS: u64 = 6;
+
+/// 某一时刻的真实画面。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scene {
+    Black,
+    Copyright,
+    Stars,
+    Title,
+    Continue,
+    Recap,
+    Map,
+    Tv,
+    Menu(u8),
+    Party,
+    Sub,
+    Battle {
+        species: u16,
+        shiny: bool,
+    },
+    Ready,
+    /// 菜单已出现，但队首 HP 不可见。
+    ReadyWithoutHp,
+    /// 队首 HP 可见，但菜单不在。
+    HpWithoutMenu,
+    /// 出场被闪光动画推迟，先看到时差标志。
+    LateReady,
+    Fainted,
+    Bag,
+    Caught,
+    Broke,
+    Info,
+    Stats,
+    Home,
+    HomeBuffer,
+    Close,
+    Closed,
+    User,
+}
+
+/// 一次遭遇的个体和结局。每次甜甜香气取下一个，用完后重复最后一个。
+#[derive(Clone, Copy, Debug)]
+pub struct Encounter {
+    pub species: u16,
+    pub nature: u8,
+    pub gender: u8,
+    pub level: u8,
+    pub stats: [u16; 6],
+    pub ending: Ending,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ending {
+    Caught,
+    SpriteShiny,
+    LateShiny,
+    SummaryShiny,
+    Fainted,
+    Broke,
+}
+
+/// 设备差异与故障。
+#[derive(Clone, Debug)]
+pub struct Setup {
+    pub encounters: Vec<Encounter>,
+    /// 从选人确认起，多久以内按 HOME 算命中 HOME_BUFFER。
+    pub buffer_ms: u64,
+    /// 采集卡是否来得及送出版权页。
+    pub copyright: bool,
+    /// 按 X 后多久看到菜单。
+    pub menu_ms: u64,
+    /// 每次读档后第一次开菜单时光标所在行。
+    pub cursor: u8,
+    /// 抓捕后第一次开菜单时光标所在行。游戏通常记住触发前进入的那一行。
+    pub summary_cursor: u8,
+    /// 按 Y 后多久亮出电视首屏。
+    pub tv_ms: u64,
+    /// 被游戏吞掉的按键序号（从 0 起，含 HOME 等全部按键）。
+    pub swallowed: Vec<usize>,
+}
+
+/// 抓捕与查看能力的固定按键。次序不对时画面停在黑屏，流程会超时。
+const BALL: [&str; 7] = ["RIGHT", "UP", "A", "RIGHT", "RIGHT", "A", "A"];
+const VIEW: [&str; 4] = ["UP", "UP", "A", "A"];
+const SCENT: [&str; 3] = ["A", "DOWN", "A"];
+
+pub struct Game {
+    setup: Setup,
+    /// 画面时间表，按时刻递增。查询取不晚于该时刻的最后一项。
+    timeline: Vec<(u64, Scene)>,
+    pressed: usize,
+    step: usize,
+    cursor: u8,
+    caught: bool,
+    closing: u8,
+    booted: Option<u64>,
+    seen: usize,
+}
+
+impl Game {
+    pub fn new(setup: Setup) -> Self {
+        Self {
+            cursor: setup.cursor,
+            setup,
+            timeline: vec![(0, Scene::Map)],
+            pressed: 0,
+            step: 0,
+            caught: false,
+            closing: 0,
+            booted: None,
+            seen: 0,
+        }
+    }
+
+    pub fn scene(&self, at: u64) -> Scene {
+        let next = self.timeline.partition_point(|(time, _)| *time <= at);
+        self.timeline[next.saturating_sub(1)].1
+    }
+
+    /// 直接按时间表排画面，替换该时刻之后的安排。
+    pub fn show(&mut self, at: u64, scene: Scene) {
+        self.timeline.retain(|(time, _)| *time < at);
+        self.timeline.push((at, scene));
+    }
+
+    fn turn(&mut self, now: u64, scenes: &[(u64, Scene)]) {
+        self.timeline.retain(|(time, _)| *time <= now);
+        for &(after, scene) in scenes {
+            self.timeline.push((now + after, scene));
+        }
+        self.step = 0;
+    }
+
+    /// 当前或刚结束的遭遇。
+    pub fn mon(&self) -> Encounter {
+        let last = self.setup.encounters.len() - 1;
+        self.setup.encounters[self.seen.saturating_sub(1).min(last)]
+    }
+
+    /// 识图标签在该画面上的分数。普通 HOME 上正常退出标志仍有中等相关度。
+    pub fn score(&self, shown: Scene, label: &str) -> i32 {
+        let hit = match label {
+            "HOME_BUFFER正确退出_NS2" => shown == Scene::HomeBuffer,
+            "抓捕就绪" => matches!(shown, Scene::Ready | Scene::ReadyWithoutHp),
+            "我方HP" => matches!(shown, Scene::Ready | Scene::HpWithoutMenu),
+            "时差检测" => shown == Scene::LateReady,
+            "某一方死了" => shown == Scene::Fainted,
+            "抓获成功" => shown == Scene::Caught,
+            "晃2下" => shown == Scene::Broke,
+            "出闪" => shown == Scene::Info && self.mon().ending == Ending::SummaryShiny,
+            _ => false,
+        };
+        if hit { 100 } else { 40 }
+    }
+
+    // 固定按键链走对一步才前进，走完返回 true。
+    fn follow(&mut self, now: u64, key: &str, chain: &[&str]) -> bool {
+        if chain[self.step] != key {
+            self.turn(now, &[(0, Scene::Black)]);
+            return false;
+        }
+        self.step += 1;
+        self.step == chain.len()
+    }
+
+    /// 在 now 写完一次按下。转场途中的按键无效，HOME 除外。
+    pub fn key(&mut self, now: u64, key: &str) {
+        use Scene::*;
+        let index = self.pressed;
+        self.pressed += 1;
+        if self.setup.swallowed.contains(&index) || key == "CAPTURE" {
+            return;
+        }
+        if key == "HOME" {
+            let hit = self
+                .booted
+                .take()
+                .is_some_and(|at| now - at <= self.setup.buffer_ms);
+            self.turn(now, &[(400, if hit { HomeBuffer } else { Home })]);
+            return;
+        }
+        if self.timeline.last().unwrap().0 > now {
+            return;
+        }
+        match (self.scene(now), key) {
+            (Home, "X") => self.turn(now, &[(150, Close)]),
+            (Close, "A") => self.turn(now, &[(80, Black), (1400, Closed)]),
+            (Closed, "A") => self.turn(now, &[(800, User)]),
+            (User, "A") => {
+                self.booted = Some(now);
+                self.turn(now, &[(100, Black)]);
+            }
+            (HomeBuffer, "A") => {
+                self.cursor = self.setup.cursor;
+                self.caught = false;
+                self.closing = 0;
+                let text = if self.setup.copyright {
+                    Copyright
+                } else {
+                    Black
+                };
+                self.turn(
+                    now,
+                    &[
+                        (150, Black),
+                        (1250, text),
+                        (3400, Black),
+                        (5000, Stars),
+                        (9000, Title),
+                    ],
+                );
+            }
+            (Title, "A" | "X") => self.turn(now, &[(1200, Black), (2600, Continue)]),
+            (Continue, "A") => self.turn(now, &[(100, Black), (700, Recap)]),
+            (Recap, "B") => self.turn(now, &[(100, Black), (900, Map)]),
+            (Map, "X") => self.turn(now, &[(self.setup.menu_ms, Menu(self.cursor))]),
+            (Map, "Y") => self.turn(now, &[(100, Black), (self.setup.tv_ms, Tv)]),
+            (Tv, "B") => self.turn(now, &[(100, Black), (850, Map)]),
+            (Menu(_), "B") => self.turn(now, &[(90, Map)]),
+            (Menu(row), "DOWN" | "UP") => {
+                self.cursor = if key == "UP" {
+                    (row + 6) % 7
+                } else {
+                    (row + 1) % 7
+                };
+                self.turn(now, &[(40, Menu(self.cursor))]);
+            }
+            (Menu(1), "A") => self.turn(now, &[(100, Black), (900, Party)]),
+            // 在其他行确认会进错页面，之后的步骤都对不上。
+            (Menu(_), "A") => self.turn(now, &[(0, Black)]),
+            (Party, _) => {
+                let chain: &[&str] = if self.caught { &VIEW } else { &SCENT };
+                if self.follow(now, key, chain) {
+                    if self.caught {
+                        self.turn(now, &[(100, Black), (1300, Info)]);
+                    } else {
+                        self.seen += 1;
+                        let mon = self.mon();
+                        let battle = Battle {
+                            species: mon.species,
+                            shiny: mon.ending == Ending::SpriteShiny,
+                        };
+                        self.turn(now, &[(200, Black), (7400, battle)]);
+                    }
+                }
+            }
+            (Battle { .. }, "A") => {
+                let next = match self.mon().ending {
+                    Ending::LateShiny => LateReady,
+                    Ending::Fainted => Fainted,
+                    _ => Ready,
+                };
+                self.turn(now, &[(100, Black), (3600, next)]);
+            }
+            (Ready, _) => {
+                if self.follow(now, key, &BALL) {
+                    let broke = self.mon().ending == Ending::Broke;
+                    self.turn(
+                        now,
+                        &[(100, Bag), (5200, if broke { Broke } else { Caught })],
+                    );
+                }
+            }
+            (Caught, "B") => {
+                self.closing += 1;
+                if self.closing == 3 {
+                    self.caught = true;
+                    self.cursor = self.setup.summary_cursor;
+                    self.turn(now, &[(100, Black), (1700, Map)]);
+                }
+            }
+            (Info, "RIGHT") => self.turn(now, &[(250, Stats)]),
+            _ => {}
+        }
+    }
+}
+
+/// 虚拟时钟、采集节奏与逐条记录。时刻均为整数毫秒。
+pub struct World {
+    pub now: u64,
+    pub game: Game,
+    /// 发生的时刻和内容：按键、归中、日志、截图与每轮结果。
+    pub trace: Vec<(u64, String)>,
+    /// 到达该时刻即视为玩家按下停止。
+    pub stop_at: Option<u64>,
+    /// 写出一次手柄报告的耗时。
+    pub write_ms: u64,
+    /// 取出并识别一帧的耗时。
+    pub read_ms: u64,
+    /// 声音时间表：起、止毫秒和内容，未列出的时段是正常的安静背景。
+    pub sounds: Vec<(u64, u64, Sound)>,
+}
+
+/// 声音时间表的一段。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sound {
+    /// 出闪音效。
+    Shiny,
+    /// 采集中断，这段时间没有可用数据。
+    Lost,
+}
+
+impl World {
+    /// 流程从静止地图开始，first 为起始时刻。
+    pub fn new(setup: Setup, first: u64) -> Self {
+        Self {
+            now: first,
+            game: Game::new(setup),
+            trace: Vec::new(),
+            stop_at: None,
+            write_ms: 1,
+            read_ms: 3,
+            sounds: Vec::new(),
+        }
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.stop_at.is_some_and(|at| self.now >= at)
+    }
+
+    pub fn note(&mut self, text: impl Into<String>) {
+        self.trace.push((self.now, text.into()));
+    }
+
+    /// 等到 to。途中遇到停止就停在那一刻。
+    pub fn advance(&mut self, to: u64) {
+        let to = match self.stop_at {
+            Some(at) if self.now < at => to.min(at),
+            Some(_) => return,
+            None => to,
+        };
+        self.now = self.now.max(to);
+    }
+
+    /// 占用时间的设备动作，不会被停止打断。
+    pub fn spend(&mut self, ms: u64) {
+        self.now += ms;
+    }
+
+    pub fn down(&mut self, key: &str) {
+        self.note(format!("按下 {key}"));
+        self.spend(self.write_ms);
+        self.game.key(self.now, key);
+    }
+
+    pub fn neutral(&mut self) {
+        self.note("归中");
+        self.spend(self.write_ms);
+    }
+
+    /// 此刻可读的最新帧：序号和采集毫秒。
+    pub fn latest(&self) -> (u64, u64) {
+        let seq = self.now.saturating_sub(LAG_MS) / FRAME_MS;
+        (seq, seq * FRAME_MS)
+    }
+
+    /// 下一帧可读的时刻。
+    pub fn next_frame(&self) -> u64 {
+        (self.latest().0 + 1) * FRAME_MS + LAG_MS
+    }
+}
+
+/// 一条对照场景。方案由使用方按这些字段构造。
+pub struct Case {
+    pub name: &'static str,
+    pub seed: &'static str,
+    pub seed_mode: u8,
+    pub advances: u64,
+    /// 单轮、复测一次或连续校准。
+    pub mode: &'static str,
+    pub tsv: u16,
+    pub record: bool,
+    pub debug: bool,
+    pub setup: Setup,
+}
+
+/// 搬迁前后共用的对照场景：是否看电视、三种重开策略、三处判闪、各种停机与设备差异。
+pub fn cases() -> Vec<Case> {
+    // 实机读到的派拉斯特、三合一磁怪与顽皮雷弹，见 grass 的回归。
+    let mon = |species, nature, gender, level, stats| Encounter {
+        species,
+        nature,
+        gender,
+        level,
+        stats,
+        ending: Ending::Caught,
+    };
+    let first = mon(47, 7, 1, 49, [121, 105, 100, 74, 95, 36]);
+    let second = mon(47, 15, 0, 49, [128, 97, 90, 70, 84, 43]);
+    let magneton = mon(82, 8, 2, 49, [116, 63, 110, 113, 82, 82]);
+    // 速度多读 1 点：个体值合法，但全部窗口都没有候选。
+    let nowhere = mon(82, 8, 2, 49, [116, 63, 110, 113, 82, 83]);
+    let electrode = mon(101, 21, 2, 58, [147, 79, 92, 103, 110, 180]);
+    let end = |ending| Encounter { ending, ..first };
+    let case = |name, encounters: &[Encounter]| Case {
+        name,
+        seed: "B744",
+        seed_mode: 8,
+        advances: 11985,
+        mode: "单轮",
+        tsv: 38448,
+        record: false,
+        debug: false,
+        setup: Setup {
+            encounters: encounters.to_vec(),
+            buffer_ms: 1210,
+            copyright: true,
+            menu_ms: 90,
+            cursor: 0,
+            summary_cursor: 1,
+            tv_ms: 1150,
+            swallowed: Vec::new(),
+        },
+    };
+    let tv = |mut case: Case| {
+        (case.seed, case.seed_mode, case.advances) = ("7422", 0, 25296);
+        case
+    };
+    let with = |mut case: Case, edit: fn(&mut Case)| {
+        edit(&mut case);
+        case
+    };
+    vec![
+        with(case("single", &[first]), |c| c.debug = true),
+        with(tv(case("single_tv", &[magneton])), |c| c.debug = true),
+        with(case("verify", &[first, second]), |c| c.mode = "复测一次"),
+        with(
+            case(
+                "continuous",
+                &[first, nowhere, second, end(Ending::SpriteShiny)],
+            ),
+            |c| c.mode = "连续校准",
+        ),
+        with(
+            tv(case(
+                "continuous_tv",
+                &[
+                    magneton,
+                    electrode,
+                    Encounter {
+                        ending: Ending::LateShiny,
+                        ..magneton
+                    },
+                ],
+            )),
+            |c| c.mode = "连续校准",
+        ),
+        with(case("three_misses", &[nowhere]), |c| c.mode = "连续校准"),
+        with(case("shiny_sprite", &[end(Ending::SpriteShiny)]), |c| {
+            c.record = true
+        }),
+        case("shiny_late", &[end(Ending::LateShiny)]),
+        with(case("shiny_summary", &[end(Ending::SummaryShiny)]), |c| {
+            c.record = true
+        }),
+        case("fainted", &[end(Ending::Fainted)]),
+        case("broke_free", &[end(Ending::Broke)]),
+        case("no_match", &[nowhere]),
+        // L 肩键的固定时刻比 R 晚 1 秒。版权页采不到时才会用到它。
+        with(case("single_l", &[first]), |c| {
+            (c.seed, c.seed_mode, c.debug) = ("D2F1", 5, true);
+        }),
+        with(case("late_l", &[first]), |c| {
+            (c.seed, c.seed_mode) = ("D2F1", 5);
+            c.setup.copyright = false;
+        }),
+        // 帧数的奇偶需要开关一次菜单，同时又要看电视。
+        with(tv(case("tv_menu", &[magneton])), |c| c.advances = 25297),
+        // 菜单出现得比固定等待还晚，后续按键顺延。
+        with(case("slow_menu", &[first]), |c| c.setup.menu_ms = 620),
+        // 窗口较窄的主机要逐次提前 HOME，且版权页来不及采到时按固定时刻按肩键。
+        with(case("late_buffer", &[first]), |c| {
+            c.setup.buffer_ms = 1060;
+            c.setup.copyright = false;
+        }),
+        with(case("no_buffer", &[first]), |c| c.setup.buffer_ms = 0),
+        // 前 11 个键是两次进档与 HOME，其后为 A、R、X、A、B，再开菜单 X、DOWN。
+        with(case("menu_swallowed", &[first]), |c| {
+            c.setup.swallowed = vec![16]
+        }),
+        with(case("down_swallowed", &[first]), |c| {
+            c.setup.swallowed = vec![17]
+        }),
+        // 不按肩键的模式少一个键，Y 之后是退出电视的 B。
+        with(tv(case("tv_swallowed", &[magneton])), |c| {
+            c.setup.swallowed = vec![15]
+        }),
+        with(tv(case("tv_exit_swallowed", &[magneton])), |c| {
+            c.setup.swallowed = vec![16]
+        }),
+    ]
+}

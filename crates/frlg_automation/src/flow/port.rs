@@ -1,0 +1,148 @@
+//! 流程能用的全部设备动作。网关接真实设备，测试接虚拟设备。
+use crate::initialization::Screen;
+use serde_json::Value;
+use std::{fmt, time::Duration};
+
+/// 流程会按的键，显示名与控制器端口的键名一致。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Home,
+    Capture,
+    A,
+    B,
+    X,
+    Y,
+    L,
+    R,
+    Up,
+    Down,
+    Right,
+}
+
+impl fmt::Display for Key {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Home => "HOME",
+            Self::Capture => "CAPTURE",
+            Self::A => "A",
+            Self::B => "B",
+            Self::X => "X",
+            Self::Y => "Y",
+            Self::L => "L",
+            Self::R => "R",
+            Self::Up => "UP",
+            Self::Down => "DOWN",
+            Self::Right => "RIGHT",
+        })
+    }
+}
+
+/// 一帧的采集序号和采集毫秒，后者与 [`Port::now`] 同一原点。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Frame {
+    pub seq: u64,
+    pub captured_ms: u64,
+}
+
+/// 开场等待的信号。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Startup {
+    /// 版权文字稳定出现，随后暗转。
+    Copyright,
+    /// 标题画面稳定。
+    Title,
+}
+
+/// 战斗画面同一帧里的物种与闪光。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Battle {
+    Ordinary(u16),
+    Shiny(u16),
+}
+
+/// 能力页信息页签读到的性格、等级和性别（0 公、1 母、2 无性别）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Header {
+    pub nature: u8,
+    pub level: u8,
+    pub gender: u8,
+}
+
+/// 一段声音的判闪结果。没听清不等于没有出闪，必须带上原因。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Heard {
+    Shiny,
+    Nothing,
+    Unclear(String),
+}
+
+/// 流程记录的事件。写到哪里、保留多久由设备一侧决定。
+#[derive(Clone, Copy, Debug)]
+pub enum Event<'a> {
+    /// 玩家可见的进度。
+    State(&'a str),
+    /// 玩家可见的警告。
+    Warning(&'a str),
+    /// 识别完一帧。stage 是观察步骤名，可以为空。
+    Seen {
+        stage: &'a str,
+        frame: Frame,
+        matched: bool,
+    },
+    /// 反查开始前的读数，中断后据此复查。
+    Search(&'a Value),
+}
+
+/// 按键、画面和声音共用一个单调时钟。时刻以时钟原点起的 [`Duration`] 表示，保留毫秒以下的精度：
+/// 流程里每多花 8 ms，落点就晚 1 帧。
+///
+/// 所有方法返回的错误都会终止流程。识图方法只读最近一次 [`next_frame`](Self::next_frame) 或
+/// [`current_frame`](Self::current_frame) 取到的那一帧，因此同一次判断不会混入两帧。
+pub trait Port {
+    /// 当前单调时刻，与 [`Frame::captured_ms`] 同一原点。
+    fn now(&self) -> Duration;
+    /// 复核停止、手柄与视频状态，失效时返回原因。
+    fn check(&self) -> Result<(), String>;
+
+    /// 按下一个键，写出后返回。调用方负责随后归中。
+    fn down(&mut self, key: Key) -> Result<(), String>;
+    /// 松开全部按键并回中。停止之后也必须执行。
+    fn neutral(&mut self) -> Result<(), String>;
+    /// 等到指定时刻。停止或设备失效时立即返回错误。
+    fn wait_until(&mut self, at: Duration) -> Result<(), String>;
+
+    /// 新观察的起点。只有采集晚于它的帧才能授权下一步（AUT.3）。
+    fn floor(&self) -> Result<Frame, String>;
+    /// 取一张晚于 `after` 的新帧供识图，`until` 前没有则返回 `None`。
+    fn next_frame(&mut self, after: Frame, until: Duration) -> Result<Option<Frame>, String>;
+    /// 重新取当前最新帧，允许与上次相同。`until` 前取不到则返回 `None`。
+    fn current_frame(&mut self, until: Duration) -> Result<Option<Frame>, String>;
+    /// 当前帧是哪个已知画面。
+    fn screen(&self) -> Result<Screen, String>;
+    /// 当前帧是否为亮起的 TEACHY TV 首屏。
+    fn teachy_tv(&self) -> Result<bool, String>;
+    /// 标签在当前帧上的分数，0～100。流程只用 [`LABELS`](super::LABELS) 里的标签。
+    fn score(&self, label: &str) -> Result<i32, String>;
+    /// 当前帧的战斗文字、名称和精灵图是否一致。
+    fn battle(&self) -> Result<Option<Battle>, String>;
+    /// 从当前帧读信息页签。
+    fn header(&self, species: u16) -> Result<Option<Header>, String>;
+    /// 从当前帧读六项能力。
+    fn stats(&self, species: u16, header: Header) -> Result<Option<[u16; 6]>, String>;
+    /// 在 `within` 内等开场信号，返回是否看到。
+    fn startup(&mut self, signal: Startup, within: Duration) -> Result<bool, String>;
+    /// 听 `from` 到 `until` 这一段并判闪，听完才返回。现有流程不调用，P10 接入判闪时使用。
+    fn listen(&mut self, from: Duration, until: Duration) -> Result<Heard, String>;
+
+    /// 从地图或已发 HOME 的游戏关闭并重开，停在刚确认用户的时刻。
+    /// 实现方转交 [`launch_for_measurement`](crate::initialization::launch_for_measurement)。
+    fn launch(&mut self, from_map: bool) -> Result<(), String>;
+
+    /// 进入第 `round` 轮（从 1 起），之后的截图和结果归这一轮。
+    fn enter_round(&mut self, round: u64) -> Result<(), String>;
+    /// 保存当前帧，`name` 不含扩展名。
+    fn save_frame(&mut self, name: &str) -> Result<(), String>;
+    /// 保存本轮结果，返回写入的文件名。
+    fn store_round(&mut self, result: &Value) -> Result<&'static str, String>;
+    fn log(&mut self, event: Event<'_>);
+}

@@ -1,5 +1,5 @@
 //! FRLG-01：采集卡和主机每次恢复都可能有不同延迟。肩键跟随版权消失后的暗转，测量轮跟随标题。
-use super::{FRAME_HEIGHT, FRAME_WIDTH, RunGate, frame_image, init};
+use super::{FRAME_HEIGHT, FRAME_WIDTH, RunGate, clock, frame_image, init};
 use ecs_runtime::AdapterError;
 use frlg_automation::initialization::{Screen, vision};
 use std::time::{Duration, Instant};
@@ -132,6 +132,25 @@ fn invalid(message: impl ToString) -> AdapterError {
     }
 }
 
+// 一帧是否为等待中的开场信号。
+fn shows(signal: Signal, frame: &video_hub::RawFrame) -> Result<bool, AdapterError> {
+    #[cfg(test)]
+    if let Some(shown) = super::sim::startup(signal) {
+        return Ok(shown);
+    }
+    let gray = init::thumbnail(frame_image(frame).map_err(invalid)?).map_err(invalid)?;
+    Ok(match signal {
+        Signal::Copyright => vision::copyright(gray.bytes()),
+        // 直采残余黑电平约 6，部分采集卡为 16。过滤孤立的噪点，排除仍有亮字的画面。
+        Signal::Fade => gray.bytes().iter().filter(|&&v| v > 28).take(32).count() < 32,
+        // 标题只读内置画面区域，其他页面的外部标签不能提供肯定结果。
+        Signal::Title => {
+            vision::recognize(gray.bytes(), |_| Ok(0), &mut String::new()).map_err(invalid)?
+                == Screen::Title
+        }
+    })
+}
+
 impl StartupObserver<'_> {
     // FRLG-01：按单调采集时钟等待开场或电视画面，同一帧只计数一次。
     pub(super) fn observe_startup(
@@ -139,7 +158,7 @@ impl StartupObserver<'_> {
         signal: Signal,
         timeout: u64,
     ) -> Result<bool, AdapterError> {
-        let mut deadline = Instant::now() + Duration::from_millis(timeout);
+        let mut deadline = clock::now() + Duration::from_millis(timeout);
         self.gate.pass()?;
         let Some(wake) = self.hub.frame_wake() else {
             return Ok(false);
@@ -156,7 +175,7 @@ impl StartupObserver<'_> {
         };
         loop {
             self.gate.pass()?;
-            let now = Instant::now();
+            let now = clock::now();
             if now >= deadline {
                 return Ok(false);
             }
@@ -169,10 +188,11 @@ impl StartupObserver<'_> {
             if meta.frame_seq <= window.seq
                 || meta.captured_at_ms.saturating_sub(window.captured) < 40
             {
-                wake.wait(
+                clock::wait_frame(
+                    wake,
                     version,
                     (deadline - now).min(Duration::from_millis(16)),
-                    self.gate.cancel.cancelled(),
+                    self.gate.cancel,
                 );
                 continue;
             }
@@ -188,19 +208,10 @@ impl StartupObserver<'_> {
                 window.seq = meta.frame_seq;
                 continue;
             }
-            let gray = init::thumbnail(frame_image(&frame).map_err(invalid)?).map_err(invalid)?;
+            #[cfg(test)]
+            super::sim::read(&frame);
             let before = window.expected;
-            let matched = match before {
-                Signal::Copyright => vision::copyright(gray.bytes()),
-                // 直采残余黑电平约 6，部分采集卡为 16。过滤孤立的噪点，排除仍有亮字的画面。
-                Signal::Fade => gray.bytes().iter().filter(|&&v| v > 28).take(32).count() < 32,
-                // 标题只读内置画面区域，其他页面的外部标签不能提供肯定结果。
-                Signal::Title => {
-                    vision::recognize(gray.bytes(), |_| Ok(0), &mut String::new())
-                        .map_err(invalid)?
-                        == Screen::Title
-                }
-            };
+            let matched = shows(before, &frame)?;
             if let Some(trace) = &self.gate.trace {
                 trace.frame(&frame);
                 trace.event(
@@ -209,7 +220,7 @@ impl StartupObserver<'_> {
                 );
             }
             self.gate.pass()?;
-            if Instant::now() >= deadline {
+            if clock::now() >= deadline {
                 return Ok(false);
             }
             if window.observe(frame.frame_seq, frame.captured_at_ms, matched) {

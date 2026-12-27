@@ -1,35 +1,6 @@
 //! FRLG-01：普通草丛路线的首轮设置检查。所有动作由同一次运行的设备执行。
-use crate::project::{PlanSummary, RunOptions};
 
 pub mod vision;
-
-/// FRLG-01：同一条实测路线约束启动环境、图像清单和反查槽表。
-/// game 同时指定语言、版本和机型。原生试捕还必须匹配实测地点。
-pub struct Route {
-    pub game: &'static str,
-    pub location: &'static str,
-    pub category: &'static str,
-    pub kind: frlg_rng::pokemon::EncounterType,
-    pub method: u8,
-}
-
-pub const ROUTE: Route = Route {
-    game: "fr_nx2",
-    location: "Cerulean Cave 1F",
-    category: "Grass",
-    kind: frlg_rng::pokemon::EncounterType::Grass,
-    // H26：三种普通野生方法在 2.0 的此地点共用组合 199，依次核对 101、102、104。
-    method: 199,
-};
-
-/// 只接管英文火红 Switch 2 普通草丛（未开启神秘礼物），其余路线待后续批次扩充。
-pub fn applies(plan: &PlanSummary, options: &RunOptions) -> bool {
-    plan.game == ROUTE.game
-        && plan.is_wild()
-        && plan.category == ROUTE.category
-        && !frlg_rng::data::location_to_en(&plan.location).contains("Safari Zone")
-        && !options.mystery_gift_enabled
-}
 
 /// 已确认的画面。菜单行从零起，设置值是各行标签组中唯一达标项的下标。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

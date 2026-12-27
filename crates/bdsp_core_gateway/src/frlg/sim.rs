@@ -1,0 +1,251 @@
+//! 虚拟时钟上的火红叶绿设备，只供测试使用。真实的网关流程、总线和手柄端口照常运行，
+//! 只把本线程的时间、画面来源和识图结论换成 `game.rs` 的虚拟游戏。
+use super::{CoreGateway, startup::Signal};
+use arbiter::CancelToken;
+use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
+use frlg_automation::{
+    flow::{Battle, Header},
+    initialization::Screen,
+};
+use std::{
+    cell::RefCell,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use video_hub::{FrameHub, PixelFormat, PlaneLayout, RawFrame};
+
+#[path = "../../../frlg_automation/tests/support/game.rs"]
+pub(super) mod game;
+use game::{Scene, World};
+
+struct Sim {
+    world: World,
+    base: Instant,
+    gateway: CoreGateway,
+    generation: u64,
+    cancel: CancelToken,
+    published: u64,
+    bytes: Arc<Vec<u8>>,
+    /// 最近取出的一帧实际显示的画面，全部识图结论都来自它。
+    shown: Scene,
+}
+
+thread_local! {
+    static SIM: RefCell<Option<Sim>> = const { RefCell::new(None) };
+}
+
+fn with<T>(run: impl FnOnce(&mut Sim) -> T) -> Option<T> {
+    SIM.with_borrow_mut(|sim| sim.as_mut().map(run))
+}
+
+/// 注入网关的毫秒时钟，与虚拟时刻一致。
+pub(super) struct SimClock;
+
+impl arbiter::Clock for SimClock {
+    fn now_ms(&self) -> u64 {
+        with(|sim| sim.world.now).unwrap_or_default()
+    }
+}
+
+/// 在本线程启用虚拟游戏，返回后 [`finish`] 取回记录。
+pub(super) fn start(gateway: &CoreGateway, cancel: &CancelToken, world: World) {
+    let sim = Sim {
+        world,
+        base: Instant::now(),
+        gateway: gateway.clone(),
+        generation: gateway.frames.generation(),
+        cancel: cancel.clone(),
+        published: 0,
+        bytes: Arc::new(vec![0; 1920 * 1080]),
+        shown: Scene::Black,
+    };
+    SIM.set(Some(sim));
+    with(Sim::settle);
+}
+
+pub(super) fn finish() -> World {
+    SIM.take().expect("虚拟游戏已启用").world
+}
+
+impl Sim {
+    // 时间推进后补发已可读的最新一帧，并把到点的停止写进真实的取消令牌。
+    fn settle(&mut self) {
+        let (seq, captured_at_ms) = self.world.latest();
+        if seq > self.published {
+            self.published = seq;
+            self.gateway
+                .frames
+                .publish(Arc::new(RawFrame {
+                    source_id: "虚拟游戏".into(),
+                    frame_seq: seq,
+                    frame_id: seq,
+                    video_generation: self.generation,
+                    captured_at_ms,
+                    width: 1920,
+                    height: 1080,
+                    pixel_format: PixelFormat::Gray8,
+                    planes: vec![PlaneLayout {
+                        offset: 0,
+                        stride: 1920,
+                    }],
+                    bytes: self.bytes.clone(),
+                }))
+                .unwrap();
+        }
+        if self.world.stopped() {
+            let _ = self.cancel.cancel();
+        }
+    }
+}
+
+pub(super) fn now() -> Option<Instant> {
+    with(|sim| sim.base + Duration::from_millis(sim.world.now))
+}
+
+pub(super) fn uptime() -> Option<Duration> {
+    with(|sim| Duration::from_millis(sim.world.now))
+}
+
+/// 推进虚拟时间，未启用时返回 false。
+pub(super) fn wait(duration: Duration) -> bool {
+    with(|sim| {
+        let to = sim.world.now + duration.as_millis() as u64;
+        sim.world.advance(to);
+        sim.settle();
+    })
+    .is_some()
+}
+
+pub(super) fn wait_frame(budget: Duration) -> bool {
+    with(|sim| {
+        let to = sim.world.now + budget.as_millis() as u64;
+        sim.world.advance(to.min(sim.world.next_frame()));
+        sim.settle();
+    })
+    .is_some()
+}
+
+/// 追加一条记录，未启用时返回 false。
+pub(super) fn note(text: impl FnOnce() -> String) -> bool {
+    with(|sim| sim.world.note(text())).is_some()
+}
+
+/// 取出一帧：占用识别时间，并以采集时刻的画面作为后续识图结论的来源。
+pub(super) fn read(frame: &RawFrame) {
+    with(|sim| {
+        sim.world.spend(sim.world.read_ms);
+        sim.settle();
+        sim.shown = sim.world.game.scene(frame.captured_at_ms);
+    });
+}
+
+pub(super) fn same(basis: &RawFrame, current: &RawFrame) -> Option<bool> {
+    with(|sim| {
+        let game = &sim.world.game;
+        game.scene(basis.captured_at_ms) == game.scene(current.captured_at_ms)
+    })
+}
+
+pub(super) fn screen(home_only: bool) -> Option<Screen> {
+    with(|sim| screen_of(sim.shown, home_only))
+}
+
+fn screen_of(scene: Scene, home_only: bool) -> Screen {
+    match scene {
+        Scene::Home | Scene::HomeBuffer => Screen::Playing,
+        Scene::Close => Screen::Close,
+        Scene::Closed => Screen::Closed,
+        Scene::User => Screen::User,
+        Scene::Black => Screen::Unknown,
+        _ if home_only => Screen::InGame,
+        Scene::Map => Screen::Map,
+        Scene::Menu(row) => Screen::Menu(row),
+        Scene::Tv => Screen::TeachyTv,
+        Scene::Title => Screen::Title,
+        Scene::Continue => Screen::Continue,
+        Scene::Recap => Screen::Recap,
+        Scene::Stars => Screen::Intro,
+        _ => Screen::Unknown,
+    }
+}
+
+pub(super) fn tv() -> Option<bool> {
+    with(|sim| sim.shown == Scene::Tv)
+}
+
+pub(super) fn startup(signal: Signal) -> Option<bool> {
+    with(|sim| {
+        sim.shown
+            == match signal {
+                Signal::Copyright => Scene::Copyright,
+                Signal::Fade => Scene::Black,
+                Signal::Title => Scene::Title,
+            }
+    })
+}
+
+pub(super) fn score(label: &str) -> Option<i32> {
+    with(|sim| sim.world.game.score(sim.shown, label))
+}
+
+pub(super) fn battle() -> Option<Option<Battle>> {
+    with(|sim| match sim.shown {
+        Scene::Battle { species, shiny } => Some(if shiny {
+            Battle::Shiny(species)
+        } else {
+            Battle::Ordinary(species)
+        }),
+        _ => None,
+    })
+}
+
+pub(super) fn header() -> Option<Option<Header>> {
+    with(|sim| {
+        let mon = sim.world.game.mon();
+        (sim.shown == Scene::Info).then_some(Header {
+            nature: mon.nature,
+            level: mon.level,
+            gender: mon.gender,
+        })
+    })
+}
+
+pub(super) fn stats() -> Option<Option<[u16; 6]>> {
+    with(|sim| (sim.shown == Scene::Stats).then(|| sim.world.game.mon().stats))
+}
+
+/// 直接写入虚拟游戏的手柄。
+#[derive(Default)]
+pub(super) struct Pad {
+    /// 接下来失败的归中次数。
+    pub(super) failing: u32,
+}
+
+impl GamepadSink for Pad {
+    fn apply(&mut self, input: &ScriptInput) -> Result<(), AdapterError> {
+        let key = match input {
+            ScriptInput::Button { key, pressed: true } => key.as_str(),
+            other => panic!("流程只按键，不应出现 {other:?}"),
+        };
+        with(|sim| {
+            sim.world.down(key);
+            sim.settle();
+        });
+        Ok(())
+    }
+
+    fn neutral_for_pause(&mut self) -> Result<(), AdapterError> {
+        with(|sim| {
+            sim.world.neutral();
+            sim.settle();
+        });
+        if self.failing > 0 {
+            self.failing -= 1;
+            return Err(AdapterError {
+                code: "SERIAL".into(),
+                message: "串口已断开".into(),
+            });
+        }
+        Ok(())
+    }
+}

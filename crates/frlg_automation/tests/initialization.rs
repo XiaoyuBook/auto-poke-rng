@@ -776,45 +776,6 @@ fn settings_only_change_differences_and_stop_before_save() {
     }
 }
 
-// 原生画面仅验证英文火红 Switch 2 普通草丛。其余组合由原有资格与 ECS 路径处理。
-#[test]
-fn only_english_fire_red_switch_two_grass_uses_native_initialization() {
-    use frlg_automation::initialization::applies;
-    use frlg_automation::project::{PlanSummary, RunOptions};
-
-    for game in frlg_rng::planner::SUPPORTED_GAMES {
-        for method in ["All Wild Methods", "Wild 1", "Static 1"] {
-            for category in [
-                "Grass", "OldRod", "GoodRod", "SuperRod", "Surfing", "Starter",
-            ] {
-                let mut plan = PlanSummary {
-                    game: game.into(),
-                    method: method.into(),
-                    category: category.into(),
-                    location: "Cerulean Cave 1F".into(),
-                    species_id: 42,
-                    seed: "7422".into(),
-                    advances: 25296,
-                    seed_mode: 0,
-                    can_start: true,
-                    route_summary: String::new(),
-                };
-                let expected = game == "fr_nx2" && method != "Static 1" && category == "Grass";
-                assert_eq!(applies(&plan, &RunOptions::default()), expected, "{plan:?}");
-                let with_gift = RunOptions {
-                    mystery_gift_enabled: true,
-                    ..Default::default()
-                };
-                assert!(!applies(&plan, &with_gift), "{plan:?} {with_gift:?}");
-                for location in ["Safari Zone West", "Safari Zone Center"] {
-                    plan.location = location.into();
-                    assert!(!applies(&plan, &RunOptions::default()), "{plan:?}");
-                }
-            }
-        }
-    }
-}
-
 #[test]
 fn fr77_to_79_initialization_requires_a_stable_screen_and_user_selection() {
     for frames in 1..=8 {
