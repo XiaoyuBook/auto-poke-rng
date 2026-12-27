@@ -1,0 +1,26 @@
+name: 技术选型 · Decision
+description: 需要维护者拍板的选型或规则确认
+title: "[选型] "
+labels: ["decision"]
+body:
+  - type: textarea
+    id: options
+    attributes:
+      label: 决策问题与候选方案
+      description: 要决定什么，有哪些候选方案，默认倾向哪一个。
+    validations:
+      required: true
+  - type: textarea
+    id: basis
+    attributes:
+      label: 依据、风险与退路
+      description: 判断依据、各方案风险，以及选错后怎么退回。
+    validations:
+      required: false
+  - type: textarea
+    id: verification
+    attributes:
+      label: 验收与验证归属
+      description: 怎样算定下来，之后由哪个议题落实和验证。
+    validations:
+      required: false

@@ -1,0 +1,26 @@
+name: 目标跟踪 · Tracking
+description: 跟踪由多个子议题共同交付的目标
+title: "[跟踪] "
+labels: ["tracking"]
+body:
+  - type: textarea
+    id: goals
+    attributes:
+      label: 目标与非目标
+      description: 要交付什么，明确不做什么。
+    validations:
+      required: true
+  - type: textarea
+    id: subtasks
+    attributes:
+      label: 子任务与依赖
+      description: 子议题清单与分组；依赖以 blocked_by 为准。
+    validations:
+      required: false
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 整体验收与风险
+      description: 整体完成的判据，以及已知风险。
+    validations:
+      required: false
