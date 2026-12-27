@@ -26,6 +26,22 @@ git submodule update --init third_party/Project_Xs_CHN
 
 两种发布包共用 `tauri.nsis.conf.json` 的资源映射。程序同级的 `ocr/` 包含 PP-OCRv6 small 模型、字典、Windows x64 CPU 版 ONNX Runtime 及其配套文件和许可说明。依赖的 x64 VC Redistributable DLL 放在可执行文件同级。便携版需完整解压后启动 `tauri-shell.exe`。安装器、更新签名、无开发环境的 Windows 跨机运行以及实机采集画面仍需单独验收。
 
+### 发布构建工作流
+
+[`release-windows.yml`](../.github/workflows/release-windows.yml) 运行全部门禁和测试后打包，并把便携 ZIP、NSIS 安装包和 `SHA256SUMS.txt` 作为附件创建草稿 Release。附件名为 `auto-bdsp-rng-<标签>-windows-x64.zip`、`…-windows-x64-setup.exe`。它不打标签、不发布草稿、不签名。`build-windows-test.yml` 只产出测试用的 Actions 附件。
+
+版本号取自 `tauri.conf.json` 的 `version`。标签必须是 `v<version>`，带后缀（如 `v<version>-rc.1`）时草稿标为预发布。两种触发方式：
+
+- 推送 `v*` 标签：构建标签指向的提交。该提交需包含本工作流文件。
+- 手动触发：工作流文件进入默认分支后，在 Actions 页运行 `Release Windows`，`ref` 填标签名或完整提交号，留空则构建所选分支。按提交号构建时，草稿使用标签名 `v<version>`，发布草稿时 GitHub 才创建该标签。
+
+同一标签已有 Release 或草稿时运行失败，删除旧草稿后再运行。发布前检查：
+
+1. 下载三个附件，在 PowerShell 中用 `Get-FileHash` 对照 `SHA256SUMS.txt`。
+2. 在没有开发环境的 Windows 上运行安装包并启动程序，再完整解压 ZIP 启动 `tauri-shell.exe`。
+
+[Gitee 镜像同步](../.github/workflows/sync-gitee-release.yml) 需在草稿发布后手动运行，且只接受 `vX.Y.Z` 正式版。它只镜像增量更新包和清单，本工作流不生成这两类文件，因此 ZIP 和安装包只在 GitHub 提供。
+
 ## 启动与无外设验收
 
 先按上节构建前端，再用下面的命令从当前源码启动。前端依赖变更后可通过 `npm.cmd --prefix frontend ci` 同步锁定版本。
