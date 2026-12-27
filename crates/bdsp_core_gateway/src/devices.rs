@@ -1016,7 +1016,7 @@ impl CoreGateway {
         let report = self.controller.output().report;
         if report == SwitchReport::NEUTRAL {
             static NEUTRAL: OnceLock<Value> = OnceLock::new();
-            self.emit_stable(&NEUTRAL, || controller_wire(&report));
+            self.emit_stable(&NEUTRAL, None, || controller_wire(&report));
         } else {
             self.emit(controller_wire(&report));
         }
