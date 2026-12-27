@@ -11,6 +11,7 @@ import type {
 import { BASE_STATS, isStarter, spName, speciesById } from '../data/game';
 import { SCRIPT_FILES, scriptText } from './scripts';
 import { sampleIvs, samplePool, sampleStatic, sampleTidRows, Xorshift128 } from './rng';
+import { frlgGift } from '../lib/frlg-gift';
 import { frlgSavesError, normalizeFrlgSaves } from '../lib/frlg-saves';
 import { SAMPLE_FRLG_SETTINGS, sampleFrlgOptions, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
 
@@ -1069,12 +1070,18 @@ export class SampleBackend implements Backend {
         return r(sampleFrlgPlan(p.request, ++this.frlgPlanId));
       case 'frlg.cancelPlan': return r(null);
       case 'frlg.exportDiagnostics': throw Object.assign(new Error('暂无原生校准失败记录'), { code: 'DIAGNOSTICS_FAILED' });
+      case 'frlg.runs': return r([]);
+      case 'frlg.exportScript': throw Object.assign(new Error('暂无可导出的运行'), { code: 'SCRIPT_EXPORT_FAILED' });
       case 'frlg.eligibility': {
-        // 与桌面一致：普通草丛和冲浪都在路线表里，其中只有华蓝洞窟 1F 草丛有实测站位，且存档须未开启神秘礼物。
-        const grass = p.request.game === 'fr_nx2' && p.request.category === 'Grass';
-        const surfing = p.request.game === 'fr_nx2' && p.request.category === 'Surfing';
-        const reason = surfing || (grass && p.request.location !== 'Cerulean Cave 1F') ? '待实机确认站位'
-          : grass && !p.options?.mysteryGiftEnabled ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛';
+        // 与桌面一致：普通草丛、冲浪、战斗类和领取类定点都在路线表里。草丛只有华蓝洞窟 1F 有实测站位，冲浪都没有，
+        // 洛奇亚和代欧奇希斯缺存档画面，凤王缺图，其余定点可用。存档须未开启神秘礼物。
+        const fire = p.request.game === 'fr_nx2', grass = fire && p.request.category === 'Grass';
+        const surfing = fire && p.request.category === 'Surfing';
+        const still = fire && p.request.method === 'Static 1' && ['Stationary', 'Legend', 'Event'].includes(p.request.category);
+        const reason = p.request.pokemon === 'Ho-Oh' ? "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签"
+          : surfing || (grass && p.request.location !== 'Cerulean Cave 1F') ? '待实机确认站位'
+          : still && p.request.category === 'Event' ? '待实机确认存档画面'
+          : (grass || still || (fire && frlgGift(p.request))) && !p.options?.mysteryGiftEnabled ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛、战斗类或领取类定点';
         return r({ canRun: !reason, reason });
       }
       case 'frlg.run': {

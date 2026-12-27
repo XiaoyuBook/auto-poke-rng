@@ -31,8 +31,6 @@ pub(super) fn wild_routes(wanted: &str) -> Vec<(&'static Route, &'static str)> {
         Target::Wild {
             location, category, ..
         } if category == wanted => Some((route, location)),
-        // 其他批次加入新的目标类型后才会走到。
-        #[allow(unreachable_patterns)]
         _ => None,
     });
     // 狩猎地带也属草丛类别，但走法和抓捕都不同。
@@ -50,8 +48,6 @@ pub(super) fn plan_at(case: &Case, category: &str, location: &str, species: u16)
 }
 
 pub(super) fn job_at(case: &Case, route: &'static Route, species: u16) -> Job {
-    // 其他批次加入新的目标类型后才需要 else。
-    #[allow(irrefutable_let_patterns)]
     let Target::Wild {
         location, category, ..
     } = route.target

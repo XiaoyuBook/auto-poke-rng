@@ -30,6 +30,7 @@ struct Sim {
     /// 最近取出的一帧实际显示的画面，全部识图结论都来自它。
     shown: Scene,
     shown_at: u64,
+    leave_page: bool,
 }
 
 thread_local! {
@@ -88,6 +89,7 @@ pub(super) fn start(gateway: &CoreGateway, cancel: &CancelToken, world: World) {
         bytes: Arc::new(vec![0; 1920 * 1080]),
         shown: Scene::Black,
         shown_at: 0,
+        leave_page: false,
     };
     SIM.set(Some(sim));
     with(Sim::settle);
@@ -161,7 +163,19 @@ pub(super) fn wait_frame(budget: Duration) -> bool {
 
 /// 追加一条记录，未启用时返回 false。
 pub(super) fn note(text: impl FnOnce() -> String) -> bool {
-    with(|sim| sim.world.note(text())).is_some()
+    with(|sim| {
+        let text = text();
+        if sim.leave_page && text.starts_with("结果 ") {
+            sim.world.game.show(sim.world.now, Scene::Map);
+        }
+        sim.world.note(text);
+    })
+    .is_some()
+}
+
+/// 之后每轮结果写完时，画面随即离开能力页。
+pub(super) fn leave_page_after_result() {
+    with(|sim| sim.leave_page = true);
 }
 
 /// 取出一帧：占用识别时间，并以采集时刻的画面作为后续识图结论的来源。

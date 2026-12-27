@@ -157,6 +157,14 @@ fn read_only_builtin_under_unicode_path_and_recursive_override() -> io::Result<(
             .text()
             .contains("WAIT 10")
     );
+    // 仅当不存在时创建：已有覆盖时原样保留，恢复后才能创建。
+    let created = TextDocument::new("新建");
+    let error = repo.create("lib/一级.ecs", &created).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+    assert!(repo.read("lib/一级.ecs")?.text().contains("WAIT 10"));
+    repo.create("lib/另存.ecs", &created)?;
+    assert_eq!(repo.read("lib/另存.ecs")?.text(), "新建");
+    assert!(repo.restore("lib/另存.ecs")?);
     assert!(repo.restore("lib/一级.ecs")?);
     assert!(!repo.restore("lib/一级.ecs")?);
     assert_eq!(repo.bundle("主 脚本.txt")?.libraries, initial.libraries);

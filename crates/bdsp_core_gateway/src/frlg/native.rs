@@ -11,7 +11,7 @@ use super::{
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 pub(super) use frlg_automation::flow::{Flow, Mode};
 use frlg_automation::{
-    flow::{Battle, Event, Frame, Header, Heard, Job, Key, Port, Startup, Target},
+    flow::{Battle, Event, Frame, Header, Heard, Job, Key, Port, Startup},
     grass::Plan,
     initialization::{Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
@@ -133,15 +133,14 @@ impl Calibration {
     ) -> Result<(), AdapterError> {
         let plan = &self.job.plan;
         let route = plan.route();
-        let Target::Wild {
-            location, category, ..
-        } = route.target;
+        let (category, location) = route.target.place();
         let plan = json!({
             "mode":self.job.mode.name(), "targetSpecies":plan.target_species, "seedMode":plan.mode,
             "targetSeed":format!("{:04X}", plan.target_seed().value), "advances":plan.target_advances(),
             "game":route.game, "location":location, "category":category,
         });
         gate.trace = Some(super::diagnostics::Trace::new(self.dir.clone(), plan));
+        *gateway.frlg.recording.lock().unwrap() = Some((self.dir.clone(), 0));
         let mut pad = super::diagnostics::TracedPad {
             gateway,
             sink,
@@ -433,10 +432,10 @@ impl Port for Device<'_> {
         self.job.reader.battle(self.view()?, || self.check())
     }
 
-    fn header(&self, species: u16, fed: bool) -> Result<Option<Header>, String> {
+    fn header(&self, species: u16) -> Result<Option<Header>, String> {
         self.job
             .reader
-            .header(self.view()?, species, fed, || self.check())
+            .header(self.view()?, species, || self.check())
     }
 
     fn stats(&self, species: u16, header: Header) -> Result<Option<[u16; 6]>, String> {
@@ -478,6 +477,8 @@ impl Port for Device<'_> {
     fn enter_round(&mut self, round: u64) -> Result<(), String> {
         self.round = round;
         self.gate.outcome.settled.set(false);
+        // SPEC-FRLG：每轮的按键单独存盘。此时还没有发出下一轮的 HOME，写盘不占用定 Seed 的时间。
+        self.gate.next_round(self.gateway, round, self.output_dir());
         if self.job.job.mode == Mode::Continuous && round > 1 {
             let out = self.output_dir();
             fs::create_dir_all(&out).map_err(|e| e.to_string())?;
@@ -532,6 +533,11 @@ impl Port for Device<'_> {
                         json!({"ms":ms,"seq":frame.seq,"capturedMs":frame.captured_ms,
                         "stage":stage,"matched":matched,"scores":self.job.reader.take_scores()}),
                     );
+                }
+            }
+            Event::Timing(timing) => {
+                if let Some(trace) = &self.gate.trace {
+                    trace.keys.timing(timing);
                 }
             }
             Event::Search(read) => {
@@ -843,6 +849,38 @@ fn a_failed_release_is_reported_even_when_stopped() {
 // 用真实的总线、手柄和文件写入跑完一个虚拟场景，返回含结束原因的逐条记录。
 #[cfg(test)]
 fn play(dir: &Path, case: super::sim::game::Case) -> super::sim::game::World {
+    play_until(dir, case, Interrupt::None)
+}
+
+/// 虚拟场景中途怎样被打断。
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Interrupt {
+    None,
+    /// 到该毫秒时按停止。
+    Stop(u64),
+    /// 首轮结果写完后画面离开能力页，重开前的复核因此失败。
+    LeavePage,
+}
+
+/// 同 [`play`]，按 `interrupt` 打断。结束后总是归档一份诊断。
+#[cfg(test)]
+pub(super) fn play_until(
+    dir: &Path,
+    case: super::sim::game::Case,
+    interrupt: Interrupt,
+) -> super::sim::game::World {
+    play_target(dir, case, interrupt, |_| {})
+}
+
+// 同 play_until，`target` 可把方案换成别的目标，默认是华蓝洞窟草丛的大嘴蝠。
+#[cfg(test)]
+fn play_target(
+    dir: &Path,
+    case: super::sim::game::Case,
+    interrupt: Interrupt,
+    target: impl FnOnce(&mut super::PlanSummary),
+) -> super::sim::game::World {
     use super::sim::{self, game};
     let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
     options.clock = Some(Arc::new(sim::SimClock));
@@ -852,6 +890,7 @@ fn play(dir: &Path, case: super::sim::game::Case) -> super::sim::game::World {
     summary.seed = case.seed.into();
     summary.seed_mode = case.seed_mode;
     summary.advances = case.advances;
+    target(&mut summary);
     let job = Calibration {
         reader: Reader::default(),
         dir: dir.to_owned(),
@@ -870,16 +909,35 @@ fn play(dir: &Path, case: super::sim::game::Case) -> super::sim::game::World {
     let token = cancel.token();
     let guard = || Ok(());
     let mut gate = RunGate::new(&token, &guard);
-    gate.trace = Some(super::diagnostics::Trace::default());
-    sim::start(&gateway, &token, game::World::new(case.setup, 5000));
+    let plan = json!({"targetSpecies":job.job.plan.target_species, "targetSeed":case.seed,
+        "advances":case.advances, "game":summary.game, "location":summary.location});
+    gate.trace = Some(super::diagnostics::Trace::new(dir.to_owned(), plan));
+    let mut sink = sim::Pad::default();
+    let mut pad = super::diagnostics::TracedPad {
+        gateway: &gateway,
+        sink: &mut sink,
+        trace: gate.trace.as_ref().unwrap(),
+    };
+    let mut world = game::World::new(case.setup, 5000);
+    if let Interrupt::Stop(at) = interrupt {
+        world.stop_at = Some(at);
+    }
+    sim::start(&gateway, &token, world);
+    if matches!(interrupt, Interrupt::LeavePage) {
+        sim::leave_page_after_result();
+    }
     let result = job.run_rounds(
         &gateway,
         gateway.frames.generation(),
         &gate,
         &VideoWatch::default(),
         (&init::unknown_screen_fixture(dir), game::learned()),
-        &mut sim::Pad::default(),
+        &mut pad,
     );
+    let failure = result.as_ref().err().filter(|e| e.code != "SCRIPT_STOPPED");
+    let failure = failure.map(|e| e.message.as_str());
+    gate.close_round(&gateway, failure, result.is_ok(), Ok(()));
+    gate.archive_failure(&gateway, failure.unwrap_or_default());
     let mut world = sim::finish();
     world.note(match result {
         Ok(()) => "正常结束".into(),
@@ -925,6 +983,66 @@ fn flow_matches_the_recorded_baseline() {
     }
 }
 
+// #39：领取类整条流程经过真实网关。普通个体照常写结果，出闪后不按截图键，没领到时不反查。
+#[test]
+fn a_gift_runs_through_the_gateway() {
+    use super::sim::game::{self, Encounter, Ending, Talk};
+    let eevee = Encounter {
+        species: 133,
+        nature: 0,
+        gender: 0,
+        level: 25,
+        // 六项个体值都是 15 的伊布，25 级，性格无修正。
+        stats: [66, 36, 33, 31, 41, 36],
+        ending: Ending::Caught,
+        grown: &[],
+    };
+    for (shiny, refused) in [(false, false), (true, false), (false, true)] {
+        let mut case = game::cases().remove(0);
+        case.record = true;
+        case.setup.summary_cursor = 0;
+        case.setup.encounters = vec![Encounter {
+            ending: if shiny {
+                Ending::SummaryShiny
+            } else {
+                Ending::Caught
+            },
+            ..eevee
+        }];
+        case.setup.talk = Some(Talk {
+            keys: vec!["A".into(), "B".into()],
+            trigger: 0,
+            last: Encounter { level: 26, ..eevee },
+            refused,
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let world = play_target(dir.path(), case, Interrupt::None, |plan| {
+            plan.method = "Static 1".into();
+            plan.category = "Gift".into();
+            plan.location = String::new();
+            plan.species_id = 133;
+        });
+        let count = |text: &str| {
+            let rows = world.trace.iter().filter(|(_, row)| row.contains(text));
+            rows.count()
+        };
+        assert_eq!(count("按下 CAPTURE"), 0);
+        assert_eq!(count("在能力页检测到闪光"), usize::from(shiny));
+        // 停机原因在日志和结束原因里各有一次。
+        assert_eq!(count("请确认已领到宝可梦") > 0, refused);
+        let ordinary = !shiny && !refused;
+        // 只有普通个体翻到能力页并写结果。
+        assert_eq!(count("按下 RIGHT"), usize::from(ordinary));
+        assert_eq!(dir.path().join("result.json").exists(), ordinary);
+        if ordinary {
+            let saved = fs::read(dir.path().join("result.json")).unwrap();
+            let saved: Value = serde_json::from_slice(&saved).unwrap();
+            assert_eq!((&saved["species"], &saved["level"]), (&json!(133), &json!(25)));
+            assert_eq!(saved["encounterNameMs"], Value::Null);
+        }
+    }
+}
+
 // SPEC-FRLG：喂糖经过真实网关时，方向键、每颗糖后的截图和本轮结果都照常写出。
 #[test]
 fn candies_run_through_the_gateway() {
@@ -940,4 +1058,33 @@ fn candies_run_through_the_gateway() {
     assert_eq!(saved["candidates"].as_array().unwrap().len(), 1);
     assert_eq!(saved["candies"][0]["level"], 47);
     assert!(saved["estimate"].is_object());
+}
+
+// Issue #40：战斗类定点经过真实网关时，触发前后的对话、抓获后的剧情和结果文件都照常。
+#[test]
+fn stationary_targets_run_through_the_gateway() {
+    let dir = tempfile::tempdir().unwrap();
+    let world = play_target(
+        dir.path(),
+        super::sim::game::hypno_case(),
+        Interrupt::None,
+        |plan| {
+            plan.method = "Static 1".into();
+            plan.category = "Stationary".into();
+            plan.location = String::new();
+            plan.species_id = 97;
+        },
+    );
+    let count = |text: &str| world.trace.iter().filter(|(_, row)| row == text).count();
+    assert_eq!(count("正常结束"), 1, "{:?}", world.trace.last());
+    assert_eq!(count("截图 stats"), 1);
+    let saved: Value =
+        serde_json::from_slice(&fs::read(dir.path().join("result.json")).unwrap()).unwrap();
+    assert_eq!(saved["species"], 97);
+    let hits = saved["candidates"].as_array().unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(
+        (&hits[0]["rowDelta"], &hits[0]["frameDelta"]),
+        (&json!(3), &json!(12))
+    );
 }

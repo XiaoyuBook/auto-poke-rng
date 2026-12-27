@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { FrlgOptions, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgRunRequest, FrlgSettings } from '../contract/types';
 import { fileName } from '../lib/format';
 import { errorText } from '../lib/frames';
+import { frlgGift } from '../lib/frlg-gift';
 import { frlgSay } from '../lib/frlg-words';
 import { api, frlgView, getState, setState, shallow, toast, useStore } from '../store';
 import { Spinner } from '../ui/icons';
@@ -120,7 +121,7 @@ export function runChecks(input: RunCheckInput): RunCheck[] {
   const eligibilityCheck: RunCheck = planCheck.status !== 'ok' ? { ...base, status: 'idle', detail: '取得方案后自动检查' }
     : !matched ? { ...base, status: 'pending', detail: '正在检查能否自动运行…' }
     // 点过去要能解决它：适用范围和神秘礼物写在「运行方式」里，换目标在「目标」里，Seed 与帧数在「方案」里。
-    : eligibility.reason ? { ...base, status: 'missing', at: /^原生校准使用/.test(eligibility.reason) ? 'run' : /^(?:物种 |待实机确认站位)/.test(eligibility.reason) ? 'species' : 'plan', detail: frlgSay(eligibility.reason) }
+    : eligibility.reason ? { ...base, status: 'missing', at: /^原生校准使用/.test(eligibility.reason) ? 'run' : /^(?:物种 |待实机确认(?:站位|存档画面))/.test(eligibility.reason) ? 'species' : 'plan', detail: frlgSay(eligibility.reason) }
     : { ...base, status: 'ok', detail: '可以运行' };
   return [
     planCheck,
@@ -324,6 +325,12 @@ function FrlgForm({ session }: { session: number }) {
       await api().request('logs.openFolder', {});
     } catch (error) { toast(errorText(error), 'error'); }
   };
+  const exportScript = async () => {
+    try {
+      const { path, round } = await api().request('frlg.exportScript', {});
+      toast(`第 ${round} 轮的复现脚本已存为「${path}」，可在脚本页打开。`, 'good', 6000);
+    } catch (error) { toast(errorText(error), 'error'); }
+  };
   const blocker = runBlocker({ plan, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running });
   const stopping = script.status === 'stopping';
   const start = async () => {
@@ -429,7 +436,7 @@ function FrlgForm({ session }: { session: number }) {
           : topic === 'plan' ? <PlanPanel plan={plan} planning={planning} request={request} options={options} natureZh={natureZh} saveText={save ? `「${save.name}」（${frlgGameLabel(save.game)}）` : ''}
               edit={edit} setDirect={(on) => edit(withDirectMode(request, on))} search={() => void search()} searchBlocked={searchBlocked} />
           : topic === 'run' ? <RunPanel calibration={calibration} setCalibration={(next) => { setCalibration(next); setRunError(null); }} locked={starting || running} options={runOptions} opt={opt}
-              tv={(plan?.initial_seed.advances ?? 0) > 14400} exportDiagnostics={() => void exportDiagnostics()} />
+              gift={frlgGift(request)} tv={(plan?.initial_seed.advances ?? 0) > 14400} exportDiagnostics={() => void exportDiagnostics()} exportScript={() => void exportScript()} />
           : null}
       />
       {log}
