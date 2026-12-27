@@ -6,7 +6,7 @@ use crate::{
     scan::{self, Candidate, Encounter, Observation, Seed},
 };
 use frlg_rng::{
-    data,
+    Ivs, data,
     seed_mode::seed_mode_settings,
     stats::{EffortValues, StatObservation, iv_range_from_stats},
 };
@@ -298,8 +298,8 @@ impl Plan {
     pub fn search_with_windows(
         &self,
         read: Capture,
-        mut check: impl FnMut() -> Result<(), String>,
-        mut observe: impl FnMut([usize; 2], [u32; 2]),
+        check: impl FnMut() -> Result<(), String>,
+        observe: impl FnMut([usize; 2], [u32; 2]),
     ) -> Result<Vec<Candidate>, String> {
         let personal = data::personal(read.species, Some(self.route.game));
         let nature = data::NATURES
@@ -318,6 +318,19 @@ impl Plan {
         if (0..6).any(|i| min[i] > max[i]) {
             return Err("能力值无法对应到合法个体值".into());
         }
+        self.search_in_range(read, (min, max), check, observe)
+    }
+
+    /// 按给定的个体值闭区间反查，物种、性格、性别和等级仍以捕获时的读数为准。
+    /// 喂糖后的能力只收紧个体值，不改变遭遇匹配。
+    pub fn search_in_range(
+        &self,
+        read: Capture,
+        (min, max): (Ivs, Ivs),
+        mut check: impl FnMut() -> Result<(), String>,
+        mut observe: impl FnMut([usize; 2], [u32; 2]),
+    ) -> Result<Vec<Candidate>, String> {
+        let personal = data::personal(read.species, Some(self.route.game));
         let Target::Wild {
             encounter, method, ..
         } = self.route.target;

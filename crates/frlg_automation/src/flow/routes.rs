@@ -79,6 +79,8 @@ pub enum Need {
     MasterBallFirst,
     /// 只在目标帧需要看电视时检查。
     TeachyTvOnY,
+    /// 只在反查出多只时用到，没有糖则按多解停机。
+    RareCandyFirst,
 }
 
 impl Need {
@@ -89,6 +91,7 @@ impl Need {
             Self::FreePartySlot => "队伍至少留一个空位".into(),
             Self::SweetScentLead => "队首带甜甜香气".into(),
             Self::MasterBallFirst => "球袋首位放大师球".into(),
+            Self::RareCandyFirst => "道具页首行放神奇糖果，反查出多只时用来区分".into(),
             Self::TeachyTvOnY => {
                 "需要看电视推帧时，道具页首行放神奇糖果，重要道具页首行放已登记的 TEACHY TV".into()
             }
@@ -118,6 +121,7 @@ pub static ROUTES: &[Route] = &[Route {
         Need::SweetScentLead,
         Need::MasterBallFirst,
         Need::TeachyTvOnY,
+        Need::RareCandyFirst,
     ],
 }];
 

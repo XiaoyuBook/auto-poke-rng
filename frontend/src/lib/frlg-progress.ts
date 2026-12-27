@@ -125,7 +125,7 @@ function reset(p: FrlgProgress) {
 }
 
 /** 只给开发者看的明细。 */
-const NOISE = /^(?:原生校准已启动|初始化(?:开始|结束)|原生开场|HOME_BUFFER 等待|已确认电视首屏|甜甜香气到野生名称出现|能力值|\d+ 级，性格|第 \d+ 轮累计校正|反查 Seed)/;
+const NOISE = /^(?:原生校准已启动|初始化(?:开始|结束)|原生开场|HOME_BUFFER 等待|已确认电视首屏|甜甜香气到野生名称出现|能力值|\d+ 级，性格|升级学会了新招式|招式已满，放弃新招式|升级触发进化|第 \d+ 轮累计校正|反查 Seed)/;
 
 /** 读流程写的一行。认得的返回 true，不认得的照其他来源原样显示。 */
 function flow(p: FrlgProgress, ts: number, text: string, say: (words: string, tone?: FrlgLine['tone']) => void): boolean {
@@ -156,6 +156,13 @@ function flow(p: FrlgProgress, ts: number, text: string, say: (words: string, to
 
   const hits = /^原生反查 (\d+) 个候选/.exec(text);
   if (hits) { rest.hits = Number(hits[1]); return true; }
+  // 候选不止一个时逐颗喂糖，剩下的个数以最后一次为准。
+  const candy = /^喂第 (\d+) 颗神奇糖果，区分 (\d+) 个候选/.exec(text);
+  if (candy) { at('check', `喂第 ${candy[1]} 颗神奇糖果`); say(`有 ${candy[2]} 个候选，喂第 ${candy[1]} 颗神奇糖果区分`); return true; }
+  const left = /^喂糖后剩 (\d+) 个候选/.exec(text);
+  if (left) { rest.hits = Number(left[1]); return true; }
+  const halt = /^停止喂糖，(.+)$/.exec(text);
+  if (halt) { say(`停止喂糖：${halt[1]}`, 'warn'); return true; }
   // 行差、帧差都是实际减目标，正数是晚了、多了。候选不止一个时分不清是哪一个，不算落点。
   const drop = /^反查 Seed .*?，索引偏差 ([+-]\d+)，帧偏差 ([+-]\d+)，/.exec(text);
   if (drop) {

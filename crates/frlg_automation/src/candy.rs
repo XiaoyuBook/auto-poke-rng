@@ -11,6 +11,9 @@ use frlg_rng::{
     stats::{EffortValues, StatObservation, iv_range_from_stats},
 };
 
+mod branches;
+pub use branches::{CandyBranches, evolutions};
+
 /// 宝可梦等级上限。到达 100 级后无法再喂神奇糖果。
 const MAX_LEVEL: u8 = 100;
 
@@ -139,7 +142,8 @@ impl CandySession {
     /// - 新等级必须正好等于上一级加 1 且不超过 100；否则本轮标记为非法，不能用于校准。
     /// - 按本次读数各自的种族值调用 [`iv_range_from_stats`]（支持中途进化），与之前的
     ///   个体值范围逐项取交集，再筛选剩余候选。
-    /// - 一旦本轮已失效（`Invalid`），后续调用保持原失效原因，不恢复。
+    /// - 一旦本轮已失效（`Invalid`），后续调用保持原失效原因。只有候选被排空的一种
+    ///   能由 [`Self::replace_candidates`] 恢复。
     pub fn apply_reading(&mut self, reading: StatReading) -> StepOutcome {
         if let Some(reason) = self.invalid {
             return StepOutcome::Invalid(reason);
@@ -207,23 +211,28 @@ impl CandySession {
         if let Some(reason) = self.invalid {
             return StepOutcome::Invalid(reason);
         }
-        // 候选列表被截断时无法确认是否遗漏其他匹配项，永不得判为唯一，也不应继续浪费糖果。
-        if !self.complete {
-            return StepOutcome::IncompleteCandidates;
+        judge(
+            &self.candidates,
+            self.complete,
+            self.level,
+            self.out_of_candy,
+        )
+    }
+
+    /// 候选全部被排除后，换上按 [`Self::iv_range`] 重新扩窗反查的结果并返回判定。
+    ///
+    /// 首次反查只保留首个有解窗口。真实个体落在更远处时，窗口里的候选会先被逐一排除，
+    /// 附录 C.4 要求用收紧后的范围再反查一次。读数本身矛盾时保持失效，不接受新候选。
+    pub fn replace_candidates(&mut self, candidates: Vec<Candidate>) -> StepOutcome {
+        if self.invalid == Some(InvalidReason::NoCandidates) {
+            self.candidates = candidates;
+            self.candidates
+                .retain(|c| ivs_in_range(c.ivs, self.iv_min, self.iv_max));
+            if !self.candidates.is_empty() {
+                self.invalid = None;
+            }
         }
-        if self.candidates.len() == 1 {
-            return StepOutcome::Unique(self.candidates[0]);
-        }
-        if all_identical_ivs(&self.candidates) {
-            return StepOutcome::IdenticalIvs;
-        }
-        if self.level >= MAX_LEVEL {
-            return StepOutcome::MaxLevel;
-        }
-        if self.out_of_candy {
-            return StepOutcome::NoCandy;
-        }
-        StepOutcome::FeedMore
+        self.outcome()
     }
 
     /// 当前剩余候选列表。
@@ -245,6 +254,27 @@ impl CandySession {
     pub fn is_complete(&self) -> bool {
         self.complete
     }
+}
+
+// 单个会话与按物种分支的会话共用同一套停止条件（R.3）。候选非空。
+fn judge(candidates: &[Candidate], complete: bool, level: u8, out_of_candy: bool) -> StepOutcome {
+    // 候选列表被截断时无法确认是否遗漏其他匹配项，永不得判为唯一，也不应继续浪费糖果。
+    if !complete {
+        return StepOutcome::IncompleteCandidates;
+    }
+    if let [only] = candidates {
+        return StepOutcome::Unique(*only);
+    }
+    if all_identical_ivs(candidates) {
+        return StepOutcome::IdenticalIvs;
+    }
+    if level >= MAX_LEVEL {
+        return StepOutcome::MaxLevel;
+    }
+    if out_of_candy {
+        return StepOutcome::NoCandy;
+    }
+    StepOutcome::FeedMore
 }
 
 /// 复用 `frlg_rng::stats::iv_range_from_stats` 计算单次读数在 0 努力值下的个体值范围。

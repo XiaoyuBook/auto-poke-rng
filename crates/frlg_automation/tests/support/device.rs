@@ -7,6 +7,7 @@ use frlg_automation::{
     initialization::{self, Device, Observation, Screen},
     project::PlanSummary,
 };
+use frlg_rng::{data, stats::stat_value};
 use serde_json::Value;
 use std::{cell::Cell, collections::VecDeque, time::Duration};
 
@@ -227,7 +228,7 @@ impl Port for Virtual {
         })
     }
 
-    fn header(&self, _: u16) -> Result<Option<Header>, String> {
+    fn header(&self, _: u16, _: bool) -> Result<Option<Header>, String> {
         let mon = self.world.game.mon();
         Ok((self.shown() == Scene::Info).then_some(Header {
             nature: mon.nature,
@@ -236,12 +237,17 @@ impl Port for Virtual {
         }))
     }
 
-    fn stats(&self, _: u16, _: Header) -> Result<Option<[u16; 6]>, String> {
+    // 与网关相同，六项都要落在该物种的取值范围内才算读出。
+    fn stats(&self, species: u16, header: Header) -> Result<Option<[u16; 6]>, String> {
         let stats = match self.stats_after_store {
             Some(stats) if self.stored => stats,
             _ => self.world.game.mon().stats,
         };
-        Ok((self.shown() == Scene::Stats).then_some(stats))
+        let base = data::personal(species, Some("fr_nx2")).stats;
+        let (level, nature) = (header.level, Some(usize::from(header.nature)));
+        let valid = (0..6)
+            .all(|i| (0..=31).any(|iv| stat_value(i, base[i], iv, 0, level, nature) == stats[i]));
+        Ok((self.shown() == Scene::Stats && valid).then_some(stats))
     }
 
     // 与网关的开场观察相同：40 ms 采样一次，版权页稳定 100 ms 后等暗转，期间最多顺延 2700 ms。

@@ -1,5 +1,7 @@
 //! Issue #10 P6：在虚拟时钟上运行整条流程，约束按键序列、时刻、停止与归中。
 //! 虚拟游戏和场景与网关的 `flow_matches_the_recorded_baseline` 共用。
+#[path = "flow/candy.rs"]
+mod candy;
 #[path = "support/device.rs"]
 mod device;
 #[path = "support/game.rs"]
@@ -693,6 +695,7 @@ fn the_route_table_is_consistent() {
         let Tv::Registered { offset } = route.tv;
         assert!(offset < 0 && route.offset < 0);
         assert!(route.needs.contains(&Need::TeachyTvOnY));
+        assert!(route.needs.contains(&Need::RareCandyFirst));
         for need in route.needs {
             assert!(!need.describe().is_empty());
         }
