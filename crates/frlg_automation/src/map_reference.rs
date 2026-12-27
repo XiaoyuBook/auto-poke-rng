@@ -1,14 +1,16 @@
 //! 火红／叶绿任意地点的地图参照学习与比对（Issue #10 P8）。
 //!
 //! 职责：
-//! 1. 将游戏画面按 `15×10` 格计算平均亮度（`0..=255`），行优先共 150 格。
+//! 1. 按统一裁剪区域去除 16:9 采集画面左右黑边（1080p 为 `x=150, y=0, 1620×1080`，对应 GBA 3:2），
+//!    将游戏画面按 `15×10` 格计算平均亮度（`0..=255`），行优先共 150 格。
 //! 2. 排除左上角 `8×2` 地名牌区域，对其余 134 格进行逐格比对：单格亮度差不超过 8
 //!    算相符，最多允许 6 格不符。
-//! 3. 追踪画面稳定时长：相对锚点帧连续稳定至少 1 秒（`1000 ms`）后产生候选，
-//!    必须由调用方确认「按 X 能打开菜单、按 B 关闭后画面不变」才采用为 [`MapReference`]。
+//! 3. 追踪画面连续稳定时长：相邻帧间隔不得超过 [`MAX_FRAME_GAP_MS`]，相对段首固定锚点
+//!    连续稳定至少 1 秒（`1000 ms`）后产生候选；由调用方确认「按 X 能打开菜单、按 B 关闭后画面不变」
+//!    且站定后的关闭帧能与黑屏及任意纯色画面区分后，才采用该站定帧为 [`MapReference`]。
 //!    本模块本身不执行任何按键，也不依赖外部录像或设备接口。
-//! 4. 无法学到稳定参照或菜单往返核验失败时，返回明确的 [`LearnOutcome::Fallback`]，
-//!    供调用方走固定等待与按 X 验菜单兜底，绝不误报成地图。
+//! 4. 无法学到稳定参照、菜单往返核验失败或画面过暗／纯色无法与黑屏区分时，返回明确的
+//!    [`LearnOutcome::Fallback`]，供调用方走固定等待与按 X 验菜单兜底，绝不误报成地图。
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use std::fmt;
@@ -40,6 +42,111 @@ pub const MAX_MISMATCH_CELLS: usize = 6;
 /// 产生稳定候选所需的最小连续稳定时长（毫秒，1 秒）。
 pub const MIN_STABLE_MS: u64 = 1_000;
 
+/// 连续稳定追踪中相邻两帧允许的最大时间间隔（毫秒）。
+///
+/// 依据：采集卡常规 30～60 FPS（17～33 ms/帧），本机离线导出默认 10 FPS（100 ms/帧）；
+/// 300 ms 可容忍短暂 1～2 帧抖动或低帧率采样，同时避免断流或长空窗漏掉整次画面切换。
+pub const MAX_FRAME_GAP_MS: u64 = 300;
+
+/// 标准 1080p 采集帧宽度（像素）。
+pub const CAPTURE_1080P_WIDTH: u32 = 1920;
+
+/// 标准 1080p 采集帧高度（像素）。
+pub const CAPTURE_1080P_HEIGHT: u32 = 1080;
+
+/// 1080p 采集画面中去除左右黑边后的有效游戏区域（与网关 `init.rs` 320 缩略图 `25..295` 对应）。
+///
+/// 1620×1080 正好为 GBA 3:2 画幅，按 `15×10` 切格后每格为精确的 `108×108` 像素，与游戏图块对齐。
+pub const CAPTURE_1080P_VIEWPORT: GameViewport = GameViewport {
+    x: 150,
+    y: 0,
+    width: 1620,
+    height: 1080,
+};
+
+/// 采集帧中参与 `15×10` 切格的有效游戏画面区域（像素坐标）。
+///
+/// 识别函数与录像导出工具共用此定义与默认换算规则（R.3）。
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct GameViewport {
+    /// 左上角 X 坐标（像素）。
+    pub x: u32,
+    /// 左上角 Y 坐标（像素）。
+    pub y: u32,
+    /// 区域宽度（像素）。
+    pub width: u32,
+    /// 区域高度（像素）。
+    pub height: u32,
+}
+
+impl GameViewport {
+    /// 按采集帧尺寸推导有效游戏区域（识别与导出共用，R.3）。
+    ///
+    /// - `16:9` 画面（如 `1920×1080`、`1280×720`、`320×180`）：按 `CAPTURE_1080P_VIEWPORT`
+    ///   等比裁去左右黑边，保留中间 `3:2` 游戏画面。
+    /// - `3:2` 画面（如已裁剪的 `1620×1080` 或原生 `240×160`）：直接使用整幅画面。
+    /// - 其他宽高比：返回 [`MapReferenceError::UnsupportedAspectRatio`]，避免静默错位。
+    pub fn for_capture(width: u32, height: u32) -> Result<Self, MapReferenceError> {
+        if width < GRID_COLS as u32 || height < GRID_ROWS as u32 {
+            return Err(MapReferenceError::FrameTooSmall { width, height });
+        }
+        let w = u64::from(width);
+        let h = u64::from(height);
+        if w * 9 == h * 16 {
+            let x = (w * u64::from(CAPTURE_1080P_VIEWPORT.x) / u64::from(CAPTURE_1080P_WIDTH))
+                as u32;
+            let game_w = (w * u64::from(CAPTURE_1080P_VIEWPORT.width)
+                / u64::from(CAPTURE_1080P_WIDTH)) as u32;
+            if game_w < GRID_COLS as u32 {
+                return Err(MapReferenceError::FrameTooSmall { width, height });
+            }
+            Ok(Self {
+                x,
+                y: 0,
+                width: game_w,
+                height,
+            })
+        } else if w * 2 == h * 3 {
+            Ok(Self {
+                x: 0,
+                y: 0,
+                width,
+                height,
+            })
+        } else {
+            Err(MapReferenceError::UnsupportedAspectRatio { width, height })
+        }
+    }
+
+    /// 校验裁剪区域至少为 `15×10` 像素且完全落在 `frame_width × frame_height` 帧内。
+    pub fn validate_within(
+        self,
+        frame_width: u32,
+        frame_height: u32,
+    ) -> Result<(), MapReferenceError> {
+        let within_x = self
+            .x
+            .checked_add(self.width)
+            .is_some_and(|right| right <= frame_width);
+        let within_y = self
+            .y
+            .checked_add(self.height)
+            .is_some_and(|bottom| bottom <= frame_height);
+        if self.width < GRID_COLS as u32
+            || self.height < GRID_ROWS as u32
+            || !within_x
+            || !within_y
+        {
+            return Err(MapReferenceError::InvalidViewport {
+                viewport: self,
+                frame_width,
+                frame_height,
+            });
+        }
+        Ok(())
+    }
+}
+
 /// 判断 `(col, row)` 是否位于左上角 `8×2` 地名牌排除区域内。
 ///
 /// 原因：读档或换区后左上角会弹出地名牌，该区域变化不应影响地图判定或稳定追踪。
@@ -52,8 +159,16 @@ pub const fn is_excluded_cell(col: usize, row: usize) -> bool {
 pub enum MapReferenceError {
     /// 传入的亮度格数不是 150。
     InvalidCellCount { actual: usize },
-    /// 图像尺寸小于 `15×10`，无法划分为 150 个非空格子。
+    /// 图像或裁剪后游戏区域尺寸小于 `15×10`，无法划分为 150 个非空格子。
     FrameTooSmall { width: u32, height: u32 },
+    /// 画面宽高比既不是 16:9（含左右黑边）也不是 3:2（纯游戏画幅），拒绝静默错位切格。
+    UnsupportedAspectRatio { width: u32, height: u32 },
+    /// 显式指定的裁剪区域越界或小于 `15×10`。
+    InvalidViewport {
+        viewport: GameViewport,
+        frame_width: u32,
+        frame_height: u32,
+    },
     /// 像素缓冲区长度与 `width × height × channels` 不一致（或尺寸相乘溢出）。
     BufferLengthMismatch {
         width: u32,
@@ -74,6 +189,19 @@ impl fmt::Display for MapReferenceError {
             Self::FrameTooSmall { width, height } => write!(
                 f,
                 "画面尺寸 {width}x{height} 小于最小网格 {GRID_COLS}x{GRID_ROWS}"
+            ),
+            Self::UnsupportedAspectRatio { width, height } => write!(
+                f,
+                "不支持的画面宽高比 {width}x{height}（仅自动支持 16:9 采集画面或 3:2 游戏画幅，其他尺寸请显式指定裁剪区域）"
+            ),
+            Self::InvalidViewport {
+                viewport,
+                frame_width,
+                frame_height,
+            } => write!(
+                f,
+                "裁剪区域 ({}, {}, {}x{}) 越界或小于 {GRID_COLS}x{GRID_ROWS}（原帧 {frame_width}x{frame_height}）",
+                viewport.x, viewport.y, viewport.width, viewport.height
             ),
             Self::BufferLengthMismatch {
                 width,
@@ -125,44 +253,70 @@ impl LumaGrid {
         Ok(Self { cells: array })
     }
 
-    /// 从 8 位单通道灰度图计算 `15×10` 格平均亮度。
+    /// 从 8 位单通道灰度图计算 `15×10` 格平均亮度（自动按 [`GameViewport::for_capture`] 裁去 16:9 左右黑边）。
     ///
-    /// 参数：`width`、`height` 为像素尺寸（至少 `15×10`），`gray` 为行优先灰度字节。
-    /// 失败：尺寸过小或缓冲区长度不匹配时返回 [`MapReferenceError`]。
+    /// 参数：`width`、`height` 为采集帧像素尺寸，`gray` 为行优先灰度字节。
+    /// 失败：尺寸过小、宽高比不受支持或缓冲区长度不匹配时返回 [`MapReferenceError`]。
     pub fn from_gray(gray: &[u8], width: u32, height: u32) -> Result<Self, MapReferenceError> {
-        Self::from_pixels(gray, width, height, 1, |p| p[0])
+        let viewport = GameViewport::for_capture(width, height)?;
+        Self::from_gray_in_viewport(gray, width, height, viewport)
     }
 
-    /// 从 24 位 RGB 图计算 `15×10` 格平均亮度（按 OpenCV 8 位定点公式转灰度）。
-    ///
-    /// 参数：`width`、`height` 为像素尺寸（至少 `15×10`），`rgb` 为行优先 RGB24 字节。
-    /// 失败：尺寸过小或缓冲区长度不匹配时返回 [`MapReferenceError`]。
+    /// 从 8 位单通道灰度图的指定裁剪区域计算 `15×10` 格平均亮度。
+    pub fn from_gray_in_viewport(
+        gray: &[u8],
+        width: u32,
+        height: u32,
+        viewport: GameViewport,
+    ) -> Result<Self, MapReferenceError> {
+        Self::from_pixels_in_viewport(gray, width, height, viewport, 1, |p| p[0])
+    }
+
+    /// 从 24 位 RGB 图计算 `15×10` 格平均亮度（自动裁去 16:9 左右黑边，按 OpenCV 8 位定点公式转灰度）。
     pub fn from_rgb(rgb: &[u8], width: u32, height: u32) -> Result<Self, MapReferenceError> {
-        Self::from_pixels(rgb, width, height, 3, |p| rgb_to_gray(p[0], p[1], p[2]))
+        let viewport = GameViewport::for_capture(width, height)?;
+        Self::from_rgb_in_viewport(rgb, width, height, viewport)
     }
 
-    /// 从 32 位 RGBA 图计算 `15×10` 格平均亮度（忽略 alpha，按 OpenCV 8 位定点公式转灰度）。
+    /// 从 24 位 RGB 图的指定裁剪区域计算 `15×10` 格平均亮度。
+    pub fn from_rgb_in_viewport(
+        rgb: &[u8],
+        width: u32,
+        height: u32,
+        viewport: GameViewport,
+    ) -> Result<Self, MapReferenceError> {
+        Self::from_pixels_in_viewport(rgb, width, height, viewport, 3, |p| {
+            rgb_to_gray(p[0], p[1], p[2])
+        })
+    }
+
+    /// 从 32 位 RGBA 图计算 `15×10` 格平均亮度（自动裁去 16:9 左右黑边，忽略 alpha）。
     pub fn from_rgba(rgba: &[u8], width: u32, height: u32) -> Result<Self, MapReferenceError> {
-        Self::from_pixels(rgba, width, height, 4, |p| rgb_to_gray(p[0], p[1], p[2]))
+        let viewport = GameViewport::for_capture(width, height)?;
+        Self::from_pixels_in_viewport(rgba, width, height, viewport, 4, |p| {
+            rgb_to_gray(p[0], p[1], p[2])
+        })
     }
 
-    /// 从 32 位 BGRA 图计算 `15×10` 格平均亮度（忽略 alpha，按 OpenCV 8 位定点公式转灰度）。
+    /// 从 32 位 BGRA 图计算 `15×10` 格平均亮度（自动裁去 16:9 左右黑边，忽略 alpha）。
     pub fn from_bgra(bgra: &[u8], width: u32, height: u32) -> Result<Self, MapReferenceError> {
-        Self::from_pixels(bgra, width, height, 4, |p| rgb_to_gray(p[2], p[1], p[0]))
+        let viewport = GameViewport::for_capture(width, height)?;
+        Self::from_pixels_in_viewport(bgra, width, height, viewport, 4, |p| {
+            rgb_to_gray(p[2], p[1], p[0])
+        })
     }
 
-    fn from_pixels(
+    fn from_pixels_in_viewport(
         bytes: &[u8],
         width: u32,
         height: u32,
+        viewport: GameViewport,
         channels: usize,
         pixel_luma: fn(&[u8]) -> u8,
     ) -> Result<Self, MapReferenceError> {
+        viewport.validate_within(width, height)?;
         let w = width as usize;
         let h = height as usize;
-        if w < GRID_COLS || h < GRID_ROWS {
-            return Err(MapReferenceError::FrameTooSmall { width, height });
-        }
         let expected = w
             .checked_mul(h)
             .and_then(|pixels| pixels.checked_mul(channels));
@@ -175,15 +329,19 @@ impl LumaGrid {
             });
         }
 
+        let vx = viewport.x as usize;
+        let vy = viewport.y as usize;
+        let vw = viewport.width as usize;
+        let vh = viewport.height as usize;
         let row_stride = w * channels;
         let mut cells = [0u8; GRID_CELLS];
-        // 按整数等分把整幅画面无遗漏、无重叠地切为 15×10 格，四舍五入求每格均值。
+        // 仅在有效游戏区域内按整数等分切为 15×10 格，四舍五入求每格均值，黑边像素不参与计算。
         for row in 0..GRID_ROWS {
-            let y0 = row * h / GRID_ROWS;
-            let y1 = (row + 1) * h / GRID_ROWS;
+            let y0 = vy + row * vh / GRID_ROWS;
+            let y1 = vy + (row + 1) * vh / GRID_ROWS;
             for col in 0..GRID_COLS {
-                let x0 = col * w / GRID_COLS;
-                let x1 = (col + 1) * w / GRID_COLS;
+                let x0 = vx + col * vw / GRID_COLS;
+                let x1 = vx + (col + 1) * vw / GRID_COLS;
                 let mut sum = 0u64;
                 for y in y0..y1 {
                     let line_start = y * row_stride + x0 * channels;
@@ -242,6 +400,20 @@ impl LumaGrid {
     }
 }
 
+/// 检查网格是否会与任意纯色画面（`0..=255`，含黑屏 `0`、红闪约 `76`、全白 `255`）混淆。
+///
+/// 复用 [`LumaGrid::compare`]（R.3），确保任何被采用的 [`MapReference`] 对全部纯色画面必返回 `false`。
+fn first_matching_solid_luma(grid: &LumaGrid) -> Option<(u8, CompareResult)> {
+    for luma in 0..=u8::MAX {
+        let solid = LumaGrid::from_cells([luma; GRID_CELLS]);
+        let compare = grid.compare(&solid);
+        if compare.is_map() {
+            return Some((luma, compare));
+        }
+    }
+    None
+}
+
 impl Serialize for LumaGrid {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.cells.as_slice().serialize(serializer)
@@ -276,7 +448,7 @@ impl CompareResult {
     }
 }
 
-/// 已经通过“稳定至少 1 秒”且“按 X 开菜单、按 B 关闭后画面不变”验证的地图参照。
+/// 已经通过“连续稳定至少 1 秒”“按 X 开菜单、按 B 关闭后画面不变”且“可与黑屏及任意纯色画面区分”验证的地图参照。
 ///
 /// 只能通过 [`StableCandidate::confirm_menu_roundtrip`] 构造，避免未经核验的画面被当成地图参照。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -285,7 +457,7 @@ pub struct MapReference {
 }
 
 impl MapReference {
-    /// 返回采用的参照亮度网格。
+    /// 返回采用的参照亮度网格（取自关闭菜单后重新采集的站定帧）。
     pub const fn grid(&self) -> &LumaGrid {
         &self.grid
     }
@@ -308,7 +480,7 @@ impl MapReference {
 pub enum MenuCheck {
     /// 按 X 未能打开菜单（例如当前位于对话框、战斗、黑屏或非地图画面）。
     MenuDidNotOpen,
-    /// 按 X 成功打开菜单，按 B 关闭菜单后重新采集到的画面亮度网格。
+    /// 按 X 成功打开菜单，按 B 关闭菜单后重新采集到的站定画面亮度网格。
     Closed { after_close: LumaGrid },
 }
 
@@ -317,7 +489,7 @@ pub enum MenuCheck {
 pub enum FallbackReason {
     /// 学习窗口内没有收到任何画面帧。
     NoFrames,
-    /// 画面未能连续稳定满 [`MIN_STABLE_MS`]（例如冲浪水波浮动或持续淡入淡出）。
+    /// 画面未能连续稳定满 [`MIN_STABLE_MS`]（例如冲浪水波浮动、断流或持续淡入淡出）。
     Unstable {
         /// 整个观察期间出现过的最长连续稳定时长（毫秒）。
         longest_stable_ms: u64,
@@ -331,12 +503,19 @@ pub enum FallbackReason {
         /// 关闭菜单后画面与候选参照的比对结果。
         compare: CompareResult,
     },
+    /// 站定后的参照画面过暗或过于单调，会与某个纯色画面（含黑屏 `0`、全白 `255`）混淆。
+    IndistinguishableFromSolid {
+        /// 会被误判为地图的纯色亮度值（`0..=255`）。
+        solid_luma: u8,
+        /// 参照与该纯色画面的比对结果。
+        compare: CompareResult,
+    },
 }
 
 /// 学习地图参照的最终结果。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LearnOutcome {
-    /// 已通过稳定时长与菜单往返核验，可用于后续地图识别。
+    /// 已通过稳定时长、菜单往返与纯色区分核验，可用于后续地图识别。
     Adopted(MapReference),
     /// 未学到可靠参照，调用方应退回固定等待 + 按 X 验菜单的兜底流程。
     Fallback(FallbackReason),
@@ -370,7 +549,7 @@ pub struct StableCandidate {
 }
 
 impl StableCandidate {
-    /// 候选参照的锚点亮度网格。
+    /// 候选参照在稳定段首的锚点亮度网格。
     pub const fn grid(&self) -> &LumaGrid {
         &self.grid
     }
@@ -396,16 +575,26 @@ impl StableCandidate {
     }
 
     /// 结合调用方的「按 X 开菜单 → 按 B 关菜单」核验结果，决定采用参照还是退回兜底。
+    ///
+    /// 采用的是关闭菜单后重新采集的站定帧 `after_close`（而非稳定段首可能仍处于淡入尾声的锚点帧），
+    /// 并在采用前确认该帧能与黑屏及任意纯色画面（`0..=255`）区分开。
     pub fn confirm_menu_roundtrip(self, check: MenuCheck) -> LearnOutcome {
         match check {
             MenuCheck::MenuDidNotOpen => LearnOutcome::Fallback(FallbackReason::MenuDidNotOpen),
             MenuCheck::Closed { after_close } => {
                 let compare = self.grid.compare(&after_close);
-                if compare.is_map() {
-                    LearnOutcome::Adopted(MapReference { grid: self.grid })
-                } else {
-                    LearnOutcome::Fallback(FallbackReason::ChangedAfterMenuClose { compare })
+                if !compare.is_map() {
+                    return LearnOutcome::Fallback(FallbackReason::ChangedAfterMenuClose {
+                        compare,
+                    });
                 }
+                if let Some((solid_luma, solid_compare)) = first_matching_solid_luma(&after_close) {
+                    return LearnOutcome::Fallback(FallbackReason::IndistinguishableFromSolid {
+                        solid_luma,
+                        compare: solid_compare,
+                    });
+                }
+                LearnOutcome::Adopted(MapReference { grid: after_close })
             }
         }
     }
@@ -420,8 +609,9 @@ struct StableRun {
 
 /// 逐帧追踪画面是否相对固定锚点连续稳定至少 [`MIN_STABLE_MS`]（1 秒）。
 ///
-/// 原因：相对段首固定锚点而非上一帧比对，可避免缓慢淡入淡出每帧只漂移 1～2 亮度单位却
-/// 误判为“连续稳定 1 秒”。
+/// 原因：
+/// 1. 相对段首固定锚点而非上一帧比对，可避免缓慢淡入淡出每帧只漂移 1～2 亮度单位却误判为稳定。
+/// 2. 相邻两帧间隔超过 [`MAX_FRAME_GAP_MS`] 时重置计时，防止断流或长时间无帧被当成“连续稳定”。
 #[derive(Clone, Debug, Default)]
 pub struct StabilityTracker {
     anchor: Option<StableRun>,
@@ -439,7 +629,8 @@ impl StabilityTracker {
     /// 推入一帧带单调毫秒时间戳的亮度网格。
     ///
     /// 参数：`at_ms` 为调用方单调时钟毫秒数；`grid` 为该帧的 `15×10` 平均亮度。
-    /// 状态变化：若与当前锚点相符则延长稳定段并刷新最长稳定时长；若不相符则以当前帧重置锚点。
+    /// 状态变化：若相邻帧间隔未超过 [`MAX_FRAME_GAP_MS`] 且与当前锚点相符，则延长稳定段并刷新
+    /// 最长稳定时长；否则（首帧、断帧超限或画面变化）以当前帧重置锚点并重新计时。
     /// 返回：当前段连续稳定时长达到 `>= 1000 ms` 时返回 `Ok(Some(StableCandidate))`，否则 `Ok(None)`。
     /// 失败：时间戳小于上一帧时返回 [`MapReferenceError::NonMonotonicTimestamp`]。
     pub fn push(
@@ -447,16 +638,28 @@ impl StabilityTracker {
         at_ms: u64,
         grid: LumaGrid,
     ) -> Result<Option<StableCandidate>, MapReferenceError> {
-        if let Some(previous_ms) = self.last_ms
-            && at_ms < previous_ms
-        {
-            return Err(MapReferenceError::NonMonotonicTimestamp {
-                previous_ms,
-                current_ms: at_ms,
-            });
-        }
+        let gap_exceeded = if let Some(previous_ms) = self.last_ms {
+            if at_ms < previous_ms {
+                return Err(MapReferenceError::NonMonotonicTimestamp {
+                    previous_ms,
+                    current_ms: at_ms,
+                });
+            }
+            at_ms - previous_ms > MAX_FRAME_GAP_MS
+        } else {
+            false
+        };
         self.last_ms = Some(at_ms);
         self.frames_observed += 1;
+
+        if gap_exceeded {
+            self.anchor = Some(StableRun {
+                grid,
+                since_ms: at_ms,
+                frame_count: 1,
+            });
+            return Ok(None);
+        }
 
         match &mut self.anchor {
             Some(run) if run.grid.compare(&grid).is_map() => {
@@ -526,10 +729,12 @@ pub struct ExportedSequence {
     pub source: String,
     /// 导出时使用的采样帧率（FPS）。
     pub fps: f64,
-    /// 参与网格计算的帧宽度（像素）。
+    /// 原始录像帧宽度（像素）。
     pub width: u32,
-    /// 参与网格计算的帧高度（像素）。
+    /// 原始录像帧高度（像素）。
     pub height: u32,
+    /// 实际用于切格的游戏画面裁剪区域（相对原始录像帧的像素坐标）。
+    pub viewport: GameViewport,
     /// 按时间递增排列的导出帧列表。
     pub frames: Vec<ExportedFrame>,
 }
@@ -590,10 +795,12 @@ mod tests {
         indices
     }
 
-    /// 辅助：通过合法的「稳定 1 秒 + 按 X 开菜单 + 按 B 关闭画面不变」流程学得地图参照。
+    /// 辅助：以连续帧流（200 ms 间隔）通过「稳定 1 秒 + 按 X 开菜单 + 按 B 关闭画面不变」学得参照。
     fn learn_reference(grid: LumaGrid) -> MapReference {
         let mut tracker = StabilityTracker::new();
-        assert_eq!(tracker.push(0, grid).unwrap(), None);
+        for t in [0u64, 200, 400, 600, 800] {
+            assert_eq!(tracker.push(t, grid).unwrap(), None);
+        }
         let candidate = tracker
             .push(MIN_STABLE_MS, grid)
             .unwrap()
@@ -705,10 +912,12 @@ mod tests {
             );
         }
 
-        // 稳定追踪期间地名牌先亮后灭，仍应在第 1000 ms 产出稳定候选。
+        // 稳定追踪期间地名牌先亮后灭（250 ms 连续采样），仍应在第 1000 ms 产出稳定候选。
         let mut tracker = StabilityTracker::new();
         assert_eq!(tracker.push(100, with_nameplate).unwrap(), None);
+        assert_eq!(tracker.push(350, with_nameplate).unwrap(), None);
         assert_eq!(tracker.push(600, base).unwrap(), None);
+        assert_eq!(tracker.push(850, base).unwrap(), None);
         let candidate = tracker
             .push(1_100, base)
             .unwrap()
@@ -722,8 +931,9 @@ mod tests {
         let black = LumaGrid::from_cells([0u8; GRID_CELLS]);
 
         let mut tracker = StabilityTracker::new();
-        assert_eq!(tracker.push(5_000, map).unwrap(), None);
-        assert_eq!(tracker.push(5_999, map).unwrap(), None);
+        for t in [5_000u64, 5_250, 5_500, 5_750, 5_999] {
+            assert_eq!(tracker.push(t, map).unwrap(), None);
+        }
         assert_eq!(tracker.longest_stable_ms(), 999);
 
         let candidate = tracker
@@ -733,14 +943,17 @@ mod tests {
         assert_eq!(candidate.since_ms(), 5_000);
         assert_eq!(candidate.stable_until_ms(), 6_000);
         assert_eq!(candidate.stable_ms(), 1_000);
-        assert_eq!(candidate.frame_count(), 3);
+        assert_eq!(candidate.frame_count(), 6);
 
         // 中途画面突变会重置稳定起点，不能沿用之前的计时。
         let mut reset_tracker = StabilityTracker::new();
-        assert_eq!(reset_tracker.push(0, map).unwrap(), None);
-        assert_eq!(reset_tracker.push(900, map).unwrap(), None);
+        for t in [0u64, 250, 500, 750, 900] {
+            assert_eq!(reset_tracker.push(t, map).unwrap(), None);
+        }
         assert_eq!(reset_tracker.push(1_000, black).unwrap(), None);
-        assert_eq!(reset_tracker.push(1_999, black).unwrap(), None);
+        for t in [1_250u64, 1_500, 1_750, 1_999] {
+            assert_eq!(reset_tracker.push(t, black).unwrap(), None);
+        }
         let candidate_black = reset_tracker
             .push(2_000, black)
             .unwrap()
@@ -766,7 +979,9 @@ mod tests {
 
         // 1. 稳定满 1 秒但按 X 未能打开菜单 -> 明确退化，绝不误报成地图。
         let mut tracker = StabilityTracker::new();
-        tracker.push(0, map).unwrap();
+        for t in [0u64, 200, 400, 600, 800] {
+            assert_eq!(tracker.push(t, map).unwrap(), None);
+        }
         let candidate = tracker.push(1_000, map).unwrap().unwrap();
         let failed_open = candidate.confirm_menu_roundtrip(MenuCheck::MenuDidNotOpen);
         assert_eq!(
@@ -788,11 +1003,11 @@ mod tests {
         assert!(!changed_after_close.is_map(&map));
         assert!(!changed_after_close.is_map(&other_scene));
 
-        // 3. 持续晃动（例如冲浪水面每 300 ms 变化）学不到稳定参照 -> 明确退化。
+        // 3. 持续晃动（例如冲浪水面每 200 ms 变化）学不到稳定参照 -> 明确退化。
         let mut unstable = StabilityTracker::new();
         for step in 0..10u64 {
             let frame = if step % 2 == 0 { map } else { other_scene };
-            assert_eq!(unstable.push(step * 300, frame).unwrap(), None);
+            assert_eq!(unstable.push(step * 200, frame).unwrap(), None);
         }
         let outcome = unstable.into_fallback();
         assert_eq!(
@@ -887,7 +1102,7 @@ mod tests {
 
     #[test]
     fn pixel_grid_extraction_and_serde_roundtrip() {
-        // 30×20 灰度图：每格 2×2 像素，验证分格均值与四舍五入。
+        // 30×20（3:2 纯游戏画幅）灰度图：每格 2×2 像素，验证分格均值与四舍五入。
         let (w, h) = (30usize, 20usize);
         let mut gray = vec![0u8; w * h];
         for row in 0..GRID_ROWS {
@@ -926,10 +1141,38 @@ mod tests {
         assert_eq!(g_rgb, g_rgba);
         assert_eq!(g_rgb, g_bgra);
 
-        // 非整除尺寸（如 320×180）也应正常完整覆盖且不 panic。
-        let non_divisible = vec![123u8; 320 * 180];
-        let grid_320 = LumaGrid::from_gray(&non_divisible, 320, 180).unwrap();
-        assert_eq!(grid_320.cells(), &[123u8; GRID_CELLS]);
+        // 16:9 缩略图（320×180）应按比例裁去 0..25 与 295..320 黑边，与网关 init.rs 一致。
+        assert_eq!(
+            GameViewport::for_capture(320, 180).unwrap(),
+            GameViewport {
+                x: 25,
+                y: 0,
+                width: 270,
+                height: 180,
+            }
+        );
+        assert_eq!(
+            GameViewport::for_capture(1280, 720).unwrap(),
+            GameViewport {
+                x: 100,
+                y: 0,
+                width: 1080,
+                height: 720,
+            }
+        );
+        assert_eq!(
+            GameViewport::for_capture(1920, 1080).unwrap(),
+            CAPTURE_1080P_VIEWPORT
+        );
+
+        // 非 16:9 且非 3:2 的尺寸应明确拒绝，避免静默错位。
+        assert_eq!(
+            LumaGrid::from_gray(&vec![0u8; 400 * 300], 400, 300),
+            Err(MapReferenceError::UnsupportedAspectRatio {
+                width: 400,
+                height: 300,
+            })
+        );
 
         // 错误边界：尺寸过小、缓冲区长度不符、JSON 长度不是 150 均显式拒绝（R.2）。
         assert_eq!(
@@ -955,6 +1198,12 @@ mod tests {
             fps: 10.0,
             width: 30,
             height: 20,
+            viewport: GameViewport {
+                x: 0,
+                y: 0,
+                width: 30,
+                height: 20,
+            },
             frames: vec![ExportedFrame {
                 at_ms: 0,
                 luma: grid_gray,
@@ -992,7 +1241,10 @@ mod tests {
                     b_nameplate[row * GRID_COLS + col] = rng.next_u8();
                 }
             }
-            assert_eq!(ga.compare(&gb), ga.compare(&LumaGrid::from_cells(b_nameplate)));
+            assert_eq!(
+                ga.compare(&gb),
+                ga.compare(&LumaGrid::from_cells(b_nameplate))
+            );
 
             // 在有效 134 格中随机挑选 0..=12 个格分别偏移 8（全相符）或 9（精确计数）。
             let k = (rng.next_u32() as usize) % 13;
@@ -1011,6 +1263,196 @@ mod tests {
             assert_eq!(r9.mismatched_cells, k);
             assert_eq!(r9.matched_cells(), COMPARED_CELLS - k);
             assert_eq!(r9.is_map(), k <= MAX_MISMATCH_CELLS);
+        }
+    }
+
+    #[test]
+    fn review1_pillarboxed_1080p_crops_black_bars_and_ignores_border_luma() {
+        // 评审意见 #1：1920×1080 带左右黑边（0..150、1770..1920）时，
+        // 150 格必须全部来自中间 1620×1080 游戏画面，且黑边亮度变化不影响结果。
+        let (w, h) = (CAPTURE_1080P_WIDTH as usize, CAPTURE_1080P_HEIGHT as usize);
+        let mut frame_dark_bars = vec![0u8; w * h];
+        let mut frame_bright_bars = vec![255u8; w * h];
+        for y in 0..h {
+            let row = y * w;
+            frame_dark_bars[row + 150..row + 1770].fill(180);
+            frame_bright_bars[row + 150..row + 1770].fill(180);
+        }
+        let g_dark = LumaGrid::from_gray(&frame_dark_bars, w as u32, h as u32).unwrap();
+        let g_bright = LumaGrid::from_gray(&frame_bright_bars, w as u32, h as u32).unwrap();
+        assert_eq!(g_dark.cells(), &[180u8; GRID_CELLS]);
+        assert_eq!(g_dark, g_bright);
+    }
+
+    #[test]
+    fn review2_frame_gap_exceeding_limit_resets_stability_timer() {
+        // 评审意见 #2：0 ms 与 5000 ms 各推一帧相同画面中间无帧，不能判为连续稳定。
+        let map = synthetic_map_grid();
+        let mut sparse = StabilityTracker::new();
+        assert_eq!(sparse.push(0, map).unwrap(), None);
+        assert_eq!(sparse.push(5_000, map).unwrap(), None);
+
+        // 覆盖间隔上限两侧：MAX_FRAME_GAP_MS（300 ms）允许继续，301 ms 重置并需重新稳定满 1 秒。
+        let mut boundary_ok = StabilityTracker::new();
+        assert_eq!(boundary_ok.push(0, map).unwrap(), None);
+        assert_eq!(boundary_ok.push(MAX_FRAME_GAP_MS, map).unwrap(), None);
+        assert_eq!(boundary_ok.push(MAX_FRAME_GAP_MS * 2, map).unwrap(), None);
+        assert_eq!(boundary_ok.push(MAX_FRAME_GAP_MS * 3, map).unwrap(), None);
+        let ok_candidate = boundary_ok
+            .push(1_000, map)
+            .unwrap()
+            .expect("每帧间隔均不超过上限，满 1000 ms 应产出候选");
+        assert_eq!(ok_candidate.since_ms(), 0);
+        assert_eq!(ok_candidate.stable_ms(), 1_000);
+
+        let mut boundary_gap = StabilityTracker::new();
+        assert_eq!(boundary_gap.push(0, map).unwrap(), None);
+        assert_eq!(boundary_gap.push(300, map).unwrap(), None);
+        assert_eq!(boundary_gap.push(600, map).unwrap(), None);
+        // 600 -> 901 间隔 301 ms > MAX_FRAME_GAP_MS，重置起点为 901 ms。
+        assert_eq!(boundary_gap.push(600 + MAX_FRAME_GAP_MS + 1, map).unwrap(), None);
+        assert_eq!(boundary_gap.push(1_150, map).unwrap(), None);
+        assert_eq!(boundary_gap.push(1_400, map).unwrap(), None);
+        assert_eq!(boundary_gap.push(1_650, map).unwrap(), None);
+        assert_eq!(boundary_gap.push(1_900, map).unwrap(), None);
+        let after_gap = boundary_gap
+            .push(1_901, map)
+            .unwrap()
+            .expect("断流后必须重新连续稳定满 1000 ms 才产出候选");
+        assert_eq!(after_gap.since_ms(), 901);
+        assert_eq!(after_gap.stable_ms(), 1_000);
+    }
+
+    #[test]
+    fn review3_adopted_reference_uses_settled_post_close_frame_not_fade_tail() {
+        // 评审意见 #3：首帧比站定画面暗 8（淡入尾声），之后均为站定画面并完成开关菜单。
+        // 采用参照后，站定画面整体亮度 +1 或 -1 仍应判为地图。
+        let settled = synthetic_map_grid();
+        let mut fade_tail = *settled.cells();
+        for v in &mut fade_tail {
+            *v = v.saturating_sub(8);
+        }
+        let fade_tail = LumaGrid::from_cells(fade_tail);
+
+        let mut tracker = StabilityTracker::new();
+        assert_eq!(tracker.push(0, fade_tail).unwrap(), None);
+        for t in [200u64, 400, 600, 800] {
+            assert_eq!(tracker.push(t, settled).unwrap(), None);
+        }
+        let candidate = tracker.push(1_000, settled).unwrap().unwrap();
+        let outcome = candidate.confirm_menu_roundtrip(MenuCheck::Closed {
+            after_close: settled,
+        });
+        let reference = outcome.map_reference().expect("应采用参照");
+        assert_eq!(reference.grid(), &settled);
+
+        let mut brighter = *settled.cells();
+        let mut darker = *settled.cells();
+        for i in 0..GRID_CELLS {
+            brighter[i] = settled.cells()[i].saturating_add(1);
+            darker[i] = settled.cells()[i].saturating_sub(1);
+        }
+        assert!(reference.is_map(&LumaGrid::from_cells(brighter)));
+        assert!(reference.is_map(&LumaGrid::from_cells(darker)));
+    }
+
+    #[test]
+    fn review4_very_dark_or_solid_reference_cannot_be_adopted_and_property() {
+        // 评审意见 #4：134 格中仅 6 格明亮、其余亮度为 5 时，若采用会把黑屏判为地图。
+        let mut cells = [5u8; GRID_CELLS];
+        for &idx in compared_indices().iter().take(6) {
+            cells[idx] = 200;
+        }
+        let too_dark = LumaGrid::from_cells(cells);
+        let black = LumaGrid::from_cells([0u8; GRID_CELLS]);
+
+        let mut tracker = StabilityTracker::new();
+        for t in [0u64, 200, 400, 600, 800] {
+            assert_eq!(tracker.push(t, too_dark).unwrap(), None);
+        }
+        let candidate = tracker.push(1_000, too_dark).unwrap().unwrap();
+        let outcome = candidate.confirm_menu_roundtrip(MenuCheck::Closed {
+            after_close: too_dark,
+        });
+        assert!(matches!(
+            outcome,
+            LearnOutcome::Fallback(FallbackReason::IndistinguishableFromSolid { solid_luma: 0, .. })
+        ));
+        assert!(!outcome.is_map(&black));
+
+        // 全白与全灰纯色画面同样不能被采用为地图参照。
+        for solid_v in [0u8, 76, 128, 255] {
+            let solid = LumaGrid::from_cells([solid_v; GRID_CELLS]);
+            let mut solid_tracker = StabilityTracker::new();
+            for t in [0u64, 200, 400, 600, 800] {
+                solid_tracker.push(t, solid).unwrap();
+            }
+            let cand = solid_tracker.push(1_000, solid).unwrap().unwrap();
+            let res = cand.confirm_menu_roundtrip(MenuCheck::Closed { after_close: solid });
+            assert!(matches!(
+                res,
+                LearnOutcome::Fallback(FallbackReason::IndistinguishableFromSolid { .. })
+            ));
+            assert!(!res.is_map(&solid));
+        }
+
+        // 属性测试：对 128 组随机（含极暗、低对比与全范围）合成网格，
+        // 凡是被采用为 MapReference 的，对黑屏（0）及全部 256 个纯色画面（0..=255）都必返回 false。
+        let mut rng = Lcg::new(0x5245_5634_534f_4c49);
+        let indices = compared_indices();
+        for case in 0..128u32 {
+            let mut grid_cells = [0u8; GRID_CELLS];
+            match case % 4 {
+                0 => {
+                    // 极暗低对比，仅有 0..=10 个稍亮格。
+                    let base = rng.next_u8() % 12;
+                    grid_cells.fill(base);
+                    let bright_count = (rng.next_u32() as usize) % 11;
+                    for &idx in indices.iter().take(bright_count) {
+                        grid_cells[idx] = base.saturating_add(15 + (rng.next_u8() % 200));
+                    }
+                }
+                1 => {
+                    // 极亮低对比（接近全白），仅有 0..=10 个较暗格。
+                    let base = 244 + (rng.next_u8() % 12);
+                    grid_cells.fill(base);
+                    let dark_count = (rng.next_u32() as usize) % 11;
+                    for &idx in indices.iter().take(dark_count) {
+                        grid_cells[idx] = base.saturating_sub(15 + (rng.next_u8() % 200));
+                    }
+                }
+                2 => {
+                    // 窄带灰阶（可能被中间某纯色覆盖）。
+                    let center = rng.next_u8();
+                    let span = (rng.next_u8() % 24).max(1);
+                    for c in &mut grid_cells {
+                        *c = center.saturating_add(rng.next_u8() % span);
+                    }
+                }
+                _ => {
+                    // 全范围随机网格。
+                    for c in &mut grid_cells {
+                        *c = rng.next_u8();
+                    }
+                }
+            }
+            let grid = LumaGrid::from_cells(grid_cells);
+            let mut tkr = StabilityTracker::new();
+            for t in [0u64, 200, 400, 600, 800] {
+                tkr.push(t, grid).unwrap();
+            }
+            let cand = tkr.push(1_000, grid).unwrap().unwrap();
+            if let LearnOutcome::Adopted(reference) =
+                cand.confirm_menu_roundtrip(MenuCheck::Closed { after_close: grid })
+            {
+                for v in 0..=u8::MAX {
+                    let solid = LumaGrid::from_cells([v; GRID_CELLS]);
+                    assert!(
+                        !reference.is_map(&solid),
+                        "case {case}: 已采用参照将纯色 {v} 误判为地图"
+                    );
+                }
+            }
         }
     }
 }

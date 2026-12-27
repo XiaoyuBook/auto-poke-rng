@@ -1,6 +1,8 @@
 //! 把本机录像帧导出为每帧 150 个亮度值的 JSON 序列（Issue #10 P8）。
 //!
 //! 依赖本机 `ffmpeg` 与 `ffprobe`，不修改也不提交录像文件。
+//! 默认按 [`GameViewport::for_capture`] 自动裁去 16:9 左右黑边（1080p 默认 `1620:1080:150:0`），
+//! 并在输出 JSON 的 `viewport` 字段记录实际使用的区域。
 //! 用法示例：
 //! ```powershell
 //! cargo run -p frlg_automation --example export_map_luma -- record.mp4 -o frames.json --fps 10
@@ -8,7 +10,7 @@
 
 #![forbid(unsafe_code)]
 
-use frlg_automation::map_reference::{ExportedFrame, ExportedSequence, LumaGrid};
+use frlg_automation::map_reference::{ExportedFrame, ExportedSequence, GameViewport, LumaGrid};
 use std::{
     env,
     fs::File,
@@ -83,24 +85,24 @@ fn parse_args() -> Result<Args, String> {
     })
 }
 
-fn parse_crop_dimensions(crop: &str) -> Result<(u32, u32), String> {
+fn parse_crop_viewport(crop: &str) -> Result<GameViewport, String> {
     let mut parts = crop.split(':');
-    let w = parts
+    let width = parts
         .next()
         .ok_or("crop 缺少宽度")?
         .parse::<u32>()
         .map_err(|_| format!("非法 crop 宽度: {crop}"))?;
-    let h = parts
+    let height = parts
         .next()
         .ok_or("crop 缺少高度")?
         .parse::<u32>()
         .map_err(|_| format!("非法 crop 高度: {crop}"))?;
-    let _x = parts
+    let x = parts
         .next()
         .ok_or("crop 缺少 x 偏移")?
         .parse::<u32>()
         .map_err(|_| format!("非法 crop x: {crop}"))?;
-    let _y = parts
+    let y = parts
         .next()
         .ok_or("crop 缺少 y 偏移")?
         .parse::<u32>()
@@ -108,7 +110,12 @@ fn parse_crop_dimensions(crop: &str) -> Result<(u32, u32), String> {
     if parts.next().is_some() {
         return Err(format!("crop 格式应为 w:h:x:y: {crop}"));
     }
-    Ok((w, h))
+    Ok(GameViewport {
+        x,
+        y,
+        width,
+        height,
+    })
 }
 
 fn probe_dimensions(input: &Path) -> Result<(u32, u32), String> {
@@ -145,21 +152,28 @@ fn probe_dimensions(input: &Path) -> Result<(u32, u32), String> {
 }
 
 fn run(args: Args) -> Result<(), String> {
-    let (width, height) = match &args.crop {
-        Some(crop) => parse_crop_dimensions(crop)?,
-        None => probe_dimensions(&args.input)?,
+    let (source_width, source_height) = probe_dimensions(&args.input)?;
+    // 未显式传 --crop 时，与识别函数共用 GameViewport::for_capture（R.3）：
+    // 1080p 默认裁为 1620:1080:150:0，其他 16:9 等比换算，3:2 用整幅，不支持的比例明确拒绝。
+    let viewport = match &args.crop {
+        Some(crop) => {
+            let vp = parse_crop_viewport(crop)?;
+            vp.validate_within(source_width, source_height)
+                .map_err(|err| err.to_string())?;
+            vp
+        }
+        None => GameViewport::for_capture(source_width, source_height)
+            .map_err(|err| err.to_string())?,
     };
-    let frame_bytes = (width as usize)
-        .checked_mul(height as usize)
+    let frame_bytes = (viewport.width as usize)
+        .checked_mul(viewport.height as usize)
         .and_then(|pixels| pixels.checked_mul(3))
-        .ok_or("视频尺寸过大导致字节数溢出")?;
+        .ok_or("裁剪区域过大导致字节数溢出")?;
 
-    let mut vf_parts = Vec::new();
-    if let Some(crop) = &args.crop {
-        vf_parts.push(format!("crop={crop}"));
-    }
-    vf_parts.push(format!("fps={}", args.fps));
-    let vf = vf_parts.join(",");
+    let vf = format!(
+        "crop={}:{}:{}:{},fps={}",
+        viewport.width, viewport.height, viewport.x, viewport.y, args.fps
+    );
 
     let mut cmd = Command::new("ffmpeg");
     cmd.args(["-v", "error"]);
@@ -182,13 +196,24 @@ fn run(args: Args) -> Result<(), String> {
     let mut reader = BufReader::new(stdout);
     let mut buf = vec![0u8; frame_bytes];
     let mut frames = Vec::new();
+    let cropped_full = GameViewport {
+        x: 0,
+        y: 0,
+        width: viewport.width,
+        height: viewport.height,
+    };
 
     loop {
         match read_exact_or_eof(&mut reader, &mut buf)? {
             ReadFrame::Eof => break,
             ReadFrame::Full => {
-                let luma = LumaGrid::from_rgb(&buf, width, height)
-                    .map_err(|err| format!("第 {} 帧亮度网格计算失败: {err}", frames.len()))?;
+                let luma = LumaGrid::from_rgb_in_viewport(
+                    &buf,
+                    viewport.width,
+                    viewport.height,
+                    cropped_full,
+                )
+                .map_err(|err| format!("第 {} 帧亮度网格计算失败: {err}", frames.len()))?;
                 let at_ms = ((frames.len() as f64) * 1000.0 / args.fps).round() as u64;
                 frames.push(ExportedFrame { at_ms, luma });
             }
@@ -212,8 +237,9 @@ fn run(args: Args) -> Result<(), String> {
     let sequence = ExportedSequence {
         source,
         fps: args.fps,
-        width,
-        height,
+        width: source_width,
+        height: source_height,
+        viewport,
         frames,
     };
 
@@ -228,8 +254,12 @@ fn run(args: Args) -> Result<(), String> {
                 .write_all(b"\n")
                 .map_err(|err| format!("写入换行失败: {err}"))?;
             eprintln!(
-                "已导出 {} 帧（每帧 150 格亮度）到 {}",
+                "已导出 {} 帧（每帧 150 格亮度，裁剪区 {},{}+{}x{}）到 {}",
                 sequence.frames.len(),
+                viewport.x,
+                viewport.y,
+                viewport.width,
+                viewport.height,
                 path.display()
             );
         }
