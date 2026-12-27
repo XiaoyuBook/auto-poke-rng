@@ -111,7 +111,7 @@ impl Flow<'_> {
                 previous = current;
             } else if current.is_some() && frame.captured_ms - since >= 100 {
                 // SPEC-FRLG：反查时已经离开读数步骤，保留授权本轮反查的原帧。
-                if !name.is_empty() && (self.job.debug || name == "stats") {
+                if !name.is_empty() && (self.job.debug || name.starts_with("stats")) {
                     self.port.save_frame(name)?;
                 }
                 return Ok(current.map(|value| (value, since)));
@@ -223,10 +223,15 @@ impl Flow<'_> {
         Ok(row)
     }
 
-    /// 打开主菜单并把光标移到 `target` 行，行号从 0 起。先认当前行，再逐行移动，每行都确认到位。
-    /// 途中只按方向键，经过 SAVE 也不会误确认。
+    /// 打开主菜单并把光标移到 `target` 行，行号从 0 起。
     pub(super) fn select_menu(&mut self, usual: u8, target: u8) -> Result<(), String> {
-        let mut row = self.open_menu(usual)?;
+        let row = self.open_menu(usual)?;
+        self.move_menu(row, target)
+    }
+
+    /// 菜单已打开且光标在 `row` 行，逐行移到 `target` 行，每行都确认到位。
+    /// 途中只按方向键，经过 SAVE 也不会误确认。
+    pub(super) fn move_menu(&mut self, mut row: u8, target: u8) -> Result<(), String> {
         while row != target {
             let (key, next) = if row < target {
                 (Key::Down, row + 1)
@@ -544,15 +549,27 @@ impl Flow<'_> {
         self.say("已回到地图，正在读取捕获个体");
         // 触发前从 POKéMON 进入招式，游戏会记住这一行。
         self.select_menu(1, 1)?;
+        self.read_page(&[id], None)
+    }
+
+    /// 菜单光标已在 POKéMON 行，打开刚得到的个体，读信息页和能力页。遇闪时保留现场并返回 None。
+    ///
+    /// `species` 是可能的物种，首个为捕获时的物种，返回值里是能力值与之相符的那一种。
+    /// `fed` 是已喂的糖数，没有喂过则为 `None`。
+    pub(super) fn read_page(
+        &mut self,
+        species: &[u16],
+        fed: Option<usize>,
+    ) -> Result<Option<Capture>, String> {
+        // 每颗糖后的两页分开保存，不覆盖捕获时的读数截图。
+        let page = |name: &str| fed.map_or(name.to_owned(), |n| format!("{name}-candy{n}"));
         self.tap(Key::A, 1500)?;
-        for &key in self.job.plan.route().party.keys() {
-            self.tap(key, 500)?;
-        }
+        self.pick_party()?;
         self.tap(Key::A, 500)?;
         self.tap(Key::A, 0)?;
         let header = self
-            .see("summary", 6500, |port| {
-                let Some(header) = port.header(id)? else {
+            .see(&page("summary"), 6500, |port| {
+                let Some(header) = port.header(species[0], fed.is_some())? else {
                     return Ok(None);
                 };
                 Ok(Some((port.score("出闪")? < 85).then_some(header)))
@@ -569,17 +586,142 @@ impl Flow<'_> {
             ["公", "母", "无性别"][header.gender as usize]
         ));
         self.tap(Key::Right, 0)?;
-        let stats = self
-            .see("stats", 5000, |port| port.stats(id, header))?
+        let (species, stats) = self
+            .see(&page("stats"), 5000, |port| {
+                for &id in species {
+                    if let Some(stats) = port.stats(id, header)? {
+                        return Ok(Some((id, stats)));
+                    }
+                }
+                Ok(None)
+            })?
             .ok_or("六项能力未能完整识别，请检查能力页")?;
         self.say(format!("能力值 {stats:?}"));
         Ok(Some(Capture {
-            species: id,
+            species,
             gender: header.gender,
             level: header.level,
             nature: header.nature,
             stats,
         }))
+    }
+
+    // 队伍页光标在首位，移到刚得到的个体。
+    fn pick_party(&mut self) -> Result<(), String> {
+        for &key in self.job.plan.route().party.keys() {
+            self.tap(key, 500)?;
+        }
+        Ok(())
+    }
+
+    // 上一键之后固定等 `after_ms`，在等待的最后 300 ms 里看画面，看清且等满才返回。
+    // 更早的画面可能还没切换。到点仍看不清时最多再等 2 秒，后续按键随之顺延。
+    fn glance<T: Eq + Copy>(
+        &mut self,
+        after_ms: u64,
+        name: &str,
+        read: impl Fn(&dyn Port) -> Result<Option<T>, String>,
+    ) -> Result<Option<T>, String> {
+        let due = self.port.now() + ms(after_ms);
+        self.port.wait_until(due.saturating_sub(ms(300)))?;
+        let seen = self.see(name, 2300, read)?;
+        self.port.wait_until(due)?;
+        Ok(seen)
+    }
+
+    // 按 B 退回主菜单，返回光标所在行。
+    fn back_to_menu(&mut self) -> Result<u8, String> {
+        self.tap(Key::B, 0)?;
+        self.glance(1500, "", |port| {
+            Ok(match port.screen()? {
+                Screen::Menu(row) => Some(row),
+                _ => None,
+            })
+        })?
+        .ok_or_else(|| "喂糖途中未能回到主菜单".into())
+    }
+
+    /// 从能力页退出，给刚得到的个体喂一颗神奇糖果，处理学招式和进化，停在主菜单的 POKéMON 行。
+    /// 返回是否看到进化画面，没有糖时返回 `None` 并停在背包。按键与等待见 0.0.3 对照数据 `rare_candy_*`。
+    pub(super) fn feed_candy(&mut self) -> Result<Option<bool>, String> {
+        self.tap(Key::B, 1500)?;
+        self.tap(Key::B, 500)?;
+        let row = self.back_to_menu()?;
+        self.move_menu(row, 2)?;
+        self.tap(Key::A, 1500)?;
+        // 左移到底是道具页，上移到底是首行。
+        for (key, delay) in [
+            (Key::Left, 500),
+            (Key::Left, 500),
+            (Key::Up, 500),
+            (Key::Up, 0),
+        ] {
+            self.tap(key, delay)?;
+        }
+        // AUT.3：标签包含光标箭头，认到才说明按 A 用的是首行的糖。认不到时不能按 A，否则会用掉别的道具。
+        let candy = self.glance(500, "candy", |port| {
+            Ok((port.score("神奇糖果")? > 95).then_some(()))
+        })?;
+        if candy.is_none() {
+            return Ok(None);
+        }
+        self.tap(Key::A, 500)?;
+        self.tap(Key::A, 1500)?;
+        self.pick_party()?;
+        self.tap(Key::A, 500)?;
+        for delay in [2500, 500, 500, 0] {
+            self.tap(Key::B, delay)?;
+        }
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum Move {
+            None,
+            Learned,
+            Wanted,
+        }
+        let learning = self
+            .glance(2000, "learn", |port| {
+                Ok(Some(if port.score("学习招式")? > 95 {
+                    Move::Learned
+                } else if port.score("想要学习招式")? > 95 {
+                    Move::Wanted
+                } else {
+                    Move::None
+                }))
+            })?
+            .ok_or("喂糖后画面未稳定")?;
+        match learning {
+            Move::None => {}
+            Move::Learned => {
+                self.say("升级学会了新招式");
+                self.tap(Key::B, 1500)?;
+            }
+            // 招式已满时不替换：看完提示，对遗忘旧招式选否，再确认放弃。
+            Move::Wanted => {
+                self.say("招式已满，放弃新招式");
+                for (key, delay) in [
+                    (Key::B, 1500),
+                    (Key::B, 1500),
+                    (Key::B, 1500),
+                    (Key::A, 2000),
+                    (Key::B, 1500),
+                ] {
+                    self.tap(key, delay)?;
+                }
+            }
+        }
+        let evolving = self
+            .glance(500, "evolve", |port| Ok(Some(port.score("正在进化")? > 95)))?
+            .ok_or("喂糖后画面未稳定")?;
+        if evolving {
+            // 进化可能完成，也可能被这里的 B 取消，物种由之后的能力值判断。
+            self.say("升级触发进化，等待画面结束");
+            self.wait(7500)?;
+            self.tap(Key::B, 3000)?;
+            self.tap(Key::B, 2000)?;
+        }
+        let row = self.back_to_menu()?;
+        self.move_menu(row, 1)?;
+        Ok(Some(evolving))
     }
 }
 
