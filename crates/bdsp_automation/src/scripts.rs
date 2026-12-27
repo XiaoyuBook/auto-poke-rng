@@ -3,6 +3,7 @@
 use std::{cell::RefCell, collections::BTreeMap, sync::Arc};
 
 use arbiter::CancelToken;
+use bdsp_actions::controller_port::WriteCheck;
 use bdsp_actions::script_bridge::{LeaseGamepadSink, VisionLabelEvaluator};
 use bdsp_actions::timing::ActionContext;
 use bdsp_actions::vision_ops::image_label::SearchMethod;
@@ -49,8 +50,11 @@ impl LabelEvaluator for ObservedLabels<'_, '_> {
     }
 }
 
-/// 脚本首个物理输入前的一次性门禁。
-pub type FirstInputCheck<'a> = dyn FnMut(&ScriptLocation) -> Result<(), AdapterError> + 'a;
+/// 脚本首个物理输入前的一次性门禁，在运行线程取得手柄后执行。
+/// 返回的 [`WriteCheck`] 由串口线程在写出首键前再执行一次，未通过时按 `MISSED_TRIGGER` 处理，不写报文；
+/// 返回 `None` 时只依赖本次门禁，不覆盖门禁之后线程交接的耗时。
+pub type FirstInputCheck<'a> =
+    dyn FnMut(&ScriptLocation) -> Result<Option<WriteCheck>, AdapterError> + 'a;
 
 const HIT_PARAMETER: &str = "_闪帧";
 const ADVANCE_PARAMETER: &str = "_目标帧数";
@@ -362,7 +366,10 @@ impl FrozenScript {
                 *lease.borrow_mut() = Some(LeaseGamepadSink::new(acquired));
                 // SPEC-12：接管等待中判闪已失败时只释放，不把未知保护误报为迟到顺延。
                 if !stopped() {
-                    check(location)?;
+                    let write_check = check(location)?;
+                    if let Some(sink) = lease.borrow_mut().as_mut() {
+                        sink.set_first_write_check(write_check);
+                    }
                 }
             }
             Ok(())

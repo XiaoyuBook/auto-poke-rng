@@ -68,6 +68,7 @@ fn controller_errors() -> Vec<ControllerError> {
         LeaseExpired => LeaseExpired,
         Busy => Busy,
         TimedOut => TimedOut,
+        Withheld => Withheld,
         WriteFailed("拒绝访问".into()) => WriteFailed(_),
     ]
 }
