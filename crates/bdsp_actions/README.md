@@ -6,7 +6,7 @@
 
 - `timing::SystemActionClock` 与视频帧共享单调毫秒原点。回放可注入 `ActionClock` 或 `ClockFns`，以及 `CancelCheck`（例如 `|| token.is_cancelled()`）。同一运行的定拍时钟和帧时间须使用同一原点。`ActionContext::wait_until` 返回实际迟到毫秒数，供御三家和取名流程决定是否仍可按键。
 - 读钟会投递画面的回放需实现 `peek_ms`，让期限复核只读取当前毫秒。外部推进的 `VirtualClock` 通过 `Clock::advance_signal` 同时返回当前毫秒和本刻度结束信号。等帧时任一发布、推进或取消都会触发复查，普通按键租期仍按共享时钟计算。
-- `timing::FrameCursor` 绑定视频代数，等待采集时刻达标且序号递增的帧。换代后重新创建游标。`tap_report`、`tap_button` 要求调用方提供已归中的独占租约。按键保持时间从按下写入完成后起算，取消时为已写出的按下尝试松开。
+- `timing::FrameCursor` 绑定视频代数，等待采集时刻达标且序号递增的帧。换代后重新创建游标。`tap_report`、`tap_button` 要求调用方提供已归中的独占租约。按键保持时间从按下写入完成后起算，取消时为已写出的按下尝试松开。`tap_report_checked` 由串口线程在写出按下前复核，未通过时按下和松开都不写。
 - 判闪环按帧序保持 FIFO，区域错误按序交付并保留早先有效帧。期限内已接纳的帧不会因识别回调耗时被撤销，保活按键发送前仍复核期限和视频状态。进入采样后的每次观测退出都发出诊断计数；构造阶段的区域错误发生在任何采样之前，按现有契约不发任何事件（X93k）。
 - `blink::EyeTemplate` 接受裁好的灰度模板，`BlinkCapture` 冻结 ROI、阈值、入口、截止预算和可选的保活租约。`capture_seed_40` 返回观测与推进锚，`capture_seed_munchlax_64` 还返回独立推进计数器，`reidentify_seed` 根据模式采集 7/20 眨并委托求解器做提示窗口和边界回退。`probe_template_match` 仅读本代最新原帧，报告 NCC 分数和原图命中矩形。
 - `capture_player_blinks` 在末眨起始超过 0.7 秒后交付完整观测。若调用方需要保留求解失败的输入，可把这份观测与 NPC 数传给 `player_seed_anchor`。成功时推进为零，锚点时间取末眨开始的单调秒数，失败返回求解原因。

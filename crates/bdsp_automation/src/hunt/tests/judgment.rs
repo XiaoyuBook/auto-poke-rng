@@ -781,3 +781,519 @@ fn spec_lock_starter_observer_failure_returns_the_neutral_lease_before_stop() {
         &[SwitchReport::NEUTRAL; 2]
     );
 }
+
+#[test]
+fn spec12_unknown_during_handoff_is_not_a_missed_frame() {
+    use bdsp_actions::vision_ops::ocr::{MockOcrEngine, OcrEngine, OcrError};
+    use std::{cell::Cell, time::Duration};
+
+    // SPEC-12：首键交给串口线程后，判闪线程以“未知”结束，写出前复核又恰好跨帧。
+    // 两者同时发生时保留现场停机，不能按迟到顺延到下一候选继续发键。
+    // 判闪线程退出时释放唯一发送端，串口线程据此确认结论已经给出，不靠调度延时猜测。
+    thread_local! {
+        static OBSERVER: Cell<Option<mpsc::Sender<()>>> = const { Cell::new(None) };
+    }
+    let mut h = Harness::new();
+    assert!(h.now.advance_to(2_036));
+    let mut frame = (*h.hub.latest(1).unwrap()).clone();
+    frame.captured_at_ms = 2_036;
+    frame.frame_seq += 1;
+    frame.frame_id += 1;
+    h.hub.publish(Arc::new(frame)).unwrap();
+    let (handed_off, started) = mpsc::channel();
+    let (alive, exited) = mpsc::channel::<()>();
+    let now = h.now.clone();
+    h.clock = HandoffClock::new(&h.now, move || {
+        handed_off.send(()).unwrap();
+        assert_eq!(
+            exited.recv_timeout(Duration::from_secs(3)),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
+        now.advance_by(Duration::from_millis(1_018));
+    });
+    let first = Mutex::new(Some((alive, started)));
+    let engine: Arc<dyn OcrEngine> = Arc::new(MockOcrEngine::new(move |_, _| {
+        if let Some((alive, started)) = first.lock().unwrap().take() {
+            OBSERVER.set(Some(alive));
+            started.recv_timeout(Duration::from_secs(3)).unwrap();
+        }
+        Err(OcrError::WorkerStopped)
+    }));
+    let sleep = |duration, _: &arbiter::CancelToken| {
+        if !h.judge_waits_for_runner() {
+            h.now.advance_by(duration);
+        }
+    };
+    let mut ctx = h.context(&sleep);
+    ctx.ocr = Some(&engine);
+    let mut run = fixture_run(
+        ctx.expected_video_gen,
+        ctx.expected_controller_gen,
+        LoopMode::Once,
+    );
+    run.config.range = 40;
+    run.prepared.first_round.delay = 0;
+    run.prepared.first_round.script_wait_frames = 0;
+    run.prepared.first_round.shiny_threshold_sec = Some(1.1);
+    run.prepared.ocr_regions.dialog = Some(RectPx {
+        x: 0,
+        y: 0,
+        w: 32,
+        h: 16,
+    });
+    run.prepared.scripts.insert(
+        "shiny".into(),
+        FrozenScript::compile(&ScriptBundle::standalone("撞闪.ecs", "A 50")).unwrap(),
+    );
+    let provider = Provider::default();
+    let runner = HuntRunner::new(run, &provider);
+    let key = RoundKey::new(ctx.permit.run_id(), 1);
+    let mut round = start_search(&runner, &ctx, &key);
+    let before = h.transport.reports().len();
+    let seed = SeedPair64(1, 2);
+    let flow = round
+        .hunt(
+            Position {
+                seed,
+                anchor: AdvAnchor {
+                    state: seed.into(),
+                    advances: 0,
+                    measured_at_sec: 0.0,
+                    mode: AdvanceMode::Tracking { npc: 0 },
+                },
+            },
+            &mut HuntGuard::default(),
+        )
+        .unwrap();
+    assert_eq!(h.transport.reports().len(), before, "未知保护前不得发键");
+    let RoundFlow::Stop(end) = flow else {
+        panic!("判闪未知必须停机保留现场");
+    };
+    assert_eq!(end.outcome, RoundOutcome::Unknown);
+    assert_eq!(end.title, "未能完成自动判闪");
+    assert!(!h.controller.output().lease_active);
+}
+
+#[test]
+fn spec07_not_shiny_judgment_before_the_first_key_defers_without_escape() {
+    use bdsp_actions::vision_ops::ocr::{MockOcrEngine, OcrEngine};
+    use std::{cell::Cell, time::Duration};
+
+    // SPEC-07/12：首键交接期间两段对话都被识别、间隔低于阈值，随后写出前跨帧。首键没有写出，
+    // “未闪”不属于本次撞闪，按错过顺延到下一候选，不能记成未出闪并运行逃跑脚本。
+    thread_local! {
+        static OBSERVER: Cell<Option<mpsc::Sender<()>>> = const { Cell::new(None) };
+    }
+    let mut h = Harness::new();
+    assert!(h.now.advance_to(2_036));
+    let template = h.hub.latest(1).unwrap();
+    let frame = |ms| {
+        let mut frame = (*template).clone();
+        frame.captured_at_ms = ms;
+        frame.frame_seq = ms;
+        frame.frame_id = ms;
+        Arc::new(frame)
+    };
+    h.hub.publish(frame(2_036)).unwrap();
+    let second = frame(2_046);
+    let (handed_off, started) = mpsc::channel();
+    let (alive, exited) = mpsc::channel::<()>();
+    let now = h.now.clone();
+    h.clock = HandoffClock::new(&h.now, move || {
+        handed_off.send(()).unwrap();
+        assert_eq!(
+            exited.recv_timeout(Duration::from_secs(3)),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
+        now.advance_by(Duration::from_millis(1_018));
+    });
+    let first = Mutex::new(Some((alive, started, second)));
+    let calls = AtomicU64::new(0);
+    let hub = h.hub.clone();
+    let engine: Arc<dyn OcrEngine> = Arc::new(MockOcrEngine::new(move |_, _| {
+        if let Some((alive, started, second)) = first.lock().unwrap().take() {
+            OBSERVER.set(Some(alive));
+            started.recv_timeout(Duration::from_secs(3)).unwrap();
+            hub.publish(second).unwrap();
+        }
+        let text = match calls.fetch_add(1, Ordering::Relaxed) {
+            0 => "出现了！",
+            1 => "去吧",
+            _ => "",
+        };
+        Ok((text.into(), 0.99))
+    }));
+    let sleep = |duration, _: &arbiter::CancelToken| {
+        if !h.judge_waits_for_runner() {
+            h.now.advance_by(duration);
+        }
+    };
+    let mut ctx = h.context(&sleep);
+    ctx.ocr = Some(&engine);
+    let mut run = fixture_run(
+        ctx.expected_video_gen,
+        ctx.expected_controller_gen,
+        LoopMode::Once,
+    );
+    run.config.range = 40;
+    run.config.escape_continue = true;
+    run.prepared.first_round.delay = 0;
+    run.prepared.first_round.script_wait_frames = 0;
+    run.prepared.first_round.shiny_threshold_sec = Some(1.1);
+    run.prepared.ocr_regions.dialog = Some(RectPx {
+        x: 0,
+        y: 0,
+        w: 32,
+        h: 16,
+    });
+    for (slot, text) in [("shiny", "A 50"), ("escape", "B 50")] {
+        run.prepared.scripts.insert(
+            slot.into(),
+            FrozenScript::compile(&ScriptBundle::standalone(slot, text)).unwrap(),
+        );
+    }
+    let provider = Provider::default();
+    let runner = HuntRunner::new(run, &provider);
+    let key = RoundKey::new(ctx.permit.run_id(), 1);
+    let mut round = start_search(&runner, &ctx, &key);
+    let seed = SeedPair64(1, 2);
+    let flow = round
+        .hunt(
+            Position {
+                seed,
+                anchor: AdvAnchor {
+                    state: seed.into(),
+                    advances: 0,
+                    measured_at_sec: 0.0,
+                    mode: AdvanceMode::Tracking { npc: 0 },
+                },
+            },
+            &mut HuntGuard::default(),
+        )
+        .unwrap();
+    // 顺延后的候选正常发键。其后没有对话文字，按未知停机，全程只有这一次 A，没有逃跑的 B。
+    let buttons: Vec<_> = h
+        .transport
+        .reports()
+        .iter()
+        .flat_map(|report| report.buttons.clone())
+        .collect();
+    assert_eq!(buttons, [SwitchButton::A]);
+    let missed = h
+        .sink
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|event| {
+            matches!(event, WorkflowEvent::TimelineAppended { item }
+                if item.text.contains("继续搜索同一 Seed"))
+        })
+        .count();
+    assert_eq!(missed, 1);
+    assert!(matches!(flow, RoundFlow::Stop(end) if end.outcome == RoundOutcome::Unknown));
+    assert!(!h.controller.output().lease_active);
+}
+
+#[test]
+fn spec12_conclusions_before_the_first_key_gate_only_stop_the_run_when_unknown() {
+    use bdsp_actions::vision_ops::ocr::{MockOcrEngine, OcrEngine, OcrError};
+    use std::time::{Duration, Instant};
+
+    // SPEC-07/12：结论也可能早于首键门禁给出，此时仍在触发帧内也不再发键。
+    // 未知须交回停机保护，明确未闪则按错过处理，两者都是零按键并释放租约。
+    for unknown in [true, false] {
+        let h = Harness::new();
+        let template = h.hub.latest(1).unwrap();
+        let frame = |ms| {
+            let mut frame = (*template).clone();
+            frame.captured_at_ms = ms;
+            frame.frame_seq += ms + 1;
+            frame.frame_id += ms + 1;
+            Arc::new(frame)
+        };
+        h.hub.publish(frame(0)).unwrap();
+        let second = Mutex::new(Some(frame(10)));
+        let hub = h.hub.clone();
+        let engine: Arc<dyn OcrEngine> = Arc::new(MockOcrEngine::new(move |_, _| {
+            if unknown {
+                return Err(OcrError::WorkerStopped);
+            }
+            let text = if let Some(frame) = second.lock().unwrap().take() {
+                hub.publish(frame).unwrap();
+                "出现了！"
+            } else {
+                "去吧"
+            };
+            Ok((text.into(), 0.99))
+        }));
+        let sleep = |duration, _: &arbiter::CancelToken| {
+            if !h.judge_waits_for_runner() {
+                h.now.advance_by(duration);
+            }
+        };
+        let mut ctx = h.context(&sleep);
+        ctx.ocr = Some(&engine);
+        let mut run = fixture_run(
+            ctx.expected_video_gen,
+            ctx.expected_controller_gen,
+            LoopMode::Once,
+        );
+        run.prepared.first_round.script_wait_frames = 0;
+        run.prepared.first_round.shiny_threshold_sec = Some(1.1);
+        run.prepared.ocr_regions.dialog = Some(RectPx {
+            x: 0,
+            y: 0,
+            w: 32,
+            h: 16,
+        });
+        run.prepared.scripts.insert(
+            "shiny".into(),
+            FrozenScript::compile(&ScriptBundle::standalone("撞闪.ecs", "A 50")).unwrap(),
+        );
+        let provider = Provider::default();
+        let runner = HuntRunner::new(run, &provider);
+        let key = RoundKey::new(ctx.permit.run_id(), 1);
+        let mut round = start_search(&runner, &ctx, &key);
+        let before = h.transport.reports().len();
+        let seed = SeedPair64(1, 2);
+        let mut position = Position {
+            seed,
+            anchor: AdvAnchor {
+                state: seed.into(),
+                advances: 0,
+                measured_at_sec: 0.0,
+                mode: AdvanceMode::Tracking { npc: 0 },
+            },
+        };
+        let selection = Selection {
+            candidate: test_candidate(&round, seed),
+            trigger: 0,
+        };
+        let (landed, measured) = round
+            .with_judgment(|this, start, stop| {
+                let mut start_and_wait = || {
+                    start();
+                    let deadline = Instant::now() + Duration::from_secs(3);
+                    while !stop.is_cancelled() {
+                        assert!(Instant::now() < deadline, "判闪没有给出结论");
+                        thread::yield_now();
+                    }
+                };
+                this.hit(&mut position, &selection, &mut start_and_wait, stop)
+            })
+            .unwrap();
+        assert_eq!(landed, unknown);
+        assert_eq!(measured.is_some_and(|result| result.is_err()), unknown);
+        assert_eq!(h.transport.reports().len(), before);
+        assert!(!h.controller.output().lease_active);
+    }
+}
+
+#[test]
+fn spec08_confirm_handoff_boundary_matches_the_selection_clock() {
+    use crate::starter::confirm_at_selection;
+    use bdsp_actions::{
+        controller_port::SwitchReport,
+        vision_ops::ocr::{MockOcrEngine, OcrEngine},
+    };
+
+    // SPEC-08：选球首键经产品的写出路径，在复核与写出之间停顿。选择帧的最后一微秒仍照常写出，
+    // 越过后零报文并按错过时机结束，三只御三家共用边界。
+    for species in [387, 390, 393] {
+        for past in [None, Some(0_u64), Some(1), Some(10_000_000)] {
+            let mut h = Harness::new();
+            // 目标 401、Delay 40 的选择帧首个整毫秒，与归档黄金语料一致。
+            let begin_us = 301_934_000;
+            assert!(h.now.advance_to_us(begin_us));
+            let ends_us = Arc::new(AtomicU64::new(0));
+            let (now, ends) = (h.now.clone(), ends_us.clone());
+            h.clock = HandoffClock::new(&h.now, move || {
+                if let Some(past) = past {
+                    let until = ends.load(Ordering::SeqCst) - 1 + past;
+                    assert!(now.advance_to_us(until));
+                }
+            });
+            let written = Arc::new(Mutex::new(Vec::new()));
+            let sleep = |duration, _: &arbiter::CancelToken| {
+                h.now.advance_by(duration);
+            };
+            let engine: Arc<dyn OcrEngine> =
+                Arc::new(MockOcrEngine::new(|_, _| Ok((String::new(), 0.99))));
+            let mut ctx = h.context(&sleep);
+            ctx.ocr = Some(&engine);
+            let key = RoundKey::new(ctx.permit.run_id(), 1);
+            ctx.start_run(RunInfo {
+                kind: TaskKind::Starter,
+                start_point: StartPoint::Capture,
+                loop_mode: LoopMode::Once,
+                started_at: 0,
+            })
+            .unwrap();
+            ctx.start_round(
+                &key,
+                TaskKind::Starter,
+                Phase::StarterDialog,
+                frozen_round(40),
+            )
+            .unwrap();
+            let lease = ctx.lease().unwrap();
+            let (log, clock) = (written.clone(), h.clock.clone());
+            h.transport.observe_reports(move |report| {
+                let at = clock.now_us();
+                log.lock().unwrap().push((at, report.clone()));
+            });
+            let result = confirm_at_selection(&ctx, &key, &lease, species, &mut |ends_at| {
+                ends_us.store((ends_at * 1_000_000.0).ceil() as u64, Ordering::SeqCst);
+            });
+            let written = written.lock().unwrap();
+            if past.is_some_and(|past| past > 0) {
+                let error = result.unwrap_err();
+                assert_eq!(error.code, StopCode::MissedTrigger);
+                assert!(error.message.contains("已错过选择帧"));
+                assert!(written.is_empty(), "{species} {past:?}");
+            } else {
+                result.unwrap();
+                let first = match past {
+                    None => begin_us,
+                    Some(_) => ends_us.load(Ordering::SeqCst) - 1,
+                };
+                assert_eq!(written[0].0, first, "{species} {past:?}");
+                assert_eq!(written[0].1.buttons, [SwitchButton::A]);
+                assert_eq!(written.len(), 6);
+                assert_eq!(written[5].1, SwitchReport::NEUTRAL);
+            }
+            lease.release_neutral().unwrap();
+        }
+    }
+}
+
+#[test]
+fn spec07_ordinary_miss_with_judgment_enabled_is_not_an_unknown_result() {
+    use bdsp_actions::vision_ops::ocr::{MockOcrEngine, OcrEngine};
+    use std::time::Duration;
+
+    // SPEC-07/12：开启判闪、画面没有任何对话时跨帧。判闪线程因错过而被主动取消，这个取消不是
+    // 判闪结论，须顺延到下一候选照常发键，不能误报未知而停机。
+    let mut h = Harness::new();
+    assert!(h.now.advance_to(2_036));
+    let now = h.now.clone();
+    h.clock = HandoffClock::new(&h.now, move || {
+        now.advance_by(Duration::from_millis(1_018));
+    });
+    let engine: Arc<dyn OcrEngine> = Arc::new(MockOcrEngine::new(|_, _| Ok((String::new(), 0.99))));
+    let sleep = |duration, _: &arbiter::CancelToken| {
+        if !h.judge_waits_for_runner() {
+            h.now.advance_by(duration);
+        }
+    };
+    let mut ctx = h.context(&sleep);
+    ctx.ocr = Some(&engine);
+    let mut run = fixture_run(
+        ctx.expected_video_gen,
+        ctx.expected_controller_gen,
+        LoopMode::Once,
+    );
+    run.config.range = 40;
+    run.prepared.first_round.delay = 0;
+    run.prepared.first_round.script_wait_frames = 0;
+    run.prepared.first_round.shiny_threshold_sec = Some(1.1);
+    run.prepared.scripts.insert(
+        "shiny".into(),
+        FrozenScript::compile(&ScriptBundle::standalone("撞闪.ecs", "A 50")).unwrap(),
+    );
+    let provider = Provider::default();
+    let runner = HuntRunner::new(run, &provider);
+    let key = RoundKey::new(ctx.permit.run_id(), 1);
+    let mut round = start_search(&runner, &ctx, &key);
+    let seed = SeedPair64(1, 2);
+    round
+        .hunt(
+            Position {
+                seed,
+                anchor: AdvAnchor {
+                    state: seed.into(),
+                    advances: 0,
+                    measured_at_sec: 0.0,
+                    mode: AdvanceMode::Tracking { npc: 0 },
+                },
+            },
+            &mut HuntGuard::default(),
+        )
+        .unwrap();
+    let presses = h
+        .transport
+        .reports()
+        .iter()
+        .filter(|report| report.buttons == [SwitchButton::A])
+        .count();
+    assert_eq!(presses, 1);
+    let events = h.sink.0.lock().unwrap();
+    let missed = events.iter().filter(|event| {
+        matches!(event, WorkflowEvent::TimelineAppended { item }
+            if item.text.contains("继续搜索同一 Seed"))
+    });
+    assert_eq!(missed.count(), 1);
+}
+
+#[test]
+fn spec07_stop_and_finish_in_one_poll_without_a_key_counts_as_missed() {
+    // SPEC-07/12：叫停可以落在脚本的最后一次轮询内，脚本随即正常结束，不再经过叫停分支。
+    // 做首键复核的脚本此时仍没有落键，须按错过返回，交由判闪结论区分；没有叫停时仍按完成处理。
+    struct StopOnPrint(Sink, Option<arbiter::CancelToken>);
+    impl crate::ports::AutomationSink for StopOnPrint {
+        fn on_event(&self, event: WorkflowEvent) {
+            self.0.on_event(event);
+        }
+        fn on_log(
+            &self,
+            _: Phase,
+            _: &'static str,
+            _: Option<&RoundKey>,
+            _: crate::ports::AutomationLogLevel,
+            _: String,
+        ) {
+        }
+        fn on_script_output(
+            &self,
+            _: bool,
+            _: &str,
+            _: &ecs_runtime::ScriptLocation,
+            _: Option<&RoundKey>,
+        ) {
+            if let Some(stop) = &self.1 {
+                stop.cancel();
+            }
+        }
+    }
+    for (stops, checked) in [(true, true), (true, false), (false, true)] {
+        let h = Harness::new();
+        let sleep = |duration, _: &arbiter::CancelToken| {
+            h.now.advance_by(duration);
+        };
+        let stop = h.permit.cancel_token().child_token();
+        let sink = StopOnPrint(Sink::default(), stops.then(|| stop.clone()));
+        let mut ctx = h.context(&sleep);
+        ctx.sink = &sink;
+        let before = h.transport.reports().len();
+        let mut check = |_: &ecs_runtime::ScriptLocation| Ok(None);
+        let result = FrozenScript::compile(&ScriptBundle::standalone("撞闪.ecs", "PRINT '叫停'"))
+            .unwrap()
+            .run_hunt_hit(
+                &ctx,
+                None,
+                checked.then_some(&mut check as &mut crate::scripts::FirstInputCheck<'_>),
+                None,
+                (None, None),
+                &stop,
+            );
+        assert_eq!(stop.is_cancelled(), stops);
+        if stops && checked {
+            assert_eq!(result.unwrap_err().code, StopCode::MissedTrigger);
+            assert_eq!(h.transport.reports().len(), before);
+        } else {
+            result.unwrap();
+        }
+        assert!(!h.controller.output().lease_active);
+    }
+}

@@ -2,7 +2,7 @@
 
 use std::{fmt, sync::Arc, time::Duration};
 
-use controller_port::{ControllerError, ControllerLease, SwitchButton, SwitchReport};
+use controller_port::{ControllerError, ControllerLease, SwitchButton, SwitchReport, WriteCheck};
 use video_hub::{FrameHub, FrameWake, RawFrame, VideoError};
 use vision_ops::pixel::{
     Connectivity, HsvRange, ImageView, PixelError, PixelFormat, Plane, Rect, connected_components,
@@ -192,8 +192,29 @@ impl<'a> ActionContext<'a> {
         pressed: SwitchReport,
         hold_ms: u64,
     ) -> Result<(), ActionError> {
+        self.press_and_release(lease, hold_ms, || lease.send_report(pressed))
+    }
+
+    /// 与 [`Self::tap_report`] 相同，但由串口线程在写出按下前执行 `check`。
+    /// 未通过时返回 `Withheld`，按下和松开都不写，手柄仍是中立，租约继续有效。
+    pub fn tap_report_checked(
+        self,
+        lease: &ControllerLease,
+        pressed: SwitchReport,
+        hold_ms: u64,
+        check: WriteCheck,
+    ) -> Result<(), ActionError> {
+        self.press_and_release(lease, hold_ms, || lease.send_report_checked(pressed, check))
+    }
+
+    fn press_and_release(
+        self,
+        lease: &ControllerLease,
+        hold_ms: u64,
+        press: impl FnOnce() -> Result<(), ControllerError>,
+    ) -> Result<(), ActionError> {
         self.check()?;
-        lease.send_report(pressed)?;
+        press()?;
         let waited = self.wait_ms(hold_ms);
         let released = lease.send_report(SwitchReport::NEUTRAL);
         waited?;

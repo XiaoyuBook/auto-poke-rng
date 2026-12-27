@@ -1210,29 +1210,6 @@ fn spec21_lightweight_key_scan_matches_full_scan_and_residues() {
     }
 }
 
-/// 串口线程首次读钟前先走过 `stall_ms` 的时钟，固定“运行线程复核通过后、串口线程写出前被抢占”
-/// 这一交错。其余读数与底层虚拟时钟一致。
-struct StalledHandoffClock {
-    now: Arc<VirtualClock>,
-    stall_ms: AtomicU64,
-}
-
-impl Clock for StalledHandoffClock {
-    fn now_ms(&self) -> u64 {
-        self.now_us() / 1_000
-    }
-    fn now_us(&self) -> u64 {
-        if thread::current().name() == Some("easycon-serial") {
-            let stall = self.stall_ms.swap(0, Ordering::SeqCst);
-            assert!(self.now.advance_to(self.now.now_ms() + stall));
-        }
-        self.now.now_us()
-    }
-    fn now_instant(&self) -> std::time::Instant {
-        self.now.now_instant()
-    }
-}
-
 #[test]
 fn spec07_serial_handoff_never_writes_the_first_key_past_the_trigger_frame() {
     // SPEC-07：首键由串口线程写出。复核通过后线程交接仍可能跨帧，写出时刻换算的帧必须等于
@@ -1247,9 +1224,9 @@ fn spec07_serial_handoff_never_writes_the_first_key_past_the_trigger_frame() {
         let mut retries = 0;
         for stall_ms in [0, 1, 500, 1_017, 1_018, 1_500] {
             let mut h = Harness::new();
-            h.clock = Arc::new(StalledHandoffClock {
-                now: h.now.clone(),
-                stall_ms: AtomicU64::new(stall_ms),
+            let now = h.now.clone();
+            h.clock = HandoffClock::new(&h.now, move || {
+                assert!(now.advance_to(now.now_ms() + stall_ms));
             });
             let anchor = AdvAnchor {
                 state: SeedPair64(1, 2).into(),
@@ -1331,5 +1308,82 @@ fn spec07_serial_handoff_never_writes_the_first_key_past_the_trigger_frame() {
             assert!(!h.controller.output().lease_active);
         }
         assert!(retries > 0, "{mode:?} 没有覆盖到跨帧");
+    }
+}
+
+#[test]
+fn spec07_serial_handoff_past_the_last_candidate_ends_the_round_without_input() {
+    // SPEC-07：锁定的已是窗口内最后一个候选时，写出前跨帧没有可顺延的目标。
+    // 本轮按错过触发帧结束，不写任何报文，也不留下租约。未跨帧时照常发键。
+    let timeline = AdvanceMode::TimelineWithDelay(TimelineConfig {
+        pokemon_npc: 1,
+        ..TimelineConfig::default()
+    });
+    for mode in [AdvanceMode::Tracking { npc: 0 }, timeline] {
+        let mut missed = 0;
+        for stall_ms in [0, 1_017, 1_018, 13_000] {
+            let mut h = Harness::new();
+            let now = h.now.clone();
+            h.clock = HandoffClock::new(&h.now, move || {
+                assert!(now.advance_to(now.now_ms() + stall_ms));
+            });
+            let sleep = |duration, _: &arbiter::CancelToken| {
+                h.now.advance_by(duration);
+            };
+            let ctx = h.context(&sleep);
+            let anchor = AdvAnchor {
+                state: SeedPair64(1, 2).into(),
+                advances: 0,
+                measured_at_sec: 0.0,
+                mode,
+            };
+            assert!(h.now.advance_to(2_036));
+            let last = project_adv(&anchor, 2.036).unwrap();
+            let mut run = fixture_run(
+                ctx.expected_video_gen,
+                ctx.expected_controller_gen,
+                LoopMode::Once,
+            );
+            run.config.range = last as u32;
+            run.prepared.first_round.delay = 0;
+            run.prepared.first_round.script_wait_frames = 0;
+            run.prepared.scripts.insert(
+                "shiny".into(),
+                FrozenScript::compile(&ScriptBundle::standalone("撞闪.ecs", "A 50")).unwrap(),
+            );
+            let provider = Provider::default();
+            let runner = HuntRunner::new(run, &provider);
+            let key = RoundKey::new(ctx.permit.run_id(), 1);
+            let mut round = start_search(&runner, &ctx, &key);
+            let before = h.transport.reports().len();
+            let flow = round
+                .hunt(
+                    Position {
+                        seed: SeedPair64(1, 2),
+                        anchor,
+                    },
+                    &mut HuntGuard::default(),
+                )
+                .unwrap();
+            let RoundFlow::Next(end) = flow else {
+                panic!("{mode:?} 停顿 {stall_ms} ms 不应要求停机保护");
+            };
+            let written = h.transport.reports().len() - before;
+            let late = end.code == StopCode::MissedTrigger;
+            assert_eq!(written, if late { 0 } else { 2 }, "{mode:?} {stall_ms} ms");
+            if late {
+                missed += 1;
+                assert_eq!(end.outcome, RoundOutcome::Missed);
+                // 错过提示沿用玩家可见的固定说法，回放按这段文字统计错过次数。
+                assert!(h.sink.0.lock().unwrap().iter().any(|event| matches!(event,
+                    WorkflowEvent::TimelineAppended { item }
+                        if item.text.contains("继续搜索同一 Seed"))));
+            }
+            if mode == (AdvanceMode::Tracking { npc: 0 }) {
+                assert_eq!(late, stall_ms >= 1_018, "停顿 {stall_ms} ms");
+            }
+            assert!(!h.controller.output().lease_active);
+        }
+        assert!(missed > 0, "{mode:?} 没有覆盖到跨帧");
     }
 }
