@@ -503,6 +503,102 @@ fn restarting_needs_the_same_stats_page() {
     }
 }
 
+// SPEC-FRLG：读到能力值还不够，六项必须与本轮捕获完全相同才允许发 HOME。
+#[test]
+fn restarting_rejects_different_stats() {
+    for name in ["verify", "continuous"] {
+        for index in 0..6 {
+            let mut stats = case(name).setup.encounters[0].stats;
+            stats[index] += 1;
+            let (result, device) = run(case(name), |device| device.stats_after_store = Some(stats));
+            let error = result.unwrap_err();
+            assert!(error.contains("重开前未能重新确认"), "{name}：{error}");
+            let rows = presses(&device.world);
+            assert_eq!(rows.last().unwrap().1, "RIGHT", "{name} {index}");
+        }
+    }
+}
+
+// SPEC-LOCK：反查可能算很久，途中的停止要立即生效，不能等算完。
+#[test]
+fn a_stop_during_the_search_ends_it() {
+    for checks in 0..4 {
+        let (result, device) = run(case("no_match"), |device| {
+            device.stop_in_search = Some(checks);
+        });
+        assert_eq!(result, Err(STOPPED.into()), "第 {checks} 次核对");
+        let trace = &device.world.trace;
+        assert!(!trace.iter().any(|(_, text)| text.contains("原生反查")));
+        assert!(results(&device.world).is_empty());
+        presses(&device.world);
+    }
+}
+
+// 投球前重新取帧复核。菜单已经消失或看不到队首 HP 时停下，不能把投球的按键发到别的画面。
+#[test]
+fn throwing_needs_the_menu_and_hp_on_a_fresh_frame() {
+    for scene in [Scene::Black, Scene::ReadyWithoutHp, Scene::HpWithoutMenu] {
+        let (result, device) = run(case("single"), |device| device.on_recheck = Some(scene));
+        let error = result.unwrap_err();
+        assert!(
+            error.contains("请确认抓捕菜单和队首 HP"),
+            "{scene:?}：{error}"
+        );
+        let rows = presses(&device.world);
+        assert!(rows.iter().all(|(_, key, _)| *key != "RIGHT"), "{scene:?}");
+    }
+}
+
+// SPEC-FRLG：未捕获、逃跑或一方倒下都立即停机并保留现场，不等到超时。
+#[test]
+fn every_failed_battle_sign_stops_at_once() {
+    let signs = [
+        ("fainted", "某一方死了", "野生逃跑", "战斗已结束"),
+        ("broke_free", "晃2下", "晃0下", "未捕获"),
+        ("broke_free", "晃2下", "晃1下", "未捕获"),
+        ("broke_free", "晃2下", "晃3下", "未捕获"),
+        ("broke_free", "晃2下", "野生逃跑", "未捕获"),
+        ("broke_free", "晃2下", "某一方死了", "未捕获"),
+    ];
+    for (name, from, to, reason) in signs {
+        let (_, usual) = run(case(name), |_| {});
+        let (result, device) = run(case(name), |device| device.relabel = Some((from, to)));
+        let error = result.unwrap_err();
+        assert!(error.contains(reason), "{to}：{error}");
+        assert_eq!(device.world.now, usual.world.now, "{to}");
+        assert_eq!(presses(&device.world), presses(&usual.world), "{to}");
+    }
+}
+
+// 退出标志不是预期的那一种时不能当作普通退出重试，停在系统界面等玩家处理。
+#[test]
+fn a_wrong_exit_page_is_never_retried() {
+    let (result, device) = run(case("single"), |device| {
+        device.wrong_exit = true;
+    });
+    let error = result.unwrap_err();
+    assert!(error.contains("没有确认 HOME_BUFFER"), "{error}");
+    let rows = presses(&device.world);
+    let homes = rows.iter().filter(|(_, key, _)| *key == "HOME").count();
+    assert_eq!((homes, rows.last().unwrap().1), (2, "HOME"));
+}
+
+// 抓获后连按 B 有上限。始终回不到地图就停机，不能当作已经回到地图。
+#[test]
+fn a_dialogue_that_never_closes_stops_the_run() {
+    let (_, usual) = run(case("single"), |_| {});
+    let rows = presses(&usual.world);
+    let ball = trigger(&rows) + 9;
+    assert_eq!((rows[ball - 1].1, rows[ball].1), ("A", "B"));
+    let mut stuck = case("single");
+    stuck.setup.swallowed = (ball..ball + 100).collect();
+    let (result, device) = run(stuck, |_| {});
+    assert_eq!(result, Err("捕获后未确认静止地图".into()));
+    let rows = presses(&device.world);
+    assert_eq!(rows.len(), ball + 22);
+    assert!(rows[ball..].iter().all(|(_, key, _)| *key == "B"));
+}
+
 // 声音按时间表给出。没听清与没有出闪必须分开，停止时立即返回。
 #[test]
 fn listening_follows_the_sound_schedule() {

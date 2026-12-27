@@ -716,6 +716,55 @@ fn delayed_good_frame_returns_none_then_a_later_map_window_can_match() {
     assert!(flow.observe("", 500, |_| Ok(Some(()))).unwrap().is_some());
 }
 
+// SPEC-LOCK：归中失败时手柄可能仍按着。即使玩家同时按了停止、收尾的归中又成功了，
+// 也要按设备故障上报，并且不能再按下一个键。
+#[test]
+fn a_failed_release_is_reported_even_when_stopped() {
+    use super::sim::{self, game};
+    for stop in [None, Some(5020)] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut options = crate::GatewayOptions::new(dir.path(), dir.path().join("scripts"));
+        options.clock = Some(Arc::new(sim::SimClock));
+        let gateway = CoreGateway::new(options).unwrap();
+        *gateway.frlg.cycle_hook.lock().unwrap() = Some(Box::new(|flow| {
+            flow.tap(Key::A, 0)?;
+            flow.tap(Key::B, 0)
+        }));
+        let job = blocked_launch(dir.path());
+        let cancel = arbiter::CancelSource::new();
+        let token = cancel.token();
+        let guard = || Ok(());
+        let gate = RunGate::new(&token, &guard);
+        let setup = game::cases().remove(0).setup;
+        let mut world = game::World::new(setup, 5000);
+        world.stop_at = stop;
+        sim::start(&gateway, &token, world);
+        let video = VideoWatch::default();
+        let result = job.run_rounds(
+            &gateway,
+            gateway.frames.generation(),
+            &gate,
+            &video,
+            &init::unknown_screen_fixture(dir.path()),
+            &mut sim::Pad { failing: 1 },
+        );
+        let world = sim::finish();
+        let error = result.unwrap_err();
+        assert_eq!(
+            error.code, "FRLG_CALIBRATION",
+            "{stop:?}：{}",
+            error.message
+        );
+        assert!(error.message.contains("归中失败"), "{}", error.message);
+        assert!(video.0.get().is_some(), "{stop:?}");
+        let downs = world
+            .trace
+            .iter()
+            .filter(|(_, text)| text.starts_with("按下"));
+        assert_eq!(downs.count(), 1, "{stop:?}");
+    }
+}
+
 // Issue #10 P6：真实网关接虚拟游戏，按键、归中、日志、截图和结果逐条、逐毫秒与基线一致。
 // 基线来自流程迁入 frlg_automation 之前的实现，不能用现有流程重新生成。
 #[test]
@@ -757,7 +806,7 @@ fn flow_matches_the_recorded_baseline() {
             &gate,
             &VideoWatch::default(),
             &init::unknown_screen_fixture(dir.path()),
-            &mut sim::Pad,
+            &mut sim::Pad::default(),
         );
         let mut world = sim::finish();
         world.note(match result {

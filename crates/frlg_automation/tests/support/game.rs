@@ -29,6 +29,10 @@ pub enum Scene {
         shiny: bool,
     },
     Ready,
+    /// 菜单已出现，但队首 HP 不可见。
+    ReadyWithoutHp,
+    /// 队首 HP 可见，但菜单不在。
+    HpWithoutMenu,
     /// 出场被闪光动画推迟，先看到时差标志。
     LateReady,
     Fainted,
@@ -147,7 +151,8 @@ impl Game {
     pub fn score(&self, shown: Scene, label: &str) -> i32 {
         let hit = match label {
             "HOME_BUFFER正确退出_NS2" => shown == Scene::HomeBuffer,
-            "抓捕就绪" | "我方HP" => shown == Scene::Ready,
+            "抓捕就绪" => matches!(shown, Scene::Ready | Scene::ReadyWithoutHp),
+            "我方HP" => matches!(shown, Scene::Ready | Scene::HpWithoutMenu),
             "时差检测" => shown == Scene::LateReady,
             "某一方死了" => shown == Scene::Fainted,
             "抓获成功" => shown == Scene::Caught,
@@ -461,6 +466,16 @@ pub fn cases() -> Vec<Case> {
         case("fainted", &[end(Ending::Fainted)]),
         case("broke_free", &[end(Ending::Broke)]),
         case("no_match", &[nowhere]),
+        // L 肩键的固定时刻比 R 晚 1 秒。版权页采不到时才会用到它。
+        with(case("single_l", &[first]), |c| {
+            (c.seed, c.seed_mode, c.debug) = ("D2F1", 5, true);
+        }),
+        with(case("late_l", &[first]), |c| {
+            (c.seed, c.seed_mode) = ("D2F1", 5);
+            c.setup.copyright = false;
+        }),
+        // 帧数的奇偶需要开关一次菜单，同时又要看电视。
+        with(tv(case("tv_menu", &[magneton])), |c| c.advances = 25297),
         // 菜单出现得比固定等待还晚，后续按键顺延。
         with(case("slow_menu", &[first]), |c| c.setup.menu_ms = 620),
         // 窗口较窄的主机要逐次提前 HOME，且版权页来不及采到时按固定时刻按肩键。

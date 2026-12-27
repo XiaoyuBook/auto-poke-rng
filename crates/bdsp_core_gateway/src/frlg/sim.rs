@@ -215,7 +215,11 @@ pub(super) fn stats() -> Option<Option<[u16; 6]>> {
 }
 
 /// 直接写入虚拟游戏的手柄。
-pub(super) struct Pad;
+#[derive(Default)]
+pub(super) struct Pad {
+    /// 接下来失败的归中次数。
+    pub(super) failing: u32,
+}
 
 impl GamepadSink for Pad {
     fn apply(&mut self, input: &ScriptInput) -> Result<(), AdapterError> {
@@ -235,6 +239,13 @@ impl GamepadSink for Pad {
             sim.world.neutral();
             sim.settle();
         });
+        if self.failing > 0 {
+            self.failing -= 1;
+            return Err(AdapterError {
+                code: "SERIAL".into(),
+                message: "串口已断开".into(),
+            });
+        }
         Ok(())
     }
 }

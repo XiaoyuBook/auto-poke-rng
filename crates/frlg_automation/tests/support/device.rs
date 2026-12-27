@@ -21,6 +21,18 @@ pub struct Virtual {
     pub copyright: VecDeque<bool>,
     /// 每轮结果写完时换成的画面。
     pub after_store: Option<Scene>,
+    /// 每轮结果写完后能力页改为显示的数值。
+    pub stats_after_store: Option<[u16; 6]>,
+    /// 重新取当前帧时已经换成的画面。
+    pub on_recheck: Option<Scene>,
+    /// 识图时把前一个标签的分数算给后一个，用来模拟同一位置出现另一种标志。
+    pub relabel: Option<(&'static str, &'static str)>,
+    /// HOME 页显示的是错误退出标志。
+    pub wrong_exit: bool,
+    /// 反查开始后第几次核对时按下停止，从 0 起。
+    pub stop_in_search: Option<u32>,
+    checks_left: Cell<Option<u32>>,
+    stored: bool,
     /// 判断一次画面类型的额外耗时。
     pub judge_ms: u64,
     // 识图方法只读设备，耗时先记在这里，随后计入时钟。
@@ -37,6 +49,13 @@ impl Virtual {
             stuck: false,
             copyright: VecDeque::new(),
             after_store: None,
+            stats_after_store: None,
+            on_recheck: None,
+            relabel: None,
+            wrong_exit: false,
+            stop_in_search: None,
+            checks_left: Cell::new(None),
+            stored: false,
             judge_ms: 0,
             pending: Cell::new(0),
             round: 0,
@@ -87,9 +106,11 @@ impl Virtual {
     }
 
     fn guard(&self) -> Result<(), String> {
-        if self.world.stopped() {
+        if self.world.stopped() || self.checks_left.get() == Some(0) {
             return Err(STOPPED.into());
         }
+        self.checks_left
+            .set(self.checks_left.get().map(|left| left - 1));
         Ok(())
     }
 
@@ -160,6 +181,9 @@ impl Port for Virtual {
     }
 
     fn current_frame(&mut self, until: Duration) -> Result<Option<Frame>, String> {
+        if let Some(scene) = self.on_recheck {
+            self.world.game.show(self.world.latest().1, scene);
+        }
         self.basis = self.read();
         self.guard()?;
         Ok((self.world.now < millis(until)).then_some(self.basis))
@@ -180,6 +204,15 @@ impl Port for Virtual {
             frlg_automation::flow::LABELS.contains(&label),
             "{label} 未列入 LABELS"
         );
+        if label == "错误退出_NS2" && self.wrong_exit {
+            let home = matches!(self.shown(), Scene::Home | Scene::HomeBuffer);
+            return Ok(if home { 100 } else { 40 });
+        }
+        let label = match self.relabel {
+            Some((from, to)) if label == to => from,
+            Some((from, _)) if label == from => return Ok(0),
+            _ => label,
+        };
         Ok(self.world.game.score(self.shown(), label))
     }
 
@@ -204,7 +237,11 @@ impl Port for Virtual {
     }
 
     fn stats(&self, _: u16, _: Header) -> Result<Option<[u16; 6]>, String> {
-        Ok((self.shown() == Scene::Stats).then(|| self.world.game.mon().stats))
+        let stats = match self.stats_after_store {
+            Some(stats) if self.stored => stats,
+            _ => self.world.game.mon().stats,
+        };
+        Ok((self.shown() == Scene::Stats).then_some(stats))
     }
 
     // 与网关的开场观察相同：40 ms 采样一次，版权页稳定 100 ms 后等暗转，期间最多顺延 2700 ms。
@@ -304,6 +341,7 @@ impl Port for Virtual {
             "result.json"
         };
         self.world.note(format!("结果 {file} {result}"));
+        self.stored = true;
         if let Some(scene) = self.after_store {
             self.world.game.show(self.world.now, scene);
         }
@@ -315,7 +353,8 @@ impl Port for Virtual {
         match event {
             Event::State(text) => self.world.note(format!("日志 {text}")),
             Event::Warning(text) => self.world.note(format!("警告 {text}")),
-            Event::Seen { .. } | Event::Search(_) => {}
+            Event::Search(_) => self.checks_left.set(self.stop_in_search),
+            Event::Seen { .. } => {}
         }
     }
 }
