@@ -273,7 +273,7 @@ pub struct GatewayInner {
     pub(crate) ocr_state: OcrState,
     pub(crate) frlg: crate::frlg::FrlgState,
     events: EventHub,
-    workers: Mutex<Vec<JoinHandle<()>>>,
+    pub(crate) workers: Mutex<Vec<JoinHandle<()>>>,
     shutdown: Mutex<Option<ShutdownState>>,
     closing: AtomicBool,
     stopped: AtomicBool,

@@ -130,7 +130,7 @@ impl PreparingRun<'_> {
         self.receipt.settle(released);
         self.gateway.drain_run(&self.permit);
         self.controller = None;
-        self.gateway.runs.unregister();
+        self.gateway.runs.unregister(self.permit.run_id());
         self.gateway.sync_activity();
     }
 
@@ -458,7 +458,7 @@ impl CoreGateway {
             },
             image: None,
         });
-        self.runs.unregister();
+        self.runs.unregister(run.permit.run_id());
         self.finish_flow(state);
         self.sync_activity();
     }

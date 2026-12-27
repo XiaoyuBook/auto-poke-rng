@@ -30,7 +30,7 @@ pub(crate) enum RunKind {
 pub(crate) struct RunState {
     /// 停止与启动提交的共同边界，见 [`Self::boundary`]。
     boundary: Mutex<()>,
-    /// 从登记到工作线程收尾完毕。停止只取消令牌，清空由运行自己完成。
+    /// 从登记到运行发布终态。停止只取消令牌，登记由运行自己交还。
     active: Mutex<Option<(RunPermit, RunKind)>>,
     terminals: Mutex<Vec<mpsc::Sender<RunTerminal>>>,
 }
@@ -56,9 +56,22 @@ impl RunState {
         self.active().as_ref().map(|(permit, _)| permit.clone())
     }
 
-    /// 收尾完毕后清除登记。调用前须已排空运行槽并释放手柄预留。
-    pub(crate) fn unregister(&self) {
-        self.active().take();
+    /// 收尾完毕后交还编号为 `run_id` 的登记。调用前须已排空运行槽并释放手柄预留。
+    /// 登记已空或属于另一次运行时不作改动，旧线程因此不会清掉期间启动的下一次运行。
+    pub(crate) fn unregister(&self, run_id: &str) {
+        self.unregister_after(run_id, || {});
+    }
+
+    /// 同 [`Self::unregister`]，在同一把锁内先执行 `publish`，使终态事件与空闲对外同时生效。
+    pub(crate) fn unregister_after(&self, run_id: &str, publish: impl FnOnce()) {
+        let mut active = self.active();
+        publish();
+        if active
+            .as_ref()
+            .is_some_and(|(permit, _)| permit.run_id() == run_id)
+        {
+            *active = None;
+        }
     }
 }
 
@@ -217,7 +230,7 @@ impl CoreGateway {
         receiver
     }
 
-    /// 发布一次运行终态。须在 [`RunState::unregister`] 之前调用，关窗时通知线程据此等到最后一条。
+    /// 发布一次运行终态。须在交还登记之前调用，关窗时通知线程据此等到最后一条。
     pub(crate) fn publish_run_terminal(&self, terminal: RunTerminal) {
         self.runs
             .terminals
