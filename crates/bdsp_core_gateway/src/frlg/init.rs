@@ -1,13 +1,8 @@
 //! FRLG-01：火红／叶绿原生流程的首轮设置检查与内置模板匹配，在工作线程原租约上执行。
-use super::{CoreGateway, RunGate, check_label_bytes, frame_image};
+use super::{CoreGateway, RunGate, check_label_bytes, clock, frame_image};
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput, StickSide};
 use frlg_automation::initialization::{self, Device, Key, Observation, Screen, vision};
-use std::{
-    collections::BTreeMap,
-    path::PathBuf,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
 use table_and_logs::{LogLevel, LogMessage};
 use video_hub::{FrameHub, RawFrame};
 use vision_ops::{
@@ -38,6 +33,8 @@ impl GamepadSink for Offline {
 }
 
 pub(super) fn log(gateway: &CoreGateway, text: String) {
+    #[cfg(test)]
+    super::sim::note(|| format!("日志 {text}"));
     gateway.logs.publish(LogMessage::new(
         crate::wall_ms(),
         LogLevel::Info,
@@ -171,6 +168,11 @@ pub(super) fn recognize(
     check: impl Fn() -> Result<(), String>,
 ) -> Result<Screen, String> {
     check()?;
+    #[cfg(test)]
+    if let Some(screen) = super::sim::screen(home_only) {
+        scores.push_str(" 虚拟画面");
+        return Ok(screen);
+    }
     let gray = thumbnail(view)?;
     check()?;
     // H28：战斗无菜单锚点，背包也可能停在任意行。重开前无需解析游戏内光标与快捷登记。
@@ -324,6 +326,8 @@ pub(super) fn fresh_frame(
         if let Some(hook) = gateway.frlg.fresh_frame_hook.lock().unwrap().take() {
             hook(gateway);
         }
+        #[cfg(test)]
+        super::sim::read(&frame);
         if frame.video_generation != generation
             || (frame.width, frame.height) != (super::FRAME_WIDTH, super::FRAME_HEIGHT)
         {
@@ -337,10 +341,11 @@ pub(super) fn fresh_frame(
         if frame.frame_seq >= seq {
             return Ok(frame);
         }
-        wake.wait(
+        clock::wait_frame(
+            wake,
             version,
             Duration::from_millis(left.min(16)),
-            gate.cancel.cancelled(),
+            gate.cancel,
         );
     }
 }
@@ -453,10 +458,11 @@ impl Device for Port<'_> {
                     .as_ref()
                     .is_some_and(|old| meta.frame_seq <= old.frame_seq)
             {
-                wake.wait(
+                clock::wait_frame(
+                    wake,
                     version,
                     Duration::from_millis(remaining.min(16)),
-                    self.gate.cancel.cancelled(),
+                    self.gate.cancel,
                 );
                 continue;
             }
@@ -497,6 +503,11 @@ impl Device for Port<'_> {
         let current = self.read(meta.frame_seq, deadline)?;
         if current.frame_seq == basis.frame_seq {
             return Ok(true);
+        }
+        #[cfg(test)]
+        if let Some(same) = super::sim::same(basis, &current) {
+            self.gate.check_stop().map_err(|e| e.message)?;
+            return Ok(same);
         }
         // H28：战斗和动画每帧都可能变化，提交 HOME 前只复核画幅，防止已切到系统页。
         let same = if source == Screen::InGame {
@@ -555,16 +566,14 @@ impl Device for Port<'_> {
         };
         self.submit(source, &input, deadline)?;
         // 只保持本次按键的脉宽，视频和宿主停止仍在保持期内复核。
-        let due = Instant::now() + Duration::from_millis(ms);
+        let due = clock::now() + Duration::from_millis(ms);
         loop {
             self.check()?;
-            let now = Instant::now();
+            let now = clock::now();
             if now >= due {
                 return Ok(());
             }
-            self.gate
-                .cancel
-                .wait_cancelled_until(due.min(now + Duration::from_millis(5)));
+            clock::wait_cancelled(self.gate.cancel, due.min(now + Duration::from_millis(5)));
         }
     }
 
@@ -1417,7 +1426,10 @@ mod tests {
                 });
 
                 match (kind, phase) {
-                    (FrameKind::DecodedGood | FrameKind::PendingGoodMjpg, Phase::BeforeDeadline) => {
+                    (
+                        FrameKind::DecodedGood | FrameKind::PendingGoodMjpg,
+                        Phase::BeforeDeadline,
+                    ) => {
                         let frame = result.expect("期限前有效帧应成功返回");
                         assert_eq!(frame.frame_seq, expected_seq, "{kind:?}/{phase:?}");
                         assert_eq!(hook_hits.load(Ordering::SeqCst), 1, "{kind:?}/{phase:?}");

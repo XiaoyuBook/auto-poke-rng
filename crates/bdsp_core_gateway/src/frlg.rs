@@ -2,10 +2,13 @@
 //!
 //! 原生校准复用交互工具槽，初始化、识图与设备保护共用同一次运行的停止凭据与控制器租约。
 
+mod clock;
 mod diagnostics;
 mod images;
 mod init;
 pub(crate) mod native;
+#[cfg(test)]
+mod sim;
 mod startup;
 
 use std::{
@@ -1005,6 +1008,8 @@ impl CoreGateway {
     }
 
     pub(crate) fn publish_frlg_warning(&self, text: String) {
+        #[cfg(test)]
+        sim::note(|| format!("警告 {text}"));
         let entry = LogMessage::new(crate::wall_ms(), LogLevel::Warn, "frlg", text);
         self.logs.publish(entry);
         self.sync_logs();

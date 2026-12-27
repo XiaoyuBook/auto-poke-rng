@@ -20,14 +20,14 @@ pub(super) struct Reader {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Header {
+pub(in crate::frlg) struct Header {
     pub nature: u8,
     pub level: u8,
     pub gender: u8,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Battle {
+pub(in crate::frlg) enum Battle {
     Ordinary(u16),
     Shiny(u16),
 }
@@ -132,6 +132,10 @@ impl Reader {
         name: &str,
         check: impl Fn() -> Result<(), String>,
     ) -> Result<i32, String> {
+        #[cfg(test)]
+        if let Some(score) = crate::frlg::sim::score(name) {
+            return Ok(score);
+        }
         let label = self
             .labels
             .get(name)
@@ -150,6 +154,10 @@ impl Reader {
         frame: ImageView<'_>,
         check: impl Fn() -> Result<(), String>,
     ) -> Result<Option<Battle>, String> {
+        #[cfg(test)]
+        if let Some(battle) = crate::frlg::sim::battle() {
+            return Ok(battle);
+        }
         recognize_battle(&self.sprites, |key| self.score(frame, key, &check))
     }
 
@@ -159,6 +167,10 @@ impl Reader {
         id: u16,
         check: impl Fn() -> Result<(), String>,
     ) -> Result<Option<Header>, String> {
+        #[cfg(test)]
+        if let Some(header) = crate::frlg::sim::header() {
+            return Ok(header);
+        }
         let score = |name: &str| self.score(frame, name, &check);
         // H22：淡入中相关度已接近满分，必须在信息页签亮起后才能授权 RIGHT。
         if vision::summary_page(init::thumbnail(frame)?.bytes()) != Some(vision::SummaryPage::Info)
@@ -203,6 +215,10 @@ impl Reader {
         read: Header,
         check: impl Fn() -> Result<(), String>,
     ) -> Result<Option<[u16; 6]>, String> {
+        #[cfg(test)]
+        if let Some(stats) = crate::frlg::sim::stats() {
+            return Ok(stats);
+        }
         if vision::summary_page(init::thumbnail(frame)?.bytes()) != Some(vision::SummaryPage::Stats)
         {
             return Ok(None);

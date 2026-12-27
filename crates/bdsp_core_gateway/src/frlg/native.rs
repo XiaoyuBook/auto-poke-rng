@@ -1,10 +1,12 @@
 //! FRLG-01：用内置游戏数据和内置纯 PNG 识图库做草丛校准。
 //! 与连续流程共用停止槽、设备租约、视频代、初始化、启动识别和反查。
-mod reader;
+pub(super) mod reader;
 
 use super::{
-    CoreGateway, FrlgRunHooks, GatewayError, PreparedPlan, RunGate, VideoWatch, frame_image,
-    images::Images, init, startup::{Signal, StartupObserver},
+    CoreGateway, FrlgRunHooks, GatewayError, PreparedPlan, RunGate, VideoWatch, clock, frame_image,
+    images::Images,
+    init,
+    startup::{Signal, StartupObserver},
 };
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 use frlg_automation::{
@@ -325,7 +327,7 @@ impl Run<'_> {
     fn frame(&self, seq: u64, deadline: Instant) -> Result<Arc<RawFrame>, init::FreshFrameError> {
         init::fresh_frame(self.gateway, self.generation, seq, self.gate, || {
             self.check().map_err(init::FreshFrameError::Failed)?;
-            let left = deadline.saturating_duration_since(Instant::now());
+            let left = deadline.saturating_duration_since(clock::now());
             if left.is_zero() {
                 return Err(init::FreshFrameError::Deadline);
             }
@@ -344,6 +346,10 @@ impl Run<'_> {
     }
 
     fn save(&self, frame: &RawFrame, name: &str) -> Result<(), String> {
+        #[cfg(test)]
+        if super::sim::note(|| format!("截图 {name}")) {
+            return Ok(());
+        }
         let view = frame_image(frame).map_err(|e| e.to_string())?;
         let png = init::opaque(view)
             .and_then(|v| vision_ops::pixel::encode_png(&v))
@@ -365,15 +371,16 @@ impl Run<'_> {
     fn wait_until(&self, deadline: Instant) -> Result<(), String> {
         loop {
             self.check()?;
-            let remaining = deadline.saturating_duration_since(Instant::now());
+            let remaining = deadline.saturating_duration_since(clock::now());
             if remaining.is_zero() {
                 return Ok(());
             }
             if remaining <= Duration::from_millis(16) {
-                std::thread::sleep(remaining);
+                clock::sleep(remaining);
             } else {
-                self.gate.cancel.wait_cancelled_until(
-                    Instant::now()
+                clock::wait_cancelled(
+                    self.gate.cancel,
+                    clock::now()
                         + (remaining - Duration::from_millis(16)).min(Duration::from_millis(25)),
                 );
             }
@@ -381,13 +388,13 @@ impl Run<'_> {
     }
 
     fn wait(&self, ms: u64) -> Result<(), String> {
-        self.wait_until(Instant::now() + Duration::from_millis(ms))
+        self.wait_until(clock::now() + Duration::from_millis(ms))
     }
 
     // SPEC-LOCK：按下后等待被打断也要发归中。故障回执不能被正常的停止覆盖。
     fn hold(&mut self, key: &str, hold: Hold) -> Result<(), String> {
         self.check()?;
-        let deadline = hold.press(key, self.sink, Instant::now)?;
+        let deadline = hold.press(key, self.sink, clock::now)?;
         let elapsed = self.wait_until(deadline);
         if let Err(error) = self.sink.neutral_for_pause() {
             let reason = format!("归中失败：{}", error.message);
@@ -426,7 +433,7 @@ impl Run<'_> {
         budget: u64,
         read: impl Fn(ImageView<'_>) -> Result<Option<T>, String>,
     ) -> Result<Option<(T, u64)>, String> {
-        let deadline = Instant::now() + Duration::from_millis(budget);
+        let deadline = clock::now() + Duration::from_millis(budget);
         let hub = self.gateway.frames.as_ref();
         let wake = hub.frame_wake().ok_or("采集源没有新帧通知")?;
         let meta = hub
@@ -438,7 +445,7 @@ impl Run<'_> {
         let mut since = 0;
         loop {
             self.check()?;
-            let now = Instant::now();
+            let now = clock::now();
             if now >= deadline {
                 return Ok(None);
             }
@@ -447,10 +454,11 @@ impl Run<'_> {
                 .latest_meta(self.generation)
                 .map_err(|e| e.to_string())?;
             if meta.frame_seq <= seq || meta.captured_at_ms <= captured {
-                wake.wait(
+                clock::wait_frame(
+                    wake,
                     version,
                     (deadline - now).min(Duration::from_millis(16)),
-                    self.gate.cancel.cancelled(),
+                    self.gate.cancel,
                 );
                 continue;
             }
@@ -475,7 +483,7 @@ impl Run<'_> {
             }
             let current = result?;
             self.check()?;
-            if Instant::now() >= deadline {
+            if clock::now() >= deadline {
                 return Ok(None);
             }
             if current != previous {
@@ -525,9 +533,9 @@ impl Run<'_> {
             self.generation,
             self.gate,
         );
-        let started = Instant::now();
+        let started = clock::now();
         self.tap("A", 0)?;
-        let origin = Instant::now();
+        let origin = clock::now();
         let deadline = origin + Duration::from_millis(request as u64);
         let mut edge = None;
         if let Some(key) = self.job.plan.shoulder {
@@ -538,31 +546,32 @@ impl Run<'_> {
             if !ok {
                 self.wait_until(origin + Duration::from_millis(fallback))?
             }
-            let down = origin.elapsed().as_millis();
+            let down = clock::now().duration_since(origin).as_millis();
             self.hold(
                 key,
                 Hold::Until(origin + Duration::from_millis(Plan::RELEASE_MS as u64)),
             )?;
-            edge = Some((key, ok, down, origin.elapsed().as_millis()));
+            edge = Some((
+                key,
+                ok,
+                down,
+                clock::now().duration_since(origin).as_millis(),
+            ));
         }
         let mut skipped = 0;
-        let remain = deadline
-            .saturating_duration_since(Instant::now())
-            .as_millis() as u64;
+        let remain = deadline.saturating_duration_since(clock::now()).as_millis() as u64;
         if measure
             && remain > 100
             && startup
                 .observe_startup(Signal::Title, remain - 100)
                 .map_err(|e| e.message)?
         {
-            skipped = deadline
-                .saturating_duration_since(Instant::now())
-                .as_millis() as i32;
+            skipped = deadline.saturating_duration_since(clock::now()).as_millis() as i32;
         } else {
             self.wait_until(deadline)?;
         }
-        let cost = started.elapsed().as_millis() as i32 - (request - skipped);
-        let pressed = Instant::now();
+        let cost = clock::now().duration_since(started).as_millis() as i32 - (request - skipped);
+        let pressed = clock::now();
         self.hold(
             self.job.plan.cover,
             Hold::Until(pressed + Duration::from_millis(3000)),
@@ -586,7 +595,7 @@ impl Run<'_> {
     // 可执行菜单动作前确认光标。识别和等待共用同一段时间，避免把正常识图开销叠加到推帧上。
     fn menu(&mut self, key: &str, row: u8) -> Result<(), String> {
         self.tap(key, 0)?;
-        let due = Instant::now() + Duration::from_millis(500);
+        let due = clock::now() + Duration::from_millis(500);
         self.observe("", 2000, |frame| self.screen(frame, Screen::Menu(row)))?
             .ok_or_else(|| format!("菜单光标未到第 {} 行", row + 1))?;
         self.wait_until(due)
@@ -596,17 +605,21 @@ impl Run<'_> {
     // 第 0 轮里超出原固定段的时间从 F2 扣回。确认回到地图后才允许 X。
     fn television(&mut self, ticks: i32) -> Result<i32, String> {
         self.tap("Y", 0)?;
-        let fixed = Instant::now() + Duration::from_millis(1000);
+        let fixed = clock::now() + Duration::from_millis(1000);
         let planned = fixed + Duration::from_millis(ticks as u64 * 100 / 6);
         self.observe("", 4000, |view| {
+            #[cfg(test)]
+            if let Some(tv) = super::sim::tv() {
+                return Ok(tv.then_some(()));
+            }
             let gray = init::thumbnail(view)?;
             Ok((vision::tv_screen(gray.bytes()) == Screen::TeachyTv).then_some(()))
         })?
         .ok_or("未确认 TEACHY TV 首屏")?;
         self.wait_until(planned)?;
-        let variable = fixed.elapsed().as_millis() as i32;
+        let variable = clock::now().duration_since(fixed).as_millis() as i32;
         self.tap("B", 0)?;
-        let exit = Instant::now() + Duration::from_millis(1500);
+        let exit = clock::now() + Duration::from_millis(1500);
         self.observe("", 4000, |view| self.screen(view, Screen::Map))?
             .ok_or("TEACHY TV 退出后未确认地图")?;
         self.wait_until(exit)?;
@@ -673,7 +686,7 @@ impl Run<'_> {
         // 测量轮停在甜甜香气的确认前。此时按 HOME 重开，不确认技能。
         self.home_buffer(measure)?;
         let (cost, cover) = self.cover(measure, request)?;
-        let f1 = Instant::now();
+        let f1 = clock::now();
         let f1_ms = f1.duration_since(cover).as_millis() as i32;
         self.hold("A", Hold::Until(f1 + Duration::from_millis(1000)))?;
         self.wait(500)?;
@@ -697,14 +710,14 @@ impl Run<'_> {
         self.tap("A", 1500)?;
         self.tap("A", 1000)?;
         self.tap("DOWN", 500)?;
-        let f2_ms = f1.elapsed().as_millis() as i32 - variable;
+        let f2_ms = clock::now().duration_since(f1).as_millis() as i32 - variable;
         if measure && self.job.plan.tv() {
             self.log(format!(
                 "已确认电视首屏并返回地图，扣除 {variable} ms 电视等待"
             ));
         }
         if !measure {
-            let target = Instant::now() + Duration::from_millis(wait.f2 as u64 * 100 / 12);
+            let target = clock::now() + Duration::from_millis(wait.f2 as u64 * 100 / 12);
             self.log(format!("甜甜香气推帧 {}，固定段实耗 {f2_ms} ms", wait.f2));
             self.wait_until(target)?;
             self.tap("A", 0)?;
@@ -721,7 +734,7 @@ impl Run<'_> {
     }
 
     fn capture(&mut self, previous_ms: Option<u64>) -> Result<Option<(u16, u64)>, String> {
-        let encounter = Instant::now();
+        let encounter = clock::now();
         let released_ms = self.gateway.clock.now_ms();
         self.log("正在核对野生精灵与名称");
         let (battle, named_ms) = self
@@ -755,7 +768,7 @@ impl Run<'_> {
         // 2.0 的时差判闪相对甜甜香气与确认键取样。先到达名称页时也要保留时差基准。
         self.wait_until(encounter + Duration::from_secs(10))?;
         self.tap("A", 3000)?;
-        let ready_deadline = Instant::now() + Duration::from_secs(15);
+        let ready_deadline = clock::now() + Duration::from_secs(15);
         let ready = self
             .observe("ready", 15000, |view| {
                 if self.score(view, "抓捕就绪")? > 95 {
@@ -961,7 +974,7 @@ impl Run<'_> {
             previous_ms,
         } = trial;
         let plan = &self.job.plan;
-        let start = Instant::now();
+        let start = clock::now();
         let mut windows = Vec::new();
         if let Some(trace) = &self.gate.trace {
             // 输入在反查前单独登记，即使个体值非法、计算中断也能复查读数。
@@ -976,7 +989,7 @@ impl Run<'_> {
                 windows.push(json!({"rows":rows,"frames":frames}));
             },
         )?;
-        let micros = start.elapsed().as_micros();
+        let micros = clock::now().duration_since(start).as_micros();
         self.log(format!(
             "原生反查 {} 个候选，耗时 {micros} 微秒",
             hits.len()
@@ -1093,6 +1106,8 @@ impl Run<'_> {
         } else {
             ("result.json", format!("第 {} 轮校准", self.round))
         };
+        #[cfg(test)]
+        super::sim::note(|| format!("结果 {file} {result}"));
         let bytes = serde_json::to_vec_pretty(&result).map_err(|e| e.to_string())?;
         ecs_assets::atomic_write_bytes(self.output_dir().join(file), &bytes)
             .map_err(|e| e.to_string())?;
@@ -1346,7 +1361,10 @@ fn delayed_good_frame_returns_none_then_a_later_map_window_can_match() {
                 Ok(Some(()))
             })
             .unwrap();
-        assert_eq!(result, None, "window {window} 应在 fresh_frame 期限耗尽后返回 None");
+        assert_eq!(
+            result, None,
+            "window {window} 应在 fresh_frame 期限耗尽后返回 None"
+        );
         assert!(
             hook_fired.load(Ordering::SeqCst),
             "window {window} 必须真正进入 fresh_frame 并触发每实例钩子"
@@ -1482,5 +1500,67 @@ fn fr76_replay_empty_windows_preserves_timing_and_records_each_attempt() {
         }
         token.cancel();
         assert!(run.start(Some(timing)).is_err());
+    }
+}
+
+// Issue #10 P6：搬迁前的流程在虚拟时钟上逐条录下按键、归中、日志、截图和结果，作为搬迁后的对照。
+#[test]
+fn flow_matches_the_recorded_baseline() {
+    use super::sim::{self, game};
+    for case in game::cases() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut options = crate::GatewayOptions::new(dir.path(), dir.path().join("scripts"));
+        options.clock = Some(Arc::new(sim::SimClock));
+        let gateway = CoreGateway::new(options).unwrap();
+        let mut summary = super::sample_summary();
+        summary.game = "fr_nx2".into();
+        summary.seed = case.seed.into();
+        summary.seed_mode = case.seed_mode;
+        summary.advances = case.advances;
+        let job = Calibration {
+            plan: Plan::new(&summary, &Default::default()).unwrap(),
+            reader: Reader::default(),
+            record: case.record,
+            debug: case.debug,
+            dir: dir.path().to_owned(),
+            tsv: case.tsv,
+            mode: [Mode::Single, Mode::Verify, Mode::Continuous]
+                .into_iter()
+                .find(|mode| mode.name() == case.mode)
+                .unwrap(),
+        };
+        let cancel = arbiter::CancelSource::new();
+        let token = cancel.token();
+        let guard = || Ok(());
+        let mut gate = RunGate::new(&token, &guard);
+        gate.trace = Some(super::diagnostics::Trace::default());
+        sim::start(&gateway, &token, game::World::new(case.setup, 5000));
+        let result = job.run_rounds(
+            &gateway,
+            gateway.frames.generation(),
+            &gate,
+            &VideoWatch::default(),
+            &init::unknown_screen_fixture(dir.path()),
+            &mut sim::Pad,
+        );
+        let mut world = sim::finish();
+        world.note(match result {
+            Ok(()) => "正常结束".into(),
+            Err(e) => format!("{} {}", e.code, e.message),
+        });
+        let text = world
+            .trace
+            .iter()
+            .map(|(ms, text)| format!("{ms} {text}\n"))
+            .collect::<String>();
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "../frlg_automation/tests/fixtures/native_baseline/{}.txt",
+            case.name
+        ));
+        if std::env::var_os("FRLG_RECORD_BASELINE").is_some() {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(&file, &text).unwrap();
+        }
+        assert_eq!(fs::read_to_string(&file).unwrap(), text, "{}", case.name);
     }
 }
