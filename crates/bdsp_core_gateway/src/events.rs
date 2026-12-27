@@ -155,6 +155,7 @@ struct State {
     recorded: VecDeque<Value>,
     activity_order: SampleOrder,
     controller_order: SampleOrder,
+    overlay_order: SampleOrder,
 }
 
 /// 先读取、后发布的状态种类。每种状态独立排序，读取较晚的一种不会挤掉另一种的结果。
@@ -162,6 +163,7 @@ struct State {
 pub(crate) enum SampleKind {
     Activity,
     Controller,
+    Overlay,
 }
 
 /// 一次读取的登记凭据，由 [`EventHub::begin_sample`] 发放。
@@ -243,6 +245,8 @@ impl EventHub {
             // SPEC-LOCK：观察线程与请求线程各自读取状态后再发布，两步之间可能被抢占。
             // 释放前读到的忙碌不能盖住释放后已发布的空闲，归中前读到的按键也不能盖住已发布的归中，
             // 否则界面在下次扫描（约 16 ms）前仍显示忙碌或按下。
+            // SPEC-15：收起编辑卡前算出的草稿框不能盖住已发布的空覆盖层。草稿清除后不再计算覆盖层，
+            // 旧框会一直停留到下一次覆盖层事件。
             let track = state.sample_order(sample.kind);
             if sample.order < track.published {
                 return;
@@ -407,6 +411,7 @@ impl State {
         match kind {
             SampleKind::Activity => &mut self.activity_order,
             SampleKind::Controller => &mut self.controller_order,
+            SampleKind::Overlay => &mut self.overlay_order,
         }
     }
 
