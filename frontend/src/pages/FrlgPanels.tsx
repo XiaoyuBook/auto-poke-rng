@@ -104,7 +104,7 @@ const CALIBRATION: Record<Calibration, { label: string; say: string }> = {
   continuous: { label: '连续', say: '每轮按偏差修正后重启游戏，直至命中目标或出闪；连续三轮反查无解即停止。' },
 };
 
-export function RunPanel({ calibration, setCalibration, locked, options, opt, tv, exportDiagnostics }: {
+export function RunPanel({ calibration, setCalibration, locked, options, opt, tv, exportDiagnostics, exportScript }: {
   calibration: Calibration; setCalibration: (mode: Calibration) => void;
   /** 正在准备或运行，校准方式不能再改 */
   locked: boolean;
@@ -112,6 +112,8 @@ export function RunPanel({ calibration, setCalibration, locked, options, opt, tv
   /** 目标帧较大，要用教学电视快进 */
   tv: boolean;
   exportDiagnostics: () => void;
+  /** 导出最近一轮的按键 */
+  exportScript: () => void;
 }) {
   return (
     <>
@@ -130,6 +132,7 @@ export function RunPanel({ calibration, setCalibration, locked, options, opt, tv
         <Switch label="出闪自动录像" checked={!!options.recordShinyVideo} onChange={(recordShinyVideo) => opt({ recordShinyVideo })} />
         <Switch label="完整调试日志" checked={(options.debugLogOutput ?? 1) === 1} onChange={(on) => opt({ debugLogOutput: on ? 1 : 0 })} />
         <p className="fs-tip"><button className="btn link" onClick={exportDiagnostics}>导出最近一次失败诊断</button></p>
+        <p className="fs-tip"><button className="btn link" onClick={exportScript}>导出最近一轮复现脚本</button></p>
       </div>
     </>
   );

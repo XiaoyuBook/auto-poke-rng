@@ -155,6 +155,7 @@ impl Flow<'_> {
         self.enter_round(1)?;
         let mut previous_ms = None;
         loop {
+            self.port.log(Event::Timing(timing));
             let actual = self.start(Some(timing))?;
             let Some((id, encounter_ms)) = self.obtain(previous_ms)? else {
                 break;

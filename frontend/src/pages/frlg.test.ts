@@ -251,6 +251,7 @@ describe('火红叶绿表单与启动（FR-41）', () => {
         case 'frlg.settings': return Promise.resolve(settings);
         case 'frlg.plan': return Promise.resolve(samplePlan);
         case 'frlg.exportDiagnostics': return Promise.resolve({ file: 'frlg-failure-1.json' });
+        case 'frlg.exportScript': return Promise.resolve({ path: '火叶复现-1-第2轮.ecs', run: '1', round: 2 });
         case 'frlg.eligibility': return new Promise((settle) => checks.push({ payload: payload as FrlgRunRequest, settle }));
         case 'frlg.run': return Promise.resolve({ project: 'D:\\out' });
         default: return Promise.resolve({});
@@ -398,6 +399,10 @@ describe('火红叶绿表单与启动（FR-41）', () => {
       }
       await page.press('导出最近一次失败诊断');
       expect(page.backend.mock.calls.slice(-2).map(([name]) => name)).toEqual(['frlg.exportDiagnostics', 'logs.openFolder']);
+      // SPEC-FRLG：缺省导出最近一轮，提示写明脚本页里的文件名。
+      await page.press('导出最近一轮复现脚本');
+      expect(page.backend.mock.calls.at(-1)).toEqual(['frlg.exportScript', {}]);
+      expect(getState().toasts.at(-1)?.text).toContain('「火叶复现-1-第2轮.ecs」');
     } finally { await page.close(); }
   });
 
