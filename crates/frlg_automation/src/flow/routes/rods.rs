@@ -6,7 +6,7 @@
 //!
 //! 对照脚本没有记录站在哪一格、朝哪边的水面，只能实机确认，目前全部不能运行。
 //! 确认后把该地点改为放行，并把实机结果写进 `docs/HARDWARE_VALIDATION.md`。
-use super::{Kind, Need, PartySlot, Route, Target, Tv, UNCONFIRMED};
+use super::{Encounter, Kind, Need, PartySlot, Route, Target, Tv, UNCONFIRMED, stationary};
 use crate::flow::{Flow, Key, steps::ms};
 use frlg_rng::pokemon::EncounterType;
 use std::time::Duration;
@@ -22,6 +22,12 @@ pub(in crate::flow) const REEL_MS: u64 = 1100;
 
 /// 从开始看到放弃的毫秒数：提前看的 1000，加上脚本每 10 ms 看一次、共 1000 次的 10 秒。
 const BITE_MS: u64 = 11_000;
+
+/// 收竿之后的一场野生遭遇，只有等名字的时间比甜甜香气短。
+pub(super) static HOOKED: Encounter = Encounter {
+    named_ms: 5500,
+    ..stationary::SWEET_SCENT
+};
 
 /// 放弃的原因，接在“第 N 轮作废”之后。
 const NO_BITE: &str = "鱼没有咬钩";

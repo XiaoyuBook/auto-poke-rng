@@ -11,7 +11,7 @@ use super::{
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 pub(super) use frlg_automation::flow::{Flow, Mode};
 use frlg_automation::{
-    flow::{Battle, Event, Frame, Header, Heard, Job, Key, Port, Startup, Target},
+    flow::{Battle, Event, Frame, Header, Heard, Job, Key, Port, Startup},
     grass::Plan,
     initialization::{Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
@@ -133,9 +133,7 @@ impl Calibration {
     ) -> Result<(), AdapterError> {
         let plan = &self.job.plan;
         let route = plan.route();
-        let Target::Wild {
-            location, category, ..
-        } = route.target;
+        let (category, location) = route.target.place();
         let plan = json!({
             "mode":self.job.mode.name(), "targetSpecies":plan.target_species, "seedMode":plan.mode,
             "targetSeed":format!("{:04X}", plan.target_seed().value), "advances":plan.target_advances(),
@@ -870,16 +868,28 @@ pub(super) fn play_until(
     case: super::sim::game::Case,
     interrupt: Interrupt,
 ) -> super::sim::game::World {
+    play_target(dir, case, interrupt, |_| {})
+}
+
+// 同 play_until，`target` 可把方案换成别的目标，默认是华蓝洞窟草丛的大嘴蝠。
+#[cfg(test)]
+fn play_target(
+    dir: &Path,
+    case: super::sim::game::Case,
+    interrupt: Interrupt,
+    target: impl FnOnce(&mut super::PlanSummary),
+) -> super::sim::game::World {
     let mut summary = super::sample_summary();
     summary.game = "fr_nx2".into();
     summary.seed = case.seed.into();
     summary.seed_mode = case.seed_mode;
     summary.advances = case.advances;
+    target(&mut summary);
     let plan = Plan::new(&summary, &Default::default()).unwrap();
     play_plan(dir, case, plan, interrupt)
 }
 
-// 同 play_until，方案由调用方给出，用来跑还不能运行的路线。
+// 同 play_target，方案由调用方给出，用来跑还不能运行的路线。
 #[cfg(test)]
 fn play_plan(
     dir: &Path,
@@ -910,7 +920,7 @@ fn play_plan(
     let guard = || Ok(());
     let mut gate = RunGate::new(&token, &guard);
     let route = job.job.plan.route();
-    let Target::Wild { location, .. } = route.target;
+    let (_, location) = route.target.place();
     let plan = json!({"targetSpecies":job.job.plan.target_species, "targetSeed":case.seed,
         "advances":case.advances, "game":route.game, "location":location});
     gate.trace = Some(super::diagnostics::Trace::new(dir.to_owned(), plan));
@@ -997,12 +1007,7 @@ fn voided_rounds_never_push_out_the_recorded_ones() {
         .unwrap();
     let route = frlg_automation::flow::ROUTES
         .iter()
-        .find(|route| {
-            let Target::Wild {
-                location, category, ..
-            } = route.target;
-            (location, category) == ("Cerulean Cave 1F", "SuperRod")
-        })
+        .find(|route| route.target.place() == ("SuperRod", Some("Cerulean Cave 1F")))
         .unwrap();
     let mut summary = super::sample_summary();
     summary.game = "fr_nx2".into();
@@ -1064,4 +1069,33 @@ fn candies_run_through_the_gateway() {
     assert_eq!(saved["candidates"].as_array().unwrap().len(), 1);
     assert_eq!(saved["candies"][0]["level"], 47);
     assert!(saved["estimate"].is_object());
+}
+
+// Issue #40：战斗类定点经过真实网关时，触发前后的对话、抓获后的剧情和结果文件都照常。
+#[test]
+fn stationary_targets_run_through_the_gateway() {
+    let dir = tempfile::tempdir().unwrap();
+    let world = play_target(
+        dir.path(),
+        super::sim::game::hypno_case(),
+        Interrupt::None,
+        |plan| {
+            plan.method = "Static 1".into();
+            plan.category = "Stationary".into();
+            plan.location = String::new();
+            plan.species_id = 97;
+        },
+    );
+    let count = |text: &str| world.trace.iter().filter(|(_, row)| row == text).count();
+    assert_eq!(count("正常结束"), 1, "{:?}", world.trace.last());
+    assert_eq!(count("截图 stats"), 1);
+    let saved: Value =
+        serde_json::from_slice(&fs::read(dir.path().join("result.json")).unwrap()).unwrap();
+    assert_eq!(saved["species"], 97);
+    let hits = saved["candidates"].as_array().unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(
+        (&hits[0]["rowDelta"], &hits[0]["frameDelta"]),
+        (&json!(3), &json!(12))
+    );
 }

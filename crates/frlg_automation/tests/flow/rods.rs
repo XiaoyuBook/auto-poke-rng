@@ -27,7 +27,6 @@ fn routes(wanted: &str) -> Vec<(&'static Route, &'static str)> {
             Target::Wild {
                 location, category, ..
             } if category == wanted => Some((route, location)),
-            #[allow(unreachable_patterns)]
             _ => None,
         })
         .collect()
@@ -137,7 +136,10 @@ fn every_place_uses_the_documented_offsets() {
             assert!(!route.needs.contains(&Need::SweetScentLead), "{location}");
             let Target::Wild {
                 encounter, method, ..
-            } = route.target;
+            } = route.target
+            else {
+                unreachable!("{location} 只应是野生遭遇");
+            };
             assert_eq!(
                 encounter,
                 frlg_rng::pokemon::EncounterType::from_name(category)

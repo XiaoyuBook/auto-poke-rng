@@ -1,5 +1,5 @@
 //! 各路线共用的步骤：按键与观察、进档与封面、看电视、菜单、判闪抓捕和读能力。
-use super::{Battle, Event, Flow, Key, Kind, Port, Startup, Tv};
+use super::{Battle, Event, Flow, Key, Kind, Port, Startup, Tv, routes::Ending};
 use crate::{
     grass::{Capture, Measurement, Plan, Timing, Waits},
     initialization::{LEARN_MARGIN_MS, Loading, Screen},
@@ -442,6 +442,7 @@ impl Flow<'_> {
         self.say(match route.kind {
             Kind::Battle => format!("甜甜香气推帧 {f2}，固定段实耗 {f2_ms} ms"),
             Kind::Fishing => format!("收竿推帧 {f2}，固定段实耗 {f2_ms} ms"),
+            Kind::Stationary(_) => format!("定点推帧 {f2}，固定段实耗 {f2_ms} ms"),
         });
         if route.kind == Kind::Fishing
             && let Some(reason) = self.await_bite(target)?
@@ -467,16 +468,25 @@ impl Flow<'_> {
         previous_ms: Option<u64>,
     ) -> Result<Option<(u16, u64)>, String> {
         match self.job.plan.route().kind {
-            Kind::Battle | Kind::Fishing => self.capture(previous_ms),
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) => self.capture(previous_ms),
         }
     }
 
     fn capture(&mut self, previous_ms: Option<u64>) -> Result<Option<(u16, u64)>, String> {
         let kind = self.job.plan.route().kind;
+        let script = kind.encounter();
         let encounter = self.port.now();
         self.say("正在核对野生精灵与名称");
+        // 三神鸟和超梦触发后先叫一声，关掉那句话才进入战斗。个体在触发键按下时已定，
+        // 这里的用时不影响落点。
+        let mut closed = encounter;
+        for &(wait, key) in script.dialogue {
+            self.port.wait_until(closed + ms(wait))?;
+            self.tap(key, 0)?;
+            closed = self.port.now();
+        }
         let (battle, named_ms) = self
-            .observe("battle", 20000, |port| port.battle())?
+            .observe("battle", script.named_ms + 10000, |port| port.battle())?
             .ok_or("未能同时确认野生名称和精灵图，请检查当前画面")?;
         // FR-81：以完整名称和精灵同帧出现为可重复测量的时点，和同任务上一轮普通个体比较。
         // 录像尚不足以确定判闪阈值，差值仅用于复核，精灵图、时差和能力页仍各自判闪。
@@ -492,6 +502,7 @@ impl Flow<'_> {
         self.say(match kind {
             Kind::Battle => format!("甜甜香气到野生名称出现 {elapsed} ms{delta}"),
             Kind::Fishing => format!("收竿到野生名称出现 {elapsed} ms{delta}"),
+            Kind::Stationary(_) => format!("定点到野生名称出现 {elapsed} ms{delta}"),
         });
         let id = match battle {
             Battle::Shiny(id) => {
@@ -504,9 +515,11 @@ impl Flow<'_> {
             "精灵和名称一致，{}（{id}）",
             data::species_name(id)
         ));
-        // 2.0 的时差判闪相对触发键与确认键取样。先到达名称页时也要保留时差基准。
-        self.port.wait_until(encounter + ms(kind.named_ms()))?;
-        self.tap(Key::A, 3000)?;
+        // #10 附录 A.4：认清名称并排除闪光之后才让自己的宝可梦出场。
+        // 2.0 的时差判闪相对触发与确认键取样。先到达名称页时也要保留时差基准。
+        self.port.wait_until(closed + ms(script.named_ms))?;
+        let (key, after) = script.send_out;
+        self.tap(key, after)?;
         let ready_deadline = self.port.now() + ms(15000);
         let ready = self
             .see("ready", 15000, |port| {
@@ -562,12 +575,20 @@ impl Flow<'_> {
             return Err("未捕获，请确认球袋首位是大师球，已保留当前画面".into());
         }
         self.say("抓获成功，等待返回地图");
-        let map = self.spot.as_ref().unwrap_or(&self.loaded).map_reference();
+        let map = match script.ending {
+            Ending::SameMap => self.spot.as_ref().unwrap_or(&self.loaded).map_reference(),
+            // 参照里还站着目标，抓走之后那几格必然不符。体型大的目标可能超过允许的不符格数，
+            // 抓到了却认不出地图，所以不拿它比对，按没有参照处理。
+            Ending::TargetGone | Ending::GameCorner => None,
+        };
         let Some(map) = map.copied() else {
             // SPEC-FRLG：没有参照时按 0.0.3 脚本固定连按 22 次 B，随后打开菜单读能力即为确认。
             // 对话没有关完就看不到菜单，照常超时停机。
             for _ in 0..22 {
                 self.tap(Key::B, 500)?;
+            }
+            if script.ending == Ending::GameCorner {
+                self.leave_for_game_corner()?;
             }
             return Ok(Some((id, elapsed)));
         };
@@ -584,14 +605,7 @@ impl Flow<'_> {
     pub(super) fn summary(&mut self, id: u16) -> Result<Option<Capture>, String> {
         self.say("已回到地图，正在读取捕获个体");
         let plan = &self.job.plan;
-        let usual = match plan.route().kind {
-            // 触发前从 POKéMON 进入招式，游戏会记住这一行。
-            Kind::Battle => 1,
-            // 触发前只有从背包开过电视才动过菜单，否则停在首行。
-            Kind::Fishing if plan.tv() => 2,
-            Kind::Fishing => 0,
-        };
-        self.select_menu(usual, 1)?;
+        self.select_menu(plan.route().kind.usual_row(plan.tv()), 1)?;
         self.read_page(&[id], None)
     }
 
