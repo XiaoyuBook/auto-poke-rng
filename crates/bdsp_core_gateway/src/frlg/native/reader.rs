@@ -398,6 +398,35 @@ mod tests {
         .unwrap()
     }
 
+    // Issue #41：两张提示图各自只认自己的画面，空白对话框两张都不认。把内置图片按标注位置贴到
+    // 对话框底色上，只核对图片、区域和阈值彼此相容，真实画面要等实机确认。
+    #[test]
+    fn bite_prompts_are_told_apart() {
+        use frlg_automation::builtin_images::find_label;
+        let reader = imported_reader();
+        let prompts = ["钓鱼咬钩", "钓鱼没咬钩"];
+        for shown in [None, Some(prompts[0]), Some(prompts[1])] {
+            let mut pixels = vec![248; 1920 * 1080 * 4];
+            if let Some(label) = shown.map(|name| find_label(name).unwrap()) {
+                let image = vision_ops::pixel::decode_image(label.bytes).unwrap();
+                let [left, top, width, height] = label.area.map(|value| value as usize);
+                let size = (image.width() as usize, image.height() as usize);
+                assert!(size.0 <= width && size.1 <= height, "{}", label.name);
+                for y in 0..size.1 {
+                    let to = ((top + y) * 1920 + left) * 4;
+                    let from = y * size.0 * 4;
+                    pixels[to..to + size.0 * 4]
+                        .copy_from_slice(&image.bytes()[from..from + size.0 * 4]);
+                }
+            }
+            let frame = vision_ops::pixel::RgbaImage::new(1920, 1080, pixels).unwrap();
+            for name in prompts {
+                let score = reader.score(frame_view(&frame), name, || Ok(())).unwrap();
+                assert_eq!(score > 95, shown == Some(name), "{shown:?} {name} {score}");
+            }
+        }
+    }
+
     // H28：两次战斗超时的原始帧分别处于待机和亮屏，均应直接进入回 HOME 流程。
     #[test]
     fn recorded_battle_allows_only_the_home_entry() {

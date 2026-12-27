@@ -7,6 +7,7 @@ use crate::project::{PlanSummary, RunOptions};
 use frlg_rng::{data, pokemon::EncounterType};
 
 mod grass;
+mod rods;
 
 /// 一条路线。列入表里不代表能运行，见 [`Route::blocked`]。
 #[derive(Clone, Copy)]
@@ -49,6 +50,26 @@ pub enum Target {
 pub enum Kind {
     /// 进入战斗，判闪后用大师球抓捕。
     Battle,
+    /// 抛竿后等咬钩，收竿进入战斗。没咬钩的一轮作废。判闪与抓捕同 [`Self::Battle`]。
+    Fishing,
+}
+
+impl Kind {
+    /// 走法函数结束后，到目标等待开始之前还要固定等的毫秒数，计入固定耗时。
+    pub(super) fn lead_ms(self) -> u64 {
+        match self {
+            Self::Battle => 0,
+            Self::Fishing => rods::REEL_MS,
+        }
+    }
+
+    /// 松开触发键后，到让自己的宝可梦出场为止的毫秒数。认名字与判闪在此期间进行。
+    pub(super) fn named_ms(self) -> u64 {
+        match self {
+            Self::Battle => 10000,
+            Self::Fishing => 5500,
+        }
+    }
 }
 
 /// 目标帧较远时怎样看电视推帧。
@@ -56,6 +77,17 @@ pub enum Kind {
 pub enum Tv {
     /// 登记到 Y。`offset` 是使用电视时再加到可用帧数上的补偿。
     Registered { offset: i32 },
+    /// 快捷键留给钓竿，从背包的重要道具页首行打开。`offset` 同上。
+    Bag { offset: i32 },
+}
+
+impl Tv {
+    /// 使用电视时再加到可用帧数上的补偿。
+    pub(crate) fn offset(self) -> i32 {
+        match self {
+            Self::Registered { offset } | Self::Bag { offset } => offset,
+        }
+    }
 }
 
 /// 抓到或领到的个体在队伍哪一格。
@@ -84,6 +116,10 @@ pub enum Need {
     MasterBallFirst,
     /// 只在目标帧需要看电视时检查。
     TeachyTvOnY,
+    /// 只在目标帧需要看电视时检查。快捷键不归电视用。
+    TeachyTvInBag,
+    /// 要用的钓竿，登记到 Y。
+    RodOnY(&'static str),
     /// 只在反查出多只时用到，没有糖则按多解停机。
     RareCandyFirst,
 }
@@ -97,6 +133,10 @@ impl Need {
             Self::SweetScentLead => "队首带甜甜香气".into(),
             Self::MasterBallFirst => "球袋首位放大师球".into(),
             Self::RareCandyFirst => "道具页首行放神奇糖果，反查出多只时用来区分".into(),
+            Self::RodOnY(rod) => format!("重要道具页第三行放{rod}，并登记到 Y"),
+            Self::TeachyTvInBag => {
+                "需要看电视推帧时，重要道具页首行放 TEACHY TV，不要登记到 Y".into()
+            }
             Self::TeachyTvOnY => {
                 "需要看电视推帧时，道具页首行放神奇糖果，重要道具页首行放已登记的 TEACHY TV".into()
             }
@@ -105,7 +145,7 @@ impl Need {
 }
 
 /// 各批目标的路线，每个子模块一张表。
-const GROUPS: &[&[Route]] = &[grass::ROUTES];
+const GROUPS: &[&[Route]] = &[grass::ROUTES, rods::ROUTES];
 
 /// 路线表，由各批目标依次相接。
 pub static ROUTES: &[Route] = &join::<{ count(GROUPS) }>(GROUPS);

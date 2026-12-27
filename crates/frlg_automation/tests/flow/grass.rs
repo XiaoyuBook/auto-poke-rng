@@ -163,21 +163,32 @@ fn every_label_needed_by_a_grass_target_is_built_in() {
 }
 
 /// 甜甜香气在某一帧生成的个体。这里按生成顺序正推，与流程里的反查互相独立。
-struct Wild {
-    species: u16,
+pub(super) struct Wild {
+    pub(super) species: u16,
     level: u8,
     nature: u8,
     gender: u8,
-    pid: u32,
-    ivs: Ivs,
+    pub(super) pid: u32,
+    pub(super) ivs: Ivs,
 }
 
 /// `method` 为 1、2 或 4，区别在两个个体值字的取法。
 fn wild(location: &str, seed: u16, advances: u32, method: u8) -> Wild {
-    let area = data::encounter(location, "Grass", GAME).unwrap();
+    wild_by("Grass", location, seed, advances, method)
+}
+
+/// 同 [`wild`]，遭遇方式由调用方给出。钓鱼按收竿那一帧计算，生成顺序与草丛相同。
+pub(super) fn wild_by(
+    category: &str,
+    location: &str,
+    seed: u16,
+    advances: u32,
+    method: u8,
+) -> Wild {
+    let area = data::encounter(location, category, GAME).unwrap();
     let mut state = lcrng::jump(u32::from(seed), advances);
     let mut next = || u32::from(lcrng::next_u16(&mut state));
-    let slot = &area.slots[encounter_slot(next(), EncounterType::Grass)];
+    let slot = &area.slots[encounter_slot(next(), EncounterType::from_name(category))];
     let span = u32::from(slot.max_level - slot.min_level) + 1;
     let level = slot.min_level + (next() % span) as u8;
     let nature = next() % 25;
@@ -221,7 +232,7 @@ impl Wild {
     }
 
     /// 虚拟游戏里的这一只，糖足够喂到 100 级。
-    fn encounter(&self) -> Encounter {
+    pub(super) fn encounter(&self) -> Encounter {
         let grown: Vec<_> = (self.level + 1..=100)
             .map(|level| Grown {
                 level,

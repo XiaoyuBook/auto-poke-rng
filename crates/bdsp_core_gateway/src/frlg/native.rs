@@ -95,7 +95,7 @@ impl Prepared {
     pub(super) fn bind(self, dir: &Path, mode: Mode) -> (Calibration, FrlgRunHooks) {
         let init = init::Initialization::from_images(
             dir.to_owned(),
-            u8::from(self.plan.tv()),
+            self.plan.shortcut(),
             self.plan.mode,
             self.templates,
             self.debug,
@@ -841,20 +841,27 @@ fn a_failed_release_is_reported_even_when_stopped() {
 // 用真实的总线、手柄和文件写入跑完一个虚拟场景，返回含结束原因的逐条记录。
 #[cfg(test)]
 fn play(dir: &Path, case: super::sim::game::Case) -> super::sim::game::World {
-    use super::sim::{self, game};
-    let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
-    options.clock = Some(Arc::new(sim::SimClock));
-    let gateway = CoreGateway::new(options).unwrap();
     let mut summary = super::sample_summary();
     summary.game = "fr_nx2".into();
     summary.seed = case.seed.into();
     summary.seed_mode = case.seed_mode;
     summary.advances = case.advances;
+    let plan = Plan::new(&summary, &Default::default()).unwrap();
+    play_plan(dir, case, plan)
+}
+
+// 同 play，方案由调用方给出，用来跑还不能运行的路线。
+#[cfg(test)]
+fn play_plan(dir: &Path, case: super::sim::game::Case, plan: Plan) -> super::sim::game::World {
+    use super::sim::{self, game};
+    let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
+    options.clock = Some(Arc::new(sim::SimClock));
+    let gateway = CoreGateway::new(options).unwrap();
     let job = Calibration {
         reader: Reader::default(),
         dir: dir.to_owned(),
         job: Job {
-            plan: Plan::new(&summary, &Default::default()).unwrap(),
+            plan,
             record: case.record,
             debug: case.debug,
             tsv: case.tsv,
@@ -921,6 +928,59 @@ fn flow_matches_the_recorded_baseline() {
             assert_eq!(saved, serde_json::from_str::<Value>(value).unwrap());
         }
     }
+}
+
+// SPEC-FRLG：连续三轮无解要留存三轮的读数。中间夹着任意多次没咬钩的作废，也不能把它们挤掉，
+// 作废的轮次本身不建目录、不写结果。
+#[test]
+fn voided_rounds_never_push_out_the_recorded_ones() {
+    use super::sim::game::{self, Bite};
+    let dir = tempfile::tempdir().unwrap();
+    let mut case = game::cases()
+        .into_iter()
+        .find(|case| case.name == "three_misses")
+        .unwrap();
+    let route = frlg_automation::flow::ROUTES
+        .iter()
+        .find(|route| {
+            let Target::Wild {
+                location, category, ..
+            } = route.target;
+            (location, category) == ("Cerulean Cave 1F", "SuperRod")
+        })
+        .unwrap();
+    let mut summary = super::sample_summary();
+    summary.game = "fr_nx2".into();
+    summary.category = "SuperRod".into();
+    summary.species_id =
+        frlg_rng::data::encounter_species("Cerulean Cave 1F", "SuperRod", "fr_nx2")[0];
+    summary.seed = case.seed.into();
+    summary.seed_mode = case.seed_mode;
+    summary.advances = case.advances;
+    let void = [Bite::Nothing(6000), Bite::Never];
+    case.setup.bites = vec![Bite::Hooked(6000)];
+    for _ in 0..3 {
+        case.setup.bites.extend(void.repeat(4));
+        case.setup.bites.push(Bite::Hooked(6000));
+    }
+    let plan = Plan::for_route(route, &summary).unwrap();
+    let world = play_plan(dir.path(), case, plan);
+    let (_, end) = world.trace.last().unwrap();
+    assert!(end.contains("连续三轮反查无解"), "{end}");
+    let voids = world
+        .trace
+        .iter()
+        .filter(|(_, text)| text.contains("轮作废，"));
+    assert_eq!(voids.count(), 24);
+    for (round, folder) in [(1, ""), (2, "rounds/2"), (3, "rounds/3")] {
+        let saved = fs::read(dir.path().join(folder).join("result.json")).unwrap();
+        let saved: Value = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(
+            (&saved["round"], &saved["consecutiveMisses"]),
+            (&json!(round), &json!(round))
+        );
+    }
+    assert_eq!(fs::read_dir(dir.path().join("rounds")).unwrap().count(), 2);
 }
 
 // SPEC-FRLG：喂糖经过真实网关时，方向键、每颗糖后的截图和本轮结果都照常写出。

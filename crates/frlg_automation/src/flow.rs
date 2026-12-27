@@ -19,7 +19,7 @@ pub use port::{Battle, Event, Frame, Header, Heard, Key, Port, Startup};
 pub use routes::{Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
 
 /// 流程直接按标签识别的提示图。R.5：设备在第一次按键之前据此载入，缺一张就不能启动。
-pub const LABELS: [&str; 17] = [
+pub const LABELS: [&str; 19] = [
     "HOME_BUFFER正确退出_NS2",
     "错误退出_NS2",
     "抓捕就绪",
@@ -37,6 +37,8 @@ pub const LABELS: [&str; 17] = [
     "学习招式",
     "想要学习招式",
     "正在进化",
+    "钓鱼咬钩",
+    "钓鱼没咬钩",
 ];
 
 /// FRLG-01：重开策略只在本次运行中生效。连续校准允许保留相同参数再采一票，
@@ -73,6 +75,15 @@ impl Mode {
             return Err("连续三轮反查无解，请核对能力值、画面和搜索范围".into());
         }
         Ok(())
+    }
+
+    // Issue #41 / SPEC-LOOP：没咬钩的一轮作废。连续校准重来，不设次数上限，由玩家停止；
+    // 单轮和复测一次按已有的轮次策略报告原因并结束，不自行多开一轮。
+    fn check_void(self, reason: &str) -> Result<(), String> {
+        match self {
+            Self::Continuous => Ok(()),
+            Self::Single | Self::Verify => Err(format!("{reason}，本轮作废")),
+        }
     }
 
     fn restart(self, round: u64, changed: bool) -> bool {
@@ -156,6 +167,14 @@ impl Flow<'_> {
         let mut previous_ms = None;
         loop {
             let actual = self.start(Some(timing))?;
+            if let Some(reason) = self.trigger(timing, actual.0)? {
+                // Issue #41 / SPEC-FRLG：触发键没有按下，也就没有遇到宝可梦，不存在错过闪光的可能。
+                // 这一轮没有读数，不写结果，不动校正历史、无解连计和遭遇耗时，沿用同一组时序重来。
+                // 轮次编号不变：各轮目录只保留最近几份，作废的不能把有读数的挤掉。
+                job.mode.check_void(reason)?;
+                self.say(format!("第 {} 轮作废，{reason}", self.round));
+                continue;
+            }
             let Some((id, encounter_ms)) = self.obtain(previous_ms)? else {
                 break;
             };

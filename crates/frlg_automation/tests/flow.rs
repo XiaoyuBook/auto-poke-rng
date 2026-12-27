@@ -8,6 +8,8 @@ mod device;
 mod game;
 #[path = "flow/grass.rs"]
 mod grass;
+#[path = "flow/rods.rs"]
+mod rods;
 
 use device::{STOPPED, Virtual, run, run_job, summary};
 use frlg_automation::{
@@ -664,13 +666,17 @@ fn only_routes_in_the_table_get_a_plan() {
                     plan.method = method.into();
                     plan.category = category.into();
                     plan.location = location;
-                    let listed = game == "fr_nx2" && method != "Static 1" && category == "Grass";
-                    let expected = listed && plan.location == "Cerulean Cave 1F";
-                    // 普通草丛的其他地点已在表里，站位还没有实机确认。
+                    let grass = category == "Grass";
+                    let playable = game == "fr_nx2" && method != "Static 1";
+                    // 草丛和三种钓竿都已列入，狩猎地带另成一批，由下面的条件排除。
+                    let listed = playable && (grass || category.ends_with("Rod"));
+                    let expected = listed && grass && plan.location == "Cerulean Cave 1F";
+                    // 普通草丛的其他地点和三种钓竿已在表里，站位还没有实机确认。
                     let waiting = listed
                         && !expected
                         && !plan.location.starts_with("Safari Zone")
-                        && !plan.location.contains("Tanoby Ruins");
+                        // 各石室的草丛只有未知图腾，外面的水面照常能钓。
+                        && !(grass && plan.location.contains("Tanoby Ruins"));
                     let mut options = RunOptions::default();
                     for gift in [false, true] {
                         options.mystery_gift_enabled = gift;
@@ -711,9 +717,21 @@ fn the_route_table_is_consistent() {
             } = other.target;
             assert_ne!((route.game, location, category), (other.game, place, kind));
         }
-        let Tv::Registered { offset } = route.tv;
-        assert!(offset < 0 && route.offset < 0);
-        assert!(route.needs.contains(&Need::TeachyTvOnY));
+        // 登记在 Y 的电视和留给钓竿的 Y 只能二选一，准备项要与走法一致。
+        let bag = match route.tv {
+            Tv::Registered { offset } => {
+                assert!(offset < 0 && route.offset < 0);
+                false
+            }
+            Tv::Bag { offset } => {
+                assert!(offset < 0 && route.offset > 0);
+                true
+            }
+        };
+        assert_eq!(route.needs.contains(&Need::TeachyTvOnY), !bag);
+        assert_eq!(route.needs.contains(&Need::TeachyTvInBag), bag);
+        let rod = |need: &Need| matches!(need, Need::RodOnY(_));
+        assert_eq!(route.needs.iter().any(rod), bag);
         assert!(route.needs.contains(&Need::RareCandyFirst));
         for need in route.needs {
             assert!(!need.describe().is_empty());

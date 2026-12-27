@@ -1070,9 +1070,10 @@ export class SampleBackend implements Backend {
       case 'frlg.cancelPlan': return r(null);
       case 'frlg.exportDiagnostics': throw Object.assign(new Error('暂无原生校准失败记录'), { code: 'DIAGNOSTICS_FAILED' });
       case 'frlg.eligibility': {
-        // 与桌面一致：普通草丛都在路线表里，其中只有华蓝洞窟 1F 有实测站位，且存档须未开启神秘礼物。
+        // 与桌面一致：普通草丛和三种钓竿都在路线表里，其中只有华蓝洞窟 1F 草丛有实测站位，且存档须未开启神秘礼物。
         const grass = p.request.game === 'fr_nx2' && p.request.category === 'Grass';
-        const reason = grass && p.request.location !== 'Cerulean Cave 1F' ? '待实机确认站位'
+        const rod = p.request.game === 'fr_nx2' && /Rod$/.test(p.request.category ?? '') && !p.request.location?.startsWith('Safari Zone');
+        const reason = rod || grass && p.request.location !== 'Cerulean Cave 1F' ? '待实机确认站位'
           : grass && !p.options?.mysteryGiftEnabled ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛';
         return r({ canRun: !reason, reason });
       }
