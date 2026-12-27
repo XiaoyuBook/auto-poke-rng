@@ -184,7 +184,7 @@ pub(super) struct Wild {
     level: u8,
     nature: u8,
     gender: u8,
-    pid: u32,
+    pub pid: u32,
     ivs: Ivs,
 }
 

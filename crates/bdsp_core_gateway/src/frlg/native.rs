@@ -8,7 +8,7 @@ use super::{
     init,
     startup::{Signal, StartupObserver},
 };
-use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
+use ecs_runtime::{AdapterError, GamepadSink, ScriptInput, StickSide};
 pub(super) use frlg_automation::flow::{Flow, Mode};
 use frlg_automation::{
     flow::{Battle, Event, Frame, Header, Heard, Job, Key, Port, Startup},
@@ -312,6 +312,25 @@ impl Port for Device<'_> {
             .apply(&ScriptInput::Button {
                 key: key.to_string(),
                 pressed: true,
+            })
+            .map_err(|e| e.message)
+    }
+
+    fn up(&mut self, key: Key) -> Result<(), String> {
+        self.sink
+            .apply(&ScriptInput::Button {
+                key: key.to_string(),
+                pressed: false,
+            })
+            .map_err(|e| e.message)
+    }
+
+    fn tilt(&mut self, y: u8) -> Result<(), String> {
+        self.sink
+            .apply(&ScriptInput::Stick {
+                side: StickSide::Left,
+                x: 128,
+                y,
             })
             .map_err(|e| e.message)
     }
@@ -881,21 +900,33 @@ fn play_target(
     interrupt: Interrupt,
     target: impl FnOnce(&mut super::PlanSummary),
 ) -> super::sim::game::World {
-    use super::sim::{self, game};
-    let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
-    options.clock = Some(Arc::new(sim::SimClock));
-    let gateway = CoreGateway::new(options).unwrap();
     let mut summary = super::sample_summary();
     summary.game = "fr_nx2".into();
     summary.seed = case.seed.into();
     summary.seed_mode = case.seed_mode;
     summary.advances = case.advances;
     target(&mut summary);
+    let plan = Plan::new(&summary, &Default::default()).unwrap();
+    play_plan(dir, case, plan, interrupt)
+}
+
+// 同 play_target，方案由调用方给出，用来跑还不能运行的路线。
+#[cfg(test)]
+fn play_plan(
+    dir: &Path,
+    case: super::sim::game::Case,
+    plan: Plan,
+    interrupt: Interrupt,
+) -> super::sim::game::World {
+    use super::sim::{self, game};
+    let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
+    options.clock = Some(Arc::new(sim::SimClock));
+    let gateway = CoreGateway::new(options).unwrap();
     let job = Calibration {
         reader: Reader::default(),
         dir: dir.to_owned(),
         job: Job {
-            plan: Plan::new(&summary, &Default::default()).unwrap(),
+            plan,
             record: case.record,
             debug: case.debug,
             tsv: case.tsv,
@@ -909,8 +940,10 @@ fn play_target(
     let token = cancel.token();
     let guard = || Ok(());
     let mut gate = RunGate::new(&token, &guard);
+    let route = job.job.plan.route();
+    let (_, location) = route.target.place();
     let plan = json!({"targetSpecies":job.job.plan.target_species, "targetSeed":case.seed,
-        "advances":case.advances, "game":summary.game, "location":summary.location});
+        "advances":case.advances, "game":route.game, "location":location});
     gate.trace = Some(super::diagnostics::Trace::new(dir.to_owned(), plan));
     let mut sink = sim::Pad::default();
     let mut pad = super::diagnostics::TracedPad {
@@ -1039,6 +1072,102 @@ fn a_gift_runs_through_the_gateway() {
             let saved: Value = serde_json::from_slice(&saved).unwrap();
             assert_eq!((&saved["species"], &saved["level"]), (&json!(133), &json!(25)));
             assert_eq!(saved["encounterNameMs"], Value::Null);
+        }
+    }
+}
+
+// Issue #44：走路和骑车经过真实网关。同时按着的键、单独松开和摇杆都要送到手柄并记进复现脚本，
+// 途中停止后全部归中。
+#[test]
+fn walking_and_riding_run_through_the_gateway() {
+    use super::sim::game::{self, Beast, Encounter, Ending, Scene, Trip};
+    use frlg_automation::flow::ROUTES;
+    // 第一次走完，第二次停在再次遇到之前，那时正按着方向键。
+    let mut walking = None;
+    for (species, category, halt) in [
+        (243, "Roaming", false),
+        (243, "Roaming", true),
+        (175, "Gift", false),
+    ] {
+        let stop = walking.filter(|_| halt);
+        let mut case = game::egg_case();
+        let mut summary = super::sample_summary();
+        summary.game = "fr_nx2".into();
+        summary.method = "Static 1".into();
+        summary.category = category.into();
+        summary.location = String::new();
+        summary.species_id = species;
+        summary.seed = case.seed.into();
+        summary.seed_mode = case.seed_mode;
+        summary.advances = case.advances;
+        if species == 243 {
+            // 只走到再次遇到为止，用不到能力值。
+            let fled = Encounter {
+                species,
+                level: 50,
+                gender: 2,
+                ending: Ending::Fled,
+                ..case.setup.encounters[0]
+            };
+            let ending = Ending::SpriteShiny;
+            case.setup.encounters = vec![fled, Encounter { ending, ..fled }];
+            case.setup.trip = Some(Trip::Beast(Beast {
+                meets: vec![30, 5],
+                appear_ms: 1500,
+                unread: false,
+                repel_turn: Some(2),
+                edge: Scene::Forest,
+            }));
+        }
+        let route = ROUTES
+            .iter()
+            .find(|route| route.target.species(route.game) == [species])
+            .unwrap();
+        let plan = Plan::for_route(route, &summary).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        // 找不到时会一直走，到这一刻强行停止，用例才会失败而不是卡住。
+        let interrupt = Interrupt::Stop(stop.unwrap_or(20_000_000));
+        let world = play_plan(dir.path(), case, plan, interrupt);
+        let count = |text: &str| {
+            let rows = world.trace.iter().filter(|(_, row)| row.contains(text));
+            rows.count()
+        };
+        let end = &world.trace.last().unwrap().1;
+        assert_eq!(end.contains("SCRIPT_STOPPED"), halt, "{end}");
+        if species == 243 {
+            let mut rows = world.trace.iter().rev();
+            let met = rows.find(|(_, row)| row.contains("正在核对野生精灵"));
+            walking = met.map(|(at, _)| at - 200);
+        }
+        let keys = fs::read(dir.path().join("keys-1.json")).unwrap();
+        let record = serde_json::from_slice(&keys).unwrap();
+        let keys: Value = serde_json::from_slice(&keys).unwrap();
+        let keys = keys["keys"].as_array().unwrap();
+        // 每个键和摇杆按时间顺序记录，结束时都已松开。
+        let mut held = std::collections::BTreeMap::new();
+        for row in keys {
+            if let Some(key) = row["key"].as_str() {
+                held.insert(key.to_owned(), row["pressed"] == true);
+            } else {
+                held.insert("摇杆".into(), row["y"] != 128);
+            }
+        }
+        assert!(held.values().all(|down| !down), "{species} {held:?}");
+        if species == 175 {
+            assert_eq!(held.get("摇杆"), Some(&false));
+            // 没有糖，孵出来的波克比反查出多只时按多解停下，结果照常写出。
+            let rides = keys.iter().filter(|row| row["y"] == 255).count();
+            assert_eq!(rides, 1 + 203);
+            assert_eq!((count("开始孵蛋"), count("原生反查")), (1, 1), "{end}");
+            assert!(dir.path().join("result.json").exists());
+            // 导出的脚本能重放摇杆。
+            let text = super::export_script::script(&record, "1").unwrap();
+            assert_eq!(text.matches("LS (128,0)").count(), 1 + 203, "{text}");
+        } else {
+            assert!(count("松开 DOWN") > 0);
+            let sprayed = count("喷雾用完，补一瓶");
+            assert_eq!((count("对方逃跑，继续寻找"), sprayed), (1, 1), "{end}");
+            assert_eq!(count("检测到闪光，保留现场"), usize::from(!halt));
         }
     }
 }

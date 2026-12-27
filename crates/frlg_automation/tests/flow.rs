@@ -10,10 +10,14 @@ mod game;
 mod gift;
 #[path = "flow/grass.rs"]
 mod grass;
+#[path = "flow/roaming.rs"]
+mod roaming;
 #[path = "flow/stationary.rs"]
 mod stationary;
 #[path = "flow/surf.rs"]
 mod surf;
+#[path = "flow/togepi.rs"]
+mod togepi;
 
 use device::{STOPPED, Virtual, run, run_job, summary};
 use frlg_automation::{

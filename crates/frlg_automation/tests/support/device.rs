@@ -2,7 +2,7 @@
 //! 取帧、稳定判断和等待分段与网关一致，同一场景在两边得到相同的时刻。
 use crate::game::{Case, Scene, Sound, World, learned};
 use frlg_automation::{
-    flow::{Battle, Event, Flow, Frame, Header, Heard, Job, Key, Mode, Port, Startup},
+    flow::{Battle, Event, Flow, Frame, Header, Heard, Job, Key, Mode, Port, ROUTES, Startup},
     grass::Plan,
     initialization::{self, Device, Observation, Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
@@ -19,6 +19,8 @@ pub struct Virtual {
     pub mode: Mode,
     /// 之后的归中是否全部失败。
     pub stuck: bool,
+    /// 从该毫秒起归中失败。
+    pub stuck_from: Option<u64>,
     /// 依次替换开场版权页的观察结论，用完后按画面判断。
     pub copyright: VecDeque<bool>,
     /// 每轮结果写完时换成的画面。
@@ -53,6 +55,7 @@ impl Virtual {
             world,
             mode,
             stuck: false,
+            stuck_from: None,
             copyright: VecDeque::new(),
             after_store: None,
             stats_after_store: None,
@@ -133,7 +136,7 @@ impl Virtual {
 
     fn release(&mut self) -> Result<(), String> {
         self.world.neutral();
-        if self.stuck {
+        if self.stuck || self.stuck_from.is_some_and(|at| self.world.now >= at) {
             return Err("归中失败：串口已断开".into());
         }
         Ok(())
@@ -155,6 +158,16 @@ impl Port for Virtual {
 
     fn down(&mut self, key: Key) -> Result<(), String> {
         self.world.down(&key.to_string());
+        Ok(())
+    }
+
+    fn up(&mut self, key: Key) -> Result<(), String> {
+        self.world.up(&key.to_string());
+        Ok(())
+    }
+
+    fn tilt(&mut self, y: u8) -> Result<(), String> {
+        self.world.tilt(y);
         Ok(())
     }
 
@@ -223,7 +236,8 @@ impl Port for Virtual {
     fn score(&self, label: &str) -> Result<i32, String> {
         // R.5：网关按 LABELS 载入模板，流程用到清单外的标签会在实机上中途失败。
         assert!(
-            frlg_automation::flow::LABELS.contains(&label),
+            frlg_automation::flow::LABELS.contains(&label)
+                || ROUTES.iter().any(|route| route.labels().contains(&label)),
             "{label} 未列入 LABELS"
         );
         if label == "错误退出_NS2" && self.wrong_exit {

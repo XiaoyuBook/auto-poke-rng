@@ -22,6 +22,8 @@ pub struct Encounter {
 pub(in crate::flow) enum Ending {
     /// 回到触发前的画面，与地图参照比对。
     SameMap,
+    /// 对方逃跑不算失败，由调用方继续找。抓获后停在草丛里不确定的一格，没有参照可比，同 [`Self::TargetGone`]。
+    Roamer,
     /// 目标已从地图上消失，读档时学的参照不再可靠，固定连按 B 后由菜单确认。
     TargetGone,
     /// 剧情把玩家带到引梦游戏厅，那里与触发前不是同一处地图。

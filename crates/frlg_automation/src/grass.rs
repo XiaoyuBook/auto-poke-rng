@@ -321,6 +321,11 @@ impl Plan {
         check: impl FnMut() -> Result<(), String>,
         observe: impl FnMut([usize; 2], [u32; 2]),
     ) -> Result<Vec<Candidate>, String> {
+        self.search_in_range(read, self.iv_range(read)?, check, observe)
+    }
+
+    // 六项能力对应的个体值闭区间，努力值按 0 计。
+    fn iv_range(&self, read: Capture) -> Result<(Ivs, Ivs), String> {
         let personal = data::personal(read.species, Some(self.route.game));
         let nature = data::NATURES
             .get(read.nature as usize)
@@ -338,7 +343,56 @@ impl Plan {
         if (0..6).any(|i| min[i] > max[i]) {
             return Err("能力值无法对应到合法个体值".into());
         }
-        self.search_in_range(read, (min, max), check, observe)
+        Ok((min, max))
+    }
+
+    /// 附录 C.6：用触发之后抓到的一只野生核对本轮实际的 Seed。`witness` 是它所属的遭遇。
+    /// 只查目标 ±20 行、±5000 帧，不再扩大，返回全部候选。
+    pub fn search_witness(
+        &self,
+        witness: &Target,
+        read: Capture,
+        mut check: impl FnMut() -> Result<(), String>,
+    ) -> Result<Vec<Candidate>, String> {
+        let Target::Wild {
+            location,
+            category,
+            encounter,
+            method,
+        } = *witness
+        else {
+            return Err("只能用野生核对 Seed".into());
+        };
+        let area =
+            data::encounter(location, category, self.route.game).ok_or("找不到核对用的遭遇表")?;
+        let (min, max) = self.iv_range(read)?;
+        let observation = Observation {
+            species: read.species,
+            nature: read.nature,
+            gender: Some(read.gender),
+            gender_ratio: data::personal(read.species, Some(self.route.game)).gender_ratio,
+            method,
+            pid_limit: 200,
+            min,
+            max,
+            encounter: Some(Encounter {
+                kind: encounter,
+                slots: &area.slots,
+                level: i32::from(read.level),
+            }),
+        };
+        let rows = self.target.saturating_sub(20)..=(self.target + 20).min(self.rows.len() - 1);
+        let center = self.advances as u32;
+        let frames = center.saturating_sub(5000)..=center + 5000;
+        let mut hits = Vec::new();
+        let mut cursor = None;
+        while let Some(hit) =
+            observation.next(&self.rows, rows.clone(), frames.clone(), cursor, &mut check)?
+        {
+            cursor = Some(hit.position);
+            hits.push(hit);
+        }
+        Ok(hits)
     }
 
     /// 按给定的个体值闭区间反查，物种、性格、性别和等级仍以捕获时的读数为准。

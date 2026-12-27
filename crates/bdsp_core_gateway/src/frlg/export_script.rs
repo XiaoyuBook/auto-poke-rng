@@ -322,7 +322,7 @@ impl RunGate<'_> {
 /// 把一轮记录转成脚本。`run` 是运行编号，只写进说明。
 ///
 /// 时刻取写入完成的毫秒，此时按键才对游戏生效。写入失败的边沿没有生效，不进脚本。
-fn script(round: &RoundKeys, run: &str) -> Result<String, String> {
+pub(super) fn script(round: &RoundKeys, run: &str) -> Result<String, String> {
     let written = || {
         round
             .keys
