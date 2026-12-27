@@ -7,6 +7,9 @@ use crate::project::{PlanSummary, RunOptions};
 use frlg_rng::{data, pokemon::EncounterType};
 
 mod grass;
+mod stationary;
+pub use stationary::Encounter;
+pub(super) use stationary::Ending;
 
 /// 一条路线。列入表里不代表能运行，见 [`Route::blocked`]。
 #[derive(Clone, Copy)]
@@ -42,13 +45,41 @@ pub enum Target {
         /// 反查使用的遭遇组合编号。
         method: u8,
     },
+    /// 固定位置的目标，物种和等级都是定值，没有遭遇表。
+    Static {
+        /// 目标类别，与规划器的定点类别一致。
+        category: &'static str,
+        species: u16,
+        level: u8,
+    },
 }
 
 /// 触发之后做什么。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// 进入战斗，判闪后用大师球抓捕。
+    /// 甜甜香气引出野生战斗，判闪后用大师球抓捕。
     Battle,
+    /// 与固定目标开战，触发前后的对话因目标而异。判闪与抓捕同 [`Self::Battle`]。
+    Stationary(&'static Encounter),
+}
+
+impl Kind {
+    pub(super) fn encounter(self) -> &'static Encounter {
+        match self {
+            Self::Battle => &stationary::SWEET_SCENT,
+            Self::Stationary(encounter) => encounter,
+        }
+    }
+
+    /// 抓获后第一次打开菜单时，光标通常在哪一行。只用于说明，实际行以画面为准。
+    pub(super) fn usual_row(self) -> u8 {
+        match self {
+            // 触发前从 POKéMON 进入招式，游戏会记住这一行。
+            Self::Battle => 1,
+            // 触发前没有进过菜单的任何一项，读档后停在首行。
+            Self::Stationary(_) => 0,
+        }
+    }
 }
 
 /// 目标帧较远时怎样看电视推帧。
@@ -79,6 +110,10 @@ impl PartySlot {
 pub enum Need {
     /// 存档时站在实测站位。
     Standing(&'static str),
+    /// 存档时面朝目标，按一次 A 就开始对话或战斗。
+    FacingTarget,
+    /// 存档时再向上走一步就会触发。
+    OneStepUp,
     FreePartySlot,
     SweetScentLead,
     MasterBallFirst,
@@ -93,6 +128,10 @@ impl Need {
     pub fn describe(self) -> String {
         match self {
             Self::Standing(place) => format!("在{place}的实测站位存档"),
+            Self::FacingTarget => {
+                "紧挨目标、面朝它存档，按一次 A 就能开始对话或战斗，机关和前置剧情须已完成".into()
+            }
+            Self::OneStepUp => "在触发位置正下方存档，面朝上，向上走一步就会开始战斗".into(),
             Self::FreePartySlot => "队伍至少留一个空位".into(),
             Self::SweetScentLead => "队首带甜甜香气".into(),
             Self::MasterBallFirst => "球袋首位放大师球".into(),
@@ -105,7 +144,7 @@ impl Need {
 }
 
 /// 各批目标的路线，每个子模块一张表。
-const GROUPS: &[&[Route]] = &[grass::ROUTES];
+const GROUPS: &[&[Route]] = &[grass::ROUTES, stationary::ROUTES];
 
 /// 路线表，由各批目标依次相接。
 pub static ROUTES: &[Route] = &join::<{ count(GROUPS) }>(GROUPS);
@@ -135,7 +174,7 @@ const fn join<const N: usize>(groups: &[&[Route]]) -> [Route; N] {
 }
 
 /// 路线表里没有该方案时的说明。界面按开头几个字换成自己的用语，改动须与前端对照表同步。
-const UNSUPPORTED: &str = "原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛";
+const UNSUPPORTED: &str = "原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛或战斗类定点";
 
 /// 站位还没有实机确认的路线填在 [`Route::blocked`] 里的原因，与前端对照表同步。
 const UNCONFIRMED: &str = "待实机确认站位";
@@ -147,7 +186,7 @@ impl Route {
             .iter()
             .find(|route| route.game == plan.game && route.target.matches(plan))
             .ok_or(UNSUPPORTED)?;
-        // SPEC-FRLG：只放行实测过的路线，离线数据再全也不能代替实机确认。
+        // R.5：写了原因的路线一律不放行，离线数据再全也不能代替缺少的站位、画面或图片。
         // 改别的设置也不能让它运行，所以先于其他条件说明。
         if let Some(reason) = route.blocked {
             return Err(reason.into());
@@ -170,6 +209,47 @@ impl Target {
                     && plan.category == *category
                     && data::location_to_en(&plan.location) == *location
             }
+            Self::Static {
+                category, species, ..
+            } => !plan.is_wild() && plan.category == *category && plan.species_id == *species,
+        }
+    }
+
+    /// 可能遇到的全部物种。
+    pub fn species(&self, game: &str) -> Vec<u16> {
+        match self {
+            Self::Wild {
+                location, category, ..
+            } => data::encounter_species(location, category, game),
+            Self::Static { species, .. } => vec![*species],
+        }
+    }
+
+    /// 刚捕获时该物种能否是这个等级。
+    pub fn allows(&self, game: &str, id: u16, level: u8) -> bool {
+        match self {
+            Self::Wild {
+                location, category, ..
+            } => data::encounter(location, category, game).is_some_and(|area| {
+                area.slots.iter().any(|slot| {
+                    slot.species == id && (slot.min_level..=slot.max_level).contains(&level)
+                })
+            }),
+            Self::Static {
+                species,
+                level: fixed,
+                ..
+            } => *species == id && *fixed == level,
+        }
+    }
+
+    /// 类别，以及野生目标的英文地点名。
+    pub fn place(&self) -> (&'static str, Option<&'static str>) {
+        match self {
+            Self::Wild {
+                location, category, ..
+            } => (category, Some(location)),
+            Self::Static { category, .. } => (category, None),
         }
     }
 }

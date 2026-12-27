@@ -2034,6 +2034,26 @@ mod tests {
         assert!(ho_oh_run.message.contains("Ho-Oh") && ho_oh_run.message.contains("250"));
         assert_eq!(serial_writes(&rig), writes);
 
+        // Issue #40：洛奇亚和代欧奇希斯缺存档画面，两个入口给出同一原因，手柄没有动作。
+        // 开没开神秘礼物都一样，改设置不能让它们运行。
+        for (name, gift) in [("Lugia", false), ("Lugia", true), ("Deoxys", false), ("Deoxys", true)] {
+            let mut blocked = command.clone();
+            blocked["request"] = json!({
+                "game":"fr_nx2","sid":38448,"method":"Static 1",
+                "category":"Event","location":"","pokemon":name,
+                "minAdvances":3000,"directMode":true,"directSeed":"7422","directAdvances":25296
+            });
+            blocked["options"] = json!({"mysteryGiftEnabled": gift});
+            let reply = rig.gateway.request("frlg.eligibility", blocked.clone()).unwrap();
+            assert_eq!(reply["canRun"], false, "{reply}");
+            assert_eq!(reply["code"], "PROJECT_FAILED", "{reply}");
+            assert_eq!(reply["reason"], "待实机确认存档画面", "{reply}");
+            let error = rig.gateway.request("frlg.run", blocked).unwrap_err();
+            assert_eq!(error.code.as_deref(), Some("PROJECT_FAILED"));
+            assert_eq!(error.message, "待实机确认存档画面");
+            assert_eq!(serial_writes(&rig), writes);
+        }
+
         // 零外部脚本包、零导入快照下直接启动并停止原生单轮 / 复测一次 / 连续三种模式。
         for option in [
             None,

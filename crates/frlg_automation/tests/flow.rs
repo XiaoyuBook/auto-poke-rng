@@ -8,6 +8,8 @@ mod device;
 mod game;
 #[path = "flow/grass.rs"]
 mod grass;
+#[path = "flow/stationary.rs"]
+mod stationary;
 
 use device::{STOPPED, Virtual, run, run_job, summary};
 use frlg_automation::{
@@ -699,20 +701,26 @@ fn only_routes_in_the_table_get_a_plan() {
 #[test]
 fn the_route_table_is_consistent() {
     for (index, route) in ROUTES.iter().enumerate() {
-        let Target::Wild {
+        let key = |route: &Route| match route.target {
+            Target::Wild {
+                location, category, ..
+            } => (route.game, category, location, 0),
+            Target::Static {
+                category, species, ..
+            } => (route.game, category, "", species),
+        };
+        if let Target::Wild {
             location, category, ..
-        } = route.target;
-        assert!(frlg_rng::data::encounter(location, category, route.game).is_some());
+        } = route.target
+        {
+            assert!(frlg_rng::data::encounter(location, category, route.game).is_some());
+            assert!(route.offset < 0);
+        }
         for other in &ROUTES[index + 1..] {
-            let Target::Wild {
-                location: place,
-                category: kind,
-                ..
-            } = other.target;
-            assert_ne!((route.game, location, category), (other.game, place, kind));
+            assert_ne!(key(route), key(other));
         }
         let Tv::Registered { offset } = route.tv;
-        assert!(offset < 0 && route.offset < 0);
+        assert!(offset < 0);
         assert!(route.needs.contains(&Need::TeachyTvOnY));
         assert!(route.needs.contains(&Need::RareCandyFirst));
         for need in route.needs {
@@ -725,20 +733,21 @@ fn the_route_table_is_consistent() {
 #[test]
 fn every_row_is_either_blocked_with_a_reason_or_gets_a_plan() {
     for route in ROUTES {
-        let Target::Wild {
-            location, category, ..
-        } = route.target;
-        for species in frlg_rng::data::encounter_species(location, category, route.game) {
+        let (category, location) = route.target.place();
+        for species in route.target.species(route.game) {
             let mut plan = summary(&case("single"));
             plan.game = route.game.into();
+            if location.is_none() {
+                plan.method = "Static 1".into();
+            }
             plan.category = category.into();
-            plan.location = location.into();
+            plan.location = location.unwrap_or_default().into();
             plan.species_id = species;
             let refused = Plan::new(&plan, &RunOptions::default()).err();
-            assert_eq!(refused.as_deref(), route.blocked, "{location} {species}");
+            assert_eq!(refused.as_deref(), route.blocked, "{location:?} {species}");
         }
         if let Some(reason) = route.blocked {
-            assert!(!reason.trim().is_empty(), "{location}");
+            assert!(!reason.trim().is_empty(), "{location:?}");
         }
     }
 }
