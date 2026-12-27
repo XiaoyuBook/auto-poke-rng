@@ -612,6 +612,71 @@ fn delayed_frames_cannot_authorize_new_input() {
     }
 }
 
+// SPEC-FRLG / AUT.3：读完元数据到取像素之间可能换帧。换来的帧序号更新、采集时刻却早于起始帧时，
+// 拍到的仍是松键前的画面，不能据此授权下一键，要等到真正更晚采集的帧。
+#[test]
+fn a_frame_swapped_in_before_decoding_is_checked_again() {
+    use std::cell::Cell;
+    use video_hub::{PixelFormat, PlaneLayout};
+    let dir = tempfile::tempdir().unwrap();
+    let options = crate::GatewayOptions::new(dir.path(), dir.path().join("scripts"));
+    let gateway = CoreGateway::new(options).unwrap();
+    let hub = gateway.frames.as_ref();
+    let generation = hub.generation();
+    let bytes = Arc::new(vec![0; 1920 * 1080]);
+    let publish = |seq, captured_at_ms| {
+        hub.publish(Arc::new(RawFrame {
+            source_id: "回放".into(),
+            frame_seq: seq,
+            frame_id: seq,
+            video_generation: generation,
+            captured_at_ms,
+            width: 1920,
+            height: 1080,
+            pixel_format: PixelFormat::Gray8,
+            planes: vec![PlaneLayout {
+                offset: 0,
+                stride: 1920,
+            }],
+            bytes: bytes.clone(),
+        }))
+        .unwrap();
+    };
+    publish(2, 1100);
+    let checks = Cell::new(0);
+    let guard = || {
+        checks.set(checks.get() + 1);
+        match checks.get() {
+            // 第 1 次核对在读元数据之前，第 2 次在取像素之前。
+            2 => publish(3, 900),
+            // 第 3 次核对时像素已经取到，此后才有更晚采集的帧。
+            3 => publish(4, 1200),
+            _ => {}
+        }
+        Ok(())
+    };
+    let token = arbiter::CancelSource::new().token();
+    let job = blocked_launch(dir.path());
+    let mut device = Device {
+        job: &job,
+        gateway: &gateway,
+        generation,
+        gate: &RunGate::new(&token, &guard),
+        video: &VideoWatch::default(),
+        init: &init::unknown_screen_fixture(dir.path()),
+        sink: &mut init::Offline,
+        round: 0,
+        frame: None,
+    };
+    let after = Frame {
+        seq: 1,
+        captured_ms: 1000,
+    };
+    let until = clock::uptime() + Duration::from_secs(60);
+    let next = device.next_frame(after, until).unwrap().unwrap();
+    assert_eq!((next.seq, next.captured_ms), (4, 1200));
+}
+
 #[test]
 fn delayed_good_frame_returns_none_then_a_later_map_window_can_match() {
     use std::cell::Cell;
@@ -716,7 +781,7 @@ fn delayed_good_frame_returns_none_then_a_later_map_window_can_match() {
     assert!(flow.observe("", 500, |_| Ok(Some(()))).unwrap().is_some());
 }
 
-// SPEC-LOCK：归中失败时手柄可能仍按着。即使玩家同时按了停止、收尾的归中又成功了，
+// SPEC-FRLG / SPEC-LOCK：归中失败时手柄可能仍按着。即使玩家同时按了停止、收尾的归中又成功了，
 // 也要按设备故障上报，并且不能再按下一个键。
 #[test]
 fn a_failed_release_is_reported_even_when_stopped() {
