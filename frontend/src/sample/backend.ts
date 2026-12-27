@@ -1069,6 +1069,8 @@ export class SampleBackend implements Backend {
         return r(sampleFrlgPlan(p.request, ++this.frlgPlanId));
       case 'frlg.cancelPlan': return r(null);
       case 'frlg.exportDiagnostics': throw Object.assign(new Error('暂无原生校准失败记录'), { code: 'DIAGNOSTICS_FAILED' });
+      case 'frlg.runs': return r([]);
+      case 'frlg.exportScript': throw Object.assign(new Error('暂无可导出的运行'), { code: 'SCRIPT_EXPORT_FAILED' });
       case 'frlg.eligibility': {
         // 与桌面一致：普通草丛和战斗类定点都在路线表里。草丛只有华蓝洞窟 1F 有实测站位，
         // 洛奇亚和代欧奇希斯缺存档画面，凤王缺图，其余定点可用。存档须未开启神秘礼物。
