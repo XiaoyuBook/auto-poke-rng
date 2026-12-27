@@ -11,18 +11,29 @@ cargo test -p frlg_automation
 
 - [`builtin_images`](src/builtin_images.rs) 编译内置 780 条去重 PNG 识图资源与 138 物种逐字符名称映射；由 [`builtin_images_manifest.rs`](tests/builtin_images_manifest.rs) 校验全部图片与清单的 SHA-256 摘要一致（含 FR-49 / FR-72 回归）。
 - [`candy`](src/candy.rs) 实现喂神奇糖果后缩小反查候选的纯计算会话（Issue #10 P9 / 附录 C.4）：按每颗糖读数各自的种族值复用 `frlg_rng::stats::iv_range_from_stats`（努力值 0）逐级取个体值交集并筛选 `scan::Candidate`，严格要求每步等级正好加 1，支持中途进化，候选列表不完整时永不判为唯一。
-- [`grass`](src/grass.rs) 根据英文火红 Switch 2 华蓝洞窟 1F 草丛实测计算校准计划。目标取对应模式的首个物理行，封面时刻加 33 ms 并扣除实测指令开销。第 0 轮测 F1（60 Hz）与 F2（120 Hz），扣除普通姿态 303 帧。超过 14400 帧时扣除电视转场 5558 和初始 675 帧，余量按每圈 314 帧分配。菜单修正消耗 131 帧。
+- [`flow`](src/flow.rs) 执行整条自动流程，见[流程与路线表](#流程与路线表)。
+- [`grass`](src/grass.rs) 根据英文火红 Switch 2 华蓝洞窟 1F 草丛实测计算校准计划，固定补偿取自路线表。目标取对应模式的首个物理行，封面时刻加 33 ms 并扣除实测指令开销。第 0 轮测 F1（60 Hz）与 F2（120 Hz），扣除普通姿态 303 帧。超过 14400 帧时扣除电视转场 5558 和初始 675 帧，余量按每圈 314 帧分配。菜单修正消耗 131 帧。
 - 草丛校准从实测性格、等级、性别和六项能力反推 IV 区间，按遭遇组合表复核物种与等级，依次查三种野生方法。以目标为中心，先查 ±20 行和 ±100 帧（电视 ±1000），再查 ±25 行，之后按 25/5000、30/10000、30/30000 扩窗，首个有解窗口保留全部候选。只对唯一普通个体估算下一轮参数。
 - [`Calibration`](src/grass/calibration.rs) 从已执行的修正和本轮偏差还原绝对落点。首轮 Seed 最多修正 4 行，次轮取偏差的一半，此后按最近 12 个落点的众数修正，首轮之后每轮最多 2 行。整圈和余帧分开估计，近 6 个落点用于估算抖动。相同等待下相邻圈近 10 轮需 5 票，目标 Seed 的相邻帧近 5 次需 3 票。每次运行重新测量。
-- [`initialization`](src/initialization.rs) 在英文火红 Switch 2 普通野生草丛路线用同一手柄完成首轮检查。`initialization::ROUTE` 给出当前原生校准的游戏版本、地图和遭遇表参数。`initialization::vision` 将同帧 320×180 灰度按 `PATCHES` 的坐标与 `anchors.bin` 逐块比较。样本取自玩家提供的英文火红录像，按行紧密排列。关闭弹窗要求前景完整且右侧上沿明显深于左侧。选人页同时核对提示文字、对比度与底部操作提示。OPTION 按同帧七行的亮度差找唯一高亮。设置与快捷用内置 1080p 图像，同组唯一达到 95 才采用。上一键写出并归中后，目标页至少两张新帧同态且跨度达到 100 ms，确认关闭需三张。开菜单前地图需连续稳定 1 秒，避开地名前短暂露出的地图。新任务从游戏画幅回 HOME 重开，片头星光可跳过一次，读档后按实际菜单行逐格移动。意外页要持续 100 ms 才停机。HOME 超时按标题与在线图标诊断色阶或偏移，原识别阈值和焦点检查独立生效。
+- [`initialization`](src/initialization.rs) 在英文火红 Switch 2 普通野生草丛路线用同一手柄完成首轮检查。`initialization::vision` 将同帧 320×180 灰度按 `PATCHES` 的坐标与 `anchors.bin` 逐块比较。样本取自玩家提供的英文火红录像，按行紧密排列。关闭弹窗要求前景完整且右侧上沿明显深于左侧。选人页同时核对提示文字、对比度与底部操作提示。OPTION 按同帧七行的亮度差找唯一高亮。设置与快捷用内置 1080p 图像，同组唯一达到 95 才采用。上一键写出并归中后，目标页至少两张新帧同态且跨度达到 100 ms，确认关闭需三张。开菜单前地图需连续稳定 1 秒，避开地名前短暂露出的地图。新任务从游戏画幅回 HOME 重开，片头星光可跳过一次，读档后按实际菜单行逐格移动。意外页要持续 100 ms 才停机。HOME 超时按标题与在线图标诊断色阶或偏移，原识别阈值和焦点检查独立生效。
 - [`project`](src/project.rs) 提供原生流程所需的 `PlanSummary`、`RunOptions`（`debugLogOutput`、`mysteryGiftEnabled`、`recordShinyVideo`）与 `run_support` 路线支持判定，`RunOptions::validate` 与设置保存和运行准入共用。
 - [`scan`](src/scan.rs) 用内置表按物理行、消耗帧和方法顺序枚举，输入为性格、性别、IV 区间和可选的野生槽、初始等级。首个符合锁性格的 PID 决定个体，方法 199 依次尝试 101、102、104。游走三兽保留低八位。每个候选记录完整位置，续查可返回同帧其他方法。
 - [`sound`](src/sound.rs) 内置 `original` 与 `enhanced` 两段 48 kHz 16 位 PCM 参考音效，按 8 kHz 线性重采样、256/80 点对称汉宁窗 STFT（频点 3～128）与分声道 L2 归一化提取频谱特征。窗口判定以未舍入的 `enhanced` 分数 `>= 0.25` 为准，同时计算并返回 `original` 分数；数据缺失、中断、格式变化、衔接偏差、静音或计划窗口提前截止超 0.15 秒且未听到时均返回带原因的“没听清”。
 - [`json`](src/json.rs) 在解析前检查 JSON 顶层及嵌套对象的重复字段。
 - [`map_reference`](src/map_reference.rs) 提供任意地点的 `15×10` 亮度网格地图参照学习与比对（按 [`GameViewport::for_capture`](src/map_reference.rs) 裁去 16:9 左右黑边，排除左上角 `8×2` 地名牌区域，单格亮度差 ≤ 8、最多 6 格不符、相邻帧间隔 ≤ 300 ms 连续稳定满 1 秒、经调用方确认开关菜单画面不变且可与黑屏及纯色画面区分后采用关闭菜单后的站定帧，否则明确退回兜底）；配套 [`examples/export_map_luma.rs`](examples/export_map_luma.rs) 可用本机 `ffmpeg` 默认按同口径裁剪并将录像帧导出为每帧 150 个亮度值的 JSON。
 
+## 流程与路线表
+
+- [`Flow`](src/flow.rs) 从静止地图开始：第 0 轮测固定耗时，此后每轮进档、走到触发点、判闪抓捕、读能力、反查，再按重开策略决定是否继续。[共用步骤](src/flow/steps.rs)包括按键与观察、进档与封面、看电视、菜单、抓捕和能力页。
+- [`Port`](src/flow/port.rs) 是流程使用设备的唯一途径：按键、归中、看画面、听声音、取时间，以及保存产物和写日志。取时精度细于毫秒，写手柄与识图的真实耗时都计入。`listen` 只有接口，现有流程不调用，网关实现固定返回“没听清”。
+- [`ROUTES`](src/flow/routes.rs) 每行一个目标：版本与地点、走到触发键之前的函数、触发键、类型、电视用法、固定补偿、队伍位置和准备项。现有一行，为英文火红 Switch 2 华蓝洞窟 1F 草丛。`Route::find` 供资格检查和启动共用，表里没有的方案在第一次按键之前返回中文原因。准备项说明目前只在代码里，界面尚未展示。
+- 打开菜单后先认光标所在行，再逐行移到目标，每行确认到位才按下一键，途中只按方向键。触发键之前，识图与固定等待同时进行，正常识图不增加用时。光标不在通常的行时会多按几次方向键，这段用时按实测计入固定耗时。
+- 流程直接使用的识图标签列在 `flow::LABELS`，网关据此在启动前载入并检查。
+
 ## 对拍
 
+- [流程测试](tests/flow.rs)在虚拟时钟上运行整条流程。[虚拟游戏](tests/support/game.rs)按时间表给画面和声音、对按键作出反应，可在任意毫秒停止，写手柄和识图的耗时可调。网关的 `flow_matches_the_recorded_baseline` 用同一虚拟游戏驱动真实的总线、手柄和文件写入。两边都与[搬迁前录下的基线](tests/fixtures/native_baseline/README.md)逐条、逐毫秒比较。
+- 草丛流程在设备零耗时下与 0.0.3 脚本数据逐键对照触发前、触发后第一次确认和投球三段。其余部分以本流程为准：脚本投球后固定连按 22 次 B，本流程看到地图就停。电视首屏晚于固定的 1000 ms 时，本流程顺延后续按键。
 - [草丛校准回归](src/grass.rs) 用 `cargo test -p frlg_automation --lib grass::tests` 验证实机能力和误差、延迟、菜单奇偶、跨轮校正和停止条件。可选外部录像回放环境变量 `FRLG_BATTLE_FIXTURES`、`FRLG_NATIVE_RUN`、`FRLG_CONTINUOUS_RUN` 均直接使用内置识图库，不依赖脚本包；[`recorded_continuous_run_reaches_the_shiny_golbat`](../bdsp_core_gateway/src/frlg/native/reader.rs) 复算前三轮等待并核对第四轮闪光战斗帧。
 - [实机能力反算与逐步对照](src/scan/tests.rs) 直接运行 `cargo test -p frlg_automation --lib scan::tests`。
 - [初始化模拟](tests/initialization.rs) 覆盖退包黑屏、转场、丢键、发键前换页、停止、跳行和设置组合。将 `FRLG_INIT_FIXTURES` 指向含 `gray320.raw`、`frames/s0` 至 `s3`、`fail/all_*.jpg` 和 `fail/tail_*.jpg` 的录像目录，运行 `cargo test -p bdsp_core_gateway --lib frlg::init::recorded_package_and_frames -- --exact` 复核逐帧命中与灰度偏移。

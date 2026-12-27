@@ -1,0 +1,482 @@
+//! 流程测试用的虚拟设备：把 [`World`] 接到流程的 [`Port`] 和首轮检查的 [`Device`]。
+//! 取帧、稳定判断和等待分段与网关一致，同一场景在两边得到相同的时刻。
+use crate::game::{Case, Scene, Sound, World};
+use frlg_automation::{
+    flow::{Battle, Event, Flow, Frame, Header, Heard, Job, Key, Mode, Port, Startup},
+    grass::Plan,
+    initialization::{self, Device, Observation, Screen},
+    project::PlanSummary,
+};
+use serde_json::Value;
+use std::{cell::Cell, collections::VecDeque, time::Duration};
+
+pub const STOPPED: &str = "玩家已停止";
+
+pub struct Virtual {
+    pub world: World,
+    pub mode: Mode,
+    /// 之后的归中是否全部失败。
+    pub stuck: bool,
+    /// 依次替换开场版权页的观察结论，用完后按画面判断。
+    pub copyright: VecDeque<bool>,
+    /// 每轮结果写完时换成的画面。
+    pub after_store: Option<Scene>,
+    /// 每轮结果写完后能力页改为显示的数值。
+    pub stats_after_store: Option<[u16; 6]>,
+    /// 重新取当前帧时已经换成的画面。
+    pub on_recheck: Option<Scene>,
+    /// 识图时把前一个标签的分数算给后一个，用来模拟同一位置出现另一种标志。
+    pub relabel: Option<(&'static str, &'static str)>,
+    /// HOME 页显示的是错误退出标志。
+    pub wrong_exit: bool,
+    /// 反查开始后第几次核对时按下停止，从 0 起。
+    pub stop_in_search: Option<u32>,
+    checks_left: Cell<Option<u32>>,
+    stored: bool,
+    /// 判断一次画面类型的额外耗时。
+    pub judge_ms: u64,
+    // 识图方法只读设备，耗时先记在这里，随后计入时钟。
+    pending: Cell<u64>,
+    round: u64,
+    basis: Frame,
+}
+
+impl Virtual {
+    pub fn new(world: World, mode: Mode) -> Self {
+        Self {
+            world,
+            mode,
+            stuck: false,
+            copyright: VecDeque::new(),
+            after_store: None,
+            stats_after_store: None,
+            on_recheck: None,
+            relabel: None,
+            wrong_exit: false,
+            stop_in_search: None,
+            checks_left: Cell::new(None),
+            stored: false,
+            judge_ms: 0,
+            pending: Cell::new(0),
+            round: 0,
+            basis: Frame {
+                seq: 0,
+                captured_ms: 0,
+            },
+        }
+    }
+
+    fn shown(&self) -> Scene {
+        self.world.game.scene(self.basis.captured_ms)
+    }
+
+    fn classify(&self, home_only: bool) -> Screen {
+        match self.shown() {
+            Scene::Home | Scene::HomeBuffer => Screen::Playing,
+            Scene::Close => Screen::Close,
+            Scene::Closed => Screen::Closed,
+            Scene::User => Screen::User,
+            Scene::Black => Screen::Unknown,
+            _ if home_only => Screen::InGame,
+            Scene::Map => Screen::Map,
+            Scene::Menu(row) => Screen::Menu(row),
+            Scene::Tv => Screen::TeachyTv,
+            _ => Screen::Unknown,
+        }
+    }
+
+    // 取出一帧占用识别时间，识图结论来自取出那一刻的最新帧。
+    fn read(&mut self) -> Frame {
+        let (seq, captured_ms) = self.world.latest();
+        self.world.spend(self.world.read_ms);
+        Frame { seq, captured_ms }
+    }
+
+    fn await_frame(&mut self, deadline: u64) {
+        let slice = self.world.now + (deadline - self.world.now).min(16);
+        self.world.advance(slice.min(self.world.next_frame()));
+    }
+
+    fn remaining(&self, deadline: u64) -> Result<(), String> {
+        self.guard()?;
+        if self.world.now >= deadline {
+            return Err("等待新画面或识别超时，请手动检查".into());
+        }
+        Ok(())
+    }
+
+    fn guard(&self) -> Result<(), String> {
+        if self.world.stopped() || self.checks_left.get() == Some(0) {
+            return Err(STOPPED.into());
+        }
+        self.checks_left
+            .set(self.checks_left.get().map(|left| left - 1));
+        Ok(())
+    }
+
+    fn release(&mut self) -> Result<(), String> {
+        self.world.neutral();
+        if self.stuck {
+            return Err("归中失败：串口已断开".into());
+        }
+        Ok(())
+    }
+}
+
+fn millis(at: Duration) -> u64 {
+    at.as_millis() as u64
+}
+
+impl Port for Virtual {
+    fn now(&self) -> Duration {
+        Duration::from_millis(self.world.now + self.pending.get())
+    }
+
+    fn check(&self) -> Result<(), String> {
+        self.guard()
+    }
+
+    fn down(&mut self, key: Key) -> Result<(), String> {
+        self.world.down(&key.to_string());
+        Ok(())
+    }
+
+    fn neutral(&mut self) -> Result<(), String> {
+        self.release()
+    }
+
+    fn wait_until(&mut self, at: Duration) -> Result<(), String> {
+        self.guard()?;
+        self.world.advance(millis(at));
+        self.guard()
+    }
+
+    fn floor(&self) -> Result<Frame, String> {
+        let (seq, captured) = self.world.latest();
+        Ok(Frame {
+            seq,
+            captured_ms: captured.max(self.world.now),
+        })
+    }
+
+    fn next_frame(&mut self, after: Frame, until: Duration) -> Result<Option<Frame>, String> {
+        let until = millis(until);
+        loop {
+            self.guard()?;
+            if self.world.now >= until {
+                return Ok(None);
+            }
+            let (seq, captured) = self.world.latest();
+            if seq <= after.seq || captured <= after.captured_ms {
+                self.await_frame(until);
+                continue;
+            }
+            self.basis = self.read();
+            self.guard()?;
+            if self.world.now >= until {
+                return Ok(None);
+            }
+            return Ok(Some(self.basis));
+        }
+    }
+
+    fn current_frame(&mut self, until: Duration) -> Result<Option<Frame>, String> {
+        if let Some(scene) = self.on_recheck {
+            self.world.game.show(self.world.latest().1, scene);
+        }
+        self.basis = self.read();
+        self.guard()?;
+        Ok((self.world.now < millis(until)).then_some(self.basis))
+    }
+
+    fn screen(&self) -> Result<Screen, String> {
+        self.pending.set(self.pending.get() + self.judge_ms);
+        Ok(self.classify(false))
+    }
+
+    fn teachy_tv(&self) -> Result<bool, String> {
+        Ok(self.shown() == Scene::Tv)
+    }
+
+    fn score(&self, label: &str) -> Result<i32, String> {
+        // R.5：网关按 LABELS 载入模板，流程用到清单外的标签会在实机上中途失败。
+        assert!(
+            frlg_automation::flow::LABELS.contains(&label),
+            "{label} 未列入 LABELS"
+        );
+        if label == "错误退出_NS2" && self.wrong_exit {
+            let home = matches!(self.shown(), Scene::Home | Scene::HomeBuffer);
+            return Ok(if home { 100 } else { 40 });
+        }
+        let label = match self.relabel {
+            Some((from, to)) if label == to => from,
+            Some((from, _)) if label == from => return Ok(0),
+            _ => label,
+        };
+        Ok(self.world.game.score(self.shown(), label))
+    }
+
+    fn battle(&self) -> Result<Option<Battle>, String> {
+        Ok(match self.shown() {
+            Scene::Battle { species, shiny } => Some(if shiny {
+                Battle::Shiny(species)
+            } else {
+                Battle::Ordinary(species)
+            }),
+            _ => None,
+        })
+    }
+
+    fn header(&self, _: u16) -> Result<Option<Header>, String> {
+        let mon = self.world.game.mon();
+        Ok((self.shown() == Scene::Info).then_some(Header {
+            nature: mon.nature,
+            level: mon.level,
+            gender: mon.gender,
+        }))
+    }
+
+    fn stats(&self, _: u16, _: Header) -> Result<Option<[u16; 6]>, String> {
+        let stats = match self.stats_after_store {
+            Some(stats) if self.stored => stats,
+            _ => self.world.game.mon().stats,
+        };
+        Ok((self.shown() == Scene::Stats).then_some(stats))
+    }
+
+    // 与网关的开场观察相同：40 ms 采样一次，版权页稳定 100 ms 后等暗转，期间最多顺延 2700 ms。
+    fn startup(&mut self, signal: Startup, within: Duration) -> Result<bool, String> {
+        let mut deadline = self.world.now + millis(within);
+        if signal == Startup::Copyright
+            && let Some(seen) = self.copyright.pop_front()
+        {
+            self.world.advance(deadline);
+            self.guard()?;
+            return Ok(seen);
+        }
+        let mut last = Port::floor(self)?;
+        let mut since = None;
+        let mut fading = false;
+        loop {
+            self.guard()?;
+            let now = self.world.now;
+            if now >= deadline {
+                return Ok(false);
+            }
+            let (seq, captured) = self.world.latest();
+            if seq <= last.seq || captured.saturating_sub(last.captured_ms) < 40 {
+                self.await_frame(deadline);
+                continue;
+            }
+            self.basis = self.read();
+            self.guard()?;
+            if self.world.now >= deadline {
+                return Ok(false);
+            }
+            last = self.basis;
+            let expected = match signal {
+                _ if fading => Scene::Black,
+                Startup::Copyright => Scene::Copyright,
+                Startup::Title => Scene::Title,
+            };
+            if self.shown() != expected {
+                since = None;
+                continue;
+            }
+            if fading {
+                return Ok(true);
+            }
+            if last.captured_ms - *since.get_or_insert(last.captured_ms) < 100 {
+                continue;
+            }
+            if signal == Startup::Title {
+                return Ok(true);
+            }
+            fading = true;
+            deadline = deadline.max(now + 2700);
+        }
+    }
+
+    // 听完整段才下结论。丢过数据就不能断定没有出闪，但已经听到的仍然算数。
+    fn listen(&mut self, from: Duration, until: Duration) -> Result<Heard, String> {
+        let (from, until) = (millis(from), millis(until));
+        self.wait_until(Duration::from_millis(until))?;
+        let heard = |sound| {
+            self.world
+                .sounds
+                .iter()
+                .any(|&(start, end, what)| what == sound && start < until && end > from)
+        };
+        Ok(if heard(Sound::Shiny) {
+            Heard::Shiny
+        } else if heard(Sound::Lost) {
+            Heard::Unclear("采集中断".into())
+        } else {
+            Heard::Nothing
+        })
+    }
+
+    fn launch(&mut self, from_map: bool) -> Result<(), String> {
+        self.basis = Frame {
+            seq: 0,
+            captured_ms: 0,
+        };
+        initialization::launch_for_measurement(self, from_map)
+    }
+
+    fn enter_round(&mut self, round: u64) -> Result<(), String> {
+        self.round = round;
+        Ok(())
+    }
+
+    fn save_frame(&mut self, name: &str) -> Result<(), String> {
+        self.world.note(format!("截图 {name}"));
+        Ok(())
+    }
+
+    fn store_round(&mut self, result: &Value) -> Result<&'static str, String> {
+        let file = if self.mode == Mode::Verify && self.round > 1 {
+            "verification.json"
+        } else {
+            "result.json"
+        };
+        self.world.note(format!("结果 {file} {result}"));
+        self.stored = true;
+        if let Some(scene) = self.after_store {
+            self.world.game.show(self.world.now, scene);
+        }
+        Ok(file)
+    }
+
+    fn log(&mut self, event: Event<'_>) {
+        self.world.spend(self.pending.take());
+        match event {
+            Event::State(text) => self.world.note(format!("日志 {text}")),
+            Event::Warning(text) => self.world.note(format!("警告 {text}")),
+            Event::Search(_) => self.checks_left.set(self.stop_in_search),
+            Event::Seen { .. } => {}
+        }
+    }
+}
+
+impl Device for Virtual {
+    fn now_ms(&self) -> u64 {
+        self.world.now
+    }
+
+    fn check(&self) -> Result<(), String> {
+        self.guard()
+    }
+
+    fn observe(
+        &mut self,
+        after: u64,
+        deadline: u64,
+        home_only: bool,
+    ) -> Result<Observation, String> {
+        loop {
+            self.remaining(deadline)?;
+            let (seq, captured) = self.world.latest();
+            if captured <= after || seq <= self.basis.seq {
+                self.await_frame(deadline);
+                continue;
+            }
+            self.basis = self.read();
+            self.remaining(deadline)?;
+            return Ok(Observation {
+                seq: self.basis.seq,
+                captured_ms: self.basis.captured_ms,
+                screen: self.classify(home_only),
+            });
+        }
+    }
+
+    fn latest(&mut self, deadline: u64, home_only: bool) -> Result<Screen, String> {
+        self.remaining(deadline)?;
+        self.basis = self.read();
+        self.remaining(deadline)?;
+        Ok(self.classify(home_only))
+    }
+
+    fn agrees(&mut self, _: Screen, deadline: u64) -> Result<bool, String> {
+        // 每次重开都从没有依据帧开始，先取一帧作依据再复核。
+        if self.basis.seq == 0 {
+            return Ok(false);
+        }
+        let before = self.shown();
+        let basis = self.basis;
+        let current = self.read();
+        self.remaining(deadline)?;
+        self.guard()?;
+        self.basis = current;
+        let same = self.shown() == before;
+        self.basis = basis;
+        Ok(same)
+    }
+
+    fn press(
+        &mut self,
+        source: Screen,
+        key: initialization::Key,
+        ms: u64,
+        deadline: u64,
+    ) -> Result<(), String> {
+        use initialization::Key::*;
+        initialization::confirm(self, source, deadline)?;
+        self.world.down(match key {
+            Home => "HOME",
+            A => "A",
+            B => "B",
+            X => "X",
+            other => panic!("重开游戏不应按 {other:?}"),
+        });
+        self.guard()?;
+        self.world.advance(self.world.now + ms);
+        self.guard()
+    }
+
+    fn fail(&self, _: &str) {}
+
+    fn neutral(&mut self) -> Result<(), String> {
+        self.release()
+    }
+
+    fn log(&self, _: &str) {}
+}
+
+pub fn summary(case: &Case) -> PlanSummary {
+    PlanSummary {
+        game: "fr_nx2".into(),
+        method: "All Wild Methods".into(),
+        category: "Grass".into(),
+        location: "Cerulean Cave 1F".into(),
+        species_id: 42,
+        seed: case.seed.into(),
+        advances: case.advances,
+        seed_mode: case.seed_mode,
+        can_start: true,
+        route_summary: String::new(),
+    }
+}
+
+pub fn job(case: &Case) -> Job {
+    Job {
+        plan: Plan::new(&summary(case), &Default::default()).unwrap(),
+        tsv: case.tsv,
+        mode: [Mode::Single, Mode::Verify, Mode::Continuous]
+            .into_iter()
+            .find(|mode| mode.name() == case.mode)
+            .unwrap(),
+        record: case.record,
+        debug: case.debug,
+    }
+}
+
+/// 在虚拟设备上跑完一个场景。`edit` 可在开跑前改设备开销、停止时刻或时间表。
+pub fn run(case: Case, edit: impl FnOnce(&mut Virtual)) -> (Result<(), String>, Virtual) {
+    let job = job(&case);
+    let mut device = Virtual::new(World::new(case.setup, 5000), job.mode);
+    edit(&mut device);
+    let result = Flow::new(&mut device, &job).run();
+    (result, device)
+}

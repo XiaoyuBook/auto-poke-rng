@@ -1,7 +1,7 @@
 //! FRLG-01：英文火红草丛的设备校准。输入为已选方案、设备实际用时和同一次捕获的能力。
 //! 这里不解释 ECS，也不读取文件。时间以毫秒计，使用游戏与 2.0 相同的整数截断。
 use crate::{
-    initialization::{self, ROUTE},
+    flow::{Key, Route, Target, Tv},
     project::{PlanSummary, RunOptions},
     scan::{self, Candidate, Encounter, Observation, Seed},
 };
@@ -28,6 +28,7 @@ fn first_step(row: i32) -> i32 {
 
 /// 同次运行的启动表、槽表和匹配条件，由资格检查和启动共用。
 pub struct Plan {
+    route: &'static Route,
     rows: Vec<Seed>,
     target: usize,
     advances: i32,
@@ -35,8 +36,8 @@ pub struct Plan {
     /// 选定的全国图鉴编号，仅用于核对反查结果。
     pub target_species: u16,
     pub mode: u8,
-    pub shoulder: Option<&'static str>,
-    pub cover: &'static str,
+    pub shoulder: Option<Key>,
+    pub cover: Key,
 }
 
 /// 从按封面到读档，以及读档到甜甜香气确认前的实测固定耗时。单位毫秒。
@@ -76,11 +77,7 @@ impl Plan {
     pub fn new(summary: &PlanSummary, options: &RunOptions) -> Result<Self, String> {
         // R.5 / Issue #10 P2：先拒绝缺内置名称字符的物种（例如 250 凤王），确保首个控制器输入前明确报错。
         crate::builtin_images::is_supported_species(summary.species_id)?;
-        if !initialization::applies(summary, options)
-            || data::location_to_en(&summary.location) != ROUTE.location
-        {
-            return Err("原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛的地图模板".into());
-        }
+        let route = Route::find(summary, options)?;
         if !matches!(
             summary.method.as_str(),
             "Wild" | "Wild 1" | "Wild 2" | "Wild 4" | "All Wild Methods"
@@ -99,14 +96,14 @@ impl Plan {
         let mode = summary.seed_mode;
         let settings = seed_mode_settings(mode).ok_or("无效的 Seed 模式")?;
         let shoulder = match settings.extra_button.as_str() {
-            "blackout_l" => Some("L"),
-            "blackout_r" => Some("R"),
+            "blackout_l" => Some(Key::L),
+            "blackout_r" => Some(Key::R),
             _ => None,
         };
         let cover = if settings.seed_button == "start" {
-            "X"
+            Key::X
         } else {
-            "A"
+            Key::A
         };
         let rows = scan::seed_rows(&summary.game, mode).ok_or("缺少启动表")?;
         let seed = u16::from_str_radix(&summary.seed, 16).map_err(|_| "Seed 格式错误")?;
@@ -122,6 +119,7 @@ impl Plan {
             return Err("目标帧低于反查下界 100".into());
         }
         Ok(Self {
+            route,
             rows,
             target,
             advances,
@@ -136,9 +134,16 @@ impl Plan {
     /// Switch 2 肩键松开时刻，相对恢复按键结束，单位毫秒。
     pub const RELEASE_MS: i32 = 29770;
 
-    /// 普通草丛超过 14400 帧时通过登记的 TEACHY TV 推帧。
+    /// 方案对应的路线。
+    pub fn route(&self) -> &'static Route {
+        self.route
+    }
+
+    /// 超过 14400 帧时通过登记的 TEACHY TV 推帧。
     pub fn tv(&self) -> bool {
-        self.advances > 14400
+        match self.route.tv {
+            Tv::Registered { .. } => self.advances > 14400,
+        }
     }
 
     /// 方案的目标消耗帧数，供诊断还原反查中心。
@@ -183,19 +188,23 @@ impl Plan {
         correction: i64,
         menu_cost: i64,
     ) -> Result<Waits, String> {
-        // FRLG-01：F1 按 60 Hz，F2 按 120 Hz。普通草丛姿态补偿 303，电视转场 5558，
+        // FRLG-01：F1 按 60 Hz，F2 按 120 Hz。姿态和电视转场的固定补偿由路线表给出，
         // 冷启动先补 2 圈和 47 相位，和正式脚本的第一轮测量口径一致。
         // 先拦截负测量并用 checked_sub 链在除法/取模前拦截溢出与负预算，防止负余数或算术 panic。
         if elapsed.f1_ms < 0 || elapsed.f2_ms < 0 {
             return Err("当前设备实测固定耗时超过目标帧预算".into());
         }
         let tv = self.tv();
+        let tv_offset = match self.route.tv {
+            Tv::Registered { offset } if tv => i64::from(offset) - TV_INITIAL,
+            Tv::Registered { .. } => 0,
+        };
         let fixed = i64::from(elapsed.f1_ms) * 3 / 50 + i64::from(elapsed.f2_ms) * 3 / 25;
         let available = i64::from(self.advances)
             .checked_sub(fixed)
-            .and_then(|v| v.checked_sub(303))
+            .and_then(|v| v.checked_add(i64::from(self.route.offset)))
             .and_then(|v| v.checked_sub(correction))
-            .and_then(|v| v.checked_sub(if tv { 5558 + TV_INITIAL } else { 0 }))
+            .and_then(|v| v.checked_add(tv_offset))
             .ok_or_else(|| "当前设备实测固定耗时超过目标帧预算".to_owned())?;
         if available < 0 {
             return Err("当前设备实测固定耗时超过目标帧预算".into());
@@ -292,7 +301,7 @@ impl Plan {
         mut check: impl FnMut() -> Result<(), String>,
         mut observe: impl FnMut([usize; 2], [u32; 2]),
     ) -> Result<Vec<Candidate>, String> {
-        let personal = data::personal(read.species, Some(ROUTE.game));
+        let personal = data::personal(read.species, Some(self.route.game));
         let nature = data::NATURES
             .get(read.nature as usize)
             .ok_or("未能识别性格")?;
@@ -309,18 +318,21 @@ impl Plan {
         if (0..6).any(|i| min[i] > max[i]) {
             return Err("能力值无法对应到合法个体值".into());
         }
+        let Target::Wild {
+            encounter, method, ..
+        } = self.route.target;
         let observation = Observation {
             species: read.species,
             nature: read.nature,
             gender: Some(read.gender),
             gender_ratio: personal.gender_ratio,
             // H26：搜索条件筛目标；实机偏差产生的普通个体可落在另外两种方法。
-            method: ROUTE.method,
+            method,
             pid_limit: 200,
             min,
             max,
             encounter: Some(Encounter {
-                kind: ROUTE.kind,
+                kind: encounter,
                 slots: &self.area.slots,
                 level: i32::from(read.level),
             }),

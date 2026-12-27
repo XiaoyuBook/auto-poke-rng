@@ -5,7 +5,7 @@ import seedMode from '../../../crates/frlg_rng/src/seed_mode.rs?raw';
 import target from '../../../crates/frlg_rng/src/target.rs?raw';
 import project from '../../../crates/frlg_automation/src/project.rs?raw';
 import grass from '../../../crates/frlg_automation/src/grass.rs?raw';
-import applicable from '../../../crates/frlg_automation/src/initialization.rs?raw';
+import routes from '../../../crates/frlg_automation/src/flow/routes.rs?raw';
 import images from '../../../crates/frlg_automation/src/builtin_images.rs?raw';
 import gateway from '../../../crates/bdsp_core_gateway/src/frlg.rs?raw';
 import { frlgSay } from './frlg-words';
@@ -60,7 +60,7 @@ describe('火叶说明的界面用语', () => {
   });
 
   it('后端其余来源的原文都还在，改动任何一句都要同步这里', () => {
-    const sources = [planner, target, project, grass, gateway].join('\n');
+    const sources = [planner, target, project, grass, routes, gateway].join('\n');
     for (const text of [
       '该游戏版本、静态类别与宝可梦组合不在 2.0 支持白名单中。', '2.0 主脚本明确暂不支持碎岩；只允许搜索，不开放自动运行。', '2.0 未把狩猎区冲浪列入已声明范围；只允许生成计划，不开放运行。',
       '该狩猎区地点与遭遇方式目前没有可验证的自动路线。', '该狩猎区路线会进入 Teachy TV 长流程；启动前确认游戏内钓竿/道具快捷键设置。', '日版当前只支持静态御三家（妙蛙种子/小火龙/杰尼龟）',
@@ -107,7 +107,7 @@ describe('火叶说明的界面用语', () => {
   });
 
   it('资格不符的说明列全适用范围，包括未开启神秘礼物', () => {
-    expect(applicable).toContain('!options.mystery_gift_enabled');
+    expect(routes).toMatch(/if options\.mystery_gift_enabled \{\s+return Err\(UNSUPPORTED/);
     for (const word of ['英文版火红', 'Switch 2', '华蓝洞窟 1F 草丛', '未开启神秘礼物']) expect(frlgSay('原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛的地图模板')).toContain(word);
   });
 

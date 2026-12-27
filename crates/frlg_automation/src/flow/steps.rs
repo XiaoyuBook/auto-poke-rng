@@ -1,0 +1,536 @@
+//! 各路线共用的步骤：按键与观察、进档与封面、看电视、菜单、判闪抓捕和读能力。
+use super::{Battle, Event, Flow, Key, Kind, Port, Startup, Tv};
+use crate::{
+    grass::{Capture, Measurement, Plan, Timing, Waits},
+    initialization::Screen,
+};
+use frlg_rng::data;
+use serde_json::json;
+use std::time::Duration;
+
+const fn ms(value: u64) -> Duration {
+    Duration::from_millis(value)
+}
+
+// 两个时刻相差的整毫秒，先后颠倒时为 0。
+fn between(from: Duration, to: Duration) -> i32 {
+    to.saturating_sub(from).as_millis() as i32
+}
+
+enum Hold {
+    /// 从写出确认起保持的毫秒数。
+    Pulse(u64),
+    /// 松开的绝对时刻。
+    Until(Duration),
+}
+
+// FRLG-01：沿用 2.0 的 HOME_BUFFER 间隔。首次命中后跨测量、正式和复测轮
+// 沿用同一设备的间隔，连续三次明确落在普通退出时才解除锁定。计数从零开始。
+fn buffer_delay(locked: Option<u64>, misses: u64) -> Option<u64> {
+    if misses >= 20 {
+        return None;
+    }
+    let steps = if locked.is_some() {
+        misses.saturating_sub(2)
+    } else {
+        misses
+    };
+    locked
+        .unwrap_or(1200)
+        .checked_sub(steps * 50)
+        .filter(|&ms| (100..=3000).contains(&ms))
+}
+
+impl Flow<'_> {
+    pub(super) fn say(&mut self, text: impl AsRef<str>) {
+        self.port.log(Event::State(text.as_ref()));
+    }
+
+    pub(super) fn wait(&mut self, value: u64) -> Result<(), String> {
+        self.port.wait_until(self.port.now() + ms(value))
+    }
+
+    // SPEC-LOCK：按下后等待被打断也要发归中。归中失败优先上报，不能被正常的停止覆盖。
+    fn hold(&mut self, key: Key, hold: Hold) -> Result<(), String> {
+        self.port.check()?;
+        self.port.down(key)?;
+        // H27：串口确认之前的排队时间不能挤掉短按的有效脉宽。肩键等绝对
+        // 时刻则保留整段时钟，避免把写入耗时累积到正式 Seed 与推帧上。
+        let until = match hold {
+            Hold::Pulse(value) => self.port.now() + ms(value),
+            Hold::Until(at) => at,
+        };
+        let waited = self.port.wait_until(until);
+        self.port.neutral()?;
+        waited
+    }
+
+    /// 短按一下，松开后再等 `after_ms` 毫秒。HOME 按 100 ms，其余 50 ms。
+    pub fn tap(&mut self, key: Key, after_ms: u64) -> Result<(), String> {
+        self.hold(key, Hold::Pulse(if key == Key::Home { 100 } else { 50 }))?;
+        self.wait(after_ms)
+    }
+
+    /// 在 `budget_ms` 毫秒内等到同一个识别结果持续 100 ms，返回结果和稳定区间首帧的采集毫秒。
+    /// `name` 非空时按需保存确认所用的那一帧。
+    ///
+    /// AUT.3：只统计调用后到达的不同帧。识别在截止时刻之后完成的结果必须丢弃。
+    /// FR-81：返回的是采集时刻，识图与保存图片的耗时不计入遭遇延迟。
+    pub fn observe<T: Eq + Copy>(
+        &mut self,
+        name: &str,
+        budget_ms: u64,
+        read: impl Fn(&dyn Port) -> Result<Option<T>, String>,
+    ) -> Result<Option<(T, u64)>, String> {
+        let deadline = self.port.now() + ms(budget_ms);
+        let mut frame = self.port.floor()?;
+        let mut previous = None;
+        let mut since = 0;
+        loop {
+            let Some(next) = self.port.next_frame(frame, deadline)? else {
+                return Ok(None);
+            };
+            frame = next;
+            let result = read(&*self.port);
+            self.port.log(Event::Seen {
+                stage: name,
+                frame,
+                matched: matches!(result, Ok(Some(_))),
+            });
+            let current = result?;
+            self.port.check()?;
+            if self.port.now() >= deadline {
+                return Ok(None);
+            }
+            if current != previous {
+                since = frame.captured_ms;
+                previous = current;
+            } else if current.is_some() && frame.captured_ms - since >= 100 {
+                // SPEC-FRLG：反查时已经离开读数步骤，保留授权本轮反查的原帧。
+                if !name.is_empty() && (self.job.debug || name == "stats") {
+                    self.port.save_frame(name)?;
+                }
+                return Ok(current.map(|value| (value, since)));
+            }
+        }
+    }
+
+    fn see<T: Eq + Copy>(
+        &mut self,
+        name: &str,
+        budget_ms: u64,
+        read: impl Fn(&dyn Port) -> Result<Option<T>, String>,
+    ) -> Result<Option<T>, String> {
+        Ok(self.observe(name, budget_ms, read)?.map(|(value, _)| value))
+    }
+
+    fn see_map(&mut self, budget_ms: u64) -> Result<Option<()>, String> {
+        self.see("", budget_ms, |port| {
+            Ok((port.screen()? == Screen::Map).then_some(()))
+        })
+    }
+
+    // 每一键之后先确认光标，再按下一键。识别和 500 ms 固定等待共用同一段时间，
+    // 正常识图开销不叠加到推帧上：触发键之前每多花 8 ms，落点就晚 1 帧。
+    fn menu_key(
+        &mut self,
+        key: Key,
+        expected: u8,
+        accepts: impl Fn(u8) -> bool,
+    ) -> Result<u8, String> {
+        self.tap(key, 0)?;
+        let due = self.port.now() + ms(500);
+        let row = self
+            .see("", 2000, |port| {
+                Ok(match port.screen()? {
+                    Screen::Menu(row) if accepts(row) => Some(row),
+                    _ => None,
+                })
+            })?
+            .ok_or_else(|| format!("菜单光标未到第 {} 行", expected + 1))?;
+        self.port.wait_until(due)?;
+        Ok(row)
+    }
+
+    /// 按 X 打开主菜单，返回光标实际所在行。`usual` 是游戏通常记住的行，只用于说明。
+    pub(super) fn open_menu(&mut self, usual: u8) -> Result<u8, String> {
+        let row = self.menu_key(Key::X, usual, |_| true)?;
+        if row != usual {
+            self.say(format!(
+                "菜单光标在第 {} 行，不在通常的第 {} 行",
+                row + 1,
+                usual + 1
+            ));
+        }
+        Ok(row)
+    }
+
+    /// 打开主菜单并把光标移到 `target` 行，行号从 0 起。先认当前行，再逐行移动，每行都确认到位。
+    /// 途中只按方向键，经过 SAVE 也不会误确认。
+    pub(super) fn select_menu(&mut self, usual: u8, target: u8) -> Result<(), String> {
+        let mut row = self.open_menu(usual)?;
+        while row != target {
+            let (key, next) = if row < target {
+                (Key::Down, row + 1)
+            } else {
+                (Key::Up, row - 1)
+            };
+            row = self.menu_key(key, next, |seen| seen == next)?;
+        }
+        Ok(())
+    }
+
+    // FR-82：按下、松开相对开场 A 松开计毫秒，观测与固定时刻必须可以区分。
+    fn record_shoulder(&mut self, (key, observed, down, up): (Key, bool, i32, i32)) {
+        if !observed {
+            self.port.log(Event::Warning(&format!(
+                "未确认版权页暗转，按固定时刻触发 {key}，按下 {down} ms，松开 {up} ms"
+            )));
+        }
+        self.shoulder =
+            Some(json!({"key":key.to_string(), "observed":observed, "downMs":down, "upMs":up}));
+    }
+
+    // H12 / H16：肩键由版权页退场触发，晚到时间从保持段扣除。
+    // 第 0 轮只测命令开销和固定段，正式轮保留目标表的封面时刻。
+    fn cover(&mut self, measure: bool, request: i32) -> Result<(i32, Duration), String> {
+        let plan = &self.job.plan;
+        if request <= 0 || (plan.shoulder.is_some() && request < Plan::RELEASE_MS) {
+            return Err("校正后的启动时限不足".into());
+        }
+        let started = self.port.now();
+        self.tap(Key::A, 0)?;
+        let origin = self.port.now();
+        let deadline = origin + ms(request as u64);
+        let mut edge = None;
+        if let Some(key) = plan.shoulder {
+            let fallback = if key == Key::R { 3700 } else { 4700 };
+            let seen = self.port.startup(Startup::Copyright, ms(fallback - 16))?;
+            if !seen {
+                self.port.wait_until(origin + ms(fallback))?;
+            }
+            let down = between(origin, self.port.now());
+            self.hold(key, Hold::Until(origin + ms(Plan::RELEASE_MS as u64)))?;
+            edge = Some((key, seen, down, between(origin, self.port.now())));
+        }
+        let mut skipped = 0;
+        let remain = between(self.port.now(), deadline) as u64;
+        if measure && remain > 100 && self.port.startup(Startup::Title, ms(remain - 100))? {
+            skipped = between(self.port.now(), deadline);
+        } else {
+            self.port.wait_until(deadline)?;
+        }
+        let cost = between(started, self.port.now()) - (request - skipped);
+        let pressed = self.port.now();
+        self.hold(plan.cover, Hold::Until(pressed + ms(3000)))?;
+        self.shoulder = None;
+        if let Some(edge) = edge {
+            self.record_shoulder(edge);
+        }
+        if self.job.debug {
+            if let Some((key, seen, down, up)) = edge {
+                self.say(format!(
+                    "原生开场 {key}，暗转 {seen}，按下 {down} ms，松开 {up} ms"
+                ));
+            }
+            self.say(format!(
+                "原生封面 {}，请求 {request} ms，节省 {skipped} ms，指令开销 {cost} ms",
+                plan.cover
+            ));
+        }
+        self.port.wait_until(pressed + ms(3500))?;
+        Ok((cost, pressed))
+    }
+
+    // H20：读档动画、采集和串口延迟都会影响电视可操作时刻。识图跟计划等待并行，
+    // 第 0 轮里超出原固定段的时间从 F2 扣回。确认回到地图后才允许 X。
+    fn television(&mut self, ticks: i32) -> Result<i32, String> {
+        match self.job.plan.route().tv {
+            Tv::Registered { .. } => self.tap(Key::Y, 0)?,
+        }
+        let fixed = self.port.now() + ms(1000);
+        let planned = fixed + ms(ticks as u64 * 100 / 6);
+        self.see("", 4000, |port| Ok(port.teachy_tv()?.then_some(())))?
+            .ok_or("未确认 TEACHY TV 首屏")?;
+        self.port.wait_until(planned)?;
+        let variable = between(fixed, self.port.now());
+        self.tap(Key::B, 0)?;
+        let exit = self.port.now() + ms(1500);
+        self.see_map(4000)?.ok_or("TEACHY TV 退出后未确认地图")?;
+        self.port.wait_until(exit)?;
+        Ok(variable)
+    }
+
+    // FRLG-01：只有捕捉到稳定的普通 HOME 且正处于游玩状态，才允许按提前
+    // 50 ms 的策略重试。未知画面或弹窗停留原处，关闭游戏仍由初始化逐页确认。
+    fn home_buffer(&mut self, from_map: bool) -> Result<(), String> {
+        if !from_map {
+            self.tap(Key::Home, 0)?;
+        }
+        let mut misses = 0;
+        while let Some(delay) = buffer_delay(self.buffer_ms, misses) {
+            self.port.launch(from_map && misses == 0)?;
+            self.wait(delay)?;
+            self.tap(Key::Home, 0)?;
+            let confirmed = self
+                .see("", 6000, |port| {
+                    let score = port.score("HOME_BUFFER正确退出_NS2")?;
+                    if port.score("错误退出_NS2")? >= 90 {
+                        return Ok(None);
+                    }
+                    if score >= 95 {
+                        return Ok(Some(true));
+                    }
+                    if score < 90 && port.screen()? == Screen::Playing {
+                        return Ok(Some(false));
+                    }
+                    Ok(None)
+                })?
+                .ok_or("没有确认 HOME_BUFFER 或普通游玩标志，已停在系统界面")?;
+            if self.job.debug {
+                self.say(format!(
+                    "HOME_BUFFER 等待 {delay} ms，尝试 {}，窗口命中 {confirmed}",
+                    misses + 1
+                ));
+            }
+            if confirmed {
+                self.buffer_ms = Some(delay);
+                return Ok(());
+            }
+            misses += 1;
+        }
+        Err("HOME_BUFFER 只有普通退出，已达尝试次数或延迟下限".into())
+    }
+
+    // 进档并走到触发点。没有给出时序的是测量轮，停在触发键之前。
+    pub(super) fn start(&mut self, timing: Option<Timing>) -> Result<(Measurement, i32), String> {
+        let plan = &self.job.plan;
+        let route = plan.route();
+        let measure = timing.is_none();
+        let request = timing.map_or_else(|| plan.seed_wait(0, 0), |t| t.seed_ms);
+        let round = self.round;
+        self.say(format!(
+            "原生第 {round} 轮，模式 {}，Seed {:04X}，请求 {request} ms",
+            plan.mode,
+            plan.target_seed().value
+        ));
+        // 测量轮停在触发键之前。此时按 HOME 重开，不确认技能。
+        self.home_buffer(measure)?;
+        let (cost, cover) = self.cover(measure, request)?;
+        let f1 = self.port.now();
+        let f1_ms = between(cover, f1);
+        self.hold(Key::A, Hold::Until(f1 + ms(1000)))?;
+        self.wait(500)?;
+        self.tap(Key::B, 2500)?;
+        let wait = timing.map(|t| t.waits).unwrap_or(Waits {
+            tv: 0,
+            f2: 0,
+            menu: false,
+        });
+        if wait.menu {
+            self.open_menu(0)?;
+            self.tap(Key::B, 500)?;
+        }
+        let variable = if plan.tv() {
+            self.television(wait.tv)?
+        } else {
+            0
+        };
+        (route.approach)(self)?;
+        let f2_ms = between(f1, self.port.now()) - variable;
+        if measure && plan.tv() {
+            self.say(format!(
+                "已确认电视首屏并返回地图，扣除 {variable} ms 电视等待"
+            ));
+        }
+        if !measure {
+            let target = self.port.now() + ms(wait.f2 as u64 * 100 / 12);
+            self.say(format!("甜甜香气推帧 {}，固定段实耗 {f2_ms} ms", wait.f2));
+            self.port.wait_until(target)?;
+            self.tap(route.trigger, 0)?;
+        }
+        Ok((Measurement { f1_ms, f2_ms }, cost))
+    }
+
+    fn shiny(&mut self, where_seen: &str) -> Result<(), String> {
+        self.say(format!("原生校准在{where_seen}检测到闪光，保留现场"));
+        if self.job.record {
+            self.hold(Key::Capture, Hold::Pulse(1500))?;
+        }
+        Ok(())
+    }
+
+    // 触发之后得到个体，返回物种和遭遇耗时。遇闪时保留现场并返回 None。
+    pub(super) fn obtain(
+        &mut self,
+        previous_ms: Option<u64>,
+    ) -> Result<Option<(u16, u64)>, String> {
+        match self.job.plan.route().kind {
+            Kind::Battle => self.capture(previous_ms),
+        }
+    }
+
+    fn capture(&mut self, previous_ms: Option<u64>) -> Result<Option<(u16, u64)>, String> {
+        let encounter = self.port.now();
+        self.say("正在核对野生精灵与名称");
+        let (battle, named_ms) = self
+            .observe("battle", 20000, |port| port.battle())?
+            .ok_or("未能同时确认野生名称和精灵图，请检查当前画面")?;
+        // FR-81：以完整名称和精灵同帧出现为可重复测量的时点，和同任务上一轮普通个体比较。
+        // 录像尚不足以确定判闪阈值，差值仅用于复核，精灵图、时差和能力页仍各自判闪。
+        let elapsed = named_ms.saturating_sub(encounter.as_millis() as u64);
+        let delta = previous_ms
+            .map(|ms| {
+                format!(
+                    "，比上轮普通遭遇 {:+} ms",
+                    i128::from(elapsed) - i128::from(ms)
+                )
+            })
+            .unwrap_or_default();
+        self.say(format!("甜甜香气到野生名称出现 {elapsed} ms{delta}"));
+        let id = match battle {
+            Battle::Shiny(id) => {
+                self.shiny(&format!("{} 精灵图", data::species_name(id)))?;
+                return Ok(None);
+            }
+            Battle::Ordinary(id) => id,
+        };
+        self.say(format!(
+            "精灵和名称一致，{}（{id}）",
+            data::species_name(id)
+        ));
+        // 2.0 的时差判闪相对甜甜香气与确认键取样。先到达名称页时也要保留时差基准。
+        self.port.wait_until(encounter + ms(10000))?;
+        self.tap(Key::A, 3000)?;
+        let ready_deadline = self.port.now() + ms(15000);
+        let ready = self
+            .see("ready", 15000, |port| {
+                if port.score("抓捕就绪")? > 95 {
+                    return Ok(Some(true));
+                }
+                if port.score("时差检测")? > 95 {
+                    return Ok(Some(false));
+                }
+                if port.score("某一方死了")? > 95 || port.score("野生逃跑")? > 95 {
+                    return Err("未捕获，战斗已结束，请确认球袋首位是大师球".into());
+                }
+                Ok(None)
+            })?
+            .ok_or("等待抓捕菜单超时")?;
+        if !ready {
+            self.shiny("战斗时差")?;
+            return Ok(None);
+        }
+        self.port
+            .current_frame(ready_deadline)?
+            .ok_or("等待可解码的新画面超时")?;
+        if self.port.score("抓捕就绪")? <= 95 || self.port.score("我方HP")? < 95 {
+            return Err("请确认抓捕菜单和队首 HP".into());
+        }
+        self.say("确认普通遭遇，使用球袋第一位");
+        for (key, delay) in [
+            (Key::Right, 500),
+            (Key::Up, 500),
+            (Key::A, 1500),
+            (Key::Right, 500),
+            (Key::Right, 500),
+            (Key::A, 500),
+            (Key::A, 0),
+        ] {
+            self.tap(key, delay)?;
+        }
+        let caught = self
+            .see("ball", 30000, |port| {
+                if port.score("抓获成功")? > 95 {
+                    return Ok(Some(true));
+                }
+                for label in ["晃0下", "晃1下", "晃2下", "晃3下", "野生逃跑", "某一方死了"]
+                {
+                    if port.score(label)? > 95 {
+                        return Ok(Some(false));
+                    }
+                }
+                Ok(None)
+            })?
+            .ok_or("等待投球结果超时")?;
+        if !caught {
+            return Err("未捕获，请确认球袋首位是大师球，已保留当前画面".into());
+        }
+        self.say("抓获成功，等待返回地图");
+        // 试捕后从收到的地图帧立即结束对话，避免固定连按把等待读档时间算入捕获。
+        for _ in 0..22 {
+            self.tap(Key::B, 0)?;
+            if self.see_map(500)?.is_some() {
+                return Ok(Some((id, elapsed)));
+            }
+        }
+        Err("捕获后未确认静止地图".into())
+    }
+
+    pub(super) fn summary(&mut self, id: u16) -> Result<Option<Capture>, String> {
+        self.say("已回到地图，正在读取捕获个体");
+        // 触发前从 POKéMON 进入招式，游戏会记住这一行。
+        self.select_menu(1, 1)?;
+        self.tap(Key::A, 1500)?;
+        for &key in self.job.plan.route().party.keys() {
+            self.tap(key, 500)?;
+        }
+        self.tap(Key::A, 500)?;
+        self.tap(Key::A, 0)?;
+        let header = self
+            .see("summary", 6500, |port| {
+                let Some(header) = port.header(id)? else {
+                    return Ok(None);
+                };
+                Ok(Some((port.score("出闪")? < 85).then_some(header)))
+            })?
+            .ok_or("性格、等级或性别未能一致识别")?;
+        let Some(header) = header else {
+            self.shiny("能力页")?;
+            return Ok(None);
+        };
+        self.say(format!(
+            "{} 级，性格 {}，性别 {}",
+            header.level,
+            data::NATURES[header.nature as usize],
+            ["公", "母", "无性别"][header.gender as usize]
+        ));
+        self.tap(Key::Right, 0)?;
+        let stats = self
+            .see("stats", 5000, |port| port.stats(id, header))?
+            .ok_or("六项能力未能完整识别，请检查能力页")?;
+        self.say(format!("能力值 {stats:?}"));
+        Ok(Some(Capture {
+            species: id,
+            gender: header.gender,
+            level: header.level,
+            nature: header.nature,
+            stats,
+        }))
+    }
+}
+
+// FRLG-01：模拟选人后不同设备的命中窗口。既不能连按穿过系统菜单，
+// 也不能因一次抖动抛弃本次已经测出的缓冲延迟。
+#[test]
+fn home_buffer_follows_device_window_and_reuses_confirmed_delay() {
+    for limit in (100..=1300).step_by(25) {
+        let found = (0..=20)
+            .filter_map(|n| buffer_delay(None, n))
+            .find(|&ms| ms <= limit);
+        let expected = (limit >= 250).then_some((limit / 50 * 50).min(1200));
+        assert_eq!(found, expected, "{limit} ms");
+        if let Some(ms) = found {
+            for n in 0..=2 {
+                assert_eq!(buffer_delay(found, n), Some(ms))
+            }
+            assert_eq!(buffer_delay(found, 3), Some(ms - 50));
+        }
+    }
+    assert_eq!(buffer_delay(Some(100), 3), None);
+    assert_eq!(buffer_delay(Some(150), 3), Some(100));
+    assert_eq!(buffer_delay(Some(150), 4), None);
+    for locked in [None, Some(100), Some(1200)] {
+        assert_eq!(buffer_delay(locked, 20), None);
+    }
+}

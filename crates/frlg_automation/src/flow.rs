@@ -1,0 +1,379 @@
+//! 火红叶绿的自动流程：进档、走到触发点、判闪抓捕、读能力、反查，再按校准结果重开。
+//!
+//! 流程只通过 [`Port`] 按键、看画面、听声音和取时间，因此能在虚拟时钟上完整测试。
+//! 目标之间的差别都在路线表 [`ROUTES`] 里。首轮设置检查见 [`crate::initialization`]。
+use crate::grass::{Calibration as Tracker, Capture, Measurement, Plan, Timing};
+use frlg_rng::data;
+use serde_json::{Value, json};
+
+mod port;
+mod routes;
+mod steps;
+pub use port::{Battle, Event, Frame, Header, Heard, Key, Port, Startup};
+pub use routes::{Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
+
+/// 流程直接按标签识别的提示图。R.5：设备在第一次按键之前据此载入，缺一张就不能启动。
+pub const LABELS: [&str; 13] = [
+    "HOME_BUFFER正确退出_NS2",
+    "错误退出_NS2",
+    "抓捕就绪",
+    "时差检测",
+    "我方HP",
+    "某一方死了",
+    "野生逃跑",
+    "抓获成功",
+    "晃0下",
+    "晃1下",
+    "晃2下",
+    "晃3下",
+    "出闪",
+];
+
+/// FRLG-01：重开策略只在本次运行中生效。连续校准允许保留相同参数再采一票，
+/// 单次复测只在首轮确实有新的等待参数时执行。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Single,
+    Verify,
+    Continuous,
+}
+
+impl Mode {
+    /// 日志与诊断里的名称。
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Single => "单轮",
+            Self::Verify => "复测一次",
+            Self::Continuous => "连续校准",
+        }
+    }
+
+    // SPEC-FRLG：只有成功捕获、排除闪光且读数合法后的空候选可以重试。
+    // 多解仍会保留现场，同时终止无解连计。错误和手动停止均在此前直接返回。
+    fn check_search(self, count: usize, misses: &mut u8) -> Result<(), String> {
+        if count > 0 {
+            *misses = 0;
+            return Ok(());
+        }
+        *misses += 1;
+        if self != Self::Continuous {
+            return Err("已按原版范围扩窗，未找到对应的 Seed 和帧".into());
+        }
+        if *misses >= 3 {
+            return Err("连续三轮反查无解，请核对能力值、画面和搜索范围".into());
+        }
+        Ok(())
+    }
+
+    fn restart(self, round: u64, changed: bool) -> bool {
+        match self {
+            Self::Single => false,
+            Self::Verify => round == 1 && changed,
+            Self::Continuous => true,
+        }
+    }
+}
+
+/// 一次运行冻结的参数。
+pub struct Job {
+    pub plan: Plan,
+    /// 表 ID 与里 ID 的异或，用于按候选 PID 复算闪光。
+    pub tsv: u16,
+    pub mode: Mode,
+    /// 判出闪光后长按截图键录像。
+    pub record: bool,
+    /// 保存每个识别步骤的截图并记录开场细节。
+    pub debug: bool,
+}
+
+// FR-76：反查只消耗已完成的普通试捕。两组时间分别为第零轮和当前轮的测量值与指令开销。
+struct Trial {
+    read: Capture,
+    baseline: (Measurement, i32),
+    actual: (Measurement, i32),
+    encounter_ms: u64,
+    previous_ms: Option<u64>,
+}
+
+/// 一次运行中的流程状态。路线的走法函数通过它按键和确认画面。
+pub struct Flow<'a> {
+    port: &'a mut dyn Port,
+    job: &'a Job,
+    round: u64,
+    buffer_ms: Option<u64>,
+    misses: u8,
+    shoulder: Option<Value>,
+}
+
+impl<'a> Flow<'a> {
+    /// 从静止地图开始的新流程。首轮设置检查须已通过。
+    pub fn new(port: &'a mut dyn Port, job: &'a Job) -> Self {
+        Self {
+            port,
+            job,
+            round: 0,
+            buffer_ms: None,
+            misses: 0,
+            shoulder: None,
+        }
+    }
+}
+
+impl Flow<'_> {
+    // FRLG-01 / AUT.4：固定测量基准和方案只属于本次任务。用实际执行的行数和帧数
+    // 还原每次试捕的落点。多解、遇闪或对齐时保留现场。无解按 SPEC-FRLG 处理。
+    /// 跑完整个任务。正常结束和遇闪停机都返回 `Ok`，其余返回停下的原因。
+    pub fn run(&mut self) -> Result<(), String> {
+        let job = self.job;
+        let (measured, cost) = self.start(None)?;
+        let measurement_shoulder = self.shoulder.take();
+        let mut history = Tracker::new(&job.plan, measured, cost);
+        let mut timing = history.timing()?;
+        self.say(format!(
+            "实测 F1 {} ms、F2 {} ms，指令开销 {cost} ms。正式轮 TV {}，F2 {}，菜单 {}",
+            measured.f1_ms, measured.f2_ms, timing.waits.tv, timing.waits.f2, timing.waits.menu
+        ));
+        self.enter_round(1)?;
+        let mut previous_ms = None;
+        loop {
+            let actual = self.start(Some(timing))?;
+            let Some((id, encounter_ms)) = self.obtain(previous_ms)? else {
+                break;
+            };
+            let Some(read) = self.summary(id)? else {
+                break;
+            };
+            let trial = Trial {
+                read,
+                baseline: (measured, cost),
+                actual,
+                encounter_ms,
+                previous_ms,
+            };
+            let Some(next) =
+                self.resolve(trial, timing, &mut history, measurement_shoulder.as_ref())?
+            else {
+                break;
+            };
+            previous_ms = Some(encounter_ms);
+            if !job.mode.restart(self.round, next != timing) {
+                break;
+            }
+            self.port.check()?;
+            self.enter_round(self.round + 1)?;
+            // AUT.3：写盘和反查期间画面可能切换。每次重开前重新取样核对六项能力。
+            let header = Header {
+                level: read.level,
+                nature: read.nature,
+                gender: read.gender,
+            };
+            self.observe("", 2000, |port| {
+                let stats = port.stats(read.species, header)?;
+                Ok((stats == Some(read.stats)).then_some(()))
+            })?
+            .ok_or("重开前未能重新确认本次捕获的能力页，已保留现场")?;
+            let (rows, frames) = history.applied();
+            self.say(format!(
+                "第 {} 轮累计校正，Seed 索引 {rows:+}，消耗帧 {frames:+}",
+                self.round
+            ));
+            timing = next;
+        }
+        Ok(())
+    }
+
+    fn enter_round(&mut self, round: u64) -> Result<(), String> {
+        self.round = round;
+        self.port.enter_round(round)
+    }
+
+    // SPEC-FRLG：用已确认的六项能力反查并先保存现场，只有成功返回的时序可以进入重开复核。
+    fn resolve(
+        &mut self,
+        trial: Trial,
+        timing: Timing,
+        history: &mut Tracker<'_>,
+        measurement_shoulder: Option<&Value>,
+    ) -> Result<Option<Timing>, String> {
+        let Trial {
+            read,
+            baseline: (measured, cost),
+            actual: (actual, overhead),
+            encounter_ms,
+            previous_ms,
+        } = trial;
+        let job = self.job;
+        let plan = &job.plan;
+        let start = self.port.now();
+        let mut windows = Vec::new();
+        // 输入在反查前单独登记，即使个体值非法、计算中断也能复查读数。
+        self.port.log(Event::Search(
+            &json!({"species":read.species,"level":read.level,"gender":read.gender,
+            "nature":read.nature,"stats":read.stats}),
+        ));
+        let hits = plan.search_with_windows(
+            read,
+            || self.port.check(),
+            |rows, frames| {
+                windows.push(json!({"rows":rows,"frames":frames}));
+            },
+        )?;
+        let micros = self.port.now().saturating_sub(start).as_micros();
+        self.say(format!(
+            "原生反查 {} 个候选，耗时 {micros} 微秒",
+            hits.len()
+        ));
+        let status = job.mode.check_search(hits.len(), &mut self.misses);
+        let mut candidates = Vec::new();
+        for hit in &hits {
+            let (seed, row, frames) = plan.offsets(hit).ok_or("反查超出启动表")?;
+            self.say(format!(
+                "反查 Seed {:04X} / {}，索引偏差 {row:+}，帧偏差 {frames:+}，IV {:?}",
+                seed.value, hit.position.advances, hit.ivs
+            ));
+            candidates.push(json!({
+                "seed": format!("{:04X}", seed.value),
+                "advances": hit.position.advances,
+                "method": hit.position.method,
+                "rowDelta": row,
+                "frameDelta": frames,
+                "ivs": hit.ivs,
+            }));
+        }
+        let (rows, frames) = history.applied();
+        let is_verification = job.mode == Mode::Verify && self.round > 1;
+        // 当前捕获已完成。即使设备预算容不下校正后的时序，也先保留本轮实测值。
+        // SPEC-FRLG：空候选不进入校正历史，写完现场再报告错误或走相同的能力页复核。
+        let estimate = if hits.is_empty() {
+            status.map(|()| Some(timing))
+        } else if is_verification {
+            Ok(None)
+        } else {
+            history.observe(&hits, job.tsv)
+        };
+        let next = estimate
+            .as_ref()
+            .ok()
+            .copied()
+            .flatten()
+            .filter(|new| *new != timing || job.mode == Mode::Continuous);
+        if hits.is_empty() {
+            self.say(format!(
+                "第 {} 轮反查无解，连续 {} 轮",
+                self.round, self.misses
+            ));
+        } else if hits
+            .iter()
+            .any(|h| frlg_rng::pokemon::shiny(h.pid, job.tsv) != 0)
+        {
+            self.say("按表里 ID 复算候选含闪光，保留现场");
+        } else if hits.len() > 1 {
+            self.say("候选有多解，保留全部帧位");
+        } else if matches!(plan.offsets(&hits[0]), Some((_, 0, 0))) {
+            if read.species == plan.target_species {
+                self.say("Seed、消耗帧与目标物种一致，保留现场");
+            } else {
+                self.say("Seed 和消耗帧已对齐，实际物种与目标不同，保留现场");
+            }
+        } else if let Some(adjusted) = next {
+            if adjusted == timing {
+                self.say("本轮保留当前时序，继续采样");
+            } else {
+                self.say(format!(
+                    "校正后预计等待 {} ms，TV {}，F2 {}，菜单 {}",
+                    adjusted.seed_ms, adjusted.waits.tv, adjusted.waits.f2, adjusted.waits.menu
+                ));
+            }
+        } else if !is_verification && estimate.is_ok() {
+            self.say("实测偏差无需调整，保留现场");
+        }
+        self.port.check()?;
+        let params = |t: Timing| {
+            json!({
+                "seedMs": t.seed_ms,
+                "tv": t.waits.tv,
+                "f2": t.waits.f2,
+                "menu": t.waits.menu,
+            })
+        };
+        let result = json!({
+            "round": self.round,
+            "appliedRows": rows,
+            "appliedFrames": frames,
+            "homeBufferMs": self.buffer_ms,
+            "encounterNameMs":encounter_ms,
+            "previousOrdinaryMs":previous_ms,
+            "species": read.species,
+            "level": read.level,
+            "gender": read.gender,
+            "nature": data::NATURES[read.nature as usize],
+            "stats": read.stats,
+            "overheadMs": cost,
+            "f1Ms": measured.f1_ms,
+            "f2Ms": measured.f2_ms,
+            "candidates": candidates,
+            "hitWindow": (!hits.is_empty()).then_some(windows.len()),
+            "searchWindows": windows,
+            "consecutiveMisses": self.misses,
+            "shoulder": self.shoulder,
+            "measurementShoulder": measurement_shoulder,
+            "estimate": next.map(params),
+            "estimateError": estimate.as_ref().err(),
+            "executed": params(timing),
+            "actualOverheadMs": overhead,
+            "actualF1Ms": actual.f1_ms,
+            "actualF2Ms": actual.f2_ms,
+            "searchUs": micros,
+        });
+        let stage = if is_verification {
+            "自动复测".to_owned()
+        } else if self.round == 1 {
+            "首轮校准".to_owned()
+        } else {
+            format!("第 {} 轮校准", self.round)
+        };
+        let file = self.port.store_round(&result)?;
+        self.say(format!("{stage}完成，结果已写入 {file}"));
+        estimate?;
+        self.port.check()?;
+        Ok(next)
+    }
+}
+
+// FRLG-01：只有选择连续校准后，才会在第二轮之后或收集相邻帧票数时重开。
+#[test]
+fn repetition_requires_the_selected_policy() {
+    for round in [1, 2, 3, 12, 40] {
+        for changed in [false, true] {
+            assert!(!Mode::Single.restart(round, changed));
+            assert_eq!(Mode::Verify.restart(round, changed), round == 1 && changed);
+            assert!(Mode::Continuous.restart(round, changed));
+        }
+    }
+}
+
+#[test]
+fn fr76_only_consecutive_empty_searches_in_continuous_mode_can_restart() {
+    // 穷举五轮内无解、唯一解、多解组合，含两次无解后有解再无解的原始反例。
+    for mode in [Mode::Single, Mode::Verify, Mode::Continuous] {
+        for mut code in 0..3_usize.pow(5) {
+            let mut misses = 0;
+            let mut streak = 0;
+            for _ in 0..5 {
+                let count = code % 3;
+                code /= 3;
+                streak = if count == 0 { streak + 1 } else { 0 };
+                let result = mode.check_search(count, &mut misses);
+                if count == 0 && (mode != Mode::Continuous || streak == 3) {
+                    let error = result.unwrap_err();
+                    if streak == 3 {
+                        assert!(error.contains("连续三轮反查无解"));
+                    }
+                    break;
+                }
+                result.unwrap();
+                assert_eq!(misses, streak);
+            }
+        }
+    }
+}

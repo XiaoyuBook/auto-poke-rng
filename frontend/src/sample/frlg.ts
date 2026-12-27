@@ -101,7 +101,7 @@ export interface FrlgBeat { wait: number; say: string[] }
 /** 每轮离目标差几个 Seed、几帧：从偏得远调到对上。 */
 const SAMPLE_SHOTS = [[6, -412], [-2, 88], [1, -23], [0, 3], [0, 0]];
 
-/** 样例运行：每轮的写法与 `crates/bdsp_core_gateway/src/frlg/native.rs` 一致。单轮、复测一次只跑一两轮，连续跑到对上为止。 */
+/** 样例运行：每轮的写法与 `crates/frlg_automation/src/flow.rs` 一致。单轮、复测一次只跑一两轮，连续跑到对上为止。 */
 export function sampleFrlgRun(mode: 'single' | 'verify' | 'continuous', dex: number, name: string): FrlgBeat[] {
   const sign = (n: number) => (n < 0 ? '' : '+') + n, count = { single: 1, verify: 2, continuous: SAMPLE_SHOTS.length }[mode];
   return [

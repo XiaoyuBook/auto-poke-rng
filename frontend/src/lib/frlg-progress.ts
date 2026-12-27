@@ -4,7 +4,7 @@ import { frlgSay } from './frlg-words';
 
 /**
  * 火叶运行页的数据来源。后端只上报运行态，走到哪一步、这一轮离目标差多少都写在来源为 `frlg` 的日志里，
- * 格式见 `crates/bdsp_core_gateway/src/frlg/native.rs`，这里读成页面要用的几项。认不出的话照原样留在日志里。
+ * 格式见 `crates/frlg_automation/src/flow.rs` 与同名目录，这里读成页面要用的几项。认不出的话照原样留在日志里。
  */
 
 /** 一轮的四步：重开游戏、等目标帧、抓捕、读能力值反查。 */
