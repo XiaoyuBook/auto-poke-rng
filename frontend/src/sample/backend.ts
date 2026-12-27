@@ -1072,9 +1072,10 @@ export class SampleBackend implements Backend {
       case 'frlg.runs': return r([]);
       case 'frlg.exportScript': throw Object.assign(new Error('暂无可导出的运行'), { code: 'SCRIPT_EXPORT_FAILED' });
       case 'frlg.eligibility': {
-        // 与桌面一致：只有这一条实测路线，且存档未开启神秘礼物。
-        const route = p.request.game === 'fr_nx2' && p.request.location === 'Cerulean Cave 1F' && p.request.category === 'Grass' && !p.options?.mysteryGiftEnabled;
-        const reason = route ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛';
+        // 与桌面一致：普通草丛都在路线表里，其中只有华蓝洞窟 1F 有实测站位，且存档须未开启神秘礼物。
+        const grass = p.request.game === 'fr_nx2' && p.request.category === 'Grass';
+        const reason = grass && p.request.location !== 'Cerulean Cave 1F' ? '待实机确认站位'
+          : grass && !p.options?.mysteryGiftEnabled ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛';
         return r({ canRun: !reason, reason });
       }
       case 'frlg.run': {
