@@ -153,10 +153,30 @@ struct State {
     rounds: BTreeMap<u64, Value>,
     timeline: VecDeque<Value>,
     recorded: VecDeque<Value>,
-    /// 最近一次开始读取活动状态的序号，从 1 起严格递增。
-    activity_sampled: u64,
-    /// 已处理的活动状态中最大的读取序号。
-    activity_published: u64,
+    activity_order: SampleOrder,
+    controller_order: SampleOrder,
+}
+
+/// 先读取、后发布的状态种类。每种状态独立排序，读取较晚的一种不会挤掉另一种的结果。
+#[derive(Clone, Copy)]
+pub(crate) enum SampleKind {
+    Activity,
+    Controller,
+}
+
+/// 一次读取的登记凭据，由 [`EventHub::begin_sample`] 发放。
+#[derive(Clone, Copy)]
+pub(crate) struct SampleTicket {
+    kind: SampleKind,
+    order: u64,
+}
+
+#[derive(Default)]
+struct SampleOrder {
+    /// 最近一次开始读取的序号，从 1 起严格递增。
+    begun: u64,
+    /// 已处理的结果中最大的读取序号。
+    published: u64,
 }
 
 impl EventHub {
@@ -190,12 +210,16 @@ impl EventHub {
         self.emit_event(Cow::Owned(event), ledger_epoch);
     }
 
-    /// 登记一次活动状态读取并返回序号。必须在读取第一项状态之前调用，
+    /// 登记一次状态读取并返回凭据。必须在读取第一项状态之前调用，
     /// 这样序号更大的读取一定能看到序号更小者开始之前完成的全部变化。
-    pub(crate) fn begin_activity_sample(&self) -> u64 {
+    pub(crate) fn begin_sample(&self, kind: SampleKind) -> SampleTicket {
         let mut state = self.state.lock().unwrap();
-        state.activity_sampled += 1;
-        state.activity_sampled
+        let track = state.sample_order(kind);
+        track.begun += 1;
+        SampleTicket {
+            kind,
+            order: track.begun,
+        }
     }
 
     // 稳定状态借用现有 JSON，仍在同一把锁内去重、推进水位和发布。重新进入该状态时也要发送。
@@ -203,25 +227,27 @@ impl EventHub {
         self.emit_sampled(event, ledger_epoch, None);
     }
 
-    /// 发布事件。`activity_sample` 是 `begin_activity_sample` 返回的序号，非活动事件传 `None`。
-    /// 已有更晚读取的活动状态发布时，本次事件不发送，也不改变水位和快照。
+    /// 发布事件。`sample` 是读取前由 `begin_sample` 取得的凭据，不需要排序的事件传 `None`。
+    /// 同种状态已有更晚读取的结果发布时，本次事件不发送，也不改变水位和快照。
     pub(crate) fn emit_sampled(
         &self,
         event: Cow<'_, Value>,
         ledger_epoch: u64,
-        activity_sample: Option<u64>,
+        sample: Option<SampleTicket>,
     ) {
         let Some(kind) = event["type"].as_str() else {
             return;
         };
         let mut state = self.state.lock().unwrap();
-        if let Some(sample) = activity_sample {
+        if let Some(sample) = sample {
             // SPEC-LOCK：观察线程与请求线程各自读取状态后再发布，两步之间可能被抢占。
-            // 释放前读到的忙碌不能盖住释放后已发布的空闲，否则界面在下次扫描（约 16 ms）前仍显示忙碌。
-            if sample < state.activity_published {
+            // 释放前读到的忙碌不能盖住释放后已发布的空闲，归中前读到的按键也不能盖住已发布的归中，
+            // 否则界面在下次扫描（约 16 ms）前仍显示忙碌或按下。
+            let track = state.sample_order(sample.kind);
+            if sample.order < track.published {
                 return;
             }
-            state.activity_published = sample;
+            track.published = sample.order;
         }
         let mut envelope = GatewayEventEnvelope {
             session_epoch: String::new(),
@@ -377,6 +403,13 @@ fn slice_of(kind: &str, event: &Value) -> GatewaySlice {
 }
 
 impl State {
+    fn sample_order(&mut self, kind: SampleKind) -> &mut SampleOrder {
+        match kind {
+            SampleKind::Activity => &mut self.activity_order,
+            SampleKind::Controller => &mut self.controller_order,
+        }
+    }
+
     fn current_run_id(&self) -> Option<&str> {
         self.current
             .get("run.started")
