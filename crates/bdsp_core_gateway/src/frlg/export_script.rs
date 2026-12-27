@@ -127,6 +127,9 @@ pub(super) struct RoundKeys {
     pub version: u32,
     /// 0 为测量轮，正式轮从 1 起。
     pub round: u64,
+    /// 没咬钩作废后以同一编号重来的一次，从钓鱼的画面开始，而不是上一轮的结尾。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retried: bool,
     pub plan: Value,
     /// 正式轮的各段等待，见 [`Timing`]。
     pub timing: Option<Value>,
@@ -224,6 +227,7 @@ impl KeyLog {
         let next = RoundKeys {
             version: VERSION,
             round,
+            retried: again,
             plan: active.now.plan.clone(),
             ..RoundKeys::default()
         };
@@ -380,6 +384,7 @@ fn header(round: &RoundKeys, run: &str) -> Vec<String> {
         n => format!("第 {n} 轮"),
     };
     let from = match round.round {
+        _ if round.retried => "上一次抛竿作废时的画面",
         0 => "点「开始」时的画面",
         1 => "测量轮结束时的地图",
         _ => "上一轮结束时的能力页",

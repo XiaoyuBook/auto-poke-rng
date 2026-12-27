@@ -2,7 +2,7 @@
 //!
 //! 站位都没有实机确认，正式入口拿不到方案，这里用 [`Plan::for_route`] 直接给出路线离线核对。
 use super::{Random, device, fixture, grass::wild_by, presses, results, unstable};
-use crate::device::{STOPPED, run_job, summary};
+use crate::device::{STOPPED, Virtual, run_job, summary};
 use crate::game::{Bite, Case, Game, Scene, World};
 use frlg_automation::{
     builtin_images::{builtin_labels, find_label, species_name_labels},
@@ -61,6 +61,15 @@ fn job(case: &Case, category: &str, location: &str, species: u16) -> Job {
         plan: Plan::for_route(route, &plan).unwrap(),
         ..device::job(case)
     }
+}
+
+/// 跑完一个场景。作废重来没有次数上限，识别或轮次策略出错时会一直重来，
+/// 所以默认到足够晚的时刻强行停止，用例因此失败而不是卡住。`edit` 可以另设停止时刻。
+fn play(case: Case, job: &Job, edit: impl FnOnce(&mut Virtual)) -> (Result<(), String>, Virtual) {
+    run_job(case, job, |device| {
+        device.world.stop_at = Some(20_000_000);
+        edit(device);
+    })
 }
 
 /// 把场景里的个体换成华蓝洞窟 1F 能钓到的几只，落点离目标 `drifts` 帧。
@@ -255,7 +264,7 @@ fn matches_the_script(mut case: Case, job: &Job, route: &str, tv: &str) -> World
     // 脚本不看首屏。让首屏早于固定的 1000 ms 出现，两边等待才可比。
     case.setup.tv_ms = 300;
     let setup = case.setup.clone();
-    let (result, device) = run_job(case, job, |device| {
+    let (result, device) = play(case, job, |device| {
         device.world.write_ms = 0;
         device.world.read_ms = 0;
         device.world.game = Game::new(setup);
@@ -389,7 +398,7 @@ fn the_strike_never_depends_on_the_bite() {
         // 让一部分场次的目标等待落在 0～100 ms。
         let job = {
             let probe = with_catches(&mut case, &[5]);
-            let (_, device) = run_job(clone(&case), &probe, |_| {});
+            let (_, device) = play(clone(&case), &probe, |_| {});
             let f2 = results(&device.world)[0]["executed"]["f2"]
                 .as_u64()
                 .unwrap();
@@ -398,7 +407,7 @@ fn the_strike_never_depends_on_the_bite() {
         };
         case.setup.bites = vec![Bite::Hooked(200 + random.below(6100))];
         let read_ms = random.below(40);
-        let (result, device) = run_job(case, &job, |device| {
+        let (result, device) = play(case, &job, |device| {
             device.world.write_ms = 0;
             device.world.read_ms = read_ms;
         });
@@ -420,6 +429,39 @@ fn the_strike_never_depends_on_the_bite() {
     panic!("没有覆盖到目标等待为 0，最短 {shortest}");
 }
 
+// AUT.1：存一张调试截图要编码和写盘。咬钩提示恰好在目标时刻之前出现时，这段耗时不能把收竿拖晚，
+// 只能准点收竿或作废。
+#[test]
+fn saving_debug_frames_never_delays_the_strike() {
+    let (mut struck, mut void) = (0, 0);
+    for bite in (6350..6700).step_by(5) {
+        let mut case = fishing("single_tv");
+        let job = with_catches(&mut case, &[60]);
+        assert!(job.debug, "要在打开调试日志时核对");
+        // 看电视的方案目标等待很短，提示贴着目标时刻出现。
+        let (_, device) = play(clone(&case), &job, |device| device.world.write_ms = 0);
+        let wait = results(&device.world)[0]["executed"]["f2"]
+            .as_u64()
+            .unwrap()
+            * 100
+            / 12;
+        case.setup.bites = vec![Bite::Hooked(6000), Bite::Hooked(bite + wait)];
+        let (result, device) = play(case, &job, |device| {
+            device.world.write_ms = 0;
+            device.save_ms = 300;
+        });
+        let (cast, _, key, strike) = casts(&device.world).pop().unwrap_or_default();
+        if result == Ok(()) {
+            assert_eq!((&*key, strike), ("A", cast + 6550 + wait), "{bite}");
+            struck += 1;
+        } else {
+            assert_eq!(result, Err("到目标帧仍未咬钩，本轮作废".into()), "{bite}");
+            void += 1;
+        }
+    }
+    assert!(struck > 5 && void > 5, "两种结论都要覆盖：{struck} {void}");
+}
+
 fn clone(case: &Case) -> Case {
     Case {
         setup: case.setup.clone(),
@@ -432,19 +474,19 @@ fn clone(case: &Case) -> Case {
 #[test]
 fn voided_rounds_leave_no_trace_in_the_calibration() {
     let drifts = [60, 24, -12, 6];
-    let play = |name: &str, bites: Vec<Bite>| {
+    let cast = |name: &str, bites: Vec<Bite>| {
         let mut case = fishing(name);
         let mut job = with_catches(&mut case, &drifts);
         // 第四只留给闪光停机，运行才会自然结束。
         case.setup.encounters[3].ending = crate::game::Ending::SpriteShiny;
         job.debug = false;
         case.setup.bites = bites;
-        let (result, device) = run_job(case, &job, |device| device.world.read_ms = 0);
+        let (result, device) = play(case, &job, |device| device.world.read_ms = 0);
         assert_eq!(result, Ok(()));
         device.world
     };
     for name in ["continuous", "continuous_tv"] {
-        let usual = play(name, vec![Bite::Hooked(6000)]);
+        let usual = cast(name, vec![Bite::Hooked(6000)]);
         let expected = results(&usual);
         assert_eq!(expected.len(), 3);
         assert_ne!(expected[0]["executed"], expected[2]["executed"], "要有校正");
@@ -467,7 +509,7 @@ fn voided_rounds_leave_no_trace_in_the_calibration() {
                 bites.push(Bite::Hooked(1000 + random.below(5400)));
             }
             most = most.max(misses);
-            let world = play(name, bites);
+            let world = cast(name, bites);
             assert_eq!(voids(&world), misses);
             let casts = casts(&world);
             let struck = casts.iter().filter(|(_, _, key, _)| key == "A").count();
@@ -517,10 +559,7 @@ fn a_void_round_ends_the_run_unless_continuous() {
             case.mode = mode;
             let job = with_catches(&mut case, &[60]);
             case.setup.bites = vec![bite];
-            // 误开下一轮会一直作废下去，到这一刻强行停止，用例才会失败而不是卡住。
-            let (result, device) = run_job(case, &job, |device| {
-                device.world.stop_at = Some(1_000_000);
-            });
+            let (result, device) = play(case, &job, |_| {});
             assert_eq!(result, Err(reason.into()), "{mode} {name} {bite:?}");
             assert_eq!(presses(&device.world).last().unwrap().1, "Y", "{mode}");
             assert!(results(&device.world).is_empty());
@@ -530,7 +569,7 @@ fn a_void_round_ends_the_run_unless_continuous() {
     let mut case = fishing("verify");
     let job = with_catches(&mut case, &[60, 0]);
     case.setup.bites = vec![Bite::Hooked(6000), Bite::Hooked(6000), Bite::Nothing(6000)];
-    let (result, device) = run_job(case, &job, |_| {});
+    let (result, device) = play(case, &job, |_| {});
     assert_eq!(result, Err("鱼没有咬钩，本轮作废".into()));
     assert_eq!(results(&device.world).len(), 1);
 }
@@ -546,7 +585,7 @@ fn an_unseen_prompt_gives_up_before_a_distant_target() {
         case.advances = 14000;
         let job = with_catches(&mut case, &[60]);
         case.setup.bites = vec![bite];
-        let (result, device) = run_job(case, &job, |_| {});
+        let (result, device) = play(case, &job, |_| {});
         assert_eq!(result, Err(reason.into()));
         let (_, _, up) = presses(&device.world).pop().unwrap();
         let waited = device.world.now - up;
@@ -558,7 +597,7 @@ fn an_unseen_prompt_gives_up_before_a_distant_target() {
     case.advances = 14000;
     let job = with_catches(&mut case, &[60]);
     case.setup.bites = vec![Bite::Hooked(16_000)];
-    assert_eq!(run_job(case, &job, |_| {}).0, Ok(()));
+    assert_eq!(play(case, &job, |_| {}).0, Ok(()));
 }
 
 // SPEC-LOCK：等咬钩、等目标帧和作废重开期间的任意时刻停止，都不再按键并已归中。
@@ -570,11 +609,13 @@ fn stopping_while_waiting_for_a_bite_releases_everything() {
         (Bite::Never, "continuous"),
         (Bite::Hooked(6000), "single_tv"),
     ] {
-        let play = |stop: Option<u64>| {
+        let until = |stop: Option<u64>| {
             let mut case = fishing(name);
             let job = with_catches(&mut case, &[60]);
             case.setup.bites = vec![bite];
-            let (result, device) = run_job(case, &job, |device| device.world.stop_at = stop);
+            let (result, device) = play(case, &job, |device| {
+                device.world.stop_at = stop.or(device.world.stop_at)
+            });
             if let Some(stop) = stop {
                 let reason = result.unwrap_err();
                 assert!(
@@ -589,13 +630,13 @@ fn stopping_while_waiting_for_a_bite_releases_everything() {
             device.world
         };
         // 先找出第一个正式轮的抛竿和下一键。连续模式一直作废，不会自己结束，停在几轮之后。
-        let whole = play(name.starts_with("continuous").then_some(400_000));
+        let whole = until(name.starts_with("continuous").then_some(400_000));
         let (cast, up, _, next) = casts(&whole)[1].clone();
         for stop in (cast..next + 200).step_by(197) {
-            play(Some(stop));
+            until(Some(stop));
         }
         for stop in [cast, cast + 1, up, up + 1, next, next + 1] {
-            play(Some(stop));
+            until(Some(stop));
         }
     }
 }
@@ -609,7 +650,7 @@ fn stopping_at_any_moment_releases_everything() {
             let mut case = fishing(name);
             let job = with_catches(&mut case, &[60]);
             let stop = 5000 + random.below(220_000);
-            let (result, device) = run_job(case, &job, |device| device.world.stop_at = Some(stop));
+            let (result, device) = play(case, &job, |device| device.world.stop_at = Some(stop));
             if let Err(reason) = &result {
                 assert!(reason.contains(STOPPED), "{name} {stop}：{reason}");
             }
@@ -627,7 +668,7 @@ fn the_bag_is_reached_from_any_menu_row() {
         let mut case = fishing("single_tv");
         let job = with_catches(&mut case, &[60]);
         case.setup.cursor = row;
-        let (result, device) = run_job(case, &job, |_| {});
+        let (result, device) = play(case, &job, |_| {});
         assert_eq!(result, Ok(()), "{row}");
         let rows = presses(&device.world);
         let y = rows.iter().position(|(_, key, _)| *key == "Y").unwrap();
@@ -643,12 +684,32 @@ fn the_bag_is_reached_from_any_menu_row() {
     }
 }
 
+// 打开背包途中有一键被吞，光标没到预期的行就超时停机，不接着按下一键。
+#[test]
+fn a_swallowed_key_on_the_way_to_the_bag_stops_the_run() {
+    let mut case = fishing("single_tv");
+    let job = with_catches(&mut case, &[60]);
+    let (_, usual) = play(clone(&case), &job, |_| {});
+    let rows = presses(&usual.world);
+    let y = rows.iter().position(|(_, key, _)| *key == "Y").unwrap();
+    // 抛竿之前依次是 X、两次 DOWN、A、RIGHT、两次 A 和六次 B。
+    for (index, key) in [(y - 13, "X"), (y - 12, "DOWN"), (y - 11, "DOWN")] {
+        assert_eq!(rows[index].1, key);
+        let mut case = clone(&case);
+        case.setup.swallowed = vec![index];
+        let (result, device) = play(case, &job, |_| {});
+        let error = result.unwrap_err();
+        assert!(error.contains("菜单光标未到"), "{key}：{error}");
+        assert_eq!(presses(&device.world).len(), index + 1, "{key}");
+    }
+}
+
 // H20：看不到电视首屏、退出后没有回到地图都要停下，不能接着抛竿。
 #[test]
 fn a_bag_tv_that_goes_wrong_stops_before_casting() {
     let mut case = fishing("single_tv");
     let job = with_catches(&mut case, &[60]);
-    let (_, usual) = run_job(clone(&case), &job, |_| {});
+    let (_, usual) = play(clone(&case), &job, |_| {});
     let rows = presses(&usual.world);
     let y = rows.iter().position(|(_, key, _)| *key == "Y").unwrap();
     // 吞掉打开电视的 A，再吞掉退出的全部 B。
@@ -658,7 +719,7 @@ fn a_bag_tv_that_goes_wrong_stops_before_casting() {
     ] {
         let mut case = clone(&case);
         case.setup.swallowed = swallowed;
-        let (result, device) = run_job(case, &job, |_| {});
+        let (result, device) = play(case, &job, |_| {});
         assert_eq!(result, Err(reason.into()));
         assert_eq!(presses(&device.world).last().unwrap().1, last);
     }
@@ -670,7 +731,7 @@ fn a_shiny_on_the_hook_stops_the_run() {
     let mut case = fishing("continuous");
     let job = with_catches(&mut case, &[60]);
     case.setup.encounters[0].ending = crate::game::Ending::SpriteShiny;
-    let (result, device) = run_job(case, &job, |_| {});
+    let (result, device) = play(case, &job, |_| {});
     assert_eq!(result, Ok(()));
     let (_, _, key, strike) = casts(&device.world).pop().unwrap();
     assert_eq!(key, "A");

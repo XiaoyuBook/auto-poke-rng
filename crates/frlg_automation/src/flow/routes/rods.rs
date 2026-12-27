@@ -163,7 +163,8 @@ impl Flow<'_> {
         let give_up = now + ms(BITE_MS);
         // AUT.1：错过目标时刻就不能再收竿，否则落点偏离时序，会把错误的偏差记进校正历史。
         let budget = target.min(give_up).saturating_sub(now).as_millis() as u64;
-        let bitten = self.see("bite", budget, |port| {
+        // 步骤名留空，不存调试截图：编码和写盘在期限核对之后，提示出现得晚时会把收竿拖过目标时刻。
+        let bitten = self.see("", budget, |port| {
             if port.score("钓鱼咬钩")? > 95 {
                 return Ok(Some(true));
             }

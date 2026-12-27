@@ -1032,7 +1032,8 @@ fn voided_rounds_never_push_out_the_recorded_ones() {
         case.setup.bites.push(Bite::Hooked(6000));
     }
     let plan = Plan::for_route(route, &summary).unwrap();
-    let world = play_plan(dir.path(), case, plan, Interrupt::None);
+    // 认不出咬钩时会一直作废，到这一刻强行停止，用例才会失败而不是卡住。
+    let world = play_plan(dir.path(), case, plan, Interrupt::Stop(20_000_000));
     let (_, end) = world.trace.last().unwrap();
     assert!(end.contains("连续三轮反查无解"), "{end}");
     let voids = world
@@ -1058,6 +1059,8 @@ fn voided_rounds_never_push_out_the_recorded_ones() {
         assert_eq!(count("Y"), 1, "{round}");
         assert_eq!(keys["result"]["round"], round);
         assert!(keys["timing"].is_object());
+        // 导出的脚本据此写明从哪个画面开始。
+        assert_eq!(keys["retried"], true);
     }
     assert_eq!(fs::read_dir(dir.path().join("rounds")).unwrap().count(), 2);
 }
