@@ -7,7 +7,7 @@ $manifest = Join-Path $root 'crates/Cargo.toml'
 $cargoArgs = @('--manifest-path', $manifest, '--locked', '--all-features')
 if ($Offline) { $cargoArgs += '--offline' }
 
-$generic = @('video_hub', 'audio_hub', 'controller_port', 'vision_ops', 'ecs_assets', 'table_and_logs', 'arbiter', 'ecs_runtime', 'notifier')
+$generic = @('video_hub', 'audio_hub', 'controller_port', 'vision_ops', 'ecs_assets', 'table_and_logs', 'arbiter', 'ecs_runtime', 'notifier', 'run_kit')
 $domain = @('bdsp_rng', 'bdsp_config_store', 'bdsp_actions', 'bdsp_automation', 'bdsp_ledger')
 $production = $generic + $domain
 # 火红叶绿领域模块与 BDSP 领域并列，只依赖通用底座，只由网关接入，不被 BDSP 模块依赖。
@@ -17,9 +17,10 @@ $gatewayProduction = @($production | Where-Object { $_ -ne 'audio_hub' })
 $expected = @{
     audio_hub = @('video_hub')
     ecs_runtime = @('ecs_assets')
+    run_kit = @('arbiter', 'controller_port', 'ecs_runtime', 'video_hub', 'vision_ops')
     bdsp_ledger = @('table_and_logs')
-    bdsp_actions = @('bdsp_rng', 'vision_ops', 'video_hub', 'controller_port', 'ecs_runtime')
-    bdsp_automation = @('bdsp_actions', 'bdsp_rng', 'bdsp_config_store', 'bdsp_ledger', 'ecs_runtime', 'arbiter')
+    bdsp_actions = @('bdsp_rng', 'vision_ops', 'video_hub', 'controller_port', 'run_kit')
+    bdsp_automation = @('bdsp_actions', 'bdsp_rng', 'bdsp_config_store', 'bdsp_ledger', 'ecs_runtime', 'arbiter', 'run_kit')
     bdsp_core_gateway = $gatewayProduction + $frlgDomain
     frlg_automation = @('frlg_rng')
     core_scenarios = $gatewayProduction + 'bdsp_core_gateway'
@@ -32,7 +33,7 @@ $metadata = ($json -join "`n") | ConvertFrom-Json
 $members = @($metadata.packages | Where-Object { $_.id -in $metadata.workspace_members })
 $expectedMembers = $production + @('bdsp_core_gateway', 'core_scenarios') + $frlgDomain
 if ((@($members.name | Sort-Object) -join ',') -ne (($expectedMembers | Sort-Object) -join ',')) {
-    throw 'The Rust workspace must contain the 18 architecture members.'
+    throw 'The Rust workspace must contain the 19 architecture members.'
 }
 foreach ($member in $members) {
     $local = @($member.dependencies | Where-Object { $_.path } | ForEach-Object name | Sort-Object -Unique)
@@ -132,4 +133,4 @@ $noOcrArgs = @('check', '--manifest-path', $manifest, '--locked', '-p', 'vision_
 if ($Offline) { $noOcrArgs += '--offline' }
 & cargo @noOcrArgs
 if ($LASTEXITCODE -ne 0) { throw 'vision_ops does not compile without the ocr feature.' }
-Write-Host 'Architecture OK (18 workspace members, 9 generic crates, approved Cargo topology, no GUI dependencies, forbidden vocabulary, or FRLG runtime scripts).'
+Write-Host 'Architecture OK (19 workspace members, 10 generic crates, approved Cargo topology, no GUI dependencies, forbidden vocabulary, or FRLG runtime scripts).'

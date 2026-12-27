@@ -9,7 +9,7 @@ use vision_ops::{
     pixel::{Connectivity, GrayImage, Rect, connected_components},
 };
 
-use crate::timing::{ActionContext, ActionError, FrameCursor, frame_image};
+use run_kit::timing::{ActionContext, ActionError, FrameCursor, frame_image};
 
 /// 相邻确认帧之间的最短采集间隔，单位毫秒。
 pub const ZOOM_CONFIRM_MS: u64 = 100;
