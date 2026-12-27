@@ -68,7 +68,7 @@ if ($matchesFound) {
 }
 
 # 火红叶绿运行时不编译也不执行任何脚本（见 docs/decisions/2026-12-26-frlg-no-runtime-scripts.md）。
-# 仅给将来 P11「导出复现脚本」保留写明位置的导出模块例外，其余火叶源码与测试一律禁止脚本编译、加载和执行。
+# 仅「导出复现脚本」模块例外：它只生成脚本，不读回来当输入，其余火叶源码与测试一律禁止脚本编译、加载和执行。
 $frlgScriptExportAllowlist = @(
     'crates/frlg_automation/src/export_script.rs',
     'crates/bdsp_core_gateway/src/frlg/export_script.rs'

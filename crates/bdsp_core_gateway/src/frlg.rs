@@ -4,6 +4,7 @@
 
 mod clock;
 mod diagnostics;
+mod export_script;
 mod images;
 mod init;
 mod native;
@@ -790,6 +791,8 @@ impl CoreGateway {
                     .map_err(|reason| GatewayError::coded("DIAGNOSTICS_FAILED", reason))?;
                 Ok(json!({"file": file}))
             }
+            "frlg.runs" => self.frlg_history(),
+            "frlg.exportScript" => self.export_frlg_script(decode(payload)?),
             "frlg.run" => {
                 // FR-75：页面卸载后失败也必须能从运行日志定位。
                 check_command_shape(&payload)
@@ -1198,6 +1201,7 @@ mod tests {
 
     use super::*;
     mod lifecycle;
+    mod replay;
     use crate::GatewayOptions;
     use std::time::Duration;
 

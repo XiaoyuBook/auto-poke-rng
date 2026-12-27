@@ -411,12 +411,13 @@ impl CoreGateway {
             .map(|e| e.message);
         let release = pad.release_after_run(true, true);
         drop(pad);
-        run.receipt
-            .settle(release.as_ref().map(|_| ()).map_err(|e| e.message.clone()));
+        let released = release.as_ref().map(|_| ()).map_err(|e| e.message.clone());
+        run.receipt.settle(released.clone());
         if let Err(fault) = release {
             let reason = error.map_or_else(String::new, |reason| format!("{reason}，"));
             error = Some(format!("{reason}归中失败：{}", fault.message));
         }
+        gate.close_round(self, error.as_deref(), completed, released);
         let mut state = ScriptRunState::default();
         let (status, code, title, detail) = if let Some(message) = error {
             gate.archive_failure(self, &message);
