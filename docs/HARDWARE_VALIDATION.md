@@ -210,9 +210,9 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 
 **2026-12-10 玩家反馈。** 运行自动定点（如红圣菇艾姆利多）产生搜索快照后，无论任务仍在运行还是已停止，点击侧栏「轮次记录」整个窗口立即黑屏（仅剩深色背景，界面全部消失）。
 
-**根因与最小反例。** 网关推送与缓存 `WorkflowEvent::SearchSnapshotPublished` 时（[`on_event`](../crates/bdsp_core_gateway/src/automation.rs#L1497)）仅写入顶层 `seed0` / `seed1`，未写入 `SearchSnapshot` 契约要求的嵌套 `seed: { seed0, seed1 }` 对象；「轮次记录」页（[Records.tsx](../frontend/src/pages/Records.tsx#L432)）渲染快照时直接访问 `snapshot.seed.seed0`，抛出未捕获 `TypeError: Cannot read properties of undefined (reading 'seed0')` 导致整棵 React 树卸载。
+**根因与最小反例。** 网关推送与缓存 `WorkflowEvent::SearchSnapshotPublished` 时（[`on_event`](../crates/bdsp_core_gateway/src/automation.rs#L1512)）仅写入顶层 `seed0` / `seed1`，未写入 `SearchSnapshot` 契约要求的嵌套 `seed: { seed0, seed1 }` 对象；「轮次记录」页（[Records.tsx](../frontend/src/pages/Records.tsx#L432)）渲染快照时直接访问 `snapshot.seed.seed0`，抛出未捕获 `TypeError: Cannot read properties of undefined (reading 'seed0')` 导致整棵 React 树卸载。
 
-**2026-12-10 代码修复与离线回归（待实机复测）。** 网关发布并缓存搜索快照时补齐规范化大写的 `seed: { seed0, seed1 }` 与 `searchId`（同时保留顶层 `seed0`/`seed1` 兼容既有消费者），前端「轮次记录」同步兼容嵌套 `seed` 与顶层/缺省回退；修复前属性测试在后端快照断言与前端 `Records.tsx:350` 均精确复现崩溃，修复后离线回归全部通过（[`search_snapshot_wire_and_records_snapshots_always_include_seed_object`](../crates/bdsp_core_gateway/src/automation.rs#L2041)、[`轮次记录在 $outcome / 快照形态 $shape 下安全渲染不崩溃`](../frontend/src/pages/wave3-tools.test.ts#L1694)），**待实机复测**。
+**2026-12-10 代码修复与离线回归（待实机复测）。** 网关发布并缓存搜索快照时补齐规范化大写的 `seed: { seed0, seed1 }` 与 `searchId`（同时保留顶层 `seed0`/`seed1` 兼容既有消费者），前端「轮次记录」同步兼容嵌套 `seed` 与顶层/缺省回退；修复前属性测试在后端快照断言与前端 `Records.tsx:350` 均精确复现崩溃，修复后离线回归全部通过（[`search_snapshot_wire_and_records_snapshots_always_include_seed_object`](../crates/bdsp_core_gateway/src/automation.rs#L2068)、[`轮次记录在 $outcome / 快照形态 $shape 下安全渲染不崩溃`](../frontend/src/pages/wave3-tools.test.ts#L1694)），**待实机复测**。
 
 ## 2026-12-13 第三轮候选复测安排
 
