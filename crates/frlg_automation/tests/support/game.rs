@@ -179,6 +179,8 @@ pub struct Setup {
     pub plate: bool,
     /// 画面持续浮动（如冲浪），永远站不稳。
     pub afloat: bool,
+    /// 浮动时每个明暗档停留的毫秒数，共四档。超过 1 秒时能短暂站稳，学得到参照，但之后不一定相符。
+    pub wave_ms: u64,
     /// 退出电视后停留的画面，正常为地图。
     pub after_tv: Scene,
     /// 抓捕结束后停留的画面，正常为地图。
@@ -322,8 +324,7 @@ impl Game {
         };
         let mut cells = *map_luma(place).cells();
         if self.setup.afloat {
-            // 每 100 ms 整屏明暗起伏一次。
-            let wave = (at / 100 % 4) as u8 * 12;
+            let wave = (at / self.setup.wave_ms % 4) as u8 * 12;
             cells.iter_mut().for_each(|cell| *cell += wave);
         }
         let mut fill = |cols: std::ops::Range<usize>, rows: std::ops::Range<usize>| {
@@ -685,6 +686,7 @@ pub fn cases() -> Vec<Case> {
             walk_ms: 400,
             plate: false,
             afloat: false,
+            wave_ms: 100,
             after_tv: Scene::Map,
             after_catch: Scene::Map,
             swallowed: Vec::new(),

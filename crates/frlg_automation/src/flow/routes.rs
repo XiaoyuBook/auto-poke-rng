@@ -7,6 +7,7 @@ use crate::project::{PlanSummary, RunOptions};
 use frlg_rng::{data, pokemon::EncounterType};
 
 mod grass;
+mod surf;
 
 /// 一条路线。列入表里不代表能运行，见 [`Route::blocked`]。
 #[derive(Clone, Copy)]
@@ -79,6 +80,8 @@ impl PartySlot {
 pub enum Need {
     /// 存档时站在实测站位。
     Standing(&'static str),
+    /// 存档时已经在水面上，流程不会自己上水。
+    OnWater,
     FreePartySlot,
     SweetScentLead,
     MasterBallFirst,
@@ -93,6 +96,7 @@ impl Need {
     pub fn describe(self) -> String {
         match self {
             Self::Standing(place) => format!("在{place}的实测站位存档"),
+            Self::OnWater => "先冲浪到水面上再存档".into(),
             Self::FreePartySlot => "队伍至少留一个空位".into(),
             Self::SweetScentLead => "队首带甜甜香气".into(),
             Self::MasterBallFirst => "球袋首位放大师球".into(),
@@ -105,7 +109,7 @@ impl Need {
 }
 
 /// 各批目标的路线，每个子模块一张表。
-const GROUPS: &[&[Route]] = &[grass::ROUTES];
+const GROUPS: &[&[Route]] = &[grass::ROUTES, surf::ROUTES];
 
 /// 路线表，由各批目标依次相接。
 pub static ROUTES: &[Route] = &join::<{ count(GROUPS) }>(GROUPS);

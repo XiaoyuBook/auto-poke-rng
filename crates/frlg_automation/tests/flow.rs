@@ -8,6 +8,8 @@ mod device;
 mod game;
 #[path = "flow/grass.rs"]
 mod grass;
+#[path = "flow/surf.rs"]
+mod surf;
 
 use device::{STOPPED, Virtual, run, run_job, summary};
 use frlg_automation::{
@@ -258,11 +260,18 @@ fn approach_and_ball_match_the_script_reference() {
     }
 }
 
-/// 跑完一轮并与 `wild_grass` 的一份对照数据比较，返回全部记录。场景须能正常结束。
+/// 跑完一轮并与该遭遇方式的一份对照数据比较，返回全部记录。场景须能正常结束。
 fn matches_the_script(case: Case, job: &frlg_automation::flow::Job, tv: &str) -> World {
     let name = case.name;
+    let file = match job.plan.route().target {
+        Target::Wild {
+            category: "Surfing",
+            ..
+        } => "wild_surf",
+        _ => "wild_grass",
+    };
     let reference = |round: &str| {
-        let text = fixture(&format!("flow/wild_grass.fr.{round}.{tv}.json"));
+        let text = fixture(&format!("flow/{file}.fr.{round}.{tv}.json"));
         let value: Value = serde_json::from_str(&text).unwrap();
         let rows: Vec<_> = value["events"]
             .as_array()
@@ -664,13 +673,17 @@ fn only_routes_in_the_table_get_a_plan() {
                     plan.method = method.into();
                     plan.category = category.into();
                     plan.location = location;
-                    let listed = game == "fr_nx2" && method != "Static 1" && category == "Grass";
-                    let expected = listed && plan.location == "Cerulean Cave 1F";
-                    // 普通草丛的其他地点已在表里，站位还没有实机确认。
+                    let listed = game == "fr_nx2"
+                        && method != "Static 1"
+                        && ["Grass", "Surfing"].contains(&category);
+                    let expected =
+                        listed && category == "Grass" && plan.location == "Cerulean Cave 1F";
+                    // 普通草丛的其他地点和全部冲浪地点已在表里，站位还没有实机确认。
                     let waiting = listed
                         && !expected
                         && !plan.location.starts_with("Safari Zone")
-                        && !plan.location.contains("Tanoby Ruins");
+                        // 未知图腾石室只有草丛，遗迹外的水面是普通冲浪地点。
+                        && (category == "Surfing" || !plan.location.contains("Tanoby Ruins"));
                     let mut options = RunOptions::default();
                     for gift in [false, true] {
                         options.mystery_gift_enabled = gift;

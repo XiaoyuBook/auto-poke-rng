@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FrlgPlan } from '../contract/types';
 import frlgData from '../../../crates/frlg_rng/src/data.rs?raw';
-import { frlgNatureZh, runBlocker, runChecks, type RunCheckInput } from './Frlg';
+import { frlgNatureZh, restoredRequest, runBlocker, runChecks, type RunCheckInput } from './Frlg';
 
 const plan = {
   planId: 1,
@@ -68,4 +68,20 @@ describe('火红叶绿中文名称', () => {
   it('数量对不上时不猜测顺序，保留英文名', () => {
     expect(frlgNatureZh(rustNatures.slice(1))).toEqual({});
   });
+});
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+// #37、#38：样例的资格结论与桌面路线表一致，冲浪和其他草丛都等实机确认站位。
+it.each([
+  ['Grass', 'Cerulean Cave 1F', null], ['Grass', 'Route 1', '待实机确认站位'], ['Surfing', 'Cerulean Cave 1F', '待实机确认站位'],
+])('样例资格检查：%s %s', async (category, location, reason) => {
+  // 测试环境没有样例帧，走图片加载失败的就绪路径。
+  vi.stubGlobal('Image', class {
+    onerror?: () => void;
+    set src(_url: string) { this.onerror?.(); }
+  });
+  const { SampleBackend } = await import('../sample/backend');
+  const request = restoredRequest({ game: 'fr_nx2', category, location }, []);
+  expect(await new SampleBackend().request('frlg.eligibility', { request })).toEqual({ canRun: !reason, reason });
 });

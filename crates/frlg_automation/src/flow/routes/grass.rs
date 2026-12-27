@@ -124,7 +124,7 @@ pub(super) const ROUTES: &[Route] = &[
 ];
 
 // 菜单选 POKéMON，打开队首的招式菜单，停在甜甜香气的确认上。
-fn sweet_scent(flow: &mut Flow<'_>) -> Result<(), String> {
+pub(super) fn sweet_scent(flow: &mut Flow<'_>) -> Result<(), String> {
     flow.select_menu(0, 1)?;
     flow.tap(Key::A, 1500)?;
     flow.tap(Key::A, 1000)?;
