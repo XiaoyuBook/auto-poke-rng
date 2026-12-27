@@ -1085,7 +1085,7 @@ export class SampleBackend implements Backend {
         if (id !== this.frlgReplay) throw Object.assign(new Error('已停止，本次运行未启动。'), { code: 'STOPPED' });
         this.claimScript('火红叶绿', '', false);
         this.replayFrlg(sampleFrlgRun(p.continuousCalibration ? 'continuous' : p.verifyCalibration ? 'verify' : 'single', sampleFrlgOptions().species.indexOf(p.request.pokemon), p.request.pokemon), id);
-        return r({ project: 'frlg/native-runs/样例', plan: null, seedMode: 2 });
+        return r({ runId: String(id), project: 'frlg/native-runs/样例', plan: null, seedMode: 2 });
       }
       case 'app.rendererReady': return r(undefined);
       case 'transfer.cancel':

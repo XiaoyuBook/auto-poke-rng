@@ -1,12 +1,13 @@
 //! 火红叶绿：自动方案与纯代码原生流程。
 //!
-//! 原生校准复用交互工具槽，初始化、识图与设备保护共用同一次运行的停止凭据与控制器租约。
+//! 运行占用自动运行槽，初始化、识图与设备保护共用同一次运行的令牌与控制器租约。
 
 mod clock;
 mod diagnostics;
 mod images;
 mod init;
-pub(crate) mod native;
+mod native;
+mod run;
 #[cfg(test)]
 mod sim;
 mod startup;
@@ -75,6 +76,9 @@ pub(crate) struct FrlgState {
     /// 测试用：`fresh_frame` 完成 `hub.latest` 物化之后、期限检查之前按实例触发一次（FR-86 / R.4）。
     #[cfg(test)]
     pub(crate) fresh_frame_hook: Mutex<Option<PreparedHook>>,
+    /// 测试用：发布流程终态的前一刻在运行线程上触发，核对登记尚未对外交还。
+    #[cfg(test)]
+    pub(crate) finish_hook: Mutex<Option<PreparedHook>>,
     /// 测试用：代替原生校准的整轮流程，直接在运行线程上驱动发键与收尾（FR-18、FR-40）。
     #[cfg(test)]
     cycle_hook: Mutex<Option<CycleHook>>,
@@ -203,6 +207,23 @@ pub(crate) struct RunGate<'a> {
     host_stop: Option<&'a dyn Fn() -> bool>,
     interrupted: std::cell::Cell<bool>,
     trace: Option<diagnostics::Trace>,
+    outcome: Outcome,
+}
+
+/// 流程写下的最近一句状态，正常结束时说明停在哪里（出闪、已对齐或无需调整）。
+#[derive(Default)]
+struct Outcome {
+    text: std::cell::RefCell<Option<String>>,
+    /// 本轮结果已写盘。其后只有“结果已写入”之类的收尾说明，不能盖掉结论。
+    settled: std::cell::Cell<bool>,
+}
+
+impl Outcome {
+    fn note(&self, text: &str) {
+        if !self.settled.get() {
+            self.text.replace(Some(text.to_owned()));
+        }
+    }
 }
 
 impl<'a> RunGate<'a> {
@@ -216,6 +237,7 @@ impl<'a> RunGate<'a> {
             host_stop: None,
             interrupted: std::cell::Cell::new(false),
             trace: None,
+            outcome: Outcome::default(),
         }
     }
 
@@ -933,7 +955,7 @@ impl CoreGateway {
 
     fn run_calibration(
         &self,
-        ticket: crate::script::FrlgTicket<'_>,
+        run: run::PreparingRun<'_>,
         prepared: PreparedPlan,
         mode: native::Mode,
     ) -> Result<Value, GatewayError> {
@@ -941,9 +963,10 @@ impl CoreGateway {
         if let Some(hook) = self.frlg.read_package_hook.lock().unwrap().take() {
             hook(self);
         }
-        ticket.check_alive()?;
+        let run_id = run.run_number().to_string();
+        run.check_alive()?;
         let trial = native::prepare(&prepared)?;
-        ticket.check()?;
+        run.check()?;
         let plan = prepared.plan.to_json().map_err(plan_error)?;
         let runs = self.frlg_dir().join("native-runs");
         let out = create_run_dir(&runs).map_err(GatewayError::from_error)?;
@@ -952,13 +975,13 @@ impl CoreGateway {
             ecs_assets::atomic_write_bytes(out.join("plan.json"), &bytes)
                 .map_err(GatewayError::from_error)?;
             let (job, hooks) = trial.bind(&out, mode);
-            ticket.check()?;
+            run.check()?;
             #[cfg(test)]
             if let Some(hook) = self.frlg.prepared_hook.lock().unwrap().take() {
                 hook(self);
             }
-            ticket.check()?;
-            self.start_calibration(job, hooks, ticket)
+            run.check()?;
+            run.start(job, hooks)
         })();
         if let Err(error) = started {
             let _ = fs::remove_dir_all(&out);
@@ -976,7 +999,7 @@ impl CoreGateway {
             ),
         );
         Ok(
-            json!({"project":out.display().to_string(),"plan":plan,"seedMode":prepared.summary.seed_mode}),
+            json!({"runId":run_id,"project":out.display().to_string(),"plan":plan,"seedMode":prepared.summary.seed_mode}),
         )
     }
 
@@ -994,9 +1017,9 @@ impl CoreGateway {
     fn frlg_run(&self, command: RunCommand) -> Result<Value, GatewayError> {
         // FR-46、AUT.1、AUT.2：受理即流程开始，在准备之前登记可取消请求与
         // 请求时的设备代，并预留手柄直到交接或撤销。
-        let ticket = self.begin_frlg_prepare()?;
+        let run = self.admit_frlg()?;
         let prepared = self.prepare_plan(&command)?;
-        ticket.check_alive()?;
+        run.check_alive()?;
         let mode = if command.continuous_calibration {
             native::Mode::Continuous
         } else if command.verify_calibration {
@@ -1004,7 +1027,7 @@ impl CoreGateway {
         } else {
             native::Mode::Single
         };
-        self.run_calibration(ticket, prepared, mode)
+        self.run_calibration(run, prepared, mode)
     }
 
     pub(crate) fn publish_frlg_warning(&self, text: String) {
@@ -1174,6 +1197,7 @@ mod tests {
     }
 
     use super::*;
+    mod lifecycle;
     use crate::GatewayOptions;
     use std::time::Duration;
 
@@ -1257,7 +1281,7 @@ mod tests {
         }
 
         fn start_native(&self, init: init::Initialization) -> Result<(), GatewayError> {
-            let ticket = self.gateway.begin_frlg_run()?;
+            let ticket = self.gateway.admit_checked()?;
             self.gateway.start_calibration(
                 native::blocked_launch(&self.dir),
                 FrlgRunHooks {
@@ -1370,7 +1394,7 @@ mod tests {
         fn secret_cipher(&self) -> Arc<dyn notifier::SecretCipher> {
             self.inner.secret_cipher()
         }
-        fn frlg_stop_requested(&self, run: u64) -> bool {
+        fn stop_requested(&self, run: u64) -> bool {
             let mut probe = self.probe.lock().unwrap();
             probe.as_mut().is_some_and(|probe| probe(run))
         }
@@ -1528,7 +1552,7 @@ mod tests {
     /// 在调用线程上执行一次玩家操作或设备故障。
     fn inject(gateway: &CoreGateway, fault: &str) {
         let payload = match fault {
-            "emergency_stop" => return gateway.emergency_stop(),
+            "emergency_stop" => return gateway.press_esc(),
             RESIZE => {
                 let meta = gateway.frames.latest_meta(gateway.frames.generation());
                 let seq = meta.unwrap().frame_seq + 1000;
@@ -1596,18 +1620,43 @@ mod tests {
         }
     }
 
+    /// 本流程的测试入口。`admit_checked` 相当于瞬间完成的 `frlg.run` 准备阶段（FR-16、FR-27），
+    /// `press_esc` 与宿主键盘相同，按当前运行编号停止（FR-15、FR-63）。
+    impl CoreGateway {
+        fn admit_checked(&self) -> Result<run::PreparingRun<'_>, GatewayError> {
+            let run = self.admit_frlg()?;
+            run.check()?;
+            Ok(run)
+        }
+
+        fn start_calibration(
+            &self,
+            job: native::Calibration,
+            hooks: FrlgRunHooks,
+            run: run::PreparingRun<'_>,
+        ) -> Result<(), GatewayError> {
+            run.start(job, hooks)
+        }
+
+        fn press_esc(&self) {
+            if let Some(run) = self.stoppable_run() {
+                self.stop_run(run);
+            }
+        }
+    }
+
     #[test]
     fn stop_during_first_subscription_is_registered() {
         let rig = Rig::new("subscribe-stop", Some(None));
         // SPEC-LOCK: 重连握手成功后会补发一帧归中，后续被拒绝的准备与启动不得再新增串口写入。
         let writes = serial_writes(&rig);
         *rig.gateway.frlg.subscribe_hook.lock().unwrap() = Some(Box::new(|gateway| {
-            gateway.stop_frlg_current();
+            gateway.stop_current_run();
         }));
-        assert!(rig.gateway.begin_frlg_run().is_err(), "订阅期间的停止丢失");
+        assert!(rig.gateway.admit_checked().is_err(), "订阅期间的停止丢失");
         assert_eq!(serial_writes(&rig), writes);
         assert_eq!(rig.presses(), 0);
-        assert!(rig.gateway.stoppable_frlg_run().is_none());
+        assert!(rig.gateway.stoppable_run().is_none());
     }
 
     #[test]
@@ -1628,13 +1677,13 @@ mod tests {
                     assert!(
                         slow.wait_until_entered(std::time::Instant::now() + Duration::from_secs(5))
                     );
-                    rig.gateway.stop_frlg_current();
+                    rig.gateway.stop_current_run();
                     slow.release();
                     pending.join().unwrap()
                 })
             } else {
                 *rig.gateway.frlg.resubscribe_hook.lock().unwrap() =
-                    Some(Box::new(|gateway| gateway.stop_frlg_current()));
+                    Some(Box::new(|gateway| gateway.stop_current_run()));
                 rig.start_native(init::unknown_screen_fixture(&rig.dir))
             };
             assert_eq!(
@@ -1647,7 +1696,7 @@ mod tests {
                     .iter()
                     .all(|report| *report == controller_port::SwitchReport::NEUTRAL)
             );
-            assert!(rig.gateway.stoppable_frlg_run().is_none());
+            assert!(rig.gateway.stoppable_run().is_none());
             assert!(!rig.gateway.controller.output().lease_active);
         }
     }
@@ -1690,7 +1739,7 @@ mod tests {
             "返回订阅错误时资源仍被占用"
         );
         publish_screen(&rig.gateway, 1, 1920, 1080);
-        let _retry = rig.gateway.begin_frlg_run().unwrap();
+        let _retry = rig.gateway.admit_checked().unwrap();
     }
 
     #[test]
@@ -1722,7 +1771,7 @@ mod tests {
     fn transient_size_during_preparation_cannot_be_cleared_by_next_frame() {
         let rig = Rig::new("init-size", None);
         publish_screen(&rig.gateway, 1, 1920, 1080);
-        let ticket = rig.gateway.begin_frlg_run().unwrap();
+        let ticket = rig.gateway.admit_checked().unwrap();
         publish_screen(&rig.gateway, 2, 1280, 720);
         publish_screen(&rig.gateway, 3, 1920, 1080);
         assert!(ticket.check().unwrap_err().to_string().contains("1280×720"));
@@ -1766,7 +1815,7 @@ mod tests {
             let rig = Rig::new("native-stop-png", Some(None));
             if stop {
                 *rig.gateway.frlg.init_failure_hook.lock().unwrap() = Some(Box::new(|gateway| {
-                    gateway.stop_frlg_current();
+                    gateway.stop_current_run();
                 }));
             }
             let mut init = init::unknown_screen_fixture(&rig.dir);
@@ -1774,7 +1823,7 @@ mod tests {
             let run = FrlgRunHooks {
                 initialization: init,
             };
-            let ticket = rig.gateway.begin_frlg_run().unwrap();
+            let ticket = rig.gateway.admit_checked().unwrap();
             rig.gateway
                 .start_calibration(native::blocked_launch(&rig.dir), run, ticket)
                 .unwrap();
@@ -1820,7 +1869,7 @@ mod tests {
     fn stop_while_saving_initialization_failure_preserves_error() {
         let rig = Rig::new("init-stop-png", Some(None));
         *rig.gateway.frlg.init_failure_hook.lock().unwrap() = Some(Box::new(|gateway| {
-            gateway.stop_frlg_current();
+            gateway.stop_current_run();
         }));
         rig.start_native(init::unknown_screen_fixture(&rig.dir))
             .unwrap();
@@ -1849,7 +1898,7 @@ mod tests {
             .unwrap();
         ready.recv_timeout(Duration::from_secs(5)).unwrap();
         let deadline = std::time::Instant::now() + Duration::from_secs(2);
-        rig.gateway.stop_frlg_current();
+        rig.gateway.stop_current_run();
         assert!(drained.recv_timeout(Duration::from_secs(2)).unwrap());
         rig.wait_idle();
         assert_eq!(rig.presses(), 0);
@@ -1976,7 +2025,11 @@ mod tests {
         assert_eq!(serial_writes(&rig), writes);
 
         // 零外部脚本包、零导入快照下直接启动并停止原生单轮 / 复测一次 / 连续三种模式。
-        for option in [None, Some("verifyCalibration"), Some("continuousCalibration")] {
+        for option in [
+            None,
+            Some("verifyCalibration"),
+            Some("continuousCalibration"),
+        ] {
             let mut trial = command.clone();
             if let Some(key) = option {
                 trial[key] = json!(true);
@@ -2286,7 +2339,7 @@ mod tests {
     #[test]
     fn fr27_preparation_excludes_other_tools_and_esc_cancels_without_serial_writes() {
         let rig = Rig::new("fr27-mutex", Some(None));
-        let ticket = rig.gateway.begin_frlg_run().unwrap();
+        let ticket = rig.gateway.admit_checked().unwrap();
         assert!(
             rig.gateway.controller.output().input_locked(),
             "Esc 依赖的锁定"
@@ -2314,9 +2367,9 @@ mod tests {
                 .request("scripts.record", json!({"action": "start"}))
                 .is_err()
         );
-        assert!(rig.gateway.begin_frlg_run().is_err(), "同时只能准备一次");
-        // 宿主 Esc 走 emergency_stop。
-        rig.gateway.emergency_stop();
+        assert!(rig.gateway.admit_checked().is_err(), "同时只能准备一次");
+        // 宿主 Esc 按当前运行编号停止。
+        rig.gateway.press_esc();
         let writes = serial_writes(&rig);
         let error = rig
             .gateway
@@ -2348,7 +2401,7 @@ mod tests {
             "shutdown",
         ] {
             let rig = Rig::new("fr27-gen", Some(None));
-            let ticket = rig.gateway.begin_frlg_run().unwrap();
+            let ticket = rig.gateway.admit_checked().unwrap();
             let shutdown = if command == "shutdown" {
                 let gateway = rig.gateway.clone();
                 let handle = std::thread::spawn(move || gateway.shutdown_drain());
@@ -2389,7 +2442,7 @@ mod tests {
         }
         // 连接代不同但未经取消（例如重连事件尚未传到）时，复核本身也拒绝。
         let rig = Rig::new("fr27-check", Some(None));
-        let mut ticket = rig.gateway.begin_frlg_run().unwrap();
+        let mut ticket = rig.gateway.admit_checked().unwrap();
         ticket.controller_generation += 1;
         let error = rig
             .gateway
@@ -2421,7 +2474,10 @@ mod tests {
         rig.gateway
             .request("devices.disconnectEasyCon", json!({}))
             .unwrap();
-        let error = rig.gateway.request("frlg.run", low_adv.clone()).unwrap_err();
+        let error = rig
+            .gateway
+            .request("frlg.run", low_adv.clone())
+            .unwrap_err();
         assert!(error.to_string().contains("请先连接伊机控"), "{error:?}");
         assert_eq!(rig.gateway.frlg_busy(), None);
         // 2. 已连接：准备期间手柄已被预留；准备失败后预留随凭据撤销。
@@ -2500,12 +2556,8 @@ mod tests {
             })
         };
         let gate = RunGate::new(&cancel, &guard);
-        let observer = startup::StartupObserver::new(
-            hub,
-            rig.gateway.clock.as_ref(),
-            video_generation,
-            &gate,
-        );
+        let observer =
+            startup::StartupObserver::new(hub, rig.gateway.clock.as_ref(), video_generation, &gate);
         let error = observer
             .observe_startup(startup::Signal::Title, 500)
             .unwrap_err();
@@ -2561,7 +2613,7 @@ mod tests {
         assert_eq!(eligibility["canRun"], true, "{eligibility}");
     }
 
-    /// FR-15：宿主紧停（与 Esc 同一入口 `emergency_stop`）取消发起时的火红叶绿原生运行：
+    /// FR-15：宿主 Esc（按运行编号停止）取消发起时的火红叶绿原生运行：
     /// 阻塞识图后不再发键；准备中的请求不再启动；运行中立即停机归中。
     /// 旧会话的停止不影响随后的新运行。
     #[test]
@@ -2578,7 +2630,7 @@ mod tests {
         }));
         stage.start();
         seen_rx.recv_timeout(Duration::from_secs(10)).unwrap();
-        rig.gateway.emergency_stop();
+        rig.gateway.press_esc();
         go_tx.send(()).unwrap();
         let state = rig.wait_idle();
         assert_eq!(state["status"], "idle", "{state}");
@@ -2589,8 +2641,8 @@ mod tests {
 
         // 2. 准备中：紧停之后交接被拒绝，零按键；准备登记撤销后可以重新开始。
         let rig = Rig::new("esc-prepare", Some(None));
-        let ticket = rig.gateway.begin_frlg_run().unwrap();
-        rig.gateway.emergency_stop();
+        let ticket = rig.gateway.admit_checked().unwrap();
+        rig.gateway.press_esc();
         let error = rig
             .gateway
             .start_calibration(
@@ -2644,7 +2696,10 @@ mod tests {
                     gateway.request(command, payload).unwrap();
                     *seen.lock().unwrap() = true;
                 }));
-            let error = rig.gateway.request("frlg.run", rig.native_cmd()).unwrap_err();
+            let error = rig
+                .gateway
+                .request("frlg.run", rig.native_cmd())
+                .unwrap_err();
             assert!(*observed.lock().unwrap(), "{command}");
             assert_eq!(
                 serde_json::to_value(&error).unwrap()["code"],
@@ -2726,7 +2781,7 @@ mod tests {
                         );
                     }
                     match action {
-                        "emergency_stop" => gateway.emergency_stop(),
+                        "emergency_stop" => gateway.press_esc(),
                         "devices.reconnectVideo" => {
                             gateway
                                 .request(
@@ -2751,7 +2806,10 @@ mod tests {
                     "takeover" => *rig.gateway.frlg.takeover_hook.lock().unwrap() = Some(hook),
                     _ => *rig.gateway.frlg.prepared_hook.lock().unwrap() = Some(hook),
                 }
-                let error = rig.gateway.request("frlg.run", rig.native_cmd()).unwrap_err();
+                let error = rig
+                    .gateway
+                    .request("frlg.run", rig.native_cmd())
+                    .unwrap_err();
                 assert!(*seen.lock().unwrap(), "{stage}/{action}");
                 assert_eq!(
                     serde_json::to_value(&error).unwrap()["code"],
@@ -2875,7 +2933,8 @@ mod tests {
             Value::Null,
         ];
         for bad in invalid {
-            let error = save(json!({"saves": bad.clone(), "options": {"recordShinyVideo": false}})).unwrap_err();
+            let error = save(json!({"saves": bad.clone(), "options": {"recordShinyVideo": false}}))
+                .unwrap_err();
             assert_eq!(error.code.as_deref(), Some("INVALID_PAYLOAD"), "{bad}");
             let after = rig.gateway.request("frlg.settings", json!({})).unwrap();
             assert_eq!(
@@ -3077,7 +3136,7 @@ mod tests {
             fn secret_cipher(&self) -> Arc<dyn notifier::SecretCipher> {
                 self.inner.secret_cipher()
             }
-            fn frlg_stop_requested(&self, run: u64) -> bool {
+            fn stop_requested(&self, run: u64) -> bool {
                 run != 0 && self.stop_run.load(Ordering::Acquire) == run
             }
         }
@@ -3097,21 +3156,21 @@ mod tests {
         let captured_run1 = Arc::new(AtomicU64::new(0));
         let cap1 = Arc::clone(&captured_run1);
         *rig.gateway.frlg.read_package_hook.lock().unwrap() = Some(Box::new(move |gw| {
-            let run = gw.stoppable_frlg_run().expect("准备期应暴露运行编号");
+            let run = gw.stoppable_run().expect("准备期应暴露运行编号");
             cap1.store(run, Ordering::Release);
             slot_a.store(run, Ordering::Release);
-            gw.stop_frlg_run(run);
+            gw.stop_run(run);
         }));
         let err = rig.gateway.request("frlg.run", cmd.clone()).unwrap_err();
         assert_eq!(serde_json::to_value(&err).unwrap()["code"], "STOPPED");
         assert_eq!(rig.presses(), 0);
-        assert!(rig.gateway.stoppable_frlg_run().is_none());
+        assert!(rig.gateway.stoppable_run().is_none());
 
         // 2. 交错 B：手柄已预留、交接前分发尚未出队，仅宿主原子槽已置位本次运行 -> STOPPED、零按键。
         let slot_b = Arc::clone(&stop_run);
         let cap1_check = Arc::clone(&captured_run1);
         *rig.gateway.frlg.prepared_hook.lock().unwrap() = Some(Box::new(move |gw| {
-            let run = gw.stoppable_frlg_run().expect("已预留阶段仍保留同运行编号");
+            let run = gw.stoppable_run().expect("已预留阶段仍保留同运行编号");
             assert!(run > cap1_check.load(Ordering::Acquire));
             slot_b.store(run, Ordering::Release);
         }));
@@ -3119,12 +3178,12 @@ mod tests {
         assert_eq!(serde_json::to_value(&err).unwrap()["code"], "STOPPED");
         assert_eq!(rig.presses(), 0);
 
-        // 3. 随后新一轮启动期间收到上轮编号的迟到 stop_frlg_run(run1) -> 不受影响、正常启动。
+        // 3. 随后新一轮启动期间收到上轮编号的迟到 stop_run(run1) -> 不受影响、正常启动。
         let stale_run = captured_run1.load(Ordering::Acquire);
         *rig.gateway.frlg.read_package_hook.lock().unwrap() = Some(Box::new(move |gw| {
-            let current = gw.stoppable_frlg_run().expect("新一轮应有更大运行编号");
+            let current = gw.stoppable_run().expect("新一轮应有更大运行编号");
             assert!(current > stale_run);
-            gw.stop_frlg_run(stale_run);
+            gw.stop_run(stale_run);
         }));
         let started = rig.gateway.request("frlg.run", cmd).unwrap();
         assert!(started["project"].as_str().is_some());
@@ -3133,7 +3192,7 @@ mod tests {
     }
 
     /// FR-63（R.4、AUT.1/2）：补测两个靠后检查点——
-    /// 1) 最后一次 `ticket.check()` 返回未停止后、取得动作租约并发布运行态前置位同轮宿主停止槽，
+    /// 1) 最后一次 `PreparingRun::check` 返回未停止后、取得动作租约并发布运行态前置位同轮宿主停止槽，
     ///    `frlg.run` 必须释放租约与预留并返回 `STOPPED`，零游戏键且下一轮可正常启动；
     /// 2) 首键写出前的最后一次关卡复核才读到同轮宿主停止槽，必须拦截、零游戏键并安全归中；
     ///    停止槽只残留旧轮编号时首键照常发出。
@@ -3144,8 +3203,8 @@ mod tests {
         struct LateStopHost {
             inner: crate::HeadlessHostPorts,
             stop_run: Arc<AtomicU64>,
-            /// 大于 0 时倒数 `frlg_stop_requested` 调用次数；减到 0 的那一次返回 false 并立刻置位同轮停止槽，
-            /// 精确固定「最后一次 `ticket.check()` 读到未停止之后、取得动作租约之前」的顺序。
+            /// 大于 0 时倒数 `stop_requested` 调用次数；减到 0 的那一次返回 false 并立刻置位同轮停止槽，
+            /// 精确固定「最后一次 `PreparingRun::check` 读到未停止之后、取得动作租约之前」的顺序。
             arm_after_check_countdown: Arc<AtomicUsize>,
         }
         impl crate::GatewayHostPorts for LateStopHost {
@@ -3161,14 +3220,16 @@ mod tests {
             fn secret_cipher(&self) -> Arc<dyn notifier::SecretCipher> {
                 self.inner.secret_cipher()
             }
-            fn frlg_stop_requested(&self, run: u64) -> bool {
+            fn stop_requested(&self, run: u64) -> bool {
                 if run != 0 && self.stop_run.load(Ordering::Acquire) == run {
                     return true;
                 }
                 if run != 0 {
-                    let prev = self
-                        .arm_after_check_countdown
-                        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1));
+                    let prev = self.arm_after_check_countdown.fetch_update(
+                        Ordering::AcqRel,
+                        Ordering::Acquire,
+                        |n| n.checked_sub(1),
+                    );
                     if prev == Ok(1) {
                         self.stop_run.store(run, Ordering::Release);
                     }
@@ -3189,7 +3250,7 @@ mod tests {
         });
         let cmd = rig.native_cmd();
 
-        // 检查点 1：prepared_hook 之后有两次 ticket.check()（run_calibration 与 start_work 租约前），
+        // 检查点 1：prepared_hook 之后有两次 PreparingRun::check（run_calibration 与 start 取租约前），
         // 在第 2 次读到 false 后、取得动作租约前置位同轮停止槽，必须返回 STOPPED、零按键且释放预留。
         let cd1 = Arc::clone(&countdown);
         *rig.gateway.frlg.prepared_hook.lock().unwrap() = Some(Box::new(move |_| {
@@ -3203,7 +3264,7 @@ mod tests {
             "检查点 1 不得发出游戏键: {:?}",
             rig.trail()
         );
-        assert!(rig.gateway.stoppable_frlg_run().is_none());
+        assert!(rig.gateway.stoppable_run().is_none());
         assert!(!rig.gateway.controller.output().automation_reserved);
         assert!(!rig.gateway.controller.output().lease_active);
         assert!(stop_run.load(Ordering::Acquire) > 0);
