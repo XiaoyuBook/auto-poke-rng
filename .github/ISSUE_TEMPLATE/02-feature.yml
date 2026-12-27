@@ -1,0 +1,26 @@
+name: 功能需求 · Feature
+description: 可独立验收的功能需求或工程任务
+title: "[需求] "
+labels: ["feature"]
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 场景与目标
+      description: 谁在什么场景下需要什么，达成什么结果。
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 范围与边界
+      description: 做哪些，明确不做哪些。
+    validations:
+      required: false
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收标准
+      description: 可核对的完成条件。
+    validations:
+      required: false

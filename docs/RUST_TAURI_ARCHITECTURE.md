@@ -167,7 +167,7 @@ flowchart TD
 | **15** | `notifier` | L3 旁路异步通知 | **跨游戏通用** | 接收终态通知事件，QQ 官方机器人 WSS 绑定与 HTTPS 带图推送，系统 Toast 与凭据加解密经窄 Trait 由宿主注入 |
 | **16** | `bdsp_core_gateway` | L4 无状态门面 | BDSP 专属 | 聚合各模块水位线 `State Slices`、桥接 `bdsp_ledger -> notifier` 终态事件、`specta` 自动生成前端 TS 契约 |
 | **17** | `frlg_rng` | L0 纯数学计算 | 火红叶绿专属 | 第三世代 LCRNG、Switch 移植版初始 Seed 表与自动方案搜索（对齐原版 frlg-auto-rng 的请求与输出结构），无 IO |
-| **18** | `frlg_automation` | L3 自动流程 | 火红叶绿专属 | [自动流程与路线表、首轮识图、内置识图库、草丛计时、原生反查与声音判闪](../crates/frlg_automation/README.md#模块)，流程只通过 `Port` 使用设备，只依赖 `frlg_rng`、不编译或执行脚本（见[禁脚本决策](decisions/2026-12-26-frlg-no-runtime-scripts.md)）。网关用同一手柄和视频租约实现 `Port`，归中后独立保存[原生失败诊断](../crates/bdsp_core_gateway/src/frlg/diagnostics.rs) |
+| **18** | `frlg_automation` | L3 自动流程 | 火红叶绿专属 | [流程与路线表、首轮识图、内置识图库、草丛计时、原生反查与声音判闪](../crates/frlg_automation/README.md#模块)，只经 `Port` 用设备，只依赖 `frlg_rng`，不编译或执行脚本（见[禁脚本决策](decisions/2026-12-26-frlg-no-runtime-scripts.md)）。网关用同一手柄和视频租约实现它，归中后独立保存[原生失败诊断](../crates/bdsp_core_gateway/src/frlg/diagnostics.rs) |
 | **T1** | `core_scenarios` | 顶层集成测试 | 测试套件 | 中间层零 Mock 的端到端固定业务剧本回放与全挂起点（Await-Point）故障/取消注入测试套件 |
 
 ---
@@ -243,7 +243,7 @@ flowchart TD
 3. **EasyCon `.IL` 兼容评分与扩展算子**
    - 归档枚举有 13 个图像方法值。旧包实际执行编号 `0–5` 的六种模板匹配，以及 `11`（XY 边缘）与 `12`（Laplacian）。合法模板使用 `6–9` 或 `13` 时沿用位置 `(-1, -1)`、得分 `0`。完整实现 `STRICT_MATCH`、`STRICT_MATCH_RANDOM`、`OPACITY_DIFF`、`SIMILAR_MATCH` 与 `EDGE_DETECT_CANNY` 后，通过显式扩展模式开放。
    - 文字标签 `TESSER_DETECT (107)` 的脚本值为 `trunc(归一化编辑相似度 × OCR 置信度 × 100)`。期望“皮卡丘”，读出“皮卡”、置信度 `0.75` 时得 `50`。接入 `ort` 后用同一批真实帧检查识别文本、脚本整数值及阈值两侧实际发出的按键，记录模型差异。[旧版方法映射](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/easycon/native/image_labels.py#L148) · [旧版文字评分用例](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/tests/automation/test_easycon_image_labels.py#L81)
-4. **进程内双路径 `ort` OCR 推理池**
+4. **进程内双路径 `ort` OCR 推理池**（默认开启的 `ocr` feature）
    - 保留单行 `rec-only` 和多行 `det + rec`，支持 `DigitsOnly { min_len, max_len }`、`DictionaryFuzzy { candidates }`、`FreeText`。
    - DirectML 的每个推理会话同时执行一个 `Run`，并行推理使用不同会话。用真实游戏画面分别测 CPU 与 DirectML，记录排队与推理耗时，同时验证御三家定拍线程能按时送出输入。[ONNX Runtime 的 DirectML 配置约束](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html#configuration-options)
 

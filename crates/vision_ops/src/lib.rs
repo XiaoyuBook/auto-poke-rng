@@ -1,8 +1,12 @@
 //! 像素处理、模板匹配与文字识别算子。
+//!
+//! 文字识别引擎由默认开启的 `ocr` feature 提供。关闭后不导出 `ocr` 模块，
+//! 用到它的调用方在编译期报错，不会留到运行时才发现没有引擎。
 
 #![forbid(unsafe_code)]
 
 pub mod image_label;
+#[cfg(feature = "ocr")]
 pub mod ocr;
 pub mod pixel;
 pub mod template;

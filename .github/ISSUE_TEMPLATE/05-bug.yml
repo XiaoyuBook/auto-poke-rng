@@ -1,0 +1,26 @@
+name: 缺陷报告 · Bug
+description: 异常现象、最小复现与回归验收
+title: "[缺陷] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: repro
+    attributes:
+      label: 现象与最小复现
+      description: 实际现象、预期行为和最少的复现步骤。
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 版本、环境与证据
+      description: 提交或版本号、运行环境、日志与截图。
+    validations:
+      required: false
+  - type: textarea
+    id: regression
+    attributes:
+      label: 规避与回归验收
+      description: 临时规避办法，以及修复后怎样验证不再复现。
+    validations:
+      required: false
