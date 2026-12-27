@@ -609,7 +609,7 @@ fn wait_and_name(
     ctx.phase(key, Phase::Naming, "运行取名脚本")?;
     let counter = RefCell::new(counter);
     let mut first = None;
-    naming.run_with_checks(
+    let result = naming.run_with_checks(
         ctx,
         Some(&mut || {
             // SPEC-14: 解释器准备完成后、申请租约前，以第 64 眨为锚复核同一单调时钟。
@@ -619,23 +619,35 @@ fn wait_and_name(
         Some(&mut |_| {
             // SPEC-14: 租约交接及首键准备也可能跨 Adv。复核迟到时静默释放归中租约，零按键。
             let now = ctx.now_sec();
-            let actual_adv = check_trigger_at(ctx, &mut counter.borrow_mut(), target.trigger, now)
-                .map_err(|error| AdapterError {
-                    code: if error.code == StopCode::MissedTrigger {
-                        "MISSED_TRIGGER"
-                    } else {
-                        "TID_GATE"
+            let mut counter = counter.borrow_mut();
+            let actual_adv =
+                check_trigger_at(ctx, &mut counter, target.trigger, now).map_err(|error| {
+                    AdapterError {
+                        code: if error.code == StopCode::MissedTrigger {
+                            "MISSED_TRIGGER"
+                        } else {
+                            "TID_GATE"
+                        }
+                        .to_owned(),
+                        message: error.message,
                     }
-                    .to_owned(),
-                    message: error.message,
                 })?;
             first = Some(TimingSample {
                 actual_adv,
                 waited_ms: ((now - anchor.measured_at_sec) * 1000.0).max(0.0),
             });
-            Ok(None)
+            // SPEC-14：首键由串口线程写出，交接时被抢占也可能跨过下一眨，写出前按同一时钟再复核。
+            Ok(Some(ctx.write_before(counter.next_tick_at())))
         }),
-    )?;
+    );
+    if let Err(error) = result {
+        let counter = counter.into_inner();
+        // SPEC-14：写出前复核拒绝时，推进时钟仍停在触发帧。补读当前时刻，报告跨帧后的实际 Adv。
+        if error.code == StopCode::MissedTrigger && counter.current_advances() == target.trigger {
+            check_trigger(ctx, counter, target.trigger)?;
+        }
+        return Err(error);
+    }
     ctx.check()?;
     first.ok_or_else(|| WorkflowFailure::script("取名脚本未产生任何按键"))
 }

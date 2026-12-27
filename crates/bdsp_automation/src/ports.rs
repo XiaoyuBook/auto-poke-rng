@@ -11,6 +11,7 @@ use bdsp_actions::{
     blink::BlinkSample,
     controller_port::{
         ControllerError, ControllerLease, ControllerPort, NeutralReceipt as ControllerReceipt,
+        WriteCheck,
     },
     timing::{ActionClock, ActionContext, ActionError, CancelCheck, FrameCursor, frame_image},
     video_hub::{FrameHub, FrameWake, VideoError},
@@ -455,6 +456,14 @@ impl AutomationContext<'_> {
     /// 相同单调原点的秒数，保留微秒精度用于触发帧比较。
     pub fn now_sec(&self) -> f64 {
         self.clock.now_us() as f64 / 1_000_000.0
+    }
+
+    /// 生成串口线程写出前的复核：当前时刻早于 `ends_at_sec`（共享单调秒，触发帧结束即下一帧开始）才写出。
+    /// SPEC-07/08/14：撞闪、选球和取名的首键都用同一单调时钟与 1 ns 容差，
+    /// 整帧边界上的结论与各自推进时钟的判定一致。
+    pub(crate) fn write_before(&self, ends_at_sec: f64) -> WriteCheck {
+        let clock = Arc::clone(self.clock);
+        Box::new(move || clock.now_us() as f64 / 1_000_000.0 + 1e-9 < ends_at_sec)
     }
 
     /// 等待指定毫秒，期间轮询取消、设备代数和视频硬故障。

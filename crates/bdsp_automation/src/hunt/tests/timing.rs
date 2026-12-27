@@ -1607,3 +1607,103 @@ fn save_layout_injection_runs_all_real_layout_scripts() {
         }
     }
 }
+
+#[test]
+fn spec07_hit_inside_the_trigger_frame_adds_no_timeline_replay_for_the_frame_end() {
+    // SPEC-07/03：进入撞闪时可能已在触发帧内，此后每次从锚点重放时间线都会推迟首键。
+    // 重放每 4096 个事件复查一次设备，用复查次数计量重放遍数。只允许目标倒计时和等待时刻
+    // 各重放一遍，帧末须从当前推进位置直接得到。
+    let seed = SeedPair64(1, 2);
+    let anchor = AdvAnchor {
+        state: seed.into(),
+        advances: 0,
+        measured_at_sec: 0.0,
+        mode: AdvanceMode::TimelineWithDelay(TimelineConfig {
+            pokemon_npc: 1,
+            ..TimelineConfig::default()
+        }),
+    };
+    let checks_until_hit = |trigger: u64| {
+        let h = Harness::new();
+        let sleep = |duration, _: &arbiter::CancelToken| {
+            h.now.advance_by(duration);
+        };
+        let checks = std::sync::atomic::AtomicUsize::new(0);
+        let count = || {
+            checks.fetch_add(1, Ordering::Relaxed);
+            1
+        };
+        let mut ctx = h.context(&sleep);
+        ctx.video_generation = &count;
+        let mut run = fixture_run(
+            ctx.expected_video_gen,
+            ctx.expected_controller_gen,
+            LoopMode::Once,
+        );
+        run.prepared.scripts.insert(
+            "shiny".into(),
+            FrozenScript::compile(&ScriptBundle::standalone("撞闪.ecs", "HOME 1")).unwrap(),
+        );
+        run.prepared.first_round.script_wait_frames = 0;
+        let provider = Provider::default();
+        let runner = HuntRunner::new(run, &provider);
+        let key = RoundKey::new(ctx.permit.run_id(), 1);
+        let mut round = start_search(&runner, &ctx, &key);
+        let at = time_to_adv_sec(&anchor, trigger).unwrap();
+        h.now.advance_by(std::time::Duration::from_micros(
+            (at * 1_000_000.0) as u64 + 1,
+        ));
+        assert_eq!(project_adv(&anchor, ctx.now_sec()), Some(trigger));
+        let mut position = Position { seed, anchor };
+        let mut candidate = test_candidate(&round, seed);
+        candidate.adv = trigger;
+        let selection = Selection { candidate, trigger };
+        checks.store(0, Ordering::Relaxed);
+        let entered = h.now.now_us();
+        let pressed = Arc::new(AtomicU64::new(0));
+        let (at, clock) = (pressed.clone(), h.now.clone());
+        h.transport.observe_reports(move |report| {
+            if !report.buttons.is_empty() {
+                at.store(clock.now_us(), Ordering::Relaxed);
+            }
+        });
+        assert!(
+            round
+                .hit(
+                    &mut position,
+                    &selection,
+                    &mut || {},
+                    &ctx.permit.cancel_token(),
+                )
+                .unwrap()
+        );
+        assert_eq!(
+            pressed.load(Ordering::Relaxed),
+            entered,
+            "已在触发帧内须立即发键"
+        );
+        checks.load(Ordering::Relaxed)
+    };
+    // 首帧之后任取一个各事件不同刻的帧，作无须分段复查的对照。
+    let near = 200;
+    let far = (60_000..)
+        .find(|&adv| {
+            time_to_adv_sec(&anchor, adv + 1).unwrap() - time_to_adv_sec(&anchor, adv).unwrap()
+                > 0.01
+        })
+        .unwrap();
+    let mut per_replay = 0;
+    bdsp_rng::blink::TimelineClock::new(&anchor)
+        .unwrap()
+        .seek(far, || {
+            per_replay += 1;
+            Ok::<_, ()>(())
+        })
+        .unwrap();
+    assert!(per_replay >= 10);
+    let extra = checks_until_hit(far) - checks_until_hit(near);
+    assert!(
+        extra <= 2 * per_replay,
+        "每遍 {per_replay} 次复查，实际多出 {extra} 次"
+    );
+}
