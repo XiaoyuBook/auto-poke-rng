@@ -9,7 +9,7 @@ use frlg_automation::{
     map_reference::LumaGrid,
 };
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -35,6 +35,33 @@ struct Sim {
 
 thread_local! {
     static SIM: RefCell<Option<Sim>> = const { RefCell::new(None) };
+    static WAITS: Cell<Option<(Instant, Duration)>> = const { Cell::new(None) };
+}
+
+/// 本线程的时钟只随等待前进，画面仍由用例自己发布并经过真实识图。离开作用域后恢复真实时钟。
+///
+/// R.4：识图和调度占用的真实时间不计入观察期限，机器繁忙时结论不变；一直等不到画面仍会按期限结束。
+pub(super) struct WaitClock;
+
+impl WaitClock {
+    pub(super) fn start() -> Self {
+        WAITS.set(Some((Instant::now(), Duration::ZERO)));
+        Self
+    }
+}
+
+impl Drop for WaitClock {
+    fn drop(&mut self) {
+        WAITS.set(None);
+    }
+}
+
+fn pass_time(duration: Duration) -> bool {
+    let Some((base, waited)) = WAITS.get() else {
+        return false;
+    };
+    WAITS.set(Some((base, waited + duration)));
+    true
 }
 
 fn with<T>(run: impl FnOnce(&mut Sim) -> T) -> Option<T> {
@@ -105,10 +132,12 @@ impl Sim {
 
 pub(super) fn now() -> Option<Instant> {
     with(|sim| sim.base + Duration::from_millis(sim.world.now))
+        .or_else(|| WAITS.get().map(|(base, waited)| base + waited))
 }
 
 pub(super) fn uptime() -> Option<Duration> {
     with(|sim| Duration::from_millis(sim.world.now))
+        .or_else(|| WAITS.get().map(|(_, waited)| waited))
 }
 
 /// 推进虚拟时间，未启用时返回 false。
@@ -119,6 +148,7 @@ pub(super) fn wait(duration: Duration) -> bool {
         sim.settle();
     })
     .is_some()
+        || pass_time(duration)
 }
 
 pub(super) fn wait_frame(budget: Duration) -> bool {
@@ -128,6 +158,7 @@ pub(super) fn wait_frame(budget: Duration) -> bool {
         sim.settle();
     })
     .is_some()
+        || pass_time(budget)
 }
 
 /// 追加一条记录，未启用时返回 false。

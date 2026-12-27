@@ -14,6 +14,8 @@ mod grass;
 mod rods;
 #[path = "flow/stationary.rs"]
 mod stationary;
+#[path = "flow/surf.rs"]
+mod surf;
 
 use device::{STOPPED, Virtual, run, run_job, summary};
 use frlg_automation::{
@@ -264,11 +266,18 @@ fn approach_and_ball_match_the_script_reference() {
     }
 }
 
-/// 跑完一轮并与 `wild_grass` 的一份对照数据比较，返回全部记录。场景须能正常结束。
+/// 跑完一轮并与该遭遇方式的一份对照数据比较，返回全部记录。场景须能正常结束。
 fn matches_the_script(case: Case, job: &frlg_automation::flow::Job, tv: &str) -> World {
     let name = case.name;
+    let file = match job.plan.route().target {
+        Target::Wild {
+            category: "Surfing",
+            ..
+        } => "wild_surf",
+        _ => "wild_grass",
+    };
     let reference = |round: &str| {
-        let text = fixture(&format!("flow/wild_grass.fr.{round}.{tv}.json"));
+        let text = fixture(&format!("flow/{file}.fr.{round}.{tv}.json"));
         let value: Value = serde_json::from_str(&text).unwrap();
         let rows: Vec<_> = value["events"]
             .as_array()
@@ -671,15 +680,13 @@ fn only_routes_in_the_table_get_a_plan() {
                     plan.category = category.into();
                     plan.location = location;
                     let grass = category == "Grass";
-                    let playable = game == "fr_nx2" && method != "Static 1";
-                    // 草丛和三种钓竿都已列入，狩猎地带另成一批，由下面的条件排除。
-                    let listed = playable && (grass || category.ends_with("Rod"));
+                    let listed = game == "fr_nx2" && method != "Static 1" && category != "Starter";
                     let expected = listed && grass && plan.location == "Cerulean Cave 1F";
-                    // 普通草丛的其他地点和三种钓竿已在表里，站位还没有实机确认。
+                    // 普通草丛的其他地点、全部冲浪地点和三种钓竿已在表里，站位还没有实机确认。
                     let waiting = listed
                         && !expected
                         && !plan.location.starts_with("Safari Zone")
-                        // 各石室的草丛只有未知图腾，外面的水面照常能钓。
+                        // 未知图腾石室只有草丛，遗迹外的水面照常能冲浪和钓鱼。
                         && !(grass && plan.location.contains("Tanoby Ruins"));
                     let mut options = RunOptions::default();
                     for gift in [false, true] {
@@ -722,8 +729,8 @@ fn the_route_table_is_consistent() {
         } = route.target
         {
             assert!(frlg_rng::data::encounter(location, category, route.game).is_some());
-            // 附录 A.5：草丛的补偿为负，三种钓竿为正。
-            assert_eq!(route.offset < 0, category == "Grass");
+            // 附录 A.5：草丛和冲浪的补偿为负，三种钓竿为正。
+            assert_eq!(route.offset < 0, !category.ends_with("Rod"));
             assert_ne!(route.offset, 0);
         }
         for other in &ROUTES[index + 1..] {

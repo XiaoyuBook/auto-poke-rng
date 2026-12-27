@@ -353,10 +353,19 @@ fn low_advance_plans_are_rejected_before_the_first_key() {
     core.shutdown_drain().unwrap();
 }
 
-/// Issue #37 / R.5：草丛地点没有实机确认的站位时，资格检查和启动都在第一次按键之前以同一原因拒绝。
-/// 搜索方案不受影响。
+/// Issue #37 / #38 / R.5：草丛和冲浪地点没有实机确认的站位时，资格检查和启动都在第一次按键之前
+/// 以同一原因拒绝。搜索方案不受影响。
 #[test]
 fn grass_places_without_a_standing_are_refused_before_the_first_key() {
+    refuses_places_without_a_standing("Grass", 74);
+}
+
+#[test]
+fn surfing_places_without_a_standing_are_refused_before_the_first_key() {
+    refuses_places_without_a_standing("Surfing", 45);
+}
+
+fn refuses_places_without_a_standing(category: &str, count: usize) {
     let dir = Temp::new();
     let core = gateway_with_easycon(&dir);
     request(
@@ -371,16 +380,17 @@ fn grass_places_without_a_standing_are_refused_before_the_first_key() {
     for row in options["wild"]["fr"].as_array().unwrap() {
         let location = row["location"].as_str().unwrap();
         // 这几处另有不能运行的原因，或已有实测站位。
-        if row["category"] != "Grass"
-            || location == "Cerulean Cave 1F"
+        if row["category"] != category
             || location.starts_with("Safari Zone")
-            || location.contains("Tanoby Ruins")
+            || category == "Grass"
+                && (location == "Cerulean Cave 1F" || location.contains("Tanoby Ruins"))
         {
             continue;
         }
         let species = row["species"][0].as_u64().unwrap() as usize;
         let mut wanted = golbat();
         wanted["game"] = json!("fr_nx2");
+        wanted["category"] = json!(category);
         wanted["location"] = json!(location);
         wanted["pokemon"] = options["species"][species].clone();
         let plan = request(&core, "frlg.plan", json!({"request": wanted}));
@@ -396,7 +406,7 @@ fn grass_places_without_a_standing_are_refused_before_the_first_key() {
         assert_eq!(wire["message"], "待实机确认站位", "{location}");
         refused += 1;
     }
-    assert_eq!(refused, 74);
+    assert_eq!(refused, count);
     assert_eq!(presses(), before, "被拒的启动不能写手柄");
     assert!(!dir.0.join("frlg").join("native-runs").exists());
     core.shutdown_drain().unwrap();

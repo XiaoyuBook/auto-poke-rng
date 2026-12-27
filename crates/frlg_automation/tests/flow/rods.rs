@@ -1,7 +1,7 @@
 //! Issue #41：三种钓竿 45 个地点的数据、放行条件、咬钩判断和整条流程。
 //!
 //! 站位都没有实机确认，正式入口拿不到方案，这里用 [`Plan::for_route`] 直接给出路线离线核对。
-use super::{Random, device, fixture, grass::wild_by, presses, results, unstable};
+use super::{Random, device, fixture, grass::wild, presses, results, unstable};
 use crate::device::{STOPPED, Virtual, run_job, summary};
 use crate::game::{Bite, Case, Game, Scene, World};
 use frlg_automation::{
@@ -83,7 +83,7 @@ fn with_catches(case: &mut Case, drifts: &[i64]) -> Job {
             // 真正的闪光另有停机用例，往后挪到第一只普通个体。
             let mon = (0..)
                 .map(|skip| (case.advances as i64 + drift) as u32 + skip)
-                .map(|at| wild_by(category, location, seed, at, 1))
+                .map(|at| wild(category, location, seed, at, 1))
                 .find(|mon| shiny(mon.pid, case.tsv) == 0)
                 .unwrap();
             species = mon.species;
@@ -330,7 +330,7 @@ fn every_place_follows_the_script(index: usize) {
             let method = [1, 2, 4][random.below(3) as usize];
             let (advances, mon) = loop {
                 let at = case.advances as u32 + random.below(180) as u32 - 90;
-                let mon = wild_by(category, location, seed, at, method);
+                let mon = wild(category, location, seed, at, method);
                 if shiny(mon.pid, case.tsv) == 0 {
                     break (at, mon);
                 }

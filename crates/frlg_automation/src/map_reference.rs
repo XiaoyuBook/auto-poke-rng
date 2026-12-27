@@ -522,6 +522,8 @@ pub enum FallbackReason {
         /// 参照与该纯色画面的比对结果。
         compare: CompareResult,
     },
+    /// 路线在水面上，人物和水面一直浮动。学到的参照只代表其中一刻，不采用。
+    Afloat,
 }
 
 impl fmt::Display for FallbackReason {
@@ -539,6 +541,7 @@ impl fmt::Display for FallbackReason {
                 compare.mismatched_cells
             ),
             Self::IndistinguishableFromSolid { .. } => f.write_str("画面过暗或过于单调"),
+            Self::Afloat => f.write_str("在水面上画面会浮动"),
         }
     }
 }

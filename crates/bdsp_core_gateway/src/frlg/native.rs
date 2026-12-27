@@ -568,6 +568,8 @@ fn delayed_frames_cannot_authorize_new_input() {
     let hub = gateway.frames.as_ref();
     let generation = hub.generation();
     let bytes = Arc::new(vec![0; 1920 * 1080]);
+    // R.4：新帧由 RunGate 逐次发布，两段观察的 2 秒期限不受机器快慢影响。
+    let _clock = super::sim::WaitClock::start();
     let mut last = 0;
     for startup in [false, true] {
         let receipt = Cell::new(0u64);
