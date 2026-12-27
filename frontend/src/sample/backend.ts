@@ -11,6 +11,7 @@ import type {
 import { BASE_STATS, isStarter, spName, speciesById } from '../data/game';
 import { SCRIPT_FILES, scriptText } from './scripts';
 import { sampleIvs, samplePool, sampleStatic, sampleTidRows, Xorshift128 } from './rng';
+import { frlgGift } from '../lib/frlg-gift';
 import { frlgSavesError, normalizeFrlgSaves } from '../lib/frlg-saves';
 import { SAMPLE_FRLG_SETTINGS, sampleFrlgOptions, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
 
@@ -1070,9 +1071,9 @@ export class SampleBackend implements Backend {
       case 'frlg.cancelPlan': return r(null);
       case 'frlg.exportDiagnostics': throw Object.assign(new Error('暂无原生校准失败记录'), { code: 'DIAGNOSTICS_FAILED' });
       case 'frlg.eligibility': {
-        // 与桌面一致：只有这一条实测路线，且存档未开启神秘礼物。
-        const route = p.request.game === 'fr_nx2' && p.request.location === 'Cerulean Cave 1F' && p.request.category === 'Grass' && !p.options?.mysteryGiftEnabled;
-        const reason = route ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛';
+        // 与桌面一致：只有华蓝洞窟 1F 草丛和火红的领取类定点，且存档未开启神秘礼物。
+        const route = p.request.game === 'fr_nx2' && (frlgGift(p.request) || (p.request.location === 'Cerulean Cave 1F' && p.request.category === 'Grass')) && !p.options?.mysteryGiftEnabled;
+        const reason = route ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛和领取类定点';
         return r({ canRun: !reason, reason });
       }
       case 'frlg.run': {

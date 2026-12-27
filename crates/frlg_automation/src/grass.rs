@@ -1,4 +1,4 @@
-//! FRLG-01：英文火红草丛的设备校准。输入为已选方案、设备实际用时和同一次捕获的能力。
+//! FRLG-01：英文火红草丛与领取类定点的设备校准。输入为已选方案、设备实际用时和同一次捕获的能力。
 //! 这里不解释 ECS，也不读取文件。时间以毫秒计，使用游戏与 2.0 相同的整数截断。
 use crate::{
     flow::{Key, Route, Target, Tv},
@@ -32,7 +32,8 @@ pub struct Plan {
     rows: Vec<Seed>,
     target: usize,
     advances: i32,
-    area: &'static data::Encounter,
+    /// 野生路线的遭遇表，定点没有。
+    area: Option<&'static data::Encounter>,
     /// 选定的全国图鉴编号，仅用于核对反查结果。
     pub target_species: u16,
     pub mode: u8,
@@ -82,21 +83,36 @@ impl Plan {
     pub fn for_route(route: &'static Route, summary: &PlanSummary) -> Result<Self, String> {
         // R.5 / Issue #10 P2：先拒绝缺内置名称字符的物种（例如 250 凤王），确保首个控制器输入前明确报错。
         crate::builtin_images::is_supported_species(summary.species_id)?;
-        if !matches!(
-            summary.method.as_str(),
-            "Wild" | "Wild 1" | "Wild 2" | "Wild 4" | "All Wild Methods"
-        ) {
-            return Err("请用普通野生方法搜索".into());
-        }
-        let area = data::encounter(&summary.location, &summary.category, &summary.game)
-            .ok_or("找不到该地点的遭遇表")?;
-        if !area
-            .slots
-            .iter()
-            .any(|slot| slot.species == summary.species_id)
-        {
-            return Err("该地点没有所选物种".into());
-        }
+        let area = match route.target {
+            Target::Wild { .. } => {
+                if !matches!(
+                    summary.method.as_str(),
+                    "Wild" | "Wild 1" | "Wild 2" | "Wild 4" | "All Wild Methods"
+                ) {
+                    return Err("请用普通野生方法搜索".into());
+                }
+                let area = data::encounter(&summary.location, &summary.category, &summary.game)
+                    .ok_or("找不到该地点的遭遇表")?;
+                if !area
+                    .slots
+                    .iter()
+                    .any(|slot| slot.species == summary.species_id)
+                {
+                    return Err("该地点没有所选物种".into());
+                }
+                Some(area)
+            }
+            Target::Gift { species, .. } => {
+                // R.5：反查只查方法 1。按别的方法选的目标永远对不上，先于第一次按键拒绝。
+                if !matches!(summary.method.as_str(), "Static" | "Static 1") {
+                    return Err("领取类定点请用 Static 1 搜索".into());
+                }
+                if species != summary.species_id {
+                    return Err("该路线领不到所选物种".into());
+                }
+                None
+            }
+        };
         let mode = summary.seed_mode;
         let settings = seed_mode_settings(mode).ok_or("无效的 Seed 模式")?;
         let shoulder = match settings.extra_button.as_str() {
@@ -335,9 +351,20 @@ impl Plan {
         mut observe: impl FnMut([usize; 2], [u32; 2]),
     ) -> Result<Vec<Candidate>, String> {
         let personal = data::personal(read.species, Some(self.route.game));
-        let Target::Wild {
-            encounter, method, ..
-        } = self.route.target;
+        // 定点的个体不经过遭遇表，等级固定，读数时已核对。
+        let (method, encounter) = match self.route.target {
+            Target::Wild {
+                encounter, method, ..
+            } => (
+                method,
+                self.area.map(|area| Encounter {
+                    kind: encounter,
+                    slots: &area.slots,
+                    level: i32::from(read.level),
+                }),
+            ),
+            Target::Gift { .. } => (1, None),
+        };
         let observation = Observation {
             species: read.species,
             nature: read.nature,
@@ -348,11 +375,7 @@ impl Plan {
             pid_limit: 200,
             min,
             max,
-            encounter: Some(Encounter {
-                kind: encounter,
-                slots: &self.area.slots,
-                level: i32::from(read.level),
-            }),
+            encounter,
         };
         let radius = if self.tv() { 1000 } else { 100 };
         let center = self.advances as u32;

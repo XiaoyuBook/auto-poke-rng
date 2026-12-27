@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { FrlgOptions, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgRunRequest, FrlgSettings } from '../contract/types';
 import { fileName } from '../lib/format';
 import { errorText } from '../lib/frames';
+import { frlgGift } from '../lib/frlg-gift';
 import { frlgSay } from '../lib/frlg-words';
 import { api, frlgView, getState, setState, shallow, toast, useStore } from '../store';
 import { Spinner } from '../ui/icons';
@@ -429,7 +430,7 @@ function FrlgForm({ session }: { session: number }) {
           : topic === 'plan' ? <PlanPanel plan={plan} planning={planning} request={request} options={options} natureZh={natureZh} saveText={save ? `「${save.name}」（${frlgGameLabel(save.game)}）` : ''}
               edit={edit} setDirect={(on) => edit(withDirectMode(request, on))} search={() => void search()} searchBlocked={searchBlocked} />
           : topic === 'run' ? <RunPanel calibration={calibration} setCalibration={(next) => { setCalibration(next); setRunError(null); }} locked={starting || running} options={runOptions} opt={opt}
-              tv={(plan?.initial_seed.advances ?? 0) > 14400} exportDiagnostics={() => void exportDiagnostics()} />
+              gift={frlgGift(request)} tv={(plan?.initial_seed.advances ?? 0) > 14400} exportDiagnostics={() => void exportDiagnostics()} />
           : null}
       />
       {log}

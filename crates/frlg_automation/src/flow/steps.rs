@@ -414,7 +414,11 @@ impl Flow<'_> {
         }
         if !measure {
             let target = self.port.now() + ms(wait.f2 as u64 * 100 / 12);
-            self.say(format!("甜甜香气推帧 {}，固定段实耗 {f2_ms} ms", wait.f2));
+            let pushed = match route.kind {
+                Kind::Battle => format!("甜甜香气推帧 {}，", wait.f2),
+                Kind::Gift { .. } => format!("领取前推帧 {}，", wait.f2),
+            };
+            self.say(format!("{pushed}固定段实耗 {f2_ms} ms"));
             self.port.wait_until(target)?;
             self.tap(route.trigger, 0)?;
         }
@@ -423,19 +427,28 @@ impl Flow<'_> {
 
     fn shiny(&mut self, where_seen: &str) -> Result<(), String> {
         self.say(format!("原生校准在{where_seen}检测到闪光，保留现场"));
-        if self.job.record {
-            self.hold(Key::Capture, Hold::Pulse(1500))?;
+        match self.job.plan.route().kind {
+            Kind::Battle if self.job.record => self.hold(Key::Capture, Hold::Pulse(1500))?,
+            Kind::Battle => {}
+            Kind::Gift { .. } => self.keep_gift(),
         }
         Ok(())
     }
 
-    // 触发之后得到个体，返回物种和遭遇耗时。遇闪时保留现场并返回 None。
+    // 触发之后得到个体，返回物种和遭遇耗时，没有战斗时没有耗时。遇闪时保留现场并返回 None。
     pub(super) fn obtain(
         &mut self,
         previous_ms: Option<u64>,
-    ) -> Result<Option<(u16, u64)>, String> {
-        match self.job.plan.route().kind {
-            Kind::Battle => self.capture(previous_ms),
+    ) -> Result<Option<(u16, Option<u64>)>, String> {
+        let plan = &self.job.plan;
+        match plan.route().kind {
+            Kind::Battle => Ok(self
+                .capture(previous_ms)?
+                .map(|(id, elapsed)| (id, Some(elapsed)))),
+            Kind::Gift { after } => {
+                self.receive(after)?;
+                Ok(Some((plan.target_species, None)))
+            }
         }
     }
 
@@ -546,9 +559,19 @@ impl Flow<'_> {
     }
 
     pub(super) fn summary(&mut self, id: u16) -> Result<Option<Capture>, String> {
-        self.say("已回到地图，正在读取捕获个体");
-        // 触发前从 POKéMON 进入招式，游戏会记住这一行。
-        self.select_menu(1, 1)?;
+        let usual = match self.job.plan.route().kind {
+            Kind::Battle => {
+                self.say("已回到地图，正在读取捕获个体");
+                // 触发前从 POKéMON 进入招式，游戏会记住这一行。
+                1
+            }
+            Kind::Gift { .. } => {
+                self.say("对话结束，正在读取领到的个体");
+                // 本次读档后没有进过菜单项，光标还在首行。
+                0
+            }
+        };
+        self.select_menu(usual, 1)?;
         self.read_page(&[id], None)
     }
 
@@ -574,7 +597,12 @@ impl Flow<'_> {
                 };
                 Ok(Some((port.score("出闪")? < 85).then_some(header)))
             })?
-            .ok_or("性格、等级或性别未能一致识别")?;
+            .ok_or(match self.job.plan.route().kind {
+                Kind::Battle => "性格、等级或性别未能一致识别",
+                Kind::Gift { .. } => {
+                    "性格、等级或性别未能一致识别，请确认已领到宝可梦且领取前队伍有空位"
+                }
+            })?;
         let Some(header) = header else {
             self.shiny("能力页")?;
             return Ok(None);

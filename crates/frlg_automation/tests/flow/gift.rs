@@ -1,0 +1,537 @@
+//! Issue #39：领取类定点。对话按键取自 0.0.3 对照数据，个体按方法 1 从启动表正推。
+use super::{Random, case, device, fixture, presses, results, unstable};
+use crate::device::{STOPPED, Virtual, run_job};
+use crate::game::{Case, Encounter, Ending, Game, Grown, Talk};
+use frlg_automation::{
+    flow::{Job, Key, Kind, Need, ROUTES, Route, Target},
+    grass::Plan,
+    project::{PlanSummary, RunOptions},
+    scan::seed_rows,
+};
+use frlg_rng::{Ivs, data, lcrng, planner, pokemon, stats::stat_value};
+use serde_json::Value;
+
+/// 物种、类别、等级、补偿和对照数据的路线名。
+const TARGETS: [(u16, &str, u8, i32, &str); 13] = [
+    (138, "Fossil", 5, 162, "fossil"),
+    (140, "Fossil", 5, 162, "fossil"),
+    (142, "Fossil", 5, 162, "fossil"),
+    (106, "Gift", 25, 166, "fighting_dojo"),
+    (107, "Gift", 25, 166, "fighting_dojo"),
+    (129, "Gift", 5, 161, "magikarp"),
+    (131, "Gift", 25, 162, "lapras"),
+    (133, "Gift", 25, 169, "eevee"),
+    (63, "GameCorner", 9, 169, "game_corner_abra"),
+    (35, "GameCorner", 8, 169, "game_corner_clefairy"),
+    (147, "GameCorner", 18, 169, "game_corner_dratini"),
+    (123, "GameCorner", 25, 169, "game_corner_scyther"),
+    (137, "GameCorner", 26, 169, "game_corner_porygon"),
+];
+
+/// 对照数据的按下时刻、键名和松开时刻。
+fn reference(name: &str, round: &str, tv: bool) -> Vec<(u64, String, u64)> {
+    let tv = if tv { "tv" } else { "no_tv" };
+    let text = fixture(&format!("flow/{name}.fr.{round}.{tv}.json"));
+    let value: Value = serde_json::from_str(&text).unwrap();
+    let events = value["events"].as_array().unwrap();
+    events
+        .chunks(2)
+        .map(|pair| {
+            let at = |index: usize| pair[index]["at_ms"].as_u64().unwrap();
+            assert_eq!(pair[0]["key"], pair[1]["key"]);
+            assert_eq!(pair[1]["pressed"], false);
+            (at(0), pair[0]["key"].as_str().unwrap().to_owned(), at(1))
+        })
+        .collect()
+}
+
+// 从触发键往前数第 0 轮的键数，往后到开菜单的 X 为止，都是对话。
+fn talk(name: &str) -> Talk {
+    let trigger = reference(name, "round0", false).len();
+    let keys = reference(name, "formal", false)
+        .into_iter()
+        .map(|(_, key, _)| key)
+        .take_while(|key| key != "X")
+        .collect();
+    Talk { keys, trigger }
+}
+
+fn grown(species: u16, nature: u8, ivs: Ivs, level: u8) -> [u16; 6] {
+    let base = data::personal(species, Some("fr_nx2")).stats;
+    std::array::from_fn(|i| stat_value(i, base[i], ivs[i], 0, level, Some(nature.into())))
+}
+
+/// 方法 1 在离目标 `row` 行、`frames` 帧处生成的个体。
+fn born(case: &Case, species: u16, level: u8, row: i32, frames: i32) -> (Encounter, Ivs) {
+    let rows = seed_rows("fr_nx2", case.seed_mode).unwrap();
+    let target = u16::from_str_radix(case.seed, 16).unwrap();
+    let target = rows.iter().position(|seed| seed.value == target).unwrap();
+    let seed = rows[target.strict_add_signed(row as isize)].value;
+    let at = (case.advances as u32).strict_add_signed(frames);
+    let mut state = lcrng::jump(u32::from(seed), at);
+    let mut next = || {
+        state = lcrng::next(state);
+        state >> 16
+    };
+    let pid = next() | next() << 16;
+    let (first, second) = (next(), next());
+    let ivs = [
+        first,
+        first >> 5,
+        first >> 10,
+        second >> 5,
+        second >> 10,
+        second,
+    ]
+    .map(|word| (word & 31) as u8);
+    let nature = (pid % 25) as u8;
+    let ratio = data::personal(species, Some("fr_nx2")).gender_ratio;
+    let levels = (level + 1..=level + 40).map(|level| Grown {
+        level,
+        stats: grown(species, nature, ivs, level),
+        learn: None,
+        evolves: false,
+        other: None,
+        shiny: false,
+    });
+    let mon = Encounter {
+        species,
+        nature,
+        gender: pokemon::gender(pid, ratio),
+        level,
+        stats: grown(species, nature, ivs, level),
+        ending: Ending::Caught,
+        grown: Vec::leak(levels.collect()),
+    };
+    (mon, ivs)
+}
+
+fn summary(case: &Case, category: &str, species: u16) -> PlanSummary {
+    PlanSummary {
+        method: "Static 1".into(),
+        category: category.into(),
+        location: String::new(),
+        species_id: species,
+        ..device::summary(case)
+    }
+}
+
+/// 一个目标的场景。真实个体比目标晚 2 行、多 6 帧。
+fn scene(index: usize, tv: bool) -> (Case, Ivs) {
+    let (species, _, level, _, name) = TARGETS[index];
+    let mut case = case(if tv { "single_tv" } else { "single" });
+    case.debug = false;
+    let (mon, ivs) = born(&case, species, level, 2, 6);
+    case.setup.encounters = vec![mon];
+    case.setup.summary_cursor = 0;
+    case.setup.talk = Some(talk(name));
+    (case, ivs)
+}
+
+fn job(case: &Case, index: usize) -> Job {
+    let (species, category, ..) = TARGETS[index];
+    let summary = summary(case, category, species);
+    let like = super::case("single");
+    Job {
+        plan: Plan::new(&summary, &RunOptions::default()).unwrap(),
+        record: case.record,
+        tsv: case.tsv,
+        ..device::job(&Case {
+            mode: case.mode,
+            ..like
+        })
+    }
+}
+
+fn play(
+    case: Case,
+    index: usize,
+    edit: impl FnOnce(&mut Virtual),
+) -> (Result<(), String>, Virtual) {
+    let job = job(&case, index);
+    run_job(case, &job, |device| {
+        // 连续模式永远对不齐时要在虚拟时间里停下报错，不能把测试卡住。
+        device.world.stop_at = Some(5_000_000);
+        edit(device);
+    })
+}
+
+// 正式轮里触发键的序号：对话之后第一次开菜单的 X 往前数。
+fn trigger(rows: &[(u64, &str, u64)], talk: &Talk) -> usize {
+    let start = rows.iter().rposition(|row| row.1 == "HOME").unwrap();
+    // 看能力页的 X 之后固定是 DOWN 和 A，调奇偶的 X 之后是 B。
+    let menu = (start..rows.len() - 1)
+        .find(|&at| rows[at].1 == "X" && rows[at + 1].1 == "DOWN")
+        .unwrap();
+    menu - talk.keys.len() + talk.trigger
+}
+
+// 附录 A.3 与火红的定点清单：13 个目标都有路线，等级、补偿和准备要求齐全。
+#[test]
+fn every_gift_target_has_a_route() {
+    let mut listed: Vec<_> = ["Fossil", "Gift", "GameCorner"]
+        .into_iter()
+        .flat_map(|category| planner::static_targets("fr_nx2", category))
+        // 波克比要骑车孵化，属于 T8。
+        .filter(|name| **name != "Togepi")
+        .map(|name| data::species_id(name).unwrap() as u16)
+        .collect();
+    let mut ids: Vec<_> = TARGETS.iter().map(|target| target.0).collect();
+    listed.sort();
+    ids.sort();
+    assert_eq!(ids, listed);
+    let gifts = ROUTES
+        .iter()
+        .filter(|route| matches!(route.kind, Kind::Gift { .. }));
+    assert_eq!(gifts.count(), TARGETS.len());
+    for (species, category, level, offset, _) in TARGETS {
+        let plan = summary(&case("single"), category, species);
+        let route: &Route = Route::find(&plan, &RunOptions::default()).unwrap();
+        assert!(matches!(
+            route.target,
+            Target::Gift { species: id, level: at, .. } if (id, at) == (species, level)
+        ));
+        assert_eq!((route.offset, route.trigger), (offset, Key::A), "{species}");
+        assert!(route.needs.contains(&Need::FreePartySlot), "{species}");
+        let text: String = route.needs.iter().map(|need| need.describe()).collect();
+        assert!(text.contains("面向") && text.contains("待实机确认"));
+        if category == "GameCorner" {
+            assert!(text.contains("代币"), "{text}");
+        }
+        // 只有刚领到时的物种和等级才算数，别的队员不能拿来反查。
+        for id in 1..=251 {
+            for lv in 1..=100 {
+                let expected = (id, lv) == (species, level);
+                assert_eq!(route.target.allows(route.game, id, lv), expected);
+            }
+        }
+    }
+}
+
+// R.5：叶绿、Switch 1、开启过神秘礼物、其他类别与方法都在第一次按键之前拒绝。
+#[test]
+fn unsupported_gifts_are_rejected_before_any_key() {
+    let options = RunOptions::default();
+    for (species, category, ..) in TARGETS {
+        let good = summary(&case("single"), category, species);
+        assert!(Plan::new(&good, &options).is_ok());
+        let refuse = |plan: &PlanSummary, options: &RunOptions, reason: &str| {
+            let error = Plan::new(plan, options).err().unwrap();
+            assert!(error.starts_with(reason), "{plan:?}：{error}");
+        };
+        for game in planner::SUPPORTED_GAMES {
+            if game != "fr_nx2" {
+                let mut plan = good.clone();
+                plan.game = game.into();
+                refuse(&plan, &options, "原生校准使用英文火红");
+            }
+        }
+        let gift = RunOptions {
+            mystery_gift_enabled: true,
+            ..options.clone()
+        };
+        refuse(&good, &gift, "原生校准使用英文火红");
+        for method in ["Static 2", "Static 4"] {
+            let mut plan = good.clone();
+            plan.method = method.into();
+            refuse(&plan, &options, "领取类定点请用 Static 1");
+        }
+        let mut plan = good.clone();
+        plan.category = "Starter".into();
+        refuse(&plan, &options, "原生校准使用英文火红");
+    }
+    // 叶绿的凯罗斯、孵化的波克比都不在火红的 13 个目标里。
+    for (species, category) in [(127, "GameCorner"), (175, "Gift"), (1, "Starter")] {
+        let plan = summary(&case("single"), category, species);
+        assert!(Route::find(&plan, &options).is_err(), "{species}");
+    }
+}
+
+// 设备不耗时的情况下，从读完档到打开概览页与 0.0.3 脚本逐键逐毫秒相同，第 0 轮和正式轮都比。
+#[test]
+fn every_gift_matches_the_script_reference() {
+    for (index, target) in TARGETS.iter().enumerate() {
+        for tv in [false, true] {
+            let name = target.4;
+            let (case, _) = scene(index, tv);
+            let talk = case.setup.talk.clone().unwrap();
+            let mut setup = case.setup.clone();
+            // 脚本不看首屏。让首屏早于固定的 1000 ms 出现，两边等待才可比。
+            setup.tv_ms = 300;
+            let (result, device) = play(case, index, |device| {
+                device.world.write_ms = 0;
+                device.world.read_ms = 0;
+                device.world.game = Game::new(setup);
+            });
+            assert_eq!(result, Ok(()), "{name} {tv}");
+            let rows = presses(&device.world);
+            let formal = reference(name, "formal", tv);
+            let round0 = reference(name, "round0", tv);
+            let steps = round0.len();
+            assert_eq!(steps, talk.trigger + if tv { 2 } else { 0 });
+            // 把两边各自的电视和目标等待扣掉，剩下的时刻必须相同。`origin` 是读档后的第一个可按键时刻。
+            let fixed = |rows: Vec<(u64, String, u64)>, origin: u64, tv_wait: u64, wait: u64| {
+                rows.into_iter()
+                    .enumerate()
+                    .map(|(index, (down, key, up))| {
+                        let mut skip = origin;
+                        if tv && index >= 1 {
+                            skip += tv_wait;
+                        }
+                        if index >= steps {
+                            skip += wait;
+                        }
+                        (down - skip, key, up - skip)
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let own = |from: usize, count: usize| -> Vec<(u64, String, u64)> {
+                rows[from..from + count]
+                    .iter()
+                    .map(|&(down, key, up)| (down, key.to_owned(), up))
+                    .collect()
+            };
+            // 测量轮停在触发键之前，下一键是重开的 HOME。读档最后一键是 B，之后固定等 2500 ms。
+            let homes: Vec<_> = (0..rows.len()).filter(|&at| rows[at].1 == "HOME").collect();
+            // 依次是第 0 轮的两次、测量结束的一次和正式轮的一次。
+            let measured = homes[homes.len() - 2];
+            assert_eq!(rows[measured - steps - 1].1, "B", "{name} {tv}");
+            let origin = rows[measured - steps - 1].2 + 2500;
+            assert_eq!(
+                fixed(own(measured - steps, steps), origin, 0, 0),
+                fixed(round0, 0, 0, 0),
+                "{name} {tv} 测量轮"
+            );
+            let executed = &results(&device.world)[0]["executed"];
+            let ticks = |field: &str| executed[field].as_u64().unwrap();
+            // 开关过一次菜单时，起点再后移 X,500 B,500。
+            let menu = executed["menu"] == true;
+            let first = trigger(&rows, &talk) - steps;
+            let loaded = first - 1 - if menu { 2 } else { 0 };
+            assert_eq!(rows[loaded].1, "B", "{name} {tv}");
+            let origin = rows[loaded].2 + 2500 + if menu { 1100 } else { 0 };
+            assert_eq!(
+                fixed(
+                    own(first, formal.len()),
+                    origin,
+                    ticks("tv") * 100 / 6,
+                    ticks("f2") * 100 / 12
+                ),
+                fixed(formal.clone(), 0, if tv { 1000 } else { 0 }, 3000),
+                "{name} {tv} 正式轮"
+            );
+        }
+    }
+}
+
+// SPEC-FRLG / #39：能力页判出闪光就停机，之后没有任何按键，开了录像也不按截图键。
+#[test]
+fn a_shiny_on_the_stats_page_stops_without_another_key() {
+    for index in 0..TARGETS.len() {
+        for (tv, record, mode) in [
+            (false, false, "单轮"),
+            (false, true, "连续校准"),
+            (true, true, "复测一次"),
+        ] {
+            let (mut case, _) = scene(index, tv);
+            (case.record, case.mode) = (record, mode);
+            case.setup.encounters[0].ending = Ending::SummaryShiny;
+            let (result, device) = play(case, index, |_| {});
+            assert_eq!(result, Ok(()), "{index} {mode}");
+            let trace = &device.world.trace;
+            let found = trace
+                .iter()
+                .position(|(_, text)| text.contains("在能力页检测到闪光"))
+                .unwrap();
+            let after = &trace[found..];
+            assert!(
+                !after.iter().any(|(_, text)| text.starts_with("按下")),
+                "{index} {mode}：{after:?}"
+            );
+            let warned = after.iter().any(|(_, text)| text.contains("没有自动录像"));
+            assert_eq!(warned, record, "{index}");
+            // 停在概览页，没有翻页，也没有写成普通个体的结果。
+            assert_eq!(presses(&device.world).last().unwrap().1, "A");
+            assert!(results(&device.world).is_empty());
+        }
+    }
+}
+
+// 喂糖之后才看清星标，同样立即停下。
+#[test]
+fn a_shiny_seen_after_a_candy_also_stops_without_a_key() {
+    let (mut case, _) = scene(5, false);
+    case.setup.candies = 99;
+    let mon = &mut case.setup.encounters[0];
+    let mut levels = mon.grown.to_vec();
+    levels[0].shiny = true;
+    mon.grown = Vec::leak(levels);
+    let (result, device) = play(case, 5, |_| {});
+    assert_eq!(result, Ok(()));
+    let trace = &device.world.trace;
+    let found = trace
+        .iter()
+        .position(|(_, text)| text.contains("在能力页检测到闪光"))
+        .unwrap();
+    assert!(
+        !trace[found..]
+            .iter()
+            .any(|(_, text)| text.starts_with("按下"))
+    );
+}
+
+// 等级低时一次反查出很多只，逐颗喂糖后剩下的必须是真实个体。
+#[test]
+fn candies_find_the_true_individual() {
+    let mut unique = 0;
+    for index in 0..TARGETS.len() {
+        let (mut case, ivs) = scene(index, false);
+        case.setup.candies = 40;
+        let (result, device) = play(case, index, |_| {});
+        assert_eq!(result, Ok(()), "{index}");
+        let result = &results(&device.world)[0];
+        let left = result["candidates"].as_array().unwrap();
+        let truth = left.iter().find(|row| row["ivs"] == serde_json::json!(ivs));
+        let truth = truth.unwrap_or_else(|| panic!("{index} 丢了真实个体：{left:?}"));
+        assert_eq!(
+            (&truth["rowDelta"], &truth["frameDelta"]),
+            (&2.into(), &6.into())
+        );
+        assert_eq!(truth["method"], 1);
+        // 没有战斗，也就没有遭遇耗时。
+        assert_eq!(result["encounterNameMs"], Value::Null);
+        unique += u32::from(left.len() == 1);
+    }
+    assert!(unique >= 10, "只有 {unique} 个目标得到唯一个体");
+}
+
+// 属性：任意落点的真实个体都在首次反查的候选里，或者更近的窗口先有解。
+#[test]
+fn the_search_never_loses_the_true_individual() {
+    let mut random = Random(39);
+    let mut found = 0;
+    for round in 0..260 {
+        let index = round % TARGETS.len();
+        let (species, _, level, ..) = TARGETS[index];
+        let case = case(if round % 2 == 0 {
+            "single"
+        } else {
+            "single_tv"
+        });
+        let row = random.below(41) as i32 - 20;
+        let frames = random.below(201) as i32 - 100;
+        let (mon, ivs) = born(&case, species, level, row, frames);
+        let plan = job(&case, index).plan;
+        let read = frlg_automation::grass::Capture {
+            species,
+            nature: mon.nature,
+            gender: mon.gender,
+            level,
+            stats: mon.stats,
+        };
+        let hits = plan.search(read, || Ok(())).unwrap();
+        // 首层窗口就含真实落点，任何一次缺失都是错误。
+        assert!(
+            hits.iter().any(|hit| {
+                let (_, r, f) = plan.offsets(hit).unwrap();
+                (r, f, hit.ivs) == (row, frames, ivs)
+            }),
+            "第 {round} 组 {species} {row} {frames}"
+        );
+        found += 1;
+    }
+    assert_eq!(found, 260);
+}
+
+// 连续模式：普通个体照常校准并重开，直到对齐。
+#[test]
+fn continuous_gifts_restart_until_aligned() {
+    for index in [0, 4, 6, 12] {
+        let (mut case, _) = scene(index, false);
+        (case.mode, case.setup.candies) = ("连续校准", 40);
+        let (species, _, level, ..) = TARGETS[index];
+        let (aligned, _) = born(&case, species, level, 0, 0);
+        case.setup.encounters.push(aligned);
+        let (result, device) = play(case, index, |_| {});
+        assert_eq!(result, Ok(()), "{index}");
+        let rounds = results(&device.world);
+        assert_eq!(rounds.len(), 2, "{index}");
+        assert_eq!(rounds[0]["candidates"].as_array().unwrap().len(), 1);
+        assert_ne!(rounds[1]["executed"], rounds[0]["executed"], "{index}");
+        let trace = &device.world.trace;
+        assert!(trace.iter().any(|(_, text)| text.contains("目标物种一致")));
+    }
+}
+
+// SPEC-LOCK：任意时刻停止都归中，之后不再按键。
+#[test]
+fn stopping_a_gift_releases_everything() {
+    let mut random = Random(3939);
+    for index in 0..TARGETS.len() {
+        let (case, _) = scene(index, index % 2 == 1);
+        let copy = || Case {
+            setup: case.setup.clone(),
+            ..case
+        };
+        let (_, whole) = play(copy(), index, |_| {});
+        let rows = presses(&whole.world);
+        let start = trigger(&rows, case.setup.talk.as_ref().unwrap());
+        let mut stops: Vec<_> = rows[start - 1..]
+            .iter()
+            .flat_map(|&(down, _, up)| [down, down + 1, up, up + 1])
+            .collect();
+        let (from, end) = (rows[start].0, whole.world.now);
+        stops.extend((0..20).map(|_| from + random.below(end - from)));
+        for stop in stops.into_iter().filter(|stop| *stop < end) {
+            let (result, device) = play(copy(), index, |device| device.world.stop_at = Some(stop));
+            assert!(result.unwrap_err().contains(STOPPED), "{index} {stop}");
+            let rows = presses(&device.world);
+            assert!(rows.iter().all(|(down, ..)| *down < stop), "{index} {stop}");
+            assert!(device.world.now <= stop + 10, "{index} {stop}");
+        }
+    }
+}
+
+// 对话或选人途中任一键被吞，都停机且不再重开，不能拿别的画面继续。
+#[test]
+fn a_swallowed_key_stops_the_run() {
+    for index in 0..TARGETS.len() {
+        let (case, _) = scene(index, false);
+        let copy = || Case {
+            setup: case.setup.clone(),
+            ..case
+        };
+        let (_, whole) = play(copy(), index, |_| {});
+        let rows = presses(&whole.world);
+        let talk = case.setup.talk.as_ref().unwrap();
+        let first = trigger(&rows, talk) - talk.trigger;
+        // 对话、开菜单的 X 与 DOWN、选人和打开概览的 5 键。
+        let last = first + talk.keys.len() + 7;
+        let homes = rows[..last].iter().filter(|row| row.1 == "HOME").count();
+        for lost in first..last {
+            // 允许重开的模式才能看出有没有误重开。
+            let mut case = copy();
+            case.mode = "复测一次";
+            case.setup.swallowed = vec![lost];
+            let (result, device) = play(case, index, |_| {});
+            assert!(result.is_err(), "{index} 吞掉第 {} 键", lost - first);
+            let rows = presses(&device.world);
+            let again = rows.iter().filter(|row| row.1 == "HOME").count();
+            assert_eq!(again, homes, "{index} {lost}");
+        }
+    }
+}
+
+// 没有学到地图参照也能领取：看电视退出用固定等待，领取后本来就由菜单确认。
+#[test]
+fn gifts_work_without_a_map_reference() {
+    for index in 0..TARGETS.len() {
+        for tv in [false, true] {
+            let (_, usual) = play(scene(index, tv).0, index, |_| {});
+            let (result, device) =
+                play(scene(index, tv).0, index, |device| device.map = unstable());
+            assert_eq!(result, Ok(()), "{index} {tv}");
+            assert_eq!(presses(&device.world), presses(&usual.world), "{index}");
+        }
+    }
+}

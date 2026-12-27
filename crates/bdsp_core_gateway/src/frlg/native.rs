@@ -11,7 +11,7 @@ use super::{
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 pub(super) use frlg_automation::flow::{Flow, Mode};
 use frlg_automation::{
-    flow::{Battle, Event, Frame, Header, Heard, Job, Key, Port, Startup, Target},
+    flow::{Battle, Event, Frame, Header, Heard, Job, Key, Port, Startup},
     grass::Plan,
     initialization::{Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
@@ -133,9 +133,7 @@ impl Calibration {
     ) -> Result<(), AdapterError> {
         let plan = &self.job.plan;
         let route = plan.route();
-        let Target::Wild {
-            location, category, ..
-        } = route.target;
+        let (location, category) = route.target.place();
         let plan = json!({
             "mode":self.job.mode.name(), "targetSpecies":plan.target_species, "seedMode":plan.mode,
             "targetSeed":format!("{:04X}", plan.target_seed().value), "advances":plan.target_advances(),

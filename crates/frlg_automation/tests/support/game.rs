@@ -149,6 +149,14 @@ pub enum Ending {
     Broke,
 }
 
+/// 领取的对话：从地图按第一键开始，按到触发键领到个体，再按完余下的键回到地图。
+#[derive(Clone, Debug)]
+pub struct Talk {
+    pub keys: Vec<String>,
+    /// 触发键是第几个键，从 0 起。
+    pub trigger: usize,
+}
+
 /// 设备差异与故障。
 #[derive(Clone, Debug)]
 pub struct Setup {
@@ -183,6 +191,8 @@ pub struct Setup {
     pub after_tv: Scene,
     /// 抓捕结束后停留的画面，正常为地图。
     pub after_catch: Scene,
+    /// 站在可以领取宝可梦的人或物前面，此时没有野生遭遇。
+    pub talk: Option<Talk>,
     /// 被游戏吞掉的按键序号（从 0 起，含 HOME 等全部按键）。
     pub swallowed: Vec<usize>,
 }
@@ -210,6 +220,8 @@ pub struct Game {
     /// 本次读档后喂过的糖数和背包位置。不存档，重开后复原。
     pub fed: usize,
     pocket: (u8, u8),
+    /// 本次读档后领取对话按对的键数。
+    talked: usize,
     /// 走到触发点、画面亮起的时刻。
     walked: Option<u64>,
 }
@@ -228,6 +240,7 @@ impl Game {
             booted: None,
             seen: 0,
             fed: 0,
+            talked: 0,
             walked: None,
         }
     }
@@ -382,6 +395,40 @@ impl Game {
         self.step == chain.len()
     }
 
+    // 领取对话的一键。只有地图上的第一键能开始对话，按错就离开，之后的画面都对不上。
+    // 返回 false 表示这一键与对话无关。
+    fn talk(&mut self, now: u64, key: &str) -> bool {
+        let Some(talk) = &self.setup.talk else {
+            return false;
+        };
+        let (total, trigger) = (talk.keys.len(), talk.trigger);
+        let right = talk.keys.get(self.talked).is_some_and(|next| next == key);
+        match self.scene(now) {
+            Scene::Map if self.talked == 0 && right => {}
+            Scene::Dialog => {}
+            _ => return false,
+        }
+        if !right {
+            self.turn(now, &[(0, Scene::Black)]);
+            return true;
+        }
+        self.talked += 1;
+        if self.talked == trigger + 1 {
+            self.seen += 1;
+        }
+        // 每句话要放一会儿，期间按键无效，等待比对照数据短就会漏键。
+        let (after, next) = if self.talked == total {
+            self.caught = true;
+            (400, Scene::Map)
+        } else if self.talked == trigger + 1 {
+            (2900, Scene::Dialog)
+        } else {
+            (400, Scene::Dialog)
+        };
+        self.turn(now, &[(0, Scene::Dialog), (after, next)]);
+        true
+    }
+
     /// 在 now 写完一次按下。转场途中的按键无效，HOME 除外。
     pub fn key(&mut self, now: u64, key: &str) {
         use Scene::*;
@@ -401,6 +448,9 @@ impl Game {
         if self.timeline.last().unwrap().0 > now {
             return;
         }
+        if self.talk(now, key) {
+            return;
+        }
         match (self.scene(now), key) {
             (Home, "X") => self.turn(now, &[(150, Close)]),
             (Close, "A") => self.turn(now, &[(80, Black), (1400, Closed)]),
@@ -413,6 +463,7 @@ impl Game {
                 self.cursor = self.setup.cursor;
                 self.caught = false;
                 self.fed = 0;
+                self.talked = 0;
                 self.pocket = self.setup.pocket;
                 self.walked = None;
                 self.closing = 0;
@@ -687,6 +738,7 @@ pub fn cases() -> Vec<Case> {
             afloat: false,
             after_tv: Scene::Map,
             after_catch: Scene::Map,
+            talk: None,
             swallowed: Vec::new(),
         },
     };

@@ -4,7 +4,7 @@ use super::super::{
     init::{self, Template, match_template},
 };
 use frlg_automation::{
-    flow::{Battle, Header, LABELS, Route, Target},
+    flow::{Battle, Header, LABELS, Route},
     initialization::vision,
 };
 use frlg_rng::{data, stats::stat_value};
@@ -62,10 +62,7 @@ fn needed(
         }
     }
     let mut sprites = BTreeMap::new();
-    let Target::Wild {
-        location, category, ..
-    } = route.target;
-    for id in data::encounter_species(location, category, route.game) {
+    for id in route.target.battle_species(route.game) {
         let prefix = format!("{id:03}_");
         let mut normal = images
             .names()
@@ -199,16 +196,8 @@ impl Reader {
             level: level as u8,
         };
         // SPEC-FRLG：喂糖后的等级可以超出遭遇表，是否正好加 1 由流程核对。
-        if fed {
-            return Ok(Some(header));
-        }
-        let Target::Wild {
-            location, category, ..
-        } = self.route.target;
-        let area = data::encounter(location, category, self.route.game).ok_or("缺少地点槽表")?;
-        let possible = area.slots.iter().any(|slot| {
-            slot.species == id && (slot.min_level..=slot.max_level).contains(&header.level)
-        });
+        let route = self.route;
+        let possible = fed || route.target.allows(route.game, id, header.level);
         Ok(possible.then_some(header))
     }
 

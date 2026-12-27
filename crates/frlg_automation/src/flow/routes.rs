@@ -2,7 +2,7 @@
 //!
 //! 加目标时写好走法函数，在 [`ROUTES`] 里加一行。新的类型、电视用法或队伍位置先给对应枚举加一项，
 //! 编译器会指出流程里所有需要处理它的地方。
-use super::{Flow, Key};
+use super::{Flow, Key, gift};
 use crate::project::{PlanSummary, RunOptions};
 use frlg_rng::{data, pokemon::EncounterType};
 
@@ -35,6 +35,14 @@ pub enum Target {
         /// 反查使用的遭遇组合编号。
         method: u8,
     },
+    /// 领取的定点，没有战斗。
+    Gift {
+        category: &'static str,
+        /// 全国图鉴编号。
+        species: u16,
+        /// 领到时的等级，每个版本固定。
+        level: u8,
+    },
 }
 
 /// 触发之后做什么。
@@ -42,6 +50,8 @@ pub enum Target {
 pub enum Kind {
     /// 进入战斗，判闪后用大师球抓捕。
     Battle,
+    /// 领取，没有战斗，只靠能力页判闪。`after` 是领取提示放完后回到地图的按键和等待毫秒。
+    Gift { after: &'static [(Key, u64)] },
 }
 
 /// 目标帧较远时怎样看电视推帧。
@@ -72,6 +82,10 @@ impl PartySlot {
 pub enum Need {
     /// 存档时站在实测站位。
     Standing(&'static str),
+    /// 存档时面向的人或物。站位还没有实测。
+    Facing(&'static str),
+    /// 剧情进度、道具、钱或代币。
+    Ready(&'static str),
     FreePartySlot,
     SweetScentLead,
     MasterBallFirst,
@@ -86,6 +100,8 @@ impl Need {
     pub fn describe(self) -> String {
         match self {
             Self::Standing(place) => format!("在{place}的实测站位存档"),
+            Self::Facing(what) => format!("面向{what}存档，具体站位待实机确认"),
+            Self::Ready(what) => what.into(),
             Self::FreePartySlot => "队伍至少留一个空位".into(),
             Self::SweetScentLead => "队首带甜甜香气".into(),
             Self::MasterBallFirst => "球袋首位放大师球".into(),
@@ -97,33 +113,48 @@ impl Need {
     }
 }
 
-pub static ROUTES: &[Route] = &[Route {
-    game: "fr_nx2",
-    target: Target::Wild {
-        location: "Cerulean Cave 1F",
-        category: "Grass",
-        encounter: EncounterType::Grass,
-        // H26：三种普通野生方法在 2.0 的此地点共用组合 199，依次核对 101、102、104。
-        method: 199,
+pub static ROUTES: &[Route] = &[
+    Route {
+        game: "fr_nx2",
+        target: Target::Wild {
+            location: "Cerulean Cave 1F",
+            category: "Grass",
+            encounter: EncounterType::Grass,
+            // H26：三种普通野生方法在 2.0 的此地点共用组合 199，依次核对 101、102、104。
+            method: 199,
+        },
+        approach: sweet_scent,
+        trigger: Key::A,
+        kind: Kind::Battle,
+        tv: Tv::Registered { offset: -5558 },
+        offset: -303,
+        party: PartySlot::Last,
+        needs: &[
+            Need::Standing("华蓝洞窟 1F 草丛"),
+            Need::FreePartySlot,
+            Need::SweetScentLead,
+            Need::MasterBallFirst,
+            Need::TeachyTvOnY,
+            Need::RareCandyFirst,
+        ],
     },
-    approach: sweet_scent,
-    trigger: Key::A,
-    kind: Kind::Battle,
-    tv: Tv::Registered { offset: -5558 },
-    offset: -303,
-    party: PartySlot::Last,
-    needs: &[
-        Need::Standing("华蓝洞窟 1F 草丛"),
-        Need::FreePartySlot,
-        Need::SweetScentLead,
-        Need::MasterBallFirst,
-        Need::TeachyTvOnY,
-        Need::RareCandyFirst,
-    ],
-}];
+    gift::OMANYTE,
+    gift::KABUTO,
+    gift::AERODACTYL,
+    gift::HITMONLEE,
+    gift::HITMONCHAN,
+    gift::MAGIKARP,
+    gift::LAPRAS,
+    gift::EEVEE,
+    gift::ABRA,
+    gift::CLEFAIRY,
+    gift::DRATINI,
+    gift::SCYTHER,
+    gift::PORYGON,
+];
 
 /// 路线表里没有该方案时的说明。界面按开头几个字换成自己的用语，改动须与前端对照表同步。
-const UNSUPPORTED: &str = "原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛";
+const UNSUPPORTED: &str = "原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛和领取类定点";
 
 impl Route {
     /// 找出方案对应的路线。R.5：资格检查和启动准备都经过这里，不支持的方案在第一次按键之前拒绝。
@@ -149,6 +180,44 @@ impl Target {
                     && plan.category == *category
                     && data::location_to_en(&plan.location) == *location
             }
+            Self::Gift {
+                category, species, ..
+            } => !plan.is_wild() && plan.category == *category && plan.species_id == *species,
+        }
+    }
+
+    /// 触发后可能在战斗里遇到的物种。没有战斗时为空，不需要精灵图和名称标签。
+    pub fn battle_species(&self, game: &str) -> Vec<u16> {
+        match self {
+            Self::Wild {
+                location, category, ..
+            } => data::encounter_species(location, category, game),
+            Self::Gift { .. } => Vec::new(),
+        }
+    }
+
+    /// 刚得到、没有喂过糖的个体能否是这个物种和等级。
+    /// 队伍已满或没有领到时，末位是别的宝可梦，等级不符就不会拿它反查。
+    pub fn allows(&self, game: &str, id: u16, lv: u8) -> bool {
+        match self {
+            Self::Wild {
+                location, category, ..
+            } => data::encounter(location, category, game).is_some_and(|area| {
+                area.slots.iter().any(|slot| {
+                    slot.species == id && (slot.min_level..=slot.max_level).contains(&lv)
+                })
+            }),
+            Self::Gift { species, level, .. } => (id, lv) == (*species, *level),
+        }
+    }
+
+    /// 诊断记录用的地点和类别，领取的定点没有地点名。
+    pub fn place(&self) -> (Option<&'static str>, &'static str) {
+        match self {
+            Self::Wild {
+                location, category, ..
+            } => (Some(location), category),
+            Self::Gift { category, .. } => (None, category),
         }
     }
 }

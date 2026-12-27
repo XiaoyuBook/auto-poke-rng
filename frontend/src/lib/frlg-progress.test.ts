@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import native from '../../../crates/bdsp_core_gateway/src/frlg/native.rs?raw';
 import flow from '../../../crates/frlg_automation/src/flow.rs?raw';
+import gift from '../../../crates/frlg_automation/src/flow/gift.rs?raw';
 import steps from '../../../crates/frlg_automation/src/flow/steps.rs?raw';
 import type { LogEntry } from '../contract/types';
 import { frlgSay } from './frlg-words';
@@ -15,7 +16,7 @@ function random(seed: number) {
 type Rng = ReturnType<typeof random>;
 
 /** 写运行日志的后端源码：流程、共用步骤和网关收尾。 */
-const source = [flow, steps, native].join('\n');
+const source = [flow, steps, gift, native].join('\n');
 
 let ids = 0;
 const entry = (text: string, extra: Partial<LogEntry> = {}): LogEntry => ({ id: ++ids, ts: 1_700_000_000_000 + ids * 1000, level: 'info', source: 'frlg', text, ...extra });
@@ -51,7 +52,7 @@ describe('读火叶流程的日志', () => {
   it('每一句都能在后端源码里找到', () => {
     for (const text of ['原生第 {round} 轮，', '原生反查 {} 个候选', '，索引偏差 {row:+}，帧偏差 {frames:+}，', '精灵和名称一致，{}（{id}）', '原生校准在{where_seen}检测到闪光，保留现场', '"{} 精灵图"', 'shiny("能力页")',
       '按表里 ID 复算候选含闪光', 'Seed、消耗帧与目标物种一致', 'Seed 和消耗帧已对齐，实际物种与目标不同', '候选有多解', '实测偏差无需调整', '轮反查无解，连续 {} 轮', '原生校准停止，{message}', '完成，结果已写入', '首轮校准', '自动复测', '轮校准',
-      '实测 F1 ', '原生封面 ', '甜甜香气推帧 ', '正在核对野生精灵与名称', '确认普通遭遇', '抓获成功', '已回到地图', '校正后预计等待', '本轮保留当前时序',
+      '实测 F1 ', '原生封面 ', '甜甜香气推帧 ', '领取前推帧 ', '已领取，等待对话结束', '对话结束，', '正在核对野生精灵与名称', '确认普通遭遇', '抓获成功', '已回到地图', '校正后预计等待', '本轮保留当前时序',
       '喂第 {count} 颗神奇糖果，区分 {} 个候选', '喂糖后剩 {} 个候选', '停止喂糖，{reason}', '升级学会了新招式', '招式已满，放弃新招式', '升级触发进化']) expect(source, text).toContain(text);
   });
 
@@ -61,6 +62,16 @@ describe('读火叶流程的日志', () => {
     expect(story(p)).toEqual({ round: 3, step: 'check', end: 'hit', shots: [{ round: 1, seed: 3, frame: -314 }, { round: 2, seed: -1, frame: 14 }, { round: 3, seed: 0, frame: 0 }] });
     expect(p.lines.map((l) => l.text)).toEqual(expect.arrayContaining(['第 2 轮开始', '第 1 轮：Seed 差 +3，帧差 −314', '第 3 轮：Seed 与帧均命中', '命中目标，已停止']));
     expect(p.lines.filter((l) => l.tone === 'good')).toHaveLength(4);
+  });
+
+  it('领取类定点没有战斗，照样走完四步，出闪停在能力页', () => {
+    const gift = [start(0), '实测 F1 1 ms、F2 2 ms', start(1), '领取前推帧 163，固定段实耗 7310 ms', '已领取，等待对话结束', '对话结束，正在读取领到的个体', '原生校准在能力页检测到闪光，保留现场'];
+    const steps = gift.slice(2).map((_, i) => { ids = 0; return read(gift.slice(0, i + 3).map((t) => entry(t))).step; });
+    expect(steps).toEqual(['open', 'wait', 'catch', 'check', 'check']);
+    ids = 0;
+    const p = read(gift.map((t) => entry(t)));
+    expect(p.end).toMatchObject({ kind: 'shiny', wild: false });
+    expect(p.lines.map((l) => l.text)).toEqual(expect.arrayContaining(['游戏已启动，等待目标帧', '已领取，等待对话结束', '出闪，已停止']));
   });
 
   it('喂糖后剩一个才算落点，分不清时照剩下的个数说明', () => {

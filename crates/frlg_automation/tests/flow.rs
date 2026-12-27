@@ -6,6 +6,8 @@ mod candy;
 mod device;
 #[path = "support/game.rs"]
 mod game;
+#[path = "flow/gift.rs"]
+mod gift;
 
 use device::{STOPPED, Virtual, run, run_job, summary};
 use frlg_automation::{
@@ -682,20 +684,29 @@ fn only_routes_in_the_table_get_a_plan() {
 #[test]
 fn the_route_table_is_consistent() {
     for (index, route) in ROUTES.iter().enumerate() {
-        let Target::Wild {
-            location, category, ..
-        } = route.target;
-        assert!(frlg_rng::data::encounter(location, category, route.game).is_some());
+        // 野生按地点和方式区分，定点按类别和物种区分。
+        let identity = |route: &Route| match route.target {
+            Target::Wild {
+                location, category, ..
+            } => (route.game, category, location, 0),
+            Target::Gift {
+                category, species, ..
+            } => (route.game, category, "", species),
+        };
         for other in &ROUTES[index + 1..] {
-            let Target::Wild {
-                location: place,
-                category: kind,
-                ..
-            } = other.target;
-            assert_ne!((route.game, location, category), (other.game, place, kind));
+            assert_ne!(identity(route), identity(other));
         }
         let Tv::Registered { offset } = route.tv;
-        assert!(offset < 0 && route.offset < 0);
+        assert!(offset < 0);
+        match route.target {
+            Target::Wild {
+                location, category, ..
+            } => {
+                assert!(frlg_rng::data::encounter(location, category, route.game).is_some());
+                assert!(route.offset < 0);
+            }
+            Target::Gift { .. } => assert!(route.offset > 0),
+        }
         assert!(route.needs.contains(&Need::TeachyTvOnY));
         assert!(route.needs.contains(&Need::RareCandyFirst));
         for need in route.needs {
@@ -836,7 +847,10 @@ fn walking_job(name: &str) -> frlg_automation::flow::Job {
         category,
         encounter,
         method,
-    } = *target;
+    } = *target
+    else {
+        panic!("首行是野生路线");
+    };
     let route = Box::leak(Box::new(Route {
         game,
         target: Target::Wild {
