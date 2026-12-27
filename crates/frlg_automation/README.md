@@ -19,6 +19,7 @@ cargo test -p frlg_automation
 - [`scan`](src/scan.rs) 用内置表按物理行、消耗帧和方法顺序枚举，输入为性格、性别、IV 区间和可选的野生槽、初始等级。首个符合锁性格的 PID 决定个体，方法 199 依次尝试 101、102、104。游走三兽保留低八位。每个候选记录完整位置，续查可返回同帧其他方法。
 - [`sound`](src/sound.rs) 内置 `original` 与 `enhanced` 两段 48 kHz 16 位 PCM 参考音效，按 8 kHz 线性重采样、256/80 点对称汉宁窗 STFT（频点 3～128）与分声道 L2 归一化提取频谱特征。窗口判定以未舍入的 `enhanced` 分数 `>= 0.25` 为准，同时计算并返回 `original` 分数；数据缺失、中断、格式变化、衔接偏差、静音或计划窗口提前截止超 0.15 秒且未听到时均返回带原因的“没听清”。
 - [`json`](src/json.rs) 在解析前检查 JSON 顶层及嵌套对象的重复字段。
+- [`map_reference`](src/map_reference.rs) 提供任意地点的 `15×10` 亮度网格地图参照学习与比对（按 [`GameViewport::for_capture`](src/map_reference.rs) 裁去 16:9 左右黑边，排除左上角 `8×2` 地名牌区域，单格亮度差 ≤ 8、最多 6 格不符、相邻帧间隔 ≤ 300 ms 连续稳定满 1 秒、经调用方确认开关菜单画面不变且可与黑屏及纯色画面区分后采用关闭菜单后的站定帧，否则明确退回兜底）；配套 [`examples/export_map_luma.rs`](examples/export_map_luma.rs) 可用本机 `ffmpeg` 默认按同口径裁剪并将录像帧导出为每帧 150 个亮度值的 JSON。
 
 ## 对拍
 

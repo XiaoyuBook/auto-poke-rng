@@ -21,6 +21,7 @@ pub mod candy;
 pub mod grass;
 pub mod initialization;
 pub mod json;
+pub mod map_reference;
 pub mod project;
 pub mod scan;
 pub mod sound;
