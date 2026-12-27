@@ -869,18 +869,21 @@ impl CoreGateway {
         state.last_emit = Some(Instant::now());
         self.emit(json!({"type":"frame", "frame":frame_wire(meta, "frame")}));
         drop(state);
-        if self.overlay_wanted(generation) {
+        // SPEC-15：匹配计算期间玩家可能收起编辑卡，登记序号后再读草稿，迟到的旧框由事件中心丢弃。
+        let overlay = self.sample_overlay_with(|| {
+            if !self.overlay_wanted(generation) {
+                return None;
+            }
             let frame = raw_frame.or_else(|| {
                 self.frames
                     .latest(generation)
                     .ok()
                     .filter(|frame| frame.key() == meta.key)
-            });
-            if let Some(frame) = frame
-                && let Some(overlay) = self.frame_overlay(&frame)
-            {
-                self.emit(overlay);
-            }
+            })?;
+            self.frame_overlay(&frame)
+        });
+        if let Some(overlay) = overlay {
+            self.publish_overlay(overlay);
         }
     }
 
