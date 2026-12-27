@@ -187,25 +187,29 @@ fn a_reference_learned_afloat_never_holds_up_the_run() {
 // SPEC-LOCK：浮动画面下任意时刻停止，之后不再按键并已归中。
 #[test]
 fn stopping_afloat_releases_everything() {
-    let mut random = Random(3838);
-    let routes = wild_routes("Surfing");
-    for index in 0..60 {
-        let (route, location) = routes[random.below(routes.len() as u64) as usize];
-        let mut case = afloat("single", WAVES[index % WAVES.len()]);
-        use_version(&mut case, route.game);
-        let seed = u16::from_str_radix(case.seed, 16).unwrap();
-        let mon = wild((route, location), seed, case.advances as u32 + 5, 1);
-        let encounter = mon.encounter();
-        case.setup.candies = encounter.grown.len();
-        case.setup.encounters = vec![encounter];
-        let job = job_at(&case, route, mon.species);
-        let stop = 5000 + random.below(200_000);
-        let (result, device) = run_job(case, &job, |device| device.world.stop_at = Some(stop));
-        if let Err(reason) = &result {
-            assert!(reason.contains(STOPPED), "{location} {stop}：{reason}");
-        }
-        for (down, key, _) in presses(&device.world) {
-            assert!(down < stop, "{location} 在 {stop} ms 停止后仍按下 {key}");
+    // 两个版本各抽 60 次，互不占用次数。
+    for game in GAMES {
+        let mut random = Random(3838);
+        let mut routes = wild_routes("Surfing");
+        routes.retain(|(route, _)| route.game == game);
+        for index in 0..60 {
+            let (route, location) = routes[random.below(routes.len() as u64) as usize];
+            let mut case = afloat("single", WAVES[index % WAVES.len()]);
+            use_version(&mut case, route.game);
+            let seed = u16::from_str_radix(case.seed, 16).unwrap();
+            let mon = wild((route, location), seed, case.advances as u32 + 5, 1);
+            let encounter = mon.encounter();
+            case.setup.candies = encounter.grown.len();
+            case.setup.encounters = vec![encounter];
+            let job = job_at(&case, route, mon.species);
+            let stop = 5000 + random.below(200_000);
+            let (result, device) = run_job(case, &job, |device| device.world.stop_at = Some(stop));
+            if let Err(reason) = &result {
+                assert!(reason.contains(STOPPED), "{location} {stop}：{reason}");
+            }
+            for (down, key, _) in presses(&device.world) {
+                assert!(down < stop, "{location} 在 {stop} ms 停止后仍按下 {key}");
+            }
         }
     }
 }

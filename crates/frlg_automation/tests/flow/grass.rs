@@ -391,29 +391,33 @@ pub(super) fn follows_the_script_everywhere(
 // SPEC-LOCK：新地点同样在任意时刻停止后归中，之后没有按键。
 #[test]
 fn stopping_at_a_new_place_releases_everything() {
-    let mut random = Random(3737);
-    let routes = grass_routes();
-    for _ in 0..60 {
-        let (route, location) = routes[random.below(routes.len() as u64) as usize];
-        let mut case = super::case("single");
-        use_version(&mut case, route.game);
-        let seed = u16::from_str_radix(case.seed, 16).unwrap();
-        let mon = wild((route, location), seed, case.advances as u32 + 5, 1);
-        let encounter = mon.encounter();
-        case.setup.candies = encounter.grown.len();
-        case.setup.encounters = vec![encounter];
-        let job = job_at(&case, route, mon.species);
-        let stop = 5000 + random.below(200_000);
-        let (result, device) = run_job(case, &job, |device| device.world.stop_at = Some(stop));
-        if let Err(reason) = &result {
-            assert!(
-                reason.contains(device::STOPPED),
-                "{location} {stop}：{reason}"
-            );
-        }
-        // `presses` 已核对每次按下都有归中。
-        for (down, key, _) in presses(&device.world) {
-            assert!(down < stop, "{location} 在 {stop} ms 停止后仍按下 {key}");
+    // 两个版本各抽 60 次，互不占用次数。
+    for game in GAMES {
+        let mut random = Random(3737);
+        let mut routes = grass_routes();
+        routes.retain(|(route, _)| route.game == game);
+        for _ in 0..60 {
+            let (route, location) = routes[random.below(routes.len() as u64) as usize];
+            let mut case = super::case("single");
+            use_version(&mut case, route.game);
+            let seed = u16::from_str_radix(case.seed, 16).unwrap();
+            let mon = wild((route, location), seed, case.advances as u32 + 5, 1);
+            let encounter = mon.encounter();
+            case.setup.candies = encounter.grown.len();
+            case.setup.encounters = vec![encounter];
+            let job = job_at(&case, route, mon.species);
+            let stop = 5000 + random.below(200_000);
+            let (result, device) = run_job(case, &job, |device| device.world.stop_at = Some(stop));
+            if let Err(reason) = &result {
+                assert!(
+                    reason.contains(device::STOPPED),
+                    "{location} {stop}：{reason}"
+                );
+            }
+            // `presses` 已核对每次按下都有归中。
+            for (down, key, _) in presses(&device.world) {
+                assert!(down < stop, "{location} 在 {stop} ms 停止后仍按下 {key}");
+            }
         }
     }
 }

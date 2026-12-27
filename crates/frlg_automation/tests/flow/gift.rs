@@ -248,7 +248,21 @@ fn every_gift_target_has_a_route() {
         let text: String = route.needs.iter().map(|need| need.describe()).collect();
         assert!(text.contains("面向") && text.contains("待实机确认"));
         if category == "GameCorner" {
-            assert!(text.contains("代币"), "{text}");
+            // 代币数独立于路线表抄录。
+            let coins = match (game(index), species) {
+                ("fr_nx2", 63) => 180,
+                ("fr_nx2", 35) => 500,
+                ("fr_nx2", 147) => 2800,
+                ("fr_nx2", 123) => 5500,
+                ("fr_nx2", 137) => 9999,
+                ("lg_nx2", 63) => 120,
+                ("lg_nx2", 35) => 750,
+                ("lg_nx2", 127) => 2500,
+                ("lg_nx2", 147) => 4600,
+                ("lg_nx2", 137) => 6500,
+                other => panic!("没有抄录 {other:?} 的代币数"),
+            };
+            assert!(text.contains(&format!("至少有 {coins} 枚代币")), "{text}");
         }
         // 只有刚领到时的物种和等级才算数，别的队员不能拿来反查。
         for id in 1..=251 {
@@ -440,7 +454,8 @@ fn a_shiny_seen_after_a_candy_also_stops_without_a_key() {
 // 等级低时一次反查出很多只，逐颗喂糖后剩下的必须是真实个体。
 #[test]
 fn candies_find_the_true_individual() {
-    let mut unique = 0;
+    // 两个版本分别计数。
+    let mut unique = [0; 2];
     for index in 0..TARGETS.len() {
         let (mut case, ivs) = scene(index, false);
         case.setup.candies = 40;
@@ -457,48 +472,54 @@ fn candies_find_the_true_individual() {
         assert_eq!(truth["method"], 1);
         // 没有战斗，也就没有遭遇耗时。
         assert_eq!(result["encounterNameMs"], Value::Null);
-        unique += u32::from(left.len() == 1);
+        unique[index / 13] += u32::from(left.len() == 1);
     }
-    assert!(unique >= 20, "只有 {unique} 个目标得到唯一个体");
+    assert!(
+        unique.iter().all(|count| *count >= 10),
+        "各版本得到唯一个体的目标数 {unique:?}"
+    );
 }
 
 // 属性：任意落点的真实个体都在首次反查的候选里，或者更近的窗口先有解。
 #[test]
 fn the_search_never_loses_the_true_individual() {
-    let mut random = Random(39);
-    let mut found = 0;
-    for round in 0..260 {
-        let index = round % TARGETS.len();
-        let (species, _, level, ..) = TARGETS[index];
-        let mut case = case(if round % 2 == 0 {
-            "single"
-        } else {
-            "single_tv"
-        });
-        use_version(&mut case, game(index));
-        let row = random.below(41) as i32 - 20;
-        let frames = random.below(201) as i32 - 100;
-        let (mon, ivs) = born(&case, index, level, row, frames);
-        let plan = job(&case, index).plan;
-        let read = frlg_automation::grass::Capture {
-            species,
-            nature: mon.nature,
-            gender: mon.gender,
-            level,
-            stats: mon.stats,
-        };
-        let hits = plan.search(read, || Ok(())).unwrap();
-        // 首层窗口就含真实落点，任何一次缺失都是错误。
-        assert!(
-            hits.iter().any(|hit| {
-                let (_, r, f) = plan.offsets(hit).unwrap();
-                (r, f, hit.ivs) == (row, frames, ivs)
-            }),
-            "第 {round} 组 {species} {row} {frames}"
-        );
-        found += 1;
+    // 两个版本各抽 260 次。每个版本 13 个目标，与场景的奇偶错开，看不看电视都会抽到。
+    for first in [0, 13] {
+        let mut random = Random(39);
+        let mut found = 0;
+        for round in 0..260 {
+            let index = first + round % 13;
+            let (species, _, level, ..) = TARGETS[index];
+            let mut case = case(if round % 2 == 0 {
+                "single"
+            } else {
+                "single_tv"
+            });
+            use_version(&mut case, game(index));
+            let row = random.below(41) as i32 - 20;
+            let frames = random.below(201) as i32 - 100;
+            let (mon, ivs) = born(&case, index, level, row, frames);
+            let plan = job(&case, index).plan;
+            let read = frlg_automation::grass::Capture {
+                species,
+                nature: mon.nature,
+                gender: mon.gender,
+                level,
+                stats: mon.stats,
+            };
+            let hits = plan.search(read, || Ok(())).unwrap();
+            // 首层窗口就含真实落点，任何一次缺失都是错误。
+            assert!(
+                hits.iter().any(|hit| {
+                    let (_, r, f) = plan.offsets(hit).unwrap();
+                    (r, f, hit.ivs) == (row, frames, ivs)
+                }),
+                "第 {round} 组 {species} {row} {frames}"
+            );
+            found += 1;
+        }
+        assert_eq!(found, 260);
     }
-    assert_eq!(found, 260);
 }
 
 // 连续模式：普通个体照常校准并重开，直到对齐。

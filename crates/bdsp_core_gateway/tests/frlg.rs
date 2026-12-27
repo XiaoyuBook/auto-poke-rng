@@ -121,14 +121,8 @@ fn options_settings_plan_and_package_checks() {
     );
     request(&core, "frlg.cancelPlan", json!({}));
     // 已移除的脚本包命令与图像导入命令不可调用。
-    assert!(
-        core.request("frlg.package", json!({"packageDir": ""}))
-            .is_err()
-    );
-    assert!(
-        core.request("frlg.importImages", json!({"packageDir": ""}))
-            .is_err()
-    );
+    assert!(core.request("frlg.package", json!({"packageDir": ""})).is_err());
+    assert!(core.request("frlg.importImages", json!({"packageDir": ""})).is_err());
     core.shutdown_drain().unwrap();
 }
 
@@ -253,10 +247,7 @@ fn installed_method_14_labels_score_like_the_original_matcher() {
         let mut classic = VisionLabelEvaluator::new(&hub, hub.generation(), &labels);
         assert_eq!(classic.evaluate(name, &at).unwrap(), 0);
     }
-    assert_eq!(
-        checked, 276,
-        "内置 138 物种普通/闪光共 276 张方法 14 标签应全部核对"
-    );
+    assert_eq!(checked, 276, "内置 138 物种普通/闪光共 276 张方法 14 标签应全部核对");
     assert_eq!(swapped, 276, "276 张精灵图均有对应普通/闪光配对");
 }
 
@@ -577,7 +568,11 @@ fn runs_use_the_searched_plan_by_id() {
     let mut changed = native_golbat.clone();
     changed["sid"] = json!(38449);
     assert_eq!(
-        error_code(&core, "frlg.run", json!({"request": changed, "planId": id})),
+        error_code(
+            &core,
+            "frlg.run",
+            json!({"request": changed, "planId": id})
+        ),
         "PLAN_STALE"
     );
     assert_eq!(
@@ -1139,9 +1134,10 @@ fn fr64_mt_ember_stairs_plan_and_real_package_encounters_align() {
         .map(|v| v.as_u64().unwrap() as u32)
         .collect();
     for (game, game_code) in [("fr_nx", 1u32), ("lg_nx", 2u32)] {
-        for (category, method_code, expected_slots) in
-            [("Grass", 101u32, 12usize), ("RockSmash", 103u32, 5usize)]
-        {
+        for (category, method_code, expected_slots) in [
+            ("Grass", 101u32, 12usize),
+            ("RockSmash", 103u32, 5usize),
+        ] {
             for (location, loc_code) in [
                 ("Mt Ember Ruby Path B1F", b1f_code),
                 ("Mt Ember Ruby Path B1F Stairs", b1f_stairs_code),
@@ -1149,9 +1145,10 @@ fn fr64_mt_ember_stairs_plan_and_real_package_encounters_align() {
                 ("Mt Ember Ruby Path B2F Stairs", b2f_stairs_code),
             ] {
                 let key = (game_code * 256 + method_code) * 256 + loc_code;
-                let table_idx = keys.iter().position(|&k| k == key).unwrap_or_else(|| {
-                    panic!("0.0.3 缺少遇敌表键 {key} ({game} {category} {location})")
-                });
+                let table_idx = keys
+                    .iter()
+                    .position(|&k| k == key)
+                    .unwrap_or_else(|| panic!("0.0.3 缺少遇敌表键 {key} ({game} {category} {location})"));
                 let rust_enc = frlg_rng::data::encounter(location, category, game).unwrap();
                 assert_eq!(rust_enc.slots.len(), expected_slots);
                 for (slot_idx, slot) in rust_enc.slots.iter().enumerate() {
@@ -1503,10 +1500,7 @@ fn legacy_settings_and_saved_script_plans_remain_readable_and_never_fallback_to_
     // 用户目录里的旧文件逐字节保持不变。
     assert_eq!(fs::read_to_string(&precal_path).unwrap(), legacy_precal);
     assert_eq!(fs::read(&images_path).unwrap(), legacy_images);
-    assert_eq!(
-        fs::read_to_string(&old_plan_path).unwrap(),
-        legacy_plan_manifest
-    );
+    assert_eq!(fs::read_to_string(&old_plan_path).unwrap(), legacy_plan_manifest);
     assert_eq!(fs::read(&old_main_path).unwrap(), legacy_main_ecs);
     core.shutdown_drain().unwrap();
 }

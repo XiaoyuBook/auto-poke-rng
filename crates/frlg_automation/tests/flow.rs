@@ -722,6 +722,13 @@ fn only_routes_in_the_table_get_a_plan() {
 // 路线表自检：目标不重复，遭遇表存在，登记电视的路线要提醒玩家放好电视。
 #[test]
 fn the_route_table_is_consistent() {
+    // 其他用例和网关以首行作为实测过的基准路线，新增的批次和版本都接在后面。
+    assert_eq!(ROUTES[0].game, "fr_nx2");
+    assert_eq!(
+        ROUTES[0].target.place(),
+        ("Grass", Some("Cerulean Cave 1F"))
+    );
+    assert_eq!(ROUTES[0].blocked, None);
     for (index, route) in ROUTES.iter().enumerate() {
         let key = |route: &Route| match route.target {
             Target::Wild {
