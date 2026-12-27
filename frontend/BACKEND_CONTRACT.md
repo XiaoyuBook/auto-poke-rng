@@ -185,7 +185,7 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 
 ## 5e. 火红叶绿一键乱数（`frlg.*`）
 
-火红叶绿运行时只执行纯代码原生流程，不再编译或执行任何 2.0 `.ecs` 脚本，也无需外部脚本包或手工导入图片（识图库随程序内置）。原生任务占用脚本运行槽。`frlg.eligibility` 和 `frlg.run` 共用无设备预检与内置图库校验，失败通过 `ROUTE_UNSUPPORTED`、`PROJECT_FAILED`、`IMAGES_INVALID` 或 `INVALID_PAYLOAD` 返回；明确指定已删除脚本入口（`entry: "formal" | "timeline"`、`nativeCalibration: false`、`supervision: true` 或非空 `packageDir`）的请求直接返回 `ROUTE_UNSUPPORTED` 中文错误，不得静默改跑原生流程。启动成功后，首轮初始化、测量与正式轮共用同一个脚本运行编号，步骤、校时和反查结果均写入 `frlg` 日志，详见[网关说明](../crates/bdsp_core_gateway/README.md#火红叶绿)。
+火红叶绿运行时只执行纯代码原生流程，不再编译或执行任何 2.0 `.ecs` 脚本，也无需外部脚本包或手工导入图片（识图库随程序内置）。原生任务与珍钻自动任务占用同一个自动运行槽，不能同时运行。`frlg.eligibility` 和 `frlg.run` 共用无设备预检与内置图库校验，失败通过 `ROUTE_UNSUPPORTED`、`PROJECT_FAILED`、`IMAGES_INVALID` 或 `INVALID_PAYLOAD` 返回；明确指定已删除脚本入口（`entry: "formal" | "timeline"`、`nativeCalibration: false`、`supervision: true` 或非空 `packageDir`）的请求直接返回 `ROUTE_UNSUPPORTED` 中文错误，不得静默改跑原生流程。启动成功后，首轮初始化、测量与正式轮共用同一个运行编号，步骤、校时和反查结果均写入 `frlg` 日志，详见[网关说明](../crates/bdsp_core_gateway/README.md#火红叶绿)。
 
 | 请求 | 约定 |
 | --- | --- |
@@ -194,12 +194,13 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 | `frlg.plan { request }` / `frlg.cancelPlan {}` | 返回原版结构的方案，另附 `planId`、`seedMode` 与 `runSupport: { canRun, reason }`（已移除 `captureOptions`、`itemRngMode`）。新的搜索会取消旧的。错误码 `INVALID_REQUEST`、`INVALID_PAYLOAD`、`SEED_MODE_UNSUPPORTED`、`NO_MATCHING_TARGET`、`NO_REACHABLE_PLAN`、`WORK_LIMIT`、`CANCELLED` |
 | `frlg.eligibility { request, planId?, options?, verifyCalibration?, continuousCalibration? }` | 与 `frlg.run` 首键前相同的原生判定，不写盘：`{ canRun, code?, reason }`。带已删除脚本入口参数时返回 `{ canRun: false, code: "ROUTE_UNSUPPORTED", reason }`；返回之前前端不放行启动 |
 | `frlg.exportDiagnostics {}` | 导出最近一次原生失败诊断到日志目录并返回 `{ file }` 文件名。暂无记录、归档过大或读写失败返回 `DIAGNOSTICS_FAILED` |
-| `frlg.run { request, planId?, options?, verifyCalibration?, continuousCalibration? }` | 启动原生流程，返回 `{ project, plan, seedMode }`，`project` 是本次运行目录（`frlg/native-runs/<编号>`）。带 `planId` 时沿用该方案（请求不同 `PLAN_STALE`，编号失效 `PLAN_EXPIRED`）；不带时只接受 `directMode`。其他错误码：`ROUTE_UNSUPPORTED`、`PROJECT_FAILED`、`IMAGES_INVALID`、`VIDEO_UNAVAILABLE`、`CONTROLLER_LOST`、`SCRIPT_BUSY`、`STOPPED` |
+| `frlg.run { request, planId?, options?, verifyCalibration?, continuousCalibration? }` | 启动原生流程，返回 `{ runId, project, plan, seedMode }`，`runId` 是本次运行编号，`project` 是本次运行目录（`frlg/native-runs/<编号>`）。带 `planId` 时沿用该方案（请求不同 `PLAN_STALE`，编号失效 `PLAN_EXPIRED`）；不带时只接受 `directMode`。其他错误码：`ROUTE_UNSUPPORTED`、`PROJECT_FAILED`、`IMAGES_INVALID`、`VIDEO_UNAVAILABLE`、`CONTROLLER_LOST`、`SCRIPT_BUSY`（编辑器脚本占用）、`RUN_BUSY`（另有自动任务在准备、运行或收尾）、`TOOL_BUSY`（测种、校正或识别占用）、`STOPPED` |
 
 - 已移除 `frlg.importImages` 与 `frlg.package` 两个命令（调用返回未知命令错误）。
 - `verifyCalibration`、`continuousCalibration` 仅作用于本次请求，布尔值缺省为 `false`；默认单轮，`verifyCalibration` 在首轮参数变动时复测一次，`continuousCalibration` 逐轮修正，两者同时启用返回 `ROUTE_UNSUPPORTED`。`options` 仅保留 `debugLogOutput`（0/1）、`recordShinyVideo`、`mysteryGiftEnabled`（待后续确认继续菜单自动识别后再移除）；已删除的仅脚本选项（`continueCaptureAfterShiny`、`paralysis`、`falseSwipe`、`itemRngMode`、`stopOnNonTargetShiny` 等）提交给运行或保存均返回 `INVALID_PAYLOAD`。
-- **准备期**：请求受理到交给工作线程之间，`app.activity` 有一项 `{ kind: 'script', stage: 'preparing', label: '火红叶绿准备中', cancellable: true }`，控制器显示被编辑器占用。受理即预留手柄：伊机控未连接时直接拒绝，准备期间虚拟手柄不能启用。前端在这段时间和本窗口刚发出 `frlg.run` 时锁住游戏切换。`scripts.stop`、宿主紧停、伊机控断开或换代、关窗排空都会取消本次运行，不写串口。
-- **运行态**：与编辑器脚本共用 `script.state` 和 `scripts.stop`，但不能暂停：`canPause` 为 `false`，`scripts.pause` 返回 `NOT_PAUSABLE`。视频须为当前代的 1920×1080 画面，断开、换源或改分辨率时停止；初始化与校准异常以 `status: 'error'` 收尾。
+- **准备期**：请求受理到交给工作线程之间，`app.activity` 有一项 `{ kind: 'script', stage: 'preparing', label: '火红叶绿准备中', cancellable: true }`，控制器显示被编辑器占用。受理即预留手柄：伊机控未连接时直接拒绝，准备期间虚拟手柄不能启用。前端在这段时间和本窗口刚发出 `frlg.run` 时锁住游戏切换。`scripts.stop`、`task.stop { runId }`、Esc、伊机控断开或换代、关窗排空都会取消本次运行，不写串口。Esc 绑定运行编号，上一轮迟到的 Esc 不影响新一轮。
+- **运行态**：沿用 `script.state` 显示、`scripts.stop` 停止，不发布 `run.*` 事件，也不能暂停：`canPause` 为 `false`，`scripts.pause` 返回 `NOT_PAUSABLE`。视频须为当前代的 1920×1080 画面，断开、换源或改分辨率时停止；初始化与校准异常以 `status: 'error'` 收尾。停止后 `app.activity` 的 `stage` 为 `saving`，手柄归中、运行槽和预留都释放后才发布 `idle` 或 `error`，此时可以立即再次启动。
+- **通知**：成功、失败和手动停止各产生一次终态，与珍钻任务共用系统通知和 QQ 设置，手动停止默认不推送。说明取流程的最后结论或失败原因。准备期被拒绝或取消时只由 `frlg.run` 返回错误，不产生终态。
 - **日志**：原生初始化、校准、反查、停止与视频中断均使用来源 `frlg`（界面显示「火叶」），`logs.query` 的 `sources` 可按来源筛选。
 - 珍钻复刻的存档接口（`saves.*`）与眼睛识别只属于珍钻复刻；火红叶绿在侧栏提供独立存档入口（读写 `frlg/settings.json` 的 `saves`），切换游戏时自动关闭存档弹窗。
 

@@ -4,7 +4,6 @@ use std::{
     collections::BTreeMap,
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{Arc, Mutex, OnceLock},
-    time::{Duration, Instant},
 };
 
 use arbiter::{ReadinessCheckItem, ReadinessCheckStatus, ReadinessDecision, RunPermit, StopPlan};
@@ -52,16 +51,13 @@ use vision_ops::pixel::Rect;
 use crate::data::{
     candidate_wire, progress_wire, round_summary_wire, stop_report_wire, timeline_wire,
 };
-use crate::{CoreGateway, GatewayError, decode, encode, wall_ms};
-
-const STOP_TIMEOUT: Duration = Duration::from_secs(5);
+use crate::{CoreGateway, GatewayError, decode, encode, runs::RunKind, wall_ms};
 
 #[derive(Default)]
 pub(crate) struct AutomationState {
     edit: Mutex<()>,
     delay: OnceLock<Mutex<DelayStore>>,
     delay_init: Mutex<()>,
-    active: Mutex<Option<(RunPermit, TaskKind)>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -325,7 +321,7 @@ impl CoreGateway {
                     .get("runId")
                     .and_then(Value::as_str)
                     .ok_or_else(|| GatewayError::new("缺少运行编号"))?;
-                self.stop_automation(Some(id));
+                self.stop_run_id(id);
                 Ok(Value::Null)
             }
             _ => Err(GatewayError::coded("UNKNOWN_COMMAND", command)),
@@ -873,7 +869,7 @@ impl CoreGateway {
                 },
             ),
             Err(err) => {
-                self.drain_automation_permit(&permit);
+                self.drain_run(&permit);
                 Err(err)
             }
         }
@@ -952,7 +948,7 @@ impl CoreGateway {
                 move |_, context| TidRunner.run_admitted(context, &frozen).map(|_| ()),
             ),
             Err(err) => {
-                self.drain_automation_permit(&permit);
+                self.drain_run(&permit);
                 Err(err)
             }
         }
@@ -1022,7 +1018,7 @@ impl CoreGateway {
     }
 
     fn require_idle_automation(&self) -> Result<(), GatewayError> {
-        if self.automation.active.lock().unwrap().is_some() || self.stopping() {
+        if self.run_active() || self.stopping() {
             return Err(GatewayError::coded("RUN_BUSY", "自动任务仍在运行或收尾"));
         }
         Ok(())
@@ -1040,7 +1036,7 @@ impl CoreGateway {
         + 'static,
     ) -> Result<Value, GatewayError> {
         if let Err(err) = self.takeover() {
-            self.drain_automation_permit(&permit);
+            self.drain_run(&permit);
             return Err(err);
         }
         let id = permit.run_id().to_owned();
@@ -1078,19 +1074,19 @@ impl CoreGateway {
                     WorkflowFailure::script("自动任务的工作线程异常终止"),
                 ),
             }
-            gateway.drain_automation_permit(&worker_permit);
+            gateway.drain_run(&worker_permit);
             // SPEC-LOCK: 保活、保护和停机排空均已完成，才能允许玩家重新接管。
             drop(worker_controller);
-            gateway.automation.active.lock().unwrap().take();
+            gateway.runs.unregister();
             gateway.sync_activity();
         }) {
-            self.drain_automation_permit(&permit);
+            self.drain_run(&permit);
             // SPEC-LOCK：由 request 在本函数返回、局部控制器预留释放后统一广播空闲状态。
             return Err(err);
         }
         // SPEC-LOCK/22/9C：接管期间可能紧停、关窗或更换设备。与紧停共用提交边界，
         // 在此之前取消则保留原件，此后紧停按已获准的任务处理，不能撤回已保存的设置。
-        let mut active = self.automation.active.lock().unwrap();
+        let boundary = self.runs.boundary();
         // SPEC-06：这里只拦截设备换代和控制器断线。同代采集卡硬故障必须由运行器
         // 在准备阶段执行归中、退 HOME 和通知，不能把取不到新帧当成普通预检失败。
         let output = controller.output();
@@ -1099,7 +1095,10 @@ impl CoreGateway {
                 "SHUTTING_DOWN",
                 "程序正在关闭，不再接受新的任务",
             ))
-        } else if permit.cancel_token().is_cancelled() {
+        } else if permit.cancel_token().is_cancelled()
+            || self.host.stop_requested(permit.run_number())
+        {
+            // SPEC-LOCK：宿主钩子已收下绑定本次运行的 Esc、分发线程尚未送达时，同样算提交前取消。
             Err(GatewayError::new("启动已取消，原有配置未作改动"))
         } else if self.frames.generation() != generation.video
             || output.connection_generation != generation.controller
@@ -1117,13 +1116,13 @@ impl CoreGateway {
             Ok(Some(config)) => receipt["config"] = config,
             Ok(None) => {}
             Err(err) => {
-                drop(active);
+                drop(boundary);
                 drop(begin);
-                self.drain_automation_permit(&permit);
+                self.drain_run(&permit);
                 return Err(err);
             }
         }
-        *active = Some((permit, info.kind));
+        self.runs.register(permit, RunKind::Task(info.kind));
         self.on_event(WorkflowEvent::RunPreparing {
             run_id: id,
             kind: info.kind,
@@ -1133,17 +1132,9 @@ impl CoreGateway {
             video_gen: generation.video,
             controller_gen: generation.controller,
         });
-        drop(active);
+        drop(boundary);
         let _ = begin.send(controller);
         Ok(receipt)
-    }
-
-    fn drain_automation_permit(&self, permit: &RunPermit) {
-        let deadline = Instant::now() + STOP_TIMEOUT;
-        // 运行器与脚本租约自身归中。这里的兜底排空不追加串口报文，避免覆盖保护停机现场。
-        if let Some(ticket) = self.arbiter.request_stop(permit, deadline) {
-            ticket.wait_until(deadline);
-        }
     }
 
     fn automation_failed(&self, context: &AutomationContext<'_>, failure: WorkflowFailure) {
@@ -1206,50 +1197,11 @@ impl CoreGateway {
         // SPEC-06：第 0 轮没有账本终态。先完成一次保护，再由同一份报告生成通知和弹窗。
         context.abort_with_report(&mut report);
         if report.code == StopCode::DeviceLost {
-            self.dispatch_preparation_device_fault(&report);
+            self.publish_preparation_device_fault(&report);
         }
         self.on_event(WorkflowEvent::RunStopped {
             report: Arc::new(report),
         });
-    }
-
-    pub(crate) fn automation_kind(&self) -> Option<TaskKind> {
-        self.automation
-            .active
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map(|(_, kind)| *kind)
-    }
-
-    pub(crate) fn automation_active(&self) -> bool {
-        self.automation.active.lock().unwrap().is_some()
-    }
-
-    pub(crate) fn stop_automation_current(&self) {
-        self.stop_automation(None);
-    }
-
-    fn stop_automation(&self, id: Option<&str>) {
-        let active = self.automation.active.lock().unwrap();
-        // SPEC-LOCK：接管期间运行槽已经进入 Preparing，前端还没有 runId。仅无编号的
-        // 紧停或设备断开可取消该槽，迟到的某次 task.stop 不得取消下一次启动。
-        if active.is_none() && id.is_none() {
-            self.arbiter
-                .request_stop_current(Instant::now() + STOP_TIMEOUT);
-            return;
-        }
-        let permit = active.as_ref().map(|(permit, _)| permit.clone());
-        drop(active);
-        if let Some(permit) = permit.filter(|permit| id.is_none_or(|id| permit.run_id() == id)) {
-            self.on_event(WorkflowEvent::RunStopping {
-                run_id: permit.run_id().to_owned(),
-                by_user: true,
-            });
-            self.arbiter
-                .request_stop(&permit, Instant::now() + STOP_TIMEOUT);
-            self.sync_activity();
-        }
     }
 }
 
@@ -1685,6 +1637,125 @@ impl AutomationSink for CoreGateway {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runs::STOP_TIMEOUT;
+    use std::{sync::mpsc, time::Instant};
+
+    /// 键盘钩子已收下绑定某次运行的 Esc、分发线程还没有送达的宿主。
+    #[derive(Default)]
+    struct PendingEsc {
+        inner: crate::HeadlessHostPorts,
+        run: std::sync::atomic::AtomicU64,
+    }
+
+    impl crate::GatewayHostPorts for PendingEsc {
+        fn write_clipboard(&self, text: &str) -> Result<(), GatewayError> {
+            self.inner.write_clipboard(text)
+        }
+        fn save_path(&self, name: &str) -> Result<Option<std::path::PathBuf>, GatewayError> {
+            self.inner.save_path(name)
+        }
+        fn toast(&self, event: &notifier::TerminalEvent) -> Result<(), GatewayError> {
+            self.inner.toast(event)
+        }
+        fn secret_cipher(&self) -> Arc<dyn notifier::SecretCipher> {
+            self.inner.secret_cipher()
+        }
+        fn stop_requested(&self, run: u64) -> bool {
+            self.run.load(std::sync::atomic::Ordering::Acquire) == run
+        }
+    }
+
+    /// SPEC-LOCK / FR-63：珍钻的 Esc 同样绑定运行编号。登记前后按本次编号停止都有效，
+    /// 上一次的编号无论以分发还是宿主原子槽的形式迟到，都不影响本次运行。
+    #[test]
+    fn numbered_escape_stops_only_the_bound_task() {
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        enum Esc {
+            Stale,
+            BeforeRegister,
+            HostSlot,
+            Running,
+        }
+        let host = Arc::new(PendingEsc::default());
+        let dir = tempfile::tempdir().unwrap();
+        let mut options = crate::GatewayOptions::new(dir.path(), dir.path());
+        options.host = host.clone();
+        let core = CoreGateway::new(options).unwrap();
+        core.controller_port()
+            .connect_with(
+                "COM17",
+                Box::new(controller_port::MockEasyConTransport::new()),
+            )
+            .unwrap();
+        let mut last = 0;
+        for esc in [Esc::Running, Esc::Stale, Esc::BeforeRegister, Esc::HostSlot] {
+            let events = core.subscribe_events();
+            let generation = core.automation_devices().generation;
+            let controller = core
+                .reserve_automation_controller(generation.controller)
+                .unwrap();
+            assert_eq!(core.stoppable_run(), None);
+            let permit = arbiter::ReadinessChecker::default()
+                .check_and_prepare(&(), &core.arbiter, StopPlan::default())
+                .admission
+                .unwrap();
+            let run = permit.run_number();
+            assert_eq!(core.stoppable_run(), Some(run));
+            // 上一次运行的迟到停止。
+            core.stop_run(last);
+            host.run.store(last, std::sync::atomic::Ordering::Release);
+            match esc {
+                Esc::BeforeRegister => core.stop_run(run),
+                Esc::HostSlot => host.run.store(run, std::sync::atomic::Ordering::Release),
+                Esc::Running | Esc::Stale => {}
+            }
+            let config = TidConfig::default();
+            let (cancelled, seen) = mpsc::channel();
+            let result = core.launch_automation(
+                permit,
+                generation,
+                controller,
+                RunInfo {
+                    kind: TaskKind::Tid,
+                    start_point: config.start,
+                    loop_mode: config.loop_mode,
+                    started_at: wall_ms(),
+                },
+                move || {
+                    assert!(matches!(esc, Esc::Running | Esc::Stale), "{esc:?} 不得写盘");
+                    Ok(None)
+                },
+                move |gateway, context| {
+                    gateway.stop_run(if esc == Esc::Running { run } else { last });
+                    cancelled
+                        .send(context.permit.cancel_token().is_cancelled())
+                        .unwrap();
+                    Err(WorkflowFailure::script("用例结束"))
+                },
+            );
+            match esc {
+                Esc::Running | Esc::Stale => {
+                    result.unwrap();
+                    let stopped = seen.recv_timeout(STOP_TIMEOUT).unwrap();
+                    assert_eq!(stopped, esc == Esc::Running, "{esc:?}");
+                }
+                _ => assert!(result.unwrap_err().message.contains("启动已取消")),
+            }
+            let deadline = Instant::now() + STOP_TIMEOUT;
+            while core.run_active() {
+                assert!(Instant::now() < deadline, "{esc:?} 未完成收尾");
+                std::thread::yield_now();
+            }
+            let stopping = events
+                .try_iter()
+                // 任务自己失败也会发布 `run.stopping`，来源是 `system`。
+                .filter(|e| e.event["type"] == "run.stopping" && e.event["by"] == "user")
+                .count();
+            assert_eq!(stopping, usize::from(esc == Esc::Running), "{esc:?}");
+            assert!(!core.controller_port().output().input_locked(), "{esc:?}");
+            last = run;
+        }
+    }
 
     #[test]
     fn preparation_failure_and_cancel_publish_round_zero_before_reconnect() {
@@ -1733,7 +1804,7 @@ mod tests {
                 )
                 .unwrap();
             let deadline = Instant::now() + STOP_TIMEOUT;
-            while core.automation_active() {
+            while core.run_active() {
                 assert!(Instant::now() < deadline, "首轮前未完成收尾");
                 std::thread::yield_now();
             }
@@ -2378,7 +2449,7 @@ mod tests {
             assert_eq!(report.key, progress.key);
             assert_eq!(report.code, StopCode::UserStopped);
             let deadline = Instant::now() + STOP_TIMEOUT;
-            while core.automation_active() {
+            while core.run_active() {
                 assert!(Instant::now() < deadline, "停止后未交还运行许可");
                 std::thread::yield_now();
             }

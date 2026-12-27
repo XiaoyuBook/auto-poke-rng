@@ -2,11 +2,7 @@
 
 use std::{
     io,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    },
+    sync::{Mutex, mpsc},
     time::Duration,
 };
 
@@ -26,7 +22,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use table_and_logs::{LogLevel, LogMessage};
 
-use crate::{CoreGateway, GatewayError, decode};
+use crate::{CoreGateway, GatewayError, decode, runs::RunKind};
 
 pub(crate) struct ScriptState(Mutex<ScriptSession>);
 
@@ -42,122 +38,8 @@ impl ScriptState {
             pad_open_reported: false,
             pad_dom: [0; 4],
             taps,
-            preparing: None,
-            next_frlg_run: 0,
+            flow: false,
         }))
-    }
-}
-
-/// 火红叶绿运行的准备阶段：从受理请求并预留手柄，到交给工作线程为止（FR-16、AUT.2）。
-struct Preparing {
-    run: u64,
-    cancelled: Arc<AtomicBool>,
-}
-
-/// 一次火红叶绿运行请求的凭据：运行编号、取消标志、请求时的视频代与控制器连接代，
-/// 以及受理时就占住的交互工具槽和控制器预留（FR-27、AUT.2）。
-///
-/// 准备期间 `scripts.stop`、宿主紧停（Esc）、断开或更换伊机控、关窗排空都会置位取消标志；
-/// 编辑器脚本、录制、测种与 OCR 被工具槽挡住，手动串口被预留封住。交接时在脚本会话锁内先复核
-/// 同一次请求，复核通过才从预留取得动作租约，之后由工作线程的取消令牌接管。
-/// 凭据未交接就被丢弃时，准备登记、工具槽和预留随之撤销。
-pub(crate) struct FrlgTicket<'a> {
-    gateway: &'a CoreGateway,
-    video: crate::frlg::VideoWatch,
-    subscription: Option<video_hub::PublishGuard<'a>>,
-    run: u64,
-    cancelled: Arc<AtomicBool>,
-    pub(crate) video_generation: u64,
-    pub(crate) controller_generation: u64,
-    permit: Option<InteractivePermit>,
-    controller: Option<ControllerPort>,
-    armed: bool,
-}
-
-impl FrlgTicket<'_> {
-    /// 准备期间的轻量复核（FR-46）：未被停止、视频与伊机控的代数均未变化。
-    /// 尚未连接设备时不会提前报缺少设备，由 [`Self::check`] 在接管前统一核对。
-    pub(crate) fn check_alive(&self) -> Result<(), GatewayError> {
-        let stopped = || GatewayError::coded("STOPPED", "已停止，本次运行未启动。");
-        // 先检查具体设备换代，再检查取消标志与工具槽令牌（重连会同时置位取消标志），
-        // 确保断线重连透出准确的设备原因（FR-46）。
-        let output = self.gateway.controller.output();
-        if output.connection_generation != self.controller_generation {
-            return Err(GatewayError::coded(
-                "CONTROLLER_LOST",
-                "伊机控在准备期间断开或重连，本次运行未启动。",
-            ));
-        }
-        if self.gateway.frames.generation() != self.video_generation {
-            return Err(GatewayError::coded(
-                "VIDEO_UNAVAILABLE",
-                "视频在准备期间断开或换源，本次运行未启动。",
-            ));
-        }
-        self.video
-            .check()
-            .map_err(|reason| GatewayError::coded("VIDEO_UNAVAILABLE", reason))?;
-        // FR-63：无锁复核宿主钩子是否已为本次运行收到 Esc，即使分发线程仍在休眠也须在首键前拦截。
-        if self.gateway.host.frlg_stop_requested(self.run) {
-            self.cancelled.store(true, Ordering::Release);
-        }
-        if self.cancelled.load(Ordering::Acquire) {
-            return Err(stopped());
-        }
-        if self
-            .permit
-            .as_ref()
-            .is_some_and(|permit| permit.cancel_token().is_cancelled())
-        {
-            return Err(stopped());
-        }
-        Ok(())
-    }
-
-    /// 同一次请求仍然有效：未被停止，视频仍是请求时那一代并有 1920×1080 画面，
-    /// 伊机控仍是请求时那一次连接。
-    pub(crate) fn check(&self) -> Result<(), GatewayError> {
-        self.check_alive()?;
-        let output = self.gateway.controller.output();
-        if output.baud_rate.is_none() || output.connection_generation != self.controller_generation
-        {
-            return Err(GatewayError::coded(
-                "CONTROLLER_LOST",
-                "伊机控在准备期间断开或重连，本次运行未启动。",
-            ));
-        }
-        crate::frlg::check_video(self.gateway.frames.as_ref(), self.video_generation)
-            .map_err(|reason| GatewayError::coded("VIDEO_UNAVAILABLE", reason))
-    }
-}
-
-impl Drop for FrlgTicket<'_> {
-    fn drop(&mut self) {
-        if !self.armed {
-            return;
-        }
-        {
-            // 展开中也要撤销登记：锁中毒时取回内容，避免在 Drop 里二次 panic。
-            let mut session = self
-                .gateway
-                .script
-                .0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if session
-                .preparing
-                .as_ref()
-                .is_some_and(|p| p.run == self.run)
-            {
-                session.preparing = None;
-            }
-        }
-        // 预留在会话锁外释放；工具槽释放后刷新活动状态。
-        self.controller = None;
-        if let Some(permit) = self.permit.take() {
-            permit.complete();
-        }
-        self.gateway.sync_activity();
     }
 }
 
@@ -173,18 +55,14 @@ struct ScriptSession {
     // 主窗/浮窗各两类；只累计验收观察，不保存输入内容。
     pad_dom: [u32; 4],
     taps: mpsc::Receiver<ManualTap>,
-    /// 准备中的火红叶绿运行。与 `active` 互斥。
-    preparing: Option<Preparing>,
-    next_frlg_run: u64,
+    /// `runtime` 此刻描述的是自动流程而不是编辑器脚本。只由流程在交接与收尾时写入，
+    /// 期间交互工具槽被运行槽挡住，`active` 必为空。
+    flow: bool,
 }
 
 struct ScriptWorker {
     cancel: CancelToken,
     commands: mpsc::Sender<Control>,
-    /// 火红叶绿流程按毫秒定 Seed，运行中只能停止不能暂停。
-    pausable: bool,
-    /// 火红叶绿运行编号（与准备期 `Preparing::run` 共用同一单调编号，FR-15、FR-63）。
-    frlg_run: Option<u64>,
 }
 
 // SPEC-LOCK：一次 poll 可先松开到期按键再执行下一条，恢复时也会连续重发按键。
@@ -209,15 +87,6 @@ impl GamepadSink for EditorGamepad<'_> {
     fn release_after_run(&mut self, attempted: bool, neutral: bool) -> Result<(), AdapterError> {
         self.pad.release_after_run(attempted, neutral)
     }
-}
-
-// FRLG-01：两种工作都由同一个控制器租约和停止槽服务，原生校准不构造脚本或解释器。
-enum Work {
-    Script(Box<(ScriptBundle, ecs_runtime::ScriptProgram)>),
-    Calibration {
-        job: Box<crate::frlg::native::Calibration>,
-        hooks: crate::frlg::FrlgRunHooks,
-    },
 }
 
 enum Control {
@@ -337,11 +206,8 @@ impl CoreGateway {
             "scripts.run" => self.start_editor_script(decode(payload)?)?,
             "scripts.pause" => {
                 let mut session = self.script.0.lock().unwrap();
-                if session
-                    .active
-                    .as_ref()
-                    .is_some_and(|active| !active.pausable)
-                {
+                // FR-13：流程按毫秒定 Seed，暂停会让整轮落点作废。
+                if session.flow {
                     return Err(GatewayError::coded(
                         "NOT_PAUSABLE",
                         "火红叶绿流程按毫秒定 Seed，运行中不能暂停，只能停止。",
@@ -383,11 +249,11 @@ impl CoreGateway {
                     .unwrap_or_else(|_| resume_failure("脚本已停止。")));
             }
             "scripts.stop" => {
-                let mut session = self.script.0.lock().unwrap();
-                // 准备中的火红叶绿运行也可停止：交接时复核取消标志，不会再启动（FR-16）。
-                if let Some(preparing) = &session.preparing {
-                    preparing.cancelled.store(true, Ordering::Release);
+                // FR-16：火红叶绿页的停止也走这里，准备中的运行同样可停，按编号只作用于此刻这一次。
+                if let Some((run, RunKind::Frlg)) = self.active_run() {
+                    self.stop_run(run);
                 }
+                let mut session = self.script.0.lock().unwrap();
                 if let Some(active) = &session.active
                     && active.cancel.cancel()
                 {
@@ -411,17 +277,15 @@ impl CoreGateway {
     /// 交互脚本的工作线程是否仍在运行（收尾完成前为真）。
     #[cfg(test)]
     pub(crate) fn script_active(&self) -> bool {
-        self.script.0.lock().unwrap().active.is_some()
+        let session = self.script.0.lock().unwrap();
+        session.active.is_some() || session.flow
     }
 
     /// 同一把锁下检查是否已空闲并读取终态快照，避免两次加锁之间线程退出返回陈旧 `running`（FR-55）。
     #[cfg(test)]
     pub(crate) fn script_state_if_idle(&self) -> Option<Value> {
         let session = self.script.0.lock().unwrap();
-        session
-            .active
-            .is_none()
-            .then(|| session.event()["state"].clone())
+        (session.active.is_none() && !session.flow).then(|| session.event()["state"].clone())
     }
 
     pub(crate) fn script_snapshot_event(&self) -> Value {
@@ -451,176 +315,43 @@ impl CoreGateway {
         self.start_script_bundle(bundle, program)
     }
 
-    /// 受理一次火红叶绿运行：首次阻塞操作前登记可取消的启动请求及请求时的设备代，
-    /// 随即接管手动输入并按当前连接代预留控制器（FR-46、AUT.1、AUT.2、SPEC-LOCK 同口径）。
-    ///
-    /// 受理即视为流程开始：核对方案与载入内置图库期间手柄已被本次运行独占，虚拟手柄、
-    /// 编辑器脚本与录制都不能插入按键，宿主键盘按自动任务的锁定态处理 Esc。
-    /// 伊机控未连接时直接拒绝，不做准备；视频画面在交接前由 [`FrlgTicket::check`] 复核。
-    /// 失败或凭据未交接就被丢弃时，准备登记、工具槽和预留随凭据一起撤销。
-    pub(crate) fn begin_frlg_prepare(&self) -> Result<FrlgTicket<'_>, GatewayError> {
-        {
-            let session = self.script.0.lock().unwrap();
-            if session.active.is_some() || session.preparing.is_some() {
-                return Err(GatewayError::coded(
-                    "SCRIPT_BUSY",
-                    "已有脚本正在运行或准备，请先停止。",
-                ));
-            }
-        }
-        // AUT.2：预留需要当前连接；未连接时在受理前拒绝，不登记、不做准备。
-        if self.controller.output().baud_rate.is_none() {
-            return Err(GatewayError::new("请先连接伊机控。"));
-        }
-        let permit = self
-            .arbiter
-            .interactive_tools()
-            .try_acquire()
-            .map_err(crate::capture::interactive_admission_error)?;
-        let controller_generation = self.controller.output().connection_generation;
-        let video_generation = self.frames.generation();
-        let video = crate::frlg::VideoWatch::default();
+    /// 自动流程交接：在会话锁内执行 `commit`（把运行槽推进到 `Running`），成功才发布运行态。
+    /// 停止请求先取消令牌再取会话锁，因此要么让 `commit` 失败，要么看到运行态并改为“停止中”。
+    pub(crate) fn begin_flow(&self, commit: impl FnOnce() -> bool) -> bool {
         let mut session = self.script.0.lock().unwrap();
-        if session.active.is_some() || session.preparing.is_some() {
-            return Err(GatewayError::coded(
-                "SCRIPT_BUSY",
-                "已有脚本正在运行或准备，请先停止。",
-            ));
+        if !commit() {
+            return false;
         }
-        session.next_frlg_run += 1;
-        let run = session.next_frlg_run;
-        let cancelled = Arc::new(AtomicBool::new(false));
-        session.preparing = Some(Preparing {
-            run,
-            cancelled: cancelled.clone(),
-        });
-        drop(session);
-        self.sync_activity();
-        let mut ticket = FrlgTicket {
-            gateway: self,
-            video,
-            subscription: None,
-            run,
-            cancelled,
-            video_generation,
-            controller_generation,
-            permit: Some(permit),
-            controller: None,
-            armed: true,
+        session.flow = true;
+        session.runtime = ScriptRunState {
+            status: ScriptStatus::Running,
+            ..ScriptRunState::default()
         };
-        // AUT.1：注册首帧会触发 MJPG 解码。停止必须能在解码期间定位到同一请求。
-        #[cfg(test)]
-        if let Some(hook) = self.frlg.subscribe_hook.lock().unwrap().take() {
-            hook(self);
-        }
-        ticket.subscription = ticket
-            .video
-            .subscribe(self.frames.as_ref(), video_generation)?;
-        ticket.check_alive()?;
-        self.reserve_frlg_controller(&mut ticket)?;
-        Ok(ticket)
+        self.emit(session.event());
+        true
     }
 
-    /// 受理时接管手动输入并预留控制器（FR-27、AUT.2）。登记之后、预留之前收到的停止、
-    /// 伊机控换代或关窗排空都在这里拒绝，预留前后均不写游戏键。
-    fn reserve_frlg_controller(&self, ticket: &mut FrlgTicket<'_>) -> Result<(), GatewayError> {
-        #[cfg(test)]
-        if let Some(hook) = self.frlg.takeover_hook.lock().unwrap().take() {
-            hook(self);
-        }
-        ticket.check_alive()?;
-        self.takeover()?;
-        ticket.check_alive()?;
-        let session = self.script.0.lock().unwrap();
-        let current = session
-            .preparing
-            .as_ref()
-            .is_some_and(|p| p.run == ticket.run);
-        if ticket.gateway.host.frlg_stop_requested(ticket.run) {
-            ticket.cancelled.store(true, Ordering::Release);
-        }
-        if !current || ticket.cancelled.load(Ordering::Acquire) {
-            return Err(GatewayError::coded("STOPPED", "已停止，本次运行未启动。"));
-        }
-        // 与自动任务相同：按录制会话、控制器的顺序预留，换代即 ControllerLost。
-        let controller = self
-            .controller
-            .reserve_for_automation(ticket.controller_generation)
-            .map_err(GatewayError::from_error)?;
-        ticket.controller = Some(controller);
-        drop(session);
-        self.sync_activity();
-        Ok(())
-    }
-
-    /// 测试用：受理一次火红叶绿运行并立即做交接前复核（视频须有 1920×1080 画面），
-    /// 相当于瞬间完成的 `frlg.run` 准备阶段（FR-16、FR-27）。
-    #[cfg(test)]
-    pub(crate) fn begin_frlg_run(&self) -> Result<FrlgTicket<'_>, GatewayError> {
-        let ticket = self.begin_frlg_prepare()?;
-        ticket.check()?;
-        Ok(ticket)
-    }
-
-    /// 火红叶绿是否在准备或运行（占用控制器预留的是它，而不是自动任务）。
-    pub(crate) fn frlg_busy(&self) -> Option<&'static str> {
-        let session = self.script.0.lock().unwrap();
-        if session.preparing.is_some() {
-            Some("preparing")
-        } else if session
-            .active
-            .as_ref()
-            .is_some_and(|active| active.frlg_run.is_some())
-        {
-            Some("running")
-        } else {
-            None
-        }
-    }
-
-    /// 当前可被 Esc 取消的火红叶绿运行编号（准备期与运行期共用同一单调编号，FR-63）。
-    /// 准备期自受理起已预留手柄，宿主键盘按锁定态接收 Esc，编号用于把 Esc 绑定到本次运行。
-    pub fn stoppable_frlg_run(&self) -> Option<u64> {
-        let session = self.script.0.lock().unwrap();
-        session
-            .preparing
-            .as_ref()
-            .map(|p| p.run)
-            .or_else(|| session.active.as_ref().and_then(|active| active.frlg_run))
-    }
-
-    /// 按运行编号取消火红叶绿运行（准备中或运行中，FR-63）。
-    /// 编号不匹配时直接忽略，确保上轮迟到的 Esc 不会误杀新一轮。
-    pub fn stop_frlg_run(&self, run: u64) {
+    /// 自动流程正在运行时发布“停止中”。准备期没有运行态可改，重复停止不重复发布。
+    pub(crate) fn publish_flow_stopping(&self) {
         let mut session = self.script.0.lock().unwrap();
-        if let Some(preparing) = &session.preparing
-            && preparing.run == run
-        {
-            preparing.cancelled.store(true, Ordering::Release);
-        }
-        if let Some(active) = &session.active
-            && active.frlg_run == Some(run)
-            && active.cancel.cancel()
-        {
+        if session.flow && session.runtime.status == ScriptStatus::Running {
             session.runtime.status = ScriptStatus::Stopping;
             self.emit(session.event());
         }
     }
 
-    /// 宿主紧停：取消发起时的火红叶绿运行，准备中或运行中均可（FR-15）。
-    /// 只作用于此刻登记的那一次；之后的新请求有自己的取消标志和令牌，不受影响。
-    pub(crate) fn stop_frlg_current(&self) {
+    /// SPEC-LOCK / FR-55：自动流程收尾的最后一步。运行槽、手柄预留和登记都已释放才发布终态，
+    /// 界面据此解锁启动按钮后可以立即开始下一次。
+    pub(crate) fn finish_flow(&self, state: ScriptRunState) {
         let mut session = self.script.0.lock().unwrap();
-        if let Some(preparing) = &session.preparing {
-            preparing.cancelled.store(true, Ordering::Release);
-        }
-        if let Some(active) = &session.active
-            && active.frlg_run.is_some()
-            && active.cancel.cancel()
-        {
-            session.runtime.status = ScriptStatus::Stopping;
-            self.emit(session.event());
-        }
+        session.flow = false;
+        session.runtime = state;
+        self.emit(session.event());
+    }
+
+    /// 是否有编辑器脚本占用脚本会话。
+    pub(crate) fn editor_script_running(&self) -> bool {
+        self.script.0.lock().unwrap().active.is_some()
     }
 
     /// 在交互工具槽中运行已编译的编辑器脚本包（珍钻复刻与手动脚本页专用）。
@@ -629,258 +360,39 @@ impl CoreGateway {
         bundle: ScriptBundle,
         program: ecs_runtime::ScriptProgram,
     ) -> Result<(), GatewayError> {
-        self.start_work(Work::Script(Box::new((bundle, program))), None)
-    }
-
-    pub(crate) fn start_calibration(
-        &self,
-        job: crate::frlg::native::Calibration,
-        hooks: crate::frlg::FrlgRunHooks,
-        ticket: FrlgTicket<'_>,
-    ) -> Result<(), GatewayError> {
-        self.start_work(
-            Work::Calibration {
-                job: Box::new(job),
-                hooks,
-            },
-            Some(ticket),
-        )
-    }
-
-    fn start_work(&self, work: Work, mut ticket: Option<FrlgTicket<'_>>) -> Result<(), GatewayError> {
-        let is_frlg = ticket.is_some();
-        let frlg_run = ticket.as_ref().map(|ticket| ticket.run);
-        let pausable = !is_frlg;
         let (commands, receiver) = mpsc::channel();
         let gateway = self.clone();
-        let (permit, lease, generation) = if let Some(ticket) = ticket.as_mut() {
-            // FR-27 / AUT.1：归中与订阅期间保留准备登记，允许停止命令取得会话锁。
-            ticket.check()?;
-            let controller = ticket.controller.take().expect("准备期间持有控制器预留");
-            let lease = controller.acquire().map_err(GatewayError::from_error)?;
-            // FR-63 / AUT.1：acquire() 阻塞归中期间可能收到同轮宿主停止（含未出队原子槽）或设备换代，
-            // 取消时同步释放租约和预留，再返回 STOPPED。
-            if let Err(error) = ticket.check() {
-                if lease.release_neutral().is_err() {
-                    let _ = lease.release_with_deadline(
-                        std::time::Instant::now() + controller_port::SERIAL_TIMEOUT,
-                    );
-                }
-                drop(lease);
-                drop(controller);
-                return Err(error);
-            }
-            let permit = ticket.permit.take().expect("准备期间持有交互工具槽");
-            (permit, lease, ticket.video_generation)
-        } else {
-            let permit = self
-                .arbiter
-                .interactive_tools()
-                .try_acquire()
-                .map_err(crate::capture::interactive_admission_error)?;
-            if self.controller.output().baud_rate.is_none() {
-                return Err(GatewayError::new("请先连接伊机控。"));
-            }
-            self.takeover()?;
-            let lease = self
-                .controller
-                .acquire()
-                .map_err(GatewayError::from_error)?;
-            // 与主线相同：编辑器脚本取接管之后的当前视频代。
-            let generation = self.frames.generation();
-            (permit, lease, generation)
-        };
+        let permit = self
+            .arbiter
+            .interactive_tools()
+            .try_acquire()
+            .map_err(crate::capture::interactive_admission_error)?;
+        if self.controller.output().baud_rate.is_none() {
+            return Err(GatewayError::new("请先连接伊机控。"));
+        }
+        self.takeover()?;
+        let lease = self
+            .controller
+            .acquire()
+            .map_err(GatewayError::from_error)?;
         let cancel = permit.cancel_token();
-        let name = if is_frlg {
-            "frlg-script"
-        } else {
-            "editor-script"
-        };
-        // FRLG-01：工作线程订阅成功后才释放准备期订阅，两者共享首次尺寸故障。
-        let video = ticket.as_ref().map(|ticket| ticket.video.clone());
-        let (ready, subscribed) = mpsc::channel();
-        let (start, accepted) = mpsc::channel();
-        self.spawn(name, move || {
-            let _subscription = if let Some(video) = &video {
-                #[cfg(test)]
-                if let Some(hook) = gateway.frlg.resubscribe_hook.lock().unwrap().take() {
-                    hook(&gateway);
-                }
-                match video.subscribe(gateway.frames.as_ref(), generation) {
-                    Ok(subscription) => {
-                        ready.send(Ok(())).expect("交接期间入口等待订阅");
-                        subscription
-                    }
-                    Err(error) => {
-                        ready.send(Err(error)).expect("交接期间入口等待订阅");
-                        return;
-                    }
-                }
-            } else {
-                None
-            };
-            // 订阅前不接收租约。准备失败由入口在返回前同步归中，关闭通道即撤销工作线程。
-            let Ok((permit, lease)) = accepted.recv() else {
-                return;
-            };
+        // 与主线相同：编辑器脚本取接管之后的当前视频代。
+        let generation = self.frames.generation();
+        let mut session = self.script.0.lock().unwrap();
+        self.spawn("editor-script", move || {
             // 入口先发布初始运行态，再允许第一条指令写手柄。
             drop(gateway.script.0.lock().unwrap());
-            match work {
-                Work::Calibration { job, hooks } => gateway.run_frlg_calibration(
-                    permit,
-                    lease,
-                    *job,
-                    hooks,
-                    generation,
-                    frlg_run,
-                    video.expect("火红叶绿已订阅视频"),
-                ),
-                Work::Script(bundle) => {
-                    gateway.run_editor_script(permit, lease, *bundle, generation, receiver)
-                }
-            }
+            gateway.run_editor_script(permit, lease, (bundle, program), generation, receiver);
         })?;
-        let subscription = if ticket.is_some() {
-            subscribed
-                .recv()
-                .map_err(GatewayError::from_error)
-                .and_then(|result| result)
-        } else {
-            Ok(())
-        };
-        let mut session = self.script.0.lock().unwrap();
-        if let Some(ticket) = ticket.as_mut() {
-            // SPEC-LOCK：在停止命令共用的锁内复核并完成唯一一次准备态到运行态的交接。
-            let checked = subscription.and_then(|()| ticket.check()).and_then(|()| {
-                if cancel.is_cancelled()
-                    || !session
-                        .preparing
-                        .as_ref()
-                        .is_some_and(|p| p.run == ticket.run)
-                {
-                    Err(GatewayError::coded("STOPPED", "已停止，本次运行未启动。"))
-                } else {
-                    Ok(())
-                }
-            });
-            if let Err(error) = checked {
-                drop(session);
-                let receipt = lease.release_with_deadline(
-                    std::time::Instant::now() + controller_port::SERIAL_TIMEOUT,
-                );
-                drop(lease);
-                permit.complete();
-                #[cfg(test)]
-                if let Some(hook) = self.frlg.subscription_error_hook.lock().unwrap().take() {
-                    hook(self);
-                }
-                if let NeutralReceipt::Failed { error: release, .. } = receipt {
-                    return Err(GatewayError::coded(
-                        "CONTROLLER_LOST",
-                        format!("{error}，归中失败：{release}"),
-                    ));
-                }
-                return Err(error);
-            }
-            session.preparing = None;
-            ticket.armed = false;
-        }
-        start
-            .send((permit, lease))
-            .map_err(|_| GatewayError::new("脚本工作线程提前结束"))?;
         session.runtime = ScriptRunState {
             status: ScriptStatus::Running,
             ..ScriptRunState::default()
         };
-        session.active = Some(ScriptWorker {
-            cancel,
-            commands,
-            pausable,
-            frlg_run,
-        });
+        session.active = Some(ScriptWorker { cancel, commands });
         self.emit(session.event());
         drop(session);
         self.sync_activity();
         Ok(())
-    }
-
-    // SPEC-LOCK / FR-40：交接失败和原生校准都要等手柄归中，再向界面发布终态。
-    // 存图时到达的停止与已经发生的故障分开处理，归中失败始终上报。
-    pub(crate) fn finish_frlg_stage(
-        &self,
-        permit: InteractivePermit,
-        mut pad: LeaseGamepadSink,
-        stage: &str,
-        gate: &crate::frlg::RunGate<'_>,
-        result: Result<(), AdapterError>,
-    ) {
-        let mut state = ScriptRunState::default();
-        let mut error = result
-            .err()
-            .filter(|e| e.code != "SCRIPT_STOPPED")
-            .map(|e| e.message);
-        let release = pad.release_after_run(true, true);
-        drop(pad);
-        if let Err(fault) = release {
-            let reason = error.map_or_else(String::new, |reason| format!("{reason}，"));
-            error = Some(format!("{reason}归中失败：{}", fault.message));
-        }
-        if let Some(message) = error {
-            gate.archive_failure(self, &message);
-            self.publish_frlg_warning(format!("{stage}停止：{message}"));
-            state.status = ScriptStatus::Error;
-            state.error = Some(message);
-        }
-        self.finish_script_worker(permit, state);
-    }
-
-    /// 运行原生火红叶绿校准：只保留停止、手柄连接代与视频有效性检查，不引用脚本专用类型。
-    #[allow(clippy::too_many_arguments)]
-    fn run_frlg_calibration(
-        &self,
-        permit: InteractivePermit,
-        lease: ControllerLease,
-        job: crate::frlg::native::Calibration,
-        hooks: crate::frlg::FrlgRunHooks,
-        video_generation: u64,
-        frlg_run: Option<u64>,
-        video: crate::frlg::VideoWatch,
-    ) {
-        let cancel = permit.cancel_token();
-        let controller_generation = lease.token().connection_generation;
-        let frames = self.frames.as_ref();
-        // SPEC-LOCK：每次发键和识别前复核手柄连接代与当前 1080p 视频状态。
-        let guard = || -> Result<(), AdapterError> {
-            if self.controller.output().connection_generation != controller_generation {
-                let _ = cancel.cancel();
-                return Err(AdapterError {
-                    code: "CONTROLLER_LOST".into(),
-                    message: "伊机控连接已变化".into(),
-                });
-            }
-            if let Err(reason) = video
-                .check()
-                .and_then(|()| crate::frlg::check_video(frames, video_generation))
-            {
-                return Err(AdapterError {
-                    code: "VIDEO_UNAVAILABLE".into(),
-                    message: reason,
-                });
-            }
-            Ok(())
-        };
-        let host_stop = || frlg_run.is_some_and(|run| self.host.frlg_stop_requested(run));
-        let mut pad = LeaseGamepadSink::new(lease);
-        let mut gate = crate::frlg::RunGate::new(&cancel, &guard).with_host_stop(&host_stop);
-        let result = job.run(
-            self,
-            video_generation,
-            &mut gate,
-            &video,
-            &hooks.initialization,
-            &mut pad,
-        );
-        self.finish_frlg_stage(permit, pad, "原生校准", &gate, result);
     }
 
     fn run_editor_script(
@@ -1036,12 +548,9 @@ impl CoreGateway {
         self.sync_logs();
     }
 
-    /// 取消编辑器或火红叶绿脚本，包括尚在准备的火红叶绿运行（断开、重连伊机控时调用，FR-27）。
+    /// 取消编辑器脚本，断开或更换伊机控时调用。
     pub(crate) fn cancel_editor_script(&self) {
         let session = self.script.0.lock().unwrap();
-        if let Some(preparing) = &session.preparing {
-            preparing.cancelled.store(true, Ordering::Release);
-        }
         if let Some(active) = &session.active {
             active.cancel.cancel();
         }
@@ -1415,7 +924,7 @@ fn pad_log(
 
 impl ScriptSession {
     fn event(&self) -> Value {
-        let can_pause = self.active.as_ref().is_none_or(|active| active.pausable);
+        let can_pause = !self.flow;
         let mut state = json!({"status":self.runtime.status,"canPause":can_pause,"recording":match self.recording {
             Recording::Off => "off",
             Recording::On(_) => "on",

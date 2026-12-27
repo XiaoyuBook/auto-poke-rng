@@ -28,7 +28,8 @@ use crate::{
     ControllerSnapshot, CoreSnapshot, GatewayEventEnvelope, GatewaySnapshotBundle, SliceEnvelope,
     SyntheticOptions, VideoSnapshot, automation::AutomationState, capture::CaptureState,
     data::DataState, devices::DeviceState, events::EventHub, labels::LabelState,
-    notifications::NotificationState, ocr::OcrState, script::ScriptState, seed::SeedState,
+    notifications::NotificationState, ocr::OcrState, runs::RunState, script::ScriptState,
+    seed::SeedState,
 };
 
 /// Windows WebView2 自定义协议的 HTTP 源。源代数和帧号均以十进制编码。
@@ -134,9 +135,9 @@ pub trait GatewayHostPorts: Send + Sync + 'static {
     fn takeover(&self) -> Result<(), GatewayError> {
         Ok(())
     }
-    /// 查询宿主键盘钩子是否已接收到指定火红叶绿运行编号的 Esc 停止请求（FR-63）。
-    /// 供准备期交接与首键前无锁复核，避免分发线程休眠窗口丢失已接收的停止信号。
-    fn frlg_stop_requested(&self, _run: u64) -> bool {
+    /// 查询宿主键盘钩子是否已接收到编号为 `run` 的运行的 Esc 停止请求（FR-63）。
+    /// 供启动提交、交接与首键前无锁复核，避免分发线程休眠窗口丢失已接收的停止信号。
+    fn stop_requested(&self, _run: u64) -> bool {
         false
     }
     /// 手动输入边沿的全局编号。使用控制器手动通道的宿主键盘也应使用同一编号器。
@@ -263,6 +264,7 @@ pub struct GatewayInner {
     pub(crate) host: Arc<dyn GatewayHostPorts>,
     pub(crate) data: DataState,
     pub(crate) automation: AutomationState,
+    pub(crate) runs: RunState,
     pub(crate) notifications: NotificationState,
     pub(crate) seed: SeedState,
     pub(crate) script: ScriptState,
@@ -349,6 +351,7 @@ impl CoreGateway {
                 arbiter: Arc::default(),
                 data: DataState::default(),
                 automation: AutomationState::default(),
+                runs: RunState::default(),
                 notifications: NotificationState::default(),
                 script,
                 labels: LabelState::default(),
@@ -514,11 +517,6 @@ impl CoreGateway {
         }
     }
 
-    /// 请求活动自动化与火红叶绿运行（准备中或运行中）取消。活动运行的归中由其持有的租约负责。
-    pub fn emergency_stop(&self) {
-        self.stop_automation_current();
-        self.stop_frlg_current();
-    }
     /// 浮窗关闭时停止手动录制。调用可重复，归中由改变键盘通道状态的宿主负责。
     pub fn gamepad_closed(&self, generation: u64) {
         self.close_recording_pad(generation);
@@ -554,8 +552,6 @@ impl CoreGateway {
         }
         self.closing.store(true, Ordering::Release);
         self.sync_activity();
-        // FR-27：准备中的火红叶绿运行也要取消，否则它占着工具槽与控制器预留直到排空超时。
-        self.stop_frlg_current();
         let _device_fence = self.devices.transition.lock().unwrap();
         self.stop_recording();
         self.stop_capture_live();
@@ -848,25 +844,32 @@ impl CoreGateway {
 
     fn activity_blockers(&self) -> Vec<Value> {
         let mut blockers = Vec::new();
-        let frlg = self.frlg_busy();
-        match self.arbiter.state() {
-            RunSlotState::Idle => {
-                // SPEC-LOCK: 紧急停止会先令槽位空闲，在收尾保护真正释放任务预留前仍应保持忙碌状态。
-                // 火红叶绿的控制器预留归脚本项显示（FR-27）。
-                if self.controller.output().automation_reserved && frlg.is_none() {
-                    blockers.push(json!({"id":"automation", "kind":"run", "label":"自动任务", "stage":"saving", "cancellable":false}));
-                }
-            }
-            RunSlotState::Preparing => blockers.push(json!({"id":"automation", "kind":"prepare", "label":"自动任务准备", "stage":"preparing", "cancellable":true})),
-            state => blockers.push(json!({"id":"automation", "kind":"run", "label":"自动任务", "stage":if state == RunSlotState::Stopping { "saving" } else { "running" }, "cancellable":state == RunSlotState::Running})),
+        let state = self.arbiter.state();
+        // 已登记的种类只决定文案。火红叶绿在界面上按脚本项显示，前端据 `kind` 与 `stage` 判断准备期（FR-34）。
+        let frlg = self.frlg_busy().is_some();
+        let (kind, label) = match (frlg, state == RunSlotState::Preparing) {
+            (true, true) => ("script", "火红叶绿准备中"),
+            (true, false) => ("script", "火红叶绿运行"),
+            (false, true) => ("prepare", "自动任务准备"),
+            (false, false) => ("run", "自动任务"),
+        };
+        let stage = match state {
+            RunSlotState::Preparing => Some("preparing"),
+            RunSlotState::Running => Some("running"),
+            RunSlotState::Stopping => Some("saving"),
+            // SPEC-LOCK: 紧急停止会先令槽位空闲，在收尾保护真正释放任务预留前仍应保持忙碌状态。
+            RunSlotState::Idle => self
+                .controller
+                .output()
+                .automation_reserved
+                .then_some("saving"),
+        };
+        if let Some(stage) = stage {
+            blockers.push(json!({"id":"automation", "kind":kind, "label":label, "stage":stage, "cancellable":stage != "saving"}));
         }
         if self.arbiter.interactive_tools().is_occupied() {
             let script = self.script_runtime_state();
-            // 火红叶绿准备期单独标为 preparing，前端据此在生成工程期间锁住游戏切换（FR-34）。
-            let preparing = frlg == Some("preparing");
-            let (kind, label) = if preparing {
-                ("script", "火红叶绿准备中")
-            } else if !matches!(
+            let (kind, label) = if !matches!(
                 script.status,
                 ecs_runtime::ScriptStatus::Idle | ecs_runtime::ScriptStatus::Error
             ) {
@@ -878,8 +881,7 @@ impl CoreGateway {
             } else {
                 ("ocr", "当前操作")
             };
-            let stage = if preparing { "preparing" } else { "running" };
-            blockers.push(json!({"id":"interactive", "kind":kind, "label":label, "stage":stage, "cancellable":true}));
+            blockers.push(json!({"id":"interactive", "kind":kind, "label":label, "stage":"running", "cancellable":true}));
         }
         for job in self.arbiter.background_jobs().snapshots() {
             let name = job.kind.to_ascii_lowercase();
