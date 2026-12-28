@@ -50,14 +50,14 @@ describe('整个窗口里的自动检查', () => {
       click: (n: HTMLElement) => act(async () => surface.dispatch(n, 'click')),
     };
   }
-  const hello: BackendEvent = { type: 'hello', sample: false, version: '4.0.0' };
+  const hello: BackendEvent = { type: 'hello', sample: false, version: '0.0.1' };
 
   it('主窗连上宿主后报告一次可用，宿主据此开始自动检查', async () => {
     const page = await open();
     expect(host.ready).toEqual([]);
     await page.send(hello);
     await page.send(hello);
-    expect(host.ready).toEqual([{ version: '4.0.0' }]);
+    expect(host.ready).toEqual([{ version: '0.0.1' }]);
   });
 
   it('独立预览不报告可用', async () => {
@@ -69,10 +69,10 @@ describe('整个窗口里的自动检查', () => {
   it('提示不接收鼠标，菜单里写出新版本号', async () => {
     const page = await open();
     await page.send(hello);
-    await page.send({ type: 'app.updateAvailable', result: { current: '4.0.0', latest: '4.0.1', hasUpdate: true, notes: '', site: 'github' }, announce: true });
+    await page.send({ type: 'app.updateAvailable', result: { current: '0.0.1', latest: '0.0.2', hasUpdate: true, notes: '', site: 'github' }, announce: true });
     const toasts = page.find((n) => /^toast /.test(n.getAttribute('class') ?? ''));
     expect(toasts.map((n) => n.getAttribute('class'))).toEqual(['toast info passive']);
     await page.click(page.find((n) => n.getAttribute('aria-label') === '帮助、日志与更新')[0]);
-    expect(page.find((n) => n.tagName === 'SMALL').map((n) => n.textContent)).toContain('新版本 4.0.1');
+    expect(page.find((n) => n.tagName === 'SMALL').map((n) => n.textContent)).toContain('新版本 0.0.2');
   });
 });

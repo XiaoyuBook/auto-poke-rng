@@ -14,7 +14,7 @@ use update_check::UpdateCheck;
 use super::*;
 use replay::{Replay, WAIT, corpus, full_hunt_config};
 
-const VERSION: &str = "4.0.0";
+const VERSION: &str = "0.0.1";
 
 /// 从 `root` 读取偏好，相当于启动一次程序。
 fn launch(root: &std::path::Path) -> HostState {
@@ -37,7 +37,7 @@ fn starts(host: &HostState, times: usize) -> usize {
 fn newer() -> UpdateCheck {
     UpdateCheck {
         current: VERSION.into(),
-        latest: Some("4.0.1".into()),
+        latest: Some("0.0.2".into()),
         has_update: true,
         notes: "- 甲".into(),
         site: Some(update_check::Site::GitHub),
@@ -73,7 +73,7 @@ fn a_host_without_saved_preferences_or_a_matching_page_never_checks() {
 
     let root = tempfile::tempdir().unwrap();
     let host = launch(root.path());
-    for payload in [json!({}), json!({"version": "3.9.9"})] {
+    for payload in [json!({}), json!({"version": "0.0.9"})] {
         let error = host
             .renderer_ready(&payload, VERSION, || panic!("版本不符时不能检查"))
             .unwrap_err();
@@ -97,7 +97,7 @@ fn only_a_new_version_reaches_the_window_and_every_result_is_logged_quietly() {
         ..Default::default()
     };
     for (result, logged) in [
-        (newer(), "发现新版本 4.0.1"),
+        (newer(), "发现新版本 0.0.2"),
         (none, "没有新版本"),
         (failed("GitHub 无法连接"), "GitHub 无法连接"),
         (failed("GitHub 连接超时"), "GitHub 连接超时"),
@@ -213,7 +213,7 @@ fn hunt_reports(checking: bool) -> (Vec<(u64, usize)>, Vec<SwitchReport>) {
         assert!(events.try_recv().is_err(), "任务结束前检查应仍在进行");
         release.send(()).unwrap();
         let event = events.recv_timeout(WAIT).unwrap();
-        assert_eq!(event["result"]["latest"], "4.0.1");
+        assert_eq!(event["result"]["latest"], "0.0.2");
     }
     replay.shutdown();
     (marks, replay.reports())

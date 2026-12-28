@@ -84,7 +84,7 @@ function sampleUpdateSettings(): Commands['app.getUpdateSettings']['res'] {
 }
 
 /** 样例的检查结果，手动和自动检查共用。写死在本地，不访问外网。 */
-const SAMPLE_UPDATE: UpdateCheck = { latest: '4.0.1', current: '4.0.0-ui-preview', hasUpdate: true, site: 'github', notes: '· 修复 TID 等待阶段倒计时偶发的跳变\n· 轮次记录可按停机原因筛选' };
+const SAMPLE_UPDATE: UpdateCheck = { latest: '0.0.2', current: '0.0.1-ui-preview', hasUpdate: true, site: 'github', notes: '· 修复 TID 等待阶段倒计时偶发的跳变\n· 轮次记录可按停机原因筛选' };
 
 const SAMPLE_DIALOG = '野生的阿尔宙斯出现了！';
 export const SAMPLE_FRAME = { url: './sample/frame-cave.jpg', sourceWidth: 1920, sourceHeight: 1080 };
@@ -396,7 +396,7 @@ export class SampleBackend implements Backend {
   boot(scene: SceneId) {
     // 场景与旧实例的任务、设备及预检完全独立，复用桌面重连的重置约定。
     this.emit({ type: 'sync.reset' });
-    this.emit({ type: 'hello', sample: true, version: '4.0.0-ui-preview' });
+    this.emit({ type: 'hello', sample: true, version: '0.0.1-ui-preview' });
     if (scene === 'fresh') {
       this.devices.video = { status: 'disconnected' };
       this.devices.easycon = { status: 'disconnected' };

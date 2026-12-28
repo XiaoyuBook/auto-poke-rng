@@ -33,8 +33,8 @@ interface Backend {
 - Seed 配置只锁定 `locked` 列出的字段。Tauri 御三家允许玩家截取模板。`needsTemplateCapture` 表示尚缺模板，UI 提示截取睁眼画面并保存。
 - 主窗为无边框窗口，顶栏自绘最小化、最大化和关闭。`window.minimize`、`window.toggleMaximize`、`window.startDragging`、`window.close`、`window.state` 均为 `{}` → `{ maximized }`，只允许主窗调用，独立预览和手柄浮窗返回 `WINDOW_FORBIDDEN`。`window.close` 与系统关闭按钮一致，仍走排空退出。排空失败后，主窗再次请求关闭可确认归中失败或重试刷盘，硬件请求继续关闭。排空或安装正在进行时仍拒绝重入。浏览器样例不显示这些按钮，也不发送这些请求。
 - 检查更新只比较版本号，不下载、不安装。
-  - `app.checkUpdate {}` → `{ current, latest?, hasUpdate, notes, site?, error? }`。先查 GitHub，查不到（连不上、超时、限流、内容无法识别）再查 Gitee 镜像。成功时带 `site: 'github' | 'gitee'`，两边都查不到时带 `error`，两者只有一个，请求本身不报错。`latest` 不带 `v`，查询失败或还没有 Tauri 正式版时不提供。`notes` 是新版正文里「本次更新」一节的纯文本，没有新版时为空。单个站点最长 15 秒，合计最长约 30 秒，在独立工作线程执行。已有检查在进行时不发第二组请求，等同一次结果。
-  - 草稿、预发布（含标签带 `-` 后缀的）、格式不对的标签，以及 `v3.4.5` 及更早的 PySide6 版都不算新版。
+  - `app.checkUpdate {}` → `{ current, latest?, hasUpdate, notes, site?, error? }`。只查 GitHub。成功时带 `site: 'github'`，查不到（连不上、超时、限流、内容无法识别）时带 `error`，两者只有一个，请求本身不报错。`latest` 不带 `v`，查询失败或还没有 Tauri 正式版时不提供。`notes` 是新版正文里「本次更新」一节的纯文本，没有新版时为空。最长 15 秒，在独立工作线程执行。已有检查在进行时不发第二组请求，等同一次结果。
+  - 草稿、预发布（含标签带 `-` 后缀的）、格式不对的标签，以及 `1.0.0`～`3.4.5`（含两端，PySide6 版）的发行版都不算新版，其余按版本号大小比较。
   - `app.openRelease { site? }` 打开后端写死的发行页，不传 `site` 时打开 GitHub。未知站点或多余字段返回 `INVALID_PAYLOAD`，前端不能传地址。
   - `app.getUpdateSettings`、`app.saveUpdateSettings` 读写 `{ autoCheck }`，默认 `true`。后端只在启动时读取一次，保存不触发检查，下一次启动才生效。
   - 启动时的自动检查由后端发起：开关打开时，主窗首次发出 `app.rendererReady` 后在工作线程执行与 `app.checkUpdate` 相同的检查，每次启动只有一次，重载后再次报告不会重复。开关关闭时不发请求。前端不要自行在启动时调用 `app.checkUpdate`。

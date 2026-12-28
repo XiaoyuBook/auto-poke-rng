@@ -1,12 +1,13 @@
 //! 检查新版本。只读取发行页的版本号并与当前版本比较，不下载、不安装。
 //!
-//! [`check`] 按 GitHub、Gitee 的顺序查询，前一个查不到才查后一个。发行信息由 [`ReleaseSource`]
+//! [`check`] 只查 GitHub，查不到即报告失败。发行信息由 [`ReleaseSource`]
 //! 提供，生产环境用 [`HttpSource`]，测试换成虚拟数据。整个过程会阻塞，须在工作线程调用。
 //!
 //! 启动时的自动检查和玩家点击的检查都经 [`UpdateChecks::run`] 发起，同一时刻只有一组请求。
 
 use std::{
     cmp::Ordering,
+    ops::RangeInclusive,
     sync::{
         Arc, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering as Atomic},
@@ -19,8 +20,9 @@ use serde_json::Value;
 use tauri::Url;
 use ureq::{Agent, http::header::LOCATION};
 
-/// PySide6 版的最后一个版本。同一发行页还留着它和更早的版本。
-const LAST_PYSIDE6: &str = "3.4.5";
+/// 留给 PySide6 版的号段 `1.0.0`～`3.4.5`，含两端。同一发行页还留着这些发行版。
+/// Tauri 版从 `0.0.1` 起计，不使用这一段号，离开 `0.x` 时从 `4.0.0` 起。
+const PYSIDE6: RangeInclusive<[u64; 4]> = [1, 0, 0, 0]..=[3, 4, 5, 0];
 /// 更新说明最多保留的字符数。
 const NOTES_LIMIT: usize = 4000;
 /// 发行标签的字节数上限。版本号会原样显示在界面上，过长的标签按格式不对处理。
@@ -32,21 +34,14 @@ const TAG_LIMIT: usize = 64;
 pub(crate) enum Site {
     #[default]
     GitHub,
-    Gitee,
 }
 
 impl Site {
-    /// 查询顺序。GitHub 是发布源头，Gitee 是手动同步的镜像，可能更新较晚。
-    const ORDER: [Self; 2] = [Self::GitHub, Self::Gitee];
-
-    /// 读取发行列表的接口地址，与 PySide6 版相同。
+    /// 读取发行列表的接口地址。
     fn api_url(self) -> &'static str {
         match self {
             Self::GitHub => {
-                "https://api.github.com/repos/XiaoyuBook/auto-bdsp-rng/releases?per_page=100"
-            }
-            Self::Gitee => {
-                "https://gitee.com/api/v5/repos/shekongsk/auto-bdsp-rng/releases?per_page=100"
+                "https://api.github.com/repos/XiaoyuBook/auto-poke-rng/releases?per_page=100"
             }
         }
     }
@@ -54,16 +49,7 @@ impl Site {
     /// 在浏览器中打开的发行页地址。
     pub(crate) fn page_url(self) -> &'static str {
         match self {
-            Self::GitHub => "https://github.com/XiaoyuBook/auto-bdsp-rng/releases/latest",
-            Self::Gitee => "https://gitee.com/shekongsk/auto-bdsp-rng/releases",
-        }
-    }
-
-    /// 提示里的站点名，后面直接接中文，因此英文名自带空格。
-    fn label(self) -> &'static str {
-        match self {
-            Self::GitHub => "GitHub ",
-            Self::Gitee => "Gitee 镜像",
+            Self::GitHub => "https://github.com/XiaoyuBook/auto-poke-rng/releases/latest",
         }
     }
 }
@@ -135,7 +121,7 @@ pub(crate) struct UpdateCheck {
     /// 给出结果的站点。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) site: Option<Site>,
-    /// 全部站点都查不到时给玩家看的说明。
+    /// 查不到时给玩家看的说明。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) error: Option<String>,
 }
@@ -152,35 +138,32 @@ pub(crate) fn check(current: &str, source: &dyn ReleaseSource) -> UpdateCheck {
             ..result
         };
     };
-    let mut failures = Vec::new();
-    for site in Site::ORDER {
-        match source.releases(site).and_then(|body| newest(&body)) {
-            Ok(release) => {
-                let has_update = release.as_ref().is_some_and(|it| it.version > running);
-                let (latest, notes) = release.map_or((None, String::new()), |it| {
-                    (
-                        Some(it.name),
-                        if has_update { it.notes } else { String::new() },
-                    )
-                });
-                return UpdateCheck {
-                    latest,
-                    has_update,
-                    notes,
-                    site: Some(site),
-                    ..result
-                };
+    let site = Site::GitHub;
+    match source.releases(site).and_then(|body| newest(&body)) {
+        Ok(release) => {
+            let has_update = release.as_ref().is_some_and(|it| it.version > running);
+            let (latest, notes) = release.map_or((None, String::new()), |it| {
+                (
+                    Some(it.name),
+                    if has_update { it.notes } else { String::new() },
+                )
+            });
+            UpdateCheck {
+                latest,
+                has_update,
+                notes,
+                site: Some(site),
+                ..result
             }
-            // 国内常常连不上 GitHub，限流和内容异常也按查不到处理，改查镜像。
-            Err(failure) => failures.push(format!("{}{}", site.label(), failure.text())),
         }
-    }
-    UpdateCheck {
-        error: Some(format!(
-            "未能检查更新。{}。其他功能不受影响，可稍后再试，或前往发行页查看。",
-            failures.join("；")
-        )),
-        ..result
+        // 限流和内容异常也按查不到处理。没有备用站点：过时的镜像会给出错误的结论。
+        Err(failure) => UpdateCheck {
+            error: Some(format!(
+                "未能检查更新。GitHub {}。其他功能不受影响，可稍后再试，或前往发行页查看。",
+                failure.text()
+            )),
+            ..result
+        },
     }
 }
 
@@ -273,11 +256,11 @@ fn newest(body: &[u8]) -> Result<Option<Release>, SourceError> {
     if stable.is_empty() {
         return Err(SourceError::NoRelease);
     }
-    // 发行页的“最新”可能仍是停止维护的 PySide6 版。把它当新版会让玩家换回旧程序。
-    let legacy = Version::parse(LAST_PYSIDE6);
+    // PySide6 版已停止维护，版本号却比 `0.x` 大。把它当新版会让玩家换回旧程序。
+    // 号段以外一律按大小比较，`3.4.6` 也算普通版本。
     Ok(stable
         .into_iter()
-        .filter(|release| Some(&release.version) > legacy.as_ref())
+        .filter(|release| !PYSIDE6.contains(&release.version.numbers))
         .max_by(|a, b| a.version.cmp(&b.version)))
 }
 
@@ -307,7 +290,7 @@ fn stable_release(item: &Value) -> Option<Release> {
     })
 }
 
-/// 取正文里「## 本次更新」一节，没有该节时返回空。其余内容是下载方法和镜像校验数据。
+/// 取正文里「## 本次更新」一节，没有该节时返回空。其余内容是下载方法和校验数据。
 fn notes_section(body: &str) -> String {
     let section: Vec<&str> = body
         .lines()
@@ -440,7 +423,7 @@ struct Limits {
     https_only: bool,
 }
 
-/// 两个站点依次超时，最长等待 30 秒。上限与 PySide6 版相同。
+/// 单次检查最长等待 15 秒。上限与 PySide6 版相同。
 const LIMITS: Limits = Limits {
     connect: Duration::from_secs(5),
     total: Duration::from_secs(15),
@@ -471,7 +454,7 @@ impl HttpSource {
             .build();
         let mut config = Agent::config_builder()
             .tls_config(tls)
-            .user_agent(format!("auto-bdsp-rng/{version}"))
+            .user_agent(format!("auto-poke-rng/{version}"))
             .accept("application/json")
             .timeout_resolve(Some(limits.connect))
             .timeout_connect(Some(limits.connect))

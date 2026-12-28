@@ -889,7 +889,7 @@ fn update_event(result: &update_check::UpdateCheck, announce: bool) -> Value {
     json!({"type": "app.updateAvailable", "result": result, "announce": announce})
 }
 
-/// 联网查询一次发行页。最长约 30 秒，须在工作线程调用。
+/// 联网查询一次发行页。最长约 15 秒，须在工作线程调用。
 fn query_releases(current: &str) -> update_check::UpdateCheck {
     update_check::check(current, &update_check::HttpSource::new(current))
 }
@@ -1312,7 +1312,7 @@ pub async fn host_request(
             .map_err(GatewayError::from_error)?;
         }
         "app.checkUpdate" => {
-            // 联网最长要等 30 秒，放在独立的工作线程，不占用界面、发键、视频和自动任务的线程。
+            // 联网最长要等 15 秒，放在独立的工作线程，不占用界面、发键、视频和自动任务的线程。
             // 启动时的自动检查还在进行时等同一次结果。运行中的任务不等待检查，也不读取它的结果。
             let current = app.package_info().version.to_string();
             return async_runtime::spawn_blocking(move || {

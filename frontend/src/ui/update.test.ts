@@ -12,32 +12,24 @@ const text = (result: UpdateCheck) => renderToStaticMarkup(createElement(UpdateR
 // 与后端 `update_check` 的返回结构一致。
 const RESULTS: Record<string, { result: UpdateCheck; shows: string[]; hides: string[]; sites: ReleaseSite[] }> = {
   有新版: {
-    result: { current: '4.0.0', latest: '4.0.1', hasUpdate: true, notes: '- 甲', site: 'github' },
-    shows: ['新版本 4.0.1', '当前版本 4.0.0', '不会自动下载或安装', '- 甲'], hides: ['已是最新', 'Gitee'], sites: ['github'],
+    result: { current: '0.0.1', latest: '0.0.2', hasUpdate: true, notes: '- 甲', site: 'github' },
+    shows: ['新版本 0.0.2', '当前版本 0.0.1', '不会自动下载或安装', '- 甲'], hides: ['已是最新', 'Gitee'], sites: ['github'],
   },
   已是最新: {
-    result: { current: '4.0.1', latest: '4.0.1', hasUpdate: false, notes: '', site: 'github' },
-    shows: ['已是最新版本 4.0.1'], hides: ['当前版本', '发行页', 'Gitee'], sites: [],
+    result: { current: '0.0.2', latest: '0.0.2', hasUpdate: false, notes: '', site: 'github' },
+    shows: ['已是最新版本 0.0.2'], hides: ['当前版本', '发行页', 'Gitee'], sites: [],
   },
   '还没有 Tauri 正式版': {
-    result: { current: '0.1.0', hasUpdate: false, notes: '', site: 'github' },
-    shows: ['已是最新版本 0.1.0'], hides: ['undefined'], sites: [],
+    result: { current: '0.0.1', hasUpdate: false, notes: '', site: 'github' },
+    shows: ['已是最新版本 0.0.1'], hides: ['undefined'], sites: [],
   },
-  'GitHub 不通而镜像有新版': {
-    result: { current: '4.0.0', latest: '4.1.0', hasUpdate: true, notes: '', site: 'gitee' },
-    shows: ['新版本 4.1.0', '结果来自 Gitee 镜像'], hides: ['已是最新'], sites: ['gitee', 'github'],
-  },
-  'GitHub 不通而镜像没有新版': {
-    result: { current: '4.1.0', latest: '4.1.0', hasUpdate: false, notes: '', site: 'gitee' },
-    shows: ['已是最新版本 4.1.0', '结果来自 Gitee 镜像'], hides: [], sites: [],
-  },
-  两边都不通: {
-    result: { current: '4.0.0', hasUpdate: false, notes: '', error: '未能检查更新。GitHub 连接超时；Gitee 镜像无法连接。' },
-    shows: ['GitHub 连接超时；Gitee 镜像无法连接'], hides: ['已是最新', '新版本'], sites: ['github', 'gitee'],
+  'GitHub 不通': {
+    result: { current: '0.0.1', hasUpdate: false, notes: '', error: '未能检查更新。GitHub 连接超时。' },
+    shows: ['GitHub 连接超时'], hides: ['已是最新', '新版本', 'Gitee'], sites: ['github'],
   },
   返回内容格式不对: {
-    result: { current: '4.0.0', hasUpdate: false, notes: '', error: '未能检查更新。GitHub 返回的内容无法识别；Gitee 镜像返回的内容无法识别。' },
-    shows: ['返回的内容无法识别'], hides: ['已是最新', '新版本'], sites: ['github', 'gitee'],
+    result: { current: '0.0.1', hasUpdate: false, notes: '', error: '未能检查更新。GitHub 返回的内容无法识别。' },
+    shows: ['返回的内容无法识别'], hides: ['已是最新', '新版本'], sites: ['github'],
   },
 };
 
@@ -87,14 +79,14 @@ describe('程序更新弹窗', () => {
   }
 
   it('打开弹窗不联网，点检查才请求；打开发行页只传站点名', async () => {
-    const { request, button, click } = await open(async () => RESULTS['GitHub 不通而镜像有新版'].result);
+    const { request, button, click } = await open(async () => RESULTS['GitHub 不通'].result);
     expect(request.mock.calls).toEqual([['app.getUpdateSettings', {}]]);
     expect(button('release-github')).toBeUndefined();
     await click('update-check');
-    await click('release-gitee');
+    expect(button('release-gitee')).toBeUndefined();
     await click('release-github');
     expect(request.mock.calls.slice(1)).toEqual([
-      ['app.checkUpdate', {}], ['app.openRelease', { site: 'gitee' }], ['app.openRelease', { site: 'github' }],
+      ['app.checkUpdate', {}], ['app.openRelease', { site: 'github' }],
     ]);
   });
 
@@ -102,7 +94,7 @@ describe('程序更新弹窗', () => {
     let finish!: (result: UpdateCheck) => void;
     const { button, click, shown } = await open(() => new Promise((resolve) => { finish = resolve; }));
     await click('update-check');
-    expect(shown('status')).toEqual(['正在检查版本，网络不通时最长需要约 30 秒。']);
+    expect(shown('status')).toEqual(['正在检查版本，网络不通时最长需要约 15 秒。']);
     await act(async () => finish(RESULTS.有新版.result));
     expect(shown('status')).toEqual([]);
     expect(button('release-github')).toBeDefined();
@@ -169,8 +161,8 @@ describe('启动时自动检查的提示', () => {
     const ui = await mount();
     expect(ui.byId('update-dot')).toBeUndefined();
     await ui.send(event(true));
-    expect(ui.byId('update-dot')?.getAttribute('aria-label')).toBe('有新版本 4.0.1');
-    expect(ui.toasts()).toEqual([expect.stringContaining('发现新版本 4.0.1')]);
+    expect(ui.byId('update-dot')?.getAttribute('aria-label')).toBe('有新版本 0.0.2');
+    expect(ui.toasts()).toEqual([expect.stringContaining('发现新版本 0.0.2')]);
     expect(getState().toasts[0].passive).toBe(true);
     expect(getState().ui).toMatchObject({ modal: null, popover: null });
     await ui.render('重新挂载');
@@ -197,7 +189,7 @@ describe('启动时自动检查的提示', () => {
   it('没有收到事件时没有标记和提示，弹窗也没有结果', async () => {
     // 没有新版、失败和超时时宿主都不发事件。
     const ui = await mount();
-    await ui.send({ type: 'hello', sample: false, version: '4.0.0' });
+    await ui.send({ type: 'hello', sample: false, version: '0.0.1' });
     await ui.openModal();
     expect(ui.byId('update-dot')).toBeUndefined();
     expect(ui.byId('release-github')).toBeUndefined();
@@ -219,11 +211,11 @@ describe('启动时自动检查的提示', () => {
   });
 
   it.each<[string, Partial<UpdateCheck>, string | undefined]>([
-    ['没有新版', { latest: '4.0.0', hasUpdate: false, site: 'github' }, undefined],
-    ['查不到', { hasUpdate: false, error: '未能检查更新。' }, '有新版本 4.0.1'],
-    ['又有更新的版本', { latest: '4.1.0', hasUpdate: true, site: 'github' }, '有新版本 4.1.0'],
+    ['没有新版', { latest: '0.0.1', hasUpdate: false, site: 'github' }, undefined],
+    ['查不到', { hasUpdate: false, error: '未能检查更新。' }, '有新版本 0.0.2'],
+    ['又有更新的版本', { latest: '0.0.3', hasUpdate: true, site: 'github' }, '有新版本 0.0.3'],
   ])('手动检查「%s」后同步标记', async (_, result, label) => {
-    const ui = await mount(async () => ({ current: '4.0.0', hasUpdate: false, notes: '', ...result }));
+    const ui = await mount(async () => ({ current: '0.0.1', hasUpdate: false, notes: '', ...result }));
     await ui.send(event(false));
     await ui.openModal();
     await ui.click('update-check');
@@ -241,7 +233,7 @@ describe('网页样例的自动检查', () => {
     backend.subscribe((e) => { if (e.type === 'app.updateAvailable') events.push(e); });
     const settle = async <T,>(work: Promise<T>) => { await vi.runAllTimersAsync(); return work; };
     if (during) await settle(during(backend));
-    for (let i = 0; i < 2; i++) await settle(backend.request('app.rendererReady', { version: '4.0.0-ui-preview' }));
+    for (let i = 0; i < 2; i++) await settle(backend.request('app.rendererReady', { version: '0.0.1-ui-preview' }));
     const manual = await settle(backend.request('app.checkUpdate', {}));
     backend.dispose();
     return { events, manual };
