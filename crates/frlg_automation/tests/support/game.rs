@@ -449,7 +449,7 @@ impl Game {
             self.setup.place
         };
         let mut cells = *map_luma(place).cells();
-        if self.setup.afloat {
+        if self.setup.afloat || self.wavy() {
             let wave = (at / self.setup.wave_ms % 4) as u8 * 12;
             cells.iter_mut().for_each(|cell| *cell += wave);
         }

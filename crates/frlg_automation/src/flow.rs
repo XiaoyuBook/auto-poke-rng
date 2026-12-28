@@ -158,6 +158,8 @@ pub struct Flow<'a> {
     learning: Duration,
     /// 正在读取核对 Seed 用的野生时，它所属的遭遇。平时为 `None`，读的是路线的目标。
     witness: Option<&'static Target>,
+    /// 狩猎地带上水之前在水边学的参照。`None` 表示不用上水，或还没有走到。
+    shore: Option<LearnOutcome>,
     /// 本轮识图超出固定等待的时间。只有狩猎地带的路线把它从后面的等待里扣回，其余路线不读。
     owed: Duration,
     /// 狩猎地带本轮实际走路的毫秒数，用电视时折算推帧要用。
@@ -181,6 +183,7 @@ impl<'a> Flow<'a> {
             spot: None,
             learning: Duration::ZERO,
             witness: None,
+            shore: None,
             owed: Duration::ZERO,
             walk_ms: 0,
             maybe_out: false,
