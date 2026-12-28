@@ -1,13 +1,11 @@
-//! 更新排空和原生系统桥接。下载与校验由发行包接入层负责。
+//! 更新排空和原生系统桥接。检查新版本见 `update_check`，当前没有下载或安装入口。
 
 use arbiter::{DrainContext, DrainGate, DrainOutcome, FlushHook, NeutralOperation, NeutralReceipt};
-use bdsp_core_gateway::GatewayError;
-use serde_json::{Value, json};
 use std::{
     fmt,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, OnceLock,
+        Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
     time::Instant,
@@ -17,12 +15,9 @@ use tauri_plugin_clipboard_manager::Clipboard;
 use tauri_plugin_dialog::{Dialog, FileDialogBuilder};
 use tauri_plugin_opener::Opener;
 
-pub(crate) const UPDATE_UNAVAILABLE: &str = "此版本未配置更新来源，请前往发行页下载。";
-
-/// 更新 IPC 的展示状态。发行包接入前，安装请求返回明确错误，不触发排空。
+/// 宿主持有的安装协调器。没有接入时视为不在安装，启动时未注册协调器即为此状态。
 #[derive(Default)]
 pub(crate) struct UpdateState {
-    error: Mutex<Option<&'static str>>,
     coordinator: OnceLock<UpdateCoordinator>,
 }
 
@@ -31,25 +26,10 @@ impl UpdateState {
         let _ = self.coordinator.set(coordinator);
     }
 
-    pub(crate) fn status(&self) -> Value {
-        if self.is_installing() {
-            json!({"phase": "installing"})
-        } else if let Some(message) = *self.error.lock().unwrap() {
-            json!({"phase": "error", "message": message})
-        } else {
-            json!({"phase": "idle"})
-        }
-    }
-
     pub(crate) fn is_installing(&self) -> bool {
         self.coordinator
             .get()
             .is_some_and(|coordinator| coordinator.active.load(Ordering::Acquire))
-    }
-
-    pub(crate) fn unavailable(&self) -> GatewayError {
-        *self.error.lock().unwrap() = Some(UPDATE_UNAVAILABLE);
-        GatewayError::coded("UPDATE_UNAVAILABLE", UPDATE_UNAVAILABLE)
     }
 }
 
