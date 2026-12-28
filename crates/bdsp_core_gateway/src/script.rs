@@ -1091,6 +1091,7 @@ fn publish_progress(progress: ScriptProgress) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::slot_order;
 
     /// SPEC-LOCK：首条语句就出错或立即结束的脚本，可能在启动入口返回前已经收尾。
     /// 界面仍须依次收到这次运行的忙碌和空闲。
@@ -1151,6 +1152,70 @@ mod tests {
                 [(json!(true), json!("script")), (json!(false), Value::Null)],
                 "{text}"
             );
+        }
+    }
+
+    // SPEC-LOCK：交互槽归还后、终态发布前就获准的下一次脚本，运行态与按键须排在本次终态之后。
+    // 守住“会话锁持有到发布完”，先放锁再发布时，下一次的按键会早于本次终态。
+    #[test]
+    fn next_script_state_and_keys_follow_the_finished_run() {
+        for text in ["WAIT 10\n", "WAIT 10\n$a = 0\n$b = 1 / $a\n"] {
+            let dir = tempfile::tempdir().unwrap();
+            let clock = std::sync::Arc::new(arbiter::VirtualClock::default());
+            let mut options = crate::GatewayOptions::new(dir.path(), dir.path());
+            options.manual_scan = true;
+            options.clock = Some(clock.clone());
+            let gateway = CoreGateway::new(options).unwrap();
+            let serial = controller_port::MockEasyConTransport::new();
+            let trail = slot_order::Trail::default();
+            let keys = trail.clone();
+            serial.observe_reports(move |report| {
+                if report.buttons == [SwitchButton::A] {
+                    keys.push("按下 A");
+                }
+            });
+            gateway
+                .controller_port()
+                .connect_with("COM17", Box::new(serial))
+                .unwrap();
+            slot_order::NextStart {
+                command: "scripts.run",
+                payload: json!({"path":"next.ecs","text":"A 10\n"}),
+                ending: |event| {
+                    event["type"] == "script.state"
+                        && matches!(event["state"]["status"].as_str(), Some("idle" | "error"))
+                },
+                locked: |gateway| gateway.script.0.try_lock().is_err(),
+                label: |event| {
+                    (event["type"] == "script.state").then(|| {
+                        match event["state"]["status"].as_str() {
+                            Some("idle" | "error") => "终态",
+                            _ => "运行态",
+                        }
+                    })
+                },
+                evidence: "按下 A",
+            }
+            .arm(&gateway, &trail);
+            let events = gateway.subscribe_events();
+            gateway
+                .request("scripts.run", json!({"path":"first.ecs","text":text}))
+                .unwrap();
+            // 启动请求已返回，脚本停在 WAIT。此后只有它的工作线程会取会话锁。
+            loop {
+                let event = events.recv_timeout(Duration::from_secs(10)).unwrap().event;
+                if event["type"] == "script.state" && event["state"]["waitLeftMs"] == 10 {
+                    break;
+                }
+            }
+            clock.advance_to(10);
+            let seen = trail.wait_for("按下 A");
+            assert_eq!(
+                seen[..4.min(seen.len())],
+                ["运行态", "终态", "运行态", "按下 A"],
+                "{text}"
+            );
+            gateway.shutdown_drain().unwrap();
         }
     }
 

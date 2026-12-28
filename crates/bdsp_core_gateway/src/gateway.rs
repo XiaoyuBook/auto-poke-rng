@@ -288,6 +288,9 @@ pub struct GatewayInner {
     /// 用例的同步点：事件送达订阅方之后、发布线程继续之前执行，用来核对“收到事件的那一刻”的状态。
     #[cfg(test)]
     pub(crate) emit_hook: Mutex<Option<EmitHook>>,
+    /// 用例的同步点：事件送达订阅方之前执行，用来在两条事件之间插入另一线程的启动。
+    #[cfg(test)]
+    pub(crate) before_emit_hook: Mutex<Option<EmitHook>>,
 }
 
 #[cfg(test)]
@@ -391,6 +394,8 @@ impl CoreGateway {
                 stopped: AtomicBool::new(false),
                 #[cfg(test)]
                 emit_hook: Mutex::default(),
+                #[cfg(test)]
+                before_emit_hook: Mutex::default(),
             }),
         };
         gateway.start_terminal_bridge()?;
@@ -707,6 +712,13 @@ impl CoreGateway {
         bench::count_status(&event);
         #[cfg(test)]
         let seen = event.clone();
+        #[cfg(test)]
+        {
+            let hook = self.before_emit_hook.lock().unwrap().clone();
+            if let Some(hook) = hook {
+                hook(self, &seen);
+            }
+        }
         self.events.emit(event, self.ledger.snapshot().epoch());
         #[cfg(test)]
         {
