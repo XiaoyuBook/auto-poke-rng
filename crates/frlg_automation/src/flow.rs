@@ -151,8 +151,8 @@ pub struct Flow<'a> {
     owed: Duration,
     /// 狩猎地带本轮实际走路的毫秒数，用电视时折算推帧要用。
     walk_ms: i32,
-    /// 狩猎地带的球已用完，抓获后会被送回园外，主菜单恢复为平常的样子。
-    ejected: bool,
+    /// 狩猎地带的球可能已用完。用完会被送回园外，主菜单的行数与园内不同。
+    maybe_out: bool,
 }
 
 impl<'a> Flow<'a> {
@@ -172,7 +172,7 @@ impl<'a> Flow<'a> {
             witness: None,
             owed: Duration::ZERO,
             walk_ms: 0,
-            ejected: false,
+            maybe_out: false,
         }
     }
 }

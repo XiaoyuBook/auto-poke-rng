@@ -442,13 +442,12 @@ impl Flow<'_> {
         let turns = turns(species);
         let total = turns.len();
         self.say(format!("确认普通遭遇，按顺序投球，共 {total} 步"));
-        let mut balls = 0;
         for (index, turn) in turns.enumerate() {
             // 先让光标回到左上的 BALL。BAIT 在右，ROCK 在下。
             self.tap(Key::Left, 500)?;
             self.tap(Key::Up, 500)?;
             match turn {
-                Turn::Ball => balls += 1,
+                Turn::Ball => {}
                 Turn::Bait => self.tap(Key::Right, 500)?,
                 Turn::Rock => self.tap(Key::Down, 500)?,
             }
@@ -476,7 +475,8 @@ impl Flow<'_> {
                 .ok_or("等待投球结果超时")?;
             match shown {
                 Shown::Caught => {
-                    self.ejected = balls >= BALLS;
+                    // 每一步最多用掉一球，不到 30 步时一定还有球。
+                    self.maybe_out = index + 1 >= BALLS;
                     return Ok(None);
                 }
                 Shown::Fled => {

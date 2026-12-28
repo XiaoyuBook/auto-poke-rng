@@ -97,13 +97,6 @@ fn outing(name: &str, route: &Route) -> Case {
     case
 }
 
-fn clone(case: &Case) -> Case {
-    Case {
-        setup: case.setup.clone(),
-        ..*case
-    }
-}
-
 fn fates(case: &mut Case, fates: &[(usize, Scene)]) {
     case.setup.safari.as_mut().unwrap().fates = fates.to_vec();
 }
@@ -1287,39 +1280,66 @@ fn a_television_target_too_close_is_refused_before_the_first_key() {
     assert_eq!(nearest, [14_401, 15_486, 16_015, 16_794]);
 }
 
-// 游戏规则：最后一球抓获后会被送回园外，主菜单恢复平常的样子，不能再按园内的行数选 POKéMON。
+// 游戏规则：用完最后一球会被送回园外，主菜单恢复平常的样子。按键被吞时数出来的球数不准，
+// 不能据此判断在园内还是园外。只有认到触发点的地图才读能力，否则停机，不打开菜单，也不会选错行。
 #[test]
-fn catching_with_the_last_ball_reads_the_mon_outside() {
+fn catching_with_the_last_ball_never_guesses_the_menu_row() {
     let route = find("fr_nx2", "Grass", AREAS[0]);
-    let (mut case, _) = one(route, "单轮", (29, Scene::Caught));
-    // 遇到的是只投球的那一类，第 30 步是最后一球。
-    let seed = u16::from_str_radix(case.seed, 16).unwrap();
-    let mon = (case.advances as u32..)
-        .map(|at| wild((route, AREAS[0]), seed, at, 1))
-        .find(|mon| [29, 32, 48, 102, 111].contains(&mon.species) && shiny(mon.pid, case.tsv) == 0)
-        .unwrap();
-    case.setup.encounters = vec![mon.encounter()];
-    case.setup.summary_cursor = 0;
-    let job = job_at(&case, route, mon.species);
-    let (result, device) = play(clone(&case), &job, |_| {});
+    let scene = |swallowed: Vec<usize>, at: usize, afloat: bool| {
+        let mut case = outing("single", route);
+        // 遇到的是只投球的那一类，第 30 步是最后一球。
+        let seed = u16::from_str_radix(case.seed, 16).unwrap();
+        let mon = (case.advances as u32..)
+            .map(|at| wild((route, AREAS[0]), seed, at, 1))
+            .find(|mon| {
+                [29, 32, 48, 102, 111].contains(&mon.species) && shiny(mon.pid, case.tsv) == 0
+            })
+            .unwrap();
+        case.setup.encounters = vec![mon.encounter()];
+        case.setup.candies = 100;
+        case.setup.afloat = afloat;
+        case.setup.swallowed = swallowed;
+        fates(&mut case, &[(at, Scene::Caught)]);
+        let job = job_at(&case, route, mon.species);
+        play(case, &job, |device| {
+            if afloat {
+                device.map = unstable();
+            }
+        })
+    };
+    let stopped = Err("球可能已用完，不能确定是否还在园内，已保留当前画面".to_owned());
+    for afloat in [false, true] {
+        // 真的用完 30 球。
+        let (result, device) = scene(vec![], 29, afloat);
+        assert_eq!(result, stopped, "{afloat}");
+        assert_eq!(downs(&device.world).last().unwrap().1, "B", "{afloat}");
+        assert_eq!(homes(&device.world), 0, "{afloat}");
+
+        // 第 3 球的 A 被吞：流程走完第 30 步才抓到，园里其实还剩一球，人还在原地。
+        let keys = downs(&device.world);
+        let first = (1..keys.len()).find(|&i| keys[i].1 == "LEFT" && keys[i - 1].1 == "A");
+        let third = first.unwrap() + 2 * 3 + 2;
+        assert_eq!(keys[third].1, "A");
+        // 被吞的序号只数按键，不含入园推的摇杆。
+        let sticks = keys[..third]
+            .iter()
+            .filter(|(_, key)| key == "STICK")
+            .count();
+        let (result, device) = scene(vec![third - sticks], 28, afloat);
+        assert_eq!(device.world.game.safari_acts().len(), 1 + 29, "{afloat}");
+        if afloat {
+            assert_eq!(result, stopped);
+            assert_eq!(downs(&device.world).last().unwrap().1, "B");
+        } else {
+            // 认到触发点的地图，说明还在园内，照常按园内的行数读能力。
+            assert_eq!(result, Ok(()));
+            assert_eq!(results(&device.world).len(), 1);
+        }
+    }
+    // 不到 30 步抓到时一定还有球，学不到参照也照常读能力。
+    let (result, device) = scene(vec![], 28, true);
     assert_eq!(result, Ok(()));
     assert_eq!(results(&device.world).len(), 1);
-    let keys = downs(&device.world);
-    let x = keys.iter().rposition(|(_, key)| key == "X").unwrap();
-    // 这里喂过糖时会再开菜单，只看抓获后第一次。
-    let ball = keys.iter().rposition(|(_, key)| key == "LEFT").unwrap();
-    let first = keys[ball..].iter().position(|(_, key)| key == "X").unwrap() + ball;
-    assert!(first <= x);
-    let after: Vec<_> = keys[first..first + 3]
-        .iter()
-        .map(|(_, key)| &**key)
-        .collect();
-    assert_eq!(after, ["X", "DOWN", "A"]);
-    let closing = keys[ball..first]
-        .iter()
-        .filter(|(_, key)| key == "B")
-        .count();
-    assert_eq!(closing, 22);
 }
 
 // 园内主菜单的光标停在任意一行，都逐行移到 POKéMON 或 BAG，每行确认到位才按 A。

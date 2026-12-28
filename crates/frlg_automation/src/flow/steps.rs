@@ -28,6 +28,10 @@ pub(super) enum Fight {
     Missed(&'static str),
 }
 
+/// 按键被吞时数出来的球数不准，菜单行又因园内园外而异，选错行会打开背包并用掉道具。
+/// 所以球可能用完时，只有认到触发点的地图才继续，否则停机。
+const MAYBE_OUT: &str = "球可能已用完，不能确定是否还在园内，已保留当前画面";
+
 /// 在触发点学参照时，等画面站定的毫秒数。
 const LEARN_MS: u64 = 10_000;
 
@@ -246,7 +250,7 @@ impl Flow<'_> {
 
     /// 主菜单里 POKéMON 在哪一行，从 0 起。狩猎地带首行多出 RETIRE，其余各行顺延。
     pub(super) fn party_row(&self) -> u8 {
-        1 + u8::from(self.job.plan.route().kind.in_safari() && !self.ejected)
+        1 + u8::from(self.job.plan.route().kind.in_safari())
     }
 
     /// 主菜单里 BAG 在哪一行，从 0 起。
@@ -449,7 +453,7 @@ impl Flow<'_> {
         self.tap(Key::B, 2500)?;
         self.learning = Duration::ZERO;
         self.owed = Duration::ZERO;
-        self.ejected = false;
+        self.maybe_out = false;
         let wait = timing.map(|t| t.waits).unwrap_or(Waits {
             tv: 0,
             f2: 0,
@@ -726,8 +730,6 @@ impl Flow<'_> {
         let map = match script.ending {
             // 核对 Seed 的那场在水面上，参照只代表起伏中的一刻，同冲浪路线。
             Ending::SameMap if self.job.plan.route().kind == Kind::Egg => None,
-            // 最后一球抓获后不在原地。
-            Ending::SameMap if self.ejected => None,
             Ending::SameMap => self.spot.as_ref().unwrap_or(&self.loaded).map_reference(),
             // 参照里还站着目标，抓走之后那几格必然不符。体型大的目标可能超过允许的不符格数，
             // 抓到了却认不出地图，所以不拿它比对，按没有参照处理。
@@ -738,6 +740,9 @@ impl Flow<'_> {
             // 对话没有关完就看不到菜单，照常超时停机。
             for _ in 0..22 {
                 self.tap(Key::B, 500)?;
+            }
+            if self.maybe_out {
+                return Err(MAYBE_OUT.into());
             }
             if script.ending == Ending::GameCorner {
                 self.leave_for_game_corner()?;
@@ -750,6 +755,9 @@ impl Flow<'_> {
             if self.see_map(&map, 500)?.is_some() {
                 return Ok(Fight::Caught(id, elapsed));
             }
+        }
+        if self.maybe_out {
+            return Err(MAYBE_OUT.into());
         }
         Err("捕获后未确认静止地图".into())
     }
