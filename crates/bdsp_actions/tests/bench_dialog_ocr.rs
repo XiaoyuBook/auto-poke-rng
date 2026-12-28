@@ -129,7 +129,7 @@ fn bench_dialog_ocr() {
     let directory = env::var_os("VISION_TEST_MODEL_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            PathBuf::from(env::var_os("APPDATA").unwrap()).join("org.xiaoyubook.auto-bdsp-rng/ocr")
+            PathBuf::from(env::var_os("APPDATA").unwrap()).join("org.xiaoyubook.auto-poke-rng/ocr")
         });
     let runtime = env::var_os("VISION_TEST_ORT_LIB")
         .map(PathBuf::from)

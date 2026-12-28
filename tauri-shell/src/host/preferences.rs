@@ -84,7 +84,7 @@ impl Preferences {
     }
 }
 
-/// 更新设置与当前更新任务独立。保存设置本身不会触发检查。
+/// 更新设置。宿主只在启动时读取一次，保存设置本身不会触发检查，下一次启动才生效。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateSettings {

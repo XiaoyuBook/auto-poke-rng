@@ -115,6 +115,7 @@ pub struct HostState {
     prefs_requests: async_runtime::Mutex<()>,
     data_root: OnceLock<PathBuf>,
     updates: updater::UpdateState,
+    update_checks: update_check::UpdateChecks,
     drain_failed: AtomicBool,
     modal_depth: AtomicUsize,
     pad_generation: AtomicU64,
@@ -179,11 +180,59 @@ impl HostState {
                 },
             )
             .map_err(GatewayError::from_error)?;
-        if self.prefs.set(prefs).is_err() || self.data_root.set(data_root).is_err() {
+        self.install_prefs(prefs)?;
+        if self.data_root.set(data_root).is_err() {
             return Err(GatewayError::new("宿主目录已经初始化。"));
         }
         *self.keymap.lock().unwrap() = keymap;
         Ok(())
+    }
+
+    /// 启用从数据目录读到的偏好，并按其中的开关决定本次启动是否自动检查更新。
+    /// 正式入口都经过这里，`--synthetic` 也不例外。只有未挂载网关的彩条宿主和测试不经过，不会自动联网。
+    fn install_prefs(&self, prefs: PreferencesStore) -> Result<(), GatewayError> {
+        let auto_check = prefs.update_settings().auto_check;
+        self.prefs
+            .set(prefs)
+            .map_err(|_| GatewayError::new("宿主目录已经初始化。"))?;
+        self.update_checks.plan_startup(auto_check);
+        Ok(())
+    }
+
+    /// 处理主窗的可用报告。`payload` 中的版本须与 `version` 一致，否则返回 `RENDERER_VERSION`。
+    /// 本次启动还欠自动检查时调用一次 `start`，窗口重载后再次报告不会重复。
+    fn renderer_ready(
+        &self,
+        payload: &Value,
+        version: &str,
+        start: impl FnOnce(),
+    ) -> Result<(), GatewayError> {
+        if payload["version"].as_str() != Some(version) {
+            return Err(GatewayError::coded(
+                "RENDERER_VERSION",
+                "渲染器版本与宿主不一致。",
+            ));
+        }
+        if self.update_checks.take_startup() {
+            start();
+        }
+        Ok(())
+    }
+
+    /// 在工作线程执行启动时的自动检查。四种结果都写日志，只有查到新版才调用 `emit` 通知主窗。
+    /// 不经过业务命令，不占用控制器租约、采集或自动任务。
+    fn check_update_at_startup(
+        &self,
+        query: impl FnOnce() -> update_check::UpdateCheck,
+        emit: impl FnOnce(Value),
+    ) {
+        let result = self.update_checks.run(query);
+        if let Some(CoreService::Gateway(gateway)) = self.core() {
+            gateway.log_host_debug(update_check::startup_summary(&result));
+        }
+        if result.has_update {
+            emit(update_event(&result, true));
+        }
     }
 
     pub(crate) fn attach_updater(&self, coordinator: updater::UpdateCoordinator) {
@@ -268,6 +317,12 @@ impl HostState {
                 );
                 events.push(self.preferences_event());
                 events.push(keyboard_event(self.keyboard_status()));
+                // 窗口重载后恢复新版标记，不重复提示。
+                events.extend(
+                    self.update_checks
+                        .found()
+                        .map(|result| update_event(&result, false)),
+                );
                 return serde_json::to_value(bundle).map_err(GatewayError::from_error);
             }
             Some(CoreService::Legacy(core)) => core.snapshot(),
@@ -829,6 +884,16 @@ fn keyboard_event(state: KeyboardStatus) -> Value {
     json!({"type": "controller.keyboard", "state": state})
 }
 
+/// 查到新版的事件。`announce` 为真时主窗除了标记还显示一条提示。
+fn update_event(result: &update_check::UpdateCheck, announce: bool) -> Value {
+    json!({"type": "app.updateAvailable", "result": result, "announce": announce})
+}
+
+/// 联网查询一次发行页。最长约 15 秒，须在工作线程调用。
+fn query_releases(current: &str) -> update_check::UpdateCheck {
+    update_check::check(current, &update_check::HttpSource::new(current))
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct OpenGamepad {
@@ -1049,7 +1114,7 @@ pub async fn host_request(
         "app.openGuide" => {
             updater::open_url(
                 &app,
-                "https://github.com/XiaoyuBook/auto-bdsp-rng/blob/main/docs/USAGE.md",
+                "https://github.com/XiaoyuBook/auto-poke-rng/blob/main/docs/USAGE.md",
             )
             .map_err(GatewayError::new)?;
             return Ok(json!({"ok": true}));
@@ -1063,7 +1128,7 @@ pub async fn host_request(
         "notify.openQqGuide" => {
             let result = updater::open_url(
                 &app,
-                "https://github.com/XiaoyuBook/auto-bdsp-rng/blob/main/docs/QQ_BOT_SETUP.md",
+                "https://github.com/XiaoyuBook/auto-poke-rng/blob/main/docs/QQ_BOT_SETUP.md",
             );
             return Ok(match result {
                 Ok(()) => json!({"ok": true}),
@@ -1206,12 +1271,18 @@ pub async fn host_request(
         }
         "app.rendererReady" => {
             let version = app.package_info().version.to_string();
-            if payload["version"].as_str() != Some(version.as_str()) {
-                return Err(GatewayError::coded(
-                    "RENDERER_VERSION",
-                    "渲染器版本与宿主不一致。",
-                ));
-            }
+            // 主窗的偏好和快照都已就绪才联网，检查在工作线程进行，本命令不等待它。
+            host.renderer_ready(&payload, &version, || {
+                let (app, version) = (app.clone(), version.clone());
+                async_runtime::spawn_blocking(move || {
+                    app.state::<HostState>().check_update_at_startup(
+                        || query_releases(&version),
+                        |event| {
+                            let _ = app.emit(BACKEND_EVENT, event);
+                        },
+                    );
+                });
+            })?;
         }
         "window.minimize"
         | "window.toggleMaximize"
@@ -1241,12 +1312,12 @@ pub async fn host_request(
             .map_err(GatewayError::from_error)?;
         }
         "app.checkUpdate" => {
-            // 联网最长要等 30 秒，放在独立的工作线程，不占用界面、发键、视频和自动任务的线程。
-            // 只在玩家点击时执行，运行中的任务不等待它，也不读取它的结果。
+            // 联网最长要等 15 秒，放在独立的工作线程，不占用界面、发键、视频和自动任务的线程。
+            // 启动时的自动检查还在进行时等同一次结果。运行中的任务不等待检查，也不读取它的结果。
             let current = app.package_info().version.to_string();
             return async_runtime::spawn_blocking(move || {
-                let source = update_check::HttpSource::new(&current);
-                json!(update_check::check(&current, &source))
+                let host = app.state::<HostState>();
+                json!(host.update_checks.run(|| query_releases(&current)))
             })
             .await
             .map_err(GatewayError::from_error);
@@ -1338,6 +1409,9 @@ pub async fn host_snapshot(window: WebviewWindow) -> Result<Value, GatewayError>
     .await
     .map_err(GatewayError::from_error)?
 }
+
+#[cfg(test)]
+mod update_tests;
 
 #[cfg(test)]
 mod regression_tests {

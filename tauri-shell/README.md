@@ -62,7 +62,7 @@ cargo run --manifest-path tauri-shell/Cargo.toml -- --synthetic --data-dir '.\�
 | `--synthetic` | `AUTO_BDSP_SYNTHETIC=1` | 在设备列表提供合成采集源和虚拟 EasyCon 串口。默认使用实际设备。 |
 | `--synthetic-scenario <name>` | `AUTO_BDSP_SYNTHETIC_SCENARIO` | `blink64` 和 `tid_punctual` 使用小卡比兽眨眼时序。`starter` 使用主角时序和确定性测试 OCR，供御三家预检和脚本取消回放。其他名称使用主角时序。 |
 | `--replay-manifest <path>` | `AUTO_BDSP_REPLAY_MANIFEST` | 合成模式优先播放指定的 JSON 清单。 |
-| `--data-dir <path>` | `AUTO_BDSP_DATA_DIR` | 指定可写的配置及数据目录，默认使用 Tauri `app_data_dir()`。 |
+| `--data-dir <path>` | `AUTO_BDSP_DATA_DIR` | 指定可写的配置及数据目录，默认使用 Tauri `app_data_dir()`，即 `%APPDATA%\org.xiaoyubook.auto-poke-rng`。 |
 
 同一选项由命令行覆盖环境变量。启动参数中的相对路径以启动时的工作目录为基准，回放清单中的相对帧路径以清单所在目录为基准。回放清单可使用 `{"fps":30,"looping":true,"frames":[{"path":"frames/0001.png","atMs":0}]}`，时间戳单位为毫秒，显式时间戳严格递增。
 
@@ -71,6 +71,8 @@ cargo run --manifest-path tauri-shell/Cargo.toml -- --synthetic --data-dir '.\�
 在「工具 / 搜图标签」中新建标签，在定格画面框选目标并测试，再保存、改名和删除。标签改动保存在数据目录的 `script-overrides/ImgLabel/`，下次运行脚本时生效。107 方法的识别效果需使用安装包中的 OCR 模型和实际采集画面验收。
 
 正式宿主按实际数据目录打开 `.bdsp-host.lock` 并一直持有 Windows 独占句柄。重复启动会在创建网关前提示所用目录，关闭提示后退出本次启动。空标记文件可复用，不作为上次运行仍存活的依据。不同目录分别持有句柄。
+
+使用默认数据目录且它尚未创建时，宿主先记下首次启动，网关就绪后再由 `CoreGateway::log_previous_data_dir` 在独立线程查询旧标识符的目录 `%APPDATA%\org.xiaoyubook.auto-bdsp-rng`。旧目录存在就写一条日志，不读取、不改动，也不推迟主窗口。指定了数据目录时不查询。手动复制步骤见[使用指南](../docs/USAGE.md#沿用旧数据目录)。
 
 宿主依次在 Tauri 资源目录、可执行文件同级目录和开发工作区查找 `script/` 与 Project_Xs 只读配置。脚本目录缺失会中止启动。旧配置可缺省，用户配置仍保存在数据目录。真实采集卡、实体手柄、中文输入法组合态和跨显示器切窗需在交互式 Windows 桌面验收。
 
@@ -86,7 +88,7 @@ cargo run --manifest-path tauri-shell/Cargo.toml -- --synthetic --data-dir '.\�
 - 在空闲的 Windows 主机运行 `cargo test --release --locked --manifest-path tauri-shell/Cargo.toml -- --ignored --nocapture --test-threads=1 bench`，测量事件转发空闲唤醒、实时请求成本及协议交付率。`preview_cadence` 对 1080p 的 30 和 60 FPS 输入各预热 5 张不同 JPEG，再各测 3 轮，每轮预览 4 秒、停取 1 秒。任一轮交付率低于 20 张不同帧/秒或停取仍编码时测试失败。进程 CPU 用量按单核 100% 计算。真机验收可用同一运动场景观察应用与 WebView2 的 CPU 占用、显示流畅度和风扇表现。
 - 上述命令还运行 `bench_webview_memory`，需交互式桌面、已构建的前端、WebView2 和 Windows CIM 进程及 GPU 计数器。基准使用独立配置和浏览器目录、合成视频和待机手柄，通过非激活窗口测量首绘、交互和 20 次开关后的进程树内存。OCR 资源目录沿用[网关基准](../crates/bdsp_core_gateway/README.md#验证)。
 - 主窗关闭触发网关排空。排空失败时主窗保留并显示错误，硬件任务准入保持关闭。更新偏好保存在数据目录。
-- 检查更新由 [`update_check`](src/host/update_check.rs) 在独立工作线程执行，只发 HTTPS GET 读取 GitHub 的发行列表，查不到即报告失败，不改查其他站点。请求头只有 `User-Agent: auto-poke-rng/<版本>` 和 `Accept: application/json`。解析域名、建立连接各限 5 秒，总时限 15 秒，正文上限 8 MiB，重定向最多 3 次且只能留在原站点。没有下载或安装入口，新版从发行页手动获取。`1.0.0`～`3.4.5` 的发行版按 PySide6 旧版忽略，原因见[发布构建工作流](#发布构建工作流)。用例使用虚拟发行信息和本机回环服务，不访问外网。
+- 检查更新由 [`update_check`](src/host/update_check.rs) 在独立工作线程执行，只发 HTTPS GET 读取 GitHub 的发行列表，查不到即报告失败，不改查其他站点。请求头只有 `User-Agent: auto-poke-rng/<版本>` 和 `Accept: application/json`。解析域名、建立连接各限 5 秒，总时限 15 秒，正文上限 8 MiB，重定向最多 3 次且只能留在原站点。没有下载或安装入口，新版从发行页手动获取。`1.0.0`～`3.4.5` 的发行版按 PySide6 旧版忽略，原因见[发布构建工作流](#发布构建工作流)。开关打开时，主窗首次发出 `app.rendererReady` 后自动检查一次，开关取启动时读到的值，每个进程只有一次。自动与手动检查共用 `UpdateChecks`，同一时刻只有一组请求，不占用控制器租约和采集。`--synthetic` 只替换采集和串口，启动时同样会联网检查。验收时不想联网，先在数据目录写入 `updates/settings.json`，内容为 `{"autoCheck":false}`。只有未挂载正式网关的 bootstrap 彩条宿主不读这份设置，也不自动检查。用例使用虚拟发行信息和本机回环服务，不访问外网。
 - 主窗配置为 `decorations: false` 和暗色背景 `#0e1218`（独立预览使用暗色主题和 `#0c0f14` 背景），以免 Windows 浅色原生标题栏或缩放期间的未合成白边露在深色界面上。顶栏空白处与左上品牌区通过 `frontend/src/desktop/window-chrome.ts` 的 `windowDragStart` 触发宿主命令 `window.*`（`host/windows.rs` 的 `apply_main_chrome`）完成拖动与双击切换最大化，右侧按钮负责最小化、最大化和关闭，WebView 不需要窗口插件权限。`window.*` 只有主窗可以调用，独立预览和手柄浮窗会被拒绝。主窗界面倍率通过 `prefs.save` 保存，先校验并在窗口线程即时应用变更后的倍率，再在工作线程原子写盘（写盘失败时回滚窗口倍率）。关闭按钮调用 `window.close`，与系统关闭相同，由 `CloseRequested` 拦截并进入排空。边缘缩放、`Win+方向键` 贴靠和窗口阴影由 Tauri 无边框窗口提供，但自绘的最大化按钮不会弹出 Win11 贴靠布局。真机物理鼠标拖动、跨 DPI 显示器拖动、标题栏右键系统菜单及最大化后的工作区边界仍需在交互式桌面实机确认。独立预览窗保留原生标题栏，并使用深色主题。
 
 

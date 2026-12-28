@@ -581,3 +581,123 @@ fn production_limits_refuse_plain_http_and_bound_the_wait() {
         "https://api.github.com/repos/XiaoyuBook/auto-poke-rng/releases?per_page=100"
     );
 }
+
+fn found(latest: &str) -> UpdateCheck {
+    UpdateCheck {
+        current: "0.0.1".into(),
+        latest: Some(latest.into()),
+        has_update: true,
+        site: Some(Site::GitHub),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_startup_check_is_due_once_and_only_when_switched_on() {
+    let checks = UpdateChecks::default();
+    assert!(!checks.take_startup(), "没有读取偏好时不检查");
+    checks.plan_startup(false);
+    assert!(!checks.take_startup());
+    checks.plan_startup(true);
+    assert_eq!(
+        [(); 3].map(|()| checks.take_startup()),
+        [true, false, false]
+    );
+}
+
+#[test]
+fn a_check_started_while_another_runs_shares_its_result() {
+    let checks = Arc::new(UpdateChecks::default());
+    // 断言失败时 `release` 随栈释放，挂起的查询随之返回，不会卡住进程。
+    let (release, blocked) = mpsc::channel::<()>();
+    let (asked, queries) = mpsc::channel();
+    let (done, results) = mpsc::channel();
+    let start = |answer: UpdateCheck, blocked: Option<mpsc::Receiver<()>>| {
+        let (checks, asked, done) = (checks.clone(), asked.clone(), done.clone());
+        thread::spawn(move || {
+            let result = checks.run(|| {
+                asked.send(()).unwrap();
+                if let Some(blocked) = blocked {
+                    let _ = blocked.recv();
+                }
+                answer
+            });
+            let _ = done.send(result);
+        });
+    };
+    start(found("0.0.2"), Some(blocked));
+    queries.recv_timeout(Duration::from_secs(5)).unwrap();
+    start(found("9.9.9"), None);
+    // 引用数依次来自登记处、先到者和后来者，等到三份即可确认后来者已经加入。
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let joined = || {
+        let running = checks.running.lock().unwrap();
+        running.as_ref().map_or(0, Arc::strong_count)
+    };
+    while joined() < 3 {
+        assert!(Instant::now() < deadline, "后来的检查没有加入进行中的检查");
+        thread::yield_now();
+    }
+    release.send(()).unwrap();
+    for _ in 0..2 {
+        let result = results.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(result, found("0.0.2"));
+    }
+    assert!(queries.try_recv().is_err(), "只能发出一组请求");
+    // 结束后再点一次是新的检查，不沿用旧结果。
+    assert_eq!(checks.run(|| found("0.0.3")), found("0.0.3"));
+}
+
+/// 只记录被查询的站点，对每个站点给出同样的答复。
+struct Counting {
+    reply: Result<Vec<u8>, SourceError>,
+    asked: RefCell<Vec<Site>>,
+}
+
+impl ReleaseSource for Counting {
+    fn releases(&self, site: Site) -> Result<Vec<u8>, SourceError> {
+        self.asked.borrow_mut().push(site);
+        self.reply.clone()
+    }
+}
+
+#[test]
+fn one_check_asks_each_site_at_most_once() {
+    let online = json!([stable("v0.0.2")]).to_string().into_bytes();
+    for reply in [Ok(online), Err(SourceError::Timeout)] {
+        let source = Counting {
+            reply,
+            asked: RefCell::default(),
+        };
+        let result = UpdateChecks::default().run(|| check("0.0.1", &source));
+        assert_eq!(result.has_update, source.reply.is_ok());
+        // 只看有没有重复请求，不写死站点的个数和名称。
+        let asked = source.asked.borrow();
+        assert!(!asked.is_empty());
+        for site in asked.iter() {
+            assert_eq!(
+                asked.iter().filter(|it| *it == site).count(),
+                1,
+                "{asked:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_latest_finding_survives_failures_but_not_a_newer_answer() {
+    let checks = UpdateChecks::default();
+    let failed = UpdateCheck {
+        error: Some("未能检查更新。".into()),
+        ..Default::default()
+    };
+    checks.run(|| failed.clone());
+    assert_eq!(checks.found(), None);
+    checks.run(|| found("0.0.2"));
+    checks.run(|| failed.clone());
+    assert_eq!(checks.found(), Some(found("0.0.2")));
+    checks.run(|| found("0.0.3"));
+    assert_eq!(checks.found(), Some(found("0.0.3")));
+    checks.run(UpdateCheck::default);
+    assert_eq!(checks.found(), None);
+}
