@@ -8,7 +8,6 @@ use std::{
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use bdsp_actions::script_bridge::{LeaseGamepadSink, VisionLabelEvaluator};
 use controller_port::{
     ControllerError, ControllerPort, HatDir, MockEasyConTransport, StickPos, SwitchButton,
     SwitchReport,
@@ -17,6 +16,7 @@ use ecs_runtime::{
     AdapterError, GamepadSink, ImageLabel, ScriptInput, ScriptProgress, ScriptRuntime,
     VirtualClock, compile_text,
 };
+use run_kit::script_bridge::{LeaseGamepadSink, VisionLabelEvaluator};
 use video_hub::{
     CaptureSource, FrameHub, LatestFrameHub, RawFrame, VideoError,
     synthetic::{Fault, SyntheticSource},
@@ -400,7 +400,7 @@ fn stale_controller_cannot_emit_or_release_new_generations_lease() {
 
 #[test]
 fn spec08_withheld_tap_writes_neither_press_nor_release() {
-    use bdsp_actions::timing::{ActionContext, ActionError, ClockFns};
+    use run_kit::timing::{ActionContext, ActionError, ClockFns};
     use std::{sync::Mutex, time::Duration};
 
     // SPEC-08/LOCK：写出前复核被拒时按下没有写出，也不能补写松开；租约保持中立可静默交还。

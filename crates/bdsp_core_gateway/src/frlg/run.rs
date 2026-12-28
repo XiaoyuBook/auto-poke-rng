@@ -10,10 +10,10 @@ use std::{
 };
 
 use arbiter::{AdmissionError, ReadinessChecker, ReadinessRejection, RunPermit, RunSlotState};
-use bdsp_actions::script_bridge::LeaseGamepadSink;
 use controller_port::{ControllerLease, ControllerPort, NeutralReceipt, SERIAL_TIMEOUT};
 use ecs_runtime::{AdapterError, GamepadSink, ScriptRunState, ScriptStatus};
 use notifier::{TerminalEvent, TerminalStatus};
+use run_kit::script_bridge::LeaseGamepadSink;
 
 use super::{FrlgRunHooks, RunGate, VideoWatch, check_video, native::Calibration};
 use crate::{

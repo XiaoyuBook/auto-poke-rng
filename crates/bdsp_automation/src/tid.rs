@@ -2,12 +2,9 @@
 
 use std::{cell::RefCell, collections::BTreeMap, sync::Arc};
 
-use bdsp_actions::{
-    blink::{
-        BlinkActionError, BlinkCapture, BlinkCaptureConfig, BlinkEntryMode, BlinkEvent,
-        EyeTemplate, MunchlaxSeedCapture, capture_seed_munchlax_64,
-    },
-    timing::ActionError,
+use bdsp_actions::blink::{
+    BlinkActionError, BlinkCapture, BlinkCaptureConfig, BlinkEntryMode, BlinkEvent, EyeTemplate,
+    MunchlaxSeedCapture, capture_seed_munchlax_64,
 };
 use bdsp_config_store::configs::{LoopMode, StartPoint, TidConfig};
 use bdsp_ledger::{
@@ -22,6 +19,7 @@ use bdsp_rng::{
     prng::SeedPair64,
 };
 use ecs_runtime::AdapterError;
+use run_kit::timing::ActionError;
 
 use crate::{
     loop_policy::allows_next,

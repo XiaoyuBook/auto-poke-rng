@@ -13,15 +13,17 @@ $root = Split-Path -Parent $PSScriptRoot
 # 场景名称必须与 crates/core_scenarios/tests/*.rs 的 Cargo target 同名。
 # 这些映射覆盖公共模块入口触及的场景，避免只跑旧的分组别名。
 $contracts = [ordered]@{
-    video_hub = @{ Consumers = @('audio_hub', 'vision_ops', 'bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'player_text', 'script', 'spec_lock', 'starter', 'tid') }
+    video_hub = @{ Consumers = @('audio_hub', 'vision_ops', 'run_kit', 'bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'player_text', 'script', 'spec_lock', 'starter', 'tid') }
     audio_hub = @{ Consumers = @('bdsp_core_gateway'); Scenarios = @() }
-    controller_port = @{ Consumers = @('bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'player_text', 'script', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
-    vision_ops = @{ Consumers = @('bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('hunt', 'ocr_readiness', 'player_text', 'script', 'spec26_calibration', 'starter', 'tid') }
+    controller_port = @{ Consumers = @('run_kit', 'bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'player_text', 'script', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
+    vision_ops = @{ Consumers = @('run_kit', 'bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('hunt', 'ocr_readiness', 'player_text', 'script', 'spec26_calibration', 'starter', 'tid') }
     ecs_assets = @{ Consumers = @('ecs_runtime', 'bdsp_core_gateway'); Scenarios = @('ocr_readiness', 'script') }
     table_and_logs = @{ Consumers = @('bdsp_ledger', 'bdsp_core_gateway'); Scenarios = @('hunt', 'tid') }
-    arbiter = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'frlg_notifications', 'hunt', 'player_text', 'script', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
-    ecs_runtime = @{ Consumers = @('bdsp_actions', 'bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('advance_parameters', 'ocr_readiness', 'script') }
+    arbiter = @{ Consumers = @('run_kit', 'bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'frlg_notifications', 'hunt', 'player_text', 'script', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
+    ecs_runtime = @{ Consumers = @('run_kit', 'bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('advance_parameters', 'ocr_readiness', 'script') }
     notifier = @{ Consumers = @('bdsp_core_gateway'); Scenarios = @('blink', 'frlg_notifications', 'script') }
+    # 时钟、帧游标和脚本适配由各游戏流程、手动工具共用，公开契约变化覆盖全部脚本与采集场景。
+    run_kit = @{ Consumers = @('bdsp_actions', 'bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('blink', 'hunt', 'ocr_readiness', 'player_text', 'script', 'spec_lock', 'starter', 'tid') }
     bdsp_rng = @{ Consumers = @('bdsp_actions', 'bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('hunt', 'player_text', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
     bdsp_config_store = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('starter') }
     bdsp_actions = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('ocr_readiness', 'player_text', 'script') }

@@ -7,7 +7,7 @@ $manifest = Join-Path $root 'crates/Cargo.toml'
 $cargoArgs = @('--manifest-path', $manifest, '--locked', '--all-features')
 if ($Offline) { $cargoArgs += '--offline' }
 
-$generic = @('video_hub', 'audio_hub', 'controller_port', 'vision_ops', 'ecs_assets', 'table_and_logs', 'arbiter', 'ecs_runtime', 'notifier')
+$generic = @('video_hub', 'audio_hub', 'controller_port', 'vision_ops', 'ecs_assets', 'table_and_logs', 'arbiter', 'ecs_runtime', 'notifier', 'run_kit')
 $domain = @('bdsp_rng', 'bdsp_config_store', 'bdsp_actions', 'bdsp_automation', 'bdsp_ledger')
 $production = $generic + $domain
 # 火红叶绿领域模块与 BDSP 领域并列，只依赖通用底座，只由网关接入，不被 BDSP 模块依赖。
@@ -17,9 +17,10 @@ $scenarioProduction = @($production | Where-Object { $_ -ne 'audio_hub' })
 $expected = @{
     audio_hub = @('video_hub')
     ecs_runtime = @('ecs_assets')
+    run_kit = @('arbiter', 'controller_port', 'ecs_runtime', 'video_hub', 'vision_ops')
     bdsp_ledger = @('table_and_logs')
-    bdsp_actions = @('bdsp_rng', 'vision_ops', 'video_hub', 'controller_port', 'ecs_runtime')
-    bdsp_automation = @('bdsp_actions', 'bdsp_rng', 'bdsp_config_store', 'bdsp_ledger', 'ecs_runtime', 'arbiter')
+    bdsp_actions = @('bdsp_rng', 'vision_ops', 'video_hub', 'controller_port', 'run_kit')
+    bdsp_automation = @('bdsp_actions', 'bdsp_rng', 'bdsp_config_store', 'bdsp_ledger', 'ecs_runtime', 'arbiter', 'run_kit')
     bdsp_core_gateway = $production + $frlgDomain
     frlg_automation = @('frlg_rng')
     core_scenarios = $scenarioProduction + 'bdsp_core_gateway'
@@ -32,7 +33,7 @@ $metadata = ($json -join "`n") | ConvertFrom-Json
 $members = @($metadata.packages | Where-Object { $_.id -in $metadata.workspace_members })
 $expectedMembers = $production + @('bdsp_core_gateway', 'core_scenarios') + $frlgDomain
 if ((@($members.name | Sort-Object) -join ',') -ne (($expectedMembers | Sort-Object) -join ',')) {
-    throw 'The Rust workspace must contain the 18 architecture members.'
+    throw 'The Rust workspace must contain the 19 architecture members.'
 }
 foreach ($member in $members) {
     $local = @($member.dependencies | Where-Object { $_.path } | ForEach-Object name | Sort-Object -Unique)
@@ -74,7 +75,7 @@ $frlgScriptExportAllowlist = @(
     'crates/bdsp_core_gateway/src/frlg/export_script.rs'
 )
 # 花括号导入可以跨行，所以对整份源码匹配，不逐行匹配。
-$frlgScriptForbidden = '(?i)\b(?:compile_bundle|compile_script|compile_text|ScriptRuntime|ScriptBundle|ScriptProgram|ScriptExternal|ScriptRepository|script_repository|ScriptProgress|ScriptRecorder|TextDocument|FrozenScripts?|start_script_bundle|run_editor_script)\b|ecs_runtime::(?:\{[^}]*?\b)?(?:compile|runtime)'
+$frlgScriptForbidden = '(?i)\b(?:compile_bundle|compile_script|compile_text|ScriptRuntime|ScriptBundle|ScriptProgram|ScriptExternal|ScriptRepository|script_repository|ScriptProgress|ScriptRecorder|TextDocument|FrozenScripts?|start_script_bundle|run_editor_script|drive_script|ScriptHost)\b|ecs_runtime::(?:\{[^}]*?\b)?(?:compile|runtime)'
 $frlgScriptCommand = '(?i)"scripts\.(?:run|resume)"'
 # 单元测试要用编辑器命令核对它与火叶运行互斥，因此命令名只查 `mod tests` 之前的代码，其余词全文检查。
 function Find-FrlgScriptUse([string]$Text) {
@@ -93,6 +94,7 @@ foreach ($bad in @(
     "use ecs_runtime::{`n    AdapterError,`n    runtime::Interpreter,`n};"
     'use ecs_runtime::{compile::Compiler, GamepadSink};'
     'let doc = self.script_repository().read(path)?;'
+    'use run_kit::script_loop::drive_script;'
     'gateway.request("scripts.run", payload)?;'
     'gateway.request("scripts.resume", payload)?;'
     "gateway.request(`"scripts.run`", payload)?;`n#[cfg(test)]`nmod tests {`n}"
@@ -102,6 +104,7 @@ foreach ($bad in @(
 }
 foreach ($good in @(
     'use ecs_runtime::{AdapterError, GamepadSink, ScriptInput, StickSide};'
+    'use run_kit::script_bridge::LeaseGamepadSink;'
     'gateway.request("scripts.stop", json!({}))?;'
     "#[cfg(test)]`nmod tests {`n    rig.gateway.request(`"scripts.run`", editor);`n}"
 )) {
@@ -132,4 +135,4 @@ $noOcrArgs = @('check', '--manifest-path', $manifest, '--locked', '-p', 'vision_
 if ($Offline) { $noOcrArgs += '--offline' }
 & cargo @noOcrArgs
 if ($LASTEXITCODE -ne 0) { throw 'vision_ops does not compile without the ocr feature.' }
-Write-Host 'Architecture OK (18 workspace members, 9 generic crates, approved Cargo topology, no GUI dependencies, forbidden vocabulary, or FRLG runtime scripts).'
+Write-Host 'Architecture OK (19 workspace members, 10 generic crates, approved Cargo topology, no GUI dependencies, forbidden vocabulary, or FRLG runtime scripts).'

@@ -41,6 +41,7 @@ $scenarioCases = [ordered]@{
     'crates/vision_ops/src/lib.rs' = @('hunt', 'ocr_readiness', 'player_text', 'script', 'spec26_calibration', 'starter', 'tid')
     'crates/ecs_assets/src/lib.rs' = @('ocr_readiness', 'script')
     'crates/bdsp_actions/src/lib.rs' = @('ocr_readiness', 'player_text', 'script')
+    'crates/run_kit/src/lib.rs' = @('blink', 'hunt', 'ocr_readiness', 'player_text', 'script', 'spec_lock', 'starter', 'tid')
     'crates/arbiter/src/lib.rs' = @('frlg_notifications', 'player_text')
     'crates/notifier/src/lib.rs' = @('frlg_notifications')
     'crates/controller_port/src/lib.rs' = @('player_text')
@@ -125,6 +126,26 @@ Assert-Plan 'shared filter names' @{ ChangedFiles = @('crates/filter_names.rs') 
     "$coreTest -p core_scenarios --test spec_lock"
     "$coreTest -p core_scenarios --test starter"
     "$coreTest -p core_scenarios --test tid"
+)
+# 通用运行件由珍钻动作、自动流程和网关共用，公开入口变化要测全部调用方，内部实现只测自身。
+Assert-Plan 'run kit public API' @{ ChangedFiles = @('crates/run_kit/src/lib.rs') } @(
+    $architecture
+    "$coreTest -p run_kit"
+    "$coreTest -p bdsp_actions"
+    "$coreTest -p bdsp_automation"
+    "$coreTest -p bdsp_core_gateway --features specta"
+    "$coreTest -p core_scenarios --test blink"
+    "$coreTest -p core_scenarios --test hunt"
+    "$coreTest -p core_scenarios --test ocr_readiness"
+    "$coreTest -p core_scenarios --test player_text"
+    "$coreTest -p core_scenarios --test script"
+    "$coreTest -p core_scenarios --test spec_lock"
+    "$coreTest -p core_scenarios --test starter"
+    "$coreTest -p core_scenarios --test tid"
+)
+Assert-Plan 'run kit implementation' @{ ChangedFiles = @('crates/run_kit/src/timing.rs') } @(
+    $architecture
+    "$coreTest -p run_kit"
 )
 # 音频采集底座只由网关接入：公开入口变化测自身与网关，内部实现只测自身，没有无头场景。
 Assert-Plan 'audio hub public API' @{ ChangedFiles = @('crates/audio_hub/src/lib.rs') } @(

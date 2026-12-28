@@ -11,7 +11,7 @@ use vision_ops::{
     pixel::{GrayImage, HsvRange, PixelError, Rect, RgbaImage},
 };
 
-use crate::timing::{ActionContext, ActionError, FrameCursor, frame_image};
+use run_kit::timing::{ActionContext, ActionError, FrameCursor, frame_image};
 
 /// 识别框中要保留的文字颜色。红、蓝文字阈值基于 OpenCV HSV（色相 `0..=179`）。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

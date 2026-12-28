@@ -269,7 +269,7 @@ impl Harness {
 
     fn context<'a>(
         &'a self,
-        sleeper: &'a crate::ports::AutomationSleeper<'a>,
+        sleeper: &'a run_kit::clock::AutomationSleeper<'a>,
     ) -> AutomationContext<'a> {
         static WALL: fn() -> u64 = || 1_700_000_000_000;
         static VIDEO: fn() -> u64 = || 0;

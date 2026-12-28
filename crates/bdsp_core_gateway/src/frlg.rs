@@ -24,7 +24,6 @@ use std::{
 };
 
 use arbiter::CancelToken;
-use bdsp_actions::timing::frame_image;
 use ecs_runtime::AdapterError;
 use frlg_automation::project::{PlanSummary, RunOptions, run_support};
 use frlg_rng::{
@@ -34,6 +33,7 @@ use frlg_rng::{
         static_targets,
     },
 };
+use run_kit::timing::frame_image;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use table_and_logs::{LogLevel, LogMessage};
@@ -306,7 +306,7 @@ fn check_label_bytes(
     }
     // 与运行时同一判定（FR-23）：按伊机控 1.6.4a 编号、运行时的兼容模式和 1920×1080 画面，
     // 方法须有算子，实际读取的区域（图像方法为搜索范围，方法 107 为目标矩形）须在画面内。
-    bdsp_actions::script_bridge::check_label_executable(
+    run_kit::script_bridge::check_label_executable(
         label,
         vision_ops::image_label::LabelDialect::EasyCon164a,
         vision_ops::image_label::ExtendedMode::Compatible,

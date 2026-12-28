@@ -10,6 +10,7 @@ members = [
     "arbiter",
     "ecs_runtime",
     "notifier",
+    "run_kit",
     "bdsp_rng",
     "bdsp_config_store",
     "bdsp_actions",

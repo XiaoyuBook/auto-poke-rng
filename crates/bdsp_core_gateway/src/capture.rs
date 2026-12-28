@@ -7,20 +7,18 @@ use std::{
 };
 
 use arbiter::{CancelToken, InteractivePermit};
-use bdsp_actions::{
-    blink::{
-        BlinkActionError, BlinkCapture, BlinkCaptureConfig, BlinkEntryMode, BlinkEvent,
-        blink_keepalive_due, capture_player_blinks, capture_seed_munchlax_64, player_seed_anchor,
-        reidentify_seed_with_limit,
-    },
-    timing::ActionContext,
+use bdsp_actions::blink::{
+    BlinkActionError, BlinkCapture, BlinkCaptureConfig, BlinkEntryMode, BlinkEvent,
+    blink_keepalive_due, capture_player_blinks, capture_seed_munchlax_64, player_seed_anchor,
+    reidentify_seed_with_limit,
 };
-use bdsp_automation::ports::CaptureClock;
 use bdsp_config_store::seed_config::SeedKind;
 use bdsp_rng::{
     blink::{AdvAnchor, AdvanceMode, REGULAR_LAST_ADVANCE, ReidentifyMode, project_adv},
     prng::SeedPair64,
 };
+use run_kit::clock::CaptureClock;
+use run_kit::timing::ActionContext;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use table_and_logs::{LogLevel, LogMessage};
