@@ -315,6 +315,10 @@ fn a_shiny_found_after_a_candy_still_records_the_round() {
             assert_eq!(result, Ok(()), "{context}");
             keeps_the_scene(&device.world, &context);
             assert_eq!(results(&device.world), results(&whole.world), "{context}");
+            // 写完结果就没有后续步骤了，不能再说有步骤没完成。
+            let mut rows = device.world.trace.iter();
+            let unfinished = rows.any(|(_, text)| text.contains("之后的步骤没有完成"));
+            assert!(!unfinished, "{context}");
         }
     }
     // 结果存不下来只追加一句说明。
