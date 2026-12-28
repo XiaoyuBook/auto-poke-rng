@@ -9,6 +9,10 @@ use frlg_automation::map_reference::{
     GRID_CELLS, GRID_COLS, GRID_ROWS, LearnOutcome, LumaGrid, MenuCheck, StabilityTracker,
 };
 
+#[path = "trip.rs"]
+mod trip;
+pub use trip::{Beast, Egg, Trip};
+
 /// 采集间隔。
 const FRAME_MS: u64 = 17;
 /// 从采集到可读的延迟。
@@ -77,6 +81,16 @@ pub enum Scene {
     NoBite,
     /// 引梦貘人剧情结束后所在的游戏厅，可以打开菜单。
     GameCorner,
+    /// 对方逃跑的提示。
+    Fled,
+    /// 喷雾用完的提示。
+    RepelOut,
+    /// 草丛里走到头看到的地名和换区画面。
+    Route2,
+    Zone,
+    Forest,
+    /// 在水面上，可以打开菜单。
+    Surfing,
     /// 中毒或进战斗时整屏泛红。
     RedFlash,
     /// 地图淡入淡出，亮度为原来的百分之几。
@@ -160,6 +174,8 @@ pub enum Ending {
     SummaryShiny,
     Fainted,
     Broke,
+    /// 出场后对方逃跑。
+    Fled,
 }
 
 /// 一次抛竿的结果，毫秒数从按下 Y 算起。
@@ -254,11 +270,16 @@ pub struct Setup {
     pub swallowed: Vec<usize>,
     /// 面前站着的固定目标。没有则只能用甜甜香气遇敌。
     pub stationary: Option<Stationary>,
+    /// 触发之后要走路的目标。
+    pub trip: Option<Trip>,
 }
 
 /// 抓捕与查看能力的固定按键。次序不对时画面停在黑屏，流程会超时。
 const BALL: [&str; 7] = ["RIGHT", "UP", "A", "RIGHT", "RIGHT", "A", "A"];
 const VIEW: [&str; 4] = ["UP", "UP", "A", "A"];
+/// 看或喂第 5 格的那只。
+const VIEW_FIFTH: [&str; 5] = ["UP", "UP", "UP", "A", "A"];
+const FEED_FIFTH: [&str; 4] = ["UP", "UP", "UP", "A"];
 const SCENT: [&str; 3] = ["A", "DOWN", "A"];
 /// 喂糖的固定按键。
 const FEED: [&str; 3] = ["UP", "UP", "A"];
@@ -285,6 +306,7 @@ pub struct Game {
     casts: usize,
     /// 与固定目标或领取对象的对话进行到第几键。固定目标抓获后重新计数。
     talked: usize,
+    trip: trip::Progress,
 }
 
 impl Game {
@@ -304,6 +326,7 @@ impl Game {
             walked: None,
             casts: 0,
             talked: 0,
+            trip: Default::default(),
         }
     }
 
@@ -337,8 +360,7 @@ impl Game {
         if let Some(last) = self.empty_handed() {
             return last;
         }
-        let last = self.setup.encounters.len() - 1;
-        let mon = self.setup.encounters[self.seen.saturating_sub(1).min(last)];
+        let mon = self.current();
         match self.grown() {
             Some(grown) => {
                 let (nature, gender) = grown.other.unwrap_or((mon.nature, mon.gender));
@@ -359,10 +381,16 @@ impl Game {
         }
     }
 
+    // 喂糖之前的个体。
+    fn current(&self) -> Encounter {
+        let last = self.setup.encounters.len() - 1;
+        self.hatchling()
+            .unwrap_or(self.setup.encounters[self.seen.saturating_sub(1).min(last)])
+    }
+
     // 最近一颗糖的结果。
     fn grown(&self) -> Option<Grown> {
-        let last = self.setup.encounters.len() - 1;
-        let mon = self.setup.encounters[self.seen.saturating_sub(1).min(last)];
+        let mon = self.current();
         Some(mon.grown[self.fed.checked_sub(1)?])
     }
 
@@ -452,6 +480,13 @@ impl Game {
             "钓鱼咬钩" => shown == Scene::Hooked,
             "钓鱼没咬钩" => shown == Scene::NoBite,
             "引梦游戏厅" => shown == Scene::GameCorner,
+            "野生出现" => matches!(shown, Scene::Battle { .. }),
+            "野生逃跑" => shown == Scene::Fled,
+            "喷雾用完" => shown == Scene::RepelOut,
+            "2号道路" => shown == Scene::Route2,
+            "换区" => shown == Scene::Zone,
+            "森林" => shown == Scene::Forest,
+            "冲浪" => shown == Scene::Surfing,
             "出闪" => shown == Scene::Info && self.mon().ending == Ending::SummaryShiny,
             _ => false,
         };
@@ -583,6 +618,9 @@ impl Game {
         if self.timeline.last().unwrap().0 > now {
             return;
         }
+        if self.trip_key(now, key) {
+            return;
+        }
         if self.talk(now, key) || self.stationary_key(now, key) {
             return;
         }
@@ -601,6 +639,7 @@ impl Game {
                 self.pocket = self.setup.pocket;
                 self.walked = None;
                 self.talked = 0;
+                self.trip = Default::default();
                 self.closing = 0;
                 let text = if self.setup.copyright {
                     Copyright
@@ -668,7 +707,11 @@ impl Game {
                 self.turn(now, &[(100, Black), (900, Menu(self.cursor))]);
             }
             (Party, _) => {
-                let chain: &[&str] = if self.views_summary() { &VIEW } else { &SCENT };
+                let chain: &[&str] = match (self.views_summary(), self.hatchling()) {
+                    (true, Some(_)) => &VIEW_FIFTH,
+                    (true, None) => &VIEW,
+                    (false, _) => &SCENT,
+                };
                 if self.follow(now, key, chain) {
                     if self.views_summary() {
                         self.turn(now, &[(100, Black), (1300, Info)]);
@@ -684,7 +727,7 @@ impl Game {
                     _ => Ready,
                 };
                 // 定点的出场等待最短 3000 ms，画面要更早就绪才看得出流程有没有等满。
-                let ready = if self.setup.stationary.is_some() {
+                let ready = if self.setup.stationary.is_some() || self.setup.trip.is_some() {
                     2800
                 } else {
                     3600
@@ -728,7 +771,12 @@ impl Game {
             (Pocket(..), "B") => self.turn(now, &[(100, Black), (900, Menu(self.cursor))]),
             (UseBox, "A") => self.turn(now, &[(100, Black), (1000, UseParty)]),
             (UseParty, _) => {
-                if self.follow(now, key, &FEED) {
+                let chain: &[&str] = if self.hatchling().is_some() {
+                    &FEED_FIFTH
+                } else {
+                    &FEED
+                };
+                if self.follow(now, key, chain) {
                     self.fed += 1;
                     self.turn(now, &[(400, Grew)]);
                 }
@@ -819,9 +867,27 @@ impl World {
         self.game.key(self.now, key);
     }
 
+    /// 只松开一个键。
+    pub fn up(&mut self, key: &str) {
+        self.note(format!("松开 {key}"));
+        self.spend(self.write_ms);
+        self.game.release(self.now, key);
+    }
+
+    /// 左摇杆的竖直坐标，128 为回中。
+    pub fn tilt(&mut self, y: u8) {
+        self.note(format!("摇杆 {y}"));
+        self.spend(self.write_ms);
+        self.game.tilt(self.now, y);
+    }
+
     pub fn neutral(&mut self) {
         self.note("归中");
         self.spend(self.write_ms);
+        for key in ["UP", "DOWN", "LEFT", "RIGHT"] {
+            self.game.release(self.now, key);
+        }
+        self.game.tilt(self.now, 128);
     }
 
     /// 此刻可读的最新帧：序号和采集毫秒。
@@ -900,6 +966,7 @@ pub fn cases() -> Vec<Case> {
             talk: None,
             swallowed: Vec::new(),
             stationary: None,
+            trip: None,
         },
     };
     let tv = |mut case: Case| {
@@ -1022,5 +1089,28 @@ pub fn hypno_case() -> Case {
         ending: Ending::Caught,
         grown: &[],
     }];
+    case
+}
+
+/// 波克比：核对用的野生不用喂糖就能对上目标 Seed，骑车 203 个来回后孵化。
+pub fn egg_case() -> Case {
+    let mon = |species, nature, gender, level, stats| Encounter {
+        species,
+        nature,
+        gender,
+        level,
+        stats,
+        ending: Ending::Caught,
+        grown: &[],
+    };
+    let mut case = cases().remove(0);
+    case.name = "egg";
+    case.debug = false;
+    case.setup.encounters = vec![mon(187, 3, 1, 10, [30, 13, 15, 11, 17, 17])];
+    case.setup.trip = Some(Trip::Egg(Egg {
+        surf: 1,
+        hatch: mon(175, 10, 0, 5, [19, 6, 12, 10, 12, 8]),
+        laps: 406,
+    }));
     case
 }
