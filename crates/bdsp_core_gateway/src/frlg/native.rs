@@ -1350,6 +1350,82 @@ fn walking_and_riding_run_through_the_gateway() {
     }
 }
 
+// Issue #43：狩猎地带经过真实网关。同时按着的 B、单独松开的方向键和摇杆都要送到手柄并记进复现脚本，
+// 逃跑作废重来后只留最后一次的按键，途中停止后全部归中。
+#[test]
+fn the_safari_zone_runs_through_the_gateway() {
+    use super::sim::game::{self, Ending, Safari, Scene};
+    use frlg_automation::flow::ROUTES;
+    let location = "Safari Zone Center";
+    let place = ("Grass", Some(location));
+    let route = ROUTES.iter().find(|route| route.target.place() == place);
+    let mut walking = None;
+    for halt in [false, true] {
+        let mut case = game::cases()
+            .into_iter()
+            .find(|case| case.name == "continuous")
+            .unwrap();
+        // 用不到能力值：第一次逃跑，第二次出闪停机。
+        for mon in &mut case.setup.encounters {
+            mon.species = 32;
+            mon.ending = Ending::Caught;
+        }
+        case.setup.encounters.truncate(2);
+        case.setup.encounters[1].ending = Ending::SpriteShiny;
+        case.setup.spot = 7;
+        case.setup.safari = Some(Safari {
+            goal: (-2, -3),
+            fates: vec![(2, Scene::Fled)],
+            ..Safari::default()
+        });
+        let mut summary = super::sample_summary();
+        summary.game = "fr_nx2".into();
+        summary.category = "Grass".into();
+        summary.location = location.into();
+        summary.species_id = 32;
+        summary.seed = case.seed.into();
+        summary.seed_mode = case.seed_mode;
+        summary.advances = case.advances;
+        let plan = Plan::for_route(route.unwrap(), &summary).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        // 判闪失效时会一直作废重来，到这一刻强行停止，用例才会失败而不是卡住。
+        let stop = walking.filter(|_| halt).unwrap_or(20_000_000);
+        let world = play_plan(dir.path(), case, plan, Interrupt::Stop(stop));
+        let end = &world.trace.last().unwrap().1;
+        assert_eq!(end.contains("SCRIPT_STOPPED"), halt, "{end}");
+        let count = |text: &str| {
+            let rows = world.trace.iter().filter(|(_, row)| row.contains(text));
+            rows.count()
+        };
+        // 停在同时按着 B 和方向键的时候。
+        let left = |(_, row): &&(u64, String)| row == "按下 LEFT";
+        walking = walking.or(world.trace.iter().rfind(left).map(|(at, _)| at + 100));
+        let bytes = fs::read(dir.path().join("keys-1.json")).unwrap();
+        let record = serde_json::from_slice(&bytes).unwrap();
+        let keys: Value = serde_json::from_slice(&bytes).unwrap();
+        let mut held = std::collections::BTreeMap::new();
+        for row in keys["keys"].as_array().unwrap() {
+            if let Some(key) = row["key"].as_str() {
+                held.insert(key.to_owned(), row["pressed"] == true);
+            } else {
+                held.insert("摇杆".into(), row["y"] != 128);
+            }
+        }
+        assert!(held.values().all(|down| !down), "{held:?}");
+        assert_eq!(
+            (held.get("摇杆"), held.get("LEFT")),
+            (Some(&false), Some(&false))
+        );
+        assert_eq!(count("轮作废，对方逃跑"), 1, "{end}");
+        assert_eq!(world.game.safari_acts(), "/LLL");
+        let text = super::export_script::script(&record, "1").unwrap();
+        // 导出的一轮只含作废后重来的那次入园。
+        assert_eq!(text.matches("LS (128,0)").count(), 1, "{text}");
+        assert!(text.contains("上一次作废时的画面"));
+        assert_eq!(count("检测到闪光，保留现场"), usize::from(!halt));
+    }
+}
+
 // SPEC-FRLG：选了声音来源时，流程的监听要真正接到录音设备。录音正常时出场键等到认出名字后 2.2 秒。
 // 没有录音功能时每轮立即得到没听清，结论写进日志和结果，出场键仍在原来的时刻按，时差才能照常兜底。
 #[test]
