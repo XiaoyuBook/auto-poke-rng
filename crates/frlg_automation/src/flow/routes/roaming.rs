@@ -12,6 +12,7 @@ use super::{
 use crate::flow::{Fight, Flow, Key, Obtained, steps::ms};
 use crate::initialization::Screen;
 use frlg_rng::pokemon::EncounterType;
+use std::time::Duration;
 
 /// 喷雾用完的提示（REPEL’s effect wore off）。
 const REPEL_OUT: &str = "喷雾用完";
@@ -163,6 +164,13 @@ impl Flow<'_> {
         self.port.up(key)
     }
 
+    // 附录 B.6：游走从进入战斗听起。进入的那一刻看不到，能确定的只有某次观察没看到战斗文字，
+    // 而闪光音效在文字出现之后才响，所以从最近一次没看到文字的那次观察的开头听起。
+    // 两次观察之间可能只等不看，不能在下一段开始时改记，否则音效可能已经放完。
+    fn no_battle_since(&mut self, looked: Duration) {
+        self.listen_from = Some(looked);
+    }
+
     /// 按住 B 依次跑完各段，途中遇到战斗就停下，返回是否遇到。`facing` 是当前朝向。
     fn sprint(&mut self, facing: &mut Key, legs: &[Leg]) -> Result<bool, String> {
         let met = self.released(|flow| {
@@ -172,7 +180,8 @@ impl Flow<'_> {
                 flow.walk(key, run_ms(steps, key != *facing))?;
                 *facing = key;
                 // 识图与固定等待同时进行，不改变下一段的时刻。先确认没有进战斗，这一段才算走满。
-                let due = flow.port.now() + ms(LEG_MS);
+                let looked = flow.port.now();
+                let due = looked + ms(LEG_MS);
                 let met = flow.see("", LEG_MS, |port| {
                     Ok((port.score("野生出现")? > 90).then_some(()))
                 })?;
@@ -180,6 +189,7 @@ impl Flow<'_> {
                 if met.is_some() {
                     return Ok(true);
                 }
+                flow.no_battle_since(looked);
                 flow.wait(after)?;
             }
             Ok(false)
@@ -246,6 +256,7 @@ impl Flow<'_> {
     // 第一次找：按喷雾的步数来回跑，走完一瓶补一瓶。返回是否遇到，没遇到时本轮作废。
     fn search_by_steps(&mut self) -> Result<bool, String> {
         let mut facing = Key::Down;
+        self.no_battle_since(self.port.now());
         if self.sprint(
             &mut facing,
             &[(Key::Down, 9, 0), (Key::Right, 3, 0), (Key::Down, 6, 0)],
@@ -272,12 +283,16 @@ impl Flow<'_> {
             if self.sprint(&mut facing, &legs)? {
                 return Ok(true);
             }
+            let looked = self.port.now();
             let seen = self.see("", REPEL_LOOK_MS, |port| {
                 if port.score("野生出现")? > 90 {
                     return Ok(Some(Sight::Battle));
                 }
                 Ok((port.score(REPEL_OUT)? > 95).then_some(Sight::RepelOut))
             })?;
+            if seen != Some(Sight::Battle) {
+                self.no_battle_since(looked);
+            }
             match seen {
                 Some(Sight::Battle) => return Ok(true),
                 // #44：确认喷雾用完才补，提前补会浪费一瓶，还会让按键落在错误的画面上。
@@ -335,8 +350,10 @@ impl Flow<'_> {
     fn search_by_sight(&mut self) -> Result<(), String> {
         self.released(|flow| {
             let mut heading = Key::Up;
+            flow.no_battle_since(flow.port.now());
             flow.press(heading)?;
             loop {
+                let looked = flow.port.now();
                 // AUT.3：各种提示都要在不同的新帧上持续 100 ms。没有发现就保持方向接着看。
                 let seen = flow.see("", 1000, |port| {
                     if port.score("野生出现")? > 90 {
@@ -351,6 +368,9 @@ impl Flow<'_> {
                     };
                     Ok(edge.then_some(Sight::Edge))
                 })?;
+                if seen != Some(Sight::Battle) {
+                    flow.no_battle_since(looked);
+                }
                 let next = match (seen, heading) {
                     (None, _) => continue,
                     (Some(Sight::Battle), _) => return Ok(()),

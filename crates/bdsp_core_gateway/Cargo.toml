@@ -12,6 +12,7 @@ specta = [
     "dep:specta-serde",
     "dep:specta-typescript",
     "video_hub/specta",
+    "audio_hub/specta",
     "controller_port/specta",
     "vision_ops/specta",
     "ecs_assets/specta",
@@ -24,6 +25,7 @@ specta = [
 
 [dependencies]
 video_hub = { path = "../video_hub" }
+audio_hub = { path = "../audio_hub" }
 controller_port = { path = "../controller_port" }
 vision_ops = { path = "../vision_ops" }
 ecs_assets = { path = "../ecs_assets" }

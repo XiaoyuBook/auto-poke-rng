@@ -18,6 +18,8 @@ mod leaf_green;
 mod roaming;
 #[path = "flow/rods.rs"]
 mod rods;
+#[path = "flow/sound.rs"]
+mod sound;
 #[path = "flow/stationary.rs"]
 mod stationary;
 #[path = "flow/surf.rs"]
@@ -29,14 +31,14 @@ mod togepi;
 
 use device::{STOPPED, Virtual, run, run_job, summary};
 use frlg_automation::{
-    flow::{Flow, Heard, Key, Mode, Need, Port, ROUTES, Route, Target, Tv},
+    flow::{Flow, Key, Mode, Need, ROUTES, Route, Target, Tv},
     grass::Plan,
     map_reference::{FallbackReason, LearnOutcome},
     project::RunOptions,
 };
-use game::{Case, Scene, Sound, World, cases, learned, learned_at};
+use game::{Case, Scene, World, cases, learned, learned_at};
 use serde_json::{Value, json};
-use std::{fs, path::Path, time::Duration};
+use std::{fs, path::Path};
 
 fn case(name: &str) -> Case {
     cases().into_iter().find(|case| case.name == name).unwrap()
@@ -635,32 +637,6 @@ fn a_dialogue_that_never_closes_stops_the_run() {
     let rows = presses(&device.world);
     assert_eq!(rows.len(), ball + 22);
     assert!(rows[ball..].iter().all(|(_, key, _)| *key == "B"));
-}
-
-// 声音按时间表给出。没听清与没有出闪必须分开，停止时立即返回。
-#[test]
-fn listening_follows_the_sound_schedule() {
-    let listen = |sounds: &[(u64, u64, Sound)], stop| {
-        let mut world = World::new(case("single").setup, 1000);
-        world.sounds = sounds.to_vec();
-        world.stop_at = stop;
-        let mut device = Virtual::new(world, Mode::Single);
-        let ms = Duration::from_millis;
-        let heard = Port::listen(&mut device, ms(2000), ms(4000));
-        (heard, device.world.now)
-    };
-    let shiny = (3000, 3600, Sound::Shiny);
-    let lost = (2500, 2600, Sound::Lost);
-    assert_eq!(listen(&[], None), (Ok(Heard::Nothing), 4000));
-    assert_eq!(listen(&[shiny], None), (Ok(Heard::Shiny), 4000));
-    assert_eq!(listen(&[lost, shiny], None), (Ok(Heard::Shiny), 4000));
-    let unclear = Heard::Unclear("采集中断".into());
-    assert_eq!(listen(&[lost], None), (Ok(unclear), 4000));
-    let outside = [(1000, 2000, Sound::Shiny), (4000, 4500, Sound::Lost)];
-    assert_eq!(listen(&outside, None), (Ok(Heard::Nothing), 4000));
-    for stop in [1500, 3200] {
-        assert_eq!(listen(&[shiny], Some(stop)), (Err(STOPPED.into()), stop));
-    }
 }
 
 // R.5：只放行有实录的英文火红 Switch 2 华蓝洞窟 1F 草丛。没有方案就没有流程，也就不会按键。

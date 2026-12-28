@@ -1070,6 +1070,7 @@ export class SampleBackend implements Backend {
         return r(sampleFrlgPlan(p.request, ++this.frlgPlanId));
       case 'frlg.cancelPlan': return r(null);
       case 'frlg.exportDiagnostics': throw Object.assign(new Error('暂无原生校准失败记录'), { code: 'DIAGNOSTICS_FAILED' });
+      case 'frlg.soundDevices': return r([]);
       case 'frlg.runs': return r([]);
       case 'frlg.exportScript': throw Object.assign(new Error('暂无可导出的运行'), { code: 'SCRIPT_EXPORT_FAILED' });
       case 'frlg.eligibility': {
