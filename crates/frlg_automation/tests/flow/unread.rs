@@ -1,5 +1,5 @@
 //! Issue #96：能力页六项没读出来时写明原因。只认整页读数，读法、期限和重开前的核对都不因此改变。
-use super::candy::said;
+use super::candy::{Lookalikes, said};
 use super::{Random, case, presses, results};
 use crate::device::{DIM, Flaw, Place, StatItems, Virtual, run};
 use crate::game::{Case, Encounter, Ending};
@@ -244,4 +244,81 @@ fn confirming_before_a_restart_keeps_its_own_deadline() {
     assert!(result.unwrap_err().contains("重开前未能重新确认"));
     assert!(!homes(&device));
     assert_eq!(results(&device.world).len(), 1);
+}
+
+// 其余五项一直读对，一项在两个相邻的合法值之间来回跳：5 秒内没读出来，原因写出这一项和两个数。
+#[test]
+fn an_item_jumping_between_legal_values_is_named() {
+    let mon = case("single").setup.encounters[0];
+    for item in 0..6 {
+        let edit = move |at: u64, items: &mut StatItems| {
+            if at / 60 % 2 == 1 {
+                items[item] = items[item].map(|value| value + 1);
+            }
+            true
+        };
+        let (result, device, _) = play("单轮", edit, |_| {});
+        assert_eq!(result, Err("六项能力未能完整识别，请检查能力页".into()));
+        let name = ["HP", "攻击", "防御", "特攻", "特防", "速度"][item];
+        let (old, new) = (mon.stats[item], mon.stats[item] + 1);
+        let reason = format!("{REASON}时好时坏，{name}先后读成 {old} 和 {new}");
+        assert_eq!(said(&device.world, &reason), 1, "{name}");
+        assert_eq!(said(&device.world, "；"), 0);
+    }
+}
+
+// 喂糖后看到进化画面，只有速度时好时坏：无论进化完成还是被取消，都只写速度，不能把读对的 HP 写成出界。
+#[test]
+fn an_evolving_individual_is_judged_as_one_species() {
+    // 大嘴蝠 47 级的 HP 是 127～142，叉字蝠是 136～151。个体值都是 15 的叉字蝠 HP 为 143，对大嘴蝠出界。
+    let found = Lookalikes::golbat();
+    let nature = found.play(0, |_, _| {}).setup.encounters[0].nature;
+    let base = frlg_rng::data::personal(169, Some("fr_nx2")).stats;
+    let evolved: [u16; 6] = std::array::from_fn(|i| {
+        frlg_rng::stats::stat_value(i, base[i], 15, 0, 47, Some(nature.into()))
+    });
+    assert_eq!(evolved[0], 143);
+    for hp in [135, 143] {
+        for leaves in [false, true] {
+            let mut case = found.play(0, |_, step| {
+                step.evolves = true;
+                if hp == 143 {
+                    step.stats = evolved;
+                }
+                // 只喂一颗，用不到 48 级的那一档。
+                assert!(step.level != 47 || step.stats[0] == hp);
+            });
+            case.mode = "单轮";
+            let first = Rc::new(std::cell::Cell::new(None));
+            let (result, device) = run(case, |device| {
+                device.world.stop_at = Some(4_000_000);
+                device.stat_items = Some(Box::new(move |at, stats| {
+                    let mut items = stats.map(Ok);
+                    if stats[0] != hp {
+                        return Some(items);
+                    }
+                    let from = first.get().unwrap_or(at);
+                    first.set(Some(from));
+                    if leaves && at - from > 4000 {
+                        return None;
+                    }
+                    // 最后一帧恰好读得出来，原因要从期限内的记录里取。
+                    if (at - from) / 40 % 2 == 0 && at - from < 4700 {
+                        items[5] = Err(DIM);
+                    }
+                    Some(items)
+                }));
+            });
+            let reason = said(&device.world, REASON);
+            assert_eq!(reason, 1, "{hp} {leaves} {result:?}");
+            let start = if leaves {
+                "画面最后不在能力页，之前"
+            } else {
+                "时好时坏，"
+            };
+            let text = format!("{REASON}{start}速度个位最高只有 84 分");
+            assert_eq!(said(&device.world, &text), 1, "{hp} {leaves}");
+            assert_eq!(said(&device.world, "HP读成"), 0);
+        }
+    }
 }

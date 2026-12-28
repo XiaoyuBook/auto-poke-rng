@@ -927,12 +927,7 @@ impl Flow<'_> {
     }
 
     // 抓获之后关掉余下的对话，回到可以打开菜单的地图。
-    fn leave_battle(
-        &mut self,
-        id: u16,
-        elapsed: u64,
-        script: &Encounter,
-    ) -> Result<Fight, String> {
+    fn leave_battle(&mut self, id: u16, elapsed: u64, script: &Encounter) -> Result<Fight, String> {
         self.say("抓获成功，等待返回地图");
         let map = match script.ending {
             // 核对 Seed 的那场在水面上，参照只代表起伏中的一刻，同冲浪路线。
@@ -1021,9 +1016,7 @@ impl Flow<'_> {
                 | Kind::Stationary(_)
                 | Kind::Safari { .. }
                 | Kind::Roaming
-                | Kind::Egg => {
-                    "性格、等级或性别未能一致识别"
-                }
+                | Kind::Egg => "性格、等级或性别未能一致识别",
                 Kind::Gift { .. } | Kind::Starter => {
                     "性格、等级或性别未能一致识别，请确认已领到宝可梦且领取前队伍有空位"
                 }
@@ -1039,12 +1032,13 @@ impl Flow<'_> {
             ["公", "母", "无性别"][header.gender as usize]
         ));
         self.tap(Key::Right, 0)?;
-        let notes = RefCell::new(Notes::default());
+        let notes = RefCell::new(Notes::new(species.len()));
         let read = self.see(&page("stats"), 5000, |port| {
-            for &id in species {
-                match port.stats(id, header)? {
-                    Ok(stats) => return Ok(Some((id, stats))),
-                    Err(unread) => notes.borrow_mut().add(unread),
+            for (index, &id) in species.iter().enumerate() {
+                let read = port.stats(id, header)?;
+                notes.borrow_mut().add(index, read);
+                if let Ok(stats) = read {
+                    return Ok(Some((id, stats)));
                 }
             }
             Ok(None)

@@ -16,24 +16,70 @@ pub fn outside(game: &str, species: u16, header: Header, item: usize, value: u16
     Some(Flaw::Outside { value, range })
 }
 
-/// 5 秒期限内每一帧先卡在哪一项。只记录，不影响读数。
-#[derive(Default)]
-pub(super) struct Notes {
-    /// 每一项最近一次的原因。同一位一直不过门槛时是其中最高的一次。
+/// 5 秒期限内每一帧的读数，按可能的物种分开记，次序与 `species` 相同。只记录，不影响读数。
+///
+/// 看到进化画面后有两个可能物种，同一帧先后按两者核对。取值范围不同，读对的数对另一种会出界，
+/// 混在一起记就会把读对的一项说成读错。
+pub(super) struct Notes(Vec<Record>);
+
+/// 按一个物种核对的记录。
+#[derive(Clone, Default)]
+struct Record {
+    /// 每一项最近一次没读出来的原因。同一位一直不过门槛时是其中最高的一次。
     flaws: [Option<Flaw>; 6],
+    /// 六项都合法的前后两帧里，每一项首次变化时的两个数。
+    changed: [Option<(u16, u16)>; 6],
+    /// 最近一次六项都合法的读数。
+    last: Option<[u16; 6]>,
+    /// 因出界而没读出来的帧数。真正的物种只在读错时才会出界。
+    outside: usize,
+}
+
+impl Record {
+    fn add(&mut self, read: Result<[u16; 6], Unread>) {
+        match read {
+            Ok(stats) => {
+                for (item, old) in self.last.into_iter().flatten().enumerate() {
+                    if old != stats[item] {
+                        self.changed[item].get_or_insert((old, stats[item]));
+                    }
+                }
+                self.last = Some(stats);
+            }
+            Err(Unread::Item(item, flaw)) => {
+                self.outside += usize::from(matches!(flaw, Flaw::Outside { .. }));
+                self.flaws[item] = Some(highest(self.flaws[item], flaw));
+            }
+            Err(Unread::OtherPage) => {}
+        }
+    }
+
+    // 期限内出过问题的各项。
+    fn describe(&self) -> String {
+        let rows = (0..6).flat_map(|item| {
+            let changed = self.changed[item].map(|(old, new)| format!("先后读成 {old} 和 {new}"));
+            let texts = self.flaws[item].map(describe).into_iter().chain(changed);
+            texts.map(move |text| format!("{}{text}", NAMES[item]))
+        });
+        rows.collect::<Vec<_>>().join("；")
+    }
 }
 
 impl Notes {
-    pub(super) fn add(&mut self, unread: Unread) {
-        if let Unread::Item(item, flaw) = unread {
-            self.flaws[item] = Some(highest(self.flaws[item], flaw));
-        }
+    /// `species` 是可能的物种数。
+    pub(super) fn new(species: usize) -> Self {
+        Self(vec![Record::default(); species])
+    }
+
+    /// 记下一帧按第 `index` 个可能物种核对的结果。
+    pub(super) fn add(&mut self, index: usize, read: Result<[u16; 6], Unread>) {
+        self.0[index].add(read);
     }
 
     /// 由期限后补读的 `items` 说明原因，`None` 表示已不在能力页。`species` 是可能的物种。
     ///
     /// 一直读不出来的项在补读的这一帧里必然也读不出来，因此以这一帧为准，再补上期限内的最高分。
-    /// 这一帧恰好说不出原因时，才列期限内先卡住的几项。
+    /// 这一帧说不出原因时，才列期限内的记录。两处都只用同一个物种的核对结果。
     pub(super) fn explain(
         &self,
         game: &str,
@@ -41,27 +87,30 @@ impl Notes {
         header: Header,
         items: Option<StatItems>,
     ) -> String {
-        let before = list(self.flaws);
         let Some(items) = items else {
+            // 没有这一帧可核对时，取出界最少的物种。
+            let record = self.0.iter().min_by_key(|record| record.outside);
+            let before = record.map(Record::describe).unwrap_or_default();
             return match before.is_empty() {
                 true => "画面不在能力页".into(),
                 false => format!("画面最后不在能力页，之前{before}"),
             };
         };
         // 每个可能的物种各核对一遍，取不符的项最少的那一种来说明。
-        let judged = species.iter().map(|&id| {
+        let judged = species.iter().zip(&self.0).map(|(&id, record)| {
             let mut flaws = [None; 6];
             for (item, read) in items.into_iter().enumerate() {
                 flaws[item] = match read {
                     Ok(value) => outside(game, id, header, item, value),
-                    Err(flaw) => Some(highest(self.flaws[item], flaw)),
+                    Err(flaw) => Some(highest(record.flaws[item], flaw)),
                 };
             }
-            flaws
+            (flaws, record)
         });
-        let now = judged
-            .min_by_key(|flaws| flaws.iter().flatten().count())
-            .map(list)
+        let best =
+            judged.min_by_key(|(flaws, record)| (flaws.iter().flatten().count(), record.outside));
+        let (now, before) = best
+            .map(|(flaws, record)| (list(flaws), record.describe()))
             .unwrap_or_default();
         if !now.is_empty() {
             now
@@ -130,6 +179,98 @@ mod tests {
         })
     }
 
+    // 有两个可能物种时，进化前后的取值范围不同。只有速度读不出来，读对的 HP 不能因为对另一种出界而被写出来。
+    #[test]
+    fn a_correct_item_is_never_blamed_for_the_other_species() {
+        let header = Header {
+            nature: 0,
+            level: 47,
+            gender: 0,
+        };
+        let species = [42, 169];
+        for (truth, &id) in species.iter().enumerate() {
+            let mut stats = most(id, header);
+            // 进化前取最低的 HP，进化后取最高的，对另一种都出界，前提才成立。
+            if truth == 0 {
+                stats[0] = 127;
+            }
+            assert!(outside(GAME, species[1 - truth], header, 0, stats[0]).is_some());
+            let speed = Err(low(72));
+            // 逐帧按两个物种核对，都停在第一项不符的地方。读全的一帧里，真正的物种先读出就不再核对后一种。
+            let check = |id: u16, good: bool| {
+                for (item, value) in stats.into_iter().enumerate() {
+                    if item == 5 && !good {
+                        return Err(Unread::Item(5, low(72)));
+                    }
+                    if let Some(flaw) = outside(GAME, id, header, item, value) {
+                        return Err(Unread::Item(item, flaw));
+                    }
+                }
+                Ok(stats)
+            };
+            let mut notes = Notes::new(2);
+            for frame in 0..60 {
+                for (index, &id) in species.iter().enumerate() {
+                    let read = check(id, frame % 3 == 0);
+                    notes.add(index, read);
+                    if read.is_ok() {
+                        break;
+                    }
+                }
+            }
+            let explain = |items| notes.explain(GAME, &species, header, items);
+            let seen = "速度十位最高只有 72 分";
+            assert_eq!(explain(Some(stats.map(Ok))), format!("时好时坏，{seen}"));
+            assert_eq!(explain(None), format!("画面最后不在能力页，之前{seen}"));
+            let mut items = stats.map(Ok);
+            items[5] = speed;
+            assert_eq!(explain(Some(items)), seen);
+        }
+    }
+
+    // 一项在两个合法数之间来回跳时没有哪一帧读不出来，仍要写出是哪一项、哪两个数。
+    #[test]
+    fn an_item_jumping_between_legal_values_is_named() {
+        let header = Header {
+            nature: 6,
+            level: 49,
+            gender: 1,
+        };
+        let stats = [118, 110, 96, 77, 97, 48];
+        for item in 0..6 {
+            let mut other = stats;
+            other[item] += 1;
+            let mut notes = Notes::new(1);
+            for frame in 0..20 {
+                notes.add(0, Ok(if frame / 3 % 2 == 0 { stats } else { other }));
+            }
+            let (old, new) = (stats[item], other[item]);
+            let seen = format!("{}先后读成 {old} 和 {new}", NAMES[item]);
+            let explain = |items| notes.explain(GAME, &[47], header, items);
+            assert_eq!(explain(Some(stats.map(Ok))), format!("时好时坏，{seen}"));
+            assert_eq!(explain(None), format!("画面最后不在能力页，之前{seen}"));
+        }
+    }
+
+    // 合法范围的两端各由个体值 0 和 31 算出，两端本身合法。派拉斯特 HP 在 49 级为 117～132，
+    // 100 级为 230～261，后者每一点个体值都对应不同的数。
+    #[test]
+    fn the_legal_range_includes_both_ends() {
+        for (level, range) in [(49, (117, 132)), (100, (230, 261))] {
+            let header = Header {
+                nature: 6,
+                level,
+                gender: 1,
+            };
+            for value in 100..300 {
+                let legal = (range.0..=range.1).contains(&value);
+                let expected = (!legal).then_some(Flaw::Outside { value, range });
+                let got = outside(GAME, 47, header, 0, value);
+                assert_eq!(got, expected, "{level} 级 {value}");
+            }
+        }
+    }
+
     // 期限内的零星读数不能盖过真正的原因：六项都读得出，只是不属于同一个物种。
     #[test]
     fn a_stray_low_score_never_hides_the_real_cause() {
@@ -141,8 +282,10 @@ mod tests {
         let (old, new) = (most(41, header), most(42, header));
         let mut mixed = new;
         mixed[0] = old[0];
-        let mut notes = Notes::default();
-        notes.add(Unread::Item(5, low(84)));
+        let mut notes = Notes::new(2);
+        for index in 0..2 {
+            notes.add(index, Err(Unread::Item(5, low(84))));
+        }
         let text = notes.explain(GAME, &[41, 42], header, Some(mixed.map(Ok)));
         assert!(
             text.starts_with(&format!("HP读成 {}，不是", old[0])),
@@ -161,8 +304,8 @@ mod tests {
         };
         let stats = [118, 110, 96, 77, 97, 48];
         let explain = |notes: &Notes, items| notes.explain(GAME, &[47], header, items);
-        let mut notes = Notes::default();
-        notes.add(Unread::OtherPage);
+        let mut notes = Notes::new(1);
+        notes.add(0, Err(Unread::OtherPage));
         assert_eq!(explain(&notes, None), "画面不在能力页");
         assert_eq!(
             explain(&notes, Some(stats.map(Ok))),
@@ -170,9 +313,9 @@ mod tests {
         );
         // 同一位取最高的一次，先后次序无关。
         for scores in [[72, 60, 70], [60, 70, 72]] {
-            let mut notes = Notes::default();
+            let mut notes = Notes::new(1);
             for best in scores {
-                notes.add(Unread::Item(1, low(best)));
+                notes.add(0, Err(Unread::Item(1, low(best))));
             }
             let seen = "攻击十位最高只有 72 分";
             let left = format!("画面最后不在能力页，之前{seen}");
