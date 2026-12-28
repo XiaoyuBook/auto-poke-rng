@@ -10,8 +10,8 @@ export const targetGroup = (all: FrlgTargets[], t: Target) =>
   all.find((g) => g.category === t.category && g.location === t.location && g.pokemon.includes(t.pokemon));
 
 /**
- * 整个版本还没有一个目标能自动运行（叶绿、Switch 1 和日版）：这时目标照常可选，留着搜方案，
- * 锁住的话连默认机型 Switch 1 也一个都选不了。只要有一个能运行，其余不能运行的就不可选。
+ * 整个版本还没有一个目标能自动运行：目前只有日版，规划器支持它的御三家，流程不支持。
+ * 这时目标照常可选，留着搜方案。只要有一个能运行，其余不能运行的就不可选，英文四个版本都是如此。
  */
 export const searchOnly = (all: FrlgTargets[]) => all.length > 0 && all.every((g) => g.reason);
 
@@ -21,6 +21,9 @@ export const searchOnly = (all: FrlgTargets[]) => all.length > 0 && all.every((g
  */
 const locked = (all: FrlgTargets[], group: FrlgTargets | undefined) =>
   (group?.reason && (group.pokemon.includes('Unown') || !searchOnly(all)) ? frlgSay(group.reason) : '');
+
+/** #104：能选、能运行，但未经实机验证。只取后端给出的标记，不按版本或主机推断。 */
+export const targetUnverified = (all: FrlgTargets[], t: Target) => !!targetGroup(all, t)?.unverified;
 
 /** 不能选的原因，能选时为空串。没有列出的照常可选，启动前还有资格检查。 */
 export const targetWhy = (all: FrlgTargets[], t: Target) => locked(all, targetGroup(all, t));

@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { FrlgOptions, FrlgPlanRequest, FrlgTargets } from '../contract/types';
-import { locationWhy, targetWhy } from '../lib/frlg-targets';
+import { locationWhy, targetUnverified, targetWhy } from '../lib/frlg-targets';
 import { STATS_SHORT } from '../data/game';
 import { NumInput, Seg, Sprite } from '../ui/common';
 import { I } from '../ui/icons';
@@ -67,7 +67,7 @@ export function frlgLocationPatch(options: Catalog, ver: 'fr' | 'lg', location: 
 
 /**
  * 可选的目标：定点按类别分组列出该版本全部目标；野生列出当前地点各遇敌方式下的宝可梦。
- * 同一宝可梦出现在多个类别时各占一项（值里带类别）。`targets` 里写了原因的不能选。
+ * 同一宝可梦出现在多个类别时各占一项（值里带类别）。`targets` 里写了原因的不能选，未经实机验证的带标记。
  */
 export function frlgTargetOptions(options: Pick<FrlgOptions, 'statics' | 'wild' | 'species' | 'speciesZh'>, ver: 'fr' | 'lg', wild: boolean, location: string, targets: FrlgTargets[] = []): SSOption<string>[] {
   const option = (category: string, group: string, name: string): SSOption<string> => {
@@ -80,6 +80,7 @@ export function frlgTargetOptions(options: Pick<FrlgOptions, 'statics' | 'wild' 
       keywords: `${name} ${id} #${id} ${String(id).padStart(3, '0')} ${group}`,
       icon: id > 0 ? <Sprite id={id} size="sm" label={options.speciesZh[name] ?? name} /> : undefined,
       why: targetWhy(targets, { category, location: wild ? location : '', pokemon: name }) || undefined,
+      mark: targetUnverified(targets, { category, location: wild ? location : '', pokemon: name }) ? '未经实机验证' : undefined,
     };
   };
   if (!wild) {

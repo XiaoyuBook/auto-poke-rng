@@ -23,7 +23,7 @@ export function useFrlgTargets(game: string) {
   return read.game === game ? read : { game, list: NONE, error: '' };
 }
 
-/** 选中的目标开跑前要准备什么；不能自动运行时写明原因。 */
+/** 选中的目标开跑前要准备什么；未经实机验证的先标明，不能自动运行时写明原因。 */
 export function FrlgReady({ targets, error, target }: { targets: FrlgTargets[]; error: string; target: Pick<FrlgPlanRequest, 'category' | 'location' | 'pokemon'> }) {
   const group = targetGroup(targets, target);
   if (error) return <p className="fs-ready warn-t" data-testid="frlg-ready">未能读取准备事项：{error}</p>;
@@ -36,6 +36,7 @@ export function FrlgReady({ targets, error, target }: { targets: FrlgTargets[]; 
   );
   return (
     <section className="fs-ready" data-testid="frlg-ready">
+      {group.unverified && <p className="warn-t" data-testid="frlg-target-unverified">未经实机验证</p>}
       <h3>开始前请准备</h3>
       <ul>{group.needs.map((need) => <li key={need}>{need}</li>)}</ul>
     </section>

@@ -1,11 +1,9 @@
 //! 波克比（#10 附录 A.8、C.6）：领到的是蛋，先抓一只水面上的野生核对 Seed，对上才骑车孵化。
 //!
 //! 按键与等待取自 0.0.3 对照数据 `togepi*`，由 `tests/flow/togepi.rs` 逐键逐毫秒核对。
-//! 现在不能运行：领蛋的站位、走到水边和骑车往返的路线都没有实机记录。看电视时自行车从背包拿，
+//! 未经实机验证：领蛋的站位、走到水边和骑车往返的路线都没有实机记录。看电视时自行车从背包拿，
 //! 脚本按到重要道具页第 4 格，说明文字却写第 2 项，也要实机确认。
-use super::{
-    FIRE_RED, Kind, Need, PartySlot, Route, Target, Tv, UNCONFIRMED_RIDE, grass, stationary,
-};
+use super::{FIRE_RED, Kind, Need, PartySlot, Route, Target, Tv, grass, stationary};
 use crate::{
     candy::{CandyBranches, InvalidReason, StepOutcome},
     flow::{
@@ -58,7 +56,8 @@ pub(super) const TOGEPI: Route = Route {
         Need::Ready("重要道具页第 2 项放自行车，不看电视时登记到 Y"),
         Need::RareCandyFirst,
     ],
-    blocked: Some(UNCONFIRMED_RIDE),
+    blocked: None,
+    unverified: true,
 };
 
 fn talk(flow: &mut Flow<'_>) -> Result<(), String> {
@@ -320,7 +319,7 @@ impl Flow<'_> {
                 "menu": t.waits.menu,
             })
         };
-        let result = json!({
+        let mut result = json!({
             "round": self.round,
             "seedCheck": true,
             "species": read.species,
@@ -334,6 +333,9 @@ impl Flow<'_> {
             "estimate": verdict.as_ref().ok().copied().flatten().map(params),
             "estimateError": verdict.as_ref().err(),
         });
+        if plan.route().unverified {
+            result["unverified"] = true.into();
+        }
         let file = self.port.store_round(&result)?;
         self.say(format!("核对 Seed 完成，结果已写入 {file}"));
         Ok(())

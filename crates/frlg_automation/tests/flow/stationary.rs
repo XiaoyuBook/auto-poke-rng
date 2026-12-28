@@ -601,7 +601,8 @@ fn the_vanished_target_does_not_block_the_return() {
     }
 }
 
-// R.5：能选的目标都能生成方案。凤王缺图，洛奇亚和代欧奇希斯缺存档画面，与其他版本、神秘礼物存档和别的搜索方法在按键前拒绝并写明原因。
+// R.5：凤王缺图，叶绿的代欧奇希斯缺防御形态的精灵图，与日版、神秘礼物存档和别的搜索方法在按键前拒绝并写明原因。
+// #104：其余都能生成方案。洛奇亚和代欧奇希斯的存档通常开启过神秘礼物，两种存档都放行。
 #[test]
 fn only_recognizable_targets_get_a_plan() {
     let options = RunOptions::default();
@@ -609,16 +610,14 @@ fn only_recognizable_targets_get_a_plan() {
         let summary = row.summary(false);
         let plan = Plan::new(&summary, &options);
         let event = row.category == "Event";
-        assert_eq!(row.route().blocked.is_some(), event);
+        assert_eq!(row.route().blocked.is_some(), row.species == HO_OH);
+        assert!(row.route().unverified, "定点都没有实机记录");
         if row.species == HO_OH {
             let reason = plan.err().unwrap();
             assert!(
                 reason.contains("Ho-Oh") && reason.contains("'-'"),
                 "{reason}"
             );
-        } else if event {
-            // 前端按原文换成自己的用语。
-            assert_eq!(plan.err().unwrap(), "待实机确认存档画面");
         } else {
             assert_eq!(plan.unwrap().target_species, row.species);
         }
@@ -626,11 +625,26 @@ fn only_recognizable_targets_get_a_plan() {
             mystery_gift_enabled: true,
             ..RunOptions::default()
         };
-        assert!(Plan::new(&summary, &gift).is_err());
+        let accepted = event && row.species != HO_OH;
+        assert_eq!(Plan::new(&summary, &gift).is_ok(), accepted);
         for game in ["fr_nx", "lg_nx", "lg_nx2", "fr_jpn_nx2"] {
             let mut other = summary.clone();
             other.game = game.into();
-            assert!(Plan::new(&other, &options).is_err(), "{game}");
+            if game.starts_with("lg") {
+                other.seed = "12BB".into();
+            }
+            let refused = Plan::new(&other, &options).err();
+            let forme = "缺少代欧奇希斯防御形态的普通和闪光精灵图，须在叶绿的战斗画面截取";
+            let expected = match (game, row.species) {
+                (_, HO_OH) => {
+                    assert!(refused.unwrap().contains("Ho-Oh"), "{game}");
+                    continue;
+                }
+                ("fr_jpn_nx2", _) => Some("原生校准的路线表里没有这个目标"),
+                (_, 386) if game.starts_with("lg") => Some(forme),
+                _ => None,
+            };
+            assert_eq!(refused.as_deref(), expected, "{game}");
         }
         for method in ["Static 2", "Static 4"] {
             let mut other = summary.clone();
