@@ -8,9 +8,9 @@
 
 | 重构后应保留的行为 | 依据和回归入口 |
 | --- | --- |
-| 已连接、无任务占用时，主动打开浮窗即进入控制态。默认 `L` 对应 A，`P` 未绑定。控制态只吞映射键及控制快捷键，按住已映射键跨窗继续生效，松开后释放。 | [原版键盘钩子](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/LowLevelKeyboard.cs)、[原版映射表](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.Core/Config/KeyMappingConfig.cs)、[宿主跨窗回归](../tauri-shell/src/host/keyboard_hook.rs) |
-| 左键点浮窗切换控制和待机。活动态按 `Esc` 关闭浮窗，待机时普通 `Esc` 交给前台程序。右键拖动，右键单击复位，中键关闭。任务接管时释放手动输入，结束后由玩家重新启用。 | [原版浮窗](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon2.Avalonia.Core/VPad/VPadOverlay.axaml.cs)、[原版 Esc 绑定](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon2/App/EasyConForm.cs)、[宿主快捷键回归](../tauri-shell/src/host/keyboard_hook.rs) |
-| 启用后的首个非中立键盘报告独立发送，即使立即松开，也要在两帧中先按下再释放。后续键盘报告在上一帧写完至少 30 ms 后发送，同一周期各控件取最后一次变化。Tauri 另设 100 ms 积压保护，过期动作丢弃并归中。录制保留实际写出的状态变化，等待按源按键时间计算。 | [原版发送循环](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.Device/NintendoSwitchPriv.cs)、[串口慢写与合并回归](../crates/controller_port/tests/easycon.rs)、[录制回归](../crates/bdsp_core_gateway/tests/synthetic_gateway.rs) |
+| 已连接、无任务占用时，主动打开浮窗即进入控制态。默认 `L` 对应 A，`P` 未绑定。控制态只吞映射键及控制快捷键，按住已映射键跨窗继续生效，松开后释放。 | [原版键盘钩子](https://github.com/XiaoyuBook/auto-poke-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/LowLevelKeyboard.cs)、[原版映射表](https://github.com/XiaoyuBook/auto-poke-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.Core/Config/KeyMappingConfig.cs)、[宿主跨窗回归](../tauri-shell/src/host/keyboard_hook.rs) |
+| 左键点浮窗切换控制和待机。活动态按 `Esc` 关闭浮窗，待机时普通 `Esc` 交给前台程序。右键拖动，右键单击复位，中键关闭。任务接管时释放手动输入，结束后由玩家重新启用。 | [原版浮窗](https://github.com/XiaoyuBook/auto-poke-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon2.Avalonia.Core/VPad/VPadOverlay.axaml.cs)、[原版 Esc 绑定](https://github.com/XiaoyuBook/auto-poke-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon2/App/EasyConForm.cs)、[宿主快捷键回归](../tauri-shell/src/host/keyboard_hook.rs) |
+| 启用后的首个非中立键盘报告独立发送，即使立即松开，也要在两帧中先按下再释放。后续键盘报告在上一帧写完至少 30 ms 后发送，同一周期各控件取最后一次变化。Tauri 另设 100 ms 积压保护，过期动作丢弃并归中。录制保留实际写出的状态变化，等待按源按键时间计算。 | [原版发送循环](https://github.com/XiaoyuBook/auto-poke-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.Device/NintendoSwitchPriv.cs)、[串口慢写与合并回归](../crates/controller_port/tests/easycon.rs)、[录制回归](../crates/bdsp_core_gateway/tests/synthetic_gateway.rs) |
 | 浮窗为 100 × 100 逻辑像素，无系统标题栏、菜单、矩形底板。轮廓外透明，手柄外壳遮住下方文字。待机以变暗、降饱和表示，这是针对截图反馈保留的显示选择。 | [Win32 窗体样式测试](../tauri-shell/tests/host_windows/pad_window.rs)、[前端像素检查](../frontend/scripts/verify-pad-pixels.mjs) |
 
 ### 首次打开时的键盘回归（PAD-01）
@@ -46,13 +46,13 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 
 **21:36 实机反馈。** 玩家在 21:32:18 启动的构建上再次确认，点开虚拟手柄第一瞬间就按键，设备没有反应。验收使用普通短按，按下后立刻松开。旧的开窗回归在显示回调里先按下，等模拟串口写完才松开，遗漏了窗口仍在创建、以及按下和松开都早于首次写出的情况。
 
-**首按修订。** 对照[原版开窗实现](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon2.Avalonia.Core/VPad/VPadService.cs)，设备菜单在点击回调直接请求开窗，宿主先启用映射键，再创建 WebView2。旧顺序在模拟创建期间收到 `L` 时放行了按键。另一个反例把按下和松开先后交到串口队列，等待开窗归中写完后，旧版只发出中立状态。修订后，首个非中立报告独立发送，快速松开在下一帧生效。[前端开窗属性](../frontend/src/lib/virtual-pad.test.ts)、[窗口创建期间的按下与释放](../tauri-shell/src/host/host_commands.rs)、[串口首帧、重开与取消属性](../crates/controller_port/tests/easycon.rs)。实机通过条件为点开后立刻轻按 `L`，Switch 执行一次 A。21:40 构建通过前端 95 项、桌面宿主 64 项、网关和串口 53 项自动测试。此修订待玩家复测。
+**首按修订。** 对照[原版开窗实现](https://github.com/XiaoyuBook/auto-poke-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon2.Avalonia.Core/VPad/VPadService.cs)，设备菜单在点击回调直接请求开窗，宿主先启用映射键，再创建 WebView2。旧顺序在模拟创建期间收到 `L` 时放行了按键。另一个反例把按下和松开先后交到串口队列，等待开窗归中写完后，旧版只发出中立状态。修订后，首个非中立报告独立发送，快速松开在下一帧生效。[前端开窗属性](../frontend/src/lib/virtual-pad.test.ts)、[窗口创建期间的按下与释放](../tauri-shell/src/host/host_commands.rs)、[串口首帧、重开与取消属性](../crates/controller_port/tests/easycon.rs)。实机通过条件为点开后立刻轻按 `L`，Switch 执行一次 A。21:40 构建通过前端 95 项、桌面宿主 64 项、网关和串口 53 项自动测试。此修订待玩家复测。
 
 **21:44 再次实机反馈。** 玩家在收到 21:40 构建后回报「没用」，开窗即按的验收仍失败。核对时应用已退出，无法追认这次运行的可执行文件。此时默认调试程序更新时间为 21:32:18，先前交付的独立构建为 21:40:40。当前还没有能区分本次失败发生在 Windows 键盘接管还是设备输出的实机观察。
 
 **21:59，后台捕捉与 Esc。** 玩家确认首次轻按 `L` 无响应时，直接按实体 `Esc` 也不能关闭浮窗，原版伊机控在后台仍能接管按键。当前进程 21:57:50 启动，运行 21:40 首按修订构建。验收条件为浮窗处于控制态，焦点可留在另一个普通应用，`L` 驱动 A，未绑定的 `P` 交给前台，`Esc` 退出手柄并恢复键盘。该次实机验收仍失败。
 
-**后台键盘回归。** 标准版 EasyCon 在活动态依据 Win32 按下、松开消息和已经见过的按下记录去重。Tauri 旧版在每次首按时另查异步键态，使用真实 `KBDLLHOOKSTRUCT` 和可控键态可复现后台首个 `L` 被放过。回归穷举 `L`、`Esc`、`P`，覆盖内外前台、首次按下、连发、松开、启用前已按住和显式暂停等状态。[原版捕捉](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/LowLevelKeyboard.cs)、[Tauri 原生消息回归](../tauri-shell/src/host/keyboard_hook.rs)。跨进程实体键验收已增加在编辑器保持前台时按 `Esc` 触发关闭回调，并核对之后的输入是否回到编辑器。[实体键验收](../tauri-shell/tests/physical_keyboard.rs)
+**后台键盘回归。** 标准版 EasyCon 在活动态依据 Win32 按下、松开消息和已经见过的按下记录去重。Tauri 旧版在每次首按时另查异步键态，使用真实 `KBDLLHOOKSTRUCT` 和可控键态可复现后台首个 `L` 被放过。回归穷举 `L`、`Esc`、`P`，覆盖内外前台、首次按下、连发、松开、启用前已按住和显式暂停等状态。[原版捕捉](https://github.com/XiaoyuBook/auto-poke-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/LowLevelKeyboard.cs)、[Tauri 原生消息回归](../tauri-shell/src/host/keyboard_hook.rs)。跨进程实体键验收已增加在编辑器保持前台时按 `Esc` 触发关闭回调，并核对之后的输入是否回到编辑器。[实体键验收](../tauri-shell/tests/physical_keyboard.rs)
 
 另一个回归先制造键盘报告超过 100 ms 排队预算，再松开并重新按下后台 `L` 和 `Esc`。旧版在归中后停留在待机。修订后，同次启用的后续新输入继续生效，租约交接、重连和旧边沿各按所属代数处理。[后台超时与交接属性](../tauri-shell/src/host/keyboard_hook.rs)。
 
@@ -76,7 +76,7 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 
 23:35:16 桌面构建实测从设备菜单开窗，切换普通页面、命令面板和键位设置时保持启用，点击待机后才暂停。常规测试前端 107 项、宿主 70 项通过。双轮受控 HWND 测试在实际主窗和浮窗上得到 A 按下、松开各一次，`P` 放行，`Esc` 销毁浮窗。隔离桌面的 `GetForegroundWindow` 在等待窗口激活期间持续返回空句柄，实际系统前台和实体键仍待验证。交互桌面可运行 `cargo test --manifest-path tauri-shell/Cargo.toml --lib actual_foreground_pad_dispatches_from_main_and_preview -- --ignored --nocapture` 核对系统前台，该测试的按键仍由夹具提供。
 
-**23:38 玩家复测。** 23:35:16 版交付后，玩家反馈主窗口前台仍无响应，要求按原版移植键盘捕获。此轮沿用同一条实机验收条件。参照对象为归档中的标准版 EasyCon 1.6.3 的 [LowLevelKeyboard](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/LowLevelKeyboard.cs) 和 [KeyBinder](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/KeyBinder.cs)。
+**23:38 玩家复测。** 23:35:16 版交付后，玩家反馈主窗口前台仍无响应，要求按原版移植键盘捕获。此轮沿用同一条实机验收条件。参照对象为归档中的标准版 EasyCon 1.6.3 的 [LowLevelKeyboard](https://github.com/XiaoyuBook/auto-poke-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/LowLevelKeyboard.cs) 和 [KeyBinder](https://github.com/XiaoyuBook/auto-poke-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/KeyBinder.cs)。
 
 **23:44 玩家补充。** 第一次打开后，在本应用内按十次 `Esc`，浮窗一直开着。首按出现一条 WebView 键盘消息计数，随后九下没有新条目，手动关窗时又出现一条。第二次打开后点到桌面，按一次 `C` 有反应。[两轮现场截图](evidence/virtual-pad-foreground-escape-count.png)。旧版对同类消息只发布首次计数，在关窗时发布大于一的累计数。验收保留这个顺序，第一轮要求第一下 `Esc` 就关闭；再次打开后，应用内和桌面的默认 `C` 都应触发一次 HOME 并松开。
 
@@ -138,7 +138,7 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 
 ## 普通定点 · 撞闪脚本占用首段对话等待时间（SPEC-11）
 
-**2026-12-09 审查定案，已离线修复，待实机复测。** 启用普通定点判闪，撞闪脚本在第 0 秒启动、第 20 秒结束。第 35 秒出现「出现了」，第 39 秒出现「去吧」。PySide6 离线回放测得间隔 4.000 秒。主线从脚本启动计时，第 30 秒首段即超时，流程停机等待人工核对。[原版计时器](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/auto_rng/dialog_timing.py#L142)、[`measure_shiny`](../crates/bdsp_automation/src/hunt/judgment.rs#L189)
+**2026-12-09 审查定案，已离线修复，待实机复测。** 启用普通定点判闪，撞闪脚本在第 0 秒启动、第 20 秒结束。第 35 秒出现「出现了」，第 39 秒出现「去吧」。PySide6 离线回放测得间隔 4.000 秒。主线从脚本启动计时，第 30 秒首段即超时，流程停机等待人工核对。[原版计时器](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/auto_rng/dialog_timing.py#L142)、[`measure_shiny`](../crates/bdsp_automation/src/hunt/judgment.rs#L189)
 
 **修复验收。** 上述回放应读到两段文字并返回 4.000 秒。首段始终缺失时，脚本结束后满 30 秒才超时，在此例中为第 50 秒。另测首段在脚本运行中出现的情况，第二段的 30 秒从首次识别首段时起算，跨过脚本结束时刻也继续沿用这个起点。
 

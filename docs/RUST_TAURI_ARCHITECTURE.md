@@ -1,4 +1,4 @@
-# Auto BDSP RNG 纯 Rust 内核 + Tauri 桌面架构与迁移设计规范
+# Auto Poke RNG 纯 Rust 内核 + Tauri 桌面架构与迁移设计规范
 
 - **修订日期** 2026-12-12
 - **目标架构** Windows 桌面版采用无头 Rust 工作区 `crates/`、Tauri 宿主 `tauri-shell/` 与现有 React 界面 `frontend/`。配置存储、玩家档案和托管配方已经接入现行 Rust/Tauri 入口。
@@ -11,7 +11,7 @@
 
 ### 1.1 行为基准与取证入口
 
-1. 将 `origin/archive/pyside6` 固定在提交 `4aeb2263325852aa3da7dda8929750821276238b`，同时记录该提交引用的 Project_Xs、PokeFinder 和仓内 EasyCon 版本。黄金语料附来源提交、输入、时钟和旧版可观察结果。[归档源码](https://github.com/XiaoyuBook/auto-bdsp-rng/tree/4aeb2263325852aa3da7dda8929750821276238b)
+1. 将 `origin/archive/pyside6` 固定在提交 `4aeb2263325852aa3da7dda8929750821276238b`，同时记录该提交引用的 Project_Xs、PokeFinder 和仓内 EasyCon 版本。黄金语料附来源提交、输入、时钟和旧版可观察结果。[归档源码](https://github.com/XiaoyuBook/auto-poke-rng/tree/4aeb2263325852aa3da7dda8929750821276238b)
 2. 从玩家实际使用的入口取证。`main_window.py`、任务面板和设备适配层共同决定观测、搜索窗口、按键和收尾。PySide6 是唯一经实机验证的历史基准。Electron/C++ 归档只提供代码和离线回放参考。行为有差异时注明来源、输入及采用理由；Tauri 在真实设备上单独验收。
 3. 已确认的旧 bug 和主动修改的产品行为分别记录旧结果、变更理由、新预期及对应回归用例，统一维护在[行为规格基线](BEHAVIOR_SPEC.md)。用户自截御三家模板、出闪自动录像开关（`SPEC-20`）、视频硬故障退回桌面保护（`SPEC-06`）等属于已确认产品变更；早期规划的自动 TID 可选屏幕 OCR 校验与 Amiibo 功能已按 `SPEC-24`、`SPEC-30` 决定清理。
 
@@ -203,13 +203,14 @@ flowchart TD
 - **薄系统桥接（`ShellBridge`）与宿主窄接口注入**：原生保存路径选择框 `pickSavePath`（导出大表前先选路径）、系统剪贴板文本写入、打开外部目录/链接、[检查新版本](../tauri-shell/src/host/update_check.rs)（只读版本号，不下载），并向 `notifier` 注入 Windows 原生 `ToastSink` 与 DPAPI `SecretCipher` 实现；
 - **预览协议** `bdsp-preview://` 提供 `live/<generation>?after=<frameSeq>`、`frame/<generation>/<frameId>`、`pinned/<generation>/<frameId>` 和 `draft/<draftId>`。实时预览的 `after` 可选，传上次收到的序号且源帧未更新时返回 204。按键取图和定格使用原始分辨率。已保存搜图标签的 PNG 随标签响应返回，避免占用视频预览请求名额。首条真机链路验证 WebView2 能持续刷新、读者退出能停止编码、换源后旧帧失效。`Arc<RawFrame>` 的共享范围是进程内读者，WebView 展示另计编码与传输耗时。
 - 正式宿主在构建网关前独占数据目录内的 `.bdsp-host.lock`，直到进程退出。这样同一个目录只有一套配置和样本仓库，两个进程不能用旧快照覆盖对方的事务。排空失败保留句柄，进程异常退出由系统释放。
+- 默认数据目录由应用标识符决定。它尚不存在而旧标识符的目录存在时，宿主在后台写一条日志给出两处位置，不读写旧目录，见[手动复制步骤](USAGE.md#沿用旧数据目录)。
 - 主窗在正常关闭时原子保存正常窗口位置、尺寸及 DPI。显示器变化时按当前工作区恢复。手柄映射沿用数据目录文件 `controller-keymap.json`。宿主校验动作和键位后原子保存，将新映射同步到已安装的钩子。
 - Tauri 以 `live_preview` 模式运行，事件只公告元数据。普通监看、挂机和独窗取图不保留历史原帧。OCR、搜图标签按窗口和会话确认实际绘制帧、候选及在途操作，交付时复核请求号。`X-Frame-Key` 用于取原图，`X-Frame-Seq` 用于轮询，采集尺寸跟随每次交付。详见[视频和坐标](../frontend/BACKEND_CONTRACT.md#4-视频和坐标框选精度依赖此约定)。
 - **Windows 手柄键盘输入**：
-  - 宿主在 `tauri-shell` 进程内接收 `WH_KEYBOARD_LL`。本应用处于前台时，Wry 运行时还会从 Windows Raw Input 提供键盘设备事件。两条来源共享按键生命周期与手动通道。主窗、独立预览与浮窗中的 WebView 用带版本的键位快照同步拦截默认文本输入。主窗和浮窗收到活动 `Esc` 时还可请求关闭当前手柄，宿主在窗口线程核对会话、输入代数和控制状态。网页事件不产生手柄报告。以 `3ef82ce` 归档中的 EasyCon 标准版的键盘模式为基准，控制态下在普通桌面切换前台程序仍应接收按下、松开和 `Esc`。控制态按 EasyCon 的注册虚拟键码和首按结果处理后续重复消息。Windows 投递的普通软件映射按键走同一路径，带 `LLKHF_LOWER_IL_INJECTED` 的输入始终透传。活动 `Esc` 的按下请求关闭，松开交给前台。[原版消息处理](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/LowLevelKeyboard.cs)、[标准版 Esc 绑定](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon2/App/EasyConForm.cs)
-  1. **控制、待机、关闭**。玩家从菜单、命令面板或工具页主动打开手柄时，主窗直接发送主动开窗命令。宿主启用已连接且空闲的控制器，然后创建并显示浮窗，启用失败向用户返回原因。控制态在当前 Windows 桌面对映射键全局接管，未映射键交给前台程序。切换主窗、预览或第三方应用继续控制。浮窗左键切换待机与启用，活动态按 `Esc` 关闭，待机时普通 `Esc` 放行。菜单、中键和 `Ctrl+Esc` 共用关闭路径，释放输入、停录一次并卸钩。录制自动显示浮窗只影响可见性。[原生键盘绑定](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/KeyBinder.cs)
+  - 宿主在 `tauri-shell` 进程内接收 `WH_KEYBOARD_LL`。本应用处于前台时，Wry 运行时还会从 Windows Raw Input 提供键盘设备事件。两条来源共享按键生命周期与手动通道。主窗、独立预览与浮窗中的 WebView 用带版本的键位快照同步拦截默认文本输入。主窗和浮窗收到活动 `Esc` 时还可请求关闭当前手柄，宿主在窗口线程核对会话、输入代数和控制状态。网页事件不产生手柄报告。以 `3ef82ce` 归档中的 EasyCon 标准版的键盘模式为基准，控制态下在普通桌面切换前台程序仍应接收按下、松开和 `Esc`。控制态按 EasyCon 的注册虚拟键码和首按结果处理后续重复消息。Windows 投递的普通软件映射按键走同一路径，带 `LLKHF_LOWER_IL_INJECTED` 的输入始终透传。活动 `Esc` 的按下请求关闭，松开交给前台。[原版消息处理](https://github.com/XiaoyuBook/auto-poke-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/LowLevelKeyboard.cs)、[标准版 Esc 绑定](https://github.com/XiaoyuBook/auto-poke-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon2/App/EasyConForm.cs)
+  1. **控制、待机、关闭**。玩家从菜单、命令面板或工具页主动打开手柄时，主窗直接发送主动开窗命令。宿主启用已连接且空闲的控制器，然后创建并显示浮窗，启用失败向用户返回原因。控制态在当前 Windows 桌面对映射键全局接管，未映射键交给前台程序。切换主窗、预览或第三方应用继续控制。浮窗左键切换待机与启用，活动态按 `Esc` 关闭，待机时普通 `Esc` 放行。菜单、中键和 `Ctrl+Esc` 共用关闭路径，释放输入、停录一次并卸钩。录制自动显示浮窗只影响可见性。[原生键盘绑定](https://github.com/XiaoyuBook/auto-poke-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/KeyBinder.cs)
   2. **双线程微秒级零阻塞隔离**：独立 Win32 消息泵线程回调内严禁执行 IPC、锁等待或串口 I/O，仅做 `VK_CODE` 边沿去重与无锁入队并立即返回（控制态吞键 `return 1` 防止空格等按键误触后台 OBS/播放器，放行态调 `CallNextHookEx`），由独立分发线程驱动 `controller_port`，降低回调超过 Windows `LowLevelHooksTimeout` 的风险。
-  3. **松键与交接**。控制态按住方向切到另一个窗口，松键仍到达同一通道。进入待机、关闭或设备断连时清理已按住的键，任务接管优先，结束后由玩家显式重新启用。宿主先登记窗口代数与首帧水位，再启用输入，使开窗边界的短按及分发阶段能归入同一窗口。启用后的首个非中立键盘报告独立排队，首按的快速松开另发一帧。后续键盘报告沿用 EasyCon 的 30 ms 最小间隔，各控件每个周期取最后一次变化。[原生发送循环](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.Device/NintendoSwitchPriv.cs)
+  3. **松键与交接**。控制态按住方向切到另一个窗口，松键仍到达同一通道。进入待机、关闭或设备断连时清理已按住的键，任务接管优先，结束后由玩家显式重新启用。宿主先登记窗口代数与首帧水位，再启用输入，使开窗边界的短按及分发阶段能归入同一窗口。启用后的首个非中立键盘报告独立排队，首按的快速松开另发一帧。后续键盘报告沿用 EasyCon 的 30 ms 最小间隔，各控件每个周期取最后一次变化。[原生发送循环](https://github.com/XiaoyuBook/auto-poke-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.Device/NintendoSwitchPriv.cs)
 
 ---
 
@@ -222,7 +223,7 @@ flowchart TD
   - `synthetic`（内存彩条与本地序列帧回放源）。
 - **一写多读无锁帧总线（`FrameHub`）**：
   - 帧到达瞬间打上单调时钟 `captured_at: Instant`、`frame_seq` 与连接代数 `video_generation`，封装为 `Arc<RawFrame>` 零拷贝共享给预览、眼睛探针、测种和 OCR；
-  - 保留首帧超时与运行中 `1s` 无新帧的 `NO_FRAMES` 告警。停止时取消采集并限时等待释放，验收应覆盖读取卡住、拔线、关窗和重新打开同一设备。若驱动会阻塞宿主收尾，沿用归档版的隔离思路，将该采集后端置于可单独终止并重启的 Rust 子进程。[归档版采集进程](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/capture_broker_process.py#L381)
+  - 保留首帧超时与运行中 `1s` 无新帧的 `NO_FRAMES` 告警。停止时取消采集并限时等待释放，验收应覆盖读取卡住、拔线、关窗和重新打开同一设备。若驱动会阻塞宿主收尾，沿用归档版的隔离思路，将该采集后端置于可单独终止并重启的 Rust 子进程。[归档版采集进程](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/capture_broker_process.py#L381)
 - **带代数保护的定格帧池（`PinnedFrames`）与按需预览节流**：
   - 眼睛画布使用一个定格槽，抓拍返回 `frameId` 和 `sourceId`，退出时按身份释放。重连或换源时 `video_generation` 递增，旧定格立即失效报 `FRAME_EXPIRED`。
   - 可见画布以 30 FPS 为上限读取最新帧，同一窗口最多一条在途请求。实时 JPEG 最长边 1280 像素，框选坐标、识别和定格使用原始帧。窗口之间共享一份编码，最后一个读者退出后编码线程休眠。
@@ -236,8 +237,8 @@ flowchart TD
 - **高低两级控制权仲裁**：
   - 低优先级 `ManualChannel` 接收已映射的手柄边沿及手动通道启用状态。进入待机、关闭或设备断连时释放已按住的映射键，仅在无动作租约且无自动任务预留（`!input_locked()`）且启用时发送新输入。键盘事件从物理观察到提交串口写共用 100 ms 等待预算。串口队首过期时清空旧批次并归中，已开始的写先结算。键盘输入超时后，原控制态仍接收后续新按键和后台 `Esc`。页内显式输入超时会进入待机。宿主负责读取焦点、映射系统按键并决定是否透传。
   - 高优先级独占 `ControllerLease` 与任务级预留 `AutomationReservation`（`SPEC-LOCK`）：自动流程在获准启动时申请 `AutomationReservation` 并持有至正常结束、取消或故障归中收尾完成，跨越准备、搜索、倒计时与脚本间隙全程拦截手动启用和输入；单步脚本、保活或停机保护通过该预留申请 `ControllerLease` 发键，申请瞬间立即清空手动按住状态并下发一次归中。
-- **归中与租约**。归中先封住此前排队的输入，再向当前连接发送全键松开、HAT 居中和双摇杆 `(128, 128)`。脚本暂停成功时输出中立，原会话继续持有租约。恢复后仍用这份租约。脚本结束、报错或停止时执行有截止时间的释放，重复停止等待同一回执。`Drop` 只负责兜底。[暂停时的所有权断言](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/c2f8a8faed46a3b3faf2b60ba91b19dbf9f46d2e/desktop/tests/scripts-service.test.cjs#L130)
-  - 普通 EasyCon 报文以串口写完成为 `SerialWrite`。`DeviceAck` 只适用于协议明确支持、且与本次归中操作匹配的设备确认。掉线、写失败或到期记 `Failed`，连同连接代数写入停机报告。重连后丢弃旧代租约和排队动作。[归档版设备实现](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/easycon/native/device.py#L906)
+- **归中与租约**。归中先封住此前排队的输入，再向当前连接发送全键松开、HAT 居中和双摇杆 `(128, 128)`。脚本暂停成功时输出中立，原会话继续持有租约。恢复后仍用这份租约。脚本结束、报错或停止时执行有截止时间的释放，重复停止等待同一回执。`Drop` 只负责兜底。[暂停时的所有权断言](https://github.com/XiaoyuBook/auto-poke-rng/blob/c2f8a8faed46a3b3faf2b60ba91b19dbf9f46d2e/desktop/tests/scripts-service.test.cjs#L130)
+  - 普通 EasyCon 报文以串口写完成为 `SerialWrite`。`DeviceAck` 只适用于协议明确支持、且与本次归中操作匹配的设备确认。掉线、写失败或到期记 `Failed`，连同连接代数写入停机报告。重连后丢弃旧代租约和排队动作。[归档版设备实现](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/easycon/native/device.py#L906)
 - **状态广播与录制钩子**：向外发布实时 `ControllerOutput` 镜像，并提供只读 `ManualTap` 事件流供脚本录制器订阅。
 
 ---
@@ -252,7 +253,7 @@ flowchart TD
    - 模板有效纹理校验（灰度方差检查，拦截纯黑/纯白无效框选）。
 3. **EasyCon `.IL` 兼容评分与扩展算子**
    - 归档枚举有 13 个图像方法值。旧包实际执行编号 `0–5` 的六种模板匹配，以及 `11`（XY 边缘）与 `12`（Laplacian）。合法模板使用 `6–9` 或 `13` 时沿用位置 `(-1, -1)`、得分 `0`。完整实现 `STRICT_MATCH`、`STRICT_MATCH_RANDOM`、`OPACITY_DIFF`、`SIMILAR_MATCH` 与 `EDGE_DETECT_CANNY` 后，通过显式扩展模式开放。
-   - 文字标签 `TESSER_DETECT (107)` 的脚本值为 `trunc(归一化编辑相似度 × OCR 置信度 × 100)`。期望“皮卡丘”，读出“皮卡”、置信度 `0.75` 时得 `50`。接入 `ort` 后用同一批真实帧检查识别文本、脚本整数值及阈值两侧实际发出的按键，记录模型差异。[旧版方法映射](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/easycon/native/image_labels.py#L148) · [旧版文字评分用例](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/tests/automation/test_easycon_image_labels.py#L81)
+   - 文字标签 `TESSER_DETECT (107)` 的脚本值为 `trunc(归一化编辑相似度 × OCR 置信度 × 100)`。期望“皮卡丘”，读出“皮卡”、置信度 `0.75` 时得 `50`。接入 `ort` 后用同一批真实帧检查识别文本、脚本整数值及阈值两侧实际发出的按键，记录模型差异。[旧版方法映射](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/easycon/native/image_labels.py#L148) · [旧版文字评分用例](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/tests/automation/test_easycon_image_labels.py#L81)
 4. **进程内双路径 `ort` OCR 推理池**（默认开启的 `ocr` feature）
    - 保留单行 `rec-only` 和多行 `det + rec`，支持 `DigitsOnly { min_len, max_len }`、`DictionaryFuzzy { candidates }`、`FreeText`。
    - DirectML 的每个推理会话同时执行一个 `Run`，并行推理使用不同会话。用真实游戏画面分别测 CPU 与 DirectML，记录排队与推理耗时，同时验证御三家定拍线程能按时送出输入。[ONNX Runtime 的 DirectML 配置约束](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html#configuration-options)
@@ -268,9 +269,9 @@ flowchart TD
      - **主角眨眼**：`0.01 < score < threshold` 记单眨（`0`），持续 `> 0.3s` 仍低于阈值升级为双眨（`1`），`> 0.7s` 冷却复位，间隔按 `/ 1.017` 量化；
      - **宝可梦/小卡比兽眨眼**：`0.4 < score < threshold` 记单眨，`> 0.7s` 冷却复位；
    - `FrameCursor` 只接收同一代、序号递增的新帧。眼部像素完全相同时跳过 NCC 及重复叠加事件，已确认的睁眼分数仍按新帧时间结束冷却，避免下一次独立闭眼被并入上一眨。重复闭眼不重放分数，主角末次窗口照常结束，小卡比兽第 64 眨仍在闭眼时交接。
-   - 支持 40/64 次眨眼初始 Seed 求解与 7/20 次 `reidentify`。自动定点普通校正先查 `expected_advances_hint` 附近，落空时用同一批观测回退到 `0..=1_000_000`，传给排他上界接口的值为 `1_000_001`。带一只宝可梦噪声的校正沿用归档版按窗口长度搜索的规则。[普通校正入口及两种窗口](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/ui/main_window.py#L9482)
+   - 支持 40/64 次眨眼初始 Seed 求解与 7/20 次 `reidentify`。自动定点普通校正先查 `expected_advances_hint` 附近，落空时用同一批观测回退到 `0..=1_000_000`，传给排他上界接口的值为 `1_000_001`。带一只宝可梦噪声的校正沿用归档版按窗口长度搜索的规则。[普通校正入口及两种窗口](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/ui/main_window.py#L9482)
    - 内置 `MunchlaxAdvanceCounter`（每次眨眼间隔 `rangefloat(3.0, 12.0) + 0.285` 秒），支持克隆状态的非破坏性目标到达时刻预估 `estimate_target_at`（上限 `100,000` 帧防卡死）以及调度滞后诊断（`last_tick_lag / max_tick_lag`）。
-3. **实时 Adv 推算**。`project_adv(anchor, now)` 以已定位的 RNG 状态、Adv 和测量时刻为起点，按当前模式推算 `now` 的推进次数。视频帧号只定位原图。手动测种成功以新 Seed、`Adv = 0` 为基准，手动校正保留传入的 Seed 并返回匹配 Adv。实时展示读取跟踪结果，求解完成的时间不能替代测量时刻。[手动校正回归](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/c2f8a8faed46a3b3faf2b60ba91b19dbf9f46d2e/desktop/tests/capture-service.test.cjs#L185)
+3. **实时 Adv 推算**。`project_adv(anchor, now)` 以已定位的 RNG 状态、Adv 和测量时刻为起点，按当前模式推算 `now` 的推进次数。视频帧号只定位原图。手动测种成功以新 Seed、`Adv = 0` 为基准，手动校正保留传入的 Seed 并返回匹配 Adv。实时展示读取跟踪结果，求解完成的时间不能替代测量时刻。[手动校正回归](https://github.com/XiaoyuBook/auto-poke-rng/blob/c2f8a8faed46a3b3faf2b60ba91b19dbf9f46d2e/desktop/tests/capture-service.test.cjs#L185)
 4. **生成器、筛选与反推**：PokeFinder BDSP 静态/御三家/漫游/ID 生成器（`rayon` 并行分块并支持原子取消令牌）、493 物种种族值/性别比/特性表、多条件组 `TargetFilter[]`（组间 `OR`、组内 `AND`，完整保留六维能力值区间 `statMin/statMax` 与 `matchedGroups` 命中组标签，自动预检、搜索和独立表共用 `species::filter_characteristic_ids`，非空编号优先于旧名称）、六维能力+性格+个性反推个体值（IV Calculator），以及玫瑰公园同组传说宝可梦（三圣鸟/三圣兽/三神柱/拉帝兄妹）共享预设反查兜底。
    - 非游走定点在保底个体值位置重复时继续消耗本行的 Xorshift，下一行仍从下一 Adv 独立开始。归档 `RNGList` 对一行只缓存 32 个值，读完后会重读旧值。上游 `RNGList.hpp` 用断言检测容量不足。极端情况下整圈只有两个不同位置，重读无法生成 3V。保留连续取数，用[网关回归](../crates/core_scenarios/tests/hunt.rs)记录跨越该边界的结果与筛选差异，实机数值待确认。
 5. **Delay 统计算法库**：完整实现 `fixed / last / mode / median / rolling / ema / trimmed / dense` 全部 8 种整数帧延迟策略与多候选处理策略。
@@ -291,7 +292,7 @@ flowchart TD
 - 管理 Project_Xs 兼容配置 `config_*.json` + 用户自截眼睛模板（未点保存前存于内存 `TemplateDraft` 草稿池供预览，点保存后按内容 `SHA-256` 落盘，切换丢弃草稿不脏盘）；
 - 普通与托管的 `decode_target` 接受非空条件组列表，预检与每轮冻结逐组校验，`matchedGroups` 按原顺序保留全部命中索引。独立定点表使用 `u32` 掩码，保持 32 组上限。`hunt.json` 的目标条件以原始对象往返，读取和提交时逐组检查数组类型、长度、数值范围、选项和上下界。`validate_stat_bounds` 供配置、自动定点预检和独立定点表共用。配置库和 RNG 共用 [25 个性格与 30 个个性词条](../crates/filter_names.rs)，按非空编号优先的规则校验个性及八个旧译名。自动目标按原文保留合法名称和扩展字段。独立表在生成、保存和回读预设时均按 `StaticFilter::new` 验证公共条件及各附加组。`read_presets` 按名称检查歧义。网关对外返回现有字段，写回时保留未操作预设的原始 JSON 对象。词表改动由 `test-affected.ps1` 同时选择两个模块的契约测试。损坏原件时拒绝整档及单项更新。
 - 管理 `regions-v1.json`（OCR 区域与 1080p 默认回退）、`static-presets.json`、`hunt.json`、`tid.json`、上次设备偏好及通知配置。读 `hunt.json` 时在补默认值前校验已有 `profile` 与 `correction` 的完整性，单项 Delay 编辑也经过此入口。`JsonObject` 限定按名称读取的目标、轮次与 OCR 配置，防止 Serde 接受按位置排列的数组。起点和策略按字符串枚举读取。未知同步模式或校正失败策略不能静默进入另一条路径。历史 `displayTid` 区域先剔除，再核对生效区域和矩形。自动 TID 的保存、预检和启动在同一编辑锁内调用 `ConfigStore::tid_from_request`，已有文件时先检查磁盘顶层对象和重复字段，再核对请求必填字段。旧对象缺省字段、历史 OCR 开关及首次建档继续兼容。`PendingTid` 先规范化目标与脚本，按同一份候选冻结并提交。三种自动任务共用 `launch_automation`，接管和线程创建成功后校验取消、关闭和设备代数，再由 `PendingHunt` 或 `PendingTid` 按同一读取规则复核原件、原子提交，随后发布准备事件并交接控制器。该复核保护接管期间损坏的文件，数据目录仍须单实例写入。失败关闭线程闸门并释放预留。同代视频硬故障沿用 SPEC-06 的运行中停机保护。
-- **Delay 样本库兼容** Tauri 仅读写当前数据目录的 `automation/delay-samples-v1.json`，不再自动读取旧版 QSettings 注册表，也不再提供 `delay_profiles_json` 离线导入接口。当前文件中的 `legacy_baselines` 仍按物种保留，包含策略及参数、每轮候选、排除标记、观测时间、轮号与 `next_round_number`。不符合当前持久化格式的已有文件按 `SPEC-9C` 拒绝读取并保留原件，提示玩家备份后重新配置。[旧版存储入口（仅作归档对照）](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/ui/auto_rng_panel.py#L3978) · [旧版序列化结构（仅作归档对照）](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/auto_rng/delay_profiles.py#L45)
+- **Delay 样本库兼容** Tauri 仅读写当前数据目录的 `automation/delay-samples-v1.json`，不再自动读取旧版 QSettings 注册表，也不再提供 `delay_profiles_json` 离线导入接口。当前文件中的 `legacy_baselines` 仍按物种保留，包含策略及参数、每轮候选、排除标记、观测时间、轮号与 `next_round_number`。不符合当前持久化格式的已有文件按 `SPEC-9C` 拒绝读取并保留原件，提示玩家备份后重新配置。[旧版存储入口（仅作归档对照）](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/ui/auto_rng_panel.py#L3978) · [旧版序列化结构（仅作归档对照）](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/auto_rng/delay_profiles.py#L45)
 - `CoreGateway` 在解码前按命令检查具名对象。Delay 更新须逐项校验，错误批次不会产生修订号或广播。Seed、OCR、标签与独立表只检查相应对象和选项，保留 Project_Xs 磁盘坐标、体型和能力值数组。预设文件读取也逐项检查，避免编辑其它条目时误改原件。
 - `atomic::read_with_keys` 在同一次读取的字节中逐层核对项目 JSON 的字段名，再按各自的类型解码。按解码后的名称比较，检查数组中的对象，不另建整棵样本树。旧录像槽和已取消的 TID 识别字段只在原位置跳过。配置、样本、预设、偏好及通知遇到重名时停止写回，通知错误不回显原文。`DelayStore::refresh` 仍按文件状态决定是否重读。外部 Project_Xs 格式沿用原读法。
 - **旧样本归属** 当前文件中每个物种的 `legacy_baselines` 标记为“未分模式”的旧历史，作为该物种各模式的只读起点。各模式的新观测只追加到自己的 `(species_id, mode_key)` 桶，轮号从文件记录的 `next_round_number` 接续。重新打开或重试不会重复写入，单个物种损坏时仍按文件校验规则拒绝并保留原件。清空运行历史独立于校准库。
@@ -325,7 +326,7 @@ flowchart TD
 - `FrozenScript::execute` 克隆程序，在准备时钟和首键门禁前用 `replace_entry_integer` 整条替换本次注入项的入口赋值右值。保留指令位置、跳转、导入库及冻结原件，开关和动态闪帧的写回包括函数、循环与分支。正常结束后 `assigned_in_entry` 复用热改的访问记录，漏掉必需入口赋值时在提交队首前报脚本错误。普通 `run_with_parameters` 先计算原右值。编辑器的 `parameters()` 只展示顶部可编辑区。
 - 自动任务的通用类型检查将可注入的入口整数视为动态值。按原式检查普通计算，除零等数值错误可能在运行时才暴露。按入口、导入库、形参、分支与计数器的作用域检查动作时长、`FOR` 操作数、函数实参及局部变量的类型。`WHILE` 与外层共享作用域。检查沿编译结果的跳转地址核对可达赋值和有返回值函数的出口，不执行用户调用或循环。计数器在循环体内只读，普通只读参数不能在同一作用域重复写入。必经分支新建的值留在当前调用帧。下标、长度与切片复用入口的纯运算，有限计次内的单一整数自赋值可按不动点或两步周期确定末值。数组共享拼接节点，下标随注入或函数改变时只用可证明的元素类型。函数数组形参不会转换元素。检查时按调用位置传入实参，保留确定的标量和实际返回的数组元素。多条路径只合并各出口最后写入的共同类型。计数器参与取表时，下标范围随表达式操作数、同一块内的复制、只读函数实参和确定的返回值传递。按变量重写和调用影响清除旧值。对已知步长与常量比较的分支按比较边界分段，沿编译地址检查 `BREAK` 和 `CONTINUE`，不按循环次数展开。用步长与实际访问的拼接段求交，同型表直接使用元素类型。整数运算按解释器的 32 位回绕求值。不能证明等差关系的运算只使用能确认的起点、邻项和末项，不填充中间值。切片省略边界与摇杆极角的兼容规则各自生效。递归调用只看签名，嵌套调用按来源位置对去重。运行期才知道的值仍交由解释器校验。入口开关按启用的能力单独判断，脚本编辑器使用原编译与覆盖路径（`SPEC-05`、`SPEC-09`、`SPEC-30`）。
 - `WAIT` 运行时显示递减的剩余毫秒。暂停时冻结剩余时间、程序位置和应恢复的输入，按 §4.4 归中并保留租约。继续时恢复已按键，走完剩余等待，按暂停后编辑的脚本接着执行。录制器从 `ManualTap` 生成 `.ecs`。方向键优先按键名再读动作。按原版四个方向位合成方向帽，暂停快照和物理报文都只保留未松开的方向位。录制与自动任务预留按会话、控制器顺序交接。即使没有动作租约，预留期间也禁止开始或恢复录制；接管已归中时只结算记录。暂停或停止录制时先排空已写入串口的边沿，补写仍按住控件的释放并向 Switch 归中。首尾闲置从导出中裁剪。旧 `AMIIBO` 语句在编译时报不支持（`SPEC-29`、`SPEC-30`）。
-- 按键经 `GamepadSink` 写入。手动脚本真正执行到搜图或 OCR 表达式时才经 `LabelEvaluator` 获取当前画面。暂停后新增的视觉语句在 `IF FALSE` 中时，视频请求和读帧都为 0。进入该分支却缺帧时，在表达式所在行报错并释放输入。自动任务沿用启动预检，`ALERT` 接通知接口。[热改视觉分支回归](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/c2f8a8faed46a3b3faf2b60ba91b19dbf9f46d2e/desktop/tests/scripts-service.test.cjs#L291)
+- 按键经 `GamepadSink` 写入。手动脚本真正执行到搜图或 OCR 表达式时才经 `LabelEvaluator` 获取当前画面。暂停后新增的视觉语句在 `IF FALSE` 中时，视频请求和读帧都为 0。进入该分支却缺帧时，在表达式所在行报错并释放输入。自动任务沿用启动预检，`ALERT` 接通知接口。[热改视觉分支回归](https://github.com/XiaoyuBook/auto-poke-rng/blob/c2f8a8faed46a3b3faf2b60ba91b19dbf9f46d2e/desktop/tests/scripts-service.test.cjs#L291)
 
 ---
 
@@ -333,8 +334,8 @@ flowchart TD
 
 供界面手动按钮与后台自动流程同源复用：
 1. **`capture_blinks`** 从 `video_hub` 收取指定来源、带单调时间戳的原帧，把 ROI 和眼睛模板交给 `vision_ops` 评分，再用 `bdsp_rng` 的同一套时序判定与求解器测种（40/64 次）或校正（7/20 次）。
-   - **首眨由入口决定。** 手动测种和配置页试测从第一个有效眨眼开始计数。自动定点的测种脚本起步、直接捕获及自动校正，还有自动 TID 捕获，都跳过采样开始后 `1.0 s` 内（含边界）出现的首眨。其余观测进入同一求解器。用首眨在 `0.5 s` 的同一帧序列回放配置试测和两个定点启动入口，比较送入求解器的观测序列。[归档入口对照](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/tests/test_seed_entry_consistency.py#L152) · [首眨判定](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/blink_detection/project_xs.py#L735)
-   - **保活按 `L`，持续 `100 ms`。** 以已计入的眨眼数为准，7 次不按，20 次在第 10 次按，40 次在第 10、20、30 次按，64 次在第 10 至 60 次每隔 10 次按。重复进度只按一次，达到总数或停止后都不补按。手动测种需要有效画面和模板，手柄可选，保活写入失败只记录告警。自动任务单独执行其设备预检。定点和 TID 在保活租约申请或归中写入失败时将原控制器错误写入当轮日志与警告时间线。申请前后门禁识别的取消、视频故障或换代仍按原原因停机（`SPEC-18`）。Electron 的 `L / 50 ms` 留作版本差异，迁移采用归档按键时长。[PySide6 按键断言](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/tests/test_easycon_panel.py#L1064) · [归档触发次数](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/tests/test_ui.py#L2282) · [Electron 用例](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/c2f8a8faed46a3b3faf2b60ba91b19dbf9f46d2e/desktop/tests/capture-service.test.cjs#L319)
+   - **首眨由入口决定。** 手动测种和配置页试测从第一个有效眨眼开始计数。自动定点的测种脚本起步、直接捕获及自动校正，还有自动 TID 捕获，都跳过采样开始后 `1.0 s` 内（含边界）出现的首眨。其余观测进入同一求解器。用首眨在 `0.5 s` 的同一帧序列回放配置试测和两个定点启动入口，比较送入求解器的观测序列。[归档入口对照](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/tests/test_seed_entry_consistency.py#L152) · [首眨判定](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/blink_detection/project_xs.py#L735)
+   - **保活按 `L`，持续 `100 ms`。** 以已计入的眨眼数为准，7 次不按，20 次在第 10 次按，40 次在第 10、20、30 次按，64 次在第 10 至 60 次每隔 10 次按。重复进度只按一次，达到总数或停止后都不补按。手动测种需要有效画面和模板，手柄可选，保活写入失败只记录告警。自动任务单独执行其设备预检。定点和 TID 在保活租约申请或归中写入失败时将原控制器错误写入当轮日志与警告时间线。申请前后门禁识别的取消、视频故障或换代仍按原原因停机（`SPEC-18`）。Electron 的 `L / 50 ms` 留作版本差异，迁移采用归档按键时长。[PySide6 按键断言](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/tests/test_easycon_panel.py#L1064) · [归档触发次数](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/tests/test_ui.py#L2282) · [Electron 用例](https://github.com/XiaoyuBook/auto-poke-rng/blob/c2f8a8faed46a3b3faf2b60ba91b19dbf9f46d2e/desktop/tests/capture-service.test.cjs#L319)
 2. **`read_pokemon_summary`（双页宝可梦面板识别）**：前置要求用户手动（或反查脚本末尾）停留在**训练家笔记页**起步，完整继承 `pyside6` `pokemon_info_ocr.py` 与反查链路防坑规则（细则见 `SPEC-27`）——第一步等待 `1.0 s` 后在**训练家笔记页**利用红字 HSV 像素特征定位“首行红字 = 性格、末行红字上一行 = 个性”（同时兼容独立单框裁剪配置）并执行简繁归一与 BDSP 25 性格 / 30 个性词表吸附，固定个性框失配时自动执行**全图 OCR 兜底** -> 第二步自动发送 `RIGHT 200 ms` 并等待 `2.0 s` 待翻页完全稳定切入右侧相邻的**能力页** -> 第三步提取六维能力值（含最多 3 次 `0% / +12% / +24%` ROI 扩框重试，以及 `max >= 50` 时个位数掉位如 `66 -> 6` 自动重读防呆；自动反查中该三级扩框包在反查外层，查无候选也间隔 `0.5 s` 扩框重拍；手动「测试全部」同源复用并支持部分框选）。
 3. **`measure_dialog_interval`（两阶段出场对话计时）**：继承 `pyside6` `dialog_timing.py`，第一阶段监测 `出现了！`，第二阶段支持切换监测框与关键词（`去吧 / 上吧` 或御三家战斗框），手动校准按 `x 1.2` 输出建议判闪阈值。
 4. **`recover_zoom_overlay`（Switch 放大模式双帧确认自愈）**：继承 `pyside6` `zoom_recovery.py`，**间隔 `0.1s` 连续两帧**检出 `缩放 / 锁定 / 重新调整` 才触发双按 `HOME` 恢复脚本，执行后再连验两帧确认退出，每一步前后均响应停止信号。
@@ -355,7 +356,7 @@ flowchart TD
    - `HuntRecipe::resolve` 从当前开关与图鉴号解析 `Custom` 或 `Managed(ManagedRecipe::Starter { species })`。未注册物种不能开启托管。`ManagedRecipe::spec` 绑定 Seed 文件及种类、内置脚本槽与源码、OCR 需求、任务类型、样本桶、准备时间、动作阶段和测种交接参数。Gateway 的 `hunt_preflight_route` 只改运行副本中的同步与逃跑选项，按声明冻结资源。`hunt_checker` 和 `HuntRunFrozen::new` 分别校验入口、模板、脚本与 Delay。直接捕获允许当前画面起步，后续重开仍需要测种脚本（`SPEC-10`）。
    - `StoreRoundConfigProvider` 选择显式策略并按模式借用样本。`HuntRunner` 共用测种、候选、校正、租约和轮次循环。`ManagedRecipe::anchor` 接管交接相位，`trigger` 核算可达性，`run` 通过 `StarterRecipe` 驱动选球与两拍，`recovery` 区分错过时机与未知停机。`Judgment::for_species` 同时服务托管和自定义脚本，选取简繁关键词、第二段战斗按钮框与停机码。独立 `DialogObserver` 在动作线程外做 HSV 和 OCR 观察，两个归零点不等待慢识别。
    - 增加另一种托管定点时，在 `bdsp_automation` 增加真实动作模块、物种注册及资源声明，提供对应的起点、时钟、可达性、动作、判定及恢复规则。按需要补充 Seed 种类、模板与 OCR 区域、`data/` 脚本和打包映射。当前 `starterAuto`、`starterDelaysBySpecies`、`starter` 桶和 `TaskKind::Starter` 专指御三家，新模式若需要独立存储或展示，需同步扩展 `bdsp_config_store`、账本、Gateway/React 契约和选择入口。增加真实预检、按键和失败回放，沿用公共 `HuntRunner` 和独立 `TidRunner`。当前只注册 387、390、393。
-   - 两段倒计时任一归零时，已迟到超过 `150 ms` 就放弃本轮选球。回放同时覆盖准点按键和超时跳过。[御三家两段定拍的归档实现](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/auto_rng/starter_flow.py#L277)
+   - 两段倒计时任一归零时，已迟到超过 `150 ms` 就放弃本轮选球。回放同时覆盖准点按键和超时跳过。[御三家两段定拍的归档实现](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/auto_rng/starter_flow.py#L277)
    - NPC=1 时从 `Adv=1` 交接，每眨推进 2 帧。实际可用时间必须严格大于 `19.190 s`（`SPEC-08`）。
    - `ConfigStore::prepare_hunt` 校验当前文件和原始草稿，按物种与模式合并显式更新。原始草稿先由 `HuntConfig::from_request` 在补默认值之前核对结构：已有文件时缺少契约必填字段即拒绝，后续新增的可选字段沿用已保存值。`DraftDelays` 区分带 `delayUpdates` 的现行调用（草稿 Delay 表只是回显）和两种旧调用的首次填写。应用校准使用 `PendingHunt::apply_calibration`，在同一编辑锁内读取托管模式、只改对应阈值并提交，不回传旧表单。网关的 `starter_update_issue` 供预检、保存和启动共用，预检经 `HuntPreflight::delay_update_issue` 标记 Delay 检查项。保存完成估算与回执构造后才 `PendingHunt::commit`。启动还要通过准入、首轮冻结、接管和工作线程创建，提交失败时关闭工作线程闸门并释放许可。反查在 `DelayStore::append_checked` 的候选快照上构造回执，校验失败不推进样本轮号。
 2. **双层参数冻结契约（Two-Level Immutability）**：
@@ -377,7 +378,7 @@ flowchart TD
 
 1. 支持从开局重开测种脚本起步，或直接从捕获 64 次小卡比兽眨眼起步；
 2. 第 64 次闭眼完成测种，以其测量时刻为 `Adv=0`。桌面 `VideoClock` 和视频时间戳共用进程单调时钟原点，采集帧保留毫秒时间戳，取名首键、定点及托管复核读取实际微秒。用末眨时刻驱动 `MunchlaxAdvanceCounter`，向界面广播预计命中剩余毫秒 `etaMs` 与滞后诊断指标（`SPEC-14`、`SPEC-23`）。
-3. `TidRunner` 按 `triggerAdv = targetAdv − delay` 调度取名。在启动脚本前以及首条手柄输入完成准备、即将写出时，按同一单调时钟复核实际 Adv。搜索、定时器、脚本准备或首个输入准备结束时已过帧，均记 `missedTrigger`，取名报文为 0，再按轮次策略处理。准点时脚本只启动一次，确认键由脚本发出，随包 `取名.txt` 以 `A DOWN` 起步。默认脚本结束后停机，请玩家核对游戏内 TID。[归档取名入口](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/auto_tid_rng.py#L1087) · [四种迟到回归](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/c2f8a8faed46a3b3faf2b60ba91b19dbf9f46d2e/desktop/tests/tid-service.test.cjs#L185)
+3. `TidRunner` 按 `triggerAdv = targetAdv − delay` 调度取名。在启动脚本前以及首条手柄输入完成准备、即将写出时，按同一单调时钟复核实际 Adv。搜索、定时器、脚本准备或首个输入准备结束时已过帧，均记 `missedTrigger`，取名报文为 0，再按轮次策略处理。准点时脚本只启动一次，确认键由脚本发出，随包 `取名.txt` 以 `A DOWN` 起步。默认脚本结束后停机，请玩家核对游戏内 TID。[归档取名入口](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/auto_tid_rng.py#L1087) · [四种迟到回归](https://github.com/XiaoyuBook/auto-poke-rng/blob/c2f8a8faed46a3b3faf2b60ba91b19dbf9f46d2e/desktop/tests/tid-service.test.cjs#L185)
 4. **人工核对（`SPEC-24`）**：取名脚本完成后直接结束，由玩家查看训练家卡片。自动 TID 工作流不为取名结果读帧或运行 OCR，旧 `ocrEnabled` 配置和旧 `displayTid` 区域均忽略。
 
 **两条工作流的断流保护（`SPEC-06`、`SPEC-LOCK`）**。视频后端硬故障在纯倒计时中也会阻断游戏按键。仅对当前运行绑定且仍在线的控制器执行归中。定点和托管的内建录像在长按被中断时先尝试松开截图键，同步交还已归中的动作租约，再传播失败。这样 `finish_run` 能在原任务预留内接管保护，不必与异步析构争抢。御三家接管后若无法创建对话观察线程，`StarterRecipe` 同样先交还中立租约，保留观察器的错误。随后检查本代末张有效缓存帧，确认放大时双 HOME 退出缩放，再单 HOME 返回桌面。非放大或无法确认时单 HOME。宿主通过 `run_admitted` 执行，网关处理返回的 `Err`。未建轮时用 `abort_with_report`，已建轮时用 `finish_run`，共用一次断流保护。第 0 轮没有轮次账本，直接把包含 HOME 警告、归中回执和断流原因的报告投递给通知与事件桥。独立调用 `run` 仍由运行器自行排空。
@@ -389,7 +390,7 @@ flowchart TD
 - 彻底根治旧版 4 处状态分裂：当前活跃运行的实时轮次/阶段/时间轴/最近反查面板，与历史记录页展示的每轮 Seed、生效筛选条件与 Delay、实测命中帧及最终 `StopReport`（含停机原因码、结构化期望/实测对比表 `evidence[].compare`、命中或触发 `reverseGuard` 时的**现场定格画面内存快照**，以及 `ControllerNeutral` 归中操作回执），**100% 出自同一个 `RunLedger` 单一事实源**；
 - **纯内存会话级生命周期**：继承 `pyside6` `history_archive.py` 的纯内存存储与 `epoch` 非阻塞快照机制——进程存活期间供窗口重开与历史面板毫秒级查阅，查看或清空历史绝不阻塞自动任务；关闭软件后历史运行轮次自动释放，零本地数据库迁移负担（跨重启持久化仅限 `bdsp_config_store` 的 `DelaySample` 校准样本库与 `LogHub` 日志文件）；
 - `SPEC-19` 的反查结果追加到当前搜索快照，不替换同 Adv 的锁定行。`Candidate.id` 区分轮次与来源，`CandidateRef` 使用快照和行号。网关分页、复制和导出都从当前轮账本读取已追加证据的表，先前快照继续使用搜索发布时冻结的表。原搜索的候选数、可达数不因反查增长。
-- 业务请求在宿主和 `CoreGateway::request` 两处检查顶层对象，直连网关保留空值代表无参数的旧约定。`records.clear` 在反序列化前拒绝未知范围键和显式空字段，防止错误请求变为整会话操作。清空历史按 `runId + round` 删除已结束轮次和对应的 TID 行表。清理结果和最近启动的运行编号在同一次账本提交中读取。重连快照与页面均按实删轮次裁剪行表和时间轴，迟到的更新不能把已删轮次加入历史。活跃轮与按 `tableId` 查询的手动表继续可用。删除后，对旧轮的查询、复制、新导出都返回 0 行。已进入 `saving` 的导出用持有的数据完成原子写入。[跨轮清理与导出回归](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/c2f8a8faed46a3b3faf2b60ba91b19dbf9f46d2e/desktop/tests/tid-service.test.cjs#L235)
+- 业务请求在宿主和 `CoreGateway::request` 两处检查顶层对象，直连网关保留空值代表无参数的旧约定。`records.clear` 在反序列化前拒绝未知范围键和显式空字段，防止错误请求变为整会话操作。清空历史按 `runId + round` 删除已结束轮次和对应的 TID 行表。清理结果和最近启动的运行编号在同一次账本提交中读取。重连快照与页面均按实删轮次裁剪行表和时间轴，迟到的更新不能把已删轮次加入历史。活跃轮与按 `tableId` 查询的手动表继续可用。删除后，对旧轮的查询、复制、新导出都返回 0 行。已进入 `saving` 的导出用持有的数据完成原子写入。[跨轮清理与导出回归](https://github.com/XiaoyuBook/auto-poke-rng/blob/c2f8a8faed46a3b3faf2b60ba91b19dbf9f46d2e/desktop/tests/tid-service.test.cjs#L235)
 - 在运行进入终态时向外发出标准化的终态事件（含现场锁帧 PNG 快照引用），使得 `bdsp_automation` 无需直接依赖通知模块。
 
 ---
@@ -492,7 +493,7 @@ Windows x64 候选包由 `scripts/package-tauri-windows.ps1` 生成，交付便�
 迁移直接在 `main` 开发。夜间从干净检出构建 Windows x64 候选包，用回放源和虚拟串口启动包内应用，验证实际玩家入口。交付候选提交号、PowerShell 构建及启动命令、模型与资源获取方式、回放入口和包位置。跨机实机操作单给出设备条件、步骤、预期现象和日志位置。用户次日用同一提交做 M3，补验 MSMF、DirectShow、WGC、实体 EasyCon 和真实任务。包内离线验收覆盖的中文及空格路径、当前配置格式拒绝旧文件、关窗和更新结果随提交保留。
 **验收口径。** 只有 PySide6 版经过实机验证，归档在 `archive/pyside6`。在同一组设备和配置上，用 PySide6 的画面、Seed、Adv、按键顺序与停机结果对照 Tauri。Tauri 新增的行为按各自的预期结果验收。每条实机记录附 Tauri 提交、设备型号、输入与实际结果。合成设备和归档用例记录为离线回放。
 
-**旧版取回。** 主线只构建 Tauri。Electron 与专用 C++ 构建链完整保存在 `archive/electron-cpp`（`35b8388`）。查阅旧版可在另一个目录运行 `git clone -b archive/electron-cpp https://github.com/XiaoyuBook/auto-bdsp-rng.git auto-bdsp-rng-electron`，按该分支的 `desktop/README.md` 构建。玩家使用已验证的版本见[正式版与指南](../README.md)。M3 的结论随实机记录提供，正式发布单独安排。
+**旧版取回。** 主线只构建 Tauri。Electron 与专用 C++ 构建链完整保存在 `archive/electron-cpp`（`35b8388`）。查阅旧版可在另一个目录运行 `git clone -b archive/electron-cpp https://github.com/XiaoyuBook/auto-poke-rng.git auto-bdsp-rng-electron`，按该分支的 `desktop/README.md` 构建。玩家使用已验证的版本见[正式版与指南](../README.md)。M3 的结论随实机记录提供，正式发布单独安排。
 
 <a id="parallel-tasks"></a>
 

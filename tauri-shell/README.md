@@ -56,7 +56,7 @@ cargo run --manifest-path tauri-shell/Cargo.toml -- --synthetic --data-dir '.\�
 | `--synthetic` | `AUTO_BDSP_SYNTHETIC=1` | 在设备列表提供合成采集源和虚拟 EasyCon 串口。默认使用实际设备。 |
 | `--synthetic-scenario <name>` | `AUTO_BDSP_SYNTHETIC_SCENARIO` | `blink64` 和 `tid_punctual` 使用小卡比兽眨眼时序。`starter` 使用主角时序和确定性测试 OCR，供御三家预检和脚本取消回放。其他名称使用主角时序。 |
 | `--replay-manifest <path>` | `AUTO_BDSP_REPLAY_MANIFEST` | 合成模式优先播放指定的 JSON 清单。 |
-| `--data-dir <path>` | `AUTO_BDSP_DATA_DIR` | 指定可写的配置及数据目录，默认使用 Tauri `app_data_dir()`。 |
+| `--data-dir <path>` | `AUTO_BDSP_DATA_DIR` | 指定可写的配置及数据目录，默认使用 Tauri `app_data_dir()`，即 `%APPDATA%\org.xiaoyubook.auto-poke-rng`。 |
 
 同一选项由命令行覆盖环境变量。启动参数中的相对路径以启动时的工作目录为基准，回放清单中的相对帧路径以清单所在目录为基准。回放清单可使用 `{"fps":30,"looping":true,"frames":[{"path":"frames/0001.png","atMs":0}]}`，时间戳单位为毫秒，显式时间戳严格递增。
 
@@ -65,6 +65,8 @@ cargo run --manifest-path tauri-shell/Cargo.toml -- --synthetic --data-dir '.\�
 在「工具 / 搜图标签」中新建标签，在定格画面框选目标并测试，再保存、改名和删除。标签改动保存在数据目录的 `script-overrides/ImgLabel/`，下次运行脚本时生效。107 方法的识别效果需使用安装包中的 OCR 模型和实际采集画面验收。
 
 正式宿主按实际数据目录打开 `.bdsp-host.lock` 并一直持有 Windows 独占句柄。重复启动会在创建网关前提示所用目录，关闭提示后退出本次启动。空标记文件可复用，不作为上次运行仍存活的依据。不同目录分别持有句柄。
+
+使用默认数据目录且它尚未创建时，宿主先记下首次启动，网关就绪后再由 `CoreGateway::log_previous_data_dir` 在独立线程查询旧标识符的目录 `%APPDATA%\org.xiaoyubook.auto-bdsp-rng`。旧目录存在就写一条日志，不读取、不改动，也不推迟主窗口。指定了数据目录时不查询。手动复制步骤见[使用指南](../docs/USAGE.md#沿用旧数据目录)。
 
 宿主依次在 Tauri 资源目录、可执行文件同级目录和开发工作区查找 `script/` 与 Project_Xs 只读配置。脚本目录缺失会中止启动。旧配置可缺省，用户配置仍保存在数据目录。真实采集卡、实体手柄、中文输入法组合态和跨显示器切窗需在交互式 Windows 桌面验收。
 

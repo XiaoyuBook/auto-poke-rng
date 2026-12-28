@@ -10,6 +10,7 @@ mod gateway;
 mod labels;
 mod notifications;
 mod ocr;
+mod previous_data;
 mod runs;
 mod script;
 mod seed;
@@ -24,6 +25,7 @@ pub use gateway::{
     TemplateDrafts, next_manual_edge,
 };
 pub(crate) use gateway::{decode, encode, wall_ms};
+pub use previous_data::PreviousDataDir;
 pub use synthetic::{
     SYNTHETIC_VIDEO_ID, SYNTHETIC_VIDEO_NAME, SyntheticOptions, VIRTUAL_EASYCON_PORT,
 };

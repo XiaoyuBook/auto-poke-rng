@@ -1,10 +1,21 @@
 # 桌面测试版使用指南
 
-本页对应主线 Tauri 桌面版 **tauri-shell.exe**。使用 **珍钻复刻自动乱数.exe** 的玩家请看 [v3.4.5 使用指南](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/v3.4.5/docs/USAGE.md)。
+本页对应主线 Tauri 桌面版 **tauri-shell.exe**。使用 **珍钻复刻自动乱数.exe** 的玩家请看 [v3.4.5 使用指南](https://github.com/XiaoyuBook/auto-poke-rng/blob/v3.4.5/docs/USAGE.md)。
 
 ## 先确认画面和按键
 
 同一个数据目录一次只由一个桌面实例写入。若启动时提示目录已被占用，请关闭使用该目录的实例，或用 `--data-dir` 指定另一份独立数据。正常关闭或异常退出都会释放占用，不需要手动删除锁文件。
+
+### 沿用旧数据目录
+
+配置、脚本改动和日志默认保存在 `%APPDATA%\org.xiaoyubook.auto-poke-rng`。产品名还是 `Auto BDSP RNG` 时的测试版用的是 `%APPDATA%\org.xiaoyubook.auto-bdsp-rng`，程序不会自动搬迁，也不会读取或改动旧目录。首次启动时若只有旧目录，「日志」里会写明两个目录的完整位置。需要沿用时手动复制：
+
+1. 关闭新旧两个版本的程序，确认任务管理器里没有 `tauri-shell.exe`。
+2. 新版已经改过设置的，先把 `%APPDATA%\org.xiaoyubook.auto-poke-rng` 备份到别处。
+3. 在资源管理器地址栏打开 `%APPDATA%\org.xiaoyubook.auto-bdsp-rng`，把里面除 `logs` 文件夹和 `.bdsp-host.lock` 以外的内容复制到 `%APPDATA%\org.xiaoyubook.auto-poke-rng`，同名文件选择替换。请复制，不要剪切。
+4. 启动新版，核对存档、测种配置和通知设置。确认无误后，旧目录可以自行删除。复制之前卸载旧版时，不要勾选删除应用数据，那会删掉旧目录。
+
+QQ 机器人凭据按当前 Windows 用户加密，换用户或换电脑后需要重新填写。说明文字详略、界面底色等少量显示偏好保存在 `%LOCALAPPDATA%` 下同名目录的浏览器数据里，请在新版重新设置。用 `--data-dir` 指定过目录的，继续指定同一个目录即可。
 
 1. 点侧栏左下的小电视一行打开视频源设置，选中采集设备或可用的投影窗口并连接。确认预览显示的是当前游戏画面。
 2. 点它下面的手柄一行打开「伊机控」，选择控制器的串口并连接。以后点版本号左边的「快速连接」，可以一次连上次用的视频源和伊机控，串口变了会自动查找。点「打开虚拟手柄」，在游戏内确认一次按键。独立预览可用来观察主机响应。

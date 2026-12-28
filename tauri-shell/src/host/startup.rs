@@ -10,7 +10,7 @@ use std::{
     path::{self, Path, PathBuf},
 };
 
-use bdsp_core_gateway::{GatewayOptions, SyntheticOptions};
+use bdsp_core_gateway::{GatewayOptions, PreviousDataDir, SyntheticOptions};
 use windows::Win32::Foundation::ERROR_SHARING_VIOLATION;
 
 const SYNTHETIC_ENV: &str = "AUTO_BDSP_SYNTHETIC";
@@ -123,6 +123,15 @@ impl StartupOptions {
             .unwrap_or_else(|| default_app_data_dir.to_path_buf())
     }
 
+    /// 默认数据目录 `data_root` 尚未创建时，返回用于提示旧数据目录的位置。
+    /// 用 `--data-dir` 或环境变量指定目录时由玩家自己决定位置，返回 `None`。
+    pub(crate) fn previous_data_dir(&self, data_root: &Path) -> Option<PreviousDataDir> {
+        if self.data_dir.is_some() {
+            return None;
+        }
+        PreviousDataDir::before_first_start(data_root)
+    }
+
     /// 按资源目录、EXE 旁、源码根目录的顺序查找只读资源，再独占实际的可写数据目录。
     /// 脚本缺失或无法独占时立即报错。调用方须将返回的句柄保留到正式宿主退出。
     pub fn gateway_options(
@@ -209,6 +218,7 @@ fn invalid_input(message: impl Into<String>) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tauri::Manager;
 
     #[test]
     fn cli_overrides_environment_per_option() -> io::Result<()> {
@@ -263,6 +273,46 @@ mod tests {
             );
         }
         Ok(())
+    }
+
+    #[test]
+    fn default_data_dir_follows_the_application_identifier() {
+        // 数据、日志和 WebView2 目录都由 Tauri 按标识符解析，用正式配置构建应用核对实际结果。
+        let app = tauri::Builder::default()
+            .any_thread()
+            .build(tauri::generate_context!())
+            .unwrap();
+        let paths = app.path();
+        for dir in [paths.app_data_dir(), paths.app_local_data_dir()] {
+            assert_eq!(
+                dir.unwrap().file_name(),
+                Some(OsStr::new("org.xiaoyubook.auto-poke-rng"))
+            );
+        }
+        assert_eq!(app.package_info().name, "Auto Poke RNG");
+        let options = StartupOptions::parse([], |_| None).unwrap();
+        let default = paths.app_data_dir().unwrap();
+        assert_eq!(options.data_root(&default), default);
+    }
+
+    #[test]
+    fn previous_data_dir_is_only_considered_before_the_default_dir_exists() {
+        let temp = tempfile::tempdir().unwrap();
+        let default = temp.path().join("org.xiaoyubook.auto-poke-rng");
+        let options = StartupOptions::parse([], |_| None).unwrap();
+        assert!(options.previous_data_dir(&default).is_some());
+        assert!(!default.exists());
+        // 玩家指定了数据目录时，默认目录不存在也不代表首次启动。
+        let custom =
+            StartupOptions::parse([], |key| (key == DATA_ENV).then(|| default.clone().into()))
+                .unwrap();
+        assert!(
+            custom
+                .previous_data_dir(&custom.data_root(&default))
+                .is_none()
+        );
+        fs::create_dir(&default).unwrap();
+        assert!(options.previous_data_dir(&default).is_none());
     }
 
     #[test]
