@@ -88,7 +88,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "serde",
  "specta",
@@ -137,7 +137,7 @@ dependencies = [
 
 [[package]]
 name = "audio_hub"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "serde",
  "specta",
@@ -209,7 +209,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "bdsp_actions"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "bdsp_rng",
  "controller_port",
@@ -221,7 +221,7 @@ dependencies = [
 
 [[package]]
 name = "bdsp_automation"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "arbiter",
  "bdsp_actions",
@@ -236,7 +236,7 @@ dependencies = [
 
 [[package]]
 name = "bdsp_config_store"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -252,7 +252,7 @@ dependencies = [
 
 [[package]]
 name = "bdsp_core_gateway"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "arbiter",
  "audio_hub",
@@ -285,7 +285,7 @@ dependencies = [
 
 [[package]]
 name = "bdsp_ledger"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "arc-swap",
  "im",
@@ -297,7 +297,7 @@ dependencies = [
 
 [[package]]
 name = "bdsp_rng"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "num-bigint",
  "num-rational",
@@ -502,7 +502,7 @@ dependencies = [
 
 [[package]]
 name = "controller_port"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "serde",
  "serialport",
@@ -562,7 +562,7 @@ checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
 name = "core_scenarios"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "arbiter",
  "bdsp_actions",
@@ -844,7 +844,7 @@ dependencies = [
 
 [[package]]
 name = "ecs_assets"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "encoding_rs",
  "serde",
@@ -855,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "ecs_runtime"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "ecs_assets",
  "serde",
@@ -1013,7 +1013,7 @@ dependencies = [
 
 [[package]]
 name = "frlg_automation"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "flate2",
  "frlg_rng",
@@ -1026,7 +1026,7 @@ dependencies = [
 
 [[package]]
 name = "frlg_rng"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1793,7 +1793,7 @@ checksum = "0676bb32a98c1a483ce53e500a81ad9c3d5b3f7c920c28c24e9cb0980d0b5bc8"
 
 [[package]]
 name = "notifier"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "getrandom 0.4.3",
  "log",
@@ -2388,7 +2388,7 @@ dependencies = [
 
 [[package]]
 name = "run_kit"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "arbiter",
  "base64 0.23.1",
@@ -2770,7 +2770,7 @@ dependencies = [
 
 [[package]]
 name = "table_and_logs"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "csv",
  "serde",
@@ -3129,7 +3129,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "video_hub"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "arc-swap",
  "image",
@@ -3143,7 +3143,7 @@ dependencies = [
 
 [[package]]
 name = "vision_ops"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "fast_image_resize",
  "image",

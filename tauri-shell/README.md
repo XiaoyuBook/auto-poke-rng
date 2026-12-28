@@ -24,13 +24,17 @@ git submodule update --init third_party/Project_Xs_CHN
 
 脚本按 [OCR 清单](resources/ocr-manifest.json) 下载并校验模型、运行时和许可文件，验证仓内字典的 SHA-256，构建前端并临时调用 Tauri CLI 2.13.0。下载文件缓存在 `tauri-shell/target/windows-package/downloads/`，校验通过即可复用。成功构建后，脚本会打印 `tauri-shell/target/windows-package/artifacts/` 下本次便携 ZIP 和 NSIS 安装包的路径与字节数。
 
-两种发布包共用 `tauri.nsis.conf.json` 的资源映射。程序同级的 `ocr/` 包含 PP-OCRv6 small 模型、字典、Windows x64 CPU 版 ONNX Runtime 及其配套文件和许可说明。依赖的 x64 VC Redistributable DLL 放在可执行文件同级。便携版需完整解压后启动 `tauri-shell.exe`。安装器、更新签名、无开发环境的 Windows 跨机运行以及实机采集画面仍需单独验收。
+两种发布包共用 `tauri.nsis.conf.json` 的资源映射。程序同级的 `ocr/` 包含 PP-OCRv6 small 模型、字典、Windows x64 CPU 版 ONNX Runtime 及其配套文件和许可说明。依赖的 x64 VC Redistributable DLL 放在可执行文件同级。`licenses/` 放[第三方声明](../THIRD_PARTY_NOTICES.md)和各组件的许可文件。便携版需完整解压后启动 `tauri-shell.exe`。安装器、更新签名、无开发环境的 Windows 跨机运行以及实机采集画面仍需单独验收。
 
 ### 发布构建工作流
 
 [`release-windows.yml`](../.github/workflows/release-windows.yml) 运行全部门禁和测试后打包，并把便携 ZIP、NSIS 安装包和 `SHA256SUMS.txt` 作为附件创建草稿 Release。附件名为 `auto-bdsp-rng-<标签>-windows-x64.zip`、`…-windows-x64-setup.exe`。它不打标签、不发布草稿、不签名。`build-windows-test.yml` 只产出测试用的 Actions 附件。
 
-版本号取自 `tauri.conf.json` 的 `version`。正式版的版本号须大于 `3.4.5`，否则[检查更新](#前端与服务接线)会把它当成 PySide6 旧版而不提示。标签必须是 `v<version>`，带后缀（如 `v<version>-rc.1`）时草稿标为预发布。两种触发方式：
+版本号取自 `tauri.conf.json` 的 `version`。`tauri-shell/Cargo.toml`、`crates/Cargo.toml`（网关上报、窗口左侧显示的版本）和 `frontend/package.json` 及各自的锁文件须与它相同。清单和前端锁文件由[前端用例](../frontend/src/lib/app-version.test.ts)检查，两份 `Cargo.lock` 由 `--locked` 构建检查。Tauri 版从 `0.0.1` 起计，不使用 PySide6 版占用的 `1.0.0`～`3.4.5`（含两端），离开 `0.x` 时从 `4.0.0` 起，否则[检查更新](#前端与服务接线)会把新版当成 PySide6 旧版而不提示。
+
+发行页上 PySide6 版的发行版从 `v1.0.0` 起，`0.x` 号段只有 Tauri 版。
+
+标签必须是 `v<version>`，带后缀（如 `v<version>-rc.1`）时草稿标为预发布。两种触发方式：
 
 - 推送 `v*` 标签：构建标签指向的提交。该提交需包含本工作流文件。
 - 手动触发：工作流文件进入默认分支后，在 Actions 页运行 `Release Windows`，`ref` 填标签名或完整提交号，留空则构建所选分支。按提交号构建时，草稿使用标签名 `v<version>`，发布草稿时 GitHub 才创建该标签。
@@ -39,8 +43,10 @@ git submodule update --init third_party/Project_Xs_CHN
 
 1. 下载三个附件，在 PowerShell 中用 `Get-FileHash` 对照 `SHA256SUMS.txt`。
 2. 在没有开发环境的 Windows 上运行安装包并启动程序，再完整解压 ZIP 启动 `tauri-shell.exe`。
+3. 把草稿正文换成更新说明，要在程序里显示的内容写在「## 本次更新」一节。
+4. 发布时勾选「Set as the latest release」。程序打开的 GitHub 发行页是 `releases/latest`，GitHub 自动判断时可能仍选版本号更大的 `v3.4.5`。
 
-[Gitee 镜像同步](../.github/workflows/sync-gitee-release.yml) 需在草稿发布后手动运行，且只接受 `vX.Y.Z` 正式版。它只镜像增量更新包和清单，本工作流不生成这两类文件，因此 ZIP 和安装包只在 GitHub 提供。
+Gitee 镜像同步已暂停，发布后不需要运行。[代码同步](../.github/workflows/sync-gitee-code.yml)已在仓库设置里停用，[发行同步](../.github/workflows/sync-gitee-release.yml)与 `scripts/` 下的同步、升级脚本保留备用。
 
 ## 启动与无外设验收
 
@@ -80,7 +86,7 @@ cargo run --manifest-path tauri-shell/Cargo.toml -- --synthetic --data-dir '.\�
 - 在空闲的 Windows 主机运行 `cargo test --release --locked --manifest-path tauri-shell/Cargo.toml -- --ignored --nocapture --test-threads=1 bench`，测量事件转发空闲唤醒、实时请求成本及协议交付率。`preview_cadence` 对 1080p 的 30 和 60 FPS 输入各预热 5 张不同 JPEG，再各测 3 轮，每轮预览 4 秒、停取 1 秒。任一轮交付率低于 20 张不同帧/秒或停取仍编码时测试失败。进程 CPU 用量按单核 100% 计算。真机验收可用同一运动场景观察应用与 WebView2 的 CPU 占用、显示流畅度和风扇表现。
 - 上述命令还运行 `bench_webview_memory`，需交互式桌面、已构建的前端、WebView2 和 Windows CIM 进程及 GPU 计数器。基准使用独立配置和浏览器目录、合成视频和待机手柄，通过非激活窗口测量首绘、交互和 20 次开关后的进程树内存。OCR 资源目录沿用[网关基准](../crates/bdsp_core_gateway/README.md#验证)。
 - 主窗关闭触发网关排空。排空失败时主窗保留并显示错误，硬件任务准入保持关闭。更新偏好保存在数据目录。
-- 检查更新由 [`update_check`](src/host/update_check.rs) 在独立工作线程执行，只发 HTTPS GET 读取 GitHub 或 Gitee 镜像的发行列表，请求头只有 `User-Agent: auto-bdsp-rng/<版本>` 和 `Accept: application/json`。解析域名、建立连接各限 5 秒，单站总时限 15 秒，正文上限 8 MiB，重定向最多 3 次且只能留在原站点。没有下载或安装入口，新版从发行页手动获取。用例使用虚拟发行信息和本机回环服务，不访问外网。
+- 检查更新由 [`update_check`](src/host/update_check.rs) 在独立工作线程执行，只发 HTTPS GET 读取 GitHub 的发行列表，查不到即报告失败，不改查其他站点。请求头只有 `User-Agent: auto-poke-rng/<版本>` 和 `Accept: application/json`。解析域名、建立连接各限 5 秒，总时限 15 秒，正文上限 8 MiB，重定向最多 3 次且只能留在原站点。没有下载或安装入口，新版从发行页手动获取。`1.0.0`～`3.4.5` 的发行版按 PySide6 旧版忽略，原因见[发布构建工作流](#发布构建工作流)。用例使用虚拟发行信息和本机回环服务，不访问外网。
 - 主窗配置为 `decorations: false` 和暗色背景 `#0e1218`（独立预览使用暗色主题和 `#0c0f14` 背景），以免 Windows 浅色原生标题栏或缩放期间的未合成白边露在深色界面上。顶栏空白处与左上品牌区通过 `frontend/src/desktop/window-chrome.ts` 的 `windowDragStart` 触发宿主命令 `window.*`（`host/windows.rs` 的 `apply_main_chrome`）完成拖动与双击切换最大化，右侧按钮负责最小化、最大化和关闭，WebView 不需要窗口插件权限。`window.*` 只有主窗可以调用，独立预览和手柄浮窗会被拒绝。主窗界面倍率通过 `prefs.save` 保存，先校验并在窗口线程即时应用变更后的倍率，再在工作线程原子写盘（写盘失败时回滚窗口倍率）。关闭按钮调用 `window.close`，与系统关闭相同，由 `CloseRequested` 拦截并进入排空。边缘缩放、`Win+方向键` 贴靠和窗口阴影由 Tauri 无边框窗口提供，但自绘的最大化按钮不会弹出 Win11 贴靠布局。真机物理鼠标拖动、跨 DPI 显示器拖动、标题栏右键系统菜单及最大化后的工作区边界仍需在交互式桌面实机确认。独立预览窗保留原生标题栏，并使用深色主题。
 
 
