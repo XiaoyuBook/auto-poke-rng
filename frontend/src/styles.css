@@ -373,7 +373,6 @@ input[type='range'] { accent-color: var(--sig); }
 .upd h3 { margin: 0; font-size: 17px; font-weight: 400; } .upd h3 b { margin-left: 4px; font-size: 26px; font-weight: 500; }
 .upd p { font-size: 14px; }
 .upd pre { max-height: 240px; margin: 0; overflow: auto; font: inherit; font-size: 14.5px; line-height: 1.7; white-space: pre-wrap; color: var(--tx-2); }
-.upd progress { width: 100%; height: 6px; accent-color: var(--sig); }
 .zoom { display: flex; align-items: center; justify-content: space-between; margin: 6px 0 16px; }
 .zoom output { font-size: 64px; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; }
 .zoom small { margin-left: 4px; font-size: 24px; color: var(--tx-3); }

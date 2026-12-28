@@ -514,7 +514,13 @@ export type LastSuccessfulSeed = { seed0: string; seed1: string; source: 'probe'
 export interface CaptureAttempt { mode: CaptureMode; status: 'running' | 'success' | 'failed' | 'stopped'; done: number; total: number; message?: string }
 export interface CaptureResult { mode?: CaptureMode; seed0?: string; seed1?: string; seeds?: string[]; adv?: number; measuredAt?: number; ok: boolean; message: string; test?: boolean }
 export interface CaptureLive extends AcceptedCapture { active: boolean }
-export type UpdateStatus = { phase: 'idle' | 'checking' | 'downloading' | 'verifying' | 'staged' | 'installing' | 'trialChecking' | 'updated' | 'rolledBack' | 'error'; mode?: 'incremental' | 'full'; progress?: number; message?: string; latest?: string };
+/** 发行页所在的站点。地址写死在后端，前端只传站点名。 */
+export type ReleaseSite = 'github' | 'gitee';
+/**
+ * 检查更新的结果。成功时带 `site`（给出结果的站点），全部站点都查不到时带 `error`，两者只有一个。
+ * `latest` 不带 `v`，查询失败或还没有 Tauri 正式版时不提供。
+ */
+export type UpdateCheck = { current: string; latest?: string; hasUpdate: boolean; notes: string; site?: ReleaseSite; error?: string };
 export type OcrTestResult = { text: string; ok: boolean };
 
 // ───────────────────────── 事件（后端 → 前端） ─────────────────────────
@@ -530,7 +536,6 @@ export type BackendEvent =
   | ({ type: 'controller.output' } & ControllerOutput)
   | { type: 'controller.keyboard'; state: ControllerKeyboard }
   | { type: 'controller.gamepadClosed' }
-  | { type: 'app.updateStatus'; status: UpdateStatus }
   | { type: 'app.activity'; activity: ActivitySnapshot }
   | { type: 'logs.settings'; settings: LogSettings }
   | { type: 'frame.clear' }
@@ -817,15 +822,14 @@ export interface Commands {
   'window.state': { req: {}; res: { maximized: boolean } };
   'app.openLogs': { req: {}; res: { ok: true } };
   'app.openGuide': { req: {}; res: { ok: true } };
-  'app.openRelease': { req: {}; res: { ok: true } };
-  'app.checkUpdate': { req: {}; res: { latest: string; current: string; hasUpdate: boolean; notes: string; error?: string; canInstall?: boolean; installedBy?: 'incremental' | 'full' } };
+  /** 在浏览器打开写死的发行页地址，不传 `site` 时打开 GitHub。 */
+  'app.openRelease': { req: { site?: ReleaseSite }; res: { ok: true } };
+  /** 只比较版本号，不下载、不安装。先查 GitHub，查不到再查 Gitee 镜像，最长约 30 秒。 */
+  'app.checkUpdate': { req: {}; res: UpdateCheck };
   'app.activity': { req: {}; res: ActivitySnapshot };
-  'app.getUpdateStatus': { req: {}; res: UpdateStatus };
   'app.rendererReady': { req: { version: string }; res: void };
   'app.getUpdateSettings': { req: {}; res: { autoCheck: boolean } };
   'app.saveUpdateSettings': { req: { autoCheck: boolean }; res: { autoCheck: boolean } };
-  'app.stageUpdate': { req: { mode?: 'auto' | 'full' }; res: { latest: string; mode: 'incremental' | 'full' } };
-  'app.installUpdate': { req: {}; res: { ok: boolean; cancelled?: boolean } };
   'notify.getSettings': { req: {}; res: { enabled: boolean } };
   'notify.saveSettings': { req: { enabled: boolean }; res: { enabled: boolean } };
   'notify.test': { req: {}; res: { ok: boolean; error?: string } };

@@ -658,7 +658,6 @@ impl State {
             "capture.live",
             "preflight.hunt",
             "preflight.tid",
-            "app.updateStatus",
         ];
         const RUN: &[&str] = &[
             "phase",
