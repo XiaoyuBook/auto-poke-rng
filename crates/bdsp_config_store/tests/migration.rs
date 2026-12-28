@@ -1073,3 +1073,28 @@ fn duplicate_fields_in_presets_preferences_and_switches_keep_the_original() {
         }
     }
 }
+
+/// 使用指南的迁移步骤：把 PySide6 版 `Project_Xs_CHN` 下的 `configs/` 与 `images/` 复制到 `seed-config/`。
+#[test]
+fn a_pyside6_eye_config_copied_by_hand_keeps_its_template() {
+    let dir = tempfile::tempdir().unwrap();
+    let seed = dir.path().join("seed-config");
+    let id = "config_眼睛.json";
+    let mut store = SeedStore::new(dir.path(), None);
+    let draft = store.capture_template(id, &frame(&BGR), CROP).unwrap();
+    let png = store.drafts().png(&draft.draft_id).unwrap().to_vec();
+    write_json(
+        &seed.join("configs").join(id),
+        &json!({"image": "./images/custom/eye.png", "view": [10, 20, 30, 40], "thresh": 0.81, "npc": 2}),
+    );
+    // 只复制配置：参数可读，模板要重新截。
+    let config = store.get(id).unwrap().unwrap();
+    assert_eq!(
+        (config.has_template, config.threshold, config.npc),
+        (false, 0.81, 2)
+    );
+    let custom = seed.join("images/custom");
+    fs::create_dir_all(&custom).unwrap();
+    fs::write(custom.join("eye.png"), png).unwrap();
+    assert!(store.get(id).unwrap().unwrap().has_template);
+}

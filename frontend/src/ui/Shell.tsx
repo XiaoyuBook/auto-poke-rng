@@ -429,6 +429,7 @@ function VideoPanel({ onPreview }: { onPreview: () => void }) {
 function EasyConPanel() {
   const { easycon, ports } = useStore((s) => s.devices);
   const pad = useStore((s) => s.ui.pad);
+  const occupied = useStore(controllerOccupied);
   const recording = useStore((s) => s.script.recording ?? 'off');
   const [selected, setSelected] = useState('');
   const { pending, error, act } = useDeviceAction();
@@ -466,7 +467,9 @@ function EasyConPanel() {
           )}
         </div>
         {easycon.busyBy && <div className="callout" role="status">{easycon.busyBy === 'editor' ? '脚本页的脚本正在运行' : easycon.busyBy === 'hunt' ? '定点任务的脚本正在运行' : '任务脚本正在运行'}</div>}
-        {isTauri && connected && <p>启用虚拟手柄后，在其他软件中按下映射键亦会操控手柄。单击浮窗可转入待机，按 Esc 则关闭。</p>}
+        {isTauri && connected && <p>{occupied
+          ? '现在打开的虚拟手柄只显示正在发出的按键，不接管键盘。按 Esc 只关闭浮窗，不会停止运行。'
+          : '启用虚拟手柄后，在其他软件中按下映射键亦会操控手柄。单击浮窗可转入待机，按 Esc 则关闭。'}</p>}
       </div>
       <div className="menu">
         <button disabled={!connected} onClick={() => { setUi({ popover: null }); toggleVirtualPad(); }}><I.pad s={18} />{pad ? '关闭虚拟手柄' : '打开虚拟手柄'}{!isTauri && <small>Esc 切换</small>}</button>
@@ -633,17 +636,14 @@ export function UpdateResult({ result }: { result: UpdateCheck }) {
     <h3>{result.hasUpdate ? <>新版本 <b className="num">{result.latest}</b></> : <>已是最新版本 <b className="num">{result.current}</b></>}</h3>
     {result.hasUpdate && <p className="dim">当前版本 {result.current}。请前往发行页下载，程序不会自动下载或安装。</p>}
     {result.notes && <pre>{result.notes}</pre>}
-    {result.site === 'gitee' && <div className="callout" role="status">暂时查不到 GitHub，以上结果来自 Gitee 镜像。镜像可能更新较晚，完整安装包只在 GitHub 提供。</div>}
   </>;
 }
 
-const SITE_LABEL: Record<ReleaseSite, string> = { github: 'GitHub', gitee: 'Gitee' };
+const SITE_LABEL: Record<ReleaseSite, string> = { github: 'GitHub' };
 
-/** 检查后可以打开的发行页。GitHub 查不到时玩家多半也打不开它，同时给出 Gitee。 */
+/** 检查后可以打开的发行页。查不到时也给出入口，玩家可以自己打开核对。 */
 export function releaseSites(result: UpdateCheck | null): ReleaseSite[] {
-  if (result?.error) return ['github', 'gitee'];
-  if (!result?.hasUpdate) return [];
-  return result.site === 'gitee' ? ['gitee', 'github'] : ['github'];
+  return result?.error || result?.hasUpdate ? ['github'] : [];
 }
 
 export function UpdateModal() {
@@ -676,7 +676,7 @@ export function UpdateModal() {
         <button className="btn" style={{ marginLeft: 'auto' }} data-testid="update-check" disabled={!!pending} onClick={check}>{pending === 'check' && <Spinner />}检查更新</button>
       </>}>
       <div className="col upd" data-tour="update">
-        {pending === 'check' && <p className="dim" role="status">正在检查版本，网络不通时最长需要约 30 秒。</p>}
+        {pending === 'check' && <p className="dim" role="status">正在检查版本，网络不通时最长需要约 15 秒。</p>}
         {result && <UpdateResult result={result} />}
         {error && <div className="callout warn" role="alert">{error}</div>}
         <label className="pop-sw"><span>启动时自动检查更新</span><input type="checkbox" className="switch" checked={autoCheck ?? false} disabled={autoCheck === null || !!pending} onChange={(event) => {
@@ -919,6 +919,7 @@ export function VirtualPad() {
   const [demoSticks, setDemoSticks] = useState<Record<'LS' | 'RS', ControllerStick>>({ LS: { x: 128, y: 128 }, RS: { x: 128, y: 128 } });
   const running = useStore((s) => s.script.status === 'running' || s.task?.status === 'running');
   const active = deviceConnected && keyboard?.enabled === true && !occupied;
+  const viewing = deviceConnected && occupied;
   const [pos, setPos] = useState(() => ({ x: Math.max(12, window.innerWidth - 132), y: Math.max(12, window.innerHeight - 132) }));
   const origin = useRef({ id: '', ...pos });
   const pressed = useRef(new Map<string, string>());
@@ -956,6 +957,10 @@ export function VirtualPad() {
   useEffect(() => {
     // Tauri 的游戏键由 Windows 宿主分发，本地窗口脚本负责拦住映射键的默认输入。
     if (isTauri) return;
+    // SPEC-LOCK：只看浮窗开着时先于弹窗和输入框收下 Esc，一次按键只关浮窗。
+    const viewingEscape = (event: KeyboardEvent) => {
+      if (controllerOccupied(getState()) && handleVirtualPadShortcut(event)) event.stopImmediatePropagation();
+    };
     const down = (event: KeyboardEvent) => {
       const state = getState();
       const { ui, framing } = state;
@@ -973,12 +978,14 @@ export function VirtualPad() {
     const up = (event: KeyboardEvent) => lift(`key-${event.code}`);
     const release = () => releaseInputs();
     const visibility = () => { if (document.hidden) release(); };
+    document.addEventListener('keydown', viewingEscape, true);
     document.addEventListener('keydown', down);
     document.addEventListener('keyup', up);
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('blur', release);
     return () => {
       release();
+      document.removeEventListener('keydown', viewingEscape, true);
       document.removeEventListener('keydown', down);
       document.removeEventListener('keyup', up);
       document.removeEventListener('visibilitychange', visibility);
@@ -1007,14 +1014,15 @@ export function VirtualPad() {
 
   return (
     <div
-      className={`vpad-floating ${active ? 'active' : 'standby'}`}
+      className={`vpad-floating ${viewing ? 'viewing' : active ? 'active' : 'standby'}`}
       style={{ left: pos.x, top: pos.y }}
       role="application"
       aria-label="虚拟手柄"
-      title="左键或 Esc 切换控制与待机；右键拖动，单击复位；中键或 Ctrl+Esc 关闭"
+      title={viewing ? '只显示流程发出的按键；右键拖动，单击复位；中键或 Esc 关闭'
+        : '左键或 Esc 切换控制与待机；右键拖动，单击复位；中键或 Ctrl+Esc 关闭'}
       {...gestures}
     >
-      <JoyConPad output={output ?? { buttons: demoPressed, sticks: demoSticks }} running={deviceConnected && running} active={active} />
+      <JoyConPad output={output ?? { buttons: demoPressed, sticks: demoSticks }} running={deviceConnected && running} active={active} viewing={viewing} />
     </div>
   );
 }

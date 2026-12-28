@@ -2,7 +2,7 @@
 
 use std::{
     collections::BTreeMap,
-    sync::Mutex,
+    sync::{Mutex, MutexGuard},
     time::{Duration, Instant},
 };
 
@@ -301,7 +301,7 @@ impl CoreGateway {
         let cancel = permit.cancel_token();
         let gateway = self.clone();
         let mut state = self.capture.0.lock().unwrap();
-        // 前一轮在发布终态前仍持有交互槽。任务开始后从该锁读到完整进度。
+        // 前一次采集归还交互槽后仍持有该锁，直到结果发布完。任务开始后从该锁读到完整进度。
         self.spawn("manual-capture", move || {
             gateway.run_capture(permit, mode, generation, seed, npc, total, test, correction)
         })?;
@@ -592,8 +592,26 @@ impl CoreGateway {
         }
         self.logs.publish(log);
         self.sync_logs();
-        state.capture = None;
         state.attempt = Some(attempt);
+        self.end_capture(permit, state, (mode, test, generation), event, accepted);
+    }
+
+    /// 采集收尾的最后一步，调用前手柄已归中、终态日志已写入。先归还交互槽，再发布结果：
+    /// 收到 `capture.lastSuccessfulSeed` 或 `capture.result` 即可再次启动，不会被误拒为 `TOOL_BUSY`。
+    /// `state` 是采集会话锁，持有到结果发布完，期间获准的下一次采集要等本次结果发完才公布进度。
+    fn end_capture(
+        &self,
+        permit: InteractivePermit,
+        mut state: MutexGuard<'_, CaptureSession>,
+        (mode, test, generation): (Mode, bool, u64),
+        event: Value,
+        accepted: Option<Accepted>,
+    ) {
+        state.capture = None;
+        // 识别框在归还槽之前清除，避免清掉随后启动的任务的识别框。
+        self.set_capture_overlay(generation, None);
+        // SPEC-LOCK / R.4：槽空出后结果才对外可见。终态日志不能移到这之后，关窗排空等到槽归还就落盘。
+        permit.complete();
         if let Some(accepted) = accepted.filter(|_| test || !matches!(mode, Mode::Correction)) {
             // SPEC-15: 试测校正写入观测末眨的真实状态；手动校正仅更新自身走表锚点。
             self.record_last_successful_seed(
@@ -606,8 +624,6 @@ impl CoreGateway {
             state.accepted = Some(accepted);
             let _ = self.start_live(&mut state);
         }
-        self.set_capture_overlay(generation, None);
-        permit.complete();
         drop(state);
         self.publish_current_overlay();
         self.sync_activity();
@@ -733,11 +749,62 @@ fn parse_seed_word(value: &str) -> Result<u64, GatewayError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::slot_order;
 
     #[test]
     fn manual_capture_timeout_extends_for_munchlax_64_blinks() {
         assert_eq!(manual_capture_timeout_ms(Mode::Seed), 600_000);
         assert_eq!(manual_capture_timeout_ms(Mode::Correction), 600_000);
         assert_eq!(manual_capture_timeout_ms(Mode::Tid), 1_200_000);
+    }
+
+    // SPEC-LOCK：求解成功的收尾依次发布最近 Seed、结果和走表，每一条送达时交互槽都已归还。
+    #[test]
+    fn every_success_event_arrives_after_the_slot_is_free() {
+        let dir = tempfile::tempdir().unwrap();
+        let gateway = slot_order::gateway(&dir);
+        let seed = SeedPair64(1, 2);
+        let accepted = Accepted {
+            generation: gateway.frames.generation(),
+            mode: Mode::Seed,
+            seed,
+            anchor: AdvAnchor {
+                state: bdsp_rng::prng::Xorshift128::new(seed).state(),
+                advances: 0,
+                measured_at_sec: 0.0,
+                mode: AdvanceMode::Player { npc: 0 },
+            },
+            measured_at: 0,
+        };
+        for (test, expected) in [
+            (true, &["capture.lastSuccessfulSeed", "capture.result"][..]),
+            (
+                false,
+                &[
+                    "capture.lastSuccessfulSeed",
+                    "capture.result",
+                    "capture.live",
+                ][..],
+            ),
+        ] {
+            let admissions = slot_order::probe(&gateway, |event| {
+                event["type"].as_str().unwrap().starts_with("capture.")
+            });
+            let permit = gateway.arbiter.interactive_tools().try_acquire().unwrap();
+            gateway.end_capture(
+                permit,
+                gateway.capture.0.lock().unwrap(),
+                (Mode::Seed, test, accepted.generation),
+                json!({"type":"capture.result","mode":"seed","ok":true}),
+                Some(accepted),
+            );
+            // 只核对收尾同步发布的事件，走表线程随后的周期刷新不计。
+            for kind in expected {
+                let (event, admission) = admissions.try_recv().unwrap();
+                assert_eq!(event["type"], *kind);
+                assert_eq!(admission, Ok(()), "{kind} 早于交互槽归还");
+            }
+        }
+        gateway.stop_capture_live();
     }
 }

@@ -155,3 +155,5 @@ cargo test -p frlg_automation
 ## 来源与许可
 
 参数与路线规则对齐 [frlg-auto-rng](https://github.com/axechaso/frlg-auto-rng)，接入历史见[接入计划](../../docs/records/FRLG_INTEGRATION_PLAN.md)。本库全部由 Rust 原生实现，不含原版 `.ecs` 脚本文本。
+
+[识图图片](resources/images/manifest.json)取自 frlg-auto-rng 0.0.3 脚本包，参考音效（`resources/audio/` 下的原版和增强版）取自本项目归档版。两者经上游作者同意，随本项目分发。

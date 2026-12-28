@@ -15,6 +15,8 @@ export interface JoyConPadProps {
   output?: ControllerOutput | null;
   running?: boolean;
   active?: boolean;
+  /** SPEC-LOCK：流程占用手柄，浮窗只显示已发出的按键。优先于 `active`。 */
+  viewing?: boolean;
   className?: string;
 }
 
@@ -35,7 +37,7 @@ const FUNCTION_BUTTONS = [
 ] as const;
 
 /** 按 EasyCon 的 100×100 逻辑像素坐标绘制后端输出。摇杆轴范围为 0..255，128 为中位。 */
-export function JoyConPad({ output, running = false, active = true, className = '' }: JoyConPadProps) {
+export function JoyConPad({ output, running = false, active = true, viewing = false, className = '' }: JoyConPadProps) {
   const [ledPhase, setLedPhase] = useState(0);
   useEffect(() => {
     if (!running) {
@@ -74,9 +76,9 @@ export function JoyConPad({ output, running = false, active = true, className = 
   };
 
   return (
-    <svg className={`joycon-pad${active ? ' active' : ' standby'}${className ? ` ${className}` : ''}`}
-      viewBox="0 0 100 100" role="img" aria-label="虚拟手柄实时状态" data-active={active}>
-      <image href={body} width={100} height={100} />
+    <svg className={`joycon-pad${viewing ? ' viewing' : active ? ' active' : ' standby'}${className ? ` ${className}` : ''}`}
+      viewBox="0 0 100 100" role="img" aria-label={viewing ? '流程正在发出的按键，只看不控制' : '虚拟手柄实时状态'} data-active={active && !viewing} data-viewing={viewing}>
+      <image className="joycon-shell" href={body} width={100} height={100} />
       <g stroke="#000">
         <g className="joycon-lights" data-running={running}>
           {[0, 1, 2, 3].map((index) => (
@@ -92,7 +94,7 @@ export function JoyConPad({ output, running = false, active = true, className = 
         ))}
       </g>
       {SHOULDERS.map(([action, idle, down]) => (
-        <image key={action} data-control={action} data-pressed={pressed.has(action)}
+        <image key={action} className="joycon-shell" data-control={action} data-pressed={pressed.has(action)}
           href={pressed.has(action) ? down : idle} width={100} height={100} />
       ))}
       <g stroke="#000">
@@ -105,6 +107,12 @@ export function JoyConPad({ output, running = false, active = true, className = 
             x={x} y={y} width={5} height={5} rx={1} fill={fill(action)} />
         ))}
       </g>
+      {viewing && (
+        <g className="joycon-viewing" aria-hidden="true">
+          <rect x={34} y={76} width={31} height={13} rx={6.5} />
+          <text x={49.5} y={86} textAnchor="middle">只看</text>
+        </g>
+      )}
     </svg>
   );
 }
