@@ -838,11 +838,18 @@ fn unsure_rounds_neither_count_nor_clear() {
         let saved = results(&device.world);
         let mut misses = 0;
         let mut ran = 0;
+        // 几轮无解之间夹着分不清的，日志和停机原因不能说成连续。
+        let mut mixed = false;
         for (value, round) in saved.iter().zip(&rounds) {
             match round {
-                Unsure => {}
-                NoMatch => misses += 1,
-                Unique => misses = 0,
+                Unsure => mixed |= misses > 0,
+                NoMatch => {
+                    misses += 1;
+                    let word = if mixed { "累计" } else { "连续" };
+                    let text = format!("第 {} 轮反查无解，{word} {misses} 轮", ran + 1);
+                    assert_eq!(said(&device, &text), 1, "{rounds:?} {text}");
+                }
+                Unique => (misses, mixed) = (0, false),
             }
             assert_eq!(value["consecutiveMisses"], misses, "{rounds:?} 第 {ran} 轮");
             assert_eq!(value.get("inconclusive").is_some(), *round == Unsure);
@@ -852,7 +859,11 @@ fn unsure_rounds_neither_count_nor_clear() {
         if misses == 3 {
             stopped += 1;
             assert!(
-                result.unwrap_err().contains("连续三轮反查无解"),
+                result.unwrap_err().contains(if mixed {
+                    "累计三轮反查无解，中间夹着分不清的轮次"
+                } else {
+                    "连续三轮反查无解"
+                }),
                 "{rounds:?}"
             );
             assert_eq!(presses(&device.world).last().unwrap().1, "RIGHT");

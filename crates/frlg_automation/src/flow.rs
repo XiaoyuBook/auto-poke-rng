@@ -194,6 +194,8 @@ pub struct Flow<'a> {
     locator: Locator,
     /// 上次定出唯一个体以来，御三家有几轮分不清。
     undecided: usize,
+    /// 正在连计的几轮无解之间，有没有夹着御三家分不清的轮次。只影响措辞，不影响计数。
+    interleaved: bool,
     /// 正在读取核对 Seed 用的野生时，它所属的遭遇。平时为 `None`，读的是路线的目标。
     witness: Option<&'static Target>,
 }
@@ -215,6 +217,7 @@ impl<'a> Flow<'a> {
             menu_spent: Duration::ZERO,
             locator: Locator::default(),
             undecided: 0,
+            interleaved: false,
             witness: None,
         }
     }
@@ -442,12 +445,22 @@ impl Flow<'_> {
         let status = if starter && lack == Some(Lack::Ambiguous) {
             // SPEC-FRLG / #26 第 4 条：御三家头几轮分不清是正常的，不计入连续失败，也不清零。
             self.undecided += 1;
+            self.interleaved |= !self.streak.is_empty();
             check_undecided(self.undecided)
         } else {
             if lack.is_none() {
                 self.undecided = 0;
+                self.interleaved = false;
             }
-            job.mode.tally(lack, &mut self.streak)
+            let status = job.mode.tally(lack, &mut self.streak);
+            // 计数规则不变，但几轮无解并不相邻，不能说成连续。
+            status.map_err(|reason| {
+                if self.interleaved {
+                    "累计三轮反查无解，中间夹着分不清的轮次，请核对能力值、画面和搜索范围".into()
+                } else {
+                    reason
+                }
+            })
         };
         let mut candidates = Vec::new();
         for hit in &hits {
@@ -519,9 +532,10 @@ impl Flow<'_> {
             // 夹着其他原因时，连续的轮数不能说成都是无解。
             let mixed = self.streak.iter().any(|one| *one != Lack::NoMatch);
             self.say(format!(
-                "第 {} 轮{}，连续 {} 轮{}",
+                "第 {} 轮{}，{} {} 轮{}",
                 self.round,
                 lack.name(),
+                if self.interleaved { "累计" } else { "连续" },
                 self.streak.len(),
                 if mixed { "没有唯一个体" } else { "" }
             ));
