@@ -1322,6 +1322,29 @@ fn inconclusive_rounds_run_through_the_gateway() {
     assert_eq!(shots.count(), 2);
 }
 
+// Issue #86：喂糖后才没读出来的一轮也停在信息页，此时结果里的六项仍是捕获时的读数。
+#[test]
+fn a_replay_after_an_unread_candy_starts_from_the_info_page() {
+    use super::sim::game;
+    let dir = tempfile::tempdir().unwrap();
+    let mut case = game::candy_case();
+    case.mode = "连续校准";
+    let mon = &mut case.setup.encounters[0];
+    let mut grown = mon.grown.to_vec();
+    grown[0].stats = game::UNREADABLE;
+    mon.grown = Vec::leak(grown);
+    play_until(dir.path(), case, Interrupt::Stop(4_000_000));
+    let read = |name: &str| -> Value {
+        serde_json::from_slice(&fs::read(dir.path().join(name)).unwrap()).unwrap()
+    };
+    let first = read("result.json");
+    assert_eq!(first["inconclusive"], "能力没读出来");
+    assert!(first["stats"].is_array());
+    let keys = serde_json::from_value(read("rounds/2/keys-2.json")).unwrap();
+    let text = super::export_script::script(&keys, "1").unwrap();
+    assert!(text.contains("上一轮结束时的信息页"), "{text}");
+}
+
 // Issue #40：战斗类定点经过真实网关时，触发前后的对话、抓获后的剧情和结果文件都照常。
 #[test]
 fn stationary_targets_run_through_the_gateway() {

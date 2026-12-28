@@ -231,12 +231,13 @@ impl KeyLog {
             version: VERSION,
             round,
             retried: again,
+            // 喂过糖时 `stats` 仍是捕获时的读数，不能据它是否为空判断。
             from_info: !again
                 && active
                     .now
                     .result
                     .as_ref()
-                    .is_some_and(|result| result["stats"].is_null()),
+                    .is_some_and(|result| result["inconclusive"] == "能力没读出来"),
             plan: active.now.plan.clone(),
             ..RoundKeys::default()
         };
