@@ -291,6 +291,8 @@ pub(super) fn stats() -> Option<Option<[u16; 6]>> {
 pub(super) struct Pad {
     /// 接下来失败的归中次数。
     pub(super) failing: u32,
+    /// 从该毫秒起伊机控已断开，归中写不出去。
+    pub(super) gone: Option<u64>,
 }
 
 impl GamepadSink for Pad {
@@ -312,8 +314,10 @@ impl GamepadSink for Pad {
             sim.world.neutral();
             sim.settle();
         });
-        if self.failing > 0 {
-            self.failing -= 1;
+        let now = with(|sim| sim.world.now).unwrap_or_default();
+        let gone = self.gone.is_some_and(|at| now >= at);
+        if gone || self.failing > 0 {
+            self.failing = self.failing.saturating_sub(1);
             return Err(AdapterError {
                 code: "SERIAL".into(),
                 message: "串口已断开".into(),

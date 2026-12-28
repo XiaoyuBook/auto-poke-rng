@@ -19,6 +19,27 @@ use std::{cell::Cell, collections::VecDeque, time::Duration};
 
 pub const STOPPED: &str = "玩家已停止";
 
+/// 途中的故障。玩家停止用 [`World::stop_at`]。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// 运行被取消，例如关窗。
+    Cancelled,
+    /// 伊机控断开：不能再发键，归中也写不出去。
+    Unplugged,
+    /// 采集断流。
+    VideoLost,
+}
+
+impl Fault {
+    fn reason(self) -> &'static str {
+        match self {
+            Self::Cancelled => STOPPED,
+            Self::Unplugged => "伊机控连接已变化",
+            Self::VideoLost => "视频已断开或换源",
+        }
+    }
+}
+
 /// 首轮之后画面开始变化的时刻。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Moment {
@@ -45,6 +66,10 @@ pub struct Virtual {
     pub stuck: bool,
     /// 从该毫秒起归中失败。
     pub stuck_from: Option<u64>,
+    /// 从该毫秒起的故障。
+    pub fault: Option<(u64, Fault)>,
+    /// 该名称的截图或结果文件存不下来。
+    pub unsaved: Option<&'static str>,
     /// 依次替换开场版权页的观察结论，用完后按画面判断。
     pub copyright: VecDeque<bool>,
     /// 每轮结果写完时换成的画面。
@@ -117,6 +142,8 @@ impl Virtual {
             lacks: None,
             stuck: false,
             stuck_from: None,
+            fault: None,
+            unsaved: None,
             copyright: VecDeque::new(),
             after_store: None,
             stats_after_store: None,
@@ -248,9 +275,18 @@ impl Virtual {
         if self.world.stopped() || self.checks_left.get() == Some(0) {
             return Err(STOPPED.into());
         }
+        if let Some(fault) = self.failed() {
+            return Err(fault.reason().into());
+        }
         self.checks_left
             .set(self.checks_left.get().map(|left| left - 1));
         Ok(())
+    }
+
+    // 已经发生的故障。
+    fn failed(&self) -> Option<Fault> {
+        let (at, fault) = self.fault?;
+        (self.world.now >= at).then_some(fault)
     }
 
     // 写出后才报错：这一键可能已经生效。
@@ -271,7 +307,10 @@ impl Virtual {
     fn release(&mut self) -> Result<(), String> {
         self.world.neutral();
         self.written()?;
-        if self.stuck || self.stuck_from.is_some_and(|at| self.world.now >= at) {
+        if self.stuck
+            || self.stuck_from.is_some_and(|at| self.world.now >= at)
+            || self.failed() == Some(Fault::Unplugged)
+        {
             return Err("归中失败：串口已断开".into());
         }
         Ok(())
@@ -316,7 +355,9 @@ impl Port for Virtual {
 
     fn wait_until(&mut self, at: Duration) -> Result<(), String> {
         self.guard()?;
-        self.world.advance(millis(at));
+        // 故障与停止一样当场打断等待。
+        let until = self.fault.map_or(u64::MAX, |(at, _)| at);
+        self.world.advance(millis(at).min(until));
         self.guard()
     }
 
@@ -614,6 +655,9 @@ impl Port for Virtual {
     }
 
     fn save_frame(&mut self, name: &str) -> Result<(), String> {
+        if self.unsaved == Some(name) {
+            return Err("磁盘已满".into());
+        }
         self.world.note(format!("截图 {name}"));
         self.world.spend(self.save_ms);
         Ok(())
@@ -625,6 +669,9 @@ impl Port for Virtual {
         } else {
             "result.json"
         };
+        if self.unsaved == Some(file) {
+            return Err("磁盘已满".into());
+        }
         self.world.note(format!("结果 {file} {result}"));
         self.stored = true;
         if let Some(scene) = self.after_store {

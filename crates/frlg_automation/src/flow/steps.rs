@@ -150,6 +150,18 @@ impl Flow<'_> {
         budget_ms: u64,
         read: impl Fn(&dyn Port) -> Result<Option<T>, String>,
     ) -> Result<Option<(T, u64)>, String> {
+        self.observe_judging(name, budget_ms, |_| false, read)
+    }
+
+    // 同 `observe`，`shiny` 说明哪种识别结果是闪光。
+    // SPEC-FRLG：截图在认定之后才存。认定的是闪光时，存不下来只警告，不能丢掉这个结论。
+    fn observe_judging<T: Eq + Copy>(
+        &mut self,
+        name: &str,
+        budget_ms: u64,
+        shiny: impl Fn(&T) -> bool,
+        read: impl Fn(&dyn Port) -> Result<Option<T>, String>,
+    ) -> Result<Option<(T, u64)>, String> {
         let deadline = self.port.now() + ms(budget_ms);
         let mut frame = self.port.floor()?;
         let mut previous = None;
@@ -173,12 +185,21 @@ impl Flow<'_> {
             if current != previous {
                 since = frame.captured_ms;
                 previous = current;
-            } else if current.is_some() && frame.captured_ms - since >= 100 {
+            } else if let Some(value) = current
+                && frame.captured_ms - since >= 100
+            {
                 // SPEC-FRLG：反查时已经离开读数步骤，保留授权本轮反查的原帧。
-                if !name.is_empty() && (self.job.debug || name.starts_with("stats")) {
-                    self.port.save_frame(name)?;
+                if !name.is_empty()
+                    && (self.job.debug || name.starts_with("stats"))
+                    && let Err(reason) = self.port.save_frame(name)
+                {
+                    if !shiny(&value) {
+                        return Err(reason);
+                    }
+                    self.port
+                        .log(Event::Warning(&format!("截图没有保存，{reason}")));
                 }
-                return Ok(current.map(|value| (value, since)));
+                return Ok(Some((value, since)));
             }
         }
     }
@@ -604,7 +625,12 @@ impl Flow<'_> {
         Ok(None)
     }
 
-    pub(super) fn shiny(&mut self, where_seen: &str) -> Result<(), String> {
+    /// 写下判出闪光的结论，再按路线和选项按住截图键录像。
+    ///
+    /// SPEC-FRLG：结论先于之后的一切步骤落定，因此不返回错误。截图键没按完（停止、断开、断流、写失败）
+    /// 只追加说明，按键照常归中。调用方随后只能结束任务，不得再按游戏键，也不得重开。
+    pub fn shiny(&mut self, where_seen: &str) {
+        self.found_shiny = true;
         self.port.log(Event::Shiny(&format!(
             "原生校准在{where_seen}检测到闪光，保留现场"
         )));
@@ -617,7 +643,11 @@ impl Flow<'_> {
             | Kind::Egg
                 if self.job.record =>
             {
-                self.hold(Key::Capture, Hold::Pulse(1500))?
+                if let Err(reason) = self.hold(Key::Capture, Hold::Pulse(1500)) {
+                    self.port.log(Event::Warning(&format!(
+                        "自动录像没有完成，请自行保存，{reason}"
+                    )));
+                }
             }
             Kind::Battle
             | Kind::Fishing
@@ -627,7 +657,6 @@ impl Flow<'_> {
             | Kind::Egg => {}
             Kind::Gift { .. } | Kind::Starter => self.keep_gift(),
         }
-        Ok(())
     }
 
     // 在后台听到 `until` 为止。没有选声音来源，或这场战斗不听声音时返回 false。
@@ -693,10 +722,10 @@ impl Flow<'_> {
     }
 
     // 声音判出闪光：先写下结论，再等分数。
-    fn keep_heard(&mut self) -> Result<Fight, String> {
-        self.shiny("战斗声音中")?;
+    fn keep_heard(&mut self) -> Fight {
+        self.shiny("战斗声音中");
         self.finish_sound();
-        Ok(Fight::Shiny)
+        Fight::Shiny
     }
 
     /// 从触发或遇到对方起，认名字、判闪、出场并投球，直到可以打开菜单。
@@ -720,13 +749,17 @@ impl Flow<'_> {
             self.tap(key, 0)?;
             closed = self.port.now();
         }
-        let Some((battle, named_ms)) =
-            self.observe("battle", script.named_ms + 10000, |port| port.battle())?
+        let Some((battle, named_ms)) = self.observe_judging(
+            "battle",
+            script.named_ms + 10000,
+            |battle| matches!(battle, Battle::Shiny(_)),
+            |port| port.battle(),
+        )?
         else {
             // SPEC-FRLG：认不出名字就没有监听的终点，把到此刻为止的声音判完。听到仍按出闪停机。
             let now = self.port.now();
             if self.listen(now) && self.hear(None)? {
-                return self.keep_heard();
+                return Ok(self.keep_heard());
             }
             return Err("未能同时确认野生名称和精灵图，请检查当前画面".into());
         };
@@ -758,7 +791,7 @@ impl Flow<'_> {
         });
         let id = match battle {
             Battle::Shiny(id) => {
-                self.shiny(&format!("{} 精灵图", data::species_name(id)))?;
+                self.shiny(&format!("{} 精灵图", data::species_name(id)));
                 // 附录 B.6：画面先判出闪光时也把声音听完，留下分数供复核阈值。
                 if listening {
                     self.finish_sound();
@@ -776,7 +809,7 @@ impl Flow<'_> {
         if roams && id != self.job.plan.target_species {
             // SPEC-FRLG：反正要停在这里，先把声音听完。它出闪时按出闪停机，说明才不会写错。
             if listening && self.hear(None)? {
-                return self.keep_heard();
+                return Ok(self.keep_heard());
             }
             return Err(format!(
                 "遇到的是{}，不是游走目标，已保留当前战斗",
@@ -789,7 +822,7 @@ impl Flow<'_> {
         // AUT.1：等到出场时刻，途中只看已有的结论，不等打分，也不写分数。音效在监听结束前约 1 秒就放完，
         // 正常情况下出场之前已经听到。还没有结论就照常按键，最迟在投球之前补判。
         if listening && self.heard_before(send_out)? {
-            return self.keep_heard();
+            return Ok(self.keep_heard());
         }
         // SPEC-FRLG：听完才出场，否则这一键会切断闪光音效。不早于原来的固定等待。
         // 时差判断靠出场键撞上出闪动画，推迟之后动画多半已经放完。所以到了原来的时刻，录音已经
@@ -797,7 +830,7 @@ impl Flow<'_> {
         if listening && !self.port.sound_lost() {
             send_out = send_out.max(heard_by);
             if self.heard_before(send_out)? {
-                return self.keep_heard();
+                return Ok(self.keep_heard());
             }
         }
         let postponed = send_out > planned;
@@ -807,7 +840,7 @@ impl Flow<'_> {
         let settled = self.port.now() + ms(after);
         // AUT.1：等结论和写日志都占用出场后的固定等待，不推迟之后的步骤。
         if listening && self.hear(Some(settled))? {
-            return self.keep_heard();
+            return Ok(self.keep_heard());
         }
         self.port.wait_until(settled)?;
         // SPEC-FRLG（#26 第 3 条）：时差是没有声音结论时的兜底。只有本轮听清且没听到才不用它，
@@ -826,8 +859,9 @@ impl Flow<'_> {
             Over,
         }
         let ready_deadline = self.port.now() + ms(15000);
-        let ready = self
-            .see("ready", 15000, |port| {
+        let late = |turn: &Turn| *turn == Turn::Late;
+        let (ready, _) = self
+            .observe_judging("ready", 15000, late, |port| {
                 if port.score("抓捕就绪")? > 95 {
                     return Ok(Some(Turn::Ready));
                 }
@@ -854,7 +888,7 @@ impl Flow<'_> {
             })?;
         if ready == Turn::Late {
             self.port.log(Event::Lag(Some(Lag::Shiny)));
-            self.shiny("战斗时差")?;
+            self.shiny("战斗时差");
             if listening {
                 self.finish_sound();
             }
@@ -862,7 +896,7 @@ impl Flow<'_> {
         }
         // 投球或继续寻找之前必须已经有声音的结论。打分慢到这里还没完成时才会等待。
         if listening && self.sound.is_none() && self.hear(None)? {
-            return self.keep_heard();
+            return Ok(self.keep_heard());
         }
         if ready == Turn::Fled {
             return Ok(Fight::Fled);
@@ -1011,8 +1045,8 @@ impl Flow<'_> {
         let route = self.job.plan.route();
         // 核对 Seed 时读的是野生，等级按它自己的遭遇表核对。
         let target = self.witness.unwrap_or(&route.target);
-        let header = self
-            .see(&page("summary"), 6500, |port| {
+        let (header, _) = self
+            .observe_judging(&page("summary"), 6500, Option::is_none, |port| {
                 let Some(header) = port.header(species[0])? else {
                     return Ok(None);
                 };
@@ -1037,7 +1071,7 @@ impl Flow<'_> {
                 }
             })?;
         let Some(header) = header else {
-            self.shiny("能力页")?;
+            self.shiny("能力页");
             return Ok(Page::Shiny);
         };
         self.say(format!(
@@ -1116,7 +1150,7 @@ impl Flow<'_> {
                     })?
                     .ok_or(UNCONFIRMED)?;
                 if marked {
-                    self.shiny("能力页")?;
+                    self.shiny("能力页");
                 }
                 Ok(!marked)
             }

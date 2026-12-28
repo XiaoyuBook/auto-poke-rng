@@ -25,8 +25,6 @@ struct Draft {
     /// Unix epoch 毫秒。
     started_at: u64,
     candidates: u32,
-    /// 判出闪光的说明。
-    shiny: Option<String>,
     /// 本轮结果能否说明为什么重开。没有结果时缺省。
     verdict: Option<String>,
     body: FrlgRound,
@@ -57,7 +55,6 @@ impl Draft {
             round,
             started_at: crate::wall_ms(),
             candidates: 0,
-            shiny: None,
             verdict: None,
             body,
         }
@@ -152,7 +149,6 @@ impl Rounds {
     fn listen(&self, event: Event<'_>) {
         let now = &mut self.active.borrow_mut().now;
         match event {
-            Event::Shiny(text) => now.shiny = Some(text.to_owned()),
             Event::Sound(result) => {
                 now.body.sound = Some(match result.outcome {
                     SoundOutcome::Heard => FrlgSound::Heard,
@@ -172,6 +168,7 @@ impl Rounds {
                 });
             }
             Event::State(_)
+            | Event::Shiny(_)
             | Event::Warning(_)
             | Event::Seen { .. }
             | Event::Timing(_)
@@ -281,15 +278,14 @@ impl RunGate<'_> {
             let mut active = rounds.active.borrow_mut();
             active.previous.take().unwrap_or_else(|| active.now.clone())
         };
-        // SPEC-FRLG：判出闪光就是最后的结论，之后的停止或故障只补充说明，不改写结论。
-        let (outcome, detail) = match (&draft.shiny, end) {
-            (Some(shiny), End::Failed) => (RoundOutcome::Shiny, format!("{shiny}；{ended}")),
-            (Some(shiny), _) => (RoundOutcome::Shiny, shiny.clone()),
-            (None, End::Completed) => (RoundOutcome::Stopped, ended.to_owned()),
-            (None, End::Failed) => (RoundOutcome::Failed, ended.to_owned()),
-            (None, End::Stopped) => (RoundOutcome::UserStopped, ended.to_owned()),
+        // SPEC-FRLG / R.3：是否出闪只取运行的结论，与通知一致。之后的停止或故障已由收尾追加在 `ended` 里，不改写结论。
+        let outcome = match end {
+            _ if self.outcome.shiny.get() => RoundOutcome::Shiny,
+            End::Completed => RoundOutcome::Stopped,
+            End::Failed => RoundOutcome::Failed,
+            End::Stopped => RoundOutcome::UserStopped,
         };
-        write(gateway, rounds.summary(draft, outcome, detail));
+        write(gateway, rounds.summary(draft, outcome, ended.to_owned()));
     }
 }
 
