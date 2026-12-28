@@ -8,7 +8,10 @@ use super::{
 };
 use crate::{
     candy::{CandyBranches, InvalidReason, StepOutcome},
-    flow::{Event, Fight, Flow, Key, Obtained, Tracker, invalid, steps::ms},
+    flow::{
+        Event, Fight, Flow, Key, Obtained, Tracker, invalid,
+        steps::{Page, ms},
+    },
     grass::{Capture, Timing},
     scan::Candidate,
 };
@@ -160,7 +163,8 @@ impl Flow<'_> {
     ) -> Result<Seed, String> {
         self.say("正在读取野生，核对本轮的 Seed");
         self.select_menu(1, 1)?;
-        let Some(read) = self.read_page(&[id], None)? else {
+        // 读野生时能力没读出来由 `read_page` 报错停机，这里只会是读到或出闪。
+        let Page::Read(read) = self.read_page(&[id], None)? else {
             return Ok(Seed::Kept);
         };
         let plan = &self.job.plan;
@@ -260,7 +264,9 @@ impl Flow<'_> {
                 session.mark_no_candy();
                 continue;
             };
-            let Some(page) = self.read_page(&session.species(evolving), Some(count))? else {
+            let suffix = format!("candy{count}");
+            let species = session.species(evolving);
+            let Page::Read(page) = self.read_page(&species, Some(&suffix))? else {
                 return Ok(None);
             };
             if (page.nature, page.gender) != (read.nature, read.gender) {

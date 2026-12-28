@@ -2,7 +2,7 @@
 use super::grass::{NO_PAGES, use_version};
 use super::{Random, case, device, fixture, presses, results, unstable};
 use crate::device::{STOPPED, Virtual, run_job};
-use crate::game::{Case, Encounter, Ending, Game, Grown, Talk};
+use crate::game::{Case, Encounter, Ending, Game, Grown, Talk, UNREADABLE};
 use frlg_automation::{
     flow::{Job, Key, Kind, Need, ROUTES, Route, Target},
     grass::Plan,
@@ -646,6 +646,76 @@ fn another_party_member_is_never_used() {
             }
         }
     }
+}
+
+// #86：领取没有战斗画面能正面认出普通。能力没读出来时无法排除闪光，连续校准也停机，不重开。
+// 出闪标志认不出的真实闪光、喂糖后才读不出来的都在内。
+#[test]
+fn a_gift_with_unread_stats_is_never_abandoned() {
+    for index in 0..TARGETS.len() {
+        for fed in [false, true] {
+            let (mut case, _) = scene(index, false);
+            (case.mode, case.setup.candies) = ("连续校准", 99);
+            let mon = &mut case.setup.encounters[0];
+            if fed {
+                let mut levels = mon.grown.to_vec();
+                levels[0].stats = UNREADABLE;
+                mon.grown = Vec::leak(levels);
+            } else {
+                mon.stats = UNREADABLE;
+            }
+            let (result, device) = play(case, index, |_| {});
+            let trace = &device.world.trace;
+            // 不用喂糖就唯一的目标走不到第二种情形。
+            if fed && !trace.iter().any(|(_, text)| text.contains("神奇糖果")) {
+                continue;
+            }
+            let error = result.unwrap_err();
+            assert!(error.contains("六项能力未能完整识别"), "{index}：{error}");
+            assert!(!trace.iter().any(|(_, text)| text.contains("原生第 2 轮")));
+            assert_eq!(presses(&device.world).last().unwrap().1, "RIGHT");
+        }
+    }
+}
+
+// 队伍满时领到的送进电脑，末位恰好是同等级的别的宝可梦：等级核对拦不住，靠六项能力不合物种发现。
+// 领到的那只没有看过，不能当作能力没读出来而重开。
+#[test]
+fn a_party_member_of_the_same_level_is_never_used() {
+    let mut tried = 0;
+    for (index, &(species, _, level, ..)) in TARGETS.iter().enumerate() {
+        for other in (1..=251).step_by(7).filter(|&id| id != species) {
+            let (mut case, _) = scene(index, false);
+            case.mode = "连续校准";
+            let version = game(index);
+            let last = Encounter {
+                species: other,
+                stats: grown(version, other, 0, [15; 6], level),
+                level,
+                nature: 0,
+                ..case.setup.encounters[0]
+            };
+            // 能力恰好也落在目标物种的取值范围内时分辨不出，准备要求里已提醒。
+            let fits = (0..6).all(|i| {
+                (0..32).any(|iv| grown(version, species, 0, [iv; 6], level)[i] == last.stats[i])
+            });
+            if fits {
+                continue;
+            }
+            tried += 1;
+            let talk = case.setup.talk.as_mut().unwrap();
+            (talk.last, talk.refused) = (last, true);
+            let (result, device) = play(case, index, |_| {});
+            let error = result.unwrap_err();
+            assert!(
+                error.contains("六项能力未能完整识别"),
+                "{species} {other}：{error}"
+            );
+            assert!(results(&device.world).is_empty());
+            assert_eq!(presses(&device.world).last().unwrap().1, "RIGHT");
+        }
+    }
+    assert!(tried > 200, "{tried}");
 }
 
 // 没有学到地图参照也能领取：看电视退出用固定等待，领取后本来就由菜单确认。

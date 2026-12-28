@@ -1,8 +1,9 @@
 //! Issue #34：声音判闪接入流程。声音按时间表给出，结论比声音晚 `sound_lag` 毫秒。
 //! 没有选声音来源时与基线逐毫秒相同，由其余用例核对，这里都选了声音来源。
+use super::candy::{Lookalikes, plain};
 use super::{Random, case, gift, grass, presses, results, roaming, rods, stationary, surf};
 use crate::device::{self, STOPPED, Virtual, run, run_job};
-use crate::game::{Case, Ending, Scene, Sound, World, egg_case};
+use crate::game::{Case, Ending, Scene, Sound, UNREADABLE, World, egg_case};
 use frlg_automation::flow::{Job, Kind, Listening, Mode, Port, ROUTES};
 use std::time::Duration;
 
@@ -316,6 +317,67 @@ fn the_timing_check_backs_up_a_missing_verdict() {
             assert_eq!(kept(&device.world, "战斗声音中"), 1, "{context}");
             assert_eq!(kept(&device.world, "战斗时差"), 0, "{context}");
             assert_eq!(pressed(&device.world), 0, "{context}");
+        }
+    }
+}
+
+// SPEC-FRLG：分不清或能力没读出来的一轮会重开，丢掉这只宝可梦。声音、时差的停机规则在这样的一轮里
+// 同样成立：听到、或没有声音结论而出场键被推迟，都在投球前停机，不写结果也不按 HOME。
+#[test]
+fn inconclusive_rounds_never_restart_past_a_shiny_verdict() {
+    let mut unread = case("single");
+    unread.setup.encounters[0].stats = UNREADABLE;
+    let mut bag = Lookalikes::golbat().play(0, plain);
+    bag.setup.candies = 0;
+    for (lack, mut case) in [("能力没读出来", unread), ("分不清是哪一只", bag)] {
+        (case.mode, case.debug) = ("单轮", false);
+        // 首轮的监听窗口与模式无关，用单轮取得。
+        let (_, first) = play(&case, &device::job(&case), 60, |_| {});
+        let window = first.window.unwrap();
+        case.mode = "连续校准";
+        let last = crate::game::Encounter {
+            ending: Ending::SpriteShiny,
+            ..case.setup.encounters[0]
+        };
+        case.setup.encounters.push(last);
+        let job = device::job(&case);
+        let lost = (window.0, window.1, Sound::Lost);
+        let heard = chime(window, STARTS);
+        // 声音来源、声音时间表、停在哪里。空表示首轮照常重开，第二轮精灵图出闪才停。
+        for (ending, lag, sounds, place, result) in [
+            (Ending::Caught, None, vec![], "", None),
+            (Ending::Caught, Some(60), vec![], "", Some("notHeard")),
+            (Ending::Caught, Some(60), vec![lost], "", Some("unclear")),
+            (Ending::Caught, Some(60), vec![heard], "战斗声音中", None),
+            (Ending::Delayed, None, vec![], "战斗时差", None),
+            (Ending::Delayed, Some(60), vec![lost], "战斗时差", None),
+            (Ending::Delayed, Some(60), vec![heard], "战斗声音中", None),
+        ] {
+            case.setup.encounters[0].ending = ending;
+            let context = format!("{lack} {ending:?} {lag:?} {sounds:?}");
+            let (end, device) = play(&case, &job, 0, |device| {
+                device.sound_lag = lag;
+                device.world.sounds = sounds;
+            });
+            assert_eq!(end, Ok(()), "{context}");
+            let stored = results(&device.world);
+            let restarted = presses(&device.world)
+                .iter()
+                .any(|row| row.0 > window.0 && row.1 == "HOME");
+            if place.is_empty() {
+                assert!(restarted, "{context}");
+                assert_eq!(stored.len(), 1, "{context}");
+                assert_eq!(stored[0]["inconclusive"], lack, "{context}");
+                let sound = stored[0].get("sound").map(|sound| &sound["result"]);
+                assert_eq!(sound.and_then(|v| v.as_str()), result, "{context}");
+                let sprite = device.world.trace.iter();
+                let sprite = sprite.filter(|(_, text)| text.contains("精灵图检测到闪光"));
+                assert_eq!(sprite.count(), 1, "{context}");
+            } else {
+                assert!(!restarted, "{context}");
+                assert!(stored.is_empty(), "{context}");
+                assert_eq!(kept(&device.world, place), 1, "{context}");
+            }
         }
     }
 }
