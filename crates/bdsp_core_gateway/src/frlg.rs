@@ -1560,7 +1560,14 @@ mod tests {
     impl Drop for Stage {
         fn drop(&mut self) {
             // 探针持有网关，先解除再排空，避免循环引用。
-            *self.rig.gateway.frlg.check_probe.lock().unwrap() = None;
+            // 探针内断言失败会让锁中毒，这里仍要解除，不能在展开时再次 panic 中止整个测试进程。
+            *self
+                .rig
+                .gateway
+                .frlg
+                .check_probe
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         }
     }
 

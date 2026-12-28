@@ -432,6 +432,8 @@ fn view_only_pad_at_every_check_leaves_the_run_unchanged() {
         let keys = stage.keys.clone();
         let mut generation = 0;
         let mut waits = None;
+        let taken = Arc::new(AtomicBool::new(false));
+        let breach = taken.clone();
         stage.play(move |gateway, moment| {
             if gateway.frlg_busy() == Some("preparing") {
                 before.fetch_add(1, Ordering::AcqRel);
@@ -449,11 +451,12 @@ fn view_only_pad_at_every_check_leaves_the_run_unchanged() {
                 manual.set_state(ManualChannelState::Standby).unwrap();
                 gateway.gamepad_opening(generation);
                 gateway.gamepad_opened(generation);
-                assert!(manual.set_state(ManualChannelState::Enabled).is_err());
-                assert_eq!(
-                    gateway.controller.output().manual_state,
-                    ManualChannelState::Standby
-                );
+                // 复核在流程线程上执行，这里只记下结果，回到测试线程再断言。
+                if manual.set_state(ManualChannelState::Enabled).is_ok()
+                    || gateway.controller.output().manual_state != ManualChannelState::Standby
+                {
+                    breach.store(true, Ordering::Release);
+                }
                 manual.set_state(ManualChannelState::Closed).unwrap();
                 gateway.gamepad_closed(generation);
             }
@@ -465,6 +468,7 @@ fn view_only_pad_at_every_check_leaves_the_run_unchanged() {
         let state = wait_by_progress(&stage);
         assert_eq!(state["status"], "idle", "{state}");
         assert!(preparing.load(Ordering::Acquire) > 0 && held.load(Ordering::Acquire) > 0);
+        assert!(!taken.load(Ordering::Acquire), "运行期间恢复了手动控制");
         assert_released(&stage.rig, "浮窗开关之后");
         let reports = serial.reports().split_off(first);
         let times = times.lock().unwrap().clone();

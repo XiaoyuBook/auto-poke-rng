@@ -274,6 +274,8 @@ fn run_with_pad(pad: Pad, stop: bool) -> Trace {
     let run = thread::scope(|scope| {
         let core = &replay.core;
         let start = scope.spawn(|| core.request("hunt.start", json!({"config": config})));
+        // 发送端归这一段所有：断言失败时随之丢弃，启动线程得以结束，用例失败而不是卡住。
+        let resume = resume;
         at_takeover.recv_timeout(replay::WAIT).unwrap();
         visit("准备");
         resume.send(()).unwrap();
