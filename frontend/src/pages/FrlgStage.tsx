@@ -110,8 +110,8 @@ function PlanLines({ run, natureZh }: { run: FrlgRunInfo | null; natureZh: Recor
   const t = run?.target?.pid ? run.target : undefined;
   return (
     <div className="fs-frozen num" data-tour="run-locked">
-      {run ? <p>Seed {run.seed}，第 {fmtInt(run.advances)} 帧</p> : <p>本次运行并非由此页启动，故无方案信息。</p>}
-      {run?.unverified && <p className="no" data-testid="frlg-run-unverified">未经实机验证</p>}
+      {/* 标记与 Seed 同一行：另起一行会在最小窗口里把停止按钮挤出去。 */}
+      {run ? <p>Seed {run.seed}，第 {fmtInt(run.advances)} 帧{run.unverified && <span className="no" data-testid="frlg-run-unverified">，未经实机验证</span>}</p> : <p>本次运行并非由此页启动，故无方案信息。</p>}
       {t && <p><span className={t.shiny === 'None' ? undefined : 'gold'}>{SHINY_RESULT_LABEL[t.shiny] ?? t.shiny}</span>、{natureZh[t.nature] ?? t.nature}，{ivList(t.ivs).join(' ')}</p>}
     </div>
   );

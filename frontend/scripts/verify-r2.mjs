@@ -801,6 +801,24 @@ await Promise.all([[1440, 900], [1150, 700], [1100, 720], [1000, 620], [900, 600
   await ctx.close();
 }));
 
+// ═══════════ 火叶：未经实机验证的标记在配置页和运行页都看得到，也不把按钮挤出窗口 ═══════════
+await Promise.all([[1920, 1080], [1150, 900], [854, 480]].map(async ([w, h]) => {
+  const { ctx, p } = await open(w, h);
+  await p.evaluate(async () => {
+    const { saves } = structuredClone(await window.__backend.request('frlg.settings', {}));
+    saves.saves[0].game = 'lg_nx';
+    await window.__backend.request('frlg.saveSettings', { settings: { saves } });
+    window.__store.setState((s) => ({ nav: { page: 'frlg', seq: Date.now() }, ui: { ...s.ui, game: 'frlg' } }));
+  });
+  const seen = async (id) => { await p.locator(`[data-testid=${id}]`).waitFor({ timeout: 10000 }); await p.waitForTimeout(700); return inView(p, `[data-testid=${id}]`); };
+  await p.locator('[data-testid=frlg-plan]').click();
+  check(`${w}×${h} 选好未验证的目标后写明标记，仍能开始`, await seen('frlg-unverified') && await inView(p, '[data-testid=frlg-run]') && await p.locator('[data-testid=frlg-run]').isEnabled());
+  await p.locator('[data-testid=frlg-run]').click();
+  check(`${w}×${h} 运行页写明标记，停止按钮不用滚动就能看到`, await seen('frlg-run-unverified') && await inView(p, '[data-testid=frlg-stop]'));
+  await shot(p, `52-frlg-unverified-${w}x${h}`);
+  await ctx.close();
+}));
+
 console.log('\nconsole errors:', errs.length ? '\n' + errs.join('\n') : 'none');
 const fails = results.filter((r) => !r.ok);
 console.log(`\n${results.length - fails.length}/${results.length} passed`);
