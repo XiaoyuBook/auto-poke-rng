@@ -3,7 +3,7 @@
 //! 站位都没有实机确认，正式入口拿不到方案，这里用 [`Plan::for_route`] 直接给出路线离线核对。
 use super::{
     Random, device, fixture,
-    grass::{GAMES, job_at, use_version, wild},
+    grass::{GAMES, job_at, use_version, waiting_reason, wild},
     presses, results, unstable,
 };
 use crate::device::{STOPPED, Virtual, run_job, summary};
@@ -23,7 +23,7 @@ const RODS: [(&str, &str, &str); 3] = [
     ("SuperRod", "wild_super_rod", "厉害钓竿"),
 ];
 
-/// 两个版本里这种钓竿的全部路线和地点，火红在前。
+/// 各版本和主机里这种钓竿的全部路线和地点，火红在前。
 fn routes(wanted: &str) -> Vec<(&'static Route, &'static str)> {
     ROUTES
         .iter()
@@ -179,11 +179,8 @@ fn places_without_a_confirmed_standing_never_get_a_plan() {
     let case = super::case("single");
     for (category, ..) in RODS {
         for (route, location) in routes(category) {
-            let reason = match route.game {
-                "fr_nx2" => "待实机确认站位",
-                _ => "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位",
-            };
-            assert_eq!(route.blocked, Some(reason), "{location}");
+            let reason = waiting_reason(route.game);
+            assert_eq!(route.blocked, Some(&*reason), "{location}");
             let zh = data::game_text()["location_en_to_zh"][location]
                 .as_str()
                 .unwrap();
@@ -340,7 +337,7 @@ fn matches_the_script(mut case: Case, job: &Job, route: &str, tv: &str) -> World
 fn every_place_follows_the_script(index: usize) {
     let (category, fixture, _) = RODS[index];
     let mut random = Random(41 + index as u64);
-    let mut kept = [0; 2];
+    let mut kept = [0; GAMES.len()];
     for (route, location) in routes(category) {
         for (name, tv) in [("single", "no_tv"), ("single_tv", "tv")] {
             let mut case = fishing(name);
@@ -378,7 +375,8 @@ fn every_place_follows_the_script(index: usize) {
                 .trace
                 .iter()
                 .any(|(_, text)| text.contains("候选含闪光"));
-            kept[usize::from(route.game == GAMES[1])] += u32::from(maybe);
+            let game = GAMES.iter().position(|game| *game == route.game).unwrap();
+            kept[game] += u32::from(maybe);
             // 个体值完全相同的几只喂糖也分不开，按多解停机。其余必须唯一。
             let first = &candidates[0]["ivs"];
             assert!(
@@ -389,7 +387,7 @@ fn every_place_follows_the_script(index: usize) {
     }
     assert!(
         kept.iter().all(|count| *count <= 9),
-        "每个版本应当只有少数场次保留现场：{kept:?}"
+        "每个版本和主机应当只有少数场次保留现场：{kept:?}"
     );
 }
 

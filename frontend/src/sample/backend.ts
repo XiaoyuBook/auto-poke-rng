@@ -1075,19 +1075,23 @@ export class SampleBackend implements Backend {
       case 'frlg.eligibility': {
         // 与桌面一致：普通草丛、冲浪、三种钓竿、战斗类和领取类定点都在路线表里。草丛只有华蓝洞窟 1F 有实测站位，冲浪和钓竿都没有，
         // 洛奇亚和代欧奇希斯缺存档画面，凤王缺图，其余定点可用。存档须未开启神秘礼物。
-        const lg = p.request.game === 'lg_nx2', title = '缺少叶绿的 HOME 标题和标题画面图片';
-        const fire = p.request.game === 'fr_nx2', grass = fire && p.request.category === 'Grass';
+        // #46：Switch 1 的行先写缺系统画面图片，再写 Switch 2 的同一目标还差什么。
+        const first = ['fr_nx', 'lg_nx'].includes(p.request.game), game = first ? `${p.request.game}2` : p.request.game;
+        const lg = game === 'lg_nx2', title = '缺少叶绿的 HOME 标题和标题画面图片';
+        const fire = game === 'fr_nx2', grass = fire && p.request.category === 'Grass';
         const surfing = fire && p.request.category === 'Surfing';
         const rod = fire && /Rod$/.test(p.request.category) && !p.request.location?.startsWith('Safari Zone');
         const still = fire && p.request.method === 'Static 1' && ['Stationary', 'Legend', 'Event'].includes(p.request.category);
-        const reason = p.request.pokemon === 'Ho-Oh' ? "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签"
+        const second = p.request.pokemon === 'Ho-Oh' ? "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签"
           // 叶绿的行都缺标题图片，野生地点另缺站位，三个需要特定存档的目标另缺存档画面。
           : lg && (['Grass', 'Surfing'].includes(p.request.category) || /Rod$/.test(p.request.category)) && !p.request.location?.startsWith('Safari Zone') ? `${title}，待实机确认站位`
           : lg && p.request.category === 'Event' ? `${title}${p.request.pokemon === 'Deoxys' ? '、防御形态的精灵图' : ''}，待实机确认存档画面`
           : lg && (['Stationary', 'Legend'].includes(p.request.category) || p.request.pokemon === 'Pinsir' || frlgGift(p.request)) ? title
           : surfing || rod || (grass && p.request.location !== 'Cerulean Cave 1F') ? '待实机确认站位'
           : still && p.request.category === 'Event' ? '待实机确认存档画面'
-          : (grass || still || (fire && frlgGift(p.request))) && !p.options?.mysteryGiftEnabled ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛、战斗类或领取类定点';
+          : (grass || still || (fire && frlgGift(p.request))) && (first || !p.options?.mysteryGiftEnabled) ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛、战斗类或领取类定点';
+        const own = first && !second?.startsWith('物种') && !second?.startsWith('原生校准使用');
+        const reason = own ? `缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片${second ? `，${second}` : ''}` : second;
         return r({ canRun: !reason, reason });
       }
       case 'frlg.run': {

@@ -19,6 +19,7 @@ pub fn content_digest(bytes: &[u8]) -> [u8; 32] {
 
 pub mod builtin_images;
 pub mod candy;
+pub mod console;
 pub mod flow;
 pub mod grass;
 pub mod initialization;

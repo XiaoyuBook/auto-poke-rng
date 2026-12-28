@@ -40,7 +40,8 @@ fn gift(game: &str, species: u16) -> PlanSummary {
 #[test]
 fn the_versions_differ_only_where_the_games_do() {
     let (fire, leaf) = (rows(FIRE), rows(LEAF));
-    assert_eq!(fire.len() + leaf.len(), ROUTES.len());
+    // 另一半是 Switch 1 的行，见 `switch_1`。
+    assert_eq!(2 * (fire.len() + leaf.len()), ROUTES.len());
     assert_eq!((fire.len(), leaf.len()), (278, 278));
     let only = |own: &[&Route], other: &[&Route]| -> Vec<u16> {
         let own = own.iter().map(|route| place(route));
@@ -95,8 +96,12 @@ fn no_leaf_green_row_runs_without_its_title_pictures() {
 // R.5：目标只在另一个版本里有时说明选错了版本。没有方案就没有流程，也就不会按键。
 #[test]
 fn a_target_of_the_other_version_is_refused_with_the_reason() {
-    for (game, species, own, only) in [(FIRE, 127, "火红", "叶绿"), (LEAF, 123, "叶绿", "火红")]
-    {
+    for (game, species, own, only) in [
+        (FIRE, 127, "火红", "叶绿"),
+        (LEAF, 123, "叶绿", "火红"),
+        ("fr_nx", 127, "火红", "叶绿"),
+        ("lg_nx", 123, "叶绿", "火红"),
+    ] {
         for mystery_gift_enabled in [false, true] {
             let options = RunOptions {
                 mystery_gift_enabled,
@@ -110,12 +115,13 @@ fn a_target_of_the_other_version_is_refused_with_the_reason() {
             );
         }
     }
-    // 两个版本都没有的目标，以及 Switch 1 和日版，不能说成选错版本。
+    // 两个版本都没有的目标，以及日版，不能说成选错版本。
     let options = RunOptions::default();
     for (game, species) in [
         (FIRE, 151),
         (LEAF, 151),
-        ("fr_nx", 127),
+        ("fr_nx", 151),
+        ("fr_jpn_nx", 127),
         ("lg_jpn_nx2", 123),
     ] {
         let reason = Plan::new(&gift(game, species), &options).err().unwrap();

@@ -1,5 +1,6 @@
 //! Issue #39：领取类定点。对话按键取自 0.0.3 对照数据，个体按方法 1 从启动表正推。
-use super::{Random, case, device, fixture, grass::use_version, presses, results, unstable};
+use super::grass::{NO_PAGES, use_version};
+use super::{Random, case, device, fixture, presses, results, unstable};
 use crate::device::{STOPPED, Virtual, run_job};
 use crate::game::{Case, Encounter, Ending, Game, Grown, Talk};
 use frlg_automation::{
@@ -147,7 +148,7 @@ fn born(case: &Case, index: usize, level: u8, row: i32, frames: i32) -> (Encount
     (mon, ivs)
 }
 
-fn summary(case: &Case, game: &str, category: &str, species: u16) -> PlanSummary {
+pub(super) fn summary(case: &Case, game: &str, category: &str, species: u16) -> PlanSummary {
     PlanSummary {
         game: game.into(),
         method: "Static 1".into(),
@@ -159,7 +160,7 @@ fn summary(case: &Case, game: &str, category: &str, species: u16) -> PlanSummary
 }
 
 /// 一个目标的场景。真实个体比目标晚 2 行、多 6 帧。
-fn scene(index: usize, tv: bool) -> (Case, Ivs) {
+pub(super) fn scene(index: usize, tv: bool) -> (Case, Ivs) {
     let level = TARGETS[index].2;
     let mut case = case(if tv { "single_tv" } else { "single" });
     case.debug = false;
@@ -173,7 +174,7 @@ fn scene(index: usize, tv: bool) -> (Case, Ivs) {
     (case, ivs)
 }
 
-fn job(case: &Case, index: usize) -> Job {
+pub(super) fn job(case: &Case, index: usize) -> Job {
     let (species, category, ..) = TARGETS[index];
     let summary = summary(case, game(index), category, species);
     let like = super::case("single");
@@ -188,7 +189,7 @@ fn job(case: &Case, index: usize) -> Job {
     }
 }
 
-fn play(
+pub(super) fn play(
     case: Case,
     index: usize,
     edit: impl FnOnce(&mut Virtual),
@@ -230,7 +231,8 @@ fn every_gift_target_has_a_route() {
     let gifts = ROUTES
         .iter()
         .filter(|route| matches!(route.kind, Kind::Gift { .. }));
-    assert_eq!(gifts.count(), TARGETS.len());
+    // 两种主机各一份。
+    assert_eq!(gifts.count(), 2 * TARGETS.len());
     for (index, (species, category, level, offset, _)) in TARGETS.into_iter().enumerate() {
         let plan = summary(&case("single"), game(index), category, species);
         let route = route(index);
@@ -274,7 +276,7 @@ fn every_gift_target_has_a_route() {
     }
 }
 
-// R.5：火红以外的版本、Switch 1、开启过神秘礼物、其他类别与方法都在第一次按键之前拒绝。
+// R.5：火红以外的版本、Switch 1（#46）、开启过神秘礼物、其他类别与方法都在第一次按键之前拒绝。
 #[test]
 fn unsupported_gifts_are_rejected_before_any_key() {
     let options = RunOptions::default();
@@ -292,6 +294,8 @@ fn unsupported_gifts_are_rejected_before_any_key() {
                 let reason = match (game, species) {
                     ("lg_nx2", 123) => "叶绿没有这个目标",
                     ("lg_nx2", _) => "缺少叶绿的 HOME 标题和标题画面图片",
+                    ("lg_nx", 123) => "叶绿没有这个目标",
+                    ("fr_nx" | "lg_nx", _) => NO_PAGES,
                     _ => "原生校准使用英文火红",
                 };
                 refuse(&plan, &options, reason);

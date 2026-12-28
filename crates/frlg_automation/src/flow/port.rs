@@ -131,7 +131,7 @@ pub trait Port {
     fn luma(&self) -> Result<LumaGrid, String>;
     /// 当前帧是否为亮起的 TEACHY TV 首屏。
     fn teachy_tv(&self) -> Result<bool, String>;
-    /// 标签在当前帧上的分数，0～100。流程只用 [`LABELS`](super::LABELS) 里的标签。
+    /// 标签在当前帧上的分数，0～100。流程只用 [`labels`](super::labels) 里的标签。
     fn score(&self, label: &str) -> Result<i32, String>;
     /// 当前帧的战斗文字、名称和精灵图是否一致。
     fn battle(&self) -> Result<Option<Battle>, String>;

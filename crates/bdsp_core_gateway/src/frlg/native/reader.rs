@@ -4,7 +4,8 @@ use super::super::{
     init::{self, Template, match_template},
 };
 use frlg_automation::{
-    flow::{Battle, Header, LABELS, Route},
+    console::Console,
+    flow::{Battle, Header, Route, labels},
     initialization::vision,
 };
 use frlg_rng::{data, stats::stat_value};
@@ -41,8 +42,8 @@ fn needed(
     available: &BTreeSet<&str>,
     route: &Route,
 ) -> Result<(BTreeSet<String>, BTreeMap<u16, String>), String> {
-    let mut names: BTreeSet<String> = LABELS
-        .into_iter()
+    let console = Console::for_game(route.game);
+    let mut names: BTreeSet<String> = labels(console)
         .chain(["野生出现", "公图标", "母图标", "LV_个位_空"])
         .map(str::to_owned)
         .collect();
@@ -84,7 +85,7 @@ fn needed(
         .iter()
         .map(String::as_str)
         .find(|key| !available.contains(key))
-        .or_else(|| vision::labels().find(|key| !available.contains(key)));
+        .or_else(|| vision::labels(console).find(|key| !available.contains(key)));
     if let Some(key) = missing {
         return Err(format!("缺少识图资源 {key}"));
     }
@@ -355,7 +356,7 @@ mod tests {
                 continue;
             }
             let reader = Reader::load(&images, route).unwrap();
-            for label in LABELS {
+            for label in labels(Console::for_game(route.game)) {
                 assert!(reader.labels.contains_key(label), "{label}");
             }
             // 战斗里可能遇到该地点的任何一种，普通、闪光和名字的每一位都要载入。
@@ -427,7 +428,7 @@ mod tests {
         ]
         .map(str::to_owned)
         .into();
-        shared.extend(vision::labels().map(str::to_owned));
+        shared.extend(vision::labels(Console::Switch2).map(str::to_owned));
         let targets = [
             (97, "097_引梦貘人", "HYPNO"),
             (101, "101_顽皮雷弹", "ELECTRODE"),
@@ -453,7 +454,7 @@ mod tests {
             }
             assert!(needed(&available, route).is_ok());
             for label in &labels {
-                let known = vision::labels().any(|key| key == label);
+                let known = vision::labels(Console::Switch2).any(|key| key == label);
                 assert!(known || reader.labels.contains_key(label), "{name} {label}");
                 let mut fewer = available.clone();
                 assert!(fewer.remove(label.as_str()), "图库没有 {label}");

@@ -11,6 +11,7 @@ use super::{
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 pub(super) use frlg_automation::flow::{Flow, Mode};
 use frlg_automation::{
+    console::Console,
     flow::{Battle, Event, Frame, Header, Heard, Job, Key, Port, Startup},
     grass::Plan,
     initialization::{Screen, vision},
@@ -57,7 +58,9 @@ pub(super) fn prepare(input: &PreparedPlan) -> Result<Prepared, GatewayError> {
     let plan = Plan::new(&input.summary, options).map_err(invalid)?;
     // Issue #10 P2：原生校准直接使用编译内置的去重 PNG 图库，运行期不再读磁盘 images.frlg。
     let images = Images::embedded()?;
-    let templates = vision::labels()
+    // #46：另一种主机的 HOME 图标只用于启动失败时提示选错了机型，不参与认页面。
+    let templates = vision::labels(plan.console())
+        .chain([vision::home_label(Console::Switch)])
         .map(|key| Ok((key, images.template(key)?)))
         .collect::<Result<_, String>>()
         .map_err(invalid)?;

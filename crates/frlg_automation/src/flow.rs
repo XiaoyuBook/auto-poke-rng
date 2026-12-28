@@ -4,6 +4,7 @@
 //! 目标之间的差别都在路线表 [`ROUTES`] 里。首轮设置检查见 [`crate::initialization`]。
 use crate::{
     candy::{CandyBranches, InvalidReason, StepOutcome},
+    console::{Console, system_label},
     grass::{Calibration as Tracker, Capture, Measurement, Plan, Timing},
     map_reference::{FallbackReason, LearnOutcome},
     scan::Candidate,
@@ -18,7 +19,14 @@ mod steps;
 pub use port::{Battle, Event, Frame, Header, Heard, Key, Port, Startup};
 pub use routes::{Encounter, Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
 
-/// 流程直接按标签识别的提示图。R.5：设备在第一次按键之前据此载入，缺一张就不能启动。
+/// 该主机上流程直接按标签识别的提示图。R.5：设备在第一次按键之前据此载入，缺一张就不能启动。
+pub fn labels(console: Console) -> impl Iterator<Item = &'static str> {
+    LABELS
+        .into_iter()
+        .map(move |name| system_label(console, name))
+}
+
+/// Switch 2 的提示图，其他主机的名称由 [`labels`] 换算。
 pub const LABELS: [&str; 20] = [
     "HOME_BUFFER正确退出_NS2",
     "错误退出_NS2",

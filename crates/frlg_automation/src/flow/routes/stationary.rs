@@ -119,7 +119,7 @@ const LUGIA: Route = Route {
 };
 /// 图库里没有凤王的精灵图和名称里的连字符，存档画面也没有实录。原因与
 /// [`is_supported_species`](crate::builtin_images::is_supported_species) 相同，各入口才说法一致。
-const NO_HO_OH: &str = "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签";
+pub(super) const NO_HO_OH: &str = "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签";
 const HO_OH: Route = Route {
     trigger: Key::Up,
     blocked: Some(NO_HO_OH),
