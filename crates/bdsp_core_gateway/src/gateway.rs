@@ -144,11 +144,6 @@ pub trait GatewayHostPorts: Send + Sync + 'static {
     fn takeover(&self) -> Result<(), GatewayError> {
         Ok(())
     }
-    /// 查询宿主键盘钩子是否已接收到编号为 `run` 的运行的 Esc 停止请求（FR-63）。
-    /// 供启动提交、交接与首键前无锁复核，避免分发线程休眠窗口丢失已接收的停止信号。
-    fn stop_requested(&self, _run: u64) -> bool {
-        false
-    }
     /// 手动输入边沿的全局编号。使用控制器手动通道的宿主键盘也应使用同一编号器。
     fn next_manual_edge(&self) -> u64 {
         next_manual_edge()

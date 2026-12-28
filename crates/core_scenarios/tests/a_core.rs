@@ -180,7 +180,7 @@ fn real_snapshot_seeds_tauri_watermarks_and_replays_task_in_causal_order() {
     wait_for(&rx, "controller.output", |event| {
         event["buttons"] == json!(["A"])
     });
-    core_scenarios::press_esc(&gateway);
+    core_scenarios::press_stop(&gateway);
     let terminal = wait_for(&rx, "run.stopped", |_| true);
     // 观察器可能先于终态发布空闲广播，网关会合并重复状态。先查询槽位是否已空闲。
     if request(&gateway, "app.activity", json!({}))["busy"] != false {
