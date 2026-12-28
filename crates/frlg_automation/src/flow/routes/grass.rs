@@ -3,20 +3,20 @@
 //! 按键、触发键和补偿都相同，只有地点与站位不同，对照数据见 `tests/fixtures/flow/wild_grass.*`。
 //! 狩猎地带要走路并另行投球，未知图腾不支持搜索，都不在这里。
 //!
-//! 站位和朝向在对照脚本里没有记录，只能实机确认。只写地点的行不能运行；确认后在地点后面补上站位说明：
+//! 站位和朝向在对照脚本里没有记录，只能实机确认。只写地点的行未经实机验证；确认后在地点后面补上站位说明：
 //! `grass!("Route 1", "1号道路 …")`，并把实机结果写进 `docs/HARDWARE_VALIDATION.md`。
-use super::{FIRE_RED, Kind, Need, PartySlot, Route, Target, Tv, UNCONFIRMED, wild_on_leaf_green};
+use super::{FIRE_RED, Kind, Need, PartySlot, Route, Target, Tv, wild_on_leaf_green};
 use crate::flow::{Flow, Key};
 use frlg_rng::pokemon::EncounterType;
 
 macro_rules! grass {
     ($location:literal) => {
-        grass!(@row $location, Some(UNCONFIRMED),)
+        grass!(@row $location, true,)
     };
     ($location:literal, $standing:literal) => {
-        grass!(@row $location, None, Need::Standing($standing),)
+        grass!(@row $location, false, Need::Standing($standing),)
     };
-    (@row $location:literal, $blocked:expr, $($standing:expr,)?) => {
+    (@row $location:literal, $unverified:expr, $($standing:expr,)?) => {
         Route {
             game: FIRE_RED,
             target: Target::Wild {
@@ -40,7 +40,8 @@ macro_rules! grass {
                 Need::TeachyTvOnY,
                 Need::RareCandyFirst,
             ],
-            blocked: $blocked,
+            blocked: None,
+            unverified: $unverified,
         }
     };
 }

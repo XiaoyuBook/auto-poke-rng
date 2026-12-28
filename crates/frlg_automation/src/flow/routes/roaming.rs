@@ -3,19 +3,20 @@
 //! 按键与等待取自 0.0.3 对照数据 `roaming_*`，由 `tests/flow/roaming.rs` 逐键逐毫秒核对。
 //! 波克比在 [`togepi`](super::togepi)，两者合成一张表接入路线表。
 //!
-//! 现在都不能运行：喷雾用完的提示在脚本里靠文字识别，图库里没有对应图片，走路路线也没有实机记录。
-//! 补图时在图库里加入名为 [`REPEL_OUT`] 的标签。
+//! 未经实机验证，走路路线没有实机记录。喷雾用完的提示在脚本里靠文字识别，图库里没有对应图片：
+//! 认不到时脚本不补喷雾，直接作废重开，没有图片时每轮就照这一支走，见 [`Flow::roam`]。
+//! 补图时在图库里加入名为 [`REPEL_OUT`] 的标签，流程随即改为补喷雾。
 use super::{
-    Encounter, FIRE_RED, Kind, NO_REPEL_IMAGE, NO_TITLE_REPEL, NO_TITLE_RIDE, Need, PartySlot,
-    Route, Target, Tv, on_leaf_green, stationary::Ending, togepi,
+    Encounter, FIRE_RED, Kind, Need, PartySlot, Route, Target, Tv, on_leaf_green,
+    stationary::Ending, togepi,
 };
-use crate::flow::{Fight, Flow, Key, Obtained, steps::ms};
+use crate::flow::{Event, Fight, Flow, Key, Obtained, Port, steps::ms};
 use crate::initialization::Screen;
 use frlg_rng::pokemon::EncounterType;
 use std::time::Duration;
 
 /// 喷雾用完的提示（REPEL’s effect wore off）。
-const REPEL_OUT: &str = "喷雾用完";
+pub(super) const REPEL_OUT: &str = "喷雾用完";
 
 pub(super) const LABELS: &[&str] = &["野生出现", "2号道路", "换区", "森林", REPEL_OUT];
 
@@ -68,7 +69,8 @@ const fn beast(species: u16) -> Route {
             Need::TeachyTvOnY,
             Need::RareCandyFirst,
         ],
-        blocked: Some(NO_REPEL_IMAGE),
+        blocked: None,
+        unverified: true,
     }
 }
 
@@ -77,10 +79,10 @@ pub(super) const ROUTES: &[Route] = &[beast(243), beast(244), beast(245), togepi
 
 /// 叶绿的同一批。按键沿用火红，没有单独的对照数据。草丛和水面的野生由叶绿的遭遇表决定。
 pub(super) const LEAF_GREEN_ROUTES: &[Route] = &[
-    on_leaf_green(beast(243), NO_TITLE_REPEL),
-    on_leaf_green(beast(244), NO_TITLE_REPEL),
-    on_leaf_green(beast(245), NO_TITLE_REPEL),
-    on_leaf_green(togepi::TOGEPI, NO_TITLE_RIDE),
+    on_leaf_green(beast(243)),
+    on_leaf_green(beast(244)),
+    on_leaf_green(beast(245)),
+    on_leaf_green(togepi::TOGEPI),
 ];
 
 // 触发键之前的对话，停在最后一句。
@@ -123,6 +125,11 @@ fn bottle(used: u64) -> Vec<Leg> {
     let mut legs = LAP.repeat(LAPS as usize);
     legs.extend([(Key::Down, half, 0), (Key::Up, half, 0)]);
     legs
+}
+
+// 画面上是不是喷雾用完的提示。图库里没有这张图时一律当作不是。
+fn shows_repel_out(port: &dyn Port) -> Result<bool, String> {
+    Ok(port.knows(REPEL_OUT) && port.score(REPEL_OUT)? > 95)
 }
 
 // 跑 `steps` 格要按住的毫秒数，`turn` 表示先要转身。
@@ -205,7 +212,11 @@ impl Flow<'_> {
         let mut met = self.search_by_steps()?;
         loop {
             if !met {
-                return Ok(Obtained::Void("喷雾步数走完，没有认到喷雾用完的提示"));
+                return Ok(Obtained::Void(if self.port.knows(REPEL_OUT) {
+                    "喷雾步数走完，没有认到喷雾用完的提示"
+                } else {
+                    "喷雾步数走完，没有遇到目标"
+                }));
             }
             match self.fight(&MET, None)? {
                 Fight::Caught(id, _) => return Ok(Obtained::Mon(id, None)),
@@ -216,6 +227,12 @@ impl Flow<'_> {
             // #44：游走三兽逃跑后继续找，附录 A.7 没有写次数上限，由玩家停止。
             // 个体在触发键按下时已定，再次遇到的仍是同一只。
             self.say("对方逃跑，继续寻找");
+            if !self.port.knows(REPEL_OUT) {
+                // #104：认不出用完的提示就不能补喷雾，提示会一直挡在画面上，要告诉玩家怎么办。
+                self.port.log(Event::Warning(
+                    "认不出喷雾用完的提示，用完后不会自动补。画面停在提示上时请手动停止",
+                ));
+            }
             self.wait(500)?;
             self.tap(Key::B, 5000)?;
             self.search_by_sight()?;
@@ -289,7 +306,7 @@ impl Flow<'_> {
                 if port.score("野生出现")? > 90 {
                     return Ok(Some(Sight::Battle));
                 }
-                Ok((port.score(REPEL_OUT)? > 95).then_some(Sight::RepelOut))
+                Ok(shows_repel_out(port)?.then_some(Sight::RepelOut))
             })?;
             if seen != Some(Sight::Battle) {
                 self.no_battle_since(looked);
@@ -327,7 +344,7 @@ impl Flow<'_> {
         self.tap(Key::B, 500)?;
         self.tap(Key::X, 0)?;
         self.see("", 2000, |port| {
-            Ok(matches!(port.screen()?, Screen::Menu(_)).then_some(()))
+            Ok(matches!(port.screen()?.in_flow(), Screen::Menu(_)).then_some(()))
         })
     }
 
@@ -365,7 +382,7 @@ impl Flow<'_> {
                     if port.score("野生出现")? > 90 {
                         return Ok(Some(Sight::Battle));
                     }
-                    if port.score(REPEL_OUT)? > 95 {
+                    if shows_repel_out(port)? {
                         return Ok(Some(Sight::RepelOut));
                     }
                     let edge = match heading {

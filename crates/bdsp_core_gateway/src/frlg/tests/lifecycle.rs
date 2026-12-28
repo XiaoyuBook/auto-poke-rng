@@ -495,7 +495,7 @@ fn a_released_registration_already_shows_the_final_state() {
     assert!(!released.recv().unwrap(), "发布终态之前登记已经交还");
     assert!(!rig.gateway.run_active());
     let run = 7;
-    assert!(rig.gateway.begin_flow(run, || true));
+    assert!(rig.gateway.begin_flow(run, false, || true));
     let status = || rig.gateway.script_snapshot_event()["state"]["status"].clone();
     rig.gateway.publish_flow_stopping(run - 1);
     assert_eq!(status(), "running");
@@ -888,11 +888,13 @@ fn every_listed_target_agrees_with_the_eligibility_check() {
                 }
                 assert_eq!(&reply["reason"], reason, "{game} {group}");
                 assert_eq!(reply["canRun"], reason.is_null());
+                // #104：未经实机验证的标记两边相同，都取自路线表。
+                assert_eq!(reply.get("unverified"), group.get("unverified"), "{group}");
                 *(if reason.is_null() { &mut ready } else { &mut refused }) += 1;
             }
         }
     }
-    assert!(ready > 20 && refused > 500 && unsearchable > 0, "{ready} {refused}");
+    assert!(ready > 500 && refused > 20 && unsearchable > 0, "{ready} {refused}");
     let error = request("frlg.targets", json!({"game": "bd"})).unwrap_err();
     assert_eq!(error.code.as_deref(), Some("INVALID_PAYLOAD"));
 }

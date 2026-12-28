@@ -92,7 +92,7 @@ export function submittedRequest(request: FrlgPlanRequest): FrlgPlanRequest {
 /** 启动判定的输入：方案、资格检查回执与设备、脚本槽状态。 */
 export interface RunCheckInput {
   plan: FrlgPlan | null; eligibilityKey: string; eligibilitySeq: number;
-  eligibility: { seq: number; key: string; reason: string | null } | null; devicesReady: boolean; running: boolean;
+  eligibility: { seq: number; key: string; reason: string | null; unverified?: boolean } | null; devicesReady: boolean; running: boolean;
 }
 
 /** 启动检查的一项。`ok` 已满足，`missing` 缺项，`pending` 等待回执，`idle` 前面的项满足后才检查。 */
@@ -121,9 +121,9 @@ export function runChecks(input: RunCheckInput): RunCheck[] {
   const base = { id: 'eligibility' as const, label: '能否自动运行' };
   const eligibilityCheck: RunCheck = planCheck.status !== 'ok' ? { ...base, status: 'idle', detail: '取得方案后自动检查' }
     : !matched ? { ...base, status: 'pending', detail: '正在检查能否自动运行…' }
-    // 点过去要能解决它：适用范围和神秘礼物写在「运行方式」里，换目标在「目标」里，Seed 与帧数在「方案」里。
-    : eligibility.reason ? { ...base, status: 'missing', at: /^(?:原生校准使用|缺少叶绿的|缺少 Switch 1 的)/.test(eligibility.reason) ? 'run' : /^(?:物种 |待实机确认|缺少喷雾用完提示|缺少狩猎地带|缺少没有图鉴时的主菜单)/.test(eligibility.reason) ? 'species' : 'plan', detail: frlgSay(eligibility.reason) }
-    : { ...base, status: 'ok', detail: '可以运行' };
+    // 点过去要能解决它：神秘礼物写在「运行方式」里，换目标在「目标」里，Seed 与帧数在「方案」里。
+    : eligibility.reason ? { ...base, status: 'missing', at: /^存档开启过神秘礼物/.test(eligibility.reason) ? 'run' : /^(?:物种 |缺少代欧奇希斯|上水途中|原生校准的路线表里没有)/.test(eligibility.reason) ? 'species' : 'plan', detail: frlgSay(eligibility.reason) }
+    : { ...base, status: 'ok', detail: eligibility.unverified ? '可以运行，未经实机验证' : '可以运行' };
   return [
     planCheck,
     eligibilityCheck,
@@ -134,6 +134,11 @@ export function runChecks(input: RunCheckInput): RunCheck[] {
       ? { id: 'slot', label: '脚本槽', status: 'missing', detail: '已有脚本正在运行' }
       : { id: 'slot', label: '脚本槽', status: 'ok', detail: '空闲' },
   ];
+}
+
+/** 当前方案能运行，但目标未经实机验证。结论只取自这次资格检查的回执，换了组合或还没返回时不沿用旧的。 */
+export function unverifiedPlan({ plan, eligibilityKey, eligibilitySeq, eligibility }: RunCheckInput): boolean {
+  return !!plan && !!eligibility?.unverified && !eligibility.reason && eligibility.key === eligibilityKey && eligibility.seq === eligibilitySeq;
 }
 
 /** 启动按钮的阻塞原因；空串表示可以启动。取启动检查中第一项缺项或等待的原因。 */
@@ -166,7 +171,7 @@ export function FrlgPage() {
 function FrlgForm({ session }: { session: number }) {
   const connected = useStore((s) => s.connected);
   // 剩余等待每秒更新几十次，这里只取会变的几项，免得整页跟着重绘。
-  const script = useStore((s) => ({ status: s.script.status, file: s.script.file }), shallow);
+  const script = useStore((s) => ({ status: s.script.status, file: s.script.file, unverified: !!s.script.unverified }), shallow);
   const flowError = useStore((s) => s.frlgError);
   const devices = useStore((s) => s.devices);
   const [options, setOptions] = useState<FrlgOptions | null>(null);
@@ -196,7 +201,7 @@ function FrlgForm({ session }: { session: number }) {
   // 右栏从进页面起就是本页的日志，选项还没读完时也一样。等读完再换，右栏会先闪一下带标题的日志，窄窗口里还会晚一拍才出现。
   const side = useSideSlot(), log = side && createPortal(<FrlgLog lines={read.lines} />, side);
   const [topic, setTopic] = useState<FrlgTopic | ''>('');
-  const [eligibility, setEligibility] = useState<{ seq: number; key: string; reason: string | null } | null>(null);
+  const [eligibility, setEligibility] = useState<{ seq: number; key: string; reason: string | null; unverified?: boolean } | null>(null);
   const eligibilityRef = useRef({ key: '', seq: 0 });
   const revision = useRef(0);
   /** 已保存的设置只在本页第一次读到时填入；重连只刷新选项并作废旧方案，不覆盖正在编辑的草稿。 */
@@ -315,7 +320,7 @@ function FrlgForm({ session }: { session: number }) {
     const seq = eligibilitySeq;
     api().request('frlg.eligibility', submitted).then((result) => {
       if (!active || eligibilityRef.current.seq !== seq) return;
-      setEligibility({ seq, key: eligibilityKey, reason: result.canRun ? null : result.reason });
+      setEligibility({ seq, key: eligibilityKey, reason: result.canRun ? null : result.reason, unverified: result.unverified });
     })
       .catch((error: unknown) => {
         if (active && eligibilityRef.current.seq === seq) setEligibility({ seq, key: eligibilityKey, reason: errorText(error) });
@@ -335,7 +340,8 @@ function FrlgForm({ session }: { session: number }) {
       toast(`第 ${round} 轮的复现脚本已存为「${path}」，可在脚本页打开。`, 'good', 6000);
     } catch (error) { toast(errorText(error), 'error'); }
   };
-  const blocker = runBlocker({ plan, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running });
+  const checking = { plan, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running };
+  const blocker = runBlocker(checking), unverified = unverifiedPlan(checking);
   const stopping = script.status === 'stopping';
   const start = async () => {
     if (!plan || !submitted || blocker || starting) return;
@@ -344,7 +350,7 @@ function FrlgForm({ session }: { session: number }) {
     const pokemonKey = plan.target?.pokemon ?? request.pokemon;
     const run = {
       pokemon: zhSpecies(pokemonKey), pokemonKey, seed: plan.initial_seed.seed, advances: plan.initial_seed.advances, save: save?.name ?? '', target: plan.target,
-      no: now.frlgRuns + 1, logFrom: now.logs.at(-1)?.id ?? 0,
+      no: now.frlgRuns + 1, logFrom: now.logs.at(-1)?.id ?? 0, ...(unverified && { unverified }),
     };
     setTopic('');
     setState(() => ({ frlgStarting: true, frlgRun: run }));
@@ -392,7 +398,7 @@ function FrlgForm({ session }: { session: number }) {
   // 搜索要等当前存档写入请求，否则会按旧的游戏或 ID 计算。
   const noSeed = !!request.directMode && !request.directSeed?.trim();
   const searchBlocked = !request.pokemon ? '请先选择目标' : !saveSynced ? '正在读取存档…' : noSeed ? '请先填写初始 Seed' : '';
-  const checks = runChecks({ plan, eligibilityKey, eligibilitySeq, eligibility, devicesReady, running });
+  const checks = runChecks(checking);
   const waiting = checks.find((check) => check.status === 'missing' || check.status === 'pending');
   const target = plan?.target?.pid ? plan.target : undefined;
 
@@ -400,7 +406,7 @@ function FrlgForm({ session }: { session: number }) {
   const conds = request.directMode ? [] : frlgFilterParts(request, natureZh, options.abilityZh);
   const targetSay: Word[] = [targetPlace(options, request), ...conds.flatMap((c, i): Word[] => [i ? '、' : '，',
     c.k === 'shiny' && request.shiny !== 'Any' ? { text: c.text, tone: 'gold' } : c.k === 'iv' || c.k === 'hiddenType' ? `${c.label} ${c.text}` : c.text])];
-  const planSay = planning ? [request.directMode ? '正在生成方案' : '正在搜索方案'] : plan ? [...planWords(plan.initial_seed.seed, plan.initial_seed.advances), ...(plan.runSupport.canRun ? [] : ['，', { text: '无法自动运行', tone: 'no' as const }])] : rangeWords(request);
+  const planSay = planning ? [request.directMode ? '正在生成方案' : '正在搜索方案'] : plan ? [...planWords(plan.initial_seed.seed, plan.initial_seed.advances), ...(plan.runSupport.canRun ? unverified ? ['，', { text: '未经实机验证', tone: 'no' as const }] : [] : ['，', { text: '无法自动运行', tone: 'no' as const }])] : rangeWords(request);
   const says = [
     { id: request.directMode ? 'species' as const : 'conds' as const, words: targetSay },
     { id: 'plan' as const, words: planSay, testId: plan && !planning ? 'frlg-result' : undefined },
@@ -422,7 +428,9 @@ function FrlgForm({ session }: { session: number }) {
     : planError ? { text: planError, tone: 'bad' }
     : searchBlocked ? { text: searchBlocked, tone: 'dim', fix: noSeed ? () => setTopic('plan') : undefined }
     // 别处启动的火叶流程出错时，本窗口没有结果页可看，写在这里。
-    : flowError && !launched ? { text: frlgSay(flowError.message), tone: 'bad' } : null;
+    : flowError && !launched ? { text: frlgSay(flowError.message), tone: 'bad' }
+    // 没有别的话要说时才提醒，现在就能开始。
+    : unverified ? { text: '此目标未经实机验证，请使用可以丢弃的存档。', tone: 'warn', id: 'frlg-unverified' } : null;
 
   const ready = request.pokemon ? <FrlgReady targets={targets.list} error={targets.error} target={request} /> : null;
 
@@ -436,7 +444,7 @@ function FrlgForm({ session }: { session: number }) {
       <FrlgStage
         view={view} species={live ? (shownRun ? idOf(shownRun.pokemonKey) : 0) : idOf(request.pokemon)} name={request.pokemon ? zhSpecies(request.pokemon) : '尚未选择目标'}
         wantShiny={!request.directMode && request.shiny !== 'Any'} topic={topic} setTopic={setTopic} says={says} act={act} note={note}
-        ready={ready} run={shownRun} error={flowError} progress={progress} natureZh={natureZh} dexName={(dex) => zhSpecies(options.species[dex] ?? '') || spName(dex)}
+        ready={ready} run={shownRun} unverified={live && script.unverified} error={flowError} progress={progress} natureZh={natureZh} dexName={(dex) => zhSpecies(options.species[dex] ?? '') || spName(dex)}
         stopping={stopping} stop={stop} close={close} again={plan && !blocker ? () => void start() : null}
         panel={topic === 'species' || topic === 'conds' ? <FrlgTargetPanel at={topic} setAt={setTopic} value={request} options={options} ver={ver} natureZh={natureZh} targets={targets.list} ready={ready} onChange={edit} />
           : topic === 'plan' ? <PlanPanel plan={plan} planning={planning} request={request} options={options} natureZh={natureZh} saveText={save ? `「${save.name}」（${frlgGameLabel(save.game)}）` : ''}

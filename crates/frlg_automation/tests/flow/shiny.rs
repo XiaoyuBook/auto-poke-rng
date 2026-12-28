@@ -1,8 +1,9 @@
 //! Issue #93：判出闪光就是这一轮的结论。之后停止、断开、断流、存图或写盘失败，都只能追加说明。
-use super::{case, gift, results, safari, togepi};
-use crate::device::{Fault, Moment, STOPPED, Virtual, run_job};
+use super::{case, gift, results, safari, togepi, unverified};
+use crate::device::{Fault, Moment, STOPPED, Virtual, run_from_home, run_job};
 use crate::game::{Case, Ending, Sound, World, hypno_case};
-use frlg_automation::flow::{Job, Kind};
+use frlg_automation::flow::{Job, Kind, Mode};
+use std::collections::BTreeSet;
 
 /// 每类目标一种判闪场景。第一项之外都会按截图键。
 const SCENES: [&str; 9] = [
@@ -393,5 +394,60 @@ fn a_heard_shiny_survives_an_interrupted_capture() {
             assert_eq!(result, Ok(()), "{context}");
             keeps_the_scene(&device.world, &context);
         }
+    }
+}
+
+// SPEC-FRLG / #104：未经实机验证的路线，四个版本每类目标各取一个，从 HOME 起跑到判出闪光，
+// 再在截图键按住期间（领取类在写下结论之后）打断，结果同样是遇闪。
+#[test]
+fn unverified_routes_keep_the_shiny_when_interrupted() {
+    let mut seen = BTreeSet::new();
+    for (mut case, job) in unverified::scenes() {
+        let route = job.plan.route();
+        let safari = matches!(route.kind, Kind::Safari { .. });
+        let kind = (route.target.place().0, safari, route.kind == Kind::Egg);
+        if !route.unverified || !seen.insert((route.game, kind)) {
+            continue;
+        }
+        let name = unverified::name(&job);
+        let gift = matches!(route.kind, Kind::Gift { .. } | Kind::Starter);
+        case.setup.encounters.truncate(1);
+        case.setup.encounters[0].ending = if gift {
+            Ending::SummaryShiny
+        } else {
+            Ending::SpriteShiny
+        };
+        let job = Job {
+            record: true,
+            ..unverified::in_mode(&job, Mode::Continuous)
+        };
+        let play = |edit: &dyn Fn(&mut Virtual)| {
+            run_from_home(unverified::copy(&case), &job, |device| {
+                device.world.stop_at = Some(LIMIT_MS);
+                device.lacks = Some("喷雾用完");
+                edit(device);
+            })
+        };
+        let (result, whole) = play(&|_| {});
+        assert_eq!(result, Ok(()), "{name}");
+        let found = keeps_the_scene(&whole.world, &name);
+        let from = whole.world.trace[found].0;
+        assert_eq!(capture(&whole.world).is_none(), gift, "{name}");
+        for fault in INTERRUPTS {
+            for after in [1, 750] {
+                let context = format!("{name} {fault:?} 在结论后 {after} ms");
+                let (result, device) = play(&|device| interrupt(device, from + after, fault));
+                assert_eq!(result, Ok(()), "{context}");
+                assert_eq!(keeps_the_scene(&device.world, &context), found, "{context}");
+                assert_eq!(device.world.game.lost, 0, "{context}");
+            }
+        }
+    }
+    // 每个版本：13 类，另有狩猎地带的草丛和三种钓竿，波克比与领取同类但走法不同。
+    // 火红 Switch 2 的普通草丛场景就是有实机记录的那一处，不在这里，由 `SCENES` 的草丛覆盖。
+    for game in ["fr_nx2", "lg_nx2", "fr_nx", "lg_nx"] {
+        let count = seen.iter().filter(|(own, _)| *own == game).count();
+        let expected = if game == "fr_nx2" { 17 } else { 18 };
+        assert_eq!(count, expected, "{game} {seen:?}");
     }
 }

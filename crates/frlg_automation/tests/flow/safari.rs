@@ -1,6 +1,6 @@
 //! Issue #43：狩猎地带四个区的草丛和钓鱼：数据、放行条件、入园走路、抓捕顺序，以及作废重开前的判闪。
 //!
-//! 站位、走路路线和园内主菜单的图片都没有，正式入口拿不到方案，这里用路线直接离线核对。
+//! 站位和走路路线没有实机确认，标为未经实机验证。北区和西区的草丛正式入口拿不到方案，这里用路线直接离线核对。
 use super::{
     Random, case, fixture,
     grass::{GAMES, job_at, species_labels_are_built_in_for, use_version, wild},
@@ -24,19 +24,33 @@ const AREAS: [&str; 4] = [
     "Safari Zone West",
 ];
 
-/// 狩猎地带不能运行的原因：先写主机缺的，再写版本缺的，最后是这里自己的。
-pub(super) fn waiting_reason(game: &str) -> String {
-    let own = "缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线";
-    let rest = if game.starts_with("lg") {
-        format!("缺少叶绿的 HOME 标题和标题画面图片，{own}")
-    } else {
-        own.to_owned()
-    };
-    if game.ends_with("nx2") {
-        rest
-    } else {
-        format!("{}，{rest}", super::grass::NO_PAGES)
+/// 北区和西区草丛不能运行的原因，前端按原文换成自己的用语。
+pub(super) const UNSAFE_SURF: &str =
+    "上水途中遇到野生宝可梦时，可能在判闪之前误投一球，须先实机量出抓捕菜单出现的时间";
+
+/// 途中要上水的草丛。钓鱼统一在中央区水边，不上水。
+fn crosses_water(category: &str, location: &str) -> bool {
+    category == "Grass" && ["Safari Zone North", "Safari Zone West"].contains(&location)
+}
+
+/// 能运行的各类目标，四个版本都有：中央区和东区的草丛，三种钓竿各一处。供未验证路线的用例使用。
+pub(super) fn unverified_scenes() -> Vec<(Case, Job)> {
+    let mut all = Vec::new();
+    for game in GAMES {
+        for (category, location) in [
+            ("Grass", AREAS[0]),
+            ("Grass", AREAS[1]),
+            ("OldRod", AREAS[0]),
+            ("GoodRod", AREAS[2]),
+            ("SuperRod", AREAS[3]),
+        ] {
+            let route = find(game, category, location);
+            let mut case = outing("single", route);
+            let job = with_wilds(&mut case, route, &[60]);
+            all.push((case, job));
+        }
     }
+    all
 }
 
 fn routes() -> Vec<(&'static Route, &'static str, &'static str)> {
@@ -303,13 +317,18 @@ fn every_row_uses_the_documented_offsets() {
     }
 }
 
-// R.5：每一行都写明原因并在第一次按键之前拒绝，与神秘礼物和目标物种无关。中英文地点名结论相同。
+// #104 / R.5：站位和路线没有实机确认的照常给方案并标未验证，开启过神秘礼物的存档除外。
+// SPEC-FRLG：北区和西区的草丛途中要上水，可能在判闪之前误投一球，与存档和目标物种无关，一律在第一次按键之前拒绝。
+// 中英文地点名结论相同。
 #[test]
-fn no_row_gets_a_plan_yet() {
+fn only_the_rows_crossing_water_are_refused() {
     let base = case("single");
+    let mut refused = 0;
     for (route, category, location) in routes() {
-        let reason = waiting_reason(route.game);
-        assert_eq!(route.blocked, Some(&*reason), "{location}");
+        let surfs = crosses_water(category, location);
+        assert_eq!(route.blocked, surfs.then_some(UNSAFE_SURF), "{location}");
+        assert!(route.unverified && route.look().safari, "{location}");
+        refused += usize::from(surfs);
         let zh = data::game_text()["location_en_to_zh"][location]
             .as_str()
             .unwrap();
@@ -320,12 +339,20 @@ fn no_row_gets_a_plan_yet() {
                         mystery_gift_enabled,
                         ..Default::default()
                     };
-                    let plan = super::grass::plan_at(&base, route.game, category, name, species);
-                    assert_eq!(Plan::new(&plan, &options).err().as_deref(), Some(&*reason));
+                    let mut plan =
+                        super::grass::plan_at(&base, route.game, category, name, species);
+                    if route.game.starts_with("lg") {
+                        plan.seed = "12BB".into();
+                    }
+                    let gift = mystery_gift_enabled.then_some(super::grass::GIFT_SAVE);
+                    let reason = route.blocked.or(gift);
+                    assert_eq!(Plan::new(&plan, &options).err().as_deref(), reason);
                 }
             }
         }
     }
+    // 每个版本两行。
+    assert_eq!(refused, 8);
 }
 
 // R.5：可能遇到的每一种都有普通、闪光精灵图和名字标签，缺一张就判不了闪。

@@ -254,7 +254,7 @@ impl Flow<'_> {
         };
         self.tap(Key::X, 0)?;
         let menu = self.see("", 2000, |port| {
-            Ok(matches!(port.screen()?, Screen::Menu(_)).then_some(()))
+            Ok(matches!(port.screen()?.in_flow(), Screen::Menu(_)).then_some(()))
         })?;
         if menu.is_none() {
             return Ok(candidate.confirm_menu_roundtrip(MenuCheck::MenuDidNotOpen));
@@ -286,7 +286,7 @@ impl Flow<'_> {
         let due = self.port.now() + ms(after_ms);
         let row = self
             .see("", 2000, |port| {
-                Ok(match port.screen()? {
+                Ok(match port.screen()?.in_flow() {
                     Screen::Menu(row) if accepts(row) => Some(row),
                     _ => None,
                 })
@@ -482,7 +482,7 @@ impl Flow<'_> {
                     if score >= 95 {
                         return Ok(Some(true));
                     }
-                    if score < 90 && port.screen()? == Screen::Playing {
+                    if score < 90 && port.screen()?.in_flow() == Screen::Playing {
                         return Ok(Some(false));
                     }
                     Ok(None)
@@ -1199,7 +1199,7 @@ impl Flow<'_> {
     fn back_to_menu(&mut self) -> Result<u8, String> {
         self.tap(Key::B, 0)?;
         self.glance(1500, "", |port| {
-            Ok(match port.screen()? {
+            Ok(match port.screen()?.in_flow() {
                 Screen::Menu(row) => Some(row),
                 _ => None,
             })

@@ -174,6 +174,7 @@ impl PreparingRun<'_> {
             video: self.video.clone(),
             video_generation: self.video_generation,
         };
+        let unverified = job.unverified();
         let subscription = self
             .gateway
             .spawn("frlg-run", move || {
@@ -210,7 +211,7 @@ impl PreparingRun<'_> {
         let checked = subscription.and_then(|()| self.check()).and_then(|()| {
             let gateway = self.gateway;
             gateway
-                .begin_flow(self.run_number(), || {
+                .begin_flow(self.run_number(), unverified, || {
                     gateway.arbiter.mark_running(&self.permit)
                 })
                 .then_some(())

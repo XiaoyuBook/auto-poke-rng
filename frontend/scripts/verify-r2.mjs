@@ -819,10 +819,18 @@ await Promise.all([[1920, 1080], [1150, 900], [854, 480]].map(async ([w, h]) => 
   await shot(p, `52-frlg-ready-${w}x${h}`);
   await p.click('[data-say=species]');
   await p.waitForTimeout(600);
-  const surf = p.locator('[data-value="Surfing|Golbat"]');
-  check(`${w}×${h} 火叶不能运行的目标不可选并写明原因`, await surf.isDisabled() && (await p.locator('.spk-why').allInnerTexts()).some((t) => t.includes('待实机确认站位')));
+  const surf = p.locator('[data-value="Surfing|Golbat"]'), marked = () => p.locator('.spk-why.warn-t').allInnerTexts();
+  check(`${w}×${h} 火叶未经实机验证的目标可选并标明`, await surf.isEnabled() && (await marked()).some((t) => t.includes('未经实机验证')));
   await fits('火叶选目标', '[data-testid=stage-species]');
-  await p.fill('[data-testid=frlg-location]', '1号');
+  const kind = (name) => p.getByRole('tablist', { name: '遭遇方式' }).getByRole('tab', { name }).click();
+  await kind('定点');
+  check(`${w}×${h} 火叶缺图的目标不可选并写明原因`, await p.locator('[data-value="Event|Ho-Oh"]').isDisabled() && (await p.locator('.spk-why').allInnerTexts()).some((t) => t.includes('凤王') && t.includes('图片')));
+  await fits('火叶选定点', '[data-testid=stage-species]');
+  await kind('野生');
+  await p.click('[data-testid=frlg-location]');
+  await p.fill('[data-testid=frlg-location]', '华蓝');
+  await p.locator('.ss-list [role=option]').first().click();
+  await p.fill('[data-testid=frlg-location]', '狩猎');
   const route = p.locator('.ss-list [role=option]').first();
   await route.click({ force: true });
   check(`${w}×${h} 火叶不能运行的地点点了也不换`, await route.getAttribute('aria-disabled') === 'true' && (await p.locator('[data-say=conds]').innerText()).includes('华蓝洞窟'));
@@ -843,21 +851,30 @@ await Promise.all([[1920, 1080], [1150, 900], [854, 480]].map(async ([w, h]) => 
   check(`${w}×${h} 火叶静音提示能滚到`, await inView(p, '[data-testid=frlg-sound-source] .callout'));
   await shot(p, `54-frlg-sound-${w}x${h}`);
   await p.keyboard.press('Escape');
-  // 默认机型 Switch 1 整个版本都不能运行：目标和地点照常可选、可搜方案，写明原因，「开始」点不动。
+  // #104：默认机型 Switch 1 能选、能搜、能开始，各处都标明未经实机验证，停止按钮不被挤出窗口。
   await p.evaluate(() => window.__store.setState((s) => ({ frlgSaves: { active: '1', saves: [{ id: '1', name: '存档 1', game: 'fr_nx', tid: 0, sid: 0 }] }, ui: { ...s.ui, popover: null } })));
   await p.click('[data-say=species]');
-  await p.waitForFunction(() => document.querySelector('[data-testid=frlg-ready]')?.textContent.includes('仅能搜索方案'));
+  await p.waitForSelector('[data-testid=stage-species] [data-testid=frlg-target-unverified]');
   await p.fill('[data-testid=frlg-location]', '1号');
   await p.locator('.ss-list [role=option]').first().click();
   await p.click('[data-value="Grass|Rattata"]');
-  check(`${w}×${h} 火叶 Switch 1 能选目标并写明不能运行`, (await p.locator('[data-testid=frlg-target-name]').innerText()) === '小拉达' && (await p.locator('[data-testid=frlg-ready]').first().innerText()).includes('Switch 1 暂不能自动运行') && !(await p.locator('.spk-i:disabled').count()));
+  const words = await p.locator('[data-testid=frlg-ready]').first().innerText();
+  check(`${w}×${h} 火叶 Switch 1 能选目标并标明未经实机验证`, (await p.locator('[data-testid=frlg-target-name]').innerText()) === '小拉达' && words.includes('未经实机验证') && !words.includes('仅能搜索方案'));
   await fits('火叶 Switch 1 选目标', '[data-testid=stage-species]');
   await shot(p, `56-frlg-switch1-${w}x${h}`);
   await p.click('[data-testid=stage-done]');
   await p.click('[data-testid=frlg-plan]');
-  await p.waitForSelector('[data-testid=frlg-result]');
-  await p.waitForFunction(() => document.querySelector('[data-testid=frlg-blocker]')?.textContent.includes('Switch 1'));
-  check(`${w}×${h} 火叶 Switch 1 能搜方案，不能开始`, await p.locator('[data-testid=frlg-run]').isDisabled());
+  await p.waitForSelector('[data-testid=frlg-unverified]');
+  await p.waitForTimeout(700);
+  check(`${w}×${h} 火叶 Switch 1 搜到方案后写明标记，仍能开始`, await inView(p, '[data-testid=frlg-run]') && await p.locator('[data-testid=frlg-run]').isEnabled());
+  await p.click('[data-testid=frlg-run]');
+  await p.waitForSelector('[data-testid=frlg-run-unverified]');
+  await p.waitForTimeout(700);
+  check(`${w}×${h} 火叶运行页写明标记，停止按钮不用滚动就能看到`, await inView(p, '[data-testid=frlg-run-unverified]') && await inView(p, '[data-testid=frlg-stop]'));
+  await shot(p, `57-frlg-unverified-${w}x${h}`);
+  await p.click('[data-testid=frlg-stop]');
+  await p.waitForSelector('[data-testid=frlg-close]');
+  await p.click('[data-testid=frlg-close]');
   // 日版只能搜御三家。其余仍可选，但写明原因，不说能搜索。
   await p.evaluate(() => window.__store.setState(() => ({ frlgSaves: { active: '1', saves: [{ id: '1', name: '存档 1', game: 'fr_jpn_nx', tid: 0, sid: 0 }] } })));
   await p.click('[data-say=species]');

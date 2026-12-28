@@ -16,7 +16,7 @@ const LISTEN: u64 = 2200;
 const LAGS: [u64; 5] = [0, 60, 150, 300, 1600];
 
 /// 有战斗的每类目标、每个版本各一个场景。同类的其他地点只有遭遇表不同。
-fn battles() -> Vec<(String, Case, Job)> {
+pub(super) fn battles() -> Vec<(String, Case, Job)> {
     let mut all = Vec::new();
     for category in ["Grass", "Surfing"] {
         for game in grass::GAMES {
