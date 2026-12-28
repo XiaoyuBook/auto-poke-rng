@@ -202,7 +202,7 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 | `frlg.run { request, planId?, options?, verifyCalibration?, continuousCalibration? }` | 启动原生流程，返回 `{ runId, project, plan, seedMode }`，`runId` 是本次运行编号，`project` 是本次运行目录（`frlg/native-runs/<编号>`）。带 `planId` 时沿用该方案（请求不同 `PLAN_STALE`，编号失效 `PLAN_EXPIRED`）；不带时只接受 `directMode`。其他错误码：`ROUTE_UNSUPPORTED`、`PROJECT_FAILED`、`IMAGES_INVALID`、`VIDEO_UNAVAILABLE`、`CONTROLLER_LOST`、`SCRIPT_BUSY`（编辑器脚本占用）、`RUN_BUSY`（另有自动任务在准备、运行或收尾）、`TOOL_BUSY`（测种、校正或识别占用）、`STOPPED` |
 
 - 声音来源在视频源弹窗里改选，前端只提交 `options.soundDevice` 一项，立即保存。旧设置没有这一项等于没有选。启动成功后保存的 `options` 不含它，免得盖掉启动期间的改选。
-- 前端不让选 `frlg.targets` 写了原因的目标。日版只能搜索方案，目标照常可选。读不到清单时照常可选，启动前仍有资格检查。
+- 前端不让选 `frlg.targets` 写了原因的目标。整个版本都不能运行时（目前是叶绿、Switch 1 和日版）只用来搜方案，目标照常可选，只有连方案也搜不了的未知图腾例外。读不到清单时照常可选，启动前仍有资格检查。
 - 已移除 `frlg.importImages` 与 `frlg.package` 两个命令（调用返回未知命令错误）。
 - `verifyCalibration`、`continuousCalibration` 仅作用于本次请求，布尔值缺省为 `false`；默认单轮，`verifyCalibration` 在首轮参数变动时复测一次，`continuousCalibration` 逐轮修正，两者同时启用返回 `ROUTE_UNSUPPORTED`。`options` 仅保留 `debugLogOutput`（0/1）、`recordShinyVideo`、`mysteryGiftEnabled`（待后续确认继续菜单自动识别后再移除）和 `soundDevice`（`frlg.soundDevices` 的 `id`，缺省或空白表示没有选声音来源，只用画面判闪；设备打不开或中途断开不影响启动和按键，该轮日志写明没听清的原因）；已删除的仅脚本选项（`continueCaptureAfterShiny`、`paralysis`、`falseSwipe`、`itemRngMode`、`stopOnNonTargetShiny` 等）提交给运行或保存均返回 `INVALID_PAYLOAD`。
 - **准备期**：请求受理到交给工作线程之间，`app.activity` 有一项 `{ kind: 'script', stage: 'preparing', label: '火红叶绿准备中', cancellable: true }`，控制器显示被编辑器占用。受理即预留手柄：伊机控未连接时直接拒绝，准备期间虚拟手柄不能启用。前端在这段时间和本窗口刚发出 `frlg.run` 时锁住游戏切换。`scripts.stop`、`task.stop { runId }`、Esc、伊机控断开或换代、关窗排空都会取消本次运行，不写串口。Esc 绑定运行编号，上一轮迟到的 Esc 不影响新一轮。

@@ -156,10 +156,13 @@ describe('目标能不能选与准备事项（#36）', () => {
     expect(frlgLocationPatch(options, 'fr', 'Cerulean Cave 1F', targets)).toMatchObject({ category: 'Grass', pokemon: 'Golbat' });
   });
 
-  it('日版只能搜索方案，目标照常可选', () => {
-    const japanese = targets.map((g) => ({ ...g, needs: [], reason: '日版目前只支持搜索方案，自动运行暂未接入' }));
-    expect(targetWhy(japanese, { category: 'Legend', location: '', pokemon: 'Mewtwo' })).toBe('');
-    expect(locationWhy(japanese, 'Route 1')).toBe('');
+  it('整个版本都不能运行时目标照常可选，未知图腾除外；有一个能运行就恢复锁定', () => {
+    const none = targets.map((g) => ({ ...g, needs: [], reason: g.reason ?? '缺少叶绿的 HOME 标题和标题画面图片' }));
+    const unown = { category: 'Grass', location: 'Tanoby Ruins', pokemon: ['Unown'], needs: [], reason: '未知图腾需要按字母生成 PID，暂不支持搜索或运行' };
+    const mewtwo = { category: 'Legend', location: '', pokemon: 'Mewtwo' };
+    expect([targetWhy(none, mewtwo), locationWhy(none, 'Route 1')]).toEqual(['', '']);
+    expect(locationWhy([...none, unown], 'Tanoby Ruins')).toContain('未知图腾');
+    expect(targetWhy([...none, { ...unown, location: '', reason: null }], mewtwo)).toContain('读档画面尚待实机确认');
   });
 
   it('选中后列出准备事项，不能运行时写原因，读不到时说明', async () => {

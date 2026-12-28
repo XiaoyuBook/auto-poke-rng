@@ -843,6 +843,21 @@ await Promise.all([[1920, 1080], [1150, 900], [854, 480]].map(async ([w, h]) => 
   check(`${w}×${h} 火叶静音提示能滚到`, await inView(p, '[data-testid=frlg-sound-source] .callout'));
   await shot(p, `54-frlg-sound-${w}x${h}`);
   await p.keyboard.press('Escape');
+  // 默认机型 Switch 1 整个版本都不能运行：目标和地点照常可选、可搜方案，写明原因，「开始」点不动。
+  await p.evaluate(() => window.__store.setState((s) => ({ frlgSaves: { active: '1', saves: [{ id: '1', name: '存档 1', game: 'fr_nx', tid: 0, sid: 0 }] }, ui: { ...s.ui, popover: null } })));
+  await p.click('[data-say=species]');
+  await p.waitForFunction(() => document.querySelector('[data-testid=frlg-ready]')?.textContent.includes('仅能搜索方案'));
+  await p.fill('[data-testid=frlg-location]', '1号');
+  await p.locator('.ss-list [role=option]').first().click();
+  await p.click('[data-value="Grass|Rattata"]');
+  check(`${w}×${h} 火叶 Switch 1 能选目标并写明不能运行`, (await p.locator('[data-testid=frlg-target-name]').innerText()) === '小拉达' && (await p.locator('[data-testid=frlg-ready]').first().innerText()).includes('Switch 1 暂不能自动运行') && !(await p.locator('.spk-i:disabled').count()));
+  await fits('火叶 Switch 1 选目标', '[data-testid=stage-species]');
+  await shot(p, `56-frlg-switch1-${w}x${h}`);
+  await p.click('[data-testid=stage-done]');
+  await p.click('[data-testid=frlg-plan]');
+  await p.waitForSelector('[data-testid=frlg-result]');
+  await p.waitForFunction(() => document.querySelector('[data-testid=frlg-blocker]')?.textContent.includes('Switch 1'));
+  check(`${w}×${h} 火叶 Switch 1 能搜方案，不能开始`, await p.locator('[data-testid=frlg-run]').isDisabled());
   // 声音没听清与没读出来同时出现，各占一行。
   await p.evaluate(() => window.__store.setState((s) => ({ script: { status: 'running', canPause: false, recording: 'off' },
     logs: ['原生第 0 轮，模式 0，Seed 7422，请求 1 ms', '原生第 1 轮，模式 0，Seed 7422，请求 1 ms', '声音判闪，没听清：音频静音或音量过低，时长 9.603 秒', '第 1 轮能力没读出来，连续 1 轮']

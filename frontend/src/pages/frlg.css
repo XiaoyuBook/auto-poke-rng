@@ -40,6 +40,7 @@
 /* 开始前请准备：条目多时自己滚动，不把主按钮和图标网格挤出窗口 */
 .fs-ready { min-width: 0; margin: 0; font-size: 14px; line-height: 1.5; color: var(--tx-2); overflow-wrap: anywhere; }
 .fs-ready h3 { margin: 0 0 2px; font-size: 14px; font-weight: 500; color: var(--tx-3); }
+.fs-ready p { margin: 0; }
 .fs-ready ul { margin: 0; padding-left: 1.2em; }
 .fs-who > .fs-ready { max-width: 30em; max-height: max(66px, 24cqh); margin-top: 16px; overflow-y: auto; }
 .spk > .fs-ready { max-height: max(66px, 22cqh); overflow-y: auto; }

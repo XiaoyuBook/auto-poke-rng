@@ -9,18 +9,23 @@ type Target = Pick<FrlgPlanRequest, 'category' | 'location' | 'pokemon'>;
 export const targetGroup = (all: FrlgTargets[], t: Target) =>
   all.find((g) => g.category === t.category && g.location === t.location && g.pokemon.includes(t.pokemon));
 
-/** 日版只能搜索方案，这时目标照常可选，不把整个版本都锁住。 */
-const SEARCH_ONLY = /^日版/;
+/**
+ * 整个版本还没有一个目标能自动运行（叶绿、Switch 1 和日版）：这时只用来搜方案，目标照常可选，
+ * 锁住的话连默认机型 Switch 1 也一个都选不了。只要有一个能运行，其余不能运行的就不可选。
+ */
+export const searchOnly = (all: FrlgTargets[]) => all.length > 0 && all.every((g) => g.reason);
+
+/** 连方案也搜不了的目标，任何版本都不可选。 */
+const NO_SEARCH = /^未知图腾/;
+
+const locked = (all: FrlgTargets[], reason: string | null | undefined) =>
+  (reason && (NO_SEARCH.test(reason) || !searchOnly(all)) ? frlgSay(reason) : '');
 
 /** 不能选的原因，能选时为空串。没有列出的照常可选，启动前还有资格检查。 */
-export function targetWhy(all: FrlgTargets[], t: Target): string {
-  const reason = targetGroup(all, t)?.reason;
-  return reason && !SEARCH_ONLY.test(reason) ? frlgSay(reason) : '';
-}
+export const targetWhy = (all: FrlgTargets[], t: Target) => locked(all, targetGroup(all, t)?.reason);
 
 /** 地点里没有一个目标能选时的原因，否则为空串。各目标原因不同时取第一个。 */
 export function locationWhy(all: FrlgTargets[], location: string): string {
-  const here = all.filter((g) => g.location === location);
-  const blocked = here.map((g) => (g.reason && !SEARCH_ONLY.test(g.reason) ? g.reason : ''));
-  return here.length && blocked.every(Boolean) ? frlgSay(blocked[0]) : '';
+  const here = all.filter((g) => g.location === location).map((g) => locked(all, g.reason));
+  return here.every(Boolean) ? here[0] ?? '' : '';
 }

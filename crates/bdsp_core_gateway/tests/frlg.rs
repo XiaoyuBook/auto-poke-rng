@@ -706,6 +706,41 @@ fn runs_use_the_searched_plan_by_id() {
     core.shutdown_drain().unwrap();
 }
 
+/// #36：还不能运行的版本照样搜得出方案，方案带着编号，拿去检查时仍不能运行，原因与目标清单相同。
+#[test]
+fn versions_that_cannot_run_still_search_plans() {
+    let dir = Temp::new();
+    let core = CoreGateway::new(GatewayOptions::new(&dir.0, dir.0.join("scripts"))).unwrap();
+    for (game, runs) in [
+        ("fr_nx2", true),
+        ("lg_nx2", false),
+        ("fr_nx", false),
+        ("lg_nx", false),
+    ] {
+        let groups = request(&core, "frlg.targets", json!({"game": game}));
+        for (method, category, location, pokemon) in [
+            ("Static 1", "Legend", "", "Mewtwo"),
+            ("All Wild Methods", "Grass", "Cerulean Cave 1F", "Golbat"),
+        ] {
+            let wanted = json!({
+                "game": game, "tid": 1, "sid": 2, "method": method, "category": category,
+                "location": location, "pokemon": pokemon, "minAdvances": 3000,
+            });
+            let plan = request(&core, "frlg.plan", json!({"request": wanted}));
+            let checked = json!({"request": wanted, "planId": plan["planId"]});
+            let reply = request(&core, "frlg.eligibility", checked);
+            assert_eq!(reply["canRun"], runs, "{game} {pokemon} {reply}");
+            let mut listed = groups.as_array().unwrap().iter();
+            let group = listed.find(|g| {
+                let names = g["pokemon"].as_array().unwrap();
+                (&g["category"], &g["location"]) == (&json!(category), &json!(location))
+                    && names.contains(&json!(pokemon))
+            });
+            assert_eq!(group.unwrap()["reason"], reply["reason"]);
+        }
+    }
+}
+
 /// #36：旧设置没有声音来源，读出来仍缺这一项，等于没有选，改别的也不会补上设备。改选时只动这一项，
 /// 保存失败时原件逐字节不变。
 #[test]

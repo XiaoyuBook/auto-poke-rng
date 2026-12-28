@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FrlgPlanRequest, FrlgTargets } from '../contract/types';
 import { errorText } from '../lib/frames';
-import { targetGroup } from '../lib/frlg-targets';
+import { targetGroup, targetWhy } from '../lib/frlg-targets';
 import { frlgSay } from '../lib/frlg-words';
 import { api, useStore } from '../store';
 
@@ -28,7 +28,12 @@ export function FrlgReady({ targets, error, target }: { targets: FrlgTargets[]; 
   const group = targetGroup(targets, target);
   if (error) return <p className="fs-ready warn-t" data-testid="frlg-ready">未能读取准备事项：{error}</p>;
   if (!group) return null;
-  if (group.reason) return <p className="fs-ready warn-t" data-testid="frlg-ready">{frlgSay(group.reason)}</p>;
+  if (group.reason) return (
+    <section className="fs-ready" data-testid="frlg-ready">
+      <h3>{targetWhy(targets, target) ? '不能自动运行' : '不能自动运行，仅能搜索方案'}</h3>
+      <p className="warn-t">{frlgSay(group.reason)}</p>
+    </section>
+  );
   return (
     <section className="fs-ready" data-testid="frlg-ready">
       <h3>开始前请准备</h3>
