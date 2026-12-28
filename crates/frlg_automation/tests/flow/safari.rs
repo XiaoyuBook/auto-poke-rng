@@ -7,10 +7,10 @@ use super::{
     results, unstable,
 };
 use crate::device::{STOPPED, Virtual, run_job};
-use crate::game::{Bite, Case, Ending, Game, Safari, Scene, World};
+use crate::game::{Bite, Case, Encounter, Ending, Game, Safari, Scene, UNREADABLE, World};
 use frlg_automation::{
     flow::{Job, Key, Kind, PartySlot, ROUTES, Route, Tv},
-    grass::Plan,
+    grass::{Capture, Plan},
     project::RunOptions,
 };
 use frlg_rng::{data, pokemon::shiny};
@@ -641,7 +641,7 @@ fn fleeing_closes_the_message_like_the_script() {
     assert_eq!(own[8].0 - own[7].0, 5000);
 }
 
-// SPEC-FRLG：作废的轮次不写结果，不动校正历史、无解连计和遭遇耗时。在任意位置插入任意多次作废，
+// SPEC-FRLG：作废的轮次不写结果，不动校正历史、连续计数和遭遇耗时。在任意位置插入任意多次作废，
 // 写出的各轮结果和没有作废时相同。没有隐藏的次数上限。
 #[test]
 fn voided_rounds_leave_no_trace_in_the_calibration() {
@@ -1435,13 +1435,76 @@ fn a_television_target_too_close_is_refused_before_the_first_key() {
     assert_eq!(nearest, [14_401, 15_486, 16_213, 16_992]);
 }
 
+// SPEC-FRLG：抓到后分不清是哪一只、能力没读出来，与其他在战斗里判过闪的目标一样重开，连续三轮停机。
+// 糖用完时停在背包，回到能力页要认园内多出一行的主菜单。
+#[test]
+fn a_catch_without_a_unique_individual_follows_the_shared_rule() {
+    let unclear = "分不清是哪一只";
+    let unread = "能力没读出来";
+    for route in samples() {
+        let mut case = outing("continuous", route);
+        let job = with_wilds(&mut case, route, &[60]);
+        let location = route.target.place().1.unwrap();
+        let seed = u16::from_str_radix(case.seed, 16).unwrap();
+        // 找一只反查出多个候选、都不是闪光的。
+        let twin = (case.advances as u32 + 24..)
+            .map(|at| wild((route, location), seed, at, 1).encounter())
+            .find(|mon| {
+                let read = Capture {
+                    species: mon.species,
+                    nature: mon.nature,
+                    gender: mon.gender,
+                    level: mon.level,
+                    stats: mon.stats,
+                };
+                let hits = job.plan.search(read, || Ok(())).unwrap();
+                hits.len() > 1 && hits.iter().all(|hit| shiny(hit.pid, case.tsv) == 0)
+            })
+            .unwrap();
+        let blurred = Encounter {
+            stats: UNREADABLE,
+            ..case.setup.encounters[0]
+        };
+        let last = Encounter {
+            ending: Ending::SpriteShiny,
+            ..case.setup.encounters[0]
+        };
+        let run = |encounters| {
+            let mut case = outing("continuous", route);
+            // 没有糖可喂。
+            case.setup.candies = 0;
+            case.setup.encounters = encounters;
+            play(case, &job, |_| {})
+        };
+        let (result, device) = run(vec![twin, blurred, twin, last]);
+        let reasons = format!("依次为{unclear}、{unread}、{unclear}");
+        assert!(result.unwrap_err().contains(&reasons), "{}", script(route));
+        let rounds = results(&device.world);
+        let seen: Vec<_> = rounds.iter().map(|round| &round["inconclusive"]).collect();
+        assert_eq!(seen, [unclear, unread, unclear]);
+        assert!(
+            rounds
+                .iter()
+                .all(|round| round["executed"] == rounds[0]["executed"])
+        );
+        assert_eq!(entries(&edges(&device.world)).len(), 4);
+        assert_eq!(homes(&device.world), 0);
+
+        // 不满三轮时继续，之后遇闪仍停机保留现场。
+        let (result, device) = run(vec![twin, blurred, last]);
+        assert_eq!(result, Ok(()), "{}", script(route));
+        assert_eq!(entries(&edges(&device.world)).len(), 4);
+        assert_eq!(homes(&device.world), 0);
+    }
+}
+
 // 游戏规则：用完最后一球会被送回园外，主菜单恢复平常的样子。按键被吞时数出来的球数不准，
 // 不能据此判断在园内还是园外。只有认到触发点的地图才读能力，否则停机，不打开菜单，也不会选错行。
 #[test]
 fn catching_with_the_last_ball_never_guesses_the_menu_row() {
     let route = find("fr_nx2", "Grass", AREAS[0]);
-    let scene = |swallowed: Vec<usize>, at: usize, afloat: bool| {
-        let mut case = outing("single", route);
+    let scene = |mode: &str, swallowed: Vec<usize>, at: usize, afloat: bool| {
+        let mut case = outing(mode, route);
         // 遇到的是只投球的那一类，第 30 步是最后一球。
         let seed = u16::from_str_radix(case.seed, 16).unwrap();
         let mon = (case.advances as u32..)
@@ -1465,10 +1528,15 @@ fn catching_with_the_last_ball_never_guesses_the_menu_row() {
     let stopped = Err("球可能已用完，不能确定是否还在园内，已保留当前画面".to_owned());
     for afloat in [false, true] {
         // 真的用完 30 球。
-        let (result, device) = scene(vec![], 29, afloat);
+        let (result, device) = scene("single", vec![], 29, afloat);
         assert_eq!(result, stopped, "{afloat}");
         assert_eq!(downs(&device.world).last().unwrap().1, "B", "{afloat}");
         assert_eq!(homes(&device.world), 0, "{afloat}");
+        // 连续校准同样停机，不能当成没有唯一个体的一轮重开。
+        let (result, again) = scene("continuous", vec![], 29, afloat);
+        assert_eq!(result, stopped, "{afloat}");
+        assert_eq!(entries(&edges(&again.world)).len(), 2, "{afloat}");
+        assert_eq!(homes(&again.world), 0, "{afloat}");
 
         // 第 3 球的 A 被吞：流程走完第 30 步才抓到，园里其实还剩一球，人还在原地。
         let keys = downs(&device.world);
@@ -1480,7 +1548,7 @@ fn catching_with_the_last_ball_never_guesses_the_menu_row() {
             .iter()
             .filter(|(_, key)| key == "STICK")
             .count();
-        let (result, device) = scene(vec![third - sticks], 28, afloat);
+        let (result, device) = scene("single", vec![third - sticks], 28, afloat);
         assert_eq!(device.world.game.safari_acts().len(), 1 + 29, "{afloat}");
         if afloat {
             assert_eq!(result, stopped);
@@ -1492,7 +1560,7 @@ fn catching_with_the_last_ball_never_guesses_the_menu_row() {
         }
     }
     // 不到 30 步抓到时一定还有球，学不到参照也照常读能力。
-    let (result, device) = scene(vec![], 28, true);
+    let (result, device) = scene("single", vec![], 28, true);
     assert_eq!(result, Ok(()));
     assert_eq!(results(&device.world).len(), 1);
 }

@@ -1341,6 +1341,86 @@ fn candies_run_through_the_gateway() {
     assert!(saved["estimate"].is_object());
 }
 
+// Issue #86：能力没读出来和糖用完的轮次经过真实网关时，三轮的结果、截图和按键都按轮次留存。
+#[test]
+fn inconclusive_rounds_run_through_the_gateway() {
+    use super::sim::game::{self, Encounter};
+    let dir = tempfile::tempdir().unwrap();
+    let mut case = game::candy_case();
+    case.mode = "连续校准";
+    case.setup.candies = 0;
+    let bag = case.setup.encounters[0];
+    let unread = Encounter {
+        stats: game::UNREADABLE,
+        ..bag
+    };
+    case.setup.encounters = vec![unread, bag, unread];
+    // 计数失灵时会一直重来，到这一刻强行停止，用例才会失败而不是卡住。
+    let world = play_until(dir.path(), case, Interrupt::Stop(4_000_000));
+    let (_, end) = world.trace.last().unwrap();
+    assert!(
+        end.contains("依次为能力没读出来、分不清是哪一只、能力没读出来"),
+        "{end}"
+    );
+    for (round, folder, lack) in [
+        (1, "", "能力没读出来"),
+        (2, "rounds/2", "分不清是哪一只"),
+        (3, "rounds/3", "能力没读出来"),
+    ] {
+        let folder = dir.path().join(folder);
+        let read = |name: String| -> Value {
+            serde_json::from_slice(&fs::read(folder.join(name)).unwrap()).unwrap()
+        };
+        let saved = read("result.json".into());
+        assert_eq!(saved["inconclusive"], lack);
+        assert_eq!(saved["consecutiveMisses"], round);
+        assert_eq!(saved["stats"].is_null(), round != 2);
+        // 回到能力页的按键记在刚结束的一轮，导出的下一轮从 HOME 开始。
+        let keys = read(format!("keys-{round}.json"));
+        let rows = keys["keys"].as_array().unwrap();
+        assert_eq!(rows[0]["key"], "HOME", "{round}");
+        if round == 1 {
+            assert_eq!(rows.last().unwrap()["key"], "LEFT");
+        }
+        // 起点按上一轮实际停下的页面写：没读出来的一轮停在信息页，从背包回来的停在能力页。
+        let text = super::export_script::script(&serde_json::from_value(keys).unwrap(), "1");
+        let from = [
+            "测量轮结束时的地图",
+            "上一轮结束时的信息页",
+            "上一轮结束时的能力页",
+        ];
+        assert!(text.unwrap().contains(from[round - 1]), "{round}");
+    }
+    let shots = world
+        .trace
+        .iter()
+        .filter(|row| row.1 == "截图 stats-unread");
+    assert_eq!(shots.count(), 2);
+}
+
+// Issue #86：喂糖后才没读出来的一轮也停在信息页，此时结果里的六项仍是捕获时的读数。
+#[test]
+fn a_replay_after_an_unread_candy_starts_from_the_info_page() {
+    use super::sim::game;
+    let dir = tempfile::tempdir().unwrap();
+    let mut case = game::candy_case();
+    case.mode = "连续校准";
+    let mon = &mut case.setup.encounters[0];
+    let mut grown = mon.grown.to_vec();
+    grown[0].stats = game::UNREADABLE;
+    mon.grown = Vec::leak(grown);
+    play_until(dir.path(), case, Interrupt::Stop(4_000_000));
+    let read = |name: &str| -> Value {
+        serde_json::from_slice(&fs::read(dir.path().join(name)).unwrap()).unwrap()
+    };
+    let first = read("result.json");
+    assert_eq!(first["inconclusive"], "能力没读出来");
+    assert!(first["stats"].is_array());
+    let keys = serde_json::from_value(read("rounds/2/keys-2.json")).unwrap();
+    let text = super::export_script::script(&keys, "1").unwrap();
+    assert!(text.contains("上一轮结束时的信息页"), "{text}");
+}
+
 // Issue #40：战斗类定点经过真实网关时，触发前后的对话、抓获后的剧情和结果文件都照常。
 #[test]
 fn stationary_targets_run_through_the_gateway() {

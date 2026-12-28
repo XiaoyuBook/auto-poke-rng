@@ -17,6 +17,15 @@ use std::{cell::Cell, collections::VecDeque, time::Duration};
 
 pub const STOPPED: &str = "玩家已停止";
 
+/// 首轮之后画面开始变化的时刻。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    /// 首轮结果写完。
+    Stored,
+    /// 已进入第二轮、按 HOME 之前。
+    Entered,
+}
+
 pub struct Virtual {
     pub world: World,
     /// 方案的版本，取种族值用。
@@ -32,6 +41,12 @@ pub struct Virtual {
     pub after_store: Option<Scene>,
     /// 每轮结果写完后能力页改为显示的数值。
     pub stats_after_store: Option<[u16; 6]>,
+    /// 从这一刻起信息页才看清闪光标志。
+    pub mark_from: Option<Moment>,
+    /// 从这一刻起信息页换成另一只的读数。
+    pub header_from: Option<(Moment, Header)>,
+    /// 流程每次按 HOME 的时刻和当时的画面。
+    pub homes: Vec<(u64, Scene)>,
     /// 重新取当前帧时已经换成的画面。
     pub on_recheck: Option<Scene>,
     /// 识图时把前一个标签的分数算给后一个，用来模拟同一位置出现另一种标志。
@@ -64,7 +79,8 @@ pub struct Virtual {
     pub map: LearnOutcome,
     // 重开时登记的地图参照。
     known: Option<LumaGrid>,
-    round: u64,
+    /// 当前轮次。
+    pub round: u64,
     basis: Frame,
 }
 
@@ -79,6 +95,9 @@ impl Virtual {
             copyright: VecDeque::new(),
             after_store: None,
             stats_after_store: None,
+            mark_from: None,
+            header_from: None,
+            homes: Vec::new(),
             on_recheck: None,
             relabel: None,
             unread: false,
@@ -159,6 +178,10 @@ impl Virtual {
         Ok(())
     }
 
+    fn reached(&self, at: Moment) -> bool {
+        self.stored && (at == Moment::Stored || self.round > 1)
+    }
+
     fn guard(&self) -> Result<(), String> {
         if self.world.stopped() || self.checks_left.get() == Some(0) {
             return Err(STOPPED.into());
@@ -201,6 +224,10 @@ impl Port for Virtual {
     }
 
     fn down(&mut self, key: Key) -> Result<(), String> {
+        if key == Key::Home {
+            let now = self.world.now;
+            self.homes.push((now, self.world.game.scene(now)));
+        }
         self.world.down(&key.to_string());
         self.written()
     }
@@ -303,6 +330,12 @@ impl Port for Virtual {
             let home = matches!(self.shown(), Scene::Home | Scene::HomeBuffer);
             return Ok(if home { 100 } else { 40 });
         }
+        if label == "出闪"
+            && self.mark_from.is_some_and(|at| self.reached(at))
+            && self.shown() == Scene::Info
+        {
+            return Ok(100);
+        }
         let label = match self.relabel {
             Some((from, to)) if label == to => from,
             Some((from, _)) if label == from => return Ok(0),
@@ -314,6 +347,8 @@ impl Port for Virtual {
     fn battle(&self) -> Result<Option<Battle>, String> {
         Ok(match self.shown() {
             _ if self.unread => None,
+            // 物种 0 代表名称一直认不出来。
+            Scene::Battle { species: 0, .. } => None,
             Scene::Battle { species, shiny } => Some(if shiny {
                 Battle::Shiny(species)
             } else {
@@ -325,7 +360,14 @@ impl Port for Virtual {
 
     fn header(&self, _: u16) -> Result<Option<Header>, String> {
         let mon = self.world.game.mon();
-        Ok((self.shown() == Scene::Info).then_some(Header {
+        // 性格 255 代表信息页一直认不出来。
+        let readable = self.shown() == Scene::Info && mon.nature != 255;
+        if let Some((at, header)) = self.header_from
+            && self.reached(at)
+        {
+            return Ok(readable.then_some(header));
+        }
+        Ok(readable.then_some(Header {
             nature: mon.nature,
             level: mon.level,
             gender: mon.gender,

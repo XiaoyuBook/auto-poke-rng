@@ -94,6 +94,20 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// 目标本身是否在战斗画面上判过闪，也就是精灵图正面认出是普通的。
+    ///
+    /// 领取和孵蛋只有信息页的出闪标志可看，没认到标志可能是普通，也可能是标志认不出。
+    pub(super) fn judged_in_battle(self) -> bool {
+        match self {
+            Self::Battle
+            | Self::Fishing
+            | Self::Stationary(_)
+            | Self::Safari { .. }
+            | Self::Roaming => true,
+            Self::Gift { .. } | Self::Egg => false,
+        }
+    }
+
     /// 触发之后的战斗，领取类没有。
     pub(super) fn encounter(self) -> Option<&'static Encounter> {
         match self {
@@ -222,7 +236,7 @@ pub enum Need {
     TeachyTvInBag,
     /// 要用的钓竿，登记到 Y。
     RodOnY(&'static str),
-    /// 只在反查出多只时用到，没有糖则按多解停机。
+    /// 只在反查出多只时用到，没有糖时分不清是哪一只，见 SPEC-FRLG。
     RareCandyFirst,
 }
 

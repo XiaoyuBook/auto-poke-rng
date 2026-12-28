@@ -1,6 +1,6 @@
 //! 各路线共用的步骤：按键与观察、进档与封面、看电视、菜单、判闪抓捕和读能力。
 use super::{
-    Battle, Event, Flow, Key, Kind, PartySlot, Port, Startup, Tv,
+    Battle, Event, Flow, Header, Key, Kind, Mode, PartySlot, Port, Startup, Tv,
     routes::{Encounter, Ending, NO_BITE},
 };
 use crate::{
@@ -36,9 +36,44 @@ const MAYBE_OUT: &str = "球可能已用完，不能确定是否还在园内，�
 /// 在触发点学参照时，等画面站定的毫秒数。
 const LEARN_MS: u64 = 10_000;
 
+const UNCONFIRMED: &str = "重开前未能重新确认本次捕获的能力页，已保留现场";
+
 // 两个时刻相差的整毫秒，先后颠倒时为 0。
 fn between(from: Duration, to: Duration) -> i32 {
     to.saturating_sub(from).as_millis() as i32
+}
+
+/// 读一次刚得到的个体的结果。读到 `Read` 或 `Unread` 时，信息页都已确认没有出闪标志。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Page {
+    /// 信息页有出闪标志，已保留现场。
+    Shiny,
+    Read(Capture),
+    /// 物种和信息页读数齐全，六项能力没读出来。只在连续校准中、目标在战斗里判过闪时返回。
+    Unread(u16, Header),
+}
+
+/// 反查结束时画面停在哪里，决定重开前怎样回到可核对的页面。
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Standing {
+    /// 喂糖后判出闪光，已保留现场，不能重开。
+    Shiny,
+    /// 能力页，显示这组读数。
+    Stats(Capture),
+    /// 背包的道具页，没有糖可喂。最后一次读数是这一组。
+    Bag(Capture),
+    /// 六项能力没读出来，信息页读数是这一组。
+    Unread(u16, Header),
+}
+
+impl Capture {
+    pub(super) fn header(&self) -> Header {
+        Header {
+            nature: self.nature,
+            level: self.level,
+            gender: self.gender,
+        }
+    }
 }
 
 enum Hold {
@@ -772,7 +807,7 @@ impl Flow<'_> {
         Err("捕获后未确认静止地图".into())
     }
 
-    pub(super) fn summary(&mut self, id: u16) -> Result<Option<Capture>, String> {
+    pub(super) fn summary(&mut self, id: u16) -> Result<Page, String> {
         let plan = &self.job.plan;
         let (kind, tv) = (plan.route().kind, plan.tv());
         self.say(match kind {
@@ -788,17 +823,17 @@ impl Flow<'_> {
         self.read_page(&[id], None)
     }
 
-    /// 菜单光标已在 POKéMON 行，打开刚得到的个体，读信息页和能力页。遇闪时保留现场并返回 None。
+    /// 菜单光标已在 POKéMON 行，打开刚得到的个体，读信息页和能力页。遇闪时保留现场。
     ///
     /// `species` 是可能的物种，首个为捕获时的物种，返回值里是能力值与之相符的那一种。
-    /// `fed` 是已喂的糖数，没有喂过则为 `None`。
+    /// `suffix` 是再次打开时截图名的后缀，捕获后第一次读为 `None`。
     pub(super) fn read_page(
         &mut self,
         species: &[u16],
-        fed: Option<usize>,
-    ) -> Result<Option<Capture>, String> {
-        // 每颗糖后的两页分开保存，不覆盖捕获时的读数截图。
-        let page = |name: &str| fed.map_or(name.to_owned(), |n| format!("{name}-candy{n}"));
+        suffix: Option<&str>,
+    ) -> Result<Page, String> {
+        // 再次打开的两页分开保存，不覆盖捕获时的读数截图。
+        let page = |name: &str| suffix.map_or(name.to_owned(), |end| format!("{name}-{end}"));
         self.tap(Key::A, 1500)?;
         self.pick_party()?;
         self.tap(Key::A, 500)?;
@@ -813,7 +848,7 @@ impl Flow<'_> {
                 };
                 // #39：领取没有战斗画面可核对，没领到或送进电脑时末位是别的队员，
                 // 靠等级拦住，不能拿它反查、喂糖或重开。喂糖后的等级由喂糖步骤核对正好加 1。
-                if fed.is_none() && !target.allows(route.game, species[0], header.level) {
+                if suffix.is_none() && !target.allows(route.game, species[0], header.level) {
                     return Ok(None);
                 }
                 Ok(Some((port.score("出闪")? < 85).then_some(header)))
@@ -833,7 +868,7 @@ impl Flow<'_> {
             })?;
         let Some(header) = header else {
             self.shiny("能力页")?;
-            return Ok(None);
+            return Ok(Page::Shiny);
         };
         self.say(format!(
             "{} 级，性格 {}，性别 {}",
@@ -842,24 +877,99 @@ impl Flow<'_> {
             ["公", "母", "无性别"][header.gender as usize]
         ));
         self.tap(Key::Right, 0)?;
-        let (species, stats) = self
-            .see(&page("stats"), 5000, |port| {
-                for &id in species {
-                    if let Some(stats) = port.stats(id, header)? {
-                        return Ok(Some((id, stats)));
-                    }
+        let read = self.see(&page("stats"), 5000, |port| {
+            for &id in species {
+                if let Some(stats) = port.stats(id, header)? {
+                    return Ok(Some((id, stats)));
                 }
-                Ok(None)
-            })?
-            .ok_or("六项能力未能完整识别，请检查能力页")?;
+            }
+            Ok(None)
+        })?;
+        let Some((species, stats)) = read else {
+            // SPEC-FRLG：信息页已确认不是闪光，连续校准不因一次读数问题停机。
+            // 领取和孵蛋没有战斗画面能正面认出普通，读不到能力也就无法按候选复算闪光。末位还可能是
+            // 同等级的别的队员，领到的那只在电脑里没有看过。两种情况都不能排除闪光，停机保留现场。
+            // #44：核对 Seed 的野生读不出来仍停机，它不是这一轮的目标，不能按目标的规则重来。
+            if self.job.mode != Mode::Continuous
+                || self.witness.is_some()
+                || !route.kind.judged_in_battle()
+            {
+                return Err("六项能力未能完整识别，请检查能力页".into());
+            }
+            self.say("六项能力未能完整识别");
+            // 没有授权反查的帧，存下此刻的画面供复查。
+            let deadline = self.port.now() + ms(2000);
+            self.port
+                .current_frame(deadline)?
+                .ok_or("等待可解码的新画面超时")?;
+            self.port.save_frame(&page("stats-unread"))?;
+            return Ok(Page::Unread(species[0], header));
+        };
         self.say(format!("能力值 {stats:?}"));
-        Ok(Some(Capture {
+        Ok(Page::Read(Capture {
             species,
             gender: header.gender,
             level: header.level,
             nature: header.nature,
             stats,
         }))
+    }
+
+    /// 重开之前把画面带回能核对这只宝可梦的页面。返回 `false` 表示途中判出闪光，已保留现场，不能重开。
+    ///
+    /// SPEC-FRLG：糖用完时停在背包，看不到能力页，要重新打开它。能力没读出来时没有六项数值可比，
+    /// 退回信息页核对。这些按键只在确定要重开时发出，停机时画面留在原处。
+    pub(super) fn return_to_page(&mut self, standing: &Standing) -> Result<bool, String> {
+        match *standing {
+            Standing::Shiny => Ok(false),
+            Standing::Stats(_) => Ok(true),
+            Standing::Bag(shown) => {
+                self.say("从背包回到能力页核对");
+                let row = self.back_to_menu()?;
+                self.move_menu(row, self.party_row())?;
+                match self.read_page(&[shown.species], Some("restart"))? {
+                    Page::Shiny => Ok(false),
+                    // 性格、等级和性别只有这里核对，`confirm_page` 只比六项能力。
+                    Page::Read(page) if page == shown => Ok(true),
+                    _ => Err(UNCONFIRMED.into()),
+                }
+            }
+            Standing::Unread(species, header) => {
+                // 上一次向右翻页可能被吞，此时仍在信息页，再按 LEFT 也停在这一页。
+                self.tap(Key::Left, 0)?;
+                let marked = self
+                    .see("", 5000, |port| {
+                        if port.header(species)? != Some(header) {
+                            return Ok(None);
+                        }
+                        Ok(Some(port.score("出闪")? >= 85))
+                    })?
+                    .ok_or(UNCONFIRMED)?;
+                if marked {
+                    self.shiny("能力页")?;
+                }
+                Ok(!marked)
+            }
+        }
+    }
+
+    /// AUT.3：写盘和反查期间画面可能切换。每次重开前重新取样，确认仍是刚才那一只。
+    /// 能力读到过的核对六项能力，没读出来的核对信息页并再次确认没有出闪标志。
+    pub(super) fn confirm_page(&mut self, standing: &Standing) -> Result<(), String> {
+        self.see("", 2000, |port| {
+            let same = match *standing {
+                Standing::Shiny => false,
+                // 喂过糖时核对的是最后一次读数。
+                Standing::Stats(shown) | Standing::Bag(shown) => {
+                    port.stats(shown.species, shown.header())? == Some(shown.stats)
+                }
+                Standing::Unread(species, header) => {
+                    port.header(species)? == Some(header) && port.score("出闪")? < 85
+                }
+            };
+            Ok(same.then_some(()))
+        })?
+        .ok_or_else(|| UNCONFIRMED.into())
     }
 
     // 队伍页光标在首位，移到刚得到的个体。
