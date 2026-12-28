@@ -12,7 +12,7 @@ use frlg_automation::{
     project::{PlanSummary, RunOptions},
     scan::{Candidate, Seed, seed_rows},
 };
-use frlg_rng::{data, planner, pokemon::shiny};
+use frlg_rng::{data, planner, pokemon::shiny, stats::stat_value};
 use serde_json::{Value, json};
 
 const STARTERS: [u16; 3] = [1, 4, 7];
@@ -160,21 +160,31 @@ impl Scenario {
 
     /// 首轮反查出多只、都不是闪光的个体，从 `random` 指定处找起。
     fn ambiguous(self, random: &mut Random) -> Encounter {
-        loop {
+        for _ in 0..TRIES {
             let mon = self.born((random.below(9) as i32 - 4, random.below(161) as i64 - 80));
             let hits = self.hits(&mon);
             if hits.len() > 1 && hits.iter().all(|hit| shiny(hit.pid, TSV) == 0) {
                 return mon;
             }
         }
+        panic!("没有找到分不清的个体");
     }
 
     /// 合法但全部窗口都没有候选的读数。
     fn nowhere(self) -> Encounter {
         let mut random = Random(7);
-        loop {
-            let mut mon = self.born((0, random.below(161) as i64 - 80));
-            mon.nature = random.below(25) as u8;
+        for _ in 0..TRIES {
+            // 个体值取两端时，同一能力值对应的个体值最少，最容易一个候选也没有。
+            let nature = random.below(25) as u8;
+            let base = data::personal(self.species, Some(self.game)).stats;
+            let mon = Encounter {
+                nature,
+                stats: std::array::from_fn(|i| {
+                    let iv = 31 * random.below(2) as u8;
+                    stat_value(i, base[i], iv, 0, 5, Some(nature.into()))
+                }),
+                ..self.born((0, 0))
+            };
             let plan = self.plan(&self.case(&[mon]));
             if plan
                 .search(read(&mon), || Ok(()))
@@ -183,10 +193,13 @@ impl Scenario {
                 return mon;
             }
         }
+        panic!("没有找到反查无解的读数");
     }
 }
 
 const TSV: u16 = 38448;
+/// 挑选合用个体最多试几次。规则变了会找不到，要报错而不是一直找。
+const TRIES: u32 = 200;
 
 fn read(mon: &Encounter) -> Capture {
     Capture {
@@ -739,7 +752,7 @@ fn unsure_and_unique(scenario: Scenario, random: &mut Random) -> (Encounter, Enc
         at.map(|(_, row, frames)| landing(&rows, target, (row, frames.into()), applied))
             .collect()
     };
-    loop {
+    for _ in 0..TRIES {
         // 首次校准一步到位，下一轮的预测落点仍是目标，反查范围不变。
         let truth = (random.below(5) as i32 - 2, 20 + random.below(60) as i64);
         let unique = scenario.born(truth);
@@ -757,6 +770,7 @@ fn unsure_and_unique(scenario: Scenario, random: &mut Random) -> (Encounter, Enc
             return (unsure, unique);
         }
     }
+    panic!("没有找到合用的两只");
 }
 
 // SPEC-FRLG / #26 第 4 条：御三家分不清的一轮不计入连续失败，也不清零；反查无解照样计入，连续三轮停机。
