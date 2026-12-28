@@ -11,7 +11,9 @@ use frlg_automation::{
     initialization::{self, Device, Observation, Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
     project::PlanSummary,
-    sound::{MatchScore, SoundOutcome, WindowEvaluation},
+    sound::{
+        MIN_MATCH_POINTS, MatchScore, SoundOutcome, TARGET_SAMPLE_RATE, WindowEvaluation,
+    },
 };
 use frlg_rng::{data, stats::stat_value};
 use serde_json::Value;
@@ -492,11 +494,12 @@ impl Port for Virtual {
         })
     }
 
-    // 与网关一致：到这一刻一直静音，并且录到的不比参考音效（772 毫秒）短，就认定得不出“没听到”。
+    // 与网关一致：到这一刻一直静音，并且录到的不比参考音效短，就认定得不出“没听到”。
     fn sound_lost(&mut self) -> bool {
         let progress = self.heard();
         let (from, now) = (self.window.unwrap().0, self.world.now);
-        if progress == Listening::Pending && now >= from + 772 && self.silent(from, now) {
+        let enough = from + MIN_MATCH_POINTS as u64 * 1000 / u64::from(TARGET_SAMPLE_RATE);
+        if progress == Listening::Pending && now >= enough && self.silent(from, now) {
             self.muted = true;
             return true;
         }

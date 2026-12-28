@@ -320,7 +320,9 @@ fn failure(window: &WindowSnapshot) -> Option<String> {
 // 不打分也不等待。`broken` 的各条之外，从 `from` 起一直静音或音量过低也算：录音设备选错或被静音时，
 // 之后几乎不会再有声音，推迟出场键只会白白丢掉时差这道判断。
 // 音量下限和算法与听完整段时相同。已有的录音比参考音效（0.772 秒）还短时不判：这么短的录音听完也得不出
-// “没听到”，同样说明不了一直静音。游走在原定时刻通常只录到 1 秒多，刚够判断。
+// “没听到”，同样说明不了一直静音。游走的监听从最近一次没看到战斗文字时开始，到原定时刻至少 1.05 秒，
+// 虚拟设备上约 2 秒以上，够判断。
+// 只看已经送到的录音，最后一小块里才出现的声音看不到。为它等待会推迟按键，所以不等。
 fn spoiled(window: &WindowSnapshot, from: u64, now: u64) -> Option<String> {
     broken(window, from, now).or_else(|| {
         only_silence(&packets(window), from as i64, now as i64).then(|| TOO_QUIET.into())

@@ -236,6 +236,13 @@ impl AudioPacket<'_> {
     }
 }
 
+/// 全部声道样本的绝对值峰值，没有样本时为 0，含有无效（非有限）样本时为 `None`。
+fn peak_of(samples: &[f32]) -> Option<f32> {
+    samples.iter().try_fold(0.0_f32, |peak, value| {
+        value.is_finite().then(|| peak.max(value.abs()))
+    })
+}
+
 /// 附录 B.5：峰值取 4 位小数后低于 0.001 判为静音或音量过低。
 fn too_quiet(peak: f32) -> bool {
     round_decimal(peak as f64, 4) < MIN_PEAK_ROUNDED
@@ -258,8 +265,7 @@ pub fn only_silence(packets: &[AudioPacket<'_>], start_ns: i64, end_ns: i64) -> 
             return false;
         }
         let samples = packet.clipped(start_ns, end_ns);
-        let peak = samples.iter().fold(0.0_f32, |peak, value| peak.max(value.abs()));
-        if !too_quiet(peak) || samples.iter().any(|value| !value.is_finite()) {
+        if !peak_of(samples).is_some_and(too_quiet) {
             return false;
         }
         length += samples.len() / packet.channels as usize;
@@ -749,13 +755,9 @@ pub fn evaluate_window(
         return WindowEvaluation::inconclusive("音频未覆盖完整遭遇窗口");
     }
 
-    let mut peak = 0.0_f32;
-    for &value in &samples {
-        if !value.is_finite() {
-            return WindowEvaluation::inconclusive("音频样本无效");
-        }
-        peak = peak.max(value.abs());
-    }
+    let Some(peak) = peak_of(&samples) else {
+        return WindowEvaluation::inconclusive("音频样本无效");
+    };
 
     let pcm = Pcm {
         sample_rate: first_rate,

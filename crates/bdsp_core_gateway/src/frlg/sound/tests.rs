@@ -329,8 +329,26 @@ fn a_spoiled_recording_never_ends_as_not_heard() {
     assert_eq!(shared.spoil("录音设备已断开".into()), Listening::Shiny);
 }
 
+/// 声音落在哪里：由声道序号、声道数和各声道相同时的样本值给出实际的样本值。
+type Voice = fn(u32, u32, f32) -> f32;
+
+const VOICES: [(&str, Voice); 4] = [
+    ("各声道相同", |_, _, value| value),
+    ("只有第一个声道", |channel, _, value| if channel == 0 { value } else { 0.0 }),
+    ("只有最后一个声道", |channel, channels, value| {
+        if channel + 1 == channels { value } else { 0.0 }
+    }),
+    ("只有负半周", |_, _, value| -value.abs()),
+];
+
 /// 一段单一音高的录音：`FROM` 起先静音 `quiet` 毫秒，再以 `level` 的峰值响到 `until` 毫秒。
 fn hum(quiet: u64, level: f32, until: u64, rate: u32, channels: u32, block_ms: u64) -> AudioBuffer {
+    hum_by(VOICES[0].1, quiet, level, until, (rate, channels, block_ms))
+}
+
+/// 同 [`hum`]，另外指定声音落在哪里。`format` 是采样率、声道数和每块的毫秒数。
+fn hum_by(voice: Voice, quiet: u64, level: f32, until: u64, format: (u32, u32, u64)) -> AudioBuffer {
+    let (rate, channels, block_ms) = format;
     let buffer = AudioBuffer::new();
     for at in (0..until).step_by(block_ms as usize) {
         let frames = block_ms * u64::from(rate) / 1000;
@@ -340,7 +358,7 @@ fn hum(quiet: u64, level: f32, until: u64, rate: u32, channels: u32, block_ms: u
             let turn = (frame % (u64::from(rate) / 125)) as f32 / (rate / 125) as f32;
             let loud = frame >= quiet * u64::from(rate) / 1000;
             let value = if loud { level * (turn * TAU).cos() } else { 0.0 };
-            samples.extend((0..channels).map(|_| value));
+            samples.extend((0..channels).map(|channel| voice(channel, channels, value)));
         }
         let block = RawAudioPacket {
             timestamp_ns: FROM + at * MS,
@@ -359,29 +377,34 @@ fn hum(quiet: u64, level: f32, until: u64, rate: u32, channels: u32, block_ms: u
 
 // SPEC-FRLG：正常录音在原定的出场时刻不能当成静音，否则听得清的一轮也会切断音效。
 // 各类目标的监听长度、常见格式、开头静音的长短和到达的延迟逐一组合，音量低到刚过下限。
+// 只有一个声道有声音、只有负半周的录音同样算有声音。
 #[test]
 fn an_ordinary_recording_is_never_taken_for_silence() {
     let mut checked = 0;
     // 原定的出场时刻从监听开始算起：游走最短，其余是各类目标的固定等待。
     for usual in [1_050, 1_600, 5_552, 7_052, 10_052, 14_052] {
-        for (rate, channels, block_ms) in [(8_000, 1, 20), (44_100, 2, 10), (48_000, 2, 40)] {
+        for format in [(8_000, 1, 20), (44_100, 2, 10), (48_000, 2, 40)] {
             for late in [0, 100, 400] {
                 let until = usual - late;
                 // 开头一小段静音，或大半段都很安静，临近这一刻才有声音。
                 for quiet in [0, 300, 600, until - 100] {
                     for level in [0.00096, 0.001, 0.02, 1.0] {
-                        let buffer = hum(quiet, level, until, rate, channels, block_ms);
-                        let window = buffer.snapshot_window(FROM, UNTIL + 5_000 * MS);
-                        let verdict = spoiled(&window, FROM, FROM + usual * MS);
-                        let context = format!("{usual} {rate} {late} {quiet} {level}");
-                        assert_eq!(verdict, None, "{context}");
-                        checked += 1;
+                        // 声音落在哪里与晚到多久无关，其余几种只在最轻的音量下各查一遍。
+                        let all = late == 100 && level == 0.00096;
+                        for (name, voice) in &VOICES[..if all { VOICES.len() } else { 1 }] {
+                            let buffer = hum_by(*voice, quiet, level, until, format);
+                            let window = buffer.snapshot_window(FROM, UNTIL + 5_000 * MS);
+                            let verdict = spoiled(&window, FROM, FROM + usual * MS);
+                            let context = format!("{usual} {format:?} {late} {quiet} {level}");
+                            assert_eq!(verdict, None, "{context} {name}");
+                            checked += 1;
+                        }
                     }
                 }
             }
         }
     }
-    assert_eq!(checked, 6 * 3 * 3 * 4 * 4);
+    assert_eq!(checked, 6 * 3 * 3 * 4 * 4 + 6 * 3 * 4 * 3);
 }
 
 // SPEC-FRLG：音量下限与听完整段时相同，正好卡在两侧的音量要得到同样的说法。
@@ -395,6 +418,12 @@ fn silence_is_judged_like_the_whole_window() {
         let whole = evaluate(&window, FROM, UNTIL, None).to_json();
         assert_eq!(early.as_deref(), quiet.then_some("音频静音或音量过低"));
         assert_eq!(early.is_some(), whole["reason"] == "音频静音或音量过低");
+        for (name, voice) in VOICES {
+            let buffer = hum_by(voice, 0, level, 11_640, (48_000, 2, 20));
+            let window = buffer.snapshot_window(FROM, UNTIL);
+            let whole = evaluate(&window, FROM, UNTIL, None).to_json();
+            assert_eq!(whole["reason"] == "音频静音或音量过低", quiet, "{name}");
+        }
     }
     for (length, long) in [(100, false), (760, false), (780, true), (1_000, true)] {
         let buffer = hum(0, 0.0, length, 48_000, 2, 20);
@@ -404,7 +433,8 @@ fn silence_is_judged_like_the_whole_window() {
     }
 }
 
-// SPEC-FRLG：等出场时刻的途中查看不把静音算作已坏，只有到了那一刻才认定。认定之后不能再得出“没听到”。
+// SPEC-FRLG：等出场时刻的途中查看不把静音算作已坏，只有到了那一刻才认定。认定之后不能再得出“没听到”，
+// 听到的仍然算听到。
 #[test]
 fn silence_is_settled_only_when_asked() {
     let sound = |level| {
@@ -418,17 +448,25 @@ fn silence_is_settled_only_when_asked() {
     let ordinary = sound(0.02);
     assert!(!ordinary.lost());
     assert_eq!(ordinary.heard(), Listening::Pending);
-    let muted = sound(0.0);
-    assert!(muted.lost());
-    assert_eq!(muted.heard(), Listening::Lost);
-    let shared = muted.task.borrow().as_ref().unwrap().shared.clone();
-    shared.set(Listening::Done(WindowEvaluation {
-        outcome: SoundOutcome::NotHeard,
-        ..WindowEvaluation::unclear("")
-    }));
-    let ended = result(muted.heard()).to_json();
-    assert_eq!(ended["reason"], "音频静音或音量过低");
-    assert!(muted.lost());
+    for (outcome, expected) in [
+        (SoundOutcome::NotHeard, "unclear"),
+        (SoundOutcome::Heard, "heard"),
+    ] {
+        let muted = sound(0.0);
+        assert!(muted.lost());
+        assert_eq!(muted.heard(), Listening::Lost);
+        let shared = muted.task.borrow().as_ref().unwrap().shared.clone();
+        shared.set(Listening::Done(WindowEvaluation {
+            outcome,
+            ..WindowEvaluation::unclear("")
+        }));
+        let ended = result(muted.heard()).to_json();
+        assert_eq!(ended["result"], expected);
+        if expected == "unclear" {
+            assert_eq!(ended["reason"], "音频静音或音量过低");
+        }
+        assert_eq!(muted.lost(), expected == "unclear");
+    }
 }
 
 // AUT.1：监听立即返回，换到下一段时上一段的线程自行结束，结论只属于当前这一段。
