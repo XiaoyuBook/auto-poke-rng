@@ -218,12 +218,12 @@ describe('启动时自动检查的提示', () => {
     expect(ui.toasts()).toEqual([]);
   });
 
-  it.each([
-    ['已是最新', undefined],
-    ['两边都不通', '有新版本 4.0.1'],
-    ['GitHub 不通而镜像有新版', '有新版本 4.1.0'],
-  ])('手动检查「%s」后标记为 %s', async (name, label) => {
-    const ui = await mount(async () => RESULTS[name].result);
+  it.each<[string, Partial<UpdateCheck>, string | undefined]>([
+    ['没有新版', { latest: '4.0.0', hasUpdate: false, site: 'github' }, undefined],
+    ['查不到', { hasUpdate: false, error: '未能检查更新。' }, '有新版本 4.0.1'],
+    ['又有更新的版本', { latest: '4.1.0', hasUpdate: true, site: 'github' }, '有新版本 4.1.0'],
+  ])('手动检查「%s」后同步标记', async (_, result, label) => {
+    const ui = await mount(async () => ({ current: '4.0.0', hasUpdate: false, notes: '', ...result }));
     await ui.send(event(false));
     await ui.openModal();
     await ui.click('update-check');

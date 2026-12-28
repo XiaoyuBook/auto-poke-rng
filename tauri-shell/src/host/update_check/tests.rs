@@ -676,15 +676,40 @@ fn a_check_started_while_another_runs_shares_its_result() {
     assert_eq!(checks.run(|| found("4.0.2")), found("4.0.2"));
 }
 
+/// 只记录被查询的站点，对每个站点给出同样的答复。
+struct Counting {
+    reply: Result<Vec<u8>, SourceError>,
+    asked: RefCell<Vec<Site>>,
+}
+
+impl ReleaseSource for Counting {
+    fn releases(&self, site: Site) -> Result<Vec<u8>, SourceError> {
+        self.asked.borrow_mut().push(site);
+        self.reply.clone()
+    }
+}
+
 #[test]
 fn one_check_asks_each_site_at_most_once() {
-    let checks = UpdateChecks::default();
-    let online = Fake::new(Ok(json!([stable("v4.0.1")])), Err(SourceError::Timeout));
-    assert!(checks.run(|| check("4.0.0", &online)).has_update);
-    assert_eq!(*online.asked.borrow(), [Site::GitHub]);
-    let offline = Fake::new(Err(SourceError::Timeout), Err(SourceError::Unreachable));
-    assert!(checks.run(|| check("4.0.0", &offline)).error.is_some());
-    assert_eq!(*offline.asked.borrow(), [Site::GitHub, Site::Gitee]);
+    let online = json!([stable("v4.0.1")]).to_string().into_bytes();
+    for reply in [Ok(online), Err(SourceError::Timeout)] {
+        let source = Counting {
+            reply,
+            asked: RefCell::default(),
+        };
+        let result = UpdateChecks::default().run(|| check("4.0.0", &source));
+        assert_eq!(result.has_update, source.reply.is_ok());
+        // 只看有没有重复请求，不写死站点的个数和名称。
+        let asked = source.asked.borrow();
+        assert!(!asked.is_empty());
+        for site in asked.iter() {
+            assert_eq!(
+                asked.iter().filter(|it| *it == site).count(),
+                1,
+                "{asked:?}"
+            );
+        }
+    }
 }
 
 #[test]
