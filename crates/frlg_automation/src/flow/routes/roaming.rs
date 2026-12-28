@@ -9,6 +9,7 @@ use super::{
     Encounter, Kind, NO_REPEL_IMAGE, Need, PartySlot, Route, Target, Tv, stationary::Ending, togepi,
 };
 use crate::flow::{Fight, Flow, Key, Obtained, steps::ms};
+use crate::initialization::Screen;
 use frlg_rng::pokemon::EncounterType;
 
 /// 喷雾用完的提示（REPEL’s effect wore off）。
@@ -20,7 +21,7 @@ pub(super) const LABELS: &[&str] = &["野生出现", "2号道路", "换区", "�
 const REPEL_STEPS: u64 = 250;
 /// 认 REPEL’s 的期限：最多 3 次，每次间隔 300 ms。
 const REPEL_LOOK_MS: u64 = 900;
-/// 认不到 REPEL’s 之后，再等战斗画面多久才作废本轮。
+/// 认不到 REPEL’s 之后，再等战斗画面多久才去确认是否仍在地图上。
 const BATTLE_LOOK_MS: u64 = 5000;
 /// 走完一段后的等待，同时看有没有进战斗。
 const LEG_MS: u64 = 350;
@@ -278,11 +279,26 @@ impl Flow<'_> {
                     let met = self.see("", BATTLE_LOOK_MS, |port| {
                         Ok((port.score("野生出现")? > 90).then_some(()))
                     })?;
+                    if met.is_none() {
+                        self.confirm_on_map()?;
+                    }
                     return Ok(met.is_some());
                 }
             }
             legs = bottle(0);
         }
+    }
+
+    // SPEC-FRLG：重开前须排除闪光。没认出战斗文字不等于没有遇到，文字可能认不出或出现得晚。
+    // 关掉可能留着的提示，再按 X 看到主菜单，才能证明还在地图上，可以作废重开；
+    // 看不到就停机保留现场，不能把没判过闪的目标关掉。
+    fn confirm_on_map(&mut self) -> Result<(), String> {
+        self.tap(Key::B, 500)?;
+        self.tap(Key::X, 0)?;
+        self.see("", 2000, |port| {
+            Ok(matches!(port.screen()?, Screen::Menu(_)).then_some(()))
+        })?
+        .ok_or_else(|| "没有认到喷雾用完的提示，也没有确认仍在地图上，已保留当前画面".into())
     }
 
     // 关掉用完的提示，再用一瓶黄金喷雾。

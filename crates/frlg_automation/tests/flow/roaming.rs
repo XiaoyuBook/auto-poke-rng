@@ -521,7 +521,8 @@ fn an_unread_repel_prompt_voids_the_round() {
         } else {
             assert_eq!(voids, 0);
             assert_eq!(error, "喷雾步数走完，没有认到喷雾用完的提示，本轮作废");
-            assert_eq!(edges(&device.world).last().unwrap().1, "松开 B");
+            // 按 X 看到主菜单，确认还在地图上才作废。
+            assert_eq!(edges(&device.world).last().unwrap().1, "松开 X");
         }
     }
 }
@@ -529,7 +530,7 @@ fn an_unread_repel_prompt_voids_the_round() {
 // 最后一段刚遇到、战斗文字还没出现时，不能当作认不到喷雾而重开，否则会丢掉没判过闪的目标。
 #[test]
 fn a_battle_starting_at_the_end_of_a_bottle_is_never_voided() {
-    for appear_ms in [20, 400, 900, 1500, 3000, 4500] {
+    for appear_ms in [20, 400, 900, 1500, 3000, 4500, 6500] {
         let mut scene = scene(243, false, &[Ending::SpriteShiny]);
         scene.mode = "连续校准";
         beast(&mut scene).meets = vec![18 + 258 - 1];
@@ -538,6 +539,41 @@ fn a_battle_starting_at_the_end_of_a_bottle_is_never_voided() {
         assert_eq!(result, Ok(()), "{appear_ms}");
         assert_eq!(count(&device.world, "作废"), 0, "{appear_ms}");
         assert_eq!(count(&device.world, "检测到闪光"), 1, "{appear_ms}");
+    }
+}
+
+// SPEC-FRLG：重开前须排除闪光。战斗文字认不出，或晚到等待结束之后才出现时，看不到主菜单就不能证明
+// 还在地图上，必须停机保留现场，不能按 HOME 把没判过闪的目标关掉。
+#[test]
+fn an_unseen_battle_is_never_closed() {
+    let check = |context: String, meets: u32, appear_ms: u64, unread: bool| {
+        let mut scene = scene(243, false, &[Ending::SpriteShiny]);
+        scene.mode = "连续校准";
+        beast(&mut scene).meets = vec![meets];
+        beast(&mut scene).appear_ms = appear_ms;
+        let (result, device) = play(scene, 243, |device| {
+            if unread {
+                device.relabel = Some(("野生出现", "引梦游戏厅"));
+            }
+        });
+        let error = result.unwrap_err();
+        assert!(error.contains("没有确认仍在地图上"), "{context}：{error}");
+        let from = when(&device.world, "日志 定点推帧");
+        let keys = edges(&device.world);
+        let closed = keys.iter().any(|row| row.0 > from && row.1 == "按下 HOME");
+        assert!(!closed, "{context}");
+        assert_eq!(count(&device.world, "作废"), 0, "{context}");
+    };
+    for steps in [30, 100, 200, 18 + 258 - 1] {
+        check(format!("第 {steps} 步，认不出"), steps, 20, true);
+    }
+    for appear_ms in [7000, 8000, 9000, 20_000] {
+        check(
+            format!("{appear_ms} ms 后出现"),
+            18 + 258 - 1,
+            appear_ms,
+            false,
+        );
     }
 }
 
