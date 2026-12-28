@@ -30,6 +30,8 @@ mod surf;
 mod switch_1;
 #[path = "flow/togepi.rs"]
 mod togepi;
+#[path = "flow/votes.rs"]
+mod votes;
 
 use device::{STOPPED, Virtual, run, run_job, summary};
 use frlg_automation::{

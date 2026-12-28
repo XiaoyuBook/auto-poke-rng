@@ -75,6 +75,30 @@ pub struct Header {
     pub gender: u8,
 }
 
+/// 能力值的一位数字。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Hundreds,
+    Tens,
+    Ones,
+}
+
+/// 一项能力在一帧里没有读出来的原因。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flaw {
+    /// 这一位没有数字过门槛，带最高分。
+    Low { place: Place, best: i32 },
+    /// 这一位有两个数字并列最高分。
+    Tie { place: Place, score: i32 },
+    /// 首位读成 0。
+    Zero { place: Place },
+    /// 读出的值不合物种、等级和性格，带合法值的下限和上限。由流程判断，识图方法不返回。
+    Outside { value: u16, range: (u16, u16) },
+}
+
+/// 一帧里的六项能力，顺序为 HP、攻击、防御、特攻、特防、速度。
+pub type StatItems = [Result<u16, Flaw>; 6];
+
 /// 后台听声音判闪的进展。
 #[derive(Clone, Debug, PartialEq)]
 pub enum Listening {
@@ -151,8 +175,8 @@ pub trait Port {
     fn battle(&self) -> Result<Option<Battle>, String>;
     /// 从当前帧读信息页签。`species` 只用来判断性别，等级由流程核对。
     fn header(&self, species: u16) -> Result<Option<Header>, String>;
-    /// 从当前帧读六项能力。任一项不符合该物种在此等级的取值范围时返回 `None`。
-    fn stats(&self, species: u16, header: Header) -> Result<Option<[u16; 6]>, String>;
+    /// 从当前帧逐项读六项能力，不是能力页时返回 `None`。取值范围由流程核对。
+    fn stats(&self) -> Result<Option<StatItems>, String>;
     /// 在 `within` 内等开场信号，返回是否看到。
     fn startup(&mut self, signal: Startup, within: Duration) -> Result<bool, String>;
     /// 在后台听 `from` 到 `until` 这一段并判闪，取代上一次的监听。没有选声音来源时返回 `false`。

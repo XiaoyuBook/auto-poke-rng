@@ -189,6 +189,8 @@ function flow(p: FrlgProgress, ts: number, text: string, say: (words: string, to
   // 没有得到唯一个体的一轮没有落点，也不用于修正。夹着别的原因时后端会多写「没有唯一个体」。
   const miss = /^第 \d+ 轮(反查无解|分不清是哪一只|能力没读出来)，(连续|累计) (\d+) 轮(没有唯一个体)?$/.exec(text);
   if (miss) { say(miss[1] + (miss[3] === '1' ? '' : `，已${miss[2]} ${miss[3]} 轮${miss[4] ?? ''}`), 'warn'); return true; }
+  // 哪一项、哪一位读不出来，差多少分，玩家据此检查采集卡设置。
+  if (/^能力没读出来的原因：/.test(text)) { say(text, 'warn'); return true; }
   // 御三家没有糖可喂，几轮的候选合起来才定得出是哪一只。定出来的照样是落点，分不清的不算连续失败。
   const common = /^最近 (\d+) 轮的共同偏差定出 Seed .*?，索引偏差 ([+-]\d+)，帧偏差 ([+-]\d+)$/.exec(text);
   if (common) {

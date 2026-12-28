@@ -1,7 +1,8 @@
 //! 各路线共用的步骤：按键与观察、进档与封面、看电视、菜单、判闪抓捕和读能力。
 use super::{
-    Battle, Event, Flow, Header, Key, Kind, Listening, Mode, PartySlot, Port, Startup, Tv,
+    Battle, Event, Flow, Frame, Header, Key, Kind, Listening, Mode, PartySlot, Port, Startup, Tv,
     routes::{Encounter, Ending},
+    votes::{Votes, fits},
 };
 use crate::{
     console,
@@ -140,6 +141,16 @@ impl Flow<'_> {
         budget_ms: u64,
         read: impl Fn(&dyn Port) -> Result<Option<T>, String>,
     ) -> Result<Option<(T, u64)>, String> {
+        self.watch(name, budget_ms, |port, _| read(port))
+    }
+
+    // 同 `observe`，另把正在识别的那一帧交给 `read`。
+    fn watch<T: Eq + Copy>(
+        &mut self,
+        name: &str,
+        budget_ms: u64,
+        mut read: impl FnMut(&dyn Port, Frame) -> Result<Option<T>, String>,
+    ) -> Result<Option<(T, u64)>, String> {
         let deadline = self.port.now() + ms(budget_ms);
         let mut frame = self.port.floor()?;
         let mut previous = None;
@@ -149,7 +160,7 @@ impl Flow<'_> {
                 return Ok(None);
             };
             frame = next;
-            let result = read(&*self.port);
+            let result = read(&*self.port, frame);
             self.port.log(Event::Seen {
                 stage: name,
                 frame,
@@ -921,15 +932,12 @@ impl Flow<'_> {
             ["公", "母", "无性别"][header.gender as usize]
         ));
         self.tap(Key::Right, 0)?;
-        let read = self.see(&page("stats"), 5000, |port| {
-            for &id in species {
-                if let Some(stats) = port.stats(id, header)? {
-                    return Ok(Some((id, stats)));
-                }
-            }
-            Ok(None)
-        })?;
-        let Some((species, stats)) = read else {
+        let read = self.read_stats(&page("stats"), 5000, species, header, None)?;
+        if let Err(reason) = &read {
+            self.say(format!("能力没读出来的原因：{reason}"));
+            self.unread = Some(reason.clone());
+        }
+        let Ok((species, stats)) = read else {
             // SPEC-FRLG：信息页已确认不是闪光，连续校准不因一次读数问题停机。
             // 领取和孵蛋没有战斗画面能正面认出普通，读不到能力也就无法按候选复算闪光。末位还可能是
             // 同等级的别的队员，领到的那只在电脑里没有看过。两种情况都不能排除闪光，停机保留现场。
@@ -957,6 +965,52 @@ impl Flow<'_> {
             nature: header.nature,
             stats,
         }))
+    }
+
+    // 在 `budget_ms` 毫秒内读出六项能力，返回相符的物种和数值，读不出来时返回原因。`species` 是可能的物种。
+    // `want` 有值时只认这组数值。
+    //
+    // SPEC-FRLG：六项在同一帧里全部合法、同一结果持续 100 ms 就立即返回。到了期限仍没有这样的一段，
+    // 才看逐项表决，条件见 `Votes`。先后次序保证原来读得出来的画面得到相同的结果和时刻。
+    fn read_stats(
+        &mut self,
+        name: &str,
+        budget_ms: u64,
+        species: &[u16],
+        header: Header,
+        want: Option<[u16; 6]>,
+    ) -> Result<Result<(u16, [u16; 6]), String>, String> {
+        let game = self.job.plan.route().game;
+        let accept = |&(_, stats): &(u16, [u16; 6])| want.is_none_or(|want| want == stats);
+        let deadline = self.port.now() + ms(budget_ms);
+        let mut votes = Votes::new(game, species, header);
+        let read = self.watch(name, budget_ms, |port, frame| {
+            let items = port.stats()?;
+            // AUT.3：过了期限才识别完的一帧不能参加表决。
+            if port.now() < deadline {
+                votes.add(frame.captured_ms, items);
+            }
+            let whole = items.and_then(|items| {
+                let mut stats = [0; 6];
+                for (value, item) in stats.iter_mut().zip(items) {
+                    *value = item.ok()?;
+                }
+                Some(stats)
+            });
+            Ok(whole
+                .and_then(|stats| fits(game, species, header, stats))
+                .filter(accept))
+        })?;
+        if let Some((read, _)) = read {
+            return Ok(Ok(read));
+        }
+        let Some(read) = votes.verdict().filter(accept) else {
+            return Ok(Err(votes.explain()));
+        };
+        if !name.is_empty() {
+            self.port.save_frame(name)?;
+        }
+        Ok(Ok(read))
     }
 
     /// 重开之前把画面带回能核对这只宝可梦的页面。返回 `false` 表示途中判出闪光，已保留现场，不能重开。
@@ -1000,13 +1054,15 @@ impl Flow<'_> {
     /// AUT.3：写盘和反查期间画面可能切换。每次重开前重新取样，确认仍是刚才那一只。
     /// 能力读到过的核对六项能力，没读出来的核对信息页并再次确认没有出闪标志。
     pub(super) fn confirm_page(&mut self, standing: &Standing) -> Result<(), String> {
+        // 喂过糖时核对的是最后一次读数。R.3：读法与 `read_page` 相同，逐项读出来的一轮才核对得上。
+        if let Standing::Stats(shown) | Standing::Bag(shown) = *standing {
+            let (species, header) = ([shown.species], shown.header());
+            let read = self.read_stats("", 2000, &species, header, Some(shown.stats))?;
+            return read.map(|_| ()).map_err(|_| UNCONFIRMED.into());
+        }
         self.see("", 2000, |port| {
             let same = match *standing {
-                Standing::Shiny => false,
-                // 喂过糖时核对的是最后一次读数。
-                Standing::Stats(shown) | Standing::Bag(shown) => {
-                    port.stats(shown.species, shown.header())? == Some(shown.stats)
-                }
+                Standing::Shiny | Standing::Stats(_) | Standing::Bag(_) => false,
                 Standing::Unread(species, header) => {
                     port.header(species)? == Some(header) && port.score("出闪")? < 85
                 }

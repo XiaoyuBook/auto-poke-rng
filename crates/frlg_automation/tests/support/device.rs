@@ -1,6 +1,6 @@
 //! 流程测试用的虚拟设备：把 [`World`] 接到流程的 [`Port`] 和首轮检查的 [`Device`]。
 //! 取帧、稳定判断和等待分段与网关一致，同一场景在两边得到相同的时刻。
-use crate::game::{Case, Scene, Sound, World, learned};
+use crate::game::{Case, Scene, Sound, UNREADABLE, World, learned};
 use frlg_automation::{
     console::{Console, system_label},
     flow::{
@@ -13,9 +13,10 @@ use frlg_automation::{
     project::PlanSummary,
     sound::{MatchScore, SoundOutcome, WindowEvaluation},
 };
-use frlg_rng::{data, stats::stat_value};
 use serde_json::Value;
 use std::{cell::Cell, collections::VecDeque, time::Duration};
+
+pub use frlg_automation::flow::{Flaw, Place, StatItems};
 
 pub const STOPPED: &str = "玩家已停止";
 
@@ -27,6 +28,15 @@ pub enum Moment {
     /// 已进入第二轮、按 HOME 之前。
     Entered,
 }
+
+/// 见 [`Virtual::stat_items`]。
+pub type StatScript = Box<dyn Fn(u64, [u16; 6]) -> Option<StatItems>>;
+
+/// 读不出来的一位，分数差一点过门槛。
+pub const DIM: Flaw = Flaw::Low {
+    place: Place::Ones,
+    best: 84,
+};
 
 pub struct Virtual {
     pub world: World,
@@ -43,6 +53,8 @@ pub struct Virtual {
     pub after_store: Option<Scene>,
     /// 每轮结果写完后能力页改为显示的数值。
     pub stats_after_store: Option<[u16; 6]>,
+    /// 按采集毫秒和真实的六项给出能力页逐项读数，不是能力页时返回 `None`。未设置时按画面读出。
+    pub stat_items: Option<StatScript>,
     /// 从这一刻起信息页才看清闪光标志。
     pub mark_from: Option<Moment>,
     /// 从这一刻起信息页换成另一只的读数。
@@ -59,7 +71,7 @@ pub struct Virtual {
     pub stop_in_search: Option<u32>,
     checks_left: Cell<Option<u32>>,
     stored: bool,
-    /// 判断一次画面类型的额外耗时。
+    /// 判断一次画面类型的额外耗时，设了 `stat_items` 时也是读一次能力页的耗时。
     pub judge_ms: u64,
     /// 保存一张截图的耗时。
     pub save_ms: u64,
@@ -93,6 +105,7 @@ impl Virtual {
             copyright: VecDeque::new(),
             after_store: None,
             stats_after_store: None,
+            stat_items: None,
             mark_from: None,
             header_from: None,
             homes: Vec::new(),
@@ -348,17 +361,24 @@ impl Port for Virtual {
         }))
     }
 
-    // 与网关相同，六项都要落在该物种的取值范围内才算读出。
-    fn stats(&self, species: u16, header: Header) -> Result<Option<[u16; 6]>, String> {
+    // 与网关相同，逐项给出读数，是否合法由流程核对。
+    fn stats(&self) -> Result<Option<StatItems>, String> {
         let stats = match self.stats_after_store {
             Some(stats) if self.stored => stats,
             _ => self.world.game.mon().stats,
         };
-        let base = data::personal(species, Some(self.game)).stats;
-        let (level, nature) = (header.level, Some(usize::from(header.nature)));
-        let valid = (0..6)
-            .all(|i| (0..=31).any(|iv| stat_value(i, base[i], iv, 0, level, nature) == stats[i]));
-        Ok((self.shown() == Scene::Stats && valid).then_some(stats))
+        if self.shown() != Scene::Stats {
+            return Ok(None);
+        }
+        let items = match &self.stat_items {
+            Some(script) => {
+                self.pending.set(self.pending.get() + self.judge_ms);
+                return Ok(script(self.basis.captured_ms, stats));
+            }
+            None if stats == UNREADABLE => [Err(DIM); 6],
+            None => stats.map(Ok),
+        };
+        Ok(Some(items))
     }
 
     // 与网关的开场观察相同：40 ms 采样一次，版权页稳定 100 ms 后等暗转，期间最多顺延 2700 ms。

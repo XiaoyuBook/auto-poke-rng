@@ -4,7 +4,7 @@ use super::{CoreGateway, startup::Signal};
 use arbiter::CancelToken;
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 use frlg_automation::{
-    flow::{Battle, Header},
+    flow::{Battle, Flaw, Header, Place, StatItems},
     initialization::Screen,
     map_reference::LumaGrid,
 };
@@ -262,10 +262,17 @@ pub(super) fn header() -> Option<Option<Header>> {
     })
 }
 
-pub(super) fn stats() -> Option<Option<[u16; 6]>> {
+pub(super) fn stats() -> Option<Option<StatItems>> {
     with(|sim| {
         let stats = sim.world.game.mon().stats;
-        (sim.shown == Scene::Stats && stats != game::UNREADABLE).then_some(stats)
+        let dim = Flaw::Low {
+            place: Place::Ones,
+            best: 84,
+        };
+        (sim.shown == Scene::Stats).then(|| match stats {
+            game::UNREADABLE => [Err(dim); 6],
+            _ => stats.map(Ok),
+        })
     })
 }
 

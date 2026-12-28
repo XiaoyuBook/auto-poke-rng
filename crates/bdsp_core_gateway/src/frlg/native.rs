@@ -13,7 +13,7 @@ use ecs_runtime::{AdapterError, GamepadSink, ScriptInput, StickSide};
 pub(super) use frlg_automation::flow::{Flow, Mode};
 use frlg_automation::{
     console::Console,
-    flow::{Battle, Event, Frame, Header, Job, Key, Listening, Port, Startup},
+    flow::{Battle, Event, Frame, Header, Job, Key, Listening, Port, Startup, StatItems},
     grass::Plan,
     initialization::{Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
@@ -500,10 +500,8 @@ impl Port for Device<'_> {
             .header(self.view()?, species, || self.check())
     }
 
-    fn stats(&self, species: u16, header: Header) -> Result<Option<[u16; 6]>, String> {
-        self.job
-            .reader
-            .stats(self.view()?, species, header, || self.check())
+    fn stats(&self) -> Result<Option<StatItems>, String> {
+        self.job.reader.stats(self.view()?, || self.check())
     }
 
     fn startup(&mut self, signal: Startup, within: Duration) -> Result<bool, String> {
@@ -1476,6 +1474,10 @@ fn inconclusive_rounds_run_through_the_gateway() {
         assert_eq!(saved["inconclusive"], lack);
         assert_eq!(saved["consecutiveMisses"], round);
         assert_eq!(saved["stats"].is_null(), round != 2);
+        // Issue #96：没读出来的一轮写明是哪一项、哪一位，其余轮次没有这个字段。
+        let reason = saved.get("unreadReason").map(|text| text.as_str().unwrap());
+        assert_eq!(reason.is_some(), round != 2);
+        assert!(reason.is_none_or(|text| text.starts_with("HP个位最高只有 84 分；攻击")));
         // 回到能力页的按键记在刚结束的一轮，导出的下一轮从 HOME 开始。
         let keys = read(format!("keys-{round}.json"));
         let rows = keys["keys"].as_array().unwrap();
