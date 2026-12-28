@@ -1,8 +1,9 @@
 //! Issue #86：已排除闪光、但没有得到唯一个体的轮次。连续校准不停机，与反查无解合并计数，连续三轮停机。
 use super::candy::{Lookalikes, later, plain, said};
 use super::{Random, case, device, presses, results};
-use crate::device::{STOPPED, Virtual, run};
+use crate::device::{Moment, STOPPED, Virtual, run};
 use crate::game::{Case, Encounter, Ending, Scene, UNREADABLE};
+use frlg_automation::flow::Header;
 use frlg_automation::grass::{Calibration, Capture, Measurement, Timing};
 use frlg_automation::scan::Candidate;
 use serde_json::{Value, json};
@@ -111,6 +112,30 @@ impl Cast {
             ..self.unique
         });
         case
+    }
+
+    /// 与这一轮信息页读数各差一项的几只：性格、等级、性别。
+    fn others(&self, round: Round) -> [Header; 3] {
+        let mon = self.mon(round);
+        let header = Header {
+            nature: mon.nature,
+            level: mon.level + u8::from(round == Round::FedUnread),
+            gender: mon.gender,
+        };
+        [
+            Header {
+                nature: (header.nature + 1) % 25,
+                ..header
+            },
+            Header {
+                level: header.level + 1,
+                ..header
+            },
+            Header {
+                gender: (header.gender + 1) % 2,
+                ..header
+            },
+        ]
     }
 
     /// 能唯一确定时的候选。
@@ -406,7 +431,7 @@ fn a_shiny_mark_seen_before_restarting_keeps_the_scene() {
         for record in [false, true] {
             let mut case = cast.play(&[round], candies);
             case.record = record;
-            let (result, device) = play(case, |device| device.mark_after_store = true);
+            let (result, device) = play(case, |device| device.mark_from = Some(Moment::Stored));
             assert_eq!(result, Ok(()));
             assert_eq!(said(&device.world, "在能力页检测到闪光，保留现场"), 1);
             assert_eq!(said(&device.world, "原生第 2 轮"), 0);
@@ -415,6 +440,49 @@ fn a_shiny_mark_seen_before_restarting_keeps_the_scene() {
             assert_eq!(keys.last().unwrap() == "CAPTURE", record, "{round:?}");
         }
     }
+}
+
+// 进入下一轮之后、按 HOME 之前还要再核对一次。这时才看到出闪标志，或信息页已换成另一只，都不发 HOME。
+#[test]
+fn the_last_check_before_home_still_guards_an_unread_round() {
+    let cast = Cast::new();
+    for (round, candies) in [(Round::Unread, 0), (Round::FedUnread, 1)] {
+        let refused = |at: Moment, edit: &dyn Fn(&mut Virtual)| {
+            let (result, device) = play(cast.play(&[round], candies), |device| edit(device));
+            let error = result.unwrap_err();
+            assert!(error.contains("重开前未能重新确认"), "{round:?}：{error}");
+            let keys = keys_after(&device, stored(&device)[0]);
+            assert_eq!(keys, ["LEFT"], "{round:?}");
+            // 退回信息页时就对不上的，不进入下一轮。
+            assert_eq!(device.round, if at == Moment::Stored { 1 } else { 2 });
+        };
+        refused(Moment::Entered, &|device| {
+            device.mark_from = Some(Moment::Entered)
+        });
+        for at in [Moment::Stored, Moment::Entered] {
+            for header in cast.others(round) {
+                refused(at, &|device| device.header_from = Some((at, header)));
+            }
+        }
+    }
+}
+
+// 从背包回到能力页，六项能力恰好相同而性别不同，也不是刚才那一只。
+#[test]
+fn reopening_from_the_bag_compares_more_than_the_stats() {
+    let cast = Cast::new();
+    let mon = cast.mon(Round::Bag);
+    let header = Header {
+        nature: mon.nature,
+        level: mon.level,
+        gender: 1 - mon.gender,
+    };
+    let (result, device) = play(cast.play(&[Round::Bag], 0), |device| {
+        device.header_from = Some((Moment::Stored, header));
+    });
+    assert!(result.unwrap_err().contains("重开前未能重新确认"));
+    let keys = keys_after(&device, stored(&device)[0]);
+    assert_eq!(keys, Round::Bag.keys_back());
 }
 
 // 喂糖后判出闪光，此时仍有多只候选，也不能当作分不清而重开。

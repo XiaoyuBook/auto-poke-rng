@@ -42,7 +42,7 @@ pub(super) enum Page {
     /// 信息页有出闪标志，已保留现场。
     Shiny,
     Read(Capture),
-    /// 物种和信息页读数齐全，六项能力没读出来。只在连续校准中读目标时返回。
+    /// 物种和信息页读数齐全，六项能力没读出来。只在连续校准中、目标在战斗里判过闪时返回。
     Unread(u16, Header),
 }
 
@@ -760,8 +760,13 @@ impl Flow<'_> {
         })?;
         let Some((species, stats)) = read else {
             // SPEC-FRLG：信息页已确认不是闪光，连续校准不因一次读数问题停机。
+            // 领取和孵蛋没有战斗画面能正面认出普通，读不到能力也就无法按候选复算闪光。末位还可能是
+            // 同等级的别的队员，领到的那只在电脑里没有看过。两种情况都不能排除闪光，停机保留现场。
             // #44：核对 Seed 的野生读不出来仍停机，它不是这一轮的目标，不能按目标的规则重来。
-            if self.job.mode != Mode::Continuous || self.witness.is_some() {
+            if self.job.mode != Mode::Continuous
+                || self.witness.is_some()
+                || !route.kind.judged_in_battle()
+            {
                 return Err("六项能力未能完整识别，请检查能力页".into());
             }
             self.say("六项能力未能完整识别");
@@ -797,6 +802,7 @@ impl Flow<'_> {
                 self.move_menu(row, 1)?;
                 match self.read_page(&[shown.species], Some("restart"))? {
                     Page::Shiny => Ok(false),
+                    // 性格、等级和性别只有这里核对，`confirm_page` 只比六项能力。
                     Page::Read(page) if page == shown => Ok(true),
                     _ => Err(UNCONFIRMED.into()),
                 }

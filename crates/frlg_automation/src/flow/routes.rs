@@ -84,6 +84,16 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// 目标本身是否在战斗画面上判过闪，也就是精灵图正面认出是普通的。
+    ///
+    /// 领取和孵蛋只有信息页的出闪标志可看，没认到标志可能是普通，也可能是标志认不出。
+    pub(super) fn judged_in_battle(self) -> bool {
+        match self {
+            Self::Battle | Self::Fishing | Self::Stationary(_) | Self::Roaming => true,
+            Self::Gift { .. } | Self::Egg => false,
+        }
+    }
+
     /// 触发之后的战斗，领取类没有。
     pub(super) fn encounter(self) -> Option<&'static Encounter> {
         match self {

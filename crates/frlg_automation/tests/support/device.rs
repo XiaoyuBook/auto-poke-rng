@@ -14,6 +14,15 @@ use std::{cell::Cell, collections::VecDeque, time::Duration};
 
 pub const STOPPED: &str = "玩家已停止";
 
+/// 首轮之后画面开始变化的时刻。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    /// 首轮结果写完。
+    Stored,
+    /// 已进入第二轮、按 HOME 之前。
+    Entered,
+}
+
 pub struct Virtual {
     pub world: World,
     /// 方案的版本，取种族值用。
@@ -29,8 +38,10 @@ pub struct Virtual {
     pub after_store: Option<Scene>,
     /// 每轮结果写完后能力页改为显示的数值。
     pub stats_after_store: Option<[u16; 6]>,
-    /// 每轮结果写完后信息页才看清闪光标志。
-    pub mark_after_store: bool,
+    /// 从这一刻起信息页才看清闪光标志。
+    pub mark_from: Option<Moment>,
+    /// 从这一刻起信息页换成另一只的读数。
+    pub header_from: Option<(Moment, Header)>,
     /// 流程每次按 HOME 的时刻和当时的画面。
     pub homes: Vec<(u64, Scene)>,
     /// 重新取当前帧时已经换成的画面。
@@ -53,7 +64,8 @@ pub struct Virtual {
     pub map: LearnOutcome,
     // 重开时登记的地图参照。
     known: Option<LumaGrid>,
-    round: u64,
+    /// 当前轮次。
+    pub round: u64,
     basis: Frame,
 }
 
@@ -68,7 +80,8 @@ impl Virtual {
             copyright: VecDeque::new(),
             after_store: None,
             stats_after_store: None,
-            mark_after_store: false,
+            mark_from: None,
+            header_from: None,
             homes: Vec::new(),
             on_recheck: None,
             relabel: None,
@@ -135,6 +148,10 @@ impl Virtual {
             return Err("等待新画面或识别超时，请手动检查".into());
         }
         Ok(())
+    }
+
+    fn reached(&self, at: Moment) -> bool {
+        self.stored && (at == Moment::Stored || self.round > 1)
     }
 
     fn guard(&self) -> Result<(), String> {
@@ -260,7 +277,9 @@ impl Port for Virtual {
             let home = matches!(self.shown(), Scene::Home | Scene::HomeBuffer);
             return Ok(if home { 100 } else { 40 });
         }
-        if label == "出闪" && self.mark_after_store && self.stored && self.shown() == Scene::Info
+        if label == "出闪"
+            && self.mark_from.is_some_and(|at| self.reached(at))
+            && self.shown() == Scene::Info
         {
             return Ok(100);
         }
@@ -289,6 +308,11 @@ impl Port for Virtual {
         let mon = self.world.game.mon();
         // 性格 255 代表信息页一直认不出来。
         let readable = self.shown() == Scene::Info && mon.nature != 255;
+        if let Some((at, header)) = self.header_from
+            && self.reached(at)
+        {
+            return Ok(readable.then_some(header));
+        }
         Ok(readable.then_some(Header {
             nature: mon.nature,
             level: mon.level,

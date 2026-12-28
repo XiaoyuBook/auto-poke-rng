@@ -465,45 +465,56 @@ fn stopping_anywhere_while_raising_the_egg_releases_everything() {
 }
 
 // #86：核对出 Seed 不对的一轮有自己的修正，不算没有唯一个体，不计数也不清零。
-// 孵出后能力没读出来的三轮中间夹着它，仍在第三次停机。
+// 孵出后分不清的三轮中间夹着它，仍在第三次停机。
 #[test]
 fn a_wrong_seed_is_not_an_inconclusive_round() {
     let mut scene = scene(false, &[0, 3, 0, 0, 0], direct(false));
     scene.mode = "连续校准";
-    egg(&mut scene).hatch.stats = UNREADABLE;
+    // 5 级的能力值很粗，不喂糖一定反查出多只。
+    scene.setup.candies = 0;
     // 计数失灵时到这一刻强行停止，用例才会失败而不是卡住。每轮约 17 分钟。
     let (result, device) = play(scene, TOGEPI, |device| {
         device.world.stop_at = Some(8_000_000);
     });
     let error = result.unwrap_err();
-    assert!(
-        error.contains("依次为能力没读出来、能力没读出来、能力没读出来"),
-        "{error}"
-    );
+    let lack = ["分不清是哪一只"; 3].join("、");
+    assert!(error.contains(&format!("依次为{lack}")), "{error}");
     let values = results(&device.world);
     let counts: Vec<_> = values
         .iter()
-        .map(|v| v["consecutiveMisses"].as_u64())
+        .map(|value| value["consecutiveMisses"].as_u64())
         .collect();
     assert_eq!(counts, [Some(1), None, Some(2), Some(3)]);
     assert_eq!(values[1]["seedCheck"], true);
-    // 没读出来的轮次沿用原时序，只有核对 Seed 的一轮改变它。
+    // 分不清的轮次沿用原时序，只有核对 Seed 的一轮改变它。
     assert_eq!(values[1]["executed"], values[0]["executed"]);
     assert_ne!(values[1]["estimate"], values[1]["executed"]);
     assert_eq!(values[2]["executed"], values[1]["estimate"]);
     assert_eq!(values[3]["executed"], values[2]["executed"]);
 }
 
-// #86：核对用的野生能力没读出来时仍停机，不写结果，不按目标的规则重来。
+// #86：核对用的野生或孵出的波克比能力没读出来时都停机，不写结果，不重开。
+// 波克比没有战斗画面能正面认出普通，读不到能力就无法排除闪光。
 #[test]
-fn an_unread_witness_still_stops_the_run() {
+fn unread_stats_always_stop_an_egg_run() {
+    for hatched in [false, true] {
+        unread_stats_stop(hatched);
+    }
+}
+
+fn unread_stats_stop(hatched: bool) {
     let mut scene = scene(false, &[0], direct(false));
     scene.mode = "连续校准";
-    scene.setup.encounters[0].stats = UNREADABLE;
+    if hatched {
+        egg(&mut scene).hatch.stats = UNREADABLE;
+    } else {
+        scene.setup.encounters[0].stats = UNREADABLE;
+    }
     let (result, device) = play(scene, TOGEPI, |device| {
         device.world.stop_at = Some(4_000_000);
     });
     assert_eq!(result, Err("六项能力未能完整识别，请检查能力页".into()));
+    assert_eq!(count(&device.world, "开始孵蛋"), usize::from(hatched));
     assert!(results(&device.world).is_empty());
     assert_eq!(restarts(&device.world), 1);
     assert_eq!(edges(&device.world).last().unwrap().1, "松开 RIGHT");
