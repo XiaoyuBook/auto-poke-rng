@@ -3,7 +3,7 @@
  * 只用于开发与验收；所有数据带「样例数据」标记，不代表真实计算结果。
  */
 import type {
-  ActivitySnapshot, AppliedStaticProfile, SearchSnapshot, AcceptedCapture, LastSuccessfulSeed, CaptureMode, HuntDelayUpdate, Backend, BackendEvent, Candidate, Commands, Devices, HuntConfig, HuntDelay, HuntScriptSlot, LogEntry, LogSource, Level, OcrRegion,
+  UpdateCheck, ActivitySnapshot, AppliedStaticProfile, SearchSnapshot, AcceptedCapture, LastSuccessfulSeed, CaptureMode, HuntDelayUpdate, Backend, BackendEvent, Candidate, Commands, Devices, HuntConfig, HuntDelay, HuntScriptSlot, LogEntry, LogSource, Level, OcrRegion,
   Phase, PreflightItem, Progress, RoundSummary, ScriptRunState, SeedConfig, StaticRow, StopReport, TidConfig,
   TidRow, TimelineItem, StartPoint, TaskKind, NamingResult, Rect, SeedPreview, TemplateDraft, ImageLabel, FrlgSettings,
   FrlgPlanRequest, FrlgSaves,
@@ -52,6 +52,7 @@ export const blinkWait = (done: number, total: number) => (done === 0 ? 1_100 : 
 export type SceneId = 'setup' | 'capture' | 'waiting' | 'shiny' | 'ocr' | 'guard' | 'starter' | 'starterUnknown' | 'tid' | 'tidDone' | 'fresh';
 
 const PREVIEW_PREFERENCES_KEY = 'auto-poke-rng.sample.preview';
+const UPDATE_SETTINGS_KEY = 'auto-poke-rng.sample.update';
 const SAMPLE_WORKSPACE_PREFERENCES_KEY = 'auto-poke-rng.sample.workspace';
 
 function sampleWorkspacePreferences(): Commands['prefs.get']['res'] {
@@ -71,6 +72,18 @@ function samplePreviewPreferences(): Commands['preview.prefs.get']['res'] {
     return { alwaysOnTop: false, showOverlay: true };
   }
 }
+
+/** 自动检查开关存在浏览器本地，刷新页面相当于重新启动。没有保存过时默认打开。 */
+function sampleUpdateSettings(): Commands['app.getUpdateSettings']['res'] {
+  try {
+    return { autoCheck: JSON.parse(globalThis.localStorage?.getItem(UPDATE_SETTINGS_KEY) ?? '{}')?.autoCheck !== false };
+  } catch {
+    return { autoCheck: true };
+  }
+}
+
+/** 样例的检查结果，手动和自动检查共用。写死在本地，不访问外网。 */
+const SAMPLE_UPDATE: UpdateCheck = { latest: '0.0.2', current: '0.0.1-ui-preview', hasUpdate: true, site: 'github', notes: '· 修复 TID 等待阶段倒计时偶发的跳变\n· 轮次记录可按停机原因筛选' };
 
 const SAMPLE_DIALOG = '野生的阿尔宙斯出现了！';
 export const SAMPLE_FRAME = { url: './sample/frame-cave.jpg', sourceWidth: 1920, sourceHeight: 1080 };
@@ -210,7 +223,9 @@ export class SampleBackend implements Backend {
   private manualRunning: { id: number; mode: CaptureMode; test: boolean } | null = null;
   private manualLive = false;
   private logSettings = { autoSave: true, logDirectory: '样例日志目录' };
-  private updateSettings = { autoCheck: true };
+  private updateSettings = sampleUpdateSettings();
+  /** 本次启动还欠一次自动检查，取启动时的开关。与桌面宿主一致，运行中改开关不影响本次启动。 */
+  private startupCheckDue = this.updateSettings.autoCheck;
   private presets: Commands['static.presets']['res'] = [];
   saves: Commands['saves.get']['res'] = structuredClone(DEFAULT_SAVES) as Commands['saves.get']['res'];
   private independentTables = new Map<string, { rows: TidRow[]; targets: Set<number> }>();
@@ -1117,15 +1132,23 @@ export class SampleBackend implements Backend {
         this.replayFrlg(sampleFrlgRun(p.continuousCalibration ? 'continuous' : p.verifyCalibration ? 'verify' : 'single', sampleFrlgOptions().species.indexOf(p.request.pokemon), p.request.pokemon, !!p.options?.soundDevice?.trim()), id);
         return r({ runId: String(id), project: 'frlg/native-runs/样例', plan: null, seedMode: 2, ...(unverified && { unverified }) });
       }
-      case 'app.rendererReady': return r(undefined);
+      case 'app.rendererReady': {
+        // 制作视频时不提示，避免入镜。
+        if (this.startupCheckDue && !this.filming) setTimeout(() => this.emit({ type: 'app.updateAvailable', result: { ...SAMPLE_UPDATE }, announce: true }), 0);
+        this.startupCheckDue = false;
+        return r(undefined);
+      }
       case 'transfer.cancel':
       case 'records.cancelTransfer':
       case 'logs.cancelTransfer': return r({ cancelled: false });
       case 'app.getUpdateSettings': return r({ ...this.updateSettings });
-      case 'app.saveUpdateSettings': this.updateSettings.autoCheck = p.autoCheck; return r({ ...this.updateSettings });
+      case 'app.saveUpdateSettings':
+        this.updateSettings.autoCheck = p.autoCheck;
+        try { globalThis.localStorage?.setItem(UPDATE_SETTINGS_KEY, JSON.stringify(this.updateSettings)); } catch { /* 无法持久化时只在本页有效。 */ }
+        return r({ ...this.updateSettings });
       case 'app.openRelease': return r({ ok: true });
       case 'app.checkUpdate':
-        return r({ latest: '0.0.2', current: '0.0.1-ui-preview', hasUpdate: true, site: 'github', notes: '· 修复 TID 等待阶段倒计时偶发的跳变\n· 轮次记录可按停机原因筛选' });
+        return r({ ...SAMPLE_UPDATE });
       case 'notify.getSettings': return r({ ...this.systemNotify });
       case 'notify.saveSettings':
         this.systemNotify = { enabled: p.enabled };

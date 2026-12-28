@@ -2,11 +2,16 @@
 //!
 //! [`check`] 只查 GitHub，查不到即报告失败。发行信息由 [`ReleaseSource`]
 //! 提供，生产环境用 [`HttpSource`]，测试换成虚拟数据。整个过程会阻塞，须在工作线程调用。
+//!
+//! 启动时的自动检查和玩家点击的检查都经 [`UpdateChecks::run`] 发起，同一时刻只有一组请求。
 
 use std::{
     cmp::Ordering,
     ops::RangeInclusive,
-    sync::Arc,
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering as Atomic},
+    },
     time::{Duration, Instant},
 };
 
@@ -101,7 +106,7 @@ pub(crate) trait ReleaseSource {
 }
 
 /// `app.checkUpdate` 的结果。`error` 与 `site` 有且只有一个。
-#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct UpdateCheck {
     /// 当前程序的版本。
@@ -159,6 +164,78 @@ pub(crate) fn check(current: &str, source: &dyn ReleaseSource) -> UpdateCheck {
             )),
             ..result
         },
+    }
+}
+
+/// 本次启动内的检查状态，由宿主持有，窗口重载或前端重新挂载都不会重置。
+#[derive(Default)]
+pub(crate) struct UpdateChecks {
+    /// 本次启动还欠一次自动检查。只在读取偏好时置位，领取后清除。
+    startup_due: AtomicBool,
+    /// 正在进行的检查，结果写入后移除。
+    running: Mutex<Option<Arc<OnceLock<UpdateCheck>>>>,
+    /// 最近一次查到的新版，供重载后的窗口恢复标记。
+    found: Mutex<Option<UpdateCheck>>,
+}
+
+impl UpdateChecks {
+    /// 记下启动那一刻的开关。运行中再改开关不经过这里，因此只影响下一次启动。
+    pub(crate) fn plan_startup(&self, auto_check: bool) {
+        self.startup_due.store(auto_check, Atomic::Release);
+    }
+
+    /// 领取本次启动的自动检查。开关关闭或已经领取过时返回 `false`。
+    pub(crate) fn take_startup(&self) -> bool {
+        self.startup_due.swap(false, Atomic::AcqRel)
+    }
+
+    /// 执行 `query` 并返回结果。已有检查在进行时不执行 `query`，阻塞到那次检查结束并返回同一份结果。
+    /// 等待时长不超过一次检查的时限，须在工作线程调用。
+    pub(crate) fn run(&self, query: impl FnOnce() -> UpdateCheck) -> UpdateCheck {
+        let current = self
+            .running
+            .lock()
+            .unwrap()
+            .get_or_insert_with(Arc::default)
+            .clone();
+        // `get_or_init` 让后来者等先到者写入结果，联网期间不持有 `running` 锁。
+        let result = current
+            .get_or_init(|| {
+                let result = query();
+                if result.has_update {
+                    *self.found.lock().unwrap() = Some(result.clone());
+                } else if result.error.is_none() {
+                    // 确认没有新版时撤下旧结论，查不到则保留。
+                    self.found.lock().unwrap().take();
+                }
+                result
+            })
+            .clone();
+        // 只移除自己等的这一次，不能清掉别的线程随后开始的检查。
+        self.running
+            .lock()
+            .unwrap()
+            .take_if(|running| Arc::ptr_eq(running, &current));
+        result
+    }
+
+    /// 最近一次查到的新版。没有查到过，或后来确认没有新版时为 `None`。
+    pub(crate) fn found(&self) -> Option<UpdateCheck> {
+        self.found.lock().unwrap().clone()
+    }
+}
+
+/// 自动检查写进日志的一句话。
+pub(crate) fn startup_summary(result: &UpdateCheck) -> String {
+    match (&result.error, &result.latest) {
+        (Some(error), _) => format!("启动时检查更新没有结果：{error}"),
+        (None, Some(latest)) if result.has_update => {
+            format!(
+                "启动时检查更新：发现新版本 {latest}，当前版本 {}。",
+                result.current
+            )
+        }
+        _ => format!("启动时检查更新：没有新版本，当前版本 {}。", result.current),
     }
 }
 
