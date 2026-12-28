@@ -71,6 +71,8 @@ pub struct Virtual {
     pub unreadable: bool,
     /// 正在听的一段。
     pub window: Option<(u64, u64)>,
+    /// 原定的出场时刻已经认定这一段一直静音。
+    muted: bool,
     // 识图方法只读设备，耗时先记在这里，随后计入时钟。
     pending: Cell<u64>,
     /// 开跑时首轮检查学到的结果。
@@ -108,6 +110,7 @@ impl Virtual {
             sound_stuck: false,
             unreadable: false,
             window: None,
+            muted: false,
             pending: Cell::new(0),
             map: learned(),
             known: None,
@@ -178,6 +181,12 @@ impl Virtual {
         self.checks_left
             .set(self.checks_left.get().map(|left| left - 1));
         Ok(())
+    }
+
+    // `from` 到 `until` 是否一直静音。
+    fn silent(&self, from: u64, until: u64) -> bool {
+        let mut parts = self.world.sounds.iter();
+        parts.any(|&(start, end, what)| what == Sound::Silent && start <= from && end >= until)
     }
 
     fn release(&mut self) -> Result<(), String> {
@@ -419,6 +428,7 @@ impl Port for Virtual {
             return false;
         }
         self.window = Some((millis(from), millis(until)));
+        self.muted = false;
         true
     }
 
@@ -452,7 +462,7 @@ impl Port for Virtual {
             return match shiny {
                 Some(end) if end + lag <= self.world.now => Listening::Shiny,
                 // 断没断是采集线程当时就记下的，与打分快慢无关。
-                _ if lost(from, until.min(self.world.now)) => Listening::Lost,
+                _ if self.muted || lost(from, until.min(self.world.now)) => Listening::Lost,
                 _ => Listening::Pending,
             };
         }
@@ -475,14 +485,22 @@ impl Port for Virtual {
             scored(SoundOutcome::Heard, 0.36)
         } else if lost(from, until) {
             WindowEvaluation::unclear("采集中断")
-        } else if sounds
-            .iter()
-            .any(|&(start, end, what)| what == Sound::Silent && start <= from && end >= until)
-        {
+        } else if self.muted || self.silent(from, until) {
             WindowEvaluation::unclear("音频静音或音量过低")
         } else {
             scored(SoundOutcome::NotHeard, 0.11)
         })
+    }
+
+    // 与网关一致：到这一刻一直静音，并且录到的不比参考音效（772 毫秒）短，就认定得不出“没听到”。
+    fn sound_lost(&mut self) -> bool {
+        let progress = self.heard();
+        let (from, now) = (self.window.unwrap().0, self.world.now);
+        if progress == Listening::Pending && now >= from + 772 && self.silent(from, now) {
+            self.muted = true;
+            return true;
+        }
+        progress.lost()
     }
 
     fn launch(&mut self, from_map: Option<&LearnOutcome>) -> Result<(), String> {

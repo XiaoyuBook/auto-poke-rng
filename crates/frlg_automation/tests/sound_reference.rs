@@ -6,9 +6,11 @@
 use frlg_automation::{
     content_digest,
     sound::{
-        AudioPacket, Pcm, ReferenceTemplates, SHINY_ENHANCED_THRESHOLD, SoundErrorKind,
-        SoundOutcome, WindowRequest, builtin_references, evaluate_window, load_reference_wav_bytes,
-        load_reference_wav_path, round_decimal, spectral_features, template_score,
+        AudioPacket, ENHANCED_REFERENCE_WAV, MIN_MATCH_POINTS, ORIGINAL_REFERENCE_WAV, Pcm,
+        ReferenceTemplates, SHINY_ENHANCED_THRESHOLD, SoundErrorKind, SoundOutcome, TOO_QUIET,
+        WindowRequest, builtin_references, evaluate_window, load_reference_wav_bytes,
+        load_reference_wav_path, match_features, only_silence, round_decimal, spectral_features,
+        template_score,
     },
 };
 use serde_json::Value;
@@ -435,6 +437,73 @@ fn reference_59_applicable_cases_pass_within_2e_6() {
     println!(
         "59 applicable cases passed. max_feature_err={max_feature_err:.3e}, max_score_err={max_score_err:.3e}"
     );
+}
+
+/// 到 `end_ns` 为止只看音量的判断，必须与同一段用完整流程判“静音或音量过低”的结论一致。
+/// 素材取对照包里全部录音（含远小于正常音量的）和两段参考音效。
+#[test]
+fn only_silence_agrees_with_the_whole_window() {
+    let mut zip = FixtureZip::open();
+    let reference: Value = serde_json::from_slice(zip.read_entry("reference.json")).unwrap();
+    let mut recordings = Vec::new();
+    for case in reference["cases"].as_array().unwrap() {
+        if case["params"]["actual"].is_object() {
+            recordings.push(zip.read_pcm(&case["params"]["actual"]));
+        }
+    }
+    for wav in [ORIGINAL_REFERENCE_WAV, ENHANCED_REFERENCE_WAV] {
+        recordings.push(load_reference_wav_bytes(wav).unwrap());
+    }
+    let (mut loud, mut quiet, mut short) = (0, 0, 0);
+    for pcm in &recordings {
+        for gain in [1.0, 0.05, 0.001, 0.0] {
+            let mut pcm = pcm.clone();
+            pcm.samples.iter_mut().for_each(|value| *value *= gain);
+            let packets = packetize(&pcm, 1_000_000_000);
+            let views: Vec<_> = packets.iter().map(OwnedPacket::as_ref).collect();
+            let length = (pcm.frames() as i128 * 1_000_000_000 / pcm.sample_rate as i128) as i64;
+            for part in 1..=4 {
+                let (start_ns, end_ns) = (1_000_000_000, 1_000_000_000 + length * part / 4);
+                let request = WindowRequest {
+                    start_ns,
+                    end_ns,
+                    planned_duration_ns: None,
+                    failure: None,
+                };
+                let whole = evaluate_window(&views, request, None);
+                let too_quiet = SoundOutcome::Inconclusive {
+                    reason: TOO_QUIET.into(),
+                };
+                let enough = whole.seconds.is_some_and(|seconds| {
+                    (seconds * 8000.0).round() as usize >= MIN_MATCH_POINTS
+                });
+                let expected = whole.outcome == too_quiet && enough;
+                assert_eq!(only_silence(&views, start_ns, end_ns), expected);
+                match (whole.outcome == too_quiet, enough) {
+                    (false, _) => loud += 1,
+                    (true, true) => quiet += 1,
+                    (true, false) => short += 1,
+                }
+            }
+        }
+    }
+    println!("有声音 {loud} 次，静音 {quiet} 次，静音但太短 {short} 次");
+    assert!(loud > 100 && quiet > 50 && short > 0);
+}
+
+/// 比对所需的最短长度正好是参考音效的长度：少一个 8 kHz 的点就打不出分。
+#[test]
+fn the_shortest_scored_recording_matches_the_reference() {
+    let reference = &builtin_references().enhanced;
+    for (points, scored) in [(MIN_MATCH_POINTS, true), (MIN_MATCH_POINTS - 1, false)] {
+        let pcm = Pcm {
+            sample_rate: 8_000,
+            channels: 1,
+            samples: (0..points).map(|i| (i as f32).sin() * 0.1).collect(),
+        };
+        let features = spectral_features(&pcm).unwrap();
+        assert_eq!(match_features(&features, reference).is_ok(), scored);
+    }
 }
 
 /// 属性测试：数据不完整时可以是“听到”或“没听清”，但绝不会是“没听到”（附录 B.5）。

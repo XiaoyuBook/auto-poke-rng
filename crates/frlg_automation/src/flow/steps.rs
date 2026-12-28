@@ -589,17 +589,6 @@ impl Flow<'_> {
         }
     }
 
-    // SPEC-FRLG：此刻是否已经确定得不出“没听到”。只看已有的状态，不等待。
-    fn sound_lost(&mut self) -> bool {
-        match self.port.heard() {
-            Listening::Lost => true,
-            Listening::Done(result) => {
-                matches!(result.outcome, SoundOutcome::Inconclusive { .. })
-            }
-            Listening::Pending | Listening::Shiny => false,
-        }
-    }
-
     // 附录 B.6：已经判出闪光之后把声音听完，留下分数供复核阈值。
     // SPEC-FRLG：结论已经写下，这期间停止或设备出故障只是少一份分数，不能改写成异常结束。
     fn finish_sound(&mut self) {
@@ -707,8 +696,8 @@ impl Flow<'_> {
         }
         // SPEC-FRLG：听完才出场，否则这一键会切断闪光音效。不早于原来的固定等待。
         // 时差判断靠出场键撞上出闪动画，推迟之后动画多半已经放完。所以到了原来的时刻，录音已经
-        // 不可能得出“没听到”时不再推迟，在原时刻按键，时差才能照常兜底。只看这一刻已知的状态。
-        if listening && !self.sound_lost() {
+        // 不可能得出“没听到”时（含一直静音）不再推迟，在原时刻按键，时差才能照常兜底。只看这一刻已有的录音。
+        if listening && !self.port.sound_lost() {
             send_out = send_out.max(heard_by);
             if self.heard_before(send_out)? {
                 return self.keep_heard();
@@ -725,8 +714,8 @@ impl Flow<'_> {
         self.port.wait_until(settled)?;
         // SPEC-FRLG（#26 第 3 条）：时差是没有声音结论时的兜底。只有本轮听清且没听到才不用它，
         // 没有听、没听清，或到这一刻还没有结论，都照常判断，不能因为等结论而漏掉。
-        // 出场键推迟之后才没听清的（录音才断或停止给数据，或整段静音、音量过低），多半已经撞不上动画，
-        // 这时实际只剩精灵图和能力页两道判断。
+        // 出场键推迟之后才没听清的（录音才断或停止给数据，或到原来的时刻录音还太短、看不出是静音），
+        // 多半已经撞不上动画，这时实际只剩精灵图和能力页两道判断。
         let timed = self
             .sound
             .as_ref()

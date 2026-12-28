@@ -4,7 +4,7 @@ use audio_hub::RawAudioPacket;
 use frlg_automation::sound::{
     ENHANCED_REFERENCE_WAV, SHINY_ENHANCED_THRESHOLD, load_reference_wav_bytes,
 };
-use std::time::Instant;
+use std::{f32::consts::TAU, time::Instant};
 
 const MS: u64 = 1_000_000;
 const RATE: usize = 48_000;
@@ -228,7 +228,7 @@ fn a_system_without_recording_reports_every_round() {
     }
 }
 
-// SPEC-FRLG：原定的出场时刻要当场知道录音是否已经坏了。逐条核对算作坏了的情形，正常录音和静音不算。
+// SPEC-FRLG：原定的出场时刻要当场知道录音是否已经坏了。逐条核对算作坏了的情形，正常录音不算。
 #[test]
 fn a_spoiled_recording_is_known_at_once() {
     let now = FROM + 10_000 * MS;
@@ -255,8 +255,9 @@ fn a_spoiled_recording_is_known_at_once() {
             tape.record(buffer, FROM, now, &lost);
         })
     };
-    // 正常录音、整段静音、最后一小块还没到，都还可能得出“没听到”。
+    // 正常录音、最后一小块还没到，都还可能得出“没听到”。
     assert_eq!(marked(0, &|_| {}), None);
+    // 从监听开始到这一刻一直静音，说法与听完整段时一致。
     let silence = spoiled_by(&|buffer| {
         for start in (FROM..now).step_by((BLOCK_MS * MS) as usize) {
             let mut block = tape.block(start);
@@ -264,7 +265,7 @@ fn a_spoiled_recording_is_known_at_once() {
             buffer.publish(1, block, start + BLOCK_MS * MS).unwrap();
         }
     });
-    assert_eq!(silence, None);
+    assert_eq!(silence.unwrap(), "音频静音或音量过低");
     let recorded = |from: u64, until: u64| {
         spoiled_by(&|buffer| tape.record(buffer, FROM + from * MS, FROM + until * MS, &[]))
     };
@@ -326,6 +327,108 @@ fn a_spoiled_recording_never_ends_as_not_heard() {
     let shared = Shared::default();
     shared.set(Listening::Shiny);
     assert_eq!(shared.spoil("录音设备已断开".into()), Listening::Shiny);
+}
+
+/// 一段单一音高的录音：`FROM` 起先静音 `quiet` 毫秒，再以 `level` 的峰值响到 `until` 毫秒。
+fn hum(quiet: u64, level: f32, until: u64, rate: u32, channels: u32, block_ms: u64) -> AudioBuffer {
+    let buffer = AudioBuffer::new();
+    for at in (0..until).step_by(block_ms as usize) {
+        let frames = block_ms * u64::from(rate) / 1000;
+        let mut samples = Vec::with_capacity((frames * u64::from(channels)) as usize);
+        for frame in at * u64::from(rate) / 1000..at * u64::from(rate) / 1000 + frames {
+            // 每秒约 125 圈，每圈的第一个点正好在峰值上。
+            let turn = (frame % (u64::from(rate) / 125)) as f32 / (rate / 125) as f32;
+            let loud = frame >= quiet * u64::from(rate) / 1000;
+            let value = if loud { level * (turn * TAU).cos() } else { 0.0 };
+            samples.extend((0..channels).map(|_| value));
+        }
+        let block = RawAudioPacket {
+            timestamp_ns: FROM + at * MS,
+            sample_rate: rate,
+            channels,
+            silent: false,
+            discontinuity: false,
+            timestamp_error: false,
+            samples,
+        };
+        let arrived = FROM + (at + block_ms) * MS;
+        buffer.publish(1, block, arrived).unwrap();
+    }
+    buffer
+}
+
+// SPEC-FRLG：正常录音在原定的出场时刻不能当成静音，否则听得清的一轮也会切断音效。
+// 各类目标的监听长度、常见格式、开头静音的长短和到达的延迟逐一组合，音量低到刚过下限。
+#[test]
+fn an_ordinary_recording_is_never_taken_for_silence() {
+    let mut checked = 0;
+    // 原定的出场时刻从监听开始算起：游走最短，其余是各类目标的固定等待。
+    for usual in [1_050, 1_600, 5_552, 7_052, 10_052, 14_052] {
+        for (rate, channels, block_ms) in [(8_000, 1, 20), (44_100, 2, 10), (48_000, 2, 40)] {
+            for late in [0, 100, 400] {
+                let until = usual - late;
+                // 开头一小段静音，或大半段都很安静，临近这一刻才有声音。
+                for quiet in [0, 300, 600, until - 100] {
+                    for level in [0.00096, 0.001, 0.02, 1.0] {
+                        let buffer = hum(quiet, level, until, rate, channels, block_ms);
+                        let window = buffer.snapshot_window(FROM, UNTIL + 5_000 * MS);
+                        let verdict = spoiled(&window, FROM, FROM + usual * MS);
+                        let context = format!("{usual} {rate} {late} {quiet} {level}");
+                        assert_eq!(verdict, None, "{context}");
+                        checked += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(checked, 6 * 3 * 3 * 4 * 4);
+}
+
+// SPEC-FRLG：音量下限与听完整段时相同，正好卡在两侧的音量要得到同样的说法。
+// 录音比参考音效还短时不判，听完也不会有“没听到”。
+#[test]
+fn silence_is_judged_like_the_whole_window() {
+    for (level, quiet) in [(0.0, true), (0.00094, true), (0.00096, false)] {
+        let buffer = hum(0, level, 11_640, 48_000, 2, 20);
+        let window = buffer.snapshot_window(FROM, UNTIL);
+        let early = spoiled(&window, FROM, FROM + 10_000 * MS);
+        let whole = evaluate(&window, FROM, UNTIL, None).to_json();
+        assert_eq!(early.as_deref(), quiet.then_some("音频静音或音量过低"));
+        assert_eq!(early.is_some(), whole["reason"] == "音频静音或音量过低");
+    }
+    for (length, long) in [(100, false), (760, false), (780, true), (1_000, true)] {
+        let buffer = hum(0, 0.0, length, 48_000, 2, 20);
+        let window = buffer.snapshot_window(FROM, UNTIL);
+        let verdict = spoiled(&window, FROM, FROM + 1_050 * MS);
+        assert_eq!(verdict.is_some(), long, "{length}");
+    }
+}
+
+// SPEC-FRLG：等出场时刻的途中查看不把静音算作已坏，只有到了那一刻才认定。认定之后不能再得出“没听到”。
+#[test]
+fn silence_is_settled_only_when_asked() {
+    let sound = |level| {
+        let buffer = hum(0, level, 10_000, 48_000, 2, 20);
+        let now = FROM + 10_000 * MS;
+        let sound = Sound::frozen(Arc::new(NoDevice), Arc::new(buffer), now);
+        sound.listen(Duration::from_nanos(FROM), Duration::from_nanos(UNTIL));
+        assert_eq!(sound.heard(), Listening::Pending);
+        sound
+    };
+    let ordinary = sound(0.02);
+    assert!(!ordinary.lost());
+    assert_eq!(ordinary.heard(), Listening::Pending);
+    let muted = sound(0.0);
+    assert!(muted.lost());
+    assert_eq!(muted.heard(), Listening::Lost);
+    let shared = muted.task.borrow().as_ref().unwrap().shared.clone();
+    shared.set(Listening::Done(WindowEvaluation {
+        outcome: SoundOutcome::NotHeard,
+        ..WindowEvaluation::unclear("")
+    }));
+    let ended = result(muted.heard()).to_json();
+    assert_eq!(ended["reason"], "音频静音或音量过低");
+    assert!(muted.lost());
 }
 
 // AUT.1：监听立即返回，换到下一段时上一段的线程自行结束，结论只属于当前这一段。
