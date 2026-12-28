@@ -563,8 +563,10 @@ impl CoreGateway {
         let mut session = self.script.0.lock().unwrap();
         session.active = None;
         session.runtime = state;
-        self.emit(session.event());
+        // SPEC-LOCK / R.4：先归还交互槽再发布终态，玩家看到脚本结束即可再次启动，不会被误拒为
+        // `TOOL_BUSY`。会话锁持有到终态发布完，下一次运行的状态不会排到它前面。
         permit.complete();
+        self.emit(session.event());
         drop(session);
         self.sync_activity();
     }
