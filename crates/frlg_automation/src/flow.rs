@@ -6,6 +6,7 @@ use crate::{
     candy::{CandyBranches, InvalidReason, StepOutcome},
     console::{Console, system_label},
     grass::{Calibration as Tracker, Capture, Measurement, Plan, Timing},
+    locate::{self, Locator, Point},
     map_reference::{FallbackReason, LearnOutcome},
     scan::Candidate,
     sound::WindowEvaluation,
@@ -188,6 +189,14 @@ pub struct Flow<'a> {
     spot: Option<LearnOutcome>,
     /// 本轮花在学参照上的时间，不计入固定耗时。
     learning: Duration,
+    /// 本轮开关菜单花掉、要从目标等待里扣掉的时间。只有御三家这样扣，其余为 0。
+    menu_spent: Duration,
+    /// 御三家最近几轮的候选，用来一起定位。
+    locator: Locator,
+    /// 上次定出唯一个体以来，御三家有几轮分不清。
+    undecided: usize,
+    /// 正在连计的几轮无解之间，有没有夹着御三家分不清的轮次。只影响措辞，不影响计数。
+    interleaved: bool,
     /// 下一场战斗的声音从哪一刻听起，不听声音的战斗为 `None`。
     listen_from: Option<Duration>,
     /// 最近一场战斗声音判闪的结果。没有听时为 `None`。
@@ -210,6 +219,10 @@ impl<'a> Flow<'a> {
             loaded: job.plan.route().usable_map(map),
             spot: None,
             learning: Duration::ZERO,
+            menu_spent: Duration::ZERO,
+            locator: Locator::default(),
+            undecided: 0,
+            interleaved: false,
             listen_from: None,
             sound: None,
             witness: None,
@@ -327,6 +340,10 @@ impl Flow<'_> {
                 self.receive(after)?;
                 Ok(Obtained::Mon(plan.target_species, None))
             }
+            Kind::Starter => {
+                self.receive_starter()?;
+                Ok(Obtained::Mon(plan.target_species, None))
+            }
             Kind::Roaming => self.roam(),
             Kind::Egg => self.raise_egg(timing, history),
         }
@@ -355,6 +372,9 @@ impl Flow<'_> {
         } = trial;
         let job = self.job;
         let plan = &job.plan;
+        let starter = plan.route().kind == Kind::Starter;
+        // 本轮实际生效的累计修正，校准之前先取出来。
+        let (rows, frames) = history.applied();
         let (species, header, stats) = match read {
             Page::Read(c) => (c.species, c.header(), Some(c.stats)),
             Page::Unread(species, header) => (species, header, None),
@@ -370,8 +390,16 @@ impl Flow<'_> {
         let mut fed = Vec::new();
         let mut micros = 0;
         let (hits, narrowed) = if let Page::Read(read) = read {
-            let mut hits = plan.search_with_windows(
+            // #42 / 附录 C.5 第 5 条：御三家以预测落点为中心，其余目标以目标为中心。
+            let shift = if starter {
+                let (row, frame) = self.locator.expected();
+                (row - rows, frame - frames)
+            } else {
+                (0, 0)
+            };
+            let mut hits = plan.search_from(
                 read,
+                shift,
                 || self.port.check(),
                 |rows, frames| {
                     windows.push(json!({"rows":rows,"frames":frames}));
@@ -382,7 +410,12 @@ impl Flow<'_> {
                 "原生反查 {} 个候选，耗时 {micros} 微秒",
                 hits.len()
             ));
-            let narrowed = self.narrow(read, &mut hits, &mut windows, &mut fed);
+            // #42：御三家没有糖可喂，也还没有背包里的糖可认，不离开能力页。
+            let narrowed = if starter {
+                Ok(Standing::Stats(read))
+            } else {
+                self.narrow(read, &mut hits, &mut windows, &mut fed)
+            };
             (hits, narrowed)
         } else {
             (Vec::new(), Ok(Standing::Unread(species, header)))
@@ -390,6 +423,17 @@ impl Flow<'_> {
         // SPEC-FRLG：重开会丢掉这只宝可梦，必须先排除闪光。能力页判出闪光、候选按表里 ID 含闪光、
         // 或喂糖中断没有结论时都不登记，也就不会重开。
         let possibly_shiny = hits.iter().any(|h| shiny(h.pid, job.tsv) != 0);
+        // 附录 C.5：可能是闪光的一轮就此停机，不参与定位。
+        let located = if starter && !possibly_shiny {
+            self.locate(&hits, (rows, frames))
+        } else {
+            None
+        };
+        // 能用来校准的候选：定出来时只有那一只，否则是反查剩下的全部。
+        let left = match located {
+            Some(index) => std::slice::from_ref(&hits[index]),
+            None => &hits[..],
+        };
         let lack = match &narrowed {
             Err(_) | Ok(Standing::Shiny) => None,
             _ if possibly_shiny => None,
@@ -397,7 +441,7 @@ impl Flow<'_> {
             _ if hits.is_empty() => Some(Lack::NoMatch),
             // 单轮和复测一次遇到多解就此结束，不属于出错，也没有下一轮可计数。
             // 游走三兽只有两项个体值有效，多数轮次都分不清，重来多半还是一样，因此一轮就停机保留现场。
-            _ if hits.len() > 1
+            _ if left.len() > 1
                 && job.mode == Mode::Continuous
                 && plan.route().kind != Kind::Roaming =>
             {
@@ -405,7 +449,26 @@ impl Flow<'_> {
             }
             _ => None,
         };
-        let status = job.mode.tally(lack, &mut self.streak);
+        let status = if starter && lack == Some(Lack::Ambiguous) {
+            // SPEC-FRLG / #26 第 4 条：御三家头几轮分不清是正常的，不计入连续失败，也不清零。
+            self.undecided += 1;
+            self.interleaved |= !self.streak.is_empty();
+            check_undecided(self.undecided)
+        } else {
+            if lack.is_none() {
+                self.undecided = 0;
+                self.interleaved = false;
+            }
+            let status = job.mode.tally(lack, &mut self.streak);
+            // 计数规则不变，但几轮无解并不相邻，不能说成连续。
+            status.map_err(|reason| {
+                if self.interleaved {
+                    "累计三轮反查无解，中间夹着分不清的轮次，请核对能力值、画面和搜索范围".into()
+                } else {
+                    reason
+                }
+            })
+        };
         let mut candidates = Vec::new();
         for hit in &hits {
             let (seed, row, frames) = plan.offsets(hit).ok_or("反查超出启动表")?;
@@ -422,7 +485,6 @@ impl Flow<'_> {
                 "ivs": hit.ivs,
             }));
         }
-        let (rows, frames) = history.applied();
         let is_verification = job.mode == Mode::Verify && self.round > 1;
         // 当前捕获已完成。即使设备预算容不下校正后的时序，也先保留本轮实测值。
         // SPEC-FRLG / AUT.4：没有得到唯一个体的一轮不进入校正历史，下一轮沿用本轮冻结的时序。
@@ -435,7 +497,7 @@ impl Flow<'_> {
         } else if is_verification {
             Ok(None)
         } else {
-            history.observe(&hits, job.tsv)
+            history.observe(left, job.tsv)
         };
         let next = estimate
             .as_ref()
@@ -443,23 +505,52 @@ impl Flow<'_> {
             .copied()
             .flatten()
             .filter(|new| *new != timing || job.mode == Mode::Continuous);
+        if let ([hit], Ok(Some(_))) = (left, &estimate)
+            && starter
+            && let Some(point) = plan.landing(hit, (rows, frames))
+        {
+            self.locator.settle(point);
+        }
+        let mut common = None;
+        if let Some(index) = located.filter(|_| hits.len() > 1) {
+            let (seed, row, frame) = plan.offsets(&hits[index]).ok_or("反查超出启动表")?;
+            let advances = hits[index].position.advances;
+            let recent = self.locator.rounds();
+            self.say(format!(
+                "最近 {recent} 轮的共同偏差定出 Seed {:04X} / {advances}，索引偏差 {row:+}，帧偏差 {frame:+}",
+                seed.value
+            ));
+            common = Some(json!({
+                "candidate": index,
+                "rounds": recent,
+                "agreed": self.locator.region().map(|region| region.rounds),
+            }));
+        }
         if narrowed.is_err() {
             // 原因随停机上报，不能先报成多解。
+        } else if starter && lack == Some(Lack::Ambiguous) {
+            self.say(format!(
+                "第 {} 轮{}，已有 {} 轮定不出唯一个体",
+                self.round,
+                Lack::Ambiguous.name(),
+                self.undecided
+            ));
         } else if let Some(lack) = lack {
             // 夹着其他原因时，连续的轮数不能说成都是无解。
             let mixed = self.streak.iter().any(|one| *one != Lack::NoMatch);
             self.say(format!(
-                "第 {} 轮{}，连续 {} 轮{}",
+                "第 {} 轮{}，{} {} 轮{}",
                 self.round,
                 lack.name(),
+                if self.interleaved { "累计" } else { "连续" },
                 self.streak.len(),
                 if mixed { "没有唯一个体" } else { "" }
             ));
         } else if possibly_shiny {
             self.say("按表里 ID 复算候选含闪光，保留现场");
-        } else if hits.len() > 1 {
+        } else if left.len() > 1 {
             self.say("候选有多解，保留全部帧位");
-        } else if matches!(plan.offsets(&hits[0]), Some((_, 0, 0))) {
+        } else if matches!(plan.offsets(&left[0]), Some((_, 0, 0))) {
             if species == plan.target_species {
                 self.say("Seed、消耗帧与目标物种一致，保留现场");
             } else {
@@ -518,6 +609,9 @@ impl Flow<'_> {
         if !fed.is_empty() {
             result["candies"] = fed.into();
         }
+        if let Some(common) = common {
+            result["located"] = common;
+        }
         if let Some(sound) = &self.sound {
             result["sound"] = sound.to_json();
         }
@@ -536,6 +630,26 @@ impl Flow<'_> {
         estimate?;
         self.port.check()?;
         Ok(next.zip(narrowed.ok()))
+    }
+
+    // #42 / 附录 C.5：记下御三家本轮的候选，返回能用来校准的那一只的序号。`applied` 是本轮生效的累计修正。
+    // 调用前必须已经排除闪光。
+    fn locate(&mut self, hits: &[Candidate], applied: (i32, i64)) -> Option<usize> {
+        let plan = &self.job.plan;
+        let points: Option<Vec<Point>> =
+            hits.iter().map(|hit| plan.landing(hit, applied)).collect();
+        // C.5 第 2 条：少一个候选就可能少掉真正的那一只，换算不全或超出上限的一轮整轮不参与。
+        let points = points.filter(|points| self.locator.record(points));
+        match hits {
+            [] => None,
+            // C.5 第 4 条：只有一个候选时直接用它，不需要等 3 轮。
+            [_] => Some(0),
+            _ if points.is_none() => {
+                self.say(format!("本轮 {} 个候选，不参与定位", hits.len()));
+                None
+            }
+            _ => self.locator.pick(&points?),
+        }
     }
 
     // SPEC-FRLG / 附录 C.4：候选多于一只时逐颗喂神奇糖果，用每一级的能力收紧个体值，直到只剩一只。
@@ -643,6 +757,18 @@ impl Flow<'_> {
             self.say(format!("喂糖后剩 {} 个候选", hits.len()));
         }
     }
+}
+
+// #42：C.5 没有写一直定不出来时怎样结束。定位只看最近 12 轮，这么多轮都没有结论时，
+// 说明读数、目标或设备有问题，再开下去只会用新的一轮换掉旧的一轮，因此停机保留现场，由玩家核对。
+// `undecided` 是上次定出唯一个体以来分不清的轮数。
+fn check_undecided(undecided: usize) -> Result<(), String> {
+    if undecided < locate::ROUNDS {
+        return Ok(());
+    }
+    Err(format!(
+        "已有 {undecided} 轮分不清是哪一只，仍定不出唯一的共同偏差，请核对能力值、画面和所选方案"
+    ))
 }
 
 // 喂糖后打开的须是刚捕获的那一只。

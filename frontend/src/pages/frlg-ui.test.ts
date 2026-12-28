@@ -59,6 +59,9 @@ describe('火红叶绿启动检查清单', () => {
     ['待实机确认存档画面', 'species', '此目标需要特定存档，读档画面尚待实机确认，暂不能自动运行。'],
     ['缺少喷雾用完提示的识图图片，走路路线待实机确认', 'species', '寻找游走宝可梦所需的识图图片与路线尚待补齐，暂不能自动运行。'],
     ['待实机确认领蛋站位与骑车路线', 'species', '波克比的领蛋站位与骑车路线尚待实机确认，暂不能自动运行。'],
+    ['缺少没有图鉴时的主菜单图片', 'species', '领取御三家时尚无图鉴，程序还不能识别此时的主菜单，暂不能自动运行。'],
+    ['缺少叶绿的 HOME 标题和标题画面图片，缺少没有图鉴时的主菜单图片', 'run', '叶绿暂不能自动运行：尚无识别其主页与标题画面的图片，亦不能识别没有图鉴时的主菜单。'],
+    ['缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片，缺少没有图鉴时的主菜单图片', 'run', 'Switch 1 暂不能自动运行：尚无识别其主页、关闭游戏与选择用户画面的图片。若实际使用 Switch 2，请更正存档的主机机型。领取御三家时尚无图鉴，程序还不能识别此时的主菜单，暂不能自动运行。'],
     ['原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛、战斗类或领取类定点', 'run', '目前仅支持英文版火红、Switch 2 的华蓝洞窟 1F 草丛、战斗类定点（洛奇亚、凤王、代欧奇希斯除外）和 13 个领取类定点（化石、格斗道场、鲤鱼王、拉普拉斯、伊布、游戏厅），且存档须未开启神秘礼物。'],
   ])('资格不通过时原因用界面用语，点过去是能解决它的那一项：%s', (reason, at, detail) => {
     expect(runChecks({ ...ready, eligibility: { seq: 1, key: 'k', reason } })[1]).toMatchObject({ status: 'missing', at, detail });
@@ -102,4 +105,22 @@ it.each([
   const { SampleBackend } = await import('../sample/backend');
   const request = restoredRequest({ game, category, location }, []);
   expect(await new SampleBackend().request('frlg.eligibility', { request })).toEqual({ canRun: !reason, reason });
+});
+
+// #42：御三家在四个版本上都写明缺什么，界面与桌面用同一句原因。
+it.each([
+  ['fr_nx2', '缺少没有图鉴时的主菜单图片'],
+  ['lg_nx2', '缺少叶绿的 HOME 标题和标题画面图片，缺少没有图鉴时的主菜单图片'],
+  ['fr_nx', '缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片，缺少没有图鉴时的主菜单图片'],
+  ['lg_nx', '缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片，缺少叶绿的 HOME 标题和标题画面图片，缺少没有图鉴时的主菜单图片'],
+])('样例资格检查：御三家 %s', async (game, reason) => {
+  vi.stubGlobal('Image', class {
+    onerror?: () => void;
+    set src(_url: string) { this.onerror?.(); }
+  });
+  const { SampleBackend } = await import('../sample/backend');
+  for (const pokemon of ['Bulbasaur', 'Charmander', 'Squirtle']) {
+    const request = restoredRequest({ game, method: 'Static 1', category: 'Starter', pokemon }, []);
+    expect(await new SampleBackend().request('frlg.eligibility', { request })).toEqual({ canRun: false, reason });
+  }
 });
