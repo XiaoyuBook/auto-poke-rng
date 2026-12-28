@@ -203,7 +203,6 @@ flowchart TD
 - **薄系统桥接（`ShellBridge`）与宿主窄接口注入**：原生保存路径选择框 `pickSavePath`（导出大表前先选路径）、系统剪贴板文本写入、打开外部目录/链接、[检查新版本](../tauri-shell/src/host/update_check.rs)（只读版本号，不下载），并向 `notifier` 注入 Windows 原生 `ToastSink` 与 DPAPI `SecretCipher` 实现；
 - **预览协议** `bdsp-preview://` 提供 `live/<generation>?after=<frameSeq>`、`frame/<generation>/<frameId>`、`pinned/<generation>/<frameId>` 和 `draft/<draftId>`。实时预览的 `after` 可选，传上次收到的序号且源帧未更新时返回 204。按键取图和定格使用原始分辨率。已保存搜图标签的 PNG 随标签响应返回，避免占用视频预览请求名额。首条真机链路验证 WebView2 能持续刷新、读者退出能停止编码、换源后旧帧失效。`Arc<RawFrame>` 的共享范围是进程内读者，WebView 展示另计编码与传输耗时。
 - 正式宿主在构建网关前独占数据目录内的 `.bdsp-host.lock`，直到进程退出。这样同一个目录只有一套配置和样本仓库，两个进程不能用旧快照覆盖对方的事务。排空失败保留句柄，进程异常退出由系统释放。
-- 默认数据目录由应用标识符决定。它尚不存在而旧标识符的目录存在时，宿主在后台写一条日志给出两处位置，不读写旧目录，见[手动复制步骤](USAGE.md#沿用旧数据目录)。
 - 主窗在正常关闭时原子保存正常窗口位置、尺寸及 DPI。显示器变化时按当前工作区恢复。手柄映射沿用数据目录文件 `controller-keymap.json`。宿主校验动作和键位后原子保存，将新映射同步到已安装的钩子。
 - Tauri 以 `live_preview` 模式运行，事件只公告元数据。普通监看、挂机和独窗取图不保留历史原帧。OCR、搜图标签按窗口和会话确认实际绘制帧、候选及在途操作，交付时复核请求号。`X-Frame-Key` 用于取原图，`X-Frame-Seq` 用于轮询，采集尺寸跟随每次交付。详见[视频和坐标](../frontend/BACKEND_CONTRACT.md#4-视频和坐标框选精度依赖此约定)。
 - **Windows 手柄键盘输入**：
