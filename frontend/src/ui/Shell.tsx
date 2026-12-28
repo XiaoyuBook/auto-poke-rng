@@ -531,7 +531,7 @@ function HelpMenu() {
         setUi({ popover: null });
       }}><I.folder s={18} />打开日志目录</button>
       <hr />
-      <button onClick={() => setUi({ modal: 'update', popover: null })}><I.update s={18} />检查更新…{latest && <small>新版本 {latest}</small>}</button>
+      <button onClick={() => setUi({ modal: 'update', popover: null })}><I.update s={18} />检查更新…{latest && <small>{`新版本 ${latest}`}</small>}</button>
       <button onClick={() => setUi({ modal: 'scale', popover: null })}><I.fit s={18} />界面缩放</button>
       <div className="menu-row" data-testid="hint-mode">
         <I.info s={18} />说明文字

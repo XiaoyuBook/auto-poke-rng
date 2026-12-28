@@ -214,7 +214,7 @@ impl HostState {
     }
 
     /// 启用从数据目录读到的偏好，并按其中的开关决定本次启动是否自动检查更新。
-    /// 没有数据目录的宿主（彩条演示和测试）不经过这里，不会自动联网。
+    /// 正式入口都经过这里，`--synthetic` 也不例外。只有未挂载网关的彩条宿主和测试不经过，不会自动联网。
     fn install_prefs(&self, prefs: PreferencesStore) -> Result<(), GatewayError> {
         let auto_check = prefs.update_settings().auto_check;
         self.prefs
