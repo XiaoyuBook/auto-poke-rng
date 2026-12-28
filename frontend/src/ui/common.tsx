@@ -240,8 +240,13 @@ export function Popover({ open, onClose, children, style, className, anchorRef }
       if (anchorRef?.current?.contains(t)) return;
       onClose();
     };
-    // 标记已处理：浮层收起后，下面的弹窗不会把同一次 Esc 当成自己的。
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && layer.current?.top()) { e.preventDefault(); onClose(); } };
+    // SPEC-LOCK：网页样例下长按 Esc 关掉只看虚拟手柄浮窗后，键盘自动连发与输入法组合不得穿透收起已打开的浮层；
+    // 与 Modal 保持一致，并标记已处理避免下层弹窗重复消费同一次 Esc。
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.repeat || e.isComposing || e.defaultPrevented || !layer.current?.top()) return;
+      e.preventDefault();
+      onClose();
+    };
     const id = setTimeout(() => document.addEventListener('mousedown', h));
     document.addEventListener('keydown', k);
     return () => {
