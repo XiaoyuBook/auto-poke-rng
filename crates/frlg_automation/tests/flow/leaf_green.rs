@@ -71,25 +71,23 @@ fn the_versions_differ_only_where_the_games_do() {
     }
 }
 
-// R.5：内置的 HOME 游戏名和标题标志只有火红的。补上叶绿的样本之前，叶绿的行一行也不能放行，
-// 否则选了叶绿会照火红的画面启动。放行时要连同识别用例一起改。
+// #104：内置的 HOME 游戏名和标题标志只有火红的，叶绿不核对版本，也不拿火红的代替。
+// 每一行都标为未经实机验证，开跑时写明没有核对版本。补上叶绿的样本时连同识别用例一起改。
 #[test]
-fn no_leaf_green_row_runs_without_its_title_pictures() {
+fn every_leaf_green_row_is_unverified_and_never_checks_the_version() {
     for route in rows(LEAF) {
-        let reason = route.blocked.expect("叶绿的行必须写明缺什么");
-        // 凤王在查路线表之前就因名称缺图被拒绝，沿用同一原因。
-        assert!(
-            reason.starts_with("缺少叶绿的 HOME 标题和标题画面图片") || place(route).2 == 250,
-            "{:?} {reason}",
-            place(route)
-        );
-        let twin = rows(FIRE)
-            .into_iter()
-            .find(|other| place(other) == place(route));
-        // 火红还差的，叶绿也写明。
-        if let Some(missing) = twin.and_then(|twin| twin.blocked) {
-            assert!(reason.ends_with(missing), "{reason} / {missing}");
-        }
+        let (key, look) = (place(route), route.look());
+        assert!(route.unverified, "{key:?}");
+        assert!(look.leaf_green && !look.knows_title(), "{key:?}");
+        let notes = route.notices();
+        assert!(notes.iter().any(|note| note.contains("未核对游戏版本")));
+        // 战斗里认不出普通还是闪光的两个目标不放行。
+        let sprite = [250, 386].contains(&key.2);
+        assert_eq!(route.blocked.is_some(), sprite, "{key:?}");
+    }
+    for route in rows(FIRE) {
+        assert!(route.look().knows_title());
+        assert!(route.notices().iter().all(|note| !note.contains("版本")));
     }
 }
 
@@ -125,7 +123,10 @@ fn a_target_of_the_other_version_is_refused_with_the_reason() {
         ("lg_jpn_nx2", 123),
     ] {
         let reason = Plan::new(&gift(game, species), &options).err().unwrap();
-        assert!(reason.starts_with("原生校准使用英文火红"), "{reason}");
+        assert!(
+            reason.starts_with("原生校准的路线表里没有这个目标"),
+            "{reason}"
+        );
     }
 }
 

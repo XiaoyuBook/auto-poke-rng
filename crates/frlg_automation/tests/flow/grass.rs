@@ -1,8 +1,6 @@
 //! Issue #37：普通草丛 75 个地点的数据、放行条件和整条流程。
 //!
-//! 没有站位的地点在正式入口拿不到方案，这里用 [`Plan::for_route`] 直接给出路线，
-//! 离线核对它们的按键和反查。
-//! 确认站位后，把地点加进 `only_routes_in_the_table_get_a_plan` 的放行名单，这里的用例不用改。
+//! 站位没有实机确认的地点照常能运行，标为未经实机验证。确认后改 `is_verified` 的名单，这里的用例不用改。
 use super::{Random, device, matches_the_script, presses, results};
 use crate::device::{run_job, summary};
 use crate::game::{Case, Encounter, Ending, Grown, World};
@@ -21,20 +19,21 @@ use serde_json::json;
 
 /// 路线表支持的版本和主机，次序与路线表相同，Switch 2 在前。
 pub(super) const GAMES: [&str; 4] = ["fr_nx2", "lg_nx2", "fr_nx", "lg_nx"];
-/// #46：Switch 1 各行原因的开头。
-pub(super) const NO_PAGES: &str = "缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片";
+/// 开启过神秘礼物的存档不能运行的原因，前端按原文换成自己的用语。
+pub(super) const GIFT_SAVE: &str =
+    "存档开启过神秘礼物，继续菜单多出一行，缺少这种继续菜单的实录画面";
 
-/// 站位没有确认的地点不能运行的原因，前端按原文换成自己的用语。
-pub(super) fn waiting_reason(game: &str) -> String {
-    let rest = if game.starts_with("lg") {
-        "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位"
-    } else {
-        "待实机确认站位"
-    };
-    if game.ends_with("nx2") {
-        rest.into()
-    } else {
-        format!("{NO_PAGES}，{rest}")
+/// #104：站位没有确认的地点都能拿到方案，也都注明未经实机验证。没有开启神秘礼物才能运行。
+pub(super) fn runs_unverified(route: &Route, plan: &PlanSummary, context: &str) {
+    assert_eq!(route.blocked, None, "{context}");
+    assert_eq!(route.unverified, !super::is_verified(route), "{context}");
+    for gift in [false, true] {
+        let options = RunOptions {
+            mystery_gift_enabled: gift,
+            ..Default::default()
+        };
+        let refused = Plan::new(plan, &options).err();
+        assert_eq!(refused.as_deref(), gift.then_some(GIFT_SAVE), "{context}");
     }
 }
 
@@ -149,35 +148,19 @@ fn every_place_shares_the_measured_offsets() {
     }
 }
 
-// R.5 / SPEC-FRLG：没有站位的地点说明原因并拒绝，与神秘礼物和目标物种无关。中英文地点名结论相同。
+// #104：没有站位的地点能运行并注明未经验证，每个物种都一样。中英文地点名结论相同。
 #[test]
-fn places_without_a_confirmed_standing_never_get_a_plan() {
-    let case = super::case("single");
+fn places_without_a_confirmed_standing_run_as_unverified() {
     for (route, location) in grass_routes() {
+        let mut case = super::case("single");
+        use_version(&mut case, route.game);
         let zh = data::game_text()["location_en_to_zh"][location]
             .as_str()
             .unwrap();
         for species in data::encounter_species(location, "Grass", route.game) {
             for name in [location, zh] {
-                for gift in [false, true] {
-                    let plan = plan_at(&case, route.game, "Grass", name, species);
-                    let options = RunOptions {
-                        mystery_gift_enabled: gift,
-                        ..Default::default()
-                    };
-                    let found = Plan::new(&plan, &options).err();
-                    if route.blocked.is_some() {
-                        // 华蓝洞窟 1F 的站位在火红上实测过，Switch 1 只差系统画面。
-                        let reason = match (route.game, location) {
-                            ("fr_nx", "Cerulean Cave 1F") => NO_PAGES.into(),
-                            _ => waiting_reason(route.game),
-                        };
-                        assert_eq!(route.blocked, Some(&*reason), "{name}");
-                        assert_eq!(found.as_deref(), route.blocked, "{name}");
-                    } else {
-                        assert_eq!(found.is_some(), gift, "{name} {found:?}");
-                    }
-                }
+                let plan = plan_at(&case, route.game, "Grass", name, species);
+                runs_unverified(route, &plan, name);
             }
         }
     }

@@ -2,7 +2,7 @@
 //!
 //! 按键和等待与 0.0.3 对照数据（`tests/fixtures/flow/`）一致，补偿见 Issue #10 附录 A.4。
 //! 站位和朝向没有实录，准备项只写按键能推出的要求。
-use super::{FIRE_RED, Kind, NO_TITLE, Need, PartySlot, Route, Target, Tv, on_leaf_green};
+use super::{FIRE_RED, Kind, Need, PartySlot, Route, Target, Tv, on_leaf_green};
 use crate::flow::{Flow, Key, steps::ms};
 
 /// 触发键之后的一场固定遭遇。
@@ -87,6 +87,7 @@ const fn route(
         party: PartySlot::Last,
         needs,
         blocked: None,
+        unverified: false,
     }
 }
 
@@ -112,19 +113,19 @@ const ARTICUNO: Route = route("Legend", 144, 50, &BIRD_BATTLE, 61, NEEDS);
 const ZAPDOS: Route = route("Legend", 145, 50, &BIRD_BATTLE, 61, NEEDS);
 const MOLTRES: Route = route("Legend", 146, 50, &BIRD_BATTLE, 61, NEEDS);
 const MEWTWO: Route = route("Legend", 150, 70, &MEWTWO_BATTLE, -201, NEEDS);
-/// 需要特定存档，这类存档通常开启过神秘礼物，读档画面没有实录。与前端对照表同步。
-const UNRECORDED: &str = "待实机确认存档画面";
-
+/// 需要特定存档，这类存档通常开启过神秘礼物，读档画面没有实录，未经实机验证。
 const LUGIA: Route = Route {
-    blocked: Some(UNRECORDED),
+    unverified: true,
     ..route("Event", 249, 70, &NAVEL_ROCK_BATTLE, -384, NEEDS)
 };
 /// 图库里没有凤王的精灵图和名称里的连字符，存档画面也没有实录。原因与
 /// [`is_supported_species`](crate::builtin_images::is_supported_species) 相同，各入口才说法一致。
-pub(super) const NO_HO_OH: &str = "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签";
+const NO_HO_OH: &str =
+    "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签和精灵图，须在战斗画面截取";
 const HO_OH: Route = Route {
     trigger: Key::Up,
     blocked: Some(NO_HO_OH),
+    unverified: true,
     ..route(
         "Event",
         250,
@@ -142,7 +143,7 @@ const HO_OH: Route = Route {
 };
 const DEOXYS: Route = Route {
     tv: Tv::Registered { offset: -6187 },
-    blocked: Some(UNRECORDED),
+    unverified: true,
     ..route("Event", 386, 30, &DEOXYS_BATTLE, -837, NEEDS)
 };
 
@@ -150,26 +151,26 @@ pub(super) const ROUTES: &[Route] = &[
     HYPNO, ELECTRODE, SNORLAX, ARTICUNO, ZAPDOS, MOLTRES, MEWTWO, LUGIA, HO_OH, DEOXYS,
 ];
 
+/// R.5 / #104：叶绿遇到的是防御形态，图库里只有另一形态的精灵图。精灵图认不出就排除不了闪光，
+/// 流程会停在每一场战斗的开头，走不到抓捕，所以不放行。与前端对照表同步。
+const NO_DEFENSE_FORME: &str = "缺少代欧奇希斯防御形态的普通和闪光精灵图，须在叶绿的战斗画面截取";
+
 /// 叶绿的同一批目标，等级、按键和补偿与火红相同。
 pub(super) const LEAF_GREEN_ROUTES: &[Route] = &[
-    on_leaf_green(HYPNO, NO_TITLE),
-    on_leaf_green(ELECTRODE, NO_TITLE),
-    on_leaf_green(SNORLAX, NO_TITLE),
-    on_leaf_green(ARTICUNO, NO_TITLE),
-    on_leaf_green(ZAPDOS, NO_TITLE),
-    on_leaf_green(MOLTRES, NO_TITLE),
-    on_leaf_green(MEWTWO, NO_TITLE),
-    on_leaf_green(
-        LUGIA,
-        "缺少叶绿的 HOME 标题和标题画面图片，待实机确认存档画面",
-    ),
+    on_leaf_green(HYPNO),
+    on_leaf_green(ELECTRODE),
+    on_leaf_green(SNORLAX),
+    on_leaf_green(ARTICUNO),
+    on_leaf_green(ZAPDOS),
+    on_leaf_green(MOLTRES),
+    on_leaf_green(MEWTWO),
+    on_leaf_green(LUGIA),
     // 凤王的缺图先于路线检查，原因须与火红相同。
-    on_leaf_green(HO_OH, NO_HO_OH),
-    // 叶绿遇到的是防御形态，图库里只有另一形态的精灵图。
-    on_leaf_green(
-        DEOXYS,
-        "缺少叶绿的 HOME 标题和标题画面图片、防御形态的精灵图，待实机确认存档画面",
-    ),
+    on_leaf_green(HO_OH),
+    Route {
+        blocked: Some(NO_DEFENSE_FORME),
+        ..on_leaf_green(DEOXYS)
+    },
 ];
 
 // 触发键就是第一次按键，读档后原地等待。

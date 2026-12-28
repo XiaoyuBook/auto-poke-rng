@@ -3,7 +3,7 @@
 //! 站位都没有实机确认，正式入口拿不到方案，这里用 [`Plan::for_route`] 直接给出路线离线核对。
 use super::{
     Random, device, fixture,
-    grass::{GAMES, job_at, use_version, waiting_reason, wild},
+    grass::{GAMES, job_at, runs_unverified, use_version, wild},
     presses, results, unstable,
 };
 use crate::device::{STOPPED, Virtual, run_job, summary};
@@ -12,7 +12,7 @@ use frlg_automation::{
     builtin_images::{builtin_labels, find_label, species_name_labels},
     flow::{Job, Key, Kind, Need, PartySlot, ROUTES, Route, Target, Tv},
     grass::Plan,
-    project::{PlanSummary, RunOptions},
+    project::PlanSummary,
 };
 use frlg_rng::{data, planner, pokemon::shiny};
 use serde_json::{Value, json};
@@ -195,27 +195,20 @@ fn every_place_uses_the_documented_offsets() {
     }
 }
 
-// R.5 / SPEC-FRLG：没有站位的地点说明原因并拒绝，与神秘礼物和目标物种无关。中英文地点名结论相同。
+// #104：没有站位的地点能运行并注明未经验证，每个物种都一样。中英文地点名结论相同。
 #[test]
-fn places_without_a_confirmed_standing_never_get_a_plan() {
-    let case = super::case("single");
+fn places_without_a_confirmed_standing_run_as_unverified() {
     for (category, ..) in RODS {
         for (route, location) in routes(category) {
-            let reason = waiting_reason(route.game);
-            assert_eq!(route.blocked, Some(&*reason), "{location}");
+            let mut case = super::case("single");
+            use_version(&mut case, route.game);
             let zh = data::game_text()["location_en_to_zh"][location]
                 .as_str()
                 .unwrap();
             for species in data::encounter_species(location, category, route.game) {
                 for name in [location, zh] {
-                    for gift in [false, true] {
-                        let options = RunOptions {
-                            mystery_gift_enabled: gift,
-                            ..Default::default()
-                        };
-                        let plan = plan_at(&case, route.game, category, name, species);
-                        assert_eq!(Plan::new(&plan, &options).err().as_deref(), route.blocked);
-                    }
+                    let plan = plan_at(&case, route.game, category, name, species);
+                    runs_unverified(route, &plan, name);
                 }
             }
         }

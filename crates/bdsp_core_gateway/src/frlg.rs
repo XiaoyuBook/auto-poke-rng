@@ -25,7 +25,10 @@ use std::{
 
 use arbiter::CancelToken;
 use ecs_runtime::AdapterError;
-use frlg_automation::project::{PlanSummary, RunOptions, run_support};
+use frlg_automation::{
+    flow::Route,
+    project::{PlanSummary, RunOptions, run_support},
+};
 use frlg_rng::{
     data,
     planner::{
@@ -971,9 +974,9 @@ impl CoreGateway {
     }
 
     /// AUT.1：资格检查与启动共用同一原生方案准备和内置识图库校验（R.3）。
-    fn frlg_admission(&self, command: &RunCommand) -> Result<(), GatewayError> {
+    fn frlg_admission(&self, command: &RunCommand) -> Result<&'static Route, GatewayError> {
         let prepared = self.prepare_plan(command)?;
-        native::prepare(&prepared).map(|_| ())
+        native::prepare(&prepared).map(|trial| trial.route())
     }
 
     fn run_calibration(
@@ -990,6 +993,7 @@ impl CoreGateway {
         run.check_alive()?;
         let trial = native::prepare(&prepared)?;
         let (in_battle, listens) = (trial.in_battle(), trial.listens());
+        let route = trial.route();
         run.check()?;
         let plan = prepared.plan.to_json().map_err(plan_error)?;
         let runs = self.frlg_dir().join("native-runs");
@@ -1039,14 +1043,23 @@ impl CoreGateway {
             };
             init::log(self, judged.into());
         }
-        Ok(
-            json!({"runId":run_id,"project":out.display().to_string(),"plan":plan,"seedMode":prepared.summary.seed_mode}),
-        )
+        for notice in route.notices() {
+            init::log(self, notice.into());
+        }
+        let mut reply = json!({"runId":run_id,"project":out.display().to_string(),"plan":plan,"seedMode":prepared.summary.seed_mode});
+        if route.unverified {
+            reply["unverified"] = true.into();
+        }
+        Ok(reply)
     }
 
     /// 方案在原生流程下能否运行。路线支持见 `frlg.plan` 的 `runSupport`。
     fn frlg_eligibility(&self, command: RunCommand) -> Result<Value, GatewayError> {
         Ok(match self.frlg_admission(&command) {
+            // #104：未经实机验证的路线照常可以运行，标记只取自路线表。
+            Ok(route) if route.unverified => {
+                json!({"canRun": true, "reason": null, "unverified": true})
+            }
             Ok(_) => json!({"canRun": true, "reason": null}),
             Err(error) => {
                 let wire = serde_json::to_value(&error).unwrap_or_default();
@@ -2066,7 +2079,8 @@ mod tests {
         assert!(ho_oh_run.message.contains("Ho-Oh") && ho_oh_run.message.contains("250"));
         assert_eq!(serial_writes(&rig), writes);
 
-        // #39：火红的 13 个领取类定点都能通过资格检查，Switch 1、波克比和其他方法在按键前拒绝。
+        // #39：火红的 13 个领取类定点都能通过资格检查，其他方法在按键前拒绝。
+        // #104：同一目标在 Switch 1 上能运行，标为未经实机验证。标记只在未验证的路线上出现。
         for (category, names) in [
             ("Fossil", &["Omanyte", "Kabuto", "Aerodactyl"][..]),
             (
@@ -2089,73 +2103,103 @@ mod tests {
                     if let Some((key, value)) = edit {
                         gift["request"][key] = json!(value);
                     }
-                    rig.gateway.request("frlg.eligibility", gift).unwrap()["canRun"] == true
+                    rig.gateway.request("frlg.eligibility", gift).unwrap()
                 };
-                assert!(ask(None), "{name}");
-                assert!(!ask(Some(("method", "Static 4"))), "{name}");
-                assert!(!ask(Some(("game", "fr_nx"))), "{name}");
+                assert_eq!(ask(None), json!({"canRun":true,"reason":null}), "{name}");
+                assert_eq!(ask(Some(("method", "Static 4")))["canRun"], false, "{name}");
+                assert_eq!(
+                    ask(Some(("game", "fr_nx"))),
+                    json!({"canRun":true,"reason":null,"unverified":true}),
+                    "{name}"
+                );
             }
         }
-        let mut togepi = command.clone();
-        togepi["request"] = json!({
-            "game":"fr_nx2","sid":38448,"method":"Static 1",
-            "category":"Gift","location":"","pokemon":"Togepi",
-            "minAdvances":3000,"directMode":true,"directSeed":"7422","directAdvances":25296
-        });
-        let refused = rig.gateway.request("frlg.eligibility", togepi).unwrap();
-        assert_eq!(refused["canRun"], false, "{refused}");
         assert_eq!(serial_writes(&rig), writes);
-        // Issue #44：游走三兽缺图，波克比的站位和骑车路线没有实机记录，两个入口给出同一原因，手柄没有动作。
-        let (lost, ride, menu) = (
-            "缺少喷雾用完提示的识图图片，走路路线待实机确认",
-            "待实机确认领蛋站位与骑车路线",
-            "缺少没有图鉴时的主菜单图片",
-        );
-        for (category, name, reason) in [
-            ("Roaming", "Raikou", lost),
-            ("Roaming", "Entei", lost),
-            ("Roaming", "Suicune", lost),
-            ("Gift", "Togepi", ride),
-            // Issue #42：没有图鉴时的主菜单认不出来，御三家一样在两个入口拒绝。
-            ("Starter", "Bulbasaur", menu),
-            ("Starter", "Charmander", menu),
-            ("Starter", "Squirtle", menu),
+        // #104：游走三兽、波克比、御三家、洛奇亚和代欧奇希斯都能运行并带标记。开启过神秘礼物的存档
+        // 只有后两个能用，其余在两个入口给出同一原因，手柄没有动作。
+        let menu = "存档开启过神秘礼物，继续菜单多出一行，缺少这种继续菜单的实录画面";
+        for (category, name) in [
+            ("Roaming", "Raikou"),
+            ("Roaming", "Entei"),
+            ("Roaming", "Suicune"),
+            ("Gift", "Togepi"),
+            ("Starter", "Bulbasaur"),
+            ("Starter", "Charmander"),
+            ("Starter", "Squirtle"),
+            ("Event", "Lugia"),
+            ("Event", "Deoxys"),
         ] {
             for gift in [false, true] {
-                let mut blocked = command.clone();
-                blocked["request"] = json!({
+                let mut asked = command.clone();
+                asked["request"] = json!({
                     "game":"fr_nx2","sid":38448,"method":"Static 1",
                     "category":category,"location":"","pokemon":name,
                     "minAdvances":3000,"directMode":true,"directSeed":"7422","directAdvances":25296
                 });
-                blocked["options"] = json!({"mysteryGiftEnabled": gift});
-                let ask = rig.gateway.request("frlg.eligibility", blocked.clone());
+                asked["options"] = json!({"mysteryGiftEnabled": gift});
+                let ask = rig.gateway.request("frlg.eligibility", asked.clone());
                 let reply = ask.unwrap();
-                assert_eq!(reply["reason"], reason, "{reply}");
-                let error = rig.gateway.request("frlg.run", blocked).unwrap_err();
+                if !gift || category == "Event" {
+                    assert_eq!(
+                        reply,
+                        json!({"canRun":true,"reason":null,"unverified":true})
+                    );
+                    continue;
+                }
+                assert_eq!(reply["reason"], menu, "{reply}");
+                let error = rig.gateway.request("frlg.run", asked).unwrap_err();
                 assert_eq!(error.code.as_deref(), Some("PROJECT_FAILED"));
-                assert_eq!(error.message, reason);
+                assert_eq!(error.message, menu);
                 assert_eq!(serial_writes(&rig), writes);
             }
         }
-        // Issue #40：洛奇亚和代欧奇希斯缺存档画面，两个入口给出同一原因，手柄没有动作。
-        // 开没开神秘礼物都一样，改设置不能让它们运行。
-        for (name, gift) in [("Lugia", false), ("Lugia", true), ("Deoxys", false), ("Deoxys", true)] {
+        // R.5 / #104：叶绿的代欧奇希斯认不出普通还是闪光，两个入口给出同一原因，改设置也不能运行。
+        for gift in [false, true] {
             let mut blocked = command.clone();
             blocked["request"] = json!({
-                "game":"fr_nx2","sid":38448,"method":"Static 1",
-                "category":"Event","location":"","pokemon":name,
-                "minAdvances":3000,"directMode":true,"directSeed":"7422","directAdvances":25296
+                "game":"lg_nx2","sid":38448,"method":"Static 1",
+                "category":"Event","location":"","pokemon":"Deoxys",
+                "minAdvances":3000,"directMode":true,"directSeed":"997D","directAdvances":25296
             });
             blocked["options"] = json!({"mysteryGiftEnabled": gift});
-            let reply = rig.gateway.request("frlg.eligibility", blocked.clone()).unwrap();
+            let reply = rig
+                .gateway
+                .request("frlg.eligibility", blocked.clone())
+                .unwrap();
             assert_eq!(reply["canRun"], false, "{reply}");
             assert_eq!(reply["code"], "PROJECT_FAILED", "{reply}");
-            assert_eq!(reply["reason"], "待实机确认存档画面", "{reply}");
+            assert_eq!(reply.get("unverified"), None, "{reply}");
+            let forme = "缺少代欧奇希斯防御形态的普通和闪光精灵图，须在叶绿的战斗画面截取";
+            assert_eq!(reply["reason"], forme);
             let error = rig.gateway.request("frlg.run", blocked).unwrap_err();
-            assert_eq!(error.code.as_deref(), Some("PROJECT_FAILED"));
-            assert_eq!(error.message, "待实机确认存档画面");
+            assert_eq!(error.message, forme);
             assert_eq!(serial_writes(&rig), writes);
+        }
+        // #104：未验证的路线照常启动，日志写明未经验证，叶绿另写没有核对版本。已验证的不多写一行。
+        for (game, seed, notes) in [
+            ("fr_nx2", "7422", vec![]),
+            ("fr_nx", "7422", vec!["未经实机验证"]),
+            ("lg_nx2", "997D", vec!["未经实机验证", "未核对游戏版本"]),
+        ] {
+            let before = rig.trail().len();
+            let mut trial = command.clone();
+            trial["request"]["game"] = json!(game);
+            trial["request"]["directSeed"] = json!(seed);
+            let result = rig.gateway.request("frlg.run", trial).unwrap();
+            let mark = (!notes.is_empty()).then_some(&Value::Bool(true));
+            assert_eq!(result.get("unverified"), mark, "{game}");
+            let trail = rig.trail();
+            for note in ["未经实机验证", "未核对游戏版本"] {
+                let said = trail[before..].iter().filter(|text| text.contains(note));
+                assert_eq!(
+                    said.count(),
+                    usize::from(notes.contains(&note)),
+                    "{game} {note}"
+                );
+            }
+            rig.gateway.request("scripts.stop", json!({})).unwrap();
+            rig.wait_idle();
+            assert_eq!(rig.presses(), 0, "{game}");
         }
 
         // 零外部脚本包、零导入快照下直接启动并停止原生单轮 / 复测一次 / 连续三种模式。

@@ -147,6 +147,11 @@ pub trait Port {
     fn teachy_tv(&self) -> Result<bool, String>;
     /// 标签在当前帧上的分数，0～100。流程只用 [`labels`](super::labels) 里的标签。
     fn score(&self, label: &str) -> Result<i32, String>;
+    /// 图库里有没有这张标签。流程只用它询问 [`Route::may_lack`](super::Route::may_lack) 列出的标签，
+    /// 其余标签启动前已确认齐全。
+    fn knows(&self, _label: &str) -> bool {
+        true
+    }
     /// 当前帧的战斗文字、名称和精灵图是否一致。
     fn battle(&self) -> Result<Option<Battle>, String>;
     /// 从当前帧读信息页签。`species` 只用来判断性别，等级由流程核对。

@@ -1,5 +1,5 @@
 //! 英文 1080p 画面缩到 320×180 后定位页面，设置和快捷仍按原尺寸的包内标签打分。
-use super::Screen;
+use super::{Look, Screen};
 use crate::{
     console::{Console, system_label},
     map_reference::LumaGrid,
@@ -38,10 +38,11 @@ pub fn home_label(console: Console) -> &'static str {
     system_label(console, HOME[0])
 }
 
-/// #46 / R.5：该主机还缺的系统画面样本，按 [`PATCHES`] 里的名称逐个列出。
+/// #46：该主机还缺的系统画面样本，按 [`PATCHES`] 里的名称逐个列出。
 ///
 /// 前七块样本（HOME、关闭确认、选择用户）都录自 Switch 2。两种主机的系统画面布局不同，不能互相代替，
-/// 素材包里也没有这些画面。Switch 1 录到之前，它的路线一律不能运行。
+/// 素材包里也没有这些画面。#104：Switch 1 录到之前，HOME 只按图库标签认，见 [`switch_1_home`]；
+/// 关闭确认和选择用户不认画面，按键后等满期限。
 pub fn missing_samples(console: Console) -> impl Iterator<Item = &'static str> {
     let missing = match console {
         Console::Switch => 7,
@@ -170,6 +171,7 @@ pub fn home_capture_hint(gray: &[u8]) -> Option<&'static str> {
 }
 
 /// #45：HOME 已亮，但选中的不是英文火红时的说明，仅用于启动失败提示，不改变页面和发键判定。
+/// 只在方案是火红、Switch 2 时使用，其他方案本来就不核对游戏名。
 /// 只看得出“不是火红”：没有叶绿的游戏名样本，认不出选中的是哪一个游戏。
 pub fn other_game_hint(gray: &[u8]) -> Option<&'static str> {
     if gray.len() != 320 * 180 {
@@ -186,6 +188,30 @@ pub fn other_game_hint(gray: &[u8]) -> Option<&'static str> {
     let named = title.mean > 210. && title.deviation > 8.;
     (named && !title.hit && online.hit && online.deviation > 40. && (play.hit || ready.hit))
         .then_some("HOME 选中的可能不是英文火红，请核对选中的游戏和存档的版本")
+}
+
+/// Switch 1 的 HOME 上图标的中间部分，单位为缩小后的像素。图标在识别区域内偏移时也落在图标里。
+const SWITCH_1_ICON: [usize; 4] = [67, 134, 7, 6];
+
+/// Switch 1 发键前复核的区域：图标、正在游玩的标志、右下角的按键提示，单位为缩小后的像素。
+/// 取自图库标签的识别区域。
+pub const SWITCH_1_REGIONS: [[u32; 4]; 3] =
+    [[64, 130, 13, 12], [45, 100, 35, 9], [217, 163, 11, 4]];
+
+// 上移 `hidden` 行之后，BAG 和 OPTION 两行文字是否都在。样本取自平时的七行菜单，行距 16。
+fn menu_rows(gray: &[u8], hidden: u8, log: &mut String) -> bool {
+    let mut data = include_bytes!("anchors.bin").as_slice();
+    let mut found = 0;
+    for (name, x, y, w, h) in PATCHES {
+        let (reference, rest) = data.split_at(w * h);
+        data = rest;
+        if matches!(name, "bag" | "option") {
+            let y = y - 16 * usize::from(hidden);
+            let row = sample(gray, reference, [x, y, w, h], name, log);
+            found += u8::from(row.hit && row.mean > 210.);
+        }
+    }
+    found == 2
 }
 
 fn mean(gray: &[u8], x: usize, y: usize, w: usize, h: usize) -> f64 {
@@ -330,11 +356,52 @@ fn winner(scores: &[i32], name: &str) -> Result<Option<u8>, String> {
     )
 }
 
-/// 系统画面只认 Switch 2 的，见 [`missing_samples`]。
+/// 同 [`recognize_as`]，按英文火红、Switch 2、已有图鉴的存档认。
+pub fn recognize(
+    gray: &[u8],
+    score: impl FnMut(&str) -> Result<i32, String>,
+    log: &mut String,
+) -> Result<Screen, String> {
+    recognize_as(Look::default(), gray, score, log)
+}
+
+// #104：Switch 1 的 HOME 只有图库里的四张标签可用，各项门槛与 Switch 2 相同。`home` 是图标的分数。
+// 没有游戏名样本，看不出选中的是哪个游戏；没有按键提示样本，关闭之后只能以“正在游玩”和“正在关闭”
+// 都消失为准，等待方仍要求连续三张新帧。
+fn switch_1_home(gray: &[u8], home: i32, scores: &[i32], log: &mut String) -> Option<Screen> {
+    if home < 95 {
+        return None;
+    }
+    // 相关度不随亮度变化，待机变暗要另看图标的亮度。图标原图这一块的均值约 143。
+    let [x, y, w, h] = SWITCH_1_ICON;
+    let lit = mean(gray, x, y, w, h);
+    write!(log, " 图标亮度={lit:.1}").unwrap();
+    if lit < 72. {
+        return Some(Screen::DimHome);
+    }
+    let &[normal, buffered, wrong, ref closing @ ..] = scores else {
+        return Some(Screen::Unknown);
+    };
+    if wrong >= 90 || closing.iter().any(|&v| v >= 95) {
+        return Some(Screen::Unknown);
+    }
+    let playing = normal.max(buffered);
+    Some(if playing >= 95 {
+        Screen::Playing
+    } else if playing < 90 {
+        Screen::Closed
+    } else {
+        Screen::Unknown
+    })
+}
+
 /// 传入 320×180 灰度及同一帧的原尺寸标签求值器。转场和低分等待新帧，多命中立即失败。
 /// 地图因地点而异，这里一律返回 `Unknown`，由 [`with_map`] 对照本次学到的参照。
 /// `log` 记录该帧候选分数，供失败截图核对。
-pub fn recognize(
+///
+/// `look` 是本次要认的版本、主机和存档。没有样本的画面返回 `Unknown`，不拿别的样本代替。
+pub fn recognize_as(
+    look: Look,
     gray: &[u8],
     mut score: impl FnMut(&str) -> Result<i32, String>,
     log: &mut String,
@@ -343,6 +410,7 @@ pub fn recognize(
     if gray.len() != 320 * 180 {
         return Err("初始化缩略图尺寸错误".into());
     }
+    let switch_2 = look.console == Console::Switch2;
     let mut data = include_bytes!("anchors.bin").as_slice();
     let [
         home,
@@ -386,9 +454,22 @@ pub fn recognize(
             })
             .collect()
     };
+    if !switch_2 {
+        let names = HOME.map(|name| system_label(look.console, name));
+        let icon = group(&names[..1], log)?[0];
+        let scores = if icon < 95 {
+            Vec::new()
+        } else {
+            group(&names[1..], log)?
+        };
+        if let Some(page) = switch_1_home(gray, icon, &scores, log) {
+            return Ok(page);
+        }
+    }
+    // 以下到 HOME 为止的样本都录自 Switch 2，其他主机不用。
     // FRLG-01：直采白底可达 255，录像约 242。焦点渐变会改变整块相关度，
     // 只在弹窗前景完整、取消侧仍是浅色分隔线、关闭侧上沿明显更深时确认。
-    if dialog.hit {
+    if switch_2 && dialog.hit {
         let [left, right] = CLOSE_EDGES
             .map(|[x, y, w, h]| mean(gray, x as usize, y as usize, w as usize, h as usize));
         write!(
@@ -402,7 +483,7 @@ pub fn recognize(
         }
     }
     // FRLG-01：选人提示淡入时背景已亮，文字对比度仍不足。完整文字和底部操作提示须同帧出现。
-    if user.hit {
+    if switch_2 && user.hit {
         write!(
             log,
             " 选人亮度={:.1} 对比度={:.1}",
@@ -415,10 +496,17 @@ pub fn recognize(
     }
     // H30：待机桌面标题均值约 50，相关度仍达 0.99。三处标志仅用于唤醒，
     // 关闭与启动必须等全亮桌面，再按同帧标签判断正在游玩与焦点。
-    if home.hit && home.mean < 100. && online.hit && (play.hit != ready.hit) {
+    // #104：游戏名样本取自火红，叶绿不比对它，只要求这一栏有文字，因此看不出选中的是不是叶绿。
+    let named = if look.leaf_green {
+        home.mean < 100. || home.deviation > 8.
+    } else {
+        home.hit
+    };
+    let named = switch_2 && named;
+    if named && home.mean < 100. && online.hit && (play.hit != ready.hit) {
         return Ok(DimHome);
     }
-    if home.hit && home.mean > 210. && online.hit && online.deviation > 40. {
+    if named && home.mean > 210. && online.hit && online.deviation > 40. {
         let scores = group(&HOME, log)?;
         if scores[0] < 95 || scores[3] >= 90 || scores[4..].iter().any(|&v| v >= 95) {
             return Ok(Unknown);
@@ -437,7 +525,7 @@ pub fn recognize(
     if intro(gray) {
         return Ok(Intro);
     }
-    if title.hit && press.hit && mean(gray, 67, 8, 115, 82) < 126. {
+    if look.knows_title() && title.hit && press.hit && mean(gray, 67, 8, 115, 82) < 126. {
         // H18：待机和标题淡入时，标志相关度也能达到 0.99，但直采对比度约为
         // 正常值的四分之一。按标志区域的亮度标准差区分，兼容黑电平整体偏移。
         write!(log, " 标题对比度={:.1}", title.deviation).unwrap();
@@ -458,8 +546,17 @@ pub fn recognize(
     if recap.hit && recap.error < 9. {
         return Ok(Recap);
     }
-    if bag.hit && option.hit && bag.mean > 210. {
-        let arrows = (0u8..7).filter(|&i| mean(gray, 222, 12 + 16 * usize::from(i), 8, 9) < 210.);
+    // 主菜单窗口的上沿固定，少几行就整体上移几行。#104：没有图鉴时，领取御三家之前少两行，之后少一行。
+    let menu = if look.no_pokedex {
+        [2, 1]
+            .into_iter()
+            .find(|&hidden| menu_rows(gray, hidden, log))
+    } else {
+        (bag.hit && option.hit && bag.mean > 210.).then_some(0)
+    };
+    if let Some(hidden) = menu {
+        let arrows =
+            (0u8..7 - hidden).filter(|&i| mean(gray, 222, 12 + 16 * usize::from(i), 8, 9) < 210.);
         return Ok(unique(arrows, "菜单光标")?.map_or(Unknown, Menu));
     }
     if items.hit && candy.hit && candy.mean > 195. {

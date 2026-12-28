@@ -289,9 +289,9 @@ fn the_table_has_the_three_beasts() {
     }
 }
 
-// R.5：缺图的路线说明原因并拒绝，改设置也不能放行。缺的正好是喷雾用完的提示，补图后要改这里。
+// R.5 / #104：图库只缺喷雾用完的提示，路线对它另有走法，其余缺一张都不能启动。补图后要改这里。
 #[test]
-fn beasts_are_refused_until_the_repel_image_exists() {
+fn beasts_run_without_only_the_repel_image() {
     for (game, species) in both() {
         let route = route_in(game, species);
         let mut case = case("single");
@@ -302,19 +302,17 @@ fn beasts_are_refused_until_the_repel_image_exists() {
             .filter(|label| find_label(label).is_none())
             .collect();
         assert_eq!(missing, [&"喷雾用完"]);
+        for label in frlg_automation::flow::labels(route) {
+            assert_eq!(route.may_lack(label), label == "喷雾用完", "{label}");
+        }
+        assert_eq!((route.blocked, route.unverified), (None, true));
         for gift in [false, true] {
             let options = RunOptions {
                 mystery_gift_enabled: gift,
                 ..Default::default()
             };
             let found = Plan::new(&plan_of(&case, species), &options).err();
-            assert_eq!(found.as_deref(), route.blocked);
-            let lost = "缺少喷雾用完提示的识图图片，走路路线待实机确认";
-            let reason = match game {
-                "fr_nx2" => lost.to_owned(),
-                _ => format!("缺少叶绿的 HOME 标题和标题画面图片，{lost}"),
-            };
-            assert_eq!(found, Some(reason));
+            assert_eq!(found.as_deref(), gift.then_some(super::grass::GIFT_SAVE));
         }
     }
 }

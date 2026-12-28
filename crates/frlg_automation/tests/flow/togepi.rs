@@ -107,19 +107,12 @@ fn frlg_witness() -> frlg_automation::flow::Target {
     }
 }
 
-// 附录 A.3、A.8：数据逐项相符。R.5：没有实机记录时拒绝并说明原因，要用的图片都已内置。
+// 附录 A.3、A.8：数据逐项相符，要用的图片都已内置。#104：站位和路线没有实机记录，标为未经实机验证。
 #[test]
-fn togepi_is_listed_but_refused() {
+fn togepi_is_listed_as_unverified() {
     // 两个版本、两种主机。
     assert_eq!(ROUTES.iter().filter(|row| row.kind == Kind::Egg).count(), 4);
-    let ride = "待实机确认领蛋站位与骑车路线";
-    for (game, reason) in [
-        ("fr_nx2", ride.to_owned()),
-        (
-            "lg_nx2",
-            format!("缺少叶绿的 HOME 标题和标题画面图片，{ride}"),
-        ),
-    ] {
+    for game in ["fr_nx2", "lg_nx2"] {
         let route = route_in(game, TOGEPI);
         assert_eq!(route.kind, Kind::Egg);
         assert_eq!(route.target.place(), ("Gift", None));
@@ -138,9 +131,9 @@ fn togepi_is_listed_but_refused() {
         assert_eq!(route.battle_species(), own);
         let mut case = case("single");
         use_version(&mut case, game);
-        let found = Plan::new(&plan_of(&case, TOGEPI), &Default::default()).err();
-        assert_eq!(found.as_deref(), route.blocked);
-        assert_eq!(found, Some(reason));
+        assert_eq!((route.blocked, route.unverified), (None, true));
+        let plan = Plan::new(&plan_of(&case, TOGEPI), &Default::default()).unwrap();
+        assert!(std::ptr::eq(plan.route(), route));
     }
 }
 

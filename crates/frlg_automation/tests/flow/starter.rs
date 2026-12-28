@@ -244,20 +244,12 @@ fn other_parity(case: &mut Case) {
     case.advances += 1;
 }
 
-// 附录 A.3：四个版本各三只，补偿、触发键、队伍位置和准备项齐全。R.5：主菜单认不出来，一行也不放行。
+// 附录 A.3：四个版本各三只，补偿、触发键、队伍位置和准备项齐全。#104：全部标为未经实机验证。
 #[test]
-fn every_starter_has_a_blocked_route() {
+fn every_starter_has_an_unverified_route() {
     let listed = ROUTES.iter().filter(|route| route.kind == Kind::Starter);
     assert_eq!(listed.count(), 4 * STARTERS.len());
-    let menu = "缺少没有图鉴时的主菜单图片";
-    let title = "缺少叶绿的 HOME 标题和标题画面图片";
-    let pages = "缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片";
-    for (game, reason) in [
-        ("fr_nx2", menu.to_owned()),
-        ("lg_nx2", format!("{title}，{menu}")),
-        ("fr_nx", format!("{pages}，{menu}")),
-        ("lg_nx", format!("{pages}，{title}，{menu}")),
-    ] {
+    for game in ["fr_nx2", "lg_nx2", "fr_nx", "lg_nx"] {
         let mut names: Vec<_> = planner::static_targets(game, "Starter")
             .iter()
             .map(|name| data::species_id(name).unwrap() as u16)
@@ -283,8 +275,12 @@ fn every_starter_has_a_blocked_route() {
                     mystery_gift_enabled,
                     ..Default::default()
                 };
-                let plan = summary(&case("single"), game, species);
-                assert_eq!(Plan::new(&plan, &options).err(), Some(reason.clone()));
+                let mut case = case("single");
+                super::grass::use_version(&mut case, game);
+                let plan = summary(&case, game, species);
+                let refused = mystery_gift_enabled.then_some(super::grass::GIFT_SAVE);
+                assert_eq!(Plan::new(&plan, &options).err().as_deref(), refused);
+                assert_eq!((route.blocked, route.unverified), (None, true));
             }
         }
     }

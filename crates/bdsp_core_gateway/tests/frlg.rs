@@ -353,37 +353,45 @@ fn low_advance_plans_are_rejected_before_the_first_key() {
     core.shutdown_drain().unwrap();
 }
 
-/// Issue #37 / #38 / R.5：草丛和冲浪地点没有实机确认的站位时，资格检查和启动都在第一次按键之前
-/// 以同一原因拒绝。搜索方案不受影响。
+/// 开启过神秘礼物的存档不能运行的原因。
+const GIFT_SAVE: &str = "存档开启过神秘礼物，继续菜单多出一行，缺少这种继续菜单的实录画面";
+
+/// 能运行但未经实机验证的方案，资格检查的回答。
+fn unverified() -> Value {
+    json!({"canRun": true, "reason": null, "unverified": true})
+}
+
+/// Issue #37 / #38 / #104：草丛和冲浪地点没有实机确认的站位时能够运行，资格检查带未验证标记。
+/// 开启过神秘礼物的存档，资格检查和启动都在第一次按键之前以同一原因拒绝。
 #[test]
-fn grass_places_without_a_standing_are_refused_before_the_first_key() {
-    refuses_places_without_a_standing("fr_nx2", "Grass", 74);
+fn grass_places_without_a_standing_run_as_unverified() {
+    places_run_as_unverified("fr_nx2", "Grass", 74);
 }
 
 #[test]
-fn surfing_places_without_a_standing_are_refused_before_the_first_key() {
-    refuses_places_without_a_standing("fr_nx2", "Surfing", 45);
+fn surfing_places_without_a_standing_run_as_unverified() {
+    places_run_as_unverified("fr_nx2", "Surfing", 45);
 }
 
-/// Issue #45 / R.5：叶绿的野生地点还缺标题图片，华蓝洞窟 1F 也不例外，不能沿用火红的实测站位。
+/// Issue #45 / #104：叶绿的野生地点不核对版本，华蓝洞窟 1F 也带标记，不能沿用火红的实测站位。
 #[test]
-fn leaf_green_places_are_refused_before_the_first_key() {
-    refuses_places_without_a_standing("lg_nx2", "Grass", 75);
-    refuses_places_without_a_standing("lg_nx2", "Surfing", 45);
+fn leaf_green_places_run_as_unverified() {
+    places_run_as_unverified("lg_nx2", "Grass", 75);
+    places_run_as_unverified("lg_nx2", "Surfing", 45);
 }
 
-/// Issue #45 / R.5：叶绿的三种钓竿同样在第一次按键之前拒绝。
+/// Issue #45 / #104：叶绿的三种钓竿同样带标记。
 #[test]
-fn leaf_green_fishing_places_are_refused_before_the_first_key() {
+fn leaf_green_fishing_places_run_as_unverified() {
     for category in ["OldRod", "GoodRod", "SuperRod"] {
-        refuses_places_without_a_standing("lg_nx2", category, 45);
+        places_run_as_unverified("lg_nx2", category, 45);
     }
 }
 
-/// Issue #45 / R.5：叶绿的定点两个入口给出同一原因。目标只属于另一个版本时，搜索和启动都拒绝。
-/// 全程不写手柄，也不建运行目录。
+/// Issue #45 / #104：叶绿的定点能运行并带标记，凤王和防御形态的代欧奇希斯缺图，两个入口给出同一原因。
+/// R.5：目标只属于另一个版本时，搜索和启动都拒绝。被拒的不写手柄，也不建运行目录。
 #[test]
-fn leaf_green_targets_and_wrong_versions_are_refused_before_the_first_key() {
+fn leaf_green_targets_run_and_wrong_versions_are_refused_before_the_first_key() {
     let dir = Temp::new();
     let core = gateway_with_easycon(&dir);
     request(
@@ -400,8 +408,7 @@ fn leaf_green_targets_and_wrong_versions_are_refused_before_the_first_key() {
             "directSeed": if game == "lg_nx2" { "997D" } else { "7422" }, "directAdvances": 25296,
         })
     };
-    let title = "缺少叶绿的 HOME 标题和标题画面图片";
-    let mut refused = 0;
+    let (mut refused, mut accepted) = (0, 0);
     for category in [
         "Fossil",
         "Gift",
@@ -414,20 +421,26 @@ fn leaf_green_targets_and_wrong_versions_are_refused_before_the_first_key() {
         for name in frlg_rng::planner::static_targets("lg_nx2", category) {
             let run = json!({"request": wanted("lg_nx2", category, name)});
             let reply = request(&core, "frlg.eligibility", run.clone());
+            let missing = match *name {
+                "Ho-Oh" => "字符 '-' 的内置识图标签和精灵图，须在战斗画面截取",
+                "Deoxys" => "防御形态的普通和闪光精灵图，须在叶绿的战斗画面截取",
+                _ => {
+                    assert_eq!(reply, unverified(), "{name}");
+                    accepted += 1;
+                    continue;
+                }
+            };
             assert_eq!(reply["canRun"], false, "{name} {reply}");
             assert_eq!(reply["code"], "PROJECT_FAILED", "{name} {reply}");
             let reason = reply["reason"].as_str().unwrap();
-            assert!(
-                reason.starts_with(title) || *name == "Ho-Oh" && reason.contains("Ho-Oh"),
-                "{name} {reason}"
-            );
+            assert!(reason.contains(missing), "{name} {reason}");
             let error = core.request("frlg.run", run).expect_err(name);
             assert_eq!(error.code.as_deref(), Some("PROJECT_FAILED"), "{name}");
             assert_eq!(error.message, reason, "{name}");
             refused += 1;
         }
     }
-    assert_eq!(refused, 27);
+    assert_eq!((accepted, refused), (25, 2));
     // 飞天螳螂只有火红有，凯罗斯只有叶绿有。
     for (game, name) in [("lg_nx2", "Scyther"), ("fr_nx2", "Pinsir")] {
         let request = wanted(game, "GameCorner", name);
@@ -448,28 +461,28 @@ fn leaf_green_targets_and_wrong_versions_are_refused_before_the_first_key() {
     core.shutdown_drain().unwrap();
 }
 
-/// Issue #46 / R.5：Switch 1 的野生地点还缺系统画面图片，同样在第一次按键之前拒绝。
+/// Issue #46 / #104：Switch 1 的野生地点没有系统画面样本，按固定等待走，全部带标记。
 #[test]
-fn switch_1_places_are_refused_before_the_first_key() {
+fn switch_1_places_run_as_unverified() {
     for (game, grass) in [("fr_nx", 74), ("lg_nx", 75)] {
-        refuses_places_without_a_standing(game, "Grass", grass);
-        refuses_places_without_a_standing(game, "Surfing", 45);
+        places_run_as_unverified(game, "Grass", grass);
+        places_run_as_unverified(game, "Surfing", 45);
     }
 }
 
 #[test]
-fn switch_1_fishing_places_are_refused_before_the_first_key() {
+fn switch_1_fishing_places_run_as_unverified() {
     for game in ["fr_nx", "lg_nx"] {
         for category in ["OldRod", "GoodRod", "SuperRod"] {
-            refuses_places_without_a_standing(game, category, 45);
+            places_run_as_unverified(game, category, 45);
         }
     }
 }
 
-/// Issue #46 / R.5：选了 Switch 1 时，定点和火红已实测的华蓝洞窟 1F 都在第一次按键之前拒绝并写明缺什么。
-/// 两个入口原因相同，开没开神秘礼物都一样，全程不写手柄，也不建运行目录。
+/// Issue #46 / #104：选了 Switch 1 时，定点和火红已实测的华蓝洞窟 1F 都能运行并带标记，只有缺精灵图的几个不能。
+/// R.5：不能运行的在两个入口原因相同，全程不写手柄，也不建运行目录。
 #[test]
-fn switch_1_targets_are_refused_before_the_first_key() {
+fn switch_1_targets_run_except_for_missing_pictures() {
     let dir = Temp::new();
     let core = gateway_with_easycon(&dir);
     request(
@@ -479,7 +492,7 @@ fn switch_1_targets_are_refused_before_the_first_key() {
     );
     let presses = || request(&core, "logs.query", json!({"sources":["easycon"]}));
     let before = presses();
-    let pages = "缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片";
+    let mut accepted = 0;
     let mut wanted = Vec::new();
     for (game, seed) in [("fr_nx", "7422"), ("lg_nx", "997D")] {
         for category in [
@@ -507,41 +520,38 @@ fn switch_1_targets_are_refused_before_the_first_key() {
         for gift in [false, true] {
             let run = json!({"request": request_, "options": {"mysteryGiftEnabled": gift}});
             let reply = request(&core, "frlg.eligibility", run.clone());
+            let event = request_["category"] == "Event";
+            let missing = match (&request_["pokemon"], &request_["game"]) {
+                (name, _) if name == "Ho-Oh" => "Ho-Oh",
+                (name, game) if name == "Deoxys" && game == "lg_nx" => "防御形态",
+                _ if gift && !event => GIFT_SAVE,
+                _ => {
+                    assert_eq!(reply, unverified(), "{request_}");
+                    accepted += 1;
+                    continue;
+                }
+            };
             assert_eq!(reply["canRun"], false, "{reply}");
             assert_eq!(reply["code"], "PROJECT_FAILED", "{reply}");
             let reason = reply["reason"].as_str().unwrap();
-            assert!(
-                reason.starts_with(pages) || request_["pokemon"] == "Ho-Oh",
-                "{request_} {reason}"
-            );
+            assert!(reason.contains(missing), "{request_} {reason}");
             let error = core.request("frlg.run", run).expect_err("不能运行");
             assert_eq!(error.code.as_deref(), Some("PROJECT_FAILED"));
             assert_eq!(error.message, reason);
         }
     }
+    // 没开神秘礼物的 27 + 27 + 1 个去掉三个缺图的，开过的只剩洛奇亚两次和火红的代欧奇希斯。
+    assert_eq!(accepted, 55 - 3 + 3);
     assert_eq!(presses(), before, "被拒的启动不能写手柄");
     assert!(!dir.0.join("frlg").join("native-runs").exists());
     core.shutdown_drain().unwrap();
 }
 
-fn refuses_places_without_a_standing(game: &str, category: &str, count: usize) {
-    let (table, seed, reason) = match game {
-        "fr_nx2" => ("fr", "7422", "待实机确认站位"),
-        "fr_nx" => (
-            "fr",
-            "7422",
-            "缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片，待实机确认站位",
-        ),
-        "lg_nx" => (
-            "lg",
-            "997D",
-            "缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片，缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位",
-        ),
-        _ => (
-            "lg",
-            "997D",
-            "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位",
-        ),
+fn places_run_as_unverified(game: &str, category: &str, count: usize) {
+    let (table, seed) = if game.starts_with("lg") {
+        ("lg", "997D")
+    } else {
+        ("fr", "7422")
     };
     let dir = Temp::new();
     let core = gateway_with_easycon(&dir);
@@ -553,10 +563,10 @@ fn refuses_places_without_a_standing(game: &str, category: &str, count: usize) {
     let presses = || request(&core, "logs.query", json!({"sources":["easycon"]}));
     let before = presses();
     let options = request(&core, "frlg.options", json!({}));
-    let mut refused = 0;
+    let mut accepted = 0;
     for row in options["wild"][table].as_array().unwrap() {
         let location = row["location"].as_str().unwrap();
-        // 这几处另有不能运行的原因，或已有实测站位。
+        // 这几处另有不能运行的原因，或已有实测站位，不带标记。
         if row["category"] != category
             || location.starts_with("Safari Zone")
             || category == "Grass"
@@ -574,26 +584,37 @@ fn refuses_places_without_a_standing(game: &str, category: &str, count: usize) {
         wanted["pokemon"] = options["species"][species].clone();
         let plan = request(&core, "frlg.plan", json!({"request": wanted}));
         let run = json!({"request": wanted, "planId": plan["planId"]});
-        assert_eq!(
-            request(&core, "frlg.eligibility", run.clone()),
-            json!({"canRun": false, "code": "PROJECT_FAILED", "reason": reason}),
-            "{location}"
-        );
-        let error = core.request("frlg.run", run).expect_err(location);
-        let wire = serde_json::to_value(&error).unwrap();
-        assert_eq!(wire["code"], "PROJECT_FAILED", "{location} {wire}");
-        assert_eq!(wire["message"], reason, "{location}");
-        refused += 1;
+        runs_unless_gifted(&core, run, location);
+        accepted += 1;
     }
-    assert_eq!(refused, count);
+    assert_eq!(accepted, count);
     assert_eq!(presses(), before, "被拒的启动不能写手柄");
     assert!(!dir.0.join("frlg").join("native-runs").exists());
     core.shutdown_drain().unwrap();
 }
 
-/// Issue #41 / R.5：三种钓竿的站位都没有实机确认，资格检查和启动都在第一次按键之前以同一原因拒绝。
+/// 没开神秘礼物时能运行并带标记。R.5：开启过的在两个入口以同一原因拒绝。
+fn runs_unless_gifted(core: &CoreGateway, mut run: Value, location: &str) {
+    assert_eq!(
+        request(core, "frlg.eligibility", run.clone()),
+        unverified(),
+        "{location}"
+    );
+    run["options"] = json!({"mysteryGiftEnabled": true});
+    assert_eq!(
+        request(core, "frlg.eligibility", run.clone()),
+        json!({"canRun": false, "code": "PROJECT_FAILED", "reason": GIFT_SAVE}),
+        "{location}"
+    );
+    let error = core.request("frlg.run", run).expect_err(location);
+    let wire = serde_json::to_value(&error).unwrap();
+    assert_eq!(wire["code"], "PROJECT_FAILED", "{location} {wire}");
+    assert_eq!(wire["message"], GIFT_SAVE, "{location}");
+}
+
+/// Issue #41 / #104：三种钓竿的站位都没有实机确认，能运行并带标记。
 #[test]
-fn fishing_places_without_a_standing_are_refused_before_the_first_key() {
+fn fishing_places_without_a_standing_run_as_unverified() {
     let dir = Temp::new();
     let core = gateway_with_easycon(&dir);
     request(
@@ -604,7 +625,7 @@ fn fishing_places_without_a_standing_are_refused_before_the_first_key() {
     let presses = || request(&core, "logs.query", json!({"sources":["easycon"]}));
     let before = presses();
     let options = request(&core, "frlg.options", json!({}));
-    let mut refused = 0;
+    let mut accepted = 0;
     for row in options["wild"]["fr"].as_array().unwrap() {
         let location = row["location"].as_str().unwrap();
         let category = row["category"].as_str().unwrap();
@@ -619,18 +640,10 @@ fn fishing_places_without_a_standing_are_refused_before_the_first_key() {
         wanted["pokemon"] = options["species"][species].clone();
         let plan = request(&core, "frlg.plan", json!({"request": wanted}));
         let run = json!({"request": wanted, "planId": plan["planId"]});
-        assert_eq!(
-            request(&core, "frlg.eligibility", run.clone()),
-            json!({"canRun": false, "code": "PROJECT_FAILED", "reason": "待实机确认站位"}),
-            "{category} {location}"
-        );
-        let error = core.request("frlg.run", run).expect_err(location);
-        let wire = serde_json::to_value(&error).unwrap();
-        assert_eq!(wire["code"], "PROJECT_FAILED", "{location} {wire}");
-        assert_eq!(wire["message"], "待实机确认站位", "{location}");
-        refused += 1;
+        runs_unless_gifted(&core, run, location);
+        accepted += 1;
     }
-    assert_eq!(refused, 135);
+    assert_eq!(accepted, 135);
     assert_eq!(presses(), before, "被拒的启动不能写手柄");
     assert!(!dir.0.join("frlg").join("native-runs").exists());
     core.shutdown_drain().unwrap();
@@ -651,11 +664,7 @@ fn runs_use_the_searched_plan_by_id() {
     let mut changed = native_golbat.clone();
     changed["sid"] = json!(38449);
     assert_eq!(
-        error_code(
-            &core,
-            "frlg.run",
-            json!({"request": changed, "planId": id})
-        ),
+        error_code(&core, "frlg.run", json!({"request": changed, "planId": id})),
         "PLAN_STALE"
     );
     assert_eq!(
@@ -1220,10 +1229,9 @@ fn fr64_mt_ember_stairs_plan_and_real_package_encounters_align() {
         .map(|v| v.as_u64().unwrap() as u32)
         .collect();
     for (game, game_code) in [("fr_nx", 1u32), ("lg_nx", 2u32)] {
-        for (category, method_code, expected_slots) in [
-            ("Grass", 101u32, 12usize),
-            ("RockSmash", 103u32, 5usize),
-        ] {
+        for (category, method_code, expected_slots) in
+            [("Grass", 101u32, 12usize), ("RockSmash", 103u32, 5usize)]
+        {
             for (location, loc_code) in [
                 ("Mt Ember Ruby Path B1F", b1f_code),
                 ("Mt Ember Ruby Path B1F Stairs", b1f_stairs_code),
@@ -1231,10 +1239,9 @@ fn fr64_mt_ember_stairs_plan_and_real_package_encounters_align() {
                 ("Mt Ember Ruby Path B2F Stairs", b2f_stairs_code),
             ] {
                 let key = (game_code * 256 + method_code) * 256 + loc_code;
-                let table_idx = keys
-                    .iter()
-                    .position(|&k| k == key)
-                    .unwrap_or_else(|| panic!("0.0.3 缺少遇敌表键 {key} ({game} {category} {location})"));
+                let table_idx = keys.iter().position(|&k| k == key).unwrap_or_else(|| {
+                    panic!("0.0.3 缺少遇敌表键 {key} ({game} {category} {location})")
+                });
                 let rust_enc = frlg_rng::data::encounter(location, category, game).unwrap();
                 assert_eq!(rust_enc.slots.len(), expected_slots);
                 for (slot_idx, slot) in rust_enc.slots.iter().enumerate() {
@@ -1586,7 +1593,10 @@ fn legacy_settings_and_saved_script_plans_remain_readable_and_never_fallback_to_
     // 用户目录里的旧文件逐字节保持不变。
     assert_eq!(fs::read_to_string(&precal_path).unwrap(), legacy_precal);
     assert_eq!(fs::read(&images_path).unwrap(), legacy_images);
-    assert_eq!(fs::read_to_string(&old_plan_path).unwrap(), legacy_plan_manifest);
+    assert_eq!(
+        fs::read_to_string(&old_plan_path).unwrap(),
+        legacy_plan_manifest
+    );
     assert_eq!(fs::read(&old_main_path).unwrap(), legacy_main_ecs);
     core.shutdown_drain().unwrap();
 }

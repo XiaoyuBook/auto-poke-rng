@@ -30,6 +30,8 @@ mod surf;
 mod switch_1;
 #[path = "flow/togepi.rs"]
 mod togepi;
+#[path = "flow/unverified.rs"]
+mod unverified;
 
 use device::{STOPPED, Virtual, run, run_job, summary};
 use frlg_automation::{
@@ -641,7 +643,7 @@ fn a_dialogue_that_never_closes_stops_the_run() {
     assert!(rows[ball..].iter().all(|(_, key, _)| *key == "B"));
 }
 
-// R.5：只放行有实录的英文火红 Switch 2 华蓝洞窟 1F 草丛。没有方案就没有流程，也就不会按键。
+// R.5：只有路线表里的地点能拿到方案。没有方案就没有流程，也就不会按键。
 #[test]
 fn only_routes_in_the_table_get_a_plan() {
     let locations = |game: &str, category: &str| -> Vec<String> {
@@ -664,6 +666,9 @@ fn only_routes_in_the_table_get_a_plan() {
                 for location in names {
                     let mut plan = summary(&case("single_tv"));
                     plan.game = game.to_string();
+                    if game.starts_with("lg") {
+                        plan.seed = "997D".into();
+                    }
                     plan.method = method.into();
                     plan.category = category.into();
                     plan.location = location;
@@ -671,11 +676,8 @@ fn only_routes_in_the_table_get_a_plan() {
                     let listed = ["fr_nx2", "lg_nx2", "fr_nx", "lg_nx"].contains(&game)
                         && method != "Static 1"
                         && category != "Starter";
-                    let measured = listed && grass && plan.location == "Cerulean Cave 1F";
-                    let expected = measured && game == "fr_nx2";
-                    // 普通草丛的其他地点、全部冲浪地点和三种钓竿已在表里，站位还没有实机确认。
-                    let waiting = listed
-                        && !expected
+                    // #104：普通草丛、冲浪和三种钓竿的全部地点都能运行，四个版本相同。
+                    let expected = listed
                         && !plan.location.starts_with("Safari Zone")
                         // 未知图腾石室只有草丛，遗迹外的水面照常能冲浪和钓鱼。
                         && !(grass && plan.location.contains("Tanoby Ruins"));
@@ -686,12 +688,10 @@ fn only_routes_in_the_table_get_a_plan() {
                         assert_eq!(found.is_ok(), expected && !gift, "{plan:?} {gift}");
                         if let Err(reason) = found {
                             // 前端按这段开头换成自己的用语。
-                            let unconfirmed = grass::waiting_reason(game);
-                            let start = match game {
-                                // 站位在火红上实测过，与主机无关，Switch 1 只差系统画面。
-                                "fr_nx" if measured => grass::NO_PAGES,
-                                _ if waiting => &unconfirmed,
-                                _ => "原生校准使用英文火红",
+                            let start = if expected {
+                                grass::GIFT_SAVE
+                            } else {
+                                "原生校准的路线表里没有这个目标"
                             };
                             assert!(reason.starts_with(start), "{plan:?} {reason}");
                             assert_eq!(Plan::new(&plan, &options).err(), Some(reason));
@@ -702,7 +702,8 @@ fn only_routes_in_the_table_get_a_plan() {
             }
         }
     }
-    assert!(accepted >= 2);
+    // 四个版本，两种野生方法，草丛和冲浪另含重复列出的华蓝洞窟 1F。
+    assert_eq!(accepted, 4 * 2 * (76 + 46 + 3 * 46));
 }
 
 // 路线表自检：目标不重复，遭遇表存在，登记电视的路线要提醒玩家放好电视。
@@ -715,6 +716,7 @@ fn the_route_table_is_consistent() {
         ("Grass", Some("Cerulean Cave 1F"))
     );
     assert_eq!(ROUTES[0].blocked, None);
+    assert!(!ROUTES[0].unverified);
     for (index, route) in ROUTES.iter().enumerate() {
         let key = |route: &Route| match route.target {
             Target::Wild {
@@ -777,6 +779,9 @@ fn every_row_is_either_blocked_with_a_reason_or_gets_a_plan() {
             plan.category = category.into();
             plan.location = location.unwrap_or_default().into();
             plan.species_id = species;
+            if route.game.starts_with("lg") {
+                plan.seed = "12BB".into();
+            }
             let refused = Plan::new(&plan, &RunOptions::default()).err();
             assert_eq!(refused.as_deref(), route.blocked, "{location:?} {species}");
         }
@@ -784,6 +789,61 @@ fn every_row_is_either_blocked_with_a_reason_or_gets_a_plan() {
             assert!(!reason.trim().is_empty(), "{location:?}");
         }
     }
+}
+
+/// 不用标未验证的路线，独立抄写：#104 之前就能运行的英文火红 Switch 2 各行，按键、日志和结果都不变。
+fn is_verified(route: &Route) -> bool {
+    let known = match route.target {
+        Target::Wild {
+            location, category, ..
+        } => (category, location) == ("Grass", "Cerulean Cave 1F"),
+        Target::Static { species, .. } => [
+            97, 101, 143, 144, 145, 146, 150, 138, 140, 142, 106, 107, 129, 131, 133, 63, 35, 147,
+            123, 137,
+        ]
+        .contains(&species),
+    };
+    known && route.game == "fr_nx2"
+}
+
+// #104 验收：每一行的分类。能运行的不是已验证的就带未验证标记；不能运行的只有认不出普通和闪光的
+// 两个目标，原因写明缺哪张图、在哪个画面截。
+#[test]
+fn every_row_is_verified_unverified_or_lacks_a_named_picture() {
+    let mut counts = std::collections::BTreeMap::new();
+    for route in ROUTES {
+        let context = format!("{} {:?}", route.game, route.target.place());
+        assert_eq!(route.unverified, !is_verified(route), "{context}");
+        let species = route.target.species(route.game);
+        let missing = match species[..] {
+            [250] => Some("字符 '-' 的内置识图标签和精灵图"),
+            [386] if route.game.starts_with("lg") => Some("防御形态的普通和闪光精灵图"),
+            _ => None,
+        };
+        assert_eq!(route.blocked.is_some(), missing.is_some(), "{context}");
+        if let Some((reason, picture)) = route.blocked.zip(missing) {
+            assert!(reason.contains(picture), "{reason}");
+            assert!(reason.contains("战斗画面截取"), "{reason}");
+        }
+        // 提醒只写在未验证的路线上，已验证路线的日志不变。
+        assert_eq!(route.notices().is_empty(), !route.unverified, "{context}");
+        if route.unverified {
+            assert!(route.notices()[0].contains("未经实机验证"), "{context}");
+        }
+        let row = counts.entry(route.game).or_insert([0; 3]);
+        row[match (route.blocked, route.unverified) {
+            (Some(_), _) => 2,
+            (None, true) => 1,
+            (None, false) => 0,
+        }] += 1;
+    }
+    let expected = [
+        ("fr_nx", [0, 284, 1]),
+        ("fr_nx2", [21, 263, 1]),
+        ("lg_nx", [0, 283, 2]),
+        ("lg_nx2", [0, 283, 2]),
+    ];
+    assert_eq!(counts.into_iter().collect::<Vec<_>>(), expected);
 }
 
 fn unstable() -> LearnOutcome {

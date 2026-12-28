@@ -1,7 +1,9 @@
 //! Issue #46：Switch 1 的路线、启动时刻和识图标签。没有 Switch 1 实机，这里只做离线核对。
 //!
 //! 走法和反查：野生地点由各批用例连同 Switch 2 一起跑，定点在这里与 Switch 2 的同一行对跑。
-use super::{Random, case, gift, presses, results, roaming, starter, stationary, togepi, unstable};
+use super::{
+    Random, case, gift, grass, presses, results, roaming, starter, stationary, togepi, unstable,
+};
 use crate::device::{self, Virtual, run_job, summary};
 use crate::game::{Case, Ending, World};
 use frlg_automation::{
@@ -44,7 +46,7 @@ fn target(route: &Route) -> (&'static str, &'static str, u16, u8, u8) {
     }
 }
 
-// 每一批都有 Switch 1 的行，除主机和原因外与 Switch 2 的同一行完全相同，次序也相同。
+// 每一批都有 Switch 1 的行，除主机和未验证标记外与 Switch 2 的同一行完全相同，次序也相同。
 #[test]
 fn every_switch_2_row_has_a_switch_1_twin() {
     let (second, first) = halves();
@@ -60,6 +62,7 @@ fn every_switch_2_row_has_a_switch_1_twin() {
         assert_eq!(new.offset, old.offset, "{key:?}");
         assert_eq!(new.party, old.party, "{key:?}");
         assert_eq!(new.needs, old.needs, "{key:?}");
+        assert_eq!(new.blocked, old.blocked, "{key:?}");
         assert_eq!(new.battle_species(), old.battle_species(), "{key:?}");
         *batches.entry((new.game, key.0)).or_insert(0) += 1;
     }
@@ -86,21 +89,16 @@ fn every_switch_2_row_has_a_switch_1_twin() {
     assert_eq!(batches.values().sum::<i32>(), 2 * 285);
 }
 
-// R.5：系统画面的样本补齐之前，Switch 1 一行也不能放行，原因先写系统画面，再写 Switch 2 也还差的。
-// 放行时要连同识别用例一起改。
+// #104：系统画面的样本补齐之前，Switch 1 每一行都标为未经实机验证，关闭确认和选择用户按固定等待走。
+// Switch 2 的样本不能拿来代替，补齐时要连同识别用例一起改。
 #[test]
-fn no_switch_1_row_runs_without_its_system_pages() {
+fn every_switch_1_row_is_unverified_without_its_system_pages() {
     assert_ne!(vision::missing_samples(Console::Switch).count(), 0);
-    let pages = "缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片";
     let (second, first) = halves();
     for (old, new) in second.iter().zip(first) {
-        let expected = match old.blocked {
-            None => pages.to_owned(),
-            // 凤王在查路线表之前就因名称缺图被拒绝，两边原因相同。
-            Some(reason) if target(old).2 == 250 => reason.to_owned(),
-            Some(reason) => format!("{pages}，{reason}"),
-        };
-        assert_eq!(new.blocked, Some(&*expected), "{:?}", target(new));
+        assert!(new.unverified, "{:?}", target(new));
+        assert!(!new.look().knows_dialogs() && old.look().knows_dialogs());
+        assert_eq!(new.look().leaf_green, old.look().leaf_green);
     }
 }
 
@@ -406,6 +404,13 @@ fn quick(device: &mut Virtual) {
     device.map = unstable();
 }
 
+/// 电视首屏早于固定的 1000 ms 亮出。#104：两种主机重开的用时不同，采集相位也就不同，
+/// 等首屏的用时会差几毫秒，只有固定等待才能逐毫秒比较。
+fn early_tv(mut case: Case) -> Case {
+    case.setup.tv_ms = 300;
+    case
+}
+
 fn copy(case: &Case) -> Case {
     Case {
         setup: case.setup.clone(),
@@ -423,14 +428,14 @@ fn every_static_target_runs_alike_on_both_consoles() {
             let new = twin(&old, row.summary(tv));
             let context = format!("{} {:?}", new.plan.route().game, target(new.plan.route()));
             runs_alike((&old, &new), &context, |job| {
-                run_job(row.case(tv, vec![row.mon(tv, 3, 12)]), job, quick)
+                run_job(early_tv(row.case(tv, vec![row.mon(tv, 3, 12)])), job, quick)
             });
             runs += 1;
         }
     }
     for index in 0..26 {
         for tv in [false, true] {
-            let (case, _) = gift::scene(index, tv);
+            let case = early_tv(gift::scene(index, tv).0);
             let old = gift::job(&case, index);
             let (category, _, species, ..) = target(old.plan.route());
             let plan = gift::summary(&case, old.plan.route().game, category, species);
@@ -539,9 +544,10 @@ fn a_wrong_exit_stops_the_run_on_either_console() {
     }
 }
 
-// R.5：资格检查和启动共用的入口对每一行都给出原因，与神秘礼物无关。
+// R.5 / #104：资格检查和启动共用的入口只拒绝缺图的几行，原因原样取自路线表。
+// 开启过神秘礼物的存档只有洛奇亚和代欧奇希斯能用。
 #[test]
-fn switch_1_plans_are_refused_before_any_key() {
+fn switch_1_plans_are_accepted_except_for_missing_pictures() {
     let (_, first) = halves();
     for route in first {
         let (category, location, species, ..) = target(route);
@@ -563,8 +569,14 @@ fn switch_1_plans_are_refused_before_any_key() {
                     mystery_gift_enabled,
                     ..Default::default()
                 };
+                let mut plan = plan;
+                if route.game.starts_with("lg") {
+                    plan.seed = "12BB".into();
+                }
+                let gift = mystery_gift_enabled && category != "Event";
+                let expected = route.blocked.or(gift.then_some(grass::GIFT_SAVE));
                 let found = Plan::new(&plan, &options).err();
-                assert_eq!(found.as_deref(), route.blocked, "{plan:?}");
+                assert_eq!(found.as_deref(), expected, "{plan:?}");
             }
         }
         assert!(species == 0 || route.target.species(route.game) == [species]);
