@@ -6,14 +6,14 @@ import type {
   ActivitySnapshot, AppliedStaticProfile, SearchSnapshot, AcceptedCapture, LastSuccessfulSeed, CaptureMode, HuntDelayUpdate, Backend, BackendEvent, Candidate, Commands, Devices, HuntConfig, HuntDelay, HuntScriptSlot, LogEntry, LogSource, Level, OcrRegion,
   Phase, PreflightItem, Progress, RoundSummary, ScriptRunState, SeedConfig, StaticRow, StopReport, TidConfig,
   TidRow, TimelineItem, StartPoint, TaskKind, NamingResult, Rect, SeedPreview, TemplateDraft, ImageLabel, FrlgSettings,
-  FrlgSaves,
+  FrlgPlanRequest, FrlgSaves,
 } from '../contract/types';
 import { BASE_STATS, isStarter, spName, speciesById } from '../data/game';
 import { SCRIPT_FILES, scriptText } from './scripts';
 import { sampleIvs, samplePool, sampleStatic, sampleTidRows, Xorshift128 } from './rng';
 import { frlgGift } from '../lib/frlg-gift';
 import { frlgSavesError, normalizeFrlgSaves } from '../lib/frlg-saves';
-import { SAMPLE_FRLG_SETTINGS, sampleFrlgOptions, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
+import { SAMPLE_FRLG_RUNS, SAMPLE_JAPANESE_ONLY, SAMPLE_FRLG_SETTINGS, SAMPLE_SOUND_DEVICES, sampleNeeds, sampleSoundLevel, sampleFrlgOptions, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
 
 import { SampleMatcher, type Template } from './match';
 import { copyText, downloadText, tid6 } from '../lib/format';
@@ -1061,17 +1061,36 @@ export class SampleBackend implements Backend {
             ? frlgSavesError(saves as unknown as FrlgSaves, sampleFrlgOptions().games) : '存档格式无效。';
           if (error) throw new Error(`设置无效：saves：${error}`);
         }
-        this.frlgSettings = { ...this.frlgSettings, ...p.settings, ...(saves && { saves: normalizeFrlgSaves(saves) }) };
+        this.frlgSettings = { ...this.frlgSettings, ...p.settings, options: { ...this.frlgSettings.options, ...p.settings.options }, ...(saves && { saves: normalizeFrlgSaves(saves) }) };
         return r(null);
       }
       case 'frlg.plan':
         await new Promise((resolve) => setTimeout(resolve, 450));
+        if (p.request.game.includes('_jpn_') && p.request.category !== 'Starter') throw Object.assign(new Error(SAMPLE_JAPANESE_ONLY), { code: 'INVALID_REQUEST' });
         return r(sampleFrlgPlan(p.request, ++this.frlgPlanId));
       case 'frlg.cancelPlan': return r(null);
       case 'frlg.exportDiagnostics': throw Object.assign(new Error('暂无原生校准失败记录'), { code: 'DIAGNOSTICS_FAILED' });
-      case 'frlg.soundDevices': return r([]);
-      case 'frlg.runs': return r([]);
-      case 'frlg.exportScript': throw Object.assign(new Error('暂无可导出的运行'), { code: 'SCRIPT_EXPORT_FAILED' });
+      case 'frlg.soundDevices': return r(SAMPLE_SOUND_DEVICES);
+      case 'frlg.soundLevel': return r(sampleSoundLevel(p.device, Date.now()));
+      case 'frlg.runs': return r(SAMPLE_FRLG_RUNS);
+      case 'frlg.exportScript': {
+        const run = SAMPLE_FRLG_RUNS.at(-1)!;
+        return r({ run: run.run, round: run.rounds.at(-1)!.round, path: `火叶复现-${p.run ?? run.run}-第${p.round ?? run.rounds.at(-1)!.round}轮.ecs`, ...p });
+      }
+      case 'frlg.targets': {
+        // 能不能选与下面的资格检查同一结论，逐个目标问一遍。
+        const all = sampleFrlgOptions(), ver = p.game.startsWith('lg') ? 'lg' as const : 'fr' as const, japanese = p.game.includes('_jpn_');
+        const rows = [
+          ...Object.entries(all.statics[ver]).flatMap(([category, names]) => names.map((name) => ({ method: 'Static 1', category, location: '', name }))),
+          ...all.wild[ver].flatMap((row) => row.species.map((id) => ({ method: 'All Wild Methods', category: row.category, location: row.location, name: all.species[id] }))),
+        ];
+        return r(await Promise.all(rows.map(async ({ method, category, location, name }) => {
+          const request = { game: p.game, method, category, location, pokemon: name } as FrlgPlanRequest;
+          const searchable = !japanese || category === 'Starter', verdict = await this.request('frlg.eligibility', { request });
+          const reason = !searchable ? SAMPLE_JAPANESE_ONLY : japanese ? '日版目前只支持搜索方案，自动运行暂未接入' : verdict.reason;
+          return { category, location, pokemon: [name], needs: reason ? [] : sampleNeeds(request), reason, searchable, ...(verdict.unverified && searchable && !japanese && { unverified: true }) };
+        })));
+      }
       case 'frlg.eligibility': {
         // 与桌面一致：四个英文版本的普通草丛、冲浪、三种钓竿和全部定点都在路线表里，凤王和叶绿的代欧奇希斯缺精灵图。
         // 开启过神秘礼物的存档只有洛奇亚和代欧奇希斯能用。#104：火红 Switch 2 原先就能运行的不带标记，其余未经实机验证。
@@ -1096,7 +1115,7 @@ export class SampleBackend implements Backend {
         // 与桌面一致：准备期间点了停止就不再启动。
         if (id !== this.frlgReplay) throw Object.assign(new Error('已停止，本次运行未启动。'), { code: 'STOPPED' });
         this.claimScript('火红叶绿', '', false);
-        this.replayFrlg(sampleFrlgRun(p.continuousCalibration ? 'continuous' : p.verifyCalibration ? 'verify' : 'single', sampleFrlgOptions().species.indexOf(p.request.pokemon), p.request.pokemon), id);
+        this.replayFrlg(sampleFrlgRun(p.continuousCalibration ? 'continuous' : p.verifyCalibration ? 'verify' : 'single', sampleFrlgOptions().species.indexOf(p.request.pokemon), p.request.pokemon, !!p.options?.soundDevice?.trim()), id);
         return r({ runId: String(id), project: 'frlg/native-runs/样例', plan: null, seedMode: 2 });
       }
       case 'app.rendererReady': return r(undefined);

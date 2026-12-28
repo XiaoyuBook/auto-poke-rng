@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import type { FrlgOptions, FrlgPlanRequest } from '../contract/types';
+import type { FrlgOptions, FrlgPlanRequest, FrlgTargets } from '../contract/types';
+import { locationWhy, targetUnverified, targetWhy } from '../lib/frlg-targets';
 import { STATS_SHORT } from '../data/game';
 import { NumInput, Seg, Sprite } from '../ui/common';
 import { I } from '../ui/icons';
@@ -36,26 +37,39 @@ export function parseTargetValue(value: string): { category: string; pokemon: st
 /** 切换遭遇方式、地点或目标后要一起改的字段。换目标后特性与三节形态筛选不再适用，都恢复不限。 */
 export type FrlgTargetPatch = Pick<FrlgPlanRequest, 'method' | 'location' | 'category' | 'pokemon' | 'ability' | 'dunsparceThreeSegment'>;
 type Catalog = Pick<FrlgOptions, 'statics' | 'wild' | 'species'>;
+const NO_TARGETS: FrlgTargets[] = [];
 const RESET = { ability: 'Any', dunsparceThreeSegment: false } as const;
 
-/** 切到定点时回到传说的第一只，切到野生时回到该版本第一个地点的第一只。 */
-export function frlgKindPatch(options: Catalog, ver: 'fr' | 'lg', kind: 'static' | 'wild'): FrlgTargetPatch {
-  if (kind === 'static') return { method: 'Static 1', location: '', category: 'Legend', pokemon: options.statics[ver]?.Legend?.[0] ?? '', ...RESET };
-  const row = options.wild[ver]?.[0];
+/** 切到定点时回到传说的第一只，切到野生时回到该版本第一个地点的第一只。能自动运行的优先，一个也没有时才取第一只。 */
+export function frlgKindPatch(options: Catalog, ver: 'fr' | 'lg', kind: 'static' | 'wild', targets: FrlgTargets[] = []): FrlgTargetPatch {
+  const usable = (category: string, location: string, pokemon: string) => !targetWhy(targets, { category, location, pokemon });
+  if (kind === 'static') {
+    const legends = options.statics[ver]?.Legend ?? [];
+    return { method: 'Static 1', location: '', category: 'Legend', pokemon: legends.find((name) => usable('Legend', '', name)) ?? legends[0] ?? '', ...RESET };
+  }
+  const rows = options.wild[ver] ?? [];
+  const best = rows.find((item) => item.species.some((id) => usable(item.category, item.location, options.species[id] ?? '')));
+  if (best) return { method: 'All Wild Methods', ...frlgLocationPatch(options, ver, best.location, targets) };
+  const row = rows[0];
   return { method: 'All Wild Methods', location: row?.location ?? '', category: row?.category ?? 'Grass', pokemon: row ? options.species[row.species[0]] ?? '' : '', ...RESET };
 }
 
-/** 换野外地点时选中该地点的第一种遇敌方式与第一只。 */
-export function frlgLocationPatch(options: Catalog, ver: 'fr' | 'lg', location: string): Omit<FrlgTargetPatch, 'method'> {
+/** 换野外地点时选中该地点的第一种遇敌方式与第一只，能自动运行的优先。 */
+export function frlgLocationPatch(options: Catalog, ver: 'fr' | 'lg', location: string, targets: FrlgTargets[] = []): Omit<FrlgTargetPatch, 'method'> {
+  for (const item of options.wild[ver] ?? []) {
+    if (item.location !== location) continue;
+    const id = item.species.find((n) => !targetWhy(targets, { category: item.category, location, pokemon: options.species[n] ?? '' }));
+    if (id !== undefined) return { location, category: item.category, pokemon: options.species[id] ?? '', ...RESET };
+  }
   const row = options.wild[ver]?.find((item) => item.location === location);
   return { location, category: row?.category ?? '', pokemon: row ? options.species[row.species[0]] ?? '' : '', ...RESET };
 }
 
 /**
  * 可选的目标：定点按类别分组列出该版本全部目标；野生列出当前地点各遇敌方式下的宝可梦。
- * 同一宝可梦出现在多个类别时各占一项（值里带类别）。
+ * 同一宝可梦出现在多个类别时各占一项（值里带类别）。`targets` 里写了原因的不能选，未经实机验证的带标记。
  */
-export function frlgTargetOptions(options: Pick<FrlgOptions, 'statics' | 'wild' | 'species' | 'speciesZh'>, ver: 'fr' | 'lg', wild: boolean, location: string): SSOption<string>[] {
+export function frlgTargetOptions(options: Pick<FrlgOptions, 'statics' | 'wild' | 'species' | 'speciesZh'>, ver: 'fr' | 'lg', wild: boolean, location: string, targets: FrlgTargets[] = []): SSOption<string>[] {
   const option = (category: string, group: string, name: string): SSOption<string> => {
     const id = options.species.indexOf(name);
     return {
@@ -65,6 +79,8 @@ export function frlgTargetOptions(options: Pick<FrlgOptions, 'statics' | 'wild' 
       hint: id > 0 ? `#${String(id).padStart(3, '0')}` : undefined,
       keywords: `${name} ${id} #${id} ${String(id).padStart(3, '0')} ${group}`,
       icon: id > 0 ? <Sprite id={id} size="sm" label={options.speciesZh[name] ?? name} /> : undefined,
+      why: targetWhy(targets, { category, location: wild ? location : '', pokemon: name }) || undefined,
+      mark: targetUnverified(targets, { category, location: wild ? location : '', pokemon: name }) ? '未经实机验证' : undefined,
     };
   };
   if (!wild) {
@@ -144,10 +160,14 @@ export function targetPlace(options: Pick<FrlgOptions, 'locationZh'>, t: Pick<Fr
  * 目标与条件。左页选遭遇方式、地点与精灵，右页设条件；条件关掉即恢复「不限」。
  * 只有一组条件（原版搜索只接受一组），全部满足才算命中。
  */
-export function FrlgTargetPanel({ at, setAt, value, options, ver, natureZh, onChange }: {
+export function FrlgTargetPanel({ at, setAt, value, options, ver, natureZh, targets = NO_TARGETS, ready, onChange }: {
   /** 现在看的是精灵还是条件 */
   at: 'species' | 'conds'; setAt: (at: 'species' | 'conds') => void;
   value: FrlgPlanRequest; options: FrlgOptions; ver: 'fr' | 'lg'; natureZh: Record<string, string>;
+  /** 不能选的目标和原因，还没读到时为空 */
+  targets?: FrlgTargets[];
+  /** 选中的目标开跑前要准备什么 */
+  ready?: ReactNode;
   /** 只回报真正改动过的字段；没有改动时不调用 */
   onChange: (patch: Partial<TargetFields>) => void;
 }) {
@@ -159,12 +179,12 @@ export function FrlgTargetPanel({ at, setAt, value, options, ver, natureZh, onCh
   const abilities = id > 0 ? options.abilities[id] ?? [] : [];
   // 指定 Seed 与帧数时没有搜索，不能筛三节形态。
   const dunsparce = wild && f.pokemon === 'Dunsparce' && !f.directMode;
-  const targets = useMemo(() => frlgTargetOptions(options, ver, wild, f.location), [options, ver, wild, f.location]);
+  const list = useMemo(() => frlgTargetOptions(options, ver, wild, f.location, targets), [options, ver, wild, f.location, targets]);
   const locations = useMemo(() => {
     const seen = new Set<string>();
     return (options.wild[ver] ?? []).filter((row) => !seen.has(row.location) && seen.add(row.location))
-      .map((row) => ({ value: row.location, label: options.locationZh[row.location] ?? row.location, hint: row.location, keywords: row.location }));
-  }, [options, ver]);
+      .map((row) => ({ value: row.location, label: options.locationZh[row.location] ?? row.location, hint: row.location, keywords: row.location, why: locationWhy(targets, row.location) || undefined }));
+  }, [options, ver, targets]);
   const set = (patch: Partial<TargetFields>) => {
     const diff = changedFields(f, patch);
     if (Object.keys(diff).length) onChange(diff);
@@ -231,15 +251,15 @@ export function FrlgTargetPanel({ at, setAt, value, options, ver, natureZh, onCh
         <SpeciesPicker
           key={`${wild}|${f.location}`}
           value={targetValue(f.category, f.pokemon)}
-          options={targets}
+          options={list}
           onChange={(v) => setTarget({ ...parseTargetValue(v), ...RESET })}
           label="目标宝可梦"
           testId="frlg-pokemon"
           head={
-            <div className="fs-where">
-              <Seg value={wild ? 'wild' : 'static'} onChange={(kind) => { if ((kind === 'wild') !== wild) setTarget(frlgKindPatch(options, ver, kind)); }} options={[{ v: 'static', l: '定点' }, { v: 'wild', l: '野生' }]} label="遭遇方式" />
-              {wild && <SearchSelect value={f.location} options={locations} onChange={(location) => setTarget(frlgLocationPatch(options, ver, location))} placeholder="按地点名称查找" testId="frlg-location" ariaLabel="地点" width="100%" />}
-            </div>
+            <><div className="fs-where">
+              <Seg value={wild ? 'wild' : 'static'} onChange={(kind) => { if ((kind === 'wild') !== wild) setTarget(frlgKindPatch(options, ver, kind, targets)); }} options={[{ v: 'static', l: '定点' }, { v: 'wild', l: '野生' }]} label="遭遇方式" />
+              {wild && <SearchSelect value={f.location} options={locations} onChange={(location) => setTarget(frlgLocationPatch(options, ver, location, targets))} placeholder="按地点名称查找" testId="frlg-location" ariaLabel="地点" width="100%" />}
+            </div>{ready}</>
           }
         />
       ) : (

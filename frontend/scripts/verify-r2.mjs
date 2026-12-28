@@ -801,21 +801,100 @@ await Promise.all([[1440, 900], [1150, 700], [1100, 720], [1000, 620], [900, 600
   await ctx.close();
 }));
 
-// ═══════════ 火叶：未经实机验证的标记在配置页和运行页都看得到，也不把按钮挤出窗口 ═══════════
+// ═══════════ 火叶：准备事项、不能选的目标、声音来源和运行历史，窄窗口下文字不溢出 ═══════════
 await Promise.all([[1920, 1080], [1150, 900], [854, 480]].map(async ([w, h]) => {
-  const { ctx, p } = await open(w, h);
-  await p.evaluate(async () => {
-    const { saves } = structuredClone(await window.__backend.request('frlg.settings', {}));
-    saves.saves[0].game = 'lg_nx';
-    await window.__backend.request('frlg.saveSettings', { settings: { saves } });
-    window.__store.setState((s) => ({ nav: { page: 'frlg', seq: Date.now() }, ui: { ...s.ui, game: 'frlg' } }));
+  const { ctx, p } = await open(w, h, '?scene=setup&page=frlg&game=frlg');
+  // 横向排不下的文字：内容比自己的框宽，或伸到容器外面。
+  const spill = (box) => p.locator(box).first().evaluate((root) => {
+    const edge = root.getBoundingClientRect();
+    return [root, ...root.querySelectorAll('p, li, h3, b, label, .callout, .spk-why, .snd-row')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width && (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline' || r.right > edge.right + 1 || r.right > innerWidth + 1);
+    }).map((el) => el.textContent.slice(0, 40));
   });
-  const seen = async (id) => { await p.locator(`[data-testid=${id}]`).waitFor({ timeout: 10000 }); await p.waitForTimeout(700); return inView(p, `[data-testid=${id}]`); };
-  await p.locator('[data-testid=frlg-plan]').click();
-  check(`${w}×${h} 选好未验证的目标后写明标记，仍能开始`, await seen('frlg-unverified') && await inView(p, '[data-testid=frlg-run]') && await p.locator('[data-testid=frlg-run]').isEnabled());
-  await p.locator('[data-testid=frlg-run]').click();
-  check(`${w}×${h} 运行页写明标记，停止按钮不用滚动就能看到`, await seen('frlg-run-unverified') && await inView(p, '[data-testid=frlg-stop]'));
-  await shot(p, `52-frlg-unverified-${w}x${h}`);
+  const fits = async (name, box) => { const over = await spill(box); check(`${w}×${h} ${name}文字不溢出`, !over.length && await noHScroll(p), over.join('｜')); };
+  await p.waitForSelector('[data-testid=frlg-ready] li');
+  await fits('火叶准备事项', '[data-testid=frlg-ready]');
+  check(`${w}×${h} 火叶主按钮不用滚动就能点到`, await inView(p, '[data-testid=frlg-plan]'));
+  await shot(p, `52-frlg-ready-${w}x${h}`);
+  await p.click('[data-say=species]');
+  await p.waitForTimeout(600);
+  const surf = p.locator('[data-value="Surfing|Golbat"]'), marked = () => p.locator('.spk-why.warn-t').allInnerTexts();
+  check(`${w}×${h} 火叶未经实机验证的目标可选并标明`, await surf.isEnabled() && (await marked()).some((t) => t.includes('未经实机验证')));
+  await fits('火叶选目标', '[data-testid=stage-species]');
+  const kind = (name) => p.getByRole('tablist', { name: '遭遇方式' }).getByRole('tab', { name }).click();
+  await kind('定点');
+  check(`${w}×${h} 火叶缺图的目标不可选并写明原因`, await p.locator('[data-value="Event|Ho-Oh"]').isDisabled() && (await p.locator('.spk-why').allInnerTexts()).some((t) => t.includes('凤王') && t.includes('图片')));
+  await fits('火叶选定点', '[data-testid=stage-species]');
+  await kind('野生');
+  await p.click('[data-testid=frlg-location]');
+  await p.fill('[data-testid=frlg-location]', '华蓝');
+  await p.locator('.ss-list [role=option]').first().click();
+  await p.fill('[data-testid=frlg-location]', '狩猎');
+  const route = p.locator('.ss-list [role=option]').first();
+  await route.click({ force: true });
+  check(`${w}×${h} 火叶不能运行的地点点了也不换`, await route.getAttribute('aria-disabled') === 'true' && (await p.locator('[data-say=conds]').innerText()).includes('华蓝洞窟'));
+  await shot(p, `53-frlg-target-${w}x${h}`);
+  await p.keyboard.press('Escape');
+  await p.click('[data-testid=stage-done]');
+  await p.click('[data-say=run]');
+  await p.waitForSelector('[data-testid=frlg-history] [data-run]');
+  await fits('火叶运行方式与运行历史', '[data-testid=frlg-run-rows]');
+  await p.locator('[data-run]').first().getByRole('button', { name: '导出第 7 轮的复现脚本' }).click();
+  await p.waitForFunction(() => window.__store.getState().toasts.some((t) => t.text.includes('第 7 轮')));
+  check(`${w}×${h} 火叶按轮导出复现脚本`, true);
+  await p.click('[data-testid=chip-video]');
+  await p.selectOption('#sound-device', 'sample-mic');
+  await p.waitForSelector('[data-testid=frlg-sound-source] .callout');
+  await fits('火叶声音来源', '[data-testid=frlg-sound-source]');
+  await p.locator('[data-testid=frlg-sound-source] .callout').scrollIntoViewIfNeeded();
+  check(`${w}×${h} 火叶静音提示能滚到`, await inView(p, '[data-testid=frlg-sound-source] .callout'));
+  await shot(p, `54-frlg-sound-${w}x${h}`);
+  await p.keyboard.press('Escape');
+  // #104：默认机型 Switch 1 能选、能搜、能开始，各处都标明未经实机验证，停止按钮不被挤出窗口。
+  await p.evaluate(() => window.__store.setState((s) => ({ frlgSaves: { active: '1', saves: [{ id: '1', name: '存档 1', game: 'fr_nx', tid: 0, sid: 0 }] }, ui: { ...s.ui, popover: null } })));
+  await p.click('[data-say=species]');
+  await p.waitForSelector('[data-testid=stage-species] [data-testid=frlg-target-unverified]');
+  await p.fill('[data-testid=frlg-location]', '1号');
+  await p.locator('.ss-list [role=option]').first().click();
+  await p.click('[data-value="Grass|Rattata"]');
+  const words = await p.locator('[data-testid=frlg-ready]').first().innerText();
+  check(`${w}×${h} 火叶 Switch 1 能选目标并标明未经实机验证`, (await p.locator('[data-testid=frlg-target-name]').innerText()) === '小拉达' && words.includes('未经实机验证') && !words.includes('仅能搜索方案'));
+  await fits('火叶 Switch 1 选目标', '[data-testid=stage-species]');
+  await shot(p, `56-frlg-switch1-${w}x${h}`);
+  await p.click('[data-testid=stage-done]');
+  await p.click('[data-testid=frlg-plan]');
+  await p.waitForSelector('[data-testid=frlg-unverified]');
+  await p.waitForTimeout(700);
+  check(`${w}×${h} 火叶 Switch 1 搜到方案后写明标记，仍能开始`, await inView(p, '[data-testid=frlg-run]') && await p.locator('[data-testid=frlg-run]').isEnabled());
+  await p.click('[data-testid=frlg-run]');
+  await p.waitForSelector('[data-testid=frlg-run-unverified]');
+  await p.waitForTimeout(700);
+  check(`${w}×${h} 火叶运行页写明标记，停止按钮不用滚动就能看到`, await inView(p, '[data-testid=frlg-run-unverified]') && await inView(p, '[data-testid=frlg-stop]'));
+  await shot(p, `57-frlg-unverified-${w}x${h}`);
+  await p.click('[data-testid=frlg-stop]');
+  await p.waitForSelector('[data-testid=frlg-close]');
+  await p.click('[data-testid=frlg-close]');
+  // 日版只能搜御三家。其余仍可选，但写明原因，不说能搜索。
+  await p.evaluate(() => window.__store.setState(() => ({ frlgSaves: { active: '1', saves: [{ id: '1', name: '存档 1', game: 'fr_jpn_nx', tid: 0, sid: 0 }] } })));
+  await p.click('[data-say=species]');
+  await p.waitForFunction(() => document.querySelector('[data-testid=frlg-ready]')?.textContent.includes('不能搜索方案'));
+  const honest = !(await p.locator('[data-testid=frlg-ready]').first().innerText()).includes('仅能搜索方案');
+  await p.getByRole('tablist', { name: '遭遇方式' }).getByRole('tab', { name: '定点' }).click();
+  await p.click('[data-value="Starter|Bulbasaur"]');
+  await p.waitForFunction(() => document.querySelector('[data-testid=frlg-ready]')?.textContent.includes('仅能搜索方案'));
+  check(`${w}×${h} 火叶日版只有御三家写能搜索方案，其余写明原因`, honest && !(await p.locator('.spk-i:disabled').count()));
+  await fits('火叶日版选目标', '[data-testid=stage-species]');
+  await p.click('[data-testid=stage-done]');
+  // 声音没听清与没读出来同时出现，各占一行。
+  await p.evaluate(() => window.__store.setState((s) => ({ script: { status: 'running', canPause: false, recording: 'off' },
+    logs: ['原生第 0 轮，模式 0，Seed 7422，请求 1 ms', '原生第 1 轮，模式 0，Seed 7422，请求 1 ms', '声音判闪，没听清：音频静音或音量过低，时长 9.603 秒', '第 1 轮能力没读出来，连续 1 轮']
+      .map((text, i) => ({ id: 90000 + i, ts: Date.now(), level: 'info', source: 'frlg', text })) })));
+  await p.waitForSelector('[data-testid=frlg-heard]');
+  await p.waitForTimeout(900);
+  await fits('火叶声音结果', '[data-testid=frlg-live]');
+  check(`${w}×${h} 火叶有声音结果时停止按钮仍看得到`, await inView(p, '[data-testid=frlg-stop]'));
+  await shot(p, `55-frlg-heard-${w}x${h}`);
   await ctx.close();
 }));
 

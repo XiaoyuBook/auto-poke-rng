@@ -851,8 +851,12 @@ export interface Commands {
   'frlg.cancelPlan': { req: {}; res: null };
   /** 导出最近一次原生校准失败的诊断文件至日志目录。 */
   'frlg.exportDiagnostics': { req: {}; res: { file: string } };
-  /** 可以用来判闪的录音设备。 */
+  /** `game` 的全部目标能不能自动运行、开跑前准备什么，不看 Seed、帧数和存档设置。未知的游戏键返回 `INVALID_PAYLOAD`。 */
+  'frlg.targets': { req: { game: string }; res: FrlgTargets[] };
+  /** 可以用来判闪的录音设备。系统不支持录音或列不出来时返回 `AUDIO_UNAVAILABLE`，说明里是原因。 */
   'frlg.soundDevices': { req: {}; res: { id: string; name: string }[] };
+  /** 读一次录音设备的音量，第一次读时打开设备。换设备或 3 秒没有再读就关闭，与运行中的判闪无关。系统不支持录音或没有给出设备时返回 `AUDIO_UNAVAILABLE`。 */
+  'frlg.soundLevel': { req: { device: string }; res: FrlgSoundLevel };
   /** 现存的运行历史，由旧到新。`recorded` 为假时没有按键记录，不能导出，`reason` 是原因（还在进行、保存失败或旧版本留下）。 */
   'frlg.runs': { req: {}; res: { run: string; rounds: { round: number; recorded: boolean; reason?: string }[] }[] };
   /** 把一轮的按键导出成复现脚本，存进脚本库。都不填时取最近一个可用的轮次，只填 `run` 时取该次运行里最近一个可用的，跳过没有记录或损坏的。`path` 可在脚本页打开。 */
@@ -974,6 +978,32 @@ export interface FrlgPlan {
   /** 方案编号，运行时传回。 */
   planId: number;
   runSupport: FrlgRunSupport;
+}
+
+/** 类别、地点和结论都相同的一组目标。 */
+export interface FrlgTargets {
+  category: string;
+  /** 英文地点名，定点为空 */
+  location: string;
+  pokemon: string[];
+  /** 开跑前的准备事项，取自路线表；不能运行时为空 */
+  needs: string[];
+  /** 不能自动运行的原因，`null` 表示可以 */
+  reason: string | null;
+  /** 能运行，但未经实机验证。其余情况不带这一项 */
+  unverified?: boolean;
+  /** 能不能搜索方案。为假时 `reason` 是搜索会给出的原因（日版的非御三家、未知图腾） */
+  searchable: boolean;
+}
+
+/** 录音设备此刻的音量。`failed` 时 `reason` 是原因，后端仍会自动重试。 */
+export interface FrlgSoundLevel {
+  state: 'connecting' | 'connected' | 'failed';
+  reason?: string;
+  /** 最近的峰值，0～1 */
+  peak: number;
+  /** 接通后连续 5 秒几乎没有声音，门槛与判「音频静音或音量过低」的相同 */
+  quiet: boolean;
 }
 
 /** 方案能否运行及原因。 */

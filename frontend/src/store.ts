@@ -201,6 +201,8 @@ export interface AppState {
    * `frlgGames` 是后端支持的游戏键，存档编辑框据此校验。
    */
   frlgSaves: FrlgSaves | null;
+  /** 判闪用的录音设备编号，空白为没有选，`null` 为还没读到。与存档一起读取，只由 `saveFrlgSound` 改写。 */
+  frlgSound: string | null;
   frlgGames: string[];
   frlgSavesError: string;
   /** 火红叶绿存档整表提交进行中，含义同 `savesBusy`。 */
@@ -330,6 +332,7 @@ const initial: AppState = {
   savesError: '',
   savesBusy: false,
   frlgSaves: null,
+  frlgSound: null,
   frlgGames: [],
   frlgSavesError: '',
   frlgSavesBusy: false,
@@ -373,6 +376,7 @@ let savesRequest: Promise<TrainerSaves> | null = null;
 let savesSaveSeq = 0;
 let frlgSavesRequest: Promise<FrlgSaves> | null = null;
 let frlgSavesSaveSeq = 0;
+let frlgSoundSeq = 0;
 // SPEC-15/18：试测由整个窗口共享，编辑卡可能在启动 IPC 返回前卸载。用对象身份区分连续两次试测。
 let seedTest: { accepted: boolean; cancelled: boolean; stopping: boolean } | null = null;
 
@@ -670,10 +674,14 @@ export async function saveSaves(next: TrainerSaves) {
  */
 export function refreshFrlgSaves() {
   if (frlgSavesRequest) return frlgSavesRequest;
-  const from = api();
+  const from = api(), soundSeq = frlgSoundSeq;
   const pending: Promise<FrlgSaves> = Promise.all([from.request('frlg.settings', {}), from.request('frlg.options', {})]).then(([settings, options]) => {
     const saves = settings.saves ?? defaultFrlgSaves(settings.request, options.games);
-    if (backend === from) setState(() => ({ frlgSaves: saves, frlgGames: options.games, frlgSavesError: '' }));
+    if (backend === from) setState((s) => ({
+      frlgSaves: saves, frlgGames: options.games, frlgSavesError: '',
+      // 旧设置没有这一项，等于没有选（SPEC-FRLG）。读取期间已经改选的以改选的为准。
+      frlgSound: soundSeq === frlgSoundSeq ? settings.options?.soundDevice ?? '' : s.frlgSound,
+    }));
     return saves;
   }, (error: unknown) => {
     if (backend === from) setState(() => ({ frlgSavesError: errorText(error) }));
@@ -696,6 +704,15 @@ export async function saveFrlgSaves(next: FrlgSaves) {
   } finally {
     if (seq === frlgSavesSaveSeq) setState(() => ({ frlgSavesBusy: false }));
   }
+}
+
+/** 改选判闪用的录音设备，空串为不选。只提交这一项，其他设置由后端保留；失败时保留原来的选择并抛出原因。 */
+export async function saveFrlgSound(soundDevice: string) {
+  const from = api();
+  await from.request('frlg.saveSettings', { settings: { options: { soundDevice } } });
+  if (backend !== from) return;
+  frlgSoundSeq++;
+  setState(() => ({ frlgSound: soundDevice }));
 }
 
 // ───────────── Seed 配置：共享列表、编辑草稿、眼睛画布 ─────────────
@@ -1258,7 +1275,8 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
     if (state.saves || state.savesError || state.savesBusy) setState(() => ({ saves: null, savesError: '', savesBusy: false }));
     frlgSavesRequest = null;
     frlgSavesSaveSeq++;
-    if (state.frlgSaves || state.frlgSavesError || state.frlgSavesBusy) setState(() => ({ frlgSaves: null, frlgSavesError: '', frlgSavesBusy: false }));
+    frlgSoundSeq++;
+    if (state.frlgSaves || state.frlgSavesError || state.frlgSavesBusy) setState(() => ({ frlgSaves: null, frlgSound: null, frlgSavesError: '', frlgSavesBusy: false }));
   }
   backend = b;
   tauriPadBackend = mainTauriWindow ? b : null;

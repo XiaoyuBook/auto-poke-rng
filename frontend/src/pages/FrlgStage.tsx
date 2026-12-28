@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, type KeyboardEvent as KeyPress, type MouseEvent, type ReactNode } from 'react';
 import type { FrlgPlanRequest, ScriptRunState } from '../contract/types';
 import { fmtClock, fmtElapsed, fmtInt } from '../lib/format';
-import { FRLG_STEPS, shotText, type FrlgLine, type FrlgProgress, type FrlgStep } from '../lib/frlg-progress';
+import { FRLG_STEPS, shotText, soundText, type FrlgLine, type FrlgProgress, type FrlgStep } from '../lib/frlg-progress';
 import { frlgSay } from '../lib/frlg-words';
 import { getState, openLog, setUi, type FrlgRunInfo, type FrlgView } from '../store';
 import { TargetTint, useNow } from '../ui/common';
@@ -34,6 +34,8 @@ export interface FrlgStageProps {
   /** 条件、方案、运行三句话，方案可能另有一行个体 */
   says: { id: FrlgTopic; words: Word[]; testId?: string }[];
   panel: ReactNode;
+  /** 选中的目标开跑前要准备什么 */
+  ready?: ReactNode;
   act: FrlgAct; note: FrlgNote | null;
   run: FrlgRunInfo | null; progress: FrlgProgress;
   /** 这次运行出错停下的位置和原因 */
@@ -129,6 +131,11 @@ function Steps({ step }: { step: FrlgStep | null }) {
       ))}
     </ol>
   );
+}
+
+/** 最近一次的声音结果。与落点、停下的原因各占一行，互不覆盖。 */
+function SoundLine({ sound }: { sound: FrlgProgress['sound'] }) {
+  return sound && <p className={'fs-heard num' + (sound.result === 'unclear' ? ' warn-t' : sound.result === 'heard' ? ' gold' : '')} data-testid="frlg-heard">第 {fmtInt(sound.round)} 轮声音：{soundText(sound)}</p>;
 }
 
 /** 跑完以后的那几句话。标题写不下时在分段处换行，不会把「闪光」和名字拆开。 */
@@ -235,6 +242,7 @@ export function FrlgStage(p: FrlgStageProps) {
                 <h2>{ended.title.map((part) => <span key={part} className="fs-part">{part}</span>)}</h2>
                 {ended.lines.map((text) => <p key={text}><Words words={[text]} /></p>)}
                 {!ended.good && lastShot && <p className="dim">最近一轮 {shotText(lastShot)}</p>}
+                <SoundLine sound={progress.sound} />
                 {(run || p.species > 0) && <div className="fs-name2">{run?.pokemon ?? p.name}</div>}
                 <PlanLines run={run} natureZh={p.natureZh} />
                 <div className="fs-go">
@@ -251,6 +259,7 @@ export function FrlgStage(p: FrlgStageProps) {
                 </div>
                 <Steps step={progress.step} />
                 <p className="fs-last num">{lastShot ? `上一轮 ${shotText(lastShot)}` : progress.round ? '本轮结束后，即知与目标的偏差' : '检查完毕，即进入第 1 轮'}</p>
+                <SoundLine sound={progress.sound} />
                 <div className="fs-go" data-tour="run-actionbar"><button className="btn fs-act fs-quiet" data-testid="frlg-stop" disabled={p.stopping} {...halt(p.stop)}>{p.stopping ? <><Spinner />正在停止</> : '停止'}</button></div>
               </section>
             )
@@ -263,6 +272,7 @@ export function FrlgStage(p: FrlgStageProps) {
                 ))}
               </div>
               {!topic && <div className="fs-go" data-testid="frlg-actionbar" data-tour="hunt-start">{button}{note}</div>}
+              {!topic && p.ready}
             </>
           )}
         </div>

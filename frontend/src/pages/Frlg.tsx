@@ -12,6 +12,7 @@ import { NATURES, spName } from '../data/game';
 import { activeFrlgSave, frlgGameLabel } from '../lib/frlg-saves';
 import { NO_PROGRESS, readFrlg, sortShiny } from '../lib/frlg-progress';
 import { useFrlgSaves } from '../ui/Saves';
+import { FrlgReady, useFrlgTargets } from './FrlgReady';
 import { useSideSlot } from '../ui/handoff';
 import { frlgFilterParts, FrlgTargetPanel, isWild, targetPlace } from './FrlgTarget';
 import { japanese, ivList, PlanPanel, RunPanel, runWords, SHINY_RESULT_LABEL, type Calibration } from './FrlgPanels';
@@ -178,6 +179,8 @@ function FrlgForm({ session }: { session: number }) {
   const [attempt, setAttempt] = useState(0);
   const frlgSaves = useFrlgSaves();
   const save = activeFrlgSave(frlgSaves);
+  /** 声音来源在视频源弹窗里改选并单独保存，这里只读，不进本页的草稿（R.1）。 */
+  const soundDevice = useStore((s) => s.frlgSound) ?? '';
   // FR-75：离开页面再回来只恢复编辑内容和同连接的方案。资格重新检查。
   const [draft] = useState(() => getState().frlgDraft);
   const [request, setRequest] = useState<FrlgPlanRequest>(draft?.request ?? DEFAULT_REQUEST);
@@ -237,8 +240,8 @@ function FrlgForm({ session }: { session: number }) {
   // 离开本页时取消还在进行的搜索，后台不再白算。
   useEffect(() => () => { if (planningNow.current && current()) void api().request('frlg.cancelPlan', {}).catch(() => {}); }, []);
 
-  // 只在成功启动后保存本次启动用的配置。失败要让玩家看到。
-  const persist = (patch: FrlgSettings) => { void saveSettings(patch); };
+  // 只在成功启动后保存本次启动用的配置。失败要让玩家看到。声音来源另行保存，这里带上会盖掉启动期间的改选。
+  const persist = ({ request, options: { soundDevice: _, ...options } = {} }: FrlgSettings) => { void saveSettings({ request, options }); };
 
   const edit = (patch: Partial<FrlgPlanRequest>) => {
     revision.current += 1;
@@ -248,6 +251,7 @@ function FrlgForm({ session }: { session: number }) {
     setRequest((current) => ({ ...current, ...patch }));
   };
   const ver = version(request.game);
+  const targets = useFrlgTargets(request.game);
   const wild = isWild(request.method);
   const zhSpecies = (name: string) => options?.speciesZh[name] ?? name;
 
@@ -301,7 +305,7 @@ function FrlgForm({ session }: { session: number }) {
   const devicesReady = devices.easycon.status === 'connected' && devices.video.status === 'connected';
   // FR-68：资格检查和启动提交同一份内容。路线支持来自方案，其余条件由资格检查回答。
   const submitted: FrlgRunRequest | null = plan ? {
-    request: submittedRequest(request), planId: plan.planId, options: restoredOptions(runOptions),
+    request: submittedRequest(request), planId: plan.planId, options: { ...restoredOptions(runOptions), soundDevice },
     verifyCalibration: calibration === 'verify', continuousCalibration: calibration === 'continuous',
   } : null;
   // FR-68：组合变更（含 A→B→A）时同步推进检查序号作废旧结果，仅接收本次序号的回执。
@@ -330,9 +334,9 @@ function FrlgForm({ session }: { session: number }) {
       await api().request('logs.openFolder', {});
     } catch (error) { toast(errorText(error), 'error'); }
   };
-  const exportScript = async () => {
+  const exportScript = async (at?: { run: string; round: number }) => {
     try {
-      const { path, round } = await api().request('frlg.exportScript', {});
+      const { path, round } = await api().request('frlg.exportScript', at ?? {});
       toast(`第 ${round} 轮的复现脚本已存为「${path}」，可在脚本页打开。`, 'good', 6000);
     } catch (error) { toast(errorText(error), 'error'); }
   };
@@ -428,6 +432,8 @@ function FrlgForm({ session }: { session: number }) {
     // 没有别的话要说时才提醒，现在就能开始。
     : unverified ? { text: '此目标未经实机验证，请使用可以丢弃的存档。', tone: 'warn', id: 'frlg-unverified' } : null;
 
+  const ready = request.pokemon ? <FrlgReady targets={targets.list} error={targets.error} target={request} /> : null;
+
   // 跑着和跑完时显示启动那一刻的目标；别处启动的运行不知道目标。
   const live = view === 'running' || view === 'ended';
   const shownRun = live && launched && !launched.closed && launched.no === runs ? launched : null;
@@ -438,13 +444,13 @@ function FrlgForm({ session }: { session: number }) {
       <FrlgStage
         view={view} species={live ? (shownRun ? idOf(shownRun.pokemonKey) : 0) : idOf(request.pokemon)} name={request.pokemon ? zhSpecies(request.pokemon) : '尚未选择目标'}
         wantShiny={!request.directMode && request.shiny !== 'Any'} topic={topic} setTopic={setTopic} says={says} act={act} note={note}
-        run={shownRun} error={flowError} progress={progress} natureZh={natureZh} dexName={(dex) => zhSpecies(options.species[dex] ?? '') || spName(dex)}
+        ready={ready} run={shownRun} error={flowError} progress={progress} natureZh={natureZh} dexName={(dex) => zhSpecies(options.species[dex] ?? '') || spName(dex)}
         stopping={stopping} stop={stop} close={close} again={plan && !blocker ? () => void start() : null}
-        panel={topic === 'species' || topic === 'conds' ? <FrlgTargetPanel at={topic} setAt={setTopic} value={request} options={options} ver={ver} natureZh={natureZh} onChange={edit} />
+        panel={topic === 'species' || topic === 'conds' ? <FrlgTargetPanel at={topic} setAt={setTopic} value={request} options={options} ver={ver} natureZh={natureZh} targets={targets.list} ready={ready} onChange={edit} />
           : topic === 'plan' ? <PlanPanel plan={plan} planning={planning} request={request} options={options} natureZh={natureZh} saveText={save ? `「${save.name}」（${frlgGameLabel(save.game)}）` : ''}
               edit={edit} setDirect={(on) => edit(withDirectMode(request, on))} search={() => void search()} searchBlocked={searchBlocked} />
-          : topic === 'run' ? <RunPanel calibration={calibration} setCalibration={(next) => { setCalibration(next); setRunError(null); }} locked={starting || running} options={runOptions} opt={opt}
-              gift={frlgGift(request)} tv={(plan?.initial_seed.advances ?? 0) > 14400} exportDiagnostics={() => void exportDiagnostics()} exportScript={() => void exportScript()} />
+          : topic === 'run' ? <RunPanel calibration={calibration} setCalibration={(next) => { setCalibration(next); setRunError(null); }} locked={starting || running} options={{ ...runOptions, soundDevice }} opt={opt} ready={ready}
+              gift={frlgGift(request)} tv={(plan?.initial_seed.advances ?? 0) > 14400} exportDiagnostics={() => void exportDiagnostics()} exportScript={(at) => void exportScript(at)} />
           : null}
       />
       {log}
