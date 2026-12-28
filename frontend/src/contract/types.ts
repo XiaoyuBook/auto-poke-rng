@@ -537,6 +537,11 @@ export type BackendEvent =
   | { type: 'controller.keyboard'; state: ControllerKeyboard }
   | { type: 'controller.gamepadClosed' }
   | { type: 'app.activity'; activity: ActivitySnapshot }
+  /**
+   * 查到新版。启动时的自动检查查到后发一次，`announce` 为 true。窗口重载时随快照补发，`announce` 为 false，
+   * 只恢复标记。没有新版或查不到时不发。
+   */
+  | { type: 'app.updateAvailable'; result: UpdateCheck; announce: boolean }
   | { type: 'logs.settings'; settings: LogSettings }
   | { type: 'frame.clear' }
   | { type: 'frame'; frame: PreviewFrame }
@@ -827,11 +832,13 @@ export interface Commands {
   'app.openGuide': { req: {}; res: { ok: true } };
   /** 在浏览器打开写死的发行页地址，不传 `site` 时打开 GitHub。 */
   'app.openRelease': { req: { site?: ReleaseSite }; res: { ok: true } };
-  /** 只比较版本号，不下载、不安装。只查 GitHub，查不到时带 `error`，最长约 15 秒。 */
+  /** 只比较版本号，不下载、不安装。只查 GitHub，查不到时带 `error`，最长约 15 秒。已有检查在进行时等同一次结果。 */
   'app.checkUpdate': { req: {}; res: UpdateCheck };
   'app.activity': { req: {}; res: ActivitySnapshot };
+  /** 主窗已可用。每次启动的首次报告触发自动检查更新（开关关闭时不触发），后端不等检查结束就返回。 */
   'app.rendererReady': { req: { version: string }; res: void };
   'app.getUpdateSettings': { req: {}; res: { autoCheck: boolean } };
+  /** 只影响下一次启动，不触发检查。 */
   'app.saveUpdateSettings': { req: { autoCheck: boolean }; res: { autoCheck: boolean } };
   'notify.getSettings': { req: {}; res: { enabled: boolean } };
   'notify.saveSettings': { req: { enabled: boolean }; res: { enabled: boolean } };
