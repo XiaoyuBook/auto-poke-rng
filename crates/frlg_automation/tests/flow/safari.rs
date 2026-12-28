@@ -604,6 +604,11 @@ fn fleeing_closes_the_message_like_the_script() {
     let own = &rows[at.unwrap()..];
     assert_eq!(fixed(&own[..6], &[]), fixed(&expected[..6], &[]));
     assert_eq!(own[6].1, "B");
+    // 投球后等 1500，提示至少看 100，再等 500。
+    let waited = own[6].0 - own[5].0;
+    assert!((2100..8000).contains(&waited), "{waited}");
+    let shown = own[4].0 + 5200;
+    assert!(own[6].0 >= shown + 600, "看到提示后没有等满 500");
     assert_eq!(own[7].0 - own[6].0, expected[7].0 - expected[6].0);
     assert_eq!(own[8].1, "HOME");
     assert_eq!(own[8].0 - own[7].0, 5000);
@@ -723,6 +728,10 @@ fn an_unjudged_encounter_is_never_closed() {
             );
             // 赶在期限内认出闪光的正常停机，其余报错停机。都不能是手动停止。
             assert!(result != Err(STOPPED.into()), "{context}");
+            if ending == Ending::Fainted {
+                let reason = "判闪还没有完成，战斗已结束，已保留当前画面";
+                assert_eq!(result, Err(reason.into()), "{context}");
+            }
             let judged = matches!(ending, Ending::SpriteShiny | Ending::LateShiny);
             assert!(result.is_err() || judged, "{context}");
             let acts = device.world.game.safari_acts();
@@ -1059,6 +1068,58 @@ fn slow_recognition_never_moves_the_trigger() {
             }
         }
     }
+}
+
+// AUT.1：目标等待接近 0 时没有余量可扣，识图多花的时间要从打开队伍页的等待里扣回，触发键仍然准时。
+#[test]
+fn a_target_right_after_the_approach_is_still_on_time() {
+    let route = find("fr_nx2", "Grass", AREAS[0]);
+    let run = |advances: u64, read: u64| {
+        let mut case = outing("single", route);
+        case.advances = advances;
+        case.setup.buffer_ms = 3000;
+        // 落点偏早，跑完后推算下一轮时预算只增不减。
+        let job = with_wilds(&mut case, route, &[-60]);
+        let (result, device) = play(case, &job, |device| {
+            device.world.write_ms = 0;
+            device.world.read_ms = read;
+        });
+        assert_eq!(result, Ok(()), "{advances} {read}");
+        let executed = &results(&device.world)[0]["executed"];
+        let menu = if executed["menu"] == true { 131 } else { 0 };
+        let spare = executed["f2"].as_u64().unwrap() + menu;
+        (spare, approach_ms(&device.world))
+    };
+    let (far, usual) = run(12_000, 0);
+    for spare in [0, 2, 8] {
+        let near = 12_000 - far + spare;
+        for read in [0, 60, 150, 300] {
+            let (f2, at) = run(near, read);
+            assert_eq!(f2, spare, "{near} {read}");
+            assert_eq!(at, usual, "{near} {read}");
+        }
+    }
+}
+
+// AUT.1：识图慢到扣不回来时不触发，本轮作废，不能把迟到当成落点偏差。
+#[test]
+fn a_missed_target_is_never_triggered() {
+    let route = find("fr_nx2", "Grass", AREAS[0]);
+    let run = |advances: u64, read: u64| {
+        let mut case = outing("single_tv", route);
+        case.advances = advances;
+        case.setup.buffer_ms = 5000;
+        let job = with_wilds(&mut case, route, &[60]);
+        play(case, &job, |device| device.world.read_ms = read)
+    };
+    let (_, usual) = run(40_000, 3);
+    let f2 = results(&usual.world)[0]["executed"]["f2"].as_u64().unwrap();
+    // 圈数不变，目标等待缩到最短的 60 帧。
+    let (result, device) = run(40_000 - (f2 - 60), 520);
+    assert_eq!(result, Err("识图太慢，错过了目标时刻，本轮作废".into()));
+    // 停在选中甜甜香气，触发键没有按下。
+    assert_eq!(downs(&device.world).last().unwrap().1, "DOWN");
+    assert_eq!(homes(&device.world), 0);
 }
 
 // 附录 A.6：草丛用电视时按基线折算。走路越久可用帧越少，不看固定耗时；换算后总推帧不变。

@@ -460,7 +460,11 @@ impl Game {
             "HOME_BUFFER正确退出_NS2" => shown == Scene::HomeBuffer,
             "抓捕就绪" => matches!(shown, Scene::Ready | Scene::ReadyWithoutHp),
             "我方HP" => matches!(shown, Scene::Ready | Scene::HpWithoutMenu),
-            "时差检测" => shown == Scene::LateReady,
+            // 标签是 appeared!，遇到野生的那句话还在时就能看到。
+            "时差检测" => {
+                shown == Scene::LateReady
+                    || self.setup.safari.is_some() && matches!(shown, Scene::Battle { .. })
+            }
             "某一方死了" => shown == Scene::Fainted,
             "野生逃跑" => shown == Scene::Fled,
             "抓获成功" => shown == Scene::Caught,

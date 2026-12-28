@@ -28,6 +28,7 @@ pub struct Outing {
     running: bool,
     surfing: bool,
     surf_keys: usize,
+    ambushed: bool,
     steps: i32,
     /// 抓捕菜单的光标，右、下各为 1。
     cursor: (u8, u8),
@@ -118,6 +119,7 @@ impl Game {
             && self.scene(now) == Scene::Map
         {
             self.outing.running = false;
+            self.outing.ambushed = true;
             self.meet(now, 2600);
         }
     }
@@ -183,7 +185,9 @@ impl Game {
                     Ending::Fainted => Scene::Fled,
                     _ => Scene::ReadyWithoutHp,
                 };
-                self.turn(now, &[(100, Scene::Black), (2800, next)]);
+                // 途中遇到时菜单出得快，后面盲按的 A 会真的投出球。
+                let ready = if self.outing.ambushed { 300 } else { 2800 };
+                self.turn(now, &[(100, Scene::Black), (ready, next)]);
                 true
             }
             (Scene::ReadyWithoutHp, _) => {
