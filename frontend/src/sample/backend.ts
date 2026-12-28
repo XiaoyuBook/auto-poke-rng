@@ -1130,8 +1130,8 @@ export class SampleBackend implements Backend {
         // 与桌面一致：准备期间点了停止就不再启动。
         if (id !== this.frlgReplay) throw Object.assign(new Error('已停止，本次运行未启动。'), { code: 'STOPPED' });
         this.claimScript('火红叶绿', '', false);
-        this.replayFrlg(sampleFrlgRun(p.continuousCalibration ? 'continuous' : p.verifyCalibration ? 'verify' : 'single', sampleFrlgOptions().species.indexOf(p.request.pokemon), p.request.pokemon, !!p.options?.soundDevice?.trim()), id);
-        return r({ runId: String(id), project: 'frlg/native-runs/样例', plan: null, seedMode: 2 });
+        this.replayFrlg(sampleFrlgRun(p.continuousCalibration ? 'continuous' : p.verifyCalibration ? 'verify' : 'single', sampleFrlgOptions().species.indexOf(p.request.pokemon), p.request.pokemon, !!p.options?.soundDevice?.trim()), id, p.request);
+        return r({ runId: `F${id}`, project: 'frlg/native-runs/样例', plan: null, seedMode: 2 });
       }
       case 'app.rendererReady': return r(undefined);
       case 'transfer.cancel':
@@ -1672,12 +1672,27 @@ export class SampleBackend implements Backend {
     this.emit({ type: 'devices', devices: { ...this.devices } });
   }
   /** 逐步放出火叶样例的日志。停止或者又开始了新的一次，剩下的就不放了。 */
-  private replayFrlg([beat, ...rest]: FrlgBeat[], id: number) {
+  /** 一轮的结果写完后补一条轮次记录，内容取自同一步的日志，与桌面一样写完再通知页面。 */
+  private recordFrlg(say: string[], request: FrlgPlanRequest, id: number, last: boolean) {
+    const hit = say.map((text) => /^反查 Seed (\w+) \/ (\d+)/.exec(text)).find(Boolean);
+    if (!hit) return;
+    const runId = `F${id}`, now = Date.now(), round = this.rounds.filter((item) => item.runId === runId).length + 1;
+    const grass = request.category === 'Grass';
+    this.rounds.push({ ...this.newRound(round, 'hunt', sampleFrlgOptions().species.indexOf(request.pokemon), 0, now - 12_000), runId, kind: 'frlg', endedAt: now,
+      outcome: last ? 'stopped' : 'notShiny', candidateCount: 1, frlg: {
+        game: request.game, category: request.category, ...(grass && { location: request.location }), targetSeed: '7422', targetAdvances: 25296,
+        retries: 0, detail: last ? say.at(-2)! : '普通个体，已重开下一轮', seed: hit[1], advances: Number(hit[2]),
+        ...(grass && { lag: 'clear' }), resultFile: `native-runs/样例/${round > 1 ? `rounds/${round}/` : ''}result.json`,
+      } });
+    this.emit({ type: 'records.added', runId, round });
+  }
+  private replayFrlg([beat, ...rest]: FrlgBeat[], id: number, request: FrlgPlanRequest) {
     if (!beat) { this.releaseScript(); return; }
     this.after(beat.wait, () => {
       if (id !== this.frlgReplay || this.script.status !== 'running') return;
       for (const text of beat.say) this.log('frlg', text);
-      this.replayFrlg(rest, id);
+      this.recordFrlg(beat.say, request, id, rest.length < 2);
+      this.replayFrlg(rest, id, request);
     });
   }
   private recordTimer = 0;

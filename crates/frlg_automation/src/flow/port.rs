@@ -120,6 +120,21 @@ pub enum Event<'a> {
     Search(&'a Value),
     /// 本轮声音判闪的结果和分数，要写进日志。
     Sound(&'a WindowEvaluation),
+    /// 时差判闪的结论。每场战斗开始时先报一次 `None`，此前战斗的声音和时差结论作废。只供记录。
+    Lag(Option<Lag>),
+}
+
+/// 时差判闪在一场战斗里的结论。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lag {
+    /// 出场键撞上出闪动画，判为闪光。
+    Shiny,
+    /// 看到抓捕菜单，没有时差。
+    Clear,
+    /// 声音已听清没有闪光，不用时差。
+    Unused,
+    /// 出场键推迟之后声音才没听清，时差多半撞不上动画，不能据此排除闪光。
+    Unreliable,
 }
 
 /// 按键、画面和声音共用一个单调时钟。时刻以时钟原点起的 [`Duration`] 表示，保留毫秒以下的精度：

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
-import type { Candidate, Phase, RecordScope, ReverseEvidence, RoundSummary, SearchSnapshot, StopReport, TaskKind, TimelineItem } from '../contract/types';
+import type { Candidate, FrlgRound, Phase, RecordScope, ReverseEvidence, RoundKind, RoundSummary, SearchSnapshot, StopReport, TimelineItem } from '../contract/types';
 import { api, getState, openLog, toast, useStore } from '../store';
 import { I } from '../ui/icons';
 import { IvCell, Modal, Seed, Seg, Shiny, TargetTint, useNow } from '../ui/common';
@@ -14,6 +14,8 @@ import { ABILITY_TEXT, GENDER_TEXT } from '../lib/target';
 import { fmtClock, fmtElapsed, fmtInt } from '../lib/format';
 import { errorText } from '../lib/frames';
 import { spName } from '../data/game';
+import { FRLG_VERSION_LABELS, frlgGameLabel, frlgGameParts } from '../lib/frlg-saves';
+import { WILD_LABEL, STATIC_LABEL } from './FrlgTarget';
 import './records.css';
 
 const PER_PAGE = 100;
@@ -23,7 +25,12 @@ type RoundKey = Pick<RoundSummary, 'runId' | 'round'>;
 type View = 'sum' | 'cands';
 const SNAPSHOT_LABELS = { initial: '首次搜索', refilter: '重新筛选', reseed: '更换 Seed 后', legacy: '本轮候选' };
 const REVERSE_LABELS = { none: '反查无匹配', unique: '反查唯一匹配', multiple: '反查多重匹配' };
-const KIND_LABELS: Record<TaskKind, string> = { hunt: '定点乱数', starter: '御三家', tid: 'TID 乱数' };
+const KIND_LABELS: Record<RoundKind, string> = { hunt: '定点乱数', starter: '御三家', tid: 'TID 乱数', frlg: '火红叶绿' };
+/** 按游戏筛选。两类都有时才显示。 */
+type Game = 'all' | 'bdsp' | 'frlg';
+const gameOf = ({ kind }: RoundSummary): Game => (kind === 'frlg' ? 'frlg' : 'bdsp');
+const SOUND_TEXT: Record<NonNullable<FrlgRound['sound']>, string> = { heard: '听到闪光音效', notHeard: '未听到闪光音效', unclear: '未能听清' };
+const LAG_TEXT: Record<NonNullable<FrlgRound['lag']>, string> = { shiny: '出现时差，判为闪光', clear: '未见时差', unused: '声音已有结论，未采用', unreliable: '出场推迟，不作依据' };
 /** 如常结束的结果，不列入「需关注」。 */
 const USUAL: ReadonlySet<string> = new Set(['notShiny', 'running', 'named']);
 
@@ -46,7 +53,7 @@ function RecordsView({ initialRun, initialRound, initialCandidate, initialSnapsh
   const task = useStore((s) => s.task, (a, b) => a?.status === b?.status && a?.summary === b?.summary && a?.locked === b?.locked && a?.searchSnapshot === b?.searchSnapshot && a?.phase === b?.phase);
   const connected = useStore((s) => s.connected);
   const hasStoppedTidRows = useStore((s) => s.task?.kind === 'tid' && s.task.status === 'stopped' && s.task.tidMatches !== undefined);
-  const recordsRevision = useStore((s) => s.recordsRevision);
+  const recordsRevision = useStore((s) => s.recordsRevision), recordsAdded = useStore((s) => s.recordsAdded);
   const initialRevision = useRef(recordsRevision);
   const [roundList, setRoundList] = useState<{ revision: number; rows: RoundSummary[] }>();
   const rounds = roundList?.revision === recordsRevision ? roundList.rows : [];
@@ -56,6 +63,7 @@ function RecordsView({ initialRun, initialRound, initialCandidate, initialSnapsh
   // 换一轮时视图不变，便于逐轮对照同一处。
   const [view, setView] = useState<View>(initialView);
   const [filter, setFilter] = useState<'all' | 'issue'>('all');
+  const [game, setGame] = useState<Game>('all');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [refresh, setRefresh] = useState(0);
@@ -68,7 +76,10 @@ function RecordsView({ initialRun, initialRound, initialCandidate, initialSnapsh
   const saving = activity.blockers.some((item) => item.id === operationId && item.stage === 'saving');
   const pickedRound = rounds.find(({ runId, round }) => runId === picked?.runId && round === picked?.round);
   const current = pickedRound ?? (picked ? undefined : rounds.find((r) => r.runId === initialRun) ?? rounds[0]);
-  const visibleRounds = filter === 'all' ? rounds : rounds.filter((r) => !USUAL.has(r.outcome));
+  const mixed = new Set(rounds.map(gameOf)).size > 1;
+  // 清空后可能只剩一类，此时不显示游戏筛选，也不再按它隐藏。
+  const ofGame = mixed && game !== 'all' ? rounds.filter((r) => gameOf(r) === game) : rounds;
+  const visibleRounds = filter === 'all' ? ofGame : ofGame.filter((r) => !USUAL.has(r.outcome));
   const groupedRounds = new Map<string, RoundSummary[]>();
   for (const row of visibleRounds) {
     const group = groupedRounds.get(row.runId) ?? [];
@@ -89,7 +100,7 @@ function RecordsView({ initialRun, initialRound, initialCandidate, initialSnapsh
       }
     }).catch((err: unknown) => { if (isCurrent()) setError(errorText(err)); });
     return () => { active = false; };
-  }, [connected, task?.summary, task?.status, recordsRevision, refresh, clearing]);
+  }, [connected, task?.summary, task?.status, recordsRevision, recordsAdded, refresh, clearing]);
 
   const transfer = async (kind: 'copy' | 'export', scope: RecordScope) => {
     const id = crypto.randomUUID();
@@ -148,7 +159,7 @@ function RecordsView({ initialRun, initialRound, initialCandidate, initialSnapsh
         initialCandidate={!refresh && recordsRevision === initialRevision.current && current.runId === initialRun && current.round === initialRound ? initialCandidate : undefined} />
         : <Desk title="轮次记录" className="rec" testId="records">
           {picked && rounds.length ? <Blank art={<Thread />} title="此轮记录已清除">请于右侧另选一轮。</Blank>
-            : <Blank art={<Thread />} title="尚无轮次记录">定点乱数与 TID 乱数每运行一轮，Seed、候选与结果皆列于此处。</Blank>}
+            : <Blank art={<Thread />} title="尚无轮次记录">定点乱数、TID 乱数与火红叶绿每运行一轮，Seed、候选与结果皆列于此处。</Blank>}
         </Desk>}
       <DeskSide go={<>
         <GoStatus tone={status.tone} alert={status.tone === 'bad'} testId="records-status" action={operationId ? !saving && <button className="btn" onClick={() => {
@@ -161,20 +172,21 @@ function RecordsView({ initialRun, initialRound, initialCandidate, initialSnapsh
       </>}>
         {rounds.length > 0 && <div className="rec-filter" data-tour="records-filter">
           <Seg value={filter} onChange={setFilter} label="轮次筛选" options={[{ v: 'all', l: '全部' }, { v: 'issue', l: '需关注' }]} />
+          {mixed && <Seg value={game} onChange={setGame} label="游戏筛选" options={[{ v: 'all', l: '全部' }, { v: 'bdsp', l: '珍钻' }, { v: 'frlg', l: '火叶' }]} />}
           {filter === 'issue' && visibleRounds.length > 0 && <span className="num">{fmtInt(visibleRounds.length)} 轮</span>}
         </div>}
         <div className="rec-list" data-testid="round-list" data-tour="records-rounds">
           {[...groupedRounds].map(([runId, rows]) => (
             <section key={runId}>
-              <h3 className="num" title={`运行 ${runId}`}>{titleOf(rows[0])}<small>{fmtClock(rows[rows.length - 1].startedAt, false)} 起</small></h3>
+              <h3 className="num" title={`运行 ${runId}`}>{titleOf(rows[0])}{rows[0].frlg && <span className="rec-game">{frlgVersion(rows[0].frlg.game)}</span>}<small>{fmtClock(rows[rows.length - 1].startedAt, false)} 起</small></h3>
               <div className="rec-string">
                 {rows.map((r) => {
                   const outcome = outcomeOf(r), selected = current?.runId === r.runId && current.round === r.round, time = fmtClock(r.startedAt, false);
                   return (
-                    <button key={r.round} type="button" className={'rec-round' + (outcome.tone ? ` ${outcome.tone}` : '') + (selected ? ' on' : '')} aria-pressed={selected} title={r.warnings.join('\n') || undefined}
+                    <button key={r.round} type="button" className={'rec-round' + (outcome.tone ? ` ${outcome.tone}` : '') + (selected ? ' on' : '')} aria-pressed={selected} title={(r.frlg?.detail ?? r.warnings.join('\n')) || undefined}
                       aria-label={`第 ${r.round} 轮，${outcome.l}，${time}`} onClick={() => setPicked({ runId: r.runId, round: r.round })} onKeyDown={stepRow}>
                       <i className="num" data-long={r.round > 99 || undefined}>{r.round}</i><span className="ellipsis">{outcome.l}</span>
-                      <small className="num">{r.kind !== 'tid' && r.actualDelay !== undefined ? `实测 ${r.actualDelay}` : ''}</small><time className="num">{time}</time>
+                      <small className="num">{r.frlg?.retries ? `重开 ${r.frlg.retries} 次` : r.kind !== 'tid' && r.actualDelay !== undefined ? `实测 ${r.actualDelay}` : ''}</small><time className="num">{time}</time>
                     </button>
                   );
                 })}
@@ -228,6 +240,44 @@ function RoundSteps({ round, phase, live }: { round: RoundSummary; /** 停机报
   );
 }
 
+/** 列表里的版本名，认不出的键照写原文。 */
+const frlgVersion = (game: string) => { const parts = frlgGameParts(game); return parts ? FRLG_VERSION_LABELS[parts.version] : game; };
+/** 火红叶绿一轮的概要。它没有 Delay、Adv 与 64 位 Seed，步骤也不同，不套用珍钻的版式。 */
+function FrlgSummary({ round, frlg }: { round: RoundSummary; frlg: FrlgRound }) {
+  // 地点译名随火叶选项给出，没有连上或读不到时写英文原名。
+  const [places, setPlaces] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!frlg.location) return;
+    let current = true;
+    api().request('frlg.options', {}).then((options) => { if (current) setPlaces(options.locationZh); }).catch(() => {});
+    return () => { current = false; };
+  }, [frlg.location]);
+  const place = frlg.location ? `${places[frlg.location] ?? frlg.location}${WILD_LABEL[frlg.category] ?? frlg.category}` : STATIC_LABEL[frlg.category] ?? frlg.category;
+  const facts: [string, ReactNode][] = [
+    ['游戏', frlgGameLabel(frlg.game)],
+    ['目标', place],
+    ['声音判闪', frlg.sound ? SOUND_TEXT[frlg.sound] : '无结论'],
+    ['时差判闪', frlg.lag ? LAG_TEXT[frlg.lag] : '未进行'],
+    ...(frlg.retries ? [['作废重开', `${fmtInt(frlg.retries)} 次${frlg.retryReason ? `，最近一次：${frlg.retryReason}` : ''}`] as [string, ReactNode]] : []),
+    ['结果文件', frlg.resultFile ? <span title="只保留最近几轮，较早的可能已被清理">{frlg.resultFile}</span> : '未写入'],
+  ];
+  return <>
+    <dl className="rec-nums num" data-tour="record-numbers">
+      <div><dt>目标 Seed</dt><dd>{frlg.targetSeed}</dd></div>
+      <div><dt>目标帧数</dt><dd>{fmtInt(frlg.targetAdvances)}</dd></div>
+      <div><dt>反查 Seed</dt><dd>{frlg.seed ?? '—'}</dd></div>
+      <div><dt>反查帧数</dt><dd>{fmtInt(frlg.advances)}</dd></div>
+      <div><dt>候选</dt><dd>{fmtInt(round.candidateCount)}<small>只</small></dd></div>
+      <div className="took"><dt>历时</dt><dd><Took since={round.startedAt} until={round.endedAt} /></dd></div>
+    </dl>
+    <section className="rec-report" data-testid="record-frlg">
+      <h2>{outcomeOf(round).l}</h2>
+      <p>{frlg.detail}</p>
+      <dl>{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    </section>
+  </>;
+}
+
 /** 实测与本轮所用 delay 的差距。 */
 const drift = (used: number, seen: number) => (seen === used ? '恰合' : `${seen > used ? '迟' : '早'} ${fmtInt(Math.abs(seen - used))} 帧`);
 
@@ -268,7 +318,9 @@ function RoundDetails({ round, taskStatus, taskPhase, activeSummary, activeSnaps
   const table = useRef<HTMLTableElement>(null);
   const resultKey = JSON.stringify([snapshotId, query.trim(), page]);
   const visibleRows = loadedKey === resultKey ? results.rows : [];
-  const view = round.kind === 'tid' ? 'sum' : asked;
+  // 自动 TID 与火红叶绿没有候选快照，火红叶绿的候选在结果文件里。
+  const plain = round.kind === 'tid' || round.kind === 'frlg';
+  const view = plain ? 'sum' : asked;
   // 尚未点选时先看锁定目标，它不在这一页就看第一只。页首写的、表里亮着的、复制与导出的始终是同一只。
   const shown = visibleRows.find((row) => recordRowKey(row, snapshotId) === selection) ?? visibleRows.find((row) => row.tags?.includes('locked')) ?? visibleRows[0];
   const shownKey = shown && recordRowKey(shown, snapshotId);
@@ -281,13 +333,13 @@ function RoundDetails({ round, taskStatus, taskPhase, activeSummary, activeSnaps
   const selectedScope = snapshotId ? { ...snapshotScope, rowId: shownKey } : { ...key, candidateId: shownKey };
 
   useEffect(() => {
-    if (round.kind === 'tid') return;
+    if (plain) return;
     let current = true;
     api().request('records.snapshots', { runId, round: roundNumber }).then((items) => {
       if (current) setSnapshots(items);
     }).catch((err: unknown) => { if (current) setError(errorText(err)); });
     return () => { current = false; };
-  }, [runId, roundNumber, round.kind, round.snapshotId, snapshotRevision, taskStatus]);
+  }, [runId, roundNumber, plain, round.snapshotId, snapshotRevision, taskStatus]);
 
   useEffect(() => {
     if (!snapshotId) return;
@@ -309,7 +361,7 @@ function RoundDetails({ round, taskStatus, taskPhase, activeSummary, activeSnaps
   }, [runId, roundNumber, activeRevision, taskStatus]);
 
   useEffect(() => {
-    if (!locate || round.kind === 'tid') return;
+    if (!locate || plain) return;
     let current = true;
     api().request('records.candidates', { runId, round: roundNumber, offset: 0, limit: 1, ...(snapshotId ? { snapshotId, rowId: locate } : { candidateId: locate }) }).then(({ foundIndex, rows }) => {
       if (!current) return;
@@ -326,10 +378,10 @@ function RoundDetails({ round, taskStatus, taskPhase, activeSummary, activeSnaps
       setLocate(undefined);
     }).catch((err: unknown) => { if (current) { setError(errorText(err)); setLocate(undefined); } });
     return () => { current = false; };
-  }, [runId, roundNumber, locate, round.kind, snapshotId]);
+  }, [runId, roundNumber, locate, plain, snapshotId]);
 
   useEffect(() => {
-    if (round.kind === 'tid' || locate) return;
+    if (plain || locate) return;
     let current = true;
     setLoading(true);
     api().request('records.candidates', { runId, round: roundNumber, offset: page * PER_PAGE, limit: PER_PAGE, snapshotId, q: query.trim() || undefined }).then((result) => {
@@ -344,7 +396,7 @@ function RoundDetails({ round, taskStatus, taskPhase, activeSummary, activeSnaps
       setLoading(false);
     }).catch((err: unknown) => { if (current) { setError(errorText(err)); setLoading(false); } });
     return () => { current = false; };
-  }, [runId, roundNumber, query, page, resultKey, locate, activeRevision, round.candidateCount, round.outcome, round.kind, snapshotId, snapshot, snapshotRevision]);
+  }, [runId, roundNumber, query, page, resultKey, locate, activeRevision, round.candidateCount, round.outcome, plain, snapshotId, snapshot, snapshotRevision]);
 
   useEffect(() => {
     if (!scrollTarget || loadedKey !== resultKey || !table.current) return;
@@ -366,7 +418,7 @@ function RoundDetails({ round, taskStatus, taskPhase, activeSummary, activeSnaps
   const isTid = round.kind === 'tid';
   // 提醒多半也写进了经过，那里带有时刻，只补上经过里没有的几条。
   const warnings = timeline ? round.warnings.filter((text) => !timeline.some((item) => item.text === text)) : [];
-  const tabs = !isTid && <ViewTabs value={view} onChange={setView} label="查看本轮的" options={[{ v: 'sum', l: '概要' }, { v: 'cands', l: '候选' }]} />;
+  const tabs = !plain && <ViewTabs value={view} onChange={setView} label="查看本轮的" options={[{ v: 'sum', l: '概要' }, { v: 'cands', l: '候选' }]} />;
   const tile = !!round.frozen.species && <div className="dk-tile"><Mark /><TargetTile className="hs-tile" id={round.frozen.species} shiny={view === 'cands' ? !!one && one.shiny !== 'none' : round.outcome === 'shiny'} /></div>;
   const tags = (row?: Candidate) => {
     if (!row?.tags?.length) return undefined;
@@ -378,7 +430,8 @@ function RoundDetails({ round, taskStatus, taskPhase, activeSummary, activeSnaps
   return (
     <Desk className="rec" testId="records" tile={tile} tabs={tabs || undefined}
       title={<span data-testid="record-round" title={`运行 ${runId}`}>第 {roundNumber} 轮</span>}
-      acts={<button className="btn" onClick={() => openLog(key)} data-testid="record-log" data-tour="record-log"><I.log s={14} />本轮日志</button>}
+      // 火红叶绿的日志不带轮次，按轮次筛选会一条都没有，打开全部日志。
+      acts={<button className="btn" onClick={() => openLog(round.kind === 'frlg' ? undefined : key)} data-testid="record-log" data-tour="record-log"><I.log s={14} />{round.kind === 'frlg' ? '运行日志' : '本轮日志'}</button>}
       one={view !== 'cands' ? undefined : one ? <Specimen row={one} note={tags(one)} testId="record-one" tour="record-one" acts={<>
         <button className="btn ghost icon" disabled={busy || !shown} onClick={() => transfer('copy', selectedScope)} aria-label="复制所选" title="复制此行"><I.copy s={15} /></button>
         <button className="btn ghost icon" disabled={busy || !shown} onClick={() => transfer('export', selectedScope)} aria-label="导出所选" title="导出此行"><I.download s={15} /></button>
@@ -387,6 +440,7 @@ function RoundDetails({ round, taskStatus, taskPhase, activeSummary, activeSnaps
       {error && <div className="callout warn" role="alert">{error}</div>}
       {view === 'sum' ? (
         <div className="rec-body" data-tour="record-summary">
+          {round.frlg ? <FrlgSummary round={round} frlg={round.frlg} /> : <>
           <RoundSteps round={round} phase={report?.phase ?? (active && round.outcome === 'running' ? taskPhase : undefined)} live={active && round.outcome === 'running'} />
           <dl className="rec-nums num" data-tour="record-numbers">
             <div><dt>目标 Adv</dt><dd>{fmtInt(round.lockedAdv)}</dd></div>
@@ -399,6 +453,7 @@ function RoundDetails({ round, taskStatus, taskPhase, activeSummary, activeSnaps
             <div><dt>Seed0</dt><dd><Seed v={round.seed0} label="Seed0" /></dd></div>
             <div><dt>Seed1</dt><dd><Seed v={round.seed1} label="Seed1" /></dd></div>
           </dl>
+          </>}
           {/* SPEC-24: 轮次没有停机报告时也要提醒玩家核对训练家卡片。 */}
           {isTid && round.outcome === 'named' && !report && <div className="callout">取名脚本已执行完毕，请于游戏内核对训练家卡片上的号码。</div>}
           {warnings.length > 0 && <div className="callout warn"><I.warn s={14} />{warnings.join('；')}</div>}

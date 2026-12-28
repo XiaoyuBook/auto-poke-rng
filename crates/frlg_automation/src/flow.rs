@@ -18,7 +18,7 @@ use std::time::Duration;
 mod port;
 mod routes;
 mod steps;
-pub use port::{Battle, Event, Frame, Header, Key, Listening, Port, Startup};
+pub use port::{Battle, Event, Frame, Header, Key, Lag, Listening, Port, Startup};
 pub use routes::{Encounter, Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
 use steps::{Fight, Page, Standing};
 

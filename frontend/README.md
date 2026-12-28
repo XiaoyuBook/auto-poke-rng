@@ -138,7 +138,7 @@ if (stage.errors.length) throw new Error(stage.errors.join('\n'));
 | ID 表 | `idt-seed`、`idt-range`、`idt-targets`、`idt-generate`、`idt-rows` |
 | 测种与校正 | `capture-beads`、`capture-config`、`capture-score`、`capture-go`、`capture-result`；校正时 `capture-known`、`capture-npc`；`capture-recent` 最近 Seed |
 | 个体值计算 | `iv-species`、`iv-levels`、`iv-abacus`、`iv-nature`、`iv-characteristic`、`iv-hidden-power`、`iv-calculate` |
-| 轮次记录 | `records-filter`、`records-rounds`、`records-export`、`record-summary`、`record-steps`、`record-numbers`、`record-seed`、`record-report`、`record-timeline`、`record-log`；候选 `record-one`、`record-rows` |
+| 轮次记录 | `records-filter`、`records-rounds`、`records-export`、`record-summary`、`record-steps`、`record-numbers`、`record-seed`、`record-report`、`record-frlg`、`record-timeline`、`record-log`；候选 `record-one`、`record-rows` |
 | 脚本 | `script-name`、`script-edit`、`script-code`、`script-go` |
 | OCR 区域 | `canvas`、`ocr-now`、`ocr-regions`、`ocr-go`；判闪一组另有 `ocr-calibration`、`ocr-starter` |
 | 搜图标签 | `canvas`、`label-list`、`label-name`、`label-method`、`label-template`、`label-text`、`label-test`、`label-save`、`label-new`、`label-use` |

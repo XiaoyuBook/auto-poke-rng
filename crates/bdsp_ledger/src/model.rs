@@ -13,7 +13,9 @@ macro_rules! wire_enum {
 }
 
 wire_enum!(/// 运行任务类别。
-    TaskKind { Hunt, Starter, Tid }
+    TaskKind { Hunt, Starter, Tid,
+        /// 火红叶绿原生流程。只用于轮次记录，不经珍钻的工作流启动。
+        Frlg }
 );
 wire_enum!(/// 工作流当前阶段。报告中的此字段表示终止发生的位置。
     Phase { Idle, SeedScript, Capture, Search, Advance, Transition, Correction, Reseed,
@@ -21,7 +23,15 @@ wire_enum!(/// 工作流当前阶段。报告中的此字段表示终止发生�
 );
 wire_enum!(/// 轮次结果。`Running` 仅用于未结束的轮次。
     RoundOutcome { Running, NotShiny, Shiny, NoCandidate, Missed, Unknown, Stopped, ReverseGuard,
-        Named, StarterMissed, CaptureExhausted, MissedTrigger, UserStopped, DeviceLost, ScriptError }
+        Named, StarterMissed, CaptureExhausted, MissedTrigger, UserStopped, DeviceLost, ScriptError,
+        /// 火红叶绿流程报错停机，原因见 [`FrlgRound::detail`]。
+        Failed }
+);
+wire_enum!(/// 火红叶绿本轮战斗的声音判闪结论。`Unclear` 不能当作没有出闪。
+    FrlgSound { Heard, NotHeard, Unclear }
+);
+wire_enum!(/// 火红叶绿本轮战斗的时差判闪结论。`Unused` 为声音已听清而不用，`Unreliable` 为出场键推迟后看不准。
+    FrlgLag { Shiny, Clear, Unused, Unreliable }
 );
 wire_enum!(/// 机器可读的停机原因，与面向用户的说明分离。
     StopCode { User, Completed, ShinyFound, ReverseGuard, SameSeedNoCandidate, StarterUnknown,
@@ -202,6 +212,45 @@ pub struct TimelineItem {
     pub data: BTreeMap<String, TimelineValue>,
 }
 
+/// 火红叶绿一轮的内容。读数、分数和全部候选在本轮结果文件里，这里只引用它。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FrlgRound {
+    /// 游戏键，含版本、语言与机型，如 `fr_nx2`。
+    pub game: String,
+    /// 目标类别，如 `Grass`、`Gift`。
+    pub category: String,
+    /// 目标地点。没有地点的目标缺省。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+    /// 目标 Seed，4 位大写十六进制。
+    pub target_seed: String,
+    /// 目标消耗帧数。
+    pub target_advances: u64,
+    /// 本轮作废重开的次数。作废的一轮沿用同一轮号，只记这一条。
+    pub retries: u32,
+    /// 最近一次作废的说明。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_reason: Option<String>,
+    /// 结论的说明：重开的依据，或停机原因。
+    pub detail: String,
+    /// 反查定出的 Seed，4 位大写十六进制。候选指向多个 Seed 或没有反查时缺省。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seed: Option<String>,
+    /// 反查定出的消耗帧数。没有定出唯一个体时缺省。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub advances: Option<u64>,
+    /// 声音判闪的结论。没有战斗、没有选声音来源或还没有结论时缺省。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sound: Option<FrlgSound>,
+    /// 时差判闪的结论。没有战斗或没有走到这一步时缺省。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lag: Option<FrlgLag>,
+    /// 本轮结果文件，相对火红叶绿数据目录，以 `/` 分隔。没有写结果时缺省。文件只保留最近几份，可能已被清理。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result_file: Option<String>,
+}
+
 /// 轮次摘要。运行中及结束后的查询使用同一个结构。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -241,6 +290,9 @@ pub struct RoundSummary {
     pub actual_delay: Option<i64>,
     /// 同轮重新搜索次数。
     pub research_count: u32,
+    /// 火红叶绿一轮的内容。珍钻各任务和没有此字段的旧记录均缺省。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frlg: Option<FrlgRound>,
 }
 
 /// 一次增量测量，不修改冻结参数。缺省字段沿用已有值。

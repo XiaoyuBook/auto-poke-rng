@@ -374,6 +374,7 @@ impl CoreGateway {
         let host_stop = || self.host.stop_requested(run.permit.run_number());
         let mut pad = LeaseGamepadSink::new(lease);
         let mut gate = RunGate::new(&cancel, &guard).with_host_stop(&host_stop);
+        gate.rounds = Some(job.rounds(self, run.permit.run_id()));
         // 线程异常也必须归中并清除登记，否则之后的任务全部被挡住。
         let result = catch_unwind(AssertUnwindSafe(|| {
             job.run(

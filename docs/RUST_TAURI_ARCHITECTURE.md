@@ -173,7 +173,7 @@ flowchart TD
 | **11b** | `run_kit` | L2 通用运行件 | **跨游戏通用** | [动作时钟、可取消等待、帧游标、脚本的手柄与视觉标签适配，以及编辑器与自动任务共用的脚本执行循环](../crates/run_kit/README.md) |
 | **12** | `bdsp_actions` | L2 单步业务动作 | BDSP 专属 | 按入口采集眨眼并保活、双页面板 OCR、两阶段对话计时、双帧确认放大自愈、实时探针 |
 | **13** | `bdsp_automation` | L3 自动化工作流 | BDSP 专属 | `HuntRunner`（`Custom` 与 `bdsp-starter` 双线程时钟配方、两级参数冻结、`reverseGuard` 唯一闪保护）与 `TidRunner` |
-| **14** | `bdsp_ledger` | L3 同源事实账本 | BDSP 专属 | 纯内存会话级实时进度/历史轮次、`StopReport` 结构化对比证据与现场锁帧快照的唯一事实源 |
+| **14** | `bdsp_ledger` | L3 同源事实账本 | 珍钻与火叶共用 | 纯内存会话级实时进度/历史轮次、`StopReport` 结构化对比证据与现场锁帧快照的唯一事实源 |
 | **15** | `notifier` | L3 旁路异步通知 | **跨游戏通用** | 接收终态通知事件，QQ 官方机器人 WSS 绑定与 HTTPS 带图推送，系统 Toast 与凭据加解密经窄 Trait 由宿主注入 |
 | **16** | `bdsp_core_gateway` | L4 无状态门面 | BDSP 专属 | 聚合各模块水位线 `State Slices`、各游戏自动运行共用的登记、按编号停止与[终态事件](../crates/bdsp_core_gateway/src/runs.rs)（账本终态也转成它再交 `notifier`）、`specta` 自动生成前端 TS 契约 |
 | **17** | `frlg_rng` | L0 纯数学计算 | 火红叶绿专属 | 第三世代 LCRNG、Switch 移植版初始 Seed 表与自动方案搜索（对齐原版 frlg-auto-rng 的请求与输出结构），无 IO |
@@ -384,12 +384,13 @@ flowchart TD
 
 ---
 
-### 4.14 `bdsp_ledger`（BDSP 纯内存会话级同源运行账本 — BDSP 专属）
+### 4.14 `bdsp_ledger`（纯内存会话级同源运行账本）
 
 - 彻底根治旧版 4 处状态分裂：当前活跃运行的实时轮次/阶段/时间轴/最近反查面板，与历史记录页展示的每轮 Seed、生效筛选条件与 Delay、实测命中帧及最终 `StopReport`（含停机原因码、结构化期望/实测对比表 `evidence[].compare`、命中或触发 `reverseGuard` 时的**现场定格画面内存快照**，以及 `ControllerNeutral` 归中操作回执），**100% 出自同一个 `RunLedger` 单一事实源**；
 - **纯内存会话级生命周期**：继承 `pyside6` `history_archive.py` 的纯内存存储与 `epoch` 非阻塞快照机制——进程存活期间供窗口重开与历史面板毫秒级查阅，查看或清空历史绝不阻塞自动任务；关闭软件后历史运行轮次自动释放，零本地数据库迁移负担（跨重启持久化仅限 `bdsp_config_store` 的 `DelaySample` 校准样本库与 `LogHub` 日志文件）；
 - `SPEC-19` 的反查结果追加到当前搜索快照，不替换同 Adv 的锁定行。`Candidate.id` 区分轮次与来源，`CandidateRef` 使用快照和行号。网关分页、复制和导出都从当前轮账本读取已追加证据的表，先前快照继续使用搜索发布时冻结的表。原搜索的候选数、可达数不因反查增长。
 - 业务请求在宿主和 `CoreGateway::request` 两处检查顶层对象，直连网关保留空值代表无参数的旧约定。`records.clear` 在反序列化前拒绝未知范围键和显式空字段，防止错误请求变为整会话操作。清空历史按 `runId + round` 删除已结束轮次和对应的 TID 行表。清理结果和最近启动的运行编号在同一次账本提交中读取。重连快照与页面均按实删轮次裁剪行表和时间轴，迟到的更新不能把已删轮次加入历史。活跃轮与按 `tableId` 查询的手动表继续可用。删除后，对旧轮的查询、复制、新导出都返回 0 行。已进入 `saving` 的导出用持有的数据完成原子写入。[跨轮清理与导出回归](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/c2f8a8faed46a3b3faf2b60ba91b19dbf9f46d2e/desktop/tests/tid-service.test.cjs#L235)
+- 火红叶绿每轮结束时用 `record_round` 补写一条已结束的轮次，不占活跃轮、不发账本终态，写不进去只记日志。
 - 在运行进入终态时向外发出标准化的终态事件（含现场锁帧 PNG 快照引用），使得 `bdsp_automation` 无需直接依赖通知模块。
 
 ---

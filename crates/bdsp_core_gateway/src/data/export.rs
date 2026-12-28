@@ -89,7 +89,7 @@ const STATIC_HEADERS: [&str; 23] = [
     "SID",
     "Query PID",
 ];
-const RECORD_HEADERS: [&str; 55] = [
+const RECORD_HEADERS: [&str; 56] = [
     "runId",
     "round",
     "kind",
@@ -145,6 +145,7 @@ const RECORD_HEADERS: [&str; 55] = [
     "shinyGuardTriggered",
     "controllerNeutral",
     "candidateRefs",
+    "frlg",
 ];
 
 impl CoreGateway {

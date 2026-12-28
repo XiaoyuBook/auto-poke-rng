@@ -39,6 +39,20 @@ pub struct RoundSnapshot {
 }
 
 impl RoundSnapshot {
+    fn new(summary: RoundSummary, phase: Phase) -> Self {
+        Self {
+            summary: Arc::new(summary),
+            phase,
+            progress: None,
+            reverse: None,
+            candidates: None,
+            tid_rows: None,
+            frame: None,
+            stop_report: None,
+            timeline: Vector::new(),
+        }
+    }
+
     /// 按发布先后迭代本轮时间轴。条目不依赖当前账本是否仍保留该轮。
     pub fn timeline(&self) -> impl ExactSizeIterator<Item = &Arc<TimelineItem>> + '_ {
         self.timeline.iter()
@@ -63,6 +77,13 @@ struct RunMark {
     round: u32,
     kind: TaskKind,
     terminated: bool,
+}
+
+impl RunMark {
+    /// 同一运行的下一条记录：运行未终止、轮号递增且类别不变。
+    fn follows(&self, key: &RoundKey, kind: TaskKind) -> bool {
+        !self.terminated && key.round > self.round && kind == self.kind
+    }
 }
 
 type History = OrdMap<RoundKey, Arc<RoundSnapshot>>;
@@ -144,6 +165,8 @@ pub enum LedgerError {
     InactiveRound,
     /// 使用了 `Running` 作为已结束轮次的结果。
     RunningOutcome,
+    /// 写锁因先前的异常不可用。只由 [`RunLedger::record_round`] 返回。
+    Unavailable,
 }
 
 impl fmt::Display for LedgerError {
@@ -153,6 +176,7 @@ impl fmt::Display for LedgerError {
             Self::InvalidRoundSequence => "运行轮次顺序或类别无效",
             Self::InactiveRound => "该轮次已不再活跃",
             Self::RunningOutcome => "轮次结束时须提供终态结果",
+            Self::Unavailable => "轮次账本不可用",
         })
     }
 }
@@ -226,7 +250,7 @@ impl RunLedger {
             if next
                 .marks
                 .get(&key.run_id)
-                .is_some_and(|mark| mark.terminated || key.round <= mark.round || kind != mark.kind)
+                .is_some_and(|mark| !mark.follows(&key, kind))
             {
                 return Err(LedgerError::InvalidRoundSequence);
             }
@@ -239,8 +263,8 @@ impl RunLedger {
                     terminated: false,
                 },
             );
-            next.active = Some(Arc::new(RoundSnapshot {
-                summary: Arc::new(RoundSummary {
+            next.active = Some(Arc::new(RoundSnapshot::new(
+                RoundSummary {
                     key,
                     started_at,
                     ended_at: None,
@@ -255,16 +279,10 @@ impl RunLedger {
                     warnings: Vec::new(),
                     actual_delay: None,
                     research_count: 0,
-                }),
+                    frlg: None,
+                },
                 phase,
-                progress: None,
-                reverse: None,
-                candidates: None,
-                tid_rows: None,
-                frame: None,
-                stop_report: None,
-                timeline: Vector::new(),
-            }));
+            )));
             Ok(())
         })
     }
@@ -404,6 +422,40 @@ impl RunLedger {
                 .summary
                 .clone())
         })
+    }
+
+    /// 一次写入一条已经结束的轮次，供不经账本登记活跃轮的火红叶绿流程使用。
+    ///
+    /// 不占用活跃轮，不发布运行终态，也不改变最近启动的运行编号：这三项只属于珍钻任务，运行页、
+    /// 通知和清理事件据此认定当前任务。轮号规则与 [`start_round`](Self::start_round) 相同，清理过的轮号不复用。
+    /// 失败时账本不变。任何情况都不会 panic，调用方在手柄流程中，记录失败只能写日志。
+    pub fn record_round(&self, summary: RoundSummary) -> Result<(), LedgerError> {
+        if summary.outcome == RoundOutcome::Running || summary.ended_at.is_none() {
+            return Err(LedgerError::RunningOutcome);
+        }
+        let _writer = self.writers.lock().map_err(|_| LedgerError::Unavailable)?;
+        let mut next = (*self.version.load_full()).clone();
+        let key = summary.key.clone();
+        if next
+            .marks
+            .get(&key.run_id)
+            .is_some_and(|mark| !mark.follows(&key, summary.kind))
+        {
+            return Err(LedgerError::InvalidRoundSequence);
+        }
+        next.next_epoch();
+        next.marks.insert(
+            key.run_id.clone(),
+            RunMark {
+                round: key.round,
+                kind: summary.kind,
+                terminated: false,
+            },
+        );
+        Arc::make_mut(&mut next.history)
+            .insert(key, Arc::new(RoundSnapshot::new(summary, Phase::Idle)));
+        self.version.store(Arc::new(next));
+        Ok(())
     }
 
     /// 原子提交最终轮、停机报告和已保存的 PNG，随后按序发布一条运行终态。
@@ -767,4 +819,25 @@ fn tid_selection(
             row.arrival_at.map_or_else(String::new, |ms| ms.to_string()),
         ]
     }))
+}
+
+// Issue #108：火叶在手柄流程里写记录。写锁已中毒时也只能得到错误，不能 panic 而中断流程。
+#[test]
+fn recording_with_a_poisoned_lock_reports_instead_of_panicking() {
+    let ledger = RunLedger::new();
+    let summary = serde_json::from_value(serde_json::json!({
+        "runId":"1", "round":1, "startedAt":1, "endedAt":2, "kind":"frlg", "outcome":"stopped",
+        "frozen":{"delay":0,"strategy":"fixed","species":42,"scriptWaitFrames":0},
+        "candidateCount":0, "warnings":[], "researchCount":0,
+    }))
+    .unwrap();
+    std::thread::scope(|scope| {
+        let broken = scope.spawn(|| {
+            let _writer = ledger.writers.lock().unwrap();
+            panic!("持锁时出错");
+        });
+        assert!(broken.join().is_err());
+    });
+    assert_eq!(ledger.record_round(summary), Err(LedgerError::Unavailable));
+    assert_eq!(ledger.snapshot().epoch(), 0);
 }

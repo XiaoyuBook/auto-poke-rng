@@ -11,7 +11,7 @@ interface Backend {
 
 [`src/App.tsx`](./src/App.tsx) 在 Tauri v2 中通过 `window.__TAURI_INTERNALS__` 发送命令，并通过 Tauri 事件接口订阅更新。Vite 开发服务器在普通浏览器中加载样例后端。`hello { sample: false }` 隐藏样例徽章和场景菜单，`hello.runtimeError` 可报告运行时启动失败。验收脚本的 `window.__backend` 和 `window.__store` 只在浏览器样例中提供。构建与验收命令见 [前端说明](./README.md#启动)。
 
-桌面入口支持离线定点查询、个体值计算、视频和伊机控、脚本、手动测种与校正、Seed 配置、OCR、自动定点、御三家、自动 TID 与轮次记录。离线数值查询无需连接设备。自动流程启动前会检查与起点和任务相关的视频、伊机控、脚本和 OCR 区域。定点配置与定点查询使用当前玩家存档的版本（`BD`/`SP`）与 16 位 TID/SID，配置缺档案时取 `BD / 12345 / 54321`。自动 TID 在取名后由玩家核对结果。
+桌面入口支持离线定点查询、个体值计算、视频和伊机控、脚本、手动测种与校正、Seed 配置、OCR、自动定点、御三家、自动 TID 与轮次记录（火红叶绿的运行也写入）。离线数值查询无需连接设备。自动流程启动前会检查与起点和任务相关的视频、伊机控、脚本和 OCR 区域。定点配置与定点查询使用当前玩家存档的版本（`BD`/`SP`）与 16 位 TID/SID，配置缺档案时取 `BD / 12345 / 54321`。自动 TID 在取名后由玩家核对结果。
 
 - 桌面将条件组应用于原生定点行，保留命中的所有组。自动定点最多展示 20 万条，展示外的候选仍参与锁定。`search.snapshot` 的 `rawCount` 为完整窗口命中的原始行数，`reachableCount` 为发布前按最新时钟、已错过帧及换队首能力筛选后的可达数。启用同步时按来源、PID 和 EC 去重。同批顺延更新行状态与锁定，沿用原 `snapshotId`。每轮冻结 delay，唯一反查匹配为星闪或方闪时结束整个任务。反查保护保留当前游戏画面，并将该候选附在停机记录上。
 - 自动 TID 使用原生 64 次眨眼测种，按六位 Display TID 匹配最早的 Adv。取名在 `targetAdv − delay` 触发，错过后记录原因并执行所选循环策略。搜索范围最高 1,000,000,000 帧。取名后结果为 `done`，保留现场供玩家人工核对（SPEC-22、SPEC-24）。
@@ -123,7 +123,7 @@ Adv 轴按开始等待、触发、目标三处读数定位。若两段都非空�
 - `round.started.summary.frozen.target`（`RoundFrozen.target`）：本轮开始时冻结的目标。运行中修改条件只影响下一轮。
 - TID 目标池仍是多个 Display TID，不受影响。
 - `hunt.preflight` 与 `tid.preflight` 各项在 `status: "missing"` 时直接显示 `detail`，没有详情时显示 `why`，例如眼睛模板与识别区两边的像素数。`ok` 项不显示备用的失败原因。
-- 请求顶层为对象。`records.clear` 只接受 `{}`、`{ runId }`、`{ runId, round }`。未知键、显式 `null` 字段、缺运行编号的单轮请求均拒绝，不产生清理事件。轮次记录页使用 `records.clear {}` 清理会话内所有已结束的轮次。`records.cleared` 以 `runId` 和 `throughRound` 标明当前运行已删除到哪一轮，精确清理事件只携带 `runId` 和 `round`。收到事件时按删除范围裁剪历史、时间轴和自动 TID 行表，停机前后都保留取名结果和报告。
+- 请求顶层为对象。`records.clear` 只接受 `{}`、`{ runId }`、`{ runId, round }`。未知键、显式 `null` 字段、缺运行编号的单轮请求均拒绝，不产生清理事件。轮次记录页使用 `records.clear {}` 清理会话内所有已结束的轮次。`records.cleared` 以 `runId` 和 `throughRound` 标明当前运行已删除到哪一轮，精确清理事件只携带 `runId` 和 `round`。收到事件时按删除范围裁剪历史、时间轴和自动 TID 行表，停机前后都保留取名结果和报告。三种范围对火红叶绿的记录同样有效。只清掉火叶记录时，事件里的 `runId` 不是当前珍钻任务的编号，运行页不受影响。
 - `tid.table.generate` 省略 `measuredAt` 时仅返回锚点起的相对 `elapsedMs`。只有提供实测时间（毫秒）才填 `arrivalAt`，显式 0 有效。CSV 与筛选分页遵循相同规则。
 - `tid.rows` 的 `offset` 是表内行偏移。含第 0 帧不超过 200 万行时保留全表。超过时只保留首块 8192 行和块外锁定行，`matches` 只列出表内命中，未锁定前仍按升序查到含末帧的上限。读取运行目标时按 `runId`、`round` 和 `lockedAdv` 核对行，偏移不等于 Adv 时用 `targetAdv` 查 `foundIndex` 再补读。缺行时隐藏号码。
 - Seed 配置、`advanced`、源像素矩形、搜图标签、独立定点查询及其档案、筛选组与预设项均为具名对象。`mode`、`kind` 及筛选枚举按接口值提交，不能用带同名键的对象代替。错误形状返回 `INVALID_PAYLOAD`。磁盘中的 Project_Xs `view` 和 `crop` 继续按原数组读取。
@@ -213,6 +213,11 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 - **准备期**：请求受理到交给工作线程之间，`app.activity` 有一项 `{ kind: 'script', stage: 'preparing', label: '火红叶绿准备中', cancellable: true }`，控制器显示被编辑器占用。受理即预留手柄：伊机控未连接时直接拒绝，准备期间虚拟手柄不能启用。前端在这段时间和本窗口刚发出 `frlg.run` 时锁住游戏切换。`scripts.stop`、`task.stop { runId }`、Esc、伊机控断开或换代、关窗排空都会取消本次运行，不写串口。Esc 绑定运行编号，上一轮迟到的 Esc 不影响新一轮。
 - **运行态**：沿用 `script.state` 显示、`scripts.stop` 停止，不发布 `run.*` 事件，也不能暂停：`canPause` 为 `false`，`scripts.pause` 返回 `NOT_PAUSABLE`。视频须为当前代的 1920×1080 画面，断开、换源或改分辨率时停止；初始化与校准异常以 `status: 'error'` 收尾。停止后 `app.activity` 的 `stage` 为 `saving`，手柄归中、运行槽和预留都释放后才发布 `idle` 或 `error`，此时可以立即再次启动。
 - **通知**：成功、失败和手动停止各产生一次终态，与珍钻任务共用系统通知和 QQ 设置，手动停止默认不推送。说明取流程的最后结论或失败原因。准备期被拒绝或取消时只由 `frlg.run` 返回错误，不产生终态。
+- **轮次记录**：每轮结束时写一条，与珍钻共用 `records.*`，同样只存在本次会话里。`RoundSummary.kind` 为 `frlg`，内容在 `frlg`：游戏键、目标、作废重开次数 `retries` 与最近一次原因 `retryReason`、结论说明 `detail`、反查定出的 `seed` 与 `advances`、声音 `sound`、时差 `lag`、结果文件 `resultFile`。其他任务和旧记录没有 `frlg` 字段。
+  - `runId` 与 `frlg.run` 返回的相同，`round` 沿用流程的轮次编号。`outcome` 为 `shiny`（遇闪停机，之后的停止或故障不改写它）、`notShiny`（已排除闪光并重开）、`stopped`（流程自行结束）、`userStopped` 或 `failed`（报错停机）。作废的一轮以同一编号重来，只有一条。首轮检查或测量时停下的记作第 0 轮，进入第 1 轮后第 0 轮不单独记录。两轮之间停下时，原因归刚结束的一轮。
+  - 多解时不挑一个候选，`seed`、`advances` 缺省，`candidateCount` 是候选只数。候选都指向同一个 Seed 时只给 `seed`。声音没有结论、没有战斗或没走到时差这一步时，`sound`、`lag` 缺省，不能当作没有出闪。`resultFile` 相对 `frlg` 数据目录，文件只保留最近几份，可能已被清理。
+  - 没有 Delay、Adv、64 位 Seed、候选快照、时间轴和停机报告：`frozen` 只有 `species` 有意义，`records.candidates` 与 `records.snapshots` 返回空。复制和导出时 `frlg` 列是这部分内容的 JSON。
+  - 写好之后发 `records.added { runId, round }`，只提醒已打开的记录页重读，重连后不回放。最后一轮在发布运行终态之前写好。写不进去只在日志里留一条警告，不影响按键、停机与重开。
 - **日志**：原生初始化、校准、反查、停止与视频中断均使用来源 `frlg`（界面显示「火叶」），`logs.query` 的 `sources` 可按来源筛选。
 - 珍钻复刻的存档接口（`saves.*`）与眼睛识别只属于珍钻复刻；火红叶绿在侧栏提供独立存档入口（读写 `frlg/settings.json` 的 `saves`），切换游戏时自动关闭存档弹窗。
 

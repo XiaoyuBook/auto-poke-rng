@@ -314,6 +314,8 @@ export interface PreflightItem {
 
 // ───────────────────────── 运行 ─────────────────────────
 export type TaskKind = 'hunt' | 'starter' | 'tid';
+/** 轮次记录的类别。火红叶绿不走珍钻的任务事件，只在记录里与它们并列。 */
+export type RoundKind = TaskKind | 'frlg';
 export type Phase =
   | 'idle'
   | 'seedScript' // 运行测种脚本
@@ -455,7 +457,8 @@ export type RoundOutcome =
   | 'stopped'
   | 'reverseGuard'
   | 'named'
-  | 'starterMissed' | 'captureExhausted' | 'missedTrigger' | 'userStopped' | 'deviceLost' | 'scriptError';
+  | 'starterMissed' | 'captureExhausted' | 'missedTrigger' | 'userStopped' | 'deviceLost' | 'scriptError'
+  | 'failed' // 火红叶绿流程报错停机，原因见 frlg.detail;
 
 export interface TimelineItem {
   id: number;
@@ -474,7 +477,7 @@ export interface RoundSummary {
   round: number;
   startedAt: number;
   endedAt?: number;
-  kind: TaskKind;
+  kind: RoundKind;
   outcome: RoundOutcome;
   seed0?: string;
   seed1?: string;
@@ -485,6 +488,33 @@ export interface RoundSummary {
   warnings: string[];
   actualDelay?: number;
   researchCount: number; // 同轮重新搜索次数
+  /** 火红叶绿一轮的内容，其他任务和旧记录没有。此时 `frozen` 只有 `species` 有意义。 */
+  frlg?: FrlgRound;
+}
+
+/** 火红叶绿一轮的内容。能力读数、分数和全部候选在结果文件里，这里不重复。 */
+export interface FrlgRound {
+  /** 游戏键，含版本、语言与机型，如 `fr_nx2`。 */
+  game: string;
+  category: string;
+  location?: string;
+  /** 目标 Seed，4 位十六进制。 */
+  targetSeed: string;
+  targetAdvances: number;
+  /** 本轮作废重开的次数。作废的一轮沿用同一轮号，只有这一条记录。 */
+  retries: number;
+  retryReason?: string;
+  /** 为什么重开，或停机原因。 */
+  detail: string;
+  /** 反查定出的 Seed 与帧数，没有定出唯一结果时缺省。 */
+  seed?: string;
+  advances?: number;
+  /** 声音判闪。没有战斗、没有选声音来源或还没有结论时缺省。 */
+  sound?: 'heard' | 'notHeard' | 'unclear';
+  /** 时差判闪。`unused` 为声音已听清而不用，`unreliable` 为出场推迟后看不准。没有走到这一步时缺省。 */
+  lag?: 'shiny' | 'clear' | 'unused' | 'unreliable';
+  /** 相对火红叶绿数据目录的结果文件。只保留最近几份，可能已被清理。 */
+  resultFile?: string;
 }
 
 export interface NamingResult {
@@ -551,6 +581,8 @@ export type BackendEvent =
   /** SPEC-LOOP：批量删除用 throughRound 表示已删除的最大轮号，精确删除只影响 runId 对应的单轮。 */
   | { type: 'records.cleared'; runId?: string; throughRound?: number; round?: never }
   | { type: 'records.cleared'; runId: string; round: number; throughRound?: never }
+  /** 火红叶绿一轮结束，记录已经写好。只提醒记录页重读，重连后不回放。 */
+  | { type: 'records.added'; runId: string; round: number }
   | { type: 'phase'; runId: string; round: number; phase: Phase; label: string; attempt?: number; of?: number }
   | { type: 'progress'; progress: Progress }
   | { type: 'progress.clear'; runId: string }

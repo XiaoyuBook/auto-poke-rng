@@ -590,7 +590,7 @@ impl Port for Virtual {
             Event::Warning(text) => self.world.note(format!("警告 {text}")),
             Event::Search(_) => self.checks_left.set(self.stop_in_search),
             Event::Sound(result) => self.world.note(format!("日志 {}", result.describe())),
-            Event::Seen { .. } | Event::Timing(_) => {}
+            Event::Seen { .. } | Event::Timing(_) | Event::Lag(_) => {}
         }
     }
 }
