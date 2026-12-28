@@ -54,6 +54,25 @@ it.each([false, true])('PAD-01 每次主动开窗后的第一下 Esc 就请求�
   }
 });
 
+// SPEC-LOCK：只看状态的快照只含 Esc。流程反复取放手柄不改变关闭请求的代数，映射键照常交给网页。
+it.each(['main', 'pad'])('只看状态下 %s 窗口的 Esc 只请求关闭浮窗，字母照常输入', label => {
+  const f = fixture(label);
+  const view = capture(5, [27]);
+  f.push(view);
+  f.push({ ...view, revision: 6 });
+  for (const down of [true, false]) {
+    expect(f.key(down, 76, 'KeyL')).toBe(false);
+    expect(f.key(down, 67, 'KeyC')).toBe(false);
+  }
+  expect(f.key(true, 27, 'Escape')).toBe(true);
+  expect(f.key(true, 27, 'Escape', true)).toBe(true);
+  const sent = f.invoke.mock.calls.filter(([, args]) => args && args.command !== 'padKeydown');
+  expect(sent).toEqual([['host_input', { command: 'closePadOnEscape', payload: { generation: 1, epoch: 5 } }]]);
+  // 流程结束回到待机后，Esc 重新交给网页。
+  f.push(capture(7, []));
+  expect(f.key(true, 27, 'Escape')).toBe(false);
+});
+
 it('主窗放行未绑定字母，忽略脚本生成的按键，诊断只报告验收键类别', () => {
   const f = fixture('main'); f.push(capture());
   for (const [vk, code] of [[76, 'KeyL'], [67, 'KeyC']] as const) {
