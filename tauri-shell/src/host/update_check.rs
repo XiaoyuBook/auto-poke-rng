@@ -5,6 +5,7 @@
 
 use std::{
     cmp::Ordering,
+    ops::RangeInclusive,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -14,8 +15,9 @@ use serde_json::Value;
 use tauri::Url;
 use ureq::{Agent, http::header::LOCATION};
 
-/// PySide6 版的最后一个版本。同一发行页还留着它和更早的版本。
-const LAST_PYSIDE6: &str = "3.4.5";
+/// 留给 PySide6 版的号段 `1.0.0`～`3.4.5`，含两端。同一发行页还留着这些发行版。
+/// Tauri 版从 `0.0.1` 起计，不使用这一段号，离开 `0.x` 时从 `4.0.0` 起。
+const PYSIDE6: RangeInclusive<[u64; 4]> = [1, 0, 0, 0]..=[3, 4, 5, 0];
 /// 更新说明最多保留的字符数。
 const NOTES_LIMIT: usize = 4000;
 /// 发行标签的字节数上限。版本号会原样显示在界面上，过长的标签按格式不对处理。
@@ -34,11 +36,11 @@ impl Site {
     /// 查询顺序。GitHub 是发布源头，Gitee 是手动同步的镜像，可能更新较晚。
     const ORDER: [Self; 2] = [Self::GitHub, Self::Gitee];
 
-    /// 读取发行列表的接口地址，与 PySide6 版相同。
+    /// 读取发行列表的接口地址。GitHub 用仓库现名，Gitee 镜像仍是旧名。
     fn api_url(self) -> &'static str {
         match self {
             Self::GitHub => {
-                "https://api.github.com/repos/XiaoyuBook/auto-bdsp-rng/releases?per_page=100"
+                "https://api.github.com/repos/XiaoyuBook/auto-poke-rng/releases?per_page=100"
             }
             Self::Gitee => {
                 "https://gitee.com/api/v5/repos/shekongsk/auto-bdsp-rng/releases?per_page=100"
@@ -49,7 +51,7 @@ impl Site {
     /// 在浏览器中打开的发行页地址。
     pub(crate) fn page_url(self) -> &'static str {
         match self {
-            Self::GitHub => "https://github.com/XiaoyuBook/auto-bdsp-rng/releases/latest",
+            Self::GitHub => "https://github.com/XiaoyuBook/auto-poke-rng/releases/latest",
             Self::Gitee => "https://gitee.com/shekongsk/auto-bdsp-rng/releases",
         }
     }
@@ -196,11 +198,11 @@ fn newest(body: &[u8]) -> Result<Option<Release>, SourceError> {
     if stable.is_empty() {
         return Err(SourceError::NoRelease);
     }
-    // 发行页的“最新”可能仍是停止维护的 PySide6 版。把它当新版会让玩家换回旧程序。
-    let legacy = Version::parse(LAST_PYSIDE6);
+    // PySide6 版已停止维护，版本号却比 `0.x` 大。把它当新版会让玩家换回旧程序。
+    // 号段以外一律按大小比较，`3.4.6` 也算普通版本。
     Ok(stable
         .into_iter()
-        .filter(|release| Some(&release.version) > legacy.as_ref())
+        .filter(|release| !PYSIDE6.contains(&release.version.numbers))
         .max_by(|a, b| a.version.cmp(&b.version)))
 }
 
@@ -394,7 +396,7 @@ impl HttpSource {
             .build();
         let mut config = Agent::config_builder()
             .tls_config(tls)
-            .user_agent(format!("auto-bdsp-rng/{version}"))
+            .user_agent(format!("auto-poke-rng/{version}"))
             .accept("application/json")
             .timeout_resolve(Some(limits.connect))
             .timeout_connect(Some(limits.connect))

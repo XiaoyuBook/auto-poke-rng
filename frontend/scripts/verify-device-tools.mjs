@@ -108,7 +108,7 @@ try {
   await page.getByLabel('启动时自动检查更新').uncheck();
   await page.getByRole('button', { name: '检查更新', exact: true }).click();
   // 有新版时只能打开发行页，请求里只有站点名。
-  await page.getByRole('heading', { name: '新版本 4.0.1' }).waitFor();
+  await page.getByRole('heading', { name: '新版本 0.0.2' }).waitFor();
   await page.evaluate(() => {
     const backend = window.__backend;
     const request = backend.request.bind(backend);

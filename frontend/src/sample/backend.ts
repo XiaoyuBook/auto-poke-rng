@@ -381,7 +381,7 @@ export class SampleBackend implements Backend {
   boot(scene: SceneId) {
     // 场景与旧实例的任务、设备及预检完全独立，复用桌面重连的重置约定。
     this.emit({ type: 'sync.reset' });
-    this.emit({ type: 'hello', sample: true, version: '4.0.0-ui-preview' });
+    this.emit({ type: 'hello', sample: true, version: '0.0.1-ui-preview' });
     if (scene === 'fresh') {
       this.devices.video = { status: 'disconnected' };
       this.devices.easycon = { status: 'disconnected' };
@@ -1122,7 +1122,7 @@ export class SampleBackend implements Backend {
       case 'app.saveUpdateSettings': this.updateSettings.autoCheck = p.autoCheck; return r({ ...this.updateSettings });
       case 'app.openRelease': return r({ ok: true });
       case 'app.checkUpdate':
-        return r({ latest: '4.0.1', current: '4.0.0-ui-preview', hasUpdate: true, site: 'github', notes: '· 修复 TID 等待阶段倒计时偶发的跳变\n· 轮次记录可按停机原因筛选' });
+        return r({ latest: '0.0.2', current: '0.0.1-ui-preview', hasUpdate: true, site: 'github', notes: '· 修复 TID 等待阶段倒计时偶发的跳变\n· 轮次记录可按停机原因筛选' });
       case 'notify.getSettings': return r({ ...this.systemNotify });
       case 'notify.saveSettings':
         this.systemNotify = { enabled: p.enabled };

@@ -19,8 +19,8 @@ const RESULTS: Record<string, { result: UpdateCheck; shows: string[]; hides: str
     shows: ['已是最新版本 4.0.1'], hides: ['当前版本', '发行页', 'Gitee'], sites: [],
   },
   '还没有 Tauri 正式版': {
-    result: { current: '0.1.0', hasUpdate: false, notes: '', site: 'github' },
-    shows: ['已是最新版本 0.1.0'], hides: ['undefined'], sites: [],
+    result: { current: '0.0.1', hasUpdate: false, notes: '', site: 'github' },
+    shows: ['已是最新版本 0.0.1'], hides: ['undefined'], sites: [],
   },
   'GitHub 不通而镜像有新版': {
     result: { current: '4.0.0', latest: '4.1.0', hasUpdate: true, notes: '', site: 'gitee' },

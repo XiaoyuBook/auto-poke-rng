@@ -209,32 +209,56 @@ fn null_release() -> Value {
 
 #[test]
 fn pyside6_releases_are_not_offered_to_the_tauri_build() {
-    let old = [stable("v3.4.5"), stable("v3.4.4"), stable("v0.0.1")];
-    // 发行页只有 PySide6 版时，版本号更小的 Tauri 测试版也不提示换回去。
-    for current in ["0.1.0", "3.4.5", "4.0.0"] {
+    let old = [stable("v3.4.5"), stable("v3.4.4"), stable("v1.0.0")];
+    // 发行页只有 PySide6 版时，版本号更小的 Tauri 版也不提示换回去。
+    for current in ["0.0.1", "0.1.0", "3.4.5", "4.0.0"] {
         let source = Fake::new(Ok(json!(old)), Err(SourceError::Unreachable));
         assert_eq!(
             json!(check(current, &source)),
             json!({"current": current, "hasUpdate": false, "notes": "", "site": "github"})
         );
     }
-    // 紧接着的下一个版本就会提示。
+    // `v3.4.5` 的版本号更大，仍要选出并提示 Tauri 的新版。
     let source = Fake::new(
-        Ok(json!([stable("v3.4.6"), old[0]])),
+        Ok(json!([stable("v0.0.2"), old[0], old[2]])),
         Err(SourceError::Unreachable),
     );
-    assert_eq!(check("3.4.5", &source).latest.as_deref(), Some("3.4.6"));
-    // 出现更高的版本后，从 v3.4.5 和 Tauri 测试版都能看到。
-    for current in ["0.1.0", "v3.4.5"] {
+    let result = check("0.0.1", &source);
+    assert_eq!(
+        (result.latest.as_deref(), result.has_update),
+        (Some("0.0.2"), true)
+    );
+}
+
+/// 发行页上除 PySide6 的 `v3.4.5` 外只有一个版本时，`0.0.1` 是否提示它。
+#[test]
+fn only_versions_outside_the_pyside6_range_are_offered() {
+    let offered = |tag: &str| {
         let source = Fake::new(
-            Ok(json!([old[0], stable("v3.5.0"), old[1]])),
+            Ok(json!([stable("v3.4.5"), stable(tag)])),
             Err(SourceError::Unreachable),
         );
-        let result = check(current, &source);
-        assert_eq!(
-            (result.latest.as_deref(), result.has_update),
-            (Some("3.5.0"), true)
-        );
+        let result = check("0.0.1", &source);
+        assert_eq!(result.error, None, "{tag}");
+        (result.has_update, result.latest)
+    };
+    // `v3.4.6` 不在保留的号段里，按普通版本比较。PySide6 已停止维护，不会再发这一号。
+    for name in ["0.0.2", "0.1.0", "0.99.0", "3.4.5.1", "3.4.6", "4.0.0"] {
+        assert_eq!(offered(&format!("v{name}")), (true, Some(name.to_owned())));
+    }
+    // 当前版本自身：查得到，但不是更新。
+    assert_eq!(offered("v0.0.1"), (false, Some("0.0.1".to_owned())));
+    // 号段含两端，补零和构建信息不影响判断。
+    for tag in [
+        "v1.0",
+        "v1.0.0",
+        "v1.0.0+x",
+        "v2.1.7",
+        "v3.4.5",
+        "v3.4.5+x",
+        "v3.4.5.0",
+    ] {
+        assert_eq!(offered(tag), (false, None), "{tag}");
     }
 }
 
@@ -360,7 +384,7 @@ fn only_built_in_release_pages_can_be_opened() {
     let page = |payload: Value| {
         serde_json::from_value::<OpenRelease>(payload).map(|request| request.site.page_url())
     };
-    let github = "https://github.com/XiaoyuBook/auto-bdsp-rng/releases/latest";
+    let github = "https://github.com/XiaoyuBook/auto-poke-rng/releases/latest";
     assert_eq!(page(json!({})).unwrap(), github);
     assert_eq!(page(json!({"site": "github"})).unwrap(), github);
     assert_eq!(
@@ -451,7 +475,7 @@ fn requests_are_plain_gets_with_only_the_app_name_and_version() {
         lines,
         [
             "accept: application/json",
-            "user-agent: auto-bdsp-rng/4.0.0"
+            "user-agent: auto-poke-rng/4.0.0"
         ]
     );
 }
@@ -604,6 +628,13 @@ fn production_limits_refuse_plain_http_and_bound_the_wait() {
     assert_eq!(source.limits.body, 8 * 1024 * 1024);
     assert_eq!(source.limits.redirects, 3);
     assert!(!source.agent.config().tls_config().disable_verification());
+    assert_eq!(
+        Site::ORDER.map(Site::api_url),
+        [
+            "https://api.github.com/repos/XiaoyuBook/auto-poke-rng/releases?per_page=100",
+            "https://gitee.com/api/v5/repos/shekongsk/auto-bdsp-rng/releases?per_page=100",
+        ]
+    );
     for site in Site::ORDER {
         assert!(site.api_url().starts_with("https://"));
         assert!(site.page_url().starts_with("https://"));
