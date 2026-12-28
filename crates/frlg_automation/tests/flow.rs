@@ -814,19 +814,9 @@ fn every_row_is_either_blocked_with_a_reason_or_gets_a_plan() {
     }
 }
 
-/// 不用标未验证的路线，独立抄写：#104 之前就能运行的英文火红 Switch 2 各行，按键、日志和结果都不变。
+/// 有实机记录、不用标未验证的路线，独立抄写自 `docs/HARDWARE_VALIDATION.md`：只有英文火红 Switch 2 的华蓝洞窟 1F 草丛。
 fn is_verified(route: &Route) -> bool {
-    let known = match route.target {
-        Target::Wild {
-            location, category, ..
-        } => (category, location) == ("Grass", "Cerulean Cave 1F"),
-        Target::Static { species, .. } => [
-            97, 101, 143, 144, 145, 146, 150, 138, 140, 142, 106, 107, 129, 131, 133, 63, 35, 147,
-            123, 137,
-        ]
-        .contains(&species),
-    };
-    known && route.game == "fr_nx2"
+    route.game == "fr_nx2" && route.target.place() == ("Grass", Some("Cerulean Cave 1F"))
 }
 
 // #104 验收：每一行的分类。能运行的不是已验证的就带未验证标记；不能运行的只有两种：
@@ -877,7 +867,7 @@ fn every_row_is_verified_unverified_or_lacks_a_named_picture() {
     }
     let expected = [
         ("fr_nx", [0, 298, 3]),
-        ("fr_nx2", [21, 277, 3]),
+        ("fr_nx2", [1, 297, 3]),
         ("lg_nx", [0, 297, 4]),
         ("lg_nx2", [0, 297, 4]),
     ];

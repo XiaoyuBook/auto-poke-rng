@@ -261,7 +261,7 @@ fn same_regions(
     // 每一行分别比较，避免第二个箭头或高亮被整列背景稀释。
     for row in 0..7 {
         let cursor = match source {
-            Menu(_) => [222, 12 + 16 * row, 8, 9],
+            Menu(_) | Claimed(_) => [222, 12 + 16 * row, 8, 9],
             Options(..) => [140, 68 + 14 * row, 20, 6],
             _ => break,
         };
@@ -293,7 +293,7 @@ fn same_regions(
         Continue => &[[54, 13, 59, 15], [54, 81, 52, 16], [54, 117, 60, 14]],
         Recap => &[[30, 2, 134, 15]],
         TeachyTv | DimTeachyTv => &[[32, 20, 8, 20], [62, 125, 210, 2], [66, 136, 185, 20]],
-        Menu(row) => &[
+        Menu(row) | Claimed(row) => &[
             [229, 10 + 16 * u32::from(row), 50, 15],
             [229, 42, 24, 15],
             [229, 90, 40, 16],

@@ -171,7 +171,7 @@ export function FrlgPage() {
 function FrlgForm({ session }: { session: number }) {
   const connected = useStore((s) => s.connected);
   // 剩余等待每秒更新几十次，这里只取会变的几项，免得整页跟着重绘。
-  const script = useStore((s) => ({ status: s.script.status, file: s.script.file }), shallow);
+  const script = useStore((s) => ({ status: s.script.status, file: s.script.file, unverified: !!s.script.unverified }), shallow);
   const flowError = useStore((s) => s.frlgError);
   const devices = useStore((s) => s.devices);
   const [options, setOptions] = useState<FrlgOptions | null>(null);
@@ -444,7 +444,7 @@ function FrlgForm({ session }: { session: number }) {
       <FrlgStage
         view={view} species={live ? (shownRun ? idOf(shownRun.pokemonKey) : 0) : idOf(request.pokemon)} name={request.pokemon ? zhSpecies(request.pokemon) : '尚未选择目标'}
         wantShiny={!request.directMode && request.shiny !== 'Any'} topic={topic} setTopic={setTopic} says={says} act={act} note={note}
-        ready={ready} run={shownRun} error={flowError} progress={progress} natureZh={natureZh} dexName={(dex) => zhSpecies(options.species[dex] ?? '') || spName(dex)}
+        ready={ready} run={shownRun} unverified={live && script.unverified} error={flowError} progress={progress} natureZh={natureZh} dexName={(dex) => zhSpecies(options.species[dex] ?? '') || spName(dex)}
         stopping={stopping} stop={stop} close={close} again={plan && !blocker ? () => void start() : null}
         panel={topic === 'species' || topic === 'conds' ? <FrlgTargetPanel at={topic} setAt={setTopic} value={request} options={options} ver={ver} natureZh={natureZh} targets={targets.list} ready={ready} onChange={edit} />
           : topic === 'plan' ? <PlanPanel plan={plan} planning={planning} request={request} options={options} natureZh={natureZh} saveText={save ? `「${save.name}」（${frlgGameLabel(save.game)}）` : ''}

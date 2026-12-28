@@ -38,6 +38,8 @@ export interface FrlgStageProps {
   ready?: ReactNode;
   act: FrlgAct; note: FrlgNote | null;
   run: FrlgRunInfo | null; progress: FrlgProgress;
+  /** 正在跑的目标未经实机验证，后端随运行态给出 */
+  unverified: boolean;
   /** 这次运行出错停下的位置和原因 */
   error?: ScriptRunState['error'];
   natureZh: Record<string, string>;
@@ -106,14 +108,15 @@ export const FrlgLog = memo(function FrlgLog({ lines }: { lines: FrlgLine[] }) {
   );
 });
 
-/** 这次运行锁定的方案，两行小字。 */
-function PlanLines({ run, natureZh }: { run: FrlgRunInfo | null; natureZh: Record<string, string> }) {
+/** 这次运行锁定的方案，两行小字。`unverified` 是后端随运行态给的标记，不是在本窗口启动的也有。 */
+function PlanLines({ run, unverified, natureZh }: { run: FrlgRunInfo | null; unverified: boolean; natureZh: Record<string, string> }) {
   // 指定 Seed 与帧数时方案没有个体信息，只写 Seed 和帧。
   const t = run?.target?.pid ? run.target : undefined;
+  // 标记接在同一行后面：另起一行会在最小窗口里把停止按钮挤出去。
+  const mark = (run?.unverified || unverified) && <span className="no" data-testid="frlg-run-unverified">未经实机验证</span>;
   return (
     <div className="fs-frozen num" data-tour="run-locked">
-      {/* 标记与 Seed 同一行：另起一行会在最小窗口里把停止按钮挤出去。 */}
-      {run ? <p>Seed {run.seed}，第 {fmtInt(run.advances)} 帧{run.unverified && <span className="no" data-testid="frlg-run-unverified">，未经实机验证</span>}</p> : <p>本次运行并非由此页启动，故无方案信息。</p>}
+      {run ? <p>Seed {run.seed}，第 {fmtInt(run.advances)} 帧{mark && <>，{mark}</>}</p> : <p>本次运行并非由此页启动，故无方案信息。{mark && <>此目标{mark}。</>}</p>}
       {t && <p><span className={t.shiny === 'None' ? undefined : 'gold'}>{SHINY_RESULT_LABEL[t.shiny] ?? t.shiny}</span>、{natureZh[t.nature] ?? t.nature}，{ivList(t.ivs).join(' ')}</p>}
     </div>
   );
@@ -244,7 +247,7 @@ export function FrlgStage(p: FrlgStageProps) {
                 {!ended.good && lastShot && <p className="dim">最近一轮 {shotText(lastShot)}</p>}
                 <SoundLine sound={progress.sound} />
                 {(run || p.species > 0) && <div className="fs-name2">{run?.pokemon ?? p.name}</div>}
-                <PlanLines run={run} natureZh={p.natureZh} />
+                <PlanLines run={run} unverified={p.unverified} natureZh={p.natureZh} />
                 <div className="fs-go">
                   {p.again && !ended.good && <button className="btn fs-act primary" {...once(p.again)} data-testid="frlg-again">再次运行</button>}
                   <button className={'btn fs-act ' + (p.again && !ended.good ? 'fs-quiet' : 'primary')} {...once(p.close)} data-testid="frlg-close">{ended.good ? '完成' : '返回'}</button>
@@ -253,7 +256,7 @@ export function FrlgStage(p: FrlgStageProps) {
             ) : (
               <section className="fs-run" data-testid="frlg-live">
                 <div className="fs-name2">{run?.pokemon ?? '一键乱数'}</div>
-                <PlanLines run={run} natureZh={p.natureZh} />
+                <PlanLines run={run} unverified={p.unverified} natureZh={p.natureZh} />
                 <div className="fs-now" data-tour="run-hero" aria-live="polite">
                   <h2><Swap v={p.stopping ? '正在停止' : progress.doing || '校准已启动'} /></h2>
                 </div>

@@ -402,7 +402,7 @@ fn a_released_registration_already_shows_the_final_state() {
     assert!(!released.recv().unwrap(), "发布终态之前登记已经交还");
     assert!(!rig.gateway.run_active());
     let run = 7;
-    assert!(rig.gateway.begin_flow(run, || true));
+    assert!(rig.gateway.begin_flow(run, false, || true));
     let status = || rig.gateway.script_snapshot_event()["state"]["status"].clone();
     rig.gateway.publish_flow_stopping(run - 1);
     assert_eq!(status(), "running");

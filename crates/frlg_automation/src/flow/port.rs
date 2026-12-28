@@ -151,6 +151,7 @@ pub trait Port {
     /// 重新取当前最新帧，允许与上次相同。`until` 前取不到则返回 `None`。
     fn current_frame(&mut self, until: Duration) -> Result<Option<Frame>, String>;
     /// 当前帧是哪个已知画面。地图因地点而异，不在其列，用 [`luma`](Self::luma) 与参照比对。
+    /// 流程不区分领取御三家前后的菜单，取用时经 [`Screen::in_flow`]。
     fn screen(&self) -> Result<Screen, String>;
     /// 当前帧的亮度网格，与学习参照时同一口径。
     fn luma(&self) -> Result<LumaGrid, String>;

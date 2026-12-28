@@ -179,6 +179,18 @@ describe('火叶页面走到哪一幕', () => {
     } finally { await page.close(); }
   });
 
+  // #104：别的窗口启动，或本窗口刷新过，都没有启动回执，标记从后端的运行态来。
+  it.each([true, undefined])('不是在本窗口启动的运行也标明未经实机验证（%s）', async (unverified) => {
+    const page = await open();
+    try {
+      await page.script({ status: 'running', canPause: false, unverified });
+      expect(page.texts()).toContain('本次运行并非由此页启动，故无方案信息。');
+      expect(!!page.find('frlg-run-unverified')).toBe(!!unverified);
+      await page.script({ status: 'stopping', canPause: false, unverified });
+      expect(!!page.find('frlg-run-unverified')).toBe(!!unverified);
+    } finally { await page.close(); }
+  });
+
   it('跑了很多轮，场上只留最近的一批球，最后一轮的那颗总在', async () => {
     const page = await open();
     try {
@@ -463,7 +475,7 @@ describe('火叶的几句话', () => {
 // #36 / #104：能不能选、能不能搜、能不能运行和显示的原因，四个英文版本各取几个目标，另加日版。
 // 英文版本里缺图或另有原因的不可选，其余都能运行，未经实机验证的带标记。只有日版仍有「仅能搜索方案」。
 it.each<[string, string, string, string, { pick: boolean; search?: boolean; run: boolean; why: string; mark?: boolean }]>([
-  ['fr_nx2', 'Legend', '', 'Mewtwo', { pick: true, run: true, why: '' }],
+  ['fr_nx2', 'Legend', '', 'Mewtwo', { pick: true, run: true, why: '', mark: true }],
   ['fr_nx2', 'Grass', 'Cerulean Cave 1F', 'Golbat', { pick: true, run: true, why: '' }],
   ['fr_nx2', 'Surfing', 'Cerulean Cave 1F', 'Golbat', { pick: true, run: true, why: '', mark: true }],
   ['fr_nx2', 'Event', '', 'Ho-Oh', { pick: false, run: false, why: '尚无识别此宝可梦名称与样貌的图片' }],

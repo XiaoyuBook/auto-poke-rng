@@ -374,3 +374,23 @@ fn home_behind_an_unseen_dialog_is_waited_out() {
         assert!((60_000..61_000).contains(&waited), "{game} {waited}");
     }
 }
+
+// R.5 / #104：存档已经领取过御三家时主菜单多出 POKéMON 一行，领取之前 OPTION 的位置变成了 SAVE。
+// 首轮检查认出来就停机说明原因，打开菜单之后不再按任何键。
+#[test]
+fn a_save_with_a_starter_stops_before_the_save_row() {
+    let starters = scenes()
+        .into_iter()
+        .filter(|(_, job)| job.plan.route().kind == Kind::Starter);
+    let mut games = std::collections::BTreeSet::new();
+    for (mut case, job) in starters {
+        let context = name(&job);
+        case.setup.claimed = true;
+        let (result, device) = play(case, &job);
+        let error = result.unwrap_err();
+        assert!(error.contains("已经领取过御三家"), "{context}：{error}");
+        assert_eq!(presses(&device.world).last().unwrap().1, "X", "{context}");
+        games.insert(job.plan.route().game);
+    }
+    assert_eq!(games.len(), 4);
+}

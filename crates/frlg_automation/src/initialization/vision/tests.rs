@@ -433,13 +433,19 @@ fn menus_without_a_pokedex_are_read_from_shifted_rows() {
                 gray[y * 320 + 222..y * 320 + 230].fill(120);
             }
             let cursor = Ok(Screen::Menu(row as u8));
+            // 领取之后的菜单另有名称，OPTION 不在同一行。
+            let starters = if hidden == 1 {
+                Ok(Screen::Claimed(row as u8))
+            } else {
+                cursor.clone()
+            };
             let (usual, shifted) = (see(Look::default(), &gray), see(starter, &gray));
             if hidden == 0 {
                 assert_eq!((usual, shifted), (cursor, Ok(Screen::Unknown)), "{row}");
             } else if hidden < 3 {
                 assert_eq!(
                     (usual, shifted),
-                    (Ok(Screen::Unknown), cursor),
+                    (Ok(Screen::Unknown), starters),
                     "{hidden} {row}"
                 );
             } else {

@@ -809,7 +809,8 @@ fn every_english_version_runs_and_agrees_with_the_target_list() {
             let checked = json!({"request": wanted, "planId": plan["planId"]});
             let reply = request(&core, "frlg.eligibility", checked);
             assert_eq!(reply["canRun"], true, "{game} {pokemon} {reply}");
-            let mark = marked.then(|| json!(true));
+            // 定点都没有实机记录，草丛只有火红 Switch 2 的有。
+            let mark = (marked || category == "Legend").then(|| json!(true));
             let mut listed = groups.as_array().unwrap().iter();
             let group = listed.find(|g| {
                 let names = g["pokemon"].as_array().unwrap();

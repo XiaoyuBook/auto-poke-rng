@@ -552,6 +552,7 @@ pub fn recognize_as(
         return Ok(Recap);
     }
     // 主菜单窗口的上沿固定，少几行就整体上移几行。#104：没有图鉴时，领取御三家之前少两行，之后少一行。
+    // 两种菜单的 OPTION 不在同一行，分开返回，首轮检查只接受领取之前的。
     let menu = if look.no_pokedex {
         [2, 1].into_iter().find(|&hidden| {
             menu_rows(
@@ -569,7 +570,8 @@ pub fn recognize_as(
     if let Some(hidden) = menu {
         let arrows =
             (0u8..7 - hidden).filter(|&i| mean(gray, 222, 12 + 16 * usize::from(i), 8, 9) < 210.);
-        return Ok(unique(arrows, "菜单光标")?.map_or(Unknown, Menu));
+        let shown = if hidden == 1 { Claimed } else { Menu };
+        return Ok(unique(arrows, "菜单光标")?.map_or(Unknown, shown));
     }
     if items.hit && candy.hit && candy.mean > 195. {
         return Ok(Items);

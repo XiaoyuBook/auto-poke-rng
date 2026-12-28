@@ -611,7 +611,7 @@ fn only_recognizable_targets_get_a_plan() {
         let plan = Plan::new(&summary, &options);
         let event = row.category == "Event";
         assert_eq!(row.route().blocked.is_some(), row.species == HO_OH);
-        assert_eq!(row.route().unverified, event);
+        assert!(row.route().unverified, "定点都没有实机记录");
         if row.species == HO_OH {
             let reason = plan.err().unwrap();
             assert!(

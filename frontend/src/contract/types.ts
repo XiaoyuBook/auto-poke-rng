@@ -588,6 +588,8 @@ export interface ScriptRunState {
   caller?: { line: number; source?: string };
   error?: { line: number; file: string; message: string };
   recording?: 'off' | 'on' | 'paused';
+  /** 正在跑的火红叶绿目标未经实机验证。其余情况不带这一项 */
+  unverified?: boolean;
 }
 
 // ───────────────────────── 操作（前端 → 后端） ─────────────────────────

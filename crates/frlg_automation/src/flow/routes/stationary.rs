@@ -86,8 +86,9 @@ const fn route(
         offset,
         party: PartySlot::Last,
         needs,
+        // 都没有实机记录。
         blocked: None,
-        unverified: false,
+        unverified: true,
     }
 }
 
@@ -115,7 +116,6 @@ const MOLTRES: Route = route("Legend", 146, 50, &BIRD_BATTLE, 61, NEEDS);
 const MEWTWO: Route = route("Legend", 150, 70, &MEWTWO_BATTLE, -201, NEEDS);
 /// 需要特定存档，这类存档通常开启过神秘礼物，读档画面没有实录，未经实机验证。
 const LUGIA: Route = Route {
-    unverified: true,
     ..route("Event", 249, 70, &NAVEL_ROCK_BATTLE, -384, NEEDS)
 };
 /// 图库里没有凤王的精灵图和名称里的连字符，存档画面也没有实录。原因与
@@ -125,7 +125,6 @@ const NO_HO_OH: &str =
 const HO_OH: Route = Route {
     trigger: Key::Up,
     blocked: Some(NO_HO_OH),
-    unverified: true,
     ..route(
         "Event",
         250,
@@ -143,7 +142,6 @@ const HO_OH: Route = Route {
 };
 const DEOXYS: Route = Route {
     tv: Tv::Registered { offset: -6187 },
-    unverified: true,
     ..route("Event", 386, 30, &DEOXYS_BATTLE, -837, NEEDS)
 };
 

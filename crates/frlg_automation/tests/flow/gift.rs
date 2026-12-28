@@ -248,10 +248,10 @@ fn every_gift_target_has_a_route() {
         let plan = summary(&case("single"), game(index), category, species);
         let route = route(index);
         let found = Route::find(&plan, &RunOptions::default());
-        // 两个版本都能运行，叶绿没有标题样本，标为未经实机验证。
+        // 两个版本都能运行，都没有实机记录，标为未经实机验证。
         assert!(found.is_ok(), "{species}");
         assert_eq!(route.blocked, None, "{species}");
-        assert_eq!(route.unverified, index >= 13, "{species}");
+        assert!(route.unverified, "{species}");
         assert!(matches!(
             route.target,
             Target::Static { species: id, level: at, .. } if (id, at) == (species, level)

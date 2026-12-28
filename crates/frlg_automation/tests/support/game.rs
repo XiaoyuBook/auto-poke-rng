@@ -309,6 +309,8 @@ pub struct Setup {
     pub talk: Option<Talk>,
     /// 还没有图鉴，领到的是第一只宝可梦：主菜单没有 POKéDEX，POKéMON 在首行，队伍只有一只。
     pub starter: bool,
+    /// 存档里已经领取过御三家，还没有图鉴。
+    pub claimed: bool,
     /// 被游戏吞掉的按键序号（从 0 起，含 HOME 等全部按键）。
     pub swallowed: Vec<usize>,
     /// 面前站着的固定目标。没有则只能用甜甜香气遇敌。
@@ -599,8 +601,13 @@ impl Game {
         self.step == chain.len()
     }
 
+    /// 主菜单是领取御三家之后、领到图鉴之前的六行。
+    pub fn has_starter(&self) -> bool {
+        self.menu_rows() == 6
+    }
+
     fn menu_rows(&self) -> u8 {
-        match (self.setup.starter, self.caught) {
+        match (self.setup.starter, self.caught || self.setup.claimed) {
             (false, _) => 7,
             (true, true) => 6,
             // 没有图鉴也没有宝可梦。
@@ -1099,6 +1106,7 @@ pub fn cases() -> Vec<Case> {
             after_catch: Scene::Map,
             talk: None,
             starter: false,
+            claimed: false,
             swallowed: Vec::new(),
             stationary: None,
             late_ms: 0,

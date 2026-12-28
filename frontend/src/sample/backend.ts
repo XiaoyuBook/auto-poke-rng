@@ -11,7 +11,6 @@ import type {
 import { BASE_STATS, isStarter, spName, speciesById } from '../data/game';
 import { SCRIPT_FILES, scriptText } from './scripts';
 import { sampleIvs, samplePool, sampleStatic, sampleTidRows, Xorshift128 } from './rng';
-import { frlgGift } from '../lib/frlg-gift';
 import { frlgSavesError, normalizeFrlgSaves } from '../lib/frlg-saves';
 import { SAMPLE_FRLG_RUNS, SAMPLE_JAPANESE_ONLY, SAMPLE_FRLG_SETTINGS, SAMPLE_SOUND_DEVICES, sampleNeeds, sampleSoundLevel, sampleFrlgOptions, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
 
@@ -1093,7 +1092,7 @@ export class SampleBackend implements Backend {
       }
       case 'frlg.eligibility': {
         // 与桌面一致：四个英文版本的普通草丛、冲浪、三种钓竿和全部定点都在路线表里，凤王和叶绿的代欧奇希斯缺精灵图。
-        // 开启过神秘礼物的存档只有洛奇亚和代欧奇希斯能用。#104：火红 Switch 2 原先就能运行的不带标记，其余未经实机验证。
+        // 开启过神秘礼物的存档只有洛奇亚和代欧奇希斯能用。#104：只有火红 Switch 2 的华蓝洞窟 1F 草丛有实机记录，其余未经实机验证。
         const { game, category, location, pokemon } = p.request, wild = /^(?:Grass|Surfing|.*Rod)$/.test(category);
         const listed = ['fr_nx2', 'lg_nx2', 'fr_nx', 'lg_nx'].includes(game) && (wild ? category !== 'Surfing' || !location?.startsWith('Safari Zone')
           : ['Stationary', 'Legend', 'Event', 'Fossil', 'Gift', 'GameCorner', 'Roaming', 'Starter'].includes(category));
@@ -1104,19 +1103,19 @@ export class SampleBackend implements Backend {
           : pokemon === 'Deoxys' && game.startsWith('lg') ? '缺少代欧奇希斯防御形态的普通和闪光精灵图，须在叶绿的战斗画面截取'
           : surfs ? '上水途中遇到野生宝可梦时，可能在判闪之前误投一球，须先实机量出抓捕菜单出现的时间'
           : p.options?.mysteryGiftEnabled && category !== 'Event' ? '存档开启过神秘礼物，继续菜单多出一行，缺少这种继续菜单的实录画面' : null;
-        const verified = game === 'fr_nx2' && (wild ? category === 'Grass' && location === 'Cerulean Cave 1F' : ['Stationary', 'Legend'].includes(category) || frlgGift(p.request));
+        const verified = game === 'fr_nx2' && category === 'Grass' && location === 'Cerulean Cave 1F';
         return r({ canRun: !reason, reason, ...(!reason && !verified && { unverified: true }) });
       }
       case 'frlg.run': {
         if (this.devices.easycon.status !== 'connected' || this.devices.video.status !== 'connected') throw new Error('请先连接视频源与伊机控');
         if (this.script.status !== 'idle' && this.script.status !== 'error') throw new Error('已有脚本正在运行');
-        const id = ++this.frlgReplay;
+        const id = ++this.frlgReplay, { unverified } = await this.request('frlg.eligibility', { request: p.request, options: p.options });
         await new Promise((resolve) => setTimeout(resolve, 600));
         // 与桌面一致：准备期间点了停止就不再启动。
         if (id !== this.frlgReplay) throw Object.assign(new Error('已停止，本次运行未启动。'), { code: 'STOPPED' });
-        this.claimScript('火红叶绿', '', false);
+        this.claimScript('火红叶绿', '', false, unverified);
         this.replayFrlg(sampleFrlgRun(p.continuousCalibration ? 'continuous' : p.verifyCalibration ? 'verify' : 'single', sampleFrlgOptions().species.indexOf(p.request.pokemon), p.request.pokemon, !!p.options?.soundDevice?.trim()), id);
-        return r({ runId: String(id), project: 'frlg/native-runs/样例', plan: null, seedMode: 2 });
+        return r({ runId: String(id), project: 'frlg/native-runs/样例', plan: null, seedMode: 2, ...(unverified && { unverified }) });
       }
       case 'app.rendererReady': return r(undefined);
       case 'transfer.cancel':
@@ -1643,16 +1642,16 @@ export class SampleBackend implements Backend {
     this.releaseScript();
   }
   /** 占住手柄并把脚本标成运行中。火叶流程没有脚本正文，也不能暂停。 */
-  private claimScript(path: string, text: string, canPause: boolean) {
+  private claimScript(path: string, text: string, canPause: boolean, unverified?: boolean) {
     this.scriptLines = text.split('\n');
     this.setKeyboard(false);
     this.devices.easycon.busyBy = 'editor';
     this.emit({ type: 'devices', devices: { ...this.devices } });
-    this.setScript({ status: 'running', canPause, file: path, source: path, line: 1, action: undefined, waitLeftMs: undefined, loop: undefined, error: undefined });
+    this.setScript({ status: 'running', canPause, file: path, source: path, line: 1, action: undefined, waitLeftMs: undefined, loop: undefined, error: undefined, unverified });
   }
   private releaseScript() {
     // 与桌面一致：停下以后不再区分是哪种脚本，canPause 恢复为 true。
-    this.setScript({ status: 'idle', canPause: true, action: undefined, waitLeftMs: undefined });
+    this.setScript({ status: 'idle', canPause: true, action: undefined, waitLeftMs: undefined, unverified: undefined });
     this.devices.easycon.busyBy = null;
     this.emit({ type: 'devices', devices: { ...this.devices } });
   }

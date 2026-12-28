@@ -14,13 +14,14 @@ const PLATE_MS: u64 = 2500;
 /// 等地图的步骤在截止前留出的毫秒数。到这一刻仍认不出地图就不再比对，改为按 X 试开菜单。
 pub(crate) const LEARN_MARGIN_MS: u64 = 1000;
 
-/// 关闭确认和选择用户在 Switch 2 上的等待期限，毫秒。没有样本的主机固定等满同一期限。
+/// 关闭确认和选择用户在 Switch 2 上的等待期限，毫秒。没有样本的主机固定等满同一期限，
+/// 这两页在那里实际多久出现没有实机记录。
 const CLOSE_MS: u64 = 4000;
 const USER_MS: u64 = 15_000;
 
 /// #104：叶绿从选定用户到按 A 离开标题的固定等待，毫秒。没有标题样本，只能等片头自然放完。
 ///
-/// 依据是启动表：恢复游戏后 29.7 秒到 70.3 秒之间，正式轮都会在标题上按封面键，两种主机相差 0.75 秒。
+/// 这是推算值，没有实机记录。依据是启动表：恢复游戏后 29.7 秒到 70.3 秒之间，正式轮都会在标题上按封面键，两种主机相差 0.75 秒。
 /// 取这段时间的中间，前后各有约 20 秒余量。
 const TITLE_MS: u64 = 50_000;
 
@@ -94,6 +95,9 @@ pub enum Screen {
     /// 学不到参照时读档后的游戏画面。只授权按 X 试开菜单和按 HOME，由菜单出现作为确认。
     Field,
     Menu(u8),
+    /// 没有图鉴、但已有 POKéMON 一行的主菜单，说明已经领取过御三家。只有首轮检查区分，
+    /// 领取之后的流程按普通菜单处理，见 [`in_flow`](Self::in_flow)。
+    Claimed(u8),
     Items,
     Keys,
     Options(u8, [u8; 4]),
@@ -104,6 +108,14 @@ pub enum Screen {
 }
 
 impl Screen {
+    /// 流程里看到的画面。领取御三家前后的菜单都会出现，只看光标在第几行。
+    pub fn in_flow(self) -> Self {
+        match self {
+            Self::Claimed(row) => Self::Menu(row),
+            screen => screen,
+        }
+    }
+
     // 日志中的菜单名称按游戏显示，玩家名一行只记录位置。
     fn name(self) -> String {
         match self {
@@ -115,6 +127,7 @@ impl Screen {
             Self::Menu(5) => "OPTION".into(),
             Self::Menu(6) => "EXIT".into(),
             Self::Menu(row) => format!("未知菜单行 {row}"),
+            Self::Claimed(row) => format!("领取御三家之后的主菜单第 {} 行", row + 1),
             Self::Options(row, values) => format!("OPTION 第 {} 行，四项 {values:?}", row + 1),
             Self::InGame => "游戏画面".into(),
             Self::DimHome => "待机 HOME".into(),
@@ -372,6 +385,10 @@ impl<'a> Run<'a> {
             // FR-78：转场会短暂误判，意外页也须在不同新帧持续 100 ms；等待沿用原截止时间。
             if !accepts(screen) {
                 if frame.captured_ms.saturating_sub(since) >= 100 {
+                    // R.5 / #104：多出 POKéMON 一行后，原来 OPTION 的位置是 SAVE，不能接着按。
+                    if matches!(screen, Screen::Claimed(_)) {
+                        return Err("这个存档已经领取过御三家，请换成还没有领取的存档".into());
+                    }
                     return Err(format!("意外画面或跳行 {}，请手动检查", screen.name()));
                 }
                 continue;

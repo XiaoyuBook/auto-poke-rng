@@ -183,6 +183,8 @@ impl Virtual {
             Scene::User => Screen::User,
             Scene::Black => Screen::Unknown,
             _ if home_only => Screen::InGame,
+            // #104：与真实识别一致，领取御三家前后的菜单分开返回。
+            Scene::Menu(row) if self.world.game.has_starter() => Screen::Claimed(row),
             Scene::Menu(row) => Screen::Menu(row),
             Scene::Tv => Screen::TeachyTv,
             Scene::Stars if self.inspecting => Screen::Intro,

@@ -46,9 +46,9 @@ const fn gift(
         offset,
         party: PartySlot::Last,
         needs,
-        // 站位只差面向哪里，能照准备项摆好，留给实机验收确认。
+        // 站位只差面向哪里，能照准备项摆好，还没有实机记录。
         blocked: None,
-        unverified: false,
+        unverified: true,
     }
 }
 

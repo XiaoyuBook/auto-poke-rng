@@ -344,7 +344,7 @@ impl Flow<'_> {
         self.tap(Key::B, 500)?;
         self.tap(Key::X, 0)?;
         self.see("", 2000, |port| {
-            Ok(matches!(port.screen()?, Screen::Menu(_)).then_some(()))
+            Ok(matches!(port.screen()?.in_flow(), Screen::Menu(_)).then_some(()))
         })
     }
 

@@ -155,6 +155,28 @@ impl Prepared {
 }
 
 impl Calibration {
+    /// 跑的是未经实机验证的路线，取自路线表。
+    pub(super) fn unverified(&self) -> bool {
+        self.job.plan.route().unverified
+    }
+
+    /// 写进按键记录、诊断和复现脚本开头的方案说明。
+    fn described(&self) -> Value {
+        let plan = &self.job.plan;
+        let route = plan.route();
+        let (category, location) = route.target.place();
+        let mut plan = json!({
+            "mode":self.job.mode.name(), "targetSpecies":plan.target_species, "seedMode":plan.mode,
+            "targetSeed":format!("{:04X}", plan.target_seed().value), "advances":plan.target_advances(),
+            "game":route.game, "location":location, "category":category,
+        });
+        // #104：可选字段，首轮检查就停下、没有结果文件时也看得出跑的是未验证路线。
+        if route.unverified {
+            plan["unverified"] = true.into();
+        }
+        plan
+    }
+
     /// 这次运行会不会打开录音设备。
     pub(super) fn listening(&self) -> bool {
         self.sound_device.is_some()
@@ -170,19 +192,10 @@ impl Calibration {
         init: &init::Initialization,
         sink: &mut dyn GamepadSink,
     ) -> Result<(), AdapterError> {
-        let plan = &self.job.plan;
-        let route = plan.route();
-        let (category, location) = route.target.place();
-        let mut plan = json!({
-            "mode":self.job.mode.name(), "targetSpecies":plan.target_species, "seedMode":plan.mode,
-            "targetSeed":format!("{:04X}", plan.target_seed().value), "advances":plan.target_advances(),
-            "game":route.game, "location":location, "category":category,
-        });
-        // #104：可选字段，首轮检查就停下、没有结果文件时也看得出跑的是未验证路线。
-        if route.unverified {
-            plan["unverified"] = true.into();
-        }
-        gate.trace = Some(super::diagnostics::Trace::new(self.dir.clone(), plan));
+        gate.trace = Some(super::diagnostics::Trace::new(
+            self.dir.clone(),
+            self.described(),
+        ));
         *gateway.frlg.recording.lock().unwrap() = Some((self.dir.clone(), 0));
         // 从首轮检查起就开始采集，到第一次触发时早已接通。
         gate.sound = self
@@ -1061,10 +1074,10 @@ fn play_heard(
     let mut gate = RunGate::new(&token, &guard);
     gate.sound = sound;
     let route = job.job.plan.route();
-    let (_, location) = route.target.place();
-    let plan = json!({"targetSpecies":job.job.plan.target_species, "targetSeed":case.seed,
-        "advances":case.advances, "game":route.game, "location":location});
-    gate.trace = Some(super::diagnostics::Trace::new(dir.to_owned(), plan));
+    gate.trace = Some(super::diagnostics::Trace::new(
+        dir.to_owned(),
+        job.described(),
+    ));
     let mut sink = sim::Pad::default();
     let mut pad = super::diagnostics::TracedPad {
         gateway: &gateway,
@@ -1430,6 +1443,12 @@ fn unverified_routes_run_through_the_gateway_and_are_marked() {
         };
         assert_eq!(world.trace.last().unwrap().1, end, "{game} {category}");
         assert_eq!(world.game.lost, 0, "{game} {category}");
+        // 导出的复现脚本开头同样写明，记录里没有标记的不写。
+        let bytes = fs::read(dir.path().join("keys-1.json")).unwrap();
+        let record = serde_json::from_slice(&bytes).unwrap();
+        let text = super::export_script::script(&record, "1").unwrap();
+        let said = text.lines().any(|line| line == "# 该目标未经实机验证");
+        assert_eq!(said, marked, "{game} {category}");
         let saved = fs::read(dir.path().join("result.json"));
         if beast {
             // 再次遇到时判出闪光，保留现场，没有结果。

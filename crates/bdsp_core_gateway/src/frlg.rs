@@ -2110,7 +2110,11 @@ mod tests {
                     }
                     rig.gateway.request("frlg.eligibility", gift).unwrap()
                 };
-                assert_eq!(ask(None), json!({"canRun":true,"reason":null}), "{name}");
+                assert_eq!(
+                    ask(None),
+                    json!({"canRun":true,"reason":null,"unverified":true}),
+                    "{name}"
+                );
                 assert_eq!(ask(Some(("method", "Static 4")))["canRun"], false, "{name}");
                 assert_eq!(
                     ask(Some(("game", "fr_nx"))),
@@ -2193,6 +2197,9 @@ mod tests {
             let result = rig.gateway.request("frlg.run", trial).unwrap();
             let mark = (!notes.is_empty()).then_some(&Value::Bool(true));
             assert_eq!(result.get("unverified"), mark, "{game}");
+            // 没有启动回执的窗口从运行态得到同一个标记，停下以后不再带着。
+            let state = || rig.gateway.script_snapshot_event()["state"].clone();
+            assert_eq!(state().get("unverified"), mark, "{game}");
             let trail = rig.trail();
             for note in ["未经实机验证", "未核对游戏版本"] {
                 let said = trail[before..].iter().filter(|text| text.contains(note));
@@ -2204,6 +2211,7 @@ mod tests {
             }
             rig.gateway.request("scripts.stop", json!({})).unwrap();
             rig.wait_idle();
+            assert_eq!(state().get("unverified"), None, "{game}");
             assert_eq!(rig.presses(), 0, "{game}");
         }
 

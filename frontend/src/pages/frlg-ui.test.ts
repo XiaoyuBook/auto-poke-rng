@@ -103,7 +103,7 @@ it.each([
   expect(await new SampleBackend().request('frlg.eligibility', { request })).toEqual({ canRun: true, reason: null, ...(unverified && { unverified }) });
 });
 
-// #104：定点的资格结论。缺图的写明缺什么，配信目标不受神秘礼物限制，火红 Switch 2 原先就能运行的不带标记。
+// #104：定点的资格结论。缺图的写明缺什么，配信目标不受神秘礼物限制。能运行的都没有实机记录，全部带标记。
 it.each(['fr_nx2', 'lg_nx2', 'fr_nx', 'lg_nx'])('样例资格检查：定点 %s', async (game) => {
   vi.stubGlobal('Image', class {
     onerror?: () => void;
@@ -114,9 +114,8 @@ it.each(['fr_nx2', 'lg_nx2', 'fr_nx', 'lg_nx'])('样例资格检查：定点 %s'
     const request = restoredRequest({ game, method: 'Static 1', category, pokemon }, []);
     return new SampleBackend().request('frlg.eligibility', { request, options: { mysteryGiftEnabled } });
   };
-  const known = game === 'fr_nx2' ? {} : { unverified: true };
   for (const [category, pokemon] of [['Legend', 'Mewtwo'], ['Fossil', 'Omanyte']]) {
-    expect(await ask(category, pokemon), pokemon).toEqual({ canRun: true, reason: null, ...known });
+    expect(await ask(category, pokemon), pokemon).toEqual({ canRun: true, reason: null, unverified: true });
     expect(await ask(category, pokemon, true), pokemon).toMatchObject({ canRun: false, reason: expect.stringMatching(/^存档开启过神秘礼物/) });
   }
   for (const [category, pokemon] of [['Starter', 'Bulbasaur'], ['Roaming', 'Raikou'], ['Gift', 'Togepi'], ['Event', 'Lugia']]) {
