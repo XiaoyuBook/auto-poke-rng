@@ -588,6 +588,8 @@ export interface ScriptRunState {
   caller?: { line: number; source?: string };
   error?: { line: number; file: string; message: string };
   recording?: 'off' | 'on' | 'paused';
+  /** 正在跑的火红叶绿目标未经实机验证。其余情况不带这一项 */
+  unverified?: boolean;
 }
 
 // ───────────────────────── 操作（前端 → 后端） ─────────────────────────
@@ -863,9 +865,11 @@ export interface Commands {
   /** 把一轮的按键导出成复现脚本，存进脚本库。都不填时取最近一个可用的轮次，只填 `run` 时取该次运行里最近一个可用的，跳过没有记录或损坏的。`path` 可在脚本页打开。 */
   'frlg.exportScript': { req: { run?: string; round?: number }; res: { path: string; run: string; round: number } };
   /** 方案与选项能否运行（与 `frlg.run` 首键前检查相同，不写盘）。路线支持见 `FrlgPlan.runSupport`。 */
-  'frlg.eligibility': { req: FrlgRunRequest; res: { canRun: boolean; code?: string; reason: string | null } };
+  'frlg.eligibility': { req: FrlgRunRequest; res: { canRun: boolean; code?: string; reason: string | null;
+    /** 可以运行，但这个目标没有在实机上跑过。只在为真时出现，由后端路线表给出，界面不另行推断。 */
+    unverified?: boolean } };
   /** 启动原生流程，占用自动运行槽，运行态与停止沿用 `script.state` 和 `scripts.stop`；准备期间 `scripts.stop` 也会取消本次运行，返回 `STOPPED`。`runId` 是运行编号，可用于 `task.stop`。`project` 是本次运行目录。 */
-  'frlg.run': { req: FrlgRunRequest; res: { runId: string; project: string; plan: unknown; seedMode: number } };
+  'frlg.run': { req: FrlgRunRequest; res: { runId: string; project: string; plan: unknown; seedMode: number; unverified?: boolean } };
 }
 
 /**
@@ -989,6 +993,8 @@ export interface FrlgTargets {
   needs: string[];
   /** 不能自动运行的原因，`null` 表示可以 */
   reason: string | null;
+  /** 能运行，但未经实机验证。其余情况不带这一项 */
+  unverified?: boolean;
   /** 能不能搜索方案。为假时 `reason` 是搜索会给出的原因（日版的非御三家、未知图腾） */
   searchable: boolean;
 }

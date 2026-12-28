@@ -79,7 +79,7 @@ pub fn species_name_labels(species_id: u16) -> Result<Vec<String>, String> {
             // Issue #10 P2 / R.5：凤王(250) 含 '-' 尚无实机截图，补齐前在首个控制器输入前明确拒绝。
             other => {
                 return Err(format!(
-                    "物种 {raw_name} ({species_id}) 暂不支持：缺少字符 '{other}' 的内置识图标签"
+                    "物种 {raw_name} ({species_id}) 暂不支持：缺少字符 '{other}' 的内置识图标签和精灵图，须在战斗画面截取"
                 ));
             }
         };

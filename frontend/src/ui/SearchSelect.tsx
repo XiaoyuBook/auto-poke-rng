@@ -14,6 +14,8 @@ export interface SSOption<V> {
   icon?: ReactNode;
   /** 不能选的原因，写在选项下面；没有就是能选 */
   why?: string;
+  /** 能选，但要让玩家留意的标记 */
+  mark?: string;
 }
 
 /** 输入法正在选字：回车、方向键交给输入法 */

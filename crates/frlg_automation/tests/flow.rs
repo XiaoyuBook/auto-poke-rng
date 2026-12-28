@@ -32,6 +32,8 @@ mod surf;
 mod switch_1;
 #[path = "flow/togepi.rs"]
 mod togepi;
+#[path = "flow/unverified.rs"]
+mod unverified;
 
 use device::{STOPPED, Virtual, run, run_job, summary};
 use frlg_automation::{
@@ -643,7 +645,7 @@ fn a_dialogue_that_never_closes_stops_the_run() {
     assert!(rows[ball..].iter().all(|(_, key, _)| *key == "B"));
 }
 
-// R.5：只放行有实录的英文火红 Switch 2 华蓝洞窟 1F 草丛。没有方案就没有流程，也就不会按键。
+// R.5：只有路线表里的地点能拿到方案。没有方案就没有流程，也就不会按键。
 #[test]
 fn only_routes_in_the_table_get_a_plan() {
     let locations = |game: &str, category: &str| -> Vec<String> {
@@ -666,6 +668,9 @@ fn only_routes_in_the_table_get_a_plan() {
                 for location in names {
                     let mut plan = summary(&case("single_tv"));
                     plan.game = game.to_string();
+                    if game.starts_with("lg") {
+                        plan.seed = "997D".into();
+                    }
                     plan.method = method.into();
                     plan.category = category.into();
                     plan.location = location;
@@ -673,15 +678,15 @@ fn only_routes_in_the_table_get_a_plan() {
                     let listed = ["fr_nx2", "lg_nx2", "fr_nx", "lg_nx"].contains(&game)
                         && method != "Static 1"
                         && category != "Starter";
-                    // 狩猎地带另缺主菜单的图片，冲浪不做。
-                    let in_park =
-                        listed && plan.location.starts_with("Safari Zone") && category != "Surfing";
-                    let measured = listed && grass && plan.location == "Cerulean Cave 1F";
-                    let expected = measured && game == "fr_nx2";
-                    // 普通草丛的其他地点、全部冲浪地点和三种钓竿已在表里，站位还没有实机确认。
-                    let waiting = listed
-                        && !expected
-                        && !plan.location.starts_with("Safari Zone")
+                    // #104：普通草丛、冲浪和三种钓竿的全部地点都能运行，四个版本相同。
+                    // 狩猎地带没有冲浪，北区和西区的草丛要上水，另写原因。
+                    let safari = plan.location.starts_with("Safari Zone");
+                    let surfs = grass
+                        && ["Safari Zone North", "Safari Zone West"]
+                            .contains(&plan.location.as_str());
+                    let expected = listed
+                        && !(safari && category == "Surfing")
+                        && !surfs
                         // 未知图腾石室只有草丛，遗迹外的水面照常能冲浪和钓鱼。
                         && !(grass && plan.location.contains("Tanoby Ruins"));
                     let mut options = RunOptions::default();
@@ -691,14 +696,12 @@ fn only_routes_in_the_table_get_a_plan() {
                         assert_eq!(found.is_ok(), expected && !gift, "{plan:?} {gift}");
                         if let Err(reason) = found {
                             // 前端按这段开头换成自己的用语。
-                            let unconfirmed = grass::waiting_reason(game);
-                            let park = safari::waiting_reason(game);
-                            let start = match game {
-                                // 站位在火红上实测过，与主机无关，Switch 1 只差系统画面。
-                                "fr_nx" if measured => grass::NO_PAGES,
-                                _ if in_park => &park,
-                                _ if waiting => &unconfirmed,
-                                _ => "原生校准使用英文火红",
+                            let start = if expected {
+                                grass::GIFT_SAVE
+                            } else if listed && surfs {
+                                safari::UNSAFE_SURF
+                            } else {
+                                "原生校准的路线表里没有这个目标"
                             };
                             assert!(reason.starts_with(start), "{plan:?} {reason}");
                             assert_eq!(Plan::new(&plan, &options).err(), Some(reason));
@@ -709,7 +712,8 @@ fn only_routes_in_the_table_get_a_plan() {
             }
         }
     }
-    assert!(accepted >= 2);
+    // 四个版本，两种野生方法。每类另含重复列出的华蓝洞窟 1F，除冲浪外还有重复的狩猎地带中央区。
+    assert_eq!(accepted, 4 * 2 * (76 + 3 + 46 + 3 * (46 + 5)));
 }
 
 fn location_of(route: &Route) -> &'static str {
@@ -726,6 +730,7 @@ fn the_route_table_is_consistent() {
         ("Grass", Some("Cerulean Cave 1F"))
     );
     assert_eq!(ROUTES[0].blocked, None);
+    assert!(!ROUTES[0].unverified);
     for (index, route) in ROUTES.iter().enumerate() {
         let key = |route: &Route| match route.target {
             Target::Wild {
@@ -797,6 +802,9 @@ fn every_row_is_either_blocked_with_a_reason_or_gets_a_plan() {
             plan.category = category.into();
             plan.location = location.unwrap_or_default().into();
             plan.species_id = species;
+            if route.game.starts_with("lg") {
+                plan.seed = "12BB".into();
+            }
             let refused = Plan::new(&plan, &RunOptions::default()).err();
             assert_eq!(refused.as_deref(), route.blocked, "{location:?} {species}");
         }
@@ -804,6 +812,66 @@ fn every_row_is_either_blocked_with_a_reason_or_gets_a_plan() {
             assert!(!reason.trim().is_empty(), "{location:?}");
         }
     }
+}
+
+/// 有实机记录、不用标未验证的路线，独立抄写自 `docs/HARDWARE_VALIDATION.md`：只有英文火红 Switch 2 的华蓝洞窟 1F 草丛。
+fn is_verified(route: &Route) -> bool {
+    route.game == "fr_nx2" && route.target.place() == ("Grass", Some("Cerulean Cave 1F"))
+}
+
+// #104 验收：每一行的分类。能运行的不是已验证的就带未验证标记；不能运行的只有两种：
+// 认不出普通和闪光的两个目标，原因写明缺哪张图、在哪个画面截；
+// 狩猎地带北区和西区的草丛，上水时可能在判闪之前误投一球，原因写明先量什么。
+#[test]
+fn every_row_is_verified_unverified_or_lacks_a_named_picture() {
+    let mut counts = std::collections::BTreeMap::new();
+    for route in ROUTES {
+        let context = format!("{} {:?}", route.game, route.target.place());
+        assert_eq!(route.unverified, !is_verified(route), "{context}");
+        let surfs = [
+            ("Grass", Some("Safari Zone North")),
+            ("Grass", Some("Safari Zone West")),
+        ]
+        .contains(&route.target.place());
+        assert_eq!(
+            route.blocked == Some(safari::UNSAFE_SURF),
+            surfs,
+            "{context}"
+        );
+        let species = route.target.species(route.game);
+        let missing = match species[..] {
+            [250] => Some("字符 '-' 的内置识图标签和精灵图"),
+            [386] if route.game.starts_with("lg") => Some("防御形态的普通和闪光精灵图"),
+            _ => None,
+        };
+        assert_eq!(
+            route.blocked.is_some(),
+            missing.is_some() || surfs,
+            "{context}"
+        );
+        if let Some((reason, picture)) = route.blocked.zip(missing) {
+            assert!(reason.contains(picture), "{reason}");
+            assert!(reason.contains("战斗画面截取"), "{reason}");
+        }
+        // 提醒只写在未验证的路线上，已验证路线的日志不变。
+        assert_eq!(route.notices().is_empty(), !route.unverified, "{context}");
+        if route.unverified {
+            assert!(route.notices()[0].contains("未经实机验证"), "{context}");
+        }
+        let row = counts.entry(route.game).or_insert([0; 3]);
+        row[match (route.blocked, route.unverified) {
+            (Some(_), _) => 2,
+            (None, true) => 1,
+            (None, false) => 0,
+        }] += 1;
+    }
+    let expected = [
+        ("fr_nx", [0, 298, 3]),
+        ("fr_nx2", [1, 297, 3]),
+        ("lg_nx", [0, 297, 4]),
+        ("lg_nx2", [0, 297, 4]),
+    ];
+    assert_eq!(counts.into_iter().collect::<Vec<_>>(), expected);
 }
 
 fn unstable() -> LearnOutcome {

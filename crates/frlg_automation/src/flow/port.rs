@@ -151,6 +151,7 @@ pub trait Port {
     /// 重新取当前最新帧，允许与上次相同。`until` 前取不到则返回 `None`。
     fn current_frame(&mut self, until: Duration) -> Result<Option<Frame>, String>;
     /// 当前帧是哪个已知画面。地图因地点而异，不在其列，用 [`luma`](Self::luma) 与参照比对。
+    /// 流程不区分领取御三家前后的菜单，取用时经 [`Screen::in_flow`]。
     fn screen(&self) -> Result<Screen, String>;
     /// 当前帧的亮度网格，与学习参照时同一口径。
     fn luma(&self) -> Result<LumaGrid, String>;
@@ -158,6 +159,11 @@ pub trait Port {
     fn teachy_tv(&self) -> Result<bool, String>;
     /// 标签在当前帧上的分数，0～100。流程只用 [`labels`](super::labels) 里的标签。
     fn score(&self, label: &str) -> Result<i32, String>;
+    /// 图库里有没有这张标签。流程只用它询问 [`Route::may_lack`](super::Route::may_lack) 列出的标签，
+    /// 其余标签启动前已确认齐全。
+    fn knows(&self, _label: &str) -> bool {
+        true
+    }
     /// 当前帧的战斗文字、名称和精灵图是否一致。
     fn battle(&self) -> Result<Option<Battle>, String>;
     /// 从当前帧读信息页签。`species` 只用来判断性别，等级由流程核对。

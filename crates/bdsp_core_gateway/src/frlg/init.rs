@@ -3,7 +3,7 @@ use super::{CoreGateway, RunGate, check_label_bytes, clock, frame_image};
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput, StickSide};
 use frlg_automation::{
     console::Console,
-    initialization::{self, Device, Key, Observation, Screen, vision},
+    initialization::{self, Device, Key, Look, Observation, Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
 };
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
@@ -83,6 +83,7 @@ pub(super) type Templates = BTreeMap<&'static str, Template>;
 
 pub(crate) struct Initialization {
     dir: PathBuf,
+    pub(super) look: Look,
     shortcut: u8,
     seed_mode: u8,
     templates: Templates,
@@ -177,8 +178,30 @@ fn grid(gray: &vision_ops::pixel::GrayImage) -> Result<LumaGrid, String> {
     LumaGrid::from_gray(gray.bytes(), 320, 180).map_err(|e| e.to_string())
 }
 
-/// `map` 是本次运行学到的地图参照，没有就不会返回 `Map`。
+/// 按英文火红、Switch 2 认画面，见 [`recognize_as`]。
+#[cfg(test)]
 pub(super) fn recognize(
+    view: ImageView<'_>,
+    templates: &Templates,
+    map: Option<&LumaGrid>,
+    scores: &mut String,
+    home_only: bool,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<Screen, String> {
+    recognize_as(
+        Look::default(),
+        view,
+        templates,
+        map,
+        scores,
+        home_only,
+        check,
+    )
+}
+
+/// `look` 是本次能认的画面，`map` 是本次运行学到的地图参照，没有就不会返回 `Map`。
+pub(super) fn recognize_as(
+    look: Look,
     view: ImageView<'_>,
     templates: &Templates,
     map: Option<&LumaGrid>,
@@ -200,7 +223,8 @@ pub(super) fn recognize(
         return Ok(Screen::InGame);
     }
     // AUT.3：同一张原帧同时求完一组候选，避免移动高亮时混入下一帧。
-    let screen = vision::recognize(
+    let screen = vision::recognize_as(
+        look,
         gray.bytes(),
         |name| match_template(view, &templates[name], &check),
         scores,
@@ -210,7 +234,12 @@ pub(super) fn recognize(
 
 // FRLG-01：关键区域使用 320×180 参考坐标。逐行光标单独比较，不能让背景稀释跳行差异。
 // 只抽取区域内每 6 个原始像素中的一个，避免在提交路径重复整页缩放和模板搜索。
-fn same_regions(source: Screen, basis: &RawFrame, current: &RawFrame) -> Result<bool, String> {
+fn same_regions(
+    look: Look,
+    source: Screen,
+    basis: &RawFrame,
+    current: &RawFrame,
+) -> Result<bool, String> {
     use Screen::*;
     let old = frame_image(basis).map_err(|e| e.to_string())?;
     let new = frame_image(current).map_err(|e| e.to_string())?;
@@ -232,7 +261,7 @@ fn same_regions(source: Screen, basis: &RawFrame, current: &RawFrame) -> Result<
     // 每一行分别比较，避免第二个箭头或高亮被整列背景稀释。
     for row in 0..7 {
         let cursor = match source {
-            Menu(_) => [222, 12 + 16 * row, 8, 9],
+            Menu(_) | Claimed(_) => [222, 12 + 16 * row, 8, 9],
             Options(..) => [140, 68 + 14 * row, 20, 6],
             _ => break,
         };
@@ -241,6 +270,8 @@ fn same_regions(source: Screen, basis: &RawFrame, current: &RawFrame) -> Result<
         }
     }
     let areas: &[[u32; 4]] = match source {
+        // #104：Switch 1 的图标和标志在别的位置。
+        DimHome | Playing | Closed if look.console == Console::Switch => &vision::SWITCH_1_REGIONS,
         DimHome => &[[4, 38, 112, 10], [61, 134, 12, 12], [220, 163, 93, 13]],
         Playing | Closed => &[[4, 38, 112, 10], [50, 99, 28, 10], [220, 163, 93, 13]],
         // FRLG-01：边框只占按钮的一小部分。左右上沿各自复核，换边后丢弃本次确认依据。
@@ -262,7 +293,7 @@ fn same_regions(source: Screen, basis: &RawFrame, current: &RawFrame) -> Result<
         Continue => &[[54, 13, 59, 15], [54, 81, 52, 16], [54, 117, 60, 14]],
         Recap => &[[30, 2, 134, 15]],
         TeachyTv | DimTeachyTv => &[[32, 20, 8, 20], [62, 125, 210, 2], [66, 136, 185, 20]],
-        Menu(row) => &[
+        Menu(row) | Claimed(row) => &[
             [229, 10 + 16 * u32::from(row), 50, 15],
             [229, 42, 24, 15],
             [229, 90, 40, 16],
@@ -277,7 +308,7 @@ fn same_regions(source: Screen, basis: &RawFrame, current: &RawFrame) -> Result<
             [185, 121, 42, 12],
         ],
         // 地图对照参照、游戏画幅对照黑边，都不在这里比较。
-        Unknown | InGame | Map | Field => return Ok(false),
+        Unknown | InGame | Map | Field | UnseenPage | UnseenTitle => return Ok(false),
     };
     for &area in areas {
         if !same(area)? {
@@ -292,6 +323,7 @@ struct Port<'a> {
     generation: u64,
     gate: &'a RunGate<'a>,
     sink: &'a mut dyn GamepadSink,
+    look: Look,
     templates: &'a Templates,
     debug: bool,
     video: &'a super::VideoWatch,
@@ -407,7 +439,8 @@ impl Port<'_> {
             hook(self.gate.cancel);
         }
         let mut scores = String::new();
-        let result = recognize(
+        let result = recognize_as(
+            self.look,
             frame_image(&frame).map_err(|e| e.to_string())?,
             self.templates,
             self.map.as_ref(),
@@ -443,6 +476,10 @@ impl Port<'_> {
 }
 
 impl Device for Port<'_> {
+    fn look(&self) -> Look {
+        self.look
+    }
+
     fn now_ms(&self) -> u64 {
         self.gateway.clock.now_ms()
     }
@@ -538,12 +575,16 @@ impl Device for Port<'_> {
         // SPEC-FRLG：学不到参照的地图同样只复核画幅，之后由菜单出现确认。
         let view = || frame_image(&current).map_err(|e| e.to_string());
         let same = match source {
-            Screen::InGame | Screen::Field => game_visible(thumbnail(view()?)?.bytes()),
+            Screen::InGame | Screen::Field | Screen::UnseenTitle => {
+                game_visible(thumbnail(view()?)?.bytes())
+            }
+            // #104：没有样本的系统页只能确认没有回到游戏，避免把 A 按进游戏里。
+            Screen::UnseenPage => !game_visible(thumbnail(view()?)?.bytes()),
             Screen::Map => match &self.map {
                 Some(map) => map.compare(&luma(view()?)?).is_map(),
                 None => false,
             },
-            _ => same_regions(source, basis, &current)?,
+            _ => same_regions(self.look, source, basis, &current)?,
         };
         self.gate.check_stop().map_err(|e| e.message)?;
         Ok(same)
@@ -566,7 +607,11 @@ impl Device for Port<'_> {
                 // #45：色阶和偏移也会让游戏名认不出，先排除它们再说选错了机型或游戏。
                 vision::home_capture_hint(gray.bytes())
                     .or_else(|| self.other_console_hint(view))
-                    .or_else(|| vision::other_game_hint(gray.bytes()))
+                    .or_else(|| {
+                        // #104：只有火红、Switch 2 有游戏名样本，其他方案本来就不核对选中的游戏。
+                        (self.look == Look::default())
+                            .then(|| vision::other_game_hint(gray.bytes()))?
+                    })
             })
             .flatten();
         self.video.0.get_or_init(|| super::InitFailure {
@@ -642,21 +687,25 @@ impl Device for Port<'_> {
 }
 
 impl Port<'_> {
-    /// #46：HOME 上是 Switch 1 的图标时，说明存档的机型选错了。能运行的路线都是 Switch 2，只需查这一种。
+    /// #46：HOME 上是另一种主机的图标时，说明存档的机型选错了。
     /// 仅用于启动失败提示，不改变页面和发键判定。
     fn other_console_hint(&self, view: ImageView<'_>) -> Option<&'static str> {
         let score = |console| {
             let template = self.templates.get(vision::home_label(console))?;
             match_template(view, template, || Ok(())).ok()
         };
-        (score(Console::Switch)? >= 95 && score(Console::Switch2)? < 95)
-            .then_some("HOME 像是 Switch 1 的，请核对存档的机型，目前只能在 Switch 2 上运行")
+        let (other, hint) = match self.look.console {
+            Console::Switch2 => (Console::Switch, "HOME 像是 Switch 1 的，请核对存档的机型"),
+            Console::Switch => (Console::Switch2, "HOME 像是 Switch 2 的，请核对存档的机型"),
+        };
+        (score(other)? >= 95 && score(self.look.console)? < 95).then_some(hint)
     }
 }
 
 impl Initialization {
     pub(super) fn from_images(
         dir: PathBuf,
+        look: Look,
         shortcut: u8,
         seed_mode: u8,
         templates: Templates,
@@ -664,6 +713,7 @@ impl Initialization {
     ) -> Self {
         Self {
             dir,
+            look,
             shortcut,
             seed_mode,
             templates,
@@ -678,7 +728,8 @@ impl Initialization {
         view: ImageView<'_>,
         check: impl Fn() -> Result<(), String>,
     ) -> Result<Screen, String> {
-        recognize(
+        recognize_as(
+            self.look,
             view,
             &self.templates,
             None,
@@ -703,6 +754,7 @@ impl Initialization {
             gate,
             sink,
             video,
+            look: self.look,
             templates: &self.templates,
             debug: self.debug,
             frame: None,
@@ -732,6 +784,7 @@ impl Initialization {
             gate,
             sink,
             video,
+            look: self.look,
             templates: &self.templates,
             debug: self.debug,
             frame: None,
@@ -974,9 +1027,9 @@ fn recorded_package_and_frames() {
             );
         }
     }
-    assert!(same_regions(Menu(5), &samples[&198], &samples[&199]).unwrap());
-    assert!(!same_regions(Menu(5), &samples[&198], &samples[&196]).unwrap());
-    assert!(!same_regions(Menu(2), &samples[&193], &samples[&244]).unwrap());
+    assert!(same_regions(Look::default(), Menu(5), &samples[&198], &samples[&199]).unwrap());
+    assert!(!same_regions(Look::default(), Menu(5), &samples[&198], &samples[&196]).unwrap());
+    assert!(!same_regions(Look::default(), Menu(2), &samples[&193], &samples[&244]).unwrap());
     assert!(errors.is_empty(), "{errors:?}");
     // 软件预览经过缩放，只核验退包黑屏、菜单和地图，不能用于 1080p 包内标签。
     println!("PNG 260 帧，静止地图 21 帧");
@@ -1040,6 +1093,7 @@ pub(super) fn unknown_screen_fixture(dir: &std::path::Path) -> Initialization {
     Initialization {
         already_at_map: false,
         dir: dir.to_owned(),
+        look: Look::default(),
         shortcut: 1,
         seed_mode: 0,
         templates: Templates::new(),
@@ -1256,7 +1310,9 @@ mod tests {
                     let start = y * 1920 + x * 6;
                     next[start..start + 72 * 6].fill(243 - change);
                 }
-                let same = same_regions(Screen::Close, &basis, &gray_frame(1, next)).unwrap();
+                let same =
+                    same_regions(Look::default(), Screen::Close, &basis, &gray_frame(1, next))
+                        .unwrap();
                 assert_eq!(same, change <= 4, "边线 {x} 灰度差 {change}");
             }
         }
@@ -1299,6 +1355,7 @@ mod tests {
                     generation: 1,
                     gate: &gate,
                     sink: &mut Offline,
+                    look: Look::default(),
                     templates: &Templates::new(),
                     debug: false,
                     video: &video,
@@ -1362,6 +1419,7 @@ mod tests {
                     generation: 1,
                     gate: &gate,
                     sink: &mut Offline,
+                    look: Look::default(),
                     templates: &Templates::new(),
                     debug: false,
                     video: &video,
@@ -1466,6 +1524,7 @@ mod tests {
                 generation: 1,
                 gate: &gate,
                 sink: &mut Offline,
+                look: Look::default(),
                 templates: &templates,
                 debug: false,
                 video: &video,
@@ -1486,6 +1545,165 @@ mod tests {
                 error.contains("像是 Switch 1"),
                 hinted,
                 "{console:?} {capture:?} {error}"
+            );
+        }
+        // #104：反过来，存档选了 Switch 1、HOME 却是 Switch 2 的，同样只在超时后说明。
+        for (console, hinted) in [(Console::Switch2, true), (Console::Switch, false)] {
+            let video = super::super::VideoWatch::default();
+            let port = Port {
+                gateway: &gateway,
+                generation: 1,
+                gate: &gate,
+                sink: &mut Offline,
+                look: Look {
+                    console: Console::Switch,
+                    ..Look::default()
+                },
+                templates: &templates,
+                debug: false,
+                video: &video,
+                frame: Some(Arc::new(desktop(Some(console), Capture::Plain))),
+                map: None,
+                scores: String::new(),
+            };
+            port.fail(timeout);
+            let error = &video.0.get().unwrap().reason;
+            assert_eq!(
+                error.contains("像是 Switch 2"),
+                hinted,
+                "{console:?} {error}"
+            );
+            assert!(!error.contains("不是英文火红"), "{error}");
+        }
+    }
+
+    // #104：把内置的 Switch 1 标签贴到各自的位置，经真实匹配器认出 HOME 的三种状态和待机。
+    // 只核对图片、区域、阈值和底色彼此相容，真实画面要等实机确认。
+    #[test]
+    fn switch_1_home_is_read_from_the_embedded_labels() {
+        use frlg_automation::builtin_images::find_label;
+        let images = crate::frlg::images::Images::embedded().unwrap();
+        let templates: Templates = vision::labels(Console::Switch)
+            .map(|key| (key, images.template(key).unwrap()))
+            .collect();
+        let look = Look {
+            console: Console::Switch,
+            ..Look::default()
+        };
+        // `offset` 是图标在识别区域里的偏移，`percent` 是亮度，`black` 是黑电平。
+        let see = |labels: &[&str], base: u8, offset: usize, percent: u16, black: u16| {
+            let scale = |value: u8| (u16::from(value) * percent / 100 + black).min(255) as u8;
+            let mut pixels = vec![scale(base); 1920 * 1080 * 4];
+            for name in labels {
+                let label = find_label(name).unwrap();
+                let image = vision_ops::pixel::decode_image(label.bytes).unwrap();
+                let width = image.width() as usize * 4;
+                let [x, y, w, h] = label.area.map(|v| v as usize);
+                let spare = (w - image.width() as usize, h - image.height() as usize);
+                let (x, y) = (x + offset.min(spare.0), y + offset.min(spare.1));
+                for (row, line) in image.bytes().chunks_exact(width).enumerate() {
+                    let at = ((y + row) * 1920 + x) * 4;
+                    let to = pixels[at..at + width].iter_mut();
+                    to.zip(line).for_each(|(to, from)| *to = scale(*from));
+                }
+            }
+            let mut frame = gray_frame(1, Vec::new());
+            frame.pixel_format = PixelFormat::Rgba8;
+            frame.planes[0].stride = 1920 * 4;
+            frame.bytes = Arc::new(pixels);
+            let mut log = String::new();
+            let view = frame_image(&frame).unwrap();
+            let screen = recognize_as(look, view, &templates, None, &mut log, true, || Ok(()));
+            (screen.unwrap(), log)
+        };
+        for (base, offset, percent, black) in [(235, 4, 100, 0), (250, 0, 86, 16), (235, 8, 86, 16)]
+        {
+            for (labels, expected) in [
+                (&["主页", "正确退出"][..], Screen::Playing),
+                (&["主页", "HOME_BUFFER正确退出"], Screen::Playing),
+                (&["主页"], Screen::Closed),
+                (&["主页", "正在关闭"], Screen::Unknown),
+                (&["主页", "正在关闭_暗"], Screen::Unknown),
+                (&["主页", "正确退出", "错误退出"], Screen::Unknown),
+                (&["正确退出"], Screen::Unknown),
+                (&[], Screen::Unknown),
+            ] {
+                let (screen, log) = see(labels, base, offset, percent, black);
+                assert_eq!(
+                    screen, expected,
+                    "{labels:?} {base} {offset} {percent}{log}"
+                );
+            }
+        }
+        for labels in [&["主页", "正确退出"][..], &["主页"]] {
+            let (screen, log) = see(labels, 235, 4, 22, 0);
+            assert_eq!(screen, Screen::DimHome, "{labels:?}{log}");
+        }
+    }
+
+    // AUT.3 / #104：没有样本的系统页发键前确认不是游戏，没有样本的标题发键前确认是游戏。
+    #[test]
+    fn unseen_pages_are_rechecked_by_kind_before_a_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = crate::GatewayOptions::new(dir.path(), dir.path().join("scripts"));
+        let gateway = CoreGateway::new(options).unwrap();
+        let hub = gateway.frames.as_ref();
+        let token = arbiter::CancelSource::new().token();
+        let gate = RunGate::new(&token, &|| Ok(()));
+        let video = super::super::VideoWatch::default();
+        let templates = Templates::new();
+        let mut port = Port {
+            gateway: &gateway,
+            generation: hub.generation(),
+            gate: &gate,
+            sink: &mut Offline,
+            look: Look {
+                console: Console::Switch,
+                leaf_green: true,
+                no_pokedex: false,
+                safari: false,
+            },
+            templates: &templates,
+            debug: false,
+            video: &video,
+            frame: None,
+            map: None,
+            scores: String::new(),
+        };
+        let page = |shade: u8| vec![shade; 320 * 180];
+        // 依据帧与当前帧不同才会真的比较画面。
+        for (seq, (picture, system, game)) in [
+            (game_picture(), false, true),
+            (page(235), true, false),
+            (page(50), true, false),
+            // 启动途中的黑屏不是游戏，也不能在标题上按 A。
+            (page(0), true, false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let seq = seq as u64 * 2 + 1;
+            for (step, gray) in [page(120), picture].into_iter().enumerate() {
+                let mut frame = gray_frame(hub.generation(), enlarge(&gray));
+                frame.frame_seq = seq + step as u64;
+                frame.frame_id = frame.frame_seq;
+                frame.captured_at_ms = gateway.clock.now_ms();
+                let frame = Arc::new(frame);
+                hub.publish(frame.clone()).unwrap();
+                if step == 0 {
+                    port.frame = Some(frame);
+                }
+            }
+            let deadline = port.now_ms() + 60_000;
+            assert_eq!(
+                port.agrees(Screen::UnseenPage, deadline),
+                Ok(system),
+                "{seq}"
+            );
+            assert_eq!(
+                port.agrees(Screen::UnseenTitle, deadline),
+                Ok(game),
+                "{seq}"
             );
         }
     }
@@ -1538,6 +1756,7 @@ mod tests {
                     generation,
                     gate: &gate,
                     sink: &mut Offline,
+                    look: Look::default(),
                     templates: &Templates::new(),
                     debug: false,
                     video: &super::super::VideoWatch::default(),
@@ -1581,6 +1800,7 @@ mod tests {
             generation,
             gate: &gate,
             sink: &mut Offline,
+            look: Look::default(),
             templates: &Templates::new(),
             debug: false,
             video: &super::super::VideoWatch::default(),

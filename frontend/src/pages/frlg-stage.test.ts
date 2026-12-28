@@ -126,6 +126,22 @@ describe('火叶页面走到哪一幕', () => {
     } finally { await page.close(); }
   }, 20_000);
 
+  // #104：未经实机验证的目标可以开始。标记在配置页、运行中和结束后都看得到，换一次没有标记的运行就消失。
+  it.each([[true, true], [false, undefined]])('未经实机验证的标记贯穿配置、运行和结果（%s）', async (shown, unverified) => {
+    const page = await open(undefined, undefined, (command, payload) => Promise.resolve(command === 'frlg.targets' ? []
+      : command === 'frlg.plan' ? sampleFrlgPlan((payload as { request: FrlgPlanRequest }).request, 1) : { canRun: true, reason: null, ...(unverified && { unverified }) }));
+    try {
+      await page.click('frlg-plan');
+      expect(!!page.find('frlg-unverified')).toBe(shown);
+      expect(page.texts().some((text) => text.includes('未经实机验证'))).toBe(shown);
+      await page.click('frlg-run');
+      await begun(page);
+      expect(!!page.find('frlg-run-unverified')).toBe(shown);
+      await page.script({});
+      expect(!!page.find('frlg-run-unverified')).toBe(shown);
+    } finally { await page.close(); }
+  });
+
   it('主按钮原地换用途：双击的第二下不会从搜索一路点到开始；刚点开始又急着连点，第三下就停', async () => {
     const page = await open(), sent = (command: string) => page.request.mock.calls.filter(([name]) => name === command).length;
     try {
@@ -160,6 +176,18 @@ describe('火叶页面走到哪一幕', () => {
       expect(page.texts()).not.toContain(seed);
       expect(page.texts()).toContain('本次运行并非由此页启动，故无方案信息。');
       expect(page.main()).toEqual(['frlg-stop']);
+    } finally { await page.close(); }
+  });
+
+  // #104：别的窗口启动，或本窗口刷新过，都没有启动回执，标记从后端的运行态来。
+  it.each([true, undefined])('不是在本窗口启动的运行也标明未经实机验证（%s）', async (unverified) => {
+    const page = await open();
+    try {
+      await page.script({ status: 'running', canPause: false, unverified });
+      expect(page.texts()).toContain('本次运行并非由此页启动，故无方案信息。');
+      expect(!!page.find('frlg-run-unverified')).toBe(!!unverified);
+      await page.script({ status: 'stopping', canPause: false, unverified });
+      expect(!!page.find('frlg-run-unverified')).toBe(!!unverified);
     } finally { await page.close(); }
   });
 
@@ -444,21 +472,21 @@ describe('火叶的几句话', () => {
   });
 });
 
-// #36：能不能选、能不能搜、能不能运行和显示的原因，四个英文版本各取几个目标，另加日版。英文火红 Switch 2 里不支持的不可选，
-// 整个版本都不能运行的（叶绿、Switch 1）仍可选、可搜方案，只是不能开始。
-const LEAF = '叶绿暂不能自动运行', FIRST = 'Switch 1 暂不能自动运行';
-it.each<[string, string, string, string, { pick: boolean; search?: boolean; run: boolean; why: string }]>([
-  ['fr_nx2', 'Legend', '', 'Mewtwo', { pick: true, run: true, why: '' }],
+// #36 / #104：能不能选、能不能搜、能不能运行和显示的原因，四个英文版本各取几个目标，另加日版。
+// 英文版本里缺图或另有原因的不可选，其余都能运行，未经实机验证的带标记。只有日版仍有「仅能搜索方案」。
+it.each<[string, string, string, string, { pick: boolean; search?: boolean; run: boolean; why: string; mark?: boolean }]>([
+  ['fr_nx2', 'Legend', '', 'Mewtwo', { pick: true, run: true, why: '', mark: true }],
   ['fr_nx2', 'Grass', 'Cerulean Cave 1F', 'Golbat', { pick: true, run: true, why: '' }],
-  ['fr_nx2', 'Surfing', 'Cerulean Cave 1F', 'Golbat', { pick: false, run: false, why: '此地点待实机确认站位' }],
-  ['fr_nx', 'Legend', '', 'Mewtwo', { pick: true, run: false, why: FIRST }],
-  ['fr_nx', 'Grass', 'Route 1', 'Pidgey', { pick: true, run: false, why: FIRST }],
-  ['lg_nx2', 'Legend', '', 'Mewtwo', { pick: true, run: false, why: LEAF }],
-  ['lg_nx2', 'Surfing', 'Cerulean Cave 1F', 'Golbat', { pick: true, run: false, why: LEAF }],
+  ['fr_nx2', 'Surfing', 'Cerulean Cave 1F', 'Golbat', { pick: true, run: true, why: '', mark: true }],
+  ['fr_nx2', 'Event', '', 'Ho-Oh', { pick: false, run: false, why: '尚无识别此宝可梦名称与样貌的图片' }],
+  ['fr_nx', 'Legend', '', 'Mewtwo', { pick: true, run: true, why: '', mark: true }],
+  ['fr_nx', 'Grass', 'Route 1', 'Pidgey', { pick: true, run: true, why: '', mark: true }],
+  ['lg_nx2', 'Legend', '', 'Mewtwo', { pick: true, run: true, why: '', mark: true }],
+  ['lg_nx2', 'Event', '', 'Deoxys', { pick: false, run: false, why: '防御形态的代欧奇希斯' }],
   ['fr_jpn_nx', 'Starter', '', 'Charmander', { pick: true, run: false, why: '日版仅能搜索方案' }],
   ['fr_jpn_nx', 'Grass', 'Cerulean Cave 1F', 'Golbat', { pick: true, search: false, run: false, why: '日版仅支持御三家' }],
-  ['lg_nx', 'Stationary', '', 'Snorlax', { pick: true, run: false, why: FIRST }],
-  ['lg_nx', 'Grass', 'Cerulean Cave 1F', 'Golbat', { pick: true, run: false, why: FIRST }],
+  ['lg_nx', 'Stationary', '', 'Snorlax', { pick: true, run: true, why: '', mark: true }],
+  ['lg_nx', 'Event', '', 'Ho-Oh', { pick: false, run: false, why: '尚无识别此宝可梦名称与样貌的图片' }],
 ])('目标的分界：%s %s %s %s', async (game, category, location, pokemon, want) => {
   vi.stubGlobal('Image', class { onerror?: () => void; set src(_url: string) { this.onerror?.(); } });
   const { SampleBackend } = await import('../sample/backend');
@@ -474,6 +502,7 @@ it.each<[string, string, string, string, { pick: boolean; search?: boolean; run:
       expect(texts()).toContain(want.why);
       expect(texts().includes('不能自动运行，仅能搜索方案')).toBe(want.pick && want.search !== false);
     } else expect(texts()).toContain('开始前请准备');
+    expect(!!page.find('frlg-target-unverified')).toBe(!!want.mark);
     await page.click('frlg-plan');
     // 样例的搜索要等一会儿，等到它有了回执，再等资格检查。
     const at = page.request.mock.calls.findIndex(([command]) => command === 'frlg.plan');

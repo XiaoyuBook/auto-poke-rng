@@ -1,4 +1,7 @@
-use super::{OPTIONS, Screen, fixture, recognize, tv_screen};
+use super::{
+    Console, Look, OPTIONS, PATCHES, SWITCH_1_ICON, Screen, fixture, recognize, recognize_as,
+    tv_screen,
+};
 
 // H22：实录淡入时选中点为 169，性格、等级和性别都能读到，但按键仍被吞掉。
 // 分别覆盖全范围、限幅、黑电平偏移、两个页签、误翻到招式页和转场。
@@ -261,12 +264,206 @@ fn options_cursor_is_unique_in_both_luma_ranges() {
     }
 }
 
-// Issue #43 / R.5：狩猎地带的主菜单首行是 RETIRE，BAG 从第三行移到第四行，OPTION 仍在第六行。
-// 平常的主菜单照常认出光标，狩猎地带的认不出，所以那里的路线写明缺图，不能运行。
-// 补上识别后先改这里，再去掉路线表里的原因。
+const LEAF: Look = Look {
+    console: Console::Switch2,
+    leaf_green: true,
+    no_pokedex: false,
+    safari: false,
+};
+const FIRST: Look = Look {
+    console: Console::Switch,
+    leaf_green: false,
+    no_pokedex: false,
+    safari: false,
+};
+
+/// 把名称栏左右翻转，当作另一个游戏名：同样的底色和字体，笔画位置不同。
+fn other_title(mut gray: Vec<u8>) -> Vec<u8> {
+    for row in 38..48 {
+        gray[row * 320 + 4..row * 320 + 116].reverse();
+    }
+    gray
+}
+
+fn dimmed(gray: &[u8], percent: u16) -> Vec<u8> {
+    gray.iter()
+        .map(|&v| (u16::from(v) * percent / 100) as u8)
+        .collect()
+}
+
+// #104：叶绿不拿火红的游戏名和标题比对。HOME 只要名称栏有字就认，标题一律认不出。
+// 其余条件不放宽：缺图标、缺按键提示、名称栏空白或标签不符时仍等待。火红照旧只认自己的游戏名。
 #[test]
-fn the_safari_menu_is_not_recognized_yet() {
-    let menu = |bag_row: usize, cursor: usize| {
+fn leaf_green_reads_home_without_the_fire_red_title() {
+    let label = |playing: i32, wrong: i32| {
+        move |name: &str| {
+            Ok(match name {
+                "主页_NS2" => 100,
+                "正确退出_NS2" => playing,
+                "错误退出_NS2" => wrong,
+                _ => 0,
+            })
+        }
+    };
+    let see = |look, gray: &[u8], playing, wrong| {
+        recognize_as(look, gray, label(playing, wrong), &mut String::new()).unwrap()
+    };
+    for (prompt, playing, shown) in [("play", 100, Screen::Playing), ("ready", 0, Screen::Closed)] {
+        let fire = fixture(&["home", "online", prompt]);
+        let leaf = other_title(fire.clone());
+        assert_eq!(see(LEAF, &leaf, playing, 0), shown);
+        assert_eq!(see(Look::default(), &leaf, playing, 0), Screen::Unknown);
+        assert_eq!(see(Look::default(), &fire, playing, 0), shown);
+        // 选中的是火红时也认，不核对版本。
+        assert_eq!(see(LEAF, &fire, playing, 0), shown);
+        assert_eq!(see(LEAF, &leaf, playing, 100), Screen::Unknown);
+        assert_eq!(see(LEAF, &dimmed(&leaf, 25), playing, 0), Screen::DimHome);
+        assert_eq!(see(LEAF, &dimmed(&leaf, 60), playing, 0), Screen::Unknown);
+        let mut blank = leaf.clone();
+        for row in 38..48 {
+            blank[row * 320 + 4..row * 320 + 116].fill(236);
+        }
+        assert_eq!(see(LEAF, &blank, playing, 0), Screen::Unknown);
+        for missing in ["online", prompt] {
+            let names: Vec<_> = ["home", "online", prompt]
+                .into_iter()
+                .filter(|name| *name != missing)
+                .collect();
+            let gray = other_title(fixture(&names));
+            assert_eq!(see(LEAF, &gray, playing, 0), Screen::Unknown, "{missing}");
+        }
+    }
+    let title = fixture(&["title", "press"]);
+    for percent in [25, 100] {
+        let gray = dimmed(&title, percent);
+        assert_eq!(see(LEAF, &gray, 0, 0), Screen::Unknown);
+        assert_ne!(see(Look::default(), &gray, 0, 0), Screen::Unknown);
+    }
+}
+
+// #104：Switch 1 的 HOME 只按图库标签认，门槛与 Switch 2 相同，变暗另看图标亮度。
+// Switch 2 的七块样本就算出现在画面上也不算数。
+#[test]
+fn switch_1_reads_home_from_its_own_labels_only() {
+    let scene = |icon: u8| {
+        let mut gray = vec![icon.saturating_add(90); 320 * 180];
+        let [x, y, w, h] = SWITCH_1_ICON;
+        for row in y..y + h {
+            gray[row * 320 + x..row * 320 + x + w].fill(icon);
+        }
+        gray
+    };
+    let see = |gray: &[u8], scores: [i32; 6]| {
+        let score = |name: &str| {
+            let names = [
+                "主页",
+                "正确退出",
+                "HOME_BUFFER正确退出",
+                "错误退出",
+                "正在关闭",
+                "正在关闭_暗",
+            ];
+            let at = names.iter().position(|own| *own == name);
+            Ok(scores[at.unwrap_or_else(|| panic!("不应使用 {name}"))])
+        };
+        recognize_as(FIRST, gray, score, &mut String::new()).unwrap()
+    };
+    let lit = scene(143);
+    for (scores, shown) in [
+        ([100, 100, 40, 0, 0, 0], Screen::Playing),
+        ([95, 40, 95, 89, 94, 94], Screen::Playing),
+        ([100, 40, 40, 0, 0, 0], Screen::Closed),
+        ([100, 89, 89, 89, 94, 94], Screen::Closed),
+        // 分数在两个门槛之间不下结论。
+        ([100, 90, 40, 0, 0, 0], Screen::Unknown),
+        ([100, 94, 94, 0, 0, 0], Screen::Unknown),
+        // 错误退出、正在关闭时不算到位。
+        ([100, 100, 40, 90, 0, 0], Screen::Unknown),
+        ([100, 40, 40, 90, 0, 0], Screen::Unknown),
+        ([100, 40, 40, 0, 95, 0], Screen::Unknown),
+        ([100, 40, 40, 0, 0, 95], Screen::Unknown),
+        ([94, 100, 100, 0, 0, 0], Screen::Unknown),
+    ] {
+        assert_eq!(see(&lit, scores), shown, "{scores:?}");
+    }
+    // 待机时整屏约为原亮度的五分之一，视频范围又抬高 16。
+    for icon in [143 / 5, 143 / 5 + 16, 60] {
+        for playing in [100, 40] {
+            let got = see(&scene(icon), [100, playing, 40, 0, 0, 0]);
+            assert_eq!(got, Screen::DimHome, "{icon}");
+        }
+    }
+    let names: Vec<_> = PATCHES[..7].iter().map(|patch| patch.0).collect();
+    for shown in [&names[..], &["user", "ready"], &["home", "online", "play"]] {
+        assert_eq!(see(&fixture(shown), [0; 6]), Screen::Unknown, "{shown:?}");
+    }
+    // 游戏内的画面两种主机相同，标题照常核对火红。
+    let title = fixture(&["title", "press"]);
+    assert_eq!(see(&title, [0; 6]), Screen::Title);
+}
+
+// #104：没有图鉴时主菜单上移，领取御三家之前两行、之后一行。光标按实际显示的行数，菜单以外的画面不算。
+// 平时的七行菜单不认，说明存档不符合准备要求。有图鉴的存档不受影响，上移的菜单也不认。
+#[test]
+fn menus_without_a_pokedex_are_read_from_shifted_rows() {
+    let starter = Look {
+        no_pokedex: true,
+        ..Look::default()
+    };
+    let see = |look, gray: &[u8]| recognize_as(look, gray, |_| Ok(0), &mut String::new());
+    for hidden in 0..=3usize {
+        let base = fixture(&["bag", "option"]);
+        // 窗口以外是地图，明暗不定，不能当成光标。
+        let mut menu: Vec<u8> = (0..320 * 180).map(|i| 90 + (i % 97) as u8).collect();
+        let rows = 7 - hidden;
+        for y in 4..14 + 16 * rows {
+            menu[y * 320 + 216..y * 320 + 300].fill(248);
+        }
+        for (name, x, y, w, h) in PATCHES {
+            if matches!(name, "bag" | "option") && y >= 16 * hidden {
+                for row in y..y + h {
+                    let to = (row - 16 * hidden) * 320 + x;
+                    menu[to..to + w].copy_from_slice(&base[row * 320 + x..row * 320 + x + w]);
+                }
+            }
+        }
+        for row in 0..rows {
+            let mut gray = menu.clone();
+            for y in 12 + 16 * row..21 + 16 * row {
+                gray[y * 320 + 222..y * 320 + 230].fill(120);
+            }
+            let cursor = Ok(Screen::Menu(row as u8));
+            // 领取之后的菜单另有名称，OPTION 不在同一行。
+            let starters = if hidden == 1 {
+                Ok(Screen::Claimed(row as u8))
+            } else {
+                cursor.clone()
+            };
+            let (usual, shifted) = (see(Look::default(), &gray), see(starter, &gray));
+            if hidden == 0 {
+                assert_eq!((usual, shifted), (cursor, Ok(Screen::Unknown)), "{row}");
+            } else if hidden < 3 {
+                assert_eq!(
+                    (usual, shifted),
+                    (Ok(Screen::Unknown), starters),
+                    "{hidden} {row}"
+                );
+            } else {
+                assert_eq!((usual, shifted), (Ok(Screen::Unknown), Ok(Screen::Unknown)));
+            }
+        }
+    }
+}
+
+// Issue #43 / R.5：狩猎地带的主菜单首行是 RETIRE，BAG 从第三行移到第四行，OPTION 仍在第六行。
+// 狩猎地带的路线两种都认，因为首轮检查在园外。其余路线只认平时的，园内的菜单照旧认不出。
+#[test]
+fn the_safari_menu_is_read_only_on_safari_routes() {
+    let safari = Look {
+        safari: true,
+        ..Look::default()
+    };
+    let menu = |look, bag_row: usize, cursor: usize| {
         let mut gray = fixture(&["option"]);
         let bag = fixture(&["bag"]);
         for y in 0..15 {
@@ -279,10 +476,16 @@ fn the_safari_menu_is_not_recognized_yet() {
         for y in 0..9 {
             gray[(12 + 16 * cursor + y) * 320 + 222..][..5].fill(60);
         }
-        recognize(&gray, |_| panic!(), &mut String::new()).unwrap()
+        recognize_as(look, &gray, |_| panic!(), &mut String::new()).unwrap()
     };
     for cursor in 0..7 {
-        assert_eq!(menu(2, cursor), Screen::Menu(cursor as u8));
-        assert_eq!(menu(3, cursor), Screen::Unknown);
+        let shown = Screen::Menu(cursor as u8);
+        assert_eq!(menu(Look::default(), 2, cursor), shown);
+        assert_eq!(menu(Look::default(), 3, cursor), Screen::Unknown);
+        assert_eq!(menu(safari, 2, cursor), shown);
+        assert_eq!(menu(safari, 3, cursor), shown);
+        for row in [1, 4] {
+            assert_eq!(menu(safari, row, cursor), Screen::Unknown, "{row}");
+        }
     }
 }

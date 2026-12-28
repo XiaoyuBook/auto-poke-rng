@@ -626,6 +626,10 @@ impl Flow<'_> {
         if let Some(sound) = &self.sound {
             result["sound"] = sound.to_json();
         }
+        // #104：可选字段，只有未经实机验证的路线才写，已验证路线的结果和旧文件一样没有这一项。
+        if plan.route().unverified {
+            result["unverified"] = true.into();
+        }
         if let Some(lack) = lack.filter(|one| *one != Lack::NoMatch) {
             result["inconclusive"] = lack.name().into();
         }

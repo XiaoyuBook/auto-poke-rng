@@ -3,11 +3,9 @@
 //! 按键与等待取自 0.0.3 对照数据 `safari_*`，由 `tests/flow/safari.rs` 逐键逐毫秒核对。
 //! 四个区的钓鱼遭遇表相同，对照脚本统一在中央区的水边钓，这里照做。冲浪不做。
 //!
-//! 现在都不能运行：园内主菜单的识图样本、存档站位和走路路线都没有实机记录。补齐后把 `blocked` 改为 `None`。
-use super::{
-    FIRE_RED, Kind, NO_SAFARI_MENU, NO_TITLE_SAFARI, Need, PartySlot, Route, Target, Tv,
-    on_leaf_green, roaming::run_ms,
-};
+//! 存档站位和走路路线都没有实机记录，标为未经实机验证。园内主菜单按平时的文字换行位来认，
+//! 见 [`Look::safari`](crate::initialization::Look::safari)。北区和西区的草丛要上水，另有原因不能运行，见 [`UNSAFE_SURF`]。
+use super::{FIRE_RED, Kind, Need, PartySlot, Route, Target, Tv, on_leaf_green, roaming::run_ms};
 use crate::flow::{Event, Flow, Frame, Key, steps::ms};
 use frlg_rng::pokemon::EncounterType;
 use std::time::Duration;
@@ -115,6 +113,15 @@ const UNJUDGED: &str = "没有抓到，声音没听清，时差也看不出来�
 const PLACE: Need = Need::Facing("狩猎地带入口服务台");
 const FEE: Need = Need::Ready("带够入园费");
 
+/// 北区和西区草丛不能运行的原因，与前端对照表同步。
+///
+/// SPEC-FRLG / #43：判闪完成前不投球。上水要连按 A，抓捕菜单在关掉遇敌文字 400 ms 之后才出现时，
+/// 可能对没判过闪的宝可梦投出一球，投球结果漏认时还会按 HOME 重开，见 [`Flow::surf_key`]。
+/// 这不是站位对不对的问题，标为未经实机验证也不能放行。先在别的狩猎地带路线上量出菜单出现的时间
+/// （HARDWARE_VALIDATION 必测第 20 项），不超过 400 ms 才改为 `None`。
+const UNSAFE_SURF: &str =
+    "上水途中遇到野生宝可梦时，可能在判闪之前误投一球，须先实机量出抓捕菜单出现的时间";
+
 /// 中央区和东区走得到的草丛。
 const ON_FOOT: &[Need] = &[
     PLACE,
@@ -152,7 +159,8 @@ const fn grass(location: &'static str, needs: &'static [Need]) -> Route {
         offset: -303,
         party: PartySlot::Last,
         needs,
-        blocked: Some(NO_SAFARI_MENU),
+        blocked: None,
+        unverified: true,
     }
 }
 
@@ -183,9 +191,12 @@ macro_rules! rod {
 }
 
 macro_rules! area {
-    ($location:literal, $needs:ident) => {
+    ($location:literal, $needs:ident, $blocked:expr) => {
         [
-            grass($location, $needs),
+            Route {
+                blocked: $blocked,
+                ..grass($location, $needs)
+            },
             rod!($location, OldRod, "OldRod", "破旧钓竿"),
             rod!($location, GoodRod, "GoodRod", "好钓竿"),
             rod!($location, SuperRod, "SuperRod", "厉害钓竿"),
@@ -194,10 +205,10 @@ macro_rules! area {
 }
 
 const AREAS: [[Route; 4]; 4] = [
-    area!("Safari Zone Center", ON_FOOT),
-    area!("Safari Zone East", ON_FOOT),
-    area!("Safari Zone North", ACROSS_WATER),
-    area!("Safari Zone West", ACROSS_WATER),
+    area!("Safari Zone Center", ON_FOOT, None),
+    area!("Safari Zone East", ON_FOOT, None),
+    area!("Safari Zone North", ACROSS_WATER, Some(UNSAFE_SURF)),
+    area!("Safari Zone West", ACROSS_WATER, Some(UNSAFE_SURF)),
 ];
 
 /// 四个区各一行草丛和三行钓鱼。
@@ -208,7 +219,7 @@ pub(super) const LEAF_GREEN_ROUTES: &[Route] = &{
     let mut rows = [ROUTES[0]; ROUTES.len()];
     let mut at = 0;
     while at < rows.len() {
-        rows[at] = on_leaf_green(ROUTES[at], NO_TITLE_SAFARI);
+        rows[at] = on_leaf_green(ROUTES[at]);
         at += 1;
     }
     rows
