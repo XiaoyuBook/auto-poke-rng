@@ -212,7 +212,6 @@ export class SampleBackend implements Backend {
   private manualLive = false;
   private logSettings = { autoSave: true, logDirectory: '样例日志目录' };
   private updateSettings = { autoCheck: true };
-  private updateStatus: Commands['app.getUpdateStatus']['res'] = { phase: 'idle' };
   private presets: Commands['static.presets']['res'] = [];
   saves: Commands['saves.get']['res'] = structuredClone(DEFAULT_SAVES) as Commands['saves.get']['res'];
   private independentTables = new Map<string, { rows: TidRow[]; targets: Set<number> }>();
@@ -1101,24 +1100,11 @@ export class SampleBackend implements Backend {
       case 'transfer.cancel':
       case 'records.cancelTransfer':
       case 'logs.cancelTransfer': return r({ cancelled: false });
-      case 'app.getUpdateStatus': return r({ ...this.updateStatus });
       case 'app.getUpdateSettings': return r({ ...this.updateSettings });
       case 'app.saveUpdateSettings': this.updateSettings.autoCheck = p.autoCheck; return r({ ...this.updateSettings });
-      case 'app.stageUpdate': {
-        const mode = p.mode === 'full' ? 'full' : 'incremental';
-        for (const phase of ['downloading', 'verifying', 'staged'] as const) {
-          this.changeUpdate({ phase, mode, latest: '4.0.1', progress: phase === 'downloading' ? 0.45 : undefined });
-        }
-        return r({ mode, latest: '4.0.1' });
-      }
-      case 'app.installUpdate':
-        if (!window.confirm('确认模拟重启安装？')) return r({ ok: false, cancelled: true });
-        this.changeUpdate({ ...this.updateStatus, phase: 'installing' });
-        this.changeUpdate({ ...this.updateStatus, phase: 'updated', message: '样例更新已完成。' });
-        return r({ ok: true });
       case 'app.openRelease': return r({ ok: true });
       case 'app.checkUpdate':
-        return r({ latest: '4.0.1', current: '4.0.0-ui-preview', hasUpdate: true, canInstall: true, notes: '· 修复 TID 等待阶段倒计时偶发的跳变\n· 轮次记录可按停机原因筛选' });
+        return r({ latest: '4.0.1', current: '4.0.0-ui-preview', hasUpdate: true, site: 'github', notes: '· 修复 TID 等待阶段倒计时偶发的跳变\n· 轮次记录可按停机原因筛选' });
       case 'notify.getSettings': return r({ ...this.systemNotify });
       case 'notify.saveSettings':
         this.systemNotify = { enabled: p.enabled };
@@ -1585,11 +1571,6 @@ export class SampleBackend implements Backend {
       this.after(1018, tick);
     };
     this.after(1018, tick);
-  }
-
-  private changeUpdate(status: Commands['app.getUpdateStatus']['res']) {
-    this.updateStatus = status;
-    this.emit({ type: 'app.updateStatus', status });
   }
 
   // ───────────── 脚本 ─────────────
