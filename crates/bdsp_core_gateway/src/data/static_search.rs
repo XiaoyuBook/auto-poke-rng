@@ -490,20 +490,22 @@ impl CoreGateway {
         };
         let id = permit.job_id();
         let gateway = self.clone();
-        if let Err(error) = self.spawn("static-generate", move || gateway.scan_static(scan, permit))
-        {
+        if let Err(error) = self.spawn("static-generate", move || {
+            gateway.scan_static(scan, permit, STATIC_LIMIT)
+        }) {
             let mut state = self.data.static_jobs.lock().unwrap();
             if state.active.is_some_and(|(active, _)| active == id) {
                 state.active = None;
             }
             return Err(error);
         }
-        self.sync_activity();
         Ok(json!({"jobId": id.to_string()}))
     }
 
-    fn scan_static(&self, scan: StaticScan, permit: JobPermit) {
+    fn scan_static(&self, scan: StaticScan, permit: JobPermit, limit: usize) {
         use std::time::{Duration, Instant};
+        // 单行查询也可能在入口返回前结束，由持作业许可的线程发布起始占用。
+        self.sync_activity();
         let cancel = permit.cancel_token();
         let id = permit.job_id();
         let job_id = id.to_string();
@@ -538,7 +540,7 @@ impl CoreGateway {
             for row in rows {
                 let steps = row.advances - scan.request.range.initial_adv + 1;
                 if let Some(groups) = scan.group_mask(&row) {
-                    if columns.len() == STATIC_LIMIT {
+                    if columns.len() == limit {
                         overflow = true;
                         scanned = steps;
                         break;
@@ -585,7 +587,7 @@ impl CoreGateway {
                 event["error"] = json!(format!(
                     "候选超过 5,000,000 只，本次结果未予保留。{guidance}"
                 ));
-                event["errorDetails"] = json!({"code": "STATIC_RESULT_CAP_EXCEEDED", "limit": STATIC_LIMIT, "guidance": guidance});
+                event["errorDetails"] = json!({"code": "STATIC_RESULT_CAP_EXCEEDED", "limit": limit, "guidance": guidance});
             } else if let Some(error) = failure {
                 event["error"] = json!(error);
             } else {
@@ -605,8 +607,9 @@ impl CoreGateway {
             }
             event
         };
-        drop(permit);
+        // 结果表已提交，收到完成即可分页；发布前仍持有作业，避免并发扫描先广播空闲。
         self.emit(final_event);
+        drop(permit);
         self.sync_activity();
     }
 
@@ -894,5 +897,121 @@ mod tests {
             new_times[1],
             old_times[1].as_secs_f64() / new_times[1].as_secs_f64()
         );
+    }
+
+    fn single_query() -> Value {
+        json!({"seed0":"1","seed1":"2","initialAdv":0,"extraAdv":0,"offset":0,"species":387,"lead":"none"})
+    }
+
+    #[test]
+    fn static_done_before_idle_even_when_scanned_at_publication() {
+        use std::time::Duration;
+        for cancel in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let gateway = crate::slot_order::gateway(&dir);
+            let events = gateway.subscribe_events();
+            // 在 done 发布前扫描，若先归还作业会立即观察到空闲。
+            *gateway.before_emit_hook.lock().unwrap() = Some(Arc::new(move |gateway, event| {
+                if event["type"] == "static.progress" {
+                    if cancel && event["done"] == false {
+                        gateway
+                            .request("static.cancel", json!({"jobId":event["jobId"]}))
+                            .unwrap();
+                    }
+                    gateway.sync_activity();
+                }
+            }));
+            let job = gateway
+                .request("static.generate", json!({"query":single_query()}))
+                .unwrap();
+            let mut order = Vec::new();
+            loop {
+                let event = events.recv_timeout(Duration::from_secs(5)).unwrap().event;
+                if event["type"] == "app.activity" {
+                    if event["activity"]["busy"] == false {
+                        break;
+                    }
+                    if order.is_empty() {
+                        order.push("忙碌");
+                    }
+                } else if event["type"] == "static.progress" && event["done"] == true {
+                    assert_eq!(event["jobId"], job["jobId"]);
+                    assert_eq!(event["cancelled"] == true, cancel);
+                    if !cancel {
+                        let page = gateway
+                            .request(
+                                "static.page",
+                                json!({"jobId":job["jobId"],"offset":0,"limit":1}),
+                            )
+                            .unwrap();
+                        assert_eq!(page["total"], 1);
+                    }
+                    order.push("完成");
+                }
+            }
+            assert_eq!(order, ["忙碌", "完成"]);
+            gateway.shutdown_drain().unwrap();
+        }
+    }
+
+    #[test]
+    fn static_error_or_replacement_retains_its_own_blocker_until_done() {
+        // 单条上限就能触发超限，不让回归依赖生成五百万行。另有作业时只看当前编号。
+        for ending in ["超限", "生成失败", "被替换"] {
+            let dir = tempfile::tempdir().unwrap();
+            let gateway = crate::slot_order::gateway(&dir);
+            let jobs = gateway.arbiter.background_jobs();
+            let permit = jobs.register("static.generate").unwrap();
+            let other = jobs.register("static.generate").unwrap();
+            let current = if ending == "被替换" {
+                other.job_id()
+            } else {
+                permit.job_id()
+            };
+            gateway.data.static_jobs.lock().unwrap().active = Some((current, 0));
+            let mut scan = StaticScan::new(decode(single_query()).unwrap()).unwrap();
+            if ending == "生成失败" {
+                scan.request.encounter.level = 0;
+            } else {
+                scan.request.range.extra_adv = 1;
+            }
+            let id = permit.job_id().to_string();
+            let events = gateway.subscribe_events();
+            *gateway.before_emit_hook.lock().unwrap() = Some(Arc::new(|gateway, event| {
+                if event["type"] == "static.progress" && event["done"] == true {
+                    gateway.sync_activity();
+                }
+            }));
+            gateway.scan_static(scan, permit, 1);
+            let mut order = Vec::new();
+            for event in events.try_iter().map(|e| e.event) {
+                if event["type"] == "app.activity" {
+                    let blockers = event["activity"]["blockers"].as_array().unwrap();
+                    assert!(
+                        blockers
+                            .iter()
+                            .any(|job| job["id"] == other.job_id().to_string())
+                    );
+                    order.push(if blockers.iter().any(|job| job["id"] == id) {
+                        "占用"
+                    } else {
+                        "释放"
+                    });
+                } else if event["type"] == "static.progress" && event["done"] == true {
+                    assert_eq!(event["jobId"], id);
+                    match ending {
+                        "被替换" => assert_eq!(event["cancelled"], true),
+                        "超限" => {
+                            assert_eq!(event["errorDetails"]["code"], "STATIC_RESULT_CAP_EXCEEDED")
+                        }
+                        _ => assert!(event["error"].is_string()),
+                    }
+                    order.push("终态");
+                }
+            }
+            assert_eq!(order, ["占用", "终态", "释放"], "{ending}");
+            drop(other);
+            gateway.shutdown_drain().unwrap();
+        }
     }
 }
