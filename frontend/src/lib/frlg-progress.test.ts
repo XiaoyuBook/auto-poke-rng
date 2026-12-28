@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import native from '../../../crates/bdsp_core_gateway/src/frlg/native.rs?raw';
 import flow from '../../../crates/frlg_automation/src/flow.rs?raw';
 import gift from '../../../crates/frlg_automation/src/flow/routes/gift.rs?raw';
+import safari from '../../../crates/frlg_automation/src/flow/routes/safari.rs?raw';
 import starter from '../../../crates/frlg_automation/src/flow/routes/starter.rs?raw';
 import steps from '../../../crates/frlg_automation/src/flow/steps.rs?raw';
 import type { LogEntry } from '../contract/types';
@@ -17,7 +18,7 @@ function random(seed: number) {
 type Rng = ReturnType<typeof random>;
 
 /** 写运行日志的后端源码：流程、共用步骤和网关收尾。 */
-const source = [flow, steps, gift, starter, native].join('\n');
+const source = [flow, steps, gift, safari, starter, native].join('\n');
 
 let ids = 0;
 const entry = (text: string, extra: Partial<LogEntry> = {}): LogEntry => ({ id: ++ids, ts: 1_700_000_000_000 + ids * 1000, level: 'info', source: 'frlg', text, ...extra });
@@ -53,7 +54,7 @@ describe('读火叶流程的日志', () => {
   it('每一句都能在后端源码里找到', () => {
     for (const text of ['原生第 {round} 轮，', '原生反查 {} 个候选', '，索引偏差 {row:+}，帧偏差 {frames:+}，', '精灵和名称一致，{}（{id}）', '原生校准在{where_seen}检测到闪光，保留现场', '"{} 精灵图"', 'shiny("能力页")', 'shiny("战斗声音中")', 'shiny("战斗时差")', '等待抓捕菜单超时，可能是出闪动画，',
       '按表里 ID 复算候选含闪光', 'Seed、消耗帧与目标物种一致', 'Seed 和消耗帧已对齐，实际物种与目标不同', '候选有多解', '实测偏差无需调整', '第 {} 轮{}，{} {} 轮{}', '"连续"', '"累计"', '反查无解', '分不清是哪一只', '能力没读出来', '没有唯一个体', '六项能力未能完整识别', '从背包回到能力页核对', '原生校准停止，{message}', '完成，结果已写入', '首轮校准', '自动复测', '轮校准',
-      '实测 F1 ', '原生封面 ', '甜甜香气推帧 ', '定点推帧 ', '领取前推帧 ', '已领取，等待对话结束', '对话结束，', '定点到野生名称出现', '收竿推帧 ', '收竿到野生名称出现', '第 {} 轮作废，{reason}', '正在核对野生精灵与名称', '确认普通遭遇', '抓获成功', '已回到地图', '校正后预计等待', '本轮保留当前时序',
+      '实测 F1 ', '原生封面 ', '甜甜香气推帧 ', '定点推帧 ', '领取前推帧 ', '已领取，等待对话结束', '对话结束，', '定点到野生名称出现', '收竿推帧 ', '收竿到野生名称出现', '第 {} 轮作废，{reason}', '前往狩猎地带的触发点', '触发点：{outcome}', '对方逃跑', '球用完仍没有抓到', '正在核对野生精灵与名称', '确认普通遭遇', '抓获成功', '已回到地图', '校正后预计等待', '本轮保留当前时序',
       '喂第 {count} 颗神奇糖果，区分 {} 个候选', '喂糖后剩 {} 个候选', '停止喂糖，{reason}', '最近 {recent} 轮的共同偏差定出 Seed {:04X}', '，索引偏差 {row:+}，帧偏差 {frame:+}', '第 {} 轮{}，已有 {} 轮定不出唯一个体', '升级学会了新招式', '招式已满，放弃新招式', '升级触发进化']) expect(source, text).toContain(text);
   });
 
@@ -292,6 +293,14 @@ describe('读火叶流程的日志', () => {
     expect([end.end?.kind, end.sound?.result]).toEqual(['shiny', 'heard']);
     // 新的一次运行从头开始。
     expect(read([start(1), unclear('录音设备已断开'), start(0)].map((t) => entry(t))).sound).toBeNull();
+  });
+
+  it('狩猎地带走路时说明在做什么，逃跑的一轮作废重来', () => {
+    ids = 0;
+    const p = read([start(0), '前往狩猎地带的触发点', '触发点：已学到地图参照', start(1), '前往狩猎地带的触发点', '甜甜香气推帧 163，固定段实耗 12000 ms', '精灵和名称一致，Chansey（113）', '确认普通遭遇，按顺序投球，共 43 步', '第 1 轮作废，对方逃跑', start(1), '前往狩猎地带的触发点'].map((t) => entry(t)));
+    expect([p.round, p.end, p.shots, p.doing]).toEqual([1, null, [], '前往狩猎地带的触发点']);
+    expect(p.lines.filter((l) => l.tone === 'warn').map((l) => l.text)).toEqual(['对方逃跑，第 1 轮作废重来']);
+    expect(p.lines.map((l) => l.text).join()).not.toMatch(/触发点/);
   });
 
   it('警告和错误总会显示；其他来源的日志原样显示，调试日志不显示', () => {

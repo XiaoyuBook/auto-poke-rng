@@ -134,7 +134,7 @@ function reset(p: FrlgProgress) {
 }
 
 /** 只给开发者看的明细。 */
-const NOISE = /^(?:原生校准已启动|初始化(?:开始|结束)|原生开场|HOME_BUFFER 等待|已确认电视首屏|(?:甜甜香气|收竿|定点)到野生名称出现|能力值|\d+ 级，性格|升级学会了新招式|招式已满，放弃新招式|升级触发进化|第 \d+ 轮累计校正|反查 Seed|六项能力未能完整识别$|从背包回到能力页核对)/;
+const NOISE = /^(?:原生校准已启动|初始化(?:开始|结束)|原生开场|HOME_BUFFER 等待|已确认电视首屏|(?:甜甜香气|收竿|定点)到野生名称出现|能力值|\d+ 级，性格|升级学会了新招式|招式已满，放弃新招式|升级触发进化|第 \d+ 轮累计校正|触发点：|反查 Seed|六项能力未能完整识别$|从背包回到能力页核对)/;
 
 /** 读流程写的一行。认得的返回 true，不认得的照其他来源原样显示。 */
 function flow(p: FrlgProgress, ts: number, text: string, say: (words: string, tone?: FrlgLine['tone']) => void): boolean {
@@ -216,7 +216,7 @@ function flow(p: FrlgProgress, ts: number, text: string, say: (words: string, to
   }
   const unsure = /^第 \d+ 轮分不清是哪一只，已有 (\d+) 轮定不出唯一个体$/.exec(text);
   if (unsure) { say(`分不清是哪一只，留待与后面几轮一起定位（已有 ${unsure[1]} 轮）`); return true; }
-  // 没咬钩的一轮没有落点，随后以同一编号重新开始。
+  // 没咬钩、没抓到或逃跑的一轮没有落点，随后以同一编号重新开始。
   const lost = /^第 (\d+) 轮作废，(.+)$/.exec(text);
   if (lost) { p.doing = '重启游戏'; say(`${lost[2]}，第 ${lost[1]} 轮作废重来`, 'warn'); return true; }
   const stop = /^原生校准停止，(.+)$/.exec(text);
@@ -228,6 +228,7 @@ function flow(p: FrlgProgress, ts: number, text: string, say: (words: string, to
   if (/^实测 F1 /.test(text)) { say('固定延迟测量完毕'); return true; }
   if (/^原生封面 /.test(text)) { if (p.round) at('wait', '等待目标帧'); return true; }
   if (/^(?:甜甜香气|收竿|定点|领取前)推帧 /.test(text)) { at('wait', '等待目标帧'); say('游戏已启动，等待目标帧'); return true; }
+  if (/^前往狩猎地带的触发点/.test(text)) { p.doing = '前往狩猎地带的触发点'; return true; }
   if (/^已领取，等待对话结束/.test(text)) { at('catch', '等待对话结束'); say('已领取，等待对话结束'); return true; }
   if (/^正在核对野生精灵与名称/.test(text)) { at('catch', '核对遭遇的宝可梦'); say('遭遇宝可梦，开始捕捉'); return true; }
   if (/^确认普通遭遇/.test(text)) { at('catch', '投掷精灵球'); return true; }

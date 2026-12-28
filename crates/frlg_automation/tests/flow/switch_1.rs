@@ -65,11 +65,12 @@ fn every_switch_2_row_has_a_switch_1_twin() {
     }
     for game in ["fr_nx", "lg_nx"] {
         for (category, count) in [
-            ("Grass", 75),
+            // 含狩猎地带四个区。
+            ("Grass", 79),
             ("Surfing", 45),
-            ("OldRod", 45),
-            ("GoodRod", 45),
-            ("SuperRod", 45),
+            ("OldRod", 49),
+            ("GoodRod", 49),
+            ("SuperRod", 49),
             ("Stationary", 3),
             ("Legend", 4),
             ("Event", 3),
@@ -83,7 +84,7 @@ fn every_switch_2_row_has_a_switch_1_twin() {
             assert_eq!(batches[&(game, category)], count, "{game} {category}");
         }
     }
-    assert_eq!(batches.values().sum::<i32>(), 2 * 285);
+    assert_eq!(batches.values().sum::<i32>(), 2 * 301);
 }
 
 // R.5：系统画面的样本补齐之前，Switch 1 一行也不能放行，原因先写系统画面，再写 Switch 2 也还差的。
@@ -157,7 +158,7 @@ fn switch_1_labels_are_listed_one_by_one() {
         "引梦游戏厅",
         "钓鱼咬钩",
         "钓鱼没咬钩",
-        // 游走三兽和波克比另列的。
+        // 狩猎地带、游走三兽和波克比另列的。
         "野生出现",
         "2号道路",
         "换区",

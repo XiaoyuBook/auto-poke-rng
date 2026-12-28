@@ -33,6 +33,8 @@ fn routes(wanted: &str) -> Vec<(&'static Route, &'static str)> {
             } if category == wanted => Some((route, location)),
             _ => None,
         })
+        // 狩猎地带也属这三种类别，但要入园走路，见 safari.rs。
+        .filter(|(_, location)| !location.starts_with("Safari Zone"))
         .collect()
 }
 

@@ -12,10 +12,12 @@ mod gift;
 mod grass;
 mod roaming;
 mod rods;
+mod safari;
 mod starter;
 mod stationary;
 mod surf;
 mod togepi;
+pub(super) use rods::NO_BITE;
 pub use stationary::Encounter;
 pub(super) use stationary::Ending;
 use togepi::WILD;
@@ -81,6 +83,9 @@ pub enum Kind {
     Fishing,
     /// 与固定目标开战，触发前后的对话因目标而异。判闪与抓捕同 [`Self::Battle`]。
     Stationary(&'static Encounter),
+    /// 狩猎地带：先入园走到触发点，再用甜甜香气或钓竿（`rod`）遇敌。不能用大师球，
+    /// 按顺序投球、丢诱饵和石头。判闪之后没抓到或逃跑的一轮作废。
+    Safari { rod: bool },
     /// 领取，没有战斗，只靠能力页判闪。`after` 是领取提示放完后回到地图的按键和等待毫秒。
     Gift { after: &'static [(Key, u64)] },
     /// 游走：触发后飞到草丛边走边找，遇到后判闪抓捕，对方逃跑就继续找。
@@ -97,7 +102,11 @@ impl Kind {
     /// 领取和孵蛋只有信息页的出闪标志可看，没认到标志可能是普通，也可能是标志认不出。
     pub(super) fn judged_in_battle(self) -> bool {
         match self {
-            Self::Battle | Self::Fishing | Self::Stationary(_) | Self::Roaming => true,
+            Self::Battle
+            | Self::Fishing
+            | Self::Stationary(_)
+            | Self::Safari { .. }
+            | Self::Roaming => true,
             Self::Gift { .. } | Self::Starter | Self::Egg => false,
         }
     }
@@ -108,6 +117,8 @@ impl Kind {
             Self::Battle => Some(&stationary::SWEET_SCENT),
             Self::Fishing => Some(&rods::HOOKED),
             Self::Stationary(encounter) => Some(encounter),
+            Self::Safari { rod: false } => Some(&stationary::SWEET_SCENT),
+            Self::Safari { rod: true } => Some(&rods::HOOKED),
             Self::Roaming => Some(&roaming::MET),
             // 核对 Seed 用的那只野生。
             Self::Egg => Some(&stationary::SWEET_SCENT),
@@ -122,10 +133,21 @@ impl Kind {
             | Self::Stationary(_)
             | Self::Gift { .. }
             | Self::Starter
+            | Self::Safari { rod: false }
             | Self::Roaming
             | Self::Egg => 0,
-            Self::Fishing => rods::REEL_MS,
+            Self::Fishing | Self::Safari { rod: true } => rods::REEL_MS,
         }
+    }
+
+    /// 触发之前要抛竿等咬钩。
+    pub(super) fn casts(self) -> bool {
+        matches!(self, Self::Fishing | Self::Safari { rod: true })
+    }
+
+    /// 在狩猎地带里触发：要入园走路，主菜单首行多出 RETIRE。
+    pub(super) fn in_safari(self) -> bool {
+        matches!(self, Self::Safari { .. })
     }
 
     /// 抓获或领到后第一次打开菜单时，光标通常在哪一行。只用于说明，实际行以画面为准。
@@ -136,6 +158,10 @@ impl Kind {
             Self::Battle => 1,
             // 电视从背包打开，光标留在 BAG。
             Self::Fishing if tv => 2,
+            // 狩猎地带各行顺延一行。用过甜甜香气停在 POKéMON，从背包看过电视再钓鱼停在 BAG。
+            Self::Safari { rod: false } => 2,
+            Self::Safari { rod: true } if tv => 3,
+            Self::Safari { rod: true } => 0,
             // 触发前没有进过菜单的任何一项，读档后停在首行。
             Self::Fishing | Self::Stationary(_) | Self::Gift { .. } | Self::Starter => 0,
             // 最后一次用菜单是进背包补喷雾。
@@ -152,6 +178,8 @@ impl Kind {
         match self {
             // 领图鉴在御三家之后，此时主菜单没有 POKéDEX，POKéMON 是首行。
             Self::Starter => 0,
+            // 首行多出 RETIRE，其余各行顺延。
+            Self::Safari { .. } => 2,
             Self::Battle
             | Self::Fishing
             | Self::Stationary(_)
@@ -171,12 +199,16 @@ pub enum Tv {
     Registered { offset: i32 },
     /// 快捷键留给钓竿，从背包的重要道具页首行打开。`offset` 同上。
     Bag { offset: i32 },
+    /// 从背包打开，推帧不按固定补偿折算，改用 `baseline` 加走路用时，见 [`crate::grass::Plan`]。
+    /// 只有狩猎地带草丛使用（#10 附录 A.6）。
+    Baseline { baseline: i32 },
 }
 
 impl Tv {
-    /// 使用电视时再加到可用帧数上的补偿。
+    /// 使用电视时再加到可用帧数上的补偿。按基线折算的不另加。
     pub(crate) fn offset(self) -> i32 {
         match self {
+            Self::Baseline { .. } => 0,
             Self::Registered { offset } | Self::Bag { offset } => offset,
             Self::Never => 0,
         }
@@ -269,6 +301,7 @@ const GROUPS: &[&[Route]] = &[
     surf::ROUTES,
     rods::ROUTES,
     roaming::ROUTES,
+    safari::ROUTES,
     starter::ROUTES,
     grass::LEAF_GREEN_ROUTES,
     stationary::LEAF_GREEN_ROUTES,
@@ -276,6 +309,7 @@ const GROUPS: &[&[Route]] = &[
     surf::LEAF_GREEN_ROUTES,
     rods::LEAF_GREEN_ROUTES,
     roaming::LEAF_GREEN_ROUTES,
+    safari::LEAF_GREEN_ROUTES,
     starter::LEAF_GREEN_ROUTES,
 ];
 
@@ -319,6 +353,9 @@ const NO_REPEL_IMAGE: &str = "缺少喷雾用完提示的识图图片，走路�
 
 /// 波克比不能运行的原因，与前端对照表同步。
 const UNCONFIRMED_RIDE: &str = "待实机确认领蛋站位与骑车路线";
+/// 狩猎地带不能运行的原因，与前端对照表同步。那里的主菜单首行是 RETIRE，BAG 和 OPTION 的相对位置
+/// 与平常不同，现有样本认不出，见 `initialization/vision/tests.rs`。
+const NO_SAFARI_MENU: &str = "缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线";
 
 /// 御三家不能运行的原因，与前端对照表同步。
 ///
@@ -339,6 +376,9 @@ const NO_TITLE_REPEL: &str =
     "缺少叶绿的 HOME 标题和标题画面图片，缺少喷雾用完提示的识图图片，走路路线待实机确认";
 /// 波克比，火红的站位和路线也没有确认。
 const NO_TITLE_RIDE: &str = "缺少叶绿的 HOME 标题和标题画面图片，待实机确认领蛋站位与骑车路线";
+/// 狩猎地带，火红还差的也没有补上。
+const NO_TITLE_SAFARI: &str =
+    "缺少叶绿的 HOME 标题和标题画面图片，缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线";
 
 /// 御三家，没有图鉴时的主菜单同样没有录到。
 const NO_TITLE_POKEDEX: &str = "缺少叶绿的 HOME 标题和标题画面图片，缺少没有图鉴时的主菜单图片";
@@ -387,6 +427,10 @@ const SWITCH_1_REASONS: &[(&str, &str)] = &[
     switch_1_reason!("缺少叶绿的 HOME 标题和标题画面图片、防御形态的精灵图，待实机确认存档画面"),
     switch_1_reason!("缺少喷雾用完提示的识图图片，走路路线待实机确认"),
     switch_1_reason!("待实机确认领蛋站位与骑车路线"),
+    switch_1_reason!("缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线"),
+    switch_1_reason!(
+        "缺少叶绿的 HOME 标题和标题画面图片，缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线"
+    ),
     switch_1_reason!(
         "缺少叶绿的 HOME 标题和标题画面图片，缺少喷雾用完提示的识图图片，走路路线待实机确认"
     ),
@@ -476,7 +520,9 @@ impl Route {
     /// 触发后可能在战斗里遇到的物种。领取类没有战斗，为空，不需要精灵图和名称标签。
     pub fn battle_species(&self) -> Vec<u16> {
         match self.kind {
-            Kind::Battle | Kind::Fishing | Kind::Stationary(_) => self.target.species(self.game),
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Safari { .. } => {
+                self.target.species(self.game)
+            }
             // 草丛里原有的宝可梦也会遇到，认得出才能说明遇到的不是目标，它出闪时也才停得下来。
             Kind::Roaming => {
                 let mut all = roaming::GRASS.species(self.game);
@@ -493,6 +539,8 @@ impl Route {
     pub fn listens(&self) -> bool {
         match self.kind {
             Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Roaming => true,
+            // 触发之后与普通草丛、钓鱼一样进入战斗，同样从按下触发键听起。
+            Kind::Safari { .. } => true,
             // #42：御三家也是领取，没有战斗，只靠能力页判闪。
             Kind::Gift { .. } | Kind::Starter | Kind::Egg => false,
         }
@@ -509,6 +557,7 @@ impl Route {
             | Kind::Stationary(_)
             | Kind::Gift { .. }
             | Kind::Starter => &[],
+            Kind::Safari { .. } => safari::LABELS,
         }
     }
 }
