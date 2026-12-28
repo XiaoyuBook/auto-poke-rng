@@ -400,28 +400,33 @@ fn a_recording_already_broken_keeps_the_usual_keys_and_the_timing_check() {
                 if late {
                     caught.push((job.plan.route().kind, (from, until)));
                 }
-                for (lost, lag) in [
+                let (cut, mute) = (Sound::Lost, Sound::Silent);
+                for (start, end, what, lag) in [
                     // 整次没有接通。
-                    ((0, u64::MAX), 60),
-                    ((0, u64::MAX), 300),
+                    (0, u64::MAX, cut, 60),
+                    (0, u64::MAX, cut, 300),
                     // 原定的出场时刻之前断过，已经重连，或刚刚断开。
-                    ((window.0 + 1, window.0 + 2), 60),
-                    ((usual - 1, usual + 500), 150),
+                    (window.0 + 1, window.0 + 2, cut, 60),
+                    (usual - 1, usual + 500, cut, 150),
+                    // 整段静音，或到原定的出场时刻一直静音，刚过那一刻就恢复。
+                    (0, u64::MAX, mute, 60),
+                    (0, u64::MAX, mute, 300),
+                    (0, usual, mute, 60),
                 ] {
                     let (result, device) = play(&case, &job, lag, |device| {
-                        device.world.sounds = vec![(lost.0, lost.1, Sound::Lost)];
+                        device.world.sounds = vec![(start, end, what)];
                     });
-                    let context = format!("{context} {lost:?}");
+                    let context = format!("{context} {start}..{end} {what:?}");
                     assert_eq!(result, expected, "{context}");
                     assert!(
                         without_sound(&device.world) == without_sound(&plain.world),
                         "{context}"
                     );
-                    assert_eq!(
-                        sound_notes(&device.world),
-                        ["没听清：采集中断"],
-                        "{context}"
-                    );
+                    let reason = match what {
+                        Sound::Silent => "没听清：音频静音或音量过低",
+                        _ => "没听清：采集中断",
+                    };
+                    assert_eq!(sound_notes(&device.world), [reason], "{context}");
                 }
             }
         }
@@ -440,8 +445,9 @@ fn a_recording_already_broken_keeps_the_usual_keys_and_the_timing_check() {
     }
 }
 
-// SPEC-FRLG：出场键推迟之后才没听清（录音才断，或整段静音），动画已经放完，时差看不出来，
+// SPEC-FRLG：出场键推迟之后才没听清（录音才断），动画已经放完，时差看不出来，
 // 精灵图没认出时只剩能力页一道判断：有星标时投球后停机，没有时照常往下走。
+// 整段静音在原定的出场时刻就能认定，不属于这种：出场键不推迟，结局与没有选声音来源时相同。
 #[test]
 fn an_unclear_verdict_after_the_usual_moment_leaves_only_the_stats_page() {
     for (name, mut case, job) in measured_battles() {
@@ -470,6 +476,17 @@ fn an_unclear_verdict_after_the_usual_moment_leaves_only_the_stats_page() {
                     let context =
                         format!("{name} {from}..{until} {swallowed} {star} {start} {what:?}");
                     let sent = downs(&device.world).into_iter().find(|at| *at >= usual);
+                    if what == Sound::Silent {
+                        assert_eq!(sent, Some(usual), "{context}");
+                        assert!(
+                            without_sound(&device.world) == without_sound(&plain.world),
+                            "{context}"
+                        );
+                        // 时差停机时要把声音听完，结论照样写明原因。
+                        let note = format!("没听清：{reason}");
+                        assert_eq!(sound_notes(&device.world), [note], "{context}");
+                        continue;
+                    }
                     assert_eq!(sent, Some(window.1), "{context}");
                     assert_eq!(kept(&device.world, "战斗时差"), 0, "{context}");
                     assert_eq!(
@@ -489,6 +506,37 @@ fn an_unclear_verdict_after_the_usual_moment_leaves_only_the_stats_page() {
                     );
                 }
             }
+        }
+    }
+}
+
+// SPEC-FRLG：到原定的出场时刻一直静音才算已坏。那一刻之前已经有过声音的，按键、日志和结果与录音正常时相同。
+// 认定之后才出现的声音不能再得出“没听到”，出闪音效照样停在投球之前。
+#[test]
+fn silence_counts_only_when_it_lasts_to_the_usual_moment() {
+    for (name, case, job) in measured_battles() {
+        let (expected, plain) = play(&case, &job, 0, |device| device.sound_lag = None);
+        let (_, normal) = play(&case, &job, 60, |_| {});
+        let window = normal.window.unwrap();
+        let usual = usual_send_out(&plain.world, &normal);
+        for end in [window.0 + 1, usual - 100, usual - 1] {
+            let (result, device) = play(&case, &job, 60, |device| {
+                device.world.sounds = vec![(0, end, Sound::Silent)];
+            });
+            assert_eq!(result, expected, "{name} {end}");
+            assert!(device.world.trace == normal.world.trace, "{name} {end}");
+        }
+        for lag in LAGS {
+            let sound = (usual + 10, usual + 10 + LASTS, Sound::Shiny);
+            let (result, device) = play(&case, &job, lag, |device| {
+                device.world.sounds = vec![(0, usual, Sound::Silent), sound];
+            });
+            let context = format!("{name} {lag}");
+            assert_eq!(result, Ok(()), "{context}");
+            assert_eq!(kept(&device.world, "战斗声音中"), 1, "{context}");
+            let pressed = downs(&device.world);
+            assert_eq!(pressed.iter().filter(|at| **at >= usual).count(), 1);
+            assert!(results(&device.world).is_empty(), "{context}");
         }
     }
 }

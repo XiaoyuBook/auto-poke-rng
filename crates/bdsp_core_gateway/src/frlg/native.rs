@@ -536,6 +536,10 @@ impl Port for Device<'_> {
         }
     }
 
+    fn sound_lost(&mut self) -> bool {
+        self.gate.sound.as_ref().is_none_or(Sound::lost)
+    }
+
     fn launch(&mut self, from_map: Option<&LearnOutcome>) -> Result<(), String> {
         self.init.launch(
             self.gateway,
@@ -1427,7 +1431,7 @@ fn the_safari_zone_runs_through_the_gateway() {
 #[test]
 fn a_chosen_recorder_is_really_listened_to() {
     use super::sim::game;
-    let play = |sound: Option<Sound>, stop| {
+    let play_from = |sound: Option<Sound>, stop| {
         let mut case = game::cases().remove(0);
         case.setup.scent_ms = 9400;
         let mut summary = super::sample_summary();
@@ -1445,13 +1449,16 @@ fn a_chosen_recorder_is_really_listened_to() {
             .trace
             .iter()
             .position(|(_, text)| text.contains("精灵和名称一致"));
-        let sent = world.trace[named.unwrap()..]
-            .iter()
-            .find(|(_, text)| text == "按下 A");
+        let pressed = |row: &&(u64, String)| row.1 == "按下 A";
+        let (before, after) = world.trace.split_at(named.unwrap());
+        let trigger = before.iter().rfind(pressed).unwrap().0;
+        let sent = after.iter().find(pressed);
         let notes = world.trace.iter();
         let notes = notes.filter(|(_, text)| text.contains("声音判闪，没听清：此系统不支持录音"));
-        (sent.unwrap().0, notes.count(), saved["sound"].clone())
+        let ended = (sent.unwrap().0, notes.count(), saved["sound"].clone());
+        (trigger, ended)
     };
+    let play = |sound, stop| play_from(sound, stop).1;
     let (plain, silent, nothing) = play(None, 20_000_000);
     assert_eq!((silent, nothing), (0, Value::Null));
     let (sent, notes, sound) = play(Some(Sound::open(None, "mic")), 20_000_000);
@@ -1463,6 +1470,28 @@ fn a_chosen_recorder_is_really_listened_to() {
     let sound = Sound::undecided(Arc::new(super::sound::NoDevice));
     let (sent, ..) = play(Some(sound), plain + 60_000);
     assert!((1500..1650).contains(&(sent - plain)), "{plain} {sent}");
+    // 从触发键录到原定的出场时刻：一直静音的在原来的时刻按键，有声音的照常推迟。
+    let (trigger, _) = play_from(None, 20_000_000);
+    for (level, late) in [(0.0, false), (0.02, true)] {
+        let buffer = Arc::new(audio_hub::AudioBuffer::new());
+        for at in (trigger - 500..plain).step_by(20) {
+            let block = audio_hub::RawAudioPacket {
+                timestamp_ns: at * 1_000_000,
+                sample_rate: 48_000,
+                channels: 2,
+                silent: false,
+                discontinuity: false,
+                timestamp_error: false,
+                samples: vec![level; 1920],
+            };
+            buffer.publish(1, block, (at + 20) * 1_000_000).unwrap();
+        }
+        let device = Arc::new(super::sound::NoDevice);
+        let sound = Sound::frozen(device, buffer, plain * 1_000_000);
+        let (sent, ..) = play(Some(sound), plain + 60_000);
+        let shift = if late { 1500..1650 } else { 0..1 };
+        assert!(shift.contains(&(sent - plain)), "{level} {plain} {sent}");
+    }
 }
 
 // SPEC-FRLG / SPEC-16：判出闪光后等声音分数时玩家停止或视频断开，任务仍按遇闪正常结束，

@@ -757,14 +757,16 @@ enum Hearing {
     Clean,
     /// 出闪音效。
     Chime,
-    /// 出场键推迟之后录音才断。
-    LateBreak,
-    /// 整段静音，听完才知道。
+    /// 整段静音，到原定出场时刻就能认定，出场键不推迟。
     Muted,
+    /// 刚过原定出场时刻录音就断，出场键已经推迟。
+    BreakAfter,
+    /// 出场键推迟之后，快听完时录音才断。
+    LateBreak,
 }
 
 // SPEC-FRLG（#26 第 3 条）：作废重开之前，精灵图之外还要有声音或时差排除过闪光。
-// 没选来源、录音早已断开时时差照用，听清没听到时声音已判过，三种都按现有规则重开。
+// 没选来源、录音早已断开或一直静音时时差照用，听清没听到时声音已判过，四种都按现有规则重开。
 // 出场键推迟之后才没听清，两道都没有结论，没抓到或逃跑时停机保留现场，不按 B，也不按 HOME。听到则一球不投。
 #[test]
 fn a_void_round_needs_a_verdict_from_the_sound_or_the_timing() {
@@ -776,8 +778,9 @@ fn a_void_round_needs_a_verdict_from_the_sound_or_the_timing() {
             (usize::MAX, Scene::Fled),
         ] {
             for lag in [0, 300, 1600] {
-                let run = |sounds: Vec<(u64, u64, Sound)>, off: bool| {
+                let run = |mode: &'static str, sounds: Vec<(u64, u64, Sound)>, off: bool| {
                     let mut case = outing("continuous", route);
+                    case.mode = mode;
                     // 附录 B.2 的实测时刻，名字比原定出场早不到 2.2 秒，出场键才会推迟。
                     case.setup.scent_ms = 9400;
                     let job = with_wilds(&mut case, route, &[60]);
@@ -792,24 +795,31 @@ fn a_void_round_needs_a_verdict_from_the_sound_or_the_timing() {
                         device.world.sounds = sounds;
                     })
                 };
-                // 先听一次就停，只为取得这一轮的窗口。
-                let (_, probe) = run(vec![(0, u64::MAX, Sound::Silent)], false);
+                // 单轮跑一次，只为取得这一轮的窗口和原定的出场时刻。静音时出场键不推迟。
+                let (_, probe) = run("单轮", vec![(0, u64::MAX, Sound::Silent)], false);
                 let (from, until) = probe.window.unwrap();
-                for hearing in [Off, Broken, Clean, Chime, LateBreak, Muted] {
+                let planned = downs(&probe.world)
+                    .into_iter()
+                    .find(|row| row.0 > from)
+                    .unwrap()
+                    .0;
+                assert!(planned + 100 < until, "{} 出场键应当推迟", script(route));
+                for hearing in [Off, Broken, Clean, Muted, Chime, BreakAfter, LateBreak] {
                     let sounds = match hearing {
                         Off | Clean => vec![],
                         Broken => vec![(from + 100, from + 200, Sound::Lost)],
                         Chime => vec![(until - 1800, until - 1030, Sound::Shiny)],
+                        BreakAfter => vec![(planned + 30, planned + 60, Sound::Lost)],
                         LateBreak => vec![(until - 40, until - 20, Sound::Lost)],
                         Muted => vec![(from, until, Sound::Silent)],
                     };
-                    let (result, device) = run(sounds, hearing == Off);
+                    let (result, device) = run("连续校准", sounds, hearing == Off);
                     let acts = device.world.game.safari_acts();
                     let context =
                         format!("{} {at} {lag} {hearing:?} {acts} {result:?}", script(route));
                     let trips = entries(&edges(&device.world)).len();
                     match hearing {
-                        Off | Broken | Clean => {
+                        Off | Broken | Clean | Muted => {
                             assert_eq!(result, Ok(()), "{context}");
                             assert_eq!((voids(&device.world), trips), (1, 3), "{context}");
                         }
@@ -818,7 +828,7 @@ fn a_void_round_needs_a_verdict_from_the_sound_or_the_timing() {
                             assert!(!acts.contains('L') && !acts.contains('T'), "{context}");
                             assert_eq!((voids(&device.world), trips), (0, 2), "{context}");
                         }
-                        LateBreak | Muted => {
+                        BreakAfter | LateBreak => {
                             let reason = "没有抓到，声音没听清，时差也看不出来，不能排除闪光，已保留当前画面";
                             assert_eq!(result, Err(reason.into()), "{context}");
                             assert_eq!((voids(&device.world), trips), (0, 2), "{context}");
