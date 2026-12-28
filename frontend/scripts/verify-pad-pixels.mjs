@@ -17,7 +17,7 @@ try {
     if (file !== 'index.html' && !assets.some(name => file === `assets/${name}`)) return route.abort();
     return route.fulfill({ path: fileURLToPath(new URL(file, dist)) });
   });
-  // 生产构建不暴露内部 store。测试通过最小 Tauri 事件桥驱动真实宿主连接路径，覆盖启用和待机两种状态。
+  // 生产构建不暴露内部 store。测试通过最小 Tauri 事件桥驱动真实宿主连接路径，覆盖启用、待机和流程占用时的只看状态。
   await context.addInitScript(() => {
     let receive;
     const snapshot = {
@@ -44,15 +44,22 @@ try {
         },
       },
     };
-    window.__padSetKeyboard = (enabled) => receive?.({ payload: { type: 'controller.keyboard', state: { available: true, enabled } } });
+    window.__padSetState = (state) => {
+      const viewing = state === '只看';
+      const easycon = { status: 'connected', port: 'pixel-check', ...(viewing ? { busyBy: 'hunt' } : {}) };
+      receive?.({ payload: { type: 'device.status', devices: { video: { status: 'disconnected' }, easycon, cameras: [], ports: ['pixel-check'] } } });
+      receive?.({ payload: { type: 'controller.keyboard', state: { available: !viewing, enabled: state === '启用' } } });
+      receive?.({ payload: { type: 'controller.output', buttons: viewing ? ['A'] : [], sticks: { LS: { x: 128, y: 128 }, RS: { x: 128, y: 128 } } } });
+    };
   });
   const page = await context.newPage();
   await page.goto('https://pad.test/#/pad');
   await page.getByTestId('pad-overlay').waitFor();
   const colors = [];
-  for (const enabled of [true, false]) {
-    await page.evaluate(enabled => window.__padSetKeyboard(enabled), enabled);
-    await page.locator(`[data-testid="pad-overlay"][data-active="${enabled}"]`).waitFor();
+  for (const state of ['启用', '待机', '只看']) {
+    await page.evaluate(state => window.__padSetState(state), state);
+    await page.locator(`[data-testid="pad-overlay"][data-active="${state === '启用'}"][data-viewing="${state === '只看'}"]`).waitFor();
+    if (state === '只看') await page.locator('[data-control="A"][data-pressed="true"]').waitFor();
     const png = await page.screenshot({ omitBackground: true });
     const pixels = await page.evaluate(async data => {
       const image = new Image();
@@ -66,6 +73,7 @@ try {
       for (let i = 3; i < dataRGBA.length; i += 4) if (dataRGBA[i] > 0 && dataRGBA[i] < 255) antialiased++;
       return {
         body: [rgba(12, 48), rgba(50, 48), rgba(88, 48)],
+        a: rgba(83, 30),
         corners: [rgba(0, 0), rgba(99, 0), rgba(0, 99), rgba(99, 99)],
         antialiased,
       };
@@ -74,10 +82,14 @@ try {
     assert.deepEqual(pixels.body.map(p => p[3]), [255, 255, 255], '左壳、中央握把、右壳应完全盖住其下的标题文字');
     assert.ok(pixels.antialiased > 0, '边缘应保留抗锯齿');
     colors.push(pixels.body[0]);
-    console.log(`PASS ${enabled ? '启用' : '待机'}，左壳 RGBA=${pixels.body[0]}，边缘半透明像素 ${pixels.antialiased}`);
+    // SPEC-LOCK：流程按下的键在只看状态仍是亮绿，不能和外壳一起变灰。
+    if (state === '只看') assert.ok(pixels.a[1] > 200 && pixels.a[0] < 80 && pixels.a[2] < 80, `只看时的 A 应为亮绿：${pixels.a}`);
+    console.log(`PASS ${state}，左壳 RGBA=${pixels.body[0]}，边缘半透明像素 ${pixels.antialiased}`);
   }
   assert.ok(colors[0][2] > colors[1][2], '待机蓝壳应比启用时更暗');
   assert.ok(colors[0][2] - colors[0][0] > colors[1][2] - colors[1][0], '待机外壳应降低饱和度');
+  const spread = ([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b);
+  assert.ok(spread(colors[2]) < 12 && spread(colors[0]) > 60 && spread(colors[1]) > 12, '只看外壳应为灰色，与控制、待机都不同');
 } finally {
   await browser.close();
 }

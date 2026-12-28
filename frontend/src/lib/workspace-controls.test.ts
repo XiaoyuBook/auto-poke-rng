@@ -206,6 +206,29 @@ it('Esc 切换启用与待机，按住时不重复切换，收到后台关闭事
   }
 });
 
+it.each(['自动任务', '火叶与脚本', '准备中'])('SPEC-LOCK：%s 占用手柄时 Esc 只关闭浮窗，不停止、不暂停、不恢复控制', async (holder) => {
+  const original = getState();
+  const request = vi.fn(async () => undefined as never);
+  const off = connectBackend({ request, subscribe: () => () => {} });
+  try {
+    setState(s => ({
+      devices: { ...s.devices, easycon: { status: 'connected', ...(holder === '准备中' ? { busyBy: 'editor' as const } : {}) } },
+      controllerKeyboard: { enabled: false, available: false },
+      task: holder === '自动任务' ? { status: 'running' } as never : null,
+      script: { ...s.script, status: holder === '火叶与脚本' ? 'running' : 'idle' },
+      ui: { ...s.ui, pad: true, popover: null, modal: null },
+    }));
+    expect(handleVirtualPadShortcut(escapeKey({ repeat: true }))).toBe(true);
+    expect(getState().ui.pad).toBe(true);
+    expect(handleVirtualPadShortcut(escapeKey())).toBe(true);
+    expect(getState().ui.pad).toBe(false);
+    // 浮窗已经不在，之后的 Esc 交还页面，与流程无关。
+    expect(handleVirtualPadShortcut(escapeKey())).toBe(false);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(request.mock.calls).toEqual([['controller.closeGamepad', {}]]);
+  } finally { off(); setState(() => original); }
+});
+
 it('任务接管广播优先于迟到的启用响应，任务结束与重连不会覆盖停用状态', async () => {
   let push: (event: BackendEvent) => void = () => {};
   let resolveKeyboard!: (state: ControllerKeyboard) => void;
@@ -273,7 +296,9 @@ it.each(['hunt', 'tid'] as const)('%s 接管和结束不会自动恢复键盘，
     expect(getState().controllerKeyboard?.enabled).toBe(false);
     expect(getState().script.recording).toBe('off');
     await expect(backend.request('scripts.record', { action: 'start' })).rejects.toThrow('录制');
+    // SPEC-LOCK：运行期间 Esc 只关浮窗，任务照常从准备进入运行。
     handleVirtualPadShortcut(escapeKey());
+    expect(getState().ui.pad).toBe(false);
     await vi.advanceTimersByTimeAsync(500);
     expect(getState().task?.status).toBe('running');
     expect(getState().controllerKeyboard?.enabled).toBe(false);
@@ -285,6 +310,7 @@ it.each(['hunt', 'tid'] as const)('%s 接管和结束不会自动恢复键盘，
     await vi.advanceTimersByTimeAsync(1500);
     expect(getState().task?.status).toBe('stopped');
     expect(getState().controllerKeyboard?.enabled).toBe(false);
+    setUi({ pad: true });
     handleVirtualPadShortcut(escapeKey());
     await vi.advanceTimersByTimeAsync(150);
     expect(getState().controllerKeyboard?.enabled).toBe(true);

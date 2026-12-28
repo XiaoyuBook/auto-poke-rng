@@ -24,7 +24,7 @@ interface Backend {
 
 ## Tauri 宿主适配
 
-- `request(command, payload)` 映射为 `host_request { command, payload }`。独立预览使用 `preview.open {}`。浮窗走原有 `controller.*Gamepad`、`pad.move` / `pad.resetPosition`，位置变化以相对拖动起点的屏幕像素为单位。
+- `request(command, payload)` 映射为 `host_request { command, payload }`。独立预览使用 `preview.open {}`。浮窗走原有 `controller.*Gamepad`、`pad.move` / `pad.resetPosition`，位置变化以相对拖动起点的屏幕像素为单位。自动流程或编辑器脚本占用手柄时 `controller.openGamepad` 照常返回 `open: true`，键盘状态为 `{ enabled: false, available: false }`，浮窗只能查看：`controller.output` 就是流程已写出的按键，`controller.toggleKeyboard` 与 `controller.setKeyboard { enabled: true }` 报错且不写串口。伊机控未连接时开窗报错。运行结束后键盘状态变为 `available: true`，不会自动启用。
 - 先注册 `backend-event` 并缓冲，再调用 `host_snapshot`。快照 `{ sessionEpoch, watermarks, cursors, snapshot }` 的 `snapshot` 可为按因果顺序排列的 `BackendEvent[]` 或 `{ events: BackendEvent[] }`，早期版本也可在顶层给 `events`。7 个切片分别为 `devices`、`controller`、`activity`、`capture`、`script`、`run`、`prefs`。`sessionEpoch` 换代时清除旧读模型并重放快照。
 - 网关增量 `{ sessionEpoch, slice?, sliceSeq?, stream?, cursor?, gap?, event }` 按同代同切片的 `BigInt` 水位去重。`log`、`timeline`、`recorded` 独立走追加游标，`stream` 缺省时由 `event.type` 推断。日志游标发生 `LogGap` 时携带 `gap` 和 `log.reset { entries }` 替换日志窗口，也可把第一个新条目作为 `log` 并随后续传。原生宿主的键盘状态和浮窗关闭可直发 `BackendEvent`。
 - 首批五切片结构 [`core-contract.ts`](./src/contract/generated/core-contract.ts) 仍可读取基础视频、控制器输出和脚本状态。该格式的 Rust 生成方式见 [契约生成与校验](../crates/README.md#重新生成-typescript-契约)。
@@ -33,8 +33,8 @@ interface Backend {
 - Seed 配置只锁定 `locked` 列出的字段。Tauri 御三家允许玩家截取模板。`needsTemplateCapture` 表示尚缺模板，UI 提示截取睁眼画面并保存。
 - 主窗为无边框窗口，顶栏自绘最小化、最大化和关闭。`window.minimize`、`window.toggleMaximize`、`window.startDragging`、`window.close`、`window.state` 均为 `{}` → `{ maximized }`，只允许主窗调用，独立预览和手柄浮窗返回 `WINDOW_FORBIDDEN`。`window.close` 与系统关闭按钮一致，仍走排空退出。排空失败后，主窗再次请求关闭可确认归中失败或重试刷盘，硬件请求继续关闭。排空或安装正在进行时仍拒绝重入。浏览器样例不显示这些按钮，也不发送这些请求。
 - 检查更新只比较版本号，不下载、不安装，也没有对应的事件。
-  - `app.checkUpdate {}` → `{ current, latest?, hasUpdate, notes, site?, error? }`。先查 GitHub，查不到（连不上、超时、限流、内容无法识别）再查 Gitee 镜像。成功时带 `site: 'github' | 'gitee'`，两边都查不到时带 `error`，两者只有一个，请求本身不报错。`latest` 不带 `v`，查询失败或还没有 Tauri 正式版时不提供。`notes` 是新版正文里「本次更新」一节的纯文本，没有新版时为空。单个站点最长 15 秒，合计最长约 30 秒，在独立工作线程执行。
-  - 草稿、预发布（含标签带 `-` 后缀的）、格式不对的标签，以及 `v3.4.5` 及更早的 PySide6 版都不算新版。
+  - `app.checkUpdate {}` → `{ current, latest?, hasUpdate, notes, site?, error? }`。只查 GitHub。成功时带 `site: 'github'`，查不到（连不上、超时、限流、内容无法识别）时带 `error`，两者只有一个，请求本身不报错。`latest` 不带 `v`，查询失败或还没有 Tauri 正式版时不提供。`notes` 是新版正文里「本次更新」一节的纯文本，没有新版时为空。最长 15 秒，在独立工作线程执行。
+  - 草稿、预发布（含标签带 `-` 后缀的）、格式不对的标签，以及 `1.0.0`～`3.4.5`（含两端，PySide6 版）的发行版都不算新版，其余按版本号大小比较。
   - `app.openRelease { site? }` 打开后端写死的发行页，不传 `site` 时打开 GitHub。未知站点或多余字段返回 `INVALID_PAYLOAD`，前端不能传地址。
   - `app.getUpdateSettings`、`app.saveUpdateSettings` 只读写 `{ autoCheck }`，后端和前端都不会据此自动联网。
 
@@ -42,7 +42,7 @@ interface Backend {
 ## 1. 基本原则
 
 - **业务结果以后端事件为准。** 前端只做两件本地的事：倒计时插值和停止中的过渡显示。已停止、已取名、候选、Seed、Adv 都要以后端事件为准。
-- **停止流程：** 前端发 `task.stop { runId }` 后，立即显示「正在停止」。等待确认时继续接收同一任务的启动事件和本轮进度，停止按钮保持锁定。若请求失败，按最新事件恢复「取消准备」或「停止」并显示错误。收到 `run.stopping`、`run.releasing`、`run.stopped` 或更换任务、会话后，旧请求的失败回执无效。只有 `run.stopped { report }` 才能显示「已停止」和停机报告。收到后即可再次启动，上一次运行不会再以 `RUN_BUSY` 拦住新的启动，预检等其他准入条件照常检查。`app.activity` 空闲可能早于 `run.stopped`，不代表可以启动。
+- **停止流程：** 前端发 `task.stop { runId }` 后，立即显示「正在停止」。等待确认时继续接收同一任务的启动事件和本轮进度，停止按钮保持锁定。若请求失败，按最新事件恢复「取消准备」或「停止」并显示错误。收到 `run.stopping`、`run.releasing`、`run.stopped` 或更换任务、会话后，旧请求的失败回执无效。只有 `run.stopped { report }` 才能显示「已停止」和停机报告。收到后即可再次启动，上一次运行不会再以 `RUN_BUSY` 拦住新的启动，预检等其他准入条件照常检查。`app.activity` 空闲可能早于 `run.stopped`，不代表可以启动。珍钻三类任务从占用运行槽到登记之间，后端按编号停止有效，但编号要等启动请求返回或 `run.preparing` 才到前端，这一小段界面上没有停止入口。
 - **多个窗口共享同一份状态：** 主窗口和独立预览窗口（`#/preview`）订阅同一个事件流。玩家切换页面时任务状态不受影响，因为状态由事件流驱动，与页面无关。
 
 ## 2. 任务、轮次和停机
@@ -165,10 +165,10 @@ Adv 轴按开始等待、触发、目标三处读数定位。若两段都非空�
 ## 5c. 脚本、手动捕获与 OCR
 
 - `scripts.run` 需要连接伊机控并取得脚本专用控制权。编辑器启动时编译脚本及引用的资源，实际执行到搜图或 OCR 表达式时才读取画面。跳过该分支不会读帧。执行时缺帧会在对应行报错并释放控制权。自动任务按启用槽静态检查主脚本及 `IMPORT` 引用的标签，含条件分支。引用方法 107 且无 OCR 引擎时，在对应槽的 `why` 中给出标签名。必需槽报 `missing` 并拒绝启动。现场起步的 `seed` 或 `tidSeed` 报 `warn`，只从运行副本移除重开脚本。未引用的标签不影响预检。这与取名后的人工核对相互独立。
-- 桌面编辑器使用同一套 Rust 解释器。含搜图、OCR 或扩展语法的脚本也通过 `script.state` 报告 `canPause: true`。前端按回执显示暂停入口。暂停后手柄归中，脚本保留租约、执行位置、调用栈、循环进度和剩余等待。停止时先结算已交给串口的写入，再按实际状态归中。恢复过程中收到停止时，`scripts.resume` 返回 `ok: false`，不再发下一键。编辑后无法恢复当前位置时，`scripts.resume` 返回原因并保持暂停。
+- 桌面编辑器使用同一套 Rust 解释器。含搜图、OCR 或扩展语法的脚本也通过 `script.state` 报告 `canPause: true`。前端按回执显示暂停入口。暂停后手柄归中，脚本保留租约、执行位置、调用栈、循环进度和剩余等待。停止时先结算已交给串口的写入，再按实际状态归中。收到 `idle` 或 `error` 终态时脚本占用已释放，可以立即再次运行。恢复过程中收到停止时，`scripts.resume` 返回 `ok: false`，不再发下一键。编辑后无法恢复当前位置时，`scripts.resume` 返回原因并保持暂停。
 - 录制由 `scripts.record` 管理。后端独占检查 `input_locked()` 覆盖自动任务预留期间没有动作租约的间隙，禁止开始或恢复录制，既有录制仍可暂停或结束。`script.recorded` 推送实际发送的手动输入与等待。
 - 日志条目的 `level` 为 `debug`、`info`、`warn` 或 `error`。实时日志可按等级筛选，落盘保留全部等级。自动流程的跳帧和环溢出诊断、虚拟手柄观察类事件使用 `debug`，流程告警、输入丢弃和视频故障使用 `warn`，其余普通运行信息使用 `info`。
-- `capture.start` 使用已保存的识别配置。Seed 捕获需观测 40 次，小卡比兽测种需 64 次。`capture.correct` 使用输入 Seed 校正当前 Adv，手动范围固定为 0～1,000,000 帧，通常需观测 7 次，1 PK NPC 模式需 20 次。通过 `capture.progress` 报告进度，通过 `capture.result` 报告结果或停止原因。每次手动采集或试测都独立推送零进度和终态，保活失败逐次告警。重连时只恢复当前进度或最后一次终态，最近成功 Seed 和手动走表锚点独立保留。
+- `capture.start` 使用已保存的识别配置。Seed 捕获需观测 40 次，小卡比兽测种需 64 次。`capture.correct` 使用输入 Seed 校正当前 Adv，手动范围固定为 0～1,000,000 帧，通常需观测 7 次，1 PK NPC 模式需 20 次。通过 `capture.progress` 报告进度，通过 `capture.result` 报告结果或停止原因。每次手动采集或试测都独立推送零进度和终态，收到 `capture.lastSuccessfulSeed` 或 `capture.result` 时采集占用已释放，可以立即再次启动。保活失败逐次告警。重连时只恢复当前进度或最后一次终态，最近成功 Seed 和手动走表锚点独立保留。
 - `capture.stop { test }` 只停止同类采集，`true` 为试测，`false` 为手动，旧调用 `{}` 停止当前采集。配置编辑器需先保存，再发送 `test: true` 的 `capture.start` 或 `capture.correct`。`capture.state` 和 `capture.lastSuccessfulSeed` 提供 `{ seed0, seed1, source }` 供过场试测及手动校正回填。`accepted` 继续表示手动走表锚点。`capture.warning` 上报保活告警（SPEC-15、SPEC-18、SPEC-25）。
 - `ocr.regions` 返回现有区域，未设置且没有默认位置的区域以零尺寸表示。`ocr.setRegion` 与 `ocr.test` 应传入画布显示的 `frameId` 和 `sourceId`。OCR 结果来自对应的原始像素裁剪，视频源变更时要刷新区域和测试结果。`regions-v1.json`、区域及矩形都要求命名字段。除退役的 `displayTid` 外，版本、结构或坐标错误会阻止覆盖原件。
 
@@ -210,7 +210,7 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 - 前端不让选 `frlg.targets` 写了原因的目标。整个版本都不能运行时（目前是叶绿、Switch 1 和日版）目标照常可选，未知图腾除外。只有 `searchable` 为真的才写「仅能搜索方案」，为假的写 `reason`。读不到清单时照常可选，启动前仍有资格检查。
 - 已移除 `frlg.importImages` 与 `frlg.package` 两个命令（调用返回未知命令错误）。
 - `verifyCalibration`、`continuousCalibration` 仅作用于本次请求，布尔值缺省为 `false`；默认单轮，`verifyCalibration` 在首轮参数变动时复测一次，`continuousCalibration` 逐轮修正，两者同时启用返回 `ROUTE_UNSUPPORTED`。`options` 仅保留 `debugLogOutput`（0/1）、`recordShinyVideo`、`mysteryGiftEnabled`（待后续确认继续菜单自动识别后再移除）和 `soundDevice`（`frlg.soundDevices` 的 `id`，缺省或空白表示没有选声音来源，只用画面判闪；设备打不开或中途断开不影响启动和按键，该轮日志写明没听清的原因）；已删除的仅脚本选项（`continueCaptureAfterShiny`、`paralysis`、`falseSwipe`、`itemRngMode`、`stopOnNonTargetShiny` 等）提交给运行或保存均返回 `INVALID_PAYLOAD`。
-- **准备期**：请求受理到交给工作线程之间，`app.activity` 有一项 `{ kind: 'script', stage: 'preparing', label: '火红叶绿准备中', cancellable: true }`，控制器显示被编辑器占用。受理即预留手柄：伊机控未连接时直接拒绝，准备期间虚拟手柄不能启用。前端在这段时间和本窗口刚发出 `frlg.run` 时锁住游戏切换。`scripts.stop`、`task.stop { runId }`、Esc、伊机控断开或换代、关窗排空都会取消本次运行，不写串口。Esc 绑定运行编号，上一轮迟到的 Esc 不影响新一轮。
+- **准备期**：请求受理到交给工作线程之间，`app.activity` 有一项 `{ kind: 'script', stage: 'preparing', label: '火红叶绿准备中', cancellable: true }`，控制器显示被编辑器占用。受理即预留手柄：伊机控未连接时直接拒绝，准备期间虚拟手柄只能查看，不能启用。前端在这段时间和本窗口刚发出 `frlg.run` 时锁住游戏切换。`scripts.stop`、`task.stop { runId }`、伊机控断开或换代、关窗排空都会取消本次运行，不写串口。停止请求绑定运行编号，上一轮迟到的停止不影响新一轮。`Esc` 只关闭虚拟手柄浮窗，与运行无关。
 - **运行态**：沿用 `script.state` 显示、`scripts.stop` 停止，不发布 `run.*` 事件，也不能暂停：`canPause` 为 `false`，`scripts.pause` 返回 `NOT_PAUSABLE`。视频须为当前代的 1920×1080 画面，断开、换源或改分辨率时停止；初始化与校准异常以 `status: 'error'` 收尾。停止后 `app.activity` 的 `stage` 为 `saving`，手柄归中、运行槽和预留都释放后才发布 `idle` 或 `error`，此时可以立即再次启动。
 - **通知**：成功、失败和手动停止各产生一次终态，与珍钻任务共用系统通知和 QQ 设置，手动停止默认不推送。说明取流程的最后结论或失败原因。准备期被拒绝或取消时只由 `frlg.run` 返回错误，不产生终态。
 - **轮次记录**：每轮结束时写一条，与珍钻共用 `records.*`，同样只存在本次会话里。`RoundSummary.kind` 为 `frlg`，内容在 `frlg`：游戏键、目标、作废重开次数 `retries` 与最近一次原因 `retryReason`、结论说明 `detail`、反查定出的 `seed` 与 `advances`、声音 `sound`、时差 `lag`、结果文件 `resultFile`。其他任务和旧记录没有 `frlg` 字段。

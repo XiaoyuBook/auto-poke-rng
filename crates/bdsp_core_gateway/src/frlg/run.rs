@@ -35,7 +35,7 @@ fn run_busy() -> GatewayError {
 /// 准备中的火红叶绿运行（FR-16、FR-27、AUT.2）：运行令牌、受理时的视频代与控制器连接代，以及手柄预留。
 ///
 /// 从受理起就占住自动运行槽：编辑器脚本、录制、测种与 OCR 被槽位挡住，手动串口被预留封住，
-/// `scripts.stop`、`task.stop`、Esc、断开或更换伊机控、关窗排空都经运行令牌取消。
+/// `scripts.stop`、`task.stop`、断开或更换伊机控、关窗排空都经运行令牌取消。
 /// 交接前被丢弃时撤销预留、交回停机回执并等运行槽空出。
 pub(super) struct PreparingRun<'a> {
     gateway: &'a CoreGateway,
@@ -82,10 +82,10 @@ impl PreparingRun<'_> {
         self.video
             .check()
             .map_err(|reason| GatewayError::coded("VIDEO_UNAVAILABLE", reason))?;
-        // FR-63：无锁复核宿主钩子是否已为本次运行收到 Esc，即使分发线程仍在休眠也须在首键前拦截。
-        if self.gateway.host.stop_requested(self.run_number())
-            || self.permit.cancel_token().is_cancelled()
-        {
+        #[cfg(test)]
+        self.gateway.frlg.on_check(self.run_number());
+        // SPEC-LOCK：停止请求立即取消运行令牌，交接和首键之前的每次复核都要读到它。
+        if self.permit.cancel_token().is_cancelled() {
             return Err(stopped());
         }
         Ok(())
@@ -152,7 +152,7 @@ impl PreparingRun<'_> {
             self.withdraw(Err(error.to_string()));
             GatewayError::from_error(error)
         })?;
-        // FR-63 / AUT.1：acquire() 阻塞归中期间可能收到同轮宿主停止（含未出队原子槽）或设备换代，
+        // FR-63 / AUT.1：acquire() 阻塞归中期间可能收到本次运行的停止请求或设备换代，
         // 取消时同步释放租约和预留，再返回 STOPPED。
         if let Err(error) = self.check() {
             let released = match lease.release_neutral() {
@@ -268,7 +268,7 @@ impl CoreGateway {
     /// 随即接管手动输入并按当前连接代预留控制器（FR-46、AUT.1、AUT.2、SPEC-LOCK）。
     ///
     /// 受理即视为流程开始：核对方案与载入内置图库期间手柄已被本次运行独占，虚拟手柄、
-    /// 编辑器脚本与录制都不能插入按键，宿主键盘按自动任务的锁定态处理 Esc。
+    /// 编辑器脚本与录制都不能插入按键，虚拟手柄浮窗只能查看。
     /// 伊机控未连接时直接拒绝，不做准备；视频画面在交接前由 [`PreparingRun::check`] 复核。
     pub(super) fn admit_frlg(&self) -> Result<PreparingRun<'_>, GatewayError> {
         if self.editor_script_running() {
@@ -371,10 +371,15 @@ impl CoreGateway {
             }
             Ok(())
         };
-        let host_stop = || self.host.stop_requested(run.permit.run_number());
+        #[cfg(test)]
+        let on_check = || self.frlg.on_check(run.permit.run_number());
         let mut pad = LeaseGamepadSink::new(lease);
-        let mut gate = RunGate::new(&cancel, &guard).with_host_stop(&host_stop);
+        let mut gate = RunGate::new(&cancel, &guard);
         gate.rounds = Some(job.rounds(self, run.permit.run_id()));
+        #[cfg(test)]
+        {
+            gate.on_check = Some(&on_check);
+        }
         // 线程异常也必须归中并清除登记，否则之后的任务全部被挡住。
         let result = catch_unwind(AssertUnwindSafe(|| {
             job.run(

@@ -4,6 +4,11 @@
     "active": true,
     "targets": ["nsis"],
     "resources": {
+      "../LICENSE.txt": "licenses/LICENSE.txt",
+      "../THIRD_PARTY_NOTICES.md": "licenses/THIRD_PARTY_NOTICES.md",
+      "../third_party/EasyCon/LICENSE": "licenses/EasyCon-LICENSE.txt",
+      "../crates/bdsp_rng/LICENSE.Project_Xs.txt": "licenses/LICENSE.Project_Xs.txt",
+      "../docs/assets/fonts/MiSans-LICENSE.pdf": "licenses/MiSans-LICENSE.pdf",
       "../data/pokefinder/README.md": "licenses/pokefinder/README.md",
       "../data/pokefinder/LICENSE.PokeFinder.txt": "licenses/pokefinder/LICENSE.PokeFinder.txt",
       "target/windows-package/resources/ocr/det.onnx": "ocr/det.onnx",

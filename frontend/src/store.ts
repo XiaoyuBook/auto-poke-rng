@@ -597,9 +597,15 @@ export function handleVirtualPadShortcut(event: KeyboardEvent) {
     if (!event.repeat) closeVirtualPad();
     return true;
   }
+  if (controllerOccupied(state)) {
+    // SPEC-LOCK：流程占用手柄时 Esc 只关浮窗，不停止、不暂停运行。与桌面宿主相同，先于弹窗处理。
+    event.preventDefault();
+    if (!event.repeat) closeVirtualPad();
+    return true;
+  }
   if (ui.modal || ui.popover || framing || event.defaultPrevented) return false;
   event.preventDefault();
-  if (!event.repeat && state.devices.easycon.status === 'connected' && !controllerOccupied(state) && state.controllerKeyboard?.available) {
+  if (!event.repeat && state.devices.easycon.status === 'connected' && state.controllerKeyboard?.available) {
     void syncControllerKeyboard('toggle').catch((err: unknown) => toast(errorText(err), 'error'));
   }
   return true;

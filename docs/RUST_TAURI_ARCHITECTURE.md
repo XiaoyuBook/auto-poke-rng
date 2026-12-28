@@ -173,7 +173,7 @@ flowchart TD
 | **11b** | `run_kit` | L2 通用运行件 | **跨游戏通用** | [动作时钟、可取消等待、帧游标、脚本的手柄与视觉标签适配，以及编辑器与自动任务共用的脚本执行循环](../crates/run_kit/README.md) |
 | **12** | `bdsp_actions` | L2 单步业务动作 | BDSP 专属 | 按入口采集眨眼并保活、双页面板 OCR、两阶段对话计时、双帧确认放大自愈、实时探针 |
 | **13** | `bdsp_automation` | L3 自动化工作流 | BDSP 专属 | `HuntRunner`（`Custom` 与 `bdsp-starter` 双线程时钟配方、两级参数冻结、`reverseGuard` 唯一闪保护）与 `TidRunner` |
-| **14** | `bdsp_ledger` | L3 同源事实账本 | 珍钻与火叶共用 | 纯内存会话级实时进度/历史轮次、`StopReport` 结构化对比证据与现场锁帧快照的唯一事实源 |
+| **14** | `bdsp_ledger` | L3 同源事实账本 | 跨游戏 | 纯内存会话级实时进度/历史轮次、`StopReport` 结构化对比证据与现场锁帧快照的唯一事实源 |
 | **15** | `notifier` | L3 旁路异步通知 | **跨游戏通用** | 接收终态通知事件，QQ 官方机器人 WSS 绑定与 HTTPS 带图推送，系统 Toast 与凭据加解密经窄 Trait 由宿主注入 |
 | **16** | `bdsp_core_gateway` | L4 无状态门面 | BDSP 专属 | 聚合各模块水位线 `State Slices`、各游戏自动运行共用的登记、按编号停止与[终态事件](../crates/bdsp_core_gateway/src/runs.rs)（账本终态也转成它再交 `notifier`）、`specta` 自动生成前端 TS 契约 |
 | **17** | `frlg_rng` | L0 纯数学计算 | 火红叶绿专属 | 第三世代 LCRNG、Switch 移植版初始 Seed 表与自动方案搜索（对齐原版 frlg-auto-rng 的请求与输出结构），无 IO |
@@ -190,7 +190,7 @@ flowchart TD
 - 基于轻量级 `useSyncExternalStore` 订阅水位线状态切片；负责页面路由、预览画布缩放/平移与源像素坐标系的双向换算、未保存表单与框选草稿、从 `etaMs` 扣除同机采样到收件的延迟后按页面单调时钟插值（只影响显示，不影响后端发键）；定点过了触发帧后后端保留最后一份进度直到判闪结束，前端按 `targetEtaMs` 在触发帧与目标 Adv 之间推算当前 Adv 和距目标倒计时、“正在停止”按钮锁定过渡态。等待停机确认时保留同一任务的开跑事件和当前轮进度。仅当前停止请求失败时恢复按钮与最新阶段。任一停机回执或会话换代都会使旧请求失效，避免重复使用的运行编号误解锁新任务。
 - 预览帧由 `usePreviewFrame` 单独订阅，和其他状态共用 `getState()` 快照。只替换帧时通知画布。换源、清帧与会话重置先合并整份状态，再通知对应订阅者。
 - 设备/脚本页内提供随时可用鼠标直接点击按键与推摇杆的面板控件；开启“键盘控制”时联动呼出 `#/pad` 置顶状态浮窗；键盘在控制态跨焦点和输入法持续接管映射键。主窗普通页面、输入框、菜单与预览和外部应用使用同一键位。需要用映射键打字、搜索或改键时，玩家先将浮窗切到待机；
-- `#/pad` 订阅设备连接、`controller.keyboard`、`controller.output` 和运行状态。React 按 100×100 坐标叠绘 EasyCon 原版底图、肩键 PNG 和 SVG 状态图层。按钮按下填绿、十字斜向点亮两个方向，双摇杆 `0..255` 轴值决定帽面坐标（`128` 为中位）。偏移露出绿色底盘，摇杆按下单独把帽面变绿。运行灯随脚本或任务状态变化。待机时外壳降低饱和度并变暗，两种状态的外壳均保持不透明。
+- `#/pad` 订阅设备连接、`controller.keyboard`、`controller.output` 和运行状态。React 按 100×100 坐标叠绘 EasyCon 原版底图、肩键 PNG 和 SVG 状态图层。按钮按下填绿、十字斜向点亮两个方向，双摇杆 `0..255` 轴值决定帽面坐标（`128` 为中位）。偏移露出绿色底盘，摇杆按下单独把帽面变绿。运行灯随脚本或任务状态变化。待机时外壳降低饱和度并变暗，流程占用时为灰色并标「只看」，外壳不透明。
 - 「伊机控 → 按键映射」沿用 PySide6 底图与热点坐标，支持点击位置绑定、按 `Esc` 清除所选映射。`controller.getKeymap` 和 `controller.saveKeymap` 沿用 `{ mapping: { 小写键名: 大写动作 } }`，四个十字斜向动作是 `UP_LEFT`、`UP_RIGHT`、`DOWN_LEFT`、`DOWN_RIGHT`。Tauri 默认 `L/K/I/J` 对应 `A/B/X/Y`，`WASD` 控制左摇杆，方向键控制右摇杆，`C` 对应 `HOME`，十字八向未绑定。「恢复默认」使用 Tauri 默认表。
 - 右侧监看栏可拖拽调宽，上方是 16:9 画面，下方是实时日志，或由页面放入自己的清单、列表与主按钮（`useSideSlot`；各页共用的工作台在 `ui/desk.tsx`，清单、舞台与启动检查在 `ui/stage.tsx`）。OCR 区域与搜图标签页主区自带大画布，右栏只放列表与操作，主区保底宽度从 `560px` 提升至 `680px`。定点与自动 TID 的运行页是同一个精灵球舞台（`RunBeads`）：文字、步骤一行和前几轮是普通元素，`BeadScene` 在整窗画布上画球和目标（宝可梦或六位号码），选中的那颗从出手到落在台子上由 `Shot` 画，该演哪一场由 `beadState` 从任务状态算出，动画只在三处过场稍慢于后端，停机立刻切换，画面静止后停画。「本轮详情」弹窗是一条展开式流程（`RunFlow`）：每步的结果留在该步后面，跑完的轮次缩成一行（`RecentRounds`），换步动画由 `FlowMotion` 播放，只做表现，不推迟状态。运行页登记 `ui.runPage`，监看栏在窄窗口也停靠在右侧，不用抽屉，主区保底宽度为 `470px`。测种配置弹窗自带画布，不占用监看栏。定点配置页是同一位置的舞台（`HuntStage`）：平时目标宝可梦站在台子上（`Target`），以前每轮的实测 delay 各落成一颗球，形状与运行页共用 `stage-art.ts`；点清单里的一项就换成那一项，改动直接进草稿；测种参数草稿（`seedDrafts`）与任务配置一起保存或放弃，启动前先写回文件。火叶页（`FrlgStage`）把配置、运行和结果放在同一页，走到哪一幕由 `frlgView` 判定，轮次和步骤由 `frlg-progress` 从脚本输出里读。窗口看不见时画布和计时停下，焦点在别处时画布降到约 30 帧（`lib/screen.ts`）；
 - Tauri 主窗的顶栏空白处与品牌区的拖动和双击最大化统一走 `windowDragStart` -> `window.*` 宿主命令，避免 WebView2 缩放与倍率切换时重算非客户区拖动区域引入高延迟。
@@ -206,8 +206,8 @@ flowchart TD
 - 主窗在正常关闭时原子保存正常窗口位置、尺寸及 DPI。显示器变化时按当前工作区恢复。手柄映射沿用数据目录文件 `controller-keymap.json`。宿主校验动作和键位后原子保存，将新映射同步到已安装的钩子。
 - Tauri 以 `live_preview` 模式运行，事件只公告元数据。普通监看、挂机和独窗取图不保留历史原帧。OCR、搜图标签按窗口和会话确认实际绘制帧、候选及在途操作，交付时复核请求号。`X-Frame-Key` 用于取原图，`X-Frame-Seq` 用于轮询，采集尺寸跟随每次交付。详见[视频和坐标](../frontend/BACKEND_CONTRACT.md#4-视频和坐标框选精度依赖此约定)。
 - **Windows 手柄键盘输入**：
-  - 宿主在 `tauri-shell` 进程内接收 `WH_KEYBOARD_LL`。本应用处于前台时，Wry 运行时还会从 Windows Raw Input 提供键盘设备事件。两条来源共享按键生命周期与手动通道。主窗、独立预览与浮窗中的 WebView 用带版本的键位快照同步拦截默认文本输入。主窗和浮窗收到活动 `Esc` 时还可请求关闭当前手柄，宿主在窗口线程核对会话、输入代数和控制状态。网页事件不产生手柄报告。以 `3ef82ce` 归档中的 EasyCon 标准版的键盘模式为基准，控制态下在普通桌面切换前台程序仍应接收按下、松开和 `Esc`。控制态按 EasyCon 的注册虚拟键码和首按结果处理后续重复消息。Windows 投递的普通软件映射按键走同一路径，带 `LLKHF_LOWER_IL_INJECTED` 的输入始终透传。活动 `Esc` 的按下请求关闭，松开交给前台。[原版消息处理](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/LowLevelKeyboard.cs)、[标准版 Esc 绑定](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon2/App/EasyConForm.cs)
-  1. **控制、待机、关闭**。玩家从菜单、命令面板或工具页主动打开手柄时，主窗直接发送主动开窗命令。宿主启用已连接且空闲的控制器，然后创建并显示浮窗，启用失败向用户返回原因。控制态在当前 Windows 桌面对映射键全局接管，未映射键交给前台程序。切换主窗、预览或第三方应用继续控制。浮窗左键切换待机与启用，活动态按 `Esc` 关闭，待机时普通 `Esc` 放行。菜单、中键和 `Ctrl+Esc` 共用关闭路径，释放输入、停录一次并卸钩。录制自动显示浮窗只影响可见性。[原生键盘绑定](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/KeyBinder.cs)
+  - 宿主在 `tauri-shell` 进程内接收 `WH_KEYBOARD_LL`。本应用处于前台时，Wry 运行时还会从 Windows Raw Input 提供键盘设备事件。两条来源共享按键生命周期与手动通道。主窗、独立预览与浮窗中的 WebView 用带版本的键位快照同步拦截默认文本输入。主窗和浮窗在控制或只看状态收到 `Esc` 时还可请求关闭当前手柄，宿主在窗口线程核对会话、输入代数和状态。网页事件不产生手柄报告。以 `3ef82ce` 归档中的 EasyCon 标准版的键盘模式为基准，控制态下在普通桌面切换前台程序仍应接收按下、松开和 `Esc`。控制态按 EasyCon 的注册虚拟键码和首按结果处理后续重复消息。Windows 投递的普通软件映射按键走同一路径，带 `LLKHF_LOWER_IL_INJECTED` 的输入始终透传。活动 `Esc` 的按下请求关闭，松开交给前台。[原版消息处理](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/LowLevelKeyboard.cs)、[标准版 Esc 绑定](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon2/App/EasyConForm.cs)
+  1. **控制、待机、关闭**。玩家从菜单、命令面板或工具页主动打开手柄时，主窗直接发送主动开窗命令。宿主启用已连接且空闲的控制器，然后创建并显示浮窗，启用失败向用户返回原因。控制态在当前 Windows 桌面对映射键全局接管，未映射键交给前台程序。切换主窗、预览或第三方应用继续控制。浮窗左键切换待机与启用，活动态按 `Esc` 关闭，待机时普通 `Esc` 放行。菜单、中键和 `Ctrl+Esc` 共用关闭路径，释放输入、停录一次并卸钩。录制自动显示浮窗只影响可见性。手柄被占用时（`input_locked()`）浮窗为只看状态（`SPEC-LOCK`）：钩子只收本应用前台的 `Esc` 并关闭浮窗。流程和脚本运行中都可打开。开关不排归中，停止只经停止命令。[原生键盘绑定](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/KeyBinder.cs)
   2. **双线程微秒级零阻塞隔离**：独立 Win32 消息泵线程回调内严禁执行 IPC、锁等待或串口 I/O，仅做 `VK_CODE` 边沿去重与无锁入队并立即返回（控制态吞键 `return 1` 防止空格等按键误触后台 OBS/播放器，放行态调 `CallNextHookEx`），由独立分发线程驱动 `controller_port`，降低回调超过 Windows `LowLevelHooksTimeout` 的风险。
   3. **松键与交接**。控制态按住方向切到另一个窗口，松键仍到达同一通道。进入待机、关闭或设备断连时清理已按住的键，任务接管优先，结束后由玩家显式重新启用。宿主先登记窗口代数与首帧水位，再启用输入，使开窗边界的短按及分发阶段能归入同一窗口。启用后的首个非中立键盘报告独立排队，首按的快速松开另发一帧。后续键盘报告沿用 EasyCon 的 30 ms 最小间隔，各控件每个周期取最后一次变化。[原生发送循环](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.Device/NintendoSwitchPriv.cs)
 
@@ -386,11 +386,11 @@ flowchart TD
 
 ### 4.14 `bdsp_ledger`（纯内存会话级同源运行账本）
 
-- 彻底根治旧版 4 处状态分裂：当前活跃运行的实时轮次/阶段/时间轴/最近反查面板，与历史记录页展示的每轮 Seed、生效筛选条件与 Delay、实测命中帧及最终 `StopReport`（含停机原因码、结构化期望/实测对比表 `evidence[].compare`、命中或触发 `reverseGuard` 时的**现场定格画面内存快照**，以及 `ControllerNeutral` 归中操作回执），**100% 出自同一个 `RunLedger` 单一事实源**；
+- 当前活跃运行的实时轮次/阶段/时间轴/最近反查面板，与历史记录页展示的每轮 Seed、生效筛选条件与 Delay、实测命中帧及最终 `StopReport`（含停机原因码、结构化期望/实测对比表 `evidence[].compare`、命中或触发 `reverseGuard` 时的**现场定格画面内存快照**，以及 `ControllerNeutral` 归中操作回执），**100% 出自同一个 `RunLedger` 单一事实源**；
 - **纯内存会话级生命周期**：继承 `pyside6` `history_archive.py` 的纯内存存储与 `epoch` 非阻塞快照机制——进程存活期间供窗口重开与历史面板毫秒级查阅，查看或清空历史绝不阻塞自动任务；关闭软件后历史运行轮次自动释放，零本地数据库迁移负担（跨重启持久化仅限 `bdsp_config_store` 的 `DelaySample` 校准样本库与 `LogHub` 日志文件）；
 - `SPEC-19` 的反查结果追加到当前搜索快照，不替换同 Adv 的锁定行。`Candidate.id` 区分轮次与来源，`CandidateRef` 使用快照和行号。网关分页、复制和导出都从当前轮账本读取已追加证据的表，先前快照继续使用搜索发布时冻结的表。原搜索的候选数、可达数不因反查增长。
 - 业务请求在宿主和 `CoreGateway::request` 两处检查顶层对象，直连网关保留空值代表无参数的旧约定。`records.clear` 在反序列化前拒绝未知范围键和显式空字段，防止错误请求变为整会话操作。清空历史按 `runId + round` 删除已结束轮次和对应的 TID 行表。清理结果和最近启动的运行编号在同一次账本提交中读取。重连快照与页面均按实删轮次裁剪行表和时间轴，迟到的更新不能把已删轮次加入历史。活跃轮与按 `tableId` 查询的手动表继续可用。删除后，对旧轮的查询、复制、新导出都返回 0 行。已进入 `saving` 的导出用持有的数据完成原子写入。[跨轮清理与导出回归](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/c2f8a8faed46a3b3faf2b60ba91b19dbf9f46d2e/desktop/tests/tid-service.test.cjs#L235)
-- 火红叶绿每轮结束时用 `record_round` 补写一条已结束的轮次，不占活跃轮、不发账本终态，写不进去只记日志。
+- 火叶每轮用 `record_round` 补写，不占活跃轮，不发终态。
 - 在运行进入终态时向外发出标准化的终态事件（含现场锁帧 PNG 快照引用），使得 `bdsp_automation` 无需直接依赖通知模块。
 
 ---

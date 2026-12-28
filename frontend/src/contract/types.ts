@@ -545,9 +545,9 @@ export interface CaptureAttempt { mode: CaptureMode; status: 'running' | 'succes
 export interface CaptureResult { mode?: CaptureMode; seed0?: string; seed1?: string; seeds?: string[]; adv?: number; measuredAt?: number; ok: boolean; message: string; test?: boolean }
 export interface CaptureLive extends AcceptedCapture { active: boolean }
 /** 发行页所在的站点。地址写死在后端，前端只传站点名。 */
-export type ReleaseSite = 'github' | 'gitee';
+export type ReleaseSite = 'github';
 /**
- * 检查更新的结果。成功时带 `site`（给出结果的站点），全部站点都查不到时带 `error`，两者只有一个。
+ * 检查更新的结果。成功时带 `site`（给出结果的站点），查不到时带 `error`，两者只有一个。
  * `latest` 不带 `v`，查询失败或还没有 Tauri 正式版时不提供。
  */
 export type UpdateCheck = { current: string; latest?: string; hasUpdate: boolean; notes: string; site?: ReleaseSite; error?: string };
@@ -718,7 +718,8 @@ export interface Commands {
   'controller.setKeyboard': { req: { enabled: boolean }; res: ControllerKeyboard };
   'controller.toggleKeyboard': { req: {}; res: ControllerKeyboard };
   'controller.standby': { req: {}; res: void };
-  /** Tauri 在显示浮窗前启用手动控制。false 只显示、保留原模式；主动接管遇到断线或独占租约会失败。 */
+  /** Tauri 在显示浮窗前启用手动控制。false 只显示、保留原模式。
+   * SPEC-LOCK：自动流程或编辑器脚本占用手柄时照常打开，回执为 `enabled: false, available: false`，浮窗只能查看；断线时失败。 */
   'controller.openGamepad': { req: { enableKeyboard?: boolean }; res: { open: boolean; keyboard?: ControllerKeyboard } };
   'controller.closeGamepad': { req: {}; res: void };
   /** 同步编辑/组合态，启用时归中原生键盘输入。失败时拒绝请求。 */
@@ -856,7 +857,7 @@ export interface Commands {
   'app.openGuide': { req: {}; res: { ok: true } };
   /** 在浏览器打开写死的发行页地址，不传 `site` 时打开 GitHub。 */
   'app.openRelease': { req: { site?: ReleaseSite }; res: { ok: true } };
-  /** 只比较版本号，不下载、不安装。先查 GitHub，查不到再查 Gitee 镜像，最长约 30 秒。 */
+  /** 只比较版本号，不下载、不安装。只查 GitHub，查不到时带 `error`，最长约 15 秒。 */
   'app.checkUpdate': { req: {}; res: UpdateCheck };
   'app.activity': { req: {}; res: ActivitySnapshot };
   'app.rendererReady': { req: { version: string }; res: void };

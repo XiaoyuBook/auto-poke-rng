@@ -644,9 +644,8 @@ fn a_real_run_is_recorded_before_its_final_state_is_published() {
     stage.play(move |gateway, moment| {
         admitted.store(moment.run, Ordering::Release);
         if gateway.frlg_busy() == Some("running") {
-            gateway.press_esc();
+            gateway.stop_run(moment.run);
         }
-        false
     });
     stage.start();
     stage.rig.wait_idle();

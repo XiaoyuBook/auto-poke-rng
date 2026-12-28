@@ -4,7 +4,11 @@ use std::{
     collections::VecDeque,
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -68,8 +72,13 @@ struct FixtureDir(PathBuf);
 
 impl FixtureDir {
     fn new(case: Case) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("bdsp-starter-{}-{case:?}", std::process::id()));
+        // 不同用例可能同时回放同一种情形，目录另加序号。
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "bdsp-starter-{}-{case:?}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
         fs::create_dir(&path).unwrap();
         Self(path)
     }
@@ -466,7 +475,21 @@ impl Clock for ReplayClock {
     }
 }
 
+/// 等待一轮托管结束的期限。
+const LIMIT: Duration = Duration::from_secs(30);
+
 fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
+    run_with_pad(case, preparation_elapsed_us, species, false);
+}
+
+/// 返回两段倒计时和确认阶段的手柄报告及写出时刻（微秒）。`pad` 为真时全程不停开关只看浮窗，
+/// 各用例的断言不变。
+fn run_with_pad(
+    case: Case,
+    preparation_elapsed_us: u64,
+    species: u16,
+    pad: bool,
+) -> Vec<(u64, SwitchReport)> {
     let dir = FixtureDir::new(case);
     install_config(&dir.0);
     let clock = Arc::new(ReplayClock {
@@ -509,7 +532,11 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
     let first_logged = transport.reports().len();
     let written_us = Arc::new(Mutex::new(Vec::new()));
     let (log, log_clock) = (written_us.clone(), clock.clone());
-    transport.observe_reports(move |_| log.lock().unwrap().push(log_clock.now_us()));
+    let port = core.controller_port();
+    transport.observe_reports(move |_| {
+        let mine = core_scenarios::written_by_task(&port);
+        log.lock().unwrap().push((log_clock.now_us(), mine));
+    });
     if case == Case::VideoOutage {
         let generation = core.frame_hub().generation();
         let source = SyntheticSource::color_bars(
@@ -551,10 +578,11 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
         }
     });
     let ready = core.request("hunt.preflight", request.clone()).unwrap();
+    let churn = pad.then(|| core_scenarios::ViewPad::new(&core).churn(LIMIT));
     let start = core
         .request("hunt.start", request)
         .unwrap_or_else(|e| panic!("{e:?}; {ready}"));
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + LIMIT;
     let mut seen = vec![];
     let terminal = loop {
         let event = events
@@ -575,6 +603,9 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
         }
         seen.push(event);
     };
+    if let Some(churn) = churn {
+        assert!(churn.finish() > 0, "运行期间没有开关过浮窗");
+    }
     core.shutdown_drain().unwrap();
     if case == Case::VideoOutage {
         assert_eq!(terminal["report"]["code"], "deviceLost");
@@ -606,7 +637,7 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
                 .iter()
                 .all(|r| *r == SwitchReport::NEUTRAL || r.buttons == [SwitchButton::Home])
         );
-        return;
+        return Vec::new();
     }
     let capture_event = seen
         .iter()
@@ -699,7 +730,7 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
             let confirm = stage(CONFIRM).2;
             assert_eq!(pressed(confirm, raw.len()), [a.clone(), up, a]);
             assert_eq!(
-                written_us.lock().unwrap()[confirm - first_logged],
+                written_us.lock().unwrap()[confirm - first_logged].0,
                 timeline.select_ends_us - 1
             );
         }
@@ -778,6 +809,35 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
             assert!(pressed(stage(boundary).2, raw.len()).is_empty());
         }
     }
+    // 关对话的按键跟随识别线程的真实进度，会随机器快慢差几拍，不参与比较。
+    // 运行交还手柄之后的归中（关窗、关机排空）与流程无关，同样不比较。
+    // 提前结束的情形没有走到的阶段留空，最后一段取到末尾。
+    let written = written_us.lock().unwrap();
+    let from = |name| {
+        let phase = drive
+            .phase_reports
+            .iter()
+            .find(|(label, _, _)| label == name);
+        phase.map_or(raw.len(), |phase| phase.2)
+    };
+    [
+        from(FIRST)..from(SECOND_DIALOG),
+        from(SECOND)..from(BALLS),
+        from(CONFIRM)..raw.len(),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|at| written[at - first_logged].1)
+    .map(|at| (written[at - first_logged].0, raw[at].clone()))
+    .collect()
+}
+
+/// SPEC-LOCK：御三家托管全程反复开关只看浮窗，选球帧、判定与报告仍满足既有断言，
+/// 按倒计时发出的按键次序和微秒时刻与不开浮窗时相同。
+#[test]
+fn view_only_pad_leaves_the_managed_starter_unchanged() {
+    let baseline = run_with_pad(Case::OnTime, 0, 390, false);
+    assert_eq!(run_with_pad(Case::OnTime, 0, 390, true), baseline);
 }
 
 #[test]

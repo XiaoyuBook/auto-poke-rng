@@ -1097,10 +1097,8 @@ impl CoreGateway {
                 "SHUTTING_DOWN",
                 "程序正在关闭，不再接受新的任务",
             ))
-        } else if permit.cancel_token().is_cancelled()
-            || self.host.stop_requested(permit.run_number())
-        {
-            // SPEC-LOCK：宿主钩子已收下绑定本次运行的 Esc、分发线程尚未送达时，同样算提交前取消。
+        } else if permit.cancel_token().is_cancelled() {
+            // SPEC-LOCK：接管期间到达的停止请求在提交前生效，不写盘也不发键。
             Err(GatewayError::new("启动已取消，原有配置未作改动"))
         } else if self.frames.generation() != generation.video
             || output.connection_generation != generation.controller
@@ -1654,14 +1652,16 @@ mod tests {
     use crate::runs::STOP_TIMEOUT;
     use std::{sync::mpsc, time::Instant};
 
-    /// 键盘钩子已收下绑定某次运行的 Esc、分发线程还没有送达的宿主。
+    type TakeoverHook = Box<dyn FnOnce() + Send>;
+
+    /// 接管键盘的那一刻执行一次 `at_takeover`，此时运行已占槽、尚未登记。
     #[derive(Default)]
-    struct PendingEsc {
+    struct TakeoverHost {
         inner: crate::HeadlessHostPorts,
-        run: std::sync::atomic::AtomicU64,
+        at_takeover: Mutex<Option<TakeoverHook>>,
     }
 
-    impl crate::GatewayHostPorts for PendingEsc {
+    impl crate::GatewayHostPorts for TakeoverHost {
         fn write_clipboard(&self, text: &str) -> Result<(), GatewayError> {
             self.inner.write_clipboard(text)
         }
@@ -1674,23 +1674,30 @@ mod tests {
         fn secret_cipher(&self) -> Arc<dyn notifier::SecretCipher> {
             self.inner.secret_cipher()
         }
-        fn stop_requested(&self, run: u64) -> bool {
-            self.run.load(std::sync::atomic::Ordering::Acquire) == run
+        fn takeover(&self) -> Result<(), GatewayError> {
+            if let Some(hook) = self.at_takeover.lock().unwrap().take() {
+                hook();
+            }
+            Ok(())
         }
     }
 
-    /// SPEC-LOCK / FR-63：珍钻的 Esc 同样绑定运行编号。登记前后按本次编号停止都有效，
-    /// 上一次的编号无论以分发还是宿主原子槽的形式迟到，都不影响本次运行。
+    /// SPEC-LOCK / FR-63：珍钻的停止请求绑定运行编号。登记前、接管期间和登记后按本次编号停止都有效，
+    /// 上一次的编号迟到不影响本次运行。
     #[test]
-    fn numbered_escape_stops_only_the_bound_task() {
+    fn numbered_stop_ends_only_the_bound_task() {
         #[derive(Clone, Copy, Debug, PartialEq)]
-        enum Esc {
+        enum Stop {
             Stale,
             BeforeRegister,
-            HostSlot,
+            Takeover,
             Running,
         }
-        let host = Arc::new(PendingEsc::default());
+        let press = |core: &CoreGateway, run: u64| {
+            core.request("task.stop", json!({"runId": run.to_string()}))
+                .unwrap();
+        };
+        let host = Arc::new(TakeoverHost::default());
         let dir = tempfile::tempdir().unwrap();
         let mut options = crate::GatewayOptions::new(dir.path(), dir.path());
         options.host = host.clone();
@@ -1702,7 +1709,12 @@ mod tests {
             )
             .unwrap();
         let mut last = 0;
-        for esc in [Esc::Running, Esc::Stale, Esc::BeforeRegister, Esc::HostSlot] {
+        for stop in [
+            Stop::Running,
+            Stop::Stale,
+            Stop::BeforeRegister,
+            Stop::Takeover,
+        ] {
             let events = core.subscribe_events();
             let generation = core.automation_devices().generation;
             let controller = core
@@ -1716,12 +1728,14 @@ mod tests {
             let run = permit.run_number();
             assert_eq!(core.stoppable_run(), Some(run));
             // 上一次运行的迟到停止。
-            core.stop_run(last);
-            host.run.store(last, std::sync::atomic::Ordering::Release);
-            match esc {
-                Esc::BeforeRegister => core.stop_run(run),
-                Esc::HostSlot => host.run.store(run, std::sync::atomic::Ordering::Release),
-                Esc::Running | Esc::Stale => {}
+            press(&core, last);
+            match stop {
+                Stop::BeforeRegister => press(&core, run),
+                Stop::Takeover => {
+                    let core = core.clone();
+                    *host.at_takeover.lock().unwrap() = Some(Box::new(move || press(&core, run)));
+                }
+                Stop::Running | Stop::Stale => {}
             }
             let config = TidConfig::default();
             let (cancelled, seen) = mpsc::channel();
@@ -1736,28 +1750,31 @@ mod tests {
                     started_at: wall_ms(),
                 },
                 move || {
-                    assert!(matches!(esc, Esc::Running | Esc::Stale), "{esc:?} 不得写盘");
+                    assert!(
+                        matches!(stop, Stop::Running | Stop::Stale),
+                        "{stop:?} 不得写盘"
+                    );
                     Ok(None)
                 },
                 move |gateway, context| {
-                    gateway.stop_run(if esc == Esc::Running { run } else { last });
+                    press(gateway, if stop == Stop::Running { run } else { last });
                     cancelled
                         .send(context.permit.cancel_token().is_cancelled())
                         .unwrap();
                     Err(WorkflowFailure::script("用例结束"))
                 },
             );
-            match esc {
-                Esc::Running | Esc::Stale => {
+            match stop {
+                Stop::Running | Stop::Stale => {
                     result.unwrap();
                     let stopped = seen.recv_timeout(STOP_TIMEOUT).unwrap();
-                    assert_eq!(stopped, esc == Esc::Running, "{esc:?}");
+                    assert_eq!(stopped, stop == Stop::Running, "{stop:?}");
                 }
                 _ => assert!(result.unwrap_err().message.contains("启动已取消")),
             }
             let deadline = Instant::now() + STOP_TIMEOUT;
             while core.run_active() {
-                assert!(Instant::now() < deadline, "{esc:?} 未完成收尾");
+                assert!(Instant::now() < deadline, "{stop:?} 未完成收尾");
                 std::thread::yield_now();
             }
             let stopping = events
@@ -1765,8 +1782,8 @@ mod tests {
                 // 任务自己失败也会发布 `run.stopping`，来源是 `system`。
                 .filter(|e| e.event["type"] == "run.stopping" && e.event["by"] == "user")
                 .count();
-            assert_eq!(stopping, usize::from(esc == Esc::Running), "{esc:?}");
-            assert!(!core.controller_port().output().input_locked(), "{esc:?}");
+            assert_eq!(stopping, usize::from(stop == Stop::Running), "{stop:?}");
+            assert!(!core.controller_port().output().input_locked(), "{stop:?}");
             last = run;
         }
     }
