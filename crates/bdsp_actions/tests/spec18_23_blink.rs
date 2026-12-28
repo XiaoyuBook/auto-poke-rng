@@ -14,10 +14,10 @@ use bdsp_actions::{
         EyeTemplate, capture_player_blinks, capture_seed_munchlax_64,
     },
     controller_port::{ControllerLease, ControllerPort, MockEasyConTransport, SwitchButton},
-    timing::{ActionClock, ActionContext, ActionError},
     video_hub::{FrameHub, LatestFrameHub, PixelFormat, PlaneLayout, RawFrame},
     vision_ops::pixel::{GrayImage, Rect},
 };
+use run_kit::timing::{ActionClock, ActionContext, ActionError};
 use serde_json::Value;
 
 const OPEN: [u8; 4] = [0, 0, 255, 255];
@@ -442,7 +442,7 @@ fn blink_capture_emits_live_samples_matching_project_xs_state() {
             }
         };
         publish_due(0);
-        let sample_clock = bdsp_actions::timing::ClockFns {
+        let sample_clock = run_kit::timing::ClockFns {
             now_ms: || clock.now_ms(),
             sleep: |d| {
                 clock.sleep(d);

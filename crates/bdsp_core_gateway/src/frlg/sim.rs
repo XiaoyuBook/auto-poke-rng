@@ -275,12 +275,13 @@ pub(super) struct Pad {
 
 impl GamepadSink for Pad {
     fn apply(&mut self, input: &ScriptInput) -> Result<(), AdapterError> {
-        let key = match input {
-            ScriptInput::Button { key, pressed: true } => key.as_str(),
-            other => panic!("流程只按键，不应出现 {other:?}"),
-        };
         with(|sim| {
-            sim.world.down(key);
+            match input {
+                ScriptInput::Button { key, pressed: true } => sim.world.down(key),
+                ScriptInput::Button { key, .. } => sim.world.up(key),
+                ScriptInput::Stick { x: 128, y, .. } => sim.world.tilt(*y),
+                other => panic!("流程不横向推摇杆，不应出现 {other:?}"),
+            }
             sim.settle();
         });
         Ok(())

@@ -3,7 +3,9 @@
 use crate::game::{Case, Scene, Sound, World, learned};
 use frlg_automation::{
     console::{Console, system_label},
-    flow::{Battle, Event, Flow, Frame, Header, Heard, Job, Key, Mode, Port, Startup},
+    flow::{
+        Battle, Event, Flow, Frame, Header, Heard, Job, Key, LABELS, Mode, Port, ROUTES, Startup,
+    },
     grass::Plan,
     initialization::{self, Device, Observation, Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
@@ -22,6 +24,8 @@ pub struct Virtual {
     pub mode: Mode,
     /// 之后的归中是否全部失败。
     pub stuck: bool,
+    /// 从该毫秒起归中失败。
+    pub stuck_from: Option<u64>,
     /// 依次替换开场版权页的观察结论，用完后按画面判断。
     pub copyright: VecDeque<bool>,
     /// 每轮结果写完时换成的画面。
@@ -59,6 +63,7 @@ impl Virtual {
             game: "fr_nx2",
             mode,
             stuck: false,
+            stuck_from: None,
             copyright: VecDeque::new(),
             after_store: None,
             stats_after_store: None,
@@ -140,7 +145,7 @@ impl Virtual {
 
     fn release(&mut self) -> Result<(), String> {
         self.world.neutral();
-        if self.stuck {
+        if self.stuck || self.stuck_from.is_some_and(|at| self.world.now >= at) {
             return Err("归中失败：串口已断开".into());
         }
         Ok(())
@@ -162,6 +167,16 @@ impl Port for Virtual {
 
     fn down(&mut self, key: Key) -> Result<(), String> {
         self.world.down(&key.to_string());
+        Ok(())
+    }
+
+    fn up(&mut self, key: Key) -> Result<(), String> {
+        self.world.up(&key.to_string());
+        Ok(())
+    }
+
+    fn tilt(&mut self, y: u8) -> Result<(), String> {
+        self.world.tilt(y);
         Ok(())
     }
 
@@ -229,16 +244,19 @@ impl Port for Virtual {
 
     fn score(&self, label: &str) -> Result<i32, String> {
         // R.5：网关按该主机的清单载入模板，流程用到清单外的标签会在实机上中途失败。
+        // 虚拟画面按 Switch 2 的名称登记。#46：流程要的必须是这台主机自己的标签。
         let console = Console::for_game(self.game);
+        let common = LABELS
+            .into_iter()
+            .find(|name| system_label(console, name) == label);
         assert!(
-            frlg_automation::flow::labels(console).any(|name| name == label),
+            common.is_some()
+                || ROUTES
+                    .iter()
+                    .any(|route| route.game == self.game && route.labels().contains(&label)),
             "{label} 未列入 {console:?} 的清单"
         );
-        // 虚拟画面按 Switch 2 的名称登记。#46：上面已核对流程要的是这台主机自己的标签。
-        let label = frlg_automation::flow::LABELS
-            .into_iter()
-            .find(|name| system_label(console, name) == label)
-            .unwrap();
+        let label = common.unwrap_or(label);
         if label == "错误退出_NS2" && self.wrong_exit {
             let home = matches!(self.shown(), Scene::Home | Scene::HomeBuffer);
             return Ok(if home { 100 } else { 40 });

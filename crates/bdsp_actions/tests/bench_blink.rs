@@ -15,10 +15,10 @@ use bdsp_actions::{
         BlinkCapture, BlinkCaptureConfig, BlinkEntryMode, BlinkEvent, EyeTemplate,
         capture_player_blinks,
     },
-    timing::{ActionContext, ClockFns, frame_image},
     video_hub::{FrameHub, LatestFrameHub, PixelFormat, PlaneLayout, RawFrame},
     vision_ops::pixel::Rect,
 };
+use run_kit::timing::{ActionContext, ClockFns, frame_image};
 
 // 样例 config_cave.json 与 EYE_TEMPLATE 的原图坐标。
 const REGION: Rect = Rect {

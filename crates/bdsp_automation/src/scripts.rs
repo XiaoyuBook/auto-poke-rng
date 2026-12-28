@@ -8,14 +8,15 @@ use std::{
 
 use arbiter::CancelToken;
 use bdsp_actions::controller_port::WriteCheck;
-use bdsp_actions::script_bridge::{LeaseGamepadSink, VisionLabelEvaluator};
-use bdsp_actions::timing::ActionContext;
 use bdsp_actions::vision_ops::image_label::SearchMethod;
 use bdsp_ledger::StopCode;
 use ecs_runtime::{
-    AdapterError, GamepadSink, ImageLabel, LabelEvaluator, RuntimeClock, ScriptBundle, ScriptInput,
-    ScriptLocation, ScriptProgram, ScriptProgress, ScriptRuntime, ScriptValue, compile_bundle,
+    AdapterError, GamepadSink, ImageLabel, LabelEvaluator, ScriptBundle, ScriptInput,
+    ScriptLocation, ScriptProgram, ScriptRuntime, ScriptValue, compile_bundle,
 };
+use run_kit::script_bridge::{LeaseGamepadSink, VisionLabelEvaluator};
+use run_kit::script_loop::{HostedRuntime, ScriptClock, ScriptEnd, ScriptHost, drive_script};
+use run_kit::timing::{ActionContext, ActionError};
 
 use crate::ports::{AutomationContext, WorkflowFailure};
 
@@ -369,7 +370,7 @@ impl FrozenScript {
         let mut runtime = ScriptRuntime::new(
             ctx.permit.run_id(),
             program,
-            ScriptClock(ctx),
+            ScriptClock(ctx.clock.as_ref()),
             &mut gamepad,
             &mut labels,
         )
@@ -394,59 +395,100 @@ impl FrozenScript {
             }
             Ok(())
         });
-        // SPEC-11/12：长 WAIT、持续按键及无等待的循环都要能响应本次判闪；整轮取消或换代优先。
-        let interrupted = || stopped() || ctx.check().is_err();
-        let action = ActionContext::new(ctx, &interrupted);
-        loop {
-            if let Err(error) = ctx.check() {
-                let _ = runtime.stop();
-                return Err(error);
-            }
-            if stopped() {
-                let released = runtime.stop();
+        let mut host = AutomationHost {
+            ctx,
+            stop_hit,
+            halt: None,
+        };
+        let end = drive_script(&mut runtime, &mut host);
+        match end {
+            ScriptEnd::Stopped(released) => match host.halt {
+                Some(Halt::Gate(error)) => Err(error),
+                Some(Halt::Wait(error)) => ctx.with_action(Err(error)),
+                Some(Halt::Paused) => Err(WorkflowFailure::script("自动任务中的脚本不可单独暂停")),
+                None => {
+                    ctx.check()?;
+                    released.map_err(WorkflowFailure::script)?;
+                    unsent(checked)
+                }
+            },
+            ScriptEnd::Finished => {
                 ctx.check()?;
-                released.map_err(WorkflowFailure::script)?;
-                return unsent(checked);
+                // SPEC-05/09：动态分支跳过声明时解释器也可能正常退出。必须在提交队首前复核，
+                // 保留设备故障、取消及判闪叫停的优先级，不能把未执行的切换当成成功。
+                if !stopped()
+                    && let Some(name) = required.find(|name| !runtime.assigned_in_entry(name))
+                {
+                    return Err(WorkflowFailure::script(format!(
+                        "脚本未执行 {name} 的入口赋值"
+                    )));
+                }
+                if stopped() { unsent(checked) } else { Ok(()) }
             }
-            match runtime.poll(64) {
-                Ok(ScriptProgress::Finished) => {
-                    ctx.check()?;
-                    // SPEC-05/09：动态分支跳过声明时解释器也可能正常退出。必须在提交队首前复核，
-                    // 保留设备故障、取消及判闪叫停的优先级，不能把未执行的切换当成成功。
-                    if !stopped()
-                        && let Some(name) = required.find(|name| !runtime.assigned_in_entry(name))
-                    {
-                        return Err(WorkflowFailure::script(format!(
-                            "脚本未执行 {name} 的入口赋值"
-                        )));
-                    }
-                    return if stopped() { unsent(checked) } else { Ok(()) };
-                }
-                Ok(ScriptProgress::Waiting(millis)) => {
-                    if let Err(error) = action.wait_ms(u64::from(millis))
-                        && !stopped()
-                    {
-                        let _ = runtime.stop();
-                        return ctx.with_action(Err(error));
-                    }
-                }
-                Ok(ScriptProgress::Runnable) => {}
-                Ok(ScriptProgress::Paused) => {
-                    let _ = runtime.stop();
-                    return Err(WorkflowFailure::script("自动任务中的脚本不可单独暂停"));
-                }
-                Err(error) => {
-                    ctx.check()?;
-                    let code = match error.code.as_str() {
-                        "MISSED_TRIGGER" => StopCode::MissedTrigger,
-                        "DEVICE_LOST" | "CONTROLLER_LOST" | "LEASE_EXPIRED" => StopCode::DeviceLost,
-                        "USER_STOPPED" => StopCode::UserStopped,
-                        _ => StopCode::ScriptError,
-                    };
-                    return Err(WorkflowFailure::new(code, error.to_string()));
-                }
+            ScriptEnd::Failed(error) => {
+                ctx.check()?;
+                let code = match error.code.as_str() {
+                    "MISSED_TRIGGER" => StopCode::MissedTrigger,
+                    "DEVICE_LOST" | "CONTROLLER_LOST" | "LEASE_EXPIRED" => StopCode::DeviceLost,
+                    "USER_STOPPED" => StopCode::UserStopped,
+                    _ => StopCode::ScriptError,
+                };
+                Err(WorkflowFailure::new(code, error.to_string()))
             }
         }
+    }
+}
+
+/// 自动任务主动叫停脚本的原因。判闪叫停不在其中，由执行结果按首键是否写出区分。
+enum Halt {
+    /// 轮询前的取消与设备复核未通过。
+    Gate(WorkflowFailure),
+    /// 等待被取消或设备故障打断。真实原因要在归中后重新读取。
+    Wait(ActionError),
+    /// 解释器处于暂停状态。
+    Paused,
+}
+
+struct AutomationHost<'a, 'ctx> {
+    ctx: &'a AutomationContext<'ctx>,
+    stop_hit: Option<&'a CancelToken>,
+    halt: Option<Halt>,
+}
+
+impl AutomationHost<'_, '_> {
+    fn stopped(&self) -> bool {
+        self.stop_hit.is_some_and(CancelToken::is_cancelled)
+    }
+}
+
+impl ScriptHost for AutomationHost<'_, '_> {
+    const POLL_STEPS: usize = 64;
+
+    fn before_poll(&mut self, _: &mut HostedRuntime<'_, '_>) -> bool {
+        // SPEC-12：整轮取消和设备故障优先于判闪叫停。
+        if let Err(error) = self.ctx.check() {
+            self.halt = Some(Halt::Gate(error));
+            return false;
+        }
+        !self.stopped()
+    }
+
+    fn wait(&mut self, remaining_ms: Option<u32>) -> bool {
+        let Some(millis) = remaining_ms else {
+            self.halt = Some(Halt::Paused);
+            return false;
+        };
+        // SPEC-11/12：长 WAIT、持续按键及无等待的循环都要能响应本次判闪；整轮取消或换代优先。
+        let interrupted = || self.stopped() || self.ctx.check().is_err();
+        let waited = ActionContext::new(self.ctx, &interrupted).wait_ms(u64::from(millis));
+        if let Err(error) = waited
+            && !self.stopped()
+        {
+            self.halt = Some(Halt::Wait(error));
+            return false;
+        }
+        // 判闪叫停后回到轮询前统一处理。
+        true
     }
 }
 
@@ -492,13 +534,6 @@ fn input_issue(program: &ScriptProgram, name: &str, example: i32) -> Option<Stri
         ),
         None => format!("入口缺少 {name}，请在主流程最外层写 {name} = {example}"),
     })
-}
-
-struct ScriptClock<'a, 'ctx>(&'a AutomationContext<'ctx>);
-impl RuntimeClock for ScriptClock<'_, '_> {
-    fn now_ms(&self) -> u64 {
-        self.0.clock.now_ms()
-    }
 }
 
 struct GuardedGamepad<'a, 'ctx> {
@@ -558,3 +593,6 @@ impl GamepadSink for GuardedGamepad<'_, '_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -1385,7 +1385,8 @@ mod tests {
     }
 
     // #46：存档选了 Switch 2，HOME 却是 Switch 1 的。认不出页面，不发键，超时后说明机型选错。
-    // 图标用素材包里两种主机各自的图，按各自的位置贴到浅色桌面上。
+    // 图标用素材包里两种主机各自的图，按各自的位置贴到浅色桌面上。另加视频色阶、偏移 3 像素和变暗：
+    // Switch 1 的照样提示，Switch 2 的都不能误报。
     #[test]
     fn home_timeout_names_the_wrong_console() {
         let dir = tempfile::tempdir().unwrap();
@@ -1401,29 +1402,64 @@ mod tests {
             .chain([vision::home_label(Console::Switch)])
             .map(|key| (key, images.template(key).unwrap()))
             .collect();
-        let desktop = |console: Option<Console>| {
+        #[derive(Clone, Copy, Debug)]
+        enum Capture {
+            Plain,
+            Levels,
+            Shift(i32, i32),
+            Dim,
+        }
+        let desktop = |console: Option<Console>, capture: Capture| {
+            let (dx, dy) = match capture {
+                Capture::Shift(dx, dy) => (dx, dy),
+                _ => (0, 0),
+            };
             let mut pixels = vec![235u8; 1920 * 1080 * 4];
             if let Some(console) = console {
                 let icon = &templates[vision::home_label(console)];
                 let (width, range) = (icon.image.width() as usize, icon.range);
                 for (row, line) in icon.image.bytes().chunks_exact(width * 4).enumerate() {
-                    let at = ((range.y as usize + 2 + row) * 1920 + range.x as usize + 2) * 4;
+                    let x = (range.x as i32 + 4 + dx) as usize;
+                    let y = (range.y as i32 + 4 + dy) as usize + row;
+                    let at = (y * 1920 + x) * 4;
                     pixels[at..at + width * 4].copy_from_slice(line);
                 }
             }
-            pixels.chunks_exact_mut(4).for_each(|pixel| pixel[3] = 255);
+            for pixel in pixels.chunks_exact_mut(4) {
+                for value in &mut pixel[..3] {
+                    *value = match capture {
+                        Capture::Levels => (16 + u16::from(*value) * 219 / 255) as u8,
+                        Capture::Dim => *value / 2,
+                        Capture::Plain | Capture::Shift(..) => *value,
+                    };
+                }
+                pixel[3] = 255;
+            }
             let mut frame = gray_frame(1, Vec::new());
             frame.pixel_format = PixelFormat::Rgba8;
             frame.planes[0].stride = 1920 * 4;
             frame.bytes = Arc::new(pixels);
             frame
         };
-        for (console, reason, hinted) in [
-            (Some(Console::Switch), "第 0 轮等待 HOME 超时", true),
-            (Some(Console::Switch), "视频断开", false),
-            (Some(Console::Switch2), "第 0 轮等待 HOME 超时", false),
-            (None, "第 0 轮等待 HOME 超时", false),
-        ] {
+        let timeout = "第 0 轮等待 HOME 超时";
+        let captures = [
+            Capture::Plain,
+            Capture::Levels,
+            Capture::Shift(3, 0),
+            Capture::Shift(-3, 0),
+            Capture::Shift(0, 3),
+            Capture::Shift(0, -3),
+            Capture::Dim,
+        ];
+        let mut scenes = vec![
+            (Some(Console::Switch), Capture::Plain, "视频断开", false),
+            (None, Capture::Plain, timeout, false),
+        ];
+        for capture in captures {
+            scenes.push((Some(Console::Switch), capture, timeout, true));
+            scenes.push((Some(Console::Switch2), capture, timeout, false));
+        }
+        for (console, capture, reason, hinted) in scenes {
             let video = super::super::VideoWatch::default();
             let port = Port {
                 gateway: &gateway,
@@ -1433,7 +1469,7 @@ mod tests {
                 templates: &templates,
                 debug: false,
                 video: &video,
-                frame: Some(Arc::new(desktop(console))),
+                frame: Some(Arc::new(desktop(console, capture))),
                 map: None,
                 scores: String::new(),
             };
@@ -1442,14 +1478,14 @@ mod tests {
                 let mut log = String::new();
                 let screen =
                     recognize(view, &templates, None, &mut log, home_only, || Ok(())).unwrap();
-                assert_eq!(screen, Screen::Unknown, "{console:?} {log}");
+                assert_eq!(screen, Screen::Unknown, "{console:?} {capture:?} {log}");
             }
             port.fail(reason);
             let error = &video.0.get().unwrap().reason;
             assert_eq!(
                 error.contains("像是 Switch 1"),
                 hinted,
-                "{console:?} {error}"
+                "{console:?} {capture:?} {error}"
             );
         }
     }

@@ -12,6 +12,8 @@ mod gift;
 mod grass;
 #[path = "flow/leaf_green.rs"]
 mod leaf_green;
+#[path = "flow/roaming.rs"]
+mod roaming;
 #[path = "flow/rods.rs"]
 mod rods;
 #[path = "flow/stationary.rs"]
@@ -20,6 +22,8 @@ mod stationary;
 mod surf;
 #[path = "flow/switch_1.rs"]
 mod switch_1;
+#[path = "flow/togepi.rs"]
+mod togepi;
 
 use device::{STOPPED, Virtual, run, run_job, summary};
 use frlg_automation::{

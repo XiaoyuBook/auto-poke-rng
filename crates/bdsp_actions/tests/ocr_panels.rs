@@ -512,8 +512,8 @@ fn leased_navigation_waits_for_a_post_settle_frame_and_writes_right_once() {
     use bdsp_actions::{
         controller_port::{ControllerPort, HatDir, MockEasyConTransport, SwitchReport},
         ocr_panels::SummaryNavigationTiming,
-        timing::{ActionContext, ClockFns, FrameCursor},
     };
+    use run_kit::timing::{ActionContext, ClockFns, FrameCursor};
     use std::{num::NonZeroUsize, sync::atomic::AtomicU64, time::Duration};
     use video_hub::{FrameHub, LatestFrameHub};
 

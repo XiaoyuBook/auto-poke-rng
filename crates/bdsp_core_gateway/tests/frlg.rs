@@ -148,8 +148,8 @@ fn wait_for(
 #[test]
 fn installed_method_14_labels_score_like_the_original_matcher() {
     use base64::{Engine, engine::general_purpose::STANDARD};
-    use bdsp_actions::script_bridge::VisionLabelEvaluator;
     use ecs_runtime::{ImageLabel, LabelEvaluator, ScriptLocation};
+    use run_kit::script_bridge::VisionLabelEvaluator;
     use std::{collections::BTreeMap, num::NonZeroUsize, sync::Arc};
     use video_hub::{FrameHub, LatestFrameHub, PixelFormat, PlaneLayout, RawFrame};
     use vision_ops::{image_label::LabelDialect, pixel::decode_image};
@@ -409,12 +409,9 @@ fn leaf_green_targets_and_wrong_versions_are_refused_before_the_first_key() {
         "Stationary",
         "Legend",
         "Event",
+        "Roaming",
     ] {
         for name in frlg_rng::planner::static_targets("lg_nx2", category) {
-            // 波克比属于 T8，还没有路线。
-            if *name == "Togepi" {
-                continue;
-            }
             let run = json!({"request": wanted("lg_nx2", category, name)});
             let reply = request(&core, "frlg.eligibility", run.clone());
             assert_eq!(reply["canRun"], false, "{name} {reply}");
@@ -430,7 +427,7 @@ fn leaf_green_targets_and_wrong_versions_are_refused_before_the_first_key() {
             refused += 1;
         }
     }
-    assert_eq!(refused, 23);
+    assert_eq!(refused, 27);
     // 飞天螳螂只有火红有，凯罗斯只有叶绿有。
     for (game, name) in [("lg_nx2", "Scyther"), ("fr_nx2", "Pinsir")] {
         let request = wanted(game, "GameCorner", name);
@@ -492,20 +489,18 @@ fn switch_1_targets_are_refused_before_the_first_key() {
             "Stationary",
             "Legend",
             "Event",
+            "Roaming",
         ] {
             for name in frlg_rng::planner::static_targets(game, category) {
-                // 波克比属于 T8，还没有路线。
-                if *name != "Togepi" {
-                    wanted.push(json!({
-                        "game": game, "sid": 38448, "method": "Static 1", "category": category,
-                        "location": "", "pokemon": name, "minAdvances": 3000,
-                        "directMode": true, "directSeed": seed, "directAdvances": 25296,
-                    }));
-                }
+                wanted.push(json!({
+                    "game": game, "sid": 38448, "method": "Static 1", "category": category,
+                    "location": "", "pokemon": name, "minAdvances": 3000,
+                    "directMode": true, "directSeed": seed, "directAdvances": 25296,
+                }));
             }
         }
     }
-    assert_eq!(wanted.len(), 2 * 23);
+    assert_eq!(wanted.len(), 2 * 27);
     // `golbat` 就是英文火红、Switch 1 的华蓝洞窟 1F 草丛。
     wanted.push(golbat());
     for request_ in wanted {

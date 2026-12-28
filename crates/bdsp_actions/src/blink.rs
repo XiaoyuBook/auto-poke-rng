@@ -20,7 +20,7 @@ use vision_ops::{
     template::{FrameMatch, Match, NccTemplate, TemplateError},
 };
 
-use crate::timing::{ActionContext, ActionError, FrameCursor, frame_image};
+use run_kit::timing::{ActionContext, ActionError, FrameCursor, frame_image};
 
 /// 自动眨眼采集发送唤醒键后等待画面恢复亮度的时长，单位为毫秒。
 pub const BLINK_WAKE_SETTLE_MS: u64 = 1_000;

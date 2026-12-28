@@ -8,7 +8,6 @@ use crate::device::{run_job, summary};
 use crate::game::{Case, Encounter, Ending, Grown, World};
 use frlg_automation::{
     builtin_images::{find_label, species_name_labels},
-    console::Console,
     flow::{Job, ROUTES, Route, Target},
     grass::{Capture, Plan},
     project::{PlanSummary, RunOptions},
@@ -194,9 +193,11 @@ fn every_label_needed_by_a_grass_target_is_built_in() {
         .map(str::to_owned)
         .collect::<Vec<_>>();
     common.extend(data::NATURES.iter().map(|name| format!("性格{name}")));
-    for console in [Console::Switch2, Console::Switch] {
-        common.extend(frlg_automation::flow::labels(console).map(str::to_owned));
+    for (route, _) in grass_routes() {
+        common.extend(frlg_automation::flow::labels(route).map(str::to_owned));
     }
+    common.sort_unstable();
+    common.dedup();
     for stat in ["LV", "HP", "ATK", "DEF", "SPA", "SPD", "SPE"] {
         common.extend((0..=9).map(|digit| format!("{stat}_个位_{digit}")));
         let first = u8::from(stat == "LV");

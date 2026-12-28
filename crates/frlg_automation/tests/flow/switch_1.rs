@@ -1,9 +1,9 @@
 //! Issue #46：Switch 1 的路线、启动时刻和识图标签。没有 Switch 1 实机，这里只做离线核对。
 //!
 //! 走法和反查：野生地点由各批用例连同 Switch 2 一起跑，定点在这里与 Switch 2 的同一行对跑。
-use super::{Random, case, gift, presses, results, stationary, unstable};
+use super::{Random, case, gift, presses, results, roaming, stationary, togepi, unstable};
 use crate::device::{self, Virtual, run_job, summary};
-use crate::game::{Case, World};
+use crate::game::{Case, Ending, World};
 use frlg_automation::{
     builtin_images::find_label,
     console::{Console, shoulder},
@@ -74,13 +74,15 @@ fn every_switch_2_row_has_a_switch_1_twin() {
             ("Legend", 4),
             ("Event", 3),
             ("Fossil", 3),
-            ("Gift", 5),
+            // 含波克比。
+            ("Gift", 6),
+            ("Roaming", 3),
             ("GameCorner", 5),
         ] {
             assert_eq!(batches[&(game, category)], count, "{game} {category}");
         }
     }
-    assert_eq!(batches.values().sum::<i32>(), 2 * 278);
+    assert_eq!(batches.values().sum::<i32>(), 2 * 282);
 }
 
 // R.5：系统画面的样本补齐之前，Switch 1 一行也不能放行，原因先写系统画面，再写 Switch 2 也还差的。
@@ -105,8 +107,13 @@ fn no_switch_1_row_runs_without_its_system_pages() {
 // 清单独立抄写，漏加、改名或误用 Switch 2 的标签都会在这里暴露。
 #[test]
 fn switch_1_labels_are_listed_one_by_one() {
-    let set = |console| -> Vec<&str> {
-        let mut all: Vec<_> = labels(console).chain(vision::labels(console)).collect();
+    let (second, first) = halves();
+    let set = |routes: &'static [Route], console| -> Vec<&str> {
+        let mut all: Vec<_> = routes
+            .iter()
+            .flat_map(labels)
+            .chain(vision::labels(console))
+            .collect();
         all.sort_unstable();
         all.dedup();
         all
@@ -149,15 +156,23 @@ fn switch_1_labels_are_listed_one_by_one() {
         "引梦游戏厅",
         "钓鱼咬钩",
         "钓鱼没咬钩",
+        // 游走三兽和波克比另列的。
+        "野生出现",
+        "2号道路",
+        "换区",
+        "森林",
+        "喷雾用完",
+        "冲浪",
     ];
     expected.sort_unstable();
-    let (needed, other) = (set(Console::Switch), set(Console::Switch2));
+    let (needed, other) = (set(first, Console::Switch), set(second, Console::Switch2));
     assert_eq!(needed, expected);
     let absent: Vec<_> = needed
         .iter()
         .filter(|name| find_label(name).is_none())
         .collect();
-    assert!(absent.is_empty(), "素材包缺少 {absent:?}");
+    // 喷雾用完的提示两种主机都没有图，见游走三兽的用例。
+    assert_eq!(absent, [&"喷雾用完"]);
     // 只有四张系统标签因主机而异，图片不是同一张，不能互相顶替。
     let own: Vec<_> = needed.iter().filter(|name| !other.contains(name)).collect();
     assert_eq!(own.len(), 4);
@@ -430,6 +445,57 @@ fn every_static_target_runs_alike_on_both_consoles() {
         }
     }
     assert_eq!(runs, 2 * 2 * 23);
+}
+
+// 附录 A.7、A.8：游走三兽和波克比，走路和骑车用摇杆，所以比全部手柄变化。
+// 触发键之前逐毫秒相同；其后要等画面，只比次序。
+#[test]
+fn beasts_and_togepi_run_alike_on_both_consoles() {
+    let mut runs = 0;
+    let beasts = roaming::both().map(|(game, species)| (game, species, "日志 定点推帧"));
+    let eggs = roaming::GAMES.map(|game| (game, togepi::TOGEPI, togepi::MARKER));
+    for (game, species, marker) in beasts.chain(eggs) {
+        for tv in [false, true] {
+            let case = if species == togepi::TOGEPI {
+                togepi::scene_in(game, tv, &[0], togepi::direct_in(game, tv))
+            } else {
+                roaming::scene_in(game, species, tv, &[Ending::Caught])
+            };
+            let plan = roaming::plan_of(&case, species);
+            let old = Job {
+                plan: Plan::for_route(roaming::route_in(game, species), &plan).unwrap(),
+                ..device::job(&super::case("fainted"))
+            };
+            let new = twin(&old, plan);
+            let context = format!("{} {species} {tv}", new.plan.route().game);
+            let [second, first] = [&old, &new].map(|job| {
+                let (result, device) = run_job(copy(&case), job, |device| {
+                    roaming::free(device);
+                    device.world.stop_at = Some(20_000_000);
+                });
+                assert_eq!(result, Ok(()), "{context}");
+                let world = device.world;
+                let (rows, at) = (roaming::edges(&world), roaming::when(&world, marker));
+                // 正式轮读档的 A 按住 1000 ms，从它按下算起。
+                let end = rows.iter().position(|row| row.0 >= at).unwrap();
+                let start = (1..end)
+                    .rfind(|&i| rows[i].1 == "松开 A" && rows[i].0 - rows[i - 1].0 == 1000)
+                    .unwrap();
+                let walk = roaming::relative(&rows[start - 1..=end]);
+                let order: Vec<_> = rows.into_iter().map(|row| row.1).collect();
+                let result = results(&world).remove(0);
+                (walk, order, result)
+            });
+            assert_eq!(second.0, first.0, "{context}");
+            assert_eq!(second.1, first.1, "{context}");
+            assert_eq!(second.2["candidates"], first.2["candidates"], "{context}");
+            assert!(!first.2["candidates"].as_array().unwrap().is_empty());
+            let wait = |value: &serde_json::Value| value["executed"]["seedMs"].as_i64().unwrap();
+            assert_eq!(wait(&first.2) - wait(&second.2), 750, "{context}");
+            runs += 1;
+        }
+    }
+    assert_eq!(runs, 2 * 2 * 4);
 }
 
 // #46：退出标志按主机选用。Switch 1 的错误退出标志出现时同样停在系统界面，不发下一键。

@@ -14,10 +14,10 @@ use bdsp_actions::{
         EyeTemplate, capture_player_blinks,
     },
     controller_port::{ControllerLease, ControllerPort, MockEasyConTransport, SwitchButton},
-    timing::{ActionClock, ActionContext},
     video_hub::{FrameHub, LatestFrameHub, PixelFormat, PlaneLayout, RawFrame},
     vision_ops::pixel::{GrayImage, Rect},
 };
+use run_kit::timing::{ActionClock, ActionContext};
 
 const OPEN: [u8; 4] = [0, 0, 255, 255];
 const CLOSED: [u8; 4] = [0, 128, 128, 255];
