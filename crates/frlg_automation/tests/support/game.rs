@@ -141,6 +141,9 @@ pub struct Encounter {
     pub grown: &'static [Grown],
 }
 
+/// 能力页一直读不出来。没有哪只宝可梦的能力值为 0，不会与正常读数混淆。
+pub const UNREADABLE: [u16; 6] = [0; 6];
+
 /// 喂一颗糖后的等级、能力和升级途中出现的画面。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Grown {
@@ -749,6 +752,7 @@ impl Game {
                     self.turn(now, &[(100, Black), (1700, self.setup.after_catch)]);
                 }
             }
+            (Stats, "LEFT") => self.turn(now, &[(250, Info)]),
             (Info, "RIGHT") => self.turn(now, &[(250, Stats)]),
             (Stats, "B") => self.turn(now, &[(100, Black), (1100, PartyBox)]),
             (PartyBox, "B") => self.turn(now, &[(100, PartyLeaving)]),

@@ -101,7 +101,7 @@ export type Calibration = 'single' | 'verify' | 'continuous';
 const CALIBRATION: Record<Calibration, { label: string; say: string }> = {
   single: { label: '单轮', say: '仅试捕一次，测出与目标的偏差。' },
   verify: { label: '复测一次', say: '首轮仅得一个普通解且须修正时，按实测偏差重启游戏，再验证一次。' },
-  continuous: { label: '连续', say: '每轮按偏差修正后重启游戏，直至命中目标或出闪；连续三轮反查无解即停止。' },
+  continuous: { label: '连续', say: '每轮按偏差修正后重启游戏，直至命中目标或出闪；连续三轮没有反查出唯一个体即停止。' },
 };
 
 export function RunPanel({ calibration, setCalibration, locked, options, opt, gift, tv, exportDiagnostics, exportScript }: {

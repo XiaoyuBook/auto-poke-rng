@@ -944,7 +944,7 @@ export interface FrlgRunRequest {
   options?: FrlgRunOptions;
   /** 首轮须修正时按实测偏差再验一轮。与 `continuousCalibration` 互斥，都不选为单轮。 */
   verifyCalibration?: boolean;
-  /** 逐轮修正，直到命中、出闪或连续无解。 */
+  /** 逐轮修正，直到命中、出闪或连续三轮没有反查出唯一个体。 */
   continuousCalibration?: boolean;
 }
 

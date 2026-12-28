@@ -125,7 +125,7 @@ function reset(p: FrlgProgress) {
 }
 
 /** 只给开发者看的明细。 */
-const NOISE = /^(?:原生校准已启动|初始化(?:开始|结束)|原生开场|HOME_BUFFER 等待|已确认电视首屏|(?:甜甜香气|收竿|定点)到野生名称出现|能力值|\d+ 级，性格|升级学会了新招式|招式已满，放弃新招式|升级触发进化|第 \d+ 轮累计校正|反查 Seed)/;
+const NOISE = /^(?:原生校准已启动|初始化(?:开始|结束)|原生开场|HOME_BUFFER 等待|已确认电视首屏|(?:甜甜香气|收竿|定点)到野生名称出现|能力值|\d+ 级，性格|升级学会了新招式|招式已满，放弃新招式|升级触发进化|第 \d+ 轮累计校正|反查 Seed|六项能力未能完整识别$|从背包回到能力页核对)/;
 
 /** 读流程写的一行。认得的返回 true，不认得的照其他来源原样显示。 */
 function flow(p: FrlgProgress, ts: number, text: string, say: (words: string, tone?: FrlgLine['tone']) => void): boolean {
@@ -186,8 +186,9 @@ function flow(p: FrlgProgress, ts: number, text: string, say: (words: string, to
   if (/^Seed 和消耗帧已对齐，实际物种与目标不同/.test(text)) return end({ kind: 'stop', text: 'Seed 与帧均命中，但遇到的并非目标' }, 'Seed 与帧均命中，但遇到的并非目标，已停止', 'warn');
   if (/^候选有多解/.test(text)) return end({ kind: 'stop', text: `反查得 ${rest.hits} 个候选，无法确定唯一结果` }, `反查得 ${rest.hits} 个候选，无法确定唯一结果，已停止`, 'warn');
   if (/^实测偏差无需调整/.test(text)) return end({ kind: 'stop', text: '偏差已无可调整' }, '偏差已无可调整，已停止', 'warn');
-  const miss = /^第 \d+ 轮反查无解，连续 (\d+) 轮$/.exec(text);
-  if (miss) { say(miss[1] === '1' ? '反查无解' : `反查无解，已连续 ${miss[1]} 轮`, 'warn'); return true; }
+  // 没有得到唯一个体的一轮没有落点，也不用于修正。夹着别的原因时后端会多写「没有唯一个体」。
+  const miss = /^第 \d+ 轮(反查无解|分不清是哪一只|能力没读出来)，连续 (\d+) 轮(没有唯一个体)?$/.exec(text);
+  if (miss) { say(miss[1] + (miss[2] === '1' ? '' : `，已连续 ${miss[2]} 轮${miss[3] ?? ''}`), 'warn'); return true; }
   // 没咬钩的一轮没有落点，随后以同一编号重新开始。
   const lost = /^第 (\d+) 轮作废，(.+)$/.exec(text);
   if (lost) { p.doing = '重启游戏'; say(`${lost[2]}，第 ${lost[1]} 轮作废重来`, 'warn'); return true; }

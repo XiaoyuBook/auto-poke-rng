@@ -12,13 +12,13 @@ fn grown(species: u16, nature: u8, ivs: Ivs, level: u8) -> [u16; 6] {
 }
 
 /// 捕获时分不清的几只，以及方案反查出的全部候选。
-struct Lookalikes {
-    case: Case,
-    hits: Vec<Candidate>,
+pub(super) struct Lookalikes {
+    pub(super) case: Case,
+    pub(super) hits: Vec<Candidate>,
 }
 
 impl Lookalikes {
-    fn new(
+    pub(super) fn new(
         mut case: Case,
         species: u16,
         nature: u8,
@@ -48,7 +48,7 @@ impl Lookalikes {
     }
 
     /// 一颗糖就能分清的两只大嘴蝠。
-    fn golbat() -> Self {
+    pub(super) fn golbat() -> Self {
         let mon = candy_case().setup.encounters[0];
         let found = Self::new(
             candy_case(),
@@ -72,7 +72,7 @@ impl Lookalikes {
     }
 
     /// 以第 `index` 个候选为真实个体，`shape` 改动每一级的样子。
-    fn play(&self, index: usize, shape: impl Fn(usize, &mut Grown)) -> Case {
+    pub(super) fn play(&self, index: usize, shape: impl Fn(usize, &mut Grown)) -> Case {
         let mut case = Case {
             setup: self.case.setup.clone(),
             ..self.case
@@ -100,7 +100,7 @@ impl Lookalikes {
     }
 }
 
-fn plain(_: usize, _: &mut Grown) {}
+pub(super) fn plain(_: usize, _: &mut Grown) {}
 
 /// 结果里剩余候选的个体值。
 fn left(result: &Value) -> Vec<Value> {
@@ -108,13 +108,13 @@ fn left(result: &Value) -> Vec<Value> {
     rows.iter().map(|row| row["ivs"].clone()).collect()
 }
 
-fn said(world: &World, text: &str) -> usize {
+pub(super) fn said(world: &World, text: &str) -> usize {
     let rows = world.trace.iter();
     rows.filter(|(_, row)| row.contains(text)).count()
 }
 
 /// 首次反查之后的按键。
-fn later(world: &World) -> Vec<(u64, &str, u64)> {
+pub(super) fn later(world: &World) -> Vec<(u64, &str, u64)> {
     let mut trace = world.trace.iter();
     let at = trace.rfind(|(_, row)| row.contains("原生反查")).unwrap().0;
     let mut rows = presses(world);
@@ -164,7 +164,8 @@ fn candies_single_out_the_true_individual_and_the_run_goes_on() {
     }
 }
 
-// SPEC-FRLG：糖用完仍有多只时按多解停机，留在背包，不对首行别的道具按 A。
+// SPEC-FRLG：糖用完仍有多只时，单轮和复测一次按多解结束。连续校准按 #26 第 4 条不停机，
+// 沿用原时序接着下一轮，连续三轮才停。停机时都留在背包，不对首行别的道具按 A。
 #[test]
 fn running_out_of_candies_stops_with_every_remaining_candidate() {
     let found = Lookalikes::magneton();
@@ -174,13 +175,28 @@ fn running_out_of_candies_stops_with_every_remaining_candidate() {
             case.mode = mode;
             case.setup.candies = candies;
             let (result, device) = run(case, |_| {});
-            assert_eq!(result, Ok(()), "{mode} {candies}");
             let results = results(&device.world);
-            assert_eq!(results.len(), 1);
-            assert_eq!(left(&results[0]), [found.json(0), found.json(1)]);
-            assert_eq!(results[0]["estimate"], Value::Null);
-            assert_eq!(said(&device.world, "候选有多解"), 1);
-            assert_eq!(said(&device.world, "首行没有神奇糖果"), 1);
+            let rounds = if mode == "连续校准" { 3 } else { 1 };
+            assert_eq!(results.len(), rounds, "{mode} {candies}");
+            for (index, one) in results.iter().enumerate() {
+                assert_eq!(left(one), [found.json(0), found.json(1)]);
+                assert_eq!(one["executed"], results[0]["executed"]);
+                let next = if index + 1 < rounds {
+                    &one["executed"]
+                } else {
+                    &Value::Null
+                };
+                assert_eq!(&one["estimate"], next, "{mode} {candies}");
+            }
+            if rounds == 1 {
+                assert_eq!(result, Ok(()), "{mode} {candies}");
+            } else {
+                let error = result.unwrap_err();
+                assert!(error.contains("连续三轮没有反查出唯一个体"), "{error}");
+            }
+            let ended = usize::from(rounds == 1);
+            assert_eq!(said(&device.world, "候选有多解"), ended);
+            assert_eq!(said(&device.world, "首行没有神奇糖果"), rounds);
             let keys = later(&device.world);
             assert_eq!(keys.last().unwrap().1, "UP", "{mode} {candies}");
             assert!(keys.iter().all(|row| row.1 != "HOME"));

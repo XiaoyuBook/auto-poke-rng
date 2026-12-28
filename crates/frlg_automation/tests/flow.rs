@@ -10,6 +10,8 @@ mod game;
 mod gift;
 #[path = "flow/grass.rs"]
 mod grass;
+#[path = "flow/inconclusive.rs"]
+mod inconclusive;
 #[path = "flow/leaf_green.rs"]
 mod leaf_green;
 #[path = "flow/roaming.rs"]

@@ -130,6 +130,9 @@ pub(super) struct RoundKeys {
     /// 作废后以同一编号重来的一次，从作废时的画面开始，而不是上一轮的结尾。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retried: bool,
+    /// 上一轮能力没读出来，结束时停在信息页，而不是能力页。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_info: bool,
     pub plan: Value,
     /// 正式轮的各段等待，见 [`Timing`]。
     pub timing: Option<Value>,
@@ -228,6 +231,13 @@ impl KeyLog {
             version: VERSION,
             round,
             retried: again,
+            // 喂过糖时 `stats` 仍是捕获时的读数，不能据它是否为空判断。
+            from_info: !again
+                && active
+                    .now
+                    .result
+                    .as_ref()
+                    .is_some_and(|result| result["inconclusive"] == "能力没读出来"),
             plan: active.now.plan.clone(),
             ..RoundKeys::default()
         };
@@ -387,6 +397,7 @@ fn header(round: &RoundKeys, run: &str) -> Vec<String> {
         _ if round.retried => "上一次作废时的画面",
         0 => "点「开始」时的画面",
         1 => "测量轮结束时的地图",
+        _ if round.from_info => "上一轮结束时的信息页",
         _ => "上一轮结束时的能力页",
     };
     let mut lines = vec![
@@ -410,12 +421,19 @@ fn header(round: &RoundKeys, run: &str) -> Vec<String> {
             result["species"].as_u64().map(species).unwrap_or_default(),
             result["level"],
             result["nature"].as_str().unwrap_or_default(),
-            result["stats"]
+            // #86：连续校准里能力没读出来的一轮也有结果，六项为空。
+            if result["stats"].is_null() {
+                "没读出来".to_owned()
+            } else {
+                result["stats"].to_string()
+            }
         ));
         let hits = result["candidates"]
             .as_array()
             .map_or(&[][..], Vec::as_slice);
-        if hits.is_empty() {
+        if result["stats"].is_null() {
+            lines.push("反查：没有进行".into());
+        } else if hits.is_empty() {
             lines.push("反查：无解".into());
         }
         for hit in hits {
