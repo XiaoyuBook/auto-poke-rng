@@ -140,6 +140,33 @@ try {
   const opened = await page.evaluate(() => window.updateRequests.filter(([cmd]) => cmd === 'app.openRelease'));
   assert.deepEqual(opened, [['app.openRelease', { site: 'github' }], ['app.openRelease', { site: 'gitee' }]]);
   console.log('PASS 脚本暂停、修改与继续，更新偏好、四种检查结果与打开发行页');
+
+  // 启动时的自动检查：独立的浏览器上下文从默认打开的开关开始，每次刷新相当于重新启动。
+  const context = await browser.newContext();
+  const start = await context.newPage();
+  const external = [];
+  start.on('request', (request) => { if (/^https?:/.test(request.url()) && new URL(request.url()).origin !== new URL(origin).origin) external.push(request.url()); });
+  const dot = start.getByTestId('update-dot'), hint = start.getByText('发现新版本 4.0.1');
+  await start.goto(origin);
+  await hint.waitFor();
+  await dot.waitFor();
+  assert.equal(await start.getByRole('dialog').count(), 0);
+  // 提示不挡点击：它中心点下的元素不是提示本身。
+  assert.equal(await hint.evaluate((el) => { const box = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)); }), false);
+  assert.equal(await start.evaluate(() => document.activeElement === document.body), true);
+  await start.getByRole('button', { name: '帮助、日志与更新' }).click();
+  await start.getByRole('button', { name: '检查更新… 新版本 4.0.1' }).click();
+  // 弹窗已带着这次的结果，不用再点一次检查。
+  await start.getByRole('heading', { name: '新版本 4.0.1' }).waitFor();
+  await start.getByLabel('启动时自动检查更新').uncheck();
+  await start.reload();
+  await start.waitForFunction(() => window.__store?.getState().preferences && window.__store.getState().connected);
+  // 等样例处理完首次可用报告之后排队的事件，再确认没有任何提示。
+  await start.evaluate(async () => { await window.__backend.request('app.rendererReady', { version: '' }); await new Promise((done) => setTimeout(done, 0)); });
+  assert.deepEqual([await dot.count(), await hint.count()], [0, 0]);
+  assert.deepEqual(external, []);
+  await context.close();
+  console.log('PASS 启动时自动检查：提示不打断操作，弹窗带着结果，关闭后不再提示，全程不访问外网');
 } finally {
   await browser.close();
 }

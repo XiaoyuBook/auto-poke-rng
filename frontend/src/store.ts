@@ -4,7 +4,7 @@ import { errorText, frameError, frameIdentity } from './lib/frames';
 import { appendLog, LOG_LIMIT } from './lib/logs';
 import type {
   FrlgPlan, FrlgPlanRequest, FrlgRunOptions,
-  ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, Backend, BackendEvent, Candidate, Devices, FixAction, LogEntry, LoopMode, NamingResult, Phase, PreflightItem,
+  ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, Backend, BackendEvent, UpdateCheck, Candidate, Devices, FixAction, LogEntry, LoopMode, NamingResult, Phase, PreflightItem,
   HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, StaticQuery, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay, FrlgSaves,
 } from './contract/types';
 import { defaultFrlgSaves, normalizeFrlgSaves } from './lib/frlg-saves';
@@ -118,7 +118,8 @@ export interface Framing {
   seq: number;
 }
 
-export interface Toast { id: number; tone: 'info' | 'warn' | 'error' | 'good'; text: string }
+/** `passive` 的提示不接收鼠标，点击落到它下面的控件上。 */
+export interface Toast { id: number; tone: 'info' | 'warn' | 'error' | 'good'; text: string; passive?: boolean }
 
 /** 定点数据页当前会话最后一次发起的查询绑定（R.1：随会话重建或切换后端自动失效，跨切页保留）。 */
 export interface StaticBinding {
@@ -234,6 +235,8 @@ export interface AppState {
     eyeShow?: boolean | 'score';
   };
   toasts: Toast[];
+  /** 查到的新版，用于「检查更新」入口的标记和弹窗。`announce` 表示还欠一条提示，由主窗口显示后清除。 */
+  update: { result: UpdateCheck; announce: boolean } | null;
   notify: { enabled: boolean; qqEnabled?: boolean };
   keymap: Record<string, string> | null;
 }
@@ -338,6 +341,7 @@ const initial: AppState = {
   fixRequest: null,
   ui: { videoOpen: false, popover: null, modal: null, pad: false, eyeInfo: false, record: false, hints: 'concise', game: savedGame(), runPage: false },
   toasts: [],
+  update: null,
   notify: { enabled: false },
   keymap: null,
 };
@@ -466,9 +470,9 @@ export function takeRecordedLines() {
 }
 
 // ───────────────────────── 动作 ─────────────────────────
-export function toast(text: string, tone: Toast['tone'] = 'info', ms = 3600) {
+export function toast(text: string, tone: Toast['tone'] = 'info', ms = 3600, passive = false) {
   const id = toastId++;
-  setState((s) => ({ toasts: [...s.toasts, { id, tone, text }].slice(-4) }));
+  setState((s) => ({ toasts: [...s.toasts, { id, tone, text, passive }].slice(-4) }));
   setTimeout(() => setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), ms);
 }
 
@@ -1217,6 +1221,8 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
       if (!task.summary) return { task: { ...task, pendingDelayEstimates: { ...task.pendingDelayEstimates, [e.species]: estimate } } };
       return { delayEstimate: estimate };
     }
+    case 'app.updateAvailable':
+      return { update: { result: e.result, announce: e.announce } };
     case 'notice':
       setTimeout(() => toast(e.text, e.tone));
       return {};
@@ -1233,6 +1239,12 @@ export async function refreshCaptureState(active: () => boolean) {
     ...(accepted && s.acceptedCapture === before.acceptedCapture ? { acceptedCapture: accepted } : {}),
     ...(lastSuccessfulSeed && s.lastSuccessfulSeed === before.lastSuccessfulSeed ? { lastSuccessfulSeed } : {}),
   }));
+}
+
+/** 手动检查的结果同步到入口标记：有新版时换成新结果，确认没有新版时撤下，查不到时保留原标记。 */
+export function recordUpdateCheck(result: UpdateCheck) {
+  if (result.hasUpdate) setState(() => ({ update: { result, announce: false } }));
+  else if (!result.error) setState(() => ({ update: null }));
 }
 
 export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {

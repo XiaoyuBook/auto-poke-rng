@@ -5477,6 +5477,7 @@ dependencies = [
  "arbiter",
  "bdsp_config_store",
  "bdsp_core_gateway",
+ "bdsp_rng",
  "controller_port",
  "notifier",
  "ring",

@@ -63,5 +63,5 @@ export function mountSurface(hash = '') {
     Object.defineProperty(event, 'target', { value: target });
     container.dispatchEvent(event);
   }
-  return { root: createRoot(container), images, drawImage, context, nodes, dispatch };
+  return { root: createRoot(container), container, images, drawImage, context, nodes, dispatch };
 }

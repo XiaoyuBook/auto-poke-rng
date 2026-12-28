@@ -188,6 +188,8 @@ kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; 
 .top-tools { margin-left: auto; display: flex; align-items: center; gap: 2px; flex: none; }
 .top-ic { position: relative; width: 34px; height: 34px; }
 .top-dot { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+/* 新版标记在右下角，与右上角的未读警告数互不遮挡。 */
+.top-dot.upd { top: auto; bottom: 6px; }
 .top-n { position: absolute; top: -2px; right: -5px; min-width: 18px; padding: 0 4px; border-radius: 9px; background: var(--warn); color: #2a1200; font-size: 12px; font-weight: 500; line-height: 18px; text-align: center; }
 .top-sep { width: 1px; height: 14px; background: var(--line-2); margin-left: 6px; margin-right: 2px; flex: none; }
 .pop.top-pop { position: fixed; top: calc(var(--top-h) + 4px); right: calc(var(--win-ctrl-w) + 10px); }
@@ -387,6 +389,8 @@ input[type='range'] { accent-color: var(--sig); }
 /* 提示条：前面的圆点说明结果好坏 */
 .toasts { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; max-width: min(600px, calc(100vw - 32px)); padding: 11px 18px; border-radius: 16px; background: var(--bg-3); box-shadow: var(--sh-pop); font-size: 15px; line-height: 1.5; animation: rise var(--motion-std) var(--ease); }
+/* 玩家没有操作却自己出现的提示（发现新版本）不能挡住下面的按钮。 */
+.toast.passive { pointer-events: none; }
 .toast > .dot { width: 9px; height: 9px; }
 @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
 

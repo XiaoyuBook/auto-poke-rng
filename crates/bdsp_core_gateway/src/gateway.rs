@@ -542,6 +542,17 @@ impl CoreGateway {
         }
     }
 
+    /// 记录宿主自身的诊断信息，来源为 `app`，不属于任何任务轮次。
+    /// 使用 `debug` 等级：写入完整日志和日志文件，不出现在实时日志，也不计入未读警告。
+    pub fn log_host_debug(&self, summary: impl Into<String>) {
+        self.logs.publish(LogMessage::new(
+            crate::wall_ms(),
+            LogLevel::Debug,
+            "app",
+            summary,
+        ));
+    }
+
     /// 浮窗关闭时停止手动录制。调用可重复，归中由改变键盘通道状态的宿主负责。
     pub fn gamepad_closed(&self, generation: u64) {
         self.close_recording_pad(generation);

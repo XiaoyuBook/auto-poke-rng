@@ -609,3 +609,98 @@ fn production_limits_refuse_plain_http_and_bound_the_wait() {
         assert!(site.page_url().starts_with("https://"));
     }
 }
+
+fn found(latest: &str) -> UpdateCheck {
+    UpdateCheck {
+        current: "4.0.0".into(),
+        latest: Some(latest.into()),
+        has_update: true,
+        site: Some(Site::GitHub),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_startup_check_is_due_once_and_only_when_switched_on() {
+    let checks = UpdateChecks::default();
+    assert!(!checks.take_startup(), "没有读取偏好时不检查");
+    checks.plan_startup(false);
+    assert!(!checks.take_startup());
+    checks.plan_startup(true);
+    assert_eq!(
+        [(); 3].map(|()| checks.take_startup()),
+        [true, false, false]
+    );
+}
+
+#[test]
+fn a_check_started_while_another_runs_shares_its_result() {
+    let checks = Arc::new(UpdateChecks::default());
+    // 断言失败时 `release` 随栈释放，挂起的查询随之返回，不会卡住进程。
+    let (release, blocked) = mpsc::channel::<()>();
+    let (asked, queries) = mpsc::channel();
+    let (done, results) = mpsc::channel();
+    let start = |answer: UpdateCheck, blocked: Option<mpsc::Receiver<()>>| {
+        let (checks, asked, done) = (checks.clone(), asked.clone(), done.clone());
+        thread::spawn(move || {
+            let result = checks.run(|| {
+                asked.send(()).unwrap();
+                if let Some(blocked) = blocked {
+                    let _ = blocked.recv();
+                }
+                answer
+            });
+            let _ = done.send(result);
+        });
+    };
+    start(found("4.0.1"), Some(blocked));
+    queries.recv_timeout(Duration::from_secs(5)).unwrap();
+    start(found("9.9.9"), None);
+    // 引用数依次来自登记处、先到者和后来者，等到三份即可确认后来者已经加入。
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let joined = || {
+        let running = checks.running.lock().unwrap();
+        running.as_ref().map_or(0, Arc::strong_count)
+    };
+    while joined() < 3 {
+        assert!(Instant::now() < deadline, "后来的检查没有加入进行中的检查");
+        thread::yield_now();
+    }
+    release.send(()).unwrap();
+    for _ in 0..2 {
+        let result = results.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(result, found("4.0.1"));
+    }
+    assert!(queries.try_recv().is_err(), "只能发出一组请求");
+    // 结束后再点一次是新的检查，不沿用旧结果。
+    assert_eq!(checks.run(|| found("4.0.2")), found("4.0.2"));
+}
+
+#[test]
+fn one_check_asks_each_site_at_most_once() {
+    let checks = UpdateChecks::default();
+    let online = Fake::new(Ok(json!([stable("v4.0.1")])), Err(SourceError::Timeout));
+    assert!(checks.run(|| check("4.0.0", &online)).has_update);
+    assert_eq!(*online.asked.borrow(), [Site::GitHub]);
+    let offline = Fake::new(Err(SourceError::Timeout), Err(SourceError::Unreachable));
+    assert!(checks.run(|| check("4.0.0", &offline)).error.is_some());
+    assert_eq!(*offline.asked.borrow(), [Site::GitHub, Site::Gitee]);
+}
+
+#[test]
+fn the_latest_finding_survives_failures_but_not_a_newer_answer() {
+    let checks = UpdateChecks::default();
+    let failed = UpdateCheck {
+        error: Some("未能检查更新。".into()),
+        ..Default::default()
+    };
+    checks.run(|| failed.clone());
+    assert_eq!(checks.found(), None);
+    checks.run(|| found("4.0.1"));
+    checks.run(|| failed.clone());
+    assert_eq!(checks.found(), Some(found("4.0.1")));
+    checks.run(|| found("4.0.2"));
+    assert_eq!(checks.found(), Some(found("4.0.2")));
+    checks.run(UpdateCheck::default);
+    assert_eq!(checks.found(), None);
+}

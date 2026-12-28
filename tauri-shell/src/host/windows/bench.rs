@@ -266,6 +266,13 @@ fn run(dir: PathBuf) {
         .on_window_event(handle_event);
     let app = protocol::register_managed(builder).build(ctx).unwrap();
     let config = dir.join("config");
+    // 基准不访问外网，也避免检查更新的线程影响计时。
+    fs::create_dir_all(config.join("updates")).unwrap();
+    fs::write(
+        config.join("updates/settings.json"),
+        r#"{"autoCheck":false}"#,
+    )
+    .unwrap();
     let mut options = GatewayOptions::new(&config, &dir);
     options.live_preview = true;
     options.synthetic.enabled = true;

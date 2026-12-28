@@ -43,7 +43,7 @@ export function App() {
   // 场景切换先卸载旧页面和后端，新页面从独立快照启动，不继承上一任务的终态。
   const [selected, setSelected] = useState<{ id: SceneId }>();
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
-  const snapshotVersion = useStore((s) => s.connected && !s.sample ? s.version : '');
+  const snapshotVersion = useStore((s) => s.connected ? s.version : '');
   const readinessSent = useRef(false);
   const preview = location.hash === '#/preview';
   const padOverlay = location.hash === '#/pad';
@@ -127,7 +127,8 @@ export function App() {
     return () => { active = false; };
   }, [booted, secondary]);
   useEffect(() => {
-    if (!isTauri || secondary || !booted || !preferencesLoaded || !snapshotVersion || readinessSent.current) return;
+    // 样例后端收到同一条报告，网页里的自动检查提示与桌面版走同一条路。
+    if (secondary || !booted || !preferencesLoaded || !snapshotVersion || readinessSent.current) return;
     readinessSent.current = true;
     void api().request('app.rendererReady', { version: snapshotVersion }).catch(() => {});
   }, [booted, secondary, preferencesLoaded, snapshotVersion]);
@@ -386,7 +387,7 @@ function PreviewWindow() {
 
 // ───────────── 通知与监看栏拖动（直接驱动 CSS 变量，避免拖动或缩放触发整页重渲染） ─────────────
 function Toasts() {
-  return useStore((state) => state.toasts).map((item) => <div key={item.id} className={'toast ' + item.tone}><i className={'dot ' + ({ good: 'ok', warn: 'warn', error: 'bad' }[item.tone as string] ?? 'sig')} />{item.text}</div>);
+  return useStore((state) => state.toasts).map((item) => <div key={item.id} className={'toast ' + item.tone + (item.passive ? ' passive' : '')}><i className={'dot ' + ({ good: 'ok', warn: 'warn', error: 'bad' }[item.tone as string] ?? 'sig')} />{item.text}</div>);
 }
 
 function MonResizer({
