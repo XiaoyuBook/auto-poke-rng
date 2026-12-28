@@ -30,9 +30,9 @@ git submodule update --init third_party/Project_Xs_CHN
 
 [`release-windows.yml`](../.github/workflows/release-windows.yml) 运行全部门禁和测试后打包，并把便携 ZIP、NSIS 安装包和 `SHA256SUMS.txt` 作为附件创建草稿 Release。附件名为 `auto-bdsp-rng-<标签>-windows-x64.zip`、`…-windows-x64-setup.exe`。它不打标签、不发布草稿、不签名。`build-windows-test.yml` 只产出测试用的 Actions 附件。
 
-版本号取自 `tauri.conf.json` 的 `version`。`tauri-shell/Cargo.toml`、`crates/Cargo.toml`（网关上报、窗口左侧显示的版本）和 `frontend/package.json` 及各自的锁文件须与它相同，由[前端用例](../frontend/src/lib/app-version.test.ts)检查。Tauri 版从 `0.0.1` 起计，不使用 PySide6 版占用的 `1.0.0`～`3.4.5`（含两端），离开 `0.x` 时从 `4.0.0` 起，否则[检查更新](#前端与服务接线)会把新版当成 PySide6 旧版而不提示。
+版本号取自 `tauri.conf.json` 的 `version`。`tauri-shell/Cargo.toml`、`crates/Cargo.toml`（网关上报、窗口左侧显示的版本）和 `frontend/package.json` 及各自的锁文件须与它相同。清单和前端锁文件由[前端用例](../frontend/src/lib/app-version.test.ts)检查，两份 `Cargo.lock` 由 `--locked` 构建检查。Tauri 版从 `0.0.1` 起计，不使用 PySide6 版占用的 `1.0.0`～`3.4.5`（含两端），离开 `0.x` 时从 `4.0.0` 起，否则[检查更新](#前端与服务接线)会把新版当成 PySide6 旧版而不提示。
 
-发行页的 `0.0.x` 号段是空的，PySide6 版的发行版从 `v1.0.0` 起。
+发行页上 PySide6 版的发行版从 `v1.0.0` 起，`0.x` 号段只有 Tauri 版。
 
 标签必须是 `v<version>`，带后缀（如 `v<version>-rc.1`）时草稿标为预发布。两种触发方式：
 

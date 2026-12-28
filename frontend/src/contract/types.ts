@@ -517,7 +517,7 @@ export interface CaptureLive extends AcceptedCapture { active: boolean }
 /** 发行页所在的站点。地址写死在后端，前端只传站点名。 */
 export type ReleaseSite = 'github';
 /**
- * 检查更新的结果。成功时带 `site`（给出结果的站点），全部站点都查不到时带 `error`，两者只有一个。
+ * 检查更新的结果。成功时带 `site`（给出结果的站点），查不到时带 `error`，两者只有一个。
  * `latest` 不带 `v`，查询失败或还没有 Tauri 正式版时不提供。
  */
 export type UpdateCheck = { current: string; latest?: string; hasUpdate: boolean; notes: string; site?: ReleaseSite; error?: string };
