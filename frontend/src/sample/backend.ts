@@ -1093,13 +1093,16 @@ export class SampleBackend implements Backend {
         // #46：Switch 1 的行先写缺系统画面图片，再写 Switch 2 的同一目标还差什么。
         const first = ['fr_nx', 'lg_nx'].includes(p.request.game), game = first ? `${p.request.game}2` : p.request.game;
         const lg = game === 'lg_nx2', title = '缺少叶绿的 HOME 标题和标题画面图片';
-        const fire = game === 'fr_nx2', grass = fire && p.request.category === 'Grass';
-        const surfing = fire && p.request.category === 'Surfing';
-        const rod = fire && /Rod$/.test(p.request.category) && !p.request.location?.startsWith('Safari Zone');
+        // 狩猎地带的草丛和钓鱼缺主菜单图片，冲浪不在路线表里。
+        const park = !!p.request.location?.startsWith('Safari Zone'), safari = park && /^Grass$|Rod$/.test(p.request.category), menu = '缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线';
+        const fire = game === 'fr_nx2', grass = fire && !park && p.request.category === 'Grass';
+        const surfing = fire && !park && p.request.category === 'Surfing';
+        const rod = fire && !park && /Rod$/.test(p.request.category);
         const static1 = fire && p.request.method === 'Static 1', still = static1 && ['Stationary', 'Legend', 'Event'].includes(p.request.category);
         const second = p.request.pokemon === 'Ho-Oh' ? "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签"
+          : safari && (lg || fire) ? (lg ? `${title}，${menu}` : menu)
           // 叶绿的行都缺标题图片，野生地点另缺站位，三个需要特定存档的目标另缺存档画面。
-          : lg && (['Grass', 'Surfing'].includes(p.request.category) || /Rod$/.test(p.request.category)) && !p.request.location?.startsWith('Safari Zone') ? `${title}，待实机确认站位`
+          : lg && (['Grass', 'Surfing'].includes(p.request.category) || /Rod$/.test(p.request.category)) && !park ? `${title}，待实机确认站位`
           : lg && p.request.category === 'Event' ? `${title}${p.request.pokemon === 'Deoxys' ? '、防御形态的精灵图' : ''}，待实机确认存档画面`
           : lg && (['Stationary', 'Legend'].includes(p.request.category) || p.request.pokemon === 'Pinsir' || frlgGift(p.request)) ? title
           : lg && p.request.category === 'Roaming' ? `${title}，缺少喷雾用完提示的识图图片，走路路线待实机确认`

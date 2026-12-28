@@ -1,7 +1,7 @@
 //! 各路线共用的步骤：按键与观察、进档与封面、看电视、菜单、判闪抓捕和读能力。
 use super::{
     Battle, Event, Flow, Header, Key, Kind, Listening, Mode, PartySlot, Port, Startup, Tv,
-    routes::{Encounter, Ending},
+    routes::{Encounter, Ending, NO_BITE},
 };
 use crate::{
     console,
@@ -18,7 +18,7 @@ pub(super) const fn ms(value: u64) -> Duration {
     Duration::from_millis(value)
 }
 
-/// 一场战斗的结局。没抓到、一方倒下等其他情况都以错误停机。
+/// 一场战斗的结局。一方倒下、认不出结果等其他情况都以错误停机。
 pub(super) enum Fight {
     /// 物种，以及触发到认出名称的毫秒数。
     Caught(u16, u64),
@@ -26,7 +26,13 @@ pub(super) enum Fight {
     Shiny,
     /// 对方逃跑，只有游走目标会返回。
     Fled,
+    /// 已排除闪光，但没抓到或逃跑，只有狩猎地带会返回，附原因。
+    Missed(&'static str),
 }
+
+/// 按键被吞时数出来的球数不准，菜单行又因园内园外而异，选错行会打开背包并用掉道具。
+/// 所以球可能用完时，只有认到触发点的地图才继续，否则停机。
+const MAYBE_OUT: &str = "球可能已用完，不能确定是否还在园内，已保留当前画面";
 
 /// 在触发点学参照时，等画面站定的毫秒数。
 const LEARN_MS: u64 = 10_000;
@@ -111,7 +117,11 @@ impl Flow<'_> {
     // SPEC-LOCK：按下后等待被打断也要发归中。归中失败优先上报，不能被正常的停止覆盖。
     fn hold(&mut self, key: Key, hold: Hold) -> Result<(), String> {
         self.port.check()?;
-        self.port.down(key)?;
+        if let Err(reason) = self.port.down(key) {
+            // 写入报错时这一键可能已经生效，同样要归中。
+            self.port.neutral()?;
+            return Err(reason);
+        }
         // H27：串口确认之前的排队时间不能挤掉短按的有效脉宽。肩键等绝对
         // 时刻则保留整段时钟，避免把写入耗时累积到正式 Seed 与推帧上。
         let until = match hold {
@@ -262,6 +272,7 @@ impl Flow<'_> {
             })?
             .ok_or_else(|| format!("菜单光标未到第 {} 行", expected + 1))?;
         self.port.wait_until(due)?;
+        self.owed += self.port.now().saturating_sub(due);
         Ok(row)
     }
 
@@ -276,6 +287,16 @@ impl Flow<'_> {
             ));
         }
         Ok(row)
+    }
+
+    /// 主菜单里 POKéMON 在哪一行，从 0 起，见 [`Kind::party_row`]。
+    pub(super) fn party_row(&self) -> u8 {
+        self.job.plan.route().kind.party_row()
+    }
+
+    /// 主菜单里 BAG 在哪一行，从 0 起。
+    pub(super) fn bag_row(&self) -> u8 {
+        self.party_row() + 1
     }
 
     /// 打开主菜单并把光标移到 `target` 行，行号从 0 起。
@@ -368,15 +389,21 @@ impl Flow<'_> {
     // H20：读档动画、采集和串口延迟都会影响电视可操作时刻。识图跟计划等待并行，
     // 第 0 轮里超出原固定段的时间从 F2 扣回。确认回到地图后才允许 X。
     fn television(&mut self, ticks: i32) -> Result<i32, String> {
-        // 退出时按 B 的次数和最后一次之后的等待。从背包打开的要逐层退回地图，多按的几次在地图上无效。
-        let (exits, settle) = match self.job.plan.route().tv {
+        let route = self.job.plan.route();
+        let safari = route.kind.in_safari();
+        // 退出时每次按 B 之后的等待。从背包打开的要逐层退回地图，多按的几次在地图上无效。
+        let exits: &[u64] = match route.tv {
             Tv::Registered { .. } => {
                 self.tap(Key::Y, 0)?;
-                (1, 1500)
+                &[1500]
             }
-            Tv::Bag { .. } => {
+            Tv::Bag { .. } | Tv::Baseline { .. } => {
                 self.open_tv_from_bag()?;
-                (6, 1000)
+                if safari {
+                    &[1000, 1000, 1000, 500, 500]
+                } else {
+                    &[1000; 6]
+                }
             }
             Tv::Never => return Err("该目标不看电视".into()),
         };
@@ -386,18 +413,26 @@ impl Flow<'_> {
             .ok_or("未确认 TEACHY TV 首屏")?;
         self.port.wait_until(planned)?;
         let variable = between(fixed, self.port.now());
-        for _ in 1..exits {
-            self.tap(Key::B, 1000)?;
+        let (&settle, earlier) = exits.split_last().ok_or("没有退出电视的按键")?;
+        for &after in earlier {
+            self.tap(Key::B, after)?;
         }
         self.tap(Key::B, 0)?;
         let exit = self.port.now() + ms(settle);
         // SPEC-FRLG：没有参照时只等固定时间，紧接着的开菜单就是确认，钓鱼则由咬钩提示确认。
         // 两种情况用时相同。
-        if let Some(map) = self.loaded.map_reference().copied() {
+        // 狩猎地带走到触发点才看电视，退出时与那里的参照比对，不能拿园外读档站位的参照。
+        let place = if safari {
+            self.spot.as_ref()
+        } else {
+            Some(&self.loaded)
+        };
+        if let Some(map) = place.and_then(LearnOutcome::map_reference).copied() {
             self.see_map(&map, 4000)?
                 .ok_or("TEACHY TV 退出后未确认地图")?;
         }
         self.port.wait_until(exit)?;
+        self.owed += self.port.now().saturating_sub(exit);
         Ok(variable)
     }
 
@@ -468,6 +503,8 @@ impl Flow<'_> {
         self.wait(500)?;
         self.tap(Key::B, 2500)?;
         self.learning = Duration::ZERO;
+        self.owed = Duration::ZERO;
+        self.maybe_out = false;
         let wait = timing.map(|t| t.waits).unwrap_or(Waits {
             tv: 0,
             f2: 0,
@@ -484,6 +521,9 @@ impl Flow<'_> {
                 self.menu_spent = self.port.now().saturating_sub(opened);
             }
         }
+        if route.kind.in_safari() {
+            self.enter_safari()?;
+        }
         let variable = if plan.tv() {
             self.television(wait.tv)?
         } else {
@@ -491,11 +531,21 @@ impl Flow<'_> {
         };
         (route.approach)(self)?;
         let lead = route.kind.lead_ms() as i32;
-        let f2_ms = between(f1 + self.learning, self.port.now()) + lead - variable;
+        // AUT.1：狩猎地带把识图多花的时间留到目标等待里扣，两轮的固定段才一样长。
+        let owed = if route.kind.in_safari() {
+            self.owed
+        } else {
+            Duration::ZERO
+        };
+        let f2_ms = between(f1 + self.learning + owed, self.port.now()) + lead - variable;
         if measure && plan.tv() {
             self.say(format!(
                 "已确认电视首屏并返回地图，扣除 {variable} ms 电视等待"
             ));
+        }
+        // SPEC-FRLG：测量轮抛竿后也要按 HOME 重开，走路时可能已经遇到还没判闪的宝可梦。
+        if measure && route.kind.in_safari() && route.kind.casts() {
+            self.confirm_no_battle()?;
         }
         Ok((Measurement { f1_ms, f2_ms }, cost))
     }
@@ -512,19 +562,38 @@ impl Flow<'_> {
         let wait = ms(f2 as u64 * 100 / 12)
             .checked_sub(self.menu_spent)
             .ok_or("开关菜单的用时超过了目标等待，没有按触发键")?;
-        let target = self.port.now() + ms(route.kind.lead_ms()) + wait;
+        let mut target = self.port.now() + ms(route.kind.lead_ms()) + wait;
         let f2_ms = measured.f2_ms;
         self.say(match route.kind {
-            Kind::Battle => format!("甜甜香气推帧 {f2}，固定段实耗 {f2_ms} ms"),
-            Kind::Fishing => format!("收竿推帧 {f2}，固定段实耗 {f2_ms} ms"),
+            Kind::Battle | Kind::Safari { rod: false } => {
+                format!("甜甜香气推帧 {f2}，固定段实耗 {f2_ms} ms")
+            }
+            Kind::Fishing | Kind::Safari { rod: true } => {
+                format!("收竿推帧 {f2}，固定段实耗 {f2_ms} ms")
+            }
             Kind::Stationary(_) | Kind::Roaming => format!("定点推帧 {f2}，固定段实耗 {f2_ms} ms"),
             Kind::Gift { .. } | Kind::Starter | Kind::Egg => {
                 format!("领取前推帧 {f2}，固定段实耗 {f2_ms} ms")
             }
         });
-        if route.kind == Kind::Fishing
+        if route.kind.in_safari() {
+            target = target.saturating_sub(self.owed);
+            // AUT.1：已经来不及就不触发，否则会把识图的耗时当成落点偏差记进校正历史。
+            if target < self.port.now() {
+                // SPEC-FRLG：草丛走完路后认到过主菜单，钓鱼没有，可能正在和没判过闪的宝可梦战斗。
+                if route.kind.casts() {
+                    self.confirm_no_battle()?;
+                }
+                return Ok(Some("识图太慢，错过了目标时刻"));
+            }
+        }
+        if route.kind.casts()
             && let Some(reason) = self.await_bite(target)?
         {
+            // SPEC-FRLG：狩猎地带途中可能已经遇到没判过闪的宝可梦，作废重开前先确认没有。
+            if route.kind.in_safari() && reason != NO_BITE {
+                self.confirm_no_battle()?;
+            }
             return Ok(Some(reason));
         }
         self.port.wait_until(target)?;
@@ -540,12 +609,22 @@ impl Flow<'_> {
             "原生校准在{where_seen}检测到闪光，保留现场"
         )));
         match self.job.plan.route().kind {
-            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Roaming | Kind::Egg
+            Kind::Battle
+            | Kind::Fishing
+            | Kind::Stationary(_)
+            | Kind::Safari { .. }
+            | Kind::Roaming
+            | Kind::Egg
                 if self.job.record =>
             {
                 self.hold(Key::Capture, Hold::Pulse(1500))?
             }
-            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Roaming | Kind::Egg => {}
+            Kind::Battle
+            | Kind::Fishing
+            | Kind::Stationary(_)
+            | Kind::Safari { .. }
+            | Kind::Roaming
+            | Kind::Egg => {}
             Kind::Gift { .. } | Kind::Starter => self.keep_gift(),
         }
         Ok(())
@@ -598,17 +677,6 @@ impl Flow<'_> {
                 return Ok(shiny);
             }
             self.port.wait_until((now + ms(16)).min(until))?;
-        }
-    }
-
-    // SPEC-FRLG：此刻是否已经确定得不出“没听到”。只看已有的状态，不等待。
-    fn sound_lost(&mut self) -> bool {
-        match self.port.heard() {
-            Listening::Lost => true,
-            Listening::Done(result) => {
-                matches!(result.outcome, SoundOutcome::Inconclusive { .. })
-            }
-            Listening::Pending | Listening::Shiny => false,
         }
     }
 
@@ -677,8 +745,12 @@ impl Flow<'_> {
             })
             .unwrap_or_default();
         self.say(match kind {
-            Kind::Battle | Kind::Egg => format!("甜甜香气到野生名称出现 {elapsed} ms{delta}"),
-            Kind::Fishing => format!("收竿到野生名称出现 {elapsed} ms{delta}"),
+            Kind::Battle | Kind::Safari { rod: false } | Kind::Egg => {
+                format!("甜甜香气到野生名称出现 {elapsed} ms{delta}")
+            }
+            Kind::Fishing | Kind::Safari { rod: true } => {
+                format!("收竿到野生名称出现 {elapsed} ms{delta}")
+            }
             Kind::Stationary(_) | Kind::Roaming | Kind::Gift { .. } | Kind::Starter => {
                 format!("定点到野生名称出现 {elapsed} ms{delta}")
             }
@@ -711,7 +783,8 @@ impl Flow<'_> {
             ));
         }
         // #10 附录 A.4：认清名称并排除闪光之后才让自己的宝可梦出场。
-        let mut send_out = closed + ms(script.named_ms);
+        let planned = closed + ms(script.named_ms);
+        let mut send_out = planned;
         // AUT.1：等到出场时刻，途中只看已有的结论，不等打分，也不写分数。音效在监听结束前约 1 秒就放完，
         // 正常情况下出场之前已经听到。还没有结论就照常按键，最迟在投球之前补判。
         if listening && self.heard_before(send_out)? {
@@ -719,13 +792,14 @@ impl Flow<'_> {
         }
         // SPEC-FRLG：听完才出场，否则这一键会切断闪光音效。不早于原来的固定等待。
         // 时差判断靠出场键撞上出闪动画，推迟之后动画多半已经放完。所以到了原来的时刻，录音已经
-        // 不可能得出“没听到”时不再推迟，在原时刻按键，时差才能照常兜底。只看这一刻已知的状态。
-        if listening && !self.sound_lost() {
+        // 不可能得出“没听到”时（含一直静音）不再推迟，在原时刻按键，时差才能照常兜底。只看这一刻已有的录音。
+        if listening && !self.port.sound_lost() {
             send_out = send_out.max(heard_by);
             if self.heard_before(send_out)? {
                 return self.keep_heard();
             }
         }
+        let postponed = send_out > planned;
         self.port.wait_until(send_out)?;
         let (key, after) = script.send_out;
         self.tap(key, 0)?;
@@ -737,8 +811,8 @@ impl Flow<'_> {
         self.port.wait_until(settled)?;
         // SPEC-FRLG（#26 第 3 条）：时差是没有声音结论时的兜底。只有本轮听清且没听到才不用它，
         // 没有听、没听清，或到这一刻还没有结论，都照常判断，不能因为等结论而漏掉。
-        // 出场键推迟之后才没听清的（录音才断或停止给数据，或整段静音、音量过低），多半已经撞不上动画，
-        // 这时实际只剩精灵图和能力页两道判断。
+        // 出场键推迟之后才没听清的（录音才断或停止给数据，或到原来的时刻录音还太短、看不出是静音），
+        // 多半已经撞不上动画，这时实际只剩精灵图和能力页两道判断。
         let timed = self
             .sound
             .as_ref()
@@ -748,6 +822,7 @@ impl Flow<'_> {
             Ready,
             Late,
             Fled,
+            Over,
         }
         let ready_deadline = self.port.now() + ms(15000);
         let ready = self
@@ -763,6 +838,9 @@ impl Flow<'_> {
                     return Ok(Some(Turn::Fled));
                 }
                 if port.score("某一方死了")? > 95 || port.score("野生逃跑")? > 95 {
+                    if kind.in_safari() {
+                        return Ok(Some(Turn::Over));
+                    }
                     return Err("未捕获，战斗已结束，请确认球袋首位是大师球".into());
                 }
                 Ok(None)
@@ -787,9 +865,25 @@ impl Flow<'_> {
         if ready == Turn::Fled {
             return Ok(Fight::Fled);
         }
+        // SPEC-FRLG：还没有看到菜单，判闪没有做完，狩猎地带也不能作废重开。声音听到闪光的上面已按出闪停机。
+        if ready == Turn::Over {
+            return Err("判闪还没有完成，战斗已结束，已保留当前画面".into());
+        }
         self.port
             .current_frame(ready_deadline)?
             .ok_or("等待可解码的新画面超时")?;
+        if kind.in_safari() {
+            // SPEC-FRLG（#26 第 3 条）：作废重开会把对方丢掉，精灵图之外还要有声音或时差排除过闪光。
+            // 出场键推迟之后才没听清，时差多半撞不上出闪动画，声音也没有结论，这时不能作废。
+            let unclear = |sound: &WindowEvaluation| {
+                matches!(sound.outcome, SoundOutcome::Inconclusive { .. })
+            };
+            let judged = !(postponed && self.sound.as_ref().is_some_and(unclear));
+            if let Some(reason) = self.safari_catch(id, judged)? {
+                return Ok(Fight::Missed(reason));
+            }
+            return self.leave_battle(id, elapsed, script);
+        }
         if self.port.score("抓捕就绪")? <= 95 || self.port.score("我方HP")? < 95 {
             return Err("请确认抓捕菜单和队首 HP".into());
         }
@@ -828,10 +922,20 @@ impl Flow<'_> {
         if !caught {
             return Err("未捕获，请确认球袋首位是大师球，已保留当前画面".into());
         }
+        self.leave_battle(id, elapsed, script)
+    }
+
+    // 抓获之后关掉余下的对话，回到可以打开菜单的地图。
+    fn leave_battle(
+        &mut self,
+        id: u16,
+        elapsed: u64,
+        script: &Encounter,
+    ) -> Result<Fight, String> {
         self.say("抓获成功，等待返回地图");
         let map = match script.ending {
             // 核对 Seed 的那场在水面上，参照只代表起伏中的一刻，同冲浪路线。
-            Ending::SameMap if kind == Kind::Egg => None,
+            Ending::SameMap if self.job.plan.route().kind == Kind::Egg => None,
             Ending::SameMap => self.spot.as_ref().unwrap_or(&self.loaded).map_reference(),
             // 参照里还站着目标，抓走之后那几格必然不符。体型大的目标可能超过允许的不符格数，
             // 抓到了却认不出地图，所以不拿它比对，按没有参照处理。
@@ -842,6 +946,9 @@ impl Flow<'_> {
             // 对话没有关完就看不到菜单，照常超时停机。
             for _ in 0..22 {
                 self.tap(Key::B, 500)?;
+            }
+            if self.maybe_out {
+                return Err(MAYBE_OUT.into());
             }
             if script.ending == Ending::GameCorner {
                 self.leave_for_game_corner()?;
@@ -855,6 +962,9 @@ impl Flow<'_> {
                 return Ok(Fight::Caught(id, elapsed));
             }
         }
+        if self.maybe_out {
+            return Err(MAYBE_OUT.into());
+        }
         Err("捕获后未确认静止地图".into())
     }
 
@@ -862,13 +972,15 @@ impl Flow<'_> {
         let plan = &self.job.plan;
         let (kind, tv) = (plan.route().kind, plan.tv());
         self.say(match kind {
-            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Roaming => {
-                "已回到地图，正在读取捕获个体"
-            }
+            Kind::Battle
+            | Kind::Fishing
+            | Kind::Stationary(_)
+            | Kind::Safari { .. }
+            | Kind::Roaming => "已回到地图，正在读取捕获个体",
             Kind::Egg => "已回到地图，正在读取孵出的个体",
             Kind::Gift { .. } | Kind::Starter => "对话结束，正在读取领到的个体",
         });
-        self.select_menu(kind.usual_row(tv), kind.party_row())?;
+        self.select_menu(kind.usual_row(tv), self.party_row())?;
         self.read_page(&[id], None)
     }
 
@@ -903,7 +1015,12 @@ impl Flow<'_> {
                 Ok(Some((port.score("出闪")? < 85).then_some(header)))
             })?
             .ok_or(match route.kind {
-                Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Roaming | Kind::Egg => {
+                Kind::Battle
+                | Kind::Fishing
+                | Kind::Stationary(_)
+                | Kind::Safari { .. }
+                | Kind::Roaming
+                | Kind::Egg => {
                     "性格、等级或性别未能一致识别"
                 }
                 Kind::Gift { .. } | Kind::Starter => {
@@ -970,7 +1087,7 @@ impl Flow<'_> {
             Standing::Bag(shown) => {
                 self.say("从背包回到能力页核对");
                 let row = self.back_to_menu()?;
-                self.move_menu(row, 1)?;
+                self.move_menu(row, self.party_row())?;
                 match self.read_page(&[shown.species], Some("restart"))? {
                     Page::Shiny => Ok(false),
                     // 性格、等级和性别只有这里核对，`confirm_page` 只比六项能力。
@@ -1062,7 +1179,7 @@ impl Flow<'_> {
         self.tap(Key::B, 1500)?;
         self.tap(Key::B, 500)?;
         let row = self.back_to_menu()?;
-        self.move_menu(row, 2)?;
+        self.move_menu(row, self.bag_row())?;
         self.tap(Key::A, 1500)?;
         // 左移到底是道具页，上移到底是首行。
         for (key, delay) in [
@@ -1135,7 +1252,7 @@ impl Flow<'_> {
             self.tap(Key::B, 2000)?;
         }
         let row = self.back_to_menu()?;
-        self.move_menu(row, 1)?;
+        self.move_menu(row, self.party_row())?;
         Ok(Some(evolving))
     }
 }

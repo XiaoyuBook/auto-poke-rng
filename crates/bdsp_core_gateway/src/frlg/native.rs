@@ -536,6 +536,10 @@ impl Port for Device<'_> {
         }
     }
 
+    fn sound_lost(&mut self) -> bool {
+        self.gate.sound.as_ref().is_none_or(Sound::lost)
+    }
+
     fn launch(&mut self, from_map: Option<&LearnOutcome>) -> Result<(), String> {
         self.init.launch(
             self.gateway,
@@ -1346,12 +1350,88 @@ fn walking_and_riding_run_through_the_gateway() {
     }
 }
 
+// Issue #43：狩猎地带经过真实网关。同时按着的 B、单独松开的方向键和摇杆都要送到手柄并记进复现脚本，
+// 逃跑作废重来后只留最后一次的按键，途中停止后全部归中。
+#[test]
+fn the_safari_zone_runs_through_the_gateway() {
+    use super::sim::game::{self, Ending, Safari, Scene};
+    use frlg_automation::flow::ROUTES;
+    let location = "Safari Zone Center";
+    let place = ("Grass", Some(location));
+    let route = ROUTES.iter().find(|route| route.target.place() == place);
+    let mut walking = None;
+    for halt in [false, true] {
+        let mut case = game::cases()
+            .into_iter()
+            .find(|case| case.name == "continuous")
+            .unwrap();
+        // 用不到能力值：第一次逃跑，第二次出闪停机。
+        for mon in &mut case.setup.encounters {
+            mon.species = 32;
+            mon.ending = Ending::Caught;
+        }
+        case.setup.encounters.truncate(2);
+        case.setup.encounters[1].ending = Ending::SpriteShiny;
+        case.setup.spot = 7;
+        case.setup.safari = Some(Safari {
+            goal: (-2, -3),
+            fates: vec![(2, Scene::Fled)],
+            ..Safari::default()
+        });
+        let mut summary = super::sample_summary();
+        summary.game = "fr_nx2".into();
+        summary.category = "Grass".into();
+        summary.location = location.into();
+        summary.species_id = 32;
+        summary.seed = case.seed.into();
+        summary.seed_mode = case.seed_mode;
+        summary.advances = case.advances;
+        let plan = Plan::for_route(route.unwrap(), &summary).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        // 判闪失效时会一直作废重来，到这一刻强行停止，用例才会失败而不是卡住。
+        let stop = walking.filter(|_| halt).unwrap_or(20_000_000);
+        let world = play_plan(dir.path(), case, plan, Interrupt::Stop(stop));
+        let end = &world.trace.last().unwrap().1;
+        assert_eq!(end.contains("SCRIPT_STOPPED"), halt, "{end}");
+        let count = |text: &str| {
+            let rows = world.trace.iter().filter(|(_, row)| row.contains(text));
+            rows.count()
+        };
+        // 停在同时按着 B 和方向键的时候。
+        let left = |(_, row): &&(u64, String)| row == "按下 LEFT";
+        walking = walking.or(world.trace.iter().rfind(left).map(|(at, _)| at + 100));
+        let bytes = fs::read(dir.path().join("keys-1.json")).unwrap();
+        let record = serde_json::from_slice(&bytes).unwrap();
+        let keys: Value = serde_json::from_slice(&bytes).unwrap();
+        let mut held = std::collections::BTreeMap::new();
+        for row in keys["keys"].as_array().unwrap() {
+            if let Some(key) = row["key"].as_str() {
+                held.insert(key.to_owned(), row["pressed"] == true);
+            } else {
+                held.insert("摇杆".into(), row["y"] != 128);
+            }
+        }
+        assert!(held.values().all(|down| !down), "{held:?}");
+        assert_eq!(
+            (held.get("摇杆"), held.get("LEFT")),
+            (Some(&false), Some(&false))
+        );
+        assert_eq!(count("轮作废，对方逃跑"), 1, "{end}");
+        assert_eq!(world.game.safari_acts(), "/LLL");
+        let text = super::export_script::script(&record, "1").unwrap();
+        // 导出的一轮只含作废后重来的那次入园。
+        assert_eq!(text.matches("LS (128,0)").count(), 1, "{text}");
+        assert!(text.contains("上一次作废时的画面"));
+        assert_eq!(count("检测到闪光，保留现场"), usize::from(!halt));
+    }
+}
+
 // SPEC-FRLG：选了声音来源时，流程的监听要真正接到录音设备。录音正常时出场键等到认出名字后 2.2 秒。
 // 没有录音功能时每轮立即得到没听清，结论写进日志和结果，出场键仍在原来的时刻按，时差才能照常兜底。
 #[test]
 fn a_chosen_recorder_is_really_listened_to() {
     use super::sim::game;
-    let play = |sound: Option<Sound>, stop| {
+    let play_from = |sound: Option<Sound>, stop| {
         let mut case = game::cases().remove(0);
         case.setup.scent_ms = 9400;
         let mut summary = super::sample_summary();
@@ -1369,13 +1449,16 @@ fn a_chosen_recorder_is_really_listened_to() {
             .trace
             .iter()
             .position(|(_, text)| text.contains("精灵和名称一致"));
-        let sent = world.trace[named.unwrap()..]
-            .iter()
-            .find(|(_, text)| text == "按下 A");
+        let pressed = |row: &&(u64, String)| row.1 == "按下 A";
+        let (before, after) = world.trace.split_at(named.unwrap());
+        let trigger = before.iter().rfind(pressed).unwrap().0;
+        let sent = after.iter().find(pressed);
         let notes = world.trace.iter();
         let notes = notes.filter(|(_, text)| text.contains("声音判闪，没听清：此系统不支持录音"));
-        (sent.unwrap().0, notes.count(), saved["sound"].clone())
+        let ended = (sent.unwrap().0, notes.count(), saved["sound"].clone());
+        (trigger, ended)
     };
+    let play = |sound, stop| play_from(sound, stop).1;
     let (plain, silent, nothing) = play(None, 20_000_000);
     assert_eq!((silent, nothing), (0, Value::Null));
     let (sent, notes, sound) = play(Some(Sound::open(None, "mic")), 20_000_000);
@@ -1387,6 +1470,28 @@ fn a_chosen_recorder_is_really_listened_to() {
     let sound = Sound::undecided(Arc::new(super::sound::NoDevice));
     let (sent, ..) = play(Some(sound), plain + 60_000);
     assert!((1500..1650).contains(&(sent - plain)), "{plain} {sent}");
+    // 从触发键录到原定的出场时刻：一直静音的在原来的时刻按键，有声音的照常推迟。
+    let (trigger, _) = play_from(None, 20_000_000);
+    for (level, late) in [(0.0, false), (0.02, true)] {
+        let buffer = Arc::new(audio_hub::AudioBuffer::new());
+        for at in (trigger - 500..plain).step_by(20) {
+            let block = audio_hub::RawAudioPacket {
+                timestamp_ns: at * 1_000_000,
+                sample_rate: 48_000,
+                channels: 2,
+                silent: false,
+                discontinuity: false,
+                timestamp_error: false,
+                samples: vec![level; 1920],
+            };
+            buffer.publish(1, block, (at + 20) * 1_000_000).unwrap();
+        }
+        let device = Arc::new(super::sound::NoDevice);
+        let sound = Sound::frozen(device, buffer, plain * 1_000_000);
+        let (sent, ..) = play(Some(sound), plain + 60_000);
+        let shift = if late { 1500..1650 } else { 0..1 };
+        assert!(shift.contains(&(sent - plain)), "{level} {plain} {sent}");
+    }
 }
 
 // SPEC-FRLG / SPEC-16：判出闪光后等声音分数时玩家停止或视频断开，任务仍按遇闪正常结束，
