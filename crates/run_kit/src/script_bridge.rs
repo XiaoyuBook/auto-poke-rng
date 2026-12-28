@@ -299,7 +299,7 @@ impl<'a> VisionLabelEvaluator<'a> {
             .labels
             .get_key_value(name)
             .ok_or_else(|| adapter_error("LABEL_NOT_FOUND", "脚本包中没有该标签"))?;
-        // 伊机控 1.6.4a 脚本（火红叶绿）：恒为零分或无法裁剪的组合直接报错，与运行前检查一致。
+        // 伊机控 1.6.4a 脚本：恒为零分或无法裁剪的组合直接报错，与运行前检查一致。
         // 经典编号的编辑器脚本保持原来的零分行为。
         if self.dialect == LabelDialect::EasyCon164a {
             let frame = self
@@ -522,9 +522,9 @@ mod tests {
         let labels = BTreeMap::from([("x".to_owned(), entry)]);
         let mut classic = VisionLabelEvaluator::new(&hub, hub.generation(), &labels);
         assert_eq!(classic.score("x").unwrap(), 0);
-        let mut frlg = VisionLabelEvaluator::new(&hub, hub.generation(), &labels)
+        let mut current = VisionLabelEvaluator::new(&hub, hub.generation(), &labels)
             .with_dialect(LabelDialect::EasyCon164a);
-        let error = frlg.score("x").unwrap_err();
+        let error = current.score("x").unwrap_err();
         assert_eq!(error.code, "LABEL_INVALID");
         assert!(error.message.contains("没有算子"), "{}", error.message);
     }

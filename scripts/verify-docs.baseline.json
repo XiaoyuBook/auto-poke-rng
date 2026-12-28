@@ -55,7 +55,6 @@
     "docs/BEHAVIOR_SPEC.md -> frontend/src/ui/run.tsx :: 历史文案",
     "docs/BEHAVIOR_SPEC.md -> tauri-shell/src/host/keyboard_hook.rs :: 钩子锁检查",
     "docs/HARDWARE_VALIDATION.md -> crates/bdsp_actions/src/blink.rs :: 眨眼采集动作",
-    "docs/HARDWARE_VALIDATION.md -> crates/bdsp_actions/src/timing.rs :: 计时器接口",
     "docs/HARDWARE_VALIDATION.md -> crates/bdsp_automation/src/preflight.rs :: 自动预检",
     "docs/HARDWARE_VALIDATION.md -> crates/bdsp_automation/src/preflight.rs :: 自动预检",
     "docs/HARDWARE_VALIDATION.md -> crates/bdsp_automation/tests/spec_hunt_flow.rs :: 自动预检尺寸边界",

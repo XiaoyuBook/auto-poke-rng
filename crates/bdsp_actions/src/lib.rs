@@ -4,7 +4,6 @@
 
 pub mod blink;
 pub mod ocr_panels;
-pub mod script_bridge;
 pub mod timing;
 pub mod zoom;
 

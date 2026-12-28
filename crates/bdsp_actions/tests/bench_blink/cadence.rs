@@ -2,7 +2,6 @@
 
 use super::*;
 use bdsp_actions::{
-    timing::{FrameCursor, SystemActionClock},
     video_hub::{
         CaptureCancellation, CaptureSource, VideoCapture, VideoError, capture_bench, monotonic_ms,
     },
@@ -12,6 +11,7 @@ use bdsp_actions::{
     },
 };
 use bdsp_rng::blink::{BlinkMode, is_blink_score};
+use run_kit::timing::{FrameCursor, SystemActionClock};
 use std::sync::mpsc;
 
 #[global_allocator]

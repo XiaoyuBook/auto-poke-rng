@@ -3,10 +3,7 @@ use super::{
     candidate::{candidate_row, merge_reverse_rows},
 };
 use crate::ports::{WorkflowEvent, WorkflowFailure};
-use bdsp_actions::{
-    ocr_panels::{PanelOcr, PanelOcrError, SummaryNavigationTiming},
-    timing::FrameCursor,
-};
+use bdsp_actions::ocr_panels::{PanelOcr, PanelOcrError, SummaryNavigationTiming};
 use bdsp_ledger::{
     CandidateRef, CandidateSource, CandidateTable, CandidateTag, Phase, ReverseMatchKind,
     ReversePanel, RoundObservation, RoundOutcome, StopCode, Suggestion, SuggestionAction,
@@ -16,6 +13,7 @@ use bdsp_rng::{
     generator::{Lead, ScanRange, StaticRow, reverse_lookup},
     iv_calc::{ObservedPanel, StatObservation},
 };
+use run_kit::timing::FrameCursor;
 use std::sync::Arc;
 
 impl HuntRound<'_, '_, '_> {

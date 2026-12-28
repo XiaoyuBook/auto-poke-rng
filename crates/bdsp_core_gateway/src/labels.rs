@@ -7,10 +7,10 @@ use std::{
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use bdsp_actions::timing::frame_image;
 use bdsp_config_store::{Rect, seed_config::TemplateDraftPool};
 use ecs_assets::{ImageLabel, LabelRect};
 use regex::Regex;
+use run_kit::timing::frame_image;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use table_and_logs::{LogLevel, LogMessage};

@@ -3,13 +3,14 @@
 #![cfg(all(windows, feature = "capture-bench"))]
 
 use bdsp_actions::{
-    timing::{find_bdsp_dialog_box, frame_image},
+    timing::find_bdsp_dialog_box,
     video_hub::{PixelFormat, PlaneLayout, RawFrame, capture_bench},
     vision_ops::{
         ocr::{OcrBackend, OcrConstraint, OcrEngine, OcrPath, OrtPaddleOcrEngine},
         pixel::{Rect, RgbaImage},
     },
 };
+use run_kit::timing::frame_image;
 use std::{env, path::PathBuf, time::Instant};
 
 #[global_allocator]

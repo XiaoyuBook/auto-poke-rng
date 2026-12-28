@@ -13,11 +13,11 @@ use std::{
 };
 
 use arbiter::{AutomationRunSlot, Clock, DrainFailure, FlushHook, NeutralOperation, RunSlotState};
-use bdsp_automation::ports::AutomationSleeper;
 use bdsp_config_store::configs::ConfigStore;
 use bdsp_ledger::RunLedger;
 use controller_port::{ControllerPort, NeutralReceipt};
 use notifier::{MemorySecretCipher, SecretCipher, TerminalEvent};
+use run_kit::clock::AutomationSleeper;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use table_and_logs::{LogHub, LogLevel, LogMessage};
@@ -350,7 +350,7 @@ impl CoreGateway {
                 video: Arc::new(Mutex::new(video)),
                 devices: DeviceState::new(synthetic, live_preview),
                 controller,
-                clock: clock.unwrap_or_else(|| Arc::new(bdsp_automation::ports::VideoClock)),
+                clock: clock.unwrap_or_else(|| Arc::new(run_kit::clock::VideoClock)),
                 automation_sleeper,
                 ocr,
                 host,
