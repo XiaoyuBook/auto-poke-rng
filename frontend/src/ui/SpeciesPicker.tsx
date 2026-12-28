@@ -5,10 +5,10 @@ import { isComposing, matchOption, type SSOption } from './SearchSelect';
 /** 按回车时选哪一个：筛选结果里第一个能选的；没有输入或都不能选时不选。 */
 export const enterPick = <V,>(options: SSOption<V>[], q: string) => (q.trim() ? options.find((o) => !o.why && matchOption(o, q)) : undefined);
 
-/** 同一组里不能选的按原因归到一起，每个原因只写一次。 */
-function reasons<V>(items: SSOption<V>[]) {
+/** 同一组里有同样说明（不能选的原因或能选的标记）的归到一起，每种只写一次。 */
+function notes<V>(items: SSOption<V>[], key: 'why' | 'mark') {
   const out = new Map<string, string[]>();
-  for (const o of items) if (o.why) out.set(o.why, [...(out.get(o.why) ?? []), o.label]);
+  for (const o of items) { const text = o[key]; if (text) out.set(text, [...(out.get(text) ?? []), o.label]); }
   return [...out];
 }
 
@@ -67,7 +67,7 @@ export function SpeciesPicker<V extends string | number>({ value, options, onCha
                 </button>
               ))}
             </div>
-            {reasons(items).map(([why, names]) => <p key={why} className="spk-why">{names.length < items.length && `${names.join('、')}：`}{why}</p>)}
+            {(['mark', 'why'] as const).flatMap((key) => notes(items, key).map(([text, names]) => <p key={text} className={key === 'why' ? 'spk-why' : 'spk-why warn-t'}>{names.length < items.length && `${names.join('、')}：`}{text}</p>))}
           </div>
         ))}
         {!groups.length && <p className="fm-empty">{options.length ? '没有相符的宝可梦。' : '此处没有可选的宝可梦。'}</p>}

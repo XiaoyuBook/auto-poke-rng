@@ -31,6 +31,9 @@ struct Group {
     needs: Vec<String>,
     /// 不能自动运行的原因，`None` 表示可以运行。
     reason: Option<String>,
+    /// 能运行，但没有在实机上验证过，取自 [`Route::unverified`]。为假时不写这一项，与资格检查相同。
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unverified: bool,
     /// 能不能搜索方案。不能搜的一定不能运行，`reason` 是搜索会给出的原因。
     searchable: bool,
 }
@@ -53,13 +56,14 @@ pub(super) fn list(command: &TargetsCommand) -> Result<Value, GatewayError> {
             || judge(game, method, category, location, &pokemon),
             Err,
         );
-        let (needs, reason) = match verdict {
-            Ok(needs) => (needs, None),
-            Err(reason) => (Vec::new(), Some(reason)),
+        let (needs, unverified, reason) = match verdict {
+            Ok((needs, unverified)) => (needs, unverified, None),
+            Err(reason) => (Vec::new(), false, Some(reason)),
         };
         if let Some(last) = groups.last_mut()
             && (last.category.as_str(), last.location.as_str()) == (category, location)
-            && (&last.needs, &last.reason, last.searchable) == (&needs, &reason, searchable)
+            && (&last.needs, &last.reason) == (&needs, &reason)
+            && (last.searchable, last.unverified) == (searchable, unverified)
         {
             last.pokemon.push(pokemon);
             return;
@@ -70,6 +74,7 @@ pub(super) fn list(command: &TargetsCommand) -> Result<Value, GatewayError> {
             pokemon: vec![pokemon],
             needs,
             reason,
+            unverified,
             searchable,
         });
     };
@@ -109,7 +114,7 @@ fn unsearchable(
     request.validate().err().map(|error| error.to_string())
 }
 
-/// 一个目标能否运行，可以时返回准备事项。
+/// 一个目标能否运行，可以时返回准备事项和是否未经实机验证。
 ///
 /// R.3：依次调用资格检查用的同几个判定，不另写条件。与 Seed、帧数和存档设置有关的检查要等有了方案，
 /// 由 `frlg.eligibility` 回答。
@@ -119,7 +124,7 @@ fn judge(
     category: &str,
     location: &str,
     pokemon: &str,
-) -> Result<Vec<String>, String> {
+) -> Result<(Vec<String>, bool), String> {
     let species = data::species_id(pokemon)?;
     let support = route_support(method, category, location, Some(game), Some(pokemon));
     let summary = PlanSummary {
@@ -139,5 +144,6 @@ fn judge(
     }
     is_supported_species(summary.species_id)?;
     let route = Route::find(&summary, &RunOptions::default())?;
-    Ok(route.needs.iter().map(|need| need.describe()).collect())
+    let needs = route.needs.iter().map(|need| need.describe());
+    Ok((needs.collect(), route.unverified))
 }

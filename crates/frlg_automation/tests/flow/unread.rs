@@ -2,7 +2,7 @@
 use super::candy::{Lookalikes, said};
 use super::{Random, case, presses, results};
 use crate::device::{DIM, Flaw, Place, StatItems, Virtual, run};
-use crate::game::{Case, Encounter, Ending};
+use crate::game::{Case, Encounter, Ending, UNREADABLE};
 use serde_json::Value;
 use std::{cell::RefCell, rc::Rc};
 
@@ -72,14 +72,18 @@ fn an_unread_page_names_the_item_and_the_digit() {
             },
             |_| {},
         );
-        let reason = "攻击十位最高只有 79 分；特防读成 999，不是";
+        // 之后还要重开的一轮不补读，只知道每帧先卡在哪一项。停机的一轮补读六项。
+        let reason = match mode {
+            "连续校准" => "攻击十位最高只有 79 分",
+            _ => "攻击十位最高只有 79 分；特防读成 999，不是",
+        };
         assert_eq!(said(&device.world, &format!("{REASON}{reason}")), 1);
         let results = results(&device.world);
         if mode == "连续校准" {
             assert_eq!(result, Ok(()));
             assert_eq!(said(&device.world, "截图 stats-unread"), 1);
             let written = results[0]["unreadReason"].as_str().unwrap();
-            assert!(written.starts_with(reason), "{written}");
+            assert_eq!(written, reason);
             assert_eq!(results[0]["inconclusive"], "能力没读出来");
             let rows = presses(&device.world);
             assert!(rows.iter().any(|row| row.1 == "LEFT"));
@@ -116,16 +120,67 @@ fn items_stable_in_different_frames_stay_unread() {
             items[((first + at / span) % 6) as usize] = Err(DIM);
             true
         };
-        let (_, device, seen) = play("连续校准", edit, |_| {});
+        // 之后还要重开的一轮不补读。
+        let (_, device, _) = play("连续校准", edit, |_| {});
         assert_eq!(said(&device.world, "能力值 ["), 0, "第 {sample} 组");
         assert_eq!(said(&device.world, REASON), 1);
-        // 补读六项只有一次，在期限之后，用的是已经取到的那一帧。
+        assert!(device.full_reads.borrow().is_empty());
+        let (_, device, seen) = play("单轮", edit, |_| {});
+        assert_eq!(said(&device.world, "能力值 ["), 0, "第 {sample} 组");
+        assert_eq!(said(&device.world, REASON), 1);
+        // 停机的一轮只补读一次，在期限之后，用的是已经取到的那一帧。
         let deadline = right(&device) + 1 + 5000;
         let reads = device.full_reads.borrow();
         assert_eq!(reads.len(), 1);
         assert!((deadline..deadline + 20).contains(&reads[0]), "{reads:?}");
         assert_eq!(at(&device, REASON), reads[0]);
         assert_eq!(seen[seen.len() - 1].0, seen[seen.len() - 2].0);
+    }
+}
+
+// SPEC-FRLG：说明原因不能推迟任何按键。补读六项耗时多少，每一轮的按键和归中时刻都相同：
+// 要重开的轮次不补读，连续第三次停机的一轮在最后一键之后才补读一次，三轮都写明原因。
+#[test]
+fn explaining_never_delays_a_key() {
+    let run = |full_ms: u64, unread: usize| {
+        let mut case = case("single");
+        (case.mode, case.debug) = ("连续校准", false);
+        let mon = case.setup.encounters[0];
+        let dim = Encounter {
+            stats: UNREADABLE,
+            ..mon
+        };
+        case.setup.encounters = vec![dim; unread];
+        case.setup.encounters.push(Encounter {
+            ending: Ending::SpriteShiny,
+            ..mon
+        });
+        run(case, |device| {
+            device.world.stop_at = Some(4_000_000);
+            device.full_ms = full_ms;
+        })
+    };
+    for unread in 1..=3 {
+        let (_, plain) = run(0, unread);
+        for full_ms in [12, 18, 36, 90, 400] {
+            let (result, device) = run(full_ms, unread);
+            assert_eq!(result.is_err(), unread == 3);
+            assert_eq!(presses(&device.world), presses(&plain.world), "{full_ms}");
+            let reads = device.full_reads.borrow();
+            assert_eq!(reads.len(), usize::from(unread == 3));
+            let last = presses(&device.world).last().unwrap().2;
+            assert!(reads.iter().all(|&at| at > last));
+            for (round, saved) in results(&device.world).iter().enumerate() {
+                let reason = saved["unreadReason"].as_str().unwrap();
+                let whole = "HP个位最高只有 84 分；攻击个位最高只有 84 分";
+                let first = "HP个位最高只有 84 分";
+                if round == 2 {
+                    assert!(reason.starts_with(whole), "{reason}");
+                } else {
+                    assert_eq!(reason, first);
+                }
+            }
+        }
     }
 }
 

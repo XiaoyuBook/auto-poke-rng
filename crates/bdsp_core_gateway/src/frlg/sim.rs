@@ -4,7 +4,8 @@ use super::{CoreGateway, startup::Signal};
 use arbiter::CancelToken;
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 use frlg_automation::{
-    flow::{Battle, Flaw, Header, Place, StatItems, Unread},
+    console::{Console, system_label},
+    flow::{Battle, Flaw, Header, LABELS, Place, StatItems, Unread},
     initialization::Screen,
     map_reference::LumaGrid,
 };
@@ -34,7 +35,9 @@ struct Sim {
 }
 
 thread_local! {
+    static MENUS: RefCell<Option<Vec<Screen>>> = const { RefCell::new(None) };
     static SIM: RefCell<Option<Sim>> = const { RefCell::new(None) };
+    static LACKS: Cell<Option<&'static str>> = const { Cell::new(None) };
     static WAITS: Cell<Option<(Instant, Duration)>> = const { Cell::new(None) };
 }
 
@@ -96,6 +99,7 @@ pub(super) fn start(gateway: &CoreGateway, cancel: &CancelToken, world: World) {
 }
 
 pub(super) fn finish() -> World {
+    LACKS.set(None);
     SIM.take().expect("虚拟游戏已启用").world
 }
 
@@ -196,10 +200,25 @@ pub(super) fn same(basis: &RawFrame, current: &RawFrame) -> Option<bool> {
 }
 
 pub(super) fn screen(home_only: bool) -> Option<Screen> {
-    with(|sim| screen_of(sim.shown, home_only))
+    let screen = with(|sim| screen_of(sim.shown, home_only, sim.world.game.has_starter()))?;
+    if matches!(screen, Screen::Menu(_) | Screen::Claimed(_)) {
+        MENUS.with_borrow_mut(|menus| menus.iter_mut().for_each(|menus| menus.push(screen)));
+    }
+    Some(screen)
 }
 
-fn screen_of(scene: Scene, home_only: bool) -> Screen {
+/// 从现在起记下识别到的每一个主菜单。
+pub(super) fn record_menus() {
+    MENUS.set(Some(Vec::new()));
+}
+
+/// 取出 [`record_menus`] 以来识别到的主菜单，并停止记录。
+pub(super) fn menus() -> Vec<Screen> {
+    MENUS.take().unwrap_or_default()
+}
+
+// `claimed` 表示没有图鉴但已经有宝可梦，主菜单是 6 行。
+fn screen_of(scene: Scene, home_only: bool, claimed: bool) -> Screen {
     match scene {
         Scene::Home | Scene::HomeBuffer => Screen::Playing,
         Scene::Close => Screen::Close,
@@ -207,6 +226,8 @@ fn screen_of(scene: Scene, home_only: bool) -> Screen {
         Scene::User => Screen::User,
         Scene::Black => Screen::Unknown,
         _ if home_only => Screen::InGame,
+        // #104：与真实识别和 `tests/support/device.rs` 一致，领取御三家前后的菜单分开返回。
+        Scene::Menu(row) if claimed => Screen::Claimed(row),
         Scene::Menu(row) => Screen::Menu(row),
         Scene::Tv => Screen::TeachyTv,
         Scene::Title => Screen::Title,
@@ -237,7 +258,21 @@ pub(super) fn startup(signal: Signal) -> Option<bool> {
 }
 
 pub(super) fn score(label: &str) -> Option<i32> {
-    with(|sim| sim.world.game.score(sim.shown, label))
+    // 虚拟画面按 Switch 2 的名称登记，Switch 1 的系统标签先换算过来。
+    let shared = LABELS
+        .into_iter()
+        .find(|name| system_label(Console::Switch, name) == label);
+    with(|sim| sim.world.game.score(sim.shown, shared.unwrap_or(label)))
+}
+
+/// 本线程下一次虚拟游戏的图库里没有这张标签，到 [`finish`] 为止。
+pub(super) fn lack(label: &'static str) {
+    LACKS.set(Some(label));
+}
+
+/// 虚拟游戏里图库有没有这张标签，缺省都有。
+pub(super) fn knows(label: &str) -> Option<bool> {
+    with(|_| LACKS.get() != Some(label))
 }
 
 pub(super) fn battle() -> Option<Option<Battle>> {

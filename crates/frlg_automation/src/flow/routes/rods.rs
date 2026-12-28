@@ -4,11 +4,10 @@
 //! 对照数据见 `tests/fixtures/flow/wild_{old,good,super}_rod.*`。
 //! 钓竿占了 Y，所以看电视改从背包打开。
 //!
-//! 对照脚本没有记录站在哪一格、朝哪边的水面，只能实机确认，目前全部不能运行。
-//! 确认后把该地点改为放行，并把实机结果写进 `docs/HARDWARE_VALIDATION.md`。
+//! 对照脚本没有记录站在哪一格、朝哪边的水面，只能实机确认，目前全部未经实机验证。
+//! 确认后去掉该地点的标记，并把实机结果写进 `docs/HARDWARE_VALIDATION.md`。
 use super::{
-    Encounter, FIRE_RED, Kind, NO_TITLE_UNCONFIRMED, Need, PartySlot, Route, Target, Tv,
-    UNCONFIRMED, on_leaf_green, stationary,
+    Encounter, FIRE_RED, Kind, Need, PartySlot, Route, Target, Tv, on_leaf_green, stationary,
 };
 use crate::flow::{Flow, Key, steps::ms};
 use frlg_rng::pokemon::EncounterType;
@@ -107,7 +106,7 @@ pub(super) const LEAF_GREEN_ROUTES: &[Route] = &{
     let mut rows = [ROUTES[0]; ROUTES.len()];
     let mut at = 0;
     while at < rows.len() {
-        rows[at] = on_leaf_green(ROUTES[at], NO_TITLE_UNCONFIRMED);
+        rows[at] = on_leaf_green(ROUTES[at]);
         at += 1;
     }
     rows
@@ -156,7 +155,8 @@ const fn row(location: &'static str, rod: &Rod) -> Route {
         offset: 152,
         party: PartySlot::Last,
         needs: rod.needs,
-        blocked: Some(UNCONFIRMED),
+        blocked: None,
+        unverified: true,
     }
 }
 

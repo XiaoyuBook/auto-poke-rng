@@ -234,7 +234,7 @@ impl Flow<'_> {
         };
         self.tap(Key::X, 0)?;
         let menu = self.see("", 2000, |port| {
-            Ok(matches!(port.screen()?, Screen::Menu(_)).then_some(()))
+            Ok(matches!(port.screen()?.in_flow(), Screen::Menu(_)).then_some(()))
         })?;
         if menu.is_none() {
             return Ok(candidate.confirm_menu_roundtrip(MenuCheck::MenuDidNotOpen));
@@ -266,7 +266,7 @@ impl Flow<'_> {
         let due = self.port.now() + ms(after_ms);
         let row = self
             .see("", 2000, |port| {
-                Ok(match port.screen()? {
+                Ok(match port.screen()?.in_flow() {
                     Screen::Menu(row) if accepts(row) => Some(row),
                     _ => None,
                 })
@@ -462,7 +462,7 @@ impl Flow<'_> {
                     if score >= 95 {
                         return Ok(Some(true));
                     }
-                    if score < 90 && port.screen()? == Screen::Playing {
+                    if score < 90 && port.screen()?.in_flow() == Screen::Playing {
                         return Ok(Some(false));
                     }
                     Ok(None)
@@ -1032,7 +1032,7 @@ impl Flow<'_> {
             ["公", "母", "无性别"][header.gender as usize]
         ));
         self.tap(Key::Right, 0)?;
-        let notes = RefCell::new(Notes::new(species.len()));
+        let notes = RefCell::new(Notes::new(route.game, species, header));
         let read = self.see(&page("stats"), 5000, |port| {
             for (index, &id) in species.iter().enumerate() {
                 let read = port.stats(id, header)?;
@@ -1044,12 +1044,7 @@ impl Flow<'_> {
             Ok(None)
         })?;
         let Some((species, stats)) = read else {
-            // SPEC-FRLG：期限已过，补读其余各项只用来说明原因，读出什么都不再采用。
-            let items = self.port.stat_items()?;
-            let game = route.game;
-            let reason = notes.into_inner().explain(game, species, header, items);
-            self.say(format!("能力没读出来的原因：{reason}"));
-            self.unread = Some(reason);
+            self.unread = Some(notes.into_inner());
             // SPEC-FRLG：信息页已确认不是闪光，连续校准不因一次读数问题停机。
             // 领取和孵蛋没有战斗画面能正面认出普通，读不到能力也就无法按候选复算闪光。末位还可能是
             // 同等级的别的队员，领到的那只在电脑里没有看过。两种情况都不能排除闪光，停机保留现场。
@@ -1058,6 +1053,7 @@ impl Flow<'_> {
                 || self.witness.is_some()
                 || !route.kind.judged_in_battle()
             {
+                self.explain_unread(true)?;
                 return Err("六项能力未能完整识别，请检查能力页".into());
             }
             self.say("六项能力未能完整识别");
@@ -1079,6 +1075,24 @@ impl Flow<'_> {
         }))
     }
 
+    /// 说明最近一次能力为什么没读出来，写进日志并返回。没有待说明的记录时返回 `None`。
+    ///
+    /// SPEC-FRLG：`stopping` 表示这一轮之后不再按键，此时才在当前帧上补读其余各项，只用来说明原因，
+    /// 读出什么都不采用。之后还要重开的轮次只凭期限内的记录说明：补读要几十毫秒，
+    /// 会推迟 LEFT 和 HOME。
+    pub(super) fn explain_unread(&mut self, stopping: bool) -> Result<Option<String>, String> {
+        let Some(mut notes) = self.unread.take() else {
+            return Ok(None);
+        };
+        let reason = if stopping {
+            notes.explain(self.port.stat_items()?)
+        } else {
+            notes.window()
+        };
+        self.say(format!("能力没读出来的原因：{reason}"));
+        Ok(Some(reason))
+    }
+
     /// 重开之前把画面带回能核对这只宝可梦的页面。返回 `false` 表示途中判出闪光，已保留现场，不能重开。
     ///
     /// SPEC-FRLG：糖用完时停在背包，看不到能力页，要重新打开它。能力没读出来时没有六项数值可比，
@@ -1095,7 +1109,10 @@ impl Flow<'_> {
                     Page::Shiny => Ok(false),
                     // 性格、等级和性别只有这里核对，`confirm_page` 只比六项能力。
                     Page::Read(page) if page == shown => Ok(true),
-                    _ => Err(UNCONFIRMED.into()),
+                    _ => {
+                        self.explain_unread(true)?;
+                        Err(UNCONFIRMED.into())
+                    }
                 }
             }
             Standing::Unread(species, header) => {
@@ -1168,7 +1185,7 @@ impl Flow<'_> {
     fn back_to_menu(&mut self) -> Result<u8, String> {
         self.tap(Key::B, 0)?;
         self.glance(1500, "", |port| {
-            Ok(match port.screen()? {
+            Ok(match port.screen()?.in_flow() {
                 Screen::Menu(row) => Some(row),
                 _ => None,
             })
