@@ -127,7 +127,7 @@ pub(super) struct RoundKeys {
     pub version: u32,
     /// 0 为测量轮，正式轮从 1 起。
     pub round: u64,
-    /// 没咬钩作废后以同一编号重来的一次，从钓鱼的画面开始，而不是上一轮的结尾。
+    /// 作废后以同一编号重来的一次，从作废时的画面开始，而不是上一轮的结尾。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retried: bool,
     pub plan: Value,
@@ -213,7 +213,7 @@ impl KeyLog {
 
     /// 结束当前轮并写盘，之后的按键归第 `round` 轮，存到 `dir`。编号可以与当前轮相同。写盘失败返回原因，记录照常切换。
     pub(super) fn next_round(&self, round: u64, dir: PathBuf) -> Result<(), String> {
-        // 编号不变表示没咬钩作废重来，下一次抛竿的记录会覆盖这一份。
+        // 编号不变表示本轮作废重来，下一次的记录会覆盖这一份。
         let again = self.0.borrow().now.round == round;
         let ended = if again {
             "本轮作废重来"
@@ -330,7 +330,7 @@ impl RunGate<'_> {
 /// 把一轮记录转成脚本。`run` 是运行编号，只写进说明。
 ///
 /// 时刻取写入完成的毫秒，此时按键才对游戏生效。写入失败的边沿没有生效，不进脚本。
-fn script(round: &RoundKeys, run: &str) -> Result<String, String> {
+pub(super) fn script(round: &RoundKeys, run: &str) -> Result<String, String> {
     let written = || {
         round
             .keys
@@ -384,7 +384,7 @@ fn header(round: &RoundKeys, run: &str) -> Vec<String> {
         n => format!("第 {n} 轮"),
     };
     let from = match round.round {
-        _ if round.retried => "上一次抛竿作废时的画面",
+        _ if round.retried => "上一次作废时的画面",
         0 => "点「开始」时的画面",
         1 => "测量轮结束时的地图",
         _ => "上一轮结束时的能力页",

@@ -17,6 +17,7 @@ mod routes;
 mod steps;
 pub use port::{Battle, Event, Frame, Header, Heard, Key, Port, Startup};
 pub use routes::{Encounter, Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
+use steps::Obtained;
 
 /// 流程直接按标签识别的提示图。R.5：设备在第一次按键之前据此载入，缺一张就不能启动。
 pub const LABELS: [&str; 20] = [
@@ -78,7 +79,7 @@ impl Mode {
         Ok(())
     }
 
-    // Issue #41 / SPEC-LOOP：没咬钩的一轮作废。连续校准重来，不设次数上限，由玩家停止；
+    // Issue #41、#43 / SPEC-LOOP：没有读数的一轮作废。连续校准重来，不设次数上限，由玩家停止；
     // 单轮和复测一次按已有的轮次策略报告原因并结束，不自行多开一轮。
     fn check_void(self, reason: &str) -> Result<(), String> {
         match self {
@@ -132,6 +133,12 @@ pub struct Flow<'a> {
     spot: Option<LearnOutcome>,
     /// 本轮花在学参照上的时间，不计入固定耗时。
     learning: Duration,
+    /// 本轮识图超出固定等待的时间。只有狩猎地带的路线把它从后面的等待里扣回，其余路线不读。
+    owed: Duration,
+    /// 狩猎地带本轮实际走路的毫秒数，用电视时折算推帧要用。
+    walk_ms: i32,
+    /// 狩猎地带的球已用完，抓获后会被送回园外，主菜单恢复为平常的样子。
+    ejected: bool,
 }
 
 impl<'a> Flow<'a> {
@@ -148,6 +155,9 @@ impl<'a> Flow<'a> {
             loaded: job.plan.route().usable_map(map),
             spot: None,
             learning: Duration::ZERO,
+            owed: Duration::ZERO,
+            walk_ms: 0,
+            ejected: false,
         }
     }
 }
@@ -164,7 +174,7 @@ impl Flow<'_> {
         }
         let (measured, cost) = self.start(None)?;
         let measurement_shoulder = self.shoulder.take();
-        let mut history = Tracker::new(&job.plan, measured, cost);
+        let mut history = Tracker::new(&job.plan, measured, cost).walked(self.walk_ms);
         let mut timing = history.timing()?;
         self.say(format!(
             "实测 F1 {} ms、F2 {} ms，指令开销 {cost} ms。正式轮 TV {}，F2 {}，菜单 {}",
@@ -177,17 +187,17 @@ impl Flow<'_> {
             let actual = self.start(Some(timing))?;
             if let Some(reason) = self.trigger(timing, actual.0)? {
                 // Issue #41 / SPEC-FRLG：触发键没有按下，也就没有遇到宝可梦，不存在错过闪光的可能。
-                // 这一轮没有读数，不写结果，不动校正历史、无解连计和遭遇耗时，沿用同一组时序重来。
-                // 轮次编号不变：各轮目录只保留最近几份，作废的不能把有读数的挤掉。
-                job.mode.check_void(reason)?;
-                self.say(format!("第 {} 轮作废，{reason}", self.round));
-                // 以同一编号重新进入，本轮的按键记录从头开始，不把几次抛竿混在一起。
-                self.port.check()?;
-                self.enter_round(self.round)?;
+                self.retry(reason)?;
                 continue;
             }
-            let Some((id, encounter_ms)) = self.obtain(previous_ms)? else {
-                break;
+            let (id, encounter_ms) = match self.obtain(previous_ms)? {
+                Obtained::Mon(id, encounter_ms) => (id, encounter_ms),
+                Obtained::Kept => break,
+                // Issue #43 / SPEC-FRLG：只有狩猎地带会走到这里，此时精灵图和时差都已排除闪光。
+                Obtained::Void(reason) => {
+                    self.retry(reason)?;
+                    continue;
+                }
             };
             let Some(read) = self.summary(id)? else {
                 break;
@@ -230,6 +240,16 @@ impl Flow<'_> {
             timing = next;
         }
         Ok(())
+    }
+
+    // 本轮作废，沿用同一组时序重来。这一轮没有读数，不写结果，不动校正历史、无解连计和遭遇耗时。
+    // 轮次编号不变：各轮目录只保留最近几份，作废的不能把有读数的挤掉。
+    fn retry(&mut self, reason: &str) -> Result<(), String> {
+        self.job.mode.check_void(reason)?;
+        self.say(format!("第 {} 轮作废，{reason}", self.round));
+        // 以同一编号重新进入，本轮的按键记录从头开始，不把几次重来混在一起。
+        self.port.check()?;
+        self.enter_round(self.round)
     }
 
     fn enter_round(&mut self, round: u64) -> Result<(), String> {

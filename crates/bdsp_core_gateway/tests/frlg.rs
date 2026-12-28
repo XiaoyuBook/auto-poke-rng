@@ -508,6 +508,63 @@ fn refuses_places_without_a_standing(game: &str, category: &str, count: usize) {
     core.shutdown_drain().unwrap();
 }
 
+/// Issue #43 / R.5：两个版本的狩猎地带都写明原因，资格检查和启动都在第一次按键之前以同一原因拒绝。冲浪不在路线表里。
+#[test]
+fn safari_targets_are_refused_before_the_first_key() {
+    let dir = Temp::new();
+    let core = gateway_with_easycon(&dir);
+    request(
+        &core,
+        "devices.connectVideo",
+        json!({"api":"auto", "device":SYNTHETIC_VIDEO_ID}),
+    );
+    let presses = || request(&core, "logs.query", json!({"sources":["easycon"]}));
+    let before = presses();
+    let options = request(&core, "frlg.options", json!({}));
+    let own = "缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线";
+    let mut refused = 0;
+    for (table, game, seed, reason) in [
+        ("fr", "fr_nx2", "7422", own.to_owned()),
+        (
+            "lg",
+            "lg_nx2",
+            "997D",
+            format!("缺少叶绿的 HOME 标题和标题画面图片，{own}"),
+        ),
+    ] {
+        for row in options["wild"][table].as_array().unwrap() {
+            let location = row["location"].as_str().unwrap();
+            let category = row["category"].as_str().unwrap();
+            if !location.starts_with("Safari Zone") || category == "Surfing" {
+                continue;
+            }
+            let species = row["species"][0].as_u64().unwrap() as usize;
+            let mut wanted = golbat();
+            wanted["game"] = json!(game);
+            wanted["directSeed"] = json!(seed);
+            wanted["category"] = json!(category);
+            wanted["location"] = json!(location);
+            wanted["pokemon"] = options["species"][species].clone();
+            let plan = request(&core, "frlg.plan", json!({"request": wanted}));
+            let run = json!({"request": wanted, "planId": plan["planId"]});
+            assert_eq!(
+                request(&core, "frlg.eligibility", run.clone()),
+                json!({"canRun": false, "code": "PROJECT_FAILED", "reason": reason}),
+                "{game} {category} {location}"
+            );
+            let error = core.request("frlg.run", run).expect_err(location);
+            let wire = serde_json::to_value(&error).unwrap();
+            assert_eq!(wire["code"], "PROJECT_FAILED", "{location} {wire}");
+            assert_eq!(wire["message"], json!(reason), "{location}");
+            refused += 1;
+        }
+    }
+    assert_eq!(refused, 32);
+    assert_eq!(presses(), before, "被拒的启动不能写手柄");
+    assert!(!dir.0.join("frlg").join("native-runs").exists());
+    core.shutdown_drain().unwrap();
+}
+
 /// Issue #41 / R.5：三种钓竿的站位都没有实机确认，资格检查和启动都在第一次按键之前以同一原因拒绝。
 #[test]
 fn fishing_places_without_a_standing_are_refused_before_the_first_key() {

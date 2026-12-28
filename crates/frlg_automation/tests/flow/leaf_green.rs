@@ -41,7 +41,7 @@ fn gift(game: &str, species: u16) -> PlanSummary {
 fn the_versions_differ_only_where_the_games_do() {
     let (fire, leaf) = (rows(FIRE), rows(LEAF));
     assert_eq!(fire.len() + leaf.len(), ROUTES.len());
-    assert_eq!((fire.len(), leaf.len()), (278, 278));
+    assert_eq!((fire.len(), leaf.len()), (294, 294));
     let only = |own: &[&Route], other: &[&Route]| -> Vec<u16> {
         let own = own.iter().map(|route| place(route));
         own.filter(|key| other.iter().all(|route| place(route) != *key))

@@ -260,3 +260,29 @@ fn options_cursor_is_unique_in_both_luma_ranges() {
         }
     }
 }
+
+// Issue #43 / R.5：狩猎地带的主菜单首行是 RETIRE，BAG 从第三行移到第四行，OPTION 仍在第六行。
+// 平常的主菜单照常认出光标，狩猎地带的认不出，所以那里的路线写明缺图，不能运行。
+// 补上识别后先改这里，再去掉路线表里的原因。
+#[test]
+fn the_safari_menu_is_not_recognized_yet() {
+    let menu = |bag_row: usize, cursor: usize| {
+        let mut gray = fixture(&["option"]);
+        let bag = fixture(&["bag"]);
+        for y in 0..15 {
+            let (from, to) = ((42 + y) * 320, (10 + 16 * bag_row + y) * 320);
+            gray[to + 229..to + 253].copy_from_slice(&bag[from + 229..from + 253]);
+        }
+        for y in 8..128 {
+            gray[y * 320 + 220..y * 320 + 229].fill(255);
+        }
+        for y in 0..9 {
+            gray[(12 + 16 * cursor + y) * 320 + 222..][..5].fill(60);
+        }
+        recognize(&gray, |_| panic!(), &mut String::new()).unwrap()
+    };
+    for cursor in 0..7 {
+        assert_eq!(menu(2, cursor), Screen::Menu(cursor as u8));
+        assert_eq!(menu(3, cursor), Screen::Unknown);
+    }
+}

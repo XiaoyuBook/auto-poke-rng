@@ -179,6 +179,7 @@ pub struct Calibration<'a> {
     overhead_ms: i32,
     seed: SeedAxis,
     frames: Frames,
+    walk_ms: i32,
 }
 
 impl<'a> Calibration<'a> {
@@ -190,7 +191,13 @@ impl<'a> Calibration<'a> {
             overhead_ms,
             seed: SeedAxis::default(),
             frames: Frames::default(),
+            walk_ms: plan.route.walk_ms(),
         }
+    }
+
+    /// 换成第 0 轮实测的走路毫秒数，默认按按键表计算。只有按基线折算电视推帧的路线用得到，见 [`Plan`]。
+    pub fn walked(self, walk_ms: i32) -> Self {
+        Self { walk_ms, ..self }
     }
 
     /// 本轮实际执行的累计 Seed 表行数和消耗帧修正，不含电视初始补偿。
@@ -205,6 +212,7 @@ impl<'a> Calibration<'a> {
             self.overhead_ms,
             self.seed.applied,
             self.frames.applied,
+            self.walk_ms,
         )
     }
 

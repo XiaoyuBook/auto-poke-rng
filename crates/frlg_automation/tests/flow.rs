@@ -14,6 +14,8 @@ mod grass;
 mod leaf_green;
 #[path = "flow/rods.rs"]
 mod rods;
+#[path = "flow/safari.rs"]
+mod safari;
 #[path = "flow/stationary.rs"]
 mod stationary;
 #[path = "flow/surf.rs"]
@@ -687,6 +689,9 @@ fn only_routes_in_the_table_get_a_plan() {
                         && category != "Starter";
                     let expected =
                         listed && game == "fr_nx2" && grass && plan.location == "Cerulean Cave 1F";
+                    // 狩猎地带另缺主菜单的图片，冲浪不做。
+                    let safari =
+                        listed && plan.location.starts_with("Safari Zone") && category != "Surfing";
                     // 普通草丛的其他地点、全部冲浪地点和三种钓竿已在表里，站位还没有实机确认。
                     let waiting = listed
                         && !expected
@@ -700,7 +705,11 @@ fn only_routes_in_the_table_get_a_plan() {
                         assert_eq!(found.is_ok(), expected && !gift, "{plan:?} {gift}");
                         if let Err(reason) = found {
                             // 前端按这段开头换成自己的用语。
-                            let start = if waiting && game == "lg_nx2" {
+                            let start = if safari && game == "lg_nx2" {
+                                "缺少叶绿的 HOME 标题和标题画面图片，缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线"
+                            } else if safari {
+                                "缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线"
+                            } else if waiting && game == "lg_nx2" {
                                 "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位"
                             } else if waiting {
                                 "待实机确认站位"
@@ -717,6 +726,10 @@ fn only_routes_in_the_table_get_a_plan() {
         }
     }
     assert!(accepted >= 2);
+}
+
+fn location_of(route: &Route) -> &'static str {
+    route.target.place().1.unwrap_or_default()
 }
 
 // 路线表自检：目标不重复，遭遇表存在，登记电视的路线要提醒玩家放好电视。
@@ -743,7 +756,7 @@ fn the_route_table_is_consistent() {
         } = route.target
         {
             assert!(frlg_rng::data::encounter(location, category, route.game).is_some());
-            // 附录 A.5：草丛和冲浪的补偿为负，三种钓竿为正。
+            // 附录 A.5、A.6：草丛和冲浪的补偿为负，三种钓竿为正。
             assert_eq!(route.offset < 0, !category.ends_with("Rod"));
             assert_ne!(route.offset, 0);
         }
@@ -751,6 +764,7 @@ fn the_route_table_is_consistent() {
             assert_ne!(key(route), key(other));
         }
         // 登记在 Y 的电视和留给钓竿的 Y 只能二选一，准备项要与走法一致。
+        let safari = location_of(route).starts_with("Safari Zone");
         let bag = match route.tv {
             Tv::Registered { offset } => {
                 assert!(offset < 0);
@@ -760,11 +774,19 @@ fn the_route_table_is_consistent() {
                 assert!(offset < 0);
                 true
             }
+            Tv::Baseline { baseline } => {
+                assert!(baseline < 0 && safari);
+                true
+            }
         };
         assert_eq!(route.needs.contains(&Need::TeachyTvOnY), !bag);
         assert_eq!(route.needs.contains(&Need::TeachyTvInBag), bag);
         let rod = |need: &Need| matches!(need, Need::RodOnY(_));
-        assert_eq!(route.needs.iter().any(rod), bag);
+        // 狩猎地带草丛的 Y 空着，电视照样从背包打开，见附录 A.1。
+        assert_eq!(
+            route.needs.iter().any(rod),
+            bag && route.target.place().0 != "Grass"
+        );
         assert!(route.needs.contains(&Need::RareCandyFirst));
         for need in route.needs {
             assert!(!need.describe().is_empty());

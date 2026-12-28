@@ -10,8 +10,10 @@ use frlg_rng::{data, pokemon::EncounterType};
 mod gift;
 mod grass;
 mod rods;
+mod safari;
 mod stationary;
 mod surf;
+pub(super) use rods::NO_BITE;
 pub use stationary::Encounter;
 pub(super) use stationary::Ending;
 
@@ -72,6 +74,9 @@ pub enum Kind {
     Fishing,
     /// 与固定目标开战，触发前后的对话因目标而异。判闪与抓捕同 [`Self::Battle`]。
     Stationary(&'static Encounter),
+    /// 狩猎地带：先入园走到触发点，再用甜甜香气或钓竿（`rod`）遇敌。不能用大师球，
+    /// 按顺序投球、丢诱饵和石头。判闪之后没抓到或逃跑的一轮作废。
+    Safari { rod: bool },
     /// 领取，没有战斗，只靠能力页判闪。`after` 是领取提示放完后回到地图的按键和等待毫秒。
     Gift { after: &'static [(Key, u64)] },
 }
@@ -83,6 +88,8 @@ impl Kind {
             Self::Battle => Some(&stationary::SWEET_SCENT),
             Self::Fishing => Some(&rods::HOOKED),
             Self::Stationary(encounter) => Some(encounter),
+            Self::Safari { rod: false } => Some(&stationary::SWEET_SCENT),
+            Self::Safari { rod: true } => Some(&rods::HOOKED),
             Self::Gift { .. } => None,
         }
     }
@@ -90,9 +97,22 @@ impl Kind {
     /// 走法函数结束后，到目标等待开始之前还要固定等的毫秒数，计入固定耗时。
     pub(super) fn lead_ms(self) -> u64 {
         match self {
-            Self::Battle | Self::Stationary(_) | Self::Gift { .. } => 0,
-            Self::Fishing => rods::REEL_MS,
+            Self::Battle
+            | Self::Stationary(_)
+            | Self::Gift { .. }
+            | Self::Safari { rod: false } => 0,
+            Self::Fishing | Self::Safari { rod: true } => rods::REEL_MS,
         }
+    }
+
+    /// 触发之前要抛竿等咬钩。
+    pub(super) fn casts(self) -> bool {
+        matches!(self, Self::Fishing | Self::Safari { rod: true })
+    }
+
+    /// 在狩猎地带里触发：要入园走路，主菜单首行多出 RETIRE。
+    pub(super) fn in_safari(self) -> bool {
+        matches!(self, Self::Safari { .. })
     }
 
     /// 抓获或领到后第一次打开菜单时，光标通常在哪一行。只用于说明，实际行以画面为准。
@@ -103,6 +123,10 @@ impl Kind {
             Self::Battle => 1,
             // 电视从背包打开，光标留在 BAG。
             Self::Fishing if tv => 2,
+            // 狩猎地带各行顺延一行。用过甜甜香气停在 POKéMON，从背包看过电视再钓鱼停在 BAG。
+            Self::Safari { rod: false } => 2,
+            Self::Safari { rod: true } if tv => 3,
+            Self::Safari { rod: true } => 0,
             // 触发前没有进过菜单的任何一项，读档后停在首行。
             Self::Fishing | Self::Stationary(_) | Self::Gift { .. } => 0,
         }
@@ -116,12 +140,16 @@ pub enum Tv {
     Registered { offset: i32 },
     /// 快捷键留给钓竿，从背包的重要道具页首行打开。`offset` 同上。
     Bag { offset: i32 },
+    /// 从背包打开，推帧不按固定补偿折算，改用 `baseline` 加走路用时，见 [`crate::grass::Plan`]。
+    /// 只有狩猎地带草丛使用（#10 附录 A.6）。
+    Baseline { baseline: i32 },
 }
 
 impl Tv {
-    /// 使用电视时再加到可用帧数上的补偿。
+    /// 使用电视时再加到可用帧数上的补偿。按基线折算的不另加。
     pub(crate) fn offset(self) -> i32 {
         match self {
+            Self::Baseline { .. } => 0,
             Self::Registered { offset } | Self::Bag { offset } => offset,
         }
     }
@@ -205,11 +233,13 @@ const GROUPS: &[&[Route]] = &[
     gift::ROUTES,
     surf::ROUTES,
     rods::ROUTES,
+    safari::ROUTES,
     grass::LEAF_GREEN_ROUTES,
     stationary::LEAF_GREEN_ROUTES,
     gift::LEAF_GREEN_ROUTES,
     surf::LEAF_GREEN_ROUTES,
     rods::LEAF_GREEN_ROUTES,
+    safari::LEAF_GREEN_ROUTES,
 ];
 
 /// 路线表，由各批目标依次相接。
@@ -245,6 +275,10 @@ const UNSUPPORTED: &str = "原生校准使用英文火红 Switch 2 华蓝洞窟 
 /// 站位还没有实机确认的路线填在 [`Route::blocked`] 里的原因，与前端对照表同步。
 const UNCONFIRMED: &str = "待实机确认站位";
 
+/// 狩猎地带不能运行的原因，与前端对照表同步。那里的主菜单首行是 RETIRE，BAG 和 OPTION 的相对位置
+/// 与平常不同，现有样本认不出，见 `initialization/vision/tests.rs`。
+const NO_SAFARI_MENU: &str = "缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线";
+
 // R.5 / #45：首轮检查靠 HOME 上的游戏名和标题画面的标志认游戏，内置的两块样本都取自英文火红
 // （`initialization/vision.rs` 的 `home` 和 `title`）。叶绿的样本录到之前，叶绿的行一律写明原因，
 // 不能用火红的样本代替：那样会在选了叶绿时把火红跑起来。以下原因都与前端对照表同步。
@@ -252,6 +286,10 @@ const UNCONFIRMED: &str = "待实机确认站位";
 const NO_TITLE: &str = "缺少叶绿的 HOME 标题和标题画面图片";
 /// 火红的站位也没有确认，或只在火红确认过。
 const NO_TITLE_UNCONFIRMED: &str = "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位";
+
+/// 狩猎地带，火红还差的也没有补上。
+const NO_TITLE_SAFARI: &str =
+    "缺少叶绿的 HOME 标题和标题画面图片，缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线";
 
 /// 火红的一行换成叶绿。目标、按键和补偿照旧，有差异的由调用方另写。`reason` 是还不能运行的原因。
 const fn on_leaf_green(route: Route, reason: &'static str) -> Route {
@@ -309,7 +347,9 @@ impl Route {
     /// 触发后可能在战斗里遇到的物种。领取类没有战斗，为空，不需要精灵图和名称标签。
     pub fn battle_species(&self) -> Vec<u16> {
         match self.kind {
-            Kind::Battle | Kind::Fishing | Kind::Stationary(_) => self.target.species(self.game),
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Safari { .. } => {
+                self.target.species(self.game)
+            }
             Kind::Gift { .. } => Vec::new(),
         }
     }

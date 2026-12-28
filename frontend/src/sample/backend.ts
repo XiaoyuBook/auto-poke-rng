@@ -1076,13 +1076,16 @@ export class SampleBackend implements Backend {
         // 与桌面一致：普通草丛、冲浪、三种钓竿、战斗类和领取类定点都在路线表里。草丛只有华蓝洞窟 1F 有实测站位，冲浪和钓竿都没有，
         // 洛奇亚和代欧奇希斯缺存档画面，凤王缺图，其余定点可用。存档须未开启神秘礼物。
         const lg = p.request.game === 'lg_nx2', title = '缺少叶绿的 HOME 标题和标题画面图片';
-        const fire = p.request.game === 'fr_nx2', grass = fire && p.request.category === 'Grass';
-        const surfing = fire && p.request.category === 'Surfing';
-        const rod = fire && /Rod$/.test(p.request.category) && !p.request.location?.startsWith('Safari Zone');
+        // 狩猎地带的草丛和钓鱼缺主菜单图片，冲浪不在路线表里。
+        const park = !!p.request.location?.startsWith('Safari Zone'), safari = park && /^Grass$|Rod$/.test(p.request.category), menu = '缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线';
+        const fire = p.request.game === 'fr_nx2', grass = fire && !park && p.request.category === 'Grass';
+        const surfing = fire && !park && p.request.category === 'Surfing';
+        const rod = fire && !park && /Rod$/.test(p.request.category);
         const still = fire && p.request.method === 'Static 1' && ['Stationary', 'Legend', 'Event'].includes(p.request.category);
         const reason = p.request.pokemon === 'Ho-Oh' ? "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签"
+          : safari && (lg || fire) ? (lg ? `${title}，${menu}` : menu)
           // 叶绿的行都缺标题图片，野生地点另缺站位，三个需要特定存档的目标另缺存档画面。
-          : lg && (['Grass', 'Surfing'].includes(p.request.category) || /Rod$/.test(p.request.category)) && !p.request.location?.startsWith('Safari Zone') ? `${title}，待实机确认站位`
+          : lg && (['Grass', 'Surfing'].includes(p.request.category) || /Rod$/.test(p.request.category)) && !park ? `${title}，待实机确认站位`
           : lg && p.request.category === 'Event' ? `${title}${p.request.pokemon === 'Deoxys' ? '、防御形态的精灵图' : ''}，待实机确认存档画面`
           : lg && (['Stationary', 'Legend'].includes(p.request.category) || p.request.pokemon === 'Pinsir' || frlgGift(p.request)) ? title
           : surfing || rod || (grass && p.request.location !== 'Cerulean Cave 1F') ? '待实机确认站位'

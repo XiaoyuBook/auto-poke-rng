@@ -24,7 +24,7 @@ const CAST_MS: u64 = 5400;
 pub(in crate::flow) const REEL_MS: u64 = 1100;
 
 /// 从开始看到放弃的毫秒数：提前看的 1000，加上脚本每 10 ms 看一次、共 1000 次的 10 秒。
-const BITE_MS: u64 = 11_000;
+pub(super) const BITE_MS: u64 = 11_000;
 
 /// 收竿之后的一场野生遭遇，只有等名字的时间比甜甜香气短。
 pub(super) static HOOKED: Encounter = Encounter {
@@ -33,7 +33,7 @@ pub(super) static HOOKED: Encounter = Encounter {
 };
 
 /// 放弃的原因，接在“第 N 轮作废”之后。
-const NO_BITE: &str = "鱼没有咬钩";
+pub(in crate::flow) const NO_BITE: &str = "鱼没有咬钩";
 const LATE: &str = "到目标帧仍未咬钩";
 const UNSEEN: &str = "没有认出咬钩提示";
 
@@ -161,7 +161,7 @@ const fn row(location: &'static str, rod: &Rod) -> Route {
 }
 
 // 抛竿。余下的固定等待见 REEL_MS，由触发一步和看提示同时进行。
-fn cast(flow: &mut Flow<'_>) -> Result<(), String> {
+pub(super) fn cast(flow: &mut Flow<'_>) -> Result<(), String> {
     flow.tap(Key::Y, CAST_MS)
 }
 
@@ -178,13 +178,7 @@ impl Flow<'_> {
         // AUT.1：错过目标时刻就不能再收竿，否则落点偏离时序，会把错误的偏差记进校正历史。
         let budget = target.min(give_up).saturating_sub(now).as_millis() as u64;
         // 步骤名留空，不存调试截图：编码和写盘在期限核对之后，提示出现得晚时会把收竿拖过目标时刻。
-        let bitten = self.see("", budget, |port| {
-            if port.score("钓鱼咬钩")? > 95 {
-                return Ok(Some(true));
-            }
-            Ok((port.score("钓鱼没咬钩")? > 95).then_some(false))
-        })?;
-        Ok(match bitten {
+        Ok(match self.see_bite(budget)? {
             Some(true) => None,
             Some(false) => Some(NO_BITE),
             None if target <= give_up => Some(LATE),
@@ -192,27 +186,40 @@ impl Flow<'_> {
         })
     }
 
-    /// 从地图打开背包，进重要道具页使用首行的 TEACHY TV。按键与等待见附录 A.2。
+    /// 看两种提示，咬钩为 `true`，没咬钩为 `false`，`budget_ms` 内都没认出为 `None`。
+    pub(super) fn see_bite(&mut self, budget_ms: u64) -> Result<Option<bool>, String> {
+        self.see("", budget_ms, |port| {
+            if port.score("钓鱼咬钩")? > 95 {
+                return Ok(Some(true));
+            }
+            Ok((port.score("钓鱼没咬钩")? > 95).then_some(false))
+        })
+    }
+
+    /// 从地图打开背包，进重要道具页使用首行的 TEACHY TV。按键与等待见附录 A.2、A.6。
     ///
-    /// 菜单先认光标所在行，再逐行移到 BAG，光标在首行时与脚本的 `下,1000` `下,500` 相同。
+    /// 菜单先认光标所在行，再逐行移到 BAG，光标在首行时与脚本的 `下,1000` `下,500` 相同，
+    /// 狩猎地带多一次 `下,1000`。
     pub(in crate::flow) fn open_tv_from_bag(&mut self) -> Result<(), String> {
-        const BAG: u8 = 2;
+        let bag = self.bag_row();
         let mut row = self.menu_key(Key::X, 3000, 0, |_| true)?;
-        while row != BAG {
-            let (key, next) = if row < BAG {
+        while row != bag {
+            let (key, next) = if row < bag {
                 (Key::Down, row + 1)
             } else {
                 (Key::Up, row - 1)
             };
-            let after = if next == BAG { 500 } else { 1000 };
+            let after = if next == bag { 500 } else { 1000 };
             row = self.menu_key(key, after, next, |seen| seen == next)?;
         }
-        for (key, after) in [
-            (Key::A, 3500),
-            (Key::Right, 2500),
-            (Key::A, 500),
-            (Key::A, 0),
-        ] {
+        self.tap(Key::A, 0)?;
+        if self.job.plan.route().kind.in_safari() {
+            // 喂糖时打开背包只等 1500 ms，多出的部分可以用来扣回识图的耗时。
+            self.repay(3500, 1500)?;
+        } else {
+            self.wait(3500)?;
+        }
+        for (key, after) in [(Key::Right, 2500), (Key::A, 500), (Key::A, 0)] {
             self.tap(key, after)?;
         }
         Ok(())
