@@ -654,6 +654,7 @@ fn closed_loop(
 fn rounds_are_located_and_calibrated_together() {
     let mut random = Random(4200);
     let (mut right, mut wrong, mut waited, mut shared) = (0, 0, 0, 0);
+    let (mut before, mut closed) = (false, 0);
     for sample in 0..36 {
         let scenario = Scenario::all().nth(sample % 6).unwrap();
         // 先跑一轮取得这台设备的固定耗时。
@@ -727,7 +728,27 @@ fn rounds_are_located_and_calibrated_together() {
             }
         }
         assert_eq!(said(&device, "喂第"), 0, "第 {sample} 组");
+        // 扣掉目标等待后，每一轮从读完档到触发键都一样久。上一轮开过菜单，不能算到这一轮头上。
+        let keys = presses(&device.world);
+        let loads: Vec<_> = (0..keys.len())
+            .filter(|&at| keys[at].1 == "A" && keys[at].2 - keys[at].0 >= 1000)
+            .collect();
+        let mut fixed = Vec::new();
+        for (value, &load) in saved.iter().zip(&loads[1..]) {
+            let executed = &value["executed"];
+            let menu = executed["menu"] == true;
+            let trigger = keys[load + if menu { 7 } else { 5 }].0;
+            fixed.push(trigger - keys[load + 1].2 - executed["f2"].as_u64().unwrap() * 100 / 12);
+            closed += usize::from(before && !menu);
+            before = menu;
+        }
+        before = false;
+        assert!(
+            fixed.iter().all(|ms| *ms == fixed[0]),
+            "第 {sample} 组 {fixed:?}"
+        );
     }
+    assert!(closed > 10, "开过菜单后不开菜单的只有 {closed} 轮");
     assert!(shared > 150 && waited > 30, "{shared} {waited}");
     assert!(wrong * 10 < right, "认对 {right} 轮，认错 {wrong} 轮");
 }
@@ -1092,4 +1113,96 @@ fn the_shared_scene_settles_on_the_third_round() {
     );
     assert_eq!(said(&device, "最近 3 轮的共同偏差定出 Seed"), 1);
     assert_ne!(saved[2]["estimate"], saved[2]["executed"]);
+}
+
+// SPEC-FRLG：已经攒够能对上的轮次时，候选含闪光也不能靠定位认成另一只普通的而重开。
+// 第三轮的任何一个候选可能是闪光，都停机保留现场。
+#[test]
+fn a_settled_offset_never_overrules_a_possibly_shiny_candidate() {
+    let scenario = Scenario {
+        game: "fr_nx2",
+        species: 4,
+    };
+    let mons = starter_case().setup.encounters;
+    let mut tried = 0;
+    for hit in scenario.hits(&mons[2]) {
+        let tsv = (hit.pid >> 16) as u16 ^ hit.pid as u16;
+        let earlier = mons[..2].iter().flat_map(|mon| scenario.hits(mon));
+        if earlier.into_iter().any(|hit| shiny(hit.pid, tsv) != 0) {
+            continue;
+        }
+        tried += 1;
+        let mut case = starter_case();
+        case.tsv = tsv;
+        let (result, device) = scenario.play(case, |_| {});
+        assert_eq!(result, Ok(()));
+        assert_eq!(said(&device, "候选含闪光，保留现场"), 1);
+        assert_eq!(said(&device, "原生第 4 轮"), 0);
+        let saved = results(&device.world);
+        assert_eq!(saved.len(), 3);
+        assert_eq!(saved[2].get("located"), None);
+        assert_eq!(saved[2]["estimate"], Value::Null);
+        assert_eq!(presses(&device.world).last().unwrap().1, "RIGHT");
+    }
+    assert!(tried > 3, "{tried}");
+}
+
+// #42：加上累计修正后有候选超出启动表时，那个候选没有时刻可比。少掉的可能正是真实的那一只，
+// 所以整轮不参与，不能只丢掉越界的。
+#[test]
+fn a_round_reaching_past_the_table_takes_no_part() {
+    let (game, species) = ("fr_nx2", 4);
+    let scenario = Scenario { game, species };
+    let (rows, _) = scenario.table();
+    // 离表尾最近、且 Seed 在表里第一次出现的一行。重复的 Seed 按第一个位置计算。
+    let target = (0..rows.len() - 3)
+        .rev()
+        .find(|&at| rows.iter().position(|row| row.value == rows[at].value) == Some(at))
+        .unwrap();
+    let edge = (rows.len() - 1 - target) as i32;
+    assert!((3..18).contains(&edge), "{edge}");
+    let seed: &'static str = format!("{:04X}", rows[target].value).leak();
+    let at = case("single").advances as i64;
+    let born = |row: i64, frames: i64| {
+        let value = rows[(target as i64 + row) as usize].value;
+        method_1(game, species, 5, value, (at + frames) as u32).0
+    };
+    let place = |mons: &[Encounter]| {
+        let mut case = scenario.case(mons);
+        case.seed = seed;
+        case
+    };
+    let plan = scenario.plan(&place(&[born(0, 0)]));
+    let hits = |mon: &Encounter| -> Vec<(i32, bool)> {
+        let hits = plan.search(read(mon), || Ok(())).unwrap();
+        let rows = hits.iter().map(|hit| {
+            let row = plan.offsets(hit).unwrap().1;
+            (row, shiny(hit.pid, TSV) != 0)
+        });
+        rows.collect()
+    };
+    // 先有一轮唯一的把累计修正推到 +3 行，再来一轮：有的候选加上它就超出表尾，有的不超。
+    let mut random = Random(5);
+    let lead = (0..5000)
+        .map(|_| born(3, 20 + random.below(60) as i64))
+        .find(|mon| hits(mon) == [(3, false)])
+        .expect("没有找到唯一的个体");
+    let mixed = (0..5000)
+        .map(|_| born(random.below(20) as i64 - 15, random.below(161) as i64 - 80))
+        .find(|mon| {
+            let hits = hits(mon);
+            let past = hits.iter().filter(|hit| hit.0 + 3 > edge).count();
+            past > 0 && past < hits.len() && hits.iter().all(|hit| !hit.1)
+        })
+        .expect("没有找到跨出表尾的个体");
+    let shiny = Encounter {
+        ending: Ending::SummaryShiny,
+        ..lead
+    };
+    let (result, device) = scenario.play(place(&[lead, mixed, shiny]), |_| {});
+    assert_eq!(result, Ok(()));
+    let saved = results(&device.world);
+    assert_eq!((saved.len(), &saved[1]["appliedRows"]), (2, &json!(3)));
+    assert_eq!(saved[1]["inconclusive"], "分不清是哪一只");
+    assert_eq!(said(&device, "个候选，不参与定位"), 1);
 }

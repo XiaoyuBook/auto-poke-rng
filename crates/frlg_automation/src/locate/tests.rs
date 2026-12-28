@@ -442,3 +442,16 @@ fn the_expected_landing_follows_the_best_evidence() {
     }
     assert_eq!(locator.expected(), (2, 50));
 }
+
+// C.5 第 2 条只说完全相同的一轮不重复计票。它自己仍可定位：设备稳定时落点本来就会重复。
+#[test]
+fn a_repeated_round_can_still_be_located() {
+    let rounds = [0, 1, 2].map(|i| vec![point(0, i), point(9, 500 * (i + 1))]);
+    let mut locator = located(&rounds);
+    let before = locator.region();
+    for points in &rounds {
+        assert!(locator.record(points));
+        assert_eq!(locator.pick(points), Some(0));
+    }
+    assert_eq!((locator.rounds(), locator.region()), (3, before));
+}
