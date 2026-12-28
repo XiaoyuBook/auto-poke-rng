@@ -100,7 +100,7 @@ impl Mode {
         ))
     }
 
-    // Issue #41、#44 / SPEC-LOOP：没有读数的一轮作废。连续校准重来，不设次数上限，由玩家停止；
+    // Issue #41、#43、#44 / SPEC-LOOP：没有读数的一轮作废。连续校准重来，不设次数上限，由玩家停止；
     // 单轮和复测一次按已有的轮次策略报告原因并结束，不自行多开一轮。
     fn check_void(self, reason: &str) -> Result<(), String> {
         match self {
@@ -203,6 +203,12 @@ pub struct Flow<'a> {
     sound: Option<WindowEvaluation>,
     /// 正在读取核对 Seed 用的野生时，它所属的遭遇。平时为 `None`，读的是路线的目标。
     witness: Option<&'static Target>,
+    /// 本轮识图超出固定等待的时间。只有狩猎地带的路线把它从后面的等待里扣回，其余路线不读。
+    owed: Duration,
+    /// 狩猎地带本轮实际走路的毫秒数，用电视时折算推帧要用。
+    walk_ms: i32,
+    /// 狩猎地带的球可能已用完。用完会被送回园外，主菜单的行数与园内不同。
+    maybe_out: bool,
 }
 
 impl<'a> Flow<'a> {
@@ -226,6 +232,9 @@ impl<'a> Flow<'a> {
             listen_from: None,
             sound: None,
             witness: None,
+            owed: Duration::ZERO,
+            walk_ms: 0,
+            maybe_out: false,
         }
     }
 }
@@ -242,7 +251,7 @@ impl Flow<'_> {
         }
         let (measured, cost) = self.start(None)?;
         let measurement_shoulder = self.shoulder.take();
-        let mut history = Tracker::new(&job.plan, measured, cost);
+        let mut history = Tracker::new(&job.plan, measured, cost).walked(self.walk_ms);
         let mut timing = history.timing()?;
         self.say(format!(
             "实测 F1 {} ms、F2 {} ms，指令开销 {cost} ms。正式轮 TV {}，F2 {}，菜单 {}",
@@ -262,7 +271,8 @@ impl Flow<'_> {
                 Obtained::Kept => break,
                 // #44：读到的是核对用的野生，不属于没有唯一个体的轮次，不登记也不清零。
                 Obtained::Reseed(next, shown) => (next, Standing::Stats(shown)),
-                // #44：走路途中作废，此时还没有遇到目标。
+                // #44：游走途中作废，此时还没有遇到目标。
+                // #43 / SPEC-FRLG：狩猎地带没抓到或逃跑，此时精灵图，以及声音或时差都已排除闪光。
                 Obtained::Void(reason) => {
                     self.retry(reason)?;
                     continue;
@@ -328,11 +338,12 @@ impl Flow<'_> {
         let plan = &self.job.plan;
         let kind = plan.route().kind;
         match kind {
-            Kind::Battle | Kind::Fishing | Kind::Stationary(_) => {
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Safari { .. } => {
                 let script = kind.encounter().ok_or("该目标没有战斗")?;
                 Ok(match self.fight(script, previous_ms)? {
                     Fight::Caught(id, elapsed) => Obtained::Mon(id, Some(elapsed)),
                     Fight::Shiny => Obtained::Kept,
+                    Fight::Missed(reason) => Obtained::Void(reason),
                     Fight::Fled => return Err("未捕获，对方已逃跑".into()),
                 })
             }
