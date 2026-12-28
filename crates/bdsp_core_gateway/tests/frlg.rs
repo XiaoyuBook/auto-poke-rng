@@ -771,6 +771,82 @@ fn runs_use_the_searched_plan_by_id() {
     core.shutdown_drain().unwrap();
 }
 
+/// #36：还不能运行的版本照样搜得出方案，方案带着编号，拿去检查时仍不能运行，原因与目标清单相同。
+#[test]
+fn versions_that_cannot_run_still_search_plans() {
+    let dir = Temp::new();
+    let core = CoreGateway::new(GatewayOptions::new(&dir.0, dir.0.join("scripts"))).unwrap();
+    for (game, runs) in [
+        ("fr_nx2", true),
+        ("lg_nx2", false),
+        ("fr_nx", false),
+        ("lg_nx", false),
+    ] {
+        let groups = request(&core, "frlg.targets", json!({"game": game}));
+        for (method, category, location, pokemon) in [
+            ("Static 1", "Legend", "", "Mewtwo"),
+            ("All Wild Methods", "Grass", "Cerulean Cave 1F", "Golbat"),
+        ] {
+            let wanted = json!({
+                "game": game, "tid": 1, "sid": 2, "method": method, "category": category,
+                "location": location, "pokemon": pokemon, "minAdvances": 3000,
+            });
+            let plan = request(&core, "frlg.plan", json!({"request": wanted}));
+            let checked = json!({"request": wanted, "planId": plan["planId"]});
+            let reply = request(&core, "frlg.eligibility", checked);
+            assert_eq!(reply["canRun"], runs, "{game} {pokemon} {reply}");
+            let mut listed = groups.as_array().unwrap().iter();
+            let group = listed.find(|g| {
+                let names = g["pokemon"].as_array().unwrap();
+                (&g["category"], &g["location"]) == (&json!(category), &json!(location))
+                    && names.contains(&json!(pokemon))
+            });
+            assert_eq!(group.unwrap()["reason"], reply["reason"]);
+        }
+    }
+}
+
+/// #36：旧设置没有声音来源，读出来仍缺这一项，等于没有选，读取不写盘。改别的选项时
+/// 按默认值补成空串，含义仍是没有选。改选时只动这一项，
+/// 保存失败时原件逐字节不变。
+#[test]
+fn old_settings_have_no_sound_source_and_saving_one_keeps_everything_else() {
+    let dir = Temp::new();
+    let core = CoreGateway::new(GatewayOptions::new(&dir.0, dir.0.join("scripts"))).unwrap();
+    let path = dir.0.join("frlg").join("settings.json");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    // 移除脚本入口之前的版本写的设置。
+    let old = json!({
+        "packageDir": "D:/2.0", "entry": "formal",
+        "options": {"debugLogOutput": 0, "recordShinyVideo": true, "paralysis": true},
+        "saves": {"active": "1", "saves": [{"id": "1", "name": "火红", "game": "fr_nx2", "tid": 1, "sid": 2}]},
+    });
+    fs::write(&path, old.to_string()).unwrap();
+    let settings = || request(&core, "frlg.settings", json!({}));
+    assert_eq!(settings(), old);
+    assert_eq!(fs::read(&path).unwrap(), old.to_string().as_bytes());
+    let save = |patch: Value| json!({"settings": {"options": patch}});
+    request(&core, "frlg.saveSettings", save(json!({"debugLogOutput": 1})));
+    assert_eq!(settings()["options"]["soundDevice"], "");
+    fs::write(&path, old.to_string()).unwrap();
+
+    request(&core, "frlg.saveSettings", save(json!({"soundDevice": "{mic}"})));
+    let mut wanted = old.clone();
+    wanted["options"]["soundDevice"] = json!("{mic}");
+    wanted["options"]["mysteryGiftEnabled"] = json!(false);
+    assert_eq!(settings(), wanted);
+
+    let bytes = fs::read(&path).unwrap();
+    for bad in [json!(null), json!(["{mic}"]), json!("x".repeat(70_000))] {
+        let code = error_code(&core, "frlg.saveSettings", save(json!({"soundDevice": bad})));
+        assert_eq!(code, "INVALID_PAYLOAD");
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+    request(&core, "frlg.saveSettings", save(json!({"soundDevice": ""})));
+    wanted["options"]["soundDevice"] = json!("");
+    assert_eq!(settings(), wanted);
+}
+
 /// FR-06 / CFG.1–4：原件损坏、重复字段或类型错误时，读取和保存都拒绝，原件逐字节不变；
 /// 保存只改请求里的已知字段，其他字段（含未知扩展）原样保留；并发保存串行合并，不留临时文件。
 #[test]

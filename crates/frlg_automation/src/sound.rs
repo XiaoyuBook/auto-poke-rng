@@ -244,7 +244,7 @@ fn peak_of(samples: &[f32]) -> Option<f32> {
 }
 
 /// 附录 B.5：峰值取 4 位小数后低于 0.001 判为静音或音量过低。
-fn too_quiet(peak: f32) -> bool {
+pub fn too_quiet(peak: f32) -> bool {
     round_decimal(peak as f64, 4) < MIN_PEAK_ROUNDED
 }
 

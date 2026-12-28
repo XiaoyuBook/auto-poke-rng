@@ -121,6 +121,7 @@ describe('火红叶绿页面按当前存档搜索', () => {
     const plans: FrlgPlanRequest[] = [];
     const backendRequest = vi.fn((command: string, payload?: unknown) => {
       if (command === 'frlg.options') return Promise.resolve(options);
+      if (command === 'frlg.targets') return Promise.resolve([]);
       if (command === 'frlg.settings') return Promise.resolve(settings);
       if (command === 'frlg.saveSettings') {
         settings = { ...settings, ...(payload as { settings: Record<string, unknown> }).settings };
