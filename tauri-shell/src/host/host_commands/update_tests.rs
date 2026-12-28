@@ -106,10 +106,13 @@ fn only_a_new_version_reaches_the_window_and_every_result_is_logged_quietly() {
         let mut options = bdsp_core_gateway::GatewayOptions::new(root.path(), root.path());
         options.synthetic.enabled = true;
         let gateway = Arc::new(CoreGateway::new(options).unwrap());
-        let host = HostState::default();
+        let host = launch(root.path());
         host.attach_gateway(gateway.clone());
+        assert_eq!(starts(&host, 1), 1);
         let mut events = Vec::new();
         host.check_update_at_startup(|| result.clone(), |event| events.push(event));
+        // 查不到也不重试，等下一次启动。
+        assert_eq!(starts(&host, 1), 0);
 
         let update = |announce: bool| json!({"type": "app.updateAvailable", "result": result, "announce": announce});
         let shown = result.has_update;
