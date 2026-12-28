@@ -1,8 +1,7 @@
 use super::{HuntGuard, HuntPreparation, HuntRecipe, HuntRound, HuntSeedTemplate, Position};
 use crate::ports::{BlinkOverlayGuard, CaptureWireMode, WorkflowEvent, WorkflowFailure};
-use bdsp_actions::{
-    blink::{self, BlinkActionError, BlinkCapture, BlinkCaptureConfig, BlinkEntryMode, BlinkEvent},
-    timing::ActionError,
+use bdsp_actions::blink::{
+    self, BlinkActionError, BlinkCapture, BlinkCaptureConfig, BlinkEntryMode, BlinkEvent,
 };
 use bdsp_config_store::configs::HuntCorrection;
 use bdsp_ledger::{Phase, StopCode};
@@ -10,6 +9,7 @@ use bdsp_rng::{
     SeedPair64,
     blink::{AdvAnchor, AdvanceMode, ReidentifyMode},
 };
+use run_kit::timing::ActionError;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum CorrectionKind {

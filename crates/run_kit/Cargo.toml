@@ -1,0 +1,22 @@
+[package]
+name = "run_kit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# 本 crate 没有要导出到前端的类型，保留空特性以符合通用底座的统一约定。
+specta = []
+
+[dependencies]
+arbiter = { path = "../arbiter" }
+controller_port = { path = "../controller_port" }
+ecs_runtime = { path = "../ecs_runtime" }
+video_hub = { path = "../video_hub" }
+vision_ops = { path = "../vision_ops" }
+base64 = "0.23.1"
+
+[dev-dependencies]
+serde_json.workspace = true

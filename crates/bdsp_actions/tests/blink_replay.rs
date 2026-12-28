@@ -17,7 +17,6 @@ use bdsp_actions::{
         probe_template_match, reidentify_seed,
     },
     controller_port::{ControllerPort, MockEasyConTransport, SwitchButton, SwitchReport},
-    timing::{ActionClock, ActionContext, ActionError},
     video_hub::{
         CaptureSource, FrameHub, LatestFrameHub, PixelFormat, PlaneLayout, RawFrame, VideoError,
         synthetic::{Encoding, Fault, Recording, SyntheticSource},
@@ -28,6 +27,7 @@ use bdsp_rng::{
     blink::{BlinkObservation, PLAYER_PERIOD_SEC, ReidentifyMode},
     prng::SeedState32,
 };
+use run_kit::timing::{ActionClock, ActionContext, ActionError};
 use serde_json::Value;
 
 const OPEN: [u8; 4] = [0, 0, 255, 255];

@@ -8,10 +8,7 @@ use std::{
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use bdsp_actions::{
-    blink::{BlinkSample, EyeTemplate},
-    timing::frame_image,
-};
+use bdsp_actions::blink::{BlinkSample, EyeTemplate};
 use bdsp_config_store::{
     Rect,
     seed_config::{PixelFormat, SaveMode, SeedConfig, SeedKind, SeedStore, SourceFrame},
@@ -20,6 +17,7 @@ use bdsp_rng::{
     SeedPair64,
     blink::{BlinkMode, is_blink_score},
 };
+use run_kit::timing::frame_image;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use video_hub::RawFrame;

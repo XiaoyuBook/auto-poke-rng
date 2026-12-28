@@ -1,9 +1,6 @@
 //! 帧游标回放。用检查点精确插入发布、换代和取消，避免靠调度时间猜测是否唤醒。
 
-use bdsp_actions::{
-    timing::{ActionClock, ActionContext, ActionError, ClockFns, FrameCursor},
-    video_hub::{FrameHub, LatestFrameHub, PixelFormat, PlaneLayout, RawFrame, VideoError},
-};
+use run_kit::timing::{ActionClock, ActionContext, ActionError, ClockFns, FrameCursor};
 use std::{
     num::NonZeroUsize,
     sync::{
@@ -12,6 +9,7 @@ use std::{
     },
     time::Duration,
 };
+use video_hub::{FrameHub, LatestFrameHub, PixelFormat, PlaneLayout, RawFrame, VideoError};
 
 fn frame(seq: u64, at: u64) -> Arc<RawFrame> {
     Arc::new(RawFrame {

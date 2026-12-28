@@ -28,7 +28,7 @@
 | 1 s | 3 s | 30 s | 间隔 27 s | 等第二段超时 |
 | 1 s | 2 s | 6 s | 间隔 4 s | 间隔 4 s |
 
-原版调用 `measure_keyword_interval`，主线调用 `measure_dialog_interval`，复用主线测试中的虚拟时钟及帧源。第一行只改变读帧开始的时间，第二行的两个文本都在脚本结束后。第三行是两版均可识别的对照。[原版计时器](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/auto_rng/dialog_timing.py#L80)、[主线计时器](../../crates/bdsp_actions/src/timing.rs#L426)、[主线回放帧源](../../crates/bdsp_actions/tests/zoom_timing.rs#L27)
+原版调用 `measure_keyword_interval`，主线调用 `measure_dialog_interval`，复用主线测试中的虚拟时钟及帧源。第一行只改变读帧开始的时间，第二行的两个文本都在脚本结束后。第三行是两版均可识别的对照。[原版计时器](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/auto_rng/dialog_timing.py#L80)、[主线计时器](../../crates/bdsp_actions/src/timing.rs#L167)、[主线回放帧源](../../crates/bdsp_actions/tests/zoom_timing.rs#L27)
 
 ## 自动 TID 的两个入口与捕获失败
 

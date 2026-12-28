@@ -211,10 +211,9 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 name = "bdsp_actions"
 version = "0.1.0"
 dependencies = [
- "base64 0.23.1",
  "bdsp_rng",
  "controller_port",
- "ecs_runtime",
+ "run_kit",
  "serde_json",
  "video_hub",
  "vision_ops",
@@ -231,6 +230,7 @@ dependencies = [
  "bdsp_rng",
  "ecs_runtime",
  "rayon",
+ "run_kit",
  "serde_json",
 ]
 
@@ -270,6 +270,7 @@ dependencies = [
  "notifier",
  "png",
  "regex",
+ "run_kit",
  "serde",
  "serde_json",
  "specta",
@@ -573,6 +574,7 @@ dependencies = [
  "ecs_assets",
  "ecs_runtime",
  "notifier",
+ "run_kit",
  "serde_json",
  "table_and_logs",
  "video_hub",
@@ -2381,6 +2383,19 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "run_kit"
+version = "0.1.0"
+dependencies = [
+ "arbiter",
+ "base64 0.23.1",
+ "controller_port",
+ "ecs_runtime",
+ "serde_json",
+ "video_hub",
+ "vision_ops",
 ]
 
 [[package]]

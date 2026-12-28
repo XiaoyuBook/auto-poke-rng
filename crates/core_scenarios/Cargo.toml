@@ -15,6 +15,7 @@ table_and_logs = { path = "../table_and_logs" }
 arbiter = { path = "../arbiter" }
 ecs_runtime = { path = "../ecs_runtime" }
 notifier = { path = "../notifier" }
+run_kit = { path = "../run_kit" }
 bdsp_rng = { path = "../bdsp_rng" }
 bdsp_config_store = { path = "../bdsp_config_store" }
 bdsp_actions = { path = "../bdsp_actions" }

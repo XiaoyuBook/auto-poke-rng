@@ -1,15 +1,17 @@
 use super::{HuntOcrRegions, HuntRecipe, HuntRound, OCR_MIN_CONFIDENCE, Selection, Terminal};
 use crate::{
-    ports::{AutomationContext, CaptureClock, WorkflowFailure},
+    ports::{AutomationContext, WorkflowFailure},
     starter::Judgment,
 };
 use bdsp_actions::{
     controller_port::SwitchButton,
     ocr_panels::{OcrMissCache, PanelOcr},
-    timing::{self, ActionContext, ActionError, DialogStage, FrameCursor},
+    timing::{self, DialogStage},
     video_hub::RectPx,
 };
 use bdsp_ledger::{EvidenceCompare, EvidenceItem, EvidenceTone, Phase, RoundOutcome};
+use run_kit::clock::CaptureClock;
+use run_kit::timing::{ActionContext, ActionError, FrameCursor};
 use std::{
     sync::{
         atomic::{AtomicU64, Ordering},

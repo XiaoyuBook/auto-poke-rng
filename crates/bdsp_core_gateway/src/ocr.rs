@@ -11,7 +11,7 @@ use bdsp_actions::{
     ocr_panels::{
         NotesRegions, OcrMissCache, PanelOcr, SummaryNavigationTiming, TextInk, TextRegion,
     },
-    timing::{ActionContext, ClockFns, contains_dialog_keyword, frame_image},
+    timing::contains_dialog_keyword,
 };
 use bdsp_config_store::{
     Rect,
@@ -19,6 +19,7 @@ use bdsp_config_store::{
 };
 use bdsp_rng::species::{CHARACTERISTICS, NATURES};
 use controller_port::{HatDir, SwitchReport};
+use run_kit::timing::{ActionContext, ClockFns, frame_image};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use video_hub::{FrameHub, RawFrame, RectPx};
