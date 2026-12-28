@@ -954,8 +954,8 @@ pub(super) enum Interrupt {
     Lose(u64),
     /// 从该毫秒起伊机控断开：令牌随之取消，归中也写不出去。
     Unplug(u64),
-    /// 从该毫秒起宿主已收到 Esc，尚未送达取消令牌。
-    Escape(u64),
+    /// 从该毫秒起运行令牌被取消，例如关窗。
+    Cancel(u64),
     /// 首轮结果写完后画面离开能力页，重开前的复核因此失败。
     LeavePage,
 }
@@ -1063,6 +1063,9 @@ fn play_heard(
                 message: "伊机控连接已变化".into(),
             });
         }
+        if matches!(interrupt, Interrupt::Cancel(at) if reached(at)) {
+            let _ = token.cancel();
+        }
         if !reached(lost) {
             return Ok(());
         }
@@ -1071,8 +1074,7 @@ fn play_heard(
             message: "视频已断开或换源".into(),
         })
     };
-    let escaped = || matches!(interrupt, Interrupt::Escape(at) if reached(at));
-    let mut gate = RunGate::new(&token, &guard).with_host_stop(&escaped);
+    let mut gate = RunGate::new(&token, &guard);
     gate.sound = sound;
     let route = job.job.plan.route();
     let (_, location) = route.target.place();
@@ -1634,7 +1636,7 @@ fn shiny_scene(name: &str) -> (super::sim::game::Case, Plan) {
     (case, Plan::for_route(route, &summary).unwrap())
 }
 
-// SPEC-FRLG：经过真实网关，判出闪光后在按住截图键期间停止、按 Esc、断开伊机控或断流，任务都按遇闪正常结束。
+// SPEC-FRLG：经过真实网关，判出闪光后在按住截图键期间停止、取消、断开伊机控或断流，任务都按遇闪正常结束。
 // 本轮记录写明遇闪，截图键照常归中，之后不再按键，游戏也不重开。
 #[test]
 fn an_interrupted_capture_still_ends_as_shiny() {
@@ -1663,7 +1665,7 @@ fn an_interrupted_capture_still_ends_as_shiny() {
         for at in [from + 1, from + 20, from + 800, from + 1450] {
             for interrupt in [
                 Interrupt::Stop(at),
-                Interrupt::Escape(at),
+                Interrupt::Cancel(at),
                 Interrupt::Unplug(at),
                 Interrupt::Lose(at),
             ] {
