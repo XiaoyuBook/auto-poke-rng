@@ -29,6 +29,8 @@ pub(super) struct Sound {
     buffer: Arc<AudioBuffer>,
     capture: Result<AudioCapture, String>,
     task: RefCell<Option<Task>>,
+    /// 后台判断用的时钟，单位纳秒，与视频同一原点。
+    clock: fn() -> u64,
 }
 
 impl Sound {
@@ -46,6 +48,16 @@ impl Sound {
             },
             capture,
             task: RefCell::default(),
+            clock: video_hub::monotonic_ns,
+        }
+    }
+
+    /// 测试用：一直没有结论的录音设备。
+    #[cfg(test)]
+    pub(super) fn undecided(backend: Arc<dyn AudioBackend>) -> Self {
+        Self {
+            clock: || 0,
+            ..Self::open(Some(backend), "mic")
         }
     }
 
@@ -57,14 +69,14 @@ impl Sound {
         if let Err(reason) = &self.capture {
             shared.set(Listening::Done(WindowEvaluation::unclear(reason)));
         } else {
-            let buffer = self.buffer.clone();
+            let (buffer, clock) = (self.buffer.clone(), self.clock);
             // 线程异常退出或没能创建时也要给出结论，否则流程会一直等在投球之前。
             let finish = Finish(shared);
             let _ = thread::Builder::new()
                 .name("frlg-sound".into())
                 .spawn(move || {
                     while !finish.0.cancelled() {
-                        let progress = judge.step(&buffer, video_hub::monotonic_ns());
+                        let progress = judge.step(&buffer, clock());
                         let done = matches!(progress, Listening::Done(_));
                         finish.0.set(progress);
                         if done {
@@ -252,6 +264,27 @@ fn evaluate(
         failure: failure.as_deref(),
     };
     evaluate_window_builtin(&packets, request)
+}
+
+/// 测试用：总是打不开的录音设备。
+#[cfg(test)]
+pub(super) struct NoDevice;
+
+#[cfg(test)]
+impl AudioBackend for NoDevice {
+    fn list_devices(&self) -> Result<Vec<audio_hub::AudioDeviceInfo>, audio_hub::AudioError> {
+        Ok(Vec::new())
+    }
+
+    fn open_stream(
+        &self,
+        _: &str,
+        _: &dyn audio_hub::AudioClock,
+    ) -> Result<Box<dyn audio_hub::AudioStream>, audio_hub::AudioError> {
+        Err(audio_hub::AudioError::DeviceRemoved(
+            "找不到录音设备".into(),
+        ))
+    }
 }
 
 #[cfg(test)]

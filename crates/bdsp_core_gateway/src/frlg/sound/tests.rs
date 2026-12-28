@@ -243,21 +243,3 @@ fn listening_never_blocks_the_caller() {
         thread::sleep(Duration::from_millis(5));
     }
 }
-
-struct NoDevice;
-
-impl AudioBackend for NoDevice {
-    fn list_devices(&self) -> Result<Vec<audio_hub::AudioDeviceInfo>, audio_hub::AudioError> {
-        Ok(Vec::new())
-    }
-
-    fn open_stream(
-        &self,
-        _: &str,
-        _: &dyn audio_hub::AudioClock,
-    ) -> Result<Box<dyn audio_hub::AudioStream>, audio_hub::AudioError> {
-        Err(audio_hub::AudioError::DeviceRemoved(
-            "找不到录音设备".into(),
-        ))
-    }
-}

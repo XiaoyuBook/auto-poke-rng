@@ -455,7 +455,7 @@ impl Port for Virtual {
     fn log(&mut self, event: Event<'_>) {
         self.world.spend(self.pending.take());
         match event {
-            Event::State(text) => self.world.note(format!("日志 {text}")),
+            Event::State(text) | Event::Shiny(text) => self.world.note(format!("日志 {text}")),
             Event::Warning(text) => self.world.note(format!("警告 {text}")),
             Event::Search(_) => self.checks_left.set(self.stop_in_search),
             Event::Sound(result) => self.world.note(format!("日志 {}", result.describe())),

@@ -225,6 +225,8 @@ struct Outcome {
     text: std::cell::RefCell<Option<String>>,
     /// 本轮结果已写盘。其后只有“结果已写入”之类的收尾说明，不能盖掉结论。
     settled: std::cell::Cell<bool>,
+    /// 已经判出闪光。
+    shiny: std::cell::Cell<bool>,
 }
 
 impl Outcome {

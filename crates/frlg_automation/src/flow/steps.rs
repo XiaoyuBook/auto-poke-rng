@@ -7,7 +7,7 @@ use crate::{
     grass::{Capture, Measurement, Plan, Timing, Waits},
     initialization::{LEARN_MARGIN_MS, Loading, Screen},
     map_reference::{LearnOutcome, MapReference, MenuCheck},
-    sound::SoundOutcome,
+    sound::{SoundOutcome, WindowEvaluation},
 };
 use frlg_rng::data;
 use serde_json::json;
@@ -479,7 +479,9 @@ impl Flow<'_> {
     }
 
     pub(super) fn shiny(&mut self, where_seen: &str) -> Result<(), String> {
-        self.say(format!("原生校准在{where_seen}检测到闪光，保留现场"));
+        self.port.log(Event::Shiny(&format!(
+            "原生校准在{where_seen}检测到闪光，保留现场"
+        )));
         match self.job.plan.route().kind {
             Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Roaming | Kind::Egg
                 if self.job.record =>
@@ -498,28 +500,50 @@ impl Flow<'_> {
             .is_some_and(|from| self.port.listen(from, until))
     }
 
-    // SPEC-FRLG：等到声音判闪有结果，写下结论和分数，返回是否听到闪光。`until` 之前没有结果就先返回 false，
-    // 已经听到闪光时不受它限制，听完为止。等待随时可被停止打断，之后照常归中。
+    // 写下声音判闪的结论和分数，返回是否听到闪光。
+    fn record_sound(&mut self, result: WindowEvaluation) -> bool {
+        self.port.log(Event::Sound(&result));
+        let shiny = result.outcome == SoundOutcome::Heard;
+        self.sound = Some(result);
+        shiny
+    }
+
+    // SPEC-FRLG：等到知道有没有听到闪光。`until` 之前没有结论就先返回 false。
+    // 等待随时可被停止打断，之后照常归中。
     fn hear(&mut self, until: Option<Duration>) -> Result<bool, String> {
         loop {
-            let shiny = match self.port.heard() {
-                Listening::Done(result) => {
-                    self.port.log(Event::Sound(&result));
-                    let shiny = result.outcome == SoundOutcome::Heard;
-                    self.sound = Some(result);
-                    return Ok(shiny);
-                }
-                Listening::Shiny => true,
-                Listening::Pending => false,
-            };
-            let next = self.port.now() + ms(16);
-            match until.filter(|_| !shiny) {
-                Some(until) if self.port.now() >= until => return Ok(false),
-                until => self
-                    .port
-                    .wait_until(until.map_or(next, |until| next.min(until)))?,
+            match self.port.heard() {
+                Listening::Done(result) => return Ok(self.record_sound(result)),
+                Listening::Shiny => return Ok(true),
+                Listening::Pending => {}
+            }
+            let now = self.port.now();
+            if until.is_some_and(|until| now >= until) {
+                return Ok(false);
+            }
+            let next = now + ms(16);
+            self.port
+                .wait_until(until.map_or(next, |until| next.min(until)))?;
+        }
+    }
+
+    // 附录 B.6：已经判出闪光之后把声音听完，留下分数供复核阈值。
+    // SPEC-FRLG：结论已经写下，这期间停止或设备出故障只是少一份分数，不能改写成异常结束。
+    fn finish_sound(&mut self) {
+        while self.sound.is_none() {
+            if let Listening::Done(result) = self.port.heard() {
+                self.record_sound(result);
+            } else if self.wait(16).is_err() {
+                return;
             }
         }
+    }
+
+    // 声音判出闪光：先写下结论，再等分数。
+    fn keep_heard(&mut self) -> Result<Fight, String> {
+        self.shiny("战斗声音中")?;
+        self.finish_sound();
+        Ok(Fight::Shiny)
     }
 
     /// 从触发或遇到对方起，认名字、判闪、出场并投球，直到可以打开菜单。
@@ -548,8 +572,7 @@ impl Flow<'_> {
             // SPEC-FRLG：认不出名字就没有监听的终点，把到此刻为止的声音判完。听到仍按出闪停机。
             let now = self.port.now();
             if self.listen(now) && self.hear(None)? {
-                self.shiny("战斗声音中")?;
-                return Ok(Fight::Shiny);
+                return self.keep_heard();
             }
             return Err("未能同时确认野生名称和精灵图，请检查当前画面".into());
         };
@@ -580,7 +603,7 @@ impl Flow<'_> {
                 self.shiny(&format!("{} 精灵图", data::species_name(id)))?;
                 // 附录 B.6：画面先判出闪光时也把声音听完，留下分数供复核阈值。
                 if listening {
-                    self.hear(None)?;
+                    self.finish_sound();
                 }
                 return Ok(Fight::Shiny);
             }
@@ -595,8 +618,7 @@ impl Flow<'_> {
         if roams && id != self.job.plan.target_species {
             // SPEC-FRLG：反正要停在这里，先把声音听完。它出闪时按出闪停机，说明才不会写错。
             if listening && self.hear(None)? {
-                self.shiny("战斗声音中")?;
-                return Ok(Fight::Shiny);
+                return self.keep_heard();
             }
             return Err(format!(
                 "遇到的是{}，不是游走目标，已保留当前战斗",
@@ -619,17 +641,14 @@ impl Flow<'_> {
                 Listening::Pending => false,
             }
         {
-            self.hear(None)?;
-            self.shiny("战斗声音中")?;
-            return Ok(Fight::Shiny);
+            return self.keep_heard();
         }
         let (key, after) = script.send_out;
         self.tap(key, 0)?;
         let settled = self.port.now() + ms(after);
         // AUT.1：等结论和写日志都占用出场后的固定等待，不推迟之后的步骤。
         if listening && self.hear(Some(settled))? {
-            self.shiny("战斗声音中")?;
-            return Ok(Fight::Shiny);
+            return self.keep_heard();
         }
         self.port.wait_until(settled)?;
         let ready_deadline = self.port.now() + ms(15000);
@@ -651,8 +670,7 @@ impl Flow<'_> {
             .ok_or("等待抓捕菜单超时，可能是出闪动画，请先核对当前画面")?;
         // 投球或继续寻找之前必须已经有声音的结论。打分慢到这里还没完成时才会等待。
         if listening && self.sound.is_none() && self.hear(None)? {
-            self.shiny("战斗声音中")?;
-            return Ok(Fight::Shiny);
+            return self.keep_heard();
         }
         if !ready {
             return Ok(Fight::Fled);

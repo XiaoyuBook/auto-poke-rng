@@ -91,6 +91,8 @@ pub enum Listening {
 pub enum Event<'a> {
     /// 玩家可见的进度。
     State(&'a str),
+    /// 判出闪光、保留现场的结论，玩家可见。之后只会再听完声音，任务算正常结束。
+    Shiny(&'a str),
     /// 玩家可见的警告。
     Warning(&'a str),
     /// 识别完一帧。stage 是观察步骤名，可以为空。

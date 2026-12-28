@@ -2,7 +2,7 @@
 //! 没有选声音来源时与基线逐毫秒相同，由其余用例核对，这里都选了声音来源。
 use super::{Random, case, gift, grass, presses, results, roaming, rods, stationary, surf};
 use crate::device::{self, STOPPED, Virtual, run, run_job};
-use crate::game::{Case, Ending, Sound, World, egg_case};
+use crate::game::{Case, Ending, Scene, Sound, World, egg_case};
 use frlg_automation::flow::{Job, Kind, Listening, Mode, Port, ROUTES};
 use std::time::Duration;
 
@@ -71,6 +71,13 @@ fn sound_notes(world: &World) -> Vec<&str> {
     notes
         .filter_map(|text| text.strip_prefix("日志 声音判闪，"))
         .collect()
+}
+
+/// 判出闪光的结论写了几次。
+fn kept(world: &World, place: &str) -> usize {
+    let line = format!("日志 原生校准在{place}检测到闪光，保留现场");
+    let rows = world.trace.iter().filter(|(_, text)| *text == line);
+    rows.count()
 }
 
 fn keys_after(world: &World, at: u64) -> Vec<(u64, &str, u64)> {
@@ -207,8 +214,8 @@ fn a_heard_shiny_stops_without_another_key() {
                     notes[0].starts_with("听到闪光音效，分数 0.3600"),
                     "{notes:?}"
                 );
-                let (at, last) = device.world.trace.last().unwrap();
-                assert_eq!(last, "日志 原生校准在战斗声音中检测到闪光，保留现场");
+                assert_eq!(kept(&device.world, "战斗声音中"), 1);
+                let (at, _) = device.world.trace.last().unwrap();
                 assert!(*at <= sent.max(window.1 + lag) + 70, "{name} {lag} {start}");
             }
         }
@@ -284,6 +291,61 @@ fn a_shiny_sprite_still_records_the_score() {
     }
 }
 
+// SPEC-FRLG：判出闪光之后还在等声音的分数时停止，出闪的结论不能丢，仍按遇闪结束且归中。
+#[test]
+fn a_stop_after_the_verdict_keeps_it() {
+    for (name, mut case, job) in battles() {
+        case.setup.encounters[0].ending = Ending::SpriteShiny;
+        let (_, plain) = play(&case, &job, 0, |device| device.sound_lag = None);
+        let found = plain.world.now;
+        for after in [1, 100, 1500, 60_000] {
+            let (result, device) = play(&case, &job, 0, |device| {
+                device.sound_stuck = true;
+                device.world.stop_at = Some(found + after);
+            });
+            assert_eq!(result, Ok(()), "{name} {after}");
+            assert_eq!(device.world.trace, plain.world.trace, "{name} {after}");
+            assert!(device.world.now <= found + after + 10, "{name} {after}");
+        }
+    }
+}
+
+// SPEC-FRLG：打分慢到出场后的固定等待和抓捕菜单都过了才有结论，也要先等到它，听到就不投球。
+// 上一轮的结论不能当成这一轮的，第二轮才出闪时同样要等。
+#[test]
+fn a_very_late_verdict_still_comes_before_the_ball() {
+    const LATE: u64 = 5000;
+    let stops_before_the_ball = |device: &Virtual, sound: (u64, u64, Sound), context: &str| {
+        // 出场键之后没有投球的按键。
+        let extra = keys_after(&device.world, sound.0);
+        assert_eq!(extra.len(), 1, "{context}：{extra:?}");
+        assert_eq!(kept(&device.world, "战斗声音中"), 1, "{context}");
+    };
+    for (name, case, job) in battles() {
+        let (_, usual) = play(&case, &job, 0, |_| {});
+        let sound = chime(usual.window.unwrap(), STARTS);
+        let (result, device) = play(&case, &job, LATE, |device| {
+            device.world.sounds = vec![sound]
+        });
+        assert_eq!(result, Ok(()), "{name}");
+        stops_before_the_ball(&device, sound, &name);
+        assert!(results(&device.world).is_empty(), "{name}");
+    }
+    let play = |sounds: Vec<(u64, u64, Sound)>| {
+        run(case("three_misses"), |device| {
+            device.sound_lag = Some(LATE);
+            device.world.sounds = sounds;
+        })
+    };
+    let (_, usual) = play(Vec::new());
+    let at = meetings(&usual.world)[1];
+    let sound = (at + 8000, at + 8000 + LASTS, Sound::Shiny);
+    let (result, device) = play(vec![sound]);
+    assert_eq!(result, Ok(()));
+    stops_before_the_ball(&device, sound, "第二轮");
+    assert_eq!(results(&device.world).len(), 1);
+}
+
 // SPEC-FRLG：声音设备中途断开，本轮记“没听清”，重连后下一轮恢复，按键不受影响。
 #[test]
 fn a_reconnected_device_is_heard_again_next_round() {
@@ -339,8 +401,9 @@ fn stopping_while_listening_releases_everything() {
                         }
                     });
                     let context = format!("{name} {stuck} {shiny} 停在 {stop}");
-                    // 听到闪光后已经自行结束的不再受停止影响。
-                    if shiny && !stuck && device.world.now < stop {
+                    // 听到闪光、写下结论之后才停止的，仍算遇闪结束，只是可能少了分数。
+                    if kept(&device.world, "战斗声音中") == 1 {
+                        assert!(shiny && !stuck, "{context}");
                         assert_eq!(result, Ok(()), "{context}");
                     } else {
                         assert_eq!(result, Err(STOPPED.into()), "{context}");
@@ -520,6 +583,35 @@ fn roaming_battles_are_heard_from_the_moment_they_start() {
     }
 }
 
+// 附录 B.6：进入战斗后要过几秒才出现文字，其间可能正好在进出门的等待里，不看画面。
+// 扫过一整圈的步数，文字出现后 0.4 秒开始的音效都要完整落在监听里。
+#[test]
+fn a_chime_is_never_missed_wherever_the_battle_starts() {
+    for appear_ms in [20, 2000, 3000, 4000, 4300] {
+        for step in 18..18 + 4 + 58 {
+            let play = |sounds: Vec<(u64, u64, Sound)>| {
+                let mut scene = roaming_scene(&[Ending::Caught]);
+                let beast = roaming::beast(&mut scene);
+                (beast.appear_ms, beast.meets) = (appear_ms, vec![step]);
+                roaming::play(scene, 243, |device| {
+                    device.sound_lag = Some(60);
+                    device.world.sounds = sounds;
+                })
+            };
+            let (_, usual) = play(Vec::new());
+            let met = meetings(&usual.world)[0];
+            let battle = |at: &u64| matches!(usual.world.game.scene(*at), Scene::Battle { .. });
+            let shown = (0..=met).rev().take_while(battle).last().unwrap();
+            let sound = (shown + STARTS, shown + STARTS + LASTS, Sound::Shiny);
+            let (result, device) = play(vec![sound]);
+            let context = format!("{appear_ms} ms，第 {step} 步");
+            assert_eq!(result, Ok(()), "{context}");
+            assert_eq!(kept(&device.world, "战斗声音中"), 1, "{context}");
+            assert!(device.window.unwrap().0 <= shown, "{context}");
+        }
+    }
+}
+
 // SPEC-FRLG：游走途中听到闪光就停机，再次遇到时同样有效，不再按键，也不继续寻找。
 #[test]
 fn a_heard_shiny_beast_stops_the_search() {
@@ -538,8 +630,7 @@ fn a_heard_shiny_beast_stops_the_search() {
                 let late = sound.1 + lag > at + LISTEN;
                 assert_eq!(extra, if late { 2 } else { 0 }, "{at} {early} {lag}");
                 assert!(results(&device.world).is_empty());
-                let (_, last) = device.world.trace.last().unwrap();
-                assert!(last.contains("在战斗声音中检测到闪光"), "{last}");
+                assert_eq!(kept(&device.world, "战斗声音中"), 1);
             }
         }
     }

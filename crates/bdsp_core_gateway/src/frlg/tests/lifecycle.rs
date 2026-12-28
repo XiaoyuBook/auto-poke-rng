@@ -543,5 +543,13 @@ fn a_stuck_recorder_never_holds_up_the_release() {
     }
     // 第二次没有选录音设备，不打开任何设备。
     assert!(devices.try_recv().is_err());
+    // 从请求入口启动时，选项里的录音设备要一直传到运行线程。
+    let mut command = rig.native_cmd();
+    command["options"]["soundDevice"] = json!("{mic}");
+    rig.gateway.request("frlg.run", command).unwrap();
+    let device = devices.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert_eq!(device, "{mic}");
+    rig.gateway.request("scripts.stop", json!({})).unwrap();
+    rig.wait_idle();
     drop(free);
 }

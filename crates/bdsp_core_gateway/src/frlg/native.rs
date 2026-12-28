@@ -213,7 +213,13 @@ impl Calibration {
         #[cfg(not(test))]
         let result = flow.run();
         let Err(mut message) = result else {
-            return gate.pass();
+            // SPEC-FRLG：判出闪光就是最后的结论。之后等分数时的停止或断流不能把它改写成停止或异常结束，
+            // 否则玩家收不到出闪的通知。
+            return if gate.outcome.shiny.get() {
+                Ok(())
+            } else {
+                gate.pass()
+            };
         };
         let fault = video.0.get();
         if gate.interrupted() && fault.is_none() {
@@ -571,7 +577,10 @@ impl Port for Device<'_> {
     fn log(&mut self, event: Event<'_>) {
         let ms = self.gateway.clock.now_ms();
         match event {
-            Event::State(text) => {
+            Event::State(text) | Event::Shiny(text) => {
+                if matches!(event, Event::Shiny(_)) {
+                    self.gate.outcome.shiny.set(true);
+                }
                 self.gate.outcome.note(text);
                 if let Some(trace) = &self.gate.trace {
                     trace.event(json!({"ms":ms,"round":self.round,"state":text}));
@@ -974,6 +983,18 @@ fn play_plan(
     plan: Plan,
     interrupt: Interrupt,
 ) -> super::sim::game::World {
+    play_heard(dir, case, plan, interrupt, None)
+}
+
+// 同 play_plan，另给出选定的声音来源。
+#[cfg(test)]
+fn play_heard(
+    dir: &Path,
+    case: super::sim::game::Case,
+    plan: Plan,
+    interrupt: Interrupt,
+    sound: Option<Sound>,
+) -> super::sim::game::World {
     use super::sim::{self, game};
     let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
     options.clock = Some(Arc::new(sim::SimClock));
@@ -997,6 +1018,7 @@ fn play_plan(
     let token = cancel.token();
     let guard = || Ok(());
     let mut gate = RunGate::new(&token, &guard);
+    gate.sound = sound;
     let route = job.job.plan.route();
     let (_, location) = route.target.place();
     let plan = json!({"targetSpecies":job.job.plan.target_species, "targetSeed":case.seed,
@@ -1301,6 +1323,76 @@ fn walking_and_riding_run_through_the_gateway() {
             assert_eq!(count("检测到闪光，保留现场"), usize::from(!halt));
         }
     }
+}
+
+// SPEC-FRLG：选了声音来源时，流程的监听要真正接到录音设备。这里没有录音功能，每轮因此立即得到没听清，
+// 结论写进日志和结果，出场键等到认出名字后 2.2 秒。
+#[test]
+fn a_chosen_recorder_is_really_listened_to() {
+    use super::sim::game;
+    let play = |sound: Option<Sound>| {
+        let mut case = game::cases().remove(0);
+        case.setup.scent_ms = 9400;
+        let mut summary = super::sample_summary();
+        summary.game = "fr_nx2".into();
+        summary.seed = case.seed.into();
+        summary.seed_mode = case.seed_mode;
+        summary.advances = case.advances;
+        let plan = Plan::new(&summary, &Default::default()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let world = play_heard(dir.path(), case, plan, Interrupt::Stop(20_000_000), sound);
+        let saved = fs::read(dir.path().join("result.json")).unwrap();
+        let saved: Value = serde_json::from_slice(&saved).unwrap();
+        let named = world
+            .trace
+            .iter()
+            .position(|(_, text)| text.contains("精灵和名称一致"));
+        let sent = world.trace[named.unwrap()..]
+            .iter()
+            .find(|(_, text)| text == "按下 A");
+        let notes = world.trace.iter();
+        let notes = notes.filter(|(_, text)| text.contains("声音判闪，没听清：此系统不支持录音"));
+        (sent.unwrap().0, notes.count(), saved["sound"].clone())
+    };
+    let (plain, silent, nothing) = play(None);
+    assert_eq!((silent, nothing), (0, Value::Null));
+    let (sent, notes, sound) = play(Some(Sound::open(None, "mic")));
+    assert_eq!(notes, 1);
+    assert_eq!(sound["result"], "unclear");
+    assert_eq!(sound["reason"], "此系统不支持录音");
+    assert!((1500..1650).contains(&(sent - plain)), "{plain} {sent}");
+}
+
+// SPEC-FRLG / SPEC-16：判出闪光后等声音分数时玩家停止，任务仍按遇闪正常结束，通知才会写明出闪。
+#[test]
+fn a_stop_while_scoring_never_hides_the_shiny() {
+    use super::sim::game;
+    let find = || {
+        let mut cases = game::cases().into_iter();
+        cases.find(|case| case.name == "shiny_sprite").unwrap()
+    };
+    let play = |interrupt, sound| {
+        let case = find();
+        let mut summary = super::sample_summary();
+        summary.game = "fr_nx2".into();
+        summary.seed = case.seed.into();
+        summary.seed_mode = case.seed_mode;
+        summary.advances = case.advances;
+        let plan = Plan::new(&summary, &Default::default()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        play_heard(dir.path(), case, plan, interrupt, sound)
+    };
+    let plain = play(Interrupt::Stop(20_000_000), None);
+    // 录音设备一直没有结论，只能由停止结束等待。
+    let sound = Sound::undecided(Arc::new(super::sound::NoDevice));
+    let stopped = play(Interrupt::Stop(plain.now + 1000), Some(sound));
+    assert!(stopped.now >= plain.now + 1000);
+    let rows = |world: &game::World| {
+        let rows = world.trace.iter().map(|(_, text)| text.clone());
+        rows.collect::<Vec<_>>()
+    };
+    assert_eq!(rows(&stopped), rows(&plain));
+    assert_eq!(rows(&stopped).last().unwrap(), "正常结束");
 }
 
 // SPEC-FRLG：喂糖经过真实网关时，方向键、每颗糖后的截图和本轮结果都照常写出。
