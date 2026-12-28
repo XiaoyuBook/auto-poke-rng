@@ -976,6 +976,7 @@ mod tests {
                 scan.request.range.extra_adv = 1;
             }
             let id = permit.job_id().to_string();
+            let other_id = other.job_id().to_string();
             let events = gateway.subscribe_events();
             *gateway.before_emit_hook.lock().unwrap() = Some(Arc::new(|gateway, event| {
                 if event["type"] == "static.progress" && event["done"] == true {
@@ -987,11 +988,7 @@ mod tests {
             for event in events.try_iter().map(|e| e.event) {
                 if event["type"] == "app.activity" {
                     let blockers = event["activity"]["blockers"].as_array().unwrap();
-                    assert!(
-                        blockers
-                            .iter()
-                            .any(|job| job["id"] == other.job_id().to_string())
-                    );
+                    assert!(blockers.iter().any(|job| job["id"] == other_id));
                     order.push(if blockers.iter().any(|job| job["id"] == id) {
                         "占用"
                     } else {
