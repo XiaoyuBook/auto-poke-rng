@@ -1074,6 +1074,50 @@ fn duplicate_fields_in_presets_preferences_and_switches_keep_the_original() {
     }
 }
 
+#[test]
+fn pyside6_configs_are_still_found_by_their_original_names() {
+    // PySide6 版写下的目录名、文件名和键名是磁盘上的既成事实，与本程序的产品名、标识符无关。
+    // 改名时若把这些名字一并替换，玩家的旧配置就找不到了，所以逐个按原名写入再读取。
+    let fixture = golden();
+    assert_eq!(fixture["qsettings"]["organization"], "auto-bdsp-rng");
+    assert_eq!(fixture["qsettings"]["application"], "AutoRngPanel");
+    assert_eq!(fixture["qsettings"]["key"], "delay_profiles_json");
+
+    let dir = tempfile::tempdir().unwrap();
+    let user_data = dir.path().join("org.xiaoyubook.auto-poke-rng");
+    let legacy = dir.path().join("Project_Xs_CHN");
+    let write = |path: &str, value: &Value| write_json(&dir.path().join(path), value);
+    write(
+        "Project_Xs_CHN/configs/config_munchlax.json",
+        &fixture["projectXs"]["input"],
+    );
+    let config = SeedStore::new(&user_data, Some(&legacy))
+        .get("config_munchlax.json")
+        .unwrap()
+        .expect("按 PySide6 的目录名和文件名找到测种配置");
+    assert_eq!(json!(config.threshold), fixture["projectXs"]["threshold"]);
+    // 没有任务配置时，默认测种文件和御三家固定项也按 PySide6 的文件名去找。
+    let defaults = ConfigStore::new(&user_data);
+    assert_eq!(defaults.hunt().unwrap().seed_config_id, "config_bebe.json");
+    assert_eq!(
+        defaults.tid().unwrap().seed_config_id,
+        "config_munchlax.json"
+    );
+    assert_eq!(STARTER_ID, "config_starter.json");
+
+    let profiles = &fixture["qsettings"]["payload"]["profiles"];
+    write(
+        "org.xiaoyubook.auto-poke-rng/automation/delay-samples-v1.json",
+        &json!({"version": 1, "legacy_baselines": {"487": profiles["487"]}, "modes": {}}),
+    );
+    let store = DelayStore::open(&user_data).unwrap();
+    let baseline = store
+        .legacy_baseline(487)
+        .expect("按原键名找到 PySide6 的 Delay 历史");
+    assert_eq!(baseline.samples.len(), 1);
+    assert_eq!(baseline.samples[0].candidates, [99]);
+}
+
 /// 使用指南的迁移步骤：把 PySide6 版 `Project_Xs_CHN` 下的 `configs/` 与 `images/` 复制到 `seed-config/`。
 #[test]
 fn a_pyside6_eye_config_copied_by_hand_keeps_its_template() {

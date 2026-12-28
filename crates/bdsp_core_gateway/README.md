@@ -14,6 +14,7 @@
 - 宿主调用 `begin_frame_edit` 和 `end_frame_edit` 管理各窗会话。`confirm_frame_edit` 在等待编码前按请求号确认保留清单，`retain_live_frame` 在交付前复核会话及请求号。每窗稳态最多三张，按钮在途期间可另持旧帧。超过六张时保护本次送出帧并淘汰其余最小帧号。换代、硬故障扫描、窗口销毁或排空清理相应引用。眼睛单槽由 `devices.captureSnapshot`、`devices.releaseSnapshot` 管理，详见[视频和坐标](../../frontend/BACKEND_CONTRACT.md#4-视频和坐标框选精度依赖此约定)。
 - `controller_port()` 提供共享手柄。宿主和页面使用 `next_manual_edge()` 分配同一手动输入序号。`GatewayHostPorts::takeover()` 将宿主键盘切至待机，网关结束录制。
 - `stoppable_run()` 返回当前自动运行的编号（准备期与运行期相同），`task.stop { runId }` 只停止该次运行，编号不符时忽略。珍钻任务与火红叶绿共用，停止请求立即取消运行令牌，启动提交、交接和首键前都会复核。宿主键盘没有停止运行的入口（`SPEC-LOCK`）。`gamepad_opened(generation)` 与 `gamepad_closed(generation)` 绑定浮窗的录制生命周期。`shutdown_drain()` 在 5 秒真实单调时间内关闭准入、取消任务、核对归中回执、刷新日志并停止采集。失败返回 `DRAIN_FAILED`。用户再次关窗时，宿主可在资源已经释放后调用 `confirm_shutdown_exit()`，期间仅重试可恢复的日志写盘。
+- `PreviousDataDir::before_first_start(默认数据目录)` 须在创建该目录之前调用，目录已存在或状态读不出时返回 `None`。`log_previous_data_dir()` 在独立线程查询旧标识符的同级目录，存在就写一条来源为 `app` 的日志，给出两处完整位置。除查询是否存在外不访问旧目录，失败时不提示。
 
 ## 兼容行为
 
