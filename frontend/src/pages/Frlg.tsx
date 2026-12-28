@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { FrlgOptions, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgRunRequest, FrlgSettings } from '../contract/types';
+import type { Backend, FrlgOptions, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgRunRequest, FrlgSettings } from '../contract/types';
 import { fileName } from '../lib/format';
 import { errorText } from '../lib/frames';
 import { frlgGift } from '../lib/frlg-gift';
 import { frlgSay } from '../lib/frlg-words';
-import { api, frlgView, getState, setState, shallow, toast, useStore } from '../store';
+import { api, currentBackend, frlgView, getState, setState, shallow, toast, useStore } from '../store';
 import { Spinner } from '../ui/icons';
 import { DeskPending } from '../ui/desk';
 import { NATURES, spName } from '../data/game';
 import { activeFrlgSave, frlgGameLabel } from '../lib/frlg-saves';
-import { NO_PROGRESS, readFrlg, sortShiny } from '../lib/frlg-progress';
+import { NO_PROGRESS, readFrlg, sortShiny, type FrlgProgress } from '../lib/frlg-progress';
 import { useFrlgSaves } from '../ui/Saves';
 import { FrlgReady, useFrlgTargets } from './FrlgReady';
 import { useSideSlot } from '../ui/handoff';
@@ -159,8 +159,40 @@ const saveSettings = serialSaver(
   (error) => toast(`设置保存失败：${errorText(error)}`, 'error', 6000),
 );
 
-/** 读到哪里了。离开页面再回来接着往下读，太旧的日志被挤掉以后，早先几轮的落点也还在。只有本页写它。 */
-let latest = NO_PROGRESS;
+/**
+ * 按 `(session, frlgSession)` 隔离火叶运行进度缓存（R.1/R.4）：
+ * 不写模块级全局变量，也不在渲染期写 ref；同会话切页返回时从 store 续读，
+ * 断连、`sync.reset` 或切换后端后双代次失配，立即丢弃旧进度且卸载清理不污染新会话。
+ */
+function useFrlgProgress(from: number): FrlgProgress {
+  const session = useStore((s) => s.session);
+  const frlgSession = useStore((s) => s.frlgSession);
+  const logs = useStore((s) => s.logs);
+  const hasBackend = !!currentBackend();
+  const [seed] = useState(() => {
+    const saved = getState().frlgProgress;
+    return saved && saved.session === session && saved.frlgSession === frlgSession ? saved : null;
+  });
+  const committed = useRef(seed);
+  const read = useMemo(() => {
+    if (!hasBackend) return NO_PROGRESS;
+    const prev = committed.current && committed.current.session === session && committed.current.frlgSession === frlgSession
+      ? committed.current.progress
+      : NO_PROGRESS;
+    return readFrlg(prev, logs, from);
+  }, [hasBackend, session, frlgSession, logs, from]);
+  useEffect(() => {
+    committed.current = hasBackend ? { session, frlgSession, progress: read } : null;
+  }, [hasBackend, session, frlgSession, read]);
+  useEffect(() => () => {
+    const saved = committed.current;
+    const now = getState();
+    if (saved && currentBackend() && now.session === saved.session && now.frlgSession === saved.frlgSession) {
+      setState(() => ({ frlgProgress: saved }));
+    }
+  }, []);
+  return read;
+}
 
 export function FrlgPage() {
   // FR-75：换了连接就整页重来，旧连接的资格、方案和在途回执都留在旧的那一份里。
@@ -196,8 +228,7 @@ function FrlgForm({ session }: { session: number }) {
   const view = useStore(frlgView);
   // 从点「开始」到跑起来：正在准备，或者启动已经成功、运行状态还在路上。这段时间按钮一直是停止。
   const starting = view === 'starting';
-  const logs = useStore((s) => s.logs);
-  const read = useMemo(() => (latest = readFrlg(latest, logs, launched?.logFrom ?? 0)), [logs, launched?.logFrom]);
+  const read = useFrlgProgress(launched?.logFrom ?? 0);
   // 右栏从进页面起就是本页的日志，选项还没读完时也一样。等读完再换，右栏会先闪一下带标题的日志，窄窗口里还会晚一拍才出现。
   const side = useSideSlot(), log = side && createPortal(<FrlgLog lines={read.lines} />, side);
   const [topic, setTopic] = useState<FrlgTopic | ''>('');
@@ -206,8 +237,8 @@ function FrlgForm({ session }: { session: number }) {
   const revision = useRef(0);
   /** 已保存的设置只在本页第一次读到时填入；重连只刷新选项并作废旧方案，不覆盖正在编辑的草稿。 */
   const restored = useRef(!!draft);
-  const planningNow = useRef(false);
-  planningNow.current = planning;
+  /** 追踪当前仍在途的搜索编号与所属后端实例（与界面是否已释放忙态解耦，供卸载精准取消）。 */
+  const inFlight = useRef<{ at: number; backend: Backend } | null>(null);
 
   /** 页面还开着，回执也还属于这次连接。 */
   const open = useRef(true);
@@ -221,8 +252,9 @@ function FrlgForm({ session }: { session: number }) {
   }, [session, connected, options, request, runOptions, calibration, plan]);
 
   useEffect(() => {
-    // 连接（含重连）后旧方案编号在后端可能已失效：断开就作废方案并让迟到的搜索结果失效（FR-41）。
+    // 连接（含重连）后旧方案编号在后端可能已失效：断开就作废方案、同步释放搜索忙态并让迟到的搜索结果失效（FR-41、R.4）。
     revision.current += 1;
+    setPlanning(false);
     if (!connected) { setPlan(null); return; }
     let active = true;
     setPlanError('');
@@ -237,14 +269,21 @@ function FrlgForm({ session }: { session: number }) {
     }).catch((error: unknown) => { if (active) setLoadError(errorText(error)); });
     return () => { active = false; };
   }, [connected, attempt]);
-  // 离开本页时取消还在进行的搜索，后台不再白算。
-  useEffect(() => () => { if (planningNow.current && current()) void api().request('frlg.cancelPlan', {}).catch(() => {}); }, []);
+  // 离开本页时仅向仍处于当前连接的在途搜索发送取消，不跨连接误发 frlg.cancelPlan（R.4）。
+  useEffect(() => () => {
+    const pending = inFlight.current;
+    if (pending && current() && currentBackend() === pending.backend) {
+      void pending.backend.request('frlg.cancelPlan', {}).catch(() => {});
+    }
+  }, []);
 
   // 只在成功启动后保存本次启动用的配置。失败要让玩家看到。声音来源另行保存，这里带上会盖掉启动期间的改选。
   const persist = ({ request, options: { soundDevice: _, ...options } = {} }: FrlgSettings) => { void saveSettings({ request, options }); };
 
   const edit = (patch: Partial<FrlgPlanRequest>) => {
+    // R.4：修改搜索条件即作废在途搜索并立即释放界面忙态，允许玩家直接重搜，旧回执不得回写。
     revision.current += 1;
+    setPlanning(false);
     setPlan(null);
     setPlanError('');
     setRunError(null);
@@ -284,19 +323,26 @@ function FrlgForm({ session }: { session: number }) {
   const saveSynced = !!save && save.game === request.game && save.tid === request.tid && save.sid === request.sid;
 
   const search = async () => {
-    const at = revision.current;
+    const from = api();
+    // R.4：每次发起搜索独立编号；旧请求收尾时核对挂载、会话、后端实例与序号，防止清掉新请求的 planning 状态。
+    const at = ++revision.current;
+    inFlight.current = { at, backend: from };
     setTopic('');
     setRunError(null);
     setPlanning(true);
     setPlanError('');
     setPlan(null);
+    const isCurrent = () => open.current && current() && currentBackend() === from && revision.current === at;
     try {
-      const result = await api().request('frlg.plan', { request: submittedRequest(request) });
-      if (revision.current === at) setPlan(result);
+      const result = await from.request('frlg.plan', { request: submittedRequest(request) });
+      if (isCurrent()) setPlan(result);
     } catch (error) {
-      if (revision.current === at) setPlanError(frlgSay(errorText(error)));
+      // 玩家主动点击「取消搜索」触发 frlg.cancelPlan，后端返回结构化 code: 'CANCELLED'（PlanError::Cancelled），不写入红色错误横幅。
+      const code = (error as { code?: unknown } | null)?.code;
+      if (isCurrent() && code !== 'CANCELLED') setPlanError(frlgSay(errorText(error)));
     } finally {
-      setPlanning(false);
+      if (inFlight.current?.at === at) inFlight.current = null;
+      if (isCurrent()) setPlanning(false);
     }
   };
   const cancel = () => { void api().request('frlg.cancelPlan', {}).catch(() => {}); };

@@ -5,6 +5,7 @@ import { mountSurface } from '../desktop/tests/surface';
 import { sampleFrlgOptions, sampleFrlgPlan, sampleFrlgRun, SAMPLE_FRLG_SETTINGS } from '../sample/frlg';
 import { connectBackend, frlgView, getState, setState } from '../store';
 import { setSideSlot } from '../ui/handoff';
+import { shotText } from '../lib/frlg-progress';
 import { FrlgPage } from './Frlg';
 import { runWords } from './FrlgPanels';
 import { clauses, type Word } from './FrlgStage';
@@ -55,7 +56,11 @@ async function open(settings: FrlgSettings = SAMPLE_FRLG_SETTINGS, options: Prom
   setSideSlot(document.createElement('div'));
   await act(async () => root.render(createElement(FrlgPage)));
   return {
-    runs, request, find,
+    runs, request, find, disconnect,
+    emit: (...events: BackendEvent[]) => act(async () => { for (const event of events) send(event); }),
+    sendRaw: (event: BackendEvent) => send(event),
+    unmount: () => act(async () => root.render(null)),
+    remount: () => act(async () => root.render(createElement(FrlgPage))),
     /** `detail` 是连点的第几下，与浏览器的 click 事件一致 */
     click: (id: string, detail = 1) => act(async () => dispatch(find(id)!, 'click', { detail })),
     count: (attr: string) => nodes.filter((n) => n.getAttribute(attr) !== null && attached(n)).length,
@@ -513,4 +518,333 @@ it.each<[string, string, string, string, { pick: boolean; search?: boolean; run:
     expect(page.disabled('frlg-run')).toBe(!want.run);
     if (want.why) expect(texts()).toContain(want.why);
   } finally { await page.close(); vi.unstubAllGlobals(); }
+});
+
+describe('火叶进度缓存跨会话隔离（E-02）', () => {
+  const dropLine = (seed: string, frame: string) => `反查 Seed 9748 / 25932，索引偏差 ${seed}，帧偏差 ${frame}，IV []`;
+  const makeStubBackend = () => {
+    let send: (event: BackendEvent) => void = () => {};
+    const request = vi.fn((command: string) => {
+      switch (command) {
+        case 'frlg.options': return Promise.resolve(sampleFrlgOptions());
+        case 'frlg.settings': return Promise.resolve(SAMPLE_FRLG_SETTINGS);
+        case 'frlg.targets': case 'frlg.runs': return Promise.resolve([]);
+        default: return Promise.resolve({});
+      }
+    });
+    const backend = { request, subscribe: (listener: (event: BackendEvent) => void) => { send = listener; return () => {}; } } as unknown as Backend;
+    return { backend, request, emit: (...events: BackendEvent[]) => act(async () => { for (const event of events) send(event); }) };
+  };
+
+  it('跨 sync.reset、直接切换后端、断开后复接且复用日志编号三种路径均不残留旧会话进度', async () => {
+    // 1) sync.reset 与 hello 同批抵达且日志为空
+    {
+      const page = await live();
+      try {
+        await page.say(turn(0), turn(1), turn(2), '原生反查 1 个候选，耗时 9 微秒', dropLine('+1', '-14'), 'Seed、消耗帧与目标物种一致，停止校准');
+        const shot = shotText({ seed: 1, frame: -14 });
+        expect(page.count('data-age')).toBe(1);
+        expect(page.texts()).toEqual(expect.arrayContaining([`第 2 轮：${shot}`, '命中目标，已停止']));
+
+        await page.emit({ type: 'sync.reset' }, { type: 'hello', sample: false, version: '1' });
+        await page.script({ status: 'running', canPause: false });
+        expect(getState().logs).toEqual([]);
+        expect(page.count('data-age')).toBe(0);
+        expect(page.texts()).toContain('准备阶段');
+        expect(page.texts().join('\n')).not.toContain(shot);
+        expect(page.texts().join('\n')).not.toContain('命中目标');
+        await page.say(turn(1));
+        expect(page.texts()).toContain('第 1 轮开始');
+      } finally { await page.close(); }
+    }
+
+    // 2) 直接 connectBackend(B)（B 不发 sync.reset 且无日志），A 迟到事件与解绑不污染 B
+    {
+      const page = await live();
+      let disconnectB: (() => void) | undefined;
+      try {
+        await page.say(turn(0), turn(2), '原生反查 1 个候选，耗时 9 微秒', dropLine('+1', '-14'), 'Seed、消耗帧与目标物种一致，停止校准');
+        const shot = shotText({ seed: 1, frame: -14 });
+        expect(page.count('data-age')).toBe(1);
+
+        const b = makeStubBackend();
+        await act(async () => { disconnectB = connectBackend(b.backend); });
+        await b.emit({ type: 'script.state', state: { status: 'running', canPause: false, recording: 'off' } });
+        expect(getState().logs).toEqual([]);
+        expect(page.count('data-age')).toBe(0);
+        expect(page.texts()).toContain('准备阶段');
+        expect(page.texts().join('\n')).not.toContain(shot);
+        expect(page.texts().join('\n')).not.toContain('命中目标');
+
+        // 旧后端 A 迟到日志与解绑均不得影响新会话 B。
+        await act(async () => {
+          page.sendRaw({ type: 'log', entry: { id: ++logs, ts: logs * 1000, level: 'info', source: 'frlg', text: '旧连接迟到日志' } });
+          page.disconnect();
+        });
+        expect(getState().logs).toEqual([]);
+        expect(page.texts().join('\n')).not.toContain('旧连接迟到日志');
+
+        await b.emit({ type: 'log', entry: { id: 1, ts: 1000, level: 'info', source: 'frlg', text: '新后端第一行' } });
+        expect(page.texts()).toContain('新后端第一行');
+      } finally {
+        disconnectB?.();
+        await page.close();
+      }
+    }
+
+    // 3) disconnectA() 后 connectBackend(B)，且 B 首行复用 A 的 id/ts 但内容不同
+    {
+      const page = await live();
+      let disconnectB: (() => void) | undefined;
+      try {
+        await page.say(turn(0), turn(2), '原生反查 1 个候选，耗时 9 微秒', dropLine('+1', '-14'), 'Seed、消耗帧与目标物种一致，停止校准');
+        const shot = shotText({ seed: 1, frame: -14 });
+        const reused = getState().logs.at(-1)!;
+        expect(page.count('data-age')).toBe(1);
+
+        await act(async () => { page.disconnect(); });
+        const b = makeStubBackend();
+        await act(async () => { disconnectB = connectBackend(b.backend); });
+        await b.emit({ type: 'script.state', state: { status: 'running', canPause: false, recording: 'off' } });
+        expect(page.count('data-age')).toBe(0);
+        expect(page.texts()).toContain('准备阶段');
+        expect(page.texts().join('\n')).not.toContain(shot);
+        expect(page.texts().join('\n')).not.toContain('命中目标');
+
+        await b.emit({ type: 'log', entry: { id: reused.id, ts: reused.ts, level: 'info', source: 'frlg', text: '新会话复用编号首行' } });
+        expect(page.texts()).toContain('新会话复用编号首行');
+        expect(page.count('data-age')).toBe(0);
+        expect(page.texts().join('\n')).not.toContain('命中目标');
+      } finally {
+        disconnectB?.();
+        await page.close();
+      }
+    }
+  });
+
+  it('正对照：同会话 log.reset 空窗与切页卸载重挂载后仍保留早期落点且不重复计数', async () => {
+    const page = await live();
+    try {
+      await page.say(turn(0), turn(1), '原生反查 1 个候选，耗时 9 微秒', dropLine('+1', '-14'));
+      expect(page.count('data-age')).toBe(1);
+
+      // 同会话 log.reset([]) 空窗后补发新行，早期落点不丢。
+      await page.emit({ type: 'log.reset', entries: [] });
+      expect(page.count('data-age')).toBe(1);
+      await page.say(turn(2), '原生反查 1 个候选，耗时 9 微秒', dropLine('+2', '-3'));
+      expect(page.count('data-age')).toBe(2);
+
+      // 切页卸载期间旧日志被挤出窗口，重新挂载后应从会话缓存续读，保留前两轮且第 3 轮仅计一次。
+      await page.unmount();
+      const baseId = logs + 100;
+      await page.emit({
+        type: 'log.reset',
+        entries: [
+          { id: baseId + 1, ts: (baseId + 1) * 1000, level: 'info', source: 'frlg', text: turn(3) },
+          { id: baseId + 2, ts: (baseId + 2) * 1000, level: 'info', source: 'frlg', text: '原生反查 1 个候选，耗时 9 微秒' },
+          { id: baseId + 3, ts: (baseId + 3) * 1000, level: 'info', source: 'frlg', text: dropLine('+3', '-1') },
+        ],
+      });
+      logs = baseId + 3;
+      await page.remount();
+      expect(page.count('data-age')).toBe(3);
+      expect(page.find('0', 'data-age')!.getAttribute('title')).toContain('第 3 轮');
+    } finally { await page.close(); }
+  });
+});
+
+describe('火叶主动取消搜索不报红字与请求序号守卫（E-03）', () => {
+  type Deferred = {
+    request: FrlgPlanRequest;
+    resolve: (value: ReturnType<typeof sampleFrlgPlan>) => void;
+    reject: (error: unknown) => void;
+  };
+  const openControlled = async () => {
+    const plans: Deferred[] = [];
+    const eligibilityPlans: number[] = [];
+    const page = await open(undefined, undefined, (command, payload) => {
+      if (command === 'frlg.targets') return Promise.resolve([]);
+      if (command === 'frlg.eligibility') {
+        eligibilityPlans.push((payload as { planId?: number }).planId ?? -1);
+        return Promise.resolve({ canRun: true, reason: null });
+      }
+      if (command === 'frlg.plan') {
+        return new Promise((resolve, reject) => {
+          plans.push({ request: (payload as { request: FrlgPlanRequest }).request, resolve, reject });
+        });
+      }
+      return Promise.resolve({});
+    });
+    return { page, plans, eligibilityPlans };
+  };
+
+  it('点击取消搜索收到 code=CANCELLED 不报红字并恢复可搜；非取消错误与仅文案含“取消”仍报红字', async () => {
+    const { page, plans } = await openControlled();
+    try {
+      await page.click('frlg-plan');
+      expect(page.main()).toEqual(['frlg-cancel']);
+      await page.click('frlg-cancel');
+      expect(page.request.mock.calls.filter(([cmd]) => cmd === 'frlg.cancelPlan')).toHaveLength(1);
+      await act(async () => plans.shift()!.reject(Object.assign(new Error('已取消'), { code: 'CANCELLED' })));
+      expect(page.alert()).toBe(0);
+      expect(page.main()).toEqual(['frlg-plan']);
+
+      // 负对照 1：WORK_LIMIT 仍报红字。
+      await page.click('frlg-plan');
+      await act(async () => plans.shift()!.reject(Object.assign(new Error('搜索工作量超限'), { code: 'WORK_LIMIT' })));
+      expect(page.alert()).toBe(1);
+      expect(page.texts()).toContain('搜索工作量超限');
+      expect(page.main()).toEqual(['frlg-plan']);
+
+      // 负对照 2：仅消息文本包含“取消”但无结构化 code='CANCELLED'，不得误判为主动取消。
+      await page.click('frlg-plan');
+      await act(async () => plans.shift()!.reject(new Error('后端任务被取消')));
+      expect(page.alert()).toBe(1);
+      expect(page.texts()).toContain('后端任务被取消');
+      expect(page.main()).toEqual(['frlg-plan']);
+
+      // 再次正常搜索成功并清除先前报错。
+      await page.click('frlg-plan');
+      const req = plans[0].request;
+      await act(async () => plans.shift()!.resolve(sampleFrlgPlan(req, 10)));
+      expect(page.alert()).toBe(0);
+      expect(page.main()).toEqual(['frlg-run']);
+    } finally { await page.close(); }
+  });
+
+  it('竞态矩阵：搜索 A 未决时编辑立即释放忙态并重搜 B，A 无论先于/晚于 B 且无论何种结局均不破坏 B', async () => {
+    const aOutcomes = ['ok', 'cancelled', 'err'] as const;
+    const bOutcomes = ['ok', 'err'] as const;
+    const orders = ['aFirst', 'bFirst'] as const;
+    for (const aOut of aOutcomes) {
+      for (const bOut of bOutcomes) {
+        for (const order of orders) {
+          const label = `A=${aOut}, B=${bOut}, order=${order}`;
+          const { page, plans, eligibilityPlans } = await openControlled();
+          try {
+            await page.click('frlg-plan');
+            expect(page.main(), label).toEqual(['frlg-cancel']);
+            const reqA = plans[0];
+
+            // 搜索期间编辑条件（切换闪光筛选）应立即作废 A 并释放忙态。
+            await page.pick('conds');
+            await page.press('星闪');
+            expect(page.main(), `${label}:edit`).toEqual(['frlg-plan']);
+
+            // 立即发起搜索 B。
+            await page.click('frlg-plan');
+            expect(page.main(), `${label}:searchB`).toEqual(['frlg-cancel']);
+            const reqB = plans[1];
+            const planA = { ...sampleFrlgPlan(reqA.request, 101), initial_seed: { ...sampleFrlgPlan(reqA.request, 101).initial_seed, seed: 'AAAA' } };
+            const planB = { ...sampleFrlgPlan(reqB.request, 202), initial_seed: { ...sampleFrlgPlan(reqB.request, 202).initial_seed, seed: 'BBBB' } };
+
+            const settleA = () => act(async () => {
+              if (aOut === 'ok') reqA.resolve(planA);
+              else if (aOut === 'cancelled') reqA.reject(Object.assign(new Error('已取消'), { code: 'CANCELLED' }));
+              else reqA.reject(new Error('旧请求 A 失败'));
+            });
+            const settleB = () => act(async () => {
+              if (bOut === 'ok') reqB.resolve(planB);
+              else reqB.reject(new Error('新请求 B 失败'));
+            });
+
+            if (order === 'aFirst') {
+              await settleA();
+              // A 迟到收尾时 B 仍在途，主按钮必须保持 frlg-cancel 且不能报 A 的错或写入 A 的方案。
+              expect(page.main(), `${label}:afterA`).toEqual(['frlg-cancel']);
+              expect(page.alert(), `${label}:afterA`).toBe(0);
+              expect(eligibilityPlans, `${label}:afterA`).toEqual([]);
+              await settleB();
+            } else {
+              await settleB();
+              await settleA();
+            }
+
+            if (bOut === 'ok') {
+              expect(page.main(), `${label}:final`).toEqual(['frlg-run']);
+              expect(page.alert(), `${label}:final`).toBe(0);
+              expect(page.texts().join('\n'), `${label}:final`).toContain('BBBB');
+              expect(page.texts().join('\n'), `${label}:final`).not.toContain('AAAA');
+              expect(eligibilityPlans, `${label}:elig`).toEqual([202]);
+            } else {
+              expect(page.main(), `${label}:final`).toEqual(['frlg-plan']);
+              expect(page.alert(), `${label}:final`).toBe(1);
+              expect(page.texts(), `${label}:final`).toContain('新请求 B 失败');
+              expect(page.texts(), `${label}:final`).not.toContain('旧请求 A 失败');
+              expect(eligibilityPlans, `${label}:elig`).toEqual([]);
+            }
+          } finally { await page.close(); }
+        }
+      }
+    }
+  });
+
+  it('仅编辑不重搜、断连重置、卸载取消及切换后端后卸载不跨连接误发取消', async () => {
+    // 1) 仅编辑不重搜：A 迟到落定不写入方案或错误。
+    for (const fail of [false, true]) {
+      const { page, plans } = await openControlled();
+      try {
+        await page.click('frlg-plan');
+        const reqA = plans[0];
+        await page.pick('conds');
+        await page.press('星闪');
+        expect(page.main()).toEqual(['frlg-plan']);
+        await act(async () => (fail ? reqA.reject(new Error('迟到错误')) : reqA.resolve(sampleFrlgPlan(reqA.request, 303))));
+        expect(page.main()).toEqual(['frlg-plan']);
+        expect(page.alert()).toBe(0);
+        expect(page.texts()).not.toContain('迟到错误');
+      } finally { await page.close(); }
+    }
+
+    // 2) 断连重置：断开后恢复连接，旧回执无效且不卡在忙态。
+    {
+      const { page, plans } = await openControlled();
+      try {
+        await page.click('frlg-plan');
+        const reqA = plans[0];
+        await act(async () => setState(() => ({ connected: false })));
+        await act(async () => setState(() => ({ connected: true })));
+        expect(page.main()).toEqual(['frlg-plan']);
+        await act(async () => reqA.reject(new Error('断连前错误')));
+        expect(page.alert()).toBe(0);
+        expect(page.main()).toEqual(['frlg-plan']);
+      } finally { await page.close(); }
+    }
+
+    // 3) 卸载时对仍在途的 A 发取消。
+    {
+      const { page } = await openControlled();
+      try {
+        await page.click('frlg-plan');
+        expect(page.request.mock.calls.filter(([cmd]) => cmd === 'frlg.cancelPlan')).toHaveLength(0);
+        await page.unmount();
+        expect(page.request.mock.calls.filter(([cmd]) => cmd === 'frlg.cancelPlan')).toHaveLength(1);
+      } finally { await page.close(); }
+    }
+
+    // 4) 换后端后卸载：既不向新后端 B 误发取消，也不向旧连接补发取消。
+    {
+      const { page } = await openControlled();
+      const requestB = vi.fn((command: string) => {
+        if (command === 'frlg.options') return Promise.resolve(sampleFrlgOptions());
+        if (command === 'frlg.settings') return Promise.resolve(SAMPLE_FRLG_SETTINGS);
+        if (command === 'frlg.targets') return Promise.resolve([]);
+        return Promise.resolve({});
+      });
+      let disconnectB: (() => void) | undefined;
+      try {
+        await page.click('frlg-plan');
+        const cancelsBeforeA = page.request.mock.calls.filter(([cmd]) => cmd === 'frlg.cancelPlan').length;
+        await act(async () => {
+          disconnectB = connectBackend({ request: requestB, subscribe: () => () => {} } as unknown as Backend);
+        });
+        await page.unmount();
+        expect(requestB.mock.calls.filter(([cmd]) => cmd === 'frlg.cancelPlan')).toHaveLength(0);
+        expect(page.request.mock.calls.filter(([cmd]) => cmd === 'frlg.cancelPlan')).toHaveLength(cancelsBeforeA);
+      } finally {
+        disconnectB?.();
+        await page.close();
+      }
+    }
+  });
 });

@@ -147,7 +147,7 @@ export interface AppState {
   preflight: { hunt: PreflightItem[]; tid: PreflightItem[] };
   task: TaskView | null;
   recordsRevision: number;
-  /** 收到多少次新增记录的通知。与清理分开计，新增时保留列表和点选过的轮次；没有点选时记录页跟到最新一轮，与珍钻开新一轮时相同。 */
+  /** 收到多少次新增记录的通知。与清理分开计，新增时保留列表和点选过的轮次；未点选时若携带初始 runId 且该运行仍有记录则停留在其最新轮次（火叶新写一轮不抢走珍钻运行详情），否则跟到全局最新一轮。 */
   recordsAdded: number;
   delayEstimate: DelayEstimate | null;
   script: ScriptRunState;
@@ -173,6 +173,8 @@ export interface AppState {
   frlgRuns: number;
   /** 最近一次火叶流程出错停下的位置和原因，正常结束或手动停止时为空。再次跑起来时清掉 */
   frlgError?: ScriptRunState['error'];
+  /** R.1：火叶日志进度按 `(session, frlgSession)` 隔离缓存，仅同会话切页返回续读；重连或换后端自动失效。 */
+  frlgProgress: { session: number; frlgSession: number; progress: import('./lib/frlg-progress').FrlgProgress } | null;
   /** FR-75：即使断开和恢复合并为一次渲染，也须销毁上次连接的资格、方案及在途回执。 */
   frlgSession: number;
   /** FR-75：同一连接内保留方案与编辑值，运行资格由页面每次重新获取。 */
@@ -324,7 +326,7 @@ const initial: AppState = {
   frlgStarting: false,
   frlgRun: null,
   frlgRuns: 0,
-  frlgError: undefined,
+  frlgError: undefined, frlgProgress: null,
   frlgSession: 0,
   frlgDraft: null,
   staticProgress: {},
@@ -1278,31 +1280,39 @@ export function recordUpdateCheck(result: UpdateCheck) {
 }
 
 export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
-  // SPEC-9C：同一宿主重连可以重新核对草稿；切换样例或换宿主不能把旧窗口的编辑带入另一份配置。
-  if (backend !== b && (state.huntDraft || Object.keys(state.seedDrafts).length)) setState(() => ({ huntDraft: null, seedDrafts: {} }));
-  // SPEC-32：存档和测种配置都属于后端。换宿主或样例后重新读取，旧后端迟到的结果不再写入。
-  if (backend !== b) {
+  const switched = backend !== b;
+  // R.4：先更新全局后端引用再通知订阅者，避免 disconnect() 后立刻 connectBackend(B) 时同步订阅者读到空后端。
+  backend = b;
+  tauriPadBackend = mainTauriWindow ? b : null;
+  if (switched) {
+    // SPEC-9C：同一宿主重连可以重新核对草稿；切换样例或换宿主不能把旧窗口的编辑带入另一份配置。
+    // SPEC-32：存档和测种配置都属于后端。换宿主或样例后重新读取，旧后端迟到的结果不再写入。
     seedConfigRequest = null;
-    // R.1/R.4：切换后端时即使新后端尚未发出 sync.reset（如 Tauri 首帧快照），也须递增会话代次并清空旧定点进度与绑定，
-    // 防止桌面端经 latestJob 恢复旧作业，或让旧后端在途回执写入新连接。
-    setState((s) => ({
-      session: s.session + 1,
-      frlgSession: s.frlgSession + 1,
-      frlgDraft: null,
-      frlgStarting: false,
-      staticProgress: {},
-      staticBinding: null,
-    }));
     savesRequest = null;
     savesSaveSeq++;
-    if (state.saves || state.savesError || state.savesBusy) setState(() => ({ saves: null, savesError: '', savesBusy: false }));
     frlgSavesRequest = null;
     frlgSavesSaveSeq++;
     frlgSoundSeq++;
-    if (state.frlgSaves || state.frlgSavesError || state.frlgSavesBusy) setState(() => ({ frlgSaves: null, frlgSound: null, frlgSavesError: '', frlgSavesBusy: false }));
+    // R.1/R.4：切换后端时即使新后端尚未发出 sync.reset（如 Tauri 首帧快照），也须递增会话代次并清空旧日志、火叶与定点读模型，
+    // 防止旧连接日志/进度残留或让旧后端在途回执写入新连接。
+    setState((s) => ({
+      ...(s.huntDraft || Object.keys(s.seedDrafts).length ? { huntDraft: null, seedDrafts: {} } : {}),
+      ...(s.saves || s.savesError || s.savesBusy ? { saves: null, savesError: '', savesBusy: false } : {}),
+      ...(s.frlgSaves || s.frlgSavesError || s.frlgSavesBusy ? { frlgSaves: null, frlgSound: null, frlgSavesError: '', frlgSavesBusy: false } : {}),
+      session: s.session + 1,
+      logs: [],
+      unseenWarn: 0,
+      frlgSession: s.frlgSession + 1,
+      frlgDraft: null,
+      frlgStarting: false,
+      frlgRun: null,
+      frlgRuns: 0,
+      frlgError: undefined,
+      frlgProgress: null,
+      staticProgress: {},
+      staticBinding: null,
+    }));
   }
-  backend = b;
-  tauriPadBackend = mainTauriWindow ? b : null;
   const stopBackend = b.subscribe((e) => {
     // R.4：已被新连接替换的旧后端若仍在推事件，直接丢弃，避免污染当前连接的作业进度与状态。
     if (backend !== b) return;
@@ -1314,11 +1324,11 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
   return () => {
     stopBackend();
     if (eyeSnapshot?.backend === b) releaseEyeSnapshot(eyeSnapshot.seq);
-    // 断开后清除全局后端引用并推进会话代次，清理定点进度与绑定，避免旧连接在途回调或重连窗口回退旧作业（R.1/R.4）。
+    // 断开后清除全局后端引用并推进会话代次，清理火叶与定点缓存，避免旧连接在途回调或重连窗口回退旧会话（R.1/R.4）。
     if (backend === b) {
       backend = null;
       seedTest = null;
-      setState((s) => ({ session: s.session + 1, staticProgress: {}, staticBinding: null }));
+      setState((s) => ({ session: s.session + 1, frlgProgress: null, staticProgress: {}, staticBinding: null }));
     }
     if (tauriPadBackend === b) {
       tauriPadBackend = null;
