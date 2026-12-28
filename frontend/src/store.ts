@@ -147,6 +147,8 @@ export interface AppState {
   preflight: { hunt: PreflightItem[]; tid: PreflightItem[] };
   task: TaskView | null;
   recordsRevision: number;
+  /** 收到多少次新增记录的通知。与清理分开计，新增时保留列表和点选过的轮次；没有点选时记录页跟到最新一轮，与珍钻开新一轮时相同。 */
+  recordsAdded: number;
   delayEstimate: DelayEstimate | null;
   script: ScriptRunState;
   recordedSeq: number;
@@ -302,6 +304,7 @@ const initial: AppState = {
   preflight: { hunt: [], tid: [] },
   task: null,
   recordsRevision: 0,
+  recordsAdded: 0,
   delayEstimate: null,
   script: { status: 'idle', recording: 'off' },
   recordedSeq: 0,
@@ -1107,6 +1110,8 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
         timeline: task.timeline.filter((entry) => !deleted(entry.round)),
       } };
     }
+    case 'records.added':
+      return { recordsAdded: s.recordsAdded + 1 };
     case 'phase': {
       const t = s.task;
       if (!t || t.runId !== e.runId) return {};

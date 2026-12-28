@@ -2,7 +2,7 @@
 //!
 //! 按键记录是结构化数据，随运行历史保存和清理。复现脚本由记录单向生成，只重放按键，
 //! 火叶流程不读取任何脚本。这里是火叶代码中唯一可以使用脚本录制与脚本库的地方，由架构门禁检查。
-use super::{CoreGateway, RunGate, run_dir_order};
+use super::{CoreGateway, RunGate, rounds::End, run_dir_order};
 use crate::GatewayError;
 use ecs_assets::TextDocument;
 use ecs_runtime::{ScriptInput, ScriptRecorder, StickSide};
@@ -334,6 +334,12 @@ impl RunGate<'_> {
             gateway.publish_frlg_warning(format!("本轮按键记录保存失败，{cause}"));
         }
         gateway.frlg.recording.lock().unwrap().take();
+        let end = match error {
+            Some(_) => End::Failed,
+            None if completed => End::Completed,
+            None => End::Stopped,
+        };
+        self.record_end(gateway, end, &ended);
     }
 }
 

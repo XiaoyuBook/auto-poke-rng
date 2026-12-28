@@ -376,6 +376,7 @@ impl CoreGateway {
         let on_check = || self.frlg.on_check(run.permit.run_number());
         let mut pad = LeaseGamepadSink::new(lease);
         let mut gate = RunGate::new(&cancel, &guard);
+        gate.rounds = Some(job.rounds(self, run.permit.run_id()));
         #[cfg(test)]
         {
             gate.on_check = Some(&on_check);

@@ -20,7 +20,8 @@ mod routes;
 mod steps;
 mod unread;
 pub use port::{
-    Battle, Event, Flaw, Frame, Header, Key, Listening, Place, Port, Startup, StatItems, Unread,
+    Battle, Event, Flaw, Frame, Header, Key, Lag, Listening, Place, Port, Startup, StatItems,
+    Unread,
 };
 pub use routes::{Encounter, Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
 use steps::{Fight, Page, Standing};

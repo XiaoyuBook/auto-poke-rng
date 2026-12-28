@@ -1,6 +1,6 @@
 //! 各路线共用的步骤：按键与观察、进档与封面、看电视、菜单、判闪抓捕和读能力。
 use super::{
-    Battle, Event, Flow, Header, Key, Kind, Listening, Mode, PartySlot, Port, Startup, Tv,
+    Battle, Event, Flow, Header, Key, Kind, Lag, Listening, Mode, PartySlot, Port, Startup, Tv,
     routes::{Encounter, Ending, NO_BITE},
     unread::Notes,
 };
@@ -724,6 +724,7 @@ impl Flow<'_> {
 
     // 声音判出闪光：先写下结论，再等分数。
     fn keep_heard(&mut self) -> Fight {
+        self.port.log(Event::Heard);
         self.shiny("战斗声音中");
         self.finish_sound();
         Fight::Shiny
@@ -740,6 +741,7 @@ impl Flow<'_> {
         let roams = script.ending == Ending::Roamer;
         let encounter = self.port.now();
         self.sound = None;
+        self.port.log(Event::Lag(None));
         self.say("正在核对野生精灵与名称");
         // 三神鸟和超梦触发后先叫一声，关掉那句话才进入战斗。个体在触发键按下时已定，
         // 这里的用时不影响落点。
@@ -887,6 +889,7 @@ impl Flow<'_> {
                 "等待抓捕菜单超时，可能是出闪动画，请先核对当前画面"
             })?;
         if ready == Turn::Late {
+            self.port.log(Event::Lag(Some(Lag::Shiny)));
             self.shiny("战斗时差");
             if listening {
                 self.finish_sound();
@@ -904,17 +907,24 @@ impl Flow<'_> {
         if ready == Turn::Over {
             return Err("判闪还没有完成，战斗已结束，已保留当前画面".into());
         }
+        // SPEC-FRLG（#26 第 3 条）：出场键推迟之后才没听清，时差多半撞不上出闪动画，声音也没有结论。
+        let unclear = self
+            .sound
+            .as_ref()
+            .is_some_and(|sound| matches!(sound.outcome, SoundOutcome::Inconclusive { .. }));
+        let blurred = postponed && unclear;
+        self.port.log(Event::Lag(Some(match (timed, blurred) {
+            (false, _) => Lag::Unused,
+            (true, true) => Lag::Unreliable,
+            (true, false) => Lag::Clear,
+        })));
         self.port
             .current_frame(ready_deadline)?
             .ok_or("等待可解码的新画面超时")?;
         if kind.in_safari() {
             // SPEC-FRLG（#26 第 3 条）：作废重开会把对方丢掉，精灵图之外还要有声音或时差排除过闪光。
-            // 出场键推迟之后才没听清，时差多半撞不上出闪动画，声音也没有结论，这时不能作废。
-            let unclear = |sound: &WindowEvaluation| {
-                matches!(sound.outcome, SoundOutcome::Inconclusive { .. })
-            };
-            let judged = !(postponed && self.sound.as_ref().is_some_and(unclear));
-            if let Some(reason) = self.safari_catch(id, judged)? {
+            // 两样都没有结论时不能作废。
+            if let Some(reason) = self.safari_catch(id, !blurred)? {
                 return Ok(Fight::Missed(reason));
             }
             return self.leave_battle(id, elapsed, script);

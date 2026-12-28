@@ -1435,6 +1435,8 @@ impl AutomationSink for CoreGateway {
             TaskKind::Hunt => "hunt",
             TaskKind::Starter => "starter",
             TaskKind::Tid => "tid",
+            // 火红叶绿不经珍钻的测种，不会走到这里。
+            TaskKind::Frlg => "frlg",
         };
         self.record_last_successful_seed(seed, source);
     }

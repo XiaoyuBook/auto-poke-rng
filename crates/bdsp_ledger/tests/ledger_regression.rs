@@ -966,3 +966,84 @@ fn bench_find_id_first_lookup_200k() {
         old_us[2], old_us[4], new_us[2], new_us[4]
     );
 }
+
+/// 一条已结束的火红叶绿轮次。
+fn frlg_round(run: &str, round: u32) -> RoundSummary {
+    RoundSummary {
+        key: RoundKey::new(run, round),
+        started_at: 10,
+        ended_at: Some(20),
+        kind: TaskKind::Frlg,
+        outcome: RoundOutcome::Stopped,
+        seed0: None,
+        seed1: None,
+        locked_adv: None,
+        frozen: frozen(),
+        candidate_count: 0,
+        snapshot_id: None,
+        warnings: Vec::new(),
+        actual_delay: None,
+        research_count: 0,
+        frlg: None,
+    }
+}
+
+// Issue #108：火叶每轮结束时补写一条，珍钻任务的活跃轮、终态和最近运行编号都不受影响，轮号规则与开轮相同。
+#[test]
+fn a_finished_round_is_recorded_beside_the_active_run() {
+    let ledger = RunLedger::new();
+    let events = ledger.subscribe_terminal();
+    let hunt = RoundKey::new("hunt", 1);
+    ledger
+        .start_round(hunt.clone(), TaskKind::Hunt, Phase::Search, 1, frozen())
+        .unwrap();
+    ledger.record_round(frlg_round("fire", 1)).unwrap();
+    ledger.record_round(frlg_round("fire", 3)).unwrap();
+    let before = ledger.snapshot();
+    assert_eq!(before.active().unwrap().summary.key, hunt);
+    assert!(before.last_terminal().is_none() && events.try_recv().is_err());
+    assert_eq!(before.history(Some("fire")).count(), 2);
+
+    let refused = |summary| {
+        (
+            ledger.record_round(summary).unwrap_err(),
+            ledger.snapshot().epoch(),
+        )
+    };
+    let still = before.epoch();
+    let order = LedgerError::InvalidRoundSequence;
+    assert_eq!(refused(frlg_round("fire", 3)), (order, still));
+    assert_eq!(refused(frlg_round("fire", 2)), (order, still));
+    assert_eq!(refused(frlg_round("hunt", 2)), (order, still));
+    let open = |edit: fn(&mut RoundSummary)| {
+        let mut summary = frlg_round("fire", 4);
+        edit(&mut summary);
+        summary
+    };
+    let running = LedgerError::RunningOutcome;
+    assert_eq!(refused(open(|s| s.ended_at = None)), (running, still));
+    assert_eq!(
+        refused(open(|s| s.outcome = RoundOutcome::Running)),
+        (running, still)
+    );
+
+    // 清理事件按最近启动的珍钻任务写水位，补写的火叶记录不能冒充它。
+    let (removed, latest) = ledger.clear_history_with_run(None);
+    assert_eq!((removed.len(), latest.as_deref()), (2, Some("hunt")));
+    assert_eq!(refused(frlg_round("fire", 3)).0, order);
+}
+
+// 没有 `frlg` 字段的旧记录照常读取，缺省为空，写回时也不多出字段。
+#[test]
+fn a_record_without_the_frlg_field_still_reads_back_unchanged() {
+    let old = r#"{"runId":"7","round":2,"startedAt":1,"endedAt":2,"kind":"starter","outcome":"notShiny","seed0":"0000000000000001","seed1":"0000000000000002","lockedAdv":300,"frozen":{"delay":74,"strategy":"mode","species":387,"scriptWaitFrames":36,"shinyThresholdSec":5.0},"candidateCount":12,"warnings":["提醒"],"actualDelay":73,"researchCount":1}"#;
+    let summary: RoundSummary = serde_json::from_str(old).unwrap();
+    assert_eq!((summary.kind, &summary.frlg), (TaskKind::Starter, &None));
+    assert_eq!(serde_json::to_string(&summary).unwrap(), old);
+
+    // 火叶记录没有 `unverified` 时读作已验证，写回同样不多出这一项。
+    let old = r#"{"game":"fr_nx2","category":"Grass","targetSeed":"B744","targetAdvances":11985,"retries":0,"detail":"普通个体"}"#;
+    let round: FrlgRound = serde_json::from_str(old).unwrap();
+    assert!(!round.unverified);
+    assert_eq!(serde_json::to_string(&round).unwrap(), old);
+}

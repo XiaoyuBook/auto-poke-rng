@@ -89,7 +89,7 @@ const STATIC_HEADERS: [&str; 23] = [
     "SID",
     "Query PID",
 ];
-const RECORD_HEADERS: [&str; 55] = [
+const RECORD_HEADERS: [&str; 56] = [
     "runId",
     "round",
     "kind",
@@ -145,6 +145,7 @@ const RECORD_HEADERS: [&str; 55] = [
     "shinyGuardTriggered",
     "controllerNeutral",
     "candidateRefs",
+    "frlg",
 ];
 
 impl CoreGateway {
@@ -618,6 +619,11 @@ fn record_fields(
     let mut summary = round_summary_wire(&round.summary);
     for field in ["target", "delay", "strategy"] {
         summary[field] = summary["frozen"][field].clone();
+    }
+    // 火叶没有 Delay，`frozen` 里只有物种有意义。留空，免得被当成 0 帧、固定策略。
+    if round.summary.frlg.is_some() {
+        summary["delay"] = Value::Null;
+        summary["strategy"] = Value::Null;
     }
     if let Some(meta) = meta {
         for (target, field) in [

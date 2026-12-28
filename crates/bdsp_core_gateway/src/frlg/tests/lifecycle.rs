@@ -456,6 +456,11 @@ fn a_shiny_stays_the_ending_whatever_happens_during_the_capture() {
         let keys = fs::read(stage.rig.dir.join("keys-0.json")).unwrap();
         let keys: Value = serde_json::from_slice(&keys).unwrap();
         assert_eq!(keys["ended"], event.detail, "{what}");
+        // Issue #108：轮次记录同样写遇闪，说明与通知同一句，含追加的原因。
+        let rows = gateway.request("records.rounds", json!({})).unwrap();
+        assert_eq!(rows.as_array().unwrap().len(), 1, "{what}: {rows}");
+        assert_eq!(rows[0]["outcome"], "shiny", "{what}");
+        assert_eq!(rows[0]["frlg"]["detail"], event.detail, "{what}");
         assert_eq!(stage.rig.presses(), 1, "{what}");
         assert_eq!(
             stage.keys(),

@@ -27,6 +27,11 @@ try {
     const snapshotId = 'test-run:3:1';
     const rounds = [round('test-run', 1, 2), round('test-run', 2, 1),
       { ...round('test-run', 3, 0), snapshotId, candidateCount: 101 }];
+    // Issue #108：火叶一轮与珍钻记录同列，没有候选快照。
+    const fire = { ...round('fire-run', 1, -5), kind: 'frlg', outcome: 'notShiny', endedAt: ts, seed0: undefined, seed1: undefined, candidateCount: 1,
+      frozen: { species: 32, delay: 0 }, frlg: { game: 'lg_nx2', unverified: true, category: 'Grass', location: 'Safari Zone Center', targetSeed: 'B744', targetAdvances: 11985,
+        retries: 3, retryReason: '第 1 轮作废，对方逃跑', detail: '普通个体，已重开下一轮', seed: 'B745', advances: 11990, sound: 'notHeard', lag: 'unused',
+        resultFile: 'native-runs/1766898765432/rounds/6/result.json' } };
     const row = (adv, extra = {}) => ({ id: `1:${adv}`, adv, pid: (adv + 0x10000).toString(16).padStart(8, '0').toUpperCase(), ec: '683312A1',
       shiny: 'none', species: 387, nature: '固执', characteristic: '有一点点爱慕虚荣', ivs: [31, 10, 31, 14, 30, 20], ability: 0,
       gender: 'female', height: 64, weight: 64, matchedGroups: [0, 2], ...extra });
@@ -49,6 +54,12 @@ try {
     )).slice(-limit);
     window.recordsLogsFixture = {
       calls: app.calls,
+      // 与桌面一样：记录写好之后才通知，页面据此重读。
+      // 给出轮次时记作此刻开始的最新一轮。
+      addFire(round) {
+        rounds.push(round ? { ...fire, round, startedAt: Date.now() + round, endedAt: Date.now() + 1000 } : fire);
+        for (const listener of app.listeners) listener({ type: 'records.added', runId: 'fire-run', round: round ?? 1 });
+      },
       pushLog() {
         const entry = { id: 10001, ts: Date.now(), source: 'hunt', level: 'warn', runId: 'test-run', round: 1, text: 'after clear' };
         logs.shift();
@@ -69,6 +80,7 @@ try {
           case 'scripts.list':
           case 'static.presets': return [];
           case 'records.rounds': return rounds;
+          case 'frlg.options': return { games: [], locationZh: { 'Safari Zone Center': '狩猎地带中央' } };
           case 'records.snapshots': return payload.round === 3
             ? [{ snapshotId, rawCount: 100, reachableCount: 100, kind: 'initial', lockedRowId: '3:20', lockedAdv: 20 }] : [];
           case 'records.reverseEvidence': return payload.snapshotId === snapshotId
@@ -176,6 +188,45 @@ try {
   assert.match(await candidate('2:18').innerText(), /反查唯一匹配/);
   await show('sum');
   assert.match(await page.getByTestId('record-report').innerText(), /已保存至 D:\\test\\evidence\.png/);
+
+  // Issue #108：打开着记录页时火叶写好一轮，列表补上它，正在看的一轮不变。
+  const rounds = page.getByTestId('round-list'), games = page.getByLabel('游戏筛选');
+  assert.equal(await games.count(), 0);
+  await page.evaluate(() => window.recordsLogsFixture.addFire());
+  await games.waitFor();
+  assert.equal(await rounds.getByRole('button').count(), 4);
+  assert.match(await rounds.getByRole('button', { pressed: true }).getAttribute('aria-label'), /^第 2 轮/);
+  await games.getByText('火叶', { exact: true }).click();
+  assert.equal(await rounds.getByRole('button').count(), 1);
+  assert.match(await rounds.innerText(), /叶绿\s*未经实机验证[\s\S]*重开 3 次/);
+  await rounds.getByRole('button').click();
+  const fire = page.getByTestId('record-frlg');
+  await fire.getByText('狩猎地带中央草丛').waitFor();
+  assert.match(await fire.innerText(), /普通个体，已重开下一轮[\s\S]*未听到闪光音效[\s\S]*声音已有结论，未采用[\s\S]*3 次，最近一次：第 1 轮作废，对方逃跑/);
+  // 火叶没有候选快照，不提供候选视图；窗口最窄时各项也不超出页面。
+  assert.equal(await page.locator('[data-view=cands]').count(), 0);
+  assert.deepEqual(await page.getByTestId('records').evaluate((desk) => [...desk.querySelectorAll('.rec-nums > div, .rec-report dd')]
+    .filter((item) => item.getBoundingClientRect().right > desk.getBoundingClientRect().right + 1).map((item) => item.textContent)), []);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await games.getByText('珍钻', { exact: true }).click();
+  assert.equal(await rounds.getByRole('button').count(), 3);
+  await rounds.getByRole('button', { name: /^第 2 轮/ }).click();
+
+  // 没有点选过时跟到最新一轮，点选过的不动。重新进入页面即清掉点选。
+  const heading = page.getByTestId('record-round');
+  await page.locator('[data-nav=static]').click();
+  await page.locator('[data-nav=records]').click();
+  await rounds.getByRole('button', { pressed: true }).waitFor();
+  const before = await rounds.getByRole('button', { pressed: true }).getAttribute('aria-label');
+  await page.evaluate(() => window.recordsLogsFixture.addFire(7));
+  await rounds.getByRole('button', { name: /^第 7 轮/, pressed: true }).waitFor();
+  assert.doesNotMatch(before, /^第 7 轮/);
+  assert.match(await heading.innerText(), /第 7 轮/);
+  await rounds.getByRole('button', { name: /^第 2 轮/ }).click();
+  await page.evaluate(() => window.recordsLogsFixture.addFire(8));
+  await rounds.getByRole('button', { name: /^第 8 轮/ }).waitFor();
+  assert.match(await rounds.getByRole('button', { pressed: true }).getAttribute('aria-label'), /^第 2 轮/);
+  assert.match(await heading.innerText(), /第 2 轮/);
 
   await page.getByTestId('record-log').click();
   const list = page.getByTestId('log-modal-list');

@@ -100,7 +100,7 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 
 **2026-12-09 代码审查，提交 `d4b8ab2`。** 用户确认 `SPEC-LOCK` 要求自动定点、御三家托管、自动 TID 从任务获准启动到停机收尾完成，全程锁住玩家的虚拟手柄。准备、搜索、倒计时等暂时不向伊机控发键的阶段也在锁定范围内。当前状态为待修复、待实机复测。
 
-**最小反例。** 连接伊机控，保持虚拟手柄关闭，启动自动定点。进入撞闪倒计时后，从主窗「伊机控 → 打开虚拟手柄」，轻按默认键盘 `L`（Switch 的 A 键）。开窗入口只检查设备已连接，宿主启用键盘时只检查连接及当前动作租约。倒计时没有动作持有租约时，这条路径允许手动 A 送往串口。[主窗入口](../frontend/src/ui/Shell.tsx#L475)、[`openVirtualPad`](../frontend/src/store.ts#L580)、[`set_keyboard`](../tauri-shell/src/host/host_commands.rs#L799)、[键盘租约检查](../tauri-shell/src/host/keyboard_hook.rs)、[手动通道](../crates/controller_port/src/controller.rs#L482)
+**最小反例。** 连接伊机控，保持虚拟手柄关闭，启动自动定点。进入撞闪倒计时后，从主窗「伊机控 → 打开虚拟手柄」，轻按默认键盘 `L`（Switch 的 A 键）。开窗入口只检查设备已连接，宿主启用键盘时只检查连接及当前动作租约。倒计时没有动作持有租约时，这条路径允许手动 A 送往串口。[主窗入口](../frontend/src/ui/Shell.tsx#L475)、[`openVirtualPad`](../frontend/src/store.ts#L583)、[`set_keyboard`](../tauri-shell/src/host/host_commands.rs#L799)、[键盘租约检查](../tauri-shell/src/host/keyboard_hook.rs)、[手动通道](../crates/controller_port/src/controller.rs#L482)
 
 **修复验收。** 保留上述反例，模拟串口应收到 **0 次手动 A**。三类自动任务都应覆盖启动前浮窗已启用、运行中打开或重新启用浮窗的情况。从任务启动到正常结束、取消或故障的收尾完成，手动输入始终无效，自动流程自身的保活及停机保护仍可发键。收尾完成后，玩家主动启用虚拟手柄，再轻按一次 `L` 应发出一次 A。
 
@@ -211,9 +211,9 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 
 **2026-12-10 玩家反馈。** 运行自动定点（如红圣菇艾姆利多）产生搜索快照后，无论任务仍在运行还是已停止，点击侧栏「轮次记录」整个窗口立即黑屏（仅剩深色背景，界面全部消失）。
 
-**根因与最小反例。** 网关推送与缓存 `WorkflowEvent::SearchSnapshotPublished` 时（[`on_event`](../crates/bdsp_core_gateway/src/automation.rs#L1451)）仅写入顶层 `seed0` / `seed1`，未写入 `SearchSnapshot` 契约要求的嵌套 `seed: { seed0, seed1 }` 对象；「轮次记录」页（[Records.tsx](../frontend/src/pages/Records.tsx#L432)）渲染快照时直接访问 `snapshot.seed.seed0`，抛出未捕获 `TypeError: Cannot read properties of undefined (reading 'seed0')` 导致整棵 React 树卸载。
+**根因与最小反例。** 网关推送与缓存 `WorkflowEvent::SearchSnapshotPublished` 时（[`on_event`](../crates/bdsp_core_gateway/src/automation.rs#L1451)）仅写入顶层 `seed0` / `seed1`，未写入 `SearchSnapshot` 契约要求的嵌套 `seed: { seed0, seed1 }` 对象；「轮次记录」页（[Records.tsx](../frontend/src/pages/Records.tsx#L487)）渲染快照时直接访问 `snapshot.seed.seed0`，抛出未捕获 `TypeError: Cannot read properties of undefined (reading 'seed0')` 导致整棵 React 树卸载。
 
-**2026-12-10 代码修复与离线回归（待实机复测）。** 网关发布并缓存搜索快照时补齐规范化大写的 `seed: { seed0, seed1 }` 与 `searchId`（同时保留顶层 `seed0`/`seed1` 兼容既有消费者），前端「轮次记录」同步兼容嵌套 `seed` 与顶层/缺省回退；修复前属性测试在后端快照断言与前端 `Records.tsx:350` 均精确复现崩溃，修复后离线回归全部通过（[`search_snapshot_wire_and_records_snapshots_always_include_seed_object`](../crates/bdsp_core_gateway/src/automation.rs#L2141)、[`轮次记录在 $outcome / 快照形态 $shape 下安全渲染不崩溃`](../frontend/src/pages/wave3-tools.test.ts#L1694)），**待实机复测**。
+**2026-12-10 代码修复与离线回归（待实机复测）。** 网关发布并缓存搜索快照时补齐规范化大写的 `seed: { seed0, seed1 }` 与 `searchId`（同时保留顶层 `seed0`/`seed1` 兼容既有消费者），前端「轮次记录」同步兼容嵌套 `seed` 与顶层/缺省回退；修复前属性测试在后端快照断言与前端 `Records.tsx:350` 均精确复现崩溃，修复后离线回归全部通过（[`search_snapshot_wire_and_records_snapshots_always_include_seed_object`](../crates/bdsp_core_gateway/src/automation.rs#L2141)、[`轮次记录在 $outcome / 快照形态 $shape 下安全渲染不崩溃`](../frontend/src/pages/wave3-tools.test.ts#L1750)），**待实机复测**。
 
 ## 2026-12-13 第三轮候选复测安排
 
@@ -451,6 +451,14 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 | G4b | 队伍已满时跑一次，末位放等级不同的宝可梦 | 确实停机，不反查、不重开。记下停在哪里：宝可梦会送进电脑，可能多一句提示，此时按 X 打不开菜单，会报菜单超时 |
 | G5 | 领到闪光（遇到再记） | 停在能力页，之后手柄没有任何动作。开了录像时日志提示没有自动录像 |
 | G6 | 目标超过 14400 帧跑单轮 | 站在领取位置能打开并退出 TEACHY TV，其余同上 |
+
+**轮次记录（#108）**：离线回归已通过，尚未实机。随任意一次火叶连续运行一起核对。
+
+| 顺序 | 操作 | 预期 |
+| --- | --- | --- |
+| R1 | 连续跑 3 轮后点「停止」，运行中一直开着「轮次记录」 | 每轮重开后列表多出一条，最后一轮写「用户停止」。Seed、帧数、声音与时差的结果和日志一致 |
+| R2 | 同一次会话里再跑一次珍钻任务 | 两种记录同列，可按游戏筛选，各自内容正常 |
+| R3 | 狩猎地带或钓鱼出现作废重开（遇到再记） | 只有一条，重开次数与日志里「作废」的条数相同 |
 
 **遇到再记**：不专门去凑，碰到时记录。
 

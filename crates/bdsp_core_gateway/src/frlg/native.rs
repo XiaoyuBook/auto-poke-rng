@@ -6,6 +6,7 @@ use super::{
     CoreGateway, FrlgRunHooks, GatewayError, PreparedPlan, RunGate, VideoWatch, clock, frame_image,
     images::Images,
     init,
+    rounds::Rounds,
     sound::Sound,
     startup::{Signal, StartupObserver},
 };
@@ -157,6 +158,11 @@ impl Prepared {
 }
 
 impl Calibration {
+    /// 本次运行的轮次记录，编号取自 `run_id`。
+    pub(super) fn rounds(&self, gateway: &CoreGateway, run_id: &str) -> Rounds {
+        Rounds::new(run_id, &self.job.plan, gateway.frlg_dir())
+    }
+
     /// 跑的是未经实机验证的路线，取自路线表。
     pub(super) fn unverified(&self) -> bool {
         self.job.plan.route().unverified
@@ -588,6 +594,7 @@ impl Port for Device<'_> {
     fn enter_round(&mut self, round: u64) -> Result<(), String> {
         self.round = round;
         self.gate.outcome.settled.set(false);
+        self.gate.enter_record(round);
         // SPEC-FRLG：每轮的按键单独存盘。此时还没有发出下一轮的 HOME，写盘不占用定 Seed 的时间。
         self.gate.next_round(self.gateway, round, self.output_dir());
         if self.job.job.mode == Mode::Continuous && round > 1 {
@@ -606,6 +613,7 @@ impl Port for Device<'_> {
         if let Some(trace) = &self.gate.trace {
             trace.round(result);
         }
+        self.gate.record_result(result);
         self.gate.outcome.settled.set(true);
         let file = if self.verifying() {
             "verification.json"
@@ -615,13 +623,15 @@ impl Port for Device<'_> {
         #[cfg(test)]
         super::sim::note(|| format!("结果 {file} {result}"));
         let bytes = serde_json::to_vec_pretty(result).map_err(|e| e.to_string())?;
-        ecs_assets::atomic_write_bytes(self.output_dir().join(file), &bytes)
-            .map_err(|e| e.to_string())?;
+        let path = self.output_dir().join(file);
+        ecs_assets::atomic_write_bytes(&path, &bytes).map_err(|e| e.to_string())?;
+        self.gate.record_file(&path);
         Ok(file)
     }
 
     fn log(&mut self, event: Event<'_>) {
         let ms = self.gateway.clock.now_ms();
+        self.gate.note_round(self.gateway, event);
         match event {
             Event::State(text) | Event::Shiny(text) => {
                 if matches!(event, Event::Shiny(_)) {
@@ -667,6 +677,8 @@ impl Port for Device<'_> {
                     trace.event(json!({"ms":ms,"round":self.round,"search":read}));
                 }
             }
+            // 只供轮次记录，上面已经转交。
+            Event::Lag(_) | Event::Heard => {}
         }
     }
 }
@@ -1059,10 +1071,28 @@ fn play_heard(
     interrupt: Interrupt,
     sound: Option<Sound>,
 ) -> super::sim::game::World {
-    use super::sim::{self, game};
+    play_on(&offline(dir), dir, case, plan, interrupt, sound)
+}
+
+/// 用虚拟时钟的网关，供 [`play_on`] 使用。
+#[cfg(test)]
+pub(super) fn offline(dir: &Path) -> CoreGateway {
     let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
-    options.clock = Some(Arc::new(sim::SimClock));
-    let gateway = CoreGateway::new(options).unwrap();
+    options.clock = Some(Arc::new(super::sim::SimClock));
+    CoreGateway::new(options).unwrap()
+}
+
+/// 同 play_heard，网关由调用方给出，结束后可以查询轮次记录。运行编号固定为 `1`。
+#[cfg(test)]
+pub(super) fn play_on(
+    gateway: &CoreGateway,
+    dir: &Path,
+    case: super::sim::game::Case,
+    plan: Plan,
+    interrupt: Interrupt,
+    sound: Option<Sound>,
+) -> super::sim::game::World {
+    use super::sim::{self, game};
     let job = Calibration {
         reader: Reader::default(),
         dir: dir.to_owned(),
@@ -1110,6 +1140,7 @@ fn play_heard(
     };
     let mut gate = RunGate::new(&token, &guard);
     gate.sound = sound;
+    gate.rounds = Some(job.rounds(gateway, "1"));
     let route = job.job.plan.route();
     gate.trace = Some(super::diagnostics::Trace::new(
         dir.to_owned(),
@@ -1117,7 +1148,7 @@ fn play_heard(
     ));
     let mut sink = sim::Pad { failing: 0, gone };
     let mut pad = super::diagnostics::TracedPad {
-        gateway: &gateway,
+        gateway,
         sink: &mut sink,
         trace: gate.trace.as_ref().unwrap(),
     };
@@ -1125,14 +1156,14 @@ fn play_heard(
     if let Interrupt::Stop(at) = interrupt {
         world.stop_at = Some(at);
     }
-    sim::start(&gateway, &token, world);
+    sim::start(gateway, &token, world);
     if matches!(interrupt, Interrupt::LeavePage) {
         sim::leave_page_after_result();
     }
     let mut init = init::unknown_screen_fixture(dir);
     init.look = route.look();
     let result = job.run_rounds(
-        &gateway,
+        gateway,
         gateway.frames.generation(),
         &gate,
         &VideoWatch::default(),
@@ -1141,8 +1172,8 @@ fn play_heard(
     );
     let failure = result.as_ref().err().filter(|e| e.code != "SCRIPT_STOPPED");
     let failure = failure.map(|e| e.message.as_str());
-    gate.close_round(&gateway, failure, result.is_ok(), Ok(()));
-    gate.archive_failure(&gateway, failure.unwrap_or_default());
+    gate.close_round(gateway, failure, result.is_ok(), Ok(()));
+    gate.archive_failure(gateway, failure.unwrap_or_default());
     let mut world = sim::finish();
     world.note(match result {
         Ok(()) => "正常结束".into(),

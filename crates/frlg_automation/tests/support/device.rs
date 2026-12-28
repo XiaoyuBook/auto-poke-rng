@@ -4,7 +4,7 @@ use crate::game::{Case, Scene, Sound, UNREADABLE, World, learned};
 use frlg_automation::{
     console::{Console, system_label},
     flow::{
-        Battle, Event, Flow, Frame, Header, Job, Key, LABELS, Listening, Mode, Port, ROUTES,
+        Battle, Event, Flow, Frame, Header, Job, Key, LABELS, Lag, Listening, Mode, Port, ROUTES,
         Startup, outside,
     },
     grass::Plan,
@@ -65,6 +65,10 @@ pub const DIM: Flaw = Flaw::Low {
 
 pub struct Virtual {
     pub world: World,
+    /// 流程依次报告的时差结论，`None` 是一场战斗开始。
+    pub lags: Vec<Option<Lag>>,
+    /// 流程每次报告听到闪光音效时，已经有多少条经过。
+    pub heard_at: Vec<usize>,
     /// 方案的版本，取种族值用。
     pub game: &'static str,
     pub mode: Mode,
@@ -180,6 +184,8 @@ impl Virtual {
             unread: false,
             slow_walk: 0,
             mute: &[],
+            lags: Vec::new(),
+            heard_at: Vec::new(),
             wrong_exit: false,
             stop_in_search: None,
             fail_write: None,
@@ -746,6 +752,9 @@ impl Port for Virtual {
             Event::Warning(text) => self.world.note(format!("警告 {text}")),
             Event::Search(_) => self.checks_left.set(self.stop_in_search),
             Event::Sound(result) => self.world.note(format!("日志 {}", result.describe())),
+            Event::Lag(lag) => self.lags.push(lag),
+            // 记下排在哪一条经过之后，用来核对它先于遇闪的结论。
+            Event::Heard => self.heard_at.push(self.world.trace.len()),
             Event::Seen { .. } | Event::Timing(_) => {}
         }
     }

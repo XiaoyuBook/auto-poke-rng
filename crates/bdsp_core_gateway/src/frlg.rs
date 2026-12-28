@@ -9,6 +9,7 @@ mod images;
 mod init;
 mod level;
 mod native;
+mod rounds;
 mod run;
 #[cfg(test)]
 mod sim;
@@ -241,6 +242,8 @@ pub(crate) struct RunGate<'a> {
     outcome: Outcome,
     /// 选定的声音来源，没有选时只用画面判闪。
     sound: Option<sound::Sound>,
+    /// 写进轮次记录的内容。没有时不写。
+    rounds: Option<rounds::Rounds>,
 }
 
 /// 流程写下的最近一句状态，正常结束时说明停在哪里（出闪、已对齐或无需调整）。
@@ -293,6 +296,7 @@ impl<'a> RunGate<'a> {
             trace: None,
             outcome: Outcome::default(),
             sound: None,
+            rounds: None,
         }
     }
 
@@ -1289,6 +1293,7 @@ mod tests {
 
     use super::*;
     mod lifecycle;
+    mod records;
     mod replay;
     use crate::GatewayOptions;
     use std::time::Duration;
