@@ -32,7 +32,7 @@ git submodule update --init third_party/Project_Xs_CHN
 
 版本号取自 `tauri.conf.json` 的 `version`。`tauri-shell/Cargo.toml`、`crates/Cargo.toml`（网关上报、窗口左侧显示的版本）和 `frontend/package.json` 及各自的锁文件须与它相同，由[前端用例](../frontend/src/lib/app-version.test.ts)检查。Tauri 版从 `0.0.1` 起计，不使用 PySide6 版占用的 `1.0.0`～`3.4.5`（含两端），离开 `0.x` 时从 `4.0.0` 起，否则[检查更新](#前端与服务接线)会把新版当成 PySide6 旧版而不提示。
 
-发行页还留着 PySide6 版的 `v0.0.1`～`v0.0.4` 标签和发行版。它们与 Tauri 版的 `0.0.x` 同号：工作流遇到同名的 `v0.0.1` 会失败，检查更新只看版本号，也会把 `v0.0.4` 当成 `0.0.1` 的新版。使用这几个号之前要先处理旧标签和旧发行版。
+发行页的 `0.0.x` 号段是空的，PySide6 版的发行版从 `v1.0.0` 起。
 
 标签必须是 `v<version>`，带后缀（如 `v<version>-rc.1`）时草稿标为预发布。两种触发方式：
 
