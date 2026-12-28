@@ -18,6 +18,8 @@ mod leaf_green;
 mod roaming;
 #[path = "flow/rods.rs"]
 mod rods;
+#[path = "flow/safari.rs"]
+mod safari;
 #[path = "flow/sound.rs"]
 mod sound;
 #[path = "flow/starter.rs"]
@@ -677,8 +679,14 @@ fn only_routes_in_the_table_get_a_plan() {
                         && method != "Static 1"
                         && category != "Starter";
                     // #104：普通草丛、冲浪和三种钓竿的全部地点都能运行，四个版本相同。
+                    // 狩猎地带没有冲浪，北区和西区的草丛要上水，另写原因。
+                    let safari = plan.location.starts_with("Safari Zone");
+                    let surfs = grass
+                        && ["Safari Zone North", "Safari Zone West"]
+                            .contains(&plan.location.as_str());
                     let expected = listed
-                        && !plan.location.starts_with("Safari Zone")
+                        && !(safari && category == "Surfing")
+                        && !surfs
                         // 未知图腾石室只有草丛，遗迹外的水面照常能冲浪和钓鱼。
                         && !(grass && plan.location.contains("Tanoby Ruins"));
                     let mut options = RunOptions::default();
@@ -690,6 +698,8 @@ fn only_routes_in_the_table_get_a_plan() {
                             // 前端按这段开头换成自己的用语。
                             let start = if expected {
                                 grass::GIFT_SAVE
+                            } else if listed && surfs {
+                                safari::UNSAFE_SURF
                             } else {
                                 "原生校准的路线表里没有这个目标"
                             };
@@ -702,8 +712,12 @@ fn only_routes_in_the_table_get_a_plan() {
             }
         }
     }
-    // 四个版本，两种野生方法，草丛和冲浪另含重复列出的华蓝洞窟 1F。
-    assert_eq!(accepted, 4 * 2 * (76 + 46 + 3 * 46));
+    // 四个版本，两种野生方法。每类另含重复列出的华蓝洞窟 1F，除冲浪外还有重复的狩猎地带中央区。
+    assert_eq!(accepted, 4 * 2 * (76 + 3 + 46 + 3 * (46 + 5)));
+}
+
+fn location_of(route: &Route) -> &'static str {
+    route.target.place().1.unwrap_or_default()
 }
 
 // 路线表自检：目标不重复，遭遇表存在，登记电视的路线要提醒玩家放好电视。
@@ -731,7 +745,7 @@ fn the_route_table_is_consistent() {
         } = route.target
         {
             assert!(frlg_rng::data::encounter(location, category, route.game).is_some());
-            // 附录 A.5：草丛和冲浪的补偿为负，三种钓竿为正。
+            // 附录 A.5、A.6：草丛和冲浪的补偿为负，三种钓竿为正。
             assert_eq!(route.offset < 0, !category.ends_with("Rod"));
             assert_ne!(route.offset, 0);
         }
@@ -739,6 +753,7 @@ fn the_route_table_is_consistent() {
             assert_ne!(key(route), key(other));
         }
         // 登记在 Y 的电视和留给钓竿的 Y 只能二选一，准备项要与走法一致。
+        let safari = location_of(route).starts_with("Safari Zone");
         let (on_y, bag) = match route.tv {
             Tv::Registered { offset } => {
                 assert!(offset < 0);
@@ -753,11 +768,19 @@ fn the_route_table_is_consistent() {
                 assert_eq!(route.target.place().0, "Starter");
                 (false, false)
             }
+            Tv::Baseline { baseline } => {
+                assert!(baseline < 0 && safari);
+                (false, true)
+            }
         };
         assert_eq!(route.needs.contains(&Need::TeachyTvOnY), on_y);
         assert_eq!(route.needs.contains(&Need::TeachyTvInBag), bag);
         let rod = |need: &Need| matches!(need, Need::RodOnY(_));
-        assert_eq!(route.needs.iter().any(rod), bag);
+        // 狩猎地带草丛的 Y 空着，电视照样从背包打开，见附录 A.1。
+        assert_eq!(
+            route.needs.iter().any(rod),
+            bag && route.target.place().0 != "Grass"
+        );
         assert_eq!(route.needs.contains(&Need::RareCandyFirst), on_y || bag);
         for need in route.needs {
             assert!(!need.describe().is_empty());
@@ -806,21 +829,36 @@ fn is_verified(route: &Route) -> bool {
     known && route.game == "fr_nx2"
 }
 
-// #104 验收：每一行的分类。能运行的不是已验证的就带未验证标记；不能运行的只有认不出普通和闪光的
-// 两个目标，原因写明缺哪张图、在哪个画面截。
+// #104 验收：每一行的分类。能运行的不是已验证的就带未验证标记；不能运行的只有两种：
+// 认不出普通和闪光的两个目标，原因写明缺哪张图、在哪个画面截；
+// 狩猎地带北区和西区的草丛，上水时可能在判闪之前误投一球，原因写明先量什么。
 #[test]
 fn every_row_is_verified_unverified_or_lacks_a_named_picture() {
     let mut counts = std::collections::BTreeMap::new();
     for route in ROUTES {
         let context = format!("{} {:?}", route.game, route.target.place());
         assert_eq!(route.unverified, !is_verified(route), "{context}");
+        let surfs = [
+            ("Grass", Some("Safari Zone North")),
+            ("Grass", Some("Safari Zone West")),
+        ]
+        .contains(&route.target.place());
+        assert_eq!(
+            route.blocked == Some(safari::UNSAFE_SURF),
+            surfs,
+            "{context}"
+        );
         let species = route.target.species(route.game);
         let missing = match species[..] {
             [250] => Some("字符 '-' 的内置识图标签和精灵图"),
             [386] if route.game.starts_with("lg") => Some("防御形态的普通和闪光精灵图"),
             _ => None,
         };
-        assert_eq!(route.blocked.is_some(), missing.is_some(), "{context}");
+        assert_eq!(
+            route.blocked.is_some(),
+            missing.is_some() || surfs,
+            "{context}"
+        );
         if let Some((reason, picture)) = route.blocked.zip(missing) {
             assert!(reason.contains(picture), "{reason}");
             assert!(reason.contains("战斗画面截取"), "{reason}");
@@ -838,10 +876,10 @@ fn every_row_is_verified_unverified_or_lacks_a_named_picture() {
         }] += 1;
     }
     let expected = [
-        ("fr_nx", [0, 284, 1]),
-        ("fr_nx2", [21, 263, 1]),
-        ("lg_nx", [0, 283, 2]),
-        ("lg_nx2", [0, 283, 2]),
+        ("fr_nx", [0, 298, 3]),
+        ("fr_nx2", [21, 277, 3]),
+        ("lg_nx", [0, 297, 4]),
+        ("lg_nx2", [0, 297, 4]),
     ];
     assert_eq!(counts.into_iter().collect::<Vec<_>>(), expected);
 }

@@ -9,6 +9,9 @@ use frlg_automation::map_reference::{
     GRID_CELLS, GRID_COLS, GRID_ROWS, LearnOutcome, LumaGrid, MenuCheck, StabilityTracker,
 };
 
+#[path = "safari.rs"]
+mod safari;
+pub use safari::{Outing, Safari};
 #[path = "trip.rs"]
 mod trip;
 pub use trip::{Beast, Egg, Trip};
@@ -44,6 +47,8 @@ pub enum Scene {
     /// 出场被闪光动画推迟，先看到时差标志。
     LateReady,
     Fainted,
+    /// 球用完的广播，抓捕菜单不再出现。
+    OutOfBalls,
     Bag,
     Caught,
     Broke,
@@ -308,6 +313,10 @@ pub struct Setup {
     pub swallowed: Vec<usize>,
     /// 面前站着的固定目标。没有则只能用甜甜香气遇敌。
     pub stationary: Option<Stationary>,
+    /// 战斗文字比平常晚出现多少毫秒。
+    pub late_ms: u64,
+    /// 从狩猎地带入口出发，要走到触发点。
+    pub safari: Option<Safari>,
     /// 触发之后要走路的目标。
     pub trip: Option<Trip>,
 }
@@ -350,6 +359,11 @@ pub struct Game {
     casts: usize,
     /// 与固定目标或领取对象的对话进行到第几键。固定目标抓获后重新计数。
     talked: usize,
+    outing: Outing,
+    /// 狩猎地带里做过的动作，重开后不清空。
+    log: String,
+    /// 入园的次数。
+    trips: usize,
     trip: trip::Progress,
 }
 
@@ -372,6 +386,9 @@ impl Game {
             walked: None,
             casts: 0,
             talked: 0,
+            outing: Outing::default(),
+            log: String::new(),
+            trips: 0,
             trip: Default::default(),
         }
     }
@@ -483,7 +500,9 @@ impl Game {
 
     /// 该画面的亮度网格，`at` 为采集毫秒。菜单、对话框和泛红都叠在当前地图上。
     pub fn luma(&self, shown: Scene, at: u64) -> LumaGrid {
-        let place = if self.walked.is_some() {
+        let place = if let Some(place) = self.safari_place() {
+            place
+        } else if self.walked.is_some() {
             self.setup.spot
         } else {
             self.setup.place
@@ -525,7 +544,11 @@ impl Game {
             "HOME_BUFFER正确退出_NS2" => shown == Scene::HomeBuffer,
             "抓捕就绪" => matches!(shown, Scene::Ready | Scene::ReadyWithoutHp),
             "我方HP" => matches!(shown, Scene::Ready | Scene::HpWithoutMenu),
-            "时差检测" => shown == Scene::LateReady,
+            // 标签是 appeared!，遇到野生的那句话还在时就能看到。
+            "时差检测" => {
+                shown == Scene::LateReady
+                    || self.setup.safari.is_some() && matches!(shown, Scene::Battle { .. })
+            }
             "某一方死了" => shown == Scene::Fainted,
             "抓获成功" => shown == Scene::Caught,
             "晃2下" => shown == Scene::Broke,
@@ -562,6 +585,7 @@ impl Game {
             species: mon.species,
             shiny: mon.ending == Ending::SpriteShiny,
         };
+        let named_ms = named_ms + self.setup.late_ms;
         self.turn(now, &[(200, Scene::Black), (named_ms, battle)]);
     }
 
@@ -698,7 +722,7 @@ impl Game {
         if self.timeline.last().unwrap().0 > now {
             return;
         }
-        if self.trip_key(now, key) {
+        if self.trip_key(now, key) || self.safari_key(now, key) {
             return;
         }
         if self.talk(now, key) || self.stationary_key(now, key) {
@@ -721,6 +745,7 @@ impl Game {
                 self.pocket = self.setup.pocket;
                 self.walked = None;
                 self.talked = 0;
+                self.outing = Outing::default();
                 self.trip = Default::default();
                 self.closing = 0;
                 let text = if self.setup.copyright {
@@ -764,11 +789,11 @@ impl Game {
             (Hooked, "A") => self.meet(now, 4300),
             (NoBite, "A" | "B") => self.turn(now, &[(300, Map)]),
             (Map, "Y") => self.turn(now, &[(100, Black), (self.setup.tv_ms, Tv)]),
-            (Pocket(1, 0), "A") if !self.setup.bites.is_empty() => {
+            (Pocket(1, 0), "A") if self.bag_tv() => {
                 self.turn(now, &[(100, UseTv)]);
             }
             (UseTv, "A") => self.turn(now, &[(100, Black), (self.setup.tv_ms, Tv)]),
-            (Tv, "B") if !self.setup.bites.is_empty() => {
+            (Tv, "B") if self.bag_tv() => {
                 self.turn(now, &[(100, Black), (850, Pocket(1, 0))]);
             }
             (Tv, "B") => self.turn(now, &[(100, Black), (850, self.setup.after_tv)]),
@@ -791,8 +816,10 @@ impl Game {
                 self.turn(now, &[(100, Black), (900, Party)]);
             }
             (Menu(_), "A") if self.setup.starter => self.turn(now, &[(0, Black)]),
-            (Menu(1), "A") => self.turn(now, &[(100, Black), (900, Party)]),
-            (Menu(2), "A") => self.open_pocket(now, 900),
+            (Menu(row), "A") if row == self.party_row() => {
+                self.turn(now, &[(100, Black), (900, Party)])
+            }
+            (Menu(row), "A") if row == self.party_row() + 1 => self.open_pocket(now, 900),
             // 在其他行确认会进错页面，之后的步骤都对不上。
             (Menu(_), "A") => self.turn(now, &[(0, Black)]),
             (PartyLeaving, "B") => {
@@ -842,11 +869,12 @@ impl Game {
             }
             (Caught, "B") => {
                 self.closing += 1;
-                if self.closing == 3 {
+                if self.closing == self.closes() {
                     self.caught = true;
                     self.talked = 0;
                     self.cursor = self.setup.summary_cursor;
-                    self.turn(now, &[(100, Black), (1700, self.setup.after_catch)]);
+                    let gone = self.text_linger();
+                    self.turn(now, &[(gone, Black), (1700, self.setup.after_catch)]);
                 }
             }
             (Stats, "LEFT") => self.turn(now, &[(250, Info)]),
@@ -971,6 +999,7 @@ impl World {
         self.note(format!("松开 {key}"));
         self.spend(self.write_ms);
         self.game.release(self.now, key);
+        self.game.safari_release(self.now, key);
     }
 
     /// 左摇杆的竖直坐标，128 为回中。
@@ -978,6 +1007,7 @@ impl World {
         self.note(format!("摇杆 {y}"));
         self.spend(self.write_ms);
         self.game.tilt(self.now, y);
+        self.game.safari_tilt(self.now, y);
     }
 
     pub fn neutral(&mut self) {
@@ -987,6 +1017,10 @@ impl World {
             self.game.release(self.now, key);
         }
         self.game.tilt(self.now, 128);
+        for key in ["UP", "DOWN", "LEFT", "RIGHT", "B"] {
+            self.game.safari_release(self.now, key);
+        }
+        self.game.safari_tilt(self.now, 128);
     }
 
     /// 此刻可读的最新帧：序号和采集毫秒。
@@ -1067,6 +1101,8 @@ pub fn cases() -> Vec<Case> {
             starter: false,
             swallowed: Vec::new(),
             stationary: None,
+            late_ms: 0,
+            safari: None,
             trip: None,
         },
     };

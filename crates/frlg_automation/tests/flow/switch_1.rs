@@ -68,11 +68,12 @@ fn every_switch_2_row_has_a_switch_1_twin() {
     }
     for game in ["fr_nx", "lg_nx"] {
         for (category, count) in [
-            ("Grass", 75),
+            // 含狩猎地带四个区。
+            ("Grass", 79),
             ("Surfing", 45),
-            ("OldRod", 45),
-            ("GoodRod", 45),
-            ("SuperRod", 45),
+            ("OldRod", 49),
+            ("GoodRod", 49),
+            ("SuperRod", 49),
             ("Stationary", 3),
             ("Legend", 4),
             ("Event", 3),
@@ -86,7 +87,7 @@ fn every_switch_2_row_has_a_switch_1_twin() {
             assert_eq!(batches[&(game, category)], count, "{game} {category}");
         }
     }
-    assert_eq!(batches.values().sum::<i32>(), 2 * 285);
+    assert_eq!(batches.values().sum::<i32>(), 2 * 301);
 }
 
 // #104：系统画面的样本补齐之前，Switch 1 每一行都标为未经实机验证，关闭确认和选择用户按固定等待走。
@@ -155,7 +156,7 @@ fn switch_1_labels_are_listed_one_by_one() {
         "引梦游戏厅",
         "钓鱼咬钩",
         "钓鱼没咬钩",
-        // 游走三兽和波克比另列的。
+        // 狩猎地带、游走三兽和波克比另列的。
         "野生出现",
         "2号道路",
         "换区",

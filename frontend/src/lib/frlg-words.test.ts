@@ -6,6 +6,7 @@ import target from '../../../crates/frlg_rng/src/target.rs?raw';
 import project from '../../../crates/frlg_automation/src/project.rs?raw';
 import grass from '../../../crates/frlg_automation/src/grass.rs?raw';
 import routes from '../../../crates/frlg_automation/src/flow/routes.rs?raw';
+import safari from '../../../crates/frlg_automation/src/flow/routes/safari.rs?raw';
 import stationary from '../../../crates/frlg_automation/src/flow/routes/stationary.rs?raw';
 import images from '../../../crates/frlg_automation/src/builtin_images.rs?raw';
 import gateway from '../../../crates/bdsp_core_gateway/src/frlg.rs?raw';
@@ -61,12 +62,12 @@ describe('火叶说明的界面用语', () => {
   });
 
   it('后端其余来源的原文都还在，改动任何一句都要同步这里', () => {
-    const sources = [planner, target, project, grass, routes, gateway].join('\n');
+    const sources = [planner, target, project, grass, routes, safari, gateway].join('\n');
     for (const text of [
       '该游戏版本、静态类别与宝可梦组合不在 2.0 支持白名单中。', '2.0 主脚本明确暂不支持碎岩；只允许搜索，不开放自动运行。', '2.0 未把狩猎区冲浪列入已声明范围；只允许生成计划，不开放运行。',
       '该狩猎区地点与遭遇方式目前没有可验证的自动路线。', '该狩猎区路线会进入 Teachy TV 长流程；启动前确认游戏内钓竿/道具快捷键设置。', '日版当前只支持静态御三家（妙蛙种子/小火龙/杰尼龟）',
       '野生搜索必须选择遭遇地点', '游走搜索必须选择星形闪光、方形闪光或星形/方形闪光', '游走兽的攻击个体值只能是 0-7，请降低攻击最低值', '游走兽的防御、特攻、特防和速度个体值固定为 0',
-      '日版目前只支持搜索方案，自动运行暂未接入', '原生校准的路线表里没有这个目标', '存档开启过神秘礼物，继续菜单多出一行，缺少这种继续菜单的实录画面', '定点目标请用 Static 1 搜索', '目标帧低于反查下界 100', '当前启动方式的表内没有该 Seed',
+      '日版目前只支持搜索方案，自动运行暂未接入', '原生校准的路线表里没有这个目标', '上水途中遇到野生宝可梦时，可能在判闪之前误投一球，须先实机量出抓捕菜单出现的时间', '存档开启过神秘礼物，继续菜单多出一行，缺少这种继续菜单的实录画面', '定点目标请用 Static 1 搜索', '目标帧低于反查下界 100', '当前启动方式的表内没有该 Seed',
       '目标 Seed 时间不足以完成肩键启动', '当前设备实测固定耗时超过目标帧预算',
       '最小 Advance 不能大于最大 Advance', '每项个体值必须满足 0 <= 最小值 <= 最大值 <= 31',
     ]) {

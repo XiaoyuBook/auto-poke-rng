@@ -115,6 +115,7 @@ impl Flow<'_> {
             }
             Fight::Shiny => return Ok(Obtained::Kept),
             Fight::Fled => return Err("未捕获，对方已逃跑".into()),
+            Fight::Missed(reason) => return Err(reason.into()),
         }
         self.hatch()?;
         Ok(Obtained::Mon(self.job.plan.target_species, None))

@@ -1,7 +1,7 @@
 //! Issue #104：未经实机验证的路线从 HOME 起完整跑一遍。首轮检查、重开、抓捕、读能力和反查都在内，
 //! 四个版本的每类目标都跑，闪光一次也不能因重开丢掉。
 use super::{
-    gift, is_verified, presses, results, roaming, sound, starter,
+    gift, is_verified, presses, results, roaming, safari, sound, starter,
     togepi::{self, TOGEPI},
 };
 use crate::device::{STOPPED, Virtual, run_from_home};
@@ -62,7 +62,7 @@ fn on_switch_1(route: &'static Route) -> &'static Route {
 
 /// 每个版本、每种主机、每类目标的场景。能运行的才列，凤王和叶绿的代欧奇希斯不在其中。
 fn scenes() -> Vec<(Case, Job)> {
-    // 草丛、冲浪和钓竿四个版本都有，其余只有 Switch 2 的。
+    // 草丛、冲浪、钓竿和狩猎地带四个版本都有，其余只有 Switch 2 的。
     let mut all: Vec<_> = sound::battles()
         .into_iter()
         .map(|row| (row.1, row.2))
@@ -101,6 +101,7 @@ fn scenes() -> Vec<(Case, Job)> {
         })
         .collect();
     all.extend(twins);
+    all.extend(safari::unverified_scenes());
     all.retain(|(_, job)| job.plan.route().blocked.is_none());
     all
 }
@@ -147,15 +148,15 @@ fn every_kind_of_target_runs_from_home_to_the_search() {
             .entry((route.game, route.target.place().0))
             .or_insert(0) += 1;
     }
-    // 每个版本：草丛、冲浪、三种钓竿、定点、神兽、配信、化石、领取、兑奖、御三家、游走。
+    // 每个版本：草丛和钓竿含狩猎地带，中央区、东区草丛和三种钓竿各一处；另有冲浪、定点、神兽、配信、化石、领取、兑奖、御三家、游走。
     for game in ["fr_nx2", "lg_nx2", "fr_nx", "lg_nx"] {
         let event = if game.starts_with("lg") { 1 } else { 2 };
         for (category, count) in [
-            ("Grass", 1),
+            ("Grass", 3),
             ("Surfing", 1),
-            ("OldRod", 1),
-            ("GoodRod", 1),
-            ("SuperRod", 1),
+            ("OldRod", 2),
+            ("GoodRod", 2),
+            ("SuperRod", 2),
             ("Stationary", 3),
             ("Legend", 4),
             ("Event", event),

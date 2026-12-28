@@ -33,6 +33,9 @@ pub struct Look {
     pub leaf_green: bool,
     /// 存档还没有图鉴，也没有宝可梦：主菜单没有这两行，BAG 在首行，OPTION 在第 4 行。
     pub no_pokedex: bool,
+    /// 狩猎地带。园内主菜单首行是 RETIRE，没有 SAVE，BAG 下移到第 4 行，OPTION 仍在第 6 行。
+    /// 首轮检查在园外，用的是平时的菜单，所以两种都认。
+    pub safari: bool,
 }
 
 impl Default for Look {
@@ -41,6 +44,7 @@ impl Default for Look {
             console: Console::Switch2,
             leaf_green: false,
             no_pokedex: false,
+            safari: false,
         }
     }
 }

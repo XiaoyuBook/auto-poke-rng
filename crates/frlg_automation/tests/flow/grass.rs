@@ -202,23 +202,28 @@ fn every_label_needed_by_a_grass_target_is_built_in() {
 /// 该遭遇方式各地点每种宝可梦的精灵图和名字标签都已内置。
 pub(super) fn species_labels_are_built_in(category: &str) {
     for (route, location) in wild_routes(category) {
-        for id in species_at(route, location, category) {
-            let prefix = format!("{id:03}_");
-            let sprites: Vec<_> = frlg_automation::builtin_images::builtin_labels()
-                .iter()
-                .map(|label| label.name)
-                .filter(|name| name.starts_with(&prefix))
-                .collect();
-            let [normal, bright] = sprites[..] else {
-                panic!("{location} 图鉴 {id} 的精灵图应为普通和闪光各一张：{sprites:?}");
-            };
-            assert_eq!(format!("{normal}_闪"), bright, "{location}");
-            for label in species_name_labels(id).unwrap() {
-                assert!(
-                    find_label(&label).is_some(),
-                    "{location} 图鉴 {id} 缺少 {label}"
-                );
-            }
+        species_labels_are_built_in_for(route, location, category);
+    }
+}
+
+/// 同上，只核对一行。
+pub(super) fn species_labels_are_built_in_for(route: &Route, location: &str, category: &str) {
+    for id in species_at(route, location, category) {
+        let prefix = format!("{id:03}_");
+        let sprites: Vec<_> = frlg_automation::builtin_images::builtin_labels()
+            .iter()
+            .map(|label| label.name)
+            .filter(|name| name.starts_with(&prefix))
+            .collect();
+        let [normal, bright] = sprites[..] else {
+            panic!("{location} 图鉴 {id} 的精灵图应为普通和闪光各一张：{sprites:?}");
+        };
+        assert_eq!(format!("{normal}_闪"), bright, "{location}");
+        for label in species_name_labels(id).unwrap() {
+            assert!(
+                find_label(&label).is_some(),
+                "{location} 图鉴 {id} 缺少 {label}"
+            );
         }
     }
 }

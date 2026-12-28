@@ -1661,6 +1661,7 @@ mod tests {
                 console: Console::Switch,
                 leaf_green: true,
                 no_pokedex: false,
+                safari: false,
             },
             templates: &templates,
             debug: false,

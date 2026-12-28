@@ -51,6 +51,7 @@ describe('火红叶绿启动检查清单', () => {
     ['缺少代欧奇希斯防御形态的普通和闪光精灵图，须在叶绿的战斗画面截取', 'species', '叶绿遇到的是防御形态的代欧奇希斯，尚无识别其普通与异色样貌的图片，暂不能自动运行。补齐需要其战斗画面的截图。'],
     ['原生校准的路线表里没有这个目标', 'species', '此目标暂不支持自动运行，请另选目标。'],
     ['存档开启过神秘礼物，继续菜单多出一行，缺少这种继续菜单的实录画面', 'run', '存档已开启神秘礼物，继续菜单与平时不同，尚不能识别，暂不能自动运行此目标。'],
+    ['上水途中遇到野生宝可梦时，可能在判闪之前误投一球，须先实机量出抓捕菜单出现的时间', 'species', '此处须涉水而行，途中若遇野生宝可梦，可能在辨明是否异色之前误投一球。实测抓捕菜单的出现时间之前，暂不能自动运行。'],
   ])('资格不通过时原因用界面用语，点过去是能解决它的那一项：%s', (reason, at, detail) => {
     expect(runChecks({ ...ready, eligibility: { seq: 1, key: 'k', reason } })[1]).toMatchObject({ status: 'missing', at, detail });
   });
@@ -89,6 +90,8 @@ it.each([
   ['fr_nx2', 'Grass', 'Cerulean Cave 1F', false], ['fr_nx2', 'Grass', 'Route 1', true], ['fr_nx2', 'Surfing', 'Cerulean Cave 1F', true],
   ['lg_nx2', 'Grass', 'Cerulean Cave 1F', true], ['lg_nx2', 'SuperRod', 'Cerulean Cave 1F', true], ['lg_nx2', 'Surfing', 'Cerulean Cave 1F', true],
   ['fr_nx', 'Grass', 'Cerulean Cave 1F', true], ['fr_nx', 'Surfing', 'Route 19', true], ['lg_nx', 'SuperRod', 'Cerulean Cave 1F', true],
+  // #43：狩猎地带的草丛和钓鱼同样未经实机验证。
+  ['fr_nx2', 'Grass', 'Safari Zone Center', true], ['lg_nx2', 'GoodRod', 'Safari Zone North', true], ['lg_nx', 'OldRod', 'Safari Zone West', true],
 ])('样例资格检查：%s %s %s', async (game, category, location, unverified) => {
   // 测试环境没有样例帧，走图片加载失败的就绪路径。
   vi.stubGlobal('Image', class {

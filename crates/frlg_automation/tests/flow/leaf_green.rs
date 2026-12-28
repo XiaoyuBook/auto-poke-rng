@@ -42,7 +42,7 @@ fn the_versions_differ_only_where_the_games_do() {
     let (fire, leaf) = (rows(FIRE), rows(LEAF));
     // 另一半是 Switch 1 的行，见 `switch_1`。
     assert_eq!(2 * (fire.len() + leaf.len()), ROUTES.len());
-    assert_eq!((fire.len(), leaf.len()), (285, 285));
+    assert_eq!((fire.len(), leaf.len()), (301, 301));
     let only = |own: &[&Route], other: &[&Route]| -> Vec<u16> {
         let own = own.iter().map(|route| place(route));
         own.filter(|key| other.iter().all(|route| place(route) != *key))
@@ -81,9 +81,10 @@ fn every_leaf_green_row_is_unverified_and_never_checks_the_version() {
         assert!(look.leaf_green && !look.knows_title(), "{key:?}");
         let notes = route.notices();
         assert!(notes.iter().any(|note| note.contains("未核对游戏版本")));
-        // 战斗里认不出普通还是闪光的两个目标不放行。
+        // 战斗里认不出普通还是闪光的两个目标不放行，狩猎地带要上水的两行另有原因。
         let sprite = [250, 386].contains(&key.2);
-        assert_eq!(route.blocked.is_some(), sprite, "{key:?}");
+        let surfs = route.blocked == Some(super::safari::UNSAFE_SURF);
+        assert_eq!(route.blocked.is_some(), sprite || surfs, "{key:?}");
     }
     for route in rows(FIRE) {
         assert!(route.look().knows_title());

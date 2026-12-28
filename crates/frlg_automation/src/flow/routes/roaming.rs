@@ -133,7 +133,7 @@ fn shows_repel_out(port: &dyn Port) -> Result<bool, String> {
 }
 
 // 跑 `steps` 格要按住的毫秒数，`turn` 表示先要转身。
-fn run_ms(steps: u64, turn: bool) -> u64 {
+pub(super) fn run_ms(steps: u64, turn: bool) -> u64 {
     (400 * steps - 160 + if turn { 400 } else { 0 } + 1) / 3
 }
 
@@ -159,13 +159,13 @@ impl Flow<'_> {
     }
 
     // 按下不松，只能在 released 里用。
-    fn press(&mut self, key: Key) -> Result<(), String> {
+    pub(super) fn press(&mut self, key: Key) -> Result<(), String> {
         self.port.check()?;
         self.port.down(key)
     }
 
     // 按住一个方向再单独松开，同时按着的 B 不受影响。只能在 released 里用。
-    fn walk(&mut self, key: Key, hold_ms: u64) -> Result<(), String> {
+    pub(super) fn walk(&mut self, key: Key, hold_ms: u64) -> Result<(), String> {
         self.press(key)?;
         self.port.wait_until(self.port.now() + ms(hold_ms))?;
         self.port.up(key)
@@ -222,6 +222,7 @@ impl Flow<'_> {
                 Fight::Caught(id, _) => return Ok(Obtained::Mon(id, None)),
                 Fight::Shiny => return Ok(Obtained::Kept),
                 Fight::Fled => {}
+                Fight::Missed(reason) => return Err(reason.into()),
             }
             // #44：游走三兽逃跑后继续找，附录 A.7 没有写次数上限，由玩家停止。
             // 个体在触发键按下时已定，再次遇到的仍是同一只。
@@ -334,12 +335,17 @@ impl Flow<'_> {
     // 关掉可能留着的提示，再按 X 看到主菜单，才能证明还在地图上，可以作废重开；
     // 看不到就停机保留现场，不能把没判过闪的目标关掉。
     fn confirm_on_map(&mut self) -> Result<(), String> {
+        self.menu_opens()?
+            .ok_or_else(|| "没有认到喷雾用完的提示，也没有确认仍在地图上，已保留当前画面".into())
+    }
+
+    // 按 B 关掉可能留着的提示，再按 X，看有没有出现主菜单。只有在地图上才打得开。
+    pub(super) fn menu_opens(&mut self) -> Result<Option<()>, String> {
         self.tap(Key::B, 500)?;
         self.tap(Key::X, 0)?;
         self.see("", 2000, |port| {
             Ok(matches!(port.screen()?, Screen::Menu(_)).then_some(()))
-        })?
-        .ok_or_else(|| "没有认到喷雾用完的提示，也没有确认仍在地图上，已保留当前画面".into())
+        })
     }
 
     // 关掉用完的提示，再用一瓶黄金喷雾。

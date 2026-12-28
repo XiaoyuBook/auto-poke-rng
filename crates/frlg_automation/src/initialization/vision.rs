@@ -198,15 +198,20 @@ const SWITCH_1_ICON: [usize; 4] = [67, 134, 7, 6];
 pub const SWITCH_1_REGIONS: [[u32; 4]; 3] =
     [[64, 130, 13, 12], [45, 100, 35, 9], [217, 163, 11, 4]];
 
-// 上移 `hidden` 行之后，BAG 和 OPTION 两行文字是否都在。样本取自平时的七行菜单，行距 16。
-fn menu_rows(gray: &[u8], hidden: u8, log: &mut String) -> bool {
+// BAG 和 OPTION 两行文字是否正好在第 `rows` 行，从 0 起。样本取自平时的七行菜单，行距 16，两行在第 2 行和第 5 行。
+fn menu_rows(gray: &[u8], rows: [usize; 2], log: &mut String) -> bool {
     let mut data = include_bytes!("anchors.bin").as_slice();
     let mut found = 0;
     for (name, x, y, w, h) in PATCHES {
         let (reference, rest) = data.split_at(w * h);
         data = rest;
         if matches!(name, "bag" | "option") {
-            let y = y - 16 * usize::from(hidden);
+            let (own, shown) = if name == "bag" {
+                (2, rows[0])
+            } else {
+                (5, rows[1])
+            };
+            let y = y + 16 * shown - 16 * own;
             let row = sample(gray, reference, [x, y, w, h], name, log);
             found += u8::from(row.hit && row.mean > 210.);
         }
@@ -548,9 +553,16 @@ pub fn recognize_as(
     }
     // 主菜单窗口的上沿固定，少几行就整体上移几行。#104：没有图鉴时，领取御三家之前少两行，之后少一行。
     let menu = if look.no_pokedex {
-        [2, 1]
-            .into_iter()
-            .find(|&hidden| menu_rows(gray, hidden, log))
+        [2, 1].into_iter().find(|&hidden| {
+            menu_rows(
+                gray,
+                [2 - usize::from(hidden), 5 - usize::from(hidden)],
+                log,
+            )
+        })
+    } else if look.safari && menu_rows(gray, [3, 5], log) {
+        // #104：园内首行多出 RETIRE、少了 SAVE，仍是七行，只有 BAG 的位置不同。
+        Some(0)
     } else {
         (bag.hit && option.hit && bag.mean > 210.).then_some(0)
     };

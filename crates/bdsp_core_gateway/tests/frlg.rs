@@ -121,8 +121,14 @@ fn options_settings_plan_and_package_checks() {
     );
     request(&core, "frlg.cancelPlan", json!({}));
     // 已移除的脚本包命令与图像导入命令不可调用。
-    assert!(core.request("frlg.package", json!({"packageDir": ""})).is_err());
-    assert!(core.request("frlg.importImages", json!({"packageDir": ""})).is_err());
+    assert!(
+        core.request("frlg.package", json!({"packageDir": ""}))
+            .is_err()
+    );
+    assert!(
+        core.request("frlg.importImages", json!({"packageDir": ""}))
+            .is_err()
+    );
     core.shutdown_drain().unwrap();
 }
 
@@ -247,7 +253,10 @@ fn installed_method_14_labels_score_like_the_original_matcher() {
         let mut classic = VisionLabelEvaluator::new(&hub, hub.generation(), &labels);
         assert_eq!(classic.evaluate(name, &at).unwrap(), 0);
     }
-    assert_eq!(checked, 276, "内置 138 物种普通/闪光共 276 张方法 14 标签应全部核对");
+    assert_eq!(
+        checked, 276,
+        "内置 138 物种普通/闪光共 276 张方法 14 标签应全部核对"
+    );
     assert_eq!(swapped, 276, "276 张精灵图均有对应普通/闪光配对");
 }
 
@@ -588,6 +597,67 @@ fn places_run_as_unverified(game: &str, category: &str, count: usize) {
         accepted += 1;
     }
     assert_eq!(accepted, count);
+    assert_eq!(presses(), before, "被拒的启动不能写手柄");
+    assert!(!dir.0.join("frlg").join("native-runs").exists());
+    core.shutdown_drain().unwrap();
+}
+
+/// Issue #43 / #104：两个版本、两种主机的狩猎地带能运行并带标记。R.5：北区和西区的草丛要上水，
+/// 资格检查和启动都在第一次按键之前以同一原因拒绝。冲浪不在路线表里。
+#[test]
+fn safari_targets_run_as_unverified_except_across_water() {
+    let dir = Temp::new();
+    let core = gateway_with_easycon(&dir);
+    request(
+        &core,
+        "devices.connectVideo",
+        json!({"api":"auto", "device":SYNTHETIC_VIDEO_ID}),
+    );
+    let presses = || request(&core, "logs.query", json!({"sources":["easycon"]}));
+    let before = presses();
+    let options = request(&core, "frlg.options", json!({}));
+    let reason = "上水途中遇到野生宝可梦时，可能在判闪之前误投一球，须先实机量出抓捕菜单出现的时间";
+    let (mut accepted, mut refused) = (0, 0);
+    for (table, game, seed) in [
+        ("fr", "fr_nx2", "7422"),
+        ("lg", "lg_nx2", "997D"),
+        ("fr", "fr_nx", "7422"),
+        ("lg", "lg_nx", "997D"),
+    ] {
+        for row in options["wild"][table].as_array().unwrap() {
+            let location = row["location"].as_str().unwrap();
+            let category = row["category"].as_str().unwrap();
+            if !location.starts_with("Safari Zone") || category == "Surfing" {
+                continue;
+            }
+            let species = row["species"][0].as_u64().unwrap() as usize;
+            let mut wanted = golbat();
+            wanted["game"] = json!(game);
+            wanted["directSeed"] = json!(seed);
+            wanted["category"] = json!(category);
+            wanted["location"] = json!(location);
+            wanted["pokemon"] = options["species"][species].clone();
+            let plan = request(&core, "frlg.plan", json!({"request": wanted}));
+            let run = json!({"request": wanted, "planId": plan["planId"]});
+            if category != "Grass" || !["Safari Zone North", "Safari Zone West"].contains(&location)
+            {
+                runs_unless_gifted(&core, run, location);
+                accepted += 1;
+                continue;
+            }
+            assert_eq!(
+                request(&core, "frlg.eligibility", run.clone()),
+                json!({"canRun": false, "code": "PROJECT_FAILED", "reason": reason}),
+                "{game} {category} {location}"
+            );
+            let error = core.request("frlg.run", run).expect_err(location);
+            let wire = serde_json::to_value(&error).unwrap();
+            assert_eq!(wire["code"], "PROJECT_FAILED", "{location} {wire}");
+            assert_eq!(wire["message"], json!(reason), "{location}");
+            refused += 1;
+        }
+    }
+    assert_eq!((accepted, refused), (56, 8));
     assert_eq!(presses(), before, "被拒的启动不能写手柄");
     assert!(!dir.0.join("frlg").join("native-runs").exists());
     core.shutdown_drain().unwrap();

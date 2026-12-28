@@ -268,11 +268,13 @@ const LEAF: Look = Look {
     console: Console::Switch2,
     leaf_green: true,
     no_pokedex: false,
+    safari: false,
 };
 const FIRST: Look = Look {
     console: Console::Switch,
     leaf_green: false,
     no_pokedex: false,
+    safari: false,
 };
 
 /// 把名称栏左右翻转，当作另一个游戏名：同样的底色和字体，笔画位置不同。
@@ -443,6 +445,41 @@ fn menus_without_a_pokedex_are_read_from_shifted_rows() {
             } else {
                 assert_eq!((usual, shifted), (Ok(Screen::Unknown), Ok(Screen::Unknown)));
             }
+        }
+    }
+}
+
+// Issue #43 / R.5：狩猎地带的主菜单首行是 RETIRE，BAG 从第三行移到第四行，OPTION 仍在第六行。
+// 狩猎地带的路线两种都认，因为首轮检查在园外。其余路线只认平时的，园内的菜单照旧认不出。
+#[test]
+fn the_safari_menu_is_read_only_on_safari_routes() {
+    let safari = Look {
+        safari: true,
+        ..Look::default()
+    };
+    let menu = |look, bag_row: usize, cursor: usize| {
+        let mut gray = fixture(&["option"]);
+        let bag = fixture(&["bag"]);
+        for y in 0..15 {
+            let (from, to) = ((42 + y) * 320, (10 + 16 * bag_row + y) * 320);
+            gray[to + 229..to + 253].copy_from_slice(&bag[from + 229..from + 253]);
+        }
+        for y in 8..128 {
+            gray[y * 320 + 220..y * 320 + 229].fill(255);
+        }
+        for y in 0..9 {
+            gray[(12 + 16 * cursor + y) * 320 + 222..][..5].fill(60);
+        }
+        recognize_as(look, &gray, |_| panic!(), &mut String::new()).unwrap()
+    };
+    for cursor in 0..7 {
+        let shown = Screen::Menu(cursor as u8);
+        assert_eq!(menu(Look::default(), 2, cursor), shown);
+        assert_eq!(menu(Look::default(), 3, cursor), Screen::Unknown);
+        assert_eq!(menu(safari, 2, cursor), shown);
+        assert_eq!(menu(safari, 3, cursor), shown);
+        for row in [1, 4] {
+            assert_eq!(menu(safari, row, cursor), Screen::Unknown, "{row}");
         }
     }
 }

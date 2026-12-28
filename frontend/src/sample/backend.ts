@@ -1076,11 +1076,14 @@ export class SampleBackend implements Backend {
         // 与桌面一致：四个英文版本的普通草丛、冲浪、三种钓竿和全部定点都在路线表里，凤王和叶绿的代欧奇希斯缺精灵图。
         // 开启过神秘礼物的存档只有洛奇亚和代欧奇希斯能用。#104：火红 Switch 2 原先就能运行的不带标记，其余未经实机验证。
         const { game, category, location, pokemon } = p.request, wild = /^(?:Grass|Surfing|.*Rod)$/.test(category);
-        const listed = ['fr_nx2', 'lg_nx2', 'fr_nx', 'lg_nx'].includes(game) && (wild ? !location?.startsWith('Safari Zone')
+        const listed = ['fr_nx2', 'lg_nx2', 'fr_nx', 'lg_nx'].includes(game) && (wild ? category !== 'Surfing' || !location?.startsWith('Safari Zone')
           : ['Stationary', 'Legend', 'Event', 'Fossil', 'Gift', 'GameCorner', 'Roaming', 'Starter'].includes(category));
+        // 狩猎地带没有冲浪，北区和西区的草丛要上水，可能在判闪之前误投球。
+        const surfs = category === 'Grass' && /^Safari Zone (?:North|West)$/.test(location ?? '');
         const reason = pokemon === 'Ho-Oh' ? "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签和精灵图，须在战斗画面截取"
           : !listed ? '原生校准的路线表里没有这个目标'
           : pokemon === 'Deoxys' && game.startsWith('lg') ? '缺少代欧奇希斯防御形态的普通和闪光精灵图，须在叶绿的战斗画面截取'
+          : surfs ? '上水途中遇到野生宝可梦时，可能在判闪之前误投一球，须先实机量出抓捕菜单出现的时间'
           : p.options?.mysteryGiftEnabled && category !== 'Event' ? '存档开启过神秘礼物，继续菜单多出一行，缺少这种继续菜单的实录画面' : null;
         const verified = game === 'fr_nx2' && (wild ? category === 'Grass' && location === 'Cerulean Cave 1F' : ['Stationary', 'Legend'].includes(category) || frlgGift(p.request));
         return r({ canRun: !reason, reason, ...(!reason && !verified && { unverified: true }) });
