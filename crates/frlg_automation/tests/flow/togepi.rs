@@ -223,8 +223,9 @@ fn restarts(world: &World) -> usize {
 fn a_right_seed_is_hatched_and_the_true_individual_is_found() {
     let mut random = Random(175);
     let mut fed = 0;
-    for round in 0..16 {
-        let game = GAMES[round / 8];
+    // 两个版本各 12 次。
+    for round in 0..24 {
+        let game = GAMES[round / 12];
         let tv = round % 4 == 3;
         let frames = 1500 + random.below(2500) as u32;
         let mut scene = scene_in(game, tv, &[0], frames);
