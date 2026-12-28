@@ -22,7 +22,7 @@ use bdsp_actions::{
 use bdsp_automation::{
     ports::{
         AutomationContext, AutomationLogLevel, AutomationSink, NamingResultWire, NamingStatus,
-        VideoClock, WorkflowEvent, WorkflowFailure,
+        WorkflowEvent, WorkflowFailure,
     },
     scripts::FrozenScript,
     tid::{TidRunFrozen, TidRunner},
@@ -35,6 +35,7 @@ use bdsp_rng::{
     prng::{SeedPair64, Xorshift128},
 };
 use ecs_runtime::ScriptBundle;
+use run_kit::clock::VideoClock;
 
 const SEED: SeedPair64 = SeedPair64(0x1111111122222222, 0x3333333344444444);
 const OPEN: [u8; 4] = [0, 0, 255, 255];

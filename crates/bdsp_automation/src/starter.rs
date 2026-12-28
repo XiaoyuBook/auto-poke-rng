@@ -9,7 +9,7 @@ use std::{
 use arbiter::{CancelToken, Clock};
 use bdsp_actions::{
     controller_port::{ControllerError, ControllerLease, HatDir, SwitchButton, SwitchReport},
-    timing::{ActionError, DialogStage, frame_image},
+    timing::DialogStage,
     video_hub::{FrameHub, RawFrame, VideoError},
     vision_ops::{
         ocr::{OcrConstraint, OcrEngine, OcrError, OcrPath},
@@ -21,6 +21,7 @@ use bdsp_rng::{
     blink::{AdvAnchor, AdvanceMode, TRACKING_PERIOD_SEC},
     prng::{SeedPair64, Xorshift128},
 };
+use run_kit::timing::{ActionError, frame_image};
 
 use bdsp_config_store::{
     configs::{HuntConfig, HuntDelay, STARTER_SPECIES, StartPoint},

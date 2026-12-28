@@ -148,8 +148,8 @@ fn wait_for(
 #[test]
 fn installed_method_14_labels_score_like_the_original_matcher() {
     use base64::{Engine, engine::general_purpose::STANDARD};
-    use bdsp_actions::script_bridge::VisionLabelEvaluator;
     use ecs_runtime::{ImageLabel, LabelEvaluator, ScriptLocation};
+    use run_kit::script_bridge::VisionLabelEvaluator;
     use std::{collections::BTreeMap, num::NonZeroUsize, sync::Arc};
     use video_hub::{FrameHub, LatestFrameHub, PixelFormat, PlaneLayout, RawFrame};
     use vision_ops::{image_label::LabelDialect, pixel::decode_image};

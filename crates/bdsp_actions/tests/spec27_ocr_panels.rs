@@ -384,10 +384,10 @@ fn expansions_respect_each_edge_and_never_ocr_the_entire_stats_frame() {
 
 #[test]
 fn standard_lease_timing_rejects_frames_taken_before_each_deadline() {
-    use bdsp_actions::{
-        controller_port::{ControllerPort, HatDir, MockEasyConTransport, SwitchReport},
-        timing::{ActionContext, ClockFns, FrameCursor},
+    use bdsp_actions::controller_port::{
+        ControllerPort, HatDir, MockEasyConTransport, SwitchReport,
     };
+    use run_kit::timing::{ActionContext, ClockFns, FrameCursor};
     use std::{num::NonZeroUsize, sync::atomic::AtomicU64, time::Duration};
     use video_hub::{FrameHub, LatestFrameHub};
 

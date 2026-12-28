@@ -142,7 +142,7 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 
 **修复验收。** 上述回放应读到两段文字并返回 4.000 秒。首段始终缺失时，脚本结束后满 30 秒才超时，在此例中为第 50 秒。另测首段在脚本运行中出现的情况，第二段的 30 秒从首次识别首段时起算，跨过脚本结束时刻也继续沿用这个起点。
 
-**2026-12-09 代码修复与离线回归（待实机复测）。** 在[`measure_shiny`](../crates/bdsp_automation/src/hunt/judgment.rs#L189)与[`with_judgment`](../crates/bdsp_automation/src/hunt/judgment.rs#L24)中接入显式截止时间[计时器接口](../crates/bdsp_actions/src/timing.rs#L237)：撞闪脚本启动即并发识别画面；首段在脚本结束前未出现时，待脚本结束时刻起再给 30 秒；一旦识别到首段，立即以首段识别时刻起给第二段 30 秒，跨过脚本结束时刻不重置。修复前 0–20 s 脚本 + 35/39 s 对话反例在第 30 秒超时返回 `None`；修复后可控时钟回放（[`spec11_ordinary_hit_uses_two_timeout_origins`](../crates/bdsp_automation/src/hunt/tests/judgment.rs#L129)）完整覆盖 35/39 s 测得 `4.000 s`、首段缺失 50 s 超时，以及 15 s 出现首段后 44 s 成功与 46 s 在 45 s 超时，**待实机复测（HW-08）**。
+**2026-12-09 代码修复与离线回归（待实机复测）。** 在[`measure_shiny`](../crates/bdsp_automation/src/hunt/judgment.rs#L189)与[`with_judgment`](../crates/bdsp_automation/src/hunt/judgment.rs#L24)中接入显式截止时间[`next_with_deadline`](../crates/run_kit/src/timing.rs#L269)：撞闪脚本启动即并发识别画面；首段在脚本结束前未出现时，待脚本结束时刻起再给 30 秒；一旦识别到首段，立即以首段识别时刻起给第二段 30 秒，跨过脚本结束时刻不重置。修复前 0–20 s 脚本 + 35/39 s 对话反例在第 30 秒超时返回 `None`；修复后可控时钟回放（[`spec11_ordinary_hit_uses_two_timeout_origins`](../crates/bdsp_automation/src/hunt/tests/judgment.rs#L129)）完整覆盖 35/39 s 测得 `4.000 s`、首段缺失 50 s 超时，以及 15 s 出现首段后 44 s 成功与 46 s 在 45 s 超时，**待实机复测（HW-08）**。
 
 <a id="seed-match-threshold"></a>
 

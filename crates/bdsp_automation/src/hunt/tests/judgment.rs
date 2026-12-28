@@ -2,11 +2,10 @@ use super::*;
 
 #[test]
 fn spec11_silent_monitor_wakes_on_child_stop_and_script_deadline() {
-    use crate::{hunt::judgment::start_first_timeout, ports::CaptureClock};
-    use bdsp_actions::{
-        timing::{ActionClock, ActionContext, ActionError, FrameCursor},
-        video_hub::FrameWake,
-    };
+    use crate::hunt::judgment::start_first_timeout;
+    use bdsp_actions::video_hub::FrameWake;
+    use run_kit::clock::CaptureClock;
+    use run_kit::timing::{ActionClock, ActionContext, ActionError, FrameCursor};
     use std::time::Duration;
 
     struct Observer<'a> {
