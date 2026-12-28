@@ -2,7 +2,8 @@ import { act, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Backend, FrlgOptions, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgRunRequest, FrlgSettings } from '../contract/types';
 import { mountSurface } from '../desktop/tests/surface';
-import { frlgRunning, connectBackend, getState, handleVirtualPadShortcut, setState } from '../store';
+import { frlgRunning, connectBackend, getState, handleVirtualPadShortcut, saveFrlgSound, setState } from '../store';
+import { VirtualPad } from '../ui/Shell';
 import { Modal } from '../ui/common';
 import { FrlgPage, restoredOptions, restoredRequest, runBlocker, serialSaver, submittedRequest, withDirectMode, withGame } from './Frlg';
 
@@ -164,6 +165,7 @@ describe('火红叶绿表单与启动（FR-41）', () => {
           if (scenario.mode === 'error') return Promise.reject(new Error('选项读取失败'));
           return Promise.resolve(fullOptions);
         }
+        if (command === 'frlg.targets') return Promise.resolve([]);
         return Promise.resolve({});
       });
       const disconnect = connectBackend({ request, subscribe: () => () => {} } as unknown as Backend);
@@ -206,7 +208,7 @@ describe('火红叶绿表单与启动（FR-41）', () => {
   it('性质：运行页只在火叶流程运行时替换配置，任何运行状态都保留停止入口', async () => {
     const initial = getState();
     const { root, nodes } = mountSurface();
-    const request = vi.fn((command: string) => Promise.resolve(command === 'frlg.options' ? fullOptions : {}));
+    const request = vi.fn((command: string) => Promise.resolve(command === 'frlg.options' ? fullOptions : command === 'frlg.targets' ? [] : {}));
     const disconnect = connectBackend({ request, subscribe: () => () => {} } as unknown as Backend);
     const attached = (node: HTMLElement) => {
       let cur: ParentNode | null | undefined = node;
@@ -254,6 +256,7 @@ describe('火红叶绿表单与启动（FR-41）', () => {
         case 'frlg.exportScript': return Promise.resolve({ path: '火叶复现-1-第2轮.ecs', run: '1', round: 2 });
         case 'frlg.eligibility': return new Promise((settle) => checks.push({ payload: payload as FrlgRunRequest, settle }));
         case 'frlg.run': return Promise.resolve({ project: 'D:\\out' });
+        case 'frlg.targets': case 'frlg.runs': return Promise.resolve([]);
         default: return Promise.resolve({});
       }
     });
@@ -362,7 +365,9 @@ describe('火红叶绿表单与启动（FR-41）', () => {
         expect(Object.keys(run.options!).sort(), `n=${n}`).toEqual(OPTION_KEYS);
         expect(run.options, `n=${n}`).toMatchObject(known);
         expect(run.request, `n=${n}`).not.toHaveProperty('future');
-        expect(saved.settings, `n=${n}`).toEqual({ request: run.request, options: run.options });
+        // #36：声音来源由视频源弹窗单独保存，启动时不重复写，免得盖掉启动期间的改选。
+        const { soundDevice: _, ...kept } = run.options!;
+        expect(saved.settings, `n=${n}`).toEqual({ request: run.request, options: kept });
       } finally { await page.close(); }
     }
   });
@@ -377,6 +382,20 @@ describe('火红叶绿表单与启动（FR-41）', () => {
         expect(page.checks.at(-1)!.payload.options?.soundDevice).toBe(soundDevice ?? '');
       } finally { await page.close(); }
     }
+  });
+
+  it('页面开着时在弹窗里改选声音来源，之后的检查和启动都用新的', async () => {
+    const page = await openPage({ request, options: { soundDevice: '{old}' } });
+    try {
+      await page.click('frlg-plan');
+      expect(page.checks.at(-1)!.payload.options?.soundDevice).toBe('{old}');
+      await act(async () => saveFrlgSound('{new}'));
+      expect(page.checks.at(-1)!.payload.options?.soundDevice).toBe('{new}');
+      expect(page.locked()).toBe(true);
+      await page.settle(-1);
+      await page.click('frlg-run');
+      expect(page.sent('frlg.run')).toMatchObject([{ options: { soundDevice: '{new}' } }]);
+    } finally { await page.close(); }
   });
 
   it('FR-75：三种校准方式各跑一次，提交与所选一致，只在受理后保存；离开再回来方案和所选方式还在，资格重新检查', async () => {
@@ -491,6 +510,7 @@ describe('火红叶绿主窗 Esc 与页面停止（FR-74 / FR-87）', () => {
       const req = vi.fn((command: string) => {
         if (command === 'frlg.settings') return Promise.resolve({});
         if (command === 'frlg.options') return Promise.resolve(fullOptions);
+        if (command === 'frlg.targets') return Promise.resolve([]);
         return Promise.resolve({});
       });
       const disconnect = connectBackend({ request: req, subscribe: () => () => {} } as unknown as Backend);
@@ -515,6 +535,51 @@ describe('火红叶绿主窗 Esc 与页面停止（FR-74 / FR-87）', () => {
     }
   });
 
+  it('SPEC-LOCK：运行期间浮窗与弹窗同时开着，第一下 Esc 只关浮窗，第二下才关弹窗', async () => {
+    const initial = getState();
+    const { root } = mountSurface();
+    // 运行灯用窗口计时器，测试画布没有提供。
+    Object.assign(window, { setInterval, clearInterval });
+    // 浏览器先执行文档的捕获监听再到冒泡，Node 的 EventTarget 只按注册次序，这里分两段派发。
+    const capture = new EventTarget();
+    const [add, remove] = [document.addEventListener.bind(document), document.removeEventListener.bind(document)];
+    document.addEventListener = ((type: string, fn: EventListener, phase?: boolean) => (
+      phase === true ? capture.addEventListener(type, fn) : add(type, fn))) as typeof document.addEventListener;
+    document.removeEventListener = ((type: string, fn: EventListener, phase?: boolean) => (
+      phase === true ? capture.removeEventListener(type, fn) : remove(type, fn))) as typeof document.removeEventListener;
+    const req = vi.fn((_command: string) => Promise.resolve({}));
+    const onClose = vi.fn();
+    const disconnect = connectBackend({ request: req, subscribe: () => () => {} } as unknown as Backend);
+    try {
+      const running = phaseState(initial, 'running');
+      setState(() => ({ ...running, ui: { ...running.ui, pad: true },
+        devices: { ...initial.devices, easycon: { status: 'connected' as const, busyBy: 'editor' as const } } }));
+      await act(async () => root.render(createElement('div', null,
+        createElement(Modal, { title: '说明弹窗', onClose, children: '内容' }), createElement(VirtualPad))));
+      req.mockClear();
+      const event = () => Object.assign(new Event('keydown', { cancelable: true }), {
+        key: 'Escape', repeat: false, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, isComposing: false,
+      });
+      let reached = false;
+      capture.addEventListener('keydown', () => { reached = true; });
+      const escape = () => act(async () => {
+        reached = false;
+        capture.dispatchEvent(event());
+        if (reached) document.dispatchEvent(event());
+      });
+      await escape();
+      expect(getState().ui.pad).toBe(false);
+      expect(onClose).not.toHaveBeenCalled();
+      await escape();
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(req.mock.calls.map(([command]) => command)).toEqual(['controller.closeGamepad']);
+    } finally {
+      await act(async () => root.render(null));
+      disconnect();
+      setState(() => initial);
+    }
+  });
+
   it('准备期与运行期打开弹窗时按 Esc 仅关闭弹窗，不发送停止命令', async () => {
     const initial = getState();
     for (const phase of ['preparing', 'running'] as const) {
@@ -522,6 +587,7 @@ describe('火红叶绿主窗 Esc 与页面停止（FR-74 / FR-87）', () => {
       const req = vi.fn((command: string) => {
         if (command === 'frlg.settings') return Promise.resolve({});
         if (command === 'frlg.options') return Promise.resolve(fullOptions);
+        if (command === 'frlg.targets') return Promise.resolve([]);
         return Promise.resolve({});
       });
       const onClose = vi.fn();
@@ -563,6 +629,7 @@ describe('火红叶绿主窗 Esc 与页面停止（FR-74 / FR-87）', () => {
         }
         if (command === 'frlg.settings') return Promise.resolve({});
         if (command === 'frlg.options') return Promise.resolve(fullOptions);
+        if (command === 'frlg.targets') return Promise.resolve([]);
         return Promise.resolve({});
       });
       const disconnect = connectBackend({ request: req, subscribe: () => () => {} } as unknown as Backend);

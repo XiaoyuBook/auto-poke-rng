@@ -19,6 +19,7 @@ import { isTauri } from '../desktop/backend';
 import { windowDragStart } from '../desktop/window-chrome';
 import { errorText } from '../lib/frames';
 import { stepZoomFactor, ZOOM_MAX, ZOOM_MIN, type ZoomShortcutKey } from '../lib/workspace-layout';
+import { FrlgSoundPanel } from './FrlgSoundPanel';
 import { FrlgSavesDock, SavesDock } from './Saves';
 import { probeEasyCon, probeFailureText, quickConnect, quickConnectSummary } from '../lib/device-connect';
 
@@ -381,6 +382,7 @@ function LinkState({ status }: { status: LinkStatus }) {
 
 function VideoPanel({ onPreview }: { onPreview: () => void }) {
   const { video, cameras, videoPreference } = useStore((s) => s.devices);
+  const game = useStore((s) => s.ui.game);
   const [selected, setSelected] = useState('');
   const [apiSel, setApi] = useState<NonNullable<VideoState['api']>>(video.api ?? videoPreference?.api ?? 'auto');
   const { pending, error, act } = useDeviceAction();
@@ -418,6 +420,7 @@ function VideoPanel({ onPreview }: { onPreview: () => void }) {
           <span className="sp" />
           <button className="btn ghost" onClick={() => { setUi({ popover: null }); onPreview(); }}>独立预览<I.ext s={15} /></button>
         </div>
+        {game === 'frlg' && <FrlgSoundPanel />}
       </div>
     </>
   );
@@ -957,6 +960,10 @@ export function VirtualPad() {
   useEffect(() => {
     // Tauri 的游戏键由 Windows 宿主分发，本地窗口脚本负责拦住映射键的默认输入。
     if (isTauri) return;
+    // SPEC-LOCK：只看浮窗开着时先于弹窗和输入框收下 Esc，一次按键只关浮窗。
+    const viewingEscape = (event: KeyboardEvent) => {
+      if (controllerOccupied(getState()) && handleVirtualPadShortcut(event)) event.stopImmediatePropagation();
+    };
     const down = (event: KeyboardEvent) => {
       const state = getState();
       const { ui, framing } = state;
@@ -974,12 +981,14 @@ export function VirtualPad() {
     const up = (event: KeyboardEvent) => lift(`key-${event.code}`);
     const release = () => releaseInputs();
     const visibility = () => { if (document.hidden) release(); };
+    document.addEventListener('keydown', viewingEscape, true);
     document.addEventListener('keydown', down);
     document.addEventListener('keyup', up);
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('blur', release);
     return () => {
       release();
+      document.removeEventListener('keydown', viewingEscape, true);
       document.removeEventListener('keydown', down);
       document.removeEventListener('keyup', up);
       document.removeEventListener('visibilitychange', visibility);

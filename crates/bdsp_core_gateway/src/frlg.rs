@@ -7,12 +7,14 @@ mod diagnostics;
 mod export_script;
 mod images;
 mod init;
+mod level;
 mod native;
 mod run;
 #[cfg(test)]
 mod sim;
 mod sound;
 mod startup;
+mod targets;
 
 use std::{
     fs,
@@ -57,6 +59,8 @@ pub(crate) struct FrlgState {
     settings: Mutex<()>,
     /// 正在记录按键的运行目录和轮次，运行收尾存完最后一轮后清空。
     recording: Mutex<Option<(PathBuf, u64)>>,
+    /// 选声音来源时正在读音量的设备。
+    meter: Mutex<Option<Arc<level::Meter>>>,
     /// 测试用：受理登记后预留手柄之前（`takeover_hook`）、载入内置图库之前（`read_package_hook`）、
     /// 运行目录写好而尚未交接时（`prepared_hook`）各调用一次，模拟准备期间的停止与换源。
     #[cfg(test)]
@@ -817,14 +821,15 @@ impl CoreGateway {
                 Ok(json!({"file": file}))
             }
             "frlg.soundDevices" => {
-                let devices = match &self.audio {
-                    Some(audio) => audio.list_devices().map_err(|error| {
-                        GatewayError::coded("AUDIO_UNAVAILABLE", error.to_string())
-                    })?,
-                    None => Vec::new(),
-                };
-                Ok(json!(devices))
+                let failed = |reason| GatewayError::coded("AUDIO_UNAVAILABLE", reason);
+                // 不支持录音与一个设备也没有要分开说明，所以前者不返回空列表。
+                let audio = self.audio.as_ref();
+                let audio = audio.ok_or_else(|| failed(level::NO_AUDIO.into()))?;
+                let devices = audio.list_devices();
+                Ok(json!(devices.map_err(|e| failed(e.to_string()))?))
             }
+            "frlg.soundLevel" => self.frlg_sound_level(decode(payload)?),
+            "frlg.targets" => targets::list(&decode(payload)?),
             "frlg.runs" => self.frlg_history(),
             "frlg.exportScript" => self.export_frlg_script(decode(payload)?),
             "frlg.run" => {

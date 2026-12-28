@@ -37,6 +37,19 @@
 .fs-part { display: inline-block; max-width: 100%; }
 .fs-go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 1.5em; }
 
+/* 开始前请准备：条目多时自己滚动，不把主按钮和图标网格挤出窗口 */
+.fs-ready { min-width: 0; margin: 0; font-size: 14px; line-height: 1.5; color: var(--tx-2); overflow-wrap: anywhere; }
+.fs-ready h3 { margin: 0 0 2px; font-size: 14px; font-weight: 500; color: var(--tx-3); }
+.fs-ready p { margin: 0; }
+.fs-ready ul { margin: 0; padding-left: 1.2em; }
+.fs-who > .fs-ready { max-width: 30em; max-height: max(66px, 24cqh); margin-top: 16px; overflow-y: auto; }
+.spk > .fs-ready { max-height: max(66px, 22cqh); overflow-y: auto; }
+.fs-history { margin-top: 18px; }
+.fs-run-row { padding: 8px 0; }
+.fs-run-row > .row { gap: 6px; margin-top: 6px; }
+.fs-run-row .fs-tip.dim { margin: 6px 0 0; }
+.fs-heard { margin: 6px 0 0; font-size: clamp(14px, 11px + 0.5cqw, 16px); line-height: 1.5; overflow-wrap: anywhere; }
+
 /* 主按钮永远是下一步：搜索方案、开始、停止都在同一个位置 */
 .fs .fs-act { height: clamp(48px, 34px + 2.6cqw, 70px); min-width: clamp(130px, 90px + 6cqw, 168px); padding: 0 clamp(24px, 3cqw, 38px); border: 0; border-radius: 18px; font-size: clamp(18px, 13px + 1cqw, 25px); font-weight: 500; box-shadow: none; }
 .fs .fs-act.primary { color: var(--go-tx); }
@@ -192,5 +205,10 @@
 @container live (max-width: 620px) and (max-height: 480px) {
   .hs.fs[data-layout='field'] { --d: clamp(104px, 100cqh - 296px, 150px); align-content: start; }
   .fs-field { justify-self: end; margin: 8px var(--px) 0 0; }
+  /* 声音结果放在停止按钮旁边，不把它挤到窗口外 */
+  .fs-run { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-auto-flow: dense; column-gap: 14px; }
+  .fs-run > * { grid-column: 1 / -1; min-width: 0; }
+  .fs-run > .fs-go { grid-column: 1; }
+  .fs-run > .fs-heard { grid-column: 2; align-self: center; margin-top: 14px; font-size: 13px; line-height: 1.35; }
   .hs.fs[data-layout='field'] .fs-top { flex-wrap: wrap; gap: 0 12px; max-width: calc(100% - var(--edge) - var(--d) - var(--px) - 12px); }
 }

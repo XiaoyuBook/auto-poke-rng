@@ -42,7 +42,7 @@ interface Backend {
 ## 1. 基本原则
 
 - **业务结果以后端事件为准。** 前端只做两件本地的事：倒计时插值和停止中的过渡显示。已停止、已取名、候选、Seed、Adv 都要以后端事件为准。
-- **停止流程：** 前端发 `task.stop { runId }` 后，立即显示「正在停止」。等待确认时继续接收同一任务的启动事件和本轮进度，停止按钮保持锁定。若请求失败，按最新事件恢复「取消准备」或「停止」并显示错误。收到 `run.stopping`、`run.releasing`、`run.stopped` 或更换任务、会话后，旧请求的失败回执无效。只有 `run.stopped { report }` 才能显示「已停止」和停机报告。收到后即可再次启动，上一次运行不会再以 `RUN_BUSY` 拦住新的启动，预检等其他准入条件照常检查。`app.activity` 空闲可能早于 `run.stopped`，不代表可以启动。
+- **停止流程：** 前端发 `task.stop { runId }` 后，立即显示「正在停止」。等待确认时继续接收同一任务的启动事件和本轮进度，停止按钮保持锁定。若请求失败，按最新事件恢复「取消准备」或「停止」并显示错误。收到 `run.stopping`、`run.releasing`、`run.stopped` 或更换任务、会话后，旧请求的失败回执无效。只有 `run.stopped { report }` 才能显示「已停止」和停机报告。收到后即可再次启动，上一次运行不会再以 `RUN_BUSY` 拦住新的启动，预检等其他准入条件照常检查。`app.activity` 空闲可能早于 `run.stopped`，不代表可以启动。珍钻三类任务从占用运行槽到登记之间，后端按编号停止有效，但编号要等启动请求返回或 `run.preparing` 才到前端，这一小段界面上没有停止入口。
 - **多个窗口共享同一份状态：** 主窗口和独立预览窗口（`#/preview`）订阅同一个事件流。玩家切换页面时任务状态不受影响，因为状态由事件流驱动，与页面无关。
 
 ## 2. 任务、轮次和停机
@@ -198,12 +198,16 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 | `frlg.settings {}` / `frlg.saveSettings { settings }` | 读写 `frlg/settings.json`。当前接受 `request`、`options`（`debugLogOutput`、`mysteryGiftEnabled`、`recordShinyVideo`、`soundDevice`）与 `saves`。保存只改出现的字段，`request`、`options` 按子字段合并后整体校验。界面提交的未知或已删除脚本字段拒绝（`INVALID_PAYLOAD`）；原件中的历史脚本字段（`packageDir`、`entry`、`supervision` 及已删除的 `options.*`）可读且保留，用户目录中的历史文件（`precalibration.json`、`images.frlg`、`runs/`）不删除。原件有误返回 `CONFIG_INVALID`，原件均不变。`saves` 为火红叶绿存档列表 `{ active, saves: [{ id, name, game, tid, sid }] }`，提交时整体替换（1–20 项，编号与名称去首尾空白后非空、名称至多 20 字、编号不重复、`game` 在 `frlg.options.games` 中、`active` 指向列表中的存档） |
 | `frlg.plan { request }` / `frlg.cancelPlan {}` | 返回原版结构的方案，另附 `planId`、`seedMode` 与 `runSupport: { canRun, reason }`（已移除 `captureOptions`、`itemRngMode`）。新的搜索会取消旧的。错误码 `INVALID_REQUEST`、`INVALID_PAYLOAD`、`SEED_MODE_UNSUPPORTED`、`NO_MATCHING_TARGET`、`NO_REACHABLE_PLAN`、`WORK_LIMIT`、`CANCELLED` |
 | `frlg.eligibility { request, planId?, options?, verifyCalibration?, continuousCalibration? }` | 与 `frlg.run` 首键前相同的原生判定，不写盘：`{ canRun, code?, reason }`。带已删除脚本入口参数时返回 `{ canRun: false, code: "ROUTE_UNSUPPORTED", reason }`；返回之前前端不放行启动 |
-| `frlg.soundDevices {}` | 可以用来判闪的录音设备 `[{ id, name }]`，系统没有录音功能时为空，枚举失败返回 `AUDIO_UNAVAILABLE` |
+| `frlg.targets { game }` | 该游戏键的全部目标能不能自动运行、开跑前准备什么：`[{ category, location, pokemon, needs, reason, searchable }]`。类别、地点（定点为空）和结论都相同的目标合为一组，`pokemon` 是英文名列表。`needs` 取自路线表，能运行时才有；`reason` 是不能运行的原因，与资格检查相同，可以运行时为 `null`。`searchable` 是能不能搜索方案，用搜索自己的校验得出，为假时 `reason` 是搜索会给出的原因：日版只支持御三家，未知图腾任何版本都不能搜。与 Seed、帧数和存档设置有关的条件不在这里，由 `frlg.eligibility` 回答。未知的游戏键返回 `INVALID_PAYLOAD` |
+| `frlg.soundDevices {}` | 可以用来判闪的录音设备 `[{ id, name }]`，一个也没有时为空。系统不支持录音或枚举失败返回 `AUDIO_UNAVAILABLE`，说明是原因 |
+| `frlg.soundLevel { device }` | 读一次录音设备的音量：`{ state, reason?, peak, quiet }`。`state` 为 `connecting`、`connected` 或 `failed`，`failed` 时 `reason` 是原因，后端继续自动重试。`peak` 是最近 0.3 秒的峰值（0～1）。接通后连续 5 秒峰值都低于判“音频静音或音量过低”的门槛时 `quiet` 为真。第一次读时打开设备，换设备或 3 秒没有再读就关闭。与运行中的判闪各开各的，互不影响，也不写日志和设置。系统不支持录音或没有给出设备返回 `AUDIO_UNAVAILABLE` |
 | `frlg.exportDiagnostics {}` | 导出最近一次原生失败诊断到日志目录并返回 `{ file }` 文件名。暂无记录、归档过大或读写失败返回 `DIAGNOSTICS_FAILED` |
 | `frlg.runs {}` | 现存的运行历史，由旧到新：`[{ run, rounds: [{ round, recorded, reason? }] }]`。`run` 是 `native-runs` 下的目录名，第 0 轮是测量轮。`recorded` 为假时没有按键记录，`reason` 是原因：这一轮还在进行、按键记录保存失败，或由旧版本留下。没有发出按键的一轮不保存，也不列出 |
 | `frlg.exportScript { run?, round? }` | 把一轮的按键导出成 `.ecs` 存进脚本库，返回 `{ path, run, round }`，`path` 可在脚本页打开。都不提供时取最近一个可用的轮次，只提供 `run` 时取该次运行里最近一个可用的，两者都跳过没有记录、记录损坏或没有按键的轮次，跳过损坏的会写一条 `frlg` 警告。只提供 `round` 返回 `INVALID_PAYLOAD`。内容相同时沿用已有文件，同名文件被改过时另取编号。没有记录、已被清理或读写失败返回 `SCRIPT_EXPORT_FAILED` |
 | `frlg.run { request, planId?, options?, verifyCalibration?, continuousCalibration? }` | 启动原生流程，返回 `{ runId, project, plan, seedMode }`，`runId` 是本次运行编号，`project` 是本次运行目录（`frlg/native-runs/<编号>`）。带 `planId` 时沿用该方案（请求不同 `PLAN_STALE`，编号失效 `PLAN_EXPIRED`）；不带时只接受 `directMode`。其他错误码：`ROUTE_UNSUPPORTED`、`PROJECT_FAILED`、`IMAGES_INVALID`、`VIDEO_UNAVAILABLE`、`CONTROLLER_LOST`、`SCRIPT_BUSY`（编辑器脚本占用）、`RUN_BUSY`（另有自动任务在准备、运行或收尾）、`TOOL_BUSY`（测种、校正或识别占用）、`STOPPED` |
 
+- 声音来源在视频源弹窗里改选，前端只提交 `options.soundDevice` 一项，立即保存。旧设置没有这一项等于没有选。启动成功后保存的 `options` 不含它，免得盖掉启动期间的改选。
+- 前端不让选 `frlg.targets` 写了原因的目标。整个版本都不能运行时（目前是叶绿、Switch 1 和日版）目标照常可选，未知图腾除外。只有 `searchable` 为真的才写「仅能搜索方案」，为假的写 `reason`。读不到清单时照常可选，启动前仍有资格检查。
 - 已移除 `frlg.importImages` 与 `frlg.package` 两个命令（调用返回未知命令错误）。
 - `verifyCalibration`、`continuousCalibration` 仅作用于本次请求，布尔值缺省为 `false`；默认单轮，`verifyCalibration` 在首轮参数变动时复测一次，`continuousCalibration` 逐轮修正，两者同时启用返回 `ROUTE_UNSUPPORTED`。`options` 仅保留 `debugLogOutput`（0/1）、`recordShinyVideo`、`mysteryGiftEnabled`（待后续确认继续菜单自动识别后再移除）和 `soundDevice`（`frlg.soundDevices` 的 `id`，缺省或空白表示没有选声音来源，只用画面判闪；设备打不开或中途断开不影响启动和按键，该轮日志写明没听清的原因）；已删除的仅脚本选项（`continueCaptureAfterShiny`、`paralysis`、`falseSwipe`、`itemRngMode`、`stopOnNonTargetShiny` 等）提交给运行或保存均返回 `INVALID_PAYLOAD`。
 - **准备期**：请求受理到交给工作线程之间，`app.activity` 有一项 `{ kind: 'script', stage: 'preparing', label: '火红叶绿准备中', cancellable: true }`，控制器显示被编辑器占用。受理即预留手柄：伊机控未连接时直接拒绝，准备期间虚拟手柄只能查看，不能启用。前端在这段时间和本窗口刚发出 `frlg.run` 时锁住游戏切换。`scripts.stop`、`task.stop { runId }`、伊机控断开或换代、关窗排空都会取消本次运行，不写串口。停止请求绑定运行编号，上一轮迟到的停止不影响新一轮。`Esc` 只关闭虚拟手柄浮窗，与运行无关。
