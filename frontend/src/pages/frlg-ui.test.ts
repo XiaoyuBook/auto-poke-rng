@@ -48,6 +48,9 @@ describe('火红叶绿启动检查清单', () => {
     ['当前启动方式的表内没有该 Seed', 'plan', '所选 Seed 模式的表中没有该 Seed，请重新搜索方案。'],
     ['目标 Seed 时间不足以完成肩键启动', 'plan', '该 Seed 的启动等待过短，来不及完成肩键操作，请改选其他 Seed 模式。'],
     ['物种 Ho-Oh 暂不支持：缺少字符 -', 'species', '尚无法识别此宝可梦的名称，暂不能自动运行。'],
+    ['缺少叶绿的 HOME 标题和标题画面图片', 'run', '叶绿暂不能自动运行：尚无识别其主页与标题画面的图片。'],
+    ['缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位', 'run', '叶绿暂不能自动运行：尚无识别其主页与标题画面的图片，此地点的站位亦待实机确认。'],
+    ['缺少叶绿的 HOME 标题和标题画面图片、防御形态的精灵图，待实机确认存档画面', 'run', '叶绿暂不能自动运行：尚无识别其主页与标题画面的图片，也没有防御形态的图片，读档画面亦待实机确认。'],
     ['待实机确认站位', 'species', '此地点待实机确认站位，暂不能自动运行。'],
     ['待实机确认存档画面', 'species', '此目标需要特定存档，读档画面尚待实机确认，暂不能自动运行。'],
     ['原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛、战斗类或领取类定点', 'run', '目前仅支持英文版火红、Switch 2 的华蓝洞窟 1F 草丛、战斗类定点（洛奇亚、凤王、代欧奇希斯除外）和 13 个领取类定点（化石、格斗道场、鲤鱼王、拉普拉斯、伊布、游戏厅），且存档须未开启神秘礼物。'],
@@ -75,14 +78,18 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 // #37、#38：样例的资格结论与桌面路线表一致，冲浪和其他草丛都等实机确认站位。
 it.each([
-  ['Grass', 'Cerulean Cave 1F', null], ['Grass', 'Route 1', '待实机确认站位'], ['Surfing', 'Cerulean Cave 1F', '待实机确认站位'],
-])('样例资格检查：%s %s', async (category, location, reason) => {
+  ['fr_nx2', 'Grass', 'Cerulean Cave 1F', null], ['fr_nx2', 'Grass', 'Route 1', '待实机确认站位'], ['fr_nx2', 'Surfing', 'Cerulean Cave 1F', '待实机确认站位'],
+  // #45：叶绿连华蓝洞窟 1F 也不能运行。
+  ['lg_nx2', 'Grass', 'Cerulean Cave 1F', '缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位'],
+  ['lg_nx2', 'SuperRod', 'Cerulean Cave 1F', '缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位'],
+  ['lg_nx2', 'Surfing', 'Cerulean Cave 1F', '缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位'],
+])('样例资格检查：%s %s %s', async (game, category, location, reason) => {
   // 测试环境没有样例帧，走图片加载失败的就绪路径。
   vi.stubGlobal('Image', class {
     onerror?: () => void;
     set src(_url: string) { this.onerror?.(); }
   });
   const { SampleBackend } = await import('../sample/backend');
-  const request = restoredRequest({ game: 'fr_nx2', category, location }, []);
+  const request = restoredRequest({ game, category, location }, []);
   expect(await new SampleBackend().request('frlg.eligibility', { request })).toEqual({ canRun: !reason, reason });
 });

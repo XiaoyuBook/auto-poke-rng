@@ -1,11 +1,11 @@
-//! 英文火红 Switch 2 的普通草丛和洞穴地面，共 75 个地点。
+//! 英文火红和叶绿 Switch 2 的普通草丛和洞穴地面，每个版本 75 个地点。
 //!
 //! 按键、触发键和补偿都相同，只有地点与站位不同，对照数据见 `tests/fixtures/flow/wild_grass.*`。
 //! 狩猎地带要走路并另行投球，未知图腾不支持搜索，都不在这里。
 //!
 //! 站位和朝向在对照脚本里没有记录，只能实机确认。只写地点的行不能运行；确认后在地点后面补上站位说明：
 //! `grass!("Route 1", "1号道路 …")`，并把实机结果写进 `docs/HARDWARE_VALIDATION.md`。
-use super::{Kind, Need, PartySlot, Route, Target, Tv, UNCONFIRMED};
+use super::{FIRE_RED, Kind, Need, PartySlot, Route, Target, Tv, UNCONFIRMED, wild_on_leaf_green};
 use crate::flow::{Flow, Key};
 use frlg_rng::pokemon::EncounterType;
 
@@ -18,7 +18,7 @@ macro_rules! grass {
     };
     (@row $location:literal, $blocked:expr, $($standing:expr,)?) => {
         Route {
-            game: "fr_nx2",
+            game: FIRE_RED,
             target: Target::Wild {
                 location: $location,
                 category: "Grass",
@@ -122,6 +122,10 @@ pub(super) const ROUTES: &[Route] = &[
     grass!("Victory Road 2F"),
     grass!("Viridian Forest"),
 ];
+
+/// 叶绿的同一批地点，按键和补偿与火红相同。
+pub(super) const LEAF_GREEN_ROUTES: &[Route] =
+    &wild_on_leaf_green::<{ ROUTES.len() }>(ROUTES, grass!("Cerulean Cave 1F"));
 
 // 菜单选 POKéMON，打开队首的招式菜单，停在甜甜香气的确认上。
 pub(super) fn sweet_scent(flow: &mut Flow<'_>) -> Result<(), String> {

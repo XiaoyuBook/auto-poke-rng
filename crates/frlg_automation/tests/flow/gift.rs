@@ -1,5 +1,5 @@
 //! Issue #39：领取类定点。对话按键取自 0.0.3 对照数据，个体按方法 1 从启动表正推。
-use super::{Random, case, device, fixture, presses, results, unstable};
+use super::{Random, case, device, fixture, grass::use_version, presses, results, unstable};
 use crate::device::{STOPPED, Virtual, run_job};
 use crate::game::{Case, Encounter, Ending, Game, Grown, Talk};
 use frlg_automation::{
@@ -11,8 +11,9 @@ use frlg_automation::{
 use frlg_rng::{Ivs, data, lcrng, planner, pokemon, stats::stat_value};
 use serde_json::Value;
 
-/// 物种、类别、等级、补偿和对照数据的路线名。
-const TARGETS: [(u16, &str, u8, i32, &str); 13] = [
+/// 物种、类别、等级、补偿和对照数据的路线名及版本。前 13 个是火红，其余是叶绿。
+/// 叶绿只录了按键不同的迷你龙和凯罗斯，其余与火红按键相同，共用火红的数据。
+const TARGETS: [(u16, &str, u8, i32, &str); 26] = [
     (138, "Fossil", 5, 162, "fossil"),
     (140, "Fossil", 5, 162, "fossil"),
     (142, "Fossil", 5, 162, "fossil"),
@@ -26,12 +27,46 @@ const TARGETS: [(u16, &str, u8, i32, &str); 13] = [
     (147, "GameCorner", 18, 169, "game_corner_dratini"),
     (123, "GameCorner", 25, 169, "game_corner_scyther"),
     (137, "GameCorner", 26, 169, "game_corner_porygon"),
+    (138, "Fossil", 5, 162, "fossil"),
+    (140, "Fossil", 5, 162, "fossil"),
+    (142, "Fossil", 5, 162, "fossil"),
+    (106, "Gift", 25, 166, "fighting_dojo"),
+    (107, "Gift", 25, 166, "fighting_dojo"),
+    (129, "Gift", 5, 161, "magikarp"),
+    (131, "Gift", 25, 162, "lapras"),
+    (133, "Gift", 25, 169, "eevee"),
+    (63, "GameCorner", 7, 169, "game_corner_abra"),
+    (35, "GameCorner", 12, 169, "game_corner_clefairy"),
+    (127, "GameCorner", 18, 169, "game_corner_pinsir"),
+    (147, "GameCorner", 24, 169, "game_corner_dratini"),
+    (137, "GameCorner", 18, 169, "game_corner_porygon"),
 ];
 
+fn game(index: usize) -> &'static str {
+    if index < 13 { "fr_nx2" } else { "lg_nx2" }
+}
+
+/// 该目标在路线表里的那一行。叶绿的行还不能运行，用例绕过 `Route::find` 直接取。
+fn route(index: usize) -> &'static Route {
+    let (species, category, ..) = TARGETS[index];
+    let mut rows = ROUTES.iter().filter(|route| {
+        route.game == game(index)
+            && matches!(route.target, Target::Static { category: kind, species: id, .. } if (kind, id) == (category, species))
+    });
+    let row = rows.next().expect("路线表里没有该目标");
+    assert!(rows.next().is_none(), "{species} 重复");
+    row
+}
+
 /// 对照数据的按下时刻、键名和松开时刻。
-fn reference(name: &str, round: &str, tv: bool) -> Vec<(u64, String, u64)> {
+fn reference(index: usize, round: &str, tv: bool) -> Vec<(u64, String, u64)> {
     let tv = if tv { "tv" } else { "no_tv" };
-    let text = fixture(&format!("flow/{name}.fr.{round}.{tv}.json"));
+    let version = match (game(index), TARGETS[index].0) {
+        ("lg_nx2", 127 | 147) => "lg",
+        _ => "fr",
+    };
+    let name = TARGETS[index].4;
+    let text = fixture(&format!("flow/{name}.{version}.{round}.{tv}.json"));
     let value: Value = serde_json::from_str(&text).unwrap();
     let events = value["events"].as_array().unwrap();
     events
@@ -46,9 +81,9 @@ fn reference(name: &str, round: &str, tv: bool) -> Vec<(u64, String, u64)> {
 }
 
 // 从触发键往前数第 0 轮的键数，往后到开菜单的 X 为止，都是对话。
-fn talk(name: &str, last: Encounter) -> Talk {
-    let trigger = reference(name, "round0", false).len();
-    let keys = reference(name, "formal", false)
+fn talk(index: usize, last: Encounter) -> Talk {
+    let trigger = reference(index, "round0", false).len();
+    let keys = reference(index, "formal", false)
         .into_iter()
         .map(|(_, key, _)| key)
         .take_while(|key| key != "X")
@@ -61,14 +96,15 @@ fn talk(name: &str, last: Encounter) -> Talk {
     }
 }
 
-fn grown(species: u16, nature: u8, ivs: Ivs, level: u8) -> [u16; 6] {
-    let base = data::personal(species, Some("fr_nx2")).stats;
+fn grown(game: &str, species: u16, nature: u8, ivs: Ivs, level: u8) -> [u16; 6] {
+    let base = data::personal(species, Some(game)).stats;
     std::array::from_fn(|i| stat_value(i, base[i], ivs[i], 0, level, Some(nature.into())))
 }
 
 /// 方法 1 在离目标 `row` 行、`frames` 帧处生成的个体。
-fn born(case: &Case, species: u16, level: u8, row: i32, frames: i32) -> (Encounter, Ivs) {
-    let rows = seed_rows("fr_nx2", case.seed_mode).unwrap();
+fn born(case: &Case, index: usize, level: u8, row: i32, frames: i32) -> (Encounter, Ivs) {
+    let (game, species) = (game(index), TARGETS[index].0);
+    let rows = seed_rows(game, case.seed_mode).unwrap();
     let target = u16::from_str_radix(case.seed, 16).unwrap();
     let target = rows.iter().position(|seed| seed.value == target).unwrap();
     let seed = rows[target.strict_add_signed(row as isize)].value;
@@ -90,10 +126,10 @@ fn born(case: &Case, species: u16, level: u8, row: i32, frames: i32) -> (Encount
     ]
     .map(|word| (word & 31) as u8);
     let nature = (pid % 25) as u8;
-    let ratio = data::personal(species, Some("fr_nx2")).gender_ratio;
+    let ratio = data::personal(species, Some(game)).gender_ratio;
     let levels = (level + 1..=level + 40).map(|level| Grown {
         level,
-        stats: grown(species, nature, ivs, level),
+        stats: grown(game, species, nature, ivs, level),
         learn: None,
         evolves: false,
         other: None,
@@ -104,15 +140,16 @@ fn born(case: &Case, species: u16, level: u8, row: i32, frames: i32) -> (Encount
         nature,
         gender: pokemon::gender(pid, ratio),
         level,
-        stats: grown(species, nature, ivs, level),
+        stats: grown(game, species, nature, ivs, level),
         ending: Ending::Caught,
         grown: Vec::leak(levels.collect()),
     };
     (mon, ivs)
 }
 
-fn summary(case: &Case, category: &str, species: u16) -> PlanSummary {
+fn summary(case: &Case, game: &str, category: &str, species: u16) -> PlanSummary {
     PlanSummary {
+        game: game.into(),
         method: "Static 1".into(),
         category: category.into(),
         location: String::new(),
@@ -123,24 +160,25 @@ fn summary(case: &Case, category: &str, species: u16) -> PlanSummary {
 
 /// 一个目标的场景。真实个体比目标晚 2 行、多 6 帧。
 fn scene(index: usize, tv: bool) -> (Case, Ivs) {
-    let (species, _, level, _, name) = TARGETS[index];
+    let level = TARGETS[index].2;
     let mut case = case(if tv { "single_tv" } else { "single" });
     case.debug = false;
-    let (mon, ivs) = born(&case, species, level, 2, 6);
+    use_version(&mut case, game(index));
+    let (mon, ivs) = born(&case, index, level, 2, 6);
     case.setup.encounters = vec![mon];
     case.setup.summary_cursor = 0;
     // 末位原来是同一物种，只差 1 级：能力值范围拦不住它，只有等级核对能拦。
-    let (last, _) = born(&case, species, level + 1, 2, 6);
-    case.setup.talk = Some(talk(name, last));
+    let (last, _) = born(&case, index, level + 1, 2, 6);
+    case.setup.talk = Some(talk(index, last));
     (case, ivs)
 }
 
 fn job(case: &Case, index: usize) -> Job {
     let (species, category, ..) = TARGETS[index];
-    let summary = summary(case, category, species);
+    let summary = summary(case, game(index), category, species);
     let like = super::case("single");
     Job {
-        plan: Plan::new(&summary, &RunOptions::default()).unwrap(),
+        plan: Plan::for_route(route(index), &summary).unwrap(),
         record: case.record,
         tsv: case.tsv,
         ..device::job(&Case {
@@ -176,24 +214,31 @@ fn trigger(rows: &[(u64, &str, u64)], talk: &Talk) -> usize {
 // 附录 A.3 与火红的定点清单：13 个目标都有路线，等级、补偿和准备要求齐全。
 #[test]
 fn every_gift_target_has_a_route() {
-    let mut listed: Vec<_> = ["Fossil", "Gift", "GameCorner"]
-        .into_iter()
-        .flat_map(|category| planner::static_targets("fr_nx2", category))
-        // 波克比要骑车孵化，属于 T8。
-        .filter(|name| **name != "Togepi")
-        .map(|name| data::species_id(name).unwrap() as u16)
-        .collect();
-    let mut ids: Vec<_> = TARGETS.iter().map(|target| target.0).collect();
-    listed.sort();
-    ids.sort();
-    assert_eq!(ids, listed);
+    for (version, targets) in ["fr_nx2", "lg_nx2"].into_iter().zip(TARGETS.chunks(13)) {
+        let mut listed: Vec<_> = ["Fossil", "Gift", "GameCorner"]
+            .into_iter()
+            .flat_map(|category| planner::static_targets(version, category))
+            // 波克比要骑车孵化，属于 T8。
+            .filter(|name| **name != "Togepi")
+            .map(|name| data::species_id(name).unwrap() as u16)
+            .collect();
+        let mut ids: Vec<_> = targets.iter().map(|target| target.0).collect();
+        listed.sort();
+        ids.sort();
+        assert_eq!(ids, listed, "{version}");
+    }
     let gifts = ROUTES
         .iter()
         .filter(|route| matches!(route.kind, Kind::Gift { .. }));
     assert_eq!(gifts.count(), TARGETS.len());
-    for (species, category, level, offset, _) in TARGETS {
-        let plan = summary(&case("single"), category, species);
-        let route: &Route = Route::find(&plan, &RunOptions::default()).unwrap();
+    for (index, (species, category, level, offset, _)) in TARGETS.into_iter().enumerate() {
+        let plan = summary(&case("single"), game(index), category, species);
+        let route = route(index);
+        let found = Route::find(&plan, &RunOptions::default());
+        // 火红都能运行，叶绿都缺识别游戏用的图片。
+        let reason = (index >= 13).then_some("缺少叶绿的 HOME 标题和标题画面图片");
+        assert_eq!(found.err().as_deref(), reason, "{species}");
+        assert_eq!(route.blocked, reason, "{species}");
         assert!(matches!(
             route.target,
             Target::Static { species: id, level: at, .. } if (id, at) == (species, level)
@@ -203,7 +248,21 @@ fn every_gift_target_has_a_route() {
         let text: String = route.needs.iter().map(|need| need.describe()).collect();
         assert!(text.contains("面向") && text.contains("待实机确认"));
         if category == "GameCorner" {
-            assert!(text.contains("代币"), "{text}");
+            // 代币数独立于路线表抄录。
+            let coins = match (game(index), species) {
+                ("fr_nx2", 63) => 180,
+                ("fr_nx2", 35) => 500,
+                ("fr_nx2", 147) => 2800,
+                ("fr_nx2", 123) => 5500,
+                ("fr_nx2", 137) => 9999,
+                ("lg_nx2", 63) => 120,
+                ("lg_nx2", 35) => 750,
+                ("lg_nx2", 127) => 2500,
+                ("lg_nx2", 147) => 4600,
+                ("lg_nx2", 137) => 6500,
+                other => panic!("没有抄录 {other:?} 的代币数"),
+            };
+            assert!(text.contains(&format!("至少有 {coins} 枚代币")), "{text}");
         }
         // 只有刚领到时的物种和等级才算数，别的队员不能拿来反查。
         for id in 1..=251 {
@@ -215,12 +274,12 @@ fn every_gift_target_has_a_route() {
     }
 }
 
-// R.5：叶绿、Switch 1、开启过神秘礼物、其他类别与方法都在第一次按键之前拒绝。
+// R.5：火红以外的版本、Switch 1、开启过神秘礼物、其他类别与方法都在第一次按键之前拒绝。
 #[test]
 fn unsupported_gifts_are_rejected_before_any_key() {
     let options = RunOptions::default();
-    for (species, category, ..) in TARGETS {
-        let good = summary(&case("single"), category, species);
+    for (species, category, ..) in TARGETS.into_iter().take(13) {
+        let good = summary(&case("single"), "fr_nx2", category, species);
         assert!(Plan::new(&good, &options).is_ok());
         let refuse = |plan: &PlanSummary, options: &RunOptions, reason: &str| {
             let error = Plan::new(plan, options).err().unwrap();
@@ -230,7 +289,12 @@ fn unsupported_gifts_are_rejected_before_any_key() {
             if game != "fr_nx2" {
                 let mut plan = good.clone();
                 plan.game = game.into();
-                refuse(&plan, &options, "原生校准使用英文火红");
+                let reason = match (game, species) {
+                    ("lg_nx2", 123) => "叶绿没有这个目标",
+                    ("lg_nx2", _) => "缺少叶绿的 HOME 标题和标题画面图片",
+                    _ => "原生校准使用英文火红",
+                };
+                refuse(&plan, &options, reason);
             }
         }
         let gift = RunOptions {
@@ -249,7 +313,7 @@ fn unsupported_gifts_are_rejected_before_any_key() {
     }
     // 叶绿的凯罗斯、孵化的波克比都不在火红的 13 个目标里。
     for (species, category) in [(127, "GameCorner"), (175, "Gift"), (1, "Starter")] {
-        let plan = summary(&case("single"), category, species);
+        let plan = summary(&case("single"), "fr_nx2", category, species);
         assert!(Route::find(&plan, &options).is_err(), "{species}");
     }
 }
@@ -272,8 +336,8 @@ fn every_gift_matches_the_script_reference() {
             });
             assert_eq!(result, Ok(()), "{name} {tv}");
             let rows = presses(&device.world);
-            let formal = reference(name, "formal", tv);
-            let round0 = reference(name, "round0", tv);
+            let formal = reference(index, "formal", tv);
+            let round0 = reference(index, "round0", tv);
             let steps = round0.len();
             assert_eq!(steps, talk.trigger + if tv { 2 } else { 0 });
             // 把两边各自的电视和目标等待扣掉，剩下的时刻必须相同。`origin` 是读档后的第一个可按键时刻。
@@ -390,7 +454,8 @@ fn a_shiny_seen_after_a_candy_also_stops_without_a_key() {
 // 等级低时一次反查出很多只，逐颗喂糖后剩下的必须是真实个体。
 #[test]
 fn candies_find_the_true_individual() {
-    let mut unique = 0;
+    // 两个版本分别计数。
+    let mut unique = [0; 2];
     for index in 0..TARGETS.len() {
         let (mut case, ivs) = scene(index, false);
         case.setup.candies = 40;
@@ -407,57 +472,64 @@ fn candies_find_the_true_individual() {
         assert_eq!(truth["method"], 1);
         // 没有战斗，也就没有遭遇耗时。
         assert_eq!(result["encounterNameMs"], Value::Null);
-        unique += u32::from(left.len() == 1);
+        unique[index / 13] += u32::from(left.len() == 1);
     }
-    assert!(unique >= 10, "只有 {unique} 个目标得到唯一个体");
+    assert!(
+        unique.iter().all(|count| *count >= 10),
+        "各版本得到唯一个体的目标数 {unique:?}"
+    );
 }
 
 // 属性：任意落点的真实个体都在首次反查的候选里，或者更近的窗口先有解。
 #[test]
 fn the_search_never_loses_the_true_individual() {
-    let mut random = Random(39);
-    let mut found = 0;
-    for round in 0..260 {
-        let index = round % TARGETS.len();
-        let (species, _, level, ..) = TARGETS[index];
-        let case = case(if round % 2 == 0 {
-            "single"
-        } else {
-            "single_tv"
-        });
-        let row = random.below(41) as i32 - 20;
-        let frames = random.below(201) as i32 - 100;
-        let (mon, ivs) = born(&case, species, level, row, frames);
-        let plan = job(&case, index).plan;
-        let read = frlg_automation::grass::Capture {
-            species,
-            nature: mon.nature,
-            gender: mon.gender,
-            level,
-            stats: mon.stats,
-        };
-        let hits = plan.search(read, || Ok(())).unwrap();
-        // 首层窗口就含真实落点，任何一次缺失都是错误。
-        assert!(
-            hits.iter().any(|hit| {
-                let (_, r, f) = plan.offsets(hit).unwrap();
-                (r, f, hit.ivs) == (row, frames, ivs)
-            }),
-            "第 {round} 组 {species} {row} {frames}"
-        );
-        found += 1;
+    // 两个版本各抽 260 次。每个版本 13 个目标，与场景的奇偶错开，看不看电视都会抽到。
+    for first in [0, 13] {
+        let mut random = Random(39);
+        let mut found = 0;
+        for round in 0..260 {
+            let index = first + round % 13;
+            let (species, _, level, ..) = TARGETS[index];
+            let mut case = case(if round % 2 == 0 {
+                "single"
+            } else {
+                "single_tv"
+            });
+            use_version(&mut case, game(index));
+            let row = random.below(41) as i32 - 20;
+            let frames = random.below(201) as i32 - 100;
+            let (mon, ivs) = born(&case, index, level, row, frames);
+            let plan = job(&case, index).plan;
+            let read = frlg_automation::grass::Capture {
+                species,
+                nature: mon.nature,
+                gender: mon.gender,
+                level,
+                stats: mon.stats,
+            };
+            let hits = plan.search(read, || Ok(())).unwrap();
+            // 首层窗口就含真实落点，任何一次缺失都是错误。
+            assert!(
+                hits.iter().any(|hit| {
+                    let (_, r, f) = plan.offsets(hit).unwrap();
+                    (r, f, hit.ivs) == (row, frames, ivs)
+                }),
+                "第 {round} 组 {species} {row} {frames}"
+            );
+            found += 1;
+        }
+        assert_eq!(found, 260);
     }
-    assert_eq!(found, 260);
 }
 
 // 连续模式：普通个体照常校准并重开，直到对齐。
 #[test]
 fn continuous_gifts_restart_until_aligned() {
-    for index in [0, 4, 6, 12] {
+    for index in [0, 4, 6, 12, 23, 24] {
         let (mut case, _) = scene(index, false);
         (case.mode, case.setup.candies) = ("连续校准", 40);
-        let (species, _, level, ..) = TARGETS[index];
-        let (aligned, _) = born(&case, species, level, 0, 0);
+        let level = TARGETS[index].2;
+        let (aligned, _) = born(&case, index, level, 0, 0);
         case.setup.encounters.push(aligned);
         let (result, device) = play(case, index, |_| {});
         assert_eq!(result, Ok(()), "{index}");

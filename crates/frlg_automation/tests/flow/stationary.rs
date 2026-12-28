@@ -14,7 +14,9 @@ use frlg_rng::{data, lcrng, pokemon, stats::stat_value};
 use serde_json::{Value, json};
 
 /// 附录 A.4 的一行，独立于路线表抄录，另加虚拟游戏的反应。
+#[derive(Clone, Copy)]
 struct Row {
+    version: &'static str,
     fixture: &'static str,
     category: &'static str,
     species: u16,
@@ -44,30 +46,37 @@ const BIRD: Stationary = Stationary {
 
 #[rustfmt::skip]
 const ROWS: [Row; 10] = [
-    Row { fixture: "hypno", category: "Stationary", species: 97, level: 30, offset: 2, tv: -5558, game: HYPNO },
-    Row { fixture: "electrode", category: "Stationary", species: 101, level: 34, offset: 165, tv: -5558, game: direct(6700) },
-    Row { fixture: "snorlax", category: "Stationary", species: 143, level: 30, offset: 169, tv: -5558, game: Stationary {
+    Row { version: "fr_nx2", fixture: "hypno", category: "Stationary", species: 97, level: 30, offset: 2, tv: -5558, game: HYPNO },
+    Row { version: "fr_nx2", fixture: "electrode", category: "Stationary", species: 101, level: 34, offset: 165, tv: -5558, game: direct(6700) },
+    Row { version: "fr_nx2", fixture: "snorlax", category: "Stationary", species: 143, level: 30, offset: 169, tv: -5558, game: Stationary {
         talk: &["A", "A", "B", "A"], trigger: 3, talk_ms: &[800, 8800, 800], ..direct(6200)
     } },
-    Row { fixture: "legendary_birds", category: "Legend", species: 144, level: 50, offset: 61, tv: -5558, game: BIRD },
-    Row { fixture: "legendary_birds", category: "Legend", species: 145, level: 50, offset: 61, tv: -5558, game: BIRD },
-    Row { fixture: "legendary_birds", category: "Legend", species: 146, level: 50, offset: 61, tv: -5558, game: BIRD },
-    Row { fixture: "mewtwo", category: "Legend", species: 150, level: 70, offset: -201, tv: -5558, game: Stationary {
+    Row { version: "fr_nx2", fixture: "legendary_birds", category: "Legend", species: 144, level: 50, offset: 61, tv: -5558, game: BIRD },
+    Row { version: "fr_nx2", fixture: "legendary_birds", category: "Legend", species: 145, level: 50, offset: 61, tv: -5558, game: BIRD },
+    Row { version: "fr_nx2", fixture: "legendary_birds", category: "Legend", species: 146, level: 50, offset: 61, tv: -5558, game: BIRD },
+    Row { version: "fr_nx2", fixture: "mewtwo", category: "Legend", species: 150, level: 70, offset: -201, tv: -5558, game: Stationary {
         talk: &["A", "B"], talk_ms: &[2800], ..direct(5700)
     } },
-    Row { fixture: "lugia", category: "Event", species: 249, level: 70, offset: -384, tv: -5558, game: direct(11700) },
-    Row { fixture: "ho_oh", category: "Event", species: 250, level: 70, offset: -587, tv: -5558, game: Stationary {
+    Row { version: "fr_nx2", fixture: "lugia", category: "Event", species: 249, level: 70, offset: -384, tv: -5558, game: direct(11700) },
+    Row { version: "fr_nx2", fixture: "ho_oh", category: "Event", species: 250, level: 70, offset: -587, tv: -5558, game: Stationary {
         talk: &["UP"], ..direct(11700)
     } },
-    Row { fixture: "deoxys", category: "Event", species: 386, level: 30, offset: -837, tv: -6187, game: direct(13700) },
+    Row { version: "fr_nx2", fixture: "deoxys", category: "Event", species: 386, level: 30, offset: -837, tv: -6187, game: direct(13700) },
 ];
 
 const HO_OH: u16 = 250;
 
+/// 两个版本的全部目标。对照数据只录了火红，叶绿的按键、等级和补偿相同。
+fn both() -> impl Iterator<Item = Row> {
+    let version = |version| ROWS.map(|row| Row { version, ..row });
+    [version("fr_nx2"), version("lg_nx2")].into_iter().flatten()
+}
+
 impl Row {
     fn route(&self) -> &'static Route {
         let mut found = ROUTES.iter().filter(|route| {
-            matches!(route.target, Target::Static { species, .. } if species == self.species)
+            route.game == self.version
+                && matches!(route.target, Target::Static { species, .. } if species == self.species)
         });
         let route = found.next().expect("路线表里没有该定点");
         assert!(found.next().is_none(), "{} 重复", self.species);
@@ -76,13 +85,14 @@ impl Row {
 
     fn summary(&self, tv: bool) -> PlanSummary {
         // 前者不看电视，后者看，与草丛的对照场景相同。
-        let (seed, seed_mode, advances) = if tv {
-            ("7422", 0, 25296)
+        let (fire, leaf, seed_mode, advances) = if tv {
+            ("7422", "997D", 0, 25296)
         } else {
-            ("B744", 8, 11985)
+            ("B744", "12BB", 8, 11985)
         };
+        let seed = if self.version == "fr_nx2" { fire } else { leaf };
         PlanSummary {
-            game: "fr_nx2".into(),
+            game: self.version.into(),
             method: "Static 1".into(),
             category: self.category.into(),
             location: String::new(),
@@ -116,7 +126,7 @@ impl Row {
         let pid = next() | next() << 16;
         let (a, b) = (next(), next());
         let ivs = [a, a >> 5, a >> 10, b >> 5, b >> 10, b].map(|value| (value & 31) as u8);
-        let base = data::personal(self.species, Some("fr_nx2"));
+        let base = data::personal(self.species, Some(self.version));
         let nature = (pid % 25) as u8;
         Encounter {
             species: self.species,
@@ -214,8 +224,8 @@ fn the_table_has_every_target_with_its_own_values() {
     let listed = ROUTES
         .iter()
         .filter(|route| matches!(route.kind, Kind::Stationary(_)));
-    assert_eq!(listed.count(), ROWS.len());
-    for row in &ROWS {
+    assert_eq!(listed.count(), 2 * ROWS.len());
+    for row in both() {
         let route = row.route();
         let Target::Static {
             category,
@@ -227,7 +237,7 @@ fn the_table_has_every_target_with_its_own_values() {
         };
         assert_eq!(
             (route.game, category, species, level),
-            ("fr_nx2", row.category, row.species, row.level)
+            (row.version, row.category, row.species, row.level)
         );
         assert_eq!(route.offset, row.offset, "{species}");
         let Tv::Registered { offset } = route.tv else {
@@ -244,7 +254,7 @@ fn the_table_has_every_target_with_its_own_values() {
         assert!(!route.needs.contains(&Need::SweetScentLead));
         // 规划器认得这个目标，搜出的方案才能找到路线。
         let name = data::species_name(species);
-        assert!(frlg_rng::planner::static_targets("fr_nx2", category).contains(&name.as_str()));
+        assert!(frlg_rng::planner::static_targets(row.version, category).contains(&name.as_str()));
     }
 }
 
@@ -252,9 +262,9 @@ fn the_table_has_every_target_with_its_own_values() {
 // 抓获后的对话直到选中宝可梦，各段内部逐毫秒相同；段与段之间等画面，只要求次序相同。
 #[test]
 fn every_target_matches_the_script_reference() {
-    for row in &ROWS {
+    for row in both() {
         for tv in [false, true] {
-            let name = format!("{} {} 电视 {tv}", row.fixture, row.species);
+            let name = format!("{} {} {} 电视 {tv}", row.version, row.fixture, row.species);
             // 对照数据没有开关菜单调奇偶，目标帧取两种奇偶中不用开菜单的那一个。
             let (result, device) = (0..2)
                 .map(|extra| {
@@ -354,9 +364,9 @@ fn every_target_matches_the_script_reference() {
 // 离线走通：每个目标都反查出唯一个体，偏差与生成时给定的一致，补偿按附录计入推帧。
 #[test]
 fn every_target_finds_the_true_individual() {
-    for row in &ROWS {
+    for row in both() {
         for tv in [false, true] {
-            let name = format!("{} {} 电视 {tv}", row.fixture, row.species);
+            let name = format!("{} {} {} 电视 {tv}", row.version, row.fixture, row.species);
             let (result, device) = row.play(tv, |_| {});
             assert_eq!(result, Ok(()), "{name}");
             let value = &results(&device.world)[0];
@@ -489,7 +499,7 @@ fn stopping_anywhere_releases_everything() {
 // SPEC-FRLG：名称晚于固定等待出现时，认清并排除闪光之后才出场；始终认不出就停机，不按出场键。
 #[test]
 fn the_name_is_read_before_sending_out() {
-    for row in &ROWS {
+    for row in both() {
         for late in [0, 3000, 9000, 60000] {
             let mut case = row.case(false, vec![row.mon(false, 3, 12)]);
             let mut game = row.game;
@@ -518,7 +528,7 @@ fn the_name_is_read_before_sending_out() {
 // SPEC-FRLG：四处判闪和未捕获都照常停机，之后不再按键。
 #[test]
 fn shiny_or_failed_battles_stop_at_once() {
-    for row in &ROWS {
+    for row in both() {
         for (ending, last) in [
             (Ending::SpriteShiny, *row.game.talk.last().unwrap()),
             (Ending::LateShiny, "B"),
