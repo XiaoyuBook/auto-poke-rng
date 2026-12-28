@@ -4,11 +4,12 @@ import type { Backend, FrlgSettings, FrlgTargets } from '../contract/types';
 import { mountSurface } from '../desktop/tests/surface';
 import { targetWhy, locationWhy } from '../lib/frlg-targets';
 import { FrlgHistory } from '../pages/FrlgHistory';
-import { FrlgReady } from '../pages/FrlgReady';
+import { FrlgReady, useFrlgTargets } from '../pages/FrlgReady';
 import { frlgKindPatch, frlgLocationPatch, frlgTargetOptions } from '../pages/FrlgTarget';
 import { sampleFrlgOptions } from '../sample/frlg';
 import { connectBackend, getState, refreshFrlgSaves, saveFrlgSound, setState } from '../store';
 import { FrlgSoundPanel, levelPercent } from './FrlgSoundPanel';
+import { enterPick } from './SpeciesPicker';
 
 const initial = getState();
 beforeEach(() => { vi.useFakeTimers(); });
@@ -33,6 +34,7 @@ async function open(element: Parameters<ReturnType<typeof mountSurface>['root'][
   const all = (ok: (n: HTMLElement) => boolean) => nodes.filter((n) => ok(n) && attached(n));
   return {
     request, all, dispatch,
+    render: (next: typeof element) => act(async () => root.render(next)),
     text: () => [...all((n) => ['P', 'DIV', 'OPTION', 'LI'].includes(n.tagName)).map((n) => n.textContent), loose.filter(attached).map((n) => n.nodeValue).join('')].filter(Boolean).join('\n'),
     select: () => all((n) => n.tagName === 'SELECT')[0],
     click: (node: HTMLElement) => act(async () => dispatch(node, 'click')),
@@ -139,16 +141,18 @@ describe('声音来源（#36）', () => {
 describe('目标能不能选与准备事项（#36）', () => {
   const options = sampleFrlgOptions();
   const targets: FrlgTargets[] = [
-    { category: 'Legend', location: '', pokemon: ['Mewtwo'], needs: [], reason: '待实机确认存档画面' },
-    { category: 'Legend', location: '', pokemon: ['Articuno', 'Zapdos', 'Moltres'], needs: ['球袋首位放大师球'], reason: null },
-    { category: 'Grass', location: 'Route 1', pokemon: ['Pidgey', 'Rattata'], needs: [], reason: '待实机确认站位' },
-    { category: 'Grass', location: 'Cerulean Cave 1F', pokemon: ['Golbat', 'Parasect'], needs: ['队首带甜甜香气'], reason: null },
-    { category: 'Surfing', location: 'Cerulean Cave 1F', pokemon: ['Golbat'], needs: [], reason: '待实机确认站位' },
+    { category: 'Legend', location: '', pokemon: ['Mewtwo'], needs: [], reason: '待实机确认存档画面', searchable: true },
+    { category: 'Legend', location: '', pokemon: ['Articuno', 'Zapdos', 'Moltres'], needs: ['球袋首位放大师球'], reason: null, searchable: true },
+    { category: 'Grass', location: 'Route 1', pokemon: ['Pidgey', 'Rattata'], needs: [], reason: '待实机确认站位', searchable: true },
+    { category: 'Grass', location: 'Cerulean Cave 1F', pokemon: ['Golbat', 'Parasect'], needs: ['队首带甜甜香气'], reason: null, searchable: true },
+    { category: 'Surfing', location: 'Cerulean Cave 1F', pokemon: ['Golbat'], needs: [], reason: '待实机确认站位', searchable: true },
   ];
 
   it('不能运行的不可选并写明后端给的原因，同名目标按遇敌方式分别判断；换方式和地点时落在能运行的目标上', () => {
     const why = Object.fromEntries(frlgTargetOptions(options, 'fr', true, 'Cerulean Cave 1F', targets).map((o) => [o.value, o.why]));
     expect(why).toEqual({ 'Grass|Golbat': undefined, 'Grass|Parasect': undefined, 'Surfing|Golbat': '此地点待实机确认站位，暂不能自动运行。' });
+    // 只要有一个能选，地点就能选；次序不影响。
+    expect(locationWhy([...targets].reverse(), 'Cerulean Cave 1F')).toBe('');
     expect(locationWhy(targets, 'Route 1')).toBe('此地点待实机确认站位，暂不能自动运行。');
     expect([locationWhy(targets, 'Cerulean Cave 1F'), locationWhy(targets, 'Viridian Forest'), locationWhy([], 'Route 1')]).toEqual(['', '', '']);
     expect(frlgKindPatch(options, 'fr', 'static', targets).pokemon).toBe('Articuno');
@@ -158,11 +162,48 @@ describe('目标能不能选与准备事项（#36）', () => {
 
   it('整个版本都不能运行时目标照常可选，未知图腾除外；有一个能运行就恢复锁定', () => {
     const none = targets.map((g) => ({ ...g, needs: [], reason: g.reason ?? '缺少叶绿的 HOME 标题和标题画面图片' }));
-    const unown = { category: 'Grass', location: 'Tanoby Ruins', pokemon: ['Unown'], needs: [], reason: '未知图腾需要按字母生成 PID，暂不支持搜索或运行' };
+    const unown = { category: 'Grass', location: 'Tanoby Ruins', pokemon: ['Unown'], needs: [], reason: '未知图腾需要按字母生成 PID，暂不支持搜索或运行', searchable: false };
     const mewtwo = { category: 'Legend', location: '', pokemon: 'Mewtwo' };
     expect([targetWhy(none, mewtwo), locationWhy(none, 'Route 1')]).toEqual(['', '']);
     expect(locationWhy([...none, unown], 'Tanoby Ruins')).toContain('未知图腾');
     expect(targetWhy([...none, { ...unown, location: '', reason: null }], mewtwo)).toContain('读档画面尚待实机确认');
+  });
+
+  it('日版只能搜御三家：其余不可选并写明原因，不说能搜索；切到定点时落在御三家', async () => {
+    const jp: FrlgTargets[] = [
+      ...targets.map((g) => ({ ...g, needs: [], reason: '日版当前只支持静态御三家（妙蛙种子/小火龙/杰尼龟）', searchable: false })),
+      { category: 'Starter', location: '', pokemon: ['Bulbasaur', 'Charmander', 'Squirtle'], needs: [], reason: '日版目前只支持搜索方案，自动运行暂未接入', searchable: true },
+    ];
+    const golbat = { category: 'Grass', location: 'Cerulean Cave 1F', pokemon: 'Golbat' }, starter = { category: 'Starter', location: '', pokemon: 'Charmander' };
+    expect([targetWhy(jp, golbat), targetWhy(jp, starter)]).toEqual(['日版仅支持御三家：妙蛙种子、小火龙、杰尼龟。', '']);
+    expect(frlgKindPatch(options, 'fr', 'static', jp)).toMatchObject({ category: 'Starter', pokemon: 'Bulbasaur' });
+    for (const [target, wanted] of [[golbat, '不能搜索方案，也不能自动运行'], [starter, '不能自动运行，仅能搜索方案']] as const) {
+      const page = await open(createElement(FrlgReady, { targets: jp, error: '', target }), {});
+      expect(page.all((n) => n.tagName === 'H3').map((n) => n.textContent)).toEqual([wanted]);
+      await page.close();
+    }
+  });
+
+  it('按回车只选能选的，没有输入或都不能选时不动', () => {
+    const no = { value: 'a', label: '大嘴蝠', why: '待确认' }, yes = { value: 'b', label: '大岩蛇' };
+    expect([enterPick([no, yes], '大'), enterPick([no, yes], ''), enterPick([no], '大'), enterPick([no, yes], '嘴')]).toEqual([yes, undefined, undefined, undefined]);
+  });
+
+  it('换游戏后不沿用上一个游戏的清单，迟到的回执也不算数', async () => {
+    const waiting: Record<string, (list: FrlgTargets[]) => void> = {}, seen: string[] = [];
+    const Probe = ({ game }: { game: string }) => { const read = useFrlgTargets(game); seen.push(`${game} ${read.list.map((g) => g.pokemon[0]).join()}`); return null; };
+    const page = await open(createElement(Probe, { game: 'fr_nx2' }), { 'frlg.targets': (p: { game: string }) => new Promise((resolve) => { waiting[p.game] = resolve; }) });
+    try {
+      await act(async () => waiting.fr_nx2(targets.slice(0, 1)));
+      expect(seen.at(-1)).toBe('fr_nx2 Mewtwo');
+      seen.length = 0;
+      await page.render(createElement(Probe, { game: 'lg_nx2' }));
+      await page.render(createElement(Probe, { game: 'fr_nx' }));
+      await act(async () => waiting.lg_nx2(targets.slice(2, 3)));
+      expect(new Set(seen)).toEqual(new Set(['lg_nx2 ', 'fr_nx ']));
+      await act(async () => waiting.fr_nx(targets.slice(3, 4)));
+      expect(seen.at(-1)).toBe('fr_nx Golbat');
+    } finally { await page.close(); }
   });
 
   it('选中后列出准备事项，不能运行时写原因，读不到时说明', async () => {

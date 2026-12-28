@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FrlgPlanRequest, FrlgTargets } from '../contract/types';
 import { errorText } from '../lib/frames';
-import { targetGroup, targetWhy } from '../lib/frlg-targets';
+import { searchOnly, targetGroup } from '../lib/frlg-targets';
 import { frlgSay } from '../lib/frlg-words';
 import { api, useStore } from '../store';
 
@@ -30,7 +30,7 @@ export function FrlgReady({ targets, error, target }: { targets: FrlgTargets[]; 
   if (!group) return null;
   if (group.reason) return (
     <section className="fs-ready" data-testid="frlg-ready">
-      <h3>{targetWhy(targets, target) ? '不能自动运行' : '不能自动运行，仅能搜索方案'}</h3>
+      <h3>{!group.searchable ? '不能搜索方案，也不能自动运行' : searchOnly(targets) ? '不能自动运行，仅能搜索方案' : '不能自动运行'}</h3>
       <p className="warn-t">{frlgSay(group.reason)}</p>
     </section>
   );

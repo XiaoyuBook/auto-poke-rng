@@ -85,7 +85,7 @@ impl Meter {
     }
 
     /// 续用一次。已经关闭的返回 `false`，需要重新打开。
-    fn renew(&self, now: u64) -> bool {
+    pub(super) fn renew(&self, now: u64) -> bool {
         let mut used = self.used.lock().unwrap();
         *used = used.map(|_| now);
         used.is_some()

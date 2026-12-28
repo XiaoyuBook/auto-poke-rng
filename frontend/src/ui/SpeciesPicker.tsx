@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { I } from './icons';
 import { isComposing, matchOption, type SSOption } from './SearchSelect';
 
+/** 按回车时选哪一个：筛选结果里第一个能选的；没有输入或都不能选时不选。 */
+export const enterPick = <V,>(options: SSOption<V>[], q: string) => (q.trim() ? options.find((o) => !o.why && matchOption(o, q)) : undefined);
+
 /** 同一组里不能选的按原因归到一起，每个原因只写一次。 */
 function reasons<V>(items: SSOption<V>[]) {
   const out = new Map<string, string[]>();
@@ -42,8 +45,8 @@ export function SpeciesPicker<V extends string | number>({ value, options, onCha
             if (isComposing(e)) return;
             if (e.key === 'Enter') {
               e.preventDefault();
-              const first = groups.flatMap(([, items]) => items).find((o) => !o.why);
-              if (q.trim() && first) { pick(first.value); setQ(''); }
+              const first = enterPick(options, q);
+              if (first) { pick(first.value); setQ(''); }
             } else if (e.key === 'Escape' && q) {
               // 第一次 Esc 只清空搜索，再按才收起或关闭。
               e.preventDefault();

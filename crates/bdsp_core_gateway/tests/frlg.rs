@@ -741,7 +741,8 @@ fn versions_that_cannot_run_still_search_plans() {
     }
 }
 
-/// #36：旧设置没有声音来源，读出来仍缺这一项，等于没有选，改别的也不会补上设备。改选时只动这一项，
+/// #36：旧设置没有声音来源，读出来仍缺这一项，等于没有选，读取不写盘。改别的选项时
+/// 按默认值补成空串，含义仍是没有选。改选时只动这一项，
 /// 保存失败时原件逐字节不变。
 #[test]
 fn old_settings_have_no_sound_source_and_saving_one_keeps_everything_else() {
@@ -758,7 +759,11 @@ fn old_settings_have_no_sound_source_and_saving_one_keeps_everything_else() {
     fs::write(&path, old.to_string()).unwrap();
     let settings = || request(&core, "frlg.settings", json!({}));
     assert_eq!(settings(), old);
+    assert_eq!(fs::read(&path).unwrap(), old.to_string().as_bytes());
     let save = |patch: Value| json!({"settings": {"options": patch}});
+    request(&core, "frlg.saveSettings", save(json!({"debugLogOutput": 1})));
+    assert_eq!(settings()["options"]["soundDevice"], "");
+    fs::write(&path, old.to_string()).unwrap();
 
     request(&core, "frlg.saveSettings", save(json!({"soundDevice": "{mic}"})));
     let mut wanted = old.clone();

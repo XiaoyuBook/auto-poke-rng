@@ -40,7 +40,7 @@ async function open(settings: FrlgSettings = SAMPLE_FRLG_SETTINGS, options: Prom
       case 'frlg.eligibility': return Promise.resolve({ canRun: true, reason: null });
       case 'frlg.run': return new Promise((resolve, reject) => runs.push({ resolve, reject }));
       case 'frlg.targets': case 'frlg.runs': return Promise.resolve([]);
-        default: return Promise.resolve({});
+      default: return Promise.resolve({});
     }
   });
   const disconnect = connectBackend({ request, subscribe: (listener: (event: BackendEvent) => void) => { send = listener; return () => {}; } } as unknown as Backend);
@@ -444,7 +444,7 @@ describe('火叶的几句话', () => {
   });
 });
 
-// #36：能不能选、能不能搜、能不能运行和显示的原因，四个版本各取几个目标。英文火红 Switch 2 里不支持的不可选，
+// #36：能不能选、能不能搜、能不能运行和显示的原因，四个英文版本各取几个目标，另加日版的御三家。英文火红 Switch 2 里不支持的不可选，
 // 整个版本都不能运行的（叶绿、Switch 1）仍可选、可搜方案，只是不能开始。
 const LEAF = '叶绿暂不能自动运行', FIRST = 'Switch 1 暂不能自动运行';
 it.each<[string, string, string, string, { pick: boolean; run: boolean; why: string }]>([
@@ -455,6 +455,7 @@ it.each<[string, string, string, string, { pick: boolean; run: boolean; why: str
   ['fr_nx', 'Grass', 'Route 1', 'Pidgey', { pick: true, run: false, why: FIRST }],
   ['lg_nx2', 'Legend', '', 'Mewtwo', { pick: true, run: false, why: LEAF }],
   ['lg_nx2', 'Surfing', 'Cerulean Cave 1F', 'Golbat', { pick: true, run: false, why: LEAF }],
+  ['fr_jpn_nx', 'Starter', '', 'Charmander', { pick: true, run: false, why: '日版仅能搜索方案' }],
   ['lg_nx', 'Stationary', '', 'Snorlax', { pick: true, run: false, why: FIRST }],
   ['lg_nx', 'Grass', 'Cerulean Cave 1F', 'Golbat', { pick: true, run: false, why: FIRST }],
 ])('目标的分界：%s %s %s %s', async (game, category, location, pokemon, want) => {

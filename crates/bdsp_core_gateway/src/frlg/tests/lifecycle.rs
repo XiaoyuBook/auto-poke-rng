@@ -649,7 +649,10 @@ fn the_sound_level_opens_and_closes_the_chosen_recorder() {
         json!({"state":"connected", "peak":0.25, "quiet":false})
     );
     assert_eq!(next(), "打开 {a}");
+    let first = rig.gateway.frlg.meter.lock().unwrap().clone().unwrap();
     until("{b}", "connected");
+    // 换设备当时就决定关闭上一个，不等它到期。
+    assert!(!first.renew(video_hub::monotonic_ns()));
     let mut both = [next(), next()];
     both.sort();
     assert_eq!(both, ["关闭 {a}", "打开 {b}"]);
@@ -686,7 +689,7 @@ fn a_system_without_recording_says_so() {
 fn every_listed_target_agrees_with_the_eligibility_check() {
     let rig = Rig::new("targets", None);
     let request = |command: &str, payload| rig.gateway.request(command, payload);
-    let (mut ready, mut refused) = (0, 0);
+    let (mut ready, mut refused, mut unsearchable) = (0, 0, 0);
     // 同一组里结论相同，逐组取头尾两个；种类很多的野生地点之间也不会漏掉哪一种原因。
     for game in SUPPORTED_GAMES {
         let groups = request("frlg.targets", json!({"game": game})).unwrap();
@@ -703,13 +706,19 @@ fn every_listed_target_agrees_with_the_eligibility_check() {
                     "directMode": true, "directSeed": if game.starts_with("fr") {"7422"} else {"997D"},
                     "directAdvances": 25296,
                 }});
-                // 未知图腾不能搜索，没有方案可查，原因来自同一个函数。
-                if name == "Unown" {
-                    assert!(reason.as_str().unwrap().starts_with("未知图腾"));
+                // 能不能搜索与真正的搜索一致，搜不了的原因也相同。
+                let plan = json!({"request": command["request"]});
+                let search = request("frlg.plan", plan).err().map(|e| json!(e.message));
+                if group["searchable"] == false {
+                    assert_eq!(search.as_ref(), Some(reason), "{game} {group}");
+                    unsearchable += 1;
                     continue;
                 }
+                assert!(search.is_none_or(|e| e != *reason), "{game} {group}");
+                assert_ne!(name, "Unown");
                 let reply = request("frlg.eligibility", command).unwrap();
                 if game.contains("_jpn_") {
+                    assert_eq!(group["category"], "Starter");
                     assert_eq!(reason, "日版目前只支持搜索方案，自动运行暂未接入");
                     continue;
                 }
@@ -719,7 +728,7 @@ fn every_listed_target_agrees_with_the_eligibility_check() {
             }
         }
     }
-    assert!(ready > 20 && refused > 500, "{ready} {refused}");
+    assert!(ready > 20 && refused > 500 && unsearchable > 0, "{ready} {refused}");
     let error = request("frlg.targets", json!({"game": "bd"})).unwrap_err();
     assert_eq!(error.code.as_deref(), Some("INVALID_PAYLOAD"));
 }

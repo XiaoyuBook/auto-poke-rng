@@ -984,6 +984,8 @@ export interface FrlgTargets {
   needs: string[];
   /** 不能自动运行的原因，`null` 表示可以 */
   reason: string | null;
+  /** 能不能搜索方案。为假时 `reason` 是搜索会给出的原因（日版的非御三家、未知图腾） */
+  searchable: boolean;
 }
 
 /** 录音设备此刻的音量。`failed` 时 `reason` 是原因，后端仍会自动重试。 */

@@ -45,7 +45,10 @@ export function frlgKindPatch(options: Catalog, ver: 'fr' | 'lg', kind: 'static'
   const usable = (category: string, location: string, pokemon: string) => !targetWhy(targets, { category, location, pokemon });
   if (kind === 'static') {
     const legends = options.statics[ver]?.Legend ?? [];
-    return { method: 'Static 1', location: '', category: 'Legend', pokemon: legends.find((name) => usable('Legend', '', name)) ?? legends[0] ?? '', ...RESET };
+    const legend = legends.find((name) => usable('Legend', '', name));
+    // 日版的传说都搜不了，落到第一个能选的类别。
+    const other = legend === undefined ? Object.entries(options.statics[ver] ?? {}).flatMap(([category, names]) => names.map((pokemon) => ({ category, pokemon }))).find((t) => usable(t.category, '', t.pokemon)) : undefined;
+    return { method: 'Static 1', location: '', category: 'Legend', pokemon: legend ?? legends[0] ?? '', ...other, ...RESET };
   }
   const rows = options.wild[ver] ?? [];
   const best = rows.find((item) => item.species.some((id) => usable(item.category, item.location, options.species[id] ?? '')));

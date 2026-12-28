@@ -104,6 +104,9 @@ export function sampleNeeds(request: FrlgPlanRequest): string[] {
   return ['紧挨目标、面朝它存档，按一次 A 就能开始对话或战斗，机关和前置剧情须已完成', slot, '球袋首位放大师球', tv, candy];
 }
 
+/** 日版搜索御三家以外的目标时，规划器给出的原文。 */
+export const SAMPLE_JAPANESE_ONLY = '日版当前只支持静态御三家（妙蛙种子/小火龙/杰尼龟）';
+
 /** 样例的录音设备。麦克风一直静音，用来看提示。 */
 export const SAMPLE_SOUND_DEVICES = [{ id: 'sample-capture', name: '数字音频接口（USB3.0 HD Audio Capture）' }, { id: 'sample-mic', name: '麦克风（Realtek(R) Audio）' }];
 export function sampleSoundLevel(device: string, now: number): FrlgSoundLevel {

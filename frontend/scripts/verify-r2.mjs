@@ -858,6 +858,16 @@ await Promise.all([[1920, 1080], [1150, 900], [854, 480]].map(async ([w, h]) => 
   await p.waitForSelector('[data-testid=frlg-result]');
   await p.waitForFunction(() => document.querySelector('[data-testid=frlg-blocker]')?.textContent.includes('Switch 1'));
   check(`${w}×${h} 火叶 Switch 1 能搜方案，不能开始`, await p.locator('[data-testid=frlg-run]').isDisabled());
+  // 日版只能搜御三家，其余不可选，也不说能搜索。
+  await p.evaluate(() => window.__store.setState(() => ({ frlgSaves: { active: '1', saves: [{ id: '1', name: '存档 1', game: 'fr_jpn_nx', tid: 0, sid: 0 }] } })));
+  await p.click('[data-say=species]');
+  await p.waitForFunction(() => document.querySelector('[data-testid=frlg-ready]')?.textContent.includes('不能搜索方案'));
+  const locked = await p.locator('[data-value="Grass|Rattata"]').isDisabled();
+  await p.getByRole('tablist', { name: '遭遇方式' }).getByRole('tab', { name: '定点' }).click();
+  await p.waitForFunction(() => document.querySelector('[data-testid=frlg-ready]')?.textContent.includes('仅能搜索方案'));
+  check(`${w}×${h} 火叶日版只能选御三家`, locked && (await p.locator('[data-testid=frlg-target-name]').innerText()) === '妙蛙种子' && await p.locator('[data-value="Legend|Mewtwo"]').isDisabled());
+  await fits('火叶日版选目标', '[data-testid=stage-species]');
+  await p.click('[data-testid=stage-done]');
   // 声音没听清与没读出来同时出现，各占一行。
   await p.evaluate(() => window.__store.setState((s) => ({ script: { status: 'running', canPause: false, recording: 'off' },
     logs: ['原生第 0 轮，模式 0，Seed 7422，请求 1 ms', '原生第 1 轮，模式 0，Seed 7422，请求 1 ms', '声音判闪，没听清：音频静音或音量过低，时长 9.603 秒', '第 1 轮能力没读出来，连续 1 轮']

@@ -13,7 +13,7 @@ import { SCRIPT_FILES, scriptText } from './scripts';
 import { sampleIvs, samplePool, sampleStatic, sampleTidRows, Xorshift128 } from './rng';
 import { frlgGift } from '../lib/frlg-gift';
 import { frlgSavesError, normalizeFrlgSaves } from '../lib/frlg-saves';
-import { SAMPLE_FRLG_RUNS, SAMPLE_FRLG_SETTINGS, SAMPLE_SOUND_DEVICES, sampleNeeds, sampleSoundLevel, sampleFrlgOptions, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
+import { SAMPLE_FRLG_RUNS, SAMPLE_JAPANESE_ONLY, SAMPLE_FRLG_SETTINGS, SAMPLE_SOUND_DEVICES, sampleNeeds, sampleSoundLevel, sampleFrlgOptions, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
 
 import { SampleMatcher, type Template } from './match';
 import { copyText, downloadText, tid6 } from '../lib/format';
@@ -1067,6 +1067,7 @@ export class SampleBackend implements Backend {
       }
       case 'frlg.plan':
         await new Promise((resolve) => setTimeout(resolve, 450));
+        if (p.request.game.includes('_jpn_') && p.request.category !== 'Starter') throw Object.assign(new Error(SAMPLE_JAPANESE_ONLY), { code: 'INVALID_REQUEST' });
         return r(sampleFrlgPlan(p.request, ++this.frlgPlanId));
       case 'frlg.cancelPlan': return r(null);
       case 'frlg.exportDiagnostics': throw Object.assign(new Error('暂无原生校准失败记录'), { code: 'DIAGNOSTICS_FAILED' });
@@ -1086,8 +1087,9 @@ export class SampleBackend implements Backend {
         ];
         return r(await Promise.all(rows.map(async ({ method, category, location, name }) => {
           const request = { game: p.game, method, category, location, pokemon: name } as FrlgPlanRequest;
-          const reason = japanese ? '日版目前只支持搜索方案，自动运行暂未接入' : (await this.request('frlg.eligibility', { request })).reason;
-          return { category, location, pokemon: [name], needs: reason ? [] : sampleNeeds(request), reason };
+          const searchable = !japanese || category === 'Starter';
+          const reason = !searchable ? SAMPLE_JAPANESE_ONLY : japanese ? '日版目前只支持搜索方案，自动运行暂未接入' : (await this.request('frlg.eligibility', { request })).reason;
+          return { category, location, pokemon: [name], needs: reason ? [] : sampleNeeds(request), reason, searchable };
         })));
       }
       case 'frlg.eligibility': {

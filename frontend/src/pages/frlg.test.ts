@@ -2,7 +2,7 @@ import { act, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Backend, FrlgOptions, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgRunRequest, FrlgSettings } from '../contract/types';
 import { mountSurface } from '../desktop/tests/surface';
-import { frlgRunning, connectBackend, getState, handleVirtualPadShortcut, setState } from '../store';
+import { frlgRunning, connectBackend, getState, handleVirtualPadShortcut, saveFrlgSound, setState } from '../store';
 import { Modal } from '../ui/common';
 import { FrlgPage, restoredOptions, restoredRequest, runBlocker, serialSaver, submittedRequest, withDirectMode, withGame } from './Frlg';
 
@@ -381,6 +381,20 @@ describe('火红叶绿表单与启动（FR-41）', () => {
         expect(page.checks.at(-1)!.payload.options?.soundDevice).toBe(soundDevice ?? '');
       } finally { await page.close(); }
     }
+  });
+
+  it('页面开着时在弹窗里改选声音来源，之后的检查和启动都用新的', async () => {
+    const page = await openPage({ request, options: { soundDevice: '{old}' } });
+    try {
+      await page.click('frlg-plan');
+      expect(page.checks.at(-1)!.payload.options?.soundDevice).toBe('{old}');
+      await act(async () => saveFrlgSound('{new}'));
+      expect(page.checks.at(-1)!.payload.options?.soundDevice).toBe('{new}');
+      expect(page.locked()).toBe(true);
+      await page.settle(-1);
+      await page.click('frlg-run');
+      expect(page.sent('frlg.run')).toMatchObject([{ options: { soundDevice: '{new}' } }]);
+    } finally { await page.close(); }
   });
 
   it('FR-75：三种校准方式各跑一次，提交与所选一致，只在受理后保存；离开再回来方案和所选方式还在，资格重新检查', async () => {
