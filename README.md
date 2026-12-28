@@ -8,8 +8,8 @@
 
 在 Release 页的 **Assets** 中任选一个：
 
-- 安装包：`auto-bdsp-rng-v0.0.1-windows-x64-setup.exe`，运行后按提示安装。
-- 免安装包：`auto-bdsp-rng-v0.0.1-windows-x64.zip`，完整解压后运行 **tauri-shell.exe**。
+- 安装包：`auto-poke-rng-v0.0.1-windows-x64-setup.exe`，运行后按提示安装。
+- 免安装包：`auto-poke-rng-v0.0.1-windows-x64.zip`，完整解压后运行 **tauri-shell.exe**。
 
 两者都没有代码签名，可用同页的 `SHA256SUMS.txt` 核对。
 
@@ -26,7 +26,7 @@ npm.cmd --prefix frontend run build
 cargo run --locked --manifest-path tauri-shell/Cargo.toml
 ```
 
-无外设可在最后一条命令末尾加 `-- --synthetic`，试用合成相机和虚拟串口。Windows x64 便携包与 NSIS 安装包由 `.\scripts\package-tauri-windows.ps1` 构建。[构建与启动参数](tauri-shell/README.md) · [使用指南](docs/USAGE.md) · [QQ 通知设置](docs/QQ_BOT_SETUP.md)
+无外设可在最后一条命令末尾加 `-- --synthetic`，试用合成相机和虚拟串口。Windows x64 便携包与 NSIS 安装包由 `.\scripts\package-tauri-windows.ps1` 构建。本地包名使用版本号（如 `0.0.1`），发布附件使用完整标签（如 `v0.0.1`）。[构建与启动参数](tauri-shell/README.md) · [使用指南](docs/USAGE.md) · [QQ 通知设置](docs/QQ_BOT_SETUP.md)
 
 实机行为以经验证的 [PySide6 归档](https://github.com/XiaoyuBook/auto-poke-rng/tree/archive/pyside6) 为基准。Tauri 候选版需在真实 Switch、采集卡和伊机控上独立验收。[Electron/C++ 归档](https://github.com/XiaoyuBook/auto-poke-rng/tree/archive/electron-cpp) 供查阅旧实现和回放历史用例。[实机验收安排](docs/RUST_TAURI_ARCHITECTURE.md#六分发与实机验收)
 

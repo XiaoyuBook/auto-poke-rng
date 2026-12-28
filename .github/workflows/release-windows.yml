@@ -93,7 +93,7 @@ jobs:
         run: .\scripts\test-affected.ps1 -Full
       - name: Build portable ZIP and installer
         run: .\scripts\package-tauri-windows.ps1
-      # 完整包沿用 auto-bdsp-rng-<标签>-windows-x64 命名。
+      # 发布附件按标签命名：auto-poke-rng-<标签>-windows-x64。
       - name: Name assets and write checksums
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
@@ -104,7 +104,7 @@ jobs:
           if ($zip.Count -ne 1 -or $setup.Count -ne 1) { throw "预期一个 ZIP 和一个安装包，实际为 $($zip.Count) 和 $($setup.Count)。" }
           $output = Join-Path $env:RUNNER_TEMP 'release'
           [void](New-Item -ItemType Directory -Path $output)
-          $name = "auto-bdsp-rng-$env:RELEASE_TAG-windows-x64"
+          $name = "auto-poke-rng-$env:RELEASE_TAG-windows-x64"
           Copy-Item -LiteralPath $zip[0].FullName -Destination (Join-Path $output "$name.zip")
           Copy-Item -LiteralPath $setup[0].FullName -Destination (Join-Path $output "$name-setup.exe")
           $lines = foreach ($file in "$name.zip", "$name-setup.exe") {
