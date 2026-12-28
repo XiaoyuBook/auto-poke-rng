@@ -143,6 +143,21 @@ fn value_error(message: impl Into<String>) -> PlanError {
     PlanError::Value(message.into())
 }
 
+// FR-54：只在统一解析失败后区分格式和数值越界；位数错误沿用解析器的提示。
+fn diagnose_invalid_seed_text(text: &str) -> PlanError {
+    let upper = text.trim().to_uppercase();
+    match crate::seed_mode::strip_hex_prefix(&upper)
+        .filter(|s| s.is_ascii())
+        .and_then(|s| data::python_int(s, 16))
+    {
+        None => value_error("指定 Seed 必须是十六进制数"),
+        Some(value) if !(0..=0xFFFF).contains(&value) => {
+            value_error("指定 Seed 必须在 0000-FFFF 范围内")
+        }
+        Some(_) => value_error(crate::seed_mode::SeedModeError::InvalidSeed.to_string()),
+    }
+}
+
 const STATIC_CATEGORIES: [&str; 8] = [
     "Starter",
     "Fossil",
@@ -536,9 +551,7 @@ impl PlanRequest {
         // FR-54：只由规划使用的解析器决定合法性，失败时保留草稿的分类提示。
         if (required || !seed.trim().is_empty()) && crate::seed_mode::parse_seed_text(seed).is_err()
         {
-            return Err(value_error(crate::seed_mode::diagnose_invalid_seed_text(
-                seed,
-            )));
+            return Err(diagnose_invalid_seed_text(seed));
         }
         if (required || self.direct_advances.is_some())
             && self.direct_advances.is_none_or(|advances| advances < 0)
