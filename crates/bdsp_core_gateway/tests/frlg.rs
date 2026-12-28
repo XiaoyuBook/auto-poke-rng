@@ -56,6 +56,23 @@ fn gateway_with_easycon(dir: &Temp) -> CoreGateway {
     core
 }
 
+/// 连接合成视频并等到首帧。R.4：连接命令返回时首帧可能还没到，要启动运行的用例须先等到画面，
+/// 否则交接前的画面复核会按“视频还没有画面”拒绝。
+#[track_caller]
+fn connect_video_with_frame(core: &CoreGateway) {
+    request(
+        core,
+        "devices.connectVideo",
+        json!({"api":"auto", "device":SYNTHETIC_VIDEO_ID}),
+    );
+    let frames = core.frame_hub();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while video_hub::FrameHub::latest_meta(frames.as_ref(), frames.generation()).is_err() {
+        assert!(Instant::now() < deadline, "视频没有画面");
+        std::thread::yield_now();
+    }
+}
+
 fn golbat() -> Value {
     json!({
         "game": "fr_nx",
@@ -746,18 +763,7 @@ fn runs_use_the_searched_plan_by_id() {
         "PLAN_EXPIRED"
     );
     let rx = core.subscribe_events();
-    request(
-        &core,
-        "devices.connectVideo",
-        json!({"api":"auto", "device":SYNTHETIC_VIDEO_ID}),
-    );
-    // R.4：连接命令返回时首帧可能还没到，交接前的画面复核会按“视频还没有画面”拒绝。
-    let frames = core.frame_hub();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while video_hub::FrameHub::latest_meta(frames.as_ref(), frames.generation()).is_err() {
-        assert!(Instant::now() < deadline, "视频没有画面");
-        std::thread::yield_now();
-    }
+    connect_video_with_frame(&core);
     let started = request(
         &core,
         "frlg.run",
@@ -1572,11 +1578,7 @@ fn legacy_settings_and_saved_script_plans_remain_readable_and_never_fallback_to_
     };
 
     let core = gateway_with_easycon(&dir);
-    request(
-        &core,
-        "devices.connectVideo",
-        json!({"api": "auto", "device": SYNTHETIC_VIDEO_ID}),
-    );
+    connect_video_with_frame(&core);
 
     let settings_path = frlg_dir.join("settings.json");
     for entry_name in ["formal", "timeline"] {

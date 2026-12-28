@@ -2,6 +2,7 @@
 use super::{
     Battle, Event, Flow, Header, Key, Kind, Lag, Listening, Mode, PartySlot, Port, Startup, Tv,
     routes::{Encounter, Ending, NO_BITE},
+    unread::Notes,
 };
 use crate::{
     console,
@@ -12,7 +13,7 @@ use crate::{
 };
 use frlg_rng::data;
 use serde_json::json;
-use std::time::Duration;
+use std::{cell::RefCell, time::Duration};
 
 pub(super) const fn ms(value: u64) -> Duration {
     Duration::from_millis(value)
@@ -970,12 +971,7 @@ impl Flow<'_> {
     }
 
     // 抓获之后关掉余下的对话，回到可以打开菜单的地图。
-    fn leave_battle(
-        &mut self,
-        id: u16,
-        elapsed: u64,
-        script: &Encounter,
-    ) -> Result<Fight, String> {
+    fn leave_battle(&mut self, id: u16, elapsed: u64, script: &Encounter) -> Result<Fight, String> {
         self.say("抓获成功，等待返回地图");
         let map = match script.ending {
             // 核对 Seed 的那场在水面上，参照只代表起伏中的一刻，同冲浪路线。
@@ -1064,9 +1060,7 @@ impl Flow<'_> {
                 | Kind::Stationary(_)
                 | Kind::Safari { .. }
                 | Kind::Roaming
-                | Kind::Egg => {
-                    "性格、等级或性别未能一致识别"
-                }
+                | Kind::Egg => "性格、等级或性别未能一致识别",
                 Kind::Gift { .. } | Kind::Starter => {
                     "性格、等级或性别未能一致识别，请确认已领到宝可梦且领取前队伍有空位"
                 }
@@ -1082,15 +1076,19 @@ impl Flow<'_> {
             ["公", "母", "无性别"][header.gender as usize]
         ));
         self.tap(Key::Right, 0)?;
+        let notes = RefCell::new(Notes::new(route.game, species, header));
         let read = self.see(&page("stats"), 5000, |port| {
-            for &id in species {
-                if let Some(stats) = port.stats(id, header)? {
+            for (index, &id) in species.iter().enumerate() {
+                let read = port.stats(id, header)?;
+                notes.borrow_mut().add(index, read);
+                if let Ok(stats) = read {
                     return Ok(Some((id, stats)));
                 }
             }
             Ok(None)
         })?;
         let Some((species, stats)) = read else {
+            self.unread = Some(notes.into_inner());
             // SPEC-FRLG：信息页已确认不是闪光，连续校准不因一次读数问题停机。
             // 领取和孵蛋没有战斗画面能正面认出普通，读不到能力也就无法按候选复算闪光。末位还可能是
             // 同等级的别的队员，领到的那只在电脑里没有看过。两种情况都不能排除闪光，停机保留现场。
@@ -1099,14 +1097,16 @@ impl Flow<'_> {
                 || self.witness.is_some()
                 || !route.kind.judged_in_battle()
             {
+                self.explain_unread(true)?;
                 return Err("六项能力未能完整识别，请检查能力页".into());
             }
             self.say("六项能力未能完整识别");
             // 没有授权反查的帧，存下此刻的画面供复查。
             let deadline = self.port.now() + ms(2000);
-            self.port
-                .current_frame(deadline)?
-                .ok_or("等待可解码的新画面超时")?;
+            if self.port.current_frame(deadline)?.is_none() {
+                self.explain_unread(true)?;
+                return Err("等待可解码的新画面超时".into());
+            }
             self.port.save_frame(&page("stats-unread"))?;
             return Ok(Page::Unread(species[0], header));
         };
@@ -1118,6 +1118,24 @@ impl Flow<'_> {
             nature: header.nature,
             stats,
         }))
+    }
+
+    /// 说明最近一次能力为什么没读出来，写进日志并返回。没有待说明的记录时返回 `None`。
+    ///
+    /// SPEC-FRLG：`stopping` 表示这一轮之后不再按键，此时才在当前帧上补读其余各项，只用来说明原因，
+    /// 读出什么都不采用。之后还要重开的轮次只凭期限内的记录说明：补读要几十毫秒，
+    /// 会推迟 LEFT 和 HOME。
+    pub(super) fn explain_unread(&mut self, stopping: bool) -> Result<Option<String>, String> {
+        let Some(mut notes) = self.unread.take() else {
+            return Ok(None);
+        };
+        let reason = if stopping {
+            notes.explain(self.port.stat_items()?)
+        } else {
+            notes.window()
+        };
+        self.say(format!("能力没读出来的原因：{reason}"));
+        Ok(Some(reason))
     }
 
     /// 重开之前把画面带回能核对这只宝可梦的页面。返回 `false` 表示途中判出闪光，已保留现场，不能重开。
@@ -1136,7 +1154,10 @@ impl Flow<'_> {
                     Page::Shiny => Ok(false),
                     // 性格、等级和性别只有这里核对，`confirm_page` 只比六项能力。
                     Page::Read(page) if page == shown => Ok(true),
-                    _ => Err(UNCONFIRMED.into()),
+                    _ => {
+                        self.explain_unread(true)?;
+                        Err(UNCONFIRMED.into())
+                    }
                 }
             }
             Standing::Unread(species, header) => {
@@ -1166,7 +1187,7 @@ impl Flow<'_> {
                 Standing::Shiny => false,
                 // 喂过糖时核对的是最后一次读数。
                 Standing::Stats(shown) | Standing::Bag(shown) => {
-                    port.stats(shown.species, shown.header())? == Some(shown.stats)
+                    port.stats(shown.species, shown.header())? == Ok(shown.stats)
                 }
                 Standing::Unread(species, header) => {
                     port.header(species)? == Some(header) && port.score("出闪")? < 85

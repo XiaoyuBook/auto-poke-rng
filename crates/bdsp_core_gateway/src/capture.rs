@@ -207,6 +207,17 @@ impl CoreGateway {
         Ok(Value::Null)
     }
 
+    /// 等持有会话锁的一方发布完，见网关的 `wait_interactive_results`。
+    pub(crate) fn wait_capture_published(&self) {
+        drop(self.capture.0.lock().unwrap());
+    }
+
+    /// 测试用：采集会话锁此刻是否被持有。
+    #[cfg(test)]
+    pub(crate) fn capture_session_held(&self) -> bool {
+        self.capture.0.try_lock().is_err()
+    }
+
     pub(crate) fn active_capture(&self) -> bool {
         self.capture.0.lock().unwrap().capture.is_some()
     }
@@ -758,13 +769,9 @@ mod tests {
         assert_eq!(manual_capture_timeout_ms(Mode::Tid), 1_200_000);
     }
 
-    // SPEC-LOCK：求解成功的收尾依次发布最近 Seed、结果和走表，每一条送达时交互槽都已归还。
-    #[test]
-    fn every_success_event_arrives_after_the_slot_is_free() {
-        let dir = tempfile::tempdir().unwrap();
-        let gateway = slot_order::gateway(&dir);
+    fn accepted(gateway: &CoreGateway) -> Accepted {
         let seed = SeedPair64(1, 2);
-        let accepted = Accepted {
+        Accepted {
             generation: gateway.frames.generation(),
             mode: Mode::Seed,
             seed,
@@ -775,7 +782,64 @@ mod tests {
                 mode: AdvanceMode::Player { npc: 0 },
             },
             measured_at: 0,
-        };
+        }
+    }
+
+    // SPEC-LOCK：交互槽归还后、结果发布前就获准的下一次采集，进度须排在本次全部事件之后。
+    // 守住“会话锁持有到发布完”，先放锁再发布时，下一次的进度会插到本次结果之前。
+    #[test]
+    fn next_capture_progress_follows_every_event_of_the_finished_one() {
+        for (test, own) in [
+            (true, &["capture.lastSuccessfulSeed", "capture.result"][..]),
+            (
+                false,
+                &[
+                    "capture.lastSuccessfulSeed",
+                    "capture.result",
+                    "capture.live",
+                ][..],
+            ),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let gateway = slot_order::gateway(&dir);
+            slot_order::saved_seed(&gateway);
+            let accepted = accepted(&gateway);
+            let trail = slot_order::Trail::default();
+            slot_order::NextStart {
+                command: "capture.start",
+                payload: json!({"seedConfigId":"config_slot.json","mode":"seed","test":test}),
+                ending: |event| event["type"] == "capture.result",
+                locked: |gateway| gateway.capture.0.try_lock().is_err(),
+                label: |event| {
+                    event["type"]
+                        .as_str()
+                        .filter(|kind| kind.starts_with("capture."))
+                },
+                evidence: "capture.progress",
+            }
+            .arm(&gateway, &trail);
+            let permit = gateway.arbiter.interactive_tools().try_acquire().unwrap();
+            gateway.end_capture(
+                permit,
+                gateway.capture.0.lock().unwrap(),
+                (Mode::Seed, test, accepted.generation),
+                json!({"type":"capture.result","mode":"seed","ok":true}),
+                Some(accepted),
+            );
+            let seen = trail.wait_for("capture.progress");
+            let (before, next) = seen.split_at(own.len().min(seen.len()));
+            assert_eq!(before, own, "test={test}：{seen:?}");
+            assert_eq!(next[0], "capture.progress", "test={test}：{seen:?}");
+            gateway.shutdown_drain().unwrap();
+        }
+    }
+
+    // SPEC-LOCK：求解成功的收尾依次发布最近 Seed、结果和走表，每一条送达时交互槽都已归还。
+    #[test]
+    fn every_success_event_arrives_after_the_slot_is_free() {
+        let dir = tempfile::tempdir().unwrap();
+        let gateway = slot_order::gateway(&dir);
+        let accepted = accepted(&gateway);
         for (test, expected) in [
             (true, &["capture.lastSuccessfulSeed", "capture.result"][..]),
             (

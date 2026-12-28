@@ -5,7 +5,7 @@ use arbiter::CancelToken;
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 use frlg_automation::{
     console::{Console, system_label},
-    flow::{Battle, Header, LABELS},
+    flow::{Battle, Flaw, Header, LABELS, Place, StatItems, Unread},
     initialization::Screen,
     map_reference::LumaGrid,
 };
@@ -35,6 +35,7 @@ struct Sim {
 }
 
 thread_local! {
+    static MENUS: RefCell<Option<Vec<Screen>>> = const { RefCell::new(None) };
     static SIM: RefCell<Option<Sim>> = const { RefCell::new(None) };
     static LACKS: Cell<Option<&'static str>> = const { Cell::new(None) };
     static WAITS: Cell<Option<(Instant, Duration)>> = const { Cell::new(None) };
@@ -199,10 +200,25 @@ pub(super) fn same(basis: &RawFrame, current: &RawFrame) -> Option<bool> {
 }
 
 pub(super) fn screen(home_only: bool) -> Option<Screen> {
-    with(|sim| screen_of(sim.shown, home_only))
+    let screen = with(|sim| screen_of(sim.shown, home_only, sim.world.game.has_starter()))?;
+    if matches!(screen, Screen::Menu(_) | Screen::Claimed(_)) {
+        MENUS.with_borrow_mut(|menus| menus.iter_mut().for_each(|menus| menus.push(screen)));
+    }
+    Some(screen)
 }
 
-fn screen_of(scene: Scene, home_only: bool) -> Screen {
+/// 从现在起记下识别到的每一个主菜单。
+pub(super) fn record_menus() {
+    MENUS.set(Some(Vec::new()));
+}
+
+/// 取出 [`record_menus`] 以来识别到的主菜单，并停止记录。
+pub(super) fn menus() -> Vec<Screen> {
+    MENUS.take().unwrap_or_default()
+}
+
+// `claimed` 表示没有图鉴但已经有宝可梦，主菜单是 6 行。
+fn screen_of(scene: Scene, home_only: bool, claimed: bool) -> Screen {
     match scene {
         Scene::Home | Scene::HomeBuffer => Screen::Playing,
         Scene::Close => Screen::Close,
@@ -210,6 +226,8 @@ fn screen_of(scene: Scene, home_only: bool) -> Screen {
         Scene::User => Screen::User,
         Scene::Black => Screen::Unknown,
         _ if home_only => Screen::InGame,
+        // #104：与真实识别和 `tests/support/device.rs` 一致，领取御三家前后的菜单分开返回。
+        Scene::Menu(row) if claimed => Screen::Claimed(row),
         Scene::Menu(row) => Screen::Menu(row),
         Scene::Tv => Screen::TeachyTv,
         Scene::Title => Screen::Title,
@@ -279,10 +297,28 @@ pub(super) fn header() -> Option<Option<Header>> {
     })
 }
 
-pub(super) fn stats() -> Option<Option<[u16; 6]>> {
+pub(super) fn stats() -> Option<Result<[u16; 6], Unread>> {
+    let items = stat_items()?;
+    Some(items.ok_or(Unread::OtherPage).and_then(|items| {
+        let mut stats = [0; 6];
+        for (item, read) in items.into_iter().enumerate() {
+            stats[item] = read.map_err(|flaw| Unread::Item(item, flaw))?;
+        }
+        Ok(stats)
+    }))
+}
+
+pub(super) fn stat_items() -> Option<Option<StatItems>> {
     with(|sim| {
         let stats = sim.world.game.mon().stats;
-        (sim.shown == Scene::Stats && stats != game::UNREADABLE).then_some(stats)
+        let dim = Flaw::Low {
+            place: Place::Ones,
+            best: 84,
+        };
+        (sim.shown == Scene::Stats).then(|| match stats {
+            game::UNREADABLE => [Err(dim); 6],
+            _ => stats.map(Ok),
+        })
     })
 }
 

@@ -14,7 +14,9 @@ use ecs_runtime::{AdapterError, GamepadSink, ScriptInput, StickSide};
 pub(super) use frlg_automation::flow::{Flow, Mode};
 use frlg_automation::{
     console::Console,
-    flow::{Battle, Event, Frame, Header, Job, Key, Listening, Port, Route, Startup},
+    flow::{
+        Battle, Event, Frame, Header, Job, Key, Listening, Port, Route, Startup, StatItems, Unread,
+    },
     grass::Plan,
     initialization::{Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
@@ -534,10 +536,14 @@ impl Port for Device<'_> {
             .header(self.view()?, species, || self.check())
     }
 
-    fn stats(&self, species: u16, header: Header) -> Result<Option<[u16; 6]>, String> {
+    fn stats(&self, species: u16, header: Header) -> Result<Result<[u16; 6], Unread>, String> {
         self.job
             .reader
             .stats(self.view()?, species, header, || self.check())
+    }
+
+    fn stat_items(&self) -> Result<Option<StatItems>, String> {
+        self.job.reader.items(self.view()?, || self.check())
     }
 
     fn startup(&mut self, signal: Startup, within: Duration) -> Result<bool, String> {
@@ -1889,6 +1895,15 @@ fn inconclusive_rounds_run_through_the_gateway() {
         assert_eq!(saved["inconclusive"], lack);
         assert_eq!(saved["consecutiveMisses"], round);
         assert_eq!(saved["stats"].is_null(), round != 2);
+        // Issue #96：没读出来的一轮写明是哪一项、哪一位，其余轮次没有这个字段。
+        let reason = saved.get("unreadReason").map(|text| text.as_str().unwrap());
+        assert_eq!(reason.is_some(), round != 2);
+        // 第一轮之后还要重开，只写先卡住的一项。第三轮停机，补读六项。
+        match round {
+            1 => assert_eq!(reason, Some("HP个位最高只有 84 分")),
+            2 => {}
+            _ => assert!(reason.unwrap().starts_with("HP个位最高只有 84 分；攻击")),
+        }
         // 回到能力页的按键记在刚结束的一轮，导出的下一轮从 HOME 开始。
         let keys = read(format!("keys-{round}.json"));
         let rows = keys["keys"].as_array().unwrap();
@@ -1972,6 +1987,40 @@ fn starters_are_located_through_the_gateway() {
         assert_eq!(saved["inconclusive"].is_string(), !settled, "{folder}");
         assert_eq!(saved["consecutiveMisses"], 0);
     }
+}
+
+// #104：领取之后的主菜单是 6 行，真实识别返回“已领取”。虚拟画面与它一致，
+// 流程换算成普通菜单才能打开队伍读能力。
+#[test]
+fn the_menu_after_claiming_is_converted_through_the_gateway() {
+    use super::sim::game;
+    use frlg_automation::initialization::Screen;
+    let dir = tempfile::tempdir().unwrap();
+    let mut case = game::starter_case();
+    case.mode = "单轮";
+    let mut summary = super::sample_summary();
+    summary.game = "fr_nx2".into();
+    summary.method = "Static 1".into();
+    summary.category = "Starter".into();
+    summary.location = String::new();
+    summary.species_id = 4;
+    summary.seed = case.seed.into();
+    summary.seed_mode = case.seed_mode;
+    summary.advances = case.advances;
+    let mut routes = frlg_automation::flow::ROUTES.iter();
+    let route = routes
+        .find(|route| route.target.species(route.game) == [4])
+        .unwrap();
+    let plan = Plan::for_route(route, &summary).unwrap();
+    super::sim::record_menus();
+    // 认不出菜单时会超时停机，不会一直等。
+    let world = play_plan(dir.path(), case, plan, Interrupt::Stop(4_000_000));
+    let menus = super::sim::menus();
+    // 这条路线领取之前只按固定时刻开关菜单，不识图，识别到的都是领取之后的 6 行菜单。
+    let claimed = |screen: &Screen| matches!(screen, Screen::Claimed(_));
+    assert!(!menus.is_empty() && menus.iter().all(claimed), "{menus:?}");
+    let end = &world.trace.last().unwrap().1;
+    assert!(dir.path().join("result.json").exists(), "{end}");
 }
 
 // Issue #40：战斗类定点经过真实网关时，触发前后的对话、抓获后的剧情和结果文件都照常。

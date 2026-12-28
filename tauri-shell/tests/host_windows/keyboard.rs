@@ -37,11 +37,23 @@ fn real_win32_hook_initializes_releases_and_reinstalls() {
     );
     assert_eq!(port.output().manual_state, ManualChannelState::Standby);
 
+    // SPEC-LOCK：进入和退出只看状态各通知一次，模式都是待机。分发线程按周期读取状态，
+    // 等到进入的通知再释放租约，两次状态变化因此必定各被读到一次。
     let lease = port.acquire().unwrap();
+    assert_eq!(
+        mode_rx.recv_timeout(Duration::from_secs(2)),
+        Ok(ManualChannelState::Standby),
+        "进入只看"
+    );
     assert!(matches!(
         lease.release_with_deadline(Instant::now() + Duration::from_secs(2)),
         NeutralReceipt::SerialWrite { .. }
     ));
+    assert_eq!(
+        mode_rx.recv_timeout(Duration::from_secs(2)),
+        Ok(ManualChannelState::Standby),
+        "退出只看"
+    );
     assert_eq!(hook.mode(), ManualChannelState::Standby);
 
     drop(hook);

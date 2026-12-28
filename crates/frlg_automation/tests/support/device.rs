@@ -1,11 +1,11 @@
 //! 流程测试用的虚拟设备：把 [`World`] 接到流程的 [`Port`] 和首轮检查的 [`Device`]。
 //! 取帧、稳定判断和等待分段与网关一致，同一场景在两边得到相同的时刻。
-use crate::game::{Case, Scene, Sound, World, learned};
+use crate::game::{Case, Scene, Sound, UNREADABLE, World, learned};
 use frlg_automation::{
     console::{Console, system_label},
     flow::{
         Battle, Event, Flow, Frame, Header, Job, Key, LABELS, Lag, Listening, Mode, Port, ROUTES,
-        Startup,
+        Startup, outside,
     },
     grass::Plan,
     initialization::{self, Device, Look, Observation, Screen, vision},
@@ -13,9 +13,14 @@ use frlg_automation::{
     project::PlanSummary,
     sound::{MIN_MATCH_POINTS, MatchScore, SoundOutcome, TARGET_SAMPLE_RATE, WindowEvaluation},
 };
-use frlg_rng::{data, stats::stat_value};
 use serde_json::Value;
-use std::{cell::Cell, collections::VecDeque, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+    time::Duration,
+};
+
+pub use frlg_automation::flow::{Flaw, Place, StatItems, Unread};
 
 pub const STOPPED: &str = "玩家已停止";
 
@@ -49,6 +54,15 @@ pub enum Moment {
     Entered,
 }
 
+/// 见 [`Virtual::stat_items`]。
+pub type StatScript = Box<dyn Fn(u64, [u16; 6]) -> Option<StatItems>>;
+
+/// 读不出来的一位，分数差一点过门槛。
+pub const DIM: Flaw = Flaw::Low {
+    place: Place::Ones,
+    best: 84,
+};
+
 pub struct Virtual {
     pub world: World,
     /// 流程依次报告的时差结论，`None` 是一场战斗开始。
@@ -78,6 +92,12 @@ pub struct Virtual {
     pub after_store: Option<Scene>,
     /// 每轮结果写完后能力页改为显示的数值。
     pub stats_after_store: Option<[u16; 6]>,
+    /// 按采集毫秒和真实的六项给出能力页逐项读数，不是能力页时返回 `None`。未设置时按画面读出。
+    pub stat_items: Option<StatScript>,
+    /// 为说明原因而读完六项的时刻。
+    pub full_reads: RefCell<Vec<u64>>,
+    /// 读完六项的耗时。
+    pub full_ms: u64,
     /// 从这一刻起信息页才看清闪光标志。
     pub mark_from: Option<Moment>,
     /// 从这一刻起信息页换成另一只的读数。
@@ -88,6 +108,8 @@ pub struct Virtual {
     pub show_at: Option<(u64, Scene)>,
     /// 重新取当前帧时已经换成的画面。
     pub on_recheck: Option<Scene>,
+    /// 停在能力页时再也取不到新画面。
+    pub stats_freeze: bool,
     /// 识图时把前一个标签的分数算给后一个，用来模拟同一位置出现另一种标志。
     pub relabel: Option<(&'static str, &'static str)>,
     /// 战斗里的名称和精灵图一直认不出。
@@ -149,11 +171,15 @@ impl Virtual {
             copyright: VecDeque::new(),
             after_store: None,
             stats_after_store: None,
+            stat_items: None,
+            full_reads: RefCell::default(),
+            full_ms: 0,
             mark_from: None,
             header_from: None,
             homes: Vec::new(),
             show_at: None,
             on_recheck: None,
+            stats_freeze: false,
             relabel: None,
             unread: false,
             slow_walk: 0,
@@ -255,6 +281,22 @@ impl Virtual {
         };
         self.world.spend(cost);
         Frame { seq, captured_ms }
+    }
+
+    // 当前帧的六项读数，`stats` 和 `stat_items` 共用。
+    fn items(&self) -> Option<StatItems> {
+        let stats = match self.stats_after_store {
+            Some(stats) if self.stored => stats,
+            _ => self.world.game.mon().stats,
+        };
+        if self.shown() != Scene::Stats {
+            return None;
+        }
+        match &self.stat_items {
+            Some(script) => script(self.basis.captured_ms, stats),
+            None if stats == UNREADABLE => Some([Err(DIM); 6]),
+            None => Some(stats.map(Ok)),
+        }
     }
 
     fn await_frame(&mut self, deadline: u64) {
@@ -397,6 +439,12 @@ impl Port for Virtual {
         if let Some(scene) = self.on_recheck {
             self.world.game.show(self.world.latest().1, scene);
         }
+        // 与网关一致：等满期限仍没有可解码的新画面，保留上一帧。
+        if self.stats_freeze && self.shown() == Scene::Stats {
+            self.world.advance(millis(until));
+            self.guard()?;
+            return Ok(None);
+        }
         self.basis = self.read();
         self.guard()?;
         Ok((self.world.now < millis(until)).then_some(self.basis))
@@ -494,17 +542,31 @@ impl Port for Virtual {
         }))
     }
 
-    // 与网关相同，六项都要落在该物种的取值范围内才算读出。
-    fn stats(&self, species: u16, header: Header) -> Result<Option<[u16; 6]>, String> {
-        let stats = match self.stats_after_store {
-            Some(stats) if self.stored => stats,
-            _ => self.world.game.mon().stats,
+    // 与网关相同，六项都要落在该物种的取值范围内才算读出，停在第一项没读出来的地方。
+    fn stats(&self, species: u16, header: Header) -> Result<Result<[u16; 6], Unread>, String> {
+        let Some(items) = self.items() else {
+            return Ok(Err(Unread::OtherPage));
         };
-        let base = data::personal(species, Some(self.game)).stats;
-        let (level, nature) = (header.level, Some(usize::from(header.nature)));
-        let valid = (0..6)
-            .all(|i| (0..=31).any(|iv| stat_value(i, base[i], iv, 0, level, nature) == stats[i]));
-        Ok((self.shown() == Scene::Stats && valid).then_some(stats))
+        let mut stats = [0; 6];
+        for (item, read) in items.into_iter().enumerate() {
+            let flaw = match read {
+                Ok(value) => {
+                    stats[item] = value;
+                    outside(self.game, species, header, item, value)
+                }
+                Err(flaw) => Some(flaw),
+            };
+            if let Some(flaw) = flaw {
+                return Ok(Err(Unread::Item(item, flaw)));
+            }
+        }
+        Ok(Ok(stats))
+    }
+
+    fn stat_items(&self) -> Result<Option<StatItems>, String> {
+        self.full_reads.borrow_mut().push(self.world.now);
+        self.pending.set(self.pending.get() + self.full_ms);
+        Ok(self.items())
     }
 
     // 与网关的开场观察相同：40 ms 采样一次，版权页稳定 100 ms 后等暗转，期间最多顺延 2700 ms。

@@ -288,6 +288,12 @@ pub struct GatewayInner {
     /// 用例的同步点：事件送达订阅方之后、发布线程继续之前执行，用来核对“收到事件的那一刻”的状态。
     #[cfg(test)]
     pub(crate) emit_hook: Mutex<Option<EmitHook>>,
+    /// 用例的同步点：事件送达订阅方之前执行，用来在两条事件之间插入另一线程的启动。
+    #[cfg(test)]
+    pub(crate) before_emit_hook: Mutex<Option<EmitHook>>,
+    /// 用例的同步点：空闲读取因会话锁被持有而即将等待时执行。
+    #[cfg(test)]
+    pub(crate) idle_blocked_hook: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 #[cfg(test)]
@@ -391,6 +397,10 @@ impl CoreGateway {
                 stopped: AtomicBool::new(false),
                 #[cfg(test)]
                 emit_hook: Mutex::default(),
+                #[cfg(test)]
+                before_emit_hook: Mutex::default(),
+                #[cfg(test)]
+                idle_blocked_hook: Mutex::default(),
             }),
         };
         gateway.start_terminal_bridge()?;
@@ -718,6 +728,13 @@ impl CoreGateway {
         bench::count_status(&event);
         #[cfg(test)]
         let seen = event.clone();
+        #[cfg(test)]
+        {
+            let hook = self.before_emit_hook.lock().unwrap().clone();
+            if let Some(hook) = hook {
+                hook(self, &seen);
+            }
+        }
         self.events.emit(event, self.ledger.snapshot().epoch());
         #[cfg(test)]
         {
@@ -894,6 +911,23 @@ impl CoreGateway {
         activity_wire(self.activity_blockers(), self.closing())
     }
 
+    /// 等脚本与采集会话锁都放开。两把锁依次取得、立即放开，不嵌套。调用方不得持有其中任何一把，
+    /// 持有它们的一方也不得等待本次读取完成。
+    ///
+    /// SPEC-LOCK / R.4：收尾持会话锁先归还交互槽，再发布终态。后台扫描此时读到槽已空，若直接广播空闲，
+    /// 界面会先收到空闲、后收到脚本终态或采集结果。读到槽已空之后再取一次锁，空闲因此总在终态之后。
+    fn wait_interactive_results(&self) {
+        #[cfg(test)]
+        if self.script_session_held() || self.capture_session_held() {
+            let hook = self.idle_blocked_hook.lock().unwrap().clone();
+            if let Some(hook) = hook {
+                hook();
+            }
+        }
+        self.wait_script_published();
+        self.wait_capture_published();
+    }
+
     fn activity_blockers(&self) -> Vec<Value> {
         let mut blockers = Vec::new();
         let state = self.arbiter.state();
@@ -934,6 +968,8 @@ impl CoreGateway {
                 ("ocr", "当前操作")
             };
             blockers.push(json!({"id":"interactive", "kind":kind, "label":label, "stage":"running", "cancellable":true}));
+        } else {
+            self.wait_interactive_results();
         }
         for job in self.arbiter.background_jobs().snapshots() {
             let name = job.kind.to_ascii_lowercase();

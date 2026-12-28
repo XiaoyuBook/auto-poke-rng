@@ -537,6 +537,15 @@ A 100
     }
 
     fn start(&self, scenario: Scenario) -> String {
+        self.try_start(scenario)
+            .unwrap_or_else(|error| panic!("tid.start: {error:?}"))["runId"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    /// 提交 `tid.start` 并原样返回结果，供核对启动被拒的用例使用。
+    fn try_start(&self, scenario: Scenario) -> Result<Value, GatewayError> {
         let mut config = json!({
             "targets":[573924], "wakeBeforeCapture":false,"seedConfigId":"config_m2_tid.json", "range":13, "delay":2,
             "start":"capture", "loop":{"kind":"count", "count":2}, "ocrEnabled":true, "scripts":{"seed":"seed.ecs", "naming":"naming.ecs"}
@@ -552,10 +561,7 @@ A 100
             // 黄金向量的 0–13 帧不含此目标，强制走到第二轮测种脚本。
             config["targets"] = json!([999_999]);
         }
-        request(&self.core, "tid.start", json!({"config": config}))["runId"]
-            .as_str()
-            .unwrap()
-            .to_owned()
+        self.core.request("tid.start", json!({"config": config}))
     }
 
     fn finish(&self, run_id: &str) -> Vec<Value> {
@@ -979,9 +985,11 @@ fn tid_without_ocr_checks_zoom_before_both_seed_scripts() {
     fixture.core.shutdown_drain().unwrap();
 }
 
-#[test]
-fn tid_preparation_keeps_video_and_neutral_failures_in_the_round_zero_report() {
-    // SPEC-06/22：接管时同一代视频断流，轮前保护的首个归中也失败。不能继续测种或漏掉清理结果。
+/// 接管期间同一代视频断流，随后在接管返回前执行 `unplug` 注入手柄故障。返回启动前的手柄报告与启动结果。
+/// `unplug` 决定断线落在写盘复核之前还是之后，不能让串口线程的空闲探测去碰运气。
+fn start_with_outage_at_takeover(
+    unplug: impl FnOnce(&MockEasyConTransport, &ControllerPort) + Send,
+) -> (Fixture, Vec<SwitchReport>, Result<Value, GatewayError>) {
     let (entered, at_takeover) = mpsc::channel();
     let (resume, decision) = mpsc::channel();
     let fixture = Fixture::with_host(
@@ -993,8 +1001,10 @@ fn tid_preparation_keeps_video_and_neutral_failures_in_the_round_zero_report() {
     );
     let hub = fixture.core.frame_hub();
     let transport = fixture.transport.clone();
+    let port = fixture.core.controller_port();
     let before = transport.reports();
-    let run = thread::scope(|scope| {
+    let result = thread::scope(|scope| {
+        // 收发端移入本线程，断言失败时随线程释放，启动线程不会一直等待放行。
         scope.spawn(move || {
             at_takeover.recv_timeout(TIMEOUT).unwrap();
             let deadline = Instant::now() + TIMEOUT;
@@ -1002,11 +1012,54 @@ fn tid_preparation_keeps_video_and_neutral_failures_in_the_round_zero_report() {
                 assert!(Instant::now() < deadline, "准备阶段未收到断流故障");
                 thread::sleep(Duration::from_millis(10));
             }
-            transport.set_disconnected(true);
+            unplug(&transport, &port);
             resume.send(Ok(())).unwrap();
         });
-        fixture.start(Scenario::VideoOutage)
+        fixture.try_start(Scenario::VideoOutage)
     });
+    (fixture, before, result)
+}
+
+#[test]
+fn tid_start_is_refused_when_the_unplug_is_noticed_during_takeover() {
+    // SPEC-06/22：断线在写盘复核之前已被识别，启动按设备断开拒绝，不建立运行，也不写手柄。
+    let (fixture, before, result) = start_with_outage_at_takeover(|transport, port| {
+        transport.set_disconnected(true);
+        let mut outputs = port.subscribe_output();
+        let deadline = Instant::now() + TIMEOUT;
+        while port.output().baud_rate.is_some() {
+            assert!(Instant::now() < deadline, "空闲探测未识别断线");
+            outputs.next_until(deadline);
+        }
+    });
+    let error = result.unwrap_err();
+    assert_eq!(error.code.as_deref(), Some("PREFLIGHT_BLOCKED"));
+    assert!(
+        error.message.contains("启动时设备已断开或更换"),
+        "{error:?}"
+    );
+    let events: Vec<_> = fixture.events.try_iter().map(|e| e.event).collect();
+    assert!(
+        !events.iter().any(|e| e["type"]
+            .as_str()
+            .is_some_and(|kind| kind.starts_with("run."))),
+        "{events:?}"
+    );
+    assert_eq!(fixture.transport.reports(), before);
+    assert!(!fixture.core.controller_port().output().input_locked());
+    fixture.transport.set_disconnected(false);
+    fixture.core.shutdown_drain().unwrap();
+}
+
+#[test]
+fn tid_preparation_keeps_video_and_neutral_failures_in_the_round_zero_report() {
+    // SPEC-06/22：接管时同一代视频断流，轮前保护的首个归中也失败。不能继续测种或漏掉清理结果。
+    // 断线由这次归中写入自己发现：接管返回到启动获准之间没有串口写入，注入的写失败必落在首个归中，
+    // 连接在此之前一直有效，空闲探测不会提前让启动被拒。
+    let (fixture, before, result) = start_with_outage_at_takeover(|transport, _| {
+        transport.fail_next_write(std::io::ErrorKind::NotConnected.into());
+    });
+    let run = result.unwrap()["runId"].as_str().unwrap().to_owned();
     let events = fixture.finish(&run);
     assert!(!events.iter().any(|e| e["type"] == "round.started"));
     let stops: Vec<_> = events

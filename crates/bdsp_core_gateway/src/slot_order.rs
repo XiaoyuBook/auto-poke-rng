@@ -1,8 +1,13 @@
 //! 交互槽归还与结果发布的先后次序。用发布钩子停在事件刚送达的那一刻，不依赖线程调度。
 
 use std::{
-    sync::{Arc, mpsc},
-    time::Duration,
+    sync::{
+        Arc, Condvar, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread,
+    time::{Duration, Instant},
 };
 
 use serde_json::{Value, json};
@@ -42,8 +47,88 @@ pub(crate) fn probe(
     admissions
 }
 
+/// 跨线程的先后记录。相邻的相同标签只记一次，周期刷新不影响比较。
+#[derive(Clone, Default)]
+pub(crate) struct Trail(Arc<(Mutex<Vec<String>>, Condvar)>);
+
+impl Trail {
+    pub(crate) fn push(&self, label: &str) {
+        let mut labels = self.0.0.lock().unwrap();
+        if labels.last().is_none_or(|last| last != label) {
+            labels.push(label.to_owned());
+        }
+        self.0.1.notify_all();
+    }
+
+    /// 等到 `label` 出现，返回当时的全部记录。
+    pub(crate) fn wait_for(&self, label: &str) -> Vec<String> {
+        let (labels, timeout) = self
+            .0
+            .1
+            .wait_timeout_while(self.0.0.lock().unwrap(), EVENT_TIMEOUT, |labels| {
+                labels.iter().all(|seen| seen != label)
+            })
+            .unwrap();
+        assert!(!timeout.timed_out(), "没有等到 {label}：{labels:?}");
+        labels.clone()
+    }
+}
+
+/// 在本次收尾发布 `ending` 选中的首个事件之前，由另一线程启动下一次同类任务。
+pub(crate) struct NextStart {
+    pub(crate) command: &'static str,
+    pub(crate) payload: Value,
+    pub(crate) ending: fn(&Value) -> bool,
+    /// 该类任务的会话锁此刻是否被持有。
+    pub(crate) locked: fn(&CoreGateway) -> bool,
+    /// 事件的记录标签，空则不记。
+    pub(crate) label: fn(&Value) -> Option<&str>,
+    /// 下一次任务独有的标签。
+    pub(crate) evidence: &'static str,
+}
+
+impl NextStart {
+    /// 会话锁被持有时，等下一次取得交互槽就放行发布，它须等本次发布完。锁已放开时，
+    /// 等下一次留下 `evidence` 再放行，抢先的事件因此必定排在本次之前，用例按次序失败而不是碰运气。
+    pub(crate) fn arm(self, gateway: &CoreGateway, trail: &Trail) {
+        let Self {
+            command,
+            payload,
+            ending,
+            locked,
+            label,
+            evidence,
+        } = self;
+        let seen = trail.clone();
+        *gateway.emit_hook.lock().unwrap() = Some(Arc::new(move |_, event| {
+            if let Some(label) = label(event) {
+                seen.push(label);
+            }
+        }));
+        let trail = trail.clone();
+        let fired = AtomicBool::new(false);
+        *gateway.before_emit_hook.lock().unwrap() = Some(Arc::new(move |gateway, event| {
+            if !ending(event) || fired.swap(true, Ordering::AcqRel) {
+                return;
+            }
+            let held = locked(gateway);
+            let (next, payload) = (gateway.clone(), payload.clone());
+            thread::spawn(move || next.request(command, payload).unwrap());
+            if held {
+                let deadline = Instant::now() + EVENT_TIMEOUT;
+                while !gateway.arbiter.interactive_tools().is_occupied() {
+                    assert!(Instant::now() < deadline, "下一次启动没有取得交互槽");
+                    thread::yield_now();
+                }
+            } else {
+                trail.wait_for(evidence);
+            }
+        }));
+    }
+}
+
 /// 发布一帧画面并保存与它同尺寸的测种配置。
-fn saved_seed(gateway: &CoreGateway) {
+pub(crate) fn saved_seed(gateway: &CoreGateway) {
     let generation = gateway.frames.generation();
     gateway
         .frames
@@ -132,4 +217,90 @@ fn script_end_admits_the_next_run_at_once() {
         assert_eq!(event["state"]["status"], status, "{event}");
         assert_eq!(admission, Ok(()), "终态早于交互槽归还：{text}");
     }
+}
+
+/// 停止一次脚本或采集，并在其终态发布前插入一次后台扫描，返回忙碌之后“终态”与“空闲”的先后。
+fn order_with_scan_before_the_result(capture: bool) -> Vec<&'static str> {
+    const SCAN: &str = "模拟后台扫描";
+    let dir = tempfile::tempdir().unwrap();
+    let gateway = gateway(&dir);
+    gateway
+        .controller
+        .connect_with(
+            "COM20",
+            Box::new(controller_port::MockEasyConTransport::new()),
+        )
+        .unwrap();
+    saved_seed(&gateway);
+    let is_result = move |event: &Value| {
+        if capture {
+            event["type"] == "capture.result"
+        } else {
+            event["type"] == "script.state"
+                && matches!(event["state"]["status"].as_str(), Some("idle" | "error"))
+        }
+    };
+    // 扫描要么停在会话锁上，要么已经广播完，两者都有明确信号，不靠等待时长判断。
+    // 其他线程的空闲读取也会经过这个钩子，只认扫描线程。
+    let (progress, reached) = mpsc::channel();
+    let blocked = progress.clone();
+    *gateway.idle_blocked_hook.lock().unwrap() = Some(Arc::new(move || {
+        if thread::current().name() == Some(SCAN) {
+            let _ = blocked.send(());
+        }
+    }));
+    let reached = Mutex::new(reached);
+    let fired = AtomicBool::new(false);
+    *gateway.before_emit_hook.lock().unwrap() = Some(Arc::new(move |gateway, event| {
+        if !is_result(event) || fired.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let (scan, done) = (gateway.clone(), progress.clone());
+        thread::Builder::new()
+            .name(SCAN.into())
+            .spawn(move || {
+                scan.sync_activity();
+                let _ = done.send(());
+            })
+            .unwrap();
+        let reached = reached.lock().unwrap();
+        reached.recv_timeout(EVENT_TIMEOUT).expect("扫描没有进展");
+    }));
+    let events = gateway.subscribe_events();
+    let (start, payload, stop) = if capture {
+        let payload = json!({"seedConfigId":"config_slot.json","mode":"seed","test":false});
+        ("capture.start", payload, "capture.stop")
+    } else {
+        let payload = json!({"path":"slot.txt","text":"WAIT 60000\n"});
+        ("scripts.run", payload, "scripts.stop")
+    };
+    gateway.request(start, payload).unwrap();
+    gateway.request(stop, json!({})).unwrap();
+    let mut busy = false;
+    let order = std::iter::from_fn(|| events.recv_timeout(EVENT_TIMEOUT).ok())
+        .filter_map(|envelope| {
+            let event = envelope.event;
+            if event["type"] == "app.activity" {
+                let was = std::mem::replace(&mut busy, event["activity"]["busy"] == true);
+                (was && !busy).then_some("空闲")
+            } else {
+                is_result(&event).then_some("终态")
+            }
+        })
+        .take(2)
+        .collect();
+    gateway.shutdown_drain().unwrap();
+    order
+}
+
+#[test]
+fn script_end_is_published_before_the_idle_activity() {
+    // SPEC-LOCK：交互槽归还后、脚本终态发布前，后台扫描读到槽已空。空闲仍须排在终态之后。
+    assert_eq!(order_with_scan_before_the_result(false), ["终态", "空闲"]);
+}
+
+#[test]
+fn capture_result_is_published_before_the_idle_activity() {
+    // SPEC-LOCK：采集收尾同样先归还槽再发布，空闲须排在采集结果之后。
+    assert_eq!(order_with_scan_before_the_result(true), ["终态", "空闲"]);
 }
