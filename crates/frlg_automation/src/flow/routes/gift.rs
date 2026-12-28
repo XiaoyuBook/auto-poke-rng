@@ -3,7 +3,7 @@
 //! 没有战斗，领到后直接开菜单看能力页，因此只有能力页判闪。按键与等待取自 0.0.3 对照数据，
 //! 由 `tests/flow/gift.rs` 逐键逐毫秒核对。
 //! 游戏厅的奖品、等级和代币两个版本不同，其余相同。
-use super::{FIRE_RED, Kind, NO_TITLE, Need, PartySlot, Route, Target, Tv, on_leaf_green};
+use super::{FIRE_RED, Kind, Need, PartySlot, Route, Target, Tv, on_leaf_green};
 use crate::flow::{Event, Flow, Key};
 
 /// 触发后等领取提示放完的毫秒数。
@@ -46,8 +46,9 @@ const fn gift(
         offset,
         party: PartySlot::Last,
         needs,
-        // 站位只差面向哪里，能照准备项摆好，留给实机验收确认。
+        // 站位只差面向哪里，能照准备项摆好，还没有实机记录。
         blocked: None,
+        unverified: true,
     }
 }
 
@@ -173,33 +174,24 @@ const PORYGON: Route = prize!(137, 26, 9999, &[(Key::Up, 500), (Key::Up, 500)]);
 
 /// 叶绿的领取类定点。没有飞天螳螂，换成凯罗斯，排在迷你龙之前，所以迷你龙要多下移一行。
 pub(super) const LEAF_GREEN_ROUTES: &[Route] = &[
-    on_leaf_green(OMANYTE, NO_TITLE),
-    on_leaf_green(KABUTO, NO_TITLE),
-    on_leaf_green(AERODACTYL, NO_TITLE),
-    on_leaf_green(HITMONLEE, NO_TITLE),
-    on_leaf_green(HITMONCHAN, NO_TITLE),
-    on_leaf_green(MAGIKARP, NO_TITLE),
-    on_leaf_green(LAPRAS, NO_TITLE),
-    on_leaf_green(EEVEE, NO_TITLE),
-    on_leaf_green(prize!(63, 7, 120, &[]), NO_TITLE),
-    on_leaf_green(prize!(35, 12, 750, &[(Key::Down, 500)]), NO_TITLE),
-    on_leaf_green(
-        prize!(127, 18, 2500, &[(Key::Down, 500), (Key::Down, 500)]),
-        NO_TITLE,
-    ),
-    on_leaf_green(
-        prize!(
-            147,
-            24,
-            4600,
-            &[(Key::Down, 500), (Key::Down, 500), (Key::Down, 500)]
-        ),
-        NO_TITLE,
-    ),
-    on_leaf_green(
-        prize!(137, 18, 6500, &[(Key::Up, 500), (Key::Up, 500)]),
-        NO_TITLE,
-    ),
+    on_leaf_green(OMANYTE),
+    on_leaf_green(KABUTO),
+    on_leaf_green(AERODACTYL),
+    on_leaf_green(HITMONLEE),
+    on_leaf_green(HITMONCHAN),
+    on_leaf_green(MAGIKARP),
+    on_leaf_green(LAPRAS),
+    on_leaf_green(EEVEE),
+    on_leaf_green(prize!(63, 7, 120, &[])),
+    on_leaf_green(prize!(35, 12, 750, &[(Key::Down, 500)])),
+    on_leaf_green(prize!(127, 18, 2500, &[(Key::Down, 500), (Key::Down, 500)])),
+    on_leaf_green(prize!(
+        147,
+        24,
+        4600,
+        &[(Key::Down, 500), (Key::Down, 500), (Key::Down, 500)]
+    )),
+    on_leaf_green(prize!(137, 18, 6500, &[(Key::Up, 500), (Key::Up, 500)])),
 ];
 
 impl Flow<'_> {

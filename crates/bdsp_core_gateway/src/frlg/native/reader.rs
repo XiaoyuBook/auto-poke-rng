@@ -44,6 +44,8 @@ fn needed(
 ) -> Result<(BTreeSet<String>, BTreeMap<u16, String>), String> {
     let console = Console::for_game(route.game);
     let mut names: BTreeSet<String> = labels(route)
+        // #104：图库里没有而路线另有走法的，不载入也能启动，流程用 Port::knows 询问。
+        .filter(|label| available.contains(label) || !route.may_lack(label))
         .chain(["野生出现", "公图标", "母图标", "LV_个位_空"])
         .map(str::to_owned)
         .collect();
@@ -99,8 +101,6 @@ pub(super) fn validate_images(images: &Images) -> Result<(), String> {
         .iter()
         // 凤王缺精灵图和名称图片，启动前即被拒绝，见 each_target_needs_every_one_of_its_labels。
         .filter(|route| route.target.species(route.game) != [250])
-        // 游走三兽缺喷雾用完的提示，见 beasts_only_lack_the_repel_prompt。
-        .filter(|route| route.kind != frlg_automation::flow::Kind::Roaming)
         .try_for_each(|route| needed(&available, route).map(|_| ()))
 }
 
@@ -117,6 +117,15 @@ impl Reader {
             sprites,
             scores: Default::default(),
         })
+    }
+
+    /// 本次载入了这张标签。
+    pub(super) fn knows(&self, label: &str) -> bool {
+        #[cfg(test)]
+        if let Some(known) = crate::frlg::sim::knows(label) {
+            return known;
+        }
+        self.labels.contains_key(label)
     }
 
     pub(super) fn begin_scores(&self) {
@@ -353,14 +362,20 @@ mod tests {
         let images = Images::embedded().unwrap();
         for route in frlg_automation::flow::ROUTES {
             // 凤王缺图，启动前即被拒绝，见 each_target_needs_every_one_of_its_labels。
-            // 游走三兽缺喷雾用完的提示，见 beasts_only_lack_the_repel_prompt。
-            if route.target.species(route.game) == [250] || route.kind == Kind::Roaming {
+            if route.target.species(route.game) == [250] {
                 assert!(Reader::load(&images, route).is_err());
                 continue;
             }
             let reader = Reader::load(&images, route).unwrap();
             for label in labels(route) {
-                assert!(reader.labels.contains_key(label), "{label}");
+                // 游走三兽缺喷雾用完的提示，另有走法，见 beasts_start_without_only_the_repel_prompt。
+                let known = !(route.kind == Kind::Roaming && label == "喷雾用完");
+                assert_eq!(reader.knows(label), known, "{label}");
+            }
+            if route.kind == Kind::Roaming {
+                let beast = route.target.species(route.game)[0];
+                assert!(reader.sprites.contains_key(&beast) && reader.sprites.len() > 1);
+                continue;
             }
             // 战斗里可能遇到该地点的任何一种，普通、闪光和名字的每一位都要载入。
             for (id, sprite) in &reader.sprites {
@@ -476,10 +491,10 @@ mod tests {
         assert!(error.contains("Ho-Oh") && error.contains("'-'"), "{error}");
     }
 
-    // R.5 / Issue #44：游走三兽只差喷雾用完的提示。补上之后就能载入，其余标签缺任何一张都不能启动。
-    // 图库补图后，去掉这里和 validate_images 的排除。
+    // R.5 / #104：游走三兽只差喷雾用完的提示，没有它也能启动，流程改走不补喷雾的一支。
+    // 其余标签缺任何一张都不能启动。图库补图后自动载入。
     #[test]
-    fn beasts_only_lack_the_repel_prompt() {
+    fn beasts_start_without_only_the_repel_prompt() {
         use frlg_automation::flow::{Kind, ROUTES};
         let images = Images::embedded().unwrap();
         let mut available: BTreeSet<&str> = images.names().collect();
@@ -487,8 +502,8 @@ mod tests {
         // 两个版本、两种主机各三只。
         assert_eq!(beasts().count(), 12);
         for route in beasts() {
-            let error = needed(&available, route).unwrap_err();
-            assert_eq!(error, "缺少识图资源 喷雾用完");
+            let (names, _) = needed(&available, route).unwrap();
+            assert!(!names.contains("喷雾用完"));
         }
         available.insert("喷雾用完");
         for route in beasts() {
@@ -499,7 +514,8 @@ mod tests {
                 assert!(names.contains(label), "{label}");
                 let mut fewer = available.clone();
                 fewer.remove(label);
-                assert!(needed(&fewer, route).is_err(), "缺 {label} 仍能启动");
+                let refused = needed(&fewer, route).is_err();
+                assert_eq!(refused, label != "喷雾用完", "缺 {label}");
             }
         }
     }

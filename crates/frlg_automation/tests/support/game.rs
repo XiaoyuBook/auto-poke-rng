@@ -86,6 +86,8 @@ pub enum Scene {
     NoBite,
     /// 引梦貘人剧情结束后所在的游戏厅，可以打开菜单。
     GameCorner,
+    /// OPTION 页首行，设置已经合格。
+    Options,
     /// 对方逃跑的提示。
     Fled,
     /// 喷雾用完的提示。
@@ -307,6 +309,8 @@ pub struct Setup {
     pub talk: Option<Talk>,
     /// 还没有图鉴，领到的是第一只宝可梦：主菜单没有 POKéDEX，POKéMON 在首行，队伍只有一只。
     pub starter: bool,
+    /// 存档里已经领取过御三家，还没有图鉴。
+    pub claimed: bool,
     /// 被游戏吞掉的按键序号（从 0 起，含 HOME 等全部按键）。
     pub swallowed: Vec<usize>,
     /// 面前站着的固定目标。没有则只能用甜甜香气遇敌。
@@ -344,6 +348,10 @@ pub struct Game {
     closing: u8,
     booted: Option<u64>,
     seen: usize,
+    /// 本次读档时已经结束的遭遇数。
+    before: usize,
+    /// 闪光已经出现而按下 HOME 的次数。重开会丢掉它，任何流程都不允许。
+    pub lost: usize,
     /// 本次读档后喂过的糖数和背包位置。不存档，重开后复原。
     pub fed: usize,
     pocket: (u8, u8),
@@ -374,6 +382,8 @@ impl Game {
             closing: 0,
             booted: None,
             seen: 0,
+            before: 0,
+            lost: 0,
             fed: 0,
             walked: None,
             casts: 0,
@@ -591,8 +601,13 @@ impl Game {
         self.step == chain.len()
     }
 
+    /// 主菜单是领取御三家之后、领到图鉴之前的六行。
+    pub fn has_starter(&self) -> bool {
+        self.menu_rows() == 6
+    }
+
     fn menu_rows(&self) -> u8 {
-        match (self.setup.starter, self.caught) {
+        match (self.setup.starter, self.caught || self.setup.claimed) {
             (false, _) => 7,
             (true, true) => 6,
             // 没有图鉴也没有宝可梦。
@@ -699,6 +714,11 @@ impl Game {
             return;
         }
         if key == "HOME" {
+            let shiny = !matches!(
+                self.mon().ending,
+                Ending::Caught | Ending::Fainted | Ending::Broke | Ending::Fled
+            );
+            self.lost += usize::from(shiny && self.seen > self.before);
             let hit = self
                 .booted
                 .take()
@@ -721,9 +741,11 @@ impl Game {
             (Closed, "A") => self.turn(now, &[(800, User)]),
             (User, "A") => {
                 self.booted = Some(now);
-                self.turn(now, &[(100, Black)]);
+                // 没有按 HOME 时片头自然放完，停在标题。首轮检查从这里读档。
+                self.turn(now, &[(100, Black), (9000, Stars), (30_000, Title)]);
             }
             (HomeBuffer, "A") => {
+                self.before = self.seen;
                 self.cursor = self.setup.cursor;
                 self.caught = false;
                 self.fed = 0;
@@ -792,6 +814,10 @@ impl Game {
                 };
                 self.turn(now, &[(40, Menu(self.cursor))]);
             }
+            (Menu(row), "A") if row + 2 == self.menu_rows() => {
+                self.turn(now, &[(100, Black), (700, Options)]);
+            }
+            (Options, "B") => self.turn(now, &[(100, Black), (700, Menu(self.cursor))]),
             // 首行是 POKéMON，但领到之前没有这一行。
             (Menu(0), "A") if self.setup.starter && self.caught => {
                 self.turn(now, &[(100, Black), (900, Party)]);
@@ -1080,6 +1106,7 @@ pub fn cases() -> Vec<Case> {
             after_catch: Scene::Map,
             talk: None,
             starter: false,
+            claimed: false,
             swallowed: Vec::new(),
             stationary: None,
             late_ms: 0,
