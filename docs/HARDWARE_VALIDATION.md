@@ -9,7 +9,7 @@
 | 重构后应保留的行为 | 依据和回归入口 |
 | --- | --- |
 | 已连接、无任务占用时，主动打开浮窗即进入控制态。默认 `L` 对应 A，`P` 未绑定。控制态只吞映射键及控制快捷键，按住已映射键跨窗继续生效，松开后释放。 | [原版键盘钩子](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.WinInput/LowLevelKeyboard.cs)、[原版映射表](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.Core/Config/KeyMappingConfig.cs)、[宿主跨窗回归](../tauri-shell/src/host/keyboard_hook.rs) |
-| 左键点浮窗切换控制和待机。活动态按 `Esc` 关闭浮窗，待机时普通 `Esc` 交给前台程序。右键拖动，右键单击复位，中键关闭。任务接管时释放手动输入，结束后由玩家重新启用。 | [原版浮窗](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon2.Avalonia.Core/VPad/VPadOverlay.axaml.cs)、[原版 Esc 绑定](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon2/App/EasyConForm.cs)、[宿主快捷键回归](../tauri-shell/src/host/keyboard_hook.rs) |
+| 左键点浮窗切换控制和待机。活动态按 `Esc` 关闭浮窗，待机时普通 `Esc` 交给前台程序。右键拖动，右键单击复位，中键关闭。任务接管时释放手动输入，浮窗转为只看，本应用前台的 `Esc` 只关闭它；结束后由玩家重新启用。 | [原版浮窗](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon2.Avalonia.Core/VPad/VPadOverlay.axaml.cs)、[原版 Esc 绑定](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon2/App/EasyConForm.cs)、[宿主快捷键回归](../tauri-shell/src/host/keyboard_hook.rs) |
 | 启用后的首个非中立键盘报告独立发送，即使立即松开，也要在两帧中先按下再释放。后续键盘报告在上一帧写完至少 30 ms 后发送，同一周期各控件取最后一次变化。Tauri 另设 100 ms 积压保护，过期动作丢弃并归中。录制保留实际写出的状态变化，等待按源按键时间计算。 | [原版发送循环](https://github.com/XiaoyuBook/auto-bdsp-rng/blob/3ef82ce63d2ad33ab1339d25311cb8d73ed88252/third_party/EasyCon/src/EasyCon.Device/NintendoSwitchPriv.cs)、[串口慢写与合并回归](../crates/controller_port/tests/easycon.rs)、[录制回归](../crates/bdsp_core_gateway/tests/synthetic_gateway.rs) |
 | 浮窗为 100 × 100 逻辑像素，无系统标题栏、菜单、矩形底板。轮廓外透明，手柄外壳遮住下方文字。待机以变暗、降饱和表示，这是针对截图反馈保留的显示选择。 | [Win32 窗体样式测试](../tauri-shell/tests/host_windows/pad_window.rs)、[前端像素检查](../frontend/scripts/verify-pad-pixels.mjs) |
 
@@ -100,11 +100,11 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 
 **2026-12-09 代码审查，提交 `d4b8ab2`。** 用户确认 `SPEC-LOCK` 要求自动定点、御三家托管、自动 TID 从任务获准启动到停机收尾完成，全程锁住玩家的虚拟手柄。准备、搜索、倒计时等暂时不向伊机控发键的阶段也在锁定范围内。当前状态为待修复、待实机复测。
 
-**最小反例。** 连接伊机控，保持虚拟手柄关闭，启动自动定点。进入撞闪倒计时后，从主窗「伊机控 → 打开虚拟手柄」，轻按默认键盘 `L`（Switch 的 A 键）。开窗入口只检查设备已连接，宿主启用键盘时只检查连接及当前动作租约。倒计时没有动作持有租约时，这条路径允许手动 A 送往串口。[主窗入口](../frontend/src/ui/Shell.tsx#L469)、[`openVirtualPad`](../frontend/src/store.ts#L574)、[`set_keyboard`](../tauri-shell/src/host/host_commands.rs#L788)、[键盘租约检查](../tauri-shell/src/host/keyboard_hook.rs#L1151)、[手动通道](../crates/controller_port/src/controller.rs#L482)
+**最小反例。** 连接伊机控，保持虚拟手柄关闭，启动自动定点。进入撞闪倒计时后，从主窗「伊机控 → 打开虚拟手柄」，轻按默认键盘 `L`（Switch 的 A 键）。开窗入口只检查设备已连接，宿主启用键盘时只检查连接及当前动作租约。倒计时没有动作持有租约时，这条路径允许手动 A 送往串口。[主窗入口](../frontend/src/ui/Shell.tsx#L475)、[`openVirtualPad`](../frontend/src/store.ts#L572)、[`set_keyboard`](../tauri-shell/src/host/host_commands.rs#L744)、[键盘租约检查](../tauri-shell/src/host/keyboard_hook.rs)、[手动通道](../crates/controller_port/src/controller.rs#L482)
 
 **修复验收。** 保留上述反例，模拟串口应收到 **0 次手动 A**。三类自动任务都应覆盖启动前浮窗已启用、运行中打开或重新启用浮窗的情况。从任务启动到正常结束、取消或故障的收尾完成，手动输入始终无效，自动流程自身的保活及停机保护仍可发键。收尾完成后，玩家主动启用虚拟手柄，再轻按一次 `L` 应发出一次 A。
 
-**2026-12-09 代码修复与离线回归（待实机复测）。** 在 `controller_port` 新增任务级预留 `AutomationReservation`（[预留入口](../crates/controller_port/src/controller.rs#L253)、[`input_locked`](../crates/controller_port/src/controller.rs#L45)），由[`launch_automation`](../crates/bdsp_core_gateway/src/automation.rs#L1027)在自动定点、御三家托管、自动 TID 获准启动时持有，直至正常结束、取消或故障归中收尾完成后释放；[`open_pad_with`](../tauri-shell/src/host/host_commands.rs#L559)及[键盘钩子](../tauri-shell/src/host/keyboard_hook.rs#L988)统一按 `input_locked()` 拦截手动启用和输入。修复前撞闪倒计时重开反例收到 1 次手动 A；修复后离线回归全部通过（[串口与间隙属性](../crates/controller_port/tests/easycon.rs#L620)、[三类任务接管](../crates/bdsp_core_gateway/tests/support/synthetic_tasks.rs#L136)、[`automation_reservation_blocks_open_and_resume_until_explicit_takeover`](../tauri-shell/src/host/host_commands.rs#L1611)、[倒计时反例与故障收尾回放](../crates/core_scenarios/tests/spec_lock.rs#L70)），**待实机复测（HW-05）**。
+**2026-12-09 代码修复与离线回归（待实机复测）。** 在 `controller_port` 新增任务级预留 `AutomationReservation`（[预留入口](../crates/controller_port/src/controller.rs#L253)、[`input_locked`](../crates/controller_port/src/controller.rs#L45)），由[`launch_automation`](../crates/bdsp_core_gateway/src/automation.rs#L1027)在自动定点、御三家托管、自动 TID 获准启动时持有，直至正常结束、取消或故障归中收尾完成后释放；[`open_pad_with`](../tauri-shell/src/host/host_commands.rs#L529)及[键盘钩子](../tauri-shell/src/host/keyboard_hook.rs)统一按 `input_locked()` 拦截手动启用和输入。修复前撞闪倒计时重开反例收到 1 次手动 A；修复后离线回归全部通过（[串口与间隙属性](../crates/controller_port/tests/easycon.rs#L620)、[三类任务接管](../crates/bdsp_core_gateway/tests/support/synthetic_tasks.rs#L136)、[`automation_reservation_opens_view_only_and_blocks_resume_until_explicit_takeover`](../tauri-shell/src/host/host_commands.rs#L1567)、[倒计时反例与故障收尾回放](../crates/core_scenarios/tests/spec_lock.rs)），**待实机复测（HW-05）**。
 
 ## 自动定点 · 首轮直接捕获 Seed（HUNT-01）
 
@@ -203,6 +203,7 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 | HW-12 · `SPEC-15` / `SPEC-25` / `SPEC-27` / `SPEC-28` | 主角或小卡比兽眼部、训练家笔记页；准备能力页和独立 ID 表 | 修改 Seed 配置后尝试试测，再保存并按[匹配阈值用例](#seed-match-threshold)比较试测、手动和自动采集。用眼部静止的无损或低噪视频核对单眨、双眨与下一次独立闭眼，区分连续新帧和断流。手动测种后试走线性与 20 眨校正，用 Seed 生成 ID 表。笔记地点换行时测个性兜底；只保存 HP 框运行「测试全部」；反查时复核 6 项均读出但初次无候选的重拍。 | 未保存不可试测，各入口成功后刷新最近成功 Seed。线性节拍 1.018 s，20 眨切 Timeline。ID 表从 Adv 0 起并沿用目标池。笔记页等 1.0 s，RIGHT 200 ms 后等 2.0 s 读能力页。部分框只测已选项，查无匹配时等满 0.5 s 后取新帧，按 0%／+12%／+24% 的顺序读取。 | — / — / 待实机 |
 | HW-13 · `SPEC-29` / `SPEC-30` | Switch 在可观察按住与归中的界面，Windows 浮窗分别在控制态和待机态 | 开录后先空等，轻按马上暂停。继续后按住方向或键并直接停止，末次松键后空等再停一次。另对照空录、主动重开浮窗及活动 Esc。 | 暂停和停止先排空已写边沿，补写未松控件释放并立即向 Switch 发归中。首尾空等和空录无 WAIT，动作间等待保留。录制自动开窗保留原状态，主动重开即控制，活动 Esc 关闭。 | — / — / 待实机 |
 | HW-14 · X95 / X96 | 12-19 玩家截图，Windows，构建未知 | 连接 COM7 后拔掉单片机（含按住按键写失败场景），插回后手动重连 | 驱动报告失联后绿灯熄灭，无需再按键；重新握手且补发归中帧成功才恢复绿灯，归中失败按失联处理且物理按键松开 | 模拟通过，待实机 |
+| HW-15 · `SPEC-LOCK` / #100 | 自动定点、御三家、自动 TID 或火叶即将启动，手柄在线 | 一次启动前先打开浮窗，另一次运行中才从「伊机控」菜单打开。准备、搜索、倒计时、脚本按键和收尾时各拖动、左键点、关闭再打开一次，在记事本按 `L`、`P`；本程序在前台时按 `Esc`，浮窗关着时再按一次。最后点停止按钮。 | 浮窗为灰色「只看」，亮起的按键与流程日志一致；`L`、`P` 都进记事本，Switch 不多出按键，命中帧与不开浮窗时一致。`Esc` 只关浮窗，流程继续，浮窗关着时没有反应。停止后归中，浮窗停在待机，点一下才恢复控制。 | — / — / 待实机 |
 
 <a id="records-snapshot-black-screen"></a>
 
@@ -212,7 +213,7 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 
 **根因与最小反例。** 网关推送与缓存 `WorkflowEvent::SearchSnapshotPublished` 时（[`on_event`](../crates/bdsp_core_gateway/src/automation.rs#L1451)）仅写入顶层 `seed0` / `seed1`，未写入 `SearchSnapshot` 契约要求的嵌套 `seed: { seed0, seed1 }` 对象；「轮次记录」页（[Records.tsx](../frontend/src/pages/Records.tsx#L432)）渲染快照时直接访问 `snapshot.seed.seed0`，抛出未捕获 `TypeError: Cannot read properties of undefined (reading 'seed0')` 导致整棵 React 树卸载。
 
-**2026-12-10 代码修复与离线回归（待实机复测）。** 网关发布并缓存搜索快照时补齐规范化大写的 `seed: { seed0, seed1 }` 与 `searchId`（同时保留顶层 `seed0`/`seed1` 兼容既有消费者），前端「轮次记录」同步兼容嵌套 `seed` 与顶层/缺省回退；修复前属性测试在后端快照断言与前端 `Records.tsx:350` 均精确复现崩溃，修复后离线回归全部通过（[`search_snapshot_wire_and_records_snapshots_always_include_seed_object`](../crates/bdsp_core_gateway/src/automation.rs#L2124)、[`轮次记录在 $outcome / 快照形态 $shape 下安全渲染不崩溃`](../frontend/src/pages/wave3-tools.test.ts#L1694)），**待实机复测**。
+**2026-12-10 代码修复与离线回归（待实机复测）。** 网关发布并缓存搜索快照时补齐规范化大写的 `seed: { seed0, seed1 }` 与 `searchId`（同时保留顶层 `seed0`/`seed1` 兼容既有消费者），前端「轮次记录」同步兼容嵌套 `seed` 与顶层/缺省回退；修复前属性测试在后端快照断言与前端 `Records.tsx:350` 均精确复现崩溃，修复后离线回归全部通过（[`search_snapshot_wire_and_records_snapshots_always_include_seed_object`](../crates/bdsp_core_gateway/src/automation.rs#L2141)、[`轮次记录在 $outcome / 快照形态 $shape 下安全渲染不崩溃`](../frontend/src/pages/wave3-tools.test.ts#L1694)），**待实机复测**。
 
 ## 2026-12-13 第三轮候选复测安排
 
@@ -365,10 +366,10 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 | --- | --- | --- |
 | 1 | 采集设为 1920×1080，侧栏切到火红·叶绿，无需填写脚本包或导入图片 | 内置识图库直接就绪；旧数据目录中残留的旧设置与历史文件可正常保留 |
 | 2 | 选一个已在原版跑通过的英文火红 Switch 2 华蓝洞窟 1F 草丛目标，帧数范围保持默认 3000–100000，搜索方案 | 初始 Seed、帧数、Seed 模式与原版界面相同；页面上的 PID、个体值与运行目录 `frlg/native-runs/<编号>/plan.json` 一致 |
-| 3 | 打开「完整调试日志」，连接伊机控后选单轮或连续模式点「开始」 | 点下后虚拟手柄即不能启用，切换器不能换游戏，没有「暂停」按钮；首轮初始化、快捷登记与第 0 轮测量能通过，日志来源为「火叶」 |
+| 3 | 打开「完整调试日志」，连接伊机控后选单轮或连续模式点「开始」 | 点下后虚拟手柄只能查看、不能启用，切换器不能换游戏，没有「暂停」按钮；首轮初始化、快捷登记与第 0 轮测量能通过，日志来源为「火叶」 |
 | 4 | 跑完一轮试捕与反查 | 战斗名称、野生文字与唯一精灵图同帧确认，性格与六项能力页读数合理；反查耗时与偏差写入 `result.json` |
 | 5 | 连续模式跑到校准收敛或遇闪 | 每轮 Seed 偏差与帧偏差收敛趋势正常；遇闪时立即停机保留现场（不自动投球），开启「出闪自动录像」时长按截图键保存录像 |
-| 6 | 运行中按 Esc（浮窗待机、应用在前台），另一次点页面上的「停止」 | 手柄立即归中，之后不再出现按键报告；随后再点运行可正常开始 |
+| 6 | 运行中打开虚拟手柄，在本程序前台按 Esc；之后点页面上的「停止」 | Esc 只关闭浮窗，流程继续按键；点「停止」后手柄立即归中，不再出现按键报告，随后再点运行可正常开始 |
 | 7 | 运行中拔掉采集卡或在设备页断开视频 | 下一次发键前停止，手柄归中，日志含「原生校准停止」和视频断开、换源或尺寸变化的原因。重新连接后需要重新点运行 |
 | 8 | 失败后点「导出最近一次失败诊断」 | 导出 JSON 到日志目录，包含故障截图、抽样画面、按键／识图时间线及最近三轮反查结果 |
 | 8b | 点「导出最近一轮复现脚本」，把游戏停在脚本开头写明的画面，在脚本页运行（#35） | 按键次序与原来那一轮相同。同时录下两次的画面，比较首尾按键的间隔差多少 |

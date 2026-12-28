@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Backend, FrlgOptions, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, FrlgRunRequest, FrlgSettings } from '../contract/types';
 import { mountSurface } from '../desktop/tests/surface';
 import { frlgRunning, connectBackend, getState, handleVirtualPadShortcut, saveFrlgSound, setState } from '../store';
+import { VirtualPad } from '../ui/Shell';
 import { Modal } from '../ui/common';
 import { FrlgPage, restoredOptions, restoredRequest, runBlocker, serialSaver, submittedRequest, withDirectMode, withGame } from './Frlg';
 
@@ -531,6 +532,51 @@ describe('火红叶绿主窗 Esc 与页面停止（FR-74 / FR-87）', () => {
         disconnect();
         setState(() => initial);
       }
+    }
+  });
+
+  it('SPEC-LOCK：运行期间浮窗与弹窗同时开着，第一下 Esc 只关浮窗，第二下才关弹窗', async () => {
+    const initial = getState();
+    const { root } = mountSurface();
+    // 运行灯用窗口计时器，测试画布没有提供。
+    Object.assign(window, { setInterval, clearInterval });
+    // 浏览器先执行文档的捕获监听再到冒泡，Node 的 EventTarget 只按注册次序，这里分两段派发。
+    const capture = new EventTarget();
+    const [add, remove] = [document.addEventListener.bind(document), document.removeEventListener.bind(document)];
+    document.addEventListener = ((type: string, fn: EventListener, phase?: boolean) => (
+      phase === true ? capture.addEventListener(type, fn) : add(type, fn))) as typeof document.addEventListener;
+    document.removeEventListener = ((type: string, fn: EventListener, phase?: boolean) => (
+      phase === true ? capture.removeEventListener(type, fn) : remove(type, fn))) as typeof document.removeEventListener;
+    const req = vi.fn((_command: string) => Promise.resolve({}));
+    const onClose = vi.fn();
+    const disconnect = connectBackend({ request: req, subscribe: () => () => {} } as unknown as Backend);
+    try {
+      const running = phaseState(initial, 'running');
+      setState(() => ({ ...running, ui: { ...running.ui, pad: true },
+        devices: { ...initial.devices, easycon: { status: 'connected' as const, busyBy: 'editor' as const } } }));
+      await act(async () => root.render(createElement('div', null,
+        createElement(Modal, { title: '说明弹窗', onClose, children: '内容' }), createElement(VirtualPad))));
+      req.mockClear();
+      const event = () => Object.assign(new Event('keydown', { cancelable: true }), {
+        key: 'Escape', repeat: false, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, isComposing: false,
+      });
+      let reached = false;
+      capture.addEventListener('keydown', () => { reached = true; });
+      const escape = () => act(async () => {
+        reached = false;
+        capture.dispatchEvent(event());
+        if (reached) document.dispatchEvent(event());
+      });
+      await escape();
+      expect(getState().ui.pad).toBe(false);
+      expect(onClose).not.toHaveBeenCalled();
+      await escape();
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(req.mock.calls.map(([command]) => command)).toEqual(['controller.closeGamepad']);
+    } finally {
+      await act(async () => root.render(null));
+      disconnect();
+      setState(() => initial);
     }
   });
 

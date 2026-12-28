@@ -60,8 +60,4 @@ impl GatewayHostPorts for WindowsGatewayPorts {
     fn takeover(&self) -> Result<(), GatewayError> {
         self.app.state::<HostState>().standby_keyboard(&self.app)
     }
-
-    fn stop_requested(&self, run: u64) -> bool {
-        self.app.state::<HostState>().stop_requested(run)
-    }
 }

@@ -363,7 +363,7 @@ fn active_hunt_slots_check_their_own_text_labels() {
 fn expect_b_then_a(replay: &Replay, before: usize) {
     let next = replay.release_after(before, |report| report.buttons == [SwitchButton::B]);
     replay.pressed_index(next, |report| report.buttons == [SwitchButton::A]);
-    core_scenarios::press_esc(&replay.core);
+    core_scenarios::press_stop(&replay.core);
 }
 
 #[test]
@@ -506,7 +506,7 @@ fn managed_starter_uses_its_own_scripts_and_still_requires_dialog_ocr() {
             ready(&checks);
             replay.request("hunt.start", request);
             replay.pressed_index(before, |report| report.buttons == [SwitchButton::LStick]);
-            core_scenarios::press_esc(&replay.core);
+            core_scenarios::press_stop(&replay.core);
         } else {
             assert_eq!(item(&checks, "ocr")["status"], "missing");
             let error = replay.core.request("hunt.start", request).unwrap_err();
