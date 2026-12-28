@@ -43,6 +43,7 @@ windows = { version = "=0.62.2", features = [
 ] }
 
 [dev-dependencies]
+bdsp_rng = { path = "../crates/bdsp_rng" }
 tempfile = "3"
 webview2-com = "=0.39.1"
 

@@ -100,11 +100,11 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 
 **2026-12-09 代码审查，提交 `d4b8ab2`。** 用户确认 `SPEC-LOCK` 要求自动定点、御三家托管、自动 TID 从任务获准启动到停机收尾完成，全程锁住玩家的虚拟手柄。准备、搜索、倒计时等暂时不向伊机控发键的阶段也在锁定范围内。当前状态为待修复、待实机复测。
 
-**最小反例。** 连接伊机控，保持虚拟手柄关闭，启动自动定点。进入撞闪倒计时后，从主窗「伊机控 → 打开虚拟手柄」，轻按默认键盘 `L`（Switch 的 A 键）。开窗入口只检查设备已连接，宿主启用键盘时只检查连接及当前动作租约。倒计时没有动作持有租约时，这条路径允许手动 A 送往串口。[主窗入口](../frontend/src/ui/Shell.tsx#L475)、[`openVirtualPad`](../frontend/src/store.ts#L579)、[`set_keyboard`](../tauri-shell/src/host/host_commands.rs#L744)、[键盘租约检查](../tauri-shell/src/host/keyboard_hook.rs)、[手动通道](../crates/controller_port/src/controller.rs#L482)
+**最小反例。** 连接伊机控，保持虚拟手柄关闭，启动自动定点。进入撞闪倒计时后，从主窗「伊机控 → 打开虚拟手柄」，轻按默认键盘 `L`（Switch 的 A 键）。开窗入口只检查设备已连接，宿主启用键盘时只检查连接及当前动作租约。倒计时没有动作持有租约时，这条路径允许手动 A 送往串口。[主窗入口](../frontend/src/ui/Shell.tsx#L475)、[`openVirtualPad`](../frontend/src/store.ts#L583)、[`set_keyboard`](../tauri-shell/src/host/host_commands.rs#L799)、[键盘租约检查](../tauri-shell/src/host/keyboard_hook.rs)、[手动通道](../crates/controller_port/src/controller.rs#L482)
 
 **修复验收。** 保留上述反例，模拟串口应收到 **0 次手动 A**。三类自动任务都应覆盖启动前浮窗已启用、运行中打开或重新启用浮窗的情况。从任务启动到正常结束、取消或故障的收尾完成，手动输入始终无效，自动流程自身的保活及停机保护仍可发键。收尾完成后，玩家主动启用虚拟手柄，再轻按一次 `L` 应发出一次 A。
 
-**2026-12-09 代码修复与离线回归（待实机复测）。** 在 `controller_port` 新增任务级预留 `AutomationReservation`（[预留入口](../crates/controller_port/src/controller.rs#L253)、[`input_locked`](../crates/controller_port/src/controller.rs#L45)），由[`launch_automation`](../crates/bdsp_core_gateway/src/automation.rs#L1027)在自动定点、御三家托管、自动 TID 获准启动时持有，直至正常结束、取消或故障归中收尾完成后释放；[`open_pad_with`](../tauri-shell/src/host/host_commands.rs#L529)及[键盘钩子](../tauri-shell/src/host/keyboard_hook.rs)统一按 `input_locked()` 拦截手动启用和输入。修复前撞闪倒计时重开反例收到 1 次手动 A；修复后离线回归全部通过（[串口与间隙属性](../crates/controller_port/tests/easycon.rs#L620)、[三类任务接管](../crates/bdsp_core_gateway/tests/support/synthetic_tasks.rs#L136)、[`automation_reservation_opens_view_only_and_blocks_resume_until_explicit_takeover`](../tauri-shell/src/host/host_commands.rs#L1567)、[倒计时反例与故障收尾回放](../crates/core_scenarios/tests/spec_lock.rs)），**待实机复测（HW-05）**。
+**2026-12-09 代码修复与离线回归（待实机复测）。** 在 `controller_port` 新增任务级预留 `AutomationReservation`（[预留入口](../crates/controller_port/src/controller.rs#L253)、[`input_locked`](../crates/controller_port/src/controller.rs#L45)），由[`launch_automation`](../crates/bdsp_core_gateway/src/automation.rs#L1027)在自动定点、御三家托管、自动 TID 获准启动时持有，直至正常结束、取消或故障归中收尾完成后释放；[`open_pad_with`](../tauri-shell/src/host/host_commands.rs#L584)及[键盘钩子](../tauri-shell/src/host/keyboard_hook.rs)统一按 `input_locked()` 拦截手动启用和输入。修复前撞闪倒计时重开反例收到 1 次手动 A；修复后离线回归全部通过（[串口与间隙属性](../crates/controller_port/tests/easycon.rs#L620)、[三类任务接管](../crates/bdsp_core_gateway/tests/support/synthetic_tasks.rs#L136)、[`automation_reservation_opens_view_only_and_blocks_resume_until_explicit_takeover`](../tauri-shell/src/host/host_commands.rs#L1641)、[倒计时反例与故障收尾回放](../crates/core_scenarios/tests/spec_lock.rs)），**待实机复测（HW-05）**。
 
 ## 自动定点 · 首轮直接捕获 Seed（HUNT-01）
 
@@ -485,6 +485,18 @@ PAD-01 在当晚多次复现，12 月 8 日 00:07 玩家确认修复版实机通
 | 时序参数 | 切换「1 PK NPC 校正」 | 打开才显示五项时序参数，关着时改 NPC 数仍生效 | 待验 |
 | 看不见时停画 | 运行中最小化、切到别的软件完全盖住、再切回来 | 看不见时占用下降，切回立即是当前进度，流程不受影响。WebView2 最小化时是否通知网页须实测 | 待验 |
 | 底色 | 换几种底色后重开软件，选「随目标」再更换目标、切换页面 | 重开后不变，只有换目标时跟着变 | 待验 |
+
+<a id="upd-01"></a>
+
+## 启动时自动检查更新（UPD-01）
+
+离线用例用虚拟发行信息覆盖了检查次数和四种结果，真实网络下的表现需要在桌面版核对。开关在「帮助、日志与更新 → 检查更新…」里，默认打开。
+
+| 项目 | 操作步骤 | 预期结果 | 构建号 / 日期 / 结论 |
+| --- | --- | --- | --- |
+| 联网启动 | 发行页有比当前更高的正式版时启动程序，不做任何操作 | 主窗口照常出现，随后「帮助、日志与更新」按钮出现标记，下方显示几秒提示，不弹窗、不抢焦点。打开「检查更新…」直接看到新版本号 | 待验 |
+| 断网启动 | 断开网络后启动，再立即连接设备并开始一次任务 | 主窗口出现的快慢与联网时相同，没有任何提示，任务不受影响。完整日志里有一条「启动时检查更新没有结果」 | 待验 |
+| 关闭开关 | 关闭开关后重开程序 | 没有标记和提示，完整日志里没有「启动时检查更新」 | 待验 |
 
 ## 后续反馈模板
 

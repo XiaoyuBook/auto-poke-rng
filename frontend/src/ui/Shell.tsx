@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { recentLogs } from '../lib/logs';
 import type { ControllerStick, LinkStatus, LogEntry, LogSource, ReleaseSite, UpdateCheck, VideoState } from '../contract/types';
-import { switchGame, api, closeVirtualPad, frlgPreparing, frlgRunning, controllerOccupied, etaNow, gameSwitchLocked, handleVirtualPadShortcut, isBlinkPhase, navigate, openLog, refreshDevices, savePreferences, setUi, syncControllerKeyboard, taskStopping, shallow, toast, toggleVirtualPad, useStore, getState, setState, type AppState, pastTrigger, targetEtaNow } from '../store';
+import { switchGame, api, closeVirtualPad, frlgPreparing, frlgRunning, controllerOccupied, etaNow, gameSwitchLocked, handleVirtualPadShortcut, isBlinkPhase, navigate, openLog, recordUpdateCheck, refreshDevices, savePreferences, setUi, syncControllerKeyboard, taskStopping, shallow, toast, toggleVirtualPad, useStore, getState, setState, type AppState, pastTrigger, targetEtaNow } from '../store';
 import { BaseColorPanel } from './BaseColor';
 import { I, Spinner } from './icons';
 import { Popover, useNow, Modal, Seg } from './common';
@@ -201,10 +201,16 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
 
 // ───────────────────────── 顶部 ─────────────────────────
 export function TopBar({ onPreview, monitorOpen, onToggleMonitor }: { onPreview: () => void; monitorOpen: boolean; onToggleMonitor: () => void }) {
-  const { task, onRunPage, popover, unseenWarn, notify } = useStore(
-    (s) => ({ task: s.task, onRunPage: s.ui.runPage, popover: s.ui.popover, unseenWarn: s.unseenWarn, notify: s.notify }),
+  const { task, onRunPage, popover, unseenWarn, notify, update } = useStore(
+    (s) => ({ task: s.task, onRunPage: s.ui.runPage, popover: s.ui.popover, unseenWarn: s.unseenWarn, notify: s.notify, update: s.update }),
     shallow,
   );
+  useEffect(() => {
+    if (!update?.announce) return;
+    // 先清除再提示，顶栏重新挂载时不会重复。更新弹窗开着时结果已经在眼前，不再提示。
+    setState(() => ({ update: { ...update, announce: false } }));
+    if (getState().ui.modal !== 'update') toast(`发现新版本 ${update.result.latest}，可在右上角「帮助、日志与更新」中查看`, 'info', 8000, true);
+  }, [update]);
   const nRef = useRef<HTMLButtonElement>(null);
   const bRef = useRef<HTMLButtonElement>(null);
   const hRef = useRef<HTMLButtonElement>(null);
@@ -247,7 +253,7 @@ export function TopBar({ onPreview, monitorOpen, onToggleMonitor }: { onPreview:
           <I.bell s={15} />{(notify.enabled || notify.qqEnabled) && <i className="top-dot" />}
         </button>
         <button ref={hRef} className="btn ghost icon top-ic" title="帮助、日志与更新" aria-label="帮助、日志与更新" onClick={() => setUi({ popover: popover === 'help' ? null : 'help' })} style={{ position: 'relative' }}>
-          <I.help s={15} />{unseenWarn > 0 && <b className="top-n num">{unseenWarn > 99 ? '99+' : unseenWarn}</b>}
+          <I.help s={15} />{update && <i className="top-dot upd" role="img" aria-label={`有新版本 ${update.result.latest}`} data-testid="update-dot" />}{unseenWarn > 0 && <b className="top-n num">{unseenWarn > 99 ? '99+' : unseenWarn}</b>}
         </button>
         {isTauri && <span className="top-sep" aria-hidden="true" />}
         {isTauri && <WindowControls />}
@@ -512,6 +518,7 @@ function DesktopNotifyPanel() {
 
 function HelpMenu() {
   const unseen = useStore((s) => s.unseenWarn);
+  const latest = useStore((s) => s.update?.result.latest);
   const hints = useStore((s) => s.ui.hints);
   const setHints = (mode: HintMode) => {
     applyHintMode(mode);
@@ -527,7 +534,7 @@ function HelpMenu() {
         setUi({ popover: null });
       }}><I.folder s={18} />打开日志目录</button>
       <hr />
-      <button onClick={() => setUi({ modal: 'update', popover: null })}><I.update s={18} />检查更新…</button>
+      <button onClick={() => setUi({ modal: 'update', popover: null })}><I.update s={18} />检查更新…{latest && <small>{`新版本 ${latest}`}</small>}</button>
       <button onClick={() => setUi({ modal: 'scale', popover: null })}><I.fit s={18} />界面缩放</button>
       <div className="menu-row" data-testid="hint-mode">
         <I.info s={18} />说明文字
@@ -647,7 +654,10 @@ export function releaseSites(result: UpdateCheck | null): ReleaseSite[] {
 }
 
 export function UpdateModal() {
-  const [result, setResult] = useState<UpdateCheck | null>(null);
+  // 自动检查已查到新版时直接显示它。本弹窗内检查过后改用自己的结果，null 表示正在检查或检查失败。
+  const found = useStore((s) => s.update?.result ?? null);
+  const [checked, setChecked] = useState<UpdateCheck | null>();
+  const result = checked === undefined ? found : checked;
   const [autoCheck, setAutoCheck] = useState<boolean | null>(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState('');
@@ -659,8 +669,10 @@ export function UpdateModal() {
   };
   const check = () => act('check', async () => {
     // 重新检查时先撤下上一次的结果，失败后不会与旧结论同时显示。
-    setResult(null);
-    setResult(await api().request('app.checkUpdate', {}));
+    setChecked(null);
+    const next = await api().request('app.checkUpdate', {});
+    setChecked(next);
+    recordUpdateCheck(next);
   });
   useEffect(() => {
     let active = true;
