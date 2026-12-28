@@ -1059,9 +1059,10 @@ impl Flow<'_> {
             self.say("六项能力未能完整识别");
             // 没有授权反查的帧，存下此刻的画面供复查。
             let deadline = self.port.now() + ms(2000);
-            self.port
-                .current_frame(deadline)?
-                .ok_or("等待可解码的新画面超时")?;
+            if self.port.current_frame(deadline)?.is_none() {
+                self.explain_unread(true)?;
+                return Err("等待可解码的新画面超时".into());
+            }
             self.port.save_frame(&page("stats-unread"))?;
             return Ok(Page::Unread(species[0], header));
         };

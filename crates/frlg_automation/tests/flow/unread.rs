@@ -322,27 +322,93 @@ fn an_item_jumping_between_legal_values_is_named() {
     }
 }
 
-// 喂糖后看到进化画面，只有速度时好时坏：无论进化完成还是被取消，都只写速度，不能把读对的 HP 写成出界。
-#[test]
-fn an_evolving_individual_is_judged_as_one_species() {
-    // 大嘴蝠 47 级的 HP 是 127～142，叉字蝠是 136～151。个体值都是 15 的叉字蝠 HP 为 143，对大嘴蝠出界。
+/// 喂一颗糖后看到进化画面的大嘴蝠，47 级。HP 为 135 时进化被取消，为 143 时已进化成叉字蝠：
+/// 大嘴蝠的 HP 是 127～142，叉字蝠是 136～151，两个数都对另一种出界。
+fn evolving(hp: u16) -> Case {
     let found = Lookalikes::golbat();
     let nature = found.play(0, |_, _| {}).setup.encounters[0].nature;
     let base = frlg_rng::data::personal(169, Some("fr_nx2")).stats;
+    // 个体值都是 15。
     let evolved: [u16; 6] = std::array::from_fn(|i| {
         frlg_rng::stats::stat_value(i, base[i], 15, 0, 47, Some(nature.into()))
     });
-    assert_eq!(evolved[0], 143);
+    found.play(0, |_, step| {
+        step.evolves = true;
+        if hp == 143 {
+            step.stats = evolved;
+        }
+        // 只喂一颗，用不到 48 级的那一档。
+        assert!(step.level != 47 || step.stats[0] == hp);
+    })
+}
+
+// 喂糖后看到进化画面，速度一直读成出界的数，其余五项一直读对：无论进化完成还是被取消、之后是否重开、
+// 最后是否离开能力页，都只写速度。两个物种每帧都有一项出界，不能取排在前面的那一种。
+#[test]
+fn a_constant_misread_after_evolving_is_blamed_on_itself() {
+    for mode in ["单轮", "连续校准"] {
+        for (hp, leaves) in [(135, false), (135, true), (143, false), (143, true)] {
+            let mut case = evolving(hp);
+            case.mode = mode;
+            let shiny = Encounter {
+                ending: Ending::SpriteShiny,
+                ..case.setup.encounters[0]
+            };
+            case.setup.encounters.push(shiny);
+            let first = Rc::new(std::cell::Cell::new(None));
+            let (_, device) = run(case, |device| {
+                device.world.stop_at = Some(4_000_000);
+                device.stat_items = Some(Box::new(move |at, stats| {
+                    let mut items = stats.map(Ok);
+                    if stats[0] == hp {
+                        let from = first.get().unwrap_or(at);
+                        first.set(Some(from));
+                        if leaves && at - from > 4000 {
+                            return None;
+                        }
+                        items[5] = Ok(7);
+                    }
+                    Some(items)
+                }));
+            });
+            let tag = format!("{mode} {hp} {leaves}");
+            let start = if leaves {
+                "画面最后不在能力页，之前"
+            } else {
+                ""
+            };
+            let text = format!("{REASON}{start}速度读成 7，不是 ");
+            assert_eq!(said(&device.world, &text), 1, "{tag}");
+            assert_eq!(said(&device.world, "HP读成"), 0, "{tag}");
+            if mode == "连续校准" {
+                let saved = &results(&device.world)[0]["unreadReason"];
+                let start = format!("{start}速度读成 7，不是 ");
+                assert!(saved.as_str().unwrap().starts_with(&start), "{tag} {saved}");
+            }
+        }
+    }
+}
+
+// 没读出来之后又取不到新画面而停机，日志里仍要先写明没读出来的原因。
+#[test]
+fn losing_the_picture_keeps_the_reason() {
+    let edit = |_: u64, items: &mut StatItems| {
+        items[1] = Err(DIM);
+        true
+    };
+    let (result, device, _) = play("连续校准", edit, |device| device.stats_freeze = true);
+    assert_eq!(result, Err("等待可解码的新画面超时".into()));
+    let text = format!("{REASON}攻击个位最高只有 84 分");
+    assert_eq!(said(&device.world, &text), 1);
+    assert_eq!(presses(&device.world).last().unwrap().1, "RIGHT");
+}
+
+// 喂糖后看到进化画面，只有速度时好时坏：无论进化完成还是被取消，都只写速度，不能把读对的 HP 写成出界。
+#[test]
+fn an_evolving_individual_is_judged_as_one_species() {
     for hp in [135, 143] {
         for leaves in [false, true] {
-            let mut case = found.play(0, |_, step| {
-                step.evolves = true;
-                if hp == 143 {
-                    step.stats = evolved;
-                }
-                // 只喂一颗，用不到 48 级的那一档。
-                assert!(step.level != 47 || step.stats[0] == hp);
-            });
+            let mut case = evolving(hp);
             case.mode = "单轮";
             let first = Rc::new(std::cell::Cell::new(None));
             let (result, device) = run(case, |device| {

@@ -485,6 +485,20 @@ fn reopening_from_the_bag_compares_more_than_the_stats() {
     assert_eq!(keys, Round::Bag.keys_back());
 }
 
+// #96：从背包回到能力页后六项读不出来，核对不过而停机，日志写明读不出来的原因。
+#[test]
+fn an_unread_page_after_the_bag_is_explained() {
+    let cast = Cast::new();
+    let (result, device) = play(cast.play(&[Round::Bag], 0), |device| {
+        device.stats_after_store = Some(UNREADABLE);
+    });
+    assert!(result.unwrap_err().contains("重开前未能重新确认"));
+    let text = "能力没读出来的原因：HP个位最高只有 84 分；攻击个位最高只有 84 分";
+    assert_eq!(said(&device.world, text), 1);
+    let keys = keys_after(&device, stored(&device)[0]);
+    assert_eq!(keys, Round::Bag.keys_back());
+}
+
 // 喂糖后判出闪光，此时仍有多只候选，也不能当作分不清而重开。
 #[test]
 fn a_shiny_mark_after_a_candy_is_not_an_ambiguous_round() {

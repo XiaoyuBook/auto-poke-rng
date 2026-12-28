@@ -25,6 +25,10 @@ pub(super) struct Notes {
     species: Vec<u16>,
     header: Header,
     records: Vec<Record>,
+    /// 最近一次六项都合法的读数，不论属于哪个物种。
+    last: Option<[u16; 6]>,
+    /// 六项都合法的前后两帧里，每一项首次变化时的两个数。两个数可能各只对一个物种合法，所以不分物种记。
+    changed: [Option<(u16, u16)>; 6],
     /// 最近一帧是不是能力页。
     on_page: bool,
 }
@@ -36,44 +40,22 @@ struct Record {
     flaws: [Option<Flaw>; 6],
     /// 每一项先卡住的帧数。
     stuck: [usize; 6],
-    /// 六项都合法的前后两帧里，每一项首次变化时的两个数。
-    changed: [Option<(u16, u16)>; 6],
-    /// 最近一次六项都合法的读数。
-    last: Option<[u16; 6]>,
     /// 因出界而没读出来的帧数。真正的物种只在读错时才会出界。
     outside: usize,
 }
 
 impl Record {
-    fn add(&mut self, read: Result<[u16; 6], Unread>) {
-        match read {
-            Ok(stats) => {
-                for (item, old) in self.last.into_iter().flatten().enumerate() {
-                    if old != stats[item] {
-                        self.changed[item].get_or_insert((old, stats[item]));
-                    }
-                }
-                self.last = Some(stats);
-            }
-            Err(Unread::Item(item, flaw)) => {
-                self.outside += usize::from(matches!(flaw, Flaw::Outside { .. }));
-                self.stuck[item] += 1;
-                self.flaws[item] = Some(highest(self.flaws[item], flaw));
-            }
-            Err(Unread::OtherPage) => {}
-        }
+    fn add(&mut self, item: usize, flaw: Flaw) {
+        self.outside += usize::from(matches!(flaw, Flaw::Outside { .. }));
+        self.stuck[item] += 1;
+        self.flaws[item] = Some(highest(self.flaws[item], flaw));
     }
 
-    // 期限内出过问题的各项，卡住的帧数最多的在前。
-    fn describe(&self) -> String {
-        let mut order = [0, 1, 2, 3, 4, 5];
-        order.sort_by_key(|&item| std::cmp::Reverse(self.stuck[item]));
-        let rows = order.into_iter().flat_map(|item| {
-            let changed = self.changed[item].map(|(old, new)| format!("先后读成 {old} 和 {new}"));
-            let texts = self.flaws[item].map(describe).into_iter().chain(changed);
-            texts.map(move |text| format!("{}{text}", NAMES[item]))
-        });
-        rows.collect::<Vec<_>>().join("；")
+    /// 越小越像真正的物种：先比出界的帧数，相同时比谁核对到更靠后的一项。真正的物种一项一直读错时，
+    /// 两边每帧都出界，但它在那一项之前都相符，别的物种往往更早就卡住。
+    fn unlikely(&self) -> (usize, std::cmp::Reverse<Option<usize>>) {
+        let deepest = self.stuck.iter().rposition(|&frames| frames > 0);
+        (self.outside, std::cmp::Reverse(deepest))
     }
 }
 
@@ -85,6 +67,8 @@ impl Notes {
             species: species.to_vec(),
             header,
             records: vec![Record::default(); species.len()],
+            last: None,
+            changed: [None; 6],
             on_page: false,
         }
     }
@@ -92,20 +76,44 @@ impl Notes {
     /// 记下一帧按第 `index` 个可能物种核对的结果。
     pub(super) fn add(&mut self, index: usize, read: Result<[u16; 6], Unread>) {
         self.on_page = read != Err(Unread::OtherPage);
-        self.records[index].add(read);
+        match read {
+            Ok(stats) => {
+                for (item, old) in self.last.into_iter().flatten().enumerate() {
+                    if old != stats[item] {
+                        self.changed[item].get_or_insert((old, stats[item]));
+                    }
+                }
+                self.last = Some(stats);
+            }
+            Err(Unread::Item(item, flaw)) => self.records[index].add(item, flaw),
+            Err(Unread::OtherPage) => {}
+        }
+    }
+
+    // 期限内出过问题的各项，卡住的帧数最多的在前。
+    fn before(&self, record: &Record) -> String {
+        let mut order = [0, 1, 2, 3, 4, 5];
+        order.sort_by_key(|&item| std::cmp::Reverse(record.stuck[item]));
+        let rows = order.into_iter().flat_map(|item| {
+            let changed = self.changed[item].map(|(old, new)| format!("先后读成 {old} 和 {new}"));
+            let texts = record.flaws[item].map(describe).into_iter().chain(changed);
+            texts.map(move |text| format!("{}{text}", NAMES[item]))
+        });
+        rows.collect::<Vec<_>>().join("；")
     }
 
     /// 只凭期限内的记录说明原因，不再识图。每帧只知道先卡在哪一项，排在它后面的项读不读得出来不清楚。
     pub(super) fn window(&self) -> String {
-        // 没有补读的一帧可核对时，取出界最少的物种。
-        let record = self.records.iter().min_by_key(|record| record.outside);
-        let before = record.map(Record::describe).unwrap_or_default();
-        let once = record.is_some_and(|record| record.last.is_some());
+        // 没有补读的一帧可核对，只能从记录里挑最像的物种。
+        let record = self.records.iter().min_by_key(|record| record.unlikely());
+        let before = record.map(|record| self.before(record)).unwrap_or_default();
         match (self.on_page, before.is_empty()) {
+            // 读全过就说明到过能力页，只是没有出过问题的项可写。
+            (false, true) if self.last.is_some() => "画面最后不在能力页".into(),
             (false, true) => "画面不在能力页".into(),
             (false, false) => format!("画面最后不在能力页，之前{before}"),
             (true, true) => "六项读数没有持续 100 毫秒".into(),
-            (true, false) if once => format!("时好时坏，{before}"),
+            (true, false) if self.last.is_some() => format!("时好时坏，{before}"),
             (true, false) => before,
         }
     }
@@ -130,10 +138,10 @@ impl Notes {
             }
             (flaws, record)
         });
-        let best =
-            judged.min_by_key(|(flaws, record)| (flaws.iter().flatten().count(), record.outside));
+        let best = judged
+            .min_by_key(|(flaws, record)| (flaws.iter().flatten().count(), record.unlikely()));
         let (now, before) = best
-            .map(|(flaws, record)| (list(flaws), record.describe()))
+            .map(|(flaws, record)| (list(flaws), self.before(record)))
             .unwrap_or_default();
         if !now.is_empty() {
             now
@@ -380,5 +388,42 @@ mod tests {
         assert_eq!(notes.window(), seen);
         notes.add(0, Err(Unread::OtherPage));
         assert_eq!(notes.window(), format!("画面最后不在能力页，之前{seen}"));
+    }
+
+    // 低等级进化时，跳动的两个数可能各只对一个物种合法，仍要写出是哪一项，离开能力页后也一样。
+    #[test]
+    fn a_jump_between_two_species_is_still_named() {
+        let header = Header {
+            nature: 0,
+            level: 47,
+            gender: 0,
+        };
+        let species = [42, 169];
+        // 只有 HP 在变，两个数各是一个物种独有的。其余五项不参与核对。
+        let (mut old, mut new) = (most(42, header), most(42, header));
+        (old[0], new[0]) = (127, 151);
+        let mut notes = Notes::new(GAME, &species, header);
+        for frame in 0..40 {
+            let stats = if frame / 3 % 2 == 0 { old } else { new };
+            for (index, &id) in species.iter().enumerate() {
+                let flaw = outside(GAME, id, header, 0, stats[0]);
+                let read = flaw.map_or(Ok(stats), |flaw| Err(Unread::Item(0, flaw)));
+                notes.add(index, read);
+                if read.is_ok() {
+                    break;
+                }
+            }
+        }
+        let seen = "HP先后读成 127 和 151";
+        assert_eq!(notes.window(), format!("时好时坏，{seen}"));
+        assert_eq!(
+            notes.explain(None),
+            format!("画面最后不在能力页，之前{seen}")
+        );
+        // 一直读全、只是没有满 100 ms 就离开时，也不能说成从没到过能力页。
+        let mut notes = Notes::new(GAME, &species, header);
+        notes.add(0, Ok(old));
+        notes.add(0, Err(Unread::OtherPage));
+        assert_eq!(notes.window(), "画面最后不在能力页");
     }
 }

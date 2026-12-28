@@ -79,6 +79,8 @@ pub struct Virtual {
     pub show_at: Option<(u64, Scene)>,
     /// 重新取当前帧时已经换成的画面。
     pub on_recheck: Option<Scene>,
+    /// 停在能力页时再也取不到新画面。
+    pub stats_freeze: bool,
     /// 识图时把前一个标签的分数算给后一个，用来模拟同一位置出现另一种标志。
     pub relabel: Option<(&'static str, &'static str)>,
     /// 战斗里的名称和精灵图一直认不出。
@@ -146,6 +148,7 @@ impl Virtual {
             homes: Vec::new(),
             show_at: None,
             on_recheck: None,
+            stats_freeze: false,
             relabel: None,
             unread: false,
             slow_walk: 0,
@@ -388,6 +391,12 @@ impl Port for Virtual {
     fn current_frame(&mut self, until: Duration) -> Result<Option<Frame>, String> {
         if let Some(scene) = self.on_recheck {
             self.world.game.show(self.world.latest().1, scene);
+        }
+        // 与网关一致：等满期限仍没有可解码的新画面，保留上一帧。
+        if self.stats_freeze && self.shown() == Scene::Stats {
+            self.world.advance(millis(until));
+            self.guard()?;
+            return Ok(None);
         }
         self.basis = self.read();
         self.guard()?;
