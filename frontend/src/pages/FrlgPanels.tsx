@@ -122,7 +122,7 @@ export function RunPanel({ calibration, setCalibration, locked, options, opt, gi
       <div className="fs-h"><h2>运行方式</h2></div>
       <p className="fs-tip warn-t">开始后将自 HOME 重启游戏，未保存的进度会丢失。</p>
       <div className="hs-rows" data-testid="frlg-run-rows">
-        <p className="fs-tip dim">目前仅支持英文版火红、Switch 2 的华蓝洞窟 1F 草丛、战斗类定点（洛奇亚、凤王、代欧奇希斯除外）和领取类定点。{gift ? '请面向领取的人或物存档，并备好化石、钱或代币。队伍须留一个空位' : '草丛的队首须会甜甜香气，定点须紧挨并面朝目标存档。队伍须留一个空位，球袋首位须为大师球'}{tv ? '，道具首位须为神奇糖果，重要道具首位须为已登记的 TEACHY TV' : ''}。{gift ? '未能领到即停止' : '未能捕获即停止'}。</p>
+        <p className="fs-tip dim">支持英文版火红与叶绿，Switch 与 Switch 2 均可。标有「未经实机验证」的目标仅经离线核对，站位与画面可能不符，请使用可以丢弃的存档。{gift ? '请面向领取的人或物存档，并备好化石、钱或代币。队伍须留一个空位' : '草丛的队首须会甜甜香气，定点须紧挨并面朝目标存档。队伍须留一个空位，球袋首位须为大师球'}{tv ? '，道具首位须为神奇糖果，重要道具首位须为已登记的 TEACHY TV' : ''}。{gift ? '未能领到即停止' : '未能捕获即停止'}。</p>
         <p className="fs-tip dim">反查出多个候选时，将使用道具首位的神奇糖果逐级区分；没有糖则停止。</p>
         <p className="fs-tip dim">主机的系统语言须为简体中文，主题须为浅色，并关闭「跳过选择用户」。</p>
         <div className="lrow">{rowKey('校准方式')}
@@ -130,7 +130,7 @@ export function RunPanel({ calibration, setCalibration, locked, options, opt, gi
         </div>
         <p className="fs-tip dim">{CALIBRATION[calibration].say}</p>
         <Switch label="存档已开启神秘礼物" hint="请照实选择。开启后，继续菜单的位置有所不同。" checked={!!options.mysteryGiftEnabled} onChange={(mysteryGiftEnabled) => opt({ mysteryGiftEnabled })} testId="frlg-gift" />
-        {options.mysteryGiftEnabled && <p className="fs-tip warn-t">已开启神秘礼物的存档，目前尚不能自动运行。</p>}
+        {options.mysteryGiftEnabled && <p className="fs-tip warn-t">已开启神秘礼物的存档，目前只有洛奇亚与代欧奇希斯可以自动运行。</p>}
         <Switch label="出闪自动录像" hint={gift ? '领取类定点出闪后不再按任何键，不会自动录像。' : undefined} checked={!!options.recordShinyVideo} onChange={(recordShinyVideo) => opt({ recordShinyVideo })} />
         {!gift && <p className="fs-tip dim" data-testid="frlg-sound">{options.soundDevice?.trim() ? '同时用画面和声音判闪。' : '没有选声音来源，只用画面判闪。'}</p>}
         <Switch label="完整调试日志" checked={(options.debugLogOutput ?? 1) === 1} onChange={(on) => opt({ debugLogOutput: on ? 1 : 0 })} />

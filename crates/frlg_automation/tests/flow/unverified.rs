@@ -355,3 +355,21 @@ fn stopping_on_an_unseen_page_sends_no_more_keys() {
         }
     }
 }
+
+// #104：没有样本的关闭确认按 A 之后，弹窗迟迟不退时认出来的是背后的 HOME。
+// 这不算意外画面，照原有期限等游戏关闭，等不到才停机，期间不补按键。
+#[test]
+fn home_behind_an_unseen_dialog_is_waited_out() {
+    for game in ["fr_nx", "lg_nx"] {
+        let (_, usual) = inspect(game, |_| {});
+        let pressed = presses(&usual.world)[2].2;
+        let (result, device) = inspect(game, |device| {
+            device.show_at = Some((pressed, Scene::Close))
+        });
+        let error = result.unwrap_err();
+        assert!(!error.contains("意外画面"), "{game}：{error}");
+        assert_eq!(presses(&device.world).len(), 3, "{game}");
+        let waited = device.world.now - pressed;
+        assert!((60_000..61_000).contains(&waited), "{game} {waited}");
+    }
+}

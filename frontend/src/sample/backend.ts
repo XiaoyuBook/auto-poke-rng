@@ -1074,32 +1074,17 @@ export class SampleBackend implements Backend {
       case 'frlg.runs': return r([]);
       case 'frlg.exportScript': throw Object.assign(new Error('暂无可导出的运行'), { code: 'SCRIPT_EXPORT_FAILED' });
       case 'frlg.eligibility': {
-        // 与桌面一致：普通草丛、冲浪、三种钓竿、战斗类和领取类定点都在路线表里。草丛只有华蓝洞窟 1F 有实测站位，冲浪和钓竿都没有，
-        // 洛奇亚和代欧奇希斯缺存档画面，凤王缺图，御三家缺没有图鉴时的主菜单图片，其余定点可用。游走三兽缺图，波克比的路线待实机确认。存档须未开启神秘礼物。
-        // #46：Switch 1 的行先写缺系统画面图片，再写 Switch 2 的同一目标还差什么。
-        const first = ['fr_nx', 'lg_nx'].includes(p.request.game), game = first ? `${p.request.game}2` : p.request.game;
-        const lg = game === 'lg_nx2', title = '缺少叶绿的 HOME 标题和标题画面图片';
-        const fire = game === 'fr_nx2', grass = fire && p.request.category === 'Grass';
-        const surfing = fire && p.request.category === 'Surfing';
-        const rod = fire && /Rod$/.test(p.request.category) && !p.request.location?.startsWith('Safari Zone');
-        const static1 = fire && p.request.method === 'Static 1', still = static1 && ['Stationary', 'Legend', 'Event'].includes(p.request.category);
-        const second = p.request.pokemon === 'Ho-Oh' ? "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签"
-          // 叶绿的行都缺标题图片，野生地点另缺站位，三个需要特定存档的目标另缺存档画面。
-          : lg && (['Grass', 'Surfing'].includes(p.request.category) || /Rod$/.test(p.request.category)) && !p.request.location?.startsWith('Safari Zone') ? `${title}，待实机确认站位`
-          : lg && p.request.category === 'Event' ? `${title}${p.request.pokemon === 'Deoxys' ? '、防御形态的精灵图' : ''}，待实机确认存档画面`
-          : lg && (['Stationary', 'Legend'].includes(p.request.category) || p.request.pokemon === 'Pinsir' || frlgGift(p.request)) ? title
-          : lg && p.request.category === 'Roaming' ? `${title}，缺少喷雾用完提示的识图图片，走路路线待实机确认`
-          : lg && p.request.category === 'Starter' ? `${title}，缺少没有图鉴时的主菜单图片`
-          : lg && p.request.pokemon === 'Togepi' ? `${title}，待实机确认领蛋站位与骑车路线`
-          : surfing || rod || (grass && p.request.location !== 'Cerulean Cave 1F') ? '待实机确认站位'
-          : still && p.request.category === 'Event' ? '待实机确认存档画面'
-          : static1 && p.request.category === 'Roaming' ? '缺少喷雾用完提示的识图图片，走路路线待实机确认'
-          : static1 && p.request.category === 'Starter' ? '缺少没有图鉴时的主菜单图片'
-          : static1 && p.request.pokemon === 'Togepi' ? '待实机确认领蛋站位与骑车路线'
-          : (grass || still || (fire && frlgGift(p.request))) && (first || !p.options?.mysteryGiftEnabled) ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛、战斗类或领取类定点';
-        const own = first && !second?.startsWith('物种') && !second?.startsWith('原生校准使用');
-        const reason = own ? `缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片${second ? `，${second}` : ''}` : second;
-        return r({ canRun: !reason, reason });
+        // 与桌面一致：四个英文版本的普通草丛、冲浪、三种钓竿和全部定点都在路线表里，凤王和叶绿的代欧奇希斯缺精灵图。
+        // 开启过神秘礼物的存档只有洛奇亚和代欧奇希斯能用。#104：火红 Switch 2 原先就能运行的不带标记，其余未经实机验证。
+        const { game, category, location, pokemon } = p.request, wild = /^(?:Grass|Surfing|.*Rod)$/.test(category);
+        const listed = ['fr_nx2', 'lg_nx2', 'fr_nx', 'lg_nx'].includes(game) && (wild ? !location?.startsWith('Safari Zone')
+          : ['Stationary', 'Legend', 'Event', 'Fossil', 'Gift', 'GameCorner', 'Roaming', 'Starter'].includes(category));
+        const reason = pokemon === 'Ho-Oh' ? "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签和精灵图，须在战斗画面截取"
+          : !listed ? '原生校准的路线表里没有这个目标'
+          : pokemon === 'Deoxys' && game.startsWith('lg') ? '缺少代欧奇希斯防御形态的普通和闪光精灵图，须在叶绿的战斗画面截取'
+          : p.options?.mysteryGiftEnabled && category !== 'Event' ? '存档开启过神秘礼物，继续菜单多出一行，缺少这种继续菜单的实录画面' : null;
+        const verified = game === 'fr_nx2' && (wild ? category === 'Grass' && location === 'Cerulean Cave 1F' : ['Stationary', 'Legend'].includes(category) || frlgGift(p.request));
+        return r({ canRun: !reason, reason, ...(!reason && !verified && { unverified: true }) });
       }
       case 'frlg.run': {
         if (this.devices.easycon.status !== 'connected' || this.devices.video.status !== 'connected') throw new Error('请先连接视频源与伊机控');

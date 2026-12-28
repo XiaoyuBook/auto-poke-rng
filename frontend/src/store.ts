@@ -18,6 +18,8 @@ export interface FrlgRunInfo { pokemon: string; pokemonKey: string; seed: string
   no: number;
   /** 点「开始」那一刻最后一条日志的编号，此后的输出都属于这次运行 */
   logFrom: number;
+  /** 启动时后端给出的：目标未经实机验证 */
+  unverified?: boolean;
   /** 是玩家点停止的 */
   stopped?: boolean;
   /** 玩家看过结果、回到配置了 */

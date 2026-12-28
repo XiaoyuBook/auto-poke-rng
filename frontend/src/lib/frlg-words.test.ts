@@ -6,6 +6,7 @@ import target from '../../../crates/frlg_rng/src/target.rs?raw';
 import project from '../../../crates/frlg_automation/src/project.rs?raw';
 import grass from '../../../crates/frlg_automation/src/grass.rs?raw';
 import routes from '../../../crates/frlg_automation/src/flow/routes.rs?raw';
+import stationary from '../../../crates/frlg_automation/src/flow/routes/stationary.rs?raw';
 import images from '../../../crates/frlg_automation/src/builtin_images.rs?raw';
 import gateway from '../../../crates/bdsp_core_gateway/src/frlg.rs?raw';
 import { frlgSay } from './frlg-words';
@@ -65,7 +66,7 @@ describe('火叶说明的界面用语', () => {
       '该游戏版本、静态类别与宝可梦组合不在 2.0 支持白名单中。', '2.0 主脚本明确暂不支持碎岩；只允许搜索，不开放自动运行。', '2.0 未把狩猎区冲浪列入已声明范围；只允许生成计划，不开放运行。',
       '该狩猎区地点与遭遇方式目前没有可验证的自动路线。', '该狩猎区路线会进入 Teachy TV 长流程；启动前确认游戏内钓竿/道具快捷键设置。', '日版当前只支持静态御三家（妙蛙种子/小火龙/杰尼龟）',
       '野生搜索必须选择遭遇地点', '游走搜索必须选择星形闪光、方形闪光或星形/方形闪光', '游走兽的攻击个体值只能是 0-7，请降低攻击最低值', '游走兽的防御、特攻、特防和速度个体值固定为 0',
-      '日版目前只支持搜索方案，自动运行暂未接入', '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛、战斗类或领取类定点', '定点目标请用 Static 1 搜索', '待实机确认站位', '待实机确认存档画面', '缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片', '缺少喷雾用完提示的识图图片，走路路线待实机确认', '待实机确认领蛋站位与骑车路线', '缺少没有图鉴时的主菜单图片', '缺少叶绿的 HOME 标题和标题画面图片，缺少没有图鉴时的主菜单图片', '缺少叶绿的 HOME 标题和标题画面图片', '缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位', '缺少叶绿的 HOME 标题和标题画面图片，缺少喷雾用完提示的识图图片，走路路线待实机确认', '缺少叶绿的 HOME 标题和标题画面图片，待实机确认领蛋站位与骑车路线', '目标帧低于反查下界 100', '当前启动方式的表内没有该 Seed',
+      '日版目前只支持搜索方案，自动运行暂未接入', '原生校准的路线表里没有这个目标', '存档开启过神秘礼物，继续菜单多出一行，缺少这种继续菜单的实录画面', '定点目标请用 Static 1 搜索', '目标帧低于反查下界 100', '当前启动方式的表内没有该 Seed',
       '目标 Seed 时间不足以完成肩键启动', '当前设备实测固定耗时超过目标帧预算',
       '最小 Advance 不能大于最大 Advance', '每项个体值必须满足 0 <= 最小值 <= 最大值 <= 31',
     ]) {
@@ -106,15 +107,18 @@ describe('火叶说明的界面用语', () => {
     expect(said).toBe('自动选出的启动设置没有对应的 Seed 模式，无法自动运行。请在「Seed 模式」中指定 0 至 9 之一后重新搜索。');
   });
 
-  it('资格不符的说明列全适用范围，包括未开启神秘礼物', () => {
-    expect(routes).toMatch(/if options\.mystery_gift_enabled \{\s+return Err\(UNSUPPORTED/);
-    for (const word of ['英文版火红', 'Switch 2', '华蓝洞窟 1F 草丛', '战斗类定点', '领取类定点', '洛奇亚、凤王、代欧奇希斯除外', '未开启神秘礼物']) expect(frlgSay('原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛、战斗类或领取类定点')).toContain(word);
+  it('开启过神秘礼物的存档说明只影响这个目标，配信目标不受限', () => {
+    expect(routes).toMatch(/if options\.mystery_gift_enabled && !route\.event_save\(\) \{\s+return Err\(GIFT_SAVE/);
+    expect(frlgSay('存档开启过神秘礼物，继续菜单多出一行，缺少这种继续菜单的实录画面')).toBe('存档已开启神秘礼物，继续菜单与平时不同，尚不能识别，暂不能自动运行此目标。');
   });
 
-  it('名称无法识别的宝可梦不露图鉴编号与标签', () => {
+  it('缺图的宝可梦写明补什么，不露图鉴编号与标签', () => {
     expect(images).toContain('暂不支持：缺少字符');
-    const said = frlgSay("物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签");
-    expect(said).toBe('尚无法识别此宝可梦的名称，暂不能自动运行。');
+    const said = frlgSay("物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签和精灵图，须在战斗画面截取");
+    expect(said).toBe('尚无识别此宝可梦名称与样貌的图片，暂不能自动运行。补齐需要其战斗画面的截图。');
+    const forme = '缺少代欧奇希斯防御形态的普通和闪光精灵图，须在叶绿的战斗画面截取';
+    expect(stationary).toContain(forme);
+    expect(frlgSay(forme)).toBe('叶绿遇到的是防御形态的代欧奇希斯，尚无识别其普通与异色样貌的图片，暂不能自动运行。补齐需要其战斗画面的截图。');
   });
 
   it('搜索被拒与不能运行是两回事，说法不同', () => {

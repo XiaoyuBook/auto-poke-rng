@@ -21,8 +21,8 @@ const MAIN = ['frlg-plan', 'frlg-cancel', 'frlg-run', 'frlg-stop'];
 /** 日志编号跨页面接着往下数：页面记着读到哪一条，编号和时刻都重复会被当成同一份日志。 */
 let logs = 0;
 
-/** 真实页面加一个能逐条发事件、能扣住启动回执的后端。`options` 是选项的回执，不给就立刻读到。 */
-async function open(settings: FrlgSettings = SAMPLE_FRLG_SETTINGS, options: Promise<unknown> = Promise.resolve(sampleFrlgOptions())) {
+/** 真实页面加一个能逐条发事件、能扣住启动回执的后端。`options` 是选项的回执，不给就立刻读到。`eligible` 是资格检查的回执。 */
+async function open(settings: FrlgSettings = SAMPLE_FRLG_SETTINGS, options: Promise<unknown> = Promise.resolve(sampleFrlgOptions()), eligible: unknown = { canRun: true, reason: null }) {
   const initial = getState(), { root, nodes, dispatch } = mountSurface();
   // 一段话里夹着别的内容时，文字是单独的节点。
   const loose: Text[] = [], make = document.createTextNode;
@@ -34,7 +34,7 @@ async function open(settings: FrlgSettings = SAMPLE_FRLG_SETTINGS, options: Prom
       case 'frlg.options': return options;
       case 'frlg.settings': return Promise.resolve(settings);
       case 'frlg.plan': return Promise.resolve(sampleFrlgPlan((payload as { request: FrlgPlanRequest }).request, ++plans));
-      case 'frlg.eligibility': return Promise.resolve({ canRun: true, reason: null });
+      case 'frlg.eligibility': return Promise.resolve(eligible);
       case 'frlg.run': return new Promise((resolve, reject) => runs.push({ resolve, reject }));
       default: return Promise.resolve({});
     }
@@ -121,6 +121,21 @@ describe('火叶页面走到哪一幕', () => {
       expect(checked).toBe(steps);
     } finally { await page.close(); }
   }, 20_000);
+
+  // #104：未经实机验证的目标可以开始。标记在配置页、运行中和结束后都看得到，换一次没有标记的运行就消失。
+  it.each([[true, true], [false, undefined]])('未经实机验证的标记贯穿配置、运行和结果（%s）', async (shown, unverified) => {
+    const page = await open(undefined, undefined, { canRun: true, reason: null, ...(unverified && { unverified }) });
+    try {
+      await page.click('frlg-plan');
+      expect(!!page.find('frlg-unverified')).toBe(shown);
+      expect(page.texts().some((text) => text.includes('未经实机验证'))).toBe(shown);
+      await page.click('frlg-run');
+      await begun(page);
+      expect(!!page.find('frlg-run-unverified')).toBe(shown);
+      await page.script({});
+      expect(!!page.find('frlg-run-unverified')).toBe(shown);
+    } finally { await page.close(); }
+  });
 
   it('主按钮原地换用途：双击的第二下不会从搜索一路点到开始；刚点开始又急着连点，第三下就停', async () => {
     const page = await open(), sent = (command: string) => page.request.mock.calls.filter(([name]) => name === command).length;

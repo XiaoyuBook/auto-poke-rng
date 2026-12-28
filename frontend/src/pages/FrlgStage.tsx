@@ -17,7 +17,7 @@ import { ivList, SHINY_RESULT_LABEL } from './FrlgPanels';
  * 跑起来以后精灵站到场地中央，每一轮扔出一颗球，球离它多远就是离目标还差多少；跑完留着结果，等玩家看过再返回。
  */
 export type FrlgTopic = 'species' | 'conds' | 'plan' | 'run';
-/** 一句话里的一段。`gold` 是闪光，`no` 是出了问题、要点进去改的那半句。 */
+/** 一句话里的一段。`gold` 是闪光，`no` 是要留意、或出了问题要点进去改的那半句。 */
 export type Word = string | { text: string; tone: 'gold' | 'no' };
 /** 主按钮现在做什么。同一时刻只有一件事可做。 */
 export interface FrlgAct { kind: 'search' | 'cancel' | 'start' | 'stop'; label: string; off?: boolean; why?: string; go: () => void }
@@ -111,6 +111,7 @@ function PlanLines({ run, natureZh }: { run: FrlgRunInfo | null; natureZh: Recor
   return (
     <div className="fs-frozen num" data-tour="run-locked">
       {run ? <p>Seed {run.seed}，第 {fmtInt(run.advances)} 帧</p> : <p>本次运行并非由此页启动，故无方案信息。</p>}
+      {run?.unverified && <p className="no" data-testid="frlg-run-unverified">未经实机验证</p>}
       {t && <p><span className={t.shiny === 'None' ? undefined : 'gold'}>{SHINY_RESULT_LABEL[t.shiny] ?? t.shiny}</span>、{natureZh[t.nature] ?? t.nature}，{ivList(t.ivs).join(' ')}</p>}
     </div>
   );

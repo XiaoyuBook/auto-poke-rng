@@ -255,6 +255,8 @@ fn a_wrong_seed_is_corrected_without_hatching() {
             let values = results(&device.world);
             let first = &values[0];
             assert_eq!(first["seedCheck"], true, "{mode} {row}");
+            // #104：只核对了 Seed 的一轮也看得出跑的是未经实机验证的路线。
+            assert_eq!(first["unverified"], true, "{mode} {row}");
             let hits = first["candidates"].as_array().unwrap();
             assert!(!hits.is_empty() && hits.iter().all(|hit| hit["rowDelta"] == row));
             // 推帧不变，封面等待按表里的行距改变，方向与偏差相反。首次最多四行。
