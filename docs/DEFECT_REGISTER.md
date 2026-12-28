@@ -321,6 +321,7 @@ X 的首次复核日期为 12-14，跨日复核另注。无另注时基于 `8290
 |X118|#114 / 16 / P3|Windows 并行 QQ 回环，匹配后高频打开配置与后台原子替换竞争。保存失败只留下失败状态，用例等到超时|测 ≤629eb918|离线关闭。[回环](../crates/bdsp_core_gateway/tests/spec16_qq_binding.rs) 观察目录项再核对原件；损坏原件保留并只告警一次，不记录凭据和接收方|—|
 |X119|#115 ② / LOCK / P3|御三家只看浮窗在关对话时多写一次归中，精确定拍窗口外的报告未参与比较|测 b8e71666|离线关闭。[御三家回放](../crates/core_scenarios/tests/starter.rs) 同时比较全部任务报告次序与定拍段时刻，枚举插入归中|—|
 |X120|#125 / 06 / P3|TID 断流回放在建档前启动断流，准备跨五秒时预检先拒绝。与 X110 的提交复核拒绝同码不同原因|测 ≤6a60d05f|离线关闭。[接管与倒计时](../crates/core_scenarios/tests/tid.rs) 到达屏障才接入断流源并核对同代五秒硬故障|—|
+|X121|#128 F-01 / CI / P2|只改 planner.rs 等子模块、跨包引用或内置资源，PR 计划漏掉消费者、宿主或场景。选测只识别固定入口且未取依赖闭包|测 ≤6a60d05f|离线关闭。[选测门禁](../scripts/test-affected.Tests.ps1) 对账 Cargo 依赖、宿主引用和实际计划|—|
 |G1|复审 F3 / 27 / P2|连续切换 OCR、搜图和 OCR 时，空闲页的结束回执晚于新页建会话，第三个会话淘汰仍有在途命令的最旧会话|复审 `review-fix.md`|离线关闭。空闲旧会话的 `endFrameEdit` 回执串入同窗建会话链，在途旧会话继续独立保留。[G1：空闲旧会话结束回执先于新会话，在途旧会话不阻塞首帧](../frontend/src/pages/frame-lease.test.ts)与 `third_same_window_session_evicts_the_oldest_session` 覆盖|—|
 |G2|复审 F4 / 27 / P2|`beginFrameEdit` 建立失败和 `endFrameEdit` 结束失败共用异常处理，非白名单 begin 错误误报结束失败|复审 `review-fix.md`|离线关闭。未建立会话时不发送结束请求也不提示，结束请求自身失败仍提示。[F4：beginFrameEdit 成功但 endFrameEdit 失败时提示结束失败](../frontend/src/desktop/live-preview.test.ts)覆盖错误源|—|
 |G3|复审 F1 / 15 / P2|快照释放回归只发布一帧，最新帧路径可掩盖定格槽已被错误释放|复审 `review-fix.md`|离线关闭。静帧 42 推进到 43 后检查定格协议和最终释放。[late_snapshot_release_cannot_release_replaced_snapshot](../crates/bdsp_core_gateway/src/devices/retention_tests.rs)与 `pinned_snapshot_remains_available_after_latest_advances` 覆盖|—|

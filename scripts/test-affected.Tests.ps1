@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param()
 
 $ErrorActionPreference = 'Stop'
@@ -162,6 +162,10 @@ foreach ($path in 'lib','project','flow') { Assert-Contract "crates/frlg_automat
 $prod = 'crates\frlg_rng\src\planner.rs'
 $test = 'crates/frlg_rng/tests/a.rs'
 foreach ($paths in @(@($test,$prod,$prod), @($prod,$test))) { Assert-Contract $paths @('bdsp_core_gateway','frlg_rng','frlg_automation') @('frlg_notifications') }
+# 显式指定契约时，即使没有改动文件也要展开全链。
+$publicPlan = & $selector -DryRun -ChangedFiles @() -PublicContract 'ecs_assets' 6>&1 | Out-String
+$assetPlan = & $selector -DryRun -ChangedFiles 'crates/ecs_assets/src/lib.rs' 6>&1 | Out-String
+if ($publicPlan -cne $assetPlan) { throw 'PublicContract differs from the production closure.' }
 $gatewayTests = $scenarioCases['crates/bdsp_core_gateway/src/lib.rs']
 Assert-Contract 'crates/bdsp_core_gateway/src/gateway.rs' @('bdsp_core_gateway') $gatewayTests
 Assert-Contract @($prod,'crates/bdsp_core_gateway/Cargo.toml') @('bdsp_core_gateway','frlg_rng','frlg_automation') $gatewayTests

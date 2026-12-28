@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [AllowEmptyCollection()]
     [string[]]$ChangedFiles,
