@@ -3,7 +3,7 @@ use crate::{
     grass::Timing,
     initialization::Screen,
     map_reference::{LearnOutcome, LumaGrid},
-    sound::WindowEvaluation,
+    sound::{SoundOutcome, WindowEvaluation},
 };
 use serde_json::Value;
 use std::{fmt, time::Duration};
@@ -88,6 +88,17 @@ pub enum Listening {
     Done(WindowEvaluation),
 }
 
+impl Listening {
+    /// 是否已经不可能得出“没听到”，也没有听到。
+    pub fn lost(&self) -> bool {
+        match self {
+            Self::Lost => true,
+            Self::Done(result) => matches!(result.outcome, SoundOutcome::Inconclusive { .. }),
+            Self::Pending | Self::Shiny => false,
+        }
+    }
+}
+
 /// 流程记录的事件。写到哪里、保留多久由设备一侧决定。
 #[derive(Clone, Copy, Debug)]
 pub enum Event<'a> {
@@ -167,6 +178,14 @@ pub trait Port {
     /// 查看监听的进展，不等待。过了 `until` 之后一定会得到 [`Listening::Done`]，
     /// 设备断开或迟迟不给数据时也以“没听清”结束。报告过 [`Listening::Lost`] 的一段不会再得出“没听到”。
     fn heard(&mut self) -> Listening;
+    /// SPEC-FRLG：到原定的出场时刻问一次，这一段是否已经不可能得出“没听到”。只看那一刻已有的录音，不等待。
+    /// 返回 `true` 之后这一段同样不会再得出“没听到”。
+    ///
+    /// 到这一刻一直静音也算，而 [`heard`](Self::heard) 途中不能这样报告，因为之后可能还有声音。
+    /// 缺省只看 `heard`，供不知道音量的实现使用。
+    fn sound_lost(&mut self) -> bool {
+        self.heard().lost()
+    }
 
     /// 从地图或已发 HOME 的游戏关闭并重开，停在刚确认用户的时刻。
     /// `from_map` 有值表示仍停在地图上，尚未按 HOME。
