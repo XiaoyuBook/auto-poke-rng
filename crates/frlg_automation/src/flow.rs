@@ -18,9 +18,14 @@ use std::time::Duration;
 mod port;
 mod routes;
 mod steps;
-pub use port::{Battle, Event, Frame, Header, Key, Listening, Port, Startup};
+mod unread;
+pub use port::{
+    Battle, Event, Flaw, Frame, Header, Key, Listening, Place, Port, Startup, StatItems, Unread,
+};
 pub use routes::{Encounter, Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
 use steps::{Fight, Page, Standing};
+use unread::Notes;
+pub use unread::outside;
 
 /// 该路线在自己的主机上直接按标签识别的全部提示图：各路线共用的，加上它另列的。
 /// R.5：设备在第一次按键之前据此载入，缺一张就不能启动，图库里没有的也要列出。
@@ -197,6 +202,8 @@ pub struct Flow<'a> {
     undecided: usize,
     /// 正在连计的几轮无解之间，有没有夹着御三家分不清的轮次。只影响措辞，不影响计数。
     interleaved: bool,
+    /// 最近一次能力没读出来时的记录，说明原因时取走。
+    unread: Option<Notes>,
     /// 下一场战斗的声音从哪一刻听起，不听声音的战斗为 `None`。
     listen_from: Option<Duration>,
     /// 最近一场战斗声音判闪的结果。没有听时为 `None`。
@@ -228,6 +235,7 @@ impl<'a> Flow<'a> {
             menu_spent: Duration::ZERO,
             locator: Locator::default(),
             undecided: 0,
+            unread: None,
             interleaved: false,
             listen_from: None,
             sound: None,
@@ -632,6 +640,10 @@ impl Flow<'_> {
         }
         if let Some(lack) = lack.filter(|one| *one != Lack::NoMatch) {
             result["inconclusive"] = lack.name().into();
+        }
+        // `next` 为空时不会重开，这一轮之后没有按键。
+        if let Some(reason) = self.explain_unread(next.is_none())? {
+            result["unreadReason"] = reason.into();
         }
         let stage = if is_verification {
             "自动复测".to_owned()
