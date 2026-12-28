@@ -8,13 +8,20 @@ use super::{
     FIRE_RED, Kind, NO_SAFARI_MENU, NO_TITLE_SAFARI, Need, PartySlot, Route, Target, Tv,
     on_leaf_green, roaming::run_ms,
 };
-use crate::flow::{Event, Flow, Key, steps::ms};
+use crate::flow::{Event, Flow, Frame, Key, steps::ms};
 use frlg_rng::pokemon::EncounterType;
+use std::time::Duration;
+
+/// 走路时发现战斗用。
+pub(super) const LABELS: &[&str] = &["野生出现"];
 
 /// 走完一段后的等待。
 const LEG_MS: u64 = 350;
 /// 按下 B 之后、松开 B 之后和上岸之后的等待。
 const PACE_MS: u64 = 500;
+
+/// 按 A 之前，确认没有战斗的那一帧最多早于此刻多少毫秒。
+const FRESH_MS: u64 = 60;
 
 /// 一段路：方向和格数。
 type Leg = (Key, u64);
@@ -286,8 +293,8 @@ impl Flow<'_> {
 
     // SPEC-FRLG：走路途中也可能跳出野生宝可梦，它还没有判闪，后面的按键会对它投球或把它放走。
     // 固定等待期间一直看画面，看到战斗的文字或菜单就停机保留现场。只凭一帧就停，宁可误停。
-    // 剩下的时间不够再认一帧时不再看，识图不能拖长等待。
-    fn wait_on_map(&mut self, wait_ms: u64) -> Result<(), String> {
+    // 剩下的时间不够再认一帧时不再看，识图不能拖长等待。返回最后看过的那一帧的采集时刻。
+    fn wait_on_map(&mut self, wait_ms: u64) -> Result<Duration, String> {
         let due = self.port.now() + ms(wait_ms);
         let mut frame = self.port.floor()?;
         let mut cost = ms(0);
@@ -300,20 +307,46 @@ impl Flow<'_> {
                 break;
             };
             frame = next;
-            let battle = self.port.score("时差检测")? > 95 || self.port.score("抓捕就绪")? > 95;
-            self.port.log(Event::Seen {
-                stage: "",
-                frame,
-                matched: battle,
-            });
-            if battle {
-                return Err("走路途中遇到了野生宝可梦，还没有判闪，已保留当前画面".into());
-            }
+            self.no_battle(frame)?;
             cost = cost.max(self.port.now().saturating_sub(began));
         }
         self.port.wait_until(due)?;
         self.owed += self.port.now().saturating_sub(due);
+        Ok(ms(frame.captured_ms))
+    }
+
+    // 刚取到的这一帧上不能有战斗的文字或菜单。
+    fn no_battle(&mut self, frame: Frame) -> Result<(), String> {
+        let mut battle = false;
+        for label in ["野生出现", "时差检测", "抓捕就绪"] {
+            battle |= self.port.score(label)? > 95;
+        }
+        self.port.log(Event::Seen {
+            stage: "",
+            frame,
+            matched: battle,
+        });
+        if battle {
+            return Err("走路途中遇到了野生宝可梦，还没有判闪，已保留当前画面".into());
+        }
         Ok(())
+    }
+
+    // SPEC-FRLG：上水时连按的 A 先关掉遇敌的文字，再按就会投出球。上一次按键至少 500 ms 之后，
+    // 菜单若要出现已经出现，所以每次按 A 之前都要有一张新画面证明没有战斗，文字认不出时也能拦住。
+    // `looked` 是固定等待里最后看过的时刻，识图快时已经够新，不多花时间；不够新就再取一帧，耗时留到后面扣回。
+    fn surf_key(&mut self, looked: Duration) -> Result<(), String> {
+        let began = self.port.now();
+        if looked + ms(FRESH_MS) < began {
+            let after = self.port.floor()?;
+            let frame = self
+                .port
+                .next_frame(after, began + ms(5000))?
+                .ok_or("上水前没有取到新画面")?;
+            self.no_battle(frame)?;
+            self.owed += self.port.now().saturating_sub(began);
+        }
+        self.tap(Key::A, 0)
     }
 
     // 依次走完各段。只能在 released 里用，同时按着的 B 不受影响。
@@ -344,7 +377,9 @@ impl Flow<'_> {
         // 入园后面朝上。
         let mut facing = Key::Up;
         let began = self.port.now();
-        let mut ended = began;
+        let owed = self.owed;
+        let mut walked = ms(0);
+        let mut looked = ms(0);
         for step in self.job.plan.route().walk() {
             match step {
                 Run(legs) => {
@@ -353,24 +388,25 @@ impl Flow<'_> {
                         flow.wait(PACE_MS)?;
                         flow.walk_legs(&mut facing, legs)
                     })?;
-                    ended = self.port.now();
-                    self.wait_on_map(PACE_MS)?;
+                    // 识图多花的时间之后会扣回，不算在走路用时里。
+                    walked = self.port.now().saturating_sub(began + self.owed - owed);
+                    looked = self.wait_on_map(PACE_MS)?;
                 }
                 Surf => {
                     for _ in 0..5 {
-                        self.tap(Key::A, 0)?;
-                        self.wait_on_map(500)?;
+                        self.surf_key(looked)?;
+                        looked = self.wait_on_map(500)?;
                     }
-                    self.wait_on_map(2000)?;
+                    looked = self.wait_on_map(2000)?;
                 }
                 Swim(legs) => {
                     self.released(|flow| flow.walk_legs(&mut facing, legs))?;
-                    self.wait_on_map(PACE_MS)?;
+                    looked = self.wait_on_map(PACE_MS)?;
                 }
-                Pause(wait) => self.wait_on_map(*wait)?,
+                Pause(wait) => looked = self.wait_on_map(*wait)?,
             }
         }
-        self.walk_ms = ended.saturating_sub(began).as_millis() as i32;
+        self.walk_ms = walked.as_millis() as i32;
         self.learn_spot()
     }
 

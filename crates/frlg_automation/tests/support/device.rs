@@ -35,6 +35,10 @@ pub struct Virtual {
     pub relabel: Option<(&'static str, &'static str)>,
     /// 战斗里的名称和精灵图一直认不出。
     pub unread: bool,
+    /// 正式轮在狩猎地带走路时识图卡顿，每帧要这么久。0 表示不卡。
+    pub slow_walk: u64,
+    /// 一直认不出的标签。
+    pub mute: &'static [&'static str],
     /// HOME 页显示的是错误退出标志。
     pub wrong_exit: bool,
     /// 反查开始后第几次核对时按下停止，从 0 起。
@@ -75,6 +79,8 @@ impl Virtual {
             on_recheck: None,
             relabel: None,
             unread: false,
+            slow_walk: 0,
+            mute: &[],
             wrong_exit: false,
             stop_in_search: None,
             fail_write: None,
@@ -127,7 +133,13 @@ impl Virtual {
     // 取出一帧占用识别时间，识图结论来自取出那一刻的最新帧。
     fn read(&mut self) -> Frame {
         let (seq, captured_ms) = self.world.latest();
-        self.world.spend(self.world.read_ms);
+        let slow = self.slow_walk > 0 && self.world.game.walks_again(self.world.now);
+        let cost = if slow {
+            self.slow_walk
+        } else {
+            self.world.read_ms
+        };
+        self.world.spend(cost);
         Frame { seq, captured_ms }
     }
 
@@ -269,6 +281,9 @@ impl Port for Virtual {
                 || ROUTES.iter().any(|route| route.labels().contains(&label)),
             "{label} 未列入 LABELS"
         );
+        if self.mute.contains(&label) {
+            return Ok(0);
+        }
         self.scores.set(self.scores.get() + 1);
         if self.fail_score == Some(self.scores.get() - 1) {
             return Err("识图失败：画面无法解码".into());

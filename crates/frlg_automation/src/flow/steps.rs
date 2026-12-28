@@ -514,6 +514,10 @@ impl Flow<'_> {
             target = target.saturating_sub(self.owed);
             // AUT.1：已经来不及就不触发，否则会把识图的耗时当成落点偏差记进校正历史。
             if target < self.port.now() {
+                // SPEC-FRLG：草丛走完路后认到过主菜单，钓鱼没有，可能正在和没判过闪的宝可梦战斗。
+                if route.kind.casts() {
+                    self.confirm_no_battle()?;
+                }
                 return Ok(Some("识图太慢，错过了目标时刻"));
             }
         }

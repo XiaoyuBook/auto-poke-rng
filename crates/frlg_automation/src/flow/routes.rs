@@ -401,11 +401,8 @@ impl Route {
         match self.kind {
             Kind::Roaming => roaming::LABELS,
             Kind::Egg => togepi::LABELS,
-            Kind::Battle
-            | Kind::Fishing
-            | Kind::Stationary(_)
-            | Kind::Safari { .. }
-            | Kind::Gift { .. } => &[],
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Gift { .. } => &[],
+            Kind::Safari { .. } => safari::LABELS,
         }
     }
 }

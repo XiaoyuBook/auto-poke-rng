@@ -13,6 +13,8 @@ pub struct Safari {
     pub fates: Vec<(usize, Scene)>,
     /// 第几次入园（从 0 起，含测量轮）走满多少格时跳出野生宝可梦。
     pub ambush: Option<(usize, i32)>,
+    /// 出场后抓捕菜单一直不出现。
+    pub no_menu: bool,
 }
 
 /// 本次读档后的进度。
@@ -44,6 +46,11 @@ impl Game {
     /// 全部遭遇里实际做过的动作：L 投球，T 诱饵，R 石头，X 逃跑。每次遭遇以 `/` 开头。
     pub fn safari_acts(&self) -> &str {
         &self.log
+    }
+
+    /// 测量轮之后，正在园里走路。
+    pub fn walks_again(&self, at: u64) -> bool {
+        self.trips > 1 && self.outing.inside && matches!(self.scene(at), Scene::Map | Scene::Black)
     }
 
     pub(super) fn bag_tv(&self) -> bool {
@@ -175,6 +182,7 @@ impl Game {
             }
             // 站错地方时没有鱼可钓。
             (Scene::Map, "Y") if self.outing.at != safari.goal => true,
+            // 文字关掉后只停留 30 ms，慢的识图不能靠它的残留发现战斗。
             (Scene::Battle { .. }, "A" | "B") => {
                 self.outing.cursor = (0, 0);
                 self.outing.acts = 0;
@@ -186,8 +194,13 @@ impl Game {
                     _ => Scene::ReadyWithoutHp,
                 };
                 // 途中遇到时菜单出得快，后面盲按的 A 会真的投出球。
-                let ready = if self.outing.ambushed { 300 } else { 2800 };
-                self.turn(now, &[(100, Scene::Black), (ready, next)]);
+                let (gone, ready) = if self.outing.ambushed {
+                    (30, 300)
+                } else {
+                    (100, 2800)
+                };
+                let next = if safari.no_menu { Scene::Black } else { next };
+                self.turn(now, &[(gone, Scene::Black), (ready, next)]);
                 true
             }
             (Scene::ReadyWithoutHp, _) => {

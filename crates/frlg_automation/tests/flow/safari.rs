@@ -82,7 +82,7 @@ fn outing(name: &str, route: &Route) -> Case {
         goal,
         shore: surfs.then_some((pond, "UP")),
         fates: vec![(0, Scene::Caught)],
-        ambush: None,
+        ..Safari::default()
     });
     case.setup.spot = 7;
     case.setup.pocket = (0, 0);
@@ -849,6 +849,99 @@ fn a_void_cast_is_confirmed_before_restarting() {
     let error = result.unwrap_err();
     assert!(error.contains("没有确认仍在地图上"), "{error}");
     assert_eq!(homes(&device.world), 0);
+}
+
+// SPEC-FRLG：上水要连按 5 次 A，A 会关掉遇敌的文字，再按就投出球。识图多慢、文字认不认得出、什么时候出现，
+// 都不能对途中遇到的闪光投球，也不能按 HOME。
+#[test]
+fn surfing_never_throws_at_an_ambush_however_slow_the_recognition_is() {
+    let words: &[&str] = &["野生出现", "时差检测"];
+    for area in [AREAS[2], AREAS[3]] {
+        let route = find("fr_nx2", "Grass", area);
+        for read in [3, 100, 150, 170, 200, 250, 300, 450] {
+            for mute in [&[], words] {
+                for step in [9, 13, 15, 16, 17] {
+                    for late_ms in (0..3000).step_by(230) {
+                        let mut case = outing("continuous", route);
+                        case.setup.buffer_ms = 5000;
+                        let job = with_wilds(&mut case, route, &[60]);
+                        case.setup.encounters[0].ending = Ending::SpriteShiny;
+                        case.setup.late_ms = late_ms;
+                        case.setup.safari.as_mut().unwrap().ambush = Some((0, step));
+                        fates(&mut case, &[(0, Scene::Fled)]);
+                        let (result, device) = play(case, &job, |device| {
+                            device.world.read_ms = read;
+                            device.mute = mute;
+                        });
+                        let context = format!("{area} {read} {mute:?} {step} {late_ms}");
+                        assert!(result.is_err(), "{context}");
+                        assert_ne!(result, Err(STOPPED.into()), "{context}");
+                        let acts = device.world.game.safari_acts();
+                        assert!(!acts.contains(['L', 'T', 'R', 'X']), "{context} {acts}");
+                        assert_eq!(homes(&device.world), 0, "{context}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+// SPEC-FRLG / AUT.1：识图太慢、来不及触发的一轮也要作废重开。钓鱼不用电视时路上没有认过主菜单，
+// 可能正在和没判过闪的宝可梦战斗，先确认没有才能按 HOME。
+#[test]
+fn a_missed_cast_is_confirmed_before_restarting() {
+    let route = find("fr_nx2", "SuperRod", AREAS[0]);
+    let run = |advances: u64, read: u64, ambush| {
+        let mut case = outing("continuous", route);
+        case.advances = advances;
+        let job = with_wilds(&mut case, route, &[-60, -24]);
+        case.setup.encounters[0].ending = Ending::SpriteShiny;
+        case.setup.safari.as_mut().unwrap().ambush = ambush;
+        fates(&mut case, &[(0, Scene::Fled)]);
+        play(case, &job, |device| {
+            device.slow_walk = read;
+            // 一直来不及时会不断重来，停在几轮之后。
+            device.world.stop_at = Some(1_500_000);
+        })
+    };
+    let mut missed = 0;
+    for advances in (4500..5000).step_by(20) {
+        for read in [600, 800, 1000] {
+            let (_, safe) = run(advances, read, None);
+            let late = |(_, text): &&(u64, String)| text.contains("轮作废，识图太慢");
+            // 没有遇敌时照常作废重来。
+            missed += safe.world.trace.iter().filter(late).count();
+            for step in [15, 16, 17] {
+                let (result, device) = run(advances, read, Some((1, step)));
+                let rows = edges(&device.world);
+                // 目标太近时在测量轮之后就因预算不足停下，走不到这里。
+                if entries(&rows).len() < 2 {
+                    continue;
+                }
+                let context = format!("{advances} {read} {step}：{result:?}");
+                assert!(
+                    result.is_err() && result != Err(STOPPED.into()),
+                    "{context}"
+                );
+                assert_eq!(homes(&device.world), 0, "{context}");
+                assert_eq!(voids(&device.world), 0, "{context}");
+            }
+        }
+    }
+    assert!(missed > 10, "没有覆盖到来不及触发：{missed}");
+}
+
+// SPEC-FRLG：出闪动画会吞掉出场键，菜单因此一直不出现。等不到菜单只能停机，不能作废重开。
+#[test]
+fn a_menu_that_never_appears_stops_the_run() {
+    for route in samples() {
+        let (mut case, job) = one(route, "连续校准", (0, Scene::Fled));
+        case.setup.safari.as_mut().unwrap().no_menu = true;
+        let (result, device) = play(case, &job, |_| {});
+        assert_eq!(result, Err("等待抓捕菜单超时".into()));
+        assert_eq!(device.world.game.safari_acts(), "/");
+        assert_eq!((homes(&device.world), voids(&device.world)), (0, 0));
+    }
 }
 
 /// 出错或停止之后：没有再按键，全部松开。`edges` 已核对结束时没有按着的键。
