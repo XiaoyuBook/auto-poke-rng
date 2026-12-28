@@ -298,6 +298,10 @@ impl CoreGateway {
                     Ok(())
                 });
             if result.is_err() {
+                // SPEC-16：后台自动保存失败只记固定错误码，不把接收方、凭据或路径写入日志。
+                self.warn_notification(
+                    "qq_binding_save：QQ 接收方未能保存，请检查配置目录后重新绑定。",
+                );
                 snapshot.status = QqBindingStatus::Failed;
                 snapshot.error = Some(NotificationError::new(
                     "qq_binding_save",
