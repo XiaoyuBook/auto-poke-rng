@@ -223,6 +223,9 @@ fn every_kind_of_target_leaves_its_own_record() {
             (&json!("fr_nx2"), &json!(target.0), &json!(seed))
         );
         assert_eq!(body["targetAdvances"], advances);
+        // #104：标记只取自路线表，有实机记录的只有华蓝洞窟 1F 草丛，这时整个字段不出现。
+        let mark = (target != GRASS).then_some(&Value::Bool(true));
+        assert_eq!(body.get("unverified"), mark, "{target:?}");
         let location = (!target.1.is_empty()).then(|| json!(target.1));
         assert_eq!(body.get("location"), location.as_ref());
         assert_eq!(body["retries"], 0);

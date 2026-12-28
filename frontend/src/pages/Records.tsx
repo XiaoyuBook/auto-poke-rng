@@ -178,7 +178,7 @@ function RecordsView({ initialRun, initialRound, initialCandidate, initialSnapsh
         <div className="rec-list" data-testid="round-list" data-tour="records-rounds">
           {[...groupedRounds].map(([runId, rows]) => (
             <section key={runId}>
-              <h3 className="num" title={`运行 ${runId}`}>{titleOf(rows[0])}{rows[0].frlg && <span className="rec-game">{frlgVersion(rows[0].frlg.game)}</span>}<small>{fmtClock(rows[rows.length - 1].startedAt, false)} 起</small></h3>
+              <h3 className="num" title={`运行 ${runId}`}>{titleOf(rows[0])}{rows[0].frlg && <span className="rec-game">{frlgVersion(rows[0].frlg.game)}</span>}{rows[0].frlg?.unverified && <span className="rec-game">未经实机验证</span>}<small>{fmtClock(rows[rows.length - 1].startedAt, false)} 起</small></h3>
               <div className="rec-string">
                 {rows.map((r) => {
                   const outcome = outcomeOf(r), selected = current?.runId === r.runId && current.round === r.round, time = fmtClock(r.startedAt, false);
@@ -256,6 +256,7 @@ function FrlgSummary({ round, frlg }: { round: RoundSummary; frlg: FrlgRound }) 
   const facts: [string, ReactNode][] = [
     ['游戏', frlgGameLabel(frlg.game)],
     ['目标', place],
+    ...(frlg.unverified ? [['验证情况', '未经实机验证'] as [string, ReactNode]] : []),
     ['声音判闪', frlg.sound ? SOUND_TEXT[frlg.sound] : '无结论'],
     ['时差判闪', frlg.lag ? LAG_TEXT[frlg.lag] : '未进行'],
     ...(frlg.retries ? [['作废重开', `${fmtInt(frlg.retries)} 次${frlg.retryReason ? `，最近一次：${frlg.retryReason}` : ''}`] as [string, ReactNode]] : []),

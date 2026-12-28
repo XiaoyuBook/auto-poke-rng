@@ -20,20 +20,23 @@ const SPECIES: Record<number, [string, string, string[], boolean]> = {
   47: ['Parasect', '派拉斯特', ['Effect Spore'], true], 131: ['Lapras', '拉普拉斯', ['Water Absorb', 'Shell Armor'], true], 133: ['Eevee', '伊布', ['Run Away'], true],
   143: ['Snorlax', '卡比兽', ['Immunity', 'Thick Fat'], true], 144: ['Articuno', '急冻鸟', ['Pressure'], false], 145: ['Zapdos', '闪电鸟', ['Pressure'], false],
   146: ['Moltres', '火焰鸟', ['Pressure'], false], 150: ['Mewtwo', '超梦', ['Pressure'], false],
+  32: ['Nidoran♂', '尼多朗', ['Poison Point'], true], 249: ['Lugia', '洛奇亚', ['Pressure'], false], 250: ['Ho-Oh', '凤王', ['Pressure'], false], 386: ['Deoxys', '代欧奇希斯', ['Pressure'], false],
 };
 const ABILITY_ZH: Record<string, string> = {
   Overgrow: '茂盛', Blaze: '猛火', Torrent: '激流', 'Shield Dust': '鳞粉', 'Keen Eye': '锐利目光', 'Run Away': '逃跑', Guts: '毅力', Static: '静电',
-  'Inner Focus': '精神力', 'Effect Spore': '孢子', 'Water Absorb': '储水', 'Shell Armor': '硬壳盔甲', Immunity: '免疫', 'Thick Fat': '厚脂肪', Pressure: '压迫感',
+  'Inner Focus': '精神力', 'Effect Spore': '孢子', 'Water Absorb': '储水', 'Shell Armor': '硬壳盔甲', Immunity: '免疫', 'Thick Fat': '厚脂肪', Pressure: '压迫感', 'Poison Point': '毒刺',
 };
-const LOCATION_ZH: Record<string, string> = { 'Route 1': '1号道路', 'Viridian Forest': '常青森林', 'Cerulean Cave 1F': '华蓝洞窟 1F' };
+const LOCATION_ZH: Record<string, string> = { 'Route 1': '1号道路', 'Viridian Forest': '常青森林', 'Cerulean Cave 1F': '华蓝洞窟 1F', 'Safari Zone North': '狩猎地带北区（第2区）' };
 const WILD: FrlgOptions['wild']['fr'] = [
   { location: 'Route 1', category: 'Grass', species: [16, 19] },
   { location: 'Viridian Forest', category: 'Grass', species: [10, 13, 25] },
   { location: 'Cerulean Cave 1F', category: 'Grass', species: [42, 47] },
   { location: 'Cerulean Cave 1F', category: 'Surfing', species: [42] },
+  // 整个地点都不能运行的一处，用来看不可选的样子。
+  { location: 'Safari Zone North', category: 'Grass', species: [32] },
 ];
 const STATICS: Record<string, string[]> = {
-  Starter: ['Bulbasaur', 'Charmander', 'Squirtle'], Gift: ['Lapras', 'Eevee'], Stationary: ['Snorlax'], Legend: ['Mewtwo', 'Articuno', 'Zapdos', 'Moltres'],
+  Starter: ['Bulbasaur', 'Charmander', 'Squirtle'], Gift: ['Lapras', 'Eevee'], Stationary: ['Snorlax'], Legend: ['Mewtwo', 'Articuno', 'Zapdos', 'Moltres'], Event: ['Lugia', 'Ho-Oh', 'Deoxys'],
 };
 
 const nameToId = new Map(Object.entries(SPECIES).map(([id, [name]]) => [name, Number(id)]));
@@ -100,7 +103,10 @@ export function sampleFrlgPlan(request: FrlgPlanRequest, planId: number): FrlgPl
 export function sampleNeeds(request: FrlgPlanRequest): string[] {
   const tv = '需要看电视推帧时，道具页首行放神奇糖果，重要道具页首行放已登记的 TEACHY TV', candy = '道具页首行放神奇糖果，反查出多只时用来区分', slot = '队伍至少留一个空位';
   if (frlgGift(request)) return ['面向领取的人或物存档，具体站位待实机确认', slot, tv, candy];
-  if (request.category === 'Grass') return ['在华蓝洞窟 1F 的实测站位存档', slot, '队首带甜甜香气', '球袋首位放大师球', tv, candy];
+  if (request.location.startsWith('Safari Zone')) return ['面向狩猎地带入口服务台存档，具体站位待实机确认', '带够入园费', slot, request.category === 'Grass' ? '队首带甜甜香气' : '重要道具页第三行放要用的钓竿，并登记到 Y', candy];
+  if (request.category === 'Surfing') return ['先冲浪到水面上再存档', slot, '队首带甜甜香气', '球袋首位放大师球', tv, candy];
+  if (request.category.endsWith('Rod')) return ['重要道具页第三行放要用的钓竿，并登记到 Y', slot, '球袋首位放大师球', candy];
+  if (request.category === 'Grass') return [...(request.location === 'Cerulean Cave 1F' && request.game === 'fr_nx2' ? ['在华蓝洞窟 1F 的实测站位存档'] : []), slot, '队首带甜甜香气', '球袋首位放大师球', tv, candy];
   return ['紧挨目标、面朝它存档，按一次 A 就能开始对话或战斗，机关和前置剧情须已完成', slot, '球袋首位放大师球', tv, candy];
 }
 

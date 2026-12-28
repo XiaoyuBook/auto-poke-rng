@@ -9,7 +9,7 @@ import { frlgKindPatch, frlgLocationPatch, frlgTargetOptions } from '../pages/Fr
 import { sampleFrlgOptions } from '../sample/frlg';
 import { connectBackend, getState, refreshFrlgSaves, saveFrlgSound, setState } from '../store';
 import { FrlgSoundPanel, levelPercent } from './FrlgSoundPanel';
-import { enterPick } from './SpeciesPicker';
+import { enterPick, SpeciesPicker } from './SpeciesPicker';
 
 const initial = getState();
 beforeEach(() => { vi.useFakeTimers(); });
@@ -141,19 +141,19 @@ describe('声音来源（#36）', () => {
 describe('目标能不能选与准备事项（#36）', () => {
   const options = sampleFrlgOptions();
   const targets: FrlgTargets[] = [
-    { category: 'Legend', location: '', pokemon: ['Mewtwo'], needs: [], reason: '待实机确认存档画面', searchable: true },
+    { category: 'Legend', location: '', pokemon: ['Mewtwo'], needs: [], reason: '缺少代欧奇希斯防御形态的普通和闪光精灵图，须在叶绿的战斗画面截取', searchable: true },
     { category: 'Legend', location: '', pokemon: ['Articuno', 'Zapdos', 'Moltres'], needs: ['球袋首位放大师球'], reason: null, searchable: true },
-    { category: 'Grass', location: 'Route 1', pokemon: ['Pidgey', 'Rattata'], needs: [], reason: '待实机确认站位', searchable: true },
+    { category: 'Grass', location: 'Route 1', pokemon: ['Pidgey', 'Rattata'], needs: [], reason: '上水途中遇到野生宝可梦时，可能在判闪之前误投一球，须先实机量出抓捕菜单出现的时间', searchable: true },
     { category: 'Grass', location: 'Cerulean Cave 1F', pokemon: ['Golbat', 'Parasect'], needs: ['队首带甜甜香气'], reason: null, searchable: true },
-    { category: 'Surfing', location: 'Cerulean Cave 1F', pokemon: ['Golbat'], needs: [], reason: '待实机确认站位', searchable: true },
+    { category: 'Surfing', location: 'Cerulean Cave 1F', pokemon: ['Golbat'], needs: [], reason: '上水途中遇到野生宝可梦时，可能在判闪之前误投一球，须先实机量出抓捕菜单出现的时间', searchable: true },
   ];
 
   it('不能运行的不可选并写明后端给的原因，同名目标按遇敌方式分别判断；换方式和地点时落在能运行的目标上', () => {
     const why = Object.fromEntries(frlgTargetOptions(options, 'fr', true, 'Cerulean Cave 1F', targets).map((o) => [o.value, o.why]));
-    expect(why).toEqual({ 'Grass|Golbat': undefined, 'Grass|Parasect': undefined, 'Surfing|Golbat': '此地点待实机确认站位，暂不能自动运行。' });
+    expect(why).toEqual({ 'Grass|Golbat': undefined, 'Grass|Parasect': undefined, 'Surfing|Golbat': '此处须涉水而行，途中若遇野生宝可梦，可能在辨明是否异色之前误投一球。实测抓捕菜单的出现时间之前，暂不能自动运行。' });
     // 只要有一个能选，地点就能选；次序不影响。
     expect(locationWhy([...targets].reverse(), 'Cerulean Cave 1F')).toBe('');
-    expect(locationWhy(targets, 'Route 1')).toBe('此地点待实机确认站位，暂不能自动运行。');
+    expect(locationWhy(targets, 'Route 1')).toBe('此处须涉水而行，途中若遇野生宝可梦，可能在辨明是否异色之前误投一球。实测抓捕菜单的出现时间之前，暂不能自动运行。');
     expect([locationWhy(targets, 'Cerulean Cave 1F'), locationWhy(targets, 'Viridian Forest'), locationWhy([], 'Route 1')]).toEqual(['', '', '']);
     expect(frlgKindPatch(options, 'fr', 'static', targets).pokemon).toBe('Articuno');
     expect(frlgKindPatch(options, 'fr', 'wild', targets.slice(2))).toMatchObject({ location: 'Viridian Forest' });
@@ -161,12 +161,12 @@ describe('目标能不能选与准备事项（#36）', () => {
   });
 
   it('整个版本都不能运行时目标照常可选，未知图腾除外；有一个能运行就恢复锁定', () => {
-    const none = targets.map((g) => ({ ...g, needs: [], reason: g.reason ?? '缺少叶绿的 HOME 标题和标题画面图片' }));
+    const none = targets.map((g) => ({ ...g, needs: [], reason: g.reason ?? '日版目前只支持搜索方案，自动运行暂未接入' }));
     const unown = { category: 'Grass', location: 'Tanoby Ruins', pokemon: ['Unown'], needs: [], reason: '未知图腾需要按字母生成 PID，暂不支持搜索或运行', searchable: false };
     const mewtwo = { category: 'Legend', location: '', pokemon: 'Mewtwo' };
     expect([targetWhy(none, mewtwo), locationWhy(none, 'Route 1')]).toEqual(['', '']);
     expect(locationWhy([...none, unown], 'Tanoby Ruins')).toContain('未知图腾');
-    expect(targetWhy([...none, { ...unown, location: '', reason: null }], mewtwo)).toContain('读档画面尚待实机确认');
+    expect(targetWhy([...none, { ...unown, location: '', reason: null }], mewtwo)).toContain('防御形态的代欧奇希斯');
   });
 
   it('日版只能搜御三家：其余仍可选，写明原因，不说能搜索；未知图腾仍不可选', async () => {
@@ -185,6 +185,25 @@ describe('目标能不能选与准备事项（#36）', () => {
         expect(page.text()).toContain('日版仅支持御三家');
         expect(page.text()).not.toContain('仅能搜索方案');
       }
+      await page.close();
+    }
+  });
+
+  // #104：标记只取后端给的，能选也能运行。选目标时同一组写一次，只有一部分有标记时列出名字；选中后与准备事项一起显示。
+  it('未经实机验证的目标照常可选，选目标和准备事项里都标明', async () => {
+    const mixed = targets.map((g) => (g.pokemon.includes('Golbat') && g.category === 'Grass' ? { ...g, pokemon: ['Golbat'], unverified: true } : g));
+    mixed.push({ ...targets[3], pokemon: ['Parasect'] });
+    const shown = frlgTargetOptions(options, 'fr', true, 'Cerulean Cave 1F', mixed);
+    expect(Object.fromEntries(shown.map((o) => [o.value, [o.mark, !!o.why]]))).toEqual({
+      'Grass|Golbat': ['未经实机验证', false], 'Grass|Parasect': [undefined, false], 'Surfing|Golbat': [undefined, true],
+    });
+    const list = await open(createElement(SpeciesPicker<string>, { value: 'Grass|Parasect', options: shown, onChange: () => {}, label: '目标', testId: 'x' }), {});
+    expect(list.text().replace(/\s/g, '')).toContain(`${options.speciesZh.Golbat}：未经实机验证`);
+    expect(list.text().split('未经实机验证')).toHaveLength(2);
+    await list.close();
+    for (const [pokemon, marked] of [['Golbat', true], ['Parasect', false]] as const) {
+      const page = await open(createElement(FrlgReady, { targets: mixed, error: '', target: { category: 'Grass', location: 'Cerulean Cave 1F', pokemon } }), {});
+      expect([page.text().includes('未经实机验证'), page.text().includes('队首带甜甜香气')]).toEqual([marked, true]);
       await page.close();
     }
   });
@@ -219,7 +238,7 @@ describe('目标能不能选与准备事项（#36）', () => {
       return text;
     };
     expect(await show('Articuno')).toBe('球袋首位放大师球');
-    expect(await show('Mewtwo')).toContain('读档画面尚待实机确认');
+    expect(await show('Mewtwo')).toContain('防御形态的代欧奇希斯');
     expect(await show('Mewtwo', '连接已断开')).toBe('未能读取准备事项：连接已断开');
   });
 });

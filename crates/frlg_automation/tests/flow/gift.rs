@@ -1,5 +1,5 @@
 //! Issue #39：领取类定点。对话按键取自 0.0.3 对照数据，个体按方法 1 从启动表正推。
-use super::grass::{NO_PAGES, use_version};
+use super::grass::{GIFT_SAVE, use_version};
 use super::{Random, case, device, fixture, presses, results, unstable};
 use crate::device::{STOPPED, Virtual, run_job};
 use crate::game::{Case, Encounter, Ending, Game, Grown, Talk, UNREADABLE};
@@ -248,10 +248,10 @@ fn every_gift_target_has_a_route() {
         let plan = summary(&case("single"), game(index), category, species);
         let route = route(index);
         let found = Route::find(&plan, &RunOptions::default());
-        // 火红都能运行，叶绿都缺识别游戏用的图片。
-        let reason = (index >= 13).then_some("缺少叶绿的 HOME 标题和标题画面图片");
-        assert_eq!(found.err().as_deref(), reason, "{species}");
-        assert_eq!(route.blocked, reason, "{species}");
+        // 两个版本都能运行，都没有实机记录，标为未经实机验证。
+        assert!(found.is_ok(), "{species}");
+        assert_eq!(route.blocked, None, "{species}");
+        assert!(route.unverified, "{species}");
         assert!(matches!(
             route.target,
             Target::Static { species: id, level: at, .. } if (id, at) == (species, level)
@@ -287,7 +287,8 @@ fn every_gift_target_has_a_route() {
     }
 }
 
-// R.5：火红以外的版本、Switch 1（#46）、开启过神秘礼物、其他类别与方法都在第一次按键之前拒绝。
+// R.5：日版、没有这个目标的版本、开启过神秘礼物、其他类别与方法都在第一次按键之前拒绝。
+// #104：叶绿和 Switch 1 能运行，标为未经实机验证。
 #[test]
 fn unsupported_gifts_are_rejected_before_any_key() {
     let options = RunOptions::default();
@@ -302,12 +303,16 @@ fn unsupported_gifts_are_rejected_before_any_key() {
             if game != "fr_nx2" {
                 let mut plan = good.clone();
                 plan.game = game.into();
+                if game.starts_with("lg") {
+                    plan.seed = "12BB".into();
+                }
                 let reason = match (game, species) {
-                    ("lg_nx2", 123) => "叶绿没有这个目标",
-                    ("lg_nx2", _) => "缺少叶绿的 HOME 标题和标题画面图片",
-                    ("lg_nx", 123) => "叶绿没有这个目标",
-                    ("fr_nx" | "lg_nx", _) => NO_PAGES,
-                    _ => "原生校准使用英文火红",
+                    ("lg_nx2" | "lg_nx", 123) => "叶绿没有这个目标",
+                    ("lg_nx2" | "fr_nx" | "lg_nx", _) => {
+                        assert!(Plan::new(&plan, &options).unwrap().route().unverified);
+                        continue;
+                    }
+                    _ => "原生校准的路线表里没有这个目标",
                 };
                 refuse(&plan, &options, reason);
             }
@@ -316,7 +321,7 @@ fn unsupported_gifts_are_rejected_before_any_key() {
             mystery_gift_enabled: true,
             ..options.clone()
         };
-        refuse(&good, &gift, "原生校准使用英文火红");
+        refuse(&good, &gift, GIFT_SAVE);
         for method in ["Static 2", "Static 4"] {
             let mut plan = good.clone();
             plan.method = method.into();
@@ -324,12 +329,15 @@ fn unsupported_gifts_are_rejected_before_any_key() {
         }
         let mut plan = good.clone();
         plan.category = "Starter".into();
-        refuse(&plan, &options, "原生校准使用英文火红");
+        refuse(&plan, &options, "原生校准的路线表里没有这个目标");
     }
-    // 叶绿的凯罗斯、孵化的波克比都不在火红的 13 个目标里。
-    for (species, category) in [(127, "GameCorner"), (175, "Gift"), (1, "Starter")] {
+    // 叶绿的凯罗斯、孵化的波克比和御三家都不在火红的 13 个目标里：前者只有叶绿有，后两种是另外的走法。
+    let plan = summary(&case("single"), "fr_nx2", "GameCorner", 127);
+    assert!(Route::find(&plan, &options).is_err());
+    for (species, category) in [(175, "Gift"), (1, "Starter")] {
         let plan = summary(&case("single"), "fr_nx2", category, species);
-        assert!(Route::find(&plan, &options).is_err(), "{species}");
+        let route = Route::find(&plan, &options).unwrap();
+        assert!(!matches!(route.kind, Kind::Gift { .. }) && route.unverified);
     }
 }
 

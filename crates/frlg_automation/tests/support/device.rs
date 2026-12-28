@@ -8,12 +8,10 @@ use frlg_automation::{
         Startup,
     },
     grass::Plan,
-    initialization::{self, Device, Observation, Screen, vision},
+    initialization::{self, Device, Look, Observation, Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
     project::PlanSummary,
-    sound::{
-        MIN_MATCH_POINTS, MatchScore, SoundOutcome, TARGET_SAMPLE_RATE, WindowEvaluation,
-    },
+    sound::{MIN_MATCH_POINTS, MatchScore, SoundOutcome, TARGET_SAMPLE_RATE, WindowEvaluation},
 };
 use frlg_rng::{data, stats::stat_value};
 use serde_json::Value;
@@ -37,6 +35,12 @@ pub struct Virtual {
     /// 方案的版本，取种族值用。
     pub game: &'static str,
     pub mode: Mode,
+    /// 能认的画面，由方案的路线决定。
+    pub look: Look,
+    /// 正在做首轮检查，读档和设置页也要认。
+    pub inspecting: bool,
+    /// 图库里没有的标签。缺省都有，用来核对补齐之后的走法。
+    pub lacks: Option<&'static str>,
     /// 之后的归中是否全部失败。
     pub stuck: bool,
     /// 从该毫秒起归中失败。
@@ -53,6 +57,8 @@ pub struct Virtual {
     pub header_from: Option<(Moment, Header)>,
     /// 流程每次按 HOME 的时刻和当时的画面。
     pub homes: Vec<(u64, Scene)>,
+    /// 从这一刻起画面一直是这一种，按键不起作用。
+    pub show_at: Option<(u64, Scene)>,
     /// 重新取当前帧时已经换成的画面。
     pub on_recheck: Option<Scene>,
     /// 识图时把前一个标签的分数算给后一个，用来模拟同一位置出现另一种标志。
@@ -106,6 +112,9 @@ impl Virtual {
             world,
             game: "fr_nx2",
             mode,
+            look: Look::default(),
+            inspecting: false,
+            lacks: None,
             stuck: false,
             stuck_from: None,
             copyright: VecDeque::new(),
@@ -114,6 +123,7 @@ impl Virtual {
             mark_from: None,
             header_from: None,
             homes: Vec::new(),
+            show_at: None,
             on_recheck: None,
             relabel: None,
             unread: false,
@@ -147,6 +157,11 @@ impl Virtual {
     }
 
     fn shown(&self) -> Scene {
+        if let Some((at, scene)) = self.show_at
+            && self.basis.captured_ms >= at
+        {
+            return scene;
+        }
         self.world.game.scene(self.basis.captured_ms)
     }
 
@@ -162,16 +177,41 @@ impl Virtual {
 
     fn page(&self, home_only: bool) -> Screen {
         match self.shown() {
+            // #104：弹窗没有样本时，认出来的是还露在后面的 HOME。
+            Scene::Close if !self.look.knows_dialogs() => Screen::Playing,
+            Scene::User if !self.look.knows_dialogs() => Screen::Closed,
             Scene::Home | Scene::HomeBuffer => Screen::Playing,
             Scene::Close => Screen::Close,
             Scene::Closed => Screen::Closed,
             Scene::User => Screen::User,
             Scene::Black => Screen::Unknown,
             _ if home_only => Screen::InGame,
+            // #104：与真实识别一致，领取御三家前后的菜单分开返回。
+            Scene::Menu(row) if self.world.game.has_starter() => Screen::Claimed(row),
             Scene::Menu(row) => Screen::Menu(row),
             Scene::Tv => Screen::TeachyTv,
+            Scene::Stars if self.inspecting => Screen::Intro,
+            Scene::Title if self.inspecting && self.look.knows_title() => Screen::Title,
+            Scene::Continue if self.inspecting => Screen::Continue,
+            Scene::Recap if self.inspecting => Screen::Recap,
+            Scene::Options if self.inspecting => Screen::Options(0, [0; 4]),
+            Scene::Pocket(0, _) if self.inspecting => Screen::Items,
+            Scene::Pocket(..) if self.inspecting => Screen::Keys,
             _ => Screen::Unknown,
         }
+    }
+
+    // 是不是游戏画幅。黑屏两边都不算，与网关按亮度判断相同。
+    fn in_game(&self) -> bool {
+        !matches!(
+            self.shown(),
+            Scene::Home
+                | Scene::HomeBuffer
+                | Scene::Close
+                | Scene::Closed
+                | Scene::User
+                | Scene::Black
+        )
     }
 
     // 取出一帧占用识别时间，识图结论来自取出那一刻的最新帧。
@@ -346,6 +386,7 @@ impl Port for Virtual {
                     .any(|route| route.game == self.game && route.labels().contains(&label)),
             "{label} 未列入 {console:?} 的清单"
         );
+        assert!(self.knows(label), "图库里没有 {label}，流程不应使用");
         if self.mute.contains(&label) {
             return Ok(0);
         }
@@ -370,6 +411,10 @@ impl Port for Virtual {
             _ => label,
         };
         Ok(self.world.game.score(self.shown(), label))
+    }
+
+    fn knows(&self, label: &str) -> bool {
+        self.lacks != Some(label)
     }
 
     fn battle(&self) -> Result<Option<Battle>, String> {
@@ -421,6 +466,8 @@ impl Port for Virtual {
     // 与网关的开场观察相同：40 ms 采样一次，版权页稳定 100 ms 后等暗转，期间最多顺延 2700 ms。
     fn startup(&mut self, signal: Startup, within: Duration) -> Result<bool, String> {
         let mut deadline = self.world.now + millis(within);
+        // #104：没有标题样本就一直等不到标题，测量轮等满启动时刻。
+        let known = signal != Startup::Title || self.look.knows_title();
         if signal == Startup::Copyright
             && let Some(seen) = self.copyright.pop_front()
         {
@@ -453,7 +500,7 @@ impl Port for Virtual {
                 Startup::Copyright => Scene::Copyright,
                 Startup::Title => Scene::Title,
             };
-            if self.shown() != expected {
+            if self.shown() != expected || !known {
                 since = None;
                 continue;
             }
@@ -600,6 +647,10 @@ impl Port for Virtual {
 }
 
 impl Device for Virtual {
+    fn look(&self) -> Look {
+        self.look
+    }
+
     fn now_ms(&self) -> u64 {
         self.world.now
     }
@@ -646,7 +697,7 @@ impl Device for Virtual {
         self.known = Some(map);
     }
 
-    fn agrees(&mut self, _: Screen, deadline: u64) -> Result<bool, String> {
+    fn agrees(&mut self, source: Screen, deadline: u64) -> Result<bool, String> {
         // 每次重开都从没有依据帧开始，先取一帧作依据再复核。
         if self.basis.seq == 0 {
             return Ok(false);
@@ -657,7 +708,11 @@ impl Device for Virtual {
         self.remaining(deadline)?;
         self.guard()?;
         self.basis = current;
-        let same = self.shown() == before;
+        let same = match source {
+            Screen::UnseenPage => !self.in_game(),
+            Screen::InGame | Screen::Field | Screen::UnseenTitle => self.in_game(),
+            _ => self.shown() == before,
+        };
         self.basis = basis;
         Ok(same)
     }
@@ -676,6 +731,10 @@ impl Device for Virtual {
             A => "A",
             B => "B",
             X => "X",
+            Up if self.inspecting => "UP",
+            Down if self.inspecting => "DOWN",
+            Left if self.inspecting => "LEFT",
+            Right if self.inspecting => "RIGHT",
             other => panic!("重开游戏不应按 {other:?}"),
         });
         self.guard()?;
@@ -734,8 +793,26 @@ pub fn run_job(
 ) -> (Result<(), String>, Virtual) {
     let mut device = Virtual::new(World::new(case.setup, 5000), job.mode);
     device.game = job.plan.route().game;
+    device.look = job.plan.route().look();
     edit(&mut device);
     let map = device.map;
     let result = Flow::new(&mut device, job, map).run();
+    (result, device)
+}
+
+/// 从正在游戏的画面起，先做首轮检查再跑完整个流程，与正式启动相同。
+pub fn run_from_home(
+    case: Case,
+    job: &Job,
+    edit: impl FnOnce(&mut Virtual),
+) -> (Result<(), String>, Virtual) {
+    let mut device = Virtual::new(World::new(case.setup, 5000), job.mode);
+    device.game = job.plan.route().game;
+    device.look = job.plan.route().look();
+    device.inspecting = true;
+    edit(&mut device);
+    let map = initialization::initialize(&mut device, job.plan.shortcut(), job.plan.mode);
+    device.inspecting = false;
+    let result = map.and_then(|map| Flow::new(&mut device, job, map).run());
     (result, device)
 }

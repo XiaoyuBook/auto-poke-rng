@@ -29,7 +29,7 @@ try {
       { ...round('test-run', 3, 0), snapshotId, candidateCount: 101 }];
     // Issue #108：火叶一轮与珍钻记录同列，没有候选快照。
     const fire = { ...round('fire-run', 1, -5), kind: 'frlg', outcome: 'notShiny', endedAt: ts, seed0: undefined, seed1: undefined, candidateCount: 1,
-      frozen: { species: 32, delay: 0 }, frlg: { game: 'lg_nx2', category: 'Grass', location: 'Safari Zone Center', targetSeed: 'B744', targetAdvances: 11985,
+      frozen: { species: 32, delay: 0 }, frlg: { game: 'lg_nx2', unverified: true, category: 'Grass', location: 'Safari Zone Center', targetSeed: 'B744', targetAdvances: 11985,
         retries: 3, retryReason: '第 1 轮作废，对方逃跑', detail: '普通个体，已重开下一轮', seed: 'B745', advances: 11990, sound: 'notHeard', lag: 'unused',
         resultFile: 'native-runs/1766898765432/rounds/6/result.json' } };
     const row = (adv, extra = {}) => ({ id: `1:${adv}`, adv, pid: (adv + 0x10000).toString(16).padStart(8, '0').toUpperCase(), ec: '683312A1',
@@ -197,7 +197,7 @@ try {
   assert.match(await rounds.getByRole('button', { pressed: true }).getAttribute('aria-label'), /^第 2 轮/);
   await games.getByText('火叶', { exact: true }).click();
   assert.equal(await rounds.getByRole('button').count(), 1);
-  assert.match(await rounds.innerText(), /叶绿[\s\S]*重开 3 次/);
+  assert.match(await rounds.innerText(), /叶绿\s*未经实机验证[\s\S]*重开 3 次/);
   await rounds.getByRole('button').click();
   const fire = page.getByTestId('record-frlg');
   await fire.getByText('狩猎地带中央草丛').waitFor();

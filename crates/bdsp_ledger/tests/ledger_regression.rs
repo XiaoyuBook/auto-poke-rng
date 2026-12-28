@@ -1040,4 +1040,10 @@ fn a_record_without_the_frlg_field_still_reads_back_unchanged() {
     let summary: RoundSummary = serde_json::from_str(old).unwrap();
     assert_eq!((summary.kind, &summary.frlg), (TaskKind::Starter, &None));
     assert_eq!(serde_json::to_string(&summary).unwrap(), old);
+
+    // 火叶记录没有 `unverified` 时读作已验证，写回同样不多出这一项。
+    let old = r#"{"game":"fr_nx2","category":"Grass","targetSeed":"B744","targetAdvances":11985,"retries":0,"detail":"普通个体"}"#;
+    let round: FrlgRound = serde_json::from_str(old).unwrap();
+    assert!(!round.unverified);
+    assert_eq!(serde_json::to_string(&round).unwrap(), old);
 }

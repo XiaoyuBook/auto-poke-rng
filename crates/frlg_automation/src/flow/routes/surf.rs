@@ -3,11 +3,10 @@
 //! 按键、触发键和补偿与普通草丛完全相同，对照数据见 `tests/fixtures/flow/wild_surf.*`。
 //! 存档时要已经在水面上，流程不会自己上水。狩猎地带冲浪不做，不在这里。
 //!
-//! 站位和朝向在对照脚本里没有记录，只能实机确认。只写地点的行不能运行；确认后在地点后面补上站位说明：
+//! 站位和朝向在对照脚本里没有记录，只能实机确认。只写地点的行未经实机验证；确认后在地点后面补上站位说明：
 //! `surf!("Route 19", "19号水路 …")`，并把实机结果写进 `docs/HARDWARE_VALIDATION.md`。
 use super::{
-    FIRE_RED, Kind, Need, PartySlot, Route, Target, Tv, UNCONFIRMED, grass::sweet_scent,
-    wild_on_leaf_green,
+    FIRE_RED, Kind, Need, PartySlot, Route, Target, Tv, grass::sweet_scent, wild_on_leaf_green,
 };
 use crate::{
     flow::Key,
@@ -17,12 +16,12 @@ use frlg_rng::pokemon::EncounterType;
 
 macro_rules! surf {
     ($location:literal) => {
-        surf!(@row $location, Some(UNCONFIRMED),)
+        surf!(@row $location, true,)
     };
     ($location:literal, $standing:literal) => {
-        surf!(@row $location, None, Need::Standing($standing),)
+        surf!(@row $location, false, Need::Standing($standing),)
     };
-    (@row $location:literal, $blocked:expr, $($standing:expr,)?) => {
+    (@row $location:literal, $unverified:expr, $($standing:expr,)?) => {
         Route {
             game: FIRE_RED,
             target: Target::Wild {
@@ -47,7 +46,8 @@ macro_rules! surf {
                 Need::TeachyTvOnY,
                 Need::RareCandyFirst,
             ],
-            blocked: $blocked,
+            blocked: None,
+            unverified: $unverified,
         }
     };
 }

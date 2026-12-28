@@ -11,7 +11,6 @@ import type {
 import { BASE_STATS, isStarter, spName, speciesById } from '../data/game';
 import { SCRIPT_FILES, scriptText } from './scripts';
 import { sampleIvs, samplePool, sampleStatic, sampleTidRows, Xorshift128 } from './rng';
-import { frlgGift } from '../lib/frlg-gift';
 import { frlgSavesError, normalizeFrlgSaves } from '../lib/frlg-saves';
 import { SAMPLE_FRLG_RUNS, SAMPLE_JAPANESE_ONLY, SAMPLE_FRLG_SETTINGS, SAMPLE_SOUND_DEVICES, sampleNeeds, sampleSoundLevel, sampleFrlgOptions, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
 
@@ -1086,52 +1085,37 @@ export class SampleBackend implements Backend {
         ];
         return r(await Promise.all(rows.map(async ({ method, category, location, name }) => {
           const request = { game: p.game, method, category, location, pokemon: name } as FrlgPlanRequest;
-          const searchable = !japanese || category === 'Starter';
-          const reason = !searchable ? SAMPLE_JAPANESE_ONLY : japanese ? '日版目前只支持搜索方案，自动运行暂未接入' : (await this.request('frlg.eligibility', { request })).reason;
-          return { category, location, pokemon: [name], needs: reason ? [] : sampleNeeds(request), reason, searchable };
+          const searchable = !japanese || category === 'Starter', verdict = await this.request('frlg.eligibility', { request });
+          const reason = !searchable ? SAMPLE_JAPANESE_ONLY : japanese ? '日版目前只支持搜索方案，自动运行暂未接入' : verdict.reason;
+          return { category, location, pokemon: [name], needs: reason ? [] : sampleNeeds(request), reason, searchable, ...(verdict.unverified && searchable && !japanese && { unverified: true }) };
         })));
       }
       case 'frlg.eligibility': {
-        // 与桌面一致：普通草丛、冲浪、三种钓竿、战斗类和领取类定点都在路线表里。草丛只有华蓝洞窟 1F 有实测站位，冲浪和钓竿都没有，
-        // 洛奇亚和代欧奇希斯缺存档画面，凤王缺图，御三家缺没有图鉴时的主菜单图片，其余定点可用。游走三兽缺图，波克比的路线待实机确认。存档须未开启神秘礼物。
-        // #46：Switch 1 的行先写缺系统画面图片，再写 Switch 2 的同一目标还差什么。
-        const first = ['fr_nx', 'lg_nx'].includes(p.request.game), game = first ? `${p.request.game}2` : p.request.game;
-        const lg = game === 'lg_nx2', title = '缺少叶绿的 HOME 标题和标题画面图片';
-        // 狩猎地带的草丛和钓鱼缺主菜单图片，冲浪不在路线表里。
-        const park = !!p.request.location?.startsWith('Safari Zone'), safari = park && /^Grass$|Rod$/.test(p.request.category), menu = '缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线';
-        const fire = game === 'fr_nx2', grass = fire && !park && p.request.category === 'Grass';
-        const surfing = fire && !park && p.request.category === 'Surfing';
-        const rod = fire && !park && /Rod$/.test(p.request.category);
-        const static1 = fire && p.request.method === 'Static 1', still = static1 && ['Stationary', 'Legend', 'Event'].includes(p.request.category);
-        const second = p.request.pokemon === 'Ho-Oh' ? "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签"
-          : safari && (lg || fire) ? (lg ? `${title}，${menu}` : menu)
-          // 叶绿的行都缺标题图片，野生地点另缺站位，三个需要特定存档的目标另缺存档画面。
-          : lg && (['Grass', 'Surfing'].includes(p.request.category) || /Rod$/.test(p.request.category)) && !park ? `${title}，待实机确认站位`
-          : lg && p.request.category === 'Event' ? `${title}${p.request.pokemon === 'Deoxys' ? '、防御形态的精灵图' : ''}，待实机确认存档画面`
-          : lg && (['Stationary', 'Legend'].includes(p.request.category) || p.request.pokemon === 'Pinsir' || frlgGift(p.request)) ? title
-          : lg && p.request.category === 'Roaming' ? `${title}，缺少喷雾用完提示的识图图片，走路路线待实机确认`
-          : lg && p.request.category === 'Starter' ? `${title}，缺少没有图鉴时的主菜单图片`
-          : lg && p.request.pokemon === 'Togepi' ? `${title}，待实机确认领蛋站位与骑车路线`
-          : surfing || rod || (grass && p.request.location !== 'Cerulean Cave 1F') ? '待实机确认站位'
-          : still && p.request.category === 'Event' ? '待实机确认存档画面'
-          : static1 && p.request.category === 'Roaming' ? '缺少喷雾用完提示的识图图片，走路路线待实机确认'
-          : static1 && p.request.category === 'Starter' ? '缺少没有图鉴时的主菜单图片'
-          : static1 && p.request.pokemon === 'Togepi' ? '待实机确认领蛋站位与骑车路线'
-          : (grass || still || (fire && frlgGift(p.request))) && (first || !p.options?.mysteryGiftEnabled) ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛、战斗类或领取类定点';
-        const own = first && !second?.startsWith('物种') && !second?.startsWith('原生校准使用');
-        const reason = own ? `缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片${second ? `，${second}` : ''}` : second;
-        return r({ canRun: !reason, reason });
+        // 与桌面一致：四个英文版本的普通草丛、冲浪、三种钓竿和全部定点都在路线表里，凤王和叶绿的代欧奇希斯缺精灵图。
+        // 开启过神秘礼物的存档只有洛奇亚和代欧奇希斯能用。#104：只有火红 Switch 2 的华蓝洞窟 1F 草丛有实机记录，其余未经实机验证。
+        const { game, category, location, pokemon } = p.request, wild = /^(?:Grass|Surfing|.*Rod)$/.test(category);
+        const listed = ['fr_nx2', 'lg_nx2', 'fr_nx', 'lg_nx'].includes(game) && (wild ? category !== 'Surfing' || !location?.startsWith('Safari Zone')
+          : ['Stationary', 'Legend', 'Event', 'Fossil', 'Gift', 'GameCorner', 'Roaming', 'Starter'].includes(category));
+        // 狩猎地带没有冲浪，北区和西区的草丛要上水，可能在判闪之前误投球。
+        const surfs = category === 'Grass' && /^Safari Zone (?:North|West)$/.test(location ?? '');
+        const reason = pokemon === 'Ho-Oh' ? "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签和精灵图，须在战斗画面截取"
+          : !listed ? '原生校准的路线表里没有这个目标'
+          : pokemon === 'Deoxys' && game.startsWith('lg') ? '缺少代欧奇希斯防御形态的普通和闪光精灵图，须在叶绿的战斗画面截取'
+          : surfs ? '上水途中遇到野生宝可梦时，可能在判闪之前误投一球，须先实机量出抓捕菜单出现的时间'
+          : p.options?.mysteryGiftEnabled && category !== 'Event' ? '存档开启过神秘礼物，继续菜单多出一行，缺少这种继续菜单的实录画面' : null;
+        const verified = game === 'fr_nx2' && category === 'Grass' && location === 'Cerulean Cave 1F';
+        return r({ canRun: !reason, reason, ...(!reason && !verified && { unverified: true }) });
       }
       case 'frlg.run': {
         if (this.devices.easycon.status !== 'connected' || this.devices.video.status !== 'connected') throw new Error('请先连接视频源与伊机控');
         if (this.script.status !== 'idle' && this.script.status !== 'error') throw new Error('已有脚本正在运行');
-        const id = ++this.frlgReplay;
+        const id = ++this.frlgReplay, { unverified } = await this.request('frlg.eligibility', { request: p.request, options: p.options });
         await new Promise((resolve) => setTimeout(resolve, 600));
         // 与桌面一致：准备期间点了停止就不再启动。
         if (id !== this.frlgReplay) throw Object.assign(new Error('已停止，本次运行未启动。'), { code: 'STOPPED' });
-        this.claimScript('火红叶绿', '', false);
-        this.replayFrlg(sampleFrlgRun(p.continuousCalibration ? 'continuous' : p.verifyCalibration ? 'verify' : 'single', sampleFrlgOptions().species.indexOf(p.request.pokemon), p.request.pokemon, !!p.options?.soundDevice?.trim()), id, p.request);
-        return r({ runId: `F${id}`, project: 'frlg/native-runs/样例', plan: null, seedMode: 2 });
+        this.claimScript('火红叶绿', '', false, unverified);
+        this.replayFrlg(sampleFrlgRun(p.continuousCalibration ? 'continuous' : p.verifyCalibration ? 'verify' : 'single', sampleFrlgOptions().species.indexOf(p.request.pokemon), p.request.pokemon, !!p.options?.soundDevice?.trim()), id, p.request, unverified);
+        return r({ runId: `F${id}`, project: 'frlg/native-runs/样例', plan: null, seedMode: 2, ...(unverified && { unverified }) });
       }
       case 'app.rendererReady': return r(undefined);
       case 'transfer.cancel':
@@ -1658,41 +1642,41 @@ export class SampleBackend implements Backend {
     this.releaseScript();
   }
   /** 占住手柄并把脚本标成运行中。火叶流程没有脚本正文，也不能暂停。 */
-  private claimScript(path: string, text: string, canPause: boolean) {
+  private claimScript(path: string, text: string, canPause: boolean, unverified?: boolean) {
     this.scriptLines = text.split('\n');
     this.setKeyboard(false);
     this.devices.easycon.busyBy = 'editor';
     this.emit({ type: 'devices', devices: { ...this.devices } });
-    this.setScript({ status: 'running', canPause, file: path, source: path, line: 1, action: undefined, waitLeftMs: undefined, loop: undefined, error: undefined });
+    this.setScript({ status: 'running', canPause, file: path, source: path, line: 1, action: undefined, waitLeftMs: undefined, loop: undefined, error: undefined, unverified });
   }
   private releaseScript() {
     // 与桌面一致：停下以后不再区分是哪种脚本，canPause 恢复为 true。
-    this.setScript({ status: 'idle', canPause: true, action: undefined, waitLeftMs: undefined });
+    this.setScript({ status: 'idle', canPause: true, action: undefined, waitLeftMs: undefined, unverified: undefined });
     this.devices.easycon.busyBy = null;
     this.emit({ type: 'devices', devices: { ...this.devices } });
   }
   /** 逐步放出火叶样例的日志。停止或者又开始了新的一次，剩下的就不放了。 */
   /** 一轮的结果写完后补一条轮次记录，内容取自同一步的日志，与桌面一样写完再通知页面。 */
-  private recordFrlg(say: string[], request: FrlgPlanRequest, id: number, last: boolean) {
+  private recordFrlg(say: string[], request: FrlgPlanRequest, id: number, last: boolean, unverified?: boolean) {
     const hit = say.map((text) => /^反查 Seed (\w+) \/ (\d+)/.exec(text)).find(Boolean);
     if (!hit) return;
     const runId = `F${id}`, now = Date.now(), round = this.rounds.filter((item) => item.runId === runId).length + 1;
     const grass = request.category === 'Grass';
     this.rounds.push({ ...this.newRound(round, 'hunt', sampleFrlgOptions().species.indexOf(request.pokemon), 0, now - 12_000), runId, kind: 'frlg', endedAt: now,
       outcome: last ? 'stopped' : 'notShiny', candidateCount: 1, frlg: {
-        game: request.game, category: request.category, ...(grass && { location: request.location }), targetSeed: '7422', targetAdvances: 25296,
+        game: request.game, category: request.category, ...(grass && { location: request.location }), targetSeed: '7422', targetAdvances: 25296, ...(unverified && { unverified }),
         retries: 0, detail: last ? say.at(-2)! : '普通个体，已重开下一轮', seed: hit[1], advances: Number(hit[2]),
         ...(grass && { lag: 'clear' }), resultFile: `native-runs/样例/${round > 1 ? `rounds/${round}/` : ''}result.json`,
       } });
     this.emit({ type: 'records.added', runId, round });
   }
-  private replayFrlg([beat, ...rest]: FrlgBeat[], id: number, request: FrlgPlanRequest) {
+  private replayFrlg([beat, ...rest]: FrlgBeat[], id: number, request: FrlgPlanRequest, unverified?: boolean) {
     if (!beat) { this.releaseScript(); return; }
     this.after(beat.wait, () => {
       if (id !== this.frlgReplay || this.script.status !== 'running') return;
       for (const text of beat.say) this.log('frlg', text);
-      this.recordFrlg(beat.say, request, id, rest.length < 2);
-      this.replayFrlg(rest, id, request);
+      this.recordFrlg(beat.say, request, id, rest.length < 2, unverified);
+      this.replayFrlg(rest, id, request, unverified);
     });
   }
   private recordTimer = 0;

@@ -14,7 +14,7 @@ use ecs_runtime::{AdapterError, GamepadSink, ScriptInput, StickSide};
 pub(super) use frlg_automation::flow::{Flow, Mode};
 use frlg_automation::{
     console::Console,
-    flow::{Battle, Event, Frame, Header, Job, Key, Listening, Port, Startup},
+    flow::{Battle, Event, Frame, Header, Job, Key, Listening, Port, Route, Startup},
     grass::Plan,
     initialization::{Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
@@ -64,8 +64,9 @@ pub(super) fn prepare(input: &PreparedPlan) -> Result<Prepared, GatewayError> {
     // Issue #10 P2：原生校准直接使用编译内置的去重 PNG 图库，运行期不再读磁盘 images.frlg。
     let images = Images::embedded()?;
     // #46：另一种主机的 HOME 图标只用于启动失败时提示选错了机型，不参与认页面。
+    let icons = [Console::Switch, Console::Switch2].map(vision::home_label);
     let templates = vision::labels(plan.console())
-        .chain([vision::home_label(Console::Switch)])
+        .chain(icons)
         .map(|key| Ok((key, images.template(key)?)))
         .collect::<Result<_, String>>()
         .map_err(invalid)?;
@@ -112,6 +113,11 @@ impl Prepared {
         self.plan.route().listens()
     }
 
+    /// 方案对应的路线。
+    pub(super) fn route(&self) -> &'static Route {
+        self.plan.route()
+    }
+
     /// 要听的录音设备。没有选，或目标不听声音时为 `None`。
     fn sound_device(&self) -> Option<&str> {
         let device = self.sound_device.trim();
@@ -122,6 +128,7 @@ impl Prepared {
         let sound_device = self.sound_device().map(str::to_owned);
         let init = init::Initialization::from_images(
             dir.to_owned(),
+            self.plan.route().look(),
             self.plan.shortcut(),
             self.plan.mode,
             self.templates,
@@ -154,6 +161,28 @@ impl Calibration {
         Rounds::new(run_id, &self.job.plan, gateway.frlg_dir())
     }
 
+    /// 跑的是未经实机验证的路线，取自路线表。
+    pub(super) fn unverified(&self) -> bool {
+        self.job.plan.route().unverified
+    }
+
+    /// 写进按键记录、诊断和复现脚本开头的方案说明。
+    fn described(&self) -> Value {
+        let plan = &self.job.plan;
+        let route = plan.route();
+        let (category, location) = route.target.place();
+        let mut plan = json!({
+            "mode":self.job.mode.name(), "targetSpecies":plan.target_species, "seedMode":plan.mode,
+            "targetSeed":format!("{:04X}", plan.target_seed().value), "advances":plan.target_advances(),
+            "game":route.game, "location":location, "category":category,
+        });
+        // #104：可选字段，首轮检查就停下、没有结果文件时也看得出跑的是未验证路线。
+        if route.unverified {
+            plan["unverified"] = true.into();
+        }
+        plan
+    }
+
     /// 这次运行会不会打开录音设备。
     pub(super) fn listening(&self) -> bool {
         self.sound_device.is_some()
@@ -169,15 +198,10 @@ impl Calibration {
         init: &init::Initialization,
         sink: &mut dyn GamepadSink,
     ) -> Result<(), AdapterError> {
-        let plan = &self.job.plan;
-        let route = plan.route();
-        let (category, location) = route.target.place();
-        let plan = json!({
-            "mode":self.job.mode.name(), "targetSpecies":plan.target_species, "seedMode":plan.mode,
-            "targetSeed":format!("{:04X}", plan.target_seed().value), "advances":plan.target_advances(),
-            "game":route.game, "location":location, "category":category,
-        });
-        gate.trace = Some(super::diagnostics::Trace::new(self.dir.clone(), plan));
+        gate.trace = Some(super::diagnostics::Trace::new(
+            self.dir.clone(),
+            self.described(),
+        ));
         *gateway.frlg.recording.lock().unwrap() = Some((self.dir.clone(), 0));
         // 从首轮检查起就开始采集，到第一次触发时早已接通。
         gate.sound = self
@@ -494,6 +518,10 @@ impl Port for Device<'_> {
 
     fn score(&self, label: &str) -> Result<i32, String> {
         self.job.reader.score(self.view()?, label, || self.check())
+    }
+
+    fn knows(&self, label: &str) -> bool {
+        self.job.reader.knows(label)
     }
 
     fn battle(&self) -> Result<Option<Battle>, String> {
@@ -1077,10 +1105,10 @@ pub(super) fn play_on(
     gate.sound = sound;
     gate.rounds = Some(job.rounds(gateway, "1"));
     let route = job.job.plan.route();
-    let (_, location) = route.target.place();
-    let plan = json!({"targetSpecies":job.job.plan.target_species, "targetSeed":case.seed,
-        "advances":case.advances, "game":route.game, "location":location});
-    gate.trace = Some(super::diagnostics::Trace::new(dir.to_owned(), plan));
+    gate.trace = Some(super::diagnostics::Trace::new(
+        dir.to_owned(),
+        job.described(),
+    ));
     let mut sink = sim::Pad::default();
     let mut pad = super::diagnostics::TracedPad {
         gateway,
@@ -1095,12 +1123,14 @@ pub(super) fn play_on(
     if matches!(interrupt, Interrupt::LeavePage) {
         sim::leave_page_after_result();
     }
+    let mut init = init::unknown_screen_fixture(dir);
+    init.look = route.look();
     let result = job.run_rounds(
         gateway,
         gateway.frames.generation(),
         &gate,
         &VideoWatch::default(),
-        (&init::unknown_screen_fixture(dir), game::learned()),
+        (&init, game::learned()),
         &mut pad,
     );
     let failure = result.as_ref().err().filter(|e| e.code != "SCRIPT_STOPPED");
@@ -1378,6 +1408,90 @@ fn walking_and_riding_run_through_the_gateway() {
             assert_eq!((count("对方逃跑，继续寻找"), sprayed), (1, 1), "{end}");
             assert_eq!(count("检测到闪光，保留现场"), usize::from(!halt));
         }
+    }
+}
+
+// #104：叶绿、Switch 1 和缺喷雾提示图的游走三兽经过真实网关，从重开走到判闪或反查。
+// 结果文件写明未经验证，已验证的路线没有这一项。没有的标签不会送去匹配。
+#[test]
+fn unverified_routes_run_through_the_gateway_and_are_marked() {
+    use super::sim::game::{self, Beast, Encounter, Ending, Scene, Trip};
+    use frlg_automation::flow::ROUTES;
+    for (game, category, marked) in [
+        ("fr_nx2", "Grass", false),
+        ("fr_nx", "Grass", true),
+        ("lg_nx2", "Grass", true),
+        ("lg_nx", "Grass", true),
+        ("lg_nx", "Roaming", true),
+    ] {
+        let mut case = game::cases().remove(0);
+        let mut summary = super::sample_summary();
+        summary.game = game.into();
+        summary.seed = if game.starts_with("lg") {
+            "12BB"
+        } else {
+            case.seed
+        }
+        .into();
+        summary.seed_mode = case.seed_mode;
+        summary.advances = case.advances;
+        let beast = category == "Roaming";
+        if beast {
+            summary.method = "Static 1".into();
+            summary.category = category.into();
+            summary.location = String::new();
+            summary.species_id = 243;
+            let fled = Encounter {
+                species: 243,
+                level: 50,
+                gender: 2,
+                ending: Ending::Fled,
+                ..case.setup.encounters[0]
+            };
+            let ending = Ending::SpriteShiny;
+            case.setup.encounters = vec![fled, Encounter { ending, ..fled }];
+            case.setup.trip = Some(Trip::Beast(Beast {
+                meets: vec![30, 5],
+                appear_ms: 1500,
+                unread: false,
+                repel_turn: None,
+                edge: Scene::Forest,
+            }));
+            super::sim::lack("喷雾用完");
+        }
+        let route = ROUTES
+            .iter()
+            .find(|route| route.game == game && route.target.place().0 == category)
+            .unwrap();
+        let plan = Plan::for_route(route, &summary).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let world = play_plan(dir.path(), case, plan, Interrupt::Stop(20_000_000));
+        // 草丛场景的个体取自火红的启动表，叶绿反查不到它，写完结果再停。
+        let end = if game.starts_with("lg") && !beast {
+            "FRLG_CALIBRATION 已按原版范围扩窗，未找到对应的 Seed 和帧"
+        } else {
+            "正常结束"
+        };
+        assert_eq!(world.trace.last().unwrap().1, end, "{game} {category}");
+        assert_eq!(world.game.lost, 0, "{game} {category}");
+        // 导出的复现脚本开头同样写明，记录里没有标记的不写。
+        let bytes = fs::read(dir.path().join("keys-1.json")).unwrap();
+        let record = serde_json::from_slice(&bytes).unwrap();
+        let text = super::export_script::script(&record, "1").unwrap();
+        let said = text.lines().any(|line| line == "# 该目标未经实机验证");
+        assert_eq!(said, marked, "{game} {category}");
+        let saved = fs::read(dir.path().join("result.json"));
+        if beast {
+            // 再次遇到时判出闪光，保留现场，没有结果。
+            assert!(saved.is_err());
+            let notes = world.trace.iter();
+            let notes = notes.filter(|(_, text)| text.contains("认不出喷雾用完的提示"));
+            assert_eq!(notes.count(), 1);
+            continue;
+        }
+        let saved: Value = serde_json::from_slice(&saved.unwrap()).unwrap();
+        let mark = marked.then_some(&Value::Bool(true));
+        assert_eq!(saved.get("unverified"), mark, "{game}");
     }
 }
 

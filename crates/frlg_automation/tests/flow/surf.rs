@@ -1,18 +1,14 @@
 //! Issue #38：冲浪 45 个地点的数据、放行条件，以及画面持续浮动时的整条流程。
 //!
-//! 没有站位的地点在正式入口拿不到方案，这里直接给出路线离线核对，做法与草丛用例相同。
+//! 站位都没有实机确认，标为未经实机验证，做法与草丛用例相同。
 use super::grass::{
-    GAMES, follows_the_script_everywhere, job_at, plan_at, species_labels_are_built_in,
-    use_version, waiting_reason, wild, wild_routes,
+    GAMES, follows_the_script_everywhere, job_at, plan_at, runs_unverified,
+    species_labels_are_built_in, use_version, wild, wild_routes,
 };
 use super::{Random, presses, results, trigger, unstable};
 use crate::device::{STOPPED, run_job};
 use crate::game::{Case, World, learned};
-use frlg_automation::{
-    flow::{Need, ROUTES},
-    grass::Plan,
-    project::RunOptions,
-};
+use frlg_automation::flow::{Need, ROUTES};
 use frlg_rng::data;
 
 /// 每档停留的毫秒数：一直站不稳的，以及能站稳 1 秒以上、学得到参照但随后又变样的。
@@ -75,31 +71,19 @@ fn every_place_shares_the_grass_offsets_and_needs_water() {
     }
 }
 
-// R.5 / SPEC-FRLG：没有站位的地点说明原因并拒绝，与神秘礼物和目标物种无关。中英文地点名结论相同。
+// #104：没有站位的地点能运行并注明未经验证，每个物种都一样。中英文地点名结论相同。
 #[test]
-fn places_without_a_confirmed_standing_never_get_a_plan() {
-    let case = super::case("single");
+fn places_without_a_confirmed_standing_run_as_unverified() {
     for (route, location) in wild_routes("Surfing") {
+        let mut case = super::case("single");
+        use_version(&mut case, route.game);
         let zh = data::game_text()["location_en_to_zh"][location]
             .as_str()
             .unwrap();
         for species in data::encounter_species(location, "Surfing", route.game) {
             for name in [location, zh] {
-                for gift in [false, true] {
-                    let plan = plan_at(&case, route.game, "Surfing", name, species);
-                    let options = RunOptions {
-                        mystery_gift_enabled: gift,
-                        ..Default::default()
-                    };
-                    let found = Plan::new(&plan, &options).err();
-                    if route.blocked.is_some() {
-                        let reason = waiting_reason(route.game);
-                        assert_eq!(route.blocked, Some(&*reason), "{name}");
-                        assert_eq!(found.as_deref(), route.blocked, "{name}");
-                    } else {
-                        assert_eq!(found.is_some(), gift, "{name} {found:?}");
-                    }
-                }
+                let plan = plan_at(&case, route.game, "Surfing", name, species);
+                runs_unverified(route, &plan, name);
             }
         }
     }

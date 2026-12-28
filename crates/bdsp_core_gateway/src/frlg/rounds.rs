@@ -109,6 +109,7 @@ impl Rounds {
             location: location.map(str::to_owned),
             target_seed: format!("{:04X}", plan.target_seed().value),
             target_advances: plan.target_advances() as u64,
+            unverified: route.unverified,
             retries: 0,
             retry_reason: None,
             detail: String::new(),

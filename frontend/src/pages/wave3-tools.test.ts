@@ -1693,7 +1693,7 @@ describe('SPEC-22/24/28 自动 TID 与记录', () => {
       frozen: { delay: 50, species: 481, strategy: 'fixed', scriptWaitFrames: 0 }, candidateCount: 1, warnings: [], researchCount: 0 };
     const fire: RoundSummary = { ...old, runId: '2', round: 3, kind: 'frlg', outcome: 'failed', startedAt: 5, endedAt: 6, candidateCount: 0,
       frozen: { delay: 0, species: 32, strategy: 'fixed', scriptWaitFrames: 0 },
-      frlg: { game: 'lg_nx2', category: 'Grass', location: 'Safari Zone Center', targetSeed: 'B744', targetAdvances: 11985, retries: 4, retryReason: '第 3 轮作废，对方逃跑',
+      frlg: { game: 'lg_nx2', unverified: true, category: 'Grass', location: 'Safari Zone Center', targetSeed: 'B744', targetAdvances: 11985, retries: 4, retryReason: '第 3 轮作废，对方逃跑',
         detail: '视频已断开或换源', sound: 'unclear' } };
     const gift: RoundSummary = { ...fire, runId: '3', round: 4, outcome: 'notShiny', startedAt: 7, frlg: { game: 'fr_nx', category: 'Gift', targetSeed: '7422', targetAdvances: 9, retries: 0,
       detail: '普通个体，已重开下一轮', seed: '7421', advances: 12, resultFile: 'native-runs/7/result.json' } };
@@ -1712,6 +1712,8 @@ describe('SPEC-22/24/28 自动 TID 与记录', () => {
     expect(rows()).toHaveLength(3);
     expect(text(view())).toContain('叶绿');
     expect(text(view())).toContain('重开 4 次');
+    // 只有带标记的一次运行标出，没有这一项的不能写成未验证。
+    expect(text(view()).split('未经实机验证')).toHaveLength(2);
     const seg = nodes(view()).find((node) => node.props.label === '游戏筛选')!;
     seg.props.onChange('bdsp');
     expect(rows()).toHaveLength(1);
@@ -1730,10 +1732,11 @@ describe('SPEC-22/24/28 自动 TID 与记录', () => {
       return text(summary(false));
     };
     const failed = await show(fire);
-    for (const part of ['叶绿英文版，Switch 2', '狩猎地带中央', 'B744', fmtInt(11985), '视频已断开或换源', '未能听清', '未进行', '4 次，最近一次：第 3 轮作废，对方逃跑', '未写入']) expect(failed).toContain(part);
+    for (const part of ['叶绿英文版，Switch 2', '狩猎地带中央', 'B744', fmtInt(11985), '视频已断开或换源', '未能听清', '未进行', '4 次，最近一次：第 3 轮作废，对方逃跑', '未写入', '未经实机验证']) expect(failed).toContain(part);
     const ordinary = await show(gift);
     for (const part of ['火红英文版，Switch', '7421', '无结论', 'native-runs/7/result.json']) expect(ordinary).toContain(part);
     expect(ordinary).not.toContain('作废重开');
+    expect(ordinary).not.toContain('未经实机验证');
     expect(asked).not.toContain('records.candidates');
     expect(asked).not.toContain('records.snapshots');
   });

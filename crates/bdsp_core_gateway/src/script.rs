@@ -40,6 +40,7 @@ impl ScriptState {
             pad_dom: [0; 4],
             taps,
             flow: None,
+            unverified: false,
         }))
     }
 }
@@ -59,6 +60,8 @@ struct ScriptSession {
     /// `runtime` 此刻描述的是编号为该值的自动流程，空则属于编辑器脚本。只由流程在交接与收尾时写入，
     /// 期间交互工具槽被运行槽挡住，`active` 必为空。
     flow: Option<u64>,
+    /// 自动流程跑的是未经实机验证的路线。只在 `flow` 占用期间有意义。
+    unverified: bool,
 }
 
 struct ScriptWorker {
@@ -413,12 +416,19 @@ impl CoreGateway {
 
     /// 自动流程交接：在会话锁内执行 `commit`（把运行槽推进到 `Running`），成功才发布运行态。
     /// 停止请求先取消令牌再取会话锁，因此要么让 `commit` 失败，要么看到运行态并改为“停止中”。
-    pub(crate) fn begin_flow(&self, run: u64, commit: impl FnOnce() -> bool) -> bool {
+    /// `unverified` 随运行态一起发布，别的窗口和刷新后的页面没有启动回执，也要标得出来（#104）。
+    pub(crate) fn begin_flow(
+        &self,
+        run: u64,
+        unverified: bool,
+        commit: impl FnOnce() -> bool,
+    ) -> bool {
         let mut session = self.script.0.lock().unwrap();
         if !commit() {
             return false;
         }
         session.flow = Some(run);
+        session.unverified = unverified;
         session.runtime = ScriptRunState {
             status: ScriptStatus::Running,
             ..ScriptRunState::default()
@@ -982,6 +992,9 @@ impl ScriptSession {
             .position
             .as_ref()
             .map_or(("", 0), |position| (position.file.as_str(), position.line));
+        if self.flow.is_some() && self.unverified {
+            state["unverified"] = true.into();
+        }
         if self.runtime.position.is_some() {
             state["line"] = json!(line);
             state["file"] = json!(file);

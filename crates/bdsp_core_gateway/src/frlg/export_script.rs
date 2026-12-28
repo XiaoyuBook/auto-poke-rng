@@ -411,6 +411,10 @@ fn header(round: &RoundKeys, run: &str) -> Vec<String> {
         format!("运行 {run}，{name}"),
         format!("目标：{}", target.join("，")),
     ];
+    // #104：记录里的标记在运行时取自路线表，旧记录没有这一项。
+    if plan["unverified"] == true {
+        lines.push("该目标未经实机验证".into());
+    }
     lines.push(match &round.timing {
         Some(t) => format!(
             "各段等待：封面 {} ms，TV 推帧 {}（60 Hz），F2 推帧 {}（120 Hz），菜单 {}",

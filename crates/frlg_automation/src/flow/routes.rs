@@ -5,7 +5,11 @@
 //! Switch 1 的行由 [`on_switch_1`] 从全部 Switch 2 的行统一得出，新增一批时不用另写。
 //! 新的类型、电视用法或队伍位置先给对应枚举加一项，编译器会指出流程里所有需要处理它的地方。
 use super::{Flow, Key};
-use crate::project::{PlanSummary, RunOptions};
+use crate::{
+    console::Console,
+    initialization::Look,
+    project::{PlanSummary, RunOptions},
+};
 use frlg_rng::{data, pokemon::EncounterType};
 
 mod gift;
@@ -52,6 +56,11 @@ pub struct Route {
     /// 还不能运行的原因，`None` 表示可以运行。能否运行只看这一项，不从准备项推断。
     /// 资格检查、启动和界面都原样取用，前端按原文换成自己的用语。
     pub blocked: Option<&'static str>,
+    /// 按键和识图只与对照数据、虚拟游戏核对过，没有在实机上跑过。
+    ///
+    /// #104：这不是不能运行的原因。未验证的路线照常受全部保护，只在日志、结果文件和界面上注明。
+    /// 各处都从这一项取，不按版本、主机或目标另行推断。实机确认后改为 `false`。
+    pub unverified: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -342,52 +351,19 @@ const fn join<const N: usize>(groups: &[&[Route]]) -> [Route; N] {
     all
 }
 
-/// 路线表里没有该方案时的说明。界面按开头几个字换成自己的用语，改动须与前端对照表同步。
-const UNSUPPORTED: &str = "原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛、战斗类或领取类定点";
+/// 路线表里没有该方案时的说明。界面按原文换成自己的用语，改动须与前端对照表同步。
+const UNSUPPORTED: &str = "原生校准的路线表里没有这个目标";
 
-/// 站位还没有实机确认的路线填在 [`Route::blocked`] 里的原因，与前端对照表同步。
-const UNCONFIRMED: &str = "待实机确认站位";
+/// 开启过神秘礼物的存档不能运行的原因，与前端对照表同步。
+const GIFT_SAVE: &str = "存档开启过神秘礼物，继续菜单多出一行，缺少这种继续菜单的实录画面";
 
-/// 游走三兽不能运行的原因，与前端对照表同步。
-const NO_REPEL_IMAGE: &str = "缺少喷雾用完提示的识图图片，走路路线待实机确认";
-
-/// 波克比不能运行的原因，与前端对照表同步。
-const UNCONFIRMED_RIDE: &str = "待实机确认领蛋站位与骑车路线";
-/// 狩猎地带不能运行的原因，与前端对照表同步。那里的主菜单首行是 RETIRE，BAG 和 OPTION 的相对位置
-/// 与平常不同，现有样本认不出，见 `initialization/vision/tests.rs`。
-const NO_SAFARI_MENU: &str = "缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线";
-
-/// 御三家不能运行的原因，与前端对照表同步。
+/// 火红的一行换成叶绿。目标、按键和补偿照旧，有差异的由调用方另写。
 ///
-/// R.5 / #42：领到图鉴之前主菜单没有 POKéDEX 一行，其余各行都往上移，领取前连 POKéMON 也没有。
-/// 首轮检查按七行菜单认 BAG 和 OPTION 的位置，认不出这两种菜单。录到之前不能运行。
-const NO_POKEDEX_MENU: &str = "缺少没有图鉴时的主菜单图片";
-
-// R.5 / #45：首轮检查靠 HOME 上的游戏名和标题画面的标志认游戏，内置的两块样本都取自英文火红
-// （`initialization/vision.rs` 的 `home` 和 `title`）。叶绿的样本录到之前，叶绿的行一律写明原因，
-// 不能用火红的样本代替：那样会在选了叶绿时把火红跑起来。以下原因都与前端对照表同步。
-/// 只缺识别游戏用的图片。
-const NO_TITLE: &str = "缺少叶绿的 HOME 标题和标题画面图片";
-/// 火红的站位也没有确认，或只在火红确认过。
-const NO_TITLE_UNCONFIRMED: &str = "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位";
-
-/// 游走三兽，火红还差的也没有补上。
-const NO_TITLE_REPEL: &str =
-    "缺少叶绿的 HOME 标题和标题画面图片，缺少喷雾用完提示的识图图片，走路路线待实机确认";
-/// 波克比，火红的站位和路线也没有确认。
-const NO_TITLE_RIDE: &str = "缺少叶绿的 HOME 标题和标题画面图片，待实机确认领蛋站位与骑车路线";
-/// 狩猎地带，火红还差的也没有补上。
-const NO_TITLE_SAFARI: &str =
-    "缺少叶绿的 HOME 标题和标题画面图片，缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线";
-
-/// 御三家，没有图鉴时的主菜单同样没有录到。
-const NO_TITLE_POKEDEX: &str = "缺少叶绿的 HOME 标题和标题画面图片，缺少没有图鉴时的主菜单图片";
-
-/// 火红的一行换成叶绿。目标、按键和补偿照旧，有差异的由调用方另写。`reason` 是还不能运行的原因。
-const fn on_leaf_green(route: Route, reason: &'static str) -> Route {
+/// #104：叶绿没有 HOME 游戏名和标题画面的样本，启动时不核对版本，见 [`Look`]。
+const fn on_leaf_green(route: Route) -> Route {
     Route {
         game: LEAF_GREEN,
-        blocked: Some(reason),
+        unverified: true,
         ..route
     }
 }
@@ -395,7 +371,7 @@ const fn on_leaf_green(route: Route, reason: &'static str) -> Route {
 /// 野生地点整批换成叶绿，物种和等级由叶绿的遭遇表决定。站位只在火红实测过，
 /// 所以各行除地点外都取自没有站位的 `unconfirmed`。
 const fn wild_on_leaf_green<const N: usize>(rows: &[Route], unconfirmed: Route) -> [Route; N] {
-    let mut all = [on_leaf_green(unconfirmed, NO_TITLE_UNCONFIRMED); N];
+    let mut all = [on_leaf_green(unconfirmed); N];
     let mut at = 0;
     while at < N {
         all[at].target = rows[at].target;
@@ -404,42 +380,23 @@ const fn wild_on_leaf_green<const N: usize>(rows: &[Route], unconfirmed: Route) 
     all
 }
 
-// R.5 / #46：Switch 1 的行都缺系统画面样本（见 `vision::missing_samples`），原因写在最前，
-// 后面接上 Switch 2 的同一行还差什么。文字与前端对照表同步。
-macro_rules! switch_1_reason {
-    ($rest:literal) => {
-        (
-            $rest,
-            concat!("缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片，", $rest),
-        )
-    };
+/// Switch 2 的各行换成 Switch 1。目标、按键、补偿和准备项照旧：同一版本的游戏里，站位与主机无关。
+/// 启动时刻和系统标签由 [`Console`](crate::console::Console) 决定，不写在行里。
+/// #104：没有 Switch 1 实机，全部注明未经验证。Switch 2 上不能运行的，缺的都是游戏内的图，这里同样不能运行。
+const fn on_switch_1<const N: usize>(mut rows: [Route; N]) -> [Route; N] {
+    let mut at = 0;
+    while at < N {
+        rows[at].game = if same(rows[at].game, FIRE_RED) {
+            FIRE_RED_1
+        } else {
+            assert!(same(rows[at].game, LEAF_GREEN));
+            LEAF_GREEN_1
+        };
+        rows[at].unverified = true;
+        at += 1;
+    }
+    rows
 }
-
-/// 只缺 Switch 1 的系统画面。
-const NO_PAGES: &str = "缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片";
-/// Switch 2 的原因与 Switch 1 的原因逐条对应。
-const SWITCH_1_REASONS: &[(&str, &str)] = &[
-    switch_1_reason!("待实机确认站位"),
-    switch_1_reason!("待实机确认存档画面"),
-    switch_1_reason!("缺少叶绿的 HOME 标题和标题画面图片"),
-    switch_1_reason!("缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位"),
-    switch_1_reason!("缺少叶绿的 HOME 标题和标题画面图片，待实机确认存档画面"),
-    switch_1_reason!("缺少叶绿的 HOME 标题和标题画面图片、防御形态的精灵图，待实机确认存档画面"),
-    switch_1_reason!("缺少喷雾用完提示的识图图片，走路路线待实机确认"),
-    switch_1_reason!("待实机确认领蛋站位与骑车路线"),
-    switch_1_reason!("缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线"),
-    switch_1_reason!(
-        "缺少叶绿的 HOME 标题和标题画面图片，缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线"
-    ),
-    switch_1_reason!(
-        "缺少叶绿的 HOME 标题和标题画面图片，缺少喷雾用完提示的识图图片，走路路线待实机确认"
-    ),
-    switch_1_reason!("缺少叶绿的 HOME 标题和标题画面图片，待实机确认领蛋站位与骑车路线"),
-    switch_1_reason!("缺少没有图鉴时的主菜单图片"),
-    switch_1_reason!("缺少叶绿的 HOME 标题和标题画面图片，缺少没有图鉴时的主菜单图片"),
-    // 凤王的缺图先于路线检查，原因须相同。
-    (stationary::NO_HO_OH, stationary::NO_HO_OH),
-];
 
 const fn same(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
@@ -454,33 +411,6 @@ const fn same(a: &str, b: &str) -> bool {
         at += 1;
     }
     true
-}
-
-/// Switch 2 的各行换成 Switch 1。目标、按键、补偿和准备项照旧：同一版本的游戏里，站位与主机无关。
-/// 启动时刻和系统标签由 [`Console`](crate::console::Console) 决定，不写在行里。
-/// 原因不在 [`SWITCH_1_REASONS`] 里时编译失败，避免新增的行漏写。
-const fn on_switch_1<const N: usize>(mut rows: [Route; N]) -> [Route; N] {
-    let mut at = 0;
-    while at < N {
-        rows[at].game = if same(rows[at].game, FIRE_RED) {
-            FIRE_RED_1
-        } else {
-            assert!(same(rows[at].game, LEAF_GREEN));
-            LEAF_GREEN_1
-        };
-        rows[at].blocked = Some(match rows[at].blocked {
-            None => NO_PAGES,
-            Some(reason) => {
-                let mut found = 0;
-                while !same(SWITCH_1_REASONS[found].0, reason) {
-                    found += 1;
-                }
-                SWITCH_1_REASONS[found].1
-            }
-        });
-        at += 1;
-    }
-    rows
 }
 
 /// 目标只在另一个版本里有时，说明选错了版本。
@@ -505,16 +435,51 @@ impl Route {
             .iter()
             .find(|route| route.game == plan.game && route.target.matches(plan))
             .ok_or_else(|| wrong_version(plan).unwrap_or_else(|| UNSUPPORTED.into()))?;
-        // R.5：写了原因的路线一律不放行，离线数据再全也不能代替缺少的站位、画面或图片。
-        // 改别的设置也不能让它运行，所以先于其他条件说明。
+        // R.5：写了原因的路线一律不放行，离线数据再全也不能代替缺少的图片。
+        // 改别的设置也不能让它运行，所以先于其他条件说明。`unverified` 不是错误，不在这里拒绝。
         if let Some(reason) = route.blocked {
             return Err(reason.into());
         }
         // 开启过神秘礼物的存档，继续菜单会多一行，尚未实录。
-        if options.mystery_gift_enabled {
-            return Err(UNSUPPORTED.into());
+        // #104：洛奇亚和代欧奇希斯的存档通常都开启过，要验证的正是这种读档画面，所以放行。
+        // 多出的一行认不出来时，首轮检查停在继续菜单，不会往下按。
+        if options.mystery_gift_enabled && !route.event_save() {
+            return Err(GIFT_SAVE.into());
         }
         Ok(route)
+    }
+
+    // 配信道具才能遇到的目标，存档通常开启过神秘礼物。
+    fn event_save(&self) -> bool {
+        matches!(
+            self.target,
+            Target::Static {
+                category: "Event",
+                ..
+            }
+        )
+    }
+
+    /// 首轮检查和重开时能认哪些画面。
+    pub fn look(&self) -> Look {
+        Look {
+            console: Console::for_game(self.game),
+            leaf_green: same(self.game, LEAF_GREEN) || same(self.game, LEAF_GREEN_1),
+            no_pokedex: matches!(self.kind, Kind::Starter),
+            safari: self.kind.in_safari(),
+        }
+    }
+
+    /// 开跑时写进日志的提醒。已在实机上验证的路线没有。
+    pub fn notices(&self) -> Vec<&'static str> {
+        let mut all = Vec::new();
+        if self.unverified {
+            all.push("该目标未经实机验证，请用可以丢弃的存档，留意画面与按键是否对得上");
+        }
+        if !self.look().knows_title() {
+            all.push("未核对游戏版本，以存档所选的叶绿为准，请确认 HOME 选中的是叶绿");
+        }
+        all
     }
 
     /// 触发后可能在战斗里遇到的物种。领取类没有战斗，为空，不需要精灵图和名称标签。
@@ -547,7 +512,7 @@ impl Route {
     }
 
     /// 只有这条路线用到的识图标签，[`labels`](super::labels) 会一并给出。
-    /// R.5：缺一张就不能启动，图库里没有的也要列出。
+    /// R.5：除 [`may_lack`](Self::may_lack) 列出的以外，缺一张就不能启动，图库里没有的也要列出。
     pub fn labels(&self) -> &'static [&'static str] {
         match self.kind {
             Kind::Roaming => roaming::LABELS,
@@ -559,6 +524,12 @@ impl Route {
             | Kind::Starter => &[],
             Kind::Safari { .. } => safari::LABELS,
         }
+    }
+
+    /// 图库里没有这张图时，路线有没有不靠它的走法。有的话照常启动，流程用
+    /// [`Port::knows`](super::Port::knows) 判断该走哪一种。
+    pub fn may_lack(&self, label: &str) -> bool {
+        matches!(self.kind, Kind::Roaming) && label == roaming::REPEL_OUT
     }
 }
 

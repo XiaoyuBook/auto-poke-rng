@@ -227,6 +227,9 @@ pub struct FrlgRound {
     pub target_seed: String,
     /// 目标消耗帧数。
     pub target_advances: u64,
+    /// 跑的是未经实机验证的路线，取自路线表。已验证的路线不写，没有此字段的旧记录读作 `false`。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unverified: bool,
     /// 本轮作废重开的次数。作废的一轮沿用同一轮号，只记这一条。
     pub retries: u32,
     /// 最近一次作废的说明。
