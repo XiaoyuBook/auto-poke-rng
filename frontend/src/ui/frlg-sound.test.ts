@@ -169,17 +169,22 @@ describe('目标能不能选与准备事项（#36）', () => {
     expect(targetWhy([...none, { ...unown, location: '', reason: null }], mewtwo)).toContain('读档画面尚待实机确认');
   });
 
-  it('日版只能搜御三家：其余不可选并写明原因，不说能搜索；切到定点时落在御三家', async () => {
+  it('日版只能搜御三家：其余仍可选，写明原因，不说能搜索；未知图腾仍不可选', async () => {
     const jp: FrlgTargets[] = [
       ...targets.map((g) => ({ ...g, needs: [], reason: '日版当前只支持静态御三家（妙蛙种子/小火龙/杰尼龟）', searchable: false })),
       { category: 'Starter', location: '', pokemon: ['Bulbasaur', 'Charmander', 'Squirtle'], needs: [], reason: '日版目前只支持搜索方案，自动运行暂未接入', searchable: true },
     ];
     const golbat = { category: 'Grass', location: 'Cerulean Cave 1F', pokemon: 'Golbat' }, starter = { category: 'Starter', location: '', pokemon: 'Charmander' };
-    expect([targetWhy(jp, golbat), targetWhy(jp, starter)]).toEqual(['日版仅支持御三家：妙蛙种子、小火龙、杰尼龟。', '']);
-    expect(frlgKindPatch(options, 'fr', 'static', jp)).toMatchObject({ category: 'Starter', pokemon: 'Bulbasaur' });
+    const unown = { ...jp[0], category: 'Grass', location: 'Tanoby Ruins', pokemon: ['Unown'] };
+    expect([targetWhy(jp, golbat), targetWhy(jp, starter), locationWhy(jp, 'Route 1')]).toEqual(['', '', '']);
+    expect(locationWhy([...jp, unown], 'Tanoby Ruins')).toBe('日版仅支持御三家：妙蛙种子、小火龙、杰尼龟。');
     for (const [target, wanted] of [[golbat, '不能搜索方案，也不能自动运行'], [starter, '不能自动运行，仅能搜索方案']] as const) {
       const page = await open(createElement(FrlgReady, { targets: jp, error: '', target }), {});
       expect(page.all((n) => n.tagName === 'H3').map((n) => n.textContent)).toEqual([wanted]);
+      if (target === golbat) {
+        expect(page.text()).toContain('日版仅支持御三家');
+        expect(page.text()).not.toContain('仅能搜索方案');
+      }
       await page.close();
     }
   });

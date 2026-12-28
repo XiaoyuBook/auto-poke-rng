@@ -858,14 +858,15 @@ await Promise.all([[1920, 1080], [1150, 900], [854, 480]].map(async ([w, h]) => 
   await p.waitForSelector('[data-testid=frlg-result]');
   await p.waitForFunction(() => document.querySelector('[data-testid=frlg-blocker]')?.textContent.includes('Switch 1'));
   check(`${w}×${h} 火叶 Switch 1 能搜方案，不能开始`, await p.locator('[data-testid=frlg-run]').isDisabled());
-  // 日版只能搜御三家，其余不可选，也不说能搜索。
+  // 日版只能搜御三家。其余仍可选，但写明原因，不说能搜索。
   await p.evaluate(() => window.__store.setState(() => ({ frlgSaves: { active: '1', saves: [{ id: '1', name: '存档 1', game: 'fr_jpn_nx', tid: 0, sid: 0 }] } })));
   await p.click('[data-say=species]');
   await p.waitForFunction(() => document.querySelector('[data-testid=frlg-ready]')?.textContent.includes('不能搜索方案'));
-  const locked = await p.locator('[data-value="Grass|Rattata"]').isDisabled();
+  const honest = !(await p.locator('[data-testid=frlg-ready]').first().innerText()).includes('仅能搜索方案');
   await p.getByRole('tablist', { name: '遭遇方式' }).getByRole('tab', { name: '定点' }).click();
+  await p.click('[data-value="Starter|Bulbasaur"]');
   await p.waitForFunction(() => document.querySelector('[data-testid=frlg-ready]')?.textContent.includes('仅能搜索方案'));
-  check(`${w}×${h} 火叶日版只能选御三家`, locked && (await p.locator('[data-testid=frlg-target-name]').innerText()) === '妙蛙种子' && await p.locator('[data-value="Legend|Mewtwo"]').isDisabled());
+  check(`${w}×${h} 火叶日版只有御三家写能搜索方案，其余写明原因`, honest && !(await p.locator('.spk-i:disabled').count()));
   await fits('火叶日版选目标', '[data-testid=stage-species]');
   await p.click('[data-testid=stage-done]');
   // 声音没听清与没读出来同时出现，各占一行。

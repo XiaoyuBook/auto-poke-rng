@@ -10,14 +10,17 @@ export const targetGroup = (all: FrlgTargets[], t: Target) =>
   all.find((g) => g.category === t.category && g.location === t.location && g.pokemon.includes(t.pokemon));
 
 /**
- * 整个版本还没有一个目标能自动运行（叶绿、Switch 1 和日版）：这时只用来搜方案，搜得了的目标都可选，
+ * 整个版本还没有一个目标能自动运行（叶绿、Switch 1 和日版）：这时目标照常可选，留着搜方案，
  * 锁住的话连默认机型 Switch 1 也一个都选不了。只要有一个能运行，其余不能运行的就不可选。
  */
 export const searchOnly = (all: FrlgTargets[]) => all.length > 0 && all.every((g) => g.reason);
 
-/** 连方案也搜不了的目标（未知图腾、日版的非御三家）任何版本都不可选。 */
+/**
+ * 未知图腾任何版本都不可选。日版的非御三家同样搜不了方案（`searchable` 为假），但仍可选，
+ * 选中后由 `FrlgReady` 写明原因。
+ */
 const locked = (all: FrlgTargets[], group: FrlgTargets | undefined) =>
-  (group?.reason && (!group.searchable || !searchOnly(all)) ? frlgSay(group.reason) : '');
+  (group?.reason && (group.pokemon.includes('Unown') || !searchOnly(all)) ? frlgSay(group.reason) : '');
 
 /** 不能选的原因，能选时为空串。没有列出的照常可选，启动前还有资格检查。 */
 export const targetWhy = (all: FrlgTargets[], t: Target) => locked(all, targetGroup(all, t));
