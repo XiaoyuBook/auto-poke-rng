@@ -723,6 +723,7 @@ impl Flow<'_> {
 
     // 声音判出闪光：先写下结论，再等分数。
     fn keep_heard(&mut self) -> Fight {
+        self.port.log(Event::Heard);
         self.shiny("战斗声音中");
         self.finish_sound();
         Fight::Shiny

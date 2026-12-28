@@ -672,6 +672,8 @@ fn a_stop_after_the_verdict_keeps_it() {
             });
             assert_eq!(result, Ok(()), "{name} {after}");
             assert_eq!(device.world.trace, plain.world.trace, "{name} {after}");
+            // 画面判出的闪光，声音没有结论就停下，不能报成听到。
+            assert!(device.heard_at.is_empty(), "{name} {after}");
             assert!(device.world.now <= found + after + 10, "{name} {after}");
         }
     }
@@ -694,6 +696,10 @@ fn a_heard_shiny_is_written_before_the_score() {
             assert_eq!(kept(&device.world, "战斗声音中"), 1, "{name} {stop}");
             assert!(sound_notes(&device.world).is_empty(), "{name} {stop}");
             assert!(keys_after(&device.world, sound.0).is_empty(), "{name}");
+            // Issue #108：分数没有出来，也已先报过听到，轮次记录才不会写成没有结论。
+            let rows = &device.world.trace;
+            let told = rows.iter().position(|(_, text)| text.contains("检测到闪光，保留现场"));
+            assert_eq!(device.heard_at, [told.unwrap()], "{name} {stop}");
         }
     }
 }

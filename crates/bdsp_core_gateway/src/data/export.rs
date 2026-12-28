@@ -620,6 +620,11 @@ fn record_fields(
     for field in ["target", "delay", "strategy"] {
         summary[field] = summary["frozen"][field].clone();
     }
+    // 火叶没有 Delay，`frozen` 里只有物种有意义。留空，免得被当成 0 帧、固定策略。
+    if round.summary.frlg.is_some() {
+        summary["delay"] = Value::Null;
+        summary["strategy"] = Value::Null;
+    }
     if let Some(meta) = meta {
         for (target, field) in [
             ("snapshotId", "snapshotId"),

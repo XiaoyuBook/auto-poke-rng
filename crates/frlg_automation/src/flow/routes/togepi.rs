@@ -190,6 +190,7 @@ impl Flow<'_> {
             (Err(reason), _) => Err(reason.clone()),
             (Ok(None), _) => Ok(None),
             (Ok(Some(_)), Some(0)) => {
+                self.port.log(Event::SeedConfirmed);
                 self.say("Seed 与目标一致，开始孵蛋");
                 return Ok(Seed::Right);
             }

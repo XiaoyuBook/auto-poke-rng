@@ -458,7 +458,7 @@ export type RoundOutcome =
   | 'reverseGuard'
   | 'named'
   | 'starterMissed' | 'captureExhausted' | 'missedTrigger' | 'userStopped' | 'deviceLost' | 'scriptError'
-  | 'failed' // 火红叶绿流程报错停机，原因见 frlg.detail;
+  | 'failed'; // 火红叶绿流程报错停机，原因见 frlg.detail
 
 export interface TimelineItem {
   id: number;

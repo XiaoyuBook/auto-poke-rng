@@ -672,7 +672,7 @@ impl Port for Device<'_> {
                 }
             }
             // 只供轮次记录，上面已经转交。
-            Event::Lag(_) => {}
+            Event::Lag(_) | Event::Heard | Event::SeedConfirmed => {}
         }
     }
 }

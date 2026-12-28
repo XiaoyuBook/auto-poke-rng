@@ -147,7 +147,7 @@ export interface AppState {
   preflight: { hunt: PreflightItem[]; tid: PreflightItem[] };
   task: TaskView | null;
   recordsRevision: number;
-  /** 收到多少次新增记录的通知。与清理分开计，新增时列表和所选轮次都保留，只补上新的一轮。 */
+  /** 收到多少次新增记录的通知。与清理分开计，新增时保留列表和点选过的轮次；没有点选时记录页跟到最新一轮，与珍钻开新一轮时相同。 */
   recordsAdded: number;
   delayEstimate: DelayEstimate | null;
   script: ScriptRunState;

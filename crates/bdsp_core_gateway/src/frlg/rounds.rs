@@ -73,8 +73,9 @@ fn verdict(result: &Value) -> String {
     }
 }
 
-// 反查定出的 Seed 与帧数。只剩一个候选，或由最近几轮的共同偏差定出一个时两项都有；
-// 核对 Seed 时几个候选同属一个 Seed，只有 Seed 是确定的。其余多解不挑一个充数。
+// 反查定出的 Seed 与帧数。只剩一个候选，或由最近几轮的共同偏差定出一个时两项都有。
+// 几个候选同属一个 Seed 时只有 Seed 是确定的，其余多解不挑一个充数。
+// 孵蛋核对 Seed 时读的是水面的野生，它比蛋晚遇到，帧数不能和目标相比，只取 Seed。
 fn found(result: &Value) -> (Option<String>, Option<u64>) {
     let hits = result["candidates"]
         .as_array()
@@ -87,6 +88,7 @@ fn found(result: &Value) -> (Option<String>, Option<u64>) {
     };
     let seed = |hit: &Value| hit["seed"].as_str().map(str::to_owned);
     match (picked, hits) {
+        (Some(hit), _) if result["seedCheck"] == true => (seed(hit), None),
         (Some(hit), _) => (seed(hit), hit["advances"].as_u64()),
         (None, [first, rest @ ..]) if rest.iter().all(|hit| hit["seed"] == first["seed"]) => {
             (seed(first), None)
@@ -149,6 +151,9 @@ impl Rounds {
     fn listen(&self, event: Event<'_>) {
         let now = &mut self.active.borrow_mut().now;
         match event {
+            // 随后的分数可能因停止或断流出不来，不能写成没有结论。
+            Event::Heard => now.body.sound = Some(FrlgSound::Heard),
+            Event::SeedConfirmed => now.body.seed = Some(now.body.target_seed.clone()),
             Event::Sound(result) => {
                 now.body.sound = Some(match result.outcome {
                     SoundOutcome::Heard => FrlgSound::Heard,
@@ -181,7 +186,10 @@ impl Rounds {
         now.candidates = result["candidates"]
             .as_array()
             .map_or(0, |hits| hits.len() as u32);
-        (now.body.seed, now.body.advances) = found(result);
+        let (seed, advances) = found(result);
+        // 孵出来的反查有多解时，仍保留孵蛋前已经确认的 Seed。
+        now.body.seed = seed.or(now.body.seed.take());
+        now.body.advances = advances;
         now.verdict = Some(verdict(result));
     }
 
@@ -321,4 +329,7 @@ fn a_new_battle_drops_the_verdicts_of_the_last_one() {
     );
     rounds.listen(Event::Lag(None));
     assert_eq!(verdicts(), (None, None));
+    // 听到了但分数没出来就停下，仍写听到。
+    rounds.listen(Event::Heard);
+    assert_eq!(verdicts(), (Some(FrlgSound::Heard), None));
 }

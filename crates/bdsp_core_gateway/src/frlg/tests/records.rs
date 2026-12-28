@@ -500,6 +500,36 @@ fn an_interrupted_recording_is_still_recorded_as_shiny() {
     }
 }
 
+// 孵蛋先用水面的野生核对 Seed。Seed 不对时读的是那只野生，它比蛋晚遇到，帧数与目标没有可比性，
+// 只能写下 Seed。核对通过后骑车途中停下的，已经确认的 Seed 也要留下。
+#[test]
+fn a_seed_check_records_the_seed_but_not_the_wild_frame() {
+    // 表里往后 2 行的 Seed，核对用的野生仍指向 B744。
+    let mut case = egg_case();
+    case.seed = "47C0";
+    let egg = ("Gift", "", 175);
+    let played = play(case, egg);
+    let row = &played.rounds()[0];
+    let file = played.gateway.frlg_dir().join("native-runs/7/result.json");
+    let saved: Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    assert_eq!(saved["seedCheck"], true);
+    assert_eq!(saved["candidates"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        (&row["round"], &row["frlg"]["seed"]),
+        (&json!(1), &json!("B744"))
+    );
+    assert_eq!(row["frlg"].get("advances"), None, "{row}");
+
+    let whole = play(egg_case(), egg);
+    let mut rows = whole.world.trace.iter();
+    let riding = rows.find(|(_, text)| text.contains("开始孵蛋")).unwrap().0 + 60_000;
+    let cut = play_with(egg_case(), egg, Interrupt::Stop(riding), None, |_| {});
+    let row = &cut.rounds()[0];
+    assert_eq!(row["outcome"], "userStopped");
+    assert_eq!(row["frlg"]["seed"], egg_case().seed, "{row}");
+    assert_eq!(row["frlg"].get("advances"), None);
+}
+
 fn filler(run: &str, round: u32) -> RoundSummary {
     let text = json!({"runId":run, "round":round, "startedAt":1, "endedAt":2, "kind":"frlg", "outcome":"stopped",
         "frozen":{"delay":0,"strategy":"fixed","species":42,"scriptWaitFrames":0},
@@ -628,6 +658,11 @@ fn records_are_exported_in_the_shared_table() {
     assert!(rows.iter().all(|row| row.len() == rows[0].len()));
     assert!(rows[1].last().unwrap().contains("fr_nx2"));
     assert_eq!(rows[2].last(), Some(&""));
+    // 火叶没有 Delay，两列留空，不能写成 0 帧、固定策略。珍钻照旧。
+    let column = |name| rows[0].iter().position(|head| *head == name).unwrap();
+    let (delay, strategy) = (column("delay"), column("strategy"));
+    assert_eq!((rows[1][delay], rows[1][strategy]), ("", ""));
+    assert_eq!((rows[2][delay], rows[2][strategy]), ("74", "mode"));
 }
 
 // 正式启动的运行：记录的编号就是 `frlg.run` 返回的编号，发布运行终态时最后一条已经写好，
