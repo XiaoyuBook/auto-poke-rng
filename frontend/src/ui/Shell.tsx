@@ -20,6 +20,7 @@ import { windowDragStart } from '../desktop/window-chrome';
 import { errorText } from '../lib/frames';
 import { stepZoomFactor, ZOOM_MAX, ZOOM_MIN, type ZoomShortcutKey } from '../lib/workspace-layout';
 import { FrlgSoundPanel } from './FrlgSoundPanel';
+import { reportTone } from './run';
 import { FrlgSavesDock, SavesDock } from './Saves';
 import { probeEasyCon, probeFailureText, quickConnect, quickConnectSummary } from '../lib/device-connect';
 
@@ -82,7 +83,11 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
     (s) => ({ page: s.nav.page, sample: s.sample, version: s.version, devices: s.devices, popover: s.ui.popover, record: s.ui.record }),
     shallow,
   );
-  const task = useStore((s) => (s.task ? { kind: s.task.kind, status: s.task.status, code: s.task.report?.code } : null), (a, b) => JSON.stringify(a) === JSON.stringify(b));
+  // R.3：侧栏终态红点统一复用 reportTone，与报告卡片和流程步骤保持单一真源；可空任务使用显式字段比较器。
+  const task = useStore(
+    (s) => (s.task ? { kind: s.task.kind, status: s.task.status, bad: s.task.report != null && reportTone(s.task.report) === 'bad' } : null),
+    (a, b) => a === b || (!!a && !!b && a.kind === b.kind && a.status === b.status && a.bad === b.bad),
+  );
   const scriptBusy = useStore((s) => s.script.status === 'running' || s.script.status === 'paused');
   const frlgBusy = useStore((s) => frlgRunning(s) || frlgPreparing(s));
   const vRef = useRef<HTMLButtonElement>(null);
@@ -120,7 +125,7 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
                 <button key={it.p} className={'nav ' + (page === it.p ? 'on' : '')} onClick={() => navigate(it.p)} title={it.l} data-nav={it.p} data-tour={`nav-${it.p}`}>
                   <Ic s={16} />
                   <span className="lbl-t">{it.l}</span>
-                  {live && <i className={'live ' + (task!.status === 'stopped' ? (task!.code === 'user' || task!.code === 'completed' ? 'stopped' : 'bad') : '')} />}
+                  {live && <i className={'live ' + (task!.status === 'stopped' ? (task!.bad ? 'bad' : 'stopped') : '')} />}
                   {((it.p === 'script' && scriptBusy && !frlgBusy) || (it.p === 'frlg' && frlgBusy)) && <i className="live" />}
                 </button>
               );

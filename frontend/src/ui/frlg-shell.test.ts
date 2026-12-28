@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ActivityBlocker, LogEntry } from '../contract/types';
-import { controllerOccupied, frlgPreparing, gameSwitchLocked, getState, setState, type AppState } from '../store';
+import type { ActivityBlocker, LogEntry, StopCode, StopReport, TaskKind, TidOutcome } from '../contract/types';
+import { controllerOccupied, frlgPreparing, gameSwitchLocked, getState, setState, type AppState, type TaskView } from '../store';
 import { LogLine, Monitor, Rail } from './Shell';
 import { LogModal } from './FullLogModal';
+import { reportTone, type ReportTone } from './run';
 
 const initial = getState();
 afterEach(() => setState(() => initial));
@@ -87,6 +88,106 @@ describe('脚本页的搜图标签入口（P3）', () => {
       setState((s) => ({ ui: { ...s.ui, game } }));
       const html = renderToStaticMarkup(createElement(ScriptPage));
       expect(html.includes('data-testid="script-labels"'), game).toBe(game === 'bdsp');
+    }
+  });
+});
+
+const ALL_STOP_CODES: readonly StopCode[] = [
+  'user', 'userStopped', 'completed',
+  'shinyFound', 'starterShiny', 'reverseGuard',
+  'noCandidate', 'named',
+  'starterUnknown', 'deviceLost', 'scriptError', 'sameSeedNoCandidate', 'missedTrigger', 'captureExhausted',
+];
+const ALL_TID_OUTCOMES: readonly (TidOutcome | undefined)[] = [
+  undefined, 'named', 'noCandidate', 'captureExhausted', 'missedTrigger', 'userStopped', 'deviceLost', 'scriptError',
+];
+// 独立期望表，不从生产 TONE 推导（R.3）。userStopped 与 user 同属中性主动停止，不套用出闪金星（warn）或异常红点（bad）。
+const EXPECTED_STOP_TONE: Record<StopCode, ReportTone> = {
+  completed: 'good',
+  noCandidate: 'good',
+  named: 'good',
+  shinyFound: 'warn',
+  starterShiny: 'warn',
+  reverseGuard: 'warn',
+  user: '',
+  userStopped: '',
+  starterUnknown: 'bad',
+  deviceLost: 'bad',
+  scriptError: 'bad',
+  sameSeedNoCandidate: 'bad',
+  missedTrigger: 'bad',
+  captureExhausted: 'bad',
+};
+
+const navButton = (html: string, nav: string) =>
+  html.match(new RegExp(`<button[^>]*data-nav="${nav}"[^>]*>[\\s\\S]*?</button>`))?.[0] ?? '';
+
+const makeTask = (kind: TaskKind, status: TaskView['status'], report?: Pick<StopReport, 'code' | 'outcome'>): TaskView => ({
+  runId: '1',
+  kind,
+  startPoint: 'script',
+  loop: { kind: 'once' },
+  startedAt: 1,
+  status,
+  round: 1,
+  phase: 'idle',
+  phaseLabel: '空闲',
+  timeline: [],
+  history: [],
+  ...(report && {
+    report: {
+      runId: '1', round: 1, phase: 'idle', code: report.code, ...(report.outcome ? { outcome: report.outcome } : {}),
+      title: '停机', detail: '', evidence: [], candidateIds: [], suggestions: [],
+    },
+  }),
+});
+
+describe('终态色调与侧栏红点真源统一（E-01 / #127）', () => {
+  it('属性：全部 14×8 终态组合下 reportTone 与侧栏圆点唯一对齐，outcome 优先于 code', () => {
+    let checked = 0;
+    for (const code of ALL_STOP_CODES) {
+      for (const outcome of ALL_TID_OUTCOMES) {
+        const expected = EXPECTED_STOP_TONE[outcome ?? code];
+        const report = { code, ...(outcome ? { outcome } : {}) };
+        const label = `${code}/${outcome ?? 'none'}`;
+        expect(reportTone(report), `tone:${label}`).toBe(expected);
+        for (const kind of ['hunt', 'tid'] as const) {
+          setState((s) => ({ ui: { ...s.ui, game: 'bdsp' }, task: makeTask(kind, 'stopped', report) }));
+          const html = rail();
+          const own = navButton(html, kind);
+          const other = navButton(html, kind === 'tid' ? 'hunt' : 'tid');
+          expect(own, `rail:${kind}:${label}`).toContain(expected === 'bad' ? 'class="live bad"' : 'class="live stopped"');
+          expect(other, `other:${kind}:${label}`).not.toContain('class="live');
+        }
+        checked += 1;
+      }
+    }
+    expect(checked).toBe(112);
+  });
+
+  it('反例回归：同 code 仅换 outcome 切换侧栏红点；非终态、缺报告与御三家映射均不误报红点', () => {
+    // 最小反例：noCandidate 缺 outcome 仍为 good；userStopped 为中性停止而非金星或红点。
+    expect(reportTone({ code: 'noCandidate' })).toBe('good');
+    expect(reportTone({ code: 'named' })).toBe('good');
+    expect(reportTone({ code: 'userStopped' })).toBe('');
+
+    // 同为 completed，仅 outcome 变化即切换侧栏圆点。
+    setState((s) => ({ ui: { ...s.ui, game: 'bdsp' }, task: makeTask('tid', 'stopped', { code: 'completed', outcome: 'captureExhausted' }) }));
+    expect(navButton(rail(), 'tid')).toContain('class="live bad"');
+    setState((s) => ({ ui: { ...s.ui, game: 'bdsp' }, task: makeTask('tid', 'stopped', { code: 'completed', outcome: 'named' }) }));
+    expect(navButton(rail(), 'tid')).toContain('class="live stopped"');
+
+    // 御三家任务映射到 hunt 导航；缺 report 的已停止态与运行中各阶段均不亮红点。
+    setState((s) => ({ ui: { ...s.ui, game: 'bdsp' }, task: makeTask('starter', 'stopped', { code: 'starterShiny' }) }));
+    expect(navButton(rail(), 'hunt')).toContain('class="live stopped"');
+    setState((s) => ({ ui: { ...s.ui, game: 'bdsp' }, task: makeTask('hunt', 'stopped') }));
+    expect(navButton(rail(), 'hunt')).toContain('class="live stopped"');
+    for (const status of ['preparing', 'running', 'cancelling', 'releasing'] as const) {
+      setState((s) => ({ ui: { ...s.ui, game: 'bdsp' }, task: makeTask('hunt', status, { code: 'deviceLost' }) }));
+      const own = navButton(rail(), 'hunt');
+      expect(own, status).toContain('class="live "');
+      expect(own, status).not.toContain('live bad');
+      expect(own, status).not.toContain('live stopped');
     }
   });
 });
