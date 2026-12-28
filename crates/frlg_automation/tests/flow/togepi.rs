@@ -3,17 +3,17 @@
 //! 站位和骑车路线没有实机记录，正式入口拿不到方案，这里直接给出路线。
 use super::{
     Random, case,
-    grass::wild,
+    grass::{GAMES, use_version, wild, wild_routes},
     results,
     roaming::{
-        Edge, after_trigger, approach_matches, born, count, edges, free, plan_of, play, reference,
-        relative, route_of, stops_cleanly, when,
+        Edge, after_trigger, approach_matches, born, count, edges, free, game_of, plan_of, play,
+        reference, relative, route_in, stops_cleanly, when,
     },
 };
 use crate::game::{Case, Egg, Encounter, Ending, Trip, World, egg_case};
 use frlg_automation::{
     builtin_images::find_label,
-    flow::{Key, Kind, Need, PartySlot, ROUTES, Tv},
+    flow::{Key, Kind, Need, PartySlot, ROUTES, Route, Tv},
     grass::Plan,
     scan::seed_rows,
 };
@@ -25,18 +25,31 @@ const PLACE: &str = "Five Island Water Labyrinth";
 /// 203 个来回。
 const RIDES: u32 = 203 * 2;
 
+/// 该版本水之迷宫的冲浪，核对用的野生从它的遭遇表生成。
+fn water(game: &str) -> (&'static Route, &'static str) {
+    let mut rows = wild_routes("Surfing").into_iter();
+    rows.find(|(route, place)| route.game == game && *place == PLACE)
+        .unwrap()
+}
+
 /// 核对用的野生：离目标 `row` 行，触发后约 2000 帧。
 fn witness(case: &Case, row: i32, frames: u32) -> Encounter {
-    let rows = seed_rows("fr_nx2", case.seed_mode).unwrap();
+    let game = game_of(case);
+    let rows = seed_rows(game, case.seed_mode).unwrap();
     let target = u16::from_str_radix(case.seed, 16).unwrap();
     let at = rows.iter().position(|seed| seed.value == target).unwrap();
     let seed = rows[at.strict_add_signed(row as isize)].value;
-    wild("Surfing", PLACE, seed, case.advances as u32 + frames, 1).encounter()
+    wild(water(game), seed, case.advances as u32 + frames, 1).encounter()
 }
 
 /// Seed 偏差依次为 `rows` 的几轮，最后一轮之后波克比孵出来。
 fn scene(tv: bool, rows: &[i32], frames: u32) -> Case {
+    scene_in("fr_nx2", tv, rows, frames)
+}
+
+fn scene_in(game: &str, tv: bool, rows: &[i32], frames: u32) -> Case {
     let mut case = case(if tv { "single_tv" } else { "single" });
+    use_version(&mut case, game);
     case.debug = false;
     let wilds = rows.iter().map(|&row| witness(&case, row, frames));
     case.setup.encounters = wilds.collect();
@@ -59,8 +72,13 @@ fn egg(case: &mut Case) -> &mut Egg {
 
 /// 不用喂糖就能定出 Seed 的一帧，对照按键时用。
 fn direct(tv: bool) -> u32 {
-    let case = case(if tv { "single_tv" } else { "single" });
-    let plan = Plan::for_route(route_of(TOGEPI), &plan_of(&case, TOGEPI)).unwrap();
+    direct_in("fr_nx2", tv)
+}
+
+fn direct_in(game: &str, tv: bool) -> u32 {
+    let mut case = case(if tv { "single_tv" } else { "single" });
+    use_version(&mut case, game);
+    let plan = Plan::for_route(route_in(game, TOGEPI), &plan_of(&case, TOGEPI)).unwrap();
     (2000..2400)
         .find(|&frames| {
             let mon = witness(&case, 0, frames);
@@ -92,23 +110,37 @@ fn frlg_witness() -> frlg_automation::flow::Target {
 // 附录 A.3、A.8：数据逐项相符。R.5：没有实机记录时拒绝并说明原因，要用的图片都已内置。
 #[test]
 fn togepi_is_listed_but_refused() {
-    let route = route_of(TOGEPI);
-    assert_eq!(route.kind, Kind::Egg);
-    assert_eq!(ROUTES.iter().filter(|row| row.kind == Kind::Egg).count(), 1);
-    assert_eq!(route.target.place(), ("Gift", None));
-    assert!(route.target.allows("fr_nx2", TOGEPI, 5));
-    assert_eq!((route.game, route.offset), ("fr_nx2", 157));
-    assert_eq!(route.tv, Tv::Registered { offset: -5558 });
-    assert_eq!((route.trigger, route.party), (Key::A, PartySlot::Fifth));
-    for need in [Need::SweetScentLead, Need::MasterBallFirst] {
-        assert!(route.needs.contains(&need));
+    assert_eq!(ROUTES.iter().filter(|row| row.kind == Kind::Egg).count(), 2);
+    let ride = "待实机确认领蛋站位与骑车路线";
+    for (game, reason) in [
+        ("fr_nx2", ride.to_owned()),
+        (
+            "lg_nx2",
+            format!("缺少叶绿的 HOME 标题和标题画面图片，{ride}"),
+        ),
+    ] {
+        let route = route_in(game, TOGEPI);
+        assert_eq!(route.kind, Kind::Egg);
+        assert_eq!(route.target.place(), ("Gift", None));
+        assert!(route.target.allows(game, TOGEPI, 5));
+        assert_eq!((route.game, route.offset), (game, 157));
+        assert_eq!(route.tv, Tv::Registered { offset: -5558 });
+        assert_eq!((route.trigger, route.party), (Key::A, PartySlot::Fifth));
+        for need in [Need::SweetScentLead, Need::MasterBallFirst] {
+            assert!(route.needs.contains(&need));
+        }
+        for label in route.labels() {
+            assert!(find_label(label).is_some(), "{label}");
+        }
+        // 核对用的野生取自这个版本的遭遇表。
+        let own = frlg_rng::data::encounter_species(PLACE, "Surfing", game);
+        assert_eq!(route.battle_species(), own);
+        let mut case = case("single");
+        use_version(&mut case, game);
+        let found = Plan::new(&plan_of(&case, TOGEPI), &Default::default()).err();
+        assert_eq!(found.as_deref(), route.blocked);
+        assert_eq!(found, Some(reason));
     }
-    for label in route.labels() {
-        assert!(find_label(label).is_some(), "{label}");
-    }
-    let found = Plan::new(&plan_of(&case("single"), TOGEPI), &Default::default()).err();
-    assert_eq!(found.as_deref(), route.blocked);
-    assert_eq!(found.as_deref(), Some("待实机确认领蛋站位与骑车路线"));
 }
 
 fn formal(tv: bool) -> Vec<Edge> {
@@ -121,9 +153,13 @@ fn formal(tv: bool) -> Vec<Edge> {
 // 以及退出能力页、骑车到打开孵出个体的概览页，各段内部逐毫秒相同。
 #[test]
 fn togepi_matches_the_script_reference() {
-    for tv in [false, true] {
-        let name = format!("电视 {tv}");
-        let (result, device) = play(scene(tv, &[0], direct(tv)), TOGEPI, free);
+    for (game, tv) in GAMES
+        .into_iter()
+        .flat_map(|game| [(game, false), (game, true)])
+    {
+        let name = format!("{game} 电视 {tv}");
+        let scene = scene_in(game, tv, &[0], direct_in(game, tv));
+        let (result, device) = play(scene, TOGEPI, free);
         assert_eq!(result, Ok(()), "{name}");
         let fed = device
             .world
@@ -187,10 +223,11 @@ fn restarts(world: &World) -> usize {
 fn a_right_seed_is_hatched_and_the_true_individual_is_found() {
     let mut random = Random(175);
     let mut fed = 0;
-    for round in 0..12 {
+    for round in 0..16 {
+        let game = GAMES[round / 8];
         let tv = round % 4 == 3;
         let frames = 1500 + random.below(2500) as u32;
-        let mut scene = scene(tv, &[0], frames);
+        let mut scene = scene_in(game, tv, &[0], frames);
         egg(&mut scene).surf = 1 + random.below(20) as u32;
         let (result, device) = play(scene, TOGEPI, |_| {});
         // 反查出多只时可能碰巧含闪光或个体值相同，都按现有规则停下。
@@ -332,7 +369,7 @@ fn a_possibly_shiny_witness_keeps_the_scene() {
         let target = u16::from_str_radix(scene.seed, 16).unwrap();
         let at = rows.iter().position(|seed| seed.value == target).unwrap() + row as usize;
         let frame = scene.advances as u32 + direct(false);
-        let pid = wild("Surfing", PLACE, rows[at].value, frame, 1).pid;
+        let pid = wild(water("fr_nx2"), rows[at].value, frame, 1).pid;
         // 让真实的那只恰好算成闪光。
         scene.tsv = (pid >> 16) as u16 ^ pid as u16;
         let (result, device) = play(scene, TOGEPI, |_| {});
@@ -345,6 +382,21 @@ fn a_possibly_shiny_witness_keeps_the_scene() {
         assert_eq!(
             (&value["seedCheck"], &value["estimate"]),
             (&json!(true), &json!(null))
+        );
+    }
+}
+
+// 识图慢时也要认得出已经上水：一帧花 300 ms 仍凑得齐两张不同的新帧。
+#[test]
+fn slow_recognition_still_confirms_the_water() {
+    for read_ms in [60, 150, 300] {
+        let (_, device) = play(scene(false, &[0], direct(false)), TOGEPI, |device| {
+            device.world.read_ms = read_ms;
+            device.world.stop_at = Some(1_000_000);
+        });
+        assert!(
+            count(&device.world, "正在核对野生精灵与名称") > 0,
+            "{read_ms}"
         );
     }
 }

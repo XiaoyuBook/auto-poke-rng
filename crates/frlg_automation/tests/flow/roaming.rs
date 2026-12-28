@@ -2,7 +2,11 @@
 //!
 //! 这些路线缺识图图片，正式入口拿不到方案，这里用 [`Plan::for_route`] 直接给出路线。
 //! 流程可能一直重来，所有场景都经过 [`play`]，带默认停止时刻：回归时是失败，不会卡住。
-use super::{Random, case, device, fixture, results};
+use super::{
+    Random, case, device, fixture,
+    grass::{GAMES, use_version},
+    results,
+};
 use crate::device::{STOPPED, Virtual, run_job};
 use crate::game::{Beast, Case, Encounter, Ending, Grown, Scene, Trip, World};
 use frlg_automation::{
@@ -96,18 +100,30 @@ pub(super) fn when(world: &World, text: &str) -> u64 {
     rows.next().unwrap_or_else(|| panic!("没有「{text}」")).0
 }
 
-pub(super) fn route_of(species: u16) -> &'static Route {
-    let mut found = ROUTES.iter().filter(
-        |route| matches!(route.target, Target::Static { species: id, .. } if id == species),
-    );
+/// 场景属于哪个版本。叶绿的场景由 [`use_version`] 换过 Seed。
+pub(super) fn game_of(case: &Case) -> &'static str {
+    if ["12BB", "997D"].contains(&case.seed) {
+        "lg_nx2"
+    } else {
+        "fr_nx2"
+    }
+}
+
+pub(super) fn route_in(game: &str, species: u16) -> &'static Route {
+    let mut found = ROUTES.iter().filter(|route| {
+        route.game == game
+            && matches!(route.target, Target::Static { species: id, .. } if id == species)
+    });
     let route = found.next().expect("路线表里没有该目标");
     assert!(found.next().is_none());
     route
 }
 
 pub(super) fn plan_of(case: &Case, species: u16) -> PlanSummary {
-    let (category, _) = route_of(species).target.place();
+    let game = game_of(case);
+    let (category, _) = route_in(game, species).target.place();
     PlanSummary {
+        game: game.into(),
         method: "Static 1".into(),
         category: category.into(),
         location: String::new(),
@@ -118,7 +134,7 @@ pub(super) fn plan_of(case: &Case, species: u16) -> PlanSummary {
 
 /// 方法 1 在目标后 `row` 行、`frames` 帧处生成的个体。游走三兽只保留第一个个体值字的低八位。
 pub(super) fn born(case: &Case, species: u16, level: u8, row: usize, frames: u32) -> Encounter {
-    let rows = seed_rows("fr_nx2", case.seed_mode).unwrap();
+    let rows = seed_rows(game_of(case), case.seed_mode).unwrap();
     let target = u16::from_str_radix(case.seed, 16).unwrap();
     let at = rows.iter().position(|seed| seed.value == target).unwrap() + row;
     let mut state = lcrng::jump(u32::from(rows[at].value), case.advances as u32 + frames);
@@ -129,7 +145,7 @@ pub(super) fn born(case: &Case, species: u16, level: u8, row: usize, frames: u32
         (a, b) = (a & 255, 0);
     }
     let ivs = [a, a >> 5, a >> 10, b >> 5, b >> 10, b].map(|word| (word & 31) as u8);
-    let base = data::personal(species, Some("fr_nx2"));
+    let base = data::personal(species, Some(game_of(case)));
     let nature = (pid % 25) as u8;
     let stats = |level: u8| {
         std::array::from_fn(|i| stat_value(i, base.stats[i], ivs[i], 0, level, Some(nature.into())))
@@ -155,7 +171,12 @@ pub(super) fn born(case: &Case, species: u16, level: u8, row: usize, frames: u32
 
 /// 一只游走目标的场景。个体比目标晚 3 行、多 12 帧，依次按 `endings` 结束各次遭遇。
 fn scene(species: u16, tv: bool, endings: &[Ending]) -> Case {
+    scene_in("fr_nx2", species, tv, endings)
+}
+
+fn scene_in(game: &str, species: u16, tv: bool, endings: &[Ending]) -> Case {
     let mut case = case(if tv { "single_tv" } else { "single" });
+    use_version(&mut case, game);
     case.debug = false;
     let mon = born(&case, species, 50, 3, 12);
     let each = endings.iter().map(|&ending| Encounter { ending, ..mon });
@@ -194,7 +215,7 @@ pub(super) fn play(
         ..super::case("single")
     };
     let job = Job {
-        plan: Plan::for_route(route_of(species), &plan_of(&case, species)).unwrap(),
+        plan: Plan::for_route(route_in(game_of(&case), species), &plan_of(&case, species)).unwrap(),
         ..device::job(&like)
     };
     run_job(case, &job, |device| {
@@ -238,18 +259,24 @@ pub(super) fn approach_matches(world: &World, name: &str, marker: &str, tv: bool
     }
 }
 
-// 附录 A.7：三只都在表里，数据逐项相符，规划器认得它们。
+fn both() -> impl Iterator<Item = (&'static str, u16)> {
+    GAMES
+        .into_iter()
+        .flat_map(|game| BEASTS.map(|species| (game, species)))
+}
+
+// 附录 A.7：三只在两个版本里都在表里，数据逐项相符，规划器认得它们。
 #[test]
 fn the_table_has_the_three_beasts() {
     let listed = ROUTES.iter().filter(|route| route.kind == Kind::Roaming);
-    assert_eq!(listed.count(), 3);
-    for species in BEASTS {
-        let route = route_of(species);
+    assert_eq!(listed.count(), 6);
+    for (game, species) in both() {
+        let route = route_in(game, species);
         let name = data::species_name(species);
-        assert!(planner::static_targets("fr_nx2", "Roaming").contains(&name.as_str()));
+        assert!(planner::static_targets(game, "Roaming").contains(&name.as_str()));
         assert_eq!(route.target.place(), ("Roaming", None));
-        assert!(route.target.allows("fr_nx2", species, 50));
-        assert_eq!((route.game, route.offset), ("fr_nx2", 166));
+        assert!(route.target.allows(game, species, 50));
+        assert_eq!((route.game, route.offset), (game, 166));
         assert_eq!(route.tv, Tv::Registered { offset: -5558 });
         assert_eq!((route.trigger, route.party), (Key::A, PartySlot::Last));
         for need in [Need::FreePartySlot, Need::MasterBallFirst] {
@@ -261,8 +288,10 @@ fn the_table_has_the_three_beasts() {
 // R.5：缺图的路线说明原因并拒绝，改设置也不能放行。缺的正好是喷雾用完的提示，补图后要改这里。
 #[test]
 fn beasts_are_refused_until_the_repel_image_exists() {
-    for species in BEASTS {
-        let route = route_of(species);
+    for (game, species) in both() {
+        let route = route_in(game, species);
+        let mut case = case("single");
+        use_version(&mut case, game);
         let missing: Vec<_> = route
             .labels()
             .iter()
@@ -274,23 +303,30 @@ fn beasts_are_refused_until_the_repel_image_exists() {
                 mystery_gift_enabled: gift,
                 ..Default::default()
             };
-            let found = Plan::new(&plan_of(&case("single"), species), &options).err();
+            let found = Plan::new(&plan_of(&case, species), &options).err();
             assert_eq!(found.as_deref(), route.blocked);
-            assert_eq!(
-                found.as_deref(),
-                Some("缺少喷雾用完提示的识图图片，走路路线待实机确认")
-            );
+            let lost = "缺少喷雾用完提示的识图图片，走路路线待实机确认";
+            let reason = match game {
+                "fr_nx2" => lost.to_owned(),
+                _ => format!("缺少叶绿的 HOME 标题和标题画面图片，{lost}"),
+            };
+            assert_eq!(found, Some(reason));
         }
     }
 }
 
+// 对照数据只录了火红，叶绿的按键相同。
 // 设备不耗时的情况下与脚本对照：触发前的对话、触发后出门飞行、喷雾、走进草丛遇到、出场，逐毫秒相同；
 // 投球和抓获之后各段内部逐毫秒相同，段与段之间等画面。
 #[test]
 fn every_beast_matches_the_script_reference() {
-    for (species, tv) in BEASTS.into_iter().flat_map(|id| [(id, false), (id, true)]) {
-        let name = format!("{species} 电视 {tv}");
-        let (result, device) = play(scene(species, tv, &[Ending::Caught]), species, free);
+    for (game, species, tv) in both().flat_map(|(game, id)| [(game, id, false), (game, id, true)]) {
+        let name = format!("{game} {species} 电视 {tv}");
+        let (result, device) = play(
+            scene_in(game, species, tv, &[Ending::Caught]),
+            species,
+            free,
+        );
         assert_eq!(result, Ok(()), "{name}");
         let marker = "日志 定点推帧";
         approach_matches(&device.world, "roaming_beasts", marker, tv);
@@ -579,7 +615,11 @@ fn an_unseen_battle_is_never_closed() {
 
 /// 首次反查的候选里，与这一只个体值完全相同的有几只，含它自己。
 fn twins(scene: &Case, mon: &Encounter) -> usize {
-    let plan = Plan::for_route(route_of(mon.species), &plan_of(scene, mon.species)).unwrap();
+    let plan = Plan::for_route(
+        route_in(game_of(scene), mon.species),
+        &plan_of(scene, mon.species),
+    )
+    .unwrap();
     let read = Capture {
         species: mon.species,
         nature: mon.nature,

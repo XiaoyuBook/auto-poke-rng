@@ -10,6 +10,8 @@ mod game;
 mod gift;
 #[path = "flow/grass.rs"]
 mod grass;
+#[path = "flow/leaf_green.rs"]
+mod leaf_green;
 #[path = "flow/roaming.rs"]
 mod roaming;
 #[path = "flow/rods.rs"]
@@ -684,8 +686,11 @@ fn only_routes_in_the_table_get_a_plan() {
                     plan.category = category.into();
                     plan.location = location;
                     let grass = category == "Grass";
-                    let listed = game == "fr_nx2" && method != "Static 1" && category != "Starter";
-                    let expected = listed && grass && plan.location == "Cerulean Cave 1F";
+                    let listed = ["fr_nx2", "lg_nx2"].contains(&game)
+                        && method != "Static 1"
+                        && category != "Starter";
+                    let expected =
+                        listed && game == "fr_nx2" && grass && plan.location == "Cerulean Cave 1F";
                     // 普通草丛的其他地点、全部冲浪地点和三种钓竿已在表里，站位还没有实机确认。
                     let waiting = listed
                         && !expected
@@ -699,7 +704,9 @@ fn only_routes_in_the_table_get_a_plan() {
                         assert_eq!(found.is_ok(), expected && !gift, "{plan:?} {gift}");
                         if let Err(reason) = found {
                             // 前端按这段开头换成自己的用语。
-                            let start = if waiting {
+                            let start = if waiting && game == "lg_nx2" {
+                                "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位"
+                            } else if waiting {
                                 "待实机确认站位"
                             } else {
                                 "原生校准使用英文火红"
@@ -719,6 +726,13 @@ fn only_routes_in_the_table_get_a_plan() {
 // 路线表自检：目标不重复，遭遇表存在，登记电视的路线要提醒玩家放好电视。
 #[test]
 fn the_route_table_is_consistent() {
+    // 其他用例和网关以首行作为实测过的基准路线，新增的批次和版本都接在后面。
+    assert_eq!(ROUTES[0].game, "fr_nx2");
+    assert_eq!(
+        ROUTES[0].target.place(),
+        ("Grass", Some("Cerulean Cave 1F"))
+    );
+    assert_eq!(ROUTES[0].blocked, None);
     for (index, route) in ROUTES.iter().enumerate() {
         let key = |route: &Route| match route.target {
             Target::Wild {

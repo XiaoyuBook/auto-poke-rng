@@ -6,7 +6,8 @@
 //! 现在都不能运行：喷雾用完的提示在脚本里靠文字识别，图库里没有对应图片，走路路线也没有实机记录。
 //! 补图时在图库里加入名为 [`REPEL_OUT`] 的标签。
 use super::{
-    Encounter, Kind, NO_REPEL_IMAGE, Need, PartySlot, Route, Target, Tv, stationary::Ending, togepi,
+    Encounter, FIRE_RED, Kind, NO_REPEL_IMAGE, NO_TITLE_REPEL, NO_TITLE_RIDE, Need, PartySlot,
+    Route, Target, Tv, on_leaf_green, stationary::Ending, togepi,
 };
 use crate::flow::{Fight, Flow, Key, Obtained, steps::ms};
 use crate::initialization::Screen;
@@ -44,7 +45,7 @@ pub(super) static GRASS: Target = Target::Wild {
 
 const fn beast(species: u16) -> Route {
     Route {
-        game: "fr_nx2",
+        game: FIRE_RED,
         target: Target::Static {
             category: "Roaming",
             species,
@@ -72,6 +73,14 @@ const fn beast(species: u16) -> Route {
 
 /// 游走三兽和波克比。
 pub(super) const ROUTES: &[Route] = &[beast(243), beast(244), beast(245), togepi::TOGEPI];
+
+/// 叶绿的同一批。按键沿用火红，没有单独的对照数据。草丛和水面的野生由叶绿的遭遇表决定。
+pub(super) const LEAF_GREEN_ROUTES: &[Route] = &[
+    on_leaf_green(beast(243), NO_TITLE_REPEL),
+    on_leaf_green(beast(244), NO_TITLE_REPEL),
+    on_leaf_green(beast(245), NO_TITLE_REPEL),
+    on_leaf_green(togepi::TOGEPI, NO_TITLE_RIDE),
+];
 
 // 触发键之前的对话，停在最后一句。
 fn talk(flow: &mut Flow<'_>) -> Result<(), String> {

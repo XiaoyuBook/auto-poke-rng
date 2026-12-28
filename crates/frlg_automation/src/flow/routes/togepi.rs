@@ -3,7 +3,9 @@
 //! 按键与等待取自 0.0.3 对照数据 `togepi*`，由 `tests/flow/togepi.rs` 逐键逐毫秒核对。
 //! 现在不能运行：领蛋的站位、走到水边和骑车往返的路线都没有实机记录。看电视时自行车从背包拿，
 //! 脚本按到重要道具页第 4 格，说明文字却写第 2 项，也要实机确认。
-use super::{Kind, Need, PartySlot, Route, Target, Tv, UNCONFIRMED_RIDE, grass, stationary};
+use super::{
+    FIRE_RED, Kind, Need, PartySlot, Route, Target, Tv, UNCONFIRMED_RIDE, grass, stationary,
+};
 use crate::{
     candy::{CandyBranches, InvalidReason, StepOutcome},
     flow::{Event, Fight, Flow, Key, Obtained, Tracker, invalid, steps::ms},
@@ -31,7 +33,7 @@ pub(in crate::flow) static WILD: Target = Target::Wild {
 };
 
 pub(super) const TOGEPI: Route = Route {
-    game: "fr_nx2",
+    game: FIRE_RED,
     target: Target::Static {
         category: "Gift",
         species: 175,
@@ -134,7 +136,12 @@ impl Flow<'_> {
             // AUT.3：只看每次等待的末尾，更早的画面还在对话或转场。
             let due = self.port.now() + ms(2500);
             self.port.wait_until(due - ms(300))?;
-            let afloat = self.see("", 500, |port| Ok((port.score("冲浪")? > 95).then_some(())))?;
+            // 识图慢的机器一帧就要几百毫秒，留够时间看到两张不同的新帧。
+            let afloat = self.see(
+                "",
+                1300,
+                |port| Ok((port.score("冲浪")? > 95).then_some(())),
+            )?;
             self.port.wait_until(due)?;
             if afloat.is_some() {
                 return Ok(());

@@ -484,7 +484,8 @@ mod tests {
         let images = Images::embedded().unwrap();
         let mut available: BTreeSet<&str> = images.names().collect();
         let beasts = || ROUTES.iter().filter(|route| route.kind == Kind::Roaming);
-        assert_eq!(beasts().count(), 3);
+        // 两个版本各三只。
+        assert_eq!(beasts().count(), 6);
         for route in beasts() {
             let error = needed(&available, route).unwrap_err();
             assert_eq!(error, "缺少识图资源 喷雾用完");

@@ -2,7 +2,7 @@
 //!
 //! 按键和等待与 0.0.3 对照数据（`tests/fixtures/flow/`）一致，补偿见 Issue #10 附录 A.4。
 //! 站位和朝向没有实录，准备项只写按键能推出的要求。
-use super::{Kind, Need, PartySlot, Route, Target, Tv};
+use super::{FIRE_RED, Kind, NO_TITLE, Need, PartySlot, Route, Target, Tv, on_leaf_green};
 use crate::flow::{Flow, Key, steps::ms};
 
 /// 触发键之后的一场固定遭遇。
@@ -73,7 +73,7 @@ const fn route(
     needs: &'static [Need],
 ) -> Route {
     Route {
-        game: "fr_nx2",
+        game: FIRE_RED,
         target: Target::Static {
             category,
             species,
@@ -119,11 +119,12 @@ const LUGIA: Route = Route {
     blocked: Some(UNRECORDED),
     ..route("Event", 249, 70, &NAVEL_ROCK_BATTLE, -384, NEEDS)
 };
-/// 图库里没有它的精灵图和名称里的连字符，存档画面也没有实录。原因与
+/// 图库里没有凤王的精灵图和名称里的连字符，存档画面也没有实录。原因与
 /// [`is_supported_species`](crate::builtin_images::is_supported_species) 相同，各入口才说法一致。
+const NO_HO_OH: &str = "物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签";
 const HO_OH: Route = Route {
     trigger: Key::Up,
-    blocked: Some("物种 Ho-Oh (250) 暂不支持：缺少字符 '-' 的内置识图标签"),
+    blocked: Some(NO_HO_OH),
     ..route(
         "Event",
         250,
@@ -147,6 +148,28 @@ const DEOXYS: Route = Route {
 
 pub(super) const ROUTES: &[Route] = &[
     HYPNO, ELECTRODE, SNORLAX, ARTICUNO, ZAPDOS, MOLTRES, MEWTWO, LUGIA, HO_OH, DEOXYS,
+];
+
+/// 叶绿的同一批目标，等级、按键和补偿与火红相同。
+pub(super) const LEAF_GREEN_ROUTES: &[Route] = &[
+    on_leaf_green(HYPNO, NO_TITLE),
+    on_leaf_green(ELECTRODE, NO_TITLE),
+    on_leaf_green(SNORLAX, NO_TITLE),
+    on_leaf_green(ARTICUNO, NO_TITLE),
+    on_leaf_green(ZAPDOS, NO_TITLE),
+    on_leaf_green(MOLTRES, NO_TITLE),
+    on_leaf_green(MEWTWO, NO_TITLE),
+    on_leaf_green(
+        LUGIA,
+        "缺少叶绿的 HOME 标题和标题画面图片，待实机确认存档画面",
+    ),
+    // 凤王的缺图先于路线检查，原因须与火红相同。
+    on_leaf_green(HO_OH, NO_HO_OH),
+    // 叶绿遇到的是防御形态，图库里只有另一形态的精灵图。
+    on_leaf_green(
+        DEOXYS,
+        "缺少叶绿的 HOME 标题和标题画面图片、防御形态的精灵图，待实机确认存档画面",
+    ),
 ];
 
 // 触发键就是第一次按键，读档后原地等待。
