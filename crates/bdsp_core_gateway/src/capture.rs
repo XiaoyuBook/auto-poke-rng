@@ -209,13 +209,7 @@ impl CoreGateway {
 
     /// 等持有会话锁的一方发布完，见网关的 `wait_interactive_results`。
     pub(crate) fn wait_capture_published(&self) {
-        drop(self.capture.0.lock().unwrap());
-    }
-
-    /// 测试用：采集会话锁此刻是否被持有。
-    #[cfg(test)]
-    pub(crate) fn capture_session_held(&self) -> bool {
-        self.capture.0.try_lock().is_err()
+        self.wait_session(&self.capture.0);
     }
 
     pub(crate) fn active_capture(&self) -> bool {
@@ -832,6 +826,40 @@ mod tests {
             assert_eq!(next[0], "capture.progress", "test={test}：{seen:?}");
             gateway.shutdown_drain().unwrap();
         }
+    }
+
+    // SPEC-LOCK：采集线程持会话锁发布结果时 panic，锁随之中毒。无关请求返回前的活动读取只借锁排队，
+    // 须照常返回并广播空闲，不能跟着 panic。
+    #[test]
+    fn unrelated_requests_survive_a_capture_that_panicked_while_publishing() {
+        let dir = tempfile::tempdir().unwrap();
+        let gateway = slot_order::gateway(&dir);
+        *gateway.before_emit_hook.lock().unwrap() = Some(std::sync::Arc::new(|_, event| {
+            assert_ne!(event["type"], "capture.result", "模拟发布途中 panic");
+        }));
+        let permit = gateway.arbiter.interactive_tools().try_acquire().unwrap();
+        gateway.sync_activity();
+        let events = gateway.subscribe_events();
+        let worker = gateway.clone();
+        let ended = std::thread::spawn(move || {
+            worker.end_capture(
+                permit,
+                worker.capture.0.lock().unwrap(),
+                (Mode::Seed, false, worker.frames.generation()),
+                json!({"type":"capture.result","mode":"seed","ok":false}),
+                None,
+            );
+        })
+        .join();
+        assert!(ended.is_err() && gateway.capture.0.is_poisoned());
+        gateway.request("scripts.list", json!({})).unwrap();
+        let activity = events
+            .try_iter()
+            .map(|envelope| envelope.event)
+            .filter(|event| event["type"] == "app.activity")
+            .last()
+            .unwrap();
+        assert_eq!(activity["activity"]["busy"], false);
     }
 
     // SPEC-LOCK：求解成功的收尾依次发布最近 Seed、结果和走表，每一条送达时交互槽都已归还。
