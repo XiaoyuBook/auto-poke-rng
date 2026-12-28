@@ -48,7 +48,8 @@ const DISPATCH_INTERVAL: Duration = Duration::from_millis(4);
 const WATCHDOG_MS: u32 = 100;
 const ESC_ONLY: u8 = 1;
 const GAMEPLAY: u8 = 2;
-const LEASED_SHORTCUTS: u8 = 3;
+// SPEC-LOCK：手柄被流程占用时的浮窗只看状态，只接收本应用前台关闭浮窗的 Esc。
+const VIEW_ONLY: u8 = 3;
 const CLOSE_ONLY: u8 = 4;
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 
@@ -94,32 +95,23 @@ pub enum InputBlock {
 /// 回调在输入分发线程调用。回调应迅速转交给宿主事件循环，尤其不能同步关闭或销毁钩子。
 #[derive(Clone)]
 pub struct KeyboardActions {
-    /// 本应用前台的 Esc 绑定到运行编号后的停止请求（FR-63）。编号不匹配时网关侧忽略，避免误杀新一轮。
-    pub stop_run: Arc<dyn Fn(u64) + Send + Sync>,
     /// Esc 已将手动通道置为关闭，由宿主执行浮窗与录制清理并销毁钩子。
     pub close: Arc<dyn Fn() + Send + Sync>,
-    /// 用户可见的持久模式变化。本应用的显式模态抑制不改变此模式。
+    /// 用户可见的持久模式变化，以及进入或离开只看状态。本应用的显式模态抑制不改变此模式。
     pub mode_changed: Arc<dyn Fn(ManualChannelState) + Send + Sync>,
     /// 映射键首次到达各处理阶段时由分发线程报告，不附带物理键值或文本。
     pub pad_input: Arc<dyn Fn(&'static str) + Send + Sync>,
     /// 类别在同一前台类型中首次出现时报告，不携带按键值。
     pub hook_probe: Arc<dyn Fn(&'static str, &'static str) + Send + Sync>,
-    /// 当前可被 Esc 取消的运行编号（准备期与运行期共用同一单调编号，FR-56、FR-63）。
-    pub stoppable_run: Arc<dyn Fn() -> Option<u64> + Send + Sync>,
-    /// 与宿主共享的无锁原子槽：记录 Win32 回调已接收 Esc 停止请求的运行编号（FR-63）。
-    pub stop_requested_run: Arc<AtomicU64>,
 }
 
 impl Default for KeyboardActions {
     fn default() -> Self {
         Self {
-            stop_run: Arc::new(|_| {}),
             close: Arc::new(|| {}),
             mode_changed: Arc::new(|_| {}),
             pad_input: Arc::new(|_| {}),
             hook_probe: Arc::new(|_, _| {}),
-            stoppable_run: Arc::new(|| None),
-            stop_requested_run: Arc::new(AtomicU64::new(0)),
         }
     }
 }
@@ -318,15 +310,12 @@ struct Edge {
     down: bool,
     shifted: bool,
     ctrl: bool,
-    // FR-63：绑定运行编号的非零停止请求；0 表示普通边沿或未绑定运行号。
-    stop_run: u64,
 }
 
 struct Slot {
     data: AtomicU64,
     at_ms: AtomicU64,
     event_tick_ms: AtomicU64,
-    stop_run: AtomicU64,
 }
 
 // 单生产者（Win32 回调）、单消费者（分发线程）。索引用 Release/Acquire 发布和回收槽位，
@@ -344,7 +333,6 @@ impl EdgeRing {
                 data: AtomicU64::new(0),
                 at_ms: AtomicU64::new(0),
                 event_tick_ms: AtomicU64::new(0),
-                stop_run: AtomicU64::new(0),
             }),
             read: AtomicUsize::new(0),
             write: AtomicUsize::new(0),
@@ -365,7 +353,6 @@ impl EdgeRing {
         slot.data.store(data, Relaxed);
         slot.at_ms.store(edge.at_ms, Relaxed);
         slot.event_tick_ms.store(edge.event_tick_ms, Relaxed);
-        slot.stop_run.store(edge.stop_run, Relaxed);
         self.write.store(write.wrapping_add(1), Release);
         true
     }
@@ -379,7 +366,6 @@ impl EdgeRing {
         let data = slot.data.load(Relaxed);
         let at_ms = slot.at_ms.load(Relaxed);
         let event_tick_ms = slot.event_tick_ms.load(Relaxed);
-        let stop_run = slot.stop_run.load(Relaxed);
         self.read.store(read.wrapping_add(1), Release);
         Some(Edge {
             epoch: data >> 16,
@@ -389,7 +375,6 @@ impl EdgeRing {
             down: data & (1 << 8) != 0,
             shifted: data & (1 << 9) != 0,
             ctrl: data & (1 << 10) != 0,
-            stop_run,
         })
     }
 }
@@ -451,10 +436,6 @@ struct HookGate {
     block: AtomicU8,
     mode: AtomicU8,
     epoch: AtomicU64,
-    // FR-63：当前可被 Esc 取消的运行编号（0 表示无），由 reconcile 在 mode 之前 Release 写入。
-    stoppable_run: AtomicU64,
-    // FR-63：已接收 Esc 停止请求的运行编号，供网关在交接与首键前无锁复核。
-    stop_requested_run: Arc<AtomicU64>,
     vk_mask: [[AtomicU64; 4]; 2],
     // 安装或换图时已经按住的映射键，由 Win32 回调在实际松开时清除。
     initially_held: [AtomicU64; 4],
@@ -465,10 +446,6 @@ struct HookGate {
 
 impl HookGate {
     fn new() -> Self {
-        Self::with_stop_slot(Arc::new(AtomicU64::new(0)))
-    }
-
-    fn with_stop_slot(stop_requested_run: Arc<AtomicU64>) -> Self {
         Self {
             device_edges: EdgeRing::new(),
             seen_stages: AtomicU64::new(0),
@@ -479,8 +456,6 @@ impl HookGate {
             block: AtomicU8::new(0),
             mode: AtomicU8::new(0),
             epoch: AtomicU64::new(1),
-            stoppable_run: AtomicU64::new(0),
-            stop_requested_run,
             vk_mask: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU64::new(0))),
             initially_held: std::array::from_fn(|_| AtomicU64::new(0)),
             reset_pending: AtomicBool::new(false),
@@ -609,13 +584,6 @@ impl Producer {
         }
         let epoch = self.gate.epoch.load(Acquire);
         let mode = self.gate.mode.load(Acquire);
-        // FR-63：先读 mode 再读 stoppable_run，与 reconcile 先写 stoppable_run 再写 mode 配对，
-        // 把准备期与运行期收到的普通 Esc 绑定到本次运行编号。
-        let stop_run = if key.vk == ESC && key.down && !key.ctrl && mode == LEASED_SHORTCUTS {
-            self.gate.stoppable_run.load(Acquire)
-        } else {
-            0
-        };
         if key.remapped && mode != GAMEPLAY {
             note(InputStage::HookInjected);
             return false;
@@ -653,12 +621,12 @@ impl Producer {
         }
         let escape = key.vk == ESC;
         // EasyCon 的活动 Esc 在所有普通窗口关闭手柄。待机不从其它应用抢走 Esc；
-        // 只有本应用内的 Ctrl+Esc 关闭与独占中的 Esc 紧停仍可接收。
+        // 只接收本应用内的 Ctrl+Esc，以及 SPEC-LOCK 只看状态下的普通 Esc，两者都只关闭浮窗。
         if escape
             && key.down
             && mode != GAMEPLAY
             && mode != CLOSE_ONLY
-            && (!(key.ctrl || mode == LEASED_SHORTCUTS)
+            && (!(key.ctrl || mode == VIEW_ONLY)
                 || !(key.foreground != 0
                     && (main == key.foreground || app_owns_window(key.foreground))))
         {
@@ -688,17 +656,11 @@ impl Producer {
             down: key.down,
             shifted: key.shifted,
             ctrl: key.ctrl,
-            stop_run,
         }) {
             // 丢失松键无法用后续边沿修复，立即透传，分发线程封存该代并归中。
             note(InputStage::HookQueueReset);
             self.gate.reset_pending.store(true, Release);
             return false;
-        }
-        if stop_run != 0 {
-            // FR-63：无锁发布已接收的运行编号停止请求，供网关交接与首键前直接复核，
-            // 防止分发线程尚在休眠窗口未出队时漏掉停止信号（R.4、AUT.1/2）。
-            self.gate.stop_requested_run.store(stop_run, Release);
         }
         if key.down {
             note(InputStage::HookAccepted);
@@ -729,10 +691,12 @@ impl Producer {
                 }
                 continue;
             }
-            if self.gate.mode.load(Acquire) != GAMEPLAY {
+            let mode = self.gate.mode.load(Acquire);
+            if mode != GAMEPLAY {
                 if !edge.down {
                     self.down_epoch[usize::from(edge.vk)] = 0;
-                } else if previous == 0 {
+                } else if previous == 0 && !(mode == VIEW_ONLY && edge.vk == ESC) {
+                    // SPEC-LOCK：只看状态的 Esc 由随后到达的原生回调关闭浮窗，这里不能记成已透传。
                     self.down_epoch[usize::from(edge.vk)] = PASSED_DOWN;
                 }
                 continue;
@@ -1024,7 +988,7 @@ impl From<ControllerOutput> for PortStamp {
             hard_fence_epoch: output.hard_fence_epoch,
             state: output.manual_state,
             connected: output.baud_rate.is_some(),
-            // SPEC-LOCK: 准备和倒计时也要保持待机，仅保留任务停止快捷键。
+            // SPEC-LOCK: 准备和倒计时也要保持待机，浮窗只能查看。
             leased: output.input_locked(),
         }
     }
@@ -1032,8 +996,7 @@ impl From<ControllerOutput> for PortStamp {
 
 #[derive(Debug, PartialEq, Eq)]
 enum Action {
-    /// 停止编号所指的运行。
-    Stop(u64),
+    /// 关闭浮窗。SPEC-LOCK：键盘钩子没有停止或暂停运行的动作，停止只走界面上的停止按钮。
     Close,
 }
 
@@ -1047,14 +1010,12 @@ struct Dispatch {
     eligible: bool,
     map: Keymap,
     held: [Option<Target>; KEYS],
-    // 普通封存同时废弃快捷键。仅游戏边沿超时时，已观察到的 Esc 仍可停机或关闭。
+    // 普通封存同时废弃快捷键。仅游戏边沿超时，或待机期间占用变化，已观察到的 Esc 仍可关闭浮窗。
     first_shortcut_epoch: u64,
-    stoppable_run: Arc<dyn Fn() -> Option<u64> + Send + Sync>,
-    last_stoppable_run: u64,
 }
 
 impl Dispatch {
-    fn new(gate: Arc<HookGate>, stoppable_run: Arc<dyn Fn() -> Option<u64> + Send + Sync>) -> Self {
+    fn new(gate: Arc<HookGate>) -> Self {
         let map = Keymap::default();
         gate.publish_mapping(&map);
         Self {
@@ -1068,13 +1029,7 @@ impl Dispatch {
             eligible: false,
             map,
             held: [None; KEYS],
-            stoppable_run,
-            last_stoppable_run: 0,
         }
-    }
-
-    fn stoppable_run_id(&self) -> Option<u64> {
-        (self.stoppable_run)()
     }
 
     fn fence(&mut self) {
@@ -1117,13 +1072,13 @@ impl Dispatch {
             if only_keyboard_timeout {
                 // 丢掉前代按住与排队游戏键，已观察到的活动 Esc 仍可关闭。
                 self.fence_gameplay(CLOSE_ONLY);
-            } else {
+            } else if self.mode == Enabled {
+                // 两次轮询之间取得又释放租约也属于控制权交接。
                 self.fence();
-                if self.mode == Enabled {
-                    // 两次轮询之间取得又释放租约也属于控制权交接。
-                    self.mode = Standby;
-                }
+                self.mode = Standby;
             }
+            // SPEC-LOCK：待机时没有可封存的游戏键，钩子只接收关闭浮窗的快捷键。流程反复取得、释放租约
+            // 或结束都不改变它的含义，因此不推进代数，否则恰在交接时按下的 Esc 会被吞掉，浮窗却还开着。
             self.stamp = stamp;
         }
     }
@@ -1179,21 +1134,14 @@ impl Dispatch {
             self.mode = Standby;
             self.fence();
         }
-        let current_run = self.stoppable_run_id().unwrap_or(0);
-        if self.last_stoppable_run != 0 && self.last_stoppable_run != current_run {
-            // FR-63：上一次运行结束或切换到新一轮时封存输入代数，隔离旧按键与上轮 Esc。
-            self.fence();
-        }
-        self.last_stoppable_run = current_run;
-        // FR-63：先发布运行编号再发布 mode，保证 Producer 看到 LEASED_SHORTCUTS 时能读到对应运行编号。
-        self.gate.stoppable_run.store(current_run, Release);
-        let stoppable = self.stamp.is_some_and(|stamp| stamp.leased) || current_run != 0;
+        // SPEC-LOCK：手柄被占用时，启动前已打开和运行中才打开的浮窗都是只看状态，占用结束后回到待机。
+        let viewing = self.stamp.is_some_and(|stamp| stamp.leased);
         let mode = if self.gate.stop.load(Acquire) {
             0
         } else {
             match self.mode {
                 Closed => 0,
-                Standby if stoppable => LEASED_SHORTCUTS,
+                Standby if viewing => VIEW_ONLY,
                 Standby => ESC_ONLY,
                 Enabled => GAMEPLAY,
             }
@@ -1265,34 +1213,12 @@ impl Dispatch {
             return None;
         }
         if edge.vk == ESC {
-            if !edge.down {
+            if !edge.down || edge.epoch < self.first_shortcut_epoch {
                 return None;
             }
-            // FR-63：绑定了运行编号的普通 Esc 在同次运行预留手柄触发 fence 后仍须生效，
-            // 但上轮已结束或已切新一轮（运行编号不同）时一律丢弃，不误杀新一轮。
-            if edge.stop_run != 0 {
-                return (!edge.ctrl
-                    && self.mode == Standby
-                    && self.stoppable_run_id() == Some(edge.stop_run))
-                .then_some(Action::Stop(edge.stop_run));
-            }
-            if edge.epoch < self.first_shortcut_epoch {
-                return None;
-            }
-            return match self.mode {
-                Enabled => {
-                    let _ = self.set_mode(Closed, foreground);
-                    Some(Action::Close)
-                }
-                Standby if edge.ctrl => {
-                    let _ = self.set_mode(Closed, foreground);
-                    Some(Action::Close)
-                }
-                // 占用手柄的运行在按键之后才公布编号（任务先预留手柄再占运行槽）。同一次占用期间没有
-                // 封存过输入代数，此刻的编号就是按键时的那一次。没有编号说明占用者是编辑器脚本，不停止。
-                Standby => self.stoppable_run_id().map(Action::Stop),
-                _ => None,
-            };
+            // SPEC-LOCK：Esc 只关浮窗。待机时钩子只放进 Ctrl+Esc 和只看状态下的 Esc，含义相同。
+            let _ = self.set_mode(Closed, foreground);
+            return Some(Action::Close);
         }
         if self.mode == Enabled && edge.epoch == self.gate.epoch.load(Acquire) {
             let change = self.mapped_change(edge);
@@ -1433,7 +1359,7 @@ fn report_probe(gate: &HookGate, actions: &KeyboardActions, reported: &mut u64) 
 }
 
 fn run_dispatch(gate: Arc<HookGate>, dispatch: Arc<Mutex<Dispatch>>, actions: KeyboardActions) {
-    let mut reported = (Closed, gate.epoch.load(Acquire));
+    let mut reported = (Closed, gate.epoch.load(Acquire), false);
     let mut reported_stages = 0;
     let mut reported_probe = 0;
     while !gate.stop.load(Acquire) {
@@ -1447,7 +1373,11 @@ fn run_dispatch(gate: Arc<HookGate>, dispatch: Arc<Mutex<Dispatch>>, actions: Ke
             let edge = gate.edges.pop();
             let action = edge.and_then(|edge| state.process(edge, foreground, system_tick_ms));
             (
-                (state.mode, gate.epoch.load(Acquire)),
+                (
+                    state.mode,
+                    gate.epoch.load(Acquire),
+                    gate.mode.load(Acquire) == VIEW_ONLY,
+                ),
                 action,
                 edge.is_some(),
             )
@@ -1462,12 +1392,14 @@ fn run_dispatch(gate: Arc<HookGate>, dispatch: Arc<Mutex<Dispatch>>, actions: Ke
             }
             reported_stages = stages;
         }
-        if snapshot.0 != reported.0 || (snapshot.0 == Enabled && snapshot.1 != reported.1) {
+        // SPEC-LOCK：进出只看状态也要通知，窗口据此更新外观和 Esc 的默认行为。
+        if (snapshot.0, snapshot.2) != (reported.0, reported.2)
+            || (snapshot.0 == Enabled && snapshot.1 != reported.1)
+        {
             (actions.mode_changed)(snapshot.0);
             reported = snapshot;
         }
         match action {
-            Some(Action::Stop(run)) => (actions.stop_run)(run),
             Some(Action::Close) => (actions.close)(),
             None => {}
         }
@@ -1510,13 +1442,8 @@ impl KeyboardHook {
         now_ms: fn() -> u64,
         install_native: bool,
     ) -> Result<Self, KeyboardHookError> {
-        let gate = Arc::new(HookGate::with_stop_slot(Arc::clone(
-            &actions.stop_requested_run,
-        )));
-        let dispatch = Arc::new(Mutex::new(Dispatch::new(
-            Arc::clone(&gate),
-            Arc::clone(&actions.stoppable_run),
-        )));
+        let gate = Arc::new(HookGate::new());
+        let dispatch = Arc::new(Mutex::new(Dispatch::new(Arc::clone(&gate))));
         let (tx, rx) = mpsc::sync_channel(1);
         let native = {
             let gate = Arc::clone(&gate);
@@ -1567,22 +1494,23 @@ impl KeyboardHook {
         result
     }
 
-    /// 供本应用窗口同步拦截默认文本输入。仅在当前游戏控制代提供已注册的 VK。
+    /// 供本应用窗口同步拦截默认文本输入。控制状态提供当前游戏控制代与已注册的 VK。
+    /// SPEC-LOCK：只看状态只提供 Esc，流程反复取放租约时代数不变。
     pub(super) fn window_keys(&self) -> (u64, Vec<u8>) {
         self.update(|state, fg| {
             state.reconcile(fg);
             let gate = &state.gate;
             let epoch = gate.epoch.load(Acquire);
-            let keys = if gate.mode.load(Acquire) == GAMEPLAY {
-                (0..=u8::MAX)
+            let keys = match gate.mode.load(Acquire) {
+                GAMEPLAY => (0..=u8::MAX)
                     .filter(|&vk| {
                         vk == ESC
                             || gate.mapped(usize::from(vk), false)
                             || gate.mapped(usize::from(vk), true)
                     })
-                    .collect()
-            } else {
-                Vec::new()
+                    .collect(),
+                VIEW_ONLY => vec![ESC],
+                _ => Vec::new(),
             };
             (epoch, keys)
         })
@@ -1617,7 +1545,6 @@ impl KeyboardHook {
             event_tick_ms,
             shifted: down && key_down(0x10),
             ctrl: vk == ESC && down && key_down(0x11),
-            stop_run: 0,
         });
     }
 
@@ -1766,10 +1693,7 @@ impl KeyboardHook {
 
     pub(super) fn test_fixture() -> (Self, TestKeyboardInput) {
         let gate = Arc::new(HookGate::new());
-        let dispatch = Arc::new(Mutex::new(Dispatch::new(
-            Arc::clone(&gate),
-            Arc::new(|| None),
-        )));
+        let dispatch = Arc::new(Mutex::new(Dispatch::new(Arc::clone(&gate))));
         let input = TestKeyboardInput {
             producer: Producer {
                 gate: Arc::clone(&gate),
@@ -1864,7 +1788,7 @@ mod tests {
     impl Fixture {
         fn new() -> Self {
             let gate = Arc::new(HookGate::new());
-            let mut state = Dispatch::new(Arc::clone(&gate), Arc::new(|| None));
+            let mut state = Dispatch::new(Arc::clone(&gate));
             let port = ControllerPort::new();
             let transport = MockEasyConTransport::new();
             port.connect_with("COM-test", Box::new(transport.clone()))
@@ -1949,7 +1873,7 @@ mod tests {
         // SPEC-29/30：录制排空、失焦和任务抢占都依赖同一条释放不变量。
         for mut code in 0usize..4usize.pow(6) {
             let gate = Arc::new(HookGate::new());
-            let mut state = Dispatch::new(Arc::clone(&gate), Arc::new(|| None));
+            let mut state = Dispatch::new(Arc::clone(&gate));
             let mut fences = 0;
             for index in 0..6 {
                 let action = code % 4;
@@ -2549,7 +2473,6 @@ mod tests {
                     down: true,
                     shifted: false,
                     ctrl: false,
-                    stop_run: 0,
                 };
                 assert!(f.state.gate.device_edges.push(edge));
                 f.input.drain_device();
@@ -2600,7 +2523,6 @@ mod tests {
                             down,
                             shifted: false,
                             ctrl: false,
-                            stop_run: 0,
                         });
                         input.producer.drain_device();
                     }
@@ -2627,7 +2549,6 @@ mod tests {
                     down: true,
                     shifted: false,
                     ctrl: false,
-                    stop_run: 0,
                 };
                 hook.queue_device(stale);
                 hook.queue_device(Edge {
@@ -2684,6 +2605,49 @@ mod tests {
                 .expect("设备 Esc 未触发关闭");
             assert_eq!(hook.mode(), Closed);
         }
+    }
+
+    /// SPEC-LOCK：流程占用和交还手柄时各通知一次，窗口据此更新外观与 Esc；其间反复取放租约不通知。
+    #[test]
+    fn entering_and_leaving_view_only_notifies_windows_once() {
+        let (tx, rx) = mpsc::channel();
+        let hook = KeyboardHook::test_dispatcher(KeyboardActions {
+            mode_changed: Arc::new(move |mode| {
+                let _ = tx.send(mode);
+            }),
+            ..Default::default()
+        })
+        .unwrap();
+        let port = ControllerPort::new();
+        port.connect_with("COM-test", Box::new(MockEasyConTransport::new()))
+            .unwrap();
+        hook.attach(Some(port.clone()));
+        hook.set_mode(Standby).unwrap();
+        let notified = |context: &str| {
+            assert_eq!(
+                rx.recv_timeout(Duration::from_secs(5)),
+                Ok(Standby),
+                "{context}"
+            );
+        };
+        notified("进入待机");
+        let task = port
+            .reserve_for_automation(port.output().connection_generation)
+            .unwrap();
+        notified("流程占用");
+        assert_eq!(hook.window_keys().1, [ESC]);
+        for _ in 0..5 {
+            let lease = task.acquire_neutral().unwrap();
+            hook.window_keys();
+            lease.release_neutral().unwrap();
+            hook.window_keys();
+        }
+        drop(task);
+        notified("流程交还");
+        assert!(hook.window_keys().1.is_empty());
+        drop(hook);
+        // 关闭钩子后不再有通知，剩余的都是多发的。
+        assert_eq!(rx.try_iter().filter(|mode| *mode == Standby).count(), 0);
     }
 
     #[test]
@@ -2838,245 +2802,230 @@ mod tests {
         assert_eq!(f.state.mode, Closed);
     }
 
-    #[test]
-    fn lease_allows_only_app_escape_to_request_stop() {
-        let mut f = Fixture::new();
-        f.state.stoppable_run = Arc::new(|| Some(7));
-        let port = f.state.port.clone().unwrap();
-        let _lease = port.acquire().unwrap();
-        for vk in [b'C', ESC] {
-            assert!(!f.event(vk, true, 1, false, APP + 1).0);
-            assert!(!f.event(vk, false, 2, false, APP + 1).0);
-        }
-        let (consumed, action) = f.event(ESC, true, 3, false, APP);
-        assert!(consumed && action == Some(Action::Stop(7)));
-        assert!(f.event(ESC, true, 4, false, APP).1.is_none());
-        assert_eq!(f.state.mode, Standby);
-    }
-
-    /// FR-56：钩子只凭可取消的运行编号也接收本应用前台的普通 Esc 映射为 Stop
-    /// （网关受理登记到预留手柄之间的瞬间即此状态），不抢占非 Esc 或其它窗口按键；
-    /// 空闲与取消后恢复为不拦截。
-    #[test]
-    fn prepare_allows_only_app_escape_to_request_stop_without_locking_port() {
-        let preparing = Arc::new(AtomicU64::new(0));
-        let gate = Arc::new(HookGate::new());
-        let flag = Arc::clone(&preparing);
-        let mut state = Dispatch::new(
-            Arc::clone(&gate),
-            Arc::new(move || match flag.load(Acquire) {
-                0 => None,
-                run => Some(run),
-            }),
-        );
-        let port = ControllerPort::new();
-        let transport = MockEasyConTransport::new();
-        port.connect_with("COM-fr56", Box::new(transport.clone()))
-            .unwrap();
-        state.replace_port(Some(port.clone()));
-        state.focused = APP;
-        state.set_mode(Standby, APP).unwrap();
-        let mut input = Producer {
-            gate,
-            now_ms: video_hub::monotonic_ms,
-            down_epoch: [0; KEYS],
-            native_press: [None; KEYS],
-            native_release: [None; KEYS],
-        };
-        let mut send = |vk: u8, down: bool, at_ms: u64, ctrl: bool, foreground: isize| {
-            state.reconcile(foreground);
-            let consumed = input.offer(NativeKey {
-                remapped: false,
-                vk,
-                down,
-                at_ms,
-                event_tick_ms: at_ms,
-                ctrl,
-                shifted: false,
-                foreground,
-            });
-            let action = input
-                .gate
-                .edges
-                .pop()
-                .and_then(|edge| state.process(edge, foreground, || at_ms));
-            (consumed, action)
-        };
-        // 1. 空闲态：本应用普通 Esc 不拦截。
-        assert!(!send(ESC, true, 1, false, APP).0);
-        assert_eq!(send(ESC, false, 2, false, APP), (false, None));
-        // 2. 只有运行编号、端口未锁定：只接收本应用前台的普通 Esc，不发游戏按键。
-        preparing.store(1, Release);
-        assert!(!port.output().input_locked());
-        assert!(!send(b'L', true, 3, false, APP).0);
-        assert!(!send(ESC, true, 4, false, APP + 1).0);
-        assert_eq!(send(ESC, false, 5, false, APP + 1), (false, None));
-        assert_eq!(
-            send(ESC, true, 6, false, APP),
-            (true, Some(Action::Stop(1)))
-        );
-        assert_eq!(send(ESC, false, 7, false, APP), (false, None));
-        assert!(
-            transport
-                .reports()
-                .iter()
-                .all(|report| *report == SwitchReport::NEUTRAL)
-        );
-        // 3. 运行已占用手柄（珍钻任务同样如此）：仍绑定当前运行编号。
-        preparing.store(5, Release);
-        let lease = port.acquire().unwrap();
-        assert_eq!(
-            send(ESC, true, 8, false, APP),
-            (true, Some(Action::Stop(5)))
-        );
-        assert_eq!(send(ESC, false, 9, false, APP), (false, None));
-        // 4. 结束后恢复空闲：不再拦截普通 Esc；下一次准备态再次可停。
-        preparing.store(0, Release);
-        lease.release_neutral().unwrap();
-        assert!(!port.output().input_locked());
-        assert!(!send(ESC, true, 10, false, APP).0);
-        assert_eq!(send(ESC, false, 11, false, APP), (false, None));
-        preparing.store(2, Release);
-        assert_eq!(
-            send(ESC, true, 12, false, APP),
-            (true, Some(Action::Stop(2)))
-        );
-        assert_eq!(send(ESC, false, 13, false, APP), (false, None));
-        assert_eq!(state.mode, Standby);
-    }
-
-    /// SPEC-LOCK / FR-63：手柄已占用而编号尚未公布时按下的 Esc（珍钻任务先预留手柄再占运行槽），
-    /// 分发时按同一次占用的编号停止；占用已换手的旧 Esc 一律丢弃，编辑器脚本没有编号、不受影响。
-    #[test]
-    fn unnumbered_escape_binds_only_to_the_run_of_the_same_lease() {
-        for (after, swap, expected) in [
-            (0, false, None),
-            (8, false, Some(Action::Stop(8))),
-            (8, true, None),
-        ] {
-            let run = Arc::new(AtomicU64::new(0));
-            let mut f = Fixture::new();
-            let shared = Arc::clone(&run);
-            f.state.stoppable_run =
-                Arc::new(move || Some(shared.load(Acquire)).filter(|run| *run != 0));
-            let port = f.state.port.clone().unwrap();
-            let lease = port.acquire().unwrap();
-            f.state.reconcile(APP);
-            assert!(f.input.offer(NativeKey {
-                remapped: false,
-                vk: ESC,
-                down: true,
-                at_ms: 1,
-                event_tick_ms: 1,
-                ctrl: false,
-                shifted: false,
-                foreground: APP,
-            }));
-            let edge = f.state.gate.edges.pop().unwrap();
-            let mut held = Some(lease);
-            if swap {
-                held.take().unwrap().release_neutral().unwrap();
-                held = Some(port.acquire().unwrap());
-            }
-            run.store(after, Release);
-            assert_eq!(f.state.process(edge, APP, || 2), expected, "{after}/{swap}");
-            drop(held);
-        }
-    }
-
-    /// FR-63：准备期接收的 Esc 绑定本次运行，在交接预留手柄触发 fence 后仍生效并同步写入原子停止槽；
-    /// 上轮迟到的 Esc 不误杀新一轮，旧游戏键与上轮 BDSP Esc 隔离保持不变。
-    #[test]
-    fn fr63_prepare_esc_survives_same_run_controller_reservation_handoff() {
-        let active_run = Arc::new(AtomicU64::new(1));
-        let stop_slot = Arc::new(AtomicU64::new(0));
-        let gate = Arc::new(HookGate::with_stop_slot(Arc::clone(&stop_slot)));
-        let run_ref = Arc::clone(&active_run);
-        let mut state = Dispatch::new(
-            Arc::clone(&gate),
-            Arc::new(move || match run_ref.load(Acquire) {
-                0 => None,
-                run => Some(run),
-            }),
-        );
-        let port = ControllerPort::new();
-        let transport = MockEasyConTransport::new();
-        port.connect_with("COM-fr63", Box::new(transport.clone()))
-            .unwrap();
-        state.replace_port(Some(port.clone()));
-        state.focused = APP;
-        state.set_mode(Standby, APP).unwrap();
-        let mut input = Producer {
-            gate: Arc::clone(&gate),
-            now_ms: video_hub::monotonic_ms,
-            down_epoch: [0; KEYS],
-            native_press: [None; KEYS],
-            native_release: [None; KEYS],
-        };
-        let key = |vk: u8, down: bool, at_ms: u64| NativeKey {
+    /// 只看状态下按键的受控来源：时间固定，前台可选。
+    fn plain_key(vk: u8, down: bool, foreground: isize) -> NativeKey {
+        NativeKey {
             remapped: false,
             vk,
             down,
-            at_ms,
-            event_tick_ms: at_ms,
+            at_ms: 1,
+            event_tick_ms: 1,
             ctrl: false,
             shifted: false,
-            foreground: APP,
+            foreground,
+        }
+    }
+
+    /// SPEC-LOCK：手柄被占用时只接收本应用前台的 Esc，它只关闭浮窗：不写串口，也不动占用者的租约。
+    #[test]
+    fn occupied_pad_takes_only_app_escape_and_closes_without_writing() {
+        for reserved in [false, true] {
+            let mut f = Fixture::new();
+            let port = f.state.port.clone().unwrap();
+            let task = reserved.then(|| {
+                port.reserve_for_automation(port.output().connection_generation)
+                    .unwrap()
+            });
+            // 编辑器脚本直接持有租约，自动流程经任务预留取得租约。
+            let lease = task.as_ref().unwrap_or(&port).acquire().unwrap();
+            let writes = f.transport.reports().len();
+            for vk in [b'C', ESC] {
+                assert!(!f.event(vk, true, 1, false, APP + 1).0);
+                assert!(!f.event(vk, false, 2, false, APP + 1).0);
+            }
+            assert!(!f.event(b'C', true, 3, false, APP).0);
+            assert!(!f.event(b'C', false, 4, false, APP).0);
+            assert_eq!(f.state.mode, Standby);
+            assert_eq!(
+                f.event(ESC, true, 5, false, APP),
+                (true, Some(Action::Close))
+            );
+            assert!(f.event(ESC, true, 6, false, APP).1.is_none());
+            assert_eq!(f.state.mode, Closed);
+            assert!(port.output().lease_active);
+            assert_eq!(port.output().automation_reserved, reserved);
+            // 占用者的下一份报告紧接在原有报告之后，中间没有关窗归中。
+            let held = SwitchReport {
+                buttons: vec![SwitchButton::A],
+                ..SwitchReport::NEUTRAL
+            };
+            lease.send_report(held.clone()).unwrap();
+            assert_eq!(f.transport.reports()[writes..], [held]);
+        }
+    }
+
+    /// SPEC-LOCK：是否只看由手柄占用决定，准备、倒计时（只有预留）与发键（另有租约）都一样；
+    /// 占用结束后回到待机，Esc 重新交给前台，映射键始终不送到 Switch。
+    #[test]
+    fn view_only_follows_the_reservation_through_every_stage() {
+        let mut f = Fixture::new();
+        f.state.set_mode(Standby, APP).unwrap();
+        let port = f.state.port.clone().unwrap();
+        let passes = |f: &mut Fixture, stage: &str| {
+            for foreground in [APP, APP + 1] {
+                for vk in [b'L', ESC] {
+                    assert_eq!(
+                        f.event(vk, true, 1, false, foreground),
+                        (false, None),
+                        "{stage}"
+                    );
+                    assert_eq!(
+                        f.event(vk, false, 2, false, foreground),
+                        (false, None),
+                        "{stage}"
+                    );
+                }
+            }
         };
-
-        // 1. 交错 A（最小反例）：Esc 入队 → 同次运行预留手柄触发 sync_port->fence → 分发。
-        state.reconcile(APP);
-        assert!(input.offer(key(ESC, true, 10)));
-        assert_eq!(stop_slot.load(Acquire), 1);
-        let reserved = port
-            .reserve_for_automation(port.output().connection_generation)
-            .unwrap();
-        let edge = gate.edges.pop().unwrap();
-        assert_eq!(state.process(edge, APP, || 11), Some(Action::Stop(1)));
-        assert!(!input.offer(key(ESC, false, 12)));
-        drop(reserved);
-
-        // 2. 交错 B：Run 2 准备期按 Esc，但 Run 2 结束并切到 Run 3 后边沿才出队 -> 绝不误杀 Run 3。
-        active_run.store(2, Release);
-        state.reconcile(APP);
-        assert!(input.offer(key(ESC, true, 20)));
-        assert_eq!(stop_slot.load(Acquire), 2);
-        assert!(!input.offer(key(ESC, false, 21)));
-        active_run.store(3, Release);
-        state.reconcile(APP);
-        let stale_run2_esc = gate.edges.pop().unwrap();
-        assert_eq!(state.process(stale_run2_esc, APP, || 22), None);
-        assert_ne!(stop_slot.load(Acquire), 3);
-
-        // 3. 新一轮 Run 3 在 Esc 后仍可正常按 Esc 取消，且零非中立报文。
-        assert!(input.offer(key(ESC, true, 30)));
-        assert_eq!(stop_slot.load(Acquire), 3);
-        let run3_esc = gate.edges.pop().unwrap();
-        assert_eq!(state.process(run3_esc, APP, || 31), Some(Action::Stop(3)));
-        assert!(!input.offer(key(ESC, false, 32)));
+        passes(&mut f, "空闲");
+        for round in 0..2 {
+            let task = port
+                .reserve_for_automation(port.output().connection_generation)
+                .unwrap();
+            // 进入待机时排入的归中属于占用之前，先等它写完再计数。
+            task.acquire_neutral().unwrap().release_neutral().unwrap();
+            let writes = f.transport.reports().len();
+            for lease in [false, true, false] {
+                let lease = lease.then(|| task.acquire_neutral().unwrap());
+                for (vk, foreground) in [(b'L', APP), (b'L', APP + 1), (ESC, APP + 1)] {
+                    assert_eq!(f.event(vk, true, 3, false, foreground), (false, None));
+                    assert_eq!(f.event(vk, false, 4, false, foreground), (false, None));
+                }
+                assert_eq!(
+                    f.event(ESC, true, 5, false, APP),
+                    (true, Some(Action::Close))
+                );
+                assert_eq!(f.event(ESC, false, 6, false, APP), (false, None));
+                // 流程仍在进行时重新打开浮窗：回到待机，启用被拒绝。
+                f.state.set_mode(Standby, APP).unwrap();
+                assert!(f.state.set_mode(Enabled, APP).is_err());
+                if let Some(lease) = lease {
+                    lease.release_neutral().unwrap();
+                }
+            }
+            assert_eq!(f.transport.reports().len(), writes, "第 {round} 次占用");
+            drop(task);
+            f.state.reconcile(APP);
+            assert_eq!(f.state.mode, Standby);
+            passes(&mut f, "占用结束");
+        }
         assert!(
-            transport
+            f.transport
                 .reports()
                 .iter()
                 .all(|report| *report == SwitchReport::NEUTRAL)
         );
+    }
 
-        // 4. 保留旧游戏键隔离：Enabled 下按住的游戏键在预留手柄接管后必须被 fence 丢弃。
-        active_run.store(0, Release);
-        state.set_mode(Enabled, APP).unwrap();
-        assert!(input.offer(key(b'L', true, 40)));
-        let reserved = port
+    /// SPEC-LOCK：流程每次取放租约都会推进手动代数，恰在此时按下的 Esc 仍要关闭浮窗。
+    /// 玩家已经重新进入控制时，更早的 Esc 不再生效。
+    #[test]
+    fn view_only_escape_survives_lease_handoffs_until_the_player_takes_over() {
+        for change in ["保持", "取得租约", "取放租约", "运行结束", "重新控制"] {
+            let mut f = Fixture::new();
+            let port = f.state.port.clone().unwrap();
+            let task = port
+                .reserve_for_automation(port.output().connection_generation)
+                .unwrap();
+            f.state.reconcile(APP);
+            assert!(f.input.offer(plain_key(ESC, true, APP)), "{change}");
+            let edge = f.state.gate.edges.pop().unwrap();
+            let (mut task, mut lease) = (Some(task), None);
+            match change {
+                "取得租约" => lease = Some(task.as_ref().unwrap().acquire().unwrap()),
+                "取放租约" => {
+                    let lease = task.as_ref().unwrap().acquire().unwrap();
+                    lease.release_neutral().unwrap();
+                }
+                "运行结束" | "重新控制" => task = None,
+                _ => {}
+            }
+            if change == "重新控制" {
+                f.state.set_mode(Enabled, APP).unwrap();
+            }
+            let action = f.state.process(edge, APP, || 2);
+            if change == "重新控制" {
+                assert_eq!((action, f.state.mode), (None, Enabled));
+            } else {
+                assert_eq!(
+                    (action, f.state.mode),
+                    (Some(Action::Close), Closed),
+                    "{change}"
+                );
+            }
+            drop((task, lease));
+        }
+    }
+
+    /// SPEC-LOCK：钩子回调夹在分发线程的核对与重新发布模式之间时，只看状态的 Esc 不能漏到前台；
+    /// 接管前按住的游戏键仍被隔离，不会在流程中写出。
+    #[test]
+    fn lease_changes_never_open_a_gap_for_view_only_escape() {
+        let mut f = Fixture::new();
+        let port = f.state.port.clone().unwrap();
+        assert!(f.input.offer(plain_key(b'L', true, APP)));
+        let old_game_key = f.state.gate.edges.pop().unwrap();
+        let task = port
             .reserve_for_automation(port.output().connection_generation)
             .unwrap();
-        let old_game_key = gate.edges.pop().unwrap();
-        assert_eq!(state.process(old_game_key, APP, || 41), None);
-        drop(reserved);
-        assert!(
-            transport
-                .reports()
-                .iter()
-                .all(|report| *report == SwitchReport::NEUTRAL)
+        assert_eq!(f.state.process(old_game_key, APP, || 1), None);
+        let writes = f.transport.reports().len();
+        let lease = task.acquire_neutral().unwrap();
+        // 只执行分发线程核对租约的那一步，尚未重新发布模式。
+        f.state.sync_port();
+        assert!(f.input.offer(plain_key(ESC, true, APP)));
+        let edge = f.state.gate.edges.pop().unwrap();
+        assert_eq!(f.state.process(edge, APP, || 1), Some(Action::Close));
+        assert_eq!(f.transport.reports().len(), writes);
+        lease.release_neutral().unwrap();
+    }
+
+    /// SPEC-LOCK：Raw Input 副本先于原生回调到达时，Esc 仍由原生回调关闭浮窗。
+    #[test]
+    fn early_device_escape_does_not_swallow_the_view_only_close() {
+        let mut f = Fixture::new();
+        let port = f.state.port.clone().unwrap();
+        let _lease = port.acquire().unwrap();
+        f.state.reconcile(APP);
+        assert!(f.state.gate.device_edges.push(Edge {
+            epoch: f.state.gate.epoch.load(Acquire),
+            at_ms: 1,
+            event_tick_ms: 1,
+            vk: ESC,
+            down: true,
+            shifted: false,
+            ctrl: false,
+        }));
+        f.input.drain_device();
+        assert_eq!(
+            f.event(ESC, true, 1, false, APP),
+            (true, Some(Action::Close))
         );
+    }
+
+    /// SPEC-LOCK：窗口脚本在只看状态只拦 Esc，关闭请求的代数不随流程取放租约变化；离开后不再拦截。
+    #[test]
+    fn view_only_windows_intercept_only_escape_with_a_stable_epoch() {
+        let port = ControllerPort::new();
+        port.connect_with("COM-test", Box::new(MockEasyConTransport::new()))
+            .unwrap();
+        let (hook, _input) = KeyboardHook::test_fixture();
+        hook.attach(Some(port.clone()));
+        hook.set_mode(Standby).unwrap();
+        assert!(hook.window_keys().1.is_empty());
+        let task = port
+            .reserve_for_automation(port.output().connection_generation)
+            .unwrap();
+        let first = hook.window_keys();
+        assert_eq!(first.1, [ESC]);
+        for _ in 0..3 {
+            let lease = task.acquire_neutral().unwrap();
+            assert_eq!(hook.window_keys(), first);
+            lease.release_neutral().unwrap();
+            assert_eq!(hook.window_keys(), first);
+        }
+        drop(task);
+        assert!(hook.window_keys().1.is_empty());
     }
 
     #[test]
@@ -3213,7 +3162,6 @@ mod tests {
             down: true,
             shifted: false,
             ctrl: false,
-            stop_run: 0,
         };
         f.state.neutralize(APP);
         f.state.process(stale, APP, || 1);
