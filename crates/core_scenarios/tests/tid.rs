@@ -25,7 +25,8 @@ use controller_port::{
 use notifier::{SecretCipher, TerminalEvent};
 use serde_json::{Value, json};
 use video_hub::{
-    CaptureSource, FrameHub, LatestFrameHub, PixelFormat, PlaneLayout, RawFrame,
+    CaptureSource, FrameHub, LatestFrameHub, PixelFormat, PlaneLayout, RawFrame, VideoCapture,
+    VideoError,
     synthetic::{Fault, SyntheticSource},
 };
 use vision_ops::ocr::{MockOcrEngine, OcrPath};
@@ -229,6 +230,8 @@ struct Driver {
     transport: MockEasyConTransport,
     port: ControllerPort,
     frames: Frames,
+    // 只在首次进入取名等待时接入断流源，避免后续读钟重复启动。
+    outage: Option<Arc<Mutex<VideoCapture>>>,
     blink_frames: Vec<(u64, bool)>,
     observations: Arc<Mutex<Observations>>,
     phase: String,
@@ -346,14 +349,8 @@ impl Driver {
                     return;
                 }
                 if let Some(eta) = self.eta_ms.take() {
-                    if self.scenario == Scenario::VideoOutage {
-                        // SPEC-06: 第二次读时让采集持续断流，然后推进取名时钟以检验发键门禁。
-                        let hub = &self.frames.hub;
-                        let deadline = Instant::now() + Duration::from_secs(7);
-                        while hub.hard_fault(hub.generation()).is_none() {
-                            assert!(Instant::now() < deadline, "TID 倒计时未收到断流故障");
-                            thread::sleep(Duration::from_millis(10));
-                        }
+                    if let Some(video) = self.outage.take() {
+                        wait_for_outage(&video, &self.frames.hub, Duration::from_secs(7));
                     }
                     let late = if self.scenario == Scenario::WaitLate {
                         60_000
@@ -466,23 +463,6 @@ A 100
         core.controller_port()
             .connect_with(VIRTUAL_EASYCON_PORT, Box::new(transport.clone()))
             .unwrap();
-        if scenario == Scenario::VideoOutage {
-            let generation = core.frame_hub().generation();
-            let source = SyntheticSource::color_bars(
-                "tid-outage",
-                generation,
-                64,
-                48,
-                60,
-                Fault::NoFramesAfter(0),
-            )
-            .unwrap();
-            core.video_capture()
-                .lock()
-                .unwrap()
-                .start(source, 1_000)
-                .unwrap();
-        }
         let mut frames = Frames::new(core.frame_hub());
         frames.publish(0, false);
         let snapshot = request(&core, "devices.captureSnapshot", json!({}));
@@ -511,6 +491,7 @@ A 100
             transport: transport.clone(),
             port: core.controller_port(),
             frames,
+            outage: (scenario == Scenario::VideoOutage).then(|| core.video_capture()),
             blink_frames: blink_frames(),
             observations: observations.clone(),
             phase: String::new(),
@@ -985,6 +966,35 @@ fn tid_without_ocr_checks_zoom_before_both_seed_scripts() {
     fixture.core.shutdown_drain().unwrap();
 }
 
+/// SPEC-06：在接管或倒计时屏障才启动同代断流，建档写盘和脚本编译不消耗五秒断流期限。
+fn wait_for_outage(video: &Mutex<VideoCapture>, hub: &LatestFrameHub, timeout: Duration) {
+    let generation = hub.generation();
+    assert!(hub.hard_fault(generation).is_none());
+    let source = SyntheticSource::color_bars(
+        "tid-outage",
+        generation,
+        64,
+        48,
+        60,
+        Fault::NoFramesAfter(0),
+    )
+    .unwrap();
+    assert_eq!(
+        video.lock().unwrap().start(source, 1_000).unwrap(),
+        generation
+    );
+    let deadline = Instant::now() + timeout;
+    while hub.hard_fault(generation).is_none() {
+        assert!(Instant::now() < deadline, "未收到同代断流故障");
+        thread::park_timeout(Duration::from_millis(10));
+    }
+    assert_eq!(hub.generation(), generation);
+    assert!(matches!(
+        hub.hard_fault(generation),
+        Some(VideoError::NoFramesTimeout(5))
+    ));
+}
+
 /// 接管期间同一代视频断流，随后在接管返回前执行 `unplug` 注入手柄故障。返回启动前的手柄报告与启动结果。
 /// `unplug` 决定断线落在写盘复核之前还是之后，不能让串口线程的空闲探测去碰运气。
 fn start_with_outage_at_takeover(
@@ -1000,6 +1010,7 @@ fn start_with_outage_at_takeover(
         }),
     );
     let hub = fixture.core.frame_hub();
+    let video = fixture.core.video_capture();
     let transport = fixture.transport.clone();
     let port = fixture.core.controller_port();
     let before = transport.reports();
@@ -1007,11 +1018,7 @@ fn start_with_outage_at_takeover(
         // 收发端移入本线程，断言失败时随线程释放，启动线程不会一直等待放行。
         scope.spawn(move || {
             at_takeover.recv_timeout(TIMEOUT).unwrap();
-            let deadline = Instant::now() + TIMEOUT;
-            while hub.hard_fault(hub.generation()).is_none() {
-                assert!(Instant::now() < deadline, "准备阶段未收到断流故障");
-                thread::sleep(Duration::from_millis(10));
-            }
+            wait_for_outage(&video, &hub, TIMEOUT);
             unplug(&transport, &port);
             resume.send(Ok(())).unwrap();
         });
