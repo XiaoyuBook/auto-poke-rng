@@ -633,7 +633,9 @@ fn settings_saves_merge_by_field_and_never_overwrite_a_broken_original() {
     request(
         &core,
         "frlg.saveSettings",
-        json!({"settings": {"options": {"debugLogOutput": 0, "recordShinyVideo": true}}}),
+        json!({"settings": {"options": {
+            "debugLogOutput": 0, "recordShinyVideo": true, "soundDevice": "{mic}"
+        }}}),
     );
     // 原件带未知扩展字段：保存另一项后保留。
     let mut original: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -648,6 +650,7 @@ fn settings_saves_merge_by_field_and_never_overwrite_a_broken_original() {
     assert_eq!(saved["options"]["debugLogOutput"], 0);
     assert_eq!(saved["options"]["recordShinyVideo"], true);
     assert_eq!(saved["options"]["mysteryGiftEnabled"], true);
+    assert_eq!(saved["options"]["soundDevice"], "{mic}");
     assert_eq!(saved["future"], json!({"nested": [1, {"x": null}]}));
 
     let broken: [&[u8]; 7] = [

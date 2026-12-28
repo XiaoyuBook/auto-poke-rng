@@ -7,6 +7,7 @@ use crate::{
     grass::{Calibration as Tracker, Capture, Measurement, Plan, Timing},
     map_reference::{FallbackReason, LearnOutcome},
     scan::Candidate,
+    sound::WindowEvaluation,
 };
 use frlg_rng::{data, pokemon::shiny};
 use serde_json::{Value, json};
@@ -15,15 +16,14 @@ use std::time::Duration;
 mod port;
 mod routes;
 mod steps;
-pub use port::{Battle, Event, Frame, Header, Heard, Key, Port, Startup};
+pub use port::{Battle, Event, Frame, Header, Key, Listening, Port, Startup};
 pub use routes::{Encounter, Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
 
 /// 流程直接按标签识别的提示图。R.5：设备在第一次按键之前据此载入，缺一张就不能启动。
-pub const LABELS: [&str; 20] = [
+pub const LABELS: [&str; 19] = [
     "HOME_BUFFER正确退出_NS2",
     "错误退出_NS2",
     "抓捕就绪",
-    "时差检测",
     "我方HP",
     "某一方死了",
     "野生逃跑",
@@ -132,6 +132,10 @@ pub struct Flow<'a> {
     spot: Option<LearnOutcome>,
     /// 本轮花在学参照上的时间，不计入固定耗时。
     learning: Duration,
+    /// 本轮开始按下触发键的时刻，声音从这里听起。
+    triggered: Duration,
+    /// 本轮声音判闪的结果。没有选声音来源或没有战斗时为 `None`。
+    sound: Option<WindowEvaluation>,
 }
 
 impl<'a> Flow<'a> {
@@ -148,6 +152,8 @@ impl<'a> Flow<'a> {
             loaded: job.plan.route().usable_map(map),
             spot: None,
             learning: Duration::ZERO,
+            triggered: Duration::ZERO,
+            sound: None,
         }
     }
 }
@@ -382,6 +388,9 @@ impl Flow<'_> {
         });
         if !fed.is_empty() {
             result["candies"] = fed.into();
+        }
+        if let Some(sound) = &self.sound {
+            result["sound"] = sound.to_json();
         }
         let stage = if is_verification {
             "自动复测".to_owned()

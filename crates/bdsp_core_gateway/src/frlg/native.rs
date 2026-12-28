@@ -6,15 +6,17 @@ use super::{
     CoreGateway, FrlgRunHooks, GatewayError, PreparedPlan, RunGate, VideoWatch, clock, frame_image,
     images::Images,
     init,
+    sound::Sound,
     startup::{Signal, StartupObserver},
 };
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 pub(super) use frlg_automation::flow::{Flow, Mode};
 use frlg_automation::{
-    flow::{Battle, Event, Frame, Header, Heard, Job, Key, Port, Startup},
+    flow::{Battle, Event, Frame, Header, Job, Key, Listening, Port, Startup},
     grass::Plan,
     initialization::{Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
+    sound::WindowEvaluation,
 };
 use reader::Reader;
 use serde_json::{Value, json};
@@ -37,6 +39,7 @@ pub(crate) struct Calibration {
     job: Job,
     reader: Reader,
     dir: PathBuf,
+    sound_device: Option<String>,
 }
 
 pub(super) struct Prepared {
@@ -46,6 +49,7 @@ pub(super) struct Prepared {
     tsv: u16,
     record: bool,
     debug: bool,
+    sound_device: String,
 }
 
 pub(super) fn prepare(input: &PreparedPlan) -> Result<Prepared, GatewayError> {
@@ -70,6 +74,7 @@ pub(super) fn prepare(input: &PreparedPlan) -> Result<Prepared, GatewayError> {
         tsv,
         record: options.record_shiny_video,
         debug: options.debug_log_output == 1,
+        sound_device: options.sound_device.clone(),
     })
 }
 
@@ -88,11 +93,24 @@ pub(super) fn blocked_launch(dir: &Path) -> Calibration {
         },
         reader: Reader::default(),
         dir: dir.to_owned(),
+        sound_device: None,
     }
 }
 
 impl Prepared {
+    /// 触发后是否有战斗。领取类没有，只靠能力页判闪。
+    pub(super) fn in_battle(&self) -> bool {
+        !self.plan.route().battle_species().is_empty()
+    }
+
+    /// 要听的录音设备。没有选，或目标没有战斗时为 `None`。
+    pub(super) fn sound_device(&self) -> Option<&str> {
+        let device = self.sound_device.trim();
+        (self.in_battle() && !device.is_empty()).then_some(device)
+    }
+
     pub(super) fn bind(self, dir: &Path, mode: Mode) -> (Calibration, FrlgRunHooks) {
+        let sound_device = self.sound_device().map(str::to_owned);
         let init = init::Initialization::from_images(
             dir.to_owned(),
             self.plan.shortcut(),
@@ -114,6 +132,7 @@ impl Prepared {
                 },
                 reader: self.reader,
                 dir: dir.to_owned(),
+                sound_device,
             },
             hooks,
         )
@@ -141,6 +160,11 @@ impl Calibration {
         });
         gate.trace = Some(super::diagnostics::Trace::new(self.dir.clone(), plan));
         *gateway.frlg.recording.lock().unwrap() = Some((self.dir.clone(), 0));
+        // 从首轮检查起就开始采集，到第一次触发时早已接通。
+        gate.sound = self
+            .sound_device
+            .as_deref()
+            .map(|device| Sound::open(gateway.audio.clone(), device));
         let mut pad = super::diagnostics::TracedPad {
             gateway,
             sink,
@@ -459,8 +483,19 @@ impl Port for Device<'_> {
         .map_err(|e| e.message)
     }
 
-    fn listen(&mut self, _: Duration, _: Duration) -> Result<Heard, String> {
-        Ok(Heard::Unclear("原生流程尚未接入游戏声音".into()))
+    fn listen(&mut self, from: Duration, until: Duration) -> bool {
+        let Some(sound) = &self.gate.sound else {
+            return false;
+        };
+        sound.listen(from, until);
+        true
+    }
+
+    fn heard(&mut self) -> Listening {
+        match &self.gate.sound {
+            Some(sound) => sound.heard(),
+            None => Listening::Done(WindowEvaluation::unclear("没有选声音来源")),
+        }
     }
 
     fn launch(&mut self, from_map: Option<&LearnOutcome>) -> Result<(), String> {
@@ -539,6 +574,13 @@ impl Port for Device<'_> {
                 if let Some(trace) = &self.gate.trace {
                     trace.keys.timing(timing);
                 }
+            }
+            // 不记作停机说明：画面判出闪光之后才写分数时，不能盖掉“检测到闪光”。
+            Event::Sound(result) => {
+                if let Some(trace) = &self.gate.trace {
+                    trace.event(json!({"ms":ms,"round":self.round,"sound":result.to_json()}));
+                }
+                init::log(self.gateway, result.describe());
             }
             Event::Search(read) => {
                 if let Some(trace) = &self.gate.trace {
@@ -873,6 +915,15 @@ pub(super) fn play_until(
     play_target(dir, case, interrupt, |_| {})
 }
 
+/// 同 [`blocked_launch`]，但选了录音设备。
+#[cfg(test)]
+pub(super) fn listening_launch(dir: &Path, device: &str) -> Calibration {
+    Calibration {
+        sound_device: Some(device.into()),
+        ..blocked_launch(dir)
+    }
+}
+
 // 同 play_until，`target` 可把方案换成别的目标，默认是华蓝洞窟草丛的大嘴蝠。
 #[cfg(test)]
 fn play_target(
@@ -906,6 +957,7 @@ fn play_plan(
     let job = Calibration {
         reader: Reader::default(),
         dir: dir.to_owned(),
+        sound_device: None,
         job: Job {
             plan,
             record: case.record,
@@ -978,7 +1030,8 @@ fn flow_matches_the_recorded_baseline() {
             "../frlg_automation/tests/fixtures/native_baseline/{}.txt",
             name
         ));
-        assert_eq!(fs::read_to_string(&file).unwrap(), text, "{}", name);
+        let baseline = game::current(&fs::read_to_string(&file).unwrap(), world.now);
+        assert_eq!(baseline, text, "{}", name);
         // 每轮结果要落在该轮自己的目录，内容与记录一致。连续校准从第 2 轮起分目录。
         let results = world
             .trace

@@ -13,7 +13,7 @@ use serde_json::Value;
 
 /// 物种、类别、等级、补偿和对照数据的路线名及版本。前 13 个是火红，其余是叶绿。
 /// 叶绿只录了按键不同的迷你龙和凯罗斯，其余与火红按键相同，共用火红的数据。
-const TARGETS: [(u16, &str, u8, i32, &str); 26] = [
+pub(super) const TARGETS: [(u16, &str, u8, i32, &str); 26] = [
     (138, "Fossil", 5, 162, "fossil"),
     (140, "Fossil", 5, 162, "fossil"),
     (142, "Fossil", 5, 162, "fossil"),
@@ -159,7 +159,7 @@ fn summary(case: &Case, game: &str, category: &str, species: u16) -> PlanSummary
 }
 
 /// 一个目标的场景。真实个体比目标晚 2 行、多 6 帧。
-fn scene(index: usize, tv: bool) -> (Case, Ivs) {
+pub(super) fn scene(index: usize, tv: bool) -> (Case, Ivs) {
     let level = TARGETS[index].2;
     let mut case = case(if tv { "single_tv" } else { "single" });
     case.debug = false;
@@ -188,7 +188,7 @@ fn job(case: &Case, index: usize) -> Job {
     }
 }
 
-fn play(
+pub(super) fn play(
     case: Case,
     index: usize,
     edit: impl FnOnce(&mut Virtual),

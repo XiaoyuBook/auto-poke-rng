@@ -132,6 +132,7 @@ export function RunPanel({ calibration, setCalibration, locked, options, opt, gi
         <Switch label="存档已开启神秘礼物" hint="请照实选择。开启后，继续菜单的位置有所不同。" checked={!!options.mysteryGiftEnabled} onChange={(mysteryGiftEnabled) => opt({ mysteryGiftEnabled })} testId="frlg-gift" />
         {options.mysteryGiftEnabled && <p className="fs-tip warn-t">已开启神秘礼物的存档，目前尚不能自动运行。</p>}
         <Switch label="出闪自动录像" hint={gift ? '领取类定点出闪后不再按任何键，不会自动录像。' : undefined} checked={!!options.recordShinyVideo} onChange={(recordShinyVideo) => opt({ recordShinyVideo })} />
+        {!gift && <p className="fs-tip dim" data-testid="frlg-sound">{options.soundDevice?.trim() ? '同时用画面和声音判闪。' : '没有选声音来源，只用画面判闪。'}</p>}
         <Switch label="完整调试日志" checked={(options.debugLogOutput ?? 1) === 1} onChange={(on) => opt({ debugLogOutput: on ? 1 : 0 })} />
         <p className="fs-tip"><button className="btn link" onClick={exportDiagnostics}>导出最近一次失败诊断</button></p>
         <p className="fs-tip"><button className="btn link" onClick={exportScript}>导出最近一轮复现脚本</button></p>

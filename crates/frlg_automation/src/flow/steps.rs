@@ -1,9 +1,10 @@
 //! 各路线共用的步骤：按键与观察、进档与封面、看电视、菜单、判闪抓捕和读能力。
-use super::{Battle, Event, Flow, Key, Kind, Port, Startup, Tv, routes::Ending};
+use super::{Battle, Event, Flow, Key, Kind, Listening, Port, Startup, Tv, routes::Ending};
 use crate::{
     grass::{Capture, Measurement, Plan, Timing, Waits},
     initialization::{LEARN_MARGIN_MS, Loading, Screen},
     map_reference::{LearnOutcome, MapReference, MenuCheck},
+    sound::SoundOutcome,
 };
 use frlg_rng::data;
 use serde_json::json;
@@ -15,6 +16,10 @@ pub(super) const fn ms(value: u64) -> Duration {
 
 /// 在触发点学参照时，等画面站定的毫秒数。
 const LEARN_MS: u64 = 10_000;
+
+/// 名字认出来之后再听这么久才让自己的宝可梦出场。附录 B.2：闪光音效约在认出名字后 0.4 秒开始，
+/// 长 0.77 秒；在自己的宝可梦出场之前听完，也不会把它的闪光当成对方的（附录 B.6）。
+const LISTEN_MS: u64 = 2200;
 
 // 两个时刻相差的整毫秒，先后颠倒时为 0。
 fn between(from: Duration, to: Duration) -> i32 {
@@ -451,6 +456,7 @@ impl Flow<'_> {
             return Ok(Some(reason));
         }
         self.port.wait_until(target)?;
+        self.triggered = self.port.now();
         self.tap(route.trigger, 0)?;
         Ok(None)
     }
@@ -467,12 +473,37 @@ impl Flow<'_> {
         Ok(())
     }
 
+    // SPEC-FRLG：等到声音判闪有结果，写下结论和分数，返回是否听到闪光。`until` 之前没有结果就先返回 false，
+    // 已经听到闪光时不受它限制，听完为止。等待随时可被停止打断，之后照常归中。
+    fn hear(&mut self, until: Option<Duration>) -> Result<bool, String> {
+        loop {
+            let shiny = match self.port.heard() {
+                Listening::Done(result) => {
+                    self.port.log(Event::Sound(&result));
+                    let shiny = result.outcome == SoundOutcome::Heard;
+                    self.sound = Some(result);
+                    return Ok(shiny);
+                }
+                Listening::Shiny => true,
+                Listening::Pending => false,
+            };
+            let next = self.port.now() + ms(16);
+            match until.filter(|_| !shiny) {
+                Some(until) if self.port.now() >= until => return Ok(false),
+                until => self
+                    .port
+                    .wait_until(until.map_or(next, |until| next.min(until)))?,
+            }
+        }
+    }
+
     // 触发之后得到个体，返回物种和遭遇耗时，没有战斗时没有耗时。遇闪时保留现场并返回 None。
     pub(super) fn obtain(
         &mut self,
         previous_ms: Option<u64>,
     ) -> Result<Option<(u16, Option<u64>)>, String> {
         let plan = &self.job.plan;
+        self.sound = None;
         match plan.route().kind {
             Kind::Battle | Kind::Fishing | Kind::Stationary(_) => Ok(self
                 .capture(previous_ms)?
@@ -497,11 +528,23 @@ impl Flow<'_> {
             self.tap(key, 0)?;
             closed = self.port.now();
         }
-        let (battle, named_ms) = self
-            .observe("battle", script.named_ms + 10000, |port| port.battle())?
-            .ok_or("未能同时确认野生名称和精灵图，请检查当前画面")?;
+        let Some((battle, named_ms)) =
+            self.observe("battle", script.named_ms + 10000, |port| port.battle())?
+        else {
+            // SPEC-FRLG：认不出名字就没有监听的终点，把到此刻为止的声音判完。听到仍按出闪停机。
+            let now = self.port.now();
+            if self.port.listen(self.triggered, now) && self.hear(None)? {
+                self.shiny("战斗声音中")?;
+                return Ok(None);
+            }
+            return Err("未能同时确认野生名称和精灵图，请检查当前画面".into());
+        };
+        // 终点按名字出现的采集时刻算，识图耗时不把它推迟（AUT.3）。没有选声音来源时返回 false，
+        // 之后的按键和时刻与只用画面判闪时相同。
+        let heard_by = ms(named_ms + LISTEN_MS);
+        let listening = self.port.listen(self.triggered, heard_by);
         // FR-81：以完整名称和精灵同帧出现为可重复测量的时点，和同任务上一轮普通个体比较。
-        // 录像尚不足以确定判闪阈值，差值仅用于复核，精灵图、时差和能力页仍各自判闪。
+        // 录像尚不足以确定判闪阈值，差值仅用于复核，精灵图、声音和能力页各自判闪。
         let elapsed = named_ms.saturating_sub(encounter.as_millis() as u64);
         let delta = previous_ms
             .map(|ms| {
@@ -521,6 +564,10 @@ impl Flow<'_> {
         let id = match battle {
             Battle::Shiny(id) => {
                 self.shiny(&format!("{} 精灵图", data::species_name(id)))?;
+                // 附录 B.6：画面先判出闪光时也把声音听完，留下分数供复核阈值。
+                if listening {
+                    self.hear(None)?;
+                }
                 return Ok(None);
             }
             Battle::Ordinary(id) => id,
@@ -530,27 +577,49 @@ impl Flow<'_> {
             data::species_name(id)
         ));
         // #10 附录 A.4：认清名称并排除闪光之后才让自己的宝可梦出场。
-        // 2.0 的时差判闪相对触发与确认键取样。先到达名称页时也要保留时差基准。
-        self.port.wait_until(closed + ms(script.named_ms))?;
+        let mut send_out = closed + ms(script.named_ms);
+        if listening {
+            // SPEC-FRLG：听完才出场，否则这一键会切断闪光音效。不早于原来的固定等待。
+            send_out = send_out.max(heard_by);
+        }
+        self.port.wait_until(send_out)?;
+        // AUT.1：这里只看一眼已有的结论，不等打分。音效在监听结束前约 1 秒就放完，正常情况下此刻已经听到。
+        // 还没有结论就照常按键，最迟在投球之前补判。
+        if listening
+            && match self.port.heard() {
+                Listening::Shiny => true,
+                Listening::Done(result) => result.outcome == SoundOutcome::Heard,
+                Listening::Pending => false,
+            }
+        {
+            self.hear(None)?;
+            self.shiny("战斗声音中")?;
+            return Ok(None);
+        }
         let (key, after) = script.send_out;
-        self.tap(key, after)?;
+        self.tap(key, 0)?;
+        let settled = self.port.now() + ms(after);
+        // AUT.1：等结论和写日志都占用出场后的固定等待，不推迟之后的步骤。
+        if listening && self.hear(Some(settled))? {
+            self.shiny("战斗声音中")?;
+            return Ok(None);
+        }
+        self.port.wait_until(settled)?;
         let ready_deadline = self.port.now() + ms(15000);
-        let ready = self
-            .see("ready", 15000, |port| {
-                if port.score("抓捕就绪")? > 95 {
-                    return Ok(Some(true));
-                }
-                if port.score("时差检测")? > 95 {
-                    return Ok(Some(false));
-                }
-                if port.score("某一方死了")? > 95 || port.score("野生逃跑")? > 95 {
-                    return Err("未捕获，战斗已结束，请确认球袋首位是大师球".into());
-                }
-                Ok(None)
-            })?
-            .ok_or("等待抓捕菜单超时")?;
-        if !ready {
-            self.shiny("战斗时差")?;
+        self.see("ready", 15000, |port| {
+            if port.score("抓捕就绪")? > 95 {
+                return Ok(Some(()));
+            }
+            if port.score("某一方死了")? > 95 || port.score("野生逃跑")? > 95 {
+                return Err("未捕获，战斗已结束，请确认球袋首位是大师球".into());
+            }
+            Ok(None)
+        })?
+        // SPEC-FRLG：出闪动画会吞掉出场键，抓捕菜单因此不出现。停在原处并提醒核对。
+        .ok_or("等待抓捕菜单超时，可能是出闪动画，请先核对当前画面")?;
+        // 投球之前必须已经有声音的结论。打分慢到这里还没完成时才会等待。
+        if listening && self.sound.is_none() && self.hear(None)? {
+            self.shiny("战斗声音中")?;
             return Ok(None);
         }
         self.port

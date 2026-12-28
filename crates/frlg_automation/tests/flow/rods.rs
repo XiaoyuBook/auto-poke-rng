@@ -103,6 +103,28 @@ fn with_catches(case: &mut Case, drifts: &[i64]) -> Job {
     job(case, category, location, species)
 }
 
+/// 三种钓竿、两个版本各一个能走完单轮的场景，供声音判闪的用例使用。
+pub(super) fn scenes() -> Vec<(String, Case, Job)> {
+    let mut all = Vec::new();
+    for (category, ..) in RODS {
+        for game in GAMES {
+            let mut case = fishing("single");
+            use_version(&mut case, game);
+            let place = routes(category)
+                .into_iter()
+                .find(|(route, place)| route.game == game && *place == "Cerulean Cave 1F")
+                .unwrap();
+            let seed = u16::from_str_radix(case.seed, 16).unwrap();
+            let mon = wild(place, seed, case.advances as u32 + 12, 1);
+            case.setup.encounters = vec![mon.encounter()];
+            case.setup.candies = 100;
+            let job = job_at(&case, place.0, mon.species);
+            all.push((format!("{game} {category}"), case, job));
+        }
+    }
+    all
+}
+
 /// 每次抛竿到下一次按键：Y 的写出、松开时刻，以及紧接着的键和写出时刻。
 fn casts(world: &World) -> Vec<(u64, u64, String, u64)> {
     presses(world)

@@ -126,10 +126,11 @@ Assert-Plan 'shared filter names' @{ ChangedFiles = @('crates/filter_names.rs') 
     "$coreTest -p core_scenarios --test starter"
     "$coreTest -p core_scenarios --test tid"
 )
-# 音频采集底座当前尚未接入网关，公开入口与内部实现均独立运行本模块测试。
+# 音频采集底座只由网关接入：公开入口变化测自身与网关，内部实现只测自身，没有无头场景。
 Assert-Plan 'audio hub public API' @{ ChangedFiles = @('crates/audio_hub/src/lib.rs') } @(
     $architecture
     "$coreTest -p audio_hub"
+    "$coreTest -p bdsp_core_gateway --features specta"
 )
 Assert-Plan 'audio hub implementation' @{ ChangedFiles = @('crates/audio_hub/src/session.rs') } @(
     $architecture

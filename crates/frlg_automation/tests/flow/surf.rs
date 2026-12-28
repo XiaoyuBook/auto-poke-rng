@@ -19,7 +19,7 @@ use frlg_rng::data;
 const WAVES: [u64; 5] = [100, 700, 1100, 1700, 2600];
 
 /// 浮在水面上的一个场景。
-fn afloat(name: &str, wave_ms: u64) -> Case {
+pub(super) fn afloat(name: &str, wave_ms: u64) -> Case {
     let mut case = super::case(name);
     case.setup.afloat = true;
     case.setup.wave_ms = wave_ms;

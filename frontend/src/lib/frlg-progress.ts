@@ -16,7 +16,7 @@ export interface FrlgShot { round: number; seed: number; frame: number }
 
 /**
  * 写明的停止原因。`hit` 命中目标，`shiny` 出闪，`other` 遇到别的闪光（`dex` 是它的图鉴号），
- * `maybe` 按 ID 推算可能是闪光、要玩家自己看，`done` 按选好的轮数跑完了，`stop` 其余。
+ * `maybe` 可能是闪光、要玩家自己看（`text` 为空表示按 ID 推算，否则是停下的原因），`done` 按选好的轮数跑完了，`stop` 其余。
  * `wild` 表示停在战斗里、还没抓；`name` 是只知道英文名、不知道图鉴号时的名字。
  */
 export interface FrlgEnd { kind: 'hit' | 'shiny' | 'other' | 'stop' | 'maybe' | 'done'; text: string; dex?: number; name?: string; wild?: boolean }
@@ -192,6 +192,8 @@ function flow(p: FrlgProgress, ts: number, text: string, say: (words: string, to
   const lost = /^第 (\d+) 轮作废，(.+)$/.exec(text);
   if (lost) { p.doing = '重启游戏'; say(`${lost[2]}，第 ${lost[1]} 轮作废重来`, 'warn'); return true; }
   const stop = /^原生校准停止，(.+)$/.exec(text);
+  // 停在出闪动画上时不能再从 HOME 重开，按疑似出闪收场，不给「再次运行」。
+  if (stop && /可能是出闪动画/.test(stop[1])) return end({ kind: 'maybe', text: why(stop[1]), dex: rest.dex, wild: true }, `已停止：${why(stop[1])}`, 'warn');
   if (stop) return end({ kind: 'stop', text: why(stop[1]) }, `已停止：${why(stop[1])}`, 'error');
   if (/^(?:首轮校准|第 \d+ 轮校准|自动复测)完成，结果已写入/.test(text)) return end({ kind: 'done', text: '' }, '', 'info');
 

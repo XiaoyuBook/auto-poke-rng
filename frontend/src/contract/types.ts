@@ -847,6 +847,8 @@ export interface Commands {
   'frlg.cancelPlan': { req: {}; res: null };
   /** 导出最近一次原生校准失败的诊断文件至日志目录。 */
   'frlg.exportDiagnostics': { req: {}; res: { file: string } };
+  /** 可以用来判闪的录音设备。 */
+  'frlg.soundDevices': { req: {}; res: { id: string; name: string }[] };
   /** 现存的运行历史，由旧到新。`recorded` 为假时没有按键记录，不能导出，`reason` 是原因（还在进行、保存失败或旧版本留下）。 */
   'frlg.runs': { req: {}; res: { run: string; rounds: { round: number; recorded: boolean; reason?: string }[] }[] };
   /** 把一轮的按键导出成复现脚本，存进脚本库。都不填时取最近一个可用的轮次，只填 `run` 时取该次运行里最近一个可用的，跳过没有记录或损坏的。`path` 可在脚本页打开。 */
@@ -934,6 +936,8 @@ export interface FrlgRunOptions {
   /** 当前存档已开启神秘礼物：继续菜单的位置不同，目前的路线都不支持。 */
   mysteryGiftEnabled?: boolean;
   recordShinyVideo?: boolean;
+  /** 听声音判闪用的录音设备，取自 `frlg.soundDevices` 的 `id`。缺省或空白表示没有选，只用画面判闪。 */
+  soundDevice?: string;
 }
 
 /** `frlg.eligibility` 与 `frlg.run` 的请求。未知字段一律拒绝。 */

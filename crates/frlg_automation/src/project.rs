@@ -12,6 +12,8 @@ pub struct RunOptions {
     pub mystery_gift_enabled: bool,
     /// 判出闪光后长按 Switch 截图键录像。
     pub record_shiny_video: bool,
+    /// 听声音判闪用的录音设备编号，取自 `frlg.soundDevices`。空白表示没有选，只用画面判闪。
+    pub sound_device: String,
 }
 
 impl Default for RunOptions {
@@ -20,6 +22,7 @@ impl Default for RunOptions {
             debug_log_output: 1,
             mystery_gift_enabled: false,
             record_shiny_video: false,
+            sound_device: String::new(),
         }
     }
 }

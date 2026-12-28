@@ -12,17 +12,17 @@ $domain = @('bdsp_rng', 'bdsp_config_store', 'bdsp_actions', 'bdsp_automation', 
 $production = $generic + $domain
 # 火红叶绿领域模块与 BDSP 领域并列，只依赖通用底座，只由网关接入，不被 BDSP 模块依赖。
 $frlgDomain = @('frlg_rng', 'frlg_automation')
-# audio_hub 为跨游戏通用录音底座，共用 video_hub 的单调时钟；P10 接入流程前暂不引入网关与 BDSP 场景套件依赖。
-$gatewayProduction = @($production | Where-Object { $_ -ne 'audio_hub' })
+# audio_hub 为跨游戏通用录音底座，共用 video_hub 的单调时钟，由网关接入火红叶绿的声音判闪。BDSP 场景套件用不到它。
+$scenarioProduction = @($production | Where-Object { $_ -ne 'audio_hub' })
 $expected = @{
     audio_hub = @('video_hub')
     ecs_runtime = @('ecs_assets')
     bdsp_ledger = @('table_and_logs')
     bdsp_actions = @('bdsp_rng', 'vision_ops', 'video_hub', 'controller_port', 'ecs_runtime')
     bdsp_automation = @('bdsp_actions', 'bdsp_rng', 'bdsp_config_store', 'bdsp_ledger', 'ecs_runtime', 'arbiter')
-    bdsp_core_gateway = $gatewayProduction + $frlgDomain
+    bdsp_core_gateway = $production + $frlgDomain
     frlg_automation = @('frlg_rng')
-    core_scenarios = $gatewayProduction + 'bdsp_core_gateway'
+    core_scenarios = $scenarioProduction + 'bdsp_core_gateway'
 }
 
 # 以 Cargo 实际可解析的依赖为准，包含目标特定、构建及测试依赖。

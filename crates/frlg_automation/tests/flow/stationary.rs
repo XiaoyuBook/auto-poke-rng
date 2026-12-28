@@ -525,7 +525,19 @@ fn the_name_is_read_before_sending_out() {
     }
 }
 
-// SPEC-FRLG：四处判闪和未捕获都照常停机，之后不再按键。
+/// 全部定点各一个能走完单轮的场景，供声音判闪的用例使用。
+pub(super) fn scenes() -> Vec<(String, Case, Job)> {
+    both()
+        .map(|row| {
+            let name = format!("{} {}", row.version, row.species);
+            let case = row.case(false, vec![row.mon(false, 3, 12)]);
+            (name, case, row.job(false, Mode::Single))
+        })
+        .collect()
+}
+
+// SPEC-FRLG：各种出闪和未捕获都停机，之后不再按键。出闪动画吞掉出场键时见不到抓捕菜单，
+// 不会投球，等满期限后带着提醒停在原处。
 #[test]
 fn shiny_or_failed_battles_stop_at_once() {
     for row in both() {
@@ -540,8 +552,11 @@ fn shiny_or_failed_battles_stop_at_once() {
             mon.ending = ending;
             let case = row.case(false, vec![mon]);
             let (result, device) = run_job(case, &row.job(false, Mode::Continuous), |_| {});
-            let shiny = !matches!(ending, Ending::Fainted | Ending::Broke);
+            let shiny = matches!(ending, Ending::SpriteShiny | Ending::SummaryShiny);
             assert_eq!(result.is_ok(), shiny, "{} {ending:?}", row.fixture);
+            if ending == Ending::LateShiny {
+                assert!(result.unwrap_err().contains("可能是出闪动画"));
+            }
             assert_eq!(presses(&device.world).last().unwrap().1, last, "{ending:?}");
             assert!(results(&device.world).is_empty(), "{ending:?}");
         }

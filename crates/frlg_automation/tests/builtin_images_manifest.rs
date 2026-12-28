@@ -209,7 +209,9 @@ fn manifest_disk_pngs_and_builtin_table_are_strict_one_to_one() {
         }
     }
     assert_eq!(core_count, CORE_LABEL_COUNT);
-    assert_eq!(transitional_names, vec!["时差检测"]);
+    // SPEC-FRLG：旧的「时差检测」已删除，不能再作为过渡标签带回来。
+    assert_eq!(transitional_names, Vec::<&str>::new());
+    assert!(find_label("时差检测").is_none());
     assert_eq!(sha_to_file.len(), UNIQUE_IMAGE_COUNT);
 }
 
@@ -279,7 +281,6 @@ fn fr49_and_fr72_builtin_images_match_manifest_checksums() {
 fn critical_labels_have_distinct_non_placeholder_png_digests() {
     let bulbasaur = find_label("001_妙蛙种子").expect("缺少 001_妙蛙种子");
     let probes = [
-        "时差检测",
         "野生出现",
         "HOME_BUFFER正确退出_NS2",
         "性格Brave",
@@ -412,7 +413,6 @@ fn species_name_mapping_and_all_frlg_targets_are_covered() {
         "母图标",
         "野生出现",
         "抓捕就绪",
-        "时差检测",
     ] {
         assert!(find_label(label).is_some(), "缺少公共标签：{label}");
     }

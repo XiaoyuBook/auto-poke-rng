@@ -15,14 +15,14 @@ pub const SOURCE_VERSION: &str = "0.0.3";
 pub const SOURCE_LABELS_SHA256: &str =
     "e2ea2537bca62ef97ef27c53a36b82cdb4e144a694ea16836e2e7e853fbc0303";
 
-/// Issue #10 P2 核心标签数（不含 P10 前过渡标签 `时差检测`）。
+/// Issue #10 P2 核心标签数，不含过渡标签。
 pub const CORE_LABEL_COUNT: usize = 779;
 
-/// 当前内置标签总数（779 核心 + 1 过渡 `时差检测`）。
-pub const TOTAL_LABEL_COUNT: usize = 780;
+/// 当前内置标签总数，目前没有过渡标签。
+pub const TOTAL_LABEL_COUNT: usize = 779;
 
 /// 当前内容去重后的内置纯 PNG 图像总数。
-pub const UNIQUE_IMAGE_COUNT: usize = 504;
+pub const UNIQUE_IMAGE_COUNT: usize = 503;
 
 /// 单条内置识图标签元数据与静态 PNG 字节切片。
 ///

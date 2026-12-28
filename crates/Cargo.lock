@@ -255,6 +255,7 @@ name = "bdsp_core_gateway"
 version = "0.1.0"
 dependencies = [
  "arbiter",
+ "audio_hub",
  "base64 0.23.1",
  "bdsp_actions",
  "bdsp_automation",

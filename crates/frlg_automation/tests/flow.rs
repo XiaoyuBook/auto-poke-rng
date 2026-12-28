@@ -14,6 +14,8 @@ mod grass;
 mod leaf_green;
 #[path = "flow/rods.rs"]
 mod rods;
+#[path = "flow/sound.rs"]
+mod sound;
 #[path = "flow/stationary.rs"]
 mod stationary;
 #[path = "flow/surf.rs"]
@@ -21,14 +23,14 @@ mod surf;
 
 use device::{STOPPED, Virtual, run, run_job, summary};
 use frlg_automation::{
-    flow::{Flow, Heard, Key, Mode, Need, Port, ROUTES, Route, Target, Tv},
+    flow::{Flow, Key, Mode, Need, ROUTES, Route, Target, Tv},
     grass::Plan,
     map_reference::{FallbackReason, LearnOutcome},
     project::RunOptions,
 };
-use game::{Case, Scene, Sound, World, cases, learned, learned_at};
+use game::{Case, Scene, World, cases, learned, learned_at};
 use serde_json::{Value, json};
-use std::{fs, path::Path, time::Duration};
+use std::{fs, path::Path};
 
 fn case(name: &str) -> Case {
     cases().into_iter().find(|case| case.name == name).unwrap()
@@ -83,7 +85,9 @@ fn fixture(path: &str) -> String {
 fn every_case_matches_the_recorded_baseline() {
     for case in cases() {
         let name = case.name;
-        let text = fixture(&format!("native_baseline/{name}.txt"));
+        let (result, mut device) = run(case, |_| {});
+        let baseline = fixture(&format!("native_baseline/{name}.txt"));
+        let text = game::current(&baseline, device.world.now);
         let expected: Vec<_> = text
             .lines()
             .filter(|row| {
@@ -94,7 +98,6 @@ fn every_case_matches_the_recorded_baseline() {
             })
             .map(|row| row.replace(" FRLG_CALIBRATION ", " "))
             .collect();
-        let (result, mut device) = run(case, |_| {});
         device.world.note(match result {
             Ok(()) => "正常结束".into(),
             Err(reason) => reason,
@@ -629,32 +632,6 @@ fn a_dialogue_that_never_closes_stops_the_run() {
     assert!(rows[ball..].iter().all(|(_, key, _)| *key == "B"));
 }
 
-// 声音按时间表给出。没听清与没有出闪必须分开，停止时立即返回。
-#[test]
-fn listening_follows_the_sound_schedule() {
-    let listen = |sounds: &[(u64, u64, Sound)], stop| {
-        let mut world = World::new(case("single").setup, 1000);
-        world.sounds = sounds.to_vec();
-        world.stop_at = stop;
-        let mut device = Virtual::new(world, Mode::Single);
-        let ms = Duration::from_millis;
-        let heard = Port::listen(&mut device, ms(2000), ms(4000));
-        (heard, device.world.now)
-    };
-    let shiny = (3000, 3600, Sound::Shiny);
-    let lost = (2500, 2600, Sound::Lost);
-    assert_eq!(listen(&[], None), (Ok(Heard::Nothing), 4000));
-    assert_eq!(listen(&[shiny], None), (Ok(Heard::Shiny), 4000));
-    assert_eq!(listen(&[lost, shiny], None), (Ok(Heard::Shiny), 4000));
-    let unclear = Heard::Unclear("采集中断".into());
-    assert_eq!(listen(&[lost], None), (Ok(unclear), 4000));
-    let outside = [(1000, 2000, Sound::Shiny), (4000, 4500, Sound::Lost)];
-    assert_eq!(listen(&outside, None), (Ok(Heard::Nothing), 4000));
-    for stop in [1500, 3200] {
-        assert_eq!(listen(&[shiny], Some(stop)), (Err(STOPPED.into()), stop));
-    }
-}
-
 // R.5：只放行有实录的英文火红 Switch 2 华蓝洞窟 1F 草丛。没有方案就没有流程，也就不会按键。
 #[test]
 fn only_routes_in_the_table_get_a_plan() {
@@ -846,7 +823,9 @@ fn nothing_but_the_map_confirms_a_return() {
 #[test]
 fn any_place_works_with_its_own_reference() {
     for name in ["single", "single_tv", "continuous_tv"] {
-        let (_, usual) = run(case(name), |_| {});
+        // continuous_tv 的末轮停在出闪动画，其余正常结束，换地点后结局相同。
+        let (expected, usual) = run(case(name), |_| {});
+        assert_eq!(expected.is_ok(), name != "continuous_tv");
         for place in 1..12 {
             let at_place = || {
                 let mut case = case(name);
@@ -854,10 +833,10 @@ fn any_place_works_with_its_own_reference() {
                 case
             };
             let (result, device) = run(at_place(), |device| device.map = learned_at(place));
-            assert_eq!(result, Ok(()), "{name} {place}");
+            assert_eq!(result, expected, "{name} {place}");
             assert_eq!(device.world.trace, usual.world.trace, "{name} {place}");
             let (result, _) = run(at_place(), |_| {});
-            assert!(result.is_err(), "{name} {place}");
+            assert!(result.is_err() && result != expected, "{name} {place}");
         }
     }
 }
@@ -939,7 +918,10 @@ fn walking_routes_learn_the_trigger_spot_once() {
         let mut case = case(name);
         case.setup.spot = 7;
         let (result, device) = run_job(case, &walking_job(name), |_| {});
-        assert_eq!(result, Ok(()), "{name}");
+        // continuous_tv 的末轮停在出闪动画，与不走路时相同。
+        let (expected, _) = run(self::case(name), |_| {});
+        assert_eq!(result, expected, "{name}");
+        assert_eq!(result.is_ok(), name != "continuous_tv");
         let trace = &device.world.trace;
         let notes = trace
             .iter()

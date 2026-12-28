@@ -9,14 +9,14 @@ cargo test -p frlg_automation
 
 ## 模块
 
-- [`builtin_images`](src/builtin_images.rs) 编译内置 780 条去重 PNG 识图资源与 138 物种逐字符名称映射；由 [`builtin_images_manifest.rs`](tests/builtin_images_manifest.rs) 校验全部图片与清单的 SHA-256 摘要一致（含 FR-49 / FR-72 回归）。
+- [`builtin_images`](src/builtin_images.rs) 编译内置 779 条去重 PNG 识图资源与 138 物种逐字符名称映射；由 [`builtin_images_manifest.rs`](tests/builtin_images_manifest.rs) 校验全部图片与清单的 SHA-256 摘要一致（含 FR-49 / FR-72 回归）。
 - [`candy`](src/candy.rs) 实现喂神奇糖果后缩小反查候选的纯计算会话（Issue #10 附录 C.4）：按每颗糖读数各自的种族值复用 `frlg_rng::stats::iv_range_from_stats`（努力值 0）逐级取个体值交集并筛选 `scan::Candidate`，严格要求每步等级正好加 1，候选列表不完整时永不判为唯一。[`CandyBranches`](src/candy/branches.rs) 在看到进化画面后同时保留进化完成与被取消两种物种，由读数淘汰不成立的一种，剩余候选取并集。
 - [`flow`](src/flow.rs) 执行整条自动流程，见[流程与路线表](#流程与路线表)。
 - [`grass`](src/grass.rs) 根据英文火红 Switch 2 华蓝洞窟 1F 草丛实测计算校准计划，定点目标共用，固定补偿取自路线表。定点没有遭遇表，只按方法 1 反查，搜索方法须为 `Static 1`。目标取对应模式的首个物理行，封面时刻加 33 ms 并扣除实测指令开销。第 0 轮测 F1（60 Hz）与 F2（120 Hz），扣除普通姿态 303 帧。超过 14400 帧时扣除电视转场 5558 和初始 675 帧，余量按每圈 314 帧分配。菜单修正消耗 131 帧。
 - 草丛校准从实测性格、等级、性别和六项能力反推 IV 区间，按遭遇组合表复核物种与等级，依次查三种野生方法。以目标为中心，先查 ±20 行和 ±100 帧（电视 ±1000），再查 ±25 行，之后按 25/5000、30/10000、30/30000 扩窗，首个有解窗口保留全部候选。只对唯一普通个体估算下一轮参数。
 - [`Calibration`](src/grass/calibration.rs) 从已执行的修正和本轮偏差还原绝对落点。首轮 Seed 最多修正 4 行，次轮取偏差的一半，此后按最近 12 个落点的众数修正，首轮之后每轮最多 2 行。整圈和余帧分开估计，近 6 个落点用于估算抖动。相同等待下相邻圈近 10 轮需 5 票，目标 Seed 的相邻帧近 5 次需 3 票。每次运行重新测量。
 - [`initialization`](src/initialization.rs) 在英文火红 Switch 2 普通野生草丛路线用同一手柄完成首轮检查。`initialization::vision` 将同帧 320×180 灰度按 `PATCHES` 的坐标与 `anchors.bin` 逐块比较。样本取自玩家提供的英文火红录像，按行紧密排列。关闭弹窗要求前景完整且右侧上沿明显深于左侧。选人页同时核对提示文字、对比度与底部操作提示。OPTION 按同帧七行的亮度差找唯一高亮。设置与快捷用内置 1080p 图像，同组唯一达到 95 才采用。上一键写出并归中后，目标页至少两张新帧同态且跨度达到 100 ms，确认关闭需三张。读档后画面站定满 1 秒、左上角地名牌区域 2.5 秒不变才按 X，避开地名牌弹出前短暂露出的地图；检查结束按 B 回到地图时，顺带学下这个存档的[地图参照](#地图参照)，不多按键。新任务从游戏画幅回 HOME 重开，片头星光可跳过一次，读档后按实际菜单行逐格移动。意外页要持续 100 ms 才停机。HOME 超时按标题与在线图标诊断色阶或偏移，原识别阈值和焦点检查独立生效。
-- [`project`](src/project.rs) 提供原生流程所需的 `PlanSummary`、`RunOptions`（`debugLogOutput`、`mysteryGiftEnabled`、`recordShinyVideo`）与 `run_support` 路线支持判定，`RunOptions::validate` 与设置保存和运行准入共用。
+- [`project`](src/project.rs) 提供原生流程所需的 `PlanSummary`、`RunOptions`（`debugLogOutput`、`mysteryGiftEnabled`、`recordShinyVideo`、`soundDevice`）与 `run_support` 路线支持判定，`RunOptions::validate` 与设置保存和运行准入共用。
 - [`scan`](src/scan.rs) 用内置表按物理行、消耗帧和方法顺序枚举，输入为性格、性别、IV 区间和可选的野生槽、初始等级。首个符合锁性格的 PID 决定个体，方法 199 依次尝试 101、102、104。游走三兽保留低八位。每个候选记录完整位置，续查可返回同帧其他方法。
 - [`sound`](src/sound.rs) 内置 `original` 与 `enhanced` 两段 48 kHz 16 位 PCM 参考音效，按 8 kHz 线性重采样、256/80 点对称汉宁窗 STFT（频点 3～128）与分声道 L2 归一化提取频谱特征。窗口判定以未舍入的 `enhanced` 分数 `>= 0.25` 为准，同时计算并返回 `original` 分数；数据缺失、中断、格式变化、衔接偏差、静音或计划窗口提前截止超 0.15 秒且未听到时均返回带原因的“没听清”。
 - [`json`](src/json.rs) 在解析前检查 JSON 顶层及嵌套对象的重复字段。
@@ -24,14 +24,24 @@ cargo test -p frlg_automation
 
 ## 流程与路线表
 
-- [`Flow`](src/flow.rs) 从静止地图开始：第 0 轮测固定耗时，此后每轮进档、走到触发点、判闪抓捕、读能力、反查，再按重开策略决定是否继续。[共用步骤](src/flow/steps.rs)包括按键与观察、进档与封面、看电视、菜单、抓捕和能力页。
-- [`Port`](src/flow/port.rs) 是流程使用设备的唯一途径：按键、归中、看画面、听声音、取时间，以及保存产物和写日志。取时精度细于毫秒，写手柄与识图的真实耗时都计入。`listen` 只有接口，现有流程不调用，网关实现固定返回“没听清”。
+- [`Flow`](src/flow.rs) 从静止地图开始：第 0 轮测固定耗时，此后每轮进档、走到触发点、判闪抓捕（见[声音判闪](#声音判闪)）、读能力、反查，再按重开策略决定是否继续。[共用步骤](src/flow/steps.rs)包括按键与观察、进档与封面、看电视、菜单、抓捕和能力页。
+- [`Port`](src/flow/port.rs) 是流程使用设备的唯一途径：按键、归中、看画面、听声音、取时间，以及保存产物和写日志。取时精度细于毫秒，写手柄与识图的真实耗时都计入。`listen` 在后台听一段并立即返回，`heard` 查看进展，不等待。
 - [`ROUTES`](src/flow/routes.rs) 每行一个目标：版本与地点、走到触发键之前的函数、触发键、类型、电视用法、固定补偿、队伍位置和准备项。每批目标一个子模块，各自的表依次相接。以下数量每个版本相同，叶绿的差异见[叶绿](#叶绿)。现有[普通草丛](src/flow/routes/grass.rs) 75 个地点，均为英文 Switch 2，只有地点与站位不同，不含狩猎地带和未知图腾。[冲浪](src/flow/routes/surf.rs) 45 个地点按键和补偿与草丛相同，存档时要已经在水面上，不含狩猎地带。[三种钓竿](src/flow/routes/rods.rs)各 45 个地点，见[钓鱼](#钓鱼)。另有 10 个[战斗类定点](#战斗类定点)和 13 个[领取类定点](#领取类定点)。能否运行只看每行的 `blocked`：写了原因就不能运行，资格检查、启动和界面都取这一项。目前可运行的是火红的华蓝洞窟 1F 草丛、7 个战斗类定点和全部领取类定点。`Route::find` 供资格检查和启动共用，在第一次按键之前返回中文原因：站位未确认的为“待实机确认站位”，存档画面未实录的为“待实机确认存档画面”，表里没有的说明适用范围。准备项说明目前只在代码里，界面尚未展示。
 - 打开菜单后先认光标所在行，再逐行移到目标，每行确认到位才按下一键，途中只按方向键。触发键之前，识图与固定等待同时进行，正常识图不增加用时。光标不在通常的行时会多按几次方向键，这段用时按实测计入固定耗时。
 - 反查出多只时由 [`narrow`](src/flow.rs) 逐颗喂糖，再用最后一次读数作为重开前的复核依据。[`feed_candy`](src/flow/steps.rs) 从能力页退到主菜单，进背包认到带光标的神奇糖果才按 A，之后处理学招式（四招已满时放弃新招式）和进化，回到 POKéMON 行。首个窗口的候选全部被排除时，用收紧后的个体值范围重新逐层扩窗，仍无解按反查无解计数。个体值完全相同、没有糖或到 100 级时停止喂糖，仍有多只按多解停机。候选可能是闪光时不喂糖。没有喂糖时结果里没有 `candies`。
 - 需要走路的路线，走法函数在站到触发点后调用 `Flow::learn_spot`，第 0 轮重新学一张参照，学习用时不计入固定耗时，正式轮不执行。现有路线原地触发，不用它。
 - 触发之后的抓捕步骤由 [`Encounter`](src/flow/routes/stationary.rs) 描述：关掉哪些对话、多久后出场、按哪个键出场、抓获后怎样确认。草丛与定点共用同一段抓捕代码。
 - 流程直接使用的识图标签列在 `flow::LABELS`，网关据此在启动前载入并检查。
+
+## 声音判闪
+
+选了声音来源时，画面、声音和能力页任一判出闪光就停机。没有选时流程不听，按键和时刻与[基线](tests/fixtures/native_baseline/README.md)相同。
+
+- 从按下触发键听到名字认出来之后 2.2 秒，然后才按出场键，不早于各目标原来的固定等待。名字按首次看清的采集时刻算，识图耗时不推迟终点。
+- 采集和打分都在后台。出场键前只看一眼已有结论，听到就停；没有结论时照常按键，用出场后的固定等待补判，投球前必须有结论。
+- 结果分听到、没听到、没听清。没听清带原因，不改变按键，由画面和能力页继续判断。画面先判出闪光时也听完并记分。认不出名字时把已经录到的声音判完再停机。
+- 每轮写一条 `声音判闪` 日志，结果文件的 `sound` 含 `result`（`heard`、`notHeard`、`unclear`）、`reason`、两套分数 `enhanced`、`original` 与位置 `enhancedAt`、`originalAt`（秒）、窗口长度 `seconds` 和峰值 `peak`。没有选声音来源或领取类没有这一项。
+- 出闪动画会吞掉过早的出场键，抓捕菜单因此不出现，15 秒后停在原处并提醒核对。
 
 ## 钓鱼
 
@@ -88,6 +98,7 @@ cargo test -p frlg_automation
 - [实机能力反算与逐步对照](src/scan/tests.rs) 直接运行 `cargo test -p frlg_automation --lib scan::tests`。
 - [初始化模拟](tests/initialization.rs) 覆盖退包黑屏、转场、丢键、发键前换页、停止、跳行和设置组合。将 `FRLG_INIT_FIXTURES` 指向含 `gray320.raw`、`frames/s0` 至 `s3`、`fail/all_*.jpg` 和 `fail/tail_*.jpg` 的录像目录，运行 `cargo test -p bdsp_core_gateway --lib frlg::init::recorded_package_and_frames -- --exact` 复核逐帧命中与灰度偏移。
 - [`tests/flow_reference.rs`](tests/flow_reference.rs) 与 `tests/fixtures/flow/`：保留 160 份按键／摇杆毫秒对照数据及 `manifest.json` 哈希清单，覆盖全部定点（含迷你龙火红／叶绿、飞天螳螂火红、凯罗斯叶绿）、草丛、冲浪、三种钓竿、狩猎地带四区草丛与钓鱼（含四类最优抓捕序列与逃跑）、读档、开关菜单调整奇偶（普通目标与御三家）、喂糖五种分支、游走补喷雾与逃跑续寻、波克比骑车。目标等待固定 3000 ms、电视等待固定 1000 ms（背包电视第 0 轮亦为 1000 ms，Y 键电视第 0 轮为 0 ms）。`tests/flow_reference.rs` 不依赖 `FRLG_SCRIPT_PACKAGE`，随常规测试逐文件核对 `manifest.json` SHA-256、格式、来源哈希、时刻单调、按键按下／松开成对、摇杆回中与路线完整性。原始录制工具 `crates/bdsp_core_gateway/tests/frlg_shiny_replay.rs` 已随 P5 移除，如需重录可从提交 `72d75e26` 取回。
+- [声音判闪用例](tests/flow/sound.rs)对每类有战斗的目标核对出场时刻、打分落后 0～1600 ms 时全部按键不变、听到后零按键、断开与重连，以及监听期间任意时刻停止。
 - [`tests/sound_reference.rs`](tests/sound_reference.rs)：离线校验内置参考音效与声音判闪边界。
 
 ## 来源与许可

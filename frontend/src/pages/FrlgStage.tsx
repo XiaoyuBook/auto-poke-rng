@@ -140,7 +140,7 @@ function endWords(p: FrlgStageProps): { title: string[]; lines: string[]; good: 
   const wild = end?.wild ? '尚未捕捉，画面停于战斗之中，请自行捕捉。' : '请于游戏内保存进度。';
   if (end?.kind === 'hit') return { title: ['命中目标'], good: true, lines: [line(nth && `于${nth}达成`, spent), '请于游戏内保存进度。'] };
   if (end?.kind === 'shiny') return { title: ['出闪'], good: true, lines: [line(nth && `${nth}${end.text}`, spent), wild] };
-  if (end?.kind === 'maybe') return { title: ['疑似出闪'], good: true, lines: [line(nth, spent), '依存档的 ID 推算，此宝可梦或为闪光。请先查看能力页，再决定去留。'] };
+  if (end?.kind === 'maybe') return { title: ['疑似出闪'], good: true, lines: [line(nth, spent), end.text ? `${end.text}。` : '依存档的 ID 推算，此宝可梦或为闪光。请先查看能力页，再决定去留。'] };
   if (end?.kind === 'other') return { title: ['遇到闪光', end.dex ? p.dexName(end.dex) : ''], good: true, lines: [line(nth, spent), '并非目标宝可梦，画面已停于原处，是否捕捉由你决定。'] };
   const ran = nth ? `止于${nth}` : '尚未进入第 1 轮';
   if (end?.kind === 'done' && !run?.stopped && !error) return { title: ['校准已完成'], good: false, lines: [line(nth && `共运行 ${fmtInt(round ?? 0)} 轮`, spent)].filter(Boolean) };

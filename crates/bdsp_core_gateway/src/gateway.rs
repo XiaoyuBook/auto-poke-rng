@@ -13,6 +13,7 @@ use std::{
 };
 
 use arbiter::{AutomationRunSlot, Clock, DrainFailure, FlushHook, NeutralOperation, RunSlotState};
+use audio_hub::AudioBackend;
 use bdsp_automation::ports::AutomationSleeper;
 use bdsp_config_store::configs::ConfigStore;
 use bdsp_ledger::RunLedger;
@@ -209,6 +210,8 @@ pub struct GatewayOptions {
     /// 与回放时钟配套，在等待期限已确定后接收本次等待时长和取消信号。缺省沿用可取消的真实等待。
     pub automation_sleeper: Option<Arc<AutomationSleeper<'static>>>,
     pub ocr: Option<Arc<dyn OcrEngine>>,
+    /// 录音设备后端。缺省在 Windows 上使用系统录音设备，其他系统没有录音功能。
+    pub audio: Option<Arc<dyn AudioBackend>>,
     pub host: Arc<dyn GatewayHostPorts>,
     /// 差分回放在每次输入后主动执行同一轮观察，避免后台扫描抢先发布增量。
     #[cfg(test)]
@@ -228,6 +231,7 @@ impl GatewayOptions {
             clock: None,
             automation_sleeper: None,
             ocr: None,
+            audio: None,
             host: Arc::new(HeadlessHostPorts::default()),
             #[cfg(test)]
             manual_scan: false,
@@ -269,6 +273,7 @@ pub struct GatewayInner {
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) automation_sleeper: Option<Arc<AutomationSleeper<'static>>>,
     pub(crate) ocr: Option<Arc<dyn OcrEngine>>,
+    pub(crate) audio: Option<Arc<dyn AudioBackend>>,
     pub(crate) host: Arc<dyn GatewayHostPorts>,
     pub(crate) data: DataState,
     pub(crate) automation: AutomationState,
@@ -300,6 +305,16 @@ struct ShutdownState {
     resources_released: bool,
 }
 
+#[cfg(windows)]
+fn system_audio() -> Option<Arc<dyn AudioBackend>> {
+    Some(Arc::new(audio_hub::wasapi::WasapiBackend))
+}
+
+#[cfg(not(windows))]
+fn system_audio() -> Option<Arc<dyn AudioBackend>> {
+    None
+}
+
 impl CoreGateway {
     /// 打开生产服务，完成终态订阅后才返回可用入口。构造时不打开视频或串口。
     /// 若提供了 OCR 注入则优先采用它。配置目录下发现完整模型和运行时后加载本地 OCR。
@@ -314,6 +329,7 @@ impl CoreGateway {
             clock,
             automation_sleeper,
             ocr,
+            audio,
             host,
             #[cfg(test)]
             manual_scan,
@@ -353,6 +369,7 @@ impl CoreGateway {
                 clock: clock.unwrap_or_else(|| Arc::new(bdsp_automation::ports::VideoClock)),
                 automation_sleeper,
                 ocr,
+                audio: audio.or_else(system_audio),
                 host,
                 logs,
                 ledger: Arc::default(),

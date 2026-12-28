@@ -3,6 +3,7 @@ use crate::{
     grass::Timing,
     initialization::Screen,
     map_reference::{LearnOutcome, LumaGrid},
+    sound::WindowEvaluation,
 };
 use serde_json::Value;
 use std::{fmt, time::Duration};
@@ -74,12 +75,15 @@ pub struct Header {
     pub gender: u8,
 }
 
-/// 一段声音的判闪结果。没听清不等于没有出闪，必须带上原因。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Heard {
+/// 后台听声音判闪的进展。
+#[derive(Clone, Debug, PartialEq)]
+pub enum Listening {
+    /// 还没有结论。
+    Pending,
+    /// 已经听到闪光音效，这一段还没听完，分数未定。
     Shiny,
-    Nothing,
-    Unclear(String),
+    /// 听完了。没听清不等于没有出闪，结果里必带原因。
+    Done(WindowEvaluation),
 }
 
 /// 流程记录的事件。写到哪里、保留多久由设备一侧决定。
@@ -99,6 +103,8 @@ pub enum Event<'a> {
     Timing(Timing),
     /// 反查开始前的读数，中断后据此复查。
     Search(&'a Value),
+    /// 本轮声音判闪的结果和分数，要写进日志。
+    Sound(&'a WindowEvaluation),
 }
 
 /// 按键、画面和声音共用一个单调时钟。时刻以时钟原点起的 [`Duration`] 表示，保留毫秒以下的精度：
@@ -141,8 +147,13 @@ pub trait Port {
     fn stats(&self, species: u16, header: Header) -> Result<Option<[u16; 6]>, String>;
     /// 在 `within` 内等开场信号，返回是否看到。
     fn startup(&mut self, signal: Startup, within: Duration) -> Result<bool, String>;
-    /// 听 `from` 到 `until` 这一段并判闪，听完才返回。现有流程不调用，P10 接入判闪时使用。
-    fn listen(&mut self, from: Duration, until: Duration) -> Result<Heard, String>;
+    /// 在后台听 `from` 到 `until` 这一段并判闪，取代上一次的监听。没有选声音来源时返回 `false`。
+    ///
+    /// AUT.1：立即返回。采集和打分都不占用流程线程，声音设备的故障只影响 [`heard`](Self::heard) 的结论。
+    fn listen(&mut self, from: Duration, until: Duration) -> bool;
+    /// 查看监听的进展，不等待。过了 `until` 之后一定会得到 [`Listening::Done`]，
+    /// 设备断开或迟迟不给数据时也以“没听清”结束。
+    fn heard(&mut self) -> Listening;
 
     /// 从地图或已发 HOME 的游戏关闭并重开，停在刚确认用户的时刻。
     /// `from_map` 有值表示仍停在地图上，尚未按 HOME。
