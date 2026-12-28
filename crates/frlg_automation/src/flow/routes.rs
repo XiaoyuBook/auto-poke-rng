@@ -9,13 +9,16 @@ use frlg_rng::{data, pokemon::EncounterType};
 
 mod gift;
 mod grass;
+mod roaming;
 mod rods;
 mod safari;
 mod stationary;
 mod surf;
+mod togepi;
 pub(super) use rods::NO_BITE;
 pub use stationary::Encounter;
 pub(super) use stationary::Ending;
+use togepi::WILD;
 
 /// 英文火红、Switch 2。
 const FIRE_RED: &str = "fr_nx2";
@@ -79,6 +82,10 @@ pub enum Kind {
     Safari { rod: bool },
     /// 领取，没有战斗，只靠能力页判闪。`after` 是领取提示放完后回到地图的按键和等待毫秒。
     Gift { after: &'static [(Key, u64)] },
+    /// 游走：触发后飞到草丛边走边找，遇到后判闪抓捕，对方逃跑就继续找。
+    Roaming,
+    /// 领蛋：先抓一只野生核对 Seed，对上才骑车孵化，读孵出来的个体。
+    Egg,
 }
 
 impl Kind {
@@ -90,6 +97,9 @@ impl Kind {
             Self::Stationary(encounter) => Some(encounter),
             Self::Safari { rod: false } => Some(&stationary::SWEET_SCENT),
             Self::Safari { rod: true } => Some(&rods::HOOKED),
+            Self::Roaming => Some(&roaming::MET),
+            // 核对 Seed 用的那只野生。
+            Self::Egg => Some(&stationary::SWEET_SCENT),
             Self::Gift { .. } => None,
         }
     }
@@ -100,7 +110,9 @@ impl Kind {
             Self::Battle
             | Self::Stationary(_)
             | Self::Gift { .. }
-            | Self::Safari { rod: false } => 0,
+            | Self::Safari { rod: false }
+            | Self::Roaming
+            | Self::Egg => 0,
             Self::Fishing | Self::Safari { rod: true } => rods::REEL_MS,
         }
     }
@@ -129,6 +141,12 @@ impl Kind {
             Self::Safari { rod: true } => 0,
             // 触发前没有进过菜单的任何一项，读档后停在首行。
             Self::Fishing | Self::Stationary(_) | Self::Gift { .. } => 0,
+            // 最后一次用菜单是进背包补喷雾。
+            Self::Roaming => 2,
+            // 看电视时自行车从背包拿出，光标留在 BAG。
+            Self::Egg if tv => 2,
+            // 读核对用的野生时进过 POKéMON。不看电视时自行车登记在 Y，不再动菜单。
+            Self::Egg => 1,
         }
     }
 }
@@ -159,6 +177,8 @@ impl Tv {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PartySlot {
     Last,
+    /// 第 5 格，第 6 格另有一只。
+    Fifth,
 }
 
 impl PartySlot {
@@ -167,6 +187,8 @@ impl PartySlot {
         match self {
             // 从首位向上先到 CANCEL，再到最后一只，与队伍里有几只无关。
             Self::Last => &[Key::Up, Key::Up],
+            // 再向上一只，要求队伍正好六只。
+            Self::Fifth => &[Key::Up, Key::Up, Key::Up],
         }
     }
 }
@@ -233,12 +255,14 @@ const GROUPS: &[&[Route]] = &[
     gift::ROUTES,
     surf::ROUTES,
     rods::ROUTES,
+    roaming::ROUTES,
     safari::ROUTES,
     grass::LEAF_GREEN_ROUTES,
     stationary::LEAF_GREEN_ROUTES,
     gift::LEAF_GREEN_ROUTES,
     surf::LEAF_GREEN_ROUTES,
     rods::LEAF_GREEN_ROUTES,
+    roaming::LEAF_GREEN_ROUTES,
     safari::LEAF_GREEN_ROUTES,
 ];
 
@@ -275,6 +299,11 @@ const UNSUPPORTED: &str = "原生校准使用英文火红 Switch 2 华蓝洞窟 
 /// 站位还没有实机确认的路线填在 [`Route::blocked`] 里的原因，与前端对照表同步。
 const UNCONFIRMED: &str = "待实机确认站位";
 
+/// 游走三兽不能运行的原因，与前端对照表同步。
+const NO_REPEL_IMAGE: &str = "缺少喷雾用完提示的识图图片，走路路线待实机确认";
+
+/// 波克比不能运行的原因，与前端对照表同步。
+const UNCONFIRMED_RIDE: &str = "待实机确认领蛋站位与骑车路线";
 /// 狩猎地带不能运行的原因，与前端对照表同步。那里的主菜单首行是 RETIRE，BAG 和 OPTION 的相对位置
 /// 与平常不同，现有样本认不出，见 `initialization/vision/tests.rs`。
 const NO_SAFARI_MENU: &str = "缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线";
@@ -287,6 +316,11 @@ const NO_TITLE: &str = "缺少叶绿的 HOME 标题和标题画面图片";
 /// 火红的站位也没有确认，或只在火红确认过。
 const NO_TITLE_UNCONFIRMED: &str = "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位";
 
+/// 游走三兽，火红还差的也没有补上。
+const NO_TITLE_REPEL: &str =
+    "缺少叶绿的 HOME 标题和标题画面图片，缺少喷雾用完提示的识图图片，走路路线待实机确认";
+/// 波克比，火红的站位和路线也没有确认。
+const NO_TITLE_RIDE: &str = "缺少叶绿的 HOME 标题和标题画面图片，待实机确认领蛋站位与骑车路线";
 /// 狩猎地带，火红还差的也没有补上。
 const NO_TITLE_SAFARI: &str =
     "缺少叶绿的 HOME 标题和标题画面图片，缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线";
@@ -350,7 +384,28 @@ impl Route {
             Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Safari { .. } => {
                 self.target.species(self.game)
             }
+            // 草丛里原有的宝可梦也会遇到，认得出才能说明遇到的不是目标，它出闪时也才停得下来。
+            Kind::Roaming => {
+                let mut all = roaming::GRASS.species(self.game);
+                all.extend(self.target.species(self.game));
+                all
+            }
+            Kind::Egg => WILD.species(self.game),
             Kind::Gift { .. } => Vec::new(),
+        }
+    }
+
+    /// 只有这条路线用到的识图标签，[`LABELS`](super::LABELS) 之外另行载入。
+    /// R.5：缺一张就不能启动，图库里没有的也要列出。
+    pub fn labels(&self) -> &'static [&'static str] {
+        match self.kind {
+            Kind::Roaming => roaming::LABELS,
+            Kind::Egg => togepi::LABELS,
+            Kind::Battle
+            | Kind::Fishing
+            | Kind::Stationary(_)
+            | Kind::Safari { .. }
+            | Kind::Gift { .. } => &[],
         }
     }
 }

@@ -17,7 +17,7 @@ mod routes;
 mod steps;
 pub use port::{Battle, Event, Frame, Header, Heard, Key, Port, Startup};
 pub use routes::{Encounter, Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
-use steps::Obtained;
+use steps::Fight;
 
 /// 流程直接按标签识别的提示图。R.5：设备在第一次按键之前据此载入，缺一张就不能启动。
 pub const LABELS: [&str; 20] = [
@@ -79,7 +79,7 @@ impl Mode {
         Ok(())
     }
 
-    // Issue #41、#43 / SPEC-LOOP：没有读数的一轮作废。连续校准重来，不设次数上限，由玩家停止；
+    // Issue #41、#43、#44 / SPEC-LOOP：没有读数的一轮作废。连续校准重来，不设次数上限，由玩家停止；
     // 单轮和复测一次按已有的轮次策略报告原因并结束，不自行多开一轮。
     fn check_void(self, reason: &str) -> Result<(), String> {
         match self {
@@ -119,6 +119,18 @@ struct Trial {
     previous_ms: Option<u64>,
 }
 
+/// 触发之后的结果。
+enum Obtained {
+    /// 个体已在队伍里，可以读能力。带物种，以及有战斗时的遭遇耗时。
+    Mon(u16, Option<u64>),
+    /// 保留现场，任务结束。
+    Kept,
+    /// 本轮作废，沿用同一组时序重来。
+    Void(&'static str),
+    /// 领蛋后核对出 Seed 不对，按新的时序重开。带能力页当前显示的读数。
+    Reseed(Timing, Capture),
+}
+
 /// 一次运行中的流程状态。路线的走法函数通过它按键和确认画面。
 pub struct Flow<'a> {
     port: &'a mut dyn Port,
@@ -133,6 +145,8 @@ pub struct Flow<'a> {
     spot: Option<LearnOutcome>,
     /// 本轮花在学参照上的时间，不计入固定耗时。
     learning: Duration,
+    /// 正在读取核对 Seed 用的野生时，它所属的遭遇。平时为 `None`，读的是路线的目标。
+    witness: Option<&'static Target>,
     /// 本轮识图超出固定等待的时间。只有狩猎地带的路线把它从后面的等待里扣回，其余路线不读。
     owed: Duration,
     /// 狩猎地带本轮实际走路的毫秒数，用电视时折算推帧要用。
@@ -155,6 +169,7 @@ impl<'a> Flow<'a> {
             loaded: job.plan.route().usable_map(map),
             spot: None,
             learning: Duration::ZERO,
+            witness: None,
             owed: Duration::ZERO,
             walk_ms: 0,
             ejected: false,
@@ -190,31 +205,35 @@ impl Flow<'_> {
                 self.retry(reason)?;
                 continue;
             }
-            let (id, encounter_ms) = match self.obtain(previous_ms)? {
-                Obtained::Mon(id, encounter_ms) => (id, encounter_ms),
+            let (next, shown) = match self.obtain(previous_ms, timing, &mut history)? {
                 Obtained::Kept => break,
-                // Issue #43 / SPEC-FRLG：只有狩猎地带会走到这里，此时精灵图和时差都已排除闪光。
+                Obtained::Reseed(next, shown) => (next, shown),
+                // #44：游走途中作废，此时还没有遇到目标。
+                // #43 / SPEC-FRLG：狩猎地带没抓到或逃跑，此时精灵图和时差都已排除闪光。
                 Obtained::Void(reason) => {
                     self.retry(reason)?;
                     continue;
                 }
+                Obtained::Mon(id, encounter_ms) => {
+                    let Some(read) = self.summary(id)? else {
+                        break;
+                    };
+                    let trial = Trial {
+                        read,
+                        baseline: (measured, cost),
+                        actual,
+                        encounter_ms,
+                        previous_ms,
+                    };
+                    let Some(resolved) =
+                        self.resolve(trial, timing, &mut history, measurement_shoulder.as_ref())?
+                    else {
+                        break;
+                    };
+                    previous_ms = encounter_ms;
+                    resolved
+                }
             };
-            let Some(read) = self.summary(id)? else {
-                break;
-            };
-            let trial = Trial {
-                read,
-                baseline: (measured, cost),
-                actual,
-                encounter_ms,
-                previous_ms,
-            };
-            let Some((next, shown)) =
-                self.resolve(trial, timing, &mut history, measurement_shoulder.as_ref())?
-            else {
-                break;
-            };
-            previous_ms = encounter_ms;
             if !job.mode.restart(self.round, next != timing) {
                 break;
             }
@@ -250,6 +269,34 @@ impl Flow<'_> {
         // 以同一编号重新进入，本轮的按键记录从头开始，不把几次重来混在一起。
         self.port.check()?;
         self.enter_round(self.round)
+    }
+
+    // 触发之后得到个体。遇闪时保留现场。
+    fn obtain(
+        &mut self,
+        previous_ms: Option<u64>,
+        timing: Timing,
+        history: &mut Tracker<'_>,
+    ) -> Result<Obtained, String> {
+        let plan = &self.job.plan;
+        let kind = plan.route().kind;
+        match kind {
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Safari { .. } => {
+                let script = kind.encounter().ok_or("该目标没有战斗")?;
+                Ok(match self.fight(script, previous_ms)? {
+                    Fight::Caught(id, elapsed) => Obtained::Mon(id, Some(elapsed)),
+                    Fight::Shiny => Obtained::Kept,
+                    Fight::Missed(reason) => Obtained::Void(reason),
+                    Fight::Fled => return Err("未捕获，对方已逃跑".into()),
+                })
+            }
+            Kind::Gift { after } => {
+                self.receive(after)?;
+                Ok(Obtained::Mon(plan.target_species, None))
+            }
+            Kind::Roaming => self.roam(),
+            Kind::Egg => self.raise_egg(timing, history),
+        }
     }
 
     fn enter_round(&mut self, round: u64) -> Result<(), String> {

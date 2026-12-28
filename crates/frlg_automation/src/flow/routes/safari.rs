@@ -6,12 +6,9 @@
 //! 现在都不能运行：园内主菜单的识图样本、存档站位和走路路线都没有实机记录。补齐后把 `blocked` 改为 `None`。
 use super::{
     FIRE_RED, Kind, NO_SAFARI_MENU, NO_TITLE_SAFARI, Need, PartySlot, Route, Target, Tv,
-    on_leaf_green,
+    on_leaf_green, roaming::run_ms,
 };
-use crate::{
-    flow::{Event, Flow, Key, steps::ms},
-    initialization::Screen,
-};
+use crate::flow::{Event, Flow, Key, steps::ms};
 use frlg_rng::pokemon::EncounterType;
 
 /// 走完一段后的等待。
@@ -72,11 +69,6 @@ const WEST: &[Step] = &[
     ]),
 ];
 const FISHING: &[Step] = &[POND, Pause(1500)];
-
-/// 走 `steps` 格要按住方向键的毫秒数，`turn` 表示先要转身。
-const fn hold_ms(steps: u64, turn: bool) -> u64 {
-    (400 * steps - 160 + if turn { 400 } else { 0 } + 1) / 3
-}
 
 /// 对狩猎地带的宝可梦做的一个动作。
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -235,7 +227,7 @@ impl Route {
         let mut walked = |legs: &[Leg]| -> u64 {
             legs.iter()
                 .map(|&(key, steps)| {
-                    hold_ms(steps, key != std::mem::replace(&mut facing, key)) + LEG_MS
+                    run_ms(steps, key != std::mem::replace(&mut facing, key)) + LEG_MS
                 })
                 .sum()
         };
@@ -284,23 +276,6 @@ fn cast(flow: &mut Flow<'_>) -> Result<(), String> {
 }
 
 impl Flow<'_> {
-    /// SPEC-LOCK：同时按着几个键或推着摇杆的一段。不论走完、出错还是中途停止，离开时都全部归中。
-    /// 归中失败优先上报，不能被正常的停止覆盖。
-    fn released<T>(
-        &mut self,
-        act: impl FnOnce(&mut Self) -> Result<T, String>,
-    ) -> Result<T, String> {
-        let done = act(self);
-        self.port.neutral()?;
-        done
-    }
-
-    // 按下不松，只能在 released 里用。
-    fn press(&mut self, key: Key) -> Result<(), String> {
-        self.port.check()?;
-        self.port.down(key)
-    }
-
     // AUT.1：固定等 `wait_ms`，把识图多花的时间扣回来，但至少等 `least_ms`。
     pub(super) fn repay(&mut self, wait_ms: u64, least_ms: u64) -> Result<(), String> {
         let part = self.owed.min(ms(wait_ms - least_ms));
@@ -342,12 +317,9 @@ impl Flow<'_> {
     }
 
     // 依次走完各段。只能在 released 里用，同时按着的 B 不受影响。
-    fn walk(&mut self, facing: &mut Key, legs: &[Leg]) -> Result<(), String> {
+    fn walk_legs(&mut self, facing: &mut Key, legs: &[Leg]) -> Result<(), String> {
         for &(key, steps) in legs {
-            self.press(key)?;
-            let hold = ms(hold_ms(steps, key != *facing));
-            self.port.wait_until(self.port.now() + hold)?;
-            self.port.up(key)?;
+            self.walk(key, run_ms(steps, key != *facing))?;
             *facing = key;
             self.wait_on_map(LEG_MS)?;
         }
@@ -379,7 +351,7 @@ impl Flow<'_> {
                     self.released(|flow| {
                         flow.press(Key::B)?;
                         flow.wait(PACE_MS)?;
-                        flow.walk(&mut facing, legs)
+                        flow.walk_legs(&mut facing, legs)
                     })?;
                     ended = self.port.now();
                     self.wait_on_map(PACE_MS)?;
@@ -392,7 +364,7 @@ impl Flow<'_> {
                     self.wait_on_map(2000)?;
                 }
                 Swim(legs) => {
-                    self.released(|flow| flow.walk(&mut facing, legs))?;
+                    self.released(|flow| flow.walk_legs(&mut facing, legs))?;
                     self.wait_on_map(PACE_MS)?;
                 }
                 Pause(wait) => self.wait_on_map(*wait)?,
@@ -409,12 +381,8 @@ impl Flow<'_> {
         if self.see_bite(super::rods::BITE_MS)?.is_some() {
             return Ok(());
         }
-        self.tap(Key::B, 500)?;
-        self.tap(Key::X, 0)?;
-        self.see("", 2000, |port| {
-            Ok(matches!(port.screen()?, Screen::Menu(_)).then_some(()))
-        })?
-        .ok_or_else(|| "没有认出咬钩提示，也没有确认仍在地图上，已保留当前画面".into())
+        self.menu_opens()?
+            .ok_or_else(|| "没有认出咬钩提示，也没有确认仍在地图上，已保留当前画面".into())
     }
 
     /// 从抓捕菜单开始，按顺序投球、丢诱饵和石头。抓获返回 `None`，否则返回本轮作废的原因。
@@ -505,7 +473,7 @@ fn holds_follow_the_appendix() {
         (15, true, 2080),
         (16, true, 2213),
     ] {
-        assert_eq!(hold_ms(steps, turn), expected, "{steps} {turn}");
+        assert_eq!(run_ms(steps, turn), expected, "{steps} {turn}");
     }
 }
 

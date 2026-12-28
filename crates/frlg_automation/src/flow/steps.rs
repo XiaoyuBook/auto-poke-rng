@@ -1,7 +1,7 @@
 //! 各路线共用的步骤：按键与观察、进档与封面、看电视、菜单、判闪抓捕和读能力。
 use super::{
-    Battle, Encounter, Event, Flow, Key, Kind, Port, Startup, Tv,
-    routes::{Ending, NO_BITE},
+    Battle, Event, Flow, Key, Kind, PartySlot, Port, Startup, Tv,
+    routes::{Encounter, Ending, NO_BITE},
 };
 use crate::{
     grass::{Capture, Measurement, Plan, Timing, Waits},
@@ -16,14 +16,16 @@ pub(super) const fn ms(value: u64) -> Duration {
     Duration::from_millis(value)
 }
 
-/// 触发之后的结果。
-pub(super) enum Obtained {
-    /// 个体已在队伍里，可以读能力。带物种，以及有战斗时的遭遇毫秒数。
-    Mon(u16, Option<u64>),
-    /// 判出闪光，已保留现场，任务结束。
-    Kept,
-    /// 已排除闪光但没有得到个体，本轮作废。只有狩猎地带会返回，附原因。
-    Void(&'static str),
+/// 一场战斗的结局。一方倒下、认不出结果等其他情况都以错误停机。
+pub(super) enum Fight {
+    /// 物种，以及触发到认出名称的毫秒数。
+    Caught(u16, u64),
+    /// 判出闪光，已保留现场。
+    Shiny,
+    /// 对方逃跑，只有游走目标会返回。
+    Fled,
+    /// 已排除闪光，但没抓到或逃跑，只有狩猎地带会返回，附原因。
+    Missed(&'static str),
 }
 
 /// 在触发点学参照时，等画面站定的毫秒数。
@@ -503,8 +505,10 @@ impl Flow<'_> {
             Kind::Fishing | Kind::Safari { rod: true } => {
                 format!("收竿推帧 {f2}，固定段实耗 {f2_ms} ms")
             }
-            Kind::Stationary(_) => format!("定点推帧 {f2}，固定段实耗 {f2_ms} ms"),
-            Kind::Gift { .. } => format!("领取前推帧 {f2}，固定段实耗 {f2_ms} ms"),
+            Kind::Stationary(_) | Kind::Roaming => format!("定点推帧 {f2}，固定段实耗 {f2_ms} ms"),
+            Kind::Gift { .. } | Kind::Egg => {
+                format!("领取前推帧 {f2}，固定段实耗 {f2_ms} ms")
+            }
         });
         if route.kind.in_safari() {
             target = target.saturating_sub(self.owed);
@@ -527,37 +531,39 @@ impl Flow<'_> {
         Ok(None)
     }
 
-    fn shiny(&mut self, where_seen: &str) -> Result<(), String> {
+    pub(super) fn shiny(&mut self, where_seen: &str) -> Result<(), String> {
         self.say(format!("原生校准在{where_seen}检测到闪光，保留现场"));
         match self.job.plan.route().kind {
-            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Safari { .. }
+            Kind::Battle
+            | Kind::Fishing
+            | Kind::Stationary(_)
+            | Kind::Safari { .. }
+            | Kind::Roaming
+            | Kind::Egg
                 if self.job.record =>
             {
                 self.hold(Key::Capture, Hold::Pulse(1500))?
             }
-            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Safari { .. } => {}
+            Kind::Battle
+            | Kind::Fishing
+            | Kind::Stationary(_)
+            | Kind::Safari { .. }
+            | Kind::Roaming
+            | Kind::Egg => {}
             Kind::Gift { .. } => self.keep_gift(),
         }
         Ok(())
     }
 
-    // 触发之后得到个体。遇闪时保留现场。
-    pub(super) fn obtain(&mut self, previous_ms: Option<u64>) -> Result<Obtained, String> {
-        let plan = &self.job.plan;
-        match plan.route().kind {
-            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Safari { .. } => {
-                self.capture(previous_ms)
-            }
-            Kind::Gift { after } => {
-                self.receive(after)?;
-                Ok(Obtained::Mon(plan.target_species, None))
-            }
-        }
-    }
-
-    fn capture(&mut self, previous_ms: Option<u64>) -> Result<Obtained, String> {
+    /// 从触发或遇到对方起，认名字、判闪、出场并投球，直到可以打开菜单。
+    /// `previous_ms` 是上一轮的遭遇耗时，只用来在日志里比较。
+    pub(super) fn fight(
+        &mut self,
+        script: &Encounter,
+        previous_ms: Option<u64>,
+    ) -> Result<Fight, String> {
         let kind = self.job.plan.route().kind;
-        let script = kind.encounter().ok_or("该目标没有战斗")?;
+        let roams = script.ending == Ending::Roamer;
         let encounter = self.port.now();
         self.say("正在核对野生精灵与名称");
         // 三神鸟和超梦触发后先叫一声，关掉那句话才进入战斗。个体在触发键按下时已定，
@@ -583,20 +589,20 @@ impl Flow<'_> {
             })
             .unwrap_or_default();
         self.say(match kind {
-            Kind::Battle | Kind::Safari { rod: false } => {
+            Kind::Battle | Kind::Safari { rod: false } | Kind::Egg => {
                 format!("甜甜香气到野生名称出现 {elapsed} ms{delta}")
             }
             Kind::Fishing | Kind::Safari { rod: true } => {
                 format!("收竿到野生名称出现 {elapsed} ms{delta}")
             }
-            Kind::Stationary(_) | Kind::Gift { .. } => {
+            Kind::Stationary(_) | Kind::Roaming | Kind::Gift { .. } => {
                 format!("定点到野生名称出现 {elapsed} ms{delta}")
             }
         });
         let id = match battle {
             Battle::Shiny(id) => {
                 self.shiny(&format!("{} 精灵图", data::species_name(id)))?;
-                return Ok(Obtained::Kept);
+                return Ok(Fight::Shiny);
             }
             Battle::Ordinary(id) => id,
         };
@@ -604,19 +610,37 @@ impl Flow<'_> {
             "精灵和名称一致，{}（{id}）",
             data::species_name(id)
         ));
+        // #44：草丛里原有的宝可梦也会跳出来。附录 A.7 没有写怎样离开这种战斗，不能对它投球，
+        // 也不能拿它反查，所以停在出场之前，由玩家处理。
+        if roams && id != self.job.plan.target_species {
+            return Err(format!(
+                "遇到的是{}，不是游走目标，已保留当前战斗",
+                data::species_name(id)
+            ));
+        }
         // #10 附录 A.4：认清名称并排除闪光之后才让自己的宝可梦出场。
         // 2.0 的时差判闪相对触发与确认键取样。先到达名称页时也要保留时差基准。
         self.port.wait_until(closed + ms(script.named_ms))?;
         let (key, after) = script.send_out;
         self.tap(key, after)?;
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum Turn {
+            Ready,
+            Late,
+            Fled,
+        }
         let ready_deadline = self.port.now() + ms(15000);
         let ready = self
             .see("ready", 15000, |port| {
                 if port.score("抓捕就绪")? > 95 {
-                    return Ok(Some(true));
+                    return Ok(Some(Turn::Ready));
                 }
                 if port.score("时差检测")? > 95 {
-                    return Ok(Some(false));
+                    return Ok(Some(Turn::Late));
+                }
+                // #44：游走目标逃跑不是失败，调用方继续找。其他目标照旧停机。
+                if roams && port.score("野生逃跑")? > 95 {
+                    return Ok(Some(Turn::Fled));
                 }
                 if port.score("某一方死了")? > 95 || port.score("野生逃跑")? > 95 {
                     // SPEC-FRLG：还没有看到菜单，时差判闪没有做完，狩猎地带也不能作废重开。
@@ -628,9 +652,13 @@ impl Flow<'_> {
                 Ok(None)
             })?
             .ok_or("等待抓捕菜单超时")?;
-        if !ready {
-            self.shiny("战斗时差")?;
-            return Ok(Obtained::Kept);
+        match ready {
+            Turn::Ready => {}
+            Turn::Late => {
+                self.shiny("战斗时差")?;
+                return Ok(Fight::Shiny);
+            }
+            Turn::Fled => return Ok(Fight::Fled),
         }
         self.port
             .current_frame(ready_deadline)?
@@ -638,7 +666,7 @@ impl Flow<'_> {
         if kind.in_safari() {
             // SPEC-FRLG：精灵图和时差都已排除闪光，从这里起没抓到或逃跑才可以作废。
             if let Some(reason) = self.safari_catch(id)? {
-                return Ok(Obtained::Void(reason));
+                return Ok(Fight::Missed(reason));
             }
             return self.leave_battle(id, elapsed, script);
         }
@@ -660,17 +688,23 @@ impl Flow<'_> {
         let caught = self
             .see("ball", 30000, |port| {
                 if port.score("抓获成功")? > 95 {
-                    return Ok(Some(true));
+                    return Ok(Some(Some(true)));
+                }
+                if roams && port.score("野生逃跑")? > 95 {
+                    return Ok(Some(None));
                 }
                 for label in ["晃0下", "晃1下", "晃2下", "晃3下", "野生逃跑", "某一方死了"]
                 {
                     if port.score(label)? > 95 {
-                        return Ok(Some(false));
+                        return Ok(Some(Some(false)));
                     }
                 }
                 Ok(None)
             })?
             .ok_or("等待投球结果超时")?;
+        let Some(caught) = caught else {
+            return Ok(Fight::Fled);
+        };
         if !caught {
             return Err("未捕获，请确认球袋首位是大师球，已保留当前画面".into());
         }
@@ -683,15 +717,17 @@ impl Flow<'_> {
         id: u16,
         elapsed: u64,
         script: &Encounter,
-    ) -> Result<Obtained, String> {
+    ) -> Result<Fight, String> {
         self.say("抓获成功，等待返回地图");
         let map = match script.ending {
+            // 核对 Seed 的那场在水面上，参照只代表起伏中的一刻，同冲浪路线。
+            Ending::SameMap if self.job.plan.route().kind == Kind::Egg => None,
             // 最后一球抓获后不在原地。
             Ending::SameMap if self.ejected => None,
             Ending::SameMap => self.spot.as_ref().unwrap_or(&self.loaded).map_reference(),
             // 参照里还站着目标，抓走之后那几格必然不符。体型大的目标可能超过允许的不符格数，
             // 抓到了却认不出地图，所以不拿它比对，按没有参照处理。
-            Ending::TargetGone | Ending::GameCorner => None,
+            Ending::TargetGone | Ending::GameCorner | Ending::Roamer => None,
         };
         let Some(map) = map.copied() else {
             // SPEC-FRLG：没有参照时按 0.0.3 脚本固定连按 22 次 B，随后打开菜单读能力即为确认。
@@ -702,13 +738,13 @@ impl Flow<'_> {
             if script.ending == Ending::GameCorner {
                 self.leave_for_game_corner()?;
             }
-            return Ok(Obtained::Mon(id, Some(elapsed)));
+            return Ok(Fight::Caught(id, elapsed));
         };
         // 试捕后从收到的地图帧立即结束对话，避免固定连按把等待读档时间算入捕获。
         for _ in 0..22 {
             self.tap(Key::B, 0)?;
             if self.see_map(&map, 500)?.is_some() {
-                return Ok(Obtained::Mon(id, Some(elapsed)));
+                return Ok(Fight::Caught(id, elapsed));
             }
         }
         Err("捕获后未确认静止地图".into())
@@ -718,9 +754,12 @@ impl Flow<'_> {
         let plan = &self.job.plan;
         let (kind, tv) = (plan.route().kind, plan.tv());
         self.say(match kind {
-            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Safari { .. } => {
-                "已回到地图，正在读取捕获个体"
-            }
+            Kind::Battle
+            | Kind::Fishing
+            | Kind::Stationary(_)
+            | Kind::Safari { .. }
+            | Kind::Roaming => "已回到地图，正在读取捕获个体",
+            Kind::Egg => "已回到地图，正在读取孵出的个体",
             Kind::Gift { .. } => "对话结束，正在读取领到的个体",
         });
         self.select_menu(kind.usual_row(tv), self.party_row())?;
@@ -743,6 +782,8 @@ impl Flow<'_> {
         self.tap(Key::A, 500)?;
         self.tap(Key::A, 0)?;
         let route = self.job.plan.route();
+        // 核对 Seed 时读的是野生，等级按它自己的遭遇表核对。
+        let target = self.witness.unwrap_or(&route.target);
         let header = self
             .see(&page("summary"), 6500, |port| {
                 let Some(header) = port.header(species[0])? else {
@@ -750,13 +791,18 @@ impl Flow<'_> {
                 };
                 // #39：领取没有战斗画面可核对，没领到或送进电脑时末位是别的队员，
                 // 靠等级拦住，不能拿它反查、喂糖或重开。喂糖后的等级由喂糖步骤核对正好加 1。
-                if fed.is_none() && !route.target.allows(route.game, species[0], header.level) {
+                if fed.is_none() && !target.allows(route.game, species[0], header.level) {
                     return Ok(None);
                 }
                 Ok(Some((port.score("出闪")? < 85).then_some(header)))
             })?
             .ok_or(match route.kind {
-                Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Safari { .. } => {
+                Kind::Battle
+                | Kind::Fishing
+                | Kind::Stationary(_)
+                | Kind::Safari { .. }
+                | Kind::Roaming
+                | Kind::Egg => {
                     "性格、等级或性别未能一致识别"
                 }
                 Kind::Gift { .. } => {
@@ -796,7 +842,12 @@ impl Flow<'_> {
 
     // 队伍页光标在首位，移到刚得到的个体。
     fn pick_party(&mut self) -> Result<(), String> {
-        for &key in self.job.plan.route().party.keys() {
+        // 核对 Seed 的野生总在末位，与目标所在的格子不同。
+        let slot = match self.witness {
+            Some(_) => PartySlot::Last,
+            None => self.job.plan.route().party,
+        };
+        for &key in slot.keys() {
             self.tap(key, 500)?;
         }
         Ok(())

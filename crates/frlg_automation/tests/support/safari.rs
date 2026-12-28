@@ -70,7 +70,7 @@ impl Game {
         })
     }
 
-    pub(super) fn tilt(&mut self, now: u64, y: u8) {
+    pub(super) fn safari_tilt(&mut self, now: u64, y: u8) {
         if self.setup.safari.is_none() {
             return;
         }
@@ -87,7 +87,7 @@ impl Game {
     }
 
     /// 松开方向键，按住的时长折算成走了几格。附录 A.6 的按住时长是反推的：转身 400，每格 400，再除以 3。
-    pub(super) fn release(&mut self, now: u64, key: &str) {
+    pub(super) fn safari_release(&mut self, now: u64, key: &str) {
         if key == "B" {
             self.outing.running = false;
         }
