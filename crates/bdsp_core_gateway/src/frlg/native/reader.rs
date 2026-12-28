@@ -385,7 +385,7 @@ mod tests {
             };
             assert!(!species.is_empty(), "{place:?}");
             // 领取类没有战斗，不需要精灵图。
-            if matches!(route.kind, Kind::Gift { .. }) {
+            if matches!(route.kind, Kind::Gift { .. } | Kind::Starter) {
                 assert!(reader.sprites.is_empty(), "{place:?}");
                 continue;
             }

@@ -300,6 +300,8 @@ pub struct Setup {
     pub after_catch: Scene,
     /// 站在可以领取宝可梦的人或物前面，此时没有野生遭遇。
     pub talk: Option<Talk>,
+    /// 还没有图鉴，领到的是第一只宝可梦：主菜单没有 POKéDEX，POKéMON 在首行，队伍只有一只。
+    pub starter: bool,
     /// 被游戏吞掉的按键序号（从 0 起，含 HOME 等全部按键）。
     pub swallowed: Vec<usize>,
     /// 面前站着的固定目标。没有则只能用甜甜香气遇敌。
@@ -311,6 +313,8 @@ pub struct Setup {
 /// 抓捕与查看能力的固定按键。次序不对时画面停在黑屏，流程会超时。
 const BALL: [&str; 7] = ["RIGHT", "UP", "A", "RIGHT", "RIGHT", "A", "A"];
 const VIEW: [&str; 4] = ["UP", "UP", "A", "A"];
+/// 队伍里只有一只，光标已在它上面。
+const VIEW_FIRST: [&str; 2] = ["A", "A"];
 /// 看或喂第 5 格的那只。
 const VIEW_FIFTH: [&str; 5] = ["UP", "UP", "UP", "A", "A"];
 const FEED_FIFTH: [&str; 4] = ["UP", "UP", "UP", "A"];
@@ -563,6 +567,15 @@ impl Game {
         self.step == chain.len()
     }
 
+    fn menu_rows(&self) -> u8 {
+        match (self.setup.starter, self.caught) {
+            (false, _) => 7,
+            (true, true) => 6,
+            // 没有图鉴也没有宝可梦。
+            (true, false) => 5,
+        }
+    }
+
     // 队伍页接下来是看能力还是用甜甜香气。领取路线不用甜甜香气。
     fn views_summary(&self) -> bool {
         self.caught || self.setup.talk.is_some()
@@ -590,10 +603,14 @@ impl Game {
             self.seen += 1;
         }
         // 每句话要放一会儿，期间按键无效，等待比对照数据短就会漏键。
+        // 御三家领到之后每一段都比别的目标长，对应对照数据的 5000、3000、4000。
+        let starter = self.setup.starter;
         let (after, next) = if self.talked == total {
             self.caught = true;
-            (400, Scene::Map)
+            (if starter { 3900 } else { 400 }, Scene::Map)
         } else if self.talked == trigger + 1 {
+            (if starter { 4900 } else { 2900 }, Scene::Dialog)
+        } else if starter && self.talked > trigger {
             (2900, Scene::Dialog)
         } else {
             (400, Scene::Dialog)
@@ -742,13 +759,19 @@ impl Game {
             (Tv, "B") => self.turn(now, &[(100, Black), (850, self.setup.after_tv)]),
             (Menu(_), "B") => self.turn(now, &[(90, Map)]),
             (Menu(row), "DOWN" | "UP") => {
+                let rows = self.menu_rows();
                 self.cursor = if key == "UP" {
-                    (row + 6) % 7
+                    (row + rows - 1) % rows
                 } else {
-                    (row + 1) % 7
+                    (row + 1) % rows
                 };
                 self.turn(now, &[(40, Menu(self.cursor))]);
             }
+            // 首行是 POKéMON，但领到之前没有这一行。
+            (Menu(0), "A") if self.setup.starter && self.caught => {
+                self.turn(now, &[(100, Black), (900, Party)]);
+            }
+            (Menu(_), "A") if self.setup.starter => self.turn(now, &[(0, Black)]),
             (Menu(1), "A") => self.turn(now, &[(100, Black), (900, Party)]),
             (Menu(2), "A") => self.open_pocket(now, 900),
             // 在其他行确认会进错页面，之后的步骤都对不上。
@@ -758,6 +781,7 @@ impl Game {
             }
             (Party, _) => {
                 let chain: &[&str] = match (self.views_summary(), self.hatchling()) {
+                    _ if self.setup.starter => &VIEW_FIRST,
                     (true, Some(_)) => &VIEW_FIFTH,
                     (true, None) => &VIEW,
                     (false, _) => &SCENT,
@@ -1021,6 +1045,7 @@ pub fn cases() -> Vec<Case> {
             after_tv: Scene::Map,
             after_catch: Scene::Map,
             talk: None,
+            starter: false,
             swallowed: Vec::new(),
             stationary: None,
             trip: None,
@@ -1169,5 +1194,38 @@ pub fn egg_case() -> Case {
         hatch: mon(175, 10, 0, 5, [19, 6, 12, 10, 12, 8]),
         laps: 406,
     }));
+    case
+}
+
+/// 小火龙连续校准：三轮的落点都在目标后 2 行、10 帧附近，单看哪一轮都分不清，合起来才定得出来。
+/// 第四轮看到出闪标志而停机。
+pub fn starter_case() -> Case {
+    let mon = |nature, stats, ending| Encounter {
+        species: 4,
+        nature,
+        gender: 0,
+        level: 5,
+        stats,
+        ending,
+        grown: &[],
+    };
+    let mut case = cases().remove(0);
+    case.name = "starter";
+    (case.mode, case.debug) = ("连续校准", false);
+    case.setup.starter = true;
+    case.setup.summary_cursor = 0;
+    let first = mon(6, [19, 10, 9, 11, 11, 12], Ending::Caught);
+    case.setup.encounters = vec![
+        first,
+        mon(16, [19, 10, 8, 13, 10, 11], Ending::Caught),
+        mon(9, [20, 11, 9, 11, 9, 12], Ending::Caught),
+        mon(9, [20, 11, 9, 11, 9, 12], Ending::SummaryShiny),
+    ];
+    case.setup.talk = Some(Talk {
+        keys: ["A", "A", "A", "A", "B", "A"].map(str::to_owned).into(),
+        trigger: 3,
+        last: Encounter { level: 6, ..first },
+        refused: false,
+    });
     case
 }

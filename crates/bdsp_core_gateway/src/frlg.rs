@@ -2106,15 +2106,20 @@ mod tests {
         assert_eq!(refused["canRun"], false, "{refused}");
         assert_eq!(serial_writes(&rig), writes);
         // Issue #44：游走三兽缺图，波克比的站位和骑车路线没有实机记录，两个入口给出同一原因，手柄没有动作。
-        let (lost, ride) = (
+        let (lost, ride, menu) = (
             "缺少喷雾用完提示的识图图片，走路路线待实机确认",
             "待实机确认领蛋站位与骑车路线",
+            "缺少没有图鉴时的主菜单图片",
         );
         for (category, name, reason) in [
             ("Roaming", "Raikou", lost),
             ("Roaming", "Entei", lost),
             ("Roaming", "Suicune", lost),
             ("Gift", "Togepi", ride),
+            // Issue #42：没有图鉴时的主菜单认不出来，御三家一样在两个入口拒绝。
+            ("Starter", "Bulbasaur", menu),
+            ("Starter", "Charmander", menu),
+            ("Starter", "Squirtle", menu),
         ] {
             for gift in [false, true] {
                 let mut blocked = command.clone();

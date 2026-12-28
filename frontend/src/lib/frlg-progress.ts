@@ -187,8 +187,19 @@ function flow(p: FrlgProgress, ts: number, text: string, say: (words: string, to
   if (/^候选有多解/.test(text)) return end({ kind: 'stop', text: `反查得 ${rest.hits} 个候选，无法确定唯一结果` }, `反查得 ${rest.hits} 个候选，无法确定唯一结果，已停止`, 'warn');
   if (/^实测偏差无需调整/.test(text)) return end({ kind: 'stop', text: '偏差已无可调整' }, '偏差已无可调整，已停止', 'warn');
   // 没有得到唯一个体的一轮没有落点，也不用于修正。夹着别的原因时后端会多写「没有唯一个体」。
-  const miss = /^第 \d+ 轮(反查无解|分不清是哪一只|能力没读出来)，连续 (\d+) 轮(没有唯一个体)?$/.exec(text);
-  if (miss) { say(miss[1] + (miss[2] === '1' ? '' : `，已连续 ${miss[2]} 轮${miss[3] ?? ''}`), 'warn'); return true; }
+  const miss = /^第 \d+ 轮(反查无解|分不清是哪一只|能力没读出来)，(连续|累计) (\d+) 轮(没有唯一个体)?$/.exec(text);
+  if (miss) { say(miss[1] + (miss[3] === '1' ? '' : `，已${miss[2]} ${miss[3]} 轮${miss[4] ?? ''}`), 'warn'); return true; }
+  // 御三家没有糖可喂，几轮的候选合起来才定得出是哪一只。定出来的照样是落点，分不清的不算连续失败。
+  const common = /^最近 (\d+) 轮的共同偏差定出 Seed .*?，索引偏差 ([+-]\d+)，帧偏差 ([+-]\d+)$/.exec(text);
+  if (common) {
+    const shot = { round: p.round ?? 0, seed: Number(common[2]), frame: Number(common[3]) };
+    p.shots.push(shot);
+    say(`第 ${shot.round} 轮：${shotText(shot)}（由最近 ${common[1]} 轮一起定出）`, 'good');
+    p.doing = '推算下一轮的修正';
+    return true;
+  }
+  const unsure = /^第 \d+ 轮分不清是哪一只，已有 (\d+) 轮定不出唯一个体$/.exec(text);
+  if (unsure) { say(`分不清是哪一只，留待与后面几轮一起定位（已有 ${unsure[1]} 轮）`); return true; }
   // 没咬钩的一轮没有落点，随后以同一编号重新开始。
   const lost = /^第 (\d+) 轮作废，(.+)$/.exec(text);
   if (lost) { p.doing = '重启游戏'; say(`${lost[2]}，第 ${lost[1]} 轮作废重来`, 'warn'); return true; }

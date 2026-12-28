@@ -1,7 +1,7 @@
 //! Issue #46：Switch 1 的路线、启动时刻和识图标签。没有 Switch 1 实机，这里只做离线核对。
 //!
 //! 走法和反查：野生地点由各批用例连同 Switch 2 一起跑，定点在这里与 Switch 2 的同一行对跑。
-use super::{Random, case, gift, presses, results, roaming, stationary, togepi, unstable};
+use super::{Random, case, gift, presses, results, roaming, starter, stationary, togepi, unstable};
 use crate::device::{self, Virtual, run_job, summary};
 use crate::game::{Case, Ending, World};
 use frlg_automation::{
@@ -78,11 +78,12 @@ fn every_switch_2_row_has_a_switch_1_twin() {
             ("Gift", 6),
             ("Roaming", 3),
             ("GameCorner", 5),
+            ("Starter", 3),
         ] {
             assert_eq!(batches[&(game, category)], count, "{game} {category}");
         }
     }
-    assert_eq!(batches.values().sum::<i32>(), 2 * 282);
+    assert_eq!(batches.values().sum::<i32>(), 2 * 285);
 }
 
 // R.5：系统画面的样本补齐之前，Switch 1 一行也不能放行，原因先写系统画面，再写 Switch 2 也还差的。
@@ -445,6 +446,31 @@ fn every_static_target_runs_alike_on_both_consoles() {
         }
     }
     assert_eq!(runs, 2 * 2 * 23);
+}
+
+// #42：御三家。开关菜单调奇偶的和不开的都跑，主机不影响触发之前的时刻。
+#[test]
+fn starters_run_alike_on_both_consoles() {
+    let mut menus = [0; 2];
+    for scenario in starter::Scenario::all() {
+        for flipped in [false, true] {
+            let (case, plan) = scenario.single(flipped);
+            let old = scenario.job(&case);
+            let new = twin(&old, plan);
+            let context = format!("{} {:?}", new.plan.route().game, target(new.plan.route()));
+            let menu = std::cell::Cell::new(false);
+            runs_alike((&old, &new), &context, |job| {
+                let played = run_job(copy(&case), job, |device| {
+                    quick(device);
+                    device.world.stop_at = Some(5_000_000);
+                });
+                menu.set(results(&played.1.world)[0]["executed"]["menu"] == true);
+                played
+            });
+            menus[usize::from(menu.get())] += 1;
+        }
+    }
+    assert_eq!(menus, [6, 6]);
 }
 
 // 附录 A.7、A.8：游走三兽和波克比，走路和骑车用摇杆，所以比全部手柄变化。
