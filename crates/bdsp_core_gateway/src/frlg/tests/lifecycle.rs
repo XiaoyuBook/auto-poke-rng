@@ -446,3 +446,110 @@ fn an_unregistered_task_in_the_slot_reports_run_busy() {
     assert!(!permit.cancel_token().is_cancelled());
     rig.gateway.drain_run(&permit);
 }
+
+/// 采集流关闭时一直卡住，直到 `free` 的另一端放开。
+struct StuckAudio {
+    opened: std::sync::mpsc::Sender<String>,
+    free: Arc<Mutex<std::sync::mpsc::Receiver<()>>>,
+}
+
+struct StuckStream(Arc<Mutex<std::sync::mpsc::Receiver<()>>>);
+
+impl audio_hub::AudioBackend for StuckAudio {
+    fn list_devices(&self) -> Result<Vec<audio_hub::AudioDeviceInfo>, audio_hub::AudioError> {
+        Ok(vec![audio_hub::AudioDeviceInfo {
+            id: "{mic}".into(),
+            name: "采集卡".into(),
+        }])
+    }
+
+    fn open_stream(
+        &self,
+        device: &str,
+        _: &dyn audio_hub::AudioClock,
+    ) -> Result<Box<dyn audio_hub::AudioStream>, audio_hub::AudioError> {
+        self.opened.send(device.into()).unwrap();
+        Ok(Box::new(StuckStream(self.free.clone())))
+    }
+}
+
+impl audio_hub::AudioStream for StuckStream {
+    fn format(&self) -> audio_hub::AudioFormat {
+        audio_hub::AudioFormat {
+            sample_rate: 48_000,
+            channels: 2,
+        }
+    }
+
+    fn device_name(&self) -> &str {
+        "采集卡"
+    }
+
+    fn read_packet(
+        &mut self,
+        _: &dyn audio_hub::AudioClock,
+    ) -> Result<audio_hub::ReadPoll, audio_hub::AudioError> {
+        Ok(audio_hub::ReadPoll::Empty)
+    }
+}
+
+impl Drop for StuckStream {
+    fn drop(&mut self) {
+        // 发送端放开或丢弃时返回。用例失败时发送端随之丢弃，不会一直卡住。
+        let _ = self.0.lock().unwrap().recv();
+    }
+}
+
+/// SPEC-LOCK：运行一开始就打开选定的录音设备。设备关闭时卡住也不推迟归中、终态和下一次运行。
+#[test]
+fn a_stuck_recorder_never_holds_up_the_release() {
+    let (opened, devices) = std::sync::mpsc::channel();
+    let (free, gate) = std::sync::mpsc::channel();
+    let rig = Rig::with("stuck-recorder", Some(None), |options| {
+        options.audio = Some(Arc::new(StuckAudio {
+            opened,
+            free: Arc::new(Mutex::new(gate)),
+        }));
+    });
+    let listed = rig.gateway.request("frlg.soundDevices", json!({})).unwrap();
+    assert_eq!(listed, json!([{"id":"{mic}", "name":"采集卡"}]));
+    for listening in [true, false] {
+        let init = finish_at_once(&rig);
+        let ticket = rig.gateway.admit_checked().unwrap();
+        let hooks = FrlgRunHooks {
+            initialization: init,
+        };
+        let (started, wait) = std::sync::mpsc::channel::<()>();
+        let job = if listening {
+            // 等设备确实打开之后流程才结束。
+            *rig.gateway.frlg.cycle_hook.lock().unwrap() = Some(Box::new(move |_| {
+                wait.recv_timeout(Duration::from_secs(20)).unwrap();
+                Ok(())
+            }));
+            native::listening_launch(&rig.dir, "{mic}")
+        } else {
+            native::blocked_launch(&rig.dir)
+        };
+        ticket.start(job, hooks).unwrap();
+        if listening {
+            let device = devices.recv_timeout(Duration::from_secs(20)).unwrap();
+            assert_eq!(device, "{mic}");
+            started.send(()).unwrap();
+        }
+        assert_eq!(rig.wait_idle()["status"], "idle");
+        let output = rig.gateway.controller.output();
+        assert!(!output.lease_active);
+        assert_eq!(output.report, controller_port::SwitchReport::NEUTRAL);
+    }
+    // 第二次没有选录音设备，不打开任何设备。
+    assert!(devices.try_recv().is_err());
+    // 从请求入口启动时，选项里的录音设备要一直传到运行线程。
+    let mut command = rig.native_cmd();
+    command["options"]["soundDevice"] = json!("{mic}");
+    rig.gateway.request("frlg.run", command).unwrap();
+    let device = devices.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert_eq!(device, "{mic}");
+    rig.gateway.request("scripts.stop", json!({})).unwrap();
+    rig.wait_idle();
+    drop(free);
+}

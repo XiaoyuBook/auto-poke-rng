@@ -35,7 +35,7 @@ const DEFAULT_REQUEST: FrlgPlanRequest = {
   shiny: 'Star/Square', nature: 'Any', gender: 'Any', ability: 'Any', hiddenType: 'Any', seedMode: null,
   directMode: false, directSeed: null, directAdvances: null,
 };
-const DEFAULT_OPTIONS: FrlgRunOptions = { debugLogOutput: 1, mysteryGiftEnabled: false, recordShinyVideo: false };
+const DEFAULT_OPTIONS: FrlgRunOptions = { debugLogOutput: 1, mysteryGiftEnabled: false, recordShinyVideo: false, soundDevice: '' };
 
 const version = (game: string): 'fr' | 'lg' => (game.startsWith('lg') ? 'lg' : 'fr');
 
@@ -57,7 +57,7 @@ const REQUEST_FIELDS = [
   'maxIvCombinations', 'seedMode', 'directMode', 'directSeed', 'directAdvances', 'dunsparceThreeSegment',
 ] as const satisfies ReadonlyArray<keyof FrlgPlanRequest>;
 
-const OPTION_FIELDS = ['debugLogOutput', 'mysteryGiftEnabled', 'recordShinyVideo'] as const satisfies ReadonlyArray<keyof FrlgRunOptions>;
+const OPTION_FIELDS = ['debugLogOutput', 'mysteryGiftEnabled', 'recordShinyVideo', 'soundDevice'] as const satisfies ReadonlyArray<keyof FrlgRunOptions>;
 
 /** 只取对象里已知的字段，值为 undefined 的当作没有。 */
 function pick<T extends object>(saved: T, fields: ReadonlyArray<keyof T & string>): Partial<T> {

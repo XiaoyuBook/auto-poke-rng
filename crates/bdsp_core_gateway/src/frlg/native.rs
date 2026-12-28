@@ -6,16 +6,18 @@ use super::{
     CoreGateway, FrlgRunHooks, GatewayError, PreparedPlan, RunGate, VideoWatch, clock, frame_image,
     images::Images,
     init,
+    sound::Sound,
     startup::{Signal, StartupObserver},
 };
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput, StickSide};
 pub(super) use frlg_automation::flow::{Flow, Mode};
 use frlg_automation::{
     console::Console,
-    flow::{Battle, Event, Frame, Header, Heard, Job, Key, Port, Startup},
+    flow::{Battle, Event, Frame, Header, Job, Key, Listening, Port, Startup},
     grass::Plan,
     initialization::{Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
+    sound::WindowEvaluation,
 };
 use reader::Reader;
 use serde_json::{Value, json};
@@ -38,6 +40,7 @@ pub(crate) struct Calibration {
     job: Job,
     reader: Reader,
     dir: PathBuf,
+    sound_device: Option<String>,
 }
 
 pub(super) struct Prepared {
@@ -47,6 +50,7 @@ pub(super) struct Prepared {
     tsv: u16,
     record: bool,
     debug: bool,
+    sound_device: String,
 }
 
 pub(super) fn prepare(input: &PreparedPlan) -> Result<Prepared, GatewayError> {
@@ -73,6 +77,7 @@ pub(super) fn prepare(input: &PreparedPlan) -> Result<Prepared, GatewayError> {
         tsv,
         record: options.record_shiny_video,
         debug: options.debug_log_output == 1,
+        sound_device: options.sound_device.clone(),
     })
 }
 
@@ -91,11 +96,29 @@ pub(super) fn blocked_launch(dir: &Path) -> Calibration {
         },
         reader: Reader::default(),
         dir: dir.to_owned(),
+        sound_device: None,
     }
 }
 
 impl Prepared {
+    /// 触发后是否有战斗。领取类没有，只靠能力页判闪。
+    pub(super) fn in_battle(&self) -> bool {
+        !self.plan.route().battle_species().is_empty()
+    }
+
+    /// 选了声音来源时，战斗是否听声音。
+    pub(super) fn listens(&self) -> bool {
+        self.plan.route().listens()
+    }
+
+    /// 要听的录音设备。没有选，或目标不听声音时为 `None`。
+    fn sound_device(&self) -> Option<&str> {
+        let device = self.sound_device.trim();
+        (self.listens() && !device.is_empty()).then_some(device)
+    }
+
     pub(super) fn bind(self, dir: &Path, mode: Mode) -> (Calibration, FrlgRunHooks) {
+        let sound_device = self.sound_device().map(str::to_owned);
         let init = init::Initialization::from_images(
             dir.to_owned(),
             self.plan.shortcut(),
@@ -117,6 +140,7 @@ impl Prepared {
                 },
                 reader: self.reader,
                 dir: dir.to_owned(),
+                sound_device,
             },
             hooks,
         )
@@ -124,6 +148,11 @@ impl Prepared {
 }
 
 impl Calibration {
+    /// 这次运行会不会打开录音设备。
+    pub(super) fn listening(&self) -> bool {
+        self.sound_device.is_some()
+    }
+
     // FR-85：第零轮与后续轮次共享同一诊断时钟。停止请求不作为失败归档。
     pub(crate) fn run(
         &self,
@@ -144,6 +173,11 @@ impl Calibration {
         });
         gate.trace = Some(super::diagnostics::Trace::new(self.dir.clone(), plan));
         *gateway.frlg.recording.lock().unwrap() = Some((self.dir.clone(), 0));
+        // 从首轮检查起就开始采集，到第一次触发时早已接通。
+        gate.sound = self
+            .sound_device
+            .as_deref()
+            .map(|device| Sound::open(gateway.audio.clone(), device));
         let mut pad = super::diagnostics::TracedPad {
             gateway,
             sink,
@@ -187,7 +221,13 @@ impl Calibration {
         #[cfg(not(test))]
         let result = flow.run();
         let Err(mut message) = result else {
-            return gate.pass();
+            // SPEC-FRLG：判出闪光就是最后的结论。之后等分数时的停止或断流不能把它改写成停止或异常结束，
+            // 否则玩家收不到出闪的通知。
+            return if gate.outcome.shiny.get() {
+                Ok(())
+            } else {
+                gate.pass()
+            };
         };
         let fault = video.0.get();
         if gate.interrupted() && fault.is_none() {
@@ -481,8 +521,19 @@ impl Port for Device<'_> {
         .map_err(|e| e.message)
     }
 
-    fn listen(&mut self, _: Duration, _: Duration) -> Result<Heard, String> {
-        Ok(Heard::Unclear("原生流程尚未接入游戏声音".into()))
+    fn listen(&mut self, from: Duration, until: Duration) -> bool {
+        let Some(sound) = &self.gate.sound else {
+            return false;
+        };
+        sound.listen(from, until);
+        true
+    }
+
+    fn heard(&mut self) -> Listening {
+        match &self.gate.sound {
+            Some(sound) => sound.heard(),
+            None => Listening::Done(WindowEvaluation::unclear("没有选声音来源")),
+        }
     }
 
     fn launch(&mut self, from_map: Option<&LearnOutcome>) -> Result<(), String> {
@@ -534,7 +585,10 @@ impl Port for Device<'_> {
     fn log(&mut self, event: Event<'_>) {
         let ms = self.gateway.clock.now_ms();
         match event {
-            Event::State(text) => {
+            Event::State(text) | Event::Shiny(text) => {
+                if matches!(event, Event::Shiny(_)) {
+                    self.gate.outcome.shiny.set(true);
+                }
                 self.gate.outcome.note(text);
                 if let Some(trace) = &self.gate.trace {
                     trace.event(json!({"ms":ms,"round":self.round,"state":text}));
@@ -561,6 +615,13 @@ impl Port for Device<'_> {
                 if let Some(trace) = &self.gate.trace {
                     trace.keys.timing(timing);
                 }
+            }
+            // 不记作停机说明：画面判出闪光之后才写分数时，不能盖掉“检测到闪光”。
+            Event::Sound(result) => {
+                if let Some(trace) = &self.gate.trace {
+                    trace.event(json!({"ms":ms,"round":self.round,"sound":result.to_json()}));
+                }
+                init::log(self.gateway, result.describe());
             }
             Event::Search(read) => {
                 if let Some(trace) = &self.gate.trace {
@@ -881,6 +942,8 @@ pub(super) enum Interrupt {
     None,
     /// 到该毫秒时按停止。
     Stop(u64),
+    /// 从该毫秒起视频断开。
+    Lose(u64),
     /// 首轮结果写完后画面离开能力页，重开前的复核因此失败。
     LeavePage,
 }
@@ -893,6 +956,15 @@ pub(super) fn play_until(
     interrupt: Interrupt,
 ) -> super::sim::game::World {
     play_target(dir, case, interrupt, |_| {})
+}
+
+/// 同 [`blocked_launch`]，但选了录音设备。
+#[cfg(test)]
+pub(super) fn listening_launch(dir: &Path, device: &str) -> Calibration {
+    Calibration {
+        sound_device: Some(device.into()),
+        ..blocked_launch(dir)
+    }
 }
 
 // 同 play_until，`target` 可把方案换成别的目标，默认是华蓝洞窟草丛的大嘴蝠。
@@ -921,6 +993,18 @@ fn play_plan(
     plan: Plan,
     interrupt: Interrupt,
 ) -> super::sim::game::World {
+    play_heard(dir, case, plan, interrupt, None)
+}
+
+// 同 play_plan，另给出选定的声音来源。
+#[cfg(test)]
+fn play_heard(
+    dir: &Path,
+    case: super::sim::game::Case,
+    plan: Plan,
+    interrupt: Interrupt,
+    sound: Option<Sound>,
+) -> super::sim::game::World {
     use super::sim::{self, game};
     let mut options = crate::GatewayOptions::new(dir, dir.join("scripts"));
     options.clock = Some(Arc::new(sim::SimClock));
@@ -928,6 +1012,7 @@ fn play_plan(
     let job = Calibration {
         reader: Reader::default(),
         dir: dir.to_owned(),
+        sound_device: None,
         job: Job {
             plan,
             record: case.record,
@@ -941,8 +1026,21 @@ fn play_plan(
     };
     let cancel = arbiter::CancelSource::new();
     let token = cancel.token();
-    let guard = || Ok(());
+    let lost = match interrupt {
+        Interrupt::Lose(at) => at,
+        _ => u64::MAX,
+    };
+    let guard = || {
+        if clock::uptime() < Duration::from_millis(lost) {
+            return Ok(());
+        }
+        Err(AdapterError {
+            code: "VIDEO_UNAVAILABLE".into(),
+            message: "视频已断开或换源".into(),
+        })
+    };
     let mut gate = RunGate::new(&token, &guard);
+    gate.sound = sound;
     let route = job.job.plan.route();
     let (_, location) = route.target.place();
     let plan = json!({"targetSpecies":job.job.plan.target_species, "targetSeed":case.seed,
@@ -1321,6 +1419,85 @@ fn the_safari_zone_runs_through_the_gateway() {
         assert_eq!(text.matches("LS (128,0)").count(), 1, "{text}");
         assert!(text.contains("上一次作废时的画面"));
         assert_eq!(count("检测到闪光，保留现场"), usize::from(!halt));
+    }
+}
+
+// SPEC-FRLG：选了声音来源时，流程的监听要真正接到录音设备。录音正常时出场键等到认出名字后 2.2 秒。
+// 没有录音功能时每轮立即得到没听清，结论写进日志和结果，出场键仍在原来的时刻按，时差才能照常兜底。
+#[test]
+fn a_chosen_recorder_is_really_listened_to() {
+    use super::sim::game;
+    let play = |sound: Option<Sound>, stop| {
+        let mut case = game::cases().remove(0);
+        case.setup.scent_ms = 9400;
+        let mut summary = super::sample_summary();
+        summary.game = "fr_nx2".into();
+        summary.seed = case.seed.into();
+        summary.seed_mode = case.seed_mode;
+        summary.advances = case.advances;
+        let plan = Plan::new(&summary, &Default::default()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let world = play_heard(dir.path(), case, plan, Interrupt::Stop(stop), sound);
+        // 中途停止的没有结果。
+        let saved = fs::read(dir.path().join("result.json")).unwrap_or(b"{}".into());
+        let saved: Value = serde_json::from_slice(&saved).unwrap();
+        let named = world
+            .trace
+            .iter()
+            .position(|(_, text)| text.contains("精灵和名称一致"));
+        let sent = world.trace[named.unwrap()..]
+            .iter()
+            .find(|(_, text)| text == "按下 A");
+        let notes = world.trace.iter();
+        let notes = notes.filter(|(_, text)| text.contains("声音判闪，没听清：此系统不支持录音"));
+        (sent.unwrap().0, notes.count(), saved["sound"].clone())
+    };
+    let (plain, silent, nothing) = play(None, 20_000_000);
+    assert_eq!((silent, nothing), (0, Value::Null));
+    let (sent, notes, sound) = play(Some(Sound::open(None, "mic")), 20_000_000);
+    assert_eq!(notes, 1);
+    assert_eq!(sound["result"], "unclear");
+    assert_eq!(sound["reason"], "此系统不支持录音");
+    assert_eq!(sent, plain);
+    // 录音正常但一直没有结论，停在投球之前，由停止结束。
+    let sound = Sound::undecided(Arc::new(super::sound::NoDevice));
+    let (sent, ..) = play(Some(sound), plain + 60_000);
+    assert!((1500..1650).contains(&(sent - plain)), "{plain} {sent}");
+}
+
+// SPEC-FRLG / SPEC-16：判出闪光后等声音分数时玩家停止或视频断开，任务仍按遇闪正常结束，
+// 通知才会写明出闪。
+#[test]
+fn an_interruption_while_scoring_never_hides_the_shiny() {
+    use super::sim::game;
+    let find = || {
+        let mut cases = game::cases().into_iter();
+        cases.find(|case| case.name == "shiny_sprite").unwrap()
+    };
+    let play = |interrupt, sound| {
+        let case = find();
+        let mut summary = super::sample_summary();
+        summary.game = "fr_nx2".into();
+        summary.seed = case.seed.into();
+        summary.seed_mode = case.seed_mode;
+        summary.advances = case.advances;
+        let plan = Plan::new(&summary, &Default::default()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        play_heard(dir.path(), case, plan, interrupt, sound)
+    };
+    let plain = play(Interrupt::Stop(20_000_000), None);
+    let rows = |world: &game::World| {
+        let rows = world.trace.iter().map(|(_, text)| text.clone());
+        rows.collect::<Vec<_>>()
+    };
+    assert_eq!(rows(&plain).last().unwrap(), "正常结束");
+    let at = plain.now + 1000;
+    for interrupt in [Interrupt::Stop(at), Interrupt::Lose(at)] {
+        // 录音设备一直没有结论，只能由停止或断流结束等待。
+        let sound = Sound::undecided(Arc::new(super::sound::NoDevice));
+        let ended = play(interrupt, Some(sound));
+        assert!(ended.now >= at);
+        assert_eq!(rows(&ended), rows(&plain));
     }
 }
 

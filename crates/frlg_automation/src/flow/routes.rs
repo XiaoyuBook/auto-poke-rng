@@ -495,6 +495,17 @@ impl Route {
         }
     }
 
+    /// 战斗时是否听声音判闪。领取类没有战斗。附录 B.6 没有写核对 Seed 的野生从哪里听起，
+    /// 所以领蛋也不听，照常由画面和能力页判断。
+    pub fn listens(&self) -> bool {
+        match self.kind {
+            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Roaming => true,
+            // 触发之后与普通草丛、钓鱼一样进入战斗，同样从按下触发键听起。
+            Kind::Safari { .. } => true,
+            Kind::Gift { .. } | Kind::Egg => false,
+        }
+    }
+
     /// 只有这条路线用到的识图标签，[`labels`](super::labels) 会一并给出。
     /// R.5：缺一张就不能启动，图库里没有的也要列出。
     pub fn labels(&self) -> &'static [&'static str] {

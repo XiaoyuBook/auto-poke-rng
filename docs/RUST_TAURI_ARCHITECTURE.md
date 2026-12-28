@@ -112,7 +112,7 @@ flowchart TD
     GW --> ARB
     GW --> ECS
     GW --> ASSET
-    GW --> VID
+    GW --> VID & AUD
     GW --> VIS
     GW --> CTRL
     GW --> TBL

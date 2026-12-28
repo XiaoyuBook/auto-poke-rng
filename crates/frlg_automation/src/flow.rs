@@ -8,6 +8,7 @@ use crate::{
     grass::{Calibration as Tracker, Capture, Measurement, Plan, Timing},
     map_reference::{FallbackReason, LearnOutcome},
     scan::Candidate,
+    sound::WindowEvaluation,
 };
 use frlg_rng::{data, pokemon::shiny};
 use serde_json::{Value, json};
@@ -16,7 +17,7 @@ use std::time::Duration;
 mod port;
 mod routes;
 mod steps;
-pub use port::{Battle, Event, Frame, Header, Heard, Key, Port, Startup};
+pub use port::{Battle, Event, Frame, Header, Key, Listening, Port, Startup};
 pub use routes::{Encounter, Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
 use steps::{Fight, Page, Standing};
 
@@ -187,6 +188,10 @@ pub struct Flow<'a> {
     spot: Option<LearnOutcome>,
     /// 本轮花在学参照上的时间，不计入固定耗时。
     learning: Duration,
+    /// 下一场战斗的声音从哪一刻听起，不听声音的战斗为 `None`。
+    listen_from: Option<Duration>,
+    /// 最近一场战斗声音判闪的结果。没有听时为 `None`。
+    sound: Option<WindowEvaluation>,
     /// 正在读取核对 Seed 用的野生时，它所属的遭遇。平时为 `None`，读的是路线的目标。
     witness: Option<&'static Target>,
     /// 本轮识图超出固定等待的时间。只有狩猎地带的路线把它从后面的等待里扣回，其余路线不读。
@@ -211,6 +216,8 @@ impl<'a> Flow<'a> {
             loaded: job.plan.route().usable_map(map),
             spot: None,
             learning: Duration::ZERO,
+            listen_from: None,
+            sound: None,
             witness: None,
             owed: Duration::ZERO,
             walk_ms: 0,
@@ -252,7 +259,7 @@ impl Flow<'_> {
                 // #44：读到的是核对用的野生，不属于没有唯一个体的轮次，不登记也不清零。
                 Obtained::Reseed(next, shown) => (next, Standing::Stats(shown)),
                 // #44：游走途中作废，此时还没有遇到目标。
-                // #43 / SPEC-FRLG：狩猎地带没抓到或逃跑，此时精灵图和时差都已排除闪光。
+                // #43 / SPEC-FRLG：狩猎地带没抓到或逃跑，此时精灵图，以及声音或时差都已排除闪光。
                 Obtained::Void(reason) => {
                     self.retry(reason)?;
                     continue;
@@ -521,6 +528,9 @@ impl Flow<'_> {
         });
         if !fed.is_empty() {
             result["candies"] = fed.into();
+        }
+        if let Some(sound) = &self.sound {
+            result["sound"] = sound.to_json();
         }
         if let Some(lack) = lack.filter(|one| *one != Lack::NoMatch) {
             result["inconclusive"] = lack.name().into();

@@ -7,7 +7,7 @@ use super::{
     results, unstable,
 };
 use crate::device::{STOPPED, Virtual, run_job};
-use crate::game::{Bite, Case, Encounter, Ending, Game, Safari, Scene, UNREADABLE, World};
+use crate::game::{Bite, Case, Encounter, Ending, Game, Safari, Scene, Sound, UNREADABLE, World};
 use frlg_automation::{
     flow::{Job, Key, Kind, PartySlot, ROUTES, Route, Tv},
     grass::{Capture, Plan},
@@ -743,6 +743,135 @@ fn an_unjudged_encounter_is_never_closed() {
             assert_eq!(homes(&device.world), 0, "{context}");
             assert_eq!(voids(&device.world), 0, "{context}");
         }
+    }
+}
+
+/// 选了声音来源之后本轮会听到什么。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hearing {
+    /// 没有选声音来源。
+    Off,
+    /// 到原定出场时刻录音已经断过，出场键不推迟。
+    Broken,
+    /// 听清，没有出闪音效。
+    Clean,
+    /// 出闪音效。
+    Chime,
+    /// 出场键推迟之后录音才断。
+    LateBreak,
+    /// 整段静音，听完才知道。
+    Muted,
+}
+
+// SPEC-FRLG（#26 第 3 条）：作废重开之前，精灵图之外还要有声音或时差排除过闪光。
+// 没选来源、录音早已断开时时差照用，听清没听到时声音已判过，三种都按现有规则重开。
+// 出场键推迟之后才没听清，两道都没有结论，没抓到或逃跑时停机保留现场，不按 B，也不按 HOME。听到则一球不投。
+#[test]
+fn a_void_round_needs_a_verdict_from_the_sound_or_the_timing() {
+    use Hearing::*;
+    for route in samples() {
+        for (at, fate) in [
+            (0, Scene::Fled),
+            (3, Scene::Fled),
+            (usize::MAX, Scene::Fled),
+        ] {
+            for lag in [0, 300, 1600] {
+                let run = |sounds: Vec<(u64, u64, Sound)>, off: bool| {
+                    let mut case = outing("continuous", route);
+                    // 附录 B.2 的实测时刻，名字比原定出场早不到 2.2 秒，出场键才会推迟。
+                    case.setup.scent_ms = 9400;
+                    let job = with_wilds(&mut case, route, &[60]);
+                    let last = Encounter {
+                        ending: Ending::SpriteShiny,
+                        ..case.setup.encounters[0]
+                    };
+                    case.setup.encounters.push(last);
+                    fates(&mut case, &[(at, fate)]);
+                    play(case, &job, |device| {
+                        device.sound_lag = (!off).then_some(lag);
+                        device.world.sounds = sounds;
+                    })
+                };
+                // 先听一次就停，只为取得这一轮的窗口。
+                let (_, probe) = run(vec![(0, u64::MAX, Sound::Silent)], false);
+                let (from, until) = probe.window.unwrap();
+                for hearing in [Off, Broken, Clean, Chime, LateBreak, Muted] {
+                    let sounds = match hearing {
+                        Off | Clean => vec![],
+                        Broken => vec![(from + 100, from + 200, Sound::Lost)],
+                        Chime => vec![(until - 1800, until - 1030, Sound::Shiny)],
+                        LateBreak => vec![(until - 40, until - 20, Sound::Lost)],
+                        Muted => vec![(from, until, Sound::Silent)],
+                    };
+                    let (result, device) = run(sounds, hearing == Off);
+                    let acts = device.world.game.safari_acts();
+                    let context =
+                        format!("{} {at} {lag} {hearing:?} {acts} {result:?}", script(route));
+                    let trips = entries(&edges(&device.world)).len();
+                    match hearing {
+                        Off | Broken | Clean => {
+                            assert_eq!(result, Ok(()), "{context}");
+                            assert_eq!((voids(&device.world), trips), (1, 3), "{context}");
+                        }
+                        Chime => {
+                            assert_eq!(result, Ok(()), "{context}");
+                            assert!(!acts.contains('L') && !acts.contains('T'), "{context}");
+                            assert_eq!((voids(&device.world), trips), (0, 2), "{context}");
+                        }
+                        LateBreak | Muted => {
+                            let reason = "没有抓到，声音没听清，时差也看不出来，不能排除闪光，已保留当前画面";
+                            assert_eq!(result, Err(reason.into()), "{context}");
+                            assert_eq!((voids(&device.world), trips), (0, 2), "{context}");
+                            // 最后一键是投球的 A，提示还留在画面上。
+                            assert_eq!(downs(&device.world).last().unwrap().1, "A", "{context}");
+                        }
+                    }
+                    assert_eq!(homes(&device.world), 0, "{context}");
+                }
+            }
+        }
+    }
+}
+
+// SPEC-FRLG：声音没有结论不影响抓到的一轮，能力页仍会判闪。抓到后照常读能力，结果里写明没听清。
+#[test]
+fn a_catch_with_an_unclear_sound_is_still_read() {
+    for route in samples() {
+        let mut case = outing("single", route);
+        case.setup.scent_ms = 9400;
+        let job = with_wilds(&mut case, route, &[60]);
+        let (result, device) = play(case, &job, |device| {
+            device.sound_lag = Some(0);
+            device.world.sounds = vec![(0, u64::MAX, Sound::Silent)];
+        });
+        assert_eq!(result, Ok(()), "{}", script(route));
+        let result = &results(&device.world)[0];
+        assert_eq!(result["sound"]["result"], "unclear");
+    }
+}
+
+// SPEC-FRLG：第一次出现菜单之前战斗就结束时，先把声音听完。听到按出闪停机，否则照旧报告判闪没有完成。
+#[test]
+fn a_battle_ending_before_the_menu_still_hears_the_chime() {
+    let route = find("fr_nx2", "Grass", AREAS[0]);
+    let run = |lag, chime: Option<u64>| {
+        let mut case = outing("continuous", route);
+        case.setup.scent_ms = 9400;
+        let job = with_wilds(&mut case, route, &[60]);
+        case.setup.encounters[0].ending = Ending::Fainted;
+        play(case, &job, |device| {
+            device.sound_lag = Some(lag);
+            let shiny = chime.map(|until| (until - 1800, until - 1030, Sound::Shiny));
+            device.world.sounds = shiny.into_iter().collect();
+        })
+    };
+    for lag in [0, 300, 1600, 20_000] {
+        let (result, device) = run(lag, None);
+        let reason = "判闪还没有完成，战斗已结束，已保留当前画面";
+        assert_eq!(result, Err(reason.into()), "{lag}");
+        let (result, device) = run(lag, Some(device.window.unwrap().1));
+        assert_eq!(result, Ok(()), "{lag}");
+        assert_eq!(homes(&device.world), 0, "{lag}");
     }
 }
 

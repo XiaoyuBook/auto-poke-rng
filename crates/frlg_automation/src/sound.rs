@@ -277,6 +277,55 @@ impl WindowEvaluation {
         }
     }
 
+    /// 写进本轮结果文件的字段：结论、两套分数与位置、窗口长度和峰值，没有算出的为 `null`。
+    pub fn to_json(&self) -> serde_json::Value {
+        let fields = self.log_fields();
+        let mut value = serde_json::json!({
+            "enhanced": fields.enhanced_score,
+            "enhancedAt": fields.enhanced_offset_seconds,
+            "original": fields.original_score,
+            "originalAt": fields.original_offset_seconds,
+            "seconds": fields.seconds,
+            "peak": fields.peak,
+        });
+        let (kind, reason) = match &self.outcome {
+            SoundOutcome::Heard => ("heard", None),
+            SoundOutcome::NotHeard => ("notHeard", None),
+            SoundOutcome::Inconclusive { reason } => ("unclear", Some(reason)),
+        };
+        value["result"] = kind.into();
+        if let Some(reason) = reason {
+            value["reason"] = reason.as_str().into();
+        }
+        value
+    }
+
+    /// 给玩家看的一行：结论在前，随后是分数、匹配位置和窗口长度。
+    pub fn describe(&self) -> String {
+        let mut text = match &self.outcome {
+            SoundOutcome::Heard => "声音判闪，听到闪光音效".to_owned(),
+            SoundOutcome::NotHeard => "声音判闪，没听到闪光音效".to_owned(),
+            SoundOutcome::Inconclusive { reason } => format!("声音判闪，没听清：{reason}"),
+        };
+        let fields = self.log_fields();
+        if let (Some(enhanced), Some(original), Some(at)) = (
+            fields.enhanced_score,
+            fields.original_score,
+            fields.enhanced_offset_seconds,
+        ) {
+            text += &format!("，分数 {enhanced:.4}，原版 {original:.4}，位置 {at:.3} 秒");
+        }
+        if let Some(seconds) = fields.seconds {
+            text += &format!("，时长 {seconds:.3} 秒");
+        }
+        text
+    }
+
+    /// 没有听清的结果，`reason` 写明原因。
+    pub fn unclear(reason: impl Into<String>) -> Self {
+        Self::inconclusive(reason)
+    }
+
     fn inconclusive(reason: impl Into<String>) -> Self {
         Self {
             outcome: SoundOutcome::Inconclusive {

@@ -109,6 +109,8 @@ const BALLS: usize = 30;
 /// 作废的原因，接在“第 N 轮作废”之后。
 const NOT_CAUGHT: &str = "球用完仍没有抓到";
 const FLED: &str = "对方逃跑";
+/// 出场键推迟后才没听清，又没抓到，不能排除对方是闪光。
+const UNJUDGED: &str = "没有抓到，声音没听清，时差也看不出来，不能排除闪光，已保留当前画面";
 
 const PLACE: Need = Need::Facing("狩猎地带入口服务台");
 const FEE: Need = Need::Ready("带够入园费");
@@ -440,10 +442,12 @@ impl Flow<'_> {
 
     /// 从抓捕菜单开始，按顺序投球、丢诱饵和石头。抓获返回 `None`，否则返回本轮作废的原因。
     ///
-    /// SPEC-FRLG：调用前必须已由精灵图和时差排除闪光。看不出结果时返回错误，停机保留现场，不能作废。
+    /// SPEC-FRLG：调用前精灵图必须已排除闪光，声音已有结论且没有听到闪光。`judged` 表示声音或时差也排除过，
+    /// 为 `false` 时没抓到或逃跑都不能作废。看不出结果时同样返回错误，停机保留现场。
     pub(in crate::flow) fn safari_catch(
         &mut self,
         species: u16,
+        judged: bool,
     ) -> Result<Option<&'static str>, String> {
         #[derive(Clone, Copy, PartialEq, Eq)]
         enum Shown {
@@ -496,6 +500,7 @@ impl Flow<'_> {
                     self.maybe_out = index + 1 >= BALLS;
                     return Ok(None);
                 }
+                Shown::Fled if !judged => return Err(UNJUDGED.into()),
                 Shown::Fled => {
                     self.wait(500)?;
                     self.tap(Key::B, 5000)?;
@@ -503,6 +508,9 @@ impl Flow<'_> {
                 }
                 Shown::Ready | Shown::Broke => {}
             }
+        }
+        if !judged {
+            return Err(UNJUDGED.into());
         }
         Ok(Some(NOT_CAUGHT))
     }
