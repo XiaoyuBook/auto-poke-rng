@@ -28,7 +28,7 @@ cargo run --locked --manifest-path tauri-shell/Cargo.toml
 
 无外设可在最后一条命令末尾加 `-- --synthetic`，试用合成相机和虚拟串口。Windows x64 便携包与 NSIS 安装包由 `.\scripts\package-tauri-windows.ps1` 构建。[构建与启动参数](tauri-shell/README.md) · [使用指南](docs/USAGE.md) · [QQ 通知设置](docs/QQ_BOT_SETUP.md)
 
-实机行为以经验证的 [PySide6 归档](https://github.com/XiaoyuBook/auto-poke-rng/tree/archive/pyside6) 为基准。Tauri 候选版需在真实 Switch、采集卡和伊机控上独立验收。[Electron/C++ 归档](https://github.com/XiaoyuBook/auto-poke-rng/tree/archive/electron-cpp) 供查阅旧实现和回放历史用例。[实机验收安排](docs/RUST_TAURI_ARCHITECTURE.md#phase-5--分发与实机验收)
+实机行为以经验证的 [PySide6 归档](https://github.com/XiaoyuBook/auto-poke-rng/tree/archive/pyside6) 为基准。Tauri 候选版需在真实 Switch、采集卡和伊机控上独立验收。[Electron/C++ 归档](https://github.com/XiaoyuBook/auto-poke-rng/tree/archive/electron-cpp) 供查阅旧实现和回放历史用例。[实机验收安排](docs/RUST_TAURI_ARCHITECTURE.md#六分发与实机验收)
 
 V5b 新帧唤醒、判闪环和 OCR 预热的离线回放矩阵见[验证记录](docs/records/V5B_VALIDATION.md)。HW-05、HW-08、HW-09、HW-12 仍需真实设备复测。
 

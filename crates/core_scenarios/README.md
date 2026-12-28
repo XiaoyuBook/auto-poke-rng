@@ -12,8 +12,8 @@ powershell -ExecutionPolicy Bypass -File scripts/check-rust-architecture.ps1 -Of
 | --- | --- | --- |
 | A-core 与关窗 | `a_core`、`script` | `test_corpus/controller/easycon_protocol_and_keepalive.json`，以及 Electron `c2f8a8f` 的慢写边沿和接管行为 |
 | 普通测种与重连 | `blink` | `test_corpus/rng/blink_40_seed.json` 和 `test_corpus/actions/first_blink_entry_diff.json` |
-| B · 自动定点与托管御三家 | `hunt`、`advance_parameters`、`starter` | `test_corpus/scenarios/tid_and_hunt_golden.json` |
-| C · TID | `tid` | `test_corpus/rng/blink_64_munchlax.json` 和 `test_corpus/scenarios/tid_and_hunt_golden.json` |
+| B · 自动定点与托管御三家 | `hunt`、`advance_parameters`、`starter` | 眨眼用 `test_corpus/rng/blink_40_seed.json`，反查保护与御三家定拍的期望值取自 `test_corpus/scenarios/tid_and_hunt_golden.json` |
+| C · TID | `tid` | `test_corpus/scenarios/tid_and_hunt_golden.json` |
 | 火红叶绿终态通知 | `frlg_notifications` | 合成视频中途断开，弹窗与本机回环 QQ 各收到一次 |
 | D · 脚本 | `script` | `test_corpus/scripts/ecs_and_il_vectors.json` |
 

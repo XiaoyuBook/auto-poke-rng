@@ -11,7 +11,7 @@ cargo clippy --manifest-path tauri-shell/Cargo.toml --all-targets -- -D warnings
 cargo build --manifest-path tauri-shell/Cargo.toml --release
 ```
 
-默认 Tauri 配置嵌入 `../frontend/dist` 的 React 静态产物。前端有修改时重新执行 npm 构建，再构建宿主。`cargo build --release` 在 `tauri-shell/target/release/` 生成 `tauri-shell.exe` 和随包资源，设置了 `CARGO_TARGET_DIR` 时在对应目标目录下查找。可执行文件旁保留 `script/`、`data/bdsp-starter/` 和 `config/`，也保留构建生成的运行时文件。`config/configs/` 内的预设 JSON 来自固定版本的 Project_Xs 子模块（不再携带上游 PNG 模板与 LICENSE，玩家可直接在界面截取自己的睁眼模板）。
+默认 Tauri 配置嵌入 `../frontend/dist` 的 React 静态产物。前端有修改时重新执行 npm 构建，再构建宿主。`cargo build --release` 在 `tauri-shell/target/release/` 生成 `tauri-shell.exe` 和随包资源，设置了 `CARGO_TARGET_DIR` 时在对应目标目录下查找。可执行文件旁保留 `script/`、`data/bdsp-starter/` 和 `config/`，也保留构建生成的运行时文件。`config/configs/` 内的预设 JSON 来自固定版本的 Project_Xs 子模块（不携带上游 PNG 模板与 LICENSE，玩家可直接在界面截取自己的睁眼模板）。
 
 ## Windows x64 发布打包
 
@@ -66,9 +66,9 @@ cargo run --manifest-path tauri-shell/Cargo.toml -- --synthetic --data-dir '.\�
 
 同一选项由命令行覆盖环境变量。启动参数中的相对路径以启动时的工作目录为基准，回放清单中的相对帧路径以清单所在目录为基准。回放清单可使用 `{"fps":30,"looping":true,"frames":[{"path":"frames/0001.png","atMs":0}]}`，时间戳单位为毫秒，显式时间戳严格递增。
 
-在设备列表连接「测试彩条 · 实时眨眼模拟 (Synthetic)」和 `VIRTUAL-EASYCON`。观察预览帧更新并试用定格、继续预览和独立预览。默认主角时序可在 `(904, 488, 16, 16)` 选择睁眼模板，用相同大小的 ROI、阈值 `0.85` 和 `npc=0` 测 Seed。虚拟串口的报告可在 `easycon` 调试日志中查看。
+在设备列表连接「测试彩条 · 实时眨眼模拟 (Synthetic)」和 `VIRTUAL-EASYCON`。观察预览帧更新，并试用独立预览。在「测种与校正」页点「框选眼睛」，确认弹窗自动定格一帧，再试「重拍一帧」。默认主角时序可在 `(904, 488, 16, 16)` 选择睁眼模板，用相同大小的 ROI、阈值 `0.85` 和 `npc=0` 测 Seed。虚拟串口的报告可在 `easycon` 调试日志中查看。
 
-在「工具 / 搜图标签」中新建标签，在定格画面框选目标并测试，再保存、改名和删除。标签改动保存在数据目录的 `script-overrides/ImgLabel/`，下次运行脚本时生效。107 方法的识别效果需使用安装包中的 OCR 模型和实际采集画面验收。
+在「工具 / 搜图标签」中点「新建」，在实时画面上框选目标，点「测试当前画面」，再保存、改名和删除。标签改动保存在数据目录的 `script-overrides/ImgLabel/`，下次运行脚本时生效。107 方法的识别效果需使用安装包中的 OCR 模型和实际采集画面验收。
 
 正式宿主按实际数据目录打开 `.bdsp-host.lock` 并一直持有 Windows 独占句柄。重复启动会在创建网关前提示所用目录，关闭提示后退出本次启动。空标记文件可复用，不作为上次运行仍存活的依据。不同目录分别持有句柄。
 

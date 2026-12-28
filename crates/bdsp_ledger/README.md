@@ -1,6 +1,6 @@
-# BDSP 运行账本
+# 运行账本
 
-`RunLedger` 由工作流启动一次轮次，随后按 `RoundKey` 提交阶段、进度、观测、时间轴、反查结果及不可变表。`finish_round` 归档中间轮，`finish_run` 原子归档最终轮和报告并发布 `LedgerTerminalEvent`。结束后的写入被拒绝。调用方可先 `subscribe_terminal()`，再读取 `snapshot()` 补齐状态，并按 `seq` 去重。通知桥接可以调用 `frame.png()` 共享现场 PNG 字节。
+`RunLedger` 由珍钻工作流启动一次轮次，随后按 `RoundKey` 提交阶段、进度、观测、时间轴、反查结果及不可变表。`finish_round` 归档中间轮，`finish_run` 原子归档最终轮和报告并发布 `LedgerTerminalEvent`。结束后的写入被拒绝。调用方可先 `subscribe_terminal()`，再读取 `snapshot()` 补齐状态，并按 `seq` 去重。通知桥接可以调用 `frame.png()` 共享现场 PNG 字节。
 
 `record_round` 一次写入一条已结束的轮次，供不登记活跃轮的火红叶绿流程使用。它不占活跃轮，不发布 `LedgerTerminalEvent`，不改变最近启动的运行编号，轮号规则与 `start_round` 相同。失败时返回错误且账本不变，写锁中毒时也不会 panic。
 

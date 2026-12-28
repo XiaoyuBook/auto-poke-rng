@@ -30,7 +30,7 @@
 
 - [运行登记](src/runs.rs)统一管理珍钻任务与火红叶绿运行的停止、停机回执和终态。每次运行只发布一次与游戏无关的终态，通知线程只订阅它；珍钻账本的终态由桥接线程换成同一种事件。火红叶绿的停机回执含 `controller` 项，等运行线程交回实际归中结果才完成，期间运行槽保持 `Stopping`，5 秒内未归中记为超时。
 - `run.preparing` 按当前 `runId` 只发布一次，重复准备保留已发布的轮次、进度和时间轴。`run.stopping` 只接收当前任务在释放前的首次请求，重连时保留其 `by` 来源。旧任务的停止、重复停止以及释放或结束后到达的停止均不更新快照、推进运行水位或广播。
-- 定点配置的 `profile` 保存玩家游戏版本、表 ID 和里 ID。旧配置默认双版本通用 `BDSP`、TID `12345`、SID `54321`。预检依版本校验独占物种，候选和反查使用启动时冻结的档案。玩家 ID 影响显示 PID。
+- 定点配置的 `profile` 保存玩家游戏版本、表 ID 和里 ID。缺少档案时默认 `BD`、TID `12345`、SID `54321`，旧配置里的 `BDSP` 读取时按 `BD` 处理。预检依版本校验独占物种，候选和反查使用启动时冻结的档案。玩家 ID 影响显示 PID。
 - 普通定点冻结 `seed`、`advance`、`shiny`、`transition`、`reverse`、`escape` 六个脚本槽。历史 `sync_switch`、`sync_shiny` 路径仍可随配置读取。`autoRecordOnShiny` 默认为 `true`，定点和御三家均使用内建长按 `Capture 5000`。旧 `scripts.record` 安全忽略。
 - `capture.state.lastSuccessfulSeed` 和 `capture.lastSuccessfulSeed` 事件都携带 `seed0`、`seed1`、`source`。自动入口的 `source` 为 `hunt`、`starter` 或 `tid`。同 Seed 连续测种成功也逐次广播，快照保留最近一次。
 - 自动 TID 的 `naming.result.status` 为 `done`、`skippedLate` 或 `failed`。旧 `ocrEnabled` 和 `displayTid` 区域安全忽略。取名结束后由玩家核对。
@@ -40,11 +40,11 @@
 
 ## 火红叶绿
 
-- 火红叶绿运行时只执行纯代码原生流程，不再编译或执行任何 2.0 `.ecs` 脚本，也已移除 `frlg.package`、`frlg.importImages`、预校准与阶段监督（见[禁脚本决策](../../docs/decisions/2026-12-26-frlg-no-runtime-scripts.md)）。
+- 火红叶绿运行时只执行纯代码原生流程，不编译或执行任何 2.0 `.ecs` 脚本，没有外部脚本包、图片导入、预校准与阶段监督（见[禁脚本决策](../../docs/decisions/2026-12-26-frlg-no-runtime-scripts.md)）。
 - [首轮初始化](../frlg_automation/src/initialization.rs)在新任务开始时统一从 HOME 重开。游戏画幅稳定 100 ms 后只授权 HOME，起步时已在目标桌面则按游玩状态关闭或直接启动。待机桌面同时确认标题、在线图标与底部操作提示后只按一次 LCLICK，等亮屏再判。已识别的关闭弹窗或选人页先取消。HOME 发出后忽略残留游戏帧，确认目标游玩标志再按 X，确认关闭焦点再按 A。无信号、识别超时或设备换代均停止。
 - 「原生校准」运行[路线表](../frlg_automation/README.md#流程与路线表)里英文火红、叶绿在 Switch 与 Switch 2 上的目标。[未经实机验证的](../frlg_automation/README.md#未经实机验证的路线)照常放行，`frlg.eligibility` 和 `frlg.run` 的回执带 `unverified: true`，启动后写一条日志。[还缺图片的](../frlg_automation/README.md#还缺图片的行)和[狩猎地带要上水的草丛](../frlg_automation/README.md#狩猎地带)以 `PROJECT_FAILED` 拒绝并写明原因。设置检查、测量、正式试捕、读数和累计校正由 [`frlg_automation::flow`](../frlg_automation/README.md#流程与路线表) 执行，[`native`](src/frlg/native.rs) 在工作线程中给它接上手柄、画面和时钟，并保存产物、日志与诊断。初始化、测量和正式轮共用同一个运行令牌、控制器租约、采集代和故障归中。发键前检查路线、目标、启动表、肩键预算和全部必需图像。第 0 轮实测后再核对设备预算，超限在下一次 HOME 前停止。
 - 原生流程的资格检查、启动与运行直接使用随程序内置的去重 PNG 识图库（[images.rs](src/frlg/images.rs) 的 `Images::embedded()`），运行期不读取磁盘或外部脚本包，无需手工导入图片；按需解码并经与 `check_label_bytes` 一致的 1920×1080 区域、方法与方法 14 非空透明遮罩校验。
-- [读数](src/frlg/native/reader.rs) 要求战斗文字、唯一精灵图与全部名称字母来自同一帧。声音、时差与能力页也会判闪。捕获后确认信息页签、性格、性别和槽表等级（定点为固定等级），确认能力页签后整页读取六项，按种族值和无努力值范围复核，遇到第一项没读出来就停下并给出原因。个位数等级要求首位格有数字、第二格与空白标签相符，小于 10 的能力值只占个位。喂糖后的等级不再受槽表限制。稳定读数要求两张不同采集帧至少间隔 100 ms，排除步骤开始前采集的迟到帧。遇闪停在现场，草丛和战斗类定点可按录像选项长按 CAPTURE，领取类定点不再按键。
+- [读数](src/frlg/native/reader.rs) 要求战斗文字、唯一精灵图与全部名称字母来自同一帧。声音、时差与能力页也会判闪。捕获后确认信息页签、性格、性别和槽表等级（定点为固定等级），确认能力页签后整页读取六项，按种族值和无努力值范围复核，遇到第一项没读出来就停下并给出原因。个位数等级要求首位格有数字、第二格与空白标签相符，小于 10 的能力值只占个位。喂糖后的等级不再受槽表限制。稳定读数要求两张不同采集帧至少间隔 100 ms，排除步骤开始前采集的迟到帧。遇闪停在现场，领取类定点和御三家不再按键，其余目标可按录像选项长按 CAPTURE。
 - [声音判闪](src/frlg/sound.rs)：`options.soundDevice` 选定的录音设备在运行开始时打开，由 `audio_hub` 采集并自动重连，运行归中之后才关闭。录音驱动卡住不返回时不影响归中、终态和下一次运行，但这次的运行线程和采集线程会留到驱动返回，退出程序时要等满期限。打分在后台线程进行，每 100 ms 看一次新到的声音，听到闪光立即可知，其余结论等听完整段。监听结束时没有连着设备，或 1 秒后仍收不到最后一块声音，就按没听清处理。录音是否已经断过或丢过数据，由流程查看进展时当场核对，不等打分；是否一直静音只在原定的出场时刻核对一次。流程怎样使用结论见[流程说明](../frlg_automation/README.md#声音判闪)。`frlg.soundDevices` 列出录音设备，不支持录音或枚举失败返回 `AUDIO_UNAVAILABLE`。
 - [音量读数](src/frlg/level.rs)：`frlg.soundLevel` 供选声音来源时看音量，自己另开一路采集，不碰运行中的判闪。界面 3 秒没有再读就关闭设备。打开和关闭都在单独的线程里，驱动卡住时不占用请求，也不拖住退出。
 - [目标清单](src/frlg/targets.rs)：`frlg.targets` 给出每个目标的准备事项、未经实机验证的标记和不能运行的原因，依次调用资格检查用的同几个判定，不另写条件。
@@ -55,9 +55,9 @@
 - 已判出闪光的运行由 [`finish_frlg`](src/frlg/run.rs) 固定按正常结束发布终态，`detail` 以“原生校准在……检测到闪光，保留现场”开头，本轮按键记录的 `ended` 与它相同。归中失败或线程异常接在后面，另发警告并照常归档诊断，停机回执照实写归中的结果。
 - [按键记录与复现脚本](src/frlg/export_script.rs)：每轮的按键存为 `keys-<轮次>.json`，与该轮结果同目录，随运行历史清理。第 0 轮是初始化和测量。正常结束、遇闪、失败和手动停止都保存，在手柄归中之后写盘，写盘失败只告警。没有发出按键的一轮不保存，两轮之间停下时结束原因记到刚跑完的一轮。启动时写入的 `keys.json` 标明本次运行会保存按键，据此区分旧版本和保存失败。`keys` 逐条记录提交时刻 `ms`、写入完成时刻 `writtenMs`，以及 `key` 与 `pressed` 或 `stick` 与 `x`、`y`，归中展开成仍按着的各键松开。`frlg.exportScript` 按写入完成时刻把一轮转成脚本存进脚本库，`frlg.runs` 列出运行历史的轮次和不能导出的原因。脚本只供脚本页打开，火叶流程不读取。诊断归档的 `replay` 是最后一轮的同一份脚本，事件里的 `input` 与 `keys` 同一写法，归中写作 `归中`（归档 `version` 为 2，版本 1 是按键的调试文本且没有 `replay`）。
 - [画面校时](src/frlg/startup.rs) 与原生初始化共用适用范围和视频代。第 0 轮可在稳定标题缩短等待，同步扣除测量基准。正式轮按目标 Seed 定时。模式 4–9 在版权文字稳定 100 ms 后的暗转按肩键，确认文字时给淡出一次 2700 ms 观察期，未见信号用原计划。
-- `frlg.options` 返回版本、性格、闪光筛选（`shinyFilters`：不限、星形、方形、星形或方形）、各物种特性与中文名、定点目标、野生地点与中文名称（不再返回 `captureSpecies` 与 `entries`）。
+- `frlg.options` 返回版本、搜索方法、性格、性别、觉醒力量属性、闪光筛选（`shinyFilters`：不限、星形、方形、星形或方形）与闪光分类（`shininess`）、各物种特性与中文名、定点目标、野生地点与中文名称。
 - `frlg.settings` 和 `frlg.saveSettings` 读写配置目录下的 `frlg/settings.json`，上限 64 KB。当前接受 `request`、`options`（`debugLogOutput`、`mysteryGiftEnabled`、`recordShinyVideo`、`soundDevice`）与 `saves`；`saves` 提交时整体替换，校验条目数 1–20、编号与名称、`SUPPORTED_GAMES` 中的游戏键和当前存档；保存只改请求里出现的字段，`request`、`options` 按子字段并入原值后整体校验。界面提交的未知或已删除脚本字段一律拒绝（`INVALID_PAYLOAD`）；磁盘原件中的历史脚本字段（`packageDir`、`entry`、`supervision` 及已删除的 `options.*`）和未来版本扩展字段均照常读取且原样保留，用户目录中的历史文件（`precalibration.json`、`images.frlg`、`runs/`）不删除。还没有搜索条件时局部保存以界面缺省的最小帧 3000 为底。原件损坏、有重复字段或已知字段无效时，读取和保存都返回 `CONFIG_INVALID` 且原件不变。写入串行进行，写独立临时文件后原子替换。
-- `frlg.plan` 接收 `request`（字段同原版 `AutoSearchRequest`，驼峰命名），返回原版 `to_dict()` 结构，另附 `seedMode`、方案编号 `planId` 和 `runSupport`（`{ canRun, reason }`）。新的搜索开始时取消旧的，`frlg.cancelPlan` 取消正在进行的搜索。自动搜索在取前 N 条路线前先检查最小帧数与 Seed 模式能否映射。其他错误码为 `INVALID_REQUEST`、`NO_MATCHING_TARGET`、`NO_REACHABLE_PLAN`、`WORK_LIMIT` 或 `CANCELLED`。
+- `frlg.plan` 接收 `request`（字段同原版 `AutoSearchRequest`，驼峰命名），返回原版 `to_dict()` 结构，另附 `seedMode`、方案编号 `planId` 和 `runSupport`（`{ canRun, reason }`）。新的搜索开始时取消旧的，`frlg.cancelPlan` 取消正在进行的搜索。自动搜索在取前 N 条路线前先检查最小帧数与 Seed 模式能否映射。错误码为 `INVALID_PAYLOAD`、`INVALID_REQUEST`、`SEED_MODE_UNSUPPORTED`、`NO_MATCHING_TARGET`、`NO_REACHABLE_PLAN`、`WORK_LIMIT` 或 `CANCELLED`。
 - `frlg.eligibility` 与 `frlg.run` 接收 `{ request, planId?, options?, verifyCalibration?, continuousCalibration? }`，共用原生方案准备与内置识图库校验（R.3）。明确指定已删除脚本入口（`entry: "formal" | "timeline"`、`nativeCalibration: false`、`supervision: true` 或非空 `packageDir`）时直接返回 `ROUTE_UNSUPPORTED` 中文错误，不得静默改跑原生流程；提交已删除的仅脚本选项返回 `INVALID_PAYLOAD`。传回 `planId` 时沿用该方案（请求不同 `PLAN_STALE`，编号失效 `PLAN_EXPIRED`）；不带 `planId` 时只接受 `directMode`。
 - 准备与运行阶段：受理即流程开始，由[运行入口](src/frlg/run.rs)取得自动运行槽的 `RunPermit`。伊机控未连接时直接拒绝；已连接时登记本次运行、记下视频代和控制器连接代，随即交出手动输入并按当前连接代预留控制器。核对方案、载入图库和订阅画面都在 `Preparing` 内完成，最后一次复核通过才推进到 `Running` 并交给工作线程；任何失败都撤销预留并空出运行槽。`scripts.stop`、`task.stop`、断开或重连伊机控、关窗排空都经运行令牌取消。运行不能暂停（`canPause` 为假，`scripts.pause` 返回 `NOT_PAUSABLE`）。每次发键、识图前后复核取消、控制器与视频（请求时那一代仍有 1920×1080 画面），视频断开、换源或改分辨率时停止归中并写一条 `frlg` 警告。
 
