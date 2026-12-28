@@ -173,7 +173,7 @@ cargo test --manifest-path crates/Cargo.toml --locked --all-features -p video_hu
 
 ## V5b 游标唤醒候选设计
 
-保留为下一轮候选。本轮只改变了原生采集到发布的等待方式。[FrameCursor::next_with_deadline](../../crates/bdsp_actions/src/timing.rs) 每次请求等待的预算上限为 10 ms，受线程调度影响，实际检查间隔可以更长。以下为 250×128 常规区两轮独立实测，每轮每个输入 60 帧，数值按 NV12 / MJPG / BGRA 排列。30 FPS 两轮共 360 帧全部取到，24 次单帧闭眼全部识别，零误判。
+保留为下一轮候选。本轮只改变了原生采集到发布的等待方式。[FrameCursor::next_with_deadline](../../crates/run_kit/src/timing.rs) 每次请求等待的预算上限为 10 ms，受线程调度影响，实际检查间隔可以更长。以下为 250×128 常规区两轮独立实测，每轮每个输入 60 帧，数值按 NV12 / MJPG / BGRA 排列。30 FPS 两轮共 360 帧全部取到，24 次单帧闭眼全部识别，零误判。
 
 | 帧率 / 轮次 | 构帧后到发布 p95 ms | 发布到游标 p95 ms | 端到端 p95 ms | 跳帧 |
 | --- | ---: | ---: | ---: | ---: |

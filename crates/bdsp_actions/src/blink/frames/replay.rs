@@ -1,7 +1,7 @@
 //! 同一采集序列驱动单槽参照和生产观察入口。虚拟时间只计节拍、轮询和注入的停顿。
 
 use super::*;
-use crate::timing::ActionClock;
+use run_kit::timing::ActionClock;
 use std::{
     num::NonZeroUsize,
     sync::atomic::{AtomicU64, Ordering},
