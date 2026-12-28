@@ -13,6 +13,7 @@ mod grass;
 mod roaming;
 mod rods;
 mod safari;
+mod starter;
 mod stationary;
 mod surf;
 mod togepi;
@@ -89,6 +90,8 @@ pub enum Kind {
     Gift { after: &'static [(Key, u64)] },
     /// 游走：触发后飞到草丛边走边找，遇到后判闪抓捕，对方逃跑就继续找。
     Roaming,
+    /// 御三家：同样是领取，但没有糖可喂，一轮分不清时用最近几轮的候选一起定位。
+    Starter,
     /// 领蛋：先抓一只野生核对 Seed，对上才骑车孵化，读孵出来的个体。
     Egg,
 }
@@ -104,7 +107,7 @@ impl Kind {
             | Self::Stationary(_)
             | Self::Safari { .. }
             | Self::Roaming => true,
-            Self::Gift { .. } | Self::Egg => false,
+            Self::Gift { .. } | Self::Starter | Self::Egg => false,
         }
     }
 
@@ -119,7 +122,7 @@ impl Kind {
             Self::Roaming => Some(&roaming::MET),
             // 核对 Seed 用的那只野生。
             Self::Egg => Some(&stationary::SWEET_SCENT),
-            Self::Gift { .. } => None,
+            Self::Gift { .. } | Self::Starter => None,
         }
     }
 
@@ -129,6 +132,7 @@ impl Kind {
             Self::Battle
             | Self::Stationary(_)
             | Self::Gift { .. }
+            | Self::Starter
             | Self::Safari { rod: false }
             | Self::Roaming
             | Self::Egg => 0,
@@ -159,7 +163,7 @@ impl Kind {
             Self::Safari { rod: true } if tv => 3,
             Self::Safari { rod: true } => 0,
             // 触发前没有进过菜单的任何一项，读档后停在首行。
-            Self::Fishing | Self::Stationary(_) | Self::Gift { .. } => 0,
+            Self::Fishing | Self::Stationary(_) | Self::Gift { .. } | Self::Starter => 0,
             // 最后一次用菜单是进背包补喷雾。
             Self::Roaming => 2,
             // 看电视时自行车从背包拿出，光标留在 BAG。
@@ -168,11 +172,29 @@ impl Kind {
             Self::Egg => 1,
         }
     }
+
+    /// 主菜单里 POKéMON 在第几行，从 0 起。
+    pub(super) fn party_row(self) -> u8 {
+        match self {
+            // 领图鉴在御三家之后，此时主菜单没有 POKéDEX，POKéMON 是首行。
+            Self::Starter => 0,
+            // 首行多出 RETIRE，其余各行顺延。
+            Self::Safari { .. } => 2,
+            Self::Battle
+            | Self::Fishing
+            | Self::Stationary(_)
+            | Self::Gift { .. }
+            | Self::Roaming
+            | Self::Egg => 1,
+        }
+    }
 }
 
 /// 目标帧较远时怎样看电视推帧。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tv {
+    /// 不看电视，目标帧再远也直接等。
+    Never,
     /// 登记到 Y。`offset` 是使用电视时再加到可用帧数上的补偿。
     Registered { offset: i32 },
     /// 快捷键留给钓竿，从背包的重要道具页首行打开。`offset` 同上。
@@ -188,6 +210,7 @@ impl Tv {
         match self {
             Self::Baseline { .. } => 0,
             Self::Registered { offset } | Self::Bag { offset } => offset,
+            Self::Never => 0,
         }
     }
 }
@@ -195,6 +218,8 @@ impl Tv {
 /// 抓到或领到的个体在队伍哪一格。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PartySlot {
+    /// 第 1 格，领取前队伍是空的。
+    First,
     Last,
     /// 第 5 格，第 6 格另有一只。
     Fifth,
@@ -204,6 +229,7 @@ impl PartySlot {
     /// 队伍页光标从首位移到该格的按键。
     pub(super) fn keys(self) -> &'static [Key] {
         match self {
+            Self::First => &[],
             // 从首位向上先到 CANCEL，再到最后一只，与队伍里有几只无关。
             Self::Last => &[Key::Up, Key::Up],
             // 再向上一只，要求队伍正好六只。
@@ -276,6 +302,7 @@ const GROUPS: &[&[Route]] = &[
     rods::ROUTES,
     roaming::ROUTES,
     safari::ROUTES,
+    starter::ROUTES,
     grass::LEAF_GREEN_ROUTES,
     stationary::LEAF_GREEN_ROUTES,
     gift::LEAF_GREEN_ROUTES,
@@ -283,6 +310,7 @@ const GROUPS: &[&[Route]] = &[
     rods::LEAF_GREEN_ROUTES,
     roaming::LEAF_GREEN_ROUTES,
     safari::LEAF_GREEN_ROUTES,
+    starter::LEAF_GREEN_ROUTES,
 ];
 
 static SWITCH_2: [Route; count(GROUPS)] = join(GROUPS);
@@ -329,6 +357,12 @@ const UNCONFIRMED_RIDE: &str = "待实机确认领蛋站位与骑车路线";
 /// 与平常不同，现有样本认不出，见 `initialization/vision/tests.rs`。
 const NO_SAFARI_MENU: &str = "缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线";
 
+/// 御三家不能运行的原因，与前端对照表同步。
+///
+/// R.5 / #42：领到图鉴之前主菜单没有 POKéDEX 一行，其余各行都往上移，领取前连 POKéMON 也没有。
+/// 首轮检查按七行菜单认 BAG 和 OPTION 的位置，认不出这两种菜单。录到之前不能运行。
+const NO_POKEDEX_MENU: &str = "缺少没有图鉴时的主菜单图片";
+
 // R.5 / #45：首轮检查靠 HOME 上的游戏名和标题画面的标志认游戏，内置的两块样本都取自英文火红
 // （`initialization/vision.rs` 的 `home` 和 `title`）。叶绿的样本录到之前，叶绿的行一律写明原因，
 // 不能用火红的样本代替：那样会在选了叶绿时把火红跑起来。以下原因都与前端对照表同步。
@@ -345,6 +379,9 @@ const NO_TITLE_RIDE: &str = "缺少叶绿的 HOME 标题和标题画面图片，
 /// 狩猎地带，火红还差的也没有补上。
 const NO_TITLE_SAFARI: &str =
     "缺少叶绿的 HOME 标题和标题画面图片，缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线";
+
+/// 御三家，没有图鉴时的主菜单同样没有录到。
+const NO_TITLE_POKEDEX: &str = "缺少叶绿的 HOME 标题和标题画面图片，缺少没有图鉴时的主菜单图片";
 
 /// 火红的一行换成叶绿。目标、按键和补偿照旧，有差异的由调用方另写。`reason` 是还不能运行的原因。
 const fn on_leaf_green(route: Route, reason: &'static str) -> Route {
@@ -398,6 +435,8 @@ const SWITCH_1_REASONS: &[(&str, &str)] = &[
         "缺少叶绿的 HOME 标题和标题画面图片，缺少喷雾用完提示的识图图片，走路路线待实机确认"
     ),
     switch_1_reason!("缺少叶绿的 HOME 标题和标题画面图片，待实机确认领蛋站位与骑车路线"),
+    switch_1_reason!("缺少没有图鉴时的主菜单图片"),
+    switch_1_reason!("缺少叶绿的 HOME 标题和标题画面图片，缺少没有图鉴时的主菜单图片"),
     // 凤王的缺图先于路线检查，原因须相同。
     (stationary::NO_HO_OH, stationary::NO_HO_OH),
 ];
@@ -491,7 +530,7 @@ impl Route {
                 all
             }
             Kind::Egg => WILD.species(self.game),
-            Kind::Gift { .. } => Vec::new(),
+            Kind::Gift { .. } | Kind::Starter => Vec::new(),
         }
     }
 
@@ -502,7 +541,8 @@ impl Route {
             Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Roaming => true,
             // 触发之后与普通草丛、钓鱼一样进入战斗，同样从按下触发键听起。
             Kind::Safari { .. } => true,
-            Kind::Gift { .. } | Kind::Egg => false,
+            // #42：御三家也是领取，没有战斗，只靠能力页判闪。
+            Kind::Gift { .. } | Kind::Starter | Kind::Egg => false,
         }
     }
 
@@ -512,7 +552,11 @@ impl Route {
         match self.kind {
             Kind::Roaming => roaming::LABELS,
             Kind::Egg => togepi::LABELS,
-            Kind::Battle | Kind::Fishing | Kind::Stationary(_) | Kind::Gift { .. } => &[],
+            Kind::Battle
+            | Kind::Fishing
+            | Kind::Stationary(_)
+            | Kind::Gift { .. }
+            | Kind::Starter => &[],
             Kind::Safari { .. } => safari::LABELS,
         }
     }

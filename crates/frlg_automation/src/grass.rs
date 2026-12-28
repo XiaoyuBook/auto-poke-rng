@@ -2,7 +2,8 @@
 //! 这里不解释 ECS，也不读取文件。时间以毫秒计，使用游戏与 2.0 相同的整数截断。
 use crate::{
     console::{self, Console},
-    flow::{Key, Route, Target, Tv},
+    flow::{Key, Kind, Route, Target, Tv},
+    locate::Point,
     project::{PlanSummary, RunOptions},
     scan::{self, Candidate, Encounter, Observation, Seed},
 };
@@ -27,6 +28,10 @@ const BAG_TV_CYCLES: i64 = 60;
 
 /// AUT.1：按基线折算时给目标等待至少留 60 帧（500 ms），开菜单识图多花的时间从里面扣回。
 const BASELINE_SPARE: i64 = 60;
+
+/// #10 附录 A.3：御三家调奇偶时开关一次菜单的固定时长，按 F2 的 120 Hz 折合成帧（X、B 各 50 + 500 ms）。
+/// 实际花掉的毫秒由流程从目标等待里扣掉，等待比它还短就做不到。
+const MENU_FRAMES: i64 = 1100 * 3 / 25;
 
 // FRLG-01：只限制第一次靠近的幅度。后续按累计行数反查真实等待。
 fn first_step(row: i32) -> i32 {
@@ -178,6 +183,8 @@ impl Plan {
     pub fn tv(&self) -> bool {
         match self.route.tv {
             Tv::Registered { .. } | Tv::Bag { .. } | Tv::Baseline { .. } => self.advances > 14400,
+            // #10 附录 A.0：御三家还没有电视。
+            Tv::Never => false,
         }
     }
 
@@ -215,7 +222,7 @@ impl Plan {
     }
 
     /// 根据第 0 轮实际用时和实测消耗帧偏差，生成当前方案的菜单、电视和甜甜香气等待。
-    /// 菜单占用 131 帧，不足时从 TV 借一圈。等待无法执行时停止。
+    /// 菜单占用 131 帧，不足时从 TV 借一圈，御三家的菜单不在这里扣。等待无法执行时停止。
     pub fn waits(&self, elapsed: Measurement, delta: i32) -> Result<Waits, String> {
         let correction = calibration::Frames::default().record(self.tv(), 0, delta);
         self.allocate(elapsed, correction)
@@ -253,7 +260,7 @@ impl Plan {
         if available < 0 {
             return Err("当前设备实测固定耗时超过目标帧预算".into());
         }
-        Self::split(available, tv, menu_cost)
+        self.split(available, tv, menu_cost)
     }
 
     // #10 附录 A.6：狩猎地带草丛用电视时，可用帧数 = 目标帧 − 校准修正 − 路线基线，
@@ -272,7 +279,7 @@ impl Plan {
             .checked_sub(correction)
             .filter(|&frames| frames >= 0)
             .ok_or_else(short)?;
-        let mut waits = Self::split(available, true, MENU_COST)?;
+        let mut waits = self.split(available, true, MENU_COST)?;
         if i64::from(waits.f2) < BASELINE_SPARE {
             // 一圈和 314 帧推帧相等，换成目标等待后落点不变。
             waits.tv -= 1;
@@ -286,14 +293,19 @@ impl Plan {
     }
 
     // 把可用帧数分给电视和目标等待，奇数时开关一次菜单。
-    fn split(available: i64, tv: bool, menu_cost: i64) -> Result<Waits, String> {
+    fn split(&self, available: i64, tv: bool, menu_cost: i64) -> Result<Waits, String> {
         let (mut cycles, mut f2) = if tv {
             (available / 314, available % 314)
         } else {
             (0, available)
         };
         let menu = f2 % 2 != 0;
-        if menu {
+        if menu && self.route.kind == Kind::Starter {
+            // #42 / 附录 A.3：不扣固定帧数，由流程按实耗毫秒扣。这里只拦住连固定时长都不够的。
+            if f2 < MENU_FRAMES {
+                return Err("当前设备实测固定耗时超过目标帧预算".into());
+            }
+        } else if menu {
             f2 = f2
                 .checked_sub(menu_cost)
                 .ok_or_else(|| "当前设备实测固定耗时超过目标帧预算".to_owned())?;
@@ -459,12 +471,60 @@ impl Plan {
         Ok(hits)
     }
 
+    /// #42 / 附录 C.5 第 5 条：以预测落点为中心反查，`shift` 是它离目标的行数和帧数。
+    /// 其余同 [`search_with_windows`](Self::search_with_windows)。中心超出启动表或帧数为负时取边界。
+    pub fn search_from(
+        &self,
+        read: Capture,
+        shift: (i32, i64),
+        check: impl FnMut() -> Result<(), String>,
+        observe: impl FnMut([usize; 2], [u32; 2]),
+    ) -> Result<Vec<Candidate>, String> {
+        self.sweep(read, self.iv_range(read)?, shift, check, observe)
+    }
+
+    /// 附录 C.5 第 1 条：把候选换算成各轮可比的落点，`applied` 是当轮生效的累计修正（行、帧）。
+    ///
+    /// Seed 时刻按「实际行数加累计修正」查启动表，不能用固定毫秒数乘行数。
+    /// 加上修正后超出启动表的没有时刻可查，返回 `None`。
+    pub fn landing(&self, hit: &Candidate, applied: (i32, i64)) -> Option<Point> {
+        let (_, row, frames) = self.offsets(hit)?;
+        let row = row + applied.0;
+        let index = self.target.checked_add_signed(row as isize)?;
+        Some(Point {
+            ms: self.rows.get(index)?.ms,
+            frames: i64::from(frames) + applied.1,
+            row,
+        })
+    }
+
+    // 逐层扩窗的次序：离中心多少行、多少帧。
+    fn windows(&self) -> &'static [(usize, u32)] {
+        match self.route.kind {
+            // #42 / 附录 C.5 第 5 条：御三家只放宽到 ±500 帧。候选本来就多，再扩只会混进更多假的。
+            Kind::Starter => &[(20, 100), (25, 100), (25, 500)],
+            _ if self.tv() => &[(20, 1000), (25, 1000), (25, 5000), (30, 10000), (30, 30000)],
+            _ => &[(20, 100), (25, 100), (25, 5000), (30, 10000), (30, 30000)],
+        }
+    }
+
     /// 按给定的个体值闭区间反查，物种、性格、性别和等级仍以捕获时的读数为准。
     /// 喂糖后的能力只收紧个体值，不改变遭遇匹配。
     pub fn search_in_range(
         &self,
         read: Capture,
+        ivs: (Ivs, Ivs),
+        check: impl FnMut() -> Result<(), String>,
+        observe: impl FnMut([usize; 2], [u32; 2]),
+    ) -> Result<Vec<Candidate>, String> {
+        self.sweep(read, ivs, (0, 0), check, observe)
+    }
+
+    fn sweep(
+        &self,
+        read: Capture,
         (min, max): (Ivs, Ivs),
+        shift: (i32, i64),
         mut check: impl FnMut() -> Result<(), String>,
         mut observe: impl FnMut([usize; 2], [u32; 2]),
     ) -> Result<Vec<Candidate>, String> {
@@ -497,19 +557,16 @@ impl Plan {
             max,
             encounter,
         };
-        let radius = if self.tv() { 1000 } else { 100 };
-        let center = self.advances as u32;
+        let middle = self
+            .target
+            .saturating_add_signed(shift.0 as isize)
+            .min(self.rows.len() - 1);
+        let center = u32::try_from((i64::from(self.advances) + shift.1).max(0))
+            .map_err(|_| "预测落点越界")?;
         let mut hits = Vec::new();
-        for (width, half) in [
-            (20, radius),
-            (25, radius),
-            (25, 5000),
-            (30, 10000),
-            (30, 30000),
-        ] {
-            let rows =
-                self.target.saturating_sub(width)..=(self.target + width).min(self.rows.len() - 1);
-            let frames = center.saturating_sub(half)..=center + half;
+        for &(width, half) in self.windows() {
+            let rows = middle.saturating_sub(width)..=(middle + width).min(self.rows.len() - 1);
+            let frames = center.saturating_sub(half)..=center.saturating_add(half);
             observe(
                 [*rows.start(), *rows.end()],
                 [*frames.start(), *frames.end()],

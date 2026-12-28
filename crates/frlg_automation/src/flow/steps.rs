@@ -289,9 +289,9 @@ impl Flow<'_> {
         Ok(row)
     }
 
-    /// 主菜单里 POKéMON 在哪一行，从 0 起。狩猎地带首行多出 RETIRE，其余各行顺延。
+    /// 主菜单里 POKéMON 在哪一行，从 0 起，见 [`Kind::party_row`]。
     pub(super) fn party_row(&self) -> u8 {
-        1 + u8::from(self.job.plan.route().kind.in_safari())
+        self.job.plan.route().kind.party_row()
     }
 
     /// 主菜单里 BAG 在哪一行，从 0 起。
@@ -405,6 +405,7 @@ impl Flow<'_> {
                     &[1000; 6]
                 }
             }
+            Tv::Never => return Err("该目标不看电视".into()),
         };
         let fixed = self.port.now() + ms(1000);
         let planned = fixed + ms(ticks as u64 * 100 / 6);
@@ -509,9 +510,16 @@ impl Flow<'_> {
             f2: 0,
             menu: false,
         });
+        self.menu_spent = Duration::ZERO;
         if wait.menu {
+            let opened = self.port.now();
             self.open_menu(0)?;
             self.tap(Key::B, 500)?;
+            // #42 / 附录 A.3：御三家不从推帧数里扣固定的菜单帧数，改从目标等待里扣掉实际花掉的毫秒，
+            // 触发时刻因此与不开菜单时相同，菜单出得慢也不变。
+            if route.kind == Kind::Starter {
+                self.menu_spent = self.port.now().saturating_sub(opened);
+            }
         }
         if route.kind.in_safari() {
             self.enter_safari()?;
@@ -550,7 +558,11 @@ impl Flow<'_> {
     ) -> Result<Option<&'static str>, String> {
         let route = self.job.plan.route();
         let f2 = timing.waits.f2;
-        let mut target = self.port.now() + ms(route.kind.lead_ms() + f2 as u64 * 100 / 12);
+        // R.5 / #42：菜单花掉的比目标等待还多时，触发时刻已经过去，按下去必然偏掉。停在触发键之前。
+        let wait = ms(f2 as u64 * 100 / 12)
+            .checked_sub(self.menu_spent)
+            .ok_or("开关菜单的用时超过了目标等待，没有按触发键")?;
+        let mut target = self.port.now() + ms(route.kind.lead_ms()) + wait;
         let f2_ms = measured.f2_ms;
         self.say(match route.kind {
             Kind::Battle | Kind::Safari { rod: false } => {
@@ -560,7 +572,7 @@ impl Flow<'_> {
                 format!("收竿推帧 {f2}，固定段实耗 {f2_ms} ms")
             }
             Kind::Stationary(_) | Kind::Roaming => format!("定点推帧 {f2}，固定段实耗 {f2_ms} ms"),
-            Kind::Gift { .. } | Kind::Egg => {
+            Kind::Gift { .. } | Kind::Starter | Kind::Egg => {
                 format!("领取前推帧 {f2}，固定段实耗 {f2_ms} ms")
             }
         });
@@ -613,7 +625,7 @@ impl Flow<'_> {
             | Kind::Safari { .. }
             | Kind::Roaming
             | Kind::Egg => {}
-            Kind::Gift { .. } => self.keep_gift(),
+            Kind::Gift { .. } | Kind::Starter => self.keep_gift(),
         }
         Ok(())
     }
@@ -750,7 +762,7 @@ impl Flow<'_> {
             Kind::Fishing | Kind::Safari { rod: true } => {
                 format!("收竿到野生名称出现 {elapsed} ms{delta}")
             }
-            Kind::Stationary(_) | Kind::Roaming | Kind::Gift { .. } => {
+            Kind::Stationary(_) | Kind::Roaming | Kind::Gift { .. } | Kind::Starter => {
                 format!("定点到野生名称出现 {elapsed} ms{delta}")
             }
         });
@@ -977,7 +989,7 @@ impl Flow<'_> {
             | Kind::Safari { .. }
             | Kind::Roaming => "已回到地图，正在读取捕获个体",
             Kind::Egg => "已回到地图，正在读取孵出的个体",
-            Kind::Gift { .. } => "对话结束，正在读取领到的个体",
+            Kind::Gift { .. } | Kind::Starter => "对话结束，正在读取领到的个体",
         });
         self.select_menu(kind.usual_row(tv), self.party_row())?;
         self.read_page(&[id], None)
@@ -1022,7 +1034,7 @@ impl Flow<'_> {
                 | Kind::Egg => {
                     "性格、等级或性别未能一致识别"
                 }
-                Kind::Gift { .. } => {
+                Kind::Gift { .. } | Kind::Starter => {
                     "性格、等级或性别未能一致识别，请确认已领到宝可梦且领取前队伍有空位"
                 }
             })?;
