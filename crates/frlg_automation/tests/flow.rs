@@ -12,12 +12,16 @@ mod gift;
 mod grass;
 #[path = "flow/leaf_green.rs"]
 mod leaf_green;
+#[path = "flow/roaming.rs"]
+mod roaming;
 #[path = "flow/rods.rs"]
 mod rods;
 #[path = "flow/stationary.rs"]
 mod stationary;
 #[path = "flow/surf.rs"]
 mod surf;
+#[path = "flow/togepi.rs"]
+mod togepi;
 
 use device::{STOPPED, Virtual, run, run_job, summary};
 use frlg_automation::{

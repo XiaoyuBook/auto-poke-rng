@@ -43,6 +43,7 @@ fn needed(
 ) -> Result<(BTreeSet<String>, BTreeMap<u16, String>), String> {
     let mut names: BTreeSet<String> = LABELS
         .into_iter()
+        .chain(route.labels().iter().copied())
         .chain(["野生出现", "公图标", "母图标", "LV_个位_空"])
         .map(str::to_owned)
         .collect();
@@ -98,6 +99,8 @@ pub(super) fn validate_images(images: &Images) -> Result<(), String> {
         .iter()
         // 凤王缺精灵图和名称图片，启动前即被拒绝，见 each_target_needs_every_one_of_its_labels。
         .filter(|route| route.target.species(route.game) != [250])
+        // 游走三兽缺喷雾用完的提示，见 beasts_only_lack_the_repel_prompt。
+        .filter(|route| route.kind != frlg_automation::flow::Kind::Roaming)
         .try_for_each(|route| needed(&available, route).map(|_| ()))
 }
 
@@ -346,17 +349,18 @@ mod tests {
     // R.5：流程中途才发现缺模板就已经按过键了，每条路线启动前必须载入流程用到的全部标签。
     #[test]
     fn every_route_loads_all_labels_used_by_the_flow() {
-        use frlg_automation::flow::Target;
+        use frlg_automation::flow::{Kind, Target};
         let images = Images::embedded().unwrap();
         for route in frlg_automation::flow::ROUTES {
             // 凤王缺图，启动前即被拒绝，见 each_target_needs_every_one_of_its_labels。
-            if route.target.species(route.game) == [250] {
+            // 游走三兽缺喷雾用完的提示，见 beasts_only_lack_the_repel_prompt。
+            if route.target.species(route.game) == [250] || route.kind == Kind::Roaming {
                 assert!(Reader::load(&images, route).is_err());
                 continue;
             }
             let reader = Reader::load(&images, route).unwrap();
-            for label in LABELS {
-                assert!(reader.labels.contains_key(label), "{label}");
+            for label in LABELS.iter().chain(route.labels()) {
+                assert!(reader.labels.contains_key(*label), "{label}");
             }
             // 战斗里可能遇到该地点的任何一种，普通、闪光和名字的每一位都要载入。
             for (id, sprite) in &reader.sprites {
@@ -370,6 +374,10 @@ mod tests {
             }
             let place = route.target.place();
             let species = match route.target {
+                // 波克比不进战斗，要认的是核对 Seed 的水面野生。
+                _ if route.kind == Kind::Egg => {
+                    data::encounter_species("Five Island Water Labyrinth", "Surfing", route.game)
+                }
                 Target::Wild {
                     location, category, ..
                 } => data::encounter_species(location, category, route.game),
@@ -377,7 +385,7 @@ mod tests {
             };
             assert!(!species.is_empty(), "{place:?}");
             // 领取类没有战斗，不需要精灵图。
-            if matches!(route.kind, frlg_automation::flow::Kind::Gift { .. }) {
+            if matches!(route.kind, Kind::Gift { .. }) {
                 assert!(reader.sprites.is_empty(), "{place:?}");
                 continue;
             }
@@ -466,6 +474,34 @@ mod tests {
         assert!(needed(&available, find(250)).is_err());
         let error = frlg_automation::builtin_images::species_name_labels(250).unwrap_err();
         assert!(error.contains("Ho-Oh") && error.contains("'-'"), "{error}");
+    }
+
+    // R.5 / Issue #44：游走三兽只差喷雾用完的提示。补上之后就能载入，其余标签缺任何一张都不能启动。
+    // 图库补图后，去掉这里和 validate_images 的排除。
+    #[test]
+    fn beasts_only_lack_the_repel_prompt() {
+        use frlg_automation::flow::{Kind, ROUTES};
+        let images = Images::embedded().unwrap();
+        let mut available: BTreeSet<&str> = images.names().collect();
+        let beasts = || ROUTES.iter().filter(|route| route.kind == Kind::Roaming);
+        // 两个版本各三只。
+        assert_eq!(beasts().count(), 6);
+        for route in beasts() {
+            let error = needed(&available, route).unwrap_err();
+            assert_eq!(error, "缺少识图资源 喷雾用完");
+        }
+        available.insert("喷雾用完");
+        for route in beasts() {
+            let (names, sprites) = needed(&available, route).unwrap();
+            // 草丛里原有的宝可梦也要认得出来。
+            assert!(sprites.contains_key(&16) && sprites.len() > 1);
+            for label in ["2号道路", "换区", "森林", "喷雾用完"] {
+                assert!(names.contains(label), "{label}");
+                let mut fewer = available.clone();
+                fewer.remove(label);
+                assert!(needed(&fewer, route).is_err(), "缺 {label} 仍能启动");
+            }
+        }
     }
 
     // 定点没有遭遇表：刚捕获时只接受固定等级，读错一位就等下一帧。
