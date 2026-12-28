@@ -14,6 +14,8 @@ mod previous_data;
 mod runs;
 mod script;
 mod seed;
+#[cfg(test)]
+mod slot_order;
 mod synthetic;
 
 pub use events::{
