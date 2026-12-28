@@ -641,6 +641,25 @@ mod tests {
         assert_eq!(fs::read(&file).unwrap(), b"broken");
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn backup_failure_blocks_load_and_save_without_changing_preferences() {
+        let root = tempfile::tempdir().unwrap();
+        let store = PreferencesStore::load(root.path()).unwrap();
+        let before = store.save(&json!({"monitorWidth": 320})).unwrap();
+        let path = root.path().join(UI_FILE);
+        let damaged = b"broken";
+        fs::write(&path, damaged).unwrap();
+        // CFG.1：Windows 拒绝把同名目录作为普通文件独占创建，备份失败不能按默认值覆盖原件。
+        fs::create_dir(path.with_extension("corrupt-1.json")).unwrap();
+        assert!(PreferencesStore::load(root.path()).is_err());
+        assert_eq!(fs::read(&path).unwrap(), damaged);
+        let error = store.save(&json!({"monitorWidth": 480})).unwrap_err();
+        assert!(error.contains("备份损坏偏好"), "{error}");
+        assert_eq!(store.get(), before);
+        assert_eq!(fs::read(&path).unwrap(), damaged);
+    }
+
     #[test]
     fn replacing_directory_cleans_temporary_file() {
         let root = tempfile::tempdir().unwrap();
