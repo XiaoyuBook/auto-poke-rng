@@ -250,13 +250,7 @@ fn only_versions_outside_the_pyside6_range_are_offered() {
     assert_eq!(offered("v0.0.1"), (false, Some("0.0.1".to_owned())));
     // 号段含两端，补零和构建信息不影响判断。
     for tag in [
-        "v1.0",
-        "v1.0.0",
-        "v1.0.0+x",
-        "v2.1.7",
-        "v3.4.5",
-        "v3.4.5+x",
-        "v3.4.5.0",
+        "v1.0", "v1.0.0", "v1.0.0+x", "v2.1.7", "v3.4.5", "v3.4.5+x", "v3.4.5.0",
     ] {
         assert_eq!(offered(tag), (false, None), "{tag}");
     }
