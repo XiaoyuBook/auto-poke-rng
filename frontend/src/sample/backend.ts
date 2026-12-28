@@ -1092,7 +1092,7 @@ export class SampleBackend implements Backend {
       }
       case 'frlg.eligibility': {
         // 与桌面一致：普通草丛、冲浪、三种钓竿、战斗类和领取类定点都在路线表里。草丛只有华蓝洞窟 1F 有实测站位，冲浪和钓竿都没有，
-        // 洛奇亚和代欧奇希斯缺存档画面，凤王缺图，其余定点可用。游走三兽缺图，波克比的路线待实机确认。存档须未开启神秘礼物。
+        // 洛奇亚和代欧奇希斯缺存档画面，凤王缺图，御三家缺没有图鉴时的主菜单图片，其余定点可用。游走三兽缺图，波克比的路线待实机确认。存档须未开启神秘礼物。
         // #46：Switch 1 的行先写缺系统画面图片，再写 Switch 2 的同一目标还差什么。
         const first = ['fr_nx', 'lg_nx'].includes(p.request.game), game = first ? `${p.request.game}2` : p.request.game;
         const lg = game === 'lg_nx2', title = '缺少叶绿的 HOME 标题和标题画面图片';
@@ -1106,10 +1106,12 @@ export class SampleBackend implements Backend {
           : lg && p.request.category === 'Event' ? `${title}${p.request.pokemon === 'Deoxys' ? '、防御形态的精灵图' : ''}，待实机确认存档画面`
           : lg && (['Stationary', 'Legend'].includes(p.request.category) || p.request.pokemon === 'Pinsir' || frlgGift(p.request)) ? title
           : lg && p.request.category === 'Roaming' ? `${title}，缺少喷雾用完提示的识图图片，走路路线待实机确认`
+          : lg && p.request.category === 'Starter' ? `${title}，缺少没有图鉴时的主菜单图片`
           : lg && p.request.pokemon === 'Togepi' ? `${title}，待实机确认领蛋站位与骑车路线`
           : surfing || rod || (grass && p.request.location !== 'Cerulean Cave 1F') ? '待实机确认站位'
           : still && p.request.category === 'Event' ? '待实机确认存档画面'
           : static1 && p.request.category === 'Roaming' ? '缺少喷雾用完提示的识图图片，走路路线待实机确认'
+          : static1 && p.request.category === 'Starter' ? '缺少没有图鉴时的主菜单图片'
           : static1 && p.request.pokemon === 'Togepi' ? '待实机确认领蛋站位与骑车路线'
           : (grass || still || (fire && frlgGift(p.request))) && (first || !p.options?.mysteryGiftEnabled) ? null : '原生校准使用英文火红 Switch 2 华蓝洞窟 1F 草丛、战斗类或领取类定点';
         const own = first && !second?.startsWith('物种') && !second?.startsWith('原生校准使用');
