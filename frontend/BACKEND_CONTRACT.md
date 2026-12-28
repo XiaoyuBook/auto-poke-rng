@@ -32,6 +32,11 @@ interface Backend {
 - 视频路径为 `http://bdsp-preview.localhost/live/<generation>`、`frame/<generation>/<frameId>`、`pinned/<generation>/<frameId>` 和 `draft/<draftId>`。模板和画面可使用宿主显式给出的地址。实时画布和原图的对应规则见第 4 节。
 - Seed 配置只锁定 `locked` 列出的字段。Tauri 御三家允许玩家截取模板。`needsTemplateCapture` 表示尚缺模板，UI 提示截取睁眼画面并保存。
 - 主窗为无边框窗口，顶栏自绘最小化、最大化和关闭。`window.minimize`、`window.toggleMaximize`、`window.startDragging`、`window.close`、`window.state` 均为 `{}` → `{ maximized }`，只允许主窗调用，独立预览和手柄浮窗返回 `WINDOW_FORBIDDEN`。`window.close` 与系统关闭按钮一致，仍走排空退出。排空失败后，主窗再次请求关闭可确认归中失败或重试刷盘，硬件请求继续关闭。排空或安装正在进行时仍拒绝重入。浏览器样例不显示这些按钮，也不发送这些请求。
+- 检查更新只比较版本号，不下载、不安装，也没有对应的事件。
+  - `app.checkUpdate {}` → `{ current, latest?, hasUpdate, notes, site?, error? }`。先查 GitHub，查不到（连不上、超时、限流、内容无法识别）再查 Gitee 镜像。成功时带 `site: 'github' | 'gitee'`，两边都查不到时带 `error`，两者只有一个，请求本身不报错。`latest` 不带 `v`，查询失败或还没有 Tauri 正式版时不提供。`notes` 是新版正文里「本次更新」一节的纯文本，没有新版时为空。单个站点最长 15 秒，合计最长约 30 秒，在独立工作线程执行。
+  - 草稿、预发布（含标签带 `-` 后缀的）、格式不对的标签，以及 `v3.4.5` 及更早的 PySide6 版都不算新版。
+  - `app.openRelease { site? }` 打开后端写死的发行页，不传 `site` 时打开 GitHub。未知站点或多余字段返回 `INVALID_PAYLOAD`，前端不能传地址。
+  - `app.getUpdateSettings`、`app.saveUpdateSettings` 只读写 `{ autoCheck }`，后端和前端都不会据此自动联网。
 
 
 ## 1. 基本原则

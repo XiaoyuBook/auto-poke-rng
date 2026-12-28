@@ -4,7 +4,7 @@ import { errorText, frameError, frameIdentity } from './lib/frames';
 import { appendLog, LOG_LIMIT } from './lib/logs';
 import type {
   FrlgPlan, FrlgPlanRequest, FrlgRunOptions,
-  ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, UpdateStatus, Backend, BackendEvent, Candidate, Devices, FixAction, LogEntry, LoopMode, NamingResult, Phase, PreflightItem,
+  ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, Backend, BackendEvent, Candidate, Devices, FixAction, LogEntry, LoopMode, NamingResult, Phase, PreflightItem,
   HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, StaticQuery, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay, FrlgSaves,
 } from './contract/types';
 import { defaultFrlgSaves, normalizeFrlgSaves } from './lib/frlg-saves';
@@ -159,7 +159,6 @@ export interface AppState {
   preferences: Preferences | null;
   controllerKeyboard: ControllerKeyboard | null;
   controllerOutput: ControllerOutput | null;
-  updateStatus: UpdateStatus;
   activity: ActivitySnapshot;
   /** 火红叶绿点「开始」后请求已发出、后端尚未登记准备期的那一小段（FR-34）。 */
   frlgStarting: boolean;
@@ -311,7 +310,6 @@ const initial: AppState = {
   preferences: null,
   controllerKeyboard: null,
   controllerOutput: null,
-  updateStatus: { phase: 'idle' },
   activity: { busy: false, mode: 'normal', blockers: [] },
   frlgStarting: false,
   frlgRun: null,
@@ -1010,8 +1008,6 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
       return s.ui.pad ? { ui: { ...s.ui, pad: false } } : {};
     case 'controller.output':
       return { controllerOutput: { buttons: e.buttons, sticks: e.sticks } };
-    case 'app.updateStatus':
-      return { updateStatus: e.status };
     case 'app.activity':
       return { activity: e.activity };
     case 'logs.settings':
