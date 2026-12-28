@@ -3,7 +3,7 @@
 //! 没有站位的地点在正式入口拿不到方案，这里直接给出路线离线核对，做法与草丛用例相同。
 use super::grass::{
     GAMES, follows_the_script_everywhere, job_at, plan_at, species_labels_are_built_in,
-    use_version, wild, wild_routes,
+    use_version, waiting_reason, wild, wild_routes,
 };
 use super::{Random, presses, results, trigger, unstable};
 use crate::device::{STOPPED, run_job};
@@ -93,12 +93,8 @@ fn places_without_a_confirmed_standing_never_get_a_plan() {
                     };
                     let found = Plan::new(&plan, &options).err();
                     if route.blocked.is_some() {
-                        // 前端按原文换成自己的用语。
-                        let reason = match route.game {
-                            "fr_nx2" => "待实机确认站位",
-                            _ => "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位",
-                        };
-                        assert_eq!(route.blocked, Some(reason), "{name}");
+                        let reason = waiting_reason(route.game);
+                        assert_eq!(route.blocked, Some(&*reason), "{name}");
                         assert_eq!(found.as_deref(), route.blocked, "{name}");
                     } else {
                         assert_eq!(found.is_some(), gift, "{name} {found:?}");

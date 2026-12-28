@@ -4,6 +4,7 @@
 //! 目标之间的差别都在路线表 [`ROUTES`] 里。首轮设置检查见 [`crate::initialization`]。
 use crate::{
     candy::{CandyBranches, InvalidReason, StepOutcome},
+    console::{Console, system_label},
     grass::{Calibration as Tracker, Capture, Measurement, Plan, Timing},
     map_reference::{FallbackReason, LearnOutcome},
     scan::Candidate,
@@ -20,7 +21,17 @@ pub use port::{Battle, Event, Frame, Header, Key, Listening, Port, Startup};
 pub use routes::{Encounter, Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
 use steps::Fight;
 
-/// 流程直接按标签识别的提示图。R.5：设备在第一次按键之前据此载入，缺一张就不能启动。
+/// 该路线在自己的主机上直接按标签识别的全部提示图：各路线共用的，加上它另列的。
+/// R.5：设备在第一次按键之前据此载入，缺一张就不能启动，图库里没有的也要列出。
+pub fn labels(route: &Route) -> impl Iterator<Item = &'static str> + use<> {
+    let console = Console::for_game(route.game);
+    LABELS
+        .into_iter()
+        .chain(route.labels().iter().copied())
+        .map(move |name| system_label(console, name))
+}
+
+/// 各路线共用的提示图，名称是 Switch 2 的，其他主机由 [`labels`] 换算。
 pub const LABELS: [&str; 20] = [
     "HOME_BUFFER正确退出_NS2",
     "错误退出_NS2",

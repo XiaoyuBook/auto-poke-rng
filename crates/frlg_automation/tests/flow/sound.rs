@@ -592,13 +592,13 @@ fn gifts_never_listen() {
         assert!(device.window.is_none(), "{index}");
         assert_eq!(device.world.trace, silent.world.trace, "{index}");
     }
-    // 路线表里不听的只有领取类和两个版本的波克比。
+    // 路线表里不听的只有领取类和两个版本的波克比，两种主机相同。
     for route in ROUTES {
         let silent = matches!(route.kind, Kind::Gift { .. } | Kind::Egg);
         assert_eq!(route.listens(), !silent);
     }
     let silent = ROUTES.iter().filter(|route| !route.listens());
-    assert_eq!(silent.count(), gift::TARGETS.len() + 2);
+    assert_eq!(silent.count(), 2 * (gift::TARGETS.len() + 2));
 }
 
 /// 一只游走目标，逃跑几次后抓到。每次都在走路途中遇到。

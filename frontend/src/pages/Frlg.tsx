@@ -121,7 +121,7 @@ export function runChecks(input: RunCheckInput): RunCheck[] {
   const eligibilityCheck: RunCheck = planCheck.status !== 'ok' ? { ...base, status: 'idle', detail: '取得方案后自动检查' }
     : !matched ? { ...base, status: 'pending', detail: '正在检查能否自动运行…' }
     // 点过去要能解决它：适用范围和神秘礼物写在「运行方式」里，换目标在「目标」里，Seed 与帧数在「方案」里。
-    : eligibility.reason ? { ...base, status: 'missing', at: /^(?:原生校准使用|缺少叶绿的)/.test(eligibility.reason) ? 'run' : /^(?:物种 |待实机确认|缺少喷雾用完提示)/.test(eligibility.reason) ? 'species' : 'plan', detail: frlgSay(eligibility.reason) }
+    : eligibility.reason ? { ...base, status: 'missing', at: /^(?:原生校准使用|缺少叶绿的|缺少 Switch 1 的)/.test(eligibility.reason) ? 'run' : /^(?:物种 |待实机确认|缺少喷雾用完提示)/.test(eligibility.reason) ? 'species' : 'plan', detail: frlgSay(eligibility.reason) }
     : { ...base, status: 'ok', detail: '可以运行' };
   return [
     planCheck,
