@@ -222,7 +222,7 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
   - 多解时不挑一个候选，`seed`、`advances` 缺省，`candidateCount` 是候选只数。候选都指向同一个 Seed 时只给 `seed`。孵蛋核对 Seed 的一轮读的是水面的野生，也只给 `seed`，此时 `candidateCount` 是那只野生的候选只数。孵蛋途中停下时没有结果，`seed` 缺省。声音没有结论、没有战斗或没走到时差这一步时，`sound`、`lag` 缺省；孵蛋只在核对用的野生自己出闪时才写。缺省不能当作没有出闪。`resultFile` 相对 `frlg` 数据目录，文件只保留最近几份，可能已被清理。
   - 没有 Delay、Adv、64 位 Seed、候选快照、时间轴和停机报告：`frozen` 只有 `species` 有意义，`records.candidates` 与 `records.snapshots` 返回空。复制和导出时 `frlg` 列是这部分内容的 JSON，`delay` 与 `strategy` 两列留空。
   - 写好之后发 `records.added { runId, round }`，只提醒已打开的记录页重读，重连后不回放。点选过的轮次不变，没有点选时跟到最新一轮。最后一轮在发布运行终态之前写好。写不进去只在日志里留一条警告，不影响按键、停机与重开。
-- **日志**：原生初始化、校准、反查、停止与视频中断均使用来源 `frlg`（界面显示「火叶」），`logs.query` 的 `sources` 可按来源筛选。
+- **日志**：原生初始化、校准、反查、停止与视频中断均使用来源 `frlg`（界面显示「火叶」），`logs.query` 的 `sources` 可按来源筛选。火叶日志不带 `runId` 和 `round`，按轮次查询没有结果，轮次记录页打开的是全部日志。
 - 珍钻复刻的存档接口（`saves.*`）与眼睛识别只属于珍钻复刻；火红叶绿在侧栏提供独立存档入口（读写 `frlg/settings.json` 的 `saves`），切换游戏时自动关闭存档弹窗。
 
 ## 6. 其余后端能力说明

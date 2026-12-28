@@ -72,7 +72,7 @@ flowchart TD
         SH["tauri-shell (窗口 / 协议 / 剪贴板 / 文件框 / DPAPI / WH_KEYBOARD_LL 钩子)"]
     end
 
-    subgraph BDSP_Domain["bdsp_* Crates (珍钻规则与状态，网关同时接入火红叶绿)"]
+    subgraph BDSP_Domain["bdsp_* Crates (珍钻规则与状态，网关和账本也供火红叶绿使用)"]
         GW["bdsp_core_gateway (快照聚合 + 运行登记与终态通知 + 火红叶绿的设备接线 + specta 类型导出)"]
         AUTO["bdsp_automation (HuntRunner 配方流 + TidRunner 状态机)"]
         ACT["bdsp_actions (眨眼采样保活 / 双页红字面板 OCR / 两阶段对话计时 / 放大自愈 / 眼睛匹配试算)"]
