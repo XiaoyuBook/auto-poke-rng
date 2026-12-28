@@ -89,9 +89,9 @@ cargo run --manifest-path tauri-shell/Cargo.toml -- --synthetic --data-dir '.\�
 
 仓内 `resources/ocr-dict.txt` 为锁定识别模型的 `metadata_props.character` 原始 UTF-8 字节。Windows x64 CPU 运行时从清单锁定的 Microsoft NuGet 包提取。手动部署 DirectML 发行版时同时提供它所需的 `DirectML.dll`，并在目标机器用实际采集画面验收。
 
-键位持久化沿用 `controller-keymap.json`，默认键位取自原生 EasyCon 的 `KeyMappingConfig`（`A/B/X/Y`=`L/K/I/J`、`L/R/ZL/ZR`=`G/T/F/R`、左右摇杆按下=`Q/E`、`+`/`-`=小键盘加/减（已保存的旧符号键名保留原映射）、截图/HOME=`Z/C`、左摇杆=`W/S/A/D`、右摇杆=方向键、十字键默认未绑定）。100×100 逻辑像素的手柄浮窗移除 Win32 标题栏、菜单和窗口边框，关闭阴影，窗口四角可透出桌面。启用时外壳为红蓝原色，待机时外壳降饱和、变暗，两种状态均可盖住背后的窗口文字。构建前端后，运行 `node frontend/scripts/verify-pad-pixels.mjs` 可用 Edge 核对两种状态的透明轮廓和不透明外壳。跨显示器 DPI 切换、桌面合成与实机按键手感仍需交互式桌面确认。主窗在正常关闭时保存位置和大小，重启会按当前显示器工作区和 DPI 进行恢复。排空首次失败保留告警和窗口，再次关闭会尝试恢复日志刷盘。设备及后台任务已释放后，可以确认退出。初次归中失败仍保留在排空结果中。
+键位持久化沿用 `controller-keymap.json`，默认键位取自原生 EasyCon 的 `KeyMappingConfig`（`A/B/X/Y`=`L/K/I/J`、`L/R/ZL/ZR`=`G/T/F/R`、左右摇杆按下=`Q/E`、`+`/`-`=小键盘加/减（已保存的旧符号键名保留原映射）、截图/HOME=`Z/C`、左摇杆=`W/S/A/D`、右摇杆=方向键、十字键默认未绑定）。100×100 逻辑像素的手柄浮窗移除 Win32 标题栏、菜单和窗口边框，关闭阴影，窗口四角可透出桌面。启用时外壳为红蓝原色，待机时外壳降饱和、变暗，流程占用手柄时外壳为灰色并标出「只看」，各状态均可盖住背后的窗口文字。构建前端后，运行 `node frontend/scripts/verify-pad-pixels.mjs` 可用 Edge 核对三种状态的透明轮廓和不透明外壳。跨显示器 DPI 切换、桌面合成与实机按键手感仍需交互式桌面确认。主窗在正常关闭时保存位置和大小，重启会按当前显示器工作区和 DPI 进行恢复。排空首次失败保留告警和窗口，再次关闭会尝试恢复日志刷盘。设备及后台任务已释放后，可以确认退出。初次归中失败仍保留在排空结果中。
 
-Tauri 主窗主动打开时调用 `controller.openGamepad` 并传 `{ "enableKeyboard": true }`。普通设备菜单直接发起开窗。宿主先登记窗口代数和首帧水位，再核对串口和租约并启用输入，采样开窗状态后创建和显示隐藏窗。自动显示录制浮窗传 `false`，沿用先前模式。早期手动入口的空载荷 `{}` 仍表示主动打开。`first_mapped_key_on_pad_presentation_obeys_open_intent` 在浮窗首次显示的回调内触发按键并核对首份成功写出的模拟串口报告。
+Tauri 主窗主动打开时调用 `controller.openGamepad` 并传 `{ "enableKeyboard": true }`。普通设备菜单直接发起开窗。宿主先登记窗口代数和首帧水位，再核对串口和租约并启用输入，采样开窗状态后创建和显示隐藏窗。自动显示录制浮窗传 `false`，沿用先前模式。自动流程占用手柄时照常打开，浮窗保持待机、只能查看。早期手动入口的空载荷 `{}` 仍表示主动打开。`first_mapped_key_on_pad_presentation_obeys_open_intent` 在浮窗首次显示的回调内触发按键并核对首份成功写出的模拟串口报告。
 
 手柄松键回归可在仓库根目录运行 `cargo test --locked --manifest-path tauri-shell/Cargo.toml --lib legacy_pad_release_matches_wire_and_never_replays_an_old_tap`。测试用归档 PySide6（`4aeb226`）和 EasyCon 编码器的六帧报文校验组合键逐个释放，再模拟一次按下、松开积压三秒。恢复分发后，到下一次新输入为止只允许中立报文。该用例核对主机串口输出，Switch 端响应时间仍需实机测量。
 

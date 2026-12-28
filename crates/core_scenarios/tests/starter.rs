@@ -4,7 +4,11 @@ use std::{
     collections::VecDeque,
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -68,8 +72,13 @@ struct FixtureDir(PathBuf);
 
 impl FixtureDir {
     fn new(case: Case) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("bdsp-starter-{}-{case:?}", std::process::id()));
+        // 不同用例可能同时回放同一种情形，目录另加序号。
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "bdsp-starter-{}-{case:?}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
         fs::create_dir(&path).unwrap();
         Self(path)
     }
@@ -467,6 +476,16 @@ impl Clock for ReplayClock {
 }
 
 fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
+    run_with_pad(case, preparation_elapsed_us, species, false);
+}
+
+/// 返回全部手柄报告及写出时刻（微秒）。`pad` 为真时全程不停开关只看浮窗，各用例的断言不变。
+fn run_with_pad(
+    case: Case,
+    preparation_elapsed_us: u64,
+    species: u16,
+    pad: bool,
+) -> Vec<(u64, SwitchReport)> {
     let dir = FixtureDir::new(case);
     install_config(&dir.0);
     let clock = Arc::new(ReplayClock {
@@ -551,6 +570,7 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
         }
     });
     let ready = core.request("hunt.preflight", request.clone()).unwrap();
+    let churn = pad.then(|| core_scenarios::ViewPad::new(&core).churn());
     let start = core
         .request("hunt.start", request)
         .unwrap_or_else(|e| panic!("{e:?}; {ready}"));
@@ -575,7 +595,16 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
         }
         seen.push(event);
     };
+    if let Some(churn) = churn {
+        assert!(churn.finish() > 0, "运行期间没有开关过浮窗");
+    }
     core.shutdown_drain().unwrap();
+    let trace = {
+        let reports = transport.reports().split_off(first_logged);
+        let times = written_us.lock().unwrap().clone();
+        assert_eq!(times.len(), reports.len());
+        times.into_iter().zip(reports).collect()
+    };
     if case == Case::VideoOutage {
         assert_eq!(terminal["report"]["code"], "deviceLost");
         assert!(
@@ -606,7 +635,7 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
                 .iter()
                 .all(|r| *r == SwitchReport::NEUTRAL || r.buttons == [SwitchButton::Home])
         );
-        return;
+        return trace;
     }
     let capture_event = seen
         .iter()
@@ -778,6 +807,15 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
             assert!(pressed(stage(boundary).2, raw.len()).is_empty());
         }
     }
+    trace
+}
+
+/// SPEC-LOCK：御三家托管全程反复开关只看浮窗，选球帧、判定与报告仍满足既有断言，
+/// 手柄报告的次序和时刻与不开浮窗时相同。
+#[test]
+fn view_only_pad_leaves_the_managed_starter_unchanged() {
+    let baseline = run_with_pad(Case::OnTime, 0, 390, false);
+    assert_eq!(run_with_pad(Case::OnTime, 0, 390, true), baseline);
 }
 
 #[test]

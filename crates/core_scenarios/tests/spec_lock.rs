@@ -4,19 +4,21 @@
 mod replay;
 
 use std::{
-    sync::{Arc, mpsc},
+    sync::{Arc, Mutex, mpsc},
+    thread,
     time::{Duration, Instant},
 };
 
-use bdsp_core_gateway::next_manual_edge;
+use bdsp_core_gateway::{GatewayError, GatewayHostPorts, HeadlessHostPorts, next_manual_edge};
 use bdsp_rng::{
     generator::{Lead, ScanRange, StaticRequest, TrainerProfile, generate_static},
     species::encounter,
 };
 use controller_port::{
     ControllerError, ControllerPort, ManualChannelState, ManualInputChange, ManualInputEdge,
-    SwitchButton,
+    SwitchButton, SwitchReport,
 };
+use core_scenarios::ViewPad;
 use replay::{Replay, corpus, golden_seed};
 use serde_json::{Value, json};
 use video_hub::{CaptureSource, RawFrame, VideoError};
@@ -204,4 +206,230 @@ fn reservation_releases_after_natural_round_end_and_video_fault_protection() {
         manual.set_state(ManualChannelState::Enabled).unwrap();
         replay.shutdown();
     }
+}
+
+/// 浮窗在每个阶段的处置。
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pad {
+    /// 全程不碰浮窗，作为基准。
+    None,
+    /// 每个阶段都打开、试着操作、再关闭。
+    Toggle,
+    /// 第一个阶段打开后一直留着。
+    Stay,
+}
+
+/// 一次回放写出的全部报告及其时刻（微秒），以及流程公布的阶段与结果。
+#[derive(Debug, PartialEq)]
+struct Trace {
+    writes: Vec<(u64, SwitchReport)>,
+    steps: Vec<Value>,
+}
+
+/// SPEC-LOCK：从准备到收尾跑完一轮定点，每个阶段按 `pad` 处置浮窗。`stop` 在倒计时点停止按钮。
+fn run_with_pad(pad: Pad, stop: bool) -> Trace {
+    let corpus = corpus();
+    // 准备阶段：运行已占用手柄、尚未登记，宿主正在接管键盘。
+    let (entered, at_takeover) = mpsc::channel();
+    let (resume, wait) = mpsc::channel::<()>();
+    let mut replay = Replay::new(
+        |_, _, _| String::new(),
+        move |options| {
+            options.host = Arc::new(PausedTakeover {
+                inner: HeadlessHostPorts::default(),
+                entered,
+                wait: Mutex::new(wait),
+            });
+        },
+    );
+    let writes = Arc::new(Mutex::new(Vec::new()));
+    let (log, clock) = (writes.clone(), replay.clock.clone());
+    replay.serial.observe_reports(move |report| {
+        let at = arbiter::Clock::now_us(&*clock);
+        log.lock().unwrap().push((at, report.clone()));
+    });
+    let steps = replay.core.subscribe_events();
+    let port = replay.core.controller_port();
+    let mut view = ViewPad::new(&replay.core);
+    let mut opened = false;
+    let mut visit = |stage: &str| {
+        if pad == Pad::None {
+            return;
+        }
+        assert!(port.output().automation_reserved, "{stage}");
+        let before = port.output().report;
+        if !std::mem::replace(&mut opened, pad == Pad::Stay) {
+            view.open();
+        }
+        view.assert_locked();
+        if pad == Pad::Toggle {
+            view.close();
+        }
+        assert_eq!(port.output().report, before, "{stage}：浮窗改动了手柄状态");
+    };
+
+    let mut config = hunt_config(vec![future_target_group(&corpus)]);
+    config["start"] = json!("script");
+    config["scripts"]["seed"] = json!("seed.txt");
+    let run = thread::scope(|scope| {
+        let core = &replay.core;
+        let start = scope.spawn(|| core.request("hunt.start", json!({"config": config})));
+        at_takeover.recv_timeout(replay::WAIT).unwrap();
+        visit("准备");
+        resume.send(()).unwrap();
+        start.join().unwrap().unwrap()
+    });
+    let pressed = replay.pressed_index(0, |r| r.buttons == [SwitchButton::Zl]);
+    visit("脚本按住键");
+    // 收尾归中正在写串口时开关浮窗，写完后才能继续。
+    // 松键时刻从按下时刻算起：倒计时可能多推进一步才看到按键，不影响按下和松开的时刻。
+    let writing = |replay: &Replay, visit: &mut dyn FnMut(&str), stage: &str| {
+        let gate = replay.serial.block_next_write();
+        let pressed_us = writes.lock().unwrap().last().unwrap().0;
+        replay.clock.tick_to(pressed_us / 1_000 + 100);
+        assert!(gate.wait_until_entered(Instant::now() + replay::WAIT));
+        visit(stage);
+        gate.release();
+    };
+    writing(&replay, &mut visit, "脚本松键");
+    assert!(
+        replay
+            .serial
+            .wait_for_reports(pressed + 2, Instant::now() + replay::WAIT)
+    );
+    replay.event("phase", |event| event["phase"] == "capture");
+    visit("脚本间隙");
+    replay.capture(1, &corpus);
+    replay.event("phase", |event| event["phase"] == "search");
+    visit("搜索");
+    let locked = replay.event("target.locked", |_| true);
+    replay.event("phase", |event| event["phase"] == "waitTrigger");
+    visit("倒计时");
+    if stop {
+        replay.request("task.stop", json!({"runId": run["runId"]}));
+    } else {
+        // 倒计时按虚拟时钟推进到首键，两次运行的步长相同。
+        let from = replay.capture_fence;
+        while replay.reports().len() <= from {
+            replay
+                .clock
+                .tick_to(arbiter::Clock::now_ms(&*replay.clock) + 5);
+        }
+        replay.pressed_index(from, |r| r.buttons == [SwitchButton::A]);
+        visit("撞闪按住键");
+        writing(&replay, &mut visit, "收尾归中");
+    }
+    let stopped = replay.event("run.stopped", |event| {
+        event["report"]["runId"] == run["runId"]
+    });
+    assert_eq!(
+        stopped["report"]["code"],
+        if stop { "userStopped" } else { "completed" },
+        "{stopped}"
+    );
+    wait_for_unlock(&port);
+    assert_eq!(port.output().report, SwitchReport::NEUTRAL);
+    if pad == Pad::Stay {
+        // 运行结束后浮窗停在待机，不会自动回到控制。
+        assert_eq!(port.output().manual_state, ManualChannelState::Standby);
+    }
+    replay.shutdown();
+    let writes = writes.lock().unwrap().clone();
+    // 只比较流程自己公布的阶段和结果，手柄画面与活动广播按采样合并，条数不固定。
+    let steps = steps
+        .try_iter()
+        .map(|envelope| envelope.event)
+        .filter_map(|event| match event["type"].as_str() {
+            Some("phase") => Some(json!([event["round"], event["phase"]])),
+            Some("run.stopped") => Some(json!([
+                event["report"]["code"],
+                event["report"]["title"],
+                event["report"]["detail"],
+                event["report"]["inputsStopped"],
+                event["report"]["controllerNeutral"],
+            ])),
+            _ => None,
+        })
+        .chain([locked["candidate"]["adv"].clone()])
+        .collect();
+    Trace { writes, steps }
+}
+
+/// 在接管键盘的那一刻停住启动，直到放行。发送端丢弃时直接继续。
+struct PausedTakeover {
+    inner: HeadlessHostPorts,
+    entered: mpsc::Sender<()>,
+    wait: Mutex<mpsc::Receiver<()>>,
+}
+
+impl GatewayHostPorts for PausedTakeover {
+    fn takeover(&self) -> Result<(), GatewayError> {
+        let _ = self.entered.send(());
+        let _ = self.wait.lock().unwrap().recv();
+        Ok(())
+    }
+    fn write_clipboard(&self, text: &str) -> Result<(), GatewayError> {
+        self.inner.write_clipboard(text)
+    }
+    fn save_path(&self, name: &str) -> Result<Option<std::path::PathBuf>, GatewayError> {
+        self.inner.save_path(name)
+    }
+    fn toast(&self, event: &notifier::TerminalEvent) -> Result<(), GatewayError> {
+        self.inner.toast(event)
+    }
+    fn secret_cipher(&self) -> Arc<dyn notifier::SecretCipher> {
+        self.inner.secret_cipher()
+    }
+}
+
+/// SPEC-LOCK：准备、搜索、倒计时、脚本间隙、按键和收尾期间开关只看浮窗，串口写入与时刻逐项相同；
+/// 期间点击恢复控制、按映射键都被拦截，停止按钮照常停机归中。
+#[test]
+fn view_only_pad_leaves_every_stage_of_a_hunt_unchanged() {
+    for stop in [false, true] {
+        let baseline = run_with_pad(Pad::None, stop);
+        assert_eq!(baseline.writes.last().unwrap().1, SwitchReport::NEUTRAL);
+        for pad in [Pad::Toggle, Pad::Stay] {
+            assert_eq!(run_with_pad(pad, stop), baseline, "{pad:?} stop={stop}");
+        }
+    }
+}
+
+/// SPEC-LOCK：浮窗显示的就是控制器已写出的报告，流程自己的按键也会广播给它。
+#[test]
+fn view_only_pad_shows_the_keys_the_task_really_sends() {
+    let replay = Replay::new(|_, _, _| String::new(), |_| {});
+    let events = replay.core.subscribe_events();
+    let mut config = hunt_config(vec![json!({})]);
+    config["start"] = json!("script");
+    config["scripts"]["seed"] = json!("seed.txt");
+    replay.request("hunt.start", json!({"config": config}));
+    replay.pressed_index(0, |r| r.buttons == [SwitchButton::Zl]);
+    // 流程按住键之后才打开浮窗，重连快照里也要有当前按键。
+    let mut view = ViewPad::new(&replay.core);
+    view.open();
+    let shown = |buttons: Value| {
+        let deadline = Instant::now() + replay::WAIT;
+        loop {
+            let event = events
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .expect("等待手柄画面更新")
+                .event;
+            if event["type"] == "controller.output" && event["buttons"] == buttons {
+                return;
+            }
+        }
+    };
+    shown(json!(["ZL"]));
+    let snapshot = replay.core.snapshot_bundle().events;
+    assert!(
+        snapshot
+            .iter()
+            .any(|e| e["type"] == "controller.output" && e["buttons"] == json!(["ZL"]))
+    );
+    replay.release_after(0, |r| r.buttons == [SwitchButton::Zl]);
+    shown(json!([]));
+    view.close();
+    core_scenarios::press_stop(&replay.core);
+    replay.shutdown();
 }

@@ -24,7 +24,7 @@ interface Backend {
 
 ## Tauri 宿主适配
 
-- `request(command, payload)` 映射为 `host_request { command, payload }`。独立预览使用 `preview.open {}`。浮窗走原有 `controller.*Gamepad`、`pad.move` / `pad.resetPosition`，位置变化以相对拖动起点的屏幕像素为单位。
+- `request(command, payload)` 映射为 `host_request { command, payload }`。独立预览使用 `preview.open {}`。浮窗走原有 `controller.*Gamepad`、`pad.move` / `pad.resetPosition`，位置变化以相对拖动起点的屏幕像素为单位。自动流程占用手柄时 `controller.openGamepad` 照常返回 `open: true`，键盘状态为 `{ enabled: false, available: false }`，浮窗只能查看：`controller.output` 就是流程已写出的按键，`controller.toggleKeyboard` 与 `controller.setKeyboard { enabled: true }` 报错且不写串口。编辑器脚本占用时开窗仍报错。运行结束后键盘状态变为 `available: true`，不会自动启用。
 - 先注册 `backend-event` 并缓冲，再调用 `host_snapshot`。快照 `{ sessionEpoch, watermarks, cursors, snapshot }` 的 `snapshot` 可为按因果顺序排列的 `BackendEvent[]` 或 `{ events: BackendEvent[] }`，早期版本也可在顶层给 `events`。7 个切片分别为 `devices`、`controller`、`activity`、`capture`、`script`、`run`、`prefs`。`sessionEpoch` 换代时清除旧读模型并重放快照。
 - 网关增量 `{ sessionEpoch, slice?, sliceSeq?, stream?, cursor?, gap?, event }` 按同代同切片的 `BigInt` 水位去重。`log`、`timeline`、`recorded` 独立走追加游标，`stream` 缺省时由 `event.type` 推断。日志游标发生 `LogGap` 时携带 `gap` 和 `log.reset { entries }` 替换日志窗口，也可把第一个新条目作为 `log` 并随后续传。原生宿主的键盘状态和浮窗关闭可直发 `BackendEvent`。
 - 首批五切片结构 [`core-contract.ts`](./src/contract/generated/core-contract.ts) 仍可读取基础视频、控制器输出和脚本状态。该格式的 Rust 生成方式见 [契约生成与校验](../crates/README.md#重新生成-typescript-契约)。
@@ -201,7 +201,7 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 
 - 已移除 `frlg.importImages` 与 `frlg.package` 两个命令（调用返回未知命令错误）。
 - `verifyCalibration`、`continuousCalibration` 仅作用于本次请求，布尔值缺省为 `false`；默认单轮，`verifyCalibration` 在首轮参数变动时复测一次，`continuousCalibration` 逐轮修正，两者同时启用返回 `ROUTE_UNSUPPORTED`。`options` 仅保留 `debugLogOutput`（0/1）、`recordShinyVideo`、`mysteryGiftEnabled`（待后续确认继续菜单自动识别后再移除）和 `soundDevice`（`frlg.soundDevices` 的 `id`，缺省或空白表示没有选声音来源，只用画面判闪；设备打不开或中途断开不影响启动和按键，该轮日志写明没听清的原因）；已删除的仅脚本选项（`continueCaptureAfterShiny`、`paralysis`、`falseSwipe`、`itemRngMode`、`stopOnNonTargetShiny` 等）提交给运行或保存均返回 `INVALID_PAYLOAD`。
-- **准备期**：请求受理到交给工作线程之间，`app.activity` 有一项 `{ kind: 'script', stage: 'preparing', label: '火红叶绿准备中', cancellable: true }`，控制器显示被编辑器占用。受理即预留手柄：伊机控未连接时直接拒绝，准备期间虚拟手柄不能启用。前端在这段时间和本窗口刚发出 `frlg.run` 时锁住游戏切换。`scripts.stop`、`task.stop { runId }`、Esc、伊机控断开或换代、关窗排空都会取消本次运行，不写串口。Esc 绑定运行编号，上一轮迟到的 Esc 不影响新一轮。
+- **准备期**：请求受理到交给工作线程之间，`app.activity` 有一项 `{ kind: 'script', stage: 'preparing', label: '火红叶绿准备中', cancellable: true }`，控制器显示被编辑器占用。受理即预留手柄：伊机控未连接时直接拒绝，准备期间虚拟手柄只能查看，不能启用。前端在这段时间和本窗口刚发出 `frlg.run` 时锁住游戏切换。`scripts.stop`、`task.stop { runId }`、伊机控断开或换代、关窗排空都会取消本次运行，不写串口。停止请求绑定运行编号，上一轮迟到的停止不影响新一轮。`Esc` 只关闭虚拟手柄浮窗，与运行无关。
 - **运行态**：沿用 `script.state` 显示、`scripts.stop` 停止，不发布 `run.*` 事件，也不能暂停：`canPause` 为 `false`，`scripts.pause` 返回 `NOT_PAUSABLE`。视频须为当前代的 1920×1080 画面，断开、换源或改分辨率时停止；初始化与校准异常以 `status: 'error'` 收尾。停止后 `app.activity` 的 `stage` 为 `saving`，手柄归中、运行槽和预留都释放后才发布 `idle` 或 `error`，此时可以立即再次启动。
 - **通知**：成功、失败和手动停止各产生一次终态，与珍钻任务共用系统通知和 QQ 设置，手动停止默认不推送。说明取流程的最后结论或失败原因。准备期被拒绝或取消时只由 `frlg.run` 返回错误，不产生终态。
 - **日志**：原生初始化、校准、反查、停止与视频中断均使用来源 `frlg`（界面显示「火叶」），`logs.query` 的 `sources` 可按来源筛选。

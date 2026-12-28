@@ -54,10 +54,10 @@ fn wait_by_progress(stage: &Stage) -> Value {
 
 #[derive(Clone, Copy, Debug)]
 enum Stop {
-    /// 宿主键盘分发线程送达的 Esc。
+    /// 两个停止命令共用的按编号停止。
     Numbered,
-    /// 钩子已收下 Esc、分发线程尚未送达，只有原子槽知道。
-    HostSlot,
+    /// 停止命令在另一条线程上处理，与正式宿主的工作线程相同。
+    OtherThread,
     /// 页面上的停止按钮。
     Script,
     /// 前端按 `runId` 停止。
@@ -82,9 +82,8 @@ fn stopping_at_any_check_ends_only_that_run_and_leaves_a_receipt() {
             before.fetch_add(1, Ordering::AcqRel);
         }
         if keys.lock().unwrap().len() == 2 {
-            gateway.press_esc();
+            gateway.press_stop();
         }
-        false
     });
     stage.start();
     wait_by_progress(&stage);
@@ -110,7 +109,7 @@ fn stopping_at_any_check_ends_only_that_run_and_leaves_a_receipt() {
         .collect();
     let mut previous = None::<RunPermit>;
     for (case, target) in moments.into_iter().enumerate() {
-        let how = [Stop::Numbered, Stop::HostSlot, Stop::Script, Stop::Task][case % 4];
+        let how = [Stop::Numbered, Stop::OtherThread, Stop::Script, Stop::Task][case % 4];
         let context = format!("第 {case} 例 第 {target}/{total} 次复核 {how:?}");
         let presses = stage.rig.presses();
         let checks = Arc::new(AtomicUsize::new(0));
@@ -125,9 +124,6 @@ fn stopping_at_any_check_ends_only_that_run_and_leaves_a_receipt() {
                 gateway.request("task.stop", id).unwrap();
             }
             let at = count.fetch_add(1, Ordering::AcqRel) + 1;
-            if at < target {
-                return false;
-            }
             if at == target {
                 let permit = gateway.runs.permit().expect("复核期间必有登记");
                 assert_eq!(permit.run_number(), moment.run);
@@ -135,7 +131,9 @@ fn stopping_at_any_check_ends_only_that_run_and_leaves_a_receipt() {
                 *seen.lock().unwrap() = Some((permit.clone(), held));
                 match how {
                     Stop::Numbered => gateway.stop_run(moment.run),
-                    Stop::HostSlot => {}
+                    Stop::OtherThread => std::thread::scope(|scope| {
+                        scope.spawn(|| gateway.press_stop()).join().unwrap();
+                    }),
                     Stop::Script => {
                         gateway.request("scripts.stop", json!({})).unwrap();
                     }
@@ -145,7 +143,6 @@ fn stopping_at_any_check_ends_only_that_run_and_leaves_a_receipt() {
                     }
                 }
             }
-            matches!(how, Stop::HostSlot)
         });
         let started = stage
             .rig
@@ -329,7 +326,7 @@ fn every_ending_publishes_one_terminal_and_success_and_failure_show_a_toast() {
                 "故障" => Err("未找到菜单".into()),
                 "异常" => panic!("测试用的运行线程异常"),
                 "停止" => {
-                    gateway.press_esc();
+                    gateway.press_stop();
                     Ok(())
                 }
                 _ => Ok(()),
@@ -411,15 +408,82 @@ fn a_released_registration_already_shows_the_final_state() {
     rig.gateway.finish_flow(Default::default());
 }
 
-/// FR-63：订阅画面期间只有宿主停止槽收到 Esc，启动请求须返回 `STOPPED`，不能先报启动成功再停下。
+/// SPEC-LOCK：火叶从准备、交接、识图、按住键到收尾的每一次复核都打开并关闭只看浮窗，
+/// 手柄报告的次序和时刻与不开浮窗时相同；其间恢复控制被拒绝，浮窗停在待机。
 #[test]
-fn a_host_stop_during_the_final_subscription_rejects_the_start() {
-    let stage = Stage::new("subscribe-slot");
-    let pressed = Arc::new(AtomicBool::new(false));
-    let slot = pressed.clone();
-    stage.play(move |_, _| slot.load(Ordering::Acquire));
+fn view_only_pad_at_every_check_leaves_the_run_unchanged() {
+    use controller_port::{ManualChannelState, SwitchReport};
+    let run = |pad: bool| {
+        let stage = Stage::new("view-pad");
+        let serial = controller_port::MockEasyConTransport::new();
+        stage
+            .rig
+            .gateway
+            .controller_port()
+            .connect_with("COM17", Box::new(serial.clone()))
+            .unwrap();
+        let first = serial.reports().len();
+        let times = Arc::new(Mutex::new(Vec::new()));
+        let (log, clock) = (times.clone(), stage.clock.clone());
+        serial.observe_reports(move |_| log.lock().unwrap().push(arbiter::Clock::now_ms(&*clock)));
+        let preparing = Arc::new(AtomicUsize::new(0));
+        let held = Arc::new(AtomicUsize::new(0));
+        let (before, during) = (preparing.clone(), held.clone());
+        let keys = stage.keys.clone();
+        let mut generation = 0;
+        let mut waits = None;
+        stage.play(move |gateway, moment| {
+            if gateway.frlg_busy() == Some("preparing") {
+                before.fetch_add(1, Ordering::AcqRel);
+            } else {
+                // 运行线程的等待只计虚拟时间，复核次数和按键时刻因此不受机器快慢影响（R.4）。
+                waits.get_or_insert_with(sim::WaitClock::start);
+            }
+            if moment.held {
+                during.fetch_add(1, Ordering::AcqRel);
+            }
+            // 受理后、预留前浮窗仍按空闲处理，此后全程只能查看。
+            if pad && gateway.controller.output().automation_reserved {
+                let manual = gateway.controller.manual_channel();
+                generation += 1;
+                manual.set_state(ManualChannelState::Standby).unwrap();
+                gateway.gamepad_opening(generation);
+                gateway.gamepad_opened(generation);
+                assert!(manual.set_state(ManualChannelState::Enabled).is_err());
+                assert_eq!(
+                    gateway.controller.output().manual_state,
+                    ManualChannelState::Standby
+                );
+                manual.set_state(ManualChannelState::Closed).unwrap();
+                gateway.gamepad_closed(generation);
+            }
+            if keys.lock().unwrap().len() == 2 {
+                gateway.press_stop();
+            }
+        });
+        stage.start();
+        let state = wait_by_progress(&stage);
+        assert_eq!(state["status"], "idle", "{state}");
+        assert!(preparing.load(Ordering::Acquire) > 0 && held.load(Ordering::Acquire) > 0);
+        assert_released(&stage.rig, "浮窗开关之后");
+        let reports = serial.reports().split_off(first);
+        let times = times.lock().unwrap().clone();
+        assert_eq!(times.len(), reports.len());
+        times.into_iter().zip(reports).collect::<Vec<_>>()
+    };
+    let baseline = run(false);
+    let pressed = |r: &&(u64, SwitchReport)| r.1 != SwitchReport::NEUTRAL;
+    assert_eq!(baseline.iter().filter(pressed).count(), 2);
+    assert_eq!(run(true), baseline);
+}
+
+/// FR-63：订阅画面期间点停止，启动请求须返回 `STOPPED`，不能先报启动成功再停下。
+#[test]
+fn a_stop_during_the_final_subscription_rejects_the_start() {
+    let stage = Stage::new("subscribe-stop");
+    stage.play(|_, _| {});
     *stage.rig.gateway.frlg.resubscribe_hook.lock().unwrap() =
-        Some(Box::new(move |_| pressed.store(true, Ordering::Release)));
+        Some(Box::new(|gateway| gateway.press_stop()));
     let error = stage
         .rig
         .start_native(init::playing_fixture(&stage.rig.dir))

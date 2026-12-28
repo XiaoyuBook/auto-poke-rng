@@ -426,6 +426,7 @@ function VideoPanel({ onPreview }: { onPreview: () => void }) {
 function EasyConPanel() {
   const { easycon, ports } = useStore((s) => s.devices);
   const pad = useStore((s) => s.ui.pad);
+  const occupied = useStore(controllerOccupied);
   const recording = useStore((s) => s.script.recording ?? 'off');
   const [selected, setSelected] = useState('');
   const { pending, error, act } = useDeviceAction();
@@ -463,7 +464,9 @@ function EasyConPanel() {
           )}
         </div>
         {easycon.busyBy && <div className="callout" role="status">{easycon.busyBy === 'editor' ? '脚本页的脚本正在运行' : easycon.busyBy === 'hunt' ? '定点任务的脚本正在运行' : '任务脚本正在运行'}</div>}
-        {isTauri && connected && <p>启用虚拟手柄后，在其他软件中按下映射键亦会操控手柄。单击浮窗可转入待机，按 Esc 则关闭。</p>}
+        {isTauri && connected && <p>{occupied
+          ? '现在打开的虚拟手柄只显示正在发出的按键，不接管键盘。按 Esc 只关闭浮窗，不会停止运行。'
+          : '启用虚拟手柄后，在其他软件中按下映射键亦会操控手柄。单击浮窗可转入待机，按 Esc 则关闭。'}</p>}
       </div>
       <div className="menu">
         <button disabled={!connected} onClick={() => { setUi({ popover: null }); toggleVirtualPad(); }}><I.pad s={18} />{pad ? '关闭虚拟手柄' : '打开虚拟手柄'}{!isTauri && <small>Esc 切换</small>}</button>
@@ -926,6 +929,7 @@ export function VirtualPad() {
   const [demoSticks, setDemoSticks] = useState<Record<'LS' | 'RS', ControllerStick>>({ LS: { x: 128, y: 128 }, RS: { x: 128, y: 128 } });
   const running = useStore((s) => s.script.status === 'running' || s.task?.status === 'running');
   const active = deviceConnected && keyboard?.enabled === true && !occupied;
+  const viewing = deviceConnected && occupied;
   const [pos, setPos] = useState(() => ({ x: Math.max(12, window.innerWidth - 132), y: Math.max(12, window.innerHeight - 132) }));
   const origin = useRef({ id: '', ...pos });
   const pressed = useRef(new Map<string, string>());
@@ -1014,14 +1018,15 @@ export function VirtualPad() {
 
   return (
     <div
-      className={`vpad-floating ${active ? 'active' : 'standby'}`}
+      className={`vpad-floating ${viewing ? 'viewing' : active ? 'active' : 'standby'}`}
       style={{ left: pos.x, top: pos.y }}
       role="application"
       aria-label="虚拟手柄"
-      title="左键或 Esc 切换控制与待机；右键拖动，单击复位；中键或 Ctrl+Esc 关闭"
+      title={viewing ? '只显示流程发出的按键；右键拖动，单击复位；中键或 Esc 关闭'
+        : '左键或 Esc 切换控制与待机；右键拖动，单击复位；中键或 Ctrl+Esc 关闭'}
       {...gestures}
     >
-      <JoyConPad output={output ?? { buttons: demoPressed, sticks: demoSticks }} running={deviceConnected && running} active={active} />
+      <JoyConPad output={output ?? { buttons: demoPressed, sticks: demoSticks }} running={deviceConnected && running} active={active} viewing={viewing} />
     </div>
   );
 }

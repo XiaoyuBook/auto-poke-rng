@@ -250,6 +250,41 @@ it('JoyConPad 正确同步单键、斜向十字键、摇杆偏移与待机状态
   expect(layer(right, 'knob')).toMatchObject({ cx: 75.5, cy: 64.5, fill: '#00ff00' });
 });
 
+it('JoyConPad 只看状态优先于控制与待机，标出「只看」且保留按键显示', () => {
+  const output = { buttons: ['A'], sticks: { LS: { x: 128, y: 128 }, RS: { x: 128, y: 128 } } };
+  const looks = [];
+  for (const [active, viewing] of [[true, false], [false, false], [true, true], [false, true]] as const) {
+    const tree = JoyConPad({ active, viewing, output });
+    const badge = findNode(tree, (p) => p.className === 'joycon-viewing');
+    expect(Boolean(badge)).toBe(viewing);
+    expect(tree.props['data-active']).toBe(active && !viewing);
+    expect(findNode(tree, (p) => p['data-control'] === 'A')?.['data-pressed']).toBe(true);
+    looks.push(tree.props.className);
+  }
+  expect(new Set(looks)).toEqual(new Set(['joycon-pad active', 'joycon-pad standby', 'joycon-pad viewing']));
+});
+
+it('自动流程运行时可以从菜单打开浮窗，宿主回执的只看状态不会变成控制', async () => {
+  hooks.tauri = true;
+  const original = getState();
+  const request = vi.fn(async () => ({ open: true, keyboard: { enabled: false, available: false } }) as never);
+  const off = connectBackend({ request, subscribe: () => () => {} }, { mainTauriWindow: true });
+  try {
+    setState(s => ({ connected: true, controllerKeyboard: { enabled: false, available: false },
+      devices: { ...s.devices, easycon: { status: 'connected', busyBy: 'hunt' } }, ui: { ...s.ui, pad: false, popover: 'easycon' } }));
+    hooks.ref = 0; hooks.refs.length = 0; hooks.mounting = false;
+    const popover = findNode(Rail({ onPreview() {} }), props => props.open === true)!;
+    const button = findNode((popover.children as { type: () => ReactNode }).type(),
+      props => !!props.onClick && Children.toArray(props.children as ReactNode).includes('打开虚拟手柄'))!;
+    expect(button.disabled).toBeFalsy();
+    (button.onClick as () => void)();
+    await vi.waitFor(() => expect(getState().ui.pad).toBe(true));
+    expect(request.mock.calls).toEqual([['controller.openGamepad', { enableKeyboard: true }]]);
+    expect(getState().controllerKeyboard).toEqual({ enabled: false, available: false });
+    expect(getState().toasts).toEqual(original.toasts);
+  } finally { off(); setState(() => original); }
+});
+
 function mountPadGestures(actions: Omit<Parameters<typeof usePadGestures>[0], 'point'>) {
   hooks.ref = 0;
   hooks.refs.length = 0;

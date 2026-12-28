@@ -1043,6 +1043,10 @@ html.pad-window-root #root {
 }
 /* 待机靠颜色区分。保留 SVG 自身的透明轮廓和抗锯齿，实体外壳遮住下方的窗口文字。 */
 .joycon-pad.standby { filter: saturate(0.35) brightness(0.78); }
+/* SPEC-LOCK：只看状态的外壳转为灰色并标出「只看」，按下的键仍是亮绿，能和控制、待机一眼分清。 */
+.joycon-pad.viewing .joycon-shell:not([data-pressed='true']) { filter: grayscale(1) brightness(1.05); }
+.joycon-viewing rect { fill: #1b2733; stroke: #ffd479; stroke-width: 1; }
+.joycon-viewing text { fill: #ffd479; font-size: 10px; font-weight: 600; }
 
 .callout { border-radius: 12px; padding: 10px 14px; background: var(--link-bg); color: var(--link-tx); font-size: 14px; line-height: 1.55; display: flex; gap: 10px; align-items: flex-start; }
 .callout.warn { background: var(--warn-bg); color: var(--warn-tx); }

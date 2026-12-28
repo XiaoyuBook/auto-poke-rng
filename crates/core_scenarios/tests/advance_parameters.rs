@@ -424,7 +424,7 @@ fn spec05_loop_advance_reaches_the_wire_after_gateway_admission() {
             .collect();
         assert_eq!(keys, [SwitchButton::A], "{text}");
         assert_eq!(received.try_recv().unwrap(), start + 37);
-        core_scenarios::press_esc(&replay.core);
+        core_scenarios::press_stop(&replay.core);
         replay.shutdown();
     }
 }
@@ -1000,6 +1000,6 @@ fn fr65_array_write_errors_block_preflight_and_start_with_zero_reports() {
         .copied()
         .collect();
     assert_eq!(keys, [A, B], "合法对照应只发出 A 与 B: {keys:?}");
-    core_scenarios::press_esc(&replay.core);
+    core_scenarios::press_stop(&replay.core);
     replay.shutdown();
 }

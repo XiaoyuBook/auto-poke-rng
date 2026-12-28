@@ -12,13 +12,13 @@ use std::{
 };
 
 use bdsp_core_gateway::{CoreGateway, CoreSnapshot, GatewayError};
-use controller_port::{ControllerPort, ManualChannelState};
+use controller_port::{ControllerError, ControllerPort, ManualChannelState};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow, async_runtime};
 
 use super::{
-    keyboard_hook::{InputBlock, KeyboardActions, KeyboardHook, Keymap},
+    keyboard_hook::{InputBlock, KeyboardActions, KeyboardHook, KeyboardHookError, Keymap},
     preferences::PreferencesStore,
     updater,
     windows::{self, MAIN, PAD, PREVIEW, PreviewPatch, Windows, error},
@@ -34,14 +34,6 @@ pub trait CoreHost: Send + Sync + 'static {
 
     /// 返回权威状态切片与水位，前端应先订阅业务增量再读取此快照。
     fn snapshot(&self) -> CoreSnapshot;
-
-    /// 停止编号为 `run` 的自动运行，编号不是当前运行时忽略。不在 Windows 钩子线程上调用。
-    fn stop_run(&self, _run: u64) {}
-
-    /// 当前自动运行的编号，准备期与运行期相同，空闲时为 `None`。
-    fn stoppable_run(&self) -> Option<u64> {
-        None
-    }
 
     /// 浮窗关闭时停止手动录制。每次成功打开后的关闭最多调用一次。
     fn gamepad_closed(&self) {}
@@ -63,20 +55,6 @@ impl CoreService {
         match self {
             Self::Gateway(gateway) => gateway.request(command, payload),
             Self::Legacy(core) => core.request(command, payload).map_err(GatewayError::new),
-        }
-    }
-
-    fn stop_run(&self, run: u64) {
-        match self {
-            Self::Gateway(gateway) => gateway.stop_run(run),
-            Self::Legacy(core) => core.stop_run(run),
-        }
-    }
-
-    fn stoppable_run(&self) -> Option<u64> {
-        match self {
-            Self::Gateway(gateway) => gateway.stoppable_run(),
-            Self::Legacy(core) => core.stoppable_run(),
         }
     }
 
@@ -129,9 +107,6 @@ pub struct HostState {
     windows: Windows,
     keyboard: Mutex<Option<KeyboardHook>>,
     keyboard_revision: AtomicU64,
-    // FR-63：无锁记录 Win32 键盘钩子已收到 Esc 停止请求的运行编号，
-    // 供网关交接与首键前直接复核，避免锁序倒置或等待分发线程唤醒。
-    stop_requested_run: Arc<AtomicU64>,
     keymap: Mutex<Keymap>,
     controller: Mutex<Option<ControllerPort>>,
     core: RwLock<Option<CoreService>>,
@@ -550,11 +525,6 @@ impl HostState {
         Ok(())
     }
 
-    /// 无锁查询键盘钩子是否已接收到指定运行编号的 Esc 停止请求（FR-63）。
-    pub(crate) fn stop_requested(&self, run: u64) -> bool {
-        run != 0 && self.stop_requested_run.load(Ordering::Acquire) == run
-    }
-
     fn open_pad(&self, app: &AppHandle, enable_keyboard: bool) -> Result<KeyboardStatus, String> {
         self.open_pad_with(app, enable_keyboard, KeyboardHook::start)
     }
@@ -563,10 +533,7 @@ impl HostState {
         &self,
         app: &AppHandle,
         enable_keyboard: bool,
-        start_hook: impl FnOnce(
-            KeyboardActions,
-        )
-            -> Result<KeyboardHook, super::keyboard_hook::KeyboardHookError>,
+        start_hook: impl FnOnce(KeyboardActions) -> Result<KeyboardHook, KeyboardHookError>,
     ) -> Result<KeyboardStatus, String> {
         if self.closing.load(Ordering::Acquire) {
             return Err("程序正在关闭。".into());
@@ -580,8 +547,6 @@ impl HostState {
         if new_session {
             let core = self.core();
             let probe_core = core.clone();
-            let stop_run_app = app.clone();
-            let stoppable_app = app.clone();
             let close_app = app.clone();
             let mode_app = app.clone();
             let keyboard = start_hook(KeyboardActions {
@@ -595,21 +560,6 @@ impl HostState {
                         gateway.gamepad_hook_probe(generation, foreground, category);
                     }
                 }),
-                stop_run: Arc::new(move |run| {
-                    if let Some(core) = stop_run_app
-                        .try_state::<HostState>()
-                        .and_then(|state| state.core())
-                    {
-                        async_runtime::spawn_blocking(move || core.stop_run(run));
-                    }
-                }),
-                stoppable_run: Arc::new(move || {
-                    stoppable_app
-                        .try_state::<HostState>()
-                        .and_then(|state| state.core())
-                        .and_then(|core| core.stoppable_run())
-                }),
-                stop_requested_run: Arc::clone(&self.stop_requested_run),
                 close: Arc::new(move || {
                     let app = close_app.clone();
                     let _ = close_app.run_on_main_thread(move || {
@@ -655,6 +605,7 @@ impl HostState {
     }
 
     /// 先接管游戏键，再创建、定位和显示 WebView2。自动显示保留当前模式。
+    /// SPEC-LOCK：自动流程占用手柄时照常打开，浮窗保持待机、只能查看，不申请租约也不写串口。
     fn present_pad<T>(
         &self,
         enable_keyboard: bool,
@@ -681,13 +632,24 @@ impl HostState {
             let keyboard = self.keyboard.lock().unwrap();
             let hook = keyboard.as_ref().ok_or("虚拟手柄的键盘监听尚未就绪。")?;
             hook.start_probe();
-            let activated = enable_keyboard && hook.mode() != ManualChannelState::Enabled;
-            if enable_keyboard {
-                hook.set_mode(ManualChannelState::Enabled).map_err(|err| {
-                    format!("无法启用虚拟手柄，请确认伊机控已连接，且未被任务占用。{err}")
-                })?;
+            if !enable_keyboard || hook.mode() == ManualChannelState::Enabled {
+                false
+            } else {
+                match hook.set_mode(ManualChannelState::Enabled) {
+                    Ok(()) => true,
+                    // 以启用被拒绝为准，不先查占用再启用：预留可能恰好在两步之间发生或释放。
+                    Err(KeyboardHookError::Controller(ControllerError::Busy))
+                        if !self.held_by_editor() =>
+                    {
+                        false
+                    }
+                    Err(err) => {
+                        return Err(format!(
+                            "无法启用虚拟手柄，请确认伊机控已连接，且未被任务占用。{err}"
+                        ));
+                    }
+                }
             }
-            activated
         };
         at_activation();
         if let Some(core) = core {
@@ -709,6 +671,18 @@ impl HostState {
         }
         show(pad);
         Ok(())
+    }
+
+    /// 手柄由编辑器脚本直接持有，不属于自动流程的任务预留。
+    fn held_by_editor(&self) -> bool {
+        self.controller
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|port| {
+                let output = port.output();
+                output.lease_active && !output.automation_reserved
+            })
     }
 
     fn install_pad_hook(&self, keyboard: KeyboardHook) -> Result<(), String> {
@@ -1337,7 +1311,7 @@ pub(crate) fn host_pad_capture_state(window: WebviewWindow) -> Result<Value, Str
     Ok(json!(window.state::<HostState>().capture_state()))
 }
 
-/// 处理本地指针取消、活动手柄的 Esc 关闭请求及键盘诊断。
+/// 处理本地指针取消、控制或只看状态下 Esc 关闭浮窗的请求及键盘诊断。
 #[tauri::command]
 pub fn host_input(window: WebviewWindow, command: String, payload: Value) -> Result<(), String> {
     ensure_local(&window)?;
@@ -1617,8 +1591,8 @@ mod regression_tests {
     }
 
     #[test]
-    fn automation_reservation_blocks_open_and_resume_until_explicit_takeover() {
-        use controller_port::{MockEasyConTransport, SwitchButton};
+    fn automation_reservation_opens_view_only_and_blocks_resume_until_explicit_takeover() {
+        use controller_port::{MockEasyConTransport, SwitchButton, SwitchReport};
         for already_enabled in [false, true] {
             let host = HostState::default();
             let port = ControllerPort::new();
@@ -1643,19 +1617,46 @@ mod regression_tests {
             assert!(!port.output().lease_active);
             let status = host.keyboard_status();
             assert!(!status.available && !status.enabled);
-            // SPEC-LOCK: 主窗开窗意图与浮窗恢复按键请求共用宿主启用检验。
-            assert!(host.present_pad(true, || Ok(()), |()| {}).is_err());
-            assert!(
-                host.keyboard
-                    .lock()
-                    .unwrap()
-                    .as_ref()
-                    .unwrap()
-                    .set_mode(ManualChannelState::Enabled)
-                    .is_err()
-            );
-            for pressed in [true, false] {
-                assert!(!input.edge(b'L', pressed, 0));
+            // 装钩时排入的归中属于占用之前，先等它写完再计数。
+            let settled = reservation.acquire_neutral().unwrap();
+            settled.release_neutral().unwrap();
+            drop(settled);
+            let writes = serial.reports().len();
+            // SPEC-LOCK: 倒计时（只有预留）和发键（另有租约）时都能打开，浮窗显示出来但只能查看。
+            for leased in [false, true] {
+                let lease = leased.then(|| reservation.acquire_neutral().unwrap());
+                let mut shown = false;
+                host.present_pad(true, || Ok(()), |()| shown = true)
+                    .unwrap();
+                assert!(shown);
+                let status = host.keyboard_status();
+                assert!(!status.available && !status.enabled);
+                assert_eq!(host.capture_state().keys, [0x1b]);
+                // 左键恢复控制与主窗开窗共用宿主启用检验。
+                assert!(
+                    host.keyboard
+                        .lock()
+                        .unwrap()
+                        .as_ref()
+                        .unwrap()
+                        .set_mode(ManualChannelState::Enabled)
+                        .is_err()
+                );
+                for pressed in [true, false] {
+                    assert!(!input.edge(b'L', pressed, 0));
+                }
+                // 流程的按键紧跟在原有报告之后，说明开窗、点击和映射键都没有排入串口。
+                if let Some(lease) = lease {
+                    let held = SwitchReport {
+                        buttons: vec![SwitchButton::B],
+                        ..SwitchReport::NEUTRAL
+                    };
+                    for report in [held.clone(), SwitchReport::NEUTRAL] {
+                        lease.send_report(report).unwrap();
+                    }
+                    assert_eq!(serial.reports()[writes..], [held, SwitchReport::NEUTRAL]);
+                    lease.release_neutral().unwrap();
+                }
             }
             assert_eq!(count_a(), 0);
             drop(reservation);
@@ -1669,6 +1670,51 @@ mod regression_tests {
             }
             assert_eq!(count_a(), 1);
         }
+    }
+
+    /// SPEC-LOCK：流程中反复打开、关闭浮窗不产生任何串口写入，包括流程结束后才写出的归中；
+    /// 编辑器脚本占用时仍拒绝打开。
+    #[test]
+    fn view_only_pad_opens_and_closes_without_queueing_a_neutral() {
+        use controller_port::{MockEasyConTransport, SwitchButton, SwitchReport};
+        let host = HostState::default();
+        let port = ControllerPort::new();
+        let serial = MockEasyConTransport::new();
+        let generation = port
+            .connect_with("COM-test", Box::new(serial.clone()))
+            .unwrap();
+        *host.controller.lock().unwrap() = Some(port.clone());
+        let reservation = port.reserve_for_automation(generation).unwrap();
+        let lease = reservation.acquire_neutral().unwrap();
+        let writes = serial.reports().len();
+        let held = SwitchReport {
+            buttons: vec![SwitchButton::Zl],
+            ..SwitchReport::NEUTRAL
+        };
+        lease.send_report(held.clone()).unwrap();
+        for _ in 0..3 {
+            // 流程按住键时开关浮窗，关窗归中会让它提前松开。
+            host.install_pad_hook(KeyboardHook::test_fixture().0)
+                .unwrap();
+            host.present_pad(true, || Ok(()), |()| {}).unwrap();
+            host.teardown_keyboard();
+            assert_eq!(port.output().report, held);
+        }
+        lease.send_report(SwitchReport::NEUTRAL).unwrap();
+        lease.release_neutral().unwrap();
+        // 租约也持有任务预留，两者都交还才算运行结束。
+        drop((lease, reservation));
+        // 无报文接管要等队列清空，此后报告仍止于流程末帧，说明没有迟到的归中。
+        let expected = [held, SwitchReport::NEUTRAL];
+        assert_eq!(serial.reports()[writes..], expected);
+        let next = port.acquire_neutral().unwrap();
+        assert_eq!(serial.reports()[writes..], expected);
+
+        host.install_pad_hook(KeyboardHook::test_fixture().0)
+            .unwrap();
+        let error = host.present_pad(true, || Ok(()), |()| {}).unwrap_err();
+        assert!(error.contains("无法启用虚拟手柄"), "{error}");
+        next.release_neutral().unwrap();
     }
 
     #[test]

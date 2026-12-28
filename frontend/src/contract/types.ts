@@ -681,7 +681,8 @@ export interface Commands {
   'controller.setKeyboard': { req: { enabled: boolean }; res: ControllerKeyboard };
   'controller.toggleKeyboard': { req: {}; res: ControllerKeyboard };
   'controller.standby': { req: {}; res: void };
-  /** Tauri 在显示浮窗前启用手动控制。false 只显示、保留原模式；主动接管遇到断线或独占租约会失败。 */
+  /** Tauri 在显示浮窗前启用手动控制。false 只显示、保留原模式。
+   * SPEC-LOCK：自动流程占用手柄时照常打开，回执为 `enabled: false, available: false`，浮窗只能查看；断线或编辑器脚本占用时失败。 */
   'controller.openGamepad': { req: { enableKeyboard?: boolean }; res: { open: boolean; keyboard?: ControllerKeyboard } };
   'controller.closeGamepad': { req: {}; res: void };
   /** 同步编辑/组合态，启用时归中原生键盘输入。失败时拒绝请求。 */
