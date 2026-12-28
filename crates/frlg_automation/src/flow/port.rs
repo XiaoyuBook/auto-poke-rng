@@ -122,8 +122,6 @@ pub enum Event<'a> {
     Sound(&'a WindowEvaluation),
     /// 已经听到闪光音效，分数未定，随后写下遇闪的结论。等分数时被打断就不会再有 [`Sound`](Self::Sound)。只供记录。
     Heard,
-    /// 孵蛋前已核对本轮的 Seed 与目标一致。只供记录。
-    SeedConfirmed,
     /// 时差判闪的结论。每场战斗开始时先报一次 `None`，此前战斗的声音和时差结论作废。只供记录。
     Lag(Option<Lag>),
 }

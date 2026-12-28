@@ -693,7 +693,7 @@ impl Port for Virtual {
             Event::Lag(lag) => self.lags.push(lag),
             // 记下排在哪一条经过之后，用来核对它先于遇闪的结论。
             Event::Heard => self.heard_at.push(self.world.trace.len()),
-            Event::Seen { .. } | Event::Timing(_) | Event::SeedConfirmed => {}
+            Event::Seen { .. } | Event::Timing(_) => {}
         }
     }
 }

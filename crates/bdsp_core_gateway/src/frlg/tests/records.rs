@@ -190,13 +190,7 @@ fn every_kind_of_target_leaves_its_own_record() {
             "校正后预计等待",
             Some("clear"),
         ),
-        (
-            egg_case(),
-            ("Gift", "", 175),
-            "stopped",
-            "多解",
-            Some("clear"),
-        ),
+        (egg_case(), ("Gift", "", 175), "stopped", "多解", None),
         (beast_case(), ("Roaming", "", 243), "shiny", "精灵图", None),
         (safari_case(0), SAFARI, "shiny", "精灵图", None),
     ] {
@@ -501,7 +495,7 @@ fn an_interrupted_recording_is_still_recorded_as_shiny() {
 }
 
 // 孵蛋先用水面的野生核对 Seed。Seed 不对时读的是那只野生，它比蛋晚遇到，帧数与目标没有可比性，
-// 只能写下 Seed。核对通过后骑车途中停下的，已经确认的 Seed 也要留下。
+// 只能写下 Seed。
 #[test]
 fn a_seed_check_records_the_seed_but_not_the_wild_frame() {
     // 表里往后 2 行的 Seed，核对用的野生仍指向 B744。
@@ -519,15 +513,15 @@ fn a_seed_check_records_the_seed_but_not_the_wild_frame() {
         (&json!(1), &json!("B744"))
     );
     assert_eq!(row["frlg"].get("advances"), None, "{row}");
-
-    let whole = play(egg_case(), egg);
-    let mut rows = whole.world.trace.iter();
-    let riding = rows.find(|(_, text)| text.contains("开始孵蛋")).unwrap().0 + 60_000;
-    let cut = play_with(egg_case(), egg, Interrupt::Stop(riding), None, |_| {});
-    let row = &cut.rounds()[0];
-    assert_eq!(row["outcome"], "userStopped");
-    assert_eq!(row["frlg"]["seed"], egg_case().seed, "{row}");
-    assert_eq!(row["frlg"].get("advances"), None);
+    // 时差判的也是那只野生，不能写成蛋的结论。它自己出闪时流程停下，这时才写。
+    assert_eq!(row["frlg"].get("lag"), None, "{row}");
+    let mut case = egg_case();
+    case.setup.encounters[0].ending = Ending::LateShiny;
+    let row = &play(case, egg).rounds()[0];
+    assert_eq!(
+        (&row["outcome"], &row["frlg"]["lag"]),
+        (&json!("shiny"), &json!("shiny"))
+    );
 }
 
 fn filler(run: &str, round: u32) -> RoundSummary {

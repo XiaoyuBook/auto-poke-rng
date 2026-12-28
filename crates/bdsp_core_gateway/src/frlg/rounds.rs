@@ -8,7 +8,7 @@ use bdsp_ledger::{
     RoundSummary, TaskKind,
 };
 use frlg_automation::{
-    flow::{Event, Lag},
+    flow::{Event, Kind, Lag},
     grass::Plan,
     sound::SoundOutcome,
 };
@@ -42,6 +42,8 @@ pub(super) struct Rounds {
     /// 与 `frlg.run` 返回的运行编号相同，会话内不重复。
     run_id: String,
     species: u16,
+    /// 孵蛋。唯一的战斗是核对 Seed 用的水面野生，不是目标。
+    egg: bool,
     /// 结果文件路径以它为起点。
     root: PathBuf,
     /// 没有进行中内容的空白一轮，换轮时照此重置。
@@ -121,6 +123,7 @@ impl Rounds {
         Self {
             run_id: run_id.into(),
             species: plan.target_species,
+            egg: route.kind == Kind::Egg,
             root,
             active: RefCell::new(Active {
                 now: Draft::new(0, blank.clone()),
@@ -153,7 +156,6 @@ impl Rounds {
         match event {
             // 随后的分数可能因停止或断流出不来，不能写成没有结论。
             Event::Heard => now.body.sound = Some(FrlgSound::Heard),
-            Event::SeedConfirmed => now.body.seed = Some(now.body.target_seed.clone()),
             Event::Sound(result) => {
                 now.body.sound = Some(match result.outcome {
                     SoundOutcome::Heard => FrlgSound::Heard,
@@ -186,10 +188,7 @@ impl Rounds {
         now.candidates = result["candidates"]
             .as_array()
             .map_or(0, |hits| hits.len() as u32);
-        let (seed, advances) = found(result);
-        // 孵出来的反查有多解时，仍保留孵蛋前已经确认的 Seed。
-        now.body.seed = seed.or(now.body.seed.take());
-        now.body.advances = advances;
+        (now.body.seed, now.body.advances) = found(result);
         now.verdict = Some(verdict(result));
     }
 
@@ -200,7 +199,13 @@ impl Rounds {
         self.active.borrow_mut().now.body.result_file = Some(parts.join("/"));
     }
 
-    fn summary(&self, draft: Draft, outcome: RoundOutcome, detail: String) -> RoundSummary {
+    fn summary(&self, mut draft: Draft, outcome: RoundOutcome, detail: String) -> RoundSummary {
+        // 孵蛋时排除闪光的是那只野生，写在这一轮里会被当成蛋的结论。只有它自己判出闪光、
+        // 流程因此停下时才留下。
+        if self.egg {
+            draft.body.sound = draft.body.sound.filter(|sound| *sound == FrlgSound::Heard);
+            draft.body.lag = draft.body.lag.filter(|lag| *lag == FrlgLag::Shiny);
+        }
         RoundSummary {
             key: RoundKey::new(&self.run_id, u32::try_from(draft.round).unwrap_or(u32::MAX)),
             started_at: draft.started_at,

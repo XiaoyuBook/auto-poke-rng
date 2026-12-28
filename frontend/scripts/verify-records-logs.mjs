@@ -55,9 +55,10 @@ try {
     window.recordsLogsFixture = {
       calls: app.calls,
       // 与桌面一样：记录写好之后才通知，页面据此重读。
-      addFire() {
-        rounds.push(fire);
-        for (const listener of app.listeners) listener({ type: 'records.added', runId: 'fire-run', round: 1 });
+      // 给出轮次时记作此刻开始的最新一轮。
+      addFire(round) {
+        rounds.push(round ? { ...fire, round, startedAt: Date.now() + round, endedAt: Date.now() + 1000 } : fire);
+        for (const listener of app.listeners) listener({ type: 'records.added', runId: 'fire-run', round: round ?? 1 });
       },
       pushLog() {
         const entry = { id: 10001, ts: Date.now(), source: 'hunt', level: 'warn', runId: 'test-run', round: 1, text: 'after clear' };
@@ -210,6 +211,22 @@ try {
   await games.getByText('珍钻', { exact: true }).click();
   assert.equal(await rounds.getByRole('button').count(), 3);
   await rounds.getByRole('button', { name: /^第 2 轮/ }).click();
+
+  // 没有点选过时跟到最新一轮，点选过的不动。重新进入页面即清掉点选。
+  const heading = page.getByTestId('record-round');
+  await page.locator('[data-nav=static]').click();
+  await page.locator('[data-nav=records]').click();
+  await rounds.getByRole('button', { pressed: true }).waitFor();
+  const before = await rounds.getByRole('button', { pressed: true }).getAttribute('aria-label');
+  await page.evaluate(() => window.recordsLogsFixture.addFire(7));
+  await rounds.getByRole('button', { name: /^第 7 轮/, pressed: true }).waitFor();
+  assert.doesNotMatch(before, /^第 7 轮/);
+  assert.match(await heading.innerText(), /第 7 轮/);
+  await rounds.getByRole('button', { name: /^第 2 轮/ }).click();
+  await page.evaluate(() => window.recordsLogsFixture.addFire(8));
+  await rounds.getByRole('button', { name: /^第 8 轮/ }).waitFor();
+  assert.match(await rounds.getByRole('button', { pressed: true }).getAttribute('aria-label'), /^第 2 轮/);
+  assert.match(await heading.innerText(), /第 2 轮/);
 
   await page.getByTestId('record-log').click();
   const list = page.getByTestId('log-modal-list');

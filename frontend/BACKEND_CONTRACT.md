@@ -217,7 +217,7 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 - **通知**：成功、失败和手动停止各产生一次终态，与珍钻任务共用系统通知和 QQ 设置，手动停止默认不推送。说明取流程的最后结论或失败原因。准备期被拒绝或取消时只由 `frlg.run` 返回错误，不产生终态。
 - **轮次记录**：每轮结束时写一条，与珍钻共用 `records.*`，同样只存在本次会话里。`RoundSummary.kind` 为 `frlg`，内容在 `frlg`：游戏键、目标、作废重开次数 `retries` 与最近一次原因 `retryReason`、结论说明 `detail`、反查定出的 `seed` 与 `advances`、声音 `sound`、时差 `lag`、结果文件 `resultFile`。目标未经实机验证时带 `unverified: true`，取自路线表，其余情况和旧记录不带。其他任务和旧记录没有 `frlg` 字段。
   - `runId` 与 `frlg.run` 返回的相同，`round` 沿用流程的轮次编号。`outcome` 为 `shiny`（遇闪停机，之后的停止或故障不改写它）、`notShiny`（已排除闪光并重开）、`stopped`（流程自行结束）、`userStopped` 或 `failed`（报错停机）。作废的一轮以同一编号重来，只有一条。首轮检查或测量时停下的记作第 0 轮，进入第 1 轮后第 0 轮不单独记录。两轮之间停下时，原因归刚结束的一轮。
-  - 多解时不挑一个候选，`seed`、`advances` 缺省，`candidateCount` 是候选只数。候选都指向同一个 Seed 时只给 `seed`。孵蛋核对 Seed 的一轮读的是野生，也只给 `seed`，孵蛋前已确认的 Seed 在中途停下时保留。声音没有结论、没有战斗或没走到时差这一步时，`sound`、`lag` 缺省，不能当作没有出闪。`resultFile` 相对 `frlg` 数据目录，文件只保留最近几份，可能已被清理。
+  - 多解时不挑一个候选，`seed`、`advances` 缺省，`candidateCount` 是候选只数。候选都指向同一个 Seed 时只给 `seed`。孵蛋核对 Seed 的一轮读的是水面的野生，也只给 `seed`，此时 `candidateCount` 是那只野生的候选只数。孵蛋途中停下时没有结果，`seed` 缺省。声音没有结论、没有战斗或没走到时差这一步时，`sound`、`lag` 缺省；孵蛋只在核对用的野生自己出闪时才写。缺省不能当作没有出闪。`resultFile` 相对 `frlg` 数据目录，文件只保留最近几份，可能已被清理。
   - 没有 Delay、Adv、64 位 Seed、候选快照、时间轴和停机报告：`frozen` 只有 `species` 有意义，`records.candidates` 与 `records.snapshots` 返回空。复制和导出时 `frlg` 列是这部分内容的 JSON，`delay` 与 `strategy` 两列留空。
   - 写好之后发 `records.added { runId, round }`，只提醒已打开的记录页重读，重连后不回放。点选过的轮次不变，没有点选时跟到最新一轮。最后一轮在发布运行终态之前写好。写不进去只在日志里留一条警告，不影响按键、停机与重开。
 - **日志**：原生初始化、校准、反查、停止与视频中断均使用来源 `frlg`（界面显示「火叶」），`logs.query` 的 `sources` 可按来源筛选。
