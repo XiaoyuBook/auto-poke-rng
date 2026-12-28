@@ -13,7 +13,7 @@
 ## 画面
 
 - `timing::measure_dialog_interval` 通过阶段回调切换 OCR 区域、关键词或对话框检测，记录被识别帧的采集时刻。`find_bdsp_dialog_box` 提供白底对话框像素区域，`wait_for_fade_in` 等待先黑屏后连续两帧变亮。独立观察线程可以复用同一上下文，避免 OCR 延迟影响主线程定拍。
-- `ocr_panels::PanelOcr` 接受 `OcrEngine`。使用 `read_pokemon_summary_with_lease` 可通过 `FrameCursor` 和手柄租约自动右翻页，等待画面稳定后采集能力页并按需重拍。`read_pokemon_summary` 还接受自定义取帧和翻页回调。TID 使用六字符进行比较，保留前导零。
+- `ocr_panels::PanelOcr` 接受 `OcrEngine`。使用 `read_pokemon_summary_with_lease` 可通过 `FrameCursor` 和手柄租约自动右翻页，等待画面稳定后采集能力页并按需重拍。`read_pokemon_summary` 还接受自定义取帧和翻页回调。面板读取只用于判闪与能力反查，自动 TID 取名后由玩家核对。
 - `read_dialog_text_cached` 在入口和识别前检查取消，并按代数、来源、阶段、区域和像素去重未命中结果。
 - `zoom::recover_zoom_overlay` 间隔至少 100 ms 确认两帧，发送两组 HOME 按下和松开后再次检查。可用 `detect_zoom_overlay` 的黑边与指示框检测，或注入 OCR 补充缩放提示词。
 
