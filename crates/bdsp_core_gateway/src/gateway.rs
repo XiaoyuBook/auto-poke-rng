@@ -285,7 +285,13 @@ pub struct GatewayInner {
     shutdown: Mutex<Option<ShutdownState>>,
     closing: AtomicBool,
     stopped: AtomicBool,
+    /// 用例的同步点：事件送达订阅方之后、发布线程继续之前执行，用来核对“收到事件的那一刻”的状态。
+    #[cfg(test)]
+    pub(crate) emit_hook: Mutex<Option<EmitHook>>,
 }
+
+#[cfg(test)]
+pub(crate) type EmitHook = Arc<dyn Fn(&CoreGateway, &Value) + Send + Sync>;
 
 impl Deref for CoreGateway {
     type Target = GatewayInner;
@@ -383,6 +389,8 @@ impl CoreGateway {
                 shutdown: Mutex::default(),
                 closing: AtomicBool::new(false),
                 stopped: AtomicBool::new(false),
+                #[cfg(test)]
+                emit_hook: Mutex::default(),
             }),
         };
         gateway.start_terminal_bridge()?;
@@ -697,7 +705,16 @@ impl CoreGateway {
     pub(crate) fn emit(&self, event: Value) {
         #[cfg(all(test, windows))]
         bench::count_status(&event);
+        #[cfg(test)]
+        let seen = event.clone();
         self.events.emit(event, self.ledger.snapshot().epoch());
+        #[cfg(test)]
+        {
+            let hook = self.emit_hook.lock().unwrap().clone();
+            if let Some(hook) = hook {
+                hook(self, &seen);
+            }
+        }
     }
 
     /// 只复用同一输入的状态正文。是否重发仍由事件中心根据当前快照判定。

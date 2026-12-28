@@ -33,8 +33,8 @@ interface Backend {
 - Seed 配置只锁定 `locked` 列出的字段。Tauri 御三家允许玩家截取模板。`needsTemplateCapture` 表示尚缺模板，UI 提示截取睁眼画面并保存。
 - 主窗为无边框窗口，顶栏自绘最小化、最大化和关闭。`window.minimize`、`window.toggleMaximize`、`window.startDragging`、`window.close`、`window.state` 均为 `{}` → `{ maximized }`，只允许主窗调用，独立预览和手柄浮窗返回 `WINDOW_FORBIDDEN`。`window.close` 与系统关闭按钮一致，仍走排空退出。排空失败后，主窗再次请求关闭可确认归中失败或重试刷盘，硬件请求继续关闭。排空或安装正在进行时仍拒绝重入。浏览器样例不显示这些按钮，也不发送这些请求。
 - 检查更新只比较版本号，不下载、不安装，也没有对应的事件。
-  - `app.checkUpdate {}` → `{ current, latest?, hasUpdate, notes, site?, error? }`。先查 GitHub，查不到（连不上、超时、限流、内容无法识别）再查 Gitee 镜像。成功时带 `site: 'github' | 'gitee'`，两边都查不到时带 `error`，两者只有一个，请求本身不报错。`latest` 不带 `v`，查询失败或还没有 Tauri 正式版时不提供。`notes` 是新版正文里「本次更新」一节的纯文本，没有新版时为空。单个站点最长 15 秒，合计最长约 30 秒，在独立工作线程执行。
-  - 草稿、预发布（含标签带 `-` 后缀的）、格式不对的标签，以及 `v3.4.5` 及更早的 PySide6 版都不算新版。
+  - `app.checkUpdate {}` → `{ current, latest?, hasUpdate, notes, site?, error? }`。只查 GitHub。成功时带 `site: 'github'`，查不到（连不上、超时、限流、内容无法识别）时带 `error`，两者只有一个，请求本身不报错。`latest` 不带 `v`，查询失败或还没有 Tauri 正式版时不提供。`notes` 是新版正文里「本次更新」一节的纯文本，没有新版时为空。最长 15 秒，在独立工作线程执行。
+  - 草稿、预发布（含标签带 `-` 后缀的）、格式不对的标签，以及 `1.0.0`～`3.4.5`（含两端，PySide6 版）的发行版都不算新版，其余按版本号大小比较。
   - `app.openRelease { site? }` 打开后端写死的发行页，不传 `site` 时打开 GitHub。未知站点或多余字段返回 `INVALID_PAYLOAD`，前端不能传地址。
   - `app.getUpdateSettings`、`app.saveUpdateSettings` 只读写 `{ autoCheck }`，后端和前端都不会据此自动联网。
 
@@ -165,10 +165,10 @@ Adv 轴按开始等待、触发、目标三处读数定位。若两段都非空�
 ## 5c. 脚本、手动捕获与 OCR
 
 - `scripts.run` 需要连接伊机控并取得脚本专用控制权。编辑器启动时编译脚本及引用的资源，实际执行到搜图或 OCR 表达式时才读取画面。跳过该分支不会读帧。执行时缺帧会在对应行报错并释放控制权。自动任务按启用槽静态检查主脚本及 `IMPORT` 引用的标签，含条件分支。引用方法 107 且无 OCR 引擎时，在对应槽的 `why` 中给出标签名。必需槽报 `missing` 并拒绝启动。现场起步的 `seed` 或 `tidSeed` 报 `warn`，只从运行副本移除重开脚本。未引用的标签不影响预检。这与取名后的人工核对相互独立。
-- 桌面编辑器使用同一套 Rust 解释器。含搜图、OCR 或扩展语法的脚本也通过 `script.state` 报告 `canPause: true`。前端按回执显示暂停入口。暂停后手柄归中，脚本保留租约、执行位置、调用栈、循环进度和剩余等待。停止时先结算已交给串口的写入，再按实际状态归中。恢复过程中收到停止时，`scripts.resume` 返回 `ok: false`，不再发下一键。编辑后无法恢复当前位置时，`scripts.resume` 返回原因并保持暂停。
+- 桌面编辑器使用同一套 Rust 解释器。含搜图、OCR 或扩展语法的脚本也通过 `script.state` 报告 `canPause: true`。前端按回执显示暂停入口。暂停后手柄归中，脚本保留租约、执行位置、调用栈、循环进度和剩余等待。停止时先结算已交给串口的写入，再按实际状态归中。收到 `idle` 或 `error` 终态时脚本占用已释放，可以立即再次运行。恢复过程中收到停止时，`scripts.resume` 返回 `ok: false`，不再发下一键。编辑后无法恢复当前位置时，`scripts.resume` 返回原因并保持暂停。
 - 录制由 `scripts.record` 管理。后端独占检查 `input_locked()` 覆盖自动任务预留期间没有动作租约的间隙，禁止开始或恢复录制，既有录制仍可暂停或结束。`script.recorded` 推送实际发送的手动输入与等待。
 - 日志条目的 `level` 为 `debug`、`info`、`warn` 或 `error`。实时日志可按等级筛选，落盘保留全部等级。自动流程的跳帧和环溢出诊断、虚拟手柄观察类事件使用 `debug`，流程告警、输入丢弃和视频故障使用 `warn`，其余普通运行信息使用 `info`。
-- `capture.start` 使用已保存的识别配置。Seed 捕获需观测 40 次，小卡比兽测种需 64 次。`capture.correct` 使用输入 Seed 校正当前 Adv，手动范围固定为 0～1,000,000 帧，通常需观测 7 次，1 PK NPC 模式需 20 次。通过 `capture.progress` 报告进度，通过 `capture.result` 报告结果或停止原因。每次手动采集或试测都独立推送零进度和终态，保活失败逐次告警。重连时只恢复当前进度或最后一次终态，最近成功 Seed 和手动走表锚点独立保留。
+- `capture.start` 使用已保存的识别配置。Seed 捕获需观测 40 次，小卡比兽测种需 64 次。`capture.correct` 使用输入 Seed 校正当前 Adv，手动范围固定为 0～1,000,000 帧，通常需观测 7 次，1 PK NPC 模式需 20 次。通过 `capture.progress` 报告进度，通过 `capture.result` 报告结果或停止原因。每次手动采集或试测都独立推送零进度和终态，收到 `capture.lastSuccessfulSeed` 或 `capture.result` 时采集占用已释放，可以立即再次启动。保活失败逐次告警。重连时只恢复当前进度或最后一次终态，最近成功 Seed 和手动走表锚点独立保留。
 - `capture.stop { test }` 只停止同类采集，`true` 为试测，`false` 为手动，旧调用 `{}` 停止当前采集。配置编辑器需先保存，再发送 `test: true` 的 `capture.start` 或 `capture.correct`。`capture.state` 和 `capture.lastSuccessfulSeed` 提供 `{ seed0, seed1, source }` 供过场试测及手动校正回填。`accepted` 继续表示手动走表锚点。`capture.warning` 上报保活告警（SPEC-15、SPEC-18、SPEC-25）。
 - `ocr.regions` 返回现有区域，未设置且没有默认位置的区域以零尺寸表示。`ocr.setRegion` 与 `ocr.test` 应传入画布显示的 `frameId` 和 `sourceId`。OCR 结果来自对应的原始像素裁剪，视频源变更时要刷新区域和测试结果。`regions-v1.json`、区域及矩形都要求命名字段。除退役的 `displayTid` 外，版本、结构或坐标错误会阻止覆盖原件。
 
