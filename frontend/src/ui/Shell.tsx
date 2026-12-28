@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { recentLogs } from '../lib/logs';
-import type { Commands, ControllerStick, LinkStatus, LogEntry, LogSource, VideoState } from '../contract/types';
+import type { ControllerStick, LinkStatus, LogEntry, LogSource, ReleaseSite, UpdateCheck, VideoState } from '../contract/types';
 import { switchGame, api, closeVirtualPad, frlgPreparing, frlgRunning, controllerOccupied, etaNow, gameSwitchLocked, handleVirtualPadShortcut, isBlinkPhase, navigate, openLog, refreshDevices, savePreferences, setUi, syncControllerKeyboard, taskStopping, shallow, toast, toggleVirtualPad, useStore, getState, setState, type AppState, pastTrigger, targetEtaNow } from '../store';
 import { BaseColorPanel } from './BaseColor';
 import { I, Spinner } from './icons';
@@ -623,69 +623,59 @@ export function LogLine({ l, withRound }: { l: LogEntry; withRound?: boolean }) 
 }
 
 // ───────────────────────── 弹窗 ─────────────────────────
-const UPDATE_LABELS = {
-  idle: '', checking: '正在检查版本', downloading: '正在下载', verifying: '正在校验',
-  staged: '校验通过，重启后安装', installing: '正在重启并替换程序', trialChecking: '正在验证新版运行环境', updated: '新版已成功启动', rolledBack: '已回退至旧版', error: '更新失败',
-};
+/** 检查结果：有新版、已是最新，或查不到的原因。 */
+export function UpdateResult({ result }: { result: UpdateCheck }) {
+  if (result.error) return <div className="callout warn" role="alert">{result.error}</div>;
+  return <>
+    <h3>{result.hasUpdate ? <>新版本 <b className="num">{result.latest}</b></> : <>已是最新版本 <b className="num">{result.current}</b></>}</h3>
+    {result.hasUpdate && <p className="dim">当前版本 {result.current}。请前往发行页下载，程序不会自动下载或安装。</p>}
+    {result.notes && <pre>{result.notes}</pre>}
+    {result.site === 'gitee' && <div className="callout" role="status">暂时查不到 GitHub，以上结果来自 Gitee 镜像。镜像可能更新较晚，完整安装包只在 GitHub 提供。</div>}
+  </>;
+}
+
+const SITE_LABEL: Record<ReleaseSite, string> = { github: 'GitHub', gitee: 'Gitee' };
+
+/** 检查后可以打开的发行页。GitHub 查不到时玩家多半也打不开它，同时给出 Gitee。 */
+export function releaseSites(result: UpdateCheck | null): ReleaseSite[] {
+  if (result?.error) return ['github', 'gitee'];
+  if (!result?.hasUpdate) return [];
+  return result.site === 'gitee' ? ['gitee', 'github'] : ['github'];
+}
 
 export function UpdateModal() {
-  const status = useStore((s) => s.updateStatus);
-  const activity = useStore((s) => s.activity);
-  const [result, setResult] = useState<Commands['app.checkUpdate']['res'] | null>(null);
+  const [result, setResult] = useState<UpdateCheck | null>(null);
   const [autoCheck, setAutoCheck] = useState<boolean | null>(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState('');
-  const busy = !!pending || ['checking', 'downloading', 'verifying', 'installing', 'trialChecking'].includes(status.phase);
   const act = async (operation: string, run: () => Promise<void>) => {
     setPending(operation);
     setError('');
     try { await run(); } catch (err) { setError(errorText(err)); }
     finally { setPending(''); }
   };
-  const check = () => act('check', async () => setResult(await api().request('app.checkUpdate', {})));
+  const check = () => act('check', async () => {
+    // 重新检查时先撤下上一次的结果，失败后不会与旧结论同时显示。
+    setResult(null);
+    setResult(await api().request('app.checkUpdate', {}));
+  });
   useEffect(() => {
     let active = true;
-    const initial = getState().updateStatus;
-    api().request('app.getUpdateStatus', {}).then((updateStatus) => {
-      if (active) setState((state) => state.updateStatus === initial ? { updateStatus } : {});
-    }).catch((err: unknown) => { if (active) setError(errorText(err)); });
     api().request('app.getUpdateSettings', {}).then(({ autoCheck }) => {
       if (active) setAutoCheck(autoCheck);
     }).catch((err: unknown) => { if (active) setError(errorText(err)); });
     return () => { active = false; };
   }, []);
-  const stage = (mode: 'auto' | 'full') => act('download', async () => { await api().request('app.stageUpdate', { mode }); });
-  const mayDownload = result?.hasUpdate && result.canInstall;
   return (
     <Modal title="程序更新" onClose={() => setUi({ modal: null })} width={500}
       footer={<>
-        {result?.hasUpdate && <button className="btn ghost" style={{ marginRight: 'auto' }} onClick={() => act('release', async () => { await api().request('app.openRelease', {}); })}>查看发布页<I.ext s={15} /></button>}
-        <button className="btn" disabled={busy} onClick={check}>{pending === 'check' && <Spinner />}检查更新</button>
-        {mayDownload && (status.phase !== 'staged' || status.mode !== 'full') && <button className="btn" disabled={busy} onClick={() => stage('full')}>下载完整 ZIP</button>}
-        {mayDownload && status.phase !== 'staged' && <button className="btn primary" disabled={busy} onClick={() => stage('auto')}>下载更新</button>}
-        {status.phase === 'staged' && <button className="btn primary" disabled={busy || activity.busy} onClick={() => act('install', async () => {
-          const response = await api().request('app.installUpdate', {});
-          if (response.cancelled) toast('已取消重启，可稍后再行安装');
-          else if (!response.ok) setError('未能开始安装更新。');
-        })}>重启并安装</button>}
+        {releaseSites(result).map((site) => <button key={site} className="btn ghost" data-testid={`release-${site}`} disabled={!!pending} onClick={() => act('release', async () => { await api().request('app.openRelease', { site }); })}>{SITE_LABEL[site]} 发行页<I.ext s={15} /></button>)}
+        <button className="btn" style={{ marginLeft: 'auto' }} data-testid="update-check" disabled={!!pending} onClick={check}>{pending === 'check' && <Spinner />}检查更新</button>
       </>}>
       <div className="col upd" data-tour="update">
-        {result && !result.error && <>
-          <h3>{result.hasUpdate ? <>新版本 <b className="num">{result.latest}</b></> : <>已是最新版本 <b className="num">{result.current}</b></>}</h3>
-          {result.hasUpdate && <p className="dim">当前版本 {result.current}{!result.canInstall && '。新版本未附可自动安装的更新包，请前往发布页下载。'}</p>}
-          {result.notes && <pre>{result.notes}</pre>}
-        </>}
-        {status.phase !== 'idle' && <div className={'callout ' + (status.phase === 'error' || status.phase === 'rolledBack' ? 'warn' : '')} role="status">
-          {busy && <Spinner />}<div className="col"><b>{UPDATE_LABELS[status.phase]}{status.latest && ` ${status.latest}`}{status.mode && `（${status.mode === 'full' ? '完整 ZIP' : '增量更新'}）`}</b>
-          {status.progress !== undefined && <progress max={1} value={status.progress} aria-label="下载进度" />}
-          {status.message && <span>{status.message}</span>}</div>
-        </div>}
-        {activity.blockers.length > 0 && <div className="callout" role="status">
-          <div className="col"><b>安装前须待以下操作结束</b>{activity.blockers.map((item) => <span key={item.id}>
-            {item.label}，{item.stage === 'saving' ? '正在保存' : item.stage === 'preparing' ? '正在准备' : '正在运行'}{item.cancellable ? '，可取消' : ''}
-          </span>)}</div>
-        </div>}
-        {(error || (pending === '' && result?.error)) && <div className="callout warn" role="alert">{error || result?.error}</div>}
+        {pending === 'check' && <p className="dim" role="status">正在检查版本，网络不通时最长需要约 30 秒。</p>}
+        {result && <UpdateResult result={result} />}
+        {error && <div className="callout warn" role="alert">{error}</div>}
         <label className="pop-sw"><span>启动时自动检查更新</span><input type="checkbox" className="switch" checked={autoCheck ?? false} disabled={autoCheck === null || !!pending} onChange={(event) => {
           const enabled = event.currentTarget.checked;
           void act('settings', async () => setAutoCheck((await api().request('app.saveUpdateSettings', { autoCheck: enabled })).autoCheck));

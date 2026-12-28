@@ -20,7 +20,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow, async_runtime};
 use super::{
     keyboard_hook::{InputBlock, KeyboardActions, KeyboardHook, Keymap},
     preferences::PreferencesStore,
-    updater,
+    update_check, updater,
     windows::{self, MAIN, PAD, PREVIEW, PreviewPatch, Windows, error},
 };
 
@@ -295,7 +295,6 @@ impl HostState {
                 );
                 events.push(self.preferences_event());
                 events.push(keyboard_event(self.keyboard_status()));
-                events.push(json!({"type": "app.updateStatus", "status": self.updates.status()}));
                 return serde_json::to_value(bundle).map_err(GatewayError::from_error);
             }
             Some(CoreService::Legacy(core)) => core.snapshot(),
@@ -1102,11 +1101,9 @@ pub async fn host_request(
             return Ok(json!({"ok": true}));
         }
         "app.openRelease" => {
-            updater::open_url(
-                &app,
-                "https://github.com/XiaoyuBook/auto-bdsp-rng/releases/latest",
-            )
-            .map_err(GatewayError::new)?;
+            let request: update_check::OpenRelease = payload_as(payload)
+                .map_err(|error| GatewayError::coded("INVALID_PAYLOAD", error))?;
+            updater::open_url(&app, request.site.page_url()).map_err(GatewayError::new)?;
             return Ok(json!({"ok": true}));
         }
         "notify.openQqGuide" => {
@@ -1262,7 +1259,6 @@ pub async fn host_request(
                 ));
             }
         }
-        "app.getUpdateStatus" => return Ok(host.updates.status()),
         "window.minimize"
         | "window.toggleMaximize"
         | "window.startDragging"
@@ -1291,18 +1287,15 @@ pub async fn host_request(
             .map_err(GatewayError::from_error)?;
         }
         "app.checkUpdate" => {
+            // 联网最长要等 30 秒，放在独立的工作线程，不占用界面、发键、视频和自动任务的线程。
+            // 只在玩家点击时执行，运行中的任务不等待它，也不读取它的结果。
             let current = app.package_info().version.to_string();
-            return Ok(
-                json!({"latest": current, "current": current, "hasUpdate": false, "notes": "", "error": updater::UPDATE_UNAVAILABLE, "canInstall": false}),
-            );
-        }
-        "app.stageUpdate" | "app.installUpdate" => {
-            let failure = host.updates.unavailable();
-            let _ = app.emit(
-                BACKEND_EVENT,
-                json!({"type": "app.updateStatus", "status": host.updates.status()}),
-            );
-            return Err(failure);
+            return async_runtime::spawn_blocking(move || {
+                let source = update_check::HttpSource::new(&current);
+                json!(update_check::check(&current, &source))
+            })
+            .await
+            .map_err(GatewayError::from_error);
         }
         _ => return forward_request(app, label, command, payload).await,
     }
