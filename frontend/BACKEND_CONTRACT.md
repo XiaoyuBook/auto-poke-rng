@@ -24,7 +24,7 @@ interface Backend {
 
 ## Tauri 宿主适配
 
-- `request(command, payload)` 映射为 `host_request { command, payload }`。独立预览使用 `preview.open {}`。浮窗走原有 `controller.*Gamepad`、`pad.move` / `pad.resetPosition`，位置变化以相对拖动起点的屏幕像素为单位。自动流程占用手柄时 `controller.openGamepad` 照常返回 `open: true`，键盘状态为 `{ enabled: false, available: false }`，浮窗只能查看：`controller.output` 就是流程已写出的按键，`controller.toggleKeyboard` 与 `controller.setKeyboard { enabled: true }` 报错且不写串口。编辑器脚本占用时开窗仍报错。运行结束后键盘状态变为 `available: true`，不会自动启用。
+- `request(command, payload)` 映射为 `host_request { command, payload }`。独立预览使用 `preview.open {}`。浮窗走原有 `controller.*Gamepad`、`pad.move` / `pad.resetPosition`，位置变化以相对拖动起点的屏幕像素为单位。自动流程或编辑器脚本占用手柄时 `controller.openGamepad` 照常返回 `open: true`，键盘状态为 `{ enabled: false, available: false }`，浮窗只能查看：`controller.output` 就是流程已写出的按键，`controller.toggleKeyboard` 与 `controller.setKeyboard { enabled: true }` 报错且不写串口。伊机控未连接时开窗报错。运行结束后键盘状态变为 `available: true`，不会自动启用。
 - 先注册 `backend-event` 并缓冲，再调用 `host_snapshot`。快照 `{ sessionEpoch, watermarks, cursors, snapshot }` 的 `snapshot` 可为按因果顺序排列的 `BackendEvent[]` 或 `{ events: BackendEvent[] }`，早期版本也可在顶层给 `events`。7 个切片分别为 `devices`、`controller`、`activity`、`capture`、`script`、`run`、`prefs`。`sessionEpoch` 换代时清除旧读模型并重放快照。
 - 网关增量 `{ sessionEpoch, slice?, sliceSeq?, stream?, cursor?, gap?, event }` 按同代同切片的 `BigInt` 水位去重。`log`、`timeline`、`recorded` 独立走追加游标，`stream` 缺省时由 `event.type` 推断。日志游标发生 `LogGap` 时携带 `gap` 和 `log.reset { entries }` 替换日志窗口，也可把第一个新条目作为 `log` 并随后续传。原生宿主的键盘状态和浮窗关闭可直发 `BackendEvent`。
 - 首批五切片结构 [`core-contract.ts`](./src/contract/generated/core-contract.ts) 仍可读取基础视频、控制器输出和脚本状态。该格式的 Rust 生成方式见 [契约生成与校验](../crates/README.md#重新生成-typescript-契约)。

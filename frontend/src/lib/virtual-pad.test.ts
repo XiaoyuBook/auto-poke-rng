@@ -137,8 +137,8 @@ it.each([true, false].flatMap(manual => (['普通菜单', '保留编辑器', '�
         devices = { ...devices, easycon: { status: 'connected', port, ...(leased ? { busyBy: 'editor' as const } : {}) } };
         publish({ payload: { type: 'device.status', devices } });
       } else if (command === 'controller.openGamepad') {
-        if (leased && payload.enableKeyboard === true) throw new Error('控制器已被占用');
-        const enabled = payload.enableKeyboard === true;
+        // SPEC-LOCK：脚本占用手柄时宿主照常开窗，回执为只看。
+        const enabled = payload.enableKeyboard === true && !leased;
         return { open: true, keyboard: { enabled, available: !leased } };
       }
     });
@@ -160,13 +160,8 @@ it.each([true, false].flatMap(manual => (['普通菜单', '保留编辑器', '�
       if (manual) menuButton('打开虚拟手柄')();
       else { setUi({ popover: null }); void showRecordingPad(); }
       expect(invoke.mock.calls.some(([, args]) => args?.command === 'controller.setTypingInInput')).toBe(false);
-      if (leased && manual) {
-        await vi.waitFor(() => expect(getState().toasts.at(-1)?.text).toContain('控制器已被占用'));
-        expect(getState().ui.pad).toBe(false);
-      } else {
-        await vi.waitFor(() => expect(getState().ui.pad).toBe(true));
-        expect(getState().controllerKeyboard).toEqual({ enabled: manual, available: !leased });
-      }
+      await vi.waitFor(() => expect(getState().ui.pad).toBe(true));
+      expect(getState().controllerKeyboard).toEqual({ enabled: manual && !leased, available: !leased });
       expect(invoke.mock.calls.filter(([, args]) => args?.command === 'controller.openGamepad').map(([, args]) => args?.payload)).toEqual([{ enableKeyboard: manual }]);
       expect(invoke.mock.calls.some(([, args]) => args?.command === 'controller.setKeyboard')).toBe(false);
     } finally { off(); setState(() => original); }

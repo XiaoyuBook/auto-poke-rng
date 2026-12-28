@@ -965,8 +965,17 @@ fn keys_of(report: &SwitchReport) -> String {
 }
 
 /// 返回“毫秒 报文”序列、去重后的状态序列（状态:行:剩余等待）和最后的错误文字。
-fn replay_editor(text: &str, steps: &[Step]) -> (String, String, String) {
+/// `pad` 为真时，脚本每次停在等待或暂停上都开关一次只看浮窗，并试着操作它。
+fn replay_editor(text: &str, steps: &[Step], pad: bool) -> (String, String, String) {
     let replay = Replay::new(None);
+    let mut view = core_scenarios::ViewPad::new(&replay.core);
+    let mut visit = || {
+        if pad {
+            view.open();
+            view.assert_locked();
+            view.close();
+        }
+    };
     let keys = Arc::new(std::sync::Mutex::new(Vec::new()));
     replay.serial.observe_reports({
         let (clock, keys) = (replay.clock.clone(), keys.clone());
@@ -984,11 +993,13 @@ fn replay_editor(text: &str, steps: &[Step]) -> (String, String, String) {
                 script_state(&rx, |s| {
                     s["status"] == "running" && s["line"] == line && s["waitLeftMs"] == left
                 });
+                visit();
             }
             Step::To(ms) => assert!(replay.clock.advance_to(ms)),
             Step::Pause => {
                 replay.request("scripts.pause", Value::Null);
                 script_state(&rx, |s| s["status"] == "paused");
+                visit();
             }
             Step::PauseFails => drop(replay.request("scripts.pause", Value::Null)),
             Step::Resume(text, ok) => assert_eq!(
@@ -1052,11 +1063,62 @@ fn spec_lock_editor_script_loop_keeps_keys_times_and_states() {
         ("运行时报错", "A DOWN\nWAIT 10\n$b = 0\n$a = 1 / $b\nB DOWN", &[Waiting(2, 10), To(10)], "0 -, 0 A, 10 -", "running:-:- running:1:- running:2:- running:2:10 running:3:- running:4:- error:4:-", "场景 回放.ecs:4: 除数不能为 0"),
     ];
     for &(name, text, steps, keys, states, error) in cases {
-        let actual = replay_editor(text, steps);
-        assert_eq!(
-            (actual.0.as_str(), actual.1.as_str(), actual.2.as_str()),
-            (keys, states, error),
-            "{name}"
-        );
+        // SPEC-LOCK：开关只看浮窗不改变按键、时刻、状态和错误。
+        for pad in [false, true] {
+            let actual = replay_editor(text, steps, pad);
+            assert_eq!(
+                (actual.0.as_str(), actual.1.as_str(), actual.2.as_str()),
+                (keys, states, error),
+                "{name} pad={pad}"
+            );
+        }
     }
+}
+
+/// SPEC-LOCK：编辑器脚本按下、松开和收尾归中正在写串口时开关只看浮窗，报文不多也不少；
+/// 脚本结束后仍须由玩家主动恢复控制。
+#[test]
+fn view_only_pad_during_editor_writes_adds_nothing() {
+    let deadline = || Instant::now() + Duration::from_secs(5);
+    let run = |pad: bool| {
+        let replay = Replay::new(None);
+        let before = replay.serial.reports().len();
+        let mut view = core_scenarios::ViewPad::new(&replay.core);
+        let rx = replay.core.subscribe_events();
+        let mut during = |write: &mut dyn FnMut()| {
+            let gate = replay.serial.block_next_write();
+            write();
+            assert!(gate.wait_until_entered(deadline()));
+            if pad {
+                view.open();
+                view.assert_locked();
+                view.close();
+            }
+            gate.release();
+        };
+        // 首个写入是接管时的归中，租约已经取得；启动命令要等它写完才返回，放到另一条线程。
+        let start = std::cell::RefCell::new(None);
+        during(&mut || {
+            let core = replay.core.clone();
+            let payload = json!({"path": SCRIPT_PATH, "text": "A 100"});
+            *start.borrow_mut() = Some(std::thread::spawn(move || {
+                core.request("scripts.run", payload).unwrap();
+            }));
+        });
+        start.into_inner().unwrap().join().unwrap();
+        script_state(&rx, |s| s["status"] == "running" && s["waitLeftMs"] == 100);
+        during(&mut || assert!(replay.clock.advance_to(100)));
+        idle(&rx);
+        let output = replay.core.controller_port().output();
+        assert!(!output.lease_active);
+        assert_ne!(
+            output.manual_state,
+            controller_port::ManualChannelState::Enabled
+        );
+        replay.serial.reports().split_off(before)
+    };
+    let baseline = run(false);
+    let pressed = |r: &&SwitchReport| r.buttons == [SwitchButton::A];
+    assert_eq!(baseline.iter().filter(pressed).count(), 1);
+    assert_eq!(run(true), baseline);
 }

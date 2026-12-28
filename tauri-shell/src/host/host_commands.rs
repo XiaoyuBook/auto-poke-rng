@@ -605,7 +605,7 @@ impl HostState {
     }
 
     /// 先接管游戏键，再创建、定位和显示 WebView2。自动显示保留当前模式。
-    /// SPEC-LOCK：自动流程占用手柄时照常打开，浮窗保持待机、只能查看，不申请租约也不写串口。
+    /// SPEC-LOCK：流程或编辑器脚本占用手柄时照常打开，浮窗保持待机、只能查看，不申请租约也不写串口。
     fn present_pad<T>(
         &self,
         enable_keyboard: bool,
@@ -638,15 +638,9 @@ impl HostState {
                 match hook.set_mode(ManualChannelState::Enabled) {
                     Ok(()) => true,
                     // 以启用被拒绝为准，不先查占用再启用：预留可能恰好在两步之间发生或释放。
-                    Err(KeyboardHookError::Controller(ControllerError::Busy))
-                        if !self.held_by_editor() =>
-                    {
-                        false
-                    }
+                    Err(KeyboardHookError::Controller(ControllerError::Busy)) => false,
                     Err(err) => {
-                        return Err(format!(
-                            "无法启用虚拟手柄，请确认伊机控已连接，且未被任务占用。{err}"
-                        ));
+                        return Err(format!("无法启用虚拟手柄，请确认伊机控已连接。{err}"));
                     }
                 }
             }
@@ -671,18 +665,6 @@ impl HostState {
         }
         show(pad);
         Ok(())
-    }
-
-    /// 手柄由编辑器脚本直接持有，不属于自动流程的任务预留。
-    fn held_by_editor(&self) -> bool {
-        self.controller
-            .lock()
-            .unwrap()
-            .as_ref()
-            .is_some_and(|port| {
-                let output = port.output();
-                output.lease_active && !output.automation_reserved
-            })
     }
 
     fn install_pad_hook(&self, keyboard: KeyboardHook) -> Result<(), String> {
@@ -1673,7 +1655,7 @@ mod regression_tests {
     }
 
     /// SPEC-LOCK：流程中反复打开、关闭浮窗不产生任何串口写入，包括流程结束后才写出的归中；
-    /// 编辑器脚本占用时仍拒绝打开。
+    /// 编辑器脚本直接持有租约时同样如此。
     #[test]
     fn view_only_pad_opens_and_closes_without_queueing_a_neutral() {
         use controller_port::{MockEasyConTransport, SwitchButton, SwitchReport};
@@ -1712,9 +1694,12 @@ mod regression_tests {
 
         host.install_pad_hook(KeyboardHook::test_fixture().0)
             .unwrap();
-        let error = host.present_pad(true, || Ok(()), |()| {}).unwrap_err();
-        assert!(error.contains("无法启用虚拟手柄"), "{error}");
+        host.present_pad(true, || Ok(()), |()| {}).unwrap();
+        assert_eq!(host.capture_state().keys, [0x1b]);
+        host.teardown_keyboard();
         next.release_neutral().unwrap();
+        // 能无报文交还说明队列已空，关窗没有留下待写的归中。
+        assert_eq!(serial.reports()[writes..], expected);
     }
 
     #[test]
@@ -2120,9 +2105,11 @@ mod regression_tests {
                     },
                     |()| visible = true,
                 );
-                assert_eq!(prepared, !open.enable_keyboard);
-                assert_eq!(result.is_err(), open.enable_keyboard);
-                assert_eq!(visible, !open.enable_keyboard);
+                // SPEC-LOCK：没有连接时拒绝主动开窗；手柄被占用时照常显示，但只能查看。
+                let opens = leased || !open.enable_keyboard;
+                assert_eq!(prepared, opens);
+                assert_eq!(result.is_ok(), opens);
+                assert_eq!(visible, opens);
                 assert!(!host.keyboard_status().enabled);
             }
         }
