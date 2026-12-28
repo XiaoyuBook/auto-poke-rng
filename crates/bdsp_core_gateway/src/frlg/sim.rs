@@ -4,7 +4,7 @@ use super::{CoreGateway, startup::Signal};
 use arbiter::CancelToken;
 use ecs_runtime::{AdapterError, GamepadSink, ScriptInput};
 use frlg_automation::{
-    flow::{Battle, Flaw, Header, Place, StatItems},
+    flow::{Battle, Flaw, Header, Place, StatItems, Unread},
     initialization::Screen,
     map_reference::LumaGrid,
 };
@@ -262,7 +262,18 @@ pub(super) fn header() -> Option<Option<Header>> {
     })
 }
 
-pub(super) fn stats() -> Option<Option<StatItems>> {
+pub(super) fn stats() -> Option<Result<[u16; 6], Unread>> {
+    let items = stat_items()?;
+    Some(items.ok_or(Unread::OtherPage).and_then(|items| {
+        let mut stats = [0; 6];
+        for (item, read) in items.into_iter().enumerate() {
+            stats[item] = read.map_err(|flaw| Unread::Item(item, flaw))?;
+        }
+        Ok(stats)
+    }))
+}
+
+pub(super) fn stat_items() -> Option<Option<StatItems>> {
     with(|sim| {
         let stats = sim.world.game.mon().stats;
         let dim = Flaw::Low {

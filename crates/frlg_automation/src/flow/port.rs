@@ -92,12 +92,21 @@ pub enum Flaw {
     Tie { place: Place, score: i32 },
     /// 首位读成 0。
     Zero { place: Place },
-    /// 读出的值不合物种、等级和性格，带合法值的下限和上限。由流程判断，识图方法不返回。
+    /// 读出的值不合物种、等级和性格，带合法值的下限和上限。
     Outside { value: u16, range: (u16, u16) },
 }
 
 /// 一帧里的六项能力，顺序为 HP、攻击、防御、特攻、特防、速度。
 pub type StatItems = [Result<u16, Flaw>; 6];
+
+/// 当前帧没有读出六项能力的原因。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unread {
+    /// 画面不是能力页。
+    OtherPage,
+    /// 第几项（从 0 起）先没读出来，之后的项没有识别。
+    Item(usize, Flaw),
+}
 
 /// 后台听声音判闪的进展。
 #[derive(Clone, Debug, PartialEq)]
@@ -186,8 +195,12 @@ pub trait Port {
     fn battle(&self) -> Result<Option<Battle>, String>;
     /// 从当前帧读信息页签。`species` 只用来判断性别，等级由流程核对。
     fn header(&self, species: u16) -> Result<Option<Header>, String>;
-    /// 从当前帧逐项读六项能力，不是能力页时返回 `None`。取值范围由流程核对。
-    fn stats(&self) -> Result<Option<StatItems>, String>;
+    /// 从当前帧读六项能力。遇到第一项没读出来、或不符合该物种在此等级的取值范围就停下，返回这一项的原因。
+    ///
+    /// 不继续识别其余各项：每帧耗时变长会改变之后取到的帧，读数和重开的时刻随之改变。
+    fn stats(&self, species: u16, header: Header) -> Result<Result<[u16; 6], Unread>, String>;
+    /// 从当前帧逐项读完六项，不核对取值范围，不是能力页时返回 `None`。只在读数期限之后说明原因时用。
+    fn stat_items(&self) -> Result<Option<StatItems>, String>;
     /// 在 `within` 内等开场信号，返回是否看到。
     fn startup(&mut self, signal: Startup, within: Duration) -> Result<bool, String>;
     /// 在后台听 `from` 到 `until` 这一段并判闪，取代上一次的监听。没有选声音来源时返回 `false`。

@@ -13,7 +13,7 @@ use ecs_runtime::{AdapterError, GamepadSink, ScriptInput, StickSide};
 pub(super) use frlg_automation::flow::{Flow, Mode};
 use frlg_automation::{
     console::Console,
-    flow::{Battle, Event, Frame, Header, Job, Key, Listening, Port, Startup, StatItems},
+    flow::{Battle, Event, Frame, Header, Job, Key, Listening, Port, Startup, StatItems, Unread},
     grass::Plan,
     initialization::{Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
@@ -500,8 +500,14 @@ impl Port for Device<'_> {
             .header(self.view()?, species, || self.check())
     }
 
-    fn stats(&self) -> Result<Option<StatItems>, String> {
-        self.job.reader.stats(self.view()?, || self.check())
+    fn stats(&self, species: u16, header: Header) -> Result<Result<[u16; 6], Unread>, String> {
+        self.job
+            .reader
+            .stats(self.view()?, species, header, || self.check())
+    }
+
+    fn stat_items(&self) -> Result<Option<StatItems>, String> {
+        self.job.reader.items(self.view()?, || self.check())
     }
 
     fn startup(&mut self, signal: Startup, within: Duration) -> Result<bool, String> {

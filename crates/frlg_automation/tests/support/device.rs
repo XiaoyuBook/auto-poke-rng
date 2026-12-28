@@ -5,20 +5,22 @@ use frlg_automation::{
     console::{Console, system_label},
     flow::{
         Battle, Event, Flow, Frame, Header, Job, Key, LABELS, Listening, Mode, Port, ROUTES,
-        Startup,
+        Startup, outside,
     },
     grass::Plan,
     initialization::{self, Device, Observation, Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
     project::PlanSummary,
-    sound::{
-        MIN_MATCH_POINTS, MatchScore, SoundOutcome, TARGET_SAMPLE_RATE, WindowEvaluation,
-    },
+    sound::{MIN_MATCH_POINTS, MatchScore, SoundOutcome, TARGET_SAMPLE_RATE, WindowEvaluation},
 };
 use serde_json::Value;
-use std::{cell::Cell, collections::VecDeque, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+    time::Duration,
+};
 
-pub use frlg_automation::flow::{Flaw, Place, StatItems};
+pub use frlg_automation::flow::{Flaw, Place, StatItems, Unread};
 
 pub const STOPPED: &str = "玩家已停止";
 
@@ -57,6 +59,8 @@ pub struct Virtual {
     pub stats_after_store: Option<[u16; 6]>,
     /// 按采集毫秒和真实的六项给出能力页逐项读数，不是能力页时返回 `None`。未设置时按画面读出。
     pub stat_items: Option<StatScript>,
+    /// 为说明原因而读完六项的时刻。
+    pub full_reads: RefCell<Vec<u64>>,
     /// 从这一刻起信息页才看清闪光标志。
     pub mark_from: Option<Moment>,
     /// 从这一刻起信息页换成另一只的读数。
@@ -73,7 +77,7 @@ pub struct Virtual {
     pub stop_in_search: Option<u32>,
     checks_left: Cell<Option<u32>>,
     stored: bool,
-    /// 判断一次画面类型的额外耗时，设了 `stat_items` 时也是读一次能力页的耗时。
+    /// 判断一次画面类型的额外耗时。
     pub judge_ms: u64,
     /// 保存一张截图的耗时。
     pub save_ms: u64,
@@ -110,6 +114,7 @@ impl Virtual {
             after_store: None,
             stats_after_store: None,
             stat_items: None,
+            full_reads: RefCell::default(),
             mark_from: None,
             header_from: None,
             homes: Vec::new(),
@@ -170,6 +175,22 @@ impl Virtual {
         let (seq, captured_ms) = self.world.latest();
         self.world.spend(self.world.read_ms);
         Frame { seq, captured_ms }
+    }
+
+    // 当前帧的六项读数，`stats` 和 `stat_items` 共用。
+    fn items(&self) -> Option<StatItems> {
+        let stats = match self.stats_after_store {
+            Some(stats) if self.stored => stats,
+            _ => self.world.game.mon().stats,
+        };
+        if self.shown() != Scene::Stats {
+            return None;
+        }
+        match &self.stat_items {
+            Some(script) => script(self.basis.captured_ms, stats),
+            None if stats == UNREADABLE => Some([Err(DIM); 6]),
+            None => Some(stats.map(Ok)),
+        }
     }
 
     fn await_frame(&mut self, deadline: u64) {
@@ -372,24 +393,30 @@ impl Port for Virtual {
         }))
     }
 
-    // 与网关相同，逐项给出读数，是否合法由流程核对。
-    fn stats(&self) -> Result<Option<StatItems>, String> {
-        let stats = match self.stats_after_store {
-            Some(stats) if self.stored => stats,
-            _ => self.world.game.mon().stats,
+    // 与网关相同，六项都要落在该物种的取值范围内才算读出，停在第一项没读出来的地方。
+    fn stats(&self, species: u16, header: Header) -> Result<Result<[u16; 6], Unread>, String> {
+        let Some(items) = self.items() else {
+            return Ok(Err(Unread::OtherPage));
         };
-        if self.shown() != Scene::Stats {
-            return Ok(None);
-        }
-        let items = match &self.stat_items {
-            Some(script) => {
-                self.pending.set(self.pending.get() + self.judge_ms);
-                return Ok(script(self.basis.captured_ms, stats));
+        let mut stats = [0; 6];
+        for (item, read) in items.into_iter().enumerate() {
+            let flaw = match read {
+                Ok(value) => {
+                    stats[item] = value;
+                    outside(self.game, species, header, item, value)
+                }
+                Err(flaw) => Some(flaw),
+            };
+            if let Some(flaw) = flaw {
+                return Ok(Err(Unread::Item(item, flaw)));
             }
-            None if stats == UNREADABLE => [Err(DIM); 6],
-            None => stats.map(Ok),
-        };
-        Ok(Some(items))
+        }
+        Ok(Ok(stats))
+    }
+
+    fn stat_items(&self) -> Result<Option<StatItems>, String> {
+        self.full_reads.borrow_mut().push(self.world.now);
+        Ok(self.items())
     }
 
     // 与网关的开场观察相同：40 ms 采样一次，版权页稳定 100 ms 后等暗转，期间最多顺延 2700 ms。

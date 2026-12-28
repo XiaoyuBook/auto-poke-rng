@@ -1,4 +1,4 @@
-//! Issue #96：能力页六项的读数。没读出来时写明原因，各项在不同帧各自稳定时照样读出。
+//! Issue #96：能力页六项没读出来时写明原因。只认整页读数，读法、期限和重开前的核对都不因此改变。
 use super::candy::said;
 use super::{Random, case, presses, results};
 use crate::device::{DIM, Flaw, Place, StatItems, Virtual, run};
@@ -101,12 +101,14 @@ fn a_readable_page_adds_nothing() {
         let results: Vec<Value> = results(&device.world);
         assert!(results[0].get("unreadReason").is_none());
         assert!(results[0]["stats"].is_array());
+        assert!(device.full_reads.borrow().is_empty());
     }
 }
 
-// 验收标准：各项在不同帧各自稳定时读得出来，仍在 5 秒期限内，重开前也用同样的读法核对。
+// SPEC-FRLG：各项在不同帧各自稳定、却从未同帧读全时，仍是没读出来。拼起来的读数分不清是否混进了
+// 一直读错的一项，领取和御三家会因此重开漏认标志的闪光。
 #[test]
-fn items_stable_in_different_frames_are_read() {
+fn items_stable_in_different_frames_stay_unread() {
     let mut random = Random(96);
     for sample in 0..20 {
         let (span, first) = (150 + random.below(130), random.below(6));
@@ -114,29 +116,20 @@ fn items_stable_in_different_frames_are_read() {
             items[((first + at / span) % 6) as usize] = Err(DIM);
             true
         };
-        let (result, device, seen) = play("连续校准", edit, |_| {});
-        assert_eq!(result, Ok(()), "第 {sample} 组");
-        let results = results(&device.world);
-        let mon = case("single").setup.encounters[0];
-        assert_eq!(results[0]["stats"], serde_json::json!(mon.stats));
-        assert_eq!(said(&device.world, "没读出来"), 0);
-        // 到了期限才有结论，不提前也不延后。画面第 17 ms 一帧，读一帧 3 ms。
-        let took = at(&device, "能力值 [") - right(&device);
-        assert!((5000..5020).contains(&took), "{took}");
-        // 每一帧都有一项读不出来，整页规则不会接受其中任何一帧。
-        assert!(
-            seen.iter()
-                .all(|row| row.1.unwrap().iter().any(Result::is_err))
-        );
-        // 核对之后才按 HOME 重开，读数和重开之间没有多余的键。
-        let read = at(&device, "能力值 [");
-        let rows = presses(&device.world);
-        assert_eq!(rows.iter().find(|row| row.0 >= read).unwrap().1, "HOME");
+        let (_, device, seen) = play("连续校准", edit, |_| {});
+        assert_eq!(said(&device.world, "能力值 ["), 0, "第 {sample} 组");
+        assert_eq!(said(&device.world, &format!("{REASON}")), 1);
+        // 补读六项只有一次，在期限之后，用的是已经取到的那一帧。
+        let deadline = right(&device) + 1 + 5000;
+        let reads = device.full_reads.borrow();
+        assert_eq!(reads.len(), 1);
+        assert!((deadline..deadline + 20).contains(&reads[0]), "{reads:?}");
+        assert_eq!(at(&device, REASON), reads[0]);
+        assert_eq!(seen[seen.len() - 1].0, seen[seen.len() - 2].0);
     }
 }
 
-// 性质：随机画面下，结论、数值和时刻都与独立写出的规则一致。原来读得出来的，时刻仍是整页首次
-// 持续 100 ms 的那一帧。
+// 性质：随机画面下，当且仅当有一段持续 100 ms 的完整读数时读得出来，时刻就是满 100 ms 的那一帧。
 #[test]
 fn whole_pages_are_accepted_at_the_same_frame() {
     let mut random = Random(2026);
@@ -174,15 +167,18 @@ fn whole_pages_are_accepted_at_the_same_frame() {
                 let took = at(&device, "能力值 [") - when;
                 assert!(took < 30, "第 {sample} 组 {took}");
             }
-            None if !read => unread += 1,
-            None => {}
+            None => {
+                unread += 1;
+                // 期限前最后 100 ms 内才满的不在此列，由期限的用例核对。
+                assert!(expected.is_some() || !read, "第 {sample} 组");
+            }
         }
     }
     println!("60 组：{early} 组整页读出，{unread} 组没读出来");
     assert!(early > 15 && early < 60, "{early} {unread}");
 }
 
-// 其余五项都读得出，一项一直出界：整页和逐项都不接受，原因只写这一项。
+// 其余五项都读得出，一项一直出界：不接受，原因只写这一项。
 #[test]
 fn one_item_out_of_range_is_named() {
     for item in 0..6 {
@@ -204,72 +200,48 @@ fn one_item_out_of_range_is_named() {
     }
 }
 
-// AUT.3：过了期限才识别完的一帧不参加表决，哪怕它在期限前采集。
+// 重开前的核对只有 2 秒，而且只认整页：到期限还差一帧满 100 ms 就停机，不发 HOME。
 #[test]
-fn a_frame_finished_after_the_deadline_never_votes() {
-    let mut late = 0;
-    for judge in 0..=16 {
-        // 速度从 `from` 起才读得出来，防御同时读不出来，因此整页始终不成立。
-        let read = |from: u64| {
-            let edit = move |at: u64, items: &mut StatItems| {
-                items[if at >= from { 2 } else { 5 }] = Err(DIM);
-                true
-            };
-            play("单轮", edit, |device| device.judge_ms = judge)
-        };
-        let (_, device, seen) = read(0);
-        // 归中写出占 1 ms，之后才开始计时。
-        let deadline = right(&device) + 1 + 5000;
-        let base = seen[0].0;
-        // 采集 6 ms 后可读，取一帧 3 ms，再识别 `judge` 毫秒。
-        let mut done = 0;
-        let mut last = 0;
-        for &(at, _) in &seen {
-            done = done.max(at + 6) + 3 + judge;
-            if done < deadline {
-                last = at;
-            } else {
-                late += 1;
-            }
-        }
-        for back in 90..=125 {
-            let from = last - base - back;
-            let first = seen.iter().find(|row| row.0 - base >= from).unwrap().0;
-            let (_, device, _) = read(from);
-            let ok = said(&device.world, "能力值 [") == 1;
-            assert_eq!(ok, last - first >= 100, "识别 {judge} ms，往前 {back} ms");
-        }
-    }
-    assert!(late > 0, "没有抽到跨过期限的一帧");
-}
-
-// 重开前核对：六项里有一项读成别的数，或画面离开能力页，都不发 HOME。
-#[test]
-fn a_changed_page_is_not_confirmed() {
-    let mon = case("single").setup.encounters[0];
-    // 仍是合法的数值，只有核对时才显示。
-    let mut other = mon.stats;
-    other[3] += 1;
-    for change in [0, 1, 2, 3] {
+fn confirming_before_a_restart_keeps_its_own_deadline() {
+    // 首轮很快读出，写完结果后画面有一项读不出来，`wait` 毫秒后恢复。
+    let run = |wait: Option<u64>| {
+        let clear = Rc::new(std::cell::Cell::new(None));
+        let from = clear.clone();
         let edit = move |at: u64, items: &mut StatItems| {
-            items[(at / 200 % 6) as usize] = Err(DIM);
-            // 能力页在 RIGHT 之后约 235 ms 才出现，核对从 4766 ms 左右开始，画面在满 100 ms 之前变化。
-            if at > 4820 {
-                match change {
-                    0 => return false,
-                    1 => items[3] = Err(DIM),
-                    3 => {}
-                    _ => items[3] = items[3].map(|value| value + 1),
+            // 读数满 100 ms 就采用，150 ms 之后的帧都属于核对。
+            if at > 150 {
+                let start = from.get().unwrap_or(at);
+                from.set(Some(start));
+                if wait.is_none_or(|wait| at < start + wait) {
+                    items[(at / 200 % 6) as usize] = Err(DIM);
                 }
             }
             true
         };
-        let (result, device, _) = play("连续校准", edit, |device| {
-            device.stats_after_store = (change == 3).then_some(other);
-        });
-        let error = result.unwrap_err();
-        assert!(error.contains("重开前未能重新确认"), "{change} {error}");
-        assert_eq!(results(&device.world).len(), 1);
-        assert_eq!(presses(&device.world).last().unwrap().1, "RIGHT");
+        play("连续校准", edit, |_| {})
+    };
+    let homes = |device: &Virtual| {
+        let stored = at(device, "首轮校准完成");
+        let rows = presses(&device.world);
+        rows.into_iter()
+            .any(|row| row.0 >= stored && row.1 == "HOME")
+    };
+    let mut kept = Vec::new();
+    for wait in (0..2600).step_by(100) {
+        let (result, device, _) = run(Some(wait));
+        assert_eq!(result.is_ok(), homes(&device), "{wait}");
+        if let Err(error) = result {
+            assert!(error.contains("重开前未能重新确认"), "{wait} {error}");
+            kept.push(wait);
+        }
     }
+    // 画面恢复后还要稳定 100 ms，因此界限在 1.9 秒附近，之后全部停机。
+    let first = kept[0];
+    assert!((1700..=1900).contains(&first), "{kept:?}");
+    assert_eq!(kept, (first..2600).step_by(100).collect::<Vec<_>>());
+    // 各项轮流读不出来，每一项都各自稳定过，也不能算核对通过。
+    let (result, device, _) = run(None);
+    assert!(result.unwrap_err().contains("重开前未能重新确认"));
+    assert!(!homes(&device));
+    assert_eq!(results(&device.world).len(), 1);
 }

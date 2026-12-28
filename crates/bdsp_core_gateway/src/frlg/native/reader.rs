@@ -5,7 +5,7 @@ use super::super::{
 };
 use frlg_automation::{
     console::Console,
-    flow::{Battle, Flaw, Header, Place, Route, StatItems, labels},
+    flow::{Battle, Flaw, Header, Place, Route, StatItems, Unread, labels, outside},
     initialization::vision,
 };
 use frlg_rng::data;
@@ -205,18 +205,46 @@ impl Reader {
         }))
     }
 
-    // 逐项读，前面的项没读出来也继续，流程据此说明原因和逐项表决。取值范围由流程核对。
+    // 遇到第一项没读出来就停，见 `Port::stats`。
     pub(super) fn stats(
+        &self,
+        frame: ImageView<'_>,
+        id: u16,
+        read: Header,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<Result<[u16; 6], Unread>, String> {
+        #[cfg(test)]
+        if let Some(stats) = crate::frlg::sim::stats() {
+            return Ok(stats);
+        }
+        if !stats_page(frame)? {
+            return Ok(Err(Unread::OtherPage));
+        }
+        let mut result = [0; 6];
+        for (i, stat) in STATS.iter().enumerate() {
+            let value = match number(stat, |k| self.score(frame, k, &check))? {
+                Ok(value) => value,
+                Err(flaw) => return Ok(Err(Unread::Item(i, flaw))),
+            };
+            if let Some(flaw) = outside(self.route.game, id, read, i, value) {
+                return Ok(Err(Unread::Item(i, flaw)));
+            }
+            result[i] = value;
+        }
+        Ok(Ok(result))
+    }
+
+    // 读完六项，不核对取值范围，见 `Port::stat_items`。
+    pub(super) fn items(
         &self,
         frame: ImageView<'_>,
         check: impl Fn() -> Result<(), String>,
     ) -> Result<Option<StatItems>, String> {
         #[cfg(test)]
-        if let Some(stats) = crate::frlg::sim::stats() {
-            return Ok(stats);
+        if let Some(items) = crate::frlg::sim::stat_items() {
+            return Ok(items);
         }
-        if vision::summary_page(init::thumbnail(frame)?.bytes()) != Some(vision::SummaryPage::Stats)
-        {
+        if !stats_page(frame)? {
             return Ok(None);
         }
         let mut items = [Ok(0); 6];
@@ -225,6 +253,11 @@ impl Reader {
         }
         Ok(Some(items))
     }
+}
+
+fn stats_page(frame: ImageView<'_>) -> Result<bool, String> {
+    let page = vision::summary_page(init::thumbnail(frame)?.bytes());
+    Ok(page == Some(vision::SummaryPage::Stats))
 }
 
 fn recognize_battle(
@@ -541,22 +574,6 @@ mod tests {
         .unwrap()
     }
 
-    // 一帧里六项都读出并且合法时的读数。
-    fn whole(
-        reader: &Reader,
-        frame: ImageView<'_>,
-        species: u16,
-        header: Header,
-    ) -> Option<[u16; 6]> {
-        let items = reader.stats(frame, || Ok(())).unwrap()?;
-        let mut stats = [0; 6];
-        for (value, item) in stats.iter_mut().zip(items) {
-            *value = item.ok()?;
-        }
-        frlg_automation::flow::legal_stats(reader.route.game, species, header, stats)
-            .then_some(stats)
-    }
-
     // Issue #41：两张提示图各自只认自己的画面，空白对话框两张都不认。把内置图片按标注位置贴到
     // 对话框底色上，只核对图片、区域和阈值彼此相容，真实画面要等实机确认。
     #[test]
@@ -706,7 +723,11 @@ mod tests {
                 header,
                 "{file}"
             );
-            assert_eq!(whole(&reader, view, 47, expected), stats, "{file}");
+            assert_eq!(
+                reader.stats(view, 47, expected, || Ok(())).unwrap().ok(),
+                stats,
+                "{file}"
+            );
         }
         use frlg_automation::initialization::Screen;
         for (file, expected) in [
@@ -774,7 +795,10 @@ mod tests {
                 .unwrap()
                 .unwrap();
             let page = read(&format!("{folder}stats.png"));
-            let stats = whole(&reader, frame_view(&page), id, header).unwrap();
+            let stats = reader
+                .stats(frame_view(&page), id, header, || Ok(()))
+                .unwrap()
+                .unwrap();
             let capture = Capture {
                 species: id,
                 level: header.level,
@@ -838,7 +862,12 @@ mod tests {
                     < 85
             );
             let page = read("stats");
-            assert_eq!(whole(&reader, frame_view(&page), 82, header), Some(stats));
+            assert_eq!(
+                reader
+                    .stats(frame_view(&page), 82, header, || Ok(()))
+                    .unwrap(),
+                Ok(stats)
+            );
         }
     }
 
@@ -1009,10 +1038,8 @@ mod tests {
             }
         }
         let image = vision_ops::pixel::RgbaImage::new(1920, 1080, pixels).unwrap();
-        let items = reader
-            .stats(frame_view(&image), || Ok(()))
-            .unwrap()
-            .unwrap();
+        let view = frame_view(&image);
+        let items = reader.items(view, || Ok(())).unwrap().unwrap();
         for (index, item) in items.into_iter().enumerate() {
             match item {
                 Err(Flaw::Low { place, best }) => {
@@ -1023,5 +1050,21 @@ mod tests {
             }
         }
         assert!(items[1].is_err());
+        // 期限内的读法停在第一项没读出来的地方，不为说明原因多识一张图，否则每帧变慢、取到的帧随之改变。
+        let header = Header {
+            nature: 0,
+            level: 50,
+            gender: 0,
+        };
+        reader.begin_scores();
+        // 127 对 47 号的 HP 合法，因此先卡在攻击。
+        let read = reader.stats(view, 47, header, || Ok(())).unwrap();
+        assert_eq!(read, Err(Unread::Item(1, items[1].unwrap_err())));
+        let scored = reader.take_scores();
+        assert!(scored.contains_key("ATK_十位_9"));
+        // 攻击的十位不过，个位和后面四项都不识别。
+        let extra = ["ATK_个位", "DEF", "SPA", "SPD", "SPE"];
+        let extra = |key: &String| extra.iter().any(|name| key.starts_with(name));
+        assert!(!scored.keys().any(extra), "{scored:?}");
     }
 }

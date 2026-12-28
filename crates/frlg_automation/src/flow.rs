@@ -18,13 +18,13 @@ use std::time::Duration;
 mod port;
 mod routes;
 mod steps;
-mod votes;
+mod unread;
 pub use port::{
-    Battle, Event, Flaw, Frame, Header, Key, Listening, Place, Port, Startup, StatItems,
+    Battle, Event, Flaw, Frame, Header, Key, Listening, Place, Port, Startup, StatItems, Unread,
 };
 pub use routes::{Encounter, Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
 use steps::{Fight, Page, Standing};
-pub use votes::legal_stats;
+pub use unread::outside;
 
 /// 该路线在自己的主机上直接按标签识别的全部提示图：各路线共用的，加上它另列的。
 /// R.5：设备在第一次按键之前据此载入，缺一张就不能启动，图库里没有的也要列出。
