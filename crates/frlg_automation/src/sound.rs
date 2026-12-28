@@ -46,6 +46,13 @@ pub const MAX_PLAN_SHORTFALL_NS: i64 = 150_000_000;
 /// 有效音频峰值下限（取 4 位小数后低于此值判为静音或音量过低）。
 pub const MIN_PEAK_ROUNDED: f64 = 0.001;
 
+/// 录音至少要有这么长才能与参考音效比对，按 8 kHz 的点数计：75 帧特征，即 0.772 秒，与参考音效等长。
+/// 比它短的听完也只能得出“没听清”（附录 B.4、B.5）。
+pub const MIN_MATCH_POINTS: usize = FRAME_LEN + 74 * HOP_LEN;
+
+/// 静音或音量过低时“没听清”的原因。
+pub const TOO_QUIET: &str = "音频静音或音量过低";
+
 /// 内置原版参考音效 WAV 的预期 SHA-256（附录 B.7）。
 pub const ORIGINAL_REFERENCE_SHA256: &str =
     "5dc155d346059534c2da974908086243d1b9f4f06fed735af69765fbe2ab9917";
@@ -210,6 +217,61 @@ impl AudioPacket<'_> {
             (self.frames() as i128 * 1_000_000_000_i128) / (self.sample_rate as i128);
         i64::try_from(self.timestamp_ns as i128 + duration).ok()
     }
+
+    /// 本块落在 `[start_ns, end_ns)` 内的样本，按附录 B.4 精确裁剪，不相交时为空：
+    /// 起点 = max(0, ⌊(窗口起点 − 块时间戳) × 采样率 ÷ 10^9⌋ + 1)
+    /// 终点 = min(块长, ⌊(窗口终点 − 块时间戳) × 采样率 ÷ 10^9⌋)
+    fn clipped(&self, start_ns: i64, end_ns: i64) -> &[f32] {
+        let frame_at = |at: i64| {
+            let offset = at as i128 - self.timestamp_ns as i128;
+            floor_div(offset * self.sample_rate as i128, 1_000_000_000)
+        };
+        let from = (frame_at(start_ns) + 1).max(0);
+        let to = frame_at(end_ns).min(self.frames() as i128);
+        if to <= from {
+            return &[];
+        }
+        let channels = self.channels as usize;
+        &self.samples[from as usize * channels..to as usize * channels]
+    }
+}
+
+/// 全部声道样本的绝对值峰值，没有样本时为 0，含有无效（非有限）样本时为 `None`。
+fn peak_of(samples: &[f32]) -> Option<f32> {
+    samples.iter().try_fold(0.0_f32, |peak, value| {
+        value.is_finite().then(|| peak.max(value.abs()))
+    })
+}
+
+/// 附录 B.5：峰值取 4 位小数后低于 0.001 判为静音或音量过低。
+pub fn too_quiet(peak: f32) -> bool {
+    round_decimal(peak as f64, 4) < MIN_PEAK_ROUNDED
+}
+
+/// 重采样到 8 kHz 之后的点数（附录 B.4）。
+fn points(frames: usize, sample_rate: u32) -> usize {
+    ((frames as f64) * (TARGET_SAMPLE_RATE as f64) / (sample_rate as f64)).round_ties_even()
+        as usize
+}
+
+/// 从 `start_ns` 到 `end_ns`（纳秒）已有的录音是否一直是静音或音量过低。只看音量，不打分。
+///
+/// 裁剪、峰值和音量下限都与听完整段时相同。已有的录音不足 [`MIN_MATCH_POINTS`]、含有无效样本或
+/// 遇到第一块够响的声音时返回 `false`。各块的连续性和格式由调用方先行核对。
+pub fn only_silence(packets: &[AudioPacket<'_>], start_ns: i64, end_ns: i64) -> bool {
+    let mut length = 0;
+    for packet in packets {
+        if packet.sample_rate == 0 || packet.channels == 0 {
+            return false;
+        }
+        let samples = packet.clipped(start_ns, end_ns);
+        if !peak_of(samples).is_some_and(too_quiet) {
+            return false;
+        }
+        length += samples.len() / packet.channels as usize;
+    }
+    let rate = packets.first().map_or(TARGET_SAMPLE_RATE, |packet| packet.sample_rate);
+    points(length, rate) >= MIN_MATCH_POINTS
 }
 
 /// 音频窗口判定请求参数。
@@ -492,8 +554,7 @@ pub fn spectral_features(pcm: &Pcm) -> Result<SpectralFeatures, SoundError> {
         return Err(SoundError::value("Invalid audio format"));
     }
     let frames = pcm.frames();
-    let count = ((frames as f64) * (TARGET_SAMPLE_RATE as f64) / (pcm.sample_rate as f64))
-        .round_ties_even() as usize;
+    let count = points(frames, pcm.sample_rate);
     if count < FRAME_LEN {
         return Err(SoundError::value("音频长度不足"));
     }
@@ -682,28 +743,7 @@ pub fn evaluate_window(
         prior_end = Some(end_ns);
         covered_start.get_or_insert(packet.timestamp_ns);
 
-        // 附录 B.4 精确裁剪：
-        // 起点 = max(0, ⌊(窗口起点 − 块时间戳) × 采样率 ÷ 10^9⌋ + 1)
-        // 终点 = min(块长, ⌊(窗口终点 − 块时间戳) × 采样率 ÷ 10^9⌋)
-        let rate = packet.sample_rate as i128;
-        let channels = packet.channels as usize;
-        let frames = packet.frames() as i128;
-        let start_frame = (floor_div(
-            (request.start_ns as i128 - packet.timestamp_ns as i128) * rate,
-            1_000_000_000,
-        ) + 1)
-            .max(0);
-        let end_frame = floor_div(
-            (request.end_ns as i128 - packet.timestamp_ns as i128) * rate,
-            1_000_000_000,
-        )
-        .min(frames);
-
-        if end_frame > start_frame {
-            let from = start_frame as usize * channels;
-            let to = end_frame as usize * channels;
-            samples.extend_from_slice(&packet.samples[from..to]);
-        }
+        samples.extend_from_slice(packet.clipped(request.start_ns, request.end_ns));
     }
 
     let covered_start = covered_start.unwrap();
@@ -715,13 +755,9 @@ pub fn evaluate_window(
         return WindowEvaluation::inconclusive("音频未覆盖完整遭遇窗口");
     }
 
-    let mut peak = 0.0_f32;
-    for &value in &samples {
-        if !value.is_finite() {
-            return WindowEvaluation::inconclusive("音频样本无效");
-        }
-        peak = peak.max(value.abs());
-    }
+    let Some(peak) = peak_of(&samples) else {
+        return WindowEvaluation::inconclusive("音频样本无效");
+    };
 
     let pcm = Pcm {
         sample_rate: first_rate,
@@ -731,9 +767,8 @@ pub fn evaluate_window(
     let seconds = pcm.frames() as f64 / pcm.sample_rate as f64;
     let peak_f64 = peak as f64;
 
-    // 附录 B.5：峰值取 4 位小数后低于 0.001 判为静音或音量过低。
-    if round_decimal(peak_f64, 4) < MIN_PEAK_ROUNDED {
-        return WindowEvaluation::inconclusive_with_metrics("音频静音或音量过低", seconds, peak_f64);
+    if too_quiet(peak) {
+        return WindowEvaluation::inconclusive_with_metrics(TOO_QUIET, seconds, peak_f64);
     }
 
     let Some(refs) = references else {

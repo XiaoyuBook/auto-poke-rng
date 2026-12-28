@@ -7,7 +7,7 @@ use std::{
 };
 
 use audio_hub::{AudioBackend, AudioBuffer, AudioCapture, AudioStatus, CaptureConfig};
-use frlg_automation::sound::{MIN_PEAK_ROUNDED, round_decimal};
+use frlg_automation::sound::too_quiet;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -113,7 +113,7 @@ fn read(buffer: &AudioBuffer, now: u64) -> Level {
         AudioStatus::Idle | AudioStatus::Connecting { .. } => ("connecting", None),
     };
     let connected = state == "connected";
-    // 录满一整段才下结论。门槛与判“音频静音或音量过低”的相同，这里说没问题的设备运行时不会因此没听清。
+    // 录满一整段才下结论。与判“音频静音或音量过低”用同一个函数，这里说没问题的设备运行时不会因此没听清。
     let whole = window.blocks.first().is_some_and(|b| b.timestamp_ns <= from);
     Level {
         state,
@@ -123,7 +123,7 @@ fn read(buffer: &AudioBuffer, now: u64) -> Level {
         } else {
             0.0
         },
-        quiet: connected && whole && round_decimal(f64::from(peak(from)), 4) < MIN_PEAK_ROUNDED,
+        quiet: connected && whole && too_quiet(peak(from)),
     }
 }
 
