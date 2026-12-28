@@ -1035,6 +1035,14 @@ struct Shore {
 
 impl Shore {
     fn play(&self, route: &'static Route) -> (Result<(), String>, Virtual) {
+        self.play_with(route, |_| {})
+    }
+
+    fn play_with(
+        &self,
+        route: &'static Route,
+        edit: impl FnOnce(&mut Virtual),
+    ) -> (Result<(), String>, Virtual) {
         let mut case = outing("continuous", route);
         case.setup.buffer_ms = 5000;
         let job = with_wilds(&mut case, route, &[60]);
@@ -1052,6 +1060,7 @@ impl Shore {
         play(case, &job, |device| {
             device.world.read_ms = self.read;
             device.mute = self.mute;
+            edit(device);
         })
     }
 }
@@ -1237,8 +1246,47 @@ fn stray_results(area: &str, text: u64) -> Stray {
     row
 }
 
+// SPEC-FRLG：没抓到时先出现挣脱的提示，四种各自都能让流程停下，并说明可能已经投过球。
+// 之后菜单还会再出现，所以要看停机的原因。
+#[test]
+fn each_shake_label_stops_the_walk_on_its_own() {
+    for area in [AREAS[2], AREAS[3]] {
+        let route = find("fr_nx2", "Grass", area);
+        for label in ["晃0下", "晃1下", "晃2下", "晃3下"] {
+            for (trip, step) in [(0, 17), (1, 17)] {
+                let shore = |late_ms| Shore {
+                    menu_ms: 600,
+                    read: 60,
+                    mute: WORDS,
+                    trip,
+                    step,
+                    late_ms,
+                    linger: (0, 34),
+                    fate: (Scene::ReadyWithoutHp, 5200, 0),
+                };
+                let mut thrown = 0;
+                for late_ms in (0..3000).step_by(50) {
+                    // 虚拟画面只给出「晃2下」，把它换成要核对的那一种。
+                    let swap = (label != "晃2下").then_some(("晃2下", label));
+                    let (result, device) =
+                        shore(late_ms).play_with(route, |device| device.relabel = swap);
+                    if !device.world.game.safari_acts().contains('L') {
+                        continue;
+                    }
+                    thrown += 1;
+                    let reason = "上水时可能已经投过球，对方还没有判闪，已保留当前画面";
+                    assert_eq!(result, Err(reason.into()), "{area} {label} {late_ms}");
+                    assert_eq!(homes(&device.world), 0, "{area} {label} {late_ms}");
+                }
+                assert!(thrown > 0, "{area} {label}");
+            }
+        }
+    }
+}
+
 // SPEC-FRLG：已知限制。误投的结果会被走路时按的 B 关掉。关掉后文字至少残留一帧（34 ms）时一定认得出；
-// 一帧都不残留时，恰好在按 B 前最后一次识图期间出现的结果会漏认，测量轮照常按 HOME，正式轮照常按触发键。
+// 一帧都不残留时，在按 B 前最后一次取帧之后才出现的结果会漏认，包括识图期间，以及剩余时间不够再认一帧的空等。
+// 漏认后测量轮照常按 HOME，正式轮照常按触发键。
 #[test]
 fn known_limit_a_result_closed_without_a_trace_is_missed() {
     let counted = |area: &str, text| {
