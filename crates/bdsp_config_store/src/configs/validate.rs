@@ -32,7 +32,8 @@ const HUNT_PROFILE_FIELDS: &[&str] = &["version", "tid", "sid"];
 const HUNT_CORRECTION_FIELDS: &[&str] = &["maxAdv", "attempts", "onFail", "reseedAttempts"];
 /// SPEC-32/20/26：后续版本新增、旧客户端可能不认识的可选字段。
 /// 已有配置时缺省沿用磁盘值，避免旧调用丢失玩家档案等设置；首次创建时使用默认值。
-const HUNT_INHERITED_FIELDS: [&str; 6] = [
+const HUNT_INHERITED_FIELDS: [&str; 7] = [
+    "wakeBeforeCapture",
     "profile",
     "autoRecordOnShiny",
     "starterShinyThresholdSec",
@@ -293,7 +294,14 @@ impl HuntConfig {
 }
 
 impl TidConfig {
+    // SPEC-24：训练家证由玩家核对，退役字段只在顶层忽略，不能误删扩展中的同名键。
+    pub(super) fn strip_retired_tid_fields(&mut self) {
+        self.extra.remove("ocrEnabled");
+        self.extra.remove("displayTid");
+    }
+
     pub(super) fn normalize(mut self) -> Result<Self, StoreError> {
+        self.strip_retired_tid_fields();
         if self.targets.len() > 1_000_000 || self.targets.iter().any(|target| *target > 999_999) {
             return Err(invalid("目标号码须为 0 至 999999 的整数。"));
         }

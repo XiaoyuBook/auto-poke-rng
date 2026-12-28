@@ -328,12 +328,12 @@ impl ConfigStore {
     }
 
     /// SPEC-22/24：解析 IPC 的 TID 全量草稿，范围与 Delay 单位为帧。首次建档沿用缺省值，
-    /// 已有文件时在补默认值前核对前端必填字段。错误不写盘，也不改变旧文件读取规则。
+    /// 已有文件时核对必填字段，省略的唤醒、重试次数和扩展沿用磁盘值。错误不写盘，也不改变旧文件读取规则。
     pub fn tid_from_request(&self, raw: Value) -> Result<TidConfig, StoreError> {
-        let object = raw
-            .as_object()
-            .ok_or_else(|| invalid("TID 配置必须是对象"))?;
-        if Self::saved_tid(&self.automation_path("tid.json"))?.is_some() {
+        let Value::Object(mut object) = raw else {
+            return Err(invalid("TID 配置必须是对象"));
+        };
+        if let Some(saved) = Self::saved_tid(&self.automation_path("tid.json"))? {
             // 显式空目标池和空脚本槽是合法编辑，缺少整个字段才是残缺提交。
             for field in [
                 "targets",
@@ -348,8 +348,20 @@ impl ConfigStore {
                     return Err(invalid(format!("TID 配置不完整，缺少 {field}")));
                 }
             }
+            // SPEC-22/9C：只补缺键，显式空值仍须校验；移动扩展，避免复制百万项目标池。
+            object
+                .entry("wakeBeforeCapture")
+                .or_insert(Value::Bool(saved.wake_before_capture));
+            object
+                .entry("captureRetries")
+                .or_insert(Value::from(saved.capture_retries));
+            for (key, value) in saved.extra {
+                object.entry(key).or_insert(value);
+            }
         }
-        Ok(serde_json::from_value(raw)?)
+        let mut config: TidConfig = serde_json::from_value(Value::Object(object))?;
+        config.strip_retired_tid_fields();
+        Ok(config)
     }
 
     /// SPEC-22：校验并规范化 TID 草稿，成功或失败均不写盘。显式清空目标池或脚本仍可保存。
