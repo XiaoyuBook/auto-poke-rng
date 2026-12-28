@@ -158,10 +158,12 @@ if (stage.errors.length) throw new Error(stage.errors.join('\n'));
 src/
   contract/types.ts   前后端契约（事件、操作、数据结构）—— 对接以此为准
   store.ts            前端状态与事件归约，画布通过 usePreviewFrame 订阅同一快照中的预览帧
-  lib/                坐标换算 geometry.ts、格式化 format.ts、动效倍率 motion.ts
+  desktop/            Tauri 适配：IPC 与事件 tauri.ts、实时预览 live-preview.ts、标题栏 window-chrome.ts
+  data/               游戏注册表 games.ts、版本 versions.ts、宝可梦与文案常量 game.ts
+  lib/                共用逻辑，如坐标换算 geometry.ts、格式化 format.ts、动效倍率 motion.ts
   ui/                 外壳、各页共用的工作台 desk.tsx 与清单 stage.tsx、视频舞台（Canvas 框选）、测种配置、运行页
   pages/              定点乱数、TID、定点数据、轮次记录、工具页、火红·叶绿
-  sample/             开发用样例：场景与命令回执 backend.ts、按 Seed 推算 rng.ts、一轮回放 director.ts、画布匹配 match.ts
+  sample/             开发用样例：场景与命令回执 backend.ts、按 Seed 推算 rng.ts、一轮回放 director.ts、画布匹配 match.ts、火红·叶绿演示 frlg.ts、脚本样例 scripts.ts
 scripts/shots.mjs     验收走查脚本
 scripts/verify-r2.mjs 第二轮整改验收脚本
 scripts/stage-clock.mjs 冻结并推进页面时间，出片与 verify:video 共用

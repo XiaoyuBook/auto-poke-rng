@@ -8,7 +8,7 @@
 
 注意：第 8 号原图虽然名为「高级设置」，实际操作是点击「开发设置」。第 10 号标注图与原图尺寸不同，点击提示按原图按钮位置校正。
 
-更新 `steps.js` 后，在项目根目录运行下面的命令同步 Markdown 图文版：
+[图文版](../../QQ_BOT_SETUP.md)的 12 个步骤取自 `steps.js`，其余段落写在 `scripts/build_qq_bot_guide.py` 的模板里。下面的命令会整份重写图文版，在项目根目录运行后核对差异，保留只写在图文版里的内容：
 
 ```powershell
 python scripts/build_qq_bot_guide.py
