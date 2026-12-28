@@ -16,6 +16,8 @@ use video_hub::{FrameHub, PixelFormat, PlaneLayout, RawFrame};
 use crate::{CoreGateway, GatewayOptions};
 
 const EVENT_TIMEOUT: Duration = Duration::from_secs(20);
+/// 终态发布前留给“没有等锁的扫描”跑完的时间，只用来暴露错误。
+const SCAN_GRACE: Duration = Duration::from_millis(200);
 
 pub(crate) fn gateway(dir: &tempfile::TempDir) -> CoreGateway {
     let mut options = GatewayOptions::new(dir.path(), dir.path());
@@ -240,7 +242,7 @@ fn order_with_scan_before_the_result(capture: bool) -> Vec<&'static str> {
                 && matches!(event["state"]["status"].as_str(), Some("idle" | "error"))
         }
     };
-    // 扫描要么停在会话锁上，要么已经广播完，两者都有明确信号，不靠等待时长判断。
+    // 扫描到达会话锁或广播完都会给信号。
     // 其他线程的空闲读取也会经过这个钩子，只认扫描线程。
     let (progress, reached) = mpsc::channel();
     let blocked = progress.clone();
@@ -265,6 +267,9 @@ fn order_with_scan_before_the_result(capture: bool) -> Vec<&'static str> {
             .unwrap();
         let reached = reached.lock().unwrap();
         reached.recv_timeout(EVENT_TIMEOUT).expect("扫描没有进展");
+        // 到达会话锁的信号先于真正取锁。终态发布前再留一段时间，没有等锁的扫描会在此期间广播空闲，
+        // 用例按次序失败。等锁的扫描到放锁前都不会前进，这段时间的长短不影响正确代码的结果。
+        let _ = reached.recv_timeout(SCAN_GRACE);
     }));
     let events = gateway.subscribe_events();
     let (start, payload, stop) = if capture {
