@@ -46,14 +46,15 @@ fn synthetic_gateway_through_host() {
         replay[0],
         json!({"type": "hello", "sample": false, "version": "host-test"})
     );
-    for kind in [
-        "device.status",
-        "prefs.changed",
-        "controller.keyboard",
-        "app.updateStatus",
-    ] {
+    for kind in ["device.status", "prefs.changed", "controller.keyboard"] {
         assert!(replay.iter().any(|event| event["type"] == kind), "{kind}");
     }
+    // 检查更新只由 `app.checkUpdate` 的返回值给出结果，快照不带更新状态。
+    assert!(
+        !replay
+            .iter()
+            .any(|event| event["type"] == "app.updateStatus")
+    );
     let request = |cmd, payload| host.request_core("main", cmd, payload).unwrap();
     let devices = request("devices.list", json!({}));
     assert!(

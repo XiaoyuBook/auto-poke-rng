@@ -118,7 +118,7 @@ fn items_stable_in_different_frames_stay_unread() {
         };
         let (_, device, seen) = play("连续校准", edit, |_| {});
         assert_eq!(said(&device.world, "能力值 ["), 0, "第 {sample} 组");
-        assert_eq!(said(&device.world, &format!("{REASON}")), 1);
+        assert_eq!(said(&device.world, REASON), 1);
         // 补读六项只有一次，在期限之后，用的是已经取到的那一帧。
         let deadline = right(&device) + 1 + 5000;
         let reads = device.full_reads.borrow();

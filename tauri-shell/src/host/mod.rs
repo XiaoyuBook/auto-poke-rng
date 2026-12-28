@@ -10,5 +10,6 @@ pub(crate) mod preferences;
 pub mod protocol;
 pub(crate) mod startup;
 pub mod toast;
+pub(crate) mod update_check;
 pub mod updater;
 pub mod windows;
