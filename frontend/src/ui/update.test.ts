@@ -19,24 +19,16 @@ const RESULTS: Record<string, { result: UpdateCheck; shows: string[]; hides: str
     shows: ['已是最新版本 4.0.1'], hides: ['当前版本', '发行页', 'Gitee'], sites: [],
   },
   '还没有 Tauri 正式版': {
-    result: { current: '0.1.0', hasUpdate: false, notes: '', site: 'github' },
-    shows: ['已是最新版本 0.1.0'], hides: ['undefined'], sites: [],
+    result: { current: '0.0.1', hasUpdate: false, notes: '', site: 'github' },
+    shows: ['已是最新版本 0.0.1'], hides: ['undefined'], sites: [],
   },
-  'GitHub 不通而镜像有新版': {
-    result: { current: '4.0.0', latest: '4.1.0', hasUpdate: true, notes: '', site: 'gitee' },
-    shows: ['新版本 4.1.0', '结果来自 Gitee 镜像'], hides: ['已是最新'], sites: ['gitee', 'github'],
-  },
-  'GitHub 不通而镜像没有新版': {
-    result: { current: '4.1.0', latest: '4.1.0', hasUpdate: false, notes: '', site: 'gitee' },
-    shows: ['已是最新版本 4.1.0', '结果来自 Gitee 镜像'], hides: [], sites: [],
-  },
-  两边都不通: {
-    result: { current: '4.0.0', hasUpdate: false, notes: '', error: '未能检查更新。GitHub 连接超时；Gitee 镜像无法连接。' },
-    shows: ['GitHub 连接超时；Gitee 镜像无法连接'], hides: ['已是最新', '新版本'], sites: ['github', 'gitee'],
+  'GitHub 不通': {
+    result: { current: '4.0.0', hasUpdate: false, notes: '', error: '未能检查更新。GitHub 连接超时。' },
+    shows: ['GitHub 连接超时'], hides: ['已是最新', '新版本', 'Gitee'], sites: ['github'],
   },
   返回内容格式不对: {
-    result: { current: '4.0.0', hasUpdate: false, notes: '', error: '未能检查更新。GitHub 返回的内容无法识别；Gitee 镜像返回的内容无法识别。' },
-    shows: ['返回的内容无法识别'], hides: ['已是最新', '新版本'], sites: ['github', 'gitee'],
+    result: { current: '4.0.0', hasUpdate: false, notes: '', error: '未能检查更新。GitHub 返回的内容无法识别。' },
+    shows: ['返回的内容无法识别'], hides: ['已是最新', '新版本'], sites: ['github'],
   },
 };
 
@@ -86,14 +78,14 @@ describe('程序更新弹窗', () => {
   }
 
   it('打开弹窗不联网，点检查才请求；打开发行页只传站点名', async () => {
-    const { request, button, click } = await open(async () => RESULTS['GitHub 不通而镜像有新版'].result);
+    const { request, button, click } = await open(async () => RESULTS['GitHub 不通'].result);
     expect(request.mock.calls).toEqual([['app.getUpdateSettings', {}]]);
     expect(button('release-github')).toBeUndefined();
     await click('update-check');
-    await click('release-gitee');
+    expect(button('release-gitee')).toBeUndefined();
     await click('release-github');
     expect(request.mock.calls.slice(1)).toEqual([
-      ['app.checkUpdate', {}], ['app.openRelease', { site: 'gitee' }], ['app.openRelease', { site: 'github' }],
+      ['app.checkUpdate', {}], ['app.openRelease', { site: 'github' }],
     ]);
   });
 
@@ -101,7 +93,7 @@ describe('程序更新弹窗', () => {
     let finish!: (result: UpdateCheck) => void;
     const { button, click, shown } = await open(() => new Promise((resolve) => { finish = resolve; }));
     await click('update-check');
-    expect(shown('status')).toEqual(['正在检查版本，网络不通时最长需要约 30 秒。']);
+    expect(shown('status')).toEqual(['正在检查版本，网络不通时最长需要约 15 秒。']);
     await act(async () => finish(RESULTS.有新版.result));
     expect(shown('status')).toEqual([]);
     expect(button('release-github')).toBeDefined();
