@@ -91,7 +91,7 @@ fn pad_physical_size_rounds_to_nearest_pixel_for_every_tested_dpi() {
 #[test]
 fn real_win32_pad_styles_and_dpi_size_survive_non_client_redraw() {
     let class_name = wide("STATIC");
-    let title = wide("Auto BDSP RNG Pad Style Test");
+    let title = wide("Auto Poke RNG Pad Style Test");
     let menu_label = wide("打开手柄");
     // SAFETY: 在当前测试线程创建一个不可见的顶层 Win32 窗口并附加临时菜单，
     // 不显示窗口、不抢占焦点，并在 OwnedPadTestWindow::drop 中释放。

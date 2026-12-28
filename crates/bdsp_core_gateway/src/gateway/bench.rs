@@ -256,7 +256,7 @@ fn sample_startup() -> [Cost; 2] {
     let resources = env::var_os("BDSP_BENCH_RESOURCE_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            PathBuf::from(env::var_os("APPDATA").unwrap()).join("org.xiaoyubook.auto-bdsp-rng")
+            PathBuf::from(env::var_os("APPDATA").unwrap()).join("org.xiaoyubook.auto-poke-rng")
         });
     // 只读现有资源，缺模型时显式报错，避免误测失败路径。
     let mut options = GatewayOptions::new(dir.path(), dir.path());
