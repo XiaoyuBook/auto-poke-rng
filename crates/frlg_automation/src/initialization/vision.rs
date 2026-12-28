@@ -1,6 +1,9 @@
 //! 英文 1080p 画面缩到 320×180 后定位页面，设置和快捷仍按原尺寸的包内标签打分。
 use super::Screen;
-use crate::map_reference::LumaGrid;
+use crate::{
+    console::{Console, system_label},
+    map_reference::LumaGrid,
+};
 use std::fmt::Write;
 
 /// FRLG-01：取消、关闭按钮上沿的矩形，单位为 320×180 缩略图像素。发键前分别复核。
@@ -23,10 +26,28 @@ const OPTIONS: [&[&str]; 4] = [
 ];
 
 /// 准入时需要校验的同帧图像标签，缺项或不可执行应拒绝启动。
-pub fn labels() -> impl Iterator<Item = &'static str> {
+pub fn labels(console: Console) -> impl Iterator<Item = &'static str> {
     HOME.into_iter()
         .chain(SHORTCUT)
         .chain(OPTIONS.into_iter().flatten().copied())
+        .map(move |name| system_label(console, name))
+}
+
+/// HOME 上 Nintendo Switch Online 图标的标签。两种主机的位置和大小不同，据此看得出是哪一种。
+pub fn home_label(console: Console) -> &'static str {
+    system_label(console, HOME[0])
+}
+
+/// #46 / R.5：该主机还缺的系统画面样本，按 [`PATCHES`] 里的名称逐个列出。
+///
+/// 前七块样本（HOME、关闭确认、选择用户）都录自 Switch 2。两种主机的系统画面布局不同，不能互相代替，
+/// 素材包里也没有这些画面。Switch 1 录到之前，它的路线一律不能运行。
+pub fn missing_samples(console: Console) -> impl Iterator<Item = &'static str> {
+    let missing = match console {
+        Console::Switch => 7,
+        Console::Switch2 => 0,
+    };
+    PATCHES.into_iter().take(missing).map(|patch| patch.0)
 }
 
 // 按下表顺序紧密排列的灰度样本，矩形单位为缩小后的像素。系统页只取标题、提示和操作按钮。
@@ -309,6 +330,7 @@ fn winner(scores: &[i32], name: &str) -> Result<Option<u8>, String> {
     )
 }
 
+/// 系统画面只认 Switch 2 的，见 [`missing_samples`]。
 /// 传入 320×180 灰度及同一帧的原尺寸标签求值器。转场和低分等待新帧，多命中立即失败。
 /// 地图因地点而异，这里一律返回 `Unknown`，由 [`with_map`] 对照本次学到的参照。
 /// `log` 记录该帧候选分数，供失败截图核对。

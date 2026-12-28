@@ -448,9 +448,95 @@ fn leaf_green_targets_and_wrong_versions_are_refused_before_the_first_key() {
     core.shutdown_drain().unwrap();
 }
 
+/// Issue #46 / R.5：Switch 1 的野生地点还缺系统画面图片，同样在第一次按键之前拒绝。
+#[test]
+fn switch_1_places_are_refused_before_the_first_key() {
+    for (game, grass) in [("fr_nx", 74), ("lg_nx", 75)] {
+        refuses_places_without_a_standing(game, "Grass", grass);
+        refuses_places_without_a_standing(game, "Surfing", 45);
+    }
+}
+
+#[test]
+fn switch_1_fishing_places_are_refused_before_the_first_key() {
+    for game in ["fr_nx", "lg_nx"] {
+        for category in ["OldRod", "GoodRod", "SuperRod"] {
+            refuses_places_without_a_standing(game, category, 45);
+        }
+    }
+}
+
+/// Issue #46 / R.5：选了 Switch 1 时，定点和火红已实测的华蓝洞窟 1F 都在第一次按键之前拒绝并写明缺什么。
+/// 两个入口原因相同，开没开神秘礼物都一样，全程不写手柄，也不建运行目录。
+#[test]
+fn switch_1_targets_are_refused_before_the_first_key() {
+    let dir = Temp::new();
+    let core = gateway_with_easycon(&dir);
+    request(
+        &core,
+        "devices.connectVideo",
+        json!({"api":"auto", "device":SYNTHETIC_VIDEO_ID}),
+    );
+    let presses = || request(&core, "logs.query", json!({"sources":["easycon"]}));
+    let before = presses();
+    let pages = "缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片";
+    let mut wanted = Vec::new();
+    for (game, seed) in [("fr_nx", "7422"), ("lg_nx", "997D")] {
+        for category in [
+            "Fossil",
+            "Gift",
+            "GameCorner",
+            "Stationary",
+            "Legend",
+            "Event",
+            "Roaming",
+        ] {
+            for name in frlg_rng::planner::static_targets(game, category) {
+                wanted.push(json!({
+                    "game": game, "sid": 38448, "method": "Static 1", "category": category,
+                    "location": "", "pokemon": name, "minAdvances": 3000,
+                    "directMode": true, "directSeed": seed, "directAdvances": 25296,
+                }));
+            }
+        }
+    }
+    assert_eq!(wanted.len(), 2 * 27);
+    // `golbat` 就是英文火红、Switch 1 的华蓝洞窟 1F 草丛。
+    wanted.push(golbat());
+    for request_ in wanted {
+        for gift in [false, true] {
+            let run = json!({"request": request_, "options": {"mysteryGiftEnabled": gift}});
+            let reply = request(&core, "frlg.eligibility", run.clone());
+            assert_eq!(reply["canRun"], false, "{reply}");
+            assert_eq!(reply["code"], "PROJECT_FAILED", "{reply}");
+            let reason = reply["reason"].as_str().unwrap();
+            assert!(
+                reason.starts_with(pages) || request_["pokemon"] == "Ho-Oh",
+                "{request_} {reason}"
+            );
+            let error = core.request("frlg.run", run).expect_err("不能运行");
+            assert_eq!(error.code.as_deref(), Some("PROJECT_FAILED"));
+            assert_eq!(error.message, reason);
+        }
+    }
+    assert_eq!(presses(), before, "被拒的启动不能写手柄");
+    assert!(!dir.0.join("frlg").join("native-runs").exists());
+    core.shutdown_drain().unwrap();
+}
+
 fn refuses_places_without_a_standing(game: &str, category: &str, count: usize) {
     let (table, seed, reason) = match game {
         "fr_nx2" => ("fr", "7422", "待实机确认站位"),
+        "fr_nx" => (
+            "fr",
+            "7422",
+            "缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片，待实机确认站位",
+        ),
+        "lg_nx" => (
+            "lg",
+            "997D",
+            "缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片，缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位",
+        ),
         _ => (
             "lg",
             "997D",
@@ -474,7 +560,7 @@ fn refuses_places_without_a_standing(game: &str, category: &str, count: usize) {
         if row["category"] != category
             || location.starts_with("Safari Zone")
             || category == "Grass"
-                && (game == "fr_nx2" && location == "Cerulean Cave 1F"
+                && (table == "fr" && location == "Cerulean Cave 1F"
                     || location.contains("Tanoby Ruins"))
         {
             continue;
@@ -505,7 +591,7 @@ fn refuses_places_without_a_standing(game: &str, category: &str, count: usize) {
     core.shutdown_drain().unwrap();
 }
 
-/// Issue #43 / R.5：两个版本的狩猎地带都写明原因，资格检查和启动都在第一次按键之前以同一原因拒绝。冲浪不在路线表里。
+/// Issue #43 / R.5：两个版本、两种主机的狩猎地带都写明原因，资格检查和启动都在第一次按键之前以同一原因拒绝。冲浪不在路线表里。
 #[test]
 fn safari_targets_are_refused_before_the_first_key() {
     let dir = Temp::new();
@@ -519,6 +605,7 @@ fn safari_targets_are_refused_before_the_first_key() {
     let before = presses();
     let options = request(&core, "frlg.options", json!({}));
     let own = "缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线";
+    let pages = "缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片";
     let mut refused = 0;
     for (table, game, seed, reason) in [
         ("fr", "fr_nx2", "7422", own.to_owned()),
@@ -527,6 +614,13 @@ fn safari_targets_are_refused_before_the_first_key() {
             "lg_nx2",
             "997D",
             format!("缺少叶绿的 HOME 标题和标题画面图片，{own}"),
+        ),
+        ("fr", "fr_nx", "7422", format!("{pages}，{own}")),
+        (
+            "lg",
+            "lg_nx",
+            "997D",
+            format!("{pages}，缺少叶绿的 HOME 标题和标题画面图片，{own}"),
         ),
     ] {
         for row in options["wild"][table].as_array().unwrap() {
@@ -556,7 +650,7 @@ fn safari_targets_are_refused_before_the_first_key() {
             refused += 1;
         }
     }
-    assert_eq!(refused, 32);
+    assert_eq!(refused, 64);
     assert_eq!(presses(), before, "被拒的启动不能写手柄");
     assert!(!dir.0.join("frlg").join("native-runs").exists());
     core.shutdown_drain().unwrap();

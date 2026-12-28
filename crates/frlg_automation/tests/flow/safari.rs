@@ -24,6 +24,21 @@ const AREAS: [&str; 4] = [
     "Safari Zone West",
 ];
 
+/// 狩猎地带不能运行的原因：先写主机缺的，再写版本缺的，最后是这里自己的。
+pub(super) fn waiting_reason(game: &str) -> String {
+    let own = "缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线";
+    let rest = if game.starts_with("lg") {
+        format!("缺少叶绿的 HOME 标题和标题画面图片，{own}")
+    } else {
+        own.to_owned()
+    };
+    if game.ends_with("nx2") {
+        rest
+    } else {
+        format!("{}，{rest}", super::grass::NO_PAGES)
+    }
+}
+
 fn routes() -> Vec<(&'static Route, &'static str, &'static str)> {
     let rows = ROUTES.iter().filter_map(|route| {
         let (category, location) = route.target.place();
@@ -283,11 +298,7 @@ fn every_row_uses_the_documented_offsets() {
 fn no_row_gets_a_plan_yet() {
     let base = case("single");
     for (route, category, location) in routes() {
-        let own = "缺少狩猎地带主菜单的识图图片，待实机确认站位与走路路线";
-        let reason = match route.game {
-            "fr_nx2" => own.to_owned(),
-            _ => format!("缺少叶绿的 HOME 标题和标题画面图片，{own}"),
-        };
+        let reason = waiting_reason(route.game);
         assert_eq!(route.blocked, Some(&*reason), "{location}");
         let zh = data::game_text()["location_en_to_zh"][location]
             .as_str()
@@ -390,7 +401,7 @@ fn matches_the_script(mut case: Case, job: &Job, tv: &str) -> World {
     device.world
 }
 
-// SPEC-FRLG：两个版本的 32 行都跑完整条流程，看不看电视各一次。按键时刻与对照数据一致，
+// SPEC-FRLG：两个版本、两种主机的 64 行都跑完整条流程，看不看电视各一次。按键时刻与对照数据一致，
 // 反查结果包含真实的那一只。
 #[test]
 fn every_row_follows_the_script_and_finds_the_true_individual() {

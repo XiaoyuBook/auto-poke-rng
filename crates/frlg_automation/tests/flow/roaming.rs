@@ -2,11 +2,7 @@
 //!
 //! 这些路线缺识图图片，正式入口拿不到方案，这里用 [`Plan::for_route`] 直接给出路线。
 //! 流程可能一直重来，所有场景都经过 [`play`]，带默认停止时刻：回归时是失败，不会卡住。
-use super::{
-    Random, case, device, fixture,
-    grass::{GAMES, use_version},
-    results,
-};
+use super::{Random, case, device, fixture, grass::use_version, results};
 use crate::device::{STOPPED, Virtual, run_job};
 use crate::game::{Beast, Case, Encounter, Ending, Grown, Scene, Trip, World};
 use frlg_automation::{
@@ -19,6 +15,8 @@ use frlg_automation::{
 use frlg_rng::{data, lcrng, planner, pokemon, stats::stat_value};
 use serde_json::Value;
 
+/// 这里只跑 Switch 2，Switch 1 由 `switch_1` 与它对跑。
+pub(super) const GAMES: [&str; 2] = ["fr_nx2", "lg_nx2"];
 const BEASTS: [u16; 3] = [243, 244, 245];
 /// 从落地到走进草丛第一段结束的步数：进场 18 步，喷完再走 4 步和第一段 6 步。
 const FIRST_LEG: u32 = 18 + 4 + 6;
@@ -174,7 +172,7 @@ fn scene(species: u16, tv: bool, endings: &[Ending]) -> Case {
     scene_in("fr_nx2", species, tv, endings)
 }
 
-fn scene_in(game: &str, species: u16, tv: bool, endings: &[Ending]) -> Case {
+pub(super) fn scene_in(game: &str, species: u16, tv: bool, endings: &[Ending]) -> Case {
     let mut case = case(if tv { "single_tv" } else { "single" });
     use_version(&mut case, game);
     case.debug = false;
@@ -259,7 +257,7 @@ pub(super) fn approach_matches(world: &World, name: &str, marker: &str, tv: bool
     }
 }
 
-fn both() -> impl Iterator<Item = (&'static str, u16)> {
+pub(super) fn both() -> impl Iterator<Item = (&'static str, u16)> {
     GAMES
         .into_iter()
         .flat_map(|game| BEASTS.map(|species| (game, species)))
@@ -269,7 +267,8 @@ fn both() -> impl Iterator<Item = (&'static str, u16)> {
 #[test]
 fn the_table_has_the_three_beasts() {
     let listed = ROUTES.iter().filter(|route| route.kind == Kind::Roaming);
-    assert_eq!(listed.count(), 6);
+    // 两个版本、两种主机。
+    assert_eq!(listed.count(), 12);
     for (game, species) in both() {
         let route = route_in(game, species);
         let name = data::species_name(species);
