@@ -19,7 +19,7 @@ use serde_json::Value;
 pub(super) const GAMES: [&str; 2] = ["fr_nx2", "lg_nx2"];
 const BEASTS: [u16; 3] = [243, 244, 245];
 /// 从落地到走进草丛第一段结束的步数：进场 18 步，喷完再走 4 步和第一段 6 步。
-const FIRST_LEG: u32 = 18 + 4 + 6;
+pub(super) const FIRST_LEG: u32 = 18 + 4 + 6;
 /// 没有单独指定停止时刻时，到这一刻强行停止（虚拟毫秒）。
 const LIMIT_MS: u64 = 20_000_000;
 
@@ -168,7 +168,7 @@ pub(super) fn born(case: &Case, species: u16, level: u8, row: usize, frames: u32
 }
 
 /// 一只游走目标的场景。个体比目标晚 3 行、多 12 帧，依次按 `endings` 结束各次遭遇。
-fn scene(species: u16, tv: bool, endings: &[Ending]) -> Case {
+pub(super) fn scene(species: u16, tv: bool, endings: &[Ending]) -> Case {
     scene_in("fr_nx2", species, tv, endings)
 }
 
@@ -192,10 +192,25 @@ pub(super) fn scene_in(game: &str, species: u16, tv: bool, endings: &[Ending]) -
     case
 }
 
-fn beast(case: &mut Case) -> &mut Beast {
+pub(super) fn beast(case: &mut Case) -> &mut Beast {
     match &mut case.setup.trip {
         Some(Trip::Beast(beast)) => beast,
         _ => unreachable!(),
+    }
+}
+
+/// 这个场景的任务，方案直接取自路线表。
+pub(super) fn job(case: &Case, species: u16) -> Job {
+    let like = Case {
+        mode: case.mode,
+        tsv: case.tsv,
+        record: case.record,
+        debug: case.debug,
+        ..super::case("single")
+    };
+    Job {
+        plan: Plan::for_route(route_in(game_of(case), species), &plan_of(case, species)).unwrap(),
+        ..device::job(&like)
     }
 }
 
@@ -205,17 +220,7 @@ pub(super) fn play(
     species: u16,
     edit: impl FnOnce(&mut Virtual),
 ) -> (Result<(), String>, Virtual) {
-    let like = Case {
-        mode: case.mode,
-        tsv: case.tsv,
-        record: case.record,
-        debug: case.debug,
-        ..super::case("single")
-    };
-    let job = Job {
-        plan: Plan::for_route(route_in(game_of(&case), species), &plan_of(&case, species)).unwrap(),
-        ..device::job(&like)
-    };
+    let job = job(&case, species);
     run_job(case, &job, |device| {
         device.world.stop_at = Some(LIMIT_MS);
         edit(device);

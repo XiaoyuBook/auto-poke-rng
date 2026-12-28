@@ -1217,3 +1217,19 @@ fn a_round_reaching_past_the_table_takes_no_part() {
     assert_eq!(saved[1]["inconclusive"], "分不清是哪一只");
     assert_eq!(said(&device, "个候选，不参与定位"), 1);
 }
+
+// #34：御三家没有战斗，选了声音来源也不听。连跑几轮，按键、时刻和结果与没选时完全相同。
+#[test]
+fn starters_never_listen() {
+    let scenario = Scenario {
+        game: "fr_nx2",
+        species: 4,
+    };
+    let [silent, chosen] = [None, Some(300)].map(|lag| {
+        let (result, device) = scenario.play(starter_case(), |device| device.sound_lag = lag);
+        assert_eq!(result, Ok(()));
+        assert!(device.window.is_none());
+        device.world.trace
+    });
+    assert_eq!(silent, chosen);
+}

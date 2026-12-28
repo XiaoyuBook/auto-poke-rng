@@ -18,7 +18,7 @@ const LEGACY_OPTIONS = {
   reverseExpansion: { layers: 1, seedTolerances: [1, 2, 3], frameHalfWidths: [4, 5, 6] }, nxModel: 2, japaneseStarter: true, future: { x: 1 },
 };
 const LEGACY_SETTINGS = { packageDir: 'D:\\pkg', entry: 'timeline', supervision: true, images: { labels: 1 }, future: 'v2' };
-const OPTION_KEYS = ['debugLogOutput', 'mysteryGiftEnabled', 'recordShinyVideo'];
+const OPTION_KEYS = ['debugLogOutput', 'mysteryGiftEnabled', 'recordShinyVideo', 'soundDevice'];
 const RUN_KEYS = ['continuousCalibration', 'options', 'planId', 'request', 'verifyCalibration'];
 
 const fullOptions: FrlgOptions = {
@@ -114,8 +114,8 @@ describe('火红叶绿表单与启动（FR-41）', () => {
       expect(obj).not.toHaveProperty('future');
       expect(obj).toMatchObject({ initialSeedResultCount: 3, maxIvCombinations: 1000 });
     }
-    expect(restoredOptions(LEGACY_OPTIONS as unknown as FrlgRunOptions)).toEqual({ debugLogOutput: 1, mysteryGiftEnabled: false, recordShinyVideo: false });
-    const kept = { debugLogOutput: 0, mysteryGiftEnabled: true, recordShinyVideo: true };
+    expect(restoredOptions(LEGACY_OPTIONS as unknown as FrlgRunOptions)).toEqual({ debugLogOutput: 1, mysteryGiftEnabled: false, recordShinyVideo: false, soundDevice: '' });
+    const kept = { debugLogOutput: 0, mysteryGiftEnabled: true, recordShinyVideo: true, soundDevice: '{mic}' };
     expect(restoredOptions({ ...LEGACY_OPTIONS, ...kept } as unknown as FrlgRunOptions)).toEqual(kept);
   });
 
@@ -350,7 +350,7 @@ describe('火红叶绿表单与启动（FR-41）', () => {
     for (let n = 0; n < 24; n++) {
       // 第一份带齐全部旧字段，其余随机取一部分。
       const pick = n ? some : (all: object) => all;
-      const known = pick({ debugLogOutput: 0, mysteryGiftEnabled: true, recordShinyVideo: true });
+      const known = pick({ debugLogOutput: 0, mysteryGiftEnabled: true, recordShinyVideo: true, soundDevice: '{mic}' });
       const page = await openPage({ ...pick(LEGACY_SETTINGS), options: { ...pick(LEGACY_OPTIONS), ...known }, request: { ...request, ...pick({ future: 'v2' }) } });
       try {
         await page.click('frlg-plan');
@@ -363,6 +363,18 @@ describe('火红叶绿表单与启动（FR-41）', () => {
         expect(run.options, `n=${n}`).toMatchObject(known);
         expect(run.request, `n=${n}`).not.toHaveProperty('future');
         expect(saved.settings, `n=${n}`).toEqual({ request: run.request, options: run.options });
+      } finally { await page.close(); }
+    }
+  });
+
+  it('没有选声音来源时写明只用画面判闪，选了的设备随检查一起提交', async () => {
+    for (const soundDevice of [undefined, ' ', '{mic}']) {
+      const page = await openPage({ request, ...(soundDevice === undefined ? {} : { options: { soundDevice } }) });
+      try {
+        await page.click('frlg-plan');
+        await page.openRun();
+        expect(page.find('frlg-sound')?.textContent).toBe(soundDevice?.trim() ? '同时用画面和声音判闪。' : '没有选声音来源，只用画面判闪。');
+        expect(page.checks.at(-1)!.payload.options?.soundDevice).toBe(soundDevice ?? '');
       } finally { await page.close(); }
     }
   });

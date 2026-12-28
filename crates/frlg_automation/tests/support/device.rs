@@ -4,12 +4,14 @@ use crate::game::{Case, Scene, Sound, World, learned};
 use frlg_automation::{
     console::{Console, system_label},
     flow::{
-        Battle, Event, Flow, Frame, Header, Heard, Job, Key, LABELS, Mode, Port, ROUTES, Startup,
+        Battle, Event, Flow, Frame, Header, Job, Key, LABELS, Listening, Mode, Port, ROUTES,
+        Startup,
     },
     grass::Plan,
     initialization::{self, Device, Observation, Screen, vision},
     map_reference::{LearnOutcome, LumaGrid},
     project::PlanSummary,
+    sound::{MatchScore, SoundOutcome, WindowEvaluation},
 };
 use frlg_rng::{data, stats::stat_value};
 use serde_json::Value;
@@ -61,6 +63,14 @@ pub struct Virtual {
     pub judge_ms: u64,
     /// 保存一张截图的耗时。
     pub save_ms: u64,
+    /// 采集和打分落后的毫秒数：声音过去这么久才有结论。`None` 表示没有选声音来源。
+    pub sound_lag: Option<u64>,
+    /// 声音设备不再给出任何结论，用来核对等待期间的停止。
+    pub sound_stuck: bool,
+    /// 战斗画面一直认不出名称。
+    pub unreadable: bool,
+    /// 正在听的一段。
+    pub window: Option<(u64, u64)>,
     // 识图方法只读设备，耗时先记在这里，随后计入时钟。
     pending: Cell<u64>,
     /// 开跑时首轮检查学到的结果。
@@ -94,6 +104,10 @@ impl Virtual {
             stored: false,
             judge_ms: 0,
             save_ms: 0,
+            sound_lag: None,
+            sound_stuck: false,
+            unreadable: false,
+            window: None,
             pending: Cell::new(0),
             map: learned(),
             known: None,
@@ -303,6 +317,9 @@ impl Port for Virtual {
     }
 
     fn battle(&self) -> Result<Option<Battle>, String> {
+        if self.unreadable {
+            return Ok(None);
+        }
         Ok(match self.shown() {
             // 物种 0 代表名称一直认不出来。
             Scene::Battle { species: 0, .. } => None,
@@ -397,22 +414,74 @@ impl Port for Virtual {
         }
     }
 
-    // 听完整段才下结论。丢过数据就不能断定没有出闪，但已经听到的仍然算数。
-    fn listen(&mut self, from: Duration, until: Duration) -> Result<Heard, String> {
-        let (from, until) = (millis(from), millis(until));
-        self.wait_until(Duration::from_millis(until))?;
-        let heard = |sound| {
-            self.world
-                .sounds
-                .iter()
-                .any(|&(start, end, what)| what == sound && start < until && end > from)
+    fn listen(&mut self, from: Duration, until: Duration) -> bool {
+        if self.sound_lag.is_none() {
+            return false;
+        }
+        self.window = Some((millis(from), millis(until)));
+        true
+    }
+
+    // 与网关一致：完整听到的音效随到随报，其余听完整段才下结论。丢过数据就不能断定没有出闪，
+    // 但已经听到的仍然算数。声音不占用时钟，只比实际晚 `sound_lag` 得到结论。
+    fn heard(&mut self) -> Listening {
+        let (from, until) = self.window.expect("先开始监听");
+        let lag = self.sound_lag.expect("没有选声音来源时不应查看结论");
+        if self.sound_stuck {
+            return Listening::Pending;
+        }
+        let sounds = &self.world.sounds;
+        let lost = |from, until| {
+            let mut parts = sounds.iter().filter(|part| part.2 == Sound::Lost);
+            parts.any(|&(start, end, _)| start < until && end > from)
         };
-        Ok(if heard(Sound::Shiny) {
-            Heard::Shiny
-        } else if heard(Sound::Lost) {
-            Heard::Unclear("采集中断".into())
+        let shiny = sounds
+            .iter()
+            .filter(|&&(start, end, what)| {
+                what == Sound::Shiny && start >= from && end <= until && !lost(start, end)
+            })
+            .map(|part| part.1)
+            .min();
+        // 断过的一段不用打分就知道没听清，只有听到才要等打分。
+        let lag = if shiny.is_none() && lost(from, until) {
+            0
         } else {
-            Heard::Nothing
+            lag
+        };
+        if self.world.now < until + lag {
+            return match shiny {
+                Some(end) if end + lag <= self.world.now => Listening::Shiny,
+                // 断没断是采集线程当时就记下的，与打分快慢无关。
+                _ if lost(from, until.min(self.world.now)) => Listening::Lost,
+                _ => Listening::Pending,
+            };
+        }
+        let scored = |outcome, enhanced| {
+            let score = |score| {
+                Some(MatchScore {
+                    score,
+                    offset_seconds: 9.82,
+                })
+            };
+            WindowEvaluation {
+                outcome,
+                seconds: Some((until - from) as f64 / 1000.0),
+                peak: Some(0.5),
+                original: score(0.63),
+                enhanced: score(enhanced),
+            }
+        };
+        Listening::Done(if shiny.is_some() {
+            scored(SoundOutcome::Heard, 0.36)
+        } else if lost(from, until) {
+            WindowEvaluation::unclear("采集中断")
+        } else if sounds
+            .iter()
+            .any(|&(start, end, what)| what == Sound::Silent && start <= from && end >= until)
+        {
+            WindowEvaluation::unclear("音频静音或音量过低")
+        } else {
+            scored(SoundOutcome::NotHeard, 0.11)
         })
     }
 
@@ -453,9 +522,10 @@ impl Port for Virtual {
     fn log(&mut self, event: Event<'_>) {
         self.world.spend(self.pending.take());
         match event {
-            Event::State(text) => self.world.note(format!("日志 {text}")),
+            Event::State(text) | Event::Shiny(text) => self.world.note(format!("日志 {text}")),
             Event::Warning(text) => self.world.note(format!("警告 {text}")),
             Event::Search(_) => self.checks_left.set(self.stop_in_search),
+            Event::Sound(result) => self.world.note(format!("日志 {}", result.describe())),
             Event::Seen { .. } | Event::Timing(_) => {}
         }
     }

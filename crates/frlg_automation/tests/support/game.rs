@@ -166,11 +166,43 @@ pub enum Learn {
     Wants,
 }
 
+impl Ending {
+    /// 看清名称后 `since` 毫秒按下出场键的结果。出闪动画只起到吞键或推迟的作用。
+    fn at_send_out(self, since: u64) -> Self {
+        match self {
+            Self::Animated {
+                from,
+                until,
+                swallowed,
+                ..
+            } if (from..until).contains(&since) => {
+                if swallowed {
+                    Self::LateShiny
+                } else {
+                    Self::Delayed
+                }
+            }
+            other => other,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ending {
     Caught,
     SpriteShiny,
     LateShiny,
+    /// 同 [`Self::LateShiny`]，但时差标志只停留 3.5 秒，随后抓捕菜单照常出现。
+    Delayed,
+    /// 精灵图没认出的闪光：从看清名称起 `from` 到 `until` 毫秒放出闪动画，只有这期间按下的出场键才撞上它。
+    Animated {
+        from: u64,
+        until: u64,
+        /// 撞上之后是被吞掉，同 [`Self::LateShiny`]，还是被推迟，同 [`Self::Delayed`]。
+        swallowed: bool,
+        /// 能力页是否认得出闪光标志。
+        star: bool,
+    },
     SummaryShiny,
     Fainted,
     Broke,
@@ -236,6 +268,8 @@ pub struct Setup {
     pub buffer_ms: u64,
     /// 采集卡是否来得及送出版权页。
     pub copyright: bool,
+    /// 用出甜甜香气后多久看清名称。
+    pub scent_ms: u64,
     /// 按 X 后多久看到菜单。
     pub menu_ms: u64,
     /// 每次读档后第一次开菜单时光标所在行。
@@ -337,6 +371,16 @@ impl Game {
     pub fn scene(&self, at: u64) -> Scene {
         let next = self.timeline.partition_point(|(time, _)| *time <= at);
         self.timeline[next.saturating_sub(1)].1
+    }
+
+    /// 当前战斗的名称已经看清多少毫秒。
+    fn named_for(&self, now: u64) -> u64 {
+        let shown = self.timeline.iter().rev();
+        let named = shown
+            .skip_while(|row| row.0 > now)
+            .take_while(|row| matches!(row.1, Scene::Battle { .. }))
+            .last();
+        named.map_or(0, |row| now - row.0)
     }
 
     /// 直接按时间表排画面，替换该时刻之后的安排。
@@ -491,7 +535,13 @@ impl Game {
             "换区" => shown == Scene::Zone,
             "森林" => shown == Scene::Forest,
             "冲浪" => shown == Scene::Surfing,
-            "出闪" => shown == Scene::Info && self.mon().ending == Ending::SummaryShiny,
+            "出闪" => {
+                let star = matches!(
+                    self.mon().ending,
+                    Ending::SummaryShiny | Ending::Animated { star: true, .. }
+                );
+                shown == Scene::Info && star
+            }
             _ => false,
         };
         if hit { 100 } else { 40 }
@@ -740,13 +790,14 @@ impl Game {
                     if self.views_summary() {
                         self.turn(now, &[(100, Black), (1300, Info)]);
                     } else {
-                        self.meet(now, 7400);
+                        self.meet(now, self.setup.scent_ms);
                     }
                 }
             }
             (Battle { .. }, _) if self.setup.stationary.is_some() || key == "A" => {
-                let next = match self.mon().ending {
-                    Ending::LateShiny => LateReady,
+                let ending = self.mon().ending.at_send_out(self.named_for(now));
+                let next = match ending {
+                    Ending::LateShiny | Ending::Delayed => LateReady,
                     Ending::Fainted => Fainted,
                     _ => Ready,
                 };
@@ -757,6 +808,9 @@ impl Game {
                     3600
                 };
                 self.turn(now, &[(100, Black), (ready, next)]);
+                if ending == Ending::Delayed {
+                    self.timeline.push((now + ready + 3500, Ready));
+                }
             }
             (Ready, _) => {
                 if self.follow(now, key, &BALL) {
@@ -846,6 +900,8 @@ pub enum Sound {
     Shiny,
     /// 采集中断，这段时间没有可用数据。
     Lost,
+    /// 录音没有断，但盖住整段监听的都是静音，听完才知道没听清。
+    Silent,
 }
 
 impl World {
@@ -973,6 +1029,7 @@ pub fn cases() -> Vec<Case> {
             encounters: encounters.to_vec(),
             buffer_ms: 1210,
             copyright: true,
+            scent_ms: 7400,
             menu_ms: 90,
             cursor: 0,
             summary_cursor: 1,

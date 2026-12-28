@@ -9,6 +9,7 @@ use crate::{
     locate::{self, Locator, Point},
     map_reference::{FallbackReason, LearnOutcome},
     scan::Candidate,
+    sound::WindowEvaluation,
 };
 use frlg_rng::{data, pokemon::shiny};
 use serde_json::{Value, json};
@@ -17,7 +18,7 @@ use std::time::Duration;
 mod port;
 mod routes;
 mod steps;
-pub use port::{Battle, Event, Frame, Header, Heard, Key, Port, Startup};
+pub use port::{Battle, Event, Frame, Header, Key, Listening, Port, Startup};
 pub use routes::{Encounter, Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
 use steps::{Fight, Page, Standing};
 
@@ -196,6 +197,10 @@ pub struct Flow<'a> {
     undecided: usize,
     /// 正在连计的几轮无解之间，有没有夹着御三家分不清的轮次。只影响措辞，不影响计数。
     interleaved: bool,
+    /// 下一场战斗的声音从哪一刻听起，不听声音的战斗为 `None`。
+    listen_from: Option<Duration>,
+    /// 最近一场战斗声音判闪的结果。没有听时为 `None`。
+    sound: Option<WindowEvaluation>,
     /// 正在读取核对 Seed 用的野生时，它所属的遭遇。平时为 `None`，读的是路线的目标。
     witness: Option<&'static Target>,
 }
@@ -218,6 +223,8 @@ impl<'a> Flow<'a> {
             locator: Locator::default(),
             undecided: 0,
             interleaved: false,
+            listen_from: None,
+            sound: None,
             witness: None,
         }
     }
@@ -604,6 +611,9 @@ impl Flow<'_> {
         }
         if let Some(common) = common {
             result["located"] = common;
+        }
+        if let Some(sound) = &self.sound {
+            result["sound"] = sound.to_json();
         }
         if let Some(lack) = lack.filter(|one| *one != Lack::NoMatch) {
             result["inconclusive"] = lack.name().into();

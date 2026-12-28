@@ -11,6 +11,7 @@ mod native;
 mod run;
 #[cfg(test)]
 mod sim;
+mod sound;
 mod startup;
 
 use std::{
@@ -214,6 +215,8 @@ pub(crate) struct RunGate<'a> {
     interrupted: std::cell::Cell<bool>,
     trace: Option<diagnostics::Trace>,
     outcome: Outcome,
+    /// 选定的声音来源，没有选时只用画面判闪。
+    sound: Option<sound::Sound>,
 }
 
 /// 流程写下的最近一句状态，正常结束时说明停在哪里（出闪、已对齐或无需调整）。
@@ -222,6 +225,8 @@ struct Outcome {
     text: std::cell::RefCell<Option<String>>,
     /// 本轮结果已写盘。其后只有“结果已写入”之类的收尾说明，不能盖掉结论。
     settled: std::cell::Cell<bool>,
+    /// 已经判出闪光。
+    shiny: std::cell::Cell<bool>,
 }
 
 impl Outcome {
@@ -244,6 +249,7 @@ impl<'a> RunGate<'a> {
             interrupted: std::cell::Cell::new(false),
             trace: None,
             outcome: Outcome::default(),
+            sound: None,
         }
     }
 
@@ -796,6 +802,15 @@ impl CoreGateway {
                     .map_err(|reason| GatewayError::coded("DIAGNOSTICS_FAILED", reason))?;
                 Ok(json!({"file": file}))
             }
+            "frlg.soundDevices" => {
+                let devices = match &self.audio {
+                    Some(audio) => audio.list_devices().map_err(|error| {
+                        GatewayError::coded("AUDIO_UNAVAILABLE", error.to_string())
+                    })?,
+                    None => Vec::new(),
+                };
+                Ok(json!(devices))
+            }
             "frlg.runs" => self.frlg_history(),
             "frlg.exportScript" => self.export_frlg_script(decode(payload)?),
             "frlg.run" => {
@@ -974,6 +989,7 @@ impl CoreGateway {
         let run_id = run.run_number().to_string();
         run.check_alive()?;
         let trial = native::prepare(&prepared)?;
+        let (in_battle, listens) = (trial.in_battle(), trial.listens());
         run.check()?;
         let plan = prepared.plan.to_json().map_err(plan_error)?;
         let runs = self.frlg_dir().join("native-runs");
@@ -984,18 +1000,23 @@ impl CoreGateway {
                 .map_err(GatewayError::from_error)?;
             Self::mark_recorded(&out).map_err(GatewayError::from_error)?;
             let (job, hooks) = trial.bind(&out, mode);
+            // 以交给运行的任务为准，界面写的才与实际一致。
+            let listening = job.listening();
             run.check()?;
             #[cfg(test)]
             if let Some(hook) = self.frlg.prepared_hook.lock().unwrap().take() {
                 hook(self);
             }
             run.check()?;
-            run.start(job, hooks)
+            run.start(job, hooks).map(|()| listening)
         })();
-        if let Err(error) = started {
-            let _ = fs::remove_dir_all(&out);
-            return Err(error);
-        }
+        let listening = match started {
+            Ok(listening) => listening,
+            Err(error) => {
+                let _ = fs::remove_dir_all(&out);
+                return Err(error);
+            }
+        };
         prune_runs(&runs, KEPT_RUNS, &out);
         init::log(
             self,
@@ -1007,6 +1028,17 @@ impl CoreGateway {
                 mode.name()
             ),
         );
+        // SPEC-FRLG：没有选声音来源时照常运行，但要让玩家知道少了一道判断。领取没有战斗，与声音无关。
+        if in_battle {
+            let judged = if listening {
+                "同时用画面和声音判闪"
+            } else if listens {
+                "没有选声音来源，只用画面判闪"
+            } else {
+                "这个目标的战斗不听声音，只用画面判闪"
+            };
+            init::log(self, judged.into());
+        }
         Ok(
             json!({"runId":run_id,"project":out.display().to_string(),"plan":plan,"seedMode":prepared.summary.seed_mode}),
         )
@@ -2133,6 +2165,9 @@ mod tests {
             Some("continuousCalibration"),
         ] {
             let mut trial = command.clone();
+            // SPEC-FRLG：选没选声音来源都照常启动，日志写明用什么判闪。空白等于没有选。
+            let device = option.map_or(" ", |_| "{mic}");
+            trial["options"]["soundDevice"] = json!(device);
             if let Some(key) = option {
                 trial[key] = json!(true);
             }
@@ -2147,6 +2182,13 @@ mod tests {
             assert!(!out.join("main.ecs").exists());
             // SPEC-FRLG：启动时写明会保存按键，之后缺记录才能与旧版本区分。
             assert!(out.join("keys.json").is_file());
+            let judged = match option {
+                None => "没有选声音来源，只用画面判闪",
+                Some(_) => "同时用画面和声音判闪",
+            };
+            let trail = rig.trail();
+            let said = trail.iter().rfind(|text| text.contains("判闪")).unwrap();
+            assert_eq!(said, judged);
             rig.gateway.request("scripts.stop", json!({})).unwrap();
             rig.wait_idle();
             assert_eq!(rig.presses(), 0);
