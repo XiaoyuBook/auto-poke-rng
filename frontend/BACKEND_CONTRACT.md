@@ -65,7 +65,7 @@ interface Backend {
 - `candidateIds`：与停机相关的候选。以反查保护为例，这里放唯一匹配的那个星闪或方闪个体。
 - 前端用 `records.candidates { runId, round, offset, limit }` 取本轮候选快照，并按 id 定位高亮。用 `logs.query { runId, round }` 取**只属于本轮**的日志。后端需要保存每轮的候选快照，至少保留到对应记录被删除。
 - `records.reverseEvidence` 和停机报告的 `candidateRefs` 指向同一快照中的反查行。`records.candidates`、`records.copy` 和 `records.export` 按 `snapshotId` 与 `rowId` 定位，无快照的旧调用仍可用 `candidateId`。后两者的整份快照、轮次和会话范围均包含反查行。`rawCount` 仍记录搜索结果数量，分页 `total` 含后续追加的证据。反查标签 `unique` 单独表示唯一匹配，`matched` 表示多重匹配，兼容两者并存。
-- 已定义的 `code`：`user`、`userStopped`、`completed`、`shinyFound`、`reverseGuard`、`sameSeedNoCandidate`、`starterUnknown`、`starterShiny`、`deviceLost`、`scriptError`、`missedTrigger`、`named`、`noCandidate`、`captureExhausted`。玩家主动停止由后端报告为 `userStopped`，后端内部把 `user` 当作同一原因。前端侧栏圆点只把 `user` 和 `completed` 显示为正常停止，`userStopped` 显示为出错样式。
+- 已定义的 `code`：`user`、`userStopped`、`completed`、`shinyFound`、`reverseGuard`、`sameSeedNoCandidate`、`starterUnknown`、`starterShiny`、`deviceLost`、`scriptError`、`missedTrigger`、`named`、`noCandidate`、`captureExhausted`。玩家主动停止由后端报告为 `userStopped`，后端内部把 `user` 当作同一原因。前端统一按 `reportTone(report)`（`outcome` 优先于 `code`）判定终态语气，侧栏圆点仅在 `reportTone(report) === 'bad'` 时显示为异常红点，其余终态（含 `userStopped`、`user`、`completed`、`named`、`noCandidate`、`shinyFound`、`starterShiny`、`reverseGuard`）均显示为已停止样式。
 - 御三家对话观察线程创建失败按 `starterUnknown` 保留原错误，选球前停止。交还中立动作租约后，任务预留仍覆盖停机收尾。若同时发生视频硬故障，按 `deviceLost` 报告保护结果。
 
 ## 3. 进度和时间
@@ -221,7 +221,7 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
   - `runId` 与 `frlg.run` 返回的相同，`round` 沿用流程的轮次编号。`outcome` 为 `shiny`（遇闪停机，之后的停止或故障不改写它）、`notShiny`（已排除闪光并重开）、`stopped`（流程自行结束）、`userStopped` 或 `failed`（报错停机）。作废的一轮以同一编号重来，只有一条。首轮检查或测量时停下的记作第 0 轮，进入第 1 轮后第 0 轮不单独记录。两轮之间停下时，原因归刚结束的一轮。
   - 多解时不挑一个候选，`seed`、`advances` 缺省，`candidateCount` 是候选只数。候选都指向同一个 Seed 时只给 `seed`。孵蛋核对 Seed 的一轮读的是水面的野生，也只给 `seed`，此时 `candidateCount` 是那只野生的候选只数。孵蛋途中停下时没有结果，`seed` 缺省。声音没有结论、没有战斗或没走到时差这一步时，`sound`、`lag` 缺省；孵蛋只在核对用的野生自己出闪时才写。缺省不能当作没有出闪。`resultFile` 相对 `frlg` 数据目录，文件只保留最近几份，可能已被清理。
   - 没有 Delay、Adv、64 位 Seed、候选快照、时间轴和停机报告：`frozen` 只有 `species` 有意义，`records.candidates` 与 `records.snapshots` 返回空。复制和导出时 `frlg` 列是这部分内容的 JSON，`delay` 与 `strategy` 两列留空。
-  - 写好之后发 `records.added { runId, round }`，只提醒已打开的记录页重读，重连后不回放。点选过的轮次不变，没有点选时跟到最新一轮。最后一轮在发布运行终态之前写好。写不进去只在日志里留一条警告，不影响按键、停机与重开。
+  - 写好之后发 `records.added { runId, round }`，只提醒已打开的记录页重读，重连后不回放。点选过的轮次不变；未点选具体轮次时，若从珍钻运行页点「全部记录」携带 `runId` 进入且该运行仍有记录，详情停留在该运行的最新轮次，火叶新写一轮不会抢走当前珍钻运行详情；仅无点选且无匹配初始运行时才跟到全局最新一轮。最后一轮在发布运行终态之前写好。写不进去只在日志里留一条警告，不影响按键、停机与重开。
 - **日志**：原生初始化、校准、反查、停止与视频中断均使用来源 `frlg`（界面显示「火叶」），`logs.query` 的 `sources` 可按来源筛选。火叶日志不带 `runId` 和 `round`，按轮次查询没有结果，轮次记录页打开的是全部日志。
 - 珍钻复刻的存档接口（`saves.*`）与眼睛识别只属于珍钻复刻；火红叶绿在侧栏提供独立存档入口（读写 `frlg/settings.json` 的 `saves`），切换游戏时自动关闭存档弹窗。
 

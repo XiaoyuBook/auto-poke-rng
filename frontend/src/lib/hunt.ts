@@ -36,6 +36,8 @@ export function huntTransitionHint(reserve: number): string {
 }
 
 export const STARTER_DELAY_LIMIT = 78;
+/** 默认狩猎等待上限（RNG 帧），与后端 `HuntConfig::default().max_wait` 对齐（R.3）；仅作默认基准与样例初值，不覆盖玩家已保存值（R.2）。 */
+export const DEFAULT_HUNT_MAX_WAIT = 500;
 export const MAX_HUNT_DELAY = 2_147_483_647;
 export const MAX_HUNT_SEARCH_RANGE = 1_000_000_000;
 export const MAX_HUNT_REVERSE_WINDOW = 10_000;
