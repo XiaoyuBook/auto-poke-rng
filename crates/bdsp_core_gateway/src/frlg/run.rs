@@ -396,6 +396,8 @@ impl CoreGateway {
 
     // SPEC-LOCK / FR-40：手柄归中、停机回执完成并释放预留之后，才向界面发布终态。
     // 存图时到达的停止与已经发生的故障分开处理，归中失败始终上报。
+    // SPEC-FRLG：已经判出闪光时终态固定为遇闪。归中失败、线程异常追加在结论后面并发警告，不改成异常结束，
+    // 否则通知里看不出画面上有闪光。停机回执照实写归中的结果。
     fn finish_frlg(
         &self,
         run: &LiveRun,
@@ -404,7 +406,8 @@ impl CoreGateway {
         gate: &RunGate<'_>,
         result: Result<(), AdapterError>,
     ) {
-        let completed = result.is_ok();
+        let shiny = gate.outcome.shiny.get();
+        let completed = result.is_ok() || shiny;
         let mut error = result
             .err()
             .filter(|e| e.code != STOPPED)
@@ -417,7 +420,17 @@ impl CoreGateway {
             let reason = error.map_or_else(String::new, |reason| format!("{reason}，"));
             error = Some(format!("{reason}归中失败：{}", fault.message));
         }
+        let fault = if shiny { error.take() } else { None };
+        if let Some(fault) = &fault {
+            gate.outcome.append(fault);
+            self.publish_frlg_warning(format!("已检测到闪光，收尾没有完成，{fault}"));
+        }
         gate.close_round(self, error.as_deref(), completed, released);
+        // FR-85：故障照常归档，原因里先写结论。
+        if fault.is_some() {
+            let ended = gate.outcome.text.borrow().clone().unwrap_or_default();
+            gate.archive_failure(self, &ended);
+        }
         let mut state = ScriptRunState::default();
         let (status, code, title, detail) = if let Some(message) = error {
             gate.archive_failure(self, &message);

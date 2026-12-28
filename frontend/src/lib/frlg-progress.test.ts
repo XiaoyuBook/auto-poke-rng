@@ -291,6 +291,11 @@ describe('读火叶流程的日志', () => {
     // 判出闪光后才写分数，结论不变。
     const end = read([start(1), '原生校准在战斗声音中检测到闪光，保留现场', '声音判闪，听到闪光音效'].map((t) => entry(t)));
     expect([end.end?.kind, end.sound?.result]).toEqual(['shiny', 'heard']);
+    // SPEC-FRLG：截图键没按完、收尾出错只多一行警告，喂糖后还会写反查的结论，画面上写的仍是出闪。
+    const notes = ['自动录像没有完成，请自行保存，已停止', '已检测到闪光，收尾没有完成，归中失败：伊机控已断开或更换'];
+    const kept = read([entry(start(1)), entry('原生校准在能力页检测到闪光，保留现场'), entry(notes[0], { level: 'warn' }), entry('候选有多解，保留全部帧位'), entry('首轮校准完成，结果已写入 result.json'), entry(notes[1], { level: 'warn' })]);
+    expect(kept.end).toMatchObject({ kind: 'shiny', text: '于能力页确认闪光' });
+    expect(kept.lines.filter((l) => l.tone === 'warn').map((l) => l.text)).toEqual(notes);
     // 新的一次运行从头开始。
     expect(read([start(1), unclear('录音设备已断开'), start(0)].map((t) => entry(t))).sound).toBeNull();
   });

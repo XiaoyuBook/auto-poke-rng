@@ -221,7 +221,7 @@ impl Calibration {
         #[cfg(not(test))]
         let result = flow.run();
         let Err(mut message) = result else {
-            // SPEC-FRLG：判出闪光就是最后的结论。之后等分数时的停止或断流不能把它改写成停止或异常结束，
+            // SPEC-FRLG：判出闪光就是最后的结论。之后按截图键、等分数时的停止或断流不能把它改写成停止或异常结束，
             // 否则玩家收不到出闪的通知。
             return if gate.outcome.shiny.get() {
                 Ok(())
@@ -591,9 +591,10 @@ impl Port for Device<'_> {
         match event {
             Event::State(text) | Event::Shiny(text) => {
                 if matches!(event, Event::Shiny(_)) {
-                    self.gate.outcome.shiny.set(true);
+                    self.gate.outcome.conclude(text);
+                } else {
+                    self.gate.outcome.note(text);
                 }
-                self.gate.outcome.note(text);
                 if let Some(trace) = &self.gate.trace {
                     trace.event(json!({"ms":ms,"round":self.round,"state":text}));
                 }
@@ -914,7 +915,10 @@ fn a_failed_release_is_reported_even_when_stopped() {
             &gate,
             &video,
             (&init::unknown_screen_fixture(dir.path()), game::learned()),
-            &mut sim::Pad { failing: 1 },
+            &mut sim::Pad {
+                failing: 1,
+                gone: None,
+            },
         );
         let world = sim::finish();
         let error = result.unwrap_err();
@@ -948,6 +952,10 @@ pub(super) enum Interrupt {
     Stop(u64),
     /// 从该毫秒起视频断开。
     Lose(u64),
+    /// 从该毫秒起伊机控断开：令牌随之取消，归中也写不出去。
+    Unplug(u64),
+    /// 从该毫秒起宿主已收到 Esc，尚未送达取消令牌。
+    Escape(u64),
     /// 首轮结果写完后画面离开能力页，重开前的复核因此失败。
     LeavePage,
 }
@@ -969,6 +977,14 @@ pub(super) fn listening_launch(dir: &Path, device: &str) -> Calibration {
         sound_device: Some(device.into()),
         ..blocked_launch(dir)
     }
+}
+
+/// 同 [`blocked_launch`]，但判出闪光后长按截图键录像。
+#[cfg(test)]
+pub(super) fn recording_launch(dir: &Path) -> Calibration {
+    let mut launch = blocked_launch(dir);
+    launch.job.record = true;
+    launch
 }
 
 // 同 play_until，`target` 可把方案换成别的目标，默认是华蓝洞窟草丛的大嘴蝠。
@@ -1034,8 +1050,20 @@ fn play_heard(
         Interrupt::Lose(at) => at,
         _ => u64::MAX,
     };
+    let gone = match interrupt {
+        Interrupt::Unplug(at) => Some(at),
+        _ => None,
+    };
+    let reached = |at: u64| clock::uptime() >= Duration::from_millis(at);
     let guard = || {
-        if clock::uptime() < Duration::from_millis(lost) {
+        if gone.is_some_and(reached) {
+            let _ = token.cancel();
+            return Err(AdapterError {
+                code: "CONTROLLER_LOST".into(),
+                message: "伊机控连接已变化".into(),
+            });
+        }
+        if !reached(lost) {
             return Ok(());
         }
         Err(AdapterError {
@@ -1043,14 +1071,15 @@ fn play_heard(
             message: "视频已断开或换源".into(),
         })
     };
-    let mut gate = RunGate::new(&token, &guard);
+    let escaped = || matches!(interrupt, Interrupt::Escape(at) if reached(at));
+    let mut gate = RunGate::new(&token, &guard).with_host_stop(&escaped);
     gate.sound = sound;
     let route = job.job.plan.route();
     let (_, location) = route.target.place();
     let plan = json!({"targetSpecies":job.job.plan.target_species, "targetSeed":case.seed,
         "advances":case.advances, "game":route.game, "location":location});
     gate.trace = Some(super::diagnostics::Trace::new(dir.to_owned(), plan));
-    let mut sink = sim::Pad::default();
+    let mut sink = sim::Pad { failing: 0, gone };
     let mut pad = super::diagnostics::TracedPad {
         gateway: &gateway,
         sink: &mut sink,
@@ -1527,6 +1556,138 @@ fn an_interruption_while_scoring_never_hides_the_shiny() {
         let ended = play(interrupt, Some(sound));
         assert!(ended.now >= at);
         assert_eq!(rows(&ended), rows(&plain));
+    }
+}
+
+// 各类目标判出闪光的虚拟场景，都是连续校准并开录像。
+#[cfg(test)]
+fn shiny_scene(name: &str) -> (super::sim::game::Case, Plan) {
+    use super::sim::game::{self, Encounter, Ending, Safari, Scene, Talk};
+    let ending = if ["领取", "定点能力页"].contains(&name) {
+        Ending::SummaryShiny
+    } else {
+        Ending::SpriteShiny
+    };
+    let mut summary = super::sample_summary();
+    summary.game = "fr_nx2".into();
+    summary.method = "Static 1".into();
+    summary.location = String::new();
+    let mut case = match name {
+        "领取" => {
+            (summary.category, summary.species_id) = ("Gift".into(), 133);
+            let mut case = game::cases().remove(0);
+            let eevee = Encounter {
+                species: 133,
+                level: 25,
+                ..case.setup.encounters[0]
+            };
+            case.setup.summary_cursor = 0;
+            case.setup.encounters = vec![eevee];
+            case.setup.talk = Some(Talk {
+                keys: vec!["A".into(), "B".into()],
+                trigger: 0,
+                last: eevee,
+                refused: false,
+            });
+            case
+        }
+        "定点精灵图" | "定点能力页" => {
+            (summary.category, summary.species_id) = ("Stationary".into(), 97);
+            game::hypno_case()
+        }
+        "孵蛋" => {
+            (summary.category, summary.species_id) = ("Gift".into(), 175);
+            game::egg_case()
+        }
+        "狩猎地带" => {
+            summary.method = "All Wild Methods".into();
+            (summary.category, summary.species_id) = ("Grass".into(), 32);
+            summary.location = "Safari Zone Center".into();
+            let mut case = game::cases().remove(0);
+            case.setup.encounters[0].species = 32;
+            case.setup.spot = 7;
+            case.setup.safari = Some(Safari {
+                goal: (-2, -3),
+                fates: vec![(0, Scene::Caught)],
+                ..Safari::default()
+            });
+            case
+        }
+        _ => unreachable!("{name}"),
+    };
+    (case.mode, case.record, case.debug) = ("连续校准", true, false);
+    case.setup.encounters[0].ending = ending;
+    summary.seed = case.seed.into();
+    summary.seed_mode = case.seed_mode;
+    summary.advances = case.advances;
+    let mut routes = frlg_automation::flow::ROUTES.iter();
+    let route = routes
+        .find(|route| {
+            route.game == "fr_nx2"
+                && if name == "狩猎地带" {
+                    route.target.place() == ("Grass", Some("Safari Zone Center"))
+                } else {
+                    route.target.species(route.game) == [summary.species_id]
+                }
+        })
+        .unwrap();
+    (case, Plan::for_route(route, &summary).unwrap())
+}
+
+// SPEC-FRLG：经过真实网关，判出闪光后在按住截图键期间停止、按 Esc、断开伊机控或断流，任务都按遇闪正常结束。
+// 本轮记录写明遇闪，截图键照常归中，之后不再按键，游戏也不重开。
+#[test]
+fn an_interrupted_capture_still_ends_as_shiny() {
+    use super::sim::game;
+    for name in ["领取", "定点精灵图", "定点能力页", "孵蛋", "狩猎地带"] {
+        let play = |interrupt| {
+            let (case, plan) = shiny_scene(name);
+            let dir = tempfile::tempdir().unwrap();
+            let world = play_plan(dir.path(), case, plan, interrupt);
+            let keys = fs::read(dir.path().join("keys-1.json")).unwrap();
+            let keys: Value = serde_json::from_slice(&keys).unwrap();
+            (world, keys)
+        };
+        let shiny = |world: &game::World| {
+            let mut rows = world.trace.iter();
+            rows.position(|(_, text)| text.contains("检测到闪光，保留现场"))
+        };
+        // 结论丢失时会一直重开，到这一刻强行停止，用例才会失败而不是卡住。
+        let (whole, record) = play(Interrupt::Stop(20_000_000));
+        let found = shiny(&whole).unwrap_or_else(|| panic!("{name} {:?}", whole.trace.last()));
+        let (from, line) = whole.trace[found].clone();
+        let line = line.strip_prefix("日志 ").unwrap();
+        assert_eq!(record["ended"], line, "{name}");
+        assert_eq!(whole.trace.last().unwrap().1, "正常结束", "{name}");
+        let holds = name != "领取";
+        for at in [from + 1, from + 20, from + 800, from + 1450] {
+            for interrupt in [
+                Interrupt::Stop(at),
+                Interrupt::Escape(at),
+                Interrupt::Unplug(at),
+                Interrupt::Lose(at),
+            ] {
+                let context = format!("{name} {interrupt:?} 在结论后 {} ms", at - from);
+                let (world, record) = play(interrupt);
+                assert_eq!(world.trace.last().unwrap().1, "正常结束", "{context}");
+                assert_eq!(record["ended"], line, "{context}");
+                assert_eq!(world.trace[..=found], whole.trace[..=found], "{context}");
+                let after = world.trace[found..].iter().map(|(_, text)| text.as_str());
+                let after: Vec<_> = after
+                    .filter(|text| text.starts_with("按下") || *text == "归中")
+                    .collect();
+                let expected: &[&str] = if holds {
+                    &["按下 CAPTURE", "归中"]
+                } else {
+                    &[]
+                };
+                assert_eq!(after, expected, "{context}");
+                let notes = world.trace.iter();
+                let notes = notes.filter(|(_, text)| text.contains("自动录像没有完成"));
+                assert_eq!(notes.count(), usize::from(holds), "{context}");
+                assert!(world.now < at + 100 || !holds, "{context}");
+            }
+        }
     }
 }
 

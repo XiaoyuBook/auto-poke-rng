@@ -224,20 +224,38 @@ pub(crate) struct RunGate<'a> {
 }
 
 /// 流程写下的最近一句状态，正常结束时说明停在哪里（出闪、已对齐或无需调整）。
+///
+/// SPEC-FRLG：判出闪光之后结论不再改变，收尾只能用 [`append`](Self::append) 追加说明。
 #[derive(Default)]
 struct Outcome {
     text: std::cell::RefCell<Option<String>>,
     /// 本轮结果已写盘。其后只有“结果已写入”之类的收尾说明，不能盖掉结论。
     settled: std::cell::Cell<bool>,
-    /// 已经判出闪光。
+    /// 已经判出闪光，只由 [`conclude`](Self::conclude) 写入。
     shiny: std::cell::Cell<bool>,
 }
 
 impl Outcome {
     fn note(&self, text: &str) {
-        if !self.settled.get() {
+        // SPEC-FRLG：喂糖后判出闪光的一轮还会写反查的说明，不能盖掉“检测到闪光”。
+        if !self.settled.get() && !self.shiny.get() {
             self.text.replace(Some(text.to_owned()));
         }
+    }
+
+    // SPEC-FRLG：判出闪光是最后的结论。本轮结果已写盘之后才看到出闪标志时，同样换成这一句。
+    fn conclude(&self, text: &str) {
+        self.text.replace(Some(text.to_owned()));
+        self.shiny.set(true);
+    }
+
+    fn append(&self, note: &str) {
+        let mut text = self.text.borrow_mut();
+        let text = text.get_or_insert_default();
+        if !text.is_empty() {
+            text.push('，');
+        }
+        text.push_str(note);
     }
 }
 
