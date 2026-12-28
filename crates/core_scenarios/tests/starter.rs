@@ -475,6 +475,9 @@ impl Clock for ReplayClock {
     }
 }
 
+/// 等待一轮托管结束的期限。
+const LIMIT: Duration = Duration::from_secs(30);
+
 fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
     run_with_pad(case, preparation_elapsed_us, species, false);
 }
@@ -529,7 +532,11 @@ fn run_with_pad(
     let first_logged = transport.reports().len();
     let written_us = Arc::new(Mutex::new(Vec::new()));
     let (log, log_clock) = (written_us.clone(), clock.clone());
-    transport.observe_reports(move |_| log.lock().unwrap().push(log_clock.now_us()));
+    let port = core.controller_port();
+    transport.observe_reports(move |_| {
+        let mine = core_scenarios::written_by_task(&port);
+        log.lock().unwrap().push((log_clock.now_us(), mine));
+    });
     if case == Case::VideoOutage {
         let generation = core.frame_hub().generation();
         let source = SyntheticSource::color_bars(
@@ -571,11 +578,11 @@ fn run_with_pad(
         }
     });
     let ready = core.request("hunt.preflight", request.clone()).unwrap();
-    let churn = pad.then(|| core_scenarios::ViewPad::new(&core).churn());
+    let churn = pad.then(|| core_scenarios::ViewPad::new(&core).churn(LIMIT));
     let start = core
         .request("hunt.start", request)
         .unwrap_or_else(|e| panic!("{e:?}; {ready}"));
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + LIMIT;
     let mut seen = vec![];
     let terminal = loop {
         let event = events
@@ -723,7 +730,7 @@ fn run_with_pad(
             let confirm = stage(CONFIRM).2;
             assert_eq!(pressed(confirm, raw.len()), [a.clone(), up, a]);
             assert_eq!(
-                written_us.lock().unwrap()[confirm - first_logged],
+                written_us.lock().unwrap()[confirm - first_logged].0,
                 timeline.select_ends_us - 1
             );
         }
@@ -802,7 +809,8 @@ fn run_with_pad(
             assert!(pressed(stage(boundary).2, raw.len()).is_empty());
         }
     }
-    // 关对话的按键跟随识别线程的真实进度，每次回放都会差几拍，不参与比较。
+    // 关对话的按键跟随识别线程的真实进度，会随机器快慢差几拍，不参与比较。
+    // 运行交还手柄之后的归中（关窗、关机排空）与流程无关，同样不比较。
     // 提前结束的情形没有走到的阶段留空，最后一段取到末尾。
     let written = written_us.lock().unwrap();
     let from = |name| {
@@ -819,7 +827,8 @@ fn run_with_pad(
     ]
     .into_iter()
     .flatten()
-    .map(|at| (written[at - first_logged], raw[at].clone()))
+    .filter(|at| written[at - first_logged].1)
+    .map(|at| (written[at - first_logged].0, raw[at].clone()))
     .collect()
 }
 

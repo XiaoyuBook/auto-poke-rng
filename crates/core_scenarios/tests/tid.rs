@@ -689,8 +689,9 @@ fn tid_start_commits_only_after_takeover_and_worker_admission() {
                 }
                 "controller" => core.controller_port().disconnect_neutral().unwrap(),
                 "accepted" => {
-                    // SPEC-LOCK：上一任务迟到的停止请求不影响本次尚未发布的任务。
-                    request(core, "task.stop", json!({"runId":"old"}));
+                    // SPEC-LOCK：上一编号迟到的停止请求不影响本次尚未发布的任务。
+                    let old = core.stoppable_run().unwrap() - 1;
+                    request(core, "task.stop", json!({"runId": old.to_string()}));
                 }
                 "shutdown" => {
                     scope.spawn(|| core.shutdown_drain().unwrap());
@@ -785,22 +786,21 @@ fn tid_start_commits_only_after_takeover_and_worker_admission() {
 fn view_only_pad_leaves_tid_rounds_unchanged() {
     let run = |pad: bool| {
         let fixture = Fixture::new(Scenario::Manual);
-        let first = fixture.transport.reports().len();
-        let times = Arc::new(Mutex::new(Vec::new()));
-        let (log, clock) = (times.clone(), fixture.clock.clone());
-        fixture
-            .transport
-            .observe_reports(move |_| log.lock().unwrap().push(clock.now_us()));
-        let churn = pad.then(|| core_scenarios::ViewPad::new(&fixture.core).churn());
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        let (log, clock) = (writes.clone(), fixture.clock.clone());
+        let port = fixture.core.controller_port();
+        fixture.transport.observe_reports(move |report| {
+            if core_scenarios::written_by_task(&port) {
+                log.lock().unwrap().push((clock.now_us(), report.clone()));
+            }
+        });
+        let churn = pad.then(|| core_scenarios::ViewPad::new(&fixture.core).churn(TIMEOUT));
         let run_id = fixture.start(Scenario::Manual);
         let events = fixture.finish(&run_id);
         if let Some(churn) = churn {
             assert!(churn.finish() > 0, "运行期间没有开关过浮窗");
         }
-        let reports = fixture.transport.reports().split_off(first);
-        let times = times.lock().unwrap().clone();
-        assert_eq!(times.len(), reports.len());
-        let writes: Vec<_> = times.into_iter().zip(reports).collect();
+        let writes = writes.lock().unwrap().clone();
         let steps: Vec<_> = events
             .iter()
             .filter(|e| e["type"] == "phase")

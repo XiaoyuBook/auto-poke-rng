@@ -8,13 +8,13 @@ use std::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread::{self, JoinHandle},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use bdsp_core_gateway::{CoreGateway, next_manual_edge};
 use controller_port::{
-    ControllerError, ManualChannel, ManualChannelState, ManualInputChange, ManualInputEdge,
-    SwitchButton,
+    ControllerError, ControllerPort, ManualChannel, ManualChannelState, ManualInputChange,
+    ManualInputEdge, SwitchButton,
 };
 use serde_json::json;
 
@@ -24,6 +24,12 @@ pub fn press_stop(core: &CoreGateway) {
         core.request("task.stop", json!({"runId": run.to_string()}))
             .expect("停止命令应被受理");
     }
+}
+
+/// 在模拟串口的报告回调中调用：此刻写出的报告是否属于自动任务。SPEC-LOCK：任务的每次写入都在
+/// 预留期间完成，关窗归中只会在预留交还之后排入，因此两者不受线程交错影响，始终分得清。
+pub fn written_by_task(port: &ControllerPort) -> bool {
+    port.output().automation_reserved
 }
 
 /// SPEC-LOCK：自动流程运行期间的只看浮窗。按桌面宿主开关浮窗时的次序调用网关与手动通道，
@@ -88,15 +94,18 @@ impl ViewPad {
         self.core.gamepad_closed(self.generation);
     }
 
-    /// 在另一条线程上不停地开关浮窗，直到返回值被丢弃。用于核对任意交错都不影响流程的按键。
-    pub fn churn(mut self) -> PadChurn {
+    /// 在另一条线程上不停地开关浮窗，直到返回值被丢弃或满 `limit`。用于核对任意交错都不影响流程的按键。
+    /// `limit` 取用例等待流程结束的期限：开关会不断产生事件，流程走不下去时须停下，用例才能按期失败。
+    pub fn churn(mut self, limit: Duration) -> PadChurn {
+        let until = Instant::now() + limit;
         let stop = Arc::new(AtomicBool::new(false));
         let cycles = Arc::new(AtomicUsize::new(0));
         let (ended, count) = (stop.clone(), cycles.clone());
         let port = self.core.controller_port();
         let thread = thread::spawn(move || {
-            // 占用结束后的关窗按待机处理，会照常归中，不属于这里要核对的范围。
-            while !ended.load(Ordering::Acquire) {
+            // 运行可能恰在开窗与关窗之间结束，此时关窗按待机处理，会照常归中。
+            // 调用方用 `written_by_task` 只取占用期间写出的报告。
+            while !ended.load(Ordering::Acquire) && Instant::now() < until {
                 if !port.output().automation_reserved {
                     thread::yield_now();
                     continue;
