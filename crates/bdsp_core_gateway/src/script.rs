@@ -40,6 +40,8 @@ impl ScriptState {
             pad_dom: [0; 4],
             taps,
             flow: None,
+            #[cfg(test)]
+            started_hook: None,
         }))
     }
 }
@@ -59,6 +61,9 @@ struct ScriptSession {
     /// `runtime` 此刻描述的是编号为该值的自动流程，空则属于编辑器脚本。只由流程在交接与收尾时写入，
     /// 期间交互工具槽被运行槽挡住，`active` 必为空。
     flow: Option<u64>,
+    /// 测试用：放行工作线程之后、启动入口返回之前调用一次，用来固定两个线程的先后。
+    #[cfg(test)]
+    started_hook: Option<Box<dyn FnOnce() + Send>>,
 }
 
 struct ScriptWorker {
@@ -483,6 +488,10 @@ impl CoreGateway {
         self.spawn("editor-script", move || {
             // 入口先发布初始运行态，再允许第一条指令写手柄。
             drop(gateway.script.0.lock().unwrap());
+            // SPEC-LOCK：忙碌由持有交互工具槽的工作线程在执行首条指令前发布，与收尾的空闲同一线程、
+            // 先后固定。首条语句就出错的脚本可能在启动入口返回前收尾，若由启动入口发布，
+            // 它读到的已是空闲，界面收不到这次运行的忙碌与随后的空闲。
+            gateway.sync_activity();
             gateway.run_editor_script(permit, lease, (bundle, program), generation, receiver);
         })?;
         session.runtime = ScriptRunState {
@@ -491,8 +500,13 @@ impl CoreGateway {
         };
         session.active = Some(ScriptWorker { cancel, commands });
         self.emit(session.event());
+        #[cfg(test)]
+        let started_hook = session.started_hook.take();
         drop(session);
-        self.sync_activity();
+        #[cfg(test)]
+        if let Some(hook) = started_hook {
+            hook();
+        }
         Ok(())
     }
 
@@ -1075,6 +1089,68 @@ fn publish_progress(progress: ScriptProgress) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// SPEC-LOCK：首条语句就出错或立即结束的脚本，可能在启动入口返回前已经收尾。
+    /// 界面仍须依次收到这次运行的忙碌和空闲。
+    #[test]
+    fn script_finished_before_the_start_returns_still_publishes_busy_then_idle() {
+        for (text, status) in [("$a = 0\nWAIT 1 / $a\n", "error"), ("PRINT 完成\n", "idle")] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut options = crate::GatewayOptions::new(dir.path(), dir.path());
+            // 关闭后台扫描，避免它在脚本运行期间碰巧补发忙碌。
+            options.manual_scan = true;
+            let gateway = CoreGateway::new(options).unwrap();
+            gateway
+                .controller_port()
+                .connect_with(
+                    "COM17",
+                    Box::new(controller_port::MockEasyConTransport::new()),
+                )
+                .unwrap();
+            gateway.sync_controller();
+            // 启动入口停在放行工作线程之后，直到脚本发布终态并交还交互工具槽。
+            let terminal = gateway.subscribe_events();
+            let worker = gateway.clone();
+            gateway.script.0.lock().unwrap().started_hook = Some(Box::new(move || {
+                loop {
+                    let event = terminal
+                        .recv_timeout(Duration::from_secs(10))
+                        .expect("脚本没有结束")
+                        .event;
+                    if event["type"] == "script.state" && event["state"]["status"] != "running" {
+                        break;
+                    }
+                }
+                // 收尾持会话锁发布终态并交还工具槽，取得该锁即表示两者都已完成。
+                assert!(!worker.script_active());
+                assert!(!worker.arbiter.interactive_tools().is_occupied());
+            }));
+            let events = gateway.subscribe_events();
+            gateway
+                .request("scripts.run", json!({"path": "p.ecs", "text": text}))
+                .unwrap();
+            let events: Vec<_> = events.try_iter().map(|e| e.event).collect();
+            gateway.shutdown_drain().unwrap();
+            let last = events.iter().rfind(|e| e["type"] == "script.state");
+            assert_eq!(last.unwrap()["state"]["status"], status, "{text}");
+            let activity: Vec<_> = events
+                .iter()
+                .filter(|e| e["type"] == "app.activity")
+                .map(|e| {
+                    let activity = &e["activity"];
+                    (
+                        activity["busy"].clone(),
+                        activity["blockers"][0]["kind"].clone(),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                activity,
+                [(json!(true), json!("script")), (json!(false), Value::Null)],
+                "{text}"
+            );
+        }
+    }
 
     // H14 / FR-28：运行、等待与暂停都立即可见，只有结束留给收尾发布。
     #[test]

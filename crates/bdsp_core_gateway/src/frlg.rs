@@ -2543,31 +2543,15 @@ mod tests {
         assert_eq!(rig.presses(), 1);
     }
 
-    /// FR-27：准备期间断开、重连伊机控（连接代变化）或关窗排空，交接都被拒绝，零按键。
+    /// FR-27：准备期间断开或重连伊机控（连接代变化），交接按换代拒绝，零按键。
     #[test]
-    fn fr27_controller_change_or_shutdown_during_preparation_never_starts() {
-        for command in [
-            "devices.reconnectEasyCon",
-            "devices.disconnectEasyCon",
-            "shutdown",
-        ] {
+    fn fr27_controller_change_during_preparation_never_starts() {
+        for command in ["devices.reconnectEasyCon", "devices.disconnectEasyCon"] {
             let rig = Rig::new("fr27-gen", Some(None));
             let ticket = rig.gateway.admit_checked().unwrap();
-            let shutdown = if command == "shutdown" {
-                let gateway = rig.gateway.clone();
-                let handle = std::thread::spawn(move || gateway.shutdown_drain());
-                let deadline = std::time::Instant::now() + Duration::from_secs(5);
-                while !rig.gateway.closing() {
-                    assert!(std::time::Instant::now() < deadline);
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-                Some(handle)
-            } else {
-                rig.gateway
-                    .request(command, json!({"port": crate::VIRTUAL_EASYCON_PORT}))
-                    .unwrap();
-                None
-            };
+            rig.gateway
+                .request(command, json!({"port": crate::VIRTUAL_EASYCON_PORT}))
+                .unwrap();
             let error = rig
                 .gateway
                 .start_calibration(
@@ -2578,18 +2562,13 @@ mod tests {
                     ticket,
                 )
                 .unwrap_err();
-            let code = serde_json::to_value(&error).unwrap()["code"].clone();
-            assert!(
-                code == "STOPPED" || code == "CONTROLLER_LOST",
-                "{command}: {code}"
+            // 换代先于令牌检查，即使断开同时取消了令牌，也报具体的设备原因（FR-46）。
+            assert_eq!(
+                serde_json::to_value(&error).unwrap()["code"],
+                "CONTROLLER_LOST",
+                "{command}"
             );
-            if let Some(handle) = shutdown {
-                // 凭据交还后排空能在预算内结束（排空后日志查询关闭，串口由排空自己归中）。
-                handle.join().unwrap().unwrap();
-                assert!(!rig.gateway.controller.output().input_locked());
-            } else {
-                assert_eq!(rig.presses(), 0, "{command}: {:?}", rig.trail());
-            }
+            assert_eq!(rig.presses(), 0, "{command}: {:?}", rig.trail());
         }
         // 连接代不同但未经取消（例如重连事件尚未传到）时，复核本身也拒绝。
         let rig = Rig::new("fr27-check", Some(None));
@@ -2610,6 +2589,70 @@ mod tests {
             "CONTROLLER_LOST"
         );
         assert_eq!(rig.presses(), 0);
+    }
+
+    /// 准备完成后关窗，等到 `reached` 成立再交接，返回错误码。交接须不启动、零按键并交还手柄。
+    /// `fence_drain` 为真时占住设备转换锁，把排空停在“已宣布关窗、尚未取消运行”之间，直到交接返回。
+    fn hand_off_while_closing(fence_drain: bool, reached: fn(&CoreGateway) -> bool) -> Value {
+        let rig = Rig::new("fr27-close", Some(None));
+        let serial = controller_port::MockEasyConTransport::new();
+        rig.gateway
+            .controller_port()
+            .connect_with("COM17", Box::new(serial.clone()))
+            .unwrap();
+        let ticket = rig.gateway.admit_checked().unwrap();
+        let fence = fence_drain.then(|| rig.gateway.devices.transition.lock().unwrap());
+        let gateway = rig.gateway.clone();
+        let drain = std::thread::spawn(move || gateway.shutdown_drain());
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !reached(&rig.gateway) {
+            assert!(std::time::Instant::now() < deadline, "关窗未到达指定阶段");
+            std::thread::yield_now();
+        }
+        let error = rig
+            .gateway
+            .start_calibration(
+                native::blocked_launch(&rig.dir),
+                FrlgRunHooks {
+                    initialization: init::unknown_screen_fixture(&rig.dir),
+                },
+                ticket,
+            )
+            .unwrap_err();
+        assert!(rig.gateway.stoppable_run().is_none(), "任务没有启动");
+        assert!(!rig.gateway.controller.output().input_locked());
+        drop(fence);
+        // 凭据交还后排空能在预算内结束，串口由排空自己归中。
+        drain.join().unwrap().unwrap();
+        assert!(
+            serial
+                .reports()
+                .iter()
+                .all(|report| *report == controller_port::SwitchReport::NEUTRAL),
+            "{:?}",
+            serial.reports()
+        );
+        serde_json::to_value(&error).unwrap()["code"].clone()
+    }
+
+    /// FR-27：关窗已宣布、排空还没取消运行时交接，令牌仍有效，由创建工作线程的关窗检查拒绝。
+    /// 此时的错误码与关窗后其他请求相同。
+    #[test]
+    fn fr27_handoff_after_closing_but_before_the_drain_is_refused_as_shutting_down() {
+        assert_eq!(
+            hand_off_while_closing(true, |gateway| gateway.closing()),
+            "SHUTTING_DOWN"
+        );
+    }
+
+    /// FR-27：排空已取消准备中的运行后交接，按停止拒绝。
+    #[test]
+    fn fr27_handoff_after_the_drain_cancelled_the_run_is_refused_as_stopped() {
+        let cancelled = |gateway: &CoreGateway| {
+            let permit = gateway.runs.permit().expect("准备期间已登记");
+            permit.cancel_token().is_cancelled()
+        };
+        assert_eq!(hand_off_while_closing(false, cancelled), "STOPPED");
     }
 
     /// AUT.2：`frlg.run` 受理即流程开始。伊机控未连接时直接拒绝、不登记不准备；
