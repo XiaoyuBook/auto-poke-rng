@@ -87,6 +87,45 @@ fn keys_after(world: &World, at: u64) -> Vec<(u64, &str, u64)> {
     rows
 }
 
+/// 各类有战斗的目标，含游走三兽。草丛和冲浪的名字按附录 B.2 的实测时刻出现。
+fn measured_battles() -> Vec<(String, Case, Job)> {
+    let mut scenes = battles();
+    for (_, case, job) in &mut scenes {
+        if matches!(job.plan.route().kind, Kind::Battle) {
+            case.setup.scent_ms = 9400;
+        }
+    }
+    let beast = roaming_scene(&[Ending::Caught]);
+    let job = roaming::job(&beast, 243);
+    scenes.push(("fr_nx2 游走".into(), beast, job));
+    scenes
+}
+
+/// 没有选声音来源时按出场键的时刻，也就是原定的出场时刻。
+fn usual_send_out(plain: &World, quiet: &Virtual) -> u64 {
+    let sent = downs(&quiet.world).partition_point(|at| *at < quiet.window.unwrap().1);
+    downs(plain)[sent]
+}
+
+/// 每次按下的时刻。游走途中会不归中就换方向，不能用 `presses`。
+fn downs(world: &World) -> Vec<u64> {
+    let rows = world.trace.iter();
+    rows.filter(|(_, text)| text.starts_with("按下 "))
+        .map(|row| row.0)
+        .collect()
+}
+
+/// 除声音那一行日志和结果里的 `sound` 外的全部记录。
+fn without_sound(world: &World) -> (Vec<(u64, String)>, Vec<serde_json::Value>) {
+    let mut trace = world.trace.clone();
+    trace.retain(|(_, text)| !text.starts_with("日志 声音判闪，") && !text.starts_with("结果 "));
+    let mut stored = results(world);
+    for result in &mut stored {
+        result.as_object_mut().unwrap().remove("sound");
+    }
+    (trace, stored)
+}
+
 /// 出场键在按键表里的位置：监听的窗口从触发键算起，出场键是窗口结束后的第一键。
 fn send_out(rows: &[(u64, &str, u64)], window: (u64, u64)) -> usize {
     rows.iter().position(|row| row.0 >= window.1).unwrap()
@@ -223,10 +262,12 @@ fn a_heard_shiny_stops_without_another_key() {
     }
 }
 
-// SPEC-FRLG：没听清不当作没有出闪，也不当作出闪。照常往下走，按键与没听到时相同，原因写进日志和结果。
+// SPEC-FRLG：没听清不当作没有出闪，也不当作出闪。照常往下走，原因写进日志和结果。
+// 到原定的出场时刻已经断过的，按键与没有选声音来源时相同；之后才断的，与没听到时相同。
 #[test]
-fn an_unclear_sound_changes_no_key_and_gives_its_reason() {
+fn an_unclear_sound_goes_on_and_gives_its_reason() {
     for (name, case, job) in battles() {
+        let (_, plain) = play(&case, &job, 0, |device| device.sound_lag = None);
         let (_, usual) = play(&case, &job, 0, |_| {});
         let window = usual.window.unwrap();
         for lost in [
@@ -238,7 +279,9 @@ fn an_unclear_sound_changes_no_key_and_gives_its_reason() {
                 device.world.sounds = vec![(lost.0, lost.1, Sound::Lost)];
             });
             assert_eq!(result, Ok(()), "{name}");
-            assert_eq!(presses(&device.world), presses(&usual.world), "{name}");
+            let early = lost.0 < usual_send_out(&plain.world, &usual);
+            let expected = if early { &plain } else { &usual };
+            assert_eq!(presses(&device.world), presses(&expected.world), "{name}");
             assert_eq!(sound_notes(&device.world), ["没听清：采集中断"], "{name}");
             let sound = &results(&device.world)[0]["sound"];
             assert_eq!(sound["result"], "unclear");
@@ -281,10 +324,11 @@ fn the_timing_check_backs_up_a_missing_verdict() {
             assert_eq!(kept(&plain.world, "战斗时差"), 1, "{name}");
             let (result, quiet) = play(&case, &job, 60, |_| {});
             let window = quiet.window.unwrap();
-            // 从监听结束算起的按下。停在投球之前就只有出场键一次。
+            // 从原定的出场时刻算起的按下。停在投球之前就只有出场键一次。
+            let usual = usual_send_out(&plain.world, &quiet);
             let pressed = |world: &World| {
                 let rows = world.trace.iter();
-                rows.filter(|(at, text)| *at >= window.1 && text.starts_with("按下 "))
+                rows.filter(|(at, text)| *at >= usual && text.starts_with("按下 "))
                     .count()
             };
             // 听清且没听到：不用时差。被吞掉时等满期限并提醒，被推迟时照常抓捕。
@@ -317,6 +361,129 @@ fn the_timing_check_backs_up_a_missing_verdict() {
             assert_eq!(kept(&device.world, "战斗声音中"), 1, "{context}");
             assert_eq!(kept(&device.world, "战斗时差"), 0, "{context}");
             assert_eq!(pressed(&device.world), 0, "{context}");
+        }
+    }
+}
+
+/// 从看清名称起放出闪动画的三种可能时段。附录 B.2 的音效在 0.4 到 1.17 秒。
+const ANIMATIONS: [(u64, u64); 3] = [(400, 1170), (0, 1170), (0, 2000)];
+
+// SPEC-FRLG（#26 第 3 条）：时差靠出场键撞上出闪动画。到原定的出场时刻录音已经不可能得出“没听到”时，
+// 出场键不推迟，全部按键、时刻和结局都与没有选声音来源时相同，时差照常兜底。
+#[test]
+fn a_recording_already_broken_keeps_the_usual_keys_and_the_timing_check() {
+    let mut caught = Vec::new();
+    for (name, mut case, job) in measured_battles() {
+        for (from, until) in ANIMATIONS {
+            for (swallowed, star) in [(false, false), (false, true), (true, false), (true, true)] {
+                case.setup.encounters[0].ending = Ending::Animated {
+                    from,
+                    until,
+                    swallowed,
+                    star,
+                };
+                let (expected, plain) = play(&case, &job, 0, |device| device.sound_lag = None);
+                let (_, quiet) = play(&case, &job, 60, |_| {});
+                let window = quiet.window.unwrap();
+                let usual = usual_send_out(&plain.world, &quiet);
+                // 动画从名称出现算起。游走时流程要走完一步才看到，比它晚一些。
+                let battle = |at: &u64| matches!(plain.world.game.scene(*at), Scene::Battle { .. });
+                let named = (0..usual).rev().take_while(battle).last().unwrap();
+                let context = format!("{name} {from}..{until} {swallowed} {star}");
+                // 出场键撞上动画才有时差可看。
+                let late = (from..until).contains(&(usual - named));
+                assert_eq!(
+                    kept(&plain.world, "战斗时差"),
+                    usize::from(late),
+                    "{context}"
+                );
+                if late {
+                    caught.push((job.plan.route().kind, (from, until)));
+                }
+                for (lost, lag) in [
+                    // 整次没有接通。
+                    ((0, u64::MAX), 60),
+                    ((0, u64::MAX), 300),
+                    // 原定的出场时刻之前断过，已经重连，或刚刚断开。
+                    ((window.0 + 1, window.0 + 2), 60),
+                    ((usual - 1, usual + 500), 150),
+                ] {
+                    let (result, device) = play(&case, &job, lag, |device| {
+                        device.world.sounds = vec![(lost.0, lost.1, Sound::Lost)];
+                    });
+                    let context = format!("{context} {lost:?}");
+                    assert_eq!(result, expected, "{context}");
+                    assert!(
+                        without_sound(&device.world) == without_sound(&plain.world),
+                        "{context}"
+                    );
+                    assert_eq!(
+                        sound_notes(&device.world),
+                        ["没听清：采集中断"],
+                        "{context}"
+                    );
+                }
+            }
+        }
+    }
+    // 每种时段下时差能兜住哪几类目标。游走要走完一步才看到名称，出场键落在三种时段之后。
+    for (index, window) in ANIMATIONS.into_iter().enumerate() {
+        let has =
+            |kind: fn(&Kind) -> bool| caught.iter().any(|row| row.1 == window && kind(&row.0));
+        let kinds = [
+            has(|kind| matches!(kind, Kind::Battle)),
+            has(|kind| matches!(kind, Kind::Stationary(_))),
+            has(|kind| matches!(kind, Kind::Fishing)),
+            has(|kind| matches!(kind, Kind::Roaming)),
+        ];
+        assert_eq!(kinds, [true, index > 0, index > 1, false], "{window:?}");
+    }
+}
+
+// SPEC-FRLG：出场键推迟之后录音才断，动画已经放完，时差看不出来，只剩能力页一道判断：
+// 有星标时投球后停机，没有时照常往下走。
+#[test]
+fn a_recording_broken_after_the_usual_moment_leaves_only_the_stats_page() {
+    for (name, mut case, job) in measured_battles() {
+        for (from, until) in ANIMATIONS {
+            for (swallowed, star) in [(false, false), (false, true), (true, false), (true, true)] {
+                case.setup.encounters[0].ending = Ending::Animated {
+                    from,
+                    until,
+                    swallowed,
+                    star,
+                };
+                let (_, plain) = play(&case, &job, 0, |device| device.sound_lag = None);
+                let (_, quiet) = play(&case, &job, 60, |_| {});
+                let window = quiet.window.unwrap();
+                let usual = usual_send_out(&plain.world, &quiet);
+                // 每类目标在原定的出场时刻都还没有听完，出场键因此推迟。
+                assert!(usual + 100 < window.1, "{name}");
+                for lost in [(usual + 20, usual + 40), (window.1 - 20, u64::MAX)] {
+                    let (_, device) = play(&case, &job, 60, |device| {
+                        device.world.sounds = vec![(lost.0, lost.1, Sound::Lost)];
+                    });
+                    let context = format!("{name} {from}..{until} {swallowed} {star} {lost:?}");
+                    let sent = downs(&device.world).into_iter().find(|at| *at >= usual);
+                    assert_eq!(sent, Some(window.1), "{context}");
+                    assert_eq!(kept(&device.world, "战斗时差"), 0, "{context}");
+                    assert_eq!(
+                        kept(&device.world, "能力页"),
+                        usize::from(star),
+                        "{context}"
+                    );
+                    assert_eq!(
+                        results(&device.world).len(),
+                        usize::from(!star),
+                        "{context}"
+                    );
+                    assert_eq!(
+                        sound_notes(&device.world),
+                        ["没听清：采集中断"],
+                        "{context}"
+                    );
+                }
+            }
         }
     }
 }
@@ -606,6 +773,8 @@ fn any_sound_schedule_keeps_the_rules() {
     for turn in 0..400 {
         let (name, case, job) = &scenes[turn % scenes.len()];
         let (_, usual) = play(case, job, 0, |_| {});
+        let (_, plain) = play(case, job, 0, |device| device.sound_lag = None);
+        let at = usual_send_out(&plain.world, &usual);
         let (from, until) = usual.window.unwrap();
         let sounds: Vec<_> = (0..random.below(3))
             .map(|_| {
@@ -634,7 +803,14 @@ fn any_sound_schedule_keeps_the_rules() {
             let unclear = sounds.iter().any(touches);
             seen[1 + usize::from(unclear)] += 1;
             assert_eq!(note.starts_with("没听清："), unclear, "{context}：{note}");
-            assert_eq!(presses(&device.world), presses(&usual.world), "{context}");
+            // 到原定的出场时刻已经断过的，按键与没有选声音来源时相同。
+            let early = sounds.iter().any(|part| touches(part) && part.0 < at);
+            let expected = if early { &plain } else { &usual };
+            assert_eq!(
+                presses(&device.world),
+                presses(&expected.world),
+                "{context}"
+            );
         }
     }
     assert!(seen.iter().all(|count| *count > 40), "{seen:?}");

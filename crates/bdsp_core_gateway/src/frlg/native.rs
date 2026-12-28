@@ -1346,12 +1346,12 @@ fn walking_and_riding_run_through_the_gateway() {
     }
 }
 
-// SPEC-FRLG：选了声音来源时，流程的监听要真正接到录音设备。这里没有录音功能，每轮因此立即得到没听清，
-// 结论写进日志和结果，出场键等到认出名字后 2.2 秒。
+// SPEC-FRLG：选了声音来源时，流程的监听要真正接到录音设备。录音正常时出场键等到认出名字后 2.2 秒。
+// 没有录音功能时每轮立即得到没听清，结论写进日志和结果，出场键仍在原来的时刻按，时差才能照常兜底。
 #[test]
 fn a_chosen_recorder_is_really_listened_to() {
     use super::sim::game;
-    let play = |sound: Option<Sound>| {
+    let play = |sound: Option<Sound>, stop| {
         let mut case = game::cases().remove(0);
         case.setup.scent_ms = 9400;
         let mut summary = super::sample_summary();
@@ -1361,8 +1361,9 @@ fn a_chosen_recorder_is_really_listened_to() {
         summary.advances = case.advances;
         let plan = Plan::new(&summary, &Default::default()).unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let world = play_heard(dir.path(), case, plan, Interrupt::Stop(20_000_000), sound);
-        let saved = fs::read(dir.path().join("result.json")).unwrap();
+        let world = play_heard(dir.path(), case, plan, Interrupt::Stop(stop), sound);
+        // 中途停止的没有结果。
+        let saved = fs::read(dir.path().join("result.json")).unwrap_or(b"{}".into());
         let saved: Value = serde_json::from_slice(&saved).unwrap();
         let named = world
             .trace
@@ -1375,12 +1376,16 @@ fn a_chosen_recorder_is_really_listened_to() {
         let notes = notes.filter(|(_, text)| text.contains("声音判闪，没听清：此系统不支持录音"));
         (sent.unwrap().0, notes.count(), saved["sound"].clone())
     };
-    let (plain, silent, nothing) = play(None);
+    let (plain, silent, nothing) = play(None, 20_000_000);
     assert_eq!((silent, nothing), (0, Value::Null));
-    let (sent, notes, sound) = play(Some(Sound::open(None, "mic")));
+    let (sent, notes, sound) = play(Some(Sound::open(None, "mic")), 20_000_000);
     assert_eq!(notes, 1);
     assert_eq!(sound["result"], "unclear");
     assert_eq!(sound["reason"], "此系统不支持录音");
+    assert_eq!(sent, plain);
+    // 录音正常但一直没有结论，停在投球之前，由停止结束。
+    let sound = Sound::undecided(Arc::new(super::sound::NoDevice));
+    let (sent, ..) = play(Some(sound), plain + 60_000);
     assert!((1500..1650).contains(&(sent - plain)), "{plain} {sent}");
 }
 

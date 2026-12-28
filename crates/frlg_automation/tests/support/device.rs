@@ -442,9 +442,17 @@ impl Port for Virtual {
             })
             .map(|part| part.1)
             .min();
+        // 断过的一段不用打分就知道没听清，只有听到才要等打分。
+        let lag = if shiny.is_none() && lost(from, until) {
+            0
+        } else {
+            lag
+        };
         if self.world.now < until + lag {
             return match shiny {
                 Some(end) if end + lag <= self.world.now => Listening::Shiny,
+                // 断没断是采集线程当时就记下的，与打分快慢无关。
+                _ if lost(from, until.min(self.world.now)) => Listening::Lost,
                 _ => Listening::Pending,
             };
         }

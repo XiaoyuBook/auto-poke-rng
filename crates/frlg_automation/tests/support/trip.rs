@@ -201,13 +201,14 @@ impl Game {
                     self.turn(now, &[(0, Black)]);
                     return true;
                 }
-                let next = match self.mon().ending {
+                let ending = self.mon().ending.at_send_out(self.named_for(now));
+                let next = match ending {
                     Ending::LateShiny | Ending::Delayed => LateReady,
                     Ending::Fainted => Fainted,
                     Ending::Fled => Fled,
                     _ => Ready,
                 };
-                let delayed = self.mon().ending == Ending::Delayed;
+                let delayed = ending == Ending::Delayed;
                 self.turn(now, &[(100, Black), (4800, next)]);
                 if delayed {
                     self.timeline.push((now + 4800 + 3500, Ready));

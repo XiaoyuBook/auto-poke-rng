@@ -4,7 +4,10 @@ use audio_hub::{
 };
 use frlg_automation::{
     flow::Listening,
-    sound::{AudioPacket, SoundOutcome, WindowEvaluation, WindowRequest, evaluate_window_builtin},
+    sound::{
+        AudioPacket, MAX_EDGE_MISSING_NS, MAX_PACKET_GAP_NS, SoundOutcome, WindowEvaluation,
+        WindowRequest, evaluate_window_builtin,
+    },
 };
 use std::{
     cell::RefCell,
@@ -52,20 +55,26 @@ impl Sound {
         }
     }
 
-    /// 测试用：一直没有结论的录音设备。
+    /// 测试用：录音看上去一直正常，但始终没有结论。
     #[cfg(test)]
     pub(super) fn undecided(backend: Arc<dyn AudioBackend>) -> Self {
         Self {
             clock: || 0,
+            buffer: Arc::default(),
             ..Self::open(Some(backend), "mic")
         }
     }
 
     /// 在后台判断 `from` 到 `until`（与视频同一原点）这一段，取代上一段。
     pub(super) fn listen(&self, from: Duration, until: Duration) {
-        let task = Task::default();
-        let shared = task.0.clone();
-        let mut judge = Judge::new(from.as_nanos() as u64, until.as_nanos() as u64);
+        let (from, until) = (from.as_nanos() as u64, until.as_nanos() as u64);
+        let task = Task {
+            shared: Arc::default(),
+            from,
+            until,
+        };
+        let shared = task.shared.clone();
+        let mut judge = Judge::new(from, until);
         if let Err(reason) = &self.capture {
             shared.set(Listening::Done(WindowEvaluation::unclear(reason)));
         } else {
@@ -89,43 +98,83 @@ impl Sound {
         self.task.replace(Some(task));
     }
 
+    /// 查看进展，不等待。还没有结论时顺带看一眼录音是否完整，不经过后台线程，打分再慢也不耽误。
     pub(super) fn heard(&self) -> Listening {
-        match &*self.task.borrow() {
-            Some(task) => task.0.state.lock().unwrap().0.clone(),
-            None => Listening::Done(WindowEvaluation::unclear("没有开始监听")),
+        let task = self.task.borrow();
+        let Some(task) = &*task else {
+            return Listening::Done(WindowEvaluation::unclear("没有开始监听"));
+        };
+        let progress = task.shared.progress();
+        if progress != Listening::Pending {
+            return progress;
+        }
+        let window = self.buffer.snapshot_window(task.from, task.until);
+        match spoiled(&window, task.from, (self.clock)().min(task.until)) {
+            Some(reason) => task.shared.spoil(reason),
+            None => progress,
         }
     }
 }
 
 /// 流程持有的一段监听。换到下一段或运行结束时取消后台线程，不等它退出。
-#[derive(Default)]
-struct Task(Arc<Shared>);
+struct Task {
+    shared: Arc<Shared>,
+    from: u64,
+    until: u64,
+}
 
 impl Drop for Task {
     fn drop(&mut self) {
-        self.0.state.lock().unwrap().1 = true;
-        self.0.wake.notify_all();
+        self.shared.state.lock().unwrap().1 = true;
+        self.shared.wake.notify_all();
     }
 }
 
 struct Shared {
-    /// 进展，以及是否已经取消。
-    state: Mutex<(Listening, bool)>,
+    /// 进展，是否已经取消，以及录音不完整的原因。
+    state: Mutex<(Listening, bool, Option<String>)>,
     wake: Condvar,
 }
 
 impl Default for Shared {
     fn default() -> Self {
         Self {
-            state: Mutex::new((Listening::Pending, false)),
+            state: Mutex::new((Listening::Pending, false, None)),
             wake: Condvar::new(),
         }
     }
 }
 
 impl Shared {
-    fn set(&self, progress: Listening) {
-        self.state.lock().unwrap().0 = progress;
+    fn progress(&self) -> Listening {
+        self.state.lock().unwrap().0.clone()
+    }
+
+    // SPEC-FRLG：报告过录音不完整，出场键就可能已经按下并切断音效，之后补齐了数据也不能说“没听到”。
+    fn set(&self, mut progress: Listening) {
+        let mut state = self.state.lock().unwrap();
+        if let Some(reason) = &state.2 {
+            match &mut progress {
+                Listening::Pending => progress = Listening::Lost,
+                Listening::Done(result) if result.outcome == SoundOutcome::NotHeard => {
+                    result.outcome = SoundOutcome::Inconclusive {
+                        reason: reason.clone(),
+                    };
+                }
+                _ => {}
+            }
+        }
+        state.0 = progress;
+    }
+
+    // 记下录音不完整的原因。同时已经有了结论的以结论为准。
+    fn spoil(&self, reason: String) -> Listening {
+        let mut state = self.state.lock().unwrap();
+        if state.0 == Listening::Pending {
+            state.0 = Listening::Lost;
+            state.2 = Some(reason);
+        }
+        state.0.clone()
     }
 
     fn cancelled(&self) -> bool {
@@ -136,7 +185,7 @@ impl Shared {
         let state = self.state.lock().unwrap();
         let _ = self
             .wake
-            .wait_timeout_while(state, STEP, |(_, cancelled)| !*cancelled)
+            .wait_timeout_while(state, STEP, |(_, cancelled, _)| !*cancelled)
             .unwrap();
     }
 }
@@ -151,7 +200,7 @@ impl Drop for Finish {
             Listening::Done(_) => return,
             // 已经听到的不因后来的异常作废。
             Listening::Shiny => result.outcome = SoundOutcome::Heard,
-            Listening::Pending => {}
+            Listening::Pending | Listening::Lost => {}
         }
         state.0 = Listening::Done(result);
     }
@@ -186,7 +235,15 @@ impl Judge {
                 .blocks
                 .is_empty()
         };
-        if now >= self.until && (arrived() || now >= self.until + TAIL_NS) {
+        // 此刻没有连着设备，之后接通也只会给出更晚的声音，不用再等期限。
+        let offline = || {
+            let status = buffer.snapshot_window(self.until, self.until).status;
+            matches!(
+                status,
+                AudioStatus::Connecting { .. } | AudioStatus::Reconnecting { .. }
+            )
+        };
+        if now >= self.until && (arrived() || offline() || now >= self.until + TAIL_NS) {
             let window = buffer.snapshot_window(self.from, self.until);
             let whole = evaluate(&window, self.from, self.until, failure(&window));
             return Listening::Done(match self.heard.take() {
@@ -235,6 +292,42 @@ fn failure(window: &WindowSnapshot) -> Option<String> {
         AudioStatus::Connecting { .. } => Some("录音设备还没有接通".into()),
         _ => None,
     })
+}
+
+// SPEC-FRLG：到 `now` 为止的录音是否已经确定得不出“没听到”，返回原因。只看缓存里已有的记录，
+// 不打分也不等待。以下任一条成立即是，与听完整段时判“没听清”的条件一致（附录 B.5）：
+// 1. 这一段里断开、超时或读取失败过，或一块声音也没有而设备还没接通；
+// 2. 采集端报告丢过数据或时间戳不可靠；
+// 3. 开头缺了一截；
+// 4. 两块之间有缺口，或格式变了；
+// 5. 超过期限没有新的声音，例如驱动卡住。
+// 静音不算：之后可能还有声音，要等听完整段才知道。
+fn spoiled(window: &WindowSnapshot, from: u64, now: u64) -> Option<String> {
+    if let Some(reason) = failure(window) {
+        return Some(reason);
+    }
+    let mut end = from;
+    for (index, block) in window.blocks.iter().enumerate() {
+        if block.discontinuity {
+            return Some("音频采集端报告数据不连续".into());
+        }
+        if block.timestamp_error {
+            return Some("音频采集端报告时间戳不可靠".into());
+        }
+        let first = &window.blocks[0];
+        if (block.sample_rate, block.channels) != (first.sample_rate, first.channels) {
+            return Some("音频格式变化".into());
+        }
+        if index == 0 {
+            if block.timestamp_ns > from + MAX_EDGE_MISSING_NS as u64 {
+                return Some("音频未覆盖完整遭遇窗口".into());
+            }
+        } else if block.timestamp_ns.abs_diff(end) > MAX_PACKET_GAP_NS as u64 {
+            return Some("音频时间不连续".into());
+        }
+        end = block.end_ns();
+    }
+    (now > end + TAIL_NS).then(|| "录音设备没有给出声音".into())
 }
 
 fn evaluate(

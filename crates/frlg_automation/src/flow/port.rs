@@ -80,6 +80,8 @@ pub struct Header {
 pub enum Listening {
     /// 还没有结论。
     Pending,
+    /// 还没有结论，但录音已经不完整，不可能再得出“没听到”，只剩听到或没听清。
+    Lost,
     /// 已经听到闪光音效，这一段还没听完，分数未定。
     Shiny,
     /// 听完了。没听清不等于没有出闪，结果里必带原因。
@@ -158,7 +160,7 @@ pub trait Port {
     /// AUT.1：立即返回。采集和打分都不占用流程线程，声音设备的故障只影响 [`heard`](Self::heard) 的结论。
     fn listen(&mut self, from: Duration, until: Duration) -> bool;
     /// 查看监听的进展，不等待。过了 `until` 之后一定会得到 [`Listening::Done`]，
-    /// 设备断开或迟迟不给数据时也以“没听清”结束。
+    /// 设备断开或迟迟不给数据时也以“没听清”结束。报告过 [`Listening::Lost`] 的一段不会再得出“没听到”。
     fn heard(&mut self) -> Listening;
 
     /// 从地图或已发 HOME 的游戏关闭并重开，停在刚确认用户的时刻。

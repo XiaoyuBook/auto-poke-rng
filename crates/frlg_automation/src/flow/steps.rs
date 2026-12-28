@@ -560,7 +560,7 @@ impl Flow<'_> {
             match self.port.heard() {
                 Listening::Done(result) => return Ok(self.record_sound(result)),
                 Listening::Shiny => return Ok(true),
-                Listening::Pending => {}
+                Listening::Pending | Listening::Lost => {}
             }
             let now = self.port.now();
             if until.is_some_and(|until| now >= until) {
@@ -579,13 +579,24 @@ impl Flow<'_> {
             let shiny = match self.port.heard() {
                 Listening::Shiny => true,
                 Listening::Done(result) => result.outcome == SoundOutcome::Heard,
-                Listening::Pending => false,
+                Listening::Pending | Listening::Lost => false,
             };
             let now = self.port.now();
             if shiny || now >= until {
                 return Ok(shiny);
             }
             self.port.wait_until((now + ms(16)).min(until))?;
+        }
+    }
+
+    // SPEC-FRLG：此刻是否已经确定得不出“没听到”。只看已有的状态，不等待。
+    fn sound_lost(&mut self) -> bool {
+        match self.port.heard() {
+            Listening::Lost => true,
+            Listening::Done(result) => {
+                matches!(result.outcome, SoundOutcome::Inconclusive { .. })
+            }
+            Listening::Pending | Listening::Shiny => false,
         }
     }
 
@@ -689,14 +700,19 @@ impl Flow<'_> {
         }
         // #10 附录 A.4：认清名称并排除闪光之后才让自己的宝可梦出场。
         let mut send_out = closed + ms(script.named_ms);
-        if listening {
-            // SPEC-FRLG：听完才出场，否则这一键会切断闪光音效。不早于原来的固定等待。
-            send_out = send_out.max(heard_by);
-        }
         // AUT.1：等到出场时刻，途中只看已有的结论，不等打分，也不写分数。音效在监听结束前约 1 秒就放完，
         // 正常情况下出场之前已经听到。还没有结论就照常按键，最迟在投球之前补判。
         if listening && self.heard_before(send_out)? {
             return self.keep_heard();
+        }
+        // SPEC-FRLG：听完才出场，否则这一键会切断闪光音效。不早于原来的固定等待。
+        // 时差判断靠出场键撞上出闪动画，推迟之后动画多半已经放完。所以到了原来的时刻，录音已经
+        // 不可能得出“没听到”时不再推迟，在原时刻按键，时差才能照常兜底。只看这一刻已知的状态。
+        if listening && !self.sound_lost() {
+            send_out = send_out.max(heard_by);
+            if self.heard_before(send_out)? {
+                return self.keep_heard();
+            }
         }
         self.port.wait_until(send_out)?;
         let (key, after) = script.send_out;
@@ -709,6 +725,7 @@ impl Flow<'_> {
         self.port.wait_until(settled)?;
         // SPEC-FRLG（#26 第 3 条）：时差是没有声音结论时的兜底。只有本轮听清且没听到才不用它，
         // 没有听、没听清，或到这一刻还没有结论，都照常判断，不能因为等结论而漏掉。
+        // 出场键推迟之后录音才断的，多半已经撞不上动画，这时实际只剩精灵图和能力页两道判断。
         let timed = self
             .sound
             .as_ref()
