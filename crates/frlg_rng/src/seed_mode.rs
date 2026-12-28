@@ -333,6 +333,19 @@ pub(crate) fn strip_hex_prefix(upper: &str) -> Option<&str> {
     }
 }
 
+// 只解释解析失败原因，不参与是否接受指定 Seed 的判断。
+pub(crate) fn diagnose_invalid_seed_text(text: &str) -> &'static str {
+    let upper = text.trim().to_uppercase();
+    match strip_hex_prefix(&upper)
+        .filter(|s| s.is_ascii())
+        .and_then(|s| python_int(s, 16))
+    {
+        None => "指定 Seed 必须是十六进制数",
+        Some(value) if !(0..=0xFFFF).contains(&value) => "指定 Seed 必须在 0000-FFFF 范围内",
+        Some(_) => "指定 Seed 必须是 0000-FFFF 的十六进制数",
+    }
+}
+
 /// 解析用户输入的初始 Seed：去掉首尾空白和一层 `0x` 前缀，1–4 位十六进制，其余按 Python `int(..., 16)`。
 pub fn parse_seed_text(text: &str) -> Result<u16, SeedModeError> {
     let upper = text.trim().to_uppercase();
