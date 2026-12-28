@@ -443,3 +443,27 @@ fn an_evolving_individual_is_judged_as_one_species() {
         }
     }
 }
+
+// SPEC-FRLG：取不到新画面即停机，补读应列出被第一项遮住的第二处失败。
+#[test]
+fn frozen_picture_reports_both_unread_items() {
+    let (result, device, _) = play(
+        "连续校准",
+        |_, items| {
+            items[1] = Err(DIM);
+            items[4] = Err(DIM);
+            true
+        },
+        |device| device.stats_freeze = true,
+    );
+    assert_eq!(result, Err("等待可解码的新画面超时".into()));
+    assert_eq!(
+        said(
+            &device.world,
+            &format!("{REASON}攻击个位最高只有 84 分；特防个位最高只有 84 分")
+        ),
+        1
+    );
+    assert_eq!(device.full_reads.borrow().len(), 1);
+    assert_eq!(presses(&device.world).last().unwrap().1, "RIGHT");
+}

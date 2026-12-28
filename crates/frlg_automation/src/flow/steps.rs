@@ -381,7 +381,12 @@ impl Flow<'_> {
         }
         let mut skipped = 0;
         let remain = between(self.port.now(), deadline) as u64;
-        if measure && remain > 100 && self.port.startup(Startup::Title, ms(remain - 100))? {
+        // SPEC-FRLG：叶绿没有标题样本，测量轮也必须等满，不能借火红的标志提前跳过。
+        if measure
+            && remain > 100
+            && plan.route().look().knows_title()
+            && self.port.startup(Startup::Title, ms(remain - 100))?
+        {
             skipped = between(self.port.now(), deadline);
         } else {
             self.port.wait_until(deadline)?;

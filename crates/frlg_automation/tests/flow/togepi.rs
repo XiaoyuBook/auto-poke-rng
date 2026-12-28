@@ -355,14 +355,26 @@ fn candies_and_shinies_during_the_seed_check() {
     let mut grown = mon.grown.to_vec();
     grown[0].shiny = true;
     mon.grown = Vec::leak(grown);
+    use crate::device::Fault;
     let mut stop = None;
-    for interrupted in [false, true] {
+    for fault in [
+        None,
+        None,
+        Some(Fault::Cancelled),
+        Some(Fault::Unplugged),
+        Some(Fault::VideoLost),
+    ] {
+        let interrupted = stop.is_some();
         let case = Case {
             setup: fed.setup.clone(),
             ..fed
         };
         let (result, device) = play(case, TOGEPI, |device| {
-            device.world.stop_at = stop.or(device.world.stop_at)
+            if let Some(fault) = fault {
+                device.fault = Some((stop.unwrap(), fault));
+            } else {
+                device.world.stop_at = stop.or(device.world.stop_at);
+            }
         });
         assert_eq!(result, Ok(()), "{interrupted}");
         assert_eq!(count(&device.world, "在能力页检测到闪光"), 1);
@@ -373,6 +385,8 @@ fn candies_and_shinies_during_the_seed_check() {
         assert_eq!(results(&device.world).len(), 1, "{interrupted}");
         assert_eq!(edges(&device.world).last().unwrap().1, "松开 CAPTURE");
         assert_eq!(count(&device.world, "开始孵蛋"), 0);
+        assert_eq!(count(&device.world, "复算候选含闪光"), 0);
+        assert_eq!(count(&device.world, "之后的步骤没有完成"), 0);
         stop = Some(when(&device.world, "按下 CAPTURE") + 700);
     }
 

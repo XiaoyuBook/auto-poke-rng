@@ -272,6 +272,7 @@ fn starts_on_time(
 ) {
     let job = Job {
         plan,
+        debug: true,
         ..device::job(&case("fainted"))
     };
     // 只看启动段。让一方倒下，流程在反查之前就停。
@@ -280,6 +281,23 @@ fn starts_on_time(
         device.world.read_ms = 0;
         device.copyright = [false, false].into();
     });
+    // SPEC-FRLG：只有火红测量轮可认标题，正式轮必须等到表中时刻。
+    assert_eq!(
+        device.title_checks,
+        usize::from(job.plan.route().game.starts_with("fr_")),
+        "{context}"
+    );
+    let covers: Vec<_> = device
+        .world
+        .trace
+        .iter()
+        .filter(|(_, text)| text.contains("原生封面"))
+        .collect();
+    assert_eq!(covers.len(), 2, "{context}");
+    assert!(covers[1].1.contains("节省 0 ms"), "{context}");
+    if job.plan.route().game.starts_with("lg_") {
+        assert!(covers[0].1.contains("节省 0 ms"), "{context}");
+    }
     let rows = presses(&device.world);
     let start = rows.iter().rposition(|row| row.1 == "HOME").unwrap() + 1;
     let (from, key, origin) = rows[start];

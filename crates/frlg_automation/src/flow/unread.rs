@@ -1,6 +1,7 @@
 //! 说明六项能力为什么没读出来：是哪一项、哪一位、差多少分，或读成了多少。
 use super::{Flaw, Header, Place, StatItems, Unread};
 use frlg_rng::{data, stats::stat_value};
+use std::cmp::Reverse;
 
 const NAMES: [&str; 6] = ["HP", "攻击", "防御", "特攻", "特防", "速度"];
 
@@ -42,6 +43,8 @@ struct Record {
     stuck: [usize; 6],
     /// 因出界而没读出来的帧数。真正的物种只在读错时才会出界。
     outside: usize,
+    /// 已按该物种核对过且六项全符的帧数。
+    full: usize,
 }
 
 impl Record {
@@ -51,11 +54,10 @@ impl Record {
         self.flaws[item] = Some(highest(self.flaws[item], flaw));
     }
 
-    /// 越小越像真正的物种：先比出界的帧数，相同时比谁核对到更靠后的一项。真正的物种一项一直读错时，
-    /// 两边每帧都出界，但它在那一项之前都相符，别的物种往往更早就卡住。
-    fn unlikely(&self) -> (usize, std::cmp::Reverse<Option<usize>>) {
+    /// SPEC-FRLG：进化可能被取消，先选出界帧少的，再选六项全符帧多的，最后比较核对深度。
+    fn unlikely(&self) -> (usize, Reverse<usize>, Reverse<Option<usize>>) {
         let deepest = self.stuck.iter().rposition(|&frames| frames > 0);
-        (self.outside, std::cmp::Reverse(deepest))
+        (self.outside, Reverse(self.full), Reverse(deepest))
     }
 }
 
@@ -78,6 +80,7 @@ impl Notes {
         self.on_page = read != Err(Unread::OtherPage);
         match read {
             Ok(stats) => {
+                self.records[index].full += 1;
                 for (item, old) in self.last.into_iter().flatten().enumerate() {
                     if old != stats[item] {
                         self.changed[item].get_or_insert((old, stats[item]));
@@ -93,7 +96,7 @@ impl Notes {
     // 期限内出过问题的各项，卡住的帧数最多的在前。
     fn before(&self, record: &Record) -> String {
         let mut order = [0, 1, 2, 3, 4, 5];
-        order.sort_by_key(|&item| std::cmp::Reverse(record.stuck[item]));
+        order.sort_by_key(|&item| Reverse(record.stuck[item]));
         let rows = order.into_iter().flat_map(|item| {
             let changed = self.changed[item].map(|(old, new)| format!("先后读成 {old} 和 {new}"));
             let texts = record.flaws[item].map(describe).into_iter().chain(changed);
@@ -121,7 +124,8 @@ impl Notes {
     /// 由期限后补读的 `items` 说明原因，`None` 表示已不在能力页。
     ///
     /// 一直读不出来的项在补读的这一帧里必然也读不出来，因此以这一帧为准，再补上期限内的最高分。
-    /// 这一帧说不出原因时，才列期限内的记录。两处都只用同一个物种的核对结果。
+    /// 这一帧说不出原因时，才列期限内的记录。两处都用同一物种的核对结果，
+    /// 只有「先后读成」比较的是跨物种记录的六项全符帧。
     pub(super) fn explain(&mut self, items: Option<StatItems>) -> String {
         self.on_page = items.is_some();
         let Some(items) = items else {
@@ -197,6 +201,57 @@ mod tests {
     use super::*;
 
     const GAME: &str = "fr_nx2";
+
+    // 还原期限内逐帧核对：遇首项失败换物种，六项全符即结束本帧。
+    fn evolving(rows: &[[u16; 3]]) -> Notes {
+        let header = Header {
+            nature: 0,
+            level: 47,
+            gender: 0,
+        };
+        let species = [42, 169];
+        let mut notes = Notes::new(GAME, &species, header);
+        for &[hp, defense, speed] in rows {
+            let stats = [hp, 90, defense, 74, 84, speed];
+            for (index, &id) in species.iter().enumerate() {
+                let failure = stats.iter().enumerate().find_map(|(item, &value)| {
+                    outside(GAME, id, header, item, value).map(|flaw| Unread::Item(item, flaw))
+                });
+                notes.add(index, failure.map_or(Ok(stats), Err));
+                if failure.is_none() {
+                    break;
+                }
+            }
+        }
+        notes
+    }
+
+    #[test]
+    fn full_frame_breaks_an_outside_tie() {
+        let text = evolving(&[[135, 82, 99], [143, 82, 99]]).window();
+        assert!(
+            text.contains("HP读成 143") && !text.contains("速度"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn final_read_ties_use_the_window_record() {
+        let text = evolving(&[[143, 82, 130]]).explain(Some([135, 90, 82, 74, 84, 130].map(Ok)));
+        assert!(
+            text.contains("HP读成 135") && !text.contains("速度"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn deepest_check_not_the_first_breaks_a_tie() {
+        let text = evolving(&[[135, 89, 99], [137, 89, 99]]).window();
+        assert!(
+            text.contains("速度读成 99") && !text.contains("防御"),
+            "{text}"
+        );
+    }
 
     fn low(best: i32) -> Flaw {
         let place = Place::Tens;

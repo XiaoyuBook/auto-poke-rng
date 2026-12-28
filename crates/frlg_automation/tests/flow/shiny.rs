@@ -6,7 +6,8 @@ use frlg_automation::flow::{Job, Kind, Mode};
 use std::collections::BTreeSet;
 
 /// 每类目标一种判闪场景。第一项之外都会按截图键。
-const SCENES: [&str; 9] = [
+const SCENES: [&str; 10] = [
+    "喂糖能力页",
     "领取",
     "定点精灵图",
     "定点能力页",
@@ -45,6 +46,10 @@ fn scene(name: &str) -> (Case, Job) {
             };
             (case, Some(97))
         }
+        "喂糖能力页" => (
+            super::candy::Lookalikes::golbat().play(0, |_, grown| grown.shiny = true),
+            None,
+        ),
         "草丛精灵图" => (grass(Ending::SpriteShiny), None),
         "草丛时差" => (grass(Ending::LateShiny), None),
         "孵蛋核对用的野生" => {
@@ -104,6 +109,12 @@ fn capture(world: &World) -> Option<(u64, u64)> {
 /// 结论之后只写过截图键的按下和归中，没有别的键，HOME 也没有，所有键都已松开。
 fn keeps_the_scene(world: &World, context: &str) -> usize {
     let found = verdict(world, context);
+    for (_, text) in &world.trace[found..] {
+        assert!(
+            !text.contains("候选有多解") && !text.contains("复算候选含闪光"),
+            "{context} {text}"
+        );
+    }
     let writes = ["按下 ", "松开 ", "摇杆 ", "归中"];
     let after = world.trace[found..].iter().map(|(_, text)| text.as_str());
     let after: Vec<_> = after
@@ -293,23 +304,22 @@ fn job_kind(name: &str) -> Kind {
 // SPEC-FRLG：喂糖后才判出闪光时，反查、写结果都在结论之后。中途被打断也要写完本轮结果，按遇闪结束。
 #[test]
 fn a_shiny_found_after_a_candy_still_records_the_round() {
-    let found = super::candy::Lookalikes::golbat();
-    let play = |edit: &dyn Fn(&mut Virtual)| {
-        let mut case = found.play(0, |_, grown| grown.shiny = true);
-        (case.mode, case.record) = ("连续校准", true);
-        let job = super::device::job(&case);
-        run_job(case, &job, |device| {
-            device.world.stop_at = Some(LIMIT_MS);
-            edit(device);
-        })
-    };
+    let play = |edit: &dyn Fn(&mut Virtual)| play("喂糖能力页", edit);
     let (result, whole) = play(&|_| {});
     assert_eq!(result, Ok(()));
     let verdict = keeps_the_scene(&whole.world, "喂糖");
     let from = whole.world.trace[verdict].0;
     assert_eq!(results(&whole.world).len(), 1);
     for fault in INTERRUPTS {
-        for at in [from + 1, from + 700, from + 1501, whole.world.now] {
+        for at in [
+            from + 1,
+            from + 2,
+            from + 700,
+            from + 1500,
+            from + 1501,
+            from + 1502,
+            whole.world.now,
+        ] {
             let context = format!("{fault:?} {}", at - from);
             let (result, device) = play(&|device| interrupt(device, at, fault));
             assert_eq!(result, Ok(()), "{context}");

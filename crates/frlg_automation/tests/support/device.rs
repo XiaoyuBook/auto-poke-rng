@@ -74,6 +74,7 @@ pub struct Virtual {
     pub mode: Mode,
     /// 能认的画面，由方案的路线决定。
     pub look: Look,
+    pub title_checks: usize,
     /// 正在做首轮检查，读档和设置页也要认。
     pub inspecting: bool,
     /// 图库里没有的标签。缺省都有，用来核对补齐之后的走法。
@@ -162,6 +163,7 @@ impl Virtual {
             game: "fr_nx2",
             mode,
             look: Look::default(),
+            title_checks: 0,
             inspecting: false,
             lacks: None,
             stuck: false,
@@ -572,8 +574,8 @@ impl Port for Virtual {
     // 与网关的开场观察相同：40 ms 采样一次，版权页稳定 100 ms 后等暗转，期间最多顺延 2700 ms。
     fn startup(&mut self, signal: Startup, within: Duration) -> Result<bool, String> {
         let mut deadline = self.world.now + millis(within);
-        // #104：没有标题样本就一直等不到标题，测量轮等满启动时刻。
-        let known = signal != Startup::Title || self.look.knows_title();
+        // 只记录请求；是否具备标题样本由流程判断。
+        self.title_checks += usize::from(signal == Startup::Title);
         if signal == Startup::Copyright
             && let Some(seen) = self.copyright.pop_front()
         {
@@ -606,7 +608,7 @@ impl Port for Virtual {
                 Startup::Copyright => Scene::Copyright,
                 Startup::Title => Scene::Title,
             };
-            if self.shown() != expected || !known {
+            if self.shown() != expected {
                 since = None;
                 continue;
             }

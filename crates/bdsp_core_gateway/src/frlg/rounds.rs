@@ -338,3 +338,44 @@ fn a_new_battle_drops_the_verdicts_of_the_last_one() {
     rounds.listen(Event::Heard);
     assert_eq!(verdicts(), (Some(FrlgSound::Heard), None));
 }
+
+// SPEC-FRLG：孵蛋途中只对核对 Seed 的野生听声音，不能当成蛋的判闪结论。
+#[cfg(test)]
+fn egg_summary(sound: FrlgSound, outcome: RoundOutcome) -> RoundSummary {
+    let mut summary = super::sample_summary();
+    summary.game = "fr_nx2".into();
+    summary.method = "Static 1".into();
+    summary.location.clear();
+    summary.category = "Gift".into();
+    summary.species_id = 175;
+    let plan = Plan::new(&summary, &Default::default()).unwrap();
+    let rounds = Rounds::new("1", &plan, PathBuf::new());
+    assert!(rounds.egg);
+    let mut draft = rounds.active.borrow().now.clone();
+    draft.body.sound = Some(sound);
+    rounds.summary(draft, outcome, String::new())
+}
+
+#[test]
+fn egg_omits_witness_sound_without_a_shiny() {
+    for sound in [FrlgSound::NotHeard, FrlgSound::Unclear] {
+        let summary = egg_summary(sound, RoundOutcome::NotShiny);
+        assert!(summary.frlg.as_ref().unwrap().sound.is_none());
+        assert!(
+            serde_json::to_value(&summary).unwrap()["frlg"]
+                .get("sound")
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn egg_keeps_the_shiny_witness_sound() {
+    let summary = egg_summary(FrlgSound::Heard, RoundOutcome::Shiny);
+    assert_eq!(summary.outcome, RoundOutcome::Shiny);
+    assert_eq!(summary.frlg.as_ref().unwrap().sound, Some(FrlgSound::Heard));
+    assert_eq!(
+        serde_json::to_value(&summary).unwrap()["frlg"]["sound"],
+        "heard"
+    );
+}
