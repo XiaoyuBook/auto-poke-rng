@@ -202,12 +202,16 @@ impl Game {
                     return true;
                 }
                 let next = match self.mon().ending {
-                    Ending::LateShiny => LateReady,
+                    Ending::LateShiny | Ending::Delayed => LateReady,
                     Ending::Fainted => Fainted,
                     Ending::Fled => Fled,
                     _ => Ready,
                 };
+                let delayed = self.mon().ending == Ending::Delayed;
                 self.turn(now, &[(100, Black), (4800, next)]);
+                if delayed {
+                    self.timeline.push((now + 4800 + 3500, Ready));
+                }
             }
             (_, Fled, "B") => {
                 self.trip.stage = Stage::Pacing;

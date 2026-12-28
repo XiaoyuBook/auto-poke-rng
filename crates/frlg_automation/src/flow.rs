@@ -21,10 +21,11 @@ pub use routes::{Encounter, Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
 use steps::Fight;
 
 /// 流程直接按标签识别的提示图。R.5：设备在第一次按键之前据此载入，缺一张就不能启动。
-pub const LABELS: [&str; 19] = [
+pub const LABELS: [&str; 20] = [
     "HOME_BUFFER正确退出_NS2",
     "错误退出_NS2",
     "抓捕就绪",
+    "时差检测",
     "我方HP",
     "某一方死了",
     "野生逃跑",

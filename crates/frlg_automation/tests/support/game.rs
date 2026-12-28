@@ -41,7 +41,7 @@ pub enum Scene {
     ReadyWithoutHp,
     /// 队首 HP 可见，但菜单不在。
     HpWithoutMenu,
-    /// 闪光动画吞掉了出场键，停在「野生的某某出现了」。
+    /// 出场被闪光动画推迟，先看到时差标志。
     LateReady,
     Fainted,
     Bag,
@@ -168,6 +168,8 @@ pub enum Ending {
     Caught,
     SpriteShiny,
     LateShiny,
+    /// 同 [`Self::LateShiny`]，但时差标志只停留 3.5 秒，随后抓捕菜单照常出现。
+    Delayed,
     SummaryShiny,
     Fainted,
     Broke,
@@ -468,6 +470,7 @@ impl Game {
             "HOME_BUFFER正确退出_NS2" => shown == Scene::HomeBuffer,
             "抓捕就绪" => matches!(shown, Scene::Ready | Scene::ReadyWithoutHp),
             "我方HP" => matches!(shown, Scene::Ready | Scene::HpWithoutMenu),
+            "时差检测" => shown == Scene::LateReady,
             "某一方死了" => shown == Scene::Fainted,
             "抓获成功" => shown == Scene::Caught,
             "晃2下" => shown == Scene::Broke,
@@ -720,7 +723,7 @@ impl Game {
             }
             (Battle { .. }, _) if self.setup.stationary.is_some() || key == "A" => {
                 let next = match self.mon().ending {
-                    Ending::LateShiny => LateReady,
+                    Ending::LateShiny | Ending::Delayed => LateReady,
                     Ending::Fainted => Fainted,
                     _ => Ready,
                 };
@@ -731,6 +734,9 @@ impl Game {
                     3600
                 };
                 self.turn(now, &[(100, Black), (ready, next)]);
+                if self.mon().ending == Ending::Delayed {
+                    self.timeline.push((now + ready + 3500, Ready));
+                }
             }
             (Ready, _) => {
                 if self.follow(now, key, &BALL) {
@@ -1044,28 +1050,6 @@ pub fn cases() -> Vec<Case> {
             c.setup.swallowed = vec![16]
         }),
     ]
-}
-
-/// 基线文本换成现在应有的记录。基线文件不改，只有一处不同。
-///
-/// SPEC-FRLG（#26 第 3 条）：基线末尾由「战斗时差」停机的场景，这一判断已经删除。停机之前的记录必须逐条不变，
-/// 之后不按任何键，等满 15 秒见不到抓捕菜单就停在原处并提醒核对。
-///
-/// `ended` 是实际结束的时刻，识别最后一帧会让它比期限晚几毫秒。
-pub fn current(baseline: &str, ended: u64) -> String {
-    const REMOVED: &str = " 日志 原生校准在战斗时差检测到闪光，保留现场\n";
-    let Some(end) = baseline.find(REMOVED) else {
-        return baseline.into();
-    };
-    let kept = &baseline[..baseline[..end].rfind('\n').unwrap() + 1];
-    // 出场键松开写出占 1 ms，固定等 3000 ms 后开始看抓捕菜单。
-    let released = kept.lines().next_back().unwrap();
-    let at: u64 = released.strip_suffix(" 归中").unwrap().parse().unwrap();
-    let due = at + 1 + 3000 + 15000;
-    assert!((due..due + 3).contains(&ended), "{due} 到期，{ended} 结束");
-    let at = ended;
-    let reason = "等待抓捕菜单超时，可能是出闪动画，请先核对当前画面";
-    format!("{kept}{at} 日志 原生校准停止，{reason}\n{at} 截图 failure\n{at} FRLG_CALIBRATION {reason}\n")
 }
 
 /// 需要喂一颗糖的场景：两只大嘴蝠在 46 级能力相同，47 级的防御差 1 点。

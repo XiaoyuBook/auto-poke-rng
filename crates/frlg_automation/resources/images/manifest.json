@@ -2,8 +2,8 @@
   "source_version": "0.0.3",
   "source_labels_sha256": "e2ea2537bca62ef97ef27c53a36b82cdb4e144a694ea16836e2e7e853fbc0303",
   "core_label_count": 779,
-  "total_label_count": 779,
-  "unique_image_count": 503,
+  "total_label_count": 780,
+  "unique_image_count": 504,
   "labels": [
     {
       "name": "001_妙蛙种子",
@@ -9884,6 +9884,19 @@
       "image_file": "149d6f47a3a56901.png",
       "image_sha256": "149d6f47a3a569018eee5d28b7e9e91acaee4cbfd8509a12c3169066596cc4a0",
       "transitional": false
+    },
+    {
+      "name": "时差检测",
+      "method": 5,
+      "area": [
+        386,
+        794,
+        1284,
+        105
+      ],
+      "image_file": "1015ae1d77f2a7a4.png",
+      "image_sha256": "1015ae1d77f2a7a4ee4c8340b5a9d7e7a9845ba9d00275e75cb47805c06271dd",
+      "transitional": true
     },
     {
       "name": "晃0下",

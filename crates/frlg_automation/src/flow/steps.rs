@@ -598,7 +598,7 @@ impl Flow<'_> {
         let heard_by = ms(named_ms + LISTEN_MS);
         let listening = self.listen(heard_by);
         // FR-81：以完整名称和精灵同帧出现为可重复测量的时点，和同任务上一轮普通个体比较。
-        // 录像尚不足以确定判闪阈值，差值仅用于复核，精灵图、声音和能力页各自判闪。
+        // 录像尚不足以确定判闪阈值，差值仅用于复核，精灵图、声音、时差和能力页各自判闪。
         let elapsed = named_ms.saturating_sub(encounter.as_millis() as u64);
         let delta = previous_ms
             .map(|ms| {
@@ -662,28 +662,54 @@ impl Flow<'_> {
             return self.keep_heard();
         }
         self.port.wait_until(settled)?;
+        // SPEC-FRLG（#26 第 3 条）：时差是没有声音结论时的兜底。只有本轮听清且没听到才不用它，
+        // 没有听、没听清，或到这一刻还没有结论，都照常判断，不能因为等结论而漏掉。
+        let timed = self
+            .sound
+            .as_ref()
+            .is_none_or(|sound| sound.outcome != SoundOutcome::NotHeard);
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum Turn {
+            Ready,
+            Late,
+            Fled,
+        }
         let ready_deadline = self.port.now() + ms(15000);
         let ready = self
             .see("ready", 15000, |port| {
                 if port.score("抓捕就绪")? > 95 {
-                    return Ok(Some(true));
+                    return Ok(Some(Turn::Ready));
+                }
+                if timed && port.score("时差检测")? > 95 {
+                    return Ok(Some(Turn::Late));
                 }
                 // #44：游走目标逃跑不是失败，调用方继续找。其他目标照旧停机。
                 if roams && port.score("野生逃跑")? > 95 {
-                    return Ok(Some(false));
+                    return Ok(Some(Turn::Fled));
                 }
                 if port.score("某一方死了")? > 95 || port.score("野生逃跑")? > 95 {
                     return Err("未捕获，战斗已结束，请确认球袋首位是大师球".into());
                 }
                 Ok(None)
             })?
-            // SPEC-FRLG：出闪动画会吞掉出场键，抓捕菜单因此不出现。停在原处并提醒核对。
-            .ok_or("等待抓捕菜单超时，可能是出闪动画，请先核对当前画面")?;
+            // SPEC-FRLG：不用时差时，被出闪动画吞掉的出场键只表现为见不到抓捕菜单，所以提醒核对。
+            .ok_or(if timed {
+                "等待抓捕菜单超时"
+            } else {
+                "等待抓捕菜单超时，可能是出闪动画，请先核对当前画面"
+            })?;
+        if ready == Turn::Late {
+            self.shiny("战斗时差")?;
+            if listening {
+                self.finish_sound();
+            }
+            return Ok(Fight::Shiny);
+        }
         // 投球或继续寻找之前必须已经有声音的结论。打分慢到这里还没完成时才会等待。
         if listening && self.sound.is_none() && self.hear(None)? {
             return self.keep_heard();
         }
-        if !ready {
+        if ready == Turn::Fled {
             return Ok(Fight::Fled);
         }
         self.port

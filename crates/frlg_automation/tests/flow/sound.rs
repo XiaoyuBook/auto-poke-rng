@@ -264,6 +264,62 @@ fn the_stats_page_still_stops_an_unheard_shiny() {
     }
 }
 
+// SPEC-FRLG（#26 第 3 条）：精灵图没认出、出场键被出闪动画吞掉或推迟时，时差是没有声音结论的兜底。
+// 没选来源、没听清、到时还没有结论都照常用它，投球前停机。只有听清且没听到时才不用。听到则不出场。
+#[test]
+fn the_timing_check_backs_up_a_missing_verdict() {
+    let mut scenes = battles();
+    let beast = roaming_scene(&[Ending::Caught]);
+    let beast_job = roaming::job(&beast, 243);
+    scenes.push(("fr_nx2 游走".into(), beast, beast_job));
+    for (name, mut case, job) in scenes {
+        for ending in [Ending::LateShiny, Ending::Delayed] {
+            case.setup.encounters[0].ending = ending;
+            let (result, plain) = play(&case, &job, 0, |device| device.sound_lag = None);
+            assert_eq!(result, Ok(()), "{name}");
+            assert_eq!(kept(&plain.world, "战斗时差"), 1, "{name}");
+            let (result, quiet) = play(&case, &job, 60, |_| {});
+            let window = quiet.window.unwrap();
+            // 从监听结束算起的按下。停在投球之前就只有出场键一次。
+            let pressed = |world: &World| {
+                let rows = world.trace.iter();
+                rows.filter(|(at, text)| *at >= window.1 && text.starts_with("按下 "))
+                    .count()
+            };
+            // 听清且没听到：不用时差。被吞掉时等满期限并提醒，被推迟时照常抓捕。
+            let context = format!("{name} {ending:?}");
+            assert_eq!(kept(&quiet.world, "战斗时差"), 0, "{context}");
+            if ending == Ending::LateShiny {
+                assert!(result.unwrap_err().contains("可能是出闪动画"), "{context}");
+                assert_eq!(pressed(&quiet.world), 1, "{context}");
+            } else {
+                assert!(pressed(&quiet.world) > 7, "{context}");
+            }
+            // 没听清，或结论来得太晚：时差照常判断，投球前停机。
+            let lost = (window.0, window.1, Sound::Lost);
+            for (lag, sounds) in [(60, vec![lost]), (300, vec![lost]), (12_000, vec![])] {
+                let (result, device) = play(&case, &job, lag, |device| {
+                    device.world.sounds = sounds.clone()
+                });
+                let context = format!("{context} {lag}");
+                assert_eq!(result, Ok(()), "{context}");
+                assert_eq!(kept(&device.world, "战斗时差"), 1, "{context}");
+                assert_eq!(pressed(&device.world), 1, "{context}");
+                assert!(results(&device.world).is_empty(), "{context}");
+                assert_eq!(sound_notes(&device.world).len(), 1, "{context}");
+            }
+            // 听到：不出场，也轮不到时差。
+            let (result, device) = play(&case, &job, 60, |device| {
+                device.world.sounds = vec![chime(window, STARTS)];
+            });
+            assert_eq!(result, Ok(()), "{context}");
+            assert_eq!(kept(&device.world, "战斗声音中"), 1, "{context}");
+            assert_eq!(kept(&device.world, "战斗时差"), 0, "{context}");
+            assert_eq!(pressed(&device.world), 0, "{context}");
+        }
+    }
+}
+
 // SPEC-FRLG：画面先判出闪光也把声音听完并记分，期间不按键。截图键仍在画面判出的那一刻按下。
 #[test]
 fn a_shiny_sprite_still_records_the_score() {

@@ -1095,8 +1095,7 @@ fn flow_matches_the_recorded_baseline() {
             "../frlg_automation/tests/fixtures/native_baseline/{}.txt",
             name
         ));
-        let baseline = game::current(&fs::read_to_string(&file).unwrap(), world.now);
-        assert_eq!(baseline, text, "{}", name);
+        assert_eq!(fs::read_to_string(&file).unwrap(), text, "{}", name);
         // 每轮结果要落在该轮自己的目录，内容与记录一致。连续校准从第 2 轮起分目录。
         let results = world
             .trace

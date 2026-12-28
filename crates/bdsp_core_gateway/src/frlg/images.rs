@@ -138,10 +138,10 @@ mod tests {
         }
     }
 
-    // Issue #10 P2：无脚本包、无外部导入文件时，内置 779 条标签全部通过 Template::from_label
+    // Issue #10 P2：无脚本包、无外部导入文件时，内置 780 条标签全部通过 Template::from_label
     // （含 1920×1080 边界、方法编号与方法 14 非空透明遮罩），且关键标签绝非占位副本。
     #[test]
-    fn embedded_decodes_all_779_templates_without_external_package() {
+    fn embedded_decodes_all_780_templates_without_external_package() {
         let images = Images::embedded().unwrap();
         let names: Vec<String> = images.names().map(str::to_owned).collect();
         assert_eq!(
@@ -164,6 +164,7 @@ mod tests {
         };
         let base = decode_raw("001_妙蛙种子");
         for other in [
+            "时差检测",
             "野生出现",
             "HOME_BUFFER正确退出_NS2",
             "性格Brave",

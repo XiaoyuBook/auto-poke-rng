@@ -201,12 +201,8 @@ pub(super) fn beast(case: &mut Case) -> &mut Beast {
     }
 }
 
-/// 跑完一个场景，带默认停止时刻。
-pub(super) fn play(
-    case: Case,
-    species: u16,
-    edit: impl FnOnce(&mut Virtual),
-) -> (Result<(), String>, Virtual) {
+/// 这个场景的任务，方案直接取自路线表。
+pub(super) fn job(case: &Case, species: u16) -> Job {
     let like = Case {
         mode: case.mode,
         tsv: case.tsv,
@@ -214,10 +210,19 @@ pub(super) fn play(
         debug: case.debug,
         ..super::case("single")
     };
-    let job = Job {
-        plan: Plan::for_route(route_in(game_of(&case), species), &plan_of(&case, species)).unwrap(),
+    Job {
+        plan: Plan::for_route(route_in(game_of(case), species), &plan_of(case, species)).unwrap(),
         ..device::job(&like)
-    };
+    }
+}
+
+/// 跑完一个场景，带默认停止时刻。
+pub(super) fn play(
+    case: Case,
+    species: u16,
+    edit: impl FnOnce(&mut Virtual),
+) -> (Result<(), String>, Virtual) {
+    let job = job(&case, species);
     run_job(case, &job, |device| {
         device.world.stop_at = Some(LIMIT_MS);
         edit(device);
@@ -500,7 +505,7 @@ fn another_species_is_never_caught() {
     }
 }
 
-// 各处判闪与倒下、没抓住：再次遇到时同样有效，判出后没有按键。
+// 四处判闪与倒下、没抓住：再次遇到时同样有效，判出后没有按键。
 #[test]
 fn every_stop_after_an_encounter_keeps_the_scene() {
     for fled in [false, true] {
@@ -516,12 +521,8 @@ fn every_stop_after_an_encounter_keeps_the_scene() {
             scene.mode = "连续校准";
             beast(&mut scene).meets = vec![FIRST_LEG - 1, 2];
             let (result, device) = play(scene, 244, |_| {});
-            let shiny = matches!(ending, Ending::SpriteShiny | Ending::SummaryShiny);
+            let shiny = !matches!(ending, Ending::Fainted | Ending::Broke);
             assert_eq!(result.is_ok(), shiny, "{ending:?} {fled}");
-            if ending == Ending::LateShiny {
-                // 出闪动画吞掉出场键，见不到抓捕菜单，停在原处并提醒核对。
-                assert!(result.unwrap_err().contains("可能是出闪动画"));
-            }
             let rows = edges(&device.world);
             if let Some(last) = last {
                 assert_eq!(rows.last().unwrap().1, last, "{ending:?} {fled}");

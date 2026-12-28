@@ -536,8 +536,7 @@ pub(super) fn scenes() -> Vec<(String, Case, Job)> {
         .collect()
 }
 
-// SPEC-FRLG：各种出闪和未捕获都停机，之后不再按键。出闪动画吞掉出场键时见不到抓捕菜单，
-// 不会投球，等满期限后带着提醒停在原处。
+// SPEC-FRLG：四处判闪和未捕获都照常停机，之后不再按键。
 #[test]
 fn shiny_or_failed_battles_stop_at_once() {
     for row in both() {
@@ -552,11 +551,8 @@ fn shiny_or_failed_battles_stop_at_once() {
             mon.ending = ending;
             let case = row.case(false, vec![mon]);
             let (result, device) = run_job(case, &row.job(false, Mode::Continuous), |_| {});
-            let shiny = matches!(ending, Ending::SpriteShiny | Ending::SummaryShiny);
+            let shiny = !matches!(ending, Ending::Fainted | Ending::Broke);
             assert_eq!(result.is_ok(), shiny, "{} {ending:?}", row.fixture);
-            if ending == Ending::LateShiny {
-                assert!(result.unwrap_err().contains("可能是出闪动画"));
-            }
             assert_eq!(presses(&device.world).last().unwrap().1, last, "{ending:?}");
             assert!(results(&device.world).is_empty(), "{ending:?}");
         }

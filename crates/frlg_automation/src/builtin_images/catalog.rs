@@ -1,10 +1,10 @@
 // 由已验签的 0.0.3 ImgLabel（SHA-256: e2ea2537bca62ef97ef27c53a36b82cdb4e144a694ea16836e2e7e853fbc0303）
-// 按 Issue #10 P2 白名单提取生成的静态去重 PNG 资产表（779 标签 / 503 去重 PNG）。
+// 按 Issue #10 P2 白名单提取生成的静态去重 PNG 资产表（779 核心 + 1 过渡 = 780 标签 / 504 去重 PNG）。
 // 严禁手改或插入别名；改动须与 resources/images/manifest.json 同步并通过 1:1:1 清单测试。
 
 use super::BuiltinLabel;
 
-pub(super) static UNIQUE_IMAGES: [&[u8]; 503] = [
+pub(super) static UNIQUE_IMAGES: [&[u8]; 504] = [
     include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/images/70400e8b44d576e7.png")),
     include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/images/559cecaa7364dfca.png")),
     include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/images/66956093345ddfca.png")),
@@ -489,6 +489,7 @@ pub(super) static UNIQUE_IMAGES: [&[u8]; 503] = [
     include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/images/5ee0597d0ece48e3.png")),
     include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/images/9c1a502e55fb709a.png")),
     include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/images/149d6f47a3a56901.png")),
+    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/images/1015ae1d77f2a7a4.png")),
     include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/images/db1fc06a5678294c.png")),
     include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/images/aa0ac3852ff8253f.png")),
     include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/images/ae9a7174fe7b0699.png")),
@@ -510,7 +511,7 @@ pub(super) static UNIQUE_IMAGES: [&[u8]; 503] = [
     include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/images/ee3c31a1a9cf64f8.png")),
 ];
 
-pub(super) static BUILTIN_LABELS: [BuiltinLabel; 779] = [
+pub(super) static BUILTIN_LABELS: [BuiltinLabel; 780] = [
     BuiltinLabel { name: "001_妙蛙种子", method: 14, area: [1206, 257, 223, 217], image_file: "70400e8b44d576e7.png", image_sha256: "70400e8b44d576e7bbaf1ea1a060989e239cb7cb246581fa570f68375aff2f60", transitional: false, bytes: UNIQUE_IMAGES[0] },
     BuiltinLabel { name: "001_妙蛙种子_闪", method: 14, area: [1206, 257, 223, 217], image_file: "559cecaa7364dfca.png", image_sha256: "559cecaa7364dfca88c0e07896ac2ab1a76722d545f06b19cab361d68902a26f", transitional: false, bytes: UNIQUE_IMAGES[1] },
     BuiltinLabel { name: "004_小火龙", method: 14, area: [1206, 219, 230, 256], image_file: "66956093345ddfca.png", image_sha256: "66956093345ddfcabfe21ab9640ead327d6bc801a14665213e789a002613ef33", transitional: false, bytes: UNIQUE_IMAGES[2] },
@@ -1271,23 +1272,24 @@ pub(super) static BUILTIN_LABELS: [BuiltinLabel; 779] = [
     BuiltinLabel { name: "抓捕就绪", method: 5, area: [1394, 802, 169, 83], image_file: "5ee0597d0ece48e3.png", image_sha256: "5ee0597d0ece48e3ba9237f5990ef94745604130f2c07c26c3fe83bf91671b20", transitional: false, bytes: UNIQUE_IMAGES[481] },
     BuiltinLabel { name: "抓获成功", method: 5, area: [233, 790, 275, 102], image_file: "9c1a502e55fb709a.png", image_sha256: "9c1a502e55fb709a235df7f445949bbdfac718e437a8969f63f88d318d016913", transitional: false, bytes: UNIQUE_IMAGES[482] },
     BuiltinLabel { name: "换区", method: 5, area: [1105, 578, 85, 336], image_file: "149d6f47a3a56901.png", image_sha256: "149d6f47a3a569018eee5d28b7e9e91acaee4cbfd8509a12c3169066596cc4a0", transitional: false, bytes: UNIQUE_IMAGES[483] },
-    BuiltinLabel { name: "晃0下", method: 5, area: [237, 803, 124, 93], image_file: "db1fc06a5678294c.png", image_sha256: "db1fc06a5678294cd41e1f980382b8cb4b59b85c2893af063d5b1c283000ee42", transitional: false, bytes: UNIQUE_IMAGES[484] },
-    BuiltinLabel { name: "晃1下", method: 5, area: [239, 812, 129, 74], image_file: "aa0ac3852ff8253f.png", image_sha256: "aa0ac3852ff8253fae77bb0edde8816f3d9405657fafb28b3411d2dcf9daddec", transitional: false, bytes: UNIQUE_IMAGES[485] },
-    BuiltinLabel { name: "晃2下", method: 5, area: [238, 800, 228, 97], image_file: "ae9a7174fe7b0699.png", image_sha256: "ae9a7174fe7b0699679a4f12ae502e2828bc5267300c6a99c6636f6e0a1414d9", transitional: false, bytes: UNIQUE_IMAGES[486] },
-    BuiltinLabel { name: "晃3下", method: 5, area: [237, 801, 229, 93], image_file: "02271d3d62d954a3.png", image_sha256: "02271d3d62d954a3460ef70f979802670e92713f12dfaec23b1854b838b95a8c", transitional: false, bytes: UNIQUE_IMAGES[487] },
-    BuiltinLabel { name: "某一方死了", method: 5, area: [239, 900, 274, 92], image_file: "7d29de3dcdbb95ae.png", image_sha256: "7d29de3dcdbb95aeb9167c0d876bd900a30d50cc0f965f5da01552aece5a4139", transitional: false, bytes: UNIQUE_IMAGES[488] },
-    BuiltinLabel { name: "森林", method: 5, area: [188, 173, 1536, 705], image_file: "53659c55bcae0f19.png", image_sha256: "53659c55bcae0f1983d88b01ae15c7afb39ac972538596bff09efd7282cafff0", transitional: false, bytes: UNIQUE_IMAGES[489] },
-    BuiltinLabel { name: "正在关闭", method: 5, area: [842, 458, 158, 50], image_file: "774852246982eabf.png", image_sha256: "774852246982eabf61e538e033a6e12018e6694fa4546e1ba67d59e1b5b8ea43", transitional: false, bytes: UNIQUE_IMAGES[490] },
-    BuiltinLabel { name: "正在关闭_暗", method: 5, area: [842, 458, 158, 50], image_file: "b1eb34265c1a140e.png", image_sha256: "b1eb34265c1a140edcc5153a445234bb696098f43e4fb125106362959eb8d786", transitional: false, bytes: UNIQUE_IMAGES[491] },
-    BuiltinLabel { name: "正在进化", method: 5, area: [243, 904, 1239, 93], image_file: "648b3f6aa1aafa79.png", image_sha256: "648b3f6aa1aafa79be027792d720ad58f8abe5d2a1a3cb92919c8e821e4e8c74", transitional: false, bytes: UNIQUE_IMAGES[492] },
-    BuiltinLabel { name: "正确退出", method: 5, area: [307, 600, 168, 51], image_file: "dff2d8b68bd8c70e.png", image_sha256: "dff2d8b68bd8c70e6bafe53f6c63333f97de8a66ba3644a014a3743378ed99b2", transitional: false, bytes: UNIQUE_IMAGES[493] },
-    BuiltinLabel { name: "正确退出_NS2", method: 5, area: [307, 600, 168, 51], image_file: "7f000af29130383e.png", image_sha256: "7f000af29130383e21faf10f891b731d2606a0651b12153a3a515b7dbf3743a0", transitional: false, bytes: UNIQUE_IMAGES[494] },
-    BuiltinLabel { name: "母图标", method: 5, area: [850, 122, 75, 89], image_file: "a75afd369890a488.png", image_sha256: "a75afd369890a48839b8db68def7a53791bea158b9310ffa105552c04b53cde5", transitional: false, bytes: UNIQUE_IMAGES[495] },
-    BuiltinLabel { name: "神奇糖果", method: 5, area: [764, 81, 436, 68], image_file: "7fb0f202f8151368.png", image_sha256: "7fb0f202f81513683698f9fa318ea6695dc617e5599132fa20f2f0c4fe56c4ad", transitional: false, bytes: UNIQUE_IMAGES[496] },
-    BuiltinLabel { name: "野生出现", method: 5, area: [234, 806, 155, 78], image_file: "c01c5324f608d856.png", image_sha256: "c01c5324f608d8566cabab10685359897616827f3015a5028e86c4a92490f48a", transitional: false, bytes: UNIQUE_IMAGES[497] },
-    BuiltinLabel { name: "野生逃跑", method: 5, area: [239, 779, 1440, 111], image_file: "27c9e9516e1f89ae.png", image_sha256: "27c9e9516e1f89ae76b093ec8b8e4388f5e2b1042c8678b9a3cd7f20e1f02cef", transitional: false, bytes: UNIQUE_IMAGES[498] },
-    BuiltinLabel { name: "钓鱼咬钩", method: 5, area: [277, 798, 893, 75], image_file: "9b691011f030fbc6.png", image_sha256: "9b691011f030fbc66d2d14495b8953864f2e9404b5f681ec173c8d421399cd4b", transitional: false, bytes: UNIQUE_IMAGES[499] },
-    BuiltinLabel { name: "钓鱼没咬钩", method: 5, area: [272, 790, 674, 94], image_file: "080f01042c33b03f.png", image_sha256: "080f01042c33b03fd8560da3d56e4cf5558c7ae3feb4db864f615ed1ce460c55", transitional: false, bytes: UNIQUE_IMAGES[500] },
-    BuiltinLabel { name: "错误退出", method: 1, area: [1302, 983, 63, 19], image_file: "cd3c011ef833460f.png", image_sha256: "cd3c011ef833460f1850d486866b213e8d207bd0c9d6395054f23772c0788e7f", transitional: false, bytes: UNIQUE_IMAGES[501] },
-    BuiltinLabel { name: "错误退出_NS2", method: 1, area: [1337, 215, 82, 51], image_file: "ee3c31a1a9cf64f8.png", image_sha256: "ee3c31a1a9cf64f84360272b96393fc5ef001c610f4782a155d67555128cc255", transitional: false, bytes: UNIQUE_IMAGES[502] },
+    BuiltinLabel { name: "时差检测", method: 5, area: [386, 794, 1284, 105], image_file: "1015ae1d77f2a7a4.png", image_sha256: "1015ae1d77f2a7a4ee4c8340b5a9d7e7a9845ba9d00275e75cb47805c06271dd", transitional: true, bytes: UNIQUE_IMAGES[484] },
+    BuiltinLabel { name: "晃0下", method: 5, area: [237, 803, 124, 93], image_file: "db1fc06a5678294c.png", image_sha256: "db1fc06a5678294cd41e1f980382b8cb4b59b85c2893af063d5b1c283000ee42", transitional: false, bytes: UNIQUE_IMAGES[485] },
+    BuiltinLabel { name: "晃1下", method: 5, area: [239, 812, 129, 74], image_file: "aa0ac3852ff8253f.png", image_sha256: "aa0ac3852ff8253fae77bb0edde8816f3d9405657fafb28b3411d2dcf9daddec", transitional: false, bytes: UNIQUE_IMAGES[486] },
+    BuiltinLabel { name: "晃2下", method: 5, area: [238, 800, 228, 97], image_file: "ae9a7174fe7b0699.png", image_sha256: "ae9a7174fe7b0699679a4f12ae502e2828bc5267300c6a99c6636f6e0a1414d9", transitional: false, bytes: UNIQUE_IMAGES[487] },
+    BuiltinLabel { name: "晃3下", method: 5, area: [237, 801, 229, 93], image_file: "02271d3d62d954a3.png", image_sha256: "02271d3d62d954a3460ef70f979802670e92713f12dfaec23b1854b838b95a8c", transitional: false, bytes: UNIQUE_IMAGES[488] },
+    BuiltinLabel { name: "某一方死了", method: 5, area: [239, 900, 274, 92], image_file: "7d29de3dcdbb95ae.png", image_sha256: "7d29de3dcdbb95aeb9167c0d876bd900a30d50cc0f965f5da01552aece5a4139", transitional: false, bytes: UNIQUE_IMAGES[489] },
+    BuiltinLabel { name: "森林", method: 5, area: [188, 173, 1536, 705], image_file: "53659c55bcae0f19.png", image_sha256: "53659c55bcae0f1983d88b01ae15c7afb39ac972538596bff09efd7282cafff0", transitional: false, bytes: UNIQUE_IMAGES[490] },
+    BuiltinLabel { name: "正在关闭", method: 5, area: [842, 458, 158, 50], image_file: "774852246982eabf.png", image_sha256: "774852246982eabf61e538e033a6e12018e6694fa4546e1ba67d59e1b5b8ea43", transitional: false, bytes: UNIQUE_IMAGES[491] },
+    BuiltinLabel { name: "正在关闭_暗", method: 5, area: [842, 458, 158, 50], image_file: "b1eb34265c1a140e.png", image_sha256: "b1eb34265c1a140edcc5153a445234bb696098f43e4fb125106362959eb8d786", transitional: false, bytes: UNIQUE_IMAGES[492] },
+    BuiltinLabel { name: "正在进化", method: 5, area: [243, 904, 1239, 93], image_file: "648b3f6aa1aafa79.png", image_sha256: "648b3f6aa1aafa79be027792d720ad58f8abe5d2a1a3cb92919c8e821e4e8c74", transitional: false, bytes: UNIQUE_IMAGES[493] },
+    BuiltinLabel { name: "正确退出", method: 5, area: [307, 600, 168, 51], image_file: "dff2d8b68bd8c70e.png", image_sha256: "dff2d8b68bd8c70e6bafe53f6c63333f97de8a66ba3644a014a3743378ed99b2", transitional: false, bytes: UNIQUE_IMAGES[494] },
+    BuiltinLabel { name: "正确退出_NS2", method: 5, area: [307, 600, 168, 51], image_file: "7f000af29130383e.png", image_sha256: "7f000af29130383e21faf10f891b731d2606a0651b12153a3a515b7dbf3743a0", transitional: false, bytes: UNIQUE_IMAGES[495] },
+    BuiltinLabel { name: "母图标", method: 5, area: [850, 122, 75, 89], image_file: "a75afd369890a488.png", image_sha256: "a75afd369890a48839b8db68def7a53791bea158b9310ffa105552c04b53cde5", transitional: false, bytes: UNIQUE_IMAGES[496] },
+    BuiltinLabel { name: "神奇糖果", method: 5, area: [764, 81, 436, 68], image_file: "7fb0f202f8151368.png", image_sha256: "7fb0f202f81513683698f9fa318ea6695dc617e5599132fa20f2f0c4fe56c4ad", transitional: false, bytes: UNIQUE_IMAGES[497] },
+    BuiltinLabel { name: "野生出现", method: 5, area: [234, 806, 155, 78], image_file: "c01c5324f608d856.png", image_sha256: "c01c5324f608d8566cabab10685359897616827f3015a5028e86c4a92490f48a", transitional: false, bytes: UNIQUE_IMAGES[498] },
+    BuiltinLabel { name: "野生逃跑", method: 5, area: [239, 779, 1440, 111], image_file: "27c9e9516e1f89ae.png", image_sha256: "27c9e9516e1f89ae76b093ec8b8e4388f5e2b1042c8678b9a3cd7f20e1f02cef", transitional: false, bytes: UNIQUE_IMAGES[499] },
+    BuiltinLabel { name: "钓鱼咬钩", method: 5, area: [277, 798, 893, 75], image_file: "9b691011f030fbc6.png", image_sha256: "9b691011f030fbc66d2d14495b8953864f2e9404b5f681ec173c8d421399cd4b", transitional: false, bytes: UNIQUE_IMAGES[500] },
+    BuiltinLabel { name: "钓鱼没咬钩", method: 5, area: [272, 790, 674, 94], image_file: "080f01042c33b03f.png", image_sha256: "080f01042c33b03fd8560da3d56e4cf5558c7ae3feb4db864f615ed1ce460c55", transitional: false, bytes: UNIQUE_IMAGES[501] },
+    BuiltinLabel { name: "错误退出", method: 1, area: [1302, 983, 63, 19], image_file: "cd3c011ef833460f.png", image_sha256: "cd3c011ef833460f1850d486866b213e8d207bd0c9d6395054f23772c0788e7f", transitional: false, bytes: UNIQUE_IMAGES[502] },
+    BuiltinLabel { name: "错误退出_NS2", method: 1, area: [1337, 215, 82, 51], image_file: "ee3c31a1a9cf64f8.png", image_sha256: "ee3c31a1a9cf64f84360272b96393fc5ef001c610f4782a155d67555128cc255", transitional: false, bytes: UNIQUE_IMAGES[503] },
 ];

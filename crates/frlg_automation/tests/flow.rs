@@ -89,9 +89,7 @@ fn fixture(path: &str) -> String {
 fn every_case_matches_the_recorded_baseline() {
     for case in cases() {
         let name = case.name;
-        let (result, mut device) = run(case, |_| {});
-        let baseline = fixture(&format!("native_baseline/{name}.txt"));
-        let text = game::current(&baseline, device.world.now);
+        let text = fixture(&format!("native_baseline/{name}.txt"));
         let expected: Vec<_> = text
             .lines()
             .filter(|row| {
@@ -102,6 +100,7 @@ fn every_case_matches_the_recorded_baseline() {
             })
             .map(|row| row.replace(" FRLG_CALIBRATION ", " "))
             .collect();
+        let (result, mut device) = run(case, |_| {});
         device.world.note(match result {
             Ok(()) => "正常结束".into(),
             Err(reason) => reason,
@@ -827,9 +826,7 @@ fn nothing_but_the_map_confirms_a_return() {
 #[test]
 fn any_place_works_with_its_own_reference() {
     for name in ["single", "single_tv", "continuous_tv"] {
-        // continuous_tv 的末轮停在出闪动画，其余正常结束，换地点后结局相同。
-        let (expected, usual) = run(case(name), |_| {});
-        assert_eq!(expected.is_ok(), name != "continuous_tv");
+        let (_, usual) = run(case(name), |_| {});
         for place in 1..12 {
             let at_place = || {
                 let mut case = case(name);
@@ -837,10 +834,10 @@ fn any_place_works_with_its_own_reference() {
                 case
             };
             let (result, device) = run(at_place(), |device| device.map = learned_at(place));
-            assert_eq!(result, expected, "{name} {place}");
+            assert_eq!(result, Ok(()), "{name} {place}");
             assert_eq!(device.world.trace, usual.world.trace, "{name} {place}");
             let (result, _) = run(at_place(), |_| {});
-            assert!(result.is_err() && result != expected, "{name} {place}");
+            assert!(result.is_err(), "{name} {place}");
         }
     }
 }
@@ -922,10 +919,7 @@ fn walking_routes_learn_the_trigger_spot_once() {
         let mut case = case(name);
         case.setup.spot = 7;
         let (result, device) = run_job(case, &walking_job(name), |_| {});
-        // continuous_tv 的末轮停在出闪动画，与不走路时相同。
-        let (expected, _) = run(self::case(name), |_| {});
-        assert_eq!(result, expected, "{name}");
-        assert_eq!(result.is_ok(), name != "continuous_tv");
+        assert_eq!(result, Ok(()), "{name}");
         let trace = &device.world.trace;
         let notes = trace
             .iter()
