@@ -278,9 +278,7 @@ impl HostState {
                 events.retain(|event| {
                     !matches!(
                         event["type"].as_str(),
-                        Some(
-                            "hello" | "prefs.changed" | "controller.keyboard" | "app.updateStatus"
-                        )
+                        Some("hello" | "prefs.changed" | "controller.keyboard")
                     )
                 });
                 if let Some(event) = events
