@@ -553,3 +553,182 @@ fn a_stuck_recorder_never_holds_up_the_release() {
     rig.wait_idle();
     drop(free);
 }
+
+/// 能打开的录音设备，`{gone}` 除外。打开和关闭各记一条，声音是固定的峰值 0.25。
+struct Tone(std::sync::mpsc::Sender<String>);
+
+struct ToneStream(std::sync::mpsc::Sender<String>, String);
+
+impl audio_hub::AudioBackend for Tone {
+    fn list_devices(&self) -> Result<Vec<audio_hub::AudioDeviceInfo>, audio_hub::AudioError> {
+        Err(audio_hub::AudioError::Device("系统拒绝访问录音设备".into()))
+    }
+
+    fn open_stream(
+        &self,
+        device: &str,
+        _: &dyn audio_hub::AudioClock,
+    ) -> Result<Box<dyn audio_hub::AudioStream>, audio_hub::AudioError> {
+        if device == "{gone}" {
+            let reason = "找不到录音设备".into();
+            return Err(audio_hub::AudioError::DeviceRemoved(reason));
+        }
+        self.0.send(format!("打开 {device}")).unwrap();
+        Ok(Box::new(ToneStream(self.0.clone(), device.into())))
+    }
+}
+
+impl audio_hub::AudioStream for ToneStream {
+    fn format(&self) -> audio_hub::AudioFormat {
+        audio_hub::AudioFormat {
+            sample_rate: 48_000,
+            channels: 1,
+        }
+    }
+
+    fn device_name(&self) -> &str {
+        "采集卡"
+    }
+
+    fn read_packet(
+        &mut self,
+        clock: &dyn audio_hub::AudioClock,
+    ) -> Result<audio_hub::ReadPoll, audio_hub::AudioError> {
+        std::thread::sleep(Duration::from_millis(5));
+        Ok(audio_hub::ReadPoll::Packet(audio_hub::RawAudioPacket {
+            timestamp_ns: clock.now_ns(),
+            sample_rate: 48_000,
+            channels: 1,
+            silent: false,
+            discontinuity: false,
+            timestamp_error: false,
+            samples: vec![0.25; 240],
+        }))
+    }
+}
+
+impl Drop for ToneStream {
+    fn drop(&mut self) {
+        let _ = self.0.send(format!("关闭 {}", self.1));
+    }
+}
+
+/// #36：读音量时才打开设备，换设备或界面不再来读都会关掉。列不出或打不开时写明原因。
+#[test]
+fn the_sound_level_opens_and_closes_the_chosen_recorder() {
+    let (seen, events) = std::sync::mpsc::channel();
+    let rig = Rig::with("sound-level", None, |options| {
+        options.audio = Some(Arc::new(Tone(seen)));
+    });
+    let next = || events.recv_timeout(Duration::from_secs(20)).unwrap();
+    let level = |device: &str| {
+        let payload = json!({"device": device});
+        rig.gateway.request("frlg.soundLevel", payload)
+    };
+    let until = |device: &str, wanted: &str| {
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        loop {
+            let now = level(device).unwrap();
+            // 接通后还要等第一块声音。
+            if now["state"] == wanted && (wanted == "failed" || now["peak"] != 0.0) {
+                return now;
+            }
+            assert!(std::time::Instant::now() < deadline, "{now}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    let error = rig
+        .gateway
+        .request("frlg.soundDevices", json!({}))
+        .unwrap_err();
+    assert_eq!(error.code.as_deref(), Some("AUDIO_UNAVAILABLE"));
+    assert_eq!(error.message, "系统拒绝访问录音设备");
+    let now = until("{a}", "connected");
+    assert_eq!(
+        now,
+        json!({"state":"connected", "peak":0.25, "quiet":false})
+    );
+    assert_eq!(next(), "打开 {a}");
+    let first = rig.gateway.frlg.meter.lock().unwrap().clone().unwrap();
+    until("{b}", "connected");
+    // 换设备当时就决定关闭上一个，不等它到期。
+    assert!(!first.renew(video_hub::monotonic_ns()));
+    let mut both = [next(), next()];
+    both.sort();
+    assert_eq!(both, ["关闭 {a}", "打开 {b}"]);
+    let gone = until("{gone}", "failed");
+    assert_eq!(gone["reason"], "找不到录音设备");
+    assert_eq!(next(), "关闭 {b}");
+    // 没有选设备时不打开任何东西。
+    let error = level(" ").unwrap_err();
+    assert_eq!(error.code.as_deref(), Some("AUDIO_UNAVAILABLE"));
+    // 界面不再来读，到期后自己关掉。
+    until("{a}", "connected");
+    assert_eq!([next(), next()], ["打开 {a}", "关闭 {a}"]);
+}
+
+/// #36：系统没有录音功能时两个命令都写明原因，不冒充“一个设备也没有”。
+#[test]
+fn a_system_without_recording_says_so() {
+    let rig = Rig::new("no-recording", None);
+    if rig.gateway.audio.is_some() {
+        return;
+    }
+    for (command, payload) in [
+        ("frlg.soundDevices", json!({})),
+        ("frlg.soundLevel", json!({"device":"{mic}"})),
+    ] {
+        let error = rig.gateway.request(command, payload).unwrap_err();
+        assert_eq!(error.code.as_deref(), Some("AUDIO_UNAVAILABLE"));
+        assert_eq!(error.message, "此系统不支持录音");
+    }
+}
+
+/// #36 / R.3：选目标时说能运行的，资格检查也要放行；说不能的，两边原因相同。逐个版本核对全部目标。
+#[test]
+fn every_listed_target_agrees_with_the_eligibility_check() {
+    let rig = Rig::new("targets", None);
+    let request = |command: &str, payload| rig.gateway.request(command, payload);
+    let (mut ready, mut refused, mut unsearchable) = (0, 0, 0);
+    // 同一组里结论相同，逐组取头尾两个；种类很多的野生地点之间也不会漏掉哪一种原因。
+    for game in SUPPORTED_GAMES {
+        let groups = request("frlg.targets", json!({"game": game})).unwrap();
+        for group in groups.as_array().unwrap() {
+            let names = group["pokemon"].as_array().unwrap();
+            let wild = group["location"] != "";
+            for name in [&names[0], &names[names.len() - 1]] {
+                let (reason, needs) = (&group["reason"], group["needs"].as_array().unwrap());
+                assert_eq!(needs.is_empty(), !reason.is_null(), "{group}");
+                let method = if wild { "All Wild Methods" } else { "Static 1" };
+                let command = json!({"request": {
+                    "game": game, "sid": 38448, "method": method, "category": group["category"],
+                    "location": group["location"], "pokemon": name, "minAdvances": 3000,
+                    "directMode": true, "directSeed": if game.starts_with("fr") {"7422"} else {"997D"},
+                    "directAdvances": 25296,
+                }});
+                // 能不能搜索与真正的搜索一致，搜不了的原因也相同。
+                let plan = json!({"request": command["request"]});
+                let search = request("frlg.plan", plan).err().map(|e| json!(e.message));
+                if group["searchable"] == false {
+                    assert_eq!(search.as_ref(), Some(reason), "{game} {group}");
+                    unsearchable += 1;
+                    continue;
+                }
+                assert!(search.is_none_or(|e| e != *reason), "{game} {group}");
+                assert_ne!(name, "Unown");
+                let reply = request("frlg.eligibility", command).unwrap();
+                if game.contains("_jpn_") {
+                    assert_eq!(group["category"], "Starter");
+                    assert_eq!(reason, "日版目前只支持搜索方案，自动运行暂未接入");
+                    continue;
+                }
+                assert_eq!(&reply["reason"], reason, "{game} {group}");
+                assert_eq!(reply["canRun"], reason.is_null());
+                *(if reason.is_null() { &mut ready } else { &mut refused }) += 1;
+            }
+        }
+    }
+    assert!(ready > 20 && refused > 500 && unsearchable > 0, "{ready} {refused}");
+    let error = request("frlg.targets", json!({"game": "bd"})).unwrap_err();
+    assert_eq!(error.code.as_deref(), Some("INVALID_PAYLOAD"));
+}

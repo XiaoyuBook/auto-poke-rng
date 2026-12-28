@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react';
 import type { FrlgOptions, FrlgPlan, FrlgPlanRequest, FrlgRunOptions } from '../contract/types';
 import { STATS_SHORT } from '../data/game';
 import { fmtElapsed, fmtInt } from '../lib/format';
 import { planSpan } from '../lib/frlg-progress';
 import { frlgSay } from '../lib/frlg-words';
 import { HintIcon, NumInput, rowKey, Seg } from '../ui/common';
+import { setUi } from '../store';
+import { FrlgHistory } from './FrlgHistory';
 import { GENDER_LABEL, TYPE_LABEL } from './FrlgTarget';
 
 /** 点「方案」「运行」那两句话以后上台的内容。改动立即写回，没有确定按钮。 */
@@ -104,25 +107,29 @@ const CALIBRATION: Record<Calibration, { label: string; say: string }> = {
   continuous: { label: '连续', say: '每轮按偏差修正后重启游戏，直至命中目标或出闪；连续三轮没有反查出唯一个体即停止。' },
 };
 
-export function RunPanel({ calibration, setCalibration, locked, options, opt, gift, tv, exportDiagnostics, exportScript }: {
+export function RunPanel({ calibration, setCalibration, locked, options, opt, ready, gift, tv, exportDiagnostics, exportScript }: {
   calibration: Calibration; setCalibration: (mode: Calibration) => void;
   /** 正在准备或运行，校准方式不能再改 */
   locked: boolean;
   options: FrlgRunOptions; opt: (patch: Partial<FrlgRunOptions>) => void;
+  /** 选中的目标开跑前要准备什么 */
+  ready?: ReactNode;
   /** 目标是领取的定点，没有战斗 */
   gift: boolean;
   /** 目标帧较大，要用教学电视快进 */
   tv: boolean;
   exportDiagnostics: () => void;
-  /** 导出最近一轮的按键 */
-  exportScript: () => void;
+  /** 导出一轮的按键，不指定时取最近一轮 */
+  exportScript: (at?: { run: string; round: number }) => void;
 }) {
   return (
     <>
       <div className="fs-h"><h2>运行方式</h2></div>
       <p className="fs-tip warn-t">开始后将自 HOME 重启游戏，未保存的进度会丢失。</p>
       <div className="hs-rows" data-testid="frlg-run-rows">
-        <p className="fs-tip dim">目前仅支持英文版火红、Switch 2 的华蓝洞窟 1F 草丛、战斗类定点（洛奇亚、凤王、代欧奇希斯除外）和领取类定点。{gift ? '请面向领取的人或物存档，并备好化石、钱或代币。队伍须留一个空位' : '草丛的队首须会甜甜香气，定点须紧挨并面朝目标存档。队伍须留一个空位，球袋首位须为大师球'}{tv ? '，道具首位须为神奇糖果，重要道具首位须为已登记的 TEACHY TV' : ''}。{gift ? '未能领到即停止' : '未能捕获即停止'}。</p>
+        <p className="fs-tip dim">目前仅支持英文版火红、Switch 2 的华蓝洞窟 1F 草丛、战斗类定点（洛奇亚、凤王、代欧奇希斯除外）和领取类定点。{gift ? '未能领到即停止' : '未能捕获即停止'}。</p>
+        {ready}
+        {tv && <p className="fs-tip dim">此方案的目标帧较大，需要看电视推帧。</p>}
         <p className="fs-tip dim">反查出多个候选时，将使用道具首位的神奇糖果逐级区分；没有糖则停止。</p>
         <p className="fs-tip dim">主机的系统语言须为简体中文，主题须为浅色，并关闭「跳过选择用户」。</p>
         <div className="lrow">{rowKey('校准方式')}
@@ -133,9 +140,10 @@ export function RunPanel({ calibration, setCalibration, locked, options, opt, gi
         {options.mysteryGiftEnabled && <p className="fs-tip warn-t">已开启神秘礼物的存档，目前尚不能自动运行。</p>}
         <Switch label="出闪自动录像" hint={gift ? '领取类定点出闪后不再按任何键，不会自动录像。' : undefined} checked={!!options.recordShinyVideo} onChange={(recordShinyVideo) => opt({ recordShinyVideo })} />
         {!gift && <p className="fs-tip dim" data-testid="frlg-sound">{options.soundDevice?.trim() ? '同时用画面和声音判闪。' : '没有选声音来源，只用画面判闪。'}</p>}
+        {!gift && <p className="fs-tip"><button className="btn link" onClick={() => setUi({ popover: 'video' })}>选择声音来源</button></p>}
         <Switch label="完整调试日志" checked={(options.debugLogOutput ?? 1) === 1} onChange={(on) => opt({ debugLogOutput: on ? 1 : 0 })} />
         <p className="fs-tip"><button className="btn link" onClick={exportDiagnostics}>导出最近一次失败诊断</button></p>
-        <p className="fs-tip"><button className="btn link" onClick={exportScript}>导出最近一轮复现脚本</button></p>
+        <FrlgHistory exportScript={exportScript} />
       </div>
     </>
   );

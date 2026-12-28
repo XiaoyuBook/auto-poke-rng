@@ -323,7 +323,14 @@ input[type='range'] { accent-color: var(--sig); }
 .pop .btn:not(.primary, .danger, .ghost, .link, .fix):hover:not(:disabled) { background: var(--bg-4); }
 .pop :is(.inp, .sel) { height: 38px; padding: 0 12px; border: 0; border-radius: 11px; font-size: 15px; }
 .pop .sel { padding-right: 30px; background-position: right 12px center; }
-.pop .callout { margin: 0; }
+.pop .callout { margin: 0; overflow-wrap: anywhere; }
+/* 视频源弹窗里的声音来源 */
+.snd { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.snd .sel { min-width: 0; }
+.snd .btn.icon { flex: none; }
+.snd-row { display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--tx-2); }
+.snd-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--bg-0); overflow: hidden; }
+.snd-bar i { display: block; height: 100%; border-radius: inherit; background: var(--sig); transition: width 120ms linear; }
 .menu { padding: 8px; display: flex; flex-direction: column; gap: 1px; }
 .menu > button { display: flex; align-items: center; gap: 12px; flex: none; height: 40px; padding: 0 12px; border: 0; background: none; border-radius: 12px; cursor: pointer; text-align: left; color: var(--tx-1); font-size: 15px; white-space: nowrap; }
 .menu > button > svg:first-child, .menu-row > svg:first-child { flex: none; color: var(--tx-3); }
@@ -404,6 +411,8 @@ input[type='range'] { accent-color: var(--sig); }
 
 .picker-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
 .picker-item:hover, .picker-item.act { background: var(--bg-3); }
+.picker-item[aria-disabled] { color: var(--tx-3); cursor: default; }
+.picker-item em { display: block; font-size: 12.5px; font-style: normal; line-height: 1.4; }
 .picker-item small { margin-left: auto; color: var(--tx-3); font-size: var(--fs-note); }
 .picker-g { padding: 6px 8px 2px; font-size: var(--fs-note); color: var(--tx-3); }
 
@@ -1176,6 +1185,8 @@ body.resizing iframe, body.resizing canvas { pointer-events: none; }
 .spk-i .sprite { width: 40px; height: 32px; }
 .spk-i span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spk-i:hover { background: var(--hover); color: var(--tx-1); }
+.spk-i:disabled { opacity: 0.45; cursor: default; }
+.spk-why { margin: 4px 2px 0; font-size: 13px; line-height: 1.5; color: var(--tx-3); overflow-wrap: anywhere; }
 .spk-i:focus-visible { outline: 2px solid var(--sig-line); outline-offset: -1px; }
 .spk-i.on { background: var(--sig-bg); border-color: var(--sig-line); color: var(--tx-1); }
 /* 条件组编辑：顶部是条件开关，未启用为虚线；启用后在下方展开对应选项。 */
