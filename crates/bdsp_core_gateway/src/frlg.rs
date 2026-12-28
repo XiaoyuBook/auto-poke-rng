@@ -2646,7 +2646,8 @@ mod tests {
             assert!(std::time::Instant::now() < deadline, "关窗未到达指定阶段");
             std::thread::yield_now();
         }
-        let error = rig
+        // 先存下结果，放锁后再断言。持锁时断言失败会让锁中毒，析构里的排空随之 panic，整个测试进程中止。
+        let result = rig
             .gateway
             .start_calibration(
                 native::blocked_launch(&rig.dir),
@@ -2654,11 +2655,13 @@ mod tests {
                     initialization: init::unknown_screen_fixture(&rig.dir),
                 },
                 ticket,
-            )
-            .unwrap_err();
-        assert!(rig.gateway.stoppable_run().is_none(), "任务没有启动");
-        assert!(!rig.gateway.controller.output().input_locked());
+            );
+        let run = rig.gateway.stoppable_run();
+        let locked = rig.gateway.controller.output().input_locked();
         drop(fence);
+        let error = result.unwrap_err();
+        assert!(run.is_none(), "任务没有启动");
+        assert!(!locked, "手柄没有交还");
         // 凭据交还后排空能在预算内结束，串口由排空自己归中。
         drain.join().unwrap().unwrap();
         assert!(
