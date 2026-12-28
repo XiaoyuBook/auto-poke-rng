@@ -106,6 +106,7 @@ impl Images {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use frlg_automation::console::Console;
     use vision_ops::pixel::{RgbaImage, encode_png};
 
     // FR-50：内置模板解码必须复用同一套 1920×1080 区域、模板尺寸、方法与不透明像素约束。
@@ -155,8 +156,10 @@ mod tests {
         }
         // 核实原生初始化与原生草丛读取器在零外部文件下均可完整加载。
         super::super::native::validate_images(&images).unwrap();
-        for key in frlg_automation::initialization::vision::labels() {
-            images.template(key).unwrap();
+        for console in [Console::Switch2, Console::Switch] {
+            for key in frlg_automation::initialization::vision::labels(console) {
+                images.template(key).unwrap();
+            }
         }
         let decode_raw = |key: &str| {
             let item = frlg_automation::builtin_images::find_label(key).unwrap();

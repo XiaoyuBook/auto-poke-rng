@@ -4,7 +4,8 @@ use super::{
     routes::{Encounter, Ending},
 };
 use crate::{
-    grass::{Capture, Measurement, Plan, Timing, Waits},
+    console,
+    grass::{Capture, Measurement, Timing, Waits},
     initialization::{LEARN_MARGIN_MS, Loading, Screen},
     map_reference::{LearnOutcome, MapReference, MenuCheck},
 };
@@ -307,7 +308,8 @@ impl Flow<'_> {
     // 第 0 轮只测命令开销和固定段，正式轮保留目标表的封面时刻。
     fn cover(&mut self, measure: bool, request: i32) -> Result<(i32, Duration), String> {
         let plan = &self.job.plan;
-        if request <= 0 || (plan.shoulder.is_some() && request < Plan::RELEASE_MS) {
+        let timing = console::shoulder(plan.console());
+        if request <= 0 || (plan.shoulder.is_some() && request < timing.release_ms) {
             return Err("校正后的启动时限不足".into());
         }
         let started = self.port.now();
@@ -316,13 +318,17 @@ impl Flow<'_> {
         let deadline = origin + ms(request as u64);
         let mut edge = None;
         if let Some(key) = plan.shoulder {
-            let fallback = if key == Key::R { 3700 } else { 4700 };
+            let fallback = if key == Key::R {
+                timing.r_down_ms
+            } else {
+                timing.l_down_ms
+            };
             let seen = self.port.startup(Startup::Copyright, ms(fallback - 16))?;
             if !seen {
                 self.port.wait_until(origin + ms(fallback))?;
             }
             let down = between(origin, self.port.now());
-            self.hold(key, Hold::Until(origin + ms(Plan::RELEASE_MS as u64)))?;
+            self.hold(key, Hold::Until(origin + ms(timing.release_ms as u64)))?;
             edge = Some((key, seen, down, between(origin, self.port.now())));
         }
         let mut skipped = 0;
@@ -395,6 +401,10 @@ impl Flow<'_> {
         if !from_map {
             self.tap(Key::Home, 0)?;
         }
+        // #46：两种主机的退出标志不同，只认方案所用主机的那一组。
+        let console = self.job.plan.console();
+        let buffered = console::system_label(console, "HOME_BUFFER正确退出_NS2");
+        let wrong = console::system_label(console, "错误退出_NS2");
         let mut misses = 0;
         while let Some(delay) = buffer_delay(self.buffer_ms, misses) {
             self.port
@@ -403,8 +413,8 @@ impl Flow<'_> {
             self.tap(Key::Home, 0)?;
             let confirmed = self
                 .see("", 6000, |port| {
-                    let score = port.score("HOME_BUFFER正确退出_NS2")?;
-                    if port.score("错误退出_NS2")? >= 90 {
+                    let score = port.score(buffered)?;
+                    if port.score(wrong)? >= 90 {
                         return Ok(None);
                     }
                     if score >= 95 {

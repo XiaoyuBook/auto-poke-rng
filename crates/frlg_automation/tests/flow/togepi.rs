@@ -3,11 +3,11 @@
 //! 站位和骑车路线没有实机记录，正式入口拿不到方案，这里直接给出路线。
 use super::{
     Random, case,
-    grass::{GAMES, use_version, wild, wild_routes},
+    grass::{use_version, wild, wild_routes},
     results,
     roaming::{
-        Edge, after_trigger, approach_matches, born, count, edges, free, game_of, plan_of, play,
-        reference, relative, route_in, stops_cleanly, when,
+        Edge, GAMES, after_trigger, approach_matches, born, count, edges, free, game_of, plan_of,
+        play, reference, relative, route_in, stops_cleanly, when,
     },
 };
 use crate::game::{Case, Egg, Encounter, Ending, Trip, UNREADABLE, World, egg_case};
@@ -19,8 +19,8 @@ use frlg_automation::{
 };
 use serde_json::json;
 
-const TOGEPI: u16 = 175;
-const MARKER: &str = "日志 领取前推帧";
+pub(super) const TOGEPI: u16 = 175;
+pub(super) const MARKER: &str = "日志 领取前推帧";
 const PLACE: &str = "Five Island Water Labyrinth";
 /// 203 个来回。
 const RIDES: u32 = 203 * 2;
@@ -47,7 +47,7 @@ fn scene(tv: bool, rows: &[i32], frames: u32) -> Case {
     scene_in("fr_nx2", tv, rows, frames)
 }
 
-fn scene_in(game: &str, tv: bool, rows: &[i32], frames: u32) -> Case {
+pub(super) fn scene_in(game: &str, tv: bool, rows: &[i32], frames: u32) -> Case {
     let mut case = case(if tv { "single_tv" } else { "single" });
     use_version(&mut case, game);
     case.debug = false;
@@ -75,7 +75,7 @@ fn direct(tv: bool) -> u32 {
     direct_in("fr_nx2", tv)
 }
 
-fn direct_in(game: &str, tv: bool) -> u32 {
+pub(super) fn direct_in(game: &str, tv: bool) -> u32 {
     let mut case = case(if tv { "single_tv" } else { "single" });
     use_version(&mut case, game);
     let plan = Plan::for_route(route_in(game, TOGEPI), &plan_of(&case, TOGEPI)).unwrap();
@@ -110,7 +110,8 @@ fn frlg_witness() -> frlg_automation::flow::Target {
 // 附录 A.3、A.8：数据逐项相符。R.5：没有实机记录时拒绝并说明原因，要用的图片都已内置。
 #[test]
 fn togepi_is_listed_but_refused() {
-    assert_eq!(ROUTES.iter().filter(|row| row.kind == Kind::Egg).count(), 2);
+    // 两个版本、两种主机。
+    assert_eq!(ROUTES.iter().filter(|row| row.kind == Kind::Egg).count(), 4);
     let ride = "待实机确认领蛋站位与骑车路线";
     for (game, reason) in [
         ("fr_nx2", ride.to_owned()),

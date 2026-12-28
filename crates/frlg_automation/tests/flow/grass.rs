@@ -19,8 +19,24 @@ use frlg_rng::{
 };
 use serde_json::json;
 
-/// 路线表支持的两个版本。
-pub(super) const GAMES: [&str; 2] = ["fr_nx2", "lg_nx2"];
+/// 路线表支持的版本和主机，次序与路线表相同，Switch 2 在前。
+pub(super) const GAMES: [&str; 4] = ["fr_nx2", "lg_nx2", "fr_nx", "lg_nx"];
+/// #46：Switch 1 各行原因的开头。
+pub(super) const NO_PAGES: &str = "缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片";
+
+/// 站位没有确认的地点不能运行的原因，前端按原文换成自己的用语。
+pub(super) fn waiting_reason(game: &str) -> String {
+    let rest = if game.starts_with("lg") {
+        "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位"
+    } else {
+        "待实机确认站位"
+    };
+    if game.ends_with("nx2") {
+        rest.into()
+    } else {
+        format!("{NO_PAGES}，{rest}")
+    }
+}
 
 fn grass_routes() -> Vec<(&'static Route, &'static str)> {
     wild_routes("Grass")
@@ -33,7 +49,7 @@ fn species_at(route: &Route, location: &str, category: &str) -> Vec<u16> {
 
 /// #45：对照场景按火红的启动表写成。叶绿换成同一启动模式里时刻最接近的 Seed，其余不变。
 pub(super) fn use_version(case: &mut Case, game: &str) {
-    if game == "lg_nx2" {
+    if game.starts_with("lg") {
         case.seed = match case.seed_mode {
             8 => "12BB",
             0 => "997D",
@@ -42,7 +58,7 @@ pub(super) fn use_version(case: &mut Case, game: &str) {
     }
 }
 
-/// 两个版本里该遭遇方式的全部路线和地点，与冲浪用例共用。
+/// 各版本和主机里该遭遇方式的全部路线和地点，与冲浪用例共用。
 pub(super) fn wild_routes(wanted: &str) -> Vec<(&'static Route, &'static str)> {
     let rows = ROUTES.iter().filter_map(|route| match route.target {
         Target::Wild {
@@ -151,12 +167,12 @@ fn places_without_a_confirmed_standing_never_get_a_plan() {
                     };
                     let found = Plan::new(&plan, &options).err();
                     if route.blocked.is_some() {
-                        // 前端按原文换成自己的用语。
-                        let reason = match route.game {
-                            "fr_nx2" => "待实机确认站位",
-                            _ => "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位",
+                        // 华蓝洞窟 1F 的站位在火红上实测过，Switch 1 只差系统画面。
+                        let reason = match (route.game, location) {
+                            ("fr_nx", "Cerulean Cave 1F") => NO_PAGES.into(),
+                            _ => waiting_reason(route.game),
                         };
-                        assert_eq!(route.blocked, Some(reason), "{name}");
+                        assert_eq!(route.blocked, Some(&*reason), "{name}");
                         assert_eq!(found.as_deref(), route.blocked, "{name}");
                     } else {
                         assert_eq!(found.is_some(), gift, "{name} {found:?}");
@@ -168,7 +184,7 @@ fn places_without_a_confirmed_standing_never_get_a_plan() {
 }
 
 // R.5：逐个目标列出战斗和能力页要用的标签，缺一个都会在按过键之后才失败。
-// 流程自己的提示图由网关按 `LABELS` 核对。
+// 流程自己的提示图由网关按 `labels` 核对。
 #[test]
 fn every_label_needed_by_a_grass_target_is_built_in() {
     let known = |label: &str| find_label(label).is_some();
@@ -177,7 +193,11 @@ fn every_label_needed_by_a_grass_target_is_built_in() {
         .map(str::to_owned)
         .collect::<Vec<_>>();
     common.extend(data::NATURES.iter().map(|name| format!("性格{name}")));
-    common.extend(frlg_automation::flow::LABELS.map(str::to_owned));
+    for (route, _) in grass_routes() {
+        common.extend(frlg_automation::flow::labels(route).map(str::to_owned));
+    }
+    common.sort_unstable();
+    common.dedup();
     for stat in ["LV", "HP", "ATK", "DEF", "SPA", "SPD", "SPE"] {
         common.extend((0..=9).map(|digit| format!("{stat}_个位_{digit}")));
         let first = u8::from(stat == "LV");
@@ -391,7 +411,7 @@ pub(super) fn follows_the_script_everywhere(
 // SPEC-LOCK：新地点同样在任意时刻停止后归中，之后没有按键。
 #[test]
 fn stopping_at_a_new_place_releases_everything() {
-    // 两个版本各抽 60 次，互不占用次数。
+    // 每个版本和主机各抽 60 次，互不占用次数。
     for game in GAMES {
         let mut random = Random(3737);
         let mut routes = grass_routes();

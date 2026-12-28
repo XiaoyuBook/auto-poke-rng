@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 /// 附录 A.4 的一行，独立于路线表抄录，另加虚拟游戏的反应。
 #[derive(Clone, Copy)]
-struct Row {
+pub(super) struct Row {
     version: &'static str,
     fixture: &'static str,
     category: &'static str,
@@ -67,13 +67,13 @@ const ROWS: [Row; 10] = [
 const HO_OH: u16 = 250;
 
 /// 两个版本的全部目标。对照数据只录了火红，叶绿的按键、等级和补偿相同。
-fn both() -> impl Iterator<Item = Row> {
+pub(super) fn both() -> impl Iterator<Item = Row> {
     let version = |version| ROWS.map(|row| Row { version, ..row });
     [version("fr_nx2"), version("lg_nx2")].into_iter().flatten()
 }
 
 impl Row {
-    fn route(&self) -> &'static Route {
+    pub(super) fn route(&self) -> &'static Route {
         let mut found = ROUTES.iter().filter(|route| {
             route.game == self.version
                 && matches!(route.target, Target::Static { species, .. } if species == self.species)
@@ -83,7 +83,7 @@ impl Row {
         route
     }
 
-    fn summary(&self, tv: bool) -> PlanSummary {
+    pub(super) fn summary(&self, tv: bool) -> PlanSummary {
         // 前者不看电视，后者看，与草丛的对照场景相同。
         let (fire, leaf, seed_mode, advances) = if tv {
             ("7422", "997D", 0, 25296)
@@ -105,7 +105,7 @@ impl Row {
         }
     }
 
-    fn job(&self, tv: bool, mode: Mode) -> Job {
+    pub(super) fn job(&self, tv: bool, mode: Mode) -> Job {
         Job {
             plan: Plan::for_route(self.route(), &self.summary(tv)).unwrap(),
             tsv: 38448,
@@ -116,7 +116,7 @@ impl Row {
     }
 
     /// 目标 Seed 后 `rows` 行、目标帧后 `frames` 帧的方法 1 个体。
-    fn mon(&self, tv: bool, rows: usize, frames: u32) -> Encounter {
+    pub(super) fn mon(&self, tv: bool, rows: usize, frames: u32) -> Encounter {
         let summary = self.summary(tv);
         let table = scan::seed_rows(&summary.game, summary.seed_mode).unwrap();
         let seed = u16::from_str_radix(&summary.seed, 16).unwrap();
@@ -141,7 +141,7 @@ impl Row {
         }
     }
 
-    fn case(&self, tv: bool, encounters: Vec<Encounter>) -> Case {
+    pub(super) fn case(&self, tv: bool, encounters: Vec<Encounter>) -> Case {
         let mut case = cases().remove(0);
         case.setup.encounters = encounters;
         case.setup.stationary = Some(self.game);
@@ -224,7 +224,8 @@ fn the_table_has_every_target_with_its_own_values() {
     let listed = ROUTES
         .iter()
         .filter(|route| matches!(route.kind, Kind::Stationary(_)));
-    assert_eq!(listed.count(), 2 * ROWS.len());
+    // 两个版本、两种主机。
+    assert_eq!(listed.count(), 4 * ROWS.len());
     for row in both() {
         let route = row.route();
         let Target::Static {

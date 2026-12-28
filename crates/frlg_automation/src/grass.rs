@@ -1,6 +1,7 @@
 //! FRLG-01：英文火红草丛与领取类定点的设备校准。输入为已选方案、设备实际用时和同一次捕获的能力。
 //! 这里不解释 ECS，也不读取文件。时间以毫秒计，使用游戏与 2.0 相同的整数截断。
 use crate::{
+    console::{self, Console},
     flow::{Key, Route, Target, Tv},
     project::{PlanSummary, RunOptions},
     scan::{self, Candidate, Encounter, Observation, Seed},
@@ -126,12 +127,13 @@ impl Plan {
             Key::A
         };
         let rows = scan::seed_rows(&summary.game, mode).ok_or("缺少启动表")?;
+        let release = console::shoulder(Console::for_game(route.game)).release_ms;
         let seed = u16::from_str_radix(&summary.seed, 16).map_err(|_| "Seed 格式错误")?;
         let target = rows
             .iter()
             .position(|r| r.value == seed)
             .ok_or("当前启动方式的表内没有该 Seed")?;
-        if shoulder.is_some() && rows[target].ms + 33 < Self::RELEASE_MS {
+        if shoulder.is_some() && rows[target].ms + 33 < release {
             return Err("目标 Seed 时间不足以完成肩键启动".into());
         }
         let advances = i32::try_from(summary.advances).map_err(|_| "目标帧数越界")?;
@@ -151,8 +153,10 @@ impl Plan {
         })
     }
 
-    /// Switch 2 肩键松开时刻，相对恢复按键结束，单位毫秒。
-    pub const RELEASE_MS: i32 = 29770;
+    /// 方案所用的主机，由路线的版本名决定。
+    pub fn console(&self) -> Console {
+        Console::for_game(self.route.game)
+    }
 
     /// 方案对应的路线。
     pub fn route(&self) -> &'static Route {
@@ -287,7 +291,8 @@ impl Plan {
         frames: i64,
     ) -> Result<Timing, String> {
         let seed_ms = self.shifted_seed_wait(overhead_ms, row);
-        if seed_ms <= 0 || (self.shoulder.is_some() && seed_ms < Self::RELEASE_MS) {
+        let release = console::shoulder(self.console()).release_ms;
+        if seed_ms <= 0 || (self.shoulder.is_some() && seed_ms < release) {
             return Err("校正后的启动时限不足".into());
         }
         Ok(Timing {
