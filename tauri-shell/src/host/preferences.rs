@@ -12,7 +12,7 @@ use std::{
 };
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::windows::{MainGeometry, PreviewPreferences};
 
@@ -107,16 +107,16 @@ pub struct PreferencesStore {
 }
 
 impl PreferencesStore {
-    /// 从应用数据目录加载设置。缺失文件或无效字段使用默认值，文件读取失败会返回错误。
+    /// 从应用数据目录加载设置。缺失或无效字段用默认值；损坏文件先备份，读取或备份失败返回错误。
     pub fn load(data_dir: impl AsRef<Path>) -> Result<Self, String> {
         let data_dir = data_dir.as_ref();
         let mut preferences = Preferences::default();
-        if let Some(Value::Object(fields)) = read_json(&data_dir.join(UI_FILE))? {
+        if let Some(fields) = read_protected_object(&data_dir.join(UI_FILE), UI_FILE)? {
             for (key, value) in &fields {
                 let _ = preferences.apply_field(key, value);
             }
         }
-        let auto_check = read_json(&data_dir.join(UPDATE_FILE))?
+        let auto_check = read_protected_object(&data_dir.join(UPDATE_FILE), UPDATE_FILE)?
             .and_then(|saved| saved.get("autoCheck").and_then(Value::as_bool))
             .unwrap_or(true);
         Ok(Self {
@@ -224,7 +224,7 @@ impl PreferencesStore {
         let next = UpdateSettings { auto_check };
         let mut current = self.updates.lock().unwrap();
         if next != *current {
-            self.persist(UPDATE_FILE, &next)?;
+            self.persist_preferences(UPDATE_FILE, &next, &["autoCheck"])?;
             *current = next;
         }
         Ok(next)
@@ -240,10 +240,38 @@ impl PreferencesStore {
         let mut next = current;
         apply(&mut next)?;
         if next != current {
-            self.persist(UI_FILE, &next)?;
+            self.persist_preferences(
+                UI_FILE,
+                &next,
+                &[
+                    "previewAlwaysOnTop",
+                    "previewShowRegions",
+                    "zoomFactor",
+                    "monitorCollapsed",
+                    "monitorWidth",
+                ],
+            )?;
             *self.preferences.lock().unwrap() = next;
         }
         Ok(next)
+    }
+
+    // CFG.1/4：锁内按原件重读，只继承未知字段，防止清空的 monitorWidth 被旧值填回。
+    fn persist_preferences(
+        &self,
+        file: &str,
+        known: &impl Serialize,
+        keys: &[&str],
+    ) -> Result<(), String> {
+        let Some(dir) = &self.data_dir else {
+            return Ok(());
+        };
+        let extra = read_protected_object(&dir.join(file), file)?
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(key, _)| !keys.contains(&key.as_str()))
+            .collect();
+        self.persist(file, &Persisted { known, extra })
     }
 
     fn persist(&self, file: &str, data: &impl Serialize) -> Result<(), String> {
@@ -256,6 +284,61 @@ impl PreferencesStore {
         }
         Ok(())
     }
+}
+
+// CFG.4：扩展只属于磁盘格式，不能随 IPC 投影传给界面。
+#[derive(Serialize)]
+struct Persisted<T> {
+    #[serde(flatten)]
+    known: T,
+    #[serde(flatten)]
+    extra: BTreeMap<String, Value>,
+}
+
+fn read_protected_object(path: &Path, label: &str) -> Result<Option<Map<String, Value>>, String> {
+    let raw = match fs::read(path) {
+        Ok(raw) => raw,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("读取偏好 {label} 失败：{e}")),
+    };
+    // CFG.1：原字节先查重，再逐字段容错；个别字段错型不代表整个文件损坏。
+    if bdsp_config_store::check_unique_json_keys(&raw).is_ok()
+        && let Ok(Value::Object(fields)) =
+            serde_json::from_slice(raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&raw))
+    {
+        return Ok(Some(fields));
+    }
+    backup_corrupt_file(path, &raw).map_err(|e| format!("备份损坏偏好 {label} 失败：{e}"))?;
+    Ok(None)
+}
+
+fn backup_corrupt_file(path: &Path, raw: &[u8]) -> io::Result<()> {
+    // CFG.1：加载和写前复核可能遇到同一原件，只复用内容一致的普通文件，绝不覆盖旧备份。
+    for index in 1..=10_000 {
+        let candidate = path.with_extension(format!("corrupt-{index}.json"));
+        let mut file = match File::create_new(&candidate) {
+            Ok(file) => file,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                if fs::symlink_metadata(&candidate).is_ok_and(|m| m.file_type().is_file())
+                    && fs::read(&candidate).is_ok_and(|bytes| bytes == raw)
+                {
+                    return Ok(());
+                }
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        let result = file.write_all(raw).and_then(|()| file.sync_all());
+        drop(file);
+        if result.is_err() {
+            let _ = fs::remove_file(&candidate);
+        }
+        return result;
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "偏好备份序号已用尽",
+    ))
 }
 
 fn read_json(path: &Path) -> Result<Option<Value>, String> {
@@ -447,6 +530,124 @@ mod tests {
                 .is_err()
         );
         assert_eq!(store.get(), Preferences::default());
+    }
+
+    #[test]
+    fn corrupt_preferences_keep_original_bytes_before_loading_or_saving() {
+        for raw in [
+            b"\xef\xbb\xbf{".as_slice(),
+            br#"{"x":{"a":1,"a":2}}"#,
+            b"{} tail",
+            b"[]",
+            b"null",
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            let paths = [UI_FILE, UPDATE_FILE].map(|file| root.path().join(file));
+            for path in &paths {
+                replace_file(path, raw).unwrap();
+            }
+            for _ in 0..2 {
+                let loaded = PreferencesStore::load(root.path()).unwrap();
+                assert_eq!(loaded.get(), Preferences::default());
+                assert_eq!(loaded.update_settings(), UpdateSettings::default());
+                for path in &paths {
+                    assert_eq!(fs::read(path).unwrap(), raw);
+                    assert_eq!(
+                        fs::read(path.with_extension("corrupt-1.json")).unwrap(),
+                        raw
+                    );
+                    assert!(!path.with_extension("corrupt-2.json").exists());
+                }
+            }
+            let store = PreferencesStore::load(root.path()).unwrap();
+            store.save(&json!({"monitorCollapsed":true})).unwrap();
+            assert!(!paths[0].with_extension("corrupt-2.json").exists());
+            for path in &paths {
+                fs::write(path, b"new damage").unwrap();
+            }
+            store
+                .save_preview_preferences(&json!({"showOverlay":false}))
+                .unwrap();
+            store
+                .save_update_settings(&json!({"autoCheck":false}))
+                .unwrap();
+            for path in &paths {
+                assert_eq!(
+                    fs::read(path.with_extension("corrupt-1.json")).unwrap(),
+                    raw
+                );
+                assert_eq!(
+                    fs::read(path.with_extension("corrupt-2.json")).unwrap(),
+                    b"new damage"
+                );
+                assert!(
+                    serde_json::from_slice::<Value>(&fs::read(path).unwrap())
+                        .unwrap()
+                        .is_object()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn unknown_preferences_stay_on_disk_only() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = [UI_FILE, UPDATE_FILE].map(|file| root.path().join(file));
+        let future = json!({"a":[1,2]});
+        for path in &paths {
+            replace_file(
+                path,
+                br#"{"zoomFactor":"bad","monitorWidth":300,"autoCheck":2,"future":{"a":[1,2]}}"#,
+            )
+            .unwrap();
+        }
+        let store = PreferencesStore::load(root.path()).unwrap();
+        assert_eq!(store.get().zoom_factor, None);
+        assert!(store.update_settings().auto_check);
+        store.save(&json!({"monitorWidth":null})).unwrap();
+        store
+            .save_preview_preferences(&json!({"alwaysOnTop":false}))
+            .unwrap();
+        store
+            .save_update_settings(&json!({"autoCheck":false}))
+            .unwrap();
+        let reopened = PreferencesStore::load(root.path()).unwrap();
+        assert_eq!(reopened.get(), store.get());
+        assert_eq!(reopened.update_settings(), store.update_settings());
+        for view in [
+            json!(reopened.get()),
+            json!(reopened.preview_preferences()),
+            json!(reopened.update_settings()),
+        ] {
+            assert!(view.get("future").is_none());
+        }
+        for path in &paths {
+            assert!(!path.with_extension("corrupt-1.json").exists());
+            let value: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+            assert_eq!(value["future"], future);
+            if path == &paths[0] {
+                assert!(value.get("monitorWidth").is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn backup_io_failure_is_reported_without_overwriting_the_blocker() {
+        // 用普通文件占住父目录，确保独占创建失败，不依赖当前用户的写权限。
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join(UI_FILE);
+        fs::write(&file, b"broken").unwrap();
+        assert!(backup_corrupt_file(&file.join(UI_FILE), b"broken").is_err());
+        assert_eq!(fs::read(&file).unwrap(), b"broken");
+    }
+
+    #[test]
+    fn replacing_directory_cleans_temporary_file() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join(UI_FILE);
+        fs::create_dir(&path).unwrap();
+        assert!(replace_file(&path, b"{}").is_err());
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
     }
 
     #[test]
