@@ -633,17 +633,14 @@ export function UpdateResult({ result }: { result: UpdateCheck }) {
     <h3>{result.hasUpdate ? <>新版本 <b className="num">{result.latest}</b></> : <>已是最新版本 <b className="num">{result.current}</b></>}</h3>
     {result.hasUpdate && <p className="dim">当前版本 {result.current}。请前往发行页下载，程序不会自动下载或安装。</p>}
     {result.notes && <pre>{result.notes}</pre>}
-    {result.site === 'gitee' && <div className="callout" role="status">暂时查不到 GitHub，以上结果来自 Gitee 镜像。镜像可能更新较晚，完整安装包只在 GitHub 提供。</div>}
   </>;
 }
 
-const SITE_LABEL: Record<ReleaseSite, string> = { github: 'GitHub', gitee: 'Gitee' };
+const SITE_LABEL: Record<ReleaseSite, string> = { github: 'GitHub' };
 
-/** 检查后可以打开的发行页。GitHub 查不到时玩家多半也打不开它，同时给出 Gitee。 */
+/** 检查后可以打开的发行页。查不到时也给出入口，玩家可以自己打开核对。 */
 export function releaseSites(result: UpdateCheck | null): ReleaseSite[] {
-  if (result?.error) return ['github', 'gitee'];
-  if (!result?.hasUpdate) return [];
-  return result.site === 'gitee' ? ['gitee', 'github'] : ['github'];
+  return result?.error || result?.hasUpdate ? ['github'] : [];
 }
 
 export function UpdateModal() {
@@ -676,7 +673,7 @@ export function UpdateModal() {
         <button className="btn" style={{ marginLeft: 'auto' }} data-testid="update-check" disabled={!!pending} onClick={check}>{pending === 'check' && <Spinner />}检查更新</button>
       </>}>
       <div className="col upd" data-tour="update">
-        {pending === 'check' && <p className="dim" role="status">正在检查版本，网络不通时最长需要约 30 秒。</p>}
+        {pending === 'check' && <p className="dim" role="status">正在检查版本，网络不通时最长需要约 15 秒。</p>}
         {result && <UpdateResult result={result} />}
         {error && <div className="callout warn" role="alert">{error}</div>}
         <label className="pop-sw"><span>启动时自动检查更新</span><input type="checkbox" className="switch" checked={autoCheck ?? false} disabled={autoCheck === null || !!pending} onChange={(event) => {

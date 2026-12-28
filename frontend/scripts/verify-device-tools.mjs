@@ -120,26 +120,24 @@ try {
     };
   });
   const dialog = page.getByRole('dialog').filter({ hasText: '程序更新' });
-  const openGitHub = dialog.getByRole('button', { name: 'GitHub 发行页' }), openGitee = dialog.getByRole('button', { name: 'Gitee 发行页' });
+  const openGitHub = dialog.getByRole('button', { name: 'GitHub 发行页' });
   await openGitHub.click();
-  assert.equal(await openGitee.count(), 0);
   assert.equal(await dialog.getByRole('button', { name: /下载|安装/ }).count(), 0);
-  // 其余三种结果：已是最新、GitHub 不通而镜像可用、两边都不通。
+  // 其余两种结果：已是最新、查不到。
   const checkWith = async (reply, text) => {
     await page.evaluate((value) => { window.updateReply = value; }, reply);
     await dialog.getByRole('button', { name: '检查更新', exact: true }).click();
     await dialog.getByText(text).waitFor();
-    return [await openGitHub.count(), await openGitee.count()];
+    return openGitHub.count();
   };
   const current = '4.0.0';
-  assert.deepEqual(await checkWith({ current, latest: current, hasUpdate: false, notes: '', site: 'github' }, '已是最新版本'), [0, 0]);
-  assert.deepEqual(await checkWith({ current, latest: '4.1.0', hasUpdate: true, notes: '', site: 'gitee' }, '以上结果来自 Gitee 镜像'), [1, 1]);
-  await openGitee.click();
-  assert.deepEqual(await checkWith({ current, hasUpdate: false, notes: '', error: '未能检查更新。样例。' }, '未能检查更新。样例。'), [1, 1]);
+  assert.equal(await checkWith({ current, latest: current, hasUpdate: false, notes: '', site: 'github' }, '已是最新版本'), 0);
+  assert.equal(await checkWith({ current, hasUpdate: false, notes: '', error: '未能检查更新。样例。' }, '未能检查更新。样例。'), 1);
+  assert.equal(await dialog.getByText('Gitee').count(), 0);
   assert.equal(await dialog.getByText('已是最新版本').count(), 0);
   const opened = await page.evaluate(() => window.updateRequests.filter(([cmd]) => cmd === 'app.openRelease'));
-  assert.deepEqual(opened, [['app.openRelease', { site: 'github' }], ['app.openRelease', { site: 'gitee' }]]);
-  console.log('PASS 脚本暂停、修改与继续，更新偏好、四种检查结果与打开发行页');
+  assert.deepEqual(opened, [['app.openRelease', { site: 'github' }]]);
+  console.log('PASS 脚本暂停、修改与继续，更新偏好、三种检查结果与打开发行页');
 } finally {
   await browser.close();
 }
