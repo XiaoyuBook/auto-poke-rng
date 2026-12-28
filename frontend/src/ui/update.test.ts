@@ -80,7 +80,9 @@ describe('程序更新弹窗', () => {
     };
     const button = (id: string) => [...surface.nodes].reverse().find((n) => n.getAttribute('data-testid') === id && n.parentNode);
     const click = (id: string) => act(async () => surface.dispatch(button(id)!, 'click'));
-    return { request, button, click };
+    // 弹窗内容区里当前显示的提示，文字由 React 直接写在节点上。
+    const shown = (role: string) => surface.nodes.filter((n) => n.parentNode && n.getAttribute('role') === role).map((n) => n.textContent);
+    return { request, button, click, shown };
   }
 
   it('打开弹窗不联网，点检查才请求；打开发行页只传站点名', async () => {
@@ -95,9 +97,19 @@ describe('程序更新弹窗', () => {
     ]);
   });
 
-  it('重新检查失败时撤下上一次的结果', async () => {
+  it('检查期间说明最长等待时间，结束后撤下', async () => {
+    let finish!: (result: UpdateCheck) => void;
+    const { button, click, shown } = await open(() => new Promise((resolve) => { finish = resolve; }));
+    await click('update-check');
+    expect(shown('status')).toEqual(['正在检查版本，网络不通时最长需要约 30 秒。']);
+    await act(async () => finish(RESULTS.有新版.result));
+    expect(shown('status')).toEqual([]);
+    expect(button('release-github')).toBeDefined();
+  });
+
+  it('重新检查失败时撤下上一次的结果并显示原因', async () => {
     let fail = false;
-    const { button, click } = await open(async () => {
+    const { button, click, shown } = await open(async () => {
       if (fail) throw new Error('程序正在关闭，不再接受新的操作。');
       return RESULTS.有新版.result;
     });
@@ -106,5 +118,6 @@ describe('程序更新弹窗', () => {
     fail = true;
     await click('update-check');
     expect(button('release-github')).toBeUndefined();
+    expect(shown('alert')).toEqual(['程序正在关闭，不再接受新的操作。']);
   });
 });

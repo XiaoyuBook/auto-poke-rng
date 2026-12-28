@@ -18,6 +18,8 @@ use ureq::{Agent, http::header::LOCATION};
 const LAST_PYSIDE6: &str = "3.4.5";
 /// 更新说明最多保留的字符数。
 const NOTES_LIMIT: usize = 4000;
+/// 发行标签的字节数上限。版本号会原样显示在界面上，过长的标签按格式不对处理。
+const TAG_LIMIT: usize = 64;
 
 /// 发行页所在的站点。地址都写死在代码里，界面只能选站点，不能给地址。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -210,10 +212,13 @@ fn stable_release(item: &Value) -> Option<Release> {
     if flagged("draft") || flagged("prerelease") {
         return None;
     }
-    let tag = item.get("tag_name")?.as_str()?;
-    // 发行标签以小写 `v` 开头，其他标签不是程序版本。
+    let tag = item
+        .get("tag_name")?
+        .as_str()
+        .filter(|tag| tag.len() <= TAG_LIMIT)?;
+    // 发行标签以恰好一个小写 `v` 开头，其他标签不是程序版本。
     let name = tag.strip_prefix('v')?;
-    let version = Version::parse(name).filter(|version| version.pre.is_empty())?;
+    let version = Version::parse_bare(name).filter(|version| version.pre.is_empty())?;
     let notes = item
         .get("body")
         .and_then(Value::as_str)
@@ -259,9 +264,13 @@ enum Identifier {
 }
 
 impl Version {
-    /// 格式不对时返回 `None`，包括空段、多余的前导零和超出范围的数字。
+    /// 解析可带一个 `v` 或 `V` 前缀的版本号，格式要求同 [`Self::parse_bare`]。
     fn parse(text: &str) -> Option<Self> {
-        let text = text.strip_prefix(['v', 'V']).unwrap_or(text);
+        Self::parse_bare(text.strip_prefix(['v', 'V']).unwrap_or(text))
+    }
+
+    /// 解析不带前缀的版本号。格式不对时返回 `None`，包括空段、多余的前导零和超出范围的数字。
+    fn parse_bare(text: &str) -> Option<Self> {
         let (text, build) = split_suffix(text, '+');
         let (core, pre) = split_suffix(text, '-');
         if let Some(build) = build

@@ -53,6 +53,8 @@ fn a_newer_release_is_reported_with_its_notes() {
         Ok(json!([
             stable("v4.0.0"),
             {"tag_name": "v4.0.1", "draft": false, "prerelease": false, "body": body, "html_url": "https://evil.example/"},
+            // 最大的版本不在首尾，取列表第一项或最后一项都会选错。
+            stable("v3.9.0"),
             stable("v3.4.5"),
         ])),
         Err(SourceError::Unreachable),
@@ -180,6 +182,10 @@ fn drafts_prereleases_and_bad_tags_are_never_offered() {
             // 忘了勾预发布时，标签后缀仍能认出来。
             stable("v9.0.3-rc.1"),
             stable("9.0.4"),
+            stable("V9.0.4"),
+            stable("vv9.0.0"),
+            stable("vV9.0.0"),
+            stable(&format!("v9.0.0+{}", "a".repeat(TAG_LIMIT))),
             stable("v9"),
             stable("v9.0.0.0.1"),
             stable("v9.0.05"),
@@ -212,6 +218,12 @@ fn pyside6_releases_are_not_offered_to_the_tauri_build() {
             json!({"current": current, "hasUpdate": false, "notes": "", "site": "github"})
         );
     }
+    // 紧接着的下一个版本就会提示。
+    let source = Fake::new(
+        Ok(json!([stable("v3.4.6"), old[0]])),
+        Err(SourceError::Unreachable),
+    );
+    assert_eq!(check("3.4.5", &source).latest.as_deref(), Some("3.4.6"));
     // 出现更高的版本后，从 v3.4.5 和 Tauri 测试版都能看到。
     for current in ["0.1.0", "v3.4.5"] {
         let source = Fake::new(
@@ -377,6 +389,11 @@ const TEST_LIMITS: Limits = Limits {
 
 /// 逐个连接回应 `replies`，返回服务地址和收到的请求头。回应写完即断开。
 fn serve(replies: Vec<String>) -> (String, mpsc::Receiver<String>) {
+    serve_slowly(replies, Duration::ZERO)
+}
+
+/// 与 [`serve`] 相同，每次回应前先等待 `delay`。
+fn serve_slowly(replies: Vec<String>, delay: Duration) -> (String, mpsc::Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/releases", listener.local_addr().unwrap());
     let (sender, requests) = mpsc::channel();
@@ -391,6 +408,7 @@ fn serve(replies: Vec<String>) -> (String, mpsc::Receiver<String>) {
                 head.push(byte[0]);
             }
             let _ = sender.send(String::from_utf8(head).unwrap());
+            thread::sleep(delay);
             let _ = stream.write_all(reply.as_bytes());
         }
     });
@@ -517,6 +535,18 @@ fn silent_and_trickling_servers_hit_the_total_time_limit() {
 }
 
 #[test]
+fn slow_redirects_share_one_time_limit() {
+    // 两次回应各自都在时限内，合计超时。最后一次请求若重新计时，就会成功返回正文。
+    let limits = Limits {
+        total: Duration::from_millis(500),
+        ..TEST_LIMITS
+    };
+    let replies = vec![redirect("/releases"), reply("200 OK", "", "[]")];
+    let (url, _requests) = serve_slowly(replies, Duration::from_millis(350));
+    assert_eq!(fetch(&url, limits), Err(SourceError::Timeout));
+}
+
+#[test]
 fn redirects_stay_on_the_same_https_site() {
     let (url, requests) = serve(vec![
         redirect("/repositories/1/releases"),
@@ -572,6 +602,8 @@ fn production_limits_refuse_plain_http_and_bound_the_wait() {
     assert_eq!((timeouts.resolve, timeouts.connect), (connect, connect));
     assert_eq!(source.limits.total, Duration::from_secs(15));
     assert_eq!(source.limits.body, 8 * 1024 * 1024);
+    assert_eq!(source.limits.redirects, 3);
+    assert!(!source.agent.config().tls_config().disable_verification());
     for site in Site::ORDER {
         assert!(site.api_url().starts_with("https://"));
         assert!(site.page_url().starts_with("https://"));
