@@ -51,8 +51,8 @@ type Listener = (e: BackendEvent) => void;
 export const blinkWait = (done: number, total: number) => (done === 0 ? 1_100 : done >= total ? 700 : total <= 20 ? 900 : done < 5 ? 600 : done < total * 0.3 ? 320 : done < total - 4 ? 9_000 / total : 560);
 export type SceneId = 'setup' | 'capture' | 'waiting' | 'shiny' | 'ocr' | 'guard' | 'starter' | 'starterUnknown' | 'tid' | 'tidDone' | 'fresh';
 
-const PREVIEW_PREFERENCES_KEY = 'auto-bdsp-rng.sample.preview';
-const SAMPLE_WORKSPACE_PREFERENCES_KEY = 'auto-bdsp-rng.sample.workspace';
+const PREVIEW_PREFERENCES_KEY = 'auto-poke-rng.sample.preview';
+const SAMPLE_WORKSPACE_PREFERENCES_KEY = 'auto-poke-rng.sample.workspace';
 
 function sampleWorkspacePreferences(): Commands['prefs.get']['res'] {
   try {

@@ -25,7 +25,7 @@ cargo clippy --manifest-path crates/Cargo.toml -p bdsp_actions --all-features --
 powershell -ExecutionPolicy Bypass -File scripts/check-rust-architecture.ps1
 ```
 
-Windows 上从仓库根目录运行虚拟时钟判眼、真实节拍合成采集和对话框 OCR 基准。`bench_dialog_ocr` 默认在 `%APPDATA%\org.xiaoyubook.auto-bdsp-rng\ocr` 查找 `det.onnx`、`rec.onnx`、`dict.txt`，运行库默认取同目录的 `onnxruntime.dll`。使用 [NSIS 安装包或便携版](../../tauri-shell/README.md#ocr-资源加载)的随包资源时，在 PowerShell 中指定目录和运行库。
+Windows 上从仓库根目录运行虚拟时钟判眼、真实节拍合成采集和对话框 OCR 基准。`bench_dialog_ocr` 默认在 `%APPDATA%\org.xiaoyubook.auto-poke-rng\ocr` 查找 `det.onnx`、`rec.onnx`、`dict.txt`，运行库默认取同目录的 `onnxruntime.dll`。使用 [NSIS 安装包或便携版](../../tauri-shell/README.md#ocr-资源加载)的随包资源时，在 PowerShell 中指定目录和运行库。
 
 ```powershell
 $packageDir = Read-Host '输入包含 tauri-shell.exe 的安装或解压目录'
