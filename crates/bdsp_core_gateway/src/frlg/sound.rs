@@ -5,8 +5,8 @@ use audio_hub::{
 use frlg_automation::{
     flow::Listening,
     sound::{
-        AudioPacket, MAX_EDGE_MISSING_NS, MAX_PACKET_GAP_NS, SoundOutcome, WindowEvaluation,
-        WindowRequest, evaluate_window_builtin,
+        AudioPacket, MAX_EDGE_MISSING_NS, MAX_PACKET_GAP_NS, SoundOutcome, TOO_QUIET,
+        WindowEvaluation, WindowRequest, evaluate_window_builtin, only_silence,
     },
 };
 use std::{
@@ -33,7 +33,7 @@ pub(super) struct Sound {
     capture: Result<AudioCapture, String>,
     task: RefCell<Option<Task>>,
     /// 后台判断用的时钟，单位纳秒，与视频同一原点。
-    clock: fn() -> u64,
+    clock: Arc<dyn Fn() -> u64 + Send + Sync>,
 }
 
 impl Sound {
@@ -51,16 +51,26 @@ impl Sound {
             },
             capture,
             task: RefCell::default(),
-            clock: video_hub::monotonic_ns,
+            clock: Arc::new(video_hub::monotonic_ns),
         }
     }
 
     /// 测试用：录音看上去一直正常，但始终没有结论。
     #[cfg(test)]
     pub(super) fn undecided(backend: Arc<dyn AudioBackend>) -> Self {
+        Self::frozen(backend, Arc::default(), 0)
+    }
+
+    /// 测试用：缓存里已经录到 `buffer` 的内容，时钟停在 `now`（纳秒），因此不会听完。
+    #[cfg(test)]
+    pub(super) fn frozen(
+        backend: Arc<dyn AudioBackend>,
+        buffer: Arc<AudioBuffer>,
+        now: u64,
+    ) -> Self {
         Self {
-            clock: || 0,
-            buffer: Arc::default(),
+            clock: Arc::new(move || now),
+            buffer,
             ..Self::open(Some(backend), "mic")
         }
     }
@@ -78,7 +88,7 @@ impl Sound {
         if let Err(reason) = &self.capture {
             shared.set(Listening::Done(WindowEvaluation::unclear(reason)));
         } else {
-            let (buffer, clock) = (self.buffer.clone(), self.clock);
+            let (buffer, clock) = (self.buffer.clone(), self.clock.clone());
             // 线程异常退出或没能创建时也要给出结论，否则流程会一直等在投球之前。
             let finish = Finish(shared);
             let _ = thread::Builder::new()
@@ -100,6 +110,18 @@ impl Sound {
 
     /// 查看进展，不等待。还没有结论时顺带看一眼录音是否完整，不经过后台线程，打分再慢也不耽误。
     pub(super) fn heard(&self) -> Listening {
+        self.look(broken)
+    }
+
+    /// SPEC-FRLG：到原定的出场时刻问一次，此刻是否已经确定得不出“没听到”。返回 `true` 的一段，
+    /// 出场键会在原时刻按下，之后即使恢复了声音也只记没听清或听到。
+    ///
+    /// 一直静音只在这里算数。途中查看时不算，否则开头安静一会儿的正常录音也会被判坏。
+    pub(super) fn lost(&self) -> bool {
+        self.look(spoiled).lost()
+    }
+
+    fn look(&self, check: fn(&WindowSnapshot, u64, u64) -> Option<String>) -> Listening {
         let task = self.task.borrow();
         let Some(task) = &*task else {
             return Listening::Done(WindowEvaluation::unclear("没有开始监听"));
@@ -109,7 +131,7 @@ impl Sound {
             return progress;
         }
         let window = self.buffer.snapshot_window(task.from, task.until);
-        match spoiled(&window, task.from, (self.clock)().min(task.until)) {
+        match check(&window, task.from, (self.clock)().min(task.until)) {
             Some(reason) => task.shared.spoil(reason),
             None => progress,
         }
@@ -294,15 +316,27 @@ fn failure(window: &WindowSnapshot) -> Option<String> {
     })
 }
 
-// SPEC-FRLG：到 `now` 为止的录音是否已经确定得不出“没听到”，返回原因。只看缓存里已有的记录，
-// 不打分也不等待。以下任一条成立即是，与听完整段时判“没听清”的条件一致（附录 B.5）：
+// SPEC-FRLG：原定的出场时刻 `now` 到了，录音是否已经确定得不出“没听到”，返回原因。只看缓存里已有的记录，
+// 不打分也不等待。`broken` 的各条之外，从 `from` 起一直静音或音量过低也算：录音设备选错或被静音时，
+// 之后几乎不会再有声音，推迟出场键只会白白丢掉时差这道判断。
+// 音量下限和算法与听完整段时相同。已有的录音比参考音效（0.772 秒）还短时不判：这么短的录音听完也得不出
+// “没听到”，同样说明不了一直静音。游走的监听从最近一次没看到战斗文字时开始，到原定时刻至少 1.05 秒，
+// 虚拟设备上约 2 秒以上，够判断。
+// 只看已经送到的录音，最后一小块里才出现的声音看不到。为它等待会推迟按键，所以不等。
+fn spoiled(window: &WindowSnapshot, from: u64, now: u64) -> Option<String> {
+    broken(window, from, now).or_else(|| {
+        only_silence(&packets(window), from as i64, now as i64).then(|| TOO_QUIET.into())
+    })
+}
+
+// SPEC-FRLG：到 `now` 为止的录音是否已经不完整，返回原因，途中随时可以查看。
+// 以下任一条成立即是，与听完整段时判“没听清”的条件一致（附录 B.5）：
 // 1. 这一段里断开、超时或读取失败过，或一块声音也没有而设备还没接通；
 // 2. 采集端报告丢过数据或时间戳不可靠；
 // 3. 开头缺了一截；
 // 4. 两块之间有缺口，或格式变了；
 // 5. 超过期限没有新的声音，例如驱动卡住。
-// 静音不算：之后可能还有声音，要等听完整段才知道。
-fn spoiled(window: &WindowSnapshot, from: u64, now: u64) -> Option<String> {
+fn broken(window: &WindowSnapshot, from: u64, now: u64) -> Option<String> {
     if let Some(reason) = failure(window) {
         return Some(reason);
     }
@@ -330,15 +364,9 @@ fn spoiled(window: &WindowSnapshot, from: u64, now: u64) -> Option<String> {
     (now > end + TAIL_NS).then(|| "录音设备没有给出声音".into())
 }
 
-fn evaluate(
-    window: &WindowSnapshot,
-    from: u64,
-    until: u64,
-    failure: Option<String>,
-) -> WindowEvaluation {
-    let packets: Vec<_> = window
-        .blocks
-        .iter()
+fn packets(window: &WindowSnapshot) -> Vec<AudioPacket<'_>> {
+    let blocks = window.blocks.iter();
+    blocks
         .map(|block| AudioPacket {
             timestamp_ns: block.timestamp_ns as i64,
             sample_rate: block.sample_rate,
@@ -349,14 +377,22 @@ fn evaluate(
             timestamp_error: block.timestamp_error,
             silent: block.silent,
         })
-        .collect();
+        .collect()
+}
+
+fn evaluate(
+    window: &WindowSnapshot,
+    from: u64,
+    until: u64,
+    failure: Option<String>,
+) -> WindowEvaluation {
     let request = WindowRequest {
         start_ns: from as i64,
         end_ns: until as i64,
         planned_duration_ns: None,
         failure: failure.as_deref(),
     };
-    evaluate_window_builtin(&packets, request)
+    evaluate_window_builtin(&packets(window), request)
 }
 
 /// 测试用：总是打不开的录音设备。
