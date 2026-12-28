@@ -20,6 +20,8 @@ mod roaming;
 mod rods;
 #[path = "flow/safari.rs"]
 mod safari;
+#[path = "flow/shiny.rs"]
+mod shiny;
 #[path = "flow/sound.rs"]
 mod sound;
 #[path = "flow/starter.rs"]
@@ -139,7 +141,13 @@ fn stopping_at_any_moment_releases_everything_and_sends_no_more_keys() {
         for (down, key, _) in &rows {
             assert!(*down < stop, "{name} 在 {stop} ms 停止后仍按下 {key}");
         }
-        if stop < natural_end {
+        // SPEC-FRLG：写下闪光结论之后的停止只打断截图键，结果仍是遇闪。
+        let rows = device.world.trace.iter();
+        let shiny = rows.filter(|(_, text)| text.contains("检测到闪光")).count();
+        if shiny > 0 {
+            assert_eq!(result, Ok(()), "{name} 停在 {stop} ms");
+            assert!(device.world.now <= stop + 10 || stop >= natural_end);
+        } else if stop < natural_end {
             let reason = result.unwrap_err();
             assert!(reason.contains(STOPPED), "{name} 停在 {stop} ms：{reason}");
             // 停止后只剩收尾的写出和取帧，不能继续等待原来的步骤。

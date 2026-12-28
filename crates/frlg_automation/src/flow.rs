@@ -184,6 +184,8 @@ pub struct Flow<'a> {
     port: &'a mut dyn Port,
     job: &'a Job,
     round: u64,
+    /// 本次运行已经判出闪光。只由 [`Flow::shiny`] 写入，写入后不再改变。
+    found_shiny: bool,
     buffer_ms: Option<u64>,
     /// 最近连续几轮没有得到唯一个体的原因。
     streak: Vec<Lack>,
@@ -226,6 +228,7 @@ impl<'a> Flow<'a> {
             port,
             job,
             round: 0,
+            found_shiny: false,
             buffer_ms: None,
             streak: Vec::new(),
             shoulder: None,
@@ -248,10 +251,26 @@ impl<'a> Flow<'a> {
 }
 
 impl Flow<'_> {
+    /// 跑完整个任务。正常结束和遇闪停机都返回 `Ok`，其余返回停下的原因。
+    ///
+    /// SPEC-FRLG：判出闪光就是结论。之后的步骤因停止、断开、断流或写盘失败而中断时，
+    /// 原因只作为警告追加，仍返回 `Ok`，否则玩家看到的是停止或异常，不知道画面上有闪光。
+    pub fn run(&mut self) -> Result<(), String> {
+        let result = self.rounds();
+        if !self.found_shiny {
+            return result;
+        }
+        if let Err(reason) = result {
+            self.port.log(Event::Warning(&format!(
+                "已检测到闪光，之后的步骤没有完成，{reason}"
+            )));
+        }
+        Ok(())
+    }
+
     // FRLG-01 / AUT.4：固定测量基准和方案只属于本次任务。用实际执行的行数和帧数
     // 还原每次试捕的落点。遇闪或对齐时保留现场。没有得到唯一个体时按 SPEC-FRLG 处理。
-    /// 跑完整个任务。正常结束和遇闪停机都返回 `Ok`，其余返回停下的原因。
-    pub fn run(&mut self) -> Result<(), String> {
+    fn rounds(&mut self) -> Result<(), String> {
         let job = self.job;
         // 首轮检查可能刚写过“已学到地图参照”，不采用时要说明。
         if matches!(self.loaded, LearnOutcome::Fallback(FallbackReason::Afloat)) {
@@ -587,7 +606,10 @@ impl Flow<'_> {
         } else if !is_verification && estimate.is_ok() {
             self.say("实测偏差无需调整，保留现场");
         }
-        self.port.check()?;
+        // SPEC-FRLG：喂糖后判出闪光的一轮，停止或断流之后也要写下本轮结果。这里只写盘，不按键。
+        if !self.found_shiny {
+            self.port.check()?;
+        }
         let params = |t: Timing| {
             json!({
                 "seedMs": t.seed_ms,
@@ -654,6 +676,10 @@ impl Flow<'_> {
         };
         let file = self.port.store_round(&result)?;
         self.say(format!("{stage}完成，结果已写入 {file}"));
+        // SPEC-FRLG：已判出闪光，画面留在原处，不再复核，也没有下一轮。
+        if self.found_shiny {
+            return Ok(None);
+        }
         estimate?;
         self.port.check()?;
         Ok(next.zip(narrowed.ok()))
