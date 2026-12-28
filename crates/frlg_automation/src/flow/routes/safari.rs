@@ -1,7 +1,6 @@
 //! 狩猎地带（#10 附录 A.6）：入园、走到触发点，再用甜甜香气或三种钓竿遇敌，按顺序投球、丢诱饵和石头。
 //!
-//! 按键与等待取自 0.0.3 对照数据 `safari_*`，由 `tests/flow/safari.rs` 逐键逐毫秒核对。只有上水前确认仍在地图上的
-//! 三个键是自定的。
+//! 按键与等待取自 0.0.3 对照数据 `safari_*`，由 `tests/flow/safari.rs` 逐键逐毫秒核对。
 //! 四个区的钓鱼遭遇表相同，对照脚本统一在中央区的水边钓，这里照做。冲浪不做。
 //!
 //! 现在都不能运行：园内主菜单的识图样本、存档站位和走路路线都没有实机记录。补齐后把 `blocked` 改为 `None`。
@@ -21,8 +20,6 @@ const LEG_MS: u64 = 350;
 /// 按下 B 之后、松开 B 之后和上岸之后的等待。
 const PACE_MS: u64 = 500;
 
-/// 上水前开关一次主菜单的用时：按 B、X、B 三下，每下按住 50 ms，再等 [`PACE_MS`]。
-const SHORE_MS: u64 = 3 * (50 + PACE_MS);
 /// 按 A 之前，确认没有战斗的那一帧最多早于此刻多少毫秒。
 const FRESH_MS: u64 = 60;
 
@@ -243,7 +240,7 @@ impl Route {
         };
         let steps = self.walk().iter().map(|step| match step {
             Run(legs) => PACE_MS + walked(legs) + PACE_MS,
-            Surf => SHORE_MS + 5 * (50 + 500) + 2000,
+            Surf => 5 * (50 + 500) + 2000,
             Swim(legs) => walked(legs) + PACE_MS,
             Pause(wait) => *wait,
         });
@@ -335,21 +332,12 @@ impl Flow<'_> {
         Ok(())
     }
 
-    // SPEC-FRLG：上水要连按 A，遇敌时第一下关掉文字，之后的会投出球。文字关掉到菜单出现之间什么标志都没有，
-    // 时长也没有实测过，所以“没看到战斗”不够，第一次按 A 之前要正面确认还在地图上：按 B、按 X 能打开主菜单，
-    // 再按 B 关掉。打不开就停机保留现场。站着不动不会遇敌，走路时的遇敌到这里都已挡住。
+    // SPEC-FRLG：上水时连按的 A 先关掉遇敌的文字，再按就会投出球，所以每次按 A 之前都要有一张新画面，
+    // 看到战斗的文字或菜单就不再按。
     //
-    // 附录 A.6 的脚本没有这三个键。测量轮和正式轮都按，用时固定，算进本轮耗时；认菜单多花的时间之后扣回。
-    fn confirm_shore(&mut self) -> Result<(), String> {
-        let due = self.port.now() + ms(SHORE_MS - 50 - PACE_MS);
-        self.menu_opens()?
-            .ok_or("上水前没有确认仍在地图上，已保留当前画面")?;
-        self.port.wait_until(due)?;
-        self.owed += self.port.now().saturating_sub(due);
-        self.tap(Key::B, PACE_MS)
-    }
-
-    // 每次按 A 之前再看一张新画面，是上水前确认之外的第二道。
+    // 已知限制：两次 A 相隔 500 ms，只有菜单在文字关掉后 500 ms 以内出现，才保证拦得住。这个间隔没有实测过。
+    // 菜单来得更晚时，黑屏里什么标志都没有，下一个 A 仍可能投出球。按键与对照脚本一致，不另加确认，
+    // 放行北区和西区之前要先实机量出这个间隔（HARDWARE_VALIDATION 必测第 19 项）。
     // `looked` 是固定等待里最后看过的时刻，识图快时已经够新，不多花时间；不够新就再取一帧，耗时留到后面扣回。
     fn surf_key(&mut self, looked: Duration) -> Result<(), String> {
         let began = self.port.now();
@@ -395,6 +383,7 @@ impl Flow<'_> {
         let began = self.port.now();
         let owed = self.owed;
         let mut walked = ms(0);
+        let mut looked = ms(0);
         for step in self.job.plan.route().walk() {
             match step {
                 Run(legs) => {
@@ -405,25 +394,20 @@ impl Flow<'_> {
                     })?;
                     // 识图多花的时间之后会扣回，不算在走路用时里。
                     walked = self.port.now().saturating_sub(began + self.owed - owed);
-                    self.wait_on_map(PACE_MS)?;
+                    looked = self.wait_on_map(PACE_MS)?;
                 }
                 Surf => {
-                    self.confirm_shore()?;
-                    // 刚正面确认过，第一下 A 之前不用再看。
-                    let mut looked = self.port.now();
                     for _ in 0..5 {
                         self.surf_key(looked)?;
                         looked = self.wait_on_map(500)?;
                     }
-                    self.wait_on_map(2000)?;
+                    looked = self.wait_on_map(2000)?;
                 }
                 Swim(legs) => {
                     self.released(|flow| flow.walk_legs(&mut facing, legs))?;
-                    self.wait_on_map(PACE_MS)?;
+                    looked = self.wait_on_map(PACE_MS)?;
                 }
-                Pause(wait) => {
-                    self.wait_on_map(*wait)?;
-                }
+                Pause(wait) => looked = self.wait_on_map(*wait)?,
             }
         }
         self.walk_ms = walked.as_millis() as i32;

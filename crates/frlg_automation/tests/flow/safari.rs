@@ -326,19 +326,6 @@ fn every_safari_species_can_be_recognized() {
     }
 }
 
-/// 走到触发点要上水的目标。
-fn surfs(route: &Route) -> bool {
-    ["safari_north_grass", "safari_west_grass"].contains(&&*script(route))
-}
-
-/// 上水前开关主菜单的 B、X、B 从哪里开始，紧接着要按 A 上水。
-fn shore_menus(rows: &[Edge]) -> Vec<usize> {
-    let keys = ["B", "B", "X", "X", "B", "B", "A"];
-    let found = |at: &usize| rows[*at..].iter().zip(keys).all(|(row, key)| row.1 == key);
-    let all = 0..rows.len().saturating_sub(keys.len());
-    all.filter(|at| rows[*at].2 && found(at)).collect()
-}
-
 /// 设备不耗时，跑完一轮并与对照数据逐个边沿比较，返回全部记录。
 ///
 /// 触发点学不到参照，抓完后与脚本一样固定连按 22 次 B，所以从入园一直比到打开概览页。
@@ -357,20 +344,10 @@ fn matches_the_script(mut case: Case, job: &Job, tv: &str) -> World {
         device.map = unstable();
     });
     assert_eq!(result, Ok(()), "{name}");
-    let mut rows = edges(&device.world);
-    let round0 = reference(&script(route), "round0", tv);
-    // SPEC-FRLG：上水前自定的 B、X、B 是与对照数据仅有的差别，各轮一次。去掉它们和占用的 1650 ms，
-    // 其余仍要逐个边沿相同。从后往前去掉，前面的位置才不变。
-    for entry in entries(&rows).into_iter().rev() {
-        let found = shore_menus(&rows[entry..]);
-        assert_eq!(found.len(), usize::from(surfs(route)), "{name}");
-        for at in found {
-            rows.drain(entry + at..entry + at + 6);
-            rows[entry + at..].iter_mut().for_each(|row| row.0 -= 1650);
-        }
-    }
+    let rows = edges(&device.world);
     let entries = entries(&rows);
     assert_eq!(entries.len(), 2, "{name}");
+    let round0 = reference(&script(route), "round0", tv);
     let formal = reference(&script(route), "formal", tv);
     // 推摇杆之前是一次 B。站定后先等着学参照，这段用时不计入固定耗时，所以走路和触发前各比一段。
     let begin = entries[0] - 2;
@@ -913,13 +890,14 @@ fn surfing_never_throws_at_an_ambush_however_slow_the_recognition_is() {
     }
 }
 
-// SPEC-FRLG：遇敌文字关掉后菜单多久出现没有实测过，不能假设它来得快。没看到战斗不等于还在地图上，
-// 所以每轮第一次按 A 之前都要打开主菜单，正面确认还在地图上。测量轮和正式轮遇敌都试。
+// SPEC-FRLG：已知限制。上水的按键与对照脚本一致，不另外确认还在地图上。两次 A 相隔 500 ms，遇敌文字关掉后
+// 菜单在这之内出现时一定不投球；来得更晚时仍可能投出球，只保证之后停机保留现场，不按 HOME、不重开。
+// 真机上的间隔没有实测过，放行北区和西区之前要先量。
 #[test]
-fn surfing_is_confirmed_whenever_the_battle_menu_appears() {
+fn known_limit_surfing_is_only_safe_when_the_battle_menu_appears_within_500_ms() {
     let words: &[&str] = &["野生出现", "时差检测"];
     let menus = [
-        300, 500, 550, 600, 700, 800, 1000, 1250, 1400, 1500, 1800, 2200, 3000,
+        300, 400, 500, 550, 600, 700, 800, 1000, 1250, 1400, 1500, 1800, 2200, 3000,
     ];
     for area in [AREAS[2], AREAS[3]] {
         let route = find("fr_nx2", "Grass", area);
@@ -946,33 +924,15 @@ fn surfing_is_confirmed_whenever_the_battle_menu_appears() {
                             assert!(result.is_err(), "{context}");
                             assert_ne!(result, Err(STOPPED.into()), "{context}");
                             let acts = device.world.game.safari_acts();
-                            assert!(!acts.contains(['L', 'T', 'R', 'X']), "{context} {acts}");
+                            if menu_ms <= 500 {
+                                let threw = acts.contains(['L', 'T', 'R', 'X']);
+                                assert!(!threw, "{context} {acts}");
+                            }
                             assert_eq!(homes(&device.world), 0, "{context}");
+                            assert_eq!(entries(&edges(&device.world)).len(), trip + 1);
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-// SPEC-FRLG：上水前的确认在测量轮和正式轮各按一次 B、X、B，识图多慢都不能少。
-// 不上水的目标没有这三个键。
-#[test]
-fn every_trip_across_water_opens_the_menu_once() {
-    for route in samples() {
-        for read in [3, 60, 300] {
-            let mut case = outing("single", route);
-            case.setup.buffer_ms = 5000;
-            let job = with_wilds(&mut case, route, &[60]);
-            let (result, device) = play(case, &job, |device| device.world.read_ms = read);
-            assert_eq!(result, Ok(()), "{} {read}", script(route));
-            let rows = edges(&device.world);
-            let entries = entries(&rows);
-            assert_eq!(entries.len(), 2);
-            for trip in [&rows[entries[0]..entries[1]], &rows[entries[1]..]] {
-                let menus = shore_menus(trip);
-                assert_eq!(menus.len(), usize::from(surfs(route)), "{}", script(route));
             }
         }
     }
@@ -1383,9 +1343,7 @@ fn grass_television_follows_the_baseline() {
             let begin = holds[0];
             let x = rows[entry..]
                 .iter()
-                .filter(|(_, key, down)| key == "X" && *down)
-                // 上水前已经按过一次 X。
-                .nth(usize::from(surfs(route)))
+                .find(|(_, key, _)| key == "X")
                 .unwrap()
                 .0;
             let end = rows
@@ -1432,7 +1390,7 @@ fn a_television_target_too_close_is_refused_before_the_first_key() {
         nearest.push(first);
     }
     // 走得越远，最近能用电视的目标越远。
-    assert_eq!(nearest, [14_401, 15_486, 16_213, 16_992]);
+    assert_eq!(nearest, [14_401, 15_486, 16_015, 16_794]);
 }
 
 // SPEC-FRLG：抓到后分不清是哪一只、能力没读出来，与其他在战斗里判过闪的目标一样重开，连续三轮停机。
