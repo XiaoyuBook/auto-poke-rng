@@ -20,10 +20,14 @@ pub fn run(context: tauri::Context<Wry>) -> tauri::Result<()> {
         let data_root = startup.data_root(&app.path().app_data_dir()?);
         let resources = app.path().resource_dir().ok();
         // SPEC-09/9C：网关读取首份配置前取得目录独占权，关窗排空失败时也必须继续持有。
-        let (mut options, data_lock) =
+        let (mut options, data_lock, previous_data) =
             startup.gateway_options(data_root.clone(), resources.as_deref())?;
         options.host = Arc::new(WindowsGatewayPorts::new(app.handle().clone()));
         let gateway = Arc::new(bdsp_core_gateway::CoreGateway::new(options)?);
+        if let Some(dirs) = previous_data {
+            // 只在后台查询并写日志，主窗口不等它。
+            gateway.log_previous_data_dir(dirs);
+        }
         let host = app.state::<HostState>();
         host.configure(app.handle(), data_root)?;
         host.attach_gateway(gateway.clone());
@@ -67,7 +71,7 @@ pub fn run_with_setup(
                     |text, closed| {
                         app.dialog()
                             .message(text)
-                            .title("Auto BDSP RNG 无法启动")
+                            .title("Auto Poke RNG 无法启动")
                             .kind(MessageDialogKind::Error)
                             .show(closed);
                     },

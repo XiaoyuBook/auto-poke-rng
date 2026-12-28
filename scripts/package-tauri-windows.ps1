@@ -141,7 +141,7 @@ try {
     $installer = Join-Path $releaseDir "bundle/nsis/$($base.productName)_$($base.version)_x64-setup.exe"
     $output = Join-Path $packageRoot "artifacts/$id"
     [void][IO.Directory]::CreateDirectory($output)
-    $name = "Auto-BDSP-RNG-$($base.version)-windows-x64"
+    $name = "Auto-Poke-RNG-$($base.version)-windows-x64"
     Copy-Item -LiteralPath $installer -Destination (Join-Path $output "$name-setup.exe")
     Move-Item -LiteralPath $pendingZip -Destination (Join-Path $output "$name.zip")
     Get-ChildItem -LiteralPath $output -File | Select-Object FullName, Length

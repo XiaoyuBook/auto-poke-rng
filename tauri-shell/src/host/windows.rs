@@ -407,7 +407,7 @@ impl Windows {
                     PREVIEW,
                     WebviewUrl::App("index.html#/preview".into()),
                 )
-                .title("Auto BDSP RNG · 预览")
+                .title("Auto Poke RNG · 预览")
                 // 独立预览保留原生标题栏，深色主题与暗色背景避免亮色标题栏或缩放白边压在画面上方。
                 .theme(Some(tauri::Theme::Dark))
                 .background_color(tauri::window::Color(12, 15, 20, 255))
@@ -480,7 +480,7 @@ impl Windows {
                 let spec = pad_window_spec();
                 let window =
                     WebviewWindowBuilder::new(app, PAD, WebviewUrl::App("index.html#/pad".into()))
-                        .title("Auto BDSP RNG · 手柄")
+                        .title("Auto Poke RNG · 手柄")
                         .inner_size(spec.width, spec.height)
                         .decorations(spec.decorations)
                         .shadow(spec.shadow)

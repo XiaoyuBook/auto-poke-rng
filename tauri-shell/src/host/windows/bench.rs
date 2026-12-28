@@ -50,7 +50,7 @@ fn open(app: &AppHandle, label: &'static str) -> WebviewWindow {
                     _ => unreachable!(),
                 };
                 WebviewWindowBuilder::new(app, label, WebviewUrl::App(path.into()))
-                    .title("Auto BDSP RNG · WebView2 基准")
+                    .title("Auto Poke RNG · WebView2 基准")
                     .inner_size(w, h)
                     .decorations(label == PREVIEW)
                     .transparent(label == PAD)
@@ -273,7 +273,7 @@ fn run(dir: PathBuf) {
         env::var_os("BDSP_BENCH_RESOURCE_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| {
-                PathBuf::from(env::var_os("APPDATA").unwrap()).join("org.xiaoyubook.auto-bdsp-rng")
+                PathBuf::from(env::var_os("APPDATA").unwrap()).join("org.xiaoyubook.auto-poke-rng")
             }),
     );
     let start = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
