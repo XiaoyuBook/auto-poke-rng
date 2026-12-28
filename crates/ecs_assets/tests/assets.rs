@@ -234,9 +234,35 @@ fn strip_comment_treats_unpaired_quotes_as_text() {
         ("PRINT \"a\\\"#b\" # 说明", "PRINT \"a\\\"#b\" "),
         ("PRINT 还差 & 3 & \" 帧 # 注释", "PRINT 还差 & 3 & \" 帧 "),
         ("PRINT it's # 注释", "PRINT it's "),
+        ("PRINT it's & $n # don't", "PRINT it's & $n "),
+        ("PRINT it's & \"a' # b\"", "PRINT it's & \"a' # b\""),
+        ("PRINT dogs' & $n # don't", "PRINT dogs' & $n "),
+        ("PRINT it''s & $n # don't", "PRINT it''s & $n "),
+        ("PRINT 'a#b & c' & $n # \"尾注", "PRINT 'a#b & c' & $n "),
+        ("PRINT it's & 'hi' # don't", "PRINT it's & 'hi' "),
         ("PRINT \"abc\\\" # 注释", "PRINT \"abc\\\" "),
         ("PRINT '它\"' # 注释 \"", "PRINT '它\"' "),
     ] {
         assert_eq!(strip_comment(line), code, "{line}");
+    }
+}
+
+// FR-31：反斜杠奇偶影响闭合位置；串内逗号、括号和注释不属于外层调用。
+#[test]
+fn fr31_escaped_quotes_in_nested_arguments() {
+    for quote in ['\'', '"'] {
+        for count in 0..=8 {
+            let slashes = "\\".repeat(count);
+            let tail = if count % 2 == 0 {
+                "".to_owned()
+            } else {
+                format!(",#){quote}")
+            };
+            let code = format!("f(it's, g({quote}字{slashes}{quote}{tail}, 2)) ");
+            let line = format!("{code}# don't");
+            assert_eq!(ecs_assets::strip_comment(&line), code);
+            let outer: String = ecs_assets::scan_unquoted(&code).map(|(_, ch)| ch).collect();
+            assert_eq!(outer, "f(it's, g(, 2)) ");
+        }
     }
 }

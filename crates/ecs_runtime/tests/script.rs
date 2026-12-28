@@ -3642,6 +3642,28 @@ fn fr31_print_evaluates_quoted_expressions_and_keeps_comments_and_joins() {
     ] {
         assert_eq!(print_output(code).unwrap(), [expected], "{code}");
     }
+    // FR-31：英文撇号不能与注释或下一段字面量里的引号配对。
+    for word in ["it's", "dogs'", "it''s", "rock'n'roll"] {
+        for (expr, value) in [
+            ("$n", "5"),
+            ("\"a' # b\"", "a' # b"),
+            ("'hi'", "hi"),
+            ("((2 + 3))", "5"),
+        ] {
+            for comment in ["", " # don't", " # '尾注\" & $n"] {
+                let code = format!("$n = 5\nPRINT {word} & {expr}{comment}");
+                assert_eq!(
+                    print_output(&code).unwrap(),
+                    [format!("{word}{value}")],
+                    "{code}"
+                );
+            }
+        }
+    }
+    assert_eq!(
+        print_output("$n = 5\nPRINT 'a#b & c' & $n # \"尾注").unwrap(),
+        ["a#b & c5"]
+    );
     // 引号开头但并非未闭合的错误仍在编译期报告，不能悄悄打印原文。
     assert!(print_output("PRINT \"a\" +").is_err());
 }
@@ -3650,7 +3672,10 @@ fn fr31_print_evaluates_quoted_expressions_and_keeps_comments_and_joins() {
 /// 输出等于逐段求值后的拼接。
 #[test]
 fn fr31_property_print_fragments_follow_the_reference_model() {
-    let fragments: [(&str, &str); 7] = [
+    let fragments = [
+        ("dogs'", "dogs'"),
+        ("it''s", "it''s"),
+        ("\"a' # b\"", "a' # b"),
         ("$n", "5"),
         ("\"闭合\"", "闭合"),
         ("'单引'", "单引"),
@@ -3674,7 +3699,7 @@ fn fr31_property_print_fragments_follow_the_reference_model() {
                                 && picked[i + 1..].iter().any(|g| g.0.contains(q))
                         })
                     };
-                    if crosses('"') || crosses('\'') {
+                    if crosses('"') {
                         continue;
                     }
                     let expected: String = picked.iter().map(|f| f.1).collect();
@@ -4107,5 +4132,21 @@ fn fr65_loop_many_distinct_writes_fit_on_small_stack() {
                 .validate_automation_types_with_replacements(&["_目标帧数"], &["_目标帧数"])
                 .unwrap();
         }
+    });
+}
+
+// FR-31：长行不递归，转义的引号不能闭合未配对的首引号。
+#[test]
+fn fr31_long_apostrophe_lines_use_constant_stack() {
+    on_small_stack(|| {
+        let line = format!(
+            "PRINT it{}s & \"{} # tail",
+            "'".repeat(100_000),
+            "\\\"".repeat(100_000)
+        );
+        assert_eq!(
+            ecs_assets::strip_comment(&line),
+            line.strip_suffix("# tail").unwrap()
+        );
     });
 }

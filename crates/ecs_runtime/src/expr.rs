@@ -363,35 +363,18 @@ pub(crate) fn parse(text: &str) -> Result<Expr, String> {
 /// 其后的分隔符仍然生效（如 `PRINT it's & $n`）。
 pub(crate) fn split(text: &str, separator: char) -> Vec<&str> {
     let mut depth = 0i32;
-    let mut quote = None;
-    let mut escape = false;
-    let mut unclosed = [false; 2];
     let mut start = 0;
     let mut fields = Vec::new();
-    for (i, ch) in text.char_indices() {
-        if escape {
-            escape = false;
-            continue;
-        }
-        match quote {
-            Some(q) if q == ch => quote = None,
-            Some(_) if ch == '\\' => escape = true,
-            Some(_) => {}
-            None if ch == separator && depth == 0 => {
+    // FR-31：字段与注释共用串外边界，只在串外统计嵌套深度。
+    for (i, ch) in ecs_assets::scan_unquoted(text) {
+        match ch {
+            _ if ch == separator && depth == 0 => {
                 fields.push(text[start..i].trim());
                 start = i + ch.len_utf8();
             }
-            None if matches!(ch, '\'' | '"') => {
-                let slot = usize::from(ch == '"');
-                if !unclosed[slot] && ecs_assets::closes(&text[i + 1..], ch) {
-                    quote = Some(ch);
-                } else {
-                    unclosed[slot] = true;
-                }
-            }
-            None if matches!(ch, '(' | '[') => depth += 1,
-            None if matches!(ch, ')' | ']') => depth -= 1,
-            None => {}
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            _ => {}
         }
     }
     fields.push(text[start..].trim());
