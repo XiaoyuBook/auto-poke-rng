@@ -5,10 +5,10 @@ use super::super::{
 };
 use frlg_automation::{
     console::Console,
-    flow::{Battle, Header, Route, labels},
+    flow::{Battle, Flaw, Header, Place, Route, StatItems, Unread, labels, outside},
     initialization::vision,
 };
-use frlg_rng::{data, stats::stat_value};
+use frlg_rng::data;
 use std::collections::{BTreeMap, BTreeSet};
 use vision_ops::pixel::ImageView;
 
@@ -203,7 +203,7 @@ impl Reader {
                 None => return Ok(None),
             },
         };
-        let Some(level) = number("LV", score)? else {
+        let Ok(level) = number("LV", score)? else {
             return Ok(None);
         };
         // 等级是否属于刚得到的个体由流程核对，见 `Flow::read_page`。
@@ -214,44 +214,59 @@ impl Reader {
         }))
     }
 
+    // 遇到第一项没读出来就停，见 `Port::stats`。
     pub(super) fn stats(
         &self,
         frame: ImageView<'_>,
         id: u16,
         read: Header,
         check: impl Fn() -> Result<(), String>,
-    ) -> Result<Option<[u16; 6]>, String> {
+    ) -> Result<Result<[u16; 6], Unread>, String> {
         #[cfg(test)]
         if let Some(stats) = crate::frlg::sim::stats() {
             return Ok(stats);
         }
-        if vision::summary_page(init::thumbnail(frame)?.bytes()) != Some(vision::SummaryPage::Stats)
-        {
-            return Ok(None);
+        if !stats_page(frame)? {
+            return Ok(Err(Unread::OtherPage));
         }
         let mut result = [0; 6];
-        let personal = data::personal(id, Some(self.route.game));
         for (i, stat) in STATS.iter().enumerate() {
-            let Some(value) = number(stat, |k| self.score(frame, k, &check))? else {
-                return Ok(None);
+            let value = match number(stat, |k| self.score(frame, k, &check))? {
+                Ok(value) => value,
+                Err(flaw) => return Ok(Err(Unread::Item(i, flaw))),
             };
-            let valid = (0..=31).any(|iv| {
-                stat_value(
-                    i,
-                    personal.stats[i],
-                    iv,
-                    0,
-                    read.level,
-                    Some(read.nature as usize),
-                ) == value
-            });
-            if !valid {
-                return Ok(None);
+            if let Some(flaw) = outside(self.route.game, id, read, i, value) {
+                return Ok(Err(Unread::Item(i, flaw)));
             }
             result[i] = value;
         }
-        Ok(Some(result))
+        Ok(Ok(result))
     }
+
+    // 读完六项，不核对取值范围，见 `Port::stat_items`。
+    pub(super) fn items(
+        &self,
+        frame: ImageView<'_>,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<Option<StatItems>, String> {
+        #[cfg(test)]
+        if let Some(items) = crate::frlg::sim::stat_items() {
+            return Ok(items);
+        }
+        if !stats_page(frame)? {
+            return Ok(None);
+        }
+        let mut items = [Ok(0); 6];
+        for (item, stat) in items.iter_mut().zip(STATS) {
+            *item = number(stat, |k| self.score(frame, k, &check))?;
+        }
+        Ok(Some(items))
+    }
+}
+
+fn stats_page(frame: ImageView<'_>) -> Result<bool, String> {
+    let page = vision::summary_page(init::thumbnail(frame)?.bytes());
+    Ok(page == Some(vision::SummaryPage::Stats))
 }
 
 fn recognize_battle(
@@ -302,10 +317,23 @@ fn winner<T>(items: impl IntoIterator<Item = (i32, T)>) -> Option<T> {
     selected
 }
 
+// 一位数字，读不出来时写明最高分。
+fn digit(place: Place, group: &[(i32, u16)]) -> Result<u16, Flaw> {
+    let best = group.iter().map(|&(score, _)| score).max().unwrap_or(0);
+    winner(group.iter().copied()).ok_or(if best < THRESHOLD {
+        Flaw::Low { place, best }
+    } else {
+        Flaw::Tie { place, score: best }
+    })
+}
+
 // 等级从左排，最左一格是首位：个位数等级只占这一格，右边一格空白。
 // 能力值从右排，不足三位时左边的格子空白。空白只在整组数字都不达标时成立，
 // 读错一位得到的数值由等级范围和种族值范围另行排除。
-fn number(stat: &str, score: impl Fn(&str) -> Result<i32, String>) -> Result<Option<u16>, String> {
+fn number(
+    stat: &str,
+    score: impl Fn(&str) -> Result<i32, String>,
+) -> Result<Result<u16, Flaw>, String> {
     let digits = |place: &str, from: u16, to: u16| -> Result<Vec<_>, String> {
         (from..=to)
             .map(|digit| Ok((score(&format!("{stat}_{place}位_{digit}"))?, digit)))
@@ -313,33 +341,39 @@ fn number(stat: &str, score: impl Fn(&str) -> Result<i32, String>) -> Result<Opt
     };
     let blank = |group: &[(i32, u16)]| group.iter().all(|&(v, _)| v < THRESHOLD);
     if stat == "LV" {
-        let Some(first) = winner(digits("十", 1, 9)?) else {
-            return Ok(None);
+        let first = match digit(Place::Tens, &digits("十", 1, 9)?) {
+            Ok(first) => first,
+            Err(flaw) => return Ok(Err(flaw)),
         };
         let ones = digits("个", 0, 9)?;
         if blank(&ones) {
-            return Ok((score("LV_个位_空")? >= THRESHOLD).then_some(first));
+            let best = score("LV_个位_空")?;
+            let place = Place::Ones;
+            return Ok((best >= THRESHOLD)
+                .then_some(first)
+                .ok_or(Flaw::Low { place, best }));
         }
-        return Ok(winner(ones).map(|digit| first * 10 + digit));
+        return Ok(digit(Place::Ones, &ones).map(|digit| first * 10 + digit));
     }
     let hundreds = digits("百", 1, if stat == "HP" { 4 } else { 3 })?;
     let tens = digits("十", 0, 9)?;
     let mut value = 0;
-    for group in [hundreds, tens] {
+    for (place, group) in [(Place::Hundreds, hundreds), (Place::Tens, tens)] {
         // 百位有数字时十位不会空白，读不出就等下一帧。
         if value == 0 && blank(&group) {
             continue;
         }
-        let Some(digit) = winner(group) else {
-            return Ok(None);
+        let digit = match digit(place, &group) {
+            Ok(digit) => digit,
+            Err(flaw) => return Ok(Err(flaw)),
         };
         // 首位不显示 0。
         if value == 0 && digit == 0 {
-            return Ok(None);
+            return Ok(Err(Flaw::Zero { place }));
         }
         value = value * 10 + digit;
     }
-    Ok(winner(digits("个", 0, 9)?).map(|digit| value * 10 + digit))
+    Ok(digit(Place::Ones, &digits("个", 0, 9)?).map(|digit| value * 10 + digit))
 }
 
 #[cfg(test)]
@@ -706,7 +740,7 @@ mod tests {
                 "{file}"
             );
             assert_eq!(
-                reader.stats(view, 47, expected, || Ok(())).unwrap(),
+                reader.stats(view, 47, expected, || Ok(())).unwrap().ok(),
                 stats,
                 "{file}"
             );
@@ -848,7 +882,7 @@ mod tests {
                 reader
                     .stats(frame_view(&page), 82, header, || Ok(()))
                     .unwrap(),
-                Some(stats)
+                Ok(stats)
             );
         }
     }
@@ -884,7 +918,9 @@ mod tests {
                 }
             }
             let image = vision_ops::pixel::RgbaImage::new(1920, 1080, frame).unwrap();
-            number(stat, |key| reader.score(frame_view(&image), key, || Ok(()))).unwrap()
+            number(stat, |key| reader.score(frame_view(&image), key, || Ok(())))
+                .unwrap()
+                .ok()
         };
         let base = blank("LV");
         let read = |stat: &str, digits: &[(&str, u16)]| read_on(&base, stat, digits);
@@ -913,5 +949,138 @@ mod tests {
             assert_eq!(read(stat, &[]), None);
             assert_eq!(read(stat, &[("百", 1), ("个", 5)]), None);
         }
+    }
+
+    // Issue #96：没过门槛、并列和首位为 0 都要说出是哪一位和多少分，85 分的门槛差 1 分都不算。
+    #[test]
+    fn an_unread_number_names_its_digit_and_best_score() {
+        use Place::{Hundreds, Ones, Tens};
+        let read = |marks: &[(&str, i32)]| {
+            let score = |key: &str| {
+                let found = marks.iter().find(|(name, _)| key == format!("ATK_{name}"));
+                Ok(found.map_or(30, |mark| mark.1))
+            };
+            number("ATK", score).unwrap()
+        };
+        for best in 0..=100 {
+            let passed = best >= 85;
+            let low = |place| {
+                Err(Flaw::Low {
+                    place,
+                    best: best.max(30),
+                })
+            };
+            let whole = [("百位_1", 90), ("十位_1", 90), ("个位_8", 90)];
+            // 只有这一位的分数在变，其余两位都清楚。
+            for (index, place) in [Hundreds, Tens, Ones].into_iter().enumerate() {
+                let mut marks = whole;
+                marks[index].1 = best;
+                let expected = match place {
+                    _ if passed => Ok(118),
+                    // 百位没过门槛与空白分不开，读成两位数，由取值范围排除。
+                    Hundreds => Ok(18),
+                    _ => low(place),
+                };
+                assert_eq!(read(&marks), expected, "{place:?} {best}");
+            }
+            // 同一位另有一个数字并列。
+            let tie = [
+                ("十位_1", best),
+                ("十位_7", best),
+                ("百位_1", 90),
+                ("个位_8", 90),
+            ];
+            let expected = if passed {
+                Err(Flaw::Tie {
+                    place: Tens,
+                    score: best,
+                })
+            } else {
+                low(Tens)
+            };
+            assert_eq!(read(&tie), expected, "{best}");
+        }
+        let zero = Err(Flaw::Zero { place: Tens });
+        assert_eq!(read(&[("十位_0", 90), ("个位_8", 90)]), zero);
+        assert_eq!(
+            read(&[]),
+            Err(Flaw::Low {
+                place: Ones,
+                best: 30
+            })
+        );
+    }
+
+    // Issue #96：前面的项读不出来时，后面的项照样给出读数。画面取自内置数字，经真实页面标志和模板匹配。
+    #[test]
+    fn one_bad_digit_leaves_the_other_items_readable() {
+        use frlg_automation::builtin_images::find_label;
+        use vision_ops::pixel::decode_image;
+        let reader = imported_reader();
+        let mut pixels = vec![40; 1920 * 1080 * 4];
+        let mut paint = |[x, y, w, h]: [usize; 4], color: &dyn Fn(usize, usize) -> [u8; 4]| {
+            for row in 0..h {
+                for column in 0..w {
+                    let at = ((y + row) * 1920 + x + column) * 4;
+                    pixels[at..at + 4].copy_from_slice(&color(column, row));
+                }
+            }
+        };
+        // 页签的三个圆点，第二个亮起才是能力页。
+        for (x, light) in [(145, 160), (162, 250), (180, 60)] {
+            paint([x * 6, 36, 24, 30], &|_, _| [light, light, light, 255]);
+        }
+        paint([18, 24, 84, 72], &|_, _| [0, 0, 0, 255]);
+        // 攻击的十位什么都不画。
+        for stat in STATS {
+            for (place, digit) in [("百", 1), ("十", 2), ("个", 7)] {
+                let name = format!("{stat}_{place}位_{digit}");
+                let label = find_label(&name).unwrap();
+                let image = decode_image(label.bytes).unwrap();
+                let (w, h) = (image.width() as usize, image.height() as usize);
+                let [x, y, aw, ah] = label.area.map(|value| value as usize);
+                let plain: [u8; 4] = image.bytes()[..4].try_into().unwrap();
+                paint([x, y, aw, ah], &|_, _| plain);
+                if (stat, place) == ("ATK", "十") {
+                    continue;
+                }
+                paint(
+                    [x + (aw - w) / 2, y + (ah - h) / 2, w, h],
+                    &|column, row| {
+                        let at = (row * w + column) * 4;
+                        image.bytes()[at..at + 4].try_into().unwrap()
+                    },
+                );
+            }
+        }
+        let image = vision_ops::pixel::RgbaImage::new(1920, 1080, pixels).unwrap();
+        let view = frame_view(&image);
+        let items = reader.items(view, || Ok(())).unwrap().unwrap();
+        for (index, item) in items.into_iter().enumerate() {
+            match item {
+                Err(Flaw::Low { place, best }) => {
+                    assert_eq!((index, place), (1, Place::Tens));
+                    assert!(best < THRESHOLD);
+                }
+                read => assert_eq!(read, Ok(127), "{}", STATS[index]),
+            }
+        }
+        assert!(items[1].is_err());
+        // 期限内的读法停在第一项没读出来的地方，不为说明原因多识一张图，否则每帧变慢、取到的帧随之改变。
+        let header = Header {
+            nature: 0,
+            level: 50,
+            gender: 0,
+        };
+        reader.begin_scores();
+        // 127 对 47 号的 HP 合法，因此先卡在攻击。
+        let read = reader.stats(view, 47, header, || Ok(())).unwrap();
+        assert_eq!(read, Err(Unread::Item(1, items[1].unwrap_err())));
+        let scored = reader.take_scores();
+        assert!(scored.contains_key("ATK_十位_9"));
+        // 攻击的十位不过，个位和后面四项都不识别。
+        let extra = ["ATK_个位", "DEF", "SPA", "SPD", "SPE"];
+        let extra = |key: &String| extra.iter().any(|name| key.starts_with(name));
+        assert!(!scored.keys().any(extra), "{scored:?}");
     }
 }
