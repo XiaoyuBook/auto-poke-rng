@@ -71,10 +71,22 @@ pub struct Virtual {
     pub on_recheck: Option<Scene>,
     /// 识图时把前一个标签的分数算给后一个，用来模拟同一位置出现另一种标志。
     pub relabel: Option<(&'static str, &'static str)>,
+    /// 战斗里的名称和精灵图一直认不出。
+    pub unread: bool,
+    /// 正式轮在狩猎地带走路时识图卡顿，每帧要这么久。0 表示不卡。
+    pub slow_walk: u64,
+    /// 一直认不出的标签。
+    pub mute: &'static [&'static str],
     /// HOME 页显示的是错误退出标志。
     pub wrong_exit: bool,
     /// 反查开始后第几次核对时按下停止，从 0 起。
     pub stop_in_search: Option<u32>,
+    /// 第几次写手柄（按下、松开、推摇杆和归中合计，从 0 起）报错，只错一次。
+    pub fail_write: Option<usize>,
+    writes: usize,
+    /// 第几次认标签报错，从 0 起。
+    pub fail_score: Option<usize>,
+    scores: Cell<usize>,
     checks_left: Cell<Option<u32>>,
     stored: bool,
     /// 判断一次画面类型的额外耗时。
@@ -120,8 +132,15 @@ impl Virtual {
             homes: Vec::new(),
             on_recheck: None,
             relabel: None,
+            unread: false,
+            slow_walk: 0,
+            mute: &[],
             wrong_exit: false,
             stop_in_search: None,
+            fail_write: None,
+            writes: 0,
+            fail_score: None,
+            scores: Cell::new(0),
             checks_left: Cell::new(None),
             stored: false,
             judge_ms: 0,
@@ -173,7 +192,13 @@ impl Virtual {
     // 取出一帧占用识别时间，识图结论来自取出那一刻的最新帧。
     fn read(&mut self) -> Frame {
         let (seq, captured_ms) = self.world.latest();
-        self.world.spend(self.world.read_ms);
+        let slow = self.slow_walk > 0 && self.world.game.walks_again(self.world.now);
+        let cost = if slow {
+            self.slow_walk
+        } else {
+            self.world.read_ms
+        };
+        self.world.spend(cost);
         Frame { seq, captured_ms }
     }
 
@@ -219,6 +244,15 @@ impl Virtual {
         Ok(())
     }
 
+    // 写出后才报错：这一键可能已经生效。
+    fn written(&mut self) -> Result<(), String> {
+        self.writes += 1;
+        if self.fail_write == Some(self.writes - 1) {
+            return Err("写入失败：串口超时".into());
+        }
+        Ok(())
+    }
+
     // `from` 到 `until` 是否一直静音。
     fn silent(&self, from: u64, until: u64) -> bool {
         let mut parts = self.world.sounds.iter();
@@ -227,6 +261,7 @@ impl Virtual {
 
     fn release(&mut self) -> Result<(), String> {
         self.world.neutral();
+        self.written()?;
         if self.stuck || self.stuck_from.is_some_and(|at| self.world.now >= at) {
             return Err("归中失败：串口已断开".into());
         }
@@ -253,17 +288,17 @@ impl Port for Virtual {
             self.homes.push((now, self.world.game.scene(now)));
         }
         self.world.down(&key.to_string());
-        Ok(())
+        self.written()
     }
 
     fn up(&mut self, key: Key) -> Result<(), String> {
         self.world.up(&key.to_string());
-        Ok(())
+        self.written()
     }
 
     fn tilt(&mut self, y: u8) -> Result<(), String> {
         self.world.tilt(y);
-        Ok(())
+        self.written()
     }
 
     fn neutral(&mut self) -> Result<(), String> {
@@ -342,6 +377,13 @@ impl Port for Virtual {
                     .any(|route| route.game == self.game && route.labels().contains(&label)),
             "{label} 未列入 {console:?} 的清单"
         );
+        if self.mute.contains(&label) {
+            return Ok(0);
+        }
+        self.scores.set(self.scores.get() + 1);
+        if self.fail_score == Some(self.scores.get() - 1) {
+            return Err("识图失败：画面无法解码".into());
+        }
         let label = common.unwrap_or(label);
         if label == "错误退出_NS2" && self.wrong_exit {
             let home = matches!(self.shown(), Scene::Home | Scene::HomeBuffer);
@@ -366,6 +408,7 @@ impl Port for Virtual {
             return Ok(None);
         }
         Ok(match self.shown() {
+            _ if self.unread => None,
             // 物种 0 代表名称一直认不出来。
             Scene::Battle { species: 0, .. } => None,
             Scene::Battle { species, shiny } => Some(if shiny {

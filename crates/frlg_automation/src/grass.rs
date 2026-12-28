@@ -23,6 +23,12 @@ const TV_INITIAL: i64 = 2 * 314 + 47;
 /// 奇偶翻转取奇数 131；附录 C.7 292 轮离线重放将 ±4 帧命中率由 45.5% 提升至 83.9%）。
 const MENU_COST: i64 = 131;
 
+/// 从背包打开电视后固定等的 1000 ms，电视每 1/60 秒走一圈，合 60 圈。
+const BAG_TV_CYCLES: i64 = 60;
+
+/// AUT.1：按基线折算时给目标等待至少留 60 帧（500 ms），开菜单识图多花的时间从里面扣回。
+const BASELINE_SPARE: i64 = 60;
+
 /// #10 附录 A.3：御三家调奇偶时开关一次菜单的固定时长，按 F2 的 120 Hz 折合成帧（X、B 各 50 + 500 ms）。
 /// 实际花掉的毫秒由流程从目标等待里扣掉，等待比它还短就做不到。
 const MENU_FRAMES: i64 = 1100 * 3 / 25;
@@ -145,7 +151,7 @@ impl Plan {
         if advances < 100 {
             return Err("目标帧低于反查下界 100".into());
         }
-        Ok(Self {
+        let plan = Self {
             route,
             rows,
             target,
@@ -155,7 +161,12 @@ impl Plan {
             mode,
             shoulder,
             cover,
-        })
+        };
+        // R.5：按基线折算时只有走路用时要实测，它不会比按键表更短，预算不足可以在按键之前就说明。
+        if let (Tv::Baseline { baseline }, true) = (route.tv, plan.tv()) {
+            plan.allocate_from_baseline(baseline, route.walk_ms(), 0)?;
+        }
+        Ok(plan)
     }
 
     /// 方案所用的主机，由路线的版本名决定。
@@ -171,7 +182,7 @@ impl Plan {
     /// 超过 14400 帧时通过 TEACHY TV 推帧。
     pub fn tv(&self) -> bool {
         match self.route.tv {
-            Tv::Registered { .. } | Tv::Bag { .. } => self.advances > 14400,
+            Tv::Registered { .. } | Tv::Bag { .. } | Tv::Baseline { .. } => self.advances > 14400,
             // #10 附录 A.0：御三家还没有电视。
             Tv::Never => false,
         }
@@ -249,6 +260,40 @@ impl Plan {
         if available < 0 {
             return Err("当前设备实测固定耗时超过目标帧预算".into());
         }
+        self.split(available, tv, menu_cost)
+    }
+
+    // #10 附录 A.6：狩猎地带草丛用电视时，可用帧数 = 目标帧 − 校准修正 − 路线基线，
+    // 路线基线 = `baseline` + (本次走路毫秒 − 2200) × 3 ÷ 25，已含全部固定推进，不再减固定耗时。
+    // 基线只在中央区实测过一次。它把打开电视后的全部等待都算作推帧，含固定的 1000 ms，
+    // 流程另外等这 1000 ms，所以扣掉 60 圈。
+    fn allocate_from_baseline(
+        &self,
+        baseline: i32,
+        walk_ms: i32,
+        correction: i64,
+    ) -> Result<Waits, String> {
+        let short = || "当前设备实测固定耗时超过目标帧预算".to_owned();
+        let route = i64::from(baseline) + (i64::from(walk_ms) - 2200) * 3 / 25;
+        let available = (i64::from(self.advances) - route)
+            .checked_sub(correction)
+            .filter(|&frames| frames >= 0)
+            .ok_or_else(short)?;
+        let mut waits = self.split(available, true, MENU_COST)?;
+        if i64::from(waits.f2) < BASELINE_SPARE {
+            // 一圈和 314 帧推帧相等，换成目标等待后落点不变。
+            waits.tv -= 1;
+            waits.f2 += 314;
+        }
+        waits.tv -= BAG_TV_CYCLES as i32;
+        if waits.tv < 0 {
+            return Err(short());
+        }
+        Ok(waits)
+    }
+
+    // 把可用帧数分给电视和目标等待，奇数时开关一次菜单。
+    fn split(&self, available: i64, tv: bool, menu_cost: i64) -> Result<Waits, String> {
         let (mut cycles, mut f2) = if tv {
             (available / 314, available % 314)
         } else {
@@ -291,7 +336,8 @@ impl Plan {
         frames: i32,
     ) -> Result<Timing, String> {
         let correction = calibration::Frames::default().record(self.tv(), row, frames);
-        self.adjusted_timing(measured, overhead_ms, first_step(row), correction)
+        let walk_ms = self.route.walk_ms();
+        self.adjusted_timing(measured, overhead_ms, first_step(row), correction, walk_ms)
     }
 
     // AUT.4：首次试捕和每次重开前都用完整的累计修正复核肩键及推帧预算。
@@ -301,16 +347,20 @@ impl Plan {
         overhead_ms: i32,
         row: i32,
         frames: i64,
+        walk_ms: i32,
     ) -> Result<Timing, String> {
         let seed_ms = self.shifted_seed_wait(overhead_ms, row);
         let release = console::shoulder(self.console()).release_ms;
         if seed_ms <= 0 || (self.shoulder.is_some() && seed_ms < release) {
             return Err("校正后的启动时限不足".into());
         }
-        Ok(Timing {
-            seed_ms,
-            waits: self.allocate(measured, frames)?,
-        })
+        let waits = match self.route.tv {
+            Tv::Baseline { baseline } if self.tv() => {
+                self.allocate_from_baseline(baseline, walk_ms, frames)?
+            }
+            _ => self.allocate(measured, frames)?,
+        };
+        Ok(Timing { seed_ms, waits })
     }
 
     /// FRLG-01：只有一个普通候选能确定两轴修正。多解、疑似闪光或目标已命中时保留现场。
