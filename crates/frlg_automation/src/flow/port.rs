@@ -120,7 +120,11 @@ pub trait Port {
 
     /// 按下一个键，写出后返回。调用方负责随后归中。
     fn down(&mut self, key: Key) -> Result<(), String>;
-    /// 松开全部按键并回中。停止之后也必须执行。
+    /// 只松开这一个键，其余保持。走路时一直按着 B 换方向用，其他地方用 [`neutral`](Self::neutral)。
+    fn up(&mut self, key: Key) -> Result<(), String>;
+    /// 推动左摇杆，`y` 为竖直坐标：0 向上，128 回中，255 向下。水平始终居中。
+    fn tilt(&mut self, y: u8) -> Result<(), String>;
+    /// 松开全部按键并回中，包括摇杆。停止之后也必须执行。
     fn neutral(&mut self) -> Result<(), String>;
     /// 等到指定时刻。停止或设备失效时立即返回错误。
     fn wait_until(&mut self, at: Duration) -> Result<(), String>;

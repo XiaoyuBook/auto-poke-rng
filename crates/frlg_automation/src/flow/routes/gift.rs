@@ -203,7 +203,7 @@ pub(super) const LEAF_GREEN_ROUTES: &[Route] = &[
 ];
 
 impl Flow<'_> {
-    fn taps(&mut self, keys: &[(Key, u64)]) -> Result<(), String> {
+    pub(super) fn taps(&mut self, keys: &[(Key, u64)]) -> Result<(), String> {
         keys.iter()
             .try_for_each(|&(key, after)| self.tap(key, after))
     }

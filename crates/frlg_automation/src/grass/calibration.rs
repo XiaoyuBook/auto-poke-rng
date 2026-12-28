@@ -208,6 +208,16 @@ impl<'a> Calibration<'a> {
         )
     }
 
+    /// 只核对出 Seed 时用：记录实际 Seed 与目标相差的行数，给出下一轮时序，推帧修正不变。
+    /// 预算不可执行时返回错误，历史仍对应上一轮。
+    pub fn observe_seed(&mut self, row: i32) -> Result<Timing, String> {
+        let mut next = self.clone();
+        next.seed.record(row, self.plan);
+        let timing = next.timing()?;
+        *self = next;
+        Ok(timing)
+    }
+
     /// 记录当前轮的唯一普通候选，给出下一轮时序。多解、疑似闪光、两轴对齐返回 None。
     /// 若预算不可执行则返回错误，历史仍对应上一轮。tsv 为本次表里 ID 异或值。
     pub fn observe(&mut self, hits: &[Candidate], tsv: u16) -> Result<Option<Timing>, String> {

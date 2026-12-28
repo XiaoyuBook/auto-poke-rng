@@ -987,7 +987,8 @@ impl CoreGateway {
         let run_id = run.run_number().to_string();
         run.check_alive()?;
         let trial = native::prepare(&prepared)?;
-        let (in_battle, listening) = (trial.in_battle(), trial.sound_device().is_some());
+        let (in_battle, listens) = (trial.in_battle(), trial.listens());
+        let listening = trial.sound_device().is_some();
         run.check()?;
         let plan = prepared.plan.to_json().map_err(plan_error)?;
         let runs = self.frlg_dir().join("native-runs");
@@ -1025,8 +1026,10 @@ impl CoreGateway {
         if in_battle {
             let judged = if listening {
                 "同时用画面和声音判闪"
-            } else {
+            } else if listens {
                 "没有选声音来源，只用画面判闪"
+            } else {
+                "这个目标的战斗不听声音，只用画面判闪"
             };
             init::log(self, judged.into());
         }
@@ -2096,6 +2099,34 @@ mod tests {
         let refused = rig.gateway.request("frlg.eligibility", togepi).unwrap();
         assert_eq!(refused["canRun"], false, "{refused}");
         assert_eq!(serial_writes(&rig), writes);
+        // Issue #44：游走三兽缺图，波克比的站位和骑车路线没有实机记录，两个入口给出同一原因，手柄没有动作。
+        let (lost, ride) = (
+            "缺少喷雾用完提示的识图图片，走路路线待实机确认",
+            "待实机确认领蛋站位与骑车路线",
+        );
+        for (category, name, reason) in [
+            ("Roaming", "Raikou", lost),
+            ("Roaming", "Entei", lost),
+            ("Roaming", "Suicune", lost),
+            ("Gift", "Togepi", ride),
+        ] {
+            for gift in [false, true] {
+                let mut blocked = command.clone();
+                blocked["request"] = json!({
+                    "game":"fr_nx2","sid":38448,"method":"Static 1",
+                    "category":category,"location":"","pokemon":name,
+                    "minAdvances":3000,"directMode":true,"directSeed":"7422","directAdvances":25296
+                });
+                blocked["options"] = json!({"mysteryGiftEnabled": gift});
+                let ask = rig.gateway.request("frlg.eligibility", blocked.clone());
+                let reply = ask.unwrap();
+                assert_eq!(reply["reason"], reason, "{reply}");
+                let error = rig.gateway.request("frlg.run", blocked).unwrap_err();
+                assert_eq!(error.code.as_deref(), Some("PROJECT_FAILED"));
+                assert_eq!(error.message, reason);
+                assert_eq!(serial_writes(&rig), writes);
+            }
+        }
         // Issue #40：洛奇亚和代欧奇希斯缺存档画面，两个入口给出同一原因，手柄没有动作。
         // 开没开神秘礼物都一样，改设置不能让它们运行。
         for (name, gift) in [("Lugia", false), ("Lugia", true), ("Deoxys", false), ("Deoxys", true)] {

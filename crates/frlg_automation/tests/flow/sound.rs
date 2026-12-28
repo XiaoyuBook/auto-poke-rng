@@ -1,8 +1,8 @@
 //! Issue #34：声音判闪接入流程。声音按时间表给出，结论比声音晚 `sound_lag` 毫秒。
 //! 没有选声音来源时与基线逐毫秒相同，由其余用例核对，这里都选了声音来源。
-use super::{Random, case, gift, grass, presses, results, rods, stationary, surf};
+use super::{Random, case, gift, grass, presses, results, roaming, rods, stationary, surf};
 use crate::device::{self, STOPPED, Virtual, run, run_job};
-use crate::game::{Case, Ending, Sound, World};
+use crate::game::{Case, Ending, Sound, World, egg_case};
 use frlg_automation::flow::{Job, Kind, Listening, Mode, Port, ROUTES};
 use std::time::Duration;
 
@@ -452,11 +452,156 @@ fn gifts_never_listen() {
         assert!(device.window.is_none(), "{index}");
         assert_eq!(device.world.trace, silent.world.trace, "{index}");
     }
-    // 路线表里其余各行都有战斗，要听声音。
-    let gifts = ROUTES
-        .iter()
-        .filter(|route| matches!(route.kind, Kind::Gift { .. }));
-    assert_eq!(gifts.count(), gift::TARGETS.len());
+    // 路线表里不听的只有领取类和两个版本的波克比。
+    for route in ROUTES {
+        let silent = matches!(route.kind, Kind::Gift { .. } | Kind::Egg);
+        assert_eq!(route.listens(), !silent);
+    }
+    let silent = ROUTES.iter().filter(|route| !route.listens());
+    assert_eq!(silent.count(), gift::TARGETS.len() + 2);
+}
+
+/// 一只游走目标，逃跑几次后抓到。每次都在走路途中遇到。
+fn roaming_scene(endings: &[Ending]) -> Case {
+    let mut scene = roaming::scene(243, false, endings);
+    // 游走遇到后画面过 400 ms 才出现文字，进入战斗与认出文字因此不是同一刻。
+    let beast = roaming::beast(&mut scene);
+    beast.appear_ms = 400;
+    beast.meets = vec![roaming::FIRST_LEG - 1, 2];
+    scene
+}
+
+fn roam(
+    endings: &[Ending],
+    lag: Option<u64>,
+    sounds: &[(u64, u64, Sound)],
+) -> (Result<(), String>, Virtual) {
+    roaming::play(roaming_scene(endings), 243, |device| {
+        device.sound_lag = lag;
+        device.world.sounds = sounds.to_vec();
+    })
+}
+
+/// 正在核对野生的各个时刻，每次遇到一个。
+fn meetings(world: &World) -> Vec<u64> {
+    let rows = world.trace.iter();
+    rows.filter(|(_, text)| text.contains("正在核对野生精灵与名称"))
+        .map(|row| row.0)
+        .collect()
+}
+
+// 附录 B.6：游走从进入战斗听起，不从触发键算起。起点不晚于进入战斗，也不会拖进之前的整段路。
+// 每次遇到各听一段，打分再慢也不改变任何一键。
+#[test]
+fn roaming_battles_are_heard_from_the_moment_they_start() {
+    let endings = [Ending::Fled, Ending::Caught];
+    let (_, plain) = roam(&endings, None, &[]);
+    assert!(plain.window.is_none() && sound_notes(&plain.world).is_empty());
+    let (expected, usual) = roam(&endings, Some(0), &[]);
+    assert_eq!(sound_notes(&usual.world).len(), 2);
+    let met = meetings(&usual.world);
+    assert_eq!(met.len(), 2);
+    let (from, until) = usual.window.unwrap();
+    // 第二次遇到前按下方向键 700 ms 内进入战斗，起点要在它之前。
+    assert!(from < met[1] && met[1] - from < 3000, "{from} {met:?}");
+    assert!((met[1] + LISTEN..met[1] + LISTEN + 60).contains(&until));
+    // 第一次遇到之前的按键与不听时逐条相同。
+    let before = |world: &World| {
+        let rows = roaming::edges(world);
+        let end = rows.partition_point(|row| row.0 <= met[0]);
+        rows[..end].to_vec()
+    };
+    assert_eq!(before(&usual.world), before(&plain.world));
+    for lag in LAGS {
+        let (result, device) = roam(&endings, Some(lag), &[]);
+        assert_eq!(result, expected, "{lag}");
+        let keys = roaming::edges(&device.world);
+        assert_eq!(keys, roaming::edges(&usual.world), "{lag}");
+    }
+}
+
+// SPEC-FRLG：游走途中听到闪光就停机，再次遇到时同样有效，不再按键，也不继续寻找。
+#[test]
+fn a_heard_shiny_beast_stops_the_search() {
+    let endings = [Ending::Fled, Ending::Caught];
+    let (_, usual) = roam(&endings, Some(0), &[]);
+    for at in meetings(&usual.world) {
+        // 音效可能在流程认到战斗之前就已经开始。
+        for early in [0, 300] {
+            let sound = (at - early, at - early + LASTS, Sound::Shiny);
+            for lag in LAGS {
+                let (result, device) = roam(&endings, Some(lag), &[sound]);
+                assert_eq!(result, Ok(()), "{at} {early} {lag}");
+                let keys = roaming::edges(&device.world);
+                let extra = keys.iter().filter(|row| row.0 > at).count();
+                // 打分比监听余量还慢时出场键已经按下，按下和松开各一条。
+                let late = sound.1 + lag > at + LISTEN;
+                assert_eq!(extra, if late { 2 } else { 0 }, "{at} {early} {lag}");
+                assert!(results(&device.world).is_empty());
+                let (_, last) = device.world.trace.last().unwrap();
+                assert!(last.contains("在战斗声音中检测到闪光"), "{last}");
+            }
+        }
+    }
+}
+
+// SPEC-FRLG：遇到别的宝可梦要停在出场之前，它出闪时按出闪说明，不写成“不是游走目标”。
+#[test]
+fn another_shiny_species_is_named_as_shiny() {
+    for shiny in [false, true] {
+        let play = |sounds: Vec<(u64, u64, Sound)>| {
+            let mut scene = roaming_scene(&[Ending::Caught]);
+            scene.setup.encounters[0].species = 16;
+            roaming::play(scene, 243, |device| {
+                device.sound_lag = Some(150);
+                device.world.sounds = sounds;
+            })
+        };
+        let (_, usual) = play(Vec::new());
+        let at = meetings(&usual.world)[0];
+        let sounds = Vec::from_iter(shiny.then_some((at + 100, at + 100 + LASTS, Sound::Shiny)));
+        let (result, device) = play(sounds);
+        assert_eq!(result.is_ok(), shiny, "{result:?}");
+        let keys = roaming::edges(&device.world);
+        assert!(keys.iter().all(|row| row.0 <= at));
+        assert_eq!(sound_notes(&device.world).len(), 1);
+    }
+}
+
+// SPEC-LOCK：游走遇到之后的监听期间任意时刻停止，都归中且不再按键。
+#[test]
+fn stopping_a_roaming_battle_releases_everything() {
+    let endings = [Ending::Fled, Ending::Caught];
+    let (_, usual) = roam(&endings, Some(0), &[]);
+    let mut random = Random(44);
+    for at in meetings(&usual.world) {
+        for stuck in [false, true] {
+            for _ in 0..20 {
+                let stop = at + random.below(7000);
+                let (result, device) = roaming::play(roaming_scene(&endings), 243, |device| {
+                    device.sound_lag = Some(300);
+                    device.sound_stuck = stuck;
+                    device.world.stop_at = Some(stop);
+                });
+                assert_eq!(result, Err(STOPPED.into()), "{stop} {stuck}");
+                // edges 同时核对结束时全部松开。
+                let keys = roaming::edges(&device.world);
+                assert!(keys.iter().all(|row| row.0 <= stop + 1), "{stop}");
+            }
+        }
+    }
+}
+
+// 附录 B.6 没有写核对 Seed 的野生从哪里听起，波克比因此不听，选了声音来源也不改变任何一条记录。
+#[test]
+fn the_seed_check_of_an_egg_never_listens() {
+    let play = |lag| {
+        let (result, device) = roaming::play(egg_case(), 175, |device| device.sound_lag = lag);
+        (result, device.world.trace, device.window)
+    };
+    let silent = play(None);
+    assert!(silent.1.iter().any(|(_, text)| text.contains("开始孵蛋")));
+    assert_eq!(play(Some(300)), silent);
 }
 
 // 虚拟设备的声音按时间表给出。没听清与没有出闪必须分开，停止时立即返回。
