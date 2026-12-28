@@ -1303,6 +1303,14 @@ fn inconclusive_rounds_run_through_the_gateway() {
         if round == 1 {
             assert_eq!(rows.last().unwrap()["key"], "LEFT");
         }
+        // 起点按上一轮实际停下的页面写：没读出来的一轮停在信息页，从背包回来的停在能力页。
+        let text = super::export_script::script(&serde_json::from_value(keys).unwrap(), "1");
+        let from = [
+            "测量轮结束时的地图",
+            "上一轮结束时的信息页",
+            "上一轮结束时的能力页",
+        ];
+        assert!(text.unwrap().contains(from[round - 1]), "{round}");
     }
     let shots = world
         .trace

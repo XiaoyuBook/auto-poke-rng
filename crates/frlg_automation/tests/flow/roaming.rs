@@ -17,7 +17,7 @@ use frlg_automation::{
     scan::seed_rows,
 };
 use frlg_rng::{data, lcrng, planner, pokemon, stats::stat_value};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 const BEASTS: [u16; 3] = [243, 244, 245];
 /// 从落地到走进草丛第一段结束的步数：进场 18 步，喷完再走 4 步和第一段 6 步。
@@ -640,7 +640,7 @@ fn twins(scene: &Case, mon: &Encounter) -> usize {
 }
 
 // SPEC-FRLG：游走三兽只有 HP 和攻击两项个体值有效，窗口里常有个体值完全相同的几只，喂糖也分不开。
-// #26 第 4 条：这样的轮次不参与校准，不能挑一只来修正。沿用原时序接着下一轮，连续三轮停机。
+// 这时按现行规则以多解停机，不能挑一只继续校准。
 #[test]
 fn beasts_with_the_same_ivs_stop_as_ambiguous() {
     let mut scene = scene(243, false, &[Ending::Caught]);
@@ -650,24 +650,11 @@ fn beasts_with_the_same_ivs_stop_as_ambiguous() {
         .find(|mon| twins(&scene, mon) > 1)
         .unwrap();
     scene.setup.encounters = vec![mon];
-    // 计数失灵时到这一刻强行停止，用例才会失败而不是卡住。
-    let (result, device) = play(scene, 243, |device| {
-        device.world.stop_at = Some(6_000_000);
-    });
-    let error = result.unwrap_err();
-    assert!(error.contains("连续三轮没有反查出唯一个体"), "{error}");
-    assert_eq!(count(&device.world, "原生第 4 轮"), 0);
-    let values = results(&device.world);
-    assert_eq!(values.len(), 3);
-    for value in &values {
-        assert!(value["candidates"].as_array().unwrap().len() > 1);
-        assert_eq!(value["executed"], values[0]["executed"]);
-        assert_eq!(
-            (&value["appliedRows"], &value["appliedFrames"]),
-            (&json!(0), &json!(0))
-        );
-    }
-    assert!(values[2]["estimate"].is_null());
+    let (result, device) = play(scene, 243, |_| {});
+    assert_eq!(result, Ok(()));
+    assert_eq!(count(&device.world, "候选有多解"), 1);
+    assert_eq!(count(&device.world, "原生第 2 轮"), 0);
+    assert!(results(&device.world)[0]["estimate"].is_null());
 }
 
 // 连续校准：第一轮普通个体读完照常修正，下一轮从头再走一遍。逃跑次数不影响轮次。

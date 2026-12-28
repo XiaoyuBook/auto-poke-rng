@@ -378,7 +378,13 @@ impl Flow<'_> {
             Ok(Standing::Unread(..)) => Some(Lack::Unread),
             _ if hits.is_empty() => Some(Lack::NoMatch),
             // 单轮和复测一次遇到多解就此结束，不属于出错，也没有下一轮可计数。
-            _ if hits.len() > 1 && job.mode == Mode::Continuous => Some(Lack::Ambiguous),
+            // 游走三兽只有两项个体值有效，多数轮次都分不清，重来多半还是一样，因此一轮就停机保留现场。
+            _ if hits.len() > 1
+                && job.mode == Mode::Continuous
+                && plan.route().kind != Kind::Roaming =>
+            {
+                Some(Lack::Ambiguous)
+            }
             _ => None,
         };
         let status = job.mode.tally(lack, &mut self.streak);
