@@ -1,4 +1,4 @@
-//! BDSP 训练家笔记、能力页、对话及 Display TID 识别。
+//! BDSP 训练家笔记、能力页与对话识别。
 
 use std::{cell::Cell, fmt, sync::Arc};
 
