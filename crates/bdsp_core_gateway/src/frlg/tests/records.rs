@@ -475,6 +475,24 @@ fn sound_and_lag_are_recorded_separately() {
     assert_eq!(brief(&row).2, brief(&plain.rounds()[0]).2);
 }
 
+// 判出闪光后正按着截图键录像时停止或断流，流程按停止或故障结束，这一轮的结论仍是出闪。
+#[test]
+fn an_interrupted_recording_is_still_recorded_as_shiny() {
+    let plain = play(named("shiny_sprite"), GRASS);
+    let mut rows = plain.world.trace.iter();
+    let held = rows.find(|(_, text)| text == "按下 CAPTURE").unwrap().0 + 100;
+    let shiny = brief(&plain.rounds()[0]).2;
+    for (interrupt, detail) in [
+        (Interrupt::Stop(held), shiny.clone()),
+        (Interrupt::Lose(held), format!("{shiny}；视频已断开或换源")),
+    ] {
+        let cut = play_with(named("shiny_sprite"), GRASS, interrupt, None, |_| {});
+        let end = &cut.world.trace.last().unwrap().1;
+        assert_ne!(end, "正常结束", "{interrupt:?}");
+        assert_eq!(brief(&cut.rounds()[0]), (1, "shiny".into(), detail));
+    }
+}
+
 fn filler(run: &str, round: u32) -> RoundSummary {
     let text = json!({"runId":run, "round":round, "startedAt":1, "endedAt":2, "kind":"frlg", "outcome":"stopped",
         "frozen":{"delay":0,"strategy":"fixed","species":42,"scriptWaitFrames":0},

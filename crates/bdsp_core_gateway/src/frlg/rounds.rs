@@ -302,3 +302,26 @@ fn write(gateway: &CoreGateway, summary: RoundSummary) {
         }
     }
 }
+
+// 游走一轮里会打几场。后一场还没有结论就停下时，不能把前一场的声音和时差写成它的。
+#[test]
+fn a_new_battle_drops_the_verdicts_of_the_last_one() {
+    let mut summary = super::sample_summary();
+    summary.game = "fr_nx2".into();
+    let plan = Plan::new(&summary, &Default::default()).unwrap();
+    let rounds = Rounds::new("1", &plan, PathBuf::new());
+    let verdicts = || {
+        let body = &rounds.active.borrow().now.body;
+        (body.sound, body.lag)
+    };
+    let unclear = frlg_automation::sound::WindowEvaluation::unclear("录音设备已断开");
+    rounds.listen(Event::Lag(None));
+    rounds.listen(Event::Sound(&unclear));
+    rounds.listen(Event::Lag(Some(Lag::Unreliable)));
+    assert_eq!(
+        verdicts(),
+        (Some(FrlgSound::Unclear), Some(FrlgLag::Unreliable))
+    );
+    rounds.listen(Event::Lag(None));
+    assert_eq!(verdicts(), (None, None));
+}

@@ -4,7 +4,7 @@ use crate::game::{Case, Scene, Sound, World, learned};
 use frlg_automation::{
     console::{Console, system_label},
     flow::{
-        Battle, Event, Flow, Frame, Header, Job, Key, LABELS, Listening, Mode, Port, ROUTES,
+        Battle, Event, Flow, Frame, Header, Job, Key, LABELS, Lag, Listening, Mode, Port, ROUTES,
         Startup,
     },
     grass::Plan,
@@ -32,6 +32,8 @@ pub enum Moment {
 
 pub struct Virtual {
     pub world: World,
+    /// 流程依次报告的时差结论，`None` 是一场战斗开始。
+    pub lags: Vec<Option<Lag>>,
     /// 方案的版本，取种族值用。
     pub game: &'static str,
     pub mode: Mode,
@@ -117,6 +119,7 @@ impl Virtual {
             unread: false,
             slow_walk: 0,
             mute: &[],
+            lags: Vec::new(),
             wrong_exit: false,
             stop_in_search: None,
             fail_write: None,
@@ -590,7 +593,8 @@ impl Port for Virtual {
             Event::Warning(text) => self.world.note(format!("警告 {text}")),
             Event::Search(_) => self.checks_left.set(self.stop_in_search),
             Event::Sound(result) => self.world.note(format!("日志 {}", result.describe())),
-            Event::Seen { .. } | Event::Timing(_) | Event::Lag(_) => {}
+            Event::Lag(lag) => self.lags.push(lag),
+            Event::Seen { .. } | Event::Timing(_) => {}
         }
     }
 }
