@@ -1114,7 +1114,7 @@ pub async fn host_request(
         "app.openGuide" => {
             updater::open_url(
                 &app,
-                "https://github.com/XiaoyuBook/auto-bdsp-rng/blob/main/docs/USAGE.md",
+                "https://github.com/XiaoyuBook/auto-poke-rng/blob/main/docs/USAGE.md",
             )
             .map_err(GatewayError::new)?;
             return Ok(json!({"ok": true}));
@@ -1128,7 +1128,7 @@ pub async fn host_request(
         "notify.openQqGuide" => {
             let result = updater::open_url(
                 &app,
-                "https://github.com/XiaoyuBook/auto-bdsp-rng/blob/main/docs/QQ_BOT_SETUP.md",
+                "https://github.com/XiaoyuBook/auto-poke-rng/blob/main/docs/QQ_BOT_SETUP.md",
             );
             return Ok(match result {
                 Ok(()) => json!({"ok": true}),

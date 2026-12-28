@@ -212,7 +212,7 @@ impl CoreGateway {
                     run_id: "notify-test".into(),
                     status: TerminalStatus::Custom,
                     code: "test".into(),
-                    title: "Auto BDSP RNG".into(),
+                    title: "Auto Poke RNG".into(),
                     detail: "这是一条测试通知。".into(),
                 };
                 Ok(match self.host.toast(&test) {

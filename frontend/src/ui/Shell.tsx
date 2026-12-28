@@ -543,7 +543,7 @@ function HelpMenu() {
       <hr />
       <button onClick={() => {
         if (isTauri) api().request('app.openGuide', {}).catch((err: unknown) => toast(errorText(err), 'error'));
-        else window.open('https://github.com/XiaoyuBook/auto-bdsp-rng/blob/main/docs/USAGE.md', '_blank');
+        else window.open('https://github.com/XiaoyuBook/auto-poke-rng/blob/main/docs/USAGE.md', '_blank');
       }}><I.help s={18} />使用指南<small><I.ext s={14} /></small></button>
       {!isTauri && <button onClick={() => setUi({ modal: 'guide', popover: null })}><I.bell s={18} />QQ 通知教程</button>}
     </div>

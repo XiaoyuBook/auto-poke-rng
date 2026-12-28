@@ -23,7 +23,7 @@ const check = (name, ok, detail = '') => {
 async function open(scene, size = [1150, 900], page = null) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, acceptDownloads: true, deviceScaleFactor: 1 });
   // 出片不带「发现新版本」的提示和标记。
-  await ctx.addInitScript(() => localStorage.setItem('auto-bdsp-rng.sample.update', JSON.stringify({ autoCheck: false })));
+  await ctx.addInitScript(() => localStorage.setItem('auto-poke-rng.sample.update', JSON.stringify({ autoCheck: false })));
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(`[${scene}] ${e.message}`));
   p.on('console', (m) => m.type() === 'error' && errors.push(`[${scene}] ${m.text()}`));
