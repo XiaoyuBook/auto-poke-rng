@@ -110,6 +110,17 @@ fn born(case: &Case, index: usize, level: u8, row: i32, frames: i32) -> (Encount
     let target = rows.iter().position(|seed| seed.value == target).unwrap();
     let seed = rows[target.strict_add_signed(row as isize)].value;
     let at = (case.advances as u32).strict_add_signed(frames);
+    method_1(game, species, level, seed, at)
+}
+
+/// 方法 1 从该 Seed 推进 `at` 帧生成的个体。
+pub(super) fn method_1(
+    game: &str,
+    species: u16,
+    level: u8,
+    seed: u16,
+    at: u32,
+) -> (Encounter, Ivs) {
     let mut state = lcrng::jump(u32::from(seed), at);
     let mut next = || {
         state = lcrng::next(state);

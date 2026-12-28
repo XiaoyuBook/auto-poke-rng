@@ -1345,6 +1345,45 @@ fn a_replay_after_an_unread_candy_starts_from_the_info_page() {
     assert!(text.contains("上一轮结束时的信息页"), "{text}");
 }
 
+// Issue #42：御三家经过真实网关时，几轮候选一起定位，每一轮的结果和截图照常留存。
+// 开关菜单、领取和读能力的按键都送到手柄。
+#[test]
+fn starters_are_located_through_the_gateway() {
+    use super::sim::game;
+    let dir = tempfile::tempdir().unwrap();
+    let case = game::starter_case();
+    let mut summary = super::sample_summary();
+    summary.game = "fr_nx2".into();
+    summary.method = "Static 1".into();
+    summary.category = "Starter".into();
+    summary.location = String::new();
+    summary.species_id = 4;
+    summary.seed = case.seed.into();
+    summary.seed_mode = case.seed_mode;
+    summary.advances = case.advances;
+    let mut routes = frlg_automation::flow::ROUTES.iter();
+    let route = routes
+        .find(|route| route.target.species(route.game) == [4])
+        .unwrap();
+    let plan = Plan::for_route(route, &summary).unwrap();
+    // 定不出来时会一直重来，到这一刻强行停止，用例才会失败而不是卡住。
+    let world = play_plan(dir.path(), case, plan, Interrupt::Stop(4_000_000));
+    let count = |text: &str| {
+        let rows = world.trace.iter().filter(|(_, row)| row.contains(text));
+        rows.count()
+    };
+    assert_eq!(count("正常结束"), 1, "{:?}", world.trace.last());
+    assert_eq!(count("在能力页检测到闪光"), 1);
+    for (folder, settled) in [("", false), ("rounds/2", false), ("rounds/3", true)] {
+        let file = dir.path().join(folder).join("result.json");
+        let saved: Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+        assert!(saved["candidates"].as_array().unwrap().len() > 1);
+        assert_eq!(saved["located"].is_object(), settled, "{folder}");
+        assert_eq!(saved["inconclusive"].is_string(), !settled, "{folder}");
+        assert_eq!(saved["consecutiveMisses"], 0);
+    }
+}
+
 // Issue #40：战斗类定点经过真实网关时，触发前后的对话、抓获后的剧情和结果文件都照常。
 #[test]
 fn stationary_targets_run_through_the_gateway() {

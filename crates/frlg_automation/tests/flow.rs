@@ -18,6 +18,8 @@ mod leaf_green;
 mod roaming;
 #[path = "flow/rods.rs"]
 mod rods;
+#[path = "flow/starter.rs"]
+mod starter;
 #[path = "flow/stationary.rs"]
 mod stationary;
 #[path = "flow/surf.rs"]
@@ -759,21 +761,26 @@ fn the_route_table_is_consistent() {
             assert_ne!(key(route), key(other));
         }
         // 登记在 Y 的电视和留给钓竿的 Y 只能二选一，准备项要与走法一致。
-        let bag = match route.tv {
+        let (on_y, bag) = match route.tv {
             Tv::Registered { offset } => {
                 assert!(offset < 0);
-                false
+                (true, false)
             }
             Tv::Bag { offset } => {
                 assert!(offset < 0);
-                true
+                (false, true)
+            }
+            // #42：只有御三家不看电视，那时也还没有糖。
+            Tv::Never => {
+                assert_eq!(route.target.place().0, "Starter");
+                (false, false)
             }
         };
-        assert_eq!(route.needs.contains(&Need::TeachyTvOnY), !bag);
+        assert_eq!(route.needs.contains(&Need::TeachyTvOnY), on_y);
         assert_eq!(route.needs.contains(&Need::TeachyTvInBag), bag);
         let rod = |need: &Need| matches!(need, Need::RodOnY(_));
         assert_eq!(route.needs.iter().any(rod), bag);
-        assert!(route.needs.contains(&Need::RareCandyFirst));
+        assert_eq!(route.needs.contains(&Need::RareCandyFirst), on_y || bag);
         for need in route.needs {
             assert!(!need.describe().is_empty());
         }

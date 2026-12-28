@@ -24,6 +24,7 @@ pub mod flow;
 pub mod grass;
 pub mod initialization;
 pub mod json;
+pub mod locate;
 pub mod map_reference;
 pub mod project;
 pub mod scan;
