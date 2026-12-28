@@ -482,14 +482,14 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
     run_with_pad(case, preparation_elapsed_us, species, false);
 }
 
-/// 返回两段倒计时和确认阶段的手柄报告及写出时刻（微秒）。`pad` 为真时全程不停开关只看浮窗，
-/// 各用例的断言不变。
-fn run_with_pad(
-    case: Case,
-    preparation_elapsed_us: u64,
-    species: u16,
-    pad: bool,
-) -> Vec<(u64, SwitchReport)> {
+#[derive(Debug, Default, PartialEq)]
+struct TaskReports {
+    all_task_reports: Vec<SwitchReport>,
+    timed_windows: Vec<(u64, SwitchReport)>,
+}
+
+/// 返回任务内全部报告和精确定拍段的微秒时刻。pad 为真时全程不停开关只看浮窗。
+fn run_with_pad(case: Case, preparation_elapsed_us: u64, species: u16, pad: bool) -> TaskReports {
     let dir = FixtureDir::new(case);
     install_config(&dir.0);
     let clock = Arc::new(ReplayClock {
@@ -637,7 +637,7 @@ fn run_with_pad(
                 .iter()
                 .all(|r| *r == SwitchReport::NEUTRAL || r.buttons == [SwitchButton::Home])
         );
-        return Vec::new();
+        return TaskReports::default();
     }
     let capture_event = seen
         .iter()
@@ -809,7 +809,7 @@ fn run_with_pad(
             assert!(pressed(stage(boundary).2, raw.len()).is_empty());
         }
     }
-    // 关对话的按键跟随识别线程的真实进度，会随机器快慢差几拍，不参与比较。
+    // SPEC-LOCK：关对话的时刻随识别进度浮动，只比报告次序，含每一次归中。
     // 运行交还手柄之后的归中（关窗、关机排空）与流程无关，同样不比较。
     // 提前结束的情形没有走到的阶段留空，最后一段取到末尾。
     let written = written_us.lock().unwrap();
@@ -820,16 +820,40 @@ fn run_with_pad(
             .find(|(label, _, _)| label == name);
         phase.map_or(raw.len(), |phase| phase.2)
     };
-    [
-        from(FIRST)..from(SECOND_DIALOG),
-        from(SECOND)..from(BALLS),
-        from(CONFIRM)..raw.len(),
-    ]
-    .into_iter()
-    .flatten()
-    .filter(|at| written[at - first_logged].1)
-    .map(|at| (written[at - first_logged].0, raw[at].clone()))
-    .collect()
+    project_reports(
+        &raw,
+        &written,
+        first_logged,
+        [
+            from(FIRST)..from(SECOND_DIALOG),
+            from(SECOND)..from(BALLS),
+            from(CONFIRM)..raw.len(),
+        ],
+    )
+}
+
+fn project_reports(
+    raw: &[SwitchReport],
+    written: &[(u64, bool)],
+    first_logged: usize,
+    windows: [std::ops::Range<usize>; 3],
+) -> TaskReports {
+    let all_task_reports = raw[first_logged..]
+        .iter()
+        .zip(written)
+        .filter(|(_, (_, mine))| *mine)
+        .map(|(report, _)| report.clone())
+        .collect();
+    let timed_windows = windows
+        .into_iter()
+        .flatten()
+        .filter(|at| written[at - first_logged].1)
+        .map(|at| (written[at - first_logged].0, raw[at].clone()))
+        .collect();
+    TaskReports {
+        all_task_reports,
+        timed_windows,
+    }
 }
 
 /// SPEC-LOCK：御三家托管全程反复开关只看浮窗，选球帧、判定与报告仍满足既有断言，
@@ -880,4 +904,30 @@ fn managed_starter_never_confirms_past_the_selection_frame() {
 #[test]
 fn managed_starter_rejects_one_stopped_frame_with_delayed_ocr() {
     run(Case::SingleStaleBalls, 0, 390);
+}
+
+#[test]
+fn dialog_reports_reject_every_extra_neutral() {
+    // SPEC-LOCK：对话内的同微秒、相邻归中和首尾插缝都必须可见，只有时刻可以浮动。
+    let project = |extra: Option<usize>, dialog_us: u64, first_us: u64| {
+        let mut raw = vec![SwitchReport::NEUTRAL; 33];
+        for index in (0..32).step_by(3) {
+            raw[index].buttons.push(SwitchButton::A);
+        }
+        if let Some(index) = extra {
+            raw.insert(index, SwitchReport::NEUTRAL);
+        }
+        let n = raw.len();
+        let mut written = vec![(dialog_us, true); n];
+        written[n - 1].0 = first_us;
+        project_reports(&raw, &written, 0, [n - 1..n, n..n, n..n])
+    };
+    let base = project(None, 1, 3);
+    assert_eq!(base, project(None, 2, 3));
+    assert_ne!(base, project(None, 1, 4));
+    for gap in 0..=32 {
+        let extra = project(Some(gap), 1, 3);
+        assert_eq!(base.timed_windows, extra.timed_windows);
+        assert_ne!(base, extra, "插入位置 {gap}");
+    }
 }
