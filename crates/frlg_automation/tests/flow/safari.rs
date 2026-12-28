@@ -326,6 +326,19 @@ fn every_safari_species_can_be_recognized() {
     }
 }
 
+/// 走到触发点要上水的目标。
+fn surfs(route: &Route) -> bool {
+    ["safari_north_grass", "safari_west_grass"].contains(&&*script(route))
+}
+
+/// 上水前开关主菜单的 B、X、B 从哪里开始，紧接着要按 A 上水。
+fn shore_menus(rows: &[Edge]) -> Vec<usize> {
+    let keys = ["B", "B", "X", "X", "B", "B", "A"];
+    let found = |at: &usize| rows[*at..].iter().zip(keys).all(|(row, key)| row.1 == key);
+    let all = 0..rows.len().saturating_sub(keys.len());
+    all.filter(|at| rows[*at].2 && found(at)).collect()
+}
+
 /// 设备不耗时，跑完一轮并与对照数据逐个边沿比较，返回全部记录。
 ///
 /// 触发点学不到参照，抓完后与脚本一样固定连按 22 次 B，所以从入园一直比到打开概览页。
@@ -335,7 +348,7 @@ fn matches_the_script(mut case: Case, job: &Job, tv: &str) -> World {
     let name = format!("{} {} {tv}", route.game, script(route));
     // 脚本不看首屏。让首屏早于固定的 1000 ms 出现，两边等待才可比。
     case.setup.tv_ms = 300;
-    case.setup.safari.as_mut().unwrap().wavy_spot = true;
+    case.setup.afloat = true;
     let setup = case.setup.clone();
     let (result, device) = play(case, job, |device| {
         device.world.write_ms = 0;
@@ -346,12 +359,15 @@ fn matches_the_script(mut case: Case, job: &Job, tv: &str) -> World {
     assert_eq!(result, Ok(()), "{name}");
     let mut rows = edges(&device.world);
     let round0 = reference(&script(route), "round0", tv);
-    // 走到水边后还要按 A 上水。测量轮先在那里开关一次主菜单学参照，对照数据没有这四个边沿。
-    let shore = (24..round0.len()).find(|&i| round0[i].1 == "A" && round0[i - 1].1 == "B");
-    if let Some(shore) = shore {
-        let at = entries(&rows)[0] - 2 + shore;
-        let learned: Vec<_> = rows.drain(at..at + 4).map(|row| row.1).collect();
-        assert_eq!(learned, ["X", "X", "B", "B"], "{name}");
+    // SPEC-FRLG：上水前自定的 B、X、B 是与对照数据仅有的差别，各轮一次。去掉它们和占用的 1650 ms，
+    // 其余仍要逐个边沿相同。从后往前去掉，前面的位置才不变。
+    for entry in entries(&rows).into_iter().rev() {
+        let found = shore_menus(&rows[entry..]);
+        assert_eq!(found.len(), usize::from(surfs(route)), "{name}");
+        for at in found {
+            rows.drain(entry + at..entry + at + 6);
+            rows[entry + at..].iter_mut().for_each(|row| row.0 -= 1650);
+        }
     }
     let entries = entries(&rows);
     assert_eq!(entries.len(), 2, "{name}");
@@ -360,11 +376,7 @@ fn matches_the_script(mut case: Case, job: &Job, tv: &str) -> World {
     let begin = entries[0] - 2;
     let ends = |i: &usize| *i > 24 && ["X", "Y"].contains(&&*round0[*i].1);
     let walked = (0..round0.len()).find(ends).unwrap();
-    let shore = shore.unwrap_or(walked);
-    for range in [0..shore, shore..walked, walked..round0.len()] {
-        if range.is_empty() {
-            continue;
-        }
+    for range in [0..walked, walked..round0.len()] {
         let own = &rows[begin + range.start..begin + range.end];
         assert_eq!(fixed(own, &[]), fixed(&round0[range], &[]), "{name} 测量轮");
     }
@@ -902,27 +914,22 @@ fn surfing_never_throws_at_an_ambush_however_slow_the_recognition_is() {
 }
 
 // SPEC-FRLG：遇敌文字关掉后菜单多久出现没有实测过，不能假设它来得快。没看到战斗不等于还在地图上，
-// 所以第一次按 A 之前要正面认到水边的地图。水边学不到参照、参照后来不相符时，都改为打开主菜单确认。
+// 所以每轮第一次按 A 之前都要打开主菜单，正面确认还在地图上。测量轮和正式轮遇敌都试。
 #[test]
-fn surfing_needs_the_map_whenever_the_menu_appears() {
+fn surfing_is_confirmed_whenever_the_battle_menu_appears() {
     let words: &[&str] = &["野生出现", "时差检测"];
     let menus = [
-        300, 500, 550, 600, 700, 800, 1000, 1250, 1400, 1500, 2200, 3000,
+        300, 500, 550, 600, 700, 800, 1000, 1250, 1400, 1500, 1800, 2200, 3000,
     ];
-    let mut runs = 0;
     for area in [AREAS[2], AREAS[3]] {
         let route = find("fr_nx2", "Grass", area);
         for menu_ms in menus {
-            for read in [3, 60, 200, 300] {
+            for read in [3, 30, 60, 150, 300] {
                 for mute in [&[], words] {
-                    for (trip, step) in [(0, 17), (1, 15), (1, 17)] {
+                    for (trip, step) in [(0, 15), (0, 17), (1, 9), (1, 17)] {
                         for late_ms in (0..3000).step_by(370) {
                             let mut case = outing("continuous", route);
                             case.setup.buffer_ms = 5000;
-                            // 水面静止、学不到，以及学到后又变样，轮流覆盖。
-                            case.setup.afloat = runs % 3 > 0;
-                            case.setup.wave_ms = if runs % 3 == 1 { 100 } else { 2600 };
-                            runs += 1;
                             let job = with_wilds(&mut case, route, &[60]);
                             case.setup.encounters[0].ending = Ending::SpriteShiny;
                             case.setup.late_ms = late_ms;
@@ -930,17 +937,12 @@ fn surfing_needs_the_map_whenever_the_menu_appears() {
                             safari.ambush = Some((trip, step));
                             safari.menu_ms = menu_ms;
                             fates(&mut case, &[(0, Scene::Fled)]);
-                            let afloat = case.setup.afloat;
                             let (result, device) = play(case, &job, |device| {
                                 device.world.read_ms = read;
                                 device.mute = mute;
-                                if afloat {
-                                    device.map = unstable();
-                                }
                             });
-                            let context = format!(
-                                "{area} {menu_ms} {read} {mute:?} {trip} {step} {late_ms} {afloat}"
-                            );
+                            let context =
+                                format!("{area} {menu_ms} {read} {mute:?} {trip} {step} {late_ms}");
                             assert!(result.is_err(), "{context}");
                             assert_ne!(result, Err(STOPPED.into()), "{context}");
                             let acts = device.world.game.safari_acts();
@@ -954,46 +956,23 @@ fn surfing_needs_the_map_whenever_the_menu_appears() {
     }
 }
 
-// SPEC-FRLG：水边的确认不改变触发时刻。参照相符时不多按键；学不到时每轮都开一次主菜单，算进固定耗时；
-// 学到后又不相符时临时开一次，用时从后面扣回。
+// SPEC-FRLG：上水前的确认在测量轮和正式轮各按一次 B、X、B，识图多慢都不能少。
+// 不上水的目标没有这三个键。
 #[test]
-fn confirming_the_shore_never_moves_the_trigger() {
-    for area in [AREAS[2], AREAS[3]] {
-        let route = find("fr_nx2", "Grass", area);
-        for name in ["single", "single_tv"] {
-            for (afloat, wave_ms) in [(false, 100), (true, 100), (true, 2600), (true, 1700)] {
-                let run = |read| {
-                    let mut case = outing(name, route);
-                    case.advances = if name == "single" { 13000 } else { 40000 };
-                    case.setup.buffer_ms = 3000;
-                    (case.setup.afloat, case.setup.wave_ms) = (afloat, wave_ms);
-                    let job = with_wilds(&mut case, route, &[60]);
-                    let (result, device) = play(case, &job, |device| {
-                        device.world.write_ms = 0;
-                        device.world.read_ms = read;
-                        if afloat {
-                            device.map = unstable();
-                        }
-                    });
-                    let context = format!("{area} {name} {wave_ms} {read}");
-                    // 触发点的参照也可能随水面变样，那时在抓完返回时停机，与上水无关。
-                    let lost = Err("捕获后未确认静止地图".to_owned());
-                    let left = Err("TEACHY TV 退出后未确认地图".to_owned());
-                    if result == lost || result == left {
-                        return None;
-                    }
-                    assert_eq!(result, Ok(()), "{context}");
-                    let first = &results(&device.world)[0];
-                    let extra =
-                        first["actualF2Ms"].as_i64().unwrap() - first["f2Ms"].as_i64().unwrap();
-                    let menu = first["executed"]["menu"] == true;
-                    // 开关主菜单确认时识图有几十毫秒的相位差。
-                    let extra = extra - if menu { 1100 } else { 0 };
-                    assert!((0..60).contains(&extra.abs()), "{context} {extra}");
-                    Some(())
-                };
-                let done = [3, 60].into_iter().filter_map(run).count();
-                assert!(done > 0 || wave_ms > 100, "{area} {name} {wave_ms}");
+fn every_trip_across_water_opens_the_menu_once() {
+    for route in samples() {
+        for read in [3, 60, 300] {
+            let mut case = outing("single", route);
+            case.setup.buffer_ms = 5000;
+            let job = with_wilds(&mut case, route, &[60]);
+            let (result, device) = play(case, &job, |device| device.world.read_ms = read);
+            assert_eq!(result, Ok(()), "{} {read}", script(route));
+            let rows = edges(&device.world);
+            let entries = entries(&rows);
+            assert_eq!(entries.len(), 2);
+            for trip in [&rows[entries[0]..entries[1]], &rows[entries[1]..]] {
+                let menus = shore_menus(trip);
+                assert_eq!(menus.len(), usize::from(surfs(route)), "{}", script(route));
             }
         }
     }
@@ -1043,9 +1022,7 @@ fn slow_recognition_never_changes_the_television_budget() {
             let executed = &results(&device.world)[0]["executed"];
             let ticks = |field: &str| executed[field].as_i64().unwrap();
             let menu = if executed["menu"] == true { 131 } else { 0 };
-            // 确认水边多花的时间也在走路用时里，折合的帧数从推帧里减去。
-            let shore = shore_menu_ms(&device.world) as i64 * 3 / 25;
-            ticks("tv") * 314 + ticks("f2") + menu + shore
+            ticks("tv") * 314 + ticks("f2") + menu
         };
         let usual = run(0);
         for read in [30, 60, 150, 300] {
@@ -1248,16 +1225,6 @@ fn a_failed_release_while_running_is_reported() {
     assert!(reported > 0);
 }
 
-/// 识图太慢时水边学不到参照，每轮改为开关一次主菜单确认，多花固定的 1650 ms。
-fn shore_menu_ms(world: &World) -> u64 {
-    let missed = |(_, text): &(u64, String)| text.contains("水边：没有学到");
-    if world.trace.iter().any(missed) {
-        1650
-    } else {
-        0
-    }
-}
-
 /// 从入园到触发键的毫秒数，扣掉本轮执行的电视、目标等待和开关菜单。
 fn approach_ms(world: &World) -> u64 {
     let rows = edges(world);
@@ -1285,12 +1252,7 @@ fn approach_ms(world: &World) -> u64 {
     let executed = &results(world)[0]["executed"];
     let ticks = |field: &str| executed[field].as_u64().unwrap();
     let menu = if executed["menu"] == true { 1100 } else { 0 };
-    rows[trigger].0
-        - begin
-        - shore_menu_ms(world)
-        - ticks("tv") * 100 / 6
-        - ticks("f2") * 100 / 12
-        - menu
+    rows[trigger].0 - begin - ticks("tv") * 100 / 6 - ticks("f2") * 100 / 12 - menu
 }
 
 // AUT.1：识图、判断画面和存截图各花 60、150、300 ms，触发键仍准时落在目标时刻。
@@ -1306,7 +1268,7 @@ fn slow_recognition_never_moves_the_trigger() {
                 // 识图慢会晚到选人确认之后，放宽命中窗口只为走完整条流程。
                 case.setup.buffer_ms = 3000;
                 // 判断画面太慢时抓完后来不及认出地图，那时触发早已结束，改用固定等待走完。
-                case.setup.safari.as_mut().unwrap().wavy_spot = judge > 0;
+                case.setup.afloat = judge > 0;
                 let job = with_wilds(&mut case, route, &[60]);
                 let (result, device) = play(case, &job, |device| {
                     device.world.write_ms = 0;
@@ -1411,8 +1373,7 @@ fn grass_television_follows_the_baseline() {
             let (result, device) = play(case, &job, |_| {});
             assert_eq!(result, Ok(()), "{area} {advances}");
             let rows = edges(&device.world);
-            // 看正式轮，测量轮在水边学参照时也会按 X 和 B。
-            let entry = entries(&rows)[1];
+            let entry = entries(&rows)[0];
             // 走路从第一次按住 B 算到最后一次松开 B。
             let holds: Vec<_> = (entry..rows.len())
                 .filter(|&i| rows[i].1 == "B" && rows[i].2 && rows[i + 1].1 != "B")
@@ -1422,7 +1383,9 @@ fn grass_television_follows_the_baseline() {
             let begin = holds[0];
             let x = rows[entry..]
                 .iter()
-                .find(|(_, key, _)| key == "X")
+                .filter(|(_, key, down)| key == "X" && *down)
+                // 上水前已经按过一次 X。
+                .nth(usize::from(surfs(route)))
                 .unwrap()
                 .0;
             let end = rows
@@ -1469,7 +1432,7 @@ fn a_television_target_too_close_is_refused_before_the_first_key() {
         nearest.push(first);
     }
     // 走得越远，最近能用电视的目标越远。
-    assert_eq!(nearest, [14_401, 15_486, 16_015, 16_794]);
+    assert_eq!(nearest, [14_401, 15_486, 16_213, 16_992]);
 }
 
 // 游戏规则：用完最后一球会被送回园外，主菜单恢复平常的样子。按键被吞时数出来的球数不准，

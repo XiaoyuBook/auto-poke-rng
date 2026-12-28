@@ -1,6 +1,7 @@
 //! 狩猎地带（#10 附录 A.6）：入园、走到触发点，再用甜甜香气或三种钓竿遇敌，按顺序投球、丢诱饵和石头。
 //!
-//! 按键与等待取自 0.0.3 对照数据 `safari_*`，由 `tests/flow/safari.rs` 逐键逐毫秒核对。
+//! 按键与等待取自 0.0.3 对照数据 `safari_*`，由 `tests/flow/safari.rs` 逐键逐毫秒核对。只有上水前确认仍在地图上的
+//! 三个键是自定的。
 //! 四个区的钓鱼遭遇表相同，对照脚本统一在中央区的水边钓，这里照做。冲浪不做。
 //!
 //! 现在都不能运行：园内主菜单的识图样本、存档站位和走路路线都没有实机记录。补齐后把 `blocked` 改为 `None`。
@@ -8,10 +9,7 @@ use super::{
     FIRE_RED, Kind, NO_SAFARI_MENU, NO_TITLE_SAFARI, Need, PartySlot, Route, Target, Tv,
     on_leaf_green, roaming::run_ms,
 };
-use crate::{
-    flow::{Event, Flow, Frame, Key, steps::ms},
-    map_reference::LearnOutcome,
-};
+use crate::flow::{Event, Flow, Frame, Key, steps::ms};
 use frlg_rng::pokemon::EncounterType;
 use std::time::Duration;
 
@@ -23,8 +21,8 @@ const LEG_MS: u64 = 350;
 /// 按下 B 之后、松开 B 之后和上岸之后的等待。
 const PACE_MS: u64 = 500;
 
-/// 走到水边后先等这么久再认地图，余下的 [`PACE_MS`] 用来认。
-const SETTLE_MS: u64 = 300;
+/// 上水前开关一次主菜单的用时：按 B、X、B 三下，每下按住 50 ms，再等 [`PACE_MS`]。
+const SHORE_MS: u64 = 3 * (50 + PACE_MS);
 /// 按 A 之前，确认没有战斗的那一帧最多早于此刻多少毫秒。
 const FRESH_MS: u64 = 60;
 
@@ -245,7 +243,7 @@ impl Route {
         };
         let steps = self.walk().iter().map(|step| match step {
             Run(legs) => PACE_MS + walked(legs) + PACE_MS,
-            Surf => 5 * (50 + 500) + 2000,
+            Surf => SHORE_MS + 5 * (50 + 500) + 2000,
             Swim(legs) => walked(legs) + PACE_MS,
             Pause(wait) => *wait,
         });
@@ -338,42 +336,12 @@ impl Flow<'_> {
     }
 
     // SPEC-FRLG：上水要连按 A，遇敌时第一下关掉文字，之后的会投出球。文字关掉到菜单出现之间什么标志都没有，
-    // 时长也没有实测过，所以“没看到战斗”不够，第一次按 A 之前要正面确认还在地图上。站着不动不会遇敌，
-    // 走路时的遇敌到这里都已挡住。
+    // 时长也没有实测过，所以“没看到战斗”不够，第一次按 A 之前要正面确认还在地图上：按 B、按 X 能打开主菜单，
+    // 再按 B 关掉。打不开就停机保留现场。站着不动不会遇敌，走路时的遇敌到这里都已挡住。
     //
-    // 走完最后一步 650 ms 后才开始认，遇敌的转场那时早已开始。有参照时只比画面，不多按键。
-    // 没学到参照时每轮都打开主菜单确认，两轮用时相同，算进固定耗时；学到了却不相符时才临时打开，用时之后扣回。
-    // 主菜单也打不开就停机保留现场。
+    // 附录 A.6 的脚本没有这三个键。测量轮和正式轮都按，用时固定，算进本轮耗时；认菜单多花的时间之后扣回。
     fn confirm_shore(&mut self) -> Result<(), String> {
-        let owed = self.owed;
-        let due = self.port.now() + ms(PACE_MS);
-        self.wait_on_map(SETTLE_MS)?;
-        let map = self.shore.as_ref().and_then(LearnOutcome::map_reference);
-        if let Some(map) = map.copied()
-            && self.see_map(&map, 2000)?.is_none()
-        {
-            self.confirm_by_menu()?;
-        }
-        // 以 `due` 为准重新记账：上面各步记过的都算在内，临时打开主菜单的用时也在内。
-        self.port.wait_until(due)?;
-        self.owed = owed + self.port.now().saturating_sub(due);
-        if self.round == 0 {
-            let outcome = self.learn_here()?;
-            self.say(format!("水边：{outcome}"));
-            self.shore = Some(outcome);
-        }
-        // 学到参照的前提就是刚打开过主菜单，或者上面已经比对过画面。
-        let learned = self.shore.as_ref().and_then(LearnOutcome::map_reference);
-        if learned.is_some() {
-            return Ok(());
-        }
-        self.confirm_by_menu()
-    }
-
-    // 打开主菜单再关掉，证明还在地图上。
-    fn confirm_by_menu(&mut self) -> Result<(), String> {
-        // 关提示和打开主菜单各按 50 ms、等 500 ms。认菜单多花的时间之后扣回，各轮用时才相同。
-        let due = self.port.now() + ms(2 * (50 + PACE_MS));
+        let due = self.port.now() + ms(SHORE_MS - 50 - PACE_MS);
         self.menu_opens()?
             .ok_or("上水前没有确认仍在地图上，已保留当前画面")?;
         self.port.wait_until(due)?;
@@ -425,12 +393,9 @@ impl Flow<'_> {
         // 入园后面朝上。
         let mut facing = Key::Up;
         let began = self.port.now();
-        // 学参照和之后会扣回的识图耗时都不算在走路用时里。
-        let aside = self.owed + self.learning;
+        let owed = self.owed;
         let mut walked = ms(0);
-        let mut looked = ms(0);
-        let mut steps = self.job.plan.route().walk().iter().peekable();
-        while let Some(step) = steps.next() {
+        for step in self.job.plan.route().walk() {
             match step {
                 Run(legs) => {
                     self.released(|flow| {
@@ -438,27 +403,27 @@ impl Flow<'_> {
                         flow.wait(PACE_MS)?;
                         flow.walk_legs(&mut facing, legs)
                     })?;
-                    let excluded = self.owed + self.learning - aside;
-                    walked = self.port.now().saturating_sub(began + excluded);
-                    if matches!(steps.peek(), Some(Surf)) {
-                        self.confirm_shore()?;
-                        looked = self.port.now();
-                    } else {
-                        looked = self.wait_on_map(PACE_MS)?;
-                    }
+                    // 识图多花的时间之后会扣回，不算在走路用时里。
+                    walked = self.port.now().saturating_sub(began + self.owed - owed);
+                    self.wait_on_map(PACE_MS)?;
                 }
                 Surf => {
+                    self.confirm_shore()?;
+                    // 刚正面确认过，第一下 A 之前不用再看。
+                    let mut looked = self.port.now();
                     for _ in 0..5 {
                         self.surf_key(looked)?;
                         looked = self.wait_on_map(500)?;
                     }
-                    looked = self.wait_on_map(2000)?;
+                    self.wait_on_map(2000)?;
                 }
                 Swim(legs) => {
                     self.released(|flow| flow.walk_legs(&mut facing, legs))?;
-                    looked = self.wait_on_map(PACE_MS)?;
+                    self.wait_on_map(PACE_MS)?;
                 }
-                Pause(wait) => looked = self.wait_on_map(*wait)?,
+                Pause(wait) => {
+                    self.wait_on_map(*wait)?;
+                }
             }
         }
         self.walk_ms = walked.as_millis() as i32;

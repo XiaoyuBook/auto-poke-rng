@@ -152,11 +152,7 @@ impl Flow<'_> {
         Ok(self.observe(name, budget_ms, read)?.map(|(value, _)| value))
     }
 
-    pub(super) fn see_map(
-        &mut self,
-        map: &MapReference,
-        budget_ms: u64,
-    ) -> Result<Option<()>, String> {
+    fn see_map(&mut self, map: &MapReference, budget_ms: u64) -> Result<Option<()>, String> {
         self.see("", budget_ms, |port| {
             Ok(map.is_map(&port.luma()?).then_some(()))
         })
@@ -168,18 +164,12 @@ impl Flow<'_> {
         if self.round > 0 {
             return Ok(());
         }
-        let outcome = self.learn_here()?;
-        self.say(format!("触发点：{outcome}"));
-        self.spot = Some(outcome);
-        Ok(())
-    }
-
-    /// 在当前位置学一张参照，用时从固定耗时里扣除。只在第 0 轮调用。
-    pub(super) fn learn_here(&mut self) -> Result<LearnOutcome, String> {
         let started = self.port.now();
         let outcome = self.learn()?;
+        self.say(format!("触发点：{outcome}"));
+        self.spot = Some(outcome);
         self.learning += self.port.now().saturating_sub(started);
-        Ok(outcome)
+        Ok(())
     }
 
     // 站定满 1 秒、按 X 看到菜单、按 B 后画面不变，三项都满足才采用。

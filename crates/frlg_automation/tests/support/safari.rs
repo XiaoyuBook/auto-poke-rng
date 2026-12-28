@@ -15,8 +15,6 @@ pub struct Safari {
     pub ambush: Option<(usize, i32)>,
     /// 途中遇敌时，文字关掉多久之后出现抓捕菜单。0 按 300 ms 算。
     pub menu_ms: u64,
-    /// 只有触发点的画面持续浮动，学不到参照。
-    pub wavy_spot: bool,
     /// 出场后抓捕菜单一直不出现。
     pub no_menu: bool,
 }
@@ -59,12 +57,6 @@ impl Game {
 
     pub(super) fn bag_tv(&self) -> bool {
         self.setup.safari.is_some() || !self.setup.bites.is_empty()
-    }
-
-    /// 站在画面持续浮动的触发点。
-    pub(super) fn wavy(&self) -> bool {
-        let safari = self.setup.safari.as_ref();
-        safari.is_some_and(|safari| safari.wavy_spot && self.outing.at == safari.goal)
     }
 
     // 园内主菜单首行是 RETIRE，其余顺延一行。
