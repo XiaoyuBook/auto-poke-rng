@@ -1,4 +1,4 @@
-//! 英文火红 Switch 2 的三种钓竿，各 45 个地点，不含狩猎地带。
+//! 英文火红和叶绿 Switch 2 的三种钓竿，每个版本各 45 个地点，不含狩猎地带。
 //!
 //! 三种钓竿的按键、触发键和补偿都相同，只有遭遇表与登记的道具不同，
 //! 对照数据见 `tests/fixtures/flow/wild_{old,good,super}_rod.*`。
@@ -6,7 +6,10 @@
 //!
 //! 对照脚本没有记录站在哪一格、朝哪边的水面，只能实机确认，目前全部不能运行。
 //! 确认后把该地点改为放行，并把实机结果写进 `docs/HARDWARE_VALIDATION.md`。
-use super::{Encounter, Kind, Need, PartySlot, Route, Target, Tv, UNCONFIRMED, stationary};
+use super::{
+    Encounter, FIRE_RED, Kind, NO_TITLE_UNCONFIRMED, Need, PartySlot, Route, Target, Tv,
+    UNCONFIRMED, on_leaf_green, stationary,
+};
 use crate::flow::{Flow, Key, steps::ms};
 use frlg_rng::pokemon::EncounterType;
 use std::time::Duration;
@@ -99,6 +102,17 @@ pub(super) const ROUTES: &[Route] = &{
     rows
 };
 
+/// 叶绿的同一批地点，按键和补偿与火红相同，能钓到的物种由叶绿的遭遇表决定。
+pub(super) const LEAF_GREEN_ROUTES: &[Route] = &{
+    let mut rows = [ROUTES[0]; ROUTES.len()];
+    let mut at = 0;
+    while at < rows.len() {
+        rows[at] = on_leaf_green(ROUTES[at], NO_TITLE_UNCONFIRMED);
+        at += 1;
+    }
+    rows
+};
+
 struct Rod {
     category: &'static str,
     encounter: EncounterType,
@@ -127,7 +141,7 @@ const SUPER: Rod = rod!(SuperRod, "SuperRod", "厉害钓竿");
 
 const fn row(location: &'static str, rod: &Rod) -> Route {
     Route {
-        game: "fr_nx2",
+        game: FIRE_RED,
         target: Target::Wild {
             location,
             category: rod.category,

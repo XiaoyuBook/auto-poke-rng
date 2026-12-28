@@ -148,6 +148,25 @@ pub fn home_capture_hint(gray: &[u8]) -> Option<&'static str> {
         .then_some("HOME 画面疑似偏移，请检查采集缩放、裁切和居中设置")
 }
 
+/// #45：HOME 已亮，但选中的不是英文火红时的说明，仅用于启动失败提示，不改变页面和发键判定。
+/// 只看得出“不是火红”：没有叶绿的游戏名样本，认不出选中的是哪一个游戏。
+pub fn other_game_hint(gray: &[u8]) -> Option<&'static str> {
+    if gray.len() != 320 * 180 {
+        return None;
+    }
+    let mut data = include_bytes!("anchors.bin").as_slice();
+    let [title, online, play, ready] = [0, 1, 2, 3].map(|index| {
+        let (name, x, y, w, h) = PATCHES[index];
+        let (reference, rest) = data.split_at(w * h);
+        data = rest;
+        sample(gray, reference, [x, y, w, h], name, &mut String::new())
+    });
+    // 游戏名一栏必须是亮底且有文字，排除转场和还没显示名称的桌面。
+    let named = title.mean > 210. && title.deviation > 8.;
+    (named && !title.hit && online.hit && online.deviation > 40. && (play.hit || ready.hit))
+        .then_some("HOME 选中的可能不是英文火红，请核对选中的游戏和存档的版本")
+}
+
 fn mean(gray: &[u8], x: usize, y: usize, w: usize, h: usize) -> f64 {
     let mut sum = 0u32;
     for row in y..y + h {

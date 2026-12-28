@@ -1,6 +1,7 @@
 //! 路线表：每个目标是一行数据，加上从读完档走到触发键之前的一个小函数。
 //!
 //! 每一批目标一个子模块，写好走法函数和各行数据后，把它的表列进 [`GROUPS`]。
+//! 路线按版本区分：各批先写火红的行，再由 [`on_leaf_green`] 给出叶绿的行，只写不同之处。
 //! 新的类型、电视用法或队伍位置先给对应枚举加一项，编译器会指出流程里所有需要处理它的地方。
 use super::{Flow, Key};
 use crate::project::{PlanSummary, RunOptions};
@@ -13,6 +14,11 @@ mod stationary;
 mod surf;
 pub use stationary::Encounter;
 pub(super) use stationary::Ending;
+
+/// 英文火红、Switch 2。
+const FIRE_RED: &str = "fr_nx2";
+/// 英文叶绿、Switch 2。
+const LEAF_GREEN: &str = "lg_nx2";
 
 /// 一条路线。列入表里不代表能运行，见 [`Route::blocked`]。
 #[derive(Clone, Copy)]
@@ -192,13 +198,18 @@ impl Need {
     }
 }
 
-/// 各批目标的路线，每个子模块一张表。
+/// 各批目标的路线，每个子模块两张表，火红在前。
 const GROUPS: &[&[Route]] = &[
     grass::ROUTES,
     stationary::ROUTES,
     gift::ROUTES,
     surf::ROUTES,
     rods::ROUTES,
+    grass::LEAF_GREEN_ROUTES,
+    stationary::LEAF_GREEN_ROUTES,
+    gift::LEAF_GREEN_ROUTES,
+    surf::LEAF_GREEN_ROUTES,
+    rods::LEAF_GREEN_ROUTES,
 ];
 
 /// 路线表，由各批目标依次相接。
@@ -234,13 +245,55 @@ const UNSUPPORTED: &str = "原生校准使用英文火红 Switch 2 华蓝洞窟 
 /// 站位还没有实机确认的路线填在 [`Route::blocked`] 里的原因，与前端对照表同步。
 const UNCONFIRMED: &str = "待实机确认站位";
 
+// R.5 / #45：首轮检查靠 HOME 上的游戏名和标题画面的标志认游戏，内置的两块样本都取自英文火红
+// （`initialization/vision.rs` 的 `home` 和 `title`）。叶绿的样本录到之前，叶绿的行一律写明原因，
+// 不能用火红的样本代替：那样会在选了叶绿时把火红跑起来。以下原因都与前端对照表同步。
+/// 只缺识别游戏用的图片。
+const NO_TITLE: &str = "缺少叶绿的 HOME 标题和标题画面图片";
+/// 火红的站位也没有确认，或只在火红确认过。
+const NO_TITLE_UNCONFIRMED: &str = "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位";
+
+/// 火红的一行换成叶绿。目标、按键和补偿照旧，有差异的由调用方另写。`reason` 是还不能运行的原因。
+const fn on_leaf_green(route: Route, reason: &'static str) -> Route {
+    Route {
+        game: LEAF_GREEN,
+        blocked: Some(reason),
+        ..route
+    }
+}
+
+/// 野生地点整批换成叶绿，物种和等级由叶绿的遭遇表决定。站位只在火红实测过，
+/// 所以各行除地点外都取自没有站位的 `unconfirmed`。
+const fn wild_on_leaf_green<const N: usize>(rows: &[Route], unconfirmed: Route) -> [Route; N] {
+    let mut all = [on_leaf_green(unconfirmed, NO_TITLE_UNCONFIRMED); N];
+    let mut at = 0;
+    while at < N {
+        all[at].target = rows[at].target;
+        at += 1;
+    }
+    all
+}
+
+/// 目标只在另一个版本里有时，说明选错了版本。
+fn wrong_version(plan: &PlanSummary) -> Option<String> {
+    let (own, only, other) = match plan.game.as_str() {
+        FIRE_RED => ("火红", "叶绿", LEAF_GREEN),
+        LEAF_GREEN => ("叶绿", "火红", FIRE_RED),
+        _ => return None,
+    };
+    ROUTES
+        .iter()
+        .any(|route| route.game == other && route.target.matches(plan))
+        .then(|| format!("{own}没有这个目标，只有{only}能遇到，请核对存档的版本"))
+}
+
 impl Route {
     /// 找出方案对应的路线。R.5：资格检查和启动准备都经过这里，不支持的方案在第一次按键之前拒绝。
     pub fn find(plan: &PlanSummary, options: &RunOptions) -> Result<&'static Self, String> {
         let route = ROUTES
             .iter()
             .find(|route| route.game == plan.game && route.target.matches(plan))
-            .ok_or(UNSUPPORTED)?;
+            .ok_or_else(|| wrong_version(plan).unwrap_or_else(|| UNSUPPORTED.into()))?;
         // R.5：写了原因的路线一律不放行，离线数据再全也不能代替缺少的站位、画面或图片。
         // 改别的设置也不能让它运行，所以先于其他条件说明。
         if let Some(reason) = route.blocked {

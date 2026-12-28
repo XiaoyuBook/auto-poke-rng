@@ -2,8 +2,8 @@
 //!
 //! 没有站位的地点在正式入口拿不到方案，这里直接给出路线离线核对，做法与草丛用例相同。
 use super::grass::{
-    GAME, follows_the_script_everywhere, job_at, plan_at, species_labels_are_built_in, wild,
-    wild_routes,
+    GAMES, follows_the_script_everywhere, job_at, plan_at, species_labels_are_built_in,
+    use_version, wild, wild_routes,
 };
 use super::{Random, presses, results, trigger, unstable};
 use crate::device::{STOPPED, run_job};
@@ -29,20 +29,23 @@ fn afloat(name: &str, wave_ms: u64) -> Case {
 // 地点取自内置遭遇表，去掉狩猎地带，一个不多也一个不少。
 #[test]
 fn the_table_has_every_surfing_place() {
-    let expected: Vec<_> = data::encounter_keys(GAME)
-        .into_iter()
-        .filter(|(location, category)| {
-            category == "Surfing" && !location.starts_with("Safari Zone")
-        })
-        .map(|(location, _)| location)
-        .collect();
-    let mut actual: Vec<_> = wild_routes("Surfing")
-        .iter()
-        .map(|(_, place)| *place)
-        .collect();
-    actual.sort_unstable();
-    assert_eq!(actual, expected);
-    assert_eq!(actual.len(), 45);
+    for game in GAMES {
+        let expected: Vec<_> = data::encounter_keys(game)
+            .into_iter()
+            .filter(|(location, category)| {
+                category == "Surfing" && !location.starts_with("Safari Zone")
+            })
+            .map(|(location, _)| location)
+            .collect();
+        let mut actual: Vec<_> = wild_routes("Surfing")
+            .iter()
+            .filter(|(route, _)| route.game == game)
+            .map(|(_, place)| *place)
+            .collect();
+        actual.sort_unstable();
+        assert_eq!(actual, expected, "{game}");
+        assert_eq!(actual.len(), 45, "{game}");
+    }
 }
 
 // 附录 A.5：触发键和补偿与草丛相同。对照数据用例会扣掉实际执行的等待，看不出补偿写错，所以逐行核对。
@@ -80,10 +83,10 @@ fn places_without_a_confirmed_standing_never_get_a_plan() {
         let zh = data::game_text()["location_en_to_zh"][location]
             .as_str()
             .unwrap();
-        for species in data::encounter_species(location, "Surfing", GAME) {
+        for species in data::encounter_species(location, "Surfing", route.game) {
             for name in [location, zh] {
                 for gift in [false, true] {
-                    let plan = plan_at(&case, "Surfing", name, species);
+                    let plan = plan_at(&case, route.game, "Surfing", name, species);
                     let options = RunOptions {
                         mystery_gift_enabled: gift,
                         ..Default::default()
@@ -91,7 +94,11 @@ fn places_without_a_confirmed_standing_never_get_a_plan() {
                     let found = Plan::new(&plan, &options).err();
                     if route.blocked.is_some() {
                         // 前端按原文换成自己的用语。
-                        assert_eq!(route.blocked, Some("待实机确认站位"), "{name}");
+                        let reason = match route.game {
+                            "fr_nx2" => "待实机确认站位",
+                            _ => "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位",
+                        };
+                        assert_eq!(route.blocked, Some(reason), "{name}");
                         assert_eq!(found.as_deref(), route.blocked, "{name}");
                     } else {
                         assert_eq!(found.is_some(), gift, "{name} {found:?}");
@@ -149,7 +156,7 @@ fn a_reference_learned_afloat_never_holds_up_the_run() {
             let mut case = afloat(name, wave_ms);
             case.mode = "单轮";
             let seed = u16::from_str_radix(case.seed, 16).unwrap();
-            let mon = wild("Surfing", location, seed, case.advances as u32 + 6, 1);
+            let mon = wild((route, location), seed, case.advances as u32 + 6, 1);
             let encounter = mon.encounter();
             case.setup.candies = encounter.grown.len();
             case.setup.encounters = vec![encounter];
@@ -180,23 +187,29 @@ fn a_reference_learned_afloat_never_holds_up_the_run() {
 // SPEC-LOCK：浮动画面下任意时刻停止，之后不再按键并已归中。
 #[test]
 fn stopping_afloat_releases_everything() {
-    let mut random = Random(3838);
-    let routes = wild_routes("Surfing");
-    for index in 0..60 {
-        let (route, location) = routes[random.below(routes.len() as u64) as usize];
-        let mut case = afloat("single", WAVES[index % WAVES.len()]);
-        let mon = wild("Surfing", location, 0xB744, case.advances as u32 + 5, 1);
-        let encounter = mon.encounter();
-        case.setup.candies = encounter.grown.len();
-        case.setup.encounters = vec![encounter];
-        let job = job_at(&case, route, mon.species);
-        let stop = 5000 + random.below(200_000);
-        let (result, device) = run_job(case, &job, |device| device.world.stop_at = Some(stop));
-        if let Err(reason) = &result {
-            assert!(reason.contains(STOPPED), "{location} {stop}：{reason}");
-        }
-        for (down, key, _) in presses(&device.world) {
-            assert!(down < stop, "{location} 在 {stop} ms 停止后仍按下 {key}");
+    // 两个版本各抽 60 次，互不占用次数。
+    for game in GAMES {
+        let mut random = Random(3838);
+        let mut routes = wild_routes("Surfing");
+        routes.retain(|(route, _)| route.game == game);
+        for index in 0..60 {
+            let (route, location) = routes[random.below(routes.len() as u64) as usize];
+            let mut case = afloat("single", WAVES[index % WAVES.len()]);
+            use_version(&mut case, route.game);
+            let seed = u16::from_str_radix(case.seed, 16).unwrap();
+            let mon = wild((route, location), seed, case.advances as u32 + 5, 1);
+            let encounter = mon.encounter();
+            case.setup.candies = encounter.grown.len();
+            case.setup.encounters = vec![encounter];
+            let job = job_at(&case, route, mon.species);
+            let stop = 5000 + random.below(200_000);
+            let (result, device) = run_job(case, &job, |device| device.world.stop_at = Some(stop));
+            if let Err(reason) = &result {
+                assert!(reason.contains(STOPPED), "{location} {stop}：{reason}");
+            }
+            for (down, key, _) in presses(&device.world) {
+                assert!(down < stop, "{location} 在 {stop} ms 停止后仍按下 {key}");
+            }
         }
     }
 }

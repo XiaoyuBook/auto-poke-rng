@@ -1,7 +1,11 @@
 //! Issue #41：三种钓竿 45 个地点的数据、放行条件、咬钩判断和整条流程。
 //!
 //! 站位都没有实机确认，正式入口拿不到方案，这里用 [`Plan::for_route`] 直接给出路线离线核对。
-use super::{Random, device, fixture, grass::wild, presses, results, unstable};
+use super::{
+    Random, device, fixture,
+    grass::{GAMES, job_at, use_version, wild},
+    presses, results, unstable,
+};
 use crate::device::{STOPPED, Virtual, run_job, summary};
 use crate::game::{Bite, Case, Game, Scene, World};
 use frlg_automation::{
@@ -13,13 +17,13 @@ use frlg_automation::{
 use frlg_rng::{data, planner, pokemon::shiny};
 use serde_json::{Value, json};
 
-const GAME: &str = "fr_nx2";
 const RODS: [(&str, &str, &str); 3] = [
     ("OldRod", "wild_old_rod", "破旧钓竿"),
     ("GoodRod", "wild_good_rod", "好钓竿"),
     ("SuperRod", "wild_super_rod", "厉害钓竿"),
 ];
 
+/// 两个版本里这种钓竿的全部路线和地点，火红在前。
 fn routes(wanted: &str) -> Vec<(&'static Route, &'static str)> {
     ROUTES
         .iter()
@@ -32,8 +36,9 @@ fn routes(wanted: &str) -> Vec<(&'static Route, &'static str)> {
         .collect()
 }
 
-fn plan_at(case: &Case, category: &str, location: &str, species: u16) -> PlanSummary {
+fn plan_at(case: &Case, game: &str, category: &str, location: &str, species: u16) -> PlanSummary {
     PlanSummary {
+        game: game.into(),
         category: category.into(),
         location: location.into(),
         species_id: species,
@@ -50,13 +55,13 @@ fn fishing(name: &str) -> Case {
     case
 }
 
-/// 用该地点的路线跑这个场景，遇到的个体由场景给出。
+/// 用火红该地点的路线跑这个场景，遇到的个体由场景给出。
 fn job(case: &Case, category: &str, location: &str, species: u16) -> Job {
     let (route, _) = routes(category)
         .into_iter()
         .find(|(_, place)| *place == location)
         .unwrap();
-    let plan = plan_at(case, category, location, species);
+    let plan = plan_at(case, route.game, category, location, species);
     Job {
         plan: Plan::for_route(route, &plan).unwrap(),
         ..device::job(case)
@@ -75,6 +80,10 @@ fn play(case: Case, job: &Job, edit: impl FnOnce(&mut Virtual)) -> (Result<(), S
 /// 把场景里的个体换成华蓝洞窟 1F 能钓到的几只，落点离目标 `drifts` 帧。
 fn with_catches(case: &mut Case, drifts: &[i64]) -> Job {
     let (category, location) = ("SuperRod", "Cerulean Cave 1F");
+    let (route, _) = routes(category)
+        .into_iter()
+        .find(|(_, place)| *place == location)
+        .unwrap();
     let seed = u16::from_str_radix(case.seed, 16).unwrap();
     let mut species = 0;
     case.setup.encounters = drifts
@@ -83,7 +92,7 @@ fn with_catches(case: &mut Case, drifts: &[i64]) -> Job {
             // 真正的闪光另有停机用例，往后挪到第一只普通个体。
             let mon = (0..)
                 .map(|skip| (case.advances as i64 + drift) as u32 + skip)
-                .map(|at| wild(category, location, seed, at, 1))
+                .map(|at| wild((route, location), seed, at, 1))
                 .find(|mon| shiny(mon.pid, case.tsv) == 0)
                 .unwrap();
             species = mon.species;
@@ -111,22 +120,28 @@ fn voids(world: &World) -> usize {
 // 地点取自内置遭遇表，去掉狩猎地带，一个不多也一个不少。
 #[test]
 fn the_table_has_every_ordinary_fishing_place() {
-    for (category, ..) in RODS {
-        let expected: Vec<_> = data::encounter_keys(GAME)
-            .into_iter()
-            .filter(|(location, kind)| {
-                kind == category
-                    && !location.starts_with("Safari Zone")
-                    && data::encounter_species(location, category, GAME)
-                        .iter()
-                        .all(|&id| planner::species_issue(id).is_none())
-            })
-            .map(|(location, _)| location)
-            .collect();
-        let mut actual: Vec<_> = routes(category).iter().map(|(_, place)| *place).collect();
-        actual.sort_unstable();
-        assert_eq!(actual, expected, "{category}");
-        assert_eq!(actual.len(), 45, "{category}");
+    for game in GAMES {
+        for (category, ..) in RODS {
+            let expected: Vec<_> = data::encounter_keys(game)
+                .into_iter()
+                .filter(|(location, kind)| {
+                    kind == category
+                        && !location.starts_with("Safari Zone")
+                        && data::encounter_species(location, category, game)
+                            .iter()
+                            .all(|&id| planner::species_issue(id).is_none())
+                })
+                .map(|(location, _)| location)
+                .collect();
+            let mut actual: Vec<_> = routes(category)
+                .iter()
+                .filter(|(route, _)| route.game == game)
+                .map(|(_, place)| *place)
+                .collect();
+            actual.sort_unstable();
+            assert_eq!(actual, expected, "{game} {category}");
+            assert_eq!(actual.len(), 45, "{game} {category}");
+        }
     }
 }
 
@@ -164,18 +179,22 @@ fn places_without_a_confirmed_standing_never_get_a_plan() {
     let case = super::case("single");
     for (category, ..) in RODS {
         for (route, location) in routes(category) {
-            assert_eq!(route.blocked, Some("待实机确认站位"), "{location}");
+            let reason = match route.game {
+                "fr_nx2" => "待实机确认站位",
+                _ => "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位",
+            };
+            assert_eq!(route.blocked, Some(reason), "{location}");
             let zh = data::game_text()["location_en_to_zh"][location]
                 .as_str()
                 .unwrap();
-            for species in data::encounter_species(location, category, GAME) {
+            for species in data::encounter_species(location, category, route.game) {
                 for name in [location, zh] {
                     for gift in [false, true] {
                         let options = RunOptions {
                             mystery_gift_enabled: gift,
                             ..Default::default()
                         };
-                        let plan = plan_at(&case, category, name, species);
+                        let plan = plan_at(&case, route.game, category, name, species);
                         assert_eq!(Plan::new(&plan, &options).err().as_deref(), route.blocked);
                     }
                 }
@@ -192,8 +211,8 @@ fn every_label_needed_by_a_fishing_target_is_built_in() {
         assert!(frlg_automation::flow::LABELS.contains(&label), "{label}");
     }
     for (category, ..) in RODS {
-        for (_, location) in routes(category) {
-            for id in data::encounter_species(location, category, GAME) {
+        for (route, location) in routes(category) {
+            for id in data::encounter_species(location, category, route.game) {
                 let prefix = format!("{id:03}_");
                 let sprites: Vec<_> = builtin_labels()
                     .iter()
@@ -321,16 +340,17 @@ fn matches_the_script(mut case: Case, job: &Job, route: &str, tv: &str) -> World
 fn every_place_follows_the_script(index: usize) {
     let (category, fixture, _) = RODS[index];
     let mut random = Random(41 + index as u64);
-    let mut kept = 0;
+    let mut kept = [0; 2];
     for (route, location) in routes(category) {
         for (name, tv) in [("single", "no_tv"), ("single_tv", "tv")] {
             let mut case = fishing(name);
             case.debug = false;
+            use_version(&mut case, route.game);
             let seed = u16::from_str_radix(case.seed, 16).unwrap();
             let method = [1, 2, 4][random.below(3) as usize];
             let (advances, mon) = loop {
                 let at = case.advances as u32 + random.below(180) as u32 - 90;
-                let mon = wild(category, location, seed, at, method);
+                let mon = wild((route, location), seed, at, method);
                 if shiny(mon.pid, case.tsv) == 0 {
                     break (at, mon);
                 }
@@ -338,14 +358,13 @@ fn every_place_follows_the_script(index: usize) {
             case.setup.encounters = vec![mon.encounter()];
             case.setup.candies = case.setup.encounters[0].grown.len();
             case.setup.bites = vec![Bite::Hooked(1000 + random.below(5400))];
-            let job = Job {
-                plan: Plan::for_route(route, &plan_at(&case, category, location, mon.species))
-                    .unwrap(),
-                ..device::job(&case)
-            };
+            let job = job_at(&case, route, mon.species);
             let world = matches_the_script(case, &job, fixture, tv);
             let result = &results(&world)[0];
-            let context = format!("{location} {tv} {advances} 方法 {method}：{result}");
+            let context = format!(
+                "{} {location} {tv} {advances} 方法 {method}：{result}",
+                route.game
+            );
             let candidates = result["candidates"].as_array().unwrap();
             assert!(
                 candidates.iter().any(|hit| hit["advances"] == advances
@@ -359,7 +378,7 @@ fn every_place_follows_the_script(index: usize) {
                 .trace
                 .iter()
                 .any(|(_, text)| text.contains("候选含闪光"));
-            kept += u32::from(maybe);
+            kept[usize::from(route.game == GAMES[1])] += u32::from(maybe);
             // 个体值完全相同的几只喂糖也分不开，按多解停机。其余必须唯一。
             let first = &candidates[0]["ivs"];
             assert!(
@@ -368,7 +387,10 @@ fn every_place_follows_the_script(index: usize) {
             );
         }
     }
-    assert!(kept <= 9, "应当只有少数场次保留现场：{kept}");
+    assert!(
+        kept.iter().all(|count| *count <= 9),
+        "每个版本应当只有少数场次保留现场：{kept:?}"
+    );
 }
 
 #[test]

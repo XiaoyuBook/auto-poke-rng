@@ -561,7 +561,10 @@ impl Device for Port<'_> {
             .contains("超时")
             .then(|| {
                 let view = frame_image(frame.as_deref()?).ok()?;
-                vision::home_capture_hint(thumbnail(view).ok()?.bytes())
+                let gray = thumbnail(view).ok()?;
+                // #45：色阶和偏移也会让游戏名认不出，先排除它们再说选错了游戏。
+                vision::home_capture_hint(gray.bytes())
+                    .or_else(|| vision::other_game_hint(gray.bytes()))
             })
             .flatten();
         self.video.0.get_or_init(|| super::InitFailure {
@@ -1302,6 +1305,66 @@ mod tests {
                 port.fail("第 0 轮等待 HOME 超时");
                 let error = &video.0.get().unwrap().reason;
                 assert!(error.contains(expected), "{prompt} {dx} {dy} {error}");
+            }
+        }
+    }
+
+    // #45：HOME 上选中的不是火红时认不出页面，不会发键，超时后要说明可能选错了游戏。
+    // 选中的就是火红时不能这样说。
+    #[test]
+    fn home_timeout_names_a_different_game() {
+        let dir = tempfile::tempdir().unwrap();
+        let gateway = CoreGateway::new(crate::GatewayOptions::new(
+            dir.path(),
+            dir.path().join("scripts"),
+        ))
+        .unwrap();
+        let token = arbiter::CancelSource::new().token();
+        let gate = RunGate::new(&token, &|| Ok(()));
+        for prompt in ["play", "ready"] {
+            let fire = vision::fixture(&["home", "online", prompt]);
+            // 名称栏左右翻转，当作另一个名称：同样的底色和字体，笔画位置不同。
+            let mut other = fire.clone();
+            for row in 38..48 {
+                other[row * 320 + 4..row * 320 + 116].reverse();
+            }
+            let mut blank = fire.clone();
+            for row in 38..48 {
+                blank[row * 320 + 4..row * 320 + 116].fill(236);
+            }
+            for (gray, reason, hinted) in [
+                (&other, "第 0 轮等待 HOME 超时", true),
+                (&other, "视频断开", false),
+                (&fire, "第 0 轮等待 HOME 超时", false),
+                (&blank, "第 0 轮等待 HOME 超时", false),
+            ] {
+                let pixels = (0..1920 * 1080)
+                    .map(|i: usize| gray[i / 1920 / 6 * 320 + i % 1920 / 6])
+                    .collect();
+                let video = super::super::VideoWatch::default();
+                let port = Port {
+                    gateway: &gateway,
+                    generation: 1,
+                    gate: &gate,
+                    sink: &mut Offline,
+                    templates: &Templates::new(),
+                    debug: false,
+                    video: &video,
+                    frame: Some(Arc::new(gray_frame(1, pixels))),
+                    map: None,
+                    scores: String::new(),
+                };
+                if !std::ptr::eq(gray, &fire) {
+                    let view = frame_image(port.frame.as_ref().unwrap()).unwrap();
+                    let screen =
+                        recognize(view, port.templates, None, &mut String::new(), true, || {
+                            Ok(())
+                        });
+                    assert_eq!(screen.unwrap(), Screen::Unknown, "{prompt}");
+                }
+                port.fail(reason);
+                let error = &video.0.get().unwrap().reason;
+                assert_eq!(error.contains("不是英文火红"), hinted, "{prompt} {error}");
             }
         }
     }
