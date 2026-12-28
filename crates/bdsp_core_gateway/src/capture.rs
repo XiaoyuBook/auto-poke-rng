@@ -207,6 +207,17 @@ impl CoreGateway {
         Ok(Value::Null)
     }
 
+    /// 等持有会话锁的一方发布完，见网关的 `wait_interactive_results`。
+    pub(crate) fn wait_capture_published(&self) {
+        drop(self.capture.0.lock().unwrap());
+    }
+
+    /// 测试用：采集会话锁此刻是否被持有。
+    #[cfg(test)]
+    pub(crate) fn capture_session_held(&self) -> bool {
+        self.capture.0.try_lock().is_err()
+    }
+
     pub(crate) fn active_capture(&self) -> bool {
         self.capture.0.lock().unwrap().capture.is_some()
     }

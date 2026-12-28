@@ -218,3 +218,89 @@ fn script_end_admits_the_next_run_at_once() {
         assert_eq!(admission, Ok(()), "终态早于交互槽归还：{text}");
     }
 }
+
+/// 停止一次脚本或采集，并在其终态发布前插入一次后台扫描，返回忙碌之后“终态”与“空闲”的先后。
+fn order_with_scan_before_the_result(capture: bool) -> Vec<&'static str> {
+    const SCAN: &str = "模拟后台扫描";
+    let dir = tempfile::tempdir().unwrap();
+    let gateway = gateway(&dir);
+    gateway
+        .controller
+        .connect_with(
+            "COM20",
+            Box::new(controller_port::MockEasyConTransport::new()),
+        )
+        .unwrap();
+    saved_seed(&gateway);
+    let is_result = move |event: &Value| {
+        if capture {
+            event["type"] == "capture.result"
+        } else {
+            event["type"] == "script.state"
+                && matches!(event["state"]["status"].as_str(), Some("idle" | "error"))
+        }
+    };
+    // 扫描要么停在会话锁上，要么已经广播完，两者都有明确信号，不靠等待时长判断。
+    // 其他线程的空闲读取也会经过这个钩子，只认扫描线程。
+    let (progress, reached) = mpsc::channel();
+    let blocked = progress.clone();
+    *gateway.idle_blocked_hook.lock().unwrap() = Some(Arc::new(move || {
+        if thread::current().name() == Some(SCAN) {
+            let _ = blocked.send(());
+        }
+    }));
+    let reached = Mutex::new(reached);
+    let fired = AtomicBool::new(false);
+    *gateway.before_emit_hook.lock().unwrap() = Some(Arc::new(move |gateway, event| {
+        if !is_result(event) || fired.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let (scan, done) = (gateway.clone(), progress.clone());
+        thread::Builder::new()
+            .name(SCAN.into())
+            .spawn(move || {
+                scan.sync_activity();
+                let _ = done.send(());
+            })
+            .unwrap();
+        let reached = reached.lock().unwrap();
+        reached.recv_timeout(EVENT_TIMEOUT).expect("扫描没有进展");
+    }));
+    let events = gateway.subscribe_events();
+    let (start, payload, stop) = if capture {
+        let payload = json!({"seedConfigId":"config_slot.json","mode":"seed","test":false});
+        ("capture.start", payload, "capture.stop")
+    } else {
+        let payload = json!({"path":"slot.txt","text":"WAIT 60000\n"});
+        ("scripts.run", payload, "scripts.stop")
+    };
+    gateway.request(start, payload).unwrap();
+    gateway.request(stop, json!({})).unwrap();
+    let mut busy = false;
+    let order = std::iter::from_fn(|| events.recv_timeout(EVENT_TIMEOUT).ok())
+        .filter_map(|envelope| {
+            let event = envelope.event;
+            if event["type"] == "app.activity" {
+                let was = std::mem::replace(&mut busy, event["activity"]["busy"] == true);
+                (was && !busy).then_some("空闲")
+            } else {
+                is_result(&event).then_some("终态")
+            }
+        })
+        .take(2)
+        .collect();
+    gateway.shutdown_drain().unwrap();
+    order
+}
+
+#[test]
+fn script_end_is_published_before_the_idle_activity() {
+    // SPEC-LOCK：交互槽归还后、脚本终态发布前，后台扫描读到槽已空。空闲仍须排在终态之后。
+    assert_eq!(order_with_scan_before_the_result(false), ["终态", "空闲"]);
+}
+
+#[test]
+fn capture_result_is_published_before_the_idle_activity() {
+    // SPEC-LOCK：采集收尾同样先归还槽再发布，空闲须排在采集结果之后。
+    assert_eq!(order_with_scan_before_the_result(true), ["终态", "空闲"]);
+}
