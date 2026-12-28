@@ -4,7 +4,7 @@ use super::candy::{Lookalikes, plain};
 use super::{Random, case, gift, grass, presses, results, roaming, rods, stationary, surf};
 use crate::device::{self, STOPPED, Virtual, run, run_job};
 use crate::game::{Case, Ending, Scene, Sound, UNREADABLE, World, egg_case};
-use frlg_automation::flow::{Job, Kind, Listening, Mode, Port, ROUTES};
+use frlg_automation::flow::{Job, Kind, Lag, Listening, Mode, Port, ROUTES};
 use std::time::Duration;
 
 /// 附录 B.2：音效在认出名字后约 0.4 秒开始，长 0.77 秒。
@@ -510,6 +510,35 @@ fn an_unclear_verdict_after_the_usual_moment_leaves_only_the_stats_page() {
     }
 }
 
+// Issue #108：报给轮次记录的时差结论与实际用法一致。每场战斗先作废上一场的结论，再报一次自己的。
+// 听清且没听到时没有用时差；出场推迟之后才没听清的看不准，不能写成“没有时差”。
+#[test]
+fn the_reported_lag_says_whether_it_can_be_relied_on() {
+    for (name, mut case, job) in measured_battles() {
+        let (_, plain) = play(&case, &job, 0, |device| device.sound_lag = None);
+        assert_eq!(plain.lags, [None, Some(Lag::Clear)], "{name}");
+        let (_, quiet) = play(&case, &job, 60, |_| {});
+        assert_eq!(quiet.lags, [None, Some(Lag::Unused)], "{name}");
+        let usual = usual_send_out(&plain.world, &quiet);
+        for (start, what, lag) in [
+            (usual + 20, Sound::Lost, Lag::Unreliable),
+            (0, Sound::Silent, Lag::Clear),
+        ] {
+            let (_, device) = play(&case, &job, 60, |device| {
+                device.world.sounds = vec![(start, u64::MAX, what)];
+            });
+            assert_eq!(device.lags, [None, Some(lag)], "{name} {what:?}");
+        }
+        case.setup.encounters[0].ending = Ending::LateShiny;
+        let (_, late) = play(&case, &job, 0, |device| device.sound_lag = None);
+        assert_eq!(late.lags, [None, Some(Lag::Shiny)], "{name}");
+        // 精灵图先判出闪光，没有走到时差。
+        case.setup.encounters[0].ending = Ending::SpriteShiny;
+        let (_, sprite) = play(&case, &job, 0, |device| device.sound_lag = None);
+        assert_eq!(sprite.lags, [None], "{name}");
+    }
+}
+
 // SPEC-FRLG：到原定的出场时刻一直静音才算已坏。那一刻之前已经有过声音的，按键、日志和结果与录音正常时相同。
 // 认定之后才出现的声音不能再得出“没听到”，出闪音效照样停在投球之前。
 #[test]
@@ -643,6 +672,8 @@ fn a_stop_after_the_verdict_keeps_it() {
             });
             assert_eq!(result, Ok(()), "{name} {after}");
             assert_eq!(device.world.trace, plain.world.trace, "{name} {after}");
+            // 画面判出的闪光，声音没有结论就停下，不能报成听到。
+            assert!(device.heard_at.is_empty(), "{name} {after}");
             assert!(device.world.now <= found + after + 10, "{name} {after}");
         }
     }
@@ -665,6 +696,10 @@ fn a_heard_shiny_is_written_before_the_score() {
             assert_eq!(kept(&device.world, "战斗声音中"), 1, "{name} {stop}");
             assert!(sound_notes(&device.world).is_empty(), "{name} {stop}");
             assert!(keys_after(&device.world, sound.0).is_empty(), "{name}");
+            // Issue #108：分数没有出来，也已先报过听到，轮次记录才不会写成没有结论。
+            let rows = &device.world.trace;
+            let told = rows.iter().position(|(_, text)| text.contains("检测到闪光，保留现场"));
+            assert_eq!(device.heard_at, [told.unwrap()], "{name} {stop}");
         }
     }
 }

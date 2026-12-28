@@ -70,6 +70,14 @@ fn egg(case: &mut Case) -> &mut Egg {
     }
 }
 
+/// 核对用的野生以 `witness` 结束、孵出的波克比以 `hatched` 结束的一轮。
+pub(super) fn ending_in(witness: Ending, hatched: Ending) -> Case {
+    let mut scene = scene(false, &[0], direct(false));
+    scene.setup.encounters[0].ending = witness;
+    egg(&mut scene).hatch.ending = hatched;
+    scene
+}
+
 /// 不用喂糖就能定出 Seed 的一帧，对照按键时用。
 fn direct(tv: bool) -> u32 {
     direct_in("fr_nx2", tv)
@@ -339,6 +347,34 @@ fn candies_and_shinies_during_the_seed_check() {
     assert_eq!(result, Ok(()));
     assert_eq!(edges(&device.world).last().unwrap().1, "松开 A");
     assert!(results(&device.world).is_empty());
+
+    // 喂糖后才看清野生的出闪标志：之后停止也按遇闪结束，核对的结果照常写下，不孵蛋也不再按键。
+    let mut fed = scene(false, &[0], frames);
+    fed.record = true;
+    let mon = &mut fed.setup.encounters[0];
+    let mut grown = mon.grown.to_vec();
+    grown[0].shiny = true;
+    mon.grown = Vec::leak(grown);
+    let mut stop = None;
+    for interrupted in [false, true] {
+        let case = Case {
+            setup: fed.setup.clone(),
+            ..fed
+        };
+        let (result, device) = play(case, TOGEPI, |device| {
+            device.world.stop_at = stop.or(device.world.stop_at)
+        });
+        assert_eq!(result, Ok(()), "{interrupted}");
+        assert_eq!(count(&device.world, "在能力页检测到闪光"), 1);
+        assert_eq!(
+            count(&device.world, "自动录像没有完成"),
+            usize::from(interrupted)
+        );
+        assert_eq!(results(&device.world).len(), 1, "{interrupted}");
+        assert_eq!(edges(&device.world).last().unwrap().1, "松开 CAPTURE");
+        assert_eq!(count(&device.world, "开始孵蛋"), 0);
+        stop = Some(when(&device.world, "按下 CAPTURE") + 700);
+    }
 
     let mut sprite = scene(false, &[0], frames);
     sprite.setup.encounters[0].ending = Ending::SpriteShiny;

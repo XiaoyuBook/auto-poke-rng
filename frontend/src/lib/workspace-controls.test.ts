@@ -352,6 +352,23 @@ it.each([{ throughRound: 2 }, { runId: 'run', round: 2 }])('清理 %o 后继续�
   }
 });
 
+it('火叶写好一轮的通知只让记录页重读，不动珍钻任务和所选轮次', () => {
+  // Issue #108：`recordsRevision` 变化会清空列表并丢掉所选轮次，新增记录不能走这一条。
+  let push!: (event: BackendEvent) => void;
+  const off = connectBackend({ request: async () => undefined as never, subscribe(listener) { push = listener; return () => {}; } });
+  try {
+    push({ type: 'run.started', runId: 'run', kind: 'hunt', startPoint: 'script', loop: { kind: 'once' }, startedAt: 0 });
+    const { task, recordsRevision, recordsAdded } = getState();
+    push({ type: 'records.added', runId: '9', round: 1 });
+    push({ type: 'records.added', runId: '9', round: 2 });
+    expect(getState()).toMatchObject({ recordsRevision, recordsAdded: recordsAdded + 2 });
+    expect(getState().task).toBe(task);
+  } finally {
+    off();
+    setState(() => ({ task: null }));
+  }
+});
+
 it.each([
   ['停止前', { throughRound: 3 }], ['停止后', { throughRound: 3 }],
   ['停止前', { round: 3 }], ['停止后', { round: 3 }],

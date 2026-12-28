@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 /// 一直等待或一直重来的错误在这一刻强行停止，用例因此失败而不是卡住（虚拟毫秒）。
 const LIMIT: u64 = 20_000_000;
 
-fn copy(case: &Case) -> Case {
+pub(super) fn copy(case: &Case) -> Case {
     Case {
         setup: case.setup.clone(),
         ..*case
@@ -47,7 +47,7 @@ fn plan_on(job: &Job, route: &'static Route) -> Plan {
 }
 
 /// 同一个任务，轮次策略换成 `mode`。
-fn in_mode(job: &Job, mode: Mode) -> Job {
+pub(super) fn in_mode(job: &Job, mode: Mode) -> Job {
     let plan = plan_on(job, job.plan.route());
     Job { plan, mode, ..*job }
 }
@@ -61,7 +61,7 @@ fn on_switch_1(route: &'static Route) -> &'static Route {
 }
 
 /// 每个版本、每种主机、每类目标的场景。能运行的才列，凤王和叶绿的代欧奇希斯不在其中。
-fn scenes() -> Vec<(Case, Job)> {
+pub(super) fn scenes() -> Vec<(Case, Job)> {
     // 草丛、冲浪、钓竿和狩猎地带四个版本都有，其余只有 Switch 2 的。
     let mut all: Vec<_> = sound::battles()
         .into_iter()
@@ -106,7 +106,7 @@ fn scenes() -> Vec<(Case, Job)> {
     all
 }
 
-fn name(job: &Job) -> String {
+pub(super) fn name(job: &Job) -> String {
     let route = job.plan.route();
     format!(
         "{} {} {}",

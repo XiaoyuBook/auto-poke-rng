@@ -12,6 +12,7 @@ import { LabelPage } from './LabelEditor';
 import { ScriptFiles } from '../ui/stage';
 import { Pager } from '../ui/desk';
 import { TargetTile } from '../ui/handoff';
+import { fmtInt } from '../lib/format';
 import { emptyLabel } from '../lib/labels';
 import { DEFAULT_SAVES } from '../lib/saves';
 import calibrationCases from '../../../crates/core_scenarios/tests/fixtures/shiny-calibration.json';
@@ -1683,6 +1684,61 @@ describe('SPEC-22/24/28 自动 TID 与记录', () => {
     const details = nodes(view()).find((node) => node.props.round === summary)!;
     const tree = mount(() => (details.type as (props: Element['props']) => ReactNode)(details.props))(false);
     expect(text(tree).includes('请于游戏内核对训练家卡片上的号码')).toBe(outcome === 'named');
+  });
+
+  // Issue #108：珍钻与火叶混在一起时都能打开，一眼看得出属于哪个游戏，并能按游戏筛选。
+  // 火叶没有候选快照，不去查候选；没有的判闪结论写明没有，不留空也不当成未闪。
+  it('珍钻与火叶记录混在一起时按游戏区分、筛选并显示各自内容', async () => {
+    const old: RoundSummary = { runId: '1', round: 1, kind: 'hunt', outcome: 'notShiny', startedAt: 1, endedAt: 2,
+      frozen: { delay: 50, species: 481, strategy: 'fixed', scriptWaitFrames: 0 }, candidateCount: 1, warnings: [], researchCount: 0 };
+    const fire: RoundSummary = { ...old, runId: '2', round: 3, kind: 'frlg', outcome: 'failed', startedAt: 5, endedAt: 6, candidateCount: 0,
+      frozen: { delay: 0, species: 32, strategy: 'fixed', scriptWaitFrames: 0 },
+      frlg: { game: 'lg_nx2', unverified: true, category: 'Grass', location: 'Safari Zone Center', targetSeed: 'B744', targetAdvances: 11985, retries: 4, retryReason: '第 3 轮作废，对方逃跑',
+        detail: '视频已断开或换源', sound: 'unclear' } };
+    const gift: RoundSummary = { ...fire, runId: '3', round: 4, outcome: 'notShiny', startedAt: 7, frlg: { game: 'fr_nx', category: 'Gift', targetSeed: '7422', targetAdvances: 9, retries: 0,
+      detail: '普通个体，已重开下一轮', seed: '7421', advances: 12, resultFile: 'native-runs/7/result.json' } };
+    const asked: string[] = [];
+    wire.request.mockImplementation(async (command) => {
+      asked.push(command);
+      if (command === 'records.rounds') return [old, fire, gift];
+      if (command === 'frlg.options') return { locationZh: { 'Safari Zone Center': '狩猎地带中央' } };
+      return command === 'records.stopReport' ? null : [];
+    });
+    const page = RecordsPage() as Element;
+    const view = mount(() => (page.type as (props: Element['props']) => ReactNode)(page.props));
+    view();
+    await flush();
+    const rows = () => nodes(view()).filter((node) => node.type === 'button' && String(node.props.className).startsWith('rec-round')).map((node) => node.props['aria-label'] as string);
+    expect(rows()).toHaveLength(3);
+    expect(text(view())).toContain('叶绿');
+    expect(text(view())).toContain('重开 4 次');
+    // 只有带标记的一次运行标出，没有这一项的不能写成未验证。
+    expect(text(view()).split('未经实机验证')).toHaveLength(2);
+    const seg = nodes(view()).find((node) => node.props.label === '游戏筛选')!;
+    seg.props.onChange('bdsp');
+    expect(rows()).toHaveLength(1);
+    seg.props.onChange('frlg');
+    expect(rows().map((label) => label.split('，').slice(0, 2).join('，'))).toEqual(['第 4 轮，未出闪', '第 3 轮，异常停机']);
+    asked.length = 0;
+    const show = async (round: RoundSummary) => {
+      const element = nodes(view()).find((node) => node.props.round !== undefined && typeof node.type === 'function' && node.props.transfer)!;
+      const details = mount(() => (element.type as (props: Element['props']) => ReactNode)({ ...element.props, round, view: 'cands' }));
+      details();
+      await flush();
+      const inner = nodes(details(false)).find((node) => node.props.frlg)!;
+      const summary = mount(() => (inner.type as (props: Element['props']) => ReactNode)(inner.props));
+      summary();
+      await flush();
+      return text(summary(false));
+    };
+    const failed = await show(fire);
+    for (const part of ['叶绿英文版，Switch 2', '狩猎地带中央', 'B744', fmtInt(11985), '视频已断开或换源', '未能听清', '未进行', '4 次，最近一次：第 3 轮作废，对方逃跑', '未写入', '未经实机验证']) expect(failed).toContain(part);
+    const ordinary = await show(gift);
+    for (const part of ['火红英文版，Switch', '7421', '无结论', 'native-runs/7/result.json']) expect(ordinary).toContain(part);
+    expect(ordinary).not.toContain('作废重开');
+    expect(ordinary).not.toContain('未经实机验证');
+    expect(asked).not.toContain('records.candidates');
+    expect(asked).not.toContain('records.snapshots');
   });
 
   // 实机反馈回归：运行中或停机后点击轮次记录时，快照缺少嵌套 seed 对象（仅含顶层 seed0/seed1 或缺省）不得抛出渲染异常导致黑屏。

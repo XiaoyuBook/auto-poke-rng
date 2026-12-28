@@ -189,6 +189,7 @@ export const OUTCOME: Record<RoundSummary['outcome'], { l: string; tone: string 
   userStopped: { l: '用户停止', tone: '' },
   deviceLost: { l: '设备断开', tone: 'bad' },
   scriptError: { l: '脚本失败', tone: 'bad' },
+  failed: { l: '异常停机', tone: 'bad' },
   missed: { l: '未命中', tone: 'warn' },
   // SPEC-11/12: 没有判闪证据时提醒人工核对，保留与明确未闪不同的视觉状态。
   unknown: { l: '未判定，待人工核对', tone: 'warn' },

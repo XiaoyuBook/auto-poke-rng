@@ -151,6 +151,16 @@ fn with_wilds(case: &mut Case, route: &'static Route, drifts: &[i64]) -> Job {
     job_at(case, route, species)
 }
 
+/// 中央区草丛第一只就以 `ending` 结束的场景。
+pub(super) fn ending_in(ending: Ending) -> (Case, Job) {
+    let route = find("fr_nx2", "Grass", AREAS[0]);
+    let mut case = outing("single", route);
+    (case.mode, case.record) = ("连续校准", true);
+    let job = with_wilds(&mut case, route, &[0, 6]);
+    case.setup.encounters[0].ending = ending;
+    (case, job)
+}
+
 /// 跑完一个场景。连续模式下作废会一直重来，默认到足够晚的时刻强行停止，用例因此失败而不是卡住。
 fn play(case: Case, job: &Job, edit: impl FnOnce(&mut Virtual)) -> (Result<(), String>, Virtual) {
     run_job(case, job, |device| {

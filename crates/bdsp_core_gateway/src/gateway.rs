@@ -4,7 +4,7 @@ use std::{
     ops::Deref,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, OnceLock,
+        Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
@@ -917,15 +917,22 @@ impl CoreGateway {
     /// SPEC-LOCK / R.4：收尾持会话锁先归还交互槽，再发布终态。后台扫描此时读到槽已空，若直接广播空闲，
     /// 界面会先收到空闲、后收到脚本终态或采集结果。读到槽已空之后再取一次锁，空闲因此总在终态之后。
     fn wait_interactive_results(&self) {
+        self.wait_script_published();
+        self.wait_capture_published();
+    }
+
+    /// 等会话锁放开，不读取内容。`T` 是脚本或采集的会话。
+    ///
+    /// 只借锁排在持有者之后，所以忽略中毒：某个工作线程持锁 panic 后，后台扫描和无关请求仍要继续。
+    pub(crate) fn wait_session<T>(&self, session: &Mutex<T>) {
         #[cfg(test)]
-        if self.script_session_held() || self.capture_session_held() {
+        if matches!(session.try_lock(), Err(std::sync::TryLockError::WouldBlock)) {
             let hook = self.idle_blocked_hook.lock().unwrap().clone();
             if let Some(hook) = hook {
                 hook();
             }
         }
-        self.wait_script_published();
-        self.wait_capture_published();
+        drop(session.lock().unwrap_or_else(PoisonError::into_inner));
     }
 
     fn activity_blockers(&self) -> Vec<Value> {

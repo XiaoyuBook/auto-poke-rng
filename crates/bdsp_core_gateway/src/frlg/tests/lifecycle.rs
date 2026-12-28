@@ -377,6 +377,107 @@ fn the_completion_text_keeps_the_conclusion_of_the_round() {
     );
 }
 
+/// SPEC-FRLG：判出闪光之后，本轮写完结果、又说了别的话，结论都不变，收尾只能追加。
+#[test]
+fn the_shiny_conclusion_is_never_replaced() {
+    const SHINY: &str = "原生校准在能力页检测到闪光，保留现场";
+    for settled in [false, true] {
+        let outcome = Outcome::default();
+        outcome.note("第 1 轮能力没读出来，连续 1 轮");
+        outcome.settled.set(settled);
+        outcome.conclude(SHINY);
+        outcome.note("候选有多解，保留全部帧位");
+        outcome.settled.set(false);
+        outcome.note("首轮校准完成，结果已写入 result.json");
+        assert_eq!(outcome.text.borrow().as_deref(), Some(SHINY));
+        outcome.append("归中失败：串口已断开");
+        let text = outcome.text.take().unwrap();
+        assert_eq!(text, format!("{SHINY}，归中失败：串口已断开"));
+    }
+}
+
+/// SPEC-FRLG / SPEC-LOCK / SPEC-16：判出闪光后按住截图键时停止、断开伊机控或断流，以及之后流程报错、
+/// 线程异常，终态、界面状态、日志和本轮记录都是遇闪。只写过截图键，手柄归中；归中失败照实写进回执，
+/// 并追加在结论后面。
+#[test]
+fn a_shiny_stays_the_ending_whatever_happens_during_the_capture() {
+    const SHINY: &str = "原生校准在战斗时差检测到闪光，保留现场";
+    for (what, note) in [
+        ("没有打断", None),
+        ("scripts.stop", None),
+        ("task.stop", None),
+        ("devices.disconnectVideo", None),
+        ("devices.reconnectVideo", None),
+        ("devices.disconnectEasyCon", Some("归中失败")),
+        ("devices.reconnectEasyCon", Some("归中失败")),
+        ("之后报错", Some("磁盘已满")),
+        ("之后异常", Some("运行线程异常终止")),
+    ] {
+        let stage = Stage::new("shiny-ending");
+        let gateway = stage.rig.gateway.clone();
+        let terminals = gateway.subscribe_run_terminal();
+        let fired = if what.contains('.') {
+            stage.play_with_fault_while_held(what)
+        } else {
+            stage.play(|_, _| {});
+            Arc::new(AtomicBool::new(true))
+        };
+        *gateway.frlg.cycle_hook.lock().unwrap() = Some(Box::new(move |flow| {
+            flow.shiny("战斗时差");
+            match what {
+                "之后报错" => Err("磁盘已满".into()),
+                "之后异常" => panic!("测试用的运行线程异常"),
+                _ => Ok(()),
+            }
+        }));
+        let mut init = init::unknown_screen_fixture(&stage.rig.dir);
+        init.already_at_map = true;
+        let run = gateway.admit_checked().unwrap();
+        let permit = gateway.runs.permit().unwrap();
+        let hooks = FrlgRunHooks {
+            initialization: init,
+        };
+        let job = native::recording_launch(&stage.rig.dir);
+        run.start(job, hooks).unwrap();
+        let state = stage.rig.wait_idle();
+        assert!(fired.load(Ordering::Acquire), "{what}");
+        assert_eq!(state["status"], "idle", "{what}: {state}");
+        assert!(state["error"].is_null(), "{what}: {state}");
+        let published: Vec<RunTerminal> = terminals.try_iter().collect();
+        assert_eq!(published.len(), 1, "{what}");
+        let event = &published[0].event;
+        assert_eq!(event.status, TerminalStatus::Completed, "{what}");
+        assert!(event.detail.starts_with(SHINY), "{what}: {event:?}");
+        match note {
+            None => assert_eq!(event.detail, SHINY, "{what}"),
+            Some(note) => assert!(event.detail.contains(note), "{what}: {event:?}"),
+        }
+        // 本轮记录与通知同一句。这里没有换轮，按键都记在第 0 轮。
+        let keys = fs::read(stage.rig.dir.join("keys-0.json")).unwrap();
+        let keys: Value = serde_json::from_slice(&keys).unwrap();
+        assert_eq!(keys["ended"], event.detail, "{what}");
+        // Issue #108：轮次记录同样写遇闪，说明与通知同一句，含追加的原因。
+        let rows = gateway.request("records.rounds", json!({})).unwrap();
+        assert_eq!(rows.as_array().unwrap().len(), 1, "{what}: {rows}");
+        assert_eq!(rows[0]["outcome"], "shiny", "{what}");
+        assert_eq!(rows[0]["frlg"]["detail"], event.detail, "{what}");
+        assert_eq!(stage.rig.presses(), 1, "{what}");
+        assert_eq!(
+            stage.keys(),
+            [controller_port::SwitchButton::Capture],
+            "{what}"
+        );
+        assert_released(&stage.rig, what);
+        let trail = stage.rig.trail();
+        assert!(trail.iter().any(|row| row == SHINY), "{what}");
+        let told = trail.iter().any(|row| row.contains("收尾没有完成"));
+        assert_eq!(told, note.is_some(), "{what}: {trail:?}");
+        let outcome = receipt(&gateway, &permit);
+        let failed = note == Some("归中失败");
+        assert_eq!(outcome.report.failures.len(), usize::from(failed), "{what}");
+    }
+}
+
 /// 让本轮立即正常结束的流程，画面从地图开始。
 fn finish_at_once(rig: &Rig) -> init::Initialization {
     *rig.gateway.frlg.cycle_hook.lock().unwrap() = Some(Box::new(|_| Ok(())));

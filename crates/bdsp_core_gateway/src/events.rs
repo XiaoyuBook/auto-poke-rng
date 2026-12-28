@@ -400,7 +400,8 @@ fn slice_of(kind: &str, event: &Value) -> GatewaySlice {
         }
         "script.state" => Script,
         "phase" | "progress" | "progress.clear" | "naming.result" | "tid.rows"
-        | "target.locked" | "target.cleared" | "search.snapshot" | "records.cleared" => Run,
+        | "target.locked" | "target.cleared" | "search.snapshot" | "records.cleared"
+        | "records.added" => Run,
         k if k.starts_with("run.") || k.starts_with("round.") => Run,
         _ => Prefs,
     }
@@ -582,7 +583,8 @@ impl State {
                 self.recorded.clear()
             }
             // SPEC-18：每次保活失败都要独立告警，连续两次占锁失败也不能按相同文案去重。
-            "capture.warning" | "controller.gamepadClosed" => return true,
+            // 新增记录只提醒已打开的记录页重读，重连后页面自会读取全部记录，不需要回放。
+            "capture.warning" | "controller.gamepadClosed" | "records.added" => return true,
             _ => {}
         }
         let key = match kind {

@@ -375,13 +375,7 @@ impl CoreGateway {
 
     /// 等持有会话锁的一方发布完，见网关的 `wait_interactive_results`。
     pub(crate) fn wait_script_published(&self) {
-        drop(self.script.0.lock().unwrap());
-    }
-
-    /// 测试用：脚本会话锁此刻是否被持有。
-    #[cfg(test)]
-    pub(crate) fn script_session_held(&self) -> bool {
-        self.script.0.try_lock().is_err()
+        self.wait_session(&self.script.0);
     }
 
     pub(crate) fn script_runtime_state(&self) -> ScriptRunState {
