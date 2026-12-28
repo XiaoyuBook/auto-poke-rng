@@ -890,44 +890,75 @@ fn surfing_never_throws_at_an_ambush_however_slow_the_recognition_is() {
     }
 }
 
-// SPEC-FRLG：已知限制。上水的按键与对照脚本一致，不另外确认还在地图上。两次 A 相隔 500 ms，遇敌文字关掉后
-// 菜单在这之内出现时一定不投球；来得更晚时仍可能投出球，只保证之后停机保留现场，不按 HOME、不重开。
-// 真机上的间隔没有实测过，放行北区和西区之前要先量。
+/// 北区和西区走到水边附近遇到闪光时的一场。一趟只遇敌一次，后面不会再遇到别的把继续走完盖住。
+struct Shore {
+    menu_ms: u64,
+    read: u64,
+    mute: &'static [&'static str],
+    trip: usize,
+    step: i32,
+    late_ms: u64,
+    /// 投球后菜单残留、按 B 后结果文字残留的毫秒数。
+    linger: (u64, u64),
+    /// 误投后的结局、多久出现，以及抓到后按几次 B 回到地图。
+    fate: (Scene, u64, u8),
+}
+
+impl Shore {
+    fn play(&self, route: &'static Route) -> (Result<(), String>, Virtual) {
+        let mut case = outing("continuous", route);
+        case.setup.buffer_ms = 5000;
+        let job = with_wilds(&mut case, route, &[60]);
+        case.setup.encounters[0].ending = Ending::SpriteShiny;
+        case.setup.late_ms = self.late_ms;
+        let safari = case.setup.safari.as_mut().unwrap();
+        safari.ambush = Some((self.trip, self.step));
+        safari.menu_ms = self.menu_ms;
+        safari.menu_linger_ms = Some(self.linger.0);
+        safari.text_linger_ms = Some(self.linger.1);
+        safari.once = true;
+        let (scene, result_ms, closes) = self.fate;
+        (safari.result_ms, safari.closes) = (result_ms, closes);
+        fates(&mut case, &[(0, scene)]);
+        play(case, &job, |device| {
+            device.world.read_ms = self.read;
+            device.mute = self.mute;
+        })
+    }
+}
+
+const WORDS: &[&str] = &["野生出现", "时差检测"];
+const STEPS: [(usize, i32); 4] = [(0, 15), (0, 17), (1, 9), (1, 17)];
+
+// SPEC-FRLG：已知限制。上水的按键与对照脚本一致，不另外确认还在地图上。从关掉遇敌文字的那次按 A 算起，
+// 菜单在 400 ms 以内出现时一定不投球，更晚时仍可能投出一球。真机上的间隔没有实测过，放行北区和西区之前要先量。
 #[test]
-fn known_limit_surfing_is_only_safe_when_the_battle_menu_appears_within_500_ms() {
-    let words: &[&str] = &["野生出现", "时差检测"];
-    let menus = [
-        300, 400, 500, 550, 600, 700, 800, 1000, 1250, 1400, 1500, 1800, 2200, 3000,
-    ];
+fn known_limit_surfing_is_only_safe_when_the_battle_menu_appears_within_400_ms() {
     for area in [AREAS[2], AREAS[3]] {
         let route = find("fr_nx2", "Grass", area);
-        for menu_ms in menus {
-            for read in [3, 30, 60, 150, 300] {
-                for mute in [&[], words] {
-                    for (trip, step) in [(0, 15), (0, 17), (1, 9), (1, 17)] {
+        for menu_ms in [300, 350, 390, 400] {
+            for read in [3, 9, 15, 18, 24, 30, 60, 150, 300] {
+                for mute in [&[], WORDS] {
+                    for (trip, step) in STEPS {
                         for late_ms in (0..3000).step_by(370) {
-                            let mut case = outing("continuous", route);
-                            case.setup.buffer_ms = 5000;
-                            let job = with_wilds(&mut case, route, &[60]);
-                            case.setup.encounters[0].ending = Ending::SpriteShiny;
-                            case.setup.late_ms = late_ms;
-                            let safari = case.setup.safari.as_mut().unwrap();
-                            safari.ambush = Some((trip, step));
-                            safari.menu_ms = menu_ms;
-                            fates(&mut case, &[(0, Scene::Fled)]);
-                            let (result, device) = play(case, &job, |device| {
-                                device.world.read_ms = read;
-                                device.mute = mute;
-                            });
+                            let fate = (Scene::Fled, 5200, 0);
+                            let shore = Shore {
+                                menu_ms,
+                                read,
+                                mute,
+                                trip,
+                                step,
+                                late_ms,
+                                linger: (30, 30),
+                                fate,
+                            };
+                            let (result, device) = shore.play(route);
                             let context =
                                 format!("{area} {menu_ms} {read} {mute:?} {trip} {step} {late_ms}");
                             assert!(result.is_err(), "{context}");
                             assert_ne!(result, Err(STOPPED.into()), "{context}");
                             let acts = device.world.game.safari_acts();
-                            if menu_ms <= 500 {
-                                let threw = acts.contains(['L', 'T', 'R', 'X']);
-                                assert!(!threw, "{context} {acts}");
-                            }
+                            assert!(!acts.contains(['L', 'T', 'R', 'X']), "{context} {acts}");
                             assert_eq!(homes(&device.world), 0, "{context}");
                             assert_eq!(entries(&edges(&device.world)).len(), trip + 1);
                         }
@@ -935,6 +966,160 @@ fn known_limit_surfing_is_only_safe_when_the_battle_menu_appears_within_500_ms()
                 }
             }
         }
+    }
+}
+
+/// 误投之后各种结局的统计。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Stray {
+    /// 投了球的场数，下面几项应当都是 0。
+    thrown: usize,
+    /// 按了 HOME，把没判过闪的宝可梦丢掉。
+    home: usize,
+    /// 按了触发键。
+    trigger: usize,
+    /// 投了第二球。
+    again: usize,
+    /// 停下时没有说明已保留画面。
+    silent: usize,
+}
+
+impl Stray {
+    /// 记下第 `trip` 趟途中遇敌的一场，没有投球的不计。
+    fn add(&mut self, trip: usize, result: Result<(), String>, device: &Virtual) {
+        let acts = device.world.game.safari_acts();
+        let first = acts.split('/').nth(1).unwrap_or("");
+        if first.is_empty() {
+            return;
+        }
+        let rows = edges(&device.world);
+        let walk = &rows[entries(&rows)[trip]..];
+        // 入园 9 次、上水 5 次之外的 A 只会是开菜单和触发键。
+        let keys = walk.iter().filter(|(_, key, down)| key == "A" && *down);
+        self.thrown += 1;
+        self.home += usize::from(walk.iter().any(|(_, key, _)| key == "HOME"));
+        self.trigger += usize::from(keys.count() > 9 + 5);
+        self.again += usize::from(first.len() > 1);
+        let reason = result.err().unwrap_or_default();
+        self.silent += usize::from(!reason.contains("已保留当前画面"));
+    }
+}
+
+// 菜单来得晚的各场，返回误投五种结局各自的统计。`linger` 是菜单和结果文字的残留。
+fn stray(area: &str, linger: (u64, u64)) -> [Stray; 5] {
+    let route = find("fr_nx2", "Grass", area);
+    let fates = [
+        (Scene::Fled, 0),
+        (Scene::Caught, 1),
+        (Scene::Caught, 2),
+        (Scene::Caught, 3),
+        (Scene::ReadyWithoutHp, 0),
+    ];
+    let menus = [
+        410, 450, 500, 550, 600, 700, 800, 1000, 1250, 1400, 1500, 1800, 2200, 3000,
+    ];
+    let mut table = [Stray::default(); 5];
+    let mut runs = 0;
+    for menu_ms in menus {
+        for read in [3, 18, 60, 150, 300] {
+            for mute in [&[], WORDS] {
+                for (trip, step) in STEPS {
+                    for late_ms in (0..3000).step_by(740) {
+                        // 结局轮流取，出现的时刻错开，落在走路的不同位置。
+                        let kind = (runs + runs / fates.len()) % fates.len();
+                        let (scene, closes) = fates[kind];
+                        let fate = (scene, 3000 + (runs as u64 * 137) % 6000, closes);
+                        runs += 1;
+                        let shore = Shore {
+                            menu_ms,
+                            read,
+                            mute,
+                            trip,
+                            step,
+                            late_ms,
+                            linger,
+                            fate,
+                        };
+                        let (result, device) = shore.play(route);
+                        table[kind].add(trip, result, &device);
+                    }
+                }
+            }
+        }
+    }
+    table
+}
+
+// SPEC-FRLG：菜单来得晚而误投了一球之后，不论逃跑、抓到还是没抓到，都要停机保留现场，不按 HOME、不按触发键，
+// 也不再投第二球。对方还没有判过闪，抓到后重开会把它丢掉。菜单残留多久都一样，不能靠它停下。
+#[test]
+fn a_stray_ball_while_surfing_always_stops_the_run() {
+    let cells = [AREAS[2], AREAS[3]].map(|area| [0, 30, 60, 100].map(|menu| (area, menu)));
+    // 各格互不相关，分到几个线程只为省时间。
+    let tables: Vec<_> = std::thread::scope(|scope| {
+        let workers = cells.map(|row| {
+            scope.spawn(move || row.map(|(area, menu)| (menu, stray(area, (menu, 34)))))
+        });
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().unwrap())
+            .collect()
+    });
+    for (menu, table) in tables {
+        for row in table {
+            // 五种结局都要真的误投过。
+            assert!(row.thrown > 10, "{menu} {table:?}");
+            let expected = Stray {
+                thrown: row.thrown,
+                ..Stray::default()
+            };
+            assert_eq!(row, expected, "{menu} {table:?}");
+        }
+    }
+}
+
+// 误投后的结果逐 15 ms 错开出现的时刻，抓到后按一次 B 就回到地图。`text` 是按 B 后结果文字的残留。
+fn stray_results(area: &str, text: u64) -> Stray {
+    let route = find("fr_nx2", "Grass", area);
+    let mut row = Stray::default();
+    for read in [60, 300] {
+        for (trip, step) in [(0, 17), (1, 17)] {
+            let shore = |late_ms, result_ms| Shore {
+                menu_ms: 600,
+                read,
+                mute: WORDS,
+                trip,
+                step,
+                late_ms,
+                linger: (0, text),
+                fate: (Scene::Caught, result_ms, 1),
+            };
+            let throws = |late_ms: &u64| {
+                let (_, device) = shore(*late_ms, 5200).play(route);
+                device.world.game.safari_acts().contains('L')
+            };
+            let late_ms = (0..3000).step_by(50).find(throws).unwrap();
+            for result_ms in (3000..9000).step_by(15) {
+                let (result, device) = shore(late_ms, result_ms).play(route);
+                row.add(trip, result, &device);
+            }
+        }
+    }
+    row
+}
+
+// SPEC-FRLG：已知限制。误投的结果会被走路时按的 B 关掉。关掉后文字至少残留一帧（34 ms）时一定认得出；
+// 一帧都不残留时，恰好在按 B 前最后一次识图期间出现的结果会漏认，测量轮照常按 HOME，正式轮照常按触发键。
+#[test]
+fn known_limit_a_result_closed_without_a_trace_is_missed() {
+    let counted = |area: &str, text| {
+        let row = stray_results(area, text);
+        assert_eq!((row.thrown, row.again), (1600, 0), "{area} {text}");
+        (row.home, row.trigger, row.silent)
+    };
+    for (area, missed) in [(AREAS[2], (42, 84, 84)), (AREAS[3], (41, 82, 82))] {
+        assert_eq!(counted(area, 34), (0, 0, 0), "{area}");
+        assert_eq!(counted(area, 0), missed, "{area}");
     }
 }
 

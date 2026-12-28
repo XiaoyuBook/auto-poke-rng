@@ -13,8 +13,18 @@ pub struct Safari {
     pub fates: Vec<(usize, Scene)>,
     /// 第几次入园（从 0 起，含测量轮）走满多少格时跳出野生宝可梦。
     pub ambush: Option<(usize, i32)>,
-    /// 途中遇敌时，文字关掉多久之后出现抓捕菜单。0 按 300 ms 算。
+    /// 途中遇敌时，关掉文字的那次按键之后多久出现抓捕菜单。0 按 300 ms 算。
     pub menu_ms: u64,
+    /// 途中遇敌时，投球后菜单还残留多少毫秒。`None` 按 100 ms 算，下一项相同。
+    pub menu_linger_ms: Option<u64>,
+    /// 途中误投后，按 B 关掉结果的文字还残留多少毫秒。
+    pub text_linger_ms: Option<u64>,
+    /// 途中误投后多久出现结果。0 按平常的 5200 ms 算。
+    pub result_ms: u64,
+    /// 途中误投抓到后，按几次 B 回到地图。0 与平常一样按 3 次。
+    pub closes: u8,
+    /// 一趟只在途中遇敌一次，战斗结束后能继续走完。
+    pub once: bool,
     /// 出场后抓捕菜单一直不出现。
     pub no_menu: bool,
 }
@@ -33,6 +43,7 @@ pub struct Outing {
     surfing: bool,
     surf_keys: usize,
     ambushed: bool,
+    met: bool,
     steps: i32,
     /// 抓捕菜单的光标，右、下各为 1。
     cursor: (u8, u8),
@@ -124,11 +135,18 @@ impl Game {
         self.outing.steps += steps;
         let ambush = self.setup.safari.as_ref().and_then(|safari| safari.ambush);
         let trip = self.trips - 1;
+        let again = self
+            .setup
+            .safari
+            .as_ref()
+            .is_some_and(|safari| !safari.once);
         if ambush.is_some_and(|(wanted, at)| wanted == trip && self.outing.steps >= at)
+            && (again || !self.outing.met)
             && self.scene(now) == Scene::Map
         {
             self.outing.running = false;
             self.outing.ambushed = true;
+            self.outing.met = true;
             self.meet(now, 2600);
         }
     }
@@ -226,7 +244,8 @@ impl Game {
             }
             // 逃跑和球用完的提示按 B 关掉。
             (Scene::Fled | Scene::OutOfBalls, "B") => {
-                self.turn(now, &[(100, Scene::Black), (1500, Scene::Map)]);
+                let gone = self.text_linger();
+                self.turn(now, &[(gone, Scene::Black), (1500, Scene::Map)]);
                 true
             }
             (Scene::Fled | Scene::OutOfBalls, _) => true,
@@ -268,6 +287,37 @@ impl Game {
             self.outing.ejected = true;
         }
         let shown = if act == 'L' { 5200 } else { 3000 };
-        self.turn(now, &[(100, Scene::Bag), (shown, next)]);
+        let shown = if self.outing.ambushed && safari.result_ms > 0 {
+            safari.result_ms
+        } else {
+            shown
+        };
+        let gone = safari.menu_linger_ms.filter(|_| self.outing.ambushed);
+        let gone = gone.unwrap_or(100);
+        // 没抓到时先出现挣脱的提示，再回到菜单。
+        if self.outing.ambushed && safari.result_ms > 0 && next == Scene::ReadyWithoutHp {
+            let broke = (shown, Scene::Broke);
+            self.turn(now, &[(gone, Scene::Bag), broke, (shown + 1500, next)]);
+            return;
+        }
+        self.turn(now, &[(gone, Scene::Bag), (shown, next)]);
+    }
+
+    /// 按 B 关掉抓到或逃跑的文字之后，它还停留多久。
+    pub(super) fn text_linger(&self) -> u64 {
+        let safari = self.setup.safari.as_ref();
+        let given = safari.and_then(|safari| safari.text_linger_ms);
+        given.filter(|_| self.outing.ambushed).unwrap_or(100)
+    }
+
+    /// 抓到后按几次 B 才回到地图。
+    pub(super) fn closes(&self) -> u8 {
+        let safari = self.setup.safari.as_ref();
+        let given = safari.map_or(0, |safari| safari.closes);
+        if self.outing.ambushed && given > 0 {
+            given
+        } else {
+            3
+        }
     }
 }

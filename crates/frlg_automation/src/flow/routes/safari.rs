@@ -316,16 +316,25 @@ impl Flow<'_> {
     }
 
     // 刚取到的这一帧上不能有战斗的文字或菜单。
+    // SPEC-FRLG：也认投球的结果。上水的 A 误投之后，菜单可能一闪就换成投球动画，下一个标志就是抓到、逃跑或挣脱的提示。
+    // 认不出来就会继续走路，测量轮结束时按 HOME，把没判过闪的宝可梦丢掉。
     fn no_battle(&mut self, frame: Frame) -> Result<(), String> {
         let mut battle = false;
         for label in ["野生出现", "时差检测", "抓捕就绪"] {
             battle |= self.port.score(label)? > 95;
         }
+        let mut thrown = false;
+        for label in ["抓获成功", "野生逃跑", "晃0下", "晃1下", "晃2下", "晃3下"] {
+            thrown |= self.port.score(label)? > 95;
+        }
         self.port.log(Event::Seen {
             stage: "",
             frame,
-            matched: battle,
+            matched: battle || thrown,
         });
+        if thrown {
+            return Err("上水时可能已经投过球，对方还没有判闪，已保留当前画面".into());
+        }
         if battle {
             return Err("走路途中遇到了野生宝可梦，还没有判闪，已保留当前画面".into());
         }
@@ -335,9 +344,11 @@ impl Flow<'_> {
     // SPEC-FRLG：上水时连按的 A 先关掉遇敌的文字，再按就会投出球，所以每次按 A 之前都要有一张新画面，
     // 看到战斗的文字或菜单就不再按。
     //
-    // 已知限制：两次 A 相隔 500 ms，只有菜单在文字关掉后 500 ms 以内出现，才保证拦得住。这个间隔没有实测过。
-    // 菜单来得更晚时，黑屏里什么标志都没有，下一个 A 仍可能投出球。按键与对照脚本一致，不另加确认，
+    // 已知限制：两次 A 相隔 500 ms，扣掉取帧和识图，只有菜单在关掉文字的那次按 A 之后 400 ms 以内出现，
+    // 才保证拦得住。这个间隔没有实测过。菜单来得更晚时，黑屏里什么标志都没有，下一个 A 仍可能投出一球，
+    // 之后由 `no_battle` 认出结果停机。按键与对照脚本一致，不另加确认，
     // 放行北区和西区之前要先实机量出这个间隔（HARDWARE_VALIDATION 必测第 19 项）。
+    //
     // `looked` 是固定等待里最后看过的时刻，识图快时已经够新，不多花时间；不够新就再取一帧，耗时留到后面扣回。
     fn surf_key(&mut self, looked: Duration) -> Result<(), String> {
         let began = self.port.now();
@@ -387,9 +398,11 @@ impl Flow<'_> {
         for step in self.job.plan.route().walk() {
             match step {
                 Run(legs) => {
+                    // SPEC-FRLG：B 会关掉误投球的结果，之后画面回到地图，再也看不出来。按下后立刻接着看，
+                    // 结果恰好在按键前一刻出现，也能靠残留的一帧认出。
                     self.released(|flow| {
                         flow.press(Key::B)?;
-                        flow.wait(PACE_MS)?;
+                        flow.wait_on_map(PACE_MS)?;
                         flow.walk_legs(&mut facing, legs)
                     })?;
                     // 识图多花的时间之后会扣回，不算在走路用时里。

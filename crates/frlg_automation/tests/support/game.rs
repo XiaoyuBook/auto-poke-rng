@@ -772,11 +772,12 @@ impl Game {
             }
             (Caught, "B") => {
                 self.closing += 1;
-                if self.closing == 3 {
+                if self.closing == self.closes() {
                     self.caught = true;
                     self.talked = 0;
                     self.cursor = self.setup.summary_cursor;
-                    self.turn(now, &[(100, Black), (1700, self.setup.after_catch)]);
+                    let gone = self.text_linger();
+                    self.turn(now, &[(gone, Black), (1700, self.setup.after_catch)]);
                 }
             }
             (Stats, "LEFT") => self.turn(now, &[(250, Info)]),
