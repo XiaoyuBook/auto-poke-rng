@@ -408,6 +408,7 @@ impl Driver {
 
 struct Fixture {
     core: CoreGateway,
+    clock: Arc<ReplayClock>,
     events: Receiver<GatewayEventEnvelope>,
     transport: MockEasyConTransport,
     ocr_calls: Arc<AtomicUsize>,
@@ -526,6 +527,7 @@ A 100
         let events = core.subscribe_events();
         Self {
             core,
+            clock,
             events,
             transport,
             ocr_calls,
@@ -685,7 +687,7 @@ fn tid_start_commits_only_after_takeover_and_worker_admission() {
                     .unwrap()
             });
             match case {
-                "cancel" => core_scenarios::press_esc(core),
+                "cancel" => core_scenarios::press_stop(core),
                 // SPEC-22/9C：接管可阻塞。预检之后才损坏的原件也不能被准备好的草稿覆盖。
                 "corrupt" => fs::write(&file, "[[654321]]").unwrap(),
                 "video" => {
@@ -693,8 +695,9 @@ fn tid_start_commits_only_after_takeover_and_worker_admission() {
                 }
                 "controller" => core.controller_port().disconnect_neutral().unwrap(),
                 "accepted" => {
-                    // SPEC-LOCK：上一任务迟到的停止请求不影响本次尚未发布的任务。
-                    request(core, "task.stop", json!({"runId":"old"}));
+                    // SPEC-LOCK：上一编号迟到的停止请求不影响本次尚未发布的任务。
+                    let old = core.stoppable_run().unwrap() - 1;
+                    request(core, "task.stop", json!({"runId": old.to_string()}));
                 }
                 "shutdown" => {
                     scope.spawn(|| core.shutdown_drain().unwrap());
@@ -781,6 +784,41 @@ fn tid_start_commits_only_after_takeover_and_worker_admission() {
             "{case}"
         );
     }
+}
+
+/// SPEC-LOCK：自动 TID 两轮测种、取名期间反复开关只看浮窗，手柄报告的次序和时刻、
+/// 各阶段与每轮取名结果都与不开浮窗时相同。
+#[test]
+fn view_only_pad_leaves_tid_rounds_unchanged() {
+    let run = |pad: bool| {
+        let fixture = Fixture::new(Scenario::Manual);
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        let (log, clock) = (writes.clone(), fixture.clock.clone());
+        let port = fixture.core.controller_port();
+        fixture.transport.observe_reports(move |report| {
+            if core_scenarios::written_by_task(&port) {
+                log.lock().unwrap().push((clock.now_us(), report.clone()));
+            }
+        });
+        let churn = pad.then(|| core_scenarios::ViewPad::new(&fixture.core).churn(TIMEOUT));
+        let run_id = fixture.start(Scenario::Manual);
+        let events = fixture.finish(&run_id);
+        if let Some(churn) = churn {
+            assert!(churn.finish() > 0, "运行期间没有开关过浮窗");
+        }
+        let writes = writes.lock().unwrap().clone();
+        let steps: Vec<_> = events
+            .iter()
+            .filter(|e| e["type"] == "phase")
+            .map(|e| json!([e["round"], e["phase"]]))
+            .chain(naming(&events).into_iter().map(|e| e["outcome"].clone()))
+            .collect();
+        (writes, steps)
+    };
+    let baseline = run(false);
+    let keys = |r: &(u64, SwitchReport)| r.1.buttons == [SwitchButton::A];
+    assert!(baseline.0.iter().any(keys));
+    assert_eq!(run(true), baseline);
 }
 
 fn naming(events: &[Value]) -> Vec<&Value> {

@@ -137,14 +137,14 @@ impl ReleaseReceipt {
 }
 
 impl CoreGateway {
-    /// 当前自动运行的编号，准备期与运行期相同，空闲时为 `None`。宿主用它把 Esc 绑定到这一次运行。
+    /// 当前自动运行的编号，准备期与运行期相同，空闲时为 `None`。`task.stop` 的 `runId` 就是它的十进制写法。
     pub fn stoppable_run(&self) -> Option<u64> {
         self.arbiter.current_run().map(|(run, _)| run)
     }
 
     /// 停止编号为 `run` 的自动运行，准备期与运行期均可，不等待收尾。编号不是当前运行时不做任何事，
-    /// 上一轮迟到的 Esc 因此不会误停新一轮。
-    pub fn stop_run(&self, run: u64) {
+    /// 上一轮迟到的停止请求因此不会误停新一轮。
+    pub(crate) fn stop_run(&self, run: u64) {
         self.stop_where(Some(run));
     }
 
@@ -153,15 +153,9 @@ impl CoreGateway {
         self.stop_where(None);
     }
 
-    /// 前端按 `runId` 停止。只作用于已登记的运行。
+    /// 前端按 `runId` 停止。SPEC-LOCK：已占运行槽、尚未登记的接管期同样有效，编号不符时不做任何事。
     pub(crate) fn stop_run_id(&self, id: &str) {
-        let run = self
-            .runs
-            .active()
-            .as_ref()
-            .filter(|(permit, _)| permit.run_id() == id)
-            .map(|(permit, _)| permit.run_number());
-        if let Some(run) = run {
+        if let Ok(run) = id.parse() {
             self.stop_run(run);
         }
     }

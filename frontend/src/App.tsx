@@ -285,6 +285,8 @@ function PadOverlayWindow() {
   const keyboard = useStore((s) => s.controllerKeyboard);
   const occupied = useStore(controllerOccupied);
   const active = keyboard?.enabled === true && !occupied;
+  // SPEC-LOCK：流程占用手柄期间只显示它发出的按键，左键不恢复控制，结束后停在待机。
+  const viewing = connected && occupied;
   useEffect(() => {
     document.documentElement.classList.add('pad-window-root');
     const prevBodyBg = document.body.style.background;
@@ -312,16 +314,18 @@ function PadOverlayWindow() {
 
   return (
     <main
-      className={`pad-overlay-host ${active ? 'active' : 'standby'}`}
+      className={`pad-overlay-host ${viewing ? 'viewing' : active ? 'active' : 'standby'}`}
       role="application"
       aria-label="虚拟手柄悬浮窗"
       data-testid="pad-overlay"
       data-active={active}
       data-occupied={occupied}
-      title={`${active ? '键盘控制已启用' : '键盘控制待机中'}。左键切换，右键拖动、单击复位，中键关闭；控制状态下按 Esc 亦可关闭。`}
+      data-viewing={viewing}
+      title={viewing ? '只显示流程发出的按键，不接管键盘。右键拖动、单击复位，中键关闭；在本程序中按 Esc 也可关闭，流程不受影响。'
+        : `${active ? '键盘控制已启用' : '键盘控制待机中'}。左键切换，右键拖动、单击复位，中键关闭；控制状态下按 Esc 亦可关闭。`}
       {...gestures}
     >
-      <JoyConPad output={connected ? output : null} running={connected && running} active={active} />
+      <JoyConPad output={connected ? output : null} running={connected && running} active={active} viewing={viewing} />
     </main>
   );
 }
