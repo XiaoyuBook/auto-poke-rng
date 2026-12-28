@@ -706,6 +706,42 @@ fn runs_use_the_searched_plan_by_id() {
     core.shutdown_drain().unwrap();
 }
 
+/// #36：旧设置没有声音来源，读出来仍缺这一项，等于没有选，改别的也不会补上设备。改选时只动这一项，
+/// 保存失败时原件逐字节不变。
+#[test]
+fn old_settings_have_no_sound_source_and_saving_one_keeps_everything_else() {
+    let dir = Temp::new();
+    let core = CoreGateway::new(GatewayOptions::new(&dir.0, dir.0.join("scripts"))).unwrap();
+    let path = dir.0.join("frlg").join("settings.json");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    // 移除脚本入口之前的版本写的设置。
+    let old = json!({
+        "packageDir": "D:/2.0", "entry": "formal",
+        "options": {"debugLogOutput": 0, "recordShinyVideo": true, "paralysis": true},
+        "saves": {"active": "1", "saves": [{"id": "1", "name": "火红", "game": "fr_nx2", "tid": 1, "sid": 2}]},
+    });
+    fs::write(&path, old.to_string()).unwrap();
+    let settings = || request(&core, "frlg.settings", json!({}));
+    assert_eq!(settings(), old);
+    let save = |patch: Value| json!({"settings": {"options": patch}});
+
+    request(&core, "frlg.saveSettings", save(json!({"soundDevice": "{mic}"})));
+    let mut wanted = old.clone();
+    wanted["options"]["soundDevice"] = json!("{mic}");
+    wanted["options"]["mysteryGiftEnabled"] = json!(false);
+    assert_eq!(settings(), wanted);
+
+    let bytes = fs::read(&path).unwrap();
+    for bad in [json!(null), json!(["{mic}"]), json!("x".repeat(70_000))] {
+        let code = error_code(&core, "frlg.saveSettings", save(json!({"soundDevice": bad})));
+        assert_eq!(code, "INVALID_PAYLOAD");
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+    request(&core, "frlg.saveSettings", save(json!({"soundDevice": ""})));
+    wanted["options"]["soundDevice"] = json!("");
+    assert_eq!(settings(), wanted);
+}
+
 /// FR-06 / CFG.1–4：原件损坏、重复字段或类型错误时，读取和保存都拒绝，原件逐字节不变；
 /// 保存只改请求里的已知字段，其他字段（含未知扩展）原样保留；并发保存串行合并，不留临时文件。
 #[test]

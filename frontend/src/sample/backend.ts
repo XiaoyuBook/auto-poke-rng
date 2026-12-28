@@ -6,14 +6,14 @@ import type {
   ActivitySnapshot, AppliedStaticProfile, SearchSnapshot, AcceptedCapture, LastSuccessfulSeed, CaptureMode, HuntDelayUpdate, Backend, BackendEvent, Candidate, Commands, Devices, HuntConfig, HuntDelay, HuntScriptSlot, LogEntry, LogSource, Level, OcrRegion,
   Phase, PreflightItem, Progress, RoundSummary, ScriptRunState, SeedConfig, StaticRow, StopReport, TidConfig,
   TidRow, TimelineItem, StartPoint, TaskKind, NamingResult, Rect, SeedPreview, TemplateDraft, ImageLabel, FrlgSettings,
-  FrlgSaves,
+  FrlgPlanRequest, FrlgSaves,
 } from '../contract/types';
 import { BASE_STATS, isStarter, spName, speciesById } from '../data/game';
 import { SCRIPT_FILES, scriptText } from './scripts';
 import { sampleIvs, samplePool, sampleStatic, sampleTidRows, Xorshift128 } from './rng';
 import { frlgGift } from '../lib/frlg-gift';
 import { frlgSavesError, normalizeFrlgSaves } from '../lib/frlg-saves';
-import { SAMPLE_FRLG_SETTINGS, sampleFrlgOptions, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
+import { SAMPLE_FRLG_RUNS, SAMPLE_FRLG_SETTINGS, SAMPLE_SOUND_DEVICES, sampleNeeds, sampleSoundLevel, sampleFrlgOptions, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
 
 import { SampleMatcher, type Template } from './match';
 import { copyText, downloadText, tid6 } from '../lib/format';
@@ -1062,7 +1062,7 @@ export class SampleBackend implements Backend {
             ? frlgSavesError(saves as unknown as FrlgSaves, sampleFrlgOptions().games) : '存档格式无效。';
           if (error) throw new Error(`设置无效：saves：${error}`);
         }
-        this.frlgSettings = { ...this.frlgSettings, ...p.settings, ...(saves && { saves: normalizeFrlgSaves(saves) }) };
+        this.frlgSettings = { ...this.frlgSettings, ...p.settings, options: { ...this.frlgSettings.options, ...p.settings.options }, ...(saves && { saves: normalizeFrlgSaves(saves) }) };
         return r(null);
       }
       case 'frlg.plan':
@@ -1070,9 +1070,26 @@ export class SampleBackend implements Backend {
         return r(sampleFrlgPlan(p.request, ++this.frlgPlanId));
       case 'frlg.cancelPlan': return r(null);
       case 'frlg.exportDiagnostics': throw Object.assign(new Error('暂无原生校准失败记录'), { code: 'DIAGNOSTICS_FAILED' });
-      case 'frlg.soundDevices': return r([]);
-      case 'frlg.runs': return r([]);
-      case 'frlg.exportScript': throw Object.assign(new Error('暂无可导出的运行'), { code: 'SCRIPT_EXPORT_FAILED' });
+      case 'frlg.soundDevices': return r(SAMPLE_SOUND_DEVICES);
+      case 'frlg.soundLevel': return r(sampleSoundLevel(p.device, Date.now()));
+      case 'frlg.runs': return r(SAMPLE_FRLG_RUNS);
+      case 'frlg.exportScript': {
+        const run = SAMPLE_FRLG_RUNS.at(-1)!;
+        return r({ run: run.run, round: run.rounds.at(-1)!.round, path: `火叶复现-${p.run ?? run.run}-第${p.round ?? run.rounds.at(-1)!.round}轮.ecs`, ...p });
+      }
+      case 'frlg.targets': {
+        // 能不能选与下面的资格检查同一结论，逐个目标问一遍。
+        const all = sampleFrlgOptions(), ver = p.game.startsWith('lg') ? 'lg' as const : 'fr' as const, japanese = p.game.includes('_jpn_');
+        const rows = [
+          ...Object.entries(all.statics[ver]).flatMap(([category, names]) => names.map((name) => ({ method: 'Static 1', category, location: '', name }))),
+          ...all.wild[ver].flatMap((row) => row.species.map((id) => ({ method: 'All Wild Methods', category: row.category, location: row.location, name: all.species[id] }))),
+        ];
+        return r(await Promise.all(rows.map(async ({ method, category, location, name }) => {
+          const request = { game: p.game, method, category, location, pokemon: name } as FrlgPlanRequest;
+          const reason = japanese ? '日版目前只支持搜索方案，自动运行暂未接入' : (await this.request('frlg.eligibility', { request })).reason;
+          return { category, location, pokemon: [name], needs: reason ? [] : sampleNeeds(request), reason };
+        })));
+      }
       case 'frlg.eligibility': {
         // 与桌面一致：普通草丛、冲浪、三种钓竿、战斗类和领取类定点都在路线表里。草丛只有华蓝洞窟 1F 有实测站位，冲浪和钓竿都没有，
         // 洛奇亚和代欧奇希斯缺存档画面，凤王缺图，其余定点可用。游走三兽缺图，波克比的路线待实机确认。存档须未开启神秘礼物。
@@ -1107,7 +1124,7 @@ export class SampleBackend implements Backend {
         // 与桌面一致：准备期间点了停止就不再启动。
         if (id !== this.frlgReplay) throw Object.assign(new Error('已停止，本次运行未启动。'), { code: 'STOPPED' });
         this.claimScript('火红叶绿', '', false);
-        this.replayFrlg(sampleFrlgRun(p.continuousCalibration ? 'continuous' : p.verifyCalibration ? 'verify' : 'single', sampleFrlgOptions().species.indexOf(p.request.pokemon), p.request.pokemon), id);
+        this.replayFrlg(sampleFrlgRun(p.continuousCalibration ? 'continuous' : p.verifyCalibration ? 'verify' : 'single', sampleFrlgOptions().species.indexOf(p.request.pokemon), p.request.pokemon, !!p.options?.soundDevice?.trim()), id);
         return r({ runId: String(id), project: 'frlg/native-runs/样例', plan: null, seedMode: 2 });
       }
       case 'app.rendererReady': return r(undefined);

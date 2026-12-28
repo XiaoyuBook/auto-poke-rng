@@ -2,6 +2,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { I } from './icons';
 import { isComposing, matchOption, type SSOption } from './SearchSelect';
 
+/** 同一组里不能选的按原因归到一起，每个原因只写一次。 */
+function reasons<V>(items: SSOption<V>[]) {
+  const out = new Map<string, string[]>();
+  for (const o of items) if (o.why) out.set(o.why, [...(out.get(o.why) ?? []), o.label]);
+  return [...out];
+}
+
 /**
  * 宝可梦选择：按类别分组平铺图标，点一下即选中；输入名称片段或图鉴号筛选，回车选第一个结果；没有输入时回车不改选择。
  * 只回报选择，由页面立即写进各自的设置。
@@ -35,7 +42,8 @@ export function SpeciesPicker<V extends string | number>({ value, options, onCha
             if (isComposing(e)) return;
             if (e.key === 'Enter') {
               e.preventDefault();
-              if (q.trim() && groups.length) { pick(groups[0][1][0].value); setQ(''); }
+              const first = groups.flatMap(([, items]) => items).find((o) => !o.why);
+              if (q.trim() && first) { pick(first.value); setQ(''); }
             } else if (e.key === 'Escape' && q) {
               // 第一次 Esc 只清空搜索，再按才收起或关闭。
               e.preventDefault();
@@ -50,12 +58,13 @@ export function SpeciesPicker<V extends string | number>({ value, options, onCha
             <div className="spk-grid">
               {items.map((o) => (
                 <button key={o.value} type="button" role="radio" aria-checked={o.value === value} className={'spk-i' + (o.value === value ? ' on' : '')}
-                  title={o.hint ? `${o.label} ${o.hint}` : o.label} onClick={() => pick(o.value)} data-value={o.value}>
+                  disabled={!!o.why} title={o.why || (o.hint ? `${o.label} ${o.hint}` : o.label)} onClick={() => pick(o.value)} data-value={o.value}>
                   {o.icon ?? <I.target s={18} />}
                   <span>{o.label}</span>
                 </button>
               ))}
             </div>
+            {reasons(items).map(([why, names]) => <p key={why} className="spk-why">{names.length < items.length && `${names.join('、')}：`}{why}</p>)}
           </div>
         ))}
         {!groups.length && <p className="fm-empty">{options.length ? '没有相符的宝可梦。' : '此处没有可选的宝可梦。'}</p>}

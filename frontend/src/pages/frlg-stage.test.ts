@@ -36,7 +36,8 @@ async function open(settings: FrlgSettings = SAMPLE_FRLG_SETTINGS, options: Prom
       case 'frlg.plan': return Promise.resolve(sampleFrlgPlan((payload as { request: FrlgPlanRequest }).request, ++plans));
       case 'frlg.eligibility': return Promise.resolve({ canRun: true, reason: null });
       case 'frlg.run': return new Promise((resolve, reject) => runs.push({ resolve, reject }));
-      default: return Promise.resolve({});
+      case 'frlg.targets': case 'frlg.runs': return Promise.resolve([]);
+        default: return Promise.resolve({});
     }
   });
   const disconnect = connectBackend({ request, subscribe: (listener: (event: BackendEvent) => void) => { send = listener; return () => {}; } } as unknown as Backend);

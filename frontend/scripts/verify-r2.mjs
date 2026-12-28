@@ -801,6 +801,60 @@ await Promise.all([[1440, 900], [1150, 700], [1100, 720], [1000, 620], [900, 600
   await ctx.close();
 }));
 
+// ═══════════ 火叶：准备事项、不能选的目标、声音来源和运行历史，窄窗口下文字不溢出 ═══════════
+await Promise.all([[1920, 1080], [1150, 900], [854, 480]].map(async ([w, h]) => {
+  const { ctx, p } = await open(w, h, '?scene=setup&page=frlg&game=frlg');
+  // 横向排不下的文字：内容比自己的框宽，或伸到容器外面。
+  const spill = (box) => p.locator(box).first().evaluate((root) => {
+    const edge = root.getBoundingClientRect();
+    return [root, ...root.querySelectorAll('p, li, h3, b, label, .callout, .spk-why, .snd-row')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width && (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline' || r.right > edge.right + 1 || r.right > innerWidth + 1);
+    }).map((el) => el.textContent.slice(0, 40));
+  });
+  const fits = async (name, box) => { const over = await spill(box); check(`${w}×${h} ${name}文字不溢出`, !over.length && await noHScroll(p), over.join('｜')); };
+  await p.waitForSelector('[data-testid=frlg-ready] li');
+  await fits('火叶准备事项', '[data-testid=frlg-ready]');
+  check(`${w}×${h} 火叶主按钮不用滚动就能点到`, await inView(p, '[data-testid=frlg-plan]'));
+  await shot(p, `52-frlg-ready-${w}x${h}`);
+  await p.click('[data-say=species]');
+  await p.waitForTimeout(600);
+  const surf = p.locator('[data-value="Surfing|Golbat"]');
+  check(`${w}×${h} 火叶不能运行的目标不可选并写明原因`, await surf.isDisabled() && (await p.locator('.spk-why').allInnerTexts()).some((t) => t.includes('待实机确认站位')));
+  await fits('火叶选目标', '[data-testid=stage-species]');
+  await p.fill('[data-testid=frlg-location]', '1号');
+  const route = p.locator('.ss-list [role=option]').first();
+  await route.click({ force: true });
+  check(`${w}×${h} 火叶不能运行的地点点了也不换`, await route.getAttribute('aria-disabled') === 'true' && (await p.locator('[data-say=conds]').innerText()).includes('华蓝洞窟'));
+  await shot(p, `53-frlg-target-${w}x${h}`);
+  await p.keyboard.press('Escape');
+  await p.click('[data-testid=stage-done]');
+  await p.click('[data-say=run]');
+  await p.waitForSelector('[data-testid=frlg-history] [data-run]');
+  await fits('火叶运行方式与运行历史', '[data-testid=frlg-run-rows]');
+  await p.locator('[data-run]').first().getByRole('button', { name: '导出第 7 轮的复现脚本' }).click();
+  await p.waitForFunction(() => window.__store.getState().toasts.some((t) => t.text.includes('第 7 轮')));
+  check(`${w}×${h} 火叶按轮导出复现脚本`, true);
+  await p.click('[data-testid=chip-video]');
+  await p.selectOption('#sound-device', 'sample-mic');
+  await p.waitForSelector('[data-testid=frlg-sound-source] .callout');
+  await fits('火叶声音来源', '[data-testid=frlg-sound-source]');
+  await p.locator('[data-testid=frlg-sound-source] .callout').scrollIntoViewIfNeeded();
+  check(`${w}×${h} 火叶静音提示能滚到`, await inView(p, '[data-testid=frlg-sound-source] .callout'));
+  await shot(p, `54-frlg-sound-${w}x${h}`);
+  await p.keyboard.press('Escape');
+  // 声音没听清与没读出来同时出现，各占一行。
+  await p.evaluate(() => window.__store.setState((s) => ({ script: { status: 'running', canPause: false, recording: 'off' },
+    logs: ['原生第 0 轮，模式 0，Seed 7422，请求 1 ms', '原生第 1 轮，模式 0，Seed 7422，请求 1 ms', '声音判闪，没听清：音频静音或音量过低，时长 9.603 秒', '第 1 轮能力没读出来，连续 1 轮']
+      .map((text, i) => ({ id: 90000 + i, ts: Date.now(), level: 'info', source: 'frlg', text })) })));
+  await p.waitForSelector('[data-testid=frlg-heard]');
+  await p.waitForTimeout(900);
+  await fits('火叶声音结果', '[data-testid=frlg-live]');
+  check(`${w}×${h} 火叶有声音结果时停止按钮仍看得到`, await inView(p, '[data-testid=frlg-stop]'));
+  await shot(p, `55-frlg-heard-${w}x${h}`);
+  await ctx.close();
+}));
+
 console.log('\nconsole errors:', errs.length ? '\n' + errs.join('\n') : 'none');
 const fails = results.filter((r) => !r.ok);
 console.log(`\n${results.length - fails.length}/${results.length} passed`);
