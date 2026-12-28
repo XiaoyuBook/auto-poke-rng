@@ -123,22 +123,16 @@ impl StartupOptions {
             .unwrap_or_else(|| default_app_data_dir.to_path_buf())
     }
 
-    /// 默认数据目录 `data_root` 尚未创建时，返回用于提示旧数据目录的位置。
-    /// 用 `--data-dir` 或环境变量指定目录时由玩家自己决定位置，返回 `None`。
-    pub(crate) fn previous_data_dir(&self, data_root: &Path) -> Option<PreviousDataDir> {
-        if self.data_dir.is_some() {
-            return None;
-        }
-        PreviousDataDir::before_first_start(data_root)
-    }
-
     /// 按资源目录、EXE 旁、源码根目录的顺序查找只读资源，再独占实际的可写数据目录。
     /// 脚本缺失或无法独占时立即报错。调用方须将返回的句柄保留到正式宿主退出。
+    /// 使用默认数据目录且它尚未创建时，同时返回用于提示旧数据目录的位置。
+    /// 用 `--data-dir` 或环境变量指定目录时由玩家自己决定位置，该项为 `None`。
     pub fn gateway_options(
         &self,
         data_root: PathBuf,
         resource_dir: Option<&Path>,
-    ) -> Result<(GatewayOptions, DataRootLock), Box<dyn std::error::Error>> {
+    ) -> Result<(GatewayOptions, DataRootLock, Option<PreviousDataDir>), Box<dyn std::error::Error>>
+    {
         let exe = env::current_exe()?;
         let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).parent();
         let mut options = self.gateway_options_from_roots(
@@ -152,6 +146,11 @@ impl StartupOptions {
         // SPEC-09/9C：原子替换只能发布完整文件，两个进程仍会用旧快照覆盖另一方的策略或样本。
         // share_mode(0) 让 Windows 按文件身份拒绝第二个句柄及改名替换。只认占用状态，不删旧锁文件。
         let root = &options.config_dir;
+        // 是否首次启动只能在下面创建目录之前判断，放在同一函数里，调用方无法颠倒次序。
+        let previous_data = match self.data_dir {
+            Some(_) => None,
+            None => PreviousDataDir::before_first_start(root),
+        };
         let file = fs::create_dir_all(root)
             .and_then(|()| {
                 File::options()
@@ -165,7 +164,7 @@ impl StartupOptions {
                 path: root.clone(),
                 cause,
             })?;
-        Ok((options, DataRootLock { _file: file }))
+        Ok((options, DataRootLock { _file: file }, previous_data))
     }
 
     fn gateway_options_from_roots<'a>(
@@ -296,23 +295,27 @@ mod tests {
     }
 
     #[test]
-    fn previous_data_dir_is_only_considered_before_the_default_dir_exists() {
+    fn previous_data_dir_is_only_reported_when_the_default_dir_is_first_created() {
         let temp = tempfile::tempdir().unwrap();
+        fs::create_dir(temp.path().join("script")).unwrap();
         let default = temp.path().join("org.xiaoyubook.auto-poke-rng");
         let options = StartupOptions::parse([], |_| None).unwrap();
-        assert!(options.previous_data_dir(&default).is_some());
-        assert!(!default.exists());
-        // 玩家指定了数据目录时，默认目录不存在也不代表首次启动。
+        // 玩家指定了数据目录时，即使该目录是首次创建也不提示。
+        let custom = temp.path().join("玩家 数据");
         let custom =
-            StartupOptions::parse([], |key| (key == DATA_ENV).then(|| default.clone().into()))
+            StartupOptions::parse([], |key| (key == DATA_ENV).then(|| custom.clone().into()))
                 .unwrap();
-        assert!(
-            custom
-                .previous_data_dir(&custom.data_root(&default))
-                .is_none()
-        );
-        fs::create_dir(&default).unwrap();
-        assert!(options.previous_data_dir(&default).is_none());
+        let previous = |startup: &StartupOptions| {
+            startup
+                .gateway_options(startup.data_root(&default), Some(temp.path()))
+                .unwrap()
+                .2
+        };
+        assert!(previous(&custom).is_none());
+        assert!(!default.exists());
+        assert!(previous(&options).is_some());
+        assert!(default.is_dir());
+        assert!(previous(&options).is_none());
     }
 
     #[test]

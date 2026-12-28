@@ -1096,6 +1096,14 @@ fn pyside6_configs_are_still_found_by_their_original_names() {
         .unwrap()
         .expect("按 PySide6 的目录名和文件名找到测种配置");
     assert_eq!(json!(config.threshold), fixture["projectXs"]["threshold"]);
+    // 没有任务配置时，默认测种文件和御三家固定项也按 PySide6 的文件名去找。
+    let defaults = ConfigStore::new(&user_data);
+    assert_eq!(defaults.hunt().unwrap().seed_config_id, "config_bebe.json");
+    assert_eq!(
+        defaults.tid().unwrap().seed_config_id,
+        "config_munchlax.json"
+    );
+    assert_eq!(STARTER_ID, "config_starter.json");
 
     let profiles = &fixture["qsettings"]["payload"]["profiles"];
     write(

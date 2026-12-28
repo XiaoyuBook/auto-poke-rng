@@ -18,11 +18,9 @@ pub fn run(context: tauri::Context<Wry>) -> tauri::Result<()> {
         };
         let startup = StartupOptions::from_process()?;
         let data_root = startup.data_root(&app.path().app_data_dir()?);
-        // 取得目录独占权时会创建数据目录，是否首次启动须在此之前判断。
-        let previous_data = startup.previous_data_dir(&data_root);
         let resources = app.path().resource_dir().ok();
         // SPEC-09/9C：网关读取首份配置前取得目录独占权，关窗排空失败时也必须继续持有。
-        let (mut options, data_lock) =
+        let (mut options, data_lock, previous_data) =
             startup.gateway_options(data_root.clone(), resources.as_deref())?;
         options.host = Arc::new(WindowsGatewayPorts::new(app.handle().clone()));
         let gateway = Arc::new(bdsp_core_gateway::CoreGateway::new(options)?);
