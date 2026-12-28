@@ -440,10 +440,10 @@ fn a_recording_already_broken_keeps_the_usual_keys_and_the_timing_check() {
     }
 }
 
-// SPEC-FRLG：出场键推迟之后录音才断，动画已经放完，时差看不出来，只剩能力页一道判断：
-// 有星标时投球后停机，没有时照常往下走。
+// SPEC-FRLG：出场键推迟之后才没听清（录音才断，或整段静音），动画已经放完，时差看不出来，
+// 精灵图没认出时只剩能力页一道判断：有星标时投球后停机，没有时照常往下走。
 #[test]
-fn a_recording_broken_after_the_usual_moment_leaves_only_the_stats_page() {
+fn an_unclear_verdict_after_the_usual_moment_leaves_only_the_stats_page() {
     for (name, mut case, job) in measured_battles() {
         for (from, until) in ANIMATIONS {
             for (swallowed, star) in [(false, false), (false, true), (true, false), (true, true)] {
@@ -459,11 +459,16 @@ fn a_recording_broken_after_the_usual_moment_leaves_only_the_stats_page() {
                 let usual = usual_send_out(&plain.world, &quiet);
                 // 每类目标在原定的出场时刻都还没有听完，出场键因此推迟。
                 assert!(usual + 100 < window.1, "{name}");
-                for lost in [(usual + 20, usual + 40), (window.1 - 20, u64::MAX)] {
+                for (start, end, what, reason) in [
+                    (usual + 20, usual + 40, Sound::Lost, "采集中断"),
+                    (window.1 - 20, u64::MAX, Sound::Lost, "采集中断"),
+                    (0, u64::MAX, Sound::Silent, "音频静音或音量过低"),
+                ] {
                     let (_, device) = play(&case, &job, 60, |device| {
-                        device.world.sounds = vec![(lost.0, lost.1, Sound::Lost)];
+                        device.world.sounds = vec![(start, end, what)];
                     });
-                    let context = format!("{name} {from}..{until} {swallowed} {star} {lost:?}");
+                    let context =
+                        format!("{name} {from}..{until} {swallowed} {star} {start} {what:?}");
                     let sent = downs(&device.world).into_iter().find(|at| *at >= usual);
                     assert_eq!(sent, Some(window.1), "{context}");
                     assert_eq!(kept(&device.world, "战斗时差"), 0, "{context}");
@@ -479,7 +484,7 @@ fn a_recording_broken_after_the_usual_moment_leaves_only_the_stats_page() {
                     );
                     assert_eq!(
                         sound_notes(&device.world),
-                        ["没听清：采集中断"],
+                        [format!("没听清：{reason}")],
                         "{context}"
                     );
                 }

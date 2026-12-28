@@ -876,6 +876,8 @@ pub enum Sound {
     Shiny,
     /// 采集中断，这段时间没有可用数据。
     Lost,
+    /// 录音没有断，但盖住整段监听的都是静音，听完才知道没听清。
+    Silent,
 }
 
 impl World {

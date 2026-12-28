@@ -475,6 +475,11 @@ impl Port for Virtual {
             scored(SoundOutcome::Heard, 0.36)
         } else if lost(from, until) {
             WindowEvaluation::unclear("采集中断")
+        } else if sounds
+            .iter()
+            .any(|&(start, end, what)| what == Sound::Silent && start <= from && end >= until)
+        {
+            WindowEvaluation::unclear("音频静音或音量过低")
         } else {
             scored(SoundOutcome::NotHeard, 0.11)
         })
