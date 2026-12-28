@@ -550,7 +550,7 @@ pub fn spectral_features(pcm: &Pcm) -> Result<SpectralFeatures, SoundError> {
         return Err(SoundError::value("Invalid audio format"));
     }
     let channels = pcm.channels as usize;
-    if pcm.samples.len() % channels != 0 {
+    if !pcm.samples.len().is_multiple_of(channels) {
         return Err(SoundError::value("Invalid audio format"));
     }
     let frames = pcm.frames();

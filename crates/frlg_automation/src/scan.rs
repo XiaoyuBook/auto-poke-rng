@@ -116,7 +116,7 @@ impl Observation<'_> {
             let mut state = lcrng::jump(u32::from(seed.value), first);
             for advances in first..=*frames.end() {
                 // SPEC-LOCK：大窗口不能长期占用工作线程。短窗口在每行首帧也要检查。
-                if (advances - first) % 128 == 0 {
+                if (advances - first).is_multiple_of(128) {
                     check()?;
                 }
                 let skip = resume

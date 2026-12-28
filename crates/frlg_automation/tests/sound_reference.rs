@@ -561,8 +561,19 @@ fn property_incomplete_data_never_returns_not_heard() {
             failure: None,
         };
 
-        let cases: Vec<(&str, Vec<OwnedPacket>, Option<&str>, Option<&ReferenceTemplates>)> = vec![
-            ("failure", base_packets.clone(), Some("读取失败"), Some(refs)),
+        type Case<'a> = (
+            &'a str,
+            Vec<OwnedPacket>,
+            Option<&'a str>,
+            Option<&'a ReferenceTemplates>,
+        );
+        let cases: Vec<Case<'_>> = vec![
+            (
+                "failure",
+                base_packets.clone(),
+                Some("读取失败"),
+                Some(refs),
+            ),
             ("empty", Vec::new(), None, Some(refs)),
             ("no_ref", base_packets.clone(), None, None),
             {
@@ -674,9 +685,8 @@ fn property_incomplete_data_never_returns_not_heard() {
                 *slot = base_noise[i % base_noise.len()];
             }
             if gain > 0.0 {
-                let copy_len = mixed.len().min(enhanced_pcm.samples.len());
-                for i in 0..copy_len {
-                    mixed[i] += enhanced_pcm.samples[i] * gain;
+                for (dst, &src) in mixed.iter_mut().zip(&enhanced_pcm.samples) {
+                    *dst += src * gain;
                 }
             }
             let pcm = Pcm {
