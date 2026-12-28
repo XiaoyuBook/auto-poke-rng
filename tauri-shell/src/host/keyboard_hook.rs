@@ -644,8 +644,7 @@ impl Producer {
             note(InputStage::HookStandby);
             return false;
         }
-        // SPEC-LOCK：流程取得或释放动作租约会推进代数，与只看状态下关闭浮窗的 Esc 无关。
-        if epoch != self.gate.epoch.load(Acquire) && !(escape && mode == VIEW_ONLY) {
+        if epoch != self.gate.epoch.load(Acquire) {
             note(InputStage::DispatchFenced);
             return false;
         }
@@ -1011,7 +1010,7 @@ struct Dispatch {
     eligible: bool,
     map: Keymap,
     held: [Option<Target>; KEYS],
-    // 普通封存同时废弃快捷键。仅游戏边沿超时，或待机期间占用变化时，已观察到的 Esc 仍可关闭浮窗。
+    // 普通封存同时废弃快捷键。仅游戏边沿超时，或待机期间占用变化，已观察到的 Esc 仍可关闭浮窗。
     first_shortcut_epoch: u64,
 }
 
@@ -1073,17 +1072,13 @@ impl Dispatch {
             if only_keyboard_timeout {
                 // 丢掉前代按住与排队游戏键，已观察到的活动 Esc 仍可关闭。
                 self.fence_gameplay(CLOSE_ONLY);
-            } else if self.mode == Standby {
-                // SPEC-LOCK：待机时钩子只接收关闭浮窗的快捷键，流程取得、释放租约或结束都不改变它的含义。
-                // 封存期间照常接收，已排队的也保留，否则恰在交接时按下的 Esc 会被吞掉，浮窗却还开着。
-                self.fence_gameplay(self.gate.mode.load(Acquire));
-            } else {
+            } else if self.mode == Enabled {
+                // 两次轮询之间取得又释放租约也属于控制权交接。
                 self.fence();
-                if self.mode == Enabled {
-                    // 两次轮询之间取得又释放租约也属于控制权交接。
-                    self.mode = Standby;
-                }
+                self.mode = Standby;
             }
+            // SPEC-LOCK：待机时没有可封存的游戏键，钩子只接收关闭浮窗的快捷键。流程反复取得、释放租约
+            // 或结束都不改变它的含义，因此不推进代数，否则恰在交接时按下的 Esc 会被吞掉，浮窗却还开着。
             self.stamp = stamp;
         }
     }
@@ -1500,26 +1495,22 @@ impl KeyboardHook {
     }
 
     /// 供本应用窗口同步拦截默认文本输入。控制状态提供当前游戏控制代与已注册的 VK。
-    /// SPEC-LOCK：只看状态只提供 Esc，代数取快捷键的有效起点，流程反复取放租约时不变。
+    /// SPEC-LOCK：只看状态只提供 Esc，流程反复取放租约时代数不变。
     pub(super) fn window_keys(&self) -> (u64, Vec<u8>) {
         self.update(|state, fg| {
             state.reconcile(fg);
             let gate = &state.gate;
             let epoch = gate.epoch.load(Acquire);
-            let mode = gate.mode.load(Acquire);
-            if mode == VIEW_ONLY {
-                return (state.first_shortcut_epoch, vec![ESC]);
-            }
-            let keys = if mode == GAMEPLAY {
-                (0..=u8::MAX)
+            let keys = match gate.mode.load(Acquire) {
+                GAMEPLAY => (0..=u8::MAX)
                     .filter(|&vk| {
                         vk == ESC
                             || gate.mapped(usize::from(vk), false)
                             || gate.mapped(usize::from(vk), true)
                     })
-                    .collect()
-            } else {
-                Vec::new()
+                    .collect(),
+                VIEW_ONLY => vec![ESC],
+                _ => Vec::new(),
             };
             (epoch, keys)
         })
@@ -2616,6 +2607,49 @@ mod tests {
         }
     }
 
+    /// SPEC-LOCK：流程占用和交还手柄时各通知一次，窗口据此更新外观与 Esc；其间反复取放租约不通知。
+    #[test]
+    fn entering_and_leaving_view_only_notifies_windows_once() {
+        let (tx, rx) = mpsc::channel();
+        let hook = KeyboardHook::test_dispatcher(KeyboardActions {
+            mode_changed: Arc::new(move |mode| {
+                let _ = tx.send(mode);
+            }),
+            ..Default::default()
+        })
+        .unwrap();
+        let port = ControllerPort::new();
+        port.connect_with("COM-test", Box::new(MockEasyConTransport::new()))
+            .unwrap();
+        hook.attach(Some(port.clone()));
+        hook.set_mode(Standby).unwrap();
+        let notified = |context: &str| {
+            assert_eq!(
+                rx.recv_timeout(Duration::from_secs(5)),
+                Ok(Standby),
+                "{context}"
+            );
+        };
+        notified("进入待机");
+        let task = port
+            .reserve_for_automation(port.output().connection_generation)
+            .unwrap();
+        notified("流程占用");
+        assert_eq!(hook.window_keys().1, [ESC]);
+        for _ in 0..5 {
+            let lease = task.acquire_neutral().unwrap();
+            hook.window_keys();
+            lease.release_neutral().unwrap();
+            hook.window_keys();
+        }
+        drop(task);
+        notified("流程交还");
+        assert!(hook.window_keys().1.is_empty());
+        drop(hook);
+        // 关闭钩子后不再有通知，剩余的都是多发的。
+        assert_eq!(rx.try_iter().filter(|mode| *mode == Standby).count(), 0);
+    }
+
     #[test]
     fn enabled_epoch_changes_notify_window_consumers() {
         for count in [1, 2, 4] {
@@ -2923,10 +2957,10 @@ mod tests {
         }
     }
 
-    /// SPEC-LOCK：钩子回调与分发线程的封存交错时，只看状态的 Esc 不能漏到前台；
-    /// 封存前按住的游戏键仍被隔离，不会在流程中写出。
+    /// SPEC-LOCK：钩子回调夹在分发线程的核对与重新发布模式之间时，只看状态的 Esc 不能漏到前台；
+    /// 接管前按住的游戏键仍被隔离，不会在流程中写出。
     #[test]
-    fn lease_fence_never_opens_a_gap_for_view_only_escape() {
+    fn lease_changes_never_open_a_gap_for_view_only_escape() {
         let mut f = Fixture::new();
         let port = f.state.port.clone().unwrap();
         assert!(f.input.offer(plain_key(b'L', true, APP)));
@@ -2937,7 +2971,7 @@ mod tests {
         assert_eq!(f.state.process(old_game_key, APP, || 1), None);
         let writes = f.transport.reports().len();
         let lease = task.acquire_neutral().unwrap();
-        // 只执行分发线程的封存，尚未走到重新发布模式的那一步。
+        // 只执行分发线程核对租约的那一步，尚未重新发布模式。
         f.state.sync_port();
         assert!(f.input.offer(plain_key(ESC, true, APP)));
         let edge = f.state.gate.edges.pop().unwrap();

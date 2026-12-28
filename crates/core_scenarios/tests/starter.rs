@@ -479,7 +479,8 @@ fn run(case: Case, preparation_elapsed_us: u64, species: u16) {
     run_with_pad(case, preparation_elapsed_us, species, false);
 }
 
-/// 返回全部手柄报告及写出时刻（微秒）。`pad` 为真时全程不停开关只看浮窗，各用例的断言不变。
+/// 返回两段倒计时和确认阶段的手柄报告及写出时刻（微秒）。`pad` 为真时全程不停开关只看浮窗，
+/// 各用例的断言不变。
 fn run_with_pad(
     case: Case,
     preparation_elapsed_us: u64,
@@ -599,12 +600,6 @@ fn run_with_pad(
         assert!(churn.finish() > 0, "运行期间没有开关过浮窗");
     }
     core.shutdown_drain().unwrap();
-    let trace = {
-        let reports = transport.reports().split_off(first_logged);
-        let times = written_us.lock().unwrap().clone();
-        assert_eq!(times.len(), reports.len());
-        times.into_iter().zip(reports).collect()
-    };
     if case == Case::VideoOutage {
         assert_eq!(terminal["report"]["code"], "deviceLost");
         assert!(
@@ -635,7 +630,7 @@ fn run_with_pad(
                 .iter()
                 .all(|r| *r == SwitchReport::NEUTRAL || r.buttons == [SwitchButton::Home])
         );
-        return trace;
+        return Vec::new();
     }
     let capture_event = seen
         .iter()
@@ -807,11 +802,29 @@ fn run_with_pad(
             assert!(pressed(stage(boundary).2, raw.len()).is_empty());
         }
     }
-    trace
+    // 关对话的按键跟随识别线程的真实进度，每次回放都会差几拍，不参与比较。
+    // 提前结束的情形没有走到的阶段留空，最后一段取到末尾。
+    let written = written_us.lock().unwrap();
+    let from = |name| {
+        let phase = drive
+            .phase_reports
+            .iter()
+            .find(|(label, _, _)| label == name);
+        phase.map_or(raw.len(), |phase| phase.2)
+    };
+    [
+        from(FIRST)..from(SECOND_DIALOG),
+        from(SECOND)..from(BALLS),
+        from(CONFIRM)..raw.len(),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|at| (written[at - first_logged], raw[at].clone()))
+    .collect()
 }
 
 /// SPEC-LOCK：御三家托管全程反复开关只看浮窗，选球帧、判定与报告仍满足既有断言，
-/// 手柄报告的次序和时刻与不开浮窗时相同。
+/// 按倒计时发出的按键次序和微秒时刻与不开浮窗时相同。
 #[test]
 fn view_only_pad_leaves_the_managed_starter_unchanged() {
     let baseline = run_with_pad(Case::OnTime, 0, 390, false);

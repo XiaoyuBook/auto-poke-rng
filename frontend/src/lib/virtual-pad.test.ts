@@ -261,7 +261,7 @@ it('JoyConPad 只看状态优先于控制与待机，标出「只看」且保留
     expect(findNode(tree, (p) => p['data-control'] === 'A')?.['data-pressed']).toBe(true);
     looks.push(tree.props.className);
   }
-  expect(new Set(looks)).toEqual(new Set(['joycon-pad active', 'joycon-pad standby', 'joycon-pad viewing']));
+  expect(looks).toEqual(['joycon-pad active', 'joycon-pad standby', 'joycon-pad viewing', 'joycon-pad viewing']);
 });
 
 it('自动流程运行时可以从菜单打开浮窗，宿主回执的只看状态不会变成控制', async () => {
