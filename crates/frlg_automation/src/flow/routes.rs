@@ -167,7 +167,7 @@ pub enum Need {
     TeachyTvInBag,
     /// 要用的钓竿，登记到 Y。
     RodOnY(&'static str),
-    /// 只在反查出多只时用到，没有糖则按多解停机。
+    /// 只在反查出多只时用到，没有糖时分不清是哪一只，见 SPEC-FRLG。
     RareCandyFirst,
 }
 

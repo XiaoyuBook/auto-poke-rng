@@ -27,6 +27,10 @@ pub struct Virtual {
     pub after_store: Option<Scene>,
     /// 每轮结果写完后能力页改为显示的数值。
     pub stats_after_store: Option<[u16; 6]>,
+    /// 每轮结果写完后信息页才看清闪光标志。
+    pub mark_after_store: bool,
+    /// 流程每次按 HOME 的时刻和当时的画面。
+    pub homes: Vec<(u64, Scene)>,
     /// 重新取当前帧时已经换成的画面。
     pub on_recheck: Option<Scene>,
     /// 识图时把前一个标签的分数算给后一个，用来模拟同一位置出现另一种标志。
@@ -61,6 +65,8 @@ impl Virtual {
             copyright: VecDeque::new(),
             after_store: None,
             stats_after_store: None,
+            mark_after_store: false,
+            homes: Vec::new(),
             on_recheck: None,
             relabel: None,
             wrong_exit: false,
@@ -160,6 +166,10 @@ impl Port for Virtual {
     }
 
     fn down(&mut self, key: Key) -> Result<(), String> {
+        if key == Key::Home {
+            let now = self.world.now;
+            self.homes.push((now, self.world.game.scene(now)));
+        }
         self.world.down(&key.to_string());
         Ok(())
     }
@@ -236,6 +246,10 @@ impl Port for Virtual {
             let home = matches!(self.shown(), Scene::Home | Scene::HomeBuffer);
             return Ok(if home { 100 } else { 40 });
         }
+        if label == "出闪" && self.mark_after_store && self.stored && self.shown() == Scene::Info
+        {
+            return Ok(100);
+        }
         let label = match self.relabel {
             Some((from, to)) if label == to => from,
             Some((from, _)) if label == from => return Ok(0),
@@ -246,6 +260,8 @@ impl Port for Virtual {
 
     fn battle(&self) -> Result<Option<Battle>, String> {
         Ok(match self.shown() {
+            // 物种 0 代表名称一直认不出来。
+            Scene::Battle { species: 0, .. } => None,
             Scene::Battle { species, shiny } => Some(if shiny {
                 Battle::Shiny(species)
             } else {
@@ -257,7 +273,9 @@ impl Port for Virtual {
 
     fn header(&self, _: u16) -> Result<Option<Header>, String> {
         let mon = self.world.game.mon();
-        Ok((self.shown() == Scene::Info).then_some(Header {
+        // 性格 255 代表信息页一直认不出来。
+        let readable = self.shown() == Scene::Info && mon.nature != 255;
+        Ok(readable.then_some(Header {
             nature: mon.nature,
             level: mon.level,
             gender: mon.gender,

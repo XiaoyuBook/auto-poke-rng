@@ -17,6 +17,7 @@ mod routes;
 mod steps;
 pub use port::{Battle, Event, Frame, Header, Heard, Key, Port, Startup};
 pub use routes::{Encounter, Kind, Need, PartySlot, ROUTES, Route, Target, Tv};
+use steps::{Page, Standing};
 
 /// 流程直接按标签识别的提示图。R.5：设备在第一次按键之前据此载入，缺一张就不能启动。
 pub const LABELS: [&str; 20] = [
@@ -61,21 +62,29 @@ impl Mode {
         }
     }
 
-    // SPEC-FRLG：只有成功捕获、排除闪光且读数合法后的空候选可以重试。
-    // 多解仍会保留现场，同时终止无解连计。错误和手动停止均在此前直接返回。
-    fn check_search(self, count: usize, misses: &mut u8) -> Result<(), String> {
-        if count > 0 {
-            *misses = 0;
+    // SPEC-FRLG：没有得到唯一个体的轮次合并连计，`lack` 为 `None` 时清零。返回 `Ok` 表示可以接着下一轮。
+    // 只有连续校准接着下一轮，连续三轮就停机。三种原因共用这一处计数，某种轮次不计数时在登记之前返回。
+    // 调用前必须已经排除闪光：读数出错、疑似闪光和手动停止都不会走到这里登记。
+    fn tally(self, lack: Option<Lack>, streak: &mut Vec<Lack>) -> Result<(), String> {
+        let Some(lack) = lack else {
+            streak.clear();
             return Ok(());
-        }
-        *misses += 1;
+        };
+        streak.push(lack);
         if self != Self::Continuous {
             return Err("已按原版范围扩窗，未找到对应的 Seed 和帧".into());
         }
-        if *misses >= 3 {
+        if streak.len() < 3 {
+            return Ok(());
+        }
+        if streak.iter().all(|one| *one == Lack::NoMatch) {
             return Err("连续三轮反查无解，请核对能力值、画面和搜索范围".into());
         }
-        Ok(())
+        let reasons: Vec<_> = streak.iter().map(|one| one.name()).collect();
+        Err(format!(
+            "连续三轮没有反查出唯一个体，依次为{}，请核对能力值、画面和道具页首行的神奇糖果",
+            reasons.join("、")
+        ))
     }
 
     // Issue #41 / SPEC-LOOP：没咬钩的一轮作废。连续校准重来，不设次数上限，由玩家停止；
@@ -96,6 +105,28 @@ impl Mode {
     }
 }
 
+/// 已排除闪光、但没有得到唯一个体的原因。这样的一轮不参与校准。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lack {
+    /// 读数合法，全部搜索范围都没有候选。
+    NoMatch,
+    /// 停止喂糖时仍有多只，且都不是闪光。
+    Ambiguous,
+    /// 信息页已确认不是闪光，六项能力没读出来。
+    Unread,
+}
+
+impl Lack {
+    /// 日志与停机原因里的说法，前端按它识别。
+    fn name(self) -> &'static str {
+        match self {
+            Self::NoMatch => "反查无解",
+            Self::Ambiguous => "分不清是哪一只",
+            Self::Unread => "能力没读出来",
+        }
+    }
+}
+
 /// 一次运行冻结的参数。
 pub struct Job {
     pub plan: Plan,
@@ -110,7 +141,7 @@ pub struct Job {
 
 // FR-76：反查只消耗已完成的普通试捕。两组时间分别为第零轮和当前轮的测量值与指令开销。
 struct Trial {
-    read: Capture,
+    read: Page,
     baseline: (Measurement, i32),
     actual: (Measurement, i32),
     /// 触发到认出野生名称的毫秒数，没有战斗时为 `None`。
@@ -124,7 +155,8 @@ pub struct Flow<'a> {
     job: &'a Job,
     round: u64,
     buffer_ms: Option<u64>,
-    misses: u8,
+    /// 最近连续几轮没有得到唯一个体的原因。
+    streak: Vec<Lack>,
     shoulder: Option<Value>,
     /// 读档站位的地图参照。
     loaded: LearnOutcome,
@@ -143,7 +175,7 @@ impl<'a> Flow<'a> {
             job,
             round: 0,
             buffer_ms: None,
-            misses: 0,
+            streak: Vec::new(),
             shoulder: None,
             loaded: job.plan.route().usable_map(map),
             spot: None,
@@ -154,7 +186,7 @@ impl<'a> Flow<'a> {
 
 impl Flow<'_> {
     // FRLG-01 / AUT.4：固定测量基准和方案只属于本次任务。用实际执行的行数和帧数
-    // 还原每次试捕的落点。多解、遇闪或对齐时保留现场。无解按 SPEC-FRLG 处理。
+    // 还原每次试捕的落点。遇闪或对齐时保留现场。没有得到唯一个体时按 SPEC-FRLG 处理。
     /// 跑完整个任务。正常结束和遇闪停机都返回 `Ok`，其余返回停下的原因。
     pub fn run(&mut self) -> Result<(), String> {
         let job = self.job;
@@ -189,9 +221,10 @@ impl Flow<'_> {
             let Some((id, encounter_ms)) = self.obtain(previous_ms)? else {
                 break;
             };
-            let Some(read) = self.summary(id)? else {
+            let read = self.summary(id)?;
+            if read == Page::Shiny {
                 break;
-            };
+            }
             let trial = Trial {
                 read,
                 baseline: (measured, cost),
@@ -199,7 +232,7 @@ impl Flow<'_> {
                 encounter_ms,
                 previous_ms,
             };
-            let Some((next, shown)) =
+            let Some((next, standing)) =
                 self.resolve(trial, timing, &mut history, measurement_shoulder.as_ref())?
             else {
                 break;
@@ -209,19 +242,12 @@ impl Flow<'_> {
                 break;
             }
             self.port.check()?;
+            // 这里的按键仍归刚结束的一轮，下一轮的记录从 HOME 开始。
+            if !self.return_to_page(&standing)? {
+                break;
+            }
             self.enter_round(self.round + 1)?;
-            // AUT.3：写盘和反查期间画面可能切换。每次重开前重新取样核对六项能力。
-            // 喂过糖时能力页停在最后一次读数上。
-            let header = Header {
-                level: shown.level,
-                nature: shown.nature,
-                gender: shown.gender,
-            };
-            self.observe("", 2000, |port| {
-                let stats = port.stats(shown.species, header)?;
-                Ok((stats == Some(shown.stats)).then_some(()))
-            })?
-            .ok_or("重开前未能重新确认本次捕获的能力页，已保留现场")?;
+            self.confirm_page(&standing)?;
             let (rows, frames) = history.applied();
             self.say(format!(
                 "第 {} 轮累计校正，Seed 索引 {rows:+}，消耗帧 {frames:+}",
@@ -238,14 +264,14 @@ impl Flow<'_> {
     }
 
     // SPEC-FRLG：用已确认的六项能力反查并先保存现场，只有成功返回的时序可以进入重开复核。
-    // 同时返回能力页当前显示的读数。
+    // 同时返回画面当前停在哪里。
     fn resolve(
         &mut self,
         trial: Trial,
         timing: Timing,
         history: &mut Tracker<'_>,
         measurement_shoulder: Option<&Value>,
-    ) -> Result<Option<(Timing, Capture)>, String> {
+    ) -> Result<Option<(Timing, Standing)>, String> {
         let Trial {
             read,
             baseline: (measured, cost),
@@ -255,28 +281,51 @@ impl Flow<'_> {
         } = trial;
         let job = self.job;
         let plan = &job.plan;
+        let (species, header, stats) = match read {
+            Page::Read(c) => (c.species, c.header(), Some(c.stats)),
+            Page::Unread(species, header) => (species, header, None),
+            Page::Shiny => return Ok(None),
+        };
         let start = self.port.now();
         let mut windows = Vec::new();
         // 输入在反查前单独登记，即使个体值非法、计算中断也能复查读数。
         self.port.log(Event::Search(
-            &json!({"species":read.species,"level":read.level,"gender":read.gender,
-            "nature":read.nature,"stats":read.stats}),
-        ));
-        let mut hits = plan.search_with_windows(
-            read,
-            || self.port.check(),
-            |rows, frames| {
-                windows.push(json!({"rows":rows,"frames":frames}));
-            },
-        )?;
-        let micros = self.port.now().saturating_sub(start).as_micros();
-        self.say(format!(
-            "原生反查 {} 个候选，耗时 {micros} 微秒",
-            hits.len()
+            &json!({"species":species,"level":header.level,"gender":header.gender,
+            "nature":header.nature,"stats":stats}),
         ));
         let mut fed = Vec::new();
-        let narrowed = self.narrow(read, &mut hits, &mut windows, &mut fed);
-        let status = job.mode.check_search(hits.len(), &mut self.misses);
+        let mut micros = 0;
+        let (hits, narrowed) = if let Page::Read(read) = read {
+            let mut hits = plan.search_with_windows(
+                read,
+                || self.port.check(),
+                |rows, frames| {
+                    windows.push(json!({"rows":rows,"frames":frames}));
+                },
+            )?;
+            micros = self.port.now().saturating_sub(start).as_micros();
+            self.say(format!(
+                "原生反查 {} 个候选，耗时 {micros} 微秒",
+                hits.len()
+            ));
+            let narrowed = self.narrow(read, &mut hits, &mut windows, &mut fed);
+            (hits, narrowed)
+        } else {
+            (Vec::new(), Ok(Standing::Unread(species, header)))
+        };
+        // SPEC-FRLG：重开会丢掉这只宝可梦，必须先排除闪光。能力页判出闪光、候选按表里 ID 含闪光、
+        // 或喂糖中断没有结论时都不登记，也就不会重开。
+        let possibly_shiny = hits.iter().any(|h| shiny(h.pid, job.tsv) != 0);
+        let lack = match &narrowed {
+            Err(_) | Ok(Standing::Shiny) => None,
+            _ if possibly_shiny => None,
+            Ok(Standing::Unread(..)) => Some(Lack::Unread),
+            _ if hits.is_empty() => Some(Lack::NoMatch),
+            // 单轮和复测一次遇到多解就此结束，不属于出错，也没有下一轮可计数。
+            _ if hits.len() > 1 && job.mode == Mode::Continuous => Some(Lack::Ambiguous),
+            _ => None,
+        };
+        let status = job.mode.tally(lack, &mut self.streak);
         let mut candidates = Vec::new();
         for hit in &hits {
             let (seed, row, frames) = plan.offsets(hit).ok_or("反查超出启动表")?;
@@ -296,11 +345,12 @@ impl Flow<'_> {
         let (rows, frames) = history.applied();
         let is_verification = job.mode == Mode::Verify && self.round > 1;
         // 当前捕获已完成。即使设备预算容不下校正后的时序，也先保留本轮实测值。
-        // SPEC-FRLG：空候选不进入校正历史，写完现场再报告错误或走相同的能力页复核。
+        // SPEC-FRLG / AUT.4：没有得到唯一个体的一轮不进入校正历史，下一轮沿用本轮冻结的时序。
+        // 写完现场再报告错误或走能力页复核。
         // 附录 C.4：喂糖中断或读数对不上的一轮不用于校准。先写完本轮结果再报告原因，玩家停止时不写。
         let estimate = if let Err(reason) = &narrowed {
             Err(reason.clone())
-        } else if hits.is_empty() {
+        } else if lack.is_some() {
             status.map(|()| Some(timing))
         } else if is_verification {
             Ok(None)
@@ -315,17 +365,22 @@ impl Flow<'_> {
             .filter(|new| *new != timing || job.mode == Mode::Continuous);
         if narrowed.is_err() {
             // 原因随停机上报，不能先报成多解。
-        } else if hits.is_empty() {
+        } else if let Some(lack) = lack {
+            // 夹着其他原因时，连续的轮数不能说成都是无解。
+            let mixed = self.streak.iter().any(|one| *one != Lack::NoMatch);
             self.say(format!(
-                "第 {} 轮反查无解，连续 {} 轮",
-                self.round, self.misses
+                "第 {} 轮{}，连续 {} 轮{}",
+                self.round,
+                lack.name(),
+                self.streak.len(),
+                if mixed { "没有唯一个体" } else { "" }
             ));
-        } else if hits.iter().any(|h| shiny(h.pid, job.tsv) != 0) {
+        } else if possibly_shiny {
             self.say("按表里 ID 复算候选含闪光，保留现场");
         } else if hits.len() > 1 {
             self.say("候选有多解，保留全部帧位");
         } else if matches!(plan.offsets(&hits[0]), Some((_, 0, 0))) {
-            if read.species == plan.target_species {
+            if species == plan.target_species {
                 self.say("Seed、消耗帧与目标物种一致，保留现场");
             } else {
                 self.say("Seed 和消耗帧已对齐，实际物种与目标不同，保留现场");
@@ -358,18 +413,18 @@ impl Flow<'_> {
             "homeBufferMs": self.buffer_ms,
             "encounterNameMs":encounter_ms,
             "previousOrdinaryMs":previous_ms,
-            "species": read.species,
-            "level": read.level,
-            "gender": read.gender,
-            "nature": data::NATURES[read.nature as usize],
-            "stats": read.stats,
+            "species": species,
+            "level": header.level,
+            "gender": header.gender,
+            "nature": data::NATURES[header.nature as usize],
+            "stats": stats,
             "overheadMs": cost,
             "f1Ms": measured.f1_ms,
             "f2Ms": measured.f2_ms,
             "candidates": candidates,
             "hitWindow": (!hits.is_empty()).then_some(windows.len()),
             "searchWindows": windows,
-            "consecutiveMisses": self.misses,
+            "consecutiveMisses": self.streak.len(),
             "shoulder": self.shoulder,
             "measurementShoulder": measurement_shoulder,
             "estimate": next.map(params),
@@ -382,6 +437,9 @@ impl Flow<'_> {
         });
         if !fed.is_empty() {
             result["candies"] = fed.into();
+        }
+        if let Some(lack) = lack.filter(|one| *one != Lack::NoMatch) {
+            result["inconclusive"] = lack.name().into();
         }
         let stage = if is_verification {
             "自动复测".to_owned()
@@ -398,18 +456,18 @@ impl Flow<'_> {
     }
 
     // SPEC-FRLG / 附录 C.4：候选多于一只时逐颗喂神奇糖果，用每一级的能力收紧个体值，直到只剩一只。
-    // 停下时仍有多只则按多解停机。`hits` 换成剩余候选，`windows` 是得到它们的搜索范围，
-    // `fed` 记录每颗糖后的读数。返回能力页当前显示的读数，出错时 `hits` 仍是上一步的候选。
+    // 停下时仍有多只就是分不清是哪一只。`hits` 换成剩余候选，`windows` 是得到它们的搜索范围，
+    // `fed` 记录每颗糖后的读数。返回画面当前停在哪里，出错时 `hits` 仍是上一步的候选。
     fn narrow(
         &mut self,
         read: Capture,
         hits: &mut Vec<Candidate>,
         windows: &mut Vec<Value>,
         fed: &mut Vec<Value>,
-    ) -> Result<Capture, String> {
+    ) -> Result<Standing, String> {
         let job = self.job;
         if hits.len() < 2 {
-            return Ok(read);
+            return Ok(Standing::Stats(read));
         }
         let game = job.plan.route().game;
         let mut session = CandyBranches::new(
@@ -426,16 +484,24 @@ impl Flow<'_> {
             let reason = match session.outcome() {
                 StepOutcome::FeedMore => None,
                 // 任一候选可能是闪光时保留现场，不动这只宝可梦，由反查结果说明原因。
-                StepOutcome::Unique(_) | StepOutcome::PossiblyShiny => return Ok(shown),
+                StepOutcome::Unique(_) | StepOutcome::PossiblyShiny => {
+                    return Ok(Standing::Stats(shown));
+                }
                 StepOutcome::IdenticalIvs => Some("个体值完全相同，喂糖无法区分"),
                 StepOutcome::NoCandy => Some("道具页首行没有神奇糖果"),
                 StepOutcome::MaxLevel => Some("已到 100 级"),
-                StepOutcome::IncompleteCandidates => Some("候选列表不完整"),
+                // 缺了哪些候选无从得知，不能断定其中没有闪光，停机保留现场。
+                StepOutcome::IncompleteCandidates => {
+                    return Err("候选列表不完整，无法排除闪光".into());
+                }
                 StepOutcome::Invalid(reason) => return Err(invalid(reason)),
             };
             if let Some(reason) = reason {
                 self.say(format!("停止喂糖，{reason}"));
-                return Ok(shown);
+                return Ok(match session.outcome() {
+                    StepOutcome::NoCandy => Standing::Bag(shown),
+                    _ => Standing::Stats(shown),
+                });
             }
             let count = fed.len() + 1;
             self.say(format!(
@@ -446,12 +512,24 @@ impl Flow<'_> {
                 session.mark_no_candy();
                 continue;
             };
-            let Some(page) = self.read_page(&session.species(evolving), Some(count))? else {
-                return Ok(shown);
+            let suffix = format!("candy{count}");
+            let species = session.species(evolving);
+            let page = match self.read_page(&species, Some(&suffix))? {
+                Page::Read(page) => page,
+                Page::Shiny => return Ok(Standing::Shiny),
+                Page::Unread(species, header) => {
+                    // 没读到能力也要核对等级、性格和性别，不符说明打开的不是同一只，不能据此重开。
+                    if header.level != shown.level + 1 {
+                        return Err(invalid(InvalidReason::LevelStepMismatch {
+                            previous: shown.level,
+                            actual: header.level,
+                        }));
+                    }
+                    same_individual(header, read)?;
+                    return Ok(Standing::Unread(species, header));
+                }
             };
-            if (page.nature, page.gender) != (read.nature, read.gender) {
-                return Err("喂糖后的性格或性别与捕获时不同，请核对队伍".into());
-            }
+            same_individual(page.header(), read)?;
             shown = page;
             let entry = json!({"candy":count,"species":page.species,"level":page.level,
                 "stats":page.stats,"evolving":evolving});
@@ -472,7 +550,7 @@ impl Flow<'_> {
                 // 读数合法而全部窗口无解，与首次反查无解同样处理。
                 if outcome == StepOutcome::Invalid(InvalidReason::NoCandidates) {
                     hits.clear();
-                    return Ok(shown);
+                    return Ok(Standing::Stats(shown));
                 }
             }
             if let StepOutcome::Invalid(reason) = outcome {
@@ -482,6 +560,14 @@ impl Flow<'_> {
             self.say(format!("喂糖后剩 {} 个候选", hits.len()));
         }
     }
+}
+
+// 喂糖后打开的须是刚捕获的那一只。
+fn same_individual(header: Header, read: Capture) -> Result<(), String> {
+    if (header.nature, header.gender) != (read.nature, read.gender) {
+        return Err("喂糖后的性格或性别与捕获时不同，请核对队伍".into());
+    }
+    Ok(())
 }
 
 // 附录 C.4：读数对不上时的停机原因。
@@ -510,26 +596,40 @@ fn repetition_requires_the_selected_policy() {
 }
 
 #[test]
-fn fr76_only_consecutive_empty_searches_in_continuous_mode_can_restart() {
-    // 穷举五轮内无解、唯一解、多解组合，含两次无解后有解再无解的原始反例。
+fn fr76_only_consecutive_inconclusive_rounds_in_continuous_mode_can_restart() {
+    // 穷举五轮内唯一解、无解、分不清、没读出来的组合，含两次无解后有解再无解的原始反例。
+    const KINDS: [Option<Lack>; 4] = [
+        None,
+        Some(Lack::NoMatch),
+        Some(Lack::Ambiguous),
+        Some(Lack::Unread),
+    ];
     for mode in [Mode::Single, Mode::Verify, Mode::Continuous] {
-        for mut code in 0..3_usize.pow(5) {
-            let mut misses = 0;
-            let mut streak = 0;
+        for mut code in 0..KINDS.len().pow(5) {
+            let mut streak = Vec::new();
+            let mut expected = Vec::new();
             for _ in 0..5 {
-                let count = code % 3;
-                code /= 3;
-                streak = if count == 0 { streak + 1 } else { 0 };
-                let result = mode.check_search(count, &mut misses);
-                if count == 0 && (mode != Mode::Continuous || streak == 3) {
+                let lack = KINDS[code % KINDS.len()];
+                code /= KINDS.len();
+                match lack {
+                    Some(lack) => expected.push(lack),
+                    None => expected.clear(),
+                }
+                let result = mode.tally(lack, &mut streak);
+                assert_eq!(streak, expected);
+                if lack.is_some() && (mode != Mode::Continuous || expected.len() == 3) {
                     let error = result.unwrap_err();
-                    if streak == 3 {
-                        assert!(error.contains("连续三轮反查无解"));
+                    if mode == Mode::Continuous {
+                        let pure = expected.iter().all(|one| *one == Lack::NoMatch);
+                        assert_eq!(error.contains("连续三轮反查无解"), pure, "{error}");
+                        // 停机原因要逐一写明，不能把分不清说成无解。
+                        for lack in &expected {
+                            assert!(error.contains(lack.name()), "{error}");
+                        }
                     }
                     break;
                 }
                 result.unwrap();
-                assert_eq!(misses, streak);
             }
         }
     }

@@ -263,7 +263,10 @@ pub(super) fn header() -> Option<Option<Header>> {
 }
 
 pub(super) fn stats() -> Option<Option<[u16; 6]>> {
-    with(|sim| (sim.shown == Scene::Stats).then(|| sim.world.game.mon().stats))
+    with(|sim| {
+        let stats = sim.world.game.mon().stats;
+        (sim.shown == Scene::Stats && stats != game::UNREADABLE).then_some(stats)
+    })
 }
 
 /// 直接写入虚拟游戏的手柄。

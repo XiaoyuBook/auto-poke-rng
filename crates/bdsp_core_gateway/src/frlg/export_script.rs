@@ -410,12 +410,19 @@ fn header(round: &RoundKeys, run: &str) -> Vec<String> {
             result["species"].as_u64().map(species).unwrap_or_default(),
             result["level"],
             result["nature"].as_str().unwrap_or_default(),
-            result["stats"]
+            // #86：连续校准里能力没读出来的一轮也有结果，六项为空。
+            if result["stats"].is_null() {
+                "没读出来".to_owned()
+            } else {
+                result["stats"].to_string()
+            }
         ));
         let hits = result["candidates"]
             .as_array()
             .map_or(&[][..], Vec::as_slice);
-        if hits.is_empty() {
+        if result["stats"].is_null() {
+            lines.push("反查：没有进行".into());
+        } else if hits.is_empty() {
             lines.push("反查：无解".into());
         }
         for hit in hits {
