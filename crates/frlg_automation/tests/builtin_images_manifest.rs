@@ -5,6 +5,7 @@ use frlg_automation::{
         CORE_LABEL_COUNT, SOURCE_LABELS_SHA256, SOURCE_VERSION, TOTAL_LABEL_COUNT,
         UNIQUE_IMAGE_COUNT, builtin_labels, find_label, is_supported_species, species_name_labels,
     },
+    console::Console,
     content_digest,
     initialization::vision,
 };
@@ -303,8 +304,10 @@ fn critical_labels_have_distinct_non_placeholder_png_digests() {
             "关键标签 {name} 摘要与其他探测标签重复"
         );
     }
-    for key in vision::labels() {
-        assert!(find_label(key).is_some(), "内置库缺少初始化标签：{key}");
+    for console in [Console::Switch2, Console::Switch] {
+        for key in vision::labels(console) {
+            assert!(find_label(key).is_some(), "内置库缺少初始化标签：{key}");
+        }
     }
 }
 

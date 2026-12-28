@@ -20,6 +20,8 @@ mod rods;
 mod stationary;
 #[path = "flow/surf.rs"]
 mod surf;
+#[path = "flow/switch_1.rs"]
+mod switch_1;
 #[path = "flow/togepi.rs"]
 mod togepi;
 
@@ -390,7 +392,7 @@ fn slow_writes_keep_full_pulses_and_absolute_releases() {
                     // 肩键松开、封面键和开场 A 都对齐绝对时刻，写出耗时从保持段扣除。
                     shoulders += 1;
                     let origin = rows[index - 1].2 + write;
-                    assert_eq!(up, origin + Plan::RELEASE_MS as u64, "写出 {write} ms");
+                    assert_eq!(up, origin + 29770, "写出 {write} ms");
                     let (cover, start) = (rows[index + 1], rows[index + 2]);
                     assert_eq!((cover.1, cover.2 - cover.0), ("X", 3000));
                     assert_eq!((start.1, start.2 - start.0), ("A", 1000));
@@ -686,11 +688,11 @@ fn only_routes_in_the_table_get_a_plan() {
                     plan.category = category.into();
                     plan.location = location;
                     let grass = category == "Grass";
-                    let listed = ["fr_nx2", "lg_nx2"].contains(&game)
+                    let listed = ["fr_nx2", "lg_nx2", "fr_nx", "lg_nx"].contains(&game)
                         && method != "Static 1"
                         && category != "Starter";
-                    let expected =
-                        listed && game == "fr_nx2" && grass && plan.location == "Cerulean Cave 1F";
+                    let measured = listed && grass && plan.location == "Cerulean Cave 1F";
+                    let expected = measured && game == "fr_nx2";
                     // 普通草丛的其他地点、全部冲浪地点和三种钓竿已在表里，站位还没有实机确认。
                     let waiting = listed
                         && !expected
@@ -704,12 +706,12 @@ fn only_routes_in_the_table_get_a_plan() {
                         assert_eq!(found.is_ok(), expected && !gift, "{plan:?} {gift}");
                         if let Err(reason) = found {
                             // 前端按这段开头换成自己的用语。
-                            let start = if waiting && game == "lg_nx2" {
-                                "缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位"
-                            } else if waiting {
-                                "待实机确认站位"
-                            } else {
-                                "原生校准使用英文火红"
+                            let unconfirmed = grass::waiting_reason(game);
+                            let start = match game {
+                                // 站位在火红上实测过，与主机无关，Switch 1 只差系统画面。
+                                "fr_nx" if measured => grass::NO_PAGES,
+                                _ if waiting => &unconfirmed,
+                                _ => "原生校准使用英文火红",
                             };
                             assert!(reason.starts_with(start), "{plan:?} {reason}");
                             assert_eq!(Plan::new(&plan, &options).err(), Some(reason));

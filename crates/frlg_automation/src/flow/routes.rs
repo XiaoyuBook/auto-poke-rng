@@ -2,6 +2,7 @@
 //!
 //! 每一批目标一个子模块，写好走法函数和各行数据后，把它的表列进 [`GROUPS`]。
 //! 路线按版本区分：各批先写火红的行，再由 [`on_leaf_green`] 给出叶绿的行，只写不同之处。
+//! Switch 1 的行由 [`on_switch_1`] 从全部 Switch 2 的行统一得出，新增一批时不用另写。
 //! 新的类型、电视用法或队伍位置先给对应枚举加一项，编译器会指出流程里所有需要处理它的地方。
 use super::{Flow, Key};
 use crate::project::{PlanSummary, RunOptions};
@@ -22,6 +23,10 @@ use togepi::WILD;
 const FIRE_RED: &str = "fr_nx2";
 /// 英文叶绿、Switch 2。
 const LEAF_GREEN: &str = "lg_nx2";
+/// 英文火红、Switch 1。
+const FIRE_RED_1: &str = "fr_nx";
+/// 英文叶绿、Switch 1。
+const LEAF_GREEN_1: &str = "lg_nx";
 
 /// 一条路线。列入表里不代表能运行，见 [`Route::blocked`]。
 #[derive(Clone, Copy)]
@@ -218,7 +223,7 @@ impl Need {
     }
 }
 
-/// 各批目标的路线，每个子模块两张表，火红在前。
+/// 各批目标在 Switch 2 上的路线，每个子模块两张表，火红在前。
 const GROUPS: &[&[Route]] = &[
     grass::ROUTES,
     stationary::ROUTES,
@@ -234,8 +239,10 @@ const GROUPS: &[&[Route]] = &[
     roaming::LEAF_GREEN_ROUTES,
 ];
 
-/// 路线表，由各批目标依次相接。
-pub static ROUTES: &[Route] = &join::<{ count(GROUPS) }>(GROUPS);
+static SWITCH_2: [Route; count(GROUPS)] = join(GROUPS);
+
+/// 路线表：先是 Switch 2 的各批目标，再按同样次序接 Switch 1 的。
+pub static ROUTES: &[Route] = &join::<{ 2 * count(GROUPS) }>(&[&SWITCH_2, &on_switch_1(SWITCH_2)]);
 
 const fn count(groups: &[&[Route]]) -> usize {
     let (mut total, mut group) = (0, 0);
@@ -308,11 +315,86 @@ const fn wild_on_leaf_green<const N: usize>(rows: &[Route], unconfirmed: Route) 
     all
 }
 
+// R.5 / #46：Switch 1 的行都缺系统画面样本（见 `vision::missing_samples`），原因写在最前，
+// 后面接上 Switch 2 的同一行还差什么。文字与前端对照表同步。
+macro_rules! switch_1_reason {
+    ($rest:literal) => {
+        (
+            $rest,
+            concat!("缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片，", $rest),
+        )
+    };
+}
+
+/// 只缺 Switch 1 的系统画面。
+const NO_PAGES: &str = "缺少 Switch 1 的 HOME、关闭游戏和选择用户画面图片";
+/// Switch 2 的原因与 Switch 1 的原因逐条对应。
+const SWITCH_1_REASONS: &[(&str, &str)] = &[
+    switch_1_reason!("待实机确认站位"),
+    switch_1_reason!("待实机确认存档画面"),
+    switch_1_reason!("缺少叶绿的 HOME 标题和标题画面图片"),
+    switch_1_reason!("缺少叶绿的 HOME 标题和标题画面图片，待实机确认站位"),
+    switch_1_reason!("缺少叶绿的 HOME 标题和标题画面图片，待实机确认存档画面"),
+    switch_1_reason!("缺少叶绿的 HOME 标题和标题画面图片、防御形态的精灵图，待实机确认存档画面"),
+    switch_1_reason!("缺少喷雾用完提示的识图图片，走路路线待实机确认"),
+    switch_1_reason!("待实机确认领蛋站位与骑车路线"),
+    switch_1_reason!(
+        "缺少叶绿的 HOME 标题和标题画面图片，缺少喷雾用完提示的识图图片，走路路线待实机确认"
+    ),
+    switch_1_reason!("缺少叶绿的 HOME 标题和标题画面图片，待实机确认领蛋站位与骑车路线"),
+    // 凤王的缺图先于路线检查，原因须相同。
+    (stationary::NO_HO_OH, stationary::NO_HO_OH),
+];
+
+const fn same(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut at = 0;
+    while at < a.len() {
+        if a[at] != b[at] {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+/// Switch 2 的各行换成 Switch 1。目标、按键、补偿和准备项照旧：同一版本的游戏里，站位与主机无关。
+/// 启动时刻和系统标签由 [`Console`](crate::console::Console) 决定，不写在行里。
+/// 原因不在 [`SWITCH_1_REASONS`] 里时编译失败，避免新增的行漏写。
+const fn on_switch_1<const N: usize>(mut rows: [Route; N]) -> [Route; N] {
+    let mut at = 0;
+    while at < N {
+        rows[at].game = if same(rows[at].game, FIRE_RED) {
+            FIRE_RED_1
+        } else {
+            assert!(same(rows[at].game, LEAF_GREEN));
+            LEAF_GREEN_1
+        };
+        rows[at].blocked = Some(match rows[at].blocked {
+            None => NO_PAGES,
+            Some(reason) => {
+                let mut found = 0;
+                while !same(SWITCH_1_REASONS[found].0, reason) {
+                    found += 1;
+                }
+                SWITCH_1_REASONS[found].1
+            }
+        });
+        at += 1;
+    }
+    rows
+}
+
 /// 目标只在另一个版本里有时，说明选错了版本。
 fn wrong_version(plan: &PlanSummary) -> Option<String> {
     let (own, only, other) = match plan.game.as_str() {
         FIRE_RED => ("火红", "叶绿", LEAF_GREEN),
         LEAF_GREEN => ("叶绿", "火红", FIRE_RED),
+        FIRE_RED_1 => ("火红", "叶绿", LEAF_GREEN_1),
+        LEAF_GREEN_1 => ("叶绿", "火红", FIRE_RED_1),
         _ => return None,
     };
     ROUTES
@@ -355,7 +437,7 @@ impl Route {
         }
     }
 
-    /// 只有这条路线用到的识图标签，[`LABELS`](super::LABELS) 之外另行载入。
+    /// 只有这条路线用到的识图标签，[`labels`](super::labels) 会一并给出。
     /// R.5：缺一张就不能启动，图库里没有的也要列出。
     pub fn labels(&self) -> &'static [&'static str] {
         match self.kind {
