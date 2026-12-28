@@ -12,6 +12,8 @@ export interface SSOption<V> {
   /** 额外参与搜索的文字（图鉴号、拼音缩写等） */
   keywords?: string;
   icon?: ReactNode;
+  /** 不能选的原因，写在选项下面；没有就是能选 */
+  why?: string;
 }
 
 /** 输入法正在选字：回车、方向键交给输入法 */
@@ -81,6 +83,7 @@ export function SearchSelect<V extends string | number>({
   };
   const pick = (o: SSOption<V> | undefined) => {
     if (!o) return close(false);
+    if (o.why) return;
     if (o.value !== value) onChange(o.value);
     close(true);
     inp.current?.blur();
@@ -180,12 +183,13 @@ export function SearchSelect<V extends string | number>({
                     data-i={i}
                     role="option"
                     aria-selected={o.value === value}
+                    aria-disabled={!!o.why || undefined}
                     className={'picker-item ' + (i === act ? 'act ' : '') + (o.value === value ? 'cur' : '')}
                     onMouseEnter={() => setAct(i)}
                     onClick={() => pick(o)}
                   >
                     {o.icon}
-                    <span>{o.label}</span>
+                    <span>{o.label}{o.why && <em>{o.why}</em>}</span>
                     {o.value === value && <I.check s={12} className="sig" />}
                     {o.hint && <small>{o.hint}</small>}
                   </div>

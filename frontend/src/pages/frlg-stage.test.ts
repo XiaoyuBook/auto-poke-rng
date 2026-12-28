@@ -22,7 +22,9 @@ const MAIN = ['frlg-plan', 'frlg-cancel', 'frlg-run', 'frlg-stop'];
 let logs = 0;
 
 /** 真实页面加一个能逐条发事件、能扣住启动回执的后端。`options` 是选项的回执，不给就立刻读到。 */
-async function open(settings: FrlgSettings = SAMPLE_FRLG_SETTINGS, options: Promise<unknown> = Promise.resolve(sampleFrlgOptions())) {
+async function open(settings: FrlgSettings = SAMPLE_FRLG_SETTINGS, options: Promise<unknown> = Promise.resolve(sampleFrlgOptions()),
+  /** 目标清单、搜索和资格检查改由它回答，缺省时没有清单、都能运行 */
+  judge?: (command: string, payload: unknown) => Promise<unknown>) {
   const initial = getState(), { root, nodes, dispatch } = mountSurface();
   // 一段话里夹着别的内容时，文字是单独的节点。
   const loose: Text[] = [], make = document.createTextNode;
@@ -30,12 +32,14 @@ async function open(settings: FrlgSettings = SAMPLE_FRLG_SETTINGS, options: Prom
   const runs: { resolve: (value: unknown) => void; reject: (error: unknown) => void }[] = [];
   let send: (event: BackendEvent) => void = () => {}, plans = 0;
   const request = vi.fn((command: string, payload?: unknown): Promise<unknown> => {
+    if (judge && (command === 'frlg.targets' || command === 'frlg.plan' || command === 'frlg.eligibility')) return judge(command, payload);
     switch (command) {
       case 'frlg.options': return options;
       case 'frlg.settings': return Promise.resolve(settings);
       case 'frlg.plan': return Promise.resolve(sampleFrlgPlan((payload as { request: FrlgPlanRequest }).request, ++plans));
       case 'frlg.eligibility': return Promise.resolve({ canRun: true, reason: null });
       case 'frlg.run': return new Promise((resolve, reject) => runs.push({ resolve, reject }));
+      case 'frlg.targets': case 'frlg.runs': return Promise.resolve([]);
       default: return Promise.resolve({});
     }
   });
@@ -438,4 +442,46 @@ describe('火叶的几句话', () => {
       expect(words).toEqual([{ single: '单轮校准', verify: '校准后复测一次', continuous: '连续校准' }[mode], ...(gift ? ['已开启神秘礼物'] : []), ...(video ? ['出闪录像'] : []), ...(debug ? [] : ['精简日志'])]);
     }
   });
+});
+
+// #36：能不能选、能不能搜、能不能运行和显示的原因，四个英文版本各取几个目标，另加日版。英文火红 Switch 2 里不支持的不可选，
+// 整个版本都不能运行的（叶绿、Switch 1）仍可选、可搜方案，只是不能开始。
+const LEAF = '叶绿暂不能自动运行', FIRST = 'Switch 1 暂不能自动运行';
+it.each<[string, string, string, string, { pick: boolean; search?: boolean; run: boolean; why: string }]>([
+  ['fr_nx2', 'Legend', '', 'Mewtwo', { pick: true, run: true, why: '' }],
+  ['fr_nx2', 'Grass', 'Cerulean Cave 1F', 'Golbat', { pick: true, run: true, why: '' }],
+  ['fr_nx2', 'Surfing', 'Cerulean Cave 1F', 'Golbat', { pick: false, run: false, why: '此地点待实机确认站位' }],
+  ['fr_nx', 'Legend', '', 'Mewtwo', { pick: true, run: false, why: FIRST }],
+  ['fr_nx', 'Grass', 'Route 1', 'Pidgey', { pick: true, run: false, why: FIRST }],
+  ['lg_nx2', 'Legend', '', 'Mewtwo', { pick: true, run: false, why: LEAF }],
+  ['lg_nx2', 'Surfing', 'Cerulean Cave 1F', 'Golbat', { pick: true, run: false, why: LEAF }],
+  ['fr_jpn_nx', 'Starter', '', 'Charmander', { pick: true, run: false, why: '日版仅能搜索方案' }],
+  ['fr_jpn_nx', 'Grass', 'Cerulean Cave 1F', 'Golbat', { pick: true, search: false, run: false, why: '日版仅支持御三家' }],
+  ['lg_nx', 'Stationary', '', 'Snorlax', { pick: true, run: false, why: FIRST }],
+  ['lg_nx', 'Grass', 'Cerulean Cave 1F', 'Golbat', { pick: true, run: false, why: FIRST }],
+])('目标的分界：%s %s %s %s', async (game, category, location, pokemon, want) => {
+  vi.stubGlobal('Image', class { onerror?: () => void; set src(_url: string) { this.onerror?.(); } });
+  const { SampleBackend } = await import('../sample/backend');
+  const sample = new SampleBackend();
+  const page = await open({ request: { method: location ? 'All Wild Methods' : 'Static 1', category, location, pokemon },
+    saves: { active: '1', saves: [{ id: '1', name: '存档', game, tid: 1, sid: 2 }] } }, undefined, sample.request.bind(sample) as never);
+  try {
+    await page.pick('species');
+    const icon = page.find(`${category}|${pokemon}`, 'data-value')!;
+    expect(icon.getAttribute('disabled') === null).toBe(want.pick);
+    const texts = () => page.texts().join('\n');
+    if (want.why) {
+      expect(texts()).toContain(want.why);
+      expect(texts().includes('不能自动运行，仅能搜索方案')).toBe(want.pick && want.search !== false);
+    } else expect(texts()).toContain('开始前请准备');
+    await page.click('frlg-plan');
+    // 样例的搜索要等一会儿，等到它有了回执，再等资格检查。
+    const at = page.request.mock.calls.findIndex(([command]) => command === 'frlg.plan');
+    await act(async () => { await Promise.allSettled([page.request.mock.results[at].value]); });
+    // 日版的非御三家搜不了，按钮仍是搜索。其余已保存的目标不管能不能选，都能搜出方案。
+    if (want.search === false) { expect(page.main()).toEqual(['frlg-plan']); return; }
+    expect(page.main()).toEqual(['frlg-run']);
+    expect(page.disabled('frlg-run')).toBe(!want.run);
+    if (want.why) expect(texts()).toContain(want.why);
+  } finally { await page.close(); vi.unstubAllGlobals(); }
 });

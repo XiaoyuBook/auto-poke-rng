@@ -21,6 +21,9 @@ export interface FrlgShot { round: number; seed: number; frame: number }
  */
 export interface FrlgEnd { kind: 'hit' | 'shiny' | 'other' | 'stop' | 'maybe' | 'done'; text: string; dex?: number; name?: string; wild?: boolean }
 
+/** 一场战斗听声音判闪的结果：听到、没听到、没听清。`reason` 只在没听清时有。 */
+export interface FrlgSound { round: number; result: 'heard' | 'notHeard' | 'unclear'; reason: string }
+
 /** 右侧日志的一行。 */
 export interface FrlgLine { id: number; ts: number; text: string; tone: 'info' | 'good' | 'warn' | 'error' }
 
@@ -40,6 +43,8 @@ export interface FrlgProgress {
   /** 正在做的事，一句话 */
   doing: string;
   shots: FrlgShot[];
+  /** 最近一次的声音结果，带着它的轮次。没有选声音来源或目标没有战斗时为 null */
+  sound: FrlgSound | null;
   end: FrlgEnd | null;
   lines: FrlgLine[];
   /** 已经读到、还没凑齐的内容，只供下一次接着读 */
@@ -55,13 +60,17 @@ interface Rest {
 /** 右侧最多保留这么多行，更早的看完整日志。 */
 const LINE_LIMIT = 300;
 
-const RUN = { since: null, until: null, round: null, step: null, doing: '', shots: [], end: null } as const;
+const RUN = { since: null, until: null, round: null, step: null, doing: '', shots: [], sound: null, end: null } as const;
 const REST: Rest = { cut: false, hits: 0, dex: 0 };
 export const NO_PROGRESS: FrlgProgress = { from: 0, last: 0, lastTs: 0, ...RUN, shots: [], lines: [], rest: REST };
 
 const signed = (n: number) => (n > 0 ? '+' : '') + fmtInt(n);
 /** 「Seed 差 +2，帧差 −14」。两个都为零时直接说命中。 */
 export const shotText = (s: Pick<FrlgShot, 'seed' | 'frame'>) => (s.seed === 0 && s.frame === 0 ? 'Seed 与帧均命中' : `Seed 差 ${signed(s.seed)}，帧差 ${signed(s.frame)}`);
+
+/** 「没听清：音频静音或音量过低」。静音多半是设备的问题，另说明怎么办。 */
+export const soundText = ({ result, reason }: Pick<FrlgSound, 'result' | 'reason'>) => (result === 'heard' ? '听到闪光音效' : result === 'notHeard' ? '没听到闪光音效'
+  : `没听清：${reason}${/静音/.test(reason) ? '。录音设备可能选错或被系统静音' : ''}`);
 
 /** 停止原因换成界面用语，去掉句末标点，好接在别的话后面。 */
 const why = (text: string) => frlgSay(text.replace(/[。；;]+$/, '')).replace(/。$/, '');
@@ -186,6 +195,13 @@ function flow(p: FrlgProgress, ts: number, text: string, say: (words: string, to
   if (/^Seed 和消耗帧已对齐，实际物种与目标不同/.test(text)) return end({ kind: 'stop', text: 'Seed 与帧均命中，但遇到的并非目标' }, 'Seed 与帧均命中，但遇到的并非目标，已停止', 'warn');
   if (/^候选有多解/.test(text)) return end({ kind: 'stop', text: `反查得 ${rest.hits} 个候选，无法确定唯一结果` }, `反查得 ${rest.hits} 个候选，无法确定唯一结果，已停止`, 'warn');
   if (/^实测偏差无需调整/.test(text)) return end({ kind: 'stop', text: '偏差已无可调整' }, '偏差已无可调整，已停止', 'warn');
+  // 声音结果单独记，不改这一轮的步骤、落点和结论。原因里可能有逗号，只去掉末尾的分数和时长。
+  const sound = /^声音判闪，(?:(听到|没听到)闪光音效|没听清：(.+?))(?:，分数 -?[\d.]+，原版 -?[\d.]+，位置 -?[\d.]+ 秒)?(?:，时长 [\d.]+ 秒)?$/.exec(text);
+  if (sound) {
+    p.sound = { round: p.round ?? 0, result: sound[2] ? 'unclear' : sound[1] === '听到' ? 'heard' : 'notHeard', reason: sound[2] ?? '' };
+    say(`声音：${soundText(p.sound)}`, sound[2] ? 'warn' : sound[1] === '听到' ? 'good' : 'info');
+    return true;
+  }
   // 没有得到唯一个体的一轮没有落点，也不用于修正。夹着别的原因时后端会多写「没有唯一个体」。
   const miss = /^第 \d+ 轮(反查无解|分不清是哪一只|能力没读出来)，(连续|累计) (\d+) 轮(没有唯一个体)?$/.exec(text);
   if (miss) { say(miss[1] + (miss[3] === '1' ? '' : `，已${miss[2]} ${miss[3]} 轮${miss[4] ?? ''}`), 'warn'); return true; }

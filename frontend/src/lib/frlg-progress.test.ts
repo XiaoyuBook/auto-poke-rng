@@ -7,7 +7,7 @@ import starter from '../../../crates/frlg_automation/src/flow/routes/starter.rs?
 import steps from '../../../crates/frlg_automation/src/flow/steps.rs?raw';
 import type { LogEntry } from '../contract/types';
 import { frlgSay } from './frlg-words';
-import { DROP_INNER, dropAt, NO_PROGRESS, planSpan, readFrlg, shotText, type FrlgProgress } from './frlg-progress';
+import { soundText, DROP_INNER, dropAt, NO_PROGRESS, planSpan, readFrlg, shotText, type FrlgProgress } from './frlg-progress';
 
 /** 可重放的伪随机数。 */
 function random(seed: number) {
@@ -283,6 +283,31 @@ describe('读火叶流程的日志', () => {
     const alone = read(['收竿到野生名称出现 4300 ms', ...cast, '原生校准停止，鱼没有咬钩，本轮作废'].map((t) => entry(t)));
     expect(alone.lines.map((l) => l.text)).not.toContain('收竿到野生名称出现 4300 ms');
     expect(alone.end).toEqual({ kind: 'stop', text: '鱼没有咬钩，本轮作废' });
+  });
+
+  // #36：文字取自后端 `WindowEvaluation::describe`。原因里自己带逗号时要完整留下。
+  it('每轮的声音结果单独留着，不覆盖落点、无解的说明和停止原因', () => {
+    ids = 0;
+    const unclear = (why: string, tail = '') => `声音判闪，没听清：${why}${tail}`;
+    const heard = (text: string) => read([entry(start(3)), entry(text)]).sound;
+    expect(heard('声音判闪，没听到闪光音效，分数 0.0412，原版 -0.0038，位置 3.120 秒，时长 9.603 秒')).toEqual({ round: 3, result: 'notHeard', reason: '' });
+    expect(heard('声音判闪，听到闪光音效，分数 0.8123，原版 0.7000，位置 8.110 秒')).toEqual({ round: 3, result: 'heard', reason: '' });
+    for (const why of ['音频输入超时无新数据，正在自动重连', '此系统不支持录音', '音频静音或音量过低']) for (const tail of ['', '，时长 9.603 秒']) {
+      expect(heard(unclear(why, tail)), why + tail).toEqual({ round: 3, result: 'unclear', reason: why });
+    }
+    expect(soundText({ result: 'unclear', reason: '音频静音或音量过低' })).toBe('没听清：音频静音或音量过低。录音设备可能选错或被系统静音');
+
+    // 分不清、没读出来与声音结果同时在，各说各的；下一轮还没有新结果时仍是上一轮的。
+    const p = read([start(1), '声音判闪，没听到闪光音效，时长 9.603 秒', '原生反查 1 个候选', '反查 Seed 1 / 2，索引偏差 +1，帧偏差 -3，IV []',
+      start(2), unclear('录音设备已断开'), '第 2 轮能力没读出来，连续 1 轮', start(3)].map((t) => entry(t)));
+    expect(p.sound).toEqual({ round: 2, result: 'unclear', reason: '录音设备已断开' });
+    expect(p.shots).toEqual([{ round: 1, seed: 1, frame: -3 }]);
+    expect(p.lines.filter((l) => l.tone === 'warn').map((l) => l.text)).toEqual(['声音：没听清：录音设备已断开', '能力没读出来']);
+    // 判出闪光后才写分数，结论不变。
+    const end = read([start(1), '原生校准在战斗声音中检测到闪光，保留现场', '声音判闪，听到闪光音效'].map((t) => entry(t)));
+    expect([end.end?.kind, end.sound?.result]).toEqual(['shiny', 'heard']);
+    // 新的一次运行从头开始。
+    expect(read([start(1), unclear('录音设备已断开'), start(0)].map((t) => entry(t))).sound).toBeNull();
   });
 
   it('狩猎地带走路时说明在做什么，逃跑的一轮作废重来', () => {
