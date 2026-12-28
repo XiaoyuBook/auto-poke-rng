@@ -990,7 +990,6 @@ impl CoreGateway {
         run.check_alive()?;
         let trial = native::prepare(&prepared)?;
         let (in_battle, listens) = (trial.in_battle(), trial.listens());
-        let listening = trial.sound_device().is_some();
         run.check()?;
         let plan = prepared.plan.to_json().map_err(plan_error)?;
         let runs = self.frlg_dir().join("native-runs");
@@ -1001,18 +1000,23 @@ impl CoreGateway {
                 .map_err(GatewayError::from_error)?;
             Self::mark_recorded(&out).map_err(GatewayError::from_error)?;
             let (job, hooks) = trial.bind(&out, mode);
+            // 以交给运行的任务为准，界面写的才与实际一致。
+            let listening = job.listening();
             run.check()?;
             #[cfg(test)]
             if let Some(hook) = self.frlg.prepared_hook.lock().unwrap().take() {
                 hook(self);
             }
             run.check()?;
-            run.start(job, hooks)
+            run.start(job, hooks).map(|()| listening)
         })();
-        if let Err(error) = started {
-            let _ = fs::remove_dir_all(&out);
-            return Err(error);
-        }
+        let listening = match started {
+            Ok(listening) => listening,
+            Err(error) => {
+                let _ = fs::remove_dir_all(&out);
+                return Err(error);
+            }
+        };
         prune_runs(&runs, KEPT_RUNS, &out);
         init::log(
             self,

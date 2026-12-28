@@ -109,7 +109,7 @@ impl Prepared {
     }
 
     /// 要听的录音设备。没有选，或目标不听声音时为 `None`。
-    pub(super) fn sound_device(&self) -> Option<&str> {
+    fn sound_device(&self) -> Option<&str> {
         let device = self.sound_device.trim();
         (self.listens() && !device.is_empty()).then_some(device)
     }
@@ -145,6 +145,11 @@ impl Prepared {
 }
 
 impl Calibration {
+    /// 这次运行会不会打开录音设备。
+    pub(super) fn listening(&self) -> bool {
+        self.sound_device.is_some()
+    }
+
     // FR-85：第零轮与后续轮次共享同一诊断时钟。停止请求不作为失败归档。
     pub(crate) fn run(
         &self,
@@ -934,6 +939,8 @@ pub(super) enum Interrupt {
     None,
     /// 到该毫秒时按停止。
     Stop(u64),
+    /// 从该毫秒起视频断开。
+    Lose(u64),
     /// 首轮结果写完后画面离开能力页，重开前的复核因此失败。
     LeavePage,
 }
@@ -1016,7 +1023,19 @@ fn play_heard(
     };
     let cancel = arbiter::CancelSource::new();
     let token = cancel.token();
-    let guard = || Ok(());
+    let lost = match interrupt {
+        Interrupt::Lose(at) => at,
+        _ => u64::MAX,
+    };
+    let guard = || {
+        if clock::uptime() < Duration::from_millis(lost) {
+            return Ok(());
+        }
+        Err(AdapterError {
+            code: "VIDEO_UNAVAILABLE".into(),
+            message: "视频已断开或换源".into(),
+        })
+    };
     let mut gate = RunGate::new(&token, &guard);
     gate.sound = sound;
     let route = job.job.plan.route();
@@ -1363,9 +1382,10 @@ fn a_chosen_recorder_is_really_listened_to() {
     assert!((1500..1650).contains(&(sent - plain)), "{plain} {sent}");
 }
 
-// SPEC-FRLG / SPEC-16：判出闪光后等声音分数时玩家停止，任务仍按遇闪正常结束，通知才会写明出闪。
+// SPEC-FRLG / SPEC-16：判出闪光后等声音分数时玩家停止或视频断开，任务仍按遇闪正常结束，
+// 通知才会写明出闪。
 #[test]
-fn a_stop_while_scoring_never_hides_the_shiny() {
+fn an_interruption_while_scoring_never_hides_the_shiny() {
     use super::sim::game;
     let find = || {
         let mut cases = game::cases().into_iter();
@@ -1383,16 +1403,19 @@ fn a_stop_while_scoring_never_hides_the_shiny() {
         play_heard(dir.path(), case, plan, interrupt, sound)
     };
     let plain = play(Interrupt::Stop(20_000_000), None);
-    // 录音设备一直没有结论，只能由停止结束等待。
-    let sound = Sound::undecided(Arc::new(super::sound::NoDevice));
-    let stopped = play(Interrupt::Stop(plain.now + 1000), Some(sound));
-    assert!(stopped.now >= plain.now + 1000);
     let rows = |world: &game::World| {
         let rows = world.trace.iter().map(|(_, text)| text.clone());
         rows.collect::<Vec<_>>()
     };
-    assert_eq!(rows(&stopped), rows(&plain));
-    assert_eq!(rows(&stopped).last().unwrap(), "正常结束");
+    assert_eq!(rows(&plain).last().unwrap(), "正常结束");
+    let at = plain.now + 1000;
+    for interrupt in [Interrupt::Stop(at), Interrupt::Lose(at)] {
+        // 录音设备一直没有结论，只能由停止或断流结束等待。
+        let sound = Sound::undecided(Arc::new(super::sound::NoDevice));
+        let ended = play(interrupt, Some(sound));
+        assert!(ended.now >= at);
+        assert_eq!(rows(&ended), rows(&plain));
+    }
 }
 
 // SPEC-FRLG：喂糖经过真实网关时，方向键、每颗糖后的截图和本轮结果都照常写出。

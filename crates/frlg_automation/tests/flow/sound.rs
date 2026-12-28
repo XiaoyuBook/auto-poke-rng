@@ -310,6 +310,27 @@ fn a_stop_after_the_verdict_keeps_it() {
     }
 }
 
+// SPEC-FRLG：声音先判出闪光时，结论当时就写下。最终分数出来之前停止，仍按遇闪结束。
+#[test]
+fn a_heard_shiny_is_written_before_the_score() {
+    for (name, case, job) in battles() {
+        let (_, usual) = play(&case, &job, 0, |_| {});
+        let window = usual.window.unwrap();
+        let sound = chime(window, STARTS);
+        let known = sound.1 + 60;
+        for stop in [known + 40, known + 500, window.1 - 1] {
+            let (result, device) = play(&case, &job, 60, |device| {
+                device.world.sounds = vec![sound];
+                device.world.stop_at = Some(stop);
+            });
+            assert_eq!(result, Ok(()), "{name} {stop}");
+            assert_eq!(kept(&device.world, "战斗声音中"), 1, "{name} {stop}");
+            assert!(sound_notes(&device.world).is_empty(), "{name} {stop}");
+            assert!(keys_after(&device.world, sound.0).is_empty(), "{name}");
+        }
+    }
+}
+
 // SPEC-FRLG：打分慢到出场后的固定等待和抓捕菜单都过了才有结论，也要先等到它，听到就不投球。
 // 上一轮的结论不能当成这一轮的，第二轮才出闪时同样要等。
 #[test]

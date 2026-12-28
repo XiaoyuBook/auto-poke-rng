@@ -527,6 +527,23 @@ impl Flow<'_> {
         }
     }
 
+    // 等到 `until`，一听到闪光就返回 true。SPEC-FRLG：结论要当时写下，
+    // 等到出场时刻才看的话，其间停止或断流会把已经听到的闪光丢掉。
+    fn heard_before(&mut self, until: Duration) -> Result<bool, String> {
+        loop {
+            let shiny = match self.port.heard() {
+                Listening::Shiny => true,
+                Listening::Done(result) => result.outcome == SoundOutcome::Heard,
+                Listening::Pending => false,
+            };
+            let now = self.port.now();
+            if shiny || now >= until {
+                return Ok(shiny);
+            }
+            self.port.wait_until((now + ms(16)).min(until))?;
+        }
+    }
+
     // 附录 B.6：已经判出闪光之后把声音听完，留下分数供复核阈值。
     // SPEC-FRLG：结论已经写下，这期间停止或设备出故障只是少一份分数，不能改写成异常结束。
     fn finish_sound(&mut self) {
@@ -631,18 +648,12 @@ impl Flow<'_> {
             // SPEC-FRLG：听完才出场，否则这一键会切断闪光音效。不早于原来的固定等待。
             send_out = send_out.max(heard_by);
         }
-        self.port.wait_until(send_out)?;
-        // AUT.1：这里只看一眼已有的结论，不等打分。音效在监听结束前约 1 秒就放完，正常情况下此刻已经听到。
-        // 还没有结论就照常按键，最迟在投球之前补判。
-        if listening
-            && match self.port.heard() {
-                Listening::Shiny => true,
-                Listening::Done(result) => result.outcome == SoundOutcome::Heard,
-                Listening::Pending => false,
-            }
-        {
+        // AUT.1：等到出场时刻，途中只看已有的结论，不等打分，也不写分数。音效在监听结束前约 1 秒就放完，
+        // 正常情况下出场之前已经听到。还没有结论就照常按键，最迟在投球之前补判。
+        if listening && self.heard_before(send_out)? {
             return self.keep_heard();
         }
+        self.port.wait_until(send_out)?;
         let (key, after) = script.send_out;
         self.tap(key, 0)?;
         let settled = self.port.now() + ms(after);
