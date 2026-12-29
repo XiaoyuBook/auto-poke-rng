@@ -77,9 +77,13 @@ $frlgScriptExportAllowlist = @(
 # 花括号导入可以跨行，所以对整份源码匹配，不逐行匹配。
 $frlgScriptForbidden = '(?i)\b(?:compile_bundle|compile_script|compile_text|ScriptRuntime|ScriptBundle|ScriptProgram|ScriptExternal|ScriptRepository|script_repository|ScriptProgress|ScriptRecorder|TextDocument|FrozenScripts?|start_script_bundle|run_editor_script|drive_script|ScriptHost)\b|ecs_runtime::(?:\{[^}]*?\b)?(?:compile|runtime)'
 $frlgScriptCommand = '(?i)"scripts\.(?:run|resume)"'
-# 单元测试要用编辑器命令核对它与火叶运行互斥，因此命令名只查 `mod tests` 之前的代码，其余词全文检查。
-function Find-FrlgScriptUse([string]$Text) {
+# 编辑器互斥测试只放行命令名。外置文件必须同时匹配路径和文件级测试属性；禁用标识符始终全文检查。
+$interopTest = 'crates/bdsp_core_gateway/src/frlg/tests/interop.rs'
+function Find-FrlgScriptUse([string]$Text, [string]$Path = '') {
     $production = ($Text -split '(?m)^#\[cfg\(test\)\]\s*^mod tests \{', 2)[0]
+    if ($Path -ceq $interopTest -and $Text -cmatch '(?m)^#!\[cfg\(test\)\]\s*$') {
+        $production = ''
+    }
     foreach ($hit in @([regex]::Matches($Text, $frlgScriptForbidden)) + @([regex]::Matches($production, $frlgScriptCommand))) {
         $line = $Text.Substring(0, $hit.Index).Split("`n").Count
         '{0}: {1}' -f $line, ($hit.Value -replace '\s+', ' ')
@@ -110,6 +114,15 @@ foreach ($good in @(
 )) {
     if (Find-FrlgScriptUse $good) { throw "FRLG script gate rejected allowed code: $good" }
 }
+$commands = 'gateway.request("scripts.run", editor); gateway.request("scripts.resume", editor);'
+$testSource = "#![cfg(test)]`n$commands"
+if (Find-FrlgScriptUse $testSource $interopTest) { throw 'FRLG gate rejected editor mutex tests.' }
+foreach ($bad in @($commands, "// $testSource", "$testSource`ncompile_bundle();")) {
+    if (-not (Find-FrlgScriptUse $bad $interopTest)) { throw "FRLG gate missed a violation in mutex tests: $bad" }
+}
+if (-not (Find-FrlgScriptUse $testSource 'crates/bdsp_core_gateway/src/frlg/tests/other.rs')) {
+    throw 'FRLG gate allowed editor commands outside mutex tests.'
+}
 $frlgPaths = @(
     'crates/frlg_rng/',
     'crates/frlg_automation/',
@@ -123,7 +136,7 @@ $frlgScriptMatches = foreach ($file in ($frlgFiles | Sort-Object -Unique)) {
     if ($file -in $frlgScriptExportAllowlist) { continue }
     $path = Join-Path $root $file
     if ((Test-Path -LiteralPath $path -PathType Leaf) -and $file -match '\.rs$') {
-        Find-FrlgScriptUse (Get-Content -LiteralPath $path -Raw -Encoding UTF8) | ForEach-Object { "${file}:$_" }
+        Find-FrlgScriptUse (Get-Content -LiteralPath $path -Raw -Encoding UTF8) $file | ForEach-Object { "${file}:$_" }
     }
 }
 if ($frlgScriptMatches) {
