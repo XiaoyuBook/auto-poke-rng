@@ -251,44 +251,74 @@ pub struct ScriptParameter {
 /// 去除字符串字面量之外的 `#` 注释。保留原有前导与尾随空白。
 /// 行内没有配对的引号按普通字符处理，其后的 `#` 仍是注释（如 `PRINT 还差 & " 帧 # 说明`）。
 pub fn strip_comment(line: &str) -> &str {
-    let mut quote = None;
-    let mut escape = false;
-    let mut unclosed = [false; 2];
-    for (offset, ch) in line.char_indices() {
-        if escape {
-            escape = false;
-            continue;
-        }
-        match quote {
-            Some(q) if q == ch => quote = None,
-            Some(_) if ch == '\\' => escape = true,
-            Some(_) => {}
-            None if matches!(ch, '\'' | '"') => {
-                let slot = usize::from(ch == '"');
-                if !unclosed[slot] && closes(&line[offset + 1..], ch) {
-                    quote = Some(ch);
-                } else {
-                    unclosed[slot] = true;
-                }
+    scan_unquoted(line)
+        .find_map(|(offset, ch)| (ch == '#').then_some(&line[..offset]))
+        .unwrap_or(line)
+}
+
+/// 单行脚本的串外字符迭代器，返回原行的 UTF-8 字节偏移和字符。
+pub struct UnquotedChars<'a> {
+    line: &'a str,
+    pos: usize,
+    in_word: bool,
+    unclosed: [bool; 2],
+}
+
+/// 跳过完整的单双引号字面量；未配对的引号按原文返回。注释由调用方在串外的 # 处截断。
+pub fn scan_unquoted(line: &str) -> UnquotedChars<'_> {
+    UnquotedChars {
+        line,
+        pos: 0,
+        in_word: false,
+        unclosed: [false; 2],
+    }
+}
+
+impl Iterator for UnquotedChars<'_> {
+    type Item = (usize, char);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            let offset = self.pos;
+            let ch = self.line[offset..].chars().next()?;
+            self.pos += ch.len_utf8();
+            // FR-31：英文词内、词尾和连续撇号都属于原文，不能与注释或另一段字面量配对。
+            if ch == '\'' && self.in_word {
+                return Some((offset, ch));
             }
-            None if ch == '#' => return &line[..offset],
-            None => {}
+            self.in_word = ch.is_ascii_alphanumeric();
+            if matches!(ch, '\'' | '"') {
+                let slot = usize::from(ch == '"');
+                if !self.unclosed[slot]
+                    && let Some(end) = find_closing_quote(&self.line[self.pos..], ch)
+                {
+                    self.pos += end;
+                    continue;
+                }
+                // 每种引号失败后不再前瞻，长行也只线性扫描。
+                self.unclosed[slot] = true;
+            }
+            return Some((offset, ch));
         }
     }
-    line
 }
 
 /// `rest` 中是否有未被反斜杠转义的 `quote`，即左侧引号能否配对。
 pub fn closes(rest: &str, quote: char) -> bool {
+    find_closing_quote(rest, quote).is_some()
+}
+
+// 返回闭合引号之后的字节偏移，奇数个连续反斜杠会转义引号。
+fn find_closing_quote(rest: &str, quote: char) -> Option<usize> {
     let mut escape = false;
-    for ch in rest.chars() {
+    for (offset, ch) in rest.char_indices() {
         if escape {
             escape = false;
         } else if ch == '\\' {
             escape = true;
         } else if ch == quote {
-            return true;
+            return Some(offset + ch.len_utf8());
         }
     }
-    false
+    None
 }

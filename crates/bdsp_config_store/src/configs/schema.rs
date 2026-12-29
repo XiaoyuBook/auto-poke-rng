@@ -405,8 +405,8 @@ impl Default for HuntConfig {
 }
 
 /// TID 流程持久配置。
-// SPEC-24: 取名后由玩家人工核对，Serde 安全忽略旧文件的 OCR 开关。
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+// SPEC-24: 取名后由玩家人工核对，归一化时忽略旧文件的 OCR 开关。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct TidConfig {
     /// Display TID 列表，单位为整数 ID，取值 `0..=999999`。
@@ -430,6 +430,9 @@ pub struct TidConfig {
     pub capture_retries: u32,
     /// 自动测种前先按 L 唤醒暗屏，等画面恢复后再开始识别眼睛。缺省为开启。
     pub wake_before_capture: bool,
+    /// SPEC-9C：平铺保留其他版本写入的未知顶层字段。
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
 }
 
 impl Default for TidConfig {
@@ -443,6 +446,7 @@ impl Default for TidConfig {
             loop_mode: LoopMode::Once,
             scripts: BTreeMap::from([("seed".into(), None), ("naming".into(), None)]),
             capture_retries: 0,
+            extra: BTreeMap::new(),
             wake_before_capture: true,
         }
     }

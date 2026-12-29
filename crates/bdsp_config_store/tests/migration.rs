@@ -1142,3 +1142,128 @@ fn a_pyside6_eye_config_copied_by_hand_keeps_its_template() {
     fs::write(custom.join("eye.png"), png).unwrap();
     assert!(store.get(id).unwrap().unwrap().has_template);
 }
+
+// SPEC-9C：普通定点和托管共用草稿入口，缺键继承，显式值不能被继承逻辑掩盖。
+#[test]
+fn partial_hunt_wake_setting() {
+    use bdsp_config_store::configs::DraftDelays;
+    for starter in [false, true] {
+        for wake in [
+            None,
+            Some(json!(true)),
+            Some(json!(false)),
+            Some(Value::Null),
+            Some(json!("false")),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut store = ConfigStore::new(dir.path());
+            let saved = store
+                .save_hunt(
+                    HuntConfig {
+                        starter_auto: starter,
+                        wake_before_capture: false,
+                        ..Default::default()
+                    },
+                    &BTreeMap::new(),
+                )
+                .unwrap();
+            let mut draft = serde_json::to_value(&saved).unwrap();
+            draft.as_object_mut().unwrap().remove("wakeBeforeCapture");
+            if let Some(value) = &wake {
+                draft["wakeBeforeCapture"] = value.clone();
+            }
+            let pending = store.prepare_hunt(Some((draft, DraftDelays::Explicit)), []);
+            assert_eq!(store.hunt().unwrap(), saved);
+            if wake.as_ref().is_some_and(|v| !v.is_boolean()) {
+                assert!(pending.is_err());
+            } else {
+                let expected = wake == Some(json!(true));
+                assert_eq!(
+                    pending.unwrap().commit().unwrap().wake_before_capture,
+                    expected
+                );
+                assert_eq!(store.hunt().unwrap().wake_before_capture, expected);
+            }
+        }
+    }
+}
+
+// SPEC-22/24：启动准备不落盘；保存与启动提交都保留未编辑的扩展，只过滤顶层退役键。
+#[test]
+fn partial_tid_drafts_keep_optional_and_unknown_fields() {
+    for existing in [true, false] {
+        for wake in [
+            None,
+            Some(json!(true)),
+            Some(json!(false)),
+            Some(Value::Null),
+            Some(json!("false")),
+        ] {
+            for retries in [
+                None,
+                Some(json!(0)),
+                Some(json!(3)),
+                Some(json!(99)),
+                Some(json!(100)),
+                Some(Value::Null),
+                Some(json!("3")),
+            ] {
+                let dir = tempfile::tempdir().unwrap();
+                let mut store = ConfigStore::new(dir.path());
+                let path = dir.path().join("automation/tid.json");
+                let mut raw = serde_json::to_value(store.tid().unwrap()).unwrap();
+                raw["scripts"] = json!({});
+                raw["ocrEnabled"] = json!({});
+                raw["displayTid"] = json!(7);
+                let future = json!({"ocrEnabled":[1,null],"displayTid":true});
+                if existing {
+                    write_json(
+                        &path,
+                        &json!({"wakeBeforeCapture":false,"captureRetries":3,"future":future,"extra":1,"edited":{"old":1}}),
+                    );
+                }
+                let before = fs::read(&path).ok();
+                let obj = raw.as_object_mut().unwrap();
+                for (key, value) in [("wakeBeforeCapture", &wake), ("captureRetries", &retries)] {
+                    obj.remove(key);
+                    if let Some(v) = value {
+                        obj.insert(key.into(), v.clone());
+                    }
+                }
+                raw["edited"] = json!({"new":2});
+                let prepared = store
+                    .tid_from_request(raw)
+                    .and_then(|c| store.prepare_tid(c));
+                assert_eq!(fs::read(&path).ok(), before);
+                if wake.as_ref().is_some_and(|v| !v.is_boolean())
+                    || retries
+                        .as_ref()
+                        .is_some_and(|v| !matches!(v.as_u64(), Some(0..=99)))
+                {
+                    assert!(prepared.is_err());
+                    continue;
+                }
+                let pending = prepared.unwrap();
+                let config = pending.config().clone();
+                assert_eq!(
+                    config.wake_before_capture,
+                    wake.as_ref().map_or(!existing, |v| v == true)
+                );
+                assert_eq!(
+                    config.capture_retries,
+                    retries
+                        .as_ref()
+                        .map_or(if existing { 3 } else { 0 }, |v| v.as_u64().unwrap() as u32)
+                );
+                assert_eq!(pending.commit().unwrap(), config);
+                assert_eq!(store.tid().unwrap(), config);
+                store.save_tid(config).unwrap();
+                let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+                assert_eq!(saved.get("future"), existing.then_some(&future));
+                assert_eq!(saved.get("extra"), existing.then_some(&json!(1)));
+                assert_eq!(saved["edited"], json!({"new":2}));
+                assert!(saved.get("ocrEnabled").is_none() && saved.get("displayTid").is_none());
+            }
+        }
+    }
+}

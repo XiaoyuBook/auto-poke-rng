@@ -103,7 +103,7 @@ fn outing(name: &str, route: &Route) -> Case {
         "Safari Zone Center" => (-2, -3),
         "Safari Zone East" => (16 + 2 + 9 + 12, -1 - 13 + 1),
         // 上水算一格，上岸后再走 8 格和 2 格。
-        "Safari Zone North" => (6 - 6, -11 - 1 - 5 - 1 - 8 - 2),
+        "Safari Zone North" => (0, -11 - 1 - 5 - 1 - 8 - 2),
         _ => (6 - 15 - 10 - 10 - 5 - 10, -11 - 1 - 5 + 2 + 3),
     };
     let surfs = !fishing && ["Safari Zone North", "Safari Zone West"].contains(&location.unwrap());
@@ -1757,8 +1757,7 @@ fn grass_television_follows_the_baseline() {
                 .0;
             let end = rows
                 .iter()
-                .filter(|(at, key, down)| key == "B" && !down && *at < x)
-                .next_back()
+                .rfind(|(at, key, down)| key == "B" && !down && *at < x)
                 .unwrap()
                 .0;
             let walk = (end - begin) as i64;

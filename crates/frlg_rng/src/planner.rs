@@ -8,7 +8,7 @@ use std::{collections::HashSet, ops::ControlFlow};
 use serde_json::{Value, json};
 
 use crate::{
-    data::{self, NATURES, SHININESS, TYPES, python_int},
+    data::{self, NATURES, SHININESS, TYPES},
     initial_seed::InitialSeedError,
     seed_mode::{
         Console, GameSettings, InitialSeedResult, filtered_seed_results, frame_to_ms,
@@ -141,6 +141,21 @@ impl From<TargetError> for PlanError {
 
 fn value_error(message: impl Into<String>) -> PlanError {
     PlanError::Value(message.into())
+}
+
+// FR-54：只在统一解析失败后区分格式和数值越界；位数错误沿用解析器的提示。
+fn diagnose_invalid_seed_text(text: &str) -> PlanError {
+    let upper = text.trim().to_uppercase();
+    match crate::seed_mode::strip_hex_prefix(&upper)
+        .filter(|s| s.is_ascii())
+        .and_then(|s| data::python_int(s, 16))
+    {
+        None => value_error("指定 Seed 必须是十六进制数"),
+        Some(value) if !(0..=0xFFFF).contains(&value) => {
+            value_error("指定 Seed 必须在 0000-FFFF 范围内")
+        }
+        Some(_) => value_error(crate::seed_mode::SeedModeError::InvalidSeed.to_string()),
+    }
 }
 
 const STATIC_CATEGORIES: [&str; 8] = [
@@ -341,9 +356,7 @@ impl PlanRequest {
                 "搜索工作量上限不能超过 {MAX_IV_COMBINATIONS}"
             )));
         }
-        if self.seed_mode.is_some_and(|mode| !(0..=9).contains(&mode)) {
-            return Err(value_error("Seed 模式必须在 0-9 之间"));
-        }
+
         if self.iv_min.len() != 6 || self.iv_max.len() != 6 {
             return Err(value_error("个体值范围必须各包含 6 项"));
         }
@@ -360,39 +373,20 @@ impl PlanRequest {
         Ok(())
     }
 
-    /// 与目标无关的格式与范围检查（TID/SID、帧数、候选数、Seed 模式、个体值向量），
-    /// 是 [`Self::validate`] 的一部分，供保存尚未选定目标的搜索条件时使用。
-    pub fn validate_basic(&self) -> Result<(), PlanError> {
-        self.check_game()?;
-        self.check_ids()?;
-        self.check_ranges()?;
-        self.check_filters()?;
-        self.check_direct(self.direct_mode)
-    }
-
-    /// 原版 `AutoSearchRequest.validate()`：逐项检查，返回第一处错误。
-    pub fn validate(&self) -> Result<(), PlanError> {
-        self.check_game()?;
-        self.check_ids()?;
-        if self.game.contains("_jpn_") {
-            if self.method != "Static 1"
-                || self.category != "Starter"
-                || !["Bulbasaur", "Charmander", "Squirtle"].contains(&self.pokemon.as_str())
-            {
-                return Err(value_error(
-                    "日版当前只支持静态御三家（妙蛙种子/小火龙/杰尼龟）",
-                ));
-            }
-            if !matches!(self.seed_mode, None | Some(0)) {
-                return Err(value_error(
-                    "日版御三家当前只有 mono_h_a Seed 表，请选择自动或模式 0",
-                ));
-            }
+    // FR-44 / CFG.5：模式与目标无关，保存和规划都先核对范围，再按版本查表，避免窄化回绕。
+    fn check_seed_mode(&self) -> Result<(), PlanError> {
+        let Some(mode) = self.seed_mode else {
+            return Ok(());
+        };
+        if !(0..=9).contains(&mode) {
+            return Err(value_error("Seed 模式必须在 0-9 之间"));
         }
-        // 内置 Seed 表没有这个模式的启动设置时（如四份 Switch 表都没有模式 3 的 stereo_h_start），
-        // 搜索注定落空，在跑个体值与 65536 个 Seed 之前就说明（FR-44）。
-        if let Some(mode) = self.seed_mode
-            && let Some(settings) = seed_mode_settings(mode as u8)
+        if self.game.contains("_jpn_") && mode != 0 {
+            return Err(value_error(
+                "日版御三家当前只有 mono_h_a Seed 表，请选择自动或模式 0",
+            ));
+        }
+        if let Some(settings) = seed_mode_settings(mode as u8)
             && let Some(table) = SeedTable::bundled(&self.game)
             && !table
                 .contiguous()
@@ -404,6 +398,34 @@ impl PlanRequest {
                 settings.setting_key()
             )));
         }
+        Ok(())
+    }
+
+    /// 与目标无关的格式与范围检查（TID/SID、帧数、候选数、Seed 模式、个体值向量），
+    /// 是 [`Self::validate`] 的一部分，供保存尚未选定目标的搜索条件时使用。
+    pub fn validate_basic(&self) -> Result<(), PlanError> {
+        self.check_game()?;
+        self.check_ids()?;
+        self.check_seed_mode()?;
+        self.check_ranges()?;
+        self.check_filters()?;
+        self.check_direct(self.direct_mode)
+    }
+
+    /// 原版 `AutoSearchRequest.validate()`：逐项检查，返回第一处错误。
+    pub fn validate(&self) -> Result<(), PlanError> {
+        self.check_game()?;
+        self.check_ids()?;
+        if self.game.contains("_jpn_")
+            && (self.method != "Static 1"
+                || self.category != "Starter"
+                || !["Bulbasaur", "Charmander", "Squirtle"].contains(&self.pokemon.as_str()))
+        {
+            return Err(value_error(
+                "日版当前只支持静态御三家（妙蛙种子/小火龙/杰尼龟）",
+            ));
+        }
+        self.check_seed_mode()?;
         self.check_ranges()?;
         let species = data::species_id(&self.pokemon).map_err(PlanError::Value)?;
         if !(1..=386).contains(&species) {
@@ -459,9 +481,8 @@ impl PlanRequest {
                 self.category, self.pokemon
             )));
         }
-        // 以下两项原版没有检查（FR-38）：直接指定的野生方案不经遭遇表，地点和方式会原样写进脚本；
-        // 特性名不属于该物种时，搜索在枚举目标时才报错。
-        if wild && self.direct_mode {
+        // FR-38：直接指定和枚举都要求本版本有该物种，避免无效遭遇空转到工作量上限。
+        if wild {
             let species = species as u16;
             if !data::encounter_species(&self.location, &self.category, &self.game)
                 .contains(&species)
@@ -526,27 +547,11 @@ impl PlanRequest {
 
     /// 指定 Seed 与帧数。`required` 为假时只检查已填写的值（保存尚未启用的指定模式）。
     fn check_direct(&self, required: bool) -> Result<(), PlanError> {
-        if required
-            || self
-                .direct_seed
-                .as_deref()
-                .is_some_and(|s| !s.trim().is_empty())
+        let seed = self.direct_seed.as_deref().unwrap_or("");
+        // FR-54：只由规划使用的解析器决定合法性，失败时保留草稿的分类提示。
+        if (required || !seed.trim().is_empty()) && crate::seed_mode::parse_seed_text(seed).is_err()
         {
-            let upper = self
-                .direct_seed
-                .as_deref()
-                .unwrap_or("")
-                .trim()
-                .to_uppercase();
-            let raw = crate::seed_mode::strip_hex_prefix(&upper);
-            if raw.is_none_or(|raw| raw.is_empty() || raw.chars().count() > 8 || !raw.is_ascii()) {
-                return Err(value_error("指定 Seed 必须是十六进制数"));
-            }
-            let value = python_int(raw.expect("已检查"), 16)
-                .ok_or_else(|| value_error("指定 Seed 必须是十六进制数"))?;
-            if !(0..=0xFFFF).contains(&value) {
-                return Err(value_error("指定 Seed 必须在 0000-FFFF 范围内"));
-            }
+            return Err(diagnose_invalid_seed_text(seed));
         }
         if (required || self.direct_advances.is_some())
             && self.direct_advances.is_none_or(|advances| advances < 0)
@@ -971,6 +976,95 @@ fn search_with_tier_limit(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // FR-44/54：草稿和搜索在有效目标上共用模式与指定 Seed 的放行集合。
+    #[test]
+    fn draft_modes_match_planning_without_wrapping() {
+        for game in SUPPORTED_GAMES {
+            for seed_mode in [None, Some(256), Some(259), Some(i64::MAX)]
+                .into_iter()
+                .chain((-1..=10).map(Some))
+            {
+                let request = PlanRequest {
+                    game: game.into(),
+                    category: "Starter".into(),
+                    pokemon: "Bulbasaur".into(),
+                    seed_mode,
+                    ..Default::default()
+                };
+                let result = request.validate();
+                if seed_mode.is_some_and(|n| !(0..=9).contains(&n)) {
+                    assert_eq!(result, Err(value_error("Seed 模式必须在 0-9 之间")));
+                }
+                assert_eq!(request.validate_basic(), result, "{game} {seed_mode:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn draft_seed_text_matches_parser() {
+        for text in [
+            "07422",
+            "00000000",
+            "0x00000000",
+            "10000",
+            "0x10000",
+            "FFFFFFFF",
+            "ZZ",
+            "0x7422",
+            "+001",
+            "-000",
+            "-001",
+            "00_F",
+            "",
+            "0x0x74",
+            "+0001",
+            "000_F",
+            "0x_F",
+        ] {
+            for direct_mode in [true, false] {
+                let request = PlanRequest {
+                    category: "Legend".into(),
+                    pokemon: "Mewtwo".into(),
+                    direct_mode,
+                    direct_seed: Some(text.into()),
+                    direct_advances: Some(0),
+                    ..Default::default()
+                };
+                let valid = (!direct_mode && text.is_empty())
+                    || crate::seed_mode::parse_seed_text(text).is_ok();
+                assert_eq!(request.validate_basic().is_ok(), valid, "{text}");
+                assert_eq!(request.validate(), request.validate_basic());
+            }
+        }
+    }
+
+    #[test]
+    fn unavailable_wild_species_fail_before_enumeration() {
+        for method in ["Wild", "Wild 1", "Wild 2", "Wild 4", "All Wild Methods"] {
+            for (game, missing, present) in [
+                ("lg_nx", "Ekans", "Sandshrew"),
+                ("fr_nx", "Sandshrew", "Ekans"),
+            ] {
+                let mut request = PlanRequest {
+                    game: game.into(),
+                    method: method.into(),
+                    category: "Grass".into(),
+                    location: "Route 4".into(),
+                    pokemon: missing.into(),
+                    shiny: "Any".into(),
+                    ..Default::default()
+                };
+                // 若进入枚举立即取消，避免反例真的空转到工作量上限。
+                assert!(
+                    matches!(search_best_plan(&request,&||true),Err(PlanError::Value(message)) if message.contains("野生遭遇不存在")),
+                    "{method} {game}"
+                );
+                request.pokemon = present.into();
+                request.validate().unwrap();
+            }
+        }
+    }
 
     /// FR-33：两个工作量参数有硬上限，越界在搜索前就拒绝。
     #[test]

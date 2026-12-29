@@ -523,7 +523,7 @@ impl<'a> Run<'a> {
     }
 
     // 按 B 回到地图。SPEC-FRLG：学不到参照时停在 Field，由下一次开菜单确认。
-    fn to_map(&mut self, budget: u64) -> Result<(), String> {
+    fn return_to_map(&mut self, budget: u64) -> Result<(), String> {
         self.step(Some(Key::B), &Screen::Map.name(), budget, |s| {
             matches!(s, Screen::Map | Screen::Field)
         })
@@ -597,7 +597,7 @@ impl<'a> Run<'a> {
             })?;
         }
         if self.screen == Recap {
-            self.to_map(15000)?;
+            self.return_to_map(15000)?;
         }
         if matches!(self.screen, Map | Field) {
             self.step(Some(Key::X), "主菜单", 4000, |s| {
@@ -696,7 +696,7 @@ impl<'a> Run<'a> {
             self.to(Key::A, Options(0, target), 4000)?;
             return Err("设置已校正并复核，保存及覆盖提示画面待验证，请手动存档后重启".into());
         }
-        self.to_map(4000)
+        self.return_to_map(4000)
     }
 }
 

@@ -11,6 +11,15 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
+/// CFG.1：只读检查 UTF-8 JSON 原始字节（可带 BOM），任一层重名或内容非法均返回错误。
+pub fn check_unique_json_keys(bytes: &[u8]) -> Result<(), StoreError> {
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    let mut de = serde_json::Deserializer::from_slice(bytes);
+    Keys::All.deserialize(&mut de)?;
+    de.end()?;
+    Ok(())
+}
+
 pub(crate) fn write(path: &Path, bytes: &[u8], create: bool) -> io::Result<()> {
     let parent = path
         .parent()

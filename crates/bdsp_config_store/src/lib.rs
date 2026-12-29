@@ -1,6 +1,7 @@
 //! BDSP 本地配置、原始像素模板和跨会话 Delay 校准样本。
 
 mod atomic;
+pub use atomic::check_unique_json_keys;
 /// OCR、定点、训练家 ID 和桌面偏好配置。
 pub mod configs;
 /// 按图鉴号和工作模式隔离的 Delay 校准库。

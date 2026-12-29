@@ -200,6 +200,10 @@ impl Flow<'_> {
             (Ok(Some(_)), None) => Err("核对 Seed 的野生反查无解".into()),
         };
         self.store_seed_check(read, &hits, fed, timing, &verdict)?;
+        // SPEC-FRLG：喂糖后能力页已判闪，写完核对结果即保留现场，录像中断不改变结论。
+        if self.found_shiny {
+            return Ok(Seed::Kept);
+        }
         self.port.check()?;
         match (verdict?, narrowed?) {
             (Some(next), Some(shown)) => Ok(Seed::Wrong(next, shown)),

@@ -345,8 +345,8 @@ fn stopping_on_an_unseen_page_sends_no_more_keys() {
     for game in ["fr_nx", "lg_nx2", "lg_nx"] {
         let (_, usual) = inspect(game, |_| {});
         let rows = presses(&usual.world);
-        for at in 1..5 {
-            for stop in [rows[at].0, rows[at].2 + 1, rows[at].2 + 3000] {
+        for row in &rows[1..5] {
+            for stop in [row.0, row.2 + 1, row.2 + 3000] {
                 let (result, device) = inspect(game, |device| device.world.stop_at = Some(stop));
                 let error = result.unwrap_err();
                 assert!(error.contains(STOPPED), "{game} {stop}：{error}");

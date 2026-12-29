@@ -531,6 +531,9 @@ impl Flow<'_> {
         // 附录 C.4：喂糖中断或读数对不上的一轮不用于校准。先写完本轮结果再报告原因，玩家停止时不写。
         let estimate = if let Err(reason) = &narrowed {
             Err(reason.clone())
+        } else if matches!(narrowed, Ok(Standing::Shiny)) {
+            // SPEC-FRLG：喂糖后已判闪，本轮只记录现场，不进入校准历史。
+            Ok(None)
         } else if lack.is_some() {
             status.map(|()| Some(timing))
         } else if is_verification {
@@ -567,6 +570,8 @@ impl Flow<'_> {
         }
         if narrowed.is_err() {
             // 原因随停机上报，不能先报成多解。
+        } else if matches!(narrowed, Ok(Standing::Shiny)) {
+            // SPEC-FRLG：能力页已经报告闪光，不把实测结论写成候选推断。
         } else if starter && lack == Some(Lack::Ambiguous) {
             self.say(format!(
                 "第 {} 轮{}，已有 {} 轮定不出唯一个体",

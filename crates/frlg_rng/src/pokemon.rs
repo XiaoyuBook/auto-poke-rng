@@ -90,8 +90,11 @@ mod tests {
     #[test]
     fn shiny_classes() {
         assert_eq!(shiny(0x0000_1234, 0x1234), 2);
-        assert_eq!(shiny(0x0000_1234, 0x1233), 1);
-        assert_eq!(shiny(0x0000_1234, 0x1230 ^ 0x8), 0);
+        // 异或值恰好为 8 时不闪，7 仍是星闪。
+        assert_eq!(shiny(0x0000_1234, 0x1234 ^ 1), 1);
+        assert_eq!(shiny(0x0000_1234, 0x1234 ^ 7), 1);
+        assert_eq!(shiny(0x0000_1234, 0x1234 ^ 8), 0);
+        assert_eq!(shiny(0x0000_1234, 0x1234 ^ 12), 0);
     }
 
     #[test]
