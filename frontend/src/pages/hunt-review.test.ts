@@ -1849,3 +1849,67 @@ it('选了过场脚本后直接在过场页编辑预留帧数，校正弹窗不�
     expect(setCfg.mock.calls[0][0].correction, onFail).toEqual(cfg.correction);
   }
 });
+
+// #127 ③（R.3）：后端 HuntConfig::default().max_wait 为 500 帧。样例默认配置与「其他」摘要判定基准必须同时对齐 500，
+// 避免默认 500 被误标为“已修改”，而玩家显式改成的 300 反而被当成默认值隐藏。
+it('狩猎等待上限默认基准与样例默认值统一为 500 帧，普通定点仅 500 隐藏且托管永不显示', async () => {
+  const sample = new SampleBackend();
+  const initialConfig = await sample.request('hunt.getConfig', {});
+  expect(initialConfig.maxWait).toBe(500);
+
+  for (const maxWait of [0, 300, 499, 500, 501]) {
+    const normal = { ...readyHunt(sample), maxWait, starterAuto: false };
+    const normalView = openStage(() => ({ cfg: normal, savedConfig: normal, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
+    const normalMore = text(listed(normalView(), 'more'));
+    expect(normalMore.includes('等待上限'), `normal:${maxWait}`).toBe(maxWait !== 500);
+    if (maxWait !== 500) expect(normalMore, `normal:${maxWait}`).toContain(String(maxWait));
+
+    const starter = {
+      ...readyHunt(sample),
+      target: { ...sample.hunt.target, species: 387 },
+      maxWait,
+      starterAuto: true,
+    };
+    const starterView = openStage(() => ({ cfg: starter, savedConfig: starter, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
+    expect(text(listed(starterView(), 'more')).includes('等待上限'), `starter:${maxWait}`).toBe(false);
+  }
+});
+
+// #125（PR #119 遗留 ②）：未点选具体轮次时，携带初始 runId 从珍钻运行页跳入「全部记录」且该运行仍有记录，
+// 火叶新写一轮触发 records.added 不会抢走当前珍钻运行详情；不带 runId 进入时则跟到全局最新一轮。
+it.each([
+  { label: '携带珍钻 runId 进入', params: { runId: 'R1' }, expectedAfterFrlg: 'R1' },
+  { label: '不带 runId 直接进入', params: undefined, expectedAfterFrlg: 'R2' },
+])('火叶新增记录时按入口决定是否跟随全局最新一轮：$label', async ({ params, expectedAfterFrlg }) => {
+  let emit!: (event: BackendEvent) => void;
+  const bdspR1: RoundSummary = {
+    runId: 'R1', round: 1, kind: 'hunt', startedAt: 100, endedAt: 110, outcome: 'notShiny',
+    frozen: { species: 493, strategy: 'fixed', delay: 80, scriptWaitFrames: 36, shinyThresholdSec: 4 },
+    candidateCount: 0, warnings: [], researchCount: 0,
+  };
+  const frlgR2: RoundSummary = {
+    runId: 'R2', round: 1, kind: 'frlg', startedAt: 200, endedAt: 210, outcome: 'notShiny',
+    frozen: { species: 42, strategy: 'fixed', delay: 0, scriptWaitFrames: 0 },
+    candidateCount: 1, warnings: [], researchCount: 0,
+    frlg: { game: 'fr_nx2', category: 'Grass', location: 'Cerulean Cave 1F', targetSeed: '7422', targetAdvances: 25296, retries: 0, detail: '未出闪' },
+  };
+  let rows: RoundSummary[] = [bdspR1];
+  const request = vi.fn(async (command: string) => (command === 'records.rounds' ? rows : []));
+  disconnect = connectBackend({ request: request as never, subscribe: (fn) => { emit = fn; return () => {}; } });
+  setState(() => ({ connected: true }));
+  navigate('records', params);
+
+  const page = RecordsPage() as Node;
+  const view = mount(() => (page.type as (props: Node['props']) => ReactNode)(page.props));
+  const shownRunId = () => nodes(view()).find((node) => typeof node.type === 'function' && node.type.name === 'RoundDetails')?.props.round?.runId;
+
+  view();
+  await vi.advanceTimersByTimeAsync(160);
+  expect(shownRunId(), '初始展示珍钻 R1').toBe('R1');
+
+  rows = [bdspR1, frlgR2];
+  emit({ type: 'records.added', runId: 'R2', round: 1 });
+  view();
+  await vi.advanceTimersByTimeAsync(160);
+  expect(shownRunId(), '火叶新增 R2 后').toBe(expectedAfterFrlg);
+});

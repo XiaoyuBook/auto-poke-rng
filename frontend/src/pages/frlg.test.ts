@@ -4,7 +4,7 @@ import type { Backend, FrlgOptions, FrlgPlan, FrlgPlanRequest, FrlgRunOptions, F
 import { mountSurface } from '../desktop/tests/surface';
 import { frlgRunning, connectBackend, getState, handleVirtualPadShortcut, saveFrlgSound, setState } from '../store';
 import { VirtualPad } from '../ui/Shell';
-import { Modal } from '../ui/common';
+import { Modal, Popover } from '../ui/common';
 import { FrlgPage, restoredOptions, restoredRequest, runBlocker, serialSaver, submittedRequest, withDirectMode, withGame } from './Frlg';
 
 const request: FrlgPlanRequest = {
@@ -535,12 +535,15 @@ describe('火红叶绿主窗 Esc 与页面停止（FR-74 / FR-87）', () => {
     }
   });
 
-  it('SPEC-LOCK：运行期间浮窗与弹窗同时开着，第一下 Esc 只关浮窗，第二下才关弹窗', async () => {
+  it.each([
+    ['modal', 'Modal'],
+    ['popover', 'Popover'],
+  ] as const)('SPEC-LOCK：运行期间浮窗与真实 %s 同时开着，首按 Esc 只关浮窗，连发与输入法组合不穿透，松开再按才关 %s', async (overlay, _name) => {
     const initial = getState();
     const { root } = mountSurface();
     // 运行灯用窗口计时器，测试画布没有提供。
     Object.assign(window, { setInterval, clearInterval });
-    // 浏览器先执行文档的捕获监听再到冒泡，Node 的 EventTarget 只按注册次序，这里分两段派发。
+    // 浏览器先执行文档的捕获监听再到冒泡，Node 的 EventTarget 只按注册次序；同一次按键共用同一个 Event 实例以真实透传 defaultPrevented。
     const capture = new EventTarget();
     const [add, remove] = [document.addEventListener.bind(document), document.removeEventListener.bind(document)];
     document.addEventListener = ((type: string, fn: EventListener, phase?: boolean) => (
@@ -552,29 +555,59 @@ describe('火红叶绿主窗 Esc 与页面停止（FR-74 / FR-87）', () => {
     const disconnect = connectBackend({ request: req, subscribe: () => () => {} } as unknown as Backend);
     try {
       const running = phaseState(initial, 'running');
-      setState(() => ({ ...running, ui: { ...running.ui, pad: true },
-        devices: { ...initial.devices, easycon: { status: 'connected' as const, busyBy: 'editor' as const } } }));
-      await act(async () => root.render(createElement('div', null,
-        createElement(Modal, { title: '说明弹窗', onClose, children: '内容' }), createElement(VirtualPad))));
+      // 同时写入真实 store 状态 ui.modal / ui.popover，守住 handleVirtualPadShortcut 占用分支必须先于弹窗/浮层判定（#115 ①）。
+      setState(() => ({
+        ...running,
+        ui: {
+          ...running.ui,
+          pad: true,
+          ...(overlay === 'modal' ? { modal: 'log' as const } : { popover: 'easycon' as const }),
+        },
+        devices: { ...initial.devices, easycon: { status: 'connected' as const, busyBy: 'editor' as const } },
+      }));
+      const layer = overlay === 'modal'
+        ? createElement(Modal, { title: '说明弹窗', onClose, children: '内容' })
+        : createElement(Popover, { open: true, onClose, children: '浮层内容' });
+      await act(async () => root.render(createElement('div', null, layer, createElement(VirtualPad))));
       req.mockClear();
-      const event = () => Object.assign(new Event('keydown', { cancelable: true }), {
-        key: 'Escape', repeat: false, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, isComposing: false,
-      });
       let reached = false;
       capture.addEventListener('keydown', () => { reached = true; });
-      const escape = () => act(async () => {
+      const pressEscape = (opts: { repeat?: boolean; isComposing?: boolean } = {}) => act(async () => {
         reached = false;
-        capture.dispatchEvent(event());
-        if (reached) document.dispatchEvent(event());
+        const event = Object.assign(new Event('keydown', { cancelable: true }), {
+          key: 'Escape',
+          repeat: opts.repeat ?? false,
+          ctrlKey: false,
+          altKey: false,
+          metaKey: false,
+          shiftKey: false,
+          isComposing: opts.isComposing ?? false,
+        });
+        capture.dispatchEvent(event);
+        if (reached) document.dispatchEvent(event);
       });
-      await escape();
-      expect(getState().ui.pad).toBe(false);
-      expect(onClose).not.toHaveBeenCalled();
-      await escape();
-      expect(onClose).toHaveBeenCalledTimes(1);
-      expect(req.mock.calls.map(([command]) => command)).toEqual(['controller.closeGamepad']);
+
+      // 首按 Esc：捕获阶段先关只看浮窗并阻止冒泡，Modal / Popover 均保持打开。
+      await pressEscape();
+      expect(getState().ui.pad, overlay).toBe(false);
+      expect(onClose, `${overlay}:first`).not.toHaveBeenCalled();
+
+      // 长按自动连发与输入法组合期间的 Esc 均不得穿透收起 Modal / Popover（#115 ③）。
+      for (let i = 0; i < 3; i += 1) await pressEscape({ repeat: true });
+      await pressEscape({ isComposing: true });
+      expect(onClose, `${overlay}:repeat-or-composing`).not.toHaveBeenCalled();
+
+      // 松开后再次按下 Esc 才关闭 Modal / Popover 恰一次。
+      await pressEscape();
+      expect(onClose, `${overlay}:second`).toHaveBeenCalledTimes(1);
+
+      // 流程始终保持运行，不发任何停止命令，仅发送一次关浮窗请求。
+      expect(frlgRunning(getState()), overlay).toBe(true);
+      expect(req.mock.calls.map(([command]) => command), overlay).toEqual(['controller.closeGamepad']);
     } finally {
       await act(async () => root.render(null));
+      document.addEventListener = add;
+      document.removeEventListener = remove;
       disconnect();
       setState(() => initial);
     }

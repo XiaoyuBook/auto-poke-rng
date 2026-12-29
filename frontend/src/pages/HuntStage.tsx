@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { HuntConfig, HuntDelay, HuntScriptSlot, HuntSyncMode, PreflightItem, ScriptFile, SeedConfig } from '../contract/types';
-import { DEFAULT_HUNT_PROFILE, huntTransitionHint, MAX_HUNT_DELAY, STARTER_DELAY_LIMIT, STRATEGY } from '../lib/hunt';
+import { DEFAULT_HUNT_MAX_WAIT, DEFAULT_HUNT_PROFILE, huntTransitionHint, MAX_HUNT_DELAY, STARTER_DELAY_LIMIT, STRATEGY } from '../lib/hunt';
 import { versionConflict } from '../lib/saves';
 import { groupConflicts, groupParts, isShinyFilter, wantsShiny } from '../lib/target';
 import { fileName, fmtFrames, fmtInt } from '../lib/format';
@@ -88,7 +88,7 @@ export function HuntStage(p: StageProps) {
   // 其余脚本只说例外：都选了就一句带过，少了哪个才点名。
   const off = SLOTS.filter(([k, l]) => ['seed', 'advance', 'reverse'].includes(k) && !cfg.scripts[k] && !lost.includes(`${l}脚本`)).map(([, l]) => l);
   const changed = [cfg.wakeBeforeCapture === false && '采集前不唤醒画面',
-    ...(starter ? [] : [cfg.maxWait !== 300 && `等待上限 ${fmtFrames(cfg.maxWait)}`, (cfg.reverseWindow ?? 500) !== 500 && `反查窗口 ${fmtInt(cfg.reverseWindow ?? 500)} 帧`,
+    ...(starter ? [] : [cfg.maxWait !== DEFAULT_HUNT_MAX_WAIT && `等待上限 ${fmtFrames(cfg.maxWait)}`, (cfg.reverseWindow ?? 500) !== 500 && `反查窗口 ${fmtInt(cfg.reverseWindow ?? 500)} 帧`,
       (cfg.correction.maxAdv !== 900_000 || cfg.correction.attempts !== 2 || cfg.correction.onFail !== 'nextRound' || cfg.transitionReserve !== 500_000) && '校正参数已调整'])];
   // 清单里每一项是一句话，用逗号连起来。只有出问题的那半句变橙。
   const eyeBad = !eye ? '配置文件不存在' : p.badTime === p.eyeId ? '时间延迟无效' : p.bad.eye ? p.byId('seedConfig')?.detail ?? p.byId('seedConfig')?.why ?? '暂不可用' : '';

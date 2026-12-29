@@ -17,7 +17,7 @@ import { SAMPLE_FRLG_RUNS, SAMPLE_JAPANESE_ONLY, SAMPLE_FRLG_SETTINGS, SAMPLE_SO
 import { SampleMatcher, type Template } from './match';
 import { copyText, downloadText, tid6 } from '../lib/format';
 import { migrateTarget } from '../lib/target';
-import { applyHuntDelayUpdates, huntDelay, huntShinyThreshold, normalizeHuntConfig } from '../lib/hunt';
+import { applyHuntDelayUpdates, DEFAULT_HUNT_MAX_WAIT, huntDelay, huntShinyThreshold, normalizeHuntConfig } from '../lib/hunt';
 import { DEFAULT_SAVES, normalizeSaves, savesError } from '../lib/saves';
 import { labelProblems, methodInfo, OCR_METHOD } from '../lib/labels';
 import { validSeedTimeDelay } from '../lib/seedConfig';
@@ -152,7 +152,7 @@ export class SampleBackend implements Backend {
     seedConfigId: 'config_cave.json',
     transitionConfigId: 'config_transition.json',
     range: 1_000_000,
-    maxWait: 300,
+    maxWait: DEFAULT_HUNT_MAX_WAIT,
     start: 'script',
     loop: { kind: 'infinite' },
     delay: { strategy: 'fixed', base: 100, nextEstimate: 100, window: 5 },

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { Candidate, ControllerNeutral, StopReport, TimelineItem } from '../contract/types';
+import type { Candidate, ControllerNeutral, StopCode, StopReport, TidOutcome, TimelineItem } from '../contract/types';
 import { api, isBlinkPhase, navigate, openLog, pastTrigger, projectedAdv, taskStopping, type TaskView } from '../store';
 import { errorText } from '../lib/frames';
 import { fmtClock, fmtElapsed, fmtInt, tid6 } from '../lib/format';
@@ -142,7 +142,14 @@ export function Elapsed({ since }: { since: number }) {
 }
 
 // ───────── 停机报告 ─────────
-const TONE: Record<string, string> = { reverseGuard: 'warn', shinyFound: 'warn', starterShiny: 'warn', starterUnknown: 'bad', deviceLost: 'bad', scriptError: 'bad', sameSeedNoCandidate: 'bad', missedTrigger: 'bad', captureExhausted: 'bad', completed: 'good', user: '' };
+export type ReportTone = '' | 'good' | 'warn' | 'bad';
+// R.3：全部停机码与 TID 结果共用唯一色调表；userStopped 与 user 同属主动中性停止（不套用出闪金星 warn 或异常红 bad）。
+const TONE: Record<StopCode | TidOutcome, ReportTone> = {
+  reverseGuard: 'warn', shinyFound: 'warn', starterShiny: 'warn',
+  starterUnknown: 'bad', deviceLost: 'bad', scriptError: 'bad', sameSeedNoCandidate: 'bad', missedTrigger: 'bad', captureExhausted: 'bad',
+  completed: 'good', noCandidate: 'good', named: 'good',
+  user: '', userStopped: '',
+};
 
 export function ControllerNeutralInfo({ receipt }: { receipt?: ControllerNeutral }) {
   if (!receipt || receipt.status === 'notNeeded') return null;
@@ -156,10 +163,8 @@ export function ControllerNeutralInfo({ receipt }: { receipt?: ControllerNeutral
   </div>;
 }
 
-export type ReportTone = '' | 'good' | 'warn' | 'bad';
-/** 停机报告的语气，流程里停下的那一步用同一个图标和颜色。 */
-export const reportTone = (report: Pick<StopReport, 'outcome' | 'code'>): ReportTone =>
-  report.outcome === 'named' || report.outcome === 'noCandidate' ? 'good' : (TONE[report.outcome ?? report.code] ?? '') as ReportTone;
+/** 停机报告的语气（R.3）：流程停机步骤、报告卡片与侧栏圆点共用此真源；有 outcome 时优先于 code。 */
+export const reportTone = (report: Pick<StopReport, 'outcome' | 'code'>): ReportTone => TONE[report.outcome ?? report.code] ?? '';
 export const TONE_ICON = { good: I.check, warn: I.star, bad: I.warn, '': I.stop } as const;
 
 export function StopReportCard({ report, species, onBackToConfig, onFix }: { report: StopReport; species?: number; onBackToConfig: () => void; onFix?: (a: StopReport['suggestions'][number]['action']) => void }) {

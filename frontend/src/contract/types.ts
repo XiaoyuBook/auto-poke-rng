@@ -938,7 +938,8 @@ export interface ImageLabel {
 }
 
 /**
- * 单次测试结果。score 与脚本 `$n = @名称` 得到的值一致：图像方法向上取整，
+ * 单次测试结果。score 与脚本 `$n = @名称` 得到的值一致：图像方法 2、4 向零取整，
+ * 其余图像方法按 `script_value()` 向上取整，方法 107 走 `score_text_label`；
  * 归一化方法为 0~100，非归一化方法（0/2/4）可能超出该范围；脚本中常写作 `IF $2 >= 95`。
  */
 export interface LabelTestResult {
