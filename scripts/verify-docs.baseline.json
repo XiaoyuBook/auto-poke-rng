@@ -28,8 +28,6 @@
     "docs/BEHAVIOR_SPEC.md -> crates/bdsp_core_gateway/src/capture.rs :: 试测与手动采集校验",
     "docs/BEHAVIOR_SPEC.md -> crates/bdsp_core_gateway/src/notifications.rs :: 网关绑定",
     "docs/BEHAVIOR_SPEC.md -> crates/bdsp_core_gateway/src/ocr.rs :: 旧 OCR 区域",
-    "docs/BEHAVIOR_SPEC.md -> crates/bdsp_core_gateway/src/script.rs :: 排空与归中",
-    "docs/BEHAVIOR_SPEC.md -> crates/bdsp_core_gateway/src/script.rs :: 旧槽过滤",
     "docs/BEHAVIOR_SPEC.md -> crates/bdsp_core_gateway/tests/hunt_transactions.rs :: 拒绝残缺 TID 草稿",
     "docs/BEHAVIOR_SPEC.md -> crates/bdsp_core_gateway/tests/hunt_transactions.rs :: 显式列表优先于旧托管表",
     "docs/BEHAVIOR_SPEC.md -> crates/bdsp_core_gateway/tests/hunt_transactions.rs :: 校正对象残缺时原文件不变",

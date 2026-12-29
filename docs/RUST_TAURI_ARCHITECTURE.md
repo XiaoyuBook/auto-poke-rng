@@ -443,7 +443,7 @@ npm.cmd --prefix frontend run build
    - 对 BGRA 使用带行尾填充的原始帧，对 YUY2 和 NV12 使用真实打包或分平面字节，验证行对齐、裁剪位置及 RGB/BGR 色彩顺序。
    - 图像匹配用录制帧独立对拍。涉及 OCR 的验收加载真实 ONNX 模型与游戏截图，覆盖红字笔记页、`66 -> 6` 掉位、Switch 缩放提示和御三家白底对话框。
    - 文件系统与打包边界：所有读写与内置资源加载测试必须在**含中文及空格的路径**与**只读内置资源目录权限**下通过；
-   - 前后端契约边界：[`checked_in_contract_matches_current_export`](../crates/bdsp_core_gateway/src/lib.rs) 核对生成的类型与 Rust 一致。手写的样例后端 [`SampleBackend`](../frontend/src/sample/backend.ts)（约 1700 行）按 `types.ts` 回放场景，供浏览器开发、出片和部分前端测试使用，生产构建不加载。它不代表 Rust 的实际行为，后者由 `core_scenarios` 与网关测试验证。
+   - 前后端契约边界：[`checked_in_contract_matches_current_export`](../crates/bdsp_core_gateway/src/lib.rs) 核对生成的类型与 Rust 一致。手写的样例后端 [`SampleBackend`](../frontend/src/sample/backend.ts)（命令入口 752 行）按 `types.ts` 分发请求，[回放基类](../frontend/src/sample/replay.ts) 管理状态与计时器，[预设](../frontend/src/sample/presets.ts) 提供初始配置，供浏览器开发、出片和部分前端测试使用，生产构建不加载。它不代表 Rust 的实际行为，后者由 `core_scenarios` 与网关测试验证。
 3. **快速输入与挂起点故障注入**
    - 在键盘钩子、串口仲裁、帧广播层注入毫秒级快速连按、多键交错按放、慢消费者并发读帧，锁死“按下必有松开、不吞边沿、不乱序覆盖”；
    - 在脚本、翻页 OCR、Hunt 与 TID 各个可取消的 I/O 或等待边界注入重复停止、串口掉线或视频断流。断言对应代数的回执、`Stopping -> Idle`、待写数据的结果，以及终态之后旧任务发出的串口字节数为零。
