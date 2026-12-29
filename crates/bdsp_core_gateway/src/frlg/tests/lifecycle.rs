@@ -320,6 +320,7 @@ fn every_ending_publishes_one_terminal_and_success_and_failure_show_a_toast() {
         ("停止", TerminalStatus::Stopped, "已按请求停止"),
     ];
     for (ending, status, detail) in endings {
+        let events = rig.gateway.subscribe_events();
         *rig.gateway.frlg.cycle_hook.lock().unwrap() = Some(Box::new({
             let gateway = rig.gateway.clone();
             move |_| match ending {
@@ -342,6 +343,25 @@ fn every_ending_publishes_one_terminal_and_success_and_failure_show_a_toast() {
         run.start(native::blocked_launch(&rig.dir), hooks).unwrap();
         rig.wait_idle();
         assert_released(&rig, ending);
+        // SPEC-LOCK：运行槽排空后的扫描仍须被预留挡住；界面终态必须先于首次空闲。
+        let mut busy = false;
+        let mut terminal = false;
+        loop {
+            let event = events.recv_timeout(Duration::from_secs(5)).unwrap().event;
+            if event["type"] == "script.state"
+                && matches!(event["state"]["status"].as_str(), Some("idle" | "error"))
+            {
+                terminal = true;
+            }
+            if event["type"] == "app.activity" {
+                if event["activity"]["busy"] == true {
+                    busy = true;
+                } else if busy {
+                    break;
+                }
+            }
+        }
+        assert!(terminal, "{ending}：空闲早于界面终态");
         // 终态先于空闲发布，此时必已在队列中，且只有一条。
         let published: Vec<RunTerminal> = terminals.try_iter().collect();
         assert_eq!(published.len(), 1, "{ending}");
@@ -492,7 +512,11 @@ fn finish_at_once(rig: &Rig) -> init::Initialization {
 fn a_released_registration_already_shows_the_final_state() {
     let rig = Rig::new("release-order", Some(None));
     let (seen, released) = mpsc::channel();
+    let terminals = rig.gateway.subscribe_run_terminal();
     *rig.gateway.frlg.finish_hook.lock().unwrap() = Some(Box::new(move |gateway| {
+        // SPEC-LOCK：通知终态已入队，此时仍持有预留；交还预留后界面才解锁。
+        assert!(terminals.try_recv().is_ok());
+        assert!(gateway.controller.output().automation_reserved);
         seen.send(gateway.runs.released()).unwrap();
     }));
     rig.start_native(finish_at_once(&rig)).unwrap();
@@ -506,7 +530,7 @@ fn a_released_registration_already_shows_the_final_state() {
     assert_eq!(status(), "running");
     rig.gateway.publish_flow_stopping(run);
     assert_eq!(status(), "stopping");
-    rig.gateway.finish_flow(Default::default());
+    rig.gateway.finish_flow(Default::default(), || {});
 }
 
 /// SPEC-LOCK：火叶从准备、交接、识图、按住键到收尾的每一次复核都打开并关闭只看浮窗，
@@ -895,11 +919,57 @@ fn every_listed_target_agrees_with_the_eligibility_check() {
                 assert_eq!(reply["canRun"], reason.is_null());
                 // #104：未经实机验证的标记两边相同，都取自路线表。
                 assert_eq!(reply.get("unverified"), group.get("unverified"), "{group}");
-                *(if reason.is_null() { &mut ready } else { &mut refused }) += 1;
+                *(if reason.is_null() {
+                    &mut ready
+                } else {
+                    &mut refused
+                }) += 1;
             }
         }
     }
-    assert!(ready > 500 && refused > 20 && unsearchable > 0, "{ready} {refused}");
+    assert!(
+        ready > 500 && refused > 20 && unsearchable > 0,
+        "{ready} {refused}"
+    );
     let error = request("frlg.targets", json!({"game": "bd"})).unwrap_err();
     assert_eq!(error.code.as_deref(), Some("INVALID_PAYLOAD"));
+}
+
+#[test]
+fn frlg_device_owner_matches_the_reference_through_release() {
+    // SPEC-LOCK：准备期没有按键租约，仍应与运行期一样显示编辑器占用。
+    fn check(gateway: &CoreGateway, owner: Option<&str>) {
+        gateway.sync_devices();
+        let reference = gateway.reference_devices();
+        let snapshot = gateway.snapshot_bundle();
+        let status = snapshot
+            .events
+            .iter()
+            .find(|e| e["type"] == "device.status")
+            .unwrap();
+        assert_eq!(
+            reference["easycon"].get("busyBy"),
+            owner.map(Value::from).as_ref()
+        );
+        assert_eq!(status["devices"]["easycon"], reference["easycon"]);
+    }
+    let rig = Rig::with("frlg-owner", Some(None), |options| {
+        options.manual_scan = true
+    });
+    let run = rig.gateway.admit_checked().unwrap();
+    check(&rig.gateway, Some("editor"));
+    let mut initialization = init::unknown_screen_fixture(&rig.dir);
+    initialization.already_at_map = true;
+    let gateway = rig.gateway.clone();
+    *rig.gateway.frlg.cycle_hook.lock().unwrap() = Some(Box::new(move |_| {
+        check(&gateway, Some("editor"));
+        Ok(())
+    }));
+    run.start(
+        native::blocked_launch(&rig.dir),
+        FrlgRunHooks { initialization },
+    )
+    .unwrap();
+    assert_eq!(rig.wait_idle()["status"], "idle");
+    check(&rig.gateway, None);
 }

@@ -9,11 +9,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-# 每个模块的契约消费者和无头场景。内部位置改变行为时用 -PublicContract 显式扩测。
+# 非测试源码可能改变下游行为；其他路径可用 -PublicContract 指定扩测起点。
 # 场景名称必须与 crates/core_scenarios/tests/*.rs 的 Cargo target 同名。
 # 这些映射覆盖公共模块入口触及的场景，避免只跑旧的分组别名。
 $contracts = [ordered]@{
-    video_hub = @{ Consumers = @('audio_hub', 'vision_ops', 'run_kit', 'bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'player_text', 'script', 'spec_lock', 'starter', 'tid') }
+    video_hub = @{ Consumers = @('audio_hub', 'vision_ops', 'run_kit', 'bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'frlg_notifications', 'hunt', 'player_text', 'script', 'spec_lock', 'starter', 'tid') }
     audio_hub = @{ Consumers = @('bdsp_core_gateway'); Scenarios = @() }
     controller_port = @{ Consumers = @('run_kit', 'bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('a_core', 'blink', 'hunt', 'player_text', 'script', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
     vision_ops = @{ Consumers = @('run_kit', 'bdsp_actions', 'bdsp_core_gateway'); Scenarios = @('hunt', 'ocr_readiness', 'player_text', 'script', 'spec26_calibration', 'starter', 'tid') }
@@ -25,15 +25,15 @@ $contracts = [ordered]@{
     # 时钟、帧游标和脚本适配由各游戏流程、手动工具共用，公开契约变化覆盖全部脚本与采集场景。
     run_kit = @{ Consumers = @('bdsp_actions', 'bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('blink', 'hunt', 'ocr_readiness', 'player_text', 'script', 'spec_lock', 'starter', 'tid') }
     bdsp_rng = @{ Consumers = @('bdsp_actions', 'bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('hunt', 'player_text', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
-    bdsp_config_store = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('starter') }
+    bdsp_config_store = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('blink', 'hunt', 'spec_lock', 'starter', 'tid') }
     bdsp_actions = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('ocr_readiness', 'player_text', 'script') }
-    bdsp_automation = @{ Consumers = @('bdsp_core_gateway'); Scenarios = @('advance_parameters', 'hunt', 'ocr_readiness', 'tid') }
+    bdsp_automation = @{ Consumers = @('bdsp_core_gateway'); Scenarios = @('advance_parameters', 'hunt', 'ocr_readiness', 'player_text', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
     bdsp_ledger = @{ Consumers = @('bdsp_automation', 'bdsp_core_gateway'); Scenarios = @('hunt', 'tid') }
-    bdsp_core_gateway = @{ Consumers = @(); Scenarios = @('a_core', 'advance_parameters', 'blink', 'frlg_notifications', 'hunt', 'ocr_readiness', 'script', 'spec_lock', 'starter', 'tid') }
+    bdsp_core_gateway = @{ Consumers = @(); Scenarios = @('a_core', 'advance_parameters', 'blink', 'frlg_notifications', 'hunt', 'ocr_readiness', 'script', 'spec26_calibration', 'spec_lock', 'starter', 'tid') }
     core_scenarios = @{ Consumers = @(); Scenarios = @() }
-    # 火红叶绿模块只由网关接入，没有无头场景。
-    frlg_rng = @{ Consumers = @('frlg_automation', 'bdsp_core_gateway'); Scenarios = @() }
-    frlg_automation = @{ Consumers = @('bdsp_core_gateway'); Scenarios = @() }
+    # 火叶终态通知由网关转发。
+    frlg_rng = @{ Consumers = @('frlg_automation', 'bdsp_core_gateway'); Scenarios = @('frlg_notifications') }
+    frlg_automation = @{ Consumers = @('bdsp_core_gateway'); Scenarios = @('frlg_notifications') }
 }
 # SPEC-05/09/31：过帧参数与撞闪副本通过生产网关验证。文件匹配和生成命令共用同一张 Cargo 目标表。
 $names = [ordered]@{
@@ -53,6 +53,14 @@ $names = [ordered]@{
     starter = 'Starter'
     tid = 'TID'
 }
+# 宿主直接依赖（含 dev）以及绕过 Cargo、经 #[path] 编译的测试源。
+[string[]]$shellDeps = 'arbiter','bdsp_config_store','bdsp_core_gateway','controller_port','notifier','video_hub','vision_ops','bdsp_rng'
+$shellImports = @(
+    'crates/core_scenarios/tests/hunt/replay.rs'
+    'crates/bdsp_core_gateway/tests/support/idle.rs'
+    'crates/bdsp_core_gateway/tests/support/synthetic_tasks.rs'
+)
+$expanded = [System.Collections.Generic.HashSet[string]]::new()
 $packages = [System.Collections.Generic.HashSet[string]]::new()
 $scenarios = [System.Collections.Generic.HashSet[string]]::new()
 $checkCore = $Full.IsPresent
@@ -63,11 +71,15 @@ $offline = $Full.IsPresent
 # R.6/R.7：文档门禁很快，代码移动也会让文档里的行号链接失效，所以每次都运行；改到门禁本身时再跑它的测试。
 $checkDocGate = $Full.IsPresent
 
-function Add-ContractTests([string]$Name) {
+function Add-ContractTests([string]$Name, [switch]$Downstream) {
     if (-not $contracts.Contains($Name)) { throw "Unknown Rust crate: $Name" }
+    # 网关接入所有库；只有直接改网关才需要它的全套场景，即使它已作为下游展开。
+    if (!$Downstream -or $Name -ne 'bdsp_core_gateway') {
+        foreach ($scenario in $contracts[$Name].Scenarios) { [void]$scenarios.Add($scenario) }
+    }
+    if (!$expanded.Add($Name)) { return }
     [void]$packages.Add($Name)
-    foreach ($consumer in $contracts[$Name].Consumers) { [void]$packages.Add($consumer) }
-    foreach ($scenario in $contracts[$Name].Scenarios) { [void]$scenarios.Add($scenario) }
+    foreach ($consumer in $contracts[$Name].Consumers) { Add-ContractTests $consumer -Downstream }
 }
 
 function Invoke-TestPlan([string]$Command, [string[]]$Arguments) {
@@ -92,7 +104,6 @@ try {
     foreach ($name in $PublicContract) {
         Add-ContractTests $name
         $checkCore = $true
-        if ($name -eq 'bdsp_core_gateway') { $checkShell = $true }
     }
     foreach ($path in $ChangedFiles) {
         $file = $path -replace '\\', '/' -replace '^\./', ''
@@ -101,6 +112,7 @@ try {
             $checkCore = $allCore = $checkShell = $true
         } elseif ($file -match '^crates/(Cargo\.(?:toml|lock)$|test_corpus/)') {
             $checkCore = $allCore = $true
+            if ($file -like 'crates/Cargo.*') { $checkShell = $true }
         } elseif ($file -eq 'crates/filter_names.rs') {
             # SPEC-21/9C：自动配置与定点搜索从同一份词表编译，两个入口及对应场景都要检查。
             $checkCore = $true
@@ -110,17 +122,24 @@ try {
             $checkCore = $true
             $crate = $Matches[1]
             $relative = $Matches[2]
-            # 网关直接接入宿主 IPC，所以网关自身的变更也测试宿主。
-            if ($crate -eq 'bdsp_core_gateway') { $checkShell = $true }
+            if ($file -in $shellImports) { $checkShell = $true }
             if ($crate -eq 'core_scenarios' -and $relative -match '^tests/([^/]+)\.rs$' -and $names.Contains($Matches[1])) {
                 [void]$scenarios.Add($Matches[1])
-            } elseif ($relative -match '^(Cargo\.toml$|src/(?:lib\.rs$|(?:public|api|contracts?|types|protocol)(?:/|\.rs$)))') {
+            } elseif ($relative -eq 'Cargo.toml' -or ($relative -match '^src/' -and $relative -notmatch '/tests(?:/|\.rs$)')) {
                 Add-ContractTests $crate
             } else {
                 [void]$packages.Add($crate)
             }
         } elseif ($file -match '^(?:(?:frontend|tauri-shell|docs/assets|script|data)/|third_party/Project_Xs_CHN(?:/|$)|\.gitmodules$)') {
             $checkShell = $true
+            # 内置脚本、御三家资源和兼容配置也由 Rust 单测或场景直接读取。
+            if ($file -like 'script/*') { Add-ContractTests 'ecs_assets' }
+            if ($file -like 'data/*') { Add-ContractTests 'bdsp_automation' }
+            if ($file -match '^third_party/Project_Xs_CHN(?:/|$)') {
+                Add-ContractTests 'bdsp_config_store'
+                Add-ContractTests 'bdsp_rng'
+                Add-ContractTests 'bdsp_actions'
+            }
             if ($file -eq 'frontend/src/contract/generated/core-contract.ts') {
                 $checkCore = $true
                 [void]$packages.Add('bdsp_core_gateway')
@@ -132,6 +151,8 @@ try {
         }
     }
 
+    if ($expanded.Count) { $checkCore = $true }
+    if ($expanded.Overlaps($shellDeps)) { $checkShell = $true }
     Invoke-TestPlan 'node' @('scripts/verify-docs.mjs')
     if ($checkDocGate) { Invoke-TestPlan 'node' @('--test', 'scripts/verify-docs.test.mjs') }
 

@@ -2,11 +2,11 @@
 
 use std::{
     collections::BTreeMap,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
-use arbiter::CancelToken;
+use arbiter::{CancelToken, InteractivePermit};
 use bdsp_actions::{
     ocr_panels::{
         NotesRegions, OcrMissCache, PanelOcr, SummaryNavigationTiming, TextInk, TextRegion,
@@ -52,6 +52,22 @@ struct OcrSession {
     active: Option<CancelToken>,
     results: BTreeMap<String, LastResult>,
     revision: u64,
+}
+
+// SPEC-LOCK：OCR 异常展开也要清掉活动标志，并在同一把锁内归还槽，避免误清下一次操作。
+struct OcrSlotGuard<'a> {
+    state: &'a OcrState,
+    permit: Option<InteractivePermit>,
+}
+
+impl Drop for OcrSlotGuard<'_> {
+    fn drop(&mut self) {
+        let mut state = self.state.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.active = None;
+        if let Some(permit) = self.permit.take() {
+            permit.complete();
+        }
+    }
 }
 
 struct LastResult {
@@ -211,13 +227,13 @@ impl CoreGateway {
             .map_err(crate::capture::interactive_admission_error)?;
         let token = permit.cancel_token();
         self.ocr_state.0.lock().unwrap().active = Some(token.clone());
+        let guard = OcrSlotGuard {
+            state: &self.ocr_state,
+            permit: Some(permit),
+        };
         self.sync_activity();
         let result = operation(&token);
-        {
-            let mut state = self.ocr_state.0.lock().unwrap();
-            state.active = None;
-            permit.complete();
-        }
+        drop(guard);
         self.sync_activity();
         result
     }
@@ -693,4 +709,19 @@ fn red_ink(image: RgbaImage) -> Result<RgbaImage, GatewayError> {
     } else {
         Ok(image)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn ocr_panic_returns_both_the_token_and_the_slot() {
+    // SPEC-LOCK：异常展开也要清除 OCR 的活动标志，单靠交互许可析构不够。
+    let dir = tempfile::tempdir().unwrap();
+    let gateway = crate::slot_order::gateway(&dir);
+    let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = gateway.with_ocr_slot(|_| panic!("模拟 OCR 异常"));
+    }));
+    assert!(panic.is_err());
+    assert!(!gateway.active_ocr());
+    assert!(!gateway.arbiter.interactive_tools().is_occupied());
+    gateway.with_ocr_slot(|_| Ok(Value::Null)).unwrap();
 }

@@ -2,7 +2,7 @@
 
 use std::{
     collections::BTreeMap,
-    sync::{Mutex, MutexGuard},
+    sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -48,6 +48,9 @@ pub(crate) struct CaptureState(Mutex<CaptureSession>);
 
 #[derive(Default)]
 struct CaptureSession {
+    // 测试固定入口晚于工作线程收尾的交错。
+    #[cfg(test)]
+    started_hook: Option<Box<dyn FnOnce() + Send>>,
     capture: Option<CancelToken>,
     live: Option<CancelToken>,
     accepted: Option<Accepted>,
@@ -186,7 +189,7 @@ impl CoreGateway {
                 )?;
             }
             "capture.stop" => {
-                let state = self.capture.0.lock().unwrap();
+                let state = self.lock_capture();
                 // SPEC-15/18：编辑卡卸载时发出的停止可能晚于下一次手动捕获，持同一把锁核对来源。
                 // 手动采集的进度省略 test。旧窗口的空参数仍停止当前采集。
                 let testing = state.attempt.as_ref().is_some_and(|a| a["test"] == true);
@@ -198,7 +201,7 @@ impl CoreGateway {
             }
             "capture.state" => return Ok(self.capture_state_wire()),
             "capture.liveStart" => {
-                let mut state = self.capture.0.lock().unwrap();
+                let mut state = self.lock_capture();
                 self.start_live(&mut state)?;
             }
             "capture.liveStop" => self.stop_capture_live(),
@@ -212,12 +215,20 @@ impl CoreGateway {
         self.wait_session(&self.capture.0);
     }
 
+    // SPEC-LOCK：持锁发布时异常，已登记的采集和走表仍要能停止；不能丢掉会话或连累关窗排空。
+    fn lock_capture(&self) -> MutexGuard<'_, CaptureSession> {
+        self.capture
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub(crate) fn active_capture(&self) -> bool {
-        self.capture.0.lock().unwrap().capture.is_some()
+        self.lock_capture().capture.is_some()
     }
 
     pub(crate) fn capture_state_wire(&self) -> Value {
-        let state = self.capture.0.lock().unwrap();
+        let state = self.lock_capture();
         let mut wire = json!({"live":state.live.is_some()});
         if let Some(seed) = self.last_successful_seed() {
             wire["lastSuccessfulSeed"] = seed;
@@ -233,7 +244,7 @@ impl CoreGateway {
 
     /// 隐藏实时推进，保留测量锚点供同一视频代重新打开。
     pub(crate) fn stop_capture_live(&self) {
-        let mut state = self.capture.0.lock().unwrap();
+        let mut state = self.lock_capture();
         if let Some(cancel) = state.live.take() {
             cancel.cancel();
             if let Some(accepted) = state.accepted {
@@ -305,7 +316,7 @@ impl CoreGateway {
             .map_err(crate::capture::interactive_admission_error)?;
         let cancel = permit.cancel_token();
         let gateway = self.clone();
-        let mut state = self.capture.0.lock().unwrap();
+        let mut state = self.lock_capture();
         // 前一次采集归还交互槽后仍持有该锁，直到结果发布完。任务开始后从该锁读到完整进度。
         self.spawn("manual-capture", move || {
             gateway.run_capture(permit, mode, generation, seed, npc, total, test, correction)
@@ -318,8 +329,13 @@ impl CoreGateway {
                 self.publish_live(accepted, false);
             }
         }
+        #[cfg(test)]
+        let started_hook = state.started_hook.take();
         drop(state);
-        self.sync_activity();
+        #[cfg(test)]
+        if let Some(hook) = started_hook {
+            hook();
+        }
         Ok(())
     }
 
@@ -338,11 +354,13 @@ impl CoreGateway {
         let token = permit.cancel_token();
         {
             // 等待入口发布进度后才提交识别参数，也避免启动前就发生设备接管。
-            let _state = self.capture.0.lock().unwrap();
+            let _state = self.lock_capture();
             if !token.is_cancelled() && self.frames.generation() == generation {
                 self.set_capture_overlay(generation, Some(&seed));
             }
         }
+        // SPEC-LOCK：由持槽线程在会话锁外发布忙碌，即使首帧换源或已取消也先于结果与空闲。
+        self.sync_activity();
         let entry = if test { "试测：" } else { "" };
         let action = match mode {
             Mode::Seed => "测种",
@@ -450,7 +468,7 @@ impl CoreGateway {
                 BlinkEvent::Progress(progress) => {
                     done = progress.done;
                     if !cancelled() {
-                        let mut state = self.capture.0.lock().unwrap();
+                        let mut state = self.lock_capture();
                         self.publish_capture_progress(&mut state, mode, done, total, test);
                     }
                 }
@@ -515,7 +533,7 @@ impl CoreGateway {
                 Ok::<(), controller_port::ControllerError>(())
             });
         }
-        let mut state = self.capture.0.lock().unwrap();
+        let mut state = self.lock_capture();
         let (status, (stage, stage_label), message, accepted) = if token.is_cancelled() {
             (
                 "stopped",
@@ -690,7 +708,7 @@ impl CoreGateway {
         let gateway = self.clone();
         self.spawn("manual-capture-live", move || {
             while !token.wait_cancelled_until(Instant::now() + Duration::from_millis(200)) {
-                let mut state = gateway.capture.0.lock().unwrap();
+                let mut state = gateway.lock_capture();
                 if token.is_cancelled() {
                     return;
                 }
@@ -828,12 +846,77 @@ mod tests {
         }
     }
 
+    #[test]
+    fn immediate_capture_publishes_busy_before_result_and_idle() {
+        // SPEC-15 / SPEC-LOCK：首条进度就换源，或放行时立即停止，入口不能代发忙碌。
+        for (manual, stop) in [(true, false), (true, true), (false, false)] {
+            for test in [false, true] {
+                for mode in ["seed", "tid", "normal", "onePkNpc"] {
+                    let dir = tempfile::tempdir().unwrap();
+                    let mut options = crate::GatewayOptions::new(dir.path(), dir.path());
+                    options.manual_scan = manual;
+                    let gateway = CoreGateway::new(options).unwrap();
+                    slot_order::saved_seed(&gateway);
+                    let events = gateway.subscribe_events();
+                    if !stop {
+                        *gateway.emit_hook.lock().unwrap() =
+                            Some(std::sync::Arc::new(|gateway, event| {
+                                if event["type"] == "capture.progress" && event["done"] == 0 {
+                                    gateway.frames.advance_generation();
+                                }
+                            }));
+                    }
+                    let worker = gateway.clone();
+                    gateway.capture.0.lock().unwrap().started_hook = Some(Box::new(move || {
+                        if stop {
+                            worker.request_capture("capture.stop", json!({})).unwrap();
+                        }
+                        let mut busy = false;
+                        loop {
+                            let event = events.recv_timeout(Duration::from_secs(10)).unwrap().event;
+                            if event["type"] == "app.activity" {
+                                assert_eq!(event["activity"]["busy"], true);
+                                busy = true;
+                            } else if event["type"] == "capture.result" {
+                                break;
+                            }
+                        }
+                        assert!(!worker.arbiter.interactive_tools().is_occupied());
+                        assert!(busy, "{mode} test={test} 缺少忙碌");
+                        loop {
+                            let event = events.recv_timeout(Duration::from_secs(10)).unwrap().event;
+                            if event["type"] == "app.activity" && event["activity"]["busy"] == false
+                            {
+                                break;
+                            }
+                        }
+                    }));
+                    let (cmd, payload) = if matches!(mode, "seed" | "tid") {
+                        (
+                            "capture.start",
+                            json!({"seedConfigId":"config_slot.json","mode":mode,"test":test}),
+                        )
+                    } else {
+                        (
+                            "capture.correct",
+                            json!({"seedConfigId":"config_slot.json","seed0":"0000000000000001","seed1":"0000000000000002","npcMode":mode,"test":test}),
+                        )
+                    };
+                    gateway.request(cmd, payload).unwrap();
+                    gateway.shutdown_drain().unwrap();
+                }
+            }
+        }
+    }
+
     // SPEC-LOCK：采集线程持会话锁发布结果时 panic，锁随之中毒。无关请求返回前的活动读取只借锁排队，
     // 须照常返回并广播空闲，不能跟着 panic。
     #[test]
     fn unrelated_requests_survive_a_capture_that_panicked_while_publishing() {
         let dir = tempfile::tempdir().unwrap();
         let gateway = slot_order::gateway(&dir);
+        gateway.capture.0.lock().unwrap().accepted = Some(accepted(&gateway));
+        gateway.request("capture.liveStart", json!({})).unwrap();
         *gateway.before_emit_hook.lock().unwrap() = Some(std::sync::Arc::new(|_, event| {
             assert_ne!(event["type"], "capture.result", "模拟发布途中 panic");
         }));
@@ -860,6 +943,20 @@ mod tests {
             .last()
             .unwrap();
         assert_eq!(activity["activity"]["busy"], false);
+        // SPEC-LOCK：走表仍在运行，恢复时不能清掉取消令牌，也不能让 OCR 泄漏交互槽。
+        *gateway.before_emit_hook.lock().unwrap() = None;
+        assert_eq!(
+            gateway.request("capture.state", json!({})).unwrap()["live"],
+            true
+        );
+        let _ = gateway.snapshot_bundle();
+        for command in ["ocr.testAll", "ocr.calibrateShiny"] {
+            let error = gateway.request(command, json!({})).unwrap_err();
+            assert_ne!(error.code.as_deref(), Some("TOOL_BUSY"));
+            assert!(!gateway.active_ocr());
+        }
+        gateway.request("capture.stop", json!({})).unwrap();
+        gateway.shutdown_drain().unwrap();
     }
 
     // SPEC-LOCK：求解成功的收尾依次发布最近 Seed、结果和走表，每一条送达时交互槽都已归还。

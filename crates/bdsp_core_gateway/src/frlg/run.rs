@@ -241,6 +241,8 @@ impl PreparingRun<'_> {
             });
         }
         self.armed = false;
+        // SPEC-LOCK：放行前交出最后一份预留，瞬时结束也不能让入口的副本挡住下一次启动。
+        self.controller = None;
         start
             .send((lease, controller))
             .expect("工作线程订阅后一直等待交接");
@@ -472,7 +474,9 @@ impl CoreGateway {
             )
         };
         self.drain_run(&run.permit);
-        drop(controller);
+        // 测试固定运行槽排空与通知终态之间的一次活动扫描。
+        #[cfg(test)]
+        self.sync_activity();
         // SPEC-16：成功、失败与停止都发布终态，是否弹窗或发 QQ 由通知设置决定。
         self.publish_run_terminal(RunTerminal {
             event: TerminalEvent {
@@ -486,8 +490,9 @@ impl CoreGateway {
         });
         // SPEC-LOCK：交还登记与发布终态在同一把锁内完成。分开做时，两步之间启动的下一次运行
         // 会被本线程的终态改成空闲，界面随之失去停止按钮。
-        self.runs
-            .unregister_after(run.permit.run_id(), || self.finish_flow(state));
+        self.runs.unregister_after(run.permit.run_id(), || {
+            self.finish_flow(state, || drop(controller))
+        });
         self.sync_activity();
     }
 }

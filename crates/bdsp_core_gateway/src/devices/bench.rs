@@ -53,7 +53,9 @@ impl CoreGateway {
         }
         // SPEC-LOCK: 倒计时可能无动作租约，设备状态仍要显示自动任务占用。
         if controller.automation_reserved {
-            if let Some(kind) = self.automation_kind() {
+            if self.frlg_busy().is_some() {
+                easycon["busyBy"] = json!("editor");
+            } else if let Some(kind) = self.automation_kind() {
                 easycon["busyBy"] = json!(if kind == bdsp_ledger::TaskKind::Tid {
                     "tid"
                 } else {

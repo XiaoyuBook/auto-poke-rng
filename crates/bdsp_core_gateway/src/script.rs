@@ -457,14 +457,16 @@ impl CoreGateway {
         }
     }
 
-    /// SPEC-LOCK / FR-55：自动流程收尾的最后一步。运行槽和手柄预留已释放，并与交还登记同时生效，
+    /// SPEC-LOCK / FR-55：自动流程收尾的最后一步。运行槽已释放，在登记和会话锁内释放手柄预留，
     /// 界面据此解锁启动按钮后可以立即开始下一次。
-    pub(crate) fn finish_flow(&self, state: ScriptRunState) {
+    pub(crate) fn finish_flow(&self, state: ScriptRunState, release: impl FnOnce()) {
         #[cfg(test)]
         if let Some(hook) = self.frlg.finish_hook.lock().unwrap().take() {
             hook(self);
         }
         let mut session = self.script.0.lock().unwrap();
+        // SPEC-LOCK：已越过运行登记检查的扫描读到预留释放后，仍须等会话锁内的界面终态。
+        release();
         session.flow = None;
         session.runtime = state;
         self.emit(session.event());

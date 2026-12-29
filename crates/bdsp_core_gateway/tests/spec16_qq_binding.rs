@@ -355,13 +355,24 @@ fn matched_code_auto_saves_once_and_refreshes_all_recipients() {
                 "groupOpenid"
             };
             let (mut socket, code) = begin(&core, &server, kind);
+            // SPEC-16：每轮新增一种接收方，原子替换后文件会变大。只读父目录项，
+            // 避免在 Windows 反复打开目标文件与后台替换竞争；也不能查询绑定来代为结算。
+            let saved_size = || {
+                std::fs::read_dir(dir.path())
+                    .unwrap()
+                    .map(Result::unwrap)
+                    .find(|entry| entry.file_name() == "qq-notifications.json")
+                    .map(|entry| entry.metadata().unwrap().len())
+            };
+            let before = saved_size().unwrap();
             deliver_code(&mut socket, kind, &code, &openid);
             assert_eq!(read_opcode(&mut socket), 8);
-            // SPEC-16: 不查询网关便能读到持久化结果，界面关闭也不丢已匹配接收方。
-            let persisted = until(|| {
-                let latest = config.notifications(true).unwrap().unwrap();
-                (latest.get(field) == Some(&json!(openid))).then_some(latest)
-            });
+            until(|| saved_size().filter(|size| *size > before));
+            let persisted = config.notifications(true).unwrap().unwrap();
+            assert!(
+                persisted.get(field) == Some(&json!(openid)),
+                "自动保存的接收方不符"
+            );
             assert_eq!(persisted["groupOpenids"], json!(["extra-group"]));
             let status = request(&core, "notify.getQqBinding", json!({}));
             assert_eq!(
@@ -504,4 +515,38 @@ fn cancellation_rejects_stale_bindings_on_each_transition() {
             assert_eq!(saved["groupOpenid"], "");
         }
     }
+}
+
+#[test]
+fn failed_binding_save_warns_once_without_recipient_or_credentials() {
+    // SPEC-16：监听期间原件损坏，匹配也不能覆盖原件，后台须有可排查的脱敏告警。
+    let dir = tempfile::tempdir().unwrap();
+    let server = Loopback::new();
+    let core = server.gateway(&dir);
+    request(
+        &core,
+        "notify.saveQqSettings",
+        json!({"appId":"app","secret":"test-secret"}),
+    );
+    let (mut socket, code) = begin(&core, &server, "user");
+    let path = dir.path().join("qq-notifications.json");
+    std::fs::write(&path, b"{").unwrap();
+    deliver_code(&mut socket, "user", &code, "private-user-openid");
+    assert_eq!(read_opcode(&mut socket), 8);
+    for _ in 0..2 {
+        assert_eq!(
+            request(&core, "notify.getQqBinding", json!({}))["status"],
+            "failed"
+        );
+    }
+    assert_eq!(std::fs::read(path).unwrap(), b"{");
+    let logs = core
+        .snapshot_bundle()
+        .events
+        .into_iter()
+        .filter(|e| e["type"] == "log")
+        .map(|e| e.to_string())
+        .collect::<String>();
+    assert_eq!(logs.matches("qq_binding_save").count(), 1);
+    assert!(!logs.contains("private-user-openid") && !logs.contains("test-secret"));
 }
