@@ -22,13 +22,15 @@ git submodule update --init third_party/Project_Xs_CHN
 .\scripts\package-tauri-windows.ps1
 ```
 
-脚本按 [OCR 清单](resources/ocr-manifest.json) 下载并校验模型、运行时和许可文件，验证仓内字典的 SHA-256，构建前端并临时调用 Tauri CLI 2.13.0。下载文件缓存在 `tauri-shell/target/windows-package/downloads/`，校验通过即可复用。成功构建后，脚本会打印 `tauri-shell/target/windows-package/artifacts/` 下本次便携 ZIP 和 NSIS 安装包的路径与字节数。
+脚本按 [OCR 清单](resources/ocr-manifest.json) 下载并校验模型、运行时和许可文件，验证仓内字典的 SHA-256，构建前端并临时调用 Tauri CLI 2.13.0。下载文件缓存在 `tauri-shell/target/windows-package/downloads/`，校验通过即可复用。成功构建后，脚本会打印 `tauri-shell/target/windows-package/artifacts/` 下本次便携 ZIP 和 NSIS 安装包的路径与字节数。本地包名使用版本号，不带 `v`，例如 `auto-poke-rng-0.0.1-windows-x64.zip` 和 `auto-poke-rng-0.0.1-windows-x64-setup.exe`。
 
 两种发布包共用 `tauri.nsis.conf.json` 的资源映射。程序同级的 `ocr/` 包含 PP-OCRv6 small 模型、字典、Windows x64 CPU 版 ONNX Runtime 及其配套文件和许可说明。依赖的 x64 VC Redistributable DLL 放在可执行文件同级。`licenses/` 放[第三方声明](../THIRD_PARTY_NOTICES.md)和各组件的许可文件。便携版需完整解压后启动 `tauri-shell.exe`。安装器、更新签名、无开发环境的 Windows 跨机运行以及实机采集画面仍需单独验收。
 
 ### 发布构建工作流
 
-[`release-windows.yml`](../.github/workflows/release-windows.yml) 运行全部门禁和测试后打包，并把便携 ZIP、NSIS 安装包和 `SHA256SUMS.txt` 作为附件创建草稿 Release。附件名为 `auto-bdsp-rng-<标签>-windows-x64.zip`、`…-windows-x64-setup.exe`。它不打标签、不发布草稿、不签名。`build-windows-test.yml` 只产出测试用的 Actions 附件。
+[`release-windows.yml`](../.github/workflows/release-windows.yml) 运行全部门禁和测试后打包，并把便携 ZIP、NSIS 安装包和 `SHA256SUMS.txt` 作为附件创建草稿 Release。发布包名使用完整标签，例如 `auto-poke-rng-v0.0.1-windows-x64.zip` 和 `auto-poke-rng-v0.0.1-windows-x64-setup.exe`。工作流不打标签、不发布草稿、不签名。
+
+[`build-windows-test.yml`](../.github/workflows/build-windows-test.yml) 只上传测试用的 Actions 附件 `auto-poke-rng-windows-x64-test`，内部文件沿用本地包名。
 
 版本号取自 `tauri.conf.json` 的 `version`。`tauri-shell/Cargo.toml`、`crates/Cargo.toml`（网关上报、窗口左侧显示的版本）和 `frontend/package.json` 及各自的锁文件须与它相同。清单和前端锁文件由[前端用例](../frontend/src/lib/app-version.test.ts)检查，两份 `Cargo.lock` 由 `--locked` 构建检查。Tauri 版从 `0.0.1` 起计，不使用 PySide6 版占用的 `1.0.0`～`3.4.5`（含两端），离开 `0.x` 时从 `4.0.0` 起，否则[检查更新](#前端与服务接线)会把新版当成 PySide6 旧版而不提示。
 

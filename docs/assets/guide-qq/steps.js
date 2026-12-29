@@ -77,7 +77,7 @@ const QQ_STEPS = [
     "title": "复制 AppID，获取 AppSecret", "phase": "获取接入凭据",
     "image": "images/step-09.png", "size": [1240, 1013], "crop": [300, 95, 905, 345],
     "actions": ["点击 AppID 右侧的复制按钮，将它填入 QQ 通知设置的 AppID 输入框。", "点击 AppSecret 右侧的眼睛图标；如果弹出重置提示，继续下一步。"],
-    "detail": "确认下方事件接收方式显示「WebSocket」；通知设置用它绑定接收方。已有可用 AppSecret 时，可直接用现有密钥并跳过重置。",
+    "detail": "确认下方事件接收方式显示「WebSocket」。桌面端通过 QQ 官方机器人的加密 WebSocket（WSS）接收绑定消息。已有可用 AppSecret 时，可直接用现有密钥并跳过重置。",
     "result": "已取得 AppID，并进入获取 AppSecret 的流程。",
     "focus": [[1139, 154, 49, 36], [1140, 222, 44, 40]]
   },

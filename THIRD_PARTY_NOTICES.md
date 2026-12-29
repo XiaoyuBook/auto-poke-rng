@@ -8,11 +8,11 @@
 | [PokéFinder](https://github.com/Admiral-Fish/PokeFinder) | 珍钻复刻的遭遇、个体和文字数据，生成与 IV 反推规则 | GPL-3.0-or-later，© 2017–2024 Admiral_Fish、bumba、EzPzStreamz，见[数据说明](data/pokefinder/README.md) |
 | [Project_Xs](https://github.com/Lincoln-LM/Project_Xs)、[Project_Xs_CHN](https://github.com/HaKu76/Project_Xs_CHN) | 眨眼测种规则，随包的测种预设 | MIT，见[许可全文](crates/bdsp_rng/LICENSE.Project_Xs.txt) |
 | [Ten Lines](https://github.com/lincoln-lm/ten-lines) 与 [frlg-auto-rng](https://github.com/axechaso/frlg-auto-rng) | 火红叶绿的算法、数据和流程参数 | 逐项来源见 [`frlg_rng`](crates/frlg_rng/README.md#来源与许可) 与 [`frlg_automation`](crates/frlg_automation/README.md#来源与许可) |
-| 火红叶绿识图图片与参考音效 | 程序内置的画面识别和声音判闪 | 图片取自 frlg-auto-rng 0.0.3 脚本包，音效取自本项目归档版。经上游作者同意，随本项目分发 |
+| 火红叶绿识图图片、界面文本数据与参考音效 | 画面识别、界面名称与特性映射、声音判闪 | 识图图片取自 `frlg-auto-rng` 0.0.3 脚本包，`crates/frlg_rng/resources/data/game_text.json` 与同目录的 `ability_en_to_zh.json` 取自 `frlg-auto-rng`，参考音效取自本项目归档版。经上游作者同意，随本项目分发 |
 | MiSans | 界面字体 | MiSans 字体知识产权许可协议，不受本项目的 GPL 许可约束，见[字体说明](docs/assets/fonts/README.md) |
 | PP-OCRv6 small 模型（取自 [RapidOCR](https://github.com/RapidAI/RapidOCR)） | 文字识别 | Apache-2.0，见 [OCR 清单](tauri-shell/resources/ocr-manifest.json) |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | 运行 OCR 模型 | MIT，见 [OCR 清单](tauri-shell/resources/ocr-manifest.json) |
 | Microsoft Visual C++ 运行库 | ONNX Runtime 的依赖 | 取自 Visual Studio 的可再发行文件（`VC/Redist`） |
-| 宝可梦图标 | 界面装饰 | 取自 PokeAPI/sprites，权利人和来源见[图标说明](docs/assets/pokemon/README.md) |
+| 宝可梦图标（`docs/assets/pokemon/*.png`，共 408 张） | 随前端构建产物分发，仅作非商业界面识别展示 | 取自 `PokeAPI/sprites`。宝可梦形象与精灵图著作权归 Nintendo / Creatures Inc. / GAME FREAK inc.，**排除在本仓库 `GPL-3.0-or-later` 许可之外**。见[图标说明](docs/assets/pokemon/README.md) |
 
 宝可梦及相关名称是任天堂的商标。

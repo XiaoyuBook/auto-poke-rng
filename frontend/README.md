@@ -1,4 +1,4 @@
-# 珍钻复刻自动乱数 · 新版前端
+# 宝可梦自动乱数 · 新版前端
 
 中文前端使用 React 18、TypeScript 和 Vite。正式构建由 Tauri v2 加载。浏览器通过 Vite 开发服务器使用 `src/sample/` 的本地数据和事件回放，侧栏左下角显示「样例数据」。侧栏顶部是游戏切换器，导航和命令面板都由 `src/data/games.ts` 的游戏注册表生成；珍钻复刻与火红·叶绿可用，剑·盾显示为规划中。当前游戏保存在 `ui.game` 并记在本机，运行任务或脚本时不能切换。火红·叶绿的「一键乱数」页（`src/pages/Frlg.tsx`）调用 `frlg.*` 命令搜方案并启动原生校准，运行态与停止沿用脚本槽。配置、运行和结果是同一页的几幕，走到哪一幕由 store 的 `frlgView` 判定：状态和请求在 `Frlg.tsx`，画面在 `FrlgStage.tsx`，点开一项后的内容在 `FrlgTarget.tsx`（目标与条件）和 `FrlgPanels.tsx`（方案与运行），运行时的场地在 `FrlgField.tsx`。能否开始和按钮旁的原因共用 `runChecks` 的判定。轮次、步骤、每轮差多少和停止原因由 `src/lib/frlg-progress.ts` 从来源为 `frlg` 的日志里读，认不出的话照原样显示。搜索用的游戏与 ID 取自侧栏的火红叶绿存档（`src/lib/frlg-saves.ts`，存于 `frlg.settings` 的 `saves`），存档弹窗与珍钻复刻共用 `src/ui/Saves.tsx` 的列表。样例后端用 `src/sample/frlg.ts` 的演示目录和按请求推出的固定方案走通这一页，点「开始」后默认回放一轮，约 20 秒；校准方式选「连续」时约 70 秒回放五轮直到命中，不做真实搜索；资格检查只按路线与神秘礼物判断。启动检查提示设备、模板、脚本选择和目标号码等可见缺项。样例仅演示操作，实际检查以桌面端为准。
 
@@ -64,7 +64,7 @@ cargo build --locked --manifest-path tauri-shell/Cargo.toml --release
 
 用 `tauri-shell/target/release/tauri-shell.exe` 启动后可离线加载 React 界面。若设置了 `CARGO_TARGET_DIR`，在该目录的 `release/` 下查找。启动参数与分发步骤见 [Tauri 宿主说明](../tauri-shell/README.md)。实机验收以 PySide6 为基准，见[验收安排](../docs/RUST_TAURI_ARCHITECTURE.md)。
 
-T26 接入后，在合成设备模式连接 `synthetic:live-blink` 与 `VIRTUAL-EASYCON`，确认主窗和独立预览都能连续刷新，定格后可以框选并保存模板。再检查手动测种、脚本与自动任务预检，从自动任务页面点击「开始」并打开「轮次记录」。自动 TID 取名完成后由玩家人工核对训练家卡片，旧的屏幕 OCR 校验选项不再参与流程。需要实际 Windows WebView2 确认切窗、输入法组合期间的按键过滤以及这些合成设备的 IPC 行为。
+[T26](../docs/records/RUST_TAURI_MIGRATION_TASKS.md#74-工作流桌面与合并顺序) 接入后，在合成设备模式连接 `synthetic:live-blink` 与 `VIRTUAL-EASYCON`，确认主窗和独立预览都能连续刷新，定格后可以框选并保存模板。再检查手动测种、脚本与自动任务预检，从自动任务页面点击「开始」并打开「轮次记录」。自动 TID 取名完成后由玩家人工核对训练家卡片，旧的屏幕 OCR 校验选项不再参与流程。需要实际 Windows WebView2 确认切窗、输入法组合期间的按键过滤以及这些合成设备的 IPC 行为。
 
 ## 样例场景
 
