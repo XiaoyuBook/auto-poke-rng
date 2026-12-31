@@ -114,7 +114,10 @@ fn read(buffer: &AudioBuffer, now: u64) -> Level {
     };
     let connected = state == "connected";
     // 录满一整段才下结论。与判“音频静音或音量过低”用同一个函数，这里说没问题的设备运行时不会因此没听清。
-    let whole = window.blocks.first().is_some_and(|b| b.timestamp_ns <= from);
+    let whole = window
+        .blocks
+        .first()
+        .is_some_and(|b| b.timestamp_ns <= from);
     Level {
         state,
         reason,

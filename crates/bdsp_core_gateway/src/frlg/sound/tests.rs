@@ -334,7 +334,9 @@ type Voice = fn(u32, u32, f32) -> f32;
 
 const VOICES: [(&str, Voice); 4] = [
     ("各声道相同", |_, _, value| value),
-    ("只有第一个声道", |channel, _, value| if channel == 0 { value } else { 0.0 }),
+    ("只有第一个声道", |channel, _, value| {
+        if channel == 0 { value } else { 0.0 }
+    }),
     ("只有最后一个声道", |channel, channels, value| {
         if channel + 1 == channels { value } else { 0.0 }
     }),
@@ -347,7 +349,13 @@ fn hum(quiet: u64, level: f32, until: u64, rate: u32, channels: u32, block_ms: u
 }
 
 /// 同 [`hum`]，另外指定声音落在哪里。`format` 是采样率、声道数和每块的毫秒数。
-fn hum_by(voice: Voice, quiet: u64, level: f32, until: u64, format: (u32, u32, u64)) -> AudioBuffer {
+fn hum_by(
+    voice: Voice,
+    quiet: u64,
+    level: f32,
+    until: u64,
+    format: (u32, u32, u64),
+) -> AudioBuffer {
     let (rate, channels, block_ms) = format;
     let buffer = AudioBuffer::new();
     for at in (0..until).step_by(block_ms as usize) {
@@ -357,7 +365,11 @@ fn hum_by(voice: Voice, quiet: u64, level: f32, until: u64, format: (u32, u32, u
             // 每秒约 125 圈，每圈的第一个点正好在峰值上。
             let turn = (frame % (u64::from(rate) / 125)) as f32 / (rate / 125) as f32;
             let loud = frame >= quiet * u64::from(rate) / 1000;
-            let value = if loud { level * (turn * TAU).cos() } else { 0.0 };
+            let value = if loud {
+                level * (turn * TAU).cos()
+            } else {
+                0.0
+            };
             samples.extend((0..channels).map(|channel| voice(channel, channels, value)));
         }
         let block = RawAudioPacket {

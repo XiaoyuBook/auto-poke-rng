@@ -851,11 +851,19 @@ fn old_settings_have_no_sound_source_and_saving_one_keeps_everything_else() {
     assert_eq!(settings(), old);
     assert_eq!(fs::read(&path).unwrap(), old.to_string().as_bytes());
     let save = |patch: Value| json!({"settings": {"options": patch}});
-    request(&core, "frlg.saveSettings", save(json!({"debugLogOutput": 1})));
+    request(
+        &core,
+        "frlg.saveSettings",
+        save(json!({"debugLogOutput": 1})),
+    );
     assert_eq!(settings()["options"]["soundDevice"], "");
     fs::write(&path, old.to_string()).unwrap();
 
-    request(&core, "frlg.saveSettings", save(json!({"soundDevice": "{mic}"})));
+    request(
+        &core,
+        "frlg.saveSettings",
+        save(json!({"soundDevice": "{mic}"})),
+    );
     let mut wanted = old.clone();
     wanted["options"]["soundDevice"] = json!("{mic}");
     wanted["options"]["mysteryGiftEnabled"] = json!(false);
@@ -863,7 +871,11 @@ fn old_settings_have_no_sound_source_and_saving_one_keeps_everything_else() {
 
     let bytes = fs::read(&path).unwrap();
     for bad in [json!(null), json!(["{mic}"]), json!("x".repeat(70_000))] {
-        let code = error_code(&core, "frlg.saveSettings", save(json!({"soundDevice": bad})));
+        let code = error_code(
+            &core,
+            "frlg.saveSettings",
+            save(json!({"soundDevice": bad})),
+        );
         assert_eq!(code, "INVALID_PAYLOAD");
         assert_eq!(fs::read(&path).unwrap(), bytes);
     }

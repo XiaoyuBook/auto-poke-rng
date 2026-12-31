@@ -2670,15 +2670,13 @@ mod tests {
             std::thread::yield_now();
         }
         // 先存下结果，放锁后再断言。持锁时断言失败会让锁中毒，析构里的排空随之 panic，整个测试进程中止。
-        let result = rig
-            .gateway
-            .start_calibration(
-                native::blocked_launch(&rig.dir),
-                FrlgRunHooks {
-                    initialization: init::unknown_screen_fixture(&rig.dir),
-                },
-                ticket,
-            );
+        let result = rig.gateway.start_calibration(
+            native::blocked_launch(&rig.dir),
+            FrlgRunHooks {
+                initialization: init::unknown_screen_fixture(&rig.dir),
+            },
+            ticket,
+        );
         let run = rig.gateway.stoppable_run();
         let locked = rig.gateway.controller.output().input_locked();
         drop(fence);

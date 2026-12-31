@@ -52,10 +52,8 @@ pub(super) fn list(command: &TargetsCommand) -> Result<Value, GatewayError> {
     let mut add = |method: &str, category: &str, location: &str, pokemon: String| {
         let refused = unsearchable(game, method, category, location, &pokemon);
         let searchable = refused.is_none();
-        let verdict = refused.map_or_else(
-            || judge(game, method, category, location, &pokemon),
-            Err,
-        );
+        let verdict =
+            refused.map_or_else(|| judge(game, method, category, location, &pokemon), Err);
         let (needs, unverified, reason) = match verdict {
             Ok((needs, unverified)) => (needs, unverified, None),
             Err(reason) => (Vec::new(), false, Some(reason)),
