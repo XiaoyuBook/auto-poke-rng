@@ -114,6 +114,11 @@ impl NccTemplate {
         })
     }
 
+    /// 返回构造时传入的模板图像。
+    pub fn image(&self) -> &GrayImage {
+        &self.image
+    }
+
     /// 搜索整张灰度图。并列时取逐行扫描最先出现的位置。恒定窗口得分为 0。
     /// 搜索区域小于模板时返回 `TemplateTooLarge`。
     pub fn find(&self, search: &GrayImage) -> Result<Match, TemplateError> {

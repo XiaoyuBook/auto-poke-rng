@@ -82,6 +82,15 @@ impl EyeTemplate {
         self.height
     }
 
+    pub(crate) fn image(&self) -> &GrayImage {
+        self.ncc.image()
+    }
+
+    /// 在灰度图中查找最相似的位置。图像小于模板时返回错误。
+    pub(crate) fn search(&self, image: &GrayImage) -> Result<Match, TemplateError> {
+        self.ncc.find(image)
+    }
+
     /// 校验识别区与画面大小（均为源像素）。区域越界或任一边容不下模板时返回尺寸错误。
     pub fn validate_region(
         &self,

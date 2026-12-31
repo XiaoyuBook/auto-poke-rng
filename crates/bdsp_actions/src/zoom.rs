@@ -11,6 +11,8 @@ use vision_ops::{
 
 use run_kit::timing::{ActionContext, ActionError, FrameCursor, frame_image};
 
+use crate::zoom_control::read_zoom_view;
+
 /// 相邻确认帧之间的最短采集间隔，单位毫秒。
 pub const ZOOM_CONFIRM_MS: u64 = 100;
 
@@ -124,13 +126,13 @@ pub fn detect_zoom_geometry(frame: &RawFrame) -> Result<bool, ActionError> {
     Ok(false)
 }
 
-/// 先检测画面黑边和指示框，未命中且有 OCR 时按整帧搜索缩放关键词。
+/// 先检测画面黑边和指示框，再认提示条角落的位置框，未命中且有 OCR 时按整帧搜索缩放关键词。
 /// 未读出文字等价于未找到关键词，推理或设备错误返回给上层。
 pub fn detect_zoom_overlay(
     frame: &RawFrame,
     ocr: Option<&dyn OcrEngine>,
 ) -> Result<bool, ZoomError> {
-    if detect_zoom_geometry(frame)? {
+    if detect_zoom_geometry(frame)? || read_zoom_view(frame)?.is_some() {
         return Ok(true);
     }
     let Some(engine) = ocr else { return Ok(false) };
