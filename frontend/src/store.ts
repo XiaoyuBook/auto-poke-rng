@@ -4,7 +4,7 @@ import { errorText, frameError, frameIdentity } from './lib/frames';
 import { appendLog, LOG_LIMIT } from './lib/logs';
 import type {
   FrlgPlan, FrlgPlanRequest, FrlgRunOptions,
-  ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, Backend, BackendEvent, UpdateCheck, Candidate, Devices, FixAction, LogEntry, LoopMode, NamingResult, Phase, PreflightItem,
+  ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, Backend, BackendEvent, UpdateCheck, Candidate, Devices, FixAction, LogEntry, LoopMode, FullAutoMode, NamingResult, Phase, PreflightItem,
   HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, StaticQuery, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay, FrlgSaves,
 } from './contract/types';
 import { defaultFrlgSaves, normalizeFrlgSaves } from './lib/frlg-saves';
@@ -24,7 +24,7 @@ export interface FrlgRunInfo { pokemon: string; pokemonKey: string; seed: string
   stopped?: boolean;
   /** 玩家看过结果、回到配置了 */
   closed?: boolean }
-export type Page = 'hunt' | 'tid' | 'static' | 'capture' | 'iv' | 'script' | 'ocr' | 'label' | 'records' | 'frlg';
+export type Page = 'auto' | 'hunt' | 'tid' | 'static' | 'capture' | 'iv' | 'script' | 'ocr' | 'label' | 'records' | 'frlg';
 export interface Nav {
   page: Page;
   /** 页面参数（例如轮次记录要定位的运行/轮次/候选） */
@@ -74,6 +74,14 @@ export interface TaskView {
   timeline: TimelineItem[];
   capture?: { done: number; total: number; mode: string };
   naming?: NamingResult;
+  /** SPEC-39：由全自动页启动时的跑法，两个半自动页不接管这样的任务。 */
+  fullAuto?: FullAutoMode;
+  /** SPEC-39：本次运行各轮的取名结果，按到达次序。换轮不清空，用来说明上一轮早晚了几帧。 */
+  namings?: NamingResult[];
+  /** SPEC-39：接着刷御三家时，已命中的号码那一段。 */
+  before?: TaskView;
+  /** SPEC-39：号码命中后未能继续的原因。 */
+  continueError?: string;
   tidMatches?: number[];
   report?: StopReport;
   /** 已完成轮次的简要结果，用于显示最近几轮 */
@@ -331,7 +339,7 @@ const initial: AppState = {
   frlgDraft: null,
   staticProgress: {},
   staticBinding: null,
-  nav: { page: 'hunt', seq: 0 },
+  nav: { page: 'auto', seq: 0 },
   framing: null,
   huntDraft: null,
   seedDrafts: {},
@@ -982,6 +990,11 @@ export async function stopTask() {
   }
 }
 
+/** SPEC-36/39：内置流程读出的号码与目标一致。用取名脚本时没有读数，不算确认命中。 */
+export const namingHit = (t: Pick<TaskView, 'naming'>) => t.naming?.readTid != null && t.naming.readTid === t.naming.targetTid;
+/** 任务归哪一页显示。 */
+export const pageOfTask = (t: Pick<TaskView, 'kind' | 'fullAuto'>): Page => (t.fullAuto ? 'auto' : t.kind === 'tid' ? 'tid' : 'hunt');
+
 export function dismissTask() {
   setState(() => ({ task: null }));
 }
@@ -1056,7 +1069,11 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
     case 'preflight':
       return { preflight: { ...s.preflight, [e.task === 'starter' ? 'hunt' : e.task]: e.items } };
     case 'run.preparing':
-    case 'run.started':
+    case 'run.started': {
+      // SPEC-39：号码那一段刚命中就启动的御三家属于同一次全自动，画面接着显示已命中的号码。
+      const same = s.task?.runId === e.runId ? s.task : undefined;
+      const before = e.fullAuto !== 'both' || e.kind !== 'starter' ? undefined
+        : same ? same.before : s.task?.fullAuto === 'both' && namingHit(s.task) ? s.task : undefined;
       if (s.task?.runId === e.runId && (taskStopping(s.task) || s.task.status === 'stopped')) {
         // SPEC-LOCK、SPEC-LOOP：取消准备与真实开跑可能交错。只更新失败后应恢复的状态，保持停止中，保留已到的轮次和进度。
         const t = s.task;
@@ -1067,6 +1084,7 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
         // SPEC-09: 新任务按本次配置起步，不能带入上一次运行的旧估算。
         delayEstimate: s.task?.runId === e.runId ? s.delayEstimate : null,
         task: {
+          ...(e.fullAuto && { fullAuto: e.fullAuto }), ...(before && { before }),
           // SPEC-09：同一次准备转为运行时保留早到的批量更新，新任务从空缓存开始。
           pendingDelayEstimates: s.task?.runId === e.runId ? s.task.pendingDelayEstimates : undefined,
           runId: e.runId, kind: e.kind, startPoint: e.startPoint, loop: e.loop, startedAt: e.startedAt, status: e.type === 'run.preparing' ? 'preparing' : 'running',
@@ -1074,6 +1092,7 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
           resumedAt: Date.now() - e.startedAt > RESUME_GAP_MS ? Date.now() : undefined,
         },
       };
+    }
     case 'round.started': {
       const t = s.task;
       if (!t || t.runId !== e.summary.runId) return {};
@@ -1163,7 +1182,7 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
     case 'naming.result': {
       const t = s.task;
       if (!t || t.runId !== e.result.runId || t.round !== e.result.round || t.status === 'stopped') return {};
-      return { task: { ...t, naming: e.result } };
+      return { task: { ...t, naming: e.result, ...(t.fullAuto && { namings: [...(t.namings ?? []).filter((n) => n.round !== e.result.round), e.result] }) } };
     }
     case 'tid.rows': {
       const t = s.task;
@@ -1257,7 +1276,8 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
       return { update: { result: e.result, announce: e.announce } };
     case 'notice':
       setTimeout(() => toast(e.text, e.tone));
-      return {};
+      // SPEC-39：提示几秒后就消失，未能继续的原因要留在命中画面上。
+      return e.fullAuto && s.task?.fullAuto && s.task.kind === 'tid' ? { task: { ...s.task, continueError: e.text } } : {};
   }
   return {};
 }

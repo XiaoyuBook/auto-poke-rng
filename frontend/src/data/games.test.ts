@@ -5,7 +5,7 @@ import { CURRENT_GAME, GAMES, findNavMeta, gameById } from './games';
 import { getState, setState, type Page } from '../store';
 import { CommandPalette, Rail } from '../ui/Shell';
 
-const ALL_PAGES: Page[] = ['hunt', 'tid', 'static', 'capture', 'iv', 'script', 'ocr', 'label', 'records'];
+const ALL_PAGES: Page[] = ['auto', 'hunt', 'tid', 'static', 'capture', 'iv', 'script', 'ocr', 'label', 'records'];
 const initial = getState();
 afterEach(() => setState(() => initial));
 
@@ -15,7 +15,10 @@ describe('游戏注册表', () => {
     expect(CURRENT_GAME.id).toBe('bdsp');
     const pages = CURRENT_GAME.nav.flatMap((group) => group.items.map((item) => item.p));
     expect([...pages].sort()).toEqual([...ALL_PAGES].sort());
-    expect(CURRENT_GAME.nav.map((group) => group.g)).toEqual(['自动任务', '工具', '通用']);
+    expect(CURRENT_GAME.nav.map((group) => group.g)).toEqual(['', '半自动', '工具', '通用']);
+    expect(CURRENT_GAME.nav[0].items.map((item) => item.l)).toEqual(['全自动']);
+    expect(CURRENT_GAME.nav[1].items.map((item) => item.l)).toEqual(['定点乱数', 'TID 乱数']);
+    expect(getState().nav.page).toBe('auto');
   });
 
   it('火红叶绿只有一键乱数和共用的脚本页，未知游戏回到默认游戏', () => {
@@ -54,7 +57,7 @@ describe('游戏注册表', () => {
     const navOrder = [...rail.matchAll(/data-nav="([a-z]+)"/g)].map((m) => m[1]);
     expect(navOrder).toEqual(CURRENT_GAME.nav.flatMap((group) => group.items.map((item) => item.p)));
     for (const group of CURRENT_GAME.nav) {
-      for (const item of group.items) expect(palette).toContain(`${item.l}<small>${group.g}</small>`);
+      for (const item of group.items) expect(palette).toContain(`${item.l}<small>${group.g || '自动任务'}</small>`);
     }
     for (const game of GAMES) {
       const button = rail.match(new RegExp(`<button[^>]*data-game="${game.id}"[^>]*>`))?.[0] ?? '';

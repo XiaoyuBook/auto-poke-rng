@@ -258,6 +258,8 @@ export interface HuntConfig {
   starterDelaysBySpecies?: StarterDelaysBySpecies;
   delaysBySpecies?: Partial<Record<number, HuntDelay>>;
   reverseWindow?: number;
+  /** SPEC-42：石台宝可梦没有选反查脚本时，未出闪是否由程序捕捉并反查。缺省不反查。 */
+  reverseAuto?: boolean;
   scripts: Partial<Record<HuntScriptSlot, string | null>>;
   starterAuto: boolean;
   /** SPEC-20: 判闪成功后由后端使用内建长按录像。 */
@@ -276,6 +278,12 @@ export interface HuntConfig {
   transitionReserve: number;
 }
 
+/** SPEC-35：内置取名使用的主角。未选取名脚本时生效。 */
+export interface TrainerConfig {
+  look: number; // 外观 0~7，自左上起逐行排列
+  name: string; // 至多 6 个汉字
+  pinyin: string; // 逐字拼音，以空格隔开；ü 写作 v
+}
 export interface TidConfig {
   targets: number[]; // Display TID 0~999999
   seedConfigId: string;
@@ -284,8 +292,44 @@ export interface TidConfig {
   start: Exclude<StartPoint, 'correction'>;
   loop: LoopMode;
   scripts: { seed?: string | null; naming?: string | null };
+  /** 旧配置没有这一项，视为第一个外观、名字未填。 */
+  trainer?: TrainerConfig;
+  /** 号码命中后读回湖口存档，按已保存的定点设置接着刷御三家；只用于内置取名，缺省视为关闭。 */
+  starterAfter?: boolean;
   /** 自动测种前先按 L 唤醒暗屏，等画面恢复后再识别眼睛；缺省视为开启。 */
   wakeBeforeCapture?: boolean;
+}
+
+/** SPEC-39：全自动的跑法。`both` 先刷号码，命中后接着刷御三家；`park` 单独刷玫瑰公园的石台宝可梦。 */
+export type FullAutoMode = 'both' | 'tid' | 'starter' | 'park';
+/** SPEC-39：玫瑰公园的设置。测种、过帧、撞帧和反查都由程序完成，没有脚本和测种配置。 */
+export interface ParkConfig {
+  target: HuntTarget;
+  /** 每轮搜索的上限（帧）。 */
+  range: number;
+  /** 各宝可梦的 delay（帧），键为图鉴号，没有的按 100。反查得出唯一结果时由后端更新。 */
+  delays: Record<string, number>;
+  loop: LoopMode;
+}
+/** 全自动页的独立设置，存于 `automation/full-auto.json`。所有字段必填，与定点乱数、TID 乱数两页互不读写。 */
+export interface FullAutoConfig {
+  mode: FullAutoMode;
+  /** 刷号码的起点：`script` 从桌面打开游戏，`capture` 已停在小卡比兽画面。 */
+  start: Exclude<StartPoint, 'correction'>;
+  /** 六位目标号码，0 至 999999。 */
+  targets: number[];
+  trainer: TrainerConfig;
+  /** 每轮搜索号码的上限（帧）。 */
+  tidRange: number;
+  tidDelay: number;
+  tidLoop: LoopMode;
+  starter: HuntTarget;
+  /** 每轮搜索御三家的上限（帧）。 */
+  starterRange: number;
+  /** 三只共用的 delay（帧）。 */
+  starterDelay: number;
+  starterLoop: LoopMode;
+  park: ParkConfig;
 }
 
 /** 启动前检查项，由后端根据起点和配置给出；前端负责呈现与“就地补齐”入口 */
@@ -529,6 +573,10 @@ export interface NamingResult {
   triggerAdv: number;
   actualAdv: number;
   waitedMs: number;
+  /** SPEC-36: 内置流程读到的游戏内六位 ID。使用取名脚本时为空，由玩家自行核对。 */
+  readTid?: number | null;
+  /** SPEC-39: 号码不符时反推出的实际落点（Adv）。减去 `triggerAdv` 即建议的 delay；目标附近没有这个号码时为空。 */
+  landedAdv?: number | null;
 }
 
 export interface TidRow { adv: number; tid: number; sid: number; tsv: number; display: number; elapsedMs: number | null; arrivalAt?: number }
@@ -580,9 +628,9 @@ export type BackendEvent =
   | { type: 'overlay'; overlay: VideoOverlay }
   | { type: 'log'; entry: LogEntry }
   | ({ type: 'preflight'; task: TaskKind; items: PreflightItem[] } & PreflightRequest)
-  | { type: 'run.preparing'; runId: string; kind: TaskKind; startPoint: StartPoint; loop: LoopMode; startedAt: number; deviceGeneration?: DeviceGeneration }
+  | { type: 'run.preparing'; runId: string; kind: TaskKind; startPoint: StartPoint; loop: LoopMode; startedAt: number; deviceGeneration?: DeviceGeneration; /** 由全自动页启动时的跑法 */ fullAuto?: FullAutoMode }
   | { type: 'run.releasing'; runId: string }
-  | { type: 'run.started'; runId: string; kind: TaskKind; startPoint: StartPoint; loop: LoopMode; startedAt: number }
+  | { type: 'run.started'; runId: string; kind: TaskKind; startPoint: StartPoint; loop: LoopMode; startedAt: number; fullAuto?: FullAutoMode }
   | { type: 'round.started'; summary: RoundSummary }
   | { type: 'round.updated'; summary: RoundSummary }
   /** SPEC-LOOP：批量删除用 throughRound 表示已删除的最大轮号，精确删除只影响 runId 对应的单轮。 */
@@ -612,7 +660,7 @@ export type BackendEvent =
   | { type: 'static.progress'; jobId: string; scanned: number; range: number; matched: number; done: boolean; cancelled?: boolean; error?: string; errorDetails?: { code: string; limit: number; guidance: string }; appliedProfile?: AppliedStaticProfile }
   /** SPEC-08/09: 下轮预计值（帧）按物种和样本模式隔离。旧事件缺少 starter 时沿用当前任务模式。 */
   | { type: 'delay.estimate'; species: number; starter?: boolean; nextEstimate: number; reason: string; delayRevision?: number }
-  | { type: 'notice'; tone: 'info' | 'warn' | 'error' | 'good'; text: string };
+  | { type: 'notice'; tone: 'info' | 'warn' | 'error' | 'good'; text: string; /** 全自动命中号码后未能继续 */ fullAuto?: FullAutoMode };
 
 export interface ScriptRunState {
   status: 'idle' | 'running' | 'pausing' | 'paused' | 'stopping' | 'error';
@@ -774,6 +822,10 @@ export interface Commands {
   'hunt.preflight': { req: { config: HuntConfig; delayUpdates?: HuntDelayUpdate[] } & PreflightRequest; res: PreflightResult };
   /** SPEC-9C: 启动与显式 Delay 更新一并提交，成功返回已确认的配置，失败保留原配置与编辑草稿。 */
   'hunt.start': { req: { config: HuntConfig; delayUpdates?: HuntDelayUpdate[] }; res: { runId: string; config: HuntConfig } };
+  'auto.getConfig': { req: {}; res: FullAutoConfig };
+  'auto.saveConfig': { req: { config: FullAutoConfig }; res: FullAutoConfig };
+  'auto.preflight': { req: { config: FullAutoConfig } & PreflightRequest; res: PreflightResult };
+  'auto.start': { req: { config: FullAutoConfig }; res: { runId: string; config: FullAutoConfig } };
   'tid.getConfig': { req: {}; res: TidConfig };
   'tid.saveConfig': { req: { config: TidConfig }; res: void };
   'tid.preflight': { req: { config: TidConfig } & PreflightRequest; res: PreflightResult };

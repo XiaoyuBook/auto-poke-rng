@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { recentLogs } from '../lib/logs';
 import type { ControllerStick, LinkStatus, LogEntry, LogSource, ReleaseSite, UpdateCheck, VideoState } from '../contract/types';
-import { switchGame, api, closeVirtualPad, frlgPreparing, frlgRunning, controllerOccupied, etaNow, gameSwitchLocked, handleVirtualPadShortcut, isBlinkPhase, navigate, openLog, recordUpdateCheck, refreshDevices, savePreferences, setUi, syncControllerKeyboard, taskStopping, shallow, toast, toggleVirtualPad, useStore, getState, setState, type AppState, pastTrigger, targetEtaNow } from '../store';
+import { switchGame, api, closeVirtualPad, frlgPreparing, frlgRunning, controllerOccupied, etaNow, gameSwitchLocked, handleVirtualPadShortcut, isBlinkPhase, navigate, openLog, pageOfTask, recordUpdateCheck, refreshDevices, savePreferences, setUi, syncControllerKeyboard, taskStopping, shallow, toast, toggleVirtualPad, useStore, getState, setState, type AppState, pastTrigger, targetEtaNow } from '../store';
 import { BaseColorPanel } from './BaseColor';
 import { I, Spinner } from './icons';
 import { Popover, useNow, Modal, Seg } from './common';
@@ -85,8 +85,8 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
   );
   // R.3：侧栏终态红点统一复用 reportTone，与报告卡片和流程步骤保持单一真源；可空任务使用显式字段比较器。
   const task = useStore(
-    (s) => (s.task ? { kind: s.task.kind, status: s.task.status, bad: s.task.report != null && reportTone(s.task.report) === 'bad' } : null),
-    (a, b) => a === b || (!!a && !!b && a.kind === b.kind && a.status === b.status && a.bad === b.bad),
+    (s) => (s.task ? { kind: s.task.kind, page: pageOfTask(s.task), status: s.task.status, bad: s.task.report != null && reportTone(s.task.report) === 'bad' } : null),
+    (a, b) => a === b || (!!a && !!b && a.kind === b.kind && a.page === b.page && a.status === b.status && a.bad === b.bad),
   );
   const scriptBusy = useStore((s) => s.script.status === 'running' || s.script.status === 'paused');
   const frlgBusy = useStore((s) => frlgRunning(s) || frlgPreparing(s));
@@ -117,10 +117,10 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
       <nav className="rail-nav" aria-label="功能导航">
         {game.nav.map((g) => (
           <div key={g.g} style={{ display: 'contents' }}>
-            <h6>{g.g}</h6>
+            {g.g && <h6>{g.g}</h6>}
             {g.items.map((it) => {
               const Ic = I[it.ic];
-              const live = task && ((it.p === 'hunt' && task.kind !== 'tid') || (it.p === 'tid' && task.kind === 'tid'));
+              const live = task?.page === it.p;
               return (
                 <button key={it.p} className={'nav ' + (page === it.p ? 'on' : '')} onClick={() => navigate(it.p)} title={it.l} data-nav={it.p} data-tour={`nav-${it.p}`}>
                   <Ic s={16} />
@@ -189,6 +189,14 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
                   ['starterUnknown', '御三家：未判定停机'],
                   ['tid', 'TID：等待触发帧'],
                   ['tidDone', 'TID：取名脚本已执行'],
+                  ['autoSetup', '全自动：设置'],
+                  ['autoTid', '全自动：刷号码，等待取名'],
+                  ['autoStarter', '全自动：号码已命中，刷御三家'],
+                  ['autoHit', '全自动：两者都已到手'],
+                  ['autoMiss', '全自动：号码没命中'],
+                  ['autoError', '全自动：取名出错停下'],
+                  ['autoPark', '全自动：玫瑰公园，过帧'],
+                  ['autoParkHit', '全自动：玫瑰公园出闪'],
                   ['fresh', '首次使用：设备未连接'],
                 ].map(([id, l]) => (
                   <button key={id} onClick={() => { close(); onScene(id); }} data-scene={id}>{l}</button>
@@ -287,15 +295,14 @@ function RunBeacon() {
   // 过了触发帧改为倒数到目标 Adv；进度条表示等待触发，此时保持已满。
   const past = pastTrigger(task);
   const eta = past ? targetEtaNow(p) : etaNow(p);
-  const pageOfTask = task.kind === 'tid' ? 'tid' : 'hunt';
   const total = p ? Math.max(1, p.triggerAdv - p.waitStartAdv) : 1;
   const done = past ? 1 : p ? Math.min(1, Math.max(0, (p.currentAdv - p.waitStartAdv) / total)) : 0;
   const cls = taskStopping(task) ? 'stopping' : task.status === 'stopped' ? 'stopped' : '';
   const label = taskStopping(task) ? '正在停止…' : task.status === 'preparing' ? '正在准备…' : task.status === 'stopped' ? task.report?.title ?? '已停止' : `第 ${task.round} 轮，${task.phaseLabel}`;
   return (
-    <button className={'beacon ' + cls} onClick={() => navigate(pageOfTask)} title="返回任务页" data-testid="beacon" data-tour="shell-beacon">
+    <button className={'beacon ' + cls} onClick={() => navigate(pageOfTask(task))} title="返回任务页" data-testid="beacon" data-tour="shell-beacon">
       {task.status === 'running' ? <span className="dot sig" style={{ animation: 'blink calc(1.4s * var(--motion-scale)) infinite' }} /> : taskStopping(task) || task.status === 'preparing' ? <Spinner s={12} /> : <I.warn s={14} className="gold" />}
-      <span className="ph-t"><b>{task.kind === 'tid' ? 'TID' : task.kind === 'starter' ? '御三家' : '定点'}</b>{label}</span>
+      <span className="ph-t"><b>{task.fullAuto ? '全自动' : task.kind === 'tid' ? 'TID' : task.kind === 'starter' ? '御三家' : '定点'}</b>{label}</span>
       {p && task.status === 'running' && <span className="cd num">{fmtDuration(eta)}</span>}
       {task.status === 'running' && task.capture && isBlinkPhase(task.phase) && <span className="cd num">{task.capture.done}/{task.capture.total}</span>}
       <I.chevron s={14} className="dim" />
@@ -1068,7 +1075,7 @@ export function CommandPalette() {
   // 用方向键选到面板外的一项时跟着滚动。
   useEffect(() => { list.current?.querySelector('.act')?.scrollIntoView({ block: 'nearest' }); }, [i, q]);
   const items: Array<{ l: string; k: string; go: () => void }> = [
-    ...game.nav.flatMap((g) => g.items.map((it) => ({ l: it.l, k: g.g, go: () => navigate(it.p) }))),
+    ...game.nav.flatMap((g) => g.items.map((it) => ({ l: it.l, k: g.g || '自动任务', go: () => navigate(it.p) }))),
     { l: '视频源', k: '设备', go: () => setUi({ popover: 'video' }) },
     { l: '伊机控', k: '设备', go: () => setUi({ popover: 'easycon' }) },
     { l: '连接上次设备', k: '设备', go: () => { void runQuickConnect().catch((err: unknown) => toast(errorText(err), 'error')); } },

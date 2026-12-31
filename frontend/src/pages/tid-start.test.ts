@@ -360,3 +360,85 @@ it.each(['宽度', '高度'].flatMap((axis) => [true, false].map((scriptMissing)
     expect(tree.find((node) => node.props['data-testid'] === 'tid-start')?.props.disabled).toBe(true);
   },
 );
+
+// SPEC-24/36：读到的 ID 与目标不符时不能显示成功，并照任务报告写明 delay 应改为多少。脚本取名没有读数，仍请玩家核对。
+it.each([
+  { readTid: 905180, tone: 'good', title: '号码与目标一致' },
+  { readTid: 481871, tone: 'warn', title: '号码与目标不符' },
+  { readTid: null, tone: 'good', title: '取名脚本已执行完毕' },
+])('SPEC-36 取名结果页按读到的 ID $readTid 显示 $title', ({ readTid, tone, title }) => {
+  const detail = '该号码位于 Adv 8190，请将 delay 改为 115。';
+  running.task = { ...tidTask('named', 1), status: 'stopped', phase: 'naming',
+    naming: { runId: 'named', round: 1, status: 'done', targetTid: 905180, targetAdv: 8193, triggerAdv: 8075, actualAdv: 8075, waitedMs: 1, readTid },
+    report: { runId: 'named', round: 1, phase: 'naming', code: 'completed', outcome: 'named', title, detail, inputsStopped: true, evidence: [], candidateIds: [], suggestions: [] } } as TaskView;
+  request.mockResolvedValue({ total: 0, rows: [] });
+  const { type, props } = render([], TidPage);
+  const view = nodes(render([], () => (type as (p: Element['props']) => ReactNode)(props)));
+  const card = view.find((n) => n.props['data-testid'] === 'naming-result')!;
+  expect(card.props.className).toBe(`report ${tone}`);
+  expect(text(card)).toContain(title);
+  expect(text(card).includes(detail)).toBe(readTid !== null);
+  expect(view.find((n) => n.props['data-testid'] === 'read-tid')?.props.children).toBe(readTid === null ? undefined : String(readTid));
+});
+
+// SPEC-36：会自动重开的组合要在开始前就写明，会删除存档的另行写明，不会的不写。
+it.each([
+  ['script', undefined, undefined, 'infinite', '删除本轮存档'],
+  ['script', undefined, undefined, 'once', null],
+  ['script', 'seed.ecs', undefined, 'infinite', null],
+  ['script', undefined, 'naming.ecs', 'infinite', '错过触发时自动重开'],
+  ['capture', undefined, undefined, 'infinite', null],
+] as const)('SPEC-36 起点 %s、测种脚本 %s、取名脚本 %s、轮次 %s 时的重开提示：%s', async (start, seed, naming, kind, shown) => {
+  vi.useFakeTimers();
+  vi.stubGlobal('window', { setTimeout });
+  vi.stubGlobal('document', { addEventListener: () => {}, removeEventListener: () => {}, activeElement: null });
+  const original: TidConfig = { targets: [1], seedConfigId: 'id.json', range: 0, delay: 0, start, loop: { kind }, scripts: { seed, naming } };
+  request.mockImplementation(async (command, payload) => command === 'tid.getConfig' ? original
+    : command === 'config.listSeed' || command === 'scripts.list' ? []
+      : { requestId: payload.requestId, configRevision: payload.configRevision, items: [] });
+  const pageSlots: Slot[] = [];
+  const page = () => render(pageSlots, TidPage);
+  const view = open(() => { const { type, props } = page(); return (type as (p: Element['props']) => ReactNode)(props); });
+  page();
+  await vi.advanceTimersByTimeAsync(0);
+  // 页面草稿在模块里跨用例保留，先换成本例的配置。
+  page().props.setCfg(original);
+  const note = view().find((n) => n.props['data-testid'] === 'tid-reopen-note');
+  expect(note?.props.children ?? null).toEqual(shown && expect.stringContaining(shown));
+  // 使用取名脚本时不删存档，不能写成会删。
+  if (naming) expect(note?.props.children).not.toContain('存档');
+});
+
+// SPEC-37：命中后接着刷御三家要靠程序读出的 ID，脚本取名没有读数，不给开关。御三家没就绪时不能启动，并写明要去哪里补。
+it.each([[true, true], [true, false], [false, false]])('SPEC-37 内置取名 %s、御三家已就绪 %s 时的接续开关与启动条件', async (naming, ready) => {
+  vi.useFakeTimers();
+  vi.stubGlobal('window', { setTimeout });
+  vi.stubGlobal('document', { addEventListener: () => {}, removeEventListener: () => {}, activeElement: null });
+  const why = '请先在自动定点选定御三家，并打开「御三家全自动」';
+  const original: TidConfig = { targets: [1], seedConfigId: 'id.json', range: 0, delay: 0, start: 'capture', loop: { kind: 'once' },
+    scripts: naming ? {} : { naming: 'naming.ecs' } };
+  request.mockImplementation(async (command, payload) => command === 'tid.getConfig' ? original
+    : command === 'config.listSeed' || command === 'scripts.list' ? []
+      : { requestId: payload.requestId, configRevision: payload.configRevision, items: payload.config.starterAfter && !ready
+        ? [{ id: 'starterAfter', label: '御三家', group: 'config', required: true, status: 'missing', why }] : [] });
+  const pageSlots: Slot[] = [];
+  const page = () => render(pageSlots, TidPage);
+  const view = open(() => { const { type, props } = page(); return (type as (p: Element['props']) => ReactNode)(props); });
+  const byId = (id: string) => view().find((n) => n.props['data-testid'] === id);
+  page();
+  await vi.advanceTimersByTimeAsync(0);
+  // 页面草稿在模块里跨用例保留，先换成本例的配置。
+  page().props.setCfg(original);
+  view().find((n) => n.props['data-tour'] === 'tid-item-more')!.props.onClick({ detail: 1 });
+  view();
+  expect(!!byId('tid-starter-after')).toBe(naming);
+  if (!naming) return;
+  expect(byId('tid-starter-after')!.props.checked).toBe(false);
+  byId('tid-starter-after')!.props.onChange({ target: { checked: true } });
+  view();
+  await vi.advanceTimersByTimeAsync(150);
+  expect(request).toHaveBeenLastCalledWith('tid.preflight', expect.objectContaining({ config: { ...original, starterAfter: true } }));
+  expect(byId('tid-starter-after')!.props.checked).toBe(true);
+  expect(byId('tid-start')!.props.disabled).toBe(!ready);
+  expect(view().some((n) => n.type === 'p' && text(n) === why)).toBe(!ready);
+});

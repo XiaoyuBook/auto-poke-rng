@@ -54,7 +54,7 @@ async function workspace(capture: () => Promise<PreviewFrame>, save = async () =
     }
   });
   const stop = connectBackend({ request, subscribe: listener => { receive = listener; return () => {}; } } as Backend);
-  setState(s => ({ connected: true, devices: { ...s.devices, video }, seedConfigs: [config], frame: { ...snap(99), url: 'live' } }));
+  setState(s => ({ nav: { page: 'hunt', seq: 0 }, connected: true, devices: { ...s.devices, video }, seedConfigs: [config], frame: { ...snap(99), url: 'live' } }));
   await beginSeedEdit('edit', config.id);
   await act(async () => surface.root.render(createElement(view)));
   const click = (action: string) => act(async () => {

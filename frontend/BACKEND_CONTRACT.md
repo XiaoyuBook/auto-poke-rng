@@ -14,7 +14,7 @@ interface Backend {
 桌面入口支持离线定点查询、个体值计算、视频和伊机控、脚本、手动测种与校正、Seed 配置、OCR、自动定点、御三家、自动 TID 与轮次记录（火红叶绿的运行也写入）。离线数值查询无需连接设备。自动流程启动前会检查与起点和任务相关的视频、伊机控、脚本和 OCR 区域。定点配置与定点查询使用当前玩家存档的版本（`BD`/`SP`）与 16 位 TID/SID，配置缺档案时取 `BD / 12345 / 54321`。自动 TID 在取名后由玩家核对结果。
 
 - 桌面将条件组应用于原生定点行，保留命中的所有组。自动定点最多展示 20 万条，展示外的候选仍参与锁定。`search.snapshot` 的 `rawCount` 为完整窗口命中的原始行数，`reachableCount` 为发布前按最新时钟、已错过帧及换队首能力筛选后的可达数。启用同步时按来源、PID 和 EC 去重。同批顺延更新行状态与锁定，沿用原 `snapshotId`。每轮冻结 delay，唯一反查匹配为星闪或方闪时结束整个任务。反查保护保留当前游戏画面，并将该候选附在停机记录上。
-- 自动 TID 使用原生 64 次眨眼测种，按六位 Display TID 匹配最早的 Adv。取名在 `targetAdv − delay` 触发，错过后记录原因并执行所选循环策略。搜索范围最高 1,000,000,000 帧。取名后结果为 `done`，保留现场供玩家人工核对（SPEC-22、SPEC-24）。
+- 自动 TID 使用原生 64 次眨眼测种，按六位 Display TID 匹配最早的 Adv。取名在 `targetAdv − delay` 触发，错过后记录原因并执行所选循环策略。搜索范围最高 1,000,000,000 帧。取名后结果为 `done`，使用脚本时保留现场供玩家人工核对，未选脚本时按 `config.trainer` 的 `look`（0～7）、`name`、`pinyin` 内置取名并读出 ID，不符时可删除本轮存档后进入下一轮，因此一次运行可能有多个 `naming.result`（SPEC-22、SPEC-24、SPEC-35、SPEC-36）。`starterAfter` 为真时预检另含 `starterAfter` 项；号码命中并收尾后，网关更新当前玩家存档，再以新的 `runId` 启动御三家（SPEC-37）。
 - 窗口重载会恢复当前任务和最近轮次。记录与日志缓存在桌面会话内，可按运行和轮次查询并导出日志。
 - `logs.settings {}` 返回 `autoSave` 和日志目录。首次运行或缺少 `logs.json` 时 `autoSave` 默认为 `true`，会话日志按 JSONL 保存全部 `debug`、`info`、`warn`、`error` 等级及 context。玩家显式保存 `false` 后保持关闭，设置文件损坏或读取失败时保持关闭并返回 `error`，不会覆盖原文件。
 
@@ -104,13 +104,20 @@ Adv 轴按开始等待、触发、目标三处读数定位。若两段都非空�
 
 `hunt.preflight` / `tid.preflight` 返回带 `items: PreflightItem[]` 的对象，并回显请求编号、配置修订及设备代次。每一项需要说明：
 
-- `required`：**按当前起点和循环方式**是否必需。例如从测种脚本开始需要测种脚本，从校正开始需要已有 Seed。
+- `required`：**按当前起点和循环方式**是否必需。例如自动定点从测种脚本开始需要测种脚本，从校正开始需要已有 Seed。自动 TID 从测种脚本开始而槽位为空时使用内置开局（SPEC-33），`tidSeed` 为 `ok`，另含必需的 `ocr` 项。
 - `status`：`ok`、`missing` 或 `warn`。`why` 写给玩家看，说明为什么需要这一项。
 - `fix`：补齐动作，例如 `pickScript { slot }`、`connectVideo`、`editSeedConfig`、`openOcr`、`enterSeed`。前端会据此显示「补齐」按钮，并就地打开对应的选择器或面板。
 
 前端以必需且缺失的项判断能否启动；启动检查写明缺几项，例如「尚缺 1 项：撞闪脚本」。
 
 开发样例根据设备连接、模板、脚本选择和目标池生成补齐动作，并用 `status: "warn"` 的非必需项提示「样例仅演示操作，实际检查以桌面端为准」。带请求编号的检查在响应和事件中回显请求编号、配置修订及传入的设备代次。脚本失效等网关错误通过测试夹具回放。下列配置校验、编译、启动准入和持久化约定适用于桌面端。详见[样例场景](./README.md#样例场景)。
+
+### 全自动（SPEC-39）
+
+- `auto.getConfig {}`、`auto.saveConfig { config }`、`auto.preflight { config, requestId, configRevision, deviceGeneration }`、`auto.start { config }` 使用 `FullAutoConfig`，存于 `automation/full-auto.json`。除 `park` 外所有字段必填，缺字段或类型不对时拒绝且不改原件。`park` 缺省时沿用已保存的内容，没有则取缺省值；写了就须完整。`park.delays` 以图鉴号为键，运行中由后端更新，前端在运行换轮和回到页面时重读，避免用旧草稿覆盖。保存和启动返回规范化后的配置，启动另返回 `runId`。
+- 检查项沿用上述格式。刷号码为 `targets`、`parameters`、`video`、`easycon`、`seedConfig`、`ocr`、`tidNaming`；没有视频源且已有模板时省去 `seedConfig`。两者都刷时，御三家的项以 `starter.` 开头，不重复设备与 OCR；只刷御三家时没有前缀。
+- 由全自动启动的 `run.preparing`、`run.started` 带 `fullAuto`（`both`、`tid` 或 `starter`），重连回放也带。两者都刷时号码与御三家是两次运行，`runId` 不同：号码先发 `run.stopped`，随后才是御三家的 `run.preparing`。前端据此在同一页接着显示，其他页不接管带此标记的任务。
+- 命中后未能继续时发 `notice { tone: "error", text, fullAuto }`，`text` 含原因。
 
 ## 5a. 自动定点目标：一种宝可梦 + 多组条件
 
@@ -126,7 +133,7 @@ Adv 轴按开始等待、触发、目标三处读数定位。若两段都非空�
 - `Candidate.matchedGroups`：候选命中的组序号（从 0 开始）。运行页和记录页据此写明满足第几组条件。
 - `round.started.summary.frozen.target`（`RoundFrozen.target`）：本轮开始时冻结的目标。运行中修改条件只影响下一轮。
 - TID 目标池仍是多个 Display TID，不受影响。
-- `hunt.preflight` 与 `tid.preflight` 各项在 `status: "missing"` 时直接显示 `detail`，没有详情时显示 `why`，例如眼睛模板与识别区两边的像素数。`ok` 项不显示备用的失败原因。
+- `hunt.preflight` 与 `tid.preflight` 各项在 `status: "missing"` 时直接显示 `detail`，没有详情时显示 `why`，例如眼睛模板与识别区两边的像素数。`ok` 项不显示备用的失败原因。定点的 `seedConfig` 与 `transitionConfig` 在没有模板或范围放不进画面时为 `warn`，由程序在测种前自动寻找眼睛（SPEC-38）；自动 TID 仍为 `missing`。
 - 请求顶层为对象。`records.clear` 只接受 `{}`、`{ runId }`、`{ runId, round }`。未知键、显式 `null` 字段、缺运行编号的单轮请求均拒绝，不产生清理事件。轮次记录页使用 `records.clear {}` 清理会话内所有已结束的轮次。`records.cleared` 以 `runId` 和 `throughRound` 标明当前运行已删除到哪一轮，精确清理事件只携带 `runId` 和 `round`。收到事件时按删除范围裁剪历史、时间轴和自动 TID 行表，停机前后都保留取名结果和报告。三种范围对火红叶绿的记录同样有效。只清掉火叶记录时，事件里的 `runId` 不是当前珍钻任务的编号，运行页不受影响。
 - `tid.table.generate` 省略 `measuredAt` 时仅返回锚点起的相对 `elapsedMs`。只有提供实测时间（毫秒）才填 `arrivalAt`，显式 0 有效。CSV 与筛选分页遵循相同规则。
 - `tid.rows` 的 `offset` 是表内行偏移。含第 0 帧不超过 200 万行时保留全表。超过时只保留首块 8192 行和块外锁定行，`matches` 只列出表内命中，未锁定前仍按升序查到含末帧的上限。读取运行目标时按 `runId`、`round` 和 `lockedAdv` 核对行，偏移不等于 Adv 时用 `targetAdv` 查 `foundIndex` 再补读。缺行时隐藏号码。以上截断只用于自动运行的行表。`tid.table.generate` 的独立表超过 200 万行时仍可分页读取全部行，但按 Adv 以外的列排序会返回 `TID_NON_ADV_SORT_CAP_EXCEEDED`。
@@ -135,13 +142,13 @@ Adv 轴按开始等待、触发、目标三处读数定位。若两段都非空�
 - `tid.saveConfig`、`tid.preflight`、`tid.start` 接受对象 `config`。已有 `tid.json` 时先按读取规则校验原件，顶层必须是对象，位置数组和重复的目标字段都无效。损坏时拒绝缓存草稿并提示备份后重配。可读的旧版文件仍兼容。已有文件时提交必须带齐 `targets`、`seedConfigId`、`range`、`delay`、`start`、`loop`、`scripts`。缺字段或类型错误返回 `CONFIG_INVALID`，原文件不变。首次建档沿用缺省值。显式传 `targets: []` 或 `scripts: {}` 可以保存，启动仍需通过业务预检（SPEC-22、SPEC-24）。页面启动时任务配置只随 `tid.start` 提交，不发 `tid.saveConfig`。本次要用的测种配置有未保存的参数时，先用 `config.saveSeed` 写回，写入失败则不启动。接管、创建工作线程、核对取消及设备代数后才原子保存规范化草稿，返回 `{ runId }`。受理前失败保留原文件，受理后停止任务不回滚已保存的配置。自动定点、托管和 TID 均在实际提交前再次确认磁盘配置可读，接管时文件损坏则不发布准备事件。
 - `saves.get {}` 返回 BDSP 共享的玩家存档 `TrainerSaves { active, saves }`，文件不存在时返回默认的「存档 1 / BD / 12345 / 54321」。每个存档含可选 `layout { rod, bike, masterBall }`，方向取值为 `up`、`right`、`down`、`left`，`masterBall` 为 1–30 的整数，省略项沿用脚本默认值。`saves.save { saves }` 整表替换并返回规范化结果（名称和 ID 去首尾空白），每个存档都必须提供 `layout` 对象（可以是 `{}`）：1–20 个存档，ID 唯一且 1–40 字符，名称 1–20 字，版本为 `BD` 或 `SP`，`active` 须在列表中。存档内容不合规返回 `CONFIG_INVALID`，消息含「原有内容未作改动」，文件不变；载荷为数组、文字或数字时与其他命令一样返回 `INVALID_PAYLOAD`。同一时间只提交一次，前一次返回前编辑框保持只读。前端把当前存档复制进 `HuntConfig.profile` 再预检、保存和启动，`static.generate` 的 `query.profile` 也取当前存档（SPEC-32）。
 - `hunt.getConfig` 和 `hunt.saveConfig` 返回规范化的 `HuntConfig`。磁盘中的 `correction` 允许整体缺省，存在时必须带齐 `maxAdv`、`attempts`、`onFail`、`reseedAttempts`，否则拒绝读写，含单项 Delay 提交。普通 `shinyThresholdSec` 允许为 `0`，托管读 `starterShinyThresholdSec`。已有文件缺少现行托管字段或含退役 `starterDelay` 时拒绝读写，提示备份后重配（SPEC-9C）。
-- `hunt.saveConfig`、`hunt.preflight`、`hunt.start` 的 `config` 必须是对象。已有 `hunt.json` 时还必须带齐 `HuntConfig` 的必填字段（`target`、`seedConfigId`、`range`、`maxWait`、`start`、`loop`、`delay`、`scripts`、`starterAuto`、`shinyThresholdSec`、`escapeContinue`、`correction`、`transitionReserve`）。空对象、`null`、错误类型或缺字段的草稿返回 `CONFIG_INVALID`，消息含「已拒绝本次提交，原配置未修改」，两个文件和内存均不变。已有配置时，已提供的 profile 和 correction 必须带齐其内部字段；旧客户端可省略 `profile`、`autoRecordOnShiny`、`starterShinyThresholdSec`、`reverseWindow`、`syncMode`、`syncNature`，此时沿用已保存值。`wakeBeforeCapture` 也可省略，省略时按开启处理，不沿用已保存值。首次创建时缺省字段取默认值（SPEC-32、SPEC-9C）。
+- `hunt.saveConfig`、`hunt.preflight`、`hunt.start` 的 `config` 必须是对象。已有 `hunt.json` 时还必须带齐 `HuntConfig` 的必填字段（`target`、`seedConfigId`、`range`、`maxWait`、`start`、`loop`、`delay`、`scripts`、`starterAuto`、`shinyThresholdSec`、`escapeContinue`、`correction`、`transitionReserve`）。空对象、`null`、错误类型或缺字段的草稿返回 `CONFIG_INVALID`，消息含「已拒绝本次提交，原配置未修改」，两个文件和内存均不变。已有配置时，已提供的 profile 和 correction 必须带齐其内部字段；旧客户端可省略 `profile`、`autoRecordOnShiny`、`starterShinyThresholdSec`、`reverseWindow`、`reverseAuto`、`syncMode`、`syncNature`，此时沿用已保存值。`wakeBeforeCapture` 也可省略，省略时按开启处理，不沿用已保存值。`reverseAuto` 为布尔值，默认 `false`，仅对石台宝可梦且未选反查脚本时生效（SPEC-42）。首次创建时缺省字段取默认值（SPEC-32、SPEC-9C）。
 - `correction.maxAdv` 以帧为单位，编辑范围为 0 到 1,000,000，`attempts` 和 `reseedAttempts` 分别为普通校正和重测次数，按原版可填 1 到 2,147,483,647。打开已有配置时输入框兼容原有的更高上限和零次数，失焦保留该值。过场校正固定两次，连续五次测种失败停机和普通校正失败后每轮仅补救一次分别由运行器控制（SPEC-03、05、10）。
 - `hunt.preflight` 与 `hunt.start` 共用 [SPEC-05/09/31 自动参数契约](../docs/BEHAVIOR_SPEC.md)。已选 `advance` 的 `_目标帧数` 和启用 `sync` / `noSync` 的 481、488 撞闪槽 `_瞬移精灵槽位`，各自在入口主流程最外层恰有一次固定十进制 `i32` 直接赋值。允许前置局部变量、前导零和带空白的正负号。嵌套声明、额外写入和导入库同名写入均拒绝。
 - 同步且至少一组身高或体重收窄时，已选 `advance` 须在入口最外层至少声明一次 `$精灵切换开关`。有过场脚本且 `transitionReserve > 0` 时校验可选的 `$地下过帧`，允许仅在入口函数内出现。启用的开关在入口每一处都须直接赋固定整数。每段执行副本整条替换实际推进量，换队首时开关设为 `1`，过场后地下开关设为 `0`。游走按同步手是否在首位注入 `1` 或 `2`。未启用的参数按普通 ECS 处理。
 - 文件、编译、资源、声明或可确定的 ECS 类型问题使必需槽返回 `status: missing`。冻结错误见 `detail`，模式相关的声明问题见 `why`。有来源的错误含文件和从 1 起的物理行号。`hunt.start` 以 `PREFLIGHT_BLOCKED` 返回同一槽位及原因，控制器零报文。脚本原文仍可保存和读取。循环次数和边界、动作时长、只读与计数器写入、函数实参和返回路径、数组实际访问项与局部变量类型均按通用检查处理。普通计算错误可能到执行时才以 `scriptError` 停机，例如两次合法开关赋值之间的 `IF 1/0`。结束时复核本次必需的入口赋值，只有换队首副本成功完成才翻转队首。
 - 仅 `scripts.shiny` 检查入口文件所有 `_闪帧` 直接赋值，范围 `0..=1000000`，首处决定 `scriptWaitFrames`。缺省由流程等待，显式零走已声明的校准边界。仅 `FINAL_ADJUST` 将入口包括函数在内的每处右值改为剩余帧数减一。其他槽照常计算同名表达式，取名触发帧只扣 Delay。
-- `autoRecordOnShiny` 缺省开启，后端长按 Capture 5000 ms。现行脚本为 `seed`、`advance`、`transition`、`shiny`、`escape`、`reverse`。普通定点未选 `advance` 且 `maxWait < range` 时预检返回 `required: true`、`status: missing`，达到上限时允许普通原地等待。启用过场且 `range - 实际 Delay - scriptWaitFrames > transitionReserve` 时仍要求过帧脚本。空槽无法换队首时保留两表原始行数，只统计和锁定可由当前队首执行的行。只有另一表可达时，空轮停机 `detail` 提示补选换队首的过帧脚本，停机码和熔断规则不变。下轮新增体型筛选时复用冻结的切换能力。历史同步槽及录像路径不执行（SPEC-09、SPEC-20）。
+- `autoRecordOnShiny` 缺省开启，后端长按 Capture 5000 ms。现行脚本为 `seed`、`advance`、`transition`、`shiny`、`escape`、`reverse`。地面定点未选 `seed`、`advance` 时由程序完成，两项预检只要求文字识别就绪，启用过场时 `advance` 仍须选脚本（SPEC-41、SPEC-43）。其他普通定点未选 `advance` 且 `maxWait < range` 时预检返回 `required: true`、`status: missing`，达到上限时允许普通原地等待。启用过场且 `range - 实际 Delay - scriptWaitFrames > transitionReserve` 时仍要求过帧脚本。空槽无法换队首时保留两表原始行数，只统计和锁定可由当前队首执行的行。只有另一表可达时，空轮停机 `detail` 提示补选换队首的过帧脚本，停机码和熔断规则不变。下轮新增体型筛选时复用冻结的切换能力。历史同步槽及录像路径不执行（SPEC-09、SPEC-20）。
 - 配置页向 `hunt.preflight`、`hunt.saveConfig` 传 `{ config, delayUpdates }`。每条更新为 `{ species, starter, delay }`，同一物种和模式只能出现一次。旧版判闪校准传 `delayUpdates: []` 的完整表单仍按本规则处理。只要带 `delayUpdates`（含空列表），后端只认列表中的显式更新，草稿里的 `delay`、`delaySpecies`、`delaysBySpecies`、`starterDelaysBySpecies` 只是回显，不会初始化或覆盖任何槽（SPEC-09）。同时传入合法的旧 `starterDelayUpdates` 表时忽略其内容。未传 `delayUpdates` 的旧调用仍可首次填入当前物种的普通空槽，两种更新表都未传时还可在托管模式下首次填入专属空槽。显式 null 不是省略，两个更新列表均拒绝类型不符的值。运行页单项 `hunt.saveConfig { delayUpdate }` 不得混用全量载荷。单项与列表内各项都是 `{ species, starter, delay }` 对象，位置数组导致整次请求返回 `CONFIG_INVALID`，不落盘、不广播估算。
 - `delaysBySpecies` 和 `starterDelaysBySpecies` 只存显式策略。普通缺省 100 帧，托管依次使用专属、同物种普通、66 帧。显式普通 100 也会参与回退，此时托管无法启动。`delay` 回显普通值，界面从预检 `items` 中 `id=delay` 的 `delay.nextEstimate` 读取实际估算。提交专属策略按托管样本重算，必须在 0–77 帧内。`hunt.preflight`、`hunt.saveConfig`、`hunt.start` 对本次提交的全部显式托管更新（包括非当前目标的物种）使用同一校验，不信任客户端的 `nextEstimate`：预检把 `id=delay` 标为缺失并在 `why` 中写明图鉴号，保存和启动返回同一消息且不写盘。普通策略（含显式 100）照常保存，只在托管启动时由 Delay 检查项拦截。只在下一轮刷新冻结值。
 - `hunt.delaySamples { species, starter, offset, limit, delay? }` 按最新轮优先分页，`delay` 可传弹窗草稿。`hunt.setDelaySampleExcluded { species, starter, round, excluded }` 仅编辑当前桶，旧调用省略 `starter` 时按唯一匹配桶或已保存模式选择。`hunt.clearDelaySamples { species }` 清除该物种所有模式的新历史，保留只读 `legacy_baselines`。
@@ -241,6 +248,6 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 | `timeline` 事件 | 本轮经过，含同轮重新搜索、校正、重测 | 每个关键节点发一条 |
 | `target.locked { researched }` | 区分首次锁定和重新搜索后锁定 | 锁定或重新锁定时发送 |
 | `delay.estimate` | 显示本轮冻结值和下轮预计 | 第 3 节 |
-| `naming.result` | 取名脚本执行完毕后显示确认结果：目标 TID、触发 Adv、实际 Adv | 脚本执行完毕时发送 |
+| `naming.result` | 取名完毕后显示结果：目标 TID、触发 Adv、实际 Adv。`readTid` 为内置流程读到的游戏内 ID，使用取名脚本时为 `null`（SPEC-36）。`landedAdv` 为号码不符时反推的实际落点，减去 `triggerAdv` 即建议的 delay，反推不出时为 `null` | 脚本执行完毕或读出 ID 时发送 |
 | `static.progress` + 分页 / 排序 / 前缀查找 / `static.export` | 百万帧离线生成时不卡界面；导出**完整**结果而不是当前页 | 后台任务 `jobId` 和服务端分页 |
 | `script.recorded` | 录制时实时追加命令 | 每条命令推送一次 |

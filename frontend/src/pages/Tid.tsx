@@ -1,6 +1,6 @@
 import { errorText } from '../lib/frames';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { NamingResult, Phase, PreflightItem, SeedConfig, TidConfig, TidRow } from '../contract/types';
+import type { NamingResult, Phase, PreflightItem, SeedConfig, TidConfig, TidRow, TrainerConfig } from '../contract/types';
 import { TidIdTable, TidRows, type TidTableSeed } from './TidIdTable';
 import { api, clearEyeSeed, clearFix, setEyeSeed, setUi, useEyePreview, dismissTask, etaNow, missingRequired, preflightItems, taskStopping, requestFix, toast, useStore, shallow, navigate, openLog } from '../store';
 import { I, Spinner } from '../ui/icons';
@@ -17,6 +17,14 @@ import { Glide, useDomLayoutEffect, useHandoff, useRunPage } from '../ui/handoff
 import { bad, BEAD, BeadField, BigNum, LANE, LANE_COLS, LANE_ROWS, LaunchCheck, ScriptFiles, SlotString, StageSide, Steps, useScripts, useTopic, ViewTabs, type CheckIdle, type StageItem } from '../ui/stage';
 import { ActiveStep, lastPhaseTime, PhasePace, PhaseTrail, RecentRounds, RunFlow, RunHead, TID_FLOW } from '../ui/RunFlow';
 import './tid.css';
+import look1 from '../assets/bdsp-trainers/char1.jpg';
+import look2 from '../assets/bdsp-trainers/char2.jpg';
+import look3 from '../assets/bdsp-trainers/char3.jpg';
+import look4 from '../assets/bdsp-trainers/char4.jpg';
+import look5 from '../assets/bdsp-trainers/char5.jpg';
+import look6 from '../assets/bdsp-trainers/char6.jpg';
+import look7 from '../assets/bdsp-trainers/char7.jpg';
+import look8 from '../assets/bdsp-trainers/char8.jpg';
 import { AdvAxis, BlinkTrack, ControllerNeutralInfo, Elapsed, PREPARING_SUB, SeedLine, StopReportCard, StoppingNote, phaseProgress, reportTone } from '../ui/run';
 
 type TidView = 'run' | 'config' | 'id-table';
@@ -33,7 +41,8 @@ let handledHandoff: number | undefined;
 let running: { runId: string; targets: number[] } | null = null;
 
 export function TidPage() {
-  const task = useStore((s) => s.task);
+  // SPEC-39：全自动的任务只在全自动页显示，这里照常编辑自己的配置。
+  const task = useStore((s) => (s.task?.fullAuto ? null : s.task));
   const nav = useStore((s) => s.nav);
   const [cfg, setCfg] = useState(draft);
   const [persisted, setPersisted] = useState(saved);
@@ -125,8 +134,12 @@ export function TidPage() {
 }
 
 /** 清单里点得开的几项。号码池平时就在台上，不单列一项。 */
-type TidTopic = 'eye' | 'scripts' | 'timing' | 'more';
+type TidTopic = 'eye' | 'scripts' | 'trainer' | 'timing' | 'more';
 type TidSlot = 'tidSeed' | 'tidNaming';
+const BUILTIN = '内置开局', BUILTIN_NAMING = '内置取名';
+/** SPEC-35：主角外观，次序与游戏选角色界面一致，自左上起逐行排列。 */
+export const LOOKS = [look1, look2, look3, look4, look5, look6, look7, look8];
+const NO_TRAINER: TrainerConfig = { look: 0, name: '', pinyin: '' };
 const TID_SLOTS: { key: TidSlot; field: 'seed' | 'naming'; label: string; category: 'seed' | 'naming' }[] = [
   { key: 'tidSeed', field: 'seed', label: '测种', category: 'seed' },
   { key: 'tidNaming', field: 'naming', label: '取名', category: 'naming' },
@@ -148,8 +161,35 @@ function TidEyeStage({ id, list, start, onPick }: { id: string; list: SeedConfig
   );
 }
 
+/** SPEC-35：主角的外观和名字。`problem` 是启动检查给出的缺项说明。 */
+function TrainerStage({ value, problem, set }: { value: TrainerConfig; problem?: string; set: (value: TrainerConfig) => void }) {
+  return (
+    <>
+      <h2 className={problem ? 'warn-t' : undefined}>主角与名字</h2>
+      <p className="hs-p">{problem ?? '到达触发帧时依此选定外观并输入名字，劲敌沿用默认名字。'}</p>
+      <div className="tid-looks" role="radiogroup" aria-label="主角外观">
+        {LOOKS.map((src, look) => (
+          <button key={src} type="button" role="radio" aria-checked={look === value.look} aria-label={`外观 ${look + 1}`} className="tid-look" onClick={() => set({ ...value, look })} data-testid={`tid-look-${look}`}>
+            <img src={src} alt="" draggable={false} />{look === value.look && <I.check s={16} />}
+          </button>
+        ))}
+      </div>
+      <div className="hs-rows">
+        <div className="lrow">
+          {rowKey(<label htmlFor="tid-name">名字</label>, '一至六个汉字。')}
+          <input id="tid-name" className="inp soft" value={value.name} placeholder="小雨" spellCheck={false} autoComplete="off" onChange={(e) => set({ ...value, name: e.target.value })} data-testid="tid-name" />
+        </div>
+        <div className="lrow">
+          {rowKey(<label htmlFor="tid-pinyin">拼音</label>, '逐字以空格隔开，不标声调，ü 写作 v。程序依拼音逐页寻字，寻至末页仍无此字即停止。')}
+          <input id="tid-pinyin" className="inp soft" value={value.pinyin} placeholder="xiao yu" spellCheck={false} autoComplete="off" autoCapitalize="off" onChange={(e) => set({ ...value, pinyin: e.target.value })} data-testid="tid-pinyin" />
+        </div>
+      </div>
+    </>
+  );
+}
+
 /** 录入一个号码：数字从右往左填进六个球，不足六位的由零补齐。透明的输入框盖在球上，光标不必看见。 */
-function NumberEntry({ value, onType, onCommit, onCancel, inputRef, autoFocus, hint, testId, label }: {
+export function NumberEntry({ value, onType, onCommit, onCancel, inputRef, autoFocus, hint, testId, label }: {
   /** 按回车提交。给了 `onCancel` 的是就地改写：Esc 还原，离开时也提交。 */
   value: string; onType: (text: string) => void; onCommit: () => void; onCancel?: () => void;
   inputRef?: React.RefObject<HTMLInputElement>; autoFocus?: boolean; hint?: ReactNode; testId?: string; label: string;
@@ -197,7 +237,7 @@ export function poolLayout(w: number, h: number, count: number) {
  * 号码池所在的舞台，和平时的画面一起挂载、一起卸载。先量出可用的宽高再摆号码：
  * 号码从页首或运行页移过来时，动效在挂载的当下就要量到最终位置。
  */
-function PoolStage({ children }: { children: (size: { w: number; h: number }) => ReactNode }) {
+export function PoolStage({ children }: { children: (size: { w: number; h: number }) => ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   useDomLayoutEffect(() => {
@@ -216,7 +256,7 @@ function PoolStage({ children }: { children: (size: { w: number; h: number }) =>
 }
 
 /** 号码池：一个号码一串球，点一下就在原处改。末尾始终留着一行空位，直接敲数字就能再加一个。 */
-function TidPool({ size, targets, set, input, setInput, inputRef, missing }: { /** 可用的宽高，像素 */ size: { w: number; h: number }; targets: number[]; set: (targets: number[]) => void; input: string; setInput: (text: string) => void; inputRef: React.RefObject<HTMLInputElement>; missing: boolean }) {
+export function TidPool({ size, targets, set, input, setInput, inputRef, missing }: { /** 可用的宽高，像素 */ size: { w: number; h: number }; targets: number[]; set: (targets: number[]) => void; input: string; setInput: (text: string) => void; inputRef: React.RefObject<HTMLInputElement>; missing: boolean }) {
   const [edit, setEdit] = useState<{ was: number; text: string } | null>(null);
   const parsed = /^\d{1,6}$/.test(input.trim()) ? +input.trim() : null;
   const dup = (n: number) => toast(`${tid6(n)} 已在目标之列`, 'warn');
@@ -252,7 +292,7 @@ function TidPool({ size, targets, set, input, setInput, inputRef, missing }: { /
 }
 
 /** 一串目标号码。配置页台上、收起后的页首和运行页各有一处，换位时从旧位置移过去。 */
-function TargetNumber({ n, tone }: { n: number; tone?: BallTone }) {
+export function TargetNumber({ n, tone }: { n: number; tone?: BallTone }) {
   return <span className="tid-balls" {...useHandoff<HTMLSpanElement>(`tid-${tid6(n)}`)}><NumberBalls text={tid6(n)} tone={tone} /><span className="sr">{tid6(n)}</span></span>;
 }
 
@@ -279,7 +319,7 @@ function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty: cfgDirty, dro
   const devices = useStore((s) => s.devices, shallow);
   const [input, setInput] = useState(targetInput);
   const updateInput = (value: string) => { targetInput = value; setInput(value); };
-  const active = useStore((s) => (s.task?.kind === 'tid' && s.task.status !== 'stopped' ? s.task : undefined));
+  const active = useStore((s) => (s.task?.kind === 'tid' && !s.task.fullAuto && s.task.status !== 'stopped' ? s.task : undefined));
   const seedConfigs = useSeedConfigs();
   const drafts = draftsOf('tid', useStore((s) => s.seedDrafts)), seedDirty = Object.keys(drafts).length > 0, dirty = cfgDirty || seedDirty;
   const [starting, setStarting] = useState(false);
@@ -311,7 +351,11 @@ function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty: cfgDirty, dro
   // 启动检查里的「补齐」直接把缺的那一项请上台；缺号码时回到号码池并把光标放好。
   useEffect(() => {
     if (!fix) return;
-    if (fix.action.kind === 'pickScript') { setSlot(fix.action.slot === 'tidSeed' ? 'tidSeed' : 'tidNaming'); setTopic('scripts'); }
+    if (fix.action.kind === 'pickScript') {
+      // SPEC-35：未选取名脚本时缺的是主角与名字，不是脚本。
+      if (fix.action.slot === 'tidNaming' && !cfg.scripts.naming) setTopic('trainer');
+      else { setSlot(fix.action.slot === 'tidSeed' ? 'tidSeed' : 'tidNaming'); setTopic('scripts'); }
+    }
     if (fix.action.kind === 'addTarget') { setTopic(''); requestAnimationFrame(() => inputRef.current?.focus()); }
     clearFix();
   }, [fix]);
@@ -339,21 +383,27 @@ function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty: cfgDirty, dro
     : preflightError ? { text: '启动检查失败', tone: 'warn', note: preflightError }
       : ready ? { text: '启动条件已就绪', tone: 'ok' } : { text: '正在检查启动条件…', tone: 'busy' };
   const eye = seedConfigs.find((c) => c.id === cfg.seedConfigId), eyeBad = lacks('seedConfig');
-  const lost = TID_SLOTS.filter(({ key }) => lacks(key)).map(({ label }) => `${label}脚本`);
+  // SPEC-35：不选取名脚本即由程序取名，缺的是主角与名字，归在「主角」一项。
+  const naming = !cfg.scripts.naming, trainer = cfg.trainer ?? NO_TRAINER, trainerBad = naming ? lacks('tidNaming') : undefined;
+  const lost = TID_SLOTS.filter(({ key }) => lacks(key) && !(key === 'tidNaming' && naming)).map(({ label }) => `${label}脚本`);
+  // SPEC-33：从脚本起步而不选测种脚本，即由程序从桌面打开游戏。
+  const builtin = cfg.start === 'script' && !cfg.scripts.seed;
+  const afterBad = naming ? lacks('starterAfter') : undefined;
   const items: StageItem<TidTopic>[] = [
     { id: 'eye', label: '测种配置', say: [fileName(cfg.seedConfigId), eyeBad ? bad(eyeBad.detail ?? eyeBad.why ?? '暂不可用') : seedConfigs.length > 0 && !eye && bad('配置文件不存在'), !!drafts[cfg.seedConfigId] && '未保存'] },
-    { id: 'scripts', label: '脚本', say: [lost.length > 0 && bad(`尚缺${lost.join('、')}`), ...TID_SLOTS.map(({ key, field, label }) => !lacks(key) && (cfg.scripts[field] ? `${label}「${fileName(cfg.scripts[field])}」` : `${label}未启用`))] },
+    { id: 'scripts', label: '脚本', say: [lost.length > 0 && bad(`尚缺${lost.join('、')}`), ...TID_SLOTS.map(({ key, field, label }) => (key === 'tidNaming' && naming ? BUILTIN_NAMING : !lacks(key) && (cfg.scripts[field] ? `${label}「${fileName(cfg.scripts[field])}」` : builtin ? BUILTIN : `${label}未启用`)))] },
+    ...(naming ? [{ id: 'trainer', label: '主角', say: [trainerBad ? bad(trainer.name ? '名字有误' : '尚未填写名字') : trainer.name] } as StageItem<TidTopic>] : []),
     { id: 'timing', label: '时机', say: [`delay ${fmtInt(cfg.delay)} 帧`] },
-    { id: 'more', label: '其他', say: [`搜索上限 ${fmtFrames(cfg.range)}`, cfg.wakeBeforeCapture === false && '采集前不唤醒画面'] },
+    { id: 'more', label: '其他', say: [`搜索上限 ${fmtFrames(cfg.range)}`, cfg.wakeBeforeCapture === false && '采集前不唤醒画面', naming && cfg.starterAfter && (afterBad ? bad('御三家尚未就绪') : '命中后接着刷御三家')] },
   ];
-  const wrong: Record<TidTopic, boolean> = { eye: !!eyeBad, scripts: lost.length > 0, timing: false, more: !!lacks('parameters') };
+  const wrong: Record<TidTopic, boolean> = { eye: !!eyeBad, scripts: lost.length > 0, trainer: !!trainerBad, timing: false, more: !!(lacks('parameters') ?? afterBad) };
   for (const it of items) { it.bad = wrong[it.id]; it.tour = `tid-item-${it.id}`; }
-  const chosen = TID_SLOTS.find((s) => s.key === slot)!, item = lacks(slot), value = cfg.scripts[chosen.field];
+  const chosen = TID_SLOTS.find((s) => s.key === slot)!, item = slot === 'tidNaming' && naming ? undefined : lacks(slot), value = cfg.scripts[chosen.field];
   const count = cfg.targets.length;
   // 启动检查里已就绪的各项写出当前取值。
   const checkValues: Partial<Record<string, string>> = {
     targets: `${cfg.targets.slice(0, MINI).map(tid6).join('、')}${count > MINI ? ` 等 ${count} 个` : ''}`, parameters: `搜索上限 ${fmtFrames(cfg.range)}`, video: devices.video.device, easycon: devices.easycon.port,
-    seedConfig: fileName(cfg.seedConfigId), ...Object.fromEntries(TID_SLOTS.flatMap(({ key, field }) => (cfg.scripts[field] ? [[key, fileName(cfg.scripts[field])]] : []))),
+    seedConfig: fileName(cfg.seedConfigId), ...Object.fromEntries(TID_SLOTS.flatMap(({ key, field }) => (cfg.scripts[field] ? [[key, fileName(cfg.scripts[field])]] : key === 'tidSeed' && builtin ? [[key, BUILTIN]] : key === 'tidNaming' && trainer.name ? [[key, trainer.name]] : []))),
   };
   return (
     <div className="hs hunt-cfg tid-cfg" data-topic={topic || 'rest'}>
@@ -366,7 +416,7 @@ function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty: cfgDirty, dro
             <button ref={stage.home} className="tid-mini" onClick={back} aria-label="返回目标号码" title="收起（Esc）" data-testid="stage-home">
               {cfg.targets.slice(0, MINI).map((t) => <TargetNumber key={t} n={t} />)}{count > MINI && <span>等 {count} 个</span>}{!count && <span>尚未设定目标号码</span>}
             </button>
-          ) : <p className="dk-lead">{count > 1 ? <>共 <b className="num">{count}</b> 个目标号码，任一命中即取名</> : count ? '命中此号码即取名' : '尚未设定目标号码'}<HintIcon>此处填写训练家卡片上显示的六位号码，不足六位的以零补齐。取名完成后，请于游戏内核对训练家卡片。</HintIcon></p>}
+          ) : <p className="dk-lead">{count > 1 ? <>共 <b className="num">{count}</b> 个目标号码，任一命中即取名</> : count ? '命中此号码即取名' : '尚未设定目标号码'}<HintIcon>此处填写训练家卡片上显示的六位号码，不足六位的以零补齐。{naming ? '取名完成后，程序会读出游戏内的 ID 并与此比对。' : '取名完成后，请于游戏内核对训练家卡片。'}</HintIcon></p>}
         </div>
         <div className="hs-acts">
           {dirty && <button className="btn ghost" data-testid="tid-drop" disabled={saving || starting} onClick={() => { drop(); dropSeedDrafts(...Object.keys(drafts)); back(); }}>放弃</button>}
@@ -386,23 +436,24 @@ function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty: cfgDirty, dro
         <section ref={stage.body} key={topic} tabIndex={-1} className={'hs-body at-' + topic} data-testid={'stage-' + topic} data-tour="tid-stage">
           {topic === 'eye' && <TidEyeStage id={cfg.seedConfigId} list={seedConfigs} start={cfg.start} onPick={(id) => set({ seedConfigId: id })} />}
           {topic === 'scripts' && <>
-            <h2 className={item ? 'warn-t' : undefined}>{item ? (value ? `${chosen.label}脚本「${fileName(value)}」不可用` : `尚未选择${chosen.label}脚本`) : value ? `${chosen.label}脚本「${fileName(value)}」` : `未启用${chosen.label}脚本`}</h2>
-            <p className="hs-p">{item && value ? item.detail ?? item.why : slot === 'tidSeed' ? (value || cfg.start === 'script' ? `${cfg.start === 'script' ? '' : '首轮直接捕获，自第二轮起'}每轮开始时运行，使游戏停在小卡比兽眨眼的画面。` : '不选亦可运行本轮，但进入下一轮须重开游戏，届时将停机。') : '到达触发帧时运行，完成取名并确定 ID。'}</p>
+            <h2 className={item ? 'warn-t' : undefined}>{item ? (value ? `${chosen.label}脚本「${fileName(value)}」不可用` : `尚未选择${chosen.label}脚本`) : value ? `${chosen.label}脚本「${fileName(value)}」` : slot === 'tidNaming' ? BUILTIN_NAMING : builtin ? BUILTIN : `未启用${chosen.label}脚本`}</h2>
+            <p className="hs-p">{item && value ? item.detail ?? item.why : slot === 'tidSeed' ? (builtin ? '从没有软件运行的 Switch 桌面打开珍钻，以光标所在的用户进入，推进至小卡比兽画面。主机与游戏须为简体中文，该用户不能有存档。测种失败、无可达目标或错过触发时，关闭游戏并重新开局；号码不符时，先删除本轮新建的存档。轮数为单次时停机。' : value ? `${cfg.start === 'script' ? '' : '首轮直接捕获，自第二轮起'}每轮开始时运行，使游戏停在小卡比兽眨眼的画面。` : '不选亦可运行本轮，但进入下一轮须重开游戏，届时将停机。') : naming ? '到达触发帧时由程序选定主角并取名，关闭自动记录，于心齐湖口存档，打完第一场战斗后读出 ID。主角于「主角」中设定，须从未存档的新游戏开始。号码不符且未到轮数上限时，若本轮由内置开局进入，将在主机设置中删除该用户本轮的存档并重开，否则停机。' : '到达触发帧时运行，完成取名并确定 ID。'}</p>
             <div className="hs-pick">
-              <SlotString slot={slot} onPick={setSlot} slots={TID_SLOTS.map(({ key, field, label }) => ({ key, label, value: cfg.scripts[field], bad: lacks(key) ? (cfg.scripts[field] ? `${fileName(cfg.scripts[field])}（不可用）` : '尚未选择') : undefined }))} />
-              <div className="hs-files"><ScriptFiles load={scripts} value={value} category={chosen.category} label={`${chosen.label}脚本`} none={slot === 'tidSeed' && cfg.start !== 'script'} onPick={(path) => set({ scripts: { ...cfg.scripts, [chosen.field]: path } })} /></div>
+              <SlotString slot={slot} onPick={setSlot} slots={TID_SLOTS.map(({ key, field, label }) => ({ key, label, value: cfg.scripts[field], note: key === 'tidNaming' && naming ? BUILTIN_NAMING : key === 'tidSeed' && builtin ? BUILTIN : undefined, bad: lacks(key) && !(key === 'tidNaming' && naming) ? (cfg.scripts[field] ? `${fileName(cfg.scripts[field])}（不可用）` : '尚未选择') : undefined }))} />
+              <div className="hs-files"><ScriptFiles load={scripts} value={value} category={chosen.category} label={`${chosen.label}脚本`} none={slot === 'tidNaming' ? BUILTIN_NAMING : cfg.start === 'script' ? BUILTIN : true} onPick={(path) => set({ scripts: { ...cfg.scripts, [chosen.field]: path } })} /></div>
             </div>
           </>}
+          {topic === 'trainer' && <TrainerStage value={trainer} problem={trainerBad && (trainerBad.detail ?? trainerBad.why)} set={(next) => set({ trainer: next })} />}
           {topic === 'timing' && <>
             <div className="hs-now">
               <BigNum value={cfg.delay} min={0} max={TID_MAX} label="delay（帧）" onChange={(delay) => set({ delay })} onFocus={keep} onUndo={() => { if (cfg !== before.current) setCfg(before.current); }} testId="tid-delay" />
-              <div className="bd-text"><h2>帧 delay</h2><p>取名脚本于目标前 {fmtInt(cfg.delay)} 帧启动</p></div>
+              <div className="bd-text"><h2>帧 delay</h2><p>于目标前 {fmtInt(cfg.delay)} 帧开始取名</p></div>
               <Steps value={cfg.delay} by={1} min={0} max={TID_MAX} onChange={(delay) => set({ delay })} what=" delay" />
             </div>
             <BeadField colors={Array.from({ length: Math.min(LANE, cfg.delay) }, () => BEAD.mint)} rows={LANE_ROWS} cols={LANE_COLS} more={cfg.delay > LANE} className="hs-lane" />
             <div className="hs-cap num"><span style={{ color: 'var(--mint-tx)' }}>delay {fmtInt(cfg.delay)}</span>{cfg.delay > LANE && <span className="dim">图中仅绘前 {LANE} 颗</span>}</div>
           </>}
-          {topic === 'more' && <><h2>其他设置</h2><div className="hs-rows">
+          {topic === 'more' && <><h2 className={afterBad ? 'warn-t' : undefined}>其他设置</h2>{afterBad && <p className="hs-p">{afterBad.why}</p>}<div className="hs-rows">
             <div className="lrow">
               {rowKey(<label htmlFor="tid-range">搜索上限</label>, '自 Adv 0 起算，含上限帧。')}
               <NumInput id="tid-range" className="soft" width="var(--ctl-w)" value={cfg.range} min={0} max={TID_MAX} step={1000} suffix="帧" onChange={(v) => set({ range: v })} />
@@ -411,6 +462,10 @@ function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty: cfgDirty, dro
               {rowKey(<label htmlFor="tid-wake">采集前唤醒画面</label>, '测种前先按一次 L，静候 1 秒待画面亮起，再识别眼睛，以免暗屏被误判为闭眼。')}
               <input id="tid-wake" className="switch" type="checkbox" checked={cfg.wakeBeforeCapture !== false} onChange={(e) => set({ wakeBeforeCapture: e.target.checked })} data-testid="tid-wake-before-capture" />
             </div>
+            {naming && <div className="lrow">
+              {rowKey(<label htmlFor="tid-starter-after">命中后接着刷御三家</label>, '游戏显示的号码与目标一致时，将其设为当前玩家存档，读回湖口存档，并按自动定点已保存的御三家设置继续。')}
+              <input id="tid-starter-after" className="switch" type="checkbox" checked={!!cfg.starterAfter} onChange={(e) => set({ starterAfter: e.target.checked })} data-testid="tid-starter-after" />
+            </div>}
           </div></>}
         </section>
       )}
@@ -418,10 +473,12 @@ function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty: cfgDirty, dro
       <footer className="hs-foot" data-tour="tid-options">
         <div className="ab-opts">
           <Seg label="起点" value={cfg.start} onChange={(start) => set({ start })} options={[
-            { v: 'script', l: '测种脚本', tip: '自测种脚本开始：先运行测种脚本，再捕获 TID/SID 的 Seed。' },
+            { v: 'script', l: '测种脚本', tip: '自测种脚本开始：先运行测种脚本，再捕获 TID/SID 的 Seed。未选脚本时由程序从桌面打开游戏。' },
             { v: 'capture', l: '直接捕获', tip: '直接捕获 Seed：游戏已停在小卡比兽眨眼的画面。' },
           ]} />
           <LoopPicker loop={cfg.loop} defaultCount={5} onChange={(loop) => set({ loop })} />
+          {/* SPEC-36：删除存档不可恢复，不打开脚本一栏也要看得到。 */}
+          {builtin && cfg.loop.kind !== 'once' && <span className="dim" data-testid="tid-reopen-note">{naming ? '未命中时自动重开；号码不符时，先删除本轮存档' : '测种失败、无目标或错过触发时自动重开'}</span>}
         </div>
       </footer>
       <StageSide items={items} stage={stage}>
@@ -442,11 +499,12 @@ function TidConfigView({ cfg, setCfg, tabs, submit, saving, dirty: cfgDirty, dro
 /** 某一项上台时，页首最多摆几串号码。 */
 const MINI = 3;
 
-// SPEC-24: 取名成功只确认脚本已完成，实际 ID 由玩家在游戏中核对。
+// SPEC-24: 取名脚本成功只确认脚本已完成，实际 ID 由玩家在游戏中核对。
+// SPEC-36: 内置流程会读出游戏里的 ID，标题和说明改用任务报告，其中写明是否一致以及 delay 应改为多少。
 const namingCopy: Record<NamingResult['status'], { title: string; detail: string; good?: boolean }> = {
   done: { title: '取名脚本已执行完毕', detail: '请于游戏内打开训练家卡片，核对是否为此号码。', good: true },
   skippedLate: { title: '错过触发帧', detail: '取名未执行，本轮就此结束。' },
-  failed: { title: '取名脚本执行失败', detail: '失败原因见本轮日志。' },
+  failed: { title: '取名未能完成', detail: '失败原因见本轮日志。' },
 };
 
 /** 运行页：和定点共用一座舞台，主角换成锁定的六位号码。`pool` 是开始时的目标池，不知道时为空。 */
@@ -455,7 +513,8 @@ function TidRun({ pool, onConfig, onTable, onBack }: { pool: number[]; onConfig:
   const task = useStore((s) => s.task)!;
   const p = task.progress, s = task.summary;
   const stopped = task.status === 'stopped';
-  const naming = task.naming && namingCopy[task.naming.status];
+  const read = task.naming?.readTid, matched = read == null || read === task.naming?.targetTid;
+  const naming = task.naming && { ...namingCopy[task.naming.status], ...(read != null && task.report && { title: task.report.title, detail: task.report.detail }) };
   const targetRow = useTargetRow(task.runId, task.round, s?.lockedAdv);
   const [detailOpen, setDetailOpen] = useState(false);
   // 完整 ID 表只属于打开时的那一轮，换轮后不会自己再弹出来。
@@ -496,8 +555,8 @@ function TidRun({ pool, onConfig, onTable, onBack }: { pool: number[]; onConfig:
   const lines = alert && <p className={alert.kind}>{alert.text}</p>;
   const last = lastPhaseTime(task), spent = typeof task.phaseSince === 'number' ? Date.now() - task.phaseSince : undefined;
   const sub: Partial<Record<Phase, string>> = {
-    idle: PREPARING_SUB, seedScript: '脚本结束后开始捕获 Seed', search: '自 Adv 0 起生成 ID 表，逐帧比对目标号码',
-    waitTrigger: '取名脚本将于触发帧启动', naming: delay === undefined ? '' : `取名脚本已于目标前 ${fmtInt(delay)} 帧启动`,
+    idle: PREPARING_SUB, seedScript: '到达小卡比兽画面后开始捕获 Seed', search: '自 Adv 0 起生成 ID 表，逐帧比对目标号码',
+    waitTrigger: '将于触发帧开始取名', naming: delay === undefined ? '' : `已于目标前 ${fmtInt(delay)} 帧开始取名`,
   };
   const now = taskStopping(task) ? (
     <BeadCount value="" title="正在停止"><p>等待任务确认</p>{p && <p>当前 Adv <b className="num" data-testid="cur-adv">{fmtInt(p.currentAdv)}</b></p>}</BeadCount>
@@ -527,10 +586,11 @@ function TidRun({ pool, onConfig, onTable, onBack }: { pool: number[]; onConfig:
     <>
       {number && <div className="bd-no" role="img" aria-label={`目标号码 ${number}`} data-tour="tid-result" />}
       {result && naming?.good ? (
-        <section className="report good" data-testid="naming-result" data-tour="run-report" aria-live="polite">
+        <section className={'report ' + (matched ? 'good' : 'warn')} data-testid="naming-result" data-tour="run-report" aria-live="polite">
           <div className="report-h"><div className="grow"><h2>{naming.title}</h2><p>{naming.detail}</p></div></div>
           <ControllerNeutralInfo receipt={task.report?.controllerNeutral} />
           <dl className="evidence tid-ev">
+            {read != null && <div className="ev"><dt>游戏显示</dt><dd className="num" data-testid="read-tid">{tid6(read)}</dd></div>}
             <div className="ev"><dt>计划触发</dt><dd className="num">Adv {fmtInt(result.triggerAdv)}</dd></div>
             <div className="ev"><dt>实际触发</dt><dd className="num">Adv {fmtInt(result.actualAdv)}，{result.actualAdv === result.triggerAdv ? '与计划一致' : `${result.actualAdv < result.triggerAdv ? '早' : '晚'} ${fmtInt(Math.abs(result.actualAdv - result.triggerAdv))} 帧`}</dd></div>
             <div className="ev"><dt>等待时长</dt><dd className="num">{fmtElapsed(result.waitedMs)}</dd></div>
@@ -586,7 +646,7 @@ function TidRun({ pool, onConfig, onTable, onBack }: { pool: number[]; onConfig:
             report={naming ? <ActiveStep title={naming.title} sub={naming.detail} /> : task.report && <ActiveStep title={task.report.title} sub={task.report.detail} />}
             active={(
               <ActiveStep title={task.phaseLabel} sub={sub[task.phase]} trail={<PhaseTrail task={task} steps={TID_FLOW} />}>
-                {p && <AdvAxis p={p} delay={delay ?? 0} waitFrames={0} triggerLabel="启动取名脚本" delayLabel="取名脚本提前于目标的帧数" />}
+                {p && <AdvAxis p={p} delay={delay ?? 0} waitFrames={0} triggerLabel="开始取名" delayLabel="取名提前于目标的帧数" />}
                 {blinking && <BlinkTrack done={blinking.done} total={blinking.total} />}
                 {paced && <PhasePace task={task} />}
               </ActiveStep>
@@ -604,7 +664,7 @@ function TidRun({ pool, onConfig, onTable, onBack }: { pool: number[]; onConfig:
 }
 
 // SPEC-22：按任务、轮次和锁定 Adv（帧）读取目标。尚未锁定、行表缺失或查询失败时只显示当前阶段。
-function useTargetRow(runId: string, round: number, adv?: number) {
+export function useTargetRow(runId: string, round: number, adv?: number) {
   const [hit, setHit] = useState<{ runId: string; round: number; row: TidRow }>();
   useEffect(() => {
     setHit(undefined);

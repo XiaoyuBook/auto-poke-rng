@@ -15,7 +15,7 @@ import { LaunchCheck, type CheckIdle } from '../ui/stage';
 import { useRunPage } from '../ui/handoff';
 import { ActiveStep, HUNT_FLOW, PhasePace, PhaseTrail, RecentRounds, RunFlow, RunHead, STARTER_FLOW, lastPhaseTime } from '../ui/RunFlow';
 import { BeadCount, EndStats, RunBeads } from '../ui/RunBeads';
-import { isStarter, spName } from '../data/game';
+import { isAuto, isStarter, spName } from '../data/game';
 import { natureOptions } from '../ui/SearchSelect';
 import { useSeedConfigs } from '../ui/SeedConfigEditor';
 import { groupParts, isShinyFilter, wantsShiny } from '../lib/target';
@@ -82,7 +82,8 @@ export function HuntPage() {
   const seq = useStore((s) => s.nav.seq);
   const runId = useStore((s) => s.task?.runId);
   useEffect(() => { setView('run'); }, [seq, runId]);
-  const task = useStore((s) => s.task);
+  // SPEC-39：全自动的任务只在全自动页显示，这里照常编辑自己的配置。
+  const task = useStore((s) => (s.task?.fullAuto ? null : s.task));
   const showRun = task && task.kind !== 'tid';
   const draft = useStore((s) => s.huntDraft);
   const [savedConfig, setSavedConfig] = useState<HuntConfig | null>(null);
@@ -284,18 +285,18 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved, ru
 
   // 托管不支持从校正开始。万一配置里留着这个起点，仍把它列出来让玩家看到并改掉，预检会说明原因。
   const startOptions = ([
-    ['script', '测种脚本', '自测种脚本开始：游戏停在可运行测种脚本的位置，程序先运行脚本，再捕获 Seed。'],
+    starter ? ['script', '读档重开', '程序关闭并重开游戏，读回湖口存档，推进至测种的对话，再捕获 Seed。'] : isAuto('seed', cfg) ? ['script', '读档重开', '程序关闭并重开游戏，读回目标附近的存档，使用钓竿让角色正对镜头，再捕获 Seed。'] : ['script', '测种脚本', '自测种脚本开始：游戏停在可运行测种脚本的位置，程序先运行脚本，再捕获 Seed。'],
     ['capture', '直接捕获', starter ? '直接捕获 Seed：游戏停在「怎么回事？刚才那两人……」的特写对话，双眼可见。' : '直接捕获 Seed：角色已处于测种位置，双眼清晰可见。'],
     ['correction', '从校正开始', '自校正开始：Seed 已知且已推进一段。程序先校正当前所在帧，再搜索目标。'],
   ] as Array<[StartPoint, string, string]>).filter(([k]) => !(starter && k === 'correction' && cfg.start !== 'correction'));
   const startLabel = startOptions.find(([k]) => k === cfg.start)?.[1] ?? '';
 
   const syncText = !syncEnabled ? '' : syncMode === 'sync' ? `队首${cfg.syncNature ? `${natureOptions().find((o) => o.value === cfg.syncNature)?.label ?? cfg.syncNature}同步` : '同步特性（尚未选择性格）'}` : '队首为普通特性，双表查询';
-  // 启动检查里已就绪的各项写出当前取值。御三家的脚本与测种配置由程序内置，不取表单里留着的那份。
+  // 启动检查里已就绪的各项写出当前取值。御三家不用脚本，测种配置由程序内置，不取表单里留着的那份。
   const checkValues: Partial<Record<string, string>> = {
     target: `${spName(cfg.target.species)}，${cfg.target.groups.length} 组条件`, parameters: `搜索上限 ${fmtFrames(cfg.range)}`, delay: `${fmtInt(delay.nextEstimate)} 帧`,
     video: devices.video.device, easycon: devices.easycon.port, existingSeed: `Adv ${fmtInt(cfg.existingSeed?.adv ?? 0)}`, seedConfig: fileName(eyeId), transitionConfig: fileName(cfg.transitionConfigId),
-    syncMode: syncText || '不作限定', starterScripts: '内置', ...(starter ? {} : Object.fromEntries(Object.entries(cfg.scripts).flatMap(([slot, path]) => (path ? [[slot, fileName(path)]] : [])))),
+    syncMode: syncText || '不作限定', ...(starter ? {} : Object.fromEntries(Object.entries(cfg.scripts).flatMap(([slot, path]) => (path ? [[slot, fileName(path)]] : [])))),
   };
 
   const recordRow = <>
@@ -363,9 +364,9 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved, ru
   return <HuntStage cfg={cfg} set={set} setScript={setScript} starter={starter} canStarter={canStarter} syncText={syncText} threshold={threshold} delay={delay} setDelay={setDelay} restore={setCfg}
     openDelay={() => setDelayOpen(true)} byId={byId} badTime={badTime} eyeId={eyeId} seedCfgs={seedCfgs} focus={focusSlot} editScope={editScope}
     // 后端把阈值、范围和次数合成一项「运行参数」。SPEC-12/19：阈值 0 只在托管或开着逃跑续搜时不行，标在「时机」上，其余归「其他」。
-    bad={{ target: bad('target', 'syncMode'), eye: bad('seedConfig') || badTime === eyeId, scripts: bad('seed', 'advance', 'shiny', 'reverse', 'starterScripts', 'transition', 'transitionConfig', 'escape') || (!!badTime && badTime !== eyeId),
+    bad={{ target: bad('target', 'syncMode'), eye: bad('seedConfig') || badTime === eyeId, scripts: bad('seed', 'advance', 'shiny', 'reverse', 'transition', 'transitionConfig', 'escape') || (!!badTime && badTime !== eyeId),
       timing: bad('delay') || zeroNeed, more: bad('parameters') && !zeroNeed, seed: bad('existingSeed') }} zeroNeed={zeroNeed}
-    rows={{ record: recordRow, wake: wakeRow, search: searchRows }} starterNote={STARTER_SCRIPTS} escapeHint={ESCAPE_HINT}
+    rows={{ record: recordRow, wake: wakeRow, search: searchRows }} starterNote={STARTER_NOTE} escapeHint={ESCAPE_HINT}
     optsEl={optsEl} statusEl={statusEl} startEl={startEl} modals={modals} saveNote={saveNote}
     // SPEC-9C：放弃只还原最新已保存的任务配置和测种参数，独立保存的 OCR 区域和样本不受影响。
     save={dirty || seedDirty ? { run: save, drop: () => { setCfg(savedConfig); dropSeedDrafts(...Object.keys(seedDrafts)); }, busy: saving || starting, off: !profileValid || !!seedError || !!runError } : undefined} />;
@@ -374,7 +375,7 @@ export function HuntConfigView({ cfg, savedConfig, setCfg, dirty, applySaved, ru
 /** 控件统一宽度，右侧取值列对齐。宽度由样式变量 --ctl-w 决定，选择框与数字框共用。 */
 const CTL_W = 'var(--ctl-w)';
 
-const STARTER_SCRIPTS = '测种与反查均由内置脚本完成（对应脚本库 bdsp-starter-reverse 0.0.5），无需过帧与撞闪脚本。距目标 200 帧时启用 Timeline，距目标 delay 帧时依次按下 A、上、A 完成选择。';
+const STARTER_NOTE = '每轮由程序关闭并重开游戏、读回湖口存档，推进至测种的对话；未出闪时打完战斗，查看训练家笔记反查。无须选择脚本，存档须在心齐湖入口正下方，桌面光标须停在珍钻上。距目标 200 帧时启用 Timeline，距目标 delay 帧时依次按下 A、上、A 完成选择。';
 
 const LOOP_TEXT = { once: '单次', count: '指定次数', infinite: '无限循环' } as const;
 
@@ -431,7 +432,7 @@ export function LoopPicker({ loop, defaultCount = 10, onChange }: { loop: HuntCo
 const ESCAPE_HINT = '判定未出闪且尚有后续候选时，逃跑并于本轮继续搜索';
 
 /** 搜索这一步的内容：锁定前列出条件组，锁定后换成那只个体和它满足的条件组。 */
-function SearchResult({ task, target }: { task: TaskView; target: HuntConfig['target'] }) {
+export function SearchResult({ task, target }: { task: TaskView; target: HuntConfig['target'] }) {
   const { locked, searchSnapshot: found, summary } = task;
   const hit = locked?.matchedGroups ?? [];
   const groups = target.groups.map((g, i) => `第 ${i + 1} 组：${groupParts(g).map((x) => x.text).join('、')}`).join('\n');
@@ -527,7 +528,7 @@ export function HuntRun({ cfg, scripts = cfg.scripts, saveDelay, onConfig }: { c
     if (task.phase === 'capture') return { what: '捕获 Seed', sub: task.capture ? `记录 ${task.capture.total} 次眨眼后求解 Seed` : '' };
     if (task.phase === 'correction') return { what: '校正当前帧', sub: task.capture ? `记录 ${task.capture.total} 次眨眼后确定当前所在帧` : task.phaseLabel };
     if (task.phase === 'reseed') return { what: '补救重测 Seed', sub: task.capture ? `记录 ${task.capture.total} 次眨眼后求解 Seed` : '' };
-    const script = (slot: 'seed' | 'advance' | 'transition' | 'shiny' | 'reverse') => starter ? '运行内置流程' : scripts[slot] ? `运行「${fileName(scripts[slot])}」` : '';
+    const script = (slot: 'seed' | 'advance' | 'transition' | 'shiny' | 'reverse') => !starter && scripts[slot] ? `运行「${fileName(scripts[slot])}」` : '运行内置流程';
     const sub: Partial<Record<typeof task.phase, string>> = {
       idle: PREPARING_SUB, seedScript: script('seed'), search: `依 ${target.groups.length} 组条件搜索`, advance: script('advance'), transition: script('transition'), shiny: script('shiny'),
       // SPEC-11/12：普通目标看两段出场文字的间隔，御三家的第二段是战斗按钮，托管与否都一样

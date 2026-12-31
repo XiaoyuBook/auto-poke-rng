@@ -12,6 +12,7 @@ import { FrlgSavesModal, SavesModal } from './ui/Saves';
 import { buildEyeOverlayRects, scoreView } from './ui/MatchScore';
 import { I } from './ui/icons';
 import { ControllerNeutralInfo } from './ui/run';
+import { AutoPage } from './pages/Auto';
 import { HuntPage } from './pages/Hunt';
 import { TidPage } from './pages/Tid';
 import { StaticPage } from './pages/Static';
@@ -79,7 +80,7 @@ export function App() {
       const scene = secondary ? 'setup' : selected?.id ?? ((params.get('scene') as SceneId) || 'setup');
       // 样例地址可用 game=frlg 直接打开火红叶绿（只影响本次会话，不写入本机记住的游戏）。
       if (!secondary && params.get('game') === 'frlg') setState((s) => ({ ui: { ...s.ui, game: 'frlg' } }));
-      setState((s) => ({ nav: { page: s.ui.game === 'frlg' ? 'frlg' : 'hunt', seq: 0 } }));
+      setState((s) => ({ nav: { page: s.ui.game === 'frlg' ? 'frlg' : scene.startsWith('auto') || !(selected || secondary || params.has('scene')) ? 'auto' : 'hunt', seq: 0 } }));
       sample.boot(scene);
       const director = new Director(sample), cut = secondary ? undefined : cutFor(params.get('play'), params.get('from'), params.get('page'));
       (window as any).__director = director;
@@ -227,6 +228,7 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
               </div>}
               {isTauri && <RuntimeStatus />}
               <div className="main-content">
+                {page === 'auto' && <AutoPage />}
                 {page === 'hunt' && <HuntPage />}
                 {page === 'tid' && <TidPage />}
                 {page === 'static' && <StaticPage />}

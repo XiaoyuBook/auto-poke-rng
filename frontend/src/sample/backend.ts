@@ -6,9 +6,9 @@ import type {
   UpdateCheck, ActivitySnapshot, AppliedStaticProfile, SearchSnapshot, AcceptedCapture, LastSuccessfulSeed, CaptureMode, HuntDelayUpdate, Backend, BackendEvent, Candidate, Commands, Devices, HuntConfig, HuntDelay, HuntScriptSlot, LogEntry, LogSource, Level, OcrRegion,
   Phase, PreflightItem, Progress, RoundSummary, ScriptRunState, SeedConfig, StaticRow, StopReport, TidConfig,
   TidRow, TimelineItem, StartPoint, TaskKind, NamingResult, Rect, SeedPreview, TemplateDraft, ImageLabel, FrlgSettings,
-  FrlgPlanRequest, FrlgSaves,
+  FrlgPlanRequest, FrlgSaves, FullAutoConfig, FullAutoMode,
 } from '../contract/types';
-import { BASE_STATS, isStarter, spName, speciesById } from '../data/game';
+import { autoReverse, BASE_STATS, isAuto, isParkSpecies, isStarter, spName, speciesById } from '../data/game';
 import { SCRIPT_FILES, scriptText } from './scripts';
 import { sampleIvs, samplePool, sampleStatic, sampleTidRows, Xorshift128 } from './rng';
 import { frlgSavesError, normalizeFrlgSaves } from '../lib/frlg-saves';
@@ -18,7 +18,7 @@ import { SampleMatcher, type Template } from './match';
 import { copyText, downloadText, tid6 } from '../lib/format';
 import { migrateTarget } from '../lib/target';
 import { applyHuntDelayUpdates, DEFAULT_HUNT_MAX_WAIT, huntDelay, huntShinyThreshold, normalizeHuntConfig } from '../lib/hunt';
-import { DEFAULT_SAVES, normalizeSaves, savesError } from '../lib/saves';
+import { DEFAULT_SAVES, normalizeSaves, savesError, versionConflict } from '../lib/saves';
 import { labelProblems, methodInfo, OCR_METHOD } from '../lib/labels';
 import { validSeedTimeDelay } from '../lib/seedConfig';
 
@@ -38,6 +38,8 @@ function check(item: Pick<PreflightItem, 'id' | 'group' | 'label'> & { required?
 const scriptSelection = (id: HuntScriptSlot | 'tidSeed' | 'tidNaming', label: string, path?: string | null, required = false) =>
   check({ id, group: 'script', label, required, ok: !!path, why: id === 'shiny' ? '撞闪脚本未选定或无法编译' : '脚本未选定或无法编译', fix: { kind: 'pickScript', slot: id } });
 
+const AUTO_EYE = '尚无眼睛模板，测种前将自动放大画面寻找眼睛';
+
 /** 阶段说明与网关逐字一致，运行页直接拿它作标题；没有列出的沿用前端的名称。 */
 const STAGE_TEXT: Partial<Record<Phase, string>> = {
   capture: '记录 40 次眨眼', reseed: '补救重测 Seed', advance: '运行过帧脚本', transition: '运行过场脚本', correction: '校正当前帧', shiny: '运行撞闪脚本',
@@ -49,7 +51,7 @@ type Listener = (e: BackendEvent) => void;
 
 /** 回放时第 `done` 次眨眼之后等多久：开头慢，中间快，末几次又慢下来，看得清最后几颗珠子。 */
 export const blinkWait = (done: number, total: number) => (done === 0 ? 1_100 : done >= total ? 700 : total <= 20 ? 900 : done < 5 ? 600 : done < total * 0.3 ? 320 : done < total - 4 ? 9_000 / total : 560);
-export type SceneId = 'setup' | 'capture' | 'waiting' | 'shiny' | 'ocr' | 'guard' | 'starter' | 'starterUnknown' | 'tid' | 'tidDone' | 'fresh';
+export type SceneId = 'autoSetup' | 'autoTid' | 'autoStarter' | 'autoHit' | 'autoMiss' | 'autoError' | 'autoPark' | 'autoParkHit' | 'setup' | 'capture' | 'waiting' | 'shiny' | 'ocr' | 'guard' | 'starter' | 'starterUnknown' | 'tid' | 'tidDone' | 'fresh';
 
 const PREVIEW_PREFERENCES_KEY = 'auto-poke-rng.sample.preview';
 const UPDATE_SETTINGS_KEY = 'auto-poke-rng.sample.update';
@@ -177,6 +179,13 @@ export class SampleBackend implements Backend {
     loop: { kind: 'infinite' },
     scripts: { seed: 'id测种.txt', naming: '取名.txt' },
     wakeBeforeCapture: true,
+  };
+
+  /** SPEC-39：全自动自己的设置，与上面两页互不读写。 */
+  auto: FullAutoConfig = {
+    mode: 'both', start: 'script', targets: [123456], trainer: { look: 2, name: '小雨', pinyin: 'xiao yu' }, tidRange: 300, tidDelay: 118, tidLoop: { kind: 'infinite' },
+    starter: { species: 387, groups: [{ shiny: 'either' }] }, starterRange: 100_000, starterDelay: 24, starterLoop: { kind: 'infinite' },
+    park: { target: { species: 249, groups: [{ shiny: 'either' }] }, range: 100_000, delays: {}, loop: { kind: 'infinite' } },
   };
 
   ocrRegions: OcrRegion[] = [
@@ -332,14 +341,14 @@ export class SampleBackend implements Backend {
     this.emit({ type: 'app.activity', activity });
   }
 
-  private prepareRun(runId: string, kind: TaskKind, config: Pick<HuntConfig | TidConfig, 'start' | 'loop'>, run: () => void) {
+  private prepareRun(runId: string, kind: TaskKind, config: Pick<HuntConfig | TidConfig, 'start' | 'loop'>, run: () => void, fullAuto?: FullAutoMode) {
     if (this.preparing || this.run) throw new Error('已有任务正在运行，请停止后重试。');
     this.preparing = runId;
     // SPEC-LOCK/29：任务接管时结束手动录制，不把自动脚本或静态回放的按键写入玩家脚本。
     if (this.script.recording !== 'off') this.record('stop');
     this.setKeyboard(false);
     this.announceActivity(runId, true);
-    this.emit({ type: 'run.preparing', runId, kind, startPoint: config.start, loop: config.loop, startedAt: Date.now() });
+    this.emit({ type: 'run.preparing', runId, kind, startPoint: config.start, loop: config.loop, startedAt: Date.now(), ...(fullAuto && { fullAuto }) });
     this.after(350, () => {
       if (this.preparing !== runId) return;
       this.preparing = undefined;
@@ -754,6 +763,29 @@ export class SampleBackend implements Backend {
         const runId = rid();
         this.prepareRun(runId, config.starterAuto ? 'starter' : 'hunt', config, () => this.startHuntRun(runId));
         this.hunt = config;
+        return r({ runId, config: structuredClone(config) });
+      }
+      case 'auto.getConfig': return r(structuredClone(this.auto));
+      case 'auto.saveConfig': {
+        if (!Array.isArray(p.config?.targets) || !isObject(p.config.trainer) || !isObject(p.config.starter) || !isObject(p.config.park)) throw new Error('全自动设置不完整，原配置未修改。');
+        this.auto = structuredClone(p.config);
+        return r(structuredClone(this.auto));
+      }
+      case 'auto.preflight': {
+        const items = this.autoPreflight(p.config), meta = { requestId: p.requestId, configRevision: p.configRevision, deviceGeneration: p.deviceGeneration };
+        return r(p.requestId ? { items, ...meta } : items);
+      }
+      case 'auto.start': {
+        const config: FullAutoConfig = structuredClone(p.config);
+        if (this.autoPreflight(config).some((i) => i.required && i.status === 'missing')) throw new Error('启动条件尚未齐备');
+        const runId = rid(), tid = config.mode === 'both' || config.mode === 'tid';
+        if (config.mode === 'park') {
+          this.prepareRun(runId, 'hunt', { start: 'script', loop: config.park.loop }, () => this.playAutoPark(runId, config), 'park');
+          this.auto = config;
+          return r({ runId, config: structuredClone(config) });
+        }
+        this.prepareRun(runId, tid ? 'tid' : 'starter', { start: tid ? config.start : 'script', loop: tid ? config.tidLoop : config.starterLoop }, () => (tid ? this.playAutoTid(runId, config) : this.playAutoStarter(runId, config)), config.mode);
+        this.auto = config;
         return r({ runId, config: structuredClone(config) });
       }
       case 'tid.getConfig':
@@ -1201,7 +1233,8 @@ export class SampleBackend implements Backend {
   }
 
   // 两个任务共用设备和眼睛模板的补齐入口。提示项始终可见，避免将选择回显误作桌面端检查结果。
-  private commonPreflight(configId: string): PreflightItem[] {
+  // SPEC-38：定点与御三家在测种前自动寻找眼睛，没有模板只提醒。小卡比兽仍须先有模板。
+  private commonPreflight(configId: string, autoEye = false): PreflightItem[] {
     const { video, easycon } = this.devices;
     const videoReady = video.status === 'connected';
     const controllerReady = easycon.status === 'connected';
@@ -1211,7 +1244,8 @@ export class SampleBackend implements Backend {
       ...(this.filming ? [] : [{ id: 'sample', group: 'target' as const, label: '样例说明', status: 'warn' as const, required: false, why: '样例仅演示操作，实际检查以桌面端为准' }]),
       check({ id: 'video', group: 'device', label: '视频源', ok: videoReady, why: '视频源未就绪，或已更换', fix: { kind: 'connectVideo' } }),
       check({ id: 'easycon', group: 'device', label: '伊机控', ok: controllerReady, why: '伊机控未就绪，或已更换', fix: { kind: 'connectEasyCon' } }),
-      check({ id: 'seedConfig', group: 'seed', label: '测种配置', ok: !!config?.hasTemplate, why: '尚无眼睛模板，或当前画面不可用', fix: { kind: 'editSeedConfig', configId } }),
+      check({ id: 'seedConfig', group: 'seed', label: '测种配置', ok: !!config?.hasTemplate, required: !(autoEye && config && !config.hasTemplate),
+        why: autoEye && config ? AUTO_EYE : '尚无眼睛模板，或当前画面不可用', fix: { kind: 'editSeedConfig', configId } }),
     ];
   }
 
@@ -1223,7 +1257,7 @@ export class SampleBackend implements Backend {
         why: c.target.species ? '请至少设定一组目标条件' : '请选择定点宝可梦', fix: { kind: 'addTarget' } }),
       check({ id: 'parameters', group: 'target', label: '运行参数', ok: true, why: '' }),
       { ...check({ id: 'delay', group: 'target', label: 'delay 策略', ok: true, why: '' }), delay },
-      ...this.commonPreflight(starter ? 'config_starter.json' : c.seedConfigId),
+      ...this.commonPreflight(starter ? 'config_starter.json' : c.seedConfigId, true),
     ];
     if (c.start === 'correction') {
       const seed = c.existingSeed;
@@ -1231,27 +1265,28 @@ export class SampleBackend implements Backend {
     }
     const ocr = check({ id: 'ocr', group: 'ocr', label: 'OCR 引擎', ok: true, why: '' });
     if (starter) {
-      items.push(ocr, check({ id: 'starterScripts', group: 'script', label: '御三家脚本', ok: true, why: '' }));
+      items.push(ocr);
       return items;
     }
     const s = c.scripts;
     items.push(
-      scriptSelection('seed', '测种脚本', s.seed, c.start === 'script'),
-      scriptSelection('shiny', '撞闪脚本', s.shiny, true),
-      scriptSelection('advance', '过帧脚本', s.advance),
-      scriptSelection('reverse', '捕捉反查脚本', s.reverse),
+      // SPEC-40/41/43：能由程序完成的测种、过帧、撞闪，不选脚本即由程序完成。
+      isAuto('seed', c) ? check({ id: 'seed', group: 'script', label: '测种脚本', ok: true, why: '' }) : scriptSelection('seed', '测种脚本', s.seed, c.start === 'script'),
+      isAuto('shiny', c) ? check({ id: 'shiny', group: 'script', label: '撞闪脚本', ok: true, why: '' }) : scriptSelection('shiny', '撞闪脚本', s.shiny, true),
+      isAuto('advance', c) ? check({ id: 'advance', group: 'script', label: '过帧脚本', ok: true, why: '' }) : scriptSelection('advance', '过帧脚本', s.advance),
+      autoReverse(c) ? check({ id: 'reverse', group: 'script', label: '捕捉反查脚本', ok: true, why: '' }) : scriptSelection('reverse', '捕捉反查脚本', s.reverse),
     );
     // SPEC-03：展开过场选择后，缺配置时定位到下拉框，已有配置缺模板时定位到编辑卡。
     if (s.transition && c.transitionReserve > 0) {
       const transition = this.seedConfigs.find((config) => config.kind === 'transition' && config.id === c.transitionConfigId);
       items.push(scriptSelection('transition', '过场脚本', s.transition), check({
         id: 'transitionConfig', group: 'seed', label: '过场后的测种配置', ok: !!transition?.hasTemplate,
-        why: '尚无眼睛模板，或当前画面不可用', fix: transition ? { kind: 'editSeedConfig', configId: transition.id } : undefined,
+        required: !(transition && !transition.hasTemplate), why: transition ? AUTO_EYE : '尚无眼睛模板，或当前画面不可用', fix: transition ? { kind: 'editSeedConfig', configId: transition.id } : undefined,
       }));
     }
     if (c.escapeContinue) items.push(scriptSelection('escape', '逃跑脚本', s.escape));
     items.push(check({ id: 'syncMode', group: 'target', label: '队首', ok: true, why: '' }));
-    if (huntShinyThreshold(c, false) > 0 || s.reverse) items.push(ocr);
+    if (huntShinyThreshold(c, false) > 0 || s.reverse || autoReverse(c)) items.push(ocr);
     return items;
   }
 
@@ -1260,8 +1295,52 @@ export class SampleBackend implements Backend {
       check({ id: 'targets', group: 'target', label: '目标号码', ok: c.targets.length > 0, why: '请至少设定一个目标号码（0 至 999999）', fix: { kind: 'addTarget' } }),
       check({ id: 'parameters', group: 'target', label: '运行参数', ok: true, why: '' }),
       ...this.commonPreflight(c.seedConfigId),
-      scriptSelection('tidSeed', '测种脚本', c.scripts.seed, c.start === 'script'),
-      scriptSelection('tidNaming', '取名脚本', c.scripts.naming, true),
+      // SPEC-33：从脚本起步而未选脚本时用内置开局，与网关一样另列 OCR 一项。
+      ...(c.start === 'script' && !c.scripts.seed
+        ? [check({ id: 'ocr', group: 'ocr', label: 'OCR 引擎', ok: true, why: '' }), check({ id: 'tidSeed', group: 'script', label: '测种脚本', ok: true, why: '' })]
+        : [scriptSelection('tidSeed', '测种脚本', c.scripts.seed, c.start === 'script')]),
+      // SPEC-35：未选取名脚本时检查主角与名字；样例只核对字数，网关另核对拼音写法。
+      c.scripts.naming ? scriptSelection('tidNaming', '取名脚本', c.scripts.naming, true) : check({
+        id: 'tidNaming', group: 'script', label: '主角与名字', why: '请填写一至六个汉字的名字和逐字拼音', fix: { kind: 'pickScript', slot: 'tidNaming' },
+        ok: !!c.trainer && c.trainer.name.length > 0 && c.trainer.name.length <= 6 && c.trainer.pinyin.trim().split(/\s+/).length === c.trainer.name.length,
+      }),
+      // SPEC-37：命中后接着刷御三家时，先确认已保存的定点设置可用。
+      ...(!c.scripts.naming && c.starterAfter ? [check({
+        id: 'starterAfter', group: 'target', label: '接着刷御三家', ok: this.hunt.starterAuto && [387, 390, 393].includes(this.hunt.target.species), why: '请先在自动定点选定御三家，并打开「御三家全自动」',
+      })] : []),
+    ];
+  }
+
+  /** SPEC-39：与网关同一套项目，同一个原因只列一次；没有视频源时不再说眼睛模板。 */
+  private autoPreflight(c: FullAutoConfig): PreflightItem[] {
+    const tid = c.mode === 'both' || c.mode === 'tid', starter = c.mode === 'both' || c.mode === 'starter', common = this.commonPreflight('config_munchlax.json'), video = common.find((i) => i.id === 'video')!.status === 'ok';
+    if (c.mode === 'park') {
+      const { species, groups } = c.park.target, save = this.saves.saves.find(({ id }) => id === this.saves.active)!, conflict = versionConflict(species, save.version);
+      return [
+        check({ id: 'target', group: 'target', label: '宝可梦条件', ok: isParkSpecies(species) && groups.length > 0 && !conflict, why: conflict ?? '请至少设定一组目标条件', fix: { kind: 'addTarget' } }),
+        check({ id: 'parameters', group: 'target', label: '轮数与判闪', ok: huntShinyThreshold(this.hunt, false) > 0, why: '判闪已关闭，请先在「定点乱数」把判闪阈值调到 0 以上' }),
+        check({ id: 'delay', group: 'target', label: 'delay', ok: true, why: '' }),
+        ...common.filter((i) => i.id !== 'seedConfig'),
+        check({ id: 'ocr', group: 'ocr', label: 'OCR 引擎', ok: true, why: '' }),
+        check({ id: 'reverseOcr', group: 'ocr', label: '能力页识别区域', ok: true, why: '' }),
+      ];
+    }
+    const template = !!this.seedConfigs.find((i) => i.id === 'config_munchlax.json')?.hasTemplate, name = c.trainer.name.trim(), sound = c.trainer.pinyin.trim().split(/\s+/).filter(Boolean);
+    const why = !name ? '尚未填写主角名字' : [...name].length > 6 ? '名字最多 6 个字' : !/^[\u3400-\u9fff]+$/.test(name) ? '名字仅支持汉字'
+      : sound.length !== [...name].length ? `${[...name].length} 个字应填 ${[...name].length} 段拼音` : sound.some((x) => !/^[a-z]{1,6}$/.test(x)) ? '拼音只能用小写字母，逐字以空格隔开' : '';
+    return [
+      ...(tid ? [
+        check({ id: 'targets', group: 'target', label: '目标号码', ok: c.targets.length > 0, why: '请至少设定一个目标号码（0 至 999999）', fix: { kind: 'addTarget' } }),
+        check({ id: 'parameters', group: 'target', label: '号码轮数', ok: true, why: '' }),
+      ] : []),
+      ...common.filter((i) => i.id !== 'seedConfig'),
+      ...(tid && (video || !template) ? [check({ id: 'seedConfig', group: 'seed', label: '小卡比兽眼睛', ok: template, why: '缺少眼睛模板，请在「TID 乱数」的测种配置中截取', fix: { kind: 'editSeedConfig', configId: 'config_munchlax.json' } })] : []),
+      check({ id: 'ocr', group: 'ocr', label: 'OCR 引擎', ok: true, why: '' }),
+      ...(tid ? [check({ id: 'tidNaming', group: 'script', label: '主角与名字', ok: !why, why, fix: { kind: 'pickScript', slot: 'tidNaming' } })] : []),
+      ...(starter ? [
+        check({ id: 'starter.target', group: 'target', label: '御三家条件', ok: c.starter.groups.length > 0, why: '请至少设定一组目标条件', fix: { kind: 'addTarget' } }),
+        check({ id: 'starter.delay', group: 'target', label: '御三家 delay', ok: c.starterDelay < 78, why: '御三家 delay 须小于 78 帧' }),
+      ] : []),
     ];
   }
 
@@ -1316,6 +1395,165 @@ export class SampleBackend implements Backend {
     // 手动启动只进入捕获画面，保持到用户停止；不根据表单推演判闪、历史或后续轮次。
     this.beginRound(this.newRound(1, kind, species, huntDelay(this.hunt, starter).nextEstimate));
     this.showCapture();
+  }
+  // ───────────── 全自动回放 ─────────────
+  // SPEC-39：演示号码落空一轮、再命中、接着刷御三家。时间已压缩，数值都是样例。
+  private openAuto(runId: string, kind: TaskKind, c: FullAutoConfig, round = 1, startedAt = Date.now()) {
+    this.run = { runId, kind, round, phase: 'idle', startPoint: kind === 'tid' ? c.start : 'script', summary: null as never };
+    this.emit({ type: 'run.started', runId, kind, startPoint: this.run.startPoint, loop: kind === 'tid' ? c.tidLoop : kind === 'hunt' ? c.park.loop : c.starterLoop, startedAt, fullAuto: c.mode });
+  }
+  private autoRound(c: FullAutoConfig, round: number, startedAt = Date.now()) {
+    const run = this.run!, tid = run.kind === 'tid', target = run.kind === 'hunt' ? c.park.target : c.starter;
+    const delay = tid ? c.tidDelay : run.kind === 'hunt' ? c.park.delays[target.species] ?? 100 : c.starterDelay;
+    run.round = round;
+    this.beginRound({ ...this.newRound(round, run.kind, tid ? 0 : target.species, delay, startedAt), ...(!tid && { frozen: { delay, strategy: 'fixed', species: target.species, scriptWaitFrames: 0, target: structuredClone(target), shinyThresholdSec: 5 } }) });
+  }
+  /** 搜索选中目标：号码写进本轮 ID 表，精灵发出锁定的候选。 */
+  private autoLock(c: FullAutoConfig, adv: number) {
+    const run = this.run!, key = `${run.runId}:${run.round}`;
+    if (run.kind === 'tid') {
+      const display = c.targets[0] ?? 123456;
+      this.tidTables.set(key, { runId: run.runId, round: run.round, rows: [{ adv, tid: 45632, sid: 16387, tsv: 3873, display, elapsedMs: null }], targets: new Set([display]), matches: [adv] });
+      return this.updateRound({ candidateCount: 1, lockedAdv: adv });
+    }
+    const target = run.kind === 'hunt' ? c.park.target : c.starter, save = this.saves.saves.find(({ id }) => id === this.saves.active) ?? DEFAULT_SAVES.saves[0];
+    const row = { ...samplePool(target.species, target.groups, 1, adv, run.round, save)[0], id: `${run.round}:${adv}`, adv };
+    this.candidates.set(key, [row]);
+    this.updateRound({ candidateCount: 1, lockedAdv: adv });
+    this.emit({ type: 'target.locked', runId: run.runId, round: run.round, candidate: row, researched: false });
+  }
+  private autoCapture(total: number, then: () => void, done = 0) {
+    const run = this.run!;
+    if (!done) this.setPhase('capture', undefined, undefined, `记录 ${total} 次眨眼`);
+    this.emit({ type: 'capture.progress', runId: run.runId, round: run.round, mode: run.kind === 'tid' ? 'tid' : 'seed', done, total });
+    this.after(90, () => (done >= total ? then() : this.autoCapture(total, then, done + 1)));
+  }
+  private autoWait(phase: Phase, label: string, trigger: number, target: number, then: () => void, at = trigger - 60) {
+    if (at === trigger - 60) this.setPhase(phase, undefined, undefined, label);
+    this.showProgress({ currentAdv: at, baseAdv: 0, targetAdv: target, triggerAdv: trigger, etaMs: (trigger - at) * 100 });
+    this.after(100, () => (at >= trigger ? then() : this.autoWait(phase, label, trigger, target, then, at + 1)));
+  }
+  private autoNaming(c: FullAutoConfig, late: number) {
+    const run = this.run!, targetAdv = 240, triggerAdv = targetAdv - c.tidDelay, targetTid = c.targets[0] ?? 123456, readTid = late ? 654321 : targetTid;
+    this.emit({ type: 'progress.clear', runId: run.runId });
+    this.emit({ type: 'naming.result', result: { runId: run.runId, round: run.round, status: 'done', targetTid, targetAdv, triggerAdv, actualAdv: triggerAdv, waitedMs: 6000, readTid, landedAdv: late ? targetAdv + late : null } });
+    this.updateRound({ outcome: 'named', endedAt: Date.now() });
+    this.tl('result', late ? `号码与目标不符：游戏显示 ${tid6(readTid)}，晚了 ${late} 帧` : '号码与目标一致');
+  }
+  private endAuto(code: StopReport['code'], title: string, detail: string, phase: Phase, suggestions: StopReport['suggestions'] = []) {
+    const { runId, round } = this.run!;
+    this.finishRun({ runId, round, phase, code, title, detail, evidence: [], candidateIds: [], suggestions, inputsStopped: true, ...(code === 'completed' && { outcome: 'named' as const }) });
+  }
+  private playAutoTid(runId: string, c: FullAutoConfig, round = 1) {
+    if (round === 1) this.openAuto(runId, 'tid', c);
+    this.autoRound(c, round);
+    const once = c.start === 'capture' || c.tidLoop.kind === 'once';
+    const seeded = () => this.autoCapture(64, () => {
+      this.tl('result', '测种成功，起点 Adv 0。');
+      this.setPhase('search');
+      this.after(700, () => this.autoLock(c, 240));
+      this.after(700, () => this.autoWait('waitTrigger', '等待触发帧', 240 - c.tidDelay, 240, () => {
+        this.setPhase('naming', undefined, undefined, '选择主角并取名');
+        this.after(3000, () => {
+          const late = round === 1 ? 4 : 0;
+          this.autoNaming(c, late);
+          if (late && !once) return void this.playAutoTid(runId, c, round + 1);
+          this.endAuto('completed', late ? '号码与目标不符' : '号码与目标一致', '', 'naming');
+          if (!late && c.mode === 'both') this.after(900, () => { const next = rid(); this.prepareRun(next, 'starter', { start: 'script', loop: c.starterLoop }, () => this.playAutoStarter(next, c), c.mode); });
+        });
+      }));
+    });
+    if (c.start === 'capture') return seeded();
+    this.setPhase('seedScript', undefined, undefined, round > 1 ? '删除上一轮存档并重新打开游戏' : '从桌面打开游戏');
+    this.after(3000, seeded);
+  }
+  private playAutoStarter(runId: string, c: FullAutoConfig, round = 1) {
+    if (round === 1) this.openAuto(runId, 'starter', c);
+    this.autoRound(c, round);
+    this.setPhase('seedScript', undefined, undefined, '读回湖口存档，推进到测种的对话');
+    this.after(2500, () => this.autoCapture(40, () => {
+      this.tl('result', '测种成功，起点 Adv 0。');
+      this.autoLock(c, 400 + c.starterDelay);
+      this.autoWait('starterDialog', '停留于博士对话', 400, 400 + c.starterDelay, () => {
+        this.emit({ type: 'progress.clear', runId });
+        this.setPhase('ocr');
+        this.after(2500, () => {
+          const hit = round > 1 || c.starterLoop.kind === 'once';
+          this.updateRound({ outcome: hit ? 'shiny' : 'notShiny', endedAt: Date.now(), ...(!hit && { actualDelay: c.starterDelay + 2 }) });
+          if (hit) this.endAuto('starterShiny', '疑似出闪', '战斗按钮出现得比平时晚。', 'ocr'); else this.playAutoStarter(runId, c, round + 1);
+        });
+      });
+    }));
+  }
+  /** 玫瑰公园：第一轮没闪，反查得出 delay 并存下；第二轮用新 delay 出闪。 */
+  private playAutoPark(runId: string, c: FullAutoConfig, round = 1) {
+    if (round === 1) this.openAuto(runId, 'hunt', c);
+    this.autoRound(c, round);
+    this.setPhase('seedScript', undefined, undefined, '重开游戏，回到存档处');
+    this.after(2500, () => this.autoCapture(40, () => {
+      this.tl('result', '测种成功，起点 Adv 0。');
+      this.autoLock(c, 472);
+      this.setPhase('advance', undefined, undefined, '翻图鉴推进帧数');
+      this.after(2500, () => this.autoWait('waitTrigger', '退出放大，等待触发帧', 400, 472, () => {
+        this.emit({ type: 'progress.clear', runId });
+        this.setPhase('ocr');
+        this.after(2000, () => {
+          if (round > 1 || c.park.loop.kind === 'once') { this.updateRound({ outcome: 'shiny', endedAt: Date.now() }); return this.endAuto('shinyFound', '疑似出闪', '两段对话的间隔比平时长。', 'ocr'); }
+          this.setPhase('reverse', undefined, undefined, '捕捉宝可梦，打开训练家笔记');
+          this.after(3000, () => {
+            const { species } = c.park.target;
+            this.saveParkDelay(species, 72);
+            this.updateRound({ outcome: 'notShiny', endedAt: Date.now(), actualDelay: 72 });
+            this.emit({ type: 'delay.estimate', species, starter: false, nextEstimate: 72, reason: 'fixed' });
+            this.playAutoPark(runId, { ...c, park: structuredClone(this.auto.park) }, round + 1);
+          });
+        });
+      }));
+    }));
+  }
+  private saveParkDelay(species: number, delay: number) {
+    this.auto = { ...this.auto, park: { ...this.auto.park, delays: { ...this.auto.park.delays, [species]: delay } } };
+  }
+  /** 直接摆出一个画面，供核对界面。 */
+  private autoScene(scene: SceneId) {
+    const c = this.auto, now = Date.now(), min = 60_000;
+    this.refreshPreflight();
+    if (scene === 'autoSetup') return;
+    if (scene === 'autoPark' || scene === 'autoParkHit') {
+      const save = this.saves.saves.find(({ id }) => id === this.saves.active)!;
+      save.version = 'SP';
+      this.auto = { ...c, mode: 'park' };
+      this.openAuto('RA1', 'hunt', this.auto, 1, now - 14 * min);
+      this.autoRound(this.auto, 1, now - 14 * min);
+      this.autoLock(this.auto, 472);
+      this.saveParkDelay(249, 72);
+      this.updateRound({ outcome: 'notShiny', endedAt: now - 6 * min, actualDelay: 72 });
+      this.autoRound(this.auto, 2, now - 6 * min);
+      this.autoLock(this.auto, 472);
+      if (scene === 'autoParkHit') { this.setPhase('ocr'); this.updateRound({ outcome: 'shiny', endedAt: now }); return this.endAuto('shinyFound', '疑似出闪', '两段对话的间隔比平时长。', 'ocr'); }
+      return this.setPhase('advance', undefined, undefined, '翻图鉴推进帧数');
+    }
+    const tidUntil = (rounds: number) => {
+      this.openAuto('RA1', 'tid', c, 1, now - 46 * min);
+      for (let round = 1; round < rounds; round += 1) { this.autoRound(c, round, now - (46 - round * 5) * min); this.autoNaming(c, round === 1 ? 4 : 2); }
+      this.autoRound(c, rounds, now - 9 * min);
+      this.autoLock(c, 240);
+    };
+    if (scene === 'autoMiss') { this.auto = { ...c, mode: 'tid', tidLoop: { kind: 'once' } }; this.openAuto('RA1', 'tid', this.auto, 1, now - 6 * min); this.autoRound(this.auto, 1, now - 6 * min); this.autoLock(this.auto, 240); this.setPhase('naming'); this.autoNaming(this.auto, 4); return this.endAuto('completed', '号码与目标不符', '', 'naming'); }
+    tidUntil(3);
+    if (scene === 'autoTid') { this.setPhase('waitTrigger', undefined, undefined, '等待触发帧'); this.tl('result', '测种成功，起点 Adv 0。'); return this.showProgress({ currentAdv: 78, baseAdv: 0, targetAdv: 240, triggerAdv: 240 - c.tidDelay, etaMs: 44_000 }); }
+    if (scene === 'autoError') { this.setPhase('naming', undefined, undefined, '选择主角并取名'); this.updateRound({ outcome: 'scriptError', endedAt: now }); return this.endAuto('scriptError', '脚本执行失败', '拼音 yu 的候选已翻到最后，没有找到“雨”', 'naming'); }
+    this.setPhase('naming');
+    this.autoNaming(c, 0);
+    this.endAuto('completed', '号码与目标一致', '', 'naming');
+    this.openAuto('RA2', 'starter', c, 1, now - 8 * min);
+    this.autoRound(c, 1, now - 8 * min);
+    this.autoLock(c, 400 + c.starterDelay);
+    this.updateRound({ outcome: 'notShiny', endedAt: now - 5 * min, actualDelay: c.starterDelay + 2 });
+    this.autoRound(c, 2, now - 5 * min);
+    if (scene === 'autoHit') { this.autoLock(c, 400 + c.starterDelay); this.setPhase('ocr'); this.updateRound({ outcome: 'shiny', endedAt: now }); return this.endAuto('starterShiny', '疑似出闪', '战斗按钮出现得比平时晚。', 'ocr'); }
+    this.setPhase('capture', undefined, undefined, '记录 40 次眨眼');
+    this.emit({ type: 'capture.progress', runId: 'RA2', round: 2, mode: 'seed', done: 23, total: 40 });
   }
   private showCapture() {
     this.setPhase('capture');
@@ -1421,6 +1659,7 @@ export class SampleBackend implements Backend {
     this.tidTables.clear();
     this.emit({ type: 'progress.clear', runId: '*' });
     const now = Date.now();
+    if (scene.startsWith('auto')) return this.autoScene(scene);
     if (scene === 'setup' || scene === 'fresh') {
       if (scene === 'fresh') {
         this.devices.video = { status: 'disconnected' };

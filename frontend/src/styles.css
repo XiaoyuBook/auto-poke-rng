@@ -141,6 +141,8 @@ kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; 
 .rail-nav { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 2px; }
 .rail-nav h6 { margin: 14px 10px 4px; font-size: 13px; font-weight: 400; color: var(--tx-3); }
 .rail-nav h6:first-child { margin-top: 10px; }
+/* 矮窗口里收紧行距，让最后一组也完整露出来。 */
+@media (max-height: 760px) { .rail-nav h6 { margin: 8px 10px 2px; } .rail-nav .nav { height: 32px; } }
 .nav { display: flex; align-items: center; gap: 11px; height: 36px; flex: none; padding: 0 10px; border-radius: 10px; font-size: 14.5px; color: var(--tx-2); cursor: pointer; border: 0; background: none; text-align: left; position: relative; white-space: nowrap; transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease); }
 .nav:hover { background: var(--hover); color: var(--tx-1); }
 .nav.on { background: var(--active); color: var(--tx-1); font-weight: 500; }

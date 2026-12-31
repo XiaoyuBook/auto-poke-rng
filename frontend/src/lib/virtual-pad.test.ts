@@ -175,7 +175,7 @@ it.each([true, false])('Tauri 切换页面、浮层与框选时保留键盘状�
   const canvas = { mode: 'roi', tplRect: null, tplDirty: false, error: '', locked: false, seq: 1 } as const;
   try {
     setState(s => ({ connected: true, controllerKeyboard: { enabled, available: true }, ui: { ...s.ui, pad: true } }));
-    for (const page of ['hunt', 'tid', 'static', 'capture', 'iv', 'script', 'ocr', 'label', 'records'] as const) {
+    for (const page of ['auto', 'hunt', 'tid', 'static', 'capture', 'iv', 'script', 'ocr', 'label', 'records'] as const) {
       navigate(page);
       for (const popover of [null, 'easycon', 'video', 'notify', 'help', 'sample', 'beacon'] as const) {
         for (const modal of [null, 'log', 'scale', 'guide', 'update', 'keymap', 'save', 'command'] as const) {

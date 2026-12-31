@@ -1,0 +1,94 @@
+/* ════════ 全自动：首页一张舞台，运行和停下也在同一块地方换内容 ════════ */
+.fa { --px: 18px; position: relative; height: 100%; display: flex; flex-direction: column; min-height: 0; color: var(--tx-1); container: fa / size; --t1: var(--bead-off); --t2: color-mix(in srgb, var(--bead-off) 76%, var(--base)); --t3: color-mix(in srgb, var(--bead-off) 54%, var(--base)); }
+.fa h1, .fa h2, .fa p { margin: 0; }
+.fa .warn { color: var(--warn-tx); }
+.fa button:focus-visible { outline: 3px solid var(--sig); outline-offset: 1px; }
+.fa em { font-style: normal; color: var(--gold); }
+
+.fa-head { flex: none; display: flex; align-items: flex-start; gap: 16px; padding: 16px 8px 0 18px; }
+.fa-head .hs-done { height: 36px; margin: 10px 0 0 auto; padding: 0 18px; border-radius: 18px; background: var(--lift-2); font-size: 15px; }
+.fa-me { display: flex; align-items: center; gap: 20px; min-width: 0; padding: 4px; border: 0; border-radius: 48px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fa-me :is(img, .fa-face) { flex: none; width: 92px; height: 92px; border-radius: 50%; object-fit: cover; object-position: 50% 20%; outline: 3px solid var(--bead-off); outline-offset: 3px; background: var(--well); transition: outline-color var(--motion-fast); }
+.fa-me:hover :is(img, .fa-face) { outline-color: var(--sig); }
+.fa-me > span { min-width: 0; }
+.fa-me b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 46px; font-weight: 500; line-height: 1.2; }
+.fa-goal { display: block; font-size: 17px; line-height: 1.45; color: var(--tx-2); }
+.fa:not([data-topic='rest']) .fa-me :is(img, .fa-face) { width: 58px; height: 58px; }
+.fa:not([data-topic='rest']) .fa-me b { font-size: 26px; }
+.fa:not([data-topic='rest']) .fa-goal { font-size: 14.5px; }
+
+/* 台上：号码一串球，下面是御三家 */
+.fa-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.fa-str { --d: 66px; flex: none; display: grid; justify-items: center; gap: 10px; margin-top: 18px; padding: 6px calc(var(--d) * 0.45); border: 0; border-radius: 20px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.fa-str .nb { width: calc(var(--d) * 6.638); }
+.fa-str:hover .nb-line, .fa-str:focus-visible .nb-line { fill: var(--sig); }
+.fa-str.many { --d: 40px; gap: 7px; }
+.only .fa-str { --d: 84px; gap: 22px; margin: auto; }
+.only .fa-str.many { --d: 62px; gap: 16px; }
+.fa-more { font-size: 15px; color: var(--tx-2); }
+.fa-pod { flex: 1; min-width: 0; min-height: 0; width: 100%; overflow: visible; }
+.fa-pod text { font-weight: 500; text-anchor: middle; dominant-baseline: central; fill: var(--tx-1); } .fa-pod text.on { fill: #fff; }
+.fa-tier { --t: var(--t1); } .fa-tier.t0 { --t: #4dc8ff; } .fa-tier.t2 { --t: var(--t2); } .fa-tier.t3 { --t: var(--t3); }
+/* 玫瑰公园的石台 */
+.fa-pod.stone .t0 { --t: #b9bed3; } .fa-pod.stone .t1 { --t: #9298b4; } .fa-pod.stone .t2 { --t: #6d7394; } .fa-pod.stone .t3 { --t: #4b5175; }
+.fa-pod .cut { fill: none; stroke: #2b2f52; stroke-opacity: 0.32; stroke-width: 3; stroke-linecap: round; } .fa-pod.stone text.on { fill: #20233f; }
+.fa-stone { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 30px; font-size: 14px; }
+.fa-tier .top { fill: var(--t); } .fa-tier .wall { fill: color-mix(in srgb, var(--t) 70%, #0a0832); }
+.fa-hero { transform-box: fill-box; transform-origin: 50% 100%; outline: none; animation: fa-pop calc(0.55s * var(--motion-scale)) cubic-bezier(0.3, 1.4, 0.5, 1) backwards; } .fa-hero[role] { cursor: pointer; }
+.fa-pk { cursor: pointer; outline: none; }
+.fa-pk image { opacity: 0.62; transform-box: fill-box; transform-origin: 50% 100%; transition: opacity var(--motion-fast), transform var(--motion-fast); }
+.fa-pk:is(:hover, :focus-visible) image { opacity: 1; transform: scale(1.1); } .fa-pk:focus-visible text, .fa-hero:focus-visible + .fa-pk text { fill: var(--sig-tx); text-decoration: underline; }
+@keyframes fa-pop { from { opacity: 0; transform: translateY(-30px) scale(0.8); } }
+
+.fa-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 0 14px 18px; font-size: 14px; color: var(--tx-2); }
+.fa-foot .seg { padding: 3px; border: 0; border-radius: 18px; } .fa-foot .seg button { height: 28px; border-radius: 14px; font-size: 14px; }
+.fa-foot p { flex-basis: 100%; line-height: 1.5; } .fa-foot .wipe { color: var(--warn-tx); }
+
+/* 点开的一项 */
+.fa-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; padding: 14px 12px 16px 24px; outline: none; animation: hs-in calc(320ms * var(--motion-scale)) var(--ease); }
+.fa-body > * { flex: none; }
+.fa-body.at-ids { padding-top: 0; } .fa-body .hs-scene { flex: 1; min-height: 160px; } .fa-body .hs-in { display: grid; align-items: start; padding: 8px 0 8px 14px; overflow-y: auto; }
+.fa-range { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0 0; }
+.fa-range b { display: block; font-size: 15px; font-weight: 500; } .fa-range small { font-size: 13px; line-height: 1.5; color: var(--tx-3); }
+.fa-range > :last-child { flex: none; }
+.fa-p { font-size: 14.5px; line-height: 1.6; color: var(--tx-2); } .fa-p .btn.link { color: var(--tx-1); text-decoration: underline; text-underline-offset: 3px; }
+.fa-look { display: grid; grid-template-columns: clamp(120px, 27cqw, 220px) minmax(0, 1fr); gap: 26px; align-items: center; margin: 6px 0 22px; }
+.fa-look > img { width: calc(100% - 10px); aspect-ratio: 1; margin-left: 5px; border-radius: 50%; object-fit: cover; object-position: 50% 20%; outline: 5px solid var(--sig); outline-offset: 5px; }
+.fa-look > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.fa-look button { aspect-ratio: 1; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--well); cursor: pointer; line-height: 0; }
+.fa-look button img { width: 100%; height: 100%; object-fit: cover; opacity: 0.72; transition: opacity var(--motion-fast); }
+.fa-look button:hover img, .fa-look [aria-checked='true'] img { opacity: 1; } .fa-look [aria-checked='true'] { outline: 3px solid var(--sig); outline-offset: 2px; } .fa-look button:focus-visible { outline: 3px solid var(--tx-1); outline-offset: 2px; }
+.fa-name { display: block; width: 100%; max-width: 560px; padding: 0 18px; }
+.fa-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 16px 0 8px; font-size: 15px; color: var(--tx-2); }
+.fa-fields label { display: flex; align-items: center; gap: 12px; } .fa-fields .inp { width: 180px; height: 42px; padding: 0 14px; border: 0; border-radius: 12px; background-color: var(--lift-2); font-size: 18px; }
+.fa-mons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+.fa-mons button { padding: 8px 0 12px; border: 0; border-radius: 18px; background: var(--lift); color: var(--tx-1); font: inherit; font-size: 18px; font-weight: 500; cursor: pointer; }
+.fa-mons svg { display: block; width: clamp(84px, 20cqw, 150px); aspect-ratio: 1; margin: 0 auto 4px; } .fa-mons button:hover { background: var(--lift-2); } .fa-mons [aria-checked='true'] { background: #4dc8ff !important; color: #10123f; }
+.fa-mons button:focus-visible, .fa-chips button:focus-visible { outline: 3px solid var(--tx-1); outline-offset: 2px; }
+.fa-mons.many { grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 8px; margin-bottom: 8px; } .fa-mons.many button { padding: 4px 2px 8px; border-radius: 14px; font-size: 14.5px; } .fa-mons.many svg { width: 64px; margin-bottom: 0; }
+.fa-mons button:disabled:not([aria-checked='true']) { opacity: 0.35; cursor: default; } .fa-note { margin-bottom: 18px !important; }
+.fa-cond { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 16px 12px; align-items: start; } .fa-cond > span { padding-top: 5px; font-size: 15px; color: var(--tx-3); } .fa-cond .fa-p { margin-top: 6px; } .fa-cond .fa-range { padding-top: 4px; }
+.fa-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fa-chips button { height: 31px; padding: 0 13px; border: 0; border-radius: 16px; background: var(--lift-2); color: var(--tx-2); font: inherit; font-size: 14.5px; cursor: pointer; } .fa-chips button:hover { color: var(--tx-1); }
+.fa-chips [aria-pressed='true'] { background: #4dc8ff; color: #10123f; } .fa-chips .gold[aria-pressed='true'] { background: #ffd23f; color: #3a2a00; }
+.fa-iv { display: flex; align-items: center; gap: 4px; } .fa-iv .inp { width: 38px; height: 28px; padding: 0 4px; border: 0; background-color: var(--lift-2); text-align: center; font-size: 14px; }
+.fa-block + .fa-block, .fa-fixed + .fa-block { margin-top: 26px; } .fa-block .fa-chips { margin-top: 10px; }
+.fa .hs-lane { max-width: 640px; aspect-ratio: 30 / 5; min-height: 0; }
+.fa-inf { min-width: 1em; } .fa-fixed { display: flex; align-items: center; gap: 20px; } .fa-fixed h2 { font-size: 23px; font-weight: 500; } .fa-fixed p { font-size: 14px; line-height: 1.6; color: var(--tx-2); }
+
+/* ── 运行与停下：舞台沿用数珠运行页，这里只放全自动多出来的几样 ── */
+.fa-log { flex: 1; min-height: 0; margin: 10px 12px; padding: 0; overflow-y: auto; list-style: none; font-size: 14px; line-height: 1.55; } .fa-log li { display: flex; gap: 12px; padding: 3px 0; } .fa-log time { flex: none; color: var(--tx-3); } .fa-log :is(.warn, .error) span { color: var(--warn-tx); }
+.fa-hit { display: inline-flex; align-items: center; gap: 8px; } .fa-hit .nb { width: 132px; }
+/* 出闪时整窗亮黄，已命中号码的金球改成白球才看得见 */
+.beads-ink .fa-hit .nb-t { fill: #fff; }
+.fa-wait { display: flex; align-items: center; gap: 8px; } .fa-run .report-h .warn { color: var(--warn-tx); }
+.fa-scale { display: block; width: min(460px, 100%); margin: 10px 0 4px; } .fa-scale text { text-anchor: middle; fill: var(--tx-1); }
+
+@container fa (max-width: 620px) {
+  .fa-look { gap: 18px; } .only .fa-str { --d: 62px; }
+  .fa-fields .inp { width: 150px; }
+}
+@media (max-height: 760px) {
+  .fa-str { --d: 52px; margin-top: 8px; } .fa-me :is(img, .fa-face) { width: 70px; height: 70px; } .fa-me b { font-size: 36px; } .fa-head { padding-top: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .fa-hero { animation: none !important; } }

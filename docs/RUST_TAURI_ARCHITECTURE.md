@@ -29,7 +29,7 @@
    - 自定义流程和托管配方都由玩家在实时或定格画面中框选模板。首次进入御三家配置、或导入仅含 ROI 和阈值的旧配置时，引导完成截图后再启动。回放测试从记录的原始画面和框选坐标生成模板。
 5. **三条自动化工作流：珍钻的 `Hunt`、`Tid` 与火红叶绿原生流程**
    - 珍钻两条由 `bdsp_automation` 的 [`HuntRunner`](../crates/bdsp_automation/src/hunt/mod.rs) 与 [`TidRunner`](../crates/bdsp_automation/src/tid.rs) 执行，火红叶绿由 `frlg_automation` 的 [`Flow`](../crates/frlg_automation/src/flow.rs) 执行。三者共用 `arbiter` 的主自动化槽，同一时刻只运行一条，启动、停止与终态的登记见 [`RunState`](../crates/bdsp_core_gateway/src/runs.rs)。
-   - 御三家全自动本质上属于自动定点的一种，区别仅在于测种/重开脚本与对话推进时序由软件托管固定。`HuntRecipe::Managed(ManagedRecipe::Starter { species })` 与 `HuntRecipe::Custom` 并列，物种注册及托管能力集中在 `bdsp_automation::starter::ManagedRecipe`，公共运行器不再按物种散落分支。
+   - 御三家全自动本质上属于自动定点的一种，区别仅在于重开、反查与对话推进时序由程序固定，不使用脚本（`SPEC-37`）。`HuntRecipe::Managed(ManagedRecipe::Starter { species })` 与 `HuntRecipe::Custom` 并列，物种注册及托管能力集中在 `bdsp_automation::starter::ManagedRecipe`，公共运行器不再按物种散落分支。
 6. **原生伊机控（EasyCon）能力覆盖范围**
    - **第一档（全量内置）**：串口枚举与握手、全 14 键 + 8 向十字键 + 360° 双摇杆、停机强制归中、100×100 逻辑像素置顶状态浮窗 + 手柄图示改键 + 原生全局键盘控制、全语法统一可暂停/热修改 `.ecs` 脚本引擎、手动操作实时录制。
    - **第二档** 提供 `.IL` 图像和文字标签的结构化读写、试算与脚本执行。旧包按 §4.5 的方法编号、返回分数和位置执行。新增算子行为由显式扩展模式启用。可视化标签制作器留待后续。
@@ -176,7 +176,7 @@ flowchart TD
 | **11** | `ecs_runtime` | L2 脚本执行引擎 | **跨游戏通用** | 全语法统一 `.ecs` AST 编译器与解释器、可中断 `WAIT` 暂停/恢复、运行中热修改（Live Edit）、手动录制器 |
 | **11b** | `run_kit` | L2 通用运行件 | **跨游戏通用** | [动作时钟、可取消等待、帧游标、脚本的手柄与视觉标签适配，以及编辑器与自动任务共用的脚本执行循环](../crates/run_kit/README.md) |
 | **12** | `bdsp_actions` | L2 单步业务动作 | BDSP 专属 | 按入口采集眨眼并保活、双页面板 OCR、两阶段对话计时、双帧确认放大自愈、眼睛匹配试算 |
-| **13** | `bdsp_automation` | L3 自动化工作流 | BDSP 专属 | `HuntRunner`（`Custom` 与 `bdsp-starter` 双线程时钟配方、两级参数冻结、`reverseGuard` 唯一闪保护）与 `TidRunner` |
+| **13** | `bdsp_automation` | L3 自动化工作流 | BDSP 专属 | `HuntRunner`（`Custom` 与御三家托管双线程时钟配方、两级参数冻结、`reverseGuard` 唯一闪保护）与 `TidRunner` |
 | **14** | `bdsp_ledger` | L3 同源事实账本 | 跨游戏 | 纯内存会话级实时进度/历史轮次、`StopReport` 结构化对比证据与现场锁帧快照的唯一事实源 |
 | **15** | `notifier` | L3 旁路异步通知 | **跨游戏通用** | 接收终态通知事件，QQ 官方机器人 WSS 绑定与 HTTPS 带图推送，系统 Toast 与凭据加解密经窄 Trait 由宿主注入 |
 | **16** | `bdsp_core_gateway` | L4 门面 | 珍钻与火红叶绿共用 | 聚合各模块水位线 `State Slices`、各游戏自动运行共用的登记、按编号停止与[终态事件](../crates/bdsp_core_gateway/src/runs.rs)（账本终态也转成它再交 `notifier`）、`specta` 导出部分前端类型（§4.16） |
@@ -296,7 +296,7 @@ flowchart TD
 
 - 管理 Project_Xs 兼容配置 `config_*.json` + 用户自截眼睛模板（未点保存前存于内存 `TemplateDraft` 草稿池供预览，点保存后按内容 `SHA-256` 落盘，切换丢弃草稿不脏盘）；
 - 普通与托管的 `decode_target` 接受非空条件组列表，预检与每轮冻结逐组校验，`matchedGroups` 按原顺序保留全部命中索引。独立定点表使用 `u32` 掩码，保持 32 组上限。`hunt.json` 的目标条件以原始对象往返，读取和提交时逐组检查数组类型、长度、数值范围、选项和上下界。`validate_stat_bounds` 供配置、自动定点预检和独立定点表共用。配置库和 RNG 共用 [25 个性格与 30 个个性词条](../crates/filter_names.rs)，按非空编号优先的规则校验个性及八个旧译名。自动目标按原文保留合法名称和扩展字段。独立表在生成、保存和回读预设时均按 `StaticFilter::new` 验证公共条件及各附加组。`read_presets` 按名称检查歧义。网关对外返回现有字段，写回时保留未操作预设的原始 JSON 对象。词表改动由 `test-affected.ps1` 同时选择两个模块的契约测试。损坏原件时拒绝整档及单项更新。
-- 管理 `regions-v1.json`（OCR 区域与 1080p 默认回退）、`static-presets.json`、`hunt.json`、`tid.json`、上次设备偏好及通知配置。读 `hunt.json` 时在补默认值前校验已有 `profile` 与 `correction` 的完整性，单项 Delay 编辑也经过此入口。`JsonObject` 限定按名称读取的目标、轮次与 OCR 配置，防止 Serde 接受按位置排列的数组。起点和策略按字符串枚举读取。未知同步模式或校正失败策略不能静默进入另一条路径。历史 `displayTid` 区域先剔除，再核对生效区域和矩形。自动 TID 的保存、预检和启动在同一编辑锁内调用 `ConfigStore::tid_from_request`，已有文件时先检查磁盘顶层对象和重复字段，再核对请求必填字段。旧对象缺省字段、历史 OCR 开关及首次建档继续兼容。`PendingTid` 先规范化目标与脚本，按同一份候选冻结并提交。三种自动任务共用 `launch_automation`，接管和线程创建成功后校验取消、关闭和设备代数，再由 `PendingHunt` 或 `PendingTid` 按同一读取规则复核原件、原子提交，随后发布准备事件并交接控制器。该复核保护接管期间损坏的文件，数据目录仍须单实例写入。失败关闭线程闸门并释放预留。同代视频硬故障沿用 SPEC-06 的运行中停机保护。
+- 管理 `regions-v1.json`（OCR 区域与 1080p 默认回退）、`static-presets.json`、`hunt.json`、`tid.json`、`full-auto.json`（全自动独立设置，`SPEC-39`）、上次设备偏好及通知配置。读 `hunt.json` 时在补默认值前校验已有 `profile` 与 `correction` 的完整性，单项 Delay 编辑也经过此入口。`JsonObject` 限定按名称读取的目标、轮次与 OCR 配置，防止 Serde 接受按位置排列的数组。起点和策略按字符串枚举读取。未知同步模式或校正失败策略不能静默进入另一条路径。历史 `displayTid` 区域先剔除，再核对生效区域和矩形。自动 TID 的保存、预检和启动在同一编辑锁内调用 `ConfigStore::tid_from_request`，已有文件时先检查磁盘顶层对象和重复字段，再核对请求必填字段。旧对象缺省字段、历史 OCR 开关及首次建档继续兼容。`PendingTid` 先规范化目标与脚本，按同一份候选冻结并提交。三种自动任务共用 `launch_automation`，接管和线程创建成功后校验取消、关闭和设备代数，再由 `PendingHunt` 或 `PendingTid` 按同一读取规则复核原件、原子提交，随后发布准备事件并交接控制器。该复核保护接管期间损坏的文件，数据目录仍须单实例写入。失败关闭线程闸门并释放预留。同代视频硬故障沿用 SPEC-06 的运行中停机保护。
 - **Delay 样本库兼容** Tauri 仅读写当前数据目录的 `automation/delay-samples-v1.json`，不读取旧版 QSettings 注册表，没有 `delay_profiles_json` 离线导入接口。当前文件中的 `legacy_baselines` 仍按物种保留，包含策略及参数、每轮候选、排除标记、观测时间、轮号与 `next_round_number`。不符合当前持久化格式的已有文件按 `SPEC-9C` 拒绝读取并保留原件，提示玩家备份后重新配置。[旧版存储入口（仅作归档对照）](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/ui/auto_rng_panel.py#L3978) · [旧版序列化结构（仅作归档对照）](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/auto_rng/delay_profiles.py#L45)
 - `CoreGateway` 在解码前按命令检查具名对象。Delay 更新须逐项校验，错误批次不会产生修订号或广播。Seed、OCR、标签与独立表只检查相应对象和选项，保留 Project_Xs 磁盘坐标、体型和能力值数组。预设文件读取也逐项检查，避免编辑其它条目时误改原件。
 - `atomic::read_with_keys` 在同一次读取的字节中逐层核对项目 JSON 的字段名，再按各自的类型解码。按解码后的名称比较，检查数组中的对象，不另建整棵样本树。旧录像槽和已取消的 TID 识别字段只在原位置跳过。配置、样本、预设、偏好及通知遇到重名时停止写回，通知错误不回显原文。`DelayStore::refresh` 仍按文件状态决定是否重读。外部 Project_Xs 格式沿用原读法。
@@ -360,7 +360,7 @@ flowchart TD
    - `HuntRecipe::Custom`：编排用户配置的测种、过帧、过场重测、撞闪、逃跑/重开 `.ecs` 脚本；
    - `HuntRecipe::resolve` 从当前开关与图鉴号解析 `Custom` 或 `Managed(ManagedRecipe::Starter { species })`。未注册物种不能开启托管。`ManagedRecipe::spec` 绑定 Seed 文件及种类、内置脚本槽与源码、OCR 需求、任务类型、样本桶、准备时间、动作阶段和测种交接参数。Gateway 的 `hunt_preflight_route` 只改运行副本中的同步与逃跑选项，按声明冻结资源。`hunt_checker` 和 `HuntRunFrozen::new` 分别校验入口、模板、脚本与 Delay。直接捕获允许当前画面起步，后续重开仍需要测种脚本（`SPEC-10`）。
    - `StoreRoundConfigProvider` 选择显式策略并按模式借用样本。`HuntRunner` 共用测种、候选、校正、租约和轮次循环。`ManagedRecipe::anchor` 接管交接相位，`trigger` 核算可达性，`run` 通过 `StarterRecipe` 驱动选球与两拍，`recovery` 区分错过时机与未知停机。`Judgment::for_species` 同时服务托管和自定义脚本，选取简繁关键词、第二段战斗按钮框与停机码。独立 `DialogObserver` 在动作线程外做 HSV 和 OCR 观察，两个归零点不等待慢识别。
-   - 增加另一种托管定点时，在 `bdsp_automation` 增加真实动作模块、物种注册及资源声明，提供对应的起点、时钟、可达性、动作、判定及恢复规则。按需要补充 Seed 种类、模板与 OCR 区域、`data/` 脚本和打包映射。当前 `starterAuto`、`starterDelaysBySpecies`、`starter` 桶和 `TaskKind::Starter` 专指御三家，新模式若需要独立存储或展示，需同步扩展 `bdsp_config_store`、账本、Gateway/React 契约和选择入口。增加真实预检、按键和失败回放，沿用公共 `HuntRunner` 和独立 `TidRunner`。当前只注册 387、390、393。
+   - 增加另一种托管定点时，在 `bdsp_automation` 增加真实动作模块、物种注册及资源声明，提供对应的起点、时钟、可达性、动作、判定及恢复规则。按需要补充 Seed 种类、模板与 OCR 区域、重开与反查流程。当前 `starterAuto`、`starterDelaysBySpecies`、`starter` 桶和 `TaskKind::Starter` 专指御三家，新模式若需要独立存储或展示，需同步扩展 `bdsp_config_store`、账本、Gateway/React 契约和选择入口。增加真实预检、按键和失败回放，沿用公共 `HuntRunner` 和独立 `TidRunner`。当前只注册 387、390、393。
    - 两段倒计时任一归零时，已迟到超过 `150 ms` 就放弃本轮选球。回放同时覆盖准点按键和超时跳过。[御三家两段定拍的归档实现](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/auto_rng/starter_flow.py#L277)
    - NPC=1 时从 `Adv=1` 交接，每眨推进 2 帧。实际可用时间必须严格大于 `19.190 s`（`SPEC-08`）。
    - `ConfigStore::prepare_hunt` 校验当前文件和原始草稿，按物种与模式合并显式更新。原始草稿先由 `HuntConfig::from_request` 在补默认值之前核对结构：已有文件时缺少契约必填字段即拒绝，后续新增的可选字段沿用已保存值。`DraftDelays` 区分带 `delayUpdates` 的现行调用（草稿 Delay 表只是回显）和两种旧调用的首次填写。应用校准使用 `PendingHunt::apply_calibration`，在同一编辑锁内读取托管模式、只改对应阈值并提交，不回传旧表单。网关的 `starter_update_issue` 供预检、保存和启动共用，预检经 `HuntPreflight::delay_update_issue` 标记 Delay 检查项。保存完成估算与回执构造后才 `PendingHunt::commit`。启动还要通过准入、首轮冻结、接管和工作线程创建，提交失败时关闭工作线程闸门并释放许可。反查在 `DelayStore::append_checked` 的候选快照上构造回执，校验失败不推进样本轮号。
@@ -381,10 +381,12 @@ flowchart TD
 
 #### B. `TidRunner`（自动刷训练家 ID 工作流）
 
-1. 支持从开局重开测种脚本起步，或直接从捕获 64 次小卡比兽眨眼起步；
+1. 支持从开局重开测种脚本起步，或直接从捕获 64 次小卡比兽眨眼起步；未选测种脚本时由 `opening` 模块从桌面推进（`SPEC-33`），识别与流程分离，流程经 `Console` 看画面、按键和等待；
 2. 第 64 次闭眼完成测种，以其测量时刻为 `Adv=0`。桌面 `VideoClock` 和视频时间戳共用进程单调时钟原点，采集帧保留毫秒时间戳，取名首键、定点及托管复核读取实际微秒。用末眨时刻驱动 `MunchlaxAdvanceCounter`，向界面广播预计命中剩余毫秒 `etaMs` 与滞后诊断指标（`SPEC-14`、`SPEC-23`）。
 3. `TidRunner` 按 `triggerAdv = targetAdv − delay` 调度取名。在启动脚本前以及首条手柄输入完成准备、即将写出时，按同一单调时钟复核实际 Adv。搜索、定时器、脚本准备或首个输入准备结束时已过帧，均记 `missedTrigger`，取名报文为 0，再按轮次策略处理。准点时脚本只启动一次，确认键由脚本发出，随包 `取名.txt` 以 `A DOWN` 起步。默认脚本结束后停机，请玩家核对游戏内 TID。[归档取名入口](https://github.com/XiaoyuBook/auto-poke-rng/blob/4aeb2263325852aa3da7dda8929750821276238b/src/auto_bdsp_rng/automation/auto_tid_rng.py#L1087) · [四种迟到回归](https://github.com/XiaoyuBook/auto-poke-rng/blob/c2f8a8faed46a3b3faf2b60ba91b19dbf9f46d2e/desktop/tests/tid-service.test.cjs#L185)
-4. **人工核对（`SPEC-24`）**：取名脚本完成后直接结束，由玩家查看训练家卡片。自动 TID 工作流不为取名结果读帧或运行 OCR，旧 `ocrEnabled` 配置和旧 `displayTid` 区域均忽略。
+4. **内置取名（`SPEC-35`、`SPEC-36`）**：未选取名脚本时，`naming` 沿用选主角的手柄租约完成取名，其子模块 `story` 走到湖口存档、打完第一场战斗并读出 ID。两者都经 `Console` 看画面、按键和判断走动，可用模拟主机测试。ID 随 `naming.result.readTid` 上报，不符时由 `TidRunner` 反推 `delay`，并可由子模块 `wipe` 在主机设置里删除本轮存档，再经 `opening` 进入下一轮。
+   「全自动」（`SPEC-39`）没有另写运行器：网关由 `full-auto.json` 得出 `TidConfig` 与御三家 `HuntConfig`，分别交给 `TidRunner` 和托管配方，命中后由 `continue_full_auto` 启动第二段。玫瑰公园得出的是不带脚本的普通定点配置，测种时序由 `park_seed` 固定。运行和停下的画面与两个半自动页共用 `RunBeads`，接续时按运行编号重新搭台。
+5. **人工核对（`SPEC-24`）**：取名脚本完成后直接结束，由玩家查看训练家卡片。自动 TID 工作流不为取名结果读帧或运行 OCR，旧 `ocrEnabled` 配置和旧 `displayTid` 区域均忽略。
 
 **两条工作流的断流保护（`SPEC-06`、`SPEC-LOCK`）**。视频后端硬故障在纯倒计时中也会阻断游戏按键。仅对当前运行绑定且仍在线的控制器执行归中。定点和托管的内建录像在长按被中断时先尝试松开截图键，同步交还已归中的动作租约，再传播失败。这样 `finish_run` 能在原任务预留内接管保护，不必与异步析构争抢。御三家接管后若无法创建对话观察线程，`StarterRecipe` 同样先交还中立租约，保留观察器的错误。随后检查本代末张有效缓存帧，确认放大时双 HOME 退出缩放，再单 HOME 返回桌面。非放大或无法确认时单 HOME。宿主通过 `run_admitted` 执行，网关处理返回的 `Err`。未建轮时用 `abort_with_report`，已建轮时用 `finish_run`，共用一次断流保护。第 0 轮没有轮次账本，直接把包含 HOME 警告、归中回执和断流原因的报告投递给通知与事件桥。独立调用 `run` 仍由运行器自行排空。
 

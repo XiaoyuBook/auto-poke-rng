@@ -226,7 +226,7 @@ it('过场预留帧数随过场脚本启用，按预留值区分禁用与说明�
           restore: () => {}, openDelay: () => {}, byId: () => undefined, badTime: undefined, eyeId: cfg.seedConfigId,
           seedCfgs: [], focus: null, editScope: undefined, bad: { target: false, eye: false, scripts: false, timing: false, more: false, seed: false },
           rows: { record: null, wake: null, search: null },
-          escapeHint: '', starterNote: '御三家全自动使用内置脚本。', optsEl: null, statusEl: null, startEl: null, modals: null,
+          escapeHint: '', starterNote: '由程序读档重开。', optsEl: null, statusEl: null, startEl: null, modals: null,
           zeroNeed: false, saveNote: '',
         };
         const html = renderToStaticMarkup(createElement(ScriptStage, {
@@ -237,7 +237,7 @@ it('过场预留帧数随过场脚本启用，按预留值区分禁用与说明�
         expect(html.includes('data-testid="transition-part"'), tag).toBe(!managed);
         expect(html.includes('data-testid="transition-reserve"'), tag).toBe(!managed);
         if (managed) {
-          expect(html, tag).toContain('沿用内置脚本');
+          expect(html, tag).toContain('由程序完成，不用脚本');
           continue;
         }
         expect(html.includes('<fieldset disabled="">'), tag).toBe(!enabled);

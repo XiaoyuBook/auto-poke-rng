@@ -4,7 +4,7 @@ import { DEFAULT_HUNT_MAX_WAIT, DEFAULT_HUNT_PROFILE, huntTransitionHint, MAX_HU
 import { versionConflict } from '../lib/saves';
 import { groupConflicts, groupParts, isShinyFilter, wantsShiny } from '../lib/target';
 import { fileName, fmtFrames, fmtInt } from '../lib/format';
-import { isStarter, spName } from '../data/game';
+import { autoReverse, canAuto, isAuto, isParkSpecies, isStarter, spName } from '../data/game';
 import { setUi, useEyePreview, useStore } from '../store';
 import { editSeedDraft, withDraft } from '../lib/seed-drafts';
 import { validSeedTimeDelay } from '../lib/seedConfig';
@@ -86,7 +86,7 @@ export function HuntStage(p: StageProps) {
   if (via?.required && via.status === 'missing') lost.push('过场的测种配置');
   else if (p.badTime && p.badTime !== p.eyeId) lost.push('过场的时间延迟');
   // 其余脚本只说例外：都选了就一句带过，少了哪个才点名。
-  const off = SLOTS.filter(([k, l]) => ['seed', 'advance', 'reverse'].includes(k) && !cfg.scripts[k] && !lost.includes(`${l}脚本`)).map(([, l]) => l);
+  const off = SLOTS.filter(([k, l]) => ['seed', 'advance', 'reverse'].includes(k) && !cfg.scripts[k] && !isAuto(k, cfg) && !lost.includes(`${l}脚本`)).map(([, l]) => l);
   const changed = [cfg.wakeBeforeCapture === false && '采集前不唤醒画面',
     ...(starter ? [] : [cfg.maxWait !== DEFAULT_HUNT_MAX_WAIT && `等待上限 ${fmtFrames(cfg.maxWait)}`, (cfg.reverseWindow ?? 500) !== 500 && `反查窗口 ${fmtInt(cfg.reverseWindow ?? 500)} 帧`,
       (cfg.correction.maxAdv !== 900_000 || cfg.correction.attempts !== 2 || cfg.correction.onFail !== 'nextRound' || cfg.transitionReserve !== 500_000) && '校正参数已调整'])];
@@ -95,8 +95,8 @@ export function HuntStage(p: StageProps) {
   const items: StageItem<Topic>[] = [
     ...(cfg.start === 'correction' ? [{ id: 'seed' as const, label: 'Seed', sep: ' ', say: cfg.existingSeed?.seed0 ? [cfg.existingSeed.seed0, cfg.existingSeed.seed1] : [bad('尚未填写')] }] : []),
     { id: 'eye', label: '测种配置', say: [fileName(p.eyeId), eyeBad ? bad(eyeBad) : !!eye?.npc && `NPC 数 ${eye.npc}`, !!eye && !!drafts[eye.id] && '未保存'] },
-    { id: 'scripts', label: '脚本', say: starter ? ['沿用内置脚本'] : [lost.length > 0 && bad(`尚缺${lost.join('、')}`), !!cfg.scripts.shiny && !lost.includes('撞闪脚本') && `撞闪「${fileName(cfg.scripts.shiny)}」`,
-      off.length === 3 ? '其余未启用' : off.length ? `未启用${off.join('、')}` : '其余均已就绪', !!cfg.scripts.transition && '含过场', cfg.escapeContinue && '逃跑续搜'] },
+    { id: 'scripts', label: '脚本', say: starter ? ['由程序完成，不用脚本'] : [lost.length > 0 && bad(`尚缺${lost.join('、')}`), isAuto('seed', cfg) && !lost.includes('测种脚本') && '测种由程序完成', isAuto('advance', cfg) && !lost.includes('过帧脚本') && '过帧由程序完成', isAuto('shiny', cfg) ? '撞闪由程序完成' : !!cfg.scripts.shiny && !lost.includes('撞闪脚本') && `撞闪「${fileName(cfg.scripts.shiny)}」`,
+      autoReverse(cfg) && '反查由程序完成', off.length === 3 ? '其余未启用' : off.length ? `未启用${off.join('、')}` : '其余均已就绪', !!cfg.scripts.transition && '含过场', cfg.escapeContinue && '逃跑续搜'] },
     { id: 'timing', label: '时机', say: [`delay ${p.delay.nextEstimate} 帧`, p.zeroNeed ? bad('判闪阈值须大于 0') : p.threshold === 0 ? '自动判闪已关闭' : `判闪阈值 ${p.threshold.toFixed(2)} 秒`] },
     { id: 'more', label: '其他', say: [!starter && `搜索上限 ${fmtFrames(cfg.range)}`, cfg.autoRecordOnShiny ? '出闪自动录像' : '出闪不录像', ...changed] },
   ];
@@ -225,7 +225,9 @@ function EyeStage({ id, fixed, list, onPick }: { id: string; fixed: boolean; lis
     <>
       <h2>测种配置</h2>
       <SeedPick id={id} kinds={['normal']} fixed={fixed} list={list} scope="hunt.seed" testId="seed-config" label="测种配置" onPick={onPick} />
-      <SeedMatch base={base} id={id} need={need} />
+      {/* SPEC-38：对不上画面不算出错，测种前会自动寻找。 */}
+      <SeedMatch base={base} id={id} need={need} calm="当前画面未识别到眼睛，测种前将自动寻找" />
+      <p className="hs-p" data-testid="auto-eye-note">没有眼睛模板，或模板对不上画面时，程序会放大画面、找到眼睛并划定范围。请先在 Switch 主机的设置中开启“缩放”。</p>
       {base && <div className="hs-scroll"><h3>NPC 与时序{base.locked?.length ? <small>御三家全自动固定采用此组参数</small> : base.usedBy.length > 1 && <small>{base.usedBy.join('、')}共用此配置</small>}</h3><SeedParams c={base} /></div>}
     </>
   );
@@ -260,16 +262,20 @@ function TransitionPart({ p, load }: { p: StageProps; load: Scripts }) {
 /** 左边是一轮里先后用到的脚本，一颗珠子一个；右边直接是文件，点一下就换。 */
 export function ScriptStage({ p, load, slot, setSlot, flash }: { p: StageProps; load: Scripts; slot: SlotKey; setSlot: (s: SlotKey) => void; flash: number }) {
   const { cfg } = p;
-  if (p.starter) return <><h2>沿用内置脚本</h2><p className="hs-p">{p.starterNote}</p></>;
+  if (p.starter) return <><h2>由程序完成，不用脚本</h2><p className="hs-p">{p.starterNote}</p></>;
   const [, name, cat] = SLOTS.find(([k]) => k === slot)!, value = cfg.scripts[slot], item = p.byId(slot);
   const missing = item?.required && item.status === 'missing', gone = missing && value;
   const off = slot === 'escape' && !cfg.escapeContinue;
+  // SPEC-40/41/43：能由程序完成的测种、过帧、撞闪，不选脚本即由程序完成。SPEC-42：反查另有「不使用」，须选了才由程序完成。
+  const auto = canAuto(slot, cfg), byProgram = isAuto(slot, cfg), park = isParkSpecies(cfg.target.species);
+  // 目前只在玫瑰公园实测过，其余定点步骤相同。
+  const untested = park ? '' : '此宝可梦尚未实机验证，首次使用请留意画面。';
   const why: Record<SlotKey, string> = {
-    seed: value || cfg.start === 'script' ? `${{ script: '', capture: '首轮直接捕获，自第二轮起', correction: '首轮从校正开始，自第二轮起' }[cfg.start]}每轮开始时运行，将角色带回双眼可见的位置。` : '不选亦可运行本轮，但进入下一轮须重开游戏，届时将停机。',
-    advance: value ? '距目标尚远时，用于快速推进帧数。' : '不选则原地等待，等待上限须不小于搜索上限。',
+    seed: byProgram ? `每轮关闭并重开游戏，读档后使用钓竿，让主角正对镜头。${park ? '存档须正对石台' : '存档处须能使用钓竿'}，桌面光标须停在珍钻上，玩家存档里须填对钓竿的方向。${untested}` : value || cfg.start === 'script' ? `${{ script: '', capture: '首轮直接捕获，自第二轮起', correction: '首轮从校正开始，自第二轮起' }[cfg.start]}每轮开始时运行，将角色带回双眼可见的位置。` : '不选亦可运行本轮，但进入下一轮须重开游戏，届时将停机。',
+    advance: value ? '距目标尚远时，用于快速推进帧数。' : byProgram ? `距目标超过等待上限时，退出放大并翻图鉴推进帧数，再使用钓竿回到测种的画面。玩家存档里须填对钓竿的方向。${untested}` : '不选则原地等待，等待上限须不小于搜索上限。',
     transition: value ? '运行后再次校正，随后撞闪。' : '不过场。仅当撞闪前须先进入对战场景时才需要。',
-    shiny: value ? `距目标 ${p.delay.nextEstimate + flash} 帧时启动，其中 ${flash} 帧为脚本内部等待。` : '到达触发帧时运行，与目标相遇。',
-    reverse: value ? '未出闪时捕捉目标并反查，得出本轮的实测 delay。' : '不选则不反查，亦不积累 delay 样本。',
+    shiny: value ? `距目标 ${p.delay.nextEstimate + flash} 帧时启动，其中 ${flash} 帧为脚本内部等待。` : byProgram ? '到达触发帧时放上石板并走向宝可梦，进入战斗即停手。存档须正对石台，并持有对应的石板。' : '到达触发帧时运行，与目标相遇。',
+    reverse: byProgram ? '未出闪时用大师球捕捉，再查看训练家笔记反查，得出本轮的实测 delay。队伍须空出一个位置，并带有大师球。' : value ? '未出闪时捕捉目标并反查，得出本轮的实测 delay。' : '不选则不反查，亦不积累 delay 样本。',
     escape: off || value ? p.escapeHint + '。' : '不选则未出闪时以反查脚本收尾。',
   };
   const slots = SLOTS.map(([key, label]) => {
@@ -279,7 +285,7 @@ export function ScriptStage({ p, load, slot, setSlot, flash }: { p: StageProps; 
   });
   return (
     <>
-      <h2 className={missing ? 'warn-t' : undefined}>{off ? '逃跑续搜未开启' : gone ? `${name}脚本「${fileName(value)}」不可用` : value ? `${name}脚本「${fileName(value)}」` : missing ? `尚未选择${name}脚本` : `未启用${name}脚本`}</h2>
+      <h2 className={missing ? 'warn-t' : undefined}>{off ? '逃跑续搜未开启' : gone ? `${name}脚本「${fileName(value)}」不可用` : value ? `${name}脚本「${fileName(value)}」` : missing ? `尚未选择${name}脚本` : byProgram ? `${name}由程序完成` : `未启用${name}脚本`}</h2>
       <p className="hs-p">{gone ? item?.detail ?? item?.why ?? '请另选脚本，或确认该文件是否仍在原处。' : why[slot]}</p>
       <div className="hs-pick">
         <SlotString slots={slots} slot={slot} onPick={setSlot} />
@@ -287,7 +293,8 @@ export function ScriptStage({ p, load, slot, setSlot, flash }: { p: StageProps; 
           {slot === 'transition' ? <TransitionPart p={p} load={load} /> : <>
             {slot === 'escape' && <label className="hs-sw"><input className="switch" type="checkbox" checked={cfg.escapeContinue} onChange={(e) => p.set({ escapeContinue: e.target.checked })} />未出闪时逃跑，于本轮继续搜索</label>}
             {slot === 'escape' && cfg.escapeContinue && p.threshold === 0 && <p className="hs-warn">须先将判闪阈值设为大于 0。</p>}
-            {!off && <ScriptFiles load={load} value={value} category={cat} label={`${name}脚本`} none={slot !== 'shiny' && (slot !== 'seed' || cfg.start !== 'script')} onPick={(path) => p.setScript(slot, path)} />}
+            {!off && <ScriptFiles load={load} value={value} category={cat} label={`${name}脚本`} none={slot !== 'reverse' && auto ? '由程序完成' : slot === 'shiny' ? false : slot !== 'seed' || cfg.start !== 'script'} builtin={slot === 'reverse' && auto ? { on: byProgram, pick: () => p.set({ reverseAuto: true, scripts: { ...cfg.scripts, reverse: null } }) } : undefined}
+              onPick={(path) => slot === 'reverse' ? p.set({ reverseAuto: false, scripts: { ...cfg.scripts, reverse: path } }) : p.setScript(slot, path)} />}
           </>}
         </div>
       </div>

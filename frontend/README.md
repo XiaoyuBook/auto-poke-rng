@@ -132,6 +132,7 @@ if (stage.errors.length) throw new Error(stage.errors.join('\n'));
 | --- | --- |
 | 外壳 | `shell-game-switcher`、`nav-<页面>`、`device-dock`、`monitor-video`、`monitor-log`；运行时翻看其他页另有 `shell-beacon` |
 | 定点配置 | `hunt-target`、`hunt-options`、`hunt-start`；清单 `hunt-item-eye`、`-scripts`、`-timing`、`-more`，已有 Seed 时另有 `hunt-item-seed`；点开的一项 `hunt-stage` |
+| 全自动 | `auto-item-ids`、`-me`、`-mon`、`-time`、`-loop`、`auto-start`；运行为 `auto-run`、停下为 `auto-end`，画面与半自动两页共用 `RunBeads` |
 | 自动 TID 配置 | `tid-target`、`tid-pool`、`tid-options`、`tid-start`；清单 `tid-item-eye`、`-scripts`、`-timing`、`-more`；点开的一项 `tid-stage` |
 | 运行 | `run-hero` 正在进行的一步、`run-timeline` 本轮步骤、`run-locked` 条件或目标、`run-rounds` 各轮、`run-actionbar` 停止按钮；停机后为 `run-report`、`run-stats`，取名完成另有 `tid-result` |
 | 定点数据 | `static-seed`、`static-save`、`static-generate`、`static-one`、`static-rows`；清单 `static-item-species`、`-range`、`-lead`、`-filter`；点开的一项 `static-stage`、`static-iv` |

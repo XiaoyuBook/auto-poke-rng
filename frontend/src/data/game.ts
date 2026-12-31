@@ -1,3 +1,4 @@
+import type { HuntConfig } from '../contract/types';
 import { DESKTOP_CHARACTERISTICS } from '../desktop/characteristics';
 export interface Species {
   id: number;
@@ -72,6 +73,18 @@ export const spriteUrl = (id: number) => `./sprites/${id}.png`;
 /** HOME 立绘，`shiny` 为闪光配色。素材只放本机，可能不存在。 */
 export const homeUrl = (id: number, shiny?: boolean) => `./home/${shiny ? 'shiny/' : ''}${id}.webp`;
 export const isStarter = (id: number) => speciesById.get(id)?.kind === 'starter';
+/** 在玫瑰公园石台召唤的宝可梦，不选撞闪脚本时由程序撞帧（SPEC-40）。 */
+export const isParkSpecies = (id: number) => speciesById.get(id)?.group === '玫瑰公园';
+type AutoFields = Pick<HuntConfig, 'target' | 'scripts' | 'reverseAuto' | 'starterAuto' | 'transitionReserve'>;
+/** 御三家没有钓竿，艾姆利多和克雷色利亚会游走，达克莱伊和谢米在地下测种，都不能用钓竿测种（SPEC-41）。 */
+const NO_ROD = [387, 390, 393, 481, 488, 491, 492];
+/** 槽位留空时能否由程序完成。反查还要玩家另外选择（SPEC-40 至 SPEC-43）。 */
+export const canAuto = (slot: string, c: AutoFields) => !c.starterAuto && (slot === 'shiny' || slot === 'reverse' ? isParkSpecies(c.target.species)
+  : (slot === 'seed' || (slot === 'advance' && !(c.scripts.transition && c.transitionReserve > 0))) && !NO_ROD.includes(c.target.species));
+/** 本轮这个槽位是否由程序完成。 */
+export const isAuto = (slot: keyof HuntConfig['scripts'], c: AutoFields) => !c.scripts[slot] && canAuto(slot, c) && (slot !== 'reverse' || !!c.reverseAuto);
+/** SPEC-42：未出闪时是否由程序捕捉并反查。 */
+export const autoReverse = (c: AutoFields) => isAuto('reverse', c);
 
 export const NATURES = [
   '勤奋', '怕寂寞', '勇敢', '固执', '顽皮', '大胆', '坦率', '悠闲', '淘气', '乐天',

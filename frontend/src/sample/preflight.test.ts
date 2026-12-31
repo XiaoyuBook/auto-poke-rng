@@ -54,6 +54,20 @@ it('样例仅提示版本独占和同步限制，缺过场配置仍能补齐', a
   expect(missingRequired(missing)).toMatchObject([{ id: 'transitionConfig', why: '尚无眼睛模板，或当前画面不可用' }]);
 });
 
+// SPEC-38：定点与过场没有眼睛模板时由程序自动寻找，只提醒。自动 TID 仍须先有模板。
+it('没有眼睛模板时定点可以启动，自动 TID 仍要求补齐', async () => {
+  const backend = new SampleBackend();
+  backend.seedConfigs.forEach((config) => { config.hasTemplate = false; });
+  const saved = await backend.request('hunt.getConfig', {});
+  const config = { ...saved, transitionReserve: 1, transitionConfigId: 'config_transition.json',
+    scripts: { ...saved.scripts, transition: '达克莱伊过场.txt' } };
+  const items = rows(await backend.request('hunt.preflight', { config }));
+  for (const id of ['seedConfig', 'transitionConfig'])
+    expect(items).toContainEqual(expect.objectContaining({ id, required: false, status: 'warn', why: '尚无眼睛模板，测种前将自动放大画面寻找眼睛' }));
+  const tid = rows(await backend.request('tid.preflight', { config: await backend.request('tid.getConfig', {}) }));
+  expect(missingRequired(tid)).toContainEqual(expect.objectContaining({ id: 'seedConfig', status: 'missing' }));
+});
+
 // SPEC-08/09/26：样例只回显显式修改的 Delay，普通与托管的同物种策略、其他物种及校准阈值各自保存。
 it('整份草稿、单项 Delay 和校准分别保存，重开保留未编辑的策略', async () => {
   const backend = new SampleBackend();

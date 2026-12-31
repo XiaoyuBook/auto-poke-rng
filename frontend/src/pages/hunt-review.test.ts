@@ -834,8 +834,9 @@ it.each(Array.from({ length: 64 }, (_, i) => i))('「脚本」那句话和选了
   view();
   await vi.advanceTimersByTimeAsync(300);
   const item = listed(view(), 'scripts'), lost = [!picked.seed && '测种脚本', !picked.shiny && '撞闪脚本'].filter(Boolean);
-  const off = [!picked.advance && '过帧', !picked.reverse && '反查'].filter(Boolean);
-  expect(text(item)).toBe('脚本' + [lost.length && `尚缺${lost.join('、')}`, picked.shiny && '撞闪「shiny用」', off.length ? `未启用${off.join('、')}` : '其余均已就绪', picked.transition && '含过场', escape && '逃跑续搜'].filter(Boolean).join('，'));
+  // SPEC-43：没选过帧脚本时由程序过帧，启用过场后除外。
+  const auto = !picked.advance && !picked.transition, off = [!picked.advance && !auto && '过帧', !picked.reverse && '反查'].filter(Boolean);
+  expect(text(item)).toBe('脚本' + [lost.length && `尚缺${lost.join('、')}`, auto && '过帧由程序完成', picked.shiny && '撞闪「shiny用」', off.length ? `未启用${off.join('、')}` : '其余均已就绪', picked.transition && '含过场', escape && '逃跑续搜'].filter(Boolean).join('，'));
   expect(nodes(item).filter((node) => node.props.className === 'no').map((node) => text(node).replace('，', ''))).toEqual(lost.length ? [`尚缺${lost.join('、')}`] : []);
 });
 
@@ -929,13 +930,14 @@ it.each([1, 17, 20261224])('粘贴的 Seed 带前缀、空格或小写时十六�
   expect(cleanSeed('0x1234567890ABCDEF99')).toBe('1234567890ABCDEF');
 });
 
-// 测种脚本只在从它开始时必选。其余槽除了撞闪都能退回「不使用」，原反例：测种脚本选过以后清不掉。
-it.each((['seed', 'advance', 'shiny', 'reverse'] as const).flatMap((slot) => (['script', 'capture', 'correction'] as const).map((start) => ({ slot, start }))))('起点 $start 时 $slot 脚本能不能退回「不使用」', ({ slot, start }) => {
-  const cfg: HuntConfig = { ...readyHunt(new SampleBackend()), start };
+// 测种脚本只在从它开始时必选。其余槽除了撞闪都能退回「不使用」，能由程序完成的退回「由程序完成」。原反例：测种脚本选过以后清不掉。
+it.each(([493, 491] as const).flatMap((species) => (['seed', 'advance', 'shiny', 'reverse'] as const).flatMap((slot) => (['script', 'capture', 'correction'] as const).map((start) => ({ species, slot, start })))))('目标 $species 起点 $start 时 $slot 脚本能不能清掉', ({ species, slot, start }) => {
+  const base = readyHunt(new SampleBackend()), cfg: HuntConfig = { ...base, start, target: { ...base.target, species } };
   cfg.scripts = { ...cfg.scripts, [slot]: '某个脚本.txt' };
   const setCfg = vi.fn(), view = openStage(() => ({ cfg, savedConfig: cfg, setCfg, dirty: false, applySaved: vi.fn() }));
   view.go('scripts');
-  const none = button(view.slot(slot), '不使用'), free = slot !== 'shiny' && !(slot === 'seed' && start === 'script');
+  const auto = species === 493 && (slot === 'seed' || slot === 'advance');
+  const none = button(view.slot(slot), auto ? '由程序完成' : '不使用'), free = auto || (slot !== 'shiny' && !(slot === 'seed' && start === 'script'));
   expect(!!none).toBe(free);
   if (!free) return;
   none.props.onClick();
@@ -1912,4 +1914,62 @@ it.each([
   view();
   await vi.advanceTimersByTimeAsync(160);
   expect(shownRunId(), '火叶新增 R2 后').toBe(expectedAfterFrlg);
+});
+
+// SPEC-40/41/43：地面定点的测种和过帧、石台宝可梦的撞闪能交给程序，选中后清空脚本，标题和清单都写明由程序完成。
+const AUTO_SLOTS = [['seed', '测种'], ['advance', '过帧'], ['shiny', '撞闪']] as const;
+it.each(([[249, ['seed', 'advance', 'shiny']], [384, ['seed', 'advance', 'shiny']], [493, ['seed', 'advance']], [481, []], [491, []]] as [number, string[]][]).flatMap(([species, slots]) => AUTO_SLOTS.map(([slot, name]) => ({ species, offered: slots.includes(slot), slot, name }))))('目标 $species 的$name能否由程序完成：$offered', ({ species, offered, slot, name }) => {
+  const base = readyHunt(new SampleBackend());
+  let cfg: HuntConfig = { ...base, start: 'script', target: { ...base.target, species }, scripts: { ...base.scripts, [slot]: '某个脚本.txt' } };
+  const setCfg = vi.fn((next: HuntConfig) => { cfg = next; }), view = openStage(() => ({ cfg, savedConfig: cfg, setCfg, dirty: false, applySaved: vi.fn() }));
+  view.go('scripts');
+  const pick = button(view.slot(slot), '由程序完成');
+  expect(!!pick).toBe(offered);
+  if (!offered) return;
+  pick.props.onClick();
+  expect(cfg.scripts[slot]).toBeNull();
+  expect(text(view.slot(slot))).toContain(`${name}由程序完成`);
+  expect(text(listed(view(), 'scripts'))).toContain(`${name}由程序完成`);
+  // 只在玫瑰公园实测过，其他定点要写明。
+  if (slot !== 'shiny') expect(text(view.slot(slot)).includes('尚未实机验证')).toBe(species === 493);
+});
+
+it('启用过场后，过帧仍须选脚本', () => {
+  const base = readyHunt(new SampleBackend());
+  const cfg: HuntConfig = { ...base, transitionReserve: 1000, target: { ...base.target, species: 249 }, scripts: { ...base.scripts, advance: null, transition: '过场.txt' } };
+  const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
+  view.go('scripts');
+  expect(button(view.slot('advance'), '由程序完成')).toBeFalsy();
+});
+
+it.each([[249, []], [493, ['shiny']], [491, ['seed', 'shiny']]] as const)('目标 %s 不选测种和撞闪脚本时，样例预检缺 %j', async (species, missing) => {
+  const backend = new SampleBackend(), base = readyHunt(backend);
+  const items = await backend['huntPreflight']({ ...base, start: 'script', target: { ...base.target, species }, scripts: { ...base.scripts, seed: null, shiny: null } });
+  expect(items.filter((item) => item.group === 'script' && item.status === 'missing').map((item) => item.id)).toEqual(missing);
+});
+
+// SPEC-42：石台宝可梦的反查多一项「由程序完成」，「不使用」仍是不反查，两者和脚本互斥。
+it('石台宝可梦的反查可在程序、脚本与不使用之间切换', () => {
+  const base = readyHunt(new SampleBackend());
+  let cfg: HuntConfig = { ...base, target: { ...base.target, species: 249 }, scripts: { ...base.scripts, reverse: '某个脚本.txt' } };
+  const setCfg = vi.fn((next: HuntConfig) => { cfg = next; }), view = openStage(() => ({ cfg, savedConfig: cfg, setCfg, dirty: false, applySaved: vi.fn() }));
+  view.go('scripts');
+  button(view.slot('reverse'), '由程序完成')!.props.onClick();
+  expect([cfg.reverseAuto, cfg.scripts.reverse]).toEqual([true, null]);
+  expect(text(view.slot('reverse'))).toContain('反查由程序完成');
+  expect(text(listed(view(), 'scripts'))).toContain('反查由程序完成');
+  button(view.slot('reverse'), '不使用')!.props.onClick();
+  expect([cfg.reverseAuto, cfg.scripts.reverse]).toEqual([false, null]);
+  expect(text(view.slot('reverse'))).toContain('未启用反查脚本');
+});
+
+it('其他宝可梦不提供由程序反查，留着开关也不生效', async () => {
+  const backend = new SampleBackend(), base = readyHunt(backend);
+  const cfg: HuntConfig = { ...base, reverseAuto: true, target: { ...base.target, species: 493 }, scripts: { ...base.scripts, reverse: null } };
+  const view = openStage(() => ({ cfg, savedConfig: cfg, setCfg: vi.fn(), dirty: false, applySaved: vi.fn() }));
+  view.go('scripts');
+  expect(button(view.slot('reverse'), '由程序完成')).toBeFalsy();
+  expect(text(view.slot('reverse'))).toContain('未启用反查脚本');
+  const status = async (species: number) => (await backend['huntPreflight']({ ...cfg, target: { ...cfg.target, species } })).find((item) => item.id === 'reverse')?.status;
+  expect([await status(493), await status(249)]).toEqual(['warn', 'ok']);
 });

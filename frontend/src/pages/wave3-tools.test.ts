@@ -1686,6 +1686,29 @@ describe('SPEC-22/24/28 自动 TID 与记录', () => {
     expect(text(tree).includes('请于游戏内核对训练家卡片上的号码')).toBe(outcome === 'named');
   });
 
+  // SPEC-36：号码不符后自动重开的一轮没有停机报告。程序已经读出号码，不能再说成取名脚本，也不请玩家去核对。
+  it('自动重开的轮次写明实际号码，不提示人工核对', async () => {
+    const summary: RoundSummary = {
+      runId: 'tid-run', round: 1, kind: 'tid', outcome: 'named', startedAt: 1, endedAt: 2,
+      frozen: { delay: 8, species: 0, strategy: 'fixed', scriptWaitFrames: 0 },
+      candidateCount: 0, warnings: [], researchCount: 0,
+    };
+    const line = '号码与目标不符：游戏显示 481871，目标为 905180。';
+    wire.request.mockImplementation(async (command: string) => command === 'records.timeline'
+      ? [{ id: 't', at: 1, kind: 'result', text: line, data: {} }] : [summary]);
+    const page = RecordsPage() as Element;
+    const view = mount(() => (page.type as (props: Element['props']) => ReactNode)(page.props));
+    view();
+    await flush();
+    const details = nodes(view()).find((node) => node.props.round === summary)!;
+    const round = mount(() => (details.type as (props: Element['props']) => ReactNode)(details.props));
+    round();
+    await flush();
+    const tree = round();
+    expect(text(tree)).not.toContain('请于游戏内核对训练家卡片上的号码');
+    expect(nodes(tree).some((node) => node.props.items?.[0]?.text === line)).toBe(true);
+  });
+
   // Issue #108：珍钻与火叶混在一起时都能打开，一眼看得出属于哪个游戏，并能按游戏筛选。
   // 火叶没有候选快照，不去查候选；没有的判闪结论写明没有，不留空也不当成未闪。
   it('珍钻与火叶记录混在一起时按游戏区分、筛选并显示各自内容', async () => {

@@ -52,6 +52,15 @@
 .tid-pool[data-empty] { padding-left: 0; }
 .tid-pool[data-empty] .tid-hint { font-size: 17px; }
 
+/* 主角外观：两行四列，次序与游戏内一致 */
+.tid-looks { display: grid; grid-template-columns: repeat(4, minmax(0, 132px)); gap: 10px; margin-top: 14px; }
+.tid-look { position: relative; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--well); cursor: pointer; line-height: 0; }
+.tid-look img { width: 100%; opacity: 0.72; transition: opacity var(--motion-fast); }
+.tid-look:hover img, .tid-look[aria-checked='true'] img { opacity: 1; }
+.tid-look[aria-checked='true'] { outline: 3px solid var(--sig); outline-offset: 2px; }
+.tid-look:focus-visible { outline: 3px solid var(--tx-1); outline-offset: 2px; }
+.tid-look svg { position: absolute; right: 6px; bottom: 6px; padding: 3px; border-radius: 50%; background: var(--sig); color: var(--sig-ink, #221a42); }
+
 /* ── 运行页 ── */
 .tid-hit p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; margin: 0; }
 .tid-hit b { font-weight: 500; font-size: 1.12em; }

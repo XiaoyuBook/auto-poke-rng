@@ -455,8 +455,8 @@ function RoundDetails({ round, taskStatus, taskPhase, activeSummary, activeSnaps
             <div><dt>Seed1</dt><dd><Seed v={round.seed1} label="Seed1" /></dd></div>
           </dl>
           </>}
-          {/* SPEC-24: 轮次没有停机报告时也要提醒玩家核对训练家卡片。 */}
-          {isTid && round.outcome === 'named' && !report && <div className="callout">取名脚本已执行完毕，请于游戏内核对训练家卡片上的号码。</div>}
+          {/* SPEC-24/36: 轮次没有停机报告时也要提醒玩家核对训练家卡片。程序已读出号码的一轮，结果写在「经过」里。 */}
+          {isTid && round.outcome === 'named' && !report && !timeline?.some((item) => item.text.startsWith('号码与目标不符')) && <div className="callout">取名脚本已执行完毕，请于游戏内核对训练家卡片上的号码。</div>}
           {warnings.length > 0 && <div className="callout warn"><I.warn s={14} />{warnings.join('；')}</div>}
           {report && <RecordStopEvidence report={report} showCandidate={showCandidate} />}
           {!!timeline?.length && <section className="rec-past" data-tour="record-timeline"><h2>经过</h2><Timeline items={timeline} /></section>}

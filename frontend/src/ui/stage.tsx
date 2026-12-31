@@ -200,8 +200,8 @@ export function SlotString<K extends string>({ slots, slot, onPick }: { slots: S
   );
 }
 
-/** 脚本文件清单：同类在前，其余在后，点一下就换。`none` 给出时最前面多一项「不使用」。 */
-export function ScriptFiles({ load, value, category, label, none, onPick }: { load: Scripts; value?: string | null; category: ScriptFile['category']; label: string; none?: boolean; onPick: (path: string | null) => void }) {
+/** 脚本文件清单：同类在前，其余在后，点一下就换。`none` 给出时最前面多一项「不使用」，给出文字则以它为名。 */
+export function ScriptFiles({ load, value, category, label, none, builtin, onPick }: { load: Scripts; value?: string | null; category: ScriptFile['category']; label: string; none?: boolean | string; /** 「由程序完成」是否选中；给出时单列一项，与「不使用」并存。 */ builtin?: { on: boolean; pick: () => void }; onPick: (path: string | null) => void }) {
   const [q, setQ] = useState(''), [at, setAt] = useState(-1), list = useRef<HTMLDivElement>(null), { files } = load;
   useEffect(() => { setQ(''); setAt(-1); list.current?.scrollTo?.(0, 0); }, [label]);
   const key = q.trim().toLowerCase(), found = files.filter((f) => !key || f.path.toLowerCase().includes(key));
@@ -235,7 +235,8 @@ export function ScriptFiles({ load, value, category, label, none, onPick }: { lo
           if (e.key === 'Escape' && q) { e.preventDefault(); e.stopPropagation(); setQ(''); setAt(-1); }
         }} /></label>
       <div className="hs-filel" ref={list} id="script-list" role="listbox" aria-label={label}>
-        {!key && none && <button {...item(null, !value)}><span>不使用</span>{!value && <I.check s={15} />}</button>}
+        {!key && builtin && <button className={'hs-file' + (builtin.on ? ' on' : '')} role="option" aria-selected={builtin.on} onClick={builtin.pick}><span>由程序完成</span>{builtin.on && <I.check s={15} />}</button>}
+        {!key && none && <button {...item(null, !value && !builtin?.on)}><span>{none === true ? '不使用' : none}</span>{!value && !builtin?.on && <I.check s={15} />}</button>}
         {mine.map(row)}
         {rest.length > 0 && <h4>其他脚本</h4>}
         {rest.map(row)}

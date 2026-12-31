@@ -18,6 +18,7 @@ export interface NavItem {
 }
 
 export interface NavGroup {
+  /** 分组标题，空串表示不显示标题。 */
   g: string;
   items: NavItem[];
 }
@@ -38,7 +39,9 @@ export const GAMES: readonly Game[] = [
     sub: '晶灿钻石　明亮珍珠',
     available: true,
     nav: [
-      { g: '自动任务', items: [{ p: 'hunt', l: '定点乱数', ic: 'hunt' }, { p: 'tid', l: 'TID 乱数', ic: 'tid' }] },
+      // SPEC-39：全自动排在最前，不另设分组标题。后两页留给需要自选脚本或其他语言的玩家。
+      { g: '', items: [{ p: 'auto', l: '全自动', ic: 'hunt' }] },
+      { g: '半自动', items: [{ p: 'hunt', l: '定点乱数', ic: 'hunt' }, { p: 'tid', l: 'TID 乱数', ic: 'tid' }] },
       { g: '工具', items: [
         { p: 'static', l: '定点数据', ic: 'table', offline: true },
         { p: 'capture', l: '测种与校正', ic: 'eye' },
