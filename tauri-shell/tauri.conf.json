@@ -15,7 +15,6 @@
     "resources": {
       "resources/ocr-manifest.json": "ocr-manifest.json",
       "../script": "script",
-      "../data/bdsp-starter": "data/bdsp-starter",
       "../third_party/Project_Xs_CHN/configs": "config/configs"
     }
   }

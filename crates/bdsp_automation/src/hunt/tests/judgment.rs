@@ -650,6 +650,8 @@ fn golden_reverse_guard_records_delay_and_retains_frame_without_input() {
         ctx.start_round(&key, TaskKind::Hunt, Phase::Reverse, frozen.clone())
             .unwrap();
         let execution = HuntRound {
+            eyes: Default::default(),
+            dex: Default::default(),
             runner: &runner,
             ctx: &ctx,
             key: &key,
@@ -660,6 +662,7 @@ fn golden_reverse_guard_records_delay_and_retains_frame_without_input() {
             parent_snapshot_id: None,
             sync_active: false,
             locked_target: None,
+            zoomed: true,
         };
         let hit_adv = case["hitAdv"].as_u64().unwrap();
         let shiny = case["shiny"].as_u64().unwrap() as u8;

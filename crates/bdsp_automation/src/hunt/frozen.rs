@@ -1,10 +1,12 @@
-use super::candidate::{lexicon_index, rng_filter};
+use super::{
+    candidate::{lexicon_index, rng_filter},
+    park,
+};
 use crate::{
-    ports::WorkflowFailure,
-    preflight::uses_teleport_slot,
-    scripts::{FrozenScripts, slot_name},
+    ports::WorkflowFailure, preflight::uses_teleport_slot, scripts::FrozenScripts,
     starter::ManagedRecipe,
 };
+use bdsp_actions::controller_port::HatDir;
 use bdsp_actions::{
     blink::{BlinkCaptureConfig, EyeTemplate},
     ocr_panels::SummaryRegions,
@@ -22,7 +24,8 @@ use bdsp_rng::{
 /// 预检构建的眼睛模板和测种时序。区域为原图像素，采集预算为毫秒。
 #[derive(Clone, Debug)]
 pub struct HuntSeedTemplate {
-    pub template: EyeTemplate,
+    /// 玩家保存的眼睛模板。还没有截取时为 `None`，由测种前的自动寻找补上（SPEC-38）。
+    pub template: Option<EyeTemplate>,
     pub capture: BlinkCaptureConfig,
     pub npc: u8,
     pub one_pk_npc: bool,
@@ -37,7 +40,7 @@ pub struct HuntOcrRegions {
     pub dialog: Option<RectPx>,
     /// 御三家第二段战斗按钮框，缺省时使用动作侧的战斗框探针。
     pub starter_battle: Option<RectPx>,
-    /// 反查双页所用区域，配置 `reverse` 脚本时需要提供。
+    /// 反查双页所用区域，反查时需要提供。
     pub summary: Option<SummaryRegions>,
 }
 
@@ -53,6 +56,11 @@ pub struct HuntPreparation {
     pub video_generation: u64,
     pub controller_generation: u64,
     pub ocr_regions: HuntOcrRegions,
+    /// SPEC-41：石台宝可梦由程序重开读档时，钓竿在快捷道具里的方向。
+    /// 选了测种脚本、目标不在石台或文字识别不可用时为 `None`。
+    pub park_rod: Option<HatDir>,
+    /// SPEC-43：由程序翻图鉴过帧时，钓竿在快捷道具里的方向。不由程序过帧时为 `None`。
+    pub advance_rod: Option<HatDir>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -122,27 +130,21 @@ impl HuntRunFrozen {
             if !managed.allows_start(config.start) {
                 return Err(WorkflowFailure::script("全自动流程须从测种开始"));
             }
-            // SPEC-08：内置资源必须真实冻结，不能由空槽或玩家选择的同名脚本替代。
-            for &(slot, _) in managed.spec().scripts {
-                if managed.spec().requires_slot(slot, config.start)
-                    && !prepared.scripts.contains_key(slot)
-                {
-                    return Err(WorkflowFailure::script(format!(
-                        "缺少内置的{}脚本",
-                        slot_name(slot)
-                    )));
-                }
-            }
-        } else if !prepared.scripts.contains_key("shiny") {
+        } else if !prepared.scripts.contains_key("shiny") && !park::builtin(config) {
             return Err(WorkflowFailure::script("尚未设定撞闪脚本"));
         }
-        if config.start == StartPoint::Script && !prepared.scripts.contains_key("seed") {
+        if config.start == StartPoint::Script
+            && !recipe.is_managed()
+            && !prepared.scripts.contains_key("seed")
+            && prepared.park_rod.is_none()
+        {
             return Err(WorkflowFailure::script("自测种脚本开始，须先设定测种脚本"));
         }
         if config.start == StartPoint::Correction && prepared.existing_seed.is_none() {
             return Err(WorkflowFailure::script("自校正开始，须先填写已有 Seed"));
         }
         if (prepared.scripts.contains_key("reverse")
+            || park::builtin_reverse(config)
             || recipe.managed().is_some_and(|r| r.spec().requires_summary))
             && prepared.ocr_regions.summary.is_none()
         {
@@ -177,7 +179,11 @@ impl HuntRunFrozen {
         let wait_frames = if matches!(recipe, HuntRecipe::Managed(_)) {
             0
         } else {
-            prepared.scripts["shiny"].script_wait_frames
+            // SPEC-40：内置撞帧由流程等到触发帧，没有脚本内部的等待。
+            prepared
+                .scripts
+                .get("shiny")
+                .map_or(0, |script| script.script_wait_frames)
         };
         prepared.first_round.script_wait_frames = wait_frames;
         validate_round(
@@ -194,6 +200,13 @@ impl HuntRunFrozen {
             sync_lead,
             wait_frames,
         })
+    }
+
+    /// 能否重开游戏开始下一轮。SPEC-37/41：托管和地面定点可由程序重开，其余需要测种脚本。
+    pub(super) fn can_reopen(&self) -> bool {
+        self.recipe.is_managed()
+            || self.prepared.park_rod.is_some()
+            || self.prepared.scripts.contains_key("seed")
     }
 
     /// 读取冻结的配方类型。

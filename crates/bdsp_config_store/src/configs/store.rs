@@ -48,7 +48,7 @@ impl ConfigStore {
         }
     }
 
-    fn automation_path(&self, file: &str) -> PathBuf {
+    pub(super) fn automation_path(&self, file: &str) -> PathBuf {
         self.root.join("automation").join(file)
     }
 

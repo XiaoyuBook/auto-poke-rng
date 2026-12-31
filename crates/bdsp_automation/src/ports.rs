@@ -19,7 +19,8 @@ use bdsp_actions::{
         pixel::{Rect, encode_png},
     },
     zoom::{
-        ZoomError, detect_zoom_overlay, park_to_switch_home_after_video_fault, recover_zoom_overlay,
+        ZoomError, ZoomOutcome, detect_zoom_overlay, park_to_switch_home_after_video_fault,
+        recover_zoom_overlay,
     },
 };
 use bdsp_config_store::configs::{LoopMode, StartPoint};
@@ -90,6 +91,11 @@ pub struct NamingResultWire {
     pub trigger_adv: i64,
     pub actual_adv: u64,
     pub waited_ms: f64,
+    /// SPEC-36：游戏里显示的六位 ID。使用取名脚本时不读取，为 `None`。
+    pub read_tid: Option<u32>,
+    /// SPEC-36：号码不符时由实际号码反推的落点 Adv，与停机说明同源。
+    /// 没有读出号码、号码相符或目标附近没有该号码时为 `None`。
+    pub landed_adv: Option<u64>,
 }
 
 /// 与账本提交顺序一致的运行增量，由网关投影到桌面契约。
@@ -423,6 +429,11 @@ impl AutomationContext<'_> {
 
     /// 轮前检测并恢复 Switch 缩放。无 OCR 时使用几何检测；复验失败时阻止测种脚本。
     pub fn recover_zoom(&self) -> Result<(), WorkflowFailure> {
+        self.leave_zoom().map(|_| ())
+    }
+
+    /// 同 [`Self::recover_zoom`]，返回画面原先有没有放大。收不到画面、无从判断时为 `None`。
+    pub fn leave_zoom(&self) -> Result<Option<ZoomOutcome>, WorkflowFailure> {
         self.check()?;
         let ocr = self.ocr.map(Arc::as_ref);
         // SPEC-01: 无 OCR 仍要检查现有画面。当前代完全无帧时无法几何检测，由后续采集处理。
@@ -432,7 +443,7 @@ impl AutomationContext<'_> {
                 Err(VideoError::NoFrames)
             )
         {
-            return self.check();
+            return self.check().map(|()| None);
         }
         let lease = self.lease()?;
         let mut cursor = FrameCursor::new(self.frame_hub.as_ref(), self.expected_video_gen);
@@ -443,12 +454,15 @@ impl AutomationContext<'_> {
         let released = lease.release_neutral();
         self.check()?;
         match result {
-            Ok(_)
-            | Err(ZoomError::Action(
+            Ok(outcome) => {
+                released?;
+                Ok(Some(outcome))
+            }
+            Err(ZoomError::Action(
                 ActionError::TimedOut | ActionError::Video(VideoError::NoFrames),
             )) => {
                 released?;
-                Ok(())
+                Ok(None)
             }
             Err(ZoomError::Action(error)) => Err(error.into()),
             Err(error) => Err(WorkflowFailure::script(error)),

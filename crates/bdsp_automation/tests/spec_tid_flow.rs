@@ -1332,3 +1332,23 @@ fn spec14_numeric_search_keeps_every_timestamp_and_sparse_lock() {
         assert_eq!(result.writes_after_search, 2);
     }
 }
+
+#[test]
+fn spec33_builtin_opening_stops_before_capture_when_the_screen_never_changes() {
+    // SPEC-33：没有新画面时，内置开局不按键、不进入测种，保留现场后以可读原因停机；允许多轮也不重开。
+    let mut settings = config(vec![123]);
+    settings.start = StartPoint::Script;
+    settings.loop_mode = LoopMode::Count { count: 3 };
+    let result = run(settings, false, &[Capture::Good], Lag::default());
+    assert_eq!(result.report.code, StopCode::ScriptError);
+    assert_eq!(result.report.key.round, 1);
+    assert_eq!(result.report.phase, Phase::SeedScript);
+    assert!(
+        result.report.detail.contains("自动开局"),
+        "{}",
+        result.report.detail
+    );
+    assert_eq!(result.report.frame_preserved, Some(true));
+    assert!(!result.sent_game_input);
+    assert!(result.zoom_at_capture.is_empty());
+}

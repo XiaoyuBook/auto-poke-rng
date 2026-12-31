@@ -18,6 +18,7 @@ use serde_json::Value;
 
 use crate::{
     hunt::HuntRecipe,
+    naming::TrainerPlan,
     ports::WorkflowFailure,
     scripts::{FrozenScript, FrozenScripts},
 };
@@ -95,7 +96,8 @@ pub struct PreflightDevices {
 #[derive(Clone, Copy, Debug)]
 pub struct TemplateReadiness<'a> {
     pub kind: SeedKind,
-    pub template: &'a EyeTemplate,
+    /// 还没有截取模板时为 `None`。
+    pub template: Option<&'a EyeTemplate>,
     pub capture: BlinkCaptureConfig,
 }
 
@@ -306,6 +308,7 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
             ctx.template,
             ctx.devices,
             spec.map_or(SeedKind::Normal, |spec| spec.seed.1),
+            true,
         ))
     });
     checker.register(move |ctx| {
@@ -316,23 +319,44 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
                 ctx.transition_template,
                 ctx.devices,
                 SeedKind::Transition,
+                true,
             )
         })
     });
     checker.register(move |ctx| {
         // SPEC-10: 从玩家现场起步可完成首轮，未配脚本时只禁止重开。
+        // SPEC-37：托管由程序读档重开，没有测种和反查脚本。
         let required = ctx.config.start == StartPoint::Script;
-        Some(script_item(
-            ctx.scripts.get("seed"),
-            ctx.devices,
-            "seed",
-            "测种脚本",
-            required,
-        ))
+        // SPEC-41：地面定点没有选脚本时由程序重开读档，靠文字识别认画面。
+        if custom && crate::hunt::builtin_park_seed(ctx.config) {
+            return Some(condition(
+                "seed",
+                "测种脚本",
+                required,
+                ctx.devices.ocr_ready,
+                if required {
+                    "由程序重开游戏需要识别画面文字，OCR 引擎尚未就绪"
+                } else {
+                    "由程序重开游戏需要识别画面文字，OCR 引擎尚未就绪，本次仅可运行首轮"
+                },
+                "配置 OCR 引擎",
+            ));
+        }
+        custom.then(|| {
+            script_item(
+                ctx.scripts.get("seed"),
+                ctx.devices,
+                "seed",
+                "测种脚本",
+                required,
+            )
+        })
     });
     checker.register(move |ctx| {
         custom.then(|| {
             let issue = match ctx.scripts.get("shiny") {
+                // SPEC-40：石台宝可梦没有选脚本时由程序撞帧，选了却读不到仍算缺失。
+                None if crate::hunt::park::builtin(ctx.config) => None,
                 None => Some("撞闪脚本未选定或无法编译".into()),
                 // SPEC-09：只有两种游走精灵启用同步时才按实际队首选择瞬移手。
                 Some(script) => script
@@ -368,6 +392,9 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
             let required = chosen || ctx.config.max_wait < ctx.config.range || transition_advance;
             let issue = match script {
                 None if chosen => Some("过帧脚本不存在或无法编译".into()),
+                // SPEC-43：地面定点没有选脚本时由程序翻图鉴，靠文字识别认菜单。
+                None if crate::hunt::builtin_advance(ctx.config) => (!ctx.devices.ocr_ready)
+                    .then(|| "由程序过帧需要识别画面文字，OCR 引擎尚未就绪".into()),
                 None if transition_advance => Some("最晚触发帧超出过场预留，请选择过帧脚本".into()),
                 None if required => Some(format!(
                     "请选择过帧脚本，或将等待上限调至不低于搜索上限（{} 帧）",
@@ -396,13 +423,19 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
         })
     });
     checker.register(move |ctx| {
-        Some(script_item(
-            ctx.scripts.get("reverse"),
-            ctx.devices,
-            "reverse",
-            "捕捉反查脚本",
-            spec.map_or_else(|| selected(ctx, "reverse"), |spec| spec.requires_summary),
-        ))
+        // SPEC-42：由程序反查时没有脚本可检查，文字识别与能力区域另有检查项。
+        if custom && crate::hunt::builtin_park_reverse(ctx.config) {
+            return Some(check_item("reverse", "捕捉反查脚本", false, None, ""));
+        }
+        custom.then(|| {
+            script_item(
+                ctx.scripts.get("reverse"),
+                ctx.devices,
+                "reverse",
+                "捕捉反查脚本",
+                selected(ctx, "reverse"),
+            )
+        })
     });
     checker.register(move |ctx| {
         transition_configured(ctx, custom).then(|| {
@@ -447,7 +480,8 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
     });
     checker.register(move |ctx| {
         let needs_ocr = spec.map_or(ctx.config.shiny_threshold_sec > 0.0, |s| s.requires_ocr)
-            || ctx.scripts.contains_key("reverse");
+            || ctx.scripts.contains_key("reverse")
+            || custom && crate::hunt::builtin_park_reverse(ctx.config);
         needs_ocr.then(|| {
             condition(
                 "ocr",
@@ -458,25 +492,6 @@ fn hunt_checker<'a>(config: &HuntConfig) -> ReadinessChecker<HuntPreflight<'a>> 
                 "配置 OCR 引擎",
             )
         })
-    });
-    checker.register(move |ctx| {
-        let spec = spec?;
-        let (id, label) = spec.script_check;
-        let ready = spec
-            .scripts
-            .iter()
-            // SPEC-10：直接从当前画面捕获时，测种脚本只在重开才需要。
-            .all(|(slot, _)| {
-                !spec.requires_slot(slot, ctx.config.start) || ctx.scripts.contains_key(*slot)
-            });
-        Some(condition(
-            id,
-            label,
-            true,
-            ready,
-            "内置的测种或反查脚本无法编译",
-            "检查内置脚本资源",
-        ))
     });
     checker
 }
@@ -517,9 +532,26 @@ fn tid_checker<'a>() -> ReadinessChecker<TidPreflight<'a>> {
             ctx.template,
             ctx.devices,
             SeedKind::Tid,
+            false,
         ))
     });
     checker.register(|ctx| {
+        // SPEC-33/35：内置开局和内置取名全程靠文字识别，须在首键前确认引擎可用。
+        (builtin_opening(ctx.config) || builtin_naming(ctx.config)).then(|| {
+            condition(
+                "ocr",
+                "OCR 引擎",
+                true,
+                ctx.devices.ocr_ready,
+                "内置流程需要识别画面文字，OCR 引擎尚未就绪",
+                "配置 OCR 引擎",
+            )
+        })
+    });
+    checker.register(|ctx| {
+        if builtin_opening(ctx.config) {
+            return Some(condition("tidSeed", "测种脚本", true, true, "", ""));
+        }
         Some(script_item(
             ctx.scripts.get("seed"),
             ctx.devices,
@@ -530,6 +562,18 @@ fn tid_checker<'a>() -> ReadinessChecker<TidPreflight<'a>> {
         ))
     });
     checker.register(|ctx| {
+        if builtin_naming(ctx.config) {
+            let plan = TrainerPlan::new(&ctx.config.trainer);
+            let why = plan.as_ref().err().map_or("", String::as_str);
+            return Some(condition(
+                "tidNaming",
+                "主角与名字",
+                true,
+                plan.is_ok(),
+                why,
+                "填写主角名字与拼音",
+            ));
+        }
         Some(script_item(
             ctx.scripts.get("naming"),
             ctx.devices,
@@ -539,6 +583,25 @@ fn tid_checker<'a>() -> ReadinessChecker<TidPreflight<'a>> {
         ))
     });
     checker
+}
+
+/// SPEC-33：从脚本起步且测种脚本槽为空。选了脚本却无法编译时仍按缺脚本拦下。
+fn builtin_opening(config: &TidConfig) -> bool {
+    config.start == StartPoint::Script
+        && config
+            .scripts
+            .get("seed")
+            .and_then(Option::as_ref)
+            .is_none_or(|path| path.trim().is_empty())
+}
+
+/// SPEC-35：取名脚本槽为空时由程序取名。选了脚本却无法编译时仍按缺脚本拦下。
+fn builtin_naming(config: &TidConfig) -> bool {
+    config
+        .scripts
+        .get("naming")
+        .and_then(Option::as_ref)
+        .is_none_or(|path| path.trim().is_empty())
 }
 
 fn sync_enabled(config: &HuntConfig) -> bool {
@@ -594,7 +657,11 @@ fn template_item(
     seed: Option<TemplateReadiness<'_>>,
     devices: PreflightDevices,
     kind: SeedKind,
+    auto_eye: bool,
 ) -> ReadinessCheckItem {
+    // SPEC-38：定点与御三家在测种前自动寻找眼睛，没有模板或范围对不上当前画面都不阻止启动。
+    // 小卡比兽不放大画面，仍须先有可用的模板。
+    let mut required = true;
     let issue = match (seed, devices.video_size) {
         (Some(seed), Some(size)) => {
             let cfg = seed.capture;
@@ -602,15 +669,27 @@ fn template_item(
             if seed.kind != kind || !(0.0..=1.0).contains(&cfg.threshold) || cfg.timeout_ms == 0 {
                 Some("配置的类型、匹配阈值或采集时限无效".into())
             } else {
-                seed.template
-                    .validate_region(cfg.region, size)
-                    .err()
-                    .map(|error| error.to_string())
+                let issue = match seed.template {
+                    Some(template) => template
+                        .validate_region(cfg.region, size)
+                        .err()
+                        .map(|error| error.to_string()),
+                    None => Some("尚无眼睛模板".into()),
+                };
+                // 已就绪时仍按必需项列出，玩家能看到这一项检查过。
+                required = !auto_eye || issue.is_none();
+                issue.map(|issue| {
+                    if auto_eye {
+                        format!("{issue}，测种前将自动放大画面寻找眼睛")
+                    } else {
+                        issue
+                    }
+                })
             }
         }
         _ => Some("尚无眼睛模板，或当前画面不可用".into()),
     };
-    check_item(id, label, true, issue, "编辑测种配置")
+    check_item(id, label, required, issue, "编辑测种配置")
 }
 
 fn script_item(

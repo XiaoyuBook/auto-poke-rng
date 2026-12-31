@@ -204,6 +204,8 @@ fn first_round_seed_requirement_depends_on_start_not_loop_count() {
         for &start in starts {
             config["start"] = json!(start);
             let required = start == "script";
+            // SPEC-33：自动 TID 从脚本起步而未选脚本时使用内置开局，启动条件由 OCR 一项把关。
+            let builtin = required && mode == "tid";
             for policy in [
                 json!({"kind":"once"}),
                 json!({"kind":"count","count":2}),
@@ -213,8 +215,16 @@ fn first_round_seed_requirement_depends_on_start_not_loop_count() {
                 let checks = replay.request(&format!("{mode}.preflight"), json!({"config":config}));
                 let seed = item(&checks, slot);
                 assert_eq!(seed["required"], required);
-                assert_eq!(seed["status"], if required { "missing" } else { "warn" });
-                if !required {
+                let status = match (builtin, required) {
+                    (true, _) => "ok",
+                    (false, true) => "missing",
+                    (false, false) => "warn",
+                };
+                assert_eq!(seed["status"], status);
+                if builtin {
+                    assert_eq!(item(&checks, "ocr")["status"], "ok");
+                }
+                if builtin || !required {
                     ready(&checks);
                 }
             }
@@ -340,6 +350,27 @@ fn required_text_labels_block_before_the_first_key_and_keep_the_saved_config() {
 }
 
 #[test]
+fn spec33_builtin_opening_needs_ocr_before_the_first_key() {
+    let (replay, mut config, file) = fixture("tid", false);
+    config["start"] = json!("script");
+    config["scripts"]["seed"] = Value::Null;
+    let saved = fs::read(&file).ok();
+    let before = replay.reports();
+    // 选了却不存在的脚本仍按缺脚本拦下，不能悄悄换成内置开局。
+    for (seed, blocked) in [(Value::Null, "ocr"), (json!("missing.txt"), "tidSeed")] {
+        config["scripts"]["seed"] = seed;
+        let request = json!({"config":config});
+        let checks = replay.request("tid.preflight", request.clone());
+        assert_eq!(item(&checks, blocked)["status"], "missing", "{checks}");
+        let error = replay.core.request("tid.start", request).unwrap_err();
+        assert_eq!(error.code.as_deref(), Some("PREFLIGHT_BLOCKED"));
+    }
+    assert_eq!(fs::read(&file).ok(), saved);
+    assert_eq!(replay.reports(), before);
+    replay.shutdown();
+}
+
+#[test]
 fn active_hunt_slots_check_their_own_text_labels() {
     let (mut replay, config, _) = fixture("hunt", false);
     save_template(&mut replay, "config_transition_replay.json", "transition");
@@ -461,6 +492,12 @@ fn optional_seed_keeps_the_first_capture_and_skips_an_unavailable_restart() {
             replay.event("capture.progress", |e| e["round"] == 1 && e["done"] == 0);
             // 从采样等待直接送入超过两类采集时限的新帧，视频仍在线。
             replay.next_frame(1_200_010, 0, "automation-run");
+            if mode == "hunt" {
+                // SPEC-38：失败后先等框住的地方眨眼，再看能否放大。没有新画面时都不按键。
+                for _ in 0..2 {
+                    replay.clock.tick_to(replay.clock.now_ms() + 60_001);
+                }
+            }
             if ocr {
                 // 引擎可用时保留重开能力，首轮从现场采集，第二轮才按 B、A。
                 expect_b_then_a(&replay, before);
@@ -484,7 +521,7 @@ fn optional_seed_keeps_the_first_capture_and_skips_an_unavailable_restart() {
 }
 
 #[test]
-fn managed_starter_uses_its_own_scripts_and_still_requires_dialog_ocr() {
+fn managed_starter_needs_no_scripts_and_still_requires_dialog_ocr() {
     for ocr in [false, true] {
         let (mut replay, mut config, _) = fixture("hunt", ocr);
         save_template(&mut replay, "config_starter.json", "starter");
@@ -493,19 +530,19 @@ fn managed_starter_uses_its_own_scripts_and_still_requires_dialog_ocr() {
         config["starterAuto"] = json!(true);
         config["starterShinyThresholdSec"] = json!(1);
         config["scripts"]["reverse"] = json!("seed.txt");
-        // SPEC-08：托管固定使用内置测种与反查，普通槽位不参与校验或执行。
+        // SPEC-37：托管由程序读档和反查，普通槽位不参与校验或执行。
         let request = json!({"config":config,"delayUpdates":[]});
         let before = replay.reports().len();
         let checks = replay.request("hunt.preflight", request.clone());
-        for id in ["seed", "reverse", "starterScripts"] {
-            assert_eq!(item(&checks, id)["status"], "ok", "{checks}");
-        }
         let items = checks["items"].as_array().unwrap();
-        assert!(items.iter().all(|i| i["id"] != "advance"));
+        assert!(
+            items.iter().all(|item| item["group"] != "script"),
+            "{checks}"
+        );
         if ocr {
             ready(&checks);
             replay.request("hunt.start", request);
-            replay.pressed_index(before, |report| report.buttons == [SwitchButton::LStick]);
+            replay.pressed_index(before, |report| report.buttons == [SwitchButton::Home]);
             core_scenarios::press_stop(&replay.core);
         } else {
             assert_eq!(item(&checks, "ocr")["status"], "missing");
@@ -516,6 +553,119 @@ fn managed_starter_uses_its_own_scripts_and_still_requires_dialog_ocr() {
         }
         replay.shutdown();
     }
+}
+
+/// SPEC-37：打开接续后，御三家缺少条件时不能启动自动 TID，关闭或改用取名脚本时不检查。
+#[test]
+fn spec37_the_starter_must_be_ready_before_the_tid_run_starts() {
+    let (mut replay, mut config, _) = fixture("tid", true);
+    save_template(&mut replay, "config_starter.json", "starter");
+    config["scripts"] = json!({});
+    config["trainer"] = json!({"look":0,"name":"小雨","pinyin":"xiao yu"});
+    let row = |replay: &Replay, config: &Value| {
+        let checks = replay.request("tid.preflight", json!({"config":config}));
+        let items = checks["items"].as_array().unwrap();
+        items.iter().find(|i| i["id"] == "starterAfter").cloned()
+    };
+    assert_eq!(row(&replay, &config), None);
+    config["starterAfter"] = json!(true);
+    let missing = row(&replay, &config).unwrap();
+    assert_eq!(missing["status"], "missing");
+    assert!(missing["why"].as_str().unwrap().contains("御三家全自动"));
+    let error = replay
+        .core
+        .request("tid.start", json!({"config":config}))
+        .unwrap_err();
+    assert_eq!(error.code.as_deref(), Some("PREFLIGHT_BLOCKED"));
+
+    let mut hunt = full_hunt_config(json!({
+        "target":{"species":387,"groups":[{}]},"starterAuto":true,"starterShinyThresholdSec":1,
+    }));
+    hunt["start"] = json!("capture");
+    replay.request("hunt.saveConfig", json!({"config":hunt}));
+    let ok = row(&replay, &config).unwrap();
+    assert_eq!(ok["status"], "ok", "{ok}");
+    config["scripts"] = json!({"naming":"shiny.txt"});
+    assert_eq!(row(&replay, &config), None);
+    replay.shutdown();
+}
+
+/// SPEC-39：全自动只刷御三家时从读档开始，只写自己的设置，运行事件带上跑法。
+#[test]
+fn spec39_full_auto_starts_the_starter_without_touching_the_other_pages() {
+    let (mut replay, _, hunt_file) = fixture("hunt", true);
+    save_template(&mut replay, "config_starter.json", "starter");
+    let mut config = replay.request("auto.getConfig", json!({}));
+    config["mode"] = json!("starter");
+    config["starterDelay"] = json!(201);
+    let checks = replay.request("auto.preflight", json!({"config":config}));
+    assert_eq!(item(&checks, "delay")["status"], "missing", "{checks}");
+    config["starterDelay"] = json!(24);
+    ready(&replay.request("auto.preflight", json!({"config":config})));
+
+    let before = replay.reports().len();
+    let receipt = replay.request("auto.start", json!({"config":config}));
+    assert_eq!(receipt["config"], config);
+    let started = replay.event("run.started", |_| true);
+    assert_eq!(started["fullAuto"], "starter");
+    assert_eq!(started["kind"], "starter");
+    replay.pressed_index(before, |report| report.buttons == [SwitchButton::Home]);
+    core_scenarios::press_stop(&replay.core);
+    assert!(!hunt_file.exists());
+    assert_eq!(replay.request("auto.getConfig", json!({})), config);
+    replay.shutdown();
+}
+
+/// SPEC-39：玫瑰公园不用脚本和测种配置就能启动，从重开游戏开始，只写自己的设置。
+#[test]
+fn spec39_full_auto_starts_the_park_without_scripts_or_an_eye_template() {
+    let (mut replay, _, hunt_file) = fixture("hunt", true);
+    let mut config = replay.request("auto.getConfig", json!({}));
+    config["mode"] = json!("park");
+    let save = json!({"id":"1","name":"珍珠","version":"SP","tid":1,"sid":2,"layout":{"rod":"up"}});
+    replay.request("saves.save", json!({"saves":{"active":"1","saves":[save]}}));
+    ready(&replay.request("auto.preflight", json!({"config":config})));
+
+    let before = replay.reports().len();
+    let receipt = replay.request("auto.start", json!({"config":config}));
+    assert_eq!(receipt["config"], config);
+    let started = replay.event("run.started", |_| true);
+    assert_eq!(started["fullAuto"], "park");
+    assert_eq!(started["kind"], "hunt");
+    replay.pressed_index(before, |report| report.buttons == [SwitchButton::Home]);
+    core_scenarios::press_stop(&replay.core);
+    assert!(!hunt_file.exists());
+    assert_eq!(replay.request("auto.getConfig", json!({})), config);
+    replay.shutdown();
+}
+
+/// SPEC-39：号码这一段只用内置流程，TID 乱数页选好的脚本不参与，也不会被清掉。
+#[test]
+fn spec39_full_auto_numbers_ignore_the_tid_page_scripts() {
+    let (mut replay, page, tid_file) = fixture("tid", true);
+    replay.request("tid.saveConfig", json!({"config":page}));
+    let saved = fs::read(&tid_file).unwrap();
+    let mut config = replay.request("auto.getConfig", json!({}));
+    config["mode"] = json!("tid");
+    config["start"] = json!("capture");
+    config["targets"] = json!([573924]);
+    config["trainer"] = json!({"look":0,"name":"小雨","pinyin":"xiao yu"});
+    let checks = replay.request("auto.preflight", json!({"config":config}));
+    let eye = item(&checks, "seedConfig");
+    assert_eq!(eye["status"], "missing", "{checks}");
+    assert!(eye["why"].as_str().unwrap().contains("缺少眼睛模板"));
+
+    save_template(&mut replay, "config_munchlax.json", "tid");
+    ready(&replay.request("auto.preflight", json!({"config":config})));
+    replay.request("auto.start", json!({"config":config}));
+    let started = replay.event("run.started", |_| true);
+    assert_eq!(
+        (&started["fullAuto"], &started["kind"]),
+        (&json!("tid"), &json!("tid"))
+    );
+    core_scenarios::press_stop(&replay.core);
+    assert_eq!(fs::read(&tid_file).unwrap(), saved);
+    replay.shutdown();
 }
 
 #[test]

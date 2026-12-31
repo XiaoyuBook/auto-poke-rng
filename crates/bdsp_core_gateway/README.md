@@ -33,7 +33,8 @@
 - 定点配置的 `profile` 保存玩家游戏版本、表 ID 和里 ID。缺少档案时默认 `BD`、TID `12345`、SID `54321`，旧配置里的 `BDSP` 读取时按 `BD` 处理。预检依版本校验独占物种，候选和反查使用启动时冻结的档案。玩家 ID 影响显示 PID。
 - 普通定点冻结 `seed`、`advance`、`shiny`、`transition`、`reverse`、`escape` 六个脚本槽。历史 `sync_switch`、`sync_shiny` 路径仍可随配置读取。`autoRecordOnShiny` 默认为 `true`，定点和御三家均使用内建长按 `Capture 5000`。旧 `scripts.record` 安全忽略。
 - `capture.state.lastSuccessfulSeed` 和 `capture.lastSuccessfulSeed` 事件都携带 `seed0`、`seed1`、`source`。自动入口的 `source` 为 `hunt`、`starter` 或 `tid`。同 Seed 连续测种成功也逐次广播，快照保留最近一次。
-- 自动 TID 的 `naming.result.status` 为 `done`、`skippedLate` 或 `failed`。旧 `ocrEnabled` 和 `displayTid` 区域安全忽略。取名结束后由玩家核对。
+- 自动 TID 的 `naming.result.status` 为 `done`、`skippedLate` 或 `failed`。旧 `ocrEnabled` 和 `displayTid` 区域安全忽略。使用取名脚本时由玩家核对，内置取名另以 `readTid` 给出游戏内 ID。`starterAfter` 打开且 ID 命中时，网关等 TID 任务完全收尾后，将该号码设为当前玩家存档并启动御三家（[SPEC-37](../../docs/BEHAVIOR_SPEC.md)）。
+- `auto.*` 是全自动页的入口（[SPEC-39](../../docs/BEHAVIOR_SPEC.md)）。由它启动的运行在 `run.preparing`、`run.started` 及重连回放中带 `fullAuto`，命中后按 `full-auto.json` 接着刷御三家，未能接续时以带同一字段的 `notice` 说明原因。`park` 跑法以普通定点（`kind: hunt`）运行，反查得出的 delay 在同一编辑锁内写回 `full-auto.json`。
 - 采集硬故障以 `run.stopped.report.detail` 传递精确原因，配置的 Toast 与 QQ 通知复用该原因。准备阶段停止时 `report.round` 为 0。
 - `ocr.calibrateShiny` 返回 `suggestedThresholdSec`，等于实测间隔乘以 `1.2`，单位为秒。QQ 绑定状态含 `status`、`generation`、`remainingSeconds`，监听期间提供 `code`、`expiresAt`。
 - OCR 检查入口把调用方取消 token 透传到图像识别，识别期间停止请求不会写入过期结果。

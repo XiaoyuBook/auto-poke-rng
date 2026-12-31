@@ -812,6 +812,7 @@ fn spec07_slow_filter_locks_on_the_next_tick_without_another_full_sweep() {
             let mut injected = h.context(&|_, _| {});
             injected.video_generation = &check;
             let mut pass = HuntRound {
+                eyes: Default::default(),
                 ctx: &injected,
                 snapshot_id: round.snapshot_id.clone(),
                 parent_snapshot_id: None,

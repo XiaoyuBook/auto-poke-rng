@@ -454,7 +454,7 @@ impl CoreGateway {
             "tid" if command == "tid.rows" || command.starts_with("tid.table.") => {
                 self.request_data(command, payload)
             }
-            "hunt" | "tid" | "task" => self.request_automation(command, payload),
+            "hunt" | "tid" | "auto" | "task" => self.request_automation(command, payload),
             "notify" => self.request_notifications(command, payload),
             "frlg" => self.request_frlg(command, payload),
             "app" if command == "app.activity" => Ok(self.activity()),

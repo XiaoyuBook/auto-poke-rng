@@ -10,6 +10,10 @@ fn spec01_preserves_capture_and_correction_views_until_a_seed_script() {
         StartPoint::Script,
     ] {
         let h = Harness::new();
+        // 合成帧的采集时刻取自进程的真实时钟。虚拟时钟从零起，整包运行较久后画面会落在取帧期限之外。
+        let captured_at = h.hub.latest(1).unwrap().captured_at_ms;
+        h.now
+            .advance_by(std::time::Duration::from_millis(captured_at));
         let sleep = |duration, _: &arbiter::CancelToken| {
             h.now.advance_by(duration);
         };
@@ -34,7 +38,8 @@ fn spec01_preserves_capture_and_correction_views_until_a_seed_script() {
         assert_eq!(report.key.round, 1);
         assert_eq!(
             touches.load(Ordering::Relaxed) > 0,
-            start == StartPoint::Script
+            start == StartPoint::Script,
+            "{start:?} {report:?}"
         );
     }
 }
@@ -1479,6 +1484,16 @@ fn spec19_only_runs_reverse_ocr_when_escape_is_unavailable_and_slot_exists() {
             ctx.expected_controller_gen,
             LoopMode::Once,
         );
+        // SPEC-38：画面里要有对得上的眼睛，逃跑后的校正才不会转去放大寻找。
+        let eye = bdsp_actions::vision_ops::pixel::Rect {
+            x: 7,
+            y: 0,
+            width: 2,
+            height: 2,
+        };
+        let sample = run_kit::timing::frame_image(&image).unwrap().crop_gray(eye);
+        run.prepared.seed.template = bdsp_actions::blink::EyeTemplate::new(sample.unwrap()).ok();
+        run.prepared.seed.capture.region = eye;
         run.config.range = if later { 4 } else { 0 };
         run.config.escape_continue = enabled;
         run.config.correction.attempts = 1;
@@ -1662,6 +1677,8 @@ fn capture_and_correction_attempts_emit_zero_progress_before_first_blink() {
         ctx.start_round(&key, TaskKind::Hunt, Phase::Correction, frozen.clone())
             .unwrap();
         let mut execution = HuntRound {
+            eyes: Default::default(),
+            dex: Default::default(),
             runner: &runner,
             ctx: &ctx,
             key: &key,
@@ -1672,10 +1689,10 @@ fn capture_and_correction_attempts_emit_zero_progress_before_first_blink() {
             parent_snapshot_id: None,
             sync_active: false,
             locked_target: None,
+            zoomed: true,
         };
-        let template = runner.frozen.prepared.seed.clone();
         let result = execution
-            .relocate(REPLAY_SEED, 1_000, &template, kind, attempts)
+            .relocate(REPLAY_SEED, 1_000, false, kind, attempts)
             .unwrap();
         assert!(result.is_none());
         let emitted: Vec<_> = h
@@ -1725,6 +1742,8 @@ fn capture_and_correction_attempts_emit_zero_progress_before_first_blink() {
         ctx.start_round(&key, TaskKind::Hunt, Phase::Capture, frozen.clone())
             .unwrap();
         let mut execution = HuntRound {
+            eyes: Default::default(),
+            dex: Default::default(),
             runner: &runner,
             ctx: &ctx,
             key: &key,
@@ -1735,6 +1754,7 @@ fn capture_and_correction_attempts_emit_zero_progress_before_first_blink() {
             parent_snapshot_id: None,
             sync_active: false,
             locked_target: None,
+            zoomed: true,
         };
         let mut guard = HuntGuard::default();
         let result = execution.capture_with_guard(&mut guard, reseed).unwrap();

@@ -61,7 +61,7 @@ fn managed_starter_freezes_the_applied_threshold_on_launch() {
         saved["shinyThresholdSec"].as_f64(),
         sample["after"]["shinyThresholdSec"].as_f64()
     );
-    // SPEC-08 / SPEC-LOCK：错误的模板和脚本路径不应替代托管配方随包资源。
+    // SPEC-08 / SPEC-LOCK：错误的模板和脚本路径不应影响托管配方。
     let mut draft = saved.clone();
     draft["seedConfigId"] = json!("missing.json");
     draft["scripts"] =
@@ -73,7 +73,7 @@ fn managed_starter_freezes_the_applied_threshold_on_launch() {
             draft["start"] = json!(start);
             let response = replay.request("hunt.preflight", json!({"config":draft}));
             let items = response["items"].as_array().unwrap();
-            for id in ["target", "starterScripts", "seedConfig", "reverse", "delay"] {
+            for id in ["target", "seedConfig", "delay"] {
                 let row = items.iter().find(|i| i["id"] == id).unwrap();
                 assert_eq!(row["status"], "ok", "{species} {start} {row}");
             }

@@ -8,6 +8,8 @@
 - `blink::EyeTemplate` 接受裁好的灰度模板，`BlinkCapture` 冻结 ROI、阈值、入口、截止预算和可选的保活租约。`capture_seed_40` 返回观测与推进锚，`capture_seed_munchlax_64` 还返回独立推进计数器，`reidentify_seed` 根据模式采集 7/20 眨并委托求解器做提示窗口和边界回退。`probe_template_match` 仅读本代最新原帧，报告 NCC 分数和原图命中矩形。
 - `capture_player_blinks` 在末眨起始超过 0.7 秒后交付完整观测。若调用方需要保留求解失败的输入，可把这份观测与 NPC 数传给 `player_seed_anchor`。成功时推进为零，锚点时间取末眨开始的单调秒数，失败返回求解原因。
 - 序号递增但眼部像素相同的帧跳过重复匹配。睁眼时沿用上次分数更新 0.7 秒冷却，不重复发送叠加事件。闭眼时不重复计眨，也不升级为双眨。小卡比兽第 64 次闭眼立即交付。
+- `eye_locator` 为自动 TID 适配眼睛模板（[SPEC-34](../../docs/BEHAVIOR_SPEC.md)）：`scale_to_frame` 按画面大小换算，`locate_munchlax_eye` 查找眼睛并等它眨过一次，返回临时模板与识别区。两者都不写配置。
+- `blink_locator::BlinkLocator` 逐帧寻找会眨的眼睛（[SPEC-38](../../docs/BEHAVIOR_SPEC.md)），看到两次眨眼后返回临时模板、识别区与阈值。画面移动或切换后须重新创建。
 - 首眨落在开始后 1,000 ms 内时，手动和配置试测保留，自动路径跳过。保活在每十次有效眨眼且尚未到总数时发送 `L` 100 ms。手动捕获可省略租约，手动保活写入失败以警告事件报告。
 
 ## 画面
@@ -16,6 +18,7 @@
 - `ocr_panels::PanelOcr` 接受 `OcrEngine`。使用 `read_pokemon_summary_with_lease` 可通过 `FrameCursor` 和手柄租约自动右翻页，等待画面稳定后采集能力页并按需重拍。`read_pokemon_summary` 还接受自定义取帧和翻页回调。面板读取只用于判闪与能力反查，自动 TID 取名后由玩家核对。
 - `read_dialog_text_cached` 在入口和识别前检查取消，并按代数、来源、阶段、区域和像素去重未命中结果。
 - `zoom::recover_zoom_overlay` 间隔至少 100 ms 确认两帧，发送两组 HOME 按下和松开后再次检查。可用 `detect_zoom_overlay` 的黑边与指示框检测，或注入 OCR 补充缩放提示词。
+- `zoom_control::read_zoom_view` 从提示条右侧的指示框读出放大的位置与倍率。`ZoomControl` 据此打开放大、调到最大并移到指定位置，读不到指示框时返回 `None`。
 
 ## 验证
 

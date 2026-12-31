@@ -60,7 +60,9 @@ use std::{
     thread,
 };
 
+mod eye;
 mod judgment;
+mod park;
 mod round;
 mod search;
 mod search_clock;
@@ -153,7 +155,7 @@ fn fixture_run(
             .into(),
             seed: HuntSeedTemplate {
                 template: EyeTemplate::new(GrayImage::new(2, 2, vec![0, 0, 255, 255]).unwrap())
-                    .unwrap(),
+                    .ok(),
                 capture: BlinkCaptureConfig {
                     region: Rect::full(2, 2),
                     threshold: 0.9,
@@ -171,6 +173,8 @@ fn fixture_run(
             video_generation,
             controller_generation,
             ocr_regions: HuntOcrRegions::default(),
+            park_rod: None,
+            advance_rod: None,
         },
     )
     .unwrap()
@@ -371,6 +375,8 @@ fn start_search<'a, 'run, 'ctx>(
     ctx.start_round(key, TaskKind::Hunt, Phase::Search, frozen.clone())
         .unwrap();
     HuntRound {
+        eyes: Default::default(),
+        dex: Default::default(),
         runner,
         ctx,
         key,
@@ -381,5 +387,6 @@ fn start_search<'a, 'run, 'ctx>(
         parent_snapshot_id: None,
         sync_active: false,
         locked_target: None,
+        zoomed: true,
     }
 }

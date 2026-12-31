@@ -28,7 +28,10 @@ use bdsp_config_store::{
     seed_config::{STARTER_ID, SeedKind},
 };
 
-use crate::ports::{AutomationContext, WorkflowFailure};
+use crate::{
+    naming::{open_starter_notes, reload_starter},
+    ports::{AutomationContext, WorkflowFailure},
+};
 
 /// 托管配方的行为标识。运行器只依赖这些能力，不再按具体物种散落判断。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,15 +46,9 @@ pub struct ManagedRecipeSpec {
     pub kind: TaskKind,
     /// 内置模板的文件名和预期类型；仍允许玩家标定对应模板。
     pub seed: (&'static str, SeedKind),
-    /// 随包脚本所在的只读资源目录。
-    pub resource_dir: &'static str,
-    /// 必需的脚本槽与随包源码，绝不由用户同名脚本覆盖。
-    pub scripts: &'static [(&'static str, &'static str)],
     /// 入口是否需要对话 OCR 和反查双页区域。
     pub requires_ocr: bool,
     pub requires_summary: bool,
-    /// 预检中展示的内置资源检查项和名称。
-    pub script_check: (&'static str, &'static str),
     /// 新样本的模式桶，旧基线仍按物种共享。
     pub delay_bucket: &'static str,
     /// 无任何显式策略时的基准帧数。
@@ -65,27 +62,11 @@ pub struct ManagedRecipeSpec {
     pub action: (Phase, &'static str),
 }
 
-impl ManagedRecipeSpec {
-    /// SPEC-10：捕获入口可在没有重开脚本的情况下完成首轮，无脚本时公共循环禁止重开。
-    pub(crate) fn requires_slot(&self, slot: &str, start: StartPoint) -> bool {
-        slot != "seed" || start == StartPoint::Script
-    }
-}
-
 static STARTER_SPEC: ManagedRecipeSpec = ManagedRecipeSpec {
     kind: TaskKind::Starter,
     seed: (STARTER_ID, SeedKind::Starter),
-    resource_dir: "bdsp-starter",
-    scripts: &[
-        ("seed", include_str!("../../../data/bdsp-starter/seed.ecs")),
-        (
-            "reverse",
-            include_str!("../../../data/bdsp-starter/reverse.ecs"),
-        ),
-    ],
     requires_ocr: true,
     requires_summary: true,
-    script_check: ("starterScripts", "御三家脚本"),
     delay_bucket: "starter",
     default_delay: 66,
     initial_adv: STARTER_INITIAL_ADV,
@@ -150,6 +131,28 @@ impl ManagedRecipe {
     pub fn allows_start(self, start: StartPoint) -> bool {
         match self {
             Self::Starter { .. } => matches!(start, StartPoint::Capture | StartPoint::Script),
+        }
+    }
+
+    /// SPEC-37：重开游戏并推进到可以测种的画面。
+    pub(crate) fn reload(
+        self,
+        ctx: &AutomationContext<'_>,
+        key: &RoundKey,
+    ) -> Result<(), WorkflowFailure> {
+        match self {
+            Self::Starter { .. } => reload_starter(ctx, key),
+        }
+    }
+
+    /// SPEC-37：未出闪时打完战斗，停在训练家笔记供反查。
+    pub(crate) fn open_notes(
+        self,
+        ctx: &AutomationContext<'_>,
+        key: &RoundKey,
+    ) -> Result<(), WorkflowFailure> {
+        match self {
+            Self::Starter { .. } => open_starter_notes(ctx, key),
         }
     }
 

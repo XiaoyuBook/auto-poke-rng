@@ -89,6 +89,7 @@ fn tid_preflight_uses_runtime_range_and_allows_capture_without_restart_script() 
             range,
             loop_mode: mode,
             targets: vec![42],
+            scripts: [("naming".into(), Some("取名.ecs".into()))].into(),
             ..TidConfig::default()
         };
         let result = tid_preflight(&TidPreflight {
@@ -97,7 +98,7 @@ fn tid_preflight_uses_runtime_range_and_allows_capture_without_restart_script() 
             config: &config,
             template: Some(TemplateReadiness {
                 kind: SeedKind::Tid,
-                template: &template,
+                template: Some(&template),
                 capture: CAPTURE,
             }),
             scripts: &scripts,
@@ -117,6 +118,7 @@ fn automatic_label_methods_require_ocr_only_for_referenced_text() {
     let config = TidConfig {
         start: StartPoint::Capture,
         targets: vec![42],
+        scripts: [("naming".into(), Some("取名.ecs".into()))].into(),
         ..TidConfig::default()
     };
     let mut image =
@@ -147,7 +149,7 @@ fn automatic_label_methods_require_ocr_only_for_referenced_text() {
                 config: &config,
                 template: Some(TemplateReadiness {
                     kind: SeedKind::Tid,
-                    template: &template,
+                    template: Some(&template),
                     capture: CAPTURE,
                 }),
                 scripts: &scripts,
@@ -173,6 +175,7 @@ fn tid_preflight_echoes_request_and_checks_stale_devices_without_ocr() {
     let config = TidConfig {
         start: StartPoint::Capture,
         targets: vec![42],
+        scripts: [("naming".into(), Some("取名.ecs".into()))].into(),
         ..TidConfig::default()
     };
     let template = template();
@@ -183,7 +186,7 @@ fn tid_preflight_echoes_request_and_checks_stale_devices_without_ocr() {
         config: &config,
         template: Some(TemplateReadiness {
             kind: SeedKind::Tid,
-            template: &template,
+            template: Some(&template),
             capture: CAPTURE,
         }),
         scripts: &scripts,
@@ -230,7 +233,7 @@ fn starter_preflight_distinguishes_77_from_78_and_rejects_bad_filters() {
         version: GameVersion::Bd,
         template: Some(TemplateReadiness {
             kind: SeedKind::Starter,
-            template: &template,
+            template: Some(&template),
             capture: CAPTURE,
         }),
         transition_template: None,
@@ -367,7 +370,7 @@ fn advance_integer_declarations_match_the_executed_controller_inputs() {
             version: GameVersion::Bd,
             template: Some(TemplateReadiness {
                 kind: SeedKind::Normal,
-                template: &template,
+                template: Some(&template),
                 capture: CAPTURE,
             }),
             transition_template: None,
@@ -511,6 +514,7 @@ fn first_input_guard_releases_without_extra_report_or_video_access() {
     let config = TidConfig {
         start: StartPoint::Capture,
         targets: vec![42],
+        scripts: [("naming".into(), Some("取名.ecs".into()))].into(),
         ..TidConfig::default()
     };
     let template = template();
@@ -523,7 +527,7 @@ fn first_input_guard_releases_without_extra_report_or_video_access() {
         config: &config,
         template: Some(TemplateReadiness {
             kind: SeedKind::Tid,
-            template: &template,
+            template: Some(&template),
             capture: CAPTURE,
         }),
         scripts: &scripts,
@@ -789,7 +793,7 @@ fn fr48_ocr_builtin_is_rejected_before_first_input_in_entry_and_import() {
         version: GameVersion::Bd,
         template: Some(TemplateReadiness {
             kind: SeedKind::Normal,
-            template: &template,
+            template: Some(&template),
             capture: CAPTURE,
         }),
         transition_template: None,
@@ -846,7 +850,8 @@ fn fr65_array_element_write_preserves_other_slot_types_before_first_key() {
         let err = FrozenScript::compile_for_slot(&bundle, "advance")
             .expect_err(&format!("{name} 必须在冻结期拒绝"));
         assert!(
-            err.message.contains(&format!("数组写后读.ecs{line_marker}"))
+            err.message
+                .contains(&format!("数组写后读.ecs{line_marker}"))
                 && err.message.contains("整数"),
             "{name}: {err:?}"
         );
@@ -961,7 +966,9 @@ fn fr65_array_element_write_preserves_other_slot_types_before_first_key() {
 
     // 默认工作线程冻结 100 个不同槽位循环写入不得栈溢出。
     let table = vec!["37"; 100].join(",");
-    let writes = (0..100).map(|k| format!("$t[{k}]=38\n")).collect::<String>();
+    let writes = (0..100)
+        .map(|k| format!("$t[{k}]=38\n"))
+        .collect::<String>();
     let many_writes = format!("_目标帧数=100\n$t=[{table}]\nFOR 2\n{writes}NEXT\nA 30\nB $t[0]\n");
     FrozenScript::compile_for_slot(
         &ScriptBundle::standalone("百写.ecs", &many_writes),
@@ -971,13 +978,221 @@ fn fr65_array_element_write_preserves_other_slot_types_before_first_key() {
 
     // 合法对照：直写/循环/分支读合法整数、动态整行替换、可变下标与注入下标均通过冻结期校验。
     for (name, valid) in [
-        ("直写整数", "_目标帧数=100\n$t=[37]+[true]\n$t[0]=38\nA 30\nB $t[0]\n"),
-        ("循环整数", "_目标帧数=100\n$t=[37]+[true]\nFOR 2\n$t[0]=38\nNEXT\nA 30\nB $t[0]\n"),
-        ("动态整行替换", "_目标帧数=100\n$t=[[37]+[true],[43]+[true]]\n$t[RAND(2)]=[38,39]\nA 30\nB $t[0][1]\n"),
-        ("循环内改写下标", "_目标帧数=100\n$i=0\n$t=[[37],[true]]\nFOR 2\n$t[$i]=[38]\n$i+=1\nNEXT\nA 30\nB $t[1][0]\n"),
-        ("注入下标", "_目标帧数=100\n$t=[[37],[true]]\nFOR 2\n$t[_目标帧数-100]=[38]\nNEXT\nA 30\nB $t[1][0]\n"),
+        (
+            "直写整数",
+            "_目标帧数=100\n$t=[37]+[true]\n$t[0]=38\nA 30\nB $t[0]\n",
+        ),
+        (
+            "循环整数",
+            "_目标帧数=100\n$t=[37]+[true]\nFOR 2\n$t[0]=38\nNEXT\nA 30\nB $t[0]\n",
+        ),
+        (
+            "动态整行替换",
+            "_目标帧数=100\n$t=[[37]+[true],[43]+[true]]\n$t[RAND(2)]=[38,39]\nA 30\nB $t[0][1]\n",
+        ),
+        (
+            "循环内改写下标",
+            "_目标帧数=100\n$i=0\n$t=[[37],[true]]\nFOR 2\n$t[$i]=[38]\n$i+=1\nNEXT\nA 30\nB $t[1][0]\n",
+        ),
+        (
+            "注入下标",
+            "_目标帧数=100\n$t=[[37],[true]]\nFOR 2\n$t[_目标帧数-100]=[38]\nNEXT\nA 30\nB $t[1][0]\n",
+        ),
     ] {
-        FrozenScript::compile_for_slot(&ScriptBundle::standalone("合法写后读.ecs", valid), "advance")
-            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        FrozenScript::compile_for_slot(
+            &ScriptBundle::standalone("合法写后读.ecs", valid),
+            "advance",
+        )
+        .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    }
+}
+
+#[test]
+fn spec41_ground_species_reopen_without_a_seed_script() {
+    // SPEC-41：地面定点不选测种脚本时由程序重开。没有文字识别时，从重开起步要拒绝，
+    // 直接捕获仍可完成首轮。游走、地下定点，或选了却读不到时，仍按缺脚本处理。
+    use ReadinessCheckStatus::{Missing, Ok, Warn};
+    let template = template();
+    for (species, start, picked, ocr_ready, expected) in [
+        (249, "script", None, true, Ok),
+        (249, "script", None, false, Missing),
+        (249, "capture", None, true, Ok),
+        (249, "capture", None, false, Warn),
+        (249, "script", Some("丢失.txt"), true, Missing),
+        (483, "script", None, true, Ok),
+        (481, "script", None, true, Missing),
+        (491, "script", None, true, Missing),
+    ] {
+        let config = HuntConfig::normalize(json!({
+            "start":start, "target":{"species":species,"groups":[{}]},
+            "shinyThresholdSec":0, "maxWait":1000, "range":1000,
+            "scripts":{"seed":picked}
+        }))
+        .unwrap();
+        let checks = HuntPreflight {
+            request: &PreflightRequest::default(),
+            devices: PreflightDevices {
+                ocr_ready,
+                ..devices()
+            },
+            config: &config,
+            version: GameVersion::Sp,
+            template: Some(TemplateReadiness {
+                kind: SeedKind::Normal,
+                template: Some(&template),
+                capture: CAPTURE,
+            }),
+            transition_template: None,
+            scripts: &FrozenScripts::new(),
+            estimated_delay: Some(0),
+            delay_update_issue: None,
+            existing_seed: None,
+        };
+        let items = prepare_hunt(&checks, &AutomationRunSlot::default(), StopPlan::default()).items;
+        let seed = items.iter().find(|item| item.id == "seed").unwrap();
+        assert_eq!(
+            seed.status, expected,
+            "{species} {start} {picked:?} {ocr_ready}"
+        );
+    }
+}
+
+#[test]
+fn spec43_ground_species_advance_without_a_script() {
+    // SPEC-43：地面定点不选过帧脚本也能启动，靠文字识别认菜单。启用过场、地下定点，
+    // 或选了却读不到时仍要求脚本。
+    use ReadinessCheckStatus::{Missing, Ok};
+    let template = template();
+    for (species, picked, transition, ocr_ready, expected) in [
+        (249, None, None, true, Ok),
+        (483, None, None, true, Ok),
+        (249, None, None, false, Missing),
+        (249, Some("丢失.txt"), None, true, Missing),
+        (249, None, Some("过场.txt"), true, Missing),
+        (491, None, None, true, Missing),
+        (488, None, None, true, Missing),
+    ] {
+        let config = HuntConfig::normalize(json!({
+            "start":"capture", "target":{"species":species,"groups":[{}]},
+            "shinyThresholdSec":0, "maxWait":300, "range":100_000, "transitionReserve":1000,
+            "scripts":{"advance":picked,"transition":transition}
+        }))
+        .unwrap();
+        let checks = HuntPreflight {
+            request: &PreflightRequest::default(),
+            devices: PreflightDevices {
+                ocr_ready,
+                ..devices()
+            },
+            config: &config,
+            version: GameVersion::Sp,
+            template: Some(TemplateReadiness {
+                kind: SeedKind::Normal,
+                template: Some(&template),
+                capture: CAPTURE,
+            }),
+            transition_template: None,
+            scripts: &FrozenScripts::new(),
+            estimated_delay: Some(0),
+            delay_update_issue: None,
+            existing_seed: None,
+        };
+        let items = prepare_hunt(&checks, &AutomationRunSlot::default(), StopPlan::default()).items;
+        let advance = items.iter().find(|item| item.id == "advance").unwrap();
+        assert_eq!(
+            (advance.status, advance.required),
+            (expected, true),
+            "{species} {picked:?} {transition:?} {ocr_ready}"
+        );
+    }
+}
+
+#[test]
+fn spec40_park_species_start_without_a_hit_script() {
+    // SPEC-40：石台宝可梦不选撞闪脚本也能启动；其他宝可梦，或选了却读不到时仍拒绝。
+    let template = template();
+    for (species, picked, ready) in [
+        (249, None, true),
+        (150, Some(" "), true),
+        (249, Some("丢失.txt"), false),
+        (483, None, false),
+    ] {
+        let config = HuntConfig::normalize(json!({
+            "start":"capture", "target":{"species":species,"groups":[{}]},
+            "shinyThresholdSec":0, "maxWait":1000, "range":1000,
+            "scripts":{"shiny":picked}
+        }))
+        .unwrap();
+        let checks = HuntPreflight {
+            request: &PreflightRequest::default(),
+            devices: devices(),
+            config: &config,
+            version: GameVersion::Sp,
+            template: Some(TemplateReadiness {
+                kind: SeedKind::Normal,
+                template: Some(&template),
+                capture: CAPTURE,
+            }),
+            transition_template: None,
+            scripts: &FrozenScripts::new(),
+            estimated_delay: Some(0),
+            delay_update_issue: None,
+            existing_seed: None,
+        };
+        let items = prepare_hunt(&checks, &AutomationRunSlot::default(), StopPlan::default()).items;
+        let hit = items.iter().find(|item| item.id == "shiny").unwrap();
+        assert_eq!(
+            hit.status != ReadinessCheckStatus::Missing,
+            ready,
+            "{species} {picked:?} {}",
+            hit.why
+        );
+    }
+}
+
+#[test]
+fn spec42_builtin_reverse_needs_text_recognition() {
+    // SPEC-42：由程序反查不缺脚本，但没有文字识别不能启动。没有开启时不检查文字识别。
+    use ReadinessCheckStatus::{Missing, Ok, Warn};
+    let template = template();
+    for (species, auto, ocr_ready, reverse, ocr) in [
+        (249, true, true, Some(Ok), Some(Ok)),
+        (249, true, false, Some(Ok), Some(Missing)),
+        (249, false, false, Some(Warn), None),
+        (483, true, false, Some(Warn), None),
+    ] {
+        let config = HuntConfig::normalize(json!({
+            "start":"capture", "target":{"species":species,"groups":[{}]},
+            "shinyThresholdSec":0, "maxWait":1000, "range":1000, "reverseAuto":auto
+        }))
+        .unwrap();
+        let checks = HuntPreflight {
+            request: &PreflightRequest::default(),
+            devices: PreflightDevices {
+                ocr_ready,
+                ..devices()
+            },
+            config: &config,
+            version: GameVersion::Sp,
+            template: Some(TemplateReadiness {
+                kind: SeedKind::Normal,
+                template: Some(&template),
+                capture: CAPTURE,
+            }),
+            transition_template: None,
+            scripts: &FrozenScripts::new(),
+            estimated_delay: Some(0),
+            delay_update_issue: None,
+            existing_seed: None,
+        };
+        let items = prepare_hunt(&checks, &AutomationRunSlot::default(), StopPlan::default()).items;
+        let status = |id: &str| {
+            items
+                .iter()
+                .find(|item| item.id == id)
+                .map(|item| item.status)
+        };
+        assert_eq!(status("reverse"), reverse, "{species} {auto} {ocr_ready}");
+        assert_eq!(status("ocr"), ocr, "{species} {auto} {ocr_ready}");
     }
 }

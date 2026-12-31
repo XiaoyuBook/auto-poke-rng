@@ -1,6 +1,7 @@
 use super::{
-    HuntRound, OCR_MIN_CONFIDENCE, Position, Selection, Terminal,
+    HuntRecipe, HuntRound, OCR_MIN_CONFIDENCE, Position, Selection, Terminal,
     candidate::{candidate_row, merge_reverse_rows},
+    park,
 };
 use crate::ports::{WorkflowEvent, WorkflowFailure};
 use bdsp_actions::ocr_panels::{PanelOcr, PanelOcrError, SummaryNavigationTiming};
@@ -23,10 +24,22 @@ impl HuntRound<'_, '_, '_> {
         selection: &Selection,
     ) -> Result<(Option<Terminal>, bool), WorkflowFailure> {
         let prepared = &self.runner.frozen.prepared;
-        if !prepared.scripts.contains_key("reverse") {
-            return Ok((None, false));
+        match self.runner.frozen.recipe {
+            HuntRecipe::Managed(recipe) => {
+                self.phase(Phase::Reverse, "打完战斗，打开训练家笔记")?;
+                recipe.open_notes(self.ctx, self.key)?;
+            }
+            HuntRecipe::Custom if prepared.scripts.contains_key("reverse") => {
+                self.script("reverse", Phase::Reverse, "运行反查脚本")?;
+            }
+            HuntRecipe::Custom if park::builtin_reverse(&self.runner.frozen.config) => {
+                self.phase(Phase::Reverse, "捕捉宝可梦，打开训练家笔记")?;
+                if !crate::naming::catch_for_notes(self.ctx, self.key, self.frozen.species)? {
+                    return Ok((None, false));
+                }
+            }
+            HuntRecipe::Custom => return Ok((None, false)),
         }
-        self.script("reverse", Phase::Reverse, "运行反查脚本")?;
         let summary = prepared
             .ocr_regions
             .summary

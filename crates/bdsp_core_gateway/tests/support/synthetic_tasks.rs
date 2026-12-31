@@ -98,7 +98,8 @@ pub fn replay(core: &CoreGateway, scenario: &str, request: impl Fn(&str, Value) 
         "starter" => (
             "hunt",
             json!({"starterAuto":true,"start":"script", "seedConfigId":id}),
-            vec![SwitchButton::LStick],
+            // SPEC-37：托管从关闭游戏重开开始，第一个键是 HOME。
+            vec![SwitchButton::Home],
         ),
         _ => (
             "hunt",

@@ -6,6 +6,7 @@ use bdsp_actions::blink::{
     BlinkActionError, BlinkCapture, BlinkCaptureConfig, BlinkEntryMode, BlinkEvent, EyeTemplate,
     MunchlaxSeedCapture, capture_seed_munchlax_64,
 };
+use bdsp_actions::eye_locator::{eye_score, locate_munchlax_eye, scale_to_frame};
 use bdsp_config_store::configs::{LoopMode, StartPoint, TidConfig};
 use bdsp_ledger::{
     DelayStrategy, EvidenceItem, EvidenceTone, Phase, Progress, RoundFrozen, RoundKey,
@@ -19,10 +20,12 @@ use bdsp_rng::{
     prng::SeedPair64,
 };
 use ecs_runtime::AdapterError;
-use run_kit::timing::ActionError;
+use run_kit::timing::{ActionError, FrameCursor};
 
 use crate::{
     loop_policy::allows_next,
+    naming::{TrainerPlan, choose_trainer, close_running_game, finish_naming, wipe_save},
+    opening::{SaveOwner, run_opening},
     ports::{
         AutomationContext, AutomationLogLevel, BlinkOverlayGuard, CaptureWireMode,
         NamingResultWire, NamingStatus, RunInfo, WorkflowEvent, WorkflowFailure,
@@ -30,10 +33,37 @@ use crate::{
     scripts::FrozenScript,
 };
 
+/// 判断眼睛模板是否适用的最长观察时间，单位毫秒，跨过一次眨眼。
+const EYE_CHECK_MS: u64 = 2_000;
 const SEARCH_CHUNK: u64 = 8192;
 const FULL_TABLE_ROW_LIMIT: u64 = 2_000_000;
 const WAIT_POLL_MS: u64 = 750;
 const DISPLAY_TID_COUNT: usize = 1_000_000;
+/// 反推实际落点时向目标之后多找多少帧。
+const HINT_RANGE: u64 = 2_000;
+/// 反推实际落点时最多从目标之前多少帧找起，避免极大的 delay 占用过多内存。
+const HINT_BEFORE: u64 = 100_000;
+
+/// 到达触发帧后的取名方式。
+#[derive(Clone)]
+pub enum Naming {
+    /// 玩家选择的取名脚本。
+    Script(FrozenScript),
+    /// SPEC-35：未选脚本时由程序选主角、输入名字。
+    Builtin(TrainerPlan),
+}
+
+impl From<FrozenScript> for Naming {
+    fn from(script: FrozenScript) -> Self {
+        Self::Script(script)
+    }
+}
+
+impl From<TrainerPlan> for Naming {
+    fn from(plan: TrainerPlan) -> Self {
+        Self::Builtin(plan)
+    }
+}
 
 /// 在 Preparing 阶段一次冻结的 TID 配置和资源。整次运行及后续轮次共享该快照。
 #[derive(Clone)]
@@ -42,7 +72,7 @@ pub struct TidRunFrozen {
     template: EyeTemplate,
     capture: BlinkCaptureConfig,
     seed: Option<FrozenScript>,
-    naming: FrozenScript,
+    naming: Naming,
     target_pool: Vec<bool>,
 }
 
@@ -52,14 +82,15 @@ pub(crate) const TID_SEARCH_LIMIT: u32 = 1_000_000_000;
 impl TidRunFrozen {
     /// 接管已构建的眼睛模板、捕获参数及已编译脚本。捕获强制使用自动入口。
     /// `range` 和 `delay` 的单位为 RNG 帧，捕获超时为毫秒。
-    /// 脚本起步必须有测种脚本；直接捕获缺少测种脚本时只执行首轮。
+    /// 脚本起步缺少测种脚本时，每轮执行内置开局（SPEC-33）。
+    /// 直接捕获且缺少测种脚本时只执行首轮。
     /// 缺资源或参数越界返回 `ScriptError`，且无设备读写。
     pub fn new(
         config: TidConfig,
         template: EyeTemplate,
         mut capture: BlinkCaptureConfig,
         seed: Option<FrozenScript>,
-        naming: FrozenScript,
+        naming: impl Into<Naming>,
     ) -> Result<Self, WorkflowFailure> {
         // SPEC-22: 搜索范围采用配置层的一十亿帧上界，与六位 Display TID 空间无关。
         if config.start == StartPoint::Correction
@@ -77,9 +108,6 @@ impl TidRunFrozen {
         {
             return Err(WorkflowFailure::script("TID 启动参数无效"));
         }
-        if config.start == StartPoint::Script && seed.is_none() {
-            return Err(WorkflowFailure::script("尚未设定测种脚本"));
-        }
         let mut target_pool = vec![false; DISPLAY_TID_COUNT];
         for &target in &config.targets {
             target_pool[target as usize] = true;
@@ -90,7 +118,7 @@ impl TidRunFrozen {
             template,
             capture,
             seed,
-            naming,
+            naming: naming.into(),
             target_pool,
         })
     }
@@ -99,6 +127,13 @@ impl TidRunFrozen {
     pub fn config(&self) -> &TidConfig {
         &self.config
     }
+}
+
+/// 游戏里显示的号码与目标一致时，该号码对应的表里 ID。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TidHit {
+    pub tid: u16,
+    pub sid: u16,
 }
 
 /// 执行自动 TID。设备、时钟及账本由调用方通过上下文提供。
@@ -121,6 +156,17 @@ impl TidRunner {
         result
     }
 
+    /// 与 [`Self::run_admitted`] 相同，另返回号码是否已在游戏里核对命中，供接着刷御三家。
+    pub fn run_for_hit(
+        &self,
+        ctx: &AutomationContext<'_>,
+        frozen: &TidRunFrozen,
+    ) -> Result<Option<TidHit>, WorkflowFailure> {
+        let mut hit = None;
+        self.execute(ctx, frozen, &mut hit)?;
+        Ok(hit)
+    }
+
     /// SPEC-06/LOCK：按已准入的上下文和冻结配置执行。宿主收到 `Err` 后须按是否已建轮
     /// 调用 [`AutomationContext::abort_with_report`] 或 [`AutomationContext::finish_run`]，
     /// 由同一次停机提供归中回执和保护警告。
@@ -129,6 +175,15 @@ impl TidRunner {
         ctx: &AutomationContext<'_>,
         frozen: &TidRunFrozen,
     ) -> Result<Arc<StopReport>, WorkflowFailure> {
+        self.execute(ctx, frozen, &mut None)
+    }
+
+    fn execute(
+        &self,
+        ctx: &AutomationContext<'_>,
+        frozen: &TidRunFrozen,
+        hit: &mut Option<TidHit>,
+    ) -> Result<Arc<StopReport>, WorkflowFailure> {
         ctx.start_run(RunInfo {
             kind: TaskKind::Tid,
             start_point: frozen.config.start,
@@ -136,6 +191,10 @@ impl TidRunner {
             started_at: (ctx.wall_now_ms)(),
         })?;
         let mut round = 1;
+        // SPEC-34：换算后的自带模板或临时模板只在本次运行内沿用，不写回测种配置。
+        let mut eye = (frozen.template.clone(), frozen.capture);
+        // SPEC-36：上一轮号码不符时，本轮开始前要删除的存档。
+        let mut old_save: Option<SaveOwner> = None;
         loop {
             let key = RoundKey::new(ctx.permit.run_id(), round);
             let use_seed_script = round > 1 || frozen.config.start == StartPoint::Script;
@@ -158,24 +217,50 @@ impl TidRunner {
                     shiny_threshold_sec: None,
                 },
             )?;
-            let result =
-                run_round(ctx, &key, frozen, use_seed_script).unwrap_or_else(RoundEnd::failure);
-            // SPEC-13 / SPEC-LOOP: 可恢复的测种失败只在允许重跑测种脚本时计入新一轮。
-            if result.can_continue
-                && frozen.seed.is_some()
-                && allows_next(frozen.config.loop_mode, round)
-                && round < u32::MAX
-            {
+            let result = run_round(
+                ctx,
+                &key,
+                frozen,
+                use_seed_script,
+                old_save.take(),
+                &mut eye,
+            )
+            .unwrap_or_else(RoundEnd::failure);
+            if reopens(
+                &result,
+                use_seed_script || frozen.seed.is_some(),
+                frozen.config.loop_mode,
+                round,
+            ) {
                 if let Err(error) = ctx.check() {
                     return finish(ctx, &key, RoundEnd::failure(error));
                 }
                 ctx.finish_round(&key, result.round_outcome)?;
+                old_save = result.old_save;
                 round += 1;
             } else {
+                *hit = result.hit;
+                let mut result = result;
+                if result.wrong_id
+                    && result.old_save.is_none()
+                    && allows_next(frozen.config.loop_mode, round)
+                {
+                    result.detail += "本轮不是从内置开局进入，或没有读到用户名，不能确认该删哪份存档，因此没有自动重开。";
+                }
                 return finish(ctx, &key, result);
             }
         }
     }
+}
+
+/// 本轮结束后是否开始下一轮。
+/// SPEC-13 / SPEC-33 / SPEC-LOOP: 测种失败、无候选、错过触发只在能重跑测种脚本或内置开局
+/// （`can_restart`）时计入新一轮。此时尚未取名，游戏里没有存档，关闭游戏即可重来。
+/// SPEC-36：号码不符时已在湖口存档，须能删除本轮存档才接着开局。
+fn reopens(end: &RoundEnd, can_restart: bool, mode: LoopMode, round: u32) -> bool {
+    (end.can_continue && can_restart || end.old_save.is_some())
+        && allows_next(mode, round)
+        && round < u32::MAX
 }
 
 fn run_round(
@@ -183,19 +268,39 @@ fn run_round(
     key: &RoundKey,
     frozen: &TidRunFrozen,
     use_seed_script: bool,
+    old_save: Option<SaveOwner>,
+    eye: &mut (EyeTemplate, BlinkCaptureConfig),
 ) -> Result<RoundEnd, WorkflowFailure> {
     ctx.check()?;
+    let mut owner = None;
     // SPEC-01: 仅在测种脚本前恢复缩放；首轮直接捕获要保留玩家框选的画面。
     if use_seed_script {
-        ctx.phase(key, Phase::SeedScript, "运行测种脚本")?;
+        let label = if old_save.is_some() {
+            "删除上一轮存档并重新打开游戏"
+        } else if frozen.seed.is_some() {
+            "运行测种脚本"
+        } else if key.round > 1 {
+            "关闭游戏并重新开局"
+        } else {
+            "从桌面打开游戏"
+        };
+        ctx.phase(key, Phase::SeedScript, label)?;
         ctx.recover_zoom()?;
-        let script = frozen
-            .seed
-            .as_ref()
-            .ok_or_else(|| WorkflowFailure::script("尚未设定测种脚本"))?;
-        script.run(ctx, None)?;
+        match &frozen.seed {
+            Some(script) => script.run(ctx, None)?,
+            // SPEC-33：内置开局从没有软件运行的桌面起步，停在小卡比兽画面后接着测种。
+            None => {
+                // 首轮不关闭玩家正在运行的软件。之后运行的只会是上一轮打开的游戏。
+                match &old_save {
+                    Some(old) => wipe_save(ctx, key, old)?,
+                    None if key.round > 1 => close_running_game(ctx, key)?,
+                    None => {}
+                }
+                owner = run_opening(ctx, key)?;
+            }
+        }
     }
-    let captured = capture(ctx, key, frozen)?;
+    let captured = capture(ctx, key, eye)?;
     let SeedPair64(first, second) = captured.anchor.state.into();
     ctx.ledger.observe(
         key,
@@ -276,11 +381,11 @@ fn run_round(
         run_id: key.run_id.clone(),
     });
     match naming {
-        Ok(sample) => complete_naming(ctx, key, target, sample),
+        Ok(sample) => complete_naming(ctx, key, target, captured.anchor, sample, owner),
         Err(error) => {
             let sample = TimingSample::at(ctx, captured.anchor, &counter);
             if error.code == StopCode::MissedTrigger {
-                emit_naming(ctx, key, &target, sample, NamingStatus::SkippedLate);
+                emit_naming(ctx, key, &target, sample, NamingStatus::SkippedLate, None);
                 let data = [
                     (
                         "实际 Adv".to_owned(),
@@ -304,7 +409,7 @@ fn run_round(
                 Ok(end)
             } else {
                 if error.code == StopCode::ScriptError {
-                    emit_naming(ctx, key, &target, sample, NamingStatus::Failed);
+                    emit_naming(ctx, key, &target, sample, NamingStatus::Failed, None);
                 }
                 Err(error)
             }
@@ -312,12 +417,88 @@ fn run_round(
     }
 }
 
+/// SPEC-34：测种前确认眼睛模板适用于当前画面。依次尝试当前模板、按画面大小换算的模板，
+/// 最后自动查找眼睛并截取临时模板。都不成功时保留原模板，由测种照旧等待并报告。
+fn ensure_eye(
+    ctx: &AutomationContext<'_>,
+    key: &RoundKey,
+    eye: &mut (EyeTemplate, BlinkCaptureConfig),
+) -> Result<(), WorkflowFailure> {
+    let threshold = eye.1.threshold;
+    let mut cursor = FrameCursor::new(ctx.frame_hub.as_ref(), ctx.expected_video_gen);
+    let action = ctx.action_context();
+    let log = |level, text: String| {
+        ctx.sink
+            .on_log(Phase::Capture, "tid", Some(key), level, text);
+    };
+    let deadline = action.now_ms() + EYE_CHECK_MS;
+    let mut scaled = None;
+    let mut checked = false;
+    // 眼睛可能正闭着，多看几帧。一次眨眼约 0.7 秒。
+    loop {
+        let frame = match cursor.next(action, 0, deadline) {
+            Err(ActionError::TimedOut) => break,
+            result => ctx.with_action(result)?,
+        };
+        if eye_score(&frame, &eye.0, eye.1.region).is_ok_and(|score| score >= threshold) {
+            return Ok(());
+        }
+        if !checked {
+            checked = true;
+            scaled = scale_to_frame(&eye.0, eye.1.region, (frame.width, frame.height))
+                .map_err(WorkflowFailure::script)?;
+        }
+        if let Some((template, region)) = &scaled
+            && eye_score(&frame, template, *region).is_ok_and(|score| score >= threshold)
+        {
+            log(
+                AutomationLogLevel::Info,
+                format!("眼睛模板已按 {} × {} 的画面换算", frame.width, frame.height),
+            );
+            eye.0 = template.clone();
+            eye.1.region = *region;
+            return Ok(());
+        }
+    }
+    if !checked {
+        return Ok(());
+    }
+    log(
+        AutomationLogLevel::Info,
+        "眼睛模板与当前画面不符，正在自动查找小卡比兽的眼睛".into(),
+    );
+    match locate_munchlax_eye(action, &mut cursor, &eye.0, threshold) {
+        Ok(Some(found)) => {
+            log(
+                AutomationLogLevel::Info,
+                format!(
+                    "已找到眼睛（相似度 {:.2}），本次运行使用临时模板，测种配置不变",
+                    found.score
+                ),
+            );
+            eye.0 = found.template;
+            eye.1.region = found.region;
+            Ok(())
+        }
+        Ok(None) => {
+            log(
+                AutomationLogLevel::Warn,
+                "未能自动找到小卡比兽的眼睛，仍用原模板测种。请核对画面是否停在小卡比兽".into(),
+            );
+            Ok(())
+        }
+        Err(BlinkActionError::Action(error)) => ctx.with_action(Err(error)),
+        Err(error) => Err(WorkflowFailure::script(error)),
+    }
+}
+
 fn capture(
     ctx: &AutomationContext<'_>,
     key: &RoundKey,
-    frozen: &TidRunFrozen,
+    eye: &mut (EyeTemplate, BlinkCaptureConfig),
 ) -> Result<MunchlaxSeedCapture, WorkflowFailure> {
     ctx.phase(key, Phase::Capture, "记录 64 次眨眼")?;
+    ensure_eye(ctx, key, eye)?;
     let warn_keepalive = |text: String| {
         ctx.sink.on_log(
             Phase::Capture,
@@ -337,8 +518,8 @@ fn capture(
         ctx: ctx.action_context(),
         hub: ctx.frame_hub.as_ref(),
         video_generation: ctx.expected_video_gen,
-        template: &frozen.template,
-        config: frozen.capture,
+        template: &eye.0,
+        config: eye.1,
         keepalive: Some(&lease),
     };
     let progress = |done| {
@@ -409,6 +590,7 @@ fn capture(
 
 #[derive(Clone, Copy)]
 struct Target {
+    ids: TidHit,
     display: u32,
     adv: u64,
     trigger: u64,
@@ -484,6 +666,10 @@ fn search_rows(
                     trigger_time(ctx, captured.counter, anchor, trigger)?
                 };
                 target = Some(Target {
+                    ids: TidHit {
+                        tid: row.tid,
+                        sid: row.sid,
+                    },
                     display: row.display_tid,
                     adv,
                     trigger,
@@ -557,6 +743,8 @@ fn advance(counter: &mut MunchlaxAdvanceCounter, now: f64) -> Result<(), Workflo
 struct TimingSample {
     actual_adv: u64,
     waited_ms: f64,
+    /// SPEC-36：游戏里显示的六位 ID，未读取时为 `None`。
+    read_tid: Option<u32>,
 }
 
 impl TimingSample {
@@ -568,6 +756,7 @@ impl TimingSample {
         Self {
             actual_adv: counter.current_advances(),
             waited_ms: ((ctx.now_sec() - anchor.measured_at_sec) * 1000.0).max(0.0),
+            read_tid: None,
         }
     }
 }
@@ -575,7 +764,7 @@ impl TimingSample {
 fn wait_and_name(
     ctx: &AutomationContext<'_>,
     key: &RoundKey,
-    naming: &FrozenScript,
+    naming: &Naming,
     target: &Target,
     anchor: AdvAnchor,
     counter: &mut MunchlaxAdvanceCounter,
@@ -604,6 +793,40 @@ fn wait_and_name(
         }
         ctx.wait_ms((eta_ms.ceil() as u64).clamp(1, WAIT_POLL_MS))?;
     }
+    let naming = match naming {
+        Naming::Script(script) => script,
+        Naming::Builtin(plan) => {
+            ctx.phase(key, Phase::Naming, "选择主角并取名")?;
+            let mut first = None;
+            check_trigger(ctx, counter, target.trigger)?;
+            let chosen = choose_trainer(ctx, plan, || {
+                // SPEC-14：租约到手后再复核一次，并由串口线程在写出前按同一时钟复核。
+                let now = ctx.now_sec();
+                first = Some(TimingSample {
+                    actual_adv: check_trigger_at(ctx, counter, target.trigger, now)?,
+                    waited_ms: ((now - anchor.measured_at_sec) * 1000.0).max(0.0),
+                    read_tid: None,
+                });
+                Ok(ctx.write_before(counter.next_tick_at()))
+            });
+            let lease = match chosen {
+                Ok(lease) => lease,
+                Err(error) => {
+                    if error.code == StopCode::MissedTrigger
+                        && counter.current_advances() == target.trigger
+                    {
+                        check_trigger(ctx, counter, target.trigger)?;
+                    }
+                    return Err(error);
+                }
+            };
+            let read_tid = Some(finish_naming(ctx, key, plan, lease)?);
+            ctx.check()?;
+            return first
+                .map(|sample| TimingSample { read_tid, ..sample })
+                .ok_or_else(|| WorkflowFailure::script("内置取名未产生任何按键"));
+        }
+    };
     ctx.phase(key, Phase::Naming, "运行取名脚本")?;
     let counter = RefCell::new(counter);
     let mut first = None;
@@ -633,6 +856,7 @@ fn wait_and_name(
             first = Some(TimingSample {
                 actual_adv,
                 waited_ms: ((now - anchor.measured_at_sec) * 1000.0).max(0.0),
+                read_tid: None,
             });
             // SPEC-14：首键由串口线程写出，交接时被抢占也可能跨过下一眨，写出前按同一时钟再复核。
             Ok(Some(ctx.write_before(counter.next_tick_at())))
@@ -680,27 +904,94 @@ fn complete_naming(
     ctx: &AutomationContext<'_>,
     key: &RoundKey,
     target: Target,
+    anchor: AdvAnchor,
     sample: TimingSample,
+    owner: Option<SaveOwner>,
 ) -> Result<RoundEnd, WorkflowFailure> {
-    // SPEC-24: 取名完成即停在游戏现场，零屏幕校验读帧，交由玩家核对训练家卡片。
-    emit_naming(ctx, key, &target, sample, NamingStatus::Done);
+    let landed = match sample.read_tid {
+        Some(id) if id != target.display => landed_adv(&target, anchor, id),
+        _ => Ok(None),
+    };
+    // 取名已经完成，反推失败也要先报告读到的号码。
+    let known = landed.as_ref().ok().copied().flatten();
+    emit_naming(ctx, key, &target, sample, NamingStatus::Done, known);
+    let landed = landed?;
+    let (title, detail) = match sample.read_tid {
+        // SPEC-24: 取名脚本完成即停在游戏现场，零屏幕校验读帧，交由玩家核对训练家卡片。
+        None => (
+            "取名脚本已执行完毕",
+            "请于游戏内核对训练家卡片上的号码。".to_owned(),
+        ),
+        Some(id) if id == target.display => (
+            "号码与目标一致",
+            format!("游戏显示 {id:06}。存档位于湖口，读取后尚未选择宝可梦。"),
+        ),
+        Some(id) => (
+            "号码与目标不符",
+            format!(
+                "游戏显示 {id:06}，目标为 {:06}。{}",
+                target.display,
+                delay_hint(&target, landed)
+            ),
+        ),
+    };
     let mut end = RoundEnd::new(
         StopCode::Completed,
         RoundOutcome::Named,
         TidOutcome::Named,
-        "取名脚本已执行完毕",
-        "请于游戏内核对训练家卡片上的号码。".to_owned(),
+        title,
+        detail,
         false,
     );
+    end.hit = (sample.read_tid == Some(target.display)).then_some(target.ids);
     end.evidence = target.evidence();
-    note(
-        ctx,
-        key,
-        TimelineKind::Result,
-        end.title.to_owned(),
-        BTreeMap::new(),
-    )?;
+    let mut text = end.title.to_owned();
+    if let Some(id) = sample.read_tid {
+        end.evidence.push(evidence("游戏显示", format!("{id:06}")));
+        if end.hit.is_none() {
+            // 接着重开时没有停机报告，实际号码和建议的 delay 只能从时间轴查到。
+            text = format!("{}：{}", end.title, end.detail);
+            end.wrong_id = true;
+            // SPEC-36：只删除由内置开局新建、确知用户的存档。
+            end.old_save = owner;
+        }
+    }
+    note(ctx, key, TimelineKind::Result, text, BTreeMap::new())?;
     Ok(end)
+}
+
+/// SPEC-36：由实际号码反推落在哪一帧。
+/// 从触发帧找到目标之后 2,000 帧，同一号码出现多次时取离目标最近的一处。
+fn landed_adv(target: &Target, anchor: AdvAnchor, id: u32) -> Result<Option<u64>, WorkflowFailure> {
+    let from = target.trigger.max(target.adv.saturating_sub(HINT_BEFORE));
+    let rows = generate_numeric_ids(
+        anchor.state.into(),
+        ScanRange {
+            initial_adv: from - anchor.advances,
+            extra_adv: target.adv - from + HINT_RANGE,
+            offset: 0,
+        },
+        None,
+    )
+    .map_err(|err| WorkflowFailure::script(format!("ID 表生成失败：{err}")))?;
+    Ok(rows
+        .into_iter()
+        .filter(|row| row.display_tid == id)
+        .map(|row| row.advances + anchor.advances)
+        .min_by_key(|adv| adv.abs_diff(target.adv)))
+}
+
+/// SPEC-36：说明实际号码早晚了多少，以及 delay 应改为多少。
+fn delay_hint(target: &Target, landed: Option<u64>) -> String {
+    match landed {
+        Some(adv) => format!(
+            "该号码位于 Adv {adv}，较目标{} {} 帧，请将 delay 改为 {}。",
+            if adv < target.adv { "早" } else { "晚" },
+            adv.abs_diff(target.adv),
+            adv - target.trigger,
+        ),
+        None => "目标附近没有这个号码，测种结果可能有误。".to_owned(),
+    }
 }
 
 fn emit_naming(
@@ -709,6 +1000,7 @@ fn emit_naming(
     target: &Target,
     sample: TimingSample,
     status: NamingStatus,
+    landed_adv: Option<u64>,
 ) {
     ctx.sink.on_event(WorkflowEvent::NamingFinished {
         result: NamingResultWire {
@@ -720,6 +1012,8 @@ fn emit_naming(
             trigger_adv: target.trigger as i64,
             actual_adv: sample.actual_adv,
             waited_ms: sample.waited_ms,
+            read_tid: sample.read_tid,
+            landed_adv,
         },
     });
 }
@@ -761,6 +1055,11 @@ struct RoundEnd {
     detail: String,
     can_continue: bool,
     evidence: Vec<EvidenceItem>,
+    hit: Option<TidHit>,
+    /// 游戏显示的号码与目标不符。
+    wrong_id: bool,
+    /// 号码不符时，重开前要删除的存档。
+    old_save: Option<SaveOwner>,
 }
 
 impl RoundEnd {
@@ -780,6 +1079,9 @@ impl RoundEnd {
             detail,
             can_continue,
             evidence: Vec::new(),
+            hit: None,
+            wrong_id: false,
+            old_save: None,
         }
     }
 
@@ -852,4 +1154,97 @@ fn finish(
         frame_path: None,
     };
     ctx.finish_run(key, end.round_outcome, report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// SPEC-36：号码不符时按轮数上限重开，且只在确知存档属于哪个用户时。命中不重开。
+    /// SPEC-33：测种失败等在取名之前结束的一轮没有存档，能重跑开局就重开。
+    #[test]
+    fn spec36_a_wrong_id_reopens_only_when_the_save_can_be_wiped() {
+        let end = |old_save: bool, can_continue: bool| {
+            let mut end = RoundEnd::new(
+                StopCode::Completed,
+                RoundOutcome::Named,
+                TidOutcome::Named,
+                "",
+                String::new(),
+                can_continue,
+            );
+            end.old_save = old_save.then(|| SaveOwner {
+                user: "abc".into(),
+                title: "宝可梦明亮珍珠".into(),
+            });
+            end
+        };
+        for (mode, round, more) in [
+            (LoopMode::Once, 1, false),
+            (LoopMode::Count { count: 3 }, 2, true),
+            (LoopMode::Count { count: 3 }, 3, false),
+            (LoopMode::Infinite, 9, true),
+            (LoopMode::Infinite, u32::MAX, false),
+        ] {
+            assert_eq!(reopens(&end(true, false), false, mode, round), more);
+            // 命中目标，或不能确认存档属于谁。
+            assert!(!reopens(&end(false, false), false, mode, round));
+            // 直接捕获且没有测种脚本时无从重来，其余情况按轮数重开。
+            assert!(!reopens(&end(false, true), false, mode, round));
+            assert_eq!(reopens(&end(false, true), true, mode, round), more);
+        }
+    }
+
+    /// SPEC-36：游戏显示的号码早于或晚于目标时，提示里的 delay 必须正好让下次落在目标上。
+    #[test]
+    fn spec36_a_wrong_id_tells_which_delay_would_have_hit() {
+        let anchor = AdvAnchor {
+            state: bdsp_rng::prng::SeedState32([
+                0x1234_5678,
+                0x9abc_def0,
+                0x0fed_cba9,
+                0x8765_4321,
+            ]),
+            advances: 0,
+            measured_at_sec: 0.0,
+            mode: bdsp_rng::blink::AdvanceMode::Munchlax,
+        };
+        let rows = generate_numeric_ids(
+            anchor.state.into(),
+            ScanRange {
+                initial_adv: 0,
+                extra_adv: 1_000,
+                offset: 0,
+            },
+            None,
+        )
+        .unwrap();
+        let display = |adv: usize| rows[adv].display_tid;
+        let target = Target {
+            ids: TidHit { tid: 0, sid: 0 },
+            display: display(500),
+            adv: 500,
+            trigger: 382,
+            trigger_at_sec: 0.0,
+        };
+        for landed in [382, 499, 503, 900] {
+            let found = landed_adv(&target, anchor, display(landed)).unwrap();
+            assert_eq!(found, Some(landed as u64));
+            let hint = delay_hint(&target, found);
+            let side = if landed < 500 { "早" } else { "晚" };
+            assert_eq!(
+                hint,
+                format!(
+                    "该号码位于 Adv {landed}，较目标{side} {} 帧，请将 delay 改为 {}。",
+                    landed.abs_diff(500),
+                    landed - 382
+                )
+            );
+        }
+        // 触发帧之前的号码不可能由这次按键产生。
+        let found = landed_adv(&target, anchor, display(100)).unwrap();
+        assert_eq!(found, None);
+        let hint = delay_hint(&target, found);
+        assert!(hint.contains("测种结果可能有误"), "{hint}");
+    }
 }

@@ -53,7 +53,10 @@ pub(super) fn rng_filter(filter: &TargetFilter) -> Result<RngFilter, WorkflowFai
 
 pub(super) fn has_extra_filter(filter: &TargetFilter) -> bool {
     matches!(filter.ability, Some(AbilityFilter::Index(_)))
-        || !matches!(filter.gender.unwrap_or(GenderFilter::Any), GenderFilter::Any)
+        || !matches!(
+            filter.gender.unwrap_or(GenderFilter::Any),
+            GenderFilter::Any
+        )
 }
 
 pub(super) fn matches_extra_fields(filter: &TargetFilter, ability: u8, gender: u8) -> bool {

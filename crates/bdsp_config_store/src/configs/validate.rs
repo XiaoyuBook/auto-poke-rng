@@ -32,12 +32,13 @@ const HUNT_PROFILE_FIELDS: &[&str] = &["version", "tid", "sid"];
 const HUNT_CORRECTION_FIELDS: &[&str] = &["maxAdv", "attempts", "onFail", "reseedAttempts"];
 /// SPEC-32/20/26：后续版本新增、旧客户端可能不认识的可选字段。
 /// 已有配置时缺省沿用磁盘值，避免旧调用丢失玩家档案等设置；首次创建时使用默认值。
-const HUNT_INHERITED_FIELDS: [&str; 7] = [
+const HUNT_INHERITED_FIELDS: [&str; 8] = [
     "wakeBeforeCapture",
     "profile",
     "autoRecordOnShiny",
     "starterShinyThresholdSec",
     "reverseWindow",
+    "reverseAuto",
     "syncMode",
     "syncNature",
 ];
@@ -311,6 +312,13 @@ impl TidConfig {
             || self.start == StartPoint::Correction
         {
             return Err(invalid("TID 的搜索范围、delay、重试次数或起点无效。"));
+        }
+        // SPEC-35：名字和拼音可以只填一半就保存，是否填妥由启动检查判断。
+        if self.trainer.look > 7
+            || self.trainer.name.chars().count() > 32
+            || self.trainer.pinyin.chars().count() > 128
+        {
+            return Err(invalid("主角外观或名字无效。"));
         }
         validate_loop(self.loop_mode, 9_999)?;
         let mut seen = BTreeSet::new();

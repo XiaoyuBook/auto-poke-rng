@@ -205,9 +205,11 @@ fn prop_merge_reverse_rows_matches_legacy_with_locked_replacement_and_same_adv()
             search.table().rows().chain(appended.iter().cloned()),
         ))
         .unwrap();
-        let actual =
-            CandidateTable::new(candidate::merge_reverse_rows(Some(&search), appended.iter().cloned()))
-                .unwrap();
+        let actual = CandidateTable::new(candidate::merge_reverse_rows(
+            Some(&search),
+            appended.iter().cloned(),
+        ))
+        .unwrap();
 
         assert_eq!(actual.table().len(), expected.table().len());
         for i in 0..expected.table().len() {
@@ -268,9 +270,8 @@ fn bench_merge_reverse_rows() {
         let mut new_us = [0u128; 5];
         for sample in 0..5 {
             let t0 = Instant::now();
-            let old = CandidateColumns::from_rows(
-                search.table().rows().chain(appended.iter().cloned()),
-            );
+            let old =
+                CandidateColumns::from_rows(search.table().rows().chain(appended.iter().cloned()));
             old_us[sample] = t0.elapsed().as_micros();
             std::hint::black_box(old);
 

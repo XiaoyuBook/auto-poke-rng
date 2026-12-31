@@ -4,16 +4,18 @@ mod compat;
 #[path = "../../../filter_names.rs"]
 mod filter_names;
 
+mod full_auto;
 mod pending;
 mod schema;
 mod store;
 mod validate;
 
+pub use full_auto::{FullAutoConfig, FullAutoMode, PARK, ParkConfig, PendingFullAuto};
 pub use pending::{DraftDelays, HuntDelayUpdate, PendingHunt, PendingTid};
 pub use schema::{
     HuntConfig, HuntCorrection, HuntDelay, HuntTarget, HuntTrainerProfile, LoopMode, OcrRegion,
-    ResolvedOcrRegion, SaveLayout, SaveLayoutDirection, StartPoint, TidConfig, TrainerSave,
-    TrainerSaves,
+    ResolvedOcrRegion, SaveLayout, SaveLayoutDirection, StartPoint, TidConfig, TrainerConfig,
+    TrainerSave, TrainerSaves,
 };
 pub use store::ConfigStore;
 pub use validate::{

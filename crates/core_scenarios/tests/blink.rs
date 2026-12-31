@@ -790,13 +790,26 @@ fn five_failed_captures_trip_hunt_circuit_breaker() {
     let run = start_hunt(&rig, hunt_config("capture", "infinite"));
     for round in 1..=5 {
         let phase = wait_for(&events, |e| {
-            e["type"] == "phase" && e["phase"] == "capture" && e["runId"] == run
+            e["type"] == "phase" && e["label"] == "记录 40 次眨眼" && e["runId"] == run
         });
         assert_eq!(phase["round"], round);
+        let started = Instant::now();
         let steps = rig.clock.arm("automation-run");
         steps.tick(0);
         steps.tick(600_001);
         drop(steps);
+        // SPEC-38：失败后核对框住的地方会不会眨眼。画面不再更新，等满时限后仍按测种失败计数。
+        loop {
+            rig.clock.advance(rig.clock.time() + 5_000);
+            let event = events.recv_timeout(Duration::from_millis(20));
+            if event.is_ok_and(|e| {
+                let text = e.event["item"]["text"].as_str();
+                text.is_some_and(|text| text.starts_with("没有找到会眨的眼睛"))
+            }) {
+                break;
+            }
+            assert!(started.elapsed() < TIMEOUT, "没有结束寻找");
+        }
     }
     let stop = wait_for(&events, |e| {
         e["type"] == "run.stopped" && e["report"]["runId"] == run

@@ -2,7 +2,10 @@ mod reachability;
 
 use super::{
     HuntRound, Position, Selection,
-    candidate::{candidate_row, has_extra_filter, matches_extra, matches_extra_fields, rng_filter, search_candidate_row},
+    candidate::{
+        candidate_row, has_extra_filter, matches_extra, matches_extra_fields, rng_filter,
+        search_candidate_row,
+    },
 };
 use crate::{
     ports::{SearchSnapshotKind, SearchSnapshotWire, WorkflowEvent, WorkflowFailure},
@@ -127,12 +130,8 @@ impl HuntRound<'_, '_, '_> {
             [] => Ok(Vec::new()),
             [(lead, filters)] => self.scan_lead_chunk(position.seed, range, *lead, filters),
             [(first_lead, first_filters), rest @ ..] => {
-                let mut chunk = self.scan_lead_chunk(
-                    position.seed,
-                    range,
-                    *first_lead,
-                    first_filters,
-                )?;
+                let mut chunk =
+                    self.scan_lead_chunk(position.seed, range, *first_lead, first_filters)?;
                 for (lead, filters) in rest {
                     let secondary = self.scan_lead_chunk(position.seed, range, *lead, filters)?;
                     chunk = merge_sorted_by_adv(chunk, secondary, |(row, _)| row.advances);

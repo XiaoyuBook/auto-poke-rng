@@ -94,7 +94,6 @@
     "docs/records/AUTOMATION_PARITY_AUDIT.md -> crates/bdsp_automation/src/tid.rs :: 主线停止",
     "docs/records/AUTOMATION_PARITY_AUDIT.md -> crates/bdsp_automation/src/tid.rs :: 主线执行脚本",
     "docs/records/AUTOMATION_PARITY_AUDIT.md -> crates/bdsp_automation/src/tid.rs :: 主线选入口",
-    "docs/records/AUTOMATION_PARITY_AUDIT.md -> crates/bdsp_automation/src/tid.rs :: 主线重试",
-    "docs/records/AUTOMATION_PARITY_AUDIT.md -> data/bdsp-starter/seed.ecs :: 脚本末尾"
+    "docs/records/AUTOMATION_PARITY_AUDIT.md -> crates/bdsp_automation/src/tid.rs :: 主线重试"
   ]
 }

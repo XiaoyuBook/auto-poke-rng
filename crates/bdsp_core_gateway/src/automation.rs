@@ -9,13 +9,16 @@ use std::{
 use arbiter::{ReadinessCheckItem, ReadinessCheckStatus, ReadinessDecision, RunPermit, StopPlan};
 use bdsp_actions::{
     blink::{BlinkCaptureConfig, BlinkEntryMode, BlinkSample},
+    controller_port::HatDir,
     ocr_panels::{NotesRegions, SummaryRegions, TextInk, TextRegion},
 };
 use bdsp_automation::{
     hunt::{
         HuntOcrRegions, HuntPreparation, HuntRecipe, HuntRunFrozen, HuntRunner, HuntSeedTemplate,
-        StoreRoundConfigProvider, delay_bucket_for_species, delay_policy, estimate_delay,
+        StoreRoundConfigProvider, builtin_advance, builtin_park_reverse, builtin_park_seed,
+        delay_bucket_for_species, delay_policy, estimate_delay,
     },
+    naming::TrainerPlan,
     ports::{
         AutomationContext, AutomationLogLevel, AutomationSink, CaptureWireMode, NamingStatus,
         RunInfo, SearchSnapshotKind, WorkflowEvent, WorkflowFailure,
@@ -26,12 +29,13 @@ use bdsp_automation::{
     },
     scripts::{FrozenScript, FrozenScripts},
     starter::ManagedRecipe,
-    tid::{TidRunFrozen, TidRunner},
+    tid::{Naming, TidHit, TidRunFrozen, TidRunner},
 };
 use bdsp_config_store::{
     configs::{
-        ConfigStore, DraftDelays, HUNT_REQUEST_REJECTED, HuntConfig, HuntDelay, HuntDelayUpdate,
-        PendingHunt, SaveLayoutDirection, TidConfig, TrainerSaves, validate_hunt_species,
+        ConfigStore, DraftDelays, FullAutoMode, HUNT_REQUEST_REJECTED, HuntConfig, HuntDelay,
+        HuntDelayUpdate, PendingFullAuto, PendingHunt, SaveLayoutDirection, StartPoint, TidConfig,
+        TrainerSave, TrainerSaves, validate_hunt_species,
     },
     delay_store::DelayStore,
     seed_config::SeedKind,
@@ -41,7 +45,6 @@ use bdsp_rng::{
     SeedPair64, blink::TimelineConfig, generator::TrainerProfile, species::GameVersion,
 };
 use controller_port::ControllerPort;
-use ecs_assets::ScriptBundle;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use table_and_logs::{LogLevel, LogMessage};
@@ -58,6 +61,56 @@ pub(crate) struct AutomationState {
     edit: Mutex<()>,
     delay: OnceLock<Mutex<DelayStore>>,
     delay_init: Mutex<()>,
+    /// SPEC-39：最近一次由全自动页启动或接续的运行编号与跑法，供页面认出属于自己的任务。
+    full_auto_run: Mutex<Option<(String, FullAutoMode)>>,
+}
+
+/// 御三家与定点共用一条启动路径，配置来自哪一页决定写回哪个文件、后续轮次重读哪份设置。
+enum HuntSource {
+    /// 定点乱数页，写回 `hunt.json`。
+    Page(PendingHunt),
+    /// SPEC-39：全自动页。`pending` 是随启动提交的全自动设置，命中后接续时没有新设置要写。
+    FullAuto {
+        config: Box<HuntConfig>,
+        mode: FullAutoMode,
+        pending: Option<PendingFullAuto>,
+    },
+}
+
+impl HuntSource {
+    fn config(&self) -> &HuntConfig {
+        match self {
+            Self::Page(pending) => pending.config(),
+            Self::FullAuto { config, .. } => config,
+        }
+    }
+
+    fn full_auto(&self) -> Option<FullAutoMode> {
+        match self {
+            Self::Page(_) => None,
+            Self::FullAuto { mode, .. } => Some(*mode),
+        }
+    }
+
+    /// 启动回执里附带的已提交配置。
+    fn receipt(&self) -> Result<Option<Value>, GatewayError> {
+        match self {
+            Self::Page(pending) => encode(pending.config()).map(Some),
+            Self::FullAuto { pending, .. } => pending
+                .as_ref()
+                .map(|pending| encode(pending.config()))
+                .transpose(),
+        }
+    }
+
+    fn commit(self) -> Result<(), GatewayError> {
+        match self {
+            Self::Page(pending) => pending.commit().map(drop).map_err(error),
+            Self::FullAuto { pending, .. } => pending
+                .map_or(Ok(()), |pending| pending.commit().map(drop))
+                .map_err(error),
+        }
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -143,6 +196,9 @@ struct DelayClearRequest {
 struct SaveTrainerSavesRequest {
     saves: TrainerSaves,
 }
+
+/// 本次任务收尾后接着做的事。
+type NextRun = Box<dyn FnOnce(&CoreGateway) + Send>;
 
 struct HuntAssets {
     scripts: FrozenScripts,
@@ -313,7 +369,31 @@ impl CoreGateway {
                         .map_err(error)?;
                     Ok(Value::Null)
                 } else {
-                    self.tid_preflight_route(config, request.correlation, command == "tid.start")
+                    self.tid_preflight_route(
+                        config,
+                        None,
+                        request.correlation,
+                        command == "tid.start",
+                    )
+                }
+            }
+            "auto.getConfig" => {
+                let _edit = self.automation.edit.lock().unwrap();
+                encode(self.config.full_auto().map_err(full_auto_error)?)
+            }
+            "auto.saveConfig" | "auto.preflight" | "auto.start" => {
+                // SPEC-39/9C：三个入口在同一编辑锁内按同一规则核对整份草稿，只有保存和启动写盘。
+                let _edit = self.automation.edit.lock().unwrap();
+                let request: TidRequest = decode(payload)?;
+                let pending = self
+                    .config
+                    .prepare_full_auto(request.config)
+                    .map_err(full_auto_error)?;
+                match command {
+                    "auto.saveConfig" => encode(pending.commit().map_err(full_auto_error)?),
+                    _ => {
+                        self.full_auto_route(pending, request.correlation, command == "auto.start")
+                    }
                 }
             }
             "task.stop" => {
@@ -651,8 +731,17 @@ impl CoreGateway {
     }
 
     fn freeze_seed(&self, id: &str) -> Result<(SeedKind, HuntSeedTemplate), GatewayError> {
-        let resolved = self.resolve_seed(id, false)?;
-        let config = resolved.config;
+        // SPEC-38：还没有截取模板的配置也能启动，眼睛由测种前的自动寻找补上。模板损坏仍要报告。
+        let (config, template) = match self.resolve_seed(id, false) {
+            Ok(resolved) => (resolved.config, Some(resolved.template)),
+            Err(error) => {
+                let config = self.saved_seed_config(id)?;
+                if config.template_url.is_some() {
+                    return Err(error);
+                }
+                (config, None)
+            }
+        };
         let region = Rect {
             x: config.roi.x,
             y: config.roi.y,
@@ -673,7 +762,7 @@ impl CoreGateway {
         Ok((
             config.kind,
             HuntSeedTemplate {
-                template: resolved.template,
+                template,
                 capture: BlinkCaptureConfig {
                     region,
                     threshold: config.threshold,
@@ -693,12 +782,33 @@ impl CoreGateway {
         start: bool,
     ) -> Result<Value, GatewayError> {
         let _edit = self.automation.edit.lock().unwrap();
+        self.hunt_route_locked(payload, start)
+    }
+
+    /// 调用方须持有编辑锁。
+    fn hunt_route_locked(
+        &self,
+        mut payload: HuntRequest,
+        start: bool,
+    ) -> Result<Value, GatewayError> {
+        let correlation = std::mem::take(&mut payload.correlation);
+        let source = HuntSource::Page(self.hunt_draft(payload)?);
+        self.hunt_source_route(source, &correlation, start)
+    }
+
+    /// 预检或启动定点、御三家。调用方须持有编辑锁。
+    fn hunt_source_route(
+        &self,
+        mut source: HuntSource,
+        correlation: &Correlation,
+        start: bool,
+    ) -> Result<Value, GatewayError> {
         let devices = self.automation_devices();
-        let request = payload.correlation.request(devices.generation);
-        let mut pending = self.hunt_draft(payload)?;
+        let request = correlation.request(devices.generation);
+        let full_auto = source.full_auto();
         // SPEC-08：预检、资产冻结与实际运行使用一致的配方，不能静默降级。
-        let recipe = HuntRecipe::resolve(pending.config()).map_err(error)?;
-        let mut effective = pending.config().clone();
+        let recipe = HuntRecipe::resolve(source.config()).map_err(error)?;
+        let mut effective = source.config().clone();
         if let Some(managed) = recipe.managed() {
             managed.configure(&mut effective);
         }
@@ -723,21 +833,9 @@ impl CoreGateway {
         })
         .flatten()
         .filter(|id| !id.is_empty());
-        let (scripts, script_errors) = if let Some(managed) = recipe.managed() {
-            // SPEC-20: 托管和定点共用冻结配置内的录像开关，录像无需加载脚本。
-            let mut scripts = FrozenScripts::new();
-            let mut failures = BTreeMap::new();
-            for (slot, script) in managed_scripts(managed) {
-                match script {
-                    Ok(script) => {
-                        scripts.insert(slot.into(), script);
-                    }
-                    Err(error) => {
-                        failures.insert(slot.into(), error.message);
-                    }
-                }
-            }
-            (scripts, failures)
+        // SPEC-37：托管全程由程序操作，不冻结任何脚本。
+        let (scripts, script_errors) = if managed {
+            Default::default()
         } else {
             self.freeze_hunt_scripts(config)
         };
@@ -745,13 +843,18 @@ impl CoreGateway {
             let store = self.delay_store()?.lock().unwrap();
             // SPEC-08：启动与保存同样拒绝非法显式更新；预检只估算本次提交的托管槽，
             // 用同一判断标记 Delay 检查项，不刷新无关物种，也不产生任何写入。
-            let issue = if start {
-                Self::resolve_estimates(&mut pending, &store)?;
-                None
-            } else {
-                Self::starter_update_issue(&pending, |species, policy| {
-                    estimate_delay(&store, policy, species, true).map_err(error)
-                })?
+            let issue = match &mut source {
+                HuntSource::Page(pending) if start => {
+                    Self::resolve_estimates(pending, &store)?;
+                    None
+                }
+                HuntSource::Page(pending) => {
+                    Self::starter_update_issue(pending, |species, policy| {
+                        estimate_delay(&store, policy, species, true).map_err(error)
+                    })?
+                }
+                // SPEC-39：全自动的 delay 是固定值，没有策略更新，是否可用由 Delay 检查项判断。
+                HuntSource::FullAuto { .. } => None,
             };
             let mut delay = delay_policy(config, config.target.species, managed);
             delay.next_estimate =
@@ -761,7 +864,11 @@ impl CoreGateway {
         let assets = HuntAssets {
             scripts,
             script_errors,
-            seed: self.freeze_seed(seed_id).ok(),
+            seed: if full_auto == Some(FullAutoMode::Park) {
+                Some(park_seed())
+            } else {
+                self.freeze_seed(seed_id).ok()
+            },
             transition: transition_id.and_then(|id| self.freeze_seed(id).ok()),
             delay: Some(delay),
             regions: self.hunt_regions(devices.video_size)?,
@@ -794,6 +901,7 @@ impl CoreGateway {
         };
         let mut result = preflight::hunt_preflight(&context);
         if (assets.scripts.contains_key("reverse")
+            || builtin_park_reverse(config)
             || recipe.managed().is_some_and(|r| r.spec().requires_summary))
             && assets.regions.summary.is_none()
         {
@@ -805,6 +913,13 @@ impl CoreGateway {
                 why: "请框选性格、个性与六项能力值所在的区域".into(),
                 fix: Some("openOcr".into()),
             });
+        }
+        match full_auto {
+            Some(FullAutoMode::Park) => {
+                full_auto_park_items(&mut result.items, config.shiny_threshold_sec);
+            }
+            Some(_) => full_auto_starter_items(&mut result.items, assets.seed.is_some()),
+            None => {}
         }
         let wire = preflight_wire(
             &result,
@@ -819,7 +934,7 @@ impl CoreGateway {
         require_ready(&result, &assets.script_errors)?;
         self.require_idle_automation()?;
         // SPEC-9C：点击启动只提交一次。回执与保存复用同一候选配置，前端无需先写盘再发起准入。
-        let response = encode(pending.config())?;
+        let response = source.receipt()?;
         // SPEC-LOCK: 在准入前封住手动串口入口，配置冻结等准备步骤也属于控制器独占窗口。
         let controller = self.reserve_automation_controller(devices.generation.controller)?;
         let permit = admission(preflight::prepare_hunt(
@@ -834,9 +949,25 @@ impl CoreGateway {
             started_at: wall_ms(),
         };
         let prepared = (|| {
-            let rounds = StoreRoundConfigProvider::new(&self.config, self.delay_store()?);
+            let rounds = self.round_provider(full_auto)?;
             let first_round = rounds.freeze_first_round(config).map_err(error)?;
+            // SPEC-41/43：钓竿方向取自当前玩家存档，没有设置时与脚本默认值一致。
+            let reopens = builtin_park_seed(config) && seed_ready(&result);
+            let rod = if reopens || builtin_advance(config) {
+                let layout = self.active_save_layout()?;
+                let rod = layout.iter().find(|(name, _)| *name == "_钓竿方向");
+                Some(match rod.map_or(2, |&(_, value)| value) {
+                    1 => HatDir::Up,
+                    3 => HatDir::Down,
+                    4 => HatDir::Left,
+                    _ => HatDir::Right,
+                })
+            } else {
+                None
+            };
             let prepared = HuntPreparation {
+                park_rod: rod.filter(|_| reopens),
+                advance_rod: rod.filter(|_| builtin_advance(config)),
                 scripts: admitted_scripts(assets.scripts, &result),
                 seed: assets
                     .seed
@@ -854,18 +985,18 @@ impl CoreGateway {
         })();
         match prepared {
             Ok(frozen) => self.launch_automation(
-                permit,
+                self.tag_full_auto(permit, full_auto),
                 devices.generation,
                 controller,
                 info,
-                move || pending.commit().map(|_| Some(response)).map_err(error),
+                move || source.commit().map(|()| response),
                 move |gateway, context| {
-                    let store = gateway.delay_store().map_err(WorkflowFailure::script)?;
-                    let provider = StoreRoundConfigProvider::new(&gateway.config, store);
+                    let provider = gateway
+                        .round_provider(full_auto)
+                        .map_err(WorkflowFailure::script)?;
                     // SPEC-06：准备阶段失败也交给 automation_failed，保护和报告只结算一次。
-                    HuntRunner::new(frozen, &provider)
-                        .run_admitted(context)
-                        .map(|_| ())
+                    HuntRunner::new(frozen, &provider).run_admitted(context)?;
+                    Ok(None)
                 },
             ),
             Err(err) => {
@@ -875,10 +1006,258 @@ impl CoreGateway {
         }
     }
 
+    /// 每轮重读参数的来源与启动时一致：全自动读全自动的设置，其余读定点乱数页的设置。
+    fn round_provider(
+        &self,
+        full_auto: Option<FullAutoMode>,
+    ) -> Result<StoreRoundConfigProvider<'_>, GatewayError> {
+        let store = self.delay_store()?;
+        Ok(match full_auto {
+            Some(FullAutoMode::Park) => {
+                StoreRoundConfigProvider::park(&self.config, store, &self.automation.edit)
+            }
+            Some(_) => StoreRoundConfigProvider::full_auto(&self.config, store),
+            None => StoreRoundConfigProvider::new(&self.config, store),
+        })
+    }
+
+    /// SPEC-39：登记本次运行由全自动页启动。须在发布 `run.preparing` 之前完成。
+    fn tag_full_auto(&self, permit: RunPermit, mode: Option<FullAutoMode>) -> RunPermit {
+        if let Some(mode) = mode {
+            *self.automation.full_auto_run.lock().unwrap() =
+                Some((permit.run_id().to_owned(), mode));
+        }
+        permit
+    }
+
+    /// 给运行事件补上全自动标记，重连回放的也是带标记的同一份事件。
+    fn mark_full_auto(&self, run_id: &str, mut wire: Value) -> Value {
+        if let Some((id, mode)) = &*self.automation.full_auto_run.lock().unwrap()
+            && id == run_id
+        {
+            wire["fullAuto"] = json!(mode);
+        }
+        wire
+    }
+
+    /// SPEC-39：按跑法预检或启动。刷号码走自动 TID 的内置流程，只刷御三家走托管流程，
+    /// 玫瑰公园走不带脚本的定点流程。
+    fn full_auto_route(
+        &self,
+        pending: PendingFullAuto,
+        correlation: Correlation,
+        start: bool,
+    ) -> Result<Value, GatewayError> {
+        let mode = pending.config().mode;
+        if mode.wants_tid() {
+            let config = pending.config().tid();
+            return self.tid_preflight_route(config, Some(pending), correlation, start);
+        }
+        let config = if mode == FullAutoMode::Park {
+            self.config.park_of(pending.config())
+        } else {
+            self.config.starter_of(pending.config())
+        }
+        .map_err(full_auto_error)?;
+        self.hunt_source_route(
+            HuntSource::FullAuto {
+                config: Box::new(config),
+                mode,
+                pending: Some(pending),
+            },
+            &correlation,
+            start,
+        )
+    }
+
+    /// SPEC-37/39：刷完号码后要接着刷御三家时，提前核对御三家的条件。
+    /// 与号码共用的视频源、伊机控和文字识别已在前面列出，这里不再重复。
+    fn full_auto_starter_checks(&self, pending: &PendingFullAuto) -> Vec<ReadinessCheckItem> {
+        let checks = self
+            .config
+            .starter_of(pending.config())
+            .map_err(error)
+            .and_then(|config| {
+                let source = HuntSource::FullAuto {
+                    config: Box::new(config),
+                    mode: FullAutoMode::Both,
+                    pending: None,
+                };
+                self.hunt_source_route(source, &Correlation::default(), false)
+            });
+        let checks = match checks {
+            Ok(checks) => checks,
+            Err(error) => {
+                return vec![ReadinessCheckItem {
+                    id: "starter".into(),
+                    label: "御三家".into(),
+                    required: true,
+                    status: ReadinessCheckStatus::Missing,
+                    why: error.message,
+                    fix: None,
+                }];
+            }
+        };
+        let text = |item: &Value, key: &str| item[key].as_str().unwrap_or_default().to_owned();
+        checks["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|item| !matches!(item["id"].as_str(), Some("video" | "easycon" | "ocr")))
+            .map(|item| ReadinessCheckItem {
+                id: format!("starter.{}", text(item, "id")),
+                label: text(item, "label"),
+                required: item["required"] == true,
+                status: match item["status"].as_str() {
+                    Some("ok") => ReadinessCheckStatus::Ok,
+                    Some("warn") => ReadinessCheckStatus::Warn,
+                    _ => ReadinessCheckStatus::Missing,
+                },
+                why: text(item, "why"),
+                fix: None,
+            })
+            .collect()
+    }
+
+    /// SPEC-39：全自动刷到号码并收尾之后，把该号码设为当前玩家存档，按跑法接着刷御三家。
+    /// 御三家的目标、delay 与轮数取自已保存的全自动设置。
+    fn continue_full_auto(&self, name: &str, ids: TidHit, mode: FullAutoMode) {
+        let _edit = self.automation.edit.lock().unwrap();
+        // 闪光由表里 ID 决定，只刷号码时也要记下，之后改刷御三家才会用到这个号码。
+        let result = self.remember_trainer(name, ids).and_then(|()| {
+            if !mode.wants_starter() {
+                return Ok(());
+            }
+            let config = self.config.full_auto_starter().map_err(full_auto_error)?;
+            let source = HuntSource::FullAuto {
+                config: Box::new(config),
+                mode,
+                pending: None,
+            };
+            self.hunt_source_route(source, &Correlation::default(), true)
+                .map(drop)
+        });
+        if let Err(error) = result {
+            let what = if mode.wants_starter() {
+                "未能接着刷御三家"
+            } else {
+                "未能设为当前玩家存档"
+            };
+            let text = format!("号码已命中，但{what}：{}", error.message);
+            self.logs.publish(LogMessage::new(
+                wall_ms(),
+                LogLevel::Error,
+                "app",
+                text.clone(),
+            ));
+            // 玩家多半不在电脑前，回来时只看得到停在号码命中的画面，须说明为什么没有继续。
+            // 带上跑法，全自动页据此把原因写在命中画面上，不再显示正在接续。
+            self.emit(json!({"type":"notice", "tone":"error", "text":text, "fullAuto":mode}));
+        }
+    }
+
+    /// SPEC-37：接着刷御三家所用的请求：已保存的定点设置，从重开游戏开始。`ids` 为命中的表里 ID。
+    fn starter_after_request(&self, ids: Option<TidHit>) -> Result<HuntRequest, GatewayError> {
+        let pending = self.config.prepare_hunt(None, []).map_err(config_error)?;
+        let mut config = pending.config().clone();
+        if !HuntRecipe::resolve(&config).is_ok_and(HuntRecipe::is_managed) {
+            return Err(GatewayError::new(
+                "请先在自动定点选定御三家，并打开「御三家全自动」",
+            ));
+        }
+        config.start = StartPoint::Script;
+        if let Some(ids) = ids {
+            (config.profile.tid, config.profile.sid) = (ids.tid, ids.sid);
+        }
+        Ok(HuntRequest {
+            config: encode(&config)?,
+            starter_delay_updates: None,
+            delay_updates: Some(Vec::new()),
+            correlation: Correlation::default(),
+        })
+    }
+
+    /// SPEC-37：御三家此刻能否启动。返回第一项缺失的原因。调用方须持有编辑锁。
+    fn starter_after_issue(&self) -> Option<String> {
+        let checks = match self
+            .starter_after_request(None)
+            .and_then(|request| self.hunt_route_locked(request, false))
+        {
+            Ok(checks) => checks,
+            Err(error) => return Some(error.message),
+        };
+        checks["items"].as_array()?.iter().find_map(|item| {
+            (item["required"] == true && item["status"] == "missing").then(|| {
+                format!(
+                    "{}：{}",
+                    item["label"].as_str().unwrap_or_default(),
+                    item["why"].as_str().unwrap_or_default()
+                )
+            })
+        })
+    }
+
+    /// SPEC-37：号码命中且 TID 任务收尾之后启动御三家。表里 ID 决定闪光，因此先记为当前玩家存档。
+    fn start_starter_after(&self, name: &str, ids: TidHit) {
+        let _edit = self.automation.edit.lock().unwrap();
+        let started = self.remember_trainer(name, ids).and_then(|()| {
+            self.starter_after_request(Some(ids))
+                .and_then(|request| self.hunt_route_locked(request, true))
+        });
+        if let Err(error) = started {
+            self.logs.publish(LogMessage::new(
+                wall_ms(),
+                LogLevel::Error,
+                "app",
+                format!("号码已命中，但未能接着刷御三家：{}", error.message),
+            ));
+        }
+    }
+
+    /// 把命中的号码加入玩家存档并设为当前存档。已有相同号码时直接选用。
+    fn remember_trainer(&self, name: &str, ids: TidHit) -> Result<(), GatewayError> {
+        let mut saves = self.config.trainer_saves().map_err(error)?;
+        let version = saves
+            .saves
+            .iter()
+            .find(|save| save.id == saves.active)
+            .map_or("BD".into(), |save| save.version.clone());
+        let known = saves
+            .saves
+            .iter()
+            .find(|save| (save.tid, save.sid) == (ids.tid, ids.sid) && save.version == version);
+        saves.active = match known {
+            Some(save) => save.id.clone(),
+            None => {
+                let id = (1..)
+                    .map(|n| n.to_string())
+                    .find(|id| saves.saves.iter().all(|save| save.id != *id))
+                    .expect("编号不会用尽");
+                saves.saves.push(TrainerSave {
+                    id: id.clone(),
+                    name: format!(
+                        "{name} {:06}",
+                        (u32::from(ids.sid) << 16 | u32::from(ids.tid)) % 1_000_000
+                    ),
+                    version,
+                    tid: ids.tid,
+                    sid: ids.sid,
+                    layout: Default::default(),
+                });
+                id
+            }
+        };
+        self.config
+            .save_trainer_saves(saves)
+            .map(|_| ())
+            .map_err(error)
+    }
+
     // SPEC-22：调用方在预检和启动落盘期间持有编辑锁，配置已经完成结构校验。
     fn tid_preflight_route(
         &self,
         config: TidConfig,
+        full_auto: Option<PendingFullAuto>,
         correlation: Correlation,
         start: bool,
     ) -> Result<Value, GatewayError> {
@@ -894,7 +1273,33 @@ impl CoreGateway {
             template: seed.as_ref().map(template_readiness),
             scripts: &scripts,
         };
-        let result = preflight::tid_preflight(&context);
+        let mut result = preflight::tid_preflight(&context);
+        if let Some(pending) = &full_auto {
+            let template = seed
+                .as_ref()
+                .is_some_and(|(_, seed)| seed.template.is_some());
+            full_auto_tid_items(&mut result.items, template);
+            if pending.config().mode.wants_starter() {
+                result.items.extend(self.full_auto_starter_checks(pending));
+            }
+        }
+        // SPEC-37：玩家离开后才会轮到御三家，缺少的条件须在启动 TID 之前指出。
+        let starter_after = config.starter_after && !scripts.contains_key("naming");
+        if starter_after {
+            let issue = self.starter_after_issue();
+            result.items.push(ReadinessCheckItem {
+                id: "starterAfter".into(),
+                label: "接着刷御三家".into(),
+                required: true,
+                status: if issue.is_some() {
+                    ReadinessCheckStatus::Missing
+                } else {
+                    ReadinessCheckStatus::Ok
+                },
+                why: issue.unwrap_or_default(),
+                fix: None,
+            });
+        }
         if !start {
             return Ok(preflight_wire(
                 &result,
@@ -913,6 +1318,7 @@ impl CoreGateway {
             &self.arbiter,
             StopPlan::default(),
         ))?;
+        let full_auto_mode = full_auto.as_ref().map(|pending| pending.config().mode);
         let info = RunInfo {
             kind: TaskKind::Tid,
             start_point: config.start,
@@ -923,29 +1329,52 @@ impl CoreGateway {
             // SPEC-22：冻结和写盘共用去重后的目标池与规范化脚本槽，接管失败时丢弃候选。
             let pending = self.config.prepare_tid(config).map_err(error)?;
             let (_, seed) = seed.ok_or_else(|| GatewayError::new("尚无眼睛模板"))?;
+            let name = pending.config().trainer.name.clone();
             let mut scripts = admitted_scripts(scripts, &result);
-            let naming = scripts
-                .remove("naming")
-                .ok_or_else(|| GatewayError::new("尚未设定取名脚本"))?;
+            // SPEC-35：没有可用脚本即采用内置取名。所选脚本无法编译时已由启动检查拦下。
+            let naming = match scripts.remove("naming") {
+                Some(script) => Naming::from(script),
+                None => TrainerPlan::new(&pending.config().trainer)
+                    .map(Naming::from)
+                    .map_err(GatewayError::new)?,
+            };
             let frozen = TidRunFrozen::new(
                 pending.config().clone(),
-                seed.template,
+                seed.template
+                    .ok_or_else(|| GatewayError::new("尚无眼睛模板"))?,
                 seed.capture,
                 scripts.remove("seed"),
                 naming,
             )
             .map_err(error)?;
-            Ok((pending, frozen))
+            Ok((pending, frozen, name))
         })();
         match prepared {
-            Ok((pending, frozen)) => self.launch_automation(
-                permit,
+            Ok((pending, frozen, name)) => self.launch_automation(
+                self.tag_full_auto(permit, full_auto_mode),
                 devices.generation,
                 controller,
                 info,
                 // SPEC-22/9C：与主动保存共用规范化和原子替换，TID 启动回执仍只含 runId。
-                move || pending.commit().map(|_| None).map_err(error),
-                move |_, context| TidRunner.run_admitted(context, &frozen).map(|_| ()),
+                // SPEC-39：全自动只写自己的设置，不改 TID 乱数页的号码与脚本。
+                move || match full_auto {
+                    Some(full) => {
+                        let config = full.commit().map_err(full_auto_error)?;
+                        encode(config).map(Some)
+                    }
+                    None => pending.commit().map(|_| None).map_err(error),
+                },
+                move |_, context| {
+                    let hit = TidRunner.run_for_hit(context, &frozen)?;
+                    if let Some(mode) = full_auto_mode {
+                        return Ok(hit.map(|ids| -> NextRun {
+                            Box::new(move |gateway| gateway.continue_full_auto(&name, ids, mode))
+                        }));
+                    }
+                    Ok(hit.filter(|_| starter_after).map(|ids| -> NextRun {
+                        Box::new(move |gateway| gateway.start_starter_after(&name, ids))
+                    }))
+                },
             ),
             Err(err) => {
                 self.drain_run(&permit);
@@ -1031,7 +1460,10 @@ impl CoreGateway {
         controller: ControllerPort,
         info: RunInfo,
         commit: impl FnOnce() -> Result<Option<Value>, GatewayError>,
-        run: impl FnOnce(&CoreGateway, &AutomationContext<'_>) -> Result<(), WorkflowFailure>
+        run: impl FnOnce(
+            &CoreGateway,
+            &AutomationContext<'_>,
+        ) -> Result<Option<NextRun>, WorkflowFailure>
         + Send
         + 'static,
     ) -> Result<Value, GatewayError> {
@@ -1066,8 +1498,9 @@ impl CoreGateway {
                 // SPEC-03: 回放需在业务建立等待期限后推进虚拟时钟。正式宿主保留原可取消等待。
                 sleeper: gateway.automation_sleeper.as_deref(),
             };
+            let mut next = None;
             match catch_unwind(AssertUnwindSafe(|| run(&gateway, &context))) {
-                Ok(Ok(())) => {}
+                Ok(Ok(follow)) => next = follow,
                 Ok(Err(err)) => gateway.automation_failed(&context, err),
                 Err(_) => gateway.automation_failed(
                     &context,
@@ -1081,6 +1514,12 @@ impl CoreGateway {
             // 只清理本次运行，期间启动的下一次任务不受旧线程影响。
             gateway.runs.unregister(worker_permit.run_id());
             gateway.sync_activity();
+            // SPEC-37：本次任务完全收尾、手柄已交还之后才接下一个。
+            if let Some(next) = next
+                && !gateway.closing()
+            {
+                next(&gateway);
+            }
         }) {
             self.drain_run(&permit);
             // SPEC-LOCK：由 request 在本函数返回、局部控制器预留释放后统一广播空闲状态。
@@ -1272,22 +1711,111 @@ fn config_error(cause: impl std::fmt::Display) -> GatewayError {
     }
 }
 
+/// SPEC-39/9C：全自动设置读写失败时文件保持原样。
+fn full_auto_error(cause: impl std::fmt::Display) -> GatewayError {
+    GatewayError::coded(
+        "CONFIG_INVALID",
+        format!("全自动设置无效，原有内容未作改动。{cause}"),
+    )
+}
+
+fn lacks(items: &[ReadinessCheckItem], id: &str) -> bool {
+    items
+        .iter()
+        .any(|item| item.id == id && item.status == ReadinessCheckStatus::Missing)
+}
+
+/// SPEC-39：全自动页没有测种配置和脚本两项设置。号码这一段的开局和取名都由程序完成，不列脚本。
+/// 没有画面时无从核对眼睛范围，只报告视频源；确实没有模板时直接写明缺少模板。
+fn full_auto_tid_items(items: &mut Vec<ReadinessCheckItem>, template: bool) {
+    let no_video = lacks(items, "video");
+    items.retain_mut(|item| match item.id.as_str() {
+        "tidSeed" => false,
+        "seedConfig" => {
+            item.label = "小卡比兽眼睛".into();
+            if !template {
+                item.why = "缺少眼睛模板，请在「TID 乱数」的测种配置中截取".into();
+            }
+            !template || !no_video
+        }
+        _ => true,
+    });
+}
+
+/// SPEC-39：御三家测种前会自动寻找眼睛（SPEC-38），只有随附的测种配置缺失时才需要玩家处理。
+fn full_auto_starter_items(items: &mut Vec<ReadinessCheckItem>, seed: bool) {
+    items.retain_mut(|item| {
+        item.label = match item.id.as_str() {
+            "target" => "御三家条件",
+            "parameters" => "御三家轮数",
+            "delay" => "御三家 delay",
+            "seedConfig" if seed => return false,
+            "seedConfig" => {
+                item.why = "缺少随程序附带的 config_starter.json".into();
+                "御三家测种"
+            }
+            _ => return true,
+        }
+        .into();
+        true
+    });
+}
+
+/// SPEC-39：石台前没有别的角色会眨眼，时序固定。眼睛每次运行都由程序自己找（SPEC-38），
+/// 不读玩家的测种配置，因此没有模板。
+fn park_seed() -> (SeedKind, HuntSeedTemplate) {
+    let unset = Rect {
+        x: 0,
+        y: 0,
+        width: 1,
+        height: 1,
+    };
+    let seed = HuntSeedTemplate {
+        template: None,
+        capture: BlinkCaptureConfig {
+            region: unset,
+            threshold: 0.9,
+            entry: BlinkEntryMode::Automated,
+            timeout_ms: automated_capture_timeout_ms(SeedKind::Normal),
+        },
+        npc: 0,
+        one_pk_npc: false,
+        timeline: TimelineConfig {
+            npc: 0,
+            pokemon_npc: 0,
+            white_delay_sec: 0.0,
+            advance_delay: 0,
+            advance_delay_2: 0,
+        },
+    };
+    (SeedKind::Normal, seed)
+}
+
+/// SPEC-39：玫瑰公园全程由程序完成，不列脚本、队首和测种配置。它们只缺文字识别，已单列一项。
+fn full_auto_park_items(items: &mut Vec<ReadinessCheckItem>, threshold: f64) {
+    items.retain_mut(|item| {
+        item.label = match item.id.as_str() {
+            "target" => "宝可梦条件",
+            "delay" => "delay",
+            "parameters" => {
+                // 判闪关闭时会把闪光当成普通的捉掉再重开。
+                if threshold <= 0.0 {
+                    item.status = ReadinessCheckStatus::Missing;
+                    item.why = "判闪已关闭，请先在「定点乱数」把判闪阈值调到 0 以上".into();
+                }
+                "轮数与判闪"
+            }
+            "seedConfig" | "seed" | "shiny" | "advance" | "reverse" | "syncMode" => return false,
+            _ => return true,
+        }
+        .into();
+        true
+    });
+}
+
 fn config_payload_error(cause: GatewayError) -> GatewayError {
     // SPEC-9C：请求在读取原件前已被拒绝。不能误报文件损坏，诱导玩家重建可用配置。
     config_error(format!("{}，{HUNT_REQUEST_REJECTED}。", cause.message))
-}
-
-fn managed_scripts(
-    recipe: ManagedRecipe,
-) -> impl Iterator<Item = (&'static str, Result<FrozenScript, WorkflowFailure>)> {
-    // SPEC-08/31：按配方的实际槽位冻结随包资源，用户脚本目录里的同名文件不能覆盖内置动作。
-    recipe.spec().scripts.iter().map(move |&(slot, text)| {
-        let bundle = ScriptBundle::standalone(
-            format!("__builtin__/{}/{slot}.ecs", recipe.spec().resource_dir),
-            text,
-        );
-        (slot, FrozenScript::compile_for_slot(&bundle, slot))
-    })
 }
 
 fn existing_seed(config: &HuntConfig) -> Option<(SeedPair64, u64)> {
@@ -1309,7 +1837,7 @@ fn existing_seed(config: &HuntConfig) -> Option<(SeedPair64, u64)> {
 fn template_readiness((kind, template): &(SeedKind, HuntSeedTemplate)) -> TemplateReadiness<'_> {
     TemplateReadiness {
         kind: *kind,
-        template: &template.template,
+        template: template.template.as_ref(),
         capture: template.capture,
     }
 }
@@ -1325,12 +1853,17 @@ fn script_asset_slot(id: &str) -> &str {
 // SPEC-01/10/13：两种运行器均根据冻结副本中是否有测种脚本决定能否重开。
 // 可选槽缺少 OCR 时保留首轮和磁盘选择，不能在下一轮先发脚本按键再报错。
 fn admitted_scripts(mut scripts: FrozenScripts, result: &PreflightResult) -> FrozenScripts {
-    if result.items.iter().any(|item| {
-        script_asset_slot(&item.id) == "seed" && item.status == ReadinessCheckStatus::Warn
-    }) {
+    if !seed_ready(result) {
         scripts.remove("seed");
     }
     scripts
+}
+
+/// 能否重开游戏进入下一轮。
+fn seed_ready(result: &PreflightResult) -> bool {
+    !result.items.iter().any(|item| {
+        script_asset_slot(&item.id) == "seed" && item.status == ReadinessCheckStatus::Warn
+    })
 }
 
 fn require_ready(
@@ -1392,7 +1925,6 @@ fn preflight_wire(
             "seedConfig" | "transitionConfig" | "existingSeed" => "seed",
             "ocr" | "reverseOcr" => "ocr",
             "seed" | "tidSeed" | "tidNaming" | "advance" | "shiny" | "reverse" | "transition" | "escape" => "script",
-            id if spec.is_some_and(|r|r.script_check.0==id)=>"script",
             _ => "target",
         };
         let mut row = json!({"id": id, "group": group, "label": item.label, "required": item.required, "status": item.status, "why": item.why});
@@ -1406,8 +1938,6 @@ fn preflight_wire(
             "existingSeed" => Some(json!({"kind":"enterSeed"})),
             "target" | "targets" => Some(json!({"kind":"addTarget"})),
             "ocr" | "reverseOcr" => Some(json!({"kind":"openOcr"})),
-            id if spec.is_some_and(|r|r.script_check.0==id)=>None,
-            slot if spec.is_some_and(|spec|spec.scripts.iter().any(|(key,_)|*key==slot))=>None,
             slot if group == "script" => Some(json!({"kind":"pickScript", "slot":slot})),
             _ => None,
         };
@@ -1459,7 +1989,7 @@ impl AutomationSink for CoreGateway {
                 video_gen,
                 controller_gen,
             } => {
-                json!({"type":"run.preparing", "runId":run_id, "kind":kind, "startPoint":start_point, "loop":loop_mode, "startedAt":started_at, "deviceGeneration":{"video":video_gen,"controller":controller_gen}})
+                self.mark_full_auto(&run_id, json!({"type":"run.preparing", "runId":run_id, "kind":kind, "startPoint":start_point, "loop":loop_mode, "startedAt":started_at, "deviceGeneration":{"video":video_gen,"controller":controller_gen}}))
             }
             WorkflowEvent::RunStarted {
                 run_id,
@@ -1468,7 +1998,7 @@ impl AutomationSink for CoreGateway {
                 loop_mode,
                 started_at,
             } => {
-                json!({"type":"run.started", "runId":run_id, "kind":kind, "startPoint":start_point, "loop":loop_mode, "startedAt":started_at})
+                self.mark_full_auto(&run_id, json!({"type":"run.started", "runId":run_id, "kind":kind, "startPoint":start_point, "loop":loop_mode, "startedAt":started_at}))
             }
             WorkflowEvent::RoundStarted { summary } => {
                 json!({"type":"round.started", "summary":round_summary_wire(&summary)})
@@ -1559,7 +2089,7 @@ impl AutomationSink for CoreGateway {
             }
             WorkflowEvent::NamingFinished { result } => {
                 let wire = json!({"runId":result.run_id, "round":result.round, "targetTid":result.target_tid, "targetAdv":result.target_adv,
-                    "triggerAdv":result.trigger_adv, "actualAdv":result.actual_adv, "waitedMs":result.waited_ms,
+                    "triggerAdv":result.trigger_adv, "actualAdv":result.actual_adv, "waitedMs":result.waited_ms, "readTid":result.read_tid, "landedAdv":result.landed_adv,
                     "status":match result.status { NamingStatus::Done=>"done", NamingStatus::SkippedLate=>"skippedLate", NamingStatus::Failed=>"failed" }});
                 json!({"type":"naming.result", "result":wire})
             }
@@ -1827,7 +2357,7 @@ mod tests {
                             gateway
                                 .request("task.stop", json!({"runId":context.permit.run_id()}))
                                 .unwrap();
-                            context.check()
+                            context.check().map(|()| None)
                         } else {
                             Err(WorkflowFailure::script("首轮前准备失败"))
                         }
@@ -1903,6 +2433,201 @@ mod tests {
                 failures.keys().map(String::as_str).collect::<Vec<_>>(),
                 ["escape"]
             );
+        }
+    }
+
+    /// SPEC-37：命中的号码先成为当前玩家存档，御三家再从重开游戏开始；已保存的定点设置不变。
+    #[test]
+    fn spec37_a_matched_id_is_used_by_the_starter_that_follows() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = CoreGateway::new(crate::GatewayOptions::new(dir.path(), dir.path())).unwrap();
+        let ids = TidHit { tid: 11, sid: 22 };
+        assert!(core.starter_after_request(Some(ids)).is_err(), "未选御三家");
+
+        let mut config = core.request("hunt.getConfig", json!({})).unwrap();
+        config["target"]["species"] = json!(387);
+        config["starterAuto"] = json!(true);
+        config["start"] = json!("capture");
+        core.request("hunt.saveConfig", json!({"config": config}))
+            .unwrap();
+        let before = core.request("hunt.getConfig", json!({})).unwrap();
+        let request = core.starter_after_request(Some(ids)).unwrap();
+        assert_eq!(request.config["start"], "script");
+        assert_eq!(request.config["profile"]["tid"], 11);
+        assert_eq!(request.config["profile"]["sid"], 22);
+
+        // 没有设备时不能启动，但号码已经记下。同一号码再次命中不重复新增。
+        for _ in 0..2 {
+            core.start_starter_after("小雨", ids);
+            assert!(!core.run_active());
+            let saves = core.request("saves.get", json!({})).unwrap();
+            let list = saves["saves"].as_array().unwrap();
+            assert_eq!(list.len(), 2, "{saves}");
+            let save = list
+                .iter()
+                .find(|save| save["id"] == saves["active"])
+                .unwrap();
+            assert_eq!((&save["tid"], &save["sid"]), (&json!(11), &json!(22)));
+            assert_eq!(save["name"], "小雨 441803");
+        }
+        assert_eq!(core.request("hunt.getConfig", json!({})).unwrap(), before);
+    }
+
+    /// SPEC-39：全自动刷到号码后只用自己的御三家设置接续，不读也不写定点乱数页的配置。
+    #[test]
+    fn spec39_full_auto_continues_with_its_own_starter() {
+        use bdsp_automation::hunt::RoundConfigProvider;
+        let dir = tempfile::tempdir().unwrap();
+        let core = CoreGateway::new(crate::GatewayOptions::new(dir.path(), dir.path())).unwrap();
+        let mut hunt = core.request("hunt.getConfig", json!({})).unwrap();
+        hunt["target"]["species"] = json!(387);
+        hunt["starterAuto"] = json!(true);
+        core.request("hunt.saveConfig", json!({"config": hunt}))
+            .unwrap();
+        let file = dir.path().join("automation/hunt.json");
+        let before = std::fs::read(&file).unwrap();
+
+        let mut config = core.request("auto.getConfig", json!({})).unwrap();
+        config["starter"] = json!({"species":393, "groups":[{"shiny":"star"}]});
+        config["starterDelay"] = json!(24);
+        core.request("auto.saveConfig", json!({"config": config}))
+            .unwrap();
+        // 每轮重读的来源也不同：同一时刻两页各得各的目标与 delay。
+        let own = core.round_provider(Some(FullAutoMode::Starter)).unwrap();
+        let round = own.latest_round_params(393, true).unwrap();
+        assert_eq!(round.delay, 24);
+        assert_eq!(round.target.unwrap().species, 393);
+        let page = core.round_provider(None).unwrap();
+        assert_eq!(page.latest_round_params(393, true).unwrap().delay, 66);
+
+        let events = core.subscribe_events();
+        let ids = TidHit { tid: 11, sid: 22 };
+        for (mode, notices) in [(FullAutoMode::Tid, 0), (FullAutoMode::Both, 1)] {
+            core.continue_full_auto("小雨", ids, mode);
+            let saves = core.request("saves.get", json!({})).unwrap();
+            assert_eq!(saves["saves"].as_array().unwrap().len(), 2);
+            let starter = core.config.full_auto_starter().unwrap();
+            assert_eq!((starter.profile.tid, starter.profile.sid), (11, 22));
+            // 没有设备时接不下去，须告诉玩家原因。
+            let found: Vec<_> = events
+                .try_iter()
+                .filter(|event| event.event["type"] == "notice")
+                .map(|event| event.event["text"].as_str().unwrap().to_owned())
+                .collect();
+            assert_eq!(found.len(), notices, "{found:?}");
+            assert!(found.iter().all(|text| text.contains("视频源")));
+        }
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+    }
+
+    /// SPEC-39：玫瑰公园反查得出唯一结果时写回自己的 delay，下一轮就用；结果不唯一时不改。
+    /// 样本不进共用的校准库，定点乱数页的文件也不变。
+    #[test]
+    fn spec39_the_park_keeps_the_measured_delay_for_the_next_round() {
+        use bdsp_automation::hunt::RoundConfigProvider;
+        let dir = tempfile::tempdir().unwrap();
+        let core = CoreGateway::new(crate::GatewayOptions::new(dir.path(), dir.path())).unwrap();
+        let mut config = core.request("auto.getConfig", json!({})).unwrap();
+        config["mode"] = json!("park");
+        core.request("auto.saveConfig", json!({"config": config}))
+            .unwrap();
+        let park = core.round_provider(Some(FullAutoMode::Park)).unwrap();
+        let delay = || park.latest_round_params(249, false).unwrap().delay;
+        assert_eq!(delay(), 100);
+        assert_eq!(
+            park.record_delay_sample(249, false, vec![72, 80])
+                .unwrap()
+                .0,
+            100
+        );
+        assert_eq!(delay(), 100);
+        assert_eq!(
+            park.record_delay_sample(249, false, vec![72]).unwrap().0,
+            72
+        );
+        assert_eq!(delay(), 72);
+        let saved = core.request("auto.getConfig", json!({})).unwrap();
+        assert_eq!(saved["park"]["delays"], json!({"249": 72}));
+        let samples = core
+            .request("hunt.delaySamples", json!({"species": 249}))
+            .unwrap();
+        assert_eq!(samples["rows"], json!([]));
+        assert!(!dir.path().join("automation/hunt.json").exists());
+    }
+
+    /// SPEC-39：玫瑰公园的清单不出现脚本、队首和测种配置，判闪关闭时不能开始。
+    #[test]
+    fn spec39_the_park_checklist_only_lists_what_the_player_can_fix() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = CoreGateway::new(crate::GatewayOptions::new(dir.path(), dir.path())).unwrap();
+        let mut config = core.request("auto.getConfig", json!({})).unwrap();
+        config["mode"] = json!("park");
+        let mut hunt = core.request("hunt.getConfig", json!({})).unwrap();
+        for (threshold, status) in [(4.0, "ok"), (0.0, "missing")] {
+            hunt["shinyThresholdSec"] = json!(threshold);
+            core.request("hunt.saveConfig", json!({"config": hunt}))
+                .unwrap();
+            let checks = core
+                .request("auto.preflight", json!({"config": config}))
+                .unwrap();
+            let items = checks["items"].as_array().unwrap();
+            let known = [
+                "target",
+                "parameters",
+                "delay",
+                "video",
+                "easycon",
+                "ocr",
+                "reverseOcr",
+            ];
+            for item in items {
+                assert!(known.contains(&item["id"].as_str().unwrap()), "{item}");
+            }
+            let parameters = items.iter().find(|item| item["id"] == "parameters");
+            assert_eq!(parameters.unwrap()["status"], status, "{checks}");
+        }
+    }
+
+    /// SPEC-39：没连设备时只报设备，确实缺少的模板直接写明，不出现脚本与测种配置。
+    #[test]
+    fn spec39_each_missing_reason_is_listed_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = CoreGateway::new(crate::GatewayOptions::new(dir.path(), dir.path())).unwrap();
+        let mut config = core.request("auto.getConfig", json!({})).unwrap();
+        config["targets"] = json!([123456]);
+        config["trainer"] = json!({"look":0, "name":"小雨", "pinyin":"xiao yu"});
+        for (mode, start) in [
+            ("both", "script"),
+            ("tid", "capture"),
+            ("starter", "script"),
+        ] {
+            config["mode"] = json!(mode);
+            config["start"] = json!(start);
+            let checks = core
+                .request("auto.preflight", json!({"config": config}))
+                .unwrap();
+            let items = checks["items"].as_array().unwrap();
+            assert!(
+                items
+                    .iter()
+                    .all(|item| item["group"] != "script" || item["id"] == "tidNaming"),
+                "{checks}"
+            );
+            let missing: Vec<_> = items
+                .iter()
+                .filter(|item| item["required"] == true && item["status"] == "missing")
+                .map(|item| item["id"].as_str().unwrap())
+                .filter(|id| *id != "ocr")
+                .collect();
+            let mut unique = missing.clone();
+            unique.sort_unstable();
+            unique.dedup();
+            assert_eq!(unique.len(), missing.len(), "{checks}");
+            assert!(missing.contains(&"video") && missing.contains(&"easycon"));
+            for item in items {
+                let why = item["why"].as_str().unwrap();
+                assert!(!why.contains("尚无眼睛模板"), "{checks}");
+            }
         }
     }
 
@@ -2309,17 +3034,6 @@ mod tests {
     }
 
     #[test]
-    fn bundled_starter_scripts_compile() {
-        for (slot, compiled) in managed_scripts(ManagedRecipe::from_species(387).unwrap()) {
-            assert!(
-                compiled.is_ok(),
-                "御三家 {slot} 脚本编译失败：{:?}",
-                compiled.err()
-            );
-        }
-    }
-
-    #[test]
     fn readiness_replays_correlations_and_tid_slot_fix() {
         let config = TidConfig::default();
         let request = Correlation {
@@ -2445,7 +3159,7 @@ mod tests {
                         });
                         ready.send(progress).unwrap();
                         wait.recv().unwrap();
-                        context.check()
+                        context.check().map(|()| None)
                     },
                 )
                 .unwrap();
@@ -2566,7 +3280,7 @@ mod tests {
                             let _ = stopping.recv();
                             gateway.automation_failed(context, WorkflowFailure::script("测试停机"));
                             let _ = exiting.recv();
-                            Ok(())
+                            Ok(None)
                         },
                     )
                     .unwrap();

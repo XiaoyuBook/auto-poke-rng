@@ -1014,11 +1014,12 @@ const REQUIRED: [&str; 13] = [
     "transitionReserve",
 ];
 /// 后续版本新增、旧客户端可能缺省的字段。已有配置时沿用磁盘值，不能被默认值替换。
-const INHERITED: [&str; 6] = [
+const INHERITED: [&str; 7] = [
     "profile",
     "autoRecordOnShiny",
     "starterShinyThresholdSec",
     "reverseWindow",
+    "reverseAuto",
     "syncMode",
     "syncNature",
 ];

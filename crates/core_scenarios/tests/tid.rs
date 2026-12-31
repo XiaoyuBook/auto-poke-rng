@@ -253,6 +253,12 @@ impl Driver {
             match event["type"].as_str() {
                 Some("phase") => {
                     self.phase = event["phase"].as_str().unwrap().to_owned();
+                    if self.phase == "capture" {
+                        // SPEC-34：采集计数开始前会先核对眼睛模板，本轮画面从进入阶段起供应。
+                        self.capture_start = clock.now_ms();
+                        self.capture_index = 0;
+                        self.keepalive_pending = None;
+                    }
                     if self.phase == "seedScript" {
                         self.seed_script_fence = self.transport.reports().len();
                     }

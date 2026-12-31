@@ -748,7 +748,9 @@ fn automatic_preflight_reports_both_template_edges_in_the_missing_item() {
                 .iter()
                 .find(|item| item["id"] == "seedConfig")
                 .unwrap();
-            assert_eq!(item["status"], "missing", "{reply}");
+            // SPEC-38：定点会在测种前自动寻找眼睛，尺寸不合只提醒。小卡比兽仍须先改好。
+            let status = if task == "tid" { "missing" } else { "warn" };
+            assert_eq!(item["status"], status, "{reply}");
             assert!(
                 item["why"].as_str().unwrap().contains(&format!(
                     "眼睛模板的{axis}（16 像素）大于眼睛范围的{axis}（15 像素）"

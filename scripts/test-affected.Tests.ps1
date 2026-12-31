@@ -156,7 +156,6 @@ foreach ($path in 'crates/filter_names.rs','third_party/Project_Xs_CHN','third_p
 foreach ($path in 'lib','timing','script_loop') { Assert-Contract "crates/run_kit/src/$path.rs" $kit $kitTests }
 foreach ($path in 'lib','session') { Assert-Contract "crates/audio_hub/src/$path.rs" @('audio_hub','bdsp_core_gateway') @() }
 foreach ($path in 'crates/ecs_assets/src/lib.rs','script/a.ecs') { Assert-Contract $path (@('ecs_assets','ecs_runtime') + $kit) $kitTests }
-Assert-Contract 'data/bdsp-starter/seed.ecs' $auto $flowTests
 foreach ($path in 'lib','planner') { Assert-Contract "crates/frlg_rng/src/$path.rs" @('bdsp_core_gateway','frlg_rng','frlg_automation') @('frlg_notifications') }
 foreach ($path in 'lib','project','flow') { Assert-Contract "crates/frlg_automation/src/$path.rs" @('bdsp_core_gateway','frlg_automation') @('frlg_notifications') }
 $prod = 'crates\frlg_rng\src\planner.rs'

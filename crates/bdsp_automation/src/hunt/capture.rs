@@ -1,4 +1,6 @@
-use super::{HuntGuard, HuntPreparation, HuntRecipe, HuntRound, HuntSeedTemplate, Position};
+use super::{
+    HuntGuard, HuntPreparation, HuntRecipe, HuntRound, HuntSeedTemplate, Position, eye::IDLE_MS,
+};
 use crate::ports::{BlinkOverlayGuard, CaptureWireMode, WorkflowEvent, WorkflowFailure};
 use bdsp_actions::blink::{
     self, BlinkActionError, BlinkCapture, BlinkCaptureConfig, BlinkEntryMode, BlinkEvent,
@@ -9,7 +11,8 @@ use bdsp_rng::{
     SeedPair64,
     blink::{AdvAnchor, AdvanceMode, ReidentifyMode},
 };
-use run_kit::timing::ActionError;
+use run_kit::timing::{ActionContext, ActionError};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum CorrectionKind {
@@ -73,6 +76,10 @@ impl HuntRound<'_, '_, '_> {
         guard: &mut HuntGuard,
         reseed: bool,
     ) -> Result<Option<Position>, WorkflowFailure> {
+        // 找眼睛时会打开放大。
+        self.zoomed = true;
+        // 重新测种后帧数从头算，量不出刚翻的一段。
+        self.dex.pending = None;
         self.phase(
             if reseed {
                 Phase::Reseed
@@ -85,13 +92,66 @@ impl HuntRound<'_, '_, '_> {
                 "记录 40 次眨眼"
             },
         )?;
-        let template = &self.runner.frozen.prepared.seed;
+        let mut rechecked = false;
+        loop {
+            // SPEC-38: 模板对不上画面时先自动寻找。找不到按一次测种失败处理，熔断与重开规则不变。
+            if self.ready_eye(false)? {
+                let (error, idle) = match self.capture_once()? {
+                    Ok(position) => {
+                        guard.captured();
+                        self.prove_eye(false);
+                        return Ok(Some(position));
+                    }
+                    Err(failed) => failed,
+                };
+                self.warning(if idle {
+                    "一直没有看到眨眼，框住的可能不是眼睛".into()
+                } else {
+                    error.to_string()
+                })?;
+                // SPEC-38: 还没测出过 Seed 的模板可能只是凑巧相似，确认换过眼睛才原地重测一次。
+                if !rechecked && !self.eye_proven(false) {
+                    rechecked = true;
+                    if self.recheck_eye(false)? {
+                        continue;
+                    }
+                }
+            }
+            if guard.capture_failed() {
+                return Err(WorkflowFailure::new(
+                    StopCode::CaptureExhausted,
+                    "连续 5 次测种失败，自动流程已停止。",
+                ));
+            }
+            return Ok(None);
+        }
+    }
+
+    /// 记录一次 40 眨。可重试的失败放在内层返回，附带是否因为一直没有眨眼而提前结束。
+    fn capture_once(&self) -> Result<Result<Position, (BlinkActionError, bool)>, WorkflowFailure> {
+        let template = self.eye(false);
         let lease = self.blink_lease()?;
         let _overlay = BlinkOverlayGuard::new(self.ctx.sink, self.ctx.expected_video_gen);
         // 首眨到达前先发出 0/40，确保自动测种与补救重测进入阶段后立即显示进度。
         self.emit_capture_progress(0, 40, CaptureWireMode::Seed);
-        let capture = self.capture_inputs(template, Some(&lease));
+        let mut capture = self.capture_inputs(template, Some(&lease))?;
+        // SPEC-38: 首次使用的模板久未见到眨眼时提前结束，不必等满整个采集时限。
+        let seen = AtomicBool::new(self.eye_proven(false));
+        let idle = AtomicBool::new(false);
+        let clock = self.ctx.action_context();
+        let due = clock.peek_ms().saturating_add(IDLE_MS);
+        let cancel = || {
+            if !seen.load(Relaxed) && clock.peek_ms() >= due {
+                idle.store(true, Relaxed);
+                return true;
+            }
+            self.ctx.check().is_err()
+        };
+        capture.ctx = ActionContext::new(self.ctx, &cancel);
         let result = blink::capture_seed_40(&capture, template.npc, |event| {
+            if matches!(event, BlinkEvent::Progress(_)) {
+                seen.store(true, Relaxed);
+            }
             self.capture_progress(event, CaptureWireMode::Seed)
         });
         drop(_overlay);
@@ -100,7 +160,6 @@ impl HuntRound<'_, '_, '_> {
         release?;
         match result {
             Ok(seed) => {
-                guard.captured();
                 let seed_pair = SeedPair64::from(seed.anchor.state);
                 // SPEC-15: 普通测种、托管测种及补救重测共用同一个工具页回填槽。
                 let recipe = self.runner.frozen.recipe;
@@ -112,20 +171,13 @@ impl HuntRound<'_, '_, '_> {
                         ..seed.anchor
                     },
                 };
-                Ok(Some(Position {
+                Ok(Ok(Position {
                     seed: seed_pair,
                     anchor,
                 }))
             }
-            Err(error) if recoverable_blink(&error) => {
-                self.warning(error.to_string())?;
-                if guard.capture_failed() {
-                    return Err(WorkflowFailure::new(
-                        StopCode::CaptureExhausted,
-                        "连续 5 次测种失败，自动流程已停止。",
-                    ));
-                }
-                Ok(None)
+            Err(error) if idle.load(Relaxed) || recoverable_blink(&error) => {
+                Ok(Err((error, idle.load(Relaxed))))
             }
             Err(error) => Err(self.blink_failure(error)),
         }
@@ -144,18 +196,22 @@ impl HuntRound<'_, '_, '_> {
         &'a self,
         template: &'a HuntSeedTemplate,
         keepalive: Option<&'a bdsp_actions::controller_port::ControllerLease>,
-    ) -> BlinkCapture<'a> {
-        BlinkCapture {
+    ) -> Result<BlinkCapture<'a>, WorkflowFailure> {
+        let eye = template
+            .template
+            .as_ref()
+            .ok_or_else(|| WorkflowFailure::script("尚无眼睛模板"))?;
+        Ok(BlinkCapture {
             ctx: self.ctx.action_context(),
             hub: self.ctx.frame_hub.as_ref(),
             video_generation: self.ctx.expected_video_gen,
-            template: &template.template,
+            template: eye,
             config: BlinkCaptureConfig {
                 entry: BlinkEntryMode::automated(self.runner.frozen.config.wake_before_capture),
                 ..template.capture
             },
             keepalive,
-        }
+        })
     }
 
     fn emit_capture_progress(&self, done: u32, total: u32, mode: CaptureWireMode) {
@@ -199,7 +255,7 @@ impl HuntRound<'_, '_, '_> {
         }
     }
 
-    fn blink_failure(&self, error: BlinkActionError) -> WorkflowFailure {
+    pub(super) fn blink_failure(&self, error: BlinkActionError) -> WorkflowFailure {
         match error {
             BlinkActionError::Action(action) => self
                 .ctx
@@ -213,14 +269,26 @@ impl HuntRound<'_, '_, '_> {
         &mut self,
         seed: SeedPair64,
         hint: u64,
-        template: &HuntSeedTemplate,
+        transition: bool,
         kind: CorrectionKind,
         attempts: u32,
     ) -> Result<Option<Position>, WorkflowFailure> {
         if attempts == 0 {
             return Ok(None);
         }
+        self.zoomed = true;
         self.phase(Phase::Correction, "校正当前帧")?;
+        let started = self.ctx.action_context().now_ms();
+        if !self.ready_eye(transition)? {
+            return Ok(None);
+        }
+        if self.phase != Phase::Correction {
+            self.phase(Phase::Correction, "校正当前帧")?;
+        }
+        let template = self.eye(transition);
+        // SPEC-38: 寻找眼睛期间游戏仍在推进，按每帧 1.018 秒把提示顺延，否则会错过搜索窗口。
+        let spent = self.ctx.action_context().now_ms().saturating_sub(started);
+        let hint = hint + spent / 1_018 * (u64::from(template.npc) + 1);
         let limit = u64::from(self.runner.frozen.config.correction.max_adv);
         let (mode, hint, limit, clock) = kind.settings(template, hint, limit);
         let total = match mode {
@@ -235,7 +303,7 @@ impl HuntRound<'_, '_, '_> {
             } else {
                 None
             };
-            let capture = self.capture_inputs(template, lease.as_ref());
+            let capture = self.capture_inputs(template, lease.as_ref())?;
             let _overlay = BlinkOverlayGuard::new(self.ctx.sink, self.ctx.expected_video_gen);
             // 每次校正尝试开始前先推 0/total，避免首眨前无进度显示及重试时沿用上次计数。
             self.emit_capture_progress(0, total, CaptureWireMode::Correction);
@@ -255,15 +323,20 @@ impl HuntRound<'_, '_, '_> {
             released?;
             match result {
                 Ok(hit) => {
-                    return Ok(Some(Position {
-                        seed,
-                        anchor: AdvAnchor {
-                            state: hit.state,
-                            advances: hit.advances,
-                            measured_at_sec: hit.measured_at_sec,
-                            mode: clock,
-                        },
-                    }));
+                    let anchor = AdvAnchor {
+                        state: hit.state,
+                        advances: hit.advances,
+                        measured_at_sec: hit.measured_at_sec,
+                        mode: clock,
+                    };
+                    let npc = self.eye(transition).npc;
+                    if let Some(moved) = self.dex.learn(&anchor, npc) {
+                        self.log(format!(
+                            "翻图鉴实际推进 {moved} 帧，为估计值的 {:.0}%",
+                            self.dex.scale * 100.0
+                        ));
+                    }
+                    return Ok(Some(Position { seed, anchor }));
                 }
                 Err(error) if recoverable_blink(&error) => self.warning(error.to_string())?,
                 Err(error) => return Err(self.blink_failure(error)),

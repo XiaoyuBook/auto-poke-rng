@@ -446,7 +446,7 @@ fn template_must_fit_in_the_search_region_and_video() {
     ] {
         let seed = |kind| TemplateReadiness {
             kind,
-            template: &template,
+            template: Some(&template),
             capture: BlinkCaptureConfig {
                 region: Rect {
                     x,
@@ -458,6 +458,12 @@ fn template_must_fit_in_the_search_region_and_video() {
                 entry: BlinkEntryMode::Automated,
                 timeout_ms: 3000,
             },
+        };
+        // SPEC-38：定点与御三家会自动寻找眼睛，对不上只提醒。小卡比兽仍须先有可用的模板。
+        let eased = if expected == ReadinessCheckStatus::Missing {
+            ReadinessCheckStatus::Warn
+        } else {
+            expected
         };
         for (kind, starter) in [(SeedKind::Normal, false), (SeedKind::Starter, true)] {
             let config = HuntConfig::normalize(json!({"starterAuto":starter,"starterShinyThresholdSec":5.5,"transitionReserve":1,"scripts":{"transition":"过场.txt"}})).unwrap();
@@ -480,7 +486,7 @@ fn template_must_fit_in_the_search_region_and_video() {
                     .find(|item| item.id == "seedConfig")
                     .unwrap()
                     .status,
-                expected,
+                eased,
                 "{kind:?} {x},{y} {w}x{h}"
             );
             if !starter {
@@ -491,7 +497,7 @@ fn template_must_fit_in_the_search_region_and_video() {
                         .find(|item| item.id == "transitionConfig")
                         .unwrap()
                         .status,
-                    expected
+                    eased
                 );
             }
         }
@@ -766,7 +772,7 @@ mod hunt_combinations {
             scripts.insert("transition".into(), compile("transition.txt", "B 1"));
         }
         let seed = HuntSeedTemplate {
-            template: EyeTemplate::new(GrayImage::new(2, 2, OPEN.into()).unwrap()).unwrap(),
+            template: EyeTemplate::new(GrayImage::new(2, 2, OPEN.into()).unwrap()).ok(),
             capture: BlinkCaptureConfig {
                 region: Rect::full(2, 2),
                 threshold: 0.9,
@@ -790,7 +796,7 @@ mod hunt_combinations {
         };
         let template = TemplateReadiness {
             kind: SeedKind::Normal,
-            template: &seed.template,
+            template: seed.template.as_ref(),
             capture: seed.capture,
         };
         // SPEC-09：仅从语料目录读取样本，用真实首轮冻结入口核对 Delay 的物种归属，整个回放不落盘。
@@ -818,7 +824,7 @@ mod hunt_combinations {
             template: Some(template),
             transition_template: transition.as_ref().map(|t| TemplateReadiness {
                 kind: SeedKind::Transition,
-                template: &t.template,
+                template: t.template.as_ref(),
                 capture: t.capture,
             }),
             scripts: &scripts,
@@ -843,6 +849,8 @@ mod hunt_combinations {
                 video_generation: 1,
                 controller_generation: controller_gen,
                 ocr_regions: HuntOcrRegions::default(),
+                park_rod: None,
+                advance_rod: None,
             },
         )
         .unwrap();

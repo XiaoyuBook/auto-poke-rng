@@ -299,6 +299,11 @@ impl CoreGateway {
         })
     }
 
+    /// 读取已保存的配置，不要求已经截取眼睛模板。
+    pub(crate) fn saved_seed_config(&self, id: &str) -> Result<SeedConfig, GatewayError> {
+        saved(&self.seed.0.lock().unwrap().store, id)
+    }
+
     /// 记录一次成功的测种或配置试测，并通知已打开的工具页；来源区分入口，不属于 Seed 数据。
     pub(crate) fn record_last_successful_seed(&self, seed: SeedPair64, source: &str) {
         // SPEC-15: 手动、试测与自动入口共享一个回填槽，失败和停止均不覆盖它。

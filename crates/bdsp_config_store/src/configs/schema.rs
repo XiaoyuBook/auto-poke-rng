@@ -342,6 +342,8 @@ pub struct HuntConfig {
     pub starter_delays_by_species: BTreeMap<u32, HuntDelay>,
     /// 反查窗口（帧）。
     pub reverse_window: u32,
+    /// 石台宝可梦没有选反查脚本时，未出闪是否由程序捕捉并反查。
+    pub reverse_auto: bool,
     /// 插槽到脚本路径的映射。
     #[serde(deserialize_with = "HuntConfig::deserialize_scripts")]
     pub scripts: BTreeMap<String, Option<String>>,
@@ -388,6 +390,7 @@ impl Default for HuntConfig {
             delays_by_species: BTreeMap::new(),
             starter_delays_by_species: BTreeMap::new(),
             reverse_window: 500,
+            reverse_auto: false,
             scripts: BTreeMap::new(),
             auto_record_on_shiny: true,
             wake_before_capture: true,
@@ -402,6 +405,18 @@ impl Default for HuntConfig {
             extra: Map::new(),
         }
     }
+}
+
+/// SPEC-35：内置取名使用的主角。未选取名脚本时生效。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TrainerConfig {
+    /// 外观序号 `0..=7`，自左上起逐行排列。
+    pub look: u8,
+    /// 名字，至多 6 个汉字。
+    pub name: String,
+    /// 名字的拼音，逐字以空格隔开。
+    pub pinyin: String,
 }
 
 /// TID 流程持久配置。
@@ -430,6 +445,10 @@ pub struct TidConfig {
     pub capture_retries: u32,
     /// 自动测种前先按 L 唤醒暗屏，等画面恢复后再开始识别眼睛。缺省为开启。
     pub wake_before_capture: bool,
+    /// 内置取名使用的主角。
+    pub trainer: TrainerConfig,
+    /// SPEC-37：号码命中后读回湖口存档，按已保存的定点设置接着刷御三家。只用于内置取名。
+    pub starter_after: bool,
     /// SPEC-9C：平铺保留其他版本写入的未知顶层字段。
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
@@ -446,6 +465,8 @@ impl Default for TidConfig {
             loop_mode: LoopMode::Once,
             scripts: BTreeMap::from([("seed".into(), None), ("naming".into(), None)]),
             capture_retries: 0,
+            trainer: TrainerConfig::default(),
+            starter_after: false,
             extra: BTreeMap::new(),
             wake_before_capture: true,
         }

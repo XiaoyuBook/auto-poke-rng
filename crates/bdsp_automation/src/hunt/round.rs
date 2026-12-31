@@ -139,11 +139,15 @@ impl<'a> HuntRunner<'a> {
                 // SPEC-09: 测种脚本重启游戏，队首回到存档中声明的初始状态。
                 sync_active: self.frozen.sync_lead.is_some() && config.sync_mode == "sync",
                 locked_target: None,
+                zoomed: true,
+                eyes: std::mem::take(&mut guard.eyes),
+                dex: guard.dex,
             };
             let result = execution.play(start, &mut guard);
-            // SPEC-10: 首轮可以从玩家当前现场起步，重开游戏必须有测种脚本。
-            let final_round =
-                !allows_next(config.loop_mode, round) || !prepared.scripts.contains_key("seed");
+            guard.eyes = std::mem::take(&mut execution.eyes);
+            guard.dex = execution.dex;
+            // SPEC-10: 首轮可以从玩家当前现场起步，自定义流程须有测种脚本才能重开游戏。
+            let final_round = !allows_next(config.loop_mode, round) || !self.frozen.can_reopen();
             let terminal = match result {
                 Ok(RoundFlow::Stop(terminal)) => terminal,
                 Ok(RoundFlow::Next(next)) if !final_round => {
@@ -304,7 +308,21 @@ impl HuntRound<'_, '_, '_> {
             StartPoint::Script => {
                 // SPEC-01: 重启游戏前才自愈缩放，直接捕获或校正保留玩家框眼画面。
                 self.ctx.recover_zoom()?;
-                self.script("seed", Phase::SeedScript, "运行测种脚本")?;
+                match run.recipe {
+                    HuntRecipe::Managed(recipe) => {
+                        self.phase(Phase::SeedScript, "读回湖口存档，推进到测种的对话")?;
+                        recipe.reload(self.ctx, self.key)?;
+                    }
+                    HuntRecipe::Custom => match run.prepared.park_rod {
+                        Some(rod) => {
+                            self.phase(Phase::SeedScript, "重开游戏，回到存档处")?;
+                            crate::naming::reload_park(self.ctx, self.key, rod)?;
+                        }
+                        None => {
+                            self.script("seed", Phase::SeedScript, "运行测种脚本")?;
+                        }
+                    },
+                }
                 self.capture_with_guard(guard, false)?
             }
             StartPoint::Capture => self.capture_with_guard(guard, false)?,
@@ -313,7 +331,7 @@ impl HuntRound<'_, '_, '_> {
                 self.relocate(
                     seed,
                     hint,
-                    &run.prepared.seed,
+                    false,
                     CorrectionKind::Normal,
                     run.config.correction.attempts.max(1),
                 )?
@@ -430,20 +448,27 @@ impl HuntRound<'_, '_, '_> {
                 AdvancePlan::Transition => {
                     self.script("transition", Phase::Transition, "运行过场脚本")?;
                     passed_transition = true;
-                    let template = Self::active_template(&run.prepared, true);
                     Some(self.relocate(
                         position.seed,
                         0,
-                        template,
+                        true,
                         CorrectionKind::FirstTransition,
                         2,
                     )?)
                 }
                 AdvancePlan::Advance(frames) => {
-                    if !run.prepared.scripts.contains_key("advance") {
+                    let builtin = run.prepared.advance_rod.is_some();
+                    if !builtin && !run.prepared.scripts.contains_key("advance") {
                         return Ok(missed("剩余帧数超出等待上限或过场预留，请设定过帧脚本"));
                     }
-                    self.phase(Phase::Advance, "运行过帧脚本")?;
+                    self.phase(
+                        Phase::Advance,
+                        if builtin {
+                            "翻图鉴过帧"
+                        } else {
+                            "运行过帧脚本"
+                        },
+                    )?;
                     // SPEC-05: 普通过帧仍可重测；预留前与过场后都保持原 Seed 校正。
                     let threshold = if !passed_transition
                         && run.config.transition_reserve > 0
@@ -475,7 +500,7 @@ impl HuntRound<'_, '_, '_> {
                         AdvanceRecovery::Relocate { hint } => Some(self.relocate(
                             position.seed,
                             hint,
-                            template,
+                            passed_transition,
                             CorrectionKind::active(passed_transition),
                             if passed_transition {
                                 2
@@ -499,7 +524,7 @@ impl HuntRound<'_, '_, '_> {
                     Some(self.relocate(
                         position.seed,
                         current,
-                        template,
+                        passed_transition,
                         CorrectionKind::Normal,
                         run.config.correction.attempts,
                     )?)
@@ -597,7 +622,7 @@ impl HuntRound<'_, '_, '_> {
                 if let Some(next) = self.relocate(
                     position.seed,
                     hint,
-                    &run.prepared.seed,
+                    false,
                     CorrectionKind::Normal,
                     run.config.correction.attempts,
                 )? {

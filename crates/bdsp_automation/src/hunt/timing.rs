@@ -1,9 +1,11 @@
-use super::{HuntRound, Position, Selection};
+use super::{Flipped, HuntRound, Position, Selection, park};
 use crate::{
+    naming::{dex_worthwhile, flip_dex},
     ports::{AutomationContext, WorkflowEvent, WorkflowFailure},
     preflight::uses_teleport_slot,
     scripts::FrozenScript,
 };
+use bdsp_actions::{controller_port::HatDir, zoom::ZoomOutcome};
 #[cfg(test)]
 use bdsp_ledger::RoundFrozen;
 use bdsp_ledger::{Phase, Progress, StopCode};
@@ -85,6 +87,12 @@ pub(super) enum FinalTiming {
     Missed,
 }
 
+/// 退出放大并确认一次最多占用的时间，单位秒。双按前后各有等待，另要认四张画面。
+const LEAVE_ZOOM_SEC: f64 = 10.0;
+const LEAVE_ZOOM_TRIES: u32 = 3;
+/// 原地不动时每推进一帧的时间，单位毫秒。
+const TICK_MS: u64 = 1_018;
+
 pub(super) fn final_timing(remaining: u64, declared_flash: Option<u64>) -> FinalTiming {
     // SPEC-31 / SPEC-07: 过帧和过场判断之后复刻原版末段。显式零在校准后直接运行。
     match declared_flash {
@@ -111,6 +119,10 @@ impl HuntRound<'_, '_, '_> {
         passed: bool,
         switch_lead: bool,
     ) -> Result<AdvanceRecovery, WorkflowFailure> {
+        self.dex.pending = None;
+        if let Some(rod) = self.runner.frozen.prepared.advance_rod {
+            return self.flip(rod, current, frames, threshold);
+        }
         let script = self.get_script("advance")?;
         // SPEC-05/09：跨轮复用冻结脚本时按本段所需开关复核，缺声明须在控制器接管前拒绝。
         if let Some(issue) = script.missing_advance_input(passed, switch_lead) {
@@ -139,7 +151,13 @@ impl HuntRound<'_, '_, '_> {
         start_observing: &mut dyn FnMut(),
         stop_hit: &arbiter::CancelToken,
     ) -> Result<bool, WorkflowFailure> {
-        let script = self.get_script("shiny")?.clone();
+        // SPEC-40：石台宝可梦未选撞闪脚本时由程序撞帧。
+        let script = if park::builtin(&self.runner.frozen.config) {
+            None
+        } else {
+            Some(self.get_script("shiny")?.clone())
+        };
+        let script_wait_frames = script.as_ref().map_or(0, |s| s.script_wait_frames);
         let now = self.ctx.now_sec();
         let mut timeline = TimelineClock::new(&position.anchor);
         let current = match &mut timeline {
@@ -150,14 +168,17 @@ impl HuntRound<'_, '_, '_> {
         let Some(remaining) = selection.trigger.checked_sub(current) else {
             return Ok(false);
         };
-        let timing = final_timing(remaining, script.declared_flash_frames);
+        let timing = final_timing(
+            remaining,
+            script.as_ref().and_then(|s| s.declared_flash_frames),
+        );
         let mut flash_frames = None;
         let mut latest_start = selection.trigger;
         // SPEC-07/25：触发帧结束即下一帧开始的时刻。复核在运行线程，写出在串口线程，交接时被抢占
         // 就可能跨帧，因此串口线程写出前还要对照同一单调时钟。Timeline 从上面推算当前帧的位置继续
         // 推进，已在触发帧内时只看下一个事件，不从锚点重放而推迟首键；尚未到达时在等待之前算好。
         // 声明了 `_闪帧` 的脚本不按启动帧判首键，无须计算。
-        let trigger_ends_at = if timing != FinalTiming::Missed && script.script_wait_frames == 0 {
+        let trigger_ends_at = if timing != FinalTiming::Missed && script_wait_frames == 0 {
             let next = selection.trigger.saturating_add(1);
             match &mut timeline {
                 Some(clock) => clock.seek(next, || self.ctx.check())?.map(|(at, _)| at),
@@ -170,6 +191,9 @@ impl HuntRound<'_, '_, '_> {
             FinalTiming::Missed => return Ok(false),
             FinalTiming::Wait => {
                 let target_due_sec = due_sec(self.ctx, &position.anchor, selection.candidate.adv)?;
+                if script.is_none() {
+                    self.leave_zoom_before(position, selection.trigger)?;
+                }
                 if !self.wait_hit_trigger(position, selection, target_due_sec)? {
                     return Ok(false);
                 }
@@ -190,7 +214,14 @@ impl HuntRound<'_, '_, '_> {
                 due_sec(self.ctx, &position.anchor, selection.trigger)?,
             )
         };
-        self.phase(Phase::Shiny, "运行撞闪脚本")?;
+        self.phase(
+            Phase::Shiny,
+            if script.is_some() {
+                "运行撞闪脚本"
+            } else {
+                "放上石板，走向宝可梦"
+            },
+        )?;
         if timing != FinalTiming::Wait {
             // SPEC-11/31：校准和缩短路径没有等待循环，进入撞闪脚本前补一条目标进度，
             // 让判闪阶段仍能显示当前 Adv、目标帧和倒计时。
@@ -226,7 +257,7 @@ impl HuntRound<'_, '_, '_> {
             if project_adv(&anchor, ctx.now_sec()).is_none_or(|adv| {
                 adv > latest_start
                     || (timing == FinalTiming::Calibrate
-                        && script.script_wait_frames > 0
+                        && script_wait_frames > 0
                         && (1..5).contains(&(latest_start - adv)))
             }) {
                 return Err(WorkflowFailure::new(
@@ -237,7 +268,7 @@ impl HuntRound<'_, '_, '_> {
             Ok(())
         };
         // SPEC-07: `_闪帧` 是脚本计划内的等待，不能在首键时按脚本启动帧判迟到。
-        let checks_first_input = flash_frames.is_none() && script.script_wait_frames == 0;
+        let checks_first_input = flash_frames.is_none() && script_wait_frames == 0;
         let mut before_first_input = |_: &ecs_runtime::ScriptLocation| {
             check().map_err(|error| ecs_runtime::AdapterError {
                 code: "MISSED_TRIGGER".into(),
@@ -247,27 +278,39 @@ impl HuntRound<'_, '_, '_> {
         };
         let first_input = checks_first_input
             .then_some(&mut before_first_input as &mut crate::scripts::FirstInputCheck<'_>);
-        let result = if roamer {
-            let mut on_battle = |label: &str, score| {
-                if label == "宝可表" && score < 95 {
-                    start_observing();
-                }
-            };
-            // 游走脚本的首键用于遇敌，首键后继续等待图像标签确认进战。
-            // SPEC-09: 481/488 用实际队首选择瞬移手，其他物种和关闭同步时保留脚本原值。
-            let teleport_slot = (self.runner.frozen.sync_lead.is_some()
-                && uses_teleport_slot(u32::from(self.frozen.species)))
-            .then_some(if self.sync_active { 1 } else { 2 });
-            script.run_hunt_hit(
+        let result = match &script {
+            None => park::run(
                 ctx,
-                Some(&mut || check()),
-                first_input,
-                Some(&mut on_battle),
-                (teleport_slot, flash_frames),
+                self.zoomed,
+                &mut || {
+                    check()?;
+                    start_observing();
+                    Ok(())
+                },
+                trigger_ends_at.map(|ends_at| ctx.write_before(ends_at)),
                 stop_hit,
-            )
-        } else {
-            script.run_hunt_hit(
+            ),
+            Some(script) if roamer => {
+                let mut on_battle = |label: &str, score| {
+                    if label == "宝可表" && score < 95 {
+                        start_observing();
+                    }
+                };
+                // 游走脚本的首键用于遇敌，首键后继续等待图像标签确认进战。
+                // SPEC-09: 481/488 用实际队首选择瞬移手，其他物种和关闭同步时保留脚本原值。
+                let teleport_slot = (self.runner.frozen.sync_lead.is_some()
+                    && uses_teleport_slot(u32::from(self.frozen.species)))
+                .then_some(if self.sync_active { 1 } else { 2 });
+                script.run_hunt_hit(
+                    ctx,
+                    Some(&mut || check()),
+                    first_input,
+                    Some(&mut on_battle),
+                    (teleport_slot, flash_frames),
+                    stop_hit,
+                )
+            }
+            Some(script) => script.run_hunt_hit(
                 ctx,
                 Some(&mut || {
                     check()?;
@@ -278,7 +321,7 @@ impl HuntRound<'_, '_, '_> {
                 None,
                 (None, flash_frames),
                 stop_hit,
-            )
+            ),
         };
         match result {
             Err(error) if error.code == StopCode::MissedTrigger => Ok(false),
@@ -296,6 +339,88 @@ impl HuntRound<'_, '_, '_> {
                 Ok(true)
             }
         }
+    }
+
+    /// SPEC-40：最后一次校正之后只靠计时，趁等待退出放大并看画面确认，触发帧到来时直接起步。
+    /// 主机可能没认出双按 HOME，此时按键全都到不了游戏，因此没退出就再试。
+    /// 时间不够确认时不动，留到触发帧再双按。
+    fn leave_zoom_before(
+        &mut self,
+        position: &Position,
+        trigger: u64,
+    ) -> Result<(), WorkflowFailure> {
+        let Some(due) = due_sec(self.ctx, &position.anchor, trigger)? else {
+            return Ok(());
+        };
+        if due - self.ctx.now_sec() < LEAVE_ZOOM_SEC || !self.zoomed {
+            return Ok(());
+        }
+        self.phase(Phase::WaitTrigger, "退出放大，等待触发帧")?;
+        self.leave_zoom(Some(due - LEAVE_ZOOM_SEC))?;
+        Ok(())
+    }
+
+    /// 退出放大并看画面确认，没退出就再试。`until_sec` 之后不再重试。
+    /// 返回画面原先有没有放大，来不及确认或收不到画面时为 `None`，此时仍可能放大着。
+    fn leave_zoom(&mut self, until_sec: Option<f64>) -> Result<Option<bool>, WorkflowFailure> {
+        let mut was = false;
+        for tries in 1..=LEAVE_ZOOM_TRIES {
+            match self.ctx.leave_zoom() {
+                Ok(Some(outcome)) => {
+                    self.zoomed = false;
+                    return Ok(Some(was || outcome == ZoomOutcome::Recovered));
+                }
+                Ok(None) => {}
+                Err(error) if error.code == StopCode::ScriptError && tries < LEAVE_ZOOM_TRIES => {
+                    was = true;
+                    self.warning(format!("{}，再试一次", error.message))?;
+                }
+                Err(error) => return Err(error),
+            }
+            if until_sec.is_some_and(|until| self.ctx.now_sec() > until) {
+                break;
+            }
+        }
+        Ok(None)
+    }
+
+    /// SPEC-43：由程序翻图鉴推进约 `frames` 帧，回到测种的画面。
+    fn flip(
+        &mut self,
+        rod: HatDir,
+        current: u64,
+        frames: u64,
+        threshold: u32,
+    ) -> Result<AdvanceRecovery, WorkflowFailure> {
+        let started_sec = self.ctx.now_sec();
+        let scale = self.dex.scale;
+        let flipped = if dex_worthwhile(frames, scale) {
+            // 放大着翻图鉴会看不全画面，没放大时双按 HOME 又会打开放大，必须先确认。
+            let zoomed = self
+                .leave_zoom(None)?
+                .ok_or_else(|| WorkflowFailure::script("收不到画面，无法确认是否已退出放大"))?;
+            flip_dex(self.ctx, self.key, rod, frames, scale, zoomed)?
+        } else {
+            // 差得不多，等到进入等待上限为止。
+            let wait = frames
+                .saturating_sub(u64::from(self.runner.frozen.config.max_wait))
+                .max(1);
+            self.ctx.wait_ms(wait * TICK_MS)?;
+            0
+        };
+        let spent = (self.ctx.now_sec() - started_sec) * 1_000.0 / TICK_MS as f64;
+        // SPEC-05：推进太多时按原规则重测，此时量不出实际推进了多少。
+        if frames > u64::from(threshold) {
+            return Ok(AdvanceRecovery::Recapture);
+        }
+        self.dex.pending = (flipped > 0).then_some(Flipped {
+            from: current,
+            started_sec,
+            frames: flipped,
+        });
+        Ok(AdvanceRecovery::Relocate {
+            hint: current + (flipped as f64 * scale + spent) as u64,
+        })
     }
 
     fn wait_hit_trigger(

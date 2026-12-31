@@ -60,6 +60,10 @@ fn missing_advance_requires_wait_covering_the_whole_search() {
         setup["range"] = json!(60);
         setup["maxWait"] = json!(wait);
         setup["scripts"] = json!({"shiny":"shiny.txt"});
+        if wait < 60 {
+            // SPEC-43：达克莱伊在地下测种，不能由程序过帧，仍要求脚本。
+            setup["target"]["species"] = json!(491);
+        }
         let payload = json!({"config":setup});
         let before = replay.reports().len();
         let check = replay.request("hunt.preflight", payload.clone());

@@ -1,6 +1,7 @@
 use super::{HuntRecipe, estimate_delay};
 use crate::{ports::WorkflowFailure, preflight::decode_target, starter::ManagedRecipe};
 use bdsp_config_store::{
+    StoreError,
     configs::{ConfigStore, HuntConfig, HuntDelay},
     delay_store::{DelayStore, DelayStrategy as StoreStrategy},
 };
@@ -30,11 +31,45 @@ pub trait RoundConfigProvider: Send + Sync {
 pub struct StoreRoundConfigProvider<'a> {
     config: &'a ConfigStore,
     delay: &'a Mutex<DelayStore>,
+    /// 每轮重读所用的配置来源。
+    read: fn(&ConfigStore) -> Result<HuntConfig, StoreError>,
+    /// 玫瑰公园的反查结果写回全自动的设置。锁与页面保存共用，防止互相覆盖。
+    park_edit: Option<&'a Mutex<()>>,
 }
 
 impl<'a> StoreRoundConfigProvider<'a> {
     pub fn new(config: &'a ConfigStore, delay: &'a Mutex<DelayStore>) -> Self {
-        Self { config, delay }
+        Self {
+            config,
+            delay,
+            read: ConfigStore::hunt,
+            park_edit: None,
+        }
+    }
+
+    /// SPEC-39：全自动启动的御三家每轮重读全自动自己的设置，不读定点乱数页的目标与 delay。
+    pub fn full_auto(config: &'a ConfigStore, delay: &'a Mutex<DelayStore>) -> Self {
+        Self {
+            config,
+            delay,
+            read: ConfigStore::full_auto_starter,
+            park_edit: None,
+        }
+    }
+
+    /// SPEC-39：玫瑰公园每轮重读全自动自己的设置，反查得出的 delay 也写回那里。
+    /// `edit` 是保存全自动设置时持有的锁，须先于 `delay` 取得。
+    pub fn park(
+        config: &'a ConfigStore,
+        delay: &'a Mutex<DelayStore>,
+        edit: &'a Mutex<()>,
+    ) -> Self {
+        Self {
+            config,
+            delay,
+            read: ConfigStore::full_auto_park,
+            park_edit: Some(edit),
+        }
     }
 
     /// 以启动提交返回的配置计算首轮参数，避免启动后保存的配置越过首轮冻结边界。
@@ -87,7 +122,7 @@ impl RoundConfigProvider for StoreRoundConfigProvider<'_> {
         // SPEC-09：读配置、估算和读取修订号放在同一仓库锁内，不能把先读的旧策略
         // 标为后提交的修订号。策略落盘及样本提交也使用这把锁。
         let store = self.delay.lock().map_err(WorkflowFailure::script)?;
-        let config = self.config.hunt().map_err(WorkflowFailure::script)?;
+        let config = (self.read)(self.config).map_err(WorkflowFailure::script)?;
         // UI 可以切换至另一物种。只有同物种的筛选属于当前运行，Delay 仍单独按物种分桶。
         if config.target.species != u32::from(species) {
             let policy = delay_policy(&config, u32::from(species), starter_auto);
@@ -119,9 +154,23 @@ impl RoundConfigProvider for StoreRoundConfigProvider<'_> {
         starter_auto: bool,
         candidates: Vec<u32>,
     ) -> Result<(u32, u64), WorkflowFailure> {
+        if let Some(edit) = self.park_edit {
+            let _edit = edit.lock().map_err(WorkflowFailure::script)?;
+            let store = self.delay.lock().map_err(WorkflowFailure::script)?;
+            let species = u32::from(species);
+            // SPEC-39：样本不写进共用的校准库，定点乱数页的估算不受影响。
+            // 有几个可能的结果时分不清哪个是真的，沿用原来的 delay。
+            if let [delay] = candidates.as_slice() {
+                self.config
+                    .save_park_delay(species, *delay)
+                    .map_err(WorkflowFailure::script)?;
+            }
+            let config = self.config.full_auto().map_err(WorkflowFailure::script)?;
+            return Ok((config.park.delay(species), store.revision()));
+        }
         let mut store = self.delay.lock().map_err(WorkflowFailure::script)?;
         // SPEC-9C：反查完成时玩家可能已替换配置文件。先校验最新设置，再用未提交的样本估算。
-        let config = self.config.hunt().map_err(WorkflowFailure::script)?;
+        let config = (self.read)(self.config).map_err(WorkflowFailure::script)?;
         let species = u32::from(species);
         let policy = delay_policy(&config, species, starter_auto);
         let estimate = store
@@ -133,7 +182,7 @@ impl RoundConfigProvider for StoreRoundConfigProvider<'_> {
                 false,
                 |pending, _| {
                     estimate_delay(pending, &policy, species, starter_auto)
-                        .map_err(|e| bdsp_config_store::StoreError::Invalid(e.message))
+                        .map_err(|e| StoreError::Invalid(e.message))
                 },
             )
             .map_err(WorkflowFailure::script)?;

@@ -1373,19 +1373,8 @@ fn spec05_bundled_scripts_match_the_frozen_execution_baseline() {
             (98537, 68, 0xec491f4c1394ce68),
         ),
         (("录屏.txt", "capture", None), (5000, 4, 0x5e8ff7f8d4233832)),
-        (("seed.ecs", "seed", None), (61947, 60, 0xa9e71017bc1e7d0f)),
-        (
-            ("reverse.ecs", "reverse", None),
-            (98537, 68, 0xec491f4c1394ce68),
-        ),
     ] {
-        let text = if name.ends_with(".ecs") {
-            let spec = ManagedRecipe::Starter { species: 387 }.spec();
-            let (_, source) = spec.scripts.iter().find(|(key, _)| *key == slot).unwrap();
-            source.to_string()
-        } else {
-            fs::read_to_string(root.join(name)).unwrap()
-        };
+        let text = fs::read_to_string(root.join(name)).unwrap();
         let mut bundle = ScriptBundle::standalone(name, &text);
         let roamer = matches!(name, "红圣菇.txt" | "美梦神.txt");
         if roamer {
