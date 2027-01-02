@@ -56,3 +56,5 @@ python -B -I -X utf8 crates/swsh_rng/tools/names/verify.py <owoow 检出目录> 
 ```powershell
 python -I -X utf8 crates/swsh_rng/tools/extract_tables.py <owoow 检出目录> crates/swsh_rng/tests/fixtures/owoow-tables.json
 ```
+
+上游程序的逐帧输出由[向量提取器](tests/extractor/README.md)导出，需要 .NET 10 SDK。`tests/scenarios.rs` 先校验它的场景清单。
