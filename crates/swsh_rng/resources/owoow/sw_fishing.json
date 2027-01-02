@@ -1,0 +1,6719 @@
+{
+  "Route 2": {
+    "Normal Weather": {
+      "MinLevel": 4,
+      "MaxLevel": 6,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 79
+        },
+        "1": {
+          "Species": "Chewtle",
+          "SlotMin": 80,
+          "SlotMax": 94
+        },
+        "2": {
+          "Species": "Arrokuda",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "East Lake Axewell": {
+    "Normal Weather": {
+      "MinLevel": 8,
+      "MaxLevel": 12,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Shellder",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 8,
+      "MaxLevel": 12,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Shellder",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 8,
+      "MaxLevel": 12,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Shellder",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 8,
+      "MaxLevel": 12,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Shellder",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 8,
+      "MaxLevel": 12,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Shellder",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 8,
+      "MaxLevel": 12,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Shellder",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 8,
+      "MaxLevel": 12,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Shellder",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 8,
+      "MaxLevel": 12,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Shellder",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 8,
+      "MaxLevel": 12,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Shellder",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "West Lake Axewell": {
+    "Normal Weather": {
+      "MinLevel": 7,
+      "MaxLevel": 11,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Remoraid",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 7,
+      "MaxLevel": 11,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Remoraid",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 7,
+      "MaxLevel": 11,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Remoraid",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 7,
+      "MaxLevel": 11,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Remoraid",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 7,
+      "MaxLevel": 11,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Remoraid",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 7,
+      "MaxLevel": 11,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Remoraid",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 7,
+      "MaxLevel": 11,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Remoraid",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 7,
+      "MaxLevel": 11,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Remoraid",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 7,
+      "MaxLevel": 11,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Remoraid",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Axew's Eye": {
+    "Normal Weather": {
+      "MinLevel": 35,
+      "MaxLevel": 40,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Octillery",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Wishiwashi",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 35,
+      "MaxLevel": 40,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Octillery",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Wishiwashi",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 35,
+      "MaxLevel": 40,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Octillery",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Wishiwashi",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 35,
+      "MaxLevel": 40,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Octillery",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Wishiwashi",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 35,
+      "MaxLevel": 40,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Octillery",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Wishiwashi",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 35,
+      "MaxLevel": 40,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Octillery",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Wishiwashi",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 35,
+      "MaxLevel": 40,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Octillery",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Wishiwashi",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 35,
+      "MaxLevel": 40,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Octillery",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Wishiwashi",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 35,
+      "MaxLevel": 40,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Octillery",
+          "SlotMin": 50,
+          "SlotMax": 74
+        },
+        "2": {
+          "Species": "Wishiwashi",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "South Lake Miloch": {
+    "Normal Weather": {
+      "MinLevel": 11,
+      "MaxLevel": 13,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Barboach",
+          "SlotMin": 90,
+          "SlotMax": 98
+        },
+        "3": {
+          "Species": "Pyukumuku",
+          "SlotMin": 99,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 11,
+      "MaxLevel": 13,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Barboach",
+          "SlotMin": 90,
+          "SlotMax": 98
+        },
+        "3": {
+          "Species": "Pyukumuku",
+          "SlotMin": 99,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 11,
+      "MaxLevel": 13,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Barboach",
+          "SlotMin": 90,
+          "SlotMax": 98
+        },
+        "3": {
+          "Species": "Pyukumuku",
+          "SlotMin": 99,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 11,
+      "MaxLevel": 13,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Barboach",
+          "SlotMin": 90,
+          "SlotMax": 98
+        },
+        "3": {
+          "Species": "Pyukumuku",
+          "SlotMin": 99,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 11,
+      "MaxLevel": 13,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Barboach",
+          "SlotMin": 90,
+          "SlotMax": 98
+        },
+        "3": {
+          "Species": "Pyukumuku",
+          "SlotMin": 99,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 11,
+      "MaxLevel": 13,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Barboach",
+          "SlotMin": 90,
+          "SlotMax": 98
+        },
+        "3": {
+          "Species": "Pyukumuku",
+          "SlotMin": 99,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 11,
+      "MaxLevel": 13,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Barboach",
+          "SlotMin": 90,
+          "SlotMax": 98
+        },
+        "3": {
+          "Species": "Pyukumuku",
+          "SlotMin": 99,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 11,
+      "MaxLevel": 13,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Barboach",
+          "SlotMin": 90,
+          "SlotMax": 98
+        },
+        "3": {
+          "Species": "Pyukumuku",
+          "SlotMin": 99,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 11,
+      "MaxLevel": 13,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Barboach",
+          "SlotMin": 90,
+          "SlotMax": 98
+        },
+        "3": {
+          "Species": "Pyukumuku",
+          "SlotMin": 99,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Giant's Seat": {
+    "Normal Weather": {
+      "MinLevel": 30,
+      "MaxLevel": 35,
+      "Encounters": {
+        "0": {
+          "Species": "Shellder",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Pyukumuku",
+          "SlotMin": 60,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Cloyster",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 30,
+      "MaxLevel": 35,
+      "Encounters": {
+        "0": {
+          "Species": "Shellder",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Pyukumuku",
+          "SlotMin": 60,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Cloyster",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 30,
+      "MaxLevel": 35,
+      "Encounters": {
+        "0": {
+          "Species": "Shellder",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Pyukumuku",
+          "SlotMin": 60,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Cloyster",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 30,
+      "MaxLevel": 35,
+      "Encounters": {
+        "0": {
+          "Species": "Shellder",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Pyukumuku",
+          "SlotMin": 60,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Cloyster",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 30,
+      "MaxLevel": 35,
+      "Encounters": {
+        "0": {
+          "Species": "Shellder",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Pyukumuku",
+          "SlotMin": 60,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Cloyster",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 30,
+      "MaxLevel": 35,
+      "Encounters": {
+        "0": {
+          "Species": "Shellder",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Pyukumuku",
+          "SlotMin": 60,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Cloyster",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 30,
+      "MaxLevel": 35,
+      "Encounters": {
+        "0": {
+          "Species": "Shellder",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Pyukumuku",
+          "SlotMin": 60,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Cloyster",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 30,
+      "MaxLevel": 35,
+      "Encounters": {
+        "0": {
+          "Species": "Shellder",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Pyukumuku",
+          "SlotMin": 60,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Cloyster",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 30,
+      "MaxLevel": 35,
+      "Encounters": {
+        "0": {
+          "Species": "Shellder",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Pyukumuku",
+          "SlotMin": 60,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Cloyster",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "North Lake Miloch": {
+    "Normal Weather": {
+      "MinLevel": 14,
+      "MaxLevel": 16,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 57
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 58,
+          "SlotMax": 97
+        },
+        "2": {
+          "Species": "Basculin",
+          "SlotMin": 98,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 14,
+      "MaxLevel": 16,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 57
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 58,
+          "SlotMax": 97
+        },
+        "2": {
+          "Species": "Basculin",
+          "SlotMin": 98,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 14,
+      "MaxLevel": 16,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 57
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 58,
+          "SlotMax": 97
+        },
+        "2": {
+          "Species": "Basculin",
+          "SlotMin": 98,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 14,
+      "MaxLevel": 16,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 57
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 58,
+          "SlotMax": 97
+        },
+        "2": {
+          "Species": "Basculin",
+          "SlotMin": 98,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 14,
+      "MaxLevel": 16,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 57
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 58,
+          "SlotMax": 97
+        },
+        "2": {
+          "Species": "Basculin",
+          "SlotMin": 98,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 14,
+      "MaxLevel": 16,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 57
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 58,
+          "SlotMax": 97
+        },
+        "2": {
+          "Species": "Basculin",
+          "SlotMin": 98,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 14,
+      "MaxLevel": 16,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 57
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 58,
+          "SlotMax": 97
+        },
+        "2": {
+          "Species": "Basculin",
+          "SlotMin": 98,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 14,
+      "MaxLevel": 16,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 57
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 58,
+          "SlotMax": 97
+        },
+        "2": {
+          "Species": "Basculin",
+          "SlotMin": 98,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 14,
+      "MaxLevel": 16,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 57
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 58,
+          "SlotMax": 97
+        },
+        "2": {
+          "Species": "Basculin",
+          "SlotMin": 98,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Motostoke Riverbank": {
+    "Normal Weather": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Arrokuda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Barraskewda",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Mareanie",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Arrokuda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Barraskewda",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Mareanie",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Arrokuda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Barraskewda",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Mareanie",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Arrokuda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Barraskewda",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Mareanie",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Arrokuda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Barraskewda",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Mareanie",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Arrokuda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Barraskewda",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Mareanie",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Arrokuda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Barraskewda",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Mareanie",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Arrokuda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Barraskewda",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Mareanie",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Arrokuda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Barraskewda",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Mareanie",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Bridge Field": {
+    "Normal Weather": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 30,
+          "SlotMax": 54
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 55,
+          "SlotMax": 64
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 65,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Magikarp",
+          "SlotMin": 70,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 30,
+          "SlotMax": 54
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 55,
+          "SlotMax": 64
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 65,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Magikarp",
+          "SlotMin": 70,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 30,
+          "SlotMax": 54
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 55,
+          "SlotMax": 64
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 65,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Magikarp",
+          "SlotMin": 70,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 30,
+          "SlotMax": 54
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 55,
+          "SlotMax": 64
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 65,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Magikarp",
+          "SlotMin": 70,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 30,
+          "SlotMax": 54
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 55,
+          "SlotMax": 64
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 65,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Magikarp",
+          "SlotMin": 70,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 30,
+          "SlotMax": 54
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 55,
+          "SlotMax": 64
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 65,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Magikarp",
+          "SlotMin": 70,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 30,
+          "SlotMax": 54
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 55,
+          "SlotMax": 64
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 65,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Magikarp",
+          "SlotMin": 70,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 30,
+          "SlotMax": 54
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 55,
+          "SlotMax": 64
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 65,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Magikarp",
+          "SlotMin": 70,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 30,
+          "SlotMax": 54
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 55,
+          "SlotMax": 64
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 65,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Magikarp",
+          "SlotMin": 70,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Route 4": {
+    "Normal Weather": {
+      "MinLevel": 13,
+      "MaxLevel": 15,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 69
+        },
+        "1": {
+          "Species": "Chewtle",
+          "SlotMin": 70,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Goldeen",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "City of Motostoke": {
+    "Normal Weather": {
+      "MinLevel": 7,
+      "MaxLevel": 11,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Chewtle",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Barboach",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Route 5": {
+    "Normal Weather": {
+      "MinLevel": 16,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 69
+        },
+        "1": {
+          "Species": "Chewtle",
+          "SlotMin": 70,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Goldeen",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Town of Hulbury": {
+    "Normal Weather": {
+      "MinLevel": 20,
+      "MaxLevel": 24,
+      "Encounters": {
+        "0": {
+          "Species": "Arrokuda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Chewtle",
+          "SlotMin": 50,
+          "SlotMax": 64
+        },
+        "2": {
+          "Species": "Chinchou",
+          "SlotMin": 65,
+          "SlotMax": 84
+        },
+        "3": {
+          "Species": "Basculin",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "4": {
+          "Species": "Wishiwashi",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Galar Mine No. 2": {
+    "Normal Weather": {
+      "MinLevel": 20,
+      "MaxLevel": 24,
+      "Encounters": {
+        "0": {
+          "Species": "Barboach",
+          "SlotMin": 0,
+          "SlotMax": 54
+        },
+        "1": {
+          "Species": "Chewtle",
+          "SlotMin": 55,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Corphish",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Route 6": {
+    "Intense Sun": {
+      "MinLevel": 28,
+      "MaxLevel": 30,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 69
+        },
+        "1": {
+          "Species": "Drednaw",
+          "SlotMin": 70,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Goldeen",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Route 9": {
+    "Snowing": {
+      "MinLevel": 38,
+      "MaxLevel": 42,
+      "Encounters": {
+        "0": {
+          "Species": "Octillery",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Pyukumuku",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Route 9 (in Circhester Bay)": {
+    "Snowing": {
+      "MinLevel": 39,
+      "MaxLevel": 43,
+      "Encounters": {
+        "0": {
+          "Species": "Mantyke",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Wailmer",
+          "SlotMin": 50,
+          "SlotMax": 83
+        },
+        "2": {
+          "Species": "Mantine",
+          "SlotMin": 84,
+          "SlotMax": 93
+        },
+        "3": {
+          "Species": "Wailord",
+          "SlotMin": 94,
+          "SlotMax": 98
+        },
+        "4": {
+          "Species": "Lapras",
+          "SlotMin": 99,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Dusty Bowl": {
+    "Normal Weather": {
+      "MinLevel": 40,
+      "MaxLevel": 45,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 40,
+      "MaxLevel": 45,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 40,
+      "MaxLevel": 45,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 40,
+      "MaxLevel": 45,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 40,
+      "MaxLevel": 45,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 40,
+      "MaxLevel": 45,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 40,
+      "MaxLevel": 45,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 40,
+      "MaxLevel": 45,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 40,
+      "MaxLevel": 45,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Giant's Mirror": {
+    "Normal Weather": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Mareanie",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Chinchou",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Mareanie",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Chinchou",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Mareanie",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Chinchou",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Mareanie",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Chinchou",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Mareanie",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Chinchou",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Mareanie",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Chinchou",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Mareanie",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Chinchou",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Mareanie",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Chinchou",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Drednaw",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Mareanie",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Chinchou",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Giant's Cap": {
+    "Normal Weather": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Goldeen",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Krabby",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Corphish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Goldeen",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Krabby",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Corphish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Goldeen",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Krabby",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Corphish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Goldeen",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Krabby",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Corphish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Goldeen",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Krabby",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Corphish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Goldeen",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Krabby",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Corphish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Goldeen",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Krabby",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Corphish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Goldeen",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Krabby",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Corphish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 26,
+      "MaxLevel": 28,
+      "Encounters": {
+        "0": {
+          "Species": "Goldeen",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Krabby",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Corphish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Lake of Outrage": {
+    "Normal Weather": {
+      "MinLevel": 50,
+      "MaxLevel": 52,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 50,
+      "MaxLevel": 52,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 50,
+      "MaxLevel": 52,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 50,
+      "MaxLevel": 52,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 50,
+      "MaxLevel": 52,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 50,
+      "MaxLevel": 52,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 50,
+      "MaxLevel": 52,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 50,
+      "MaxLevel": 52,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 50,
+      "MaxLevel": 52,
+      "Encounters": {
+        "0": {
+          "Species": "Barraskewda",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Lanturn",
+          "SlotMin": 50,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Qwilfish",
+          "SlotMin": 85,
+          "SlotMax": 94
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Route 2 (High Level)": {
+    "Normal Weather": {
+      "MinLevel": 37,
+      "MaxLevel": 40,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Chewtle",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Magikarp",
+          "SlotMin": 90,
+          "SlotMax": 98
+        },
+        "3": {
+          "Species": "Feebas",
+          "SlotMin": 99,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Slumbering Weald (High Level)": {
+    "Normal Weather": {
+      "MinLevel": 45,
+      "MaxLevel": 47,
+      "Encounters": {
+        "0": {
+          "Species": "Whiscash",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 60,
+          "SlotMax": 79
+        },
+        "2": {
+          "Species": "Magikarp",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Fields of Honor": {
+    "Normal Weather": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Soothing Wetlands": {
+    "Normal Weather": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Forest of Focus": {
+    "Normal Weather": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 39
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 40,
+          "SlotMax": 79
+        },
+        "2": {
+          "Species": "Arrokuda",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 39
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 40,
+          "SlotMax": 79
+        },
+        "2": {
+          "Species": "Arrokuda",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 39
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 40,
+          "SlotMax": 79
+        },
+        "2": {
+          "Species": "Arrokuda",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 39
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 40,
+          "SlotMax": 79
+        },
+        "2": {
+          "Species": "Arrokuda",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 39
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 40,
+          "SlotMax": 79
+        },
+        "2": {
+          "Species": "Arrokuda",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 39
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 40,
+          "SlotMax": 79
+        },
+        "2": {
+          "Species": "Arrokuda",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 39
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 40,
+          "SlotMax": 79
+        },
+        "2": {
+          "Species": "Arrokuda",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 39
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 40,
+          "SlotMax": 79
+        },
+        "2": {
+          "Species": "Arrokuda",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 39
+        },
+        "1": {
+          "Species": "Goldeen",
+          "SlotMin": 40,
+          "SlotMax": 79
+        },
+        "2": {
+          "Species": "Arrokuda",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Challenge Beach": {
+    "Normal Weather": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Dhelmise",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Dhelmise",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Dhelmise",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Dhelmise",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Dhelmise",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Dhelmise",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Dhelmise",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Dhelmise",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 13,
+      "MaxLevel": 18,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Dhelmise",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Courageous Cavern": {
+    "Normal Weather": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Loop Lagoon": {
+    "Normal Weather": {
+      "MinLevel": 19,
+      "MaxLevel": 24,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 19,
+      "MaxLevel": 24,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 19,
+      "MaxLevel": 24,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 19,
+      "MaxLevel": 24,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 19,
+      "MaxLevel": 24,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 19,
+      "MaxLevel": 24,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 19,
+      "MaxLevel": 24,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 19,
+      "MaxLevel": 24,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 19,
+      "MaxLevel": 24,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Shellder",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Cloyster",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Training Lowlands": {
+    "Normal Weather": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Carvanha",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Sharpedo",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Carvanha",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Sharpedo",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Carvanha",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Sharpedo",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Carvanha",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Sharpedo",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Carvanha",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Sharpedo",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Carvanha",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Sharpedo",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Carvanha",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Sharpedo",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Carvanha",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Sharpedo",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 16,
+      "MaxLevel": 21,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Carvanha",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Sharpedo",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Workout Sea": {
+    "Normal Weather": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 49
+        },
+        "1": {
+          "Species": "Remoraid",
+          "SlotMin": 50,
+          "SlotMax": 89
+        },
+        "2": {
+          "Species": "Octillery",
+          "SlotMin": 90,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Stepping-Stone Sea": {
+    "Normal Weather": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Insular Sea": {
+    "Normal Weather": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Honeycalm Sea": {
+    "Normal Weather": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Honeycalm Island": {
+    "Normal Weather": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 43,
+      "MaxLevel": 48,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 59
+        },
+        "1": {
+          "Species": "Wishiwashi",
+          "SlotMin": 60,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Giant's Bed": {
+    "Normal Weather": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Whiscash",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Whiscash",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Whiscash",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Whiscash",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Whiscash",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Whiscash",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Whiscash",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Whiscash",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Whiscash",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Snowslide Slope": {
+    "Normal Weather": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 44
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 44
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 44
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 44
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 44
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 44
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 44
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 44
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 44
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 84
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Giant's Foot": {
+    "Normal Weather": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Barboach",
+          "SlotMin": 20,
+          "SlotMax": 39
+        },
+        "2": {
+          "Species": "Whiscash",
+          "SlotMin": 40,
+          "SlotMax": 54
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 55,
+          "SlotMax": 69
+        },
+        "4": {
+          "Species": "Lileep",
+          "SlotMin": 70,
+          "SlotMax": 79
+        },
+        "5": {
+          "Species": "Basculin",
+          "SlotMin": 80,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Frigid Sea": {
+    "Normal Weather": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 30,
+          "SlotMax": 59
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 60,
+          "SlotMax": 74
+        },
+        "3": {
+          "Species": "Wailmer",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "4": {
+          "Species": "Dhelmise",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 30,
+          "SlotMax": 59
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 60,
+          "SlotMax": 74
+        },
+        "3": {
+          "Species": "Wailmer",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "4": {
+          "Species": "Dhelmise",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 30,
+          "SlotMax": 59
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 60,
+          "SlotMax": 74
+        },
+        "3": {
+          "Species": "Wailmer",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "4": {
+          "Species": "Dhelmise",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 30,
+          "SlotMax": 59
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 60,
+          "SlotMax": 74
+        },
+        "3": {
+          "Species": "Wailmer",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "4": {
+          "Species": "Dhelmise",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 30,
+          "SlotMax": 59
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 60,
+          "SlotMax": 74
+        },
+        "3": {
+          "Species": "Wailmer",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "4": {
+          "Species": "Dhelmise",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 30,
+          "SlotMax": 59
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 60,
+          "SlotMax": 74
+        },
+        "3": {
+          "Species": "Wailmer",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "4": {
+          "Species": "Dhelmise",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 30,
+          "SlotMax": 59
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 60,
+          "SlotMax": 74
+        },
+        "3": {
+          "Species": "Wailmer",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "4": {
+          "Species": "Dhelmise",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 30,
+          "SlotMax": 59
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 60,
+          "SlotMax": 74
+        },
+        "3": {
+          "Species": "Wailmer",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "4": {
+          "Species": "Dhelmise",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 29
+        },
+        "1": {
+          "Species": "Basculin",
+          "SlotMin": 30,
+          "SlotMax": 59
+        },
+        "2": {
+          "Species": "Gyarados",
+          "SlotMin": 60,
+          "SlotMax": 74
+        },
+        "3": {
+          "Species": "Wailmer",
+          "SlotMin": 75,
+          "SlotMax": 94
+        },
+        "4": {
+          "Species": "Dhelmise",
+          "SlotMin": 95,
+          "SlotMax": 99
+        }
+      }
+    }
+  },
+  "Ballimere Lake": {
+    "Normal Weather": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Feebas",
+          "SlotMin": 20,
+          "SlotMax": 24
+        },
+        "2": {
+          "Species": "Dratini",
+          "SlotMin": 25,
+          "SlotMax": 29
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 30,
+          "SlotMax": 44
+        },
+        "4": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 64
+        },
+        "5": {
+          "Species": "Barboach",
+          "SlotMin": 65,
+          "SlotMax": 84
+        },
+        "6": {
+          "Species": "Whiscash",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Overcast": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Feebas",
+          "SlotMin": 20,
+          "SlotMax": 24
+        },
+        "2": {
+          "Species": "Dratini",
+          "SlotMin": 25,
+          "SlotMax": 29
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 30,
+          "SlotMax": 44
+        },
+        "4": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 64
+        },
+        "5": {
+          "Species": "Barboach",
+          "SlotMin": 65,
+          "SlotMax": 84
+        },
+        "6": {
+          "Species": "Whiscash",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Raining": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Feebas",
+          "SlotMin": 20,
+          "SlotMax": 24
+        },
+        "2": {
+          "Species": "Dratini",
+          "SlotMin": 25,
+          "SlotMax": 29
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 30,
+          "SlotMax": 44
+        },
+        "4": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 64
+        },
+        "5": {
+          "Species": "Barboach",
+          "SlotMin": 65,
+          "SlotMax": 84
+        },
+        "6": {
+          "Species": "Whiscash",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Thunderstorm": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Feebas",
+          "SlotMin": 20,
+          "SlotMax": 24
+        },
+        "2": {
+          "Species": "Dratini",
+          "SlotMin": 25,
+          "SlotMax": 29
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 30,
+          "SlotMax": 44
+        },
+        "4": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 64
+        },
+        "5": {
+          "Species": "Barboach",
+          "SlotMin": 65,
+          "SlotMax": 84
+        },
+        "6": {
+          "Species": "Whiscash",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Intense Sun": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Feebas",
+          "SlotMin": 20,
+          "SlotMax": 24
+        },
+        "2": {
+          "Species": "Dratini",
+          "SlotMin": 25,
+          "SlotMax": 29
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 30,
+          "SlotMax": 44
+        },
+        "4": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 64
+        },
+        "5": {
+          "Species": "Barboach",
+          "SlotMin": 65,
+          "SlotMax": 84
+        },
+        "6": {
+          "Species": "Whiscash",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowing": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Feebas",
+          "SlotMin": 20,
+          "SlotMax": 24
+        },
+        "2": {
+          "Species": "Dratini",
+          "SlotMin": 25,
+          "SlotMax": 29
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 30,
+          "SlotMax": 44
+        },
+        "4": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 64
+        },
+        "5": {
+          "Species": "Barboach",
+          "SlotMin": 65,
+          "SlotMax": 84
+        },
+        "6": {
+          "Species": "Whiscash",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Snowstorm": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Feebas",
+          "SlotMin": 20,
+          "SlotMax": 24
+        },
+        "2": {
+          "Species": "Dratini",
+          "SlotMin": 25,
+          "SlotMax": 29
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 30,
+          "SlotMax": 44
+        },
+        "4": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 64
+        },
+        "5": {
+          "Species": "Barboach",
+          "SlotMin": 65,
+          "SlotMax": 84
+        },
+        "6": {
+          "Species": "Whiscash",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Sandstorm": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Feebas",
+          "SlotMin": 20,
+          "SlotMax": 24
+        },
+        "2": {
+          "Species": "Dratini",
+          "SlotMin": 25,
+          "SlotMax": 29
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 30,
+          "SlotMax": 44
+        },
+        "4": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 64
+        },
+        "5": {
+          "Species": "Barboach",
+          "SlotMin": 65,
+          "SlotMax": 84
+        },
+        "6": {
+          "Species": "Whiscash",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    },
+    "Heavy Fog": {
+      "MinLevel": 60,
+      "MaxLevel": 65,
+      "Encounters": {
+        "0": {
+          "Species": "Magikarp",
+          "SlotMin": 0,
+          "SlotMax": 19
+        },
+        "1": {
+          "Species": "Feebas",
+          "SlotMin": 20,
+          "SlotMax": 24
+        },
+        "2": {
+          "Species": "Dratini",
+          "SlotMin": 25,
+          "SlotMax": 29
+        },
+        "3": {
+          "Species": "Gyarados",
+          "SlotMin": 30,
+          "SlotMax": 44
+        },
+        "4": {
+          "Species": "Basculin",
+          "SlotMin": 45,
+          "SlotMax": 64
+        },
+        "5": {
+          "Species": "Barboach",
+          "SlotMin": 65,
+          "SlotMax": 84
+        },
+        "6": {
+          "Species": "Whiscash",
+          "SlotMin": 85,
+          "SlotMax": 99
+        }
+      }
+    }
+  }
+}

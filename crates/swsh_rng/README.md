@@ -16,6 +16,9 @@ cargo clippy -p swsh_rng --all-targets --all-features -- -D warnings
 - `seed_solver`：不知道任何状态时，从连续观测求出状态。无矛盾时冗余达到 32 才确认，剔除一次误判之后要达到 44；在那之前被怀疑的观测一直留在窗口里。
 - `relocate`：已知基准状态时，用几十次观测在 `Window` 范围内找回位置。`Window::new` 校验端点和长度；`widen` 只接受包含原范围的新范围，否则 panic。
 
+- `encounter`：遭遇表、定点表与个体数据。区域、物种、天气都用上游的英文键，配置和界面保存的也是这些键。区域与天气的组合无效时 `Area::table` 返回 `None`。物种键末尾的 `-数字` 是形态编号（如 `Raichu-1`）；`Ho-Oh` 这样的名字不是形态。
+- `names`：英文键到中文名。`zh` 查不到返回 `None`，`display` 查不到时显示英文键。全角数字和字母已折成半角。
+
 求解器能发现动作类别看错，**发现不了**落在最后几次的漏记或多记，得到的位置会整体偏移。调用方要用后续观测复核，范围见接入设计第 6.6 节。
 
 ## 来源与许可
@@ -23,6 +26,28 @@ cargo clippy -p swsh_rng --all-targets --all-features -- -D warnings
 算法移植自 [owoow](https://github.com/LegoFigure11/owoow) 提交 `dad88243af75c28301bea4920e789f399d23f3ce`（GPL-3.0）。owoow 没有“或更高版本”的声明，本库的许可字段因此是 `GPL-3.0-only`。
 
 发生器的语义取自 PKHeX 的 `Xoroshiro128Plus`（GPL-3.0），owoow 经它取数。跳步不抄上游的多项式表，矩阵由步进函数现算。
+
+内置数据在 `resources/`，编译进程序，首次使用时严格解析，格式不符即 panic：
+
+- `resources/owoow/`：上游的九个 JSON，原样入库，提交号与哈希见[来源说明](resources/owoow/SOURCE.md)。各区域可出现的天气改编自 owoow 源码里的表（owoow 注明取自 pkNX），写在 [`weather_by_area.rs`](src/encounter/weather_by_area.rs)。
+- `resources/names_zh.json`：中文名对照表。`status` 为 `pkhex` 的条目逐字取自 PKHeX `26.05.05` 的简体中文文本（GPL-3.0），`source` 是文件名与行号，不手改；`composed` 是拼合的名字，`uncertain` 是草稿，译名直接在这份文件里改。
+
+## 核对中文名表
+
+改过名表或换了上游版本后，用 `tools/names/` 的两个脚本核对，只需要 Python 标准库。`extract.py` 从源文件提取应有的键，`verify.py` 调用它，并逐条比对来源、形态编号和重名。
+
+```powershell
+# 两个上游检出放在仓库之外。
+git clone https://github.com/LegoFigure11/owoow <owoow 检出目录>
+git -C <owoow 检出目录> checkout dad88243af75c28301bea4920e789f399d23f3ce
+git clone --depth 1 --branch 26.05.05 https://github.com/kwsch/PKHeX <PKHeX 检出目录>
+# 脚本要求 PKHeX 的文件平放在同一个目录。
+New-Item -ItemType Directory <PKHeX 文件目录>
+Get-ChildItem <PKHeX 检出目录>\PKHeX.Core -Recurse -Include 'text_*_en.txt', 'text_*_zh-Hans.txt', 'RibbonIndex.cs' | Copy-Item -Destination <PKHeX 文件目录>
+python -B -I -X utf8 crates/swsh_rng/tools/names/verify.py <owoow 检出目录> <PKHeX 文件目录> crates/swsh_rng/resources
+```
+
+末行为 `结果: 通过`、退出码 0 即核对无误。
 
 ## 与上游对照
 

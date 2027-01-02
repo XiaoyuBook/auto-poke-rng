@@ -5,8 +5,10 @@
 
 #![forbid(unsafe_code)]
 
+pub mod encounter;
 mod gf2;
 pub mod jump;
+pub mod names;
 pub mod observe;
 pub mod prng;
 pub mod relocate;

@@ -1,0 +1,8097 @@
+{
+ "species": {
+  "Abomasnow": {
+   "name": "暴雪王",
+   "source": "text_Species_zh-Hans.txt:461",
+   "status": "pkhex"
+  },
+  "Abra": {
+   "name": "凯西",
+   "source": "text_Species_zh-Hans.txt:64",
+   "status": "pkhex"
+  },
+  "Absol": {
+   "name": "阿勃梭鲁",
+   "source": "text_Species_zh-Hans.txt:360",
+   "status": "pkhex"
+  },
+  "Accelgor": {
+   "name": "敏捷虫",
+   "source": "text_Species_zh-Hans.txt:618",
+   "status": "pkhex"
+  },
+  "Aegislash": {
+   "name": "坚盾剑怪",
+   "source": "text_Species_zh-Hans.txt:682",
+   "status": "pkhex"
+  },
+  "Aegislash-1": {
+   "name": "坚盾剑怪（刀剑形态）",
+   "source": "text_Species_zh-Hans.txt:682; text_Forms_zh-Hans.txt:1006",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Aerodactyl": {
+   "name": "化石翼龙",
+   "source": "text_Species_zh-Hans.txt:143",
+   "status": "pkhex"
+  },
+  "Aggron": {
+   "name": "波士可多拉",
+   "source": "text_Species_zh-Hans.txt:307",
+   "status": "pkhex"
+  },
+  "Alakazam": {
+   "name": "胡地",
+   "source": "text_Species_zh-Hans.txt:66",
+   "status": "pkhex"
+  },
+  "Alcremie": {
+   "name": "霜奶仙",
+   "source": "text_Species_zh-Hans.txt:870",
+   "status": "pkhex"
+  },
+  "Alcremie-1": {
+   "name": "霜奶仙（奶香红钻）",
+   "source": "text_Species_zh-Hans.txt:870; text_Forms_zh-Hans.txt:1074",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Alcremie-2": {
+   "name": "霜奶仙（奶香抹茶）",
+   "source": "text_Species_zh-Hans.txt:870; text_Forms_zh-Hans.txt:1075",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Alcremie-3": {
+   "name": "霜奶仙（奶香薄荷）",
+   "source": "text_Species_zh-Hans.txt:870; text_Forms_zh-Hans.txt:1076",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Alcremie-4": {
+   "name": "霜奶仙（奶香柠檬）",
+   "source": "text_Species_zh-Hans.txt:870; text_Forms_zh-Hans.txt:1077",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Alcremie-5": {
+   "name": "霜奶仙（奶香雪盐）",
+   "source": "text_Species_zh-Hans.txt:870; text_Forms_zh-Hans.txt:1078",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Alcremie-6": {
+   "name": "霜奶仙（红钻综合）",
+   "source": "text_Species_zh-Hans.txt:870; text_Forms_zh-Hans.txt:1079",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Alcremie-7": {
+   "name": "霜奶仙（焦糖综合）",
+   "source": "text_Species_zh-Hans.txt:870; text_Forms_zh-Hans.txt:1080",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Alcremie-8": {
+   "name": "霜奶仙（三色综合）",
+   "source": "text_Species_zh-Hans.txt:870; text_Forms_zh-Hans.txt:1081",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Altaria": {
+   "name": "七夕青鸟",
+   "source": "text_Species_zh-Hans.txt:335",
+   "status": "pkhex"
+  },
+  "Amaura": {
+   "name": "冰雪龙",
+   "source": "text_Species_zh-Hans.txt:699",
+   "status": "pkhex"
+  },
+  "Amoonguss": {
+   "name": "败露球菇",
+   "source": "text_Species_zh-Hans.txt:592",
+   "status": "pkhex"
+  },
+  "Anorith": {
+   "name": "太古羽虫",
+   "source": "text_Species_zh-Hans.txt:348",
+   "status": "pkhex"
+  },
+  "Appletun": {
+   "name": "丰蜜龙",
+   "source": "text_Species_zh-Hans.txt:843",
+   "status": "pkhex"
+  },
+  "Applin": {
+   "name": "啃果虫",
+   "source": "text_Species_zh-Hans.txt:841",
+   "status": "pkhex"
+  },
+  "Araquanid": {
+   "name": "滴蛛霸",
+   "source": "text_Species_zh-Hans.txt:753",
+   "status": "pkhex"
+  },
+  "Arcanine": {
+   "name": "风速狗",
+   "source": "text_Species_zh-Hans.txt:60",
+   "status": "pkhex"
+  },
+  "Archen": {
+   "name": "始祖小鸟",
+   "source": "text_Species_zh-Hans.txt:567",
+   "status": "pkhex"
+  },
+  "Archeops": {
+   "name": "始祖大鸟",
+   "source": "text_Species_zh-Hans.txt:568",
+   "status": "pkhex"
+  },
+  "Arctovish": {
+   "name": "鳃鱼海兽",
+   "source": "text_Species_zh-Hans.txt:884",
+   "status": "pkhex"
+  },
+  "Arctozolt": {
+   "name": "雷鸟海兽",
+   "source": "text_Species_zh-Hans.txt:882",
+   "status": "pkhex"
+  },
+  "Armaldo": {
+   "name": "太古盔甲",
+   "source": "text_Species_zh-Hans.txt:349",
+   "status": "pkhex"
+  },
+  "Aromatisse": {
+   "name": "芳香精",
+   "source": "text_Species_zh-Hans.txt:684",
+   "status": "pkhex"
+  },
+  "Aron": {
+   "name": "可可多拉",
+   "source": "text_Species_zh-Hans.txt:305",
+   "status": "pkhex"
+  },
+  "Arrokuda": {
+   "name": "刺梭鱼",
+   "source": "text_Species_zh-Hans.txt:847",
+   "status": "pkhex"
+  },
+  "Articuno": {
+   "name": "急冻鸟",
+   "source": "text_Species_zh-Hans.txt:145",
+   "status": "pkhex"
+  },
+  "Articuno-1": {
+   "name": "伽勒尔急冻鸟",
+   "source": "text_Species_zh-Hans.txt:145; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Audino": {
+   "name": "差不多娃娃",
+   "source": "text_Species_zh-Hans.txt:532",
+   "status": "pkhex"
+  },
+  "Aurorus": {
+   "name": "冰雪巨龙",
+   "source": "text_Species_zh-Hans.txt:700",
+   "status": "pkhex"
+  },
+  "Avalugg": {
+   "name": "冰岩怪",
+   "source": "text_Species_zh-Hans.txt:714",
+   "status": "pkhex"
+  },
+  "Axew": {
+   "name": "牙牙",
+   "source": "text_Species_zh-Hans.txt:611",
+   "status": "pkhex"
+  },
+  "Azelf": {
+   "name": "亚克诺姆",
+   "source": "text_Species_zh-Hans.txt:483",
+   "status": "pkhex"
+  },
+  "Azumarill": {
+   "name": "玛力露丽",
+   "source": "text_Species_zh-Hans.txt:185",
+   "status": "pkhex"
+  },
+  "Azurill": {
+   "name": "露力丽",
+   "source": "text_Species_zh-Hans.txt:299",
+   "status": "pkhex"
+  },
+  "Bagon": {
+   "name": "宝贝龙",
+   "source": "text_Species_zh-Hans.txt:372",
+   "status": "pkhex"
+  },
+  "Baltoy": {
+   "name": "天秤偶",
+   "source": "text_Species_zh-Hans.txt:344",
+   "status": "pkhex"
+  },
+  "Barbaracle": {
+   "name": "龟足巨铠",
+   "source": "text_Species_zh-Hans.txt:690",
+   "status": "pkhex"
+  },
+  "Barboach": {
+   "name": "泥泥鳅",
+   "source": "text_Species_zh-Hans.txt:340",
+   "status": "pkhex"
+  },
+  "Barraskewda": {
+   "name": "戽斗尖梭",
+   "source": "text_Species_zh-Hans.txt:848",
+   "status": "pkhex"
+  },
+  "Basculin": {
+   "name": "野蛮鲈鱼",
+   "source": "text_Species_zh-Hans.txt:551",
+   "status": "pkhex"
+  },
+  "Basculin-1": {
+   "name": "野蛮鲈鱼（蓝条纹）",
+   "source": "text_Species_zh-Hans.txt:551; text_Forms_zh-Hans.txt:943",
+   "status": "composed",
+   "note": "PKHeX 形态文本只写“蓝色”，“蓝条纹”为我们起草"
+  },
+  "Beartic": {
+   "name": "冻原熊",
+   "source": "text_Species_zh-Hans.txt:615",
+   "status": "pkhex"
+  },
+  "Beheeyem": {
+   "name": "大宇怪",
+   "source": "text_Species_zh-Hans.txt:607",
+   "status": "pkhex"
+  },
+  "Beldum": {
+   "name": "铁哑铃",
+   "source": "text_Species_zh-Hans.txt:375",
+   "status": "pkhex"
+  },
+  "Bellossom": {
+   "name": "美丽花",
+   "source": "text_Species_zh-Hans.txt:183",
+   "status": "pkhex"
+  },
+  "Bergmite": {
+   "name": "冰宝",
+   "source": "text_Species_zh-Hans.txt:713",
+   "status": "pkhex"
+  },
+  "Bewear": {
+   "name": "穿着熊",
+   "source": "text_Species_zh-Hans.txt:761",
+   "status": "pkhex"
+  },
+  "Binacle": {
+   "name": "龟脚脚",
+   "source": "text_Species_zh-Hans.txt:689",
+   "status": "pkhex"
+  },
+  "Bisharp": {
+   "name": "劈斩司令",
+   "source": "text_Species_zh-Hans.txt:626",
+   "status": "pkhex"
+  },
+  "Blacephalon": {
+   "name": "砰头小丑",
+   "source": "text_Species_zh-Hans.txt:807",
+   "status": "pkhex"
+  },
+  "Blastoise": {
+   "name": "水箭龟",
+   "source": "text_Species_zh-Hans.txt:10",
+   "status": "pkhex"
+  },
+  "Blaziken": {
+   "name": "火焰鸡",
+   "source": "text_Species_zh-Hans.txt:258",
+   "status": "pkhex"
+  },
+  "Blipbug": {
+   "name": "索侦虫",
+   "source": "text_Species_zh-Hans.txt:825",
+   "status": "pkhex"
+  },
+  "Blissey": {
+   "name": "幸福蛋",
+   "source": "text_Species_zh-Hans.txt:243",
+   "status": "pkhex"
+  },
+  "Boldore": {
+   "name": "地幔岩",
+   "source": "text_Species_zh-Hans.txt:526",
+   "status": "pkhex"
+  },
+  "Boltund": {
+   "name": "逐电犬",
+   "source": "text_Species_zh-Hans.txt:837",
+   "status": "pkhex"
+  },
+  "Bonsly": {
+   "name": "盆才怪",
+   "source": "text_Species_zh-Hans.txt:439",
+   "status": "pkhex"
+  },
+  "Bouffalant": {
+   "name": "爆炸头水牛",
+   "source": "text_Species_zh-Hans.txt:627",
+   "status": "pkhex"
+  },
+  "Bounsweet": {
+   "name": "甜竹竹",
+   "source": "text_Species_zh-Hans.txt:762",
+   "status": "pkhex"
+  },
+  "Braviary": {
+   "name": "勇士雄鹰",
+   "source": "text_Species_zh-Hans.txt:629",
+   "status": "pkhex"
+  },
+  "Brionne": {
+   "name": "花漾海狮",
+   "source": "text_Species_zh-Hans.txt:730",
+   "status": "pkhex"
+  },
+  "Bronzong": {
+   "name": "青铜钟",
+   "source": "text_Species_zh-Hans.txt:438",
+   "status": "pkhex"
+  },
+  "Bronzor": {
+   "name": "铜镜怪",
+   "source": "text_Species_zh-Hans.txt:437",
+   "status": "pkhex"
+  },
+  "Budew": {
+   "name": "含羞苞",
+   "source": "text_Species_zh-Hans.txt:407",
+   "status": "pkhex"
+  },
+  "Bulbasaur": {
+   "name": "妙蛙种子",
+   "source": "text_Species_zh-Hans.txt:2",
+   "status": "pkhex"
+  },
+  "Buneary": {
+   "name": "卷卷耳",
+   "source": "text_Species_zh-Hans.txt:428",
+   "status": "pkhex"
+  },
+  "Bunnelby": {
+   "name": "掘掘兔",
+   "source": "text_Species_zh-Hans.txt:660",
+   "status": "pkhex"
+  },
+  "Butterfree": {
+   "name": "巴大蝶",
+   "source": "text_Species_zh-Hans.txt:13",
+   "status": "pkhex"
+  },
+  "Buzzwole": {
+   "name": "爆肌蚊",
+   "source": "text_Species_zh-Hans.txt:795",
+   "status": "pkhex"
+  },
+  "Calyrex": {
+   "name": "蕾冠王",
+   "source": "text_Species_zh-Hans.txt:899",
+   "status": "pkhex"
+  },
+  "Calyrex-1": {
+   "name": "蕾冠王（骑白马的样子）",
+   "source": "text_Species_zh-Hans.txt:899; text_Forms_zh-Hans.txt:1090",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Carbink": {
+   "name": "小碎钻",
+   "source": "text_Species_zh-Hans.txt:704",
+   "status": "pkhex"
+  },
+  "Carkol": {
+   "name": "大炭车",
+   "source": "text_Species_zh-Hans.txt:839",
+   "status": "pkhex"
+  },
+  "Carracosta": {
+   "name": "肋骨海龟",
+   "source": "text_Species_zh-Hans.txt:566",
+   "status": "pkhex"
+  },
+  "Carvanha": {
+   "name": "利牙鱼",
+   "source": "text_Species_zh-Hans.txt:319",
+   "status": "pkhex"
+  },
+  "Caterpie": {
+   "name": "绿毛虫",
+   "source": "text_Species_zh-Hans.txt:11",
+   "status": "pkhex"
+  },
+  "Celebi": {
+   "name": "时拉比",
+   "source": "text_Species_zh-Hans.txt:252",
+   "status": "pkhex"
+  },
+  "Celesteela": {
+   "name": "铁火辉夜",
+   "source": "text_Species_zh-Hans.txt:798",
+   "status": "pkhex"
+  },
+  "Centiskorch": {
+   "name": "焚焰蚣",
+   "source": "text_Species_zh-Hans.txt:852",
+   "status": "pkhex"
+  },
+  "Chandelure": {
+   "name": "水晶灯火灵",
+   "source": "text_Species_zh-Hans.txt:610",
+   "status": "pkhex"
+  },
+  "Chansey": {
+   "name": "吉利蛋",
+   "source": "text_Species_zh-Hans.txt:114",
+   "status": "pkhex"
+  },
+  "Charizard": {
+   "name": "喷火龙",
+   "source": "text_Species_zh-Hans.txt:7",
+   "status": "pkhex"
+  },
+  "Charjabug": {
+   "name": "虫电宝",
+   "source": "text_Species_zh-Hans.txt:738",
+   "status": "pkhex"
+  },
+  "Charmander": {
+   "name": "小火龙",
+   "source": "text_Species_zh-Hans.txt:5",
+   "status": "pkhex"
+  },
+  "Charmeleon": {
+   "name": "火恐龙",
+   "source": "text_Species_zh-Hans.txt:6",
+   "status": "pkhex"
+  },
+  "Cherrim": {
+   "name": "樱花儿",
+   "source": "text_Species_zh-Hans.txt:422",
+   "status": "pkhex"
+  },
+  "Cherrim-1": {
+   "name": "樱花儿（晴天形态）",
+   "source": "text_Species_zh-Hans.txt:422; text_Forms_zh-Hans.txt:910",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Cherubi": {
+   "name": "樱花宝",
+   "source": "text_Species_zh-Hans.txt:421",
+   "status": "pkhex"
+  },
+  "Chewtle": {
+   "name": "咬咬龟",
+   "source": "text_Species_zh-Hans.txt:834",
+   "status": "pkhex"
+  },
+  "Chinchou": {
+   "name": "灯笼鱼",
+   "source": "text_Species_zh-Hans.txt:171",
+   "status": "pkhex"
+  },
+  "Cinccino": {
+   "name": "奇诺栗鼠",
+   "source": "text_Species_zh-Hans.txt:574",
+   "status": "pkhex"
+  },
+  "Cinderace": {
+   "name": "闪焰王牌",
+   "source": "text_Species_zh-Hans.txt:816",
+   "status": "pkhex"
+  },
+  "Clauncher": {
+   "name": "铁臂枪虾",
+   "source": "text_Species_zh-Hans.txt:693",
+   "status": "pkhex"
+  },
+  "Clawitzer": {
+   "name": "钢炮臂虾",
+   "source": "text_Species_zh-Hans.txt:694",
+   "status": "pkhex"
+  },
+  "Claydol": {
+   "name": "念力土偶",
+   "source": "text_Species_zh-Hans.txt:345",
+   "status": "pkhex"
+  },
+  "Clefable": {
+   "name": "皮可西",
+   "source": "text_Species_zh-Hans.txt:37",
+   "status": "pkhex"
+  },
+  "Clefairy": {
+   "name": "皮皮",
+   "source": "text_Species_zh-Hans.txt:36",
+   "status": "pkhex"
+  },
+  "Cleffa": {
+   "name": "皮宝宝",
+   "source": "text_Species_zh-Hans.txt:174",
+   "status": "pkhex"
+  },
+  "Clobbopus": {
+   "name": "拳拳蛸",
+   "source": "text_Species_zh-Hans.txt:853",
+   "status": "pkhex"
+  },
+  "Cloyster": {
+   "name": "刺甲贝",
+   "source": "text_Species_zh-Hans.txt:92",
+   "status": "pkhex"
+  },
+  "Coalossal": {
+   "name": "巨炭山",
+   "source": "text_Species_zh-Hans.txt:840",
+   "status": "pkhex"
+  },
+  "Cobalion": {
+   "name": "勾帕路翁",
+   "source": "text_Species_zh-Hans.txt:639",
+   "status": "pkhex"
+  },
+  "Cofagrigus": {
+   "name": "迭失棺",
+   "source": "text_Species_zh-Hans.txt:564",
+   "status": "pkhex"
+  },
+  "Combee": {
+   "name": "三蜜蜂",
+   "source": "text_Species_zh-Hans.txt:416",
+   "status": "pkhex"
+  },
+  "Combusken": {
+   "name": "力壮鸡",
+   "source": "text_Species_zh-Hans.txt:257",
+   "status": "pkhex"
+  },
+  "Comfey": {
+   "name": "花疗环环",
+   "source": "text_Species_zh-Hans.txt:765",
+   "status": "pkhex"
+  },
+  "Conkeldurr": {
+   "name": "修建老匠",
+   "source": "text_Species_zh-Hans.txt:535",
+   "status": "pkhex"
+  },
+  "Copperajah": {
+   "name": "大王铜象",
+   "source": "text_Species_zh-Hans.txt:880",
+   "status": "pkhex"
+  },
+  "Corphish": {
+   "name": "龙虾小兵",
+   "source": "text_Species_zh-Hans.txt:342",
+   "status": "pkhex"
+  },
+  "Corsola": {
+   "name": "太阳珊瑚",
+   "source": "text_Species_zh-Hans.txt:223",
+   "status": "pkhex"
+  },
+  "Corsola-1": {
+   "name": "伽勒尔太阳珊瑚",
+   "source": "text_Species_zh-Hans.txt:223; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Corviknight": {
+   "name": "钢铠鸦",
+   "source": "text_Species_zh-Hans.txt:824",
+   "status": "pkhex"
+  },
+  "Corvisquire": {
+   "name": "蓝鸦",
+   "source": "text_Species_zh-Hans.txt:823",
+   "status": "pkhex"
+  },
+  "Cosmoem": {
+   "name": "科斯莫姆",
+   "source": "text_Species_zh-Hans.txt:791",
+   "status": "pkhex"
+  },
+  "Cosmog": {
+   "name": "科斯莫古",
+   "source": "text_Species_zh-Hans.txt:790",
+   "status": "pkhex"
+  },
+  "Cottonee": {
+   "name": "木棉球",
+   "source": "text_Species_zh-Hans.txt:547",
+   "status": "pkhex"
+  },
+  "Cradily": {
+   "name": "摇篮百合",
+   "source": "text_Species_zh-Hans.txt:347",
+   "status": "pkhex"
+  },
+  "Cramorant": {
+   "name": "古月鸟",
+   "source": "text_Species_zh-Hans.txt:846",
+   "status": "pkhex"
+  },
+  "Cramorant-1": {
+   "name": "古月鸟（一口吞的样子）",
+   "source": "text_Species_zh-Hans.txt:846; text_Forms_zh-Hans.txt:1071",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Cramorant-2": {
+   "name": "古月鸟（大口吞的样子）",
+   "source": "text_Species_zh-Hans.txt:846; text_Forms_zh-Hans.txt:1072",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Crawdaunt": {
+   "name": "铁螯龙虾",
+   "source": "text_Species_zh-Hans.txt:343",
+   "status": "pkhex"
+  },
+  "Cresselia": {
+   "name": "克雷色利亚",
+   "source": "text_Species_zh-Hans.txt:489",
+   "status": "pkhex"
+  },
+  "Croagunk": {
+   "name": "不良蛙",
+   "source": "text_Species_zh-Hans.txt:454",
+   "status": "pkhex"
+  },
+  "Crobat": {
+   "name": "叉字蝠",
+   "source": "text_Species_zh-Hans.txt:170",
+   "status": "pkhex"
+  },
+  "Crustle": {
+   "name": "岩殿居蟹",
+   "source": "text_Species_zh-Hans.txt:559",
+   "status": "pkhex"
+  },
+  "Cryogonal": {
+   "name": "几何雪花",
+   "source": "text_Species_zh-Hans.txt:616",
+   "status": "pkhex"
+  },
+  "Cubchoo": {
+   "name": "喷嚏熊",
+   "source": "text_Species_zh-Hans.txt:614",
+   "status": "pkhex"
+  },
+  "Cubone": {
+   "name": "卡拉卡拉",
+   "source": "text_Species_zh-Hans.txt:105",
+   "status": "pkhex"
+  },
+  "Cufant": {
+   "name": "铜象",
+   "source": "text_Species_zh-Hans.txt:879",
+   "status": "pkhex"
+  },
+  "Cursola": {
+   "name": "魔灵珊瑚",
+   "source": "text_Species_zh-Hans.txt:865",
+   "status": "pkhex"
+  },
+  "Cutiefly": {
+   "name": "萌虻",
+   "source": "text_Species_zh-Hans.txt:743",
+   "status": "pkhex"
+  },
+  "Darmanitan": {
+   "name": "达摩狒狒",
+   "source": "text_Species_zh-Hans.txt:556",
+   "status": "pkhex"
+  },
+  "Darmanitan-1": {
+   "name": "达摩狒狒（达摩模式）",
+   "source": "text_Species_zh-Hans.txt:556; text_Forms_zh-Hans.txt:944",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Darmanitan-2": {
+   "name": "伽勒尔达摩狒狒",
+   "source": "text_Species_zh-Hans.txt:556; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Darmanitan-3": {
+   "name": "伽勒尔达摩狒狒（达摩模式）",
+   "source": "text_Species_zh-Hans.txt:556; text_Forms_zh-Hans.txt:1069; text_Forms_zh-Hans.txt:944",
+   "status": "composed",
+   "note": "伽勒尔地区形态的达摩模式"
+  },
+  "Dartrix": {
+   "name": "投羽枭",
+   "source": "text_Species_zh-Hans.txt:724",
+   "status": "pkhex"
+  },
+  "Darumaka": {
+   "name": "火红不倒翁",
+   "source": "text_Species_zh-Hans.txt:555",
+   "status": "pkhex"
+  },
+  "Darumaka-1": {
+   "name": "伽勒尔火红不倒翁",
+   "source": "text_Species_zh-Hans.txt:555; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Decidueye": {
+   "name": "狙射树枭",
+   "source": "text_Species_zh-Hans.txt:725",
+   "status": "pkhex"
+  },
+  "Dedenne": {
+   "name": "咚咚鼠",
+   "source": "text_Species_zh-Hans.txt:703",
+   "status": "pkhex"
+  },
+  "Deino": {
+   "name": "单首龙",
+   "source": "text_Species_zh-Hans.txt:634",
+   "status": "pkhex"
+  },
+  "Delibird": {
+   "name": "信使鸟",
+   "source": "text_Species_zh-Hans.txt:226",
+   "status": "pkhex"
+  },
+  "Dewpider": {
+   "name": "滴蛛",
+   "source": "text_Species_zh-Hans.txt:752",
+   "status": "pkhex"
+  },
+  "Dhelmise": {
+   "name": "破破舵轮",
+   "source": "text_Species_zh-Hans.txt:782",
+   "status": "pkhex"
+  },
+  "Dialga": {
+   "name": "帝牙卢卡",
+   "source": "text_Species_zh-Hans.txt:484",
+   "status": "pkhex"
+  },
+  "Diancie": {
+   "name": "蒂安希",
+   "source": "text_Species_zh-Hans.txt:720",
+   "status": "pkhex"
+  },
+  "Diggersby": {
+   "name": "掘地兔",
+   "source": "text_Species_zh-Hans.txt:661",
+   "status": "pkhex"
+  },
+  "Diglett": {
+   "name": "地鼠",
+   "source": "text_Species_zh-Hans.txt:51",
+   "status": "pkhex"
+  },
+  "Diglett-1": {
+   "name": "阿罗拉地鼠",
+   "source": "text_Species_zh-Hans.txt:51; text_Forms_zh-Hans.txt:811",
+   "status": "composed",
+   "note": "阿罗拉地区形态"
+  },
+  "Ditto": {
+   "name": "百变怪",
+   "source": "text_Species_zh-Hans.txt:133",
+   "status": "pkhex"
+  },
+  "Dottler": {
+   "name": "天罩虫",
+   "source": "text_Species_zh-Hans.txt:826",
+   "status": "pkhex"
+  },
+  "Doublade": {
+   "name": "双剑鞘",
+   "source": "text_Species_zh-Hans.txt:681",
+   "status": "pkhex"
+  },
+  "Dracovish": {
+   "name": "鳃鱼龙",
+   "source": "text_Species_zh-Hans.txt:883",
+   "status": "pkhex"
+  },
+  "Dracozolt": {
+   "name": "雷鸟龙",
+   "source": "text_Species_zh-Hans.txt:881",
+   "status": "pkhex"
+  },
+  "Dragalge": {
+   "name": "毒藻龙",
+   "source": "text_Species_zh-Hans.txt:692",
+   "status": "pkhex"
+  },
+  "Dragapult": {
+   "name": "多龙巴鲁托",
+   "source": "text_Species_zh-Hans.txt:888",
+   "status": "pkhex"
+  },
+  "Dragonair": {
+   "name": "哈克龙",
+   "source": "text_Species_zh-Hans.txt:149",
+   "status": "pkhex"
+  },
+  "Dragonite": {
+   "name": "快龙",
+   "source": "text_Species_zh-Hans.txt:150",
+   "status": "pkhex"
+  },
+  "Drakloak": {
+   "name": "多龙奇",
+   "source": "text_Species_zh-Hans.txt:887",
+   "status": "pkhex"
+  },
+  "Drampa": {
+   "name": "老翁龙",
+   "source": "text_Species_zh-Hans.txt:781",
+   "status": "pkhex"
+  },
+  "Drapion": {
+   "name": "龙王蝎",
+   "source": "text_Species_zh-Hans.txt:453",
+   "status": "pkhex"
+  },
+  "Dratini": {
+   "name": "迷你龙",
+   "source": "text_Species_zh-Hans.txt:148",
+   "status": "pkhex"
+  },
+  "Drednaw": {
+   "name": "暴噬龟",
+   "source": "text_Species_zh-Hans.txt:835",
+   "status": "pkhex"
+  },
+  "Dreepy": {
+   "name": "多龙梅西亚",
+   "source": "text_Species_zh-Hans.txt:886",
+   "status": "pkhex"
+  },
+  "Drifblim": {
+   "name": "随风球",
+   "source": "text_Species_zh-Hans.txt:427",
+   "status": "pkhex"
+  },
+  "Drifloon": {
+   "name": "飘飘球",
+   "source": "text_Species_zh-Hans.txt:426",
+   "status": "pkhex"
+  },
+  "Drilbur": {
+   "name": "螺钉地鼠",
+   "source": "text_Species_zh-Hans.txt:530",
+   "status": "pkhex"
+  },
+  "Drizzile": {
+   "name": "变涩蜥",
+   "source": "text_Species_zh-Hans.txt:818",
+   "status": "pkhex"
+  },
+  "Druddigon": {
+   "name": "赤面龙",
+   "source": "text_Species_zh-Hans.txt:622",
+   "status": "pkhex"
+  },
+  "Dubwool": {
+   "name": "毛毛角羊",
+   "source": "text_Species_zh-Hans.txt:833",
+   "status": "pkhex"
+  },
+  "Dugtrio": {
+   "name": "三地鼠",
+   "source": "text_Species_zh-Hans.txt:52",
+   "status": "pkhex"
+  },
+  "Dugtrio-1": {
+   "name": "阿罗拉三地鼠",
+   "source": "text_Species_zh-Hans.txt:52; text_Forms_zh-Hans.txt:811",
+   "status": "composed",
+   "note": "阿罗拉地区形态"
+  },
+  "Dunsparce": {
+   "name": "土龙弟弟",
+   "source": "text_Species_zh-Hans.txt:207",
+   "status": "pkhex"
+  },
+  "Duosion": {
+   "name": "双卵细胞球",
+   "source": "text_Species_zh-Hans.txt:579",
+   "status": "pkhex"
+  },
+  "Duraludon": {
+   "name": "铝钢龙",
+   "source": "text_Species_zh-Hans.txt:885",
+   "status": "pkhex"
+  },
+  "Durant": {
+   "name": "铁蚁",
+   "source": "text_Species_zh-Hans.txt:633",
+   "status": "pkhex"
+  },
+  "Dusclops": {
+   "name": "彷徨夜灵",
+   "source": "text_Species_zh-Hans.txt:357",
+   "status": "pkhex"
+  },
+  "Dusknoir": {
+   "name": "黑夜魔灵",
+   "source": "text_Species_zh-Hans.txt:478",
+   "status": "pkhex"
+  },
+  "Duskull": {
+   "name": "夜巡灵",
+   "source": "text_Species_zh-Hans.txt:356",
+   "status": "pkhex"
+  },
+  "Dwebble": {
+   "name": "石居蟹",
+   "source": "text_Species_zh-Hans.txt:558",
+   "status": "pkhex"
+  },
+  "Eevee": {
+   "name": "伊布",
+   "source": "text_Species_zh-Hans.txt:134",
+   "status": "pkhex"
+  },
+  "Eiscue": {
+   "name": "冰砌鹅",
+   "source": "text_Species_zh-Hans.txt:876",
+   "status": "pkhex"
+  },
+  "Eiscue-1": {
+   "name": "冰砌鹅（解冻头）",
+   "source": "text_Species_zh-Hans.txt:876; text_Forms_zh-Hans.txt:1082",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Eldegoss": {
+   "name": "白蓬蓬",
+   "source": "text_Species_zh-Hans.txt:831",
+   "status": "pkhex"
+  },
+  "Electabuzz": {
+   "name": "电击兽",
+   "source": "text_Species_zh-Hans.txt:126",
+   "status": "pkhex"
+  },
+  "Electivire": {
+   "name": "电击魔兽",
+   "source": "text_Species_zh-Hans.txt:467",
+   "status": "pkhex"
+  },
+  "Electrike": {
+   "name": "落雷兽",
+   "source": "text_Species_zh-Hans.txt:310",
+   "status": "pkhex"
+  },
+  "Elekid": {
+   "name": "电击怪",
+   "source": "text_Species_zh-Hans.txt:240",
+   "status": "pkhex"
+  },
+  "Elgyem": {
+   "name": "小灰怪",
+   "source": "text_Species_zh-Hans.txt:606",
+   "status": "pkhex"
+  },
+  "Emolga": {
+   "name": "电飞鼠",
+   "source": "text_Species_zh-Hans.txt:588",
+   "status": "pkhex"
+  },
+  "Entei": {
+   "name": "炎帝",
+   "source": "text_Species_zh-Hans.txt:245",
+   "status": "pkhex"
+  },
+  "Escavalier": {
+   "name": "骑士蜗牛",
+   "source": "text_Species_zh-Hans.txt:590",
+   "status": "pkhex"
+  },
+  "Espeon": {
+   "name": "太阳伊布",
+   "source": "text_Species_zh-Hans.txt:197",
+   "status": "pkhex"
+  },
+  "Espurr": {
+   "name": "妙喵",
+   "source": "text_Species_zh-Hans.txt:678",
+   "status": "pkhex"
+  },
+  "Eternatus": {
+   "name": "无极汰那",
+   "source": "text_Species_zh-Hans.txt:891",
+   "status": "pkhex"
+  },
+  "Eternatus-1": {
+   "name": "无极汰那（无极巨化）",
+   "source": "text_Species_zh-Hans.txt:891; text_Forms_zh-Hans.txt:1085",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Excadrill": {
+   "name": "龙头地鼠",
+   "source": "text_Species_zh-Hans.txt:531",
+   "status": "pkhex"
+  },
+  "Exeggcute": {
+   "name": "蛋蛋",
+   "source": "text_Species_zh-Hans.txt:103",
+   "status": "pkhex"
+  },
+  "Exeggutor": {
+   "name": "椰蛋树",
+   "source": "text_Species_zh-Hans.txt:104",
+   "status": "pkhex"
+  },
+  "Exeggutor-1": {
+   "name": "阿罗拉椰蛋树",
+   "source": "text_Species_zh-Hans.txt:104; text_Forms_zh-Hans.txt:811",
+   "status": "composed",
+   "note": "阿罗拉地区形态"
+  },
+  "Exploud": {
+   "name": "爆音怪",
+   "source": "text_Species_zh-Hans.txt:296",
+   "status": "pkhex"
+  },
+  "Falinks": {
+   "name": "列阵兵",
+   "source": "text_Species_zh-Hans.txt:871",
+   "status": "pkhex"
+  },
+  "Farfetch’d": {
+   "name": "大葱鸭",
+   "source": "text_Species_zh-Hans.txt:84",
+   "status": "pkhex"
+  },
+  "Farfetch’d-1": {
+   "name": "伽勒尔大葱鸭",
+   "source": "text_Species_zh-Hans.txt:84; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Feebas": {
+   "name": "丑丑鱼",
+   "source": "text_Species_zh-Hans.txt:350",
+   "status": "pkhex"
+  },
+  "Ferroseed": {
+   "name": "种子铁球",
+   "source": "text_Species_zh-Hans.txt:598",
+   "status": "pkhex"
+  },
+  "Ferrothorn": {
+   "name": "坚果哑铃",
+   "source": "text_Species_zh-Hans.txt:599",
+   "status": "pkhex"
+  },
+  "Flapple": {
+   "name": "苹裹龙",
+   "source": "text_Species_zh-Hans.txt:842",
+   "status": "pkhex"
+  },
+  "Flareon": {
+   "name": "火伊布",
+   "source": "text_Species_zh-Hans.txt:137",
+   "status": "pkhex"
+  },
+  "Fletchinder": {
+   "name": "火箭雀",
+   "source": "text_Species_zh-Hans.txt:663",
+   "status": "pkhex"
+  },
+  "Fletchling": {
+   "name": "小箭雀",
+   "source": "text_Species_zh-Hans.txt:662",
+   "status": "pkhex"
+  },
+  "Flygon": {
+   "name": "沙漠蜻蜓",
+   "source": "text_Species_zh-Hans.txt:331",
+   "status": "pkhex"
+  },
+  "Fomantis": {
+   "name": "伪螳草",
+   "source": "text_Species_zh-Hans.txt:754",
+   "status": "pkhex"
+  },
+  "Foongus": {
+   "name": "哎呀球菇",
+   "source": "text_Species_zh-Hans.txt:591",
+   "status": "pkhex"
+  },
+  "Fraxure": {
+   "name": "斧牙龙",
+   "source": "text_Species_zh-Hans.txt:612",
+   "status": "pkhex"
+  },
+  "Frillish": {
+   "name": "轻飘飘",
+   "source": "text_Species_zh-Hans.txt:593",
+   "status": "pkhex"
+  },
+  "Froslass": {
+   "name": "雪妖女",
+   "source": "text_Species_zh-Hans.txt:479",
+   "status": "pkhex"
+  },
+  "Frosmoth": {
+   "name": "雪绒蛾",
+   "source": "text_Species_zh-Hans.txt:874",
+   "status": "pkhex"
+  },
+  "Gabite": {
+   "name": "尖牙陆鲨",
+   "source": "text_Species_zh-Hans.txt:445",
+   "status": "pkhex"
+  },
+  "Gallade": {
+   "name": "艾路雷朵",
+   "source": "text_Species_zh-Hans.txt:476",
+   "status": "pkhex"
+  },
+  "Galvantula": {
+   "name": "电蜘蛛",
+   "source": "text_Species_zh-Hans.txt:597",
+   "status": "pkhex"
+  },
+  "Garbodor": {
+   "name": "灰尘山",
+   "source": "text_Species_zh-Hans.txt:570",
+   "status": "pkhex"
+  },
+  "Garchomp": {
+   "name": "烈咬陆鲨",
+   "source": "text_Species_zh-Hans.txt:446",
+   "status": "pkhex"
+  },
+  "Gardevoir": {
+   "name": "沙奈朵",
+   "source": "text_Species_zh-Hans.txt:283",
+   "status": "pkhex"
+  },
+  "Gastly": {
+   "name": "鬼斯",
+   "source": "text_Species_zh-Hans.txt:93",
+   "status": "pkhex"
+  },
+  "Gastrodon": {
+   "name": "海兔兽",
+   "source": "text_Species_zh-Hans.txt:424",
+   "status": "pkhex"
+  },
+  "Gastrodon-1": {
+   "name": "海兔兽（东海）",
+   "source": "text_Species_zh-Hans.txt:424; text_Forms_zh-Hans.txt:912",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Genesect": {
+   "name": "盖诺赛克特",
+   "source": "text_Species_zh-Hans.txt:650",
+   "status": "pkhex"
+  },
+  "Genesect-1": {
+   "name": "盖诺赛克特（水流卡带）",
+   "source": "text_Species_zh-Hans.txt:650; text_Items_zh-Hans.txt:117",
+   "status": "composed",
+   "note": "括号内为携带的卡带道具名"
+  },
+  "Genesect-2": {
+   "name": "盖诺赛克特（闪电卡带）",
+   "source": "text_Species_zh-Hans.txt:650; text_Items_zh-Hans.txt:118",
+   "status": "composed",
+   "note": "括号内为携带的卡带道具名"
+  },
+  "Genesect-3": {
+   "name": "盖诺赛克特（火焰卡带）",
+   "source": "text_Species_zh-Hans.txt:650; text_Items_zh-Hans.txt:119",
+   "status": "composed",
+   "note": "括号内为携带的卡带道具名"
+  },
+  "Genesect-4": {
+   "name": "盖诺赛克特（冰冻卡带）",
+   "source": "text_Species_zh-Hans.txt:650; text_Items_zh-Hans.txt:120",
+   "status": "composed",
+   "note": "括号内为携带的卡带道具名"
+  },
+  "Gengar": {
+   "name": "耿鬼",
+   "source": "text_Species_zh-Hans.txt:95",
+   "status": "pkhex"
+  },
+  "Gible": {
+   "name": "圆陆鲨",
+   "source": "text_Species_zh-Hans.txt:444",
+   "status": "pkhex"
+  },
+  "Gigalith": {
+   "name": "庞岩怪",
+   "source": "text_Species_zh-Hans.txt:527",
+   "status": "pkhex"
+  },
+  "Giratina": {
+   "name": "骑拉帝纳",
+   "source": "text_Species_zh-Hans.txt:488",
+   "status": "pkhex"
+  },
+  "Giratina-1": {
+   "name": "骑拉帝纳（起源形态）",
+   "source": "text_Species_zh-Hans.txt:488; text_Forms_zh-Hans.txt:923",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Glaceon": {
+   "name": "冰伊布",
+   "source": "text_Species_zh-Hans.txt:472",
+   "status": "pkhex"
+  },
+  "Glalie": {
+   "name": "冰鬼护",
+   "source": "text_Species_zh-Hans.txt:363",
+   "status": "pkhex"
+  },
+  "Glastrier": {
+   "name": "雪暴马",
+   "source": "text_Species_zh-Hans.txt:897",
+   "status": "pkhex"
+  },
+  "Gloom": {
+   "name": "臭臭花",
+   "source": "text_Species_zh-Hans.txt:45",
+   "status": "pkhex"
+  },
+  "Golbat": {
+   "name": "大嘴蝠",
+   "source": "text_Species_zh-Hans.txt:43",
+   "status": "pkhex"
+  },
+  "Goldeen": {
+   "name": "角金鱼",
+   "source": "text_Species_zh-Hans.txt:119",
+   "status": "pkhex"
+  },
+  "Golduck": {
+   "name": "哥达鸭",
+   "source": "text_Species_zh-Hans.txt:56",
+   "status": "pkhex"
+  },
+  "Golett": {
+   "name": "泥偶小人",
+   "source": "text_Species_zh-Hans.txt:623",
+   "status": "pkhex"
+  },
+  "Golisopod": {
+   "name": "具甲武者",
+   "source": "text_Species_zh-Hans.txt:769",
+   "status": "pkhex"
+  },
+  "Golurk": {
+   "name": "泥偶巨人",
+   "source": "text_Species_zh-Hans.txt:624",
+   "status": "pkhex"
+  },
+  "Goodra": {
+   "name": "黏美龙",
+   "source": "text_Species_zh-Hans.txt:707",
+   "status": "pkhex"
+  },
+  "Goomy": {
+   "name": "黏黏宝",
+   "source": "text_Species_zh-Hans.txt:705",
+   "status": "pkhex"
+  },
+  "Gossifleur": {
+   "name": "幼棉棉",
+   "source": "text_Species_zh-Hans.txt:830",
+   "status": "pkhex"
+  },
+  "Gothita": {
+   "name": "哥德宝宝",
+   "source": "text_Species_zh-Hans.txt:575",
+   "status": "pkhex"
+  },
+  "Gothitelle": {
+   "name": "哥德小姐",
+   "source": "text_Species_zh-Hans.txt:577",
+   "status": "pkhex"
+  },
+  "Gothorita": {
+   "name": "哥德小童",
+   "source": "text_Species_zh-Hans.txt:576",
+   "status": "pkhex"
+  },
+  "Gourgeist": {
+   "name": "南瓜怪人",
+   "source": "text_Species_zh-Hans.txt:712",
+   "status": "pkhex"
+  },
+  "Gourgeist-1": {
+   "name": "南瓜怪人（小尺寸）",
+   "source": "text_Species_zh-Hans.txt:712; text_Forms_zh-Hans.txt:1007",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Gourgeist-2": {
+   "name": "南瓜怪人（大尺寸）",
+   "source": "text_Species_zh-Hans.txt:712; text_Forms_zh-Hans.txt:1008",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Gourgeist-3": {
+   "name": "南瓜怪人（特大尺寸）",
+   "source": "text_Species_zh-Hans.txt:712; text_Forms_zh-Hans.txt:1009",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Grapploct": {
+   "name": "八爪武师",
+   "source": "text_Species_zh-Hans.txt:854",
+   "status": "pkhex"
+  },
+  "Greedent": {
+   "name": "藏饱栗鼠",
+   "source": "text_Species_zh-Hans.txt:821",
+   "status": "pkhex"
+  },
+  "Grimmsnarl": {
+   "name": "长毛巨魔",
+   "source": "text_Species_zh-Hans.txt:862",
+   "status": "pkhex"
+  },
+  "Grookey": {
+   "name": "敲音猴",
+   "source": "text_Species_zh-Hans.txt:811",
+   "status": "pkhex"
+  },
+  "Groudon": {
+   "name": "固拉多",
+   "source": "text_Species_zh-Hans.txt:384",
+   "status": "pkhex"
+  },
+  "Grovyle": {
+   "name": "森林蜥蜴",
+   "source": "text_Species_zh-Hans.txt:254",
+   "status": "pkhex"
+  },
+  "Growlithe": {
+   "name": "卡蒂狗",
+   "source": "text_Species_zh-Hans.txt:59",
+   "status": "pkhex"
+  },
+  "Grubbin": {
+   "name": "强颚鸡母虫",
+   "source": "text_Species_zh-Hans.txt:737",
+   "status": "pkhex"
+  },
+  "Gurdurr": {
+   "name": "铁骨土人",
+   "source": "text_Species_zh-Hans.txt:534",
+   "status": "pkhex"
+  },
+  "Guzzlord": {
+   "name": "恶食大王",
+   "source": "text_Species_zh-Hans.txt:800",
+   "status": "pkhex"
+  },
+  "Gyarados": {
+   "name": "暴鲤龙",
+   "source": "text_Species_zh-Hans.txt:131",
+   "status": "pkhex"
+  },
+  "Hakamo-o": {
+   "name": "鳞甲龙",
+   "source": "text_Species_zh-Hans.txt:784",
+   "status": "pkhex"
+  },
+  "Happiny": {
+   "name": "小福蛋",
+   "source": "text_Species_zh-Hans.txt:441",
+   "status": "pkhex"
+  },
+  "Hatenna": {
+   "name": "迷布莉姆",
+   "source": "text_Species_zh-Hans.txt:857",
+   "status": "pkhex"
+  },
+  "Hatterene": {
+   "name": "布莉姆温",
+   "source": "text_Species_zh-Hans.txt:859",
+   "status": "pkhex"
+  },
+  "Hattrem": {
+   "name": "提布莉姆",
+   "source": "text_Species_zh-Hans.txt:858",
+   "status": "pkhex"
+  },
+  "Haunter": {
+   "name": "鬼斯通",
+   "source": "text_Species_zh-Hans.txt:94",
+   "status": "pkhex"
+  },
+  "Hawlucha": {
+   "name": "摔角鹰人",
+   "source": "text_Species_zh-Hans.txt:702",
+   "status": "pkhex"
+  },
+  "Haxorus": {
+   "name": "双斧战龙",
+   "source": "text_Species_zh-Hans.txt:613",
+   "status": "pkhex"
+  },
+  "Heatmor": {
+   "name": "熔蚁兽",
+   "source": "text_Species_zh-Hans.txt:632",
+   "status": "pkhex"
+  },
+  "Heatran": {
+   "name": "席多蓝恩",
+   "source": "text_Species_zh-Hans.txt:486",
+   "status": "pkhex"
+  },
+  "Heliolisk": {
+   "name": "光电伞蜥",
+   "source": "text_Species_zh-Hans.txt:696",
+   "status": "pkhex"
+  },
+  "Helioptile": {
+   "name": "伞电蜥",
+   "source": "text_Species_zh-Hans.txt:695",
+   "status": "pkhex"
+  },
+  "Heracross": {
+   "name": "赫拉克罗斯",
+   "source": "text_Species_zh-Hans.txt:215",
+   "status": "pkhex"
+  },
+  "Herdier": {
+   "name": "哈约克",
+   "source": "text_Species_zh-Hans.txt:508",
+   "status": "pkhex"
+  },
+  "Hippopotas": {
+   "name": "沙河马",
+   "source": "text_Species_zh-Hans.txt:450",
+   "status": "pkhex"
+  },
+  "Hippowdon": {
+   "name": "河马兽",
+   "source": "text_Species_zh-Hans.txt:451",
+   "status": "pkhex"
+  },
+  "Hitmonchan": {
+   "name": "快拳郎",
+   "source": "text_Species_zh-Hans.txt:108",
+   "status": "pkhex"
+  },
+  "Hitmonlee": {
+   "name": "飞腿郎",
+   "source": "text_Species_zh-Hans.txt:107",
+   "status": "pkhex"
+  },
+  "Hitmontop": {
+   "name": "战舞郎",
+   "source": "text_Species_zh-Hans.txt:238",
+   "status": "pkhex"
+  },
+  "Ho-Oh": {
+   "name": "凤王",
+   "source": "text_Species_zh-Hans.txt:251",
+   "status": "pkhex"
+  },
+  "Honedge": {
+   "name": "独剑鞘",
+   "source": "text_Species_zh-Hans.txt:680",
+   "status": "pkhex"
+  },
+  "Hoothoot": {
+   "name": "咕咕",
+   "source": "text_Species_zh-Hans.txt:164",
+   "status": "pkhex"
+  },
+  "Horsea": {
+   "name": "墨海马",
+   "source": "text_Species_zh-Hans.txt:117",
+   "status": "pkhex"
+  },
+  "Hydreigon": {
+   "name": "三首恶龙",
+   "source": "text_Species_zh-Hans.txt:636",
+   "status": "pkhex"
+  },
+  "Igglybuff": {
+   "name": "宝宝丁",
+   "source": "text_Species_zh-Hans.txt:175",
+   "status": "pkhex"
+  },
+  "Impidimp": {
+   "name": "捣蛋小妖",
+   "source": "text_Species_zh-Hans.txt:860",
+   "status": "pkhex"
+  },
+  "Incineroar": {
+   "name": "炽焰咆哮虎",
+   "source": "text_Species_zh-Hans.txt:728",
+   "status": "pkhex"
+  },
+  "Indeedee": {
+   "name": "爱管侍",
+   "source": "text_Species_zh-Hans.txt:877",
+   "status": "pkhex"
+  },
+  "Indeedee-1": {
+   "name": "爱管侍（雌性的样子）",
+   "source": "text_Species_zh-Hans.txt:877; text_Forms_zh-Hans.txt:1005",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Inkay": {
+   "name": "好啦鱿",
+   "source": "text_Species_zh-Hans.txt:687",
+   "status": "pkhex"
+  },
+  "Inteleon": {
+   "name": "千面避役",
+   "source": "text_Species_zh-Hans.txt:819",
+   "status": "pkhex"
+  },
+  "Ivysaur": {
+   "name": "妙蛙草",
+   "source": "text_Species_zh-Hans.txt:3",
+   "status": "pkhex"
+  },
+  "Jangmo-o": {
+   "name": "心鳞宝",
+   "source": "text_Species_zh-Hans.txt:783",
+   "status": "pkhex"
+  },
+  "Jellicent": {
+   "name": "胖嘟嘟",
+   "source": "text_Species_zh-Hans.txt:594",
+   "status": "pkhex"
+  },
+  "Jigglypuff": {
+   "name": "胖丁",
+   "source": "text_Species_zh-Hans.txt:40",
+   "status": "pkhex"
+  },
+  "Jirachi": {
+   "name": "基拉祈",
+   "source": "text_Species_zh-Hans.txt:386",
+   "status": "pkhex"
+  },
+  "Jolteon": {
+   "name": "雷伊布",
+   "source": "text_Species_zh-Hans.txt:136",
+   "status": "pkhex"
+  },
+  "Joltik": {
+   "name": "电电虫",
+   "source": "text_Species_zh-Hans.txt:596",
+   "status": "pkhex"
+  },
+  "Jynx": {
+   "name": "迷唇姐",
+   "source": "text_Species_zh-Hans.txt:125",
+   "status": "pkhex"
+  },
+  "Kabuto": {
+   "name": "化石盔",
+   "source": "text_Species_zh-Hans.txt:141",
+   "status": "pkhex"
+  },
+  "Kabutops": {
+   "name": "镰刀盔",
+   "source": "text_Species_zh-Hans.txt:142",
+   "status": "pkhex"
+  },
+  "Kadabra": {
+   "name": "勇基拉",
+   "source": "text_Species_zh-Hans.txt:65",
+   "status": "pkhex"
+  },
+  "Kangaskhan": {
+   "name": "袋兽",
+   "source": "text_Species_zh-Hans.txt:116",
+   "status": "pkhex"
+  },
+  "Karrablast": {
+   "name": "盖盖虫",
+   "source": "text_Species_zh-Hans.txt:589",
+   "status": "pkhex"
+  },
+  "Kartana": {
+   "name": "纸御剑",
+   "source": "text_Species_zh-Hans.txt:799",
+   "status": "pkhex"
+  },
+  "Keldeo": {
+   "name": "凯路迪欧",
+   "source": "text_Species_zh-Hans.txt:648",
+   "status": "pkhex"
+  },
+  "Keldeo-1": {
+   "name": "凯路迪欧（觉悟的样子）",
+   "source": "text_Species_zh-Hans.txt:648; text_Forms_zh-Hans.txt:956",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Kingdra": {
+   "name": "刺龙王",
+   "source": "text_Species_zh-Hans.txt:231",
+   "status": "pkhex"
+  },
+  "Kingler": {
+   "name": "巨钳蟹",
+   "source": "text_Species_zh-Hans.txt:100",
+   "status": "pkhex"
+  },
+  "Kirlia": {
+   "name": "奇鲁莉安",
+   "source": "text_Species_zh-Hans.txt:282",
+   "status": "pkhex"
+  },
+  "Klang": {
+   "name": "齿轮组",
+   "source": "text_Species_zh-Hans.txt:601",
+   "status": "pkhex"
+  },
+  "Klefki": {
+   "name": "钥圈儿",
+   "source": "text_Species_zh-Hans.txt:708",
+   "status": "pkhex"
+  },
+  "Klink": {
+   "name": "齿轮儿",
+   "source": "text_Species_zh-Hans.txt:600",
+   "status": "pkhex"
+  },
+  "Klinklang": {
+   "name": "齿轮怪",
+   "source": "text_Species_zh-Hans.txt:602",
+   "status": "pkhex"
+  },
+  "Koffing": {
+   "name": "瓦斯弹",
+   "source": "text_Species_zh-Hans.txt:110",
+   "status": "pkhex"
+  },
+  "Kommo-o": {
+   "name": "杖尾鳞甲龙",
+   "source": "text_Species_zh-Hans.txt:785",
+   "status": "pkhex"
+  },
+  "Krabby": {
+   "name": "大钳蟹",
+   "source": "text_Species_zh-Hans.txt:99",
+   "status": "pkhex"
+  },
+  "Krokorok": {
+   "name": "混混鳄",
+   "source": "text_Species_zh-Hans.txt:553",
+   "status": "pkhex"
+  },
+  "Krookodile": {
+   "name": "流氓鳄",
+   "source": "text_Species_zh-Hans.txt:554",
+   "status": "pkhex"
+  },
+  "Kubfu": {
+   "name": "熊徒弟",
+   "source": "text_Species_zh-Hans.txt:892",
+   "status": "pkhex"
+  },
+  "Kyogre": {
+   "name": "盖欧卡",
+   "source": "text_Species_zh-Hans.txt:383",
+   "status": "pkhex"
+  },
+  "Kyurem": {
+   "name": "酋雷姆",
+   "source": "text_Species_zh-Hans.txt:647",
+   "status": "pkhex"
+  },
+  "Kyurem-1": {
+   "name": "焰白酋雷姆",
+   "source": "text_Forms_zh-Hans.txt:954",
+   "status": "composed",
+   "note": "PKHeX 形态文本本身即完整名称"
+  },
+  "Kyurem-2": {
+   "name": "暗黑酋雷姆",
+   "source": "text_Forms_zh-Hans.txt:955",
+   "status": "composed",
+   "note": "PKHeX 形态文本本身即完整名称"
+  },
+  "Lairon": {
+   "name": "可多拉",
+   "source": "text_Species_zh-Hans.txt:306",
+   "status": "pkhex"
+  },
+  "Lampent": {
+   "name": "灯火幽灵",
+   "source": "text_Species_zh-Hans.txt:609",
+   "status": "pkhex"
+  },
+  "Landorus": {
+   "name": "土地云",
+   "source": "text_Species_zh-Hans.txt:646",
+   "status": "pkhex"
+  },
+  "Landorus-1": {
+   "name": "土地云（灵兽形态）",
+   "source": "text_Species_zh-Hans.txt:646; text_Forms_zh-Hans.txt:953",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Lanturn": {
+   "name": "电灯怪",
+   "source": "text_Species_zh-Hans.txt:172",
+   "status": "pkhex"
+  },
+  "Lapras": {
+   "name": "拉普拉斯",
+   "source": "text_Species_zh-Hans.txt:132",
+   "status": "pkhex"
+  },
+  "Larvesta": {
+   "name": "燃烧虫",
+   "source": "text_Species_zh-Hans.txt:637",
+   "status": "pkhex"
+  },
+  "Larvitar": {
+   "name": "幼基拉斯",
+   "source": "text_Species_zh-Hans.txt:247",
+   "status": "pkhex"
+  },
+  "Latias": {
+   "name": "拉帝亚斯",
+   "source": "text_Species_zh-Hans.txt:381",
+   "status": "pkhex"
+  },
+  "Latios": {
+   "name": "拉帝欧斯",
+   "source": "text_Species_zh-Hans.txt:382",
+   "status": "pkhex"
+  },
+  "Leafeon": {
+   "name": "叶伊布",
+   "source": "text_Species_zh-Hans.txt:471",
+   "status": "pkhex"
+  },
+  "Lickilicky": {
+   "name": "大舌舔",
+   "source": "text_Species_zh-Hans.txt:464",
+   "status": "pkhex"
+  },
+  "Lickitung": {
+   "name": "大舌头",
+   "source": "text_Species_zh-Hans.txt:109",
+   "status": "pkhex"
+  },
+  "Liepard": {
+   "name": "酷豹",
+   "source": "text_Species_zh-Hans.txt:511",
+   "status": "pkhex"
+  },
+  "Lileep": {
+   "name": "触手百合",
+   "source": "text_Species_zh-Hans.txt:346",
+   "status": "pkhex"
+  },
+  "Lilligant": {
+   "name": "裙儿小姐",
+   "source": "text_Species_zh-Hans.txt:550",
+   "status": "pkhex"
+  },
+  "Lillipup": {
+   "name": "小约克",
+   "source": "text_Species_zh-Hans.txt:507",
+   "status": "pkhex"
+  },
+  "Linoone": {
+   "name": "直冲熊",
+   "source": "text_Species_zh-Hans.txt:265",
+   "status": "pkhex"
+  },
+  "Linoone-1": {
+   "name": "伽勒尔直冲熊",
+   "source": "text_Species_zh-Hans.txt:265; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Litten": {
+   "name": "火斑喵",
+   "source": "text_Species_zh-Hans.txt:726",
+   "status": "pkhex"
+  },
+  "Litwick": {
+   "name": "烛光灵",
+   "source": "text_Species_zh-Hans.txt:608",
+   "status": "pkhex"
+  },
+  "Lombre": {
+   "name": "莲帽小童",
+   "source": "text_Species_zh-Hans.txt:272",
+   "status": "pkhex"
+  },
+  "Lopunny": {
+   "name": "长耳兔",
+   "source": "text_Species_zh-Hans.txt:429",
+   "status": "pkhex"
+  },
+  "Lotad": {
+   "name": "莲叶童子",
+   "source": "text_Species_zh-Hans.txt:271",
+   "status": "pkhex"
+  },
+  "Loudred": {
+   "name": "吼爆弹",
+   "source": "text_Species_zh-Hans.txt:295",
+   "status": "pkhex"
+  },
+  "Lucario": {
+   "name": "路卡利欧",
+   "source": "text_Species_zh-Hans.txt:449",
+   "status": "pkhex"
+  },
+  "Ludicolo": {
+   "name": "乐天河童",
+   "source": "text_Species_zh-Hans.txt:273",
+   "status": "pkhex"
+  },
+  "Lugia": {
+   "name": "洛奇亚",
+   "source": "text_Species_zh-Hans.txt:250",
+   "status": "pkhex"
+  },
+  "Lunala": {
+   "name": "露奈雅拉",
+   "source": "text_Species_zh-Hans.txt:793",
+   "status": "pkhex"
+  },
+  "Lunatone": {
+   "name": "月石",
+   "source": "text_Species_zh-Hans.txt:338",
+   "status": "pkhex"
+  },
+  "Lurantis": {
+   "name": "兰螳花",
+   "source": "text_Species_zh-Hans.txt:755",
+   "status": "pkhex"
+  },
+  "Luxio": {
+   "name": "勒克猫",
+   "source": "text_Species_zh-Hans.txt:405",
+   "status": "pkhex"
+  },
+  "Luxray": {
+   "name": "伦琴猫",
+   "source": "text_Species_zh-Hans.txt:406",
+   "status": "pkhex"
+  },
+  "Lycanroc": {
+   "name": "鬃岩狼人",
+   "source": "text_Species_zh-Hans.txt:746",
+   "status": "pkhex"
+  },
+  "Lycanroc-1": {
+   "name": "鬃岩狼人（黑夜的样子）",
+   "source": "text_Species_zh-Hans.txt:746; text_Forms_zh-Hans.txt:1025",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Lycanroc-2": {
+   "name": "鬃岩狼人（黄昏的样子）",
+   "source": "text_Species_zh-Hans.txt:746; text_Forms_zh-Hans.txt:1065",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Machamp": {
+   "name": "怪力",
+   "source": "text_Species_zh-Hans.txt:69",
+   "status": "pkhex"
+  },
+  "Machoke": {
+   "name": "豪力",
+   "source": "text_Species_zh-Hans.txt:68",
+   "status": "pkhex"
+  },
+  "Machop": {
+   "name": "腕力",
+   "source": "text_Species_zh-Hans.txt:67",
+   "status": "pkhex"
+  },
+  "Magby": {
+   "name": "鸭嘴宝宝",
+   "source": "text_Species_zh-Hans.txt:241",
+   "status": "pkhex"
+  },
+  "Magearna": {
+   "name": "玛机雅娜",
+   "source": "text_Species_zh-Hans.txt:802",
+   "status": "pkhex"
+  },
+  "Magearna-1": {
+   "name": "玛机雅娜（５００年前的颜色）",
+   "source": "text_Species_zh-Hans.txt:802; text_Forms_zh-Hans.txt:1063",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Magikarp": {
+   "name": "鲤鱼王",
+   "source": "text_Species_zh-Hans.txt:130",
+   "status": "pkhex"
+  },
+  "Magmar": {
+   "name": "鸭嘴火兽",
+   "source": "text_Species_zh-Hans.txt:127",
+   "status": "pkhex"
+  },
+  "Magmortar": {
+   "name": "鸭嘴炎兽",
+   "source": "text_Species_zh-Hans.txt:468",
+   "status": "pkhex"
+  },
+  "Magnemite": {
+   "name": "小磁怪",
+   "source": "text_Species_zh-Hans.txt:82",
+   "status": "pkhex"
+  },
+  "Magneton": {
+   "name": "三合一磁怪",
+   "source": "text_Species_zh-Hans.txt:83",
+   "status": "pkhex"
+  },
+  "Magnezone": {
+   "name": "自爆磁怪",
+   "source": "text_Species_zh-Hans.txt:463",
+   "status": "pkhex"
+  },
+  "Malamar": {
+   "name": "乌贼王",
+   "source": "text_Species_zh-Hans.txt:688",
+   "status": "pkhex"
+  },
+  "Mamoswine": {
+   "name": "象牙猪",
+   "source": "text_Species_zh-Hans.txt:474",
+   "status": "pkhex"
+  },
+  "Mandibuzz": {
+   "name": "秃鹰娜",
+   "source": "text_Species_zh-Hans.txt:631",
+   "status": "pkhex"
+  },
+  "Manectric": {
+   "name": "雷电兽",
+   "source": "text_Species_zh-Hans.txt:311",
+   "status": "pkhex"
+  },
+  "Mantine": {
+   "name": "巨翅飞鱼",
+   "source": "text_Species_zh-Hans.txt:227",
+   "status": "pkhex"
+  },
+  "Mantyke": {
+   "name": "小球飞鱼",
+   "source": "text_Species_zh-Hans.txt:459",
+   "status": "pkhex"
+  },
+  "Maractus": {
+   "name": "沙铃仙人掌",
+   "source": "text_Species_zh-Hans.txt:557",
+   "status": "pkhex"
+  },
+  "Mareanie": {
+   "name": "好坏星",
+   "source": "text_Species_zh-Hans.txt:748",
+   "status": "pkhex"
+  },
+  "Marill": {
+   "name": "玛力露",
+   "source": "text_Species_zh-Hans.txt:184",
+   "status": "pkhex"
+  },
+  "Marowak": {
+   "name": "嘎啦嘎啦",
+   "source": "text_Species_zh-Hans.txt:106",
+   "status": "pkhex"
+  },
+  "Marowak-1": {
+   "name": "阿罗拉嘎啦嘎啦",
+   "source": "text_Species_zh-Hans.txt:106; text_Forms_zh-Hans.txt:811",
+   "status": "composed",
+   "note": "阿罗拉地区形态"
+  },
+  "Marshadow": {
+   "name": "玛夏多",
+   "source": "text_Species_zh-Hans.txt:803",
+   "status": "pkhex"
+  },
+  "Marshtomp": {
+   "name": "沼跃鱼",
+   "source": "text_Species_zh-Hans.txt:260",
+   "status": "pkhex"
+  },
+  "Mawile": {
+   "name": "大嘴娃",
+   "source": "text_Species_zh-Hans.txt:304",
+   "status": "pkhex"
+  },
+  "Melmetal": {
+   "name": "美录梅塔",
+   "source": "text_Species_zh-Hans.txt:810",
+   "status": "pkhex"
+  },
+  "Meltan": {
+   "name": "美录坦",
+   "source": "text_Species_zh-Hans.txt:809",
+   "status": "pkhex"
+  },
+  "Meowstic": {
+   "name": "超能妙喵",
+   "source": "text_Species_zh-Hans.txt:679",
+   "status": "pkhex"
+  },
+  "Meowstic-1": {
+   "name": "超能妙喵（雌性的样子）",
+   "source": "text_Species_zh-Hans.txt:679; text_Forms_zh-Hans.txt:1005",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Meowth": {
+   "name": "喵喵",
+   "source": "text_Species_zh-Hans.txt:53",
+   "status": "pkhex"
+  },
+  "Meowth-1": {
+   "name": "阿罗拉喵喵",
+   "source": "text_Species_zh-Hans.txt:53; text_Forms_zh-Hans.txt:811",
+   "status": "composed",
+   "note": "阿罗拉地区形态"
+  },
+  "Meowth-2": {
+   "name": "伽勒尔喵喵",
+   "source": "text_Species_zh-Hans.txt:53; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Mesprit": {
+   "name": "艾姆利多",
+   "source": "text_Species_zh-Hans.txt:482",
+   "status": "pkhex"
+  },
+  "Metagross": {
+   "name": "巨金怪",
+   "source": "text_Species_zh-Hans.txt:377",
+   "status": "pkhex"
+  },
+  "Metang": {
+   "name": "金属怪",
+   "source": "text_Species_zh-Hans.txt:376",
+   "status": "pkhex"
+  },
+  "Metapod": {
+   "name": "铁甲蛹",
+   "source": "text_Species_zh-Hans.txt:12",
+   "status": "pkhex"
+  },
+  "Mew": {
+   "name": "梦幻",
+   "source": "text_Species_zh-Hans.txt:152",
+   "status": "pkhex"
+  },
+  "Mewtwo": {
+   "name": "超梦",
+   "source": "text_Species_zh-Hans.txt:151",
+   "status": "pkhex"
+  },
+  "Mienfoo": {
+   "name": "功夫鼬",
+   "source": "text_Species_zh-Hans.txt:620",
+   "status": "pkhex"
+  },
+  "Mienshao": {
+   "name": "师父鼬",
+   "source": "text_Species_zh-Hans.txt:621",
+   "status": "pkhex"
+  },
+  "Milcery": {
+   "name": "小仙奶",
+   "source": "text_Species_zh-Hans.txt:869",
+   "status": "pkhex"
+  },
+  "Milotic": {
+   "name": "美纳斯",
+   "source": "text_Species_zh-Hans.txt:351",
+   "status": "pkhex"
+  },
+  "Miltank": {
+   "name": "大奶罐",
+   "source": "text_Species_zh-Hans.txt:242",
+   "status": "pkhex"
+  },
+  "Mime Jr.": {
+   "name": "魔尼尼",
+   "source": "text_Species_zh-Hans.txt:440",
+   "status": "pkhex"
+  },
+  "Mimikyu": {
+   "name": "谜拟丘",
+   "source": "text_Species_zh-Hans.txt:779",
+   "status": "pkhex"
+  },
+  "Mimikyu-1": {
+   "name": "谜拟丘（现形的样子）",
+   "source": "text_Species_zh-Hans.txt:779; text_Forms_zh-Hans.txt:1059",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Minccino": {
+   "name": "泡沫栗鼠",
+   "source": "text_Species_zh-Hans.txt:573",
+   "status": "pkhex"
+  },
+  "Moltres": {
+   "name": "火焰鸟",
+   "source": "text_Species_zh-Hans.txt:147",
+   "status": "pkhex"
+  },
+  "Moltres-1": {
+   "name": "伽勒尔火焰鸟",
+   "source": "text_Species_zh-Hans.txt:147; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Morelull": {
+   "name": "睡睡菇",
+   "source": "text_Species_zh-Hans.txt:756",
+   "status": "pkhex"
+  },
+  "Morgrem": {
+   "name": "诈唬魔",
+   "source": "text_Species_zh-Hans.txt:861",
+   "status": "pkhex"
+  },
+  "Morpeko": {
+   "name": "莫鲁贝可",
+   "source": "text_Species_zh-Hans.txt:878",
+   "status": "pkhex"
+  },
+  "Morpeko-1": {
+   "name": "莫鲁贝可（空腹花纹）",
+   "source": "text_Species_zh-Hans.txt:878; text_Forms_zh-Hans.txt:1083",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Mr. Mime": {
+   "name": "魔墙人偶",
+   "source": "text_Species_zh-Hans.txt:123",
+   "status": "pkhex"
+  },
+  "Mr. Mime-1": {
+   "name": "伽勒尔魔墙人偶",
+   "source": "text_Species_zh-Hans.txt:123; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Mr. Rime": {
+   "name": "踏冰人偶",
+   "source": "text_Species_zh-Hans.txt:867",
+   "status": "pkhex"
+  },
+  "Mudbray": {
+   "name": "泥驴仔",
+   "source": "text_Species_zh-Hans.txt:750",
+   "status": "pkhex"
+  },
+  "Mudkip": {
+   "name": "水跃鱼",
+   "source": "text_Species_zh-Hans.txt:259",
+   "status": "pkhex"
+  },
+  "Mudsdale": {
+   "name": "重泥挽马",
+   "source": "text_Species_zh-Hans.txt:751",
+   "status": "pkhex"
+  },
+  "Munchlax": {
+   "name": "小卡比兽",
+   "source": "text_Species_zh-Hans.txt:447",
+   "status": "pkhex"
+  },
+  "Munna": {
+   "name": "食梦梦",
+   "source": "text_Species_zh-Hans.txt:518",
+   "status": "pkhex"
+  },
+  "Musharna": {
+   "name": "梦梦蚀",
+   "source": "text_Species_zh-Hans.txt:519",
+   "status": "pkhex"
+  },
+  "Naganadel": {
+   "name": "四颚针龙",
+   "source": "text_Species_zh-Hans.txt:805",
+   "status": "pkhex"
+  },
+  "Natu": {
+   "name": "天然雀",
+   "source": "text_Species_zh-Hans.txt:178",
+   "status": "pkhex"
+  },
+  "Necrozma": {
+   "name": "奈克洛兹玛",
+   "source": "text_Species_zh-Hans.txt:801",
+   "status": "pkhex"
+  },
+  "Necrozma-1": {
+   "name": "奈克洛兹玛（黄昏之鬃）",
+   "source": "text_Species_zh-Hans.txt:801; text_Forms_zh-Hans.txt:1066",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Necrozma-2": {
+   "name": "奈克洛兹玛（拂晓之翼）",
+   "source": "text_Species_zh-Hans.txt:801; text_Forms_zh-Hans.txt:1067",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Nickit": {
+   "name": "狡小狐",
+   "source": "text_Species_zh-Hans.txt:828",
+   "status": "pkhex"
+  },
+  "Nidoking": {
+   "name": "尼多王",
+   "source": "text_Species_zh-Hans.txt:35",
+   "status": "pkhex"
+  },
+  "Nidoqueen": {
+   "name": "尼多后",
+   "source": "text_Species_zh-Hans.txt:32",
+   "status": "pkhex"
+  },
+  "Nidoran♀": {
+   "name": "尼多兰",
+   "source": "text_Species_zh-Hans.txt:30",
+   "status": "pkhex"
+  },
+  "Nidoran♂": {
+   "name": "尼多朗",
+   "source": "text_Species_zh-Hans.txt:33",
+   "status": "pkhex"
+  },
+  "Nidorina": {
+   "name": "尼多娜",
+   "source": "text_Species_zh-Hans.txt:31",
+   "status": "pkhex"
+  },
+  "Nidorino": {
+   "name": "尼多力诺",
+   "source": "text_Species_zh-Hans.txt:34",
+   "status": "pkhex"
+  },
+  "Nihilego": {
+   "name": "虚吾伊德",
+   "source": "text_Species_zh-Hans.txt:794",
+   "status": "pkhex"
+  },
+  "Nincada": {
+   "name": "土居忍士",
+   "source": "text_Species_zh-Hans.txt:291",
+   "status": "pkhex"
+  },
+  "Ninetales": {
+   "name": "九尾",
+   "source": "text_Species_zh-Hans.txt:39",
+   "status": "pkhex"
+  },
+  "Ninetales-1": {
+   "name": "阿罗拉九尾",
+   "source": "text_Species_zh-Hans.txt:39; text_Forms_zh-Hans.txt:811",
+   "status": "composed",
+   "note": "阿罗拉地区形态"
+  },
+  "Ninjask": {
+   "name": "铁面忍者",
+   "source": "text_Species_zh-Hans.txt:292",
+   "status": "pkhex"
+  },
+  "Noctowl": {
+   "name": "猫头夜鹰",
+   "source": "text_Species_zh-Hans.txt:165",
+   "status": "pkhex"
+  },
+  "Noibat": {
+   "name": "嗡蝠",
+   "source": "text_Species_zh-Hans.txt:715",
+   "status": "pkhex"
+  },
+  "Noivern": {
+   "name": "音波龙",
+   "source": "text_Species_zh-Hans.txt:716",
+   "status": "pkhex"
+  },
+  "Nuzleaf": {
+   "name": "长鼻叶",
+   "source": "text_Species_zh-Hans.txt:275",
+   "status": "pkhex"
+  },
+  "Obstagoon": {
+   "name": "堵拦熊",
+   "source": "text_Species_zh-Hans.txt:863",
+   "status": "pkhex"
+  },
+  "Octillery": {
+   "name": "章鱼桶",
+   "source": "text_Species_zh-Hans.txt:225",
+   "status": "pkhex"
+  },
+  "Oddish": {
+   "name": "走路草",
+   "source": "text_Species_zh-Hans.txt:44",
+   "status": "pkhex"
+  },
+  "Omanyte": {
+   "name": "菊石兽",
+   "source": "text_Species_zh-Hans.txt:139",
+   "status": "pkhex"
+  },
+  "Omastar": {
+   "name": "多刺菊石兽",
+   "source": "text_Species_zh-Hans.txt:140",
+   "status": "pkhex"
+  },
+  "Onix": {
+   "name": "大岩蛇",
+   "source": "text_Species_zh-Hans.txt:96",
+   "status": "pkhex"
+  },
+  "Oranguru": {
+   "name": "智挥猩",
+   "source": "text_Species_zh-Hans.txt:766",
+   "status": "pkhex"
+  },
+  "Orbeetle": {
+   "name": "以欧路普",
+   "source": "text_Species_zh-Hans.txt:827",
+   "status": "pkhex"
+  },
+  "Palkia": {
+   "name": "帕路奇亚",
+   "source": "text_Species_zh-Hans.txt:485",
+   "status": "pkhex"
+  },
+  "Palossand": {
+   "name": "噬沙堡爷",
+   "source": "text_Species_zh-Hans.txt:771",
+   "status": "pkhex"
+  },
+  "Palpitoad": {
+   "name": "蓝蟾蜍",
+   "source": "text_Species_zh-Hans.txt:537",
+   "status": "pkhex"
+  },
+  "Pancham": {
+   "name": "顽皮熊猫",
+   "source": "text_Species_zh-Hans.txt:675",
+   "status": "pkhex"
+  },
+  "Pangoro": {
+   "name": "霸道熊猫",
+   "source": "text_Species_zh-Hans.txt:676",
+   "status": "pkhex"
+  },
+  "Passimian": {
+   "name": "投掷猴",
+   "source": "text_Species_zh-Hans.txt:767",
+   "status": "pkhex"
+  },
+  "Pawniard": {
+   "name": "驹刀小兵",
+   "source": "text_Species_zh-Hans.txt:625",
+   "status": "pkhex"
+  },
+  "Pelipper": {
+   "name": "大嘴鸥",
+   "source": "text_Species_zh-Hans.txt:280",
+   "status": "pkhex"
+  },
+  "Perrserker": {
+   "name": "喵头目",
+   "source": "text_Species_zh-Hans.txt:864",
+   "status": "pkhex"
+  },
+  "Persian": {
+   "name": "猫老大",
+   "source": "text_Species_zh-Hans.txt:54",
+   "status": "pkhex"
+  },
+  "Persian-1": {
+   "name": "阿罗拉猫老大",
+   "source": "text_Species_zh-Hans.txt:54; text_Forms_zh-Hans.txt:811",
+   "status": "composed",
+   "note": "阿罗拉地区形态"
+  },
+  "Petilil": {
+   "name": "百合根娃娃",
+   "source": "text_Species_zh-Hans.txt:549",
+   "status": "pkhex"
+  },
+  "Phantump": {
+   "name": "小木灵",
+   "source": "text_Species_zh-Hans.txt:709",
+   "status": "pkhex"
+  },
+  "Pheromosa": {
+   "name": "费洛美螂",
+   "source": "text_Species_zh-Hans.txt:796",
+   "status": "pkhex"
+  },
+  "Pichu": {
+   "name": "皮丘",
+   "source": "text_Species_zh-Hans.txt:173",
+   "status": "pkhex"
+  },
+  "Pidove": {
+   "name": "豆豆鸽",
+   "source": "text_Species_zh-Hans.txt:520",
+   "status": "pkhex"
+  },
+  "Pikachu": {
+   "name": "皮卡丘",
+   "source": "text_Species_zh-Hans.txt:26",
+   "status": "pkhex"
+  },
+  "Pikachu-1": {
+   "name": "皮卡丘（初始帽子）",
+   "source": "text_Species_zh-Hans.txt:26; text_Forms_zh-Hans.txt:814",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Pikachu-2": {
+   "name": "皮卡丘（丰缘帽子）",
+   "source": "text_Species_zh-Hans.txt:26; text_Forms_zh-Hans.txt:815",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Pikachu-3": {
+   "name": "皮卡丘（神奥帽子）",
+   "source": "text_Species_zh-Hans.txt:26; text_Forms_zh-Hans.txt:816",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Pikachu-4": {
+   "name": "皮卡丘（合众帽子）",
+   "source": "text_Species_zh-Hans.txt:26; text_Forms_zh-Hans.txt:817",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Pikachu-5": {
+   "name": "皮卡丘（卡洛斯帽子）",
+   "source": "text_Species_zh-Hans.txt:26; text_Forms_zh-Hans.txt:818",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Pikachu-6": {
+   "name": "皮卡丘（阿罗拉帽子）",
+   "source": "text_Species_zh-Hans.txt:26; text_Forms_zh-Hans.txt:819",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Pikachu-7": {
+   "name": "皮卡丘（就决定是你了之帽子）",
+   "source": "text_Species_zh-Hans.txt:26; text_Forms_zh-Hans.txt:1064",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Pikachu-9": {
+   "name": "皮卡丘（世界帽子）",
+   "source": "text_Species_zh-Hans.txt:26; text_Forms_zh-Hans.txt:1086",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Piloswine": {
+   "name": "长毛猪",
+   "source": "text_Species_zh-Hans.txt:222",
+   "status": "pkhex"
+  },
+  "Pincurchin": {
+   "name": "啪嚓海胆",
+   "source": "text_Species_zh-Hans.txt:872",
+   "status": "pkhex"
+  },
+  "Pinsir": {
+   "name": "凯罗斯",
+   "source": "text_Species_zh-Hans.txt:128",
+   "status": "pkhex"
+  },
+  "Poipole": {
+   "name": "毒贝比",
+   "source": "text_Species_zh-Hans.txt:804",
+   "status": "pkhex"
+  },
+  "Politoed": {
+   "name": "蚊香蛙皇",
+   "source": "text_Species_zh-Hans.txt:187",
+   "status": "pkhex"
+  },
+  "Poliwag": {
+   "name": "蚊香蝌蚪",
+   "source": "text_Species_zh-Hans.txt:61",
+   "status": "pkhex"
+  },
+  "Poliwhirl": {
+   "name": "蚊香君",
+   "source": "text_Species_zh-Hans.txt:62",
+   "status": "pkhex"
+  },
+  "Poliwrath": {
+   "name": "蚊香泳士",
+   "source": "text_Species_zh-Hans.txt:63",
+   "status": "pkhex"
+  },
+  "Polteageist": {
+   "name": "怖思壶",
+   "source": "text_Species_zh-Hans.txt:856",
+   "status": "pkhex"
+  },
+  "Polteageist-1": {
+   "name": "怖思壶（真品）",
+   "source": "text_Species_zh-Hans.txt:856; text_Forms_zh-Hans.txt:1100",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Ponyta": {
+   "name": "小火马",
+   "source": "text_Species_zh-Hans.txt:78",
+   "status": "pkhex"
+  },
+  "Ponyta-1": {
+   "name": "伽勒尔小火马",
+   "source": "text_Species_zh-Hans.txt:78; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Popplio": {
+   "name": "球球海狮",
+   "source": "text_Species_zh-Hans.txt:729",
+   "status": "pkhex"
+  },
+  "Porygon": {
+   "name": "多边兽",
+   "source": "text_Species_zh-Hans.txt:138",
+   "status": "pkhex"
+  },
+  "Porygon-Z": {
+   "name": "多边兽乙型",
+   "source": "text_Species_zh-Hans.txt:475",
+   "status": "pkhex"
+  },
+  "Porygon2": {
+   "name": "多边兽２型",
+   "source": "text_Species_zh-Hans.txt:234",
+   "status": "pkhex"
+  },
+  "Primarina": {
+   "name": "西狮海壬",
+   "source": "text_Species_zh-Hans.txt:731",
+   "status": "pkhex"
+  },
+  "Psyduck": {
+   "name": "可达鸭",
+   "source": "text_Species_zh-Hans.txt:55",
+   "status": "pkhex"
+  },
+  "Pumpkaboo": {
+   "name": "南瓜精",
+   "source": "text_Species_zh-Hans.txt:711",
+   "status": "pkhex"
+  },
+  "Pumpkaboo-1": {
+   "name": "南瓜精（小尺寸）",
+   "source": "text_Species_zh-Hans.txt:711; text_Forms_zh-Hans.txt:1007",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Pumpkaboo-2": {
+   "name": "南瓜精（大尺寸）",
+   "source": "text_Species_zh-Hans.txt:711; text_Forms_zh-Hans.txt:1008",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Pumpkaboo-3": {
+   "name": "南瓜精（特大尺寸）",
+   "source": "text_Species_zh-Hans.txt:711; text_Forms_zh-Hans.txt:1009",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Pupitar": {
+   "name": "沙基拉斯",
+   "source": "text_Species_zh-Hans.txt:248",
+   "status": "pkhex"
+  },
+  "Purrloin": {
+   "name": "扒手猫",
+   "source": "text_Species_zh-Hans.txt:510",
+   "status": "pkhex"
+  },
+  "Pyukumuku": {
+   "name": "拳海参",
+   "source": "text_Species_zh-Hans.txt:772",
+   "status": "pkhex"
+  },
+  "Quagsire": {
+   "name": "沼王",
+   "source": "text_Species_zh-Hans.txt:196",
+   "status": "pkhex"
+  },
+  "Qwilfish": {
+   "name": "千针鱼",
+   "source": "text_Species_zh-Hans.txt:212",
+   "status": "pkhex"
+  },
+  "Raboot": {
+   "name": "腾蹴小将",
+   "source": "text_Species_zh-Hans.txt:815",
+   "status": "pkhex"
+  },
+  "Raichu": {
+   "name": "雷丘",
+   "source": "text_Species_zh-Hans.txt:27",
+   "status": "pkhex"
+  },
+  "Raichu-1": {
+   "name": "阿罗拉雷丘",
+   "source": "text_Species_zh-Hans.txt:27; text_Forms_zh-Hans.txt:811",
+   "status": "composed",
+   "note": "阿罗拉地区形态"
+  },
+  "Raikou": {
+   "name": "雷公",
+   "source": "text_Species_zh-Hans.txt:244",
+   "status": "pkhex"
+  },
+  "Ralts": {
+   "name": "拉鲁拉丝",
+   "source": "text_Species_zh-Hans.txt:281",
+   "status": "pkhex"
+  },
+  "Rapidash": {
+   "name": "烈焰马",
+   "source": "text_Species_zh-Hans.txt:79",
+   "status": "pkhex"
+  },
+  "Rapidash-1": {
+   "name": "伽勒尔烈焰马",
+   "source": "text_Species_zh-Hans.txt:79; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Rayquaza": {
+   "name": "烈空坐",
+   "source": "text_Species_zh-Hans.txt:385",
+   "status": "pkhex"
+  },
+  "Regice": {
+   "name": "雷吉艾斯",
+   "source": "text_Species_zh-Hans.txt:379",
+   "status": "pkhex"
+  },
+  "Regidrago": {
+   "name": "雷吉铎拉戈",
+   "source": "text_Species_zh-Hans.txt:896",
+   "status": "pkhex"
+  },
+  "Regieleki": {
+   "name": "雷吉艾勒奇",
+   "source": "text_Species_zh-Hans.txt:895",
+   "status": "pkhex"
+  },
+  "Regigigas": {
+   "name": "雷吉奇卡斯",
+   "source": "text_Species_zh-Hans.txt:487",
+   "status": "pkhex"
+  },
+  "Regirock": {
+   "name": "雷吉洛克",
+   "source": "text_Species_zh-Hans.txt:378",
+   "status": "pkhex"
+  },
+  "Registeel": {
+   "name": "雷吉斯奇鲁",
+   "source": "text_Species_zh-Hans.txt:380",
+   "status": "pkhex"
+  },
+  "Relicanth": {
+   "name": "古空棘鱼",
+   "source": "text_Species_zh-Hans.txt:370",
+   "status": "pkhex"
+  },
+  "Remoraid": {
+   "name": "铁炮鱼",
+   "source": "text_Species_zh-Hans.txt:224",
+   "status": "pkhex"
+  },
+  "Reshiram": {
+   "name": "莱希拉姆",
+   "source": "text_Species_zh-Hans.txt:644",
+   "status": "pkhex"
+  },
+  "Reuniclus": {
+   "name": "人造细胞卵",
+   "source": "text_Species_zh-Hans.txt:580",
+   "status": "pkhex"
+  },
+  "Rhydon": {
+   "name": "钻角犀兽",
+   "source": "text_Species_zh-Hans.txt:113",
+   "status": "pkhex"
+  },
+  "Rhyhorn": {
+   "name": "独角犀牛",
+   "source": "text_Species_zh-Hans.txt:112",
+   "status": "pkhex"
+  },
+  "Rhyperior": {
+   "name": "超甲狂犀",
+   "source": "text_Species_zh-Hans.txt:465",
+   "status": "pkhex"
+  },
+  "Ribombee": {
+   "name": "蝶结萌虻",
+   "source": "text_Species_zh-Hans.txt:744",
+   "status": "pkhex"
+  },
+  "Rillaboom": {
+   "name": "轰擂金刚猩",
+   "source": "text_Species_zh-Hans.txt:813",
+   "status": "pkhex"
+  },
+  "Riolu": {
+   "name": "利欧路",
+   "source": "text_Species_zh-Hans.txt:448",
+   "status": "pkhex"
+  },
+  "Rockruff": {
+   "name": "岩狗狗",
+   "source": "text_Species_zh-Hans.txt:745",
+   "status": "pkhex"
+  },
+  "Rockruff-1": {
+   "name": "岩狗狗（我行我素）",
+   "source": "text_Species_zh-Hans.txt:745; text_Abilities_zh-Hans.txt:21",
+   "status": "composed",
+   "note": "括号内为该形态独有的特性"
+  },
+  "Roggenrola": {
+   "name": "石丸子",
+   "source": "text_Species_zh-Hans.txt:525",
+   "status": "pkhex"
+  },
+  "Rolycoly": {
+   "name": "小炭仔",
+   "source": "text_Species_zh-Hans.txt:838",
+   "status": "pkhex"
+  },
+  "Rookidee": {
+   "name": "稚山雀",
+   "source": "text_Species_zh-Hans.txt:822",
+   "status": "pkhex"
+  },
+  "Roselia": {
+   "name": "毒蔷薇",
+   "source": "text_Species_zh-Hans.txt:316",
+   "status": "pkhex"
+  },
+  "Roserade": {
+   "name": "罗丝雷朵",
+   "source": "text_Species_zh-Hans.txt:408",
+   "status": "pkhex"
+  },
+  "Rotom": {
+   "name": "洛托姆",
+   "source": "text_Species_zh-Hans.txt:480",
+   "status": "pkhex"
+  },
+  "Rotom-1": {
+   "name": "加热洛托姆",
+   "source": "text_Species_zh-Hans.txt:480; text_Forms_zh-Hans.txt:918",
+   "status": "composed",
+   "note": "形态名前置"
+  },
+  "Rotom-2": {
+   "name": "清洗洛托姆",
+   "source": "text_Species_zh-Hans.txt:480; text_Forms_zh-Hans.txt:919",
+   "status": "composed",
+   "note": "形态名前置"
+  },
+  "Rotom-3": {
+   "name": "结冰洛托姆",
+   "source": "text_Species_zh-Hans.txt:480; text_Forms_zh-Hans.txt:920",
+   "status": "composed",
+   "note": "形态名前置"
+  },
+  "Rotom-4": {
+   "name": "旋转洛托姆",
+   "source": "text_Species_zh-Hans.txt:480; text_Forms_zh-Hans.txt:921",
+   "status": "composed",
+   "note": "形态名前置"
+  },
+  "Rotom-5": {
+   "name": "切割洛托姆",
+   "source": "text_Species_zh-Hans.txt:480; text_Forms_zh-Hans.txt:922",
+   "status": "composed",
+   "note": "形态名前置"
+  },
+  "Rowlet": {
+   "name": "木木枭",
+   "source": "text_Species_zh-Hans.txt:723",
+   "status": "pkhex"
+  },
+  "Rufflet": {
+   "name": "毛头小鹰",
+   "source": "text_Species_zh-Hans.txt:628",
+   "status": "pkhex"
+  },
+  "Runerigus": {
+   "name": "迭失板",
+   "source": "text_Species_zh-Hans.txt:868",
+   "status": "pkhex"
+  },
+  "Sableye": {
+   "name": "勾魂眼",
+   "source": "text_Species_zh-Hans.txt:303",
+   "status": "pkhex"
+  },
+  "Salamence": {
+   "name": "暴飞龙",
+   "source": "text_Species_zh-Hans.txt:374",
+   "status": "pkhex"
+  },
+  "Salandit": {
+   "name": "夜盗火蜥",
+   "source": "text_Species_zh-Hans.txt:758",
+   "status": "pkhex"
+  },
+  "Salazzle": {
+   "name": "焰后蜥",
+   "source": "text_Species_zh-Hans.txt:759",
+   "status": "pkhex"
+  },
+  "Sandaconda": {
+   "name": "沙螺蟒",
+   "source": "text_Species_zh-Hans.txt:845",
+   "status": "pkhex"
+  },
+  "Sandile": {
+   "name": "黑眼鳄",
+   "source": "text_Species_zh-Hans.txt:552",
+   "status": "pkhex"
+  },
+  "Sandshrew": {
+   "name": "穿山鼠",
+   "source": "text_Species_zh-Hans.txt:28",
+   "status": "pkhex"
+  },
+  "Sandshrew-1": {
+   "name": "阿罗拉穿山鼠",
+   "source": "text_Species_zh-Hans.txt:28; text_Forms_zh-Hans.txt:811",
+   "status": "composed",
+   "note": "阿罗拉地区形态"
+  },
+  "Sandslash": {
+   "name": "穿山王",
+   "source": "text_Species_zh-Hans.txt:29",
+   "status": "pkhex"
+  },
+  "Sandslash-1": {
+   "name": "阿罗拉穿山王",
+   "source": "text_Species_zh-Hans.txt:29; text_Forms_zh-Hans.txt:811",
+   "status": "composed",
+   "note": "阿罗拉地区形态"
+  },
+  "Sandygast": {
+   "name": "沙丘娃",
+   "source": "text_Species_zh-Hans.txt:770",
+   "status": "pkhex"
+  },
+  "Sawk": {
+   "name": "打击鬼",
+   "source": "text_Species_zh-Hans.txt:540",
+   "status": "pkhex"
+  },
+  "Sceptile": {
+   "name": "蜥蜴王",
+   "source": "text_Species_zh-Hans.txt:255",
+   "status": "pkhex"
+  },
+  "Scizor": {
+   "name": "巨钳螳螂",
+   "source": "text_Species_zh-Hans.txt:213",
+   "status": "pkhex"
+  },
+  "Scolipede": {
+   "name": "蜈蚣王",
+   "source": "text_Species_zh-Hans.txt:546",
+   "status": "pkhex"
+  },
+  "Scorbunny": {
+   "name": "炎兔儿",
+   "source": "text_Species_zh-Hans.txt:814",
+   "status": "pkhex"
+  },
+  "Scrafty": {
+   "name": "头巾混混",
+   "source": "text_Species_zh-Hans.txt:561",
+   "status": "pkhex"
+  },
+  "Scraggy": {
+   "name": "滑滑小子",
+   "source": "text_Species_zh-Hans.txt:560",
+   "status": "pkhex"
+  },
+  "Scyther": {
+   "name": "飞天螳螂",
+   "source": "text_Species_zh-Hans.txt:124",
+   "status": "pkhex"
+  },
+  "Seadra": {
+   "name": "海刺龙",
+   "source": "text_Species_zh-Hans.txt:118",
+   "status": "pkhex"
+  },
+  "Seaking": {
+   "name": "金鱼王",
+   "source": "text_Species_zh-Hans.txt:120",
+   "status": "pkhex"
+  },
+  "Sealeo": {
+   "name": "海魔狮",
+   "source": "text_Species_zh-Hans.txt:365",
+   "status": "pkhex"
+  },
+  "Seedot": {
+   "name": "橡实果",
+   "source": "text_Species_zh-Hans.txt:274",
+   "status": "pkhex"
+  },
+  "Seismitoad": {
+   "name": "蟾蜍王",
+   "source": "text_Species_zh-Hans.txt:538",
+   "status": "pkhex"
+  },
+  "Sharpedo": {
+   "name": "巨牙鲨",
+   "source": "text_Species_zh-Hans.txt:320",
+   "status": "pkhex"
+  },
+  "Shedinja": {
+   "name": "脱壳忍者",
+   "source": "text_Species_zh-Hans.txt:293",
+   "status": "pkhex"
+  },
+  "Shelgon": {
+   "name": "甲壳龙",
+   "source": "text_Species_zh-Hans.txt:373",
+   "status": "pkhex"
+  },
+  "Shellder": {
+   "name": "大舌贝",
+   "source": "text_Species_zh-Hans.txt:91",
+   "status": "pkhex"
+  },
+  "Shellos": {
+   "name": "无壳海兔",
+   "source": "text_Species_zh-Hans.txt:423",
+   "status": "pkhex"
+  },
+  "Shellos-1": {
+   "name": "无壳海兔（东海）",
+   "source": "text_Species_zh-Hans.txt:423; text_Forms_zh-Hans.txt:912",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Shelmet": {
+   "name": "小嘴蜗",
+   "source": "text_Species_zh-Hans.txt:617",
+   "status": "pkhex"
+  },
+  "Shiftry": {
+   "name": "狡猾天狗",
+   "source": "text_Species_zh-Hans.txt:276",
+   "status": "pkhex"
+  },
+  "Shiinotic": {
+   "name": "灯罩夜菇",
+   "source": "text_Species_zh-Hans.txt:757",
+   "status": "pkhex"
+  },
+  "Shinx": {
+   "name": "小猫怪",
+   "source": "text_Species_zh-Hans.txt:404",
+   "status": "pkhex"
+  },
+  "Shuckle": {
+   "name": "壶壶",
+   "source": "text_Species_zh-Hans.txt:214",
+   "status": "pkhex"
+  },
+  "Sigilyph": {
+   "name": "象征鸟",
+   "source": "text_Species_zh-Hans.txt:562",
+   "status": "pkhex"
+  },
+  "Silicobra": {
+   "name": "沙包蛇",
+   "source": "text_Species_zh-Hans.txt:844",
+   "status": "pkhex"
+  },
+  "Silvally": {
+   "name": "银伴战兽",
+   "source": "text_Species_zh-Hans.txt:774",
+   "status": "pkhex"
+  },
+  "Silvally-1": {
+   "name": "银伴战兽（格斗属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:2",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-10": {
+   "name": "银伴战兽（水属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:11",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-11": {
+   "name": "银伴战兽（草属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:12",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-12": {
+   "name": "银伴战兽（电属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:13",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-13": {
+   "name": "银伴战兽（超能力属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:14",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-14": {
+   "name": "银伴战兽（冰属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:15",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-15": {
+   "name": "银伴战兽（龙属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:16",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-16": {
+   "name": "银伴战兽（恶属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:17",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-17": {
+   "name": "银伴战兽（妖精属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:18",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-2": {
+   "name": "银伴战兽（飞行属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:3",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-3": {
+   "name": "银伴战兽（毒属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:4",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-4": {
+   "name": "银伴战兽（地面属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:5",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-5": {
+   "name": "银伴战兽（岩石属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:6",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-6": {
+   "name": "银伴战兽（虫属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:7",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-7": {
+   "name": "银伴战兽（幽灵属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:8",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-8": {
+   "name": "银伴战兽（钢属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:9",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Silvally-9": {
+   "name": "银伴战兽（火属性）",
+   "source": "text_Species_zh-Hans.txt:774; text_Types_zh-Hans.txt:10",
+   "status": "composed",
+   "note": "括号内为属性"
+  },
+  "Sinistea": {
+   "name": "来悲茶",
+   "source": "text_Species_zh-Hans.txt:855",
+   "status": "pkhex"
+  },
+  "Sinistea-1": {
+   "name": "来悲茶（真品）",
+   "source": "text_Species_zh-Hans.txt:855; text_Forms_zh-Hans.txt:1100",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Sirfetch’d": {
+   "name": "葱游兵",
+   "source": "text_Species_zh-Hans.txt:866",
+   "status": "pkhex"
+  },
+  "Sizzlipede": {
+   "name": "烧火蚣",
+   "source": "text_Species_zh-Hans.txt:851",
+   "status": "pkhex"
+  },
+  "Skarmory": {
+   "name": "盔甲鸟",
+   "source": "text_Species_zh-Hans.txt:228",
+   "status": "pkhex"
+  },
+  "Skorupi": {
+   "name": "钳尾蝎",
+   "source": "text_Species_zh-Hans.txt:452",
+   "status": "pkhex"
+  },
+  "Skrelp": {
+   "name": "垃垃藻",
+   "source": "text_Species_zh-Hans.txt:691",
+   "status": "pkhex"
+  },
+  "Skuntank": {
+   "name": "坦克臭鼬",
+   "source": "text_Species_zh-Hans.txt:436",
+   "status": "pkhex"
+  },
+  "Skwovet": {
+   "name": "贪心栗鼠",
+   "source": "text_Species_zh-Hans.txt:820",
+   "status": "pkhex"
+  },
+  "Sliggoo": {
+   "name": "黏美儿",
+   "source": "text_Species_zh-Hans.txt:706",
+   "status": "pkhex"
+  },
+  "Slowbro": {
+   "name": "呆壳兽",
+   "source": "text_Species_zh-Hans.txt:81",
+   "status": "pkhex"
+  },
+  "Slowbro-2": {
+   "name": "伽勒尔呆壳兽",
+   "source": "text_Species_zh-Hans.txt:81; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Slowking": {
+   "name": "呆呆王",
+   "source": "text_Species_zh-Hans.txt:200",
+   "status": "pkhex"
+  },
+  "Slowking-1": {
+   "name": "伽勒尔呆呆王",
+   "source": "text_Species_zh-Hans.txt:200; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Slowpoke": {
+   "name": "呆呆兽",
+   "source": "text_Species_zh-Hans.txt:80",
+   "status": "pkhex"
+  },
+  "Slowpoke-1": {
+   "name": "伽勒尔呆呆兽",
+   "source": "text_Species_zh-Hans.txt:80; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Slurpuff": {
+   "name": "胖甜妮",
+   "source": "text_Species_zh-Hans.txt:686",
+   "status": "pkhex"
+  },
+  "Smoochum": {
+   "name": "迷唇娃",
+   "source": "text_Species_zh-Hans.txt:239",
+   "status": "pkhex"
+  },
+  "Sneasel": {
+   "name": "狃拉",
+   "source": "text_Species_zh-Hans.txt:216",
+   "status": "pkhex"
+  },
+  "Snom": {
+   "name": "雪吞虫",
+   "source": "text_Species_zh-Hans.txt:873",
+   "status": "pkhex"
+  },
+  "Snorlax": {
+   "name": "卡比兽",
+   "source": "text_Species_zh-Hans.txt:144",
+   "status": "pkhex"
+  },
+  "Snorunt": {
+   "name": "雪童子",
+   "source": "text_Species_zh-Hans.txt:362",
+   "status": "pkhex"
+  },
+  "Snover": {
+   "name": "雪笠怪",
+   "source": "text_Species_zh-Hans.txt:460",
+   "status": "pkhex"
+  },
+  "Sobble": {
+   "name": "泪眼蜥",
+   "source": "text_Species_zh-Hans.txt:817",
+   "status": "pkhex"
+  },
+  "Solgaleo": {
+   "name": "索尔迦雷欧",
+   "source": "text_Species_zh-Hans.txt:792",
+   "status": "pkhex"
+  },
+  "Solosis": {
+   "name": "单卵细胞球",
+   "source": "text_Species_zh-Hans.txt:578",
+   "status": "pkhex"
+  },
+  "Solrock": {
+   "name": "太阳岩",
+   "source": "text_Species_zh-Hans.txt:339",
+   "status": "pkhex"
+  },
+  "Spectrier": {
+   "name": "灵幽马",
+   "source": "text_Species_zh-Hans.txt:898",
+   "status": "pkhex"
+  },
+  "Spheal": {
+   "name": "海豹球",
+   "source": "text_Species_zh-Hans.txt:364",
+   "status": "pkhex"
+  },
+  "Spiritomb": {
+   "name": "花岩怪",
+   "source": "text_Species_zh-Hans.txt:443",
+   "status": "pkhex"
+  },
+  "Spritzee": {
+   "name": "粉香香",
+   "source": "text_Species_zh-Hans.txt:683",
+   "status": "pkhex"
+  },
+  "Squirtle": {
+   "name": "杰尼龟",
+   "source": "text_Species_zh-Hans.txt:8",
+   "status": "pkhex"
+  },
+  "Stakataka": {
+   "name": "垒磊石",
+   "source": "text_Species_zh-Hans.txt:806",
+   "status": "pkhex"
+  },
+  "Starmie": {
+   "name": "宝石海星",
+   "source": "text_Species_zh-Hans.txt:122",
+   "status": "pkhex"
+  },
+  "Staryu": {
+   "name": "海星星",
+   "source": "text_Species_zh-Hans.txt:121",
+   "status": "pkhex"
+  },
+  "Steelix": {
+   "name": "大钢蛇",
+   "source": "text_Species_zh-Hans.txt:209",
+   "status": "pkhex"
+  },
+  "Steenee": {
+   "name": "甜舞妮",
+   "source": "text_Species_zh-Hans.txt:763",
+   "status": "pkhex"
+  },
+  "Stonjourner": {
+   "name": "巨石丁",
+   "source": "text_Species_zh-Hans.txt:875",
+   "status": "pkhex"
+  },
+  "Stoutland": {
+   "name": "长毛狗",
+   "source": "text_Species_zh-Hans.txt:509",
+   "status": "pkhex"
+  },
+  "Stufful": {
+   "name": "童偶熊",
+   "source": "text_Species_zh-Hans.txt:760",
+   "status": "pkhex"
+  },
+  "Stunfisk": {
+   "name": "泥巴鱼",
+   "source": "text_Species_zh-Hans.txt:619",
+   "status": "pkhex"
+  },
+  "Stunfisk-1": {
+   "name": "伽勒尔泥巴鱼",
+   "source": "text_Species_zh-Hans.txt:619; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Stunky": {
+   "name": "臭鼬噗",
+   "source": "text_Species_zh-Hans.txt:435",
+   "status": "pkhex"
+  },
+  "Sudowoodo": {
+   "name": "树才怪",
+   "source": "text_Species_zh-Hans.txt:186",
+   "status": "pkhex"
+  },
+  "Suicune": {
+   "name": "水君",
+   "source": "text_Species_zh-Hans.txt:246",
+   "status": "pkhex"
+  },
+  "Swablu": {
+   "name": "青绵鸟",
+   "source": "text_Species_zh-Hans.txt:334",
+   "status": "pkhex"
+  },
+  "Swampert": {
+   "name": "巨沼怪",
+   "source": "text_Species_zh-Hans.txt:261",
+   "status": "pkhex"
+  },
+  "Swinub": {
+   "name": "小山猪",
+   "source": "text_Species_zh-Hans.txt:221",
+   "status": "pkhex"
+  },
+  "Swirlix": {
+   "name": "绵绵泡芙",
+   "source": "text_Species_zh-Hans.txt:685",
+   "status": "pkhex"
+  },
+  "Swoobat": {
+   "name": "心蝙蝠",
+   "source": "text_Species_zh-Hans.txt:529",
+   "status": "pkhex"
+  },
+  "Sylveon": {
+   "name": "仙子伊布",
+   "source": "text_Species_zh-Hans.txt:701",
+   "status": "pkhex"
+  },
+  "Talonflame": {
+   "name": "烈箭鹰",
+   "source": "text_Species_zh-Hans.txt:664",
+   "status": "pkhex"
+  },
+  "Tangela": {
+   "name": "蔓藤怪",
+   "source": "text_Species_zh-Hans.txt:115",
+   "status": "pkhex"
+  },
+  "Tangrowth": {
+   "name": "巨蔓藤",
+   "source": "text_Species_zh-Hans.txt:466",
+   "status": "pkhex"
+  },
+  "Tapu Bulu": {
+   "name": "卡璞・哞哞",
+   "source": "text_Species_zh-Hans.txt:788",
+   "status": "pkhex"
+  },
+  "Tapu Fini": {
+   "name": "卡璞・鳍鳍",
+   "source": "text_Species_zh-Hans.txt:789",
+   "status": "pkhex"
+  },
+  "Tapu Koko": {
+   "name": "卡璞・鸣鸣",
+   "source": "text_Species_zh-Hans.txt:786",
+   "status": "pkhex"
+  },
+  "Tapu Lele": {
+   "name": "卡璞・蝶蝶",
+   "source": "text_Species_zh-Hans.txt:787",
+   "status": "pkhex"
+  },
+  "Tauros": {
+   "name": "肯泰罗",
+   "source": "text_Species_zh-Hans.txt:129",
+   "status": "pkhex"
+  },
+  "Tentacool": {
+   "name": "玛瑙水母",
+   "source": "text_Species_zh-Hans.txt:73",
+   "status": "pkhex"
+  },
+  "Tentacruel": {
+   "name": "毒刺水母",
+   "source": "text_Species_zh-Hans.txt:74",
+   "status": "pkhex"
+  },
+  "Terrakion": {
+   "name": "代拉基翁",
+   "source": "text_Species_zh-Hans.txt:640",
+   "status": "pkhex"
+  },
+  "Thievul": {
+   "name": "猾大狐",
+   "source": "text_Species_zh-Hans.txt:829",
+   "status": "pkhex"
+  },
+  "Throh": {
+   "name": "投摔鬼",
+   "source": "text_Species_zh-Hans.txt:539",
+   "status": "pkhex"
+  },
+  "Thundurus": {
+   "name": "雷电云",
+   "source": "text_Species_zh-Hans.txt:643",
+   "status": "pkhex"
+  },
+  "Thundurus-1": {
+   "name": "雷电云（灵兽形态）",
+   "source": "text_Species_zh-Hans.txt:643; text_Forms_zh-Hans.txt:953",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Thwackey": {
+   "name": "啪咚猴",
+   "source": "text_Species_zh-Hans.txt:812",
+   "status": "pkhex"
+  },
+  "Timburr": {
+   "name": "搬运小匠",
+   "source": "text_Species_zh-Hans.txt:533",
+   "status": "pkhex"
+  },
+  "Tirtouga": {
+   "name": "原盖海龟",
+   "source": "text_Species_zh-Hans.txt:565",
+   "status": "pkhex"
+  },
+  "Togedemaru": {
+   "name": "托戈德玛尔",
+   "source": "text_Species_zh-Hans.txt:778",
+   "status": "pkhex"
+  },
+  "Togekiss": {
+   "name": "波克基斯",
+   "source": "text_Species_zh-Hans.txt:469",
+   "status": "pkhex"
+  },
+  "Togepi": {
+   "name": "波克比",
+   "source": "text_Species_zh-Hans.txt:176",
+   "status": "pkhex"
+  },
+  "Togetic": {
+   "name": "波克基古",
+   "source": "text_Species_zh-Hans.txt:177",
+   "status": "pkhex"
+  },
+  "Torchic": {
+   "name": "火稚鸡",
+   "source": "text_Species_zh-Hans.txt:256",
+   "status": "pkhex"
+  },
+  "Torkoal": {
+   "name": "煤炭龟",
+   "source": "text_Species_zh-Hans.txt:325",
+   "status": "pkhex"
+  },
+  "Tornadus": {
+   "name": "龙卷云",
+   "source": "text_Species_zh-Hans.txt:642",
+   "status": "pkhex"
+  },
+  "Tornadus-1": {
+   "name": "龙卷云（灵兽形态）",
+   "source": "text_Species_zh-Hans.txt:642; text_Forms_zh-Hans.txt:953",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Torracat": {
+   "name": "炎热喵",
+   "source": "text_Species_zh-Hans.txt:727",
+   "status": "pkhex"
+  },
+  "Toxapex": {
+   "name": "超坏星",
+   "source": "text_Species_zh-Hans.txt:749",
+   "status": "pkhex"
+  },
+  "Toxel": {
+   "name": "电音婴",
+   "source": "text_Species_zh-Hans.txt:849",
+   "status": "pkhex"
+  },
+  "Toxicroak": {
+   "name": "毒骷蛙",
+   "source": "text_Species_zh-Hans.txt:455",
+   "status": "pkhex"
+  },
+  "Toxtricity": {
+   "name": "颤弦蝾螈",
+   "source": "text_Species_zh-Hans.txt:850",
+   "status": "pkhex"
+  },
+  "Toxtricity-1": {
+   "name": "颤弦蝾螈（低调的样子）",
+   "source": "text_Species_zh-Hans.txt:850; text_Forms_zh-Hans.txt:1073",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Tranquill": {
+   "name": "咕咕鸽",
+   "source": "text_Species_zh-Hans.txt:521",
+   "status": "pkhex"
+  },
+  "Trapinch": {
+   "name": "大颚蚁",
+   "source": "text_Species_zh-Hans.txt:329",
+   "status": "pkhex"
+  },
+  "Treecko": {
+   "name": "木守宫",
+   "source": "text_Species_zh-Hans.txt:253",
+   "status": "pkhex"
+  },
+  "Trevenant": {
+   "name": "朽木妖",
+   "source": "text_Species_zh-Hans.txt:710",
+   "status": "pkhex"
+  },
+  "Trubbish": {
+   "name": "破破袋",
+   "source": "text_Species_zh-Hans.txt:569",
+   "status": "pkhex"
+  },
+  "Tsareena": {
+   "name": "甜冷美后",
+   "source": "text_Species_zh-Hans.txt:764",
+   "status": "pkhex"
+  },
+  "Turtonator": {
+   "name": "爆焰龟兽",
+   "source": "text_Species_zh-Hans.txt:777",
+   "status": "pkhex"
+  },
+  "Tympole": {
+   "name": "圆蝌蚪",
+   "source": "text_Species_zh-Hans.txt:536",
+   "status": "pkhex"
+  },
+  "Type: Null": {
+   "name": "属性：空",
+   "source": "text_Species_zh-Hans.txt:773",
+   "status": "pkhex"
+  },
+  "Tyranitar": {
+   "name": "班基拉斯",
+   "source": "text_Species_zh-Hans.txt:249",
+   "status": "pkhex"
+  },
+  "Tyrantrum": {
+   "name": "怪颚龙",
+   "source": "text_Species_zh-Hans.txt:698",
+   "status": "pkhex"
+  },
+  "Tyrogue": {
+   "name": "无畏小子",
+   "source": "text_Species_zh-Hans.txt:237",
+   "status": "pkhex"
+  },
+  "Tyrunt": {
+   "name": "宝宝暴龙",
+   "source": "text_Species_zh-Hans.txt:697",
+   "status": "pkhex"
+  },
+  "Umbreon": {
+   "name": "月亮伊布",
+   "source": "text_Species_zh-Hans.txt:198",
+   "status": "pkhex"
+  },
+  "Unfezant": {
+   "name": "高傲雉鸡",
+   "source": "text_Species_zh-Hans.txt:522",
+   "status": "pkhex"
+  },
+  "Urshifu": {
+   "name": "武道熊师",
+   "source": "text_Species_zh-Hans.txt:893",
+   "status": "pkhex"
+  },
+  "Urshifu-1": {
+   "name": "武道熊师（连击流）",
+   "source": "text_Species_zh-Hans.txt:893; text_Forms_zh-Hans.txt:1088",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Uxie": {
+   "name": "由克希",
+   "source": "text_Species_zh-Hans.txt:481",
+   "status": "pkhex"
+  },
+  "Vanillish": {
+   "name": "多多冰",
+   "source": "text_Species_zh-Hans.txt:584",
+   "status": "pkhex"
+  },
+  "Vanillite": {
+   "name": "迷你冰",
+   "source": "text_Species_zh-Hans.txt:583",
+   "status": "pkhex"
+  },
+  "Vanilluxe": {
+   "name": "双倍多多冰",
+   "source": "text_Species_zh-Hans.txt:585",
+   "status": "pkhex"
+  },
+  "Vaporeon": {
+   "name": "水伊布",
+   "source": "text_Species_zh-Hans.txt:135",
+   "status": "pkhex"
+  },
+  "Venipede": {
+   "name": "百足蜈蚣",
+   "source": "text_Species_zh-Hans.txt:544",
+   "status": "pkhex"
+  },
+  "Venusaur": {
+   "name": "妙蛙花",
+   "source": "text_Species_zh-Hans.txt:4",
+   "status": "pkhex"
+  },
+  "Vespiquen": {
+   "name": "蜂女王",
+   "source": "text_Species_zh-Hans.txt:417",
+   "status": "pkhex"
+  },
+  "Vibrava": {
+   "name": "超音波幼虫",
+   "source": "text_Species_zh-Hans.txt:330",
+   "status": "pkhex"
+  },
+  "Victini": {
+   "name": "比克提尼",
+   "source": "text_Species_zh-Hans.txt:495",
+   "status": "pkhex"
+  },
+  "Vikavolt": {
+   "name": "锹农炮虫",
+   "source": "text_Species_zh-Hans.txt:739",
+   "status": "pkhex"
+  },
+  "Vileplume": {
+   "name": "霸王花",
+   "source": "text_Species_zh-Hans.txt:46",
+   "status": "pkhex"
+  },
+  "Virizion": {
+   "name": "毕力吉翁",
+   "source": "text_Species_zh-Hans.txt:641",
+   "status": "pkhex"
+  },
+  "Volcanion": {
+   "name": "波尔凯尼恩",
+   "source": "text_Species_zh-Hans.txt:722",
+   "status": "pkhex"
+  },
+  "Volcarona": {
+   "name": "火神蛾",
+   "source": "text_Species_zh-Hans.txt:638",
+   "status": "pkhex"
+  },
+  "Vullaby": {
+   "name": "秃鹰丫头",
+   "source": "text_Species_zh-Hans.txt:630",
+   "status": "pkhex"
+  },
+  "Vulpix": {
+   "name": "六尾",
+   "source": "text_Species_zh-Hans.txt:38",
+   "status": "pkhex"
+  },
+  "Vulpix-1": {
+   "name": "阿罗拉六尾",
+   "source": "text_Species_zh-Hans.txt:38; text_Forms_zh-Hans.txt:811",
+   "status": "composed",
+   "note": "阿罗拉地区形态"
+  },
+  "Wailmer": {
+   "name": "吼吼鲸",
+   "source": "text_Species_zh-Hans.txt:321",
+   "status": "pkhex"
+  },
+  "Wailord": {
+   "name": "吼鲸王",
+   "source": "text_Species_zh-Hans.txt:322",
+   "status": "pkhex"
+  },
+  "Walrein": {
+   "name": "帝牙海狮",
+   "source": "text_Species_zh-Hans.txt:366",
+   "status": "pkhex"
+  },
+  "Wartortle": {
+   "name": "卡咪龟",
+   "source": "text_Species_zh-Hans.txt:9",
+   "status": "pkhex"
+  },
+  "Weavile": {
+   "name": "玛狃拉",
+   "source": "text_Species_zh-Hans.txt:462",
+   "status": "pkhex"
+  },
+  "Weezing": {
+   "name": "双弹瓦斯",
+   "source": "text_Species_zh-Hans.txt:111",
+   "status": "pkhex"
+  },
+  "Weezing-1": {
+   "name": "伽勒尔双弹瓦斯",
+   "source": "text_Species_zh-Hans.txt:111; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Whimsicott": {
+   "name": "风妖精",
+   "source": "text_Species_zh-Hans.txt:548",
+   "status": "pkhex"
+  },
+  "Whirlipede": {
+   "name": "车轮球",
+   "source": "text_Species_zh-Hans.txt:545",
+   "status": "pkhex"
+  },
+  "Whiscash": {
+   "name": "鲶鱼王",
+   "source": "text_Species_zh-Hans.txt:341",
+   "status": "pkhex"
+  },
+  "Whismur": {
+   "name": "咕妞妞",
+   "source": "text_Species_zh-Hans.txt:294",
+   "status": "pkhex"
+  },
+  "Wigglytuff": {
+   "name": "胖可丁",
+   "source": "text_Species_zh-Hans.txt:41",
+   "status": "pkhex"
+  },
+  "Wimpod": {
+   "name": "胆小虫",
+   "source": "text_Species_zh-Hans.txt:768",
+   "status": "pkhex"
+  },
+  "Wingull": {
+   "name": "长翅鸥",
+   "source": "text_Species_zh-Hans.txt:279",
+   "status": "pkhex"
+  },
+  "Wishiwashi": {
+   "name": "弱丁鱼",
+   "source": "text_Species_zh-Hans.txt:747",
+   "status": "pkhex"
+  },
+  "Wishiwashi-1": {
+   "name": "弱丁鱼（鱼群的样子）",
+   "source": "text_Species_zh-Hans.txt:747; text_Forms_zh-Hans.txt:1026",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Wobbuffet": {
+   "name": "果然翁",
+   "source": "text_Species_zh-Hans.txt:203",
+   "status": "pkhex"
+  },
+  "Woobat": {
+   "name": "滚滚蝙蝠",
+   "source": "text_Species_zh-Hans.txt:528",
+   "status": "pkhex"
+  },
+  "Wooloo": {
+   "name": "毛辫羊",
+   "source": "text_Species_zh-Hans.txt:832",
+   "status": "pkhex"
+  },
+  "Wooper": {
+   "name": "乌波",
+   "source": "text_Species_zh-Hans.txt:195",
+   "status": "pkhex"
+  },
+  "Wynaut": {
+   "name": "小果然",
+   "source": "text_Species_zh-Hans.txt:361",
+   "status": "pkhex"
+  },
+  "Xatu": {
+   "name": "天然鸟",
+   "source": "text_Species_zh-Hans.txt:179",
+   "status": "pkhex"
+  },
+  "Xerneas": {
+   "name": "哲尔尼亚斯",
+   "source": "text_Species_zh-Hans.txt:717",
+   "status": "pkhex"
+  },
+  "Xerneas-1": {
+   "name": "哲尔尼亚斯（活跃模式）",
+   "source": "text_Species_zh-Hans.txt:717; text_Forms_zh-Hans.txt:1013",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Xurkitree": {
+   "name": "电束木",
+   "source": "text_Species_zh-Hans.txt:797",
+   "status": "pkhex"
+  },
+  "Yamask": {
+   "name": "哭哭面具",
+   "source": "text_Species_zh-Hans.txt:563",
+   "status": "pkhex"
+  },
+  "Yamask-1": {
+   "name": "伽勒尔哭哭面具",
+   "source": "text_Species_zh-Hans.txt:563; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Yamper": {
+   "name": "来电汪",
+   "source": "text_Species_zh-Hans.txt:836",
+   "status": "pkhex"
+  },
+  "Yveltal": {
+   "name": "伊裴尔塔尔",
+   "source": "text_Species_zh-Hans.txt:718",
+   "status": "pkhex"
+  },
+  "Zacian": {
+   "name": "苍响",
+   "source": "text_Species_zh-Hans.txt:889",
+   "status": "pkhex"
+  },
+  "Zacian-1": {
+   "name": "苍响（剑之王）",
+   "source": "text_Species_zh-Hans.txt:889; text_Forms_zh-Hans.txt:1084",
+   "status": "composed",
+   "note": "PKHeX 形态文本为“剑之王/盾之王”，按物种拆开"
+  },
+  "Zamazenta": {
+   "name": "藏玛然特",
+   "source": "text_Species_zh-Hans.txt:890",
+   "status": "pkhex"
+  },
+  "Zamazenta-1": {
+   "name": "藏玛然特（盾之王）",
+   "source": "text_Species_zh-Hans.txt:890; text_Forms_zh-Hans.txt:1084",
+   "status": "composed",
+   "note": "PKHeX 形态文本为“剑之王/盾之王”，按物种拆开"
+  },
+  "Zapdos": {
+   "name": "闪电鸟",
+   "source": "text_Species_zh-Hans.txt:146",
+   "status": "pkhex"
+  },
+  "Zapdos-1": {
+   "name": "伽勒尔闪电鸟",
+   "source": "text_Species_zh-Hans.txt:146; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Zarude": {
+   "name": "萨戮德",
+   "source": "text_Species_zh-Hans.txt:894",
+   "status": "pkhex"
+  },
+  "Zarude-1": {
+   "name": "萨戮德（阿爸）",
+   "source": "text_Species_zh-Hans.txt:894; text_Forms_zh-Hans.txt:1089",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Zekrom": {
+   "name": "捷克罗姆",
+   "source": "text_Species_zh-Hans.txt:645",
+   "status": "pkhex"
+  },
+  "Zeraora": {
+   "name": "捷拉奥拉",
+   "source": "text_Species_zh-Hans.txt:808",
+   "status": "pkhex"
+  },
+  "Zigzagoon": {
+   "name": "蛇纹熊",
+   "source": "text_Species_zh-Hans.txt:264",
+   "status": "pkhex"
+  },
+  "Zigzagoon-1": {
+   "name": "伽勒尔蛇纹熊",
+   "source": "text_Species_zh-Hans.txt:264; text_Forms_zh-Hans.txt:1069",
+   "status": "composed",
+   "note": "伽勒尔地区形态"
+  },
+  "Zoroark": {
+   "name": "索罗亚克",
+   "source": "text_Species_zh-Hans.txt:572",
+   "status": "pkhex"
+  },
+  "Zorua": {
+   "name": "索罗亚",
+   "source": "text_Species_zh-Hans.txt:571",
+   "status": "pkhex"
+  },
+  "Zubat": {
+   "name": "超音蝠",
+   "source": "text_Species_zh-Hans.txt:42",
+   "status": "pkhex"
+  },
+  "Zweilous": {
+   "name": "双首暴龙",
+   "source": "text_Species_zh-Hans.txt:635",
+   "status": "pkhex"
+  },
+  "Zygarde": {
+   "name": "基格尔德",
+   "source": "text_Species_zh-Hans.txt:719",
+   "status": "pkhex"
+  },
+  "Zygarde-1": {
+   "name": "基格尔德（10％形态）",
+   "source": "text_Species_zh-Hans.txt:719; text_Forms_zh-Hans.txt:1014",
+   "status": "composed",
+   "note": "括号内为形态名"
+  },
+  "Zygarde-2": {
+   "name": "基格尔德（10％形态·群聚变形）",
+   "source": "text_Species_zh-Hans.txt:719; text_Forms_zh-Hans.txt:1015; text_Abilities_zh-Hans.txt:212",
+   "status": "composed",
+   "note": "括号内为形态与特性"
+  },
+  "Zygarde-3": {
+   "name": "基格尔德（50％形态·群聚变形）",
+   "source": "text_Species_zh-Hans.txt:719; text_Forms_zh-Hans.txt:1016; text_Abilities_zh-Hans.txt:212",
+   "status": "composed",
+   "note": "括号内为形态与特性"
+  },
+  "Zygarde-4": {
+   "name": "基格尔德（完全体形态）",
+   "source": "text_Species_zh-Hans.txt:719; text_Forms_zh-Hans.txt:1017",
+   "status": "composed",
+   "note": "括号内为形态名"
+  }
+ },
+ "areas": {
+  "Axew's Eye": {
+   "name": "牙牙湖之眼",
+   "source": "text_swsh_00000_zh-Hans.txt:133",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Ballimere Lake": {
+   "name": "球湖湖畔",
+   "source": "text_swsh_00000_zh-Hans.txt:231",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Ballimere Lake (Surfing)": {
+   "name": "球湖湖畔（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:231",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Brawlers' Cave": {
+   "name": "战斗洞窟",
+   "source": "text_swsh_00000_zh-Hans.txt:173",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Brawlers' Cave (Surfing)": {
+   "name": "战斗洞窟（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:173",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Bridge Field": {
+   "name": "桥间空地",
+   "source": "text_swsh_00000_zh-Hans.txt:143",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Bridge Field (Flying)": {
+   "name": "桥间空地（空中）",
+   "source": "text_swsh_00000_zh-Hans.txt:143",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Sky；表内均为能飞行出现的宝可梦"
+  },
+  "Bridge Field (Surfing)": {
+   "name": "桥间空地（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:143",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Challenge Beach": {
+   "name": "挑战海滩",
+   "source": "text_swsh_00000_zh-Hans.txt:171",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Challenge Beach (Beach)": {
+   "name": "挑战海滩（沙滩）",
+   "source": "text_swsh_00000_zh-Hans.txt:171",
+   "status": "composed",
+   "note": "owoow 字面义；表内为沙滩常见物种"
+  },
+  "Challenge Beach (Surfing)": {
+   "name": "挑战海滩（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:171",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Challenge Road": {
+   "name": "挑战之路",
+   "source": "text_swsh_00000_zh-Hans.txt:175",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "City of Motostoke": {
+   "name": "机擎市",
+   "source": "text_swsh_00000_zh-Hans.txt:21",
+   "status": "composed",
+   "note": "owoow 写作 City of Motostoke，对应官方地名 Motostoke"
+  },
+  "Courageous Cavern": {
+   "name": "斗志洞窟",
+   "source": "text_swsh_00000_zh-Hans.txt:177",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Courageous Cavern (Surfing)": {
+   "name": "斗志洞窟（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:177",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Dappled Grove": {
+   "name": "沐光森林",
+   "source": "text_swsh_00000_zh-Hans.txt:125",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Dusty Bowl": {
+   "name": "沙尘洼地",
+   "source": "text_swsh_00000_zh-Hans.txt:147",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Dusty Bowl (Flying)": {
+   "name": "沙尘洼地（空中）",
+   "source": "text_swsh_00000_zh-Hans.txt:147",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Sky；表内均为能飞行出现的宝可梦"
+  },
+  "Dusty Bowl and Giant's Mirror (Surfing)": {
+   "name": "沙尘洼地/巨人镜池（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:147; text_swsh_00000_zh-Hans.txt:149",
+   "status": "composed",
+   "note": "两个地区共用一张表；PKHeX SlotType8.Surfing"
+  },
+  "Dyna Tree Hill": {
+   "name": "巨树丘陵",
+   "source": "text_swsh_00000_zh-Hans.txt:235",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "East Lake Axewell": {
+   "name": "牙牙湖东岸",
+   "source": "text_swsh_00000_zh-Hans.txt:129",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "East Lake Axewell (Flying)": {
+   "name": "牙牙湖东岸（空中）",
+   "source": "text_swsh_00000_zh-Hans.txt:129",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Sky；表内均为能飞行出现的宝可梦"
+  },
+  "East Lake Axewell (Surfing)": {
+   "name": "牙牙湖东岸（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:129",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Fields of Honor": {
+   "name": "揖礼原野",
+   "source": "text_swsh_00000_zh-Hans.txt:165",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Fields of Honor (Beach)": {
+   "name": "揖礼原野（沙滩）",
+   "source": "text_swsh_00000_zh-Hans.txt:165",
+   "status": "composed",
+   "note": "owoow 字面义；表内为沙滩常见物种"
+  },
+  "Fields of Honor (Surfing)": {
+   "name": "揖礼原野（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:165",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Forest of Focus": {
+   "name": "专注森林",
+   "source": "text_swsh_00000_zh-Hans.txt:169",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Forest of Focus (Surfing)": {
+   "name": "专注森林（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:169",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Frigid Sea": {
+   "name": "冻海",
+   "source": "text_swsh_00000_zh-Hans.txt:227",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Frigid Sea (Surfing)": {
+   "name": "冻海（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:227",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Frostpoint Field": {
+   "name": "冰点雪原",
+   "source": "text_swsh_00000_zh-Hans.txt:209",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Galar Mine": {
+   "name": "伽勒尔矿山",
+   "source": "text_swsh_00000_zh-Hans.txt:31",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Galar Mine No. 2": {
+   "name": "第二矿山",
+   "source": "text_swsh_00000_zh-Hans.txt:55",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Giant's Bed": {
+   "name": "巨人睡榻",
+   "source": "text_swsh_00000_zh-Hans.txt:211",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Giant's Bed / Giant's Foot (Surfing)": {
+   "name": "巨人睡榻/巨人鞋底（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:211; text_swsh_00000_zh-Hans.txt:223",
+   "status": "composed",
+   "note": "两个地区共用一张表；PKHeX SlotType8.Surfing"
+  },
+  "Giant's Cap": {
+   "name": "巨人帽岩",
+   "source": "text_swsh_00000_zh-Hans.txt:153",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Giant's Cap (2)": {
+   "name": "巨人帽岩（分区2）",
+   "source": "text_swsh_00000_zh-Hans.txt:153",
+   "status": "uncertain",
+   "note": "PKHeX SlotType8.SymbolMain2：同一区域的另一张明雷表，地图上的位置不明"
+  },
+  "Giant's Cap (3)": {
+   "name": "巨人帽岩（分区3）",
+   "source": "text_swsh_00000_zh-Hans.txt:153",
+   "status": "uncertain",
+   "note": "PKHeX SlotType8.SymbolMain3：同一区域的另一张明雷表，地图上的位置不明"
+  },
+  "Giant's Cap (Ground)": {
+   "name": "巨人帽岩（地面）",
+   "source": "text_swsh_00000_zh-Hans.txt:153",
+   "status": "uncertain",
+   "note": "PKHeX SlotType8.Ground；游戏里具体指哪种出现方式未核实（表内为钻地、拟岩石类为主）"
+  },
+  "Giant's Cap (Lunatone/Solrock)": {
+   "name": "巨人帽岩（月石/太阳岩）",
+   "source": "text_swsh_00000_zh-Hans.txt:153; text_Species_zh-Hans.txt:338; text_Species_zh-Hans.txt:339",
+   "status": "composed",
+   "note": "表内只有这两种（text_Species_zh-Hans.txt:338; text_Species_zh-Hans.txt:339）"
+  },
+  "Giant's Foot": {
+   "name": "巨人鞋底",
+   "source": "text_swsh_00000_zh-Hans.txt:223",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Giant's Mirror": {
+   "name": "巨人镜池",
+   "source": "text_swsh_00000_zh-Hans.txt:149",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Giant's Mirror (Flying)": {
+   "name": "巨人镜池（空中）",
+   "source": "text_swsh_00000_zh-Hans.txt:149",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Sky；表内均为能飞行出现的宝可梦"
+  },
+  "Giant's Mirror (Ground)": {
+   "name": "巨人镜池（地面）",
+   "source": "text_swsh_00000_zh-Hans.txt:149",
+   "status": "uncertain",
+   "note": "PKHeX SlotType8.Ground；游戏里具体指哪种出现方式未核实（表内为钻地、拟岩石类为主）"
+  },
+  "Giant's Seat": {
+   "name": "巨人凳岩",
+   "source": "text_swsh_00000_zh-Hans.txt:137",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Glimwood Tangle": {
+   "name": "迷光森林",
+   "source": "text_swsh_00000_zh-Hans.txt:77",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Hammerlocke Hills": {
+   "name": "拳关丘陵",
+   "source": "text_swsh_00000_zh-Hans.txt:151",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Hammerlocke Hills (Flying)": {
+   "name": "拳关丘陵（空中）",
+   "source": "text_swsh_00000_zh-Hans.txt:151",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Sky；表内均为能飞行出现的宝可梦"
+  },
+  "Honeycalm Island": {
+   "name": "蜂巢岛",
+   "source": "text_swsh_00000_zh-Hans.txt:195",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Honeycalm Island (Surfing)": {
+   "name": "蜂巢岛（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:195",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Honeycalm Sea": {
+   "name": "蜂巢海",
+   "source": "text_swsh_00000_zh-Hans.txt:193",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Honeycalm Sea (Sharpedo)": {
+   "name": "蜂巢海（巨牙鲨）",
+   "source": "text_swsh_00000_zh-Hans.txt:193; text_Species_zh-Hans.txt:320",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Sharpedo；表内只有巨牙鲨（text_Species_zh-Hans.txt:320）"
+  },
+  "Honeycalm Sea (Surfing)": {
+   "name": "蜂巢海（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:193",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Insular Sea": {
+   "name": "离岛海域",
+   "source": "text_swsh_00000_zh-Hans.txt:191",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Insular Sea (Sharpedo)": {
+   "name": "离岛海域（巨牙鲨）",
+   "source": "text_swsh_00000_zh-Hans.txt:191; text_Species_zh-Hans.txt:320",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Sharpedo；表内只有巨牙鲨（text_Species_zh-Hans.txt:320）"
+  },
+  "Insular Sea (Surfing)": {
+   "name": "离岛海域（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:191",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Lake of Outrage": {
+   "name": "逆鳞湖",
+   "source": "text_swsh_00000_zh-Hans.txt:155",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Lake of Outrage (Surfing)": {
+   "name": "逆鳞湖（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:155",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Lakeside Cave": {
+   "name": "湖畔洞窟",
+   "source": "text_swsh_00000_zh-Hans.txt:233",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Loop Lagoon": {
+   "name": "圆环海湾",
+   "source": "text_swsh_00000_zh-Hans.txt:179",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Loop Lagoon (Beach)": {
+   "name": "圆环海湾（沙滩）",
+   "source": "text_swsh_00000_zh-Hans.txt:179",
+   "status": "composed",
+   "note": "owoow 字面义；表内为沙滩常见物种"
+  },
+  "Loop Lagoon (Surfing)": {
+   "name": "圆环海湾（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:179",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Motostoke Outskirts": {
+   "name": "机擎市郊外",
+   "source": "text_swsh_00000_zh-Hans.txt:53",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Motostoke Riverbank": {
+   "name": "机擎河岸",
+   "source": "text_swsh_00000_zh-Hans.txt:141",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Motostoke Riverbank (Surfing)": {
+   "name": "机擎河岸（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:141",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "North Lake Miloch": {
+   "name": "美纳斯湖北岸",
+   "source": "text_swsh_00000_zh-Hans.txt:139",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "North Lake Miloch (Surfing)": {
+   "name": "美纳斯湖北岸（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:139",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Old Cemetery": {
+   "name": "远古墓地",
+   "source": "text_swsh_00000_zh-Hans.txt:213",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Path to the Peak": {
+   "name": "通顶雪道",
+   "source": "text_swsh_00000_zh-Hans.txt:219",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Potbottom Desert": {
+   "name": "锅底沙漠",
+   "source": "text_swsh_00000_zh-Hans.txt:185",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Roaring-Sea Caves": {
+   "name": "海鸣洞窟",
+   "source": "text_swsh_00000_zh-Hans.txt:225",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Roaring-Sea Caves (Surfing)": {
+   "name": "海鸣洞窟（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:225",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Rolling Fields": {
+   "name": "煦丽草原",
+   "source": "text_swsh_00000_zh-Hans.txt:123",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Rolling Fields (2)": {
+   "name": "煦丽草原（分区2）",
+   "source": "text_swsh_00000_zh-Hans.txt:123",
+   "status": "uncertain",
+   "note": "PKHeX SlotType8.SymbolMain2：同一区域的另一张明雷表，地图上的位置不明"
+  },
+  "Rolling Fields (Flying)": {
+   "name": "煦丽草原（空中）",
+   "source": "text_swsh_00000_zh-Hans.txt:123",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Sky；表内均为能飞行出现的宝可梦"
+  },
+  "Rolling Fields (Ground)": {
+   "name": "煦丽草原（地面）",
+   "source": "text_swsh_00000_zh-Hans.txt:123",
+   "status": "uncertain",
+   "note": "PKHeX SlotType8.Ground；游戏里具体指哪种出现方式未核实（表内为钻地、拟岩石类为主）"
+  },
+  "Route 1": {
+   "name": "１号道路",
+   "source": "text_swsh_00000_zh-Hans.txt:13",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Route 10": {
+   "name": "１０号道路",
+   "source": "text_swsh_00000_zh-Hans.txt:107",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Route 10 (Near Station)": {
+   "name": "１０号道路（车站附近）",
+   "source": "text_swsh_00000_zh-Hans.txt:107",
+   "status": "composed",
+   "note": "owoow 字面义；该表天气为下雪，与 10号道路主表（暴风雪）不同"
+  },
+  "Route 2": {
+   "name": "２号道路",
+   "source": "text_swsh_00000_zh-Hans.txt:19",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Route 2 (High Level)": {
+   "name": "２号道路（高等级区）",
+   "source": "text_swsh_00000_zh-Hans.txt:19",
+   "status": "composed",
+   "note": "owoow 字面义；与表内等级一致"
+  },
+  "Route 2 (Surfing)": {
+   "name": "２号道路（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:19",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Route 3": {
+   "name": "３号道路",
+   "source": "text_swsh_00000_zh-Hans.txt:29",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Route 3 (Garbage)": {
+   "name": "３号道路（垃圾堆）",
+   "source": "text_swsh_00000_zh-Hans.txt:29",
+   "status": "composed",
+   "note": "owoow 字面义；表内为小炭仔、破破袋"
+  },
+  "Route 4": {
+   "name": "４号道路",
+   "source": "text_swsh_00000_zh-Hans.txt:33",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Route 5": {
+   "name": "５号道路",
+   "source": "text_swsh_00000_zh-Hans.txt:41",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Route 6": {
+   "name": "６号道路",
+   "source": "text_swsh_00000_zh-Hans.txt:69",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Route 7": {
+   "name": "７号道路",
+   "source": "text_swsh_00000_zh-Hans.txt:85",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Route 8": {
+   "name": "８号道路",
+   "source": "text_swsh_00000_zh-Hans.txt:87",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Route 8 (on Steamdrift Way)": {
+   "name": "８号道路（泉烟小路）",
+   "source": "text_swsh_00000_zh-Hans.txt:87; text_swsh_00000_zh-Hans.txt:90",
+   "status": "composed",
+   "note": "括号内为官方地名 Steamdrift Way"
+  },
+  "Route 9": {
+   "name": "９号道路",
+   "source": "text_swsh_00000_zh-Hans.txt:91",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Route 9  (Surfing)": {
+   "name": "９号道路（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:91",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Route 9 (in Circhester Bay)": {
+   "name": "９号道路（战竞湾）",
+   "source": "text_swsh_00000_zh-Hans.txt:91; text_swsh_00000_zh-Hans.txt:94",
+   "status": "composed",
+   "note": "括号内为官方地名 Circhester Bay"
+  },
+  "Route 9 (in Circhester Bay) (Surfing)": {
+   "name": "９号道路（战竞湾·水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:91; text_swsh_00000_zh-Hans.txt:94",
+   "status": "composed",
+   "note": "括号内为官方地名 Circhester Bay；PKHeX SlotType8.Surfing"
+  },
+  "Route 9 (in Outer Spikemuth)": {
+   "name": "９号道路（尖钉镇郊外）",
+   "source": "text_swsh_00000_zh-Hans.txt:91; text_swsh_00000_zh-Hans.txt:96",
+   "status": "composed",
+   "note": "括号内为官方地名 Outer Spikemuth"
+  },
+  "Slippery Slope": {
+   "name": "起橇雪原",
+   "source": "text_swsh_00000_zh-Hans.txt:205",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Slumbering Weald": {
+   "name": "微寐森林",
+   "source": "text_swsh_00000_zh-Hans.txt:9",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Slumbering Weald (High Level)": {
+   "name": "微寐森林（高等级区）",
+   "source": "text_swsh_00000_zh-Hans.txt:9",
+   "status": "composed",
+   "note": "owoow 字面义；与表内等级一致"
+  },
+  "Slumbering Weald (Low Level)": {
+   "name": "微寐森林（低等级区）",
+   "source": "text_swsh_00000_zh-Hans.txt:9",
+   "status": "composed",
+   "note": "owoow 字面义；与表内等级一致"
+  },
+  "Snowslide Slope": {
+   "name": "雪中溪谷",
+   "source": "text_swsh_00000_zh-Hans.txt:215",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Soothing Wetlands": {
+   "name": "清凉湿原",
+   "source": "text_swsh_00000_zh-Hans.txt:167",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Soothing Wetlands (Puddles)": {
+   "name": "清凉湿原（水洼）",
+   "source": "text_swsh_00000_zh-Hans.txt:167",
+   "status": "composed",
+   "note": "owoow 字面义；表内为乌波、咬咬龟"
+  },
+  "South Lake Miloch": {
+   "name": "美纳斯湖南岸",
+   "source": "text_swsh_00000_zh-Hans.txt:135",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "South Lake Miloch (2)": {
+   "name": "美纳斯湖南岸（分区2）",
+   "source": "text_swsh_00000_zh-Hans.txt:135",
+   "status": "uncertain",
+   "note": "PKHeX SlotType8.SymbolMain2：同一区域的另一张明雷表，地图上的位置不明"
+  },
+  "South Lake Miloch (Flying)": {
+   "name": "美纳斯湖南岸（空中）",
+   "source": "text_swsh_00000_zh-Hans.txt:135",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Sky；表内均为能飞行出现的宝可梦"
+  },
+  "South Lake Miloch (Surfing)": {
+   "name": "美纳斯湖南岸（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:135",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Stepping-Stone Sea": {
+   "name": "列岛海域",
+   "source": "text_swsh_00000_zh-Hans.txt:189",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Stepping-Stone Sea (Sharpedo)": {
+   "name": "列岛海域（巨牙鲨）",
+   "source": "text_swsh_00000_zh-Hans.txt:189; text_Species_zh-Hans.txt:320",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Sharpedo；表内只有巨牙鲨（text_Species_zh-Hans.txt:320）"
+  },
+  "Stepping-Stone Sea (Surfing)": {
+   "name": "列岛海域（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:189",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Stony Wilderness": {
+   "name": "巨石原野",
+   "source": "text_swsh_00000_zh-Hans.txt:145",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Stony Wilderness (2)": {
+   "name": "巨石原野（分区2）",
+   "source": "text_swsh_00000_zh-Hans.txt:145",
+   "status": "uncertain",
+   "note": "PKHeX SlotType8.SymbolMain2：同一区域的另一张明雷表，地图上的位置不明"
+  },
+  "Stony Wilderness (3)": {
+   "name": "巨石原野（分区3）",
+   "source": "text_swsh_00000_zh-Hans.txt:145",
+   "status": "uncertain",
+   "note": "PKHeX SlotType8.SymbolMain3：同一区域的另一张明雷表，地图上的位置不明"
+  },
+  "Stony Wilderness (Flying)": {
+   "name": "巨石原野（空中）",
+   "source": "text_swsh_00000_zh-Hans.txt:145",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Sky；表内均为能飞行出现的宝可梦"
+  },
+  "Three-Point Pass": {
+   "name": "三岔平原",
+   "source": "text_swsh_00000_zh-Hans.txt:229",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Town of Hulbury": {
+   "name": "水舟镇",
+   "source": "text_swsh_00000_zh-Hans.txt:45",
+   "status": "composed",
+   "note": "owoow 写作 Town of Hulbury，对应官方地名 Hulbury"
+  },
+  "Training Lowlands": {
+   "name": "锻炼平原",
+   "source": "text_swsh_00000_zh-Hans.txt:181",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Training Lowlands (Beach)": {
+   "name": "锻炼平原（沙滩）",
+   "source": "text_swsh_00000_zh-Hans.txt:181",
+   "status": "composed",
+   "note": "owoow 字面义；表内为沙滩常见物种"
+  },
+  "Training Lowlands (Surfing)": {
+   "name": "锻炼平原（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:181",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Tunnel to the Top": {
+   "name": "登顶隧道",
+   "source": "text_swsh_00000_zh-Hans.txt:217",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Turffield": {
+   "name": "草路镇",
+   "source": "text_swsh_00000_zh-Hans.txt:35",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Warm-up Tunnel": {
+   "name": "热身洞穴",
+   "source": "text_swsh_00000_zh-Hans.txt:183",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Watchtower Ruins": {
+   "name": "瞭望塔旧址",
+   "source": "text_swsh_00000_zh-Hans.txt:127",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Watchtower Ruins (Flying)": {
+   "name": "瞭望塔旧址（空中）",
+   "source": "text_swsh_00000_zh-Hans.txt:127",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Sky；表内均为能飞行出现的宝可梦"
+  },
+  "West Lake Axewell": {
+   "name": "牙牙湖西岸",
+   "source": "text_swsh_00000_zh-Hans.txt:131",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "West Lake Axewell (Surfing)": {
+   "name": "牙牙湖西岸（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:131",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  },
+  "Workout Sea": {
+   "name": "健身之海",
+   "source": "text_swsh_00000_zh-Hans.txt:187",
+   "status": "pkhex",
+   "note": "英文名直接匹配（忽略撇号字形与大小写）"
+  },
+  "Workout Sea (Sharpedo)": {
+   "name": "健身之海（巨牙鲨）",
+   "source": "text_swsh_00000_zh-Hans.txt:187; text_Species_zh-Hans.txt:320",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Sharpedo；表内只有巨牙鲨（text_Species_zh-Hans.txt:320）"
+  },
+  "Workout Sea (Surfing)": {
+   "name": "健身之海（水上）",
+   "source": "text_swsh_00000_zh-Hans.txt:187",
+   "status": "composed",
+   "note": "PKHeX SlotType8.Surfing"
+  }
+ },
+ "weather": {
+  "Heavy Fog": {
+   "name": "浓雾",
+   "source": "none",
+   "status": "uncertain",
+   "note": "PKHeX 无天气名称，按常用说法起草"
+  },
+  "Intense Sun": {
+   "name": "大晴天",
+   "source": "none",
+   "status": "uncertain",
+   "note": "PKHeX 无天气名称，按常用说法起草"
+  },
+  "Normal Weather": {
+   "name": "晴天",
+   "source": "none",
+   "status": "uncertain",
+   "note": "PKHeX 无天气名称，按常用说法起草"
+  },
+  "Overcast": {
+   "name": "阴天",
+   "source": "none",
+   "status": "uncertain",
+   "note": "PKHeX 无天气名称，按常用说法起草"
+  },
+  "Raining": {
+   "name": "下雨",
+   "source": "none",
+   "status": "uncertain",
+   "note": "PKHeX 无天气名称，按常用说法起草"
+  },
+  "Sandstorm": {
+   "name": "沙暴",
+   "source": "none",
+   "status": "uncertain",
+   "note": "PKHeX 无天气名称，按常用说法起草"
+  },
+  "Snowing": {
+   "name": "下雪",
+   "source": "none",
+   "status": "uncertain",
+   "note": "PKHeX 无天气名称，按常用说法起草"
+  },
+  "Snowstorm": {
+   "name": "暴风雪",
+   "source": "none",
+   "status": "uncertain",
+   "note": "PKHeX 无天气名称，按常用说法起草"
+  },
+  "Thunderstorm": {
+   "name": "雷雨",
+   "source": "none",
+   "status": "uncertain",
+   "note": "PKHeX 无天气名称，按常用说法起草"
+  }
+ },
+ "abilities": {
+  "Adaptability": {
+   "name": "适应力",
+   "source": "text_Abilities_zh-Hans.txt:92",
+   "status": "pkhex"
+  },
+  "Aftermath": {
+   "name": "诱爆",
+   "source": "text_Abilities_zh-Hans.txt:107",
+   "status": "pkhex"
+  },
+  "Air Lock": {
+   "name": "气闸",
+   "source": "text_Abilities_zh-Hans.txt:77",
+   "status": "pkhex"
+  },
+  "Analytic": {
+   "name": "分析",
+   "source": "text_Abilities_zh-Hans.txt:149",
+   "status": "pkhex"
+  },
+  "Anger Point": {
+   "name": "愤怒穴位",
+   "source": "text_Abilities_zh-Hans.txt:84",
+   "status": "pkhex"
+  },
+  "Anticipation": {
+   "name": "危险预知",
+   "source": "text_Abilities_zh-Hans.txt:108",
+   "status": "pkhex"
+  },
+  "Arena Trap": {
+   "name": "沙穴",
+   "source": "text_Abilities_zh-Hans.txt:72",
+   "status": "pkhex"
+  },
+  "Aroma Veil": {
+   "name": "芳香幕",
+   "source": "text_Abilities_zh-Hans.txt:166",
+   "status": "pkhex"
+  },
+  "As One": {
+   "name": "人马一体",
+   "source": "text_Abilities_zh-Hans.txt:267",
+   "status": "pkhex"
+  },
+  "Aura Break": {
+   "name": "气场破坏",
+   "source": "text_Abilities_zh-Hans.txt:189",
+   "status": "pkhex"
+  },
+  "Ball Fetch": {
+   "name": "捡球",
+   "source": "text_Abilities_zh-Hans.txt:238",
+   "status": "pkhex"
+  },
+  "Battery": {
+   "name": "蓄电池",
+   "source": "text_Abilities_zh-Hans.txt:218",
+   "status": "pkhex"
+  },
+  "Battle Armor": {
+   "name": "战斗盔甲",
+   "source": "text_Abilities_zh-Hans.txt:5",
+   "status": "pkhex"
+  },
+  "Beast Boost": {
+   "name": "异兽提升",
+   "source": "text_Abilities_zh-Hans.txt:225",
+   "status": "pkhex"
+  },
+  "Berserk": {
+   "name": "怒火冲天",
+   "source": "text_Abilities_zh-Hans.txt:202",
+   "status": "pkhex"
+  },
+  "Big Pecks": {
+   "name": "健壮胸肌",
+   "source": "text_Abilities_zh-Hans.txt:146",
+   "status": "pkhex"
+  },
+  "Blaze": {
+   "name": "猛火",
+   "source": "text_Abilities_zh-Hans.txt:67",
+   "status": "pkhex"
+  },
+  "Bulletproof": {
+   "name": "防弹",
+   "source": "text_Abilities_zh-Hans.txt:172",
+   "status": "pkhex"
+  },
+  "Cheek Pouch": {
+   "name": "颊囊",
+   "source": "text_Abilities_zh-Hans.txt:168",
+   "status": "pkhex"
+  },
+  "Chilling Neigh": {
+   "name": "苍白嘶鸣",
+   "source": "text_Abilities_zh-Hans.txt:265",
+   "status": "pkhex"
+  },
+  "Chlorophyll": {
+   "name": "叶绿素",
+   "source": "text_Abilities_zh-Hans.txt:35",
+   "status": "pkhex"
+  },
+  "Clear Body": {
+   "name": "恒净之躯",
+   "source": "text_Abilities_zh-Hans.txt:30",
+   "status": "pkhex"
+  },
+  "Cloud Nine": {
+   "name": "无关天气",
+   "source": "text_Abilities_zh-Hans.txt:14",
+   "status": "pkhex"
+  },
+  "Competitive": {
+   "name": "好胜",
+   "source": "text_Abilities_zh-Hans.txt:173",
+   "status": "pkhex"
+  },
+  "Compound Eyes": {
+   "name": "复眼",
+   "source": "text_Abilities_zh-Hans.txt:15",
+   "status": "pkhex"
+  },
+  "Contrary": {
+   "name": "唱反调",
+   "source": "text_Abilities_zh-Hans.txt:127",
+   "status": "pkhex"
+  },
+  "Corrosion": {
+   "name": "腐蚀",
+   "source": "text_Abilities_zh-Hans.txt:213",
+   "status": "pkhex"
+  },
+  "Cotton Down": {
+   "name": "棉絮",
+   "source": "text_Abilities_zh-Hans.txt:239",
+   "status": "pkhex"
+  },
+  "Curious Medicine": {
+   "name": "怪药",
+   "source": "text_Abilities_zh-Hans.txt:262",
+   "status": "pkhex"
+  },
+  "Cursed Body": {
+   "name": "咒术之躯",
+   "source": "text_Abilities_zh-Hans.txt:131",
+   "status": "pkhex"
+  },
+  "Cute Charm": {
+   "name": "迷人之躯",
+   "source": "text_Abilities_zh-Hans.txt:57",
+   "status": "pkhex"
+  },
+  "Damp": {
+   "name": "湿气",
+   "source": "text_Abilities_zh-Hans.txt:7",
+   "status": "pkhex"
+  },
+  "Dark Aura": {
+   "name": "暗黑气场",
+   "source": "text_Abilities_zh-Hans.txt:187",
+   "status": "pkhex"
+  },
+  "Dauntless Shield": {
+   "name": "不屈之盾",
+   "source": "text_Abilities_zh-Hans.txt:236",
+   "status": "pkhex"
+  },
+  "Defeatist": {
+   "name": "软弱",
+   "source": "text_Abilities_zh-Hans.txt:130",
+   "status": "pkhex"
+  },
+  "Defiant": {
+   "name": "不服输",
+   "source": "text_Abilities_zh-Hans.txt:129",
+   "status": "pkhex"
+  },
+  "Disguise": {
+   "name": "画皮",
+   "source": "text_Abilities_zh-Hans.txt:210",
+   "status": "pkhex"
+  },
+  "Download": {
+   "name": "下载",
+   "source": "text_Abilities_zh-Hans.txt:89",
+   "status": "pkhex"
+  },
+  "Dragon’s Maw": {
+   "name": "龙颚",
+   "source": "text_Abilities_zh-Hans.txt:264",
+   "status": "pkhex"
+  },
+  "Drizzle": {
+   "name": "降雨",
+   "source": "text_Abilities_zh-Hans.txt:3",
+   "status": "pkhex"
+  },
+  "Drought": {
+   "name": "日照",
+   "source": "text_Abilities_zh-Hans.txt:71",
+   "status": "pkhex"
+  },
+  "Dry Skin": {
+   "name": "干燥皮肤",
+   "source": "text_Abilities_zh-Hans.txt:88",
+   "status": "pkhex"
+  },
+  "Early Bird": {
+   "name": "早起",
+   "source": "text_Abilities_zh-Hans.txt:49",
+   "status": "pkhex"
+  },
+  "Effect Spore": {
+   "name": "孢子",
+   "source": "text_Abilities_zh-Hans.txt:28",
+   "status": "pkhex"
+  },
+  "Electric Surge": {
+   "name": "电气制造者",
+   "source": "text_Abilities_zh-Hans.txt:227",
+   "status": "pkhex"
+  },
+  "Emergency Exit": {
+   "name": "危险回避",
+   "source": "text_Abilities_zh-Hans.txt:195",
+   "status": "pkhex"
+  },
+  "Fairy Aura": {
+   "name": "妖精气场",
+   "source": "text_Abilities_zh-Hans.txt:188",
+   "status": "pkhex"
+  },
+  "Filter": {
+   "name": "过滤",
+   "source": "text_Abilities_zh-Hans.txt:112",
+   "status": "pkhex"
+  },
+  "Flame Body": {
+   "name": "火焰之躯",
+   "source": "text_Abilities_zh-Hans.txt:50",
+   "status": "pkhex"
+  },
+  "Flare Boost": {
+   "name": "受热激升",
+   "source": "text_Abilities_zh-Hans.txt:139",
+   "status": "pkhex"
+  },
+  "Flash Fire": {
+   "name": "引火",
+   "source": "text_Abilities_zh-Hans.txt:19",
+   "status": "pkhex"
+  },
+  "Flower Gift": {
+   "name": "花之礼",
+   "source": "text_Abilities_zh-Hans.txt:123",
+   "status": "pkhex"
+  },
+  "Flower Veil": {
+   "name": "花幕",
+   "source": "text_Abilities_zh-Hans.txt:167",
+   "status": "pkhex"
+  },
+  "Fluffy": {
+   "name": "毛茸茸",
+   "source": "text_Abilities_zh-Hans.txt:219",
+   "status": "pkhex"
+  },
+  "Forewarn": {
+   "name": "预知梦",
+   "source": "text_Abilities_zh-Hans.txt:109",
+   "status": "pkhex"
+  },
+  "Friend Guard": {
+   "name": "友情防守",
+   "source": "text_Abilities_zh-Hans.txt:133",
+   "status": "pkhex"
+  },
+  "Frisk": {
+   "name": "察觉",
+   "source": "text_Abilities_zh-Hans.txt:120",
+   "status": "pkhex"
+  },
+  "Full Metal Body": {
+   "name": "金属防护",
+   "source": "text_Abilities_zh-Hans.txt:231",
+   "status": "pkhex"
+  },
+  "Fur Coat": {
+   "name": "毛皮大衣",
+   "source": "text_Abilities_zh-Hans.txt:170",
+   "status": "pkhex"
+  },
+  "Gale Wings": {
+   "name": "疾风之翼",
+   "source": "text_Abilities_zh-Hans.txt:178",
+   "status": "pkhex"
+  },
+  "Gluttony": {
+   "name": "贪吃鬼",
+   "source": "text_Abilities_zh-Hans.txt:83",
+   "status": "pkhex"
+  },
+  "Gooey": {
+   "name": "黏滑",
+   "source": "text_Abilities_zh-Hans.txt:184",
+   "status": "pkhex"
+  },
+  "Gorilla Tactics": {
+   "name": "一猩一意",
+   "source": "text_Abilities_zh-Hans.txt:256",
+   "status": "pkhex"
+  },
+  "Grassy Surge": {
+   "name": "青草制造者",
+   "source": "text_Abilities_zh-Hans.txt:230",
+   "status": "pkhex"
+  },
+  "Grim Neigh": {
+   "name": "漆黑嘶鸣",
+   "source": "text_Abilities_zh-Hans.txt:266",
+   "status": "pkhex"
+  },
+  "Gulp Missile": {
+   "name": "一口导弹",
+   "source": "text_Abilities_zh-Hans.txt:242",
+   "status": "pkhex"
+  },
+  "Guts": {
+   "name": "毅力",
+   "source": "text_Abilities_zh-Hans.txt:63",
+   "status": "pkhex"
+  },
+  "Harvest": {
+   "name": "收获",
+   "source": "text_Abilities_zh-Hans.txt:140",
+   "status": "pkhex"
+  },
+  "Healer": {
+   "name": "治愈之心",
+   "source": "text_Abilities_zh-Hans.txt:132",
+   "status": "pkhex"
+  },
+  "Heatproof": {
+   "name": "耐热",
+   "source": "text_Abilities_zh-Hans.txt:86",
+   "status": "pkhex"
+  },
+  "Heavy Metal": {
+   "name": "重金属",
+   "source": "text_Abilities_zh-Hans.txt:135",
+   "status": "pkhex"
+  },
+  "Honey Gather": {
+   "name": "采蜜",
+   "source": "text_Abilities_zh-Hans.txt:119",
+   "status": "pkhex"
+  },
+  "Huge Power": {
+   "name": "大力士",
+   "source": "text_Abilities_zh-Hans.txt:38",
+   "status": "pkhex"
+  },
+  "Hunger Switch": {
+   "name": "饱了又饿",
+   "source": "text_Abilities_zh-Hans.txt:259",
+   "status": "pkhex"
+  },
+  "Hustle": {
+   "name": "活力",
+   "source": "text_Abilities_zh-Hans.txt:56",
+   "status": "pkhex"
+  },
+  "Hydration": {
+   "name": "湿润之躯",
+   "source": "text_Abilities_zh-Hans.txt:94",
+   "status": "pkhex"
+  },
+  "Hyper Cutter": {
+   "name": "怪力钳",
+   "source": "text_Abilities_zh-Hans.txt:53",
+   "status": "pkhex"
+  },
+  "Ice Body": {
+   "name": "冰冻之躯",
+   "source": "text_Abilities_zh-Hans.txt:116",
+   "status": "pkhex"
+  },
+  "Ice Face": {
+   "name": "结冻头",
+   "source": "text_Abilities_zh-Hans.txt:249",
+   "status": "pkhex"
+  },
+  "Ice Scales": {
+   "name": "冰鳞粉",
+   "source": "text_Abilities_zh-Hans.txt:247",
+   "status": "pkhex"
+  },
+  "Illuminate": {
+   "name": "发光",
+   "source": "text_Abilities_zh-Hans.txt:36",
+   "status": "pkhex"
+  },
+  "Illusion": {
+   "name": "幻觉",
+   "source": "text_Abilities_zh-Hans.txt:150",
+   "status": "pkhex"
+  },
+  "Immunity": {
+   "name": "免疫",
+   "source": "text_Abilities_zh-Hans.txt:18",
+   "status": "pkhex"
+  },
+  "Imposter": {
+   "name": "变身者",
+   "source": "text_Abilities_zh-Hans.txt:151",
+   "status": "pkhex"
+  },
+  "Infiltrator": {
+   "name": "穿透",
+   "source": "text_Abilities_zh-Hans.txt:152",
+   "status": "pkhex"
+  },
+  "Innards Out": {
+   "name": "飞出的内在物",
+   "source": "text_Abilities_zh-Hans.txt:216",
+   "status": "pkhex"
+  },
+  "Inner Focus": {
+   "name": "精神力",
+   "source": "text_Abilities_zh-Hans.txt:40",
+   "status": "pkhex"
+  },
+  "Insomnia": {
+   "name": "不眠",
+   "source": "text_Abilities_zh-Hans.txt:16",
+   "status": "pkhex"
+  },
+  "Intimidate": {
+   "name": "威吓",
+   "source": "text_Abilities_zh-Hans.txt:23",
+   "status": "pkhex"
+  },
+  "Intrepid Sword": {
+   "name": "不挠之剑",
+   "source": "text_Abilities_zh-Hans.txt:235",
+   "status": "pkhex"
+  },
+  "Iron Barbs": {
+   "name": "铁刺",
+   "source": "text_Abilities_zh-Hans.txt:161",
+   "status": "pkhex"
+  },
+  "Iron Fist": {
+   "name": "铁拳",
+   "source": "text_Abilities_zh-Hans.txt:90",
+   "status": "pkhex"
+  },
+  "Justified": {
+   "name": "正义之心",
+   "source": "text_Abilities_zh-Hans.txt:155",
+   "status": "pkhex"
+  },
+  "Keen Eye": {
+   "name": "锐利目光",
+   "source": "text_Abilities_zh-Hans.txt:52",
+   "status": "pkhex"
+  },
+  "Klutz": {
+   "name": "笨拙",
+   "source": "text_Abilities_zh-Hans.txt:104",
+   "status": "pkhex"
+  },
+  "Leaf Guard": {
+   "name": "叶子防守",
+   "source": "text_Abilities_zh-Hans.txt:103",
+   "status": "pkhex"
+  },
+  "Levitate": {
+   "name": "飘浮",
+   "source": "text_Abilities_zh-Hans.txt:27",
+   "status": "pkhex"
+  },
+  "Libero": {
+   "name": "自由者",
+   "source": "text_Abilities_zh-Hans.txt:237",
+   "status": "pkhex"
+  },
+  "Light Metal": {
+   "name": "轻金属",
+   "source": "text_Abilities_zh-Hans.txt:136",
+   "status": "pkhex"
+  },
+  "Lightning Rod": {
+   "name": "避雷针",
+   "source": "text_Abilities_zh-Hans.txt:32",
+   "status": "pkhex"
+  },
+  "Limber": {
+   "name": "柔软",
+   "source": "text_Abilities_zh-Hans.txt:8",
+   "status": "pkhex"
+  },
+  "Liquid Ooze": {
+   "name": "污泥浆",
+   "source": "text_Abilities_zh-Hans.txt:65",
+   "status": "pkhex"
+  },
+  "Liquid Voice": {
+   "name": "湿润之声",
+   "source": "text_Abilities_zh-Hans.txt:205",
+   "status": "pkhex"
+  },
+  "Long Reach": {
+   "name": "远隔",
+   "source": "text_Abilities_zh-Hans.txt:204",
+   "status": "pkhex"
+  },
+  "Magic Bounce": {
+   "name": "魔法镜",
+   "source": "text_Abilities_zh-Hans.txt:157",
+   "status": "pkhex"
+  },
+  "Magic Guard": {
+   "name": "魔法防守",
+   "source": "text_Abilities_zh-Hans.txt:99",
+   "status": "pkhex"
+  },
+  "Magician": {
+   "name": "魔术师",
+   "source": "text_Abilities_zh-Hans.txt:171",
+   "status": "pkhex"
+  },
+  "Magnet Pull": {
+   "name": "磁力",
+   "source": "text_Abilities_zh-Hans.txt:43",
+   "status": "pkhex"
+  },
+  "Marvel Scale": {
+   "name": "神奇鳞片",
+   "source": "text_Abilities_zh-Hans.txt:64",
+   "status": "pkhex"
+  },
+  "Mega Launcher": {
+   "name": "超级发射器",
+   "source": "text_Abilities_zh-Hans.txt:179",
+   "status": "pkhex"
+  },
+  "Merciless": {
+   "name": "不仁不义",
+   "source": "text_Abilities_zh-Hans.txt:197",
+   "status": "pkhex"
+  },
+  "Mimicry": {
+   "name": "拟态",
+   "source": "text_Abilities_zh-Hans.txt:251",
+   "status": "pkhex"
+  },
+  "Minus": {
+   "name": "负电",
+   "source": "text_Abilities_zh-Hans.txt:59",
+   "status": "pkhex"
+  },
+  "Mirror Armor": {
+   "name": "镜甲",
+   "source": "text_Abilities_zh-Hans.txt:241",
+   "status": "pkhex"
+  },
+  "Misty Surge": {
+   "name": "薄雾制造者",
+   "source": "text_Abilities_zh-Hans.txt:229",
+   "status": "pkhex"
+  },
+  "Mold Breaker": {
+   "name": "破格",
+   "source": "text_Abilities_zh-Hans.txt:105",
+   "status": "pkhex"
+  },
+  "Moody": {
+   "name": "心情不定",
+   "source": "text_Abilities_zh-Hans.txt:142",
+   "status": "pkhex"
+  },
+  "Motor Drive": {
+   "name": "电气引擎",
+   "source": "text_Abilities_zh-Hans.txt:79",
+   "status": "pkhex"
+  },
+  "Moxie": {
+   "name": "自信过度",
+   "source": "text_Abilities_zh-Hans.txt:154",
+   "status": "pkhex"
+  },
+  "Multiscale": {
+   "name": "多重鳞片",
+   "source": "text_Abilities_zh-Hans.txt:137",
+   "status": "pkhex"
+  },
+  "Mummy": {
+   "name": "木乃伊",
+   "source": "text_Abilities_zh-Hans.txt:153",
+   "status": "pkhex"
+  },
+  "Natural Cure": {
+   "name": "自然回复",
+   "source": "text_Abilities_zh-Hans.txt:31",
+   "status": "pkhex"
+  },
+  "Neutralizing Gas": {
+   "name": "化学变化气体",
+   "source": "text_Abilities_zh-Hans.txt:257",
+   "status": "pkhex"
+  },
+  "No Guard": {
+   "name": "无防守",
+   "source": "text_Abilities_zh-Hans.txt:100",
+   "status": "pkhex"
+  },
+  "Oblivious": {
+   "name": "迟钝",
+   "source": "text_Abilities_zh-Hans.txt:13",
+   "status": "pkhex"
+  },
+  "Overcoat": {
+   "name": "防尘",
+   "source": "text_Abilities_zh-Hans.txt:143",
+   "status": "pkhex"
+  },
+  "Overgrow": {
+   "name": "茂盛",
+   "source": "text_Abilities_zh-Hans.txt:66",
+   "status": "pkhex"
+  },
+  "Own Tempo": {
+   "name": "我行我素",
+   "source": "text_Abilities_zh-Hans.txt:21",
+   "status": "pkhex"
+  },
+  "Pastel Veil": {
+   "name": "粉彩护幕",
+   "source": "text_Abilities_zh-Hans.txt:258",
+   "status": "pkhex"
+  },
+  "Perish Body": {
+   "name": "灭亡之躯",
+   "source": "text_Abilities_zh-Hans.txt:254",
+   "status": "pkhex"
+  },
+  "Pickpocket": {
+   "name": "顺手牵羊",
+   "source": "text_Abilities_zh-Hans.txt:125",
+   "status": "pkhex"
+  },
+  "Pickup": {
+   "name": "捡拾",
+   "source": "text_Abilities_zh-Hans.txt:54",
+   "status": "pkhex"
+  },
+  "Pixilate": {
+   "name": "妖精皮肤",
+   "source": "text_Abilities_zh-Hans.txt:183",
+   "status": "pkhex"
+  },
+  "Plus": {
+   "name": "正电",
+   "source": "text_Abilities_zh-Hans.txt:58",
+   "status": "pkhex"
+  },
+  "Poison Point": {
+   "name": "毒刺",
+   "source": "text_Abilities_zh-Hans.txt:39",
+   "status": "pkhex"
+  },
+  "Poison Touch": {
+   "name": "毒手",
+   "source": "text_Abilities_zh-Hans.txt:144",
+   "status": "pkhex"
+  },
+  "Power Construct": {
+   "name": "群聚变形",
+   "source": "text_Abilities_zh-Hans.txt:212",
+   "status": "pkhex"
+  },
+  "Power Spot": {
+   "name": "能量点",
+   "source": "text_Abilities_zh-Hans.txt:250",
+   "status": "pkhex"
+  },
+  "Prankster": {
+   "name": "恶作剧之心",
+   "source": "text_Abilities_zh-Hans.txt:159",
+   "status": "pkhex"
+  },
+  "Pressure": {
+   "name": "压迫感",
+   "source": "text_Abilities_zh-Hans.txt:47",
+   "status": "pkhex"
+  },
+  "Prism Armor": {
+   "name": "棱镜装甲",
+   "source": "text_Abilities_zh-Hans.txt:233",
+   "status": "pkhex"
+  },
+  "Propeller Tail": {
+   "name": "螺旋尾鳍",
+   "source": "text_Abilities_zh-Hans.txt:240",
+   "status": "pkhex"
+  },
+  "Psychic Surge": {
+   "name": "精神制造者",
+   "source": "text_Abilities_zh-Hans.txt:228",
+   "status": "pkhex"
+  },
+  "Punk Rock": {
+   "name": "庞克摇滚",
+   "source": "text_Abilities_zh-Hans.txt:245",
+   "status": "pkhex"
+  },
+  "Queenly Majesty": {
+   "name": "女王的威严",
+   "source": "text_Abilities_zh-Hans.txt:215",
+   "status": "pkhex"
+  },
+  "Quick Draw": {
+   "name": "速击",
+   "source": "text_Abilities_zh-Hans.txt:260",
+   "status": "pkhex"
+  },
+  "Quick Feet": {
+   "name": "飞毛腿",
+   "source": "text_Abilities_zh-Hans.txt:96",
+   "status": "pkhex"
+  },
+  "RKS System": {
+   "name": "ＡＲ系统",
+   "source": "text_Abilities_zh-Hans.txt:226",
+   "status": "pkhex"
+  },
+  "Rain Dish": {
+   "name": "雨盘",
+   "source": "text_Abilities_zh-Hans.txt:45",
+   "status": "pkhex"
+  },
+  "Rattled": {
+   "name": "胆怯",
+   "source": "text_Abilities_zh-Hans.txt:156",
+   "status": "pkhex"
+  },
+  "Receiver": {
+   "name": "接球手",
+   "source": "text_Abilities_zh-Hans.txt:223",
+   "status": "pkhex"
+  },
+  "Reckless": {
+   "name": "舍身",
+   "source": "text_Abilities_zh-Hans.txt:121",
+   "status": "pkhex"
+  },
+  "Refrigerate": {
+   "name": "冰冻皮肤",
+   "source": "text_Abilities_zh-Hans.txt:175",
+   "status": "pkhex"
+  },
+  "Regenerator": {
+   "name": "再生力",
+   "source": "text_Abilities_zh-Hans.txt:145",
+   "status": "pkhex"
+  },
+  "Ripen": {
+   "name": "熟成",
+   "source": "text_Abilities_zh-Hans.txt:248",
+   "status": "pkhex"
+  },
+  "Rivalry": {
+   "name": "斗争心",
+   "source": "text_Abilities_zh-Hans.txt:80",
+   "status": "pkhex"
+  },
+  "Rock Head": {
+   "name": "坚硬脑袋",
+   "source": "text_Abilities_zh-Hans.txt:70",
+   "status": "pkhex"
+  },
+  "Rough Skin": {
+   "name": "粗糙皮肤",
+   "source": "text_Abilities_zh-Hans.txt:25",
+   "status": "pkhex"
+  },
+  "Run Away": {
+   "name": "逃跑",
+   "source": "text_Abilities_zh-Hans.txt:51",
+   "status": "pkhex"
+  },
+  "Sand Force": {
+   "name": "沙之力",
+   "source": "text_Abilities_zh-Hans.txt:160",
+   "status": "pkhex"
+  },
+  "Sand Rush": {
+   "name": "拨沙",
+   "source": "text_Abilities_zh-Hans.txt:147",
+   "status": "pkhex"
+  },
+  "Sand Spit": {
+   "name": "吐沙",
+   "source": "text_Abilities_zh-Hans.txt:246",
+   "status": "pkhex"
+  },
+  "Sand Stream": {
+   "name": "扬沙",
+   "source": "text_Abilities_zh-Hans.txt:46",
+   "status": "pkhex"
+  },
+  "Sand Veil": {
+   "name": "沙隐",
+   "source": "text_Abilities_zh-Hans.txt:9",
+   "status": "pkhex"
+  },
+  "Sap Sipper": {
+   "name": "食草",
+   "source": "text_Abilities_zh-Hans.txt:158",
+   "status": "pkhex"
+  },
+  "Schooling": {
+   "name": "鱼群",
+   "source": "text_Abilities_zh-Hans.txt:209",
+   "status": "pkhex"
+  },
+  "Scrappy": {
+   "name": "胆量",
+   "source": "text_Abilities_zh-Hans.txt:114",
+   "status": "pkhex"
+  },
+  "Screen Cleaner": {
+   "name": "除障",
+   "source": "text_Abilities_zh-Hans.txt:252",
+   "status": "pkhex"
+  },
+  "Serene Grace": {
+   "name": "天恩",
+   "source": "text_Abilities_zh-Hans.txt:33",
+   "status": "pkhex"
+  },
+  "Shadow Shield": {
+   "name": "幻影防守",
+   "source": "text_Abilities_zh-Hans.txt:232",
+   "status": "pkhex"
+  },
+  "Shadow Tag": {
+   "name": "踩影",
+   "source": "text_Abilities_zh-Hans.txt:24",
+   "status": "pkhex"
+  },
+  "Shed Skin": {
+   "name": "蜕皮",
+   "source": "text_Abilities_zh-Hans.txt:62",
+   "status": "pkhex"
+  },
+  "Sheer Force": {
+   "name": "强行",
+   "source": "text_Abilities_zh-Hans.txt:126",
+   "status": "pkhex"
+  },
+  "Shell Armor": {
+   "name": "硬壳盔甲",
+   "source": "text_Abilities_zh-Hans.txt:76",
+   "status": "pkhex"
+  },
+  "Shield Dust": {
+   "name": "鳞粉",
+   "source": "text_Abilities_zh-Hans.txt:20",
+   "status": "pkhex"
+  },
+  "Simple": {
+   "name": "单纯",
+   "source": "text_Abilities_zh-Hans.txt:87",
+   "status": "pkhex"
+  },
+  "Skill Link": {
+   "name": "连续攻击",
+   "source": "text_Abilities_zh-Hans.txt:93",
+   "status": "pkhex"
+  },
+  "Slow Start": {
+   "name": "慢启动",
+   "source": "text_Abilities_zh-Hans.txt:113",
+   "status": "pkhex"
+  },
+  "Slush Rush": {
+   "name": "拨雪",
+   "source": "text_Abilities_zh-Hans.txt:203",
+   "status": "pkhex"
+  },
+  "Sniper": {
+   "name": "狙击手",
+   "source": "text_Abilities_zh-Hans.txt:98",
+   "status": "pkhex"
+  },
+  "Snow Cloak": {
+   "name": "雪隐",
+   "source": "text_Abilities_zh-Hans.txt:82",
+   "status": "pkhex"
+  },
+  "Snow Warning": {
+   "name": "降雪",
+   "source": "text_Abilities_zh-Hans.txt:118",
+   "status": "pkhex"
+  },
+  "Solar Power": {
+   "name": "太阳之力",
+   "source": "text_Abilities_zh-Hans.txt:95",
+   "status": "pkhex"
+  },
+  "Solid Rock": {
+   "name": "坚硬岩石",
+   "source": "text_Abilities_zh-Hans.txt:117",
+   "status": "pkhex"
+  },
+  "Soul-Heart": {
+   "name": "魂心",
+   "source": "text_Abilities_zh-Hans.txt:221",
+   "status": "pkhex"
+  },
+  "Soundproof": {
+   "name": "隔音",
+   "source": "text_Abilities_zh-Hans.txt:44",
+   "status": "pkhex"
+  },
+  "Speed Boost": {
+   "name": "加速",
+   "source": "text_Abilities_zh-Hans.txt:4",
+   "status": "pkhex"
+  },
+  "Stakeout": {
+   "name": "蹲守",
+   "source": "text_Abilities_zh-Hans.txt:199",
+   "status": "pkhex"
+  },
+  "Stall": {
+   "name": "慢出",
+   "source": "text_Abilities_zh-Hans.txt:101",
+   "status": "pkhex"
+  },
+  "Stalwart": {
+   "name": "坚毅",
+   "source": "text_Abilities_zh-Hans.txt:243",
+   "status": "pkhex"
+  },
+  "Stamina": {
+   "name": "持久力",
+   "source": "text_Abilities_zh-Hans.txt:193",
+   "status": "pkhex"
+  },
+  "Stance Change": {
+   "name": "战斗切换",
+   "source": "text_Abilities_zh-Hans.txt:177",
+   "status": "pkhex"
+  },
+  "Static": {
+   "name": "静电",
+   "source": "text_Abilities_zh-Hans.txt:10",
+   "status": "pkhex"
+  },
+  "Steadfast": {
+   "name": "不屈之心",
+   "source": "text_Abilities_zh-Hans.txt:81",
+   "status": "pkhex"
+  },
+  "Steam Engine": {
+   "name": "蒸汽机",
+   "source": "text_Abilities_zh-Hans.txt:244",
+   "status": "pkhex"
+  },
+  "Steelworker": {
+   "name": "钢能力者",
+   "source": "text_Abilities_zh-Hans.txt:201",
+   "status": "pkhex"
+  },
+  "Steely Spirit": {
+   "name": "钢之意志",
+   "source": "text_Abilities_zh-Hans.txt:253",
+   "status": "pkhex"
+  },
+  "Stench": {
+   "name": "恶臭",
+   "source": "text_Abilities_zh-Hans.txt:2",
+   "status": "pkhex"
+  },
+  "Sticky Hold": {
+   "name": "黏着",
+   "source": "text_Abilities_zh-Hans.txt:61",
+   "status": "pkhex"
+  },
+  "Storm Drain": {
+   "name": "引水",
+   "source": "text_Abilities_zh-Hans.txt:115",
+   "status": "pkhex"
+  },
+  "Strong Jaw": {
+   "name": "强壮之颚",
+   "source": "text_Abilities_zh-Hans.txt:174",
+   "status": "pkhex"
+  },
+  "Sturdy": {
+   "name": "结实",
+   "source": "text_Abilities_zh-Hans.txt:6",
+   "status": "pkhex"
+  },
+  "Suction Cups": {
+   "name": "吸盘",
+   "source": "text_Abilities_zh-Hans.txt:22",
+   "status": "pkhex"
+  },
+  "Super Luck": {
+   "name": "超幸运",
+   "source": "text_Abilities_zh-Hans.txt:106",
+   "status": "pkhex"
+  },
+  "Surge Surfer": {
+   "name": "冲浪之尾",
+   "source": "text_Abilities_zh-Hans.txt:208",
+   "status": "pkhex"
+  },
+  "Swarm": {
+   "name": "虫之预感",
+   "source": "text_Abilities_zh-Hans.txt:69",
+   "status": "pkhex"
+  },
+  "Sweet Veil": {
+   "name": "甜幕",
+   "source": "text_Abilities_zh-Hans.txt:176",
+   "status": "pkhex"
+  },
+  "Swift Swim": {
+   "name": "悠游自如",
+   "source": "text_Abilities_zh-Hans.txt:34",
+   "status": "pkhex"
+  },
+  "Symbiosis": {
+   "name": "共生",
+   "source": "text_Abilities_zh-Hans.txt:181",
+   "status": "pkhex"
+  },
+  "Synchronize": {
+   "name": "同步",
+   "source": "text_Abilities_zh-Hans.txt:29",
+   "status": "pkhex"
+  },
+  "Tangled Feet": {
+   "name": "蹒跚",
+   "source": "text_Abilities_zh-Hans.txt:78",
+   "status": "pkhex"
+  },
+  "Tangling Hair": {
+   "name": "卷发",
+   "source": "text_Abilities_zh-Hans.txt:222",
+   "status": "pkhex"
+  },
+  "Technician": {
+   "name": "技术高手",
+   "source": "text_Abilities_zh-Hans.txt:102",
+   "status": "pkhex"
+  },
+  "Telepathy": {
+   "name": "心灵感应",
+   "source": "text_Abilities_zh-Hans.txt:141",
+   "status": "pkhex"
+  },
+  "Teravolt": {
+   "name": "兆级电压",
+   "source": "text_Abilities_zh-Hans.txt:165",
+   "status": "pkhex"
+  },
+  "Thick Fat": {
+   "name": "厚脂肪",
+   "source": "text_Abilities_zh-Hans.txt:48",
+   "status": "pkhex"
+  },
+  "Tinted Lens": {
+   "name": "有色眼镜",
+   "source": "text_Abilities_zh-Hans.txt:111",
+   "status": "pkhex"
+  },
+  "Torrent": {
+   "name": "激流",
+   "source": "text_Abilities_zh-Hans.txt:68",
+   "status": "pkhex"
+  },
+  "Tough Claws": {
+   "name": "硬爪",
+   "source": "text_Abilities_zh-Hans.txt:182",
+   "status": "pkhex"
+  },
+  "Trace": {
+   "name": "复制",
+   "source": "text_Abilities_zh-Hans.txt:37",
+   "status": "pkhex"
+  },
+  "Transistor": {
+   "name": "电晶体",
+   "source": "text_Abilities_zh-Hans.txt:263",
+   "status": "pkhex"
+  },
+  "Triage": {
+   "name": "先行治疗",
+   "source": "text_Abilities_zh-Hans.txt:206",
+   "status": "pkhex"
+  },
+  "Truant": {
+   "name": "懒惰",
+   "source": "text_Abilities_zh-Hans.txt:55",
+   "status": "pkhex"
+  },
+  "Turboblaze": {
+   "name": "涡轮火焰",
+   "source": "text_Abilities_zh-Hans.txt:164",
+   "status": "pkhex"
+  },
+  "Unaware": {
+   "name": "纯朴",
+   "source": "text_Abilities_zh-Hans.txt:110",
+   "status": "pkhex"
+  },
+  "Unburden": {
+   "name": "轻装",
+   "source": "text_Abilities_zh-Hans.txt:85",
+   "status": "pkhex"
+  },
+  "Unnerve": {
+   "name": "紧张感",
+   "source": "text_Abilities_zh-Hans.txt:128",
+   "status": "pkhex"
+  },
+  "Unseen Fist": {
+   "name": "无形拳",
+   "source": "text_Abilities_zh-Hans.txt:261",
+   "status": "pkhex"
+  },
+  "Victory Star": {
+   "name": "胜利之星",
+   "source": "text_Abilities_zh-Hans.txt:163",
+   "status": "pkhex"
+  },
+  "Vital Spirit": {
+   "name": "干劲",
+   "source": "text_Abilities_zh-Hans.txt:73",
+   "status": "pkhex"
+  },
+  "Volt Absorb": {
+   "name": "蓄电",
+   "source": "text_Abilities_zh-Hans.txt:11",
+   "status": "pkhex"
+  },
+  "Wandering Spirit": {
+   "name": "游魂",
+   "source": "text_Abilities_zh-Hans.txt:255",
+   "status": "pkhex"
+  },
+  "Water Absorb": {
+   "name": "储水",
+   "source": "text_Abilities_zh-Hans.txt:12",
+   "status": "pkhex"
+  },
+  "Water Bubble": {
+   "name": "水泡",
+   "source": "text_Abilities_zh-Hans.txt:200",
+   "status": "pkhex"
+  },
+  "Water Compaction": {
+   "name": "遇水凝固",
+   "source": "text_Abilities_zh-Hans.txt:196",
+   "status": "pkhex"
+  },
+  "Water Veil": {
+   "name": "水幕",
+   "source": "text_Abilities_zh-Hans.txt:42",
+   "status": "pkhex"
+  },
+  "Weak Armor": {
+   "name": "碎裂铠甲",
+   "source": "text_Abilities_zh-Hans.txt:134",
+   "status": "pkhex"
+  },
+  "White Smoke": {
+   "name": "白色烟雾",
+   "source": "text_Abilities_zh-Hans.txt:74",
+   "status": "pkhex"
+  },
+  "Wimp Out": {
+   "name": "跃跃欲逃",
+   "source": "text_Abilities_zh-Hans.txt:194",
+   "status": "pkhex"
+  },
+  "Wonder Guard": {
+   "name": "神奇守护",
+   "source": "text_Abilities_zh-Hans.txt:26",
+   "status": "pkhex"
+  },
+  "Wonder Skin": {
+   "name": "奇迹皮肤",
+   "source": "text_Abilities_zh-Hans.txt:148",
+   "status": "pkhex"
+  },
+  "Zen Mode": {
+   "name": "达摩模式",
+   "source": "text_Abilities_zh-Hans.txt:162",
+   "status": "pkhex"
+  }
+ },
+ "items": {
+  "Absorb Bulb": {
+   "name": "球根",
+   "source": "text_Items_zh-Hans.txt:546",
+   "status": "pkhex"
+  },
+  "Berry Juice": {
+   "name": "树果汁",
+   "source": "text_Items_zh-Hans.txt:44",
+   "status": "pkhex"
+  },
+  "Big Mushroom": {
+   "name": "大蘑菇",
+   "source": "text_Items_zh-Hans.txt:88",
+   "status": "pkhex"
+  },
+  "Big Pearl": {
+   "name": "大珍珠",
+   "source": "text_Items_zh-Hans.txt:90",
+   "status": "pkhex"
+  },
+  "Big Root": {
+   "name": "大根茎",
+   "source": "text_Items_zh-Hans.txt:297",
+   "status": "pkhex"
+  },
+  "Black Belt": {
+   "name": "黑带",
+   "source": "text_Items_zh-Hans.txt:242",
+   "status": "pkhex"
+  },
+  "Black Glasses": {
+   "name": "黑色眼镜",
+   "source": "text_Items_zh-Hans.txt:241",
+   "status": "pkhex"
+  },
+  "Black Sludge": {
+   "name": "黑色污泥",
+   "source": "text_Items_zh-Hans.txt:282",
+   "status": "pkhex"
+  },
+  "Cell Battery": {
+   "name": "充电电池",
+   "source": "text_Items_zh-Hans.txt:547",
+   "status": "pkhex"
+  },
+  "Charcoal": {
+   "name": "木炭",
+   "source": "text_Items_zh-Hans.txt:250",
+   "status": "pkhex"
+  },
+  "Chesto Berry": {
+   "name": "零余果",
+   "source": "text_Items_zh-Hans.txt:151",
+   "status": "pkhex"
+  },
+  "Dive Ball": {
+   "name": "潜水球",
+   "source": "text_Items_zh-Hans.txt:8",
+   "status": "pkhex"
+  },
+  "Dragon Fang": {
+   "name": "龙之牙",
+   "source": "text_Items_zh-Hans.txt:251",
+   "status": "pkhex"
+  },
+  "Dragon Scale": {
+   "name": "龙之鳞片",
+   "source": "text_Items_zh-Hans.txt:236",
+   "status": "pkhex"
+  },
+  "Dusk Ball": {
+   "name": "黑暗球",
+   "source": "text_Items_zh-Hans.txt:14",
+   "status": "pkhex"
+  },
+  "Electirizer": {
+   "name": "电力增幅器",
+   "source": "text_Items_zh-Hans.txt:323",
+   "status": "pkhex"
+  },
+  "Electric Seed": {
+   "name": "电气种子",
+   "source": "text_Items_zh-Hans.txt:882",
+   "status": "pkhex"
+  },
+  "Everstone": {
+   "name": "不变之石",
+   "source": "text_Items_zh-Hans.txt:230",
+   "status": "pkhex"
+  },
+  "Fast Ball": {
+   "name": "速度球",
+   "source": "text_Items_zh-Hans.txt:493",
+   "status": "pkhex"
+  },
+  "Focus Band": {
+   "name": "气势头带",
+   "source": "text_Items_zh-Hans.txt:231",
+   "status": "pkhex"
+  },
+  "Friend Ball": {
+   "name": "友友球",
+   "source": "text_Items_zh-Hans.txt:498",
+   "status": "pkhex"
+  },
+  "Grassy Seed": {
+   "name": "青草种子",
+   "source": "text_Items_zh-Hans.txt:885",
+   "status": "pkhex"
+  },
+  "Great Ball": {
+   "name": "超级球",
+   "source": "text_Items_zh-Hans.txt:4",
+   "status": "pkhex"
+  },
+  "Grip Claw": {
+   "name": "紧缠钩爪",
+   "source": "text_Items_zh-Hans.txt:287",
+   "status": "pkhex"
+  },
+  "Hard Stone": {
+   "name": "硬石头",
+   "source": "text_Items_zh-Hans.txt:239",
+   "status": "pkhex"
+  },
+  "Heal Ball": {
+   "name": "治愈球",
+   "source": "text_Items_zh-Hans.txt:15",
+   "status": "pkhex"
+  },
+  "Heavy Ball": {
+   "name": "沉重球",
+   "source": "text_Items_zh-Hans.txt:496",
+   "status": "pkhex"
+  },
+  "Honey": {
+   "name": "甜甜蜜",
+   "source": "text_Items_zh-Hans.txt:95",
+   "status": "pkhex"
+  },
+  "Iron Ball": {
+   "name": "黑色铁球",
+   "source": "text_Items_zh-Hans.txt:279",
+   "status": "pkhex"
+  },
+  "King’s Rock": {
+   "name": "王者之证",
+   "source": "text_Items_zh-Hans.txt:222",
+   "status": "pkhex"
+  },
+  "Lagging Tail": {
+   "name": "后攻之尾",
+   "source": "text_Items_zh-Hans.txt:280",
+   "status": "pkhex"
+  },
+  "Leek": {
+   "name": "大葱",
+   "source": "text_Items_zh-Hans.txt:260",
+   "status": "pkhex"
+  },
+  "Leftovers": {
+   "name": "吃剩的东西",
+   "source": "text_Items_zh-Hans.txt:235",
+   "status": "pkhex"
+  },
+  "Level Ball": {
+   "name": "等级球",
+   "source": "text_Items_zh-Hans.txt:494",
+   "status": "pkhex"
+  },
+  "Light Ball": {
+   "name": "电气球",
+   "source": "text_Items_zh-Hans.txt:237",
+   "status": "pkhex"
+  },
+  "Light Clay": {
+   "name": "光之黏土",
+   "source": "text_Items_zh-Hans.txt:270",
+   "status": "pkhex"
+  },
+  "Love Ball": {
+   "name": "甜蜜球",
+   "source": "text_Items_zh-Hans.txt:497",
+   "status": "pkhex"
+  },
+  "Lucky Egg": {
+   "name": "幸运蛋",
+   "source": "text_Items_zh-Hans.txt:232",
+   "status": "pkhex"
+  },
+  "Lum Berry": {
+   "name": "木子果",
+   "source": "text_Items_zh-Hans.txt:158",
+   "status": "pkhex"
+  },
+  "Luminous Moss": {
+   "name": "光苔",
+   "source": "text_Items_zh-Hans.txt:649",
+   "status": "pkhex"
+  },
+  "Lure Ball": {
+   "name": "诱饵球",
+   "source": "text_Items_zh-Hans.txt:495",
+   "status": "pkhex"
+  },
+  "Luxury Ball": {
+   "name": "豪华球",
+   "source": "text_Items_zh-Hans.txt:12",
+   "status": "pkhex"
+  },
+  "Magmarizer": {
+   "name": "熔岩增幅器",
+   "source": "text_Items_zh-Hans.txt:324",
+   "status": "pkhex"
+  },
+  "Master Ball": {
+   "name": "大师球",
+   "source": "text_Items_zh-Hans.txt:2",
+   "status": "pkhex"
+  },
+  "Max Revive": {
+   "name": "活力块",
+   "source": "text_Items_zh-Hans.txt:30",
+   "status": "pkhex"
+  },
+  "Mental Herb": {
+   "name": "心灵香草",
+   "source": "text_Items_zh-Hans.txt:220",
+   "status": "pkhex"
+  },
+  "Metal Coat": {
+   "name": "金属膜",
+   "source": "text_Items_zh-Hans.txt:234",
+   "status": "pkhex"
+  },
+  "Metal Powder": {
+   "name": "金属粉",
+   "source": "text_Items_zh-Hans.txt:258",
+   "status": "pkhex"
+  },
+  "Miracle Seed": {
+   "name": "奇迹种子",
+   "source": "text_Items_zh-Hans.txt:240",
+   "status": "pkhex"
+  },
+  "Misty Seed": {
+   "name": "薄雾种子",
+   "source": "text_Items_zh-Hans.txt:884",
+   "status": "pkhex"
+  },
+  "Moomoo Milk": {
+   "name": "哞哞鲜奶",
+   "source": "text_Items_zh-Hans.txt:34",
+   "status": "pkhex"
+  },
+  "Moon Ball": {
+   "name": "月亮球",
+   "source": "text_Items_zh-Hans.txt:499",
+   "status": "pkhex"
+  },
+  "Moon Stone": {
+   "name": "月之石",
+   "source": "text_Items_zh-Hans.txt:82",
+   "status": "pkhex"
+  },
+  "Mystic Water": {
+   "name": "神秘水滴",
+   "source": "text_Items_zh-Hans.txt:244",
+   "status": "pkhex"
+  },
+  "Nest Ball": {
+   "name": "巢穴球",
+   "source": "text_Items_zh-Hans.txt:9",
+   "status": "pkhex"
+  },
+  "Net Ball": {
+   "name": "捕网球",
+   "source": "text_Items_zh-Hans.txt:7",
+   "status": "pkhex"
+  },
+  "Never-Melt Ice": {
+   "name": "不融冰",
+   "source": "text_Items_zh-Hans.txt:247",
+   "status": "pkhex"
+  },
+  "Oran Berry": {
+   "name": "橙橙果",
+   "source": "text_Items_zh-Hans.txt:156",
+   "status": "pkhex"
+  },
+  "Oval Stone": {
+   "name": "浑圆之石",
+   "source": "text_Items_zh-Hans.txt:111",
+   "status": "pkhex"
+  },
+  "PP Max": {
+   "name": "ＰＰ极限提升剂",
+   "source": "text_Items_zh-Hans.txt:54",
+   "status": "pkhex"
+  },
+  "PP Up": {
+   "name": "ＰＰ提升剂",
+   "source": "text_Items_zh-Hans.txt:52",
+   "status": "pkhex"
+  },
+  "Pearl": {
+   "name": "珍珠",
+   "source": "text_Items_zh-Hans.txt:89",
+   "status": "pkhex"
+  },
+  "Persim Berry": {
+   "name": "柿仔果",
+   "source": "text_Items_zh-Hans.txt:157",
+   "status": "pkhex"
+  },
+  "Poison Barb": {
+   "name": "毒针",
+   "source": "text_Items_zh-Hans.txt:246",
+   "status": "pkhex"
+  },
+  "Poké Ball": {
+   "name": "精灵球",
+   "source": "text_Items_zh-Hans.txt:5",
+   "status": "pkhex"
+  },
+  "Potion": {
+   "name": "伤药",
+   "source": "text_Items_zh-Hans.txt:18",
+   "status": "pkhex"
+  },
+  "Power Herb": {
+   "name": "强力香草",
+   "source": "text_Items_zh-Hans.txt:272",
+   "status": "pkhex"
+  },
+  "Premier Ball": {
+   "name": "纪念球",
+   "source": "text_Items_zh-Hans.txt:13",
+   "status": "pkhex"
+  },
+  "Pretty Feather": {
+   "name": "美丽之羽",
+   "source": "text_Items_zh-Hans.txt:572",
+   "status": "pkhex"
+  },
+  "Psychic Seed": {
+   "name": "精神种子",
+   "source": "text_Items_zh-Hans.txt:883",
+   "status": "pkhex"
+  },
+  "Quick Ball": {
+   "name": "先机球",
+   "source": "text_Items_zh-Hans.txt:16",
+   "status": "pkhex"
+  },
+  "Quick Claw": {
+   "name": "先制之爪",
+   "source": "text_Items_zh-Hans.txt:218",
+   "status": "pkhex"
+  },
+  "Quick Powder": {
+   "name": "速度粉",
+   "source": "text_Items_zh-Hans.txt:275",
+   "status": "pkhex"
+  },
+  "Rare Candy": {
+   "name": "神奇糖果",
+   "source": "text_Items_zh-Hans.txt:51",
+   "status": "pkhex"
+  },
+  "Razor Claw": {
+   "name": "锐利之爪",
+   "source": "text_Items_zh-Hans.txt:327",
+   "status": "pkhex"
+  },
+  "Repeat Ball": {
+   "name": "重复球",
+   "source": "text_Items_zh-Hans.txt:10",
+   "status": "pkhex"
+  },
+  "Revive": {
+   "name": "活力碎片",
+   "source": "text_Items_zh-Hans.txt:29",
+   "status": "pkhex"
+  },
+  "Ribbon Sweet": {
+   "name": "蝴蝶结糖饰",
+   "source": "text_Items_zh-Hans.txt:1116",
+   "status": "pkhex"
+  },
+  "Safari Ball": {
+   "name": "狩猎球",
+   "source": "text_Items_zh-Hans.txt:6",
+   "status": "pkhex"
+  },
+  "Shed Shell": {
+   "name": "美丽空壳",
+   "source": "text_Items_zh-Hans.txt:296",
+   "status": "pkhex"
+  },
+  "Silk Scarf": {
+   "name": "丝绸围巾",
+   "source": "text_Items_zh-Hans.txt:252",
+   "status": "pkhex"
+  },
+  "Silver Powder": {
+   "name": "银粉",
+   "source": "text_Items_zh-Hans.txt:223",
+   "status": "pkhex"
+  },
+  "Sitrus Berry": {
+   "name": "文柚果",
+   "source": "text_Items_zh-Hans.txt:159",
+   "status": "pkhex"
+  },
+  "Smoke Ball": {
+   "name": "烟雾球",
+   "source": "text_Items_zh-Hans.txt:229",
+   "status": "pkhex"
+  },
+  "Snowball": {
+   "name": "雪球",
+   "source": "text_Items_zh-Hans.txt:650",
+   "status": "pkhex"
+  },
+  "Soft Sand": {
+   "name": "柔软沙子",
+   "source": "text_Items_zh-Hans.txt:238",
+   "status": "pkhex"
+  },
+  "Spell Tag": {
+   "name": "咒术之符",
+   "source": "text_Items_zh-Hans.txt:248",
+   "status": "pkhex"
+  },
+  "Sport Ball": {
+   "name": "竞赛球",
+   "source": "text_Items_zh-Hans.txt:500",
+   "status": "pkhex"
+  },
+  "Star Piece": {
+   "name": "星星碎片",
+   "source": "text_Items_zh-Hans.txt:92",
+   "status": "pkhex"
+  },
+  "Star Sweet": {
+   "name": "星星糖饰",
+   "source": "text_Items_zh-Hans.txt:1115",
+   "status": "pkhex"
+  },
+  "Stardust": {
+   "name": "星星沙子",
+   "source": "text_Items_zh-Hans.txt:91",
+   "status": "pkhex"
+  },
+  "Sticky Barb": {
+   "name": "附着针",
+   "source": "text_Items_zh-Hans.txt:289",
+   "status": "pkhex"
+  },
+  "Strawberry Sweet": {
+   "name": "草莓糖饰",
+   "source": "text_Items_zh-Hans.txt:1110",
+   "status": "pkhex"
+  },
+  "Sun Stone": {
+   "name": "日之石",
+   "source": "text_Items_zh-Hans.txt:81",
+   "status": "pkhex"
+  },
+  "Thick Club": {
+   "name": "粗骨头",
+   "source": "text_Items_zh-Hans.txt:259",
+   "status": "pkhex"
+  },
+  "Timer Ball": {
+   "name": "计时球",
+   "source": "text_Items_zh-Hans.txt:11",
+   "status": "pkhex"
+  },
+  "Tiny Mushroom": {
+   "name": "小蘑菇",
+   "source": "text_Items_zh-Hans.txt:87",
+   "status": "pkhex"
+  },
+  "Twisted Spoon": {
+   "name": "弯曲的汤匙",
+   "source": "text_Items_zh-Hans.txt:249",
+   "status": "pkhex"
+  },
+  "Ultra Ball": {
+   "name": "高级球",
+   "source": "text_Items_zh-Hans.txt:3",
+   "status": "pkhex"
+  },
+  "Wide Lens": {
+   "name": "广角镜",
+   "source": "text_Items_zh-Hans.txt:266",
+   "status": "pkhex"
+  }
+ },
+ "moves": {
+  "Absorb": {
+   "name": "吸取",
+   "source": "text_Moves_zh-Hans.txt:72",
+   "status": "pkhex"
+  },
+  "Acid": {
+   "name": "溶解液",
+   "source": "text_Moves_zh-Hans.txt:52",
+   "status": "pkhex"
+  },
+  "Acid Armor": {
+   "name": "溶化",
+   "source": "text_Moves_zh-Hans.txt:152",
+   "status": "pkhex"
+  },
+  "Acid Spray": {
+   "name": "酸液炸弹",
+   "source": "text_Moves_zh-Hans.txt:492",
+   "status": "pkhex"
+  },
+  "Acupressure": {
+   "name": "点穴",
+   "source": "text_Moves_zh-Hans.txt:368",
+   "status": "pkhex"
+  },
+  "Aerial Ace": {
+   "name": "燕返",
+   "source": "text_Moves_zh-Hans.txt:333",
+   "status": "pkhex"
+  },
+  "After You": {
+   "name": "您先请",
+   "source": "text_Moves_zh-Hans.txt:496",
+   "status": "pkhex"
+  },
+  "Air Cutter": {
+   "name": "空气利刃",
+   "source": "text_Moves_zh-Hans.txt:315",
+   "status": "pkhex"
+  },
+  "Ancient Power": {
+   "name": "原始之力",
+   "source": "text_Moves_zh-Hans.txt:247",
+   "status": "pkhex"
+  },
+  "Aqua Jet": {
+   "name": "水流喷射",
+   "source": "text_Moves_zh-Hans.txt:454",
+   "status": "pkhex"
+  },
+  "Aqua Ring": {
+   "name": "水流环",
+   "source": "text_Moves_zh-Hans.txt:393",
+   "status": "pkhex"
+  },
+  "Aqua Tail": {
+   "name": "水流尾",
+   "source": "text_Moves_zh-Hans.txt:402",
+   "status": "pkhex"
+  },
+  "Aromatherapy": {
+   "name": "芳香治疗",
+   "source": "text_Moves_zh-Hans.txt:313",
+   "status": "pkhex"
+  },
+  "Aromatic Mist": {
+   "name": "芳香薄雾",
+   "source": "text_Moves_zh-Hans.txt:598",
+   "status": "pkhex"
+  },
+  "Astonish": {
+   "name": "惊吓",
+   "source": "text_Moves_zh-Hans.txt:311",
+   "status": "pkhex"
+  },
+  "Aurora Beam": {
+   "name": "极光束",
+   "source": "text_Moves_zh-Hans.txt:63",
+   "status": "pkhex"
+  },
+  "Aurora Veil": {
+   "name": "极光幕",
+   "source": "text_Moves_zh-Hans.txt:695",
+   "status": "pkhex"
+  },
+  "Autotomize": {
+   "name": "身体轻量化",
+   "source": "text_Moves_zh-Hans.txt:476",
+   "status": "pkhex"
+  },
+  "Baby-Doll Eyes": {
+   "name": "圆瞳",
+   "source": "text_Moves_zh-Hans.txt:609",
+   "status": "pkhex"
+  },
+  "Belch": {
+   "name": "打嗝",
+   "source": "text_Moves_zh-Hans.txt:563",
+   "status": "pkhex"
+  },
+  "Belly Drum": {
+   "name": "腹鼓",
+   "source": "text_Moves_zh-Hans.txt:188",
+   "status": "pkhex"
+  },
+  "Bind": {
+   "name": "绑紧",
+   "source": "text_Moves_zh-Hans.txt:21",
+   "status": "pkhex"
+  },
+  "Bite": {
+   "name": "咬住",
+   "source": "text_Moves_zh-Hans.txt:45",
+   "status": "pkhex"
+  },
+  "Block": {
+   "name": "挡路",
+   "source": "text_Moves_zh-Hans.txt:336",
+   "status": "pkhex"
+  },
+  "Bubble Beam": {
+   "name": "泡沫光线",
+   "source": "text_Moves_zh-Hans.txt:62",
+   "status": "pkhex"
+  },
+  "Bug Bite": {
+   "name": "虫咬",
+   "source": "text_Moves_zh-Hans.txt:451",
+   "status": "pkhex"
+  },
+  "Bullet Punch": {
+   "name": "子弹拳",
+   "source": "text_Moves_zh-Hans.txt:419",
+   "status": "pkhex"
+  },
+  "Charge": {
+   "name": "充电",
+   "source": "text_Moves_zh-Hans.txt:269",
+   "status": "pkhex"
+  },
+  "Circle Throw": {
+   "name": "巴投",
+   "source": "text_Moves_zh-Hans.txt:510",
+   "status": "pkhex"
+  },
+  "Clear Smog": {
+   "name": "清除之烟",
+   "source": "text_Moves_zh-Hans.txt:500",
+   "status": "pkhex"
+  },
+  "Confuse Ray": {
+   "name": "奇异之光",
+   "source": "text_Moves_zh-Hans.txt:110",
+   "status": "pkhex"
+  },
+  "Confusion": {
+   "name": "念力",
+   "source": "text_Moves_zh-Hans.txt:94",
+   "status": "pkhex"
+  },
+  "Copycat": {
+   "name": "仿效",
+   "source": "text_Moves_zh-Hans.txt:384",
+   "status": "pkhex"
+  },
+  "Cotton Guard": {
+   "name": "棉花防守",
+   "source": "text_Moves_zh-Hans.txt:539",
+   "status": "pkhex"
+  },
+  "Cotton Spore": {
+   "name": "棉孢子",
+   "source": "text_Moves_zh-Hans.txt:179",
+   "status": "pkhex"
+  },
+  "Counter": {
+   "name": "双倍奉还",
+   "source": "text_Moves_zh-Hans.txt:69",
+   "status": "pkhex"
+  },
+  "Covet": {
+   "name": "渴望",
+   "source": "text_Moves_zh-Hans.txt:344",
+   "status": "pkhex"
+  },
+  "Cross Chop": {
+   "name": "十字劈",
+   "source": "text_Moves_zh-Hans.txt:239",
+   "status": "pkhex"
+  },
+  "Crush Claw": {
+   "name": "撕裂爪",
+   "source": "text_Moves_zh-Hans.txt:307",
+   "status": "pkhex"
+  },
+  "Curse": {
+   "name": "咒术",
+   "source": "text_Moves_zh-Hans.txt:175",
+   "status": "pkhex"
+  },
+  "Defense Curl": {
+   "name": "变圆",
+   "source": "text_Moves_zh-Hans.txt:112",
+   "status": "pkhex"
+  },
+  "Defog": {
+   "name": "清除浓雾",
+   "source": "text_Moves_zh-Hans.txt:433",
+   "status": "pkhex"
+  },
+  "Destiny Bond": {
+   "name": "同命",
+   "source": "text_Moves_zh-Hans.txt:195",
+   "status": "pkhex"
+  },
+  "Detect": {
+   "name": "看穿",
+   "source": "text_Moves_zh-Hans.txt:198",
+   "status": "pkhex"
+  },
+  "Disable": {
+   "name": "定身法",
+   "source": "text_Moves_zh-Hans.txt:51",
+   "status": "pkhex"
+  },
+  "Disarming Voice": {
+   "name": "魅惑之声",
+   "source": "text_Moves_zh-Hans.txt:575",
+   "status": "pkhex"
+  },
+  "Discharge": {
+   "name": "放电",
+   "source": "text_Moves_zh-Hans.txt:436",
+   "status": "pkhex"
+  },
+  "Double Hit": {
+   "name": "二连击",
+   "source": "text_Moves_zh-Hans.txt:459",
+   "status": "pkhex"
+  },
+  "Double Kick": {
+   "name": "二连踢",
+   "source": "text_Moves_zh-Hans.txt:25",
+   "status": "pkhex"
+  },
+  "Double Team": {
+   "name": "影子分身",
+   "source": "text_Moves_zh-Hans.txt:105",
+   "status": "pkhex"
+  },
+  "Double-Edge": {
+   "name": "舍身冲撞",
+   "source": "text_Moves_zh-Hans.txt:39",
+   "status": "pkhex"
+  },
+  "Dragon Breath": {
+   "name": "龙息",
+   "source": "text_Moves_zh-Hans.txt:226",
+   "status": "pkhex"
+  },
+  "Dragon Rush": {
+   "name": "龙之俯冲",
+   "source": "text_Moves_zh-Hans.txt:408",
+   "status": "pkhex"
+  },
+  "Dragon Tail": {
+   "name": "龙尾",
+   "source": "text_Moves_zh-Hans.txt:526",
+   "status": "pkhex"
+  },
+  "Dream Eater": {
+   "name": "食梦",
+   "source": "text_Moves_zh-Hans.txt:139",
+   "status": "pkhex"
+  },
+  "Drill Peck": {
+   "name": "啄钻",
+   "source": "text_Moves_zh-Hans.txt:66",
+   "status": "pkhex"
+  },
+  "Dynamic Punch": {
+   "name": "爆裂拳",
+   "source": "text_Moves_zh-Hans.txt:224",
+   "status": "pkhex"
+  },
+  "Endeavor": {
+   "name": "蛮干",
+   "source": "text_Moves_zh-Hans.txt:284",
+   "status": "pkhex"
+  },
+  "Entrainment": {
+   "name": "找伙伴",
+   "source": "text_Moves_zh-Hans.txt:495",
+   "status": "pkhex"
+  },
+  "Explosion": {
+   "name": "大爆炸",
+   "source": "text_Moves_zh-Hans.txt:154",
+   "status": "pkhex"
+  },
+  "Extrasensory": {
+   "name": "神通力",
+   "source": "text_Moves_zh-Hans.txt:327",
+   "status": "pkhex"
+  },
+  "Extreme Speed": {
+   "name": "神速",
+   "source": "text_Moves_zh-Hans.txt:246",
+   "status": "pkhex"
+  },
+  "Fairy Wind": {
+   "name": "妖精之风",
+   "source": "text_Moves_zh-Hans.txt:585",
+   "status": "pkhex"
+  },
+  "Fake Out": {
+   "name": "击掌奇袭",
+   "source": "text_Moves_zh-Hans.txt:253",
+   "status": "pkhex"
+  },
+  "Feather Dance": {
+   "name": "羽毛舞",
+   "source": "text_Moves_zh-Hans.txt:298",
+   "status": "pkhex"
+  },
+  "Feint": {
+   "name": "佯攻",
+   "source": "text_Moves_zh-Hans.txt:365",
+   "status": "pkhex"
+  },
+  "Fell Stinger": {
+   "name": "致命针刺",
+   "source": "text_Moves_zh-Hans.txt:566",
+   "status": "pkhex"
+  },
+  "Final Gambit": {
+   "name": "搏命",
+   "source": "text_Moves_zh-Hans.txt:516",
+   "status": "pkhex"
+  },
+  "First Impression": {
+   "name": "迎头一击",
+   "source": "text_Moves_zh-Hans.txt:661",
+   "status": "pkhex"
+  },
+  "Fissure": {
+   "name": "地裂",
+   "source": "text_Moves_zh-Hans.txt:91",
+   "status": "pkhex"
+  },
+  "Flail": {
+   "name": "抓狂",
+   "source": "text_Moves_zh-Hans.txt:176",
+   "status": "pkhex"
+  },
+  "Flame Charge": {
+   "name": "蓄能焰袭",
+   "source": "text_Moves_zh-Hans.txt:489",
+   "status": "pkhex"
+  },
+  "Flame Wheel": {
+   "name": "火焰轮",
+   "source": "text_Moves_zh-Hans.txt:173",
+   "status": "pkhex"
+  },
+  "Flatter": {
+   "name": "吹捧",
+   "source": "text_Moves_zh-Hans.txt:261",
+   "status": "pkhex"
+  },
+  "Flower Shield": {
+   "name": "鲜花防守",
+   "source": "text_Moves_zh-Hans.txt:580",
+   "status": "pkhex"
+  },
+  "Focus Punch": {
+   "name": "真气拳",
+   "source": "text_Moves_zh-Hans.txt:265",
+   "status": "pkhex"
+  },
+  "Force Palm": {
+   "name": "发劲",
+   "source": "text_Moves_zh-Hans.txt:396",
+   "status": "pkhex"
+  },
+  "Freeze-Dry": {
+   "name": "冷冻干燥",
+   "source": "text_Moves_zh-Hans.txt:574",
+   "status": "pkhex"
+  },
+  "Fury Attack": {
+   "name": "乱击",
+   "source": "text_Moves_zh-Hans.txt:32",
+   "status": "pkhex"
+  },
+  "Fury Cutter": {
+   "name": "连斩",
+   "source": "text_Moves_zh-Hans.txt:211",
+   "status": "pkhex"
+  },
+  "Gastro Acid": {
+   "name": "胃液",
+   "source": "text_Moves_zh-Hans.txt:381",
+   "status": "pkhex"
+  },
+  "Glare": {
+   "name": "大蛇瞪眼",
+   "source": "text_Moves_zh-Hans.txt:138",
+   "status": "pkhex"
+  },
+  "Gravity": {
+   "name": "重力",
+   "source": "text_Moves_zh-Hans.txt:357",
+   "status": "pkhex"
+  },
+  "Growth": {
+   "name": "生长",
+   "source": "text_Moves_zh-Hans.txt:75",
+   "status": "pkhex"
+  },
+  "Grudge": {
+   "name": "怨念",
+   "source": "text_Moves_zh-Hans.txt:289",
+   "status": "pkhex"
+  },
+  "Guard Split": {
+   "name": "防守平分",
+   "source": "text_Moves_zh-Hans.txt:471",
+   "status": "pkhex"
+  },
+  "Gust": {
+   "name": "起风",
+   "source": "text_Moves_zh-Hans.txt:17",
+   "status": "pkhex"
+  },
+  "Hammer Arm": {
+   "name": "臂锤",
+   "source": "text_Moves_zh-Hans.txt:360",
+   "status": "pkhex"
+  },
+  "Harden": {
+   "name": "变硬",
+   "source": "text_Moves_zh-Hans.txt:107",
+   "status": "pkhex"
+  },
+  "Haze": {
+   "name": "黑雾",
+   "source": "text_Moves_zh-Hans.txt:115",
+   "status": "pkhex"
+  },
+  "Head Smash": {
+   "name": "双刃头锤",
+   "source": "text_Moves_zh-Hans.txt:458",
+   "status": "pkhex"
+  },
+  "Headbutt": {
+   "name": "头锤",
+   "source": "text_Moves_zh-Hans.txt:30",
+   "status": "pkhex"
+  },
+  "Heal Pulse": {
+   "name": "治愈波动",
+   "source": "text_Moves_zh-Hans.txt:506",
+   "status": "pkhex"
+  },
+  "Healing Wish": {
+   "name": "治愈之愿",
+   "source": "text_Moves_zh-Hans.txt:362",
+   "status": "pkhex"
+  },
+  "High Jump Kick": {
+   "name": "飞膝踢",
+   "source": "text_Moves_zh-Hans.txt:137",
+   "status": "pkhex"
+  },
+  "Hone Claws": {
+   "name": "磨爪",
+   "source": "text_Moves_zh-Hans.txt:469",
+   "status": "pkhex"
+  },
+  "Horn Drill": {
+   "name": "角钻",
+   "source": "text_Moves_zh-Hans.txt:33",
+   "status": "pkhex"
+  },
+  "Howl": {
+   "name": "长嚎",
+   "source": "text_Moves_zh-Hans.txt:337",
+   "status": "pkhex"
+  },
+  "Hypnosis": {
+   "name": "催眠术",
+   "source": "text_Moves_zh-Hans.txt:96",
+   "status": "pkhex"
+  },
+  "Ice Shard": {
+   "name": "冰砾",
+   "source": "text_Moves_zh-Hans.txt:421",
+   "status": "pkhex"
+  },
+  "Icicle Crash": {
+   "name": "冰柱坠击",
+   "source": "text_Moves_zh-Hans.txt:557",
+   "status": "pkhex"
+  },
+  "Incinerate": {
+   "name": "烧净",
+   "source": "text_Moves_zh-Hans.txt:511",
+   "status": "pkhex"
+  },
+  "Infestation": {
+   "name": "纠缠不休",
+   "source": "text_Moves_zh-Hans.txt:612",
+   "status": "pkhex"
+  },
+  "Ingrain": {
+   "name": "扎根",
+   "source": "text_Moves_zh-Hans.txt:276",
+   "status": "pkhex"
+  },
+  "Knock Off": {
+   "name": "拍落",
+   "source": "text_Moves_zh-Hans.txt:283",
+   "status": "pkhex"
+  },
+  "Last Resort": {
+   "name": "珍藏",
+   "source": "text_Moves_zh-Hans.txt:388",
+   "status": "pkhex"
+  },
+  "Leaf Tornado": {
+   "name": "青草搅拌器",
+   "source": "text_Moves_zh-Hans.txt:537",
+   "status": "pkhex"
+  },
+  "Leech Seed": {
+   "name": "寄生种子",
+   "source": "text_Moves_zh-Hans.txt:74",
+   "status": "pkhex"
+  },
+  "Leer": {
+   "name": "瞪眼",
+   "source": "text_Moves_zh-Hans.txt:44",
+   "status": "pkhex"
+  },
+  "Lick": {
+   "name": "舌舔",
+   "source": "text_Moves_zh-Hans.txt:123",
+   "status": "pkhex"
+  },
+  "Life Dew": {
+   "name": "生命水滴",
+   "source": "text_Moves_zh-Hans.txt:792",
+   "status": "pkhex"
+  },
+  "Lunge": {
+   "name": "猛扑",
+   "source": "text_Moves_zh-Hans.txt:680",
+   "status": "pkhex"
+  },
+  "Mach Punch": {
+   "name": "音速拳",
+   "source": "text_Moves_zh-Hans.txt:184",
+   "status": "pkhex"
+  },
+  "Magic Coat": {
+   "name": "魔法反射",
+   "source": "text_Moves_zh-Hans.txt:278",
+   "status": "pkhex"
+  },
+  "Magnet Rise": {
+   "name": "电磁飘浮",
+   "source": "text_Moves_zh-Hans.txt:394",
+   "status": "pkhex"
+  },
+  "Mean Look": {
+   "name": "黑色目光",
+   "source": "text_Moves_zh-Hans.txt:213",
+   "status": "pkhex"
+  },
+  "Mega Drain": {
+   "name": "超级吸取",
+   "source": "text_Moves_zh-Hans.txt:73",
+   "status": "pkhex"
+  },
+  "Memento": {
+   "name": "临别礼物",
+   "source": "text_Moves_zh-Hans.txt:263",
+   "status": "pkhex"
+  },
+  "Metal Burst": {
+   "name": "金属爆炸",
+   "source": "text_Moves_zh-Hans.txt:369",
+   "status": "pkhex"
+  },
+  "Metal Claw": {
+   "name": "金属爪",
+   "source": "text_Moves_zh-Hans.txt:233",
+   "status": "pkhex"
+  },
+  "Metal Sound": {
+   "name": "金属音",
+   "source": "text_Moves_zh-Hans.txt:320",
+   "status": "pkhex"
+  },
+  "Mind Reader": {
+   "name": "心之眼",
+   "source": "text_Moves_zh-Hans.txt:171",
+   "status": "pkhex"
+  },
+  "Mirror Coat": {
+   "name": "镜面反射",
+   "source": "text_Moves_zh-Hans.txt:244",
+   "status": "pkhex"
+  },
+  "Mist": {
+   "name": "白雾",
+   "source": "text_Moves_zh-Hans.txt:55",
+   "status": "pkhex"
+  },
+  "Moonblast": {
+   "name": "月亮之力",
+   "source": "text_Moves_zh-Hans.txt:586",
+   "status": "pkhex"
+  },
+  "Moonlight": {
+   "name": "月光",
+   "source": "text_Moves_zh-Hans.txt:237",
+   "status": "pkhex"
+  },
+  "Morning Sun": {
+   "name": "晨光",
+   "source": "text_Moves_zh-Hans.txt:235",
+   "status": "pkhex"
+  },
+  "Mud-Slap": {
+   "name": "掷泥",
+   "source": "text_Moves_zh-Hans.txt:190",
+   "status": "pkhex"
+  },
+  "Nature Power": {
+   "name": "自然之力",
+   "source": "text_Moves_zh-Hans.txt:268",
+   "status": "pkhex"
+  },
+  "Night Shade": {
+   "name": "黑夜魔影",
+   "source": "text_Moves_zh-Hans.txt:102",
+   "status": "pkhex"
+  },
+  "Night Slash": {
+   "name": "暗袭要害",
+   "source": "text_Moves_zh-Hans.txt:401",
+   "status": "pkhex"
+  },
+  "Nuzzle": {
+   "name": "蹭蹭脸颊",
+   "source": "text_Moves_zh-Hans.txt:610",
+   "status": "pkhex"
+  },
+  "Octazooka": {
+   "name": "章鱼桶炮",
+   "source": "text_Moves_zh-Hans.txt:191",
+   "status": "pkhex"
+  },
+  "Pain Split": {
+   "name": "分担痛楚",
+   "source": "text_Moves_zh-Hans.txt:221",
+   "status": "pkhex"
+  },
+  "Parting Shot": {
+   "name": "抛下狠话",
+   "source": "text_Moves_zh-Hans.txt:576",
+   "status": "pkhex"
+  },
+  "Peck": {
+   "name": "啄",
+   "source": "text_Moves_zh-Hans.txt:65",
+   "status": "pkhex"
+  },
+  "Perish Song": {
+   "name": "终焉之歌",
+   "source": "text_Moves_zh-Hans.txt:196",
+   "status": "pkhex"
+  },
+  "Petal Dance": {
+   "name": "花瓣舞",
+   "source": "text_Moves_zh-Hans.txt:81",
+   "status": "pkhex"
+  },
+  "Poison Fang": {
+   "name": "剧毒牙",
+   "source": "text_Moves_zh-Hans.txt:306",
+   "status": "pkhex"
+  },
+  "Poison Powder": {
+   "name": "毒粉",
+   "source": "text_Moves_zh-Hans.txt:78",
+   "status": "pkhex"
+  },
+  "Poison Sting": {
+   "name": "毒针",
+   "source": "text_Moves_zh-Hans.txt:41",
+   "status": "pkhex"
+  },
+  "Poison Tail": {
+   "name": "毒尾",
+   "source": "text_Moves_zh-Hans.txt:343",
+   "status": "pkhex"
+  },
+  "Power Split": {
+   "name": "力量平分",
+   "source": "text_Moves_zh-Hans.txt:472",
+   "status": "pkhex"
+  },
+  "Power Trip": {
+   "name": "嚣张",
+   "source": "text_Moves_zh-Hans.txt:682",
+   "status": "pkhex"
+  },
+  "Power-Up Punch": {
+   "name": "增强拳",
+   "source": "text_Moves_zh-Hans.txt:613",
+   "status": "pkhex"
+  },
+  "Present": {
+   "name": "礼物",
+   "source": "text_Moves_zh-Hans.txt:218",
+   "status": "pkhex"
+  },
+  "Psybeam": {
+   "name": "幻象光线",
+   "source": "text_Moves_zh-Hans.txt:61",
+   "status": "pkhex"
+  },
+  "Psych Up": {
+   "name": "自我暗示",
+   "source": "text_Moves_zh-Hans.txt:245",
+   "status": "pkhex"
+  },
+  "Psycho Shift": {
+   "name": "精神转移",
+   "source": "text_Moves_zh-Hans.txt:376",
+   "status": "pkhex"
+  },
+  "Quash": {
+   "name": "延后",
+   "source": "text_Moves_zh-Hans.txt:512",
+   "status": "pkhex"
+  },
+  "Quick Attack": {
+   "name": "电光一闪",
+   "source": "text_Moves_zh-Hans.txt:99",
+   "status": "pkhex"
+  },
+  "Quick Guard": {
+   "name": "快速防守",
+   "source": "text_Moves_zh-Hans.txt:502",
+   "status": "pkhex"
+  },
+  "Rage Powder": {
+   "name": "愤怒粉",
+   "source": "text_Moves_zh-Hans.txt:477",
+   "status": "pkhex"
+  },
+  "Rapid Spin": {
+   "name": "高速旋转",
+   "source": "text_Moves_zh-Hans.txt:230",
+   "status": "pkhex"
+  },
+  "Razor Leaf": {
+   "name": "飞叶快刀",
+   "source": "text_Moves_zh-Hans.txt:76",
+   "status": "pkhex"
+  },
+  "Recover": {
+   "name": "自我再生",
+   "source": "text_Moves_zh-Hans.txt:106",
+   "status": "pkhex"
+  },
+  "Recycle": {
+   "name": "回收利用",
+   "source": "text_Moves_zh-Hans.txt:279",
+   "status": "pkhex"
+  },
+  "Reflect Type": {
+   "name": "镜面属性",
+   "source": "text_Moves_zh-Hans.txt:514",
+   "status": "pkhex"
+  },
+  "Roar": {
+   "name": "吼叫",
+   "source": "text_Moves_zh-Hans.txt:47",
+   "status": "pkhex"
+  },
+  "Rock Polish": {
+   "name": "岩石打磨",
+   "source": "text_Moves_zh-Hans.txt:398",
+   "status": "pkhex"
+  },
+  "Rock Smash": {
+   "name": "碎岩",
+   "source": "text_Moves_zh-Hans.txt:250",
+   "status": "pkhex"
+  },
+  "Rock Throw": {
+   "name": "落石",
+   "source": "text_Moves_zh-Hans.txt:89",
+   "status": "pkhex"
+  },
+  "Role Play": {
+   "name": "扮演",
+   "source": "text_Moves_zh-Hans.txt:273",
+   "status": "pkhex"
+  },
+  "Rollout": {
+   "name": "滚动",
+   "source": "text_Moves_zh-Hans.txt:206",
+   "status": "pkhex"
+  },
+  "Roost": {
+   "name": "羽栖",
+   "source": "text_Moves_zh-Hans.txt:356",
+   "status": "pkhex"
+  },
+  "Sand Attack": {
+   "name": "泼沙",
+   "source": "text_Moves_zh-Hans.txt:29",
+   "status": "pkhex"
+  },
+  "Seismic Toss": {
+   "name": "地球上投",
+   "source": "text_Moves_zh-Hans.txt:70",
+   "status": "pkhex"
+  },
+  "Shadow Sneak": {
+   "name": "影子偷袭",
+   "source": "text_Moves_zh-Hans.txt:426",
+   "status": "pkhex"
+  },
+  "Shock Wave": {
+   "name": "电击波",
+   "source": "text_Moves_zh-Hans.txt:352",
+   "status": "pkhex"
+  },
+  "Simple Beam": {
+   "name": "单纯光束",
+   "source": "text_Moves_zh-Hans.txt:494",
+   "status": "pkhex"
+  },
+  "Sing": {
+   "name": "唱歌",
+   "source": "text_Moves_zh-Hans.txt:48",
+   "status": "pkhex"
+  },
+  "Skull Bash": {
+   "name": "火箭头锤",
+   "source": "text_Moves_zh-Hans.txt:131",
+   "status": "pkhex"
+  },
+  "Sky Attack": {
+   "name": "神鸟猛击",
+   "source": "text_Moves_zh-Hans.txt:144",
+   "status": "pkhex"
+  },
+  "Slam": {
+   "name": "摔打",
+   "source": "text_Moves_zh-Hans.txt:22",
+   "status": "pkhex"
+  },
+  "Slash": {
+   "name": "劈开",
+   "source": "text_Moves_zh-Hans.txt:164",
+   "status": "pkhex"
+  },
+  "Sleep Powder": {
+   "name": "催眠粉",
+   "source": "text_Moves_zh-Hans.txt:80",
+   "status": "pkhex"
+  },
+  "Sludge": {
+   "name": "污泥攻击",
+   "source": "text_Moves_zh-Hans.txt:125",
+   "status": "pkhex"
+  },
+  "Smack Down": {
+   "name": "击落",
+   "source": "text_Moves_zh-Hans.txt:480",
+   "status": "pkhex"
+  },
+  "Smog": {
+   "name": "浊雾",
+   "source": "text_Moves_zh-Hans.txt:124",
+   "status": "pkhex"
+  },
+  "Smokescreen": {
+   "name": "烟幕",
+   "source": "text_Moves_zh-Hans.txt:109",
+   "status": "pkhex"
+  },
+  "Soak": {
+   "name": "浸水",
+   "source": "text_Moves_zh-Hans.txt:488",
+   "status": "pkhex"
+  },
+  "Spark": {
+   "name": "电光",
+   "source": "text_Moves_zh-Hans.txt:210",
+   "status": "pkhex"
+  },
+  "Sparkling Aria": {
+   "name": "泡影的咏叹调",
+   "source": "text_Moves_zh-Hans.txt:665",
+   "status": "pkhex"
+  },
+  "Spit Up": {
+   "name": "喷出",
+   "source": "text_Moves_zh-Hans.txt:256",
+   "status": "pkhex"
+  },
+  "Spite": {
+   "name": "怨恨",
+   "source": "text_Moves_zh-Hans.txt:181",
+   "status": "pkhex"
+  },
+  "Splash": {
+   "name": "跃起",
+   "source": "text_Moves_zh-Hans.txt:151",
+   "status": "pkhex"
+  },
+  "Sticky Web": {
+   "name": "黏黏网",
+   "source": "text_Moves_zh-Hans.txt:565",
+   "status": "pkhex"
+  },
+  "Stockpile": {
+   "name": "蓄力",
+   "source": "text_Moves_zh-Hans.txt:255",
+   "status": "pkhex"
+  },
+  "Stomp": {
+   "name": "踩踏",
+   "source": "text_Moves_zh-Hans.txt:24",
+   "status": "pkhex"
+  },
+  "Storm Throw": {
+   "name": "山岚摔",
+   "source": "text_Moves_zh-Hans.txt:481",
+   "status": "pkhex"
+  },
+  "Strength": {
+   "name": "怪力",
+   "source": "text_Moves_zh-Hans.txt:71",
+   "status": "pkhex"
+  },
+  "Strength Sap": {
+   "name": "吸取力量",
+   "source": "text_Moves_zh-Hans.txt:669",
+   "status": "pkhex"
+  },
+  "Struggle Bug": {
+   "name": "虫之抵抗",
+   "source": "text_Moves_zh-Hans.txt:523",
+   "status": "pkhex"
+  },
+  "Stun Spore": {
+   "name": "麻痹粉",
+   "source": "text_Moves_zh-Hans.txt:79",
+   "status": "pkhex"
+  },
+  "Submission": {
+   "name": "深渊翻滚",
+   "source": "text_Moves_zh-Hans.txt:67",
+   "status": "pkhex"
+  },
+  "Sucker Punch": {
+   "name": "突袭",
+   "source": "text_Moves_zh-Hans.txt:390",
+   "status": "pkhex"
+  },
+  "Super Fang": {
+   "name": "愤怒门牙",
+   "source": "text_Moves_zh-Hans.txt:163",
+   "status": "pkhex"
+  },
+  "Supersonic": {
+   "name": "超音波",
+   "source": "text_Moves_zh-Hans.txt:49",
+   "status": "pkhex"
+  },
+  "Swagger": {
+   "name": "虚张声势",
+   "source": "text_Moves_zh-Hans.txt:208",
+   "status": "pkhex"
+  },
+  "Swallow": {
+   "name": "吞下",
+   "source": "text_Moves_zh-Hans.txt:257",
+   "status": "pkhex"
+  },
+  "Sweet Kiss": {
+   "name": "天使之吻",
+   "source": "text_Moves_zh-Hans.txt:187",
+   "status": "pkhex"
+  },
+  "Sweet Scent": {
+   "name": "甜甜香气",
+   "source": "text_Moves_zh-Hans.txt:231",
+   "status": "pkhex"
+  },
+  "Switcheroo": {
+   "name": "掉包",
+   "source": "text_Moves_zh-Hans.txt:416",
+   "status": "pkhex"
+  },
+  "Synthesis": {
+   "name": "光合作用",
+   "source": "text_Moves_zh-Hans.txt:236",
+   "status": "pkhex"
+  },
+  "Tail Whip": {
+   "name": "摇尾巴",
+   "source": "text_Moves_zh-Hans.txt:40",
+   "status": "pkhex"
+  },
+  "Tailwind": {
+   "name": "顺风",
+   "source": "text_Moves_zh-Hans.txt:367",
+   "status": "pkhex"
+  },
+  "Take Down": {
+   "name": "猛撞",
+   "source": "text_Moves_zh-Hans.txt:37",
+   "status": "pkhex"
+  },
+  "Tearful Look": {
+   "name": "泪眼汪汪",
+   "source": "text_Moves_zh-Hans.txt:716",
+   "status": "pkhex"
+  },
+  "Teeter Dance": {
+   "name": "摇晃舞",
+   "source": "text_Moves_zh-Hans.txt:299",
+   "status": "pkhex"
+  },
+  "Thrash": {
+   "name": "大闹一番",
+   "source": "text_Moves_zh-Hans.txt:38",
+   "status": "pkhex"
+  },
+  "Tickle": {
+   "name": "挠痒",
+   "source": "text_Moves_zh-Hans.txt:322",
+   "status": "pkhex"
+  },
+  "Torment": {
+   "name": "无理取闹",
+   "source": "text_Moves_zh-Hans.txt:260",
+   "status": "pkhex"
+  },
+  "Toxic": {
+   "name": "剧毒",
+   "source": "text_Moves_zh-Hans.txt:93",
+   "status": "pkhex"
+  },
+  "Twister": {
+   "name": "龙卷风",
+   "source": "text_Moves_zh-Hans.txt:240",
+   "status": "pkhex"
+  },
+  "Vacuum Wave": {
+   "name": "真空波",
+   "source": "text_Moves_zh-Hans.txt:411",
+   "status": "pkhex"
+  },
+  "Vital Throw": {
+   "name": "借力摔",
+   "source": "text_Moves_zh-Hans.txt:234",
+   "status": "pkhex"
+  },
+  "Water Pulse": {
+   "name": "水之波动",
+   "source": "text_Moves_zh-Hans.txt:353",
+   "status": "pkhex"
+  },
+  "Water Spout": {
+   "name": "喷水",
+   "source": "text_Moves_zh-Hans.txt:324",
+   "status": "pkhex"
+  },
+  "Whirlwind": {
+   "name": "吹飞",
+   "source": "text_Moves_zh-Hans.txt:19",
+   "status": "pkhex"
+  },
+  "Wide Guard": {
+   "name": "广域防守",
+   "source": "text_Moves_zh-Hans.txt:470",
+   "status": "pkhex"
+  },
+  "Wing Attack": {
+   "name": "翅膀攻击",
+   "source": "text_Moves_zh-Hans.txt:18",
+   "status": "pkhex"
+  },
+  "Wish": {
+   "name": "祈愿",
+   "source": "text_Moves_zh-Hans.txt:274",
+   "status": "pkhex"
+  },
+  "Wood Hammer": {
+   "name": "木槌",
+   "source": "text_Moves_zh-Hans.txt:453",
+   "status": "pkhex"
+  },
+  "Worry Seed": {
+   "name": "烦恼种子",
+   "source": "text_Moves_zh-Hans.txt:389",
+   "status": "pkhex"
+  },
+  "Yawn": {
+   "name": "哈欠",
+   "source": "text_Moves_zh-Hans.txt:282",
+   "status": "pkhex"
+  }
+ },
+ "natures": {
+  "Adamant": {
+   "name": "固执",
+   "source": "text_Natures_zh-Hans.txt:4",
+   "status": "pkhex"
+  },
+  "Bashful": {
+   "name": "害羞",
+   "source": "text_Natures_zh-Hans.txt:19",
+   "status": "pkhex"
+  },
+  "Bold": {
+   "name": "大胆",
+   "source": "text_Natures_zh-Hans.txt:6",
+   "status": "pkhex"
+  },
+  "Brave": {
+   "name": "勇敢",
+   "source": "text_Natures_zh-Hans.txt:3",
+   "status": "pkhex"
+  },
+  "Calm": {
+   "name": "温和",
+   "source": "text_Natures_zh-Hans.txt:21",
+   "status": "pkhex"
+  },
+  "Careful": {
+   "name": "慎重",
+   "source": "text_Natures_zh-Hans.txt:24",
+   "status": "pkhex"
+  },
+  "Docile": {
+   "name": "坦率",
+   "source": "text_Natures_zh-Hans.txt:7",
+   "status": "pkhex"
+  },
+  "Gentle": {
+   "name": "温顺",
+   "source": "text_Natures_zh-Hans.txt:22",
+   "status": "pkhex"
+  },
+  "Hardy": {
+   "name": "勤奋",
+   "source": "text_Natures_zh-Hans.txt:1",
+   "status": "pkhex"
+  },
+  "Hasty": {
+   "name": "急躁",
+   "source": "text_Natures_zh-Hans.txt:12",
+   "status": "pkhex"
+  },
+  "Impish": {
+   "name": "淘气",
+   "source": "text_Natures_zh-Hans.txt:9",
+   "status": "pkhex"
+  },
+  "Jolly": {
+   "name": "爽朗",
+   "source": "text_Natures_zh-Hans.txt:14",
+   "status": "pkhex"
+  },
+  "Lax": {
+   "name": "乐天",
+   "source": "text_Natures_zh-Hans.txt:10",
+   "status": "pkhex"
+  },
+  "Lonely": {
+   "name": "怕寂寞",
+   "source": "text_Natures_zh-Hans.txt:2",
+   "status": "pkhex"
+  },
+  "Mild": {
+   "name": "慢吞吞",
+   "source": "text_Natures_zh-Hans.txt:17",
+   "status": "pkhex"
+  },
+  "Modest": {
+   "name": "内敛",
+   "source": "text_Natures_zh-Hans.txt:16",
+   "status": "pkhex"
+  },
+  "Naive": {
+   "name": "天真",
+   "source": "text_Natures_zh-Hans.txt:15",
+   "status": "pkhex"
+  },
+  "Naughty": {
+   "name": "顽皮",
+   "source": "text_Natures_zh-Hans.txt:5",
+   "status": "pkhex"
+  },
+  "Quiet": {
+   "name": "冷静",
+   "source": "text_Natures_zh-Hans.txt:18",
+   "status": "pkhex"
+  },
+  "Quirky": {
+   "name": "浮躁",
+   "source": "text_Natures_zh-Hans.txt:25",
+   "status": "pkhex"
+  },
+  "Rash": {
+   "name": "马虎",
+   "source": "text_Natures_zh-Hans.txt:20",
+   "status": "pkhex"
+  },
+  "Relaxed": {
+   "name": "悠闲",
+   "source": "text_Natures_zh-Hans.txt:8",
+   "status": "pkhex"
+  },
+  "Sassy": {
+   "name": "自大",
+   "source": "text_Natures_zh-Hans.txt:23",
+   "status": "pkhex"
+  },
+  "Serious": {
+   "name": "认真",
+   "source": "text_Natures_zh-Hans.txt:13",
+   "status": "pkhex"
+  },
+  "Timid": {
+   "name": "胆小",
+   "source": "text_Natures_zh-Hans.txt:11",
+   "status": "pkhex"
+  }
+ },
+ "marks": {
+  "Absent-Minded": {
+   "name": "无虑之证",
+   "source": "text_Ribbons_zh-Hans.txt:125",
+   "status": "pkhex"
+  },
+  "AbsentMinded": {
+   "name": "无虑之证",
+   "source": "text_Ribbons_zh-Hans.txt:125",
+   "status": "pkhex"
+  },
+  "Angry": {
+   "name": "愤怒之证",
+   "source": "text_Ribbons_zh-Hans.txt:133",
+   "status": "pkhex"
+  },
+  "Blizzard": {
+   "name": "暴雪之证",
+   "source": "text_Ribbons_zh-Hans.txt:115",
+   "status": "pkhex"
+  },
+  "Calmness": {
+   "name": "冷静之证",
+   "source": "text_Ribbons_zh-Hans.txt:129",
+   "status": "pkhex"
+  },
+  "Charismatic": {
+   "name": "领袖之证",
+   "source": "text_Ribbons_zh-Hans.txt:128",
+   "status": "pkhex"
+  },
+  "Cloudy": {
+   "name": "阴云之证",
+   "source": "text_Ribbons_zh-Hans.txt:111",
+   "status": "pkhex"
+  },
+  "Crafty": {
+   "name": "狡猾之证",
+   "source": "text_Ribbons_zh-Hans.txt:140",
+   "status": "pkhex"
+  },
+  "Curry": {
+   "name": "咖喱之证",
+   "source": "text_Ribbons_zh-Hans.txt:121",
+   "status": "pkhex"
+  },
+  "Dawn": {
+   "name": "拂晓之证",
+   "source": "text_Ribbons_zh-Hans.txt:110",
+   "status": "pkhex"
+  },
+  "Destiny": {
+   "name": "命运之证",
+   "source": "text_Ribbons_zh-Hans.txt:119",
+   "status": "pkhex"
+  },
+  "Dry": {
+   "name": "干燥之证",
+   "source": "text_Ribbons_zh-Hans.txt:116",
+   "status": "pkhex"
+  },
+  "Dusk": {
+   "name": "黄昏之证",
+   "source": "text_Ribbons_zh-Hans.txt:109",
+   "status": "pkhex"
+  },
+  "Excited": {
+   "name": "期待之证",
+   "source": "text_Ribbons_zh-Hans.txt:127",
+   "status": "pkhex"
+  },
+  "Ferocious": {
+   "name": "本能之证",
+   "source": "text_Ribbons_zh-Hans.txt:139",
+   "status": "pkhex"
+  },
+  "Fishing": {
+   "name": "上钩之证",
+   "source": "text_Ribbons_zh-Hans.txt:120",
+   "status": "pkhex"
+  },
+  "Flustered": {
+   "name": "动摇之证",
+   "source": "text_Ribbons_zh-Hans.txt:143",
+   "status": "pkhex"
+  },
+  "Humble": {
+   "name": "木讷之证",
+   "source": "text_Ribbons_zh-Hans.txt:148",
+   "status": "pkhex"
+  },
+  "Intellectual": {
+   "name": "理性之证",
+   "source": "text_Ribbons_zh-Hans.txt:138",
+   "status": "pkhex"
+  },
+  "Intense": {
+   "name": "热情之证",
+   "source": "text_Ribbons_zh-Hans.txt:130",
+   "status": "pkhex"
+  },
+  "Jittery": {
+   "name": "紧张之证",
+   "source": "text_Ribbons_zh-Hans.txt:126",
+   "status": "pkhex"
+  },
+  "Joyful": {
+   "name": "幸福之证",
+   "source": "text_Ribbons_zh-Hans.txt:132",
+   "status": "pkhex"
+  },
+  "Kindly": {
+   "name": "优雅之证",
+   "source": "text_Ribbons_zh-Hans.txt:142",
+   "status": "pkhex"
+  },
+  "Lunchtime": {
+   "name": "正午之证",
+   "source": "text_Ribbons_zh-Hans.txt:107",
+   "status": "pkhex"
+  },
+  "Misty": {
+   "name": "浓雾之证",
+   "source": "text_Ribbons_zh-Hans.txt:118",
+   "status": "pkhex"
+  },
+  "Peeved": {
+   "name": "激动之证",
+   "source": "text_Ribbons_zh-Hans.txt:137",
+   "status": "pkhex"
+  },
+  "Prideful": {
+   "name": "自信之证",
+   "source": "text_Ribbons_zh-Hans.txt:146",
+   "status": "pkhex"
+  },
+  "Pumped-Up": {
+   "name": "昂扬之证",
+   "source": "text_Ribbons_zh-Hans.txt:144",
+   "status": "pkhex"
+  },
+  "PumpedUp": {
+   "name": "昂扬之证",
+   "source": "text_Ribbons_zh-Hans.txt:144",
+   "status": "pkhex"
+  },
+  "Rainy": {
+   "name": "降雨之证",
+   "source": "text_Ribbons_zh-Hans.txt:112",
+   "status": "pkhex"
+  },
+  "Rare": {
+   "name": "未知之证",
+   "source": "text_Ribbons_zh-Hans.txt:123",
+   "status": "pkhex"
+  },
+  "Rowdy": {
+   "name": "淘气之证",
+   "source": "text_Ribbons_zh-Hans.txt:124",
+   "status": "pkhex"
+  },
+  "Sandstorm": {
+   "name": "沙尘之证",
+   "source": "text_Ribbons_zh-Hans.txt:117",
+   "status": "pkhex"
+  },
+  "Scowling": {
+   "name": "凶悍之证",
+   "source": "text_Ribbons_zh-Hans.txt:141",
+   "status": "pkhex"
+  },
+  "SleepyTime": {
+   "name": "午夜之证",
+   "source": "text_Ribbons_zh-Hans.txt:108",
+   "status": "pkhex"
+  },
+  "Slump": {
+   "name": "不振之证",
+   "source": "text_Ribbons_zh-Hans.txt:151",
+   "status": "pkhex"
+  },
+  "Smiley": {
+   "name": "微笑之证",
+   "source": "text_Ribbons_zh-Hans.txt:134",
+   "status": "pkhex"
+  },
+  "Snowy": {
+   "name": "降雪之证",
+   "source": "text_Ribbons_zh-Hans.txt:114",
+   "status": "pkhex"
+  },
+  "Stormy": {
+   "name": "落雷之证",
+   "source": "text_Ribbons_zh-Hans.txt:113",
+   "status": "pkhex"
+  },
+  "Teary": {
+   "name": "悲伤之证",
+   "source": "text_Ribbons_zh-Hans.txt:135",
+   "status": "pkhex"
+  },
+  "Thorny": {
+   "name": "不纯之证",
+   "source": "text_Ribbons_zh-Hans.txt:149",
+   "status": "pkhex"
+  },
+  "Time": {
+   "name": "时间之证",
+   "source": "none",
+   "status": "composed",
+   "note": "owoow 合并项：正午/午夜/黄昏/拂晓之证"
+  },
+  "Uncommon": {
+   "name": "偶遇之证",
+   "source": "text_Ribbons_zh-Hans.txt:122",
+   "status": "pkhex"
+  },
+  "Unsure": {
+   "name": "自卑之证",
+   "source": "text_Ribbons_zh-Hans.txt:147",
+   "status": "pkhex"
+  },
+  "Upbeat": {
+   "name": "爽快之证",
+   "source": "text_Ribbons_zh-Hans.txt:136",
+   "status": "pkhex"
+  },
+  "Vigor": {
+   "name": "活力之证",
+   "source": "text_Ribbons_zh-Hans.txt:150",
+   "status": "pkhex"
+  },
+  "Weather": {
+   "name": "天气之证",
+   "source": "none",
+   "status": "composed",
+   "note": "owoow 合并项：阴云/降雨/落雷/降雪/暴雪/干燥/沙尘/浓雾之证"
+  },
+  "Zero Energy": {
+   "name": "倦怠之证",
+   "source": "text_Ribbons_zh-Hans.txt:145",
+   "status": "pkhex"
+  },
+  "ZeroEnergy": {
+   "name": "倦怠之证",
+   "source": "text_Ribbons_zh-Hans.txt:145",
+   "status": "pkhex"
+  },
+  "Zoned-Out": {
+   "name": "疏忽之证",
+   "source": "text_Ribbons_zh-Hans.txt:131",
+   "status": "pkhex"
+  },
+  "ZonedOut": {
+   "name": "疏忽之证",
+   "source": "text_Ribbons_zh-Hans.txt:131",
+   "status": "pkhex"
+  }
+ }
+}
