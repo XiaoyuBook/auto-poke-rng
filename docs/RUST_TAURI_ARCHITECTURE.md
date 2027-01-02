@@ -1,7 +1,7 @@
 # Auto Poke RNG 纯 Rust 内核 + Tauri 桌面架构与迁移设计规范
 
 - **修订日期** 2026-12-28
-- **目标架构** Windows 桌面版采用无头 Rust 工作区 `crates/`、Tauri 宿主 `tauri-shell/` 与现有 React 界面 `frontend/`。工作区承载珍钻与火红叶绿两套流程，剑盾正在接入。
+- **目标架构** Windows 桌面版采用无头 Rust 工作区 `crates/`、Tauri 宿主 `tauri-shell/` 与现有 React 界面 `frontend/`。工作区承载珍钻与火红叶绿两套流程，剑盾目前只有旷野搜索，不连接设备。
 - **兼容目标** 玩家操作、按键时序、数值结果和停机条件以长期实机使用的 PySide6 版为基准；逐项确认后的玩家可见行为契约与变更定案统一以[行为规格基线](BEHAVIOR_SPEC.md)为准。通用的设备、视觉和脚本能力可供后续游戏复用。
 - 构建与验收安排见[第六章](#六分发与实机验收)，迁移期任务编号（T01～T29、M1～M3）见归档的[迁移任务表](records/RUST_TAURI_MIGRATION_TASKS.md#parallel-tasks)。
 
@@ -187,10 +187,10 @@ flowchart TD
 | **13** | `bdsp_automation` | L3 自动化工作流 | BDSP 专属 | `HuntRunner`（`Custom` 与 `bdsp-starter` 双线程时钟配方、两级参数冻结、`reverseGuard` 唯一闪保护）与 `TidRunner` |
 | **14** | `bdsp_ledger` | L3 同源事实账本 | 跨游戏 | 纯内存会话级实时进度/历史轮次、`StopReport` 结构化对比证据与现场锁帧快照的唯一事实源 |
 | **15** | `notifier` | L3 旁路异步通知 | **跨游戏通用** | 接收终态通知事件，QQ 官方机器人 WSS 绑定与 HTTPS 带图推送，系统 Toast 与凭据加解密经窄 Trait 由宿主注入 |
-| **16** | `bdsp_core_gateway` | L4 门面 | 珍钻与火红叶绿共用 | 聚合各模块水位线 `State Slices`、各游戏自动运行共用的登记、按编号停止与[终态事件](../crates/bdsp_core_gateway/src/runs.rs)（账本终态也转成它再交 `notifier`）、`specta` 导出部分前端类型（§4.16） |
+| **16** | `bdsp_core_gateway` | L4 门面 | 三款游戏共用 | 聚合各模块水位线 `State Slices`、各游戏自动运行共用的登记、按编号停止与[终态事件](../crates/bdsp_core_gateway/src/runs.rs)（账本终态也转成它再交 `notifier`）、`specta` 导出部分前端类型（§4.16） |
 | **17** | `frlg_rng` | L0 纯数学计算 | 火红叶绿专属 | 第三世代 LCRNG、Switch 移植版初始 Seed 表与自动方案搜索（对齐原版 frlg-auto-rng 的请求与输出结构），无 IO |
 | **18** | `frlg_automation` | L3 自动流程 | 火红叶绿专属 | [流程与路线表、首轮识图、内置识图库、草丛计时、原生反查与声音判闪](../crates/frlg_automation/README.md#模块)，只经 `Port` 用设备，只依赖 `frlg_rng`，不编译或执行脚本（见[禁脚本决策](decisions/2026-12-26-frlg-no-runtime-scripts.md)）。网关用同一手柄和视频租约实现它，归中后独立保存[原生失败诊断](../crates/bdsp_core_gateway/src/frlg/diagnostics.rs) |
-| **19** | `swsh_rng` | L0 纯数学计算 | 剑盾专属 | 旷野乱数计算，移植自 owoow，无 IO，无本地依赖。接入中，范围见[接入设计](records/SWSH_INTEGRATION_PLAN.md) |
+| **19** | `swsh_rng` | L0 纯数学计算 | 剑盾专属 | 旷野乱数计算，移植自 owoow，无 IO，无本地依赖。[旷野搜索页](../frontend/src/pages/SwshSearch.tsx)经网关的[搜索作业](../crates/bdsp_core_gateway/src/swsh/search.rs)调用它（`SPEC-SWSH`）。测种与重定位还没有接入，设计见[接入设计](records/SWSH_INTEGRATION_PLAN.md) |
 | **20** | `swsh_automation` | L3 自动流程 | 剑盾专属 | 观测闭环与自动流程，只依赖 `swsh_rng`。目前只有工作区骨架 |
 | **T1** | `core_scenarios` | 顶层集成测试 | 测试套件 | 中间层零 Mock 的端到端固定业务剧本回放与全挂起点（Await-Point）故障/取消注入测试套件 |
 

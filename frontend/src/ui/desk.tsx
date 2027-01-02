@@ -97,15 +97,15 @@ export function GoStatus({ tone, children, action, testId, alert }: { tone: 'ok'
 export interface SeedPair { seed0: string; seed1: string }
 /**
  * 从粘贴的文字里认出一对 Seed：两段（各不超过 64 位），或者 Seed[0-3] 四段 32 位。认不出时返回空。
- * 只有一段时由输入框照常处理。
+ * 只有一段时由输入框照常处理。`full` 表示两段都须写全 16 位，不足的不补零。
  */
-export function readSeeds(text: string): SeedPair | null {
+export function readSeeds(text: string, full?: boolean): SeedPair | null {
   const hex = text.match(/[0-9a-fA-F]{8,16}/g) ?? [];
   if (hex.length >= 4 && hex.slice(0, 4).every((h) => h.length === 8)) return { seed0: (hex[0] + hex[1]).toUpperCase(), seed1: (hex[2] + hex[3]).toUpperCase() };
-  return hex.length >= 2 ? { seed0: normSeed(hex[0]!), seed1: normSeed(hex[1]!) } : null;
+  return hex.length >= 2 && (!full || hex.slice(0, 2).every((h) => h.length === 16)) ? { seed0: normSeed(hex[0]!), seed1: normSeed(hex[1]!) } : null;
 }
 /** Seed0、Seed1 两行。任意一行都可以整段粘贴，自动拆开填好。`valid` 判断单个 Seed 是否写得对。 */
-export function SeedRows({ value, onChange, valid, ids, tour, disabled }: {
+export function SeedRows({ value, onChange, valid, ids, tour, disabled, full }: {
   value: SeedPair;
   onChange: (value: SeedPair) => void;
   valid: (word: string) => boolean;
@@ -113,9 +113,11 @@ export function SeedRows({ value, onChange, valid, ids, tour, disabled }: {
   ids: [string, string];
   tour?: string;
   disabled?: boolean;
+  /** 必须写全 16 位，少一位也不补零。 */
+  full?: boolean;
 }) {
   const paste = (e: ClipboardEvent<HTMLInputElement>) => {
-    const pair = readSeeds(e.clipboardData.getData('text'));
+    const pair = readSeeds(e.clipboardData.getData('text'), full);
     if (pair) { e.preventDefault(); onChange(pair); }
   };
   const words = [value.seed0, value.seed1], wrong = words.some((word) => word && !valid(word));
@@ -129,7 +131,7 @@ export function SeedRows({ value, onChange, valid, ids, tour, disabled }: {
             onChange={(e) => onChange({ seed0: value.seed0, seed1: value.seed1, [key]: e.target.value.trim().toUpperCase() })} />
         </label>
       ))}
-      {wrong && <p className="dk-note bad" role="alert">Seed 由 1 至 16 位十六进制数组成。</p>}
+      {wrong && <p className="dk-note bad" role="alert">Seed 由{full ? ' ' : ' 1 至 '}16 位十六进制数组成。</p>}
     </div>
   );
 }

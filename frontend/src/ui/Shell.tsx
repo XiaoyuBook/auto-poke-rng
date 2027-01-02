@@ -21,7 +21,7 @@ import { errorText } from '../lib/frames';
 import { stepZoomFactor, ZOOM_MAX, ZOOM_MIN, type ZoomShortcutKey } from '../lib/workspace-layout';
 import { FrlgSoundPanel } from './FrlgSoundPanel';
 import { reportTone } from './run';
-import { FrlgSavesDock, SavesDock } from './Saves';
+import { FrlgSavesDock, SavesDock, SwshSavesDock } from './Saves';
 import { probeEasyCon, probeFailureText, quickConnect, quickConnectSummary } from '../lib/device-connect';
 
 const SRC_LABEL: Record<LogSource, string> = { app: '应用', hunt: '定点', tid: 'TID', capture: '捕捉', ocr: 'OCR', video: '视频', easycon: '伊机控', script: '脚本', frlg: '火叶' };
@@ -134,9 +134,10 @@ export function Rail({ onScene, onPreview }: { onScene?: (id: string) => void; o
         ))}
       </nav>
       <div className="rail-dock" data-tour="device-dock">
-        {/* 玩家存档按游戏分开：珍钻复刻（BD/SP 与脚本布局）与火红叶绿（版本、语言、机型）各有一份。 */}
+        {/* 玩家存档按游戏分开：珍钻复刻（BD/SP 与脚本布局）、火红叶绿（版本、语言、机型）与剑盾（版本、护符）各有一份。 */}
         {game.id === 'bdsp' && <SavesDock />}
         {game.id === 'frlg' && <FrlgSavesDock />}
+        {game.id === 'swsh' && <SwshSavesDock />}
         <button
           ref={vRef}
           className={'dock-row ' + (popover === 'video' ? 'open ' : '') + statusTone(v.status)}

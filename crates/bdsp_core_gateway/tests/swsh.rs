@@ -361,7 +361,7 @@ fn impossible_premises_are_refused_by_name_before_any_job_starts() {
             json!({"recommended": ["Abra", null, null, null]}),
             "图鉴推荐",
         ),
-        (json!({"kos": 1}), "击败数"),
+        (json!({"kos": 1}), "打倒数"),
         (json!({"rain": {"ticks": 0}}), "不下雨"),
         (json!({"count": 0}), "搜索帧数"),
         (json!({"count": 1_000_000_001}), "搜索帧数"),
@@ -386,7 +386,7 @@ fn impossible_premises_are_refused_by_name_before_any_job_starts() {
         ),
         (merge(&symbol, json!({"species": "Mewtwo"})), "里没有超梦"),
         (merge(&symbol, json!({"filter": {"maxStep": 3}})), "步数"),
-        (merge(&hidden, json!({"kos": 3})), "击败数"),
+        (merge(&hidden, json!({"kos": 3})), "打倒数"),
         (
             merge(&hidden, json!({"filter": {"brilliant": false}})),
             "气场",
@@ -396,7 +396,7 @@ fn impossible_premises_are_refused_by_name_before_any_job_starts() {
                 &symbol,
                 json!({"weather": "Normal Weather", "filter": {"marks": ["Weather"]}}),
             ),
-            "天气之证",
+            "晴天时不会有天气之证",
         ),
     ];
     for (patch, reason) in refusals {
@@ -635,6 +635,11 @@ fn closing_the_menu_matches_the_kernel() {
             assert!(candidates.contains(&json!(npcs)), "{answer}");
         }
     }
+    // 前端样例后端照同一公式推算，`frontend/src/lib/swsh-search.test.ts` 核对的是这组数。
+    assert_eq!(
+        ask(Weather::Overcast, false, 5, Some(9)),
+        json!({"consumed": [8, 11, 7, 9], "candidates": [6]})
+    );
     // 推住方向且没有 NPC 时一次也不消耗，不能给出像是推进数的行号。
     let still = ask(Weather::Normal, true, 0, None);
     assert_eq!(still, json!({"consumed": [0, 0, 0, 0], "candidates": null}));

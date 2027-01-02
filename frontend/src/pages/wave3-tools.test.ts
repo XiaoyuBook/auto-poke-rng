@@ -143,11 +143,11 @@ it.each(['off', 'paused'] as const)('SPEC-LOCK/29 自动任务预留期间不允
     wire.state = { ...base, devices: { ...base.devices, easycon: { ...base.devices.easycon, busyBy } } };
     check(true);
   }
-  for (const kind of ['prepare', 'run', 'staticQuery'] as const) {
+  for (const kind of ['prepare', 'run', 'staticQuery', 'swshSearch'] as const) {
     wire.state = { ...base, activity: { busy: true, mode: 'normal', blockers: [
       { id: kind, label: kind, kind, stage: 'saving', cancellable: false },
     ] } };
-    check(kind !== 'staticQuery');
+    check(kind !== 'staticQuery' && kind !== 'swshSearch');
   }
   wire.state = base;
   check(false);

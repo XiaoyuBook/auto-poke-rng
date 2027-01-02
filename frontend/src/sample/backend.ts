@@ -15,6 +15,7 @@ import { frlgSavesError, normalizeFrlgSaves } from '../lib/frlg-saves';
 import { SAMPLE_FRLG_RUNS, SAMPLE_JAPANESE_ONLY, SAMPLE_FRLG_SETTINGS, SAMPLE_SOUND_DEVICES, sampleNeeds, sampleSoundLevel, sampleFrlgOptions, sampleFrlgPlan, sampleFrlgRun, type FrlgBeat } from './frlg';
 
 import { SampleMatcher, type Template } from './match';
+import { SampleSwsh } from './swsh';
 import { copyText, downloadText, tid6 } from '../lib/format';
 import { migrateTarget } from '../lib/target';
 import { applyHuntDelayUpdates, DEFAULT_HUNT_MAX_WAIT, huntDelay, huntShinyThreshold, normalizeHuntConfig } from '../lib/hunt';
@@ -249,6 +250,7 @@ export class SampleBackend implements Backend {
   private labelTemplates = new Map<string, Template>();
   private staticJobs = new Map<string, { rows: StaticRow[]; appliedProfile: AppliedStaticProfile; scanned: number; range: number; done: boolean; cancelled?: boolean }>();
   /** 定点数据分段扫描的独立定时器表，按 jobId 纳管并在 dispose 或 static.cancel 时清理，不与运行定时器混清（R.4）。 */
+  private swsh = new SampleSwsh((event) => this.emit(event));
   private staticTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor() {
@@ -274,6 +276,7 @@ export class SampleBackend implements Backend {
     this.snapshot = undefined;
     this.clearRunTimers();
     this.clearStaticTimers();
+    this.swsh.dispose();
     clearInterval(this.recordTimer);
     this.recordTimer = 0;
     this.listeners.clear();
@@ -462,6 +465,7 @@ export class SampleBackend implements Backend {
     if (!isObject(payload)) throw new Error('请求参数必须是对象。');
     const p = payload as never as Record<string, any>;
     const r = (v: unknown) => v as Commands[K]['res'];
+    if (cmd.startsWith('swsh.')) return r(await this.swsh.request(cmd as Parameters<SampleSwsh['request']>[0], p));
     // SPEC-15/30：新建和更新分别保护同名原件及编辑目标，保存方式不明时不能跳过这两项检查。
     if ((cmd === 'config.saveSeed' || cmd === 'labels.save') && p.mode !== 'create' && p.mode !== 'update') {
       throw new Error('保存方式无效，原配置未修改。');

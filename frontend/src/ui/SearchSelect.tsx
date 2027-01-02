@@ -11,6 +11,7 @@ export interface SSOption<V> {
   hint?: string;
   /** 额外参与搜索的文字（图鉴号、拼音缩写等） */
   keywords?: string;
+  /** 平铺选择时缺省画一个靶标；`null` 表示没有图标，只写名字。 */
   icon?: ReactNode;
   /** 不能选的原因，写在选项下面；没有就是能选 */
   why?: string;

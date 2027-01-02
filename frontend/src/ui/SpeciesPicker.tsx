@@ -62,7 +62,7 @@ export function SpeciesPicker<V extends string | number>({ value, options, onCha
               {items.map((o) => (
                 <button key={o.value} type="button" role="radio" aria-checked={o.value === value} className={'spk-i' + (o.value === value ? ' on' : '')}
                   disabled={!!o.why} title={o.why || (o.hint ? `${o.label} ${o.hint}` : o.label)} onClick={() => pick(o.value)} data-value={o.value}>
-                  {o.icon ?? <I.target s={18} />}
+                  {o.icon === undefined ? <I.target s={18} /> : o.icon}
                   <span>{o.label}</span>
                 </button>
               ))}

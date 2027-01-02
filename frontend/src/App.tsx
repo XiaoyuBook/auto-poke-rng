@@ -8,7 +8,7 @@ import { mainPreviewSurface, useTauriPreview } from './desktop/live-preview';
 import { CommandPalette, GuideModal, KeymapModal, Monitor, Rail, ScaleModal, TopBar, UpdateModal, VirtualPad } from './ui/Shell';
 import { JoyConPad } from './ui/JoyConPad';
 import { LogModal } from './ui/FullLogModal';
-import { FrlgSavesModal, SavesModal } from './ui/Saves';
+import { FrlgSavesModal, SavesModal, SwshSavesModal } from './ui/Saves';
 import { buildEyeOverlayRects, scoreView } from './ui/MatchScore';
 import { I } from './ui/icons';
 import { ControllerNeutralInfo } from './ui/run';
@@ -20,6 +20,8 @@ import { CapturePage, OcrPage, ScriptPage } from './pages/Tools';
 import { LabelPage } from './pages/LabelEditor';
 import { IvPage } from './pages/IvTool';
 import { FrlgPage } from './pages/Frlg';
+import { SwshSearchPage } from './pages/SwshSearch';
+import { gameById } from './data/games';
 import { Modal, useMedia } from './ui/common';
 import { VideoStage } from './ui/VideoStage';
 import { TipLayer } from './ui/TipLayer';
@@ -52,7 +54,7 @@ export function App() {
     let active = true;
     let unsubscribe: (() => void) | undefined;
     if (desktopBackend) {
-      if (!secondary) setState((s) => ({ nav: { page: s.ui.game === 'frlg' ? 'frlg' : 'static', seq: 0 } }));
+      if (!secondary) setState((s) => ({ nav: { page: s.ui.game === 'bdsp' ? 'static' : gameById(s.ui.game).nav[0].items[0].p, seq: 0 } }));
       try {
         unsubscribe = connectBackend(desktopBackend, { mainTauriWindow: !secondary && isTauri });
       } catch (error) {
@@ -77,9 +79,10 @@ export function App() {
       unsubscribe = connectBackend(sample);
       const params = new URLSearchParams(location.search);
       const scene = secondary ? 'setup' : selected?.id ?? ((params.get('scene') as SceneId) || 'setup');
-      // 样例地址可用 game=frlg 直接打开火红叶绿（只影响本次会话，不写入本机记住的游戏）。
-      if (!secondary && params.get('game') === 'frlg') setState((s) => ({ ui: { ...s.ui, game: 'frlg' } }));
-      setState((s) => ({ nav: { page: s.ui.game === 'frlg' ? 'frlg' : 'hunt', seq: 0 } }));
+      // 样例地址可用 game=frlg、game=swsh 直接打开其他游戏（只影响本次会话，不写入本机记住的游戏）。
+      const game = params.get('game');
+      if (!secondary && (game === 'frlg' || game === 'swsh')) setState((s) => ({ ui: { ...s.ui, game } }));
+      setState((s) => ({ nav: { page: gameById(s.ui.game).nav[0].items[0].p, seq: 0 } }));
       sample.boot(scene);
       const director = new Director(sample), cut = secondary ? undefined : cutFor(params.get('play'), params.get('from'), params.get('page'));
       (window as any).__director = director;
@@ -237,6 +240,7 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
                 {page === 'label' && <LabelPage />}
                 {page === 'records' && <RecordsPage />}
                 {page === 'frlg' && <FrlgPage />}
+                {page === 'swshSearch' && <SwshSearchPage />}
               </div>
             </div>
           </main>
@@ -265,7 +269,7 @@ function Shell({ onScene }: { onScene?: (id: string) => void }) {
       {modal === 'scale' && <ScaleModal />}
       {modal === 'keymap' && <KeymapModal />}
       {modal === 'guide' && <GuideModal />}
-      {modal === 'saves' && (game === 'frlg' ? <FrlgSavesModal /> : <SavesModal />)}
+      {modal === 'saves' && (game === 'frlg' ? <FrlgSavesModal /> : game === 'swsh' ? <SwshSavesModal /> : <SavesModal />)}
       {deviceFault && <Modal title="设备故障，自动任务已停止" className="fault" width={540} onClose={() => setState(() => ({ deviceFault: null }))}
         footer={<button className="btn primary" onClick={() => setState(() => ({ deviceFault: null }))}>知悉</button>}>
         {/* SPEC-06: 保留网关故障及 HOME 清理原文，归中状态以回执为准。 */}

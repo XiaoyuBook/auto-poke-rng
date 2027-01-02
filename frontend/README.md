@@ -1,6 +1,6 @@
 # 宝可梦自动乱数 · 新版前端
 
-中文前端使用 React 18、TypeScript 和 Vite。正式构建由 Tauri v2 加载。浏览器通过 Vite 开发服务器使用 `src/sample/` 的本地数据和事件回放，侧栏左下角显示「样例数据」。侧栏顶部是游戏切换器，导航和命令面板都由 `src/data/games.ts` 的游戏注册表生成；珍钻复刻与火红·叶绿可用，剑·盾显示为规划中。当前游戏保存在 `ui.game` 并记在本机，运行任务或脚本时不能切换。火红·叶绿的「一键乱数」页（`src/pages/Frlg.tsx`）调用 `frlg.*` 命令搜方案并启动原生校准，运行态与停止沿用脚本槽。配置、运行和结果是同一页的几幕，走到哪一幕由 store 的 `frlgView` 判定：状态和请求在 `Frlg.tsx`，画面在 `FrlgStage.tsx`，点开一项后的内容在 `FrlgTarget.tsx`（目标与条件）和 `FrlgPanels.tsx`（方案与运行），运行时的场地在 `FrlgField.tsx`。能否开始和按钮旁的原因共用 `runChecks` 的判定。轮次、步骤、每轮差多少和停止原因由 `src/lib/frlg-progress.ts` 从来源为 `frlg` 的日志里读，认不出的话照原样显示。搜索用的游戏与 ID 取自侧栏的火红叶绿存档（`src/lib/frlg-saves.ts`，存于 `frlg.settings` 的 `saves`），存档弹窗与珍钻复刻共用 `src/ui/Saves.tsx` 的列表。样例后端用 `src/sample/frlg.ts` 的演示目录和按请求推出的固定方案走通这一页，点「开始」后默认回放一轮，约 20 秒；校准方式选「连续」时约 70 秒回放五轮直到命中，不做真实搜索；资格检查只按路线与神秘礼物判断。启动检查提示设备、模板、脚本选择和目标号码等可见缺项。样例仅演示操作，实际检查以桌面端为准。
+中文前端使用 React 18、TypeScript 和 Vite。正式构建由 Tauri v2 加载。浏览器通过 Vite 开发服务器使用 `src/sample/` 的本地数据和事件回放，侧栏左下角显示「样例数据」。侧栏顶部是游戏切换器，导航和命令面板都由 `src/data/games.ts` 的游戏注册表生成；珍钻复刻、火红·叶绿与剑·盾可用。当前游戏保存在 `ui.game` 并记在本机，运行任务或脚本时不能切换。火红·叶绿的「一键乱数」页（`src/pages/Frlg.tsx`）调用 `frlg.*` 命令搜方案并启动原生校准，运行态与停止沿用脚本槽。配置、运行和结果是同一页的几幕，走到哪一幕由 store 的 `frlgView` 判定：状态和请求在 `Frlg.tsx`，画面在 `FrlgStage.tsx`，点开一项后的内容在 `FrlgTarget.tsx`（目标与条件）和 `FrlgPanels.tsx`（方案与运行），运行时的场地在 `FrlgField.tsx`。能否开始和按钮旁的原因共用 `runChecks` 的判定。轮次、步骤、每轮差多少和停止原因由 `src/lib/frlg-progress.ts` 从来源为 `frlg` 的日志里读，认不出的话照原样显示。搜索用的游戏与 ID 取自侧栏的火红叶绿存档（`src/lib/frlg-saves.ts`，存于 `frlg.settings` 的 `saves`），存档弹窗与珍钻复刻共用 `src/ui/Saves.tsx` 的列表。样例后端用 `src/sample/frlg.ts` 的演示目录和按请求推出的固定方案走通这一页，点「开始」后默认回放一轮，约 20 秒；校准方式选「连续」时约 70 秒回放五轮直到命中，不做真实搜索；资格检查只按路线与神秘礼物判断。剑·盾只有「搜索」页（`src/pages/SwshSearch.tsx`）和共用的脚本页，调用 `swsh.*` 命令，不连接设备。点开一项后的内容在 `SwshTopics.tsx`，结果表的列在 `SwshTable.tsx`。缺省值、提交前的检查和写成请求都在 `src/lib/swsh-search.ts`，检查与后端的拒绝条件一致，对当前遭遇不起作用的填写内容在写成请求时去掉。启动检查提示设备、模板、脚本选择和目标号码等可见缺项。样例仅演示操作，实际检查以桌面端为准。
 
 ## 启动
 
@@ -72,7 +72,7 @@ cargo build --locked --manifest-path tauri-shell/Cargo.toml --release
 
 定点任务点击「开始」时，界面先把本次要用的测种配置中改过的参数写回文件，再将当前配置和本次明确修改的 delay 一起提交给 `hunt.start`。受理后保存配置，拒绝时保留编辑草稿。浏览器可演示准备、捕获、取消和手动停止。脚本正文供编辑器读写，选择器从目录显示随包参数。普通定点的轮次摘要使用等待场景的固定帧数。等待场景只在收到进度事件时更新 Adv，倒计时沿用界面插值。`shots` 在切页期间回放第二条进度，检查信标和返回后的显示。要看一轮从头演到尾，用下文的回放参数 `&play=`。
 
-定点数据、个体值和 TID/SID 由 `src/sample/rng.ts` 按所给 Seed 实际推算，与 Rust 共用[标准结果](../crates/test_corpus/rng/pokefinder_vectors.json)核对，因此教学画面里的数值与正式版一致。定点推算最多 300 万帧，ID 表最多 2 万行。自动任务的候选从同一套推算里取样，Seed 和目标 Adv 仍是固定样例。眼睛和搜图标签画布用本地样例帧做归一化互相关匹配，便于观察框选位置和阈值变化。OCR、文字标签评分和校准使用固定回执。脚本编译、配置合法性、版本与同步条件、过场时序、判闪、搜索和 delay 准入与估算由 Rust 回放、桌面合成设备或实机验证。
+定点数据、个体值和 TID/SID 由 `src/sample/rng.ts` 按所给 Seed 实际推算，与 Rust 共用[标准结果](../crates/test_corpus/rng/pokefinder_vectors.json)核对，因此教学画面里的数值与正式版一致。定点推算最多 300 万帧，ID 表最多 2 万行。剑盾的样例（`src/sample/swsh.ts`）只有几个区域，关菜单消耗照内核的公式推算，搜索结果按 Seed 打散得到，不是游戏里的真实结果。自动任务的候选从同一套推算里取样，Seed 和目标 Adv 仍是固定样例。眼睛和搜图标签画布用本地样例帧做归一化互相关匹配，便于观察框选位置和阈值变化。OCR、文字标签评分和校准使用固定回执。脚本编译、配置合法性、版本与同步条件、过场时序、判闪、搜索和 delay 准入与估算由 Rust 回放、桌面合成设备或实机验证。
 
 | URL | 场景 |
 | --- | --- |
@@ -89,6 +89,7 @@ cargo build --locked --manifest-path tauri-shell/Cargo.toml --release
 | `?scene=fresh` | 首次使用，设备未连接 |
 | `&page=<页面>` | 直接打开某个页面：`hunt`、`tid`、`static`、`records`、`capture`、`iv`、`script`、`ocr`、`label` |
 | `&page=frlg&game=frlg` | 本次会话切到火红·叶绿并打开一键乱数页（不改本机记住的游戏） |
+| `?game=swsh` | 本次会话切到剑·盾并打开搜索页（不改本机记住的游戏） |
 | `#/preview` | 独立视频预览窗口 |
 
 `Ctrl+K` 打开命令面板，可跳转到任意页面或工具。
@@ -162,8 +163,8 @@ src/
   data/               游戏注册表 games.ts、版本 versions.ts、宝可梦与文案常量 game.ts
   lib/                共用逻辑，如坐标换算 geometry.ts、格式化 format.ts、动效倍率 motion.ts
   ui/                 外壳、各页共用的工作台 desk.tsx 与清单 stage.tsx、视频舞台（Canvas 框选）、测种配置、运行页
-  pages/              定点乱数、TID、定点数据、轮次记录、工具页、火红·叶绿
-  sample/             开发用样例：场景与命令回执 backend.ts、按 Seed 推算 rng.ts、一轮回放 director.ts、画布匹配 match.ts、火红·叶绿演示 frlg.ts、脚本样例 scripts.ts
+  pages/              定点乱数、TID、定点数据、轮次记录、工具页、火红·叶绿、剑·盾搜索
+  sample/             开发用样例：场景与命令回执 backend.ts、按 Seed 推算 rng.ts、一轮回放 director.ts、画布匹配 match.ts、火红·叶绿演示 frlg.ts、剑·盾演示 swsh.ts、脚本样例 scripts.ts
 scripts/shots.mjs     验收走查脚本
 scripts/verify-r2.mjs 第二轮整改验收脚本
 scripts/stage-clock.mjs 冻结并推进页面时间，出片与 verify:video 共用

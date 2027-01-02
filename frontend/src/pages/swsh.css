@@ -1,0 +1,45 @@
+/* ════════ 剑盾旷野搜索：排法沿用定点数据页（.st、.hs-*），这里只写剑盾多出来的几样 ════════ */
+.sw-note { flex: none; margin: 0; font-size: 14px; line-height: 1.55; color: var(--tx-3); text-wrap: pretty; }
+h2 + .sw-note { margin-top: 4px; }
+.sw .hs-tgt > .seg { align-self: flex-start; }
+/* 没有图标的宝可梦不留左侧的圆片，详情从头写起 */
+.sw .dk-head:not(:has(.dk-tile)) .dk-one { grid-column: 1 / -1; }
+.sw-where { flex: none; display: flex; flex-wrap: wrap; gap: 10px; }
+.sw-where .ss { flex: 1 1 200px; min-width: 0; }
+.sw-where .ss + .ss { flex: 0 1 150px; }
+
+/* 说明文字比别的页长，控件在窄栏里折到下一行 */
+.sw-rows { --ctl-w: min(200px, 100%); overflow-x: hidden; }
+.hs-body .sw-rows > .lrow { align-items: center; }
+.hs-body .sw-rows .lrow-k small { max-width: 34em; line-height: 1.5; }
+.hs-body .sw-rows > .sw-sub { padding-left: 18px; }
+.hs-body .sw-rows > .sw-tall { align-items: flex-start; }
+.sw-four { flex: none; width: min(300px, 46%); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sw-close { margin: 2px 4px 10px 18px; padding: 10px 14px; border-radius: 14px; background: var(--lift); font-size: 14px; line-height: 1.6; color: var(--tx-2); }
+.sw-close p { margin: 0; overflow-wrap: anywhere; } .sw-close b { font-weight: 600; color: var(--tx-1); }
+.sw-observed { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 8px; }
+.sw-observed .inp { width: 64px; height: 30px; } .sw-observed .btn { margin-right: 6px; }
+
+.sw-filter .smulti { flex: none; } .sw-filter > .sw-note { margin: 2px 0 6px; }
+/* 选中的标签要盖过工具页按钮的统一底色，否则深色字落在深底上看不清 */
+.sw.dk .hs-body.at-filter .sw-filter .smulti .btn.xs.on, .sw.dk .hs-body.at-filter .sw-filter .smulti .btn.xs.on:hover { background: var(--sig); color: #0a1230; }
+.sw-or { height: 24px; min-width: 26px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--tx-3); font: inherit; cursor: pointer; }
+.sw-or:hover { background: var(--lift-2); color: var(--tx-1); } .sw-or.on { background: var(--sig-bg); color: var(--sig-hi); }
+.sw-or:focus-visible { outline: 2px solid var(--sig-line); }
+
+/* 存档表单里的编号与护符 */
+.save-form-row > .save-id { flex: none; width: 120px; } .save-form-row > .save-card { font-size: 20px; letter-spacing: 0.06em; color: var(--tx-1); }
+.save-form-row > .save-charm { display: inline-flex; align-items: center; gap: 8px; width: auto; margin-right: 14px; color: var(--tx-1); cursor: pointer; }
+.save-form > p { margin: 0; } .save-empty { margin: 8px 0 12px; font-size: 15px; line-height: 1.6; color: var(--tx-2); }
+
+/* 没有图标的宝可梦只写名字，格子高度跟着收起来 */
+.sw .spk-grid { align-items: center; }
+.sw .spk-i:not(:has(.sprite)) { justify-content: center; min-height: 48px; }
+.sw .spk-i span { white-space: normal; }
+.sw .sh-cand .callout { margin: 8px 0 0; }
+.sw-state { font-size: 13px; }
+
+@container desk (max-width: 620px) {
+  .hs-body .sw-rows > .lrow { flex-wrap: wrap; } .hs-body .sw-rows > .sw-tall .sw-four { width: 100%; }
+  .hs-body .sw-rows .lrow-k { flex: 1 1 220px; }
+}

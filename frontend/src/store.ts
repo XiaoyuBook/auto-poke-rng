@@ -5,9 +5,11 @@ import { appendLog, LOG_LIMIT } from './lib/logs';
 import type {
   FrlgPlan, FrlgPlanRequest, FrlgRunOptions,
   ActivitySnapshot, LogSettings, SearchSnapshot, PreflightResult, AcceptedCapture, LastSuccessfulSeed, CaptureLive, CaptureMode, CaptureResult, ControllerKeyboard, ControllerOutput, Preferences, Backend, BackendEvent, UpdateCheck, Candidate, Devices, FixAction, LogEntry, LoopMode, NamingResult, Phase, PreflightItem,
-  HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, StaticQuery, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay, FrlgSaves,
+  HuntConfig, PreviewFrame, Progress, Rect, RoundSummary, ScriptRunState, SeedConfig, StartPoint, StaticQuery, VideoState, StopReport, TaskKind, TemplateDraft, TimelineItem, TrainerSaves, VideoOverlay, FrlgSaves, SwshOptions, SwshSaves, SwshSearchRequest,
 } from './contract/types';
 import { defaultFrlgSaves, normalizeFrlgSaves } from './lib/frlg-saves';
+import { normalizeSwshSaves } from './lib/swsh-saves';
+import { draftOf, type SwshDraft } from './lib/swsh-search';
 
 // ───────────────────────── 状态形状 ─────────────────────────
 /** 启动时冻结的火红叶绿方案。`pokemon` 是显示名，`pokemonKey` 是后端图鉴键，`seed` 为四位初始 Seed。 */
@@ -24,7 +26,7 @@ export interface FrlgRunInfo { pokemon: string; pokemonKey: string; seed: string
   stopped?: boolean;
   /** 玩家看过结果、回到配置了 */
   closed?: boolean }
-export type Page = 'hunt' | 'tid' | 'static' | 'capture' | 'iv' | 'script' | 'ocr' | 'label' | 'records' | 'frlg';
+export type Page = 'hunt' | 'tid' | 'static' | 'capture' | 'iv' | 'script' | 'ocr' | 'label' | 'records' | 'frlg' | 'swshSearch';
 export interface Nav {
   page: Page;
   /** 页面参数（例如轮次记录要定位的运行/轮次/候选） */
@@ -134,6 +136,33 @@ export interface StaticBinding {
   submitError?: string;
 }
 
+/** 剑盾最近一次提交的搜索（R.1/R.4：随会话重建或切换后端失效，切页后保留）。 */
+export interface SwshBinding {
+  /** 后端受理后才有。 */
+  jobId: string | null;
+  /** 提交时的请求。页面据此判断条件有没有改过，表格的列也按它显示。 */
+  request: SwshSearchRequest;
+  submitting?: boolean;
+  /** 没能开始的原因。 */
+  error?: string;
+}
+/** 剑盾页面的全部会话状态，换后端时整体清空。 */
+export interface SwshView {
+  /** 选项目录与存档一起读取，未读到时为 null。 */
+  options: SwshOptions | null;
+  /** 可以是空列表：内部 TID/SID 没有缺省值，程序不代为新建。 */
+  saves: SwshSaves | null;
+  /** 读取失败的原因。 */
+  error: string;
+  /** 存档整表提交进行中，含义同 `savesBusy`。 */
+  savesBusy: boolean;
+  /** 正在填写的 Seed 与条件。搜索受理后才写入设置。 */
+  draft: SwshDraft | null;
+  binding: SwshBinding | null;
+  progress: Record<string, Extract<BackendEvent, { type: 'swsh.search.progress' }>>;
+}
+const EMPTY_SWSH: SwshView = { options: null, saves: null, error: '', savesBusy: false, draft: null, binding: null, progress: {} };
+
 export interface AppState {
   connected: boolean;
   sample: boolean;
@@ -188,6 +217,7 @@ export interface AppState {
   staticProgress: Record<string, Extract<BackendEvent, { type: 'static.progress' }>>;
   /** 定点数据页本会话最后一次提交的查询绑定，跨切页卸载重挂载仍锚定当前查询，不回退旧作业（R.1/R.4）。 */
   staticBinding: StaticBinding | null;
+  swsh: SwshView;
   nav: Nav;
   framing: Framing | null;
   /** SPEC-26/27/9C：切页时只在本窗口保留未保存的定点编辑与原始配置，返回后按最新配置复核。 */
@@ -273,7 +303,8 @@ const GAME_KEY = 'auto-poke.game';
 /** 上次选择的游戏。读不到或不可用时回到珍钻复刻。 */
 function savedGame(): AppState['ui']['game'] {
   try {
-    return globalThis.localStorage?.getItem(GAME_KEY) === 'frlg' ? 'frlg' : 'bdsp';
+    const saved = globalThis.localStorage?.getItem(GAME_KEY);
+    return saved === 'frlg' || saved === 'swsh' ? saved : 'bdsp';
   } catch {
     return 'bdsp';
   }
@@ -331,6 +362,7 @@ const initial: AppState = {
   frlgDraft: null,
   staticProgress: {},
   staticBinding: null,
+  swsh: EMPTY_SWSH,
   nav: { page: 'hunt', seq: 0 },
   framing: null,
   huntDraft: null,
@@ -386,6 +418,8 @@ let savesSaveSeq = 0;
 let frlgSavesRequest: Promise<FrlgSaves> | null = null;
 let frlgSavesSaveSeq = 0;
 let frlgSoundSeq = 0;
+let swshRequest: Promise<void> | null = null;
+let swshSaveSeq = 0;
 // SPEC-15/18：试测由整个窗口共享，编辑卡可能在启动 IPC 返回前卸载。用对象身份区分连续两次试测。
 let seedTest: { accepted: boolean; cancelled: boolean; stopping: boolean } | null = null;
 
@@ -730,6 +764,39 @@ export async function saveFrlgSound(soundDevice: string) {
   setState(() => ({ frlgSound: soundDevice }));
 }
 
+// ───────────── 剑盾：选项目录、存档与搜索条件 ─────────────
+/** 改剑盾页面的会话状态。 */
+export const setSwsh = (patch: Partial<SwshView>) => setState((s) => ({ swsh: { ...s.swsh, ...patch } }));
+
+/**
+ * 读取选项目录和设置。并发调用共用一次请求。已经在填写的条件不被设置覆盖；
+ * 读取失败时记录原因，页面与侧栏提示重试。
+ */
+export function refreshSwsh() {
+  if (swshRequest) return swshRequest;
+  const from = api();
+  const pending: Promise<void> = Promise.all([from.request('swsh.options', {}), from.request('swsh.settings', {})]).then(([options, settings]) => {
+    if (backend === from) setSwsh({ options, saves: settings.saves ?? { active: '', saves: [] }, draft: state.swsh.draft ?? draftOf(settings), error: '' });
+  }, (error: unknown) => {
+    if (backend === from) setSwsh({ error: errorText(error) });
+    throw error;
+  }).finally(() => { if (swshRequest === pending) swshRequest = null; });
+  swshRequest = pending;
+  return pending;
+}
+/** 提交整份剑盾存档列表。后端校验通过才替换，失败时保留原列表并抛出原因。 */
+export async function saveSwshSaves(next: SwshSaves) {
+  if (state.swsh.savesBusy) throw new Error('上次修改尚在保存，请稍候再试。');
+  const from = api(), seq = ++swshSaveSeq, saves = normalizeSwshSaves(next);
+  setSwsh({ savesBusy: true });
+  try {
+    await from.request('swsh.saveSettings', { settings: { saves } });
+    if (backend === from) setSwsh({ saves });
+  } finally {
+    if (seq === swshSaveSeq) setSwsh({ savesBusy: false });
+  }
+}
+
 // ───────────── Seed 配置：共享列表、编辑草稿、眼睛画布 ─────────────
 /** 读取测种配置列表。并发调用共用一次请求；会话重建或换了后端后，旧请求的结果不再写入。 */
 export function refreshSeedConfigs() {
@@ -1015,6 +1082,7 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
         ...initial, session: s.session + 1, nav: s.nav, toasts: s.toasts, huntDraft: s.huntDraft, seedDrafts: s.seedDrafts,
         frlgSession: s.frlgSession + 1,
         frlgDraft: s.frlgDraft && { ...s.frlgDraft, plan: null },
+        swsh: { ...EMPTY_SWSH, draft: s.swsh.draft },
         // 页面还开着，它登记的测种配置照旧，列表读回来后预览自动续上。
         eyeSeed: s.eyeSeed,
         ui: { ...s.ui, pad: false }, recordsRevision: s.recordsRevision + 1,
@@ -1235,6 +1303,12 @@ function reduce(s: AppState, e: BackendEvent): Partial<AppState> {
       if (prev && !prev.done && !e.done && e.scanned < prev.scanned) return {};
       return { staticProgress: { ...s.staticProgress, [e.jobId]: e } };
     }
+    case 'swsh.search.progress': {
+      const prev = s.swsh.progress[e.jobId];
+      // R.4：终态之后的进度、往回退的进度都是迟到的。
+      if (prev && (prev.done || (!e.done && e.scanned < prev.scanned))) return {};
+      return { swsh: { ...s.swsh, progress: { ...s.swsh.progress, [e.jobId]: e } } };
+    }
     case 'delay.estimate': {
       // SPEC-08/09: 另一窗口更新不同样本桶时，保留当前轮已经收到的下轮估算。旧事件沿用任务模式。
       const task = s.task;
@@ -1293,6 +1367,8 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
     frlgSavesRequest = null;
     frlgSavesSaveSeq++;
     frlgSoundSeq++;
+    swshRequest = null;
+    swshSaveSeq++;
     // R.1/R.4：切换后端时即使新后端尚未发出 sync.reset（如 Tauri 首帧快照），也须递增会话代次并清空旧日志、火叶与定点读模型，
     // 防止旧连接日志/进度残留或让旧后端在途回执写入新连接。
     setState((s) => ({
@@ -1311,6 +1387,7 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
       frlgProgress: null,
       staticProgress: {},
       staticBinding: null,
+      swsh: EMPTY_SWSH,
     }));
   }
   const stopBackend = b.subscribe((e) => {
@@ -1328,7 +1405,7 @@ export function connectBackend(b: Backend, { mainTauriWindow = false } = {}) {
     if (backend === b) {
       backend = null;
       seedTest = null;
-      setState((s) => ({ session: s.session + 1, frlgProgress: null, staticProgress: {}, staticBinding: null }));
+      setState((s) => ({ session: s.session + 1, frlgProgress: null, staticProgress: {}, staticBinding: null, swsh: { ...s.swsh, binding: null, progress: {}, savesBusy: false } }));
     }
     if (tauriPadBackend === b) {
       tauriPadBackend = null;

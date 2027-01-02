@@ -242,7 +242,7 @@ impl SearchRequest {
             return Err("定点宝可梦不受图鉴推荐影响，请清空图鉴推荐".into());
         }
         if !self.kind.has_aura() && self.kos != 0 {
-            return Err(format!("{}不受击败数影响，请填 0", self.kind.label()));
+            return Err(format!("{}不受打倒数影响，请填 0", self.kind.label()));
         }
         if self.rain.is_some() && RainTicks::of(weather, false).summary == 0 {
             return Err(format!(
@@ -367,7 +367,8 @@ impl SearchRequest {
         if filter.marks.contains(&Some(Mark::WEATHER))
             && setup.weather == encounter::Weather::Normal
         {
-            return Err("普通天气下不会有天气之证".into());
+            let weather = display(Category::Weather, setup.weather.key());
+            return Err(format!("{weather}时不会有天气之证"));
         }
         Ok(filter)
     }

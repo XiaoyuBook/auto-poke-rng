@@ -11,7 +11,7 @@ afterEach(() => setState(() => initial));
 
 describe('游戏注册表', () => {
   it('默认游戏是珍钻复刻，导航恰好覆盖它的每个页面一次', () => {
-    expect(GAMES.filter((game) => game.available).map((game) => game.id)).toEqual(['bdsp', 'frlg']);
+    expect(GAMES.filter((game) => game.available).map((game) => game.id)).toEqual(['bdsp', 'frlg', 'swsh']);
     expect(CURRENT_GAME.id).toBe('bdsp');
     const pages = CURRENT_GAME.nav.flatMap((group) => group.items.map((item) => item.p));
     expect([...pages].sort()).toEqual([...ALL_PAGES].sort());
@@ -21,9 +21,18 @@ describe('游戏注册表', () => {
   it('火红叶绿只有一键乱数和共用的脚本页，未知游戏回到默认游戏', () => {
     const frlg = gameById('frlg');
     expect(frlg.nav.flatMap((group) => group.items.map((item) => item.p))).toEqual(['frlg', 'script']);
-    expect(gameById('swsh').id).toBe('bdsp');
+    expect(gameById(undefined).id).toBe('bdsp');
     expect(findNavMeta('frlg').l).toBe('一键乱数');
     expect(findNavMeta('script', frlg)).toEqual({ group: '通用', p: 'script', l: '脚本', ic: 'code' });
+  });
+
+  it('剑盾只有搜索页和共用的脚本页，两页都从自己的导航取名称', () => {
+    const swsh = gameById('swsh');
+    expect(swsh.nav.flatMap((group) => group.items.map((item) => item.p))).toEqual(['swshSearch', 'script']);
+    expect(findNavMeta('swshSearch')).toMatchObject({ group: '工具', l: '搜索', offline: true });
+    setState((s) => ({ ui: { ...s.ui, game: 'swsh' } }));
+    const rail = renderToStaticMarkup(createElement(Rail, { onPreview: () => {} }));
+    expect([...rail.matchAll(/data-nav="([a-zA-Z]+)"/g)].map((m) => m[1])).toEqual(['swshSearch', 'script']);
   });
 
   it('切到火红叶绿后侧栏和命令面板只显示它的导航', () => {

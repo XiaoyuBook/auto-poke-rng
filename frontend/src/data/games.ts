@@ -1,7 +1,7 @@
 /**
  * 游戏注册表：侧栏切换器、导航分组和命令面板共用的唯一来源。
  *
- * 珍钻复刻与火红·叶绿可用；规划中的游戏只在切换器里展示，不能切换，也不出现在导航和命令面板中。
+ * 尚在规划的游戏（`available` 为假）只在切换器里展示，不能切换，也不出现在导航和命令面板中。
  * 当前游戏保存在界面状态 `ui.game`，侧栏和命令面板只显示该游戏的导航。
  */
 import type { Page } from '../store';
@@ -62,7 +62,16 @@ export const GAMES: readonly Game[] = [
       { g: '通用', items: [{ p: 'script', l: '脚本', ic: 'code' }] },
     ],
   },
-  { id: 'swsh', name: '剑·盾', sub: '宝可梦 剑　盾', available: false, nav: [] },
+  {
+    id: 'swsh',
+    name: '剑·盾',
+    sub: '宝可梦 剑　盾',
+    available: true,
+    nav: [
+      { g: '工具', items: [{ p: 'swshSearch', l: '搜索', ic: 'table', offline: true }] },
+      { g: '通用', items: [{ p: 'script', l: '脚本', ic: 'code' }] },
+    ],
+  },
 ];
 
 /** 默认游戏（珍钻复刻）。实际的当前游戏见界面状态 `ui.game`。 */

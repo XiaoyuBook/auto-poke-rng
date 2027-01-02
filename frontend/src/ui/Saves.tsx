@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { FrlgSave, SaveLayout, ShortcutDirection, TrainerSave } from '../contract/types';
+import type { FrlgSave, SaveLayout, ShortcutDirection, SwshSave, TrainerSave } from '../contract/types';
 import { errorText } from '../lib/frames';
 import { activeSave, MASTER_BALL_MAX, newSave, normalizeLayout, normalizeSaves, SAVE_LIMIT, SAVE_NAME_MAX, saveError, savesError, SHORTCUT_DIRECTIONS, VERSION_LABELS } from '../lib/saves';
 import {
   activeFrlgSave, FRLG_CONSOLE_LABELS, FRLG_LANGUAGE_LABELS, FRLG_VERSION_LABELS, frlgGameKey, frlgGameLabel, frlgGameParts, frlgSaveError,
   frlgSavesError, frlgSaveVersion, newFrlgSave, type FrlgConsole, type FrlgGameParts, type FrlgLanguage, type FrlgVersion,
 } from '../lib/frlg-saves';
-import { getState, refreshFrlgSaves, refreshSaves, saveFrlgSaves, saveSaves, setUi, toast, useStore } from '../store';
+import { activeSwshSave, cardId, newSwshSave, swshSaveError, swshSavesError, SWSH_VERSION_LABELS } from '../lib/swsh-saves';
+import { getState, refreshFrlgSaves, refreshSaves, refreshSwsh, saveFrlgSaves, saveSaves, saveSwshSaves, setUi, toast, useStore } from '../store';
 import { HintIcon, Modal, NumInput, Seg, VersionMark } from './common';
 import { I, Spinner } from './icons';
 
@@ -126,13 +127,15 @@ interface SaveList<S extends SaveItem> { active: string; saves: S[] }
 
 /**
  * 存档列表弹窗：切换、新增、编辑、删除。每次确认都整份提交，后端校验通过才替换；
- * 失败时列表保持原样并显示原因。珍钻复刻与火红叶绿共用，表单、版本标记与摘要由调用方提供。
+ * 失败时列表保持原样并显示原因。各游戏共用，表单、版本标记与摘要由调用方提供。
  * 以 Hook 形式在各游戏的弹窗组件里调用，编辑与确认状态属于调用它的弹窗。
  */
-function useSaveListModal<S extends SaveItem>({ title, note, saves, loadError, busy, onRetry, validate, submit, newSave, mark, sub, form, width = 580 }: {
+function useSaveListModal<S extends SaveItem>({ title, note, saves, loadError, busy, onRetry, validate, submit, newSave, mark, sub, form, width = 580, empty }: {
   title: ReactNode;
   /** 弹窗宽度（像素），摘要较长的游戏可加宽。 */
   width?: number;
+  /** 允许一个存档也没有，此时显示这段话。不给出时至少保留一个。 */
+  empty?: ReactNode;
   note: ReactNode;
   saves: SaveList<S> | null;
   loadError: string;
@@ -174,7 +177,7 @@ function useSaveListModal<S extends SaveItem>({ title, note, saves, loadError, b
   };
   const remove = async (list: SaveList<S>, id: string) => {
     const rest = list.saves.filter((save) => save.id !== id);
-    if (await commit({ active: list.active === id ? rest[0].id : list.active, saves: rest })) setConfirming(null);
+    if (await commit({ active: list.active === id ? rest[0]?.id ?? '' : list.active, saves: rest })) setConfirming(null);
   };
 
   let body;
@@ -183,10 +186,12 @@ function useSaveListModal<S extends SaveItem>({ title, note, saves, loadError, b
       ? <div className="callout warn" role="alert"><span className="grow">存档读取失败：{loadError}</span><button className="btn sm" onClick={onRetry}>重新读取</button></div>
       : <div className="save-loading"><Spinner /></div>;
   } else {
+    const last = !empty && saves.saves.length <= 1;
     // 新存档提交成功后先出现在列表里，随后才退出编辑，此间只画一行。
     const rows = editing?.isNew && !saves.saves.some((save) => save.id === editing.draft.id) ? [...saves.saves, editing.draft] : saves.saves;
     body = (
       <>
+        {!rows.length && <p className="save-empty">{empty}</p>}
         <ul className="save-list" data-testid="save-list">
           {rows.map((save) => {
             const active = save.id === saves.active;
@@ -221,8 +226,8 @@ function useSaveListModal<S extends SaveItem>({ title, note, saves, loadError, b
                   </span>
                 </button>
                 <button className="btn ghost" disabled={busy || !!editing} onClick={() => { setProblem(''); setEditing({ draft: { ...save }, isNew: false }); }} aria-label={`编辑：${save.name}`}>编辑</button>
-                <button className="btn ghost" disabled={busy || !!editing || saves.saves.length <= 1}
-                  title={saves.saves.length <= 1 ? '至少须保留一个存档' : undefined}
+                <button className="btn ghost" disabled={busy || !!editing || last}
+                  title={last ? '至少须保留一个存档' : undefined}
                   onClick={() => { setProblem(''); setConfirming(save.id); }} aria-label={`删除：${save.name}`}>删除</button>
               </li>
             );
@@ -371,5 +376,113 @@ export function FrlgSavesModal() {
     sub: (save) => `${frlgGameLabel(save.game)}，TID ${pad5(save.tid)}，SID ${pad5(save.sid)}`,
     form: (props) => <FrlgSaveForm {...props} games={games} />,
     width: 600,
+  });
+}
+
+// ───────────── 剑盾 ─────────────
+
+/** 读取一次剑盾的选项目录与设置，重连后重读。读取失败由调用方通过 `swsh.error` 提示。 */
+export function useSwshSaves() {
+  const saves = useStore((s) => s.swsh.saves);
+  const failed = useStore((s) => !!s.swsh.error);
+  const connected = useStore((s) => s.connected);
+  useEffect(() => {
+    if (connected && !saves && !failed) refreshSwsh().catch(() => undefined);
+  }, [connected, saves, failed]);
+  return saves;
+}
+
+/** 侧栏底部的剑盾存档入口。列表可以为空，此时提示新建。 */
+export function SwshSavesDock() {
+  const saves = useSwshSaves();
+  const failed = useStore((s) => s.swsh.error);
+  const open = useStore((s) => s.ui.modal === 'saves');
+  const current = activeSwshSave(saves), warn = !current && (!!saves || !!failed);
+  return (
+    <button
+      className={'dock-row ' + (open ? 'open ' : '') + (warn ? 'warn' : 'connected')}
+      onClick={openSaves}
+      data-testid="saves-dock"
+      aria-label={current ? `玩家存档：${current.name}，${SWSH_VERSION_LABELS[current.version]}` : '玩家存档'}
+      aria-haspopup="dialog"
+      title={current ? `${current.name}，${SWSH_VERSION_LABELS[current.version]}，TID ${pad5(current.tid)}，SID ${pad5(current.sid)}` : failed || '玩家存档'}
+    >
+      <I.cart s={20} className='dock-ic' v={current?.version} />
+      <b className='dock-s'>{current ? current.name : saves ? '新建存档' : failed ? '读取失败' : '…'}</b>
+    </button>
+  );
+}
+
+/** 填写中的编号：只留数字，空白记为 `NaN`。越界的照实留着，由校验说明，不悄悄改成别的数。 */
+const readId = (text: string) => {
+  const digits = text.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\D/g, '');
+  return digits ? Number(digits) : NaN;
+};
+const idText = (value: number) => (Number.isNaN(value) ? '' : String(value));
+
+/** 剑盾单个存档的编辑表单。 */
+export function SwshSaveForm({ draft, onChange, onDone, onCancel, busy, isNew }: {
+  draft: SwshSave; onChange: (save: SwshSave) => void; onDone: () => void; onCancel: () => void; busy: boolean; isNew: boolean;
+}) {
+  const problem = swshSaveError(draft), card = cardId(draft.tid, draft.sid);
+  return (
+    <div className="save-form" data-testid="save-form">
+      <div className="save-form-row">
+        <label htmlFor="save-name">名称</label>
+        <input id="save-name" className="inp" value={draft.name} autoFocus maxLength={SAVE_NAME_MAX * 2} disabled={busy}
+          onChange={(e) => onChange({ ...draft, name: e.target.value })}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !problem && !busy) onDone(); }} />
+      </div>
+      <div className="save-form-row">
+        <span className="save-form-l">版本</span>
+        <Seg label="游戏版本" value={draft.version} disabled={busy} onChange={(version) => onChange({ ...draft, version })}
+          options={(['SW', 'SH'] as const).map((v) => ({ v, l: SWSH_VERSION_LABELS[v] }))} />
+      </div>
+      <div className="save-form-row">
+        <label htmlFor="save-tid" title="内部表 ID">TID</label>
+        <input id="save-tid" className="inp num save-id" inputMode="numeric" maxLength={6} placeholder="0–65535" value={idText(draft.tid)} disabled={busy} aria-invalid={draft.tid > 65535} onChange={(e) => onChange({ ...draft, tid: readId(e.target.value) })} />
+        <label htmlFor="save-sid" className="save-form-l2" title="内部里 ID">SID</label>
+        <input id="save-sid" className="inp num save-id" inputMode="numeric" maxLength={6} placeholder="0–65535" value={idText(draft.sid)} disabled={busy} aria-invalid={draft.sid > 65535} onChange={(e) => onChange({ ...draft, sid: readId(e.target.value) })} />
+      </div>
+      {/* SPEC-SWSH：两种编号容易混淆，填错只会让闪光判定悄悄出错，所以把换算结果摆出来供玩家核对。 */}
+      <div className="save-form-row">
+        <span className="save-form-l">卡片 ID</span>
+        <output className="num save-card" data-testid="save-card">{card ?? '—'}</output>
+      </div>
+      <p className="save-form-note">TID 与 SID 填游戏内部的编号，不是训练家卡上的 6 位 ID。卡片 ID 由两者换算，与训练家卡上显示的一致，才说明填对了。</p>
+      <div className="save-form-row">
+        <span className="save-form-l">护符</span>
+        {([['shinyCharm', '闪耀护符'], ['markCharm', '证章护符']] as const).map(([key, label]) => (
+          <label key={key} className="save-charm"><input type="checkbox" className="switch" checked={draft[key]} disabled={busy} onChange={(e) => onChange({ ...draft, [key]: e.target.checked })} />{label}</label>
+        ))}
+      </div>
+      <div className="save-form-f">
+        {problem && <span className="bad-t" role="status">{problem}</span>}
+        <span className="sp" />
+        <button className="btn ghost" onClick={onCancel} disabled={busy}>取消</button>
+        <button className="btn primary" onClick={onDone} disabled={busy || !!problem} data-testid="save-done">{busy ? <Spinner /> : null}{isNew ? '添加' : '完成'}</button>
+      </div>
+    </div>
+  );
+}
+
+/** 管理剑盾玩家存档。版本决定遭遇表，TID/SID 与护符决定闪光和证章的判定。 */
+export function SwshSavesModal() {
+  const saves = useSwshSaves();
+  const loadError = useStore((s) => s.swsh.error);
+  const busy = useStore((s) => s.swsh.savesBusy);
+  return useSaveListModal<SwshSave>({
+    title: '玩家存档',
+    note: '搜索依当前存档的版本取遭遇表，依内部 TID、SID 与护符判定闪光和证章。切换存档后须重新搜索。',
+    empty: '尚未建立存档。请先查得存档的内部 TID 与 SID，再点「新建存档」填写。',
+    saves, loadError, busy,
+    onRetry: () => refreshSwsh().catch(() => undefined),
+    validate: swshSavesError,
+    submit: saveSwshSaves,
+    newSave: newSwshSave,
+    mark: (save) => <VersionMark v={save.version} size={40} />,
+    sub: (save) => [`${SWSH_VERSION_LABELS[save.version]}，TID ${pad5(save.tid)}，SID ${pad5(save.sid)}，卡片 ID ${cardId(save.tid, save.sid)}`, save.shinyCharm && '闪耀护符', save.markCharm && '证章护符'].filter(Boolean).join('，'),
+    form: (props) => <SwshSaveForm {...props} />,
+    width: 620,
   });
 }

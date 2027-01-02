@@ -58,7 +58,7 @@ impl Kind {
         }
     }
 
-    /// 有没有气场判定。击败数只通过气场起作用，所以适用范围相同。
+    /// 有没有气场判定。打倒数只通过气场起作用，所以适用范围相同。
     fn has_aura(self) -> bool {
         matches!(self, Self::Symbol | Self::Fishing)
     }

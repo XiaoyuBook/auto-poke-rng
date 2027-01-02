@@ -2,7 +2,7 @@
 
 # 宝可梦自动乱数（auto-poke-rng）
 
-面向《宝可梦 晶灿钻石／明亮珍珠》和《宝可梦 火红／叶绿》的免费开源 Windows 工具。珍钻复刻从游戏画面识别眨眼恢复 Seed，搜索定点或训练家 ID，再通过伊机控执行脚本。火红叶绿搜索方案后由程序自动操作并校准。各游戏目前支持的目标见[使用指南](docs/USAGE.md)。
+面向《宝可梦 晶灿钻石／明亮珍珠》《宝可梦 火红／叶绿》和《宝可梦 剑／盾》的免费开源 Windows 工具。珍钻复刻从游戏画面识别眨眼恢复 Seed，搜索定点或训练家 ID，再通过伊机控执行脚本。火红叶绿搜索方案后由程序自动操作并校准。剑盾目前只能按填入的 Seed 搜索旷野遭遇。各游戏目前支持的目标见[使用指南](docs/USAGE.md)。
 
 **玩家下载** · [Windows x64 版 v0.0.1](https://github.com/XiaoyuBook/auto-poke-rng/releases/tag/v0.0.1) · [使用指南](docs/USAGE.md) · [更新记录](CHANGELOG.md) · [已知问题](docs/USAGE.md#已知问题)
 

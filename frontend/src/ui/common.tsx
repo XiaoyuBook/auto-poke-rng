@@ -70,12 +70,12 @@ const homeMissing = new Set<string>();
 
 /**
  * 精灵图标：优先用 HOME 立绘，本机没有时退回像素图标。`shiny` 显示闪光配色（像素图标只有普通配色）。
- * `label` 为读屏名称，缺省按珍钻复刻图鉴取名。
+ * `label` 为读屏名称，缺省按珍钻复刻图鉴取名。`bare` 表示没有图标时什么都不画，旁边已经写着名字。
  */
-export function Sprite({ id, size, label, shiny }: { id: number; size?: 'sm' | 'lg'; label?: string; shiny?: boolean }) {
+export function Sprite({ id, size, label, shiny, bare }: { id: number; size?: 'sm' | 'lg'; label?: string; shiny?: boolean; bare?: boolean }) {
   const url = homeUrl(id, shiny);
   const [, setFailed] = useState('');
-  if (homeMissing.has(url)) return <PixelSprite id={id} size={size} label={label} />;
+  if (homeMissing.has(url)) return <PixelSprite id={id} size={size} label={label} bare={bare} />;
   const name = label ?? spName(id);
   return <img className={'sprite home ' + (size ?? '')} src={url} alt={shiny ? `${name}（闪光）` : name} draggable={false} decoding="async"
     onError={() => { homeMissing.add(url); setFailed(url); }} />;
@@ -89,7 +89,7 @@ export function loadArt(id: number, shiny?: boolean): Promise<LoadedSprite | nul
 }
 
 /** 像素图标：裁掉透明边后按整数倍放大并居中，保持像素清晰。 */
-function PixelSprite({ id, size, label }: { id: number; size?: 'sm' | 'lg'; label?: string }) {
+function PixelSprite({ id, size, label, bare }: { id: number; size?: 'sm' | 'lg'; label?: string; bare?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [err, setErr] = useState(false);
   useEffect(() => {
@@ -124,6 +124,7 @@ function PixelSprite({ id, size, label }: { id: number; size?: 'sm' | 'lg'; labe
     ro.observe(el);
     return () => { alive = false; ro.disconnect(); };
   }, [id]);
+  if (err && bare) return null;
   if (err) return <span className={'sprite ' + (size ?? '')} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tx-4)' }}><I.target s={16} /></span>;
   return <canvas ref={canvas} className={'sprite ' + (size ?? '')} role="img" aria-label={label ?? spName(id)} />;
 }
