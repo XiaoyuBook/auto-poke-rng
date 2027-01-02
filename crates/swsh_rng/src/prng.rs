@@ -106,6 +106,11 @@ impl Xoroshiro128Plus {
         }
     }
 
+    /// 上界在编译期已知的 [`next_int`](Self::next_int)，只要值。
+    pub(crate) fn roll<const BOUND: u32>(&mut self) -> u32 {
+        self.next_int(const { NonZeroU32::new(BOUND).unwrap() }).0
+    }
+
     /// 连续取 `times` 次、不看值，返回一共消耗的推进数。
     pub(crate) fn skip_rolls<const BOUND: u32>(&mut self, times: u32) -> u32 {
         let bound = const { NonZeroU32::new(BOUND).unwrap() };

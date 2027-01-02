@@ -318,26 +318,42 @@ impl Approach { pub fn apply(&self, weather: Weather, rng: &mut Xoroshiro128Plus
 // ---- profile / generate / search
 pub struct Profile { pub version: Version, pub tid: u16, pub sid: u16,
                      pub shiny_charm: bool, pub mark_charm: bool }           // TSV 由 tid、sid 现算
-/// 各带表、击败数等。定点按（区域、天气、物种键）定位条目：同一张定点表里物种不重复。
-pub enum Target { Static { .. }, Symbol { .. }, Hidden { .. }, Fishing { .. } }
-/// 一次搜索或生成的全部前提。
-pub struct Setup { pub profile: Profile, pub lead: LeadAbility, pub approach: Approach, pub target: Target }
-/// jump 只含入场前七步的消耗。gender 有四种取值：无、雌、雄、随迷人之躯。
-/// item 为 None 表示没有持有物（抽中空槽也是）。egg_move 是蛋招式下标，蛋招式不多于一个时为 None。
-pub struct Frame { pub advances: u64, pub jump: u32, pub state: State, pub motion: Motion,
-                   pub step: u8, pub species: SpeciesKey, pub level: u8, pub shiny: Shiny,
-                   pub gender: Gender, pub nature: u8, pub ability: AbilitySlot, pub item: Option<ItemKey>,
-                   pub ec: u32, pub pid: u32, pub ivs: [u8; 6], pub height: u8,
-                   pub mark: Option<Mark>, pub brilliant: bool, pub egg_move: Option<u8> }
-/// 不筛选，算出“在这个状态上关菜单”会得到的个体。全自动用它复核目标。
-pub fn generate(setup: &Setup, state: State) -> Frame;
-/// 按推进数升序输出，结果与线程数无关。cancel 每块检查一次。
-pub fn search(setup: &Setup, filter: &Filter, origin: State, advances: RangeInclusive<u64>,
-              limit: u32, cancel: &dyn Fn() -> bool, progress: &dyn Fn(u64)) -> SearchOutput;
-pub struct SearchOutput { pub frames: Vec<Frame>, pub truncated: bool, pub cancelled: bool }
+pub enum LeadAbility { NoEffect, IncreaseEncounterRate, DecreaseEncounterRate, Synchronize, CuteCharm, TypePulling(Type), IncreaseItemRate }
+/// 四格图鉴推荐，空格为 None。
+pub type DexRecommendation = [Option<&'static Species>; 4];
+/// 定点按（区域、天气、物种键）定位条目：同一张定点表里物种不重复。
+pub enum Target {
+    Static { species: String },
+    Symbol { recommended: DexRecommendation, kos: u16 },
+    Hidden { recommended: DexRecommendation },
+    Fishing { recommended: DexRecommendation, kos: u16 },
+}
+/// 一次搜索或生成的全部前提。area 是上游的区域键。
+pub struct Setup { pub profile: Profile, pub lead: LeadAbility, pub area: String, pub weather: Weather,
+                   pub approach: Approach, pub target: Target }
+/// 没有这个区域、区域不会出现这种天气或没有这类遭遇、定点表里没有这个物种。
+pub enum SetupError { UnknownArea, NoEncounters, SpeciesNotHere }
+/// jump 只含入场前七步的消耗。动作由 state 现算。step 只有暗雷有。gender 有四种取值：无、雌、雄、随迷人之躯。
+/// nature 在队首同步时为 None。item 为 None 表示没有持有物（抽中空槽也是）。brilliant 在定点和暗雷为 None。
+/// ability、egg_move 是物种数据里的下标，蛋招式不多于一个时 egg_move 为 None。
+pub struct Frame { pub state: State, pub jump: u32, pub step: Option<u32>, pub species: &'static Species,
+                   pub level: u8, pub shiny: Shiny, pub gender: Gender, pub nature: Option<u8>, pub ability: u8,
+                   pub item: Option<&'static str>, pub ec: u32, pub pid: u32, pub ivs: [u8; 6], pub height: u8,
+                   pub mark: Option<Mark>, pub brilliant: Option<bool>, pub egg_move: Option<u8> }
+impl Generator {
+    /// 校验前提并备好查表结果。
+    pub fn new(setup: &Setup) -> Result<Self, SetupError>;
+    /// 不筛选，算出“在这个状态上关菜单”会得到的个体。全自动用它复核目标。
+    pub fn generate(&self, state: State) -> Frame;
+}
+/// 按推进数升序输出，结果与线程数无关。每块开始时检查一次取消，每搜完一批块在调用线程上报一次进度。
+pub fn search(generator: &Generator, filter: &Filter, origin: State, advances: RangeInclusive<u64>,
+              limit: usize, cancel: &(dyn Fn() -> bool + Sync), progress: &dyn Fn(u64)) -> SearchOutput;
+pub struct Hit { pub advances: u64, pub frame: Frame }
+pub struct SearchOutput { pub hits: Vec<Hit>, pub truncated: bool, pub cancelled: bool }
 ```
 
-没有展开的小类型（`Weather`、`Version`、`LeadAbility`、`Rain`、`AreaLoad`、`Shiny`、`Gender`、`Mark`、`Filter`、`MenuCloseStep` 和各种键）按上游的同名概念定义。
+没有展开的小类型（`Weather`、`Version`、`Shiny`、`Gender`、`Mark`、`Filter`、`MenuCloseStep` 和各种键）按上游的同名概念定义。
 
 几条约束：
 
@@ -436,10 +452,18 @@ pub struct SearchOutput { pub frames: Vec<Frame>, pub truncated: bool, pub cance
 
 ### 4.5 搜索
 
-- 分块并行，块大小沿用珍钻静态搜索的 8192。每块检查一次取消并上报进度。
+- 分块并行，块大小沿用珍钻静态搜索的 8192。每块检查一次取消，每批块（线程数的两倍）上报一次进度。
 - 结果按推进数升序合并，默认上限 100,000 行，超出时 `truncated` 为真。上游的上限是 1000。
 - 第一期不做向后搜索。实机只能往前推进。
-- 吞吐量没有测过。【推断】各帧只是几十次整数运算，千万帧量级应在秒级。
+- 吞吐量由 `bench_search_throughput` 测出：Ryzen 9800X3D，测试环境可用 12 个逻辑处理器，release 构建，每项 5 次取中位数，单位百万帧每秒。一千万帧不到 0.3 秒。
+
+| 场景 | 单线程 | 12 线程 |
+| --- | --- | --- |
+| 定点，关菜单 | 12.0 | 82.4 |
+| 明雷，雨天、飞入区域、关菜单 | 4.3 | 35.6 |
+| 暗雷，雷雨、关菜单 | 5.3 | 42.9 |
+| 钓鱼，雷雨、飞入区域、关菜单 | 5.1 | 41.6 |
+| 明雷，没有入场前的步骤 | 13.3 | 87.4 |
 
 ## 5. 对拍：证明移植没走样
 
@@ -1136,7 +1160,7 @@ S1、S2、S7 互不依赖，也不依赖 .NET，可以并行先做。S3 是唯�
 | 卡片 6 位 ID 的换算公式 | 与 PKHeX 的实现一致，没有拿真实存档验证 | HW-SW11 |
 | 中文名 | 对照表已整理并核对过，覆盖程序用到的全部键。18 条是草稿，其中区域细分的含义不明 | S4 配覆盖测试。HW-SW10 |
 | 形态编号对应哪个形态 | 程序用到的 33 个形态里 26 个有个人数据佐证，7 个只按 PKHeX 的形态顺序（全部 120 个里是 47 个） | 错了只影响显示的名字，不影响计算。界面走查时看这 7 个 |
-| 搜索吞吐量 | 估计 | S6 加一条基准 |
+| 搜索吞吐量 | 已测，每秒三千五百万帧以上（第 4.5 节） | 无 |
 | 前期调研里的“复用约 70%”“0 帧误差” | 没有实测 | 本稿没有采用。8.1 是逐接口核对的结果 |
 | 许可 | owoow 是 GPL-3.0，没有“或更高版本”的声明；PKHeX 是 GPL-3.0；本项目是 GPL-3.0-or-later | 维护者已表示不必纠结。新 crate 的 README 和第三方声明里如实写明这两处来源 |
 | 本稿的数值验证只有 Python 脚本 | 脚本没有入库 | S2 改写成 Rust 测试 |

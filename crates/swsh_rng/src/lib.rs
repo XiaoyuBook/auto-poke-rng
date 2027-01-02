@@ -7,11 +7,16 @@
 
 pub mod encounter;
 pub mod environment;
+pub mod filter;
+pub mod generate;
 mod gf2;
 pub mod jump;
+pub mod mark;
 pub mod menu_close;
 pub mod names;
 pub mod observe;
 pub mod prng;
+pub mod profile;
 pub mod relocate;
+pub mod search;
 pub mod seed_solver;
