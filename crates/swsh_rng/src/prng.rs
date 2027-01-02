@@ -105,4 +105,10 @@ impl Xoroshiro128Plus {
             }
         }
     }
+
+    /// 连续取 `times` 次、不看值，返回一共消耗的推进数。
+    pub(crate) fn skip_rolls<const BOUND: u32>(&mut self, times: u32) -> u32 {
+        let bound = const { NonZeroU32::new(BOUND).unwrap() };
+        (0..times).map(|_| self.next_int(bound).1).sum()
+    }
 }

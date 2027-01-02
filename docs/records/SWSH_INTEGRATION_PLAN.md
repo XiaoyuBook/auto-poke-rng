@@ -297,19 +297,27 @@ pub enum RelocateStatus {
 }
 
 // ---- menu_close
-pub struct MenuClose { pub npcs: u8, pub weather: Weather, pub holding_direction: bool }
+/// 天气不存在这里（R.1）：Setup 已经有一份，计算时传入。
+pub struct MenuClose { pub npcs: u8, pub holding_direction: bool }
 impl MenuClose {
-    pub fn apply(&self, rng: &mut Xoroshiro128Plus) -> u32;                  // 返回消耗的推进数
-    pub fn timeline(&self, state: State, closes: u32) -> Vec<MenuCloseStep>; // 连续关菜单的落点
+    pub fn apply(self, weather: Weather, rng: &mut Xoroshiro128Plus) -> u32; // 返回消耗的推进数
+    /// 连续关菜单的落点。一次也不消耗时（推住方向且没有 NPC）状态不动，推进数照上游每行加一。
+    pub fn timeline(self, weather: Weather, state: State, closes: u32) -> Vec<MenuCloseStep>;
 }
-/// 观测到一次关菜单消耗了 observed 次推进，返回与之相符的 NPC 数。
+/// 观测到一次关菜单消耗了 observed 次推进，返回与之相符的 NPC 数。推住方向时唯一，不推时可能有多个。
 pub fn npc_candidates(before: State, observed: u32, weather: Weather,
                       holding_direction: bool, max_npcs: u8) -> Vec<u8>;
+
+// ---- environment
+/// 玩家标定的雨点数。飞入区域时落在区域加载期间，不飞时落在关菜单与遭遇之间，两段不会同时出现。
+pub struct Rain { pub ticks: u16 }
+pub struct Fly { pub area_load: u16, pub npcs: u8 }
+pub struct Approach { pub menu_close: Option<MenuClose>, pub rain: Option<Rain>, pub fly: Option<Fly> }
+impl Approach { pub fn apply(&self, weather: Weather, rng: &mut Xoroshiro128Plus) -> u32; }
 
 // ---- profile / generate / search
 pub struct Profile { pub version: Version, pub tid: u16, pub sid: u16,
                      pub shiny_charm: bool, pub mark_charm: bool }           // TSV 由 tid、sid 现算
-pub struct Approach { pub menu_close: Option<MenuClose>, pub rain: Option<Rain>, pub fly: Option<AreaLoad> }
 /// 各带表、击败数等。定点按（区域、天气、物种键）定位条目：同一张定点表里物种不重复。
 pub enum Target { Static { .. }, Symbol { .. }, Hidden { .. }, Fishing { .. } }
 /// 一次搜索或生成的全部前提。

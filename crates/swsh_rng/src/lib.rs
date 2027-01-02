@@ -6,8 +6,10 @@
 #![forbid(unsafe_code)]
 
 pub mod encounter;
+pub mod environment;
 mod gf2;
 pub mod jump;
+pub mod menu_close;
 pub mod names;
 pub mod observe;
 pub mod prng;
