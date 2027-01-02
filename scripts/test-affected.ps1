@@ -34,6 +34,9 @@ $contracts = [ordered]@{
     # 火叶终态通知由网关转发。
     frlg_rng = @{ Consumers = @('frlg_automation', 'bdsp_core_gateway'); Scenarios = @('frlg_notifications') }
     frlg_automation = @{ Consumers = @('bdsp_core_gateway'); Scenarios = @('frlg_notifications') }
+    # 剑盾还没有接入全链路场景，由自身测试和网关测试覆盖。
+    swsh_rng = @{ Consumers = @('swsh_automation', 'bdsp_core_gateway'); Scenarios = @() }
+    swsh_automation = @{ Consumers = @('bdsp_core_gateway'); Scenarios = @() }
 }
 # SPEC-05/09/31：过帧参数与撞闪副本通过生产网关验证。文件匹配和生成命令共用同一张 Cargo 目标表。
 $names = [ordered]@{
@@ -125,7 +128,8 @@ try {
             if ($file -in $shellImports) { $checkShell = $true }
             if ($crate -eq 'core_scenarios' -and $relative -match '^tests/([^/]+)\.rs$' -and $names.Contains($Matches[1])) {
                 [void]$scenarios.Add($Matches[1])
-            } elseif ($relative -eq 'Cargo.toml' -or ($relative -match '^src/' -and $relative -notmatch '/tests(?:/|\.rs$)')) {
+            # resources/ 下的数据编译进二进制，改数据与改源码一样会影响下游。
+            } elseif ($relative -eq 'Cargo.toml' -or $relative -match '^resources/' -or ($relative -match '^src/' -and $relative -notmatch '/tests(?:/|\.rs$)')) {
                 Add-ContractTests $crate
             } else {
                 [void]$packages.Add($crate)

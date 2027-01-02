@@ -20,6 +20,8 @@ members = [
     "core_scenarios",
     "frlg_rng",
     "frlg_automation",
+    "swsh_rng",
+    "swsh_automation",
 ]
 
 [workspace.package]

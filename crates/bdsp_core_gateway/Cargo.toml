@@ -41,6 +41,8 @@ bdsp_automation = { path = "../bdsp_automation" }
 bdsp_ledger = { path = "../bdsp_ledger" }
 frlg_rng = { path = "../frlg_rng" }
 frlg_automation = { path = "../frlg_automation" }
+swsh_rng = { path = "../swsh_rng" }
+swsh_automation = { path = "../swsh_automation" }
 serde.workspace = true
 serde_json.workspace = true
 base64 = "0.23.1"

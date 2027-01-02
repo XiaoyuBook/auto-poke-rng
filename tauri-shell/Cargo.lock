@@ -461,6 +461,8 @@ dependencies = [
  "run_kit",
  "serde",
  "serde_json",
+ "swsh_automation",
+ "swsh_rng",
  "table_and_logs",
  "video_hub",
  "vision_ops",
@@ -5058,6 +5060,17 @@ dependencies = [
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "swsh_automation"
+version = "0.0.1"
+dependencies = [
+ "swsh_rng",
+]
+
+[[package]]
+name = "swsh_rng"
+version = "0.0.1"
 
 [[package]]
 name = "syn"

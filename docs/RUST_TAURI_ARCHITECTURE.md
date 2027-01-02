@@ -1,7 +1,7 @@
 # Auto Poke RNG 纯 Rust 内核 + Tauri 桌面架构与迁移设计规范
 
 - **修订日期** 2026-12-28
-- **目标架构** Windows 桌面版采用无头 Rust 工作区 `crates/`、Tauri 宿主 `tauri-shell/` 与现有 React 界面 `frontend/`。工作区承载珍钻与火红叶绿两套流程。
+- **目标架构** Windows 桌面版采用无头 Rust 工作区 `crates/`、Tauri 宿主 `tauri-shell/` 与现有 React 界面 `frontend/`。工作区承载珍钻与火红叶绿两套流程，剑盾正在接入。
 - **兼容目标** 玩家操作、按键时序、数值结果和停机条件以长期实机使用的 PySide6 版为基准；逐项确认后的玩家可见行为契约与变更定案统一以[行为规格基线](BEHAVIOR_SPEC.md)为准。通用的设备、视觉和脚本能力可供后续游戏复用。
 - 构建与验收安排见[第六章](#六分发与实机验收)，迁移期任务编号（T01～T29、M1～M3）见归档的[迁移任务表](records/RUST_TAURI_MIGRATION_TASKS.md#parallel-tasks)。
 
@@ -51,7 +51,7 @@
 
 只开发已接入游戏所需的功能（不写超前空壳代码），在 Cargo Workspace 中将 **与具体宝可梦世代无关的底座能力** 和 **各游戏的专属玩法逻辑** 物理拆分为不同 Crate：
 - **通用底座 Crate** 内严禁出现 `seed0/seed1`、`munchlax`、`493 图鉴`、`BDSP 25 性格词表` 等任何游戏专属类型或常量，由 [`check-rust-architecture.ps1`](../scripts/check-rust-architecture.ps1) 按词表和依赖清单检查；
-- 珍钻（`bdsp_*`）与火红叶绿（`frlg_*`）的领域 Crate 互不依赖，都由 `bdsp_core_gateway` 接入。
+- 珍钻（`bdsp_*`）、火红叶绿（`frlg_*`）与剑盾（`swsh_*`）的领域 Crate 互不依赖，都由 `bdsp_core_gateway` 接入。
 
 ### 铁律 2：模块级独立行为锁 + 防移植失真双层测试体系
 
@@ -84,6 +84,11 @@ flowchart TD
     subgraph FRLG_Domain["火红叶绿专属领域 Crates (仅含 FRLG 规则)"]
         FRNG["frlg_rng (第三世代 LCRNG / 初始 Seed 表 / 自动方案搜索)"]
         FAUTO["frlg_automation (自动流程与路线表 / 首轮识图 / 草丛校准 / 内置识图库 / 能力反查 / 声音判闪)"]
+    end
+
+    subgraph SWSH_Domain["剑盾专属领域 Crates (仅含剑盾规则)"]
+        SRNG["swsh_rng (旷野乱数计算)"]
+        SAUTO["swsh_automation (观测闭环与自动流程)"]
     end
 
     subgraph Generic_Base["跨游戏通用基础 Crates (不含任何游戏的概念)"]
@@ -124,8 +129,11 @@ flowchart TD
     GW --> KIT
     GW --> FAUTO
     GW --> FRNG
+    GW --> SAUTO
+    GW --> SRNG
 
     FAUTO --> FRNG
+    SAUTO --> SRNG
 
     AUTO --> ACT
     AUTO --> RNG
@@ -156,9 +164,9 @@ flowchart TD
 
 脚本运行时定义 `GamepadSink` 和 `LabelEvaluator` 两个窄接口。图中从 `ecs_runtime` 出发的虚线表示运行时调用。两个接口的设备实现在 `run_kit::script_bridge`，将手柄写入接到 `controller_port`，将标签求值接到帧源和 `vision_ops`。`vision_ops` 只处理传入的图像。
 
-### 3.2 全量模块总表（共 20 个功能模块 + 1 个全链路场景测试套件）
+### 3.2 全量模块总表（共 22 个功能模块 + 1 个全链路场景测试套件）
 
-全工程物理拆分为 **2 个外层展示/宿主模块 + 10 个跨游戏通用基础 Crate + 6 个 `bdsp_*` Crate + 2 个火红叶绿领域 Crate + 1 个端到端回归测试 Crate**：
+全工程物理拆分为 **2 个外层展示/宿主模块 + 10 个跨游戏通用基础 Crate + 6 个 `bdsp_*` Crate + 2 个火红叶绿领域 Crate + 2 个剑盾领域 Crate + 1 个端到端回归测试 Crate**：
 
 | 序号 | 模块 / Crate 名称 | 所属分层 | 复用属性 | 核心主权（一句话定位） |
 | :--- | :--- | :--- | :--- | :--- |
@@ -182,13 +190,15 @@ flowchart TD
 | **16** | `bdsp_core_gateway` | L4 门面 | 珍钻与火红叶绿共用 | 聚合各模块水位线 `State Slices`、各游戏自动运行共用的登记、按编号停止与[终态事件](../crates/bdsp_core_gateway/src/runs.rs)（账本终态也转成它再交 `notifier`）、`specta` 导出部分前端类型（§4.16） |
 | **17** | `frlg_rng` | L0 纯数学计算 | 火红叶绿专属 | 第三世代 LCRNG、Switch 移植版初始 Seed 表与自动方案搜索（对齐原版 frlg-auto-rng 的请求与输出结构），无 IO |
 | **18** | `frlg_automation` | L3 自动流程 | 火红叶绿专属 | [流程与路线表、首轮识图、内置识图库、草丛计时、原生反查与声音判闪](../crates/frlg_automation/README.md#模块)，只经 `Port` 用设备，只依赖 `frlg_rng`，不编译或执行脚本（见[禁脚本决策](decisions/2026-12-26-frlg-no-runtime-scripts.md)）。网关用同一手柄和视频租约实现它，归中后独立保存[原生失败诊断](../crates/bdsp_core_gateway/src/frlg/diagnostics.rs) |
+| **19** | `swsh_rng` | L0 纯数学计算 | 剑盾专属 | 旷野乱数计算，移植自 owoow，无 IO，无本地依赖。接入中，范围见[接入设计](records/SWSH_INTEGRATION_PLAN.md) |
+| **20** | `swsh_automation` | L3 自动流程 | 剑盾专属 | 观测闭环与自动流程，只依赖 `swsh_rng`。目前只有工作区骨架 |
 | **T1** | `core_scenarios` | 顶层集成测试 | 测试套件 | 中间层零 Mock 的端到端固定业务剧本回放与全挂起点（Await-Point）故障/取消注入测试套件 |
 
 ---
 
 ## 四、功能模块职责、硬边界与实战细节规格
 
-`audio_hub`、`run_kit`、`frlg_rng` 与 `frlg_automation` 的说明见各自 README：[录音](../crates/audio_hub/README.md)、[通用运行件](../crates/run_kit/README.md)、[火红叶绿计算](../crates/frlg_rng/README.md)、[火红叶绿流程](../crates/frlg_automation/README.md)。火红叶绿的设备接线见[网关说明](../crates/bdsp_core_gateway/README.md#火红叶绿)。
+`audio_hub`、`run_kit`、`frlg_*` 与 `swsh_*` 的说明见各自 README：[录音](../crates/audio_hub/README.md)、[通用运行件](../crates/run_kit/README.md)、[火红叶绿计算](../crates/frlg_rng/README.md)、[火红叶绿流程](../crates/frlg_automation/README.md)、[剑盾计算](../crates/swsh_rng/README.md)、[剑盾流程](../crates/swsh_automation/README.md)。火红叶绿的设备接线见[网关说明](../crates/bdsp_core_gateway/README.md#火红叶绿)。
 
 ### 4.1 `frontend/`（React 桌面工作台）
 

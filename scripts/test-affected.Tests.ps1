@@ -159,6 +159,14 @@ foreach ($path in 'crates/ecs_assets/src/lib.rs','script/a.ecs') { Assert-Contra
 Assert-Contract 'data/bdsp-starter/seed.ecs' $auto $flowTests
 foreach ($path in 'lib','planner') { Assert-Contract "crates/frlg_rng/src/$path.rs" @('bdsp_core_gateway','frlg_rng','frlg_automation') @('frlg_notifications') }
 foreach ($path in 'lib','project','flow') { Assert-Contract "crates/frlg_automation/src/$path.rs" @('bdsp_core_gateway','frlg_automation') @('frlg_notifications') }
+foreach ($path in 'src/lib.rs','resources/names_zh.json','resources/owoow/personal.json') {
+    Assert-Contract "crates/swsh_rng/$path" @('bdsp_core_gateway','swsh_rng','swsh_automation') @()
+}
+Assert-Contract 'crates/swsh_automation/src/lib.rs' @('bdsp_core_gateway','swsh_automation') @()
+# 内嵌资源与源码一样编译进下游，火叶的内置图片和数据也走同一条规则。
+Assert-Contract 'crates/frlg_rng/resources/data/game_text.json' @('bdsp_core_gateway','frlg_rng','frlg_automation') @('frlg_notifications')
+Assert-Contract 'crates/frlg_automation/resources/a.png' @('bdsp_core_gateway','frlg_automation') @('frlg_notifications')
+Assert-Plan 'crate tests stay local' @{ ChangedFiles = @('crates/swsh_rng/tests/resources/a.json') } @($architecture, "$coreTest -p swsh_rng")
 $prod = 'crates\frlg_rng\src\planner.rs'
 $test = 'crates/frlg_rng/tests/a.rs'
 foreach ($paths in @(@($test,$prod,$prod), @($prod,$test))) { Assert-Contract $paths @('bdsp_core_gateway','frlg_rng','frlg_automation') @('frlg_notifications') }

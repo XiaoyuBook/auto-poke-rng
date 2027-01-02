@@ -1,0 +1,10 @@
+[package]
+name = "swsh_rng"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# 内含移植自 owoow 的算法与数据。owoow 以 GPL-3.0 发布，没有“或更高版本”的声明，因此不沿用工作区的许可字段。
+license = "GPL-3.0-only"
+publish.workspace = true
+
+[dependencies]

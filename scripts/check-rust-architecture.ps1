@@ -12,6 +12,8 @@ $domain = @('bdsp_rng', 'bdsp_config_store', 'bdsp_actions', 'bdsp_automation', 
 $production = $generic + $domain
 # 火红叶绿领域模块与 BDSP 领域并列，只依赖通用底座，只由网关接入，不被 BDSP 模块依赖。
 $frlgDomain = @('frlg_rng', 'frlg_automation')
+# 剑盾领域模块同样与其他游戏并列，互不依赖。swsh_rng 没有本地依赖，swsh_automation 只依赖它。
+$swshDomain = @('swsh_rng', 'swsh_automation')
 # audio_hub 为跨游戏通用录音底座，共用 video_hub 的单调时钟，由网关接入火红叶绿的声音判闪。BDSP 场景套件用不到它。
 $scenarioProduction = @($production | Where-Object { $_ -ne 'audio_hub' })
 $expected = @{
@@ -21,8 +23,9 @@ $expected = @{
     bdsp_ledger = @('table_and_logs')
     bdsp_actions = @('bdsp_rng', 'vision_ops', 'video_hub', 'controller_port', 'run_kit')
     bdsp_automation = @('bdsp_actions', 'bdsp_rng', 'bdsp_config_store', 'bdsp_ledger', 'ecs_runtime', 'arbiter', 'run_kit')
-    bdsp_core_gateway = $production + $frlgDomain
+    bdsp_core_gateway = $production + $frlgDomain + $swshDomain
     frlg_automation = @('frlg_rng')
+    swsh_automation = @('swsh_rng')
     core_scenarios = $scenarioProduction + 'bdsp_core_gateway'
 }
 
@@ -31,9 +34,9 @@ $json = & cargo metadata --format-version 1 @cargoArgs
 if ($LASTEXITCODE -ne 0) { throw 'Cargo metadata failed.' }
 $metadata = ($json -join "`n") | ConvertFrom-Json
 $members = @($metadata.packages | Where-Object { $_.id -in $metadata.workspace_members })
-$expectedMembers = $production + @('bdsp_core_gateway', 'core_scenarios') + $frlgDomain
+$expectedMembers = $production + @('bdsp_core_gateway', 'core_scenarios') + $frlgDomain + $swshDomain
 if ((@($members.name | Sort-Object) -join ',') -ne (($expectedMembers | Sort-Object) -join ',')) {
-    throw 'The Rust workspace must contain the 19 architecture members.'
+    throw 'The Rust workspace must contain the 21 architecture members.'
 }
 foreach ($member in $members) {
     $local = @($member.dependencies | Where-Object { $_.path } | ForEach-Object name | Sort-Object -Unique)
@@ -51,7 +54,7 @@ $gui = @($metadata.packages.name | Where-Object {
 if ($gui.Count -ne 0) { throw "GUI crates in the Rust workspace: $($gui -join ', ')" }
 
 # 词表只列领域专用标识。协议、脚本语法和视觉算法可由通用模块实现。
-$forbidden = '(?:bdsp|frlg|ten[_ -]?lines|seed_?[01]|munchlax|pokefinder|project[_ -]?xs|reverse_?guard|delay_?sample|hunt_?runner|tid_?runner|493\s*\u56fe\u9274|\u6027\u683c\u8bcd\u8868|\u5c0f\u5361\u6bd4\u517d|\u706b\u7ea2|\u53f6\u7eff)'
+$forbidden = '(?:bdsp|frlg|swsh|owoow|ten[_ -]?lines|seed_?[01]|munchlax|pokefinder|project[_ -]?xs|reverse_?guard|delay_?sample|hunt_?runner|tid_?runner|493\s*\u56fe\u9274|\u6027\u683c\u8bcd\u8868|\u5c0f\u5361\u6bd4\u517d|\u706b\u7ea2|\u53f6\u7eff|\u5251\u76fe)'
 $paths = @($generic | ForEach-Object { "crates/$_/" })
 $files = & git -C $root -c core.quotepath=false ls-files --cached --others --exclude-standard -- @paths
 if ($LASTEXITCODE -ne 0) { throw 'Git could not list generic crate files.' }
@@ -135,4 +138,4 @@ $noOcrArgs = @('check', '--manifest-path', $manifest, '--locked', '-p', 'vision_
 if ($Offline) { $noOcrArgs += '--offline' }
 & cargo @noOcrArgs
 if ($LASTEXITCODE -ne 0) { throw 'vision_ops does not compile without the ocr feature.' }
-Write-Host 'Architecture OK (19 workspace members, 10 generic crates, approved Cargo topology, no GUI dependencies, forbidden vocabulary, or FRLG runtime scripts).'
+Write-Host 'Architecture OK (21 workspace members, 10 generic crates, approved Cargo topology, no GUI dependencies, forbidden vocabulary, or FRLG runtime scripts).'
