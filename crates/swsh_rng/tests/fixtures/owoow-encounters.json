@@ -1,0 +1,178 @@
+[
+  {
+    "name": "sword-static",
+    "columns": "area|weather|species:level:ability_locked:ability:shiny_locked:guaranteed_ivs:gender_locked,...",
+    "count": 343,
+    "sha256": "ee9608f32f2e200a3e835a0eeecc8e808aded0a933f1aab98f81b587241f1563",
+    "rows": []
+  },
+  {
+    "name": "sword-symbol",
+    "columns": "area|weather|min_level|max_level|species at slot 0,...,slot 99",
+    "count": 746,
+    "sha256": "33e7adb3f965884cc04a536c044dfa1b97f8ef91ad0bd8528174daaf4f2a5740",
+    "rows": []
+  },
+  {
+    "name": "sword-hidden",
+    "columns": "area|weather|min_level|max_level|species at slot 0,...,slot 99",
+    "count": 319,
+    "sha256": "209cc1cb9e8e7c192ee02d9bf8e268d1b718de34c41c125f0627821f35f39c23",
+    "rows": []
+  },
+  {
+    "name": "sword-fishing",
+    "columns": "area|weather|min_level|max_level|species at slot 0,...,slot 99",
+    "count": 227,
+    "sha256": "35adaf15c59327baf84848039170131449456164ca460d1c92a48cd687be0c4e",
+    "rows": []
+  },
+  {
+    "name": "shield-static",
+    "columns": "area|weather|species:level:ability_locked:ability:shiny_locked:guaranteed_ivs:gender_locked,...",
+    "count": 343,
+    "sha256": "7d927d572e142456f0b9085c10648284a864018a4d58cc083b7fe3bba44c1fa2",
+    "rows": []
+  },
+  {
+    "name": "shield-symbol",
+    "columns": "area|weather|min_level|max_level|species at slot 0,...,slot 99",
+    "count": 746,
+    "sha256": "0c8bade885c623a63dc83854def72cc3efdd591cd879e6ff98ed9960324c6aae",
+    "rows": []
+  },
+  {
+    "name": "shield-hidden",
+    "columns": "area|weather|min_level|max_level|species at slot 0,...,slot 99",
+    "count": 319,
+    "sha256": "5f3143aa193f5935a3e504deeed5c0a3b83d10df1be95debc913e415c71a9648",
+    "rows": []
+  },
+  {
+    "name": "shield-fishing",
+    "columns": "area|weather|min_level|max_level|species at slot 0,...,slot 99",
+    "count": 227,
+    "sha256": "6316371f8d8d296bda538c4ff14bdc34c64eabd7b310b3c48f498d73d50eb083",
+    "rows": []
+  },
+  {
+    "name": "personal",
+    "columns": "species|dev_id|gender|types|abilities|items|egg_moves",
+    "count": 784,
+    "sha256": "cbf001aff7b9dc114cd6312203c863c17bb8ab5c3353500d4667f7517547e32f",
+    "rows": []
+  },
+  {
+    "name": "lead_abilities",
+    "columns": "ability|effect|pulled_type",
+    "count": 17,
+    "sha256": "c9c8d7225076a9072895ef4f547eae4cd129d6807d76dfaea75fd1fe9d809966",
+    "rows": [
+      "Arena Trap|IncreaseEncounterRate|",
+      "Compound Eyes|IncreaseItemRate|",
+      "Cute Charm|CuteCharm|",
+      "Flash Fire|TypePulling|Fire",
+      "Harvest|TypePulling|Grass",
+      "Illuminate|IncreaseEncounterRate|",
+      "Infiltrator|DecreaseEncounterRate|",
+      "Lightning Rod|TypePulling|Electric",
+      "Magnet Pull|TypePulling|Steel",
+      "No Guard|IncreaseEncounterRate|",
+      "Quick Feet|DecreaseEncounterRate|",
+      "Static|TypePulling|Electric",
+      "Stench|DecreaseEncounterRate|",
+      "Storm Drain|TypePulling|Water",
+      "Super Luck|IncreaseItemRate|",
+      "Synchronize|Synchronize|",
+      "White Smoke|DecreaseEncounterRate|"
+    ]
+  },
+  {
+    "name": "brilliant",
+    "columns": "kos|threshold|extra_rolls",
+    "count": 15,
+    "sha256": "f1e5753e069dd4c5ecf269dd537f0c271263db51a4fb8ff0cfdc46691a34e2c5",
+    "rows": [
+      "0|0|0",
+      "1|15|1",
+      "19|15|1",
+      "20|20|1",
+      "49|20|1",
+      "50|25|2",
+      "99|25|2",
+      "100|30|3",
+      "199|30|3",
+      "200|30|4",
+      "299|30|4",
+      "300|30|5",
+      "499|30|5",
+      "500|30|6",
+      "999|30|6"
+    ]
+  },
+  {
+    "name": "hidden_rate",
+    "columns": "effect|failed_steps|rate",
+    "count": 24,
+    "sha256": "0e614ad9d1f118190b6ed6bd6ba429021e0a7b7c7673ea23be8ff2b020d38987",
+    "rows": [
+      "NoEffect|0|22",
+      "NoEffect|1|44",
+      "NoEffect|2|66",
+      "NoEffect|3|88",
+      "NoEffect|4|100",
+      "NoEffect|5|100",
+      "NoEffect|6|100",
+      "NoEffect|7|100",
+      "IncreaseEncounterRate|0|44",
+      "IncreaseEncounterRate|1|88",
+      "IncreaseEncounterRate|2|100",
+      "IncreaseEncounterRate|3|100",
+      "IncreaseEncounterRate|4|100",
+      "IncreaseEncounterRate|5|100",
+      "IncreaseEncounterRate|6|100",
+      "IncreaseEncounterRate|7|100",
+      "DecreaseEncounterRate|0|2",
+      "DecreaseEncounterRate|1|5",
+      "DecreaseEncounterRate|2|8",
+      "DecreaseEncounterRate|3|11",
+      "DecreaseEncounterRate|4|12",
+      "DecreaseEncounterRate|5|12",
+      "DecreaseEncounterRate|6|12",
+      "DecreaseEncounterRate|7|12"
+    ]
+  },
+  {
+    "name": "natures",
+    "columns": "nature",
+    "count": 25,
+    "sha256": "8bb92ceb1c3c6bf455122a666d09396bb33dc5b9da5aebd029daa0dddd33804b",
+    "rows": [
+      "Hardy",
+      "Lonely",
+      "Brave",
+      "Adamant",
+      "Naughty",
+      "Bold",
+      "Docile",
+      "Relaxed",
+      "Impish",
+      "Lax",
+      "Timid",
+      "Hasty",
+      "Serious",
+      "Jolly",
+      "Naive",
+      "Modest",
+      "Mild",
+      "Quiet",
+      "Bashful",
+      "Rash",
+      "Calm",
+      "Gentle",
+      "Sassy",
+      "Careful",
+      "Quirky"
+    ]
+  }
+]

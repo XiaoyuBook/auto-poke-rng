@@ -1,0 +1,21 @@
+{
+  "extractor_version": 1,
+  "owoow_commit": "dad88243af75c28301bea4920e789f399d23f3ce",
+  "pkhex_core": "26.5.5+Branch.master.Sha.b8ebbebdbc88a347b539e32d85b1270816956a5a.260505035123",
+  "dotnet_sdk": "10.0.401",
+  "dotnet_runtime": "10.0.12",
+  "scenarios_sha256": "63cf9a937b12920b945adb413d1f425581d50f08529325f4ff5407a3e1d366e2",
+  "files": {
+    "owoow-approach.json": "b8973e7feed31aaf019c9cbd02244b23e5b95e508a79398d0aaa58d697049306",
+    "owoow-encounters.json": "249116c0a18f0f2bda5066248d831b8a0d4b74049240a2304f8b26ad08c41b52",
+    "owoow-filters.json": "10da9661588d2ac83bcf1a827e1177b3a232a48033f49edeea10a68b06f3c559",
+    "owoow-fishing.json": "9680274b640936c9e7bcbb91b138eedce789a18b561e315325de1b98da2e494f",
+    "owoow-hidden.json": "310fbedd29c795913d7be742a9c89f3042939d5eb8b283fbd5a7ef68f5554a49",
+    "owoow-items.json": "344d1ccad974c2e925465bd4e45bcacb2ac1ce1f1967ff3375162e819d26e31b",
+    "owoow-prng.json": "fcdeeb09d4582aaba67a307f38001c90ca1b6e3b4562d6edfd04f6186839fdb4",
+    "owoow-seed.json": "17c4c3228f6cac290a4c946ab4d0e8e589ce351d5b4c169fb101994946c9cbe1",
+    "owoow-static.json": "7d26ca9df316bfc810527594b08b8019c4621bba7cbc5acf82d165e4dbe73399",
+    "owoow-symbol.json": "92c435aa0a3ba2cab802f0a3a444addbec6bd9fb7a497dd6e51286f30f8130c5"
+  },
+  "problems": []
+}
