@@ -27,6 +27,6 @@
 | [PERF_ROUND4_1217.md](PERF_ROUND4_1217.md) | 12-17 第四轮性能优化（帧元数据接口、WIC 缩小解码与复用、候选列延迟格式化、轻量扫描与预筛、前端缓存与异步解码） |
 | [FRLG_INTEGRATION_PLAN.md](FRLG_INTEGRATION_PLAN.md) | 12-18 火红叶绿接入计划与第一步纯计算库 |
 | [FRLG_NATIVE_VALIDATION_20261223.md](FRLG_NATIVE_VALIDATION_20261223.md) | 12-23 火红原生连续校准出闪、回放复核与验证范围 |
-| [SWSH_INTEGRATION_PLAN.md](SWSH_INTEGRATION_PLAN.md) | 01-02 剑盾旷野乱数接入设计（内核、测种与重定位、全自动形状），已按独立评审修订 |
+| [SWSH_INTEGRATION_PLAN.md](SWSH_INTEGRATION_PLAN.md) | 01-02 剑盾旷野乱数接入设计（内核、测种与重定位、全自动形状），已按两轮独立评审修订 |
 | [RUST_TAURI_MIGRATION_TASKS.md](RUST_TAURI_MIGRATION_TASKS.md) | Tauri 迁移期并行开发任务（T01～T29）与里程碑（M1～M3） |
 | [RUST_TAURI_OVERNIGHT_PROMPT.md](RUST_TAURI_OVERNIGHT_PROMPT.md) | Tauri 迁移早期的夜间开发指令 |
