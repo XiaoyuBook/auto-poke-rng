@@ -4,3 +4,7 @@
 //! 不依赖工作区内的其他模块，也不含设备、画面、按键或界面概念。
 
 #![forbid(unsafe_code)]
+
+mod gf2;
+pub mod jump;
+pub mod prng;
