@@ -1,7 +1,7 @@
 //! 集成测试共用的伪随机源。种子写死，每次运行的样本相同。
 #![allow(dead_code)] // 各测试目标只用到其中一部分。
 
-use swsh_rng::prng::State;
+use swsh_rng::{observe::Motion, prng::State};
 
 /// SplitMix64。与被测的发生器无关，避免拿被测代码给自己出题。
 pub struct Random(pub u64);
@@ -22,5 +22,24 @@ impl Random {
 
     pub fn state(&mut self) -> State {
         State::new(self.next(), self.next()).expect("随机状态不会全零")
+    }
+}
+
+/// 按定义重写的步进，供测试算真值。
+pub fn step(state: State) -> State {
+    let mixed = state.s0() ^ state.s1();
+    State::new(
+        state.s0().rotate_left(24) ^ mixed ^ mixed << 16,
+        mixed.rotate_left(37),
+    )
+    .expect("非零状态的后继不会全零")
+}
+
+/// 在 `state` 上推进一次的动作，按定义重写。
+pub fn motion_of(state: State) -> Motion {
+    if state.s0() % 2 == state.s1() % 2 {
+        Motion::Physical
+    } else {
+        Motion::Special
     }
 }

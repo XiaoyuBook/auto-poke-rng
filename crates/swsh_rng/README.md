@@ -12,6 +12,11 @@ cargo clippy -p swsh_rng --all-targets --all-features -- -D warnings
 
 - `prng`：`Xoroshiro128Plus` 与 128 位状态 `State`。全零不是合法状态，`State::new(0, 0)` 返回 `None`。`next_int` 是掩码拒绝采样，同时返回本次消耗的推进数。
 - `jump`：前进或后退任意步，耗时与步数无关；`advances_between` 逐步数两个状态之间的距离。
+- `observe`：动作位与观测的类型。识别端只报动作类别 A 或 B，哪一类是物理动作由求解器一并求出；看不清报 `Sighting::UNCLEAR`，它不产生方程，但照常占一次推进。
+- `seed_solver`：不知道任何状态时，从连续观测求出状态。无矛盾时冗余达到 32 才确认，剔除一次误判之后要达到 44；在那之前被怀疑的观测一直留在窗口里。
+- `relocate`：已知基准状态时，用几十次观测在 `Window` 范围内找回位置。`Window::new` 校验端点和长度；`widen` 只接受包含原范围的新范围，否则 panic。
+
+求解器能发现动作类别看错，**发现不了**落在最后几次的漏记或多记，得到的位置会整体偏移。调用方要用后续观测复核，范围见接入设计第 6.6 节。
 
 ## 来源与许可
 

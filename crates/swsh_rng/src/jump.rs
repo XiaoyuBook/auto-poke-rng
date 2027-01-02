@@ -56,6 +56,15 @@ pub fn jump_back(state: State, advances: u64) -> State {
     )
 }
 
+/// 按有符号步数移动：正数前进，负数后退。
+pub(crate) fn offset(state: State, advances: i64) -> State {
+    if advances < 0 {
+        jump_back(state, advances.unsigned_abs())
+    } else {
+        jump(state, advances.unsigned_abs())
+    }
+}
+
 /// 从 `from` 逐步走到 `to` 的步数，两者相同时为 0。走满 `limit` 步仍没遇到时返回 `None`。
 pub fn advances_between(from: State, to: State, limit: u64) -> Option<u64> {
     let mut current = from;

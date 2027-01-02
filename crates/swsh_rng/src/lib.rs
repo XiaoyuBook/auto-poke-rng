@@ -7,4 +7,7 @@
 
 mod gf2;
 pub mod jump;
+pub mod observe;
 pub mod prng;
+pub mod relocate;
+pub mod seed_solver;
