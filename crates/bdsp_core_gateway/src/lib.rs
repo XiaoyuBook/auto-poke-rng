@@ -16,6 +16,7 @@ mod script;
 mod seed;
 #[cfg(test)]
 mod slot_order;
+mod swsh;
 mod synthetic;
 
 pub use events::{

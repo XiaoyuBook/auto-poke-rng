@@ -8,7 +8,10 @@ use super::{
     tid::{TidView, tid_fields},
     timeline_wire,
 };
-use crate::{CoreGateway, GatewayError};
+use crate::{
+    CoreGateway, GatewayError,
+    swsh::{HEADERS, TransferRequest, row_fields},
+};
 use arbiter::JobPermit;
 use bdsp_ledger::{Candidate, TableSource};
 use bdsp_rng::generator::StaticRow;
@@ -240,7 +243,7 @@ impl CoreGateway {
             if destination.is_some()
                 && matches!(
                     transfer_id_domain(self, &transfer.id),
-                    Some("logs" | "static")
+                    Some("logs" | "static" | "swsh")
                 )
             {
                 json!({"cancelled": true})
@@ -406,6 +409,41 @@ impl CoreGateway {
                 .get(&source)
                 .is_some_and(|current| Arc::ptr_eq(&current, &table))
         })
+    }
+
+    /// 剑盾搜索结果。`adv` 只取那一行，缺省为全部。
+    pub(crate) fn transfer_swsh(
+        &self,
+        request: TransferRequest,
+        export: bool,
+    ) -> Result<Value, GatewayError> {
+        let destination = match (export, request.format.as_deref()) {
+            (false, None) => None,
+            (true, Some("csv")) => Some(("剑盾搜索结果.csv", DelimitedFormat::Csv)),
+            (true, Some("txt")) => Some(("剑盾搜索结果.txt", DelimitedFormat::Tsv)),
+            (false, Some(_)) => return Err(GatewayError::new("复制不能指定文件格式")),
+            (true, _) => return Err(GatewayError::new("搜索结果导出格式必须为 csv 或 txt")),
+        };
+        let result = self.swsh_result(&request.job_id)?;
+        let (transfer, job) = self.begin_transfer("swsh", request.operation_id)?;
+        let rows = match request.adv {
+            None => &result.hits[..],
+            Some(adv) => result
+                .hits
+                .binary_search_by_key(&adv, |hit| hit.advances)
+                .map_or(&[][..], |index| &result.hits[index..=index]),
+        };
+        self.send_rows(
+            &transfer,
+            job,
+            destination,
+            &HEADERS,
+            rows.iter().map(row_fields),
+            || {
+                self.swsh_result(&request.job_id)
+                    .is_ok_and(|current| Arc::ptr_eq(&current, &result))
+            },
+        )
     }
 
     pub(super) fn transfer_records(

@@ -225,6 +225,22 @@ Tauri 将编辑写入 `<数据目录>/script-overrides/ImgLabel/`。删除或改
 - **日志**：原生初始化、校准、反查、停止与视频中断均使用来源 `frlg`（界面显示「火叶」），`logs.query` 的 `sources` 可按来源筛选。火叶日志不带 `runId` 和 `round`，按轮次查询没有结果，轮次记录页打开的是全部日志。
 - 珍钻复刻的存档接口（`saves.*`）与眼睛识别只属于珍钻复刻；火红叶绿在侧栏提供独立存档入口（读写 `frlg/settings.json` 的 `saves`），切换游戏时自动关闭存档弹窗。
 
+## 5f. 剑盾旷野搜索（`swsh.*`）
+
+规则见 [SPEC-SWSH](../docs/BEHAVIOR_SPEC.md)，字段类型见 [`types.ts`](./src/contract/types.ts) 的 `Swsh*`。请求里的每个字段都必填，没有值时写 `null`；缺字段、未知字段和位置数组返回 `INVALID_PAYLOAD`。
+
+- `swsh.options {}` 返回版本内各类遭遇的区域，每个区域列出会出现的天气和各天气下的宝可梦。界面只让玩家选这里有的组合。`name` 是中文名，`key` 是保存和提交用的英文键。`species[].dex` 是全国图鉴号，形态条目为 `null`。`leads[].kinds` 是这种特性对哪几类遭遇有作用。`recommendable` 是能出现在图鉴推荐里的宝可梦，不限于当前区域。
+- `swsh.settings {}` 返回设置文件的内容，首次使用时为 `{}`。`swsh.saveSettings { settings }` 只替换出现的几项：
+  - `saves { active, saves[] }` 可以是空列表，此时 `active` 为空字符串。TID、SID 各为 0–65535，不保存卡片 ID。
+  - `search` 是搜索表单，保留当前类型用不到的填写内容。
+  - `anchor { seed0, seed1, confirmed }` 是搜索起点。界面只能提交 `confirmed: false`，为真表示由程序测得，留给自动测种。
+- `swsh.menuClose { seed0, seed1, weather, holding, npcs, closes, observed }` 同步返回 `{ consumed, candidates }`：从这个 Seed 起连续关菜单，每次消耗多少推进；给了 `observed`（实测的一次消耗）时，`candidates` 是与它相符的 NPC 数，可能有多个，也可能没有。
+- `swsh.search { request }` 返回 `{ jobId }`。`start` 是从 Seed 起算的推进数，`count` 是查多少帧，各自不超过 `limits.advances`。定点时 `species` 是要遇到的宝可梦，必填；其余类型是筛选。`menuClose`、`rain`、`fly` 为 `null` 时整步跳过。前提不合法返回 `INVALID_SEARCH`，`message` 说明是哪一项，此时没有作业，也没有进度事件。
+- 事件 `swsh.search.progress { jobId, scanned, range, done }`。终态另有 `matched`、`truncated`、`cancelled`。取消后已有的结果仍可翻页、复制和导出，是完整结果的开头一段。重连时回放各作业的最后一份。
+- `swsh.page { jobId, offset, limit }` 每次至多 1000 行，按推进数升序。`swsh.cancelSearch { jobId }` 取消，编号不是当前作业时忽略。
+- 结果行的名称是中文。`natureName` 为 `null` 表示与队首相同，`gender` 为 `opposite` 表示与队首相反，`step` 只有暗雷有，`brilliant` 只有明雷和钓鱼有。`consumed` 是遇敌之前关菜单、雨点和飞行消耗的推进数，`seed0`、`seed1` 是这一帧的状态。
+- `swsh.copy { jobId, adv? }`、`swsh.export { jobId, format, operationId? }` 与 `static.*` 相同，`format` 为 `csv` 或 `txt`，用 `transfer.cancel` 取消。结果已被新搜索替换时，连同 `swsh.page` 都返回 `SEARCH_EXPIRED`。
+
 ## 6. 其余后端能力说明
 
 现有资料里没有下面这些数据，但新界面需要它们：

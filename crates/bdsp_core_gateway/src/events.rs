@@ -138,6 +138,8 @@ const LOG_WINDOW: usize = 100;
 const ROUND_WINDOW: usize = 50;
 const TIMELINE_WINDOW: usize = 1_000;
 const RECORDED_WINDOW: usize = 2_000;
+/// 按作业编号分开保存的进度，键是前缀加编号。
+const JOB_PROGRESS: [&str; 2] = ["static.progress.", "swsh.search.progress."];
 
 pub(crate) struct EventHub {
     epoch: String,
@@ -592,7 +594,8 @@ impl State {
             "preflight" => "preflight.hunt".into(),
             // SPEC-09：同物种的普通和托管估算分别保存，重连时不能只回放最后编辑的模式。
             "delay.estimate" => format!("delay.estimate.{}.{}", event["species"], event["starter"]),
-            "static.progress" => format!("static.progress.{}", event["jobId"]),
+            // 两个作业的进度分开存，迟到的一份不会盖掉另一个作业的终态。
+            "static.progress" | "swsh.search.progress" => format!("{kind}.{}", event["jobId"]),
             "capture.progress" if event.get("runId").is_some() => "run.capture".into(),
             // SPEC-15/25：手动采集、校正和试测共用一个交互槽。进度和结果轮替覆盖，
             // 否则连续在 0 眨停止会吞掉下一次开始和停止，重连也会把旧进度恢复成忙碌。
@@ -622,17 +625,19 @@ impl State {
         if kind != "capture.lastSuccessfulSeed" && self.current.get(&key) == Some(event) {
             return false;
         }
-        if kind == "static.progress"
+        if let Some(prefix) = JOB_PROGRESS
+            .into_iter()
+            .find(|prefix| key.starts_with(prefix))
             && self
                 .current
                 .keys()
-                .filter(|old| old.starts_with("static.progress."))
+                .filter(|old| old.starts_with(prefix))
                 .count()
                 >= 32
             && let Some(old) = self
                 .current
                 .keys()
-                .find(|old| old.starts_with("static.progress."))
+                .find(|old| old.starts_with(prefix))
                 .cloned()
         {
             self.current.remove(&old);
@@ -683,7 +688,7 @@ impl State {
         events.extend(
             self.current
                 .iter()
-                .filter(|(key, _)| key.starts_with("static.progress."))
+                .filter(|(key, _)| JOB_PROGRESS.iter().any(|prefix| key.starts_with(prefix)))
                 .map(|(_, value)| value.clone()),
         );
         extend(events, &["run.preparing", "run.started"]);

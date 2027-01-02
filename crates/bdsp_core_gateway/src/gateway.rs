@@ -280,6 +280,7 @@ pub struct GatewayInner {
     pub(crate) capture: CaptureState,
     pub(crate) ocr_state: OcrState,
     pub(crate) frlg: crate::frlg::FrlgState,
+    pub(crate) swsh: crate::swsh::SwshState,
     pub(crate) events: EventHub,
     pub(crate) workers: Mutex<Vec<JoinHandle<()>>>,
     shutdown: Mutex<Option<ShutdownState>>,
@@ -390,6 +391,7 @@ impl CoreGateway {
                 capture: CaptureState::default(),
                 ocr_state: OcrState::default(),
                 frlg: crate::frlg::FrlgState::default(),
+                swsh: crate::swsh::SwshState::default(),
                 events: EventHub::new()?,
                 workers: Mutex::default(),
                 shutdown: Mutex::default(),
@@ -457,6 +459,7 @@ impl CoreGateway {
             "hunt" | "tid" | "task" => self.request_automation(command, payload),
             "notify" => self.request_notifications(command, payload),
             "frlg" => self.request_frlg(command, payload),
+            "swsh" => self.request_swsh(command, payload),
             "app" if command == "app.activity" => Ok(self.activity()),
             _ => Err(Self::unknown(command)),
         };
@@ -988,6 +991,8 @@ impl CoreGateway {
                     && !name.contains("transfer")
                 {
                     ("staticQuery", "生成定点候选")
+                } else if name == "swsh.search" {
+                    ("swshSearch", "搜索剑盾个体")
                 } else {
                     ("export", "导出数据")
                 };

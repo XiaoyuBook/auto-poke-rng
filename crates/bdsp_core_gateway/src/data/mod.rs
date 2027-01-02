@@ -127,7 +127,7 @@ struct PageSort<K> {
     dir: i8,
 }
 
-fn job_admission(error: arbiter::AdmissionError) -> GatewayError {
+pub(crate) fn job_admission(error: arbiter::AdmissionError) -> GatewayError {
     GatewayError::coded(
         "BACKGROUND_JOB_REJECTED",
         format!("后台作业未能开始：{error}"),

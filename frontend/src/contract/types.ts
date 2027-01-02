@@ -537,7 +537,7 @@ export type TidTableSource = { tableId?: string; runId?: string; round?: number 
 export type TidTableQuery = { seed0: string; seed1: string; range: number; targets?: number[]; adv?: number; measuredAt?: number };
 export type TransferResult = { rows: number; path?: string; cancelled?: boolean };
 export type LogSettings = { autoSave: boolean; logDirectory: string; error?: string; writeError?: string; retentionWarning?: string };
-export type ActivityBlocker = { id: string; kind: 'prepare' | 'run' | 'capture' | 'script' | 'ocr' | 'staticQuery' | 'tidBuild' | 'export'; label: string; stage: 'preparing' | 'running' | 'saving'; cancellable: boolean };
+export type ActivityBlocker = { id: string; kind: 'prepare' | 'run' | 'capture' | 'script' | 'ocr' | 'staticQuery' | 'swshSearch' | 'tidBuild' | 'export'; label: string; stage: 'preparing' | 'running' | 'saving'; cancellable: boolean };
 export type ActivitySnapshot = { busy: boolean; mode: 'normal' | 'installing' | 'shuttingDown'; blockers: ActivityBlocker[] };
 export type LogFilter = { runId?: string; round?: number; sources?: LogSource[]; level?: Level; minLevel?: Level; q?: string; afterId?: number };
 export type CaptureMode = 'seed' | 'tid' | 'correction';
@@ -610,6 +610,8 @@ export type BackendEvent =
   /** 录制中每产生一条命令（含前置 WAIT）推送一次，前端追加到草稿末尾 */
   | { type: 'script.recorded'; lines: string[] }
   | { type: 'static.progress'; jobId: string; scanned: number; range: number; matched: number; done: boolean; cancelled?: boolean; error?: string; errorDetails?: { code: string; limit: number; guidance: string }; appliedProfile?: AppliedStaticProfile }
+  /** 剑盾搜索进度。`range` 是要搜索的总帧数，后三项只在终态（`done`）出现。 */
+  | { type: 'swsh.search.progress'; jobId: string; scanned: number; range: number; done: boolean; matched?: number; truncated?: boolean; cancelled?: boolean }
   /** SPEC-08/09: 下轮预计值（帧）按物种和样本模式隔离。旧事件缺少 starter 时沿用当前任务模式。 */
   | { type: 'delay.estimate'; species: number; starter?: boolean; nextEstimate: number; reason: string; delayRevision?: number }
   | { type: 'notice'; tone: 'info' | 'warn' | 'error' | 'good'; text: string };
@@ -911,6 +913,22 @@ export interface Commands {
     unverified?: boolean } };
   /** 启动原生流程，占用自动运行槽，运行态与停止沿用 `script.state` 和 `scripts.stop`；准备期间 `scripts.stop` 也会取消本次运行，返回 `STOPPED`。`runId` 是运行编号，可用于 `task.stop`。`project` 是本次运行目录。 */
   'frlg.run': { req: FrlgRunRequest; res: { runId: string; project: string; plan: unknown; seedMode: number; unverified?: boolean } };
+
+  /** 各类遭遇的区域、天气、宝可梦与中文名，内容固定。 */
+  'swsh.options': { req: {}; res: SwshOptions };
+  /** 首次使用时为空对象。原件损坏时返回 `CONFIG_INVALID`。 */
+  'swsh.settings': { req: {}; res: SwshSettings };
+  /** 只替换出现的几项，其余保留。原件无效或请求无效时都不写。 */
+  'swsh.saveSettings': { req: { settings: SwshSettings }; res: null };
+  /** 从这个 Seed 起连续关 `closes` 次菜单，各消耗多少推进。给了 `observed` 时另返回与之相符的 NPC 数。 */
+  'swsh.menuClose': { req: SwshMenuCloseRequest; res: { consumed: number[]; candidates: number[] | null } };
+  /** 前提不合法返回 `INVALID_SEARCH`，`message` 说明是哪一项，此时没有作业也没有进度事件。新搜索会取消旧的。 */
+  'swsh.search': { req: { request: SwshSearchRequest }; res: { jobId: string } };
+  'swsh.cancelSearch': { req: { jobId: string }; res: null };
+  /** 按推进数升序，每次至多 1000 行。结果已被新搜索替换时，与复制、导出一样返回 `SEARCH_EXPIRED`。 */
+  'swsh.page': { req: { jobId: string; offset: number; limit: number }; res: SwshPage };
+  'swsh.copy': { req: { jobId: string; adv?: number; operationId?: string }; res: { rows: number; cancelled?: boolean } };
+  'swsh.export': { req: { jobId: string; format: 'csv' | 'txt'; operationId?: string }; res: { path: string; rows: number } | { cancelled: true } };
 }
 
 /**
@@ -1097,3 +1115,133 @@ export interface Backend {
   request<K extends keyof Commands>(cmd: K, payload: Commands[K]['req']): Promise<Commands[K]['res']>;
   subscribe(listener: (e: BackendEvent) => void): () => void;
 }
+
+// ───────────────────────── 剑盾 ─────────────────────────
+export type SwshVersion = 'SW' | 'SH';
+/** 遭遇类型：定点、明雷、暗雷、钓鱼。 */
+export type SwshKind = 'static' | 'symbol' | 'hidden' | 'fishing';
+/** 一份剑盾存档。`tid`、`sid` 是 16 位内部编号，不是训练家卡上的 6 位 ID，由玩家填写，没有缺省值。 */
+export interface SwshSave { id: string; name: string; version: SwshVersion; tid: number; sid: number; shinyCharm: boolean; markCharm: boolean }
+/** 列表可以为空，此时 `active` 为空字符串。 */
+export interface SwshSaves { active: string; saves: SwshSave[] }
+
+/** 英文键与中文名。保存和提交用 `key`，界面只显示 `name`。 */
+export interface SwshNamed { key: string; name: string }
+export interface SwshArea extends SwshNamed {
+  /** 这里会出现的天气，以及各天气下的宝可梦。`shinyLocked` 是其中不会出闪的。 */
+  tables: Array<{ weather: string; species: string[]; shinyLocked: string[] }>;
+}
+export interface SwshOptions {
+  weathers: SwshNamed[];
+  /** `dex` 是全国图鉴号，形态条目为 `null`。 */
+  species: Array<SwshNamed & { dex: number | null }>;
+  /** 能出现在图鉴推荐里的宝可梦，不限于当前区域。 */
+  recommendable: string[];
+  areas: Record<SwshVersion, Record<SwshKind, SwshArea[]>>;
+  /** `kinds` 是这种特性对哪几类遭遇有作用。 */
+  leads: Array<SwshNamed & { note: string; kinds: SwshKind[] }>;
+  natures: SwshNamed[];
+  marks: SwshNamed[];
+  /** 体型档位与各档对应的数值范围。 */
+  heights: Array<{ key: string; min: number; max: number }>;
+  limits: { npcs: number; ticks: number; advances: number; results: number };
+}
+
+/** 筛选条件。空数组与 `null` 表示不筛；不适用于当前遭遇的条件由后端拒绝。 */
+export interface SwshFilter {
+  shiny: Array<'none' | 'star' | 'square'>;
+  /** 有没有气场，只用于明雷和钓鱼。 */
+  brilliant: boolean | null;
+  nature: string | null;
+  /** EC 能被 100 整除。 */
+  rareEc: boolean;
+  heights: string[];
+  /** 证章的键，`none` 是没有证章。 */
+  marks: string[];
+  ivMin: number[];
+  ivMax: number[];
+  /** 为真的那一项改为「等于两个数之一」。 */
+  ivOr: boolean[];
+  /** 最多走几步遇敌，只用于暗雷。 */
+  maxStep: number | null;
+}
+/** 搜索表单，原样保存。切换遭遇类型时暂时用不到的内容也留着。 */
+export interface SwshForm {
+  kind: SwshKind;
+  area: string | null;
+  weather: string | null;
+  species: string | null;
+  lead: string | null;
+  recommended: Array<string | null>;
+  kos: number;
+  menuClose: boolean;
+  npcs: number;
+  holding: boolean;
+  rain: boolean;
+  rainTicks: number;
+  fly: boolean;
+  flyAreaLoad: number;
+  flyNpcs: number;
+  start: number;
+  count: number;
+  filter: SwshFilter;
+}
+/** 搜索起点。界面只能提交 `confirmed: false`；为真表示由程序测得。 */
+export interface SwshAnchor { seed0: string; seed1: string; confirmed: boolean }
+export interface SwshSettings { saves?: SwshSaves; search?: SwshForm; anchor?: SwshAnchor }
+
+export interface SwshMenuCloseRequest { seed0: string; seed1: string; weather: string; holding: boolean; npcs: number; closes: number; observed: number | null }
+/** 一次搜索。每个字段都必填，不适用的写 `null`、0 或空。 */
+export interface SwshSearchRequest {
+  seed0: string;
+  seed1: string;
+  /** 从 Seed 往后推进多少次开始找。 */
+  start: number;
+  /** 一共找多少帧。 */
+  count: number;
+  profile: Omit<SwshSave, 'id' | 'name'>;
+  kind: SwshKind;
+  area: string;
+  weather: string;
+  /** 定点时是要遇到的宝可梦，必填；其余类型是筛选。 */
+  species: string | null;
+  lead: string | null;
+  recommended: Array<string | null>;
+  kos: number;
+  menuClose: { npcs: number; holding: boolean } | null;
+  rain: { ticks: number } | null;
+  fly: { areaLoad: number; npcs: number } | null;
+  filter: SwshFilter;
+}
+export interface SwshRow {
+  /** 从 Seed 起算的推进数。 */
+  adv: number;
+  /** 这一帧在队伍列表里看到的动作：物理或特殊。 */
+  motion: 'physical' | 'special';
+  /** 第几步遇敌，只有暗雷有。 */
+  step: number | null;
+  species: string;
+  speciesName: string;
+  level: number;
+  shiny: 'none' | 'star' | 'square';
+  /** `opposite` 表示与队首性别相反。 */
+  gender: 'genderless' | 'male' | 'female' | 'opposite';
+  /** `null` 表示与队首相同。 */
+  natureName: string | null;
+  ability: 0 | 1 | 2;
+  abilityName: string;
+  itemName: string | null;
+  ec: string;
+  pid: string;
+  ivs: number[];
+  height: number;
+  markName: string | null;
+  /** 有没有气场，只有明雷和钓鱼有。 */
+  brilliant: boolean | null;
+  eggMoveName: string | null;
+  /** 遇敌之前关菜单、雨点和飞行消耗的推进数。 */
+  consumed: number;
+  seed0: string;
+  seed1: string;
+}
+export interface SwshPage { jobId: string; offset: number; scanned: number; total: number; rows: SwshRow[] }

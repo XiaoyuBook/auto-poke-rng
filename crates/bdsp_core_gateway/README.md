@@ -1,6 +1,6 @@
 # BDSP 业务网关
 
-`CoreGateway` 组装视频、伊机控、配置、测种与 OCR、脚本、自动流程、账本、表格及通知，并接入火红叶绿的自动方案与纯代码原生流程。宿主管理窗口、权限、全局键盘和更新。
+`CoreGateway` 组装视频、伊机控、配置、测种与 OCR、脚本、自动流程、账本、表格及通知，并接入火红叶绿的自动方案与纯代码原生流程，以及剑盾的旷野搜索。宿主管理窗口、权限、全局键盘和更新。
 
 ## 宿主接入
 
@@ -60,6 +60,16 @@
 - `frlg.plan` 接收 `request`（字段同原版 `AutoSearchRequest`，驼峰命名），返回原版 `to_dict()` 结构，另附 `seedMode`、方案编号 `planId` 和 `runSupport`（`{ canRun, reason }`）。新的搜索开始时取消旧的，`frlg.cancelPlan` 取消正在进行的搜索。自动搜索在取前 N 条路线前先检查最小帧数与 Seed 模式能否映射。错误码为 `INVALID_PAYLOAD`、`INVALID_REQUEST`、`SEED_MODE_UNSUPPORTED`、`NO_MATCHING_TARGET`、`NO_REACHABLE_PLAN`、`WORK_LIMIT` 或 `CANCELLED`。
 - `frlg.eligibility` 与 `frlg.run` 接收 `{ request, planId?, options?, verifyCalibration?, continuousCalibration? }`，共用原生方案准备与内置识图库校验（R.3）。明确指定已删除脚本入口（`entry: "formal" | "timeline"`、`nativeCalibration: false`、`supervision: true` 或非空 `packageDir`）时直接返回 `ROUTE_UNSUPPORTED` 中文错误，不得静默改跑原生流程；提交已删除的仅脚本选项返回 `INVALID_PAYLOAD`。传回 `planId` 时沿用该方案（请求不同 `PLAN_STALE`，编号失效 `PLAN_EXPIRED`）；不带 `planId` 时只接受 `directMode`。
 - 准备与运行阶段：受理即流程开始，由[运行入口](src/frlg/run.rs)取得自动运行槽的 `RunPermit`。伊机控未连接时直接拒绝；已连接时登记本次运行、记下视频代和控制器连接代，随即交出手动输入并按当前连接代预留控制器。核对方案、载入图库和订阅画面都在 `Preparing` 内完成，最后一次复核通过才推进到 `Running` 并交给工作线程；任何失败都撤销预留并空出运行槽。`scripts.stop`、`task.stop`、断开或重连伊机控、关窗排空都经运行令牌取消。运行不能暂停（`canPause` 为假，`scripts.pause` 返回 `NOT_PAUSABLE`）。每次发键、识图前后复核取消、控制器与视频（请求时那一代仍有 1920×1080 画面），视频断开、换源或改分辨率时停止归中并写一条 `frlg` 警告。
+
+## 剑盾
+
+只有旷野搜索，不连接设备，不占用自动运行槽和手柄。玩家可见的规则见 [SPEC-SWSH](../../docs/BEHAVIOR_SPEC.md)，请求与返回的字段见[接口契约](../../frontend/BACKEND_CONTRACT.md#5f-剑盾旷野搜索swsh)，算法、遭遇表和中文名在 [`swsh_rng`](../swsh_rng/README.md)。
+
+- [选项目录](src/swsh/options.rs)只列真实存在的区域、天气与宝可梦组合，首次请求时生成一次。
+- [搜索作业](src/swsh/search.rs)登记为后台作业 `swsh.search`，活动阻塞项报 `swshSearch`。同时只有一个：新的搜索取消旧的，旧作业以 `cancelled` 结束，不提交结果。前提或筛选不合法时在登记之前以 `INVALID_SEARCH` 拒绝并说明是哪一项，包括内核会默默放行、不起作用的筛选（如定点按气场筛选）。
+- 结果最多 10 万条，直接存内核给出的帧，翻页、复制和导出时再转成文字。取消后保留已经查到的开头一段，中间不缺。结果被新搜索替换后，`swsh.page`、`swsh.copy`、`swsh.export` 返回 `SEARCH_EXPIRED`，不给空表。
+- [设置](src/swsh/settings.rs)存在配置目录下的 `swsh/settings.json`，上限 1 MiB，含 `saves`、`search`、`anchor`。每次保存先在锁内重读原件，原件损坏时拒绝且不改动（`CONFIG_INVALID`），不认识的字段原样保留。存档条目按编号对应；`anchor` 的 Seed 变了就整项替换，附在旧 Seed 上的字段不带过来。
+- 结构体都要写出全部字段：解析后用规范写法反过来核对原文的形状，据此拒绝位置数组、缺失字段和界面提交的未知字段。
 
 ## 无硬件验证
 

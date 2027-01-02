@@ -160,6 +160,8 @@ impl CoreGateway {
                     && !name.contains("transfer")
                 {
                     ("staticQuery", "生成定点候选")
+                } else if name == "swsh.search" {
+                    ("swshSearch", "搜索剑盾个体")
                 } else {
                     ("export", "导出数据")
                 };
