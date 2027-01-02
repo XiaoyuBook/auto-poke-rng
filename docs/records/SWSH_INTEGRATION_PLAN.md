@@ -31,7 +31,7 @@
 分期沿用维护者的倾向，理由见第 7.6 节：
 
 - **第一期**：`swsh_rng` 内核（四类旷野生成器，不含道具类），自动测种与重定位，剑盾页面（档案、测种、搜索）。
-- **第二期**：先用 ID 抽奖或机巧合成跑通全自动闭环，再做定点与钓鱼，明雷与气场其后，草丛暗雷最后。道具类生成器在这一期开头实现。
+- **第二期**：先用 ID 抽奖或机巧合成跑通全自动闭环，再做定点与钓鱼，明雷与气场其后，草丛暗雷最后。道具类生成器的纯计算已随内核写好（第 7.7 节）。
 
 评审之后按维护者的倾向写定的几处设计选择，理由在各节：
 
@@ -169,7 +169,7 @@ next_int(max): mask = 2^(64 - lzcnt(max - 1)) - 1
 
 ### 3.6 道具类
 
-道具类生成器归第二期（接口见第 7.7 节）。移植时逐行以上游的 `LotoID.cs`、`Cramomatic.cs` 为准，下面只是摘要。
+道具类生成器供第二期用（接口见第 7.7 节）。移植时逐行以上游的 `LotoID.cs`、`Cramomatic.cs` 为准，下面只是摘要。
 
 - **ID 抽奖**：可选的关菜单之后，五次 `next_int(10)` 从高位到低位拼成五位数。与各宝可梦的 ID 比末尾几位（比的是宝可梦能力页上显示的 ID，6 位的取后 5 位，由玩家填入，与内部 TID/SID 无关）。末尾连续相同 5、4、3、2、1 位，依次是大师球、神奇糖果、PP 极限提升剂、PP 提升剂、哞哞鲜奶；有多个 ID 时取最好的一档。
 - **机巧合成**：四个投入里只要有一个是糖饰材料就走糖饰模式，否则是球模式。
@@ -210,7 +210,7 @@ next_int(max): mask = 2^(64 - lzcnt(max - 1)) - 1
 | `filter` | 筛选条件与判定 | `Validators` |
 | `search` | 分块并行搜索、取消、进度 | `MainWindow` 里的搜索驱动 |
 
-第一期不做的两块：道具类生成器（ID 抽奖、机巧合成）是第二期的 `item` 模块，接口见第 7.7 节；上游的刚开机快捷法 `GetInitialSeedFromRange` 不移植，理由见第 6.4 节。
+不在上表里的两块：道具类生成器（ID 抽奖、机巧合成）供第二期用，纯计算已写成 `item` 模块，接口见第 7.7 节；上游的刚开机快捷法 `GetInitialSeedFromRange` 不移植，理由见第 6.4 节。
 
 ### 4.2 公共类型与接口
 
@@ -914,7 +914,7 @@ pub enum Key { A, B, X, Y, L, R, Up, Down, Left, Right, LStick, RStick, Home, Pl
 | 由实际结果反查落点 | `search` 加按结果筛选（ID 抽奖号码、个体） |
 | 停止、视频故障、手柄断开 | `Port::check` |
 
-第二期新增的是菜单导航、画面识别（`Port::score`）、各类型的触发动作和结果读取、道具类生成器（第 7.7 节），不改上面这些接口的语义。
+第二期新增的是菜单导航、画面识别（`Port::score`）、各类型的触发动作和结果读取，不改上面这些接口的语义。
 
 ### 7.6 顺序建议
 
@@ -928,29 +928,28 @@ pub enum Key { A, B, X, Y, L, R, Up, Down, Left, Right, LStick, RStick, Home, Pl
 
 ### 7.7 道具类接口（第二期）
 
-ID 抽奖和机巧合成放在 `swsh_rng` 的 `item` 模块，第二期开头实现。算法见第 3.6 节，移植时逐行以上游源码为准。对拍向量在 S3 跑提取器时一并导出，第二期不用再装 .NET；第 5.5 节已有两组核对过的样例。下面是接口草图，第二期开工时细化。
+ID 抽奖和机巧合成的纯计算在 `swsh_rng` 的 `item` 模块，随 S6 之后提前实现，11 组向量全部对拍通过（球果球的加倍上界向量区分不出来，另用脚本找出的四帧字面量守住）；页面和自动流程仍归第二期。算法见第 3.6 节。
 
 ```rust
-// ---- item（第二期）
-/// 末尾连续相同的位数 0 到 5，依次对应：没中、哞哞鲜奶、PP 提升剂、PP 极限提升剂、神奇糖果、大师球。
-pub enum LotoPrize { None, MoomooMilk, PpUp, PpMax, RareCandy, MasterBall }
-pub struct LotoFrame { pub jump: u32,            // 关菜单消耗的推进数，不关菜单时为 0
-                       pub motion: Motion,
-                       pub number: u32,          // 抽出的号码，0 到 99999
-                       pub prize: LotoPrize }    // 对全部 ID 取最好的一档
-/// 在这个状态上关菜单后去抽奖会得到什么。ids 是各宝可梦能力页上显示的 ID 的后 5 位，
-/// 与内部 TID/SID 无关。大于 99999 的值按 id % 100_000 取后 5 位。ids 为空时 prize 恒为 None。
-pub fn loto(state: State, menu_close: Option<&MenuClose>, ids: &[u32]) -> LotoFrame;
+// ---- item
+/// 没中是 None。末尾连续相同 1 到 5 位依次对应这五档。
+pub enum LotoPrize { MoomooMilk, PpUp, PpMax, RareCandy, MasterBall }
+pub struct LotoFrame { pub state: State, pub jump: u32,   // 关菜单消耗的推进数，不关菜单时为 0
+                       pub number: u32,                   // 抽出的号码，0 到 99999
+                       pub prize: Option<LotoPrize> }     // 对全部 ID 取最好的一档
+/// 在这个状态上关菜单后去抽奖会得到什么。ids 是各宝可梦能力页上显示的 ID，只比后 5 位，
+/// 与内部 TID/SID 无关。ids 为空时 prize 恒为 None。
+pub fn loto(state: State, weather: Weather, menu_close: Option<MenuClose>, ids: &[u32]) -> LotoFrame;
 
 /// 上游的模型只分球果的七种颜色和糖饰材料。
-pub enum CramInput { Apricorn(ApricornColor), SweetIngredient }
-pub enum CramItem { Ball(BallKey), Sweet(SweetKey) }
-pub struct CramFrame { pub jump: u32, pub motion: Motion, pub item: CramItem, pub bonus: bool }   // bonus 在糖饰模式下恒为假
-pub fn cram(state: State, menu_close: Option<&MenuClose>, inputs: [CramInput; 4]) -> CramFrame;
+pub enum CramInput { Apricorn(Apricorn), SweetIngredient }
+/// item 是中文名对照表里的道具键。bonus 在糖饰模式下恒为假。
+pub struct CramFrame { pub state: State, pub jump: u32, pub item: &'static str, pub bonus: bool }
+pub fn cram(state: State, weather: Weather, menu_close: Option<MenuClose>, inputs: [CramInput; 4]) -> CramFrame;
 ```
 
 - 这两个函数和 `generate` 一样是“给定状态，算这一帧”。按区间搜索、筛选、分页沿用第一期 `search` 的做法，不照搬上游各生成器互不相同的起止约定（第 5.2 节）。
-- `jump` 和 `motion` 与上游道具帧的 `Jump`、`Animation` 对应，S3 的向量里有这两列，对拍时一并核对。【源码】
+- `jump` 与上游道具帧的 `Jump` 对应；动作由 `state` 现算（`motion()`），与上游的 `Animation` 对应。S3 的向量里有这两列，对拍时一并核对。【源码】
 - ID 用整数传入，传 6 位显示 ID（如 `993401`）也取后 5 位。上游把 ID 当成 6 个字符的字符串按下标取数，那是它的输入格式，不带进本项目。
 - 中文名对照表已经收了抽奖奖品和机巧合成的产物（第 4.4 节），投入物（球果、糖饰材料）的名称第二期补。
 
@@ -1085,7 +1084,7 @@ Tauri 宿主不用改。宿主把不认识的命令原样转给网关，主窗�
 | S11 | 行为规格条款、追踪表、预算、使用指南、第三方声明 | 文档门禁通过 | 条款要逐条拍板 |
 | S12 | 实机素材与阈值：三种推荐宝可梦、两种分辨率的标定与测种录制，离线回放调阈值 | 第 11 节的实机项有结论并记入实机记录 | 要实机 |
 
-S1、S2、S7 互不依赖，也不依赖 .NET，可以并行先做。S3 是唯一卡在环境上的一步，越早安排越好。它一次把第二期道具类的向量也导出来，第二期不用再装 .NET。`item` 模块归第二期（第 7.7 节）。
+S1、S2、S7 互不依赖，也不依赖 .NET，可以并行先做。S3 是唯一卡在环境上的一步，越早安排越好。它一次把第二期道具类的向量也导出来，第二期不用再装 .NET。`item` 模块的纯计算已随内核一起完成，其余归第二期（第 7.7 节）。
 
 **S2、S7 的属性测试**。第一版写的是“只要返回已确认，状态必等于真值”。这句话不成立：末段的滑移只看动作位发现不了（第 6.6 节）。改成下面五条，每条写明前提。
 
