@@ -62,7 +62,7 @@
 
 **验证**：原件中放入未知的顶层、嵌套和条目级字段，编辑另一项后重读，断言这些字段原样保留。
 **依据**：R.2、`SPEC-9C`、`SPEC-21`
-**现有回归**：[`unrelated_edits_preserve_nested_extensions`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`spec9c_editing_one_preset_preserves_other_raw_filters`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`settings_saves_merge_by_field_and_never_overwrite_a_broken_original`](../../crates/bdsp_core_gateway/tests/frlg.rs)
+**现有回归**：[`settings_survive_damage_bad_requests_and_newer_versions`](../../crates/bdsp_core_gateway/tests/swsh.rs)、[`unrelated_edits_preserve_nested_extensions`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`spec9c_editing_one_preset_preserves_other_raw_filters`](../../crates/bdsp_core_gateway/tests/hunt_transactions.rs)、[`settings_saves_merge_by_field_and_never_overwrite_a_broken_original`](../../crates/bdsp_core_gateway/tests/frlg.rs)
 
 ## CFG.5：预检、保存和启动共有的草稿校验结论一致
 
