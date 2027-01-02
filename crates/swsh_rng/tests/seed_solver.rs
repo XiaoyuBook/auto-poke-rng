@@ -347,11 +347,29 @@ fn a_slip_near_the_end_goes_unnoticed_with_halving_probability() {
             "{after}"
         );
     }
-    // 重复记下的那一条本身也要碰巧与下一次动作相同，所以比漏记多减半一次。
-    for after in [0, 2, 5] {
+}
+
+/// 同一次动作被记成两次。模拟方式：第 `160 - after` 次观测之后，把刚才那次的动作类别原样再推一条，
+/// 真实状态不前进；之后 `after` 次照常一次推进记一条，第一次确认时比对位置。
+///
+/// 多出来的那一条占了下一次推进的位置，它自己也要碰巧与下一次的动作相同才不露馅，
+/// 所以没被发现的概率约为 2^-(after+1)，比漏记多减半一次。随机数种子固定，
+/// 这里的数字就是接入设计第 6.8 节表里的数字。
+#[test]
+fn a_repeated_record_near_the_end_goes_unnoticed_half_as_often_as_a_missed_one() {
+    let mut random = Random(0x59);
+    let wrong = [0, 2, 5].map(|after| {
         let wrong = wrong_confirmations(&mut random, Slip::Repeated, 160 - after, 400);
-        println!("重复记，其后 {after} 次：{wrong}/400");
         assert!(wrong.abs_diff(200 >> after) <= 40, "{after}: {wrong}");
+        wrong
+    });
+    assert_eq!(wrong, [207, 52, 5]);
+    for after in [11, 21, 32, 61, 121] {
+        assert_eq!(
+            wrong_confirmations(&mut random, Slip::Repeated, 160 - after, 60),
+            0,
+            "{after}"
+        );
     }
 }
 

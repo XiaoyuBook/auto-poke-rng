@@ -1,6 +1,8 @@
 //! 集成测试共用的伪随机源。种子写死，每次运行的样本相同。
 #![allow(dead_code)] // 各测试目标只用到其中一部分。
 
+pub mod vectors;
+
 use swsh_rng::{observe::Motion, prng::State};
 
 /// SplitMix64。与被测的发生器无关，避免拿被测代码给自己出题。

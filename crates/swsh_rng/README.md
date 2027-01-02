@@ -57,4 +57,6 @@ python -B -I -X utf8 crates/swsh_rng/tools/names/verify.py <owoow 检出目录> 
 python -I -X utf8 crates/swsh_rng/tools/extract_tables.py <owoow 检出目录> crates/swsh_rng/tests/fixtures/owoow-tables.json
 ```
 
-上游程序的逐帧输出由[向量提取器](tests/extractor/README.md)导出，需要 .NET 10 SDK。`tests/scenarios.rs` 先校验它的场景清单。
+上游程序的逐帧输出由[向量提取器](tests/extractor/README.md)导出，需要 .NET 10 SDK。`tests/scenarios.rs` 先校验它的场景清单，`tests/vector_fixtures.rs` 核对产物与清单的哈希。产物不手改：要改就改场景或提取器，重跑后整批替换。
+
+`tests/vectors_*.rs` 逐行对照这些产物。每组先逐字段比对入库的行（逐帧结果是前 32 行），再用行数和 SHA-256 盖住整组，并要求每一组都有人比对。与上游故意不同的地方限于接入设计第 3.7 节所列，在测试里单独断言。
